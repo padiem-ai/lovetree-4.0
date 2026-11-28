@@ -104,6 +104,24 @@ test('#1631 서재 미리보기·바로 펼치기 선택과 복원', {
     assert.equal(await page.evaluate(() => localStorage.getItem('lt41.shelfOpenMode')),mode);
     assert.equal(await page.evaluate(() => document.documentElement.dataset.ltShelfOpenMode),mode);
   }
+  async function waitForShelfSave(page,mode,action,state,getWrites){
+    // 실제 서버 PUT 성공 응답을 받은 뒤에만 다음 설정으로 바꾼다.
+    // 화면·localStorage 변경만으로 저장됐다고 판정하지 않는다.
+    const before=getWrites();
+    const responsePromise=page.waitForResponse(response=>{
+      const request=response.request();
+      if(request.method()!=='PUT'||new URL(response.url()).pathname!=='/api/workspace')return false;
+      let posted;
+      try{posted=request.postDataJSON();}catch{return false;}
+      return response.status()===200&&posted?.state?.prefs?.shelfOpenMode===mode;
+    },{timeout:10000});
+    await action();
+    const response=await responsePromise;
+    assert.equal((await response.json()).ok,true,'서재 설정 저장 PUT 성공 응답');
+    assert.ok(getWrites()>before,'서재 설정 변경마다 새 PUT를 보내야 한다');
+    assert.equal(state.prefs.shelfOpenMode,mode,'서버에 선택한 서재 열기 방식이 저장되어야 한다');
+  }
+
   async function shelfReady(page) {
     await page.waitForFunction(() => {
       const f=document.querySelector('#view');
@@ -293,9 +311,9 @@ test('#1631 서재 미리보기·바로 펼치기 선택과 복원', {
       const {ctx,page,state,errors,getWrites}=await makeContext(mode,width,theme);
       try{
         const other=mode==='preview'?'direct':'preview';
-        await setting(page,other);
+        await waitForShelfSave(page,other,()=>setting(page,other),state,getWrites);
         await checkSynced(page,other);
-        await setting(page,mode);
+        await waitForShelfSave(page,mode,()=>setting(page,mode),state,getWrites);
         await checkSynced(page,mode);
         // The dialog restores focus to its opener in a queued task after "close".
         // Observe that completion before focusing inside the iframe; no fixed sleep.
@@ -312,8 +330,8 @@ test('#1631 서재 미리보기·바로 펼치기 선택과 복원', {
           && !document.querySelector('#account-settings')?.open
           && document.activeElement===document.querySelector('#account-avatar'),
           null,{timeout:10000});
-        await shelfChoice(page,other,input);
-        await shelfChoice(page,mode,input);
+        await waitForShelfSave(page,other,()=>shelfChoice(page,other,input),state,getWrites);
+        await waitForShelfSave(page,mode,()=>shelfChoice(page,mode,input),state,getWrites);
         await until(()=>state.prefs.shelfOpenMode===mode&&getWrites()>=1,'서재 단추 변경이 계정에 저장되어야 한다');
         await checkSynced(page,mode);
         if(SHOTS&&width===1440&&theme==='night'&&input==='mouse'){
