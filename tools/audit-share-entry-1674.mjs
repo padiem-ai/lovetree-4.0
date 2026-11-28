@@ -56,14 +56,25 @@ try{
     const preview=page.locator('#share-preview');await preview.click();await page.locator('#share-create:not([disabled])').waitFor();
     await page.locator('#share-create').click();
     await page.locator('#share-created:not([hidden])').waitFor();
+    // #1671 병합 후, 관리 창 → 공유 링크 → 더 보기까지 같은 사용자 흐름에서 확인한다.
     const more=page.locator('#share-list button.share-more');
-    // #1671이 main에 병합됐으면 더 보기까지 확인한다. 병합 전에는 첫 목록만 검증한다.
-    const supportsMore=await more.count()>0;
-    if(supportsMore){await more.click();await page.waitForFunction(()=>document.querySelectorAll('#share-list > .share-item').length===55);}
+    await more.waitFor({state:'visible'});
+    const firstRows=await page.locator('#share-list > .share-item').count();
+    assert.equal(firstRows,50,'첫 목록에는 최신 공유 주소 50개');
+    const moreHeight=await more.evaluate(el=>el.getBoundingClientRect().height);
+    assert.ok(moreHeight>=44,'더 보기 단추 높이 44px 이상');
+    await more.scrollIntoViewIfNeeded();
+    if(capture)await page.screenshot({path:join(capture,phase+'-'+filename+'-more.png'),animations:'disabled'});
+    await more.click();
+    await page.waitForFunction(()=>document.querySelectorAll('#share-list > .share-item').length===55);
     const rows=await page.locator('#share-list > .share-item').count();
-    assert.ok(rows===50||rows===55);
-    if(capture){await page.locator('#share-panel').evaluate(e=>e.scrollTop=e.scrollHeight);await page.screenshot({path:join(capture,phase+'-'+filename+'-share.png'),animations:'disabled'});}
-    results.push({width,theme,found,dim,open:true,created:true,rows,supportsMore});
+    const remainingMore=await page.locator('#share-list button.share-more').count();
+    assert.equal(rows,55,'두 번에 걸쳐 55개 모두 보여야 한다');
+    assert.equal(remainingMore,0,'마지막 페이지에는 더 보기 단추가 없어야 한다');
+    const lastActions=page.locator('#share-list > .share-item').last().locator('button');
+    assert.deepEqual(await lastActions.allTextContents(),['복사','공유 취소'],'오래된 주소도 관리할 수 있어야 한다');
+    if(capture){await page.locator('#share-panel').evaluate(e=>e.scrollTop=e.scrollHeight);await page.screenshot({path:join(capture,phase+'-'+filename+'-expanded.png'),animations:'disabled'});}
+    results.push({width,theme,found,dim,open:true,created:true,firstRows,rows,remainingMore,moreHeight});
    }else{results.push({width,theme,found,dim});}
   }finally{await ctx.close();}
  }
