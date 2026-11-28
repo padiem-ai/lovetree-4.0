@@ -19,7 +19,7 @@ window.__LT58 = {
   },
   fitAll,
   startCinema,
-  selectMoment,
+  selectMoment: window.LT58Board.selection.selectInitial,
   addDemo: (type = 'photo') => {
     addType = type;
     formFor(type);
@@ -402,115 +402,6 @@ addEventListener('DOMContentLoaded', () => {
   }
 });
 let restoringBoardPanel = false;
-selectMoment = function (id, open = true) {
-  const previousState = { lt58View: { ...view }, lt58Scroll: { left: viewport.scrollLeft, top: viewport.scrollTop } };
-  if (!restoringBoardPanel) rememberBoardState();
-  if (open && !restoringBoardPanel) LTDEMO.select(id, previousState);
-  selected = id;
-  mobilePicker?.select(id);
-  document
-    .querySelectorAll('.card')
-    .forEach(c => c.classList.toggle('selected', c.dataset.id === id));
-  if (open) {
-    let m = moments.find(x => x.id === id);
-    if (!m) return;
-    const _ti = titleInfo(m);
-    $('#dTitle').textContent = _ti.main;
-    const _ds = $('#detailSub');
-    if (_ds) {
-      _ds.textContent = _ti.sub ? '▶ ' + _ti.sub : '';
-      _ds.hidden = !_ti.sub;
-    }
-    // #601: 플레이어가 맨 위, 내 마음은 크게(비어 있으면 입력칸), 감정·날짜·트리 한 줄.
-    $('#detailPlayer').innerHTML = detailPlayerHTML(m);
-    const _heart = $('#dHeart'),
-      _input = $('#dHeartInput'),
-      _save = $('#dHeartSave');
-    if (_heart) {
-      if (m.memo) {
-        _heart.hidden = false;
-        _heart.textContent = m.memo;
-        if (_input) _input.hidden = true;
-        if (_save) _save.hidden = true;
-      } else {
-        _heart.hidden = true;
-        _heart.textContent = '';
-        if (_input) {
-          _input.hidden = false;
-          _input.value = '';
-        }
-        if (_save) _save.hidden = false;
-      }
-    }
-    const _treeName = document.getElementById('treeTitleText')?.textContent || '';
-    $('#dBasic').innerHTML =
-      `<b>${esc(m.emotion)}</b> · ${esc(dateText(m.date))}${m.first ? ' <span class="firstMark" title="첫 순간">●</span>' : ''}${_treeName ? ` · ${esc(_treeName)}` : ''}`;
-    let outs = connections.filter(c => c.kind === 'parent' && c.a === id),
-      ins = connections.filter(c => c.kind === 'parent' && c.b === id);
-    // #583 규칙 한 벌: 다음 3개 + '나머지 N개 보기', 다음이 없으면 이전. board.js open()과 같은 규칙이다.
-    const _rowsHTML = rows =>
-      rows.length > 3
-        ? rows.slice(0, 3).join('') +
-          `<details><summary>나머지 ${rows.length - 3}개 보기</summary>${rows.slice(3).join('')}</details>`
-        : rows.join('');
-    $('#dConn').innerHTML = outs.length
-      ? _rowsHTML(outs.map(c => connRow(c, 'next')))
-      : ins.length
-        ? _rowsHTML(ins.map(c => connRow(c, 'prev')))
-        : '아직 이어진 순간이 없어요';
-    hideToast();
-    $('#detail').classList.add('open');
-    syncBoardPush();
-    const _st = LT58Model.detailButtonState(ins, outs);
-    const _cin = $('#cinemaFromMoment');
-    if (_cin) {
-      // 다음 연결이 없어도 선택한 순간 자체는 감상할 수 있다.
-      _cin.disabled = !m;
-      _cin.title = _st.nextDisabled ? '이 순간을 감상합니다' : '';
-    }
-    // 'YouTube에서 열기' — 원본 주소가 있을 때만 보인다.
-    // #891: 'YouTube ↗'는 단추가 아니라 영상 바로 아래 작은 링크(#836와 같은 모양) — 원본 주소가 있을 때만 보인다.
-    const _ytLink = $('#detailYtLink'),
-      _ytRow = $('#ytLinkRow');
-    if (_ytLink && _ytRow) {
-      const _u = window.__LT58YT?.originalUrl?.(m) || m.url || '';
-      _ytRow.hidden = !_u;
-      if (_u) _ytLink.href = _u;
-    }
-    // 이슈 327 2부: 내 기록(서버)의 순간 상세에서 다른 트리로 옮기기. 공유·예시는 숨긴다.
-    // #891: 단추는 이제 판 HTML의 '⋯ 더 보기' 메뉴 안에 있다 — 누름 길만 여기서 맞춘다.
-    const mv = $('#detailMoveBtn');
-    if (mv)
-      mv.onclick = () => {
-        if (selected)
-          parent.postMessage(
-            { type: globalThis.LT41_MSG.move, momentId: selected },
-            location.origin
-          );
-      };
-    // #582 4: '지도에서 관계 보기' — 관계도는 지도가 맡는다. 셸이 지도를 그 순간으로 열게 요청한다.
-    const mapBtn = $('#detailMapBtn');
-    if (mapBtn)
-      mapBtn.onclick = () => {
-        if (selected)
-          parent.postMessage(
-            {
-              type: globalThis.LT41_MSG.openNetwork,
-              treeId: window.parent?.LT41?.tree?.id,
-              momentId: selected
-            },
-            location.origin
-          );
-      };
-    if (mv)
-      mv.hidden = !(
-        window.parent !== window &&
-        window.parent.LT41 &&
-        window.parent.LT41.source === 'server' &&
-        !LTDEMO.readOnly
-      );
-  }
-};
 function rememberBoardState() {
   try {
     history.replaceState({

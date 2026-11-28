@@ -99,16 +99,6 @@
     $('#addModal').classList.remove('open');addMomentV11(n,lastParentId);
   };
 
-  openEdit=function(){
-    const m=moments.find(x=>x.id===selected);if(!m||LTDEMO.readOnly)return;
-    parent.postMessage({type:globalThis.LT41_MSG.write,mode:'edit',treeId:LTDEMO.treeId,momentId:m.id},location.origin);
-  };
-  openViewer=function(id){
-    const m=moments.find(x=>x.id===id);if(!m)return;
-    const url=originalUrl(m)||m.url||'';
-    LTMedia.openLightbox(url,titleMain(m)||'순간',LTMedia.verticalVideo(url,m.mediaMetadata),{head:`${LTLabels.type(m.originalType||m.type)} · ${m.date} · ${m.emotion}`,source:m.source||'',url:originalUrl(m)||'',keywords:m.keywords||[],memo:m.memo||''});
-  };
-
   /* Wire overwritten handlers and render actual YouTube source. */
   $('#editMomentBtn').onclick=openEdit;$('#deleteMomentBtn').onclick=()=>{const m=moments.find(x=>x.id===selected);if(!m||LTDEMO.readOnly)return;parent.postMessage({type:globalThis.LT41_MSG.deleteMoment,treeId:LTDEMO.treeId,momentId:m.id},location.origin);};$('#confirmAdd').onclick=()=>confirmAdd();
   renderCards();renderThreads();updateKeywordFilter();formFor(addType);boardStartView();applyPathHighlight();addEventListener('DOMContentLoaded',bootDetailPanel,{once:true});
