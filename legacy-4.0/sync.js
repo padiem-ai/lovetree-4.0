@@ -1,4 +1,4 @@
-import { EMPTY_STATE, validateState } from './domain.js';
+import { EMPTY_STATE, validateState } from '../src/domain.js';
 
 const LABELS = {
   checking: '서버 확인 중', login: '저장하려면 로그인해 주세요',

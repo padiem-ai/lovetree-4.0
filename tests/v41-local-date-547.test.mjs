@@ -124,7 +124,7 @@ test('#547 오늘을 UTC로 만드는 자리가 남아 있지 않다(보드 제�
     'public/v41/domain.mjs',
     'public/v41/shell/panels.mjs',
     'src/domain.js',
-    'src/main.js',
+    'legacy-4.0/main.js',
     'public/v41/views/board/board.js',
     'public/v41/views/board/board-extras.js',
     'public/v41/views/board/board-detail.js'

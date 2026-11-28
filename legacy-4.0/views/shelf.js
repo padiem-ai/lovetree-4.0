@@ -1,8 +1,8 @@
 import sourceCSS from './shelf-source.css?inline';
 import css from './shelf.css?inline';
-import {escape as esc, resume} from './memory.js';
-import {SERVICE, GO_HOME, GO_TREES, GO_EXAMPLES, READ_BOOK, VIEW_TREE, NEW_TREE, BOOK_IS_READING} from '../terms.js';
-import {createView} from './lifecycle.js';
+import {escape as esc, resume} from '../../src/views/memory.js';
+import {SERVICE, GO_HOME, GO_TREES, GO_EXAMPLES, READ_BOOK, VIEW_TREE, NEW_TREE, BOOK_IS_READING} from '../../src/terms.js';
+import {createView} from '../../src/views/lifecycle.js';
 
 const SELECTION_KEY = 'lovetree.v4.shelf-selection.v1';
 const COLORS = ['#a8586b', '#627ba2', '#8d705e', '#6d8979', '#80708f', '#567e88'];

@@ -1,16 +1,16 @@
-import './styles.css';
-import { mountOrbit, ORBIT_EXAMPLE } from './views/orbit.js';
+import '../src/styles.css';
+import { mountOrbit, ORBIT_EXAMPLE } from '../src/views/orbit.js';
 import {viewContext} from './views/contract.js';
 import {createScreenRegistry} from './views/registry.js';
 import { mountBook } from './views/book.js';
 import { mountShelf } from './views/shelf.js';
-import { lastRead, remember } from './views/memory.js';
-import { EMPTY_STATE, validateState, createTree, addMoment, editMoment, removeMoment, importTrees, MAX_TREES, MAX_LINKS, EMOTIONS, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, localDateOnly } from './domain.js';
+import { lastRead, remember } from '../src/views/memory.js';
+import { EMPTY_STATE, validateState, createTree, addMoment, editMoment, removeMoment, importTrees, MAX_TREES, MAX_LINKS, EMOTIONS, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, localDateOnly } from '../src/domain.js';
 import { createSyncController, createWorkspaceApi, mountSync } from './sync.js';
 import { authEntry, refreshAuthEntries } from './auth-entry.js';
 import { EXAMPLES } from './examples.js';
-import { mediaLinkView, describeLinkForField } from './media.js';
-import { SERVICE, GO_HOME, GO_TREES, GO_EXAMPLES, READ_BOOK, NEW_TREE, CONTINUE_MOMENT, BOOK_IS_READING } from './terms.js';
+import { mediaLinkView, describeLinkForField } from '../src/media.js';
+import { SERVICE, GO_HOME, GO_TREES, GO_EXAMPLES, READ_BOOK, NEW_TREE, CONTINUE_MOMENT, BOOK_IS_READING } from '../src/terms.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

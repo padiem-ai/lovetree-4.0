@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { osChanged } from '../tools/ci/os-changes.mjs';
 
 test('화면 코드·문서만 바뀌면 PR에서 Windows 시험을 건너뛴다', () => {
-  assert.equal(osChanged(['public/v41/shell.css', 'public/v41/views/board/board.js', 'src/views/orbit.js', 'docs/a.md', 'README.md']).changed, false);
+  assert.equal(osChanged(['public/v41/shell.css', 'public/v41/views/board/board.js', 'src/views/orbit.js', 'legacy-4.0/main.js', 'legacy-4.0/views/book.js', 'legacy-4.0/README.md', 'docs/a.md', 'README.md']).changed, false);
   assert.equal(osChanged(['.github/workflows/preview-check.yml']).changed, false);
 });
 

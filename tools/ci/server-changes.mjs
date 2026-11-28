@@ -57,7 +57,7 @@ export function classify(changedFiles = [], dependencies = collectServerDependen
     if (deps.has(file) || file.startsWith('server/') || file.startsWith('functions/') ||
         file.startsWith('src/') || file.startsWith('deploy/host-com2/lovetree-api/')) server = true;
     else if (file.startsWith('tests/')) server = file.includes('postgres') || file.includes('migrations') || file.includes('install-');
-    else if (file.startsWith('public/') || file.startsWith('docs/') || file.startsWith('reference/') ||
+    else if (file.startsWith('legacy-4.0/') || file.startsWith('public/') || file.startsWith('docs/') || file.startsWith('reference/') ||
              file.endsWith('.md') || file.startsWith('v41/') || file === '.gitignore' || file === 'LICENSE') server = false;
     else server = true; // 확실히 서버와 무관한 것만 밖으로, 나머지는 바뀜으로.
     if (server) { reasons.push(`서버: ${file}`); changed = true; }

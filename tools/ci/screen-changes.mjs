@@ -52,8 +52,6 @@ function isScreenTool(file) {
 export const SCREENS = ['home','board','book','shelf','map','shell','explore/settings'];
 export const AREA_SOURCES = [
   [/^src\/views\/orbit[^/]*\.(js|css|json)$/, ['home']],
-  [/^src\/views\/book(?:-source\.css|\.js)$/, ['book']],
-  [/^src\/views\/shelf(?:-source\.css|\.css|\.js)$/, ['shelf']],
   // 트리 상세는 별도 작업 잡이 없으며, 트리 시험을 포함한 책/셸 소유 잡을 고른다.
   [/^public\/v41\/views\/tree\//, ['shell','book']],
   [/^public\/v41\/views\/track61-tree\.html$/, ['shell','book']],
@@ -75,6 +73,8 @@ export function selectScreens(changedFiles) {
   for (const f of changedFiles) {
     if (!f) return 'all';
     if (/^(docs|reference)\/.+\.md$/i.test(f) || /^(README|CHANGELOG)\.md$/i.test(f)) continue;
+    // 보관한 4.0은 운영 화면·화면 시험 대상이 아니다.
+    if (f.startsWith('legacy-4.0/')) continue;
     // 셸·프레임 메시지는 어느 화면에서든 호출하므로 개별 영역보다 먼저 전체를 고른다.
     if (SHARED_SCREEN_SOURCES.some(pattern => pattern.test(f))) return 'all';
     const owners = TEST_OWNERS[f];
