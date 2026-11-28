@@ -408,6 +408,14 @@ async function paintTreeManagerVisibility(){
 }
 for(const b of document.querySelectorAll('[data-tree-manager-public]'))b.onclick=()=>{const id=window.LT41?.tree?.id;if(id)setTreeVisibility(id,'public');};
 for(const b of document.querySelectorAll('[data-tree-manager-private]'))b.onclick=()=>{const id=window.LT41?.tree?.id;if(id)setTreeVisibility(id,'private');};
+const treeManagerShare=$('tree-manager-share-link');
+if(treeManagerShare)treeManagerShare.onclick=()=>{
+  if(deps.source!=='server'||!deps.member?.snapshot().owned||!window.LT41?.tree)return;
+  // 변경한 이름·표지를 버리지 않도록 기존 관리 창 닫기 검사를 그대로 사용한다.
+  if(!shellDialogs.requestClose('tree-manager'))return;
+  // 닫은 창의 초점 반환이 끝난 뒤 이미 있는 공유 창 진입점을 사용한다.
+  setTimeout(()=>$('share-menu')?.click(),0);
+};
 try{$('tree-manager')?.addEventListener('open',paintTreeManagerVisibility);}catch{}
 paintShareControls();
 // 보관 파일 용량 보기 — 보관 파일 창과 같은 값(/api/media)을 같은 형식으로 보여 준다. 새 API 없음.
