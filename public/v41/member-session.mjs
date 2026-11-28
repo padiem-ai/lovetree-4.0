@@ -96,10 +96,6 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
      // #1001 (d): 설정 값은 이미 각 설정 메시지로 화면에 전달된다 — 화면을 다시 띄우지 않는다.
      onState(structuredClone(document),undefined,{tree:true});
      sync.markLocalSave();
-     // #1665: 서재 열기 선택은 중간에 다른 값을 골랐다는 사실도 서버에 확정한다.
-     // 일반 편집의 900ms 자동 저장은 그대로 두고, 429 대기 중에는 예약 재시도를 앞지르지 않는다.
-     if(Object.hasOwn(input,'shelfOpenMode')&&sync.status().phase==='syncing')
-       void sync.act('retry');
      return {prefs:document.prefs};
    }
    // #347 후속 B(#678 후속 갱신): 예전 YouTube 순간의 영상 제목을 한 번에 채운다 — 자동 제목('<도메인>에서 간직한 순간')은 영상 제목으로 바로잡리고, 고객이 직접 적은 제목은 그대로 둔다(domain cacheMomentMediaMetadata).
