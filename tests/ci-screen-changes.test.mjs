@@ -34,6 +34,16 @@ test('#1611 source and workflow changes are conservative, docs alone are not', (
   assert.equal(classify(['docs/HANDOFF.md'],screen,helpers).changed,false);
 });
 
+test('legacy-4.0 보관 파일은 화면 잡을 일으키지 않는다', async () => {
+  const { selectScreens, selectJobs } = await import('../tools/ci/screen-changes.mjs');
+  for (const file of ['legacy-4.0/main.js', 'legacy-4.0/views/book.js', 'legacy-4.0/README.md']) {
+    assert.equal(classify([file], screen, helpers).changed, false, file);
+    assert.equal(selectScreens([file]), 'none', file);
+    assert.equal(selectJobs([file]), 'none', file);
+  }
+  assert.equal(selectScreens(['legacy-4.0/main.js', 'public/v41/shell.css']), 'all');
+});
+
 test('#1069 화면 잡의 Playwright 버전은 잠금 파일에서 읽는다', () => {
   const workflow = readFileSync(new URL('../.github/workflows/preview-check.yml', import.meta.url), 'utf8');
   const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));

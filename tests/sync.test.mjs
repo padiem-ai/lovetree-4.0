@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSyncController, createWorkspaceApi, mountSync } from '../src/sync.js';
+import { createSyncController, createWorkspaceApi, mountSync } from '../legacy-4.0/sync.js';
 import { createTree } from '../src/domain.js';
 
 const CLOCK = '2026-10-28T00:00:00.000Z';

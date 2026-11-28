@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWorkspaceApi as legacyApi} from '../src/sync.js';
+import {createWorkspaceApi as legacyApi} from '../legacy-4.0/sync.js';
 import {createWorkspaceApi as v41Api} from '../public/v41/api.mjs';
 
 for (const [name,createApi] of [['4.0',legacyApi],['4.1',v41Api]]) {

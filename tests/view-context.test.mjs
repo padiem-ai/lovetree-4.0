@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { viewContext } from '../src/views/contract.js';
+import { viewContext } from '../legacy-4.0/views/contract.js';
 
 test('문맥은 treeId·momentId·readOnly 만 담고, 빈 값은 null·false 로 정규화한다', () => {
   assert.deepEqual({ ...viewContext() }, { treeId: null, momentId: null, readOnly: false });
