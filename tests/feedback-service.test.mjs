@@ -6,15 +6,18 @@ import {createMemoryFeedbackRepo} from '../server/testing/memory-feedback-repo.j
 import {createMemoryFeedbackOutbox} from '../server/testing/memory-feedback-outbox.js';
 import {createFeedbackOutboxDispatcher, RETRY_DELAYS_MS} from '../server/feedback-outbox-dispatcher.js';
 import {ApiError} from '../server/errors.js';
+import {verifyProxyProof} from '../server/proxy-proof.js';
 
 const PRODUCT = 'lovetree-test';
+const TEST_PROXY_SECRET = 'feedback-test-only-proxy-secret-with-sufficient-length';
 const principal = subjectId => ({productId: PRODUCT, subjectId});
 
 function setup() {
   const feedbackRepo = createMemoryFeedbackRepo();
   const admin = {roleFor: async value => (value?.subjectId === 'admin' ? 'admin' : null)};
   let clock = 0;
-  const service = createFeedbackService({feedbackRepo, productId: PRODUCT, admin, now: () => clock});
+  const proxyProofTrusted = request => verifyProxyProof(request, {secret: TEST_PROXY_SECRET, enforce: true}).reason === 'valid';
+  const service = createFeedbackService({feedbackRepo, productId: PRODUCT, admin, now: () => clock, proxyProofTrusted});
   // 인증: account 헤더가 있으면 로그인, 없으면 401(로그아웃).
   const authenticate = async request => {
     const subjectId = request.headers?.account;
@@ -22,13 +25,14 @@ function setup() {
     return principal(subjectId);
   };
   const handle = createFeedbackHandler({authenticate, service, productId: PRODUCT});
-  const call = (method, path, {body, account, ip, query} = {}) => handle({
+  const call = (method, path, {body, account, ip, proof = false, query} = {}) => handle({
     method,
     path,
     query: new URLSearchParams(query || ''),
     headers: {
       ...(account ? {account} : {}),
       ...(ip ? {'x-lovetree-client-ip': ip} : {}),
+      ...(proof ? {'x-lovetree-proxy-proof': TEST_PROXY_SECRET} : {}),
       ...(body ? {'content-type': 'application/json'} : {})
     },
     body: body ? JSON.stringify(body) : ''
@@ -90,18 +94,18 @@ test('개인 정보(이메일·전화번호)는 저장 전에 가려진다', asy
 test('로그아웃은 같은 곳에서 10분에 3번까지 — 4번째는 429', async () => {
   const {call, tick} = setup();
   for (let i = 0; i < 3; i += 1) {
-    const ok = await call('POST', '/api/feedback', {ip: '203.0.113.9', body: {category: 'bug', body: '의견 ' + i}});
+    const ok = await call('POST', '/api/feedback', {ip: '203.0.113.9', proof: true, body: {category: 'bug', body: '의견 ' + i}});
     assert.equal(ok.status, 201);
   }
-  const blocked = await call('POST', '/api/feedback', {ip: '203.0.113.9', body: {category: 'bug', body: '네 번째'}});
+  const blocked = await call('POST', '/api/feedback', {ip: '203.0.113.9', proof: true, body: {category: 'bug', body: '네 번째'}});
   assert.equal(blocked.status, 429);
   assert.equal(blocked.body.error.code, 'rate_limited');
   // 다른 곳은 영향을 받지 않는다.
-  const other = await call('POST', '/api/feedback', {ip: '203.0.113.10', body: {category: 'bug', body: '다른 곳'}});
+  const other = await call('POST', '/api/feedback', {ip: '203.0.113.10', proof: true, body: {category: 'bug', body: '다른 곳'}});
   assert.equal(other.status, 201);
   // 10분이 지나면 다시 보낼 수 있다.
   tick(10 * 60 * 1000 + 1);
-  const later = await call('POST', '/api/feedback', {ip: '203.0.113.9', body: {category: 'bug', body: '다음'}});
+  const later = await call('POST', '/api/feedback', {ip: '203.0.113.9', proof: true, body: {category: 'bug', body: '다음'}});
   assert.equal(later.status, 201);
 });
 
@@ -645,4 +649,49 @@ test('운영센터 보낸 사람 닉네임: nameOf가 있을 때만 accountName�
     await service.submit({principal:principal('ai'),request:{headers:{}},category:'bug',body:'의견',context:{}});
     assert.equal('accountName' in (await outbox.list())[0].payload,false);
   }
+});
+
+test('접속 확인 없는 의견은 헤더가 달라도 한 제한 칸을 공유한다', async () => {
+  const {call} = setup();
+  for (const ip of ['203.0.113.1', '203.0.113.2', '203.0.113.3']) {
+    const result = await call('POST', '/api/feedback', {ip, body: {category: 'bug', body: '접속 확인 없는 의견'}});
+    assert.equal(result.status, 201);
+  }
+  const blocked = await call('POST', '/api/feedback', {ip: '203.0.113.4', body: {category: 'bug', body: '다음 의견'}});
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.body.error.code, 'rate_limited');
+});
+
+test('접속 확인이 있는 의견은 IP 별 제한을 유지한다', async () => {
+  const {call} = setup();
+  for (let i = 0; i < 3; i += 1) {
+    assert.equal((await call('POST', '/api/feedback', {
+      ip: '203.0.113.9', proof: true, body: {category: 'bug', body: '첫 번째 접속 ' + i}
+    })).status, 201);
+  }
+  assert.equal((await call('POST', '/api/feedback', {
+    ip: '203.0.113.10', proof: true, body: {category: 'bug', body: '다른 접속'}
+  })).status, 201);
+  assert.equal((await call('POST', '/api/feedback', {
+    ip: '203.0.113.9', proof: true, body: {category: 'bug', body: '제한 대상'}
+  })).status, 429);
+});
+
+test('로그인 의견은 접속 확인과 관계없이 계정 기준이다', async () => {
+  const {call} = setup();
+  for (let i = 0; i < 20; i += 1) {
+    const result = await call('POST', '/api/feedback', {
+      account: 'alice', ip: i % 2 ? '203.0.113.9' : '203.0.113.10', proof: i % 2 === 0,
+      body: {category: 'bug', body: '계정 기준 ' + i}
+    });
+    assert.equal(result.status, 201);
+  }
+  assert.equal((await call('POST', '/api/feedback', {
+    account: 'alice', ip: '203.0.113.20', proof: true,
+    body: {category: 'bug', body: '계정 제한'}
+  })).status, 429);
+  assert.equal((await call('POST', '/api/feedback', {
+    account: 'bob', ip: '203.0.113.9',
+    body: {category: 'bug', body: '다른 계정'}
+  })).status, 201);
 });
