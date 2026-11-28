@@ -1284,51 +1284,6 @@ function bindCard(el) {
   });
 }
 
-function selectMoment(id, open = true) {
-  selected = id;
-  mobilePicker?.select(id);
-  document
-    .querySelectorAll('.card')
-    .forEach(c => c.classList.toggle('selected', c.dataset.id === id));
-  if (open) {
-    let m = moments.find(x => x.id === id);
-    const _ti = titleInfo(m);
-    $('#dTitle').textContent = _ti.main;
-    const _ds = $('#detailSub');
-    if (_ds) {
-      _ds.textContent = _ti.sub ? '▶ ' + _ti.sub : '';
-      _ds.hidden = !_ti.sub;
-    }
-    const _md = m.mediaMetadata || {},
-      _src = [_md.title || _ti.sub, _md.channel].filter(x => typeof x === 'string' && x.trim()),
-      _srcText = _src.length
-        ? _src.length > 1
-          ? _src[0] + ' (' + _src[1] + ')'
-          : _src[0]
-        : m.source;
-    $('#dBasic').innerHTML =
-      `${esc(dateText(m.date))}${m.first ? ' <span class="firstMark" title="첫 순간">●</span>' : ''}<br><b>${esc(m.emotion)}</b> · ${esc(_srcText)}${m.memo && !connections.some(c => c.a === id && c.why === m.memo) ? `<br><br>${esc(m.memo)}` : ''}`;
-    let outs = connections.filter(c => c.kind === 'parent' && c.a === id),
-      ins = connections.filter(c => c.kind === 'parent' && c.b === id);
-    // #553 뒤: '다음 순간'·'이전 순간'을 목차 글씨가 아니라 누르는 단추로 내놓는다(키보드 Tab·Enter도).
-    // 누르면 판이 그 카드로 부드럽게 이동하고 카드가 선택되며 상세가 그 순간으로 바뀐다(focusBoardMoment).
-    // 이유(why) 글은 단추 아래 작은 글씨로 그대로. 3개 넘으면 '나머지 N개 보기'를 유지한다.
-    const _row = (c, dir) =>
-      `<button type="button" class="connCard" data-cid="${c.id}" data-dir="${dir}"><span class="connName">${esc(titleMain(moments.find(x => x.id === (dir === 'next' ? c.b : c.a))))}</span>${c.why && c.why !== '관련 순간' ? `<span class="connWhy">${esc(c.why)}</span>` : ''}</button>`;
-    const _rows = outs.map(c => _row(c, 'next'));
-    $('#dConn').innerHTML = _rows.length
-      ? _rows.slice(0, 3).join('<br><br>') +
-        (_rows.length > 3
-          ? `<details><summary>나머지 ${_rows.length - 3}개 보기</summary>${_rows.slice(3).join('<br><br>')}</details>`
-          : '')
-      : ins.length
-        ? ins.map(c => _row(c, 'prev')).join('<br><br>')
-        : '아직 다음 순간이 없어요';
-    $('#detail').classList.add('open');
-    // 상세 창의 판 폭 변화는 아래 ResizeObserver에서 실제 크기로 다시 맞춘다.
-  }
-}
-
 // #1273 9번: 안내 시간은 공통 타이머 한 벌에서 잰다(단추 있음 8초 / 없음 2.2초, 올려 두면 멈춤).
 const toastTimer = window.LTToastTimer.createToastTimer();
 function toast(t) {

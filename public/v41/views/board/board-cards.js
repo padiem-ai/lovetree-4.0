@@ -20,7 +20,7 @@
     cardLayer.querySelectorAll('.card').forEach(el => bindCard(el));
     settlePlacedCards();
     if (typeof updateEmptyHint === 'function') updateEmptyHint();
-    if (selected) selectMoment(selected, false);
+    if (selected) window.LT58Board.selection.selectInitial(selected, false);
   }
 
   function cardHTMLExtended(m) {
