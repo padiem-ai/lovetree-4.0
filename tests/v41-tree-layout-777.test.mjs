@@ -467,11 +467,19 @@ const treeWorkspace = (count = 6) => {
   }] } };
 };
 
+async function routeTreeWorkspace(page, count, title) {
+  const workspace = treeWorkspace(count);
+  if (title) workspace.state.trees[0].title = title;
+  await page.route('**/api/workspace*', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify(workspace)
+  }));
+}
+
 async function openShellTree(browser, base, width, theme = 'night', count = 6) {
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : width === 844 ? 390 : 900 }, reducedMotion: 'reduce' });
   await context.addInitScript(theme => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', theme); }, theme);
   const page = await context.newPage();
-  await page.route('**/api/workspace*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(treeWorkspace(count)) }));
+  await routeTreeWorkspace(page, count);
   await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.LT41?.tree?.id === 't6', null, { timeout: 20000 });
   await page.evaluate(() => document.querySelector('[data-view="track61-tree.html"]').click());
@@ -675,14 +683,19 @@ async function reportReloadTimeout(page, theme, wait, error, frame) {
 // 셸은 화면 두 장(#view·#view-next)을 번갈아 쓴다. 새로고침 복원의 두 번째 전환이 끝나면
 // 숨은 장을 about:blank로 비운다. 그때까지 기다려 '지금 보이는 장'을 잡는다 —
 // 전환 도중에 잡은 낡은 장을 기다리면 그 장은 곧 숨고 비워져 깃발을 영영 못 본다(#1525 흔들림).
-async function waitForSettledView(page, theme, wait) {
-  await page.waitForFunction(() => {
+async function waitForSettledView(page, theme, wait, expectedTitle = null) {
+  const handle = await page.waitForFunction(title => {
     const view = document.getElementById('view');
     const next = document.getElementById('view-next');
     const visible = [...document.querySelectorAll('#view, #view-next')].find(f => !f.hidden && f.getClientRects().length > 0);
-    if (!view || visible !== view || !next || !next.hidden) return false;
-    try { return next.contentWindow.location.href === 'about:blank'; } catch { return false; }
-  }, null, { timeout: 10000 }).catch(error => reportReloadTimeout(page, theme, wait, error));
+    if (!view || visible !== view || !next?.hidden) return false;
+    // The restored cache can briefly leave the other frame blank before the server render starts.
+    if (title && view.contentWindow?.LTDEMO?.title !== title) return false;
+    try { return next.contentWindow.location.href === 'about:blank' && view; } catch { return false; }
+  }, expectedTitle, { timeout: 10000 }).catch(error => reportReloadTimeout(page, theme, wait, error));
+  const frame = await handle.asElement().contentFrame();
+  await handle.dispose();
+  return frame;
 }
 
 async function waitForTreeAfterBack(page, theme, frame) {
@@ -738,7 +751,7 @@ test('#1525 상세 창은 새로고침·뒤로 가기·주소 다시 열기 6/6 
   for (const theme of ['night', 'garden']) await t.test(theme, async () => {
     const { page, context } = await openShellTree(browser, `http://127.0.0.1:${server.address().port}`, 1440, theme);
     try {
-      let frame = await page.$('#view').then(handle => handle.contentFrame());
+      let frame = await waitForSettledView(page, theme, 'initial-settle');
       await frame.locator('#cards [data-kind="moment"]:not(.is-root)').first().click();
       await frame.locator('#treeDetail[open]').waitFor({ state: 'visible' });
       // 상세 열림과 기록 저장이 끝나야 새로고침 뒤 같은 내용을 찾는다.
@@ -751,6 +764,8 @@ test('#1525 상세 창은 새로고침·뒤로 가기·주소 다시 열기 6/6 
           new URLSearchParams(location.hash.split('?')[1] || '').get('detail') === '1';
       }, null, { timeout: 10000 }).catch(error => reportReloadTimeout(page, theme, 'detail-before-reload', error));
       const openedUrl = page.url();
+      const restoredTitle = '서버에서 복원한 트리';
+      await routeTreeWorkspace(page, 6, restoredTitle);
       await page.reload({ waitUntil: 'load' });
       await page.waitForFunction(() => {
         const view = document.getElementById('view'), doc = view?.contentDocument;
@@ -768,8 +783,7 @@ test('#1525 상세 창은 새로고침·뒤로 가기·주소 다시 열기 6/6 
         console.error('TREE_RELOAD_RESTORE_CHECK',theme,JSON.stringify(snapshot));
         throw error;
       });
-      await waitForSettledView(page, theme, 'reload-settle');
-      frame = await page.$('#view').then(handle => handle.contentFrame());
+      frame = await waitForSettledView(page, theme, 'reload-settle', restoredTitle);
       assert.equal(await frame.locator('#treeDetail[open]').count(), 1, '새로고침');
       // 상세 기록에서 뒤로 간 뒤 셸 교대가 끝난 트리를 확인한다.
       await page.evaluate(() => {
@@ -785,8 +799,7 @@ test('#1525 상세 창은 새로고침·뒤로 가기·주소 다시 열기 6/6 
           !!doc.querySelector('#cards [data-kind="moment"]') &&
           !!doc.getElementById('treeDetail')?.open;
       }, null, { timeout: 10000 }).catch(error => reportReloadTimeout(page, theme, 'reopen-address', error));
-      await waitForSettledView(page, theme, 'reopen-settle');
-      frame = await page.$('#view').then(handle => handle.contentFrame());
+      frame = await waitForSettledView(page, theme, 'reopen-settle', restoredTitle);
       assert.equal(await frame.locator('#treeDetail[open]').count(), 1, '주소 다시 열기');
     } finally { await context.close(); }
   });
@@ -799,9 +812,9 @@ test('#1525 상세 재적재는 뒤로 가기 기록을 중복 생성하지 않�
   const browser = await chromium.launch({headless:true});
   t.after(async () => { await browser.close(); server.close(); });
   for (const theme of ['night','garden']) await t.test(theme, async () => {
-    const {page,frame:initialFrame,context}=await openShellTree(browser,`http://127.0.0.1:${server.address().port}`,1440,theme);
-    let frame=initialFrame;
+    const {page,context}=await openShellTree(browser,`http://127.0.0.1:${server.address().port}`,1440,theme);
     try {
+      let frame = await waitForSettledView(page, theme, 'initial-settle');
       await frame.locator('#cards [data-kind="moment"]:not(.is-root)').first().click();
       await page.waitForFunction(() => {
         const view=document.getElementById('view');
@@ -809,6 +822,8 @@ test('#1525 상세 재적재는 뒤로 가기 기록을 중복 생성하지 않�
           view.contentWindow?.history.state?.lt41TreePanel==='detail' &&
           history.state?.lt41TreeDetail === true;
       },null,{timeout:10000});
+      const restoredTitle = '서버에서 복원한 트리';
+      await routeTreeWorkspace(page, 6, restoredTitle);
       await page.reload({waitUntil:'load'});
       await page.waitForFunction(() => {
         const view=document.getElementById('view');
@@ -821,8 +836,7 @@ test('#1525 상세 재적재는 뒤로 가기 기록을 중복 생성하지 않�
         const inner=document.getElementById('view')?.contentWindow;
         return inner?.LTDEMO?.treeId && window.LT41?.tree?.id===inner.LTDEMO.treeId;
       },null,{timeout:10000});
-      await waitForSettledView(page, theme, 'reload-settle');
-      frame=await page.$('#view').then(handle=>handle.contentFrame());
+      frame = await waitForSettledView(page, theme, 'reload-settle', restoredTitle);
       const before = await postTreeRefresh(page, frame);
       await page.waitForFunction(() => {
         const view=document.getElementById('view');
