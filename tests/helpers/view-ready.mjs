@@ -117,10 +117,14 @@ async function mock(context, base, waitWorkspace, publicGate) {
   });
   return state;
 }
-async function check(page, screen, exploreAfter = 0) {
+async function check(page, screen, exploreAfter = 0, afterToken = null) {
   try {
-    await page.waitForFunction(({screen, exploreAfter})=>window.readySample?.shown(screen) &&
-      (screen!=='explore' || readySample.records.filter(r=>r.screen===screen).length>exploreAfter), {screen,exploreAfter}, {timeout:12000});
+    await page.waitForFunction(({screen,exploreAfter,afterToken})=>{
+      const sample=window.readySample;
+      if (!sample) return false;
+      if (afterToken !== null) return sample.records.some(r=>r.screen===screen && r.transitionToken>afterToken);
+      return sample.shown(screen) && (screen!=='explore' || sample.records.filter(r=>r.screen===screen).length>exploreAfter);
+    }, {screen,exploreAfter,afterToken}, {timeout:12000});
   } catch (cause) {
     const state=await page.evaluate(()=>({hash:location.hash, records:readySample.records, raw:readySample.raw,
       frames:[...document.querySelectorAll('#view,#view-next')].map(f=>[f.id,f.hidden,f.contentDocument?.URL])}));
@@ -191,7 +195,7 @@ export async function verifyViewReady(chromium,t) {
         await check(page,away);
         await page.evaluate(()=>history.back());
         const restored=await check(page,screen,priorExplore);
-        const restoredExplore=restored.filter(r=>r.screen==='explore').length;
+        const priorToken=Math.max(...restored.map(r=>r.transitionToken));
 
         // 중간 문서 응답을 붙잡은 동안 목적 화면으로 다시 전환한다.
         const transient=screen==='board'?'tree':'board';
@@ -205,9 +209,10 @@ export async function verifyViewReady(chromium,t) {
           await Promise.race([intercepted,page.waitForTimeout(8000).then(()=>{throw Error('중간 문서 요청 없음')})]);
           await go(page,screen);
         } finally {unlock();}
-        await check(page,screen,restoredExplore);
+        // 교대 순서는 기존 셸이 결정한다. 새 대상 문서의 발신·기록과 600ms 뒤 중복 여부를 검증한다.
+        await check(page,screen,0,priorToken);
         await page.waitForTimeout(650);
-        await check(page,screen,restoredExplore);
+        await check(page,screen,0,priorToken);
       } finally {openPublic();release();await context.close();}
 
       const fresh=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block'});

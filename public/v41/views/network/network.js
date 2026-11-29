@@ -395,6 +395,7 @@
     pathEdges: new Set(),
     hoverEdge: null
   };
+  let awaitingFirstMap = true, nodeOnBitmap = false;
   let vw = 0,
     vh = 0,
     last = performance.now();
@@ -732,6 +733,7 @@
     state.ty = BOX.y + BOX.h / 2 - fit.y * fit.scale;
   }
   function resize() {
+    nodeOnBitmap = false; // 너비·높이를 다시 대입하면 같은 크기여도 canvas가 비워진다.
     vw = innerWidth;
     vh = innerHeight;
     canvas.width = Math.round(vw * dpr);
@@ -1632,7 +1634,6 @@
     }
     ctx.shadowBlur = 0;
   }
-  let awaitingFirstNode = true;
   function drawNode(n) {
     if (!shouldDrawNode(n)) return;
     const p = w2s(n.x, n.y);
@@ -1728,10 +1729,7 @@
       ctx.textAlign = 'left';
       ctx.fillText(n.label, p.x + r + 7, p.y + 3);
     }
-    if (awaitingFirstNode && n.kind !== 'anchor' && vw > 0 && vh > 0 && visible(p, 0)) {
-      awaitingFirstNode = false;
-      globalThis.LT41_viewPainted?.('network', visible => visible('canvas#stage') && vw > 0 && vh > 0);
-    }
+    if (awaitingFirstMap && n.kind === 'moment' && visible(p, 0)) nodeOnBitmap = true;
   }
   function drawHub(c) {
     if (state.view === 'concentric' || state.view === 'time') return;
@@ -2110,6 +2108,7 @@
     ctx.fill();
   }
   function draw() {
+    if (awaitingFirstMap) nodeOnBitmap = false;
     THUMB_RECTS = [];
     DRAWN_EDGE_SEGMENTS = [];
     ctx.save();
@@ -2133,8 +2132,12 @@
     drawLabels();
     drawPlaybackOrb();
     ctx.restore();
-    if (awaitingFirstNode && vw > 0 && vh > 0 && $('tagEmpty')?.hidden === false) {
-      globalThis.LT41_viewPainted?.('network', visible => visible('#tagEmpty'));
+    if (awaitingFirstMap && vw > 0 && vh > 0 && (nodeOnBitmap || $('tagEmpty')?.hidden === false)) {
+      globalThis.LT41_viewPainted?.('network', visible => {
+        const painted = (nodeOnBitmap && vw === innerWidth && vh === innerHeight && visible('canvas#stage')) || visible('#tagEmpty');
+        if (painted) awaitingFirstMap = false;
+        return painted;
+      });
     }
   }
   // #366 성능 원칙(#346): 유휴 rAF 0 — 상태가 바뀔 때 한 번 그리고, 재생·등장 연출 동안만 프레임을 반복한다.
