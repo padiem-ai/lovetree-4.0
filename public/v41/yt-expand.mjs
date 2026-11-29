@@ -39,7 +39,7 @@ import { escapeHtml as esc } from './html-escape.mjs'; // A-15: 글자 막기 �
  * 무대에 iframe을 넣으면 되고, 미리 넣지 않는다(iframe을 옮기면 재생이 끊긴다).
  * showOpen:false 면 링크를 거둔다(보드 상세처럼 YouTube 링크를 이미 아래 줄에 둔 판).
  */
-export function mountExpandControls(host, { url, openUrl = '', title = '', vertical = false, lightbox = null, showOpen = true } = {}) {
+export function mountExpandControls(host, { url, openUrl = '', title = '', vertical = false, lightbox = null, showOpen = true, restoreInline = null } = {}) {
   const doc = host?.ownerDocument;
   const wrap = doc.createElement('div');
   wrap.className = 'yt-video-cell' + (vertical ? ' is-vertical' : '');
@@ -74,7 +74,7 @@ export function mountExpandControls(host, { url, openUrl = '', title = '', verti
       void doc.exitFullscreen?.();
       return;
     }
-    void expandVideo(wrap, { url, title, vertical, lightbox }).then((result) => {
+    void expandVideo(wrap, { url, title, vertical, lightbox, restoreInline }).then((result) => {
       if (result === 'fullscreen') setExpanded(context, doc, true);
     });
   });
@@ -118,7 +118,7 @@ function setExpanded(context, doc, on) {
   }
 }
 /** 영상 칸을 화면 가득 띄우려 하고, 안 되면 덮는 창으로 물러난다. 결과는 'fullscreen'|'lightbox'|'none'. */
-export async function expandVideo(wrap, { url, title = '', vertical = false, lightbox = null } = {}) {
+export async function expandVideo(wrap, { url, title = '', vertical = false, lightbox = null, restoreInline = null } = {}) {
   const doc = wrap?.ownerDocument;
   const request = wrap?.requestFullscreen?.bind(wrap);
   if (request) {
@@ -131,20 +131,32 @@ export async function expandVideo(wrap, { url, title = '', vertical = false, lig
   }
   const fallback = typeof lightbox === 'function' ? lightbox : (window.LTMedia && window.LTMedia.openLightbox ? (u, t, v) => window.LTMedia.openLightbox(u, t, v) : null);
   if (fallback) {
+    const stage = wrap.querySelector('.yt-video-stage');
+    const inline = stage?.querySelector('iframe');
+    let opened = false;
+    const restore = () => {
+      if (!inline || !stage.isConnected || stage.childElementCount) return;
+      if (restoreInline) restoreInline(inline, stage);
+      else stage.append(inline);
+    };
+    const onOpen = () => {
+      opened = true;
+      doc.addEventListener('lt-media-lightbox-close', restore, { once: true });
+    };
+    if (inline) {
+      doc.addEventListener('lt-media-lightbox-open', onOpen, { once: true });
+      // 덮는 창의 영상이 시작되기 전에 원래 플레이어를 중지한다.
+      inline.remove();
+    }
     try {
-      const opened = fallback(url, title, vertical ? true : null);
-      if (opened && typeof opened.then === 'function') await opened;
-      const inline = wrap.querySelector('iframe');
-      if (inline && doc.querySelector('.lt-lightbox')) {
-        const stage = wrap.querySelector('.yt-video-stage');
-        // 덮는 창으로 바꿀 때 기존 자동재생 iframe을 해제해 플레이어·소리가 겹치지 않게 한다.
-        doc.addEventListener('lt-media-lightbox-close', () => {
-          if (stage?.isConnected && !stage.querySelector('iframe')) stage.append(inline);
-        }, { once: true });
-        inline.remove();
-      }
+      await fallback(url, title, vertical ? true : null);
       return 'lightbox';
-    } catch { return 'none'; }
+    } catch {
+      return 'none';
+    } finally {
+      doc.removeEventListener('lt-media-lightbox-open', onOpen);
+      if (!opened) restore();
+    }
   }
   return 'none';
 }

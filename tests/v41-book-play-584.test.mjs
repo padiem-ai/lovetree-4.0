@@ -135,8 +135,8 @@ function tree26() {
 
 
 
-async function openBook(browser, width, height, extraRoutes = [], tree = tree26(), theme = null, reducedMotion = false) {
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
+async function openBook(browser, width, height, extraRoutes = [], tree = tree26(), theme = null, reducedMotion = false, { hasTouch = false } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch, reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
   if (theme) await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.pageTurn', 'paper'); } catch {} }, theme);
   await ctx.addInitScript((tree) => { window.__TREE__ = tree; }, tree);
   const page = await ctx.newPage();
@@ -1339,6 +1339,54 @@ test('584-1719: pointerdown에서는 재생기를 만들지 않고 click에서 �
   }
 });
 
+test('584-1719: 손가락 탭·Enter·Space는 각각 한 번만 재생을 시작한다', { skip, timeout: 120000 }, async t => {
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  for (const input of ['tap', 'Enter', 'Space']) {
+    await t.test(input, async () => {
+      const embedPattern = /^https:\/\/(?:www\.)?youtube(?:-nocookie)?\.com\/embed\//;
+      const embedRequests = [];
+      const mockEmbed = route => {
+        embedRequests.push(route.request().url());
+        return route.fulfill({ contentType: 'text/html', body: '<title>YouTube video</title>' });
+      };
+      const { ctx, frame, page } = await openBook(browser, 390, 844, [
+        [embedPattern, mockEmbed],
+      ], undefined, null, false, { hasTouch: input === 'tap' });
+      try {
+        const button = frame.locator('.media-links button.media-play-btn[data-yt-play]:visible').first();
+        const loaded = page.waitForResponse(embedPattern, { timeout: 10000 });
+        await Promise.all([loaded, input === 'tap' ? button.tap() : button.press(input)]);
+        await frame.waitForSelector('iframe.yt-frame', { timeout: 10000 });
+        assert.equal(embedRequests.length, 1, '재생 주소 요청은 한 번');
+        assert.equal(await countYoutubeAutoplay(frame), 1, '자동재생 플레이어는 하나');
+      } finally {
+        await ctx.close();
+      }
+    });
+  }
+});
+
+test('584-1719: 돋보기 갱신은 재생 중인 영상을 복제하지 않는다', { skip, timeout: 120000 }, async t => {
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const mock = route => route.fulfill({ contentType: 'text/html', body: '<title>YouTube video</title>' });
+  const { ctx, frame } = await openBook(browser, 390, 844, [
+    ['**/youtube-nocookie.com/embed/**', mock],
+    ['**/www.youtube.com/embed/**', mock],
+  ]);
+  try {
+    await frame.locator('.media-links button.media-play-btn[data-yt-play]:visible').first().press('Enter');
+    await frame.waitForSelector('iframe.yt-frame', { timeout: 10000 });
+    await frame.evaluate(() => syncLensClone());
+    assert.equal(await frame.locator('#lensStage iframe, #mobileLensStage iframe').count(), 0,
+      '돋보기 사본에는 재생기가 없다');
+    assert.equal(await countYoutubeAutoplay(frame), 1, '열린 책에서만 영상 하나를 재생한다');
+  } finally {
+    await ctx.close();
+  }
+});
+
 test('584-1719: 전체 화면 거절 fallback에서도 자동재생 플레이어가 하나뿐이다', { skip, timeout: 120000 }, async () => {
   const browser = await chromium.launch({ headless: true });
   const mock = route => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>YouTube video</title>' });
@@ -1358,6 +1406,16 @@ test('584-1719: 전체 화면 거절 fallback에서도 자동재생 플레이어
       await frame.locator('.lt-lightbox-close').click();
       await frame.waitForSelector('iframe.yt-frame', { state: 'attached', timeout: 10000 });
       assert.equal(await countYoutubeAutoplay(frame), 1, '덮는 창을 닫으면 인라인 플레이어가 하나로 돌아온다');
+      await frame.evaluate(() => {
+        const player = document.querySelector('iframe.yt-frame');
+        window.dispatchEvent(new MessageEvent('message', {
+          origin: 'https://www.youtube-nocookie.com',
+          source: player.contentWindow,
+          data: JSON.stringify({ event: 'onError', info: 150 }),
+        }));
+      });
+      await frame.waitForSelector('.yt-unavailable-note', { timeout: 10000 });
+      assert.equal(await countYoutubeAutoplay(frame), 0, '복귀한 플레이어도 임베드 거절을 처리한다');
     } finally {
       await ctx.close();
     }
