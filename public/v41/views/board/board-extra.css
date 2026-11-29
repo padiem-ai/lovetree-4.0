@@ -363,3 +363,13 @@ body.board-hint-drag .board-empty-hint{border-color:var(--lt-gold-line);color:va
 #detailActions .moreWrap{max-width:100%}
 #detailClose{box-sizing:border-box;display:grid;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;border:1px solid var(--lt-line);border-radius:50%;background:rgba(255,255,255,.04);color:inherit;font-size:24px}
 #detailClose::after{inset:0}
+
+/* #1694: 배치 전환은 보이는 36px 버튼을 그대로 두되 위아래로 누를 수 있게 한다. */
+.boardModeSwitch{overflow:visible}
+.boardModeSwitch .modeSwitchBtn:first-child{border-radius:17px 0 0 17px}
+.boardModeSwitch .modeSwitchBtn:last-child{border-radius:0 17px 17px 0}
+html[data-v41-screen=board] .boardModeSwitch .modeSwitchBtn{position:relative}
+html[data-v41-screen=board] .boardModeSwitch .modeSwitchBtn::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
+/* 같은 머리줄의 작은 일반 단추도 간격과 표시 크기를 유지한다. */
+html[data-v41-screen=board] :is(#boardBgBtn,#fitBtn,#undoBtn){position:relative}
+html[data-v41-screen=board] :is(#boardBgBtn,#fitBtn,#undoBtn)::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}

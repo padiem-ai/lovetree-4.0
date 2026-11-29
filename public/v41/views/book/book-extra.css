@@ -12,3 +12,14 @@
 #prevBtn::after,#nextBtn::after{content:"";position:absolute;inset:-7px}
 #detailClose::after,#viewerClose::after{content:"";position:absolute;inset:-5px}
 #openViewerBtn::after,#detailIndexBtn::after,#branchClose::after{content:"";position:absolute;inset:-4px 0}
+
+/* #1694: 보이는 36px 상단 단추·34px 목차 닫기의 누름 영역만 44px로 확장. */
+html[data-v41-screen=book] :is(#singleViewBtn,#doubleViewBtn,#lensBtn,#overviewBtn,#playAllBtn,#archiveClose){position:relative}
+html[data-v41-screen=book] :is(#singleViewBtn,#doubleViewBtn,#lensBtn,#overviewBtn,#playAllBtn)::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
+html[data-v41-screen=book] #archiveClose::after{content:"";position:absolute;inset:-5px;pointer-events:auto}
+
+/* 390에서는 페이지 이동 단추 자체가 이미 44px이다. 인접 이어 보기의 누름 영역과 겹치지 않게 예전 7px 바깥 확장을 쓰지 않는다. */
+@media(max-width:820px){#prevBtn::after,#nextBtn::after{inset:0}}
+
+/* #1694: 책 보기 선택은 각 단추 위쪽으로만 눌리는 높이를 늘린다. */
+html[data-v41-screen=book] #book-display-inline button::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
