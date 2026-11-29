@@ -214,6 +214,16 @@
   }
 
   function bindCinemaControls() {
+    // 영화관의 화면 덮개는 장면 표시용이며, 조작 초점은 공용 규칙에 등록된 #cinemaControls가 가진다.
+    $('#cinemaOverlay')?.addEventListener('click', event => {
+      if (!cinemaV11.active || event.target.closest?.('.finalCard')) return;
+      endCinemaV11(true);
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !cinemaV11.active || document.querySelector('.lt-lightbox') || $('#addModal')?.classList.contains('open')) return;
+      event.preventDefault();
+      endCinemaV11(true);
+    }, true);
     $('#cinemaBtn')?.addEventListener('click', () => startCinemaV11(0));
     $('#cinemaFromMoment')?.addEventListener('click', () => startCinemaV11(0, selected));
     $('#cinPlay')?.addEventListener('click', () => {
