@@ -215,14 +215,14 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
   return async function onRequest({ request, env }) {
     const incoming = new URL(request.url);
     const media = incoming.pathname === '/api/media' || MEDIA_ITEM.test(incoming.pathname) || ADMIN_CUSTOMER_MEDIA.test(incoming.pathname);
+    const publicRead = PUBLIC_SHARE_ITEM.test(incoming.pathname) || PUBLIC_VISIT_ITEM.test(incoming.pathname);
     const methods = ALLOWED.get(incoming.pathname)
       || (MEDIA_ITEM.test(incoming.pathname) ? new Set(['GET','DELETE']) : null)
       || (SHARE_ITEM.test(incoming.pathname) ? new Set(['DELETE']) : null)
       || (SHARE_DISCOVERY.test(incoming.pathname) ? new Set(['PUT','DELETE']) : null)
       || (TREE_VISIBILITY.test(incoming.pathname) ? new Set(['GET','PUT']) : null)
       || (TREE_DISCOVER.test(incoming.pathname) ? new Set(['GET','PUT']) : null)
-      || (PUBLIC_SHARE_ITEM.test(incoming.pathname) ? new Set(['GET']) : null)
-      || (PUBLIC_VISIT_ITEM.test(incoming.pathname) ? new Set(['GET']) : null)
+      || (publicRead ? new Set(['GET']) : null)
       || (ADMIN_FEEDBACK_ITEM.test(incoming.pathname) ? new Set(['GET','PATCH']) : null)
       || (ADMIN_FEEDBACK_REPLY.test(incoming.pathname) ? new Set(['POST']) : null)
       || (MY_POST_FOLLOWUP.test(incoming.pathname) ? new Set(['POST']) : null)
@@ -244,7 +244,8 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
     }
     // 로그아웃 의견의 '같은 곳' 제한용. Cloudflare가 붙인 접속 IP를 서버에 알린다 —
     // 브라우저가 보낸 값으로 덮어쓸 수 없게 여기서 마지막에 설정한다(#540).
-    const clientIp = String(request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0] || '').trim();
+    const forwardedIp = publicRead ? '' : (request.headers.get('x-forwarded-for') || '').split(',')[0];
+    const clientIp = String(request.headers.get('cf-connecting-ip') || forwardedIp || '').trim();
     if (clientIp) headers.set('x-lovetree-client-ip', clientIp.slice(0, 64));
     // 서버 요청 출처 확인용 공유 머리말 — 브라우저가 보낸 값과 같은 이름을 쓰지 않는다.
     const proof = typeof env?.LOVETREE_PROXY_SECRET === 'string' ? env.LOVETREE_PROXY_SECRET.trim() : '';
