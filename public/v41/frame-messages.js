@@ -111,6 +111,19 @@
   ));
   globalThis.LT41_isShellMessage = isShellMessage;
 
+  // 책·보드의 화면 상태 알림에는 발신 문서의 전환 토큰을 함께 보낸다.
+  globalThis.LT41_postViewMessage = message => {
+    const view = globalThis.document?.documentElement?.dataset?.v41Screen;
+    const claim = globalThis.frameElement?.lt41TransitionToken;
+    if ((view === 'book' || view === 'board') && claim) {
+      const transitionToken = claim(document);
+      if (transitionToken === undefined) return false;
+      message = {...message, transitionToken};
+    }
+    (globalThis.window?.parent ?? globalThis.parent).postMessage(message, location.origin);
+    return true;
+  };
+
   // 전환마다 새 문서를 싣지만 설정·캐시 갱신은 같은 문서를 다시 그릴 수 있다.
   const visible = (selector, root = document) => [...root.querySelectorAll(selector)].some(el => {
     if (!el.getBoundingClientRect().width) return false;

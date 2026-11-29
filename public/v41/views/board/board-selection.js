@@ -163,14 +163,11 @@
     if (mapBtn)
       mapBtn.addEventListener('click', () => {
         if (selected)
-          parent.postMessage(
-            {
-              type: globalThis.LT41_MSG.openNetwork,
-              treeId: window.parent?.LT41?.tree?.id,
-              momentId: selected
-            },
-            location.origin
-          );
+          globalThis.LT41_postViewMessage({
+            type: globalThis.LT41_MSG.openNetwork,
+            treeId: window.parent?.LT41?.tree?.id,
+            momentId: selected
+          });
       });
   }
 
