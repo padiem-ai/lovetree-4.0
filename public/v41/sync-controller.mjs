@@ -192,6 +192,17 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   function restorePendingDraft(subject, serverRevision) {
     const draft = readPendingDraft(subject);
     if (!draft) return false;
+    // 재로그인 시 서버가 이미 동일한 본문을 승인했다면 개정 차이만으로 충돌시키지 않는다.
+    // 서버의 확인된 본문만 비교하며, 다른 본문과 미확인 서버 상태는 기존 보호 경로를 따른다.
+    if (lastAcknowledgedSerial !== null && draft.serial === lastAcknowledgedSerial) {
+      attempt = null;
+      dirty = false;
+      editCount = 0;
+      seenRevision = null;
+      clearPendingDraft(subject);
+      draftBackupFailed = false;
+      return emit(status({phase:'synced',actions:actions.logout}));
+    }
     replaceState(draft.state);
     dirty = true;
     editCount = draft.editCount;

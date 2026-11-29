@@ -200,17 +200,22 @@ test('#1045 큰 기록은 숨김 때 기기에 적고 다음 접속에서 서버
   assert.equal(next.snapshot().dirty,false);
   assert.equal(draftStorage.length,0,'보내고 나면 임시 보관을 지운다');
 });
-test('#1045 서버 개정이 앞선 기기 보관분은 기존 충돌 안내를 보여 준다',async()=>{
+test('#1045 서버 개정과 본문이 다른 기기 보관분은 기존 충돌 안내를 보여 준다',async()=>{
   const draftStorage=memStorage();
   const {session:first,changeServer}=setup({draftStorage});
   await first.start();
   bigChange(first);
   first.flushOnHide();
   const advanced=structuredClone(first.state());
-  changeServer(advanced);
-  changeServer(advanced);
+  // 서버 개정만 오른 경우에는 이제 동일 본문으로 판정한다.
+  // 충돌 보호는 실제로 다른 기기에서 본문이 바뀐 경우로 검증한다.
+  const divergent=structuredClone(advanced);
+  divergent.prefs={...divergent.prefs,displayName:'다른 기기에서 바꾼 이름'};
+  assert.notEqual(JSON.stringify(advanced),JSON.stringify(divergent),'서버 본문이 보관본과 달라야 한다');
+  changeServer(divergent);
+  changeServer(divergent);
 
-  const {session:next,writes}=setup({draftStorage,read:{revision:2,state:advanced}});
+  const {session:next,writes}=setup({draftStorage,read:{revision:2,state:divergent}});
   const status=await next.start();
   assert.equal(status.phase,'conflict','자동으로 덮어쓰지 않는다');
   assert.ok(status.detail.includes('고친'),'기존 충돌 띠 문구를 쓴다');

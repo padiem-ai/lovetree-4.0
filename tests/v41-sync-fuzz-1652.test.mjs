@@ -29,13 +29,13 @@ test('#1656 시드 164661: 종료된 세션의 지연 응답은 새 보관본을
     `seed=164661 step=${result.violations[0]?.step??'none'} expected=[] actual=${JSON.stringify(result.violations)}`);
 });
 
-const known=[
-  {seed:165594,rule:'lost-moment',label:'새로고침 뒤 세대가 초기화되어 늦은 401이 최신 보관본을 덮음'},
-  {seed:166961,rule:'duplicate-client-key',label:'같은 내용을 다른 clientKey로 다시 저장함'}
+const repaired=[
+  {seed:165594,rule:'lost-moment',label:'새로고침 뒤 늦은 401이 최신 보관본을 덮지 않는다'},
+  {seed:166961,rule:'duplicate-client-key',label:'같은 내용을 다른 clientKey로 다시 저장하지 않는다'}
 ];
-for(const item of known)
-  test(`#1652 알려진 실패 ${item.seed}: ${item.label}`,{skip:`KNOWN #1652 — ${item.rule}`},async()=>{
+for(const item of repaired)
+  test(`#1652 후속 회귀 ${item.seed}: ${item.label}`,async()=>{
     const result=await runTrace(item.seed);
-    assert.ok(result.violations.some(v=>v.rule===item.rule),
-      `seed=${item.seed} step=${result.violations[0]?.step??'none'} expected=${item.rule} actual=${JSON.stringify(result.violations)}`);
+    assert.deepEqual(result.violations,[],
+      `seed=${item.seed} expected=no ${item.rule} actual=${JSON.stringify(result.violations)}`);
   });
