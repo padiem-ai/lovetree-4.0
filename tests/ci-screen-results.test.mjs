@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { SELECTABLE_JOBS } from '../tools/ci/screen-changes.mjs';
 import { checkScreenResults } from '../tools/ci/screen-results.mjs';
 
@@ -63,4 +64,30 @@ test('unknown or renamed screen jobs are rejected even if successful or skipped'
     assert.equal(outcome.ok, false);
     assert.ok(outcome.failures.some(reason => reason.includes('screen-future')));
   }
+});
+
+test('#1679 ready PR with changed screens rejects all skipped screen jobs explicitly', () => {
+  const r = checkScreenResults(results('skipped', gate('success', 'true')), {readyPr: true});
+  assert.equal(r.ok, false);
+  assert.ok(r.failures.includes('ready PR: all screen jobs skipped despite screen changes'), JSON.stringify(r.failures));
+});
+
+test('#1679 ready PR with screen jobs executed succeeds', () => {
+  const r = checkScreenResults(results('success', gate('success', 'true')), {readyPr: true});
+  assert.equal(r.ok, true, JSON.stringify(r.failures));
+});
+
+test('#1679 draft and ready PR without changed screens may skip screen jobs', () => {
+  for (const readyPr of [false, true]) {
+    const r = checkScreenResults(results('skipped', gate('success', 'false')), {readyPr});
+    assert.equal(r.ok, true, JSON.stringify(r.failures));
+  }
+});
+
+test('#1679 ready_for_review triggers the same PR-scoped preview workflow', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/preview-check.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /types:\s*\[[^\]]*opened[^\]]*synchronize[^\]]*reopened[^\]]*ready_for_review[^\]]*\]/);
+  assert.match(workflow, /group:\s*preview-check-\$\{\{\s*github\.event\.pull_request\.number\s*\|\|\s*github\.run_id\s*\}\}/);
+  assert.match(workflow, /cancel-in-progress:\s*true/);
+  assert.match(workflow, /READY_PR:\s*\$\{\{\s*github\.event_name == 'pull_request' && !github\.event\.pull_request\.draft\s*\}\}/);
 });
