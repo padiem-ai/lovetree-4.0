@@ -27,6 +27,14 @@ test('바뀜 판정인데 화면 잡 하나가 건너뛰면 실패한다', () =>
   assert.ok(r.failures.some(line => line.includes('screen-home')), JSON.stringify(r.failures));
 });
 
+test('바뀜 판정인데 화면 잡 하나가 실패하면 모음 검사도 실패한다', () => {
+  const needs = results('success', gate('success', 'true'));
+  needs['screen-home'] = { result: 'failure' };
+  const r = checkScreenResults(needs);
+  assert.equal(r.ok, false);
+  assert.ok(r.failures.some(line => line.includes('screen-home')), JSON.stringify(r.failures));
+});
+
 test('판정 잡이 취소되면 화면 잡이 모두 건너뛰어도 실패한다', () => {
   const r = checkScreenResults(results('skipped', gate('cancelled', 'false')));
   assert.equal(r.ok, false);
@@ -90,4 +98,5 @@ test('#1679 ready_for_review triggers the same PR-scoped preview workflow', () =
   assert.match(workflow, /group:\s*preview-check-\$\{\{\s*github\.event\.pull_request\.number\s*\|\|\s*github\.run_id\s*\}\}/);
   assert.match(workflow, /cancel-in-progress:\s*true/);
   assert.match(workflow, /READY_PR:\s*\$\{\{\s*github\.event_name == 'pull_request' && !github\.event\.pull_request\.draft\s*\}\}/);
+  assert.doesNotMatch(workflow, /if:\s*always\(\)/, '취소를 막는 always 조건은 남지 않는다');
 });
