@@ -1,5 +1,5 @@
 {
-  "basis": "3b67489034023a43bf24d471590e10753c045efe",
+  "basis": "e2aef2c6a41838c9f543ce64a44917c598dbce8d",
   "viewports": {
     "390": { "width": 390, "height": 844 },
     "1440": { "width": 1440, "height": 900 }
@@ -22,7 +22,7 @@
           "390": ["0px", "0px", "0px", "0px"],
           "1440": ["0px", "0px", "0px", "0px"]
         },
-        "height": { "390": 733, "1440": 835 },
+        "height": { "390": 787, "1440": 835 },
         "borderWidth": ["0px", "0px", "0px", "0px"],
         "borderStyle": ["none", "none", "none", "none"],
         "borderColor": {
@@ -41,8 +41,8 @@
       },
       "frame": {
         "padding": {
-          "390": ["0px", "0px", "0px", "0px"],
-          "1440": ["0px", "0px", "0px", "0px"]
+          "390": ["0px", "0px", "54px", "0px"],
+          "1440": ["0px", "0px", "54px", "0px"]
         },
         "borderWidth": ["0px", "0px", "0px", "0px"],
         "borderStyle": ["none", "none", "none", "none"],
@@ -495,7 +495,7 @@
           "390": ["0px", "0px", "0px", "0px"],
           "1440": ["0px", "0px", "0px", "0px"]
         },
-        "height": { "390": 764, "1440": 812 },
+        "height": { "390": 787, "1440": 835 },
         "borderWidth": ["0px", "0px", "0px", "0px"],
         "borderStyle": ["none", "none", "none", "none"],
         "borderColor": {
@@ -514,8 +514,8 @@
       },
       "frame": {
         "padding": {
-          "390": ["0px", "0px", "0px", "0px"],
-          "1440": ["0px", "0px", "0px", "0px"]
+          "390": ["23px", "0px", "0px", "0px"],
+          "1440": ["23px", "0px", "54px", "0px"]
         },
         "borderWidth": ["0px", "0px", "0px", "0px"],
         "borderStyle": ["none", "none", "none", "none"],
