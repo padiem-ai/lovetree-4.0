@@ -6,7 +6,7 @@ import {testBackNavigation} from './helpers/history-assert.mjs';
 
 // #231 1-B 후속: shell/location.mjs를 직접 호출해 주소 읽기·쓰기를 고정한다(가짜 history·location).
 
-function setup({hash = '#home', handled = '', source = 'example', owned = false, shareId = null, current = 'src064-orbit.html', journey = {}, trees = [], networkOpen = null} = {}) {
+function setup({hash = '#home', handled = '', source = 'example', owned = false, shareId = null, current = 'src064-orbit.html', journey = {}, trees = [], networkOpen = null, community = false} = {}) {
   const calls = [];
   const historyCalls = [];
   const storage = {data: {}, getItem(k) { return this.data[k] ?? null; }, setItem(k, v) { this.data[k] = String(v); }};
@@ -41,6 +41,10 @@ function setup({hash = '#home', handled = '', source = 'example', owned = false,
     openFirstJourney: options => calls.push(['openJourney', options.step]),
     finishJourney: () => calls.push(['finish']),
     leaveJourney: () => calls.push(['leave']),
+    communityScreen: community ? {
+      openRoute: () => calls.push(['communityOpen']),
+      close: () => calls.push(['communityClose'])
+    } : undefined,
   });
   return {api, calls, historyCalls, state, storage};
 }
@@ -118,6 +122,17 @@ test('보통 화면 주소는 화면만 바꿔 보여 준다', () => {
   const {api, calls} = setup({hash: '#network'});
   api.applyBrowserLocation();
   assert.deepEqual(calls.filter(c => c[0] !== 'listen'), [['current', 'track56-network.html'], ['show', 'track56-network.html', false]]);
+});
+
+test('둘러보기 주소는 열고, 다른 화면으로 뒤로 오면 둘러보기 화면을 닫는다', () => {
+  const open = setup({hash: '#explore', community: true});
+  open.api.applyBrowserLocation();
+  assert.deepEqual(open.calls.filter(c => c[0] !== 'listen'), [['communityOpen']]);
+
+  const trees = [{id: 't1', moments: [{id: 'm1', parentId: null}]}];
+  const back = setup({hash: '#my/board?tree=t1&moment=m1', source: 'server', owned: true, trees, community: true});
+  back.api.applyBrowserLocation();
+  assert.deepEqual(back.calls.filter(c => c[0] === 'communityClose'), [['communityClose']]);
 });
 
 // #583 '이 순간 열기': 주소가 지도의 특정 순간을 가리키면(로그인 상태) 지도가 그 순간을 가운데 두고
