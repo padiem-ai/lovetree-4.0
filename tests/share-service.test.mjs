@@ -68,7 +68,7 @@ test('공유 미리보기·만들기 횟수 제한은 행을 늘리지 않고 �
  for(let index=0;index<10;index+=1)assert.equal((await request(handle,'POST','/api/shares/preview',input,'alice')).status,200);
  const limitedPreview=await request(handle,'POST','/api/shares/preview',input,'alice');
  assert.equal(limitedPreview.status,429);assert.equal(limitedPreview.headers['retry-after']!==undefined,true);
- at+=10_001;
+ at+=10_000;
  const madeIds=[];
  for(let index=0;index<5;index+=1){
   const preview=await request(handle,'POST','/api/shares/preview',input,'alice');
@@ -80,7 +80,7 @@ test('공유 미리보기·만들기 횟수 제한은 행을 늘리지 않고 �
  const limitedCreate=await request(handle,'POST','/api/shares',{...input,previewToken:preview.body.preview.previewToken},'alice');
  assert.equal(limitedCreate.status,429);assert.equal(limitedCreate.headers['retry-after']!==undefined,true);
  assert.equal((await shareRepo.list({productId:PRODUCT,subjectId:'alice'})).length,before);
- at+=10_001;
+ at+=10_000;
  const after=await request(handle,'POST','/api/shares/preview',input,'alice');
  const allowed=await request(handle,'POST','/api/shares',{...input,previewToken:after.body.preview.previewToken},'alice');
  assert.equal(allowed.status,201);assert.equal(new Set([...madeIds,allowed.body.share.id]).size,6);
@@ -103,7 +103,7 @@ test('미리보기 토큰은 5분 뒤 만료되고 그 사이 기록이 바뀌�
  let at=Date.parse('2026-11-28T00:00:00.000Z');
  const {handle,workspace}=await setup(state,null,{now:()=>at}),input={treeId:first.id,entryMomentId:first.moments[0].id,view:'book'};
  const expired=await request(handle,'POST','/api/shares/preview',input,'alice');
- at+=300_001;
+ at+=300_000;
  const expiredCreate=await request(handle,'POST','/api/shares',{...input,previewToken:expired.body.preview.previewToken},'alice');
  assert.equal(expiredCreate.status,409);assert.equal(expiredCreate.body.error.code,'share_preview_expired');
  const stale=await request(handle,'POST','/api/shares/preview',input,'alice');

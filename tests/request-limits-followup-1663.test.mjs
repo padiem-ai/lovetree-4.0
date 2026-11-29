@@ -117,7 +117,8 @@ test('#1663 공유 미리보기 소비 후 동일 내용만 기한 안에 재응
   assert.equal(replay.status,'replayed');
   assert.equal(replay.share.shareId,input.shareId);
   assert.equal((await repo.createShareWithPreview({...input,requestHash:'c'.repeat(64)})).status,'stale');
-  assert.equal((await repo.createShareWithPreview({...input,now:START+300_001})).status,'expired');
+  assert.equal((await repo.createShareWithPreview({...input,now:START+299_999})).status,'replayed');
+  assert.equal((await repo.createShareWithPreview({...input,now:START+300_000})).status,'expired');
 });
 
 test('#1663 429 대기 뒤 화면을 숨기면 최신 보관본이 다음 접속에 자동 복원된다',async()=>{
