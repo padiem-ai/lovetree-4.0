@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import {createTree, addMoment} from '../../public/v41/domain.mjs';
+import {serve} from './screen-audit.mjs';
+
+const stamp = '2026-11-01T00:00:00Z';
+const shareId = 'c0000000000000000000000a';
+const owner = createTree({subject:'준비 시험', title:'첫 순간', note:'본문 하나', emotion:'설렘', date:'2026-11-01', url:''}, stamp);
+const tree = addMoment(owner, {subject:'준비 시험', title:'두 번째 순간', note:'본문 둘', emotion:'설렘', date:'2026-11-02', url:''}, owner.moments[0].id, stamp);
+const visitTree = {...tree, id:shareId};
+const screens = ['home','shelf','tree','book','board','network','explore','visit'];
+const hash = screen => ({home:'#home', explore:'#explore', visit:'#visit/'+shareId+'/book'}[screen] || '#my/'+screen);
+
+// 발신 순간을 원래 문서에서 검사한다. 셸의 마지막 기록만 보면 중복 발신을 놓친다.
+function observe() {
+  if (self !== top) return;
+  const docs = new WeakMap();
+  const raw = [], records = [];
+  const visible = el => !!el?.checkVisibility({opacityProperty:true,visibilityProperty:true}) && el.getBoundingClientRect().width > 0;
+  function painted(w, view) {
+    const d = w.document, q = selector => [...d.querySelectorAll(selector)].some(visible);
+    switch (view) {
+      case 'home': {
+        const root = d.querySelector('#orbit')?.shadowRoot;
+        return visible(root?.querySelector('h1')) && visible(root?.querySelector('.actions button')) &&
+          [...(root?.querySelectorAll('.card,.orbit-canvas,.center[data-lt-empty-owned]') || [])].some(visible);
+      }
+      case 'shelf': return q('#shelfRail .book-card') && q('#resumeStrip');
+      case 'tree': return q('.ts-card[data-kind="moment"]') && !!w.__LT_TREE_VIEW__?.state.layout &&
+        (!new URL(d.URL).searchParams.has('open') || q('#treeDetail[open]'));
+      case 'book': return q('.moment') && !!w.LTDEMO?.get() &&
+        (!w.LTDEMO.visitReadOnly || (w.LTDEMO.readOnly && w.LTDEMO.source === 'share'));
+      case 'board': return q('#cardLayer .card[data-id]') &&
+        (!new URL(d.URL).searchParams.has('open') || q('#detail.open'));
+      case 'network': {
+        const canvas = d.querySelector('canvas#stage');
+        if (!visible(canvas)) return false;
+        const ctx = canvas.getContext('2d'), bounds = canvas.getBoundingClientRect();
+        return w.__lt.dots().some(dot => {
+          if (dot.x < 4 || dot.y < 4 || dot.x > bounds.width-4 || dot.y > bounds.height-4) return false;
+          const pixels = ctx.getImageData(Math.round(dot.x*canvas.width/bounds.width)-3, Math.round(dot.y*canvas.height/bounds.height)-3,7,7).data;
+          // 같은 줄 안에 점의 색 변화가 있다. 배경 그라데이션만 칠한 canvas는 통과하지 않는다.
+          for (let y=0;y<7;y++) for (let x=1;x<7;x++) {
+            const a=4*(7*y+x), b=4*7*y;
+            if (Math.max(...[0,1,2].map(k=>Math.abs(pixels[a+k]-pixels[b+k])))>2) return true;
+          }
+          return false;
+        });
+      }
+    }
+    return false;
+  }
+  addEventListener('message', event => {
+    const msg = event.data;
+    if (event.origin !== location.origin || msg?.type !== 'lt41-view-ready') return;
+    const frame = [...document.querySelectorAll('#view,#view-next')].find(f=>f.contentWindow===event.source);
+    if (!frame) return;
+    let doc = docs.get(frame.contentDocument);
+    if (!doc) { doc = {id:msg.documentId,count:0}; docs.set(frame.contentDocument,doc); }
+    doc.count++;
+    raw.push({...msg, paint:painted(event.source,msg.view), count:doc.count, same:doc.id===msg.documentId});
+  });
+  addEventListener('lt41-view-ready', ({detail}) => {
+    const paint = detail.screen === 'explore'
+      ? [...document.querySelectorAll('#community-panel[open] .community-card,#community-panel[open] .community-empty,#community-panel[open] .moments-title,#community-panel[open] .moments-empty')].some(visible)
+      : raw.some(msg => msg.documentId === detail.documentId && msg.paint);
+    records.push({...detail,paint});
+  });
+  window.readySample = {raw,records,shown(screen) {
+    if(screen==='explore')return !!document.querySelector('#community-panel[open]') && records.some(r=>r.screen===screen);
+    const frame = document.querySelector('#view:not([hidden])');
+    const id = frame && docs.get(frame.contentDocument)?.id;
+    return !document.querySelector('#community-panel[open]') && records.some(r=>r.screen===screen && r.documentId===id);
+  }};
+}
+
+async function mock(context, base, waitWorkspace) {
+  const state = {version:1,trees:[tree],prefs:{displayName:'준비 시험'}};
+  await context.addInitScript(observe);
+  await context.addInitScript(()=>localStorage.setItem('lt41.tips.firstTree','1'));
+  await context.route('**/*', async route => {
+    const {origin,pathname} = new URL(route.request().url());
+    if (origin!==base) return route.abort();
+    const reply = json => route.fulfill({json});
+    if (pathname==='/api/workspace') {
+      await waitWorkspace;
+      return reply({revision:2,state,subject:'ready-test',writeSubjectBound:true,savedAt:stamp});
+    }
+    if (pathname==='/api/account') return reply({ok:true,subject:'ready-test'});
+    if (pathname==='/api/public/visits/'+shareId) return reply({ok:true,visit:{shareId,view:'book',entryMomentId:tree.moments[0].id,momentCount:2,prefs:{}},tree:visitTree,shelf:[],stats:{}});
+    if (pathname==='/api/community/shares') return reply({ok:true,items:[{shareId,title:'공개 트리',subject:'시험',createdAt:stamp,stats:{}}],totalVisible:1});
+    if (pathname.startsWith('/api/')) return reply({ok:true,items:[],shares:[]});
+    return route.continue();
+  });
+  return state;
+}
+async function check(page, screen) {
+  await page.waitForFunction(s=>window.readySample?.shown(s), screen, {timeout:12000});
+  const {raw,records} = await page.evaluate(()=>({raw:readySample.raw,records:readySample.records}));
+  for (const m of raw) assert.ok(m.paint && m.same && m.count===1, '문서의 첫 그림 및 단일 발신 '+JSON.stringify(m));
+  for (const m of records) {
+    assert.ok(m.paint && m.transitionToken>0 && m.documentId, '기록 시점 '+JSON.stringify(m));
+    if (m.screen==='visit') assert.equal(m.shareId,shareId);
+  }
+  assert.equal(new Set(records.map(r=>r.documentId)).size,records.length);
+  assert.equal(new Set(records.map(r=>r.transitionToken)).size,records.length);
+  return records;
+}
+
+export async function verifyViewReady(chromium,t) {
+  const server = await serve({}, {port:0}), base='http://127.0.0.1:'+server.address().port;
+  const browser = await chromium.launch();
+  const go = (page, screen) => page.evaluate(h=>{location.hash=h},hash(screen));
+  try {
+    for (const screen of screens) await t.test(screen, async () => {
+      const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
+      let release;
+      const gate=new Promise(resolve=>{release=resolve});
+      const state=await mock(context,base,gate);
+      try {
+        const page=await context.newPage();
+        // 실제 계정 저장본을 먼저 주고 서버 응답은 첫 그림을 측정한 뒤 푼다.
+        await page.addInitScript(state=>{
+          localStorage.setItem('lovetree.v41.login-subject','ready-test');
+          localStorage.setItem('lovetree.v41.workspace-cache:ready-test',JSON.stringify({version:1,subject:'ready-test',state}));
+        },{...state,prefs:{displayName:'저장본'}});
+        await page.goto(base+'/v41/?account=1'+hash(screen),{waitUntil:'domcontentloaded'});
+        // 둘러보기·방문은 별도 공개 API로 들어간다. 소유자의 저장본을 그리지 않는다.
+        if(!['visit','explore'].includes(screen)) await check(page,screen);
+        release();
+        if(!['visit','explore'].includes(screen)) await page.waitForFunction(()=>window.LT41?.prefs?.displayName==='준비 시험');
+        await check(page,screen);
+
+        const away=screen==='shelf'?'tree':'shelf';
+        await go(page,away);
+        await check(page,away);
+        await page.evaluate(()=>history.back());
+        await check(page,screen);
+
+        // 중간 문서 응답을 붙잡은 동안 목적 화면으로 다시 전환한다.
+        const transient=screen==='board'?'tree':'board';
+        let unlock, requested;
+        const intercepted=new Promise(resolve=>{requested=resolve});
+        const hold=new Promise(resolve=>{unlock=resolve});
+        const pattern=transient==='board'?'**/track58-pinboard.html*':'**/track61-tree.html*';
+        await page.route(pattern, async route=>{requested();await hold;await route.continue().catch(()=>{});});
+        try {
+          await go(page,transient);
+          await Promise.race([intercepted,page.waitForTimeout(8000).then(()=>{throw Error('중간 문서 요청 없음')})]);
+          await go(page,screen);
+        } finally {unlock();}
+        await check(page,screen);
+        await page.waitForTimeout(650);
+        await check(page,screen);
+      } finally {release();await context.close();}
+    });
+  } finally {await browser.close();server.close();}
+}
