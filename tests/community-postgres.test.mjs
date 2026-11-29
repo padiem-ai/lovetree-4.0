@@ -868,6 +868,10 @@ test('공유 상태와 차단 관계를 소식 집계와 즐겨찾기 목록에 
     assert.deepEqual(await communityRepo.listFavorites(viewer),[shareId]);
     assert.equal((await news.unread('alice')).unreadCount,1);
     assert.equal((await news.list('alice')).lines[0].shareId,shareId);
+    const row=await communityRepo.createComment({...viewer,shareId,commentId:'comment',body:'공개 댓글',clientKey:'owner-delete'});
+    assert.equal(await communityRepo.deleteComment({productId,subjectId:'third',commentId:row.id}),null);
+    assert.equal((await communityRepo.deleteComment({...owner,commentId:row.id})).status,'deleted');
+    assert.deepEqual((await news.list('bob')).lines,[]);
     const visibility=createTreeVisibilityRepo(pool);
     await visibility.set({...owner,visibility:'private'});
     assert.deepEqual((await news.list('alice')).lines,[]);

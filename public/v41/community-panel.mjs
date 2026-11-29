@@ -30,6 +30,7 @@ rememberShare();
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('hashchange',rememberShare);
 const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||''};};
 export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,getArtistGroups=()=>[],onAddToTree,notify,memberLogin,isMember=()=>false}){
+ let visitItem=null;
  const api=createCommunityApi(),form=dialog.querySelector('#community-search-form'),query=dialog.querySelector('#community-query'),list=dialog.querySelector('#community-list'),groups=dialog.querySelector('#community-groups'),feedback=dialog.querySelector('#community-feedback'),more=dialog.querySelector('#community-more'),preview=dialog.querySelector('#community-preview'),sortSelect=dialog.querySelector('#community-sort');
  // #1025: [트리] [순간] 탭 — 주소 #explore/moments 는 새로고침·공유로 유지한다.
  const treeTab=dialog.querySelector('#community-tab-trees'),momentsTab=dialog.querySelector('#community-tab-moments');
@@ -249,7 +250,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    if(heading)heading.textContent=smallCountLabel('댓글',list.length);
    if(meta&&item.stats)meta.textContent=previewMetaText(item);
    const rows=el('div','community-comments');const visible=state.expanded?list:list.slice(0,3);
-   for(const comment of visible){const row=el('article','community-comment'),editedNote=comment.edited?' · 수정됨':'',head=el('small','',`${comment.authorLabel} · ${when(comment.createdAt)}${editedNote}`),body=el('p','',comment.body);row.append(head,body);const tools=el('div','community-comment-tools');if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id);if(result.ok)await refreshComments(item);else message(loginMessage(result));};tools.append(remove);}if(tools.children.length)row.append(tools);rows.append(row);}
+   for(const comment of visible){const row=el('article','community-comment'),editedNote=comment.edited?' · 수정됨':'',head=el('small','',`${comment.authorLabel} · ${when(comment.createdAt)}${editedNote}`),body=el('p','',comment.body);row.append(head,body);const tools=el('div','community-comment-tools');if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else message(loginMessage(result));};tools.append(remove);}if(tools.children.length)row.append(tools);rows.append(row);}
    if(!list.length)rows.append(el('p','community-muted','첫 댓글을 남겨 보세요.'));
    if(!state.expanded&&list.length>3){const more=el('button','community-mini','댓글 모두 보기');more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
    const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','댓글 남기기');input.maxLength=1000;input.required=true;input.placeholder='공개 트리에 남길 말을 적어 주세요.';submit.type='submit';write.append(input,submit);write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){message(loginMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted','댓글을 남기려면 로그인해 주세요. 입력은 이 화면에 남아 있어요. '),login=el('a','community-link','새 창에서 로그인');login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await refreshComments(item);};host.replaceChildren(rows,write);
@@ -275,7 +276,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const save=el('button','community-mini','저장');save.type='submit';
   const cancel=el('button','community-link','취소');cancel.type='button';
   form.append(input,save,cancel);
-  form.onsubmit=async event=>{event.preventDefault();save.disabled=true;const result=await api.editComment(comment.id,input.value);save.disabled=false;if(!result.ok){message(loginMessage(result));return;}await refreshComments(item);};
+  form.onsubmit=async event=>{event.preventDefault();save.disabled=true;const result=await api.editComment(comment.id,input.value,item===visitItem?item:undefined);save.disabled=false;if(!result.ok){message(loginMessage(result));return;}await refreshComments(item);};
   cancel.onclick=()=>{delete row.dataset.editing;row.replaceChildren();if(head)row.append(head);if(body)row.append(body);if(tools)row.append(tools);};
   row.append(form);
  }
@@ -389,7 +390,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  function renderPreview(item){
   if(!item){preview.replaceChildren();return;}
   const head=el('div','community-preview-head'),eyebrow=el('p','community-preview-kicker','공개 순간 미리보기'),close=el('button','community-preview-close','×');
-  close.type='button';close.setAttribute('aria-label','미리보기 닫기');close.onclick=()=>historyLayers.dismiss('tree-preview');head.append(eyebrow,close);
+  close.type='button';close.setAttribute('aria-label','미리보기 닫기');close.onclick=()=>item===visitItem?closeDialog(preview):historyLayers.dismiss('tree-preview');head.append(eyebrow,close);
   const body=el('div','community-preview-body'),title=el('h3','',displayTreeTitle(item.title));title.id='community-preview-title';
   const subject=el('p','community-preview-subject',item.subject||''),moment=el('p','community-preview-moment-title',item.cover?.title||'공개된 순간');
   const summary=item.summary?el('p','community-preview-summary',item.summary):null;
@@ -421,13 +422,38 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const momentSection=el('section','community-moment-list');momentSection.setAttribute('aria-label','순간 목록');momentSection.hidden=true;
   const momentHeading=el('h4','community-menu-title','순간 목록'),momentHost=el('div','community-moment-host');
   momentSection.append(momentHeading,momentHost);
-  body.append(title,subject,moment);if(summary)body.append(summary);body.append(meta,actions,commentSection,momentSection,choices,startHelp,moreMenu(item),status);
-  preview.replaceChildren(head,renderCover(item,{loading:'eager'}),body);
+  body.append(title,subject,moment);if(summary)body.append(summary);body.append(meta,actions,commentSection,momentSection);
+  if(item!==visitItem)body.append(choices,startHelp,moreMenu(item));
+  body.append(status);
+  if(item===visitItem)preview.replaceChildren(head,body);
+  else preview.replaceChildren(head,renderCover(item,{loading:'eager'}),body);
   // 순간 목록은 판을 그릴 때 한 번 — 응답이 늦게 와도 다시 그리기(렌더 토큰)로 오래된 표시가 남지 않게 한다.
-  mountMomentList({section:momentSection,host:momentHost,api,shareId:item.shareId,when,countLabel:smallCountLabel});
+  mountMomentList({section:momentSection,host:momentHost,api,shareId:item.shareId,when,countLabel:smallCountLabel,selectedMoments:item===visitItem?item.moments:null});
   if(item.cover?.momentId)mountStageVote(item,stageBox);
   comments(item,{host:commentHost,heading:commentHeading,meta});
  }
+ const previewParent=preview.parentNode;
+ document.addEventListener('lt41-visit-community',async()=>{
+  const visit=globalThis.LT41;
+  if(!visit?.visitReadOnly||!visit.tree||preview.open)return;
+  const {tree,momentId}=visit;
+  const item={shareId:tree.id,title:tree.title,subject:tree.subject,createdAt:tree.createdAt,
+   moments:tree.moments.filter(moment=>moment.id===momentId),stats:{}};
+  visitItem=item;
+  commentStates.clear();
+  document.body.append(preview);
+  const message=el('p','community-muted','댓글과 반응을 불러오는 중이에요.');
+  const close=el('button','community-link','닫기');
+  close.type='button';close.onclick=()=>closeDialog(preview);
+  preview.replaceChildren(message,close);
+  openDialog(preview);
+  const answer=await api.socialStats(item.shareId);
+  if(!preview.open||visitItem!==item||globalThis.LT41?.tree?.id!==item.shareId)return;
+  if(!answer.ok){message.textContent=loginMessage(answer);return;}
+  item.stats=answer.stats;
+  renderPreview(item);
+ });
+ window.addEventListener('hashchange',()=>{if(visitItem&&preview.open)closeDialog(preview);});
  function openPreview(item){selectedId=item.shareId;renderPreview(item);if(!preview.open){openDialog(preview);historyLayers.open('tree-preview',()=>closeDialog(preview));}}
  function card(item){
   const titleText=displayTreeTitle(item.title),momentText=item.cover?.title||'공개된 순간';
@@ -443,6 +469,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   article.onclick=()=>openPreview(item);return article;
  }
  function render(){
+  if(visitItem&&preview.open){renderPreview(visitItem);return;}
   const focusedAction=preview.open?document.activeElement?.dataset.communityAction:'';
   list.replaceChildren(...items.map(card));
   if(!items.length&&!loading){
@@ -520,8 +547,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  dialog.addEventListener('close',()=>{if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');
  });
- preview.addEventListener('close',()=>{commentStates.clear();if(historyLayers.active('tree-preview'))historyLayers.dismiss('tree-preview');[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===selectedId)?.focus();});
- preview.addEventListener('click',event=>{if(event.target===preview)historyLayers.dismiss('tree-preview');});
+ preview.addEventListener('close',()=>{commentStates.clear();if(visitItem){visitItem=null;previewParent.append(preview);return;}if(historyLayers.active('tree-preview'))historyLayers.dismiss('tree-preview');[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===selectedId)?.focus();});
+ preview.addEventListener('click',event=>{if(event.target===preview){if(visitItem)closeDialog(preview);else historyLayers.dismiss('tree-preview');}});
  // #784 자동완성(#784 ②): 검색칸 입력마다 화면에서만 돌린다(네트워크 왕복 없음).
  // 후보를 누르거나 Enter하면 그 그룹을 고른 것으로(칩 맨 앞 + 목록 거름) 동작한다.
  const chooseGroup=name=>{selectedArtist=name;renderGroups();load(false);hideSuggest();};

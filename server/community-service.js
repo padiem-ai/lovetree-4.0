@@ -2,7 +2,7 @@ import { logServerError } from './error-log.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
-import {createRateLimiter} from './rate-limit.js';
+import {createRateLimiter,retryAfterHeaders} from './rate-limit.js';
 import {projectSharedTree,projectSharedTreeFromScan} from './share-service.js';
 import {projectPublicStats,PUBLIC_REACTION_KINDS} from './public-projection.js';
 import {readStoredDocument} from './workspace-service.js';
@@ -65,12 +65,12 @@ function jsonBody(request){
  catch{throw new ApiError(400,'invalid_json','요청 형식을 읽을 수 없어요.');}
 }
 function clientKey(request){const value=String(request?.headers?.['idempotency-key']||'');if(!IDEMPOTENCY.test(value))throw new ApiError(400,'idempotency_key_required','안전한 중복 방지 키가 필요해요.');return value;}
-function publicComment(row,viewer,isAdmin=false){const mine=!!viewer&&row.subjectId===viewer;const edited=!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,body:row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:mine||isAdmin,canEdit:mine,authorLabel:mine?'나':'기록한 사람'};}
+function publicComment(row,viewer,isOwner=false){const mine=!!viewer&&row.subjectId===viewer;const edited=!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,body:row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:mine||isOwner,canEdit:mine,authorLabel:mine?'나':'기록한 사람'};}
 
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
- const limiter=createRateLimiter({now});
- const rate=(subjectId,kind,limit=20)=>limiter.rate(subjectId+'\0'+kind,limit);
+ const limiter=rateLimiter||createRateLimiter({now});
+ const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
  // #1071: 역할 조회 실패를 '역할 없음'과 구분한 '모름'으로 받는다. 주인당 한 번만 묻고,
  // 모름이면 공개 거름에서 닫고 기록을 한 줄 남긴다(목록·다른 팬 보기·세로 순간이 같은 규칙).
  async function listedRole(subjectId,cache){
@@ -138,10 +138,10 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   return result;
  }
  const {activeShare,publicMoment}=createSocialAccess({shareRepo,communityRepo,workspaceRepo,visibilityRepo,productId});
- async function commentTarget(commentId,viewer) {
+ async function commentTarget(commentId,viewer,scope) {
   if(!ITEM_ID.test(commentId))throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
   const comment=await communityRepo.getComment({productId,commentId});
-  if(!comment||comment.status!=='visible')throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
+  if(!comment||comment.status!=='visible'||(scope&&(scope.shareId!==comment.shareId||scope.momentId!==(comment.momentId||''))))throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
   const share=comment.targetKind==='moment'
    ? (await publicMoment(comment.shareId,comment.momentId,viewer,'comment_blocked')).share
    : await activeShare(comment.shareId,viewer,'comment_blocked');
@@ -236,7 +236,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    return {weekStart:week.since,weekEndExclusive:week.until,items};
   },
   async voteStage(subjectId,stageId,enabled){
-   rate(subjectId,'stage-vote',40);
+   await rate(subjectId,'stage-vote',40);
    const requestedAt=now();
    const scope={productId,stageId,...votingWeek(requestedAt)};
    if(enabled && !await oldEnoughToVote(subjectId,requestedAt)){
@@ -459,7 +459,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   // ② 즐겨찾기 행 + 투표 표 기록 — 표는 append-only(1인 1표 영구, 재담기도 새 표 아님).
   // 해제는 자유 — 즐겨찾기 행만 지고, 표는 남는다.
   async favorite(subjectId,shareId,enabled){
-   await activeShare(shareId,subjectId);rate(subjectId,'favorite',40);
+   await activeShare(shareId,subjectId);await rate(subjectId,'favorite',40);
    if(enabled){
     if(signupAtFor && !await oldEnoughToVote(subjectId))throw tooNew();
     await communityRepo.setFavorite({productId,shareId,subjectId,enabled:true});
@@ -476,26 +476,34 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   async react(subjectId,shareId,enabled,kind='heart'){
    await activeShare(shareId,subjectId,'reaction_blocked');
    if(!isReactionKind(kind))throw new ApiError(400,'reaction_kind_invalid','지원하지 않는 반응이에요.');
-   rate(subjectId,'reaction',40);
+   await rate(subjectId,'reaction',40);
    await communityRepo.setReaction({productId,shareId,subjectId,kind,enabled});
    // #824 결정 7: 담기·공감 응답 모양을 같게 — 화면이 카드를 다시 그릴 때 이번 주 표 수가 사라지지 않게 한다.
    const stats=await communityRepo.stats({productId,shareId,viewerSubjectId:subjectId});
    const voted=await communityRepo.hasVoted({productId,targetKind:'tree',targetId:shareId,subjectId});
    const weeklyFavorites=(await communityRepo.weeklyVoteCounts({productId,targetKind:'tree',...votingWeek()}))[shareId]||0;
    return {...projectPublicStats(stats),voted,weeklyFavorites};},
-  async comments(shareId,viewerSubjectId){await activeShare(shareId,viewerSubjectId);const isAdmin=!!viewerSubjectId&&!!admin&&await admin.roleFor({productId,subjectId:viewerSubjectId})==='admin';return (await communityRepo.listComments({productId,shareId,limit:50})).map(row=>publicComment(row,viewerSubjectId,isAdmin));},
+  async socialStats(shareId,viewerSubjectId){
+   await activeShare(shareId,viewerSubjectId);
+   return projectPublicStats(await communityRepo.stats({productId,shareId,viewerSubjectId}));
+  },
+  async comments(shareId,viewerSubjectId){
+   const share=await activeShare(shareId,viewerSubjectId);
+   const rows=await communityRepo.listComments({productId,shareId,limit:50});
+   return rows.map(row=>publicComment(row,viewerSubjectId,share.subjectId===viewerSubjectId));
+  },
   async comment(subjectId,shareId,body,key){
    await activeShare(shareId,subjectId,'comment_blocked');
-   rate(subjectId,'comment',12);
+   await rate(subjectId,'comment',12);
    const text=clean(body,1000);
    if(!text)throw new ApiError(400,'comment_empty','댓글을 입력해 주세요.');
    const row=await communityRepo.createComment({productId,commentId:makeId(),shareId,subjectId,body:text,clientKey:key});
    if(row.shareId!==shareId)throw new ApiError(409,'idempotency_conflict','다른 댓글에 사용한 요청이에요.');
    return publicComment(row,subjectId);
   },
-  async updateComment(subjectId,commentId,body){
-   rate(subjectId,'comment',12);
-   const {comment}=await commentTarget(commentId,subjectId);
+  async updateComment(subjectId,commentId,body,scope){
+   await rate(subjectId,'comment',12);
+   const {comment}=await commentTarget(commentId,subjectId,scope);
    if(comment.subjectId!==subjectId)throw new ApiError(403,'comment_forbidden','이 댓글을 수정할 수 없어요.');
    const text=clean(body,1000);
    if(!text)throw new ApiError(400,'comment_empty','댓글을 입력해 주세요.');
@@ -503,15 +511,14 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    if(!row)throw new ApiError(403,'comment_forbidden','이 댓글을 수정할 수 없어요.');
    return publicComment(row,subjectId);
   },
-  async deleteComment(subjectId,commentId){
-   await commentTarget(commentId,subjectId);
-   rate(subjectId,'comment',12);
-   const isAdmin=!!admin&&await admin.roleFor({productId,subjectId})==='admin';
-   const row=await communityRepo.deleteComment({productId,commentId,subjectId,admin:isAdmin});
+  async deleteComment(subjectId,commentId,scope){
+   await commentTarget(commentId,subjectId,scope);
+   await rate(subjectId,'comment',12);
+   const row=await communityRepo.deleteComment({productId,commentId,subjectId});
    if(!row)throw new ApiError(403,'comment_forbidden','이 댓글을 지울 수 없어요.');
    return {deleted:true};
   },
-  async report(subjectId,shareId,reason,key){await activeShare(shareId);rate(subjectId,'report',6);const raw=typeof reason==='string'?reason.trim():'';if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const text=clean(reason,500);if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const row=await communityRepo.createReport({productId,reportId:makeId(),shareId,subjectId,reason:text,clientKey:key});return {id:row.id,status:row.status,createdAt:row.createdAt};},
+  async report(subjectId,shareId,reason,key){await activeShare(shareId);await rate(subjectId,'report',6);const raw=typeof reason==='string'?reason.trim():'';if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const text=clean(reason,500);if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const row=await communityRepo.createReport({productId,reportId:makeId(),shareId,subjectId,reason:text,clientKey:key});return {id:row.id,status:row.status,createdAt:row.createdAt};},
   async block(subjectId,shareId){const share=await activeShare(shareId);if(share.subjectId===subjectId)throw new ApiError(400,'cannot_block_self','내 공개 트리는 차단할 수 없어요.');await communityRepo.blockOwner({productId,blockerSubjectId:subjectId,blockedSubjectId:share.subjectId});return {blocked:true};},
   async reports(principal){if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');return communityRepo.listReports({productId,limit:100});},
   async moderate(principal,reportId,{status,visibility}){
@@ -577,12 +584,22 @@ export function createCommunityHandler({authenticate,service,productId}){
   if(moderate&&method==='PATCH'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{report:await service.moderate(who,moderate[1],body)},headers:NO_STORE};}
   const comments=path.match(/^\/api\/community\/shares\/([^/]+)\/comments$/);
   if(comments){if(method==='GET'){const who=await principal(request,false);return {status:200,body:{comments:await service.comments(comments[1],who?.subjectId||null)},headers:NO_STORE};}if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,comments[1],body.body,clientKey(request))},headers:NO_STORE};}}
-  const commentItem=path.match(/^\/api\/community\/comments\/([^/]+)$/);
-  if(commentItem&&method==='DELETE'){const who=await principal(request);return {status:200,body:await service.deleteComment(who.subjectId,commentItem[1]),headers:NO_STORE};}
-  if(commentItem&&method==='PATCH'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{comment:await service.updateComment(who.subjectId,commentItem[1],body.body)},headers:NO_STORE};}
+  const socialStats=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/stats$/);
+  if(socialStats&&method==='GET'){
+   const who=await principal(request,false);
+   return {status:200,body:{stats:await service.socialStats(socialStats[1],who?.subjectId||null)},headers:NO_STORE};
+  }
+  const commentItem=path.match(/^\/api\/community\/(?:shares\/([A-Za-z0-9_-]{20,64})\/(?:moments\/([A-Za-z0-9_-]{1,80})\/)?)?comments\/([A-Za-z0-9_-]{1,80})$/);
+  if(commentItem&&(method==='PATCH'||method==='DELETE')){
+   const who=await principal(request);
+   const [,shareId,momentId='',commentId]=commentItem,scope=shareId?{shareId,momentId}:null;
+   const body=method==='DELETE'?await service.deleteComment(who.subjectId,commentId,scope)
+    : {comment:await service.updateComment(who.subjectId,commentId,jsonBody(request).body,scope)};
+   return {status:200,body,headers:NO_STORE};
+  }
   const action=path.match(/^\/api\/community\/shares\/([^/]+)\/(favorite|reaction|report|block)$/);
   if(action){const who=await principal(request),[,shareId,kind]=action;if(kind==='favorite'&&(method==='PUT'||method==='DELETE'))return {status:200,body:{stats:await service.favorite(who.subjectId,shareId,method==='PUT')},headers:NO_STORE};if(kind==='reaction'&&(method==='PUT'||method==='DELETE')){let reactionKind='heart';if(method==='PUT'){try{const body=jsonBody(request);reactionKind=(body&&typeof body==='object'&&typeof body.kind==='string'&&body.kind.trim()!==''?body.kind.trim():'heart');}catch{reactionKind='heart';}}else{const q=String(request?.query?.get?.('kind')||'').trim();reactionKind=q||'heart';}return {status:200,body:{stats:await service.react(who.subjectId,shareId,method==='PUT',reactionKind)},headers:NO_STORE};}if(kind==='report'&&method==='POST'){const body=jsonBody(request);return {status:201,body:{report:await service.report(who.subjectId,shareId,body.reason,clientKey(request))},headers:NO_STORE};}if(kind==='block'&&method==='POST')return {status:200,body:await service.block(who.subjectId,shareId),headers:NO_STORE};}
   throw new ApiError(404,'not_found','요청을 찾을 수 없어요.');
  }
- return async request=>{try{return await handle(request);}catch(error){if(error instanceof ApiError)return {status:error.status,body:{error:{code:error.code,message:error.message,...(error.details||{})}},headers:NO_STORE};logServerError(error,'lovetree-community');return {status:500,body:{error:{code:'internal_error',message:'서버에서 처리하지 못했어요.'}},headers:NO_STORE};}};
+ return async request=>{try{return await handle(request);}catch(error){if(error instanceof ApiError)return {status:error.status,body:{error:{code:error.code,message:error.message,...(error.details||{})}},headers:retryAfterHeaders(NO_STORE,error)};logServerError(error,'lovetree-community');return {status:500,body:{error:{code:'internal_error',message:'서버에서 처리하지 못했어요.'}},headers:NO_STORE};}};
 }

@@ -206,9 +206,10 @@ test('순간 댓글 고치기·지우기는 기존 댓글 경로를 그대로 �
  assert.equal(edited.status,200);assert.equal(edited.body.comment.body,'고친 문구');assert.equal(edited.body.comment.edited,true);
  const list=await call(handle,'GET',commentPath(own));
  assert.equal(list.body.comments[0].body,'고친 문구');
- const removed=await call(handle,'DELETE',`/api/community/comments/${id}`,{account:'admin'});
+ assert.equal((await call(handle,'DELETE',`/api/community/comments/${id}`,{account:'admin'})).status,403);
+ const removed=await call(handle,'DELETE',`/api/community/comments/${id}`,{account:'alice'});
  assert.equal(removed.status,200);
- assert.equal(communityRepo.inspect().audits.some(item=>item.action==='hide_comment'),true);
+ assert.equal(communityRepo.inspect().audits.some(item=>item.action==='hide_comment'),false);
  assert.equal((await call(handle,'GET',commentPath(own))).body.comments.length,0);
 });
 

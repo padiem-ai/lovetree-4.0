@@ -271,16 +271,18 @@ test('둘러보기 카드 stats에 weeklyFavorites가 있고 sort=popular로 정
  assert.deepEqual(weird.items.map(i=>i.shareId),[sA.shareId,sB.shareId],'모르는 sort 값은 기본으로 돌린다');
 });
 
-test('comments use an idempotency key, hide account ids and enforce author or admin delete',async()=>{
+test('comments use an idempotency key, hide account ids and enforce author or tree owner delete',async()=>{
  const {handle,communityRepo}=await setup(),shareId='s'.repeat(24),path=`/api/community/shares/${shareId}/comments`;
  assert.equal((await call(handle,'POST',path,{account:'bob',body:{body:'좋은 순간이에요'}})).body.error.code,'idempotency_key_required');
  const made=await call(handle,'POST',path,{account:'bob',key:'comment-key-0001',body:{body:'좋은 순간이에요'}});
  const replay=await call(handle,'POST',path,{account:'bob',key:'comment-key-0001',body:{body:'바뀌면 안 돼요'}});
  assert.equal(made.status,201);assert.equal(replay.body.comment.id,made.body.comment.id);
  const publicList=await call(handle,'GET',path);assert.equal(publicList.body.comments[0].mine,false);assert.equal(publicList.body.comments[0].canDelete,false);assert.equal(JSON.stringify(publicList.body).includes('bob'),false);
- const adminList=await call(handle,'GET',path,{account:'admin'});assert.equal(adminList.body.comments[0].canDelete,true);
+ const adminList=await call(handle,'GET',path,{account:'admin'});assert.equal(adminList.body.comments[0].canDelete,false);
  assert.equal((await call(handle,'DELETE',`/api/community/comments/${made.body.comment.id}`,{account:'eve'})).status,403);
- assert.equal((await call(handle,'DELETE',`/api/community/comments/${made.body.comment.id}`,{account:'admin'})).status,200);assert.equal(communityRepo.inspect().audits[0].action,'hide_comment');
+ assert.equal((await call(handle,'DELETE',`/api/community/comments/${made.body.comment.id}`,{account:'admin'})).status,403);
+ assert.equal((await call(handle,'DELETE',`/api/community/comments/${made.body.comment.id}`,{account:'alice'})).status,200);
+ assert.equal(communityRepo.inspect().audits.length,0);
 });
 
 test('owner state can comment but cannot block its own public tree',async()=>{

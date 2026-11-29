@@ -3,7 +3,7 @@ import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
 import {createSocialAccess} from './social-access.js';
 import {projectPublicMomentStats} from './public-projection.js';
-import {createRateLimiter} from './rate-limit.js';
+import {createRateLimiter,retryAfterHeaders} from './rate-limit.js';
 import {isAiTesterRole} from './admin-roles.js';
 
 // #1098 2단계 — 순간 단위 ♡·댓글 서버 규칙(러브버드 규칙 — 코드는 옮기지 않고 규칙만 가져왔다).
@@ -29,16 +29,16 @@ function jsonBody(request){
  catch{throw new ApiError(400,'invalid_json','요청 형식을 읽을 수 없어요.');}
 }
 function clientKey(request){const value=String(request?.headers?.['idempotency-key']||'');if(!IDEMPOTENCY.test(value))throw new ApiError(400,'idempotency_key_required','안전한 중복 방지 키가 필요해요.');return value;}
-function publicComment(row,viewer,isAiAuthor=false,isAdmin=false){
+function publicComment(row,viewer,isAiAuthor=false,isOwner=false){
  const mine=!!viewer&&row.subjectId===viewer;
  const edited=!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));
- return {id:row.id,body:row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:mine||isAdmin,canEdit:mine,authorLabel:mine?'나':'기록한 사람',...(isAiAuthor?{aiTester:true}:{})};
+ return {id:row.id,body:row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:mine||isOwner,canEdit:mine,authorLabel:mine?'나':'기록한 사람',...(isAiAuthor?{aiTester:true}:{})};
 }
 
-export function createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,now=()=>Date.now(),makeId=()=>randomUUID()}){
+export function createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,now=()=>Date.now(),makeId=()=>randomUUID(),rateLimiter=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
- const limiter=createRateLimiter({now});
- const rate=(subjectId,kind,limit=20)=>limiter.rate(subjectId+'\0'+kind,limit);
+ const limiter=rateLimiter||createRateLimiter({now});
+ const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
  const {publicMoment}=createSocialAccess({shareRepo,communityRepo,workspaceRepo,visibilityRepo,productId});
  async function roleOf(subjectId){
   if(!admin)return null;
@@ -54,19 +54,18 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    // 순간 반응 종류는 ♡ 하나 — 다른 종은 트리 반응(7종)과 달리 받지 않는다.
    await publicMoment(shareId,momentId,subjectId,'reaction_blocked');
    if(kind!=='heart')throw new ApiError(400,'reaction_kind_invalid','순간 반응은 공감(♡)만 남길 수 있어요.');
-   rate(subjectId,'moment-reaction',40);
+   await rate(subjectId,'reaction',40);
    await communityRepo.setMomentReaction({productId,shareId,momentId,subjectId,enabled,kind:'heart'});
    return projectPublicMomentStats(await communityRepo.momentStats({productId,shareId,momentId,viewerSubjectId:subjectId}));
   },
   async comments(shareId,momentId,viewerSubjectId){
-   await publicMoment(shareId,momentId,viewerSubjectId);
-   const isAdmin=!!viewerSubjectId&&await roleOf(viewerSubjectId)==='admin';
+   const {share}=await publicMoment(shareId,momentId,viewerSubjectId);
    const rows=await communityRepo.listMomentComments({productId,shareId,momentId,limit:MOMENT_COMMENT_LIMIT});
-   return rows.map(row=>publicComment(row,viewerSubjectId,row.aiTester===true,isAdmin));
+   return rows.map(row=>publicComment(row,viewerSubjectId,row.aiTester===true,share.subjectId===viewerSubjectId));
   },
   async comment(subjectId,shareId,momentId,body,key){
    await publicMoment(shareId,momentId,subjectId,'comment_blocked');
-   rate(subjectId,'moment-comment',12);
+   await rate(subjectId,'comment',12);
    const text=clean(body,1000);
    if(!text)throw new ApiError(400,'comment_empty','댓글을 입력해 주세요.');
    const row=await communityRepo.createMomentComment({productId,commentId:makeId(),shareId,momentId,subjectId,body:text,clientKey:key});
@@ -77,7 +76,7 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
   // 어떤 댓글인지 comment_id 로 붙는다. 운영센터는 기존 관리자 경로(신고 목록·처리)로 처리한다.
   async reportComment(subjectId,shareId,momentId,commentId,reason,key){
    await publicMoment(shareId,momentId,subjectId,'community_blocked');
-   rate(subjectId,'moment-report',6);
+   await rate(subjectId,'moment-report',6);
    if(!ITEM_ID.test(commentId||''))throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
    const text=clean(reason,500);
    if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');
@@ -126,7 +125,7 @@ export function createMomentCommunityHandler({authenticate,service,productId,fal
   let mine;
   try{mine=await handle(request);}
   catch(error){
-   if(error instanceof ApiError)return {status:error.status,body:{error:{code:error.code,message:error.message,...(error.details||{})}},headers:NO_STORE};
+   if(error instanceof ApiError)return {status:error.status,body:{error:{code:error.code,message:error.message,...(error.details||{})}},headers:retryAfterHeaders(NO_STORE,error)};
    console.error('[lovetree-moment-community] request failed',{path:request?.path,method:request?.method});
    return {status:500,body:{error:{code:'internal_error',message:'서버에서 처리하지 못했어요.'}},headers:NO_STORE};
   }
