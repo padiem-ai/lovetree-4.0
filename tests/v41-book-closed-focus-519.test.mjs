@@ -10,6 +10,7 @@ import { createReadStream, existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createTree, addMoment } from '../public/v41/domain.mjs';
 
 const ROOT = path.resolve(process.env.LT_BOOK_FOCUS_ROOT || fileURLToPath(new URL('../public', import.meta.url)));
 const REQUIRE = process.env.LT_BOOK_FOCUS_REQUIRE === '1';
@@ -78,6 +79,122 @@ test('#519 책의 닫힌 창은 초점을 받지 않고, 열면 받고 닫으면
       assert.deepEqual(seen.filter((x) => x?.hiddenWindow), [], `${theme}: 닫힌 창 안으로 Tab 초점이 들어감`);
 
       assert.equal(errors.length, 0, `${theme}: 페이지 오류 ${errors.join(' | ')}`);
+      await ctx.close();
+    }
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    server.close();
+  }
+});
+
+// #1712: 책의 상세 판(#detailSide)·크게 보기 창(#viewer)·재생 창(#playback)이 열리면
+// 공용 창 초점 규칙(view-a11y.mjs의 DIALOGS)으로 초점이 창 안 첫 단추에 놓이고,
+// Tab·Shift+Tab 은 창 안에서만 돌고, 닫으면 연 곳(카드·이어 보기 단추)으로 돌아온다.
+// 회원 기록(가짜 /api/workspace)으로 책을 열어 실제 사용 경로를 검사한다.
+test('#1712 책의 열린 창에서 Tab·Shift+Tab 이 창 밖으로 나가지 않고, 닫으면 연 곳으로 돌아온다 (390·1440 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 초점 시험 건너뜀이 실패다 — ${skip}`);
+  const server = await serve(ROOT);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+      await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+      let tree = createTree({ subject: '초점 점검', title: '첫 장', date: '2026-11-25', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, '2026-11-25T00:00:00Z');
+      tree.title = '초점 책';
+      for (let j = 1; j < 5; j++) tree = addMoment(tree, { subject: '초점 점검', title: `두 번째 ${j}`, date: '2026-11-26', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, tree.moments[0].id, `2026-11-26T00:00:0${j}Z`);
+      // 재생기·표지는 바깥망 없이 판정한다(재생 창이 열리는 것까지가 이 시험의 범위).
+      await ctx.route('**/i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"></svg>' }));
+      await ctx.route('**/api/youtube/oembed*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ videoId: 'v0000000001', title: '영상', authorName: '채널', thumbnailUrl: '' }) }));
+      await ctx.route('**/api/**', (r) => {
+        if (/\/api\/workspace/.test(r.request().url())) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree], prefs: { theme } }, subject: 'focus-1712', writeSubjectBound: true }) });
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [] }) });
+      });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e.message || e)));
+      await page.goto(`${base}/v41/?account=1#my/book`, { waitUntil: 'load' });
+      let frame = null;
+      for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find((f) => /track59-sketchbook/.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+      assert.ok(frame, `${width}·${theme}: 책 프레임이 열리지 않음`);
+      await page.waitForTimeout(1800);
+
+      const focusAt = async () => {
+        const inFrame = await frame.evaluate((ids) => {
+          const a = document.activeElement;
+          if (!a || a === document.body) return 'frame-body';
+          const win = ids.find((id) => a.closest('#' + id));
+          return (win ? win + ':' : 'frame-out:') + (a.id || a.tagName);
+        }, ['detailSide', 'viewer', 'playback', 'detail']);
+        if (inFrame !== 'frame-body') return inFrame;
+        const top = await page.evaluate(() => { const a = document.activeElement; return a && a !== document.body ? 'top:' + (a.id || a.tagName) : 'body'; });
+        return top;
+      };
+      const walk = async (winId, key) => {
+        const trail = [];
+        for (let i = 1; i <= 20; i++) {
+          await page.keyboard.press(key);
+          await page.waitForTimeout(60);
+          trail.push({ i, at: await focusAt() });
+        }
+        return trail;
+      };
+      const firstOut = (trail, winId, label, key) => {
+        const out = trail.filter((t) => !String(t.at).startsWith(winId + ':'));
+        assert.deepEqual(out, [], `${width}·${theme}: ${label}에서 ${out[0] ? out[0].i : '?'}번째 ${key} 뒤 초점이 창 밖(${out[0] ? out[0].at : '?'})으로 나감 — 걸음 ${JSON.stringify(out.slice(0, 3))}`);
+      };
+
+      // ── 상세 판(#detailSide): 오른쪽 페이지가 빈 자리(1440 첫 쪽)는 책 내용이므로, 다음 쪽의 카드를 눌러 창으로 연다.
+      if (width === 1440) {
+        const label0 = await frame.evaluate(() => document.getElementById('pageLabel').textContent);
+        await frame.evaluate(() => document.getElementById('nextBtn').click());
+        await frame.waitForFunction((prev) => document.getElementById('pageLabel').textContent !== prev, label0, { timeout: 5000 });
+        await page.waitForTimeout(150);
+      }
+      const openerId = await frame.evaluate(() => { const c = document.querySelector('.moment[data-moment]'); return c ? c.dataset.moment : null; });
+      assert.ok(openerId, `${width}·${theme}: 상세를 열 카드가 없음`);
+      // 앱의 상세 진입 함수로 연다(사용 경로가 도달하는 같은 함수 — 카드 탭은 읽기 동작이라 상세를 열지 않는다).
+      await frame.evaluate((id) => __TRACK59__.showDetail(id), openerId);
+      await frame.waitForFunction(() => { const p = document.getElementById('detailSide'); return p && !p.hidden && p.getClientRects().length > 0; }, null, { timeout: 6000 });
+      await page.waitForTimeout(250);
+      assert.ok((await focusAt()).startsWith('detailSide:'), `${width}·${theme}: 상세 판이 열리면 창 안 첫 단추(닫기)로 초점이 가야 함`);
+      firstOut(await walk('detailSide', 'Tab'), 'detailSide', '상세 판', 'Tab');
+      firstOut(await walk('detailSide', 'Shift+Tab'), 'detailSide', '상세 판', 'Shift+Tab');
+      await page.keyboard.press('Escape');
+      await frame.waitForFunction(() => document.getElementById('detailSide').hidden, null, { timeout: 5000 });
+      await page.waitForTimeout(150);
+      const backCard = await frame.evaluate(() => { const a = document.activeElement; return a && a.dataset ? a.dataset.moment || null : null; });
+      assert.equal(backCard, openerId, `${width}·${theme}: 상세 판을 닫으면 누른 카드로 초점이 돌아와야 함(지금: ${backCard})`);
+
+      // ── 크게 보기 창(#viewer): 상세 판 안의 '순간 열기'로 연다.
+      await frame.evaluate((id) => __TRACK59__.showDetail(id), openerId);
+      await frame.waitForFunction(() => !document.getElementById('detailSide').hidden, null, { timeout: 6000 });
+      const viewerBtn = await frame.evaluate(() => { const b = document.querySelector('#detailSide [data-detail-viewer]'); if (!b) return null; b.click(); return true; });
+      assert.ok(viewerBtn, `${width}·${theme}: 상세 판 안에서 크게 보기 단추를 찾지 못함`);
+      await frame.waitForFunction(() => document.getElementById('viewer').classList.contains('open'), null, { timeout: 6000 });
+      await page.waitForTimeout(250);
+      firstOut(await walk('viewer', 'Tab'), 'viewer', '크게 보기 창', 'Tab');
+      firstOut(await walk('viewer', 'Shift+Tab'), 'viewer', '크게 보기 창', 'Shift+Tab');
+      await frame.evaluate(() => document.getElementById('viewerClose').click());
+      await frame.waitForFunction(() => !document.getElementById('viewer').classList.contains('open'), null, { timeout: 5000 });
+      await page.waitForTimeout(150);
+      assert.ok((await focusAt()).startsWith('detailSide:'), `${width}·${theme}: 크게 보기 창을 닫으면 열던 단추(상세 판 안)로 초점이 돌아와야 함`);
+
+      // ── 재생 창(#playback): '이어 보기' 단추(화면 도구 줄로 옮겨진 노드)로 열고 Esc로 닫는다.
+      const playClicked = await frame.evaluate(() => { const b = document.getElementById('playAllBtn'); if (b && !b.hidden) { b.click(); return true; } return false; });
+      assert.ok(playClicked, `${width}·${theme}: 이어 보기 단추를 찾지 못함`);
+      await frame.waitForFunction(() => document.getElementById('playback').classList.contains('open'), null, { timeout: 8000 });
+      await page.waitForTimeout(250);
+      firstOut(await walk('playback', 'Tab'), 'playback', '재생 창', 'Tab');
+      firstOut(await walk('playback', 'Shift+Tab'), 'playback', '재생 창', 'Shift+Tab');
+      await page.keyboard.press('Escape');
+      await frame.waitForFunction(() => !document.getElementById('playback').classList.contains('open'), null, { timeout: 5000 });
+      await page.waitForTimeout(150);
+      const playBack = await focusAt();
+      assert.ok(playBack === 'top:playAllBtn' || playBack === 'frame-out:playAllBtn' || playBack.startsWith('frame-out:'), `${width}·${theme}: 재생 창을 닫으면 이어 보기 단추로 초점이 돌아와야 함(지금: ${playBack})`);
+
+      assert.deepEqual(errors, [], `${width}·${theme}: 화면 오류 ${errors.join(' | ')}`);
       await ctx.close();
     }
   } finally {
