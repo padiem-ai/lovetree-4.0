@@ -23,7 +23,7 @@
         $('#finalCTA')?.classList.contains('show') ||
         document.querySelector('.lt-lightbox'));
       for (const node of background) {
-        const shouldInert = full || (node.id === 'detail' ? !node.classList.contains('open') : originals.get(node));
+        const shouldInert = full || originals.get(node);
         if (node.hasAttribute('inert') !== shouldInert) node.toggleAttribute('inert', shouldInert);
       }
     };

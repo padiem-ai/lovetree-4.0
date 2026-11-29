@@ -403,6 +403,7 @@ function rememberBoardState() {
       ...(history.state || {}),
       lt58Board: true,
       lt58MomentId: selected,
+      lt41BoardDetail: $("#detail").classList.contains('open'),
       lt58View: { ...view },
       lt58Scroll: { left: viewport.scrollLeft, top: viewport.scrollTop }
     }, '');
