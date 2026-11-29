@@ -33,20 +33,20 @@ async function setup({roles={}}={}){
  const share=await shareRepo.create({productId:PRODUCT,shareId:SHARE,subjectId:'alice',treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:3});
  const visibilityRepo=createMemoryTreeVisibilityRepo();
  const roleFor=async ({subjectId})=>roles[subjectId]??null;
- const communityRepo=createMemoryCommunityRepo({now:()=>new Date(clockMs).toISOString(),roleFor});
+ const communityRepo=createMemoryCommunityRepo({now:()=>new Date(clockMs).toISOString(),roleFor,isPrivateTree:visibilityRepo.isPrivate});
  communityRepo.seedShares([share]);
  const adminStub={roleFor};
  let id=0;
  const makeId=()=>String(++id).padStart(24,'c');
  const momentService=createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo,productId:PRODUCT,admin:adminStub,makeId,now:()=>clockMs});
  const treeService=createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo,stageVoteRepo:{resolveMoment:async input=>({stageId:'stub',...input})},productId:PRODUCT,admin:adminStub,makeId,now:()=>clockMs});
- const newsService=createMyNewsService({communityRepo,productId:PRODUCT,now:()=>clockMs});
+ const newsService=createMyNewsService({communityRepo,workspaceRepo,productId:PRODUCT,now:()=>clockMs});
  const authenticate=async request=>{const subjectId=request.headers?.account;if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
  // 폴백 사슬: 내 소식 → 순간 → 트리 커뮤니티(운영과 같은 조립 — index.js와 같은 순서다).
  const momentHandle=createMomentCommunityHandler({authenticate,service:momentService,productId:PRODUCT,
   fallback:createCommunityHandler({authenticate,service:treeService,productId:PRODUCT})});
  const handle=createMyNewsHandler({authenticate,service:newsService,productId:PRODUCT,fallback:momentHandle});
- return {tree,communityRepo,handle,newsService};
+ return {tree,communityRepo,shareRepo,visibilityRepo,workspace,handle,newsService};
 }
 const call=(handle,method,path,{body,account,key,query}={})=>handle({method,path,query:new URLSearchParams(query||''),headers:{...(account?{account}:{}),...(body?{'content-type':'application/json'}:{}),...(key?{'idempotency-key':key}:{})},body:body?JSON.stringify(body):''});
 
@@ -195,4 +195,62 @@ test('하루 경계는 한국 날짜(Asia/Seoul) 기준이다',async()=>{
  const list=await call(handle,'GET',myNewsPath,{account:'alice'});
  assert.deepEqual(list.body.lines.map(line=>line.day),['2026-11-22','2026-11-21'],'UTC 0시가 아니라 KST 0시로 하루가 갈린다');
  assert.deepEqual(list.body.lines.map(line=>line.count),[1,1]);
+});
+
+
+for (const [state, status, code] of [
+ ['blocked',403,'community_blocked'], ['private',403,'share_private'],
+ ['revoked',410,'share_revoked'], ['hidden',404,'share_not_found']
+]) test(`소셜 읽기와 쓰기, 내 소식은 같은 대상 상태를 따른다 (${state})`,async()=>{
+ const {tree,shareRepo,communityRepo,visibilityRepo,handle}=await setup();
+ const viewer={account:'bob'}, owner={account:'alice'};
+ const mid=tree.moments[0].id;
+ const scopes=[treeActionPath('comments'),momentPath(mid,'/comments')];
+ const ids=[];
+ for(const [i,path] of scopes.entries()){
+  const result=await call(handle,'POST',path,{...viewer,key:'social-state-'+i,body:{body:'공개 댓글'}});
+  assert.equal(result.status,201);
+  ids.push(result.body.comment.id);
+ }
+ assert.equal((await call(handle,'PUT',treeActionPath('favorite'),viewer)).status,200);
+ assert.equal((await call(handle,'GET',unreadPath,owner)).body.unreadCount,3);
+ const target={productId:PRODUCT,shareId:SHARE,treeId:tree.id,subjectId:'alice'};
+ if(state==='blocked')await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'alice',blockedSubjectId:'bob'});
+ if(state==='private')await visibilityRepo.set({...target,visibility:'private'});
+ if(state==='revoked')communityRepo.seedShares([await shareRepo.revoke(target)]);
+ if(state==='hidden'){
+  await communityRepo.createReport({...target,reportId:'review',reason:'확인',clientKey:'review-state'});
+  await communityRepo.moderateReport({productId:PRODUCT,reportId:'review',status:'resolved',visibility:'hidden',actorSubjectId:'alice'});
+ }
+ for(const path of [...scopes,momentPath(mid)]){
+  const result=await call(handle,'GET',path,viewer);
+  assert.equal(result.status,status);
+  assert.equal(result.body.error.code,code);
+ }
+ for(const path of scopes)
+  assert.equal((await call(handle,'POST',path,{...viewer,key:'social-after',body:{body:'새 댓글'}})).status,status);
+ for(const path of [treeActionPath('favorite'),treeActionPath('reaction'),momentPath(mid,'/reaction')])
+  for(const method of ['PUT','DELETE'])assert.equal((await call(handle,method,path,viewer)).status,status);
+ for(const id of ids){
+  assert.equal((await call(handle,'PATCH','/api/community/comments/'+id,{...viewer,body:{body:'수정'}})).status,status);
+  assert.equal((await call(handle,'DELETE','/api/community/comments/'+id,viewer)).status,status);
+ }
+ assert.deepEqual((await call(handle,'GET','/api/community/me/favorites',viewer)).body.shareIds,[]);
+ assert.equal((await call(handle,'GET',unreadPath,owner)).body.unreadCount,0);
+ assert.deepEqual((await call(handle,'GET',myNewsPath,owner)).body.lines,[]);
+});
+
+test('현재 공개 사본에서 빠진 순간은 소식과 댓글 관리에도 나오지 않는다',async()=>{
+ const {tree,workspace,handle}=await setup();
+ const [keep,removed]=tree.moments;
+ const path=momentPath(removed.id,'/comments'), viewer={account:'bob'};
+ const made=await call(handle,'POST',path,{...viewer,key:'moment-before-removal',body:{body:'순간 댓글'}});
+ assert.equal(made.status,201);
+ await workspace.write(principal('alice'),{state:{version:1,trees:[{...tree,moments:[keep]}]},expectedRevision:1,clientKey:'remove-moment'});
+ const item='/api/community/comments/'+made.body.comment.id;
+ assert.equal((await call(handle,'GET',path)).status,404);
+ assert.equal((await call(handle,'PATCH',item,{...viewer,body:{body:'수정'}})).status,404);
+ assert.equal((await call(handle,'DELETE',item,viewer)).status,404);
+ assert.equal((await call(handle,'GET',unreadPath,{account:'alice'})).body.unreadCount,0);
+ assert.deepEqual((await call(handle,'GET',myNewsPath,{account:'alice'})).body.lines,[]);
 });

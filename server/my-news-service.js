@@ -1,3 +1,5 @@
+import {readStoredDocument} from './workspace-service.js';
+import {projectPublicTree} from './public-projection.js';
 import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
 
@@ -29,20 +31,28 @@ function publicLine(line) {
   };
 }
 
-export function createMyNewsService({communityRepo, productId, now = () => Date.now()}) {
+export function createMyNewsService({communityRepo, workspaceRepo, productId, now = () => Date.now()}) {
+  async function visibleTargets(subjectId) {
+    const stored = await workspaceRepo.load({productId, subjectId});
+    const trees = stored && readStoredDocument(stored.doc)?.state.trees;
+    return Object.fromEntries((trees || []).map(source => {
+      const tree = projectPublicTree(source);
+      return [tree.id, tree.moments.map(moment => moment.id)];
+    }));
+  }
   return {
     // 목록을 여는 순간이 곧 읽음이다 — 먼저 읽은 시각을 남기고 목록을 읽는다. lastReadAt 은 저장된 시각(동시에
     // 연 다른 창이 더 새 시각을 남겼다면 그 시각)이다.
     async list(subjectId) {
       const at = new Date(now()).toISOString();
       const lastReadAt = await communityRepo.markNewsRead({productId, subjectId, at});
-      const lines = await communityRepo.listMyNewsLines({productId, subjectId, limit: NEWS_LINE_LIMIT});
+      const lines = await communityRepo.listMyNewsLines({productId, subjectId, limit: NEWS_LINE_LIMIT, targets: await visibleTargets(subjectId)});
       return {lines: lines.map(publicLine), lastReadAt: lastReadAt ?? at};
     },
     // 상단 계정 단추의 점 — 목록을 열지 않고도 안 읽은 줄 수를 센다. 읽음 표시는 여기서 하지 않는다.
     async unread(subjectId) {
       const after = await communityRepo.lastNewsReadAt({productId, subjectId});
-      const unreadCount = await communityRepo.unreadNewsCount({productId, subjectId, after});
+      const unreadCount = await communityRepo.unreadNewsCount({productId, subjectId, after, targets: await visibleTargets(subjectId)});
       return {unreadCount};
     }
   };

@@ -1,3 +1,5 @@
+import {createMyNewsRepo} from '../server/db/my-news-postgres.js';
+import {createMyNewsService} from '../server/my-news-service.js';
 import test from 'node:test';import assert from 'node:assert/strict';
 import {applySchema,createPool,createWorkspaceRepo} from '../server/db/postgres.js';
 import {createAccountRepo} from '../server/db/account-postgres.js';
@@ -850,4 +852,30 @@ test('#1549 공개 순간 목록의 잘못된 값은 Postgres에서도 빈 목�
   } finally {
     await pool.end();
   }
+});
+
+test('공유 상태와 차단 관계를 소식 집계와 즐겨찾기 목록에 함께 적용한다', {skip}, async()=>{
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool=await createPool(DATABASE_URL,{max:3});
+  try {
+    await applySchema(pool);
+    const productId='lt-'+suffix();
+    const {tree,shareId}=await publishStageTestTree(pool,productId,'alice',[{url:stageTestUrl}]);
+    const communityRepo=createMyNewsRepo(createCommunityRepo(pool),pool);
+    const news=createMyNewsService({communityRepo,workspaceRepo:createWorkspaceRepo(pool),productId});
+    const viewer={productId,subjectId:'bob'}, owner={productId,subjectId:'alice',treeId:tree.id};
+    await communityRepo.setFavorite({...viewer,shareId,enabled:true});
+    assert.deepEqual(await communityRepo.listFavorites(viewer),[shareId]);
+    assert.equal((await news.unread('alice')).unreadCount,1);
+    assert.equal((await news.list('alice')).lines[0].shareId,shareId);
+    const visibility=createTreeVisibilityRepo(pool);
+    await visibility.set({...owner,visibility:'private'});
+    assert.deepEqual((await news.list('alice')).lines,[]);
+    assert.deepEqual(await communityRepo.listFavorites(viewer),[]);
+    await visibility.set({...owner,visibility:'public'});
+    assert.deepEqual(await communityRepo.listFavorites(viewer),[shareId]);
+    await communityRepo.blockOwner({productId,blockerSubjectId:'alice',blockedSubjectId:'bob'});
+    assert.deepEqual((await news.list('alice')).lines,[]);
+    assert.deepEqual(await communityRepo.listFavorites(viewer),[]);
+  } finally { await pool.end(); }
 });
