@@ -283,10 +283,11 @@ export function createDialogs(deps) {
       .filter(d => !PANEL_SKIP_AUTO_CLOSE.has(d.id) && !STACK_ALLOWED.has(d.id));
   }
   function closeOpenPanels(exceptId = '') { for (const d of busyDialogs()) { if (d.id !== exceptId) requestPanelClose(d.id); } }
-  const showModalOriginal = view.HTMLDialogElement.prototype.showModal;
-  const showOriginal = view.HTMLDialogElement.prototype.show;
+  const showModalOriginal = view?.HTMLDialogElement?.prototype?.showModal;
+  const showOriginal = view?.HTMLDialogElement?.prototype?.show;
   function showModal(dialog) {
     if (dialog.id === 'community-panel' && deps.openCommunity) return deps.openCommunity(dialog);
+    if (!showModalOriginal) return dialog.showModal();
     const front = modalDialogs()[modalDialogs().length - 1] || null;
     if (front && front !== dialog && !STACK_ALLOWED.has(dialog.id)) requestPanelClose(front.id);
     const result = showModalOriginal.call(dialog);
@@ -294,7 +295,7 @@ export function createDialogs(deps) {
     // 물음이 새 창 뒤에 가려지면 답할 수 없게 된다(브라우저 confirm 은 항상 맨 위였다).
     if (closeConfirmEl?.open && dialog !== closeConfirmEl) { try { close(closeConfirmEl); showModal(closeConfirmEl); } catch { /* already top */ } }
     if (!dialogGuard && dialog.open && dialog.matches(':modal')) {
-      view.history.pushState({ lt41Dialog: true }, '');
+      view.history?.pushState({ lt41Dialog: true }, '');
       dialogGuard = true;
     }
     return result;
@@ -302,12 +303,13 @@ export function createDialogs(deps) {
   // #933: 비모달로 여는 창(새 소식)은 앞 창(모달·비모달 모두)을 먼저 닫고 연다 — 창이 겹치지 않게.
   // 모달 쪽은 지금처럼 모달끼리만 판정한다(2026-11-16 결정: 비모달 창 위에 겹치는 길은 그대로 둔다).
   function show(dialog) {
+    if (!showOriginal) return dialog.show();
     const front = busyDialogs().filter(d => d !== dialog).pop() || null;
     if (front && !STACK_ALLOWED.has(dialog.id)) requestPanelClose(front.id);
     const result = showOriginal.call(dialog);
     // #1296: 비모달 창도 '창 열기'다 — 주소가 그대로인 기록 한 칸을 쌓아 뒤로 가기로 닫게 한다.
     if (dialog.id === 'updates-panel' && dialog.open && !dialogGuard) {
-      view.history.pushState({ lt41Dialog: true }, '');
+      view.history?.pushState({ lt41Dialog: true }, '');
       dialogGuard = true;
     }
     return result;
@@ -316,7 +318,8 @@ export function createDialogs(deps) {
     if (dialog.id === 'community-panel' && deps.closeCommunity) return deps.closeCommunity(dialog);
     return dialog.close();
   }
-  view.addEventListener('popstate', () => {
+  if (view?.history && view?.addEventListener) {
+    view.addEventListener('popstate', () => {
     const top = ltPopstateTop;
     ltPopstateTop = null;
     // #978: 맨 위가 앱 안 닫기 확인 틀이면 뒤로가기 = 아니요 — 틀만 닫고 원래 창은 그대로 둔다.
@@ -324,7 +327,7 @@ export function createDialogs(deps) {
     // 답하지 않은 물음이다 — 아니요로 셈하지 않고 그대로 두고 기록만 다시 쌓는다.
     if (top && top.id === CLOSE_CONFIRM_ID) {
       if (Date.now() - closeConfirmOpenedAt < 400) {
-        view.history.pushState({ lt41Dialog: true }, ''); dialogGuard = true;
+        view.history?.pushState({ lt41Dialog: true }, ''); dialogGuard = true;
         return;
       }
       const target = closeConfirmFor; dismissCloseConfirm(); refocusPanel(target);
@@ -334,7 +337,7 @@ export function createDialogs(deps) {
     }
     if (top?.id === 'cleanup-panel' && top.hasAttribute('data-target-page')) {
       top.dispatchEvent(new Event('cleanup-back'));
-      view.history.pushState({ lt41Dialog: true }, ''); dialogGuard = true;
+      view.history?.pushState({ lt41Dialog: true }, ''); dialogGuard = true;
       return;
     }
     if (top) {
@@ -343,7 +346,8 @@ export function createDialogs(deps) {
       if (!closed || modalDialogs().length) { view.history.pushState({ lt41Dialog: true }, ''); dialogGuard = true; }
       else dialogGuard = false;
     } else dialogGuard = false;
-  });
+    });
+  }
   setDialogHost({showModal, show, close});
 
   return {
