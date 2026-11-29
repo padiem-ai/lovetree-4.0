@@ -288,14 +288,16 @@ test('#426·#635 추가·둘러보기 단추와 안내 패널이 실제로 동�
       // 화면 공통 검사(v41-screen-audit)의 겹침·가림 검사가 맡으므로, 여기서는 눌렀을 때의 동작을 잰다.
       await h.frame.locator('.home-add-top').evaluate(e => e.click());
       await h.page.waitForFunction(() => document.getElementById('write-panel')?.open, null, { timeout: 5000 });
-      await h.page.evaluate(() => document.getElementById('write-panel').close());
+      await h.page.goBack();
+      await h.page.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 5000 });
       // 가운데 '둘러보기' → 둘러보기 판이 열린다.
       await h.frame.locator('.center .actions [data-do="community"]').evaluate(e => e.click());
       await h.page.waitForFunction(() => document.getElementById('community-panel')?.open, null, { timeout: 5000 });
-      await h.page.evaluate(() => document.getElementById('community-panel').close());
+      await h.page.goBack();
+      await h.page.waitForFunction(() => !document.getElementById('community-panel')?.open && !document.body.classList.contains('community-screen'), null, { timeout: 5000 });
       // '어떻게 쓰나요' — 회원의 입구는 계정 메뉴(셸이 lt41-open-guide로 같은 안내 패널을 연다).
       // 예시(로그아웃) 가운데 세트의 [data-do="guide"]도 같은 패널을 연다.
-      const guide = h.frame.locator('#guidePanel');
+      const guide = h.page.frameLocator('#view').locator('#guidePanel');
       await h.page.click('#account-avatar');
       await h.page.waitForFunction(() => !document.getElementById('account-popover')?.hidden, null, { timeout: 5000 });
       await h.page.click('#account-guide');
