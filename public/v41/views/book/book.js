@@ -132,8 +132,9 @@ window.addEventListener('popstate',event=>{
    openArchive();
   }
   if($('#overview')?.classList.contains('open')&&target!=='overview')window.__BOOK_USABILITY__?.closeJourney?.();
+  if($('#playback')?.classList.contains('open')&&target!=='playback')window.__TRACK59__?.closePlayback?.();
   if(target!=='lightbox'&&document.querySelector('.lt-lightbox'))LTMedia.closeLightbox();
-  if(!['detailSide','viewer','lightbox'].includes(target)&&(document.querySelector('.page-detail')||($('#detailSide')&&!$('#detailSide').hidden)))window.__BOOK_USABILITY__?.closeDetail?.();
+  if(!['detailSide','viewer','lightbox','playback'].includes(target)&&(document.querySelector('.page-detail')||($('#detailSide')&&!$('#detailSide').hidden)))window.__BOOK_USABILITY__?.closeDetail?.();
   const state=event.state||{};
   if(Number.isInteger(state.ltBookPage)&&state.ltBookMoment&&
      (state.ltBookPage!==current||state.ltBookMoment!==LTDEMO.get())){
@@ -145,7 +146,7 @@ window.addEventListener('popstate',event=>{
 });
 
 document.addEventListener('lt-media-lightbox-open',()=>recordBookOpen('lightbox'));
-document.addEventListener('lt-media-lightbox-close',()=>closeBookHistory('lightbox'));
+document.addEventListener('lt-media-lightbox-close',event=>{if(!event.detail?.replacing)closeBookHistory('lightbox')});
 // #1287: book scrolling temporarily reduces the parent's floating add button.
 let bookScrollIdle;
 document.addEventListener('scroll',()=>{
@@ -338,7 +339,23 @@ function endEdgeDrag(e){if(!turn?.held)return;e.currentTarget?.classList?.remove
 $('#prevBtn').onclick=()=>autoTurn('prev');$('#nextBtn').onclick=()=>autoTurn('next');document.addEventListener('keydown',e=>{if($('#archivePanel').classList.contains('open')||document.querySelector('.lt-lightbox')||e.target.closest('input,textarea,select,[contenteditable=true]'))return;if(e.key==='ArrowRight')autoTurn('next');if(e.key==='ArrowLeft')autoTurn('prev')});
 /* Desktop magnifier — exact DOM clone + 1.95x actual zoom */
 const lens=$('#lens'),lensStage=$('#lensStage'),lensHandle=$('#lensHandle'),lensMeta=$('#lensMeta');let tx=0,ty=0,lx=0,ly=0,overBook=false,hoverMoment=null;
-function syncLensClone(){if(machineState==='PAGE_DRAGGING'||machineState==='PAGE_COMMITTING')return;const clone=book.cloneNode(true);clone.removeAttribute('id');clone.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));clone.querySelectorAll('.flip-sheet,.binding-light').forEach(n=>n.remove());clone.style.width=bookWrap.clientWidth+'px';clone.style.height=bookWrap.clientHeight+'px';lensStage.innerHTML='';lensStage.appendChild(clone);const mobile=$('#mobileLensStage');const mc=mobilePage.cloneNode(true);mc.removeAttribute('id');mc.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));mobile.innerHTML='';mobile.appendChild(mc)}
+function cloneForLens(source) {
+  const clone = source.cloneNode(true);
+  clone.removeAttribute('id');
+  clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+  // 돋보기 사본에 iframe을 붙이면 원본과 별개로 영상이 다시 시작된다.
+  clone.querySelectorAll('iframe').forEach(frame => frame.remove());
+  return clone;
+}
+function syncLensClone() {
+  if (machineState === 'PAGE_DRAGGING' || machineState === 'PAGE_COMMITTING') return;
+  const clone = cloneForLens(book);
+  clone.querySelectorAll('.flip-sheet,.binding-light').forEach(node => node.remove());
+  clone.style.width = bookWrap.clientWidth + 'px';
+  clone.style.height = bookWrap.clientHeight + 'px';
+  lensStage.replaceChildren(clone);
+  $('#mobileLensStage').replaceChildren(cloneForLens(mobilePage));
+}
 function updateLensTarget(ev){if(ev.target.closest?.('.lt-media')){overBook=false;hideLens();return;}if(narrow()||!lensOn||!['IDLE','INSPECTING'].includes(machineState))return;const r=bookWrap.getBoundingClientRect();overBook=ev.clientX>=r.left&&ev.clientX<=r.right&&ev.clientY>=r.top&&ev.clientY<=r.bottom;if(!overBook){hideLens();return}machineState='INSPECTING';tx=ev.clientX;ty=ev.clientY;kickLensLoop();if(!lens.classList.contains('active')){lx=tx;ly=ty}hoverMoment=ev.target.closest?.('[data-moment]')?.dataset.moment||null;lens.classList.add('active');lensHandle.classList.add('active');if(hoverMoment){const m=metadataFor(hoverMoment);lensMeta.innerHTML=`<b>${esc(titleMainOf(m))}</b><div class="meta-line">${esc(m.source)} · ${esc(dateOf(m.date))} · ${esc(m.emotion)}<br>${m.keywords.map(k=>'#'+esc(k)).join(' ')}</div><div class="meta-why">연결 이유 · ${esc(metaWhy(m))}</div>`;lensMeta.classList.add('active')}else lensMeta.classList.remove('active')}
 function lensLoop(){lx+=(tx-lx)*.7;ly+=(ty-ly)*.7;if(overBook&&lensOn&&!narrow()&&machineState==='INSPECTING'){const size=238,half=size/2,left=Math.max(8,Math.min(innerWidth-size-8,lx-half)),top=Math.max(76,Math.min(innerHeight-size-8,ly-half));lens.style.left=left+'px';lens.style.top=top+'px';lensHandle.style.left=(left+size-28)+'px';lensHandle.style.top=(top+size-22)+'px';const r=bookWrap.getBoundingClientRect(),px=Math.max(0,Math.min(r.width,lx-r.left)),py=Math.max(0,Math.min(r.height,ly-r.top)),scale=1.95;lensStage.style.width=r.width+'px';lensStage.style.height=r.height+'px';lensStage.style.transform=`translate(${size/2-px*scale}px,${size/2-py*scale}px) scale(${scale})`;const ml=(left+size+282<innerWidth)?left+size+12:Math.max(8,left-282);lensMeta.style.left=ml+'px';lensMeta.style.top=Math.max(76,Math.min(innerHeight-160,top+40))+'px'}}
 /* 재측정(책 유휴 5초 rAF 600회, #346 보드와 같은 원칙): 렌즈가 실제로 움직이는 동안에만 다음 프레임을 예약한다.
@@ -402,7 +419,7 @@ function branchThumb(m){
 }
 function branchCardMarkup(m){const tone=window.LT59Model?LT59Model.emotionTone(m.emotion):1;const main=m.id===branchCurrentId;const cnt=branchPathCount(m.id);const countLine=cnt?`<span class="branch-count">순간 ${cnt}개가 이어짐</span>`:'';return `<button class="choice${main?' current-path':''}" data-branch-target="${posOfMoment(m.id)}" data-focus="${esc(m.id)}"><span class="branch-thumb" aria-hidden="true">${branchThumb(m)}</span><span class="branch-info"><span class="branch-kind">${main?'현재 경로 계속':'다른 경로'}</span><b>${esc(titleMainOf(m))}</b><span class="branch-meta"><span class="emotion-dot" data-tone="${tone}" aria-hidden="true"></span>${esc(m.emotion||'기록')} · ${esc(dateOf(m.date))}</span>${countLine}</span></button>`}
 function renderBranchChoices(){const box=$('#branchChoices');const q=branchQuery.trim().toLowerCase();const shown=q?branchTargets.filter(m=>titleMainOf(m).toLowerCase().includes(q)):branchTargets;const list=branchExpanded||q?shown:shown.slice(0,6);box.innerHTML=list.length?list.map(branchCardMarkup).join(''):`<p class="branch-empty">제목이 일치하는 길이 없어요.</p>`;const more=$('#branchMore');if(more){more.hidden=!(shown.length>6&&!q);more.textContent=`더 보기 · ${shown.length-6}개`}}
-function openBranch(){const s=currentSpread();if(!s.branch)return;const source=LTDEMO.moments.find(m=>m.id===s.branch.source);if(!source)return;const raw=LTDEMO.edges.filter(e=>e.kind==='parent'&&e.from===source.id).map(e=>LTDEMO.moments.find(m=>m.id===e.to)).filter(Boolean);if(!raw.length)return;branchTargets=[raw[0],...raw.slice(1).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')))];branchCurrentId=raw[0].id;branchOpener=document.activeElement;branchExpanded=false;branchQuery='';$('#branchSearch').value='';$('#branchTitle').textContent=`${titleMainOf(source)}에서 이어진 길 ${branchTargets.length}개`;$('#branchSearchWrap').hidden=branchTargets.length<7;renderBranchChoices();setBookOpen($('#branchModal'),true);$('#branchClose').focus()}
+function openBranch(){const s=currentSpread();if(!s.branch)return;const source=LTDEMO.moments.find(m=>m.id===s.branch.source);if(!source)return;const raw=LTDEMO.edges.filter(e=>e.kind==='parent'&&e.from===source.id).map(e=>LTDEMO.moments.find(m=>m.id===e.to)).filter(Boolean);if(!raw.length)return;branchTargets=[raw[0],...raw.slice(1).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')))];branchCurrentId=raw[0].id;branchOpener=document.activeElement;branchExpanded=false;branchQuery='';$('#branchSearch').value='';$('#branchTitle').textContent=`${titleMainOf(source)}에서 이어진 길 ${branchTargets.length}개`;$('#branchSearchWrap').hidden=branchTargets.length<7;renderBranchChoices();setBookOpen($('#branchModal'),true);if(document.documentElement.dataset.ltA11y!=='on')$('#branchClose').focus()}
 function closeBranch(){if(!$('#branchModal').classList.contains('open'))return;setBookOpen($('#branchModal'),false);const opener=branchOpener;branchOpener=null;if(opener&&opener.isConnected)opener.focus();else $('#branchTab').focus()}
 $('#branchTab').onclick=openBranch;
 $('#branchClose').onclick=closeBranch;
@@ -410,7 +427,13 @@ $('#branchModal').addEventListener('click',e=>{if(e.target===$('#branchModal'))c
 $('#branchSearch').addEventListener('input',e=>{branchQuery=e.target.value;renderBranchChoices()});
 $('#branchMore').onclick=()=>{branchExpanded=true;renderBranchChoices();$('#branchChoices').scrollTop=0};
 $('#branchChoices').onclick=e=>{if(e.target.closest('#branchMore'))return;const b=e.target.closest('[data-branch-target]');if(!b)return;const t=+b.dataset.branchTarget;bookHistoryTransferring=true;try{closeBranch();completeBookJump(b.dataset.focus,t)}finally{bookHistoryTransferring=false}goTo(t,b.dataset.focus)};
-document.addEventListener('keydown',e=>{if(e.key!=='Escape'||topBookDialog()!==$('#branchModal'))return;e.preventDefault();e.stopPropagation();closeBranch()},true);
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||e.defaultPrevented||document.querySelector('.lt-lightbox,#playback.open,#overview.open'))return;
+ const current=topBookDialog();
+ if(current?.id!=='branchModal'&&current?.id!=='viewer')return;
+ e.preventDefault();e.stopPropagation();
+ if(current.id==='branchModal')closeBranch();else setBookOpen(current,false);
+},true);
 $('#lensBtn').onclick=()=>{lensOn=!lensOn;$('#lensBtn').classList.toggle('active',lensOn);if(!lensOn)hideLens()};
 /* #642: 전체 화면 단추로도 resize 가 일어난다. 그때 renderSpread 가 장을 처음부터 다시 그려
    재생 중이던 iframe 을 지우므로 재생이 끊기고 썸네일로 되돌아갔다. 그래서 ① 전체 화면 중
