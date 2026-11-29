@@ -277,6 +277,15 @@ jobs:
           node --test --test-concurrency=1 tests/v41-board-date-edit-608.test.mjs
           echo "보드 날짜 수정 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #1722: 이름을 찾던 보드 시험을 바꾼 동작 시험(쌓인 카드·고른 길 강조, 움직이는 동안 핀 장식 멈춤).
+      # 크롬이 필요한 실행형 시험이라 이 잡에서 돈다.
+      - name: 보드 남은 코드 정리 동작 시험(#1722)
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-board-unused-1722.test.mjs
+          echo "보드 남은 코드 정리 동작 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
 
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
