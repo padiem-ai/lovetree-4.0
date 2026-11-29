@@ -83,6 +83,16 @@ export function normalizeHomeMoment(value) {
   const id = text => (typeof text === 'string' ? text.trim().slice(0, 80) : '');
   return {mode, treeId: id(value?.treeId), momentId: id(value?.momentId)};
 }
+export const HOME_CARD_MODES = ['example', 'popular', 'mine', 'mix'];
+export const DEFAULT_HOME_CARDS = 'mix';
+export const BOARD_THEMES = ['auto', 'night', 'paper'];
+export const DEFAULT_BOARD_THEME = 'auto';
+export function normalizeHomeCards(value, fallback = DEFAULT_HOME_CARDS) {
+  return HOME_CARD_MODES.includes(value) ? value : fallback;
+}
+export function normalizeBoardTheme(value) {
+  return BOARD_THEMES.includes(value) ? value : DEFAULT_BOARD_THEME;
+}
 // 제목 보기 설정(#347 후속): 모르는 값은 기본 '둘 다'. 상태(state.prefs)에 저장한다.
 export function normalizeTitleDisplay(value) {
   return TITLE_DISPLAYS.includes(value) ? value : DEFAULT_TITLE_DISPLAY;
@@ -133,6 +143,7 @@ function preserveUnknownPrefs(value, knownPrefs) {
   return saved;
 }
 export function normalizePrefs(value) {
+  const raw = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
   const known = {
     theme: globalThis.LT41_THEME_REGISTRY.normalize(value?.theme),
     titleDisplay: normalizeTitleDisplay(value?.titleDisplay),
@@ -145,6 +156,9 @@ export function normalizePrefs(value) {
     treeChipOrder: normalizeTreeChipOrder(value?.treeChipOrder),
     bookDisplay: normalizeBookDisplay(value?.bookDisplay), shelfView: normalizeShelfView(value?.shelfView), shelfOpenMode: normalizeShelfOpenMode(value?.shelfOpenMode), homeMoment: normalizeHomeMoment(value?.homeMoment)
   };
+  // #1696: 아직 저장하지 않은 두 키는 기기 캐시 이전 전까지 기본값으로 만들지 않는다.
+  if (Object.hasOwn(raw, 'homeCards')) known.homeCards = normalizeHomeCards(raw.homeCards);
+  if (Object.hasOwn(raw, 'boardTheme')) known.boardTheme = normalizeBoardTheme(raw.boardTheme);
   return { ...known, ...preserveUnknownPrefs(value, known) };
 }
 export function updatePrefs(state, patch = {}) {

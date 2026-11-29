@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readViewCache,readViewPreference,writeViewPreference,mirrorAccountViewPreferences,legacyViewPreferences} from '../public/v41/shell/view-preference-cache.mjs';
+import {normalizePrefs} from '../public/v41/domain.mjs';
 
 function store(values={}){
   const data=new Map(Object.entries(values));
@@ -60,6 +61,12 @@ test('#1696 구계정은 없는 필드만 기기 선택을 계정으로 옮기�
  const patch=legacyViewPreferences({dateStyle:'long',homeMoment:{mode:'random'}},s);
  assert.deepEqual(patch,{homeCards:'popular',boardTheme:'paper'});
  assert.deepEqual(legacyViewPreferences({...prefs},s),{});
+});
+
+test('#1718 정규화한 구계정도 아직 저장하지 않은 두 설정은 기기 선택을 계정으로 옮긴다',()=>{
+  const s=store(stale);
+  const accountPrefs=normalizePrefs({dateStyle:'long',homeMoment:{mode:'random'}});
+  assert.deepEqual(legacyViewPreferences(accountPrefs,s),{homeCards:'popular',boardTheme:'paper'});
 });
 
 test('#1696 로그아웃은 예전처럼 기기 값을 읽고 바꾸며 계정 API는 호출하지 않는다',()=>{
