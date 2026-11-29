@@ -140,6 +140,14 @@ async function swipe(page,from,to){
  await cdp.detach();
  await page.waitForTimeout(250);
 }
+// 궤도·리본의 가로 끌기는 안쪽 문서의 아래 끝에서 시작한다.
+async function frameContentBox(page){
+ return page.locator('#view').evaluate(frame=>{
+  const r=frame.getBoundingClientRect(),style=getComputedStyle(frame);
+  return {x:r.left+frame.clientLeft+parseFloat(style.paddingLeft),y:r.top+frame.clientTop+parseFloat(style.paddingTop),
+   width:frame.contentWindow.innerWidth,height:frame.contentWindow.innerHeight};
+ });
+}
 async function swipeUp(page){
  const box=await page.locator('#view').boundingBox();
  await swipe(page,{x:box.x+box.width/2,y:box.y+box.height-32},{x:box.x+box.width/2,y:box.y+32});
@@ -166,13 +174,13 @@ test('#1346 첫 화면은 손가락으로 안쪽 문서를 끝까지 스크롤�
     // #1314 이후 844×390은 궤도, 390 세로는 리본이다. 궤도 위상 확인은 가로 궤도에서만 하고, 리본에서는 가로로 끌어도 세로 스크롤이 없는지만 본다.
     if(member&&width===844&&height===390&&scene.type==='landscape'){
      await frame.locator('#orbit').evaluate(()=>globalThis.__LT_ORBIT_TEST__.hold(true));
-     const start=await frame.locator('#orbit').evaluate(()=>globalThis.__LT_ORBIT_TEST__.progress(performance.now())),box=await page.locator('#view').boundingBox();
+     const start=await frame.locator('#orbit').evaluate(()=>globalThis.__LT_ORBIT_TEST__.progress(performance.now())),box=await frameContentBox(page);
      await swipe(page,{x:box.x+36,y:box.y+box.height-12},{x:box.x+box.width-36,y:box.y+box.height-12});
      const end=await frame.locator('#orbit').evaluate(()=>globalThis.__LT_ORBIT_TEST__.progress(performance.now()));
      drag={start,end,scrollBefore:after.insideScroll,scroll:await frame.locator('#orbit').evaluate(()=>document.scrollingElement.scrollTop)};
     }
     if(member&&width===390&&height===844&&scene.type==='vertical'){
-     const box=await page.locator('#view').boundingBox();
+     const box=await frameContentBox(page);
      await swipe(page,{x:box.x+36,y:box.y+box.height-12},{x:box.x+box.width-36,y:box.y+box.height-12});
      ribbonDrag={scrollBefore:after.insideScroll,scroll:await frame.locator('#orbit').evaluate(()=>document.scrollingElement.scrollTop)};
     }

@@ -1,3 +1,4 @@
+import { mountStageInsets } from './stage-insets.mjs';
 // 셸의 헤더 상태·탭·트리 선택·계정 메뉴 (#231 1-B ②-2).
 // 2026-11-08 리팩터링: 동작·겉모습 변경 0. shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다.
 // 셸은 자기 상태(member·model·source·current)를 읽기 함수로 넘기고, 이 파일은 헤더만 만진다.
@@ -17,6 +18,7 @@ export function createHeader(deps) {
   const delegate = deps.delegate || {};
   const navBar = deps.navBar;
   const narrowNav = () => matchMedia('(max-width:780px)').matches;
+  const syncStageInsets = mountStageInsets(document.getElementById?.('stage'));
   let accountEmail = '';
   // #465 4: 동그라미 깜빡임 — 계정 정보를 불러오는 동안 '나'였다가 글자로 바뀐다.
   // 저장본(#408)의 표시 이름과 직전에 그린 글자(localStorage 한 글자, 로그아웃 때 지움)로 먼저 그린다.
@@ -145,6 +147,7 @@ function flowNavigation(){
 
   delegate.syncTreeTips();
   revealCurrentTab();
+  syncStageInsets();
 }
 
 function updateNavFade(){
