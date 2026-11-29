@@ -164,7 +164,9 @@ export function createMessages(deps) {
       if (getCurrent() === 'track32-bookshelf.html' && data.type === MSG.selection && window.LT41.momentId === data.id) return;
       window.LT41.momentId = data.id; links();
       // #1365: an in-flight book selection can arrive after Explore opens. Keep the selection, never replace #explore.
-      if (!document.body.classList.contains('community-screen')) writeLocation(data.noHistory || data.boardState?.noHistory ? 'replace' : 'push', data.boardState);
+      const exploreHash = location.hash === '#explore' || location.hash.startsWith('#explore/');
+      const exploreOpen = exploreHash || document.body?.classList?.contains?.('community-screen') === true;
+      if (!exploreOpen) writeLocation(data.noHistory || data.boardState?.noHistory ? 'replace' : 'push', data.boardState);
     }
     if (data?.type === MSG.boardDetail) { writeLocation('replace'); return; }
     // 상세 창이 실제 열린 뒤 셸 주소에도 detail=1을 기록한다. 초기 선택 알림은 창 열기보다 먼저 올 수 있다.
