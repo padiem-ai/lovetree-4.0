@@ -166,7 +166,7 @@ test('#1469 두 관측에서 같이 바뀐 값은 항목 1건이고, 그 값 줄
 });
 
 test('#1469 한쪽 관측만 다르면 실패로 끝나고 텍스트를 내지 않는다', () => {
-  // 보드·트리가 함께 쓰는 판 모서리(390)를 한쪽 관측에서만 바꾼다.
+  // 보드가 혼자 쓰는 판 모서리(390)를 한쪽 관측에서만 바꾼다.
   const widenIframeFrame = report => {
     for (const r of report.screens) {
       if (old.screenGroups[r.screen] === 'iframe' && r.viewport.width === 390) {
@@ -227,19 +227,15 @@ test('#1469 한쪽 관측만 다르면 실패로 끝나고 텍스트를 내지 �
 });
 
 test('#1469 두 관측이 같아도 테마·화면 사이에 같아야 할 값이 다르면 실패한다', () => {
-  const acrossScreens = fakeReport(old);
+  const shared = clone(old);
+  shared.screenGroups.tree = 'iframe';
+  shared.screens.iframe.scroll.tree = clone(shared.screens.tree.scroll.tree);
+  const acrossScreens = fakeReport(shared);
   for (const theme of THEMES) {
     rowOf(acrossScreens, 'board', 390, theme).shell.frame.borderRadius = ['13px', '13px', '13px', '13px'];
   }
   assert.throws(
-    () =>
-      plan({
-        oldText,
-        metricsA: clone(acrossScreens),
-        metricsB: clone(acrossScreens),
-        runsEqual: true,
-        basis: HEAD
-      }),
+    () => deriveScreens(acrossScreens, shared),
     /iframe\(화면 간\)/
   );
 
@@ -307,6 +303,9 @@ test('#1469 부분 관측은 선택한 조건만 검사하고 나머지 기준�
 
   const map = deriveScreens(filteredReport(old, { screen: 'map', width: '390' }), old, '부분', { screen: 'map', width: '390' }).screens;
   assert.deepEqual(map.map, old.screens.map);
+
+  const tree = deriveScreens(filteredReport(old, { screen: 'tree', width: '390' }), old, '부분', { screen: 'tree', width: '390' }).screens;
+  assert.deepEqual(tree.tree, old.screens.tree);
 });
 
 test('#1469 화면 하나·폭 하나를 다시 뽑으면 선택한 항목만 바뀐다', () => {

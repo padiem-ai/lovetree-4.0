@@ -133,6 +133,12 @@ async function finishBookObservation(page) {
 async function openMemberScreen(page, screen) {
   if (screen.id === 'home') return;
   if (screen.id === 'explore') {
+    // 패널 둘레는 프레임이 남아 있는 보드 위에서 관측한다.
+    await page.locator('[data-view="track58-pinboard.html"]').first().evaluate(element => element.click());
+    await settleObservation(page, () => {
+      const frame = [...document.querySelectorAll('#view,#view-next')].find(item => !item.hidden && item.getClientRects().length);
+      return frame?.contentWindow?.location?.pathname?.endsWith('/track58-pinboard.html') && frame.contentDocument?.querySelector('.lt-screen-toolbar[data-screen]');
+    });
     await page.locator('#community-menu').evaluate(e => e.click());
     await settleObservation(page, () => document.getElementById('community-panel')?.open && document.querySelectorAll('#community-list .community-card').length > 0);
     return;
