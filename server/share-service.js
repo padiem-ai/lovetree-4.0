@@ -321,7 +321,11 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
         const summaries = communityRepo?.listDiscoverableSummaries
           ? await communityRepo.listDiscoverableSummaries({ productId, viewerSubjectId: null, limit: 240 })
           : null;
-        const candidates = summaries
+        // An entry that is not in the discovery listing keeps a one-tree shelf.
+        const introduced = summaries
+          ? summaries.some(summary => summary.share?.subjectId === row.subjectId && summary.share?.treeId === row.treeId)
+          : Number(row.momentCount ?? 0) >= 3;
+        const candidates = !introduced ? [] : summaries
           ? summaries.map(summary => summary.share)
           : await shareRepo.list({ productId, subjectId: row.subjectId });
         const seen = new Set([row.treeId]);

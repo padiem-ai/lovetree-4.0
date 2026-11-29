@@ -561,4 +561,6 @@ test('#1443 hidden discoverable aliases cannot enter the visit shelf through fal
  const reply=await service.readVisit(rootId);
  assert.deepEqual(reply.body.shelf.map(item=>item.shareId),[rootId]);
  assert.deepEqual(reply.body.visit.prefs.treeChipOrder,[]);
+ const linkedOnly=await service.readVisit(smallId);
+ assert.deepEqual(linkedOnly.body.shelf.map(item=>item.shareId),[smallId],'a non-listed entry cannot expand the visitor shelf');
 });
