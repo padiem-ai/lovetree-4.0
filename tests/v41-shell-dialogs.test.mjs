@@ -95,8 +95,8 @@ function setup({focusables = [], popoverHidden = true, treeDirty = false, editor
     contains() { return false; },
     getElementById(id) { return elements[id] || null; },
   };
-  // #933: showModal·show 패치(창은 한 장만)를 시험하려면 브라우저처럼 defaultView와 dialog 원형이 있어야 한다.
-  // 원형의 showModal/show는 '연다'만 흉내 낸다 — 앞 창 닫기는 dialogs.mjs 규칙이 정한다.
+  // #933: 창 열기 규칙을 시험하려면 브라우저처럼 defaultView와 dialog 원형이 있어야 한다.
+  // 원형의 showModal/show는 '연다'만 흉내 낸다 — 앞 창 닫기는 dialogs.mjs의 명시적 열기 함수가 정한다.
   class FakeDialogElement {
     showModal() { this.modal = true; this.open = true; }
     show() { this.open = true; }
@@ -127,7 +127,7 @@ function setup({focusables = [], popoverHidden = true, treeDirty = false, editor
   });
   // #481 T8: 순서(index)가 아니라 id로 창을 찾는다 — index.html의 순서가 바뀌어도 시험이 흔들리지 않는다.
   const byId = (id, bag) => (bag ? bag.dialogs : dialogs).find((d) => d.id === id);
-  // #933: 패치는 원형에 걸리므로, 가짜 요소로 부르려면 원형을 함께 넘긴다(Proto.showModal.call(el, …)).
+  // #933: 원형은 그대로 두고, 가짜 요소를 명시적 열기 함수에 넘겨 같은 규칙을 시험한다.
   return {elements, dialogs, byId, keydown, clicks, api, calls, Proto: FakeDialogElement.prototype};
 }
 
@@ -707,18 +707,22 @@ test('의견 창 수치: 1440·390 밤·정원에서 창이 화면 안에 들어
 
 // #933: 창은 한 장만 — 새 창을 열 때(모달·비모달 모두)와 화면을 옮길 때 열려 있던 창을 닫는다.
 test('#933 새 창을 열면 앞 창을 닫는다 — 열린 창은 한 장', () => {
-  const {byId, Proto, dialogs} = setup();
+  const {byId, api, Proto, dialogs} = setup();
+  const nativeShowModal = Proto.showModal;
+  const nativeShow = Proto.show;
   const manager = byId('tree-manager');
   const write = byId('write-panel');
   manager.open = true; manager.modal = true;
-  Proto.showModal.call(write);
+  api.openModal(write);
   assert.equal(manager.open, false, '트리 관리 창이 남지 않는다');
   assert.equal(write.open, true, '새 창(순간 추가)은 열린다');
   // 비모달로 여는 새 소식 창도 앞 창을 먼저 닫는다(트리 관리 → 새 소식).
   const updates = byId('updates-panel');
-  Proto.show.call(updates);
+  api.openNonModal(updates);
   assert.equal(write.open, false, '모달 창 위에 새 소식 창만 남는다');
   assert.equal(dialogs.filter((d) => d.open).map((d) => d.id).join(','), 'updates-panel', '열린 창은 한 장');
+  assert.equal(Proto.showModal, nativeShowModal, 'showModal 원형을 덮어쓰지 않는다');
+  assert.equal(Proto.show, nativeShow, 'show 원형을 덮어쓰지 않는다');
 });
 
 test('#933 화면을 옮길 때 열린 창을 닫고, 둘러보기 창은 이 틀이 건드리지 않는다', () => {
@@ -733,11 +737,11 @@ test('#933 화면을 옮길 때 열린 창을 닫고, 둘러보기 창은 이 �
 });
 
 test('#933 잠깐 판(옮길 트리 고르기)은 지금처럼 위에 겹쳐 연다', () => {
-  const {byId, Proto} = setup();
+  const {byId, api} = setup();
   const manager = byId('tree-manager');
   const picker = byId('move-picker');
   manager.open = true; manager.modal = true;
-  Proto.showModal.call(picker);
+  api.openModal(picker);
   assert.equal(manager.open, true, '앞 일로 돌아가는 창은 겹침을 허용한다(#845 3단계 그대로)');
 });
 

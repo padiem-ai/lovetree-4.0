@@ -2,6 +2,7 @@
 // 2026-11-08 리팩터링: 동작·겉모습 변경 0. shell.mjs에 있던 show·showInFrame·frameLoaded·hideFrames를 그대로 옮겼다.
 // 셸은 지금 화면(current)과 나머지 일(테마·주소·연결)을 넘겨 주고, 이 파일은 화면만 바꾼다.
 import {screenUrl, screenTitle} from './navigation.mjs';
+import {closeDialog} from '../dialog-host.mjs';
 
 export function createScreens(deps) {
   const {
@@ -213,7 +214,7 @@ export function createScreens(deps) {
     if (!screen) return;
     // #933: 화면을 옮기면 열려 있던 창은 닫는다 — 트리 관리·순간 추가·설정 창이 새 화면 위에 남지 않게.
     closePanels?.();
-    if ($('community-panel')?.open) $('community-panel').close();
+    if ($('community-panel')?.open) closeDialog($('community-panel'));
     setCurrent(file);
     // 탭에서 연 개인 화면만 빈 상태로 유지한다. 지도 상세 → 책 등 내부 이동은
     // 기존 예시 감상 경로를 그대로 쓰며, 인증·예시 데이터 지연으로도 탭 빈 상태를 덮지 않는다.

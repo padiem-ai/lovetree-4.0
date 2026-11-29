@@ -144,7 +144,10 @@ async function openMemberScreen(page, screen) {
     return;
   }
   if (screen.id === 'settings') {
-    if (await page.locator('#community-panel').evaluate(e => e.open)) await page.locator('#community-panel').evaluate(e => e.close());
+    if (await page.locator('#community-panel').evaluate(e => e.open)) {
+      await page.goBack();
+      await settleObservation(page, () => !document.getElementById('community-panel')?.open && !document.body.classList.contains('community-screen'));
+    }
     await page.locator('#account-avatar').click();
     await page.locator('#account-open-settings').click();
     await settleObservation(page, () => document.getElementById('account-settings')?.open);

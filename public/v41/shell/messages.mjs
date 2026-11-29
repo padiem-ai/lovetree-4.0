@@ -12,6 +12,7 @@ import {thumbnailCandidates} from '../thumb-fallback.mjs';
 // #1072 A-16: 화면 공용 오류 기록 — 저장·보드·미디어 경로에서 조용히 넘기던 빈 catch를 여기서 기록한다.
 import {report} from '../report.mjs';
 import {askAppConfirm} from '../confirm.mjs';
+import {closeDialog} from '../dialog-host.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from '../share-link.mjs';
 
 // 261118 대표 지적 2차 5: 서재 화면이 알려 준 '마지막에 본 트리'(가운데 책의 트리).
@@ -611,7 +612,7 @@ export function createMessages(deps) {
       }
       return groups;
     },
-    onOpenShare: item => { $('community-panel').close(); location.hash = `#share/${item.shareId}/${item.view || 'book'}`; },
+    onOpenShare: item => { closeDialog($('community-panel')); location.hash = `#share/${item.shareId}/${item.view || 'book'}`; },
     // #1025 2단계: [내 트리에 담기] — 고른 트리에 순간을 새로 복사한다(원본 공개 트리는 건드리지 않는다).
     onAddToTree: (item, treeId) => {
       const member = getMember();
@@ -630,12 +631,12 @@ export function createMessages(deps) {
     // #1356: '내 순간' 칩은 로그인 상태에서만 보인다 — 서버Source의 소유 계정이 기준.
     isMember: () => getMember()?.snapshot().phase === 'synced' && !!getMember()?.snapshot().writable,
     onShareOwn: () => {
-      $('community-panel').close();
+      closeDialog($('community-panel'));
       if (getSource() === 'server' && getMember()?.snapshot().owned && window.LT41) openSharePanel();
       else { notify('로그인하고 공유할 내 트리를 먼저 선택해 주세요.'); openSettingsData(); }
     },
     onStartRecord: subject => {
-      $('community-panel').close();
+      closeDialog($('community-panel'));
       if (getSource() !== 'server' || !getMember()?.snapshot().owned) {
         notify('로그인한 뒤 내 계정에 새 트리를 시작할 수 있어요. 원본 공개 트리는 복사하지 않아요.');
         // #368: 로그인 상태면 설정 "내 데이터", 로그아웃이면 로그인(돌아오면 새 트리 흐름)으로 보낸다.

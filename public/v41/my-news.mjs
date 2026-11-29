@@ -5,6 +5,8 @@
 //    하루가 바뀌는 자리에 날짜 줄을 하나 쓴다. 같은 순간의 ♡ 5개는 서버가 한 줄('♡ 5')로 내려 준다.
 //  · 불러오기에 실패하면 창 안에 짧은 안내 한 줄만 남긴다 — 창이 비거나 화면이 깨지지 않게.
 
+import {openDialog} from './dialog-host.mjs';
+
 /** 종류 이름표 — 줄 머리에 붙는다('♡ 5'·'댓글 2'·'담기 3'). 모르는 종류는 빈 값(그 줄은 그리지 않는다). */
 export const NEWS_KIND_LABEL = { heart: '♡', comment: '댓글', favorite: '담기' };
 
@@ -167,7 +169,7 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
     }
     try { onLocalSeen(); } catch { /* 표시만 못 바꾼다 */ }
     if (typeof showPanel === 'function') showPanel(MY_NEWS_PANEL_ID);
-    else $id(MY_NEWS_PANEL_ID)?.showModal?.();
+    else { const panel = $id(MY_NEWS_PANEL_ID); if (panel) openDialog(panel); }
     return lines;
   }
   return { open, refreshCount, render, lastCount: () => lastCount };

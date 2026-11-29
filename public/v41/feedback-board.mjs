@@ -10,6 +10,7 @@ const REPLY_SEEN_KEY = 'lt41.replySeen';
 import { escapeHtml as esc } from './html-escape.mjs';
 import { formatDisplayDate } from './book-usability.mjs';
 import {askAppConfirm} from './confirm.mjs';
+import {openDialog} from './dialog-host.mjs';
 
 const dateStyle = () => {
   try { const value = globalThis.localStorage?.getItem?.('lt41.dateStyle'); return value === 'dash' || value === 'long' ? value : 'dot'; }
@@ -124,7 +125,7 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
       jform.querySelector('[name="body"]').value = today.journal.body || '';
       if (today.journal.score) jform.querySelector('[name="score"]').value = String(today.journal.score);
     }
-    if (typeof show === 'function') show(); else jpanel.showModal();
+    if (typeof show === 'function') show(); else openDialog(jpanel);
     jform.querySelector('[name="title"]')?.focus();
   }
 
@@ -147,7 +148,7 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
   async function openMyPosts() {
     if (!ppanel) return;
     plist.innerHTML = '<p class="panel-note">불러오는 중이에요.</p>';
-    if (typeof showFull === 'function') showFull(); else ppanel.showModal();
+    if (typeof showFull === 'function') showFull(); else openDialog(ppanel);
     // 세션 확인이 끝나기 전에 목록을 부르면 로그인 상태인데도 401이 날 수 있다 — 확인을 먼저 기다린다.
     await waitForSession();
     const res = await api.call('/api/board/mine');
