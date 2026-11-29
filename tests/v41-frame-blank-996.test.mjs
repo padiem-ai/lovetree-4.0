@@ -581,3 +581,8 @@ test('#1365 서재·책·지도·트리↔보드 전환은 빈 프레임·가장
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('#1365 여덟 화면의 첫 그림 신호는 문서마다 한 번만 기록된다', {skip: !REQUIRE, timeout: 300000}, async t => {
+  const {verifyViewReady} = await import('./helpers/view-ready.mjs');
+  await verifyViewReady(chromium, t);
+});
