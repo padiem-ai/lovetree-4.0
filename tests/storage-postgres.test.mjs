@@ -216,14 +216,16 @@ test('a stored deviant tree is quarantined on read and kept in storage through a
 test('PostgreSQL request counters enforce the window and recover after it expires', { skip }, async () => {
   assertIsolatedTestDatabase(DATABASE_URL);
   const pool = await createPool(DATABASE_URL, { max: 2 });
+  let at = Date.parse('2026-11-29T00:00:00.000Z');
   try {
     await applySchema(pool);
-    const store = createRateLimitRepo(pool, { productId: PRODUCT });
+    const store = createRateLimitRepo(pool, { productId: PRODUCT, now: () => at });
     const key = `rate-${suffix()}`;
     await store.rate({key, limit:2, windowMs:100, message:'잠시 뒤 다시 시도해 주세요.'});
     await store.rate({key, limit:2, windowMs:100, message:'잠시 뒤 다시 시도해 주세요.'});
+    at += 99;
     await assert.rejects(() => store.rate({key, limit:2, windowMs:100, message:'잠시 뒤 다시 시도해 주세요.'}), error => error.status === 429 && error.details.retryAfterSeconds > 0);
-    await new Promise(resolve => setTimeout(resolve, 120));
+    at += 1;
     await store.rate({key, limit:2, windowMs:100, message:'잠시 뒤 다시 시도해 주세요.'});
   } finally {
     await pool.end();
