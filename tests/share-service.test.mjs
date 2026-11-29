@@ -9,6 +9,8 @@ import {createMemoryTreeDiscoverRepo} from '../server/testing/memory-tree-discov
 import {createMemoryCommunityRepo} from '../server/testing/memory-community-repo.js';
 import {createShareHandler,createShareService,projectSharedTree,projectSharedTreeFromScan} from '../server/share-service.js';
 import {createRateLimiter} from '../server/rate-limit.js';
+import {createProxy} from '../functions/_lib/proxy.js';
+import {createTreePreview} from '../functions/_lib/tree-preview.mjs';
 import {PUBLIC_TREE_FIELDS,PUBLIC_MOMENT_FIELDS,PUBLIC_MEDIA_FIELDS,PUBLIC_VISIT_PREFS,projectPublicVisitPrefs} from '../server/public-projection.js';
 import {createMemberSession} from '../public/v41/member-session.mjs';
 import {safePublicThumbnail} from '../public/v41/public-thumbnail.mjs';
@@ -525,6 +527,87 @@ test('visit requests share a quota across addresses',async()=>{
  for(let i=0;i<30;i++)assert.equal((await visit(i,'192.0.2.1','bob')).status,404);
  assert.equal((await visit(30,'192.0.2.2','bob')).status,429);
  assert.equal((await visit(30,'192.0.2.1','carol')).status,404);
+});
+
+test('공유·방문 열람은 같은 IP와 계정의 짧은 창과 분당 한도를 함께 쓴다', async () => {
+  let at = Date.parse(CLOCK);
+  const { service, shareRepo } = await setup(state, null, { rateLimiter: createRateLimiter({ now: () => at }) });
+  const ids = ['a'.repeat(24), 'b'.repeat(24)];
+  for (const shareId of ids) {
+    await shareRepo.create({ productId: PRODUCT, subjectId: 'alice', shareId, treeId: first.id,
+      entryMomentId: first.moments[0].id, view: 'board', momentCount: first.moments.length });
+  }
+  const env = { LOVETREE_API_ORIGIN: 'https://api.example', LOVETREE_PROXY_SECRET: 'fixture' };
+  const upstream = createShareHandler({
+    productId: PRODUCT, service,
+    visitProxyTrusted: request => request.headers['x-lovetree-proxy-proof'] === env.LOVETREE_PROXY_SECRET,
+    authenticate: async ({ headers }) => {
+      if (headers.cookie === '__Host-lovetree-access=reader') return principal('reader');
+      if (headers.authorization === 'Bearer other') return principal('other');
+      throw new ApiError(401, 'unauthenticated', 'Sign in');
+    }
+  });
+  let reads = 0;
+  const fetcher = async (url, init) => {
+    reads++;
+    const headers = Object.fromEntries(new Headers(init.headers));
+    const result = await upstream({ method: init.method, path: new URL(url).pathname, headers });
+    return Response.json(result.body, { status: result.status, headers: result.headers });
+  };
+  const proxy = createProxy({ fetcher }), preview = createTreePreview({ fetcher });
+  const get = (path, ip, headers = {}) => {
+    const request = new Request('https://front.example' + path, {
+      headers: { ...(ip ? { 'cf-connecting-ip': ip } : {}), ...headers }
+    });
+    return (path.startsWith('/t/') ? preview : proxy)({ request, env });
+  };
+  const share = '/api/public/shares/', visit = '/api/public/visits/', ip = '192.0.2.1';
+  const denied = async (response, seconds) => {
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get('retry-after'), String(seconds));
+    assert.equal((await response.json()).error.code, 'rate_limited');
+  };
+  for (let window = 0; window < 4; window++) {
+    for (let index = 0; index < 30; index++) {
+      const id = ids[index % ids.length];
+      const response = await get((index % 3 ? share : visit) + id, ip);
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).tree.id, id);
+    }
+    await denied(await get(share + ids[1], ip, { authorization: 'Bearer expired' }), 10);
+    at += 10_000;
+  }
+  await denied(await get(visit + ids[0], ip), 20);
+  assert.equal((await get(share + ids[0], '192.0.2.2')).status, 200);
+
+  // 같은 링크를 동시에 연 독립된 접속자에게 카드 제목이 그대로 보인다.
+  const cards = await Promise.all(Array.from({ length: 35 }, (_, index) =>
+    get('/t/' + ids[0], '198.51.100.' + (index + 1), { 'user-agent': 'facebookexternalhit/1.1' })));
+  for (const card of cards) {
+    assert.equal(card.status, 200);
+    assert.ok((await card.text()).includes('property="og:title" content="' + first.title + '"'));
+  }
+
+  const session = { cookie: '__Host-lovetree-access=reader' };
+  const before = reads;
+  const human = await get('/t/' + ids[0], ip, { cookie: 'other=unused; ' + session.cookie });
+  assert.equal(human.status, 302);
+  assert.ok(human.headers.get('location').endsWith('#share/' + ids[0] + '/board'));
+  assert.equal(reads - before, 1);
+  for (let index = 0; index < 29; index++) {
+    assert.equal((await get(share + ids[index % 2], ip, session)).status, 200);
+  }
+  await denied(await get(share + ids[0], '192.0.2.3', session), 10);
+  assert.equal((await get(share + ids[0], ip, { authorization: 'Bearer other' })).status, 200);
+
+  // 접속 IP를 확인할 수 없는 요청은 공통 한도를 쓴다.
+  for (let index = 0; index < 30; index++) {
+    assert.equal((await get(share + ids[index % 2], null, { 'x-forwarded-for': '203.0.113.' + index })).status, 200);
+  }
+  await denied(await get(visit + ids[0], null, { 'x-lovetree-client-ip': '203.0.113.40' }), 10);
+
+  at += 20_000;
+  assert.equal((await get(share + ids[1], ip)).status, 200);
 });
 
 test('#1443 public read states agree for shares and visits: hidden 404, private 403, revoked 410, missing 404',async()=>{

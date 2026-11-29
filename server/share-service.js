@@ -217,7 +217,11 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     return discoverRepo.get({ productId, subjectId, treeId });
   }
   // Public share and visit reads must use the same visibility decision.
-  async function publicShareRow(shareId) {
+  async function publicShareRow(shareId, visitor) {
+    await rateRequest(rateLimiter, {
+      productId, scope: 'visit-read', subjectId: visitor.subjectId, clientIp: visitor.clientIp || 'unknown',
+      ...REQUEST_RATE_LIMITS.visitRead
+    });
     if (!SHARE_ID.test(shareId)) throw new ApiError(404, 'share_invalid', '공유 주소 형식이 올바르지 않아요.');
     const row = await shareRepo.load({ productId, shareId });
     if (!row) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
@@ -305,8 +309,8 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       await refreshStages(subjectId);
       return shareSummary(row);
     },
-    async read(shareId) {
-      const row = await publicShareRow(shareId);
+    async read(shareId, visitor = {}) {
+      const row = await publicShareRow(shareId, visitor);
       const { tree, omittedPrivateMedia, aiTester } = await sharedTree(row);
       const shared = { share: publicShareSummary(row), tree, omittedPrivateMedia };
       // #611 3번: AI 명예회원 기록은 공개 읽기 결과에 'AI 명예회원' 배지 한 비트만 내린다.
@@ -315,11 +319,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       return shared;
     },
     async readVisit(shareId, visitor = {}) {
-      await rateRequest(rateLimiter, {
-        productId, scope: 'visit-read', subjectId: visitor.subjectId, clientIp: visitor.clientIp,
-        ...REQUEST_RATE_LIMITS.visitRead
-      });
-      const row = await publicShareRow(shareId);
+      const row = await publicShareRow(shareId, visitor);
       const { tree, omittedPrivateMedia, aiTester, stored } = await sharedTree(row);
       const shelf = [shelfItem(tree, row.shareId)];
       const shelfShareIds = new Map([[row.treeId, row.shareId]]);
@@ -440,13 +440,8 @@ export function createShareHandler({ authenticate, service, productId, visitProx
   }
   async function handle(request) {
     const path = String(request?.path || ''), method = request?.method || 'GET';
-    const publicMatch = path.match(/^\/api\/public\/shares\/([^/]+)$/);
-    if (publicMatch) {
-      if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
-      return { status: 200, body: await service.read(publicMatch[1]), headers: NO_STORE };
-    }
-    const visitMatch = path.match(/^\/api\/public\/visits\/([^/]+)$/);
-    if (visitMatch) {
+    const publicRead = path.match(/^\/api\/public\/(shares|visits)\/([^/]+)$/);
+    if (publicRead) {
       if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       let visitor = {};
       if (visitProxyTrusted(request)) {
@@ -457,7 +452,9 @@ export function createShareHandler({ authenticate, service, productId, visitProx
           try { visitor.subjectId = await owner(request); visitor.authKnown = true; } catch { /* 확인되지 않은 로그인은 세지 않는다. */ }
         }
       }
-      const { body, afterResponse } = await service.readVisit(visitMatch[1], visitor);
+      const [, kind, shareId] = publicRead;
+      if (kind === 'shares') return { status: 200, body: await service.read(shareId, visitor), headers: NO_STORE };
+      const { body, afterResponse } = await service.readVisit(shareId, visitor);
       return { ...visitResponse(request, body), ...(afterResponse ? { afterResponse } : {}) };
     }
     const subjectId = await owner(request);
