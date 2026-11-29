@@ -339,7 +339,23 @@ function endEdgeDrag(e){if(!turn?.held)return;e.currentTarget?.classList?.remove
 $('#prevBtn').onclick=()=>autoTurn('prev');$('#nextBtn').onclick=()=>autoTurn('next');document.addEventListener('keydown',e=>{if($('#archivePanel').classList.contains('open')||document.querySelector('.lt-lightbox')||e.target.closest('input,textarea,select,[contenteditable=true]'))return;if(e.key==='ArrowRight')autoTurn('next');if(e.key==='ArrowLeft')autoTurn('prev')});
 /* Desktop magnifier — exact DOM clone + 1.95x actual zoom */
 const lens=$('#lens'),lensStage=$('#lensStage'),lensHandle=$('#lensHandle'),lensMeta=$('#lensMeta');let tx=0,ty=0,lx=0,ly=0,overBook=false,hoverMoment=null;
-function syncLensClone(){if(machineState==='PAGE_DRAGGING'||machineState==='PAGE_COMMITTING')return;const clone=book.cloneNode(true);clone.removeAttribute('id');clone.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));clone.querySelectorAll('.flip-sheet,.binding-light').forEach(n=>n.remove());clone.style.width=bookWrap.clientWidth+'px';clone.style.height=bookWrap.clientHeight+'px';lensStage.innerHTML='';lensStage.appendChild(clone);const mobile=$('#mobileLensStage');const mc=mobilePage.cloneNode(true);mc.removeAttribute('id');mc.querySelectorAll('[id]').forEach(n=>n.removeAttribute('id'));mobile.innerHTML='';mobile.appendChild(mc)}
+function cloneForLens(source) {
+  const clone = source.cloneNode(true);
+  clone.removeAttribute('id');
+  clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+  // 돋보기 사본에 iframe을 붙이면 원본과 별개로 영상이 다시 시작된다.
+  clone.querySelectorAll('iframe').forEach(frame => frame.remove());
+  return clone;
+}
+function syncLensClone() {
+  if (machineState === 'PAGE_DRAGGING' || machineState === 'PAGE_COMMITTING') return;
+  const clone = cloneForLens(book);
+  clone.querySelectorAll('.flip-sheet,.binding-light').forEach(node => node.remove());
+  clone.style.width = bookWrap.clientWidth + 'px';
+  clone.style.height = bookWrap.clientHeight + 'px';
+  lensStage.replaceChildren(clone);
+  $('#mobileLensStage').replaceChildren(cloneForLens(mobilePage));
+}
 function updateLensTarget(ev){if(ev.target.closest?.('.lt-media')){overBook=false;hideLens();return;}if(narrow()||!lensOn||!['IDLE','INSPECTING'].includes(machineState))return;const r=bookWrap.getBoundingClientRect();overBook=ev.clientX>=r.left&&ev.clientX<=r.right&&ev.clientY>=r.top&&ev.clientY<=r.bottom;if(!overBook){hideLens();return}machineState='INSPECTING';tx=ev.clientX;ty=ev.clientY;kickLensLoop();if(!lens.classList.contains('active')){lx=tx;ly=ty}hoverMoment=ev.target.closest?.('[data-moment]')?.dataset.moment||null;lens.classList.add('active');lensHandle.classList.add('active');if(hoverMoment){const m=metadataFor(hoverMoment);lensMeta.innerHTML=`<b>${esc(titleMainOf(m))}</b><div class="meta-line">${esc(m.source)} · ${esc(dateOf(m.date))} · ${esc(m.emotion)}<br>${m.keywords.map(k=>'#'+esc(k)).join(' ')}</div><div class="meta-why">연결 이유 · ${esc(metaWhy(m))}</div>`;lensMeta.classList.add('active')}else lensMeta.classList.remove('active')}
 function lensLoop(){lx+=(tx-lx)*.7;ly+=(ty-ly)*.7;if(overBook&&lensOn&&!narrow()&&machineState==='INSPECTING'){const size=238,half=size/2,left=Math.max(8,Math.min(innerWidth-size-8,lx-half)),top=Math.max(76,Math.min(innerHeight-size-8,ly-half));lens.style.left=left+'px';lens.style.top=top+'px';lensHandle.style.left=(left+size-28)+'px';lensHandle.style.top=(top+size-22)+'px';const r=bookWrap.getBoundingClientRect(),px=Math.max(0,Math.min(r.width,lx-r.left)),py=Math.max(0,Math.min(r.height,ly-r.top)),scale=1.95;lensStage.style.width=r.width+'px';lensStage.style.height=r.height+'px';lensStage.style.transform=`translate(${size/2-px*scale}px,${size/2-py*scale}px) scale(${scale})`;const ml=(left+size+282<innerWidth)?left+size+12:Math.max(8,left-282);lensMeta.style.left=ml+'px';lensMeta.style.top=Math.max(76,Math.min(innerHeight-160,top+40))+'px'}}
 /* 재측정(책 유휴 5초 rAF 600회, #346 보드와 같은 원칙): 렌즈가 실제로 움직이는 동안에만 다음 프레임을 예약한다.

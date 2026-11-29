@@ -5,6 +5,7 @@ export const DEFAULT_REQUEST_TIMEOUT_MS = 8_000;
 export function guardVisitWrite(path, init = {}) {
   const method = String(init.method || 'GET').toUpperCase();
   if (['GET', 'HEAD', 'OPTIONS'].includes(method) || (!isVisitMode() && globalThis.LT41_VISIT_READ_ONLY !== true)) return null;
+  if (method === 'POST' && /^\/api\/visits\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/save$/.test(path)) return null;
   try { console.warn('[LT41] 방문은 읽기 전용이에요. 저장 요청을 보내지 않았어요.', {method, path}); } catch {}
   return {ok:false, status:403, code:'visit_read_only', message:'방문 중에는 기록을 저장할 수 없어요.'};
 }
