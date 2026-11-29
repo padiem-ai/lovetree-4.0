@@ -402,23 +402,24 @@ const ownedUrls=new Map();
 // 세로 영상은 화면 높이 가득, 가로는 폭 가득. 바깥 클릭·Esc·닫기 단추로 복귀하고,
 // 닫으면 iframe/video 를 치워 재생도 멈춘다. 유튜브 자체 전체 화면은 iframe allowFullscreen 그대로.
 let lightbox=null,lightboxOpener=null,lightboxBlob=null,lightboxErrorListener=null;
-function closeLightbox(){
+function closeLightbox(replacing=false){
  if(!lightbox)return;
  const node=lightbox;lightbox=null;
  document.removeEventListener('keydown',lightboxKey,true);
  if(lightboxErrorListener){window.removeEventListener('message',lightboxErrorListener);lightboxErrorListener=null}
  if(lightboxBlob){URL.revokeObjectURL(lightboxBlob);lightboxBlob=null}
  node.remove();
- document.dispatchEvent(new Event('lt-media-lightbox-close'));
  const opener=lightboxOpener;lightboxOpener=null;
- if(opener&&opener.isConnected)try{opener.focus({preventScroll:true})}catch{}
+ const restore=document.dispatchEvent(new CustomEvent('lt-media-lightbox-close',{cancelable:true,detail:{replacing:replacing===true}}));
+ if(restore&&replacing!==true&&opener?.isConnected)try{opener.focus({preventScroll:true})}catch{}
 }
 function lightboxKey(e){if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();closeLightbox()}}
 async function openLightbox(url,title='',verticalHint=null,details=null){
  const m=describe(url||'');
  if(!['youtube','video','photo'].includes(m.kind)&&!details)return;
- closeLightbox();
- lightboxOpener=document.activeElement;
+ const opener=lightbox?lightboxOpener:document.activeElement;
+ closeLightbox(true);
+ lightboxOpener=opener;
  const vertical=verticalHint===null?!!m.vertical:!!verticalHint;
  const overlay=document.createElement('div');
  overlay.className='lt-lightbox'+(vertical?' lt-lightbox-vertical':'');
@@ -433,7 +434,7 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
  }
  document.body.append(overlay);
  lightbox=overlay;
- document.dispatchEvent(new Event('lt-media-lightbox-open'));
+ document.dispatchEvent(new CustomEvent('lt-media-lightbox-open',{detail:{opener}}));
  document.addEventListener('keydown',lightboxKey,true);
  overlay.addEventListener('click',e=>{if(e.target===overlay)closeLightbox()});
  overlay.querySelector('.lt-lightbox-close').addEventListener('click',closeLightbox);

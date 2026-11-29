@@ -172,7 +172,7 @@ showDetail=function(id){
  }finally{bookHistoryTransferring=false}
 };
 if(window.__TRACK59__)window.__TRACK59__.showDetail=showDetail;
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.querySelector('.lt-lightbox'))return;const panel=$b('#detailSide');if(panel&&!panel.hidden){e.preventDefault();closeDetail();}},true);
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.querySelector('.lt-lightbox,#viewer.open,#branchModal.open,#overview.open,#playback.open'))return;const panel=$b('#detailSide');if(panel&&!panel.hidden){e.preventDefault();closeDetail();}},true);
 function mountBookPlayback(host, frame, videoId, watch, vertical = false) {
  const {stage}=mountExpandControls(host,{
   url:watch,openUrl:watch,vertical,
@@ -549,12 +549,14 @@ function openJourney(){
  const journey=LT59Model.journeyTimeline(LTDEMO.moments,LTDEMO.edges,LTDEMO.get(),titleMainFor);
  $b('#overviewFlow').innerHTML=journeyMarkup(journey);
  $b('#journeySummary').textContent=journey.days===null?journey.steps+'단계':journey.steps+'단계 · '+(journey.days===0?'첫날':journey.days+'일째');
- const overlay=$b('#overview');overlay.inert=false;overlay.classList.add('open');
- setTimeout(()=>$b('#overviewClose').focus(),40);
+ const overlay=$b('#overview');
+ document.dispatchEvent(new CustomEvent('lt:view-overlay-opening',{detail:{overlay,opener:journeyOpener}}));
+ overlay.inert=false;overlay.classList.add('open');
+ if(document.documentElement.dataset.ltA11y!=='on')setTimeout(()=>$b('#overviewClose').focus(),40);
 }
 function closeJourney(){
  const overlay=$b('#overview');if(overlay.classList.contains('open'))closeBookHistory('overview');overlay.classList.remove('open');overlay.inert=true;
- if(journeyOpener&&journeyOpener.isConnected)try{journeyOpener.focus({preventScroll:true})}catch{}
+ if(document.documentElement.dataset.ltA11y!=='on'&&journeyOpener?.isConnected)journeyOpener.focus({preventScroll:true});
  journeyOpener=null;
 }
 $b('#overviewBtn').onclick=openJourney;
