@@ -1,0 +1,185 @@
+(function () {
+  const board = (window.LT58Board = window.LT58Board || {});
+  const selection = (board.selection = board.selection || {});
+
+  function selectInitial(id, open = true) {
+    selected = id;
+    mobilePicker?.select(id);
+    document
+      .querySelectorAll('.card')
+      .forEach(c => c.classList.toggle('selected', c.dataset.id === id));
+    if (open) {
+      let m = moments.find(x => x.id === id);
+      const _ti = titleInfo(m);
+      $('#dTitle').textContent = _ti.main;
+      const _ds = $('#detailSub');
+      if (_ds) {
+        _ds.textContent = _ti.sub ? '▶ ' + _ti.sub : '';
+        _ds.hidden = !_ti.sub;
+      }
+      const _md = m.mediaMetadata || {},
+        _src = [_md.title || _ti.sub, _md.channel].filter(x => typeof x === 'string' && x.trim()),
+        _srcText = _src.length
+          ? _src.length > 1
+            ? _src[0] + ' (' + _src[1] + ')'
+            : _src[0]
+          : m.source;
+      $('#dBasic').innerHTML =
+        `${esc(dateText(m.date))}${m.first ? ' <span class="firstMark" title="첫 순간">●</span>' : ''}<br><b>${esc(m.emotion)}</b> · ${esc(_srcText)}${m.memo && !connections.some(c => c.a === id && c.why === m.memo) ? `<br><br>${esc(m.memo)}` : ''}`;
+      let outs = connections.filter(c => c.kind === 'parent' && c.a === id),
+        ins = connections.filter(c => c.kind === 'parent' && c.b === id);
+      // #553 뒤: '다음 순간'·'이전 순간'을 목차 글씨가 아니라 누르는 단추로 내놓는다(키보드 Tab·Enter도).
+      // 누르면 판이 그 카드로 부드럽게 이동하고 카드가 선택되며 상세가 그 순간으로 바뀐다(focusBoardMoment).
+      // 이유(why) 글은 단추 아래 작은 글씨로 그대로. 3개 넘으면 '나머지 N개 보기'를 유지한다.
+      const _row = (c, dir) =>
+        `<button type="button" class="connCard" data-cid="${c.id}" data-dir="${dir}"><span class="connName">${esc(titleMain(moments.find(x => x.id === (dir === 'next' ? c.b : c.a))))}</span>${c.why && c.why !== '관련 순간' ? `<span class="connWhy">${esc(c.why)}</span>` : ''}</button>`;
+      const _rows = outs.map(c => _row(c, 'next'));
+      $('#dConn').innerHTML = _rows.length
+        ? _rows.slice(0, 3).join('<br><br>') +
+          (_rows.length > 3
+            ? `<details><summary>나머지 ${_rows.length - 3}개 보기</summary>${_rows.slice(3).join('<br><br>')}</details>`
+            : '')
+        : ins.length
+          ? ins.map(c => _row(c, 'prev')).join('<br><br>')
+          : '아직 다음 순간이 없어요';
+      $('#detail').classList.add('open');
+      // 상세 창의 판 폭 변화는 아래 ResizeObserver에서 실제 크기로 다시 맞춘다.
+    }
+  }
+
+  function selectMoment(id, open = true) {
+    const previousState = { lt58View: { ...view }, lt58Scroll: { left: viewport.scrollLeft, top: viewport.scrollTop } };
+    if (!restoringBoardPanel) rememberBoardState();
+    if (open && !restoringBoardPanel) LTDEMO.select(id, previousState);
+    selected = id;
+    mobilePicker?.select(id);
+    document
+      .querySelectorAll('.card')
+      .forEach(c => c.classList.toggle('selected', c.dataset.id === id));
+    if (open) {
+      let m = moments.find(x => x.id === id);
+      if (!m) return;
+      const _ti = titleInfo(m);
+      $('#dTitle').textContent = _ti.main;
+      const _ds = $('#detailSub');
+      if (_ds) {
+        _ds.textContent = _ti.sub ? '▶ ' + _ti.sub : '';
+        _ds.hidden = !_ti.sub;
+      }
+      // #601: 플레이어가 맨 위, 내 마음은 크게(비어 있으면 입력칸), 감정·날짜·트리 한 줄.
+      $('#detailPlayer').innerHTML = detailPlayerHTML(m);
+      const _heart = $('#dHeart'),
+        _input = $('#dHeartInput'),
+        _save = $('#dHeartSave');
+      if (_heart) {
+        if (m.memo) {
+          _heart.hidden = false;
+          _heart.textContent = m.memo;
+          if (_input) _input.hidden = true;
+          if (_save) _save.hidden = true;
+        } else {
+          _heart.hidden = true;
+          _heart.textContent = '';
+          if (_input) {
+            _input.hidden = false;
+            _input.value = '';
+          }
+          if (_save) _save.hidden = false;
+        }
+      }
+      const _treeName = document.getElementById('treeTitleText')?.textContent || '';
+      $('#dBasic').innerHTML =
+        `<b>${esc(m.emotion)}</b> · ${esc(dateText(m.date))}${m.first ? ' <span class="firstMark" title="첫 순간">●</span>' : ''}${_treeName ? ` · ${esc(_treeName)}` : ''}`;
+      let outs = connections.filter(c => c.kind === 'parent' && c.a === id),
+        ins = connections.filter(c => c.kind === 'parent' && c.b === id);
+      // #583 규칙 한 벌: 다음 3개 + '나머지 N개 보기', 다음이 없으면 이전. board.js open()과 같은 규칙이다.
+      const _rowsHTML = rows =>
+        rows.length > 3
+          ? rows.slice(0, 3).join('') +
+            `<details><summary>나머지 ${rows.length - 3}개 보기</summary>${rows.slice(3).join('')}</details>`
+          : rows.join('');
+      $('#dConn').innerHTML = outs.length
+        ? _rowsHTML(outs.map(c => connRow(c, 'next')))
+        : ins.length
+          ? _rowsHTML(ins.map(c => connRow(c, 'prev')))
+          : '아직 이어진 순간이 없어요';
+      hideToast();
+      $('#detail').classList.add('open');
+      syncBoardPush();
+      const _st = LT58Model.detailButtonState(ins, outs);
+      const _cin = $('#cinemaFromMoment');
+      if (_cin) {
+        // 다음 연결이 없어도 선택한 순간 자체는 감상할 수 있다.
+        _cin.disabled = !m;
+        _cin.title = _st.nextDisabled ? '이 순간을 감상합니다' : '';
+      }
+      // 'YouTube에서 열기' — 원본 주소가 있을 때만 보인다.
+      // #891: 'YouTube ↗'는 단추가 아니라 영상 바로 아래 작은 링크(#836와 같은 모양) — 원본 주소가 있을 때만 보인다.
+      const _ytLink = $('#detailYtLink'),
+        _ytRow = $('#ytLinkRow');
+      if (_ytLink && _ytRow) {
+        const _u = window.__LT58YT?.originalUrl?.(m) || m.url || '';
+        _ytRow.hidden = !_u;
+        if (_u) _ytLink.href = _u;
+      }
+      // 이슈 327 2부: 내 기록(서버)의 순간 상세에서 다른 트리로 옮기기. 공유·예시는 숨긴다.
+      // #891: 단추는 이제 판 HTML의 '⋯ 더 보기' 메뉴 안에 있다 — 누름 길만 여기서 맞춘다.
+      const mv = $('#detailMoveBtn');
+      if (mv)
+        mv.hidden = !(
+          window.parent !== window &&
+          window.parent.LT41 &&
+          window.parent.LT41.source === 'server' &&
+          !LTDEMO.readOnly
+        );
+    }
+  }
+
+  function openEdit() {
+    const m = moments.find(x => x.id === selected);
+    if (!m || LTDEMO.readOnly) return;
+    parent.postMessage({ type: globalThis.LT41_MSG.write, mode: 'edit', treeId: LTDEMO.treeId, momentId: m.id }, location.origin);
+  }
+
+  const originalUrl = m => window.LT58Board.cards.media.originalUrl(m);
+  function openViewer(id) {
+    const m = moments.find(x => x.id === id);
+    if (!m) return;
+    const url = originalUrl(m) || m.url || '';
+    LTMedia.openLightbox(url, titleMain(m) || '순간', LTMedia.verticalVideo(url, m.mediaMetadata), { head: `${LTLabels.type(m.originalType || m.type)} · ${m.date} · ${m.emotion}`, source: m.source || '', url: originalUrl(m) || '', keywords: m.keywords || [], memo: m.memo || '' });
+  }
+
+  function bindDetailActions() {
+    const moveBtn = $('#detailMoveBtn');
+    if (moveBtn)
+      moveBtn.addEventListener('click', () => {
+        if (selected)
+          parent.postMessage(
+            { type: globalThis.LT41_MSG.move, momentId: selected },
+            location.origin
+          );
+      });
+    const mapBtn = $('#detailMapBtn');
+    if (mapBtn)
+      mapBtn.addEventListener('click', () => {
+        if (selected)
+          parent.postMessage(
+            {
+              type: globalThis.LT41_MSG.openNetwork,
+              treeId: window.parent?.LT41?.tree?.id,
+              momentId: selected
+            },
+            location.origin
+          );
+      });
+  }
+
+  selection.selectInitial = selectInitial;
+  selection.selectMoment = selectMoment;
+  selection.openEdit = openEdit;
+  selection.openViewer = openViewer;
+  window.selectMoment = selectMoment;
+  window.openEdit = openEdit;
+  window.openViewer = openViewer;
+  bindDetailActions();
+})();

@@ -140,20 +140,17 @@ test('#601 모델: isPinboardSlot — 칸 x(±2px 스냅)만 저장 자리다', 
 });
 
 test('#601 화면: 카드는 훑기용 — 큰 썸네일·제목 2줄·감정·날짜 한 줄', () => {
-  const extras = read('views/board/board-extras.js');
-  const detail = read('views/board/board-detail.js');
+  const cards = read('views/board/board-cards.js');
   const css = read('views/board/board-extra.css') + read('views/board/board.css');
-  for (const s of [extras, detail]) {
-    assert.match(s, /class="cardTitle"/);
-    assert.match(s, /class="cardMeta"/);
-    assert.doesNotMatch(s, /class="eyebrow"/, '종류 라벨은 카드에서 치웠다');
-    assert.doesNotMatch(s, /titleSubMarkup\(m\)/, '두 번째 제목은 카드에서 치웠다');
-    assert.doesNotMatch(s, /class="memo"/, '마음은 상세가 맡는다');
-    assert.doesNotMatch(s, /class="keywordOnCard"/, '키워드 묶음은 카드에서 치웠다');
-    assert.doesNotMatch(s, /class="domain"/, '사이트 주소는 카드에서 치웠다');
-    // 썸네일 한 장 — 안내 글·원본 링크·크게 보기는 상세가 맡는다(compact).
-    // 실제 카드의 안내·원본 링크·크게 보기 부재는 아래 브라우저 시험에서 검사한다.
-  }
+  assert.match(cards, /class="cardTitle"/);
+  assert.match(cards, /class="cardMeta"/);
+  assert.doesNotMatch(cards, /class="eyebrow"/, '종류 라벨은 카드에서 치웠다');
+  assert.doesNotMatch(cards, /titleSubMarkup\(m\)/, '두 번째 제목은 카드에서 치웠다');
+  assert.doesNotMatch(cards, /class="memo"/, '마음은 상세가 맡는다');
+  assert.doesNotMatch(cards, /class="keywordOnCard"/, '키워드 묶음은 카드에서 치웠다');
+  assert.doesNotMatch(cards, /class="domain"/, '사이트 주소는 카드에서 치웠다');
+  // 썸네일 한 장 — 안내 글·원본 링크·크게 보기는 상세가 맡는다(compact).
+  // 실제 카드의 안내·원본 링크·크게 보기 부재는 아래 브라우저 시험에서 검사한다.
   assert.match(css, /\.card \.cardTitle\{[^}]*-webkit-line-clamp:2/, '제목은 2줄에서 말 줄임');
   assert.match(css, /\.card \.media\{height:200px\}/, '썸네일은 크게');
   assert.match(css, /\.card \.lt-media\[data-lt-vertical="1"\][^{]*\{[^}]*height:300px/, '세로 영상은 9:16, 높이 상한 300px');

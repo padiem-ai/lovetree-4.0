@@ -4,13 +4,31 @@ import {validateState,createTree} from '../public/v41/domain.mjs';
 // 저장소 고정(환경 가정 제거): Node 26은 전역 sessionStorage를 노출하지만 CI의 Node 22는 노출하지 않는다.
 // 고정하지 않으면 앞 시험이 401로 남긴 초안이 전역 저장소를 통해 뒤 시험으로 새어 들어간다
 // (같은 subject·revision에서 복원 → 'rejected'·dirty). 저장소 없이 도는 CI 환경과 같게 명시적으로 고정한다.
-function setup(options={}){let server={version:1,trees:[]},revision=0;const writes=[],events=[],gets=[];const api={get:async()=>{gets.push(1);return {ok:true,revision,state:server,subject:'member-A',writeSubjectBound:true,...options.read};},put:async body=>{writes.push(body);if(options.put)return options.put(body,writes);server=structuredClone(body.state);return {ok:true,revision:++revision};},logout:async()=>({ok:true})};const session=createMemberSession({api,delay:()=>new Promise(()=>{}),makeClientKey:(()=>{let i=0;return()=>`key-${++i}`})(),onState:s=>events.push(s),onStatus:options.onStatus||(()=>{}),draftStorage:options.draftStorage||null,cacheStorage:null});return {session,writes,events,api,gets,changeServer:next=>{server=next;revision+=1;}};}
+function setup(options={}){let server={version:1,trees:[]},revision=0;const writes=[],events=[],gets=[];const api={get:async()=>{gets.push(1);return {ok:true,revision,state:server,subject:'member-A',writeSubjectBound:true,...options.read};},put:async body=>{writes.push(body);if(options.put)return options.put(body,writes);server=structuredClone(body.state);return {ok:true,revision:++revision};},logout:async()=>({ok:true})};const session=createMemberSession({api,delay:()=>new Promise(()=>{}),schedule:options.schedule,cancelSchedule:options.cancelSchedule,makeClientKey:(()=>{let i=0;return()=>`key-${++i}`})(),onState:s=>events.push(s),onStatus:options.onStatus||(()=>{}),draftStorage:options.draftStorage||null,cacheStorage:null});return {session,writes,events,api,gets,changeServer:next=>{server=next;revision+=1;}};}
 function memStorage(){const map=new Map();return {getItem:key=>map.has(key)?map.get(key):null,setItem:(key,value)=>{map.set(key,String(value))},removeItem:key=>{map.delete(key)},key:index=>[...map.keys()][index]??null,get length(){return map.size}};}
 const fields={subject:'별',title:'처음',note:'기억할 마음',date:'2026-10-31',emotion:'설렘',url:''};
 test('old API is readable but cannot write without subject-binding capability',async()=>{const {session,writes}=setup({read:{writeSubjectBound:false}});await session.start();assert.equal(session.snapshot().owned,true);assert.throws(()=>session.apply('new',fields));assert.equal(writes.length,0);});
 test('create/add/edit/connect/delete use canonical domain and bound server writes',async()=>{const {session,writes}=setup();await session.start();const first=session.apply('new',fields);const second=session.apply('add',{...fields,title:'다음'},first);session.apply('edit',{...fields,title:'수정됨'},second);session.apply('link',{targetId:first.momentId},second);let tree=session.state().trees[0];assert.equal(tree.moments[1].id,second.momentId);assert.equal(tree.moments[1].parentId,first.momentId);assert.ok(tree.moments[0].links.includes(second.momentId));session.apply('unlink',{targetId:first.momentId},second);session.apply('delete',{},second);validateState(session.state());await session.act('retry');assert.equal(writes.length,1);assert.equal(writes[0].expectedSubject,'member-A');assert.equal(writes[0].expectedRevision,0);assert.equal(writes[0].state.trees[0].moments.length,1);assert.equal(session.snapshot().dirty,false);});
 test('quick compose creates a first note and a linked URL without forcing both title and note',async()=>{const {session}=setup();await session.start();const first=session.apply('new',{subject:'별',title:'',note:'한 줄 마음',date:'2026-11-01',emotion:'설렘',url:''});const second=session.apply('add',{title:'',note:'',date:'2026-11-01',emotion:'설렘',url:'https://example.com/photo.jpg'},first);const tree=session.state().trees[0];assert.equal(tree.moments[0].title,'한 줄 마음');assert.equal(tree.moments[1].title,'사진으로 남긴 순간');assert.equal(tree.moments[1].parentId,first.momentId);assert.equal(second.treeId,first.treeId);validateState(session.state());});
 test('response loss keeps draft and retries exactly the same request key',async()=>{const {session,writes}=setup({put:(_b,ws)=>ws.length===1?{ok:false,status:0}:{ok:true,revision:1}});await session.start();session.apply('new',fields);await session.act('retry');assert.equal(session.snapshot().dirty,true);await session.act('retry');assert.equal(writes[0].clientKey,writes[1].clientKey);assert.deepEqual(writes[0],writes[1]);assert.equal(session.snapshot().dirty,false);});
+test('4.1 저장 429은 보관본을 유지하고 Retry-After·2→4→8초 뒤 다시 시도한다',async()=>{
+ const limited={ok:false,status:429,code:'rate_limited',retryAfterSeconds:7};
+ const timers=[],draftStorage=memStorage();
+ const {session,writes}=setup({draftStorage,schedule:(fn,ms)=>{timers.push({fn,ms});return timers.length;},cancelSchedule:()=>{},put:(_body,seen)=>seen.length<=5?limited:{ok:true,revision:1}});
+ await session.start();session.apply('new',fields);await session.act('retry');
+ assert.equal(session.status().phase,'throttled');assert.equal(session.snapshot().dirty,true);
+ assert.equal(session.flushOnHide(),false);assert.equal(writes.length,1);assert.equal(draftStorage.length,1);
+ assert.deepEqual(timers.map(timer=>timer.ms),[7000]);
+ for(const expected of [2000,4000,8000]){
+  timers.shift().fn();await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(session.status().phase,'throttled');assert.deepEqual(timers.map(timer=>timer.ms),[expected]);
+ }
+ timers.shift().fn();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(session.status().phase,'throttled');assert.deepEqual(session.status().actions.map(action=>action.name),['retry','backup']);
+ await session.act('retry');assert.equal(session.status().phase,'synced');assert.equal(draftStorage.length,0);
+ assert.equal(new Set(writes.map(body=>body.clientKey)).size,1);
+});
+
 test('conflict never silently overwrites and account change closes write ownership',async()=>{const {session,writes,api}=setup({put:()=>({ok:false,status:409,code:'revision_conflict',currentRevision:4})});await session.start();session.apply('new',fields);await session.act('retry');assert.equal(session.snapshot().phase,'conflict');assert.throws(()=>session.apply('new',fields));await session.act('retry');assert.equal(writes.length,1);await session.act('pull');assert.equal(session.state().trees.length,0);api.put=async()=>({ok:false,status:401,code:'account_changed'});session.apply('new',fields);await session.act('retry');assert.equal(session.snapshot().owned,false);assert.equal(session.snapshot().writable,false);assert.equal(session.state().trees.length,1);assert.throws(()=>session.apply('new',fields));});
 test('disposed session cannot restore late account read',async()=>{let resolve;const {session,api,events}=setup();api.get=()=>new Promise(r=>resolve=r);const reading=session.start();session.dispose();resolve({ok:true,revision:0,state:{version:1,trees:[]},subject:'member-A',writeSubjectBound:true});await reading;assert.equal(events.length,0);assert.throws(()=>session.apply('new',fields));});
 
@@ -182,17 +200,22 @@ test('#1045 큰 기록은 숨김 때 기기에 적고 다음 접속에서 서버
   assert.equal(next.snapshot().dirty,false);
   assert.equal(draftStorage.length,0,'보내고 나면 임시 보관을 지운다');
 });
-test('#1045 서버 개정이 앞선 기기 보관분은 기존 충돌 안내를 보여 준다',async()=>{
+test('#1045 서버 개정과 본문이 다른 기기 보관분은 기존 충돌 안내를 보여 준다',async()=>{
   const draftStorage=memStorage();
   const {session:first,changeServer}=setup({draftStorage});
   await first.start();
   bigChange(first);
   first.flushOnHide();
   const advanced=structuredClone(first.state());
-  changeServer(advanced);
-  changeServer(advanced);
+  // 서버 개정만 오른 경우에는 이제 동일 본문으로 판정한다.
+  // 충돌 보호는 실제로 다른 기기에서 본문이 바뀐 경우로 검증한다.
+  const divergent=structuredClone(advanced);
+  divergent.prefs={...divergent.prefs,displayName:'다른 기기에서 바꾼 이름'};
+  assert.notEqual(JSON.stringify(advanced),JSON.stringify(divergent),'서버 본문이 보관본과 달라야 한다');
+  changeServer(divergent);
+  changeServer(divergent);
 
-  const {session:next,writes}=setup({draftStorage,read:{revision:2,state:advanced}});
+  const {session:next,writes}=setup({draftStorage,read:{revision:2,state:divergent}});
   const status=await next.start();
   assert.equal(status.phase,'conflict','자동으로 덮어쓰지 않는다');
   assert.ok(status.detail.includes('고친'),'기존 충돌 띠 문구를 쓴다');

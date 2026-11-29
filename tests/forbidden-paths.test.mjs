@@ -39,6 +39,6 @@ test('임시 폴더 규칙은 .tmp-뿐 아니라 .tmp로 시작하는 최상위 
   assert.equal(rule.pattern.test('.tmp553/hang.mjs'), true, '이름 뒤가 숫자인 임시 폴더도 가린다');
   assert.equal(rule.pattern.test('.tmp-a/x'), true);
   assert.equal(rule.pattern.test('.tmp/x'), true);
-  assert.equal(rule.pattern.test('src/main.js'), false);
+  assert.equal(rule.pattern.test('legacy-4.0/main.js'), false);
   assert.equal(rule.pattern.test('a/.tmp553/x'), false, '규칙은 최상위 경로에만 붙는다(이슈 식 그대로)');
 });

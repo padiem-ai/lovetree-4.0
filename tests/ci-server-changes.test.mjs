@@ -35,6 +35,9 @@ test('확실히 서버와 무관한 것은 서버 바뀜이 아니다', () => {
   assert.equal(changed(['public/v41/views/track58-pinboard.html']), false);
   assert.equal(changed(['public/v41/shell.css']), false);
   assert.equal(changed(['tests/v41-moment-list.test.mjs']), false);
+  assert.equal(changed(['legacy-4.0/main.js']), false);
+  assert.equal(changed(['legacy-4.0/views/book.js']), false);
+  assert.equal(changed(['legacy-4.0/README.md']), false);
 });
 
 test('모르는 경로와 src 새 파일은 애매하므로 서버 바뀜이다', () => {

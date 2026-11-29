@@ -42,12 +42,26 @@ function shellEntry() {
   };
 }
 
+function v41DirectoryIndex() {
+  return {
+    name: 'v41-directory-index',
+    configureServer(server) {
+      // SPA fallback이 루트 이동 문서를 /v41/에 주지 않도록 실제 셸 문서로 보낸다.
+      server.middlewares.use((req, res, next) => {
+        const [pathname, query] = String(req.url || '').split('?');
+        if (pathname === '/v41/') req.url = '/v41/index.html' + (query ? '?' + query : '');
+        next();
+      });
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [shellEntry()],
+  plugins: [shellEntry(), v41DirectoryIndex()],
   build: {
     // All entry points share one module graph.
     manifest: true,
-    rollupOptions: { input: { main: 'index.html', admin: 'admin.html', v41home: 'v41/home.html', v41shell: 'public/v41/index.html' } }
+    rollupOptions: { input: { root: 'index.html', admin: 'admin.html', v41home: 'v41/home.html', v41shell: 'public/v41/index.html' } }
   },
   server: {
     // ChatGPT Work's internal preview hostname; keep host checks enabled.

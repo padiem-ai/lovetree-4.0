@@ -105,7 +105,7 @@ test('#547 날짜 형식 검사는 그대로다(오늘 계산이 아니라 입�
 test('#547 보드도 같은 한 벌을 쓴다 — 클래식 스크립트는 local-date.js(window.LTLocalDate)', () => {
   // 보드 화면은 클래식 스크립트라 모듈 대신 window.LTLocalDate를 읽는다. 규칙은 같은 파일 한 벌이다.
   const board = read('public/v41/views/board/board.js');
-  for (const file of ['public/v41/views/board/board.js', 'public/v41/views/board/board-extras.js', 'public/v41/views/board/board-detail.js']) {
+  for (const file of ['public/v41/views/board/board.js', 'public/v41/views/board/board-extras.js', 'public/v41/views/board/board-detail.js', 'public/v41/views/board/board-composer.js']) {
     assert.doesNotMatch(read(file), /new Date\(\)\.toISOString\(\)\.slice\(0, ?10\)/, `${file}에 UTC 오늘 계산이 남아 있다`);
   }
 });
@@ -124,10 +124,11 @@ test('#547 오늘을 UTC로 만드는 자리가 남아 있지 않다(보드 제�
     'public/v41/domain.mjs',
     'public/v41/shell/panels.mjs',
     'src/domain.js',
-    'src/main.js',
+    'legacy-4.0/main.js',
     'public/v41/views/board/board.js',
     'public/v41/views/board/board-extras.js',
-    'public/v41/views/board/board-detail.js'
+    'public/v41/views/board/board-detail.js',
+    'public/v41/views/board/board-composer.js'
   ];
   for (const file of files) {
     const src = read(file);

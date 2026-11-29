@@ -6,13 +6,14 @@ const LABELS = {
   checking: '서버 확인 중', login: '저장하려면 로그인해 주세요',
   synced: '서버와 동기화됨', syncing: '서버에 저장 중',
   offline: '서버 연결을 확인할 수 없어요', conflict: '서버 기록이 먼저 바뀌었어요',
-  rejected: '서버가 이 저장을 받지 않았어요'
+  throttled: '저장 대기', rejected: '서버가 이 저장을 받지 않았어요'
 };
 function status({ phase, detail = null, actions = [], changes = 0 }) {
   return { phase, label: LABELS[phase], detail, actions, changes };
 }
 
 const PENDING_DRAFT_PREFIX = 'lovetree.v41.pending-write:';
+let nextDraftSessionEpoch = 0;
 function pendingDraftKey(subject) {
   return typeof subject === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(subject)
     ? `${PENDING_DRAFT_PREFIX}${subject}` : null;
@@ -49,6 +50,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     const timer = setTimeout(finish, ms);
     signal?.addEventListener('abort', finish, {once:true});
   }),
+  schedule = (fn, ms) => setTimeout(fn, ms), cancelSchedule = handle => clearTimeout(handle),
   onGuard = () => {}, onChange = () => {}, navigate = url => globalThis.location.assign(url)}) {
   let current = status({phase:'checking'}), listener = () => {};
   let owned = false, revision = null, dirty = false, generation = 0, activeSubject = null;
@@ -69,8 +71,11 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   let editCount = 0;
   // 보관본 세대는 로컬 편집마다 증가한다. 늦게 끝난 전송은 뒤 편집의 보관본을 덮지 않는다.
   let draftGeneration = 0;
+  let draftSessionEpoch = 0;
+  let lastAcknowledgedSerial = null;
   let lastHideFailureGeneration = null;
   let draftBackupFailed = false;
+  let rateRetryCount = 0, rateTimer = null, rateWaitSeconds = null;
   // 이슈 644 3번: 충돌 띠 문구는 쉬운 말 한 벌만 쓴다 — 고친 개수가 있으면 개수를, 없으면 내용만 말한다.
   const conflictDetail = () => editCount > 0
     ? `다른 곳에서 기록이 바뀌었어요. 이 화면에서 고친 ${editCount}개는 따로 보관해 둘게요.`
@@ -81,10 +86,55 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   const actions = { login: [{name:'login',label:'로그인'}], logout: [{name:'logout',label:'로그아웃'}],
     retry: [{name:'retry',label:'다시 시도'}], backup: [{name:'backup',label:'백업 내려받기'}] };
 
+  function cancelRateRetry() {
+    if (rateTimer) cancelSchedule(rateTimer);
+    rateTimer = null;
+  }
+  function resetRateRetry() {
+    cancelRateRetry();
+    rateRetryCount = 0;
+    rateWaitSeconds = null;
+  }
+  // 저장 대기·기기 보관 실패를 한 안내로 표현한다. 예약 재시도 시간은 바꾸지 않는다.
+  function showRateStatus() {
+    const finished = rateRetryCount >= 4;
+    const detail = finished
+      ? '저장 요청이 잠시 많아요. 다시 시도하거나 기록을 백업해 주세요.'
+      : `저장 대기 중이에요. ${rateWaitSeconds}초 뒤 다시 저장합니다.`;
+    const warning = draftBackupFailed ? '기기에 기록을 보관하지 못했어요. 이 화면을 닫지 말고 백업해 주세요. ' : '';
+    return emit(status({phase:'throttled',detail:warning + detail,
+      actions:finished ? [...actions.retry,...actions.backup] : draftBackupFailed ? actions.backup : []}));
+  }
+  function scheduleRateRetry(answer) {
+    cancelRateRetry();
+    if (rateRetryCount >= 4) {
+      rateWaitSeconds = null;
+      return showRateStatus();
+    }
+    const wait = rateRetryCount === 0
+      ? Math.max(2, Math.min(60, answer.retryAfterSeconds || 2))
+      : [2, 4, 8][rateRetryCount - 1];
+    rateWaitSeconds = wait;
+    showRateStatus();
+    rateTimer = schedule(() => {
+      rateTimer = null;
+      rateRetryCount += 1;
+      void push({rateRetry:true});
+    }, wait * 1000);
+    rateTimer?.unref?.();
+    return current;
+  }
+
   function clearPendingDraft(subject = activeSubject) {
     const key = pendingDraftKey(subject);
     if (!draftStorage || !key) return;
-    try { draftStorage.removeItem(key); } catch { /* session storage may be unavailable */ }
+    try {
+      let previous = null;
+      try { previous = JSON.parse(draftStorage.getItem(key) || 'null'); } catch {}
+      if (draftSessionEpoch && Number.isSafeInteger(previous?.sessionEpoch) &&
+          previous.sessionEpoch > draftSessionEpoch) return;
+      draftStorage.removeItem(key);
+    } catch { /* session storage may be unavailable */ }
   }
 
   function savePendingDraft(sent, reason = 'auth', savedGeneration = draftGeneration) {
@@ -92,14 +142,18 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     if (!draftStorage || !key) return false;
     // 숨김으로 이미 쓴 최신 세대는 앞 요청의 늦은 401로 교체하지 않는다.
     const previous = readPendingDraft(activeSubject);
+    // 이전 세션의 늦은 응답은 더 최근 세션이 만든 보관본을 바꾸지 않는다.
+    if (previous && previous.sessionEpoch > draftSessionEpoch) return true;
     if (previous && previous.draftGeneration > savedGeneration) return true;
+    // 같은 본문이라도 숨김 보관으로 승격은 허용한다. 앞 요청의 늦은 응답은 역으로 낮추지 못한다.
     if (previous && previous.draftGeneration === savedGeneration &&
-        previous.serial === sent.serial && previous.expectedRevision === sent.expected) return true;
+        previous.serial === sent.serial && previous.expectedRevision === sent.expected &&
+        (previous.reason === 'hide' || reason !== 'hide')) return true;
     try {
       draftStorage.setItem(key, JSON.stringify({
         version: 1, subject: activeSubject, expectedRevision: sent.expected,
         clientKey: sent.key, state: JSON.parse(sent.serial), reason, editCount,
-        draftGeneration: savedGeneration
+        draftGeneration: savedGeneration, sessionEpoch: draftSessionEpoch
       }));
       return true;
     } catch { return false; }
@@ -127,7 +181,8 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       const state = validateState(draft.state);
       return { key, state, serial: JSON.stringify(state), expectedRevision: draft.expectedRevision, clientKey: draft.clientKey,
         reason: draft.reason === 'hide' ? 'hide' : 'auth', editCount: Number.isSafeInteger(draft.editCount) ? draft.editCount : 0,
-        draftGeneration: Number.isSafeInteger(draft.draftGeneration) && draft.draftGeneration >= 0 ? draft.draftGeneration : 0 };
+        draftGeneration: Number.isSafeInteger(draft.draftGeneration) && draft.draftGeneration >= 0 ? draft.draftGeneration : 0,
+        sessionEpoch: Number.isSafeInteger(draft.sessionEpoch) && draft.sessionEpoch >= 0 ? draft.sessionEpoch : 0 };
     } catch {
       clearPendingDraft(subject);
       return null;
@@ -137,6 +192,17 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   function restorePendingDraft(subject, serverRevision) {
     const draft = readPendingDraft(subject);
     if (!draft) return false;
+    // 재로그인 시 서버가 이미 동일한 본문을 승인했다면 개정 차이만으로 충돌시키지 않는다.
+    // 서버의 확인된 본문만 비교하며, 다른 본문과 미확인 서버 상태는 기존 보호 경로를 따른다.
+    if (lastAcknowledgedSerial !== null && draft.serial === lastAcknowledgedSerial) {
+      attempt = null;
+      dirty = false;
+      editCount = 0;
+      seenRevision = null;
+      clearPendingDraft(subject);
+      draftBackupFailed = false;
+      return emit(status({phase:'synced',actions:actions.logout}));
+    }
     replaceState(draft.state);
     dirty = true;
     editCount = draft.editCount;
@@ -164,6 +230,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   async function start() {
     if (closed) return current;
     const gen = generation;
+    resetRateRetry();
     emit(status({phase:'checking'}));
     if (!cachePainted) {
       cachePainted = true;
@@ -187,9 +254,20 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       return emit(status({phase:'offline',detail:'서버를 확인하지 못했어요. 다시 시도해 주세요.',actions:[...actions.retry,...actions.login]}));
     }
     owned = true; revision = result.revision; dirty = false; attempt = null; seenRevision = null; editCount = 0; activeSubject = result.subject || null;
+    // 새 세션은 기존 보관본보다 큰 소유 세대를 얻고, 뒤늦은 이전 응답을 막는다.
+    const previousDraft = readPendingDraft(activeSubject);
+    nextDraftSessionEpoch = Math.max(nextDraftSessionEpoch, previousDraft?.sessionEpoch || 0) + 1;
+    draftSessionEpoch = nextDraftSessionEpoch;
+    if (previousDraft) {
+      try {
+        const raw = JSON.parse(draftStorage.getItem(previousDraft.key));
+        draftStorage.setItem(previousDraft.key, JSON.stringify({...raw, sessionEpoch:draftSessionEpoch}));
+      } catch { /* 보관본 복원은 아래 기존 경로가 맡는다. */ }
+    }
     // 서버가 확인한 계정을 로그인 표식으로 남긴다 — 다음 접속에서 같은 계정일 때만 저장본을 먼저 그린다.
     rememberLoginSubject(cacheStorage, activeSubject);
     adoptState(result.state, result.quarantined);
+    lastAcknowledgedSerial = result.serverStateSerial === null ? null : JSON.stringify(getState());
     writeCachedWorkspace(cacheStorage, activeSubject, getState());
     if (restorePendingDraft(activeSubject, revision)) return current;
     return emit(status({phase:'synced',actions:actions.logout}));
@@ -197,9 +275,16 @@ export function createSyncController({getState, replaceState, api, draftStorage 
 
   async function push(options = {}) {
     if (closed || !owned || revision === null || inflight || !dirty || current.phase === 'conflict') return current;
+    const serial = JSON.stringify(getState());
+    // 확인된 서버 본문과 같고 미확인 요청도 없으면 새 개정·키를 만들지 않는다.
+    if (!attempt && lastAcknowledgedSerial !== null && serial === lastAcknowledgedSerial) {
+      dirty = false; editCount = 0;
+      clearAcknowledgedDraft(serial, draftGeneration);
+      draftBackupFailed = false;
+      return emit(status({phase:'synced',actions:actions.logout}));
+    }
     inflight = true;
     const gen = generation;
-    const serial = JSON.stringify(getState());
     if (!attempt || attempt.serial !== serial || attempt.expected !== revision)
       attempt = {serial, expected:revision, key:makeClientKey()};
     const sent = attempt;
@@ -211,7 +296,9 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     inflight = false;
     if (gen !== generation) return current;
     if (answer.ok) {
+      resetRateRetry();
       revision = answer.revision; attempt = null; editCount = 0;
+      lastAcknowledgedSerial = sent.serial;
       const latestSerial = JSON.stringify(getState());
       dirty = latestSerial !== sent.serial;
       if (dirty) {
@@ -229,6 +316,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       return emit(status({phase:'synced',actions:actions.logout}));
     }
     if (answer.status === 401 || answer.code === 'unauthenticated') {
+      resetRateRetry();
       // 응답 대기 중 새 편집이 생겼다면 오래된 sent가 아니라 화면의 현재 본문을 보관한다.
       const serialNow = JSON.stringify(getState());
       const pending = readPendingDraft(activeSubject);
@@ -242,6 +330,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
         : '로그인이 만료되었고 기기 보관에도 실패했어요. 이 화면을 닫지 말고 기록을 백업해 주세요.',actions:actions.login}));
     }
     if (answer.status === 409 && answer.code === 'revision_conflict') {
+      resetRateRetry();
       // 회원 테마의 충돌만 별도로 해결한다. 콜백 없는 기존 동기화는 그대로 유지한다.
       // 해결 중 추가 편집이 생기면 예전 본문으로 새 편집을 지우지 않는다.
       if (resolveRevisionConflict && !options.themeRebased && JSON.stringify(getState()) === sent.serial) {
@@ -262,6 +351,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
           adoptState(fixed.state, fixed.quarantined);
           writeCachedWorkspace(cacheStorage, activeSubject, getState());
           dirty = fixed.retry === true;
+          lastAcknowledgedSerial = dirty ? null : JSON.stringify(getState());
           if (dirty) return push({themeRebased:true});
           editCount = 0;
           clearPendingDraft();
@@ -279,6 +369,15 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       // 덮어쓰기는 셸이 '자세히' 안에 넣는다 — 저장 규칙(개정 번호·충돌 판정)은 그대로다.
       return emit(status({phase:'conflict',detail:conflictDetail(),changes:editCount,
         actions:[{name:'pull',label:'최신 기록 불러오기'},{name:'force',label:'이 화면 것으로 덮어쓰기'}]}));
+    }
+    if (answer.status === 429) {
+      // 서버가 받지 않은 기록은 대기를 시작하기 전에 현재 편집본으로 기기에 남긴다.
+      const serialNow = JSON.stringify(getState());
+      if (!attempt || attempt.serial !== serialNow || attempt.expected !== revision)
+        attempt = {serial:serialNow,expected:revision,key:makeClientKey()};
+      const previous = readPendingDraft(activeSubject);
+      draftBackupFailed = !savePendingDraft(attempt, previous?.reason === 'hide' ? 'hide' : 'auth');
+      return scheduleRateRetry(answer);
     }
      if (answer.status === 409 && answer.code === 'client_key_conflict') attempt = null;
      // #1056: 400·413은 다시 보내도 달라지지 않는다 — 서버가 준 문구와 백업 내려받기를 보여 준다.
@@ -302,13 +401,25 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   function flushOnHide() {
     if (closed || !owned || revision === null || !dirty || current.phase === 'conflict') return false;
     const serial = JSON.stringify(getState());
+    if (!inflight && !attempt && lastAcknowledgedSerial !== null && serial === lastAcknowledgedSerial) {
+      dirty = false; editCount = 0;
+      clearAcknowledgedDraft(serial, draftGeneration);
+      draftBackupFailed = false;
+      return false;
+    }
     if (!attempt || attempt.serial !== serial || attempt.expected !== revision)
       attempt = {serial, expected:revision, key:makeClientKey()};
     // 숨기기 전에 먼저 동기 보관한다. 작은 keepalive도 네트워크가 끊기면 도달하지 않는다.
     const saved = savePendingDraft(attempt, 'hide');
+    const previousFailure = draftBackupFailed;
     draftBackupFailed = !saved;
     if (saved) lastHideFailureGeneration = null;
-    else if (lastHideFailureGeneration !== draftGeneration) {
+    if (current.phase === 'throttled') {
+      // 예약 재시도는 그대로 두고 보관 실패·백업 단추만 안내한다.
+      if (!saved || previousFailure) showRateStatus();
+      return false;
+    }
+    if (!saved && lastHideFailureGeneration !== draftGeneration) {
       // visibilitychange와 pagehide가 연속 와도 같은 편집의 보관 실패는 한 번만 알린다.
       lastHideFailureGeneration = draftGeneration;
       emit(status({phase:'rejected',
@@ -333,6 +444,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     if (!result.ok || result.revision === revision) return current;
     revision = result.revision; seenRevision = null;
     adoptState(result.state, result.quarantined);
+    lastAcknowledgedSerial = JSON.stringify(getState());
     writeCachedWorkspace(cacheStorage, activeSubject, getState());
     return emit(status({phase:'synced',actions:actions.logout}));
   }
@@ -341,6 +453,29 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     if (closed) return current;
     if (!owned || revision === null) return emit(status({phase:'login',actions:actions.login}));
     if (current.phase === 'conflict') { dirty = true; editCount += 1; return emit(current); }
+    if (!inflight && lastAcknowledgedSerial !== null &&
+        JSON.stringify(getState()) === lastAcknowledgedSerial &&
+        (!attempt || current.phase === 'throttled')) {
+      // 마지막 서버 승인 본문으로 돌아왔으면 429 예약도 해제하고 새 PUT를 만들지 않는다.
+      if (current.phase === 'throttled') resetRateRetry();
+      attempt = null;
+      dirty = false; editCount = 0; queued += 1;
+      for (const pending of pendingSaveWaits) pending.abort();
+      pendingSaveWaits.clear();
+      clearAcknowledgedDraft(lastAcknowledgedSerial, draftGeneration);
+      draftBackupFailed = false;
+      return emit(status({phase:'synced',actions:actions.logout}));
+    }
+    if (current.phase === 'throttled') {
+      dirty = true; editCount += 1; draftGeneration += 1;
+      // 429 대기 중 고친 본문은 기존 세대 보호 규칙으로 즉시 보관한다. PUT는 예약 재시도만 보낸다.
+      const serial = JSON.stringify(getState());
+      if (!attempt || attempt.serial !== serial || attempt.expected !== revision)
+        attempt = {serial,expected:revision,key:makeClientKey()};
+      const previous = readPendingDraft(activeSubject);
+      draftBackupFailed = !savePendingDraft(attempt, previous?.reason === 'hide' ? 'hide' : 'auth');
+      return showRateStatus();
+    }
     dirty = true; editCount += 1; draftGeneration += 1; const gen = generation, ticket = ++queued;
     const pending = new AbortController();
     pendingSaveWaits.add(pending);
@@ -348,7 +483,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     void (async () => {
       try {
         await delay(900, pending.signal);
-        if (!closed && !pending.signal.aborted && gen === generation && ticket === queued) await push();
+        if (!closed && !pending.signal.aborted && gen === generation && ticket === queued && current.phase !== 'throttled') await push();
       } finally { pendingSaveWaits.delete(pending); }
     })();
     return current;
@@ -357,6 +492,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   async function act(name) {
     if (closed) return current;
     if (name === 'login') {
+      resetRateRetry();
       // A-18: 새 로그인은 지금 확인된 계정이 없다는 뜻 — 표식을 비우고 로그인 화면으로 보낸다.
       generation++;
       forgetLoginSubject(cacheStorage);
@@ -364,18 +500,24 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       return current;
     }
     if (name === 'check') return check();
-    if (name === 'retry') return dirty ? push() : start();
+    if (name === 'retry') {
+      if (current.phase === 'throttled') resetRateRetry();
+      return dirty ? push() : start();
+    }
     if (name === 'pull') {
+      resetRateRetry();
       const gen = generation, result = await api.get();
       if (gen !== generation) return current;
       if (!result.ok) return emit(status({phase:'offline',detail:'서버 기록을 불러오지 못했어요.',actions:actions.retry}));
       revision = result.revision; dirty = false; attempt = null; seenRevision = null; editCount = 0;
       clearPendingDraft();
       adoptState(result.state, result.quarantined);
+      lastAcknowledgedSerial = JSON.stringify(getState());
       writeCachedWorkspace(cacheStorage, activeSubject, getState());
       return emit(status({phase:'synced',actions:actions.logout}));
     }
     if (name === 'force') {
+      resetRateRetry();
       const gen = generation, result = await api.get();
       if (gen !== generation) return current;
       if (!result.ok) return emit(status({phase:'conflict',detail:'서버 기록을 다시 확인하지 못했어요.',actions:[{name:'force',label:'다시 확인'}]}));
@@ -389,6 +531,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       return push();
     }
     if (name === 'logout') {
+      resetRateRetry();
       if (dirty || inflight) return emit(status({phase:'rejected',detail:'저장되지 않은 변경이 있어요. 먼저 다시 저장해 주세요.',actions:actions.retry}));
       const gen = ++generation, answer = await api.logout();
       if (gen !== generation) return current;
@@ -405,6 +548,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     if (closed) return;
     closed = true;
     generation += 1;
+    resetRateRetry();
     queued += 1;
     for (const pending of pendingSaveWaits) pending.abort();
     pendingSaveWaits.clear();

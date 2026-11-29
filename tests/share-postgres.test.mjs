@@ -7,6 +7,7 @@ import {ApiError} from '../server/errors.js';
 const DATABASE_URL=process.env.LOVETREE_TEST_DATABASE_URL??'';
 const skip=DATABASE_URL?false:'격리된 PostgreSQL 테스트 DB가 없습니다(LOVETREE_TEST_DATABASE_URL 설정 필요). 이 파일의 검증은 미수행입니다.';
 const suffix=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
+const NOW=Date.parse('2026-11-29T00:00:00.000Z');
 test('share rows are owner-scoped, revocable, and schema application is repeatable',{skip},async()=>{
  assertIsolatedTestDatabase(DATABASE_URL);const pool=await createPool(DATABASE_URL,{max:3});
  try{
@@ -58,5 +59,25 @@ test('#1549 공유 만들기·소개 스위치 미로그인 판정은 Postgres�
    const switched=await call(method,'/api/shares/'+'s'.repeat(24)+'/discovery');
    assert.equal(switched.status,401);assert.equal(switched.body.error.code,'unauthenticated');
   }
+ }finally{await pool.end();}
+});
+
+test('share preview tokens are single-use and replay the same row in PostgreSQL',{skip},async()=>{
+ assertIsolatedTestDatabase(DATABASE_URL);const pool=await createPool(DATABASE_URL,{max:2});
+ try{
+  await applySchema(pool);const repo=createShareRepo(pool),tag=suffix(),productId='lt-'+tag,subjectId='u-'+tag;
+  const tokenHash='a'.repeat(64),requestHash='b'.repeat(64),treeId='tree-'+tag;
+  await repo.createPreview({tokenHash,productId,subjectId,treeId,requestHash,expiresAt:new Date(NOW+300_000).toISOString()});
+  const input={productId,subjectId,shareId:('p'+tag).padEnd(24,'x').slice(0,24),treeId,entryMomentId:'moment-a',view:'book',momentCount:3,tokenHash,requestHash,now:NOW};
+  const made=await repo.createShareWithPreview(input);assert.equal(made.status,'created');
+  const replay=await repo.createShareWithPreview(input);assert.equal(replay.status,'replayed');assert.equal(replay.share.shareId,made.share.shareId);
+  const changed=await repo.createShareWithPreview({...input,requestHash:'d'.repeat(64)});
+  assert.equal(changed.status,'stale','이미 소비한 토큰은 다른 요청으로 재사용할 수 없다');
+  const tooLate=await repo.createShareWithPreview({...input,now:NOW+300_000});
+  assert.equal(tooLate.status,'expired','이미 소비한 토큰도 기한 뒤에는 재사용할 수 없다');
+  assert.equal((await repo.list({productId,subjectId})).length,1);
+  const expiredHash='c'.repeat(64);
+  await repo.createPreview({tokenHash:expiredHash,productId,subjectId,treeId,requestHash,expiresAt:new Date(NOW-1).toISOString()});
+  const expired=await repo.createShareWithPreview({...input,tokenHash:expiredHash});assert.equal(expired.status,'expired');
  }finally{await pool.end();}
 });
