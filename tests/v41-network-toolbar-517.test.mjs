@@ -1,3 +1,4 @@
+import { overlayFixture, testFullOverlays, mapOverlays } from './helpers/full-overlay.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 // #517: 390·360 지도 머리 도구 줄이 화면 밖으로 넘치지 않는지(전: 사용법 339~399 9px 잘림,
 // 이어진 선 n개 404~504 화면 밖), 모든 단추가 44px 누름 높이를 유지하는지,
@@ -1114,4 +1115,9 @@ test('#1640 기존 26·60 지도 시간순·부채꼴 화면 좌표와 기본 �
       }finally{await context.close()}
     }
   }finally{await browser.close();await new Promise(ok=>server.close(ok))}
+});
+
+test('#1365 map 전체 덮개 초점과 닫기', { skip: REQUIRE ? false : skip, timeout: 300000 }, async t => {
+  if (skip) assert.fail(skip);
+  await testFullOverlays(t, await overlayFixture(t, chromium, 'map'), mapOverlays);
 });
