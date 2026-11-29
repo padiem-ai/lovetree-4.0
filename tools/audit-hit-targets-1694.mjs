@@ -96,12 +96,14 @@ try{
      await page.waitForFunction(()=>window.LT41?.trees?.length===1,null,{timeout:15000});
      await page.evaluate(hash=>{location.hash=hash;},paths[kind]);
      const selector=frames[kind];
-     let frame=null;
-     for(let i=0;i<40&&!frame;i++){
-       frame=page.frames().find(f=>f!==page.mainFrame()&&f.url().includes(selector));
-       if(!frame)await page.waitForTimeout(200);
-     }
-     assert.ok(frame,kind+' iframe');
+     // 셸이 화면을 교대하면 같은 URL이 숨은 프레임에도 잠시 남는다.
+     const view=await page.waitForFunction(route=>{
+       const frame=document.getElementById('view');
+       return frame && !frame.hidden && frame.getClientRects().length &&
+         frame.contentDocument?.location.pathname.includes(route) && frame;
+     },selector,{timeout:8000});
+     const frame=await view.asElement().contentFrame();
+     await view.dispose();
      await frame.waitForLoadState('domcontentloaded');
      if(kind==='orbit'){
        const button=frame.locator('#orbit [data-do="moments"]').first();
@@ -125,14 +127,16 @@ try{
      if(kind==='board'){
        const cards=frame.locator('#cardLayer .card');
        await cards.first().waitFor({state:'attached',timeout:15000});
-       // 숨겨진 첫 카드를 억지로 누르지 않는다. 화면에 보이는 카드로 상세를 연다.
+       // 두 폭 모두 사용자가 누르는 전체 보기로 맞춘 뒤 상세를 연다.
+       await frame.evaluate(()=>document.fonts.ready.then(()=>true));
+       const toolbar=frame.locator('.lt-screen-toolbar');
+       const menu=toolbar.locator('.lt-toolbar-menu');
+       const more=toolbar.locator('.lt-toolbar-more');
+       const fit=toolbar.locator('#fitBtn');
+       if(await toolbar.locator('.lt-toolbar-menu[hidden] #fitBtn').count())await more.click({timeout:15000});
+       await fit.click({timeout:15000});
+       if(await menu.isVisible())await more.click({timeout:15000});
        const visibleCards=frame.locator('#cardLayer .card:visible');
-       if(await visibleCards.count()===0){
-         // 배율·보던 자리 때문에 카드가 모두 화면 밖이면 기존 전체 보기로 되돌린다.
-         const fit=frame.locator('#fitBtn');
-         await fit.waitFor({state:'visible',timeout:15000});
-         await fit.click();
-       }
        await visibleCards.first().waitFor({state:'visible',timeout:15000});
        await visibleCards.first().click();
        await frame.waitForFunction(()=>document.querySelector('#detail')?.classList.contains('open'),null,{timeout:15000});
