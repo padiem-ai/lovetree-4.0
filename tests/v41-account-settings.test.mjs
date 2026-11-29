@@ -49,6 +49,59 @@ async function openSettings952(page) {
   await page.waitForFunction(() => document.getElementById('account-settings')?.open, null, { timeout: 5000 });
 }
 
+test('설정 저장 안내: 로그인하면 계정에, 로그아웃하면 기기에 저장된다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  const { server, ctx, page, base } = await boot952(browser);
+  try {
+    await ctx.route('**/api/workspace*', async route => {
+      const request = route.request();
+      if (request.method() !== 'PUT') return route.fallback();
+      const { baseRevision, state } = request.postDataJSON();
+      await route.fulfill({ json: {
+        revision: baseRevision + 1, state, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z'
+      } });
+    });
+    await openSettings952(page);
+    const note = await page.locator('#settings-screen-note:visible').textContent();
+    assert.match(note, /테마, 첫 화면 카드, 보드·지도 판은 로그인하면 계정에, 로그아웃 상태에서는 이 기기에 저장됩니다/);
+    assert.match(note, /움직임 설정은 현재 탭에서 새로고침 전까지 적용됩니다/);
+
+    await Promise.all([
+      page.waitForResponse(response => {
+        const request = response.request();
+        if (request.method() !== 'PUT' || new URL(response.url()).pathname !== '/api/workspace' || !response.ok()) return false;
+        const { theme, homeCards, boardTheme } = request.postDataJSON().state.prefs;
+        return theme === 'garden' && homeCards === 'mine' && boardTheme === 'paper';
+      }, { timeout: 12000 }),
+      (async () => {
+        await page.click('[data-set-theme="garden"]');
+        await page.click('[data-home-cards="mine"]');
+        await page.click('#account-settings-screen-more > summary');
+        await page.click('[data-board-theme="paper"]');
+      })()
+    ]);
+    await page.click('#settings-motion');
+    assert.equal(await page.getAttribute('#settings-motion', 'aria-checked'), 'false');
+    await page.reload();
+    await openSettings952(page);
+    assert.equal(await page.getAttribute('#settings-motion', 'aria-checked'), 'true');
+
+    const guest = await browser.newPage();
+    let guestWrites = 0;
+    await guest.route('**/api/**', route => {
+      if (route.request().method() === 'PUT') guestWrites += 1;
+      return route.fulfill({ status: 401, json: { error: { code: 'unauthenticated' } } });
+    });
+    await guest.goto(base + '/v41/');
+    await guest.waitForFunction(() => document.body.dataset.member === 'out');
+    await guest.click('#theme-toggle');
+    assert.equal(await guest.evaluate(() => localStorage.getItem('lt41.theme')), 'garden');
+    await guest.reload();
+    assert.equal(await guest.locator('html').getAttribute('data-lt-theme'), 'garden');
+    assert.equal(guestWrites, 0);
+  } finally { await browser.close(); server.close(); }
+});
+
 test('설정 창 실행: 탭 넷으로 열리고, 눌러 옮기고, 방향키로도 옮겨진다', { skip: skip952 || undefined }, async () => {
   const browser = await chromium952.launch();
   const { server, ctx, page } = await boot952(browser);
