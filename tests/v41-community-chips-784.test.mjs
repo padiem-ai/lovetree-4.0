@@ -512,14 +512,14 @@ testOrSkip('#1098 1단계: 판 아래에 최근 댓글 3개·댓글 모두 보�
     const section = page.locator('.community-preview-comments');
     await section.locator('.community-comment-form textarea').fill('새 댓글');
     await section.getByRole('button', { name: '댓글 남기기' }).click();
-    const own = section.locator('.community-comment').filter({ has: page.getByRole('button', { name: '수정' }) });
-    await own.getByText('새 댓글', { exact: true }).waitFor();
-    await own.getByRole('button', { name: '수정' }).click();
-    await own.locator('textarea').fill('수정한 댓글');
-    await own.getByRole('button', { name: '저장' }).click();
-    await own.getByText('수정한 댓글', { exact: true }).waitFor();
-    await own.getByRole('button', { name: '삭제' }).click();
-    await own.waitFor({ state: 'detached' });
+    const own = () => section.locator('.community-comment').filter({ hasText: /새 댓글|수정한 댓글/ }).first();
+    await own().getByText('새 댓글', { exact: true }).waitFor();
+    await own().getByRole('button', { name: '수정' }).click();
+    await own().locator('textarea').fill('수정한 댓글');
+    await own().getByRole('button', { name: '저장' }).click();
+    await own().getByText('수정한 댓글', { exact: true }).waitFor();
+    await own().getByRole('button', { name: '삭제' }).click();
+    await own().waitFor({ state: 'detached' });
     await section.getByText('5번째 댓글', { exact: true }).waitFor();
     assert.equal(await section.locator('.community-comment').count(), 5);
   } finally {
