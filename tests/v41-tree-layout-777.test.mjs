@@ -699,6 +699,19 @@ async function reportReloadTimeout(page, theme, wait, error, frame) {
   throw error;
 }
 
+// 셸은 화면 두 장(#view·#view-next)을 번갈아 쓴다. 새로고침 복원의 두 번째 전환이 끝나면
+// 숨은 장을 about:blank로 비운다. 그때까지 기다려 '지금 보이는 장'을 잡는다 —
+// 전환 도중에 잡은 낡은 장을 기다리면 그 장은 곧 숨고 비워져 깃발을 영영 못 본다(#1525 흔들림).
+async function waitForSettledView(page, theme, wait) {
+  await page.waitForFunction(() => {
+    const view = document.getElementById('view');
+    const next = document.getElementById('view-next');
+    const visible = [...document.querySelectorAll('#view, #view-next')].find(f => !f.hidden && f.getClientRects().length > 0);
+    if (!view || visible !== view || !next || !next.hidden) return false;
+    try { return next.contentWindow.location.href === 'about:blank'; } catch { return false; }
+  }, null, { timeout: 10000 }).catch(error => reportReloadTimeout(page, theme, wait, error));
+}
+
 test('#1525 상세 창은 새로고침·뒤로 가기·주소 다시 열기 6/6 복원된다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const { serve } = await import('./helpers/screen-audit.mjs');
@@ -738,10 +751,14 @@ test('#1525 상세 창은 새로고침·뒤로 가기·주소 다시 열기 6/6 
         console.error('TREE_RELOAD_RESTORE_CHECK',theme,JSON.stringify(snapshot));
         throw error;
       });
+      await waitForSettledView(page, theme, 'reload-settle');
       frame = await page.$('#view').then(handle => handle.contentFrame());
       assert.equal(await frame.locator('#treeDetail[open]').count(), 1, '새로고침');
       // 상세 기록을 만든 iframe에서 뒤로 가고, 같은 iframe의 복원 결과를 확인한다.
-      await frame.evaluate(() => history.back());
+      await page.evaluate(() => {
+        const visible = [...document.querySelectorAll('#view, #view-next')].find(f => !f.hidden && f.getClientRects().length > 0);
+        visible?.contentWindow?.history.back();
+      });
       await page.waitForFunction(() => {
         const view = document.getElementById('view'), doc = view?.contentDocument;
         return !view?.hidden && doc?.readyState === 'complete' &&
@@ -758,6 +775,7 @@ test('#1525 상세 창은 새로고침·뒤로 가기·주소 다시 열기 6/6 
           !!doc.querySelector('#cards [data-kind="moment"]') &&
           !!doc.getElementById('treeDetail')?.open;
       }, null, { timeout: 10000 }).catch(error => reportReloadTimeout(page, theme, 'reopen-address', error));
+      await waitForSettledView(page, theme, 'reopen-settle');
       frame = await page.$('#view').then(handle => handle.contentFrame());
       assert.equal(await frame.locator('#treeDetail[open]').count(), 1, '주소 다시 열기');
     } finally { await context.close(); }
@@ -793,6 +811,7 @@ test('#1525 상세 재적재는 뒤로 가기 기록을 중복 생성하지 않�
         const inner=document.getElementById('view')?.contentWindow;
         return inner?.LTDEMO?.treeId && window.LT41?.tree?.id===inner.LTDEMO.treeId;
       },null,{timeout:10000});
+      await waitForSettledView(page, theme, 'reload-settle');
       frame=await page.$('#view').then(handle=>handle.contentFrame());
       await page.evaluate(() => {
         window.__lt1525Swaps=[];
@@ -809,7 +828,7 @@ test('#1525 상세 재적재는 뒤로 가기 기록을 중복 생성하지 않�
           {subtree:true,attributes:true,attributeFilter:['id'],attributeOldValue:true});
       });
       const before=await frame.evaluate(() => ({index:window.navigation?.currentEntry?.index,length:history.length,pick:history.state?.lt41TreePick}));
-      await page.evaluate(() => {
+      const installedDocId=await page.evaluate(() => {
         const inner=document.getElementById('view').contentWindow;
         inner.__lt1525RefreshDone=false;
         inner.__lt1525RefreshCalled=false;
@@ -830,24 +849,48 @@ test('#1525 상세 재적재는 뒤로 가기 기록을 중복 생성하지 않�
           return result;
         };
         inner.postMessage({type:window.LT41_MSG.momentsSaved},location.origin);
+        return inner.__lt1525DocId;
       });
-      await frame.waitForFunction(() => window.__lt1525RefreshDone === true,null,{timeout:10000})
+      // 깃발을 켠 문서와 지금 보이는 문서가 같은지 함께 확인한다 — 전환으로 문서가 바뀌면 낡은 장을 기다리지 않는다.
+      await page.waitForFunction(docId => {
+        const view=document.getElementById('view');
+        const visible=[...document.querySelectorAll('#view, #view-next')].find(f=>!f.hidden&&f.getClientRects().length>0);
+        return visible===view && view.contentWindow?.__lt1525DocId===docId &&
+          view.contentWindow.__lt1525RefreshDone===true;
+      },installedDocId,{timeout:10000})
         .catch(error=>reportReloadTimeout(page,theme,'open-detail',error,frame));
       const after=await frame.evaluate(() => ({index:window.navigation?.currentEntry?.index,length:history.length,panel:history.state?.lt41TreePanel,pick:history.state?.lt41TreePick}));
       assert.equal(after.index ?? after.length,before.index ?? before.length,'같은 상세 재적재는 기록을 늘리지 않는다');
       assert.equal(after.panel,'detail','재적재 뒤 상세 기록 유지');
       assert.equal(after.pick,before.pick,'재적재 뒤 선택한 순간 유지');
       assert.equal(await frame.locator('#treeDetail[open]').count(),1,'재적재 뒤 상세 창 유지');
-      await frame.evaluate(()=>history.back());
-      await frame.waitForFunction(() => !document.querySelector('#treeDetail[open]') &&
-        history.state?.lt41TreePanel !== 'detail' &&
-        document.querySelectorAll('#cards [data-kind="moment"]').length===6,null,{timeout:10000});
+      await page.evaluate(() => {
+        const visible=[...document.querySelectorAll('#view, #view-next')].find(f=>!f.hidden&&f.getClientRects().length>0);
+        visible?.contentWindow?.history.back();
+      });
+      await page.waitForFunction(() => {
+        const view=document.getElementById('view'), doc=view?.contentDocument;
+        const visible=[...document.querySelectorAll('#view, #view-next')].find(f=>!f.hidden&&f.getClientRects().length>0);
+        return visible===view && !doc?.querySelector('#treeDetail[open]') &&
+          view.contentWindow?.history.state?.lt41TreePanel !== 'detail' &&
+          doc?.querySelectorAll('#cards [data-kind="moment"]').length===6;
+      },null,{timeout:10000});
+      frame=await page.$('#view').then(handle=>handle.contentFrame());
       // 주소의 ?open 값은 이미 소비됐다. 뒤로 간 뒤 데이터 재적재가 상세를 다시 열지 않는다.
       const closedIndex=await frame.evaluate(() => window.navigation?.currentEntry?.index ?? history.length);
-      await frame.evaluate(() => {window.__lt1525RefreshDone=false;window.__lt1525RefreshCalled=false;});
-      await page.evaluate(() => document.getElementById('view').contentWindow.postMessage(
-        {type:window.LT41_MSG.momentsSaved},location.origin));
-      await frame.waitForFunction(() => window.__lt1525RefreshDone===true,null,{timeout:10000})
+      const backDocId=await page.evaluate(() => {
+        const inner=document.getElementById('view').contentWindow;
+        inner.__lt1525RefreshDone=false;
+        inner.__lt1525RefreshCalled=false;
+        inner.postMessage({type:window.LT41_MSG.momentsSaved},location.origin);
+        return inner.__lt1525DocId;
+      });
+      await page.waitForFunction(docId => {
+        const view=document.getElementById('view');
+        const visible=[...document.querySelectorAll('#view, #view-next')].find(f=>!f.hidden&&f.getClientRects().length>0);
+        return visible===view && view.contentWindow?.__lt1525DocId===docId &&
+          view.contentWindow.__lt1525RefreshDone===true;
+      },backDocId,{timeout:10000})
         .catch(error=>reportReloadTimeout(page,theme,'after-back',error,frame));
       assert.equal(await frame.locator('#treeDetail[open]').count(),0,'뒤로 간 상세는 재적재에도 닫힌 상태');
       assert.equal(await frame.evaluate(() => window.navigation?.currentEntry?.index ?? history.length),
