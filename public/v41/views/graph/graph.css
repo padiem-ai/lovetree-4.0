@@ -142,6 +142,11 @@ html[data-lt-theme="garden"] .d-list button:hover{background:rgba(64,53,54,.07)}
 @media (max-width: 599px) {
   .g-frame { flex: 0 0 auto; }
   .g-stagewrap { flex: none; } /* 인라인 높이(격자+이름 두 줄)를 그대로 쓰게 — flex-basis 0%가 높이를 무너뜨린다 */
+  /* #1689: 머리줄이 두 줄이어도 빈 묶음 안내가 위로 걸치지 않게 안내가 있을 때만 자리 확보.
+     안내·제안 단추·발자취 점을 함께 내리므로 기존 문구와 그 사이 간격은 그대로 둔다. */
+  .g-stagewrap:has(.g-empty.g-empty-riding:not([hidden])) { margin-top: 48px; }
+  /* 자세히 보기 단추처럼 안내 단추도 글자가 한 글자만 다음 줄로 떨어지지 않게 둔다. */
+  .g-empty .g-empty-cta { white-space: nowrap; }
 }
 
 /* '같은 노래를 담은 다른 팬'(#627 3단계) — 허브 상세 판 안의 공개 순간 줄. 색은 --lt-* 토큰만. */
