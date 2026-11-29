@@ -102,7 +102,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel}){
    }
    input.value='';note.hidden=true;
    // 서버가 돌려 준 그 댓글을 그 자리에 더한다(POST 응답 {comment}) — 트리 댓글 묶음과는 섞이지 않는다.
-   if(answer.comment&&answer.comment.body!=null){commentRows=[...commentRows,answer.comment];paintComments(commentRows);state.comments=commentRows.length;paintToggle(box.hidden);}
+   if(answer.comment&&answer.comment.body!=null){commentRows=[...commentRows,answer.comment];paintComments(commentRows);state.comments=commentRows.length;paintToggle(!box.hidden);}
   };
   toggle.onclick=async()=>{
    const open=box.hidden;
