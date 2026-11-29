@@ -901,8 +901,10 @@ test('방문자 공용 화면: 1440·390 책·보드·지도, 옛 공유 주소,
             assert.equal(m.pickerVisible,false,'트리 고르기 화면이 없다');
             const baseline=ownerLayouts[width][view];
             assert.ok(Math.abs(m.header.height-baseline.header.height)<=2,'공용 머리줄 높이 오차 2px 이하: '+JSON.stringify({width,view,theme,visitor:m.header,owner:baseline.header}));
-            const ribbonHeight=await visiting.page.locator('#lt-visitor-caption').evaluate(el=>el.getBoundingClientRect().height);
-            assert.ok(Math.abs(m.stage.y-baseline.stage.y-ribbonHeight)<=2,'공용 화면 시작 위치 오차 2px 이하');
+            const ribbon=await visiting.page.locator('#lt-visitor-caption').evaluate(el=>{const r=el.getBoundingClientRect();return {y:r.y,height:r.height,position:getComputedStyle(el).position}});
+            assert.equal(ribbon.position,'fixed','방문자 설명은 무대 위에 고정된다');
+            assert.ok(Math.abs(m.stage.y-baseline.stage.y)<=2,'공용 화면은 머리줄 바로 아래에서 시작한다');
+            assert.ok(Math.abs(ribbon.y-m.stage.y)<=2,'방문자 설명은 무대 윗변을 덮는다');
             if(view==='book'){
               assert.ok(m.toolbar && baseline.toolbar,'책 도구 줄을 실제로 표시한다');
               assert.ok(Math.abs(m.toolbar.height-baseline.toolbar.height)<=2,'책 도구 줄 높이 오차 2px 이하');
@@ -1243,7 +1245,11 @@ test('#1259 방문자 책 첫 안내가 제목과 크게 보기 영상 조작부
      const t=document.querySelector('#lt-visitor-caption'),f=document.querySelector('#view'),d=f.contentDocument;
      const box=(e,dx=0,dy=0)=>{const r=e.getBoundingClientRect();return {left:r.left+dx,right:r.right+dx,top:r.top+dy,bottom:r.bottom+dy,width:r.width,height:r.height}};
      const shown=e=>!!e&&e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
-     const tr=shown(t)?box(t):null,fr=box(f);
+     const tr=shown(t)?box(t):null,outer=box(f),style=getComputedStyle(f);
+     const left=outer.left+f.clientLeft+parseFloat(style.paddingLeft);
+     const top=outer.top+f.clientTop+parseFloat(style.paddingTop);
+     const width=f.contentWindow.innerWidth,height=f.contentWindow.innerHeight;
+     const fr={left,top,width,height,right:left+width,bottom:top+height};
      const titles=[...d.querySelectorAll('.moment-title')].filter(shown).map(e=>box(e,fr.left,fr.top));
      const media=d.querySelector('.lt-lightbox-media');
      const mr=shown(media)?box(media,fr.left,fr.top):null;
