@@ -95,6 +95,51 @@ test('모르는 순간 필드는 지우고 모르는 설정은 보존한다', ()
 });
 
 for (const [name, domain] of [['서버', server], ['브라우저', screen]]) {
+  test('#1718 ' + name + ': 첫 화면 카드·보드 판은 미지원 설정 상한에 걸리지 않는다', () => {
+    const unknown = Object.fromEntries(Array.from({length: domain.MAX_UNKNOWN_PREFS + 5}, (_, index) => [`future-${index}`, index]));
+    const prefs = domain.normalizePrefs({ ...unknown, homeCards: 'mine', boardTheme: 'night' });
+    assert.equal(prefs.homeCards, 'mine');
+    assert.equal(prefs.boardTheme, 'night');
+    assert.equal(Object.keys(prefs).filter(key => key.startsWith('future-')).length, domain.MAX_UNKNOWN_PREFS);
+  });
+
+  test('#1718 ' + name + ': 첫 화면 카드·보드 판의 허용 값과 기본값을 같은 규칙으로 검사한다', () => {
+    assert.deepEqual(domain.HOME_CARD_MODES, ['example', 'popular', 'mine', 'mix']);
+    assert.deepEqual(domain.BOARD_THEMES, ['auto', 'night', 'paper']);
+    for (const homeCards of domain.HOME_CARD_MODES) {
+      for (const boardTheme of domain.BOARD_THEMES) {
+        const prefs = domain.normalizePrefs({ homeCards, boardTheme });
+        assert.equal(prefs.homeCards, homeCards);
+        assert.equal(prefs.boardTheme, boardTheme);
+      }
+    }
+    for (const invalid of ['invalid', '', null, false, 7, {}, []]) {
+      const prefs = domain.normalizePrefs({ homeCards: invalid, boardTheme: invalid });
+      assert.equal(prefs.homeCards, 'mix');
+      assert.equal(prefs.boardTheme, 'auto');
+    }
+  });
+
+  test('#1718 ' + name + ': 모르는 설정으로 저장된 계정 값은 읽을 때 정식 키로 이전되고 중복되지 않는다', () => {
+    const unknown = Object.fromEntries(Array.from({length: domain.MAX_UNKNOWN_PREFS + 5}, (_, index) => [`future-${index}`, index]));
+    const legacy = { version: 1, trees: [], prefs: { ...unknown, homeCards: 'popular', boardTheme: 'paper' } };
+    const read = domain.validateState(legacy);
+    assert.equal(read.prefs.homeCards, 'popular');
+    assert.equal(read.prefs.boardTheme, 'paper');
+    assert.equal(Object.keys(read.prefs).filter(key => key.startsWith('future-')).length, domain.MAX_UNKNOWN_PREFS);
+    assert.equal(Object.keys(read.prefs).filter(key => key === 'homeCards').length, 1);
+    assert.equal(Object.keys(read.prefs).filter(key => key === 'boardTheme').length, 1);
+    assert.deepEqual(domain.normalizePrefs(read.prefs), read.prefs);
+    assert.equal(legacy.prefs.homeCards, 'popular');
+    assert.equal(legacy.prefs.boardTheme, 'paper');
+  });
+
+  test('#1718 ' + name + ': 아직 저장하지 않은 두 설정은 #1696 기기값 이전을 위해 없어진 채로 읽는다', () => {
+    const prefs = domain.normalizePrefs({ dateStyle: 'long' });
+    assert.equal(Object.hasOwn(prefs, 'homeCards'), false);
+    assert.equal(Object.hasOwn(prefs, 'boardTheme'), false);
+  });
+
   test(name + '에서 모르는 설정은 개수·바이트·키 길이 상한 안에서만 보존한다', () => {
     const many = Object.fromEntries(Array.from({length: domain.MAX_UNKNOWN_PREFS + 5}, (_, index) => [`future-${index}`, index]));
     const longKey = 'x'.repeat(81);

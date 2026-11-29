@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addMoment, createTree, linkMoments, validateState } from '../src/domain.js';
+import { addMoment, createTree, linkMoments, validateState, MAX_UNKNOWN_PREFS } from '../src/domain.js';
 import { createApiHandler } from '../server/http.js';
 import { createWorkspaceService } from '../server/workspace-service.js';
 import { applySchema, createPool, createWorkspaceRepo } from '../server/db/postgres.js';
@@ -73,6 +73,43 @@ test('schema is repeatable and the first save lands on revision 1', { skip }, as
     const loaded = await read(handle);
     assert.deepEqual(loaded.body.state, validateState(state));
     assert.match(loaded.body.savedAt, /^\d{4}-\d{2}-\d{2}T/);
+  });
+});
+
+test('#1718 PostgreSQL 저장·읽기는 옛 계정 설정을 이전하고 허용 값 밖을 기본값으로 저장한다', { skip }, async () => {
+  await withRepo(async repo => {
+    const subject = `usr_prefs_${suffix()}`;
+    const handle = buildHandle(repo, subject);
+    const principal = { productId: PRODUCT, subjectId: subject };
+    const unknown = Object.fromEntries(Array.from({length: MAX_UNKNOWN_PREFS + 5}, (_, index) => [`future-${index}`, index]));
+    const legacyPrefs = { ...unknown, homeCards: 'popular', boardTheme: 'paper' };
+    await repo.commit({ ...principal, doc: { version: 1, trees: [], prefs: legacyPrefs }, expectedRevision: 0, clientKey: `ck-legacy-${suffix()}`, requestHash: '0'.repeat(64) });
+
+    const first = await read(handle);
+    assert.equal(first.status, 200);
+    assert.equal(first.body.state.prefs.homeCards, 'popular');
+    assert.equal(first.body.state.prefs.boardTheme, 'paper');
+    assert.equal(Object.keys(first.body.state.prefs).filter(key => key.startsWith('future-')).length, MAX_UNKNOWN_PREFS);
+    assert.deepEqual((await repo.load(principal)).doc.prefs, legacyPrefs, 'GET은 저장 원본을 다시 쓰지 않는다');
+
+    const invalid = await put(handle, { state: { ...first.body.state, prefs: { ...first.body.state.prefs, homeCards: 'invalid', boardTheme: 'invalid' } }, expectedRevision: first.body.revision, clientKey: `ck-invalid-${suffix()}` });
+    assert.equal(invalid.status, 200);
+    const invalidRead = await read(handle);
+    assert.equal(invalidRead.body.state.prefs.homeCards, 'mix');
+    assert.equal(invalidRead.body.state.prefs.boardTheme, 'auto');
+    const invalidStored = (await repo.load(principal)).doc.prefs;
+    assert.equal(invalidStored.homeCards, 'mix');
+    assert.equal(invalidStored.boardTheme, 'auto');
+    assert.equal(Object.keys(invalidStored).filter(key => key.startsWith('future-')).length, MAX_UNKNOWN_PREFS);
+
+    const valid = await put(handle, { state: { ...invalidRead.body.state, prefs: { ...invalidRead.body.state.prefs, homeCards: 'mine', boardTheme: 'night' } }, expectedRevision: invalidRead.body.revision, clientKey: `ck-valid-${suffix()}` });
+    assert.equal(valid.status, 200);
+    const validRead = await read(handle);
+    assert.equal(validRead.body.state.prefs.homeCards, 'mine');
+    assert.equal(validRead.body.state.prefs.boardTheme, 'night');
+    const validStored = (await repo.load(principal)).doc.prefs;
+    assert.equal(validStored.homeCards, 'mine');
+    assert.equal(validStored.boardTheme, 'night');
   });
 });
 
