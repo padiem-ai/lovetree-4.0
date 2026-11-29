@@ -6,6 +6,7 @@ import {parseTag,tagKey} from './tags.mjs';
 import {youtubeStageThumbUrl} from './youtube-id.mjs';
 import {isGrayThumbnail,fallbackCardMarkup} from './thumb-fallback.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from './share-link.mjs';
+import {closeDialog} from './dialog-host.mjs';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
 const SVG_NS='http://www.w3.org/2000/svg';
 // 나무 모양 선 아이콘 — 다른 단추와 같은 currentColor·같은 선 굵기(#1025 2단계).
@@ -77,7 +78,7 @@ export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,a
 let soundButton=null;
  const toolbar=el('div','moments-toolbar');toolbar.setAttribute('role','group');toolbar.setAttribute('aria-label','순간 영상 도구');
  const infoButton=el('button','moments-info-button','ⓘ 정보');infoButton.type='button';infoButton.setAttribute('aria-label','순간 정보 열기');infoButton.setAttribute('aria-expanded','false');
- const closeButton=el('button','moments-close-button','×');closeButton.type='button';closeButton.setAttribute('aria-label','둘러보기 닫기');closeButton.onclick=()=>panel.closest?.('dialog')?.close();
+ const closeButton=el('button','moments-close-button','×');closeButton.type='button';closeButton.setAttribute('aria-label','둘러보기 닫기');closeButton.onclick=()=>{const dialog=panel.closest?.('dialog');if(dialog)closeDialog(dialog);};
  toolbar.append(infoButton,closeButton);
  overlay.append(treeLine,titleLine,tagLine,noteLine);
  const progress=el('div','moments-progress');const progressFill=el('span','moments-progress-fill');

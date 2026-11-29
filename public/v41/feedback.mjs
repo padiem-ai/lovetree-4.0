@@ -2,6 +2,8 @@
 // 자동 정보(지금 화면·화면 크기·테마·앱 버전·로그인 여부·내 트리 id)는 보내기 전에 보이고 끌 수 있다.
 // 화면 그림 첨부는 2차로 미룬다.
 
+import {openDialog} from './dialog-host.mjs';
+
 export const FEEDBACK_CATEGORIES = Object.freeze([
   {value: 'bug', label: '이상해요'},
   {value: 'inconvenient', label: '불편해요'},
@@ -91,7 +93,7 @@ export function createFeedbackDialog({$, notify, getContext, show, openMyPosts, 
 
   function open() {
     reset();
-    if (typeof show === 'function') show(); else dialog.showModal();
+    if (typeof show === 'function') show(); else openDialog(dialog);
     body?.focus();
   }
 

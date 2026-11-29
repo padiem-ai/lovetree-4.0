@@ -20,6 +20,7 @@ import { displayTreeTitle } from '../tree-name.mjs';
 // 담을 자리(가장 최근 순간 다음)와 제목 기다림 상한도 기존 값을 그대로 쓴다.
 import { latestMomentId } from '../domain.mjs';
 import { INTAKE_TITLE_WAIT_MS } from '../quick-intake.mjs';
+import {openDialog} from '../dialog-host.mjs';
 
 export const BOOKMARK_PANEL_ID = 'bookmark-import-panel';
 
@@ -522,7 +523,7 @@ export function createBookmarkImport(deps = {}) {
     await ensureStyle();
     if (!dialog.open) {
       opener = doc.activeElement || null;
-      dialog.showModal();
+      openDialog(dialog);
       deps.onModalShown?.();
     }
     // 마친 화면에서 닫았다가 다시 열면: 남은 영상이 있으면 미리보기로, 없으면 처음으로.

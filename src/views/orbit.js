@@ -145,7 +145,7 @@ extraCSS+=`.home-count[data-reserve][hidden]{display:block;visibility:hidden;min
  :host(.home-stage) .center .eyebrow{font-size:12px}
 }
 :host([data-lt-theme=garden]) .center .eyebrow{color:var(--lt-ink)}`;
-export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSelect=()=>{},recordNote=null,examples=[],onOpen=null,empty=false,titleDisplay='both',momentList=null,dateStyle='dot',prefs=null,initialPicking=false,initialNotice=null,homePin=null,loggedIn,homeTitlePending=false,homeTitleHint=false}) {
+export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSelect=()=>{},recordNote=null,examples=[],onOpen=null,empty=false,titleDisplay='both',momentList=null,dateStyle='dot',prefs=null,initialPicking=false,initialNotice=null,homePin=null,homeHistory=null,loggedIn,homeTitlePending=false,homeTitleHint=false}) {
  performance.mark('m0');
  const example=context.readOnly;
  const {root:shadow, signal, track, dispose}=createView(host);
@@ -366,11 +366,11 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
  let lastInputWasKeyboard=false;
  shadow.addEventListener('keydown',()=>{lastInputWasKeyboard=true;},{capture:true,signal});
  shadow.addEventListener('pointerdown',()=>{lastInputWasKeyboard=false;},{capture:true,signal});
- const openDialogCentered=(d)=>{d.dataset.ltOpenedBy=lastInputWasKeyboard?'keyboard':'mouse';d.showModal();d.dataset.ltHomeKind=d.querySelector('.index-list')?'index':'detail';globalThis.LTHomeHistory?.open(d.dataset.ltHomeKind,()=>d.close());};
+ const openDialogCentered=(d)=>{d.dataset.ltOpenedBy=lastInputWasKeyboard?'keyboard':'mouse';d.showModal();d.dataset.ltHomeKind=d.querySelector('.index-list')?'index':'detail';homeHistory?.open(d.dataset.ltHomeKind,()=>d.close());};
  function stepDetail(dir){const order=listRows();const at=order.findIndex(x=>x.key===detailMoment?.key);const next=order[at+dir];if(!next)return;renderDetail(next);dialog.querySelector(dir<0?'[data-do=prev]':'[data-do=next]')?.focus();}
  function focus(c){if(!c)return;if(!c.example){onSelect(c.id);rememberCard(c);}if(!dialog.open)opener=shadow.activeElement;renderDetail(c);}
  function renderDetail(c){
-  if(dialog.open&&dialog.dataset.ltHomeKind==='index'){dialog.dataset.ltHomeKind='detail';const scrollTop=dialog.scrollTop,previousOpener=opener;globalThis.LTHomeHistory?.open('detail',()=>{index();dialog.dataset.ltHomeKind='index';opener=previousOpener;dialog.scrollTop=scrollTop;requestAnimationFrame(()=>{if(dialog.open&&dialog.dataset.ltHomeKind==='index')dialog.scrollTop=scrollTop})});}
+  if(dialog.open&&dialog.dataset.ltHomeKind==='index'){dialog.dataset.ltHomeKind='detail';const scrollTop=dialog.scrollTop,previousOpener=opener;homeHistory?.open('detail',()=>{index();dialog.dataset.ltHomeKind='index';opener=previousOpener;dialog.scrollTop=scrollTop;requestAnimationFrame(()=>{if(dialog.open&&dialog.dataset.ltHomeKind==='index')dialog.scrollTop=scrollTop})});}
   detailMoment=c;
   const children=c.example?[all.find(x=>x.id===c.next),all.find(x=>x.id===c.branch)].filter(Boolean):demo?[all.find(x=>x.id===c.next),all.find(x=>x.id===c.branch)].filter(Boolean):poolFor(c).filter(x=>x.treeId===c.treeId&&x.parentId===c.id);
   const link = mediaLinkView(c.url);
