@@ -220,6 +220,7 @@ function finishAll() {
 
 function closePlayback() {
   if (!open) return;
+  closeBookHistory('playback');
   open = false;
   token += 1;
   showPlayerRetry(false);
@@ -233,7 +234,7 @@ function closePlayback() {
   overlay.setAttribute('inert', '');
   document.documentElement.removeAttribute('data-playback-open');
   hideDone();
-  playAllBtn.focus?.({preventScroll: true});
+  if (document.documentElement.dataset.ltA11y !== 'on') playAllBtn.focus?.({preventScroll: true});
 }
 
 function onStateChange(event) {
@@ -279,6 +280,7 @@ async function openPlayback() {
     return;
   }
   if (open) return;
+  recordBookOpen('playback');
   open = true;
   token += 1;
   const myToken = token;
@@ -334,7 +336,7 @@ async function connectPlayer(myToken) {
     $('#pbToggle').disabled = false;
     clearInterval(tickTimer);
     tickTimer = setInterval(tick, 200);
-    $('#pbClose').focus();
+    if (document.documentElement.dataset.ltA11y !== 'on') $('#pbClose').focus();
   } catch {
     if (open && myToken === token) {
       player = null;
@@ -416,6 +418,7 @@ function wire() {
   playAllBtn.addEventListener('click', () => { void openPlayback(); });
   $('#pbClose').addEventListener('click', closePlayback);
   $('#pbCloseBottom').addEventListener('click', closePlayback);
+  overlay.addEventListener('click', event => { if (event.target === overlay) closePlayback(); });
   /* #1712 후속: 재생기는 바깥 iframe이라 초점이 가도 :focus·:focus-visible이 맞지 않는다(실측).
      초점이 재생기 iframe으로 들어가고 나가는 것은 overlay의 focusin·focusout 위임으로 받는다 —
      iframe은 resetPlayerHost에서 다시 만들어지므로 요소에 직접 달지 않고, 리스너는 모듈 초기화 때 한 번만 단다. */
@@ -470,7 +473,7 @@ function wire() {
   $('#pbToggle').addEventListener('click', togglePlay);
   $('#pbRestart').addEventListener('click', restart);
   document.addEventListener('keydown', (event) => {
-    if (!open) return;
+    if (!open || document.querySelector('.lt-lightbox')) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closePlayback(); return; }
     if (['ArrowLeft', 'ArrowRight', ' ', 'Spacebar'].includes(event.key)) {
       event.preventDefault();
@@ -483,6 +486,7 @@ function wire() {
   addEventListener('pagehide', () => { try { player?.destroy?.(); } catch {} }, {once: true});
   if (window.__TRACK59__) {
     window.__TRACK59__.openPlayback = openPlayback;
+    window.__TRACK59__.closePlayback = closePlayback;
     window.__TRACK59__.playbackItems = () => items.map((item) => ({...item}));
   }
 }
