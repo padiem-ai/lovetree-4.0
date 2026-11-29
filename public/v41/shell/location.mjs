@@ -5,6 +5,7 @@ import {ownerSelectionRoute,accountPosition,rememberAccountPosition,resolveAccou
 import {journeyRouteDecision} from '../first-journey.mjs';
 import {screenForView,viewForFile} from './navigation.mjs';
 import {MSG} from '../frame-messages.mjs';
+import {isCurrentViewMessage} from './view-ready.mjs';
 import {isVisitMode,setVisitMode} from '../visit-mode.mjs';
 
 export function createLocation(deps) {
@@ -184,7 +185,8 @@ export function createLocation(deps) {
 
   addEventListener('message', event => {
     if (event.origin !== location.origin || event.data?.type !== MSG.boardPanel) return;
-    if (event.source !== $('view')?.contentWindow && event.source !== $('view-next')?.contentWindow) return;
+    const frame = [$('view'), $('view-next')].find(item => item && item.contentWindow === event.source);
+    if (!frame || !isCurrentViewMessage(frame, event.data.transitionToken)) return;
     pushBoardPanel(event.data.state);
   });
   addEventListener('popstate', applyBrowserLocation);

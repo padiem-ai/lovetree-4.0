@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 // #231 1-B②: 화면 전환은 셸 글자 대신 함수를 직접 불러 결과를 본다(DOM은 최소 가짜 객체).
 import { createScreens } from '../public/v41/shell/screens.mjs';
 import { sameScreenUrl } from '../public/v41/shell/navigation.mjs';
-import { observeNavigation } from '../public/v41/shell/view-ready.mjs';
+import { observeNavigation, isCurrentViewMessage } from '../public/v41/shell/view-ready.mjs';
 
 test('show()는 화면 파일 이름을 받아 그 화면의 iframe 경로로 넘긴다', () => {
   const replaced = [];
@@ -285,6 +285,19 @@ test('주소가 .html 없이 되돌려진 문서도 첫 그림 준비 표를 받
   const other = { URL: 'https://lovetree-4-0.pages.dev/v41/views/track59-sketchbook?tree=t2', defaultView: {} };
   frame.contentDocument = other;
   assert.equal(frame.lt41ReadyTicket(other, 'doc-2', 'book'), undefined, '다른 트리의 문서에는 표를 주지 않는다');
+});
+
+test('주소가 .html 없이 되돌려진 책·보드 문서의 상태 메시지를 현재 화면의 것으로 받아들인다', () => {
+  const files = { book: 'track59-sketchbook', board: 'track58-pinboard' };
+  for (const view of ['book', 'board']) {
+    const opened = `https://lovetree-4-0.pages.dev/v41/views/${files[view]}.html?tree=t1`;
+    const frame = { id: 'view', hidden: false, ownerDocument: { defaultView: { location: { hash: '#' + view }, addEventListener() {}, LT41: {} } }, contentDocument: { URL: 'about:blank' } };
+    observeNavigation(frame, opened, view);
+    frame.contentDocument = { URL: opened.replace('.html', ''), defaultView: {} };
+    assert.equal(isCurrentViewMessage(frame, undefined), true, view + ': 되돌려진 주소의 문서가 보내는 선택·이동 메시지를 버리지 않는다');
+    frame.contentDocument = { URL: `https://lovetree-4-0.pages.dev/v41/views/${files[view]}?tree=t2`, defaultView: {} };
+    assert.equal(isCurrentViewMessage(frame, undefined), false, view + ': 다른 트리의 옛 문서가 보내는 메시지는 여전히 버린다');
+  }
 });
 
 test('공유 방문의 첫 진입은 주소가 .html 없이 되돌려져도 불러온 뒤 로딩 안내를 숨긴다', () => {
