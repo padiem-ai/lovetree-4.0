@@ -44,3 +44,31 @@ test('공유 목록 이어 받기 주소는 커서만 인코딩하고 첫 호출
   await api.list('cursor+=/');
   assert.deepEqual(urls,['/api/shares','/api/shares?cursor=cursor%2B%3D%2F']);
 });
+
+test('방문 중 담기 전용 POST만 서버로 보낸다',async t=>{
+ setVisitMode(true);t.after(()=>setVisitMode(false));
+ const calls=[];
+ const api=createShareApi({fetchImpl:async(path,init)=>{calls.push([path,init]);return Response.json({treeId:'mine',revision:2});}});
+ const shareId='s'.repeat(24), input={treeId:'mine',expectedSubject:'reader',expectedRevision:1};
+ assert.equal((await api.saveVisitMoment(shareId,'moment-a',input,'first-save')).status,200);
+ assert.equal((await api.create({})).code,'visit_read_only');
+ assert.equal((await api.saveVisitMoment(shareId,'../workspace',input,'bad')).code,'visit_read_only');
+ assert.equal(calls.length,1);
+ const [path,init]=calls[0];
+ assert.equal(path,'/api/visits/'+shareId+'/moments/moment-a/save');
+ assert.equal(init.method,'POST');assert.equal(init.credentials,'same-origin');
+ assert.equal(init.headers['idempotency-key'],'first-save');assert.deepEqual(JSON.parse(init.body),input);
+});
+
+test('담은 순간의 출처는 지금도 읽히는 순간에만 연결한다',async()=>{
+ const source={shareId:'s'.repeat(24),momentId:'first'};
+ let response=Response.json({tree:{moments:[{id:'first'}]}});
+ const api=createShareApi({fetchImpl:async()=>response});
+ assert.deepEqual(await api.resolveVisitSource(source),{state:'available',href:'#visit/'+source.shareId+'/tree',momentId:'first'});
+ response=Response.json({tree:{moments:[]}});
+ assert.equal((await api.resolveVisitSource(source)).state,'unavailable');
+ for(const code of [403,404,410,422,429,503]){
+   response=Response.json({error:{}},{status:code});
+   assert.deepEqual(await api.resolveVisitSource(source),{state:[429,503].includes(code)?'retry':'unavailable',status:code});
+ }
+});

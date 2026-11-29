@@ -403,6 +403,7 @@ function rememberBoardState() {
       ...(history.state || {}),
       lt58Board: true,
       lt58MomentId: selected,
+      lt41BoardDetail: $("#detail").classList.contains('open'),
       lt58View: { ...view },
       lt58Scroll: { left: viewport.scrollLeft, top: viewport.scrollTop }
     }, '');
@@ -430,8 +431,17 @@ function pushBoardPanel(name) {
     history.pushState(state, '');
   } catch {}
 }
+// #1298: 닫기 단추로 소비한 덮개 방문기록은 하나만 뒤로 이동한다.
+function dismissBoardPanelHistory(panel) {
+  if (restoringBoardPanel) return;
+  const host = window.parent !== window && window.parent?.LT41_FRAME_MESSAGES ? window.parent : window;
+  try {
+    if (host.history?.state?.lt58Board && host.history.state.lt58Panel === panel) host.history.back();
+  } catch {}
+}
 function restoreBoardState(state) {
   if (!state?.lt58Board) return;
+  const wasCinema = cinemaV11.active;
   restoringBoardPanel = true;
   if (cinemaV11.active) endCinemaV11(false);
   LTMedia.closeLightbox();
@@ -458,6 +468,8 @@ function restoreBoardState(state) {
       setCinemaPosition(state.lt58CinemaIndex || 0, 0);
     }
     restoringBoardPanel = false;
+    // #1365: 주소·화면 복원이 끝난 뒤 대화상자 초점 복귀를 알린다.
+    document.dispatchEvent(new CustomEvent('lt:board-panel-restored', { detail: { wasCinema } }));
   });
 }
 addEventListener('popstate', () => {
