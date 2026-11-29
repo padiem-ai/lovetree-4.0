@@ -18,7 +18,6 @@ let open = false;
 let advancing = false;
 let tickTimer = 0;
 let statusTimer = 0;
-let playerFocusTimer = 0;
 let skippedCount = 0;
 let playerApiFailed = false;
 
@@ -228,7 +227,6 @@ function closePlayback() {
   paintSkippedCount();
   clearInterval(tickTimer);
   clearTimeout(statusTimer);
-  clearInterval(playerFocusTimer);
   $('.playback-stage')?.classList.remove('player-focus');
   try { player?.pauseVideo?.(); } catch {}
   overlay.classList.remove('open');
@@ -292,13 +290,6 @@ async function openPlayback() {
   overlay.classList.add('open');
   overlay.removeAttribute('inert');
   document.documentElement.setAttribute('data-playback-open', '1');
-  // #1712 후속: 재생기는 바깥 iframe이라 초점이 가도 :focus 유사 클래스가 맞지 않는다 —
-  // 활성 요소가 재생기면 무대에 표시를 붙여 단추와 같은 초점 테두리가 보이게 한다.
-  const stage1712 = $('.playback-stage');
-  playerFocusTimer = setInterval(() => {
-    const on = document.activeElement && document.activeElement.id === 'pbPlayer';
-    stage1712?.classList.toggle('player-focus', !!on);
-  }, 200);
   renderChips();
   renderCurrent();
   resetPlayerHost();
@@ -425,6 +416,18 @@ function wire() {
   playAllBtn.addEventListener('click', () => { void openPlayback(); });
   $('#pbClose').addEventListener('click', closePlayback);
   $('#pbCloseBottom').addEventListener('click', closePlayback);
+  /* #1712 후속: 재생기는 바깥 iframe이라 초점이 가도 :focus·:focus-visible이 맞지 않는다(실측).
+     초점이 재생기 iframe으로 들어가고 나가는 것은 overlay의 focusin·focusout 위임으로 받는다 —
+     iframe은 resetPlayerHost에서 다시 만들어지므로 요소에 직접 달지 않고, 리스너는 모듈 초기화 때 한 번만 단다. */
+  const stage1712 = $('.playback-stage');
+  const paintPlayerFocus = (target) => {
+    stage1712?.classList.toggle('player-focus', open && !!target && target.id === 'pbPlayer');
+  };
+  overlay.addEventListener('focusin', (event) => paintPlayerFocus(event.target));
+  overlay.addEventListener('focusout', () => {
+    // focusout 시점에는 다음 초점이 아직 정해지지 않았다 — 한 박자 뒤 활성 요소로 다시 판정한다.
+    setTimeout(() => paintPlayerFocus(document.activeElement), 0);
+  });
   $('#pbRetry').addEventListener('click', () => {
     if (!open || !playerApiFailed) return;
     $('#pbRetry').disabled = true;

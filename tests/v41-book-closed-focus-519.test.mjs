@@ -298,3 +298,73 @@ test('#1712 후속 재생기 영역과 상세 판의 원본 링크도 단추와 
     server.close();
   }
 });
+
+// #1712 후속: 재생 창 열고 닫기를 반복해도 재생기 초점 표시가 쌓이지 않는다(1440·밤).
+// 감시는 overlay 위임 리스너 한 벌(모듈 초기화 때 한 번)이므로, 반복해도 표시가 정확히
+// 켜졌다 꺼져야 하고 닫힌 뒤에는 표시가 남지 않는다.
+test('#1712 후속: 재생 창 열고 닫기를 반복해도 재생기 초점 표시가 쌓이지 않는다 (1440·밤)', { skip: REQUIRE ? false : skip, timeout: 150000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 초점 시험 건너뜀이 실패다 — ${skip}`);
+  const server = await serve(ROOT);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, 'night');
+    let tree = createTree({ subject: '초점 점검', title: '첫 장', date: '2026-11-25', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, '2026-11-25T00:00:00Z');
+    tree.title = '초점 책';
+    for (let j = 1; j < 5; j++) tree = addMoment(tree, { subject: '초점 점검', title: `두 번째 ${j}`, date: '2026-11-26', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, tree.moments[0].id, `2026-11-26T00:00:0${j}Z`);
+    await ctx.route('**/i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"></svg>' }));
+    await ctx.route('**/api/**', (r) => {
+      if (/\/api\/workspace/.test(r.request().url())) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree], prefs: { theme: 'night' } }, subject: 'focus-1712', writeSubjectBound: true }) });
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [] }) });
+    });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e.message || e)));
+    await page.goto(`${base}/v41/?account=1#my/book`, { waitUntil: 'load' });
+    let frame = null;
+    for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find((f) => /track59-sketchbook/.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+    assert.ok(frame, '책 프레임이 열리지 않음');
+    await page.waitForTimeout(1800);
+    const stageMarked = () => frame.evaluate(() => { const s = document.querySelector('.playback-stage'); return { marked: s ? s.classList.contains('player-focus') : null, open: !!document.getElementById('playback')?.classList.contains('open') }; });
+    for (const cycle of [1, 2]) {
+      const clicked = await frame.evaluate(() => { const b = document.getElementById('playAllBtn'); if (b && !b.hidden) { b.click(); return true; } return false; });
+      assert.ok(clicked, `반복 ${cycle}: 이어 보기 단추를 찾지 못함`);
+      await frame.waitForFunction(() => document.getElementById('playback').classList.contains('open'), null, { timeout: 8000 });
+      await page.waitForTimeout(400);
+      let st = await stageMarked();
+      assert.equal(st.marked, false, `반복 ${cycle}: 재생기에 초점을 주기 전에 표시가 켜져 있으면 안 됨`);
+      let player = false;
+      for (let i = 0; i < 14; i++) {
+        await page.keyboard.press('Tab');
+        await page.waitForTimeout(200);
+        if (await frame.evaluate(() => document.activeElement && document.activeElement.id === 'pbPlayer')) { player = true; break; }
+        if (!(await frame.evaluate(() => !!document.activeElement.closest('#playback')))) break;
+      }
+      assert.ok(player, `반복 ${cycle}: 재생기 영역으로 Tab이 가지 못함`);
+      await page.waitForTimeout(300);
+      st = await stageMarked();
+      assert.equal(st.marked, true, `반복 ${cycle}: 재생기에 초점이 있으면 표시가 켜져야 함`);
+      await frame.evaluate(() => document.getElementById('pbClose').click());
+      await frame.waitForFunction(() => !document.getElementById('playback').classList.contains('open'), null, { timeout: 5000 });
+      await page.waitForTimeout(200);
+      st = await stageMarked();
+      assert.equal(st.marked, false, `반복 ${cycle}: 닫은 뒤에도 표시가 남아 있음`);
+    }
+    // 닫지 않고 이어 보기를 다시 불러도(조기 반환) 닫으면 표시가 정리된다.
+    await frame.evaluate(() => { const b = document.getElementById('playAllBtn'); if (b && !b.hidden) b.click(); });
+    await frame.waitForFunction(() => document.getElementById('playback').classList.contains('open'), null, { timeout: 8000 });
+    await frame.evaluate(() => { if (typeof __TRACK59__?.openPlayback === 'function') void __TRACK59__.openPlayback(); });
+    await page.waitForTimeout(300);
+    await frame.evaluate(() => document.getElementById('pbClose').click());
+    await frame.waitForFunction(() => !document.getElementById('playback').classList.contains('open'), null, { timeout: 5000 });
+    await page.waitForTimeout(200);
+    assert.equal((await stageMarked()).marked, false, '이어 보기를 닫기 없이 다시 불러 닫은 뒤에도 표시가 남아 있음');
+    assert.deepEqual(errors, [], `화면 오류 ${errors.join(' | ')}`);
+    await ctx.close();
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    server.close();
+  }
+});
