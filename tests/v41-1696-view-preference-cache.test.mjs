@@ -71,3 +71,9 @@ test('#1696 로그아웃은 예전처럼 기기 값을 읽고 바꾸며 계정 A
  writeViewPreference(guest,s,'boardTheme','night');
  assert.equal(s.getItem('lt41.boardTheme'),'night');
 });
+
+test('#1696 구계정에 기기 선택이 없으면 기본값을 불필요하게 새로 저장하지 않는다',()=>{
+ const s=store();
+ assert.deepEqual(legacyViewPreferences({dateStyle:'dot',homeMoment:{mode:'last'}},s),{},
+   '저장한 선택이 없는 계정은 불필요한 setPrefs·화면 다시 그리기를 하지 않는다');
+});

@@ -73,7 +73,13 @@ export function mirrorAccountViewPreferences(storage,prefs){
 export function legacyViewPreferences(prefs,storage){
   const patch={};
   if(!prefs||typeof prefs!=='object')return patch;
-  for(const name of ['homeCards','boardTheme'])
-    if(!Object.hasOwn(prefs,name))patch[name]=readViewCache(storage,name,{owned:true});
+  for(const name of ['homeCards','boardTheme']){
+    if(Object.hasOwn(prefs,name))continue;
+    // 기기에 명시된 선택만 계정으로 옮긴다. 기본값을 새 저장하면 첫 화면이 불필요하게 다시 그려진다.
+    let saved=null;
+    try{saved=storage?.getItem?.(keys[name]);}catch{}
+    if(name==='homeCards'&&cardModes.has(saved))patch[name]=saved;
+    if(name==='boardTheme'&&plates.has(saved))patch[name]=saved;
+  }
   return patch;
 }

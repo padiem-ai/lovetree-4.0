@@ -614,7 +614,7 @@ addEventListener('message',event=>{
   // #1109: 배경 상태 반영은 다시 띄우지 않고 지금 화면의 숫자·최근 순간만 고친다.
   else if(type===MSG.treesSaved&&isShellMessage(event)){refreshCountsFromParent();}
   else if(type===MSG.homeCards){location.reload();}
-  else if(type===MSG.homeMomentSet){setHomeMoment(event.data.value,{notifyParent:false});}
+  else if(type===MSG.homeMomentSet){setHomeMoment(event.data.value);}
 
  // #481: 제목 보기도 궤도가 그릴 때 값을 박아 두므로(orbit의 titleMode) 바뀌면 다시 떠야 한다.
  // 날짜 표기와 같은 판정 — 지금 그린 값과 다르고, 기기 미러가 이미 그 값일 때만(다시 뜨면 새 값으로 그려진다).

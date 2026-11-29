@@ -481,6 +481,8 @@ window.addEventListener('message',e=>{
  if(e.data?.type===MSG.homeMoment){
   // #1696: 계정이 있으면 먼저 계정에 쓰고 기기 캐시는 그 값을 비춘다.
   const value=normalizeHomeMoment(e.data.value);
+  // 같은 선택을 셸 → 첫 화면 → 셸로 다시 받았을 때 저장하지 않는다(화면 메시지는 유지).
+  if(JSON.stringify(value)===JSON.stringify(readViewPreference(deps.member,localStorage,'homeMoment')))return;
   try{writeViewPreference(deps.member,localStorage,'homeMoment',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=deps.member.state().prefs;}catch{}
  }
  if(e.data?.type===MSG.boardTheme){
