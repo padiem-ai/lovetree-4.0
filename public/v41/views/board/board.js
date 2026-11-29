@@ -23,6 +23,7 @@ const colors = {
 // 원본 보드 테마(body[data-theme], 고급 도구의 진주빛·코르크·…)와는 따로다. 기본은 종이.
 // #853: 저장한 값이 없으면 사용자 테마를 따른다 — 밤 테마면 밤 판, 정원(낮)이면 종이 판.
 function readBoardTheme() {
+  if (LTDEMO.visitReadOnly) return LT41_THEME_REGISTRY.tone(parent.document.documentElement.getAttribute('data-lt-theme')) === 'light' ? 'paper' : 'night';
   try {
     const a = document.documentElement.getAttribute('data-lt-board-theme');
     if (a === 'night' || a === 'paper') return a;
@@ -70,6 +71,7 @@ addEventListener('message', e => {
 // 테마 따라가기(기본)·종이·밤 — '테마 따라가기'는 저장값이 없는 상태(#853)로, 앱 테마를 따른다.
 // 고른 값은 셸이 한 곳에서 저장한다(localStorage lt41.boardTheme) — 보드는 요청만 넘긴다.
 function boardBgChoice() {
+  if (LTDEMO.visitReadOnly) return 'auto';
   try {
     const s = localStorage.getItem('lt41.boardTheme');
     return s === 'paper' || s === 'night' ? s : 'auto';
@@ -204,6 +206,7 @@ function boardModeKey() {
   return id ? BOARD_MODE_KEY + ':' + id : BOARD_MODE_KEY;
 }
 function readBoardMode() {
+  if (LTDEMO.visitReadOnly) return 'date';
   try {
     return localStorage.getItem(boardModeKey()) === 'mine' ? 'mine' : 'date';
   } catch {
@@ -211,6 +214,7 @@ function readBoardMode() {
   }
 }
 function writeBoardMode(mode) {
+  if (LTDEMO.visitReadOnly) return;
   try {
     localStorage.setItem(boardModeKey(), mode);
   } catch {
@@ -976,6 +980,7 @@ function boardTreeId() {
   }
 }
 function readBoardView() {
+  if (LTDEMO.visitReadOnly) return null;
   let id = boardTreeId();
   if (!id) return null;
   try {
@@ -985,6 +990,7 @@ function readBoardView() {
   }
 }
 function writeBoardView(v) {
+  if (LTDEMO.visitReadOnly) return;
   let id = boardTreeId();
   if (!id) return;
   try {

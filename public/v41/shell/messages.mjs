@@ -14,6 +14,7 @@ import {report} from '../report.mjs';
 import {askAppConfirm} from '../confirm.mjs';
 import {closeDialog} from '../dialog-host.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from '../share-link.mjs';
+import {visitSelectionRoute} from '../selection-location.mjs';
 
 // 261118 대표 지적 2차 5: 서재 화면이 알려 준 '마지막에 본 트리'(가운데 책의 트리).
 // 서재 화면에서 콕·보드·지도 탭을 누르면 이 트리로 열린다(shell.mjs의 data-view 눌림에서 쓴다).
@@ -133,8 +134,18 @@ export function createMessages(deps) {
         getMember().apply('cacheMediaMetadata', {url: data.url, mediaMetadata: data.mediaMetadata}, {treeId: tree.id, momentId: moment.id});
       } catch (error) { report(error, '미디어 정보 저장'); }
     }
-    if (data?.type === MSG.shelfTree && getModel()?.trees?.some(t => t.id === data.treeId)) { shelfTreeId = data.treeId; return; }
+    const visit = window.LT41?.visitReadOnly === true ? window.LT41 : null;
+    if (data?.type === MSG.shelfTree && getModel()?.trees?.some(t => t.id === data.treeId)) {
+      if (!visit) shelfTreeId = data.treeId;
+      return;
+    }
     if (data?.type === MSG.navigate) {
+      if (visit && data.visitShareId) {
+        const item = visit.visitShelf?.find(tree => tree.shareId === data.visitShareId);
+        if (item && getCurrent() === 'track32-bookshelf.html') location.hash = visitSelectionRoute(item.shareId, item.openView);
+        return;
+      }
+      if (visit && data.view === 'track32-bookshelf.html') { show(data.view); return; }
       if (data.view === 'track32-bookshelf.html' && !getMember()?.snapshot().owned) { openLoginStart('shelf'); return; }
       // 첫 화면 숫자판 오른쪽 둘 줄: 서재 전체 / 공개만(#1446). 화면이 읽기 전에 값을 먼저 둔다.
       if (data.view === 'track32-bookshelf.html') {

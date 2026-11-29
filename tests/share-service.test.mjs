@@ -501,6 +501,32 @@ test('#1443 anonymous public GET and non-public write permissions remain separat
  assert.equal(authCalls,1);
 });
 
+test('visit requests share a quota across addresses',async()=>{
+ const at=Date.parse(CLOCK);
+ const {service}=await setup(state,null,{rateLimiter:createRateLimiter({now:()=>at}),now:()=>at});
+ const handle=createShareHandler({
+  productId:PRODUCT,service,
+  visitProxyTrusted:()=>true,
+  authenticate:async request=>{
+   if(!request.headers.account)throw new ApiError(401,'unauthenticated','Sign in');
+   return principal(request.headers.account);
+  }
+ });
+ const visit=(index,ip='192.0.2.1',account,credential=Boolean(account))=>handle({
+  method:'GET',path:'/api/public/visits/'+String(index).padStart(24,'x'),
+  headers:{'x-lovetree-client-ip':ip,...(credential?{authorization:'test'}:{}),account}
+ });
+ for(let i=0;i<30;i++)assert.equal((await visit(i)).status,404);
+ const denied=await visit(30,'192.0.2.1',undefined,true);
+ assert.equal(denied.status,429);
+ assert.equal(denied.headers['retry-after'],'10');
+ assert.equal((await visit(30,'192.0.2.2')).status,404);
+
+ for(let i=0;i<30;i++)assert.equal((await visit(i,'192.0.2.1','bob')).status,404);
+ assert.equal((await visit(30,'192.0.2.2','bob')).status,429);
+ assert.equal((await visit(30,'192.0.2.1','carol')).status,404);
+});
+
 test('#1443 public read states agree for shares and visits: hidden 404, private 403, revoked 410, missing 404',async()=>{
  let isPrivate=false, hidden=false;
  const visibilityRepo={get:async()=>({visibility:isPrivate?'private':'public'})};

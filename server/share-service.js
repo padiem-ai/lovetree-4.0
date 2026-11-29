@@ -315,6 +315,10 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       return shared;
     },
     async readVisit(shareId, visitor = {}) {
+      await rateRequest(rateLimiter, {
+        productId, scope: 'visit-read', subjectId: visitor.subjectId, clientIp: visitor.clientIp,
+        ...REQUEST_RATE_LIMITS.visitRead
+      });
       const row = await publicShareRow(shareId);
       const { tree, omittedPrivateMedia, aiTester, stored } = await sharedTree(row);
       const shelf = [shelfItem(tree, row.shareId)];
@@ -448,7 +452,7 @@ export function createShareHandler({ authenticate, service, productId, visitProx
       if (visitProxyTrusted(request)) {
         const cookie = String(request.headers?.cookie || '');
         const hasCredential = /(?:^|;\s*)__Host-lovetree-access=/.test(cookie) || !!request.headers?.authorization;
-        visitor = { trusted: true, clientIp: request.headers?.['x-lovetree-client-ip'], authKnown: !hasCredential };
+        visitor = { trusted: true, clientIp: trustedClientIp(request, true), authKnown: !hasCredential };
         if (hasCredential) {
           try { visitor.subjectId = await owner(request); visitor.authKnown = true; } catch { /* 확인되지 않은 로그인은 세지 않는다. */ }
         }

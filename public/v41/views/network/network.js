@@ -15,6 +15,7 @@
   const plateValue = v => (v === 'night' ? 'night' : 'paper');
   // #853: 저장한 값이 없으면 사용자 테마를 따른다 — 밤 테마면 밤 판(어두운 바탕·밝은 글자), 정원이면 종이 판.
   function readPlate() {
+    if (LTDEMO.visitReadOnly) return LT41_THEME_REGISTRY.tone(parent.document.documentElement.getAttribute('data-lt-theme')) === 'light' ? 'paper' : 'night';
     try {
       const a = document.documentElement.getAttribute('data-lt-board-theme');
       if (a === 'night' || a === 'paper') return plateValue(a);
@@ -62,6 +63,7 @@
   // #891(13:59 대표 결정): 지도 도구 줄에도 보드와 같은 '배경 ▾' 드롭을 둔다(그물형·동심원형 같은 머리줄).
   // 보드와 같은 저장값(lt41.boardTheme)을 쓰고, 고른 값은 셸이 한 곳에서 저장한다.
   function netBgChoice() {
+    if (LTDEMO.visitReadOnly) return 'auto';
     try {
       const s = localStorage.getItem('lt41.boardTheme');
       return s === 'paper' || s === 'night' ? s : 'auto';
@@ -822,6 +824,7 @@
   const normView = v =>
     v === 'concentric' ? 'tag' : v === 'tag' ? 'tag' : v === 'time' ? 'time' : 'network';
   const readStoredView = () => {
+    if (LTDEMO.visitReadOnly) return 'network';
     try {
       return normView(localStorage.getItem(VIEW_KEY));
     } catch (e) {
@@ -829,6 +832,7 @@
     }
   };
   const storeView = v => {
+    if (LTDEMO.visitReadOnly) return;
     try {
       localStorage.setItem(VIEW_KEY, normView(v));
     } catch (e) {}
