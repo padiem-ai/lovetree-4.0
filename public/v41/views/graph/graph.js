@@ -1,6 +1,6 @@
 import { MSG, isShellMessage } from '../../frame-messages.mjs';
-import {formatDisplayDate,titleView,readTitleDisplay,normalizeTitleDisplay} from '../../book-usability.mjs';
-import {localDateOnly} from '../../local-date.mjs';
+import {readTitleDisplay,normalizeTitleDisplay} from '../../book-usability.mjs';
+import {displayMoment} from '../../moment-display.mjs';
 // 그래프 보기(#627 2단계 PR3) — 실제 트리(셸이 iframe에 넘기는 LT41.tree)를 graph-model.mjs 한 벌로
 // 묶음 원형(결정론)으로 그린다. 설계: docs/GRAPH_VIEW_20261115.md §2·§4(시안 v2를 실제 데이터로 옮긴 것).
 // - 허브(노래·멤버·무대·가수)가 큰 점, 순간은 고리 위 썸네일 동그라미(시간 순서 시계 방향).
@@ -70,12 +70,13 @@ const thumbOf = (m) => {
   const demoImg = ctx.exampleMedia?.[m?.id]?.image;
   return demoImg || '';
 };
-const rawDateOf = (m) => String(MOMENT_OF.get(m?.id)?.date || (MOMENT_OF.get(m?.id)?.createdAt ? localDateOnly(MOMENT_OF.get(m?.id).createdAt) : '') || '');
-const dayOf = (m) => formatDisplayDate(rawDateOf(m),dateStyle);
+const displayFor = (m) => displayMoment(MOMENT_OF.get(m?.id) || m || {}, { dateStyle, titleDisplay, tagsMax: 20 });
+const rawDateOf = (m) => displayFor(m).rawDate;
+const dayOf = (m) => displayFor(m).date;
 const byTime = (a, b) => rawDateOf(b).localeCompare(rawDateOf(a)) || String(b.id).localeCompare(String(a.id));
 const momentById = (id) => GRAPH.moments.find((m) => m.id === id) || null;
 const hubById = (key) => GRAPH.hubs.find((h) => h.id === key) || null;
-const titleOf = (m) => titleView(MOMENT_OF.get(m?.id) || m || {}, titleDisplay).main || String(MOMENT_OF.get(m?.id)?.subject || m?.id || '');
+const titleOf = (m) => displayFor(m).title || String(MOMENT_OF.get(m?.id)?.subject || m?.id || '');
 const memoOf = (m) => String(MOMENT_OF.get(m?.id)?.note ?? MOMENT_OF.get(m?.id)?.whyNext ?? '') || '메모 없음';
 const emotionOf = (m) => String(MOMENT_OF.get(m?.id)?.emotion || '');
 const hash01 = (str) => { let h = 2166136261; for (const c of String(str)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; };
@@ -484,7 +485,8 @@ const chipEl = (kindLabel, value, color) => {
   /* 칩 테두리 색(이전 JS 인라인 borderColor를 클래스로 — 종류별 고정값. 기본 --lt-line과 같은 색은 생략) */
   const chipClass = { 'var(--lt-gold-deep)': 'd-chip-stage', 'var(--lt-rose)': 'd-chip-song', 'var(--lt-violet, #8b69e8)': 'd-chip-member', 'var(--lt-blue, #547cd0)': 'd-chip-artist' }[color];
   if (chipClass) c.classList.add(chipClass);
-  c.append(k, v);
+  if (kindLabel) c.append(k);
+  c.append(v);
   return c;
 };
 function drawDetail() {
@@ -502,7 +504,7 @@ function drawDetail() {
       const listhead = document.createElement('div'); listhead.className = 'd-listhead';
       listhead.textContent = (KIND_OWN[h.kindId] || '이 묶음의 내 순간들') + ' — 시간 순서';
       const list = document.createElement('ul'); list.className = 'd-list';
-      const ordered = [...h.momentIds].sort((a, b) => dayOf(momentById(b)).localeCompare(dayOf(momentById(a))) || String(b).localeCompare(String(a)));
+      const ordered = [...h.momentIds].sort((a, b) => rawDateOf(momentById(b)).localeCompare(rawDateOf(momentById(a))) || String(b).localeCompare(String(a)));
       for (const id of ordered) {
         const m = momentById(id);
         const li = document.createElement('li');
@@ -527,10 +529,10 @@ function drawDetail() {
   const chips = document.createElement('div'); chips.className = 'd-chips';
   const emo = emotionOf(m);
   if (emo) { const e2 = document.createElement('span'); e2.className = 'd-chip emo'; e2.textContent = '감정 ' + emo; chips.appendChild(e2); }
-  const rawTags = Array.isArray(raw.keywords) ? raw.keywords : [];
-  for (const rawTag of rawTags) {
-    const p = rawTag.split(':');
-    chips.appendChild(chipEl(p.length > 1 ? KIND_LABEL[p[0]] || p[0] : '꼬리표', p.length > 1 ? p.slice(1).join(':') : rawTag, KIND_COLOR[p[0]]));
+  const displayTags = displayFor(m);
+  const rawTags = displayTags.tags;
+  for (const [index, tag] of rawTags.entries()) {
+    chips.appendChild(chipEl('', displayTags.tagTexts[index], KIND_COLOR[tag.kindId]));
   }
   if (rawTags.length === 0) chips.appendChild(chipEl('꼬리표', '아직 없음', 'var(--lt-line)'));
   const memo = document.createElement('p'); memo.className = 'd-memo'; memo.textContent = memoOf(m);
@@ -604,8 +606,8 @@ const fanRow = (item) => {
     a.appendChild(img);
   }
   const meta = document.createElement('span'); meta.className = 'd-fans-meta';
-  const t = document.createElement('b'); t.textContent = String(item.title || '제목 없는 순간');
-  const s = document.createElement('small'); s.textContent = [item.treeTitle, item.date].filter(Boolean).join(' · ');
+  const t = document.createElement('b'); t.textContent = displayMoment(item, { dateStyle, titleDisplay }).title || String(item.title || '제목 없는 순간');
+  const s = document.createElement('small'); s.textContent = [item.treeTitle, displayMoment(item, { dateStyle, titleDisplay }).date].filter(Boolean).join(' · ');
   meta.append(t, s);
   a.append(meta);
   if (item.aiTester) { const ai = document.createElement('i'); ai.className = 'd-fans-ai'; ai.textContent = 'AI 명예회원'; a.appendChild(ai); }
@@ -666,8 +668,8 @@ function showSuggestions() {
   for (const moment of untagged) {
     const li = document.createElement('li');
     const b = document.createElement('button'); b.type = 'button';
-    const title = String(moment.title || moment.subject || '').trim() || '제목 없음';
-    const date = String(moment.date || '').trim();
+    const title = titleOf(moment) || String(moment.subject || '').trim() || '제목 없음';
+    const date = dayOf(moment);
     const d = document.createElement('small'); d.textContent = [date, title].filter(Boolean).join(' · ');
     b.append(d);
     const tags = (Array.isArray(byMoment.get(moment.id)) ? byMoment.get(moment.id) : [])
