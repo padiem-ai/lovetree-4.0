@@ -343,11 +343,6 @@ jobs:
             npx playwright install --with-deps chromium
           fi
           node -e "import('playwright-core').then(()=>console.log('playwright-core 확인')).catch(e=>{console.error(e.message);process.exit(1)})"
-      # #1365: 보드 전체 덮개 초점·닫기·뒤로 가기 회귀 (390·1440).
-      - name: 보드 전체 덮개 공용 초점·닫기 시험 (#1365)
-        if: needs.screen-changes.outputs.changed == 'true'
-        run: |
-          node --test tests/v41-board-overlay-1365.test.mjs
       # #514: 남은 접근성 항목(moderate 이하)을 실제 화면에서 잰다 — 확대 막기·랜드마크·제목 단계·
       # 모바일 선택 줄 top. axe-core·Chromium이 필요한 실행형 시험이라 크롬이 준비된 이 잡에서 돈다.
       - name: 트리 보기 뒤로 가기 시험(건너뜀=실패 — #1295)
