@@ -1,7 +1,6 @@
 window.addEventListener('resize', boardResize);
 
 window.LT58Board.cards.renderInitial();
-renderThreads();
 window.LT58Board.composer.formInitial(addType);
 setTimeout(boardStartView, 40);
 
@@ -28,7 +27,6 @@ window.__LT58 = {
   connect: (a, b, why = 'QA connection') => {
     snapshot();
     connections.push({ id: 'qa' + Date.now(), a, b, why, color: 'cyan' });
-    renderThreads();
   },
   undo,
   refs: { moments, connections }
@@ -353,9 +351,6 @@ function bindCardV11(el) {
     }
   });
 }
-function detailKeywords(m) {
-  return `<div class="keywordRow">${(m.keywords || []).map(k => `<span class="chip on">#${esc(k)}</span>`).join('')}</div>`;
-}
 // #601: 상세 플레이어 — 맨 위에서 바로 재생한다. YouTube는 썸네일을 그린 뒤 재생 단추를 눌러 임베드로,
 // 로컬 영상은 controls·autoplay, 사진은 크게, 기록은 큰 글씨로 보여 준다.
 // #840(도현 의견 34): 영상 칸 안의 '크게 보기'·'YouTube에서 열기'는 아래 단추 줄(#detailActions)과
@@ -618,7 +613,6 @@ $('#boardFirstMoment').onclick = () => {
   parent.postMessage({ type: globalThis.LT41_MSG.write, mode: 'add', treeId: LTDEMO.treeId }, location.origin);
 };
 window.LT58Board.cards.renderExtended();
-renderThreads();
 updateKeywordFilter();
 window.LT58Board.composer.formExtended(addType);
 fitAll(false);
@@ -694,7 +688,6 @@ addEventListener('message', e => {
   if (!moments.some(m => m.id === selected)) selected = LTDEMO.get();
   placeAll();
   renderCards();
-  renderThreads();
   updateKeywordFilter();
   applyPathHighlight();
   applyView(false);
@@ -703,23 +696,18 @@ addEventListener('message', e => {
 addEventListener('message', e => {
   if (e.data?.type === globalThis.LT41_MSG.titleDisplay && globalThis.LT41_isShellMessage?.(e)) {
     if (typeof renderCards === 'function') renderCards();
-    if (typeof renderThreads === 'function') renderThreads();
     if (selected) selectMoment(selected, $('#detail').classList.contains('open'));
   }
 });
 addEventListener('lt-title-ready', () => {
   if (typeof renderCards === 'function') renderCards();
-  if (typeof renderThreads === 'function') renderThreads();
   if (selected) selectMoment(selected, $('#detail').classList.contains('open'));
 });
 
-// #368 3차: 설정의 날짜 표기가 바뀌면 카드·실을 다시 그린다(상세는 다음에 열 때 새 표기).
+// #368 3차: 설정의 날짜 표기가 바뀌면 카드를 다시 그린다(상세는 다음에 열 때 새 표기).
 addEventListener('lt-date-style-changed', () => {
   try {
     renderCards();
-  } catch {}
-  try {
-    renderThreads();
   } catch {}
 });
 

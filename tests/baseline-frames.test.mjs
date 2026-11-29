@@ -166,7 +166,7 @@ test('#1469 두 관측에서 같이 바뀐 값은 항목 1건이고, 그 값 줄
 });
 
 test('#1469 한쪽 관측만 다르면 실패로 끝나고 텍스트를 내지 않는다', () => {
-  // 책장·책·보드·지도·트리가 함께 쓰는 판 모서리(390)를 한쪽 관측에서만 바꾼다.
+  // 보드·지도·트리가 함께 쓰는 판 모서리(390)를 한쪽 관측에서만 바꾼다.
   const widenIframeFrame = report => {
     for (const r of report.screens) {
       if (old.screenGroups[r.screen] === 'iframe' && r.viewport.width === 390) {
@@ -229,7 +229,7 @@ test('#1469 한쪽 관측만 다르면 실패로 끝나고 텍스트를 내지 �
 test('#1469 두 관측이 같아도 테마·화면 사이에 같아야 할 값이 다르면 실패한다', () => {
   const acrossScreens = fakeReport(old);
   for (const theme of THEMES) {
-    rowOf(acrossScreens, 'book', 390, theme).shell.frame.borderRadius = ['13px', '13px', '13px', '13px'];
+    rowOf(acrossScreens, 'board', 390, theme).shell.frame.borderRadius = ['13px', '13px', '13px', '13px'];
   }
   assert.throws(
     () =>
@@ -303,7 +303,7 @@ test('#1469 부분 관측은 선택한 조건만 검사하고 나머지 기준�
   assert.deepEqual(narrow, old.screens);
 
   const one = deriveScreens(filteredReport(old, { screen: 'book', width: '1440' }), old, '부분', { screen: 'book', width: '1440' }).screens;
-  assert.deepEqual(one.iframe, old.screens.iframe);
+  assert.deepEqual(one.book, old.screens.book);
 });
 
 test('#1469 화면 하나·폭 하나를 다시 뽑으면 선택한 항목만 바뀐다', () => {
