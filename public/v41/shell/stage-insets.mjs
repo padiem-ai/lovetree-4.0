@@ -17,7 +17,7 @@ export function mountStageInsets(stage) {
       win.getComputedStyle(links).visibility !== 'hidden';
     root.style.setProperty('--lt-stage-top', stage.getBoundingClientRect().top + 'px');
     root.style.setProperty('--lt-safe-top', (caption?.getBoundingClientRect().height || 0) + 'px');
-    root.style.setProperty('--lt-safe-bottom', (reservesLinks ? Math.max(0, win.innerHeight - row.top) : 0) + 'px');
+    root.style.setProperty('--lt-safe-bottom', (reservesLinks ? row.height + parseFloat(win.getComputedStyle(links).bottom) : 0) + 'px');
   }
 
   function point(event, frame, child) {

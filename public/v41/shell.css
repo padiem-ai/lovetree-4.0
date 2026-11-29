@@ -2,7 +2,6 @@
 :root{--lt-safe-top:0px;--lt-safe-bottom:0px;--lt-stage-top:65px}
 #stage>iframe{padding-top:var(--lt-safe-top,0px);padding-bottom:var(--lt-safe-bottom,0px)}
 #stage:has(>iframe:not([hidden]))::after{content:'';position:absolute;inset:auto 0 0;height:var(--lt-safe-bottom,0px);z-index:3;touch-action:none}
-.home-links>.feedback-link{touch-action:none}
 /* 2026-11-11 #380 4: 오른쪽 패널을 두 모양으로 띄운다 — data-lt-panel="full"(맨 위 메뉴 아래 내용 자리를 모두 차지)·"center"(화면 가운데 작은 창). 컴퓨터와 모바일이 같은 모양이다. --lt-panel-top은 dialogs.mjs가 열릴 때 맨 위 메뉴 높이로 정한다. 이번 틀을 쓰는 패널은 순간 정리(full)·트리 관리(center)이고, 나머지 패널은 다음 단계에서 옮긴다. */
 dialog[data-lt-panel=full]{inset:var(--lt-panel-top,66px) 0 0 0;width:auto;max-width:none;height:calc(100dvh - var(--lt-panel-top,66px));max-height:calc(100dvh - var(--lt-panel-top,66px));border-left:0;box-shadow:none}
 dialog[data-lt-panel=center]{inset:0;margin:auto;width:min(460px,calc(100vw - 32px));max-width:calc(100vw - 32px);height:fit-content;max-height:calc(100dvh - 88px);border:1px solid var(--line);border-radius:var(--lt-r-card);box-shadow:0 18px 60px #0009}
@@ -729,7 +728,7 @@ nav .tree-frame{scroll-snap-align:center}
    75% 라 카드가 지나가면 묻혀 보였다 — 75% 를 거두고 각 테마의 진한 글자색 + 무대색 후광으로
    글자만 또렷하게 살린다(배경은 없다). */
 .home-links{position:fixed;left:14px;bottom:max(10px,env(safe-area-inset-bottom));z-index:24;display:flex;gap:2px;align-items:center;pointer-events:none}
-.home-links>.feedback-link{pointer-events:auto;border-radius:999px;background:color-mix(in srgb,var(--lt-stage) 82%,transparent)}
+.home-links>.feedback-link{pointer-events:auto;touch-action:none}
 .home-links .feedback-link{opacity:1;color:var(--lt-pearl);text-shadow:0 1px 1px var(--lt-stage),0 -1px 1px var(--lt-stage),1px 0 1px var(--lt-stage),-1px 0 1px var(--lt-stage),0 0 4px var(--lt-stage),0 0 8px var(--lt-stage),0 0 14px var(--lt-stage),0 0 20px var(--lt-stage)}
 /* 개인정보 처리방침·이용약관 링크(2026-11-16): 같은 줄의 작은 링크와 같은 글자·색. 줄이 좁으면
    두 개로 나누어 넘치지 않게 한다(가로 넘침 0 — 390 실측). 누름 영역은 44px 이상. */
@@ -1647,9 +1646,10 @@ body.home-screen .updates-card:not([hidden]){
  position:fixed;right:16px;bottom:62px;
  width:max-content;max-width:min(420px,calc(100% - 32px));margin:0;
 }
-@media(max-width:650px) and (min-height:521px), (max-width:900px) and (max-height:520px){
+@media(max-width:650px), (max-height:520px){
  body.home-screen .home-links{position:fixed;left:50%;right:auto;top:auto;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);margin:0;align-self:auto}
 }
+@media(max-width:650px){body.home-screen .home-links{translate:0 3px}}
 @media(max-width:780px){
  body.home-screen .updates-card:not([hidden]){
   left:16px;right:auto;bottom:76px;width:calc(100% - 32px);max-width:420px;margin:0;
