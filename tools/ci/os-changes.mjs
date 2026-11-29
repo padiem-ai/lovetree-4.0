@@ -9,6 +9,7 @@ const OS_FREE = [
   // 브라우저에서 도는 화면 코드: 단위 시험이 node로 불러도 경로·줄바꿈을 다루지 않는다.
   /^public\//,
   /^src\/views\//,
+  /^legacy-4\.0\//,
   /^docs\//,
   /\.md$/,
   /^\.github\/workflows\/(?:preview-check|nightly-screen-perf)\.yml$/
