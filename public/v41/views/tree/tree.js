@@ -3,8 +3,8 @@ import { buildHierarchy, layoutTree, branchWidth, edgeWidths, branchRibbon, bran
 import { thumbnailCandidates, nextThumbnailStep } from '/v41/thumb-fallback.mjs';
 import { mountScreenToolbar } from '/v41/screen-toolbar.mjs';
 import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
-import {formatDisplayDate,titleView,readTitleDisplay,normalizeTitleDisplay} from '/v41/book-usability.mjs';
-import {localDateOnly} from '/v41/local-date.mjs';
+import {readTitleDisplay,normalizeTitleDisplay} from '/v41/book-usability.mjs';
+import {displayMoment} from '/v41/moment-display.mjs';
 
 const scriptStart = performance.now();
 const SVG = 'http://www.w3.org/2000/svg';
@@ -78,10 +78,11 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const svg = (tag, cls, attrs) => { const e = document.createElementNS(SVG, tag); if (cls) e.setAttribute('class', cls); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
 let dateStyle='dot';
 try{const value=document.documentElement.getAttribute('data-lt-date-style')||localStorage.getItem('lt41.dateStyle');dateStyle=value==='dash'||value==='long'?value:'dot'}catch{}
-const dateText = (m) => formatDisplayDate(m.date||(m.createdAt?localDateOnly(m.createdAt):''),dateStyle);
+const displayFor = (m) => displayMoment({...m, note: m?.note ?? m?.memo}, {dateStyle, titleDisplay});
+const dateText = (m) => displayFor(m).date;
 const readTitleSetting=()=>{try{return readTitleDisplay(parent.LT41?.prefs?parent.LT41:{titleDisplay:localStorage.getItem('lt41.titleDisplay')})}catch{return 'both'}};
 let titleDisplay=readTitleSetting();
-const titleMain=(m)=>titleView(m,titleDisplay).main||m.title||'제목 없음';
+const titleMain=(m)=>displayFor(m).title||m.memo||'제목 없음';
 
 function sizeOf(item) {
   const s = state.sizes;
@@ -389,7 +390,7 @@ function openDetail(id){
  // #1333: 고른 순간을 셸의 현재 순간으로 넘긴다. #1295 기록 중복을 피하려고 '기록하지 않음'을 함께 보낸다.
  if(typeof data.select==='function')data.select(id,{noHistory:true});
  $('treeDetailTitle').textContent=titleMain(m);
- $('treeDetailNote').textContent=[dateText(m),m.emotion,m.memo].filter(Boolean).join(' · ');
+ $('treeDetailNote').textContent=[dateText(m),m.emotion,m.memo,...displayFor(m).tagTexts].filter(Boolean).join(' · ');
  const host=$('treeDetailMedia');host.replaceChildren();
  const src=thumbnailCandidates(m,{autoLoad:data.source==='server'})[0];
  if(src){const img=el('img');img.alt='';img.src=src;img.addEventListener('error',()=>img.remove(),{once:true});host.append(img);}

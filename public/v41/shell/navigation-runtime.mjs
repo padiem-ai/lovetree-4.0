@@ -50,7 +50,7 @@ export function createNavigationRuntime(ctx){
   function memberViewsAvailable(){return treeViewsVisible({...ctx.member?.snapshot(),publicReading:ctx.source==='share'});}
 
   function flowNavigation(){
-    document.body.classList.toggle('lt-frame-flat',ctx.current==='track32-bookshelf.html');
+    document.body.classList.toggle('lt-frame-flat',ctx.current==='track32-bookshelf.html'||ctx.current==='track59-sketchbook.html');
     return shellHeader.flowNavigation();
   }
 

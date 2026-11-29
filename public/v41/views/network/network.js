@@ -1063,20 +1063,22 @@
   const escHtml = globalThis.LTEscapeHtml; // A-15: 글자 막기 정본(html-escape.js) 한 벌
   function autoTitleOf(n) {
     const raw = LTDEMO.moments.find(x => x.id === n.id);
-    const view = window.LTTitle?.titleView?.(raw || n) || {};
-    const clean = String(view.main || '').trim() || String(n.note || '').trim() || '순간';
-    return { raw, clean, sub: String(view.sub || '').trim() };
+    const view = window.LTTitle?.displayMoment?.(raw || n) || {};
+    const clean = String(view.title || '').trim() || String(n.note || '').trim() || '순간';
+    const tags = window.LTTagLine?.cardTags?.((raw || n).keywords) || view.tags || [];
+    const tagWords = tags.map(t => t.label ? t.label + ' · ' + t.value : '#' + t.value);
+    return { raw, clean, date: view.date || dateText(n.date), sub: String(view.sub || '').trim(), tagWords };
   }
   function detailMediaHTML(n) {
     const m = LTDEMO.moments.find(x => x.id === n.id) || {};
     const url = m.url || m.externalUrl || '';
     if (url && window.LTMedia)
-      return window.LTMedia.markup(url, m.title, m.mediaMetadata, m.id, null, null, {
+      return window.LTMedia.markup(url, autoTitleOf(n).clean, m.mediaMetadata, m.id, null, null, {
         compact: true
       });
     const img = m.image || m.asset || '';
     if (img)
-      return `<img class="detailPhoto" src="${escHtml(img)}" alt="${escHtml(m.title || n.title || '기록한 그림')}">`;
+      return `<img class="detailPhoto" src="${escHtml(img)}" alt="${escHtml(autoTitleOf(n).clean || '기록한 그림')}">`;
     if (m.video)
       return `<video class="detailVideo" src="${escHtml(m.video)}" controls muted playsinline></video>`;
     return '';
@@ -1089,7 +1091,7 @@
     titleToggle.hidden = !expanded && title.scrollHeight <= title.clientHeight + 1;
   }
   function paintDetail(n) {
-    const { raw, clean, sub } = autoTitleOf(n);
+    const { raw, clean, date, sub, tagWords } = autoTitleOf(n);
     $('detailKicker').textContent = n.first ? '첫 순간' : '순간';
     const title = $('detailTitle'), titleToggle = $('detailTitleToggle');
     title.textContent = clean;
@@ -1122,12 +1124,12 @@
     heart.closest('.section').hidden = !n.note;
     const treeName = document.getElementById('treeTitleText')?.textContent?.trim() || '';
     $('dBasic').innerHTML =
-      `<b>${escHtml(n.emotion || '')}</b> · ${escHtml(dateText(n.date))}${n.first ? ' <span class="firstMark" title="첫 순간">●</span>' : ''}${treeName ? ` · ${escHtml(treeName)}` : ''}`;
+      `<b>${escHtml(n.emotion || '')}</b> · ${escHtml(date)}${n.first ? ' <span class="firstMark" title="첫 순간">●</span>' : ''}${treeName ? ` · ${escHtml(treeName)}` : ''}${tagWords.length ? ` · ${escHtml(tagWords.join(' · '))}` : ''}`;
     const linked = list => list.map(e => ({ e, m: byId[e.to] || byId[e.a] })).filter(x => x.m);
     const outs = linked(LTDEMO.edges.filter(e => e.kind === 'parent' && e.from === n.id));
     const ins = linked(LTDEMO.edges.filter(e => e.kind === 'parent' && e.to === n.id));
     const row = x =>
-      `<button type="button" class="connCard" data-id="${escHtml(x.m.id)}"><span class="connName">${escHtml(x.m.title || '순간')}</span>${x.e.reason && x.e.reason !== '관련 순간' ? `<span class="connWhy">${escHtml(x.e.reason)}</span>` : ''}</button>`;
+      `<button type="button" class="connCard" data-id="${escHtml(x.m.id)}"><span class="connName">${escHtml(autoTitleOf(x.m).clean)}</span>${x.e.reason && x.e.reason !== '관련 순간' ? `<span class="connWhy">${escHtml(x.e.reason)}</span>` : ''}</button>`;
     const pick = outs.length ? outs : ins;
     $('dConn').innerHTML = pick.length
       ? pick.slice(0, 3).map(row).join('')
@@ -1814,7 +1816,7 @@
     // #601: 점 이름표는 한 줄 제목이다. 빠른 추가의 자동 제목('youtube.com에서 간직한 순간')은 제목이 아니므로
     // LT56Model.labelTitle이 영상 제목·마음 한마디를 먼저 쓰고 정말 없을 때만 사이트 이름을 보인다('youtub…' 버그 잡기).
     // 고른 순간의 이름표는 줄이지 않고 전체 제목을 보인다.
-    const titleOf = n => LT56Model.labelTitle(n) || '순간';
+    const titleOf = n => autoTitleOf(n).clean || LT56Model.labelTitle(n) || '순간';
     // #951 ②: 순간이 적으면(≤8) 멀리서도 모든 순간에 이름표를 붙인다 — 예전에는 pri<5(첫 순간·갈림길·고른 길)만
     // 후보가 되어 순간 3개짜리 트리에서 1개가 이름표 없이 남았다.
     const SMALL = LTDEMO.moments.length <= 8;
@@ -2011,7 +2013,7 @@
     if (hv && !state.mobile && !LAST_LABELS.some(l => l.id === hv.id)) {
       const p = w2s(hv.x, hv.y);
       ctx.fillStyle = paint('text');
-      const t = LT56Model.labelTitle(hv) || '순간';
+      const t = autoTitleOf(hv).clean || LT56Model.labelTitle(hv) || '순간';
       ctx.strokeText(t, p.x + dotRadius(hv) + 6, p.y + 4);
       ctx.fillText(t, p.x + dotRadius(hv) + 6, p.y + 4);
     }
@@ -2807,10 +2809,11 @@
    lt41-moments-saved로 알린다 — 지도를 다시 띄우지 않고 점·선·묶음을 부모 LT41.tree에서 다시 읽어
    결정적 배치로 같은 자리에 다시 그린다. 고른 순간·보기·배율·열린 상세 판은 그대로 둔다(재적재 0).
    실제 기록(서버 트리) 기준 — 예시·공유는 읽기 전용이라 이 알림이 오지 않는다. */
-  addEventListener('lt-title-ready', () => { if ($('detail').classList.contains('open') && state.selected) paintDetail(state.selected); });
+  addEventListener('lt-title-ready', () => { if ($('detail').classList.contains('open') && state.selected) paintDetail(state.selected); scheduleDraw(); });
   addEventListener('lt-title-display-changed', () => {
     if ($('detail').classList.contains('open') && state.selected) paintDetail(state.selected);
     if ($('ltViewer').classList.contains('open') && state.selected) openViewer();
+    scheduleDraw();
   });
   addEventListener('message', e => {
     if (

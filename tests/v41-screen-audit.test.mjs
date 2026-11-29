@@ -661,11 +661,11 @@ test('#657 화면 공통 검사기: 아홉 화면 둘레·스크롤 주인 관�
       assert.equal(owner?.overflowY, scroll.overflowY[width], `${label} 주 스크롤 주인 overflowY`);
       if (expected.frame) assertObservedStyle(frame, expected.frame, width, row.theme, `${label} iframe`);
       else assert.equal(frame, null, `${label} iframe을 쓰지 않는다`);
-      if (id === 'shelf') {
+      if (id === 'shelf' || id === 'book') {
         assert.deepEqual(
           { x: frame.rect.x, y: frame.rect.y, width: frame.rect.width, height: frame.rect.height },
           { x: stage.rect.x, y: stage.rect.y, width: stage.rect.width, height: stage.rect.height },
-          `${label} 서재는 머리줄 아래부터 화면 끝까지 빈틈 없이 채운다`
+          `${label} 화면은 머리줄 아래부터 화면 끝까지 빈틈 없이 채운다`
         );
         assert.doesNotMatch(frame.background, /rgba\([^)]*,\s*0(?:\.0+)?\)/, `${label} 뒤 화면이 비치지 않는 불투명 배경`);
       }
@@ -4022,4 +4022,36 @@ test('#1420 다시 받는 횟수가 상한을 넘으면 분명한 오류로 끝�
   const { server, stats } = fakeServer([6669, 6669, 6669]);
   await assert.rejects(listenOnSafePort(server, '127.0.0.1', { port: 0, maxTries: 3 }), /다시 받았지만/);
   assert.deepEqual(stats(), { listens: 3, closes: 3 });
+});
+
+// #1694: source-only 검사 대신 실제 390·1440 화면에서 누름 영역을 계측한다.
+test('#1694 실제 누름 영역 44×44 — 궤도·책·보드·지도·그래프, 밤·정원', {
+  skip: skip || !REQUIRE ? skip || 'LT_SCREEN_AUDIT_REQUIRE=1에서 실제 브라우저로 검사' : false,
+  timeout: 240000
+}, async () => {
+  const {auditResults}=await import('../tools/audit-hit-targets-1694.mjs');
+  assert.equal(auditResults.length,20,'다섯 화면 × 2폭 × 2테마를 모두 측정');
+  const failures=[];
+  const targets={
+    orbit: new Set(['.indexFilter','#mediaTreeChipHome']),
+    book: new Set(['.ui-btn','#detailClose','#archiveClose','#viewerClose','#branchClose','.nav-pill button','#book-display-inline button','.lt-toolbar-more']),
+    board: new Set(['.modeSwitchBtn','.miniBtn','#detailActions .miniBtn','#boardBgBtn','#fitBtn','#undoBtn','.lt-toolbar-more']),
+    network: new Set(['#detailClose','.view-switch .pill','#overviewBtn','#netBgBtn','#mapPlayBtn','.lt-toolbar-more']),
+    graph: new Set(['.g-legend-item','.d-nav button','.g-view-switch .pill'])
+  };
+  const printed=[];
+  for(const {kind,width,theme,metric,errors} of auditResults){
+    assert.deepEqual(errors,[],kind+'/'+width+'/'+theme+': 화면 오류 0');
+    const chosen=metric.found.filter(v=>targets[kind]?.has(v.selector));
+    assert.ok(chosen.length>0,kind+'/'+width+'/'+theme+': 실제 누름 영역 검사 대상 없음');
+    for(const entry of chosen){
+      const w=entry.hit.w,h=entry.hit.h;
+      if(w<43.9 || h<43.9)failures.push(kind+'/'+width+'/'+theme+'/'+entry.id+' '+w.toFixed(1)+'x'+h.toFixed(1));
+      for(const probe of entry.realHit||[])if(!probe.ok)failures.push(kind+'/'+width+'/'+theme+'/'+entry.id+' 위치 '+probe.x+','+probe.y+' 누름 불가: '+probe.top);
+      printed.push({kind,width,theme,id:entry.id,visual:[entry.visual.w,entry.visual.h],hit:[w,h]});
+    }
+    assert.deepEqual(metric.collisions,[],kind+'/'+width+'/'+theme+': 이웃 단추 누름 영역 겹침 0');
+  }
+  assert.deepEqual(failures,[],'44px 미만 대상 '+failures.join(' | '));
+  console.log('HIT_TARGETS_1694_PASS',JSON.stringify({screens:auditResults.length,buttons:printed.length,failures:0}));
 });

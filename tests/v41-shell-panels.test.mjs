@@ -447,3 +447,27 @@ test('새 사진 표지: 예시(로그아웃) 상태에서는 창 자체가 열�
     assert.equal(h.els['tree-cover-upload'].hidden, true, '업로드 블록은 기본 숨김');
   } finally { h.restore(); }
 });
+
+for (const mode of ['design','moment']) for(const fail of [false,true]) test(`#1700 ${mode} 표지 저장 ${fail?'실패':'성공'} 뒤 닫기 기준`,()=>{
+  const h=harness({tree:sampleTree(),applyImpl:(action)=>{
+    if(fail&&action==='editTree')throw Error('서버 저장 실패');
+    return {};
+  }});
+  try{
+    h.panels.openTreeManager();
+    const form=h.els['tree-form'];
+    for(const radio of form.elements.coverMode)radio.checked=radio.value===mode;
+    if(mode==='design'){
+      for(const radio of form.elements.coverDesign)radio.checked=radio.value==='texture-2';
+      form.elements.coverDesign[2].onchange?.();
+    }else{
+      h.els['tree-cover'].value='m2';
+      h.els['tree-cover'].onchange?.();
+    }
+    assert.equal(h.panels.treeDirty(),true,'표지를 바꾸면 저장 전 변경 상태');
+    form.onsubmit({preventDefault(){},target:form});
+    assert.equal(h.panels.treeDirty(),fail,'저장 성공 후 깨끗함, 실패 때 변경 유지');
+    assert.equal(h.els['tree-manager'].open,fail,'성공하면 닫힘, 실패하면 창 유지');
+    if(fail)assert.match(h.els['tree-form-error'].textContent,/서버 저장 실패/);
+  }finally{h.restore();}
+});

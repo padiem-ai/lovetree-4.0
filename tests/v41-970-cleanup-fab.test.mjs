@@ -1,3 +1,4 @@
+import './helpers/tree-cover-close-1700.mjs';
 import {clickToolbarTreeChoice,treeChoiceExpanded,treeChoiceFocused} from './helpers/tree-picker-pr3.mjs';
 // #970 동작 시험 — 정리 창(cleanup.mjs)과 모바일 아래 ＋ 단추(#mobile-add).
 // 1) 정리 창: 트리 ▾에서 '정리 전 N개 정리하기'로 열고, 순간 고를 → 이름 적기 → 취소하면 그대로,

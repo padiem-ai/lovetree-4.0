@@ -164,3 +164,7 @@ html[data-lt-theme="garden"] .d-fans-thumb{background:rgba(64,53,54,.08)}
 .d-fans-more{width:100%;min-height:32px;padding:3px 8px;text-align:center;font-size:12.5px;color:var(--lt-gold);border-radius:8px}
 .d-fans-more:hover{background:rgba(255,255,255,.05)}
 html[data-lt-theme="garden"] .d-fans-more:hover{background:rgba(64,53,54,.07)}
+
+/* #1694: 머리의 보기 고르기(표시 36px)는 높이만 더 넓게 누른다. */
+.g-view-switch .pill{position:relative}
+.g-view-switch .pill::after{content:"";position:absolute;inset:-4px 0;pointer-events:auto}
