@@ -174,7 +174,7 @@ for (const [w, h] of VIEWPORTS) {
     try {
       const { ctx, frame } = await openBook(browser, server, w, h, (route) => route.abort());
       await frame.locator('#playAllBtn').click();
-      await frame.waitForFunction(() => document.getElementById('pbStatus')?.textContent.includes('재생기를 불러오지 못했어요'), null, { timeout: 15000 });
+      await frame.waitForFunction(() => document.getElementById('pbStatus')?.textContent === '영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.', null, { timeout: 15000 });
       await ctx.close();
     } finally {
       await browser.close();
@@ -191,7 +191,7 @@ for (const [w,h] of VIEWPORTS) for (const theme of ['night','garden']) {
       const {ctx,page,frame,apiState}=await openBook(browser,server,w,h,route=>route.abort(),tree(),theme);
       try{
         await frame.locator('#playAllBtn').click();
-        await frame.waitForFunction(()=>document.querySelector('#pbStatus')?.textContent.includes('재생기를 불러오지 못했어요'),null,{timeout:15000});
+        await frame.waitForFunction(()=>document.querySelector('#pbStatus')?.textContent === '영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.',null,{timeout:15000});
         if(process.env.LT_1695_BOOK_SHOTS){
           mkdirSync(process.env.LT_1695_BOOK_SHOTS,{recursive:true});
           await page.screenshot({path:path.join(process.env.LT_1695_BOOK_SHOTS,`book-${w}-${theme}-api-blocked.png`),animations:'disabled'});
@@ -200,6 +200,7 @@ for (const [w,h] of VIEWPORTS) for (const theme of ['night','garden']) {
         assert.equal(await retry.isVisible(),true,'재생기 실패에 다시 시도 단추가 보인다');
         assert.match((await frame.locator('#pbNext').textContent()).trim(),/다음 순간/,'다음 순간 단추');
         await frame.locator('#pbNext').click();
+        assert.equal(await frame.locator('#pbStatus').textContent(),'영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.','다음 순간을 고른 뒤에도 같은 안내 문장');
         assert.equal(await frame.locator('#pbChips .is-unavailable').count(),1,'못 재생한 순간을 표시한다');
         assert.match(await frame.locator('#pbSkipCount').textContent(),/1개/,'건너뛴 순간 수를 계속 알린다');
         assert.match(await frame.locator('#pbTitle').textContent(),/순간 2/,'재생 불가 순간을 건너뛰고 다음 순간으로 간다');
@@ -221,7 +222,7 @@ test('#1695 재생기 요청이 다시 살아나면 같은 창에서 실제 재�
       route=>blocked?route.abort():route.fulfill({status:200,contentType:'text/javascript',body:FAKE_API}),tree(),'garden');
     try{
       await frame.locator('#playAllBtn').click();
-      await frame.waitForFunction(()=>document.querySelector('#pbStatus')?.textContent.includes('재생기를 불러오지 못했어요'),null,{timeout:15000});
+      await frame.waitForFunction(()=>document.querySelector('#pbStatus')?.textContent === '영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.',null,{timeout:15000});
       assert.equal(await frame.locator('#pbRetry').isVisible(),true);
       const failedRequests=apiState.count;
       blocked=false;

@@ -340,7 +340,7 @@ async function connectPlayer(myToken) {
       $('#pbToggle').textContent = '재생';
       paintStageCover(currentItem());
       showPlayerRetry(true);
-      setStatus('영상 재생기를 불러오지 못했어요. 다시 시도하거나 다음 순간을 선택하세요.');
+      setStatus('영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.');
     }
   }
 }
@@ -436,7 +436,7 @@ function wire() {
       markUnavailable(index, {autoAdvance:false});
       if (next >= 0) {
         goTo(next);
-        setStatus('재생기를 불러오지 못했어요. 다시 시도하거나 다음 순간을 선택하세요.');
+        setStatus('영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.');
       } else {
         $('#pbNext').disabled = true;
         setStatus('더 이어 볼 순간이 없어요. 다시 시도할 수 있어요.');
