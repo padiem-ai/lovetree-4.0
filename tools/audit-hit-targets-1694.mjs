@@ -3,6 +3,7 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {chromium} from 'playwright';
 import {serve} from '../tests/helpers/screen-audit.mjs';
+import {waitForShownScreen} from '../tests/helpers/visible-frame.mjs';
 import {createTree,addMoment} from '../public/v41/domain.mjs';
 
 const phase=process.env.LT_1694_PHASE||'before';
@@ -95,12 +96,8 @@ try{
      await page.goto(base+'/v41/?account=1#shelf',{waitUntil:'load'});
      await page.waitForFunction(()=>window.LT41?.trees?.length===1,null,{timeout:15000});
      await page.evaluate(hash=>{location.hash=hash;},paths[kind]);
-     const selector=frames[kind];
-     let frame=null;
-     for(let i=0;i<40&&!frame;i++){
-       frame=page.frames().find(f=>f!==page.mainFrame()&&f.url().includes(selector));
-       if(!frame)await page.waitForTimeout(200);
-     }
+     await waitForShownScreen(page,{path:frames[kind]},8000);
+     const frame=await (await page.locator('#view').elementHandle()).contentFrame();
      assert.ok(frame,kind+' iframe');
      await frame.waitForLoadState('domcontentloaded');
      if(kind==='orbit'){
@@ -123,16 +120,8 @@ try{
        });
      }
      if(kind==='board'){
-       const cards=frame.locator('#cardLayer .card');
-       await cards.first().waitFor({state:'attached',timeout:15000});
-       // 숨겨진 첫 카드를 억지로 누르지 않는다. 화면에 보이는 카드로 상세를 연다.
+       // 예비 프레임에 붙은 카드는 교대 전에는 면적이 0이다. 실제 장의 카드가 그려진 뒤 누른다.
        const visibleCards=frame.locator('#cardLayer .card:visible');
-       if(await visibleCards.count()===0){
-         // 배율·보던 자리 때문에 카드가 모두 화면 밖이면 기존 전체 보기로 되돌린다.
-         const fit=frame.locator('#fitBtn');
-         await fit.waitFor({state:'visible',timeout:15000});
-         await fit.click();
-       }
        await visibleCards.first().waitFor({state:'visible',timeout:15000});
        await visibleCards.first().click();
        await frame.waitForFunction(()=>document.querySelector('#detail')?.classList.contains('open'),null,{timeout:15000});
