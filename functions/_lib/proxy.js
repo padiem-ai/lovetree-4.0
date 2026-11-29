@@ -22,6 +22,7 @@ const TREE_VISIBILITY = /^\/api\/trees\/[A-Za-z0-9_-]{1,80}\/visibility$/;
 // #739 이후: 공유 판의 '둘러보기 소개' 스위치(GET·PUT) — 서버·사이트는 있었고 프록시만 막혀 404였다.
 const TREE_DISCOVER = /^\/api\/trees\/[A-Za-z0-9_-]{1,80}\/discover$/;
 const PUBLIC_SHARE_ITEM = /^\/api\/public\/shares\/[A-Za-z0-9_-]{1,128}$/;
+const VISIT_MOMENT_SAVE = /^\/api\/visits\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/save$/;
 const PUBLIC_VISIT_ITEM = /^\/api\/public\/visits\/[A-Za-z0-9_-]{1,128}$/;
 const COMMUNITY_SHARE_ACTION = /^\/api\/community\/shares\/[A-Za-z0-9_-]{1,128}\/(comments|favorite|reaction|report|block)$/;
 const COMMUNITY_COMMENT_ITEM = /^\/api\/community\/comments\/[A-Za-z0-9_-]{1,128}$/;
@@ -223,6 +224,7 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
       || (TREE_VISIBILITY.test(incoming.pathname) ? new Set(['GET','PUT']) : null)
       || (TREE_DISCOVER.test(incoming.pathname) ? new Set(['GET','PUT']) : null)
       || (publicRead ? new Set(['GET']) : null)
+      || (VISIT_MOMENT_SAVE.test(incoming.pathname) ? new Set(['POST']) : null)
       || (ADMIN_FEEDBACK_ITEM.test(incoming.pathname) ? new Set(['GET','PATCH']) : null)
       || (ADMIN_FEEDBACK_REPLY.test(incoming.pathname) ? new Set(['POST']) : null)
       || (MY_POST_FOLLOWUP.test(incoming.pathname) ? new Set(['POST']) : null)

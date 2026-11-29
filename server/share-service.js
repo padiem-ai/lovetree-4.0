@@ -6,6 +6,7 @@ import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
 import { isPrivateMediaUrl, projectPublicStats, projectPublicTree, projectPublicVisitPrefs } from './public-projection.js';
 import { youtubeIdFrom, youtubeStageThumbUrl } from '../public/v41/youtube-id.mjs';
 import { ApiError } from './errors.js';
+import { checkVisitSave, saveProjectedMoment } from './visit-save.js';
 import { readStoredDocument } from './workspace-service.js';
 import { refreshStageIndex } from './stage-index-refresh.js';
 import { parsePrincipal } from './principal.js';
@@ -309,6 +310,15 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       await refreshStages(subjectId);
       return shareSummary(row);
     },
+    async saveVisitMoment(subjectId, shareId, momentId, input, key, workspace) {
+      await rateRequest(rateLimiter, { productId, scope: 'visit-save', subjectId, ...REQUEST_RATE_LIMITS.visitSave });
+      checkVisitSave(input, subjectId, key);
+      const row = await publicShareRow(shareId, { subjectId });
+      const { tree } = await sharedTree(row);
+      const source = tree.moments.find(moment => moment.id === momentId);
+      if (!source) throw new ApiError(404, 'moment_not_found', '공유된 순간을 찾을 수 없어요.');
+      return saveProjectedMoment({ workspace, repo: workspaceRepo, principal: { productId, subjectId }, shareId, source, input, key, now });
+    },
     async read(shareId, visitor = {}) {
       const row = await publicShareRow(shareId, visitor);
       const { tree, omittedPrivateMedia, aiTester } = await sharedTree(row);
@@ -431,7 +441,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
   };
 }
 
-export function createShareHandler({ authenticate, service, productId, visitProxyTrusted = () => false, proxyProofTrusted = () => false }) {
+export function createShareHandler({ authenticate, service, workspace, productId, visitProxyTrusted = () => false, proxyProofTrusted = () => false }) {
   async function owner(request) {
     let verified;
     try { verified = await authenticate(request); }
@@ -459,6 +469,12 @@ export function createShareHandler({ authenticate, service, productId, visitProx
     }
     const subjectId = await owner(request);
     const clientIp = trustedClientIp(request, proxyProofTrusted(request));
+    const save = path.match(/^\/api\/visits\/([A-Za-z0-9_-]{20,64})\/moments\/([A-Za-z0-9_-]{1,80})\/save$/);
+    if (save) {
+      if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+      const receipt = await service.saveVisitMoment(subjectId, save[1], save[2], jsonBody(request), request.headers['idempotency-key'], workspace);
+      return { status: 200, body: receipt, headers: NO_STORE };
+    }
     if (path === '/api/shares/preview') {
       if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       return { status: 200, body: { preview: await service.projection(subjectId, jsonBody(request), {clientIp}) }, headers: NO_STORE };

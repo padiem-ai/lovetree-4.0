@@ -173,6 +173,7 @@ const shareHandler = createShareHandler({
   proxyProofTrusted,
  authenticate: guardedAuthenticate,
  service: shareService,
+ workspace: service,
  productId: LOVETREE_PRODUCT_ID
 });
 // #1098 2·3단계 — 순간 단위 ♡·댓글과 내 소식. 반응·댓글·신고 저장소에 순간 메서드·내 소식 메서드를 덧붙인 한 벌을

@@ -24,7 +24,9 @@ function observe() {
         return visible(root?.querySelector('h1')) && visible(root?.querySelector('.actions button')) &&
           [...(root?.querySelectorAll('.card,.orbit-canvas,.center[data-lt-empty-owned]') || [])].some(visible);
       }
-      case 'shelf': return q('#shelfRail .book-card') && q('#resumeStrip');
+      case 'shelf': return w.LTDEMO?.visitReadOnly
+        ? w.LTDEMO.readOnly && q('#shelfRail [data-book-id="'+CSS.escape(w.LTDEMO.treeId)+'"]')
+        : q('#shelfRail .book-card') && q('#resumeStrip');
       case 'tree': return q('.ts-card[data-kind="moment"]') && !!w.__LT_TREE_VIEW__?.state.layout &&
         (!new URL(d.URL).searchParams.has('open') || q('#treeDetail[open]'));
       case 'book': return (d.querySelector('#archivePanel.open') ? q('#archiveList .archive-item') : q('.moment[data-moment="'+CSS.escape(w.LTDEMO?.get() || '')+'"]')) &&
@@ -85,11 +87,13 @@ function observe() {
       : raw.some(msg => msg.documentId === detail.documentId && msg.paint);
     records.push({...detail,paint});
   });
-  window.readySample = {raw,records,shown(screen) {
+  window.readySample = {raw,records,shown(screen, visitView, afterToken) {
     if(screen==='explore')return !!document.querySelector('#community-panel[open]') && records.some(r=>r.screen===screen);
     const frame = document.querySelector('#view:not([hidden])');
     const id = frame && docs.get(frame.contentDocument)?.id;
-    return frame===targetFrame && !document.querySelector('#community-panel[open]') && records.some(r=>r.screen===screen && r.documentId===id);
+    return frame===targetFrame && !document.querySelector('#community-panel[open]') && records.some(r=>r.screen===screen && r.documentId===id &&
+      (screen!=='visit' || (r.view===visitView && r.transitionToken>afterToken &&
+        location.hash==='#visit/'+r.shareId+'/'+visitView && frame.contentWindow.LTDEMO?.visitReadOnly)));
   }};
 }
 
@@ -110,21 +114,30 @@ async function mock(context, base, waitWorkspace, publicGate) {
       publicGate.requested();
       await publicGate.wait;
     }
-    if (pathname==='/api/public/visits/'+shareId) return reply({ok:true,visit:{shareId,view:'book',entryMomentId:tree.moments[0].id,momentCount:2,prefs:{}},tree:visitTree,shelf:[],stats:{}});
+    if (pathname==='/api/public/visits/'+shareId) return reply({ok:true,visit:{shareId,view:'book',entryMomentId:tree.moments[0].id,momentCount:2,prefs:{}},tree:visitTree,shelf:[{shareId,title:tree.title,openView:'book',momentCount:2}],stats:{}});
     if (pathname==='/api/community/shares') return reply({ok:true,items:[{shareId,title:'공개 트리',subject:'시험',createdAt:stamp,stats:{}}],totalVisible:1});
     if (pathname.startsWith('/api/')) return reply({ok:true,items:[],shares:[]});
     return route.continue();
   });
   return state;
 }
-async function check(page, screen, exploreAfter = 0, afterToken = null) {
+async function visitTab(page, view) {
+  const [file, name] = {shelf:['track32-bookshelf.html','서재'], board:['track58-pinboard.html','보드'], book:['track59-sketchbook.html','책']}[view];
+  const tab = page.locator('#tree-views button[data-view="'+file+'"]');
+  if (await tab.isVisible()) return tab.click();
+  await page.locator('#mobile-more').click();
+  await page.getByRole('menuitem',{name,exact:true}).click();
+}
+
+async function check(page, screen, exploreAfter = 0, afterToken = null, visitView = 'book') {
   try {
-    await page.waitForFunction(({screen,exploreAfter,afterToken})=>{
+    await page.waitForFunction(({screen,exploreAfter,afterToken,visitView})=>{
       const sample=window.readySample;
       if (!sample) return false;
+      if (screen==='visit') return sample.shown(screen,visitView,afterToken);
       if (afterToken !== null) return sample.records.some(r=>r.screen===screen && r.transitionToken>afterToken);
       return sample.shown(screen) && (screen!=='explore' || sample.records.filter(r=>r.screen===screen).length>exploreAfter);
-    }, {screen,exploreAfter,afterToken}, {timeout:12000});
+    }, {screen,exploreAfter,afterToken,visitView}, {timeout:12000});
   } catch (cause) {
     const state=await page.evaluate(()=>({hash:location.hash, records:readySample.records, raw:readySample.raw,
       frames:[...document.querySelectorAll('#view,#view-next')].map(f=>[f.id,f.hidden,f.contentDocument?.URL])}));
@@ -134,6 +147,7 @@ async function check(page, screen, exploreAfter = 0, afterToken = null) {
   for (const m of raw) assert.ok(m.paint && m.same && m.count===1, '문서의 첫 그림 및 단일 발신 '+JSON.stringify(m));
   for (const m of records) {
     assert.ok(m.paint && m.transitionToken>0 && m.documentId, '기록 시점 '+JSON.stringify(m));
+    if (screen==='visit') assert.equal(m.screen,'visit','방문 내 이동은 개인 화면 신호를 내지 않는다');
     if (m.screen==='visit') assert.equal(m.shareId,shareId);
   }
   assert.equal(new Set(records.map(r=>r.documentId)).size,records.length);
@@ -191,8 +205,13 @@ export async function verifyViewReady(chromium,t) {
 
         const priorExplore=entered.filter(r=>r.screen==='explore').length;
         const away=screen==='shelf'?'tree':'shelf';
-        await go(page,away);
-        await check(page,away);
+        if (screen==='visit') {
+          await visitTab(page,'shelf');
+          await check(page,'visit',0,first.transitionToken,'shelf');
+        } else {
+          await go(page,away);
+          await check(page,away);
+        }
         await page.evaluate(()=>history.back());
         const restored=await check(page,screen,priorExplore);
         const priorToken=Math.max(...restored.map(r=>r.transitionToken));
@@ -205,9 +224,13 @@ export async function verifyViewReady(chromium,t) {
         const pattern=transient==='board'?'**/track58-pinboard.html*':'**/track61-tree.html*';
         await page.route(pattern, async route=>{requested();await hold;await route.continue().catch(()=>{});});
         try {
-          await go(page,transient);
+          if (screen==='visit') await visitTab(page,'board');
+          else await go(page,transient);
           await Promise.race([intercepted,page.waitForTimeout(8000).then(()=>{throw Error('중간 문서 요청 없음')})]);
-          await go(page,screen);
+          if (screen==='visit') {
+            assert.equal(new URL(page.url()).hash,'#visit/'+shareId+'/board');
+            await visitTab(page,'book');
+          } else await go(page,screen);
         } finally {unlock();}
         // 교대 순서는 기존 셸이 결정한다. 새 대상 문서의 발신·기록과 600ms 뒤 중복 여부를 검증한다.
         await check(page,screen,0,priorToken);
@@ -221,6 +244,12 @@ export async function verifyViewReady(chromium,t) {
         const direct=await fresh.newPage();
         await direct.goto(base+'/v41/?account=1'+hash(screen),{waitUntil:'domcontentloaded'});
         await check(direct,screen);
+        if (screen==='visit') {
+          for (const view of ['shelf','board']) {
+            await visitTab(direct,view);
+            await check(direct,'visit',0,null,view);
+          }
+        }
       } finally {await fresh.close();}
     });
   } finally {await browser.close();server.close();}

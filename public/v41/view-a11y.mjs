@@ -9,7 +9,9 @@ export const DIALOGS = Object.freeze([
   ['#detailSide', 'hidden'], ['#playback', 'open'],
   ['#branchModal', 'open'], ['#overview', 'open'],
   ['#viewerModal', 'open'], ['#addModal', 'open'], ['#editModal', 'open'],
-  ['#nextChooser', 'open'], ['#branchChooser', 'open']
+  ['#nextChooser', 'open'], ['#branchChooser', 'open'],
+  // #1365: 영화관 조작층·종료 화면과 동적으로 붙는 미디어 크게 보기.
+  ['#finalCTA', 'show'], ['#cinemaControls', 'show'], ['.lt-lightbox', 'attached']
 ]);
 
 export const connectionLabel = count => { const n = Number.isSafeInteger(Number(count)) ? Number(count) : 0; return `이어진 선 ${n}개`; };
@@ -66,6 +68,7 @@ export function watchCardReturn(doc, momentId, holdMs = 3000) {
 
 const isOpen = (el, mode) => {
   if (!el) return false;
+  if (mode === 'attached') return el.isConnected && el.getClientRects().length > 0;
   if (mode === 'hidden') return !el.classList.contains('hidden') && el.getClientRects().length > 0;
   return el.classList.contains(mode) && el.getClientRects().length > 0;
 };
@@ -204,6 +207,10 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
     close.click();
   }, true);
   const updateDialogs = () => {
+    // 동적 크게 보기 노드는 닫을 때 DOM에서 사라지므로 기록도 즉시 걷는다.
+    for (let i = traps.length - 1; i >= 0; i--) {
+      if (!traps[i].el.isConnected) traps.splice(i, 1);
+    }
     for (const [selector, mode] of DIALOGS) {
       const el = doc.querySelector(selector);
       if (!el) continue;
@@ -248,5 +255,8 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
     }
   };
   updateDialogs();
+  // 미디어 크게 보기는 새 div를 붙였다가 삭제한다. 전체 subtree 관측 대신 기존 열기·닫기 이벤트를 쓴다.
+  doc.addEventListener('lt-media-lightbox-open', updateDialogs);
+  doc.addEventListener('lt-media-lightbox-close', updateDialogs);
   new MutationObserver(updateDialogs).observe(doc.body, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'inert', 'aria-hidden'] });
 }

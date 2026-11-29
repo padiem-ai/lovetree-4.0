@@ -656,7 +656,7 @@ const INTENTIONALLY_NOT_PROXIED = [
   // 수집기의 가짜 id로는 프록시 정규식에 걸리지 않는다). tests/v41-community.test.mjs가 실제 모양으로 확인한다.
   { path: '/api/community/shares/fake/stage' }
 ];
-const FAKE_IDS = ['fake', '42', 'sub_fake', '00000000-0000-4000-8000-000000000000.png'];
+const FAKE_IDS = ['fake', 's'.repeat(24), '42', 'sub_fake', '00000000-0000-4000-8000-000000000000.png'];
 const METHODS = ['GET', 'PUT', 'POST', 'PATCH', 'DELETE'];
 
 test('사이트가 부르는 /api 경로는 프록시가 모두 넘긴다', async () => {
@@ -742,4 +742,17 @@ test('#1175 연결이 안 될 때만 한 번 더 부르고, 서버에 닿은 뒤
   const post = await onRequest(withBody, 'https://lovetree.example/api/workspace', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: '{}' });
   assert.equal(post.status, 502);
   assert.equal(posts, 1, '본문이 있는 요청은 연결 실패여도 다시 보내지 않는다');
+});
+
+test('방문 담기 경로는 한 순간의 POST와 멱등 키를 내 기록 서버로 전달한다',async()=>{
+ const id='s'.repeat(24), url='https://lovetree.example/api/visits/'+id+'/moments/source/save';
+ const fetcher=recorder(Response.json({revision:2})), proxy=createProxy({fetcher});
+ const input={treeId:'mine',expectedSubject:'reader',expectedRevision:1};
+ const response=await onRequest(proxy,url,{method:'POST',headers:{'content-type':'application/json','idempotency-key':'visit-one'},body:JSON.stringify(input)});
+ assert.equal(response.status,200);
+ assert.equal(fetcher.calls[0].headers['idempotency-key'],'visit-one');
+ assert.equal(fetcher.calls[0].url,UPSTREAM+'/api/visits/'+id+'/moments/source/save');
+ assert.equal((await onRequest(proxy,url,{method:'GET'})).status,405);
+ assert.equal((await onRequest(proxy,url+'/more',{method:'POST'})).status,404);
+ assert.equal(fetcher.calls.length,1);
 });

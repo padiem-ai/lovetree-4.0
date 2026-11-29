@@ -74,6 +74,15 @@ export function createWorkspaceRepo(pool) {
       return { revision: Number(row.revision), savedAt: iso(row.saved_at), doc: row.doc };
     },
 
+    async findClaim({ productId, subjectId, clientKey }) {
+      const { rows } = await pool.query(
+        'SELECT request_hash, result_revision, result_saved_at FROM lovetree_request_claims WHERE product_id = $1 AND subject_id = $2 AND client_key = $3',
+        [productId, subjectId, clientKey]
+      );
+      const row = rows[0];
+      return row ? { requestHash: row.request_hash, revision: Number(row.result_revision), savedAt: iso(row.result_saved_at) } : null;
+    },
+
     // 공개 목록에서 같은 제품의 문서를 계정별 한 번에 읽는다.
     async loadMany({ productId, subjectIds }) {
       const ids = [...new Set(subjectIds)];
