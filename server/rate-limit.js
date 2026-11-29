@@ -9,6 +9,10 @@ export const REQUEST_RATE_LIMITS = Object.freeze({
     account: Object.freeze([{limit:10,windowMs:10_000},{limit:30,windowMs:60_000}]),
     ip: Object.freeze([{limit:30,windowMs:10_000},{limit:120,windowMs:60_000}])
   }),
+  visitRead: Object.freeze({
+    account: Object.freeze([{limit:30,windowMs:10_000},{limit:120,windowMs:60_000}]),
+    ip: Object.freeze([{limit:30,windowMs:10_000},{limit:120,windowMs:60_000}])
+  }),
   shareCreate: Object.freeze({
     account: Object.freeze([{limit:5,windowMs:10_000},{limit:10,windowMs:60_000}]),
     ip: Object.freeze([{limit:10,windowMs:10_000},{limit:40,windowMs:60_000}])
