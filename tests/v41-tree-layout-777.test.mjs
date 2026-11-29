@@ -703,6 +703,28 @@ test('#1525 상세 재적재는 뒤로 가기 기록을 중복 생성하지 않�
   const server = await serve();
   const browser = await chromium.launch({headless:true});
   t.after(async () => { await browser.close(); server.close(); });
+  // 실패 순간의 iframe 상태만 수집한다. 기다리는 조건과 10초 제한은 바꾸지 않는다.
+  async function reportReloadTimeout(page, theme, wait, error) {
+    const snapshot=await page.evaluate(() => {
+      const view=document.getElementById('view'), inner=view?.contentWindow, doc=view?.contentDocument;
+      return {
+        refreshCalled:inner?.__lt1525RefreshCalled ?? null,
+        refreshDone:inner?.__lt1525RefreshDone ?? null,
+        detailOpen:doc?.getElementById('treeDetail')?.open ?? null,
+        iframeHistoryLength:inner?.history?.length ?? null,
+        iframeHistoryState:inner?.history?.state ?? null,
+        iframeUrlTail:inner?.location?.href?.slice(-160) ?? null,
+        shellUrlTail:location.href.slice(-160),
+        iframeReadyState:doc?.readyState ?? null,
+        shellReadyState:document.readyState,
+        frameTree:inner?.LTDEMO?.treeId ?? null,
+        shellTree:window.LT41?.tree?.id ?? null,
+        viewHidden:view?.hidden ?? null
+      };
+    }).catch(e=>({snapshotError:String(e)}));
+    console.error('TREE_RELOAD_WAIT_TIMEOUT',JSON.stringify({theme,wait,...snapshot,error:String(error)}));
+    throw error;
+  }
   for (const theme of ['night','garden']) await t.test(theme, async () => {
     const {page,frame:initialFrame,context}=await openShellTree(browser,`http://127.0.0.1:${server.address().port}`,1440,theme);
     let frame=initialFrame;
@@ -741,18 +763,8 @@ test('#1525 상세 재적재는 뒤로 가기 기록을 중복 생성하지 않�
         };
         inner.postMessage({type:window.LT41_MSG.momentsSaved},location.origin);
       });
-      await frame.waitForFunction(() => window.__lt1525RefreshDone === true,null,{timeout:10000}).catch(async error=>{
-        const snapshot=await page.evaluate(()=>{
-          const view=document.getElementById('view'),inner=view?.contentWindow;
-          return {shellTree:window.LT41?.tree?.id,frameTree:inner?.LTDEMO?.treeId,
-            shellSource:window.LT41?.source,viewHidden:view?.hidden,
-            frameUrl:inner?.location.href,frameState:inner?.history.state,
-            called:inner?.__lt1525RefreshCalled,done:inner?.__lt1525RefreshDone,
-            frameReady:view?.contentDocument?.readyState};
-        }).catch(e=>({snapshotError:String(e)}));
-        console.error('TREE_RELOAD_DATA_SIGNAL',theme,JSON.stringify(snapshot));
-        throw error;
-      });
+      await frame.waitForFunction(() => window.__lt1525RefreshDone === true,null,{timeout:10000})
+        .catch(error=>reportReloadTimeout(page,theme,'open-detail',error));
       const after=await frame.evaluate(() => ({index:window.navigation?.currentEntry?.index,length:history.length,panel:history.state?.lt41TreePanel,pick:history.state?.lt41TreePick}));
       assert.equal(after.index ?? after.length,before.index ?? before.length,'같은 상세 재적재는 기록을 늘리지 않는다');
       assert.equal(after.panel,'detail','재적재 뒤 상세 기록 유지');
@@ -764,10 +776,11 @@ test('#1525 상세 재적재는 뒤로 가기 기록을 중복 생성하지 않�
         document.querySelectorAll('#cards [data-kind="moment"]').length===6,null,{timeout:10000});
       // 주소의 ?open 값은 이미 소비됐다. 뒤로 간 뒤 데이터 재적재가 상세를 다시 열지 않는다.
       const closedIndex=await frame.evaluate(() => window.navigation?.currentEntry?.index ?? history.length);
-      await frame.evaluate(() => {window.__lt1525RefreshDone=false;});
+      await frame.evaluate(() => {window.__lt1525RefreshDone=false;window.__lt1525RefreshCalled=false;});
       await page.evaluate(() => document.getElementById('view').contentWindow.postMessage(
         {type:window.LT41_MSG.momentsSaved},location.origin));
-      await frame.waitForFunction(() => window.__lt1525RefreshDone===true,null,{timeout:10000});
+      await frame.waitForFunction(() => window.__lt1525RefreshDone===true,null,{timeout:10000})
+        .catch(error=>reportReloadTimeout(page,theme,'after-back',error));
       assert.equal(await frame.locator('#treeDetail[open]').count(),0,'뒤로 간 상세는 재적재에도 닫힌 상태');
       assert.equal(await frame.evaluate(() => window.navigation?.currentEntry?.index ?? history.length),
         closedIndex,'닫힌 상세의 재적재는 기록 추가 없음');
