@@ -191,3 +191,123 @@ test('#1365 서재↔책 전환은 빈 프레임·가장자리 틈·머리줄 �
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test('#1365 서재↔지도·책↔지도 전환은 빈 프레임·가장자리 틈·머리줄 이동·CLS 가 없다', { skip: REQUIRE ? false : (skip || 'LT_FRAME_BLANK_REQUIRE=1 일 때 실행'), timeout: 240000 }, async () => {
+  assert.ok(chromium && !skip, '브라우저 준비 실패: ' + (skip || '알 수 없음'));
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  let tree = createTree({ subject: '시험', title: '전환 시험 지도', note: '첫 순간', emotion: '설렘', date: '2026-11-01', url: '' }, '2026-11-01T00:00:00.000Z');
+  for (let i = 1; i < 4; i++) tree = addMoment(tree, { subject: '시험', title: `${i + 1}번째 순간`, note: '이어지는 기록', emotion: '위로', date: `2026-11-0${i + 1}`, url: '' }, tree.moments[0].id, `2026-11-0${i + 1}T00:00:00.000Z`);
+  const workspace = { revision: 1, state: { version: 1, trees: [tree], prefs: {} }, subject: 'map-transition-test', writeSubjectBound: true, savedAt: '2026-11-29T00:00:00.000Z' };
+  const errors = [];
+  try {
+    for (const [width, height] of [[390, 844], [844, 390], [1440, 900], [2560, 1440]]) for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      try {
+        await ctx.addInitScript(value => localStorage.setItem('lt41.theme', value), theme);
+        await ctx.route('**/*', async route => {
+          const url = new URL(route.request().url());
+          if (url.hostname !== '127.0.0.1') return route.abort();
+          if (url.pathname === '/api/workspace') return route.fulfill({ json: workspace });
+          if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { ok: true, items: [] } });
+          return route.continue();
+        });
+        const page = await ctx.newPage();
+        page.on('pageerror', error => errors.push(String(error)));
+        await page.goto(`${origin}/v41/?account=1#my/shelf`, { waitUntil: 'load', timeout: 30000 });
+        await waitForShownScreen(page, { path: 'track32-bookshelf', hash: '#my/shelf' }, 20000);
+        const ready = async target => {
+          const file = { shelf: 'track32-bookshelf', book: 'track59-sketchbook', network: 'track56-network' }[target];
+          await waitForShownScreen(page, { path: file, hash: `#my/${target}` }, 20000);
+          if (target === 'network') await page.waitForFunction(() => {
+            const frame = [...document.querySelectorAll('#view,#view-next')].find(item => !item.hidden && item.getClientRects().length);
+            return frame?.contentWindow?.__lt?.dots?.().length > 0;
+          }, null, { timeout: 20000 });
+          await page.waitForTimeout(250);
+        };
+        const measure = target => page.evaluate(async target => {
+          const record = { samples: [], cls: 0, start: performance.now() };
+          try {
+            new PerformanceObserver(list => {
+              for (const entry of list.getEntries()) if (!entry.hadRecentInput) record.cls += entry.value;
+            }).observe({ type: 'layout-shift', buffered: true });
+          } catch {}
+          const visibleFrame = () => [...document.querySelectorAll('#view,#view-next')].find(frame => !frame.hidden && frame.getClientRects().length > 0);
+          const initialFrame = visibleFrame()?.getBoundingClientRect();
+          const initialHeader = document.querySelector('.app-header')?.getBoundingClientRect();
+          const initialStage = document.querySelector('#stage')?.getBoundingClientRect();
+          const sample = () => {
+            const t = performance.now() - record.start;
+            const frame = visibleFrame();
+            const rect = frame?.getBoundingClientRect();
+            const stage = document.querySelector('#stage')?.getBoundingClientRect();
+            const header = document.querySelector('.app-header')?.getBoundingClientRect();
+            let href = '', text = 0, kids = -1;
+            try {
+              href = frame?.contentWindow?.location?.href || '';
+              const doc = frame?.contentDocument;
+              text = (doc?.body?.innerText || '').trim().length;
+              kids = doc?.body?.children?.length ?? -1;
+            } catch {}
+            const edgeGap = rect && stage ? Math.max(0, rect.left - stage.left, stage.right - rect.right, rect.top - stage.top, stage.bottom - rect.bottom) : null;
+            const shift = (a, b) => a && b ? Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width), Math.abs(a.height - b.height)) : null;
+            record.samples.push({ t, href, text, kids, edgeGap, headerShift: shift(initialHeader, header), stageShift: shift(initialStage, stage) });
+            if (t < 1400) requestAnimationFrame(sample);
+          };
+          requestAnimationFrame(sample);
+          location.hash = `#my/${target}`;
+          await new Promise(resolve => setTimeout(resolve, 1500));
+          return record;
+        }, target);
+        let current = 'shelf';
+        for (const [from, to] of [['shelf', 'network'], ['network', 'shelf'], ['book', 'network'], ['network', 'book']]) {
+          if (current !== from) {
+            await page.evaluate(target => { location.hash = `#my/${target}`; }, from);
+            await ready(from);
+          }
+          const raw = await measure(to);
+          const want = { shelf: 'track32-bookshelf', book: 'track59-sketchbook', network: 'track56-network' }[to];
+          const other = { shelf: 'track32-bookshelf', book: 'track59-sketchbook', network: 'track56-network' }[from];
+          const first = raw.samples.findIndex(row => row.href.includes(want) && row.text > 0 && row.kids > 0);
+          const result = {
+            blankSamples: raw.samples.filter(row => !row.href || row.href === 'about:blank' || row.kids === 0).length,
+            maxEdgeGap: Math.max(...raw.samples.map(row => row.edgeGap || 0)),
+            maxHeaderShift: Math.max(...raw.samples.map(row => row.headerShift || 0)),
+            maxStageShift: Math.max(...raw.samples.map(row => row.stageShift || 0)),
+            cls: raw.cls,
+            targetRegressions: raw.samples.slice(first + 1).filter(row => row.href.includes(other)).length,
+          };
+          console.log('#1365 MAP_TRANSITION', width, height, theme, `${from}→${to}`, JSON.stringify(result));
+          assert.equal(result.blankSamples, 0, `${width}/${theme} ${from}→${to} 빈 프레임`);
+          assert.equal(result.maxEdgeGap, 0, `${width}/${theme} ${from}→${to} 가장자리 틈`);
+          assert.equal(result.maxHeaderShift, 0, `${width}/${theme} ${from}→${to} 머리줄 이동`);
+          assert.equal(result.maxStageShift, 0, `${width}/${theme} ${from}→${to} 무대 이동`);
+          assert.ok(result.cls <= 0.01, `${width}/${theme} ${from}→${to} CLS ${result.cls}`);
+          assert.equal(result.targetRegressions, 0, `${width}/${theme} ${from}→${to} 이전 화면으로 되돌아감`);
+          await ready(to);
+          current = to;
+          if (to === 'network') {
+            const style = await page.evaluate(() => {
+              const frame = [...document.querySelectorAll('#view,#view-next')].find(item => !item.hidden && item.getClientRects().length > 0);
+              const frameStyle = getComputedStyle(frame), stageStyle = getComputedStyle(document.querySelector('#stage'));
+              return { border: frameStyle.borderTopWidth, radius: frameStyle.borderTopLeftRadius, shadow: frameStyle.boxShadow, padding: stageStyle.padding, background: frameStyle.backgroundColor, stageBackground: stageStyle.backgroundImage };
+            });
+            assert.equal(style.border, '0px');
+            assert.equal(style.radius, '0px');
+            assert.equal(style.shadow, 'none');
+            assert.equal(style.padding, '0px');
+            assert.equal(style.stageBackground, 'none');
+            assert.doesNotMatch(style.background, /rgba\([^)]*,\s*0(?:\.0+)?\)/);
+          }
+        }
+      } finally {
+        await ctx.close();
+      }
+    }
+    assert.deepEqual(errors, [], '페이지 오류 없음');
+  } finally {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
