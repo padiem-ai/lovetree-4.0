@@ -3,7 +3,7 @@ import { listenOnSafePort } from './helpers/safe-port.mjs';
 // 실행 시험: 가짜 데이터·가짜 API 응답만 쓴다. 크롬이 없으면 건너뛴다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, createReadStream } from 'node:fs';
+import { existsSync, createReadStream, mkdirSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -76,9 +76,9 @@ function serve() {
 }
 
 // 책을 열고 첫 쪽이 그려질 때까지 기다린다. API 요청은 apiState 에 센다.
-async function openBook(browser, server, width, height, apiRoute, data = tree()) {
+async function openBook(browser, server, width, height, apiRoute, data = tree(), theme = 'night') {
   const ctx = await browser.newContext({ viewport: { width, height } });
-  await ctx.addInitScript(() => localStorage.setItem('lt41.theme', 'night'));
+  await ctx.addInitScript(theme => localStorage.setItem('lt41.theme', theme), theme);
   await ctx.addInitScript((t) => { window.__TREE__ = t; }, data);
   // 첫 쪽이 처음 그려진 시각을 프레임 안에서 남긴다(바깥 시각과 같은 시계).
   await ctx.addInitScript(() => {
@@ -182,3 +182,55 @@ for (const [w, h] of VIEWPORTS) {
     }
   });
 }
+
+for (const [w,h] of VIEWPORTS) for (const theme of ['night','garden']) {
+  test(`#1695 재생기 요청 차단: 다시 시도·다음 순간·건너뛴 수 (${w}·${theme})`, {skip,timeout:75000},async()=>{
+    if(skip)assert.fail(skip);
+    const server=await serve(),browser=await chromium.launch({headless:true});
+    try{
+      const {ctx,page,frame,apiState}=await openBook(browser,server,w,h,route=>route.abort(),tree(),theme);
+      try{
+        await frame.locator('#playAllBtn').click();
+        await frame.waitForFunction(()=>document.querySelector('#pbStatus')?.textContent.includes('재생기를 불러오지 못했어요'),null,{timeout:15000});
+        if(process.env.LT_1695_BOOK_SHOTS){
+          mkdirSync(process.env.LT_1695_BOOK_SHOTS,{recursive:true});
+          await page.screenshot({path:path.join(process.env.LT_1695_BOOK_SHOTS,`book-${w}-${theme}-api-blocked.png`),animations:'disabled'});
+        }
+        const retry=frame.locator('#pbRetry');
+        assert.equal(await retry.isVisible(),true,'재생기 실패에 다시 시도 단추가 보인다');
+        assert.match((await frame.locator('#pbNext').textContent()).trim(),/다음 순간/,'다음 순간 단추');
+        await frame.locator('#pbNext').click();
+        assert.equal(await frame.locator('#pbChips .is-unavailable').count(),1,'못 재생한 순간을 표시한다');
+        assert.match(await frame.locator('#pbSkipCount').textContent(),/1개/,'건너뛴 순간 수를 계속 알린다');
+        assert.match(await frame.locator('#pbTitle').textContent(),/순간 2/,'재생 불가 순간을 건너뛰고 다음 순간으로 간다');
+        const before=apiState.count;
+        await retry.click();
+        for(let poll=0;poll<100&&apiState.count<=before;poll++)await new Promise(resolve=>setTimeout(resolve,50));
+        assert.ok(apiState.count>before,'다시 시도는 실제 재생기 API를 다시 요청한다');
+      }finally{await ctx.close();}
+    }finally{await browser.close();server.close();}
+  });
+}
+
+test('#1695 재생기 요청이 다시 살아나면 같은 창에서 실제 재생으로 돌아간다', {skip,timeout:60000},async()=>{
+  if(skip)assert.fail(skip);
+  const server=await serve(),browser=await chromium.launch({headless:true});
+  let blocked=true;
+  try{
+    const {ctx,frame,apiState}=await openBook(browser,server,390,844,
+      route=>blocked?route.abort():route.fulfill({status:200,contentType:'text/javascript',body:FAKE_API}),tree(),'garden');
+    try{
+      await frame.locator('#playAllBtn').click();
+      await frame.waitForFunction(()=>document.querySelector('#pbStatus')?.textContent.includes('재생기를 불러오지 못했어요'),null,{timeout:15000});
+      assert.equal(await frame.locator('#pbRetry').isVisible(),true);
+      const failedRequests=apiState.count;
+      blocked=false;
+      await frame.locator('#pbRetry').click();
+      await frame.locator('#pbPlayer iframe').waitFor({state:'attached',timeout:15000});
+      await frame.waitForFunction(()=>document.querySelector('#pbStatus')?.textContent.includes('이어 보는 중이에요'),null,{timeout:15000});
+      assert.ok(apiState.count>failedRequests,'실제로 다시 API를 호출했다');
+      assert.equal(await frame.locator('#pbRetry').isVisible(),false,'재생 성공하면 다시 시도 숨김');
+      assert.match(await frame.locator('#pbNext').textContent(),/다음/,'기존 이어 보기로 복귀');
+    }finally{await ctx.close();}
+  }finally{await browser.close();server.close();}
+});
