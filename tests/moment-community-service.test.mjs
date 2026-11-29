@@ -206,11 +206,23 @@ test('순간 댓글 고치기·지우기는 기존 댓글 경로를 그대로 �
  assert.equal(edited.status,200);assert.equal(edited.body.comment.body,'고친 문구');assert.equal(edited.body.comment.edited,true);
  const list=await call(handle,'GET',commentPath(own));
  assert.equal(list.body.comments[0].body,'고친 문구');
- assert.equal((await call(handle,'DELETE',`/api/community/comments/${id}`,{account:'admin'})).status,403);
- const removed=await call(handle,'DELETE',`/api/community/comments/${id}`,{account:'alice'});
+ // 삭제 단추: 작성자·트리 주인·운영자에게만 보인다(지우는 길은 트리 댓글과 같은 한 곳이다).
+ for(const [account,canDelete] of [['bob',true],['alice',true],['admin',true],['eve',false]])
+  assert.equal((await call(handle,'GET',commentPath(own),{account})).body.comments[0].canDelete,canDelete,account);
+ assert.equal((await call(handle,'DELETE',`/api/community/comments/${id}`,{account:'eve'})).status,403);
+ const stored=commentId=>communityRepo.inspect().comments.find(row=>row.id===commentId);
+ const hides=()=>communityRepo.inspect().audits.filter(item=>item.action==='hide_comment');
+ // 운영자: 남의 순간 댓글은 숨김 + 감사 기록.
+ const removed=await call(handle,'DELETE',`/api/community/comments/${id}`,{account:'admin'});
  assert.equal(removed.status,200);
- assert.equal(communityRepo.inspect().audits.some(item=>item.action==='hide_comment'),false);
+ assert.equal(stored(id).status,'hidden');
+ assert.deepEqual(hides().map(item=>[item.targetId,item.actorSubjectId]),[[id,'admin']]);
  assert.equal((await call(handle,'GET',commentPath(own))).body.comments.length,0);
+ // 트리 주인: 'deleted'이고 감사 기록은 남기지 않는다.
+ const byOwner=(await call(handle,'POST',commentPath(own),{account:'bob',key:'edit-key-0002',body:{body:'주인이 지울 순간 댓글'}})).body.comment.id;
+ assert.equal((await call(handle,'DELETE',`/api/community/comments/${byOwner}`,{account:'alice'})).status,200);
+ assert.equal(stored(byOwner).status,'deleted');
+ assert.equal(hides().length,1);
 });
 
 test('차단한 기록의 순간에는 ♡·댓글을 남길 수 없다',async()=>{

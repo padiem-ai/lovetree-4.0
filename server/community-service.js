@@ -65,7 +65,8 @@ function jsonBody(request){
  catch{throw new ApiError(400,'invalid_json','요청 형식을 읽을 수 없어요.');}
 }
 function clientKey(request){const value=String(request?.headers?.['idempotency-key']||'');if(!IDEMPOTENCY.test(value))throw new ApiError(400,'idempotency_key_required','안전한 중복 방지 키가 필요해요.');return value;}
-function publicComment(row,viewer,isOwner=false){const mine=!!viewer&&row.subjectId===viewer;const edited=!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,body:row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:mine||isOwner,canEdit:mine,authorLabel:mine?'나':'기록한 사람'};}
+// canModerate: 작성자가 아닌데도 지울 수 있는 사람(그 트리의 주인·운영자). canEdit는 작성자만이다.
+function publicComment(row,viewer,canModerate=false){const mine=!!viewer&&row.subjectId===viewer;const edited=!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,body:row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:mine||canModerate,canEdit:mine,authorLabel:mine?'나':'기록한 사람'};}
 
 export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
@@ -138,6 +139,8 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   return result;
  }
  const {activeShare,publicMoment}=createSocialAccess({shareRepo,communityRepo,workspaceRepo,visibilityRepo,productId});
+ // 운영자 판정 — 역할 조회는 필요한 경우에만 한다.
+ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor({productId,subjectId})==='admin';
  async function commentTarget(commentId,viewer,scope) {
   if(!ITEM_ID.test(commentId))throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
   const comment=await communityRepo.getComment({productId,commentId});
@@ -489,8 +492,10 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   },
   async comments(shareId,viewerSubjectId){
    const share=await activeShare(shareId,viewerSubjectId);
+   // 삭제 단추는 작성자 말고도 그 트리의 주인과 운영자에게 보인다.
+   const canModerate=!!viewerSubjectId&&(share.subjectId===viewerSubjectId||await isAdminSubject(viewerSubjectId));
    const rows=await communityRepo.listComments({productId,shareId,limit:50});
-   return rows.map(row=>publicComment(row,viewerSubjectId,share.subjectId===viewerSubjectId));
+   return rows.map(row=>publicComment(row,viewerSubjectId,canModerate));
   },
   async comment(subjectId,shareId,body,key){
    await activeShare(shareId,subjectId,'comment_blocked');
@@ -512,9 +517,13 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    return publicComment(row,subjectId);
   },
   async deleteComment(subjectId,commentId,scope){
-   await commentTarget(commentId,subjectId,scope);
+   const {comment,share}=await commentTarget(commentId,subjectId,scope);
    await rate(subjectId,'comment',12);
-   const row=await communityRepo.deleteComment({productId,commentId,subjectId});
+   // 지울 수 있는 사람은 셋이다. 작성자와 그 트리의 주인은 'deleted'(주인이 지운 것은 쓴 사람에게 알리지 않는다),
+   // 운영자는 'hidden'과 감사 기록('hide_comment')을 남긴다. 작성자나 주인이면서 운영자이기도 한 사람은 앞의 경우로 본다.
+   // 그 밖의 사람은 저장소가 null을 돌려주어 403이다.
+   const asAdmin=comment.subjectId!==subjectId&&share.subjectId!==subjectId&&await isAdminSubject(subjectId);
+   const row=await communityRepo.deleteComment({productId,commentId,subjectId,admin:asAdmin});
    if(!row)throw new ApiError(403,'comment_forbidden','이 댓글을 지울 수 없어요.');
    return {deleted:true};
   },

@@ -29,10 +29,11 @@ function jsonBody(request){
  catch{throw new ApiError(400,'invalid_json','요청 형식을 읽을 수 없어요.');}
 }
 function clientKey(request){const value=String(request?.headers?.['idempotency-key']||'');if(!IDEMPOTENCY.test(value))throw new ApiError(400,'idempotency_key_required','안전한 중복 방지 키가 필요해요.');return value;}
-function publicComment(row,viewer,isAiAuthor=false,isOwner=false){
+// canModerate: 작성자가 아닌데도 지울 수 있는 사람(그 트리의 주인·운영자). canEdit는 작성자만이다.
+function publicComment(row,viewer,isAiAuthor=false,canModerate=false){
  const mine=!!viewer&&row.subjectId===viewer;
  const edited=!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));
- return {id:row.id,body:row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:mine||isOwner,canEdit:mine,authorLabel:mine?'나':'기록한 사람',...(isAiAuthor?{aiTester:true}:{})};
+ return {id:row.id,body:row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:mine||canModerate,canEdit:mine,authorLabel:mine?'나':'기록한 사람',...(isAiAuthor?{aiTester:true}:{})};
 }
 
 export function createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,now=()=>Date.now(),makeId=()=>randomUUID(),rateLimiter=null}){
@@ -60,8 +61,10 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
   },
   async comments(shareId,momentId,viewerSubjectId){
    const {share}=await publicMoment(shareId,momentId,viewerSubjectId);
+   // 삭제 단추는 작성자 말고도 그 트리의 주인과 운영자에게 보인다(지우는 길은 트리 댓글과 같은 한 곳이다).
+   const canModerate=!!viewerSubjectId&&(share.subjectId===viewerSubjectId||await roleOf(viewerSubjectId)==='admin');
    const rows=await communityRepo.listMomentComments({productId,shareId,momentId,limit:MOMENT_COMMENT_LIMIT});
-   return rows.map(row=>publicComment(row,viewerSubjectId,row.aiTester===true,share.subjectId===viewerSubjectId));
+   return rows.map(row=>publicComment(row,viewerSubjectId,row.aiTester===true,canModerate));
   },
   async comment(subjectId,shareId,momentId,body,key){
    await publicMoment(shareId,momentId,subjectId,'comment_blocked');

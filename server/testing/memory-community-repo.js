@@ -147,7 +147,17 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async getComment({productId,commentId}){const row=comments.get(key(productId,commentId));return row?copy(row):null;},
   async updateComment({productId,commentId,subjectId,body}){const row=comments.get(key(productId,commentId));if(!row||row.status!=='visible'||row.subjectId!==subjectId)return null;row.body=body;row.updatedAt=now();row.editedAt=row.updatedAt;return copy(row);},
   async createComment(input){const existing=[...comments.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey&&(v.targetKind??'tree')==='tree');if(existing)return copy(existing);const row={id:input.commentId,...input,status:'visible',createdAt:now(),updatedAt:now(),editedAt:null};comments.set(key(input.productId,input.commentId),row);return copy(row);},
-  async deleteComment({productId,commentId,subjectId,admin}){const row=comments.get(key(productId,commentId));if(!row||row.status!=='visible'||(!admin&&row.subjectId!==subjectId&&!this.shares?.some(s=>s.productId===productId&&s.shareId===row.shareId&&s.subjectId===subjectId)))return null;row.status=admin?'hidden':'deleted';row.updatedAt=now();if(admin)audits.push({productId,targetType:'comment',targetId:commentId,action:'hide_comment',actorSubjectId:subjectId});return copy(row);},
+  // 지울 수 있는 사람은 PostgreSQL 저장소와 같다 — 작성자, 그 공유 행의 주인(둘 다 'deleted'), admin 표시가 붙은 운영자('hidden'과 감사 기록).
+  // 주인은 다른 메서드와 같이 seedShares로 넣은 공유 행의 subjectId로 가린다(운영의 lovetree_shares.subject_id에 해당).
+  async deleteComment({productId,commentId,subjectId,admin=false}){
+   const row=comments.get(key(productId,commentId));
+   if(!row||row.status!=='visible')return null;
+   const isOwner=(this.shares||[]).some(share=>share.productId===productId&&share.shareId===row.shareId&&share.subjectId===subjectId);
+   if(!admin&&row.subjectId!==subjectId&&!isOwner)return null;
+   row.status=admin?'hidden':'deleted';row.updatedAt=now();
+   if(admin)audits.push({productId,targetType:'comment',targetId:commentId,action:'hide_comment',actorSubjectId:subjectId});
+   return copy(row);
+  },
   async createReport(input){const existing=[...reports.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey);if(existing)return copy(existing);const row={id:input.reportId,shareId:input.shareId,reporterSubjectId:input.subjectId,subjectId:input.subjectId,reason:input.reason,clientKey:input.clientKey,productId:input.productId,commentId:input.commentId??null,status:'open',createdAt:now(),resolvedAt:null,hidden:false};reports.set(key(input.productId,input.reportId),row);return copy(row);},
   async blockOwner({productId,blockerSubjectId,blockedSubjectId}){blocks.add(key(productId,blockerSubjectId,blockedSubjectId));},
   async listReports({productId,limit}){return [...reports.values()].filter(v=>v.productId===productId).slice(0,limit).map(row=>({...copy(row),hidden:row.commentId?(comments.get(key(productId,row.commentId))?.status==='hidden'):hiddenShares.has(key(productId,row.shareId))}));},

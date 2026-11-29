@@ -259,7 +259,7 @@ test('현재 공개 사본에서 빠진 순간은 소식과 댓글 관리에도 
 
 
 test('방문 댓글은 주인의 해당 순간 소식이 되고 주인 삭제는 작성자에게 알리지 않는다',async()=>{
- const {tree,handle}=await setup(), mid=tree.moments[1].id;
+ const {tree,handle,communityRepo}=await setup(), mid=tree.moments[1].id;
  const path=momentPath(mid,'/comments');
  const viewer={account:'bob'},owner={account:'alice'};
  const made=await call(handle,'POST',path,{...viewer,key:'visit-comment-news',body:{body:'방문에서 남긴 말'}});
@@ -278,10 +278,57 @@ test('방문 댓글은 주인의 해당 순간 소식이 되고 주인 삭제는
  assert.equal((await call(handle,'DELETE',path+'/'+id)).status,401);
  assert.equal((await call(handle,'DELETE',momentPath(tree.moments[0].id,'/comments/')+id,owner)).status,404);
  assert.equal((await call(handle,'DELETE',path+'/'+id,owner)).status,200);
+ assert.equal(communityRepo.inspect().comments.find(row=>row.id===id).status,'deleted');
+ assert.deepEqual(communityRepo.inspect().audits,[]);
  assert.deepEqual((await call(handle,'GET',path,viewer)).body.comments,[]);
  assert.equal((await call(handle,'GET',unreadPath,viewer)).body.unreadCount,0);
  assert.deepEqual((await call(handle,'GET',myNewsPath,viewer)).body.lines,[]);
  assert.deepEqual((await call(handle,'GET',myNewsPath,owner)).body.lines,[]);
+});
+
+test('댓글은 작성자·트리 주인·운영자만 지우고 운영자는 숨김과 감사 기록을 남긴다(트리·순간 댓글 모두)',async()=>{
+ const {tree,handle,communityRepo}=await setup({roles:{admin:'admin'}}),mid=tree.moments[1].id,other='t'.repeat(24);
+ const scopes={tree:treeActionPath('comments'),moment:momentPath(mid,'/comments')};
+ // 댓글과 다른 공유·다른 순간·다른 종류(트리↔순간)의 경로 — 주인과 운영자가 불러도 404다.
+ const wrong={
+  tree:[`/api/community/shares/${other}/comments/`,momentPath(mid,'/comments/')],
+  moment:[`/api/community/shares/${other}/moments/${mid}/comments/`,momentPath(tree.moments[0].id,'/comments/'),treeActionPath('comments')+'/']
+ };
+ const state=id=>communityRepo.inspect().comments.find(row=>row.id===id).status;
+ const hides=()=>communityRepo.inspect().audits.filter(item=>item.action==='hide_comment');
+ const post=async(kind,account,key)=>(await call(handle,'POST',scopes[kind],{account,key,body:{body:'지우는 권한 시험'}})).body.comment.id;
+ for(const kind of ['tree','moment']){
+  const target=await post(kind,'bob','perm-'+kind+'-target'),before=hides().length;
+  const removeBy=(account,id=target)=>call(handle,'DELETE',scopes[kind]+'/'+id,{account});
+  // 목록의 canDelete는 작성자·트리 주인·운영자만 true이고, canEdit는 작성자만 true다.
+  for(const [account,expected] of [['bob',true],['alice',true],['admin',true],['third',false],[null,false]]){
+   const [comment]=(await call(handle,'GET',scopes[kind],{account})).body.comments;
+   assert.equal(comment.canDelete,expected,kind+' '+account);
+   assert.equal(comment.canEdit,account==='bob',kind+' '+account);
+  }
+  // 제3자는 403, 다른 경로는 주인·운영자도 404 — 어느 쪽이든 댓글은 그대로 남는다.
+  assert.equal((await removeBy('third')).status,403);
+  for(const prefix of wrong[kind])for(const account of ['alice','admin'])
+   assert.equal((await call(handle,'DELETE',prefix+target,{account})).status,404,kind+' '+account+' '+prefix);
+  assert.equal(state(target),'visible');
+  assert.equal(hides().length,before);
+  // 운영자: 남의 댓글은 'hidden'으로 숨기고 감사 기록('hide_comment')을 남긴다.
+  assert.equal((await removeBy('admin')).status,200);
+  assert.equal(state(target),'hidden');
+  assert.deepEqual(hides().slice(before).map(item=>[item.targetType,item.targetId,item.actorSubjectId]),[['comment',target,'admin']]);
+  // 트리 주인과 작성자는 'deleted'이고 감사 기록은 늘지 않는다. 운영자가 쓴 자기 댓글도 같다.
+  for(const [account,author] of [['alice','bob'],['bob','bob'],['admin','admin']]){
+   const id=await post(kind,author,`perm-${kind}-${account}-${author}`);
+   assert.equal((await removeBy(account,id)).status,200,kind+' '+account);
+   assert.equal(state(id),'deleted',kind+' '+account);
+  }
+  assert.equal(hides().length,before+1);
+ }
+ // 숨김·삭제 어느 쪽도 쓴 사람과 주인의 내 소식에 남지 않는다.
+ for(const account of ['alice','bob']){
+  assert.equal((await call(handle,'GET',unreadPath,{account})).body.unreadCount,0,account);
+  assert.deepEqual((await call(handle,'GET',myNewsPath,{account})).body.lines,[],account);
+ }
 });
 
 test('소셜 쓰기는 계정별 1분 한도를 트리와 순간에 함께 적용한다',async()=>{
