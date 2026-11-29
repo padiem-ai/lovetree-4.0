@@ -269,7 +269,7 @@ function deferBookBoardMessages() {
   }));
   const state = () => ({
     hash:location.hash, moment:window.LT41?.momentId, history:history.state,
-    entries:history.length, ready:latestReady()
+    entries:history.length, view:shown()?.contentDocument?.documentElement.dataset.v41Screen, ready:latestReady()
   });
   window.addEventListener('message', event => {
     if (!event.isTrusted || event.origin !== location.origin) return;
@@ -281,7 +281,7 @@ function deferBookBoardMessages() {
       event.stopImmediatePropagation();
     }
     if (event.data?.type === 'lt-selection' && captureSelection?.doc === frame.contentDocument) {
-      queuedSelection = {event, doc:frame.contentDocument};
+      queuedSelection = {event, frame, doc:frame.contentDocument};
       event.stopImmediatePropagation();
       captureSelection.resolve();
       captureSelection = null;
@@ -315,16 +315,18 @@ function deferBookBoardMessages() {
       return {before, immediately, after:state()};
     },
     deliverAfterReuse() {
-      const frame = shown(), {event, doc} = queuedSelection;
-      if (frame.contentWindow !== event.source || frame.contentDocument === doc) {
-        throw Error('돌아온 책이 이전 프레임에 새 문서를 싣지 않았다');
-      }
+      const frame = shown(), saved = queuedSelection;
+      const reuse = {
+        sameFrame:frame === saved.frame,
+        newDocument:frame.contentDocument !== saved.doc
+      };
       const expectedReady = readiness.get(frame.contentDocument);
       deliver(expectedReady);
       if (latestReady()?.documentId !== expectedReady.data.documentId) throw Error('현재 책의 준비 신호가 기록되지 않았다');
       const before = state();
-      deliver(event);
-      return {before, after:state()};
+      // A queued message can be presented with the source of the reused iframe slot.
+      deliver({data:saved.event.data, origin:saved.event.origin, source:frame.contentWindow});
+      return {reuse, before, after:state()};
     }
   };
 }
@@ -349,6 +351,10 @@ export async function verifyBookBoardRace(chromium, t) {
           };
           await page.goto(base+'/v41/'+(owner?'?account=1#my/book':'#visit/'+shareId+'/book'),{waitUntil:'domcontentloaded'});
           await expectReady('book');
+          await page.waitForFunction(() => {
+            const idle = document.getElementById('view-next');
+            return idle?.hidden && idle.contentDocument?.URL === 'about:blank';
+          }, null, {timeout:12000});
           const role = await page.evaluate(()=>{
             const model = document.getElementById('view').contentWindow.LTDEMO;
             return [model.source,model.readOnly];
@@ -383,6 +389,16 @@ export async function verifyBookBoardRace(chromium, t) {
             ? new URLSearchParams(location.hash.split('?')[1]).get('moment')===id
             : history.state?.lt41VisitMoment===id),{owner,id:second},{timeout:12000});
           const reused = await page.evaluate(()=>bookBoardRace.deliverAfterReuse());
+          console.log('BOOK_BOARD_RACE',width,owner?'owner':'visitor',JSON.stringify({
+            reuse:reused.reuse,
+            changes:failures.map(({from,to,phase,expected,actual})=>({
+              from,to,phase,moment:actual.moment!==expected.moment,
+              history:JSON.stringify(actual.history)!==JSON.stringify(expected.history) || actual.entries!==expected.entries,
+              ready:JSON.stringify(actual.ready)!==JSON.stringify(expected.ready)
+            })),
+            reusedSelection:reused.after.moment!==reused.before.moment
+          }));
+          assert.deepEqual(reused.reuse,{sameFrame:true,newDocument:true});
           if (JSON.stringify(reused.after) !== JSON.stringify(reused.before)) {
             failures.push({phase:'프레임 재사용 뒤 이전 선택',expected:reused.before,actual:reused.after});
           }

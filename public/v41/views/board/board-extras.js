@@ -422,7 +422,7 @@ function boardPanelState(name) {
 function pushBoardPanel(name) {
   const state = boardPanelState(name);
   if (window.parent !== window && window.parent?.LT41_FRAME_MESSAGES) {
-    parent.postMessage({ type: globalThis.LT41_MSG.boardPanel, state }, location.origin);
+    globalThis.LT41_postViewMessage({ type: globalThis.LT41_MSG.boardPanel, state });
     return;
   }
   rememberBoardState();

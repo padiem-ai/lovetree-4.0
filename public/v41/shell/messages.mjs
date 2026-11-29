@@ -1,4 +1,5 @@
 import { MSG } from '../frame-messages.mjs';
+import {isCurrentViewMessage} from './view-ready.mjs';
 // 셸의 공유 패널·둘러보기 연결·lt41-* 메시지 수신 (#231 1-B③-3).
 // 2026-11-08 리팩터링: 동작·문구·주소 형식 변경 0. shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다.
 // #1026 E 2단계(A-06): 둘러보기 창 모듈은 이 연결 지점에서만 받는다(첫 클릭 리스너는 곧바로 단다).
@@ -19,6 +20,10 @@ import {visitSelectionRoute} from '../selection-location.mjs';
 // 261118 대표 지적 2차 5: 서재 화면이 알려 준 '마지막에 본 트리'(가운데 책의 트리).
 // 서재 화면에서 콕·보드·지도 탭을 누르면 이 트리로 열린다(shell.mjs의 data-view 눌림에서 쓴다).
 let shelfTreeId = '';
+const viewStateMessages = new Set([
+  MSG.selection, MSG.select, MSG.choose, MSG.navigate, MSG.openBook, MSG.openView,
+  MSG.openNetwork, MSG.boardDetail, MSG.viewer
+]);
 export function lastShelfTreeId() { return shelfTreeId; }
 
 export function createMessages(deps) {
@@ -68,11 +73,13 @@ export function createMessages(deps) {
   let sharePreviewToken = '';
 
   // 화면(iframe)이 보내는 lt41-* 메시지는 이 한 곳에서만 받는다. 처리 순서·조건은 shell.mjs 그대로다.
-  // 화면 교대 중에는 보드가 #view-next에 있을 수 있어 두 iframe 모두에서 받는다.
+  // 들어오는 화면은 교대 전에도 자기 문서의 초기 선택을 보낼 수 있다.
   addEventListener('message', event => {
+    if (event.origin !== location.origin) return;
+    const frame = [$('view'), $('view-next')].find(item => item && item.contentWindow === event.source);
+    if (!frame) return;
     const data = event.data;
-    const fromView = event.source === $('view')?.contentWindow || event.source === $('view-next')?.contentWindow;
-    if (event.origin !== location.origin || !fromView) return;
+    if (viewStateMessages.has(data?.type) && !isCurrentViewMessage(frame, data.transitionToken)) return;
     // #1093: 서재 도구 줄의 토글이 예전 저장 경로를 그대로 쓴다.
     if (data?.type === MSG.setShelfView) { deps.setShelfView?.(data.value); return; }
     if (data?.type === MSG.setShelfOpenMode) { deps.setShelfOpenMode?.(data.value); return; }

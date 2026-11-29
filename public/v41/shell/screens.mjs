@@ -4,7 +4,7 @@
 import {screenUrl, screenTitle, viewForFile} from './navigation.mjs';
 import {closeDialog} from '../dialog-host.mjs';
 
-import {observeNavigation, shellViewReady} from './view-ready.mjs';
+import {clearViewNavigation, observeNavigation, shellViewReady} from './view-ready.mjs';
 
 export function createScreens(deps) {
   const {
@@ -66,6 +66,7 @@ export function createScreens(deps) {
   }
 
   function hideFrames(emptyFile = null) {
+    clearViewNavigation(window);
     if (emptyScreen?.file !== emptyFile) emptyScreen = null;
     for (const f of frames()) {
       f.hidden = true;

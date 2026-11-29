@@ -1526,7 +1526,7 @@ $('#typeGrid').onclick = e => {
 $('#detailClose').onclick = () => {
   $('#detail').classList.remove('open');
   syncBoardPush();
-  if (window.parent !== window) parent.postMessage({ type: globalThis.LT41_MSG.boardDetail, open: false }, location.origin);
+  if (window.parent !== window) globalThis.LT41_postViewMessage({ type: globalThis.LT41_MSG.boardDetail, open: false });
 };
 $('#openMoment').onclick = () => openViewer(selected);
 // #601: '다음 순간 보기'·'이전 순간 보기' 단추는 상세의 이어진 순간 카드로 대체됐다.
