@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, auditPage, failuresOf, roleStyleFn, assertRolePair, assertOutlinePair } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
-import { observeFrameMatrix } from './helpers/frame-observation.mjs';
+import { observeFrameMatrix, observationTree, observationRoutes } from './helpers/frame-observation.mjs';
 import { EventEmitter } from 'node:events';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 
@@ -4054,4 +4054,103 @@ test('#1694 실제 누름 영역 44×44 — 궤도·책·보드·지도·그래�
   }
   assert.deepEqual(failures,[],'44px 미만 대상 '+failures.join(' | '));
   console.log('HIT_TARGETS_1694_PASS',JSON.stringify({screens:auditResults.length,buttons:printed.length,failures:0}));
+});
+
+
+// #1694: the displayed control size stays unchanged while the accessible hit surface
+// extends by 4px vertically; touch-only card order controls move below the date.
+test('#1694 board order, cinema and map toolbar touch regions are at least 44px without overlaps', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({headless:true});
+  const tree = observationTree();
+  try {
+    for (const [width,height] of [[390,844],[844,390],[1440,900]])
+    for (const theme of ['night','garden']) {
+      const ctx = await browser.newContext({viewport:{width,height},hasTouch:true,reducedMotion:'reduce'});
+      await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.tips.firstTree','1');},theme);
+      await ctx.route('**/api/**',observationRoutes(tree));
+      const page = await ctx.newPage();
+      try {
+        await page.goto(base+'/v41/?account=1#home',{waitUntil:'load'});
+        await page.waitForFunction(()=>window.LT41?.trees?.length===1,{timeout:25000});
+        const open = async file => {
+          await page.evaluate(f=>document.querySelector('[data-view="'+f+'"]')?.click(),file);
+          await page.waitForFunction(f=>{
+            const v=[...document.querySelectorAll('#view,#view-next')].find(e=>!e.hidden&&e.getClientRects().length);
+            return v?.contentWindow?.location?.pathname?.endsWith('/'+f) &&
+              !!v.contentDocument?.querySelector('.lt-screen-toolbar[data-screen]');
+          },file,{timeout:20000});
+        };
+        await open('track58-pinboard.html');
+        await page.waitForFunction(()=>{
+          const v=[...document.querySelectorAll('#view,#view-next')].find(e=>!e.hidden&&e.getClientRects().length);
+          return !!v?.contentDocument?.querySelector('.card .cardOrder .orderBtn');
+        },null,{timeout:20000});
+        const board = await page.evaluate(()=>{
+          const v=[...document.querySelectorAll('#view,#view-next')].find(e=>!e.hidden&&e.getClientRects().length);
+          const d=v.contentDocument,card=d.querySelector('.card:has(.cardMeta):has(.orderBtn)');
+          const meta=card.querySelector('.cardMeta').getBoundingClientRect();
+          const row=card.querySelector('.cardOrder'),rr=row.getBoundingClientRect();
+          const buttons=[...row.querySelectorAll('.orderBtn')].map(b=>{
+            const r=b.getBoundingClientRect();return {width:r.width,height:r.height,top:r.top,bottom:r.bottom};
+          });
+          const cinema=d.getElementById('cinemaBtn'),cr=cinema.getBoundingClientRect();
+          const pseudo=getComputedStyle(cinema,'::before');
+          const hit=(x,y)=>d.elementFromPoint(x,y)?.closest('#cinemaBtn')===cinema;
+          return {touch:matchMedia('(hover:none)').matches,buttons,metaBottom:meta.bottom,rowTop:rr.top,
+            rowPosition:getComputedStyle(row).position,cardHeight:card.getBoundingClientRect().height,
+            cinema:{width:cr.width,height:cr.height,pseudoTop:pseudo.top,pseudoBottom:pseudo.bottom,
+              pseudoLeft:pseudo.left,pseudoRight:pseudo.right,
+              centerHit:hit(cr.left+cr.width/2,cr.top+cr.height/2),
+              upperHit:hit(cr.left+cr.width/2,cr.top-2),
+              lowerHit:hit(cr.left+cr.width/2,cr.bottom+2)}};
+        });
+        const label=`${width}x${height}/${theme}`;
+        assert.equal(board.touch,true,label+' touch emulation');
+        assert.equal(board.rowPosition,'static',label+' order row is in normal flow');
+        assert.ok(board.rowTop>=board.metaBottom,label+' order buttons do not cover date');
+        for(const b of board.buttons)assert.ok(b.height>=44,label+' order button hit height '+b.height);
+        assert.ok(board.cardHeight>=180,label+' card retains its content');
+        assert.equal(board.cinema.pseudoTop,'-4px',label+' cinema upper extension');
+        assert.equal(board.cinema.pseudoBottom,'-4px',label+' cinema lower extension');
+        assert.equal(board.cinema.pseudoLeft,'-4px',label+' cinema left extension');
+        assert.equal(board.cinema.pseudoRight,'-4px',label+' cinema right extension');
+        assert.ok(board.cinema.width>=36&&board.cinema.height===36,label+' cinema visual size unchanged');
+        if(width===390){
+          assert.equal(board.cinema.centerHit,true,label+' cinema center hit');
+          assert.equal(board.cinema.upperHit,true,label+' cinema extended top hit');
+          assert.equal(board.cinema.lowerHit,true,label+' cinema extended bottom hit');
+        }
+        await open('track56-network.html');
+        const map=await page.evaluate(()=>{
+          const v=[...document.querySelectorAll('#view,#view-next')].find(e=>!e.hidden&&e.getClientRects().length);
+          const d=v.contentDocument,bar=d.querySelector('.lt-screen-toolbar');
+          const ids=['viewNet','viewConc','viewGraph','overviewBtn','netBgBtn','mapPlayBtn'];
+          const targets=ids.map(id=>{
+            const el=d.getElementById(id),rect=el?.getBoundingClientRect();
+            if(!rect?.width||!rect.height)return null;
+            const pseudo=getComputedStyle(el,'::after'),x=rect.left+rect.width/2;
+            const hit=y=>d.elementFromPoint(x,y)?.closest('#'+id)===el;
+            return {id,width:rect.width,height:rect.height,top:pseudo.top,bottom:pseudo.bottom,
+              centerHit:hit(rect.top+rect.height/2),
+              upperHit:hit(rect.top-2),lowerHit:hit(rect.bottom+2)};
+          }).filter(Boolean);
+          return {targets,overflow:Math.max(0,bar.scrollWidth-bar.clientWidth),
+            viewportOverflow:Math.max(0,d.documentElement.scrollWidth-d.documentElement.clientWidth)};
+        });
+        assert.equal(map.overflow,0,label+' map toolbar horizontal overflow');
+        assert.ok(map.targets.length>=2,label+' visible map controls');
+        for(const b of map.targets){
+          assert.equal(b.top,'-4px',label+' '+b.id+' map touch top');
+          assert.equal(b.bottom,'-4px',label+' '+b.id+' map touch bottom');
+          assert.ok(b.height===36||b.height>=44,label+' map visible height is not reduced');
+          assert.equal(b.centerHit,true,label+' '+b.id+' center hit');
+          assert.equal(b.upperHit,true,label+' '+b.id+' upper 4px hit');
+          assert.equal(b.lowerHit,true,label+' '+b.id+' lower 4px hit');
+        }
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(r=>server.close(r)); }
 });
