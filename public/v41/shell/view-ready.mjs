@@ -1,4 +1,5 @@
 import {MSG} from '../frame-messages.mjs';
+import {sameScreenUrl} from './navigation.mjs';
 
 // 화면 교대와 독립된 관측값. 프레임 이름은 교대 때 바뀌므로 DOM 요소와 문서로 식별한다.
 let sequence = 0;
@@ -41,7 +42,7 @@ export function observeNavigation(frame, url, view) {
   let ticket = {transitionToken: ++sequence, view, screen: shareId ? 'visit' : view, shareId};
   tickets.set(frame, ticket);
   frame.lt41ReadyTicket = (doc, id, paintedView) => {
-    if (doc !== frame.contentDocument || doc === previous?.deref() || doc.URL !== url || paintedView !== view) return;
+    if (doc !== frame.contentDocument || doc === previous?.deref() || !sameScreenUrl(doc.URL, url) || paintedView !== view) return;
     const model = doc.defaultView.LTDEMO;
     if (shareId && (model?.source !== 'share' || !model.readOnly || model.treeId !== treeId)) return;
     if (ticket.doc && ticket.doc.deref() !== doc) {

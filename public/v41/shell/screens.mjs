@@ -1,7 +1,7 @@
 // 셸의 화면 전환과 iframe 두 장 교대 (#231 1-B ②).
 // 2026-11-08 리팩터링: 동작·겉모습 변경 0. shell.mjs에 있던 show·showInFrame·frameLoaded·hideFrames를 그대로 옮겼다.
 // 셸은 지금 화면(current)과 나머지 일(테마·주소·연결)을 넘겨 주고, 이 파일은 화면만 바꾼다.
-import {screenUrl, screenTitle, viewForFile} from './navigation.mjs';
+import {screenUrl, screenTitle, viewForFile, sameScreenUrl} from './navigation.mjs';
 import {closeDialog} from '../dialog-host.mjs';
 
 import {observeNavigation, shellViewReady} from './view-ready.mjs';
@@ -112,7 +112,7 @@ export function createScreens(deps) {
       if (!shareLoading) return;
       const finish = () => {
         if (getSource() !== 'share' || frame !== $('view')) return;
-        try { if (frame.contentWindow.location.href !== url) { frame.addEventListener('load', finish, {once:true}); return; } } catch { return; }
+        try { if (!sameScreenUrl(frame.contentWindow.location.href, url)) { frame.addEventListener('load', finish, {once:true}); return; } } catch { return; }
         $('empty').hidden = true;
       };
       frame.addEventListener('load', finish, {once:true});
