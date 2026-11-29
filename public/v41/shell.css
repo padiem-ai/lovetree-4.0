@@ -702,27 +702,24 @@ nav .tree-frame{scroll-snap-align:center}
 #mobile-add{display:none}
 @media(max-width:780px){
  #mobile-add{position:fixed;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;width:56px;height:56px;display:none;align-items:center;justify-content:center;border-radius:50%;border:1px solid var(--lt-cta-rose);background:var(--lt-cta-rose);color:var(--lt-cta-white);font-size:26px;line-height:1;box-shadow:0 10px 30px #0008;cursor:pointer}
- body.lt-fab-ok #mobile-add{display:flex}
+ body.lt-fab-ok #mobile-add{display:flex;--fab-lift:0px;--fab-scale:1;transform:translateY(var(--fab-lift)) scale(var(--fab-scale));transition:transform .16s ease;transform-origin:right bottom}
  body.lt-fab-ok:has(dialog[open]) #mobile-add{display:none}
  body.lt-fab-ok.lt-kbd #mobile-add{display:none}
  /* 화면 안의 큰 창(지도 상세 #detail·책 순간 자세 #detail)이 열려 있으면 화면 아래를 통째로 덮으므로 단추도 숨긴다. */
  body.lt-fab-ok.lt-sheet-open #mobile-add{display:none}
- /* 화면마다 아래쪽에 이미 있는 단추·탭 위로 올린다(390·360 실측값 — 겹침 0 근거는 이슈 458 보고).
-    책: 갈라치기 탭(아래 99px) 위, 보드: 시네마 보기(아래 68px) 위, 지도: 이동 리본(이슈 638로 올라감, 아래 160px) 위, 책장: 넘김 화살표(아래 28px) 위. */
- /* #1488 2번: 책 아래 단추 줄(←·쪽·→·▶ 이어 보기, 아래에서 169px까지)과 첫 안내 카드('알겠어요')보다 12px 위에 둔다(390 실측). */
- body.lt-fab-ok[data-fab-lift="book"] #mobile-add{bottom:calc(181px + env(safe-area-inset-bottom))}
- /* #1488 2번: 트리 화면에도 ＋ 단추를 둔다(다섯 화면 같게) — 아래 상태 줄('순간 n/n개') 위 12px. */
- body.lt-fab-ok[data-fab-lift="tree"] #mobile-add{bottom:calc(60px + env(safe-area-inset-bottom))}
-  /* #1287: keep the add control above the book's lower controls, shrink while scrolling. */
-  body.lt-fab-ok[data-fab-lift="book"] #mobile-add{transition:transform .16s ease;transform-origin:right bottom}
-  body.lt-fab-ok.lt-book-scrolling[data-fab-lift="book"] #mobile-add{transform:scale(.72)}
+ /* 화면마다 아래쪽에 이미 있는 단추·탭 위로 올린다. bottom을 바꾸지 않고 transform만 쓰므로 전환 CLS가 생기지 않는다. */
+ /* #1488 2번: 책 아래 단추 줄과 첫 안내 카드보다 12px 위에 둔다(390 실측). */
+ body.lt-fab-ok[data-fab-lift="book"] #mobile-add{--fab-lift:-169px}
+ /* #1488 2번: 트리 화면에도 ＋ 단추를 둔다(다섯 화면 같게) — 아래 상태 줄 위 12px. */
+ body.lt-fab-ok[data-fab-lift="tree"] #mobile-add{--fab-lift:-48px}
+ /* #1287: 책을 스크롤할 때는 아래 컨트롤 위에서 단추를 작게 줄인다. */
+ body.lt-fab-ok.lt-book-scrolling[data-fab-lift="book"] #mobile-add{--fab-scale:.72}
 
- body.lt-fab-ok[data-fab-lift="board"] #mobile-add{bottom:calc(68px + env(safe-area-inset-bottom))}
- body.lt-fab-ok[data-fab-lift="network"] #mobile-add{bottom:calc(160px + env(safe-area-inset-bottom))}
- /* 책장의 넘김 화살표(›)는 내용 높이를 따라 붙는다(390×844 실측 724~768). 화면이 낮으면(749px 이하)
-    단추가 화살표에 닿으므로 그때만 올린다(360×740 실측 기준 24px). */
+ body.lt-fab-ok[data-fab-lift="board"] #mobile-add{--fab-lift:-56px}
+ body.lt-fab-ok[data-fab-lift="network"] #mobile-add{--fab-lift:-148px}
+ /* 책장의 넘김 화살표(›)는 내용 높이에 따라 붙는다. 화면이 낮을 때만 12px 올린다(360×740 실측). */
  @media(max-width:780px) and (max-height:749px){
-  body.lt-fab-ok[data-fab-lift="shelf"] #mobile-add{bottom:calc(24px + env(safe-area-inset-bottom))}
+  body.lt-fab-ok[data-fab-lift="shelf"] #mobile-add{--fab-lift:-12px}
  }
  /* 이슈 666: 알림 줄(#toast)은 아래에 붙은 것들(링크 줄 10~37px·＋ 단추 12~68px) 위로 올라가므로
     오른쪽을 비켜 설 필요가 없다(자리는 셸이 --lt-toast-bottom으로 잰다). */
