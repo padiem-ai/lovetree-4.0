@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { addMoment, createTree, linkMoments, validateState } from '../src/domain.js';
 import { createApiHandler } from '../server/http.js';
 import { createWorkspaceService } from '../server/workspace-service.js';
-import { applySchema, createWorkspaceRepo } from '../server/db/postgres.js';
+import { applySchema, createPool, createWorkspaceRepo } from '../server/db/postgres.js';
+import { createRateLimitRepo } from '../server/db/rate-limit-postgres.js';
 import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
 
 /**
@@ -15,6 +16,7 @@ const DATABASE_URL = process.env.LOVETREE_TEST_DATABASE_URL ?? '';
 const skip = DATABASE_URL ? false : '격리된 PostgreSQL 테스트 DB가 없습니다(LOVETREE_TEST_DATABASE_URL 설정 필요). 이 파일의 검증은 미수행입니다.';
 
 const PRODUCT = 'lovetree-test';
+const subjectForHandle = new WeakMap();
 const CLOCK = '2026-10-27T00:00:00.000Z';
 const base = { subject: '윤슬', note: '오래 기억하고 싶은 마음', emotion: '설렘', date: '2026-10-27', url: '' };
 
@@ -28,11 +30,14 @@ function sampleState(title = '첫 목소리') {
 function buildHandle(repo, subjectId) {
   const service = createWorkspaceService({ repo, productId: PRODUCT });
   const authenticate = async () => ({ productId: PRODUCT, subjectId });
-  return createApiHandler({ authenticate, service, productId: PRODUCT });
+  const handle = createApiHandler({ authenticate, service, productId: PRODUCT });
+  subjectForHandle.set(handle, subjectId);
+  return handle;
 }
 
 const put = (handle, payload) => handle({
-  method: 'PUT', path: '/api/workspace', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload)
+  method: 'PUT', path: '/api/workspace', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ ...payload, expectedSubject: subjectForHandle.get(handle) })
 });
 const read = handle => handle({ method: 'GET', path: '/api/workspace', headers: {} });
 
@@ -206,4 +211,23 @@ test('a stored deviant tree is quarantined on read and kept in storage through a
     assert.equal(again.body.quarantined, 1);
     assert.equal(again.body.state.trees[0].moments.some(m => m.title === '다시 저장한 순간'), true);
   });
+});
+
+test('PostgreSQL request counters enforce the window and recover after it expires', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 2 });
+  let at = Date.parse('2026-11-29T00:00:00.000Z');
+  try {
+    await applySchema(pool);
+    const store = createRateLimitRepo(pool, { productId: PRODUCT, now: () => at });
+    const key = `rate-${suffix()}`;
+    await store.rate({key, limit:2, windowMs:100, message:'잠시 뒤 다시 시도해 주세요.'});
+    await store.rate({key, limit:2, windowMs:100, message:'잠시 뒤 다시 시도해 주세요.'});
+    at += 99;
+    await assert.rejects(() => store.rate({key, limit:2, windowMs:100, message:'잠시 뒤 다시 시도해 주세요.'}), error => error.status === 429 && error.details.retryAfterSeconds > 0);
+    at += 1;
+    await store.rate({key, limit:2, windowMs:100, message:'잠시 뒤 다시 시도해 주세요.'});
+  } finally {
+    await pool.end();
+  }
 });

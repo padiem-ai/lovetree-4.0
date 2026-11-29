@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createScreenRegistry } from '../src/views/registry.js';
+import { createScreenRegistry } from '../legacy-4.0/views/registry.js';
 
 const screen = (id, pattern, result = null) => ({ id, matches: route => (pattern === null ? true : pattern.test(route)), activate: () => result });
 const fallback = (id = 'orbit') => ({ id, fallback: true, activate: () => undefined });

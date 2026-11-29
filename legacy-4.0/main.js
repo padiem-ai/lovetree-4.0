@@ -1,16 +1,16 @@
-import './styles.css';
-import { mountOrbit, ORBIT_EXAMPLE } from './views/orbit.js';
+import '../src/styles.css';
+import { mountOrbit, ORBIT_EXAMPLE } from '../src/views/orbit.js';
 import {viewContext} from './views/contract.js';
 import {createScreenRegistry} from './views/registry.js';
 import { mountBook } from './views/book.js';
 import { mountShelf } from './views/shelf.js';
-import { lastRead, remember } from './views/memory.js';
-import { EMPTY_STATE, validateState, createTree, addMoment, editMoment, removeMoment, importTrees, MAX_TREES, MAX_LINKS, EMOTIONS, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, localDateOnly } from './domain.js';
+import { lastRead, remember } from '../src/views/memory.js';
+import { EMPTY_STATE, validateState, createTree, addMoment, editMoment, removeMoment, importTrees, MAX_TREES, MAX_LINKS, EMOTIONS, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, localDateOnly } from '../src/domain.js';
 import { createSyncController, createWorkspaceApi, mountSync } from './sync.js';
 import { authEntry, refreshAuthEntries } from './auth-entry.js';
 import { EXAMPLES } from './examples.js';
-import { mediaLinkView, describeLinkForField } from './media.js';
-import { SERVICE, GO_HOME, GO_TREES, GO_EXAMPLES, READ_BOOK, NEW_TREE, CONTINUE_MOMENT, BOOK_IS_READING } from './terms.js';
+import { mediaLinkView, describeLinkForField } from '../src/media.js';
+import { SERVICE, GO_HOME, GO_TREES, GO_EXAMPLES, READ_BOOK, NEW_TREE, CONTINUE_MOMENT, BOOK_IS_READING } from '../src/terms.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -37,6 +37,7 @@ const icon = (name, cls = '') => `<svg class="icon ${cls}" aria-hidden="true" vi
 // View-only preferences live in memory; existing browser storage is not read.
 const volatile = new Map();
 const storage = { getItem: key => volatile.get(key) ?? null, setItem: (key, value) => volatile.set(key, String(value)) };
+const draftStorage = (() => { try { return globalThis.sessionStorage; } catch { return null; } })();
 let state = EMPTY_STATE();
 let selectedId = null;
 let navPath = null;
@@ -646,12 +647,13 @@ const sync = createSyncController({
   getState: () => state,
   replaceState: (doc) => { state = validateState(doc); render(); },
   api: createWorkspaceApi(),
+  draftStorage,
   // 화면 경로는 이 파일이 소유한다. 안쪽으로 옮길 때는 앱의 이력 추적을 함께 쓴다.
   navigate: (url) => { if (url.startsWith('#')) go(url); else location.assign(url); },
   // 동기화 상태가 바뀌면 화면을 다시 그리지 않고 상단 진입 버튼 문구만 맞춘다.
   onChange: () => { refreshAuthEntries(document, authSnapshot()); }
 });
-mountSync({ controller: sync, notify: toast });
+mountSync({ controller: sync, notify: toast, backup: () => download(state, `lovetree-backup-${localDateOnly()}.json`) });
 render();
 void sync.start();
 

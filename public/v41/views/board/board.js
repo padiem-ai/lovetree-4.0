@@ -153,8 +153,9 @@ let canEditBoard = exampleBoard || boardSaveEnabled();
 // #553: 카드 종류별 예약 높이 — CSS가 정한 최대 높이에 여유를 더한 값(실측: 썸네일이 실린 YouTube 카드
 // 465px·세로 Shorts 648px, 기본 카드는 #548 글자 기준선 올림으로 최대 424px). 줄 간격은 이 예약 높이에서
 // 나오므로 링크 없는 트리(예시 40순간)는 기본 간격 460px(#548과 같다), YouTube 밴드는 그보다 크게 벌어진다.
+// #1635: 세로 영상에 44px 재생 조작 줄이 생겨 실제 카드 높이(520px)를 미리 예약한다.
 const YT_RESERVED_H = 330,
-  YT_VERTICAL_RESERVED_H = 440,
+  YT_VERTICAL_RESERVED_H = 520,
   BASE_RESERVED_H = 330;
 const reservedHeights = new Map(
   LTDEMO.moments.map(m => [
@@ -410,7 +411,9 @@ function insertIndexAt(px, py, excludeId) {
     cy = best.y + best.h / 2;
   const dx = px - cx;
   let after;
-  if (Math.abs(dx) > best.w / 2) after = dx > 0;
+  // #1635: 영상 조작 줄로 카드 높이가 달라져도 중앙선 ±1px에서는 좌우 위치로 앞뒤를 판단한다.
+  // 화면 배율·소수점 반올림 때문에 같은 줄 끌기가 한 칸 뒤로 바뀌지 않도록 한다.
+  if (Math.abs(dx) > best.w / 2 || Math.abs(py - cy) <= 1) after = dx > 0;
   else after = py > cy;
   return { index: best.index + (after ? 1 : 0), target: best.id, after };
 }
@@ -747,27 +750,6 @@ function titleSubMarkup(m) {
 }
 function dateText(v) {
   return window.LTTitle?.formatDisplayDate?.(v) || v || '';
-}
-
-function cardHTML(m) {
-  let media = '';
-  if (m.url)
-    media = LTMedia.markup(m.url, m.title, m.mediaMetadata, m.id, null, null, { compact: true, visitorYoutubeCover: true });
-  else if (m.type === 'note') media = `<div class="noteText">“${esc(m.cardMemo || m.memo)}”</div>`;
-  else if (m.type === 'video')
-    media = `<div class="media"><video muted playsinline loop poster="${m.asset}" src="${m.video}"></video><span class="playBadge">▶</span><span class="duration">${m.duration || '00:03'}</span></div>`;
-  else
-    media = `<div class="media ${m.type === 'link' || m.type === 'youtube' ? 'linkMedia' : ''}"><img src="${m.asset}" alt=""><span class="${m.type === 'youtube' ? 'playBadge' : ''}">${m.type === 'youtube' ? '▶' : ''}</span></div>`;
-  // #601: 카드는 훑기용 — 큰 썸네일 + 제목 2줄 + 감정·날짜 한 줄만. 나머지(마음·출처·키워드·크게 보기)는 상세가 맡는다.
-  return `<article class="card ${m.first ? 'first' : ''} ${m.type === 'note' ? 'noteCard' : ''}" data-id="${m.id}" title="끌어서 자리 옮기기" style="--card-x:${m.x}px;--card-y:${m.y}px;--rot:${m.rot}deg;--pin:${colors[m.color]};--halo:${colors[m.color]}55">${m.first ? '<div class="firstTag">첫 순간</div>' : ''}<button class="pin" data-pin="${m.id}" aria-hidden="true" tabindex="-1"></button>${media}<div class="cardBody"><h3 class="cardTitle">${esc(titleMain(m))}</h3><div class="cardMeta"><span class="emotionDot"></span>${esc(m.emotion)} · ${esc(dateText(m.date))}</div></div></article>`;
-}
-
-function renderCards() {
-  cardLayer.innerHTML = moments.map(cardHTML).join('');
-  cardLayer.querySelectorAll('.card').forEach(el => bindCard(el));
-  settlePlacedCards();
-  if (typeof updateEmptyHint === 'function') updateEmptyHint();
-  if (selected) selectMoment(selected, false);
 }
 
 // #1026 묶음 C: 카드 자리는 처음부터 종류별 예약 높이로 정하고 그 뒤 옮기지 않는다.
@@ -1302,51 +1284,6 @@ function bindCard(el) {
   });
 }
 
-function selectMoment(id, open = true) {
-  selected = id;
-  mobilePicker?.select(id);
-  document
-    .querySelectorAll('.card')
-    .forEach(c => c.classList.toggle('selected', c.dataset.id === id));
-  if (open) {
-    let m = moments.find(x => x.id === id);
-    const _ti = titleInfo(m);
-    $('#dTitle').textContent = _ti.main;
-    const _ds = $('#detailSub');
-    if (_ds) {
-      _ds.textContent = _ti.sub ? '▶ ' + _ti.sub : '';
-      _ds.hidden = !_ti.sub;
-    }
-    const _md = m.mediaMetadata || {},
-      _src = [_md.title || _ti.sub, _md.channel].filter(x => typeof x === 'string' && x.trim()),
-      _srcText = _src.length
-        ? _src.length > 1
-          ? _src[0] + ' (' + _src[1] + ')'
-          : _src[0]
-        : m.source;
-    $('#dBasic').innerHTML =
-      `${esc(dateText(m.date))}${m.first ? ' <span class="firstMark" title="첫 순간">●</span>' : ''}<br><b>${esc(m.emotion)}</b> · ${esc(_srcText)}${m.memo && !connections.some(c => c.a === id && c.why === m.memo) ? `<br><br>${esc(m.memo)}` : ''}`;
-    let outs = connections.filter(c => c.kind === 'parent' && c.a === id),
-      ins = connections.filter(c => c.kind === 'parent' && c.b === id);
-    // #553 뒤: '다음 순간'·'이전 순간'을 목차 글씨가 아니라 누르는 단추로 내놓는다(키보드 Tab·Enter도).
-    // 누르면 판이 그 카드로 부드럽게 이동하고 카드가 선택되며 상세가 그 순간으로 바뀐다(focusBoardMoment).
-    // 이유(why) 글은 단추 아래 작은 글씨로 그대로. 3개 넘으면 '나머지 N개 보기'를 유지한다.
-    const _row = (c, dir) =>
-      `<button type="button" class="connCard" data-cid="${c.id}" data-dir="${dir}"><span class="connName">${esc(titleMain(moments.find(x => x.id === (dir === 'next' ? c.b : c.a))))}</span>${c.why && c.why !== '관련 순간' ? `<span class="connWhy">${esc(c.why)}</span>` : ''}</button>`;
-    const _rows = outs.map(c => _row(c, 'next'));
-    $('#dConn').innerHTML = _rows.length
-      ? _rows.slice(0, 3).join('<br><br>') +
-        (_rows.length > 3
-          ? `<details><summary>나머지 ${_rows.length - 3}개 보기</summary>${_rows.slice(3).join('<br><br>')}</details>`
-          : '')
-      : ins.length
-        ? ins.map(c => _row(c, 'prev')).join('<br><br>')
-        : '아직 다음 순간이 없어요';
-    $('#detail').classList.add('open');
-    // 상세 창의 판 폭 변화는 아래 ResizeObserver에서 실제 크기로 다시 맞춘다.
-  }
-}
-
 // #1273 9번: 안내 시간은 공통 타이머 한 벌에서 잰다(단추 있음 8초 / 없음 2.2초, 올려 두면 멈춤).
 const toastTimer = window.LTToastTimer.createToastTimer();
 function toast(t) {
@@ -1437,78 +1374,6 @@ function addMoment(m, connectFrom = null) {
   }
 }
 placeAll();
-
-function formFor(type) {
-  let a = $('#formArea');
-  if (type === 'photo')
-    a.innerHTML =
-      '<input class="field" id="mediaFile" type="file" accept="image/*" aria-label="그림 파일 고르기"><div class="mediaFieldNote">로컬 이미지는 브라우저 안에서만 미리 봅니다.</div>';
-  else if (type === 'video')
-    a.innerHTML =
-      '<input class="field" id="mediaFile" type="file" accept="video/*" aria-label="영상 파일 고르기"><div class="mediaFieldNote">선택/hover 시 muted preview.</div>';
-  else if (type === 'link' || type === 'youtube')
-    a.innerHTML =
-      '<input class="field" id="urlField" placeholder="https://..." value="https://lovetree.example/memory" aria-label="링크 주소"><div class="mediaFieldNote">Prototype metadata parser · 실제 crawler 아님.</div>';
-  else
-    a.innerHTML =
-      '<textarea class="field" id="noteField" rows="3" placeholder="남기고 싶은 문장" aria-label="마음 한마디">좋아하게 된 이유를 잊고 싶지 않았어요.</textarea>';
-}
-
-function openAdd() {
-  formFor(addType);
-  if (typeof pushBoardPanel === 'function') pushBoardPanel('add');
-  $('#addModal').classList.add('open');
-}
-
-function confirmAdd() {
-  let id = newBoardId(),
-    type = addType,
-    title = $('#momentTitle').value || '새로운 순간',
-    emotion = $('#momentEmotion').value || '설렘',
-    memo = $('#momentMemo').value || '',
-    asset = ASSET.note,
-    video = null,
-    url = null;
-  let file = $('#mediaFile')?.files?.[0];
-  if ((type === 'photo' || type === 'video') && file) {
-    asset = URL.createObjectURL(file);
-    if (type === 'video') video = asset;
-  } else if (type === 'photo') asset = ASSET.glance;
-  else if (type === 'video') {
-    asset = ASSET.first;
-    video = ASSET.video;
-  } else if (type === 'link' || type === 'youtube') {
-    asset = ASSET.link;
-    url = $('#urlField')?.value || 'https://lovetree.example';
-  }
-  let n = {
-    id,
-    type,
-    title,
-    emotion,
-    date: LTLocalDate.localDateOnly(),
-    source:
-      type === 'photo'
-        ? 'Local image'
-        : type === 'video'
-          ? 'Local video'
-          : type === 'note'
-            ? '마음 한마디'
-            : 'Prototype link metadata',
-    memo,
-    x: 620 + (moments.length % 3) * 120,
-    y: 360 + (moments.length % 2) * 100,
-    rot: [-4, 3, -2, 4, 2][moments.length % 5],
-    color: ['rose', 'violet', 'cyan', 'amber'][moments.length % 4],
-    asset,
-    video,
-    url,
-    duration: '00:03'
-  };
-  if (type === 'note') n.memo = $('#noteField')?.value || memo;
-  $('#addModal').classList.remove('open');
-  addMoment(n, selected);
-}
 
 function focusMoment(id, caption) {
   let m = moments.find(x => x.id === id),
@@ -1715,9 +1580,7 @@ viewport.addEventListener(
   { passive: false }
 );
 
-if ($('#addBtn')) $('#addBtn').onclick = openAdd;
 $('#cancelAdd').onclick = () => $('#addModal').classList.remove('open');
-$('#confirmAdd').onclick = confirmAdd;
 $('#typeGrid').onclick = e => {
   let b = e.target.closest('.typeBtn');
   if (!b) return;
