@@ -445,6 +445,6 @@ addEventListener('message',e=>{
  if(e.data.type===MSG.momentsSaved&&data.refresh()){titleSource.textContent=data.title;load();}
 });
 load();
-globalThis.LT41_viewPainted?.('tree');
+globalThis.LT41_viewPainted?.('tree', visible => visible('#treeEmpty') || visible('.ts-card[data-kind="moment"]'));
 perf.firstBuildMs=perf.drawMs;requestAnimationFrame(()=>requestAnimationFrame(()=>{perf.firstPaintMs=performance.now();}));
 window.__LT_TREE_VIEW__={state,perf,fitAll,toRoot};

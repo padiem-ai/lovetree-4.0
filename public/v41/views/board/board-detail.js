@@ -68,7 +68,7 @@
   $('#deleteMomentBtn').onclick=()=>{const m=moments.find(x=>x.id===selected);if(!m||LTDEMO.readOnly)return;parent.postMessage({type:globalThis.LT41_MSG.deleteMoment,treeId:LTDEMO.treeId,momentId:m.id},location.origin);};
   renderCards();updateKeywordFilter();window.LT58Board.composer.formFor(addType);boardStartView();applyPathHighlight();addEventListener('DOMContentLoaded', () => {
     bootDetailPanel();
-    globalThis.LT41_viewPainted?.('board');
+    globalThis.LT41_viewPainted?.('board', visible => moments.length ? visible('#cardLayer .card[data-id]') : visible('#viewport'));
   }, {once:true});
   // #627: 꼬리표 줄 모듈(tag-line.mjs)이 늦게 붙는다 — 카드 칩은 규칙이 도착하면 한 번 다시 그린다.
   addEventListener('lt41-tagline-ready',()=>{if(moments.some(m=>(m.keywords||[]).length))renderCards()});

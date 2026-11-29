@@ -1726,7 +1726,7 @@
     }
     if (awaitingFirstNode && n.kind !== 'anchor' && vw > 0 && vh > 0 && visible(p, 0)) {
       awaitingFirstNode = false;
-      globalThis.LT41_viewPainted?.('network');
+      globalThis.LT41_viewPainted?.('network', visible => visible('canvas#stage') && vw > 0 && vh > 0);
     }
   }
   function drawHub(c) {
@@ -2130,7 +2130,7 @@
     drawPlaybackOrb();
     ctx.restore();
     if (awaitingFirstNode && vw > 0 && vh > 0 && $('tagEmpty')?.hidden === false) {
-      globalThis.LT41_viewPainted?.('network');
+      globalThis.LT41_viewPainted?.('network', visible => visible('#tagEmpty'));
     }
   }
   // #366 성능 원칙(#346): 유휴 rAF 0 — 상태가 바뀔 때 한 번 그리고, 재생·등장 연출 동안만 프레임을 반복한다.

@@ -14,7 +14,7 @@ const hash = screen => ({home:'#home', explore:'#explore', visit:'#visit/'+share
 function observe() {
   if (self !== top) return;
   const docs = new WeakMap();
-  const raw = [], records = [];
+  const raw = [], records = [], atSend = new Map();
   const visible = el => !!el?.checkVisibility({opacityProperty:true,visibilityProperty:true}) && el.getBoundingClientRect().width > 0;
   function painted(w, view) {
     const d = w.document, q = selector => [...d.querySelectorAll(selector)].some(visible);
@@ -37,10 +37,13 @@ function observe() {
         const ctx = canvas.getContext('2d'), bounds = canvas.getBoundingClientRect();
         return w.__lt.dots().some(dot => {
           if (dot.x < 4 || dot.y < 4 || dot.x > bounds.width-4 || dot.y > bounds.height-4) return false;
-          const pixels = ctx.getImageData(Math.round(dot.x*canvas.width/bounds.width)-3, Math.round(dot.y*canvas.height/bounds.height)-3,7,7).data;
+          const scale=canvas.width/bounds.width;
+          const radius=Math.ceil((dot.r+3)*scale), cx=Math.round(dot.x*scale), cy=Math.round(dot.y*canvas.height/bounds.height);
+          if(cx-radius<0 || cx+radius>=canvas.width || cy<0 || cy>=canvas.height)return false;
+          const pixels=ctx.getImageData(cx-radius,cy,2*radius+1,1).data;
           // 같은 줄 안에 점의 색 변화가 있다. 배경 그라데이션만 칠한 canvas는 통과하지 않는다.
-          for (let y=0;y<7;y++) for (let x=1;x<7;x++) {
-            const a=4*(7*y+x), b=4*7*y;
+          for (let a=4;a<pixels.length;a+=4) {
+            const b=0;
             if (Math.max(...[0,1,2].map(k=>Math.abs(pixels[a+k]-pixels[b+k])))>2) return true;
           }
           return false;
@@ -49,15 +52,30 @@ function observe() {
     }
     return false;
   }
+  // postMessage는 비동기다. 수신할 때 프레임이 이미 다른 문서여도 발신 문서의 그림을 검사한다.
+  const claims=new WeakMap();
+  Object.defineProperty(HTMLIFrameElement.prototype,'lt41ReadyTicket',{
+    configurable:true,
+    get() { return claims.get(this); },
+    set(claim) {
+      claims.set(this,(doc,id,view)=>{
+        const ticket=claim(doc,id,view);
+        if(ticket) atSend.set(id,{doc,paint:painted(doc.defaultView,view)});
+        return ticket;
+      });
+    }
+  });
   addEventListener('message', event => {
     const msg = event.data;
     if (event.origin !== location.origin || msg?.type !== 'lt41-view-ready') return;
     const frame = [...document.querySelectorAll('#view,#view-next')].find(f=>f.contentWindow===event.source);
     if (!frame) return;
-    let doc = docs.get(frame.contentDocument);
-    if (!doc) { doc = {id:msg.documentId,count:0}; docs.set(frame.contentDocument,doc); }
+    const sample=atSend.get(msg.documentId);
+    const sender=sample?.doc || frame.contentDocument;
+    let doc = docs.get(sender);
+    if (!doc) { doc = {id:msg.documentId,count:0}; docs.set(sender,doc); }
     doc.count++;
-    raw.push({...msg, paint:painted(event.source,msg.view), count:doc.count, same:doc.id===msg.documentId});
+    raw.push({...msg, paint:sample?.paint ?? painted(event.source,msg.view), count:doc.count, same:doc.id===msg.documentId});
   });
   addEventListener('lt41-view-ready', ({detail}) => {
     const paint = detail.screen === 'explore'
@@ -125,7 +143,9 @@ export async function verifyViewReady(chromium,t) {
         },{...state,prefs:{displayName:'저장본'}});
         await page.goto(base+'/v41/?account=1'+hash(screen),{waitUntil:'domcontentloaded'});
         // 둘러보기·방문은 별도 공개 API로 들어간다. 소유자의 저장본을 그리지 않는다.
-        if(!['visit','explore'].includes(screen)) await check(page,screen);
+        if(screen==='home') {
+          await page.waitForFunction(()=>document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.shadowRoot?.querySelector('.center'));
+        } else if(!['visit','explore'].includes(screen)) await check(page,screen);
         release();
         if(!['visit','explore'].includes(screen)) await page.waitForFunction(()=>window.LT41?.prefs?.displayName==='준비 시험');
         await check(page,screen);

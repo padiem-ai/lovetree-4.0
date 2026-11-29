@@ -34,7 +34,7 @@ export function observeNavigation(frame, url, view) {
     win.addEventListener('message', receive);
     installed.add(win);
   }
-  const previous = frame.contentDocument && new WeakRef(frame.contentDocument);
+  const previous = frame.contentDocument && new globalThis.WeakRef(frame.contentDocument);
   const visit = /^#(?:visit|share)\/([^/?]+)/.exec(win.location.hash);
   const shareId = win.LT41?.source === 'share' && visit ? visit[1] : '';
   const treeId = win.LT41?.tree?.id;
@@ -49,7 +49,7 @@ export function observeNavigation(frame, url, view) {
       tickets.set(frame, ticket);
     }
     if (ticket.doc?.deref() !== doc) {
-      ticket.doc = new WeakRef(doc);
+      ticket.doc = new globalThis.WeakRef(doc);
       ticket.documentId = id;
     }
     if (ticket.documentId !== id) return;
@@ -60,7 +60,7 @@ export function observeNavigation(frame, url, view) {
 // 셸이 직접 그리는 화면은 열린 동안 하나의 논리 문서를 가진다.
 export function shellViewReady(view, current) {
   const transitionToken = ++sequence;
-  const documentId = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+  const documentId = Array.from(crypto.getRandomValues(new globalThis.Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
   let scheduled = false, latestPaint;
   return (paint = () => true) => {
     latestPaint = paint;
