@@ -143,9 +143,9 @@ test('주인·숨김·비공개·취소 공유 제외',async()=>{
   const f=await fixture();
   assert.equal((await f.get({cookie:'__Host-lovetree-access=fixture'})).body.stats.visits,0);
   f.hide(true); assert.equal((await f.get({})).status,404); assert.equal(await f.repo.count(scope),0);
-  f.hide(false); f.privatize(true); assert.equal((await f.get({})).status,403); assert.equal(await f.repo.count(scope),0);
+  f.hide(false); f.privatize(true); assert.equal((await f.get({})).status,404); assert.equal(await f.repo.count(scope),0);
   f.privatize(false); await f.shareRepo.revoke({...scope,subjectId});
-  assert.equal((await f.get({})).status,410); assert.equal(await f.repo.count(scope),0);
+  assert.equal((await f.get({})).status,404); assert.equal(await f.repo.count(scope),0);
 });
 
 test('집계 저장 실패에도 방문 읽기 성공',async()=>{

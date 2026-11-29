@@ -94,7 +94,7 @@ test('트리를 빼고 저장하면 응답 시점에 이미 공개가 막힌다 
   // 응답 뒤의 다음 공개 조회에서 바로 막힌다.
   await assert.rejects(
     () => h.shareService.read(gone.shareId),
-    error => error instanceof ApiError && error.status === 410
+    error => error instanceof ApiError && error.status === 404
   );
   await h.waitForShowSync();
   assert.deepEqual(h.queries, { create: 0, load: 2, allForProduct: 0, list: 1, setDiscoverable: 0, revoke: 0, updateMomentCount: 0, upsertAutoShare: 0, revokeSharesNotIn: 1 },

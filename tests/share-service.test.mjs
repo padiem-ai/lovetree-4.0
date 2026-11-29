@@ -212,7 +212,7 @@ test('owner changes remain live, another account cannot revoke, and successful r
  assert.equal((await request(handle,'GET','/api/public/shares/'+id)).body.tree.title,'바뀐 제목');
  const denied=await request(handle,'DELETE','/api/shares/'+id,null,'bob');assert.equal(denied.status,403);assert.equal(denied.body.error.code,'share_forbidden');
  const revoked=await request(handle,'DELETE','/api/shares/'+id,null,'alice');assert.equal(revoked.status,200);
- const after=await request(handle,'GET','/api/public/shares/'+id);assert.equal(after.status,410);assert.equal(after.body.error.code,'share_revoked');
+ const after=await request(handle,'GET','/api/public/shares/'+id);assert.equal(after.status,404);assert.equal(after.body.error.code,'share_not_found');
 });
 
 test('invalid, missing, deleted and account-isolated states stay distinct',async()=>{
@@ -253,7 +253,7 @@ test('방문 읽기는 허용 목록과 서재 범위를 지키고 ETag 재검�
  assert.deepEqual(Object.keys(response.body.visit).sort(),['aiTester','entryMomentId','momentCount','omittedPrivateMedia','ownerLabel','prefs','shareId','updatedAt','view']);
  assert.equal(response.body.tree.id,shares[0].shareId);
  assert.equal(response.body.visit.ownerLabel,'');
- assert.deepEqual(response.body.visit.prefs,{dateStyle:'long',titleDisplay:'mine',bookDisplay:'list',shelfView:'shelf',theme:'garden',treeChipOrder:[shares[1].shareId,shares[0].shareId]});
+ assert.deepEqual(response.body.visit.prefs,{dateStyle:'long',titleDisplay:'mine',bookDisplay:'list',shelfView:'shelf',treeChipOrder:[shares[1].shareId,shares[0].shareId]});
  assert.deepEqual(Object.keys(response.body.visit.prefs).sort(),[...PUBLIC_VISIT_PREFS].sort());
  assert.deepEqual(response.body.shelf.map(item=>item.shareId),[shares[0].shareId,shares[1].shareId]);
  const body=JSON.stringify(response.body);
@@ -264,10 +264,10 @@ test('방문 읽기는 허용 목록과 서재 범위를 지키고 ETag 재검�
  assert.equal(linkResponse.status,200);assert.deepEqual(linkResponse.body.shelf.map(item=>item.shareId),[shares[2].shareId],'링크 전용 입구는 자기 트리만 서재에 둔다');
  assert.deepEqual(linkResponse.body.visit.prefs.treeChipOrder,[shares[2].shareId]);
  const privateResponse=await request(handle,'GET','/api/public/visits/'+shares[3].shareId);
- assert.equal(privateResponse.status,403);assert.equal(privateResponse.body.error.code,'share_private');
+ assert.equal(privateResponse.status,404);assert.equal(privateResponse.body.error.code,'share_not_found');
  await shareRepo.revoke({productId:PRODUCT,subjectId:'alice',shareId:shares[0].shareId});
  const revoked=await request(handle,'GET','/api/public/visits/'+shares[0].shareId);
- assert.equal(revoked.status,410);assert.equal(revoked.body.error.code,'share_revoked');
+ assert.equal(revoked.status,404);assert.equal(revoked.body.error.code,'share_not_found');
 });
 
 // #986: 규칙이 바뀐 예전 문서처럼 저장소에 어긋난 트리(시작 순간이 둘)가 남아 있어도
@@ -479,4 +479,86 @@ test('#1549 소개 스위치 쓰기 경로: 미로그인 PUT·DELETE 401, 잘못
   const other=await normal({method,path:own,headers:{account:'bob'}});
   assert.equal(other.status,403,method);assert.equal(other.body.error.code,'share_forbidden');
  }
+});
+
+
+test('#1443 anonymous public GET and non-public write permissions remain separate',async()=>{
+ const seeded=await setup();
+ const id='g'.repeat(24);
+ await seeded.shareRepo.create({productId:PRODUCT,subjectId:'alice',shareId:id,treeId:first.id,entryMomentId:first.moments[0].id,view:'book',momentCount:first.moments.length});
+ let authCalls=0;
+ const handler=createShareHandler({productId:PRODUCT,service:seeded.service,authenticate:async()=>{
+  authCalls+=1;throw new ApiError(401,'unauthenticated','Login required');
+ }});
+ for(const path of ['/api/public/shares/'+id,'/api/public/visits/'+id]){
+  const result=await handler({method:'GET',path,headers:{}});
+  assert.equal(result.status,200,path);
+  assert.equal(result.body.tree.id,id);
+ }
+ assert.equal(authCalls,0,'public reads must not require a logged-in account');
+ const denied=await handler({method:'POST',path:'/api/shares',headers:{}});
+ assert.equal(denied.status,401);
+ assert.equal(authCalls,1);
+});
+
+test('#1443 unavailable share states are 404 for both public read routes',async()=>{
+ let isPrivate=false, hidden=false;
+ const visibilityRepo={get:async()=>({visibility:isPrivate?'private':'public'})};
+ const communityRepo={isHiddenShare:async()=>hidden};
+ const {handle,shareRepo}=await setup(state,null,{visibilityRepo,communityRepo});
+ const missing='z'.repeat(24);
+ const read=(kind,share)=>request(handle,'GET','/api/public/'+kind+'/'+share);
+ for(const kind of ['shares','visits']){
+  const id=kind==='shares'?'h'.repeat(24):'j'.repeat(24);
+  hidden=false;isPrivate=false;
+  await shareRepo.create({productId:PRODUCT,subjectId:'alice',shareId:id,treeId:first.id,entryMomentId:first.moments[0].id,view:'book',momentCount:first.moments.length});
+  assert.equal((await read(kind,id)).status,200);
+  const baseline=await read(kind,missing);
+  for(const state of ['hidden','private','revoked']){
+   hidden=state==='hidden';isPrivate=state==='private';
+   if(state==='revoked')await shareRepo.revoke({productId:PRODUCT,subjectId:'alice',shareId:id});
+   const actual=await read(kind,id);
+   assert.equal(actual.status,404,kind+':'+state);
+   assert.deepEqual(actual.body,baseline.body,kind+':'+state+' should not reveal state');
+  }
+ }
+});
+
+test('#1443 visit pref projector exposes exactly five normalized settings and mapped public IDs',()=>{
+ const origin={
+  dateStyle:'long',titleDisplay:'video',bookDisplay:'list',shelfView:'shelf',
+  treeChipOrder:['tree-private','tree-visible','tree-visible','tree-unlisted'],
+  theme:'garden',displayName:'private-owner',startPlace:'home',homeMoment:{treeId:'tree-private'},
+  futureField:'future-sensitive-value',ownerEmail:'owner@example.invalid'
+ };
+ const projected=projectPublicVisitPrefs(origin,new Map([['tree-visible','public-share-1']]));
+ assert.deepEqual(Object.keys(projected).sort(),['dateStyle','titleDisplay','bookDisplay','shelfView','treeChipOrder'].sort());
+ assert.deepEqual(projected.treeChipOrder,['public-share-1']);
+ assert.equal(projected.titleDisplay,'video');
+ for(const leaked of ['future-sensitive-value','tree-private','tree-visible','tree-unlisted','private-owner','garden','owner@example.invalid']){
+  assert.equal(JSON.stringify(projected).includes(leaked),false,leaked);
+ }
+ const defaults=projectPublicVisitPrefs(undefined,new Map());
+ assert.deepEqual(Object.keys(defaults).sort(),Object.keys(projected).sort());
+ assert.deepEqual(defaults,projectPublicVisitPrefs({},new Map()));
+ assert.equal(origin.theme,'garden','source stays unchanged');
+});
+
+test('#1443 hidden discoverable aliases cannot enter the visit shelf through fallback listing',async()=>{
+ const grow=tree=>addMoment(addMoment(tree,{title:'extra 1',note:'',emotion:'',date:'2026-11-02',url:''},tree.moments[0].id,CLOCK),
+  {title:'extra 2',note:'',emotion:'',date:'2026-11-03',url:''},tree.moments[0].id,CLOCK);
+ const main=grow(structuredClone(first)), extra=grow(structuredClone(second));
+ const tooSmall=createTree({subject:'single',title:'single moment',note:'',emotion:'',date:'2026-11-02',url:''},CLOCK);
+ const shareRepo=createMemoryShareRepo(), workspaceRepo=createMemoryWorkspaceRepo(), discoverRepo=createMemoryTreeDiscoverRepo();
+ await workspaceRepo.commit({productId:PRODUCT,subjectId:'alice',doc:{version:1,trees:[main,extra,tooSmall]},expectedRevision:0,clientKey:'visit-shelf-fixture',requestHash:'1'.repeat(64)});
+ const rootId='k'.repeat(24), hiddenId='l'.repeat(24), smallId='m'.repeat(24);
+ for(const [id,tree] of [[rootId,main],[hiddenId,extra],[smallId,tooSmall]]){
+  await shareRepo.create({productId:PRODUCT,subjectId:'alice',shareId:id,treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:tree.moments.length});
+  await discoverRepo.set({productId:PRODUCT,subjectId:'alice',treeId:tree.id,discover:true});
+ }
+ const communityRepo={isHiddenShare:async({shareId})=>shareId===hiddenId};
+ const service=createShareService({shareRepo,workspaceRepo,discoverRepo,communityRepo,productId:PRODUCT});
+ const reply=await service.readVisit(rootId);
+ assert.deepEqual(reply.body.shelf.map(item=>item.shareId),[rootId]);
+ assert.deepEqual(reply.body.visit.prefs.treeChipOrder,[]);
 });
