@@ -30,7 +30,6 @@ import { VIEWS } from './shelf-views.mjs';
       var books = buildShelf(shelfOrder(LTDEMO.library), palette, namer);
       var initialFilter='all';try{var asked=localStorage.getItem('lt41.shelfFilter');if(asked==='public'||asked==='all')initialFilter=asked;localStorage.removeItem('lt41.shelfFilter');}catch{}
       var state = { filter:initialFilter, query:'', selectedId:null, shelfIndex:0, shelfOffset:0, shelfList:[], chapterIndex:0, open:false, openProgress:0, pageTurning:false };
-      var storageKey = 'lovetree-people-book-shelf-v2-1-true-page-motion';
       var drag = { active:false, mode:'', startX:0, startY:0, moved:false, startProgress:0 };
       // #1366: 계정 설정(bookDisplay와 같은 길) → 기기 미러 → 기본 회전.
       function shelfView() {

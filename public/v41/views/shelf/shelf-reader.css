@@ -69,7 +69,6 @@
     .book-cover-face .cover-symbol { width: 92px; height: 92px; }
     .book-cover-face .cover-symbol span { font-size: 38px; }
     .book-cover-face .cover-title { left: 31px; right: 20px; bottom: 59px; font-size: 28px; }
-    .book-cover-face .cover-subtitle { left: 24px; right: 24px; bottom: 27px; font-size: 9px; }
     .page-spine { position: absolute; left: 292px; top: 3px; z-index: 1; width: 20px; height: 424px; border-radius: 50% 0 0 50%; background: linear-gradient(90deg,#b6a08e,#f2e6d3 42%,#8a725f); box-shadow: -4px 0 8px rgba(0,0,0,.25); opacity: 0; transition: opacity .3s ease; }
     .book-3d.open .page-spine { opacity: 1; }
     .book-pages { position: absolute; left: 0; top: 13px; z-index: 2; width: 608px; height: 404px; overflow: visible; border-radius: 4px 9px 9px 4px; background: #f8f0df; box-shadow: 8px 22px 26px rgba(0,0,0,.34); opacity: var(--page-opacity,0); transform: scaleX(calc(.5 + (.5 * var(--open-progress)))); transform-origin: left center; pointer-events: none; transition: opacity .18s ease, transform .14s linear; }
@@ -95,8 +94,6 @@
     .page-video iframe.is-short { width: 58%; min-height: 212px; align-self: center; aspect-ratio: 9/16; }
     .page-video h3 { margin: 13px 0 5px; font-size: 17px; }
     .page-video p { margin: 0; }
-    .page-video .open-external { display: inline-flex; align-items: center; justify-content: center; min-height: 31px; margin-top: auto; border: 1px solid var(--rose); border-radius: var(--lt-r-pill); color: var(--lt-cta-white); background: var(--rose); text-decoration: none; font-size: 10px; }
-    .page-video .open-external:hover { background: var(--rose-deep); }
     .sheet { position: absolute; top: 0; z-index: 7; display: none; width: 50%; height: 100%; transform-style: preserve-3d; backface-visibility: visible; }
     .sheet.turn-next { left: 50%; display: block; transform-origin: left center; animation: sheet-next .82s cubic-bezier(.2,.73,.21,1) both; }
     .sheet.turn-prev { left: 0; display: block; transform-origin: right center; animation: sheet-prev .82s cubic-bezier(.2,.73,.21,1) both; }
@@ -162,7 +159,7 @@
       .ghost { min-height: 34px; padding: 0 10px; font-size: 10px; }
       .hero { padding: 21px 17px; border-radius: var(--lt-r-panel); }
       .hero h1 { font-size: 36px; }
-      .hero-books { gap: 8px; }
+
       .shelf-controls { align-items: stretch; flex-direction: column; }
       .search { max-width: none; }
       .count { margin-left: 0; }
