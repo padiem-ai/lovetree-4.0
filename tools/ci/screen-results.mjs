@@ -1,7 +1,7 @@
 // 화면 검사 결과 모으기: 화면 바뀜 판정이 먼저 성공해야 하고, 잡 건너뜀은 판정이 '안 바뀜'일 때만 통과다.
 import { SELECTABLE_JOBS } from './screen-changes.mjs';
 
-export function checkScreenResults(needs = {}) {
+export function checkScreenResults(needs = {}, { readyPr = false } = {}) {
   const gate = needs['screen-changes'];
   const changed = gate?.outputs?.changed;
   const jobs = gate?.outputs?.jobs;
@@ -26,6 +26,9 @@ export function checkScreenResults(needs = {}) {
     if (!name.startsWith('screen-') || name === 'screen-changes' || SELECTABLE_JOBS.includes(name)) continue;
     failures.push(name + ': unrecognized screen job in result contract (' + value?.result + ')');
   }
+  // Ready PRs with changed screens must never turn fully skipped jobs into a green check.
+  if (readyPr && changed === 'true' && SELECTABLE_JOBS.every(name => needs[name]?.result === 'skipped'))
+    failures.push('ready PR: all screen jobs skipped despite screen changes');
   for (const name of SELECTABLE_JOBS) {
     const result = needs[name]?.result;
     lines.push(name + ': ' + result);
@@ -45,7 +48,7 @@ if (process.argv[1] && process.argv[1].endsWith('screen-results.mjs')) {
   let text = '';
   process.stdin.on('data', (chunk) => { text += chunk; });
   process.stdin.on('end', () => {
-    const { ok, failures, lines } = checkScreenResults(JSON.parse(text));
+    const { ok, failures, lines } = checkScreenResults(JSON.parse(text), {readyPr: process.env.READY_PR === 'true'});
     for (const line of lines) console.log(line);
     if (!ok) { for (const reason of failures) console.error(reason); process.exit(1); }
   });

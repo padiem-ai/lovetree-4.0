@@ -2268,4 +2268,5 @@ jobs:
       - name: 모든 화면 시험·배포 검사 결과 모으기
         env:
           RESULTS: ${{ toJSON(needs) }}
+          READY_PR: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
         run: echo "$RESULTS" | node tools/ci/screen-results.mjs
