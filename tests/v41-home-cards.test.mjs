@@ -2,7 +2,7 @@ import * as homeTitleState from '../public/v41/home-title-state.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HOME_CARDS_KEY, readHomeCardsMode, writeHomeCardsMode, homeCardsMenu,
+  HOME_CARDS_KEY, readHomeCardsMode, homeCardsMenu,
   homeCardsLabel, homeCardsPlan, clickWithin,
 } from '../v41/home-cards.js';
 import {homeMomentCards, HOME_TEXT_LIMIT} from '../v41/home-moments.js';
@@ -29,12 +29,14 @@ test('모드 저장: 기본은 로그아웃 예시·로그인 섞어서, 로그�
   storage.setItem(HOME_CARDS_KEY, 'mine');
   assert.equal(readHomeCardsMode(storage, {loggedIn: true}), 'mine');
   assert.equal(readHomeCardsMode(storage, {loggedIn: false}), 'example');
-  assert.equal(writeHomeCardsMode(storage, 'popular'), 'popular');
-  assert.equal(storage.getItem(HOME_CARDS_KEY), 'popular');
+  storage.setItem(HOME_CARDS_KEY, 'popular');
+  assert.equal(readHomeCardsMode(storage, {loggedIn: true}), 'popular');
   const broken = {getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('quota'); }};
   assert.equal(readHomeCardsMode(broken), 'example');
-  assert.equal(writeHomeCardsMode(broken, 'mix'), 'example');
-  assert.equal(writeHomeCardsMode(storage, 'unknown'), 'example');
+  storage.setItem(HOME_CARDS_KEY, 'unknown');
+  assert.equal(readHomeCardsMode(storage), 'example');
+  storage.setItem(HOME_CARDS_KEY, 'mix');
+  assert.equal(readHomeCardsMode(storage, {loggedIn: false}), 'example');
 });
 
 test('메뉴: 로그아웃은 예시·인기만, 로그인은 네 모드', () => {

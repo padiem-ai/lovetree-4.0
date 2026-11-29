@@ -3,7 +3,6 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {chromium} from 'playwright';
 import {serve} from '../tests/helpers/screen-audit.mjs';
-import {waitForShownScreen} from '../tests/helpers/visible-frame.mjs';
 import {createTree,addMoment} from '../public/v41/domain.mjs';
 
 const phase=process.env.LT_1694_PHASE||'before';
@@ -96,9 +95,15 @@ try{
      await page.goto(base+'/v41/?account=1#shelf',{waitUntil:'load'});
      await page.waitForFunction(()=>window.LT41?.trees?.length===1,null,{timeout:15000});
      await page.evaluate(hash=>{location.hash=hash;},paths[kind]);
-     await waitForShownScreen(page,{path:frames[kind]},8000);
-     const frame=await (await page.locator('#view').elementHandle()).contentFrame();
-     assert.ok(frame,kind+' iframe');
+     const selector=frames[kind];
+     // 셸이 화면을 교대하면 같은 URL이 숨은 프레임에도 잠시 남는다.
+     const view=await page.waitForFunction(route=>{
+       const frame=document.getElementById('view');
+       return frame && !frame.hidden && frame.getClientRects().length &&
+         frame.contentDocument?.location.pathname.includes(route) && frame;
+     },selector,{timeout:8000});
+     const frame=await view.asElement().contentFrame();
+     await view.dispose();
      await frame.waitForLoadState('domcontentloaded');
      if(kind==='orbit'){
        const button=frame.locator('#orbit [data-do="moments"]').first();
@@ -120,7 +125,17 @@ try{
        });
      }
      if(kind==='board'){
-       // 예비 프레임에 붙은 카드는 교대 전에는 면적이 0이다. 실제 장의 카드가 그려진 뒤 누른다.
+       const cards=frame.locator('#cardLayer .card');
+       await cards.first().waitFor({state:'attached',timeout:15000});
+       // 두 폭 모두 사용자가 누르는 전체 보기로 맞춘 뒤 상세를 연다.
+       await frame.evaluate(()=>document.fonts.ready.then(()=>true));
+       const toolbar=frame.locator('.lt-screen-toolbar');
+       const menu=toolbar.locator('.lt-toolbar-menu');
+       const more=toolbar.locator('.lt-toolbar-more');
+       const fit=toolbar.locator('#fitBtn');
+       if(await toolbar.locator('.lt-toolbar-menu[hidden] #fitBtn').count())await more.click({timeout:15000});
+       await fit.click({timeout:15000});
+       if(await menu.isVisible())await more.click({timeout:15000});
        const visibleCards=frame.locator('#cardLayer .card:visible');
        await visibleCards.first().waitFor({state:'visible',timeout:15000});
        await visibleCards.first().click();

@@ -279,7 +279,6 @@ function bindCardV11(el) {
     m.y = Math.max(120, Math.min(760, p.y - drag.dy));
     el.style.left = m.x + 'px';
     el.style.top = m.y + 'px';
-    scheduleThreadFrame();
     // #1245: 끌기가 시작되면 배치 모드를 맞추고, 점선 칸과 카드 이동을 함께 미리 본다.
     if (moved && typeof insertIndexAt === 'function') {
       const hit = insertIndexAt(p.x, p.y, id);

@@ -84,7 +84,10 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
     const last = line?.kind === 'comment' && String(line?.lastBody || '') ? `<span class="my-news-last">${esc(line.lastBody)}</span>` : '';
     const targetRow = target ? `<span class="my-news-target">${esc(target)}</span>` : '';
     const aiRow = ai ? `<span class="my-news-ai" aria-label="${esc(ai)}이 남긴 몫">${esc(ai)}</span>` : '';
-    return `${dayRow}<li class="my-news-line" role="listitem"><span class="my-news-label">${esc(label)}</span>${last}${targetRow}${aiRow}</li>`;
+    const targetAttrs = line?.treeId
+      ? ` data-news-tree="${esc(line.treeId)}"${line.momentId ? ` data-news-moment="${esc(line.momentId)}"` : ''} tabindex="0"`
+      : '';
+    return `${dayRow}<li class="my-news-line" role="listitem"${targetAttrs}><span class="my-news-label">${esc(label)}</span>${last}${targetRow}${aiRow}</li>`;
   }).join('');
   return `<ul class="my-news-rows" aria-label="내 소식 목록">${items}</ul>`;
 }
@@ -93,7 +96,7 @@ export const MY_NEWS_PANEL_ID = 'my-news-panel';
 export const MY_NEWS_NOT_READY_TEXT = '소식을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.';
 
 /** 셸 배선. fetchNews·fetchCount는 시험에서 갈아 낀다(운영값은 shell.mjs가 community-api의 두 경로를 넘긴다). */
-export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount, getTrees = () => [], onCount = () => {}, getLocalLines = () => [], localUnread = () => 0, onLocalSeen = () => {}, onDiscover = null, document: doc = globalThis.document } = {}) {
+export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount, getTrees = () => [], onCount = () => {}, getLocalLines = () => [], localUnread = () => 0, onLocalSeen = () => {}, onDiscover = null, onOpenLine = null, document: doc = globalThis.document } = {}) {
   const readNews = typeof fetchNews === 'function' ? fetchNews : async () => null;
   const readCount = typeof fetchCount === 'function' ? fetchCount : async () => null;
   const $id = id => (typeof $ === 'function' ? $(id) : doc?.getElementById?.(id)) || null;
@@ -140,6 +143,15 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
     listEl.addEventListener('click', event => {
       const button = event.target?.closest?.('[data-discover-tree]');
       if (button) void handleDiscover(button);
+      const target = event.target?.closest?.('[data-news-tree]');
+      if (target && typeof onOpenLine === 'function') onOpenLine({treeId: target.dataset.newsTree, momentId: target.dataset.newsMoment || ''});
+    });
+    listEl.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const target = event.target?.closest?.('[data-news-tree]');
+      if (!target || typeof onOpenLine !== 'function') return;
+      event.preventDefault();
+      onOpenLine({treeId: target.dataset.newsTree, momentId: target.dataset.newsMoment || ''});
     });
   }
   // 목록 창 — 성공하면(읽음 표시가 서버에 남았으므로) 점을 바로 지운다. 실패하면 점을 그대로 두고

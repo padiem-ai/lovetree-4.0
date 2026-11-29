@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { screenTestFiles, helperFiles, classify } from '../tools/ci/screen-changes.mjs';
 
@@ -314,7 +315,7 @@ test('#1616 shared modules imported by multiple screen areas always select all',
   const { selectScreens, selectJobs } = await import('../tools/ci/screen-changes.mjs');
   const { readdirSync } = await import('node:fs');
   const { relative, resolve } = await import('node:path');
-  const root = resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  const root = fileURLToPath(new URL('..', import.meta.url));
   const seen = [];
   const visit = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes:true })) {
