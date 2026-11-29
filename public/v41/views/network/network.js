@@ -1628,6 +1628,7 @@
     }
     ctx.shadowBlur = 0;
   }
+  let awaitingFirstNode = true;
   function drawNode(n) {
     if (!shouldDrawNode(n)) return;
     const p = w2s(n.x, n.y);
@@ -1722,6 +1723,10 @@
       ctx.fillStyle = paint('anchor-text');
       ctx.textAlign = 'left';
       ctx.fillText(n.label, p.x + r + 7, p.y + 3);
+    }
+    if (awaitingFirstNode && n.kind !== 'anchor' && vw > 0 && vh > 0 && visible(p, 0)) {
+      awaitingFirstNode = false;
+      globalThis.LT41_viewPainted?.('network');
     }
   }
   function drawHub(c) {
@@ -2124,6 +2129,9 @@
     drawLabels();
     drawPlaybackOrb();
     ctx.restore();
+    if (awaitingFirstNode && vw > 0 && vh > 0 && $('tagEmpty')?.hidden === false) {
+      globalThis.LT41_viewPainted?.('network');
+    }
   }
   // #366 성능 원칙(#346): 유휴 rAF 0 — 상태가 바뀔 때 한 번 그리고, 재생·등장 연출 동안만 프레임을 반복한다.
   let rafPending = 0;

@@ -1,8 +1,10 @@
 // 셸의 화면 전환과 iframe 두 장 교대 (#231 1-B ②).
 // 2026-11-08 리팩터링: 동작·겉모습 변경 0. shell.mjs에 있던 show·showInFrame·frameLoaded·hideFrames를 그대로 옮겼다.
 // 셸은 지금 화면(current)과 나머지 일(테마·주소·연결)을 넘겨 주고, 이 파일은 화면만 바꾼다.
-import {screenUrl, screenTitle} from './navigation.mjs';
+import {screenUrl, screenTitle, viewForFile} from './navigation.mjs';
 import {closeDialog} from '../dialog-host.mjs';
+
+import {observeNavigation, shellViewReady} from './view-ready.mjs';
 
 export function createScreens(deps) {
   const {
@@ -116,6 +118,7 @@ export function createScreens(deps) {
       active.hidden = false;
       active.title = title;
       loadedInitial(active);
+      observeNavigation(active, url, viewForFile(getCurrent()));
       active.contentWindow.location.replace(url);
       return;
     }
@@ -129,6 +132,7 @@ export function createScreens(deps) {
       setFrameFocusGuard(active, false);
       active.title = title;
       loadedInitial(active);
+      observeNavigation(active, url, viewForFile(getCurrent()));
       active.contentWindow.location.replace(url);
       return;
     }
@@ -203,6 +207,7 @@ export function createScreens(deps) {
       setTimeout(done, 1200); // 글꼴이 늦어도 화면은 넘어간다
     };
     next.addEventListener('load', ready, {once: true});
+    observeNavigation(next, url, viewForFile(getCurrent()));
     next.contentWindow.location.replace(url);
     setTimeout(ready, 1500); // load를 놓쳐도 두 번은 넘어가지 않는다(settled)
   }
@@ -239,6 +244,7 @@ export function createScreens(deps) {
       }
       paintEmptyForScreen?.(file);
       $('empty').hidden = false;
+      shellViewReady(screen[0], () => getCurrent() === file && !$('empty').hidden && !authPending())();
       if (write) writeLocation();
       links();
       syncTips?.();

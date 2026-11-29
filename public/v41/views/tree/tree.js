@@ -444,5 +444,7 @@ addEventListener('message',e=>{
  }
  if(e.data.type===MSG.momentsSaved&&data.refresh()){titleSource.textContent=data.title;load();}
 });
-load();perf.firstBuildMs=perf.drawMs;requestAnimationFrame(()=>requestAnimationFrame(()=>{perf.firstPaintMs=performance.now();}));
+load();
+globalThis.LT41_viewPainted?.('tree');
+perf.firstBuildMs=perf.drawMs;requestAnimationFrame(()=>requestAnimationFrame(()=>{perf.firstPaintMs=performance.now();}));
 window.__LT_TREE_VIEW__={state,perf,fitAll,toRoot};

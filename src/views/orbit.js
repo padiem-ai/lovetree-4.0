@@ -663,6 +663,11 @@ performance.mark('m2'); const elements=cards.map(c=>{const b=document.createElem
    revealCenter?.removeAttribute('data-lt-home-wait');
    for(const el of elements)el.classList.remove('lt-first-frame');
    activateCardHint();
+   globalThis.LT41_viewPainted?.('home', () => {
+    const shown = el => el?.checkVisibility({opacityProperty:true,visibilityProperty:true}) && el.getBoundingClientRect().width > 0;
+    return shown(revealCenter?.querySelector('h1')) && shown(revealCenter?.querySelector('.actions button')) &&
+      (revealCenter.hasAttribute('data-lt-empty-owned') || elements.some(shown) || shown(shadow.querySelector('.orbit-canvas')));
+   });
   });
  }
  // 그림이 늦어도 뼈대는 바로 보인다 — 첫 자리(firstFrameDone)가 준비되면 함께 공개한다.

@@ -490,5 +490,6 @@ if(typeof addEventListener==='function')addEventListener('message',e=>{
       mountThumbFallback(document);
       ensureView();view.mount(viewCtx());
       renderShelf();renderResumeCard();bind();readPublicFlags();
+      globalThis.LT41_viewPainted?.('shelf');
   }
 }

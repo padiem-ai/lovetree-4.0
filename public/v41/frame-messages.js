@@ -86,6 +86,7 @@
     titleDisplay: fromShell('lt41-title-display', 'value'),
     treesRenamed: fromShell('lt41-trees-renamed', 'titles'),
     treesSaved: fromShell('lt41-trees-saved', 'background?, treeId?, momentId?'),
+    viewReady: fromView('lt41-view-ready', 'transitionToken, documentId, view, screen, shareId'),
     viewer: fromView('lt41-viewer', 'open'),
     write: fromView('lt41-write', 'mode, treeId?, momentId?, parentId?, focusTitle?'),
   });
@@ -109,4 +110,22 @@
     Object.entries(messages).map(([key, entry]) => [key, entry.name])
   ));
   globalThis.LT41_isShellMessage = isShellMessage;
+
+  // 전환마다 새 문서를 싣지만 설정·캐시 갱신은 같은 문서를 다시 그릴 수 있다.
+  let sent = false, pending = false, probe;
+  globalThis.LT41_viewPainted = (view, painted = () => true) => {
+    if (sent || !globalThis.frameElement?.lt41ReadyTicket) return;
+    probe = painted;
+    if (pending) return;
+    pending = true;
+    const documentId = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+    const check = () => {
+      const ticket = frameElement?.lt41ReadyTicket?.(document, documentId, view);
+      if (!ticket) { pending = false; return; }
+      if (!probe()) { requestAnimationFrame(check); return; }
+      sent = true;
+      parent.postMessage({type: messages.viewReady.name, documentId, ...ticket}, location.origin);
+    };
+    requestAnimationFrame(() => requestAnimationFrame(check));
+  };
 })();
