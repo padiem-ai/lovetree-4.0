@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createTree, addMoment} from '../../public/v41/domain.mjs';
 import {serve} from './screen-audit.mjs';
+import {waitForShownScreen} from './visible-frame.mjs';
 
 const stamp = '2026-11-01T00:00:00Z';
 const shareId = 'c0000000000000000000000a';
@@ -97,19 +98,20 @@ function observe() {
   }};
 }
 
-async function mock(context, base, waitWorkspace, publicGate) {
+async function mock(context, base, waitWorkspace, publicGate, {observePage=observe, owner=true} = {}) {
   const state = {version:1,trees:[tree],prefs:{displayName:'준비 시험'}};
-  await context.addInitScript(observe);
+  await context.addInitScript(observePage);
   await context.addInitScript(()=>localStorage.setItem('lt41.tips.firstTree','1'));
   await context.route('**/*', async route => {
     const {origin,pathname} = new URL(route.request().url());
     if (origin!==base) return route.abort();
     const reply = json => route.fulfill({json});
     if (pathname==='/api/workspace') {
+      if (!owner) return route.fulfill({status:401,json:{ok:false}});
       await waitWorkspace;
       return reply({revision:2,state,subject:'ready-test',writeSubjectBound:true,savedAt:stamp});
     }
-    if (pathname==='/api/account') return reply({ok:true,subject:'ready-test'});
+    if (pathname==='/api/account') return owner ? reply({ok:true,subject:'ready-test'}) : route.fulfill({status:401,json:{ok:false}});
     if (pathname==='/api/public/visits/'+shareId || pathname==='/api/community/shares') {
       publicGate.requested();
       await publicGate.wait;
@@ -253,4 +255,143 @@ export async function verifyViewReady(chromium,t) {
       } finally {await fresh.close();}
     });
   } finally {await browser.close();server.close();}
+}
+
+// Keep the real MessageEvent source and payload while changing only delivery order.
+function deferBookBoardMessages() {
+  if (window !== top) return;
+  const readiness = new Map();
+  let queuedSelection, captureSelection;
+  const shown = () => document.querySelector('#view:not([hidden])');
+  const latestReady = () => performance.getEntriesByName('lt41-view-ready').at(-1)?.detail ?? null;
+  const deliver = event => window.dispatchEvent(new MessageEvent('message', {
+    data:event.data, origin:event.origin, source:event.source
+  }));
+  const state = () => ({
+    hash:location.hash, moment:window.LT41?.momentId, history:history.state,
+    entries:history.length, ready:latestReady()
+  });
+  window.addEventListener('message', event => {
+    if (!event.isTrusted || event.origin !== location.origin) return;
+    const frame = [...document.querySelectorAll('#view,#view-next')]
+      .find(item => item.contentWindow === event.source);
+    if (!frame) return;
+    if (event.data?.type === 'lt41-view-ready') {
+      readiness.set(frame.contentDocument, event);
+      event.stopImmediatePropagation();
+    }
+    if (event.data?.type === 'lt-selection' && captureSelection?.doc === frame.contentDocument) {
+      queuedSelection = {event, doc:frame.contentDocument};
+      event.stopImmediatePropagation();
+      captureSelection.resolve();
+      captureSelection = null;
+    }
+  }, true);
+  window.bookBoardRace = {
+    hasReady: () => readiness.has(shown()?.contentDocument),
+    rememberSelection: id => new Promise(resolve => {
+      const frame = shown();
+      captureSelection = {doc:frame.contentDocument, resolve};
+      frame.contentWindow.LTDEMO.select(id);
+    }),
+    async deliverFromPrevious(id, file) {
+      const frame = shown(), sender = frame.contentWindow;
+      const ready = readiness.get(frame.contentDocument);
+      if (!ready || !sender.location.pathname.endsWith(file)) throw Error('이전 화면의 준비 신호 또는 문서가 없다');
+      const before = state();
+      deliver(ready);
+      const drained = new Promise(resolve => {
+        const received = event => {
+          if (event.source !== sender || event.data !== 'test-book-board-barrier') return;
+          removeEventListener('message', received);
+          resolve();
+        };
+        addEventListener('message', received);
+      });
+      sender.LTDEMO.select(id);
+      const immediately = state();
+      sender.eval("parent.postMessage('test-book-board-barrier', location.origin)");
+      await drained;
+      return {before, immediately, after:state()};
+    },
+    deliverAfterReuse() {
+      const frame = shown(), {event, doc} = queuedSelection;
+      if (frame.contentWindow !== event.source || frame.contentDocument === doc) {
+        throw Error('돌아온 책이 이전 프레임에 새 문서를 싣지 않았다');
+      }
+      const expectedReady = readiness.get(frame.contentDocument);
+      deliver(expectedReady);
+      if (latestReady()?.documentId !== expectedReady.data.documentId) throw Error('현재 책의 준비 신호가 기록되지 않았다');
+      const before = state();
+      deliver(event);
+      return {before, after:state()};
+    }
+  };
+}
+
+export async function verifyBookBoardRace(chromium, t) {
+  const server = await serve({}, {port:0}), base = 'http://127.0.0.1:'+server.address().port;
+  const browser = await chromium.launch();
+  const files = {book:'track59-sketchbook.html', board:'track58-pinboard.html'};
+  const [first, second] = tree.moments.map(moment => moment.id);
+  try {
+    for (const width of [390,1440]) for (const owner of [false,true]) {
+      await t.test(width+'px '+(owner?'주인':'공유 방문자'), async () => {
+        const context = await browser.newContext({viewport:{width,height:width===390?844:900},serviceWorkers:'block'});
+        try {
+          await mock(context,base,Promise.resolve(),{requested:()=>{},wait:Promise.resolve()},{
+            observePage:deferBookBoardMessages, owner
+          });
+          const page = await context.newPage();
+          const expectReady = async view => {
+            await waitForShownScreen(page,{path:files[view]},12000);
+            await page.waitForFunction(()=>bookBoardRace.hasReady(),null,{timeout:12000});
+          };
+          await page.goto(base+'/v41/'+(owner?'?account=1#my/book':'#visit/'+shareId+'/book'),{waitUntil:'domcontentloaded'});
+          await expectReady('book');
+          const role = await page.evaluate(()=>{
+            const model = document.getElementById('view').contentWindow.LTDEMO;
+            return [model.source,model.readOnly];
+          });
+          assert.deepEqual(role,owner?['server',false]:['share',true]);
+          await page.evaluate(id=>bookBoardRace.rememberSelection(id),first);
+          const failures = [];
+          for (const [from,to] of [['book','board'],['board','book']]) {
+            let release;
+            const delay = new Promise(resolve=>{release=resolve});
+            const pattern = '**/'+files[to]+'*';
+            await page.route(pattern,async route=>{await delay;await route.continue();},{times:1});
+            try {
+              await Promise.all([page.waitForRequest(pattern,{timeout:12000}),visitTab(page,to)]);
+              const result = await page.evaluate(({file,first,second})=>{
+                const staleId = window.LT41.momentId === first ? second : first;
+                return bookBoardRace.deliverFromPrevious(staleId,file);
+              },{file:files[from],first,second});
+              assert.match(result.before.hash,owner?new RegExp('^#my/'+to+'(?:\\?|$)'):new RegExp('/'+to+'$'));
+              for (const phase of ['immediately','after']) {
+                if (JSON.stringify(result[phase]) !== JSON.stringify(result.before)) {
+                  failures.push({from,to,phase,expected:result.before,actual:result[phase]});
+                }
+              }
+            } finally { release(); }
+            await expectReady(to);
+          }
+
+          // A current selection reaches the shell, then a previous book selection reaches the same WindowProxy.
+          await page.evaluate(id=>document.getElementById('view').contentWindow.LTDEMO.select(id),second);
+          await page.waitForFunction(({owner,id})=>window.LT41.momentId===id && (owner
+            ? new URLSearchParams(location.hash.split('?')[1]).get('moment')===id
+            : history.state?.lt41VisitMoment===id),{owner,id:second},{timeout:12000});
+          const reused = await page.evaluate(()=>bookBoardRace.deliverAfterReuse());
+          if (JSON.stringify(reused.after) !== JSON.stringify(reused.before)) {
+            failures.push({phase:'프레임 재사용 뒤 이전 선택',expected:reused.before,actual:reused.after});
+          }
+          assert.deepEqual(failures,[],'늦은 준비·선택 신호가 주소, 선택, 방문 기록이나 준비 기록을 바꿨다');
+        } finally { await context.close(); }
+      });
+    }
+  } finally {
+    await browser.close();
+    await new Promise(resolve=>server.close(resolve));
+  }
 }
