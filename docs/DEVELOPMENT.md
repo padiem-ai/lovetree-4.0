@@ -58,7 +58,7 @@ GitHub PR로 변경을 비교할 수 있다. 코멘트/리뷰 요청 전송은 O
 
 ## 개발과 서비스의 차이
 
-현재 `npm run dev`는 개발용이다. 인터넷에 공개하는 서버로 사용하지 않는다. 정적 결과물은 Cloudflare Pages `lovetree-4-0`(https://lovetree-4-0.pages.dev/)이 GitHub 저장소에 연결되어 `main` push 때 자동 배포된다. 프로덕션 분기는 `main`이며, Pages 프로젝트 이름에는 점을 쓸 수 없어 `lovetree-4.0.pages.dev` 주소는 만들 수 없다. 인증·서버 저장·DB는 아직 없고 별도 단계다. COM2의 PADIEM 서버를 이 프로젝트 실행에 사용하거나 설정을 변경하지 않는다.
+현재 `npm run dev`는 개발용이다. 인터넷에 공개하는 서버로 사용하지 않는다. 정적 결과물은 Cloudflare Pages `lovetree-4-0`(https://lovetree-4-0.pages.dev/)이 GitHub 저장소(`padiem-ai/lovetree-4.0`)에 연결되어 `main` push 때 자동 배포되고, PR마다 미리보기가 만들어진다. 저장소를 옮기거나 이름을 바꾸면 Pages의 Git 연결도 다시 이어야 한다(2026-11-28 이관 뒤 옛 저장소에 묶여 운영 배포와 미리보기가 이틀 멈춘 일, #1745). 지금은 `main` push 때 배포 후 검사가 돌지 않으니, 운영 반영은 운영 주소의 파일이 `main` 빌드와 같은지로 확인한다. 프로덕션 분기는 `main`이며, Pages 프로젝트 이름에는 점을 쓸 수 없어 `lovetree-4.0.pages.dev` 주소는 만들 수 없다. 인증·서버 저장·DB는 아직 없고 별도 단계다. COM2의 PADIEM 서버를 이 프로젝트 실행에 사용하거나 설정을 변경하지 않는다.
 
 ## 초기 연결 확인 — 2026-10-27 KST
 

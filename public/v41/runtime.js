@@ -2,6 +2,10 @@
   const context = parent.LT41;
   if (!context?.tree) throw new Error('트리를 먼저 선택하세요.');
   const tree = context.tree;
+  const postViewMessage = globalThis.LT41_postViewMessage || (message => {
+    parent.postMessage(message, location.origin);
+    return true;
+  });
   // #1615: 같은 출처의 안쪽 화면도 자체 저장소 원형을 갖는다.
   // 셸(visit-mode.mjs)과 같은 두 접두어·두 저장소·전체 지우기 규칙을 적용한다.
   let storageMethods = null;
@@ -78,7 +82,11 @@
   const readOnly = context.source === 'share' || context.source === 'example' || !!demo;
   window.LTDEMO = {title:tree.title,treeId:tree.id,source:context.source,writable:context.source==='server'&&!!context.writable,moments,edges:tree.edges,example:!!demo,readOnly,visitReadOnly:!!context.visitReadOnly,prefs:context.prefs||{titleDisplay:'both'},
     get:()=>context.momentId,
-    select:(id,boardState={})=>{if(moments.some(m=>m.id===id)){context.momentId=id;parent.postMessage({type:globalThis.LT41_MSG.selection,id,...boardState},location.origin)}},
+    select:(id,boardState={})=>{
+      if (!moments.some(moment => moment.id === id)) return;
+      const message = {type:globalThis.LT41_MSG.selection,id,...boardState};
+      if (postViewMessage(message)) context.momentId = id;
+    },
     // #1001 (3): 셸이 모델만 갱신한 뒤(lt41-moments-saved) 화면이 부모 LT41.tree에서 순간·연결을 다시 읽는다.
     // moments 배열은 제자리에서 바꿔, 이미 이 배열을 든 화면(book.js SPREADS 재구축 등)이 같은 참조로 새 값을 본다.
     refresh:()=>{const fresh=parent.LT41?.tree;if(!fresh||fresh.id!==tree.id)return false;const next=projectMoments(fresh,context);moments.length=0;for(const m of next)moments.push(m);window.LTDEMO.edges=fresh.edges;window.LTDEMO.title=fresh.title;window.LTDEMO.writable=parent.LT41?.source==='server'&&!!parent.LT41.writable;window.LTDEMO.readOnly=parent.LT41?.source==='share'||parent.LT41?.source==='example'||!!demo;window.LTDEMO.visitReadOnly=!!parent.LT41?.visitReadOnly;globalThis.LT41_VISIT_READ_ONLY=window.LTDEMO.visitReadOnly;syncVisitStorage();window.LTDEMO.prefs=parent.LT41?.prefs||{titleDisplay:'both'};return true;}};
