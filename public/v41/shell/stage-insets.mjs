@@ -1,0 +1,135 @@
+// 바닥의 iframe 패딩에는 브라우저가 휠·끌기를 전달하지 않는다. 셸의 안전 여백에서
+// 받은 입력을 현재 장의 동작면에 전달하고, 기본 스크롤은 실제 스크롤 컨테이너에 적용한다.
+export function mountStageInsets(stage) {
+  const doc = stage?.ownerDocument;
+  if (!doc?.defaultView) return () => {};
+  const win = doc.defaultView;
+  const root = doc.documentElement;
+  const links = doc.querySelector('.home-links');
+  const header = doc.querySelector('.app-header');
+  const pointers = new Map();
+  let suppressClick = null;
+
+  function sync() {
+    const caption = doc.getElementById('lt-visitor-caption');
+    const row = links?.getBoundingClientRect();
+    const reservesLinks = doc.body.matches('.home-screen, .share-visitor') && row?.height &&
+      win.getComputedStyle(links).visibility !== 'hidden';
+    root.style.setProperty('--lt-stage-top', stage.getBoundingClientRect().top + 'px');
+    root.style.setProperty('--lt-safe-top', (caption?.getBoundingClientRect().height || 0) + 'px');
+    root.style.setProperty('--lt-safe-bottom', (reservesLinks ? Math.max(0, win.innerHeight - row.top) : 0) + 'px');
+  }
+
+  function point(event, frame, child) {
+    const rect = frame.getBoundingClientRect();
+    const style = win.getComputedStyle(frame);
+    const x = event.clientX - rect.left - frame.clientLeft - parseFloat(style.paddingLeft);
+    const y = event.clientY - rect.top - frame.clientTop - parseFloat(style.paddingTop);
+    return {
+      clientX: Math.max(0, Math.min(child.defaultView.innerWidth - 1, x)),
+      clientY: Math.max(0, Math.min(child.defaultView.innerHeight - 1, y))
+    };
+  }
+
+  function surface(event) {
+    if (event.target !== stage && !links?.contains(event.target)) return null;
+    if (!parseFloat(root.style.getPropertyValue('--lt-safe-bottom'))) return null;
+    const frame = stage.querySelector('#view:not([hidden])');
+    const child = frame?.contentDocument;
+    if (!child?.defaultView) return null;
+    const xy = point(event, frame, child);
+    const board = child.getElementById('viewport');
+    const map = child.querySelector('canvas#stage');
+    const target = board || map || child.elementFromPoint(xy.clientX, xy.clientY);
+    if (!target) return null;
+    let scroll = target;
+    while (scroll && !(scroll.scrollHeight > scroll.clientHeight &&
+      /auto|scroll/.test(child.defaultView.getComputedStyle(scroll).overflowY))) scroll = scroll.parentElement;
+    return {frame, child, target, scroll: scroll || child.scrollingElement};
+  }
+
+  doc.addEventListener('wheel', event => {
+    const state = surface(event);
+    if (!state) return;
+    const {child, target, scroll, frame} = state;
+    const forwarded = new child.defaultView.WheelEvent('wheel', {
+      bubbles:true, cancelable:true, ...point(event, frame, child),
+      deltaX:event.deltaX, deltaY:event.deltaY, deltaMode:event.deltaMode,
+      ctrlKey:event.ctrlKey, shiftKey:event.shiftKey, altKey:event.altKey, metaKey:event.metaKey
+    });
+    // 넓은 보드·지도는 직접 확대하고 preventDefault 한다. 좁은 보드의
+    // #viewport.board-scroll은 원래 브라우저의 기본 휠 스크롤을 사용한다.
+    if (target.dispatchEvent(forwarded) && scroll && !event.ctrlKey) {
+      const unit = event.deltaMode === 1 ? parseFloat(child.defaultView.getComputedStyle(scroll).lineHeight) || 16 :
+        event.deltaMode === 2 ? scroll.clientHeight : 1;
+      scroll.scrollBy(event.deltaX * unit, event.deltaY * unit);
+    }
+    event.preventDefault();
+  }, {capture:true, passive:false});
+
+  function sendPointer(type, event, state, xy) {
+    const forwarded = new state.child.defaultView.PointerEvent(type, {
+      bubbles:true, cancelable:true, ...xy, pointerId:event.pointerId, pointerType:event.pointerType,
+      isPrimary:event.isPrimary, button:event.button, buttons:event.buttons, pressure:event.pressure
+    });
+    state.target.dispatchEvent(forwarded);
+  }
+
+  doc.addEventListener('pointerdown', event => {
+    suppressClick = null;
+    if (event.button !== 0) return;
+    const state = surface(event);
+    if (!state) return;
+    state.link = event.target.closest('.home-links > *');
+    state.x = event.clientX;
+    state.y = state.lastY = event.clientY;
+    state.start = point(event, state.frame, state.child);
+    state.dragging = !state.link;
+    pointers.set(event.pointerId, state);
+    // 같은 셸 요소에서 끝까지 받는다. 링크에 짧게 눌렀다 떼면 원래 click이 간다.
+    event.target.setPointerCapture(event.pointerId);
+    if (state.dragging) sendPointer('pointerdown', event, state, state.start);
+  }, true);
+
+  doc.addEventListener('pointermove', event => {
+    const state = pointers.get(event.pointerId);
+    if (!state) return;
+    if (state.frame.hidden || state.child !== state.frame.contentDocument) {
+      pointers.delete(event.pointerId);
+      return;
+    }
+    if (!state.dragging) {
+      if (Math.hypot(event.clientX - state.x, event.clientY - state.y) <= 6) return;
+      state.dragging = true;
+      sendPointer('pointerdown', event, state, state.start);
+    }
+    if (event.pointerType === 'touch' && state.scroll) state.scroll.scrollTop += state.lastY - event.clientY;
+    state.lastY = event.clientY;
+    sendPointer('pointermove', event, state, point(event, state.frame, state.child));
+    event.preventDefault();
+  }, true);
+
+  function finish(event) {
+    const state = pointers.get(event.pointerId);
+    if (!state) return;
+    pointers.delete(event.pointerId);
+    if (!state.dragging) return;
+    if (state.child === state.frame.contentDocument) sendPointer(event.type, event, state, point(event, state.frame, state.child));
+    if (event.type === 'pointerup') suppressClick = state.link;
+  }
+  doc.addEventListener('pointerup', finish, true);
+  doc.addEventListener('pointercancel', finish, true);
+  doc.addEventListener('click', event => {
+    if (suppressClick?.contains(event.target) && event.detail !== 0) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    suppressClick = null;
+  }, true);
+
+  const observer = new ResizeObserver(sync);
+  for (const el of [header, links]) if (el) observer.observe(el);
+  new MutationObserver(sync).observe(doc.body, {attributes:true, attributeFilter:['class','data-fab-lift']});
+  sync();
+  return sync;
+}

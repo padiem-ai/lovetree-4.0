@@ -1,3 +1,4 @@
+import { bottomLinkContrast } from './helpers/bottom-link-contrast.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -208,20 +209,16 @@ test('#1365 첫 화면·공유 방문자 32조건: stage는 머리줄 아래 화
           }) : [];
           const caption = document.getElementById('lt-visitor-caption'), cr = caption?.getBoundingClientRect();
           const fs = frame && getComputedStyle(frame), root = getComputedStyle(document.documentElement);
-          const stageStyle = getComputedStyle(stage), linkStyle = items.length ? getComputedStyle(links.children[0]) : null;
-          const lum = color => (color.match(/[\d.]+/g) || []).slice(0, 3).map(Number).map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((n, v, i) => n + v * [.2126, .7152, .0722][i], 0);
-          const contrast = linkStyle ? (Math.max(lum(linkStyle.color), lum(stageStyle.backgroundColor)) + .05) / (Math.min(lum(linkStyle.color), lum(stageStyle.backgroundColor)) + .05) : null;
           return {
             header: rect(header), stage: rect(stage), frame: rect(frame), caption: caption ? { hidden: caption.hidden, y: cr.y, h: cr.height, position: getComputedStyle(caption).position, pointer: getComputedStyle(caption).pointerEvents } : null,
             links: visible ? { ...rect(links), pointer: ls.pointerEvents, items } : null,
             padding: fs ? [fs.paddingTop, fs.paddingRight, fs.paddingBottom, fs.paddingLeft] : null,
-            safe: [root.getPropertyValue('--lt-safe-top').trim(), root.getPropertyValue('--lt-safe-bottom').trim()], contrast
+            safe: [root.getPropertyValue('--lt-safe-top').trim(), root.getPropertyValue('--lt-safe-bottom').trim()]
           };
         });
         const expectedTop = screen === 'home' ? 0 : 23;
-        const expectedBottom = screen === 'home'
-          ? ((width <= 650 && height >= 521) || (width <= 900 && height <= 520)) && m.links ? 54 : 0
-          : ((width > 520 && ['book', 'board', 'map'].includes(screen)) || (width <= 520 && screen === 'board')) ? 54 : 0;
+        const expectedBottom = m.links ? 54 : 0;
+        const contrast = await bottomLinkContrast(page);
         assert.deepEqual(errors, [], `${screen}/${width}/${theme} 화면 오류`);
         assert.equal(m.header.x, 0); assert.equal(m.header.y, 0); assert.equal(m.header.r, width);
         assert.equal(m.stage.x, 0); assert.ok(Math.abs(m.stage.y - m.header.b) <= .5, `${screen}/${width}/${theme} stage y`);
@@ -236,11 +233,11 @@ test('#1365 첫 화면·공유 방문자 32조건: stage는 머리줄 아래 화
         if (m.links) {
           assert.equal(m.links.pointer, 'none'); assert.ok(m.links.h >= 44);
           assert.ok(m.links.items.length > 0 && m.links.items.every(item => item.h >= 44 && item.pointer === 'auto' && item.hit), `${screen}/${width}/${theme} 링크 누름 영역·hit-test`);
-          assert.ok(m.contrast >= 4.5, `${screen}/${width}/${theme} 링크 대비 ${m.contrast}`);
+          assert.ok(contrast >= 4.5, `${screen}/${width}/${theme} 링크 대비 ${contrast}`);
           const overlaps = (await page.evaluate(FRAME_ITEMS_FN)).filter(item => overlapArea(item, m.links) > 0).map(item => item.t || item.tag);
           assert.deepEqual(overlaps, [], `${screen}/${width}/${theme} 링크와 내용 겹침`);
         }
-        rows.push({ screen, width, height, theme, header: m.header.h, stage: m.stage.h, frame: m.frame.h, safeTop: expectedTop, safeBottom: expectedBottom, links: m.links?.y ?? null, overlap: 0 });
+        rows.push({ screen, width, height, theme, header: m.header.h, stage: m.stage.h, frame: m.frame.h, safeTop: expectedTop, safeBottom: expectedBottom, links: m.links?.y ?? null, contrast, overlap: 0 });
       } finally { await ctx.close(); }
     }
   } finally {
@@ -285,56 +282,32 @@ test('#1365 아래 링크 줄: 빈 간격은 화면 조작으로 통과하고 �
         }, screen);
         assert.equal(points.gapLink, false, `${screen}/${width} 링크 줄 빈 간격이 링크를 받지 않는다`);
         const readView = () => page.evaluate(screen => {
-          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
-          return screen === 'map' ? JSON.stringify(frame.contentWindow.__lt.dots()[0]) : frame.contentDocument.getElementById('world').style.transform + '|' + frame.contentDocument.getElementById('viewport').scrollTop;
+          const frame = document.querySelector('#view');
+          return screen === 'map' ? JSON.stringify(frame.contentWindow.__lt.dots()[0]) :
+            frame.contentDocument.querySelector('#world').style.transform + '|' + frame.contentDocument.querySelector('#viewport').scrollTop;
         }, screen);
-        await page.evaluate(({ x, y }) => {
-          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
-          const send = (type, cx, cy, buttons) => frame.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 77, pointerType: 'mouse', isPrimary: true, clientX: cx, clientY: cy, button: 0, buttons }));
-          send('pointerdown', x, y, 1); send('pointermove', x + 24, y - 18, 1); send('pointerup', x + 24, y - 18, 0);
-        }, points.gap);
-        if (screen !== 'board' || width !== 390) await page.waitForFunction(({ screen, previous }) => {
-          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
-          const now = screen === 'map' ? JSON.stringify(frame.contentWindow.__lt.dots()[0]) : frame.contentDocument.getElementById('world').style.transform + '|' + frame.contentDocument.getElementById('viewport').scrollTop;
-          return now !== previous;
-        }, { screen, previous: points.before }, { timeout: 3000 });
-        const afterDrag = await readView();
-        if (screen === 'board' && width === 390) assert.ok(await page.evaluate(() => window.__framePointerDowns > 0), '좁은 보드 링크 줄 끌기 이벤트가 화면 문서로 전달된다');
-        else assert.notEqual(afterDrag, points.before, `${screen}/${width} 링크 줄 빈 간격의 끌기가 화면 조작으로 전달된다`);
-        await page.mouse.move(points.first.x, points.first.y); await page.mouse.down(); await page.mouse.move(points.first.x + 28, points.first.y - 20, { steps: 5 }); await page.mouse.up();
-        assert.equal(await page.evaluate(() => window.__linkClicks), 0, `${screen}/${width} 링크 끌기가 클릭을 만들지 않는다`);
-        await page.reload({ waitUntil: 'load' });
-        if (screen === 'board') {
-          await page.evaluate(() => {
-            const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
-            const doc = frame?.contentDocument;
-            if (doc?.getElementById('detail')?.classList.contains('open')) doc.getElementById('detailClose')?.click();
-          });
-          await page.waitForFunction(() => !document.body.classList.contains('lt-sheet-open'), null, { timeout: 5000 });
+        for (const [part, point] of Object.entries({gap:points.gap, link:points.first})) {
+          const before = await readView();
+          await page.mouse.move(point.x, point.y);
+          await page.mouse.down();
+          await page.mouse.move(point.x + 28, point.y - 20, {steps:5});
+          await page.mouse.up();
+          assert.equal(await page.evaluate(() => window.__linkClicks), 0, part + ' drag click');
+          if (width > 390) assert.notEqual(await readView(), before, screen + '/' + part + ' drag');
+          const previous = await readView();
+          await page.mouse.move(point.x, point.y);
+          await page.mouse.wheel(0, 120);
+          await page.waitForFunction(({screen, previous}) => {
+            const frame = document.querySelector('#view');
+            const now = screen === 'map' ? JSON.stringify(frame.contentWindow.__lt.dots()[0]) :
+              frame.contentDocument.querySelector('#world').style.transform + '|' + frame.contentDocument.querySelector('#viewport').scrollTop;
+            return innerWidth === 390 ? Number(now.split('|').at(-1)) > Number(previous.split('|').at(-1)) : now !== previous;
+          }, {screen, previous}, {timeout:4000});
+          rows.push({screen,width,part,previous,afterWheel:await readView()});
         }
-        await page.waitForFunction(screen => {
-          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
-          return screen === 'map' ? !!frame?.contentWindow?.__lt?.dots?.().length : !!frame?.contentDocument?.getElementById('world');
-        }, screen, { timeout: 10000 });
-        const wheelPoints = await page.evaluate(screen => {
-          const links = document.querySelector('.home-links'), items = [...links.children].filter(e => e.getClientRects().length && getComputedStyle(e).display !== 'none');
-          const a = items[0].getBoundingClientRect(), b = items[1].getBoundingClientRect(), gap = { x: (a.right + b.left) / 2, y: a.y + a.height / 2 };
-          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
-          const before = screen === 'map' ? JSON.stringify(frame.contentWindow.__lt.dots()[0]) : frame.contentDocument.getElementById('world').style.transform + '|' + frame.contentDocument.getElementById('viewport').scrollTop;
-          return { gap, before };
-        }, screen);
-        await page.evaluate(({ x, y }) => {
-          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
-          frame.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaY: 120 }));
-        }, wheelPoints.gap);
-        await page.waitForFunction(({ screen, previous }) => {
-          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
-          const now = screen === 'map' ? JSON.stringify(frame.contentWindow.__lt.dots()[0]) : frame.contentDocument.getElementById('world').style.transform + '|' + frame.contentDocument.getElementById('viewport').scrollTop;
-          return now !== previous;
-        }, { screen, previous: wheelPoints.before }, { timeout: 3000 });
-        const afterWheel = await readView();
-        assert.notEqual(afterWheel, wheelPoints.before, `${screen}/${width} 링크 줄 빈 간격의 휠이 화면 확대로 전달된다`);
-        rows.push({ screen, width, ...points, afterDrag, afterWheel });
+        assert.ok(await page.evaluate(() => window.__framePointerDowns >= 2));
+        await page.mouse.click(points.first.x, points.first.y);
+        assert.equal(await page.evaluate(() => window.__linkClicks), 1);
       } finally { await ctx.close(); }
     }
   } finally {

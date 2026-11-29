@@ -1,3 +1,4 @@
+import { mountStageInsets } from './stage-insets.mjs';
 // 셸의 헤더 상태·탭·트리 선택·계정 메뉴 (#231 1-B ②-2).
 // 2026-11-08 리팩터링: 동작·겉모습 변경 0. shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다.
 // 셸은 자기 상태(member·model·source·current)를 읽기 함수로 넘기고, 이 파일은 헤더만 만진다.
@@ -17,78 +18,7 @@ export function createHeader(deps) {
   const delegate = deps.delegate || {};
   const navBar = deps.navBar;
   const narrowNav = () => matchMedia('(max-width:780px)').matches;
-  const LINK_SAFE_BOTTOM = 54;
-  function syncStageInsets(){
-    const root=document.documentElement,body=document.body,header=document.querySelector('.app-header');
-    if(!root||!body)return;
-    root.style.setProperty('--lt-stage-top',`${Math.round((header?.getBoundingClientRect().height||0)*1000)/1000}px`);
-    const caption=document.getElementById('lt-visitor-caption');
-    const safeTop=caption&&!caption.hidden?caption.getBoundingClientRect().height:0;
-    const links=document.querySelector('.home-links'),ls=links&&getComputedStyle(links),lr=links?.getBoundingClientRect();
-    const linksVisible=!!links&&ls.display!=='none'&&ls.visibility!=='hidden'&&lr.width>0&&lr.height>0;
-    const homeNarrow=body.classList.contains('home-screen')&&((innerWidth<=650&&innerHeight>=521)||(innerWidth<=900&&innerHeight<=520));
-    const view=body.dataset.fabLift||'';
-    const sharedReserved=body.classList.contains('share-visitor')&&!body.classList.contains('home-screen')&&((innerWidth>520&&['board','book','network'].includes(view))||(innerWidth<=520&&view==='board'));
-    root.style.setProperty('--lt-safe-top',`${Math.round(safeTop*1000)/1000}px`);
-    root.style.setProperty('--lt-safe-bottom',`${(homeNarrow&&linksVisible)||sharedReserved?LINK_SAFE_BOTTOM:0}px`);
-  }
-  const forwardedPointers=new Map();
-  const visibleFrame=()=>[...document.querySelectorAll('#view,#view-next')].find(frame=>!frame.hidden&&frame.getClientRects().length>0);
-  function framePoint(frame,event){
-    const r=frame.getBoundingClientRect(),s=getComputedStyle(frame),doc=frame.contentDocument;
-    if(!doc)return null;
-    const left=r.left+parseFloat(s.borderLeftWidth)+parseFloat(s.paddingLeft),top=r.top+parseFloat(s.borderTopWidth)+parseFloat(s.paddingTop);
-    const right=r.right-parseFloat(s.borderRightWidth)-parseFloat(s.paddingRight),bottom=r.bottom-parseFloat(s.borderBottomWidth)-parseFloat(s.paddingBottom);
-    const x=Math.max(0,Math.min(doc.defaultView.innerWidth-1,event.clientX-left)),y=Math.max(0,Math.min(doc.defaultView.innerHeight-1,event.clientY-top));
-    const hit=doc.elementFromPoint(x,y)||doc.documentElement;
-    const surface=[doc.getElementById('viewport'),doc.querySelector('canvas'),doc.querySelector('main')].find(el=>el?.getClientRects().length);
-    const target=surface||hit;
-    let scrollTarget=null;
-    for(let el=target;el&&el!==doc.body;el=el.parentElement){const cs=doc.defaultView.getComputedStyle(el);if(/auto|scroll/.test(cs.overflowY)&&el.scrollHeight>el.clientHeight+1){scrollTarget=el;break}}
-    if(!scrollTarget)scrollTarget=[...doc.querySelectorAll('html,body,*')].filter(el=>{const cs=doc.defaultView.getComputedStyle(el),r=el.getBoundingClientRect();return r.width>0&&r.height>0&&r.right>0&&r.bottom>0&&r.left<doc.defaultView.innerWidth&&r.top<doc.defaultView.innerHeight&&/auto|scroll/.test(cs.overflowY)&&el.scrollHeight>el.clientHeight+1}).sort((a,b)=>(b.scrollHeight-b.clientHeight)-(a.scrollHeight-a.clientHeight))[0]||null;
-    return {doc,frame,x,y,target,scrollTarget,lastY:event.clientY,safe:event.clientX<left||event.clientX>right||event.clientY<top||event.clientY>bottom};
-  }
-  function sendFramePointer(type,event,state){
-    const EventCtor=state.doc.defaultView.PointerEvent;
-    state.target.dispatchEvent(new EventCtor(type,{bubbles:true,cancelable:true,pointerId:event.pointerId,pointerType:event.pointerType,isPrimary:event.isPrimary,clientX:state.x,clientY:state.y,button:event.button,buttons:event.buttons,width:1,height:1,pressure:type==='pointerup'?0:.5}));
-  }
-  function startFramePointer(frame,event){
-    const state=framePoint(frame,event);if(!state?.safe)return null;
-    forwardedPointers.set(event.pointerId,state);
-    try{frame.setPointerCapture(event.pointerId)}catch{}
-    sendFramePointer('pointerdown',event,state);return state;
-  }
-  function finishFramePointer(event){
-    const state=forwardedPointers.get(event.pointerId);if(!state)return;
-    sendFramePointer('pointerup',event,state);forwardedPointers.delete(event.pointerId);
-    try{state.frame.releasePointerCapture(event.pointerId)}catch{}
-  }
-  let linkPress=null;
-  document.addEventListener('pointerdown',event=>{
-    const item=event.target instanceof Element?event.target.closest('.home-links > *'):null;
-    if(item){linkPress={x:event.clientX,y:event.clientY,dragged:false,forwarded:false};return}
-    if(event.target instanceof HTMLIFrameElement)startFramePointer(event.target,event);
-  },true);
-  document.addEventListener('pointermove',event=>{
-    const forwarded=forwardedPointers.get(event.pointerId);
-    if(forwarded){const next=framePoint(forwarded.frame,event);if(event.pointerType==='touch'&&forwarded.scrollTarget)forwarded.scrollTarget.scrollTop-=event.clientY-forwarded.lastY;forwarded.lastY=event.clientY;Object.assign(forwarded,next);sendFramePointer('pointermove',event,forwarded);event.preventDefault();return}
-    if(linkPress&&!linkPress.forwarded&&Math.hypot(event.clientX-linkPress.x,event.clientY-linkPress.y)>6){
-      linkPress.dragged=true;
-      const frame=visibleFrame(),r=frame?.getBoundingClientRect();
-      if(frame&&r&&event.clientX>=r.left&&event.clientX<=r.right&&event.clientY>=r.top&&event.clientY<=r.bottom){linkPress.forwarded=!!startFramePointer(frame,event);event.preventDefault()}
-    }
-  },true);
-  document.addEventListener('pointerup',event=>{finishFramePointer(event)},true);
-  document.addEventListener('pointercancel',event=>{const state=forwardedPointers.get(event.pointerId);if(state)sendFramePointer('pointercancel',event,state);forwardedPointers.delete(event.pointerId);linkPress=null},true);
-  document.addEventListener('click',event=>{if(linkPress?.dragged&&event.target instanceof Element&&event.target.closest('.home-links > *')){event.preventDefault();event.stopImmediatePropagation()}linkPress=null},true);
-  document.addEventListener('wheel',event=>{
-    if(!(event.target instanceof HTMLIFrameElement))return;
-    const state=framePoint(event.target,event);if(!state?.safe)return;
-    const surface=state.doc.elementFromPoint(state.doc.defaultView.innerWidth/2,state.doc.defaultView.innerHeight/2)||state.target;
-    state.doc.defaultView.WheelEvent&&surface.dispatchEvent(new state.doc.defaultView.WheelEvent('wheel',{bubbles:true,cancelable:true,clientX:state.doc.defaultView.innerWidth/2,clientY:state.doc.defaultView.innerHeight/2,deltaX:event.deltaX,deltaY:event.deltaY,ctrlKey:event.ctrlKey}));
-    if(state.scrollTarget)state.scrollTarget.scrollTop+=event.deltaY;
-    event.preventDefault();
-  },{capture:true,passive:false});
+  const syncStageInsets = mountStageInsets(document.getElementById?.('stage'));
   let accountEmail = '';
   // #465 4: 동그라미 깜빡임 — 계정 정보를 불러오는 동안 '나'였다가 글자로 바뀐다.
   // 저장본(#408)의 표시 이름과 직전에 그린 글자(localStorage 한 글자, 로그아웃 때 지움)로 먼저 그린다.
@@ -267,13 +197,6 @@ function updateAccountControls(){const owned=!!getMember()?.snapshot().owned||ge
  
   // 창 폭이 바뀌면 390의 토글 자리를 다시 정한다(머리줄 ↔ 화면 안 도구 줄).
   if(typeof addEventListener==='function')addEventListener('resize',()=>flowNavigation());
-  syncStageInsets();
-  new MutationObserver(syncStageInsets).observe(document.body,{attributes:true,attributeFilter:['class']});
-  const headerBox=document.querySelector('.app-header'),linksBox=document.querySelector('.home-links');
-  if(typeof ResizeObserver==='function'){
-    if(headerBox)new ResizeObserver(syncStageInsets).observe(headerBox);
-    if(linksBox)new ResizeObserver(syncStageInsets).observe(linksBox);
-  }
 // #1134: 401 뒤 상단 단추만 로그인으로 바뀌고 계정 메뉴는 그대로 남아 반쯤 로그아웃되던 것을 막는다.
 // authRequired()가 부르는 한 벌 — 계정 메뉴의 이메일·운영·로그아웃을 함께 로그아웃 상태로 맞춘다.
 function paintAuthExpired(){
