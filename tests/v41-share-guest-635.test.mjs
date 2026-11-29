@@ -1245,7 +1245,11 @@ test('#1259 방문자 책 첫 안내가 제목과 크게 보기 영상 조작부
      const t=document.querySelector('#lt-visitor-caption'),f=document.querySelector('#view'),d=f.contentDocument;
      const box=(e,dx=0,dy=0)=>{const r=e.getBoundingClientRect();return {left:r.left+dx,right:r.right+dx,top:r.top+dy,bottom:r.bottom+dy,width:r.width,height:r.height}};
      const shown=e=>!!e&&e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true});
-     const tr=shown(t)?box(t):null,fr=box(f);
+     const tr=shown(t)?box(t):null,outer=box(f),style=getComputedStyle(f);
+     const left=outer.left+f.clientLeft+parseFloat(style.paddingLeft);
+     const top=outer.top+f.clientTop+parseFloat(style.paddingTop);
+     const width=f.contentWindow.innerWidth,height=f.contentWindow.innerHeight;
+     const fr={left,top,width,height,right:left+width,bottom:top+height};
      const titles=[...d.querySelectorAll('.moment-title')].filter(shown).map(e=>box(e,fr.left,fr.top));
      const media=d.querySelector('.lt-lightbox-media');
      const mr=shown(media)?box(media,fr.left,fr.top):null;

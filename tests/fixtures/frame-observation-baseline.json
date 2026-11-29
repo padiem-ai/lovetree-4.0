@@ -1,5 +1,5 @@
 {
-  "basis": "e2aef2c6a41838c9f543ce64a44917c598dbce8d",
+  "basis": "419164b2e42f46ec05aec8c0dde2c6525b1e1693",
   "viewports": {
     "390": { "width": 390, "height": 844 },
     "1440": { "width": 1440, "height": 900 }
@@ -555,7 +555,7 @@
         "horizontalOverflow": 0,
         "withinViewport": true
       },
-      "stageShortfall": { "390": 23, "1440": 23 }
+      "stageShortfall": { "390": 0, "1440": 0 }
     }
   }
 }
