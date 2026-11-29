@@ -1,5 +1,5 @@
 {
-  "basis": "a8f0ecd2569f9c27d6db9e1e012393b6cab52df0",
+  "basis": "3b67489034023a43bf24d471590e10753c045efe",
   "viewports": {
     "390": { "width": 390, "height": 844 },
     "1440": { "width": 1440, "height": 900 }
@@ -403,8 +403,8 @@
     "settings": {
       "stage": {
         "padding": {
-          "390": ["6px", "6px", "8px", "6px"],
-          "1440": ["10px", "14px", "14px", "14px"]
+          "390": ["0px", "0px", "0px", "0px"],
+          "1440": ["0px", "0px", "0px", "0px"]
         },
         "height": { "390": 787, "1440": 835 },
         "borderWidth": ["0px", "0px", "0px", "0px"],
@@ -420,8 +420,8 @@
         "boxShadow": "none",
         "background": {
           "night": {
-            "background": "rgba(0, 0, 0, 0)",
-            "backgroundImage": "radial-gradient(circle at 50% 0px, rgb(10, 10, 17), rgb(4, 4, 7) 55%, rgb(0, 0, 0))"
+            "background": "rgb(4, 4, 7)",
+            "backgroundImage": "none"
           },
           "garden": { "background": "rgb(247, 240, 232)", "backgroundImage": "none" }
         }
@@ -431,17 +431,17 @@
           "390": ["0px", "0px", "0px", "0px"],
           "1440": ["0px", "0px", "0px", "0px"]
         },
-        "borderWidth": ["1px", "1px", "1px", "1px"],
-        "borderStyle": ["solid", "solid", "solid", "solid"],
+        "borderWidth": ["0px", "0px", "0px", "0px"],
+        "borderStyle": ["none", "none", "none", "none"],
         "borderColor": {
-          "night": "rgba(255, 230, 166, 0.45)",
-          "garden": "rgba(152, 80, 94, 0.38)"
+          "night": "rgb(245, 241, 233)",
+          "garden": "rgb(64, 53, 54)"
         },
         "borderRadius": {
-          "390": ["12px", "12px", "12px", "12px"],
-          "1440": ["16px", "16px", "16px", "16px"]
+          "390": ["0px", "0px", "0px", "0px"],
+          "1440": ["0px", "0px", "0px", "0px"]
         },
-        "boxShadow": "rgba(255, 230, 166, 0.1) 0px 0px 0px 1px, rgba(238, 190, 104, 0.16) 0px 0px 32px 0px, rgba(0, 0, 0, 0.5) 0px 24px 60px 0px",
+        "boxShadow": "none",
         "background": {
           "night": { "background": "rgb(4, 4, 7)", "backgroundImage": "none" },
           "garden": { "background": "rgb(247, 240, 232)", "backgroundImage": "none" }
