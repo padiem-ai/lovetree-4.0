@@ -2036,9 +2036,10 @@ jobs:
       PR_SHA: ${{ github.event.pull_request.head.sha }}
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
+      # 주소 조회기는 워크플로와 같은 판을 쓰고, 배포 주소는 PR 머리 커밋으로 조회한다.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:

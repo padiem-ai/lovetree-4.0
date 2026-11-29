@@ -166,12 +166,14 @@ test('#1639 실행 워크플로의 merge 판으로 화면 선택·실행기·모
     const next=tail.slice(3+name.length).search(/\n  [a-z0-9-]+:\n/);
     return next<0?tail:tail.slice(0,3+name.length+next);
   };
-  for(const job of ['screen-changes','runner_picker','preview']){
+  for(const job of ['screen-changes','runner_picker','deploy','preview']){
     const checkout=jobBody(job).match(/- uses: actions\/checkout@v4\n\s+with:\n\s+ref: ([^\n]+)/);
     assert.ok(checkout,job+' 체크아웃 설정');
     assert.match(checkout[1],/github\.sha/,'실행 워크플로의 merge SHA');
     assert.doesNotMatch(checkout[1],/pull_request\.head\.sha/,'오래된 PR head 선택 금지');
   }
+  assert.match(jobBody('deploy'),/PR_SHA: .*pull_request\.head\.sha/,
+    '주소 조회 대상은 배포한 PR head다');
   assert.match(jobBody('screen-board'),/ref: .*pull_request\.head\.sha/,
     '실제 화면 시험 대상은 PR head 그대로');
 });
