@@ -3,6 +3,7 @@
 // 화면 그림 첨부는 2차로 미룬다.
 
 import {openDialog} from './dialog-host.mjs';
+import {guardVisitWrite} from './api.mjs';
 
 export const FEEDBACK_CATEGORIES = Object.freeze([
   {value: 'bug', label: '이상해요'},
@@ -13,6 +14,8 @@ export const FEEDBACK_CATEGORIES = Object.freeze([
 
 export function createFeedbackApi({fetchImpl = (...args) => fetch(...args)} = {}) {
   async function send(payload) {
+    const blocked = guardVisitWrite('/api/feedback', {method: 'POST'});
+    if (blocked) return blocked;
     try {
       const response = await fetchImpl('/api/feedback', {
         method: 'POST',

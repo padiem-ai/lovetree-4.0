@@ -50,7 +50,7 @@ const embedSrc=(id,item={},{autoplay=true}={})=>{
 
 import {orderTreeMoments} from './community-moments-order.mjs';
 
-export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,api=null,when=null,historyLayers=null,isMember=()=>false,getShareContext=()=>'',onScopeChange=null}){
+export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,api=null,when=null,historyLayers=null,isMember=()=>false,getShareContext=()=>'',onScopeChange=null,onPaint=null}){
  const stage=el('div','moments-stage');
  const card=el('div','moments-card');
  const media=el('div','moments-media');
@@ -160,7 +160,6 @@ let soundButton=null;
  const scopeTrigger=el('button','moments-scope-trigger','보는 범위: 전체 ▾');
  scopeTrigger.type='button';scopeTrigger.setAttribute('aria-haspopup','true');scopeTrigger.setAttribute('aria-expanded','false');
  const scopeMenu=el('div','moments-scope-menu');scopeMenu.hidden=true;
- const scopeButtons={};
  const scopeSummary=el('span','moments-scope-summary');scopeSummary.hidden=true;
  const scopeReset=el('button','moments-scope-reset','×');scopeReset.type='button';scopeReset.hidden=true;scopeReset.setAttribute('aria-label','전체 순간 보기');
  scopeChips.append(scopeTrigger,scopeMenu,scopeSummary,scopeReset);
@@ -325,7 +324,7 @@ let advancing=0,unavailableTimer=0,unavailableId='';
    button.classList.toggle('is-active',scope===value);
    if(value==='mine'&&!isMember())button.hidden=true;
    button.onclick=()=>{closeScope();if(value==='tree'){void openTreePicker();return;}chooseScope(value);};
-   scopeButtons[value]=button;return button;
+   return button;
   }));
   scopeSummary.hidden=scope!=='tree';scopeReset.hidden=scope!=='tree';
   scopeSummary.textContent=scope==='tree'?((treeTitle||'선택한')+' 트리 · '+(items.length?index+1:0)+'/'+(treeMomentTotal||items.length)):'';
@@ -542,7 +541,7 @@ let advancing=0,unavailableTimer=0,unavailableId='';
    render();
   }catch{
    if(id===token&&!items.length){empty.hidden=false;empty.textContent=scope==='mine'?'내 순간을 불러오지 못했어요.':scope==='tree'?'이 트리의 순간을 불러오지 못했어요.':'공개 세로 순간을 불러오지 못했어요.';emptyRetry.hidden=false;stage.hidden=true;}
-  }finally{if(id===token)loading=false;}
+  }finally{if(id===token){loading=false;onPaint?.(() => id === token && (!stage.hidden || !empty.hidden));}}
  }
  // 재생이 끝난 뒤 한 번만 넘긴다(유튜브가 같은 상태를 여러 번 보낼 수 있다).
  function advanceAfterEnd(){
@@ -650,7 +649,7 @@ let advancing=0,unavailableTimer=0,unavailableId='';
   };
  // 플레이어 위에는 어떤 클릭·제스처 층도 두지 않는다.
  // 재생·일시 정지는 유튜브 기본 컨트롤이 전담한다.
- function activate(){if(scope!=='tree')scopeShareId=getShareContext?.()||scopeShareId;renderScopeChips();if(!items.length&&!loading)void load();else render();}
+ function activate(){if(scope!=='tree')scopeShareId=getShareContext?.()||scopeShareId;renderScopeChips();if(!items.length&&!loading)void load();else {render();if(items.length){const paintedToken=token;onPaint?.(() => paintedToken === token && !stage.hidden);}}}
  function deactivate(){clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());}
  return {activate,deactivate,load,step,setScopeContext,applyScope,state:()=>({count:frames.length,id:stage.dataset.ltMomentsId||'',index,loaded:items.length,scope,scopeShareId})};
 }

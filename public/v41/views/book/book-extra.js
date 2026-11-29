@@ -635,6 +635,11 @@ addEventListener('message',e=>{if(e.data?.type!==MSG.dateStyle||!isShellMessage(
 // 왼쪽 페이지 순간으로 선택이 돌아가는 문제를 막는다(renderSpread의 land가 기본 true여 focusId 없으면 left.id로 재선택).
 try{renderSpread(current,LTDEMO.get(),false)}catch{}
 updateConnectionSummary(LTDEMO.get());
+globalThis.LT41_viewPainted?.('book', visible => {
+  if ($b('#archivePanel')?.classList.contains('open')) return visible('#archiveList .archive-item, .book-empty');
+  const selected = LTDEMO.get();
+  return selected ? visible('.moment[data-moment="' + CSS.escape(selected) + '"]') : visible('.book-empty');
+});
 /* 책 글자 다듬기(261116) ③: 잘림은 폭·글꼴이 정하므로 그려진 뒤 실제 측정으로 단추의 낭독 이름·펼침 상태를 맞춘다 —
    접힌 제목이 '고치기'로 읽히면 누른 결과(펼침)와 낭독 이름이 어긋난다. 다 그린 뒤와 다시 그릴 때마다 맞춘다. */
 function titleAriaSync(){

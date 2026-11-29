@@ -71,6 +71,11 @@ const tree = (() => {
   return { id: 't1', title: '시험 트리', moments, edges };
 })();
 
+function visitFixtureTree(id, subject, time='2026-11-28T00:00:00.000Z') {
+  return {...tree,id,subject,coverMomentId:'',coverDesign:'',inbox:false,createdAt:time,updatedAt:time,
+    moments:tree.moments.map(moment=>({...moment,createdAt:time,links:[]}))};
+}
+
 // 감상(공유) 호스트: 셸처럼 LT41.source='share'를 iframe에 넘긴다. 셸이 받을 메시지를 통째로 기록한다.
 const hostHTML = (source, owned) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>호스트</title></head><body data-member="${owned ? 'in' : 'out'}" data-record-source="${source}">
 <script>window.LT41={source:${JSON.stringify(source)},writable:${owned},owned:${owned},momentId:'m1',prefs:{},tree:${JSON.stringify(tree)},trees:[${JSON.stringify(tree)}]};window.LT41_MESSAGES=[];addEventListener('message',(e)=>{if(e.data&&String(e.data.type||'').startsWith('lt41-'))window.LT41_MESSAGES.push(e.data.type)});</script>
@@ -973,8 +978,7 @@ test('#1443 방문 주소는 로그아웃·로그인 방문자의 기록과 저�
   const base = 'http://127.0.0.1:' + server.address().port;
   const shareId = 'visit-fixture-0000000001';
   const time = '2026-11-28T00:00:00.000Z';
-  const ownerTree = {...tree, id:'owner-fixture', subject:'내 기록 시험', coverMomentId:'', coverDesign:'', inbox:false, createdAt:time, updatedAt:time,
-    moments:tree.moments.map(m=>({...m,createdAt:time,links:[]}))};
+  const ownerTree = visitFixtureTree('owner-fixture','내 기록 시험',time);
   const publicTree = {...ownerTree, id:shareId, subject:'공개 기록 시험'};
   const publicPrefs = {dateStyle:'dot',titleDisplay:'both',bookDisplay:'book',shelfView:'carousel',treeChipOrder:[],theme:'night'};
   const screens = {book:'track59-sketchbook.html',board:'track58-pinboard.html',network:'track56-network.html',tree:'track61-tree.html'};
@@ -1017,7 +1021,7 @@ test('#1443 방문 주소는 로그아웃·로그인 방문자의 기록과 저�
     try {
       await page.waitForFunction(({filename,shareId,view})=>{
         const frame=document.querySelector('#view'),ctx=window.LT41;
-        return location.hash===`#visit/${shareId}/${view}` && ctx?.source==='share' && ctx.visitReadOnly===true && ctx.writable===false
+        return location.hash===`#visit/${shareId}/${view==='network'?'map':view}` && ctx?.source==='share' && ctx.visitReadOnly===true && ctx.writable===false
           && frame&&!frame.hidden&&frame.contentDocument?.readyState==='complete'
           && frame.contentWindow?.location?.pathname?.endsWith(filename)
           && frame.contentWindow?.LTDEMO?.visitReadOnly===true
@@ -1468,5 +1472,115 @@ test('#1378 공유 감상: 읽기 전용 영상의 임베드 거절은 플레이
   } finally {
     await browser.close();
     await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('#1443 visits keep the public shelf and personal workspace separate',{skip:!REQUIRE&&skip,timeout:60_000},async()=>{
+  if(skip)assert.fail(skip);
+  const server=await serve();
+  const origin='http://127.0.0.1:'+server.address().port;
+  const browser=await chromium.launch({headless:true});
+  const id='visit-test-entry', other='visit-test-sibling', own='test-owner-tree';
+  const views={shelf:'track32-bookshelf',tree:'track61-tree',book:'track59-sketchbook',board:'track58-pinboard',map:'track56-network'};
+  const errors={revoked:[410,'share_revoked','공유가 취소됐어요.'],private:[403,'share_private','이 공유는 볼 수 없어요.'],hidden:[404,'share_not_found','공유 주소를 찾을 수 없어요.']};
+  const prefs={dateStyle:'long',titleDisplay:'mine',bookDisplay:'book',shelfView:'shelf',treeChipOrder:[id,other]};
+  const shelf=[{shareId:id,title:'Public tree',openView:'tree',momentCount:3},{shareId:other,title:'Other tree',openView:'book',momentCount:3}];
+  const hash=(share,view)=>'#visit/'+share+'/'+view;
+  const navigate=(page,share,view)=>page.evaluate(value=>{location.hash=value;},hash(share,view));
+  async function ready(page,view,share=id){
+    await page.waitForFunction(({name,share})=>{
+      const frame=document.getElementById('view');
+      return window.LT41?.tree.id===share&&!frame?.hidden&&frame?.contentWindow.location.pathname.endsWith('/'+name+'.html')&&frame.contentWindow.LTDEMO?.visitReadOnly;
+    },{name:views[view],share});
+    assert.equal(new URL(page.url()).hash,hash(share,view));
+    return (await page.locator('#view').elementHandle()).contentFrame();
+  }
+  async function setup(signedIn){
+    const context=await browser.newContext({reducedMotion:'reduce'}), writes=[];
+    context.on('request',request=>{
+      if(request.url().startsWith(origin+'/')&&!['GET','HEAD','OPTIONS'].includes(request.method()))writes.push(request.method()+' '+new URL(request.url()).pathname);
+    });
+    await context.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      if(url.origin!==origin)return route.abort();
+      const send=(status,json)=>route.fulfill({status,json});
+      if(url.pathname.startsWith('/api/public/visits/')){
+        const shareId=url.pathname.split('/').at(-1), error=errors[shareId];
+        if(error)return send(error[0],{error:{code:error[1]}});
+        return send(200,{visit:{shareId,view:'tree',entryMomentId:'m1',prefs},tree:visitFixtureTree(shareId,'Public tree'),shelf});
+      }
+      if(['/api/workspace','/api/account'].includes(url.pathname))return signedIn
+        ? send(200,{subject:'test-visitor',revision:2,writeSubjectBound:true,state:{version:1,trees:[visitFixtureTree(own,'Own tree')],prefs:{...prefs,dateStyle:'dash',theme:'garden'}}})
+        : send(401,{error:{code:'unauthenticated'}});
+      if(url.pathname.startsWith('/api/')||url.pathname.startsWith('/auth/'))return send(200,{});
+      return route.continue();
+    });
+    return {context,writes,page:await context.newPage()};
+  }
+  try{
+    const guest=await setup(false),page=guest.page;
+    await page.goto(origin+'/v41/'+hash(id,'shelf'));
+    await ready(page,'shelf');
+    await page.locator('#file').setInputFiles({
+      name:'workspace.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify({version:1,trees:[visitFixtureTree(own,'Own tree')]}))
+    });
+    assert.equal(await page.locator('#file').inputValue(),'');
+    assert.equal(await page.evaluate(()=>window.LT41?.source),'share');
+    for(const view of Object.keys(views)){
+      if(view!=='shelf')await navigate(page,id,view);
+      const frame=await ready(page,view);
+      const result=await frame.evaluate(async()=>{
+        const {createWorkspaceApi}=await import('/v41/api.mjs');
+        const {createCommunityApi}=await import('/v41/community-api.mjs');
+        return [(await createWorkspaceApi().put({})).code,(await createCommunityApi().momentComment('visit-test','m1','comment')).code];
+      });
+      assert.deepEqual(result,['visit_read_only','visit_read_only'],view);
+      assert.deepEqual(guest.writes,[],view);
+    }
+    await page.locator('[data-view="track32-bookshelf.html"]:visible').first().click();
+    const books=await ready(page,'shelf');
+    assert.equal(await books.locator('[data-manage-id]').count(),0);
+    await books.locator('[data-book-id="'+other+'"]').click();
+    await ready(page,'book',other);
+    await page.goBack();
+    await ready(page,'shelf');
+    await page.goBack();
+    await ready(page,'map');
+    for(const [key,[status,,title]] of Object.entries(errors)){
+      for(const view of Object.keys(views)){
+        const response=page.waitForResponse(r=>r.url()===origin+'/api/public/visits/'+key);
+        await navigate(page,key,view);
+        assert.equal((await response).status(),status);
+        await page.locator('#empty:not([hidden]) h1').filter({hasText:title}).waitFor();
+        assert.equal(await page.evaluate(()=>window.LT41),null);
+      }
+    }
+    await page.locator('.brand').click();
+    await page.waitForFunction(()=>location.hash==='#home'&&!window.LT41_VISIT_READ_ONLY);
+    assert.deepEqual(guest.writes,[]);
+    await guest.context.close();
+
+    const member=await setup(true), owner='#my/book?tree='+own+'&moment=m2';
+    const ownerReady=()=>member.page.waitForFunction(id=>window.LT41?.source==='server'&&window.LT41.tree.id===id&&window.LT41.momentId==='m2',own);
+    const snapshot=()=>member.page.evaluate(()=>[Object.entries(localStorage).sort(),Object.entries(sessionStorage).sort()]);
+    await member.page.goto(origin+'/v41/'+owner);
+    await ownerReady();
+    await navigate(member.page,id,'shelf');
+    await ready(member.page,'shelf');
+    const cached=await snapshot();
+    await member.page.locator('[data-view="track61-tree.html"]:visible').first().click();
+    await ready(member.page,'tree');
+    await member.page.goBack();
+    await ready(member.page,'shelf');
+    assert.deepEqual(await snapshot(),cached);
+    await member.page.goBack();
+    await ownerReady();
+    assert.equal(new URL(member.page.url()).hash,owner);
+    assert.deepEqual(member.writes,[]);
+    await member.context.close();
+  }finally{
+    await browser.close();
+    await new Promise(resolve=>server.close(resolve));
   }
 });
