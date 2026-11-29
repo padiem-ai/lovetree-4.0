@@ -140,4 +140,22 @@ test('board cinema finale ('+width+'): topmost focus trap and escape', {skip:!ca
   },width);
 });
 
+test('board viewer replacement ('+width+'): single overlay and one history entry', {skip:!canRun}, async t=>{
+  await withBoard(t, async(page,frame)=>{
+    await frame.locator('#cinemaBtn').focus();
+    await frame.evaluate(()=>window.LTMedia.openLightbox('', 'first', null, {head:'FIRST_METADATA_1365', source:'fixture'}));
+    await frame.waitForSelector('.lt-lightbox-meta:not([hidden])');
+    const historyBefore = await frame.evaluate(()=>history.length);
+    await frame.evaluate(()=>window.LTMedia.openLightbox('', 'second', null, {head:'SECOND_METADATA_1365', source:'fixture'}));
+    await frame.waitForFunction(()=>document.querySelector('.lt-lightbox-meta')?.textContent?.includes('SECOND_METADATA_1365'),null,{timeout:4000});
+    assert.equal(await frame.evaluate(()=>history.length),historyBefore,'replacing viewer must not push a second entry');
+    assert.equal(await frame.locator('.lt-lightbox').count(),1,'only the replacement viewer stays open');
+    await frame.evaluate(()=>window.LTMedia.closeLightbox());
+    await frame.waitForFunction(()=>!document.querySelector('.lt-lightbox'));
+    await assertBoardHistoryClosed(frame);
+    await frame.waitForFunction(()=>document.activeElement?.id==='cinemaBtn');
+  },width);
+});
+
+
 }
