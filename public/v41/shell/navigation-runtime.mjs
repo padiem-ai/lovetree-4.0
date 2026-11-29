@@ -9,6 +9,7 @@ import {createScreens} from "./screens.mjs";
 import {createHomeLink} from "./home-link.mjs";
 import {createHeader} from "./header.mjs";
 import {createDialogs} from "./dialogs.mjs";
+import {openDialog} from "../dialog-host.mjs";
 import {createLocation} from "./location.mjs";
 
 export function createNavigationRuntime(ctx){
@@ -21,7 +22,7 @@ export function createNavigationRuntime(ctx){
   function panel(id){const target=(0,ctx.$)(id);if(!target.open){(0,ctx.$)('toast').hidden=true;if(target.dataset.ltPanel){shellDialogs.noteOpener(id);if(target.dataset.ltPanel==='full')shellDialogs.syncPanelTop();}
    // 새 소식 창은 비모달로 연다(2026-11-16 대표 지적) — 위 메뉴가 눌리고 메뉴가 흐리게 덮이지 않는다.
    // 나머지 창은 그대로 showModal(맨 위 창 하나 규칙은 dialogs.mjs의 topDialog가 맡는다).
-   if(id==='updates-panel')target.show();else target.showModal();}
+   openDialog(target,{modal:id!=='updates-panel'});}
    // #549: 모달 창이 열려 있는 동안에는 창 밖 요소가 전부 inert가 되어 창 밖의 안내가 눌리지 않는다.
    // 261118 대표 결정(#845): 창 안으로 옮겨 붙이지 않고, 창이 열려 있는 동안은 안내 판을 숨긴다.
    (0,ctx.tipsFollowDialogs)();}
@@ -49,7 +50,7 @@ export function createNavigationRuntime(ctx){
   function memberViewsAvailable(){return treeViewsVisible({...ctx.member?.snapshot(),publicReading:ctx.source==='share'});}
 
   function flowNavigation(){
-    document.body.classList.toggle('lt-frame-flat',ctx.current==='track32-bookshelf.html'||ctx.current==='track59-sketchbook.html'||ctx.current==='track56-network.html');
+    document.body.classList.toggle('lt-frame-flat',ctx.current==='track32-bookshelf.html'||ctx.current==='track59-sketchbook.html'||ctx.current==='track56-network.html'||ctx.current==='track61-tree.html');
     return shellHeader.flowNavigation();
   }
 
@@ -153,6 +154,8 @@ export function createNavigationRuntime(ctx){
       // 편집기 규칙이 공통 틀보다 우선한다: 업로드 중에는 Esc·바깥 클릭·× 모두 닫지 않고 이유를 알린다.
       // 빠른 추가의 사진 올리기도 같은 규칙을 쓴다(업로드가 끝나면 곧바로 담기므로 중간에 닫으면 사라진다).
       panelBlocked:id=>id==='write-panel'&&(ctx.uploads.busy||ctx.shellQuick.uploads?.busy)?'파일 전송을 마치거나 취소해 주세요.':'',
+      openCommunity:dialog=>ctx.shellCommunityScreen?.open?.(dialog),
+      closeCommunity:dialog=>ctx.shellCommunityScreen?.close?.(dialog),
       notify:text=>(0,ctx.notify)(text)
     });
 

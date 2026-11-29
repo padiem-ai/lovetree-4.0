@@ -288,14 +288,16 @@ test('#426·#635 추가·둘러보기 단추와 안내 패널이 실제로 동�
       // 화면 공통 검사(v41-screen-audit)의 겹침·가림 검사가 맡으므로, 여기서는 눌렀을 때의 동작을 잰다.
       await h.frame.locator('.home-add-top').evaluate(e => e.click());
       await h.page.waitForFunction(() => document.getElementById('write-panel')?.open, null, { timeout: 5000 });
-      await h.page.evaluate(() => document.getElementById('write-panel').close());
+      await h.page.goBack();
+      await h.page.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 5000 });
       // 가운데 '둘러보기' → 둘러보기 판이 열린다.
       await h.frame.locator('.center .actions [data-do="community"]').evaluate(e => e.click());
       await h.page.waitForFunction(() => document.getElementById('community-panel')?.open, null, { timeout: 5000 });
-      await h.page.evaluate(() => document.getElementById('community-panel').close());
+      await h.page.goBack();
+      await h.page.waitForFunction(() => !document.getElementById('community-panel')?.open && !document.body.classList.contains('community-screen'), null, { timeout: 5000 });
       // '어떻게 쓰나요' — 회원의 입구는 계정 메뉴(셸이 lt41-open-guide로 같은 안내 패널을 연다).
       // 예시(로그아웃) 가운데 세트의 [data-do="guide"]도 같은 패널을 연다.
-      const guide = h.frame.locator('#guidePanel');
+      const guide = h.page.frameLocator('#view').locator('#guidePanel');
       await h.page.click('#account-avatar');
       await h.page.waitForFunction(() => !document.getElementById('account-popover')?.hidden, null, { timeout: 5000 });
       await h.page.click('#account-guide');
@@ -1970,3 +1972,51 @@ test('#1530 late cold thumbnail recovery keeps video slot size and removes title
  }
  }finally{await browser.close()}
 });
+
+for (const width of [390,1440]) for(const theme of ['night','garden']) {
+ test(`#1695 첫 화면: 재생 불가 썸네일은 남기고 작은 표시, 썸네일 없으면 공용 대체 카드 (${width}·${theme})`,{
+  skip:REQUIRE952?false:skip952,timeout:120000
+ },async()=>{
+  if(skip952)assert.fail(skip952);
+  const browser=await chromium952.launch({headless:true});
+  const tree=createTree({subject:'시험 기록',title:'볼 수 없는 영상 순간',date:'2026-11-28',emotion:'설렘',url:'https://youtu.be/abc123DEF45'},'2026-11-28T00:00:00.000Z');
+  const workspace={revision:1,state:{version:1,trees:[tree],prefs:{theme}},subject:'video-fallback-test',writeSubjectBound:true};
+  const routes={
+    '/api/workspace':route=>route.fulfill({status:200,json:workspace}),
+    '/api/youtube/oembed':route=>route.fulfill({status:403,json:{code:'youtube_private'}})
+  };
+  const shot=process.env.LT_1695_CAPTURE_DIR||'';
+  const makeShot=async(h,name)=>{
+    if(!shot)return;
+    const {mkdirSync}=await import('node:fs');
+    mkdirSync(shot,{recursive:true});
+    await h.page.screenshot({path:shot+'/'+width+'-'+theme+'-'+name+'.png',animations:'disabled'});
+  };
+  try{
+    const h=await boot952(browser,{width,member:true,initStorage:{'lt41.theme':theme},routes,thumb:THUMB});
+    try{
+      const media=h.frame.locator('.recent-media[data-recent-video]');
+      await media.waitFor({state:'visible'});
+      await h.frame.waitForFunction(()=>document.querySelector('#orbit')?.shadowRoot?.querySelector('.recent-media')?.dataset.recentPlayback==='unavailable',null,{timeout:15000});
+      await h.frame.waitForFunction(()=>document.querySelector('#orbit')?.shadowRoot?.querySelector('.recent-media')?.dataset.recentState==='ready',null,{timeout:15000});
+      await makeShot(h,'thumbnail');
+      assert.equal(await media.locator('.recent-thumb').evaluate(img=>getComputedStyle(img).opacity),'1','재생 불가여도 정상 썸네일을 가리지 않는다');
+      assert.equal(await media.locator('.lt-recent-fallback').count(),0,'썸네일이 있으면 대체 카드를 그리지 않는다');
+      const notice=media.locator('.recent-video-unavailable-note');
+      assert.equal(await notice.isVisible(),true,'작은 영상 안내가 보인다');
+      const area=await notice.boundingBox();
+      assert.ok(area&&area.height<=40,'영상 안내는 큰 카드가 아니라 작은 표시다');
+    }finally{await close952(h);}
+    const noThumb=await boot952(browser,{width,member:true,initStorage:{'lt41.theme':theme},routes,thumb:route=>route.abort()});
+    try{
+      const media=noThumb.frame.locator('.recent-media[data-recent-video]');
+      await media.waitFor({state:'visible'});
+      await noThumb.frame.waitForFunction(()=>document.querySelector('#orbit')?.shadowRoot?.querySelector('.recent-media')?.dataset.recentState==='failed',null,{timeout:15000});
+      await makeShot(noThumb,'no-thumbnail');
+      const shared=media.locator('.lt-fallback-card[data-lt-variant="orbit"]');
+      assert.equal(await shared.count(),1,'썸네일이 없을 때만 공용 글·최소 카드 모양을 사용한다');
+      assert.equal(await shared.isVisible(),true,'빈 안내 카드가 아니라 실제 공용 대체 카드');
+    }finally{await close952(noThumb);}
+  }finally{await browser.close();}
+ });
+}

@@ -136,6 +136,7 @@ export function createLocation(deps) {
     if (journeyRoute.action === 'leave') { leaveJourney(); return; }
     // #1092: 둘러보기도 화면이다 — 주소(#explore·#explore/moments)로 돌아오면(뒤로·앞으로 가기) 둘러보기 화면을 연다.
     if (/^#explore/.test(location.hash)) { deps.communityScreen?.openRoute(); return; }
+    deps.communityScreen?.close?.();
     const route = parseSelectionRoute(location.hash);
     if (route.scope === 'public') { showPublicRoute(route); return; }
     // #1175: 공유 화면을 본 뒤 남은 share 잔여를 치운다 — 뒤로 가기·주소로 비공유 화면(첫 화면 등)에

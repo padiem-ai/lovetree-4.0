@@ -3,6 +3,8 @@
 (function () {
   let dialog = null;
   let pending = null;
+  let dialogHost = null;
+  document.addEventListener('lt:dialog-host', event => { dialogHost = event.detail; });
 
   function ensureDialog() {
     if (dialog) return dialog;
@@ -33,7 +35,10 @@
     const settle = (value) => {
       const done = pending;
       pending = null;
-      if (dialog.open) dialog.close();
+      if (dialog.open) {
+        if (dialogHost) dialogHost.close(dialog);
+        else dialog.close();
+      }
       if (typeof done === 'function') done(value);
     };
     cancel.addEventListener('click', () => settle(false));
@@ -55,7 +60,10 @@
     if (pending) { const previous = pending; pending = null; previous(false); }
     return new Promise((resolve) => {
       pending = resolve;
-      if (!el.open) el.showModal();
+      if (!el.open) {
+        if (dialogHost) dialogHost.showModal(el);
+        else el.showModal();
+      }
       el.querySelector('#lt-confirm-cancel').focus();
     });
   }
