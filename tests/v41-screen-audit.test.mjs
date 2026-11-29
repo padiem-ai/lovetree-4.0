@@ -4065,6 +4065,32 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({headless:true});
   const tree = observationTree();
+  // #1694: dispatch a real touch outside the visible button box. A temporary
+  // capturing listener records the event without changing the screen state.
+  const tapExtendedTarget = async (page,id,edge,label) => {
+    const pos=await page.evaluate(({id,edge})=>{
+      const frame=[...document.querySelectorAll('#view,#view-next')].find(e=>!e.hidden&&e.getClientRects().length);
+      const target=frame?.contentDocument?.getElementById(id);
+      if(!target)return null;
+      const inner=target.getBoundingClientRect(),outer=frame.getBoundingClientRect();
+      const sx=outer.width/frame.offsetWidth,sy=outer.height/frame.offsetHeight;
+      const token=id+'/'+edge;
+      frame.contentWindow.__lt1694Tap=null;
+      target.addEventListener('click',event=>{
+        frame.contentWindow.__lt1694Tap=token;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      },{capture:true,once:true});
+      const y=edge==='above'?inner.top-2:edge==='below'?inner.bottom+2:inner.top+inner.height/2;
+      return {x:outer.left+(inner.left+inner.width/2)*sx,y:outer.top+y*sy,token};
+    },{id,edge});
+    assert.ok(pos,label+' touch target exists');
+    await page.touchscreen.tap(pos.x,pos.y);
+    await page.waitForFunction(token=>{
+      const frame=[...document.querySelectorAll('#view,#view-next')].find(e=>!e.hidden&&e.getClientRects().length);
+      return frame?.contentWindow?.__lt1694Tap===token;
+    },pos.token,{timeout:3000});
+  };
   try {
     for (const [width,height] of [[390,844],[844,390],[1440,900]])
     for (const theme of ['night','garden']) {
@@ -4122,6 +4148,8 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
           assert.equal(board.cinema.centerHit,true,label+' cinema center hit');
           assert.equal(board.cinema.upperHit,true,label+' cinema extended top hit');
           assert.equal(board.cinema.lowerHit,true,label+' cinema extended bottom hit');
+          await tapExtendedTarget(page,'cinemaBtn','above',label+' cinema upper 4px touch');
+          await tapExtendedTarget(page,'cinemaBtn','below',label+' cinema lower 4px touch');
         }
         await open('track56-network.html');
         const map=await page.evaluate(()=>{
@@ -4152,6 +4180,8 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
             assert.equal(b.centerHit,true,label+' '+b.id+' center hit');
             assert.equal(b.upperHit,true,label+' '+b.id+' upper 4px hit');
             assert.equal(b.lowerHit,true,label+' '+b.id+' lower 4px hit');
+            await tapExtendedTarget(page,b.id,'above',label+' '+b.id+' upper 4px touch');
+            await tapExtendedTarget(page,b.id,'below',label+' '+b.id+' lower 4px touch');
           }
         } else {
           // The pre-existing top-only extension must not reach into content below.
