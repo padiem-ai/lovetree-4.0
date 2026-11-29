@@ -237,14 +237,6 @@ function setBoardMode(mode, { save = true, replace = true, animate = false } = {
 // 전체 판 계획: '내 배치'에서는 저장 자리를 그대로 두고(#395 계약) 나머지는 날짜 최신순으로 빈 칸에 채운 뒤,
 // 줄의 y는 그 줄의 최대 예약 높이로 정한다(#553 규칙 — 큰 카드가 있는 줄은 그만큼 벌어진다).
 // '날짜순'에서는 저장 자리도 날짜순 바둑판으로 다시 꽂는다(보여 주기만 — 저장 값을 지우지 않는다).
-function gridPlan(vw) {
-  const slots = LT58Model.pinboardSpread(LT58Model.dateDescOrder(moments), {
-    cols: LT58Model.gridColumns(vw, moments.length),
-    saved: boardMode === 'mine' ? savedSlotsOf(moments) : null
-  });
-  const tops = LT58Model.gridRowTops(slots, id => reservedHeights.get(id) || BASE_RESERVED_H);
-  return { slots, tops };
-}
 function featuredMomentId() {
   if (innerWidth >= 700) return '';
   return boardMode === 'date' ? (LT58Model.dateDescOrder(moments)[0] || '') : (momentOrder[0] || '');
@@ -722,7 +714,6 @@ const $ = s => document.querySelector(s),
 // #582: 관계도(줄)는 지도가 맡는다 — 보드에서 실을 그리지 않는다. threadLayer는 옛 배선(시네마·필터)이
 // 안전하게 건너뛰도록 두는 빈 대체자다(DOM에 붙지 않는다).
 const threadLayer = document.createElement('g');
-const scheduleThreadFrame = () => {};
 
 const esc = LT58Model.escapeHTML;
 function titleMode() {
