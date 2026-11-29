@@ -319,7 +319,13 @@ body.board-hint-drag .board-empty-hint{border-color:var(--lt-gold-line);color:va
    instead of covering the date with the absolute overlay used for mouse devices. */
 @media (hover: none){
  .card .cardOrder{position:static;left:auto;right:auto;bottom:auto;opacity:1;pointer-events:auto;height:44px;margin:4px 10px 10px}
- .card .orderBtn{min-height:44px}
+ .card .orderBtn{min-width:44px;min-height:44px}
+}
+/* #1694: 641–1000px board canvas scales to ~0.825 at 844px.
+   Keep the rendered target >=44px on touch devices after that transform. */
+@media (hover: none) and (min-width:641px) and (max-width:1000px){
+ .card .cardOrder{height:54px}
+ .card .orderBtn{min-width:54px;min-height:54px}
 }
 .card .orderBtn{appearance:none;border:1px solid rgba(90,65,103,.35);background:rgba(16,10,25,.72);color:#f7edf8;font-size:11px;line-height:1;padding:7px 10px;border-radius:7px;cursor:pointer;backdrop-filter:blur(8px)}
 .card .orderBtn:hover,.card .orderBtn:focus-visible{background:rgba(16,10,25,.92)}
