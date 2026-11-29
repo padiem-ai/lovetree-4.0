@@ -156,6 +156,9 @@ html[data-lt-theme=garden] #context-kind{color:var(--lt-rose-ink)}
 body:not(.home-screen) #stage{padding:10px 14px 14px;background:radial-gradient(circle at 50% 0,var(--lt-stage-2),var(--lt-stage) 55%,#000)}
 body:not(.home-screen) iframe{border-radius:16px;border:1px solid var(--lt-gold-line);box-shadow:0 0 0 1px rgba(255,230,166,.1),0 0 32px rgba(238,190,104,.16),0 24px 60px rgba(0,0,0,.5)}
 @media(max-width:780px){body:not(.home-screen) #stage{padding:6px 6px 8px}body:not(.home-screen) iframe{border-radius:12px}}
+/* #1365: 판을 없앨 화면은 공통 클래스 하나로 둘레 여백·테두리·그림자를 뺀다. */
+body.lt-frame-flat #stage{padding:0;background:var(--lt-stage)}
+body.lt-frame-flat iframe{border:0;border-radius:0;box-shadow:none}
 /* 화면 전환: 안쪽 화면이 첫 화면 카드처럼 살짝 커지며 도착한다(.lt-arrive는 shell.mjs가 iframe load 때 붙임). 움직임 줄이기 설정이면 없음. */
 /* 도착 표시는 투명도 없이 크기만 쓴다(투명에서 시작하면 무대가 비쳐 깜빡인다). */@keyframes lt-arrive{from{transform:scale(.985)}to{transform:none}}
 body:not(.home-screen) iframe.lt-arrive{animation:lt-arrive .28s cubic-bezier(.2,.7,.2,1)}

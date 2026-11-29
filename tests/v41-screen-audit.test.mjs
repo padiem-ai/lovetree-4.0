@@ -661,6 +661,14 @@ test('#657 화면 공통 검사기: 아홉 화면 둘레·스크롤 주인 관�
       assert.equal(owner?.overflowY, scroll.overflowY[width], `${label} 주 스크롤 주인 overflowY`);
       if (expected.frame) assertObservedStyle(frame, expected.frame, width, row.theme, `${label} iframe`);
       else assert.equal(frame, null, `${label} iframe을 쓰지 않는다`);
+      if (id === 'shelf') {
+        assert.deepEqual(
+          { x: frame.rect.x, y: frame.rect.y, width: frame.rect.width, height: frame.rect.height },
+          { x: stage.rect.x, y: stage.rect.y, width: stage.rect.width, height: stage.rect.height },
+          `${label} 서재는 머리줄 아래부터 화면 끝까지 빈틈 없이 채운다`
+        );
+        assert.doesNotMatch(frame.background, /rgba\([^)]*,\s*0(?:\.0+)?\)/, `${label} 뒤 화면이 비치지 않는 불투명 배경`);
+      }
       if (expected.panel) {
         assertObservedStyle(panel, expected.panel, width, row.theme, `${label} panel`);
         assert.equal(panel.open, expected.panel.open, `${label} panel 열림 상태`);

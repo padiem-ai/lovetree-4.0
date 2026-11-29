@@ -48,7 +48,10 @@ export function createNavigationRuntime(ctx){
 
   function memberViewsAvailable(){return treeViewsVisible({...ctx.member?.snapshot(),publicReading:ctx.source==='share'});}
 
-  function flowNavigation(){return shellHeader.flowNavigation();}
+  function flowNavigation(){
+    document.body.classList.toggle('lt-frame-flat',ctx.current==='track32-bookshelf.html');
+    return shellHeader.flowNavigation();
+  }
 
   function updateNavFade(){return shellHeader.updateNavFade();}
 
