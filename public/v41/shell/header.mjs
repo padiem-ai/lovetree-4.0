@@ -23,15 +23,15 @@ export function createHeader(deps) {
    const lastLetter = () => { try { return localStorage.getItem('lt41.avatarLetter') || ''; } catch { return ''; } };
   const rememberLetter = (letter) => { try { if (letter && letter !== '나') localStorage.setItem('lt41.avatarLetter', letter); else localStorage.removeItem('lt41.avatarLetter'); } catch { /* 저장소 접근 불가 */ } };
 
-function renderHeaderLayout({publicReading, owned, parts, current, tree}) {
+function renderHeaderLayout({publicReading, visiting, owned, parts, current, tree}) {
   const root=document.body;
   root.classList.toggle('lt-header-visitor',publicReading);
   const browse=$('community-menu');
   if(browse) { browse.hidden=false; browse.removeAttribute?.('aria-hidden'); }
   const views=$('tree-views');
-  const viewing=publicReading && current==='track32-bookshelf.html' ? 'track59-sketchbook.html' : current;
+  const viewing=publicReading && !visiting && current==='track32-bookshelf.html' ? 'track59-sketchbook.html' : current;
   for(const b of views?.querySelectorAll?.('button[data-view]')||[]) {
-    const hidden=publicReading&&b.dataset.view==='track32-bookshelf.html';
+    const hidden=publicReading&&!visiting&&b.dataset.view==='track32-bookshelf.html';
     b.hidden=hidden;
     b.inert=hidden;
     b.toggleAttribute?.('aria-hidden',hidden);
@@ -60,6 +60,7 @@ function flowNavigation(){
   const owned=!!getMember()?.snapshot().owned;
   const reading=!!window.LT41&&['track61-tree.html','track59-sketchbook.html','track58-pinboard.html','track56-network.html'].includes(getCurrent());
   const publicReading=getSource()==='share';
+  const visiting=publicReading&&window.LT41?.visitReadOnly===true;
   document.body.classList.toggle('share-visitor',publicReading);
   // 대표 결정(2026-11-23) + #1236: 서재·책·보드·지도 화면 탭은 로그인 여부·트리 개수와
   // 무관하게 보인다. #213의 권한별 숨김은 트리 선택·쓰기·공유에만 적용한다.
@@ -68,7 +69,7 @@ function flowNavigation(){
   const showTreeViews=treeViewsVisible({owned,phase:getMember()?.snapshot().phase,publicReading});
   $('tree-views').hidden=!showTreeViews;
   for(const b of $('tree-views').querySelectorAll('button[data-view]')){
-    const visitorHidden=publicReading&&b.dataset.view==='track32-bookshelf.html';
+    const visitorHidden=publicReading&&!visiting&&b.dataset.view==='track32-bookshelf.html';
     b.classList.toggle('visitor-hidden',visitorHidden);
     b.hidden=visitorHidden;
     b.inert=visitorHidden;
@@ -92,7 +93,7 @@ function flowNavigation(){
   const shelfToggle=$('shelf-view-toggle');
   if(shelfToggle)shelfToggle.hidden=!shelfViewVisible({current:getCurrent()})||onCommunity||inlineShelfToggle;shelfToggle?.removeAttribute?.('data-lt-pending');
   // #1447: 머리줄 상태별 표시는 renderHeaderLayout 한 곳에서 그린다. 감춘 항목은 자리를 남기지 않는다.
-  renderHeaderLayout({publicReading, owned, parts, current:getCurrent(), tree:getModel()?.trees?.find(t=>t.id===window.LT41?.tree?.id)});
+  renderHeaderLayout({publicReading, visiting, owned, parts, current:getCurrent(), tree:getModel()?.trees?.find(t=>t.id===window.LT41?.tree?.id)});
   // 트리 선택은 뒤쪽 탭 묶음 바로 앞에 있고, 로그인 상태에서만 "트리: <이름> ▾"로 보여 준다.
   // 2026-11-18 13:49 대표 결정: 트리 선택은 모든 페이지에서 똑같이 보인다(서재 포함).
   // 로그아웃이면 "트리 고르기", 브라우저에만 남은 미저장 기록이 있으면 "저장 안 된 기록"이다.
