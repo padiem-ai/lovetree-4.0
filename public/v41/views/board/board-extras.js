@@ -2,7 +2,7 @@ window.addEventListener('resize', boardResize);
 
 window.LT58Board.cards.renderInitial();
 renderThreads();
-formFor(addType);
+window.LT58Board.composer.formInitial(addType);
 setTimeout(boardStartView, 40);
 
 window.__LT58 = {
@@ -561,135 +561,6 @@ function focusBoardMoment(id, open = true) {
   selectMoment(id, open);
 }
 updateKeywordFilter();
-function styleFieldsHTML(prefix, m = {}) {
-  return `<div class="extraFields"><select class="field selectField" id="${prefix}Emotion" aria-label="감정 고르기">${LT_EMOTIONS.map(x => `<option ${x === (m.emotion || '설렘') ? 'selected' : ''}>${x}</option>`).join('')}</select><input class="field" id="${prefix}Source" placeholder="source label" value="${esc(m.source || '내 보관함')}" aria-label="출처"><select class="field selectField" id="${prefix}PinStyle" aria-label="핀 모양 고르기">${LT_PIN_STYLES.map(x => `<option ${x === (m.pinStyle || defaultPinStyle) ? 'selected' : ''}>${x}</option>`).join('')}</select><select class="field selectField" id="${prefix}CardStyle" aria-label="카드 모양 고르기">${LT_CARD_STYLES.map(x => `<option ${x === (m.cardStyle || defaultCardStyle) ? 'selected' : ''}>${x}</option>`).join('')}</select></div>${keywordPickerHTML(prefix, m.keywords || [])}`;
-}
-function selectedKeywords(prefix) {
-  return [...$(`#${prefix}KeywordPicker`).querySelectorAll('.keywordBtn.on')].map(
-    b => b.dataset.key
-  );
-}
-const _formForV1 = formFor;
-formFor = function (type) {
-  _formForV1(type);
-  let area = $('#formArea');
-  area.insertAdjacentHTML(
-    'beforeend',
-    styleFieldsHTML('add', {
-      emotion: $('#momentEmotion').value || '설렘',
-      source:
-        type === 'photo'
-          ? 'Local image'
-          : type === 'video'
-            ? 'Local video'
-            : type === 'note'
-              ? '마음 한마디'
-              : 'Prototype link metadata',
-      pinStyle: defaultPinStyle,
-      cardStyle: defaultCardStyle,
-      keywords: []
-    })
-  );
-  bindKeywordPicker('add', updateComposerPreview);
-  area
-    .querySelectorAll('input,select,textarea')
-    .forEach(x => x.addEventListener('input', updateComposerPreview));
-  let mf = $('#mediaFile');
-  if (mf) mf.addEventListener('change', updateComposerPreview);
-  let uf = $('#urlField');
-  if (uf) {
-    uf.value =
-      type === 'youtube' ? 'https://youtu.be/dQw4w9WgXcQ' : 'https://lovetree.example/memory';
-    uf.addEventListener('input', updateComposerPreview);
-  }
-  setTimeout(updateComposerPreview, 0);
-};
-let addPreview = document.createElement('div');
-addPreview.id = 'composerPreviewWrap';
-addPreview.innerHTML =
-  '<div class="label">LIVE PREVIEW · 저장 전 모습</div><div id="composerPreview"></div>';
-$('#addModal .modal').appendChild(addPreview);
-$('#momentTitle').addEventListener('input', () => updateComposerPreview());
-$('#momentMemo').addEventListener('input', () => updateComposerPreview());
-function currentAddPreviewAsset(type) {
-  let file = $('#mediaFile')?.files?.[0];
-  if (file) return URL.createObjectURL(file);
-  if (type === 'youtube') return youtubeThumb($('#urlField')?.value || '');
-  if (type === 'link') return ASSET.link;
-  if (type === 'video') return ASSET.first;
-  if (type === 'photo') return ASSET.glance;
-  return ASSET.note;
-}
-function updateComposerPreview() {
-  let type = addType,
-    title = $('#momentTitle').value || '새로운 순간',
-    memo = $('#momentMemo').value || '',
-    emotion = $('#addEmotion')?.value || '설렘',
-    asset = currentAddPreviewAsset(type);
-  let media =
-    type === 'note'
-      ? `<div class="previewMedia previewNote">“${esc($('#noteField')?.value || memo)}”</div>`
-      : type === 'video' && $('#mediaFile')?.files?.[0]
-        ? `<div class="previewMedia"><video src="${asset}" muted playsinline controls></video></div>`
-        : `<div class="previewMedia"><img src="${asset}" alt="새 순간 그림 미리보기" data-fallback="${ASSET.link}" ${thumbRetryAttrs({ url: $('#urlField')?.value || '', type })}></div>`;
-  $('#composerPreview').innerHTML =
-    `<div class="previewCard"><span class="previewPin"></span>${media}<div class="previewTypeRow">${esc(type.toUpperCase())} · ${esc(emotion)}</div><h3 class="previewTitle">${esc(title)}</h3><div class="previewMemo">${esc(memo)}</div></div>`;
-}
-openAdd = function () {
-  lastParentId = selected;
-  formFor(addType);
-  $('#addModal').classList.add('open');
-  setTimeout(updateComposerPreview, 40);
-};
-confirmAdd = function () {
-  let id = newBoardId(),
-    type = addType,
-    title = $('#momentTitle').value || '새로운 순간',
-    emotion = $('#addEmotion')?.value || '설렘',
-    memo = $('#momentMemo').value || '',
-    source = $('#addSource')?.value || '내 보관함',
-    asset = ASSET.note,
-    video = null,
-    url = null;
-  let file = $('#mediaFile')?.files?.[0];
-  if ((type === 'photo' || type === 'video') && file) {
-    asset = URL.createObjectURL(file);
-    if (type === 'video') video = asset;
-  } else if (type === 'photo') asset = ASSET.glance;
-  else if (type === 'video') {
-    asset = ASSET.first;
-    video = ASSET.video;
-  } else if (type === 'link' || type === 'youtube') {
-    url = $('#urlField')?.value || 'https://lovetree.example';
-    asset = type === 'youtube' ? youtubeThumb(url) : ASSET.link;
-  }
-  if (type === 'note') memo = $('#noteField')?.value || memo;
-  let n = {
-    id,
-    type,
-    title,
-    emotion,
-    date: LTLocalDate.localDateOnly(),
-    source,
-    memo,
-    x: 620 + (moments.length % 3) * 120,
-    y: 360 + (moments.length % 2) * 100,
-    rot: [-4, 3, -2, 4, 2][moments.length % 5],
-    color: ['rose', 'violet', 'cyan', 'amber'][moments.length % 4],
-    asset,
-    video,
-    url,
-    duration: '00:03',
-    keywords: selectedKeywords('add'),
-    pinStyle: $('#addPinStyle')?.value || defaultPinStyle,
-    cardStyle: $('#addCardStyle')?.value || defaultCardStyle,
-    privacy: 'PRIVATE',
-    thumbnailUrl: type === 'youtube' ? youtubeThumbUrl(url || '') : '',
-    createdOrder: Math.max(...moments.map(m => m.createdOrder || 0)) + 1
-  };
-  $('#addModal').classList.remove('open');
-  addMomentV11(n, lastParentId);
-};
 function addMomentV11(m, parent) {
   snapshot();
   moments.push(m);
@@ -944,23 +815,14 @@ $('#quickCard').onclick = () => {
   selectMoment(m.id, true);
   persistBoard();
 };
-if ($('#addBtn'))
-  $('#addBtn').onclick = () => {
-    if (LTDEMO.readOnly) return;
-    openAdd();
-  };
 $('#boardFirstMoment').onclick = () => {
   if (LTDEMO.readOnly) return;
   parent.postMessage({ type: globalThis.LT41_MSG.write, mode: 'add', treeId: LTDEMO.treeId }, location.origin);
 };
-$('#confirmAdd').onclick = () => {
-  if (LTDEMO.readOnly) return;
-  confirmAdd();
-};
 window.LT58Board.cards.renderExtended();
 renderThreads();
 updateKeywordFilter();
-formFor(addType);
+window.LT58Board.composer.formExtended(addType);
 fitAll(false);
 applyPathHighlight();
 window.__LT58V11 = {

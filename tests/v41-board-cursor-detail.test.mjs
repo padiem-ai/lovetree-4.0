@@ -739,6 +739,23 @@ test('26. 화면: 순간 0개 보드에서 시네마를 눌러도 브라우저 �
   assert.equal(await frame.locator('#cinemaOverlay.active').count(), 0, '순간이 없으면 시네마를 시작하지 않는다');
 });
 
+test('27. 화면: 편집 단추는 누를 때 현재 고른 순간 B를 연다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const browser = await chromium.launch({ headless: true });
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const { context, page, frame } = await openShellBoard(browser, base);
+  t.after(async () => { await context.close(); await browser.close(); server.close(); });
+  await frame.click('.card[data-id="m1"]');
+  await frame.waitForFunction(() => document.getElementById('dTitle')?.textContent.includes('순간 1'), null, { timeout: 5000 });
+  await frame.click('.card[data-id="m2"]');
+  await frame.waitForFunction(() => document.getElementById('dTitle')?.textContent.includes('순간 2'), null, { timeout: 5000 });
+  await frame.evaluate(() => { document.getElementById('detailMoreBtn').click(); document.getElementById('editMomentBtn').click(); });
+  await page.waitForSelector('#write-panel[open]', { timeout: 5000 });
+  assert.equal(await page.locator('#write-panel-title').textContent(), '순간 수정');
+  assert.equal(await page.inputValue('#moment-form [name="title"]'), '순간 2', '한 번만 배선된 편집 단추도 클릭 시점의 선택 B를 읽는다');
+  assert.equal(await page.evaluate(() => window.LT41.momentId), 'm2');
+});
+
 test('#1538 실제 보드에서 초기 배열 참조와 세 QA 스냅샷을 유지한다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async () => {
   const tree = {
     id: 'board-1538', title: '시험 보드', moments: [

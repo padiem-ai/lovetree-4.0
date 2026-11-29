@@ -1375,78 +1375,6 @@ function addMoment(m, connectFrom = null) {
 }
 placeAll();
 
-function formFor(type) {
-  let a = $('#formArea');
-  if (type === 'photo')
-    a.innerHTML =
-      '<input class="field" id="mediaFile" type="file" accept="image/*" aria-label="그림 파일 고르기"><div class="mediaFieldNote">로컬 이미지는 브라우저 안에서만 미리 봅니다.</div>';
-  else if (type === 'video')
-    a.innerHTML =
-      '<input class="field" id="mediaFile" type="file" accept="video/*" aria-label="영상 파일 고르기"><div class="mediaFieldNote">선택/hover 시 muted preview.</div>';
-  else if (type === 'link' || type === 'youtube')
-    a.innerHTML =
-      '<input class="field" id="urlField" placeholder="https://..." value="https://lovetree.example/memory" aria-label="링크 주소"><div class="mediaFieldNote">Prototype metadata parser · 실제 crawler 아님.</div>';
-  else
-    a.innerHTML =
-      '<textarea class="field" id="noteField" rows="3" placeholder="남기고 싶은 문장" aria-label="마음 한마디">좋아하게 된 이유를 잊고 싶지 않았어요.</textarea>';
-}
-
-function openAdd() {
-  formFor(addType);
-  if (typeof pushBoardPanel === 'function') pushBoardPanel('add');
-  $('#addModal').classList.add('open');
-}
-
-function confirmAdd() {
-  let id = newBoardId(),
-    type = addType,
-    title = $('#momentTitle').value || '새로운 순간',
-    emotion = $('#momentEmotion').value || '설렘',
-    memo = $('#momentMemo').value || '',
-    asset = ASSET.note,
-    video = null,
-    url = null;
-  let file = $('#mediaFile')?.files?.[0];
-  if ((type === 'photo' || type === 'video') && file) {
-    asset = URL.createObjectURL(file);
-    if (type === 'video') video = asset;
-  } else if (type === 'photo') asset = ASSET.glance;
-  else if (type === 'video') {
-    asset = ASSET.first;
-    video = ASSET.video;
-  } else if (type === 'link' || type === 'youtube') {
-    asset = ASSET.link;
-    url = $('#urlField')?.value || 'https://lovetree.example';
-  }
-  let n = {
-    id,
-    type,
-    title,
-    emotion,
-    date: LTLocalDate.localDateOnly(),
-    source:
-      type === 'photo'
-        ? 'Local image'
-        : type === 'video'
-          ? 'Local video'
-          : type === 'note'
-            ? '마음 한마디'
-            : 'Prototype link metadata',
-    memo,
-    x: 620 + (moments.length % 3) * 120,
-    y: 360 + (moments.length % 2) * 100,
-    rot: [-4, 3, -2, 4, 2][moments.length % 5],
-    color: ['rose', 'violet', 'cyan', 'amber'][moments.length % 4],
-    asset,
-    video,
-    url,
-    duration: '00:03'
-  };
-  if (type === 'note') n.memo = $('#noteField')?.value || memo;
-  $('#addModal').classList.remove('open');
-  addMoment(n, selected);
-}
-
 function focusMoment(id, caption) {
   let m = moments.find(x => x.id === id),
     el = cardLayer.querySelector(`[data-id="${id}"]`),
@@ -1652,9 +1580,7 @@ viewport.addEventListener(
   { passive: false }
 );
 
-if ($('#addBtn')) $('#addBtn').onclick = openAdd;
 $('#cancelAdd').onclick = () => $('#addModal').classList.remove('open');
-$('#confirmAdd').onclick = confirmAdd;
 $('#typeGrid').onclick = e => {
   let b = e.target.closest('.typeBtn');
   if (!b) return;
