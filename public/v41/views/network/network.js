@@ -896,7 +896,7 @@
     state.pathEdges = new Set();
     setMode('OVERVIEW');
     $('detail').classList.remove('open');
-    $('branchChooser').classList.remove('open');
+    hideBranchChooser();
     $('routeStatus').classList.remove('show');
     document.querySelector('.hero')?.classList.remove('dim');
     fitMapView();
@@ -937,7 +937,7 @@
     state.revealStart = performance.now();
     setMode('CLUSTER_PATH_OVERVIEW');
     $('detail').classList.remove('open');
-    $('branchChooser').classList.remove('open');
+    hideBranchChooser();
     centerOn(c, clusterZoom());
     showRouteStatus(
       groupLabel(c.index),
@@ -959,7 +959,7 @@
     state.revealStart = performance.now();
     setMode('ORIGIN_REVEAL');
     $('detail').classList.remove('open');
-    $('branchChooser').classList.remove('open');
+    hideBranchChooser();
     document.querySelector('.hero').classList.add('dim');
     fitMapView();
     showRouteStatus(
@@ -1176,11 +1176,13 @@
       '<div class="detail-label" style="padding:22px">크게 볼 사진이나 영상이 없어요</div>';
     $('vMeta').textContent = [n.emotion, dateText(n.date), n.note].filter(Boolean).join(' · ');
     const v = $('ltViewer');
+    if (!v.classList.contains('open')) {
+      rememberMapOpener(v, document.activeElement);
+      recordMapOverlay('ltViewer');
+    }
     v.classList.add('open');
     v.setAttribute('aria-hidden', 'false');
-    // #1298: 크게 보기는 기록에 넣는다 — 뒤로 가기 한 번에 상세 판으로 돌아온다.
-    try { history.pushState({ lt56Viewer: true }, ''); } catch {}
-    $('closeViewer').focus();
+    if (document.documentElement.dataset.ltA11y !== 'on') $('closeViewer').focus();
     const raw = LTDEMO.moments.find(moment => moment.id === n.id);
     const source = raw?.url || raw?.externalUrl || '';
     const descriptor = source && window.LTMedia?.describe(source);
@@ -1211,20 +1213,47 @@
       });
     }
   }
+  const mapOverlay = () => history.state?.lt56Overlay || (history.state?.lt56Viewer ? 'ltViewer' : null);
+  function recordMapOverlay(id) {
+    if (mapOverlay() === id) return;
+    try { history.pushState({ ...history.state, lt56Overlay: id, lt56Viewer: id === 'ltViewer' }, ''); } catch {}
+  }
+  function consumeMapOverlay(id) {
+    if (mapOverlay() === id) history.back();
+  }
+  function rememberMapOpener(overlay, opener) {
+    document.dispatchEvent(new CustomEvent('lt:view-overlay-opening', { detail: { overlay, opener } }));
+  }
   function closeViewer() {
     mapViewerSerial++;
     const v = $('ltViewer');
+    if (!v.classList.contains('open')) return;
+    consumeMapOverlay('ltViewer');
     $('viewerMedia').querySelectorAll('video').forEach(video => video.pause());
     // #1378: 숨겨 둔 iframe에서 소리가 이어지지 않도록 DOM 자체를 해제합니다.
     $('viewerMedia').replaceChildren();
     v.classList.remove('open');
     v.setAttribute('aria-hidden', 'true');
-    $('detailOpen').focus();
+    if (document.documentElement.dataset.ltA11y !== 'on') $('detailOpen').focus();
   }
   // #1298: 크게 보기 기록을 뒤로 가기로 되돌리면 상세 판은 그대로 두고 창만 닫는다.
   addEventListener('popstate', () => {
-    if ($('ltViewer')?.classList.contains('open')) closeViewer();
+    const target = mapOverlay();
+    if (target !== 'lightbox' && document.querySelector('.lt-lightbox')) LTMedia.closeLightbox();
+    if (target !== 'ltViewer' && $('ltViewer').classList.contains('open')) closeViewer();
+    if (target !== 'branchChooser' && $('branchChooser').classList.contains('open')) dismissBranchChooser();
   });
+  document.addEventListener('lt-media-lightbox-open', () => recordMapOverlay('lightbox'));
+  document.addEventListener('lt-media-lightbox-close', event => {
+    if (!event.detail?.replacing) consumeMapOverlay('lightbox');
+  });
+  document.addEventListener('click', event => {
+    const chooser = $('branchChooser');
+    if (document.querySelector('.lt-lightbox,#ltViewer.open') || !chooser.classList.contains('open') || chooser.contains(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dismissBranchChooser();
+  }, true);
   // #1378: 좁은 상세 판에는 썸네일과 재생 표시만 둡니다.
   // 공용 미디어의 document 캡처 리스너보다 먼저 받아 카드 안 iframe 생성을 막습니다.
   window.addEventListener('click', event => {
@@ -1323,11 +1352,17 @@
   addEventListener(
     'keydown',
     e => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.lt-lightbox')) return;
       if ($('ltViewer')?.classList.contains('open')) {
         e.preventDefault();
         e.stopPropagation();
         closeViewer();
+        return;
+      }
+      if ($('branchChooser').classList.contains('open')) {
+        e.preventDefault();
+        e.stopPropagation();
+        dismissBranchChooser();
         return;
       }
       if (
@@ -2230,7 +2265,7 @@
     state.trail.clear();
     state.preview.clear();
     state.branchPause = false;
-    $('branchChooser').classList.remove('open');
+    hideBranchChooser();
     if (resetMode && state.mode === 'PATH_PLAYBACK')
       setMode(state.selected ? 'MOMENT_FOCUS' : 'CLUSTER_PATH_OVERVIEW');
     scheduleDraw();
@@ -2241,6 +2276,8 @@
   // 재생은 예시 판본에서만 연다. 실제 기록에는 경로 순서 데이터가 따로 없어(pathById는 두 판본 모두
   // 묶음에서 만든다) 데이터만으로 가를 수 없다 — 판단은 이 한 곳에서 한다.
   const canPlay = LTDEMO.example;
+  let playbackOrigin = null;
+  let playbackOpener = null;
   function startPlayback() {
     const n = state.selected;
     if (!n) {
@@ -2257,6 +2294,8 @@
       return;
     }
     cancelPlayback(false);
+    playbackOrigin = n;
+    playbackOpener = document.activeElement;
     const start = Math.max(0, p.nodes.indexOf(n.id));
     const seq = p.nodes.slice(start);
     if (seq.length < 4 && start > 0) {
@@ -2338,7 +2377,7 @@
     continueBtn.textContent = `주경로 계속 · ${p.label}`;
     continueBtn.onclick = () => {
       state.branchPause = false;
-      $('branchChooser').classList.remove('open');
+      hideBranchChooser();
       nextPlaybackEdge();
     };
     box.appendChild(continueBtn);
@@ -2349,13 +2388,27 @@
       b.onclick = () => chooseBranch(pid);
       box.appendChild(b);
     });
-    $('branchChooser').classList.add('open');
+    const chooser = $('branchChooser');
+    rememberMapOpener(chooser, playbackOpener);
+    recordMapOverlay('branchChooser');
+    chooser.classList.add('open');
     toast('Branch point · 다음 감정 경로를 선택하세요.');
+  }
+  function hideBranchChooser() {
+    const chooser = $('branchChooser');
+    if (!chooser.classList.contains('open')) return;
+    consumeMapOverlay('branchChooser');
+    chooser.classList.remove('open');
+  }
+  function dismissBranchChooser() {
+    const origin = playbackOrigin;
+    cancelPlayback();
+    if (origin) selectMoment(origin, true);
   }
   function chooseBranch(pid) {
     const p = pathById[pid];
     if (!p) return;
-    $('branchChooser').classList.remove('open');
+    hideBranchChooser();
     state.branchPause = false;
     state.play.pathId = pid;
     state.play.seq = p.nodes.slice(0);

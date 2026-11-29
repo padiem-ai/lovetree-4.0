@@ -9,10 +9,15 @@ export const DIALOGS = Object.freeze([
   ['#detailSide', 'hidden'], ['#playback', 'open'],
   ['#branchModal', 'open'], ['#overview', 'open'],
   ['#viewerModal', 'open'], ['#addModal', 'open'], ['#editModal', 'open'],
-  ['#nextChooser', 'open'], ['#branchChooser', 'open'],
+  ['#nextChooser', 'open'], ['#branchChooser', 'open'], ['#ltViewer', 'open'],
   // #1365: 영화관 조작층·종료 화면과 동적으로 붙는 미디어 크게 보기.
   ['#finalCTA', 'show'], ['#cinemaControls', 'show'], ['.lt-lightbox', 'attached']
 ]);
+
+const FULL_DIALOGS = {
+  book: '#viewer,#branchModal,#overview,#playback,.lt-lightbox',
+  network: '#ltViewer,#branchChooser,.lt-lightbox'
+};
 
 export const connectionLabel = count => { const n = Number.isSafeInteger(Number(count)) ? Number(count) : 0; return `이어진 선 ${n}개`; };
 export const filterLabel = kind => kind === 'media' ? '미디어 필터' : kind === 'keyword' ? '키워드 필터' : '';
@@ -181,9 +186,64 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
 
   // 대화상자: 열릴 때 첫 조작 요소로, Tab은 내부에서 순환하고 닫히면 연 곳으로 돌아간다.
   const traps = [];
+  const screen = doc.documentElement.dataset.v41Screen;
+  const fullSelector = FULL_DIALOGS[screen];
+  const isFull = el => Boolean(fullSelector && el.matches(fullSelector));
+  const openerHints = new WeakMap();
+  const covered = new Set();
+  let pendingReturn = null;
+  const top = () => traps.findLast(entry => isFull(entry.el)) || traps.at(-1);
+  const currentHistory = () => screen === 'book' ? win.history.state?.ltBookOverlay : win.history.state?.lt56Overlay;
+  const historyKey = el => el.id || 'lightbox';
+
+  function syncBackground(root) {
+    const next = new Set();
+    for (let el = root; el && el !== doc.body; el = el.parentElement) {
+      for (const sibling of el.parentElement?.children || []) {
+        if (sibling !== el && !sibling.matches('script,style,link,template')) next.add(sibling);
+      }
+    }
+    for (const el of covered) if (!next.has(el)) {
+      el.inert = false;
+      covered.delete(el);
+    }
+    for (const el of next) if (!el.inert) {
+      el.inert = true;
+      covered.add(el);
+    }
+  }
+
+  const available = el => el?.isConnected && el.getClientRects().length &&
+    !el.closest('[inert]') && win.getComputedStyle(el).visibility !== 'hidden';
+
+  function restoreFullFocus() {
+    if (!pendingReturn || currentHistory() === historyKey(pendingReturn.el)) return;
+    const { opener } = pendingReturn;
+    const target = opener?.id ? doc.getElementById(opener.id) : opener;
+    const menu = target?.closest('.lt-toolbar-menu');
+    const destination = menu?.hidden ? menu.closest('.lt-screen-toolbar')?.querySelector('.lt-toolbar-more') : target;
+    const current = top();
+    if (current && !current.el.contains(destination)) return;
+    const active = doc.activeElement;
+    if (active && active !== doc.body && active !== doc.documentElement && available(active)) {
+      pendingReturn = null;
+      return;
+    }
+    if (!available(destination)) return;
+    destination.focus({ preventScroll: true });
+    if (doc.activeElement === destination) pendingReturn = null;
+  }
+
+  function forgetDialog(at) {
+    const entry = traps[at];
+    if (entry === top() && isFull(entry.el) && entry.opener) pendingReturn = entry;
+    traps.splice(at, 1);
+    return entry;
+  }
+
   const tabHandler = event => {
     if (event.key !== 'Tab' || !traps.length) return;
-    const current = traps[traps.length - 1];
+    const current = top();
     const list = focusables(current.el);
     if (!list.length) { event.preventDefault(); return; }
     const at = list.indexOf(doc.activeElement);
@@ -199,7 +259,7 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     const menu = doc.getElementById('treeMenuPanel');
     if (menu && !menu.hidden) return;
-    const current = traps[traps.length - 1];
+    const current = top();
     if (!current || current.el.id !== 'detail') return;
     const close = current.el.querySelector('.close');
     if (!close) return;
@@ -209,7 +269,7 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
   const updateDialogs = () => {
     // 동적 크게 보기 노드는 닫을 때 DOM에서 사라지므로 기록도 즉시 걷는다.
     for (let i = traps.length - 1; i >= 0; i--) {
-      if (!traps[i].el.isConnected) traps.splice(i, 1);
+      if (!traps[i].el.isConnected) forgetDialog(i);
     }
     for (const [selector, mode] of DIALOGS) {
       const el = doc.querySelector(selector);
@@ -218,23 +278,30 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
       // 닫힌 겹은 초점 대상에서 뺀다. 이 화면의 겹 몇몇은 display:none 대신 transform·opacity로
       // 치워 둔다(보드·책의 #detail, 책의 #overview) — 닫혀도 눈에 보이지 않을 뿐
       // 탭이 들어와 초점이 보이지 않는 단추에 남는다. inert는 그리기·본문 동작에 영향이 없다.
-      if (open) el.removeAttribute('inert');
+      if (open && !covered.has(el)) el.removeAttribute('inert');
       else if (!el.hasAttribute('inert')) el.setAttribute('inert', '');
       const at = traps.findIndex(item => item.el === el);
       if (open && at < 0) {
         // 화면이 뜰 때 저절로 열린 겹(보드 첫 순간 상세)은 연 곳이 없다 — body를 연 곳으로 기록하지 않는다.
         const active = doc.activeElement;
-        const opener = active && active !== doc.body && active !== doc.documentElement ? active : null;
+        const candidate = openerHints.get(el) || active;
+        const opener = candidate && candidate !== doc.body && candidate !== doc.documentElement && (!isFull(el) || !el.contains(candidate)) ? candidate : null;
+        openerHints.delete(el);
         const entry = { el, opener };
         traps.push(entry);
+        if (isFull(el)) pendingReturn = null;
         if (el.getAttribute('role') === 'dialog' && !el.hasAttribute('aria-modal')) el.setAttribute('aria-modal', 'true');
         // #460: 초점만 옮기고 화면은 굴리지 않는다(preventScroll). 상세 창이 옆에서 미끄러져 들어오는 동안
         // 초점을 주면 크로미움이 그 자리를 보이려고 .app(overflow:hidden)을 288px 밀어 보드 오른쪽이 비었다.
         setTimeout(() => {
-          if (traps.includes(entry)) (focusables(el)[0] || el).focus?.({ preventScroll: true });
+          if (top() !== entry) return;
+          if (fullSelector && !isFull(el) && (el.contains(doc.activeElement) || el.contains(pendingReturn?.opener || null))) return;
+          const preferred = el.querySelector('[data-lt-initial-focus]');
+          (preferred || focusables(el)[0] || el).focus?.({ preventScroll: true });
         }, 0);
       } else if (!open && at >= 0) {
-        const [entry] = traps.splice(at, 1);
+        const entry = forgetDialog(at);
+        if (isFull(el)) continue;
         // 아래에 다른 겹이 남아 있어도 닫힌 겹을 연 곳으로 돌려준다(#1712 — 책의 상세 판 위 크게 보기).
         // 연 곳은 남은 겹 안에 있으므로 겹 밖으로 초점이 새지 않는다.
         const stacked = traps.length ? focusReturnTarget(entry.opener, null) : null;
@@ -253,10 +320,29 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
         }
       }
     }
+    if (fullSelector) {
+      const current = top()?.el;
+      syncBackground(current && isFull(current) ? current : null);
+      restoreFullFocus();
+    }
   };
+  if (fullSelector) {
+    doc.addEventListener('lt:view-overlay-opening', event => {
+      const { overlay, opener } = event.detail;
+      openerHints.set(overlay, opener);
+    });
+    win.addEventListener('popstate', () => queueMicrotask(restoreFullFocus));
+  }
   updateDialogs();
   // 미디어 크게 보기는 새 div를 붙였다가 삭제한다. 전체 subtree 관측 대신 기존 열기·닫기 이벤트를 쓴다.
-  doc.addEventListener('lt-media-lightbox-open', updateDialogs);
-  doc.addEventListener('lt-media-lightbox-close', updateDialogs);
-  new MutationObserver(updateDialogs).observe(doc.body, { subtree: true, attributes: true, attributeFilter: ['class', 'hidden', 'inert', 'aria-hidden'] });
+  doc.addEventListener('lt-media-lightbox-open', event => {
+    const overlay = doc.querySelector('.lt-lightbox');
+    if (fullSelector && overlay && event.detail?.opener) openerHints.set(overlay, event.detail.opener);
+    updateDialogs();
+  });
+  doc.addEventListener('lt-media-lightbox-close', event => {
+    if (fullSelector) event.preventDefault();
+    updateDialogs();
+  });
+  new MutationObserver(updateDialogs).observe(doc.body, { subtree: true, childList: Boolean(fullSelector), attributes: true, attributeFilter: ['class', 'hidden', 'inert', 'aria-hidden'] });
 }

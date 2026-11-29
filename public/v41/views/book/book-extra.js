@@ -172,7 +172,7 @@ showDetail=function(id){
  }finally{bookHistoryTransferring=false}
 };
 if(window.__TRACK59__)window.__TRACK59__.showDetail=showDetail;
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.querySelector('.lt-lightbox'))return;const panel=$b('#detailSide');if(panel&&!panel.hidden){e.preventDefault();closeDetail();}},true);
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.querySelector('.lt-lightbox,#viewer.open,#branchModal.open,#overview.open,#playback.open'))return;const panel=$b('#detailSide');if(panel&&!panel.hidden){e.preventDefault();closeDetail();}},true);
 /* 1. 실제 기록에서 재생 단추가 눌리지 않던 문제(2026-11-08): 카드 위 겹침·다른 리스너의 전파 차단에
    영향받지 않도록 pointerdown에서 먼저 잡고, 재생 주소를 못 만들면 원본 링크를 새 창으로 연다. */
 function playInline(yt,media){
@@ -536,12 +536,14 @@ function openJourney(){
  const journey=LT59Model.journeyTimeline(LTDEMO.moments,LTDEMO.edges,LTDEMO.get(),titleMainFor);
  $b('#overviewFlow').innerHTML=journeyMarkup(journey);
  $b('#journeySummary').textContent=journey.days===null?journey.steps+'단계':journey.steps+'단계 · '+(journey.days===0?'첫날':journey.days+'일째');
- const overlay=$b('#overview');overlay.inert=false;overlay.classList.add('open');
- setTimeout(()=>$b('#overviewClose').focus(),40);
+ const overlay=$b('#overview');
+ document.dispatchEvent(new CustomEvent('lt:view-overlay-opening',{detail:{overlay,opener:journeyOpener}}));
+ overlay.inert=false;overlay.classList.add('open');
+ if(document.documentElement.dataset.ltA11y!=='on')setTimeout(()=>$b('#overviewClose').focus(),40);
 }
 function closeJourney(){
  const overlay=$b('#overview');if(overlay.classList.contains('open'))closeBookHistory('overview');overlay.classList.remove('open');overlay.inert=true;
- if(journeyOpener&&journeyOpener.isConnected)try{journeyOpener.focus({preventScroll:true})}catch{}
+ if(document.documentElement.dataset.ltA11y!=='on'&&journeyOpener?.isConnected)journeyOpener.focus({preventScroll:true});
  journeyOpener=null;
 }
 $b('#overviewBtn').onclick=openJourney;
