@@ -267,7 +267,9 @@ export function thumbFallbackAttrs(moment, {
       ? recentVideoFallbackMarkup(moment)
       : `<span class="lt-thumb-tone" data-tone="${tone}" aria-hidden="true"></span>`;
   } else if (mode === 'recent-video') {
-    fallbackHtml = recentVideoFallbackMarkup(moment);
+    // #1695: 영상 썸네일이 모두 실패한 경우도 다른 화면과 같은 공용 대체 카드를 쓴다.
+    fallbackHtml = `<span class="lt-recent-fallback">${fallbackCardMarkup(moment, { writable, videoUnavailable:true,
+      variant:'orbit', momentId, treeId, dateStyle })}</span>`;
   }
   return ` data-lt-candidates="${escapeHtml(JSON.stringify(list))}" data-lt-cand-index="0" data-lt-fallback-mode="${escapeHtml(mode)}"` +
     (fallbackHtml ? ` data-lt-fallback-html="${escapeHtml(fallbackHtml)}"` : '');

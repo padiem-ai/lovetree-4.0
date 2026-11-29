@@ -1353,7 +1353,7 @@ test('792 실행: #1468 재생기를 불러오지 못해도 이어 보기의 이
         assert.equal(first.open, true, `${run.width}: 이어 보기 창이 열린다`);
         assert.equal(first.playerIsFrame, false, `${run.width}: 재생기 틀이 아니다`);
         assert.equal(first.toggleDisabled, true, `${run.width}: 멈춤 단추는 할 일이 없어 꺼 둔다`);
-        assert.equal(first.status, 'YouTube 재생기를 불러오지 못했어요. 원본 링크에서 확인해 주세요.');
+        assert.equal(first.status, '영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.');
         assert.match(first.meta, / · 1 \/ 26$/, `${run.width}: 첫 순간(표시줄: ${first.meta})`);
         assert.equal(first.covers, 1, `${run.width}: 무대에 표지 한 장`);
         if (run.cover === '표지 그림') {

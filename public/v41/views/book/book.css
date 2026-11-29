@@ -447,6 +447,11 @@ html[data-lt-theme=garden] .book-empty{color:var(--lt-ink)}
 #pbCloseBottom{margin-left:auto}
 #playAllBtn.playback-launch{width:auto;height:44px;min-height:44px;padding:8px 13px;white-space:nowrap}
 .playback-status{min-height:20px;margin:8px 2px 0;font-size:12px;line-height:1.5;color:#c8b6ab}
+/* #1695: 재생기 실패 때에만 다시 시도를 보이고, 건너뛴 수는 안내 줄로 남긴다. */
+.playback-controls #pbRetry[hidden],.playback-skip-count[hidden]{display:none}
+.playback-skip-count{margin:2px 2px 0;color:var(--gold);font:600 12px/1.5 var(--ui-sans)}
+html[data-lt-theme=garden] .playback-skip-count{color:var(--lt-primary,#a4516f)}
+@media(max-width:780px){.playback-skip-count{order:6}}
 html[data-lt-theme=garden] .playback{background:rgba(247,240,232,.86)}
 html[data-lt-theme=garden] .playback-card{border-color:rgba(119,91,82,.28);background:linear-gradient(160deg,#fffdf8,#f3e9dc);color:var(--lt-ink,#433a34);box-shadow:0 30px 80px rgba(75,51,42,.24)}
 html[data-lt-theme=garden] .playback-head .eyebrow{color:var(--lt-gold-deep,#b9905f)}

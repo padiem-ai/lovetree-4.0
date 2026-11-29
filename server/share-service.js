@@ -216,6 +216,16 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     if (!discoverRepo) return { discover: true };
     return discoverRepo.get({ productId, subjectId, treeId });
   }
+  // Public share and visit reads must use the same visibility decision.
+  async function publicShareRow(shareId) {
+    if (!SHARE_ID.test(shareId)) throw new ApiError(404, 'share_invalid', '공유 주소 형식이 올바르지 않아요.');
+    const row = await shareRepo.load({ productId, shareId });
+    if (!row) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
+    if (row.status !== 'active') throw new ApiError(410, 'share_revoked', '소유자가 이 공유를 취소했어요.');
+    if (await isHiddenShare(communityRepo, { ...row, productId }))
+      throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
+    return row;
+  }
   async function sharedTree(row) {
     if (await treeVisibility(row.subjectId, row.treeId) === 'private')
       throw new ApiError(403, 'share_private', '소유자가 이 트리를 비공개로 바꿨어요.');
@@ -296,11 +306,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       return shareSummary(row);
     },
     async read(shareId) {
-      if (!SHARE_ID.test(shareId)) throw new ApiError(404, 'share_invalid', '공유 주소 형식이 올바르지 않아요.');
-      const row = await shareRepo.load({ productId, shareId });
-      if (!row) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
-      if (row.status !== 'active') throw new ApiError(410, 'share_revoked', '소유자가 이 공유를 취소했어요.');
-      if (await isHiddenShare(communityRepo, { ...row, productId })) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
+      const row = await publicShareRow(shareId);
       const { tree, omittedPrivateMedia, aiTester } = await sharedTree(row);
       const shared = { share: publicShareSummary(row), tree, omittedPrivateMedia };
       // #611 3번: AI 명예회원 기록은 공개 읽기 결과에 'AI 명예회원' 배지 한 비트만 내린다.
@@ -309,11 +315,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       return shared;
     },
     async readVisit(shareId, visitor = {}) {
-      if (!SHARE_ID.test(shareId)) throw new ApiError(404, 'share_invalid', '공유 주소 형식이 올바르지 않아요.');
-      const row = await shareRepo.load({ productId, shareId });
-      if (!row) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
-      if (row.status !== 'active') throw new ApiError(410, 'share_revoked', '소유자가 이 공유를 취소했어요.');
-      if (await isHiddenShare(communityRepo, { ...row, productId })) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
+      const row = await publicShareRow(shareId);
       const { tree, omittedPrivateMedia, aiTester, stored } = await sharedTree(row);
       const shelf = [shelfItem(tree, row.shareId)];
       const shelfShareIds = new Map([[row.treeId, row.shareId]]);
@@ -321,7 +323,11 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
         const summaries = communityRepo?.listDiscoverableSummaries
           ? await communityRepo.listDiscoverableSummaries({ productId, viewerSubjectId: null, limit: 240 })
           : null;
-        const candidates = summaries
+        // An entry that is not in the discovery listing keeps a one-tree shelf.
+        const introduced = summaries
+          ? summaries.some(summary => summary.share?.subjectId === row.subjectId && summary.share?.treeId === row.treeId)
+          : Number(row.momentCount ?? 0) >= 3;
+        const candidates = !introduced ? [] : summaries
           ? summaries.map(summary => summary.share)
           : await shareRepo.list({ productId, subjectId: row.subjectId });
         const seen = new Set([row.treeId]);
@@ -336,7 +342,10 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
           : null;
         for (const candidate of ownCandidates) {
           if (shelf.length >= 24) break;
+          // The fallback list must obey the same eligibility as the community discovery list.
+          if (!summaries && Number(candidate.momentCount ?? 0) < 3) continue;
           if (!summaries && !(await treeDiscover(candidate.subjectId, candidate.treeId)).discover) continue;
+          if (!summaries && await isHiddenShare(communityRepo, { ...candidate, productId })) continue;
           if (privateIds ? privateIds.has(candidate.treeId) : await treeVisibility(candidate.subjectId, candidate.treeId) === 'private') continue;
           let projected;
           try { projected = projectSharedTree(stored.doc, candidate.treeId, candidate.shareId); }
