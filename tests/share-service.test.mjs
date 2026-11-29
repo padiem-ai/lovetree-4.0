@@ -212,7 +212,7 @@ test('owner changes remain live, another account cannot revoke, and successful r
  assert.equal((await request(handle,'GET','/api/public/shares/'+id)).body.tree.title,'바뀐 제목');
  const denied=await request(handle,'DELETE','/api/shares/'+id,null,'bob');assert.equal(denied.status,403);assert.equal(denied.body.error.code,'share_forbidden');
  const revoked=await request(handle,'DELETE','/api/shares/'+id,null,'alice');assert.equal(revoked.status,200);
- const after=await request(handle,'GET','/api/public/shares/'+id);assert.equal(after.status,404);assert.equal(after.body.error.code,'share_not_found');
+ const after=await request(handle,'GET','/api/public/shares/'+id);assert.equal(after.status,410);assert.equal(after.body.error.code,'share_revoked');
 });
 
 test('invalid, missing, deleted and account-isolated states stay distinct',async()=>{
@@ -264,10 +264,10 @@ test('방문 읽기는 허용 목록과 서재 범위를 지키고 ETag 재검�
  assert.equal(linkResponse.status,200);assert.deepEqual(linkResponse.body.shelf.map(item=>item.shareId),[shares[2].shareId],'링크 전용 입구는 자기 트리만 서재에 둔다');
  assert.deepEqual(linkResponse.body.visit.prefs.treeChipOrder,[shares[2].shareId]);
  const privateResponse=await request(handle,'GET','/api/public/visits/'+shares[3].shareId);
- assert.equal(privateResponse.status,404);assert.equal(privateResponse.body.error.code,'share_not_found');
+ assert.equal(privateResponse.status,403);assert.equal(privateResponse.body.error.code,'share_private');
  await shareRepo.revoke({productId:PRODUCT,subjectId:'alice',shareId:shares[0].shareId});
  const revoked=await request(handle,'GET','/api/public/visits/'+shares[0].shareId);
- assert.equal(revoked.status,404);assert.equal(revoked.body.error.code,'share_not_found');
+ assert.equal(revoked.status,410);assert.equal(revoked.body.error.code,'share_revoked');
 });
 
 // #986: 규칙이 바뀐 예전 문서처럼 저장소에 어긋난 트리(시작 순간이 둘)가 남아 있어도
@@ -501,25 +501,39 @@ test('#1443 anonymous public GET and non-public write permissions remain separat
  assert.equal(authCalls,1);
 });
 
-test('#1443 unavailable share states are 404 for both public read routes',async()=>{
+test('#1443 public read states agree for shares and visits: hidden 404, private 403, revoked 410, missing 404',async()=>{
  let isPrivate=false, hidden=false;
  const visibilityRepo={get:async()=>({visibility:isPrivate?'private':'public'})};
  const communityRepo={isHiddenShare:async()=>hidden};
  const {handle,shareRepo}=await setup(state,null,{visibilityRepo,communityRepo});
  const missing='z'.repeat(24);
  const read=(kind,share)=>request(handle,'GET','/api/public/'+kind+'/'+share);
+ const states={
+  hidden:{status:404,code:'share_not_found',message:'공유 주소를 찾을 수 없어요.'},
+  private:{status:403,code:'share_private',message:'소유자가 이 트리를 비공개로 바꿨어요.'},
+  revoked:{status:410,code:'share_revoked',message:'소유자가 이 공유를 취소했어요.'}
+ };
+ const seen=new Map();
  for(const kind of ['shares','visits']){
   const id=kind==='shares'?'h'.repeat(24):'j'.repeat(24);
   hidden=false;isPrivate=false;
   await shareRepo.create({productId:PRODUCT,subjectId:'alice',shareId:id,treeId:first.id,entryMomentId:first.moments[0].id,view:'book',momentCount:first.moments.length});
   assert.equal((await read(kind,id)).status,200);
-  const baseline=await read(kind,missing);
+  const absent=await read(kind,missing);
+  assert.equal(absent.status,404,kind+':missing');
+  assert.equal(absent.body.error.code,'share_not_found',kind+':missing');
+  if(seen.has('missing'))assert.deepEqual(absent.body.error,seen.get('missing'),kind+':missing');
+  else seen.set('missing',absent.body.error);
   for(const state of ['hidden','private','revoked']){
    hidden=state==='hidden';isPrivate=state==='private';
    if(state==='revoked')await shareRepo.revoke({productId:PRODUCT,subjectId:'alice',shareId:id});
    const actual=await read(kind,id);
-   assert.equal(actual.status,404,kind+':'+state);
-   assert.deepEqual(actual.body,baseline.body,kind+':'+state+' should not reveal state');
+   assert.equal(actual.status,states[state].status,kind+':'+state);
+   assert.equal(actual.body.error.code,states[state].code,kind+':'+state);
+   assert.equal(actual.body.error.message,states[state].message,kind+':'+state);
+   if(state==='hidden')assert.deepEqual(actual.body,absent.body,kind+':hidden matches missing');
+   if(seen.has(state))assert.deepEqual(actual.body.error,seen.get(state),kind+':'+state+' should match the other read route');
+   else seen.set(state,actual.body.error);
   }
  }
 });

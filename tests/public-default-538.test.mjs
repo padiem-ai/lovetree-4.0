@@ -233,8 +233,8 @@ test('비공개는 누구나 무료로 바꿀 수 있다 — 둘러보기·공�
   assert.equal(state.body.visibility, 'private', '바꾼 상태가 유지된다');
   assert.deepEqual((await h.browse()).items, [], '비공개 트리는 공개 목록에 나오지 않는다');
   const read = await h.request(h.shareHandle, 'GET', `/api/public/shares/${auto.shareId}`);
-  assert.equal(read.status, 404, '비공개 트리는 공유 링크로도 안 보인다');
-  assert.equal(read.body.error.code, 'share_not_found');
+  assert.equal(read.status, 403, '비공개 트리는 공유 링크로도 안 보인다');
+  assert.equal(read.body.error.code, 'share_private');
   // 남의 트리는 여전히 바꿀 수 없다 — 내 목록에 없는 것과 같다.
   const other = await h.request(h.shareHandle, 'PUT', `/api/trees/${tree.id}/visibility`, { visibility: 'private' }, 'bob');
   assert.equal(other.status, 404, '남의 트리 비공개 지정은 거절된다');
@@ -256,7 +256,7 @@ test('주인이 트리를 지우면 자동 공개도 즉시 내려간다', async
   assert.equal(shares[0].status, 'revoked', '자동 공개 행이 함께 내려간다');
   assert.deepEqual((await h.browse()).items, []);
   const read = await h.request(h.shareHandle, 'GET', `/api/public/shares/${auto.shareId}`);
-  assert.equal(read.status, 404, '공개 읽기도 즉시 막힌다');
+  assert.equal(read.status, 410, '공개 읽기도 즉시 막힌다');
 });
 
 test('주인이 지운 트리의 주인 만든 공유 행도 회수하고 소개 행도 지운다 — 유령 공유 행을 남기지 않는다', async () => {
@@ -295,7 +295,7 @@ test('주인이 지운 트리의 주인 만든 공유 행도 회수하고 소개
   assert.equal(browse.items.length, 1, '둘러보기에는 남은 트리만 나온다');
   assert.ok([keptAutoId, keptShareId].includes(browse.items[0].shareId), '남은 트리의 공유 행으로 나온다(지워진 트리의 행은 아니다)');
   const read = await h.request(h.shareHandle, 'GET', `/api/public/shares/${goneShareId}`);
-  assert.equal(read.status, 404, '지워진 트리의 공유는 공개 읽기에서도 막힌다');
+  assert.equal(read.status, 410, '지워진 트리의 공유는 공개 읽기에서도 막힌다');
 });
 
 test('moment_count는 저장 때마다 갱신된다 — 순간 추가·삭제·주인 만든 공유 행도 함께', async () => {
@@ -459,7 +459,7 @@ test('격리 트리가 섞인 문서를 저장하면 격리 트리는 자동 공
   assert.equal(quarantined.treeId, deviant.id);
 });
 
-test('#1046: 공유 취소 뒤 저장이 있어도 옛 자동 주소는 404로 남고, 직접 다시 공유만 새 주소를 연다', async () => {
+test('#1046: 공유 취소 뒤 저장이 있어도 옛 자동 주소는 410으로 남고, 직접 다시 공유만 새 주소를 연다', async () => {
   const h = await setup();
   const tree = treeWithMoments(3);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-revoke-1046' });
@@ -470,7 +470,7 @@ test('#1046: 공유 취소 뒤 저장이 있어도 옛 자동 주소는 404로 �
   assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${oldId}`)).status, 200);
 
   assert.equal((await h.shareService.revoke('alice', oldId)).status, 'revoked');
-  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${oldId}`)).status, 404, '취소 직후 차단');
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${oldId}`)).status, 410, '취소 직후 차단');
 
   // 아무 저장이나 한 번 — 저장 뒤 동기화가 같은 주소를 다시 켜지 않는다.
   const grown = addMoment(tree, { subject: '윤슬', title: '새 순간', note: '기록', emotion: '위로', date: '2026-11-02', url: '' }, tree.moments[0].id, CLOCK);
@@ -479,7 +479,7 @@ test('#1046: 공유 취소 뒤 저장이 있어도 옛 자동 주소는 404로 �
   const still = await h.shareRepo.load({ productId: PRODUCT, shareId: oldId });
   assert.equal(still.status, 'revoked', '저장 뒤에도 자동 행이 되살아나지 않는다');
   assert.ok(still.revokedAt, '주인이 내림 표식이 남는다');
-  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${oldId}`)).status, 404, '공개 읽기가 계속 404');
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${oldId}`)).status, 410, '공개 읽기가 계속 410');
 
   // 다시 공유는 공유 창에서 직접 켤 때만 — 새 주소로 열리고 옛 주소는 그대로 막힌다.
   const input = { treeId: grown.id, entryMomentId: grown.moments[0].id, view: 'book' };
@@ -488,7 +488,7 @@ test('#1046: 공유 취소 뒤 저장이 있어도 옛 자동 주소는 404로 �
   assert.equal(made.status, 201);
   assert.notEqual(made.body.share.id, oldId, '직접 공유는 새 주소를 만든다');
   assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${made.body.share.id}`)).status, 200, '새 주소는 열린다');
-  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${oldId}`)).status, 404, '옛 주소는 여전히 404');
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${oldId}`)).status, 410, '옛 주소는 여전히 410');
 });
 
 test('#1549 트리 소개 쓰기 경로: 미로그인 PUT 401, 잘못된 값 400', async () => {
