@@ -665,7 +665,8 @@ performance.mark('m2'); const elements=cards.map(c=>{const b=document.createElem
    activateCardHint();
    globalThis.LT41_viewPainted?.('home', visible =>
     visible('.center h1',shadow) && visible('.actions button',shadow) &&
-    visible('.center[data-lt-empty-owned], .card, .orbit-canvas',shadow));
+    (visible('.center[data-lt-empty-owned]',shadow) ||
+      ((layoutMode === 'ribbon' || spritesReady || elements.some(el => el.__orbitTf)) && visible('.card, .orbit-canvas',shadow))));
   });
  }
  // 그림이 늦어도 뼈대는 바로 보인다 — 첫 자리(firstFrameDone)가 준비되면 함께 공개한다.

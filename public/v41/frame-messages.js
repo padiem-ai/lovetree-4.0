@@ -112,18 +112,27 @@
   globalThis.LT41_isShellMessage = isShellMessage;
 
   // 전환마다 새 문서를 싣지만 설정·캐시 갱신은 같은 문서를 다시 그릴 수 있다.
-  const visible = (selector, root = document) => [...root.querySelectorAll(selector)].some(el =>
-    el.getBoundingClientRect().width > 0 && el.checkVisibility({opacityProperty:true, visibilityProperty:true}));
+  const visible = (selector, root = document) => [...root.querySelectorAll(selector)].some(el => {
+    if (!el.getBoundingClientRect().width) return false;
+    if (el.checkVisibility) return el.checkVisibility({opacityProperty:true, visibilityProperty:true});
+    for (let node = el; node; node = node.parentElement || node.getRootNode().host) {
+      const style = getComputedStyle(node);
+      if (style.visibility !== 'visible' || Number(style.opacity) === 0) return false;
+    }
+    return true;
+  });
   let sent = false, pending = false, probe;
   globalThis.LT41_viewPainted = (view, painted = () => true) => {
-    if (sent || !globalThis.frameElement?.lt41ReadyTicket) return;
+    const claim = globalThis.frameElement?.lt41ReadyTicket;
+    if (sent || !claim) return;
     probe = painted;
     if (pending) return;
     pending = true;
     const documentId = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
     const check = () => {
+      if (frameElement?.lt41ReadyTicket !== claim) { pending = false; return; }
       if (!probe(visible)) { requestAnimationFrame(check); return; }
-      const ticket = frameElement?.lt41ReadyTicket?.(document, documentId, view);
+      const ticket = claim(document, documentId, view);
       if (!ticket) { pending = false; return; }
       sent = true;
       parent.postMessage({type: messages.viewReady.name, documentId, ...ticket}, location.origin);

@@ -64,7 +64,7 @@ export function shellViewReady(view, current) {
   let scheduled = false, latestPaint;
   return (paint = () => true) => {
     latestPaint = paint;
-    if (scheduled || !current() || !paint()) return;
+    if (scheduled || !globalThis.requestAnimationFrame || !current() || !paint()) return;
     scheduled = true;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       if (!current() || !latestPaint()) { scheduled = false; return; }

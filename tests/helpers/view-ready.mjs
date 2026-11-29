@@ -27,7 +27,7 @@ function observe() {
       case 'shelf': return q('#shelfRail .book-card') && q('#resumeStrip');
       case 'tree': return q('.ts-card[data-kind="moment"]') && !!w.__LT_TREE_VIEW__?.state.layout &&
         (!new URL(d.URL).searchParams.has('open') || q('#treeDetail[open]'));
-      case 'book': return q('.moment') && !!w.LTDEMO?.get() &&
+      case 'book': return (d.querySelector('#archivePanel.open') ? q('#archiveList .archive-item') : q('.moment[data-moment="'+CSS.escape(w.LTDEMO?.get() || '')+'"]')) &&
         (!w.LTDEMO.visitReadOnly || (w.LTDEMO.readOnly && w.LTDEMO.source === 'share'));
       case 'board': return q('#cardLayer .card[data-id]') &&
         (!new URL(d.URL).searchParams.has('open') || q('#detail.open'));
@@ -54,10 +54,12 @@ function observe() {
   }
   // postMessage는 비동기다. 수신할 때 프레임이 이미 다른 문서여도 발신 문서의 그림을 검사한다.
   const claims=new WeakMap();
+  let targetFrame;
   Object.defineProperty(HTMLIFrameElement.prototype,'lt41ReadyTicket',{
     configurable:true,
     get() { return claims.get(this); },
     set(claim) {
+      targetFrame=this;
       claims.set(this,(doc,id,view)=>{
         const ticket=claim(doc,id,view);
         if(ticket) atSend.set(id,{doc,paint:painted(doc.defaultView,view)});
@@ -87,11 +89,11 @@ function observe() {
     if(screen==='explore')return !!document.querySelector('#community-panel[open]') && records.some(r=>r.screen===screen);
     const frame = document.querySelector('#view:not([hidden])');
     const id = frame && docs.get(frame.contentDocument)?.id;
-    return !document.querySelector('#community-panel[open]') && records.some(r=>r.screen===screen && r.documentId===id);
+    return frame===targetFrame && !document.querySelector('#community-panel[open]') && records.some(r=>r.screen===screen && r.documentId===id);
   }};
 }
 
-async function mock(context, base, waitWorkspace) {
+async function mock(context, base, waitWorkspace, publicGate) {
   const state = {version:1,trees:[tree],prefs:{displayName:'준비 시험'}};
   await context.addInitScript(observe);
   await context.addInitScript(()=>localStorage.setItem('lt41.tips.firstTree','1'));
@@ -104,6 +106,10 @@ async function mock(context, base, waitWorkspace) {
       return reply({revision:2,state,subject:'ready-test',writeSubjectBound:true,savedAt:stamp});
     }
     if (pathname==='/api/account') return reply({ok:true,subject:'ready-test'});
+    if (pathname==='/api/public/visits/'+shareId || pathname==='/api/community/shares') {
+      publicGate.requested();
+      await publicGate.wait;
+    }
     if (pathname==='/api/public/visits/'+shareId) return reply({ok:true,visit:{shareId,view:'book',entryMomentId:tree.moments[0].id,momentCount:2,prefs:{}},tree:visitTree,shelf:[],stats:{}});
     if (pathname==='/api/community/shares') return reply({ok:true,items:[{shareId,title:'공개 트리',subject:'시험',createdAt:stamp,stats:{}}],totalVisible:1});
     if (pathname.startsWith('/api/')) return reply({ok:true,items:[],shares:[]});
@@ -111,8 +117,15 @@ async function mock(context, base, waitWorkspace) {
   });
   return state;
 }
-async function check(page, screen) {
-  await page.waitForFunction(s=>window.readySample?.shown(s), screen, {timeout:12000});
+async function check(page, screen, exploreAfter = 0) {
+  try {
+    await page.waitForFunction(({screen, exploreAfter})=>window.readySample?.shown(screen) &&
+      (screen!=='explore' || readySample.records.filter(r=>r.screen===screen).length>exploreAfter), {screen,exploreAfter}, {timeout:12000});
+  } catch (cause) {
+    const state=await page.evaluate(()=>({hash:location.hash, records:readySample.records, raw:readySample.raw,
+      frames:[...document.querySelectorAll('#view,#view-next')].map(f=>[f.id,f.hidden,f.contentDocument?.URL])}));
+    throw new Error(screen+' 준비 대기 '+JSON.stringify(state),{cause});
+  }
   const {raw,records} = await page.evaluate(()=>({raw:readySample.raw,records:readySample.records}));
   for (const m of raw) assert.ok(m.paint && m.same && m.count===1, '문서의 첫 그림 및 단일 발신 '+JSON.stringify(m));
   for (const m of records) {
@@ -133,7 +146,12 @@ export async function verifyViewReady(chromium,t) {
       const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'});
       let release;
       const gate=new Promise(resolve=>{release=resolve});
-      const state=await mock(context,base,gate);
+      let openPublic, publicRequested;
+      const publicRequest=new Promise(resolve=>{publicRequested=resolve});
+      const publicResponse=new Promise(resolve=>{openPublic=resolve});
+      const publicScreen=screen==='visit' || screen==='explore';
+      if(!publicScreen) openPublic();
+      const state=await mock(context,base,gate,{requested:publicRequested,wait:publicResponse});
       try {
         const page=await context.newPage();
         // 실제 계정 저장본을 먼저 주고 서버 응답은 첫 그림을 측정한 뒤 푼다.
@@ -143,18 +161,37 @@ export async function verifyViewReady(chromium,t) {
         },{...state,prefs:{displayName:'저장본'}});
         await page.goto(base+'/v41/?account=1'+hash(screen),{waitUntil:'domcontentloaded'});
         // 둘러보기·방문은 별도 공개 API로 들어간다. 소유자의 저장본을 그리지 않는다.
-        if(screen==='home') {
+        if(publicScreen) {
+          release();
+          await Promise.race([publicRequest,page.waitForTimeout(10000).then(()=>{throw Error('공개 응답 요청 없음')})]);
+          assert.equal(await page.evaluate(s=>readySample.records.some(r=>r.screen===s),screen),false);
+          openPublic();
+        } else if(screen==='home') {
           await page.waitForFunction(()=>document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.shadowRoot?.querySelector('.center'));
-        } else if(!['visit','explore'].includes(screen)) await check(page,screen);
+        } else {
+          await check(page,screen);
+          assert.equal(await page.evaluate(()=>window.LT41.prefs.displayName),'저장본');
+        }
         release();
         if(!['visit','explore'].includes(screen)) await page.waitForFunction(()=>window.LT41?.prefs?.displayName==='준비 시험');
-        await check(page,screen);
+        const entered=await check(page,screen);
+        const first=entered.filter(r=>r.screen===screen).at(-1);
+        if (publicScreen) {
+          await page.evaluate(s=>{
+            if(s==='explore') document.querySelector('#community-sort').dispatchEvent(new Event('change'));
+            else document.querySelector('#view').contentWindow.postMessage({type:'lt41-title-display',value:'both'},location.origin);
+          },screen);
+          await page.waitForFunction(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))));
+          assert.equal((await check(page,screen)).filter(r=>r.screen===screen).at(-1).documentId,first.documentId);
+        }
 
+        const priorExplore=entered.filter(r=>r.screen==='explore').length;
         const away=screen==='shelf'?'tree':'shelf';
         await go(page,away);
         await check(page,away);
         await page.evaluate(()=>history.back());
-        await check(page,screen);
+        const restored=await check(page,screen,priorExplore);
+        const restoredExplore=restored.filter(r=>r.screen==='explore').length;
 
         // 중간 문서 응답을 붙잡은 동안 목적 화면으로 다시 전환한다.
         const transient=screen==='board'?'tree':'board';
@@ -168,10 +205,18 @@ export async function verifyViewReady(chromium,t) {
           await Promise.race([intercepted,page.waitForTimeout(8000).then(()=>{throw Error('중간 문서 요청 없음')})]);
           await go(page,screen);
         } finally {unlock();}
-        await check(page,screen);
+        await check(page,screen,restoredExplore);
         await page.waitForTimeout(650);
-        await check(page,screen);
-      } finally {release();await context.close();}
+        await check(page,screen,restoredExplore);
+      } finally {openPublic();release();await context.close();}
+
+      const fresh=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block'});
+      try {
+        await mock(fresh,base,Promise.resolve(),{requested:()=>{},wait:Promise.resolve()});
+        const direct=await fresh.newPage();
+        await direct.goto(base+'/v41/?account=1'+hash(screen),{waitUntil:'domcontentloaded'});
+        await check(direct,screen);
+      } finally {await fresh.close();}
     });
   } finally {await browser.close();server.close();}
 }
