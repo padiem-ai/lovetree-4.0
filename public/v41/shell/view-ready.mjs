@@ -1,4 +1,5 @@
 import {MSG} from '../frame-messages.mjs';
+import {sameScreenUrl} from './navigation.mjs';
 
 // 프레임 이름은 교대 때 바뀌므로 전환 대상은 DOM 요소와 문서로 식별한다.
 let sequence = 0;
@@ -20,7 +21,7 @@ function isCurrentTicket(frame, ticket) {
 function claimDocument(frame, ticket, doc) {
   if (!doc || !isCurrentTicket(frame, ticket) || doc !== frame.contentDocument || doc === ticket.previous?.deref()) return false;
   if (ticket.doc?.deref() === doc) return true;
-  if (doc.URL !== ticket.url) return false;
+  if (!sameScreenUrl(doc.URL, ticket.url)) return false;
   if (ticket.doc) {
     ticket.transitionToken = ++sequence;
     ticket.documentId = undefined;
