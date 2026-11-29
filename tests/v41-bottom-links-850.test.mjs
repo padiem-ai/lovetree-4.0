@@ -44,9 +44,11 @@ function measure(shellPage, file, selector) {
     const linksVisible = ls.display !== 'none' && ls.visibility !== 'hidden' && lr.width > 0 && lr.height > 0;
     const target = frame?.contentDocument?.querySelector(selector);
     if (!target) return { file, linksVisible, found: false, overlap: false };
-    const fr = frame.getBoundingClientRect();
+    const fr = frame.getBoundingClientRect(), fs = frame.ownerDocument.defaultView.getComputedStyle(frame);
+    const offsetX = fr.left + parseFloat(fs.borderLeftWidth) + parseFloat(fs.paddingLeft);
+    const offsetY = fr.top + parseFloat(fs.borderTopWidth) + parseFloat(fs.paddingTop);
     const r = target.getBoundingClientRect();
-    const a = { left: fr.left + r.left, top: fr.top + r.top, right: fr.left + r.right, bottom: fr.top + r.bottom };
+    const a = { left: offsetX + r.left, top: offsetY + r.top, right: offsetX + r.right, bottom: offsetY + r.bottom };
     const b = { left: lr.left, top: lr.top, right: lr.right, bottom: lr.bottom };
     const overlap = linksVisible && !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
     return { file, linksVisible, found: true, target: { x: Math.round(a.left), y: Math.round(a.top), w: Math.round(a.right - a.left), h: Math.round(a.bottom - a.top) }, links: { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.right - b.left), h: Math.round(b.bottom - b.top) }, overlap };
@@ -90,7 +92,7 @@ test('#850 하단 링크와 지도·그래프 하단 요소 겹침 0(1440·390)'
 
 // #1488 1번(CTO 결정 #1452): 바닥 링크(새 소식·의견 보내기·개인정보 처리방침·이용약관)는 안쪽 다섯 화면(서재·트리·보드·책·지도)에서
 // 빼고, 계정 메뉴(로그인)와 휴대폰 메뉴(☰)에 같은 네 항목을 둔다. 첫 화면·공개 감상에는 남긴다.
-// 공개 감상에서는 링크 줄이 화면 내용과 겹치지 않고(겹침 0), 화면 틀이 링크 줄(44px) 위에서 끝난다.
+// 공개 감상에서는 링크 줄이 화면 내용과 겹치지 않고(겹침 0), 화면 틀은 화면 끝까지 이어진다.
 const LINK_NAMES = ['새 소식', '의견 보내기', '개인정보 처리방침', '이용약관'];
 test('#1488 바닥 링크: 안쪽 다섯 화면에서 빠지고 계정 메뉴·휴대폰 메뉴에 네 항목, 첫 화면·공개 감상은 남고 겹침 0', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 420000 }, async () => {
   const { openShellState, BOX_FN, FRAME_ITEMS_FN, overlapArea, INNER_SCREENS } = await import('./helpers/shell-states.mjs');
@@ -171,8 +173,8 @@ test('#1488 바닥 링크: 안쪽 다섯 화면에서 빠지고 계정 메뉴·�
         rows.push({ case: 'public', screen, width, links, frame, first, bottom });
         assert.deepEqual(first, [], `공개 감상 ${screen} ${width}: 바닥 링크와 화면 내용 겹침 0`);
         assert.deepEqual(bottom, [], `공개 감상 ${screen} ${width}: 맨 아래까지 굴려도 겹침 0`);
-        assert.ok(frame.b <= links.y + 0.5, `공개 감상 ${screen} ${width}: 화면 틀(아래 ${frame.b})이 링크 줄(위 ${links.y}) 위에서 끝난다`);
-        assert.ok(frame.b >= links.y - 2, `공개 감상 ${screen} ${width}: 화면 틀이 링크 줄 바로 위까지 내려온다(아래 ${frame.b}, 링크 위 ${links.y}) — 화면이 줄어 빈 자리가 생기지 않는다`);
+        assert.equal(frame.b, height, `공개 감상 ${screen} ${width}: 화면 틀이 화면 끝까지 이어진다(아래 ${frame.b})`);
+        assert.ok(links.y >= frame.b - 54, `공개 감상 ${screen} ${width}: 링크 줄이 stage 아래 54px 안전 여백에 있다(링크 위 ${links.y})`);
         assert.ok(links.h >= 44, '링크 줄 높이 44px 이상(' + links.h + ')');
       } finally { await ctx.close(); }
     }
@@ -180,6 +182,164 @@ test('#1488 바닥 링크: 안쪽 다섯 화면에서 빠지고 계정 메뉴·�
     console.log('#1488 바닥 링크', JSON.stringify(rows));
     await browser.close();
     await new Promise((ok) => server.close(ok));
+  }
+});
+
+test('#1365 첫 화면·공유 방문자 32조건: stage는 머리줄 아래 화면 끝까지, iframe 안전 여백·링크 44px·겹침 0', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 420000 }, async () => {
+  const { openShellState, FRAME_ITEMS_FN, overlapArea } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const rows = [];
+  try {
+    for (const [width, height] of [[390, 844], [844, 390], [1440, 900], [2560, 1440]]) for (const theme of ['night', 'garden']) for (const screen of ['home', 'book', 'board', 'map']) {
+      const kind = screen === 'home' ? 'guest' : 'share';
+      const { ctx, page, errors } = await openShellState(browser, origin, { kind, screen, width, height, theme });
+      try {
+        const m = await page.evaluate(() => {
+          const rect = e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
+          const header = document.querySelector('.app-header'), stage = document.getElementById('stage');
+          const links = document.querySelector('.home-links'), ls = links && getComputedStyle(links), lr = links?.getBoundingClientRect();
+          const visible = !!links && ls.display !== 'none' && ls.visibility !== 'hidden' && lr.width > 0 && lr.height > 0;
+          const items = visible ? [...links.children].filter(e => e.getClientRects().length && getComputedStyle(e).display !== 'none').map(e => {
+            const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return { text: e.textContent.trim(), h: r.height, pointer: getComputedStyle(e).pointerEvents, hit: !!hit && (hit === e || e.contains(hit)) };
+          }) : [];
+          const caption = document.getElementById('lt-visitor-caption'), cr = caption?.getBoundingClientRect();
+          const fs = frame && getComputedStyle(frame), root = getComputedStyle(document.documentElement);
+          const stageStyle = getComputedStyle(stage), linkStyle = items.length ? getComputedStyle(links.children[0]) : null;
+          const lum = color => (color.match(/[\d.]+/g) || []).slice(0, 3).map(Number).map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((n, v, i) => n + v * [.2126, .7152, .0722][i], 0);
+          const contrast = linkStyle ? (Math.max(lum(linkStyle.color), lum(stageStyle.backgroundColor)) + .05) / (Math.min(lum(linkStyle.color), lum(stageStyle.backgroundColor)) + .05) : null;
+          return {
+            header: rect(header), stage: rect(stage), frame: rect(frame), caption: caption ? { hidden: caption.hidden, y: cr.y, h: cr.height, position: getComputedStyle(caption).position, pointer: getComputedStyle(caption).pointerEvents } : null,
+            links: visible ? { ...rect(links), pointer: ls.pointerEvents, items } : null,
+            padding: fs ? [fs.paddingTop, fs.paddingRight, fs.paddingBottom, fs.paddingLeft] : null,
+            safe: [root.getPropertyValue('--lt-safe-top').trim(), root.getPropertyValue('--lt-safe-bottom').trim()], contrast
+          };
+        });
+        const expectedTop = screen === 'home' ? 0 : 23;
+        const expectedBottom = screen === 'home'
+          ? ((width <= 650 && height >= 521) || (width <= 900 && height <= 520)) && m.links ? 54 : 0
+          : ((width > 520 && ['book', 'board', 'map'].includes(screen)) || (width <= 520 && screen === 'board')) ? 54 : 0;
+        assert.deepEqual(errors, [], `${screen}/${width}/${theme} 화면 오류`);
+        assert.equal(m.header.x, 0); assert.equal(m.header.y, 0); assert.equal(m.header.r, width);
+        assert.equal(m.stage.x, 0); assert.ok(Math.abs(m.stage.y - m.header.b) <= .5, `${screen}/${width}/${theme} stage y`);
+        assert.equal(m.stage.r, width); assert.equal(m.stage.b, height);
+        assert.deepEqual({ x: m.frame.x, y: m.frame.y, r: m.frame.r, b: m.frame.b }, { x: m.stage.x, y: m.stage.y, r: m.stage.r, b: m.stage.b }, `${screen}/${width}/${theme} iframe`);
+        assert.deepEqual(m.safe, [`${expectedTop}px`, `${expectedBottom}px`], `${screen}/${width}/${theme} 안전 여백`);
+        assert.deepEqual(m.padding, [`${expectedTop}px`, '0px', `${expectedBottom}px`, '0px'], `${screen}/${width}/${theme} iframe padding`);
+        if (screen !== 'home') {
+          assert.equal(m.caption.hidden, false); assert.equal(m.caption.position, 'fixed'); assert.equal(m.caption.pointer, 'none');
+          assert.ok(Math.abs(m.caption.y - m.stage.y) <= .5); assert.equal(m.caption.h, 23);
+        }
+        if (m.links) {
+          assert.equal(m.links.pointer, 'none'); assert.ok(m.links.h >= 44);
+          assert.ok(m.links.items.length > 0 && m.links.items.every(item => item.h >= 44 && item.pointer === 'auto' && item.hit), `${screen}/${width}/${theme} 링크 누름 영역·hit-test`);
+          assert.ok(m.contrast >= 4.5, `${screen}/${width}/${theme} 링크 대비 ${m.contrast}`);
+          const overlaps = (await page.evaluate(FRAME_ITEMS_FN)).filter(item => overlapArea(item, m.links) > 0).map(item => item.t || item.tag);
+          assert.deepEqual(overlaps, [], `${screen}/${width}/${theme} 링크와 내용 겹침`);
+        }
+        rows.push({ screen, width, height, theme, header: m.header.h, stage: m.stage.h, frame: m.frame.h, safeTop: expectedTop, safeBottom: expectedBottom, links: m.links?.y ?? null, overlap: 0 });
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    console.log('#1365 안전 여백', JSON.stringify(rows));
+    await browser.close(); await new Promise(ok => server.close(ok));
+  }
+});
+
+test('#1365 아래 링크 줄: 빈 간격은 화면 조작으로 통과하고 링크 위 끌기는 클릭을 만들지 않는다', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 240000 }, async () => {
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const rows = [];
+  try {
+    for (const [width, height, screen] of [[390, 844, 'board'], [1440, 900, 'board'], [1440, 900, 'map']]) {
+      const { ctx, page } = await openShellState(browser, origin, { kind: 'share', screen, width, height, theme: 'night' });
+      try {
+        if (screen === 'board') {
+          await page.evaluate(() => {
+            const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
+            const doc = frame?.contentDocument;
+            if (doc?.getElementById('detail')?.classList.contains('open')) doc.getElementById('detailClose')?.click();
+          });
+          await page.waitForFunction(() => {
+            const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
+            return !frame?.contentDocument?.getElementById('detail')?.classList.contains('open') && !document.body.classList.contains('lt-sheet-open');
+          }, null, { timeout: 5000 });
+        }
+        const points = await page.evaluate((screen) => {
+          const links = document.querySelector('.home-links'), items = [...links.children].filter(e => e.getClientRects().length && getComputedStyle(e).display !== 'none');
+          const a = items[0].getBoundingClientRect(), b = items[1].getBoundingClientRect();
+          const gap = { x: (a.right + b.left) / 2, y: a.y + a.height / 2 };
+          const first = { x: a.x + a.width / 2, y: a.y + a.height / 2 };
+          const hit = document.elementFromPoint(gap.x, gap.y);
+          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
+          const readView = () => screen === 'map' ? JSON.stringify(frame.contentWindow.__lt.dots()[0]) : frame.contentDocument.getElementById('world').style.transform + '|' + frame.contentDocument.getElementById('viewport').scrollTop;
+          window.__linkClicks = 0; window.__framePointerDowns = 0;
+          frame.contentWindow.addEventListener('pointerdown', () => window.__framePointerDowns++);
+          for (const item of items) item.addEventListener('click', () => window.__linkClicks++);
+          return { gap, first, gapTag: hit?.tagName, gapLink: !!hit?.closest?.('.home-links'), before: readView() };
+        }, screen);
+        assert.equal(points.gapLink, false, `${screen}/${width} 링크 줄 빈 간격이 링크를 받지 않는다`);
+        const readView = () => page.evaluate(screen => {
+          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
+          return screen === 'map' ? JSON.stringify(frame.contentWindow.__lt.dots()[0]) : frame.contentDocument.getElementById('world').style.transform + '|' + frame.contentDocument.getElementById('viewport').scrollTop;
+        }, screen);
+        await page.evaluate(({ x, y }) => {
+          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
+          const send = (type, cx, cy, buttons) => frame.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 77, pointerType: 'mouse', isPrimary: true, clientX: cx, clientY: cy, button: 0, buttons }));
+          send('pointerdown', x, y, 1); send('pointermove', x + 24, y - 18, 1); send('pointerup', x + 24, y - 18, 0);
+        }, points.gap);
+        if (screen !== 'board' || width !== 390) await page.waitForFunction(({ screen, previous }) => {
+          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
+          const now = screen === 'map' ? JSON.stringify(frame.contentWindow.__lt.dots()[0]) : frame.contentDocument.getElementById('world').style.transform + '|' + frame.contentDocument.getElementById('viewport').scrollTop;
+          return now !== previous;
+        }, { screen, previous: points.before }, { timeout: 3000 });
+        const afterDrag = await readView();
+        if (screen === 'board' && width === 390) assert.ok(await page.evaluate(() => window.__framePointerDowns > 0), '좁은 보드 링크 줄 끌기 이벤트가 화면 문서로 전달된다');
+        else assert.notEqual(afterDrag, points.before, `${screen}/${width} 링크 줄 빈 간격의 끌기가 화면 조작으로 전달된다`);
+        await page.mouse.move(points.first.x, points.first.y); await page.mouse.down(); await page.mouse.move(points.first.x + 28, points.first.y - 20, { steps: 5 }); await page.mouse.up();
+        assert.equal(await page.evaluate(() => window.__linkClicks), 0, `${screen}/${width} 링크 끌기가 클릭을 만들지 않는다`);
+        await page.reload({ waitUntil: 'load' });
+        if (screen === 'board') {
+          await page.evaluate(() => {
+            const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
+            const doc = frame?.contentDocument;
+            if (doc?.getElementById('detail')?.classList.contains('open')) doc.getElementById('detailClose')?.click();
+          });
+          await page.waitForFunction(() => !document.body.classList.contains('lt-sheet-open'), null, { timeout: 5000 });
+        }
+        await page.waitForFunction(screen => {
+          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
+          return screen === 'map' ? !!frame?.contentWindow?.__lt?.dots?.().length : !!frame?.contentDocument?.getElementById('world');
+        }, screen, { timeout: 10000 });
+        const wheelPoints = await page.evaluate(screen => {
+          const links = document.querySelector('.home-links'), items = [...links.children].filter(e => e.getClientRects().length && getComputedStyle(e).display !== 'none');
+          const a = items[0].getBoundingClientRect(), b = items[1].getBoundingClientRect(), gap = { x: (a.right + b.left) / 2, y: a.y + a.height / 2 };
+          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
+          const before = screen === 'map' ? JSON.stringify(frame.contentWindow.__lt.dots()[0]) : frame.contentDocument.getElementById('world').style.transform + '|' + frame.contentDocument.getElementById('viewport').scrollTop;
+          return { gap, before };
+        }, screen);
+        await page.evaluate(({ x, y }) => {
+          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
+          frame.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: x, clientY: y, deltaY: 120 }));
+        }, wheelPoints.gap);
+        await page.waitForFunction(({ screen, previous }) => {
+          const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
+          const now = screen === 'map' ? JSON.stringify(frame.contentWindow.__lt.dots()[0]) : frame.contentDocument.getElementById('world').style.transform + '|' + frame.contentDocument.getElementById('viewport').scrollTop;
+          return now !== previous;
+        }, { screen, previous: wheelPoints.before }, { timeout: 3000 });
+        const afterWheel = await readView();
+        assert.notEqual(afterWheel, wheelPoints.before, `${screen}/${width} 링크 줄 빈 간격의 휠이 화면 확대로 전달된다`);
+        rows.push({ screen, width, ...points, afterDrag, afterWheel });
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    console.log('#1365 링크 포인터', JSON.stringify(rows));
+    await browser.close(); await new Promise(ok => server.close(ok));
   }
 });
 

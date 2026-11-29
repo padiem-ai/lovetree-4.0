@@ -1,4 +1,6 @@
 :root{font-family:Pretendard,"Noto Sans KR",system-ui,sans-serif;color:var(--lt-pearl);background:var(--lt-stage);color-scheme:dark;--line:var(--lt-line);--muted:var(--lt-muted);--rose:var(--lt-rose)}*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;overflow:hidden}button,a,select,input{font:inherit}button,a{-webkit-tap-highlight-color:transparent}button{cursor:pointer}button,a,select{touch-action:manipulation}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--lt-gold);outline-offset:3px}button:disabled{opacity:.45;cursor:default}button{color:inherit}a{color:inherit;text-decoration:none}.skip{position:fixed;left:16px;top:-80px;z-index:50;background:#fff;color:#211723;padding:12px;display:inline-flex;align-items:center;min-height:44px}.skip:focus{top:8px}.app-header{flex:0 0 auto;min-height:92px;display:flex;align-items:center;gap:20px;padding:24px 28px;border-bottom:1px solid var(--line);background:var(--lt-stage);z-index:5}.brand{display:flex;align-items:center;gap:9px;flex-shrink:0;min-height:44px;color:var(--lt-pearl);opacity:.92}.brand>span{font-weight:700;font-size:12px;letter-spacing:.22em;white-space:nowrap}.brand small{font-size:12px;font-weight:600;letter-spacing:.12em;color:var(--lt-gold);margin-left:8px}nav{display:flex;align-items:center;gap:4px;flex:1;min-width:0}nav button{background:none;border:0;border-radius:var(--lt-r-pill);min-height:44px;padding:0 15px;color:var(--lt-muted);font-size:14px;white-space:nowrap}nav button:hover{background:#ffffff09;color:#fff}nav button[aria-current=true]{color:var(--lt-role-accent-ink);background:transparent;box-shadow:none}.header-actions{display:flex;align-items:center;gap:12px;flex-shrink:0}.header-actions > button,.account-slot > button,.account-slot > .login{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 15px;font-size:14px;letter-spacing:.06em;white-space:nowrap;color:#ece7f1;background:rgba(9,8,14,.62);border:1px solid rgba(255,255,255,.22);border-radius:var(--lt-r-pill);backdrop-filter:blur(8px)}.header-actions .source{color:#ece7f1}#connection-count{color:var(--rose)}.login{border:1px solid rgba(255,255,255,.22)}.header-actions > button:hover,.account-slot > button:hover,.account-slot > .login:hover{border-color:rgba(255,255,255,.44);background:rgba(255,255,255,.09)}#stage{position:relative;flex:1;min-height:0;outline:none;background:var(--lt-stage)}/* 2026-11-08 #211: 새 화면을 뒤에서 다 그린 뒤 앞으로 올린다. 두 장을 겹쳐 두어 빈 바탕 프레임이 없다. */iframe{display:block;width:100%;height:100%;border:0;background:var(--lt-stage)}#stage>iframe{position:absolute;inset:0;width:100%;height:100%}#stage>#view{z-index:2}#stage>#view-next{z-index:1}#empty{height:100%;background:radial-gradient(ellipse at 50% 20%,var(--lt-stage-2),var(--lt-stage) 65%);align-content:center;text-align:center;padding:24px}#empty[hidden],iframe[hidden]{display:none}.empty-mark{display:block;font-size:60px;color:var(--lt-gold);font-weight:200}h1{font-size:clamp(24px,4vw,38px);font-weight:500;letter-spacing:-.05em}#empty p{color:var(--muted);line-height:1.8}#empty button{margin:6px;min-height:46px;padding:10px 20px;border-radius:var(--lt-r-pill);border:1px solid rgba(255,255,255,.16);background:rgba(8,8,12,.3)}#empty button.primary,.primary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border:0;border-radius:var(--lt-r-pill);padding:10px 16px;background:var(--lt-primary);color:var(--lt-primary-ink)}dialog{position:fixed;inset:0 0 0 auto;margin:0;width:420px;max-width:100%;height:100dvh;max-height:100dvh;border:0;border-left:1px solid var(--line);padding:28px 24px;background:var(--lt-glass-strong);backdrop-filter:blur(24px);color:var(--lt-pearl);box-shadow:-16px 0 80px #0007;overflow:auto}dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(3px)}
+:root{--lt-safe-top:0px;--lt-safe-bottom:0px;--lt-stage-top:65px}
+#stage>iframe{padding-top:var(--lt-safe-top,0px);padding-bottom:var(--lt-safe-bottom,0px)}
 /* 2026-11-11 #380 4: 오른쪽 패널을 두 모양으로 띄운다 — data-lt-panel="full"(맨 위 메뉴 아래 내용 자리를 모두 차지)·"center"(화면 가운데 작은 창). 컴퓨터와 모바일이 같은 모양이다. --lt-panel-top은 dialogs.mjs가 열릴 때 맨 위 메뉴 높이로 정한다. 이번 틀을 쓰는 패널은 순간 정리(full)·트리 관리(center)이고, 나머지 패널은 다음 단계에서 옮긴다. */
 dialog[data-lt-panel=full]{inset:var(--lt-panel-top,66px) 0 0 0;width:auto;max-width:none;height:calc(100dvh - var(--lt-panel-top,66px));max-height:calc(100dvh - var(--lt-panel-top,66px));border-left:0;box-shadow:none}
 dialog[data-lt-panel=center]{inset:0;margin:auto;width:min(460px,calc(100vw - 32px));max-width:calc(100vw - 32px);height:fit-content;max-height:calc(100dvh - 88px);border:1px solid var(--line);border-radius:var(--lt-r-card);box-shadow:0 18px 60px #0009}
@@ -736,11 +738,8 @@ nav .tree-frame{scroll-snap-align:center}
    화면 iframe(#stage>#view z2) 위 층(z-index:24)이라 누름도 링크 자신이 받지만, 글자가 옅은 회색
    75% 라 카드가 지나가면 묻혀 보였다 — 75% 를 거두고 각 테마의 진한 글자색 + 무대색 후광으로
    글자만 또렷하게 살린다(배경은 없다). */
-.home-links{position:fixed;left:14px;bottom:max(10px,env(safe-area-inset-bottom));z-index:24;display:flex;gap:2px;align-items:center}
-/* #1284: 첫 화면 링크는 숫자판을 덮지 않고 화면 흐름에 참여한다. */
-@media(max-width:650px), (max-width:900px) and (max-height:520px){body.home-screen .home-links{position:relative;left:auto;bottom:auto;flex:0 0 auto;align-self:center;margin:0 auto max(10px,env(safe-area-inset-bottom));z-index:3}}
-/* 안쪽 문서가 스크롤을 맡은 뒤에도 카드 아래 단추와 바닥 링크의 겹침 0을 유지한다. */
-@media(max-width:650px){body.home-screen .home-links{top:3px}}
+.home-links{position:fixed;left:14px;bottom:max(10px,env(safe-area-inset-bottom));z-index:24;display:flex;gap:2px;align-items:center;pointer-events:none}
+.home-links>.feedback-link{pointer-events:auto;border-radius:999px;background:color-mix(in srgb,var(--lt-stage) 82%,transparent)}
 .home-links .feedback-link{opacity:1;color:var(--lt-pearl);text-shadow:0 1px 1px var(--lt-stage),0 -1px 1px var(--lt-stage),1px 0 1px var(--lt-stage),-1px 0 1px var(--lt-stage),0 0 4px var(--lt-stage),0 0 8px var(--lt-stage),0 0 14px var(--lt-stage),0 0 20px var(--lt-stage)}
 /* 개인정보 처리방침·이용약관 링크(2026-11-16): 같은 줄의 작은 링크와 같은 글자·색. 줄이 좁으면
    두 개로 나누어 넘치지 않게 한다(가로 넘침 0 — 390 실측). 누름 영역은 44px 이상. */
@@ -786,10 +785,6 @@ body:not(.share-visitor):is([data-fab-lift=shelf],[data-fab-lift=tree],[data-fab
 html[data-lt-shell-entry] body:not(.share-visitor) .home-links,
 body.share-visitor[data-fab-lift=tree] .home-links{display:none}
 @media(max-width:520px){body.share-visitor:is([data-fab-lift=book],[data-fab-lift=network]) .home-links{display:none}}
-/* #1488 1번: 공개 감상에서 바닥 링크가 보이는 화면은 화면 틀(iframe) 아래 끝을 링크 줄(44px) 위에 두어 내용과 겹치지 않게 한다. */
-/* iframe는 위·아래를 정해도 저절로 늘어나지 않으므로(기본 150px) 높이를 직접 준다. */
-@media(min-width:521px){body.share-visitor:not(.home-screen):is([data-fab-lift=board],[data-fab-lift=book],[data-fab-lift=network]) #stage>iframe{bottom:auto;height:calc(100% - max(10px,env(safe-area-inset-bottom)) - 44px)}}
-@media(max-width:520px){body.share-visitor:not(.home-screen)[data-fab-lift=board] #stage>iframe{bottom:auto;height:calc(100% - max(10px,env(safe-area-inset-bottom)) - 44px)}}
 /* 이슈 611: 계정 단추 점 — 새 소식이나 새 답글이 있을 때. */
 .account-avatar{position:relative}
 .account-avatar.has-dot::after{content:'';position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;background:var(--lt-rose);border:1px solid var(--lt-stage)}
@@ -1480,7 +1475,7 @@ body>.tree-popover.lt-toolbar-picker[hidden]{display:none}
  .app-header .header-actions{gap:var(--lt-head-items)}
 }
 /* #1488 7번(CTO 결정 #1452): 공개 감상 머리줄의 둘러보기도 다른 상태와 같이 로고 바로 뒤(문서 순서 그대로)에 둔다 — #1447의 순서 바꿈을 걷어냈다. */
-#lt-visitor-caption{flex:0 0 auto;min-height:23px;padding:3px var(--lt-visitor-pad,16px);background:var(--lt-role-bg);color:var(--lt-role-text-strong);font-size:12px;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#lt-visitor-caption{position:fixed;top:var(--lt-stage-top,65px);left:0;right:0;z-index:4;min-height:23px;padding:3px var(--lt-visitor-pad,16px);background:var(--lt-role-bg);color:var(--lt-role-text-strong);font-size:12px;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 #lt-visitor-caption[hidden]{display:none}
 @media(max-width:780px){#lt-visitor-caption{--lt-visitor-pad:8px}}
 body.lt-header-visitor #toast[data-visitor-intro]{display:none}
@@ -1669,12 +1664,8 @@ body.home-screen .updates-card:not([hidden]){
  position:fixed;right:16px;bottom:62px;
  width:max-content;max-width:min(420px,calc(100% - 32px));margin:0;
 }
-@media(max-width:900px) and (max-height:520px){
- body.home-screen .home-links{position:relative;left:auto;bottom:auto;align-self:center;margin:0 auto max(10px,env(safe-area-inset-bottom))}
- body.home-screen .updates-card:not([hidden]){position:relative;inset:auto;align-self:flex-end;flex:0 0 auto;margin:0 16px 8px}
-}
-@media(max-width:650px) and (min-height:521px){
- body.home-screen .home-links{position:relative;left:auto;bottom:auto;flex:0 0 auto;align-self:center;margin:0 auto max(10px,env(safe-area-inset-bottom))}
+@media(max-width:650px) and (min-height:521px), (max-width:900px) and (max-height:520px){
+ body.home-screen .home-links{position:fixed;left:50%;right:auto;top:auto;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);margin:0;align-self:auto}
 }
 @media(max-width:780px){
  body.home-screen .updates-card:not([hidden]){
@@ -1698,18 +1689,6 @@ body.home-screen .updates-card:not([hidden]){
  body.home-screen.lt-fab-ok[data-member="in"] .updates-card:not([hidden]){bottom:calc(76px + env(safe-area-inset-bottom))}
 }
 
-/* #1601: 낮은 가로 첫 화면의 바닥 띠와 새 소식은 프레임 밖 흐름에 둔다. */
-@media (min-width:651px) and (max-height:520px){
- body.home-screen .home-links{
-  position:relative;inset:auto;flex:0 0 auto;align-self:center;
-  margin:0 auto max(10px,env(safe-area-inset-bottom));
- }
- body.home-screen .updates-card:not([hidden]),
- body.home-screen.lt-fab-ok[data-member="in"] .updates-card:not([hidden]){
-  position:relative;inset:auto;flex:0 0 auto;align-self:flex-end;
-  margin:0 16px 8px;max-width:min(420px,calc(100% - 32px));
- }
-}
 /* #1571: 알림 단추는 원래 38px 외형과 안쪽 여백을 유지한다.
    기존 ::after의 상하좌우 4px 누름 확장으로 실제 클릭 영역 46px을 확보한다. */
 
