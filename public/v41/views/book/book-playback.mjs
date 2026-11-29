@@ -101,7 +101,8 @@ function renderCurrent() {
   markChip();
   const previous = stepPlayable(items, index, -1);
   const next = stepPlayable(items, index, 1);
-  $('#pbPrev').disabled = previous < 0;
+  // #1468: 자동 이어 보기는 못 보는 순간을 건너뛰지만, 직접 '이전'을 누르면 표지는 다시 볼 수 있다.
+  $('#pbPrev').disabled = previous < 0 && !(playerApiFailed && !player && index > 0);
   $('#pbNext').disabled = next < 0;
 }
 
@@ -423,6 +424,13 @@ function wire() {
     void connectPlayer(token);
   });
   $('#pbPrev').addEventListener('click', () => {
+    if (playerApiFailed && !player && index > 0) {
+      index -= 1;
+      renderCurrent();
+      paintStageCover(currentItem());
+      setStatus('영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.');
+      return;
+    }
     const previous = stepPlayable(items, index, -1);
     if (previous >= 0) goTo(previous);
     else if (currentItem() && player) {

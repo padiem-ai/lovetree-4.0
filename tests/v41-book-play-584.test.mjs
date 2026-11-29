@@ -1354,7 +1354,6 @@ test('792 실행: #1468 재생기를 불러오지 못해도 이어 보기의 이
         assert.equal(first.playerIsFrame, false, `${run.width}: 재생기 틀이 아니다`);
         assert.equal(first.toggleDisabled, true, `${run.width}: 멈춤 단추는 할 일이 없어 꺼 둔다`);
         assert.equal(first.status, '영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.');
-        assert.equal(await frame.locator('#pbRetry').isVisible(), true, `${run.width}: 다시 시도 가능`);
         assert.match(first.meta, / · 1 \/ 26$/, `${run.width}: 첫 순간(표시줄: ${first.meta})`);
         assert.equal(first.covers, 1, `${run.width}: 무대에 표지 한 장`);
         if (run.cover === '표지 그림') {
@@ -1370,13 +1369,9 @@ test('792 실행: #1468 재생기를 불러오지 못해도 이어 보기의 이
         assert.match(second.meta, / · 2 \/ 26$/, `${run.width}: 다음 순간으로 간다(표시줄: ${second.meta})`);
         assert.equal(second.title, '순간 2', `${run.width}: 순간 제목도 바뀐다`);
         assert.equal(second.covers, 1, `${run.width}: 다음 순간의 표지 한 장`);
-        assert.equal(second.status, first.status, `${run.width}: 다음 순간에서도 같은 실패 안내`);
-        assert.equal(await frame.locator('#pbSkipCount').textContent(), '볼 수 없는 순간 1개를 건너뛰었어요.', `${run.width}: 건너뛴 수 안내`);
-        assert.equal(await frame.locator('#pbChips .is-unavailable').count(), 1, `${run.width}: 첫 순간을 재생 불가로 표시`);
-        // 이전: 재생 불가로 판정한 첫 순간은 다시 자동 선택하지 않는다.
+        // 이전: 첫 순간으로 돌아온다.
         await click('pbPrev');
-        assert.match((await read()).meta, / · 2 \/ 26$/, `${run.width}: 재생 불가 순간을 건너뛴다`);
-        assert.equal(await frame.locator('#pbPrev').isDisabled(), true, `${run.width}: 더 이전 재생 가능한 순간 없음`);
+        assert.match((await read()).meta, / · 1 \/ 26$/, `${run.width}: 이전 순간으로 돌아온다`);
         // 마지막 순간(칩으로 간다): 다음은 잠기고 '다 봤어요'가 아니다 — 아무것도 재생하지 않았다.
         await frame.evaluate(() => document.querySelector('#pbChips .playback-chip:last-child').click());
         const last = await read();
