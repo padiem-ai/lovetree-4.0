@@ -50,7 +50,7 @@ export function createNavigationRuntime(ctx){
   function memberViewsAvailable(){return treeViewsVisible({...ctx.member?.snapshot(),publicReading:ctx.source==='share'});}
 
   function flowNavigation(){
-    document.body.classList.toggle('lt-frame-flat',ctx.current==='track32-bookshelf.html'||ctx.current==='track59-sketchbook.html'||ctx.current==='track56-network.html'||ctx.current==='track61-tree.html');
+    document.body.classList.toggle('lt-frame-flat',ctx.current==='track32-bookshelf.html'||ctx.current==='track59-sketchbook.html'||ctx.current==='track56-network.html'||ctx.current==='track61-tree.html'||ctx.current==='track58-pinboard.html');
     return shellHeader.flowNavigation();
   }
 
