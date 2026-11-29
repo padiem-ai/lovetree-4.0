@@ -41,3 +41,18 @@ export function screenUrl(file, source, origin) {
   const path = file === 'src064-orbit.html' ? 'home.html' : (VIEW_SUBDIRS[file] || 'views/') + file;
   return new URL('/v41/' + path, origin).href;
 }
+
+// 배포 주소(Cloudflare Pages)는 views/track59-sketchbook.html 요청을 .html 없는 주소로 308 되돌린다.
+// 안쪽 문서가 실제로 가진 주소(document.URL·location.href)와 우리가 연 주소(screenUrl)를 견줄 때
+// 이 차이는 같은 화면으로 본다. 쿼리와 해시는 그대로 견준다.
+export function sameScreenUrl(actual, opened) {
+  try {
+    const bare = value => {
+      const url = new URL(value);
+      return url.origin + url.pathname.replace(/\.html$/, '') + url.search + url.hash;
+    };
+    return bare(actual) === bare(opened);
+  } catch {
+    return actual === opened;
+  }
+}

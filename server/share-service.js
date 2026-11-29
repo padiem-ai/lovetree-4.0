@@ -1,3 +1,4 @@
+import {loadPublicShare} from './public-share-access.js';
 import { logServerError } from './error-log.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { coverModeOf, normalizeCoverDesign } from '../src/domain.js';
@@ -223,17 +224,9 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       productId, scope: 'visit-read', subjectId: visitor.subjectId, clientIp: visitor.clientIp || 'unknown',
       ...REQUEST_RATE_LIMITS.visitRead
     });
-    if (!SHARE_ID.test(shareId)) throw new ApiError(404, 'share_invalid', '공유 주소 형식이 올바르지 않아요.');
-    const row = await shareRepo.load({ productId, shareId });
-    if (!row) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
-    if (row.status !== 'active') throw new ApiError(410, 'share_revoked', '소유자가 이 공유를 취소했어요.');
-    if (await isHiddenShare(communityRepo, { ...row, productId }))
-      throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
-    return row;
+    return loadPublicShare({shareRepo, communityRepo, visibilityRepo, productId}, shareId);
   }
   async function sharedTree(row) {
-    if (await treeVisibility(row.subjectId, row.treeId) === 'private')
-      throw new ApiError(403, 'share_private', '소유자가 이 트리를 비공개로 바꿨어요.');
     const stored = await workspaceRepo.load({ productId, subjectId: row.subjectId });
     if (!stored) throw new ApiError(410, 'share_removed', '공유된 트리가 삭제되었거나 더 이상 존재하지 않아요.');
     const { tree, omittedPrivateMedia } = projectSharedTree(stored.doc, row.treeId, row.shareId);

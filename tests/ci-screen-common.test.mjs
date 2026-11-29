@@ -117,8 +117,8 @@ test('#1611 예약 전체 검사와 네 필수 검사 이름·실행기 분배�
 test('#1611 고른 공통 잡을 건너뛰거나 실패·취소하면 필수 결과 집계는 실패한다',()=>{
   const selected='screen-common-a,screen-common-b,screen-home';
   const needs={
-    'screen-changes':{result:'success',outputs:{changed:'true',jobs:selected}},
-    deploy:{result:'success'},
+    'screen-changes':{result:'success',outputs:{changed:'true',jobs:selected,preview_required:'true'}},
+    deploy:{result:'success',outputs:{previewUrl:'https://candidate.lovetree-4-0.pages.dev',postdeploy:'success'}},
     ...Object.fromEntries(SELECTABLE_JOBS.map(job=>[job,{result:selected.split(',').includes(job)?'success':'skipped'}]))
   };
   assert.equal(checkScreenResults(needs).ok,true);
@@ -166,12 +166,14 @@ test('#1639 실행 워크플로의 merge 판으로 화면 선택·실행기·모
     const next=tail.slice(3+name.length).search(/\n  [a-z0-9-]+:\n/);
     return next<0?tail:tail.slice(0,3+name.length+next);
   };
-  for(const job of ['screen-changes','runner_picker','preview']){
+  for(const job of ['screen-changes','runner_picker','deploy','preview']){
     const checkout=jobBody(job).match(/- uses: actions\/checkout@v4\n\s+with:\n\s+ref: ([^\n]+)/);
     assert.ok(checkout,job+' 체크아웃 설정');
     assert.match(checkout[1],/github\.sha/,'실행 워크플로의 merge SHA');
     assert.doesNotMatch(checkout[1],/pull_request\.head\.sha/,'오래된 PR head 선택 금지');
   }
+  assert.match(jobBody('deploy'),/PR_SHA: .*pull_request\.head\.sha/,
+    '주소 조회 대상은 배포한 PR head다');
   assert.match(jobBody('screen-board'),/ref: .*pull_request\.head\.sha/,
     '실제 화면 시험 대상은 PR head 그대로');
 });
@@ -180,8 +182,8 @@ test('#1639 예전 PR head의 잡 목록은 실제 needs의 성공을 실패로 
   const obsolete=['screen-audit-a','screen-audit-b','screen-audit-c'];
   const oldHeadJobs=SELECTABLE_JOBS.filter(j=>!common.includes(j)).concat(obsolete);
   const runningNeeds={
-    'screen-changes':{result:'success',outputs:{changed:'true',jobs:'all'}},
-    deploy:{result:'success'},
+    'screen-changes':{result:'success',outputs:{changed:'true',jobs:'all',preview_required:'true'}},
+    deploy:{result:'success',outputs:{previewUrl:'https://candidate.lovetree-4-0.pages.dev',postdeploy:'success'}},
     ...Object.fromEntries(SELECTABLE_JOBS.map(j=>[j,{result:'success'}]))
   };
   assert.deepEqual(oldHeadJobs.filter(j=>!Object.hasOwn(runningNeeds,j)),obsolete,

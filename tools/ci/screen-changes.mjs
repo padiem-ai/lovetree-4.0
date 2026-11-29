@@ -124,6 +124,12 @@ export function selectJobs(changedFiles, jobTests = jobTestFiles()) {
   }
   return picked.length ? picked.join(',') : 'all';
 }
+// 시험·문서·CI 도구만 바뀌면 Pages가 검사할 앱 산출물은 바뀌지 않는다.
+const NON_DEPLOYED_PATH = /^(?:(?:tests|docs|reference|\.github)\/|tools\/(?:ci|postdeploy|visual-baseline)\/|(?:AGENTS|README|CHANGELOG)\.md$)/;
+export function requiresPreview(changedFiles) {
+  return changedFiles.length === 0 || changedFiles.some(file => !NON_DEPLOYED_PATH.test(file));
+}
+
 export function classify(changedFiles) {
   const screens = selectScreens(changedFiles);
   return { changed: screens !== 'none', reasons: changedFiles.map(f => String(f)), screens };
@@ -131,13 +137,15 @@ export function classify(changedFiles) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const raw = readFileSync(process.argv[2], 'utf8');
   const changed = raw.split(raw.includes('\0') ? '\0' : '\n').filter(Boolean);
-  const result = classify(changed);
-  const jobs = selectJobs(changed);
-  const screens = jobs === 'all' ? 'all' : result.screens;
+  const screenMode = process.argv[3];
+  const jobs = screenMode === 'draft' ? 'none' : screenMode === 'full' ? 'all' : selectJobs(changed);
+  const screens = jobs === 'all' || jobs === 'none' ? jobs : selectScreens(changed);
   const map = screens === 'all' || screens.split(',').includes('map');
-  console.log(JSON.stringify({changed:result.changed,jobs,screens,files:changed}));
+  const screenChanged = jobs !== 'none';
+  const previewRequired = requiresPreview(changed);
+  console.log(JSON.stringify({ changed: screenChanged, jobs, screens, previewRequired, files: changed }));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,
-    `changed=${result.changed}\nmap_changed=${map}\njobs=${jobs}\nscreens=${screens}\n`);
+    `changed=${screenChanged}\nmap_changed=${map}\njobs=${jobs}\nscreens=${screens}\npreview_required=${previewRequired}\n`);
 }
 
 export function visualScenes(selection) {

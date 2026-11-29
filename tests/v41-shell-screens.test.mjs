@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 // #231 1-B②: 화면 전환은 셸 글자 대신 함수를 직접 불러 결과를 본다(DOM은 최소 가짜 객체).
 import { createScreens } from '../public/v41/shell/screens.mjs';
+import { sameScreenUrl } from '../public/v41/shell/navigation.mjs';
+import { observeNavigation, isCurrentViewMessage } from '../public/v41/shell/view-ready.mjs';
 
 test('show()는 화면 파일 이름을 받아 그 화면의 iframe 경로로 넘긴다', () => {
   const replaced = [];
@@ -251,6 +253,89 @@ test('show()는 그래프 화면 주소에 views/graph/ 하위 폴더를 붙인�
     assert.equal(replaced.at(-1), 'https://lovetree-4-0.pages.dev/v41/views/graph/track60-graph.html', '그래프 프레임 주소에 하위 폴더가 있다');
     screens.show('track56-network.html');
     assert.equal(replaced.at(-1), 'https://lovetree-4-0.pages.dev/v41/views/track56-network.html', '다른 화면 주소는 그대로다');
+  } finally {
+    globalThis.document = saved.document;
+    if (saved.location === undefined) delete globalThis.location;
+    else globalThis.location = saved.location;
+  }
+});
+
+// 배포 주소(Cloudflare Pages)는 .html 요청을 .html 없는 주소로 308 되돌린다. 운영 화면에서는 안쪽 문서 주소가
+// 우리가 연 주소와 글자가 달라, 첫 그림 준비 신호가 한 번도 기록되지 않고 공유 방문의 '펼치는 중' 안내가 남았다.
+test('sameScreenUrl은 .html 을 뗀 주소를 같은 화면으로 보되 쿼리·화면·출처가 다르면 다르다고 본다', () => {
+  const opened = 'https://lovetree-4-0.pages.dev/v41/views/track59-sketchbook.html?tree=t1';
+  assert.equal(sameScreenUrl(opened, opened), true);
+  assert.equal(sameScreenUrl('https://lovetree-4-0.pages.dev/v41/views/track59-sketchbook?tree=t1', opened), true);
+  assert.equal(sameScreenUrl('https://lovetree-4-0.pages.dev/v41/views/track59-sketchbook?tree=t2', opened), false);
+  assert.equal(sameScreenUrl('https://lovetree-4-0.pages.dev/v41/views/track58-pinboard?tree=t1', opened), false);
+  assert.equal(sameScreenUrl('https://example.test/v41/views/track59-sketchbook?tree=t1', opened), false);
+  assert.equal(sameScreenUrl('about:blank', opened), false);
+});
+
+test('주소가 .html 없이 되돌려진 문서도 첫 그림 준비 표를 받는다', () => {
+  const opened = 'https://lovetree-4-0.pages.dev/v41/views/track59-sketchbook.html?tree=t1';
+  const blank = { URL: 'about:blank' };
+  const frame = { ownerDocument: { defaultView: { location: { hash: '#book' }, addEventListener() {}, LT41: {} } }, contentDocument: blank };
+  observeNavigation(frame, opened, 'book');
+  const redirected = { URL: 'https://lovetree-4-0.pages.dev/v41/views/track59-sketchbook?tree=t1', defaultView: {} };
+  frame.contentDocument = redirected;
+  const ticket = frame.lt41ReadyTicket(redirected, 'doc-1', 'book');
+  assert.ok(ticket, '되돌려진 주소여도 같은 화면이면 표를 준다');
+  assert.equal(ticket.view, 'book');
+  const other = { URL: 'https://lovetree-4-0.pages.dev/v41/views/track59-sketchbook?tree=t2', defaultView: {} };
+  frame.contentDocument = other;
+  assert.equal(frame.lt41ReadyTicket(other, 'doc-2', 'book'), undefined, '다른 트리의 문서에는 표를 주지 않는다');
+});
+
+test('주소가 .html 없이 되돌려진 책·보드 문서의 상태 메시지를 현재 화면의 것으로 받아들인다', () => {
+  const files = { book: 'track59-sketchbook', board: 'track58-pinboard' };
+  for (const view of ['book', 'board']) {
+    const opened = `https://lovetree-4-0.pages.dev/v41/views/${files[view]}.html?tree=t1`;
+    const frame = { id: 'view', hidden: false, ownerDocument: { defaultView: { location: { hash: '#' + view }, addEventListener() {}, LT41: {} } }, contentDocument: { URL: 'about:blank' } };
+    observeNavigation(frame, opened, view);
+    frame.contentDocument = { URL: opened.replace('.html', ''), defaultView: {} };
+    assert.equal(isCurrentViewMessage(frame, undefined), true, view + ': 되돌려진 주소의 문서가 보내는 선택·이동 메시지를 버리지 않는다');
+    frame.contentDocument = { URL: `https://lovetree-4-0.pages.dev/v41/views/${files[view]}?tree=t2`, defaultView: {} };
+    assert.equal(isCurrentViewMessage(frame, undefined), false, view + ': 다른 트리의 옛 문서가 보내는 메시지는 여전히 버린다');
+  }
+});
+
+test('공유 방문의 첫 진입은 주소가 .html 없이 되돌려져도 불러온 뒤 로딩 안내를 숨긴다', () => {
+  const loads = [];
+  const fakeEl = () => ({
+    hidden: false, title: '', dataset: {}, style: {},
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    contentWindow: { location: { href: 'about:blank', replace() {} } },
+    addEventListener: (type, handler) => { if (type === 'load') loads.push(handler); },
+    setAttribute() {}, removeAttribute() {}, inert: false
+  });
+  const elements = { view: fakeEl(), 'view-next': fakeEl(), empty: fakeEl(), 'community-panel': { open: false, close() {} } };
+  const saved = { document: globalThis.document, location: globalThis.location };
+  globalThis.location = { origin: 'https://lovetree-4-0.pages.dev', hash: '#share/s1/book' };
+  globalThis.document = {
+    body: { classList: { add() {}, remove() {}, toggle() {}, contains: () => false } },
+    querySelectorAll: () => []
+  };
+  try {
+    const screens = createScreens({
+      $: id => elements[id] ?? null,
+      screens: [['book', 'track59-sketchbook.html', '책']],
+      getCurrent: () => 'track59-sketchbook.html',
+      setCurrent() {},
+      getSource: () => 'share',
+      hasTree: () => true,
+      flowNavigation() {},
+      applyTheme() {},
+      writeLocation() {},
+      links() {},
+      onFrameReady() {}
+    });
+    screens.show('track59-sketchbook.html');
+    assert.equal(elements.empty.hidden, false, '불러오는 동안은 안내를 보인다');
+    // 배포 주소는 .html 없는 주소로 되돌려 보낸다.
+    elements.view.contentWindow.location.href = 'https://lovetree-4-0.pages.dev/v41/views/track59-sketchbook';
+    loads.splice(0).forEach(handler => handler());
+    assert.equal(elements.empty.hidden, true, '되돌려진 주소여도 불러온 뒤에는 안내를 숨긴다');
   } finally {
     globalThis.document = saved.document;
     if (saved.location === undefined) delete globalThis.location;
