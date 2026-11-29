@@ -686,7 +686,9 @@ test('#657 화면 공통 검사기: 아홉 화면 둘레·스크롤 주인 관�
         if (!row.shell.toastHidden && row.shell.toast.display !== 'none') assert.ok(row.shell.toastCenterDelta <= toast.centeringTolerance, `${label} 안내 좌우 여백 차이 ${row.shell.toastCenterDelta}px`);
         assert.equal(row.shell.toastHorizontalOverflow, toast.horizontalOverflow, `${label} 안내 가로 넘침`);
         assert.equal(row.shell.toastWithinViewport, toast.withinViewport, `${label} 안내가 화면 안에 있다`);
-        const shortfall = baseline.screens['share-guest'].stage.height[width] + expected.stageShortfall[width] - stage.rect.height;
+        const book = report.screens.find(other => other.screen === 'book' && other.viewport.width === row.viewport.width && other.theme === row.theme);
+        assert.ok(book, `${label} 같은 폭·테마의 내 책 관측이 있다`);
+        const shortfall = book.shell.stage.rect.height - stage.rect.height;
         assert.ok(Math.abs(shortfall - expected.stageShortfall[width]) <= 0.002, `${label} 안내가 줄인 stage 높이 ${shortfall}`);
       }
     }

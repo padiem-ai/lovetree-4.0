@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FRAME_LOAD_COUNTER, FRAME_RELOAD_LIMIT, HOME_CARD_STATE, RELOAD_SCREENS, reloadCheckId } from './frame-reload.mjs';
 import { PREVIEW_SKIP_DETAIL, isPreviewTarget, previewSkippedConsoleErrors } from './preview-target.mjs';
+import { judgeFlatFrame, measureFlatFrameInPage } from './flat-frame.mjs';
 
 // #1254: 대상 주소가 *.pages.dev 미리보기 별칭이면 저장 API에 기대는 확인을 하지 않는다.
 // 운영 주소에서는 아래 분기들이 전부 지금처럼 동작한다.
@@ -853,7 +854,7 @@ async function checkFrameReloads(page, target, opts, stamp) {
 
 async function checkVisualTokens(page, target, opts, stamp) {
   // 2026-11-05 시각 통일 기준(docs/PRODUCT.md '4.1 시각 통일 기준 v2') 회귀 검사:
-  // 첫 화면은 공통 헤더 없이 전면, 안쪽 4화면은 검은 무대(#040407) 위 금테 프레임 + 첫 화면 알약 헤더 + --lt-* 토큰.
+  // 첫 화면은 공통 헤더 없이 전면, 안쪽 4화면은 검은 무대(#040407)에 판 모양 없이 머리줄 아래 끝까지(#1365) + 첫 화면 알약 헤더 + --lt-* 토큰.
   const base = new URL(target.href);
   const screens = [
     { hash: '', id: 'home', frameBg: null },
@@ -977,6 +978,7 @@ async function checkVisualTokens(page, target, opts, stamp) {
       }
     }
     const problems = [];
+    let flat = null;
     // 2026-11-23: 계정과 무관하게 서재·책·보드·지도 탭을 유지한다(공유 읽기 제외).
     // 트리 선택·순간 추가·공유만 권한에 따라 숨긴다. 기대값은 header-state.mjs가 계산한다.
     const owned = top.member ? top.member === 'in' : !top.loginVisible;
@@ -1021,7 +1023,9 @@ async function checkVisualTokens(page, target, opts, stamp) {
       if (top.headerBg !== 'rgb(4, 4, 7)') problems.push(`헤더 배경 ${top.headerBg} (기대 rgb(4, 4, 7))`);
       if (top.headerHeight < 56) problems.push(`헤더 높이 ${top.headerHeight} (기대 64 근처)`);
       if (top.tabs !== expectedTabs) problems.push(`탭 ${top.tabs}개 (기대 ${expectedTabs})`);
-      if (!/255, 230, 166/.test(top.frameBorder)) problems.push(`금테 프레임 없음: ${top.frameBorder}`);
+      // #1365: 안쪽 화면은 판 모양(금테·둥근 모서리·그림자·바깥 여백)이 없고 머리줄 아래 끝까지 붙는다.
+      flat = await page.evaluate(measureFlatFrameInPage).catch(() => null);
+      problems.push(...judgeFlatFrame(flat));
       if (!inner) problems.push('안쪽 화면 문서를 읽지 못함');
       else {
         if (inner.screen !== s.id) problems.push(`안쪽 화면 표시 ${inner.screen} (기대 ${s.id})`);
@@ -1038,7 +1042,7 @@ async function checkVisualTokens(page, target, opts, stamp) {
       problems.push('로그아웃 상태인데 로그인 알약이 안 보임');
     }
     record(`visual-${s.id}`, 'visual', problems.length ? 'fail' : 'pass',
-      problems.length ? problems.join('; ') : `${s.id}: 무대·금테·헤더·토큰 일치`, { top, inner });
+      problems.length ? problems.join('; ') : `${s.id}: 무대·판 모양 없음·헤더·토큰 일치`, { top, inner, flat });
     await page.screenshot({ path: path.join(opts.out, `${stamp}-visual-${s.id}.png`) }).catch(() => {});
   }
   seen.push({ id: 'theme', result: await checkThemeRoundTrip(page, base, opts, stamp) });

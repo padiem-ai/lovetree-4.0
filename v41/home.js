@@ -409,7 +409,8 @@ const setHomeMoment=(next,{notifyParent=true}={})=>{
    if(top+height>document.documentElement.clientHeight-8)top=Math.max(8,Math.round(document.documentElement.clientHeight-height-8));
    if(top<8)top=8;
    left=Math.max(8,Math.min(left,document.documentElement.clientWidth-width-8));
-   recentMenu.style.left=`${left}px`;recentMenu.style.top=`${top}px`;
+   recentMenu.style.left=`${left}px`;
+   recentMenu.style.setProperty('--recent-menu-top',`${top}px`);
   }
   recentMenu.querySelector('button:not([disabled])')?.focus();
  }
@@ -538,7 +539,13 @@ infoStyle.textContent=`.home-add-top{margin-top:12px;font-size:15px;pointer-even
 .home-count button:hover{text-decoration:underline;text-underline-offset:3px}
 .home-count button:focus-visible{outline:2px solid #e8b8c9;outline-offset:2px;border-radius:4px}
 @media(max-width:480px){.center .actions:not([data-inline]){flex-direction:column;align-items:center}.center .actions:not([data-inline]) .home-action-group{flex:none;width:100%;max-width:240px}.center .actions[data-inline] .home-action-group{max-width:150px}.center .actions[data-inline]{box-sizing:border-box;padding-inline:16px}}
-.recent-menu{position:fixed;z-index:4000;inset:auto;margin:0;min-width:220px;max-width:min(300px,86vw);max-height:calc(100dvh - 16px);overflow:hidden;padding:6px;border:1px solid var(--lt-line,rgba(255,255,255,.14));border-radius:14px;background:#07070c;box-shadow:0 18px 44px rgba(0,0,0,.5)}.recent-menu::backdrop{background:transparent}.recent-menu-list{display:grid;gap:1px;max-height:min(60dvh,420px);overflow-y:auto;overscroll-behavior:contain}.recent-menu button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:8px;background:none;cursor:pointer;font:inherit;font-size:13px;color:#e6ddef;text-align:left}.recent-menu button[aria-checked="true"]{color:var(--lt-gold,#ffe6a6)}.recent-menu button[disabled]{color:var(--lt-muted,#9b98a6);cursor:default}.recent-menu button:focus-visible{outline:2px solid #e8b8c9;outline-offset:-2px}.recent-menu .recent-menu-sub{padding-left:22px;font-size:12px;color:#cfc6dd}:host([data-lt-theme=garden]) .recent-menu{background:var(--lt-paper,#f7f0e8);border-color:var(--lt-line-paper)}:host([data-lt-theme=garden]) .recent-menu button{color:var(--lt-ink)}:host([data-lt-theme=garden]) .recent-menu button[aria-checked="true"]{color:var(--lt-gold-ink)}:host([data-lt-theme=garden]) .recent-menu button[disabled],:host([data-lt-theme=garden]) .recent-menu .recent-menu-sub{color:var(--lt-muted)}`;
+.recent-menu{position:fixed;z-index:4000;inset:auto;margin:0;min-width:220px;max-width:min(300px,86vw);max-height:calc(100dvh - 16px);overflow:hidden;padding:6px;border:1px solid var(--lt-line,rgba(255,255,255,.14));border-radius:14px;background:#07070c;box-shadow:0 18px 44px rgba(0,0,0,.5)}
+.recent-menu[open]{
+ display:flex;flex-direction:column;box-sizing:border-box;
+ top:var(--recent-menu-top,8px);
+ max-height:calc(100dvh - var(--recent-menu-top,8px) - 8px);
+}
+.recent-menu::backdrop{background:transparent}.recent-menu-list{display:grid;gap:1px;max-height:min(60dvh,420px);overflow-y:auto;overscroll-behavior:contain}.recent-menu button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:0 12px;border:0;border-radius:8px;background:none;cursor:pointer;font:inherit;font-size:13px;color:#e6ddef;text-align:left}.recent-menu button[aria-checked="true"]{color:var(--lt-gold,#ffe6a6)}.recent-menu button[disabled]{color:var(--lt-muted,#9b98a6);cursor:default}.recent-menu button:focus-visible{outline:2px solid #e8b8c9;outline-offset:-2px}.recent-menu .recent-menu-sub{padding-left:22px;font-size:12px;color:#cfc6dd}:host([data-lt-theme=garden]) .recent-menu{background:var(--lt-paper,#f7f0e8);border-color:var(--lt-line-paper)}:host([data-lt-theme=garden]) .recent-menu button{color:var(--lt-ink)}:host([data-lt-theme=garden]) .recent-menu button[aria-checked="true"]{color:var(--lt-gold-ink)}:host([data-lt-theme=garden]) .recent-menu button[disabled],:host([data-lt-theme=garden]) .recent-menu .recent-menu-sub{color:var(--lt-muted)}`;
 shadow.append(infoStyle);
 const mobileFit=document.createElement('style');mobileFit.textContent='@media(max-width:768px){.topbar{gap:12px;flex-wrap:wrap;align-items:center;padding:8px 12px}.top-actions{gap:6px;flex-shrink:0;flex-wrap:wrap;margin-left:auto}.topbar .menuBtn{white-space:nowrap;padding:10px 9px;font-size:14px}.actions .subtleBtn{font-size:14px}.center .center-note{font-size:14px}.hint{font-size:14px}}';shadow.append(mobileFit);
 // #1571: 세 단추와 숫자를 같은 격자에 두고, 문자 모양은 유지한 채 누름 영역을 44px로 확보한다.
@@ -561,19 +568,19 @@ homeDesign1571.textContent=`
 `;
 shadow.append(homeDesign1571);
 
-// #1605: 세로 첫 화면의 새 소식이 마지막 내용을 덮을 때만 문서 끝에 여백을 둔다.
+// 새 소식이 세로·낮은 가로 화면에서 마지막 조작을 가릴 때만 문서 끝에 여백을 둔다.
 // 궤도의 높이와 프레임의 가시 높이는 그대로 유지한다(안전 구역 배치와 무관).
 const newsCard=parent.document.getElementById('updates-card');
 const homeFrame=frameElement;
 if(newsCard&&homeFrame){
- const portrait=parent.matchMedia('(max-width:520px) and (min-height:521px)');
+ const newsOverlay=parent.matchMedia('(max-width:520px), (max-height:520px)');
  const endSpace=document.createElement('div');
  endSpace.setAttribute('aria-hidden','true');
  endSpace.style.cssText='height:0;pointer-events:none';
  document.body.append(endSpace);
  const reserveNewsEnd=()=>{
   let height=0;
-  if(portrait.matches&&shellBody.classList.contains('home-screen')&&!newsCard.hidden&&!homeFrame.hidden){
+  if(newsOverlay.matches&&shellBody.classList.contains('home-screen')&&!newsCard.hidden&&!homeFrame.hidden){
    const notice=newsCard.getBoundingClientRect(),frame=homeFrame.getBoundingClientRect();
    const actions=shadow.querySelector('.center .actions')?.getBoundingClientRect();
    if(actions&&notice.width>0&&notice.height>0&&frame.height>0&&
@@ -595,11 +602,11 @@ if(newsCard&&homeFrame){
  newsWatch.observe(newsCard,{attributes:true,attributeFilter:['hidden','class','style']});
  newsWatch.observe(shellBody,{attributes:true,attributeFilter:['class']});
  newsWatch.observe(homeFrame,{attributes:true,attributeFilter:['hidden']});
- portrait.addEventListener('change',reserveNewsEnd);
+ newsOverlay.addEventListener('change',reserveNewsEnd);
  addEventListener('resize',reserveNewsEnd);
  addEventListener('pagehide',()=>{
   newsResize.disconnect();newsWatch.disconnect();
-  portrait.removeEventListener('change',reserveNewsEnd);
+  newsOverlay.removeEventListener('change',reserveNewsEnd);
   removeEventListener('resize',reserveNewsEnd);
  },{once:true});
  reserveNewsEnd();

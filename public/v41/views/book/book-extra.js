@@ -1,4 +1,4 @@
-import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
+import { MSG, isShellMessage, postViewMessage } from '/v41/frame-messages.mjs';
 // 2026-11-08 책 사용성 1~9 화면 보조. 데이터·저장 계약은 그대로 두고 표시만 바꾼다.
 import {displayTitle,withoutAutoTitle,titleParts,mediaSourceText,editAffordances,embedUrl,connectionLine,readLens,writeLens,detailPlacement,nextMomentMessage,NEXT_PAGE_COPY,NEXT_PAGE_ACTION,treeTitleText,isPrimaryButton,createOverflowRejudge,titleView,formatDisplayDate} from '/v41/book-usability.mjs';
 import {formatRange,youtubeRangeEmbedUrl} from '/v41/domain.mjs';
@@ -65,7 +65,7 @@ function requestNextMoment(parentId){
  if(LTDEMO.readOnly)return;
  if(window.parent===window){toast('순간 추가는 러브트리 화면에서 열 수 있어요');return}
  // 편집기는 지금 고른 순간을 기준으로 열린다. 먼저 이 순간을 고른 뒤 추가를 연다.
- window.parent.postMessage({type:MSG.select,id:parentId},location.origin);
+ if(!postViewMessage({type:MSG.select,id:parentId}))return;
  window.parent.postMessage({...nextMomentMessage(parentId)},location.origin);
 }
 /* 6. 상세 카드: 오른쪽 페이지가 비면 오른쪽 페이지에, 아니면 카드 옆 작은 패널로. */
@@ -252,7 +252,7 @@ document.addEventListener('click',e=>{
   titleBtn.setAttribute('aria-label',(titleOpen?'제목 접기: ':'제목 펼치기: ')+titleBtn.textContent);return}
  const edit=e.target.closest('[data-title-edit],[data-note-edit]');
  if(edit){if(LTDEMO.readOnly)return;e.preventDefault();e.stopPropagation();const id=edit.dataset.titleEdit||edit.dataset.noteEdit||'';if(window.parent===window){toast('이 순간 고치기는 러브트리 화면에서 열 수 있어요');return}
-  window.parent.postMessage({type:MSG.select,id},location.origin);
+  if(!postViewMessage({type:MSG.select,id}))return;
   window.parent.postMessage({type:MSG.write,mode:'edit',momentId:id},location.origin);return}
  if(e.target.closest('[data-detail-viewer]')){e.preventDefault();openViewer();return}
  // #327 2부: 옮기기는 셸 정리 창이 맡는다(여기는 요청만 보낸다).

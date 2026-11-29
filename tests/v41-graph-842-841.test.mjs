@@ -239,7 +239,7 @@ test('1689 실행: 360·390 밤·정원에서는 상세를 열어도 안내와 �
  for(const theme of ['night','garden'])for(const width of [360,390,1440]){
   const ctx=await browser.newContext({viewport:{width,height:width===1440?900:844},reducedMotion:'reduce'});
   try{
-   await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.updatesSeen','4.1.16');},theme);
+   await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.updatesSeen','4.1.17');},theme);
    await ctx.route('**/api/**',route=>route.fulfill({status:200,json:{ok:true,items:[]}}));
    await ctx.route('**/api/workspace**',route=>route.fulfill({status:200,json:{revision:1,state:{version:1,trees:[fixtureTree()],prefs:{theme}},subject:'test1689',writeSubjectBound:true}}));
    const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e.message||e)));
