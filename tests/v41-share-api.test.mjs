@@ -1,3 +1,4 @@
+import {createCommunityApi} from '../public/v41/community-api.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {createShareApi} from '../public/v41/share-api.mjs';
 import {setVisitMode} from '../public/v41/visit-mode.mjs';
@@ -71,4 +72,30 @@ test('담은 순간의 출처는 지금도 읽히는 순간에만 연결한다',
    response=Response.json({error:{}},{status:code});
    assert.deepEqual(await api.resolveVisitSource(source),{state:[429,503].includes(code)?'retry':'unavailable',status:code});
  }
+});
+
+
+test('방문에서 선택한 트리의 소셜 요청만 네트워크로 보낸다',async(t)=>{
+ const id='s'.repeat(24),other='x'.repeat(24),calls=[];
+ const previous=Object.getOwnPropertyDescriptors(globalThis);
+ t.after(()=>{
+  setVisitMode(false);
+  for(const key of ['LT41','location']){
+   if(previous[key])Object.defineProperty(globalThis,key,previous[key]);
+   else delete globalThis[key];
+  }
+ });
+ globalThis.LT41={tree:{id},visitReadOnly:true};
+ globalThis.location={hash:'#visit/'+id+'/book'};
+ setVisitMode(true);
+ const api=createCommunityApi({fetchImpl:async(path,init)=>{calls.push([init.method,path]);return Response.json({});}});
+ for(const result of [await api.comment(id,'댓글'),await api.react(id,true,'heart'),await api.favorite(id,true),
+   await api.momentComment(id,'m1','댓글'),await api.momentReact(id,'m1',false),await api.removeComment('c1',{shareId:id,momentId:'m1'})])
+  assert.equal(result.ok,true);
+ const base='/api/community/shares/'+id;
+ assert.deepEqual(calls,[['POST',base+'/comments'],['PUT',base+'/reaction'],['PUT',base+'/favorite'],
+  ['POST',base+'/moments/m1/comments'],['DELETE',base+'/moments/m1/reaction'],['DELETE',base+'/moments/m1/comments/c1']]);
+ for(const result of [await api.favorite(other,true),await api.removeComment('c1'),await api.block(id),await api.report(id,'사유'),await api.voteStage('stage',true)])
+  assert.equal(result.code,'visit_read_only');
+ assert.equal(calls.length,6);
 });

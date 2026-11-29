@@ -271,16 +271,45 @@ test('둘러보기 카드 stats에 weeklyFavorites가 있고 sort=popular로 정
  assert.deepEqual(weird.items.map(i=>i.shareId),[sA.shareId,sB.shareId],'모르는 sort 값은 기본으로 돌린다');
 });
 
-test('comments use an idempotency key, hide account ids and enforce author or admin delete',async()=>{
+test('comments use an idempotency key, hide account ids and enforce author, tree owner or admin delete',async()=>{
  const {handle,communityRepo}=await setup(),shareId='s'.repeat(24),path=`/api/community/shares/${shareId}/comments`;
  assert.equal((await call(handle,'POST',path,{account:'bob',body:{body:'좋은 순간이에요'}})).body.error.code,'idempotency_key_required');
  const made=await call(handle,'POST',path,{account:'bob',key:'comment-key-0001',body:{body:'좋은 순간이에요'}});
  const replay=await call(handle,'POST',path,{account:'bob',key:'comment-key-0001',body:{body:'바뀌면 안 돼요'}});
  assert.equal(made.status,201);assert.equal(replay.body.comment.id,made.body.comment.id);
  const publicList=await call(handle,'GET',path);assert.equal(publicList.body.comments[0].mine,false);assert.equal(publicList.body.comments[0].canDelete,false);assert.equal(JSON.stringify(publicList.body).includes('bob'),false);
- const adminList=await call(handle,'GET',path,{account:'admin'});assert.equal(adminList.body.comments[0].canDelete,true);
- assert.equal((await call(handle,'DELETE',`/api/community/comments/${made.body.comment.id}`,{account:'eve'})).status,403);
- assert.equal((await call(handle,'DELETE',`/api/community/comments/${made.body.comment.id}`,{account:'admin'})).status,200);assert.equal(communityRepo.inspect().audits[0].action,'hide_comment');
+ // 삭제 단추: 작성자·트리 주인·운영자에게만 보이고, 고치기는 작성자만 한다.
+ for(const [account,canDelete] of [['bob',true],['alice',true],['admin',true],['eve',false]]){
+  const [seen]=(await call(handle,'GET',path,{account})).body.comments;
+  assert.equal(seen.canDelete,canDelete,account);assert.equal(seen.canEdit,account==='bob',account);
+ }
+ const item=made=>`/api/community/comments/${made.body.comment.id}`,stored=made=>communityRepo.inspect().comments.find(row=>row.id===made.body.comment.id);
+ assert.equal((await call(handle,'DELETE',item(made),{account:'eve'})).status,403);
+ assert.equal(stored(made).status,'visible');
+ // 운영자: 남의 댓글은 숨김 + 감사 기록('hide_comment').
+ assert.equal((await call(handle,'DELETE',item(made),{account:'admin'})).status,200);
+ assert.equal(stored(made).status,'hidden');
+ assert.deepEqual(communityRepo.inspect().audits.map(({action,targetType,targetId,actorSubjectId})=>({action,targetType,targetId,actorSubjectId})),[{action:'hide_comment',targetType:'comment',targetId:made.body.comment.id,actorSubjectId:'admin'}]);
+ assert.deepEqual((await call(handle,'GET',path,{account:'admin'})).body.comments,[]);
+ // 트리 주인과 작성자: 'deleted'이고 감사 기록은 남기지 않는다. 운영자가 쓴 자기 댓글도 같다.
+ for(const [account,author,key] of [['alice','bob','comment-key-0002'],['bob','bob','comment-key-0003'],['admin','admin','comment-key-0004']]){
+  const own=await call(handle,'POST',path,{account:author,key,body:{body:'지울 댓글'}});
+  assert.equal((await call(handle,'DELETE',item(own),{account})).status,200,account);
+  assert.equal(stored(own).status,'deleted',account);
+ }
+ assert.equal(communityRepo.inspect().audits.length,1);
+});
+
+test('memory repo deleteComment follows the PostgreSQL rule: author or share owner delete, admin hides with an audit row',async()=>{
+ const {communityRepo}=await setup(),shareId='s'.repeat(24);
+ for(const commentId of ['c1','c2','c3'])await communityRepo.createComment({productId:PRODUCT,commentId,shareId,subjectId:'bob',body:'댓글',clientKey:'repo-'+commentId});
+ const remove=(commentId,subjectId,admin)=>communityRepo.deleteComment({productId:PRODUCT,commentId,subjectId,admin});
+ assert.equal(await remove('c1','eve'),null,'제3자');
+ assert.equal((await remove('c1','bob')).status,'deleted','작성자');
+ assert.equal((await remove('c2','alice')).status,'deleted','그 공유의 주인');
+ assert.equal((await remove('c3','admin',true)).status,'hidden','운영자');
+ assert.equal(await remove('c3','admin',true),null,'이미 숨긴 댓글');
+ assert.deepEqual(communityRepo.inspect().audits.map(({action,targetType,targetId,actorSubjectId})=>[action,targetType,targetId,actorSubjectId]),[['hide_comment','comment','c3','admin']]);
 });
 
 test('owner state can comment but cannot block its own public tree',async()=>{

@@ -225,6 +225,18 @@ let soundButton=null;
   const item=el('article','community-comment');const edited=comment.edited?' · 수정됨':'';
   item.append(el('small','',`${comment.aiTester?'AI 명예회원 · ':''}${comment.authorLabel} · ${whenOf(comment.createdAt)}${edited}`));
   item.append(el('p','',comment.body));
+  if(comment.canDelete){
+   const remove=el('button','community-link','삭제'),target=current();
+   remove.type='button';
+   remove.onclick=async()=>{
+    remove.disabled=true;
+    const answer=await api.removeComment(comment.id,{shareId:target.shareId,momentId:target.id});
+    if(current()!==target)return;
+    if(!answer.ok){remove.disabled=false;commentsNotice.textContent=answer.message||'댓글을 지우지 못했어요.';commentsNotice.hidden=false;return;}
+    commentsCache=commentsCache.filter(row=>row.id!==comment.id);paintCommentRows(commentsCache);
+   };
+   item.append(remove);
+  }
   return item;
  };
  const emptyComments=()=>el('p','community-muted','아직 댓글이 없어요. 첫 댓글을 남겨 보세요.');

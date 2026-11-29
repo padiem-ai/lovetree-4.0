@@ -55,6 +55,17 @@ function renderHeaderLayout({publicReading, visiting, owned, parts, current, tre
     const name=String(publicTree.title||'트리').trim();
     const intro=root.hasAttribute?.('data-public-ai-tester')?'AI 명예회원의 공개 트리':'공개 트리';
     label.textContent=intro+" '"+name+"' 감상 중";
+    if(window.LT41?.visitReadOnly){
+      const title=document.createElement('span');
+      title.textContent=label.textContent;
+      const social=document.createElement('button');
+      social.type='button';
+      social.className='community-link';
+      social.textContent='댓글·반응';
+      social.setAttribute('aria-haspopup','dialog');
+      social.onclick=()=>document.dispatchEvent(new Event('lt41-visit-community'));
+      label.replaceChildren(title,social);
+    }
   }else label.textContent='';
 }
 
