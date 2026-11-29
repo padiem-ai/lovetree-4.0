@@ -26,7 +26,7 @@ function claimDocument(frame, ticket, doc) {
     ticket.documentId = undefined;
     ticket.recorded = false;
   }
-  ticket.doc = new WeakRef(doc);
+  ticket.doc = new globalThis.WeakRef(doc);
   return true;
 }
 

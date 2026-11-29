@@ -66,7 +66,7 @@ export function createScreens(deps) {
   }
 
   function hideFrames(emptyFile = null) {
-    clearViewNavigation(window);
+    clearViewNavigation(document.defaultView);
     if (emptyScreen?.file !== emptyFile) emptyScreen = null;
     for (const f of frames()) {
       f.hidden = true;
