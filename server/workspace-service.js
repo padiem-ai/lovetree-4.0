@@ -138,7 +138,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
       return body;
     },
 
-    async write(principal, payload, { clientIp = null } = {}) {
+    async write(principal, payload, { clientIp = null, operationHash = null } = {}) {
       await rateRequest(rateLimiter, {
         productId, scope: 'workspace-put', subjectId: principal.subjectId, clientIp,
         ...REQUEST_RATE_LIMITS.workspace
@@ -171,9 +171,9 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
         subjectId: principal.subjectId,
         doc, expectedRevision, clientKey
       };
-      const currentHash = requestHashOf(validated, expectedRevision);
+      const currentHash = operationHash ?? requestHashOf(validated, expectedRevision);
       let outcome = await repo.commit({ ...write, requestHash: currentHash });
-      if (outcome.status === 'keyConflict') {
+      if (!operationHash && outcome.status === 'keyConflict') {
         // 옛 서버는 알 수 없는 prefs를 버린 뒤 해시를 기록했다. 그 시절의
         // 알려진 키만 남겨 과거 해시를 비교한다. 새 저장은 항상 전체 설정을 포함한다.
         for (const keys of [LEGACY_PREF_KEYS, PRE_SHELF_PREF_KEYS]) {
@@ -195,7 +195,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
       if (outcome.status === 'keyConflict') {
         throw new ApiError(409, 'client_key_conflict', '같은 요청 키로 다른 내용을 보내려 해요. 새 키로 다시 시도해 주세요.');
       }
-      await afterCommit(principal.subjectId, validated, changedTreeIds);
+      if (!operationHash || outcome.status === 'saved') await afterCommit(principal.subjectId, validated, changedTreeIds);
       return { revision: outcome.revision, savedAt: outcome.savedAt };
     }
   };

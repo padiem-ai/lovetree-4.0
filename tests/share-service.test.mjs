@@ -687,3 +687,100 @@ test('#1443 hidden discoverable aliases cannot enter the visit shelf through fal
  const linkedOnly=await service.readVisit(smallId);
  assert.deepEqual(linkedOnly.body.shelf.map(item=>item.shareId),[smallId],'a non-listed entry cannot expand the visitor shelf');
 });
+
+async function visitSaveFixture({ rateLimiter = null } = {}) {
+ const at = Date.parse(CLOCK), id = 's'.repeat(24);
+ let hidden = false, visibility = 'public';
+ const sourceTree = addMoment(first, { title:'공개 장면', note:'공개 한마디', emotion:'기쁨', date:'2026-10-01',
+   url:'https://youtu.be/dQw4w9WgXcQ', startSeconds:12, endSeconds:27 }, first.moments[0].id, CLOCK);
+ const clip = sourceTree.moments.at(-1);
+ Object.assign(clip, {keywords:['공연'],relation:'앞 장면',links:[first.moments[0].id],x:18,
+   privateNote:'owner-only-marker',mediaMetadata:{title:'공개 영상',thumbnail:'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',poster:'https://front.test/api/media/private.jpg'}});
+ const { workspaceRepo, workspace, shareRepo, service } = await setup(state, null, {
+   rateLimiter, now:()=>at, visibilityRepo:{get:async()=>({visibility})}, communityRepo:{isHiddenShare:async()=>hidden}
+ });
+ await workspaceRepo.commit({ productId:PRODUCT,subjectId:'alice',doc:{version:1,trees:[sourceTree]},expectedRevision:1,clientKey:'raw',requestHash:'fixture' });
+ const own = createTree({subject:'내 트리',title:'첫 순간',date:'2026-09-01'},CLOCK);
+ const next = addMoment(own,{title:'최근 순간',date:'2026-10-01'},own.moments[0].id,CLOCK);
+ await workspace.write(principal('bob'),{state:{version:1,trees:[next]},expectedRevision:0,clientKey:'seed'});
+ await shareRepo.create({productId:PRODUCT,subjectId:'alice',shareId:id,treeId:sourceTree.id,entryMomentId:clip.id,view:'book',momentCount:2});
+ const handle = createShareHandler({productId:PRODUCT,service,workspace,authenticate:async({headers})=>{
+   if (!headers.account) throw new ApiError(401,'unauthenticated','로그인이 필요해요.');
+   return principal(headers.account);
+ }});
+ const save = ({momentId=clip.id,key='save-1',account='bob',input={}}={}) => handle({
+   method:'POST',path:'/api/visits/'+id+'/moments/'+momentId+'/save',
+   headers:{account,'content-type':'application/json','idempotency-key':key},
+   body:JSON.stringify({treeId:next.id,expectedRevision:1,expectedSubject:'bob',...input})
+ });
+ return {id,clip,next,handle,save,workspace,shareRepo,service,
+   setHidden:value=>{hidden=value;},setVisibility:value=>{visibility=value;}};
+}
+
+test('방문 담기는 공개 순간과 출처만 내 트리에 새 순간으로 저장하고 원본 공개 상태를 다시 확인한다',async()=>{
+ const f=await visitSaveFixture();
+ const result=await f.save();
+ assert.equal(result.status,200);assert.equal(result.body.revision,2);
+ const own=await f.workspace.read(principal('bob')), copy=own.state.trees[0].moments.at(-1);
+ assert.deepEqual(copy.visitSource,{shareId:f.id,momentId:f.clip.id,label:'한 팬의 러브트리'});
+ assert.notEqual(copy.id,f.clip.id);assert.equal(copy.parentId,f.next.moments.at(-1).id);
+ assert.deepEqual(copy.links,[]);assert.equal(copy.relation,'');assert.equal(copy.x,undefined);
+ for(const field of ['title','date','note','emotion','url','keywords','startSeconds','endSeconds'])
+   assert.deepEqual(copy[field],f.clip[field],field);
+ assert.equal(copy.mediaMetadata.thumbnail,f.clip.mediaMetadata.thumbnail);
+ assert.equal(copy.mediaMetadata.poster,undefined);
+ assert.ok(!JSON.stringify(copy).includes('owner-only-marker'));
+ assert.deepEqual(validateBrowserState(own.state).trees[0].moments.at(-1).visitSource,copy.visitSource);
+ assert.equal(projectSharedTree(own.state,f.next.id,'r'.repeat(24)).tree.moments.at(-1).visitSource,undefined);
+ const replay=await f.save();assert.deepEqual(replay.body,result.body);
+ assert.equal((await f.save({key:'save-2',input:{expectedRevision:2}})).body.error.code,'moment_already_present');
+ const photo=await f.save({momentId:first.moments[0].id,key:'save-3',input:{expectedRevision:2}});
+ assert.equal(photo.status,200);
+ const photoCopy=(await f.workspace.read(principal('bob'))).state.trees[0].moments.at(-1);
+ assert.equal(photoCopy.url,'');assert.equal(photoCopy.mediaMetadata,undefined);
+ assert.deepEqual((await f.save()).body,result.body,'다른 저장 뒤에도 최초 영수증');
+ assert.equal((await f.save({input:{allowDuplicate:true}})).body.error.code,'client_key_conflict');
+ const stale=await f.save({key:'save-4'});assert.equal(stale.body.error.code,'revision_conflict');
+ assert.equal(stale.body.error.currentRevision,3);
+ const ownBefore=await f.workspace.read(principal('bob'));
+ for(const [toggle,status,code] of [[()=>f.setHidden(true),404,'share_not_found'],[()=>{f.setHidden(false);f.setVisibility('private');},403,'share_private'],
+   [async()=>{f.setVisibility('public');await f.shareRepo.revoke({productId:PRODUCT,subjectId:'alice',shareId:f.id});},410,'share_revoked']]){
+   await toggle();
+   const stopped=await f.save();assert.equal(stopped.status,status);assert.equal(stopped.body.error.code,code);
+   const source=await request(f.handle,'GET','/api/public/visits/'+copy.visitSource.shareId);
+   assert.equal(source.status,status);assert.deepEqual(await f.workspace.read(principal('bob')),ownBefore);
+ }
+});
+
+test('담기 중복은 출처 또는 같은 영상의 같은 구간이며 사용자가 확인한 사본만 하나 더 생긴다',async()=>{
+ const f=await visitSaveFixture();
+ const current=await f.workspace.read(principal('bob'));
+ const existing={title:'내 기록',url:'https://www.youtube.com/watch?v=dQw4w9WgXcQ',date:'2026-11-01',startSeconds:12,endSeconds:26};
+ let target=addMoment(f.next,existing,f.next.moments[0].id,CLOCK);
+ await f.workspace.write(principal('bob'),{state:{...current.state,trees:[target]},expectedRevision:1,clientKey:'own-scene'});
+ assert.equal((await f.save({input:{expectedRevision:2}})).status,200,'끝 초가 다르면 담는다');
+ target=addMoment(target,{...existing,endSeconds:27},f.next.moments[0].id,CLOCK);
+ await f.workspace.write(principal('bob'),{state:{...current.state,trees:[target]},expectedRevision:3,clientKey:'same-scene'});
+ const dup=await f.save({key:'dup',input:{expectedRevision:4}});
+ assert.equal(dup.status,409);assert.equal(dup.body.error.code,'moment_already_present');
+ assert.equal(dup.body.error.momentId,target.moments.at(-1).id);
+ const accepted={key:'confirmed',input:{expectedRevision:4,allowDuplicate:true}};
+ const [a,b]=await Promise.all([f.save(accepted),f.save(accepted)]);
+ assert.equal(a.status,200);assert.equal(b.status,200);assert.deepEqual(a.body,b.body);
+ assert.equal((await f.workspace.read(principal('bob'))).revision,5);
+ assert.equal((await f.workspace.read(principal('bob'))).state.trees[0].moments.length,target.moments.length+1);
+});
+
+test('담기는 로그인·내 트리·단일 순간·계정별 요청 한도를 적용한다',async()=>{
+ const f=await visitSaveFixture({rateLimiter:createRateLimiter({now:()=>Date.parse(CLOCK)})});
+ assert.equal((await f.save({account:''})).status,401);
+ assert.equal((await f.save({account:'carol'})).body.error.code,'account_changed');
+ assert.equal((await f.save({account:'carol',input:{expectedSubject:'carol',expectedRevision:0}})).body.error.code,'target_tree_not_found');
+ assert.equal((await f.save({input:{treeId:first.id}})).body.error.code,'target_tree_not_found');
+ assert.equal((await f.save({input:{momentIds:[f.clip.id]}})).status,400);
+ assert.equal((await f.save({key:''})).body.error.code,'invalid_client_key');
+ assert.equal((await f.save({momentId:'missing'})).status,404);
+ assert.equal((await f.save()).status,200);
+ const limited=await f.save();assert.equal(limited.status,429);assert.equal(limited.headers['retry-after'],'10');
+ assert.equal((await f.workspace.read(principal('alice'))).revision,2);
+});

@@ -938,13 +938,16 @@ export function validateState(value) {
       delete clean.startSeconds; delete clean.endSeconds;
       // #1439: 복사한 순간은 원본 순간 id(copiedFrom)를 남긴다. 원본은 다른 트리에 있거나 지워졌을 수 있어 모양만 본다.
       const copiedFrom = idValid(m.copiedFrom) && m.copiedFrom !== m.id ? { copiedFrom: m.copiedFrom } : {};
+      const source = m.visitSource;
+      const visitSource = source && typeof source.shareId === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(source.shareId) && idValid(source.momentId)
+        ? { visitSource: { shareId: source.shareId, momentId: source.momentId, label: '한 팬의 러브트리' } } : {};
       // 이미 저장된 미디어 정보는 새 입력의 정리 결과로 덮어쓰지 않는다.
       // 허용된 미디어 필드만 검사해 저장하고, 주소의 공개 여부는 공개 응답에서 판단한다.
       const validated = validateMomentInput(clean);
       if (m.mediaMetadata !== undefined && m.mediaMetadata !== null) {
         validated.mediaMetadata = normalizeStoredMediaMetadata(m.mediaMetadata);
       }
-      return { ...validated, ...rangeFields(m, m.url), id: m.id, parentId: m.parentId, links: [...new Set(rawLinks)], createdAt: m.createdAt, ...boardLayoutOf(m), ...copiedFrom };
+      return { ...validated, ...rangeFields(m, m.url), id: m.id, parentId: m.parentId, links: [...new Set(rawLinks)], createdAt: m.createdAt, ...boardLayoutOf(m), ...copiedFrom, ...visitSource };
     });
     if (moments.length && moments.filter(m => m.parentId === null).length !== 1) throw new Error('트리의 시작 순간은 하나여야 해요.');
     const byId = new Map(moments.map(m => [m.id, m]));

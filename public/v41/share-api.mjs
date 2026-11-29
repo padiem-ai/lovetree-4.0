@@ -22,6 +22,17 @@ export function createShareApi({fetchImpl=(...args)=>fetch(...args)}={}) {
     revoke:id=>call('/api/shares/'+encodeURIComponent(id),{method:'DELETE'}),
     read:id=>call('/api/public/shares/'+encodeURIComponent(id)),
     readVisit:id=>call('/api/public/visits/'+encodeURIComponent(id)),
+    saveVisitMoment:(shareId,momentId,input,key)=>call(`/api/visits/${encodeURIComponent(shareId)}/moments/${encodeURIComponent(momentId)}/save`,{
+      method:'POST',headers:{accept:'application/json','content-type':'application/json',...(typeof key==='string'?{'idempotency-key':key}:{})},body:JSON.stringify(input)
+    }),
+    async resolveVisitSource(source) {
+      if (!source || typeof source.shareId !== 'string' || !/^[A-Za-z0-9_-]{20,64}$/.test(source.shareId) ||
+          typeof source.momentId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(source.momentId)) return {state:'unavailable'};
+      const read = await call('/api/public/shares/'+source.shareId);
+      if (!read.ok) return {state:[403,404,410,422].includes(read.status)?'unavailable':'retry',status:read.status};
+      if (!read.tree?.moments?.some(moment=>moment.id===source.momentId)) return {state:'unavailable'};
+      return {state:'available',href:'#visit/'+source.shareId+'/tree',momentId:source.momentId};
+    },
     // #538: 트리 공개 상태. 비공개는 누구나 무료 — 본인 트리만 바꿀 수 있다(#830).
     setTreeVisibility:(treeId,visibility)=>call('/api/trees/'+encodeURIComponent(treeId)+'/visibility',{method:'PUT',body:JSON.stringify({visibility})}),
     getTreeVisibility:treeId=>call('/api/trees/'+encodeURIComponent(treeId)+'/visibility')
