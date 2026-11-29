@@ -57,7 +57,7 @@ export function setVisitTheme(value) {
 }
 
 export function setVisitPrefs(value) {
-  if (active) sessionPrefs = value && typeof value === 'object' ? value : null;
+  if (active) sessionPrefs = value && typeof value === 'object' ? {...value, ...(sessionTheme ? {theme:sessionTheme} : {})} : null;
 }
 
 export function readVisitPrefs() {

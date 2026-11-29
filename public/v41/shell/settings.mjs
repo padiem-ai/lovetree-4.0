@@ -442,7 +442,7 @@ paintPageTurnControls();
 // #891(13:59 대표 결정): 판 고르기는 세 상태 — 테마 따라가기(auto, 기본)·종이·밤. 저장값이 없거나
 // 'auto'면 앱 테마를 따른다(#853). 화면 단추·메뉴는 저장한 상태를 그대로 보여 주고, 프레임에는
 // 해결된 판(종이/밤)을 넘긴다.
-function storedBoardTheme(){return readViewPreference(deps.member,localStorage,'boardTheme')}
+function storedBoardTheme(){if(isVisitMode())return 'auto';return readViewPreference(deps.member,localStorage,'boardTheme')}
 function resolveBoardTheme(){return storedBoardTheme()==='auto'?(themeTone(readVisitTheme()||readTheme(localStorage))==='light'?'paper':'night'):storedBoardTheme()}
 function currentBoardTheme(){return storedBoardTheme()}
 function paintBoardThemeControls(){const value=currentBoardTheme();for(const b of document.querySelectorAll('button[data-board-theme]'))b.setAttribute('aria-checked',String(b.dataset.boardTheme===value));}
@@ -452,6 +452,7 @@ function applyBoardThemeToFrame(frame){
  sendToFrame(frame,message);
 }
 function saveBoardTheme(value){
+ if(isVisitMode())return false;
  try{writeViewPreference(deps.member,localStorage,'boardTheme',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=deps.member.state().prefs;}catch{return false;}
  paintBoardThemeControls();
  for(const f of frames())applyBoardThemeToFrame(f);
@@ -496,6 +497,7 @@ function openAccountData(intent='first'){
  void openAccountSettings({section:'data'});
 }
 async function openAccountSettings({section=''}={}){
+ if(isVisitMode())return;
  accountExpected=null;$('account-delete-status').textContent='';
  // #453 C2: 지난번에 뜬 '내 기록을 불러왔어요.' 같은 안내가 창 안에 남지 않는다.
  if($('settings-feedback'))$('settings-feedback').textContent='';$('account-confirm').value='';$('account-delete').disabled=true;$('account-confirm-hint').textContent='';
@@ -540,6 +542,7 @@ $('account-form').onsubmit=async event=>{
   : '러브트리에서 탈퇴했습니다. 다른 서비스 연결이 남아 있어 공통 계정은 유지됩니다.');
 };$('logout').onclick=async()=>{if(deps.member){await deps.member.act('logout');if(deps.member.snapshot().dirty){notify('미저장 기록이 있어 로그아웃하지 않았어요. 다시 저장하거나 백업해 주세요.');return;}/* 로그아웃 뒤 머리글만 바뀌고 첫 화면 본문·카드·숫자 줄이 회원 상태로 남았다 — 새 문서로 다시 열어 셸 전체를 비로그인 상태로 그린다(account=1·#my/... 같은 기록 주소도 함께 사라진다). */settleHomeTitleHint(false,0,localStorage);try{sessionStorage.setItem('lt41.logoutNotice','1');}catch{}location.replace(location.pathname);return;}const answer=await createWorkspaceApi().logout();if(answer.ok){clearCachedWorkspace(localStorage);forgetLoginSubject(localStorage);settleHomeTitleHint(false,0,localStorage);}notify(answer.ok?'로그아웃했습니다.':'로그아웃하지 못했어요. 다시 시도해 주세요.');};
 $('file').onchange=async()=>{
+ if(isVisitMode()){$('file').value='';return;}
  const f=$('file').files[0];
  if(!f)return;
  if(!(await leaveMember()))return;
@@ -561,20 +564,26 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{const target
 function publicProblem(answer){
  document.body.removeAttribute('data-public-ai-tester');
  deps.source='share';deps.activeShareId=null;deps.model={trees:[]};window.LT41=null;document.body.dataset.recordSource='share';flowNavigation();document.body.classList.remove('home-screen');hideFrames();$('empty').hidden=false;$('empty-sample').hidden=true;$('empty-records').hidden=true;$('empty-file').hidden=true;if(shareHome)shareHome.hidden=false;
- const messages={share_invalid:['공유 주소를 찾을 수 없어요.','주소를 다시 확인해 주세요.'],share_not_found:['공유 주소를 찾을 수 없어요.','주소가 잘못되었거나 존재하지 않아요.'],share_revoked:['공유가 취소됐어요.','소유자가 이 공유 주소를 회수했습니다.'],share_removed:['공유된 트리가 없어졌어요.','트리가 삭제되었거나 더 이상 공개할 수 없어요.'],share_empty:['아직 공개할 순간이 없어요.','소유자가 순간을 남긴 뒤 다시 열어 주세요.'],share_forbidden:['이 공유는 볼 수 없어요.','접근 권한을 확인해 주세요.']};
+ const messages={share_invalid:['공유 주소를 찾을 수 없어요.','주소를 다시 확인해 주세요.'],share_not_found:['공유 주소를 찾을 수 없어요.','주소가 잘못되었거나 존재하지 않아요.'],share_revoked:['공유가 취소됐어요.','소유자가 이 공유 주소를 회수했습니다.'],share_removed:['공유된 트리가 없어졌어요.','트리가 삭제되었거나 더 이상 공개할 수 없어요.'],share_empty:['아직 공개할 순간이 없어요.','소유자가 순간을 남긴 뒤 다시 열어 주세요.'],share_private:['이 공유는 볼 수 없어요.','소유자가 트리를 비공개로 바꿨어요.'],share_forbidden:['이 공유는 볼 수 없어요.','접근 권한을 확인해 주세요.']};
  const [title,detail]=messages[answer.code]||['공유 기록을 불러오지 못했어요.',answer.code==='timeout'?'서버 응답 시간이 초과됐어요. 다시 시도해 주세요.':'잠시 뒤 다시 시도해 주세요.'];$('empty').querySelector('h1').textContent=title;$('empty').querySelector('p').textContent=detail;links();
 }
 async function showPublicRoute(route){
  const requestedHash=location.hash;
  const visiting=route.kind==='visit',wasVisiting=isVisitMode();
- setVisitMode(visiting);
+ const savedVisit=history.state?.lt41VisitShare===route.shareId?history.state:null;
  // 로그인한 방문자의 계정 연결은 보존하고, 이 트리의 데이터만 읽기 전용으로 싣는다.
- if(deps.member&&!(await (deps.member.snapshot().owned?pauseMember():leaveMember()))){setVisitMode(false);writeLocation('replace');return;}
- if(visiting&&!route.shareId){setVisitMode(false);publicProblem({code:'share_invalid'});writeLocation('replace');return;}
+ if(!wasVisiting&&deps.member&&!(await (deps.member.snapshot().owned?pauseMember():leaveMember()))){
+  if(location.hash===requestedHash)writeLocation('replace');
+  return;
+ }
+ if(location.hash!==requestedHash)return;
+ setVisitMode(visiting);
+ if(visiting&&!route.shareId){publicProblem({code:'share_invalid'});return;}
  const generation=++deps.loadGeneration;
  document.body.removeAttribute('data-public-ai-tester');
  deps.activeShareId=route.shareId;
- deps.current=screenForView(['tree','book','board','network'].includes(route.view)?route.view:'book')[1];
+ const views=visiting?['shelf','tree','book','board','network']:['tree','book','board','network'];
+ deps.current=screenForView(views.includes(route.view)?route.view:'book')[1];
  deps.handledHash=location.hash;
  $('empty').querySelector('h1').textContent='공유된 순간을 펼치고 있어요.';
  $('empty').querySelector('p').textContent='소유자가 공개한 트리 한 개만 확인합니다.';
@@ -583,10 +592,13 @@ async function showPublicRoute(route){
  const share=visiting?answer.visit:answer.share,meta=visiting?answer.visit:answer;
  document.body.toggleAttribute('data-public-ai-tester',meta.aiTester===true);
  if(visiting){setVisitPrefs(share.prefs);if(!wasVisiting||!readVisitTheme())setVisitTheme(readTheme(localStorage));window.LT41=null;}
- deps.activeShareId=share.shareId||share.id;const view=['tree','book','board','network'].includes(route.view)?route.view:share.view;deps.current=screenForView(view)[1];load({revision:0,state:{version:1,trees:[answer.tree]}},'share',{treeId:answer.tree.id,momentId:share.entryMomentId});
- if(visiting&&window.LT41)window.LT41.prefs={...(share.prefs||{titleDisplay:'both'}),theme:readVisitTheme()||readTheme(localStorage)};
- // #891: 공유 주소가 특정 순간을 가리키면(시작 순간) 보드만 그 순간의 상세 판을 열어 보여 준다.
- if(view==='board'&&share.entryMomentId)requestBoardOpen(share.entryMomentId);
+ deps.activeShareId=share.shareId||share.id;
+ const view=views.includes(route.view)?route.view:share.view;
+ const momentId=(visiting&&(savedVisit?.lt58MomentId||savedVisit?.lt41VisitMoment))||share.entryMomentId;
+ deps.current=screenForView(view)[1];
+ load({revision:0,state:{version:1,trees:[answer.tree]},visitShelf:answer.shelf},'share',{treeId:answer.tree.id,momentId});
+ // #891: 공유 주소가 특정 순간을 가리키면 보드에서 상세 판을 연다.
+ if(view==='board'&&momentId&&savedVisit?.lt41BoardDetail!==false)requestBoardOpen(momentId);
  deps.activeShareId=share.shareId||share.id;show(deps.current,false);writeLocation('replace');
  // 기존 공개 읽기 API만 사용한다. 별도로 계정 화면을 불러오지 않고 로그인 표시만 확인한다.
  if(visiting||!deps.member?.snapshot().owned)void accountApi.account().then(account=>{
@@ -597,7 +609,7 @@ async function showPublicRoute(route){
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
  // 2026-11-23: 로그아웃 서재 탭도 로그인으로 즉시 이동시키지 않고 빈 상태에서 로그인 단추를 안내한다.
  // 261118 대표 지적 2차 5: 서재 화면에서 콕·보드·지도는 마지막에 본 트리(서재 가운데 책의 트리)로 연다.
- if(deps.current==='track32-bookshelf.html'&&b.dataset.view!=='track32-bookshelf.html'){const treeId=lastShelfTreeId();
+ if(!isVisitMode()&&deps.current==='track32-bookshelf.html'&&b.dataset.view!=='track32-bookshelf.html'){const treeId=lastShelfTreeId();
   if(treeId&&deps.model?.trees?.some(t=>t.id===treeId)&&window.LT41?.tree?.id!==treeId){deps.current=b.dataset.view;choose(treeId);writeLocation();return;}}
  show(b.dataset.view,true,'',true);});
 for(const f of frames())f.addEventListener('load',()=>{frameLoaded(f);

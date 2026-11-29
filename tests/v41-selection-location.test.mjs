@@ -4,7 +4,7 @@ import {
   parseSelectionRoute, memberStartupView, ownerSelectionRoute, accountPosition,
   rememberAccountPosition, resolveAccountPosition,
   stashPendingOwnerRoute, pendingOwnerRoute, takePendingOwnerRoute, selectionStorageKeys,
-  isPublicSelectionRoute, isVisitSelectionRoute
+  isPublicSelectionRoute, isVisitSelectionRoute, visitSelectionRoute
 } from '../public/v41/selection-location.mjs';
 import {shouldLoadMemberRecords} from '../public/v41/member-entry.mjs';
 
@@ -57,14 +57,15 @@ test('owner address loads account records but public address never opens private
 });
 
 test('visit routes reuse share validation and keep a safe public view',()=>{
-  for (const view of ['tree','book','board','network']) {
+  for (const view of ['shelf','tree','book','board','network']) {
     assert.deepEqual(parseSelectionRoute(`#visit/public-token/${view}`),{
       scope:'public',kind:'visit',shareId:'public-token',view,explicit:true
     });
   }
   assert.equal(parseSelectionRoute('#visit/public-token').view,'book');
   assert.equal(parseSelectionRoute('#visit/public-token/map').view,'network');
-  for (const view of ['unknown','shelf','home','graph']) {
+  assert.equal(visitSelectionRoute('public-token','network'),'#visit/public-token/map');
+  for (const view of ['unknown','home','graph']) {
     assert.equal(parseSelectionRoute(`#visit/public-token/${view}`).view,'book');
   }
   for (const id of ['', 'bad\u0000id', 'x'.repeat(257)]) {

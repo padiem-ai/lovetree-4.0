@@ -12,6 +12,7 @@ import {localDateOnly} from './local-date.mjs';
 // #792 4단계 ⑤: 공개 무대 담기 단추와 '이번 주 인기 무대' 줄의 규칙은 community-stages.mjs 한 곳에 둔다.
 import {POPULAR_STAGE_TITLE,POPULAR_STAGE_WEEK_LABEL,publicStageCount,stageVoteLabel,stageVoteNotice,stageMomentTitle,readStage,toggleStage} from './community-stages.mjs';
 // #1025: [순간] 탭 — 공개 세로 순간 숏츠 보기(서버 조회·세로 판정은 기존 한 벌 재사용).
+import {shellViewReady} from './shell/view-ready.mjs';
 import {mountMoments} from './community-moments.mjs';
 import {createExploreLayers} from './community-history.mjs';
 // #1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간의 ♡·댓글 수, ♡ 누르기·댓글 쓰기는 순간 단위 API(서버 #1136).
@@ -96,7 +97,9 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  // localDateOnly(#547 한 벌)로 기기 지역 날짜를 만들어 formatDisplayDate에 넘긴다.
  const when=value=>formatDisplayDate(localDateOnly(value),dateStyle());
  const historyLayers=createExploreLayers();
- const moments=momentsPanel?mountMoments({panel:momentsPanel,onOpenShare,onAddToTree,notify,memberLogin,api,when,historyLayers,isMember,getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId)=>writeMomentsScopeHash(scope,shareId)}):null;
+ let exploreReady;
+ const painted = (tab, valid) => { if (tab === currentTab) exploreReady?.(() => tab === currentTab && valid()); };
+ const moments=momentsPanel?mountMoments({panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,notify,memberLogin,api,when,historyLayers,isMember,getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId)=>writeMomentsScopeHash(scope,shareId)}):null;
  let currentTab='trees',hashGuard=false;
  const writeHash=value=>{
   if(typeof history==='undefined'||typeof history.pushState!=='function'||typeof history.replaceState!=='function')return;
@@ -444,6 +447,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    share.type='button';share.onclick=canShare?(()=>onShareOwn?.()):(()=>onStartRecord?.());
    empty.append(text,share);list.append(empty);
   }
+  if (!loading) painted('trees', () => !loading && !!list.firstElementChild);
   if(preview.open&&selectedId){const selected=items.find(item=>item.shareId===selectedId);if(selected){renderPreview(selected);if(focusedAction)preview.querySelector(`[data-community-action="${focusedAction}"]`)?.focus();}}
  }
  async function load(append=false,settleStages=null){
@@ -477,6 +481,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    if(moments)momentsOn?moments.activate():moments.deactivate();
    topRow.classList.toggle('is-moments',momentsOn);
    if(momentsOn)closeSort();
+   else if (!loading && list.firstElementChild && syncHash) painted('trees', () => !loading && !!list.firstElementChild);
    if(syncHash){
     let value=momentsOn?'#explore/moments':'#explore';
     if(momentsOn){
@@ -491,6 +496,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   momentsTab?.addEventListener('click',()=>selectTab('moments'));
   const openPanel=()=>{
    if(dialog.open)return;
+   const ready = shellViewReady('explore', () => dialog.open && exploreReady === ready);
+   exploreReady = ready;
    openDialog(dialog);button.setAttribute('aria-current','true');
    for(const t of tabs()){if(t.getAttribute('aria-current')==='true'){t.dataset.wasCurrent='1';t.setAttribute('aria-current','false');}}
    const wantMoments=!!momentsHash();

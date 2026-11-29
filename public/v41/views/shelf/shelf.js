@@ -6,7 +6,7 @@ import {
   COVER_PALETTE, bookMeta, buildShelf,
   escapeShelf, filterShelf, findBook, lastMomentDate as lastMomentDateOf,
   recentChapters, resolveShelfIndex, resumeCard, resumeName, shelfBook, shelfRowLayout,
-  treeTitleOf, youtubeId as youtubeIdOf
+  treeTitleOf, visitShelfBooks, youtubeId as youtubeIdOf
 } from './shelf-model.mjs';
 import { shelfOrder } from '../../inbox-model.mjs';
 import { titleView, titleDisplayOf, shouldReloadForTitleDisplay } from '../../book-usability.mjs';
@@ -27,14 +27,17 @@ import { VIEWS } from './shelf-views.mjs';
       // #212: 표지 색은 테마 변수를 넘긴다. 밤은 장미색이 아닌 값, 정원은 지금 크림색 책장 색이며
       // 실제 색값은 identity.css의 --lt-cover-N에만 있다(테마를 바꿔도 다시 그릴 필요가 없다).
       var palette = COVER_PALETTE;
+      var visiting = LTDEMO.visitReadOnly === true;
+      var visitShelf = visiting ? parent.LT41?.visitShelf : null;
       var books = buildShelf(shelfOrder(LTDEMO.library), palette, namer);
-      var initialFilter='all';try{var asked=localStorage.getItem('lt41.shelfFilter');if(asked==='public'||asked==='all')initialFilter=asked;localStorage.removeItem('lt41.shelfFilter');}catch{}
+      if (visitShelf?.length) books = visitShelfBooks(visitShelf, LTDEMO.library, palette, namer);
+      var initialFilter='all';if(!visiting)try{var asked=localStorage.getItem('lt41.shelfFilter');if(asked==='public'||asked==='all')initialFilter=asked;localStorage.removeItem('lt41.shelfFilter');}catch{}
       var state = { filter:initialFilter, query:'', selectedId:null, shelfIndex:0, shelfOffset:0, shelfList:[], chapterIndex:0, open:false, openProgress:0, pageTurning:false };
-      var storageKey = 'lovetree-people-book-shelf-v2-1-true-page-motion';
       var drag = { active:false, mode:'', startX:0, startY:0, moved:false, startProgress:0 };
       // #1366: 계정 설정(bookDisplay와 같은 길) → 기기 미러 → 기본 회전.
       function shelfView() {
         try { var v=parent.LT41?.prefs?.shelfView; if(v==='shelf'||v==='carousel')return v; } catch {}
+        if(visiting)return 'carousel';
         try { var m=localStorage.getItem('lt41.shelfView'); if(m==='shelf'||m==='carousel')return m; } catch {}
         return 'carousel';
       }
@@ -147,14 +150,14 @@ import { VIEWS } from './shelf-views.mjs';
           var metaLine1=book.name+' · '+metaParts[0];
           var metaLine2=metaParts.slice(1).join(' · ');
           // #1495: 둘러보기에 소개된 트리만 아주 작게 '둘러보기에 보임' — 누르면 셸이 그 트리 공유 판을 연다. 소개 안 된 트리는 표시 없음.
-          var discovered=(function(){try{return !!(parent.LT41_DISCOVER&&parent.LT41_DISCOVER[book.id]===true)}catch(e){return false}})();
+          var discovered=!visiting&&(function(){try{return !!(parent.LT41_DISCOVER&&parent.LT41_DISCOVER[book.id]===true)}catch(e){return false}})();
           // 보이는 글자는 표지 안(테두리 안쪽 8px)에 두어 표지의 기울기·떠오름을 그대로 따르고, 마우스·손가락 누름도 이 글자가 받는다.
           // 단추 안에 단추를 둘 수 없어, 키보드·화면 읽기용 단추는 그 자리에 투명하게 겹치고 누름은 통과시킨다.
           var discoverMark=discovered?'<span class="book-discover-mark" data-discover-share="'+esc(book.id)+'" aria-hidden="true"><span class="mark-full">둘러보기에 보임</span><span class="mark-short"><svg class="mark-eye" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>공개</span></span>':'';
           var discoverBadge=discovered?'<button type="button" class="book-discover" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 둘러보기에 보임, 공유 판 열기"></button>':'';
           return '<article class="book-card" data-book-index="'+index+'"><button type="button" data-book-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 책 열기">'+
             '<div class="book-cover'+coverClasses(book)+'"'+(book.design?' data-cover-design="'+esc(book.design)+'"':'')+'>'+(book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'<span class="cover-symbol"><span>'+esc(book.symbol)+'</span></span>'+(book.coverMedia?'<span class="cover-name-band">'+esc(book.name)+'</span>':'<strong class="cover-title">'+esc(book.name)+'</strong>')+discoverMark+'</div>'+
-            '<span class="book-card-meta"><span class="book-card-meta-title">'+esc(metaLine1)+'</span><span class="book-card-meta-date">'+esc(metaLine2)+'</span></span></button><button type="button" class="book-manage" data-manage-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 고치기">⋯</button>'+discoverBadge+'</article>';
+            '<span class="book-card-meta"><span class="book-card-meta-title">'+esc(metaLine1)+'</span><span class="book-card-meta-date">'+esc(metaLine2)+'</span></span></button>'+(visiting?'':'<button type="button" class="book-manage" data-manage-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 고치기">⋯</button>')+discoverBadge+'</article>';
         }).join(''):'<div class="empty"><strong>찾는 책이 없어요.</strong><span>트리 이름·좋아하는 대상·순간 제목으로 검색해 보세요.</span></div>');
         // #1285 빈 칸 자리와 배치는 보기 모듈이 맡는다(#1376 1단계).
         relayout();
@@ -326,7 +329,12 @@ import { VIEWS } from './shelf-views.mjs';
         if(index<0||index>=state.shelfList.length)return;
         if(index!==state.shelfIndex){state.shelfIndex=index;relayout();}
         var book=state.shelfList[index];
-        if(book)openReader(book.id,getShelfCard(index));
+        if(!book)return;
+        if(visiting){
+          parent.postMessage({type:MSG.navigate,visitShareId:book.id},location.origin);
+          return;
+        }
+        openReader(book.id,getShelfCard(index));
       }
       function getShelfCard(index) { return $('#shelfRail [data-book-index="'+index+'"]'); }
       // 읽기(펼침·장 넘김·끌기)는 shelf-reader.js가 맡는다. 상태·도우미만 넘겨 준다.
@@ -371,7 +379,7 @@ import { VIEWS } from './shelf-views.mjs';
       }
       // 찾기·걸러 보기·지금 책 바로 열기: 목록이 바뀌면 서재를 다시 그린다.
       function bindSearchActions(){
-        $('#shelfJump').addEventListener('click',function(){state.query='';state.filter='all';$('#searchInput').value='';paintShelfFilterInline();renderShelf();var book=getShelfCard(state.shelfIndex)?.querySelector('button[data-book-id]');if(book)openReader(book.dataset.bookId,book.closest('.book-card'));});
+        $('#shelfJump').addEventListener('click',function(){state.query='';state.filter='all';$('#searchInput').value='';paintShelfFilterInline();renderShelf();var book=getShelfCard(state.shelfIndex)?.querySelector('button[data-book-id]');if(book)selectShelfIndex(state.shelfIndex);});
         $('#searchInput').addEventListener('input',function(event){state.query=event.target.value;renderShelf();});
         $$('#shelf-filter-inline [data-filter]').forEach(function(button){button.addEventListener('click',function(){state.filter=button.dataset.filter==='public'?'public':'all';paintShelfFilterInline();renderShelf();});});
       }
@@ -407,7 +415,12 @@ import { VIEWS } from './shelf-views.mjs';
       function bind(){
         // #1495: 폭이 바뀌면 표지 크기가 달라지니 투명 단추 자리를 다시 잰다.
         if(typeof addEventListener==='function')addEventListener('resize',function(){requestAnimationFrame(placeDiscoverButtons);});
-        bindTreeActions();bindViewSwitch();bindShelfOpenModeSwitch();bindSearchActions();bindCarouselMoves();bindReaderActions();
+        if(visiting){
+          for(const id of ['shelfNewTree','shelf-view-inline','shelf-open-choice'])$('#'+id)?.setAttribute('hidden','');
+        }else{
+          bindTreeActions();bindViewSwitch();bindShelfOpenModeSwitch();
+        }
+        bindSearchActions();bindCarouselMoves();bindReaderActions();
       }
 // #481: 제목 보기가 바뀌면 책장의 제목(이어 읽기·표지)도 다시 그려야 한다. 다만 날짜 표기와 같은 판정으로
 // '지금 그린 값과 다르고, 기기 미러가 이미 그 값일 때'만 다시 띄운다 — 받을 때마다 새로고침하면 고리가 된다.
@@ -490,6 +503,8 @@ if(typeof addEventListener==='function')addEventListener('message',e=>{
 
       mountThumbFallback(document);
       ensureView();view.mount(viewCtx());
-      renderShelf();renderResumeCard();bind();readPublicFlags();
+      renderShelf();renderResumeCard();bind();if(!visiting)readPublicFlags();
+      globalThis.LT41_viewPainted?.('shelf', visible => visible('#shelfRail .empty') ||
+        (visible('#shelfRail .book-card') && (visiting || visible('#resumeStrip'))));
   }
 }

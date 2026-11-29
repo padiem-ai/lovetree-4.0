@@ -111,13 +111,22 @@ function respondRedirect(request, location) {
   return new Response(request.method === 'HEAD' ? null : '', { status: 302, headers });
 }
 
-async function readShare(fetcher, origin, shareId, timeoutMs, extraHeaders = {}) {
+async function readShare(fetcher, url, request, timeoutMs, extraHeaders) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), Math.max(0, timeoutMs));
   try {
-    const response = await fetcher(`${origin}/api/public/shares/${shareId}`, {
+    const clientIp = request.headers.get('cf-connecting-ip');
+    const authorization = request.headers.get('authorization');
+    const accessCookies = (request.headers.get('cookie') || '').split(';')
+      .map(cookie => cookie.trim()).filter(cookie => cookie.startsWith('__Host-lovetree-access='));
+    const response = await fetcher(url, {
       method: 'GET',
-      headers: { accept: 'application/json', ...extraHeaders },
+      headers: {
+        accept: 'application/json', ...extraHeaders,
+        ...(clientIp ? { 'x-lovetree-client-ip': clientIp } : {}),
+        ...(authorization ? { authorization } : {}),
+        ...(accessCookies.length ? { cookie: accessCookies.join('; ') } : {})
+      },
       signal: controller.signal,
       redirect: 'manual'
     });
@@ -181,7 +190,7 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
     let read = null;
     let canceledShare = false;
     try {
-      const answer = await readShare(fetcher, origin, shareId, timeoutMs, proxyProofHeaders(env));
+      const answer = await readShare(fetcher, `${origin}/api/public/shares/${shareId}`, request, timeoutMs, proxyProofHeaders(env));
       read = answer.read || null;
       canceledShare = answer.canceled === true;
     } catch {
