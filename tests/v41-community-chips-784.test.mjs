@@ -454,10 +454,21 @@ testOrSkip('#1098 1단계: 판 아래에 최근 댓글 3개·댓글 모두 보�
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const json = (body) => ({ contentType: 'application/json', body: JSON.stringify(body) });
+  const comments = [...COUNTS_COMMENTS];
   try {
     await page.route('**/api/**', (route) => {
       const url = route.request().url();
-      if (/\/comments$/.test(url)) return route.fulfill(json({ comments: COUNTS_COMMENTS }));
+      const request = route.request();
+      if (url.endsWith('/comments') && request.method() === 'POST') {
+        comments.unshift({ ...COUNTS_COMMENTS[0], id: 'own', body: request.postDataJSON().body, canEdit: true, canDelete: true });
+        return route.fulfill(json({ comment: comments[0] }));
+      }
+      if (url.endsWith('/comments/own')) {
+        if (request.method() === 'PATCH') comments[0] = { ...comments[0], body: request.postDataJSON().body, edited: true };
+        else if (request.method() === 'DELETE') comments.shift();
+        return route.fulfill(json({ ok: true }));
+      }
+      if (url.endsWith('/comments')) return route.fulfill(json({ comments }));
       if (url.includes('/api/community/shares')) return route.fulfill(json({ items: COUNTS_CARDS, nextCursor: null, totalVisible: 1, groups: [], groupsAll: [] }));
       return route.fulfill(json({ ok: true, items: [] }));
     });
@@ -498,6 +509,19 @@ testOrSkip('#1098 1단계: 판 아래에 최근 댓글 3개·댓글 모두 보�
     const mobile = await page.evaluate(() => ({ overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, meta: document.querySelector('#community-preview .community-preview-meta')?.textContent || '' }));
     assert.ok(mobile.overflow <= 1, `390 가로 넉침 0: ${mobile.overflow}`);
     assert.match(mobile.meta, /댓글 5/);
+    const section = page.locator('.community-preview-comments');
+    await section.locator('.community-comment-form textarea').fill('새 댓글');
+    await section.getByRole('button', { name: '댓글 남기기' }).click();
+    const own = section.locator('.community-comment').filter({ has: page.getByRole('button', { name: '수정' }) });
+    await own.getByText('새 댓글', { exact: true }).waitFor();
+    await own.getByRole('button', { name: '수정' }).click();
+    await own.locator('textarea').fill('수정한 댓글');
+    await own.getByRole('button', { name: '저장' }).click();
+    await own.getByText('수정한 댓글', { exact: true }).waitFor();
+    await own.getByRole('button', { name: '삭제' }).click();
+    await own.waitFor({ state: 'detached' });
+    await section.getByText('5번째 댓글', { exact: true }).waitFor();
+    assert.equal(await section.locator('.community-comment').count(), 5);
   } finally {
     await browser.close();
     await new Promise((r) => server.close(r));
@@ -688,6 +712,7 @@ testOrSkip('#1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간�
     await row.locator('.community-comment-form textarea').fill('순간 댓글 새로');
     await row.locator('.community-comment-form button').click();
     await page.waitForFunction(() => document.querySelectorAll('#community-preview .community-moment[data-moment-id="m-1098-2-1"] .community-comment').length === 3, null, { timeout: 3000 });
+    assert.equal(await firstToggle.getAttribute('aria-expanded'), 'true', '댓글을 쓴 뒤에도 댓글 목록은 펼쳐져 있다');
     assert.equal(commentCalls, 1, '댓글 쓰기도 순간 단위 API를 부른다');
     const treeAfter = await page.evaluate(() => document.querySelectorAll('#community-preview .community-preview-comments .community-comment').length);
     assert.equal(treeAfter, 3, '순간 댓글을 써도 트리 댓글 묶음은 그대로다');
