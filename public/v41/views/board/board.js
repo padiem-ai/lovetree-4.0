@@ -233,7 +233,7 @@ function setBoardMode(mode, { save = true, replace = true, animate = false } = {
   // #619-4: 배치를 바꾼 뒤 화면에 카드가 하나도 없으면 자동으로 전체 맞춤한다(전환 직후 빈 화면 방지).
   if (replace && !visibleCardCount()) fitAll(false);
 }
-// 전체 판 계획: '내 배치'에서는 저장 자리를 그대로 두고(#395 계약) 나머지를 날짜 최신순으로 빈 칸에 채운 뒤,
+// 전체 판 계획: '내 배치'에서는 저장 자리를 그대로 두고(#395 계약) 나머지는 날짜 최신순으로 빈 칸에 채운 뒤,
 // 줄의 y는 그 줄의 최대 예약 높이로 정한다(#553 규칙 — 큰 카드가 있는 줄은 그만큼 벌어진다).
 // '날짜순'에서는 저장 자리도 날짜순 바둑판으로 다시 꽂는다(보여 주기만 — 저장 값을 지우지 않는다).
 function gridPlan(vw) {
@@ -721,10 +721,7 @@ const $ = s => document.querySelector(s),
 // #582: 관계도(줄)는 지도가 맡는다 — 보드에서 실을 그리지 않는다. threadLayer는 옛 배선(시네마·필터)이
 // 안전하게 건너뛰도록 두는 빈 대체자다(DOM에 붙지 않는다).
 const threadLayer = document.createElement('g');
-const renderThreads = () => {},
-  rerenderThreads = () => {},
-  scheduleThreadFrame = () => {},
-  cancelThreadFrame = () => {};
+const scheduleThreadFrame = () => {};
 
 const esc = LT58Model.escapeHTML;
 function titleMode() {
@@ -744,10 +741,6 @@ function titleMain(m) {
 function titleSub(m) {
   return titleInfo(m).sub;
 }
-function titleSubMarkup(m) {
-  const sub = titleSub(m);
-  return sub ? '<div class="videoTitle">▶ ' + esc(sub) + '</div>' : '';
-}
 function dateText(v) {
   return window.LTTitle?.formatDisplayDate?.(v) || v || '';
 }
@@ -764,15 +757,12 @@ function settlePlacedCards() {
   // #1273 8번: 휴대폰에서는 같은 열의 빈 틈을 조금 줄인다(예약 높이 330px 기준은 그대로).
   const narrow = typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
   const moved = LT58Model.settleColumnGaps(list, new Set(moments.map(m => m.id)), narrow ? 16 : 24);
-  let changed = false;
   for (const m of moments) {
     const y = moved.get(m.id);
     if (!Number.isFinite(y) || y === m.y) continue;
     m.y = y;
     els.get(m.id).style.top = y + 'px';
-    changed = true;
   }
-  if (changed) rerenderThreads();
 }
 
 let mobileBoardBaseY = 0;
@@ -1198,7 +1188,6 @@ function undo() {
   if (typeof o.hasSavedBoardOrder === 'boolean') hasSavedBoardOrder = o.hasSavedBoardOrder;
   if (typeof o.clearSavedBoardOrder === 'boolean') clearSavedBoardOrder = o.clearSavedBoardOrder;
   renderCards();
-  renderThreads();
   persistBoard();
   toast('이전 상태로 돌아왔어요.');
 }
@@ -1251,7 +1240,6 @@ function bindCard(el) {
     m.y = Math.max(120, Math.min(760, p.y - drag.dy));
     el.style.left = m.x + 'px';
     el.style.top = m.y + 'px';
-    rerenderThreads();
   });
   el.addEventListener('pointerup', e => {
     if (drag?.id === id) {
@@ -1263,7 +1251,6 @@ function bindCard(el) {
           m.y += 28;
           el.style.left = m.x + 'px';
           el.style.top = m.y + 'px';
-          rerenderThreads();
           break;
         }
       }
@@ -1359,7 +1346,6 @@ function addMoment(m, connectFrom = null) {
   snapshot();
   moments.push(m);
   renderCards();
-  renderThreads();
   let el = cardLayer.querySelector(`[data-id="${m.id}"]`);
   el.classList.add('landing');
   el.querySelector('.pin').classList.add('pinImpact');
