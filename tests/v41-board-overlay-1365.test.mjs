@@ -127,6 +127,35 @@ test('board cinema: 20 forward/back Tab, Esc, outside and history restore ('+wid
   }, width);
 });
 
+test('board cinema ('+width+'): delayed inert release restores same-role opener', {skip:!canRun},async t=>{
+  await withBoard(t,async(page,frame)=>{
+    await frame.locator('#cinemaBtn').click();
+    await frame.waitForSelector('#cinemaControls.show');
+    await frame.evaluate(()=>{
+      const bar=document.querySelector('#boardControls');
+      window.__holdCinemaInert=true;
+      window.__holdCinemaObserver = new MutationObserver(()=>{
+        if(window.__holdCinemaInert && !bar.inert) bar.inert=true;
+      });
+      window.__holdCinemaObserver.observe(bar,{attributes:true,attributeFilter:['inert']});
+    });
+    await frame.evaluate(()=>history.back());
+    await frame.waitForFunction(()=>!document.querySelector('#cinemaControls').classList.contains('show'),null,{timeout:4000});
+    await assertBoardHistoryClosed(frame);
+    await frame.waitForFunction(()=>document.querySelector('#boardControls').inert,null,{timeout:4000});
+    await frame.evaluate(()=>{ document.body.tabIndex=-1; document.body.focus(); });
+    await frame.evaluate(()=>{
+      window.__holdCinemaInert=false;
+      window.__holdCinemaObserver.disconnect();
+      document.querySelector('#boardControls').inert=false;
+      document.dispatchEvent(new CustomEvent('lt:board-panel-restored',{detail:{wasCinema:true}}));
+    });
+    await frame.waitForFunction(()=>{
+      const button=document.querySelector('#cinemaBtn');
+      return document.activeElement===button && button.isConnected && button.getClientRects().length>0 && !button.closest('[inert]');
+    },null,{timeout:4000});
+  },width);
+});
 test('board cinema finale ('+width+'): topmost focus trap and escape', {skip:!canRun}, async t=>{
   await withBoard(t,async(page,frame)=>{
     await frame.locator('#cinemaBtn').click();

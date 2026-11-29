@@ -441,6 +441,7 @@ function dismissBoardPanelHistory(panel) {
 }
 function restoreBoardState(state) {
   if (!state?.lt58Board) return;
+  const wasCinema = cinemaV11.active;
   restoringBoardPanel = true;
   if (cinemaV11.active) endCinemaV11(false);
   LTMedia.closeLightbox();
@@ -467,6 +468,8 @@ function restoreBoardState(state) {
       setCinemaPosition(state.lt58CinemaIndex || 0, 0);
     }
     restoringBoardPanel = false;
+    // #1365: 주소·화면 복원이 끝난 뒤 대화상자 초점 복귀를 알린다.
+    document.dispatchEvent(new CustomEvent('lt:board-panel-restored', { detail: { wasCinema } }));
   });
 }
 addEventListener('popstate', () => {
