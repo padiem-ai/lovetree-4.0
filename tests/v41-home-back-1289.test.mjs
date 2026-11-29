@@ -40,6 +40,7 @@ async function createHarness(browser,base,width){
    const view=await page.$('#view:not([hidden])');
    const frame=await view?.contentFrame();
    assert.ok(frame&&/\/v41\/home\.html/.test(frame.url()),'첫 화면 프레임');
+   assert.equal(await frame.evaluate(()=>window.LTHomeHistory),undefined,'첫 화면 기록을 전역에 노출하지 않는다');
    return {page,frame};
   }catch(e){await page.close();throw e}
  }

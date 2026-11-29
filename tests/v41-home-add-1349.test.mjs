@@ -149,7 +149,7 @@ test('#1514 첫 화면 상세·트리·그래프가 날짜 설정 변경을 즉�
     await childFrame.evaluate(()=>postMessage({type:'lt41-date-style',value:'dash'},location.origin));
     await childFrame.waitForFunction(()=>window.__dateMarker===undefined,null,{timeout:15000});
     const reloadedFrame=await child.asElement().contentFrame();
-    await reloadedFrame.waitForFunction(()=>!!window.LTHomeHistory&&!!document.getElementById('orbit')?.shadowRoot?.querySelector('.recent-open'),null,{timeout:15000});
+    await reloadedFrame.waitForFunction(()=>!!document.getElementById('orbit')?.shadowRoot?.querySelector('.recent-open'),null,{timeout:15000});
     await reloadedFrame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     await reloadedFrame.locator('.recent-open').evaluate(el=>el.click());
     activeFrame=reloadedFrame;
@@ -165,7 +165,7 @@ test('#1514 첫 화면 상세·트리·그래프가 날짜 설정 변경을 즉�
     await current.evaluate(()=>postMessage({type:'lt41-date-style',value:'long'},location.origin));
     await current.waitForFunction(()=>window.__dateMarker===undefined,null,{timeout:15000});
     const reloadedFrame=await child.asElement().contentFrame();
-    await reloadedFrame.waitForFunction(()=>!!window.LTHomeHistory&&!!document.getElementById('orbit')?.shadowRoot?.querySelector('.recent-open'),null,{timeout:15000});
+    await reloadedFrame.waitForFunction(()=>!!document.getElementById('orbit')?.shadowRoot?.querySelector('.recent-open'),null,{timeout:15000});
     await reloadedFrame.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     await reloadedFrame.locator('.recent-open').evaluate(el=>el.click());
     activeFrame=reloadedFrame;
@@ -255,6 +255,7 @@ test('#1514 궤도·첫 화면·책·지도·그래프 조작의 실제 누름 �
    const bookPage=await bookCtx.newPage();await bookPage.goto(base+'/touch-book.html',{waitUntil:'load'});
    const book=bookPage.frameLocator('#screen');
    await bookPage.waitForFunction(()=>!!document.getElementById('screen').contentWindow.__TRACK59__&&!!document.getElementById('screen').contentWindow.__BOOK_USABILITY__);
+   assert.equal(await bookPage.evaluate(()=>document.getElementById('screen').contentWindow.LTBookTitle),undefined,'책 제목 도우미를 별도 전역에 노출하지 않는다');
    await bookPage.evaluate(id=>document.getElementById('screen').contentWindow.__TRACK59__.showDetail(id),tree.moments[0].id);
    await book.locator('#detailSide:not([hidden])').waitFor();
    assertHit(await hitMeasurement(book,'#detailSide .close',44),`${width}/${theme} 책 상세 닫기`);

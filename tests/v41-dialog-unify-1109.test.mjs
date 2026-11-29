@@ -45,32 +45,56 @@ test('#1541 공용 확인 함수는 앱 확인 창의 Promise를 그대로 쓰�
   }
 });
 
-test('#1541 v41 제품 코드에 브라우저 기본 확인 창 호출이 남지 않는다', () => {
-  const root = fileURLToPath(new URL('../public/v41/', import.meta.url));
-  const files = readdirSync(root, {recursive: true}).filter(file => /\.(?:js|mjs|html)$/.test(file));
-  const hits = files.flatMap(file => {
-    const source = readFileSync(join(root, file), 'utf8');
-    return [...source.matchAll(/\bconfirm\s*\(/g)].map(match => ({file, line: source.slice(0, match.index).split('\n').length}));
+const PRODUCT_ROOTS = ['public/v41', 'src', 'v41'];
+const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
+function productSourceFiles() {
+  return PRODUCT_ROOTS.flatMap(root => readdirSync(join(REPO_ROOT, root), {recursive: true})
+    .filter(file => /\.(?:js|mjs|html)$/.test(file))
+    .map(file => join(root, file)));
+}
+function sourceHits(pattern) {
+  return productSourceFiles().flatMap(file => {
+    const source = readFileSync(join(REPO_ROOT, file), 'utf8');
+    return [...source.matchAll(pattern)].map(match => ({file, line: source.slice(0, match.index).split('\n').length}));
   });
+}
+
+test('#1541·#1697 제품 코드에 브라우저 기본 확인 창 호출이 남지 않는다', () => {
+  assert.deepEqual(sourceHits(/\bconfirm\s*\(/g), []);
+});
+
+test('#1697 대상 전역·대화상자 메서드 덮어쓰기가 남지 않는다', () => {
+  const hits = [
+    ...sourceHits(/\b(?:window|globalThis)\s*\.\s*(?:LTHomeHistory|LTBookTitle)\s*=/g),
+    ...sourceHits(/HTMLDialogElement\s*\.\s*prototype\s*\.\s*(?:showModal|show|close)\s*=/g),
+    ...sourceHits(/\bdialog\s*\.\s*(?:showModal|show|close)\s*=\s*function\b/g)
+  ];
   assert.deepEqual(hits, []);
 });
 
 test('#1541 앱 확인 창은 취소 초점·Enter 확인·Esc 취소·바깥 누름 취소를 따른다', {skip: skip || undefined}, async (t) => {
   if (skip) { t.skip(skip); return; }
-  const server = await serve({'/__confirm1541.html': '<!doctype html><meta charset="utf-8"><script src="/v41/confirm-dialog.js"></script>'});
+  const server = await serve({'/__confirm1541.html': '<!doctype html><meta charset="utf-8"><button id="confirm-opener">열기</button><script src="/v41/confirm-dialog.js"></script>'});
   const browser = await chromium.launch({headless: true});
   try {
     const page = await browser.newPage();
     await page.goto(`http://127.0.0.1:${server.address().port}/__confirm1541.html`);
-    const focused = await page.evaluate(() => { window.__confirmAnswer = LT41Confirm.ask('Enter 확인'); return document.activeElement.id; });
-    assert.equal(focused, 'lt-confirm-cancel');
+    await page.evaluate(() => document.getElementById('confirm-opener').focus());
+    await page.evaluate(() => { window.__confirmAnswer = LT41Confirm.ask('Enter 확인'); });
+    await page.waitForSelector('#lt-confirm[open]');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'lt-confirm-cancel');
     await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(() => window.__confirmAnswer), true);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'confirm-opener');
     await page.evaluate(() => { window.__confirmAnswer = LT41Confirm.ask('Esc 취소'); window.__escPropagation = 0; document.addEventListener('keydown', event => { if (event.key === 'Escape') window.__escPropagation += 1; }); });
+    await page.waitForSelector('#lt-confirm[open]');
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => window.__confirmAnswer), false);
     assert.equal(await page.evaluate(() => window.__escPropagation), 0);
-    await page.evaluate(() => { window.__confirmAnswer = LT41Confirm.ask('바깥 취소'); document.getElementById('lt-confirm').click(); });
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'confirm-opener');
+    await page.evaluate(() => { window.__confirmAnswer = LT41Confirm.ask('바깥 취소'); });
+    await page.waitForSelector('#lt-confirm[open]');
+    await page.evaluate(() => document.getElementById('lt-confirm').click());
     assert.equal(await page.evaluate(() => window.__confirmAnswer), false);
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });
@@ -91,6 +115,10 @@ async function withShell(tree, { width, height, theme, deferred = false, cached 
       localStorage.setItem('lovetree.v41.workspace-cache:' + payload.subject, JSON.stringify({ version: 1, subject: payload.subject, state: payload.state }));
     }, initial);
     await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+    await ctx.addInitScript(() => {
+      const proto = HTMLDialogElement.prototype;
+      window.__nativeDialogMethods = {showModal: proto.showModal, show: proto.show, close: proto.close};
+    });
     await ctx.route('**://i.ytimg.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') }));
     await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
     await ctx.route('**/api/workspace**', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(await response) }));
@@ -101,9 +129,46 @@ async function withShell(tree, { width, height, theme, deferred = false, cached 
     if (!deferred || cached) await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
     // #1495: 예전에는 소개 창 '안 함' 누르기가 첫 화면이 다 뜰 때까지 기다려 줬다 — 그 몫을 첫 화면 순간 목록 단추가 보일 때까지 기다리기로 바꾼다.
     if (!deferred && !hash) await page.waitForFunction(() => [...document.querySelectorAll('iframe')].some(f => !f.hidden && f.getBoundingClientRect().width > 0 && f.contentDocument?.getElementById('orbit')?.shadowRoot?.querySelector('[data-do=moments],[data-do=index]')), null, { timeout: 20000 });
+    const untouched = await page.evaluate(() => {
+      const proto = HTMLDialogElement.prototype, community = document.getElementById('community-panel');
+      return {
+        showModal: proto.showModal === window.__nativeDialogMethods.showModal,
+        show: proto.show === window.__nativeDialogMethods.show,
+        close: proto.close === window.__nativeDialogMethods.close,
+        communityShowModal: !Object.hasOwn(community, 'showModal'),
+        communityClose: !Object.hasOwn(community, 'close')
+      };
+    });
+    assert.deepEqual(untouched, {showModal:true, show:true, close:true, communityShowModal:true, communityClose:true}, '대화상자 원형과 둘러보기 인스턴스를 덮어쓰지 않는다');
     await fn({ page, errors, initial, release });
   } finally { release?.(initial); await browser.close(); server.close(); }
 }
+
+test('#1697 공용 확인 창은 390·1440 밤·정원에서 Enter·Esc와 초점 복귀를 유지한다', {skip: skip || undefined}, async (t) => {
+  if (skip) { t.skip(skip); return; }
+  const tree = sampleTree();
+  for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+    await withShell(tree, {width, height, theme}, async ({page, errors}) => {
+      const nativeDialogs = [];
+      page.on('dialog', dialog => { nativeDialogs.push(dialog.type()); dialog.dismiss(); });
+      const historyBefore = await page.evaluate(() => history.length);
+      await page.evaluate(() => { document.getElementById('theme-toggle').focus(); window.__confirmAnswer = LT41Confirm.ask('Enter 확인'); });
+      await page.waitForSelector('#lt-confirm[open]');
+      assert.equal(await page.evaluate(() => history.length), historyBefore + 1, '공용 확인 창도 셸 창 기록을 사용한다');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'lt-confirm-cancel');
+      await page.keyboard.press('Enter');
+      assert.equal(await page.evaluate(() => window.__confirmAnswer), true);
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'theme-toggle');
+      await page.evaluate(() => { document.getElementById('theme-toggle').focus(); window.__confirmAnswer = LT41Confirm.ask('Esc 취소'); });
+      await page.waitForSelector('#lt-confirm[open]');
+      await page.keyboard.press('Escape');
+      assert.equal(await page.evaluate(() => window.__confirmAnswer), false);
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'theme-toggle');
+      assert.deepEqual(nativeDialogs, [], `${width}·${theme}: 브라우저 기본 확인 창을 쓰지 않는다`);
+      assert.deepEqual(errors, [], `${width}·${theme}: 화면 오류 없음`);
+    });
+  }
+});
 
 const closeFacts = (root, selector) => root.locator(selector).evaluate((el) => {
   const cs = getComputedStyle(el);

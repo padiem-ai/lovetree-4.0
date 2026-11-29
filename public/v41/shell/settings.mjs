@@ -6,6 +6,7 @@ import { loginUrlWithTheme, themeTone } from '../header-state.mjs';
 // #1072 A-16: 의견 보내기의 '함께 보낼 정보'에 실릴 최근 오류 기록은 report.mjs 한 곳에서 가져온다.
 import {reportEntries} from '../report.mjs';
 import {askAppConfirm} from '../confirm.mjs';
+import {readViewPreference,writeViewPreference} from './view-preference-cache.mjs';
 import {isVisitMode, readVisitTheme, readVisitPrefs, setVisitMode, setVisitPrefs, setVisitTheme} from '../visit-mode.mjs';
 export function createSettings(deps){
 const { $, notify, setTitleDisplay, openLoginStart, links, screenForView, choose, panel, show, frames, frameLoaded, hideFrames, closeAccountMenu, openAccountMenu, renderAccount, updateAccountControls, openAssets, openEditor, sample, backup, clear, startMember, leaveMember, pauseMember, openFallbackShell, writeLocation, load, flowNavigation, closePanels, renderTreeMenu, requestBoardOpen, lastShelfTreeId, shellHeader, shellDialogs,  shareApi, accountApi, myNewsApi, readTheme, writeTheme, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment,  readPageTurn, writePageTurn, readShelfView, frameMessage, displayTreeTitle, accountPresentation, createFeedbackDialog, createFeedbackBoard, mountUpdates, mountMyNews, readWriteTab, writeWriteTab, clearCachedWorkspace, forgetLoginSubject, createWorkspaceApi, paintThemeControls, applyTheme, toggleTheme, paintBookDisplayControls, setShelfView } = deps;
@@ -128,9 +129,9 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  // #380 5번: '보기 ◐' 메뉴(테마·움직임·카드 출처)를 설정 창의 '화면' 묶음으로 옮겼다.
  // 저장 키(lt41.theme·lt41.homeCards)와 기본값은 그대로다.
  const HOME_CARD_MODES=['example','popular','mine','mix'];
- function readHomeCardsMode(){try{const v=localStorage.getItem('lt41.homeCards');return HOME_CARD_MODES.includes(v)?v:''}catch{return ''}}
+ function readHomeCardsMode(){return readViewPreference(deps.member,localStorage,'homeCards')}
  function paintScreenControls(){
-  const mode=readHomeCardsMode()||'example';
+  const mode=readHomeCardsMode();
   for(const b of document.querySelectorAll('[data-home-cards]'))b.setAttribute('aria-checked',String(b.dataset.homeCards===mode));
   // #425: '순간 추가 먼저 보일 탭' — 저장값이 없으면 쉬운 추가가 켜져 있다.
   const tab=readWriteTab(localStorage);
@@ -141,7 +142,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
   paintHomeMomentChoice();
  }
  const HOME_MOMENT_MODES=[['last','마지막'],['pin','고정'],['day','그날'],['random','무작위']];
- function readHomeMomentValue(){try{const v=JSON.parse(localStorage.getItem('lt41.homeMoment')||'null');return v&&typeof v==='object'?deps.normalizeHomeMoment(v):{mode:'last'}}catch{return {mode:'last'}}}
+ function readHomeMomentValue(){return readViewPreference(deps.member,localStorage,'homeMoment')}
  function paintHomeMomentChoice(){
   const box=$('settings-card-pick');if(!box)return;
   const cur=readHomeMomentValue();box.replaceChildren();
@@ -151,8 +152,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
    b.setAttribute('aria-checked',String(treeId?cur.mode==='tree'&&cur.treeId===treeId:cur.mode===mode&&cur.mode!=='tree'));
    b.onclick=()=>{
     const value=treeId?{mode:'tree',treeId}:{mode};
-    try{localStorage.setItem('lt41.homeMoment',JSON.stringify(value))}catch{}
-    if(deps.member?.snapshot().owned){try{deps.member.apply('setPrefs',{homeMoment:value});if(window.LT41)window.LT41.prefs=deps.member.state().prefs}catch{}}
+    try{writeViewPreference(deps.member,localStorage,'homeMoment',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=deps.member.state().prefs}catch{}
     paintHomeMomentChoice();
     try{$('view').contentWindow.postMessage({type:MSG.homeMomentSet,value},location.origin)}catch{}
     notify('첫 화면 카드를 바꿨어요.');
@@ -164,7 +164,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  }
  for(const b of document.querySelectorAll('[data-home-cards]'))b.onclick=()=>{
   if(!HOME_CARD_MODES.includes(b.dataset.homeCards))return;
-  try{localStorage.setItem('lt41.homeCards',b.dataset.homeCards)}catch{}
+  try{writeViewPreference(deps.member,localStorage,'homeCards',b.dataset.homeCards);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=deps.member.state().prefs}catch{return;}
   paintScreenControls();
   try{$('view').contentWindow.postMessage({type:MSG.homeCards,mode:b.dataset.homeCards},location.origin)}catch{}
   notify('첫 화면 카드를 바꿨어요. 첫 화면으로 돌아가면 그대로 보입니다.');
@@ -282,7 +282,7 @@ for(const b of document.querySelectorAll('[data-settings-shelf-view]'))b.onclick
  notify(b.dataset.settingsShelfView==='shelf'?'서재를 선반으로 보여요.':'서재를 회전으로 보여요.');
 };
 paintSettingsShelfView();
-function currentDateStyle(){if(isVisitMode())return normalizeDateStyle(readVisitPrefs()?.dateStyle);try{return normalizeDateStyle(deps.member?.state?.().prefs?.dateStyle)}catch{return 'dot'}}
+function currentDateStyle(){if(isVisitMode())return normalizeDateStyle(readVisitPrefs()?.dateStyle);return readViewPreference(deps.member,localStorage,'dateStyle')}
 function sendToFrame(frame,message){
  try{frame.contentWindow?.postMessage(message,location.origin);}catch{}
 }
@@ -295,9 +295,7 @@ function applyDateStyleToFrame(frame){
 function paintDateStyleControls(){const value=currentDateStyle();for(const b of document.querySelectorAll('[data-date-style]'))b.setAttribute('aria-checked',String(b.dataset.dateStyle===value));}
 for(const b of document.querySelectorAll('[data-date-style]'))b.onclick=()=>{
  if(!deps.member?.snapshot().owned){notify('로그인한 뒤 날짜 표기를 바꿀 수 있어요.');return;}
- try{deps.member.apply('setPrefs',{dateStyle:b.dataset.dateStyle});}catch(e){notify('날짜 표기를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');return;}
- // 기기 캐시: 화면(iframe)은 그려지는 시점에 계정 값을 모르므로 마지막 표기를 같이 둔다(어긋나면 메시지로 바로 고쳐 그린다).
- try{localStorage.setItem('lt41.dateStyle',b.dataset.dateStyle)}catch{}
+ try{writeViewPreference(deps.member,localStorage,'dateStyle',b.dataset.dateStyle);}catch(e){notify('날짜 표기를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');return;}
  paintDateStyleControls();for(const f of frames())applyDateStyleToFrame(f);
  notify(b.dataset.dateStyle==='long'?'날짜를 11월 10일로 보여요.':b.dataset.dateStyle==='dash'?'날짜를 2026-11-10으로 보여요.':'날짜를 2026. 11. 10으로 보여요.');
 };
@@ -436,16 +434,15 @@ for(const b of document.querySelectorAll('[data-page-turn]'))b.onclick=()=>{
  notify(next==='smooth'?'페이지 넘김을 부드럽게 바꿨어요.':'페이지 넘김을 종이처럼 바꿨어요.');
 };
 paintPageTurnControls();
-// #467: 보드 판 테마(종이/밤) — 이 기기에만 저장한다(localStorage lt41.boardTheme). 기본은 종이이고,
+// #1696: 보드 판 테마(종이/밤)도 계정 설정이 정본이고, 기기값은 첫 그림 캐시다.
 // 바꾸면 열린 보드·지도에 바로 반영한다(프레임 속성 + lt41-board-theme 메시지).
 // #853(도현 1~2회차): 기본값은 사용자 테마를 따른다 — 밤 테마면 밤 판, 정원(낮)이면 종이 판.
 // 사용자가 [종이|밤]으로 직접 고른 값은 저장해 계속 쓰고, 앱 테마를 바꾸면(syncBoardThemeToApp)
 // 다시 그 테마에 맞는 판으로 함께 바뀐다.
-const BOARD_THEME_KEY='lt41.boardTheme';
 // #891(13:59 대표 결정): 판 고르기는 세 상태 — 테마 따라가기(auto, 기본)·종이·밤. 저장값이 없거나
 // 'auto'면 앱 테마를 따른다(#853). 화면 단추·메뉴는 저장한 상태를 그대로 보여 주고, 프레임에는
 // 해결된 판(종이/밤)을 넘긴다.
-function storedBoardTheme(){try{const saved=localStorage.getItem(BOARD_THEME_KEY);return saved==='night'||saved==='paper'?saved:'auto'}catch{return 'auto'}}
+function storedBoardTheme(){return readViewPreference(deps.member,localStorage,'boardTheme')}
 function resolveBoardTheme(){return storedBoardTheme()==='auto'?(themeTone(readVisitTheme()||readTheme(localStorage))==='light'?'paper':'night'):storedBoardTheme()}
 function currentBoardTheme(){return storedBoardTheme()}
 function paintBoardThemeControls(){const value=currentBoardTheme();for(const b of document.querySelectorAll('button[data-board-theme]'))b.setAttribute('aria-checked',String(b.dataset.boardTheme===value));}
@@ -455,13 +452,14 @@ function applyBoardThemeToFrame(frame){
  sendToFrame(frame,message);
 }
 function saveBoardTheme(value){
- try{if(value==='auto')localStorage.removeItem(BOARD_THEME_KEY);else localStorage.setItem(BOARD_THEME_KEY,value)}catch{}
+ try{writeViewPreference(deps.member,localStorage,'boardTheme',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=deps.member.state().prefs;}catch{return false;}
  paintBoardThemeControls();
  for(const f of frames())applyBoardThemeToFrame(f);
+ return true;
 }
 for(const b of document.querySelectorAll('button[data-board-theme]'))b.onclick=()=>{
  const next=b.dataset.boardTheme==='night'?'night':b.dataset.boardTheme==='paper'?'paper':'auto';
- saveBoardTheme(next);
+ if(!saveBoardTheme(next))return;
  notify(next==='night'?'보드·지도 판을 밤 테마로 바꿨어요.':next==='paper'?'보드·지도 판을 종이 테마로 바꿨어요.':'보드·지도 판이 앱 테마를 따라가게 됐어요.');
 };
 // #853: 앱 테마(밤/정원)를 바꾸면 '테마 따라가기' 판도 함께 바뀐다. 사용자가 종이·밤을 직접 골랐으면
@@ -481,18 +479,15 @@ window.addEventListener('message',e=>{
   return;
  }
  if(e.data?.type===MSG.homeMoment){
-  // 261116 PR 2: 첫 화면 카드 모드 저장 — 기기 미러를 먼저 쓰고 계정 설정(이미 있는 setPrefs 길)에 반영한다.
+  // #1696: 계정이 있으면 먼저 계정에 쓰고 기기 캐시는 그 값을 비춘다.
   const value=normalizeHomeMoment(e.data.value);
-  try{localStorage.setItem('lt41.homeMoment',JSON.stringify(value))}catch{}
-  if(deps.member?.snapshot().owned){
-   try{deps.member.apply('setPrefs',{homeMoment:value});if(window.LT41)window.LT41.prefs=deps.member.state().prefs;}catch{}
-  }
+  // 같은 선택을 셸 → 첫 화면 → 셸로 다시 받았을 때 저장하지 않는다(화면 메시지는 유지).
+  if(JSON.stringify(value)===JSON.stringify(readViewPreference(deps.member,localStorage,'homeMoment')))return;
+  try{writeViewPreference(deps.member,localStorage,'homeMoment',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=deps.member.state().prefs;}catch{}
  }
  if(e.data?.type===MSG.boardTheme){
   const next=e.data.value==='night'?'night':'paper';
-  try{localStorage.setItem(BOARD_THEME_KEY,next)}catch{}
-  paintBoardThemeControls();
-  for(const f of frames())applyBoardThemeToFrame(f);
+  saveBoardTheme(next);
  }
 });
 // #368: 옛 내 기록 창을 여던 입구(읽기 전용 안내·빈 화면)의 공통 행선지. 로그아웃이면 로그인으로 보낸다.

@@ -7,6 +7,8 @@
 // 창 모듈의 규칙(주소를 '#home'으로 덮기·탭 되살리기·초점 옮기기)이 화면 위에 떨어지기 때문이다.
 // 대신 open 속성으로 조용히 닫고, 창 모듈의 close 규칙을 지금 곧바로 돌려(preview 정리·순간 보기 끄기·초점 복귀)
 // 주소만 '#home'으로 덮지 않게 되돌린다. 창 모듈은 한 글자도 바꾸지 않는다.
+import {openDialog} from '../dialog-host.mjs';
+
 export function createCommunityScreen(deps) {
   const $ = deps.$;
   const setHandled = deps.setHandled;
@@ -38,24 +40,24 @@ export function createCommunityScreen(deps) {
   };
 
   // 창 모듈이 부르는 showModal을 비모달 화면 열기로 바꾼다 — 열기 규칙(탭·메뉴·주소)은 창 모듈의 openPanel 한 벌을 그대로 탄다.
-  dialog.showModal = function openAsScreen() {
+  function openAsScreen() {
     if (dialog.open) return;
     deps.stageLoading?.start('explore'); // #1026: 카드가 늦으면 불러오는 중을 먼저 띄운다
-    dialog.show();               // 비모달 — 뒤 덮개가 없어 상단 메뉴가 그대로 보인다
+    openDialog(dialog, {modal:false}); // 비모달 — 뒤 덮개가 없어 상단 메뉴가 그대로 보인다
     paintPage(true);
     deps.flowNavigation?.();     // #1094: 서재 전용 보기 방식 토글을 둘러보기 화면에서 접는다
     // 주소도 다른 화면과 같은 방식 — 탭·메뉴로 열 때는 #explore 기록을 새로 쌓는다.
     // 주소(#explore·#explore/moments)로 열렸다면 이미 주소가 있으니 덮지 않는다.
     if (!exploreHash()) { history.pushState(null, '', '#explore'); setHandled?.('#explore'); }
     try { dialog.focus(); } catch { /* 초점은 그대로 둔다 */ }
-  };
+  }
 
-  // 모든 닫기 길(화면 이동·로고·공유 판·요청 닫기)이 dialog.close()로 모인다.
-  dialog.close = function closeAsScreen() {
+  // 모든 닫기 길(화면 이동·로고·공유 판·요청 닫기)이 공용 closeDialog()를 거쳐 이 규칙으로 모인다.
+  function closeAsScreen() {
     if (!dialog.open) return;
     const was = location.hash;
     const hadFocus = document.activeElement;
-    dialog.open = false;         // close 이벤트 없이 닫는다 — 늦게 붚는 규칙이 화면을 덮지 않게
+    dialog.open = false;         // close 이벤트 없이 닫는다 — 늦게 붙는 규칙이 화면을 덮지 않게
     // 창 모듈의 close 규칙을 지금 곧바로 붙린다: 미리 보기 정리·[순간] 보기 끄기·'둘러보기' 탭 표시 내리기·초점 복귀.
     // 탭 되살리기(wasCurrent)는 미리 지운다 — 화면 이동 뒤에는 새 화면의 탭 표시(show)가 정답이므로.
     for (const t of viewTabs()) delete t.dataset.wasCurrent;
@@ -66,7 +68,7 @@ export function createCommunityScreen(deps) {
     paintPage(false);
     deps.stageLoading?.cancel(); // #1026: 둘러보기를 닫으면 불러오는 중 표시도 거둔다
     deps.flowNavigation?.();     // 둘러보기를 닫으면 서재·책에서 토글이 돌아온다
-  };
+  }
 
   // 주소(뒤로·앞으로 가기, 직접 들어온 주소)로 열기 — '둘러보기' 탭을 누른 것과 같은 규칙.
   function openRoute() {
@@ -75,5 +77,5 @@ export function createCommunityScreen(deps) {
     // 뒤로 가기로 [순간] → [트리]를 복원할 때 새 방문 기록을 만들지 않는다.
     // 실제 탭 표시는 community-panel의 hashchange 처리에서 조용히 동기화한다.
   }
-  return {isOpen: () => !!dialog.open, openRoute, close: () => dialog.close()};
+  return {isOpen: () => !!dialog.open, openRoute, open: openAsScreen, close: closeAsScreen};
 }

@@ -9,6 +9,8 @@
 // 순간을 편집기로 연다('지금 다듬기'와 같은 길 — 닫기·이동·초점 규칙을 그대로 쓴다).
 // #1439: 순간 정리의 옮기기·복사하기도 이 창으로 묻는다(문구 "이 트리에 같은 영상이 이미 있어요 · 그래도 넣기 / 건너뛰기").
 // 정리에서는 [그 순간 보기]를 숨기고, ×·Esc·뒤로가기로 닫으면 onCancel(이번 작업 그만)을 알린다.
+import {openDialog} from '../dialog-host.mjs';
+
 export function createVideoDup(deps) {
   const $ = deps.$;
   const doc = deps.document || globalThis.document;
@@ -59,7 +61,7 @@ export function createVideoDup(deps) {
     const where = info.treeName ? `'${info.treeName}' 트리에 ` : '이 트리에 ';
     $('video-dup-text').textContent = info.detail || `${where}이미 담은 ${noun}이에요${date}. 그래도 넣을까요?`;
     $('video-dup-view').hidden = info.showView === false || !info.treeId || !info.momentId;
-    dialog.showModal();
+    openDialog(dialog);
     deps.onModalShown?.();
   }
 

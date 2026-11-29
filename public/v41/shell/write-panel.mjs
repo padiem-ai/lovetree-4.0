@@ -3,6 +3,8 @@
 // 어느 탭을 먼저 보일지는 설정 "순간 추가 › 먼저 보일 탭"의 값(lt41.writeTab)이 정하고, 값이 없으면 쉬운 추가다.
 // #462: 그 값은 설정에서만 바뀐다. 탭을 눌러 보거나 저장까지 해도 이번 열림에만 적용되고 기본 탭은 그대로다.
 
+import {openDialog} from '../dialog-host.mjs';
+
 export const WRITE_TAB_KEY = 'lt41.writeTab';
 export const WRITE_TABS = ['easy', 'detailed'];
 export const WRITE_TAB_LABELS = {easy: '쉬운 추가', detailed: '자세한 추가'};
@@ -155,7 +157,7 @@ export function createWritePanel(deps) {
 
   function open(tab) {
     const dialog = $('write-panel');
-    if (!dialog.open) { dialog.showModal(); deps.onModalShown?.(); }
+    if (!dialog.open) { openDialog(dialog); deps.onModalShown?.(); }
     show(tab ?? readWriteTab(storage));
   }
 

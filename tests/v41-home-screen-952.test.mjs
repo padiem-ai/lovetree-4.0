@@ -37,14 +37,17 @@ function tree952({ subject, count, youtube = false }) {
   return t;
 }
 
-async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 900, member = false, motion = 'reduce', initStorage = {}, routes = {}, thumb = THUMB, waitUntil = 'load', initScript = null, port = Number(process.env.LT_TEST_PORT) || 0, touch = false, server: sharedServer = null } = {}) {
+async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 900, member = false, motion = 'reduce', initStorage = {}, initStorageOnce = false, routes = {}, thumb = THUMB, waitUntil = 'load', initScript = null, port = Number(process.env.LT_TEST_PORT) || 0, touch = false, server: sharedServer = null } = {}) {
   const ownsServer = !sharedServer;
   const server = sharedServer || await serve({}, { port });
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch, isMobile: touch });
-  await ctx.addInitScript((entries) => {
+  await ctx.addInitScript(({entries,once}) => {
+    // #1696: 초기 캐시 한 번만 심는 경우, iframe 재적재가 오래된 값을 다시 쓰지 않는다.
+    try { if(once&&localStorage.getItem('lt1696.initial-seeded')==='1') return; } catch {}
     for (const [k, v] of Object.entries(entries)) { try { localStorage.setItem(k, v); } catch {} }
-  }, initStorage);
+    if(once)try{localStorage.setItem('lt1696.initial-seeded','1')}catch{}
+  }, {entries:initStorage,once:initStorageOnce});
   if (initScript) await ctx.addInitScript(initScript);
   const trees = [tree952({ subject: '좋아하는 순간들', count: 8, youtube: true }), tree952({ subject: '여름', count: 3 })];
   const workspace = { revision: 1, state: { version: 1, trees, prefs: { displayName: '화면검사 시험계정' } }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: '2026-11-20T00:00:00.000Z' };
@@ -288,14 +291,16 @@ test('#426·#635 추가·둘러보기 단추와 안내 패널이 실제로 동�
       // 화면 공통 검사(v41-screen-audit)의 겹침·가림 검사가 맡으므로, 여기서는 눌렀을 때의 동작을 잰다.
       await h.frame.locator('.home-add-top').evaluate(e => e.click());
       await h.page.waitForFunction(() => document.getElementById('write-panel')?.open, null, { timeout: 5000 });
-      await h.page.evaluate(() => document.getElementById('write-panel').close());
+      await h.page.goBack();
+      await h.page.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 5000 });
       // 가운데 '둘러보기' → 둘러보기 판이 열린다.
       await h.frame.locator('.center .actions [data-do="community"]').evaluate(e => e.click());
       await h.page.waitForFunction(() => document.getElementById('community-panel')?.open, null, { timeout: 5000 });
-      await h.page.evaluate(() => document.getElementById('community-panel').close());
+      await h.page.goBack();
+      await h.page.waitForFunction(() => !document.getElementById('community-panel')?.open && !document.body.classList.contains('community-screen'), null, { timeout: 5000 });
       // '어떻게 쓰나요' — 회원의 입구는 계정 메뉴(셸이 lt41-open-guide로 같은 안내 패널을 연다).
       // 예시(로그아웃) 가운데 세트의 [data-do="guide"]도 같은 패널을 연다.
-      const guide = h.frame.locator('#guidePanel');
+      const guide = h.page.frameLocator('#view').locator('#guidePanel');
       await h.page.click('#account-avatar');
       await h.page.waitForFunction(() => !document.getElementById('account-popover')?.hidden, null, { timeout: 5000 });
       await h.page.click('#account-guide');
@@ -1970,3 +1975,111 @@ test('#1530 late cold thumbnail recovery keeps video slot size and removes title
  }
  }finally{await browser.close()}
 });
+
+for (const width of [390,1440]) for (const theme of ['night','garden']) {
+  test(`#1696 계정 설정이 기기 첫 화면 캐시를 이기고, 로그아웃은 기기 값을 보존한다 (${width}·${theme})`,
+    {skip:REQUIRE952?false:skip952,timeout:120000},async()=>{
+    if(skip952)assert.fail(skip952);
+    const browser=await chromium952.launch({headless:true});
+    const sameTree=createTree({subject:'계정 화면 점검',title:'첫 순간',date:'2026-11-29',emotion:'설렘',url:''},'2026-11-29T00:00:00Z');
+    const accountPrefs={theme,dateStyle:'long',homeMoment:{mode:'random'},homeCards:'mine',boardTheme:'night'};
+    const deviceBefore={'lt41.theme':theme,'lt41.dateStyle':'dash','lt41.homeMoment':JSON.stringify({mode:'last'}),'lt41.homeCards':'popular','lt41.boardTheme':'paper'};
+    const workspace={revision:3,state:{version:1,trees:[sameTree],prefs:accountPrefs},subject:'account-settings-1696',writeSubjectBound:true};
+    const cache=()=>({
+      date:localStorage.getItem('lt41.dateStyle'),
+      moment:JSON.parse(localStorage.getItem('lt41.homeMoment')||'null'),
+      cards:localStorage.getItem('lt41.homeCards'),
+      board:localStorage.getItem('lt41.boardTheme')
+    });
+    try{
+      const member=await boot952(browser,{member:true,width,initStorage:deviceBefore,initStorageOnce:true,
+        routes:{'/api/workspace':route=>route.fulfill({status:200,json:workspace})}});
+      try{
+        // 첫 그림은 기기 캐시로 시작하므로 계정 응답이 반영된 다음부터 비교한다.
+        await member.page.waitForFunction(()=>window.LT41?.prefs?.dateStyle==='long'
+          && window.LT41?.prefs?.homeMoment?.mode==='random',null,{timeout:12000});
+        const cached=await member.page.evaluate(cache);
+        assert.equal(cached.date,accountPrefs.dateStyle,'다른 기기 날짜 표기를 받으면 기기 캐시도 계정값');
+        assert.equal(cached.moment?.mode,accountPrefs.homeMoment.mode,'첫 화면 가운데 카드 선택도 계정값');
+        assert.equal(cached.cards,accountPrefs.homeCards,'첫 화면 카드 출처도 계정값');
+        assert.equal(cached.board,accountPrefs.boardTheme,'보드 판 테마도 계정값');
+        // 계정의 '내 것만' 설정은 캐시뿐 아니라 첫 화면 카드 구성에도 적용된다.
+        assert.equal(await member.frame.locator('.card.example').count(),0,'계정 내 것만: 예시 카드가 섞이지 않음');
+        assert.ok((await member.frame.locator('.card.mine').count())>0,'계정 내 것만: 내 순간 카드가 나타남');
+        // 다른 기기에서 값이 바뀌고 이 창이 포커스를 받으면 최신 계정 설정으로 다시 맞춘다.
+        // #644 quiet check는 4초 이상 간격을 둔다(기존 상한 유지).
+        if(width===390&&theme==='night'){
+          await member.page.waitForTimeout(4200);
+          const other={...accountPrefs,dateStyle:'dash',homeMoment:{mode:'day'},homeCards:'popular',boardTheme:'paper'};
+          workspace.revision=4;
+          workspace.state={...workspace.state,prefs:other};
+          await member.page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+          await member.page.waitForFunction(()=>window.LT41?.prefs?.dateStyle==='dash'
+            &&window.LT41?.prefs?.homeCards==='popular'
+            &&window.LT41?.prefs?.boardTheme==='paper',null,{timeout:12000});
+          const refreshed=await member.page.evaluate(cache);
+          assert.equal(refreshed.date,'dash','다른 기기 날짜 변경을 캐시에 반영');
+          assert.equal(refreshed.moment?.mode,'day','다른 기기 가운데 카드 선택을 캐시에 반영');
+          assert.equal(refreshed.cards,'popular','다른 기기 카드 출처를 캐시에 반영');
+          assert.equal(refreshed.board,'paper','다른 기기 판 테마를 캐시에 반영');
+        }
+        assert.deepEqual(member.errors,[],'계정 설정 적용 중 화면 오류 없음');
+      }finally{await close952(member);}
+      const guest=await boot952(browser,{member:false,width,initStorage:deviceBefore,initStorageOnce:true});
+      try{
+        const cached=await guest.page.evaluate(cache);
+        assert.equal(cached.date,deviceBefore['lt41.dateStyle'],'로그아웃 날짜는 기기값');
+        assert.deepEqual(cached.moment,JSON.parse(deviceBefore['lt41.homeMoment']),'로그아웃 가운데 카드는 기기값');
+        assert.equal(cached.cards,deviceBefore['lt41.homeCards'],'로그아웃 카드 출처는 기기값');
+        assert.equal(cached.board,deviceBefore['lt41.boardTheme'],'로그아웃 보드 판은 기기값');
+      }finally{await close952(guest);}
+    }finally{await browser.close();}
+  });
+}
+for (const width of [390,1440]) for(const theme of ['night','garden']) {
+ test(`#1695 첫 화면: 재생 불가 썸네일은 남기고 작은 표시, 썸네일 없으면 공용 대체 카드 (${width}·${theme})`,{
+  skip:REQUIRE952?false:skip952,timeout:120000
+ },async()=>{
+  if(skip952)assert.fail(skip952);
+  const browser=await chromium952.launch({headless:true});
+  const tree=createTree({subject:'시험 기록',title:'볼 수 없는 영상 순간',date:'2026-11-28',emotion:'설렘',url:'https://youtu.be/abc123DEF45'},'2026-11-28T00:00:00.000Z');
+  const workspace={revision:1,state:{version:1,trees:[tree],prefs:{theme}},subject:'video-fallback-test',writeSubjectBound:true};
+  const routes={
+    '/api/workspace':route=>route.fulfill({status:200,json:workspace}),
+    '/api/youtube/oembed':route=>route.fulfill({status:403,json:{code:'youtube_private'}})
+  };
+  const shot=process.env.LT_1695_CAPTURE_DIR||'';
+  const makeShot=async(h,name)=>{
+    if(!shot)return;
+    const {mkdirSync}=await import('node:fs');
+    mkdirSync(shot,{recursive:true});
+    await h.page.screenshot({path:shot+'/'+width+'-'+theme+'-'+name+'.png',animations:'disabled'});
+  };
+  try{
+    const h=await boot952(browser,{width,member:true,initStorage:{'lt41.theme':theme},routes,thumb:THUMB});
+    try{
+      const media=h.frame.locator('.recent-media[data-recent-video]');
+      await media.waitFor({state:'visible'});
+      await h.frame.waitForFunction(()=>document.querySelector('#orbit')?.shadowRoot?.querySelector('.recent-media')?.dataset.recentPlayback==='unavailable',null,{timeout:15000});
+      await h.frame.waitForFunction(()=>document.querySelector('#orbit')?.shadowRoot?.querySelector('.recent-media')?.dataset.recentState==='ready',null,{timeout:15000});
+      await makeShot(h,'thumbnail');
+      assert.equal(await media.locator('.recent-thumb').evaluate(img=>getComputedStyle(img).opacity),'1','재생 불가여도 정상 썸네일을 가리지 않는다');
+      assert.equal(await media.locator('.lt-recent-fallback').count(),0,'썸네일이 있으면 대체 카드를 그리지 않는다');
+      const notice=media.locator('.recent-video-unavailable-note');
+      assert.equal(await notice.isVisible(),true,'작은 영상 안내가 보인다');
+      const area=await notice.boundingBox();
+      assert.ok(area&&area.height<=40,'영상 안내는 큰 카드가 아니라 작은 표시다');
+    }finally{await close952(h);}
+    const noThumb=await boot952(browser,{width,member:true,initStorage:{'lt41.theme':theme},routes,thumb:route=>route.abort()});
+    try{
+      const media=noThumb.frame.locator('.recent-media[data-recent-video]');
+      await media.waitFor({state:'visible'});
+      await noThumb.frame.waitForFunction(()=>document.querySelector('#orbit')?.shadowRoot?.querySelector('.recent-media')?.dataset.recentState==='failed',null,{timeout:15000});
+      await makeShot(noThumb,'no-thumbnail');
+      const shared=media.locator('.lt-fallback-card[data-lt-variant="orbit"]');
+      assert.equal(await shared.count(),1,'썸네일이 없을 때만 공용 글·최소 카드 모양을 사용한다');
+      assert.equal(await shared.isVisible(),true,'빈 안내 카드가 아니라 실제 공용 대체 카드');
+    }finally{await close952(noThumb);}
+    }finally{await browser.close();}
+ });
+}
