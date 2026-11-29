@@ -287,8 +287,7 @@ html:not([data-lt-theme=garden]) .viewer-media{background:var(--lt-stage)}
 .field input,.field textarea,.field select{width:100%;border:1px solid #d8c9b8;border-radius:10px;background:#fffaf0;color:#4d4039;padding:10px 11px;font:13px/1.45 var(--ui-sans);outline:none}
 .field textarea{min-height:64px;resize:vertical}
 .field input:focus,.field textarea:focus,.field select:focus{border-color:#c47a94;box-shadow:0 0 0 3px rgba(196,122,148,.10)}
-.paper-btn{border:1px solid #cdb8aa;border-radius:999px;background:#ede2d4;color:#5f4c45;padding:9px 14px;cursor:pointer;font:700 10px var(--ui-sans)}
-.paper-btn.primary{background:#6d4657;color:#fff5f1;border-color:#6d4657}
+
 .form-error{min-height:17px;color:#a33e55;font:10px var(--ui-sans);margin-top:5px}
 .ui-link{display:inline-flex;align-items:center;text-decoration:none}
 .detail-actions .ui-link[hidden],.viewer-actions .ui-link[hidden]{display:none}

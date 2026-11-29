@@ -8,8 +8,8 @@ export const DIALOGS = Object.freeze([
   // 재생 창(#playback)도 공용 초점 규칙을 쓴다. #detail·#viewer는 예시 경로의 창이다.
   ['#detailSide', 'hidden'], ['#playback', 'open'],
   ['#branchModal', 'open'], ['#overview', 'open'],
-  ['#viewerModal', 'open'], ['#addModal', 'open'], ['#editModal', 'open'], ['#whyModal', 'open'],
-  ['#nextChooser', 'open'], ['#postAdd', 'show'], ['#branchChooser', 'open']
+  ['#viewerModal', 'open'], ['#addModal', 'open'], ['#editModal', 'open'],
+  ['#nextChooser', 'open'], ['#branchChooser', 'open']
 ]);
 
 export const connectionLabel = count => { const n = Number.isSafeInteger(Number(count)) ? Number(count) : 0; return `이어진 선 ${n}개`; };
@@ -209,7 +209,7 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
       if (!el) continue;
       const open = isOpen(el, mode);
       // 닫힌 겹은 초점 대상에서 뺀다. 이 화면의 겹 몇몇은 display:none 대신 transform·opacity로
-      // 치워 둔다(보드·책의 #detail, 책의 #overview, 보드 #postAdd) — 닫혀도 눈에 보이지 않을 뿐
+      // 치워 둔다(보드·책의 #detail, 책의 #overview) — 닫혀도 눈에 보이지 않을 뿐
       // 탭이 들어와 초점이 보이지 않는 단추에 남는다. inert는 그리기·본문 동작에 영향이 없다.
       if (open) el.removeAttribute('inert');
       else if (!el.hasAttribute('inert')) el.setAttribute('inert', '');
