@@ -71,6 +71,11 @@ const tree = (() => {
   return { id: 't1', title: '시험 트리', moments, edges };
 })();
 
+function visitFixtureTree(id, subject, time='2026-11-28T00:00:00.000Z') {
+  return {...tree,id,subject,coverMomentId:'',coverDesign:'',inbox:false,createdAt:time,updatedAt:time,
+    moments:tree.moments.map(moment=>({...moment,createdAt:time,links:[]}))};
+}
+
 // 감상(공유) 호스트: 셸처럼 LT41.source='share'를 iframe에 넘긴다. 셸이 받을 메시지를 통째로 기록한다.
 const hostHTML = (source, owned) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>호스트</title></head><body data-member="${owned ? 'in' : 'out'}" data-record-source="${source}">
 <script>window.LT41={source:${JSON.stringify(source)},writable:${owned},owned:${owned},momentId:'m1',prefs:{},tree:${JSON.stringify(tree)},trees:[${JSON.stringify(tree)}]};window.LT41_MESSAGES=[];addEventListener('message',(e)=>{if(e.data&&String(e.data.type||'').startsWith('lt41-'))window.LT41_MESSAGES.push(e.data.type)});</script>
@@ -971,8 +976,7 @@ test('#1443 방문 주소는 로그아웃·로그인 방문자의 기록과 저�
   const base = 'http://127.0.0.1:' + server.address().port;
   const shareId = 'visit-fixture-0000000001';
   const time = '2026-11-28T00:00:00.000Z';
-  const ownerTree = {...tree, id:'owner-fixture', subject:'내 기록 시험', coverMomentId:'', coverDesign:'', inbox:false, createdAt:time, updatedAt:time,
-    moments:tree.moments.map(m=>({...m,createdAt:time,links:[]}))};
+  const ownerTree = visitFixtureTree('owner-fixture','내 기록 시험',time);
   const publicTree = {...ownerTree, id:shareId, subject:'공개 기록 시험'};
   const publicPrefs = {dateStyle:'dot',titleDisplay:'both',bookDisplay:'book',shelfView:'carousel',treeChipOrder:[],theme:'night'};
   const screens = {book:'track59-sketchbook.html',board:'track58-pinboard.html',network:'track56-network.html',tree:'track61-tree.html'};
@@ -1469,7 +1473,8 @@ test('#1378 공유 감상: 읽기 전용 영상의 임베드 거절은 플레이
   }
 });
 
-test('#1443 visits keep the public shelf and personal workspace separate',{skip,timeout:60_000},async()=>{
+test('#1443 visits keep the public shelf and personal workspace separate',{skip:!REQUIRE&&skip,timeout:60_000},async()=>{
+  if(skip)assert.fail(skip);
   const server=await serve();
   const origin='http://127.0.0.1:'+server.address().port;
   const browser=await chromium.launch({headless:true});
@@ -1500,10 +1505,10 @@ test('#1443 visits keep the public shelf and personal workspace separate',{skip,
       if(url.pathname.startsWith('/api/public/visits/')){
         const shareId=url.pathname.split('/').at(-1), error=errors[shareId];
         if(error)return send(error[0],{error:{code:error[1]}});
-        return send(200,{visit:{shareId,view:'tree',entryMomentId:'m1',prefs},tree:{...tree,id:shareId},shelf});
+        return send(200,{visit:{shareId,view:'tree',entryMomentId:'m1',prefs},tree:visitFixtureTree(shareId,'Public tree'),shelf});
       }
       if(['/api/workspace','/api/account'].includes(url.pathname))return signedIn
-        ? send(200,{subject:'test-visitor',revision:2,writeSubjectBound:true,state:{version:1,trees:[{...tree,id:own}],prefs:{...prefs,dateStyle:'dash',theme:'garden'}}})
+        ? send(200,{subject:'test-visitor',revision:2,writeSubjectBound:true,state:{version:1,trees:[visitFixtureTree(own,'Own tree')],prefs:{...prefs,dateStyle:'dash',theme:'garden'}}})
         : send(401,{error:{code:'unauthenticated'}});
       if(url.pathname.startsWith('/api/')||url.pathname.startsWith('/auth/'))return send(200,{});
       return route.continue();
