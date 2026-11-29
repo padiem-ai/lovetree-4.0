@@ -18,6 +18,7 @@ let open = false;
 let advancing = false;
 let tickTimer = 0;
 let statusTimer = 0;
+let playerFocusTimer = 0;
 let skippedCount = 0;
 let playerApiFailed = false;
 
@@ -227,6 +228,8 @@ function closePlayback() {
   paintSkippedCount();
   clearInterval(tickTimer);
   clearTimeout(statusTimer);
+  clearInterval(playerFocusTimer);
+  $('.playback-stage')?.classList.remove('player-focus');
   try { player?.pauseVideo?.(); } catch {}
   overlay.classList.remove('open');
   overlay.setAttribute('inert', '');
@@ -289,6 +292,13 @@ async function openPlayback() {
   overlay.classList.add('open');
   overlay.removeAttribute('inert');
   document.documentElement.setAttribute('data-playback-open', '1');
+  // #1712 후속: 재생기는 바깥 iframe이라 초점이 가도 :focus 유사 클래스가 맞지 않는다 —
+  // 활성 요소가 재생기면 무대에 표시를 붙여 단추와 같은 초점 테두리가 보이게 한다.
+  const stage1712 = $('.playback-stage');
+  playerFocusTimer = setInterval(() => {
+    const on = document.activeElement && document.activeElement.id === 'pbPlayer';
+    stage1712?.classList.toggle('player-focus', !!on);
+  }, 200);
   renderChips();
   renderCurrent();
   resetPlayerHost();
