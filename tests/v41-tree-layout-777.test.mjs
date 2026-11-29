@@ -632,6 +632,31 @@ test('#1525 많은 순간 첫 보기는 누름 가능한 크기이고 전체 맞
   });
 });
 
+// 실패 순간의 iframe 상태만 수집한다. 기다리는 조건과 10초 제한은 바꾸지 않는다.
+async function reportReloadTimeout(page, theme, wait, error) {
+  const snapshot=await page.evaluate(() => {
+    const view=document.getElementById('view'), inner=view?.contentWindow, doc=view?.contentDocument;
+    return {
+      refreshCalled:inner?.__lt1525RefreshCalled ?? null,
+      refreshDone:inner?.__lt1525RefreshDone ?? null,
+      detailOpen:doc?.getElementById('treeDetail')?.open ?? null,
+      iframeHistoryLength:inner?.history?.length ?? null,
+      iframeHistoryState:inner?.history?.state ?? null,
+      iframeUrlTail:inner?.location?.href?.slice(-160) ?? null,
+      shellUrlTail:location.href.slice(-160),
+      iframeReadyState:doc?.readyState ?? null,
+      shellReadyState:document.readyState,
+      frameTree:inner?.LTDEMO?.treeId ?? null,
+      shellTree:window.LT41?.tree?.id ?? null,
+      viewHidden:view?.hidden ?? null,
+      cards:doc?.querySelectorAll('#cards [data-kind="moment"]').length ?? null,
+      iframeNavIndex:inner?.navigation?.currentEntry?.index ?? null
+    };
+  }).catch(e=>({snapshotError:String(e)}));
+  console.error('TREE_RELOAD_WAIT_TIMEOUT',JSON.stringify({theme,wait,...snapshot,error:String(error)}));
+  throw error;
+}
+
 test('#1525 상세 창은 새로고침·뒤로 가기·주소 다시 열기 6/6 복원된다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const { serve } = await import('./helpers/screen-audit.mjs');
@@ -652,7 +677,7 @@ test('#1525 상세 창은 새로고침·뒤로 가기·주소 다시 열기 6/6 
           view.contentWindow.history.state.lt41TreePanel === 'detail' &&
           history.state?.lt41TreeDetail === true &&
           new URLSearchParams(location.hash.split('?')[1] || '').get('detail') === '1';
-      }, null, { timeout: 10000 });
+      }, null, { timeout: 10000 }).catch(error => reportReloadTimeout(page, theme, 'detail-before-reload', error));
       const openedUrl = page.url();
       await page.reload({ waitUntil: 'load' });
       await page.waitForFunction(() => {
@@ -681,7 +706,7 @@ test('#1525 상세 창은 새로고침·뒤로 가기·주소 다시 열기 6/6 
           view.contentWindow?.history.state?.lt41TreePanel !== 'detail' &&
           !doc.querySelector('#treeDetail[open]') &&
           doc.querySelectorAll('#cards [data-kind="moment"]').length === 6;
-      }, null, { timeout: 10000 });
+      }, null, { timeout: 10000 }).catch(error => reportReloadTimeout(page, theme, 'back', error));
       frame = await page.$('#view').then(handle => handle.contentFrame());
       assert.equal(await frame.locator('#treeDetail[open]').count(), 0, '뒤로 가기');
       await page.goto(openedUrl, { waitUntil: 'load' });
@@ -690,7 +715,7 @@ test('#1525 상세 창은 새로고침·뒤로 가기·주소 다시 열기 6/6 
         return !view?.hidden && doc?.readyState === 'complete' &&
           !!doc.querySelector('#cards [data-kind="moment"]') &&
           !!doc.getElementById('treeDetail')?.open;
-      }, null, { timeout: 10000 });
+      }, null, { timeout: 10000 }).catch(error => reportReloadTimeout(page, theme, 'reopen-address', error));
       frame = await page.$('#view').then(handle => handle.contentFrame());
       assert.equal(await frame.locator('#treeDetail[open]').count(), 1, '주소 다시 열기');
     } finally { await context.close(); }
@@ -703,28 +728,6 @@ test('#1525 상세 재적재는 뒤로 가기 기록을 중복 생성하지 않�
   const server = await serve();
   const browser = await chromium.launch({headless:true});
   t.after(async () => { await browser.close(); server.close(); });
-  // 실패 순간의 iframe 상태만 수집한다. 기다리는 조건과 10초 제한은 바꾸지 않는다.
-  async function reportReloadTimeout(page, theme, wait, error) {
-    const snapshot=await page.evaluate(() => {
-      const view=document.getElementById('view'), inner=view?.contentWindow, doc=view?.contentDocument;
-      return {
-        refreshCalled:inner?.__lt1525RefreshCalled ?? null,
-        refreshDone:inner?.__lt1525RefreshDone ?? null,
-        detailOpen:doc?.getElementById('treeDetail')?.open ?? null,
-        iframeHistoryLength:inner?.history?.length ?? null,
-        iframeHistoryState:inner?.history?.state ?? null,
-        iframeUrlTail:inner?.location?.href?.slice(-160) ?? null,
-        shellUrlTail:location.href.slice(-160),
-        iframeReadyState:doc?.readyState ?? null,
-        shellReadyState:document.readyState,
-        frameTree:inner?.LTDEMO?.treeId ?? null,
-        shellTree:window.LT41?.tree?.id ?? null,
-        viewHidden:view?.hidden ?? null
-      };
-    }).catch(e=>({snapshotError:String(e)}));
-    console.error('TREE_RELOAD_WAIT_TIMEOUT',JSON.stringify({theme,wait,...snapshot,error:String(error)}));
-    throw error;
-  }
   for (const theme of ['night','garden']) await t.test(theme, async () => {
     const {page,frame:initialFrame,context}=await openShellTree(browser,`http://127.0.0.1:${server.address().port}`,1440,theme);
     let frame=initialFrame;
