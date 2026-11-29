@@ -64,13 +64,6 @@
     applyPathHighlight();
     return p;
   }
-  function highlightPathFromConnection(cid) {
-    let c = connections.find(x => x.id === cid);
-    if (!c) return;
-    activePathIds = new Set([c.a, c.b]);
-    activePathConns = new Set([cid]);
-    applyPathHighlight();
-  }
   function applyPathHighlight() {
     document
       .querySelectorAll('.card')
@@ -166,7 +159,6 @@
     chooseNext,
     closeChooser,
     highlightPath,
-    highlightPathFromConnection,
     applyPathHighlight,
     moveViaConnection,
     pulseConnection

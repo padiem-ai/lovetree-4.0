@@ -132,8 +132,9 @@ window.addEventListener('popstate',event=>{
    openArchive();
   }
   if($('#overview')?.classList.contains('open')&&target!=='overview')window.__BOOK_USABILITY__?.closeJourney?.();
+  if($('#playback')?.classList.contains('open')&&target!=='playback')window.__TRACK59__?.closePlayback?.();
   if(target!=='lightbox'&&document.querySelector('.lt-lightbox'))LTMedia.closeLightbox();
-  if(!['detailSide','viewer','lightbox'].includes(target)&&(document.querySelector('.page-detail')||($('#detailSide')&&!$('#detailSide').hidden)))window.__BOOK_USABILITY__?.closeDetail?.();
+  if(!['detailSide','viewer','lightbox','playback'].includes(target)&&(document.querySelector('.page-detail')||($('#detailSide')&&!$('#detailSide').hidden)))window.__BOOK_USABILITY__?.closeDetail?.();
   const state=event.state||{};
   if(Number.isInteger(state.ltBookPage)&&state.ltBookMoment&&
      (state.ltBookPage!==current||state.ltBookMoment!==LTDEMO.get())){
@@ -145,7 +146,7 @@ window.addEventListener('popstate',event=>{
 });
 
 document.addEventListener('lt-media-lightbox-open',()=>recordBookOpen('lightbox'));
-document.addEventListener('lt-media-lightbox-close',()=>closeBookHistory('lightbox'));
+document.addEventListener('lt-media-lightbox-close',event=>{if(!event.detail?.replacing)closeBookHistory('lightbox')});
 // #1287: book scrolling temporarily reduces the parent's floating add button.
 let bookScrollIdle;
 document.addEventListener('scroll',()=>{
@@ -418,7 +419,7 @@ function branchThumb(m){
 }
 function branchCardMarkup(m){const tone=window.LT59Model?LT59Model.emotionTone(m.emotion):1;const main=m.id===branchCurrentId;const cnt=branchPathCount(m.id);const countLine=cnt?`<span class="branch-count">순간 ${cnt}개가 이어짐</span>`:'';return `<button class="choice${main?' current-path':''}" data-branch-target="${posOfMoment(m.id)}" data-focus="${esc(m.id)}"><span class="branch-thumb" aria-hidden="true">${branchThumb(m)}</span><span class="branch-info"><span class="branch-kind">${main?'현재 경로 계속':'다른 경로'}</span><b>${esc(titleMainOf(m))}</b><span class="branch-meta"><span class="emotion-dot" data-tone="${tone}" aria-hidden="true"></span>${esc(m.emotion||'기록')} · ${esc(dateOf(m.date))}</span>${countLine}</span></button>`}
 function renderBranchChoices(){const box=$('#branchChoices');const q=branchQuery.trim().toLowerCase();const shown=q?branchTargets.filter(m=>titleMainOf(m).toLowerCase().includes(q)):branchTargets;const list=branchExpanded||q?shown:shown.slice(0,6);box.innerHTML=list.length?list.map(branchCardMarkup).join(''):`<p class="branch-empty">제목이 일치하는 길이 없어요.</p>`;const more=$('#branchMore');if(more){more.hidden=!(shown.length>6&&!q);more.textContent=`더 보기 · ${shown.length-6}개`}}
-function openBranch(){const s=currentSpread();if(!s.branch)return;const source=LTDEMO.moments.find(m=>m.id===s.branch.source);if(!source)return;const raw=LTDEMO.edges.filter(e=>e.kind==='parent'&&e.from===source.id).map(e=>LTDEMO.moments.find(m=>m.id===e.to)).filter(Boolean);if(!raw.length)return;branchTargets=[raw[0],...raw.slice(1).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')))];branchCurrentId=raw[0].id;branchOpener=document.activeElement;branchExpanded=false;branchQuery='';$('#branchSearch').value='';$('#branchTitle').textContent=`${titleMainOf(source)}에서 이어진 길 ${branchTargets.length}개`;$('#branchSearchWrap').hidden=branchTargets.length<7;renderBranchChoices();setBookOpen($('#branchModal'),true);$('#branchClose').focus()}
+function openBranch(){const s=currentSpread();if(!s.branch)return;const source=LTDEMO.moments.find(m=>m.id===s.branch.source);if(!source)return;const raw=LTDEMO.edges.filter(e=>e.kind==='parent'&&e.from===source.id).map(e=>LTDEMO.moments.find(m=>m.id===e.to)).filter(Boolean);if(!raw.length)return;branchTargets=[raw[0],...raw.slice(1).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')))];branchCurrentId=raw[0].id;branchOpener=document.activeElement;branchExpanded=false;branchQuery='';$('#branchSearch').value='';$('#branchTitle').textContent=`${titleMainOf(source)}에서 이어진 길 ${branchTargets.length}개`;$('#branchSearchWrap').hidden=branchTargets.length<7;renderBranchChoices();setBookOpen($('#branchModal'),true);if(document.documentElement.dataset.ltA11y!=='on')$('#branchClose').focus()}
 function closeBranch(){if(!$('#branchModal').classList.contains('open'))return;setBookOpen($('#branchModal'),false);const opener=branchOpener;branchOpener=null;if(opener&&opener.isConnected)opener.focus();else $('#branchTab').focus()}
 $('#branchTab').onclick=openBranch;
 $('#branchClose').onclick=closeBranch;
@@ -426,7 +427,13 @@ $('#branchModal').addEventListener('click',e=>{if(e.target===$('#branchModal'))c
 $('#branchSearch').addEventListener('input',e=>{branchQuery=e.target.value;renderBranchChoices()});
 $('#branchMore').onclick=()=>{branchExpanded=true;renderBranchChoices();$('#branchChoices').scrollTop=0};
 $('#branchChoices').onclick=e=>{if(e.target.closest('#branchMore'))return;const b=e.target.closest('[data-branch-target]');if(!b)return;const t=+b.dataset.branchTarget;bookHistoryTransferring=true;try{closeBranch();completeBookJump(b.dataset.focus,t)}finally{bookHistoryTransferring=false}goTo(t,b.dataset.focus)};
-document.addEventListener('keydown',e=>{if(e.key!=='Escape'||topBookDialog()!==$('#branchModal'))return;e.preventDefault();e.stopPropagation();closeBranch()},true);
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||e.defaultPrevented||document.querySelector('.lt-lightbox,#playback.open,#overview.open'))return;
+ const current=topBookDialog();
+ if(current?.id!=='branchModal'&&current?.id!=='viewer')return;
+ e.preventDefault();e.stopPropagation();
+ if(current.id==='branchModal')closeBranch();else setBookOpen(current,false);
+},true);
 $('#lensBtn').onclick=()=>{lensOn=!lensOn;$('#lensBtn').classList.toggle('active',lensOn);if(!lensOn)hideLens()};
 /* #642: 전체 화면 단추로도 resize 가 일어난다. 그때 renderSpread 가 장을 처음부터 다시 그려
    재생 중이던 iframe 을 지우므로 재생이 끊기고 썸네일로 되돌아갔다. 그래서 ① 전체 화면 중

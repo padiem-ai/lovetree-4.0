@@ -1,3 +1,4 @@
+import { overlayFixture, testFullOverlays, bookOverlays } from './helpers/full-overlay.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 // #519: 읽기 전용(예시) 책에서 닫힌 창(opacity 0)의 입력칸이 Tab 초점을 받던 문제.
 // 실제 책 프레임에서 닫힌 창이 inert인지, Tab 18번 동안 그 안으로 초점이 들어가지 않는지,
@@ -367,4 +368,9 @@ test('#1712 후속: 재생 창 열고 닫기를 반복해도 재생기 초점 �
     if (browser) await browser.close().catch(() => {});
     server.close();
   }
+});
+
+test('#1365 book 전체 덮개 초점과 닫기', { skip: REQUIRE ? false : skip, timeout: 300000 }, async t => {
+  if (skip) assert.fail(skip);
+  await testFullOverlays(t, await overlayFixture(t, chromium, 'book'), bookOverlays);
 });

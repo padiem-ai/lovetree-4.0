@@ -14,6 +14,7 @@
         "tests/v41-board-readonly-520-521.test.mjs",
         "tests/v41-board-stack-619.test.mjs",
         "tests/v41-board-theme-flow.test.mjs",
+        "tests/v41-board-unused-1722.test.mjs",
         "tests/v41-board-wide-view-536.test.mjs",
         "tests/v41-board-yt-overlap-553.test.mjs"
       ],
@@ -40,6 +41,8 @@
         "          node --test --test-concurrency=1 tests/v41-board-map-tree-title.test.mjs tests/v41-board-theme-flow.test.mjs",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-board-date-edit-608.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-board-unused-1722.test.mjs",
         "        run: |"
       ],
       "timeouts": [

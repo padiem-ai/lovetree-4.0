@@ -232,35 +232,42 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  // #1098 1단계: 댓글을 '··· 더 보기' 메뉴에서 판 아래 바로 꺼낸다 — 최근 3개 + '댓글 모두 보기'.
  // 미리보기를 다시 그릴 때마다 다시 부르지 않게 공유 단위로 한 번만 불러온다(서버 목록은 최신 50개까지).
  const commentStates=new Map();
+ function refreshComments(item){
+  const state=commentStates.get(item.shareId);
+  if(!state)return;
+  state.list=null;
+  state.pending=null;
+  if(state.parts.host.isConnected)return comments(item,state.parts);
+ }
  async function comments(item,parts){
   const {host,heading=null,meta=null}=parts||{};
-  const state=commentStates.get(item.shareId)||{list:null,expanded:false,loading:false};
+  const state=commentStates.get(item.shareId)||{list:null,expanded:false,pending:null};
+  state.parts=parts;
   commentStates.set(item.shareId,state);
   const draw=()=>{
    const list=Array.isArray(state.list)?state.list:[];
    if(heading)heading.textContent=smallCountLabel('댓글',list.length);
    if(meta&&item.stats)meta.textContent=previewMetaText(item);
    const rows=el('div','community-comments');const visible=state.expanded?list:list.slice(0,3);
-   for(const comment of visible){const row=el('article','community-comment'),editedNote=comment.edited?' · 수정됨':'',head=el('small','',`${comment.authorLabel} · ${when(comment.createdAt)}${editedNote}`),body=el('p','',comment.body);row.append(head,body);const tools=el('div','community-comment-tools');if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,parts,item);tools.append(edit);}if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id);if(result.ok)await comments(item,parts);else message(loginMessage(result));};tools.append(remove);}if(tools.children.length)row.append(tools);rows.append(row);}
+   for(const comment of visible){const row=el('article','community-comment'),editedNote=comment.edited?' · 수정됨':'',head=el('small','',`${comment.authorLabel} · ${when(comment.createdAt)}${editedNote}`),body=el('p','',comment.body);row.append(head,body);const tools=el('div','community-comment-tools');if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id);if(result.ok)await refreshComments(item);else message(loginMessage(result));};tools.append(remove);}if(tools.children.length)row.append(tools);rows.append(row);}
    if(!list.length)rows.append(el('p','community-muted','첫 댓글을 남겨 보세요.'));
    if(!state.expanded&&list.length>3){const more=el('button','community-mini','댓글 모두 보기');more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
-   const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','댓글 남기기');input.maxLength=1000;input.required=true;input.placeholder='공개 트리에 남길 말을 적어 주세요.';submit.type='submit';write.append(input,submit);write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){message(loginMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted','댓글을 남기려면 로그인해 주세요. 입력은 이 화면에 남아 있어요. '),login=el('a','community-link','새 창에서 로그인');login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await comments(item,parts);};host.replaceChildren(rows,write);
+   const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','댓글 남기기');input.maxLength=1000;input.required=true;input.placeholder='공개 트리에 남길 말을 적어 주세요.';submit.type='submit';write.append(input,submit);write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){message(loginMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted','댓글을 남기려면 로그인해 주세요. 입력은 이 화면에 남아 있어요. '),login=el('a','community-link','새 창에서 로그인');login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await refreshComments(item);};host.replaceChildren(rows,write);
   };
   if(Array.isArray(state.list)){draw();return;}
-  if(state.loading)return;
-  state.loading=true;
+  const pending=state.pending??=api.comments(item.shareId);
   host.replaceChildren(el('p','community-muted','댓글을 불러오는 중이에요.'));
-  const answer=await api.comments(item.shareId);
-  state.loading=false;
+  const answer=await pending;
   // 미리보기를 다시 그리거나 닫아 댓글 자리가 이미 떠났으면(연결 끊김) 그리지 않는다(mountStageVote와 같은 가드).
-  if(!host.isConnected)return;
+  if(!host.isConnected||state.pending!==pending||commentStates.get(item.shareId)!==state)return;
+  state.pending=null;
   if(!answer.ok){host.replaceChildren(el('p','community-muted',answer.message||'댓글을 불러오지 못했어요.'));return;}
   state.list=Array.isArray(answer.comments)?answer.comments:[];
   // 목록을 다 받았으면(50개 미만이면 그게 정확한 수) 겉에 보이는 댓글 수(stats)도 한 벌로 맞춘다.
   if(item.stats)item.stats.comments=state.list.length<50?state.list.length:Math.max(item.stats.comments||0,state.list.length);
   draw();
  }
- function startEdit(row,comment,parts,item){
+ function startEdit(row,comment,item){
   if(row.dataset.editing==='1')return;row.dataset.editing='1';
   const original=comment.body||'';const head=row.querySelector('small'),body=row.querySelector('p'),tools=row.querySelector('.community-comment-tools');
   row.replaceChildren();
@@ -268,7 +275,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const save=el('button','community-mini','저장');save.type='submit';
   const cancel=el('button','community-link','취소');cancel.type='button';
   form.append(input,save,cancel);
-  form.onsubmit=async event=>{event.preventDefault();save.disabled=true;const result=await api.editComment(comment.id,input.value);save.disabled=false;if(!result.ok){message(loginMessage(result));return;}await comments(item,parts);};
+  form.onsubmit=async event=>{event.preventDefault();save.disabled=true;const result=await api.editComment(comment.id,input.value);save.disabled=false;if(!result.ok){message(loginMessage(result));return;}await refreshComments(item);};
   cancel.onclick=()=>{delete row.dataset.editing;row.replaceChildren();if(head)row.append(head);if(body)row.append(body);if(tools)row.append(tools);};
   row.append(form);
  }
@@ -513,7 +520,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  dialog.addEventListener('close',()=>{if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');
  });
- preview.addEventListener('close',()=>{if(historyLayers.active('tree-preview'))historyLayers.dismiss('tree-preview');[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===selectedId)?.focus();});
+ preview.addEventListener('close',()=>{commentStates.clear();if(historyLayers.active('tree-preview'))historyLayers.dismiss('tree-preview');[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===selectedId)?.focus();});
  preview.addEventListener('click',event=>{if(event.target===preview)historyLayers.dismiss('tree-preview');});
  // #784 자동완성(#784 ②): 검색칸 입력마다 화면에서만 돌린다(네트워크 왕복 없음).
  // 후보를 누르거나 Enter하면 그 그룹을 고른 것으로(칩 맨 앞 + 목록 거름) 동작한다.

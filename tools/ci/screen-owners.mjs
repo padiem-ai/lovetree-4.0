@@ -84,6 +84,9 @@ export const TEST_OWNERS = {
   "tests/v41-board-yt-overlap-553.test.mjs": [
     "board"
   ],
+  "tests/v41-board-unused-1722.test.mjs": [
+    "board"
+  ],
   "tests/v41-book-closed-focus-519.test.mjs": [
     "book"
   ],
