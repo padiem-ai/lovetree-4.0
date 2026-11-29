@@ -123,8 +123,19 @@ try{
        });
      }
      if(kind==='board'){
-       await frame.locator('#cardLayer .card').first().waitFor({state:'attached',timeout:15000});
-       await frame.locator('#cardLayer .card').first().click({force:true});
+       const cards=frame.locator('#cardLayer .card');
+       await cards.first().waitFor({state:'attached',timeout:15000});
+       // 숨겨진 첫 카드를 억지로 누르지 않는다. 화면에 보이는 카드로 상세를 연다.
+       const visibleCards=frame.locator('#cardLayer .card:visible');
+       if(await visibleCards.count()===0){
+         // 배율·보던 자리 때문에 카드가 모두 화면 밖이면 기존 전체 보기로 되돌린다.
+         const fit=frame.locator('#fitBtn');
+         await fit.waitFor({state:'visible',timeout:15000});
+         await fit.click();
+       }
+       await visibleCards.first().waitFor({state:'visible',timeout:15000});
+       await visibleCards.first().click();
+       await frame.waitForFunction(()=>document.querySelector('#detail')?.classList.contains('open'),null,{timeout:15000});
      }
      if(kind==='network'){
        await frame.locator('#stage').waitFor();
