@@ -80,7 +80,9 @@ export const FRAME_ITEMS_FN = function () {
   const v = document.querySelector('#view');
   const doc = v?.contentDocument;
   if (!doc) return out;
-  const fr = v.getBoundingClientRect();
+  const fr = v.getBoundingClientRect(), fs = getComputedStyle(v);
+  const offsetX = fr.left + parseFloat(fs.borderLeftWidth) + parseFloat(fs.paddingLeft);
+  const offsetY = fr.top + parseFloat(fs.borderTopWidth) + parseFloat(fs.paddingTop);
   const walk = (root) => {
     for (const el of root.querySelectorAll('*')) {
       if (el.shadowRoot) walk(el.shadowRoot);
@@ -93,8 +95,8 @@ export const FRAME_ITEMS_FN = function () {
       const interactive = /^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
       const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
       if (!own && !interactive) continue;
-      const x = fr.left + r.left, y = fr.top + r.top, right = fr.left + r.right, b = fr.top + r.bottom;
-      if (b <= fr.top || y >= fr.bottom || right <= fr.left || x >= fr.right) continue;
+      const x = offsetX + r.left, y = offsetY + r.top, right = offsetX + r.right, b = offsetY + r.bottom;
+      if (b <= offsetY || y >= offsetY + v.contentDocument.documentElement.clientHeight || right <= offsetX || x >= offsetX + v.contentDocument.documentElement.clientWidth) continue;
       // 굴러가는 상자(실제로 넘쳐 스크롤되는 조상) 안의 내용인지 — 화면에 고정된 단추 줄·안내와 구분한다.
       let scroll = false;
       // 문서 전체(html·body)의 스크롤은 세지 않는다 — 요소 안의 실제 스크롤 상자(가로 목록·판)만 굴러가는 내용으로 본다.

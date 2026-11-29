@@ -6,7 +6,19 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { screenTestFiles, helperFiles, classify } from '../tools/ci/screen-changes.mjs';
+import { screenTestFiles, helperFiles, classify, requiresPreview } from '../tools/ci/screen-changes.mjs';
+
+test('배포 산출물 변경과 화면 시험 선택을 따로 판정한다', () => {
+  for (const file of ['tests/ci-screen-changes.test.mjs', 'tests/v41-screen-audit.test.mjs', 'docs/HANDOFF.md',
+    'AGENTS.md', '.github/workflows/preview-check.yml', 'tools/ci/screen-results.mjs', 'tools/postdeploy/preview-url.mjs']) {
+    assert.equal(requiresPreview([file]), false, file);
+  }
+  for (const file of ['public/v41/index.html', 'src/views/orbit.js', 'functions/api.js', 'vite.config.js',
+    'package-lock.json', 'unknown/new-source.mjs']) {
+    assert.equal(requiresPreview(['tests/ci-screen-changes.test.mjs', file]), true, file);
+  }
+  assert.equal(requiresPreview([]), true, '판정할 경로가 없으면 배포 검사가 필요하다');
+});
 
 const tests = screenTestFiles();
 const helpers = new Set(helperFiles(tests));
@@ -129,8 +141,8 @@ test('#1611 aggregate accepts only complete selected results', async () => {
   const { SELECTABLE_JOBS } = await import('../tools/ci/screen-changes.mjs');
   const { checkScreenResults } = await import('../tools/ci/screen-results.mjs');
   const build = (jobs, changed = 'true') => ({
-    'screen-changes': {result:'success',outputs:{changed,jobs}},
-    deploy:{result:'success'},
+    'screen-changes': {result:'success',outputs:{changed,jobs,preview_required:changed}},
+    deploy:changed==='true'?{result:'success',outputs:{previewUrl:'https://candidate.lovetree-4-0.pages.dev',postdeploy:'success'}}:{result:'skipped'},
     ...Object.fromEntries(SELECTABLE_JOBS.map(j => [j,{result:jobs==='all'||jobs.split(',').includes(j)?'success':'skipped'}]))
   });
   for (const jobs of ['screen-board,screen-common-a,screen-common-b','screen-home,screen-home-1284,screen-common-a,screen-common-b','all']) {
@@ -186,8 +198,8 @@ test('#1413 5단계: 옮긴 시험 위치·보드 둘째 잡 고르기·공통 �
   assert.ok(needs.includes('screen-board-b'), '보드 둘째 잡이 모음 잡 needs에 있다');
   assert.ok(!needs.includes('visual'), '겉모습 비교(알림용)는 필수 검사가 기다리지 않는다');
   // 모음 잡: 보드 둘째 잡도 실패·취소는 실패, 고른 이름에서 건너뛰면 실패, 고르지 않았을 때만 건너뜀 통과.
-  const gate = (j) => ({ result: 'success', outputs: { changed: 'true', jobs: j } });
-  const complete = (j, override) => ({'screen-changes':gate(j),deploy:{result:'success'},...Object.fromEntries(Object.keys(jobs).map(k=>[k,{result:j==='all'||j.split(',').includes(k)?'success':'skipped'}])),...override});
+  const gate = (j) => ({ result: 'success', outputs: { changed: 'true', jobs: j, preview_required: 'true' } });
+  const complete = (j, override) => ({'screen-changes':gate(j),deploy:{result:'success',outputs:{previewUrl:'https://candidate.lovetree-4-0.pages.dev',postdeploy:'success'}},...Object.fromEntries(Object.keys(jobs).map(k=>[k,{result:j==='all'||j.split(',').includes(k)?'success':'skipped'}])),...override});
   assert.equal(checkScreenResults(complete('all', {'screen-board-b':{result:'failure'}})).ok, false);
   assert.equal(checkScreenResults(complete('screen-board,screen-board-b,screen-common-a,screen-common-b', {'screen-board-b':{result:'skipped'}})).ok, false, '보드를 골랐는데 보드 둘째가 건너뛰면 실패');
   assert.equal(checkScreenResults(complete('screen-home,screen-common-a,screen-common-b', {'screen-board-b':{result:'skipped'}})).ok, true, '보드를 고르지 않았으면 건너뜀 통과');

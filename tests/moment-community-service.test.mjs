@@ -56,14 +56,14 @@ test('트리와 순간이 둘 다 공개일 때만 순간 ♡·댓글을 남길 
  // ② 트리 공개 × 순간 비공개(공유된 트리의 공개 사본에 없음 — 다른 트리의 순간) → 404 거부
  assert.equal((await call(handle,'PUT',reactionPath(hidden),{account:'bob'})).status,404);
  assert.equal((await call(handle,'POST',commentPath(hidden),{account:'bob',key:'combo-key-0002',body:{body:'숨긴 사본'}})).status,404);
- // ③ 트리 비공개 × 순간 공개(문서에는 있음) → 404 거부(없는 것과 같이)
+ // ③ 트리 비공개 × 순간 공개(문서에는 있음) → 403 거부
  await visibilityRepo.set({productId:PRODUCT,subjectId:'alice',treeId:tree.id,visibility:'private'});
- assert.equal((await call(handle,'PUT',reactionPath(own),{account:'bob'})).status,404);
- assert.equal((await call(handle,'POST',commentPath(second),{account:'bob',key:'combo-key-0003',body:{body:'비공개 트리'}})).status,404);
- assert.equal((await call(handle,'GET',commentPath(own))).status,404);
- assert.equal((await call(handle,'GET',momentPath(own))).status,404);
- // ④ 트리 비공개 × 순간 비공개 → 404 거부
- assert.equal((await call(handle,'PUT',reactionPath(hidden),{account:'bob'})).status,404);
+ assert.equal((await call(handle,'PUT',reactionPath(own),{account:'bob'})).status,403);
+ assert.equal((await call(handle,'POST',commentPath(second),{account:'bob',key:'combo-key-0003',body:{body:'비공개 트리'}})).status,403);
+ assert.equal((await call(handle,'GET',commentPath(own))).status,403);
+ assert.equal((await call(handle,'GET',momentPath(own))).status,403);
+ // ④ 트리 비공개 × 순간 비공개 → 403 거부
+ assert.equal((await call(handle,'PUT',reactionPath(hidden),{account:'bob'})).status,403);
  // 비로그인 쓰기는 막고, 읽기는 로그인 없이 열려 있다(트리를 다시 공개로).
  await visibilityRepo.set({productId:PRODUCT,subjectId:'alice',treeId:tree.id,visibility:'public'});
  assert.equal((await call(handle,'PUT',reactionPath(own))).status,401);
