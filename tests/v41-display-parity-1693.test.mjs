@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { formatDisplayDate, titleView } from '../public/v41/book-usability.mjs';
 import { localDateOnly } from '../public/v41/local-date.mjs';
 import { cardTags } from '../public/v41/tag-model.mjs';
-import { displayMoment } from '../public/v41/moment-display.mjs';
+import { displayMoment, dateStyleFromFrame } from '../public/v41/moment-display.mjs';
 import { autoTreeTitle, displayTreeTitle, hasAutoTitleSuffix } from '../public/v41/tree-name.mjs';
 import { formatRange as domainRange, parseTimecode as domainTime } from '../public/v41/domain.mjs';
 import { formatRange as serverRange, parseTimecode as serverTime } from '../src/moment-range.js';
@@ -84,4 +84,21 @@ test('#1693 timecode validation and formatting use domain.mjs as the single cano
   }
   assert.equal(serverRange(42, 68), domainRange(42, 68));
   assert.match(read('src/views/orbit.js'), /from '\.\.\/\.\.\/public\/v41\/domain\.mjs'/, 'screen time formatting uses the canonical public domain');
+});
+
+test('#1693 home detail follows a changed iframe date style without rereading storage', () => {
+  const state = { style: 'dot' };
+  const host = { ownerDocument: { documentElement: { getAttribute: (key) => key === 'data-lt-date-style' ? state.style : null } } };
+  const observed = [];
+  for (const style of ['dot', 'dash', 'long']) {
+    state.style = style;
+    const current = dateStyleFromFrame(host, 'dot');
+    assert.equal(current, style);
+    observed.push(displayMoment(record, { dateStyle: current }).date);
+    assert.equal(observed.at(-1), formatDisplayDate(record.date, style));
+  }
+  assert.equal(new Set(observed).size, 3);
+  state.style = 'unsupported';
+  assert.equal(dateStyleFromFrame(host, 'dash'), 'dash');
+  assert.equal(dateStyleFromFrame(null, 'long'), 'long');
 });

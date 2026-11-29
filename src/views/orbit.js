@@ -4,7 +4,7 @@ import {homeCenterState} from '../../public/v41/header-state.mjs';
 import {fetchVideoStatus} from '../../public/v41/video-status.mjs';
 import originalCSS from './orbit-source.css?inline';
 import {embedUrl} from '../../public/v41/book-usability.mjs';
-import {displayMoment} from '../../public/v41/moment-display.mjs';
+import {displayMoment,dateStyleFromFrame} from '../../public/v41/moment-display.mjs';
 import {formatRange} from '../../public/v41/domain.mjs';
 import {localDaysBetween, relativeDayLabel} from '../../public/v41/local-date.mjs';
 import {filterMomentEntries, momentHeadTitle, orderedTrees} from '../../v41/moment-list.js';
@@ -161,7 +161,9 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
  const records=orbitRecords(trees);
  // #347 후속: 화면 제목 한 벌(book-usability)로 큰 제목·작은 영상 제목·날짜를 그린다.
  const titleMode=titleDisplay;
- const displayFor=m=>displayMoment(m,{dateStyle,titleDisplay:titleMode});
+ // The shell updates the iframe's date display attribute without remounting.
+ const activeDateStyle=()=>dateStyleFromFrame(host,dateStyle);
+ const displayFor=m=>displayMoment(m,{dateStyle:activeDateStyle(),titleDisplay:titleMode});
  const titleOf=m=>{const v=displayFor(m);return {main:v.title,sub:v.sub}};
  const mainOf=m=>titleOf(m).main||m.title||'';
  // #441 후속: 첫 화면 날짜도 책·보드·지도와 같은 계정 설정(dateStyle)을 따른다. 이 화면은 저장소를
