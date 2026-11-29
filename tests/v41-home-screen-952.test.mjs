@@ -295,6 +295,7 @@ test('#426·#635 추가·둘러보기 단추와 안내 패널이 실제로 동�
       await h.page.waitForFunction(() => document.getElementById('community-panel')?.open, null, { timeout: 5000 });
       await h.page.goBack();
       await h.page.waitForFunction(() => !document.getElementById('community-panel')?.open && !document.body.classList.contains('community-screen'), null, { timeout: 5000 });
+      await h.page.waitForFunction(() => [...document.querySelectorAll('#view,#view-next')].some(frame => !frame.hidden && frame.contentDocument?.getElementById('orbit')?.shadowRoot?.querySelector('#guidePanel')), null, {timeout:10000});
       // '어떻게 쓰나요' — 회원의 입구는 계정 메뉴(셸이 lt41-open-guide로 같은 안내 패널을 연다).
       // 예시(로그아웃) 가운데 세트의 [data-do="guide"]도 같은 패널을 연다.
       const guide = h.page.frameLocator('#view').locator('#guidePanel');
