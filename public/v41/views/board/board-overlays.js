@@ -4,6 +4,7 @@
   function bindBoardOverlayEvents() {
     const add = $('#addModal');
     const cancelAdd = () => $('#cancelAdd')?.click();
+    $('#cancelAdd')?.addEventListener('click', () => dismissBoardPanelHistory('add'));
     add?.addEventListener('click', event => {
       if (event.target === add) cancelAdd();
     });

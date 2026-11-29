@@ -430,6 +430,14 @@ function pushBoardPanel(name) {
     history.pushState(state, '');
   } catch {}
 }
+// #1298: 닫기 단추로 소비한 덮개 방문기록은 하나만 뒤로 이동한다.
+function dismissBoardPanelHistory(panel) {
+  if (restoringBoardPanel) return;
+  const host = window.parent !== window && window.parent?.LT41_FRAME_MESSAGES ? window.parent : window;
+  try {
+    if (host.history?.state?.lt58Board && host.history.state.lt58Panel === panel) host.history.back();
+  } catch {}
+}
 function restoreBoardState(state) {
   if (!state?.lt58Board) return;
   restoringBoardPanel = true;

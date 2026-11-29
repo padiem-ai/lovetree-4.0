@@ -62,9 +62,13 @@ async function tabInside(page,frame,selector) {
     }
   }
 }
+async function assertBoardHistoryClosed(frame) {
+  await frame.waitForFunction(()=>!['add','viewer','cinema'].includes(history.state?.lt58Panel),null,{timeout:4000});
+}
 async function closedAndReturned(frame,selector,opener) {
   await frame.waitForFunction(sel=>!document.querySelector(sel)||!document.querySelector(sel).getClientRects().length||!document.querySelector(sel).classList.contains('open'),selector,{timeout:4000});
   await frame.waitForFunction(sel=>document.activeElement?.matches(sel),opener,{timeout:4000});
+  await assertBoardHistoryClosed(frame);
 }
 for (const width of [1440,390]) {
 test('board add modal: 20 forward/back Tab, Esc, outside and history restore ('+width+')', {skip:!canRun},async t=>{
@@ -89,13 +93,16 @@ test('board media viewer: 20 forward/back Tab, Esc, outside and history restore 
     await tabInside(page,frame,'.lt-lightbox');
     await page.keyboard.press('Escape');
     await frame.waitForFunction(()=>!document.querySelector('.lt-lightbox'));
+    await assertBoardHistoryClosed(frame);
     await frame.waitForFunction(()=>document.activeElement?.id==='cinemaBtn');
     await open();
     await frame.locator('.lt-lightbox').click({position:{x:2,y:2}});
     await frame.waitForFunction(()=>!document.querySelector('.lt-lightbox'));
+    await assertBoardHistoryClosed(frame);
     await open();
     await frame.evaluate(()=>history.back());
     await frame.waitForFunction(()=>!document.querySelector('.lt-lightbox'));
+    await assertBoardHistoryClosed(frame);
     await frame.waitForFunction(()=>document.activeElement?.id==='cinemaBtn');
   }, width);
 });
@@ -106,13 +113,16 @@ test('board cinema: 20 forward/back Tab, Esc, outside and history restore ('+wid
     await tabInside(page,frame,'#cinemaControls');
     await page.keyboard.press('Escape');
     await frame.waitForFunction(()=>!document.querySelector('#cinemaControls').classList.contains('show'));
+    await assertBoardHistoryClosed(frame);
     await frame.waitForFunction(()=>document.activeElement?.id==='cinemaBtn');
     await open();
     await frame.locator('#cinemaOverlay').click({position:{x:4,y:4}});
     await frame.waitForFunction(()=>!document.querySelector('#cinemaControls').classList.contains('show'));
+    await assertBoardHistoryClosed(frame);
     await open();
     await frame.evaluate(()=>history.back());
     await frame.waitForFunction(()=>!document.querySelector('#cinemaControls').classList.contains('show'));
+    await assertBoardHistoryClosed(frame);
     await frame.waitForFunction(()=>document.activeElement?.id==='cinemaBtn');
   }, width);
 });
@@ -125,6 +135,7 @@ test('board cinema finale ('+width+'): topmost focus trap and escape', {skip:!ca
     await tabInside(page,frame,'#finalCTA');
     await page.keyboard.press('Escape');
     await frame.waitForFunction(()=>!document.querySelector('#cinemaControls').classList.contains('show'));
+    await assertBoardHistoryClosed(frame);
     await frame.waitForFunction(()=>document.activeElement?.id==='cinemaBtn');
   },width);
 });
