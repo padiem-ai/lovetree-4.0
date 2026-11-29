@@ -1716,7 +1716,7 @@ jobs:
 
       - name: 화면 공통 검사기 shard b(건너뜀=실패 — #657·#1080)
         timeout-minutes: 10
-        if: ${{ !cancelled() }} && needs.screen-changes.outputs.changed == 'true'
+        if: ${{ !cancelled() && needs.screen-changes.outputs.changed == 'true' }}
         run: |
           start=$(date +%s)
           npx vite build > /dev/null
@@ -1988,7 +1988,7 @@ jobs:
         timeout-minutes: 10
         env:
           LT_SCREEN_AUDIT_SCREENS: ${{ needs.screen-changes.outputs.screens }}
-        if: ${{ !cancelled() }} && needs.screen-changes.outputs.changed == 'true'
+        if: ${{ !cancelled() && needs.screen-changes.outputs.changed == 'true' }}
         run: |
           start=$(date +%s)
           npx vite build > /dev/null
@@ -2014,7 +2014,7 @@ jobs:
     name: 미리보기 배포 검사(postdeploy)
     runs-on: ubuntu-latest
     needs: [screen-changes]
-    if: ${{ !cancelled() }} && github.event_name == 'pull_request' && needs.screen-changes.result == 'success'
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.screen-changes.result == 'success' }}
     timeout-minutes: 40
     outputs:
       previewUrl: ${{ steps.preview.outputs.url }}
@@ -2089,7 +2089,7 @@ jobs:
             --summary "$GITHUB_STEP_SUMMARY" \
             --readiness "${{ steps.preview.outputs.readiness || 'unknown' }}"
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }} && steps.preview.outputs.url != ''
+        if: ${{ !cancelled() && steps.preview.outputs.url != '' }}
         with:
           name: preview-check-${{ github.event.pull_request.number }}
           path: preview-out
@@ -2242,7 +2242,7 @@ jobs:
             $LAG_ARG | head -40
           echo "- 소요: 캡처 before ${{ steps.capture.outputs.before_seconds }}초 · after ${{ steps.capture.outputs.after_seconds }}초 · 비교 ${{ steps.compare.outputs.seconds }}초" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }} && needs.deploy.outputs.previewUrl != '' && steps.changes.outputs.ui == 'true'
+        if: ${{ !cancelled() && needs.deploy.outputs.previewUrl != '' && steps.changes.outputs.ui == 'true' }}
         with:
           name: preview-check-visual-${{ github.event.pull_request.number }}
           path: |

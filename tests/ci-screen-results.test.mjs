@@ -100,3 +100,17 @@ test('#1679 ready_for_review triggers the same PR-scoped preview workflow', () =
   assert.match(workflow, /READY_PR:\s*\$\{\{\s*github\.event_name == 'pull_request' && !github\.event\.pull_request\.draft\s*\}\}/);
   assert.doesNotMatch(workflow, /if:\s*always\(\)/, '취소를 막는 always 조건은 남지 않는다');
 });
+
+test('preview-check if expressions are single complete GitHub expressions', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/preview-check.yml', import.meta.url), 'utf8');
+  const opener = '$' + '{{';
+  const invalidLines = workflow.split(/\r?\n/).flatMap((line, index) => {
+    const match = /^\s*if:\s*(.*?)\s*$/.exec(line);
+    if (!match || !match[1].includes(opener)) return [];
+    const value = match[1];
+    const isComplete = value.startsWith(opener) && value.endsWith('}}') &&
+      value.split(opener).length === 2 && value.split('}}').length === 2;
+    return isComplete ? [] : [index + 1];
+  });
+  assert.deepEqual(invalidLines, [], 'if expression must have no text outside one expression');
+});
