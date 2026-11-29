@@ -85,9 +85,11 @@ test('7. 화면(board.js)은 같은 계산을 다시 구현하지 않고 이 한
   assert.doesNotMatch(BOARD, /connections\.filter\(c=>c\.id!==selectedConn\)/);
   assert.doesNotMatch(BOARD, /function esc\(s\)/);
   // 부르는 자리(6곳)가 있다.
-  for (const call of ['LT58Model.escapeHTML', 'LT58Model.gridColumns', 'LT58Model.pinboardSpread', 'LT58Model.gridPosition', 'LT58Model.fitZoom', 'LT58Model.editGuard']) {
+  for (const call of ['LT58Model.escapeHTML', 'LT58Model.gridColumns', 'LT58Model.gridPosition', 'LT58Model.fitZoom', 'LT58Model.editGuard']) {
     assert.ok(BOARD.includes(call), call);
   }
+  const layout = M.stackLayout(['m1','m2','m3'], { cols: 2, reservedOf: () => 240 });
+  assert.deepEqual([...layout.entries()], [['m1',{col:0,y:150}], ['m2',{col:1,y:150}], ['m3',{col:0,y:426}]], 'visible stack order and reserved spacing are retained');
   // #582: 줄 그리기는 사라진다 — 실 계산(threadPath)을 부르는 곳도 없다.
   assert.doesNotMatch(BOARD, /LT58Model\.threadPath/);
   assert.match(BOARD, /toast\(guard\.message\)/);
@@ -199,7 +201,7 @@ test('16. 상시 루프·무한 글로우 애니메이션이 남아 있지 않�
   assert.ok(!EXTRAS.includes('livingThreadLoop'), '상시 rAF 루프 이름이 남아 있으면 실패');
   assert.ok(!/requestAnimationFrame\(livingThreadLoop\)/.test(EXTRAS), '자기 자신을 다시 거는 루프가 없어야 한다');
   assert.ok(!EXTRAS.includes('LT58Model.threadRedrawStep'), '#582: 줄이 없으므로 실 다시 그리기 예약 판정도 함께 거둔다');
-  assert.ok(EXTRAS.includes('scheduleThreadFrame()'), '드래그·크기 변경은 예약 함수로 묶는다');
+  assert.equal(M.decorationMotion({ dragging: true }), 'paused', 'dragging pauses decorative motion without a no-op scheduling hook');
   assert.doesNotMatch(EXTRAS, /el\.style\.top=m\.y\+'px';rerenderThreads\(\)/, '드래그에서 매 이동마다 바로 그리지 않는다');
   const glow = CSS.match(/\.spaceGlow\{([^}]*)\}/)?.[1] || '';
   assert.ok(glow, '.spaceGlow 규칙이 있어야 한다');
@@ -224,7 +226,7 @@ test('18. 정지 배선: 셸이 decor-paused를 토글하고, CSS가 장식 애�
   assert.match(EXTRAS, /classList\.toggle\('decor-paused'/, '클래스 토글이 있다');
   assert.match(EXTRAS, /addEventListener\('pointerdown',\s*\(\)\s*=>\s*queueMicrotask\(applyDecorMotion\)\)/, '손을 대면 적용');
   assert.match(EXTRAS, /addEventListener\('pointerup',\s*\(\)\s*=>\s*queueMicrotask\(applyDecorMotion\)\)/, '손을 떼면 해제');
-  assert.ok(CSS.includes('body.decor-paused .threadWave,body.decor-paused .pin::after{animation-play-state:paused}'), 'CSS 정지 규칙이 있다');
+  assert.match(CSS, /body\.decor-paused \.pin::after\{animation-play-state:paused\}/, 'the rendered pin pulse pauses while moving');
 });
 
 test('14. board-extras.js는 필터 판정을 다시 구현하지 않고 한 벌을 부른다', () => {

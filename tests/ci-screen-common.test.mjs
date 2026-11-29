@@ -33,12 +33,21 @@ test('#1611 공통 소유 시험 목록은 단일 권한표에서 나오고 두 
         assert.ok(!TEST_OWNERS[file]?.includes('common'),job+'에 공통 소유 시험이 남음: '+file);
 });
 
-test('#1611 전후 시험 파일 합집합 82개 같고 빠짐·중복 실행 조합 0',()=>{
+test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 실행한다',()=>{
   assert.equal(prior.sourceRevision,'eecea158ec4628f96c3b906d5e77fd331340bd59');
-  assert.deepEqual(unique,prior.uniqueFiles,'원래 16개 잡 시험 파일 합집합이 보존된다');
-  assert.equal(actual.length,88,'전체 명령 호출별 시험 88개');
+  const addedBoardTest={
+    file:'tests/v41-board-unused-1722.test.mjs',
+    command:'node --test --test-concurrency=1',
+    timeoutMinutes:25,
+    env:{},
+    retry:[],
+    job:'screen-board'
+  };
+  assert.deepEqual(actual.filter(entry=>entry.file===addedBoardTest.file),[addedBoardTest]);
+  assert.deepEqual(unique,[...prior.uniqueFiles,addedBoardTest.file].sort());
+  assert.equal(actual.length,89,'기존 88회와 새 보드 시험 1회');
   assert.equal(signatures.length,new Set(signatures).size,'동일한 실행 중복 0');
-  assert.deepEqual(signatures,prior.signatures,
+  assert.deepEqual(signatures,[...prior.signatures,...invocationSignatures([addedBoardTest])].sort(),
     '파일별 실제 node --test 명령 인수·환경 변수·timeout·retry까지 정확히 같아야 한다');
   assert.equal(Object.keys(jobs).length,15,'새 A/B 잡을 포함한 총 15개');
   assert.deepEqual(common.filter(x=>!SELECTABLE_JOBS.includes(x)),[],'두 공통 잡 모두 선택 가능');
