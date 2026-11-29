@@ -90,12 +90,12 @@ function filteredReport(baseline, { screen = null, width = null } = {}) {
 }
 
 test('#1469 기준선에서 거꾸로 만든 가짜 관측은 다시 기준선과 같다 — 테두리 색·배경은 테마마다 달라도 된다', () => {
-  const frame = old.screens.iframe.frame;
+  const frame = old.screens.board.frame;
   assert.equal(fakeReport(old).screens.length, 36);
   assert.notEqual(frame.borderColor.night, frame.borderColor.garden);
   assert.notEqual(
-    old.screens.iframe.stage.background.night.background,
-    old.screens.iframe.stage.background.garden.background
+    old.screens.board.stage.background.night.background,
+    old.screens.board.stage.background.garden.background
   );
   assert.deepEqual(deriveScreens(fakeReport(old), old).screens, old.screens);
 });
@@ -166,10 +166,10 @@ test('#1469 두 관측에서 같이 바뀐 값은 항목 1건이고, 그 값 줄
 });
 
 test('#1469 한쪽 관측만 다르면 실패로 끝나고 텍스트를 내지 않는다', () => {
-  // 보드·트리가 함께 쓰는 판 모서리(390)를 한쪽 관측에서만 바꾼다.
+  // 보드 판 모서리(390)를 한쪽 관측에서만 바꾼다.
   const widenIframeFrame = report => {
     for (const r of report.screens) {
-      if (old.screenGroups[r.screen] === 'iframe' && r.viewport.width === 390) {
+      if (old.screenGroups[r.screen] === 'board' && r.viewport.width === 390) {
         r.shell.frame.borderRadius = ['13px', '13px', '13px', '13px'];
       }
     }
@@ -187,8 +187,8 @@ test('#1469 한쪽 관측만 다르면 실패로 끝나고 텍스트를 내지 �
   // 배열 값은 원소마다 한 항목으로 나온다.
   assert.deepEqual(
     result.runsDiff,
-    old.screens.iframe.frame.borderRadius['390'].map((value, i) => ({
-      path: `iframe/frame/borderRadius/390/${i}`,
+    old.screens.board.frame.borderRadius['390'].map((value, i) => ({
+      path: `board/frame/borderRadius/390/${i}`,
       a: '13px',
       b: value
     }))
@@ -227,19 +227,26 @@ test('#1469 한쪽 관측만 다르면 실패로 끝나고 텍스트를 내지 �
 });
 
 test('#1469 두 관측이 같아도 테마·화면 사이에 같아야 할 값이 다르면 실패한다', () => {
-  const acrossScreens = fakeReport(old);
+  // iframe 묶음은 이제 비어 있다. 화면 간 일관성 검사(묶음 안 화면끼리 같아야 함)는
+  // 보드·트리를 임시로 한 묶음에 넣은 합성 기준선으로 계속 검사한다 — 검사 자체는 그대로 둔다.
+  const shared = clone(old);
+  shared.screenGroups.board = 'iframe';
+  shared.screenGroups.tree = 'iframe';
+  shared.screens.iframe = {
+    stage: clone(shared.screens.board.stage),
+    frame: clone(shared.screens.board.frame),
+    panel: null,
+    scroll: {
+      board: clone(shared.screens.board.scroll.board),
+      tree: clone(shared.screens.tree.scroll.tree)
+    }
+  };
+  const acrossScreens = fakeReport(shared);
   for (const theme of THEMES) {
     rowOf(acrossScreens, 'board', 390, theme).shell.frame.borderRadius = ['13px', '13px', '13px', '13px'];
   }
   assert.throws(
-    () =>
-      plan({
-        oldText,
-        metricsA: clone(acrossScreens),
-        metricsB: clone(acrossScreens),
-        runsEqual: true,
-        basis: HEAD
-      }),
+    () => deriveScreens(acrossScreens, shared),
     /iframe\(화면 간\)/
   );
 
@@ -267,7 +274,7 @@ test('#1469 기준선 구조가 달라지면 바꿔 끼우지 않고, 구조 차
   };
   assert.equal(typeof replaceValues(oldText, next), 'string');
   const withExtraKey = clone(next);
-  withExtraKey.screens.iframe.extra = { note: '새 키' };
+  withExtraKey.screens.board.extra = { note: '새 키' };
   assert.equal(replaceValues(oldText, withExtraKey), null);
 
   assert.deepEqual(diffLeaves({ a: 1, b: { c: 2 } }, { a: 1, b: { c: 3 } }), [{ path: 'b/c', a: 2, b: 3 }]);
@@ -307,6 +314,9 @@ test('#1469 부분 관측은 선택한 조건만 검사하고 나머지 기준�
 
   const map = deriveScreens(filteredReport(old, { screen: 'map', width: '390' }), old, '부분', { screen: 'map', width: '390' }).screens;
   assert.deepEqual(map.map, old.screens.map);
+
+  const tree = deriveScreens(filteredReport(old, { screen: 'tree', width: '390' }), old, '부분', { screen: 'tree', width: '390' }).screens;
+  assert.deepEqual(tree.tree, old.screens.tree);
 });
 
 test('#1469 화면 하나·폭 하나를 다시 뽑으면 선택한 항목만 바뀐다', () => {
@@ -319,7 +329,7 @@ test('#1469 화면 하나·폭 하나를 다시 뽑으면 선택한 항목만 �
   assert.equal(result.status, 'changed');
   assert.deepEqual(result.changed, [{ path: 'screens/home/stage/height/1440', a: 835, b: 836 }]);
   const next = JSON.parse(result.text);
-  assert.deepEqual(next.screens.iframe, old.screens.iframe);
+  assert.deepEqual(next.screens.board, old.screens.board);
   assert.deepEqual(next.screens.book, old.screens.book);
 });
 

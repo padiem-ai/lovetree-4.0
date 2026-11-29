@@ -20,7 +20,8 @@ import {fetchVideoMetadata} from '../public/v41/video-title.mjs';
 import {fetchVideoStatus,readVideoStatusCache} from '../public/v41/video-status.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from '../public/v41/share-link.mjs';
 // 261116 PR 2: 카드 모드(마지막·고정·그날·무작위·트리)·숫자 줄이기 — 순수 계산 한 벌.
-import {HOME_MOMENT_KEY, readHomeMoment, normalizeHomeMoment, homeMomentPick, homeDayMoment, homeMomentMenu, formatCount} from './home-card-mode.js';
+import {readHomeMoment, normalizeHomeMoment, homeMomentPick, homeDayMoment, homeMomentMenu, formatCount} from './home-card-mode.js';
+import {writeViewCache} from '../public/v41/shell/view-preference-cache.mjs';
 const themeHost=document.getElementById('orbit');
 function syncTheme(theme){applyThemeAttribute(themeHost,appliedTheme(theme,'home'));paintPolicyLinks(themeHost?.shadowRoot,theme);}
 function applyTheme(theme){applyThemeAttribute(document.documentElement,appliedTheme(theme,'home'));syncTheme(theme);}
@@ -356,11 +357,14 @@ if(hasMoments){
 }
 // ── 261116 PR 2: 카드 모드 저장·머리글 메뉴·가운데 카드 아래 정보 줄 ─────────────────────
 const isPinnedMoment=c=>!!c&&homeMomentValue.mode==='pin'&&homeMomentValue.momentId===c.id&&homeMomentValue.treeId===c.treeId;
-const setHomeMoment=next=>{
+const setHomeMoment=(next,{notifyParent=true}={})=>{
  homeMomentValue=normalizeHomeMoment(next);
- try{localStorage.setItem(HOME_MOMENT_KEY,JSON.stringify(homeMomentValue))}catch{}
- // 계정 설정(이미 있는 저장 길)에 저장한다 — 셸이 setPrefs로 계정 기록에 반영한다.
- try{parent.postMessage({type:MSG.homeMoment,value:homeMomentValue},location.origin)}catch{}
+ // #1696: 셸을 통해 열었으면 계정/기기 쓰기는 셸의 공용 함수 한 곳에 맡긴다.
+ // 셸 없이 열린 독립 화면에서는 예전처럼 기기 선택을 보관한다.
+ let shellConnected=false;
+ try{shellConnected=parent!==window&&!!parent.document.getElementById('view')}catch{}
+ if(!shellConnected)writeViewCache(localStorage,'homeMoment',homeMomentValue);
+ try{if(shellConnected&&notifyParent)parent.postMessage({type:MSG.homeMoment,value:homeMomentValue},location.origin)}catch{}
  const picked=homeMomentPick(momentList?.entries,homeMomentValue,{day:homeMomentDay,trees:momentList?.trees||[]});
  orbit?.recent?.set(picked.moment,picked.header);
  setHomePortrait(picked.moment);

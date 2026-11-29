@@ -4,6 +4,9 @@
 export const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 export const DIALOGS = Object.freeze([
   ['#archivePanel', 'open'], ['#detail', 'open'], ['#viewer', 'open'],
+  // #1712: 회원 기록의 책에서 실제로 열리는 창 — 상세 판(#detailSide, hidden 속성으로 열고 닫음)과
+  // 재생 창(#playback)도 공용 초점 규칙을 쓴다. #detail·#viewer는 예시 경로의 창이다.
+  ['#detailSide', 'hidden'], ['#playback', 'open'],
   ['#branchModal', 'open'], ['#overview', 'open'],
   ['#viewerModal', 'open'], ['#addModal', 'open'], ['#editModal', 'open'],
   ['#nextChooser', 'open'], ['#branchChooser', 'open']
@@ -225,6 +228,10 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
         }, 0);
       } else if (!open && at >= 0) {
         const [entry] = traps.splice(at, 1);
+        // 아래에 다른 겹이 남아 있어도 닫힌 겹을 연 곳으로 돌려준다(#1712 — 책의 상세 판 위 크게 보기).
+        // 연 곳은 남은 겹 안에 있으므로 겹 밖으로 초점이 새지 않는다.
+        const stacked = traps.length ? focusReturnTarget(entry.opener, null) : null;
+        if (stacked) setTimeout(() => stacked.focus?.({ preventScroll: true }), 0);
         if (!traps.length) {
           // 연 곳으로 돌아간다. 연 곳이 없었으면(저절로 열린 겹) 지금 고른 순간 카드로 돌려
           // 키보드가 닫힌 겹 안이나 빈 몸통에 남지 않게 한다.

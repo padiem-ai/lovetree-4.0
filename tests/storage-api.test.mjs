@@ -208,6 +208,62 @@ test('모르는 설정은 읽기·일반 편집·저장 뒤에도 유지된다',
   assert.equal((await repo.load(principal)).doc.prefs.futureShelfOpenMode, 'direct');
 });
 
+test('#1718 서버는 옛 미지원 설정을 읽기에서 정식 키로 옮기고 저장 뒤에도 중복하지 않는다', async () => {
+  const { handle, repo } = buildHandle();
+  const principal = { productId: PRODUCT, subjectId: 'usr_a' };
+  const unknown = Object.fromEntries(Array.from({length: 37}, (_, index) => [`future-${index}`, index]));
+  const legacyPrefs = { ...unknown, homeCards: 'popular', boardTheme: 'paper' };
+  await repo.commit({ ...principal, doc: { version: 1, trees: [], prefs: legacyPrefs }, expectedRevision: 0, clientKey: 'legacy-view-prefs', requestHash: '0'.repeat(64) });
+
+  const first = await get(handle);
+  assert.equal(first.status, 200);
+  assert.equal(first.body.state.prefs.homeCards, 'popular');
+  assert.equal(first.body.state.prefs.boardTheme, 'paper');
+  assert.equal(Object.keys(first.body.state.prefs).filter(key => key.startsWith('future-')).length, 32);
+  assert.deepEqual((await repo.load(principal)).doc.prefs, legacyPrefs, '읽기는 운영 저장 문서를 다시 쓰지 않는다');
+
+  const saved = await put(handle, { state: first.body.state, expectedRevision: first.body.revision, clientKey: 'save-view-prefs' });
+  assert.equal(saved.status, 200);
+  const reread = await get(handle);
+  assert.equal(reread.body.state.prefs.homeCards, 'popular');
+  assert.equal(reread.body.state.prefs.boardTheme, 'paper');
+  const stored = (await repo.load(principal)).doc.prefs;
+  assert.equal(stored.homeCards, 'popular');
+  assert.equal(stored.boardTheme, 'paper');
+  assert.equal(Object.keys(stored).filter(key => key === 'homeCards').length, 1);
+  assert.equal(Object.keys(stored).filter(key => key === 'boardTheme').length, 1);
+});
+
+test('#1718 서버 저장·읽기는 첫 화면 카드·보드 판의 허용 값 밖을 기본값으로 바꾼다', async () => {
+  const { handle, repo } = buildHandle();
+  const principal = { productId: PRODUCT, subjectId: 'usr_a' };
+  const invalid = await put(handle, { state: { version: 1, trees: [], prefs: { homeCards: 'invalid', boardTheme: 'invalid' } }, expectedRevision: 0, clientKey: 'invalid-view-prefs' });
+  assert.equal(invalid.status, 200);
+  const invalidRead = await get(handle);
+  assert.equal(invalidRead.body.state.prefs.homeCards, 'mix');
+  assert.equal(invalidRead.body.state.prefs.boardTheme, 'auto');
+  assert.equal((await repo.load(principal)).doc.prefs.homeCards, 'mix');
+  assert.equal((await repo.load(principal)).doc.prefs.boardTheme, 'auto');
+
+  const valid = await put(handle, { state: { ...invalidRead.body.state, prefs: { ...invalidRead.body.state.prefs, homeCards: 'mine', boardTheme: 'night' } }, expectedRevision: invalidRead.body.revision, clientKey: 'valid-view-prefs' });
+  assert.equal(valid.status, 200);
+  const validRead = await get(handle);
+  assert.equal(validRead.body.state.prefs.homeCards, 'mine');
+  assert.equal(validRead.body.state.prefs.boardTheme, 'night');
+});
+
+test('#1718 기존 미지원 기본값도 옛 PUT 재전송 해시를 유지한다', async () => {
+  const { handle, repo } = buildHandle();
+  const principal = { productId: PRODUCT, subjectId: 'usr_a' };
+  const state = { ...EMPTY_STATE(), prefs: { ...EMPTY_STATE().prefs, homeCards: 'mix', boardTheme: 'auto' } };
+  const requestHash = createHash('sha256').update(JSON.stringify(state) + '\n0', 'utf8').digest('hex');
+  const previous = await repo.commit({ ...principal, doc: state, expectedRevision: 0, clientKey: 'legacy-default-view-prefs', requestHash });
+  assert.equal(previous.status, 'saved');
+  const retry = await put(handle, { state, expectedRevision: 0, clientKey: 'legacy-default-view-prefs' });
+  assert.equal(retry.status, 200);
+  assert.equal(retry.body.revision, previous.revision);
+});
+
 test('새 설정의 기본값은 요청 해시에서 생략하고 다른 값은 포함한다', () => {
   const state = validateState(sampleState());
   const legacyTrees = state.trees.map(tree => {

@@ -286,8 +286,11 @@ export function deriveScreens(report, old, label = '관측', selection = {}) {
       toast.withinViewport = first.toastWithinViewport;
       out.toast = toast;
       out.stageShortfall = { ...oldGroup.stageShortfall };
-      if (screens.iframe) {
-        for (const w of activeWidths) out.stageShortfall[w] = round3(screens.iframe.stage.height[w] - out.stage.height[w]);
+      // 전체 무대 높이 참조: iframe 묶음이 비어 배제된 뒤에는 같은 전체 높이(787/835)를 가진
+      // 다른 평탄 묶음(shelf → tree → book 순)을 참조한다. 관측에 없으면 기존 값을 유지한다.
+      const fullStage = ['shelf', 'tree', 'book'].map(name => screens[name]).find(Boolean);
+      if (fullStage) {
+        for (const w of activeWidths) out.stageShortfall[w] = round3(fullStage.stage.height[w] - out.stage.height[w]);
       }
     }
     screens[g] = out;

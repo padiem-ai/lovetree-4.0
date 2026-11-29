@@ -951,3 +951,218 @@ test('#1632 책 머리줄 목차 제거·목록에서 같은 장으로 이동·�
     }
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
 });
+
+// #1711: 휴대폰에서 손가락 밀기 시작 y가 가로 좌표로 잡혀 세로 모드로 잠기는 문제를
+// 실제 손가락 입력으로 재현하고, 고친 뒤에는 어느 시작 위치에서도 가로 밀기로
+// 쪽이 넘어가는지 본다. 아래 소스 시험은 브라우저 없이도 오타를 먼저 잡는다.
+test('#1711 소스: 터치 시작 y는 세로 좌표로 잡힌다', () => {
+  assert.match(BOOK, /touch=\{id:e\.pointerId,x:e\.clientX,y:e\.clientY,lastX:e\.clientX,lastY:e\.clientY/, '터치 시작값 y는 e.clientY여야 한다');
+  assert.ok(!BOOK.includes('y:e.clientX'), '시작 y에 가로 좌표가 다시 들어가지 않는다');
+});
+
+// 아래 도우미는 프로브와 같은 손가락 입력(Input.dispatchTouchEvent)으로
+// 프레임까지 실제 포인터 이벤트가 닿는 상태에서 쪽 번호만으로 판정한다.
+async function open1711Book(browser, base, width, height, theme, touch = true) {
+  const ctx = await browser.newContext({
+    viewport: { width, height },
+    hasTouch: touch,
+    isMobile: touch,
+    reducedMotion: 'reduce'
+  });
+  await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+  await ctx.addInitScript(() => { try { localStorage.removeItem('lt41-book-view'); } catch {} });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e.message || e)));
+  await page.goto(`${base}/v41/#book`, { waitUntil: 'load' });
+  let frame = null;
+  for (let i = 0; i < 80 && !frame; i++) {
+    frame = page.frames().find((f) => /track59-sketchbook/.test(f.url()));
+    if (!frame) await page.waitForTimeout(250);
+  }
+  assert.ok(frame, '책 프레임이 열리지 않음');
+  await frame.waitForFunction(() => window.__TRACK59__ && window.__TRACK59__.getState().total > 0, null, { timeout: 15000 });
+  return { ctx, page, frame, errors };
+}
+
+async function swipe1711(page, from, to) {
+  const cdp = await page.context().newCDPSession(page);
+  const point = (p) => ({ x: p.x, y: p.y, id: 1, radiusX: 4, radiusY: 4, force: 1 });
+  try {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(from)] });
+    for (let i = 1; i <= 14; i++) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [point({ x: from.x + (to.x - from.x) * i / 14, y: from.y + (to.y - from.y) * i / 14 })]
+      });
+      await page.waitForTimeout(10);
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } finally { await cdp.detach(); }
+}
+
+async function longPress1711(page, at, ms, whileHeld) {
+  const cdp = await page.context().newCDPSession(page);
+  const point = (p) => ({ x: p.x, y: p.y, id: 1, radiusX: 4, radiusY: 4, force: 1 });
+  try {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point(at)] });
+    await page.waitForTimeout(ms);
+    if (whileHeld) await whileHeld();
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  } finally { await cdp.detach(); }
+}
+
+async function pageOf1711(frame) {
+  const s = await frame.evaluate(() => window.__TRACK59__.getState());
+  return { page: s.page, machineState: s.machineState, shape: s.shape, total: s.total };
+}
+
+async function mobileBox1711(frame) {
+  const box = await frame.locator('#mobilePage').boundingBox();
+  assert.ok(box, '휴대폰 쪽 상자가 보이지 않음');
+  return box;
+}
+
+function pointIn(box, fx, fy) {
+  return { x: box.x + box.width * fx, y: box.y + box.height * fy };
+}
+
+async function expectPage1711(frame, expected, tag) {
+  await frame.waitForFunction((want) => {
+    const s = window.__TRACK59__.getState();
+    return s.page === want && s.machineState === 'IDLE';
+  }, expected, { timeout: 8000 });
+  const now = await pageOf1711(frame);
+  assert.equal(now.page, expected, `${tag}: 쪽 ${expected}에 도착`);
+  assert.equal(now.machineState, 'IDLE', `${tag}: 넘김 뒤 기계는 쉬는 상태`);
+  return now;
+}
+
+test('#1711 실제 화면: 390·360에서 시작 위치 어디서나 가로 밀기로 쪽이 넘어간다', {
+  skip: REQUIRE ? false : skip, timeout: 300000
+}, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 이 시험의 건너뜀이 실패다 — ${skip}`);
+  const server = await serve(ROOT);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height] of [[390, 844], [360, 740]]) {
+      for (const theme of ['night', 'garden']) {
+        const tag = `${width}/${theme}`;
+        const env = await open1711Book(browser, base, width, height, theme);
+        const { ctx, page, frame, errors } = env;
+        try {
+          const first = await pageOf1711(frame);
+          assert.equal(first.shape, 'phone', `${tag}: 휴대폰 모양`);
+          assert.equal(first.page, 0, `${tag}: 첫 쪽에서 시작`);
+          assert.ok(first.total >= 8, `${tag}: 앞뒤 쪽이 있다`);
+
+          // 아래쪽·가운데·위쪽에서 왼쪽으로 밀면 다음 쪽으로 넘어간다.
+          for (const [fy, name] of [[0.35, '위'], [0.55, '가운데'], [0.80, '아래']]) {
+            const box = await mobileBox1711(frame);
+            const from = pointIn(box, 0.78, fy);
+            await swipe1711(page, from, pointIn(box, 0.20, fy));
+            await expectPage1711(frame, 1, `${tag} ${name} 왼쪽 밀기`);
+            // 왼쪽 끝에서 오른쪽으로 밀면 이전 쪽으로 돌아온다.
+            const back = await mobileBox1711(frame);
+            await swipe1711(page, pointIn(back, 0.22, fy), pointIn(back, 0.78, fy));
+            await expectPage1711(frame, 0, `${tag} ${name} 오른쪽 밀기`);
+          }
+
+          // 오른쪽 끝에서 왼쪽으로 밀어도 다음 쪽으로 넘어간다.
+          {
+            const box = await mobileBox1711(frame);
+            await swipe1711(page, pointIn(box, 0.78, 0.55), pointIn(box, 0.20, 0.55));
+            await expectPage1711(frame, 1, `${tag} 오른쪽 왼쪽 밀기`);
+            const back = await mobileBox1711(frame);
+            await swipe1711(page, pointIn(back, 0.22, 0.55), pointIn(back, 0.78, 0.55));
+            await expectPage1711(frame, 0, `${tag} 오른쪽 오른쪽 밀기`);
+          }
+
+          // 세로로 밀면 쪽이 바뀌지 않는다.
+          {
+            const box = await mobileBox1711(frame);
+            await swipe1711(page, pointIn(box, 0.50, 0.65), pointIn(box, 0.50, 0.30));
+            await page.waitForTimeout(600);
+            const after = await pageOf1711(frame);
+            assert.equal(after.page, 0, `${tag} 세로 밀기: 쪽 유지`);
+            assert.equal(after.machineState, 'IDLE', `${tag} 세로 밀기: 기계 쉬는 상태`);
+          }
+
+          // 짧게 밀면 안내가 뜨고 쪽은 유지된다.
+          {
+            const box = await mobileBox1711(frame);
+            const from = pointIn(box, 0.78, 0.55);
+            await swipe1711(page, from, { x: from.x - 25, y: from.y });
+            await page.waitForTimeout(250);
+            const toast = await frame.evaluate(() => ({
+              text: document.getElementById('toast').textContent,
+              show: document.getElementById('toast').classList.contains('show')
+            }));
+            assert.equal(toast.show, true, `${tag} 짧은 밀기: 안내가 떠 있음`);
+            assert.ok(toast.text.includes('짧은 스와이프'), `${tag} 짧은 밀기: 짧은 스와이프 안내`);
+            const after = await pageOf1711(frame);
+            assert.equal(after.page, 0, `${tag} 짧은 밀기: 쪽 유지`);
+            assert.equal(after.machineState, 'IDLE', `${tag} 짧은 밀기: 기계 쉬는 상태`);
+          }
+
+          // 길게 누르면 돋보기가 뜨고, 떼면 꺼진다.
+          {
+            const momentBox = await frame.locator('#mobilePage [data-moment]').first().boundingBox();
+            assert.ok(momentBox, `${tag} 길게 누르기: 순간 카드가 보임`);
+            const at = { x: momentBox.x + momentBox.width / 2, y: momentBox.y + Math.min(momentBox.height / 2, 80) };
+            let lens = null;
+            await longPress1711(page, at, 700, async () => {
+              lens = await frame.evaluate(() => ({
+                active: document.getElementById('mobileInspect').classList.contains('active'),
+                state: window.__TRACK59__.getState().machineState
+              }));
+            });
+            assert.equal(lens.active, true, `${tag} 길게 누르기: 누르고 있는 동안 돋보기 떠 있음`);
+            await page.waitForTimeout(400);
+            const cleared = await frame.evaluate(() => ({
+              active: document.getElementById('mobileInspect').classList.contains('active'),
+              state: window.__TRACK59__.getState().machineState
+            }));
+            assert.equal(cleared.active, false, `${tag} 길게 누르기 뒤: 돋보기 꺼짐`);
+            assert.equal(cleared.state, 'IDLE', `${tag} 길게 누르기 뒤: 기계 쉬는 상태`);
+          }
+
+          assert.deepEqual(errors, [], `${tag} 실행 오류 없음`);
+        } finally { await ctx.close(); }
+      }
+    }
+  } finally { await browser.close(); server.close(); }
+});
+
+
+// 넓은 화면(1440)은 휴대폰 쪽 넘김 길이 아니다. 마우스로 끌어도 쪽이 넘어가지 않고
+// 책 화면은 그대로 멈춰 있어야 한다(마우스 입력은 휴대폰 넘김 경로로 들어가지 않는다).
+test('#1711 실제 화면: 1440 마우스로 끌면 휴대폰 쪽 넘김이 일어나지 않고 쪽이 그대로 있다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+  const server = await serve(ROOT);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const theme of ['night', 'garden']) {
+      const tag = `1440/${theme}`;
+      const { ctx, page, frame, errors } = await open1711Book(browser, base, 1440, 900, theme, false);
+      try {
+        const first = await pageOf1711(frame);
+        assert.notEqual(first.shape, 'phone', `${tag}: 넓은 화면 모양`);
+        await page.mouse.move(760, 450);
+        await page.mouse.down();
+        for (let i = 1; i <= 14; i++) {
+          await page.mouse.move(760 - (460 * i) / 14, 450);
+          await page.waitForTimeout(10);
+        }
+        await page.mouse.up();
+        await page.waitForTimeout(600);
+        const after = await pageOf1711(frame);
+        assert.equal(after.page, first.page, `${tag}: 마우스 끌기로 쪽이 바뀌지 않는다`);
+        assert.equal(after.machineState, 'IDLE', `${tag}: 끌기 뒤 책 화면이 쉬는 상태`);
+        assert.deepEqual(errors, [], `${tag} 실행 오류 없음`);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); server.close(); }
+});

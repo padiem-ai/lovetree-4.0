@@ -77,8 +77,8 @@ function boardBgChoice() {
     return 'auto';
   }
 }
-function paintBoardBgMenu() {
-  const v = boardBgChoice();
+function paintBoardBgMenu(selected = boardBgChoice()) {
+  const v = selected;
   document
     .querySelectorAll('#boardBgMenu .lt-bg-item')
     .forEach(b => b.setAttribute('aria-checked', String(b.dataset.bg === v)));
@@ -111,19 +111,20 @@ if (bgBtn && bgMenu) {
     const v = item.dataset.bg;
     bgMenu.hidden = true;
     bgBtn.setAttribute('aria-expanded', 'false');
-    // 보드가 바로 적용한다(셸 없이 열린 화면에서도 같게) — 셸은 같은 값을 저장하고 다른 화면에도 알린다.
+    // #1696: 셸이 있는 경우 기기 캐시·계정 쓰기는 셸의 공용 함수 한 곳에서만 한다.
+    // 별도 열린 보드는 기존처럼 기기 설정을 직접 쓸 수 있다.
+    // 단순 호스트 iframe(#536 등)는 계정 셸이 아니므로 기존 기기 저장을 유지한다.
+    let hasShell = false;
+    try { hasShell = window.parent !== window && !!window.parent.document.getElementById('view'); } catch {}
+    const standalone = !hasShell;
     if (v === 'auto') {
-      try {
-        localStorage.removeItem('lt41.boardTheme');
-      } catch {}
-      setBoardTheme(readBoardTheme());
+      if (standalone) try { localStorage.removeItem('lt41.boardTheme'); } catch {}
+      setBoardTheme(LT41_THEME_REGISTRY.tone(document.documentElement.getAttribute('data-lt-theme')) === 'light' ? 'paper' : 'night');
     } else {
-      try {
-        localStorage.setItem('lt41.boardTheme', v);
-      } catch {}
+      if (standalone) try { localStorage.setItem('lt41.boardTheme', v); } catch {}
       setBoardTheme(v);
     }
-    paintBoardBgMenu();
+    paintBoardBgMenu(v);
     try {
       if (window.parent !== window)
         window.parent.postMessage(
