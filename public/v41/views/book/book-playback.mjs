@@ -227,6 +227,7 @@ function closePlayback() {
   paintSkippedCount();
   clearInterval(tickTimer);
   clearTimeout(statusTimer);
+  $('.playback-stage')?.classList.remove('player-focus');
   try { player?.pauseVideo?.(); } catch {}
   overlay.classList.remove('open');
   overlay.setAttribute('inert', '');
@@ -415,6 +416,18 @@ function wire() {
   playAllBtn.addEventListener('click', () => { void openPlayback(); });
   $('#pbClose').addEventListener('click', closePlayback);
   $('#pbCloseBottom').addEventListener('click', closePlayback);
+  /* #1712 후속: 재생기는 바깥 iframe이라 초점이 가도 :focus·:focus-visible이 맞지 않는다(실측).
+     초점이 재생기 iframe으로 들어가고 나가는 것은 overlay의 focusin·focusout 위임으로 받는다 —
+     iframe은 resetPlayerHost에서 다시 만들어지므로 요소에 직접 달지 않고, 리스너는 모듈 초기화 때 한 번만 단다. */
+  const stage1712 = $('.playback-stage');
+  const paintPlayerFocus = (target) => {
+    stage1712?.classList.toggle('player-focus', open && !!target && target.id === 'pbPlayer');
+  };
+  overlay.addEventListener('focusin', (event) => paintPlayerFocus(event.target));
+  overlay.addEventListener('focusout', () => {
+    // focusout 시점에는 다음 초점이 아직 정해지지 않았다 — 한 박자 뒤 활성 요소로 다시 판정한다.
+    setTimeout(() => paintPlayerFocus(document.activeElement), 0);
+  });
   $('#pbRetry').addEventListener('click', () => {
     if (!open || !playerApiFailed) return;
     $('#pbRetry').disabled = true;

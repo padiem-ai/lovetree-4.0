@@ -13,6 +13,7 @@
     const raw = String(hash == null ? '' : hash).replace(/^#/, '');
     const path = raw.split('?', 2)[0];
     if (path.startsWith('my/')) return viewName(path.slice(3)) === 'home';
+    if (path.startsWith('visit/')) return false;
     if (path.startsWith('share/')) return viewName(path.split('/')[2] || 'book') === 'home';
     return viewName(path) === 'home';
   }

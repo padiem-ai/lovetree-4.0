@@ -202,3 +202,169 @@ test('#1712 책의 열린 창에서 Tab·Shift+Tab 이 창 밖으로 나가지 �
     server.close();
   }
 });
+
+// #1712 후속: 재생 창의 재생기 영역(#pbPlayer)과 상세 판의 원본 링크(A)에 초점이 가면
+// 책 단추와 같은 초점 테두리(book.css의 button:focus-visible 규칙 — 2px solid)가 보여야 한다.
+// 고치기 전: 재생기는 outline 스타일 none(보이지 않음), 링크는 1px auto(단추의 2px보다 약함).
+test('#1712 후속 재생기 영역과 상세 판의 원본 링크도 단추와 같은 초점 테두리를 쓴다 (390·1440 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 초점 시험 건너뜀이 실패다 — ${skip}`);
+  const server = await serve(ROOT);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+      await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+      let tree = createTree({ subject: '초점 점검', title: '첫 장', date: '2026-11-25', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, '2026-11-25T00:00:00Z');
+      tree.title = '초점 책';
+      for (let j = 1; j < 5; j++) tree = addMoment(tree, { subject: '초점 점검', title: `두 번째 ${j}`, date: '2026-11-26', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, tree.moments[0].id, `2026-11-26T00:00:0${j}Z`);
+      await ctx.route('**/i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"></svg>' }));
+      await ctx.route('**/api/**', (r) => {
+        if (/\/api\/workspace/.test(r.request().url())) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree], prefs: { theme } }, subject: 'focus-1712', writeSubjectBound: true }) });
+        return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [] }) });
+      });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e.message || e)));
+      await page.goto(`${base}/v41/?account=1#my/book`, { waitUntil: 'load' });
+      let frame = null;
+      for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find((f) => /track59-sketchbook/.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+      assert.ok(frame, `${width}·${theme}: 책 프레임이 열리지 않음`);
+      await page.waitForTimeout(1800);
+      const outlineOf = async () => frame.evaluate(() => {
+        const a = document.activeElement;
+        if (!a || a === document.body) return { active: 'body' };
+        const cs = getComputedStyle(a);
+        const win = a.closest('#detailSide') ? 'detailSide' : a.closest('#playback') ? 'playback' : '';
+        return { active: a.id || a.tagName, win, style: cs.outlineStyle, width: cs.outlineWidth, color: cs.outlineColor };
+      });
+      // 단추 기준값: 상세 판 안의 단추(닫기)에 Tab으로 초점을 준 뒤 재고, 그 값을 기준으로 맞춘다.
+      const openerId = await frame.evaluate(() => document.querySelector('.moment[data-moment]')?.dataset.moment || null);
+      assert.ok(openerId, `${width}·${theme}: 카드가 없음`);
+      await frame.evaluate((id) => __TRACK59__.showDetail(id), openerId);
+      await frame.waitForFunction(() => document.getElementById('detailSide') && !document.getElementById('detailSide').hidden, null, { timeout: 6000 });
+      await page.waitForTimeout(200);
+      let cur = await outlineOf();
+      assert.equal(cur.active, 'BUTTON', `${width}·${theme}: 상세 판이 열리면 닫기 단추에 초점이 있어야 함(지금: ${cur.active})`);
+      const buttonOutline = { width: cur.width, color: cur.color };
+      assert.equal(buttonOutline.width, '2px', `${width}·${theme}: 단추 초점 두께 기준은 2px(지금: ${buttonOutline.width})`);
+      // 상세 판 안의 원본 링크(A)로 Tab을 옮겨 재고, 단추와 같은 두께·색인지 검사한다.
+      let link = null;
+      for (let i = 0; i < 10; i++) {
+        await page.keyboard.press('Tab');
+        await page.waitForTimeout(80);
+        cur = await outlineOf();
+        if (cur.win === 'detailSide' && cur.active === 'A') { link = cur; break; }
+        if (cur.win !== 'detailSide') break;
+      }
+      assert.ok(link, `${width}·${theme}: 상세 판 안의 원본 링크로 Tab이 가지 못함`);
+      assert.notEqual(link.style, 'none', `${width}·${theme}: 원본 링크 초점 테두리 스타일이 none임`);
+      assert.equal(link.width, buttonOutline.width, `${width}·${theme}: 원본 링크 초점 두께가 단추와 다름(링크 ${link.width} vs 단추 ${buttonOutline.width})`);
+      assert.equal(link.color, buttonOutline.color, `${width}·${theme}: 원본 링크 초점 색이 단추와 다름(링크 ${link.color} vs 단추 ${buttonOutline.color})`);
+      await page.keyboard.press('Escape');
+      await frame.waitForFunction(() => document.getElementById('detailSide').hidden, null, { timeout: 5000 });
+      await page.waitForTimeout(150);
+
+      // 재생 창의 재생기 영역(#pbPlayer): Tab으로 초점을 옮겨 재고, 단추와 같은 두께·색인지 검사한다.
+      const playClicked = await frame.evaluate(() => { const b = document.getElementById('playAllBtn'); if (b && !b.hidden) { b.click(); return true; } return false; });
+      assert.ok(playClicked, `${width}·${theme}: 이어 보기 단추를 찾지 못함`);
+      await frame.waitForFunction(() => document.getElementById('playback').classList.contains('open'), null, { timeout: 8000 });
+      await page.waitForTimeout(400);
+      let player = null;
+      for (let i = 0; i < 14; i++) {
+        await page.keyboard.press('Tab');
+        await page.waitForTimeout(200);
+        cur = await outlineOf();
+        if (cur.active === 'pbPlayer' && cur.win === 'playback') {
+          // 재생기는 바깥 iframe이라 초점이 가도 자기 테두리 유사 클래스가 맞지 않는다 —
+          // 재생 창이 무대(.playback-stage)에 표시를 붙이므로 무대 테두리를 검사한다.
+          await page.waitForTimeout(400);
+          player = await frame.evaluate(() => { const s = document.querySelector('.playback-stage'); const cs = getComputedStyle(s); return { active: 'pbPlayer', win: 'playback', style: cs.outlineStyle, width: cs.outlineWidth, color: cs.outlineColor, marked: s.classList.contains('player-focus') }; });
+          break;
+        }
+        if (cur.win !== 'playback') break;
+      }
+      assert.ok(player, `${width}·${theme}: 재생기 영역으로 Tab이 가지 못함`);
+      assert.equal(player.marked, true, `${width}·${theme}: 재생기에 초점이 있으면 무대에 표시가 붙어야 함`);
+      assert.notEqual(player.style, 'none', `${width}·${theme}: 재생기 영역 초점 테두리 스타일이 none임(보이지 않음)`);
+      assert.equal(player.width, buttonOutline.width, `${width}·${theme}: 재생기 영역 초점 두께가 단추와 다름(재생기 ${player.width} vs 단추 ${buttonOutline.width})`);
+      assert.equal(player.color, buttonOutline.color, `${width}·${theme}: 재생기 영역 초점 색이 단추와 다름(재생기 ${player.color} vs 단추 ${buttonOutline.color})`);
+      assert.deepEqual(errors, [], `${width}·${theme}: 화면 오류 ${errors.join(' | ')}`);
+      await ctx.close();
+    }
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    server.close();
+  }
+});
+
+// #1712 후속: 재생 창 열고 닫기를 반복해도 재생기 초점 표시가 쌓이지 않는다(1440·밤).
+// 감시는 overlay 위임 리스너 한 벌(모듈 초기화 때 한 번)이므로, 반복해도 표시가 정확히
+// 켜졌다 꺼져야 하고 닫힌 뒤에는 표시가 남지 않는다.
+test('#1712 후속: 재생 창 열고 닫기를 반복해도 재생기 초점 표시가 쌓이지 않는다 (1440·밤)', { skip: REQUIRE ? false : skip, timeout: 150000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 초점 시험 건너뜀이 실패다 — ${skip}`);
+  const server = await serve(ROOT);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, 'night');
+    let tree = createTree({ subject: '초점 점검', title: '첫 장', date: '2026-11-25', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, '2026-11-25T00:00:00Z');
+    tree.title = '초점 책';
+    for (let j = 1; j < 5; j++) tree = addMoment(tree, { subject: '초점 점검', title: `두 번째 ${j}`, date: '2026-11-26', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, tree.moments[0].id, `2026-11-26T00:00:0${j}Z`);
+    await ctx.route('**/i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"></svg>' }));
+    await ctx.route('**/api/**', (r) => {
+      if (/\/api\/workspace/.test(r.request().url())) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree], prefs: { theme: 'night' } }, subject: 'focus-1712', writeSubjectBound: true }) });
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [] }) });
+    });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e.message || e)));
+    await page.goto(`${base}/v41/?account=1#my/book`, { waitUntil: 'load' });
+    let frame = null;
+    for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find((f) => /track59-sketchbook/.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+    assert.ok(frame, '책 프레임이 열리지 않음');
+    await page.waitForTimeout(1800);
+    const stageMarked = () => frame.evaluate(() => { const s = document.querySelector('.playback-stage'); return { marked: s ? s.classList.contains('player-focus') : null, open: !!document.getElementById('playback')?.classList.contains('open') }; });
+    for (const cycle of [1, 2]) {
+      const clicked = await frame.evaluate(() => { const b = document.getElementById('playAllBtn'); if (b && !b.hidden) { b.click(); return true; } return false; });
+      assert.ok(clicked, `반복 ${cycle}: 이어 보기 단추를 찾지 못함`);
+      await frame.waitForFunction(() => document.getElementById('playback').classList.contains('open'), null, { timeout: 8000 });
+      await page.waitForTimeout(400);
+      let st = await stageMarked();
+      assert.equal(st.marked, false, `반복 ${cycle}: 재생기에 초점을 주기 전에 표시가 켜져 있으면 안 됨`);
+      let player = false;
+      for (let i = 0; i < 14; i++) {
+        await page.keyboard.press('Tab');
+        await page.waitForTimeout(200);
+        if (await frame.evaluate(() => document.activeElement && document.activeElement.id === 'pbPlayer')) { player = true; break; }
+        if (!(await frame.evaluate(() => !!document.activeElement.closest('#playback')))) break;
+      }
+      assert.ok(player, `반복 ${cycle}: 재생기 영역으로 Tab이 가지 못함`);
+      await page.waitForTimeout(300);
+      st = await stageMarked();
+      assert.equal(st.marked, true, `반복 ${cycle}: 재생기에 초점이 있으면 표시가 켜져야 함`);
+      await frame.evaluate(() => document.getElementById('pbClose').click());
+      await frame.waitForFunction(() => !document.getElementById('playback').classList.contains('open'), null, { timeout: 5000 });
+      await page.waitForTimeout(200);
+      st = await stageMarked();
+      assert.equal(st.marked, false, `반복 ${cycle}: 닫은 뒤에도 표시가 남아 있음`);
+    }
+    // 닫지 않고 이어 보기를 다시 불러도(조기 반환) 닫으면 표시가 정리된다.
+    await frame.evaluate(() => { const b = document.getElementById('playAllBtn'); if (b && !b.hidden) b.click(); });
+    await frame.waitForFunction(() => document.getElementById('playback').classList.contains('open'), null, { timeout: 8000 });
+    await frame.evaluate(() => { if (typeof __TRACK59__?.openPlayback === 'function') void __TRACK59__.openPlayback(); });
+    await page.waitForTimeout(300);
+    await frame.evaluate(() => document.getElementById('pbClose').click());
+    await frame.waitForFunction(() => !document.getElementById('playback').classList.contains('open'), null, { timeout: 5000 });
+    await page.waitForTimeout(200);
+    assert.equal((await stageMarked()).marked, false, '이어 보기를 닫기 없이 다시 불러 닫은 뒤에도 표시가 남아 있음');
+    assert.deepEqual(errors, [], `화면 오류 ${errors.join(' | ')}`);
+    await ctx.close();
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    server.close();
+  }
+});

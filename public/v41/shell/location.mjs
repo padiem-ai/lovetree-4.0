@@ -1,7 +1,7 @@
 // 셸 주소 처리 (#231 1-B 후속).
 // 2026-11-08 리팩터링: 동작·주소 형식 변경 0. shell.mjs에서 조건·조회 방식을 바꾸지 않고 그대로 옮겼다.
 // 지금 화면·선택을 주소(#view, #tree/…, #share/…, #journey/NN)로 읽고 쓰는 일만 맡는다.
-import {ownerSelectionRoute,accountPosition,rememberAccountPosition,resolveAccountPosition,parseSelectionRoute,isVisitSelectionRoute} from '../selection-location.mjs';
+import {ownerSelectionRoute,accountPosition,rememberAccountPosition,resolveAccountPosition,parseSelectionRoute,isVisitSelectionRoute,visitSelectionRoute} from '../selection-location.mjs';
 import {journeyRouteDecision} from '../first-journey.mjs';
 import {screenForView,viewForFile} from './navigation.mjs';
 import {MSG} from '../frame-messages.mjs';
@@ -30,6 +30,7 @@ export function createLocation(deps) {
   const links = deps.links;
   let handledBoardDetail = !!globalThis.history?.state?.lt41BoardDetail;
   let handledBoardPanel = globalThis.history?.state?.lt58Panel || '';
+  let handledVisitMoment = globalThis.history?.state?.lt41VisitMoment;
 
   function boardDetailOpen() {
     if (getCurrent() !== 'track58-pinboard.html') return false;
@@ -78,7 +79,11 @@ export function createLocation(deps) {
       lt58View: state?.lt58View,
       lt58Scroll: state?.lt58Scroll
     }, '', location.hash);
-    history.pushState(state, '', location.hash);
+    const visitState = isVisitMode() ? {
+      lt41VisitShare: getActiveShareId(),
+      lt41VisitMoment: window.LT41?.momentId
+    } : null;
+    history.pushState(visitState ? {...state, ...visitState} : state, '', location.hash);
     handledBoardPanel = state?.lt58Panel || '';
   }
 
@@ -97,9 +102,10 @@ export function createLocation(deps) {
     // 공유 기록을 새로 읽어 '감상' 안내가 되풀이되고, 로그아웃 상태에서는 공유 상태에서 빠져나오지 못한다.
     const shareView = ['book', 'board', 'network'].includes(viewForFile(getCurrent()));
     const visiting = getSource() === 'share' && isVisitMode();
-    const visitView = ['tree', 'book', 'board', 'network'].includes(viewForFile(getCurrent()));
-    const hash = visiting && shareId && visitView ? `#visit/${shareId}/${viewForFile(getCurrent())}` : getSource() === 'share' && shareId && shareView ? `#share/${shareId}/${viewForFile(getCurrent())}` : owned ? ownerSelectionRoute(routePosition) : '#' + viewForFile(getCurrent());
-    const state = locationState();
+    const visitView = ['shelf', 'tree', 'book', 'board', 'network'].includes(viewForFile(getCurrent()));
+    const hash = visiting && shareId && visitView ? visitSelectionRoute(shareId,viewForFile(getCurrent())) : getSource() === 'share' && shareId && shareView ? `#share/${shareId}/${viewForFile(getCurrent())}` : owned ? ownerSelectionRoute(routePosition) : '#' + viewForFile(getCurrent());
+    const screenState = locationState();
+    const state = visiting && shareId ? {...screenState, lt41VisitShare:shareId, lt41VisitMoment:position?.momentId} : screenState;
     const detailChanged = !!state?.lt41BoardDetail !== handledBoardDetail;
     if (mode === 'push' && owned && getCurrent() === 'track58-pinboard.html' && globalThis.history?.state?.lt58Board) {
       history.replaceState({
@@ -113,9 +119,10 @@ export function createLocation(deps) {
     if (location.hash !== hash) history[mode === 'replace' ? 'replaceState' : 'pushState'](state, '', hash);
     // 같은 주소에서는 담긴 상태가 달라졌을 때만 바꾼다(#1297 '같은 주소는 바꾸지 않음'과 #1292 보드 상태 기록을 함께 지킨다).
     else if (mode === 'replace' && JSON.stringify(globalThis.history?.state ?? null) !== JSON.stringify(state ?? null)) history.replaceState(state, '', hash);
-    else if (detailChanged) history.pushState(state, '', hash);
+    else if (detailChanged || (visiting && mode === 'push' && state?.lt41VisitMoment !== history.state?.lt41VisitMoment)) history.pushState(state, '', hash);
     handledBoardDetail = !!state?.lt41BoardDetail;
     handledBoardPanel = '';
+    handledVisitMoment = state?.lt41VisitMoment;
     setHandled(hash);
     if (owned) rememberAccountPosition(localStorage, getMember().snapshot().subject, position);
   }
@@ -125,9 +132,10 @@ export function createLocation(deps) {
     if (isVisitMode() && !isVisitSelectionRoute(location.hash)) setVisitMode(false);
     const detailOpen = historyState?.lt58Board ? !!historyState.lt41BoardDetail : parseSelectionRoute(location.hash).view === 'board';
     const panel = historyState?.lt58Panel || '';
-    if (location.hash === deps.getHandled() && detailOpen === handledBoardDetail && panel === handledBoardPanel) return;
+    if (location.hash === deps.getHandled() && detailOpen === handledBoardDetail && panel === handledBoardPanel && historyState?.lt41VisitMoment === handledVisitMoment) return;
     handledBoardDetail = detailOpen;
     handledBoardPanel = panel;
+    handledVisitMoment = historyState?.lt41VisitMoment;
     setHandled(location.hash);
     const journeyRoute = journeyRouteDecision({hash: location.hash, open: getCurrent() === 'first-journey.html', saved: journey.saved()});
     if (journeyRoute.action === 'goto') { gotoJourneyStep(journeyRoute.step); return; }
