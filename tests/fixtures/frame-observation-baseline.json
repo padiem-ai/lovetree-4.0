@@ -6,7 +6,7 @@
   },
   "screenGroups": {
     "home": "home",
-    "shelf": "iframe",
+    "shelf": "shelf",
     "book": "iframe",
     "board": "iframe",
     "map": "iframe",
@@ -69,6 +69,59 @@
         }
       }
     },
+    "shelf": {
+      "stage": {
+        "padding": {
+          "390": ["0px", "0px", "0px", "0px"],
+          "1440": ["0px", "0px", "0px", "0px"]
+        },
+        "height": { "390": 787, "1440": 835 },
+        "borderWidth": ["0px", "0px", "0px", "0px"],
+        "borderStyle": ["none", "none", "none", "none"],
+        "borderColor": {
+          "night": "rgb(245, 241, 233)",
+          "garden": "rgb(64, 53, 54)"
+        },
+        "borderRadius": {
+          "390": ["0px", "0px", "0px", "0px"],
+          "1440": ["0px", "0px", "0px", "0px"]
+        },
+        "boxShadow": "none",
+        "background": {
+          "night": { "background": "rgb(4, 4, 7)", "backgroundImage": "none" },
+          "garden": { "background": "rgb(247, 240, 232)", "backgroundImage": "none" }
+        }
+      },
+      "frame": {
+        "padding": {
+          "390": ["0px", "0px", "0px", "0px"],
+          "1440": ["0px", "0px", "0px", "0px"]
+        },
+        "borderWidth": ["0px", "0px", "0px", "0px"],
+        "borderStyle": ["none", "none", "none", "none"],
+        "borderColor": {
+          "night": "rgb(245, 241, 233)",
+          "garden": "rgb(64, 53, 54)"
+        },
+        "borderRadius": {
+          "390": ["0px", "0px", "0px", "0px"],
+          "1440": ["0px", "0px", "0px", "0px"]
+        },
+        "boxShadow": "none",
+        "background": {
+          "night": { "background": "rgb(4, 4, 7)", "backgroundImage": "none" },
+          "garden": { "background": "rgb(247, 240, 232)", "backgroundImage": "none" }
+        }
+      },
+      "panel": null,
+      "scroll": {
+        "shelf": {
+          "owner": "iframe:html",
+          "overflowY": { "390": "visible", "1440": "visible" },
+          "frameDocumentScrollable": { "390": false, "1440": false }
+        }
+      }
+    },
     "iframe": {
       "stage": {
         "padding": {
@@ -118,11 +171,6 @@
       },
       "panel": null,
       "scroll": {
-        "shelf": {
-          "owner": "iframe:html",
-          "overflowY": { "390": "visible", "1440": "visible" },
-          "frameDocumentScrollable": { "390": false, "1440": false }
-        },
         "book": {
           "owner": "iframe:html",
           "overflowY": { "390": "auto", "1440": "hidden" },
