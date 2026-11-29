@@ -9,7 +9,7 @@
     "shelf": "shelf",
     "book": "book",
     "board": "iframe",
-    "map": "iframe",
+    "map": "map",
     "tree": "iframe",
     "explore": "explore",
     "settings": "settings",
@@ -229,14 +229,62 @@
           "overflowY": { "390": "visible", "1440": "visible" },
           "frameDocumentScrollable": { "390": false, "1440": false }
         },
-        "map": {
-          "owner": "iframe:stage",
-          "overflowY": { "390": "clip", "1440": "clip" },
-          "frameDocumentScrollable": { "390": false, "1440": false }
-        },
         "tree": {
           "owner": "iframe:html",
           "overflowY": { "390": "visible", "1440": "visible" },
+          "frameDocumentScrollable": { "390": false, "1440": false }
+        }
+      }
+    },
+    "map": {
+      "stage": {
+        "padding": {
+          "390": ["0px", "0px", "0px", "0px"],
+          "1440": ["0px", "0px", "0px", "0px"]
+        },
+        "height": { "390": 787, "1440": 835 },
+        "borderWidth": ["0px", "0px", "0px", "0px"],
+        "borderStyle": ["none", "none", "none", "none"],
+        "borderColor": {
+          "night": "rgb(245, 241, 233)",
+          "garden": "rgb(64, 53, 54)"
+        },
+        "borderRadius": {
+          "390": ["0px", "0px", "0px", "0px"],
+          "1440": ["0px", "0px", "0px", "0px"]
+        },
+        "boxShadow": "none",
+        "background": {
+          "night": { "background": "rgb(4, 4, 7)", "backgroundImage": "none" },
+          "garden": { "background": "rgb(247, 240, 232)", "backgroundImage": "none" }
+        }
+      },
+      "frame": {
+        "padding": {
+          "390": ["0px", "0px", "0px", "0px"],
+          "1440": ["0px", "0px", "0px", "0px"]
+        },
+        "borderWidth": ["0px", "0px", "0px", "0px"],
+        "borderStyle": ["none", "none", "none", "none"],
+        "borderColor": {
+          "night": "rgb(245, 241, 233)",
+          "garden": "rgb(64, 53, 54)"
+        },
+        "borderRadius": {
+          "390": ["0px", "0px", "0px", "0px"],
+          "1440": ["0px", "0px", "0px", "0px"]
+        },
+        "boxShadow": "none",
+        "background": {
+          "night": { "background": "rgb(4, 4, 7)", "backgroundImage": "none" },
+          "garden": { "background": "rgb(247, 240, 232)", "backgroundImage": "none" }
+        }
+      },
+      "panel": null,
+      "scroll": {
+        "map": {
+          "owner": "iframe:stage",
+          "overflowY": { "390": "clip", "1440": "clip" },
           "frameDocumentScrollable": { "390": false, "1440": false }
         }
       }

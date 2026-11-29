@@ -1,6 +1,6 @@
 // 트리 이름 표시 규칙(#212)의 클래식 스크립트 판본. 화면(iframe)은 모듈이 아니므로 window에 붙인다.
 // 규칙의 원본은 tree-name.mjs이고, 두 파일이 같은 결과를 내는지 시험이 확인한다.
-(function () {
+(function (root) {
   'use strict';
   var AUTO_TITLE_SUFFIX = ', 나의 순간들';
   function autoTreeTitle(subject) {
@@ -18,10 +18,10 @@
     var value = typeof title === 'string' ? title : '';
     return value.length > AUTO_TITLE_SUFFIX.length && value.slice(-AUTO_TITLE_SUFFIX.length) === AUTO_TITLE_SUFFIX;
   }
-  window.LTTreeName = Object.freeze({
+  root.LTTreeName = Object.freeze({
     AUTO_TITLE_SUFFIX: AUTO_TITLE_SUFFIX,
     autoTreeTitle: autoTreeTitle,
     displayTreeTitle: displayTreeTitle,
     hasAutoTitleSuffix: hasAutoTitleSuffix
   });
-}());
+}(typeof window !== 'undefined' ? window : globalThis));
