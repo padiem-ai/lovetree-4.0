@@ -131,7 +131,20 @@ export async function expandVideo(wrap, { url, title = '', vertical = false, lig
   }
   const fallback = typeof lightbox === 'function' ? lightbox : (window.LTMedia && window.LTMedia.openLightbox ? (u, t, v) => window.LTMedia.openLightbox(u, t, v) : null);
   if (fallback) {
-    try { fallback(url, title, vertical ? true : null); return 'lightbox'; } catch { return 'none'; }
+    try {
+      const opened = fallback(url, title, vertical ? true : null);
+      if (opened && typeof opened.then === 'function') await opened;
+      const inline = wrap.querySelector('iframe');
+      if (inline && doc.querySelector('.lt-lightbox')) {
+        const stage = wrap.querySelector('.yt-video-stage');
+        // 덮는 창으로 바꿀 때 기존 자동재생 iframe을 해제해 플레이어·소리가 겹치지 않게 한다.
+        doc.addEventListener('lt-media-lightbox-close', () => {
+          if (stage?.isConnected && !stage.querySelector('iframe')) stage.append(inline);
+        }, { once: true });
+        inline.remove();
+      }
+      return 'lightbox';
+    } catch { return 'none'; }
   }
   return 'none';
 }

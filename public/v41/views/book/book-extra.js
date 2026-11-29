@@ -207,8 +207,8 @@ document.addEventListener('pointerdown',e=>{
  const yt=e.target.closest&&e.target.closest('button.media-play-btn[data-yt-play]');
  if(!yt||yt.closest('.clipping')?.querySelector('.yt-play .lt-fallback-card'))return;
  e.preventDefault();e.stopPropagation();
- const url=yt.dataset.ytPlay?{openUrl:'https://www.youtube.com/watch?v='+yt.dataset.ytPlay+(Number(yt.dataset.ytStart||0)?'&t='+Number(yt.dataset.ytStart||0):'')}:null;
- playInline(yt,url);
+ // pointerdown에서는 카드 전파만 막고, DOM 교체는 click이 끝난 뒤 한 번만 일어나게 한다.
+ return;
 },true);
 document.addEventListener('click',e=>{
  if(!isPrimaryButton(e))return;

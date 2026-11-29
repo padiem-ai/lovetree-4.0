@@ -1314,6 +1314,58 @@ test('#1378 책: 임베드 금지 때 플레이어 제거 후 원본 링크', { 
   }
 });
 
+test('584-1719: pointerdown에서는 재생기를 만들지 않고 click에서 한 번만 시작한다', { skip, timeout: 120000 }, async () => {
+  const browser = await chromium.launch({ headless: true });
+  const mock = route => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>YouTube video</title>' });
+  try {
+    const { ctx, frame } = await openBook(browser, 390, 844, [
+      ['**/youtube-nocookie.com/**', mock],
+      ['**/www.youtube.com/embed/**', mock],
+    ]);
+    try {
+      const button = await frame.locator('.media-links button.media-play-btn[data-yt-play]').first().elementHandle();
+      await button.dispatchEvent('pointerdown', { button: 0, pointerType: 'mouse', isPrimary: true });
+      assert.equal(await frame.locator('iframe.yt-frame').count(), 0, 'pointerdown에서 DOM을 교체하지 않는다');
+      await button.dispatchEvent('click', { button: 0, pointerType: 'mouse', isPrimary: true });
+      await frame.waitForSelector('iframe.yt-frame', { timeout: 10000 });
+      assert.equal(await countYoutubeAutoplay(frame), 1, 'click에서 자동재생 플레이어를 하나 만든다');
+      await button.dispatchEvent('click', { button: 0, pointerType: 'mouse', isPrimary: true });
+      assert.equal(await countYoutubeAutoplay(frame), 1, '같은 단추의 뒤따르는 click은 플레이어를 늘리지 않는다');
+    } finally {
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('584-1719: 전체 화면 거절 fallback에서도 자동재생 플레이어가 하나뿐이다', { skip, timeout: 120000 }, async () => {
+  const browser = await chromium.launch({ headless: true });
+  const mock = route => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>YouTube video</title>' });
+  try {
+    const { ctx, frame } = await openBook(browser, 390, 844, [
+      ['**/youtube-nocookie.com/**', mock],
+      ['**/www.youtube.com/embed/**', mock],
+    ]);
+    try {
+      await frame.locator('.media-links button.media-play-btn[data-yt-play]').first().click({ force: true });
+      await frame.waitForSelector('iframe.yt-frame', { timeout: 10000 });
+      await frame.evaluate(() => { Element.prototype.requestFullscreen = () => Promise.reject(new Error('blocked')); });
+      await frame.locator('.yt-video-expand').first().click({ force: true });
+      await frame.waitForSelector('.lt-lightbox iframe', { timeout: 10000 });
+      const players = await frame.locator('iframe[src*="/embed/"]').evaluateAll(frames => frames.map(frame => ({ cls: frame.className, src: frame.src })));
+      assert.equal(await countYoutubeAutoplay(frame), 1, 'fallback 크게 보기에서도 자동재생 플레이어는 하나: ' + JSON.stringify(players));
+      await frame.locator('.lt-lightbox-close').click();
+      await frame.waitForSelector('iframe.yt-frame', { state: 'attached', timeout: 10000 });
+      assert.equal(await countYoutubeAutoplay(frame), 1, '덮는 창을 닫으면 인라인 플레이어가 하나로 돌아온다');
+    } finally {
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 /* ── #1468: 재생기 로드 실패 경로(점검 #1429 — 재생기 불러오기가 막힌 환경) ── */
 test('792 실행: #1468 재생기를 불러오지 못해도 이어 보기의 이전·다음이 멈추지 않는다 — 무대는 표지·볼 수 없는 영상(1440·390)', { skip, timeout: 180000 }, async () => {
   const browser = await chromium.launch();
