@@ -52,6 +52,7 @@ export async function overlayFixture(t, chromium, screen) {
       if (url.pathname.startsWith('/embed/')) return route.fulfill({ contentType: 'text/html', body: '<title>재생기</title>' });
       return route.abort();
     });
+    await page.route('**/api/youtube/oembed*', route => route.fulfill({ json: { videoId: 'aqz-KE-bpKQ', title: '첫 영상', authorName: '시험' } }));
     const base = 'http://127.0.0.1:' + server.address().port + '/v41/';
     if (screen === 'book') {
       await page.route('**/api/workspace*', route => route.fulfill({ json: workspace }));

@@ -297,7 +297,8 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
           if (top() !== entry) return;
           if (fullSelector && !isFull(el) && (el.contains(doc.activeElement) || el.contains(pendingReturn?.opener || null))) return;
           const preferred = el.querySelector('[data-lt-initial-focus]');
-          (preferred || focusables(el)[0] || el).focus?.({ preventScroll: true });
+          if (preferred) preferred.focus?.({ preventScroll: true });
+          else (focusables(el)[0] || el).focus?.({ preventScroll: true });
         }, 0);
       } else if (!open && at >= 0) {
         const entry = forgetDialog(at);
