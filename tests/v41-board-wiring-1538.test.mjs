@@ -173,7 +173,7 @@ test('#1538 함수 12개·문서 배치·QA 캡처 경계를 보존한다', () =
     assert.doesNotMatch(extrasSource, new RegExp('function\\s+' + name + '\\s*\\('), name + ' 중복 정의 금지');
   }
   assert.match(filtersSource, /scheduleBoardMoreHint\(\)/, '기존 안내 갱신 유지');
-  assert.match(extrasSource, /window\.LT58Board\.filters\.collectPathFrom/, '시네마 경로는 새 필터 경계를 사용');
+  assert.match(read('board-cinema.js'), /window\.LT58Board\.filters\.collectPathFrom/, '시네마 경로는 새 필터 경계를 사용');
   assert.match(filtersSource, /Object\.assign\(filters,\s*\{\s*collectPathFrom/, '경로 계산 정본을 새 모듈에서 공개');
   const at = name => html.indexOf('src="/v41/views/board/' + name + '"');
   assert.ok(at('board.js') >= 0 && at('board.js') < at('board-filters.js'));

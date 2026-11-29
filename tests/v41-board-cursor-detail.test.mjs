@@ -756,6 +756,28 @@ test('27. 화면: 편집 단추는 누를 때 현재 고른 순간 B를 연다',
   assert.equal(await page.evaluate(() => window.LT41.momentId), 'm2');
 });
 
+test('28. 화면: 시네마 시작 단추는 누를 때 현재 고른 순간 B에서 시작한다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async (t) => {
+  const browser = await chromium.launch({ headless: true });
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const { context, page, frame } = await openShellBoard(browser, base);
+  const errors = [];
+  page.on('pageerror', error => errors.push(String(error.message || error)));
+  t.after(async () => { await context.close(); await browser.close(); server.close(); });
+  await frame.click('.card[data-id="m1"]');
+  await frame.waitForFunction(() => document.getElementById('dTitle')?.textContent.includes('순간 1'), null, { timeout: 5000 });
+  await frame.click('.card[data-id="m2"]');
+  await frame.waitForFunction(() => document.getElementById('dTitle')?.textContent.includes('순간 2'), null, { timeout: 5000 });
+  await frame.evaluate(() => document.getElementById('cinemaFromMoment').click());
+  await page.waitForTimeout(500);
+  assert.deepEqual(errors, [], '시네마 시작 중 브라우저 예외가 없다: ' + errors.join(' | '));
+  await frame.waitForSelector('#cinemaOverlay.active');
+  const state = await frame.evaluate(() => window.__LT58V12.cinema);
+  assert.equal(state.active, true);
+  assert.equal(state.fromMoment, 'm2', '한 번만 배선된 시네마 단추도 클릭 시점의 선택 B를 읽는다');
+  assert.equal(state.focused, 'm2', '첫 장면도 B로 시작한다');
+});
+
 test('#1538 실제 보드에서 초기 배열 참조와 세 QA 스냅샷을 유지한다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async () => {
   const tree = {
     id: 'board-1538', title: '시험 보드', moments: [

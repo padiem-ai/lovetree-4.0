@@ -1427,55 +1427,6 @@ function animateHotTip(path, dur = 1900) {
   });
 }
 
-async function startCinema(fromIndex = 0) {
-  if (cinema) return;
-  cinema = true;
-  $('#detail').classList.remove('open');
-  syncBoardPush();
-  $('#cinemaOverlay').classList.add('active');
-  $('#cinemaTitle').classList.add('show');
-  $('#finalCTA').classList.remove('show');
-  document.body.classList.remove('boardBloom');
-  headerFade(true);
-  await sleep(900);
-  for (let i = fromIndex; i < replayPath.length; i++) {
-    let id = replayPath[i],
-      m = moments.find(x => x.id === id);
-    focusMoment(id, `${m.emotion} · ${titleMain(m)}`);
-    await sleep(i === 0 ? 1500 : 1100);
-  }
-  $('#cinemaCaption').classList.remove('show');
-  document.querySelectorAll('.card').forEach(c => {
-    c.classList.remove('cinemaDim', 'cinemaFocus');
-  });
-  fitAll(true);
-  await sleep(900);
-  document.body.classList.add('boardBloom');
-  await sleep(450);
-  $('#finalCTA').classList.add('show');
-}
-
-function endCinema() {
-  cinema = false;
-  $('#cinemaOverlay').classList.remove('active');
-  $('#cinemaTitle').classList.remove('show');
-  $('#cinemaCaption').classList.remove('show');
-  $('#finalCTA').classList.remove('show');
-  document.body.classList.remove('boardBloom', 'lt-bloom-glow');
-  document.querySelectorAll('.card video').forEach(v => {
-    v.pause();
-    v.currentTime = 0;
-  });
-  document.querySelectorAll('.card').forEach(c => c.classList.remove('cinemaDim', 'cinemaFocus'));
-  headerFade(false);
-  fitAll(true);
-}
-
-// #886: 시네마 동안 머리줄 흐림은 body.lt-cinema-fade 한 벌이 맡는다(board-extras의 값이 이긴다).
-function headerFade(on) {
-  document.body.classList.toggle('lt-cinema-fade', on);
-}
-
 let boardTouches = new Map(),
   pinch = null;
 viewport.addEventListener('pointerdown', e => {
@@ -1642,19 +1593,6 @@ addBoardResetButton();
 $('#undoBtn').onclick = undo;
 $('#minusBtn').onclick = () => zoomAtCenter(Math.max(0.38, view.z - 0.1));
 $('#plusBtn').onclick = () => zoomAtCenter(Math.min(1.45, view.z + 0.1));
-$('#cinemaBtn').onclick = () => startCinema(0);
-$('#walkAgain').onclick = () => {
-  cinema = false;
-  document.body.classList.remove('boardBloom', 'lt-bloom-glow');
-  $('#finalCTA').classList.remove('show');
-  document.querySelectorAll('.card').forEach(c => c.classList.remove('cinemaDim', 'cinemaFocus'));
-  startCinema(0);
-};
-$('#backBoard').onclick = endCinema;
-$('#finalOpen').onclick = () => {
-  endCinema();
-  selectMoment('m6', true);
-};
 // #891: 보드를 탭·메뉴로 열면 상세 판은 닫은 채 둔다 — 카드를 눌렀을 때만 열린다. 주소가 특정 순간을
 // 가리켜 ?open=<순간>으로 들어왔을 때만(공유·이어 보기) 그 순간의 상세 판을 자동으로 연다.
 // 셸(screens.mjs)이 주소 판정에서 ?open=을 붙이는 한 벌이므로 여기서는 주소만 본다.
