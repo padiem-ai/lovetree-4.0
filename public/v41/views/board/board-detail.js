@@ -105,6 +105,21 @@
     openViewer(card.dataset.id);
     boardYoutubePointer=null;
   },true);
-  document.addEventListener('lt-media-lightbox-open',()=>pushBoardPanel('viewer'));
+  // A different item can replace an open lightbox in the same task. Keep one
+// history entry until the entire overlay closes, rather than popping history
+// during the replacement's close/open pair.
+let viewerHistoryActive = false;
+document.addEventListener('lt-media-lightbox-open', () => {
+  if (viewerHistoryActive) return;
+  viewerHistoryActive = true;
+  pushBoardPanel('viewer');
+});
+document.addEventListener('lt-media-lightbox-close', () => {
+  queueMicrotask(() => {
+    if (document.querySelector('.lt-lightbox')) return;
+    viewerHistoryActive = false;
+    dismissBoardPanelHistory('viewer');
+  });
+});
   window.__LT58V12={...window.__LT58V11,ytId,ytMax,ytHQ,ytEmbed,isYtMoment,openViewer,openEdit,get cinema(){return typeof cinemaV11!=='undefined'?{...cinemaV11}:null},get state(){return{moments:moments.length,connections:connections.length,selected,theme:document.body.dataset.theme,ytMoments:moments.filter(isYtMoment).map(m=>({id:m.id,url:originalUrl(m),videoId:ytId(originalUrl(m)),thumb:ytMax(originalUrl(m)),source:m.videoSource||m.type}))}}};
 })();

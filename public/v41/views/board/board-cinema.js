@@ -206,14 +206,29 @@
     headerFade(false);
     if (openBoard) fitAll(true);
   }
+  function dismissCinemaV11() {
+    if (!cinemaV11.active) return;
+    endCinemaV11(true);
+    dismissBoardPanelHistory('cinema');
+  }
   function startCinema(fromIndex = 0) {
     startCinemaV11(fromIndex, null);
   }
   function endCinema() {
-    endCinemaV11(true);
+    dismissCinemaV11();
   }
 
   function bindCinemaControls() {
+    // 영화관의 화면 덮개는 장면 표시용이며, 조작 초점은 공용 규칙에 등록된 #cinemaControls가 가진다.
+    $('#cinemaOverlay')?.addEventListener('click', event => {
+      if (!cinemaV11.active || event.target.closest?.('.finalCard')) return;
+      dismissCinemaV11();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !cinemaV11.active || document.querySelector('.lt-lightbox') || $('#addModal')?.classList.contains('open')) return;
+      event.preventDefault();
+      dismissCinemaV11();
+    }, true);
     $('#cinemaBtn')?.addEventListener('click', () => startCinemaV11(0));
     $('#cinemaFromMoment')?.addEventListener('click', () => startCinemaV11(0, selected));
     $('#cinPlay')?.addEventListener('click', () => {
@@ -224,7 +239,7 @@
     $('#cinPrev')?.addEventListener('click', () => setCinemaPosition(cinemaV11.index - 1, 0));
     $('#cinNext')?.addEventListener('click', () => setCinemaPosition(cinemaV11.index + 1, 0));
     $('#cinRestart')?.addEventListener('click', () => setCinemaPosition(0, 0));
-    $('#cinExit')?.addEventListener('click', () => endCinemaV11(true));
+    $('#cinExit')?.addEventListener('click', dismissCinemaV11);
     $('#cinProgress')?.addEventListener('input', e => {
       let pct = +e.target.value / 100,
         n = cinemaV11.beats.length - 1,
@@ -245,7 +260,7 @@
       }
     });
     $('#walkAgain')?.addEventListener('click', () => startCinemaV11(0, cinemaV11.fromMoment, false));
-    $('#backBoard')?.addEventListener('click', () => endCinemaV11(true));
+    $('#backBoard')?.addEventListener('click', dismissCinemaV11);
     $('#finalOpen')?.addEventListener('click', () => {
       let id = cinemaV11.focused;
       endCinemaV11(false);

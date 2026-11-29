@@ -124,6 +124,7 @@
   function openAdd() {
     lastParentId = selected;
     formFor(addType);
+    pushBoardPanel('add');
     $('#addModal').classList.add('open');
     setTimeout(updateComposerPreview, 40);
   }
