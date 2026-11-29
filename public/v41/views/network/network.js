@@ -15,6 +15,7 @@
   const plateValue = v => (v === 'night' ? 'night' : 'paper');
   // #853: 저장한 값이 없으면 사용자 테마를 따른다 — 밤 테마면 밤 판(어두운 바탕·밝은 글자), 정원이면 종이 판.
   function readPlate() {
+    if (LTDEMO.visitReadOnly) return LT41_THEME_REGISTRY.tone(parent.document.documentElement.getAttribute('data-lt-theme')) === 'light' ? 'paper' : 'night';
     try {
       const a = document.documentElement.getAttribute('data-lt-board-theme');
       if (a === 'night' || a === 'paper') return plateValue(a);
@@ -62,6 +63,7 @@
   // #891(13:59 대표 결정): 지도 도구 줄에도 보드와 같은 '배경 ▾' 드롭을 둔다(그물형·동심원형 같은 머리줄).
   // 보드와 같은 저장값(lt41.boardTheme)을 쓰고, 고른 값은 셸이 한 곳에서 저장한다.
   function netBgChoice() {
+    if (LTDEMO.visitReadOnly) return 'auto';
     try {
       const s = localStorage.getItem('lt41.boardTheme');
       return s === 'paper' || s === 'night' ? s : 'auto';
@@ -393,6 +395,7 @@
     pathEdges: new Set(),
     hoverEdge: null
   };
+  let awaitingFirstMap = true, nodeOnBitmap = false;
   let vw = 0,
     vh = 0,
     last = performance.now();
@@ -730,6 +733,7 @@
     state.ty = BOX.y + BOX.h / 2 - fit.y * fit.scale;
   }
   function resize() {
+    nodeOnBitmap = false; // 너비·높이를 다시 대입하면 같은 크기여도 canvas가 비워진다.
     vw = innerWidth;
     vh = innerHeight;
     canvas.width = Math.round(vw * dpr);
@@ -822,6 +826,7 @@
   const normView = v =>
     v === 'concentric' ? 'tag' : v === 'tag' ? 'tag' : v === 'time' ? 'time' : 'network';
   const readStoredView = () => {
+    if (LTDEMO.visitReadOnly) return 'network';
     try {
       return normView(localStorage.getItem(VIEW_KEY));
     } catch (e) {
@@ -829,6 +834,7 @@
     }
   };
   const storeView = v => {
+    if (LTDEMO.visitReadOnly) return;
     try {
       localStorage.setItem(VIEW_KEY, normView(v));
     } catch (e) {}
@@ -1723,6 +1729,7 @@
       ctx.textAlign = 'left';
       ctx.fillText(n.label, p.x + r + 7, p.y + 3);
     }
+    if (awaitingFirstMap && n.kind === 'moment' && visible(p, 0)) nodeOnBitmap = true;
   }
   function drawHub(c) {
     if (state.view === 'concentric' || state.view === 'time') return;
@@ -2101,6 +2108,7 @@
     ctx.fill();
   }
   function draw() {
+    if (awaitingFirstMap) nodeOnBitmap = false;
     THUMB_RECTS = [];
     DRAWN_EDGE_SEGMENTS = [];
     ctx.save();
@@ -2124,6 +2132,13 @@
     drawLabels();
     drawPlaybackOrb();
     ctx.restore();
+    if (awaitingFirstMap && vw > 0 && vh > 0 && (nodeOnBitmap || $('tagEmpty')?.hidden === false)) {
+      globalThis.LT41_viewPainted?.('network', visible => {
+        const painted = (nodeOnBitmap && vw === innerWidth && vh === innerHeight && visible('canvas#stage')) || visible('#tagEmpty');
+        if (painted) awaitingFirstMap = false;
+        return painted;
+      });
+    }
   }
   // #366 성능 원칙(#346): 유휴 rAF 0 — 상태가 바뀔 때 한 번 그리고, 재생·등장 연출 동안만 프레임을 반복한다.
   let rafPending = 0;

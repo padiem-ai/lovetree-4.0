@@ -92,6 +92,20 @@ export function shelfBook(tree, index, palette, namer) {
 
 export const buildShelf = (library, palette, namer) => library.map((tree, index) => shelfBook(tree, index, palette, namer));
 
+export function visitShelfBooks(items, library, palette, namer) {
+  return items.map((item, index) => {
+    const tree = library.find(entry => entry.id === item.shareId);
+    const book = shelfBook(tree || {
+      id:item.shareId, title:item.title, subject:item.subject, moments:[]
+    }, index, palette, namer);
+    const thumbnail = item.cover?.thumbnailUrl;
+    return {
+      ...book, public:true, momentCount:item.momentCount,
+      ...(!tree && thumbnail ? {coverMedia:thumbnail, coverCandidates:[thumbnail]} : {})
+    };
+  });
+}
+
 export const findBook = (list, id) => list.find((book) => book.id === id);
 
 export const coverStyle = (book) => '--cover:' + book.color + ';--cover-accent:' + book.accent + ';--tilt:' + ((book.id.length % 5) - 2) + 'deg;';
@@ -114,7 +128,7 @@ export function addedLabel(lastDate, now = new Date()) {
 
 export const bookMeta = (book, now) => {
   const label = addedLabel(book.lastDate, now);
-  return book.chapters.length + '개 순간' + (label ? ' · ' + label : '');
+  return (book.momentCount ?? book.chapters.length) + '개 순간' + (label ? ' · ' + label : '');
 };
 
 export function filterShelf(books, filter, query) {
