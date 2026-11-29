@@ -173,8 +173,19 @@ showDetail=function(id){
 };
 if(window.__TRACK59__)window.__TRACK59__.showDetail=showDetail;
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.querySelector('.lt-lightbox'))return;const panel=$b('#detailSide');if(panel&&!panel.hidden){e.preventDefault();closeDetail();}},true);
-/* 1. 실제 기록에서 재생 단추가 눌리지 않던 문제(2026-11-08): 카드 위 겹침·다른 리스너의 전파 차단에
-   영향받지 않도록 pointerdown에서 먼저 잡고, 재생 주소를 못 만들면 원본 링크를 새 창으로 연다. */
+function mountBookPlayback(host, frame, videoId, watch, vertical = false) {
+ const {stage}=mountExpandControls(host,{
+  url:watch,openUrl:watch,vertical,
+  lightbox:(url,title,isVertical)=>window.LTMedia?.openLightbox(url,title,isVertical),
+  restoreInline:(inline,stage)=>{
+   if(document.querySelector('iframe.yt-frame'))return;
+   stage.append(inline);
+   monitorBookYoutubeFrame(inline,stage,videoId,watch);
+  }
+ });
+ stage.append(frame);
+ monitorBookYoutubeFrame(frame,stage,videoId,watch);
+}
 function playInline(yt,media){
  const start=Number(yt.dataset.ytStart||0),end=Number(yt.dataset.ytEnd||0);
  const url=(end>start)?(youtubeRangeEmbedUrl(yt.dataset.ytPlay,start,end)+'&autoplay=1'):embedUrl(yt.dataset.ytPlay,start);
@@ -187,31 +198,31 @@ function playInline(yt,media){
  // #833: 쇼츠는 재생 중 YouTube가 전체 화면 단추를 숨기므로 칸 모서리 단추로 크게 본다(안 되면 덮는 창).
  const watch=(media&&media.openUrl)?media.openUrl:('https://www.youtube.com/watch?v='+yt.dataset.ytPlay);
  const vertical=host.querySelector('.yt-play')?.dataset.ytVertical==='1';
- const cell=mountExpandControls(host,{url:watch,openUrl:watch,vertical,lightbox:(u,ti,v)=>{window.LTMedia&&LTMedia.openLightbox(u,ti,v)}});
- cell.stage.append(frame);
- monitorBookYoutubeFrame(frame,cell.stage,yt.dataset.ytPlay,watch);
+ mountBookPlayback(host,frame,yt.dataset.ytPlay,watch,vertical);
  if(end>start)host.insertAdjacentHTML('beforeend','<button type="button" class="yt-from-start" data-yt-from-start="'+t(yt.dataset.ytPlay)+'">처음부터 보기</button>');
 }
 document.addEventListener('pointerdown',e=>{
  if(!isPrimaryButton(e))return;
  if(e.target.closest&&e.target.closest('[data-lt-title-edit]'))return;
- const fromStart=e.target.closest&&e.target.closest('[data-yt-from-start]');
- if(fromStart){e.preventDefault();e.stopPropagation();const host=fromStart.parentElement;if(!host||host.querySelector('iframe.yt-frame'))return;
-  const frame=document.createElement('iframe');frame.className='yt-frame';frame.src=embedUrl(fromStart.dataset.ytFromStart,0);frame.title='YouTube 영상 재생';
-  frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';frame.allowFullscreen=true;
-  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
-  // #833: '처음부터 보기' 재생 칸도 같은 모서리 단추를 둔다.
-  const cell=mountExpandControls(host,{url:ytOpenUrl(fromStart.dataset.ytFromStart),openUrl:ytOpenUrl(fromStart.dataset.ytFromStart),lightbox:(u,ti,v)=>{window.LTMedia&&LTMedia.openLightbox(u,ti,v)}});
-  cell.stage.append(frame);
-  monitorBookYoutubeFrame(frame,cell.stage,fromStart.dataset.ytFromStart,ytOpenUrl(fromStart.dataset.ytFromStart));return}
- const yt=e.target.closest&&e.target.closest('button.media-play-btn[data-yt-play]');
- if(!yt||yt.closest('.clipping')?.querySelector('.yt-play .lt-fallback-card'))return;
- e.preventDefault();e.stopPropagation();
- const url=yt.dataset.ytPlay?{openUrl:'https://www.youtube.com/watch?v='+yt.dataset.ytPlay+(Number(yt.dataset.ytStart||0)?'&t='+Number(yt.dataset.ytStart||0):'')}:null;
- playInline(yt,url);
+ const play=e.target.closest?.('button.media-play-btn[data-yt-play],[data-yt-from-start]');
+ if(!play||play.closest('.clipping')?.querySelector('.yt-play .lt-fallback-card'))return;
+ // 누르는 동안에는 책 제스처로 전달하지 않고, 재생은 단추의 click에서 시작한다.
+ e.stopPropagation();
 },true);
 document.addEventListener('click',e=>{
  if(!isPrimaryButton(e))return;
+ const fromStart=e.target.closest?.('[data-yt-from-start]');
+ if(fromStart){
+  e.preventDefault();e.stopPropagation();
+  const host=fromStart.parentElement;
+  if(!host||host.querySelector('iframe.yt-frame'))return;
+  const videoId=fromStart.dataset.ytFromStart;
+  const frame=document.createElement('iframe');frame.className='yt-frame';frame.src=embedUrl(videoId,0);frame.title='YouTube 영상 재생';
+  frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';frame.allowFullscreen=true;
+  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
+  mountBookPlayback(host,frame,videoId,ytOpenUrl(videoId));
+  return;
+ }
  const noteMore=e.target.closest&&e.target.closest('[data-note-more]');
  if(noteMore){e.preventDefault();e.stopPropagation();const wrap=noteMore.closest('.moment-note-wrap');if(wrap){const open=wrap.classList.toggle('is-open');noteMore.textContent=open?'접기':'더 보기';noteMore.setAttribute('aria-expanded',String(open));}return}
  if(e.target.closest&&e.target.closest('[data-lt-title-edit]'))return;
@@ -227,7 +238,9 @@ document.addEventListener('click',e=>{
  /* 1. YouTube 그 자리 재생: 누른 뒤에만 iframe을 만든다(시작 시점 반영, referrerpolicy 엄격). */
  const yt=e.target.closest('button.media-play-btn[data-yt-play]');
  if(yt){if(yt.closest('.clipping')?.querySelector('.yt-play .lt-fallback-card'))return;e.preventDefault();e.stopPropagation();if(!yt.closest('.clipping')||yt.closest('.clipping').querySelector('iframe.yt-frame'))return;
-  playInline(yt,{openUrl:'https://www.youtube.com/watch?v='+yt.dataset.ytPlay});return}
+  const start=Number(yt.dataset.ytStart||0);
+  const watch=ytOpenUrl(yt.dataset.ytPlay)+(start?'&t='+start:'');
+  playInline(yt,{openUrl:watch});return}
  /* 책 글자 다듬기(261116) ③: 잘린 제목은 누르면 펼침·다시 누르면 접힌다(✎ 고치기는 그대로). 폰의 길게 누름(0.42초)은
     돋보기에 배정돼 있으므로 누름(탭)에 배정해 충돌이 없다. 펼침은 읽는 동작 — 단추가 있는 책(내 기록)에서만 온다. */
  const titleBtn=e.target.closest&&e.target.closest('.moment-title-button');
