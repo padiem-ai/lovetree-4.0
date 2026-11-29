@@ -11,6 +11,7 @@ import { escapeHtml as esc } from './html-escape.mjs';
 import { formatDisplayDate } from './book-usability.mjs';
 import {askAppConfirm} from './confirm.mjs';
 import {openDialog} from './dialog-host.mjs';
+import {guardVisitWrite} from './api.mjs';
 
 const dateStyle = () => {
   try { const value = globalThis.localStorage?.getItem?.('lt41.dateStyle'); return value === 'dash' || value === 'long' ? value : 'dot'; }
@@ -23,6 +24,8 @@ const time = value => {
 
 function createApi(fetchImpl = (...args) => fetch(...args)) {
   async function call(path, init = {}) {
+    const blocked = guardVisitWrite(path, init);
+    if (blocked) return blocked;
     try {
       const response = await fetchImpl(path, {credentials: 'same-origin', headers: {accept: 'application/json', ...(init.body ? {'content-type': 'application/json'} : {})}, ...init});
       const body = await response.json().catch(() => ({}));
