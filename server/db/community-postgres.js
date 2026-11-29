@@ -308,7 +308,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
     const {rows}=await pool.query(`UPDATE lovetree_community_comments SET status='deleted',updated_at=now() WHERE product_id=$1 AND comment_id=$2 AND status='visible'
       AND (subject_id=$3 OR EXISTS (SELECT 1 FROM lovetree_shares s WHERE s.product_id=$1
         AND s.share_id=lovetree_community_comments.share_id AND s.subject_id=$3)) RETURNING *`,[productId,commentId,subjectId]);
-    return commentRow(rows[0]);
+    return rows.length ? commentRow(rows[0]) : null;
    }
    const client=await pool.connect();
    try{

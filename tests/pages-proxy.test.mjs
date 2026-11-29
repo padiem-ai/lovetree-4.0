@@ -756,3 +756,15 @@ test('방문 담기 경로는 한 순간의 POST와 멱등 키를 내 기록 서
  assert.equal((await onRequest(proxy,url+'/more',{method:'POST'})).status,404);
  assert.equal(fetcher.calls.length,1);
 });
+
+
+test('방문 소셜 판의 상태 조회와 댓글 관리가 프록시를 통과한다', async()=>{
+  const share='/api/community/shares/'+'s'.repeat(24);
+  for(const [method,path] of [['GET',share+'/stats'],['DELETE',share+'/comments/c1'],['PATCH',share+'/moments/m1/comments/c1']]){
+    const fetcher=recorder(Response.json({}));
+    const init=method==='PATCH'?{method,headers:{'content-type':'application/json'},body:'{}'}:{method};
+    const response=await onRequest(createProxy({fetcher}), 'https://front.test'+path,init);
+    assert.equal(response.status,200);
+    assert.equal(fetcher.calls.length,1);
+  }
+});

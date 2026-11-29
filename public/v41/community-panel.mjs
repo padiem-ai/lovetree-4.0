@@ -433,7 +433,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   comments(item,{host:commentHost,heading:commentHeading,meta});
  }
  const previewParent=preview.parentNode;
- document.addEventListener('lt41-visit-community',async()=>{
+ document.addEventListener?.('lt41-visit-community',async()=>{
   const visit=globalThis.LT41;
   if(!visit?.visitReadOnly||!visit.tree||preview.open)return;
   const {tree,momentId}=visit;
@@ -453,7 +453,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   item.stats=answer.stats;
   renderPreview(item);
  });
- window.addEventListener('hashchange',()=>{if(visitItem&&preview.open)closeDialog(preview);});
+ globalThis.window?.addEventListener?.('hashchange',()=>{if(visitItem&&preview.open)closeDialog(preview);});
  function openPreview(item){selectedId=item.shareId;renderPreview(item);if(!preview.open){openDialog(preview);historyLayers.open('tree-preview',()=>closeDialog(preview));}}
  function card(item){
   const titleText=displayTreeTitle(item.title),momentText=item.cover?.title||'공개된 순간';
