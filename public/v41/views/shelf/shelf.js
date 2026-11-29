@@ -29,7 +29,8 @@ import { VIEWS } from './shelf-views.mjs';
       var palette = COVER_PALETTE;
       var visiting = LTDEMO.visitReadOnly === true;
       var visitShelf = visiting ? parent.LT41?.visitShelf : null;
-      var books = visitShelf?.length ? visitShelfBooks(visitShelf, LTDEMO.library, palette, namer) : buildShelf(shelfOrder(LTDEMO.library), palette, namer);
+      var books = buildShelf(shelfOrder(LTDEMO.library), palette, namer);
+      if (visitShelf?.length) books = visitShelfBooks(visitShelf, LTDEMO.library, palette, namer);
       var initialFilter='all';if(!visiting)try{var asked=localStorage.getItem('lt41.shelfFilter');if(asked==='public'||asked==='all')initialFilter=asked;localStorage.removeItem('lt41.shelfFilter');}catch{}
       var state = { filter:initialFilter, query:'', selectedId:null, shelfIndex:0, shelfOffset:0, shelfList:[], chapterIndex:0, open:false, openProgress:0, pageTurning:false };
       var drag = { active:false, mode:'', startX:0, startY:0, moved:false, startProgress:0 };

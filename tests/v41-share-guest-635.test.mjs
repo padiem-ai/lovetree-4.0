@@ -1518,6 +1518,13 @@ test('#1443 visits keep the public shelf and personal workspace separate',{skip:
   try{
     const guest=await setup(false),page=guest.page;
     await page.goto(origin+'/v41/'+hash(id,'shelf'));
+    await ready(page,'shelf');
+    await page.locator('#file').setInputFiles({
+      name:'workspace.json',mimeType:'application/json',
+      buffer:Buffer.from(JSON.stringify({version:1,trees:[visitFixtureTree(own,'Own tree')]}))
+    });
+    assert.equal(await page.locator('#file').inputValue(),'');
+    assert.equal(await page.evaluate(()=>window.LT41?.source),'share');
     for(const view of Object.keys(views)){
       if(view!=='shelf')await navigate(page,id,view);
       const frame=await ready(page,view);
