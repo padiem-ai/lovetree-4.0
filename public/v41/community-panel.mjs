@@ -17,6 +17,7 @@ import {createExploreLayers} from './community-history.mjs';
 // #1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간의 ♡·댓글 수, ♡ 누르기·댓글 쓰기는 순간 단위 API(서버 #1136).
 import {mountMomentList} from './community-moment-list.mjs';
 import {askAppConfirm} from './confirm.mjs';
+import {openDialog,closeDialog} from './dialog-host.mjs';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
 // 셸이 낯선 주소를 #home으로 바꾸기 전에(module import 시점) 직접 들어온 주소를 기억한다(#1025).
 const hashNow=()=>typeof location!=='undefined'?(location.hash||''):'';
@@ -366,7 +367,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
     if(!answer.ok){message(loginMessage(answer));return;}
     items=items.filter(value=>value.shareId!==item.shareId);
     selectedId=items[0]?.shareId||null;
-    if(preview.open)preview.close();
+    if(preview.open)closeDialog(preview);
     render();
     message('내 둘러보기 목록에서 숨겼어요.');
     if(!selectedId)groups.querySelector('.community-group-chip')?.focus();
@@ -392,11 +393,11 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const stageBox=el('div','community-stage-box');stageBox.hidden=true;
   actions.append(favWrap,statButton(item,'reaction','공감',voteNote),stageBox);
   const open=el('button','community-preview-open','대표 순간부터 감상');open.type='button';open.onclick=()=>{
-    historyLayers.suspend('tree-preview',()=>{if(!dialog.open)openPanel();selectedId=item.shareId;renderPreview(item);if(!preview.open)preview.showModal();});
+    historyLayers.suspend('tree-preview',()=>{if(!dialog.open)openPanel();selectedId=item.shareId;renderPreview(item);if(!preview.open)openDialog(preview);});
     onOpenShare(item);
    };
   const start=el('button','community-preview-start','내 기록 새로 시작');start.type='button';start.onclick=()=>{
-    historyLayers.suspend('tree-preview',()=>{if(!dialog.open)openPanel();selectedId=item.shareId;renderPreview(item);if(!preview.open)preview.showModal();});
+    historyLayers.suspend('tree-preview',()=>{if(!dialog.open)openPanel();selectedId=item.shareId;renderPreview(item);if(!preview.open)openDialog(preview);});
     onStartRecord(item.subject);
    };
   const status=el('p','community-preview-message','');status.dataset.communityPreviewMessage='';status.setAttribute('role','status');
@@ -417,7 +418,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(item.cover?.momentId)mountStageVote(item,stageBox);
   comments(item,{host:commentHost,heading:commentHeading,meta});
  }
- function openPreview(item){selectedId=item.shareId;renderPreview(item);if(!preview.open){preview.showModal();historyLayers.open('tree-preview',()=>preview.close());}}
+ function openPreview(item){selectedId=item.shareId;renderPreview(item);if(!preview.open){openDialog(preview);historyLayers.open('tree-preview',()=>closeDialog(preview));}}
  function card(item){
   const titleText=displayTreeTitle(item.title),momentText=item.cover?.title||'공개된 순간';
   const weekly=weeklyNote(item),metaText=`${item.cover?.emotion||item.emotions?.[0]||'공개'} · ${when(item.createdAt)} · ${smallCountLabel('공감',item.stats?.hearts||0)}${weekly?` · ${weekly}`:''}`;
@@ -463,7 +464,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  }
  // #824 결정 2: 정렬을 바꾸면 목록을 처음부터 다시 불러온다.
  sortSelect.onchange=()=>load(false);
- for(const link of dialog.querySelectorAll('[data-community-view]'))link.onclick=()=>{dialog.close();[...document.querySelectorAll('[data-view]')].find(node=>node.dataset.view===link.dataset.communityView)?.click();};
+ for(const link of dialog.querySelectorAll('[data-community-view]'))link.onclick=()=>{closeDialog(dialog);[...document.querySelectorAll('[data-view]')].find(node=>node.dataset.view===link.dataset.communityView)?.click();};
  const tabs=()=>[...document.querySelectorAll('nav [data-view]')];
   // #1025: 탭을 바꿀 때마다 주소를 갱신한다(새로고침·공유로 같은 보기를 연다).
   function selectTab(which,{syncHash=true}={}){
@@ -490,7 +491,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   momentsTab?.addEventListener('click',()=>selectTab('moments'));
   const openPanel=()=>{
    if(dialog.open)return;
-   dialog.showModal();button.setAttribute('aria-current','true');
+   openDialog(dialog);button.setAttribute('aria-current','true');
    for(const t of tabs()){if(t.getAttribute('aria-current')==='true'){t.dataset.wasCurrent='1';t.setAttribute('aria-current','false');}}
    const wantMoments=!!momentsHash();
    selectTab(wantMoments?'moments':'trees',{syncHash:false});
@@ -502,7 +503,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    const scope=momentsHash();
    if(scope||hashNow()==='#explore'){openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(scope)moments?.applyScope(scope.scope,scope.share);}
   });
- dialog.addEventListener('close',()=>{if(preview.open)preview.close();moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}button.focus();
+ dialog.addEventListener('close',()=>{if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');
  });
  preview.addEventListener('close',()=>{if(historyLayers.active('tree-preview'))historyLayers.dismiss('tree-preview');[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===selectedId)?.focus();});
@@ -552,7 +553,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  });
  query.setAttribute('aria-expanded','false');
  form.append(suggestions);
- form.onsubmit=event=>{event.preventDefault();clearTimeout(searchTimer);hideSuggest();load(false);};more.onclick=()=>load(true);dialog.querySelector('[data-close="community-panel"]').onclick=()=>dialog.close();
+ form.onsubmit=event=>{event.preventDefault();clearTimeout(searchTimer);hideSuggest();load(false);};more.onclick=()=>load(true);dialog.querySelector('[data-close="community-panel"]').onclick=()=>closeDialog(dialog);
  // #784 그룹 찾기 창. 미리보기·둘러보기 판과 같은 <dialog showModal> 한 벌을 쓴다.
  const findDialog=el('dialog','community-group-find');findDialog.id='community-group-find';
  const findHead=el('div','community-group-find-head'),findClose=el('button','community-group-find-close','×');
@@ -601,7 +602,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  // 바깥에 뜨면 또 다른 modal dialog는 부모 modal을 닫아 버린다(Chromium). 미리보기와 같은 집 안에서 열린다.
  (dialog||document.body)?.appendChild?.(findDialog) ?? (() => { try { document.body?.appendChild?.(findDialog); } catch {} })();
  const findButton=el('button','community-group-find','그룹 찾기');findButton.type='button';
- findButton.onclick=()=>{renderFindList('');findQuery.value='';if(!findDialog.open){findDialog.showModal();historyLayers.open('group-find',()=>findDialog.close());}findQuery.focus();};
+ findButton.onclick=()=>{renderFindList('');findQuery.value='';if(!findDialog.open){openDialog(findDialog);historyLayers.open('group-find',()=>closeDialog(findDialog));}findQuery.focus();};
  // Esc 기본 동작(바깥 dialog 닫기 복원)을 막고 직접 닫아, 초점을 그룹 찾기 단추로 돌린다.
  findDialog.addEventListener('close',()=>{if(historyLayers.active('group-find'))historyLayers.dismiss('group-find');findButton.focus();});
  findClose.onclick=()=>historyLayers.dismiss('group-find');

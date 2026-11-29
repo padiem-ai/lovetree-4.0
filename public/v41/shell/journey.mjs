@@ -3,6 +3,7 @@ import { MSG } from '../frame-messages.mjs';
 // 2026-11-08 리팩터링: 동작·문구·주소 형식 변경 0. shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다.
 // 여정 화면(iframe)과 셸 사이의 저장·이동·뒤로가기 기록을 이 파일 하나가 맡는다.
 import {journeyEntry, journeySavePlan, journeyRouteHash, parseJourneyRoute} from '../first-journey.mjs';
+import {closeDialog} from '../dialog-host.mjs';
 
 export function createJourney(deps) {
   const {$} = deps;
@@ -87,7 +88,7 @@ export function createJourney(deps) {
     if (screens.some(screen => screen[1] === getCurrent())) journeyReturn = getCurrent();
     // #933: '새 트리'로 첫 여정 화면을 열 때도 열려 있던 창(트리 관리)을 닫는다.
     deps.closePanels?.();
-    if ($('community-panel').open) $('community-panel').close();
+    if ($('community-panel').open) closeDialog($('community-panel'));
     const start = routed ? parseJourneyRoute(journeyRouteHash(step))?.step || 0 : 0;
     setCurrent('first-journey.html');
     journeySaved = false; journeyStep = start; journeyRouteOpened = routed;
