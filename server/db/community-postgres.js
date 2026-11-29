@@ -1,3 +1,4 @@
+import {visibleSocialShareSql} from './social-visibility-sql.js';
 import { countedVoterSql, rankingOwnerSql } from './ranking-policy-sql.js';
 
 const iso=value=>value instanceof Date?value.toISOString():value?String(value):null;
@@ -92,7 +93,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
        )
        AND ($2::text IS NULL OR NOT EXISTS (
          SELECT 1 FROM lovetree_community_blocks b
-         WHERE b.product_id=s.product_id AND b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id
+         WHERE b.product_id=s.product_id AND ((b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id) OR (b.blocker_subject_id=s.subject_id AND b.blocked_subject_id=$2))
        ))
      ORDER BY ${orderSql} LIMIT $3`,
     params
@@ -130,7 +131,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
        )
        AND ($2::text IS NULL OR NOT EXISTS (
          SELECT 1 FROM lovetree_community_blocks b
-         WHERE b.product_id=s.product_id AND b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id
+         WHERE b.product_id=s.product_id AND ((b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id) OR (b.blocker_subject_id=s.subject_id AND b.blocked_subject_id=$2))
        ))
      ORDER BY s.created_at DESC,s.share_id DESC LIMIT $3`,
     [productId,viewerSubjectId,limit]
@@ -225,7 +226,10 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
    else await pool.query(`DELETE FROM lovetree_community_favorites WHERE product_id=$1 AND share_id=$2 AND subject_id=$3`,[productId,shareId,subjectId]);
   },
   async listFavorites({productId,subjectId}){
-   const {rows}=await pool.query(`SELECT share_id FROM lovetree_community_favorites WHERE product_id=$1 AND subject_id=$2 ORDER BY created_at DESC LIMIT 200`,[productId,subjectId]);
+   const {rows}=await pool.query(`SELECT f.share_id FROM lovetree_community_favorites f
+    JOIN lovetree_shares s ON s.product_id=f.product_id AND s.share_id=f.share_id
+    WHERE f.product_id=$1 AND f.subject_id=$2 AND ${visibleSocialShareSql('f.subject_id')}
+    ORDER BY f.created_at DESC LIMIT 200`,[productId,subjectId]);
    return rows.map(row=>row.share_id);
   },
   // 투표 기록(#824 대표 결정). append-only — 이미 표가 있으면 아무것도 하지 않고 '이미 있다'로 돌려 준다

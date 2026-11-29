@@ -1,3 +1,4 @@
+import {visibleSocialShareSql} from './social-visibility-sql.js';
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
 
 const iso = (value) => (value instanceof Date ? value.toISOString() : value ? String(value) : null);
@@ -31,7 +32,9 @@ const NEWS_SOURCES = `
    WHERE f.product_id = $1`;
 const NEWS_FILTER = `
   JOIN lovetree_shares s ON s.product_id = $1 AND s.share_id = n.share_id
- WHERE s.subject_id = $2 AND n.actor <> $2
+ WHERE s.subject_id = $2 AND n.actor <> $2 AND ${visibleSocialShareSql('n.actor')}
+   AND ($4::jsonb ? s.tree_id)
+   AND (n.target_kind='tree' OR ($4::jsonb -> s.tree_id) ? n.moment_id)
    AND NOT EXISTS (SELECT 1 FROM lovetree_product_roles tr
                     WHERE tr.product_id = $1 AND tr.subject_id = n.actor AND tr.role = '${ROLE_TESTER}')`;
 const LINE_SQL = `
@@ -61,8 +64,8 @@ export function createMyNewsRepo(base, pool) {
     ...base,
     // 내 소식 줄 목록 — 하루(KST)·종류·대상 묶음. 줄마다 count(사람+명예회원, 시험 계정 제외)와
     // aiCount(그중 명예회원 몫), 댓글 줄에는 가장 최근 본문(lastBody)을 함께 내려준다.
-    async listMyNewsLines({productId, subjectId, limit = 50}) {
-      const {rows} = await pool.query(LINE_SQL, [productId, subjectId, limit]);
+    async listMyNewsLines({productId, subjectId, limit = 50, targets}) {
+      const {rows} = await pool.query(LINE_SQL, [productId, subjectId, limit, JSON.stringify(targets)]);
       return rows.map((row) => ({
         id: `${row.day}|${row.kind}|${row.target_kind}|${row.share_id}|${row.moment_id || '-'}`,
         day: row.day,
@@ -78,8 +81,8 @@ export function createMyNewsRepo(base, pool) {
       }));
     },
     // 안 읽은 줄 수 — 마지막 읽은 시각 이후에 새로 생긴 일이 있는 줄의 수(after 가 없으면 전부).
-    async unreadNewsCount({productId, subjectId, after = null}) {
-      const {rows} = await pool.query(UNREAD_SQL, [productId, subjectId, after]);
+    async unreadNewsCount({productId, subjectId, after = null, targets}) {
+      const {rows} = await pool.query(UNREAD_SQL, [productId, subjectId, after, JSON.stringify(targets)]);
       return Number(rows[0]?.unread_count || 0);
     },
     // 읽음 표시 — 계정당 한 줄(표 PK). 시각은 뒤로 가지 않는다(두 창을 동시에 열어도 안전).
