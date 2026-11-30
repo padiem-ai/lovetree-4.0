@@ -25,7 +25,11 @@ const state = { expanded:new Set(),root:null,layout:null,sizes:SIZES.wide,scale:
 
 /* #1295 뒤로 가기: 순간 열기·상세는 기록하고, 접기·뿌리로·전체·확대·축소는 기록하지 않는다.
    기록하지 않는 동작은 같은 자리에서 여러 번 눌러도 기록이 쌓이지 않게 pushState를 쓰지 않는다. */
-const detail = document.getElementById('treeDetail');
+const detail = $('treeDetail');
+const detailClose = $('treeDetailClose');
+const detailMedia = $('treeDetailMedia');
+const detailScroll = $('treeDetailScroll');
+let detailMoment = null;
 let restoringTree = false;
 function treeSnapshot(panel) {
   return {
@@ -45,22 +49,28 @@ function pushTree(panel) {
 function rememberTree() {
   if (restoringTree) return;
   // 크기·위치 재계산으로 현재 열린 상세 기록을 닫힌 상태로 덮어쓰지 않는다.
-  try { history.replaceState(treeSnapshot(detail?.open ? 'detail' : null), ''); } catch {}
+  try { history.replaceState(treeSnapshot(detail.hidden ? null : 'detail'), ''); } catch {}
 }
 function restoreTree(st) {
-  if (!st?.lt41Tree) return;
+  if (!st?.lt41Tree || !state.root) return;
   restoringTree = true;
-  const wantDetail = st.lt41TreePanel === 'detail';
-  if (detail?.open && !wantDetail) detail.close();
-  state.pick = st.lt41TreePick ?? null;
+  const previous = detailMoment?.id;
+  const moment = st.lt41TreePanel === 'detail' ? findMoment(st.lt41TreePick) : null;
+  if (!moment) hideDetail();
+  state.pick = moment?.id ?? null;
   state.expanded = new Set(st.lt41TreeExpanded || []);
+  if (moment) detail.hidden = false;
+  measure();
+  draw();
   const v = st.lt41TreeView;
   if (v) { state.scale = v.scale; state.tx = v.tx; state.ty = v.ty; state.mode = v.mode || 'free'; }
-  const shellMoment = st.lt41TreeShellMoment || state.pick || (typeof data?.get === 'function' ? String(data.get() || '') : '');
-  if (shellMoment && typeof data?.select === 'function') data.select(shellMoment, { noHistory: true });
-  if (wantDetail && detail && !detail.open && state.pick) openDetail(state.pick);
-  else draw();
-  applyNow();
+  if (state.mode === 'fit') fitAll(false);
+  else if (state.mode === 'root') toRoot(false);
+  else applyNow();
+  const shellMoment = st.lt41TreeShellMoment || state.pick || data.get?.();
+  if (shellMoment) data.select?.(shellMoment, { noHistory: true });
+  if (moment) showDetail(moment);
+  else if (previous) focusMoment(previous);
   restoringTree = false;
 }
 addEventListener('popstate', () => {
@@ -70,8 +80,12 @@ addEventListener('popstate', () => {
 });
 // 숫자로 재는 것: 계산·그리기 시간, 주소를 연 때부터 첫 그림까지, 끌기 중 프레임 간격.
 // 무대 크기는 카드를 넣기 전에 한 번 재 둔다 — 카드 120장을 넣은 뒤에 재면 그 자리에서 전체 배치를 다시 계산하게 된다.
-const view = { w: 0, h: 0 };
-const measure = () => { view.w = stage.clientWidth; view.h = stage.clientHeight; };
+const view = { w: 0, h: 0, narrow: false };
+const measure = () => {
+  view.w = stage.clientWidth;
+  view.h = stage.clientHeight;
+  view.narrow = innerWidth < 700;
+};
 const perf = { scriptStartMs: scriptStart, layoutMs: 0, drawMs: 0, firstBuildMs: null, firstPaintMs: null, drag: null };
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -104,14 +118,14 @@ function sizeOf(item) {
 function draw() {
   const t0 = performance.now();
   const style = STYLE;
-  state.sizes = view.w < 700 ? SIZES.narrow : SIZES.wide;
+  state.sizes = view.narrow ? SIZES.narrow : SIZES.wide;
   const layout = layoutTree(state.root, { sizeOf, expanded: state.expanded, bandPad: style.bandPad, bandMin: style.bandMin, bandSlope: style.bandSlope });
   state.layout = layout;
   perf.layoutMs = performance.now() - t0;
   drawCards(layout);
   drawWood(layout, style);
 
-  setPick(state.pick && layout.cards.some((c) => c.id === state.pick) ? state.pick : null);
+  setPick(state.pick);
   perf.drawMs = performance.now() - t0;
   tell();
 }
@@ -155,6 +169,7 @@ function drawCards(layout) {
     node.type = 'button';
     node.dataset.id = c.id;
     node.dataset.kind = c.kind;
+    if (c.kind === 'moment') node.setAttribute('aria-controls', detail.id);
     node.style.setProperty('--x', c.x + 'px'); node.style.setProperty('--y', c.y + 'px');
     node.style.setProperty('--w', c.w + 'px'); node.style.setProperty('--h', c.h + 'px');
     frag.append(node);
@@ -213,7 +228,7 @@ function setPick(id) {
   for (const node of cardsEl.children) {
     node.classList.toggle('on-path', path.has(node.dataset.id));
     node.classList.toggle('is-pick', node.dataset.id === id);
-    if (node.dataset.kind === 'moment') node.setAttribute('aria-pressed', node.dataset.id === id ? 'true' : 'false');
+    if (node.dataset.kind === 'moment') node.setAttribute('aria-pressed', String(node.dataset.id === id));
   }
   const lit = document.createDocumentFragment();
   for (const pid of path) { const d = state.ribbons.get(pid); if (d) lit.append(svg('path', 'ts-lit', { d })); }
@@ -352,8 +367,22 @@ stage.addEventListener('wheel', (e) => {
 stage.addEventListener('click', (e) => {
   if (suppressClick) { e.preventDefault(); e.stopPropagation(); return; }
   const node = e.target.closest('[data-id]');
-  if (!node) { if (state.pick) setPick(null); return; }
-  if (node.dataset.kind === 'moment') { setPick(node.dataset.id); openDetail(node.dataset.id); pushTree('detail'); parent.postMessage({type:MSG.treeDetail,open:true},location.origin); return; }
+  if (!node) return;
+  if (node.dataset.kind === 'moment') {
+    const moment = findMoment(node.dataset.id);
+    if (!moment) return;
+    const first = detail.hidden;
+    if (first) rememberTree();
+    showDetail(moment);
+    if (first && state.mode === 'free') keepCardVisible(node);
+    // 셸의 현재 순간은 이어서 보기에 쓰고, 뒤로 가기 기록은 판을 열 때 한 번만 쌓는다.
+    data.select?.(moment.id, { noHistory: true });
+    if (first) pushTree('detail');
+    else rememberTree();
+    parent.postMessage({ type: MSG.treeDetail, open: true }, location.origin);
+    if (e.detail === 0 && node === document.activeElement) detailClose.focus({ preventScroll: true });
+    return;
+  }
   // 묶음 가지를 펼치거나 다시 접는다. 그 갈림의 부모 카드가 화면에서 움직이지 않게 자리를 맞춘다.
   const hubId = node.dataset.id.slice(0, node.dataset.id.lastIndexOf(':'));
   const before = state.layout.cards.find((c) => c.id === hubId);
@@ -374,17 +403,23 @@ stage.addEventListener('keydown', (e) => {
   else if (e.key === '+' || e.key === '=') return zoomAt(1.25, cx, cy);
   else if (e.key === '-') return zoomAt(0.8, cx, cy);
   else if (e.key === 'Home') return toRoot(true);
-  else if (e.key === 'Escape') return setPick(null);
   else return;
   e.preventDefault(); state.mode = 'free'; apply();
 });
 // 자판으로 옮겨 간 카드가 화면 밖이면 안으로 데려온다.
-cardsEl.addEventListener('focusin', (e) => {
-  if (!e.target.matches(':focus-visible')) return;
-  const r = e.target.getBoundingClientRect(), s = stage.getBoundingClientRect(), m = 24;
+function keepCardVisible(card) {
+  const r = card.getBoundingClientRect(), s = stage.getBoundingClientRect(), m = 12;
   const dx = r.left < s.left + m ? s.left + m - r.left : r.right > s.right - m ? s.right - m - r.right : 0;
   const dy = r.top < s.top + m ? s.top + m - r.top : r.bottom > s.bottom - m ? s.bottom - m - r.bottom : 0;
-  if (dx || dy) { state.tx += dx; state.ty += dy; state.mode = 'free'; glide(); apply(); }
+  if (dx || dy) { state.tx += dx; state.ty += dy; state.mode = 'free'; applyNow(); }
+}
+function focusMoment(id) {
+  const card = cardsEl.querySelector(`[data-id="${CSS.escape(id)}"]`);
+  if (card) keepCardVisible(card);
+  (card || stage).focus({ preventScroll: true });
+}
+cardsEl.addEventListener('focusin', (e) => {
+  if (e.target.matches(':focus-visible')) keepCardVisible(e.target);
 });
 
 $('goRoot').addEventListener('click', () => toRoot(true));
@@ -396,61 +431,164 @@ $('zoomOut').addEventListener('click', () => { glide(); zoomAt(1 / 1.3, ...cente
 const data=window.LTDEMO;
 const titleSource=el('span','',data.title||'트리');
 mountScreenToolbar({screen:'tree',titleFrom:titleSource,initialBar:document.querySelector('.lt-screen-toolbar'),tools:['goRoot','goFit','zoomOut','zoomIn'].map($)});
-function openDetail(id){
- const m=data.moments.find(m=>m.id===id);if(!m)return;
- // #1333: 고른 순간을 셸의 현재 순간으로 넘긴다. #1295 기록 중복을 피하려고 '기록하지 않음'을 함께 보낸다.
- if(typeof data.select==='function')data.select(id,{noHistory:true});
- $('treeDetailTitle').textContent=titleMain(m);
- $('treeDetailNote').textContent=[dateText(m),m.emotion,m.memo,...displayFor(m).tagTexts].filter(Boolean).join(' · ');
- const host=$('treeDetailMedia');host.replaceChildren();
- const src=thumbnailCandidates(m,{autoLoad:data.source==='server'})[0];
- if(src){const img=el('img');img.alt='';img.src=src;img.addEventListener('error',()=>img.remove(),{once:true});host.append(img);}
- if(!detail.open)detail.showModal();
+function findMoment(id) {
+  return data.moments.find(moment => String(moment.id) === id);
 }
-$('treeDetailClose').addEventListener('click',()=>detail.close());
-// 닫기로 기록을 더 쌓지 않는다 — 현재 칸의 상태만 '상세 닫힘'으로 갱신한다(뒤로 가기는 그 칸을 소비한다).
-detail.addEventListener('close',()=>{if(!restoringTree){try{history.replaceState(treeSnapshot(null),'');}catch{}if(state.pick&&typeof data?.select==='function')data.select(state.pick,{noHistory:true});parent.postMessage({type:MSG.treeDetail,open:false},location.origin);}});
-$('openMoment').addEventListener('click',()=>{if(state.pick)parent.postMessage({type:MSG.openBook,treeId:data.treeId,id:state.pick},location.origin);});
-function rehome(){if(!state.layout)return;if(state.mode==='fit')fitAll(false);else if(state.mode==='root')toRoot(false);else applyNow();rememberTree();}
+function renderDetailText(moment) {
+  const title = $('treeDetailTitle');
+  title.textContent = titleMain(moment);
+  title.title = title.textContent;
+  const note = $('treeDetailNote');
+  note.textContent = [dateText(moment), moment.emotion, moment.memo, ...displayFor(moment).tagTexts].filter(Boolean).join(' · ');
+  note.hidden = !note.textContent;
+}
+function renderDetailMedia(moment) {
+  const url = moment.externalUrl || moment.url || '';
+  const media = window.LTMedia.describe(url);
+  const link = $('treeDetailSource');
+  link.hidden = !media.openUrl || !!media.privateFile;
+  if (link.hidden) link.removeAttribute('href');
+  else link.href = media.openUrl;
+
+  const src = thumbnailCandidates(moment, { autoLoad: data.source === 'server' })[0];
+  const image = src ? el('img') : null;
+  if (image) {
+    image.alt = '';
+    image.referrerPolicy = 'no-referrer';
+    image.addEventListener('error', () => image.remove(), { once: true });
+    image.src = src;
+  }
+  detailMedia.replaceChildren();
+  const youtube = media.kind === 'youtube';
+  const direct = ['video', 'photo'].includes(media.kind) && (media.privateFile || media.loadUrl.startsWith('https:'));
+  if (!youtube && (!direct || (image && media.kind === 'photo'))) {
+    if (image) {
+      image.className = 'ts-detail-photo';
+      detailMedia.append(image);
+    }
+    return;
+  }
+
+  const preview = el('div', 'lt-media ts-preview');
+  preview.dataset.ltUrl = url;
+  preview.dataset.ltTitle = fullTitle(moment);
+  preview.dataset.ltInlineOnly = '';
+  if (moment.startSeconds != null) preview.dataset.ltStart = moment.startSeconds;
+  if (moment.endSeconds != null) preview.dataset.ltEnd = moment.endSeconds;
+  if (window.LTMedia.verticalVideo(url, moment.mediaMetadata)) preview.dataset.ltVertical = '1';
+
+  const body = el('div', 'lt-media-body');
+  const poster = el('div', 'ts-poster');
+  const action = el('button', 'ts-detail-control', media.kind === 'photo' ? '사진 불러오기' : '영상 재생');
+  action.type = 'button';
+  if (youtube) action.dataset.ltPlay = '';
+  else action.dataset.ltLoad = '';
+  if (image) poster.append(image);
+  poster.append(action);
+  body.append(poster);
+  const status = el('p', 'lt-media-status');
+  status.setAttribute('role', 'status');
+  preview.append(body, status);
+  detailMedia.append(preview);
+}
+function showDetail(moment) {
+  const previous = detailMoment;
+  const changed = previous?.id !== moment.id;
+  const mediaChanged = changed || ['externalUrl', 'url', 'image', 'startSeconds', 'endSeconds'].some(key => previous[key] !== moment[key]);
+  detailMoment = moment;
+  detail.hidden = false;
+  resizeStage();
+  setPick(String(moment.id));
+  renderDetailText(moment);
+  if (mediaChanged) renderDetailMedia(moment);
+  if (changed) detailScroll.scrollTop = 0;
+}
+function hideDetail() {
+  detail.hidden = true;
+  detailMoment = null;
+  detailMedia.replaceChildren();
+}
+function closeDetail() {
+  if (detail.hidden) return;
+  const id = String(detailMoment.id);
+  hideDetail();
+  setPick(null);
+  resizeStage();
+  focusMoment(id);
+  // 닫기는 현재 기록만 갱신한다. 셸에는 고른 순간이 남아 책에서 이어 볼 수 있다.
+  rememberTree();
+  parent.postMessage({ type: MSG.treeDetail, open: false }, location.origin);
+}
+detailClose.addEventListener('click', closeDetail);
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || event.defaultPrevented || detail.hidden || document.fullscreenElement) return;
+  event.preventDefault();
+  closeDetail();
+});
+$('openMoment').addEventListener('click', () => {
+  if (detailMoment) parent.postMessage({ type: MSG.openBook, treeId: data.treeId, id: detailMoment.id }, location.origin);
+});
+function resizeStage() {
+  const before = { ...view };
+  measure();
+  if (!state.layout || (before.w === view.w && before.h === view.h && before.narrow === view.narrow)) return false;
+  if (before.narrow !== view.narrow) draw();
+  if (state.mode === 'fit') fitAll(false);
+  else if (state.mode === 'root') toRoot(false);
+  else {
+    state.tx += (view.w - before.w) / 2;
+    state.ty += (view.h - before.h) / 2;
+    applyNow();
+  }
+  return true;
+}
 let firstTreeLoad=true;
 function load(){
- const wasDetailOpen=detail.open;
+ const wasDetailOpen=!detail.hidden;
  const priorPanel=history.state?.lt41TreePanel;
  const openId=firstTreeLoad
    ? new URLSearchParams(location.search).get('open')||(priorPanel==='detail'?history.state?.lt41TreePick:null)
-   : wasDetailOpen?state.pick:null;
+   : wasDetailOpen?String(detailMoment.id):null;
+ const moment=findMoment(openId);
+ if(!moment)hideDetail();
  const moments=data.moments.map(m=>{const thumbs=thumbnailCandidates(m,{autoLoad:data.source==='server'});return {...m,id:String(m.id),parentId:m.parentId==null?null:String(m.parentId),thumb:thumbs[0]||'',thumbs};});
- state.root=buildHierarchy(moments);state.expanded.clear();state.pick=null;
+ state.root=buildHierarchy(moments);
+ if(!wasDetailOpen)state.expanded.clear();
+ state.pick=moment ? String(moment.id) : null;
  $('treeEmpty').hidden=!!state.root;stage.hidden=!state.root;
  for(const id of ['goRoot','goFit','zoomOut','zoomIn'])$(id).disabled=!state.root;
- if(!state.root){state.layout=null;note.textContent='순간 0개';return;}
+ if(!state.root){state.layout=null;note.textContent='순간 0개';rememberTree();if(wasDetailOpen)parent.postMessage({type:MSG.treeDetail,open:false},location.origin);return;}
  measure();draw();
  // #1525: 순간이 많을 때는 카드를 누를 수 있는 1배로 열고, 전체 맞춤은 '전체' 단추에서만 한다.
  if(state.root.size>=40)toRoot(false);else fitAll(false);
  firstTreeLoad=false;
- if(openId&&data.moments.some(m=>m.id===openId)){
+ if(moment){
    // 최초 상세 열기만 새 기록이다. 열린 상세의 데이터 재적재는 같은 기록을 갱신한다.
    if(!wasDetailOpen&&priorPanel!=='detail')rememberTree();
-   setPick(openId);openDetail(openId);
+   showDetail(moment);
+   if(!wasDetailOpen)data.select?.(moment.id,{noHistory:true});
    if(wasDetailOpen||priorPanel==='detail')rememberTree();
    else pushTree('detail');
- }else rememberTree();
+ }else{
+   rememberTree();
+   if(wasDetailOpen)parent.postMessage({type:MSG.treeDetail,open:false},location.origin);
+ }
 }
-new ResizeObserver(()=>{const before={...view};measure();if(!state.root||(before.w===view.w&&before.h===view.h))return;if((before.w<700)!==(view.w<700))draw();rehome();}).observe(stage);
+new ResizeObserver(() => { if (resizeStage()) rememberTree(); }).observe(stage);
 addEventListener('message',e=>{
  if(!isShellMessage(e))return;
  if(e.data.type===MSG.dateStyle){
   dateStyle=e.data.value==='dash'||e.data.value==='long'?e.data.value:'dot';
   try{document.documentElement.setAttribute('data-lt-date-style',dateStyle)}catch{}
   if(state.root)draw();
-  if(detail.open&&state.pick)openDetail(state.pick);
+  if(detailMoment)renderDetailText(detailMoment);
   return;
  }
  if(e.data.type===MSG.titleDisplay){
   titleDisplay=normalizeTitleDisplay(e.data.value);
   try{localStorage.setItem('lt41.titleDisplay',titleDisplay)}catch{}
   if(state.root)draw();
-  if(detail.open&&state.pick)openDetail(state.pick);
+  if(detailMoment)renderDetailText(detailMoment);
   return;
  }
  // 회원 상태가 배경에서 바뀐 알림(treesSaved)도 저장 알림(momentsSaved)처럼 이 문서에서 다시 그린다 — 셸이 프레임을 갈지 않는다(#1109).
@@ -458,6 +596,6 @@ addEventListener('message',e=>{
 });
 load();
 globalThis.LT41_viewPainted?.('tree', visible =>
-  visible('#treeEmpty') || (visible('.ts-card[data-kind="moment"]') && (!detail.open || visible('#treeDetail[open]'))));
+  visible('#treeEmpty') || (visible('.ts-card[data-kind="moment"]') && (detail.hidden || visible('#treeDetail:not([hidden])'))));
 perf.firstBuildMs=perf.drawMs;requestAnimationFrame(()=>requestAnimationFrame(()=>{perf.firstPaintMs=performance.now();}));
 window.__LT_TREE_VIEW__={state,perf,fitAll,toRoot};

@@ -50,7 +50,7 @@ export function createLocation(deps) {
       // 기존 detail=1 기록을 지워 복원을 놓친다. 완성된 프레임부터 DOM을 기준으로 한다.
       if (!doc || doc.readyState !== 'complete' || !frame.contentWindow?.__LT_TREE_VIEW__)
         return !!globalThis.history?.state?.lt41TreeDetail;
-      return !!doc.querySelector('#treeDetail[open]');
+      return !!doc.querySelector('#treeDetail:not([hidden])');
     } catch {
       return !!globalThis.history?.state?.lt41TreeDetail;
     }

@@ -33,7 +33,16 @@ html,body{height:100%;margin:0}
 body{background:var(--lt-stage);color:var(--lt-pearl);font-family:var(--lt-ui);overflow:hidden;-webkit-text-size-adjust:100%}
 
 /* 무대 */
-.ts-stage{position:absolute;inset:calc(var(--lt-toolbar-top) + var(--lt-toolbar-height)) 0 var(--ts-footer-h) 0;overflow:hidden;background:var(--ts-page);touch-action:none;cursor:grab;outline:0}
+.ts-workspace{position:absolute;inset:var(--lt-content-top) 0 var(--ts-footer-h);background:var(--ts-page)}
+.ts-layout{display:grid;height:100%;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);margin-inline:auto}
+.ts-stage{position:relative;overflow:clip;touch-action:none;cursor:grab;outline:0}
+.ts-stage:focus-visible{outline:2px solid var(--lt-role-accent-bg);outline-offset:-2px}
+@media(min-width:700px){
+  .ts-layout:has(.ts-detail:not([hidden])){max-width:1680px;grid-template-columns:minmax(0,1fr) clamp(304px,28vw,480px)}
+}
+@media(max-width:699px){
+  .ts-layout:has(.ts-detail:not([hidden])){grid-template-rows:minmax(0,1fr) minmax(0,48%)}
+}
 .ts-stage[data-dragging=true]{cursor:grabbing}
 .ts-world{position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0}
 .ts-stage[data-dragging=true] .ts-world{will-change:transform}
@@ -89,8 +98,6 @@ body{background:var(--lt-stage);color:var(--lt-pearl);font-family:var(--lt-ui);o
 .ts-chip:hover{background:color-mix(in srgb,var(--ts-bundle) 28%,var(--ts-card-bg))}
 .ts-chip.is-fold{border-style:solid;font-weight:600}
 /* 고른 순간: 뿌리부터 그 순간까지 이어진 길만 또렷하게 */
-.ts-stage.has-pick .ts-card,.ts-stage.has-pick .ts-chip{opacity:.42}
-.ts-stage.has-pick .ts-card.on-path{opacity:1}
 .ts-card.is-pick{border-color:var(--ts-path);box-shadow:0 0 0 2px var(--ts-path),0 0 30px var(--lt-gold-glow),var(--ts-card-shadow)}
 /* 작게 보일 때(전체 보기): 글자는 읽을 수 없으니 사진만 남긴다 */
 .ts-stage[data-lod=far] .ts-card:not(.is-note) .ts-cap,.ts-stage[data-lod=far] .ts-first{display:none}
@@ -110,15 +117,59 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 .ts-empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--lt-muted)}
 .ts-empty[hidden]{display:none}
 .ts-card:focus-visible,.ts-chip:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
-.ts-detail{max-width:min(420px,calc(100% - 32px));max-height:80%;overflow:auto;padding:20px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);color:var(--lt-pearl)}
-/* #1368: 모달 덮개의 유리 배경은 일부 브라우저에서 판 글씨까지 흐리게 합성된다.
-   덮개는 투명하게 두고, 흐림은 상세 판 뒤의 트리 무대에 한정한다. */
-body:has(.ts-detail[open]) .ts-world{filter:blur(3px)}
-.ts-detail::backdrop{background:transparent}
-.ts-detail h2{margin:0 0 12px;font-size:18px;overflow-wrap:anywhere}
-.ts-detail p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
-.ts-detail img{display:block;width:100%;max-height:240px;object-fit:contain}
-.ts-detail-actions{display:flex;justify-content:flex-end;gap:8px}
-.ts-detail-actions button{min-height:44px;padding:0 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-glass-strong);color:var(--lt-pearl);font:inherit}
-@media(max-width:600px){.ts-footer{padding-inline:10px}.ts-note{font-size:12px}}
+.ts-detail{
+  display:grid;grid-template-rows:auto minmax(0,1fr);min-width:0;
+  border-inline-start:1px solid var(--lt-line);background:var(--lt-stage-2);color:var(--lt-pearl);
+}
+.ts-detail[hidden],.ts-detail :is(a,p)[hidden]{display:none}
+.ts-detail-header{
+  display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:start;gap:12px;
+  padding:12px 16px 8px;
+}
+.ts-detail h2{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+  align-self:center;margin:0;font:650 18px/1.35 var(--lt-ui);overflow-wrap:anywhere;
+}
+.ts-detail-scroll{overflow:auto;overscroll-behavior:contain;container-type:size;padding:0 16px 16px}
+.ts-detail p{margin:12px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 var(--lt-ui)}
+.ts-detail-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.ts-detail .ts-detail-control{
+  display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 14px;
+  border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);
+  background:var(--lt-stage-2);color:var(--lt-role-secondary-ink);font:600 13px/1.25 var(--lt-ui);text-decoration:none;cursor:pointer;
+}
+.ts-detail .lt-media-body .ts-detail-control{color:var(--lt-role-secondary-ink)}
+.ts-detail .lt-media-status:empty{display:none}
+.ts-detail .ts-detail-close{width:44px;height:44px;padding:0;font-size:23px;line-height:1}
+.ts-detail .ts-detail-control:hover{border-color:var(--lt-role-accent-bg);color:var(--lt-pearl)}
+.ts-detail .ts-detail-control:focus-visible{outline:2px solid var(--lt-role-accent-bg);outline-offset:2px}
+.ts-detail .ts-preview{padding:0;border:0;background:none}
+.ts-detail .lt-media-body{min-height:0;background:none;border-radius:0}
+.ts-detail .ts-preview[data-lt-vertical] .lt-media-body{height:auto}
+.ts-detail .ts-poster,.ts-detail .lt-yt-frame{
+  width:min(100%,max(208px,calc(100cqh * 16 / 9)));
+  aspect-ratio:16/9;border-radius:var(--lt-r-card);
+}
+.ts-detail .ts-poster{display:grid;place-items:center;position:relative;overflow:hidden;background:var(--lt-stage);border:1px solid var(--lt-line)}
+.ts-detail [data-lt-vertical] :is(.ts-poster,.lt-yt-frame){width:min(100%,max(120px,calc(100cqh * 9 / 16)),210px);height:auto;aspect-ratio:9/16}
+.ts-detail .ts-poster img{grid-area:1/1;pointer-events:none}
+.ts-detail .ts-poster button{grid-area:1/1;z-index:1}
+.ts-detail-photo{display:block;max-width:100%;max-height:260px;margin-inline:auto;border-radius:var(--lt-r-card);object-fit:contain}
+@media(max-width:699px){
+  .ts-detail{border-inline-start:0;border-block-start:1px solid var(--lt-line)}
+}
+@media(max-height:400px){
+  html[data-v41-screen=tree]{--ts-footer-h:36px}
+  .ts-detail-header{padding-block:4px}
+  .ts-detail-scroll{padding-bottom:8px}
+  .ts-detail .ts-poster{width:min(100%,136px)}
+  .ts-detail [data-lt-vertical] .ts-poster{width:min(100%,72px)}
+}
+@media(max-width:600px){
+  .ts-footer{padding-inline:10px}
+  .ts-note{font-size:12px}
+  /* 화면 아래의 순간 추가 단추와 재생 조작부 사이에 자리를 둔다. */
+  .ts-detail .lt-media-body{justify-items:start}
+  .ts-detail :is(.ts-poster,.lt-yt-frame,.lt-user-video){max-width:calc(100vw - 96px)}
+}
 @media(prefers-reduced-motion:reduce){.ts-stage[data-glide=true] .ts-world{transition:none}}
