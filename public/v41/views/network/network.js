@@ -1955,7 +1955,7 @@
     const timeFit = state.view === 'time' ? TIMEFIT : TAGFIT;
     if (timeDots && (timeFit?.rows > 1 || state.scale < 0.9)) return 0;
     const entry = requestThumb(n.id);
-    return entry?.ok && entry.img?.naturalWidth ? Math.max(9, r + 4) : 0;
+    return entry?.ok && (entry.video || entry.img?.naturalWidth) ? Math.max(9, r + 4) : 0;
   }
   const thumbs = new Map();
   // 썸네일 한 벌(LTThumbFallback)은 모듈이라 지도 첫 그림 뒤에 도착한다 — 도착 신호에서 죽은 요청을 지우고 한 번 다시 그린다.
@@ -2001,7 +2001,29 @@
         return;
       }
       entry.ready = true;
-      if (step.status !== 'ok') return;
+      if (step.status !== 'ok') {
+        const moment = LTDEMO.moments.find(m => m.id === id);
+        if (!api.isVideoMoment(moment)) return;
+        const video = document.createElement('canvas');
+        video.width = video.height = 64;
+        const context = video.getContext('2d');
+        const theme = getComputedStyle(document.documentElement);
+        api.drawVideoFallbackBackdrop(context, 64, 64, theme);
+        context.fillStyle = theme.getPropertyValue('--lt-ink').trim();
+        context.beginPath();
+        context.arc(32, 32, 20, 0, 2 * Math.PI);
+        context.fill();
+        context.fillStyle = theme.getPropertyValue('--lt-paper').trim();
+        context.beginPath();
+        context.moveTo(27, 20);
+        context.lineTo(44, 32);
+        context.lineTo(27, 44);
+        context.fill();
+        entry.video = video;
+        entry.ok = true;
+        scheduleDraw();
+        return;
+      }
       if (api.safeYoutubeThumb(step.src)) {
         const moment = LTDEMO.moments.find(m => m.id === id);
         const crop = api.videoThumbnailSource(img, moment);

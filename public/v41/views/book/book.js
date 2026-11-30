@@ -65,6 +65,7 @@ function syncBookAddSpace(){
 }
 function applyViewAttr(){
  syncBookAddSpace();
+ document.documentElement.toggleAttribute('data-book-public',LTDEMO.source==='share'||LTDEMO.visitReadOnly===true);
  document.documentElement.dataset.bookView=single()?'single':'double';
  document.documentElement.dataset.bookShape=phoneSession()&&!mobileDoubleActive?'phone':'wide';
  document.documentElement.classList.toggle('book-mobile-spread',mobileDoubleActive);

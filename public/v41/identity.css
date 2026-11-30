@@ -474,6 +474,27 @@ html[data-v41-screen=book] .yt-play:has(.lt-fallback-card) .yt-play-label{displa
 .lt-video-thumb{isolation:isolate;overflow:hidden}
 .lt-video-thumb > .lt-video-thumb-image{object-fit:contain;object-position:center;background:transparent;clip-path:none}
 .lt-video-thumb > .lt-video-thumb-source{opacity:0}
+.lt-video-thumb > .lt-video-thumb-missing{visibility:hidden}
+.lt-video-thumb-fallback{
+  position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;
+  color:var(--lt-paper);background:var(--lt-stage);pointer-events:none
+}
+.lt-video-thumb-fallback::before{
+  content:"";position:absolute;inset:-25%;
+  background:radial-gradient(ellipse at 36% 32%,var(--lt-violet),transparent 62%),
+    radial-gradient(ellipse at 74% 80%,var(--lt-gold),transparent 57%);
+  filter:blur(14px);opacity:.45
+}
+.lt-video-thumb-fallback > span{
+  position:relative;display:grid;place-items:center;inline-size:1.65em;block-size:1.65em;
+  border-radius:50%;background:var(--lt-ink);font-size:clamp(12px,3cqi,24px)
+}
+.lt-video-thumb:has(> :is(.lt-fallback-card,.lt-recent-fallback,button)) > .lt-video-thumb-fallback{
+  place-items:start end;padding:4px
+}
+.lt-video-thumb > :is(.lt-fallback-card,.lt-recent-fallback){
+  position:relative;background:transparent
+}
 .lt-video-thumb > :is(.lt-video-thumb-backdrop,.lt-video-thumb-foreground){
   position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none
 }

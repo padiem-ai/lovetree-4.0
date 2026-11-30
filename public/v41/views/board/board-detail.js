@@ -21,28 +21,16 @@
   function ytEmbed(url=''){ let id=ytId(url); return id?`https://www.youtube-nocookie.com/embed/${id}?playsinline=1&rel=0&modestbranding=1&autoplay=1`:''; }
   function isYtMoment(m){ return !!m && (m.type==='youtube' || (m.type==='video' && m.videoSource==='youtube')); }
   function originalUrl(m){ return m?.sourceUrl || m?.url || ''; }
-  window.__ytThumbFail = function(img){
-    let stage=img.dataset.stage||'hq', wrap=img.closest('.ytThumbWrap'), st=wrap?.querySelector('.ytLoadState');
-    if(stage==='hq' && img.dataset.mq){ img.dataset.stage='mq'; img.src=img.dataset.mq; if(st)st.textContent='YouTube 미리보기를 불러오는 중'; return; }
-    if(stage==='max' && img.dataset.hq){ img.dataset.stage='hq'; img.src=img.dataset.hq; if(st)st.textContent='YouTube 미리보기를 불러오는 중'; return; }
-    if(stage==='hq' || stage==='mq'){ img.dataset.stage='fallback'; if(wrap&&window.LTThumbFallback){wrap.outerHTML=window.LTThumbFallback.fallbackCardMarkup({url:img.dataset.url||'',title:'',emotion:'설렘'},{writable:!LTDEMO.readOnly,videoUnavailable:true,variant:'board'});return;} img.src=img.dataset.fallback; if(st){st.textContent='미리보기를 불러오지 못했어요 · 오프라인 미리보기';st.className='ytLoadState fail'}; return; }
-    if(st){st.textContent='미리보기를 불러오지 못했어요';st.className='ytLoadState fail'}
-  };
-  window.__ytThumbLoad = function(img){
-    if(img.naturalWidth===120&&img.naturalHeight===90&&img.dataset.stage!=='fallback'){window.__ytThumbFail(img);return;}
-    const api=window.LTThumbFallback;
-    api?.paintVideoThumbnail(img,{vertical:api.isVerticalMoment({url:img.dataset.url})});
-    let wrap=img.closest('.ytThumbWrap'), st=wrap?.querySelector('.ytLoadState'); if(!st)return; if(img.dataset.stage!=='fallback'){st.textContent='실제 YouTube 썸네일';st.className='ytLoadState ok'}
-  };
   function ytMediaHTML(url, extra=''){
     let id=ytId(url), fallback=V12_FALLBACK(url||'VIDEO');
     if(!id) return `<div class="ytThumbWrap"><img src="${fallback}" alt="YouTube preview"><span class="ytLoadState fail">유효한 YouTube URL을 입력하세요</span>${extra}</div>`;
-    let mq=stageThumb(id,'mqdefault');
-    return `<div class="ytThumbWrap"><img src="${ytHQ(url)}" data-hq="${ytHQ(url)}" data-mq="${mq}" data-url="${esc(url||'')}" data-fallback="${fallback}" data-stage="hq" onload="__ytThumbLoad(this)" onerror="__ytThumbFail(this)" alt="YouTube thumbnail" referrerpolicy="no-referrer"><span class="ytLoadState">YouTube 미리보기를 불러오는 중</span><span class="ytSourceBadge">YOUTUBE</span>${extra}</div>`;
+    const api=window.LTThumbFallback;
+    const moment={url};
+    const candidates=api?.thumbnailCandidates(moment)||[ytHQ(url)];
+    const attrs=api?.thumbFallbackAttrs(moment,{candidates,mode:'cover'})||'';
+    return `<div class="ytThumbWrap"><img src="${esc(candidates[0])}"${attrs} alt="" referrerpolicy="no-referrer"><span class="ytLoadState">YouTube 미리보기</span><span class="ytSourceBadge">YOUTUBE</span>${extra}</div>`;
   }
-  function armYTThumbs(root=document){root.querySelectorAll('.ytThumbWrap img[data-stage]').forEach(img=>{if(img.dataset.timeoutArmed)return;img.dataset.timeoutArmed='1';setTimeout(()=>{if((!img.complete||!img.naturalWidth)&&img.dataset.stage==='max')window.__ytThumbFail(img)},1800);setTimeout(()=>{if((!img.complete||!img.naturalWidth)&&img.dataset.stage==='hq')window.__ytThumbFail(img)},3600)})}
-  const ytObserver=new MutationObserver(()=>armYTThumbs());ytObserver.observe(document.body,{childList:true,subtree:true});setTimeout(()=>armYTThumbs(),50);
-  window.__LT58YT={id:ytId,max:ytMax,hq:ytHQ,embed:ytEmbed,mediaHTML:ytMediaHTML,isYtMoment,originalUrl,armYTThumbs};
+  window.__LT58YT={id:ytId,max:ytMax,hq:ytHQ,embed:ytEmbed,mediaHTML:ytMediaHTML,isYtMoment,originalUrl};
   const board=(window.LT58Board=window.LT58Board||{});
   const cards=(board.cards=board.cards||{});
   const composer=(board.composer=board.composer||{});

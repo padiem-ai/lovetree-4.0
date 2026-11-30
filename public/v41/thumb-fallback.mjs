@@ -75,19 +75,18 @@ export function localOrPrivatePhoto(moment, currentOrigin = globalThis.location?
 
 /**
  * 썸네일 후보 주소 목록.
- * 1) 내 사진/로컬 그림이 있으면 그 주소 하나
+ * 1) 내 사진/로컬 그림이 있으면 그 주소부터
  * 2) 내 기록(autoLoad=true)의 YouTube면: [세로 원본 oardefault] → 저장된 썸네일(oEmbed) → hqdefault → mqdefault
  * 3) 공유·예시·로그아웃(autoLoad=false)이나 비YouTube 링크는 외부 요청 0([])
  */
 export function thumbnailCandidates(moment, { vertical = null, autoLoad = true, currentOrigin = globalThis.location?.origin } = {}) {
   const local = localOrPrivatePhoto(moment, currentOrigin);
-  if (local) return [local];
-  if (!autoLoad) return [];
+  if (!autoLoad) return local ? [local] : [];
   const saved = safeYoutubeThumb(moment?.mediaMetadata?.thumbnail || moment?.mediaMetadata?.thumbnailUrl);
   const url = trimText(moment?.url) || trimText(moment?.externalUrl);
   const videoId = youtubeIdFrom(url) || youtubeIdFrom(saved);
   const isVert = vertical === null ? isVerticalMoment(moment) : !!vertical;
-  const list = [];
+  const list = local ? [local] : [];
   if (videoId && isVert) list.push(youtubeStageThumbUrl(videoId, 'oardefault'));
   if (saved) list.push(saved);
   if (videoId) {
@@ -140,7 +139,81 @@ export function makeVideoThumbnailBackdrop(image, source, reduced = false) {
   return canvas;
 }
 
+// 캔버스로 그리는 궤도 카드와 지도 점에도 같은 색의 흐린 대체 배경을 쓴다.
+export function drawVideoFallbackBackdrop(ctx, width, height, theme) {
+  ctx.fillStyle = theme.getPropertyValue('--lt-stage').trim();
+  ctx.fillRect(0, 0, width, height);
+  ctx.save();
+  ctx.globalAlpha = .45;
+  const radius = Math.max(width, height) * .7;
+  for (const [x, y, tone] of [[.36, .32, '--lt-violet'], [.74, .8, '--lt-gold']]) {
+    const glow = ctx.createRadialGradient(width * x, height * y, 0, width * x, height * y, radius);
+    glow.addColorStop(0, theme.getPropertyValue(tone).trim());
+    glow.addColorStop(1, 'transparent');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
+  }
+  ctx.restore();
+}
+
 const videoThumbnails = new WeakMap();
+const thumbnailFallbacks = new WeakMap();
+const thumbnailResults = new WeakMap();
+const managedPosters = new WeakSet();
+
+function clearThumbnailFallback(img) {
+  thumbnailFallbacks.get(img)?.remove();
+  thumbnailFallbacks.delete(img);
+  if (img.classList?.contains('lt-video-thumb-missing')) img.parentElement?.classList.remove('lt-video-thumb');
+  img.classList?.remove('lt-video-thumb-missing');
+}
+
+function showThumbnailFallback(img, host = img.parentElement) {
+  if (!img.ownerDocument?.createElement || !host) return false;
+  const cover = img.ownerDocument.createElement('span');
+  cover.className = 'lt-video-thumb-fallback';
+  cover.setAttribute('role', 'img');
+  cover.setAttribute('aria-label', '썸네일을 불러오지 못했어요');
+  const icon = img.ownerDocument.createElement('span');
+  icon.textContent = '▶';
+  cover.append(icon);
+  host.classList.add('lt-video-thumb');
+  host.prepend(cover);
+  thumbnailFallbacks.set(img, cover);
+  img.classList.add('lt-video-thumb-missing');
+  return true;
+}
+
+/** 이미 만들어진 이미지도 마크업으로 만든 이미지와 같은 후보 처리에 연결한다. */
+export function setThumbnailCandidates(img, candidates, { video = false, vertical = false, onResult } = {}) {
+  clearVideoThumbnail(img);
+  clearThumbnailFallback(img);
+  thumbnailResults.delete(img);
+  delete img.dataset.ltThumbState;
+  delete img.dataset.ltThumbSettled;
+  delete img.dataset.ltThumbStarted;
+  if (!candidates.length) {
+    for (const attr of ['ltCandidates', 'ltCandIndex', 'ltFallbackMode', 'ltThumbVideo', 'ltThumbVertical']) {
+      delete img.dataset[attr];
+    }
+    img.removeAttribute('src');
+    return;
+  }
+  if (!managedPosters.has(img)) {
+    managedPosters.add(img);
+    img.addEventListener('load', () => applyThumbOutcome(img, {
+      naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight
+    }));
+    img.addEventListener('error', () => applyThumbOutcome(img, {error: true}));
+  }
+  img.dataset.ltCandidates = JSON.stringify(candidates);
+  img.dataset.ltCandIndex = '0';
+  img.dataset.ltFallbackMode = 'poster';
+  img.toggleAttribute('data-lt-thumb-video', video);
+  img.toggleAttribute('data-lt-thumb-vertical', vertical);
+  if (onResult) thumbnailResults.set(img, onResult);
+  img.src = candidates[0];
+}
 
 export function clearVideoThumbnail(img) {
   const previous = videoThumbnails.get(img);
@@ -155,10 +228,11 @@ export function clearVideoThumbnail(img) {
 export function paintVideoThumbnail(img, { vertical = false, force = false } = {}) {
   const host = img.parentElement;
   const src = img.currentSrc || img.src;
-  if (!host || !img.ownerDocument || img.hidden || isGrayThumbnail(img) || !(force || safeYoutubeThumb(src))) {
+  if (!host || !img.ownerDocument || isGrayThumbnail(img) || !(force || safeYoutubeThumb(src))) {
     clearVideoThumbnail(img);
     return;
   }
+  clearThumbnailFallback(img);
   const previous = videoThumbnails.get(img);
   if (previous?.src === src && previous.host === host && previous.vertical === vertical) return;
   clearVideoThumbnail(img);
@@ -354,6 +428,7 @@ export function thumbFallbackAttrs(moment, {
       variant:'orbit', momentId, treeId, dateStyle })}</span>`;
   }
   return ` data-lt-candidates="${escapeHtml(JSON.stringify(list))}" data-lt-cand-index="0" data-lt-fallback-mode="${escapeHtml(mode)}"` +
+    (isVideoMoment(moment) ? ' data-lt-thumb-video' : '') +
     ((vertical ?? isVerticalMoment(moment)) ? ' data-lt-thumb-vertical' : '') +
     (fallbackHtml ? ` data-lt-fallback-html="${escapeHtml(fallbackHtml)}"` : '');
 }
@@ -364,7 +439,9 @@ export function coverFallbackAttrs(momentOrCandidates) {
     ? momentOrCandidates.filter(Boolean)
     : thumbnailCandidates(momentOrCandidates, { autoLoad: true });
   if (!list.length) return '';
-  return ` data-lt-candidates="${escapeHtml(JSON.stringify(list))}" data-lt-cand-index="0" data-lt-fallback-mode="cover"`;
+  return ` data-lt-candidates="${escapeHtml(JSON.stringify(list))}" data-lt-cand-index="0" data-lt-fallback-mode="cover"` +
+    (isVideoMoment(momentOrCandidates) ? ' data-lt-thumb-video' : '') +
+    (isVerticalMoment(momentOrCandidates) ? ' data-lt-thumb-vertical' : '');
 }
 
 function parseCandidates(img) {
@@ -388,6 +465,8 @@ export function applyThumbOutcome(img, outcome = {}) {
   const candidates = parseCandidates(img);
   if (!candidates.length) return null;
   const mode = img.getAttribute?.('data-lt-fallback-mode') || img.dataset?.ltFallbackMode || 'card';
+  const video = img.hasAttribute?.('data-lt-thumb-video') || candidates.some(safeYoutubeThumb);
+  const vertical = img.hasAttribute?.('data-lt-thumb-vertical');
   const recent = mode === 'recent-video' ? img.closest?.('.recent-media') : null;
   // #1530: a late successful load can arrive after a cold-load failure already
   // displayed the title fallback. Only accept a real thumbnail for this img.
@@ -396,16 +475,18 @@ export function applyThumbOutcome(img, outcome = {}) {
     const at = candidates.indexOf(src);
     if (!recent || outcome.error || at < 0 || isGrayThumbnail(outcome)) return null;
     if (img.dataset) img.dataset.ltThumbState = 'ok';
-    paintVideoThumbnail(img, { vertical: img.hasAttribute?.('data-lt-thumb-vertical') });
+    paintVideoThumbnail(img, { vertical, force: video });
     showRecentThumbnail(recent);
     return { status: 'ok', src, index: at };
   }
   const index = Number(img.getAttribute?.('data-lt-cand-index') ?? img.dataset?.ltCandIndex ?? 0) || 0;
   const step = nextThumbnailStep(candidates, index, outcome);
   if (step.status === 'ok') {
+    if (img.dataset?.ltThumbState === 'ok') return step;
     if (img.dataset) img.dataset.ltThumbState = 'ok';
-    paintVideoThumbnail(img, { vertical: img.hasAttribute?.('data-lt-thumb-vertical') });
+    paintVideoThumbnail(img, { vertical, force: video });
     showRecentThumbnail(recent);
+    thumbnailResults.get(img)?.(step);
     return step;
   }
   if (step.status === 'retry') {
@@ -414,13 +495,23 @@ export function applyThumbOutcome(img, outcome = {}) {
     if (img.dataset) img.dataset.ltCandIndex = String(step.index);
     // 다음 후보는 새 시계로 산다 — 시작한 뒤부터 8초(#679 수리).
     if (img.dataset) delete img.dataset.ltThumbStarted;
+    if (img.dataset) img.dataset.ltThumbState = 'pending';
     img.src = step.src;
     return step;
   }
-  if (img.dataset) img.dataset.ltThumbSettled = '1';
+  if (img.dataset) {
+    img.dataset.ltThumbSettled = '1';
+    img.dataset.ltThumbState = 'failed';
+  }
   clearVideoThumbnail(img);
+  if (mode === 'poster') {
+    if (video) showThumbnailFallback(img);
+    thumbnailResults.get(img)?.(step);
+    return step;
+  }
   if (recent) {
     recent.dataset.recentState = 'failed';
+    if (video) showThumbnailFallback(img);
     // #1435: 실패한 영상은 빈 칸으로 두지 않고 표지와 제목을 같은 자리에 그린다.
     const html = img.getAttribute?.('data-lt-fallback-html') || img.dataset?.ltFallbackHtml || '';
     if (html && !recent.querySelector?.('.lt-recent-fallback')) recent.insertAdjacentHTML('beforeend', html);
@@ -430,6 +521,7 @@ export function applyThumbOutcome(img, outcome = {}) {
   }
   const html = img.getAttribute?.('data-lt-fallback-html') || img.dataset?.ltFallbackHtml || '';
   if (mode === 'cover') {
+    if (video && showThumbnailFallback(img)) return step;
     if (img.id === 'coverMedia') {
       img.hidden = true;
       img.removeAttribute?.('src');
@@ -443,6 +535,7 @@ export function applyThumbOutcome(img, outcome = {}) {
     const row = img.closest?.('[data-lt-moment-row]');
     const badge = row?.querySelector?.('[data-lt-row-unavailable]');
     if (badge) badge.hidden = false;
+    if (video && showThumbnailFallback(img)) return step;
     // 261117 대표 검수: 섬네일이 없으면(불러오기 실패) 빈 자리도 남기지 않는다 — 슬롯째로 지워
     // 줄 왼쪽을 맞춘다(섬네일이 있으면 지금처럼 자리를 유지한다).
     const indexSlot = img.closest?.('.index-row-thumb');
@@ -463,7 +556,8 @@ export function applyThumbOutcome(img, outcome = {}) {
   }
   if (host && html) {
     host.innerHTML = html;
-  } else {
+    if (video) showThumbnailFallback(img, host);
+  } else if (!video || !showThumbnailFallback(img)) {
     img.remove?.();
   }
   return step;
@@ -523,7 +617,7 @@ export function mountThumbFallback(root = globalThis.document, { onEditTitle = n
     if (!scope?.querySelectorAll) return;
     const imgs = scope.querySelectorAll('img[data-lt-candidates]');
     for (const img of imgs) {
-      if (!img.complete || img.dataset?.ltThumbSettled === '1') continue;
+      if (managedPosters.has(img) || !img.complete || img.dataset?.ltThumbSettled === '1') continue;
       if (img.naturalWidth === 0) applyThumbOutcome(img, { error: true });
       else applyThumbOutcome(img, { error: false, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight });
     }
@@ -531,13 +625,13 @@ export function mountThumbFallback(root = globalThis.document, { onEditTitle = n
 
   const onLoad = (event) => {
     const img = event?.target;
-    if (!img || !img.getAttribute?.('data-lt-candidates')) return;
+    if (!img || managedPosters.has(img) || !img.getAttribute?.('data-lt-candidates')) return;
     applyThumbOutcome(img, { error: false, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight });
   };
 
   const onError = (event) => {
     const img = event?.target;
-    if (!img || !img.getAttribute?.('data-lt-candidates')) return;
+    if (!img || managedPosters.has(img) || !img.getAttribute?.('data-lt-candidates')) return;
     applyThumbOutcome(img, { error: true });
   };
 
@@ -623,6 +717,7 @@ const api = {
   clearVideoThumbnail,
   videoThumbnailSource,
   makeVideoThumbnailBackdrop,
+  drawVideoFallbackBackdrop,
   drawVideoThumbnail,
   localOrPrivatePhoto,
   thumbnailCandidates,
@@ -636,6 +731,7 @@ const api = {
   thumbFallbackAttrs,
   coverFallbackAttrs,
   applyThumbOutcome,
+  setThumbnailCandidates,
   sweepPendingThumbs,
   mountThumbFallback,
 };
