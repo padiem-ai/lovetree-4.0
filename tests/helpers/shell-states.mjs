@@ -20,9 +20,9 @@ export function fixtureTree() {
 }
 
 /** 상태 하나를 새 브라우저 맥락에서 연다. kind: member(로그인)·guest(로그아웃)·share(공개 감상 손님). */
-export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null } = {}) {
+export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false } = {}) {
   const tree = fixtureTree();
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR', timezoneId: 'Asia/Seoul', hasTouch: touch, isMobile: touch });
   await ctx.addInitScript(([t, ids, notice]) => {
     try {
       localStorage.setItem('lt41.theme', t);

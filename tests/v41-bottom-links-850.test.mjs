@@ -519,6 +519,73 @@ test('#1761 공통 아래 줄: 네 링크 간격·왼쪽 여백이 위쪽 내용
   } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
 });
 
+test('아래 줄 빈 간격에서 시작한 터치는 공지 띠 유무와 관계없이 첫 화면 끝까지 간다', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 300000 }, async () => {
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const rows = [];
+  const notice = {
+    id: 'notice-scroll', kind: 'service', priority: 'important', title: '서비스 안내', body: '공지 내용',
+    channels: ['list', 'banner'], pinned: false, dismissible: true, publishedAt: '2026-11-30T00:00:00.000Z', seen: false
+  };
+  try {
+    for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) for (const theme of ['night', 'garden']) for (const banner of [false, true]) {
+      const { ctx, page, errors } = await openShellState(browser, origin, {
+        kind: 'member', screen: 'home', width, height, theme, touch: true,
+        notices: banner ? { items: [notice], active: [notice] } : { items: [], active: [] }
+      });
+      try {
+        await page.waitForFunction(visible => document.getElementById('notice-banner').hidden !== visible, banner);
+        await page.evaluate(async () => { const f = document.getElementById('view'); await f.contentDocument.fonts.ready; });
+        const frame = await page.locator('#view').boundingBox();
+        const start = await page.evaluate(() => {
+          const row = document.querySelector('.home-links').getBoundingClientRect();
+          const links = [...document.querySelectorAll('.home-links > .feedback-link')].filter(e => e.getClientRects().length && getComputedStyle(e).display !== 'none');
+          const x = Math.max(1, row.left - 16), y = row.top + row.height / 2;
+          return { x, y, target: document.elementFromPoint(x, y)?.id, links: links.map(e => ({ name: e.textContent.trim(), height: e.getBoundingClientRect().height })) };
+        });
+        assert.equal(start.target, 'stage', `${width}x${height}/${theme}/${banner}: 아래 줄 왼쪽 빈 간격에서 시작한다`);
+        assert.ok(start.links.length > 0 && start.links.every(link => link.height >= 44), '아래 링크 누름 높이 44px 이상');
+        await page.evaluate(() => {
+          const doc = document.getElementById('view').contentDocument;
+          doc.scrollingElement.scrollTop = 0;
+          window.__noticeTouchCancels = 0;
+          document.addEventListener('pointercancel', () => window.__noticeTouchCancels++, { once: true });
+        });
+        const cdp = await ctx.newCDPSession(page);
+        try {
+          for (let i = 0; i < 5; i++) {
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: start.x, y: start.y, id: 1, radiusX: 4, radiusY: 4, force: 1 }] });
+            for (let step = 1; step <= 8; step++) await cdp.send('Input.dispatchTouchEvent', {
+              type: 'touchMove', touchPoints: [{ x: start.x, y: start.y + (frame.y + 32 - start.y) * step / 8, id: 1, radiusX: 4, radiusY: 4, force: 1 }]
+            });
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+            await page.waitForTimeout(250);
+            const state = await page.evaluate(() => {
+              const doc = document.getElementById('view').contentDocument, scroller = doc.scrollingElement;
+              return { top: scroller.scrollTop, max: scroller.scrollHeight - scroller.clientHeight, cancels: window.__noticeTouchCancels };
+            });
+            if (state.top >= state.max - 1) break;
+          }
+          const state = await page.evaluate(() => {
+            const doc = document.getElementById('view').contentDocument, scroller = doc.scrollingElement;
+            return { top: scroller.scrollTop, max: scroller.scrollHeight - scroller.clientHeight, cancels: window.__noticeTouchCancels };
+          });
+          rows.push({ width, height, theme, banner, links: start.links.length, ...state });
+          if (state.max > 1) assert.ok(state.top >= state.max - 1, `${width}x${height}/${theme}/${banner}: 문서 끝까지 간다 (${state.top}/${state.max})`);
+          else assert.equal(state.top, 0, `${width}x${height}/${theme}/${banner}: 넘칠 내용이 없으면 스크롤하지 않는다`);
+        } finally { await cdp.detach(); }
+        assert.deepEqual(errors, [], `${width}x${height}/${theme}/${banner}: 화면 스크립트 오류 없음`);
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    console.log('#1800 링크 터치', JSON.stringify(rows));
+    await browser.close();
+    await new Promise((ok) => server.close(ok));
+  }
+});
+
 test('공지 띠는 무대를 밀고, 닫아도 목록에는 남으며 안 읽음 점이 사라진다(390)', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {
   const { openShellState } = await import('./helpers/shell-states.mjs');
   const server = await serve();

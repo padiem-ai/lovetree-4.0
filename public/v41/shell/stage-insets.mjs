@@ -86,6 +86,7 @@ export function mountStageInsets(stage) {
     state.x = event.clientX;
     state.y = state.lastY = event.clientY;
     state.start = point(event, state.frame, state.child);
+    state.pointerId = event.pointerId;
     state.dragging = !state.link;
     pointers.set(event.pointerId, state);
     // 같은 셸 요소에서 끝까지 받는다. 링크에 짧게 눌렀다 떼면 원래 click이 간다.
@@ -120,7 +121,46 @@ export function mountStageInsets(stage) {
     if (event.type === 'pointerup') suppressClick = state.link;
   }
   doc.addEventListener('pointerup', finish, true);
-  doc.addEventListener('pointercancel', finish, true);
+  doc.addEventListener('pointercancel', event => {
+    if (event.pointerType !== 'touch') return finish(event);
+    const state = pointers.get(event.pointerId);
+    if (!state) return;
+    if (!state.dragging) {
+      pointers.delete(event.pointerId);
+      return;
+    }
+    // 브라우저가 기본 스크롤을 넘겨받으면 pointermove는 끊기지만 touchmove는 계속 온다.
+    state.cancelled = true;
+    if (state.child === state.frame.contentDocument) sendPointer(event.type, event, state, point(event, state.frame, state.child));
+  }, true);
+  doc.addEventListener('touchmove', event => {
+    for (const touch of event.changedTouches) {
+      const state = [...pointers.values()].find(pointer => pointer.touchId === touch.identifier);
+      if (!state?.cancelled || !state.dragging) continue;
+      if (state.frame.hidden || state.child !== state.frame.contentDocument) {
+        pointers.delete(state.pointerId);
+        continue;
+      }
+      if (state.scroll) state.scroll.scrollTop += state.lastY - touch.clientY;
+      state.lastY = touch.clientY;
+      event.preventDefault();
+    }
+  }, {capture:true, passive:false});
+  for (const type of ['touchend', 'touchcancel']) doc.addEventListener(type, event => {
+    for (const touch of event.changedTouches) {
+      const state = [...pointers.values()].find(pointer => pointer.touchId === touch.identifier);
+      if (!state) continue;
+      if (type === 'touchend' && state.dragging) suppressClick = state.link;
+      pointers.delete(state.pointerId);
+    }
+  }, true);
+  doc.addEventListener('touchstart', event => {
+    for (const touch of event.changedTouches) {
+      const state = [...pointers.values()].find(pointer => pointer.touchId === undefined &&
+        Math.hypot(pointer.x - touch.clientX, pointer.y - touch.clientY) <= 1);
+      if (state) state.touchId = touch.identifier;
+    }
+  }, true);
   doc.addEventListener('click', event => {
     if (suppressClick?.contains(event.target) && event.detail !== 0) {
       event.preventDefault();
