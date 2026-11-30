@@ -479,3 +479,41 @@ test('#1488 휴대폰 ＋ 단추: 다섯 화면에 보이고 화면 안 단추·
     await new Promise((ok) => server.close(ok));
   }
 });
+
+test('#1761 공통 아래 줄: 네 링크 간격·왼쪽 여백이 위쪽 내용과 같다', { skip: REQUIRE ? false : skip || '빌드 결과가 필요하다', timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve({}, { port: 0 });
+  const browser = await chromium.launch({ headless: true });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({ viewport: { width, height } });
+      await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+      const page = await ctx.newPage();
+      await page.goto(base + '/v41/', { waitUntil: 'load' });
+      await page.waitForTimeout(900);
+      const m = await page.evaluate(() => {
+        const links = document.querySelector('.home-links'), header = document.querySelector('.app-header');
+        const rects = [...links.children].filter(e => e.getClientRects().length && getComputedStyle(e).display !== 'none').map(e => {
+          const r = e.getBoundingClientRect(), cs = getComputedStyle(e), cv = document.createElement('canvas').getContext('2d');
+          cv.font = cs.font;
+          return { y: Math.round(r.y), x: Math.round(r.x), right: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height), textW: Math.round(cv.measureText(e.textContent.trim()).width), pad: parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) };
+        });
+        return {
+          left: Math.round(links.getBoundingClientRect().left),
+          headerLeft: Math.round(header.getBoundingClientRect().left + parseFloat(getComputedStyle(header).paddingLeft)),
+          rects, gaps: rects.slice(1).map((r, i) => rects[i].y === r.y ? r.x - rects[i].right : null)
+        };
+      });
+      const tag = `${width}x${height}/${theme}`;
+      // 좁은 첫 화면은 기존 규칙이 줄을 가운데 두므로(#1010) 왼쪽 여백 단정은 두드러진 크기에만 둔다.
+      if (width !== 390 && height > 520) assert.equal(m.left, m.headerLeft, `${tag}: 아래 줄 왼쪽 여백이 위쪽 내용과 같다 ${JSON.stringify(m)}`);
+      assert.deepEqual(new Set(m.gaps.filter(g => g !== null)).size <= 1, true, `${tag}: 같은 줄의 링크 간격이 같다 ${JSON.stringify(m.gaps)}`);
+      for (const r of m.rects) {
+        assert.ok(r.h >= 44, `${tag}: 누름 영역-height 44 이상 ${JSON.stringify(r)}`);
+        assert.ok(r.w - r.textW - r.pad <= 8, `${tag}: 고정폭으로 글자 사이가 벌어지지 않음 ${JSON.stringify(r)}`);
+      }
+      await ctx.close();
+    }
+  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});
