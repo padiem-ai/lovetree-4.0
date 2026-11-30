@@ -700,6 +700,7 @@ nav .tree-frame{scroll-snap-align:center}
  body.lt-fab-ok.lt-kbd #mobile-add{display:none}
  /* 화면 안의 큰 창(지도 상세 #detail·책 순간 자세 #detail)이 열려 있으면 화면 아래를 통째로 덮으므로 단추도 숨긴다. */
  body.lt-fab-ok.lt-sheet-open #mobile-add{display:none}
+body.lt-fab-ok.lt-layer-open #mobile-add{display:none}
  /* 화면마다 아래쪽에 이미 있는 단추·탭 위로 올린다. bottom을 바꾸지 않고 transform만 쓰므로 전환 CLS가 생기지 않는다. */
  /* #1488 2번: 책 아래 단추 줄과 첫 안내 카드보다 12px 위에 둔다(390 실측). */
  body.lt-fab-ok[data-fab-lift="book"] #mobile-add{--fab-lift:-169px}
@@ -780,6 +781,8 @@ body.share-visitor[data-fab-lift=tree] .home-links{display:none}
 /* 이슈 611: 업데이트 알림 작은 카드. */
 .updates-card{position:fixed;right:16px;bottom:max(22px,env(safe-area-inset-bottom));z-index:30;display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);max-width:min(420px,calc(100% - 32px))}
 .updates-card[hidden]{display:none}
+/* #1819: 첫 여정 흐름 중에는 새 소식 카드가 입력칸을 가리지 않게 숨긴다. 흐름이 끝나면 돌아온다. */
+body.lt-journey .updates-card{display:none}
 .updates-card-text{margin:0;font-size:13px;color:var(--lt-pearl);white-space:nowrap;word-break:keep-all}
 .updates-card-actions{display:flex;gap:6px;align-items:center}
 .updates-card-actions button{min-height:44px;padding:0 14px;border-radius:var(--lt-r-pill);border:1px solid var(--lt-gold-line);background:rgba(255,230,166,.08);color:var(--lt-gold);font-size:13px;white-space:nowrap;word-break:keep-all;cursor:pointer}
@@ -1844,3 +1847,14 @@ html[data-lt-theme=garden] #mobile-more.has-updates-dot::after{background:var(--
 #updates-card button::after{content:"";position:absolute;inset:-6px -4px;pointer-events:auto}
 .app-header .brand{position:relative}
 .app-header .brand::after{content:"";position:absolute;inset:0 -8px;pointer-events:auto}
+
+/* #1804: 여정 장 아래에 링크 줄의 자리를 잡아 본문이 그 위에서 스크롤되게 한다. */
+body:has(#view:not([hidden])[title="러브트리 · 첫 여정"]) .home-links{
+ position:static;flex:none;align-self:flex-start;flex-wrap:wrap;
+ width:auto;max-width:calc(100% - 32px);height:auto;margin:0 16px env(safe-area-inset-bottom);
+ transform:none;translate:none;gap:0 10px;
+}
+body:has(#view:not([hidden])[title="러브트리 · 첫 여정"]) .home-links .feedback-link{
+ display:inline-flex;flex:0 0 auto;min-width:44px;height:44px;min-height:44px;padding:2px 4px;font-size:13px;
+}
+body:has(#view:not([hidden])[title="러브트리 · 첫 여정"]) #updates-card{display:none}

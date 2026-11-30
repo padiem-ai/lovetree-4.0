@@ -736,10 +736,13 @@
     state.tx = BOX.x + BOX.w / 2 - fit.x * fit.scale;
     state.ty = BOX.y + BOX.h / 2 - fit.y * fit.scale;
   }
+  let initialPositionPending = true;
   function resize() {
-    nodeOnBitmap = false; // 너비·높이를 다시 대입하면 같은 크기여도 canvas가 비워진다.
     vw = innerWidth;
     vh = innerHeight;
+    // 셸에서 아직 숨긴 프레임은 보이는 크기를 받은 뒤 배치한다.
+    if (!vw || !vh) return;
+    nodeOnBitmap = false; // 너비·높이를 다시 대입하면 같은 크기여도 canvas가 비워진다.
     canvas.width = Math.round(vw * dpr);
     canvas.height = Math.round(vh * dpr);
     canvas.style.width = vw + 'px';
@@ -747,13 +750,7 @@
     state.mobile = vw <= 640;
     // #1273 3번: 넓은 화면에서는 그림판 바깥 여백을 줄여 빈 공간을 줄인다(좁은 화면은 그대로).
     BOX = LT56Model.fitBox(vw, vh, measureInsets(), vw >= 1200 ? 8 : 16);
-    layoutNetwork();
-    layoutTag();
-    layoutTime();
-    if (state.view === 'tag') applyPoints(TAGFIT);
-    else if (state.view === 'time') applyPoints(TIMEFIT);
-    else if (state.view === 'concentric') computeConcentric(false);
-    else restoreNetworkPoints();
+    layoutForView();
     paintTagEmpty();
     if (
       state.mode === 'OVERVIEW' ||
@@ -766,6 +763,10 @@
     else if (state.selected) centerOn(state.selected, state.scale);
     if (state.selected && $('detail').classList.contains('open'))
       requestAnimationFrame(() => measureTitleToggle(state.selected));
+    if (initialPositionPending) {
+      initialPositionPending = false;
+      positionInitialMoment();
+    }
     scheduleDraw();
   }
   // #366 동심원형: 첫 순간을 가운데, 단계별 바깥 원(LT56Model.concentricLayout). #461: 상자(BOX)에 맞춰 화면 좌표로 — 배율 1이 전체 보기다.
@@ -798,27 +799,20 @@
       }
     }
   }
-  function computeTag(recenter = true) {
-    layoutTag();
-    applyPoints(TAGFIT);
-    if (recenter) {
-      fitMapView();
-      state.mobileCluster = 0;
-    }
-  }
-  function computeTime(recenter = true) {
-    layoutTime();
-    applyPoints(TIMEFIT);
-    if (recenter) {
-      fitMapView();
-      state.mobileCluster = 0;
-    }
-  }
+  // 보기 전환과 크기 변경에서 지금 보이는 판의 좌표만 계산한다.
   function layoutForView() {
-    if (state.view === 'tag') computeTag(false);
-    else if (state.view === 'time') computeTime(false);
-    else if (state.view === 'concentric') computeConcentric(false);
-    else restoreNetworkPoints();
+    if (state.view === 'tag') {
+      layoutTag();
+      applyPoints(TAGFIT);
+    } else if (state.view === 'time') {
+      layoutTime();
+      applyPoints(TIMEFIT);
+    } else if (state.view === 'concentric') {
+      computeConcentric(false);
+    } else {
+      layoutNetwork();
+      restoreNetworkPoints();
+    }
   }
   // 묶음 하나를 상자에 꽉 차게 보는 확대(1~3배).
   function clusterZoom() {
@@ -2165,6 +2159,7 @@
     ctx.fill();
   }
   function draw() {
+    if (!vw || !vh) return;
     if (awaitingFirstMap) nodeOnBitmap = false;
     THUMB_RECTS = [];
     DRAWN_EDGE_SEGMENTS = [];
@@ -2878,8 +2873,7 @@
   paintViewButtons();
   paintHero();
   paintLegend();
-  resize();
-  (() => {
+  function positionInitialMoment() {
     overview(false);
     /* #583 '이 순간 열기': 셸이 주소(#my/network?tree=…&moment=…)로 특정 순간을 열 때 프레임 주소에 ?open=<순간>을 붙여 보낸다 — 그 순간을 가운데 두고 고른 상태(상세 판 열림)로 연다. 주소 약속은 docs/HANDOFF.md. */ const openId =
       new URLSearchParams(location.search).get('open');
@@ -2891,9 +2885,9 @@
       if (openId && n.id === openId) selectMoment(n, true);
       else state.selected = n;
     }
-  })();
+  }
+  resize();
   last = performance.now();
-  scheduleDraw();
 
   /* #1001 (3): 같은 트리 안 순간 변경(고치기·삭제·이전 순간 바꾸기·연결·해제)은 셸이 모델만 갱신하고
    lt41-moments-saved로 알린다 — 지도를 다시 띄우지 않고 점·선·묶음을 부모 LT41.tree에서 다시 읽어
@@ -3031,9 +3025,6 @@
     )
       .filter(([, c]) => c > 1)
       .forEach(([id]) => BRANCH.add(id));
-    layoutNetwork();
-    layoutTag();
-    layoutTime();
     state.view = view;
     layoutForView();
     state.scale = scale;
