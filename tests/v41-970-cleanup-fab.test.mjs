@@ -10,6 +10,11 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
+import { createServer } from 'node:http';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const REQUIRE = process.env.LT_970_REQUIRE === '1';
 let chromium, skip = false;
@@ -561,4 +566,104 @@ test('#1480 실패한 작은 영상 썸네일을 보이는 대체 표지로 교�
    await context.close();
   }
  }finally{await browser.close();await new Promise(done=>server.close(done));}
+});
+const FAB_ROOT = fileURLToPath(new URL('../public', import.meta.url));
+const FAB_TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2' };
+function fabServe() {
+  const server = createServer(async (req, res) => {
+    const clean = decodeURIComponent((req.url || '/').split('?')[0]);
+    for (const file of [path.join(FAB_ROOT, clean), path.join(FAB_ROOT, clean, 'index.html')]) {
+      if (!file.startsWith(FAB_ROOT)) continue;
+      try { if ((await stat(file)).isFile()) { res.writeHead(200, { 'content-type': FAB_TYPES[path.extname(file)] || 'application/octet-stream' }); createReadStream(file).pipe(res); return; } } catch {}
+    }
+    res.writeHead(404); res.end('not found');
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+}
+
+async function fabSession(browser, base, { hash, frameMatch, theme = 'night' }) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+  let tree = createTree({ subject: '＋ 시험', title: '첫 장', date: '2026-11-25', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, '2026-11-25T00:00:00Z');
+  tree.title = '＋ 시험 책';
+  for (let j = 1; j < 3; j++) tree = addMoment(tree, { subject: '＋ 시험', title: `두 번째 ${j}`, date: '2026-11-26', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, tree.moments[0].id, `2026-11-26T00:00:0${j}Z`);
+  await ctx.route('**/i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"></svg>' }));
+  await ctx.route('**/api/youtube/oembed*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ videoId: 'v0000000001', title: '영상', authorName: '채널', thumbnailUrl: '' }) }));
+  await ctx.route('https://www.youtube.com/**', (r) => r.abort());
+  await ctx.route('**/api/**', (r) => {
+    if (/\/api\/workspace/.test(r.request().url())) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree], prefs: { theme } }, subject: 'fab-458', writeSubjectBound: true }) });
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [] }) });
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e.message || e)));
+  await page.goto(`${base}/v41/?account=1#${hash}`, { waitUntil: 'load' });
+  let frame = null;
+  for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find((f) => frameMatch.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+  assert.ok(frame, `${hash}: 화면 프레임이 열리지 않음`);
+  await page.waitForTimeout(1800);
+  const plusDisplay = () => page.evaluate(() => getComputedStyle(document.getElementById('mobile-add')).display);
+  return { ctx, page, frame, errors, plusDisplay };
+}
+
+test('책의 재생 창이 열린 동안 ＋ 단추는 숨고, 닫으면 돌아온다 (390×844)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  const server = await fabServe();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const s = await fabSession(browser, base, { hash: 'my/book', frameMatch: /track59-sketchbook/ });
+    const { page, frame, plusDisplay } = s;
+    assert.equal(await plusDisplay(), 'flex', '책 화면에서는 ＋ 단추가 보인다(전제)');
+    await frame.locator('#playAllBtn').focus();
+    await page.keyboard.press('Enter');
+    await frame.waitForFunction(() => document.getElementById('playback').classList.contains('open'), null, { timeout: 8000 });
+    await page.waitForTimeout(250);
+    assert.equal(await plusDisplay(), 'none', '재생 창이 열려 있는 동안 ＋ 단추는 숨는다');
+    await page.keyboard.press('Escape');
+    await frame.waitForFunction(() => !document.getElementById('playback').classList.contains('open'), null, { timeout: 5000 });
+    await page.waitForTimeout(250);
+    assert.equal(await plusDisplay(), 'flex', '재생 창을 닫으면 ＋ 단추가 다시 보인다');
+    // 다른 대화창(DIALOGS의 책 창들): 열린 상태(open 표식)가 되면 ＋ 단추는 숨고, 닫히면 돌아온다.
+    for (const id of ['viewer', 'overview', 'branchModal']) {
+      await frame.evaluate((box) => document.getElementById(box).classList.add('open'), id);
+      await page.waitForTimeout(250);
+      assert.equal(await plusDisplay(), 'none', `#${id}가 열려 있는 동안 ＋ 단추는 숨는다`);
+      await frame.evaluate((box) => document.getElementById(box).classList.remove('open'), id);
+      await page.waitForTimeout(250);
+      assert.equal(await plusDisplay(), 'flex', `#${id}를 닫으면 ＋ 단추가 다시 보인다`);
+    }
+    assert.deepEqual(s.errors, [], `화면 오류 ${s.errors.join(' | ')}`);
+    await s.ctx.close();
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    server.close();
+  }
+});
+
+test('크게 보기 창이 열린 동안 ＋ 단추는 숨고, 책·트리·보드 화면에서 같은 규칙이다 (390×844)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  const server = await fabServe();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [hash, frameMatch] of [['my/book', /track59-sketchbook/], ['my/tree', /track61-tree/], ['my/board', /track58-pinboard/]]) {
+      const s = await fabSession(browser, base, { hash, frameMatch });
+      const { page, frame, plusDisplay } = s;
+      assert.equal(await plusDisplay(), 'flex', `${hash}: ＋ 단추가 보인다(전제)`);
+      const opened = await frame.evaluate(() => { if (!window.LTMedia?.openLightbox) return false; window.LTMedia.openLightbox('https://www.youtube.com/watch?v=v0000000001', '시험 영상'); return true; });
+      assert.ok(opened, `${hash}: 크게 보기 창을 열 수 있다`);
+      await frame.waitForFunction(() => !!document.querySelector('.lt-lightbox'), null, { timeout: 8000 });
+      await page.waitForTimeout(250);
+      assert.equal(await plusDisplay(), 'none', `${hash}: 크게 보기 창이 열려 있는 동안 ＋ 단추는 숨는다`);
+      await frame.evaluate(() => document.querySelector('.lt-lightbox-close')?.click());
+      await frame.waitForFunction(() => !document.querySelector('.lt-lightbox'), null, { timeout: 5000 });
+      await page.waitForTimeout(250);
+      assert.equal(await plusDisplay(), 'flex', `${hash}: 크게 보기 창을 닫으면 ＋ 단추가 다시 보인다`);
+      await s.ctx.close();
+    }
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    server.close();
+  }
 });

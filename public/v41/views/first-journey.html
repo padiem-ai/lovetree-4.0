@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko">
-<head>
+<head><link rel="icon" type="image/x-icon" href="/favicon.ico">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>러브트리 · 첫 여정</title>
@@ -24,11 +24,11 @@ html,body{margin:0;min-height:100%;background:var(--lt-stage);color:var(--lt-pea
 body{font-family:var(--lt-ui);background:radial-gradient(ellipse at 18% 0,var(--lt-stage-2),var(--lt-stage) 62%);word-break:keep-all}
 button,input,textarea{font:inherit}
 button{cursor:pointer;color:inherit}
-.journey{max-width:1180px;margin:0 auto;padding:clamp(16px,2.4vw,34px) clamp(14px,2.6vw,36px) 56px}
-.journey-head{display:flex;align-items:flex-start;gap:12px;justify-content:space-between;margin-bottom:clamp(14px,2vw,26px)}
-.steps{list-style:none;display:flex;gap:4px;margin:0;padding:0;flex:1;min-width:0}
-.steps li{display:flex;align-items:center;gap:7px;min-width:0;padding:7px 11px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);color:var(--lt-muted);font-size:12px;letter-spacing:.02em;white-space:nowrap}
-.steps li b{font-weight:700;letter-spacing:.12em;font-size:11px;color:var(--lt-muted)}
+.journey{max-width:1180px;margin:0 auto;padding:clamp(12px,1.4vw,20px) clamp(14px,2.6vw,36px) 40px}
+.journey-head{display:flex;align-items:flex-start;gap:8px;justify-content:flex-start;margin-bottom:clamp(10px,1.4vw,18px);flex-wrap:wrap}
+.steps{list-style:none;display:flex;gap:4px;margin:0;padding:0;flex:0 1 auto;min-width:0}
+.steps li{display:flex;align-items:center;gap:7px;min-width:0;min-height:44px;padding:9px 11px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);color:var(--lt-pearl);font-size:12px;letter-spacing:.02em;white-space:nowrap}
+.steps li b{font-weight:700;letter-spacing:.12em;font-size:12px;color:var(--lt-pearl)}
 .steps li.done{color:var(--lt-pearl);border-color:var(--lt-gold-line)}
 .steps li.done b{color:var(--lt-gold)}
 .steps li[aria-current=step]{color:var(--lt-pearl);border-color:var(--lt-gold-line);background:var(--lt-glass);box-shadow:inset 0 0 0 1px var(--lt-gold-line)}
@@ -38,21 +38,24 @@ button{cursor:pointer;color:inherit}
 .close:hover{border-color:var(--lt-gold-line)}
 .grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:clamp(20px,3.2vw,48px);align-items:start}
 .copy{min-width:0}
-.eyebrow{margin:0 0 14px;font-size:11px;font-weight:700;letter-spacing:var(--lt-track);color:var(--lt-muted);text-transform:uppercase}
-h1{margin:0;font-size:clamp(28px,4.4vw,54px);font-weight:650;letter-spacing:-.055em;line-height:1.08;word-break:keep-all}
+.eyebrow{margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:var(--lt-track);color:var(--lt-muted);text-transform:uppercase}
+h1{margin:0;font-size:clamp(26px,3vw,40px);font-weight:650;letter-spacing:-.055em;line-height:1.08;word-break:keep-all}
 h1 em{font-style:normal;color:var(--lt-muted)}
-.lead{margin:16px 0 0;max-width:44ch;color:var(--lt-muted);font-size:15px;line-height:1.85;word-break:keep-all}
-.restore{margin:20px 0 0;padding:14px 16px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card);background:var(--lt-glass)}
-.restore p{margin:0 0 10px;font-size:13px;line-height:1.7;color:var(--lt-pearl)}
-.restore .row{display:flex;flex-wrap:wrap;gap:8px}
-.form{margin-top:clamp(18px,2.4vw,28px);display:grid;gap:16px}
+.lead{margin:10px 0 0;max-width:44ch;color:var(--lt-muted);font-size:15px;line-height:1.85;word-break:keep-all}
+.restore{margin:0 0 6px;padding:3px 8px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card);background:var(--lt-glass);display:flex;align-items:center;gap:8px}
+.restore p{margin:0;flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.5;color:var(--lt-pearl)}
+.restore-actions{display:flex;flex:none;gap:8px}
+.restore-actions button{width:auto;min-width:44px;white-space:nowrap}
+.restore[hidden]{display:none}
+.form{margin-top:clamp(14px,1.8vw,20px);display:grid;gap:12px}
 .pane{display:grid;gap:16px;min-width:0}
+.pane[data-pane="1"]{gap:12px}
 .pane[hidden]{display:none}
 .field{display:grid;gap:7px;min-width:0}
 .field>span{font-size:13px;color:var(--lt-pearl)}
 .field>small{font-size:12px;color:var(--lt-muted);line-height:1.6}
 .field input,.field textarea,.field select{width:100%;min-width:0;min-height:46px;padding:11px 13px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);color:var(--lt-pearl);font-size:15px;line-height:1.6;overflow-wrap:anywhere}
-.field textarea{resize:vertical;min-height:96px}
+.field textarea{resize:vertical;min-height:64px}
 .field input::placeholder,.field textarea::placeholder{color:var(--lt-muted)}
 .field input:focus-visible,.field textarea:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px;border-color:var(--lt-gold-line)}
 .field input[type=date]{color-scheme:dark}
@@ -60,18 +63,18 @@ h1 em{font-style:normal;color:var(--lt-muted)}
 .chip{min-height:44px;padding:9px 15px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-glass);font-size:14px;color:var(--lt-pearl)}
 .chip[aria-pressed=true]{border-color:var(--lt-gold-line);color:var(--lt-gold);box-shadow:inset 0 0 0 1px var(--lt-gold-line)}
 .actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:6px}
-.primary{min-height:48px;padding:12px 22px;border:0;border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink);font-size:15px;font-weight:650;letter-spacing:-.01em}
+.primary{min-height:44px;height:44px;padding:10px 12px;border:0;border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink);font-size:14px;font-weight:650;letter-spacing:-.01em}
 .primary:hover{background:var(--lt-pearl);color:var(--lt-primary-ink)}
 .primary:disabled{opacity:.6;cursor:wait}
-.ghost{min-height:48px;padding:11px 18px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-glass);color:var(--lt-pearl);font-size:14px}
+.ghost{min-height:44px;height:44px;padding:10px 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-glass);color:var(--lt-pearl);font-size:14px}
 .ghost:hover{border-color:var(--lt-gold-line)}
 .hint{margin:0;font-size:12px;color:var(--lt-muted);line-height:1.7}
 .error{margin:14px 0 0;min-height:20px;font-size:13px;line-height:1.7;color:var(--lt-pearl)}
 .error:empty{display:none}
 .grow{min-width:0;padding:clamp(14px,2vw,22px);border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-panel);background:var(--lt-glass);box-shadow:inset 0 0 0 1px var(--lt-gold-line)}
 .grow-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
-.grow-top span{font-size:11px;letter-spacing:.16em;font-weight:700;color:var(--lt-gold);text-transform:uppercase}
-.grow-top small{font-size:11px;color:var(--lt-muted)}
+.grow-top span{font-size:12px;letter-spacing:.16em;font-weight:700;color:var(--lt-gold);text-transform:uppercase}
+.grow-top small{font-size:12px;color:var(--lt-muted)}
 .grow-stage{display:grid;gap:10px;min-height:250px;align-content:center}
 .seed{display:grid;place-items:center;gap:8px;min-height:190px;border:1px dashed var(--lt-line);border-radius:var(--lt-r-card);color:var(--lt-muted);text-align:center;padding:20px}
 .seed b{font-size:26px;color:var(--lt-gold);font-weight:400}
@@ -79,8 +82,8 @@ h1 em{font-style:normal;color:var(--lt-muted)}
 .moment-card{position:relative;min-width:0;padding:14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);overflow:hidden}
 .moment-card.first{border-color:var(--lt-gold-line)}
 .moment-card.bloom{animation:lt-bloom 1.1s ease-out 1}
-.moment-card .no{position:absolute;right:12px;top:10px;font-size:10px;letter-spacing:.14em;color:var(--lt-gold)}
-.moment-card .kicker{display:block;margin:0 0 4px;font-size:10px;letter-spacing:.14em;color:var(--lt-muted);text-transform:uppercase}
+.moment-card .no{position:absolute;right:12px;top:10px;font-size:12px;letter-spacing:.14em;color:var(--lt-gold)}
+.moment-card .kicker{display:block;margin:0 0 4px;font-size:12px;letter-spacing:.14em;color:var(--lt-muted);text-transform:uppercase}
 .moment-card strong{display:block;font-size:16px;line-height:1.5;letter-spacing:-.02em;overflow-wrap:anywhere}
 .moment-card p{margin:6px 0 0;font-size:12.5px;line-height:1.7;color:var(--lt-muted);overflow-wrap:anywhere}
 .moment-card .meta{margin-top:8px;font-size:11px;color:var(--lt-gold);letter-spacing:.02em}
@@ -98,19 +101,39 @@ h1 em{font-style:normal;color:var(--lt-muted)}
 @media (max-width:900px){
  .grid{grid-template-columns:minmax(0,1fr)}
  .grow{order:2}
+ .grow .media-host{display:none}
  .lead{max-width:none;font-size:14px}
 }
 @media (max-width:620px){
  .journey{padding:12px 12px 40px}
- .steps{gap:3px}
+ .steps{gap:3px;flex-wrap:wrap}
  .steps li{padding:6px 8px}
- .steps li span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
- .steps li b{font-size:11px}
+ .steps li b{font-size:12px}
  .close{width:44px;height:44px}
  .actions{display:grid;grid-template-columns:1fr;gap:8px}
  .primary,.ghost{width:100%}
+ .restore{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding-block:4px}
  .chip{padding:9px 12px}
 }
+/* #1803: 미리보기 안의 재생·크게 보기도 보조 단추 44px 기준에 맞춘다. */
+.grow .lt-media-toolbar button{min-height:44px;height:44px}
+.grow .lt-media-status{display:none}
+/* #1803: 입력칸 아래는 작은 확인 한 줄 — 큰 미리보기·재생·원본 링크는 오른쪽 카드에만 둔다. */
+#url-preview .lt-media,#next-preview .lt-media{padding:6px;max-width:120px}
+#url-preview .lt-media-toolbar,#next-preview .lt-media-toolbar,
+#url-preview .lt-media-status,#next-preview .lt-media-status,
+#url-preview .lt-media-body>a,#next-preview .lt-media-body>a{display:none}
+#url-preview .lt-yt-preview,#next-preview .lt-yt-preview{width:96px}
+#url-preview .lt-yt-preview img,#next-preview .lt-yt-preview img{width:96px;height:44px;object-fit:cover}
+.url-confirm-title{display:block;margin-top:4px;font-size:12px;line-height:1.4;color:var(--lt-pearl);overflow-wrap:anywhere}
+html[data-lt-theme=garden] .url-confirm-title{color:var(--lt-ink)}
+/* #1803: 보조 글자도 12px·대비 4.5:1 이상 — 기존 --lt-* 토큰만 쓴다. */
+.field>small,.lead,.hint,.grow-note,.moment-card p{font-size:12px;color:var(--lt-pearl)}
+html[data-lt-theme=garden] .field>small,html[data-lt-theme=garden] .lead,html[data-lt-theme=garden] .hint,html[data-lt-theme=garden] .grow-note,html[data-lt-theme=garden] .moment-card p{color:var(--lt-ink)}
+html:not([data-lt-theme=garden]) .eyebrow{color:var(--lt-pearl)}
+html:not([data-lt-theme=garden]) .grow .lt-media-toolbar button,
+html:not([data-lt-theme=garden]) .grow .lt-media-body>a{color:var(--lt-pearl)}
+
 /* 밤(A) 첫 여정: 첫 화면 중앙 버튼과 같은 진주색 주 버튼·어두운 보조 알약. 모양·색 모두 --lt-* 토큰만 쓴다.
    정원은 아래 정원 블록이 같은 속성을 덮으므로 이 블록의 영향을 받지 않는다. */
 html:not([data-lt-theme=garden]) .primary{min-height:44px;padding:10px 12px;border:1px solid var(--lt-primary);border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink);font-size:14px;font-weight:400;letter-spacing:.02em}
@@ -126,13 +149,20 @@ html[data-lt-theme=garden] h1 em,html[data-lt-theme=garden] .eyebrow,html[data-l
 html[data-lt-theme=garden] .error{color:var(--lt-rose-ink)}
 html[data-lt-theme=garden] .grow,html[data-lt-theme=garden] .restore,html[data-lt-theme=garden] .moment-card{border-color:var(--lt-gold-deep);box-shadow:var(--lt-garden-shadow)}
 html[data-lt-theme=garden] .seed,html[data-lt-theme=garden] .slot{border-color:var(--lt-line-paper)}
-html[data-lt-theme=garden] .primary{background:var(--lt-primary);color:var(--lt-primary-ink)}
+html[data-lt-theme=garden] .primary{min-height:44px;height:44px;padding:10px 12px;background:var(--lt-primary);color:var(--lt-primary-ink)}
 html[data-lt-theme=garden] .primary:hover{background:var(--lt-gold-deep);color:var(--lt-primary-ink)}
 html[data-lt-theme=garden] .field input[type=date]{color-scheme:light}
 </style>
 </head>
 <body>
 <main class="journey" id="journey">
+  <div class="restore" id="restore" hidden>
+    <p id="restore-question">작성 중이던 첫 여정이 있어요.</p>
+    <div class="restore-actions">
+      <button class="primary" type="button" id="restore-yes">이어서 쓰기</button>
+      <button class="ghost" type="button" id="restore-no">새로 시작</button>
+    </div>
+  </div>
   <header class="journey-head">
     <ol class="steps" id="steps" aria-label="첫 여정 단계">
       <li data-step="0"><b>00</b><span>트리 이름</span></li>
@@ -148,13 +178,6 @@ html[data-lt-theme=garden] .field input[type=date]{color-scheme:light}
       <p class="eyebrow" id="eyebrow">00 · 트리 이름</p>
       <h1 id="headline">어떤 러브트리를<br><em>처음 심어볼까요?</em></h1>
       <p class="lead" id="lead">좋아하는 대상을 적으면 그 이름으로 첫 트리가 시작돼요.</p>
-      <div class="restore" id="restore" hidden>
-        <p id="restore-question"></p>
-        <div class="row">
-          <button class="primary" type="button" id="restore-yes">이어서 쓰기</button>
-          <button class="ghost" type="button" id="restore-no">새로 시작</button>
-        </div>
-      </div>
       <form class="form" id="form" novalidate>
         <div class="pane" data-pane="0">
           <label class="field"><span>좋아하는 대상</span><small>트리 이름이 됩니다. 예: 그날의 무대, 우리가 좋아한 노래</small>
@@ -167,7 +190,7 @@ html[data-lt-theme=garden] .field input[type=date]{color-scheme:light}
           </label>
           <div class="media-host" id="url-preview"></div>
           <label class="field"><span>마음 한마디 · 선택</span><small>비워 두면 링크에서 제목을 만들어요.</small>
-            <textarea id="note" name="note" maxlength="500" rows="3" placeholder="지금 기억하고 싶은 마음부터 짧게 적어 보세요."></textarea>
+            <textarea id="note" name="note" maxlength="500" rows="2" placeholder="지금 기억하고 싶은 마음부터 짧게 적어 보세요."></textarea>
           </label>
         </div>
         <div class="pane" data-pane="2" hidden>
