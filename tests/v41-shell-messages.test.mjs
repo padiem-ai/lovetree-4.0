@@ -159,6 +159,30 @@ test('lt41-select는 화면이 보낸 순간으로 선택을 옮기고 주소를
   } finally { h.restore(); }
 });
 
+test('#1737 선택 알림은 가짜 DOM에 body가 없어도 안전하고 둘러보기 주소·열린 상태를 유지한다', () => {
+  const missing = messagesHarness();
+  try {
+    assert.equal(document.body, undefined);
+    missing.receive({type:'lt41-select',id:'m1'});
+    assert.equal(missing.calls.writes, 1, '둘러보기가 아니면 주소 기록을 유지');
+  } finally { missing.restore(); }
+  const hashOpen = messagesHarness();
+  try {
+    location.hash = '#explore/moments';
+    hashOpen.receive({type:'lt41-select',id:'m1'});
+    assert.equal(hashOpen.calls.links, 1, '선택 갱신은 허용');
+    assert.equal(hashOpen.calls.writes, 0, '둘러보기 주소를 선택 알림이 덮지 않음');
+    assert.equal(location.hash, '#explore/moments');
+  } finally { hashOpen.restore(); }
+  const classOpen = messagesHarness();
+  try {
+    document.body = {classList:{contains: name => name === 'community-screen'}};
+    classOpen.receive({type:'lt41-select',id:'m1'});
+    assert.equal(classOpen.calls.links, 1);
+    assert.equal(classOpen.calls.writes, 0, '둘러보기 대화상자가 열려 있으면 주소 불변');
+  } finally { classOpen.restore(); }
+});
+
 test('책의 두 순간 사이 한마디는 서버 편집 경로로 이어진 다음 순간에 저장한다', () => {
   const child = {id: 'm2', parentId: 'm1', title: '두 번째', note: '기억', emotion: '그리움', date: '2026-11-17', relation: '', url: '', links: []};
   const model = {trees: [{id: 'tree1', moments: [{id: 'm1', parentId: null}, child]}]};

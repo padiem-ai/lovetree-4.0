@@ -1209,3 +1209,63 @@ test('#1356 scope menu contract: login, back, keyboard, contrast and retry', { s
   }
  }finally{await browser.close();}
 });
+
+// #1365: Explore is a full shell screen rather than a floating framed stage.
+// Probe the two routes that previously retained stage padding, and late book messages.
+test('#1365 explore stage is flat from home and direct routes; late book selection preserves explore location', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const { MSG } = await import('../public/v41/frame-messages.mjs');
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
+      const h = await bootExploreTab(browser, { width, height, theme });
+      try {
+        const probe = () => h.page.evaluate(() => {
+          const css = getComputedStyle(document.getElementById('stage'));
+          return {
+            hash: location.hash, community: document.body.classList.contains('community-screen'),
+            flat: document.body.classList.contains('lt-frame-flat'),
+            padding: [css.paddingTop,css.paddingRight,css.paddingBottom,css.paddingLeft],
+            image: css.backgroundImage,
+            panelOpen: document.getElementById('community-panel').open
+          };
+        });
+        await h.page.evaluate(() => { location.hash = '#home'; });
+        await h.page.waitForFunction(() => !document.body.classList.contains('community-screen') && location.hash === '#home');
+        await openExploreTab(h.page, width);
+        const fromHome = await probe();
+        assert.equal(fromHome.hash, '#explore', 'first screen opens Explore at its own address');
+        assert.equal(fromHome.flat, true, 'Explore from home has no outer frame');
+        assert.deepEqual(fromHome.padding, ['0px','0px','0px','0px']);
+        assert.equal(fromHome.image, 'none');
+        await h.page.goto(new URL('/v41/?account=1#explore', h.page.url()).href, { waitUntil: 'domcontentloaded' });
+        await h.page.locator('#community-panel[open]').waitFor({timeout: 20000});
+        const direct = await probe();
+        assert.equal(direct.flat,true,'direct #explore has no outer frame');
+        assert.deepEqual(direct.padding,['0px','0px','0px','0px']);
+        assert.equal(direct.image,'none');
+        await h.page.evaluate(() => { location.hash = '#my/book'; });
+        await waitForShownScreen(h.page, { path: 'track59-sketchbook' }, 20000);
+        const target = await h.page.evaluate(() => window.LT41?.tree?.moments?.[1]?.id);
+        assert.ok(target, 'member book has a second valid moment');
+        await openExploreTab(h.page, width);
+        const oldBook = h.page.frames().find(f => /track59-sketchbook\.html/.test(f.url()));
+        assert.ok(oldBook, 'book frame is retained while Explore is open');
+        await oldBook.evaluate(({type,id}) => parent.postMessage({type,id}, location.origin), {type:MSG.selection,id:target});
+        await h.page.waitForTimeout(120);
+        assert.equal((await probe()).hash,'#explore', 'late selection must not replace Explore address');
+        assert.equal(await h.page.evaluate(() => window.LT41?.momentId),target,'selected moment still updates');
+        await h.page.evaluate(() => { location.hash = '#my/book'; });
+        await waitForShownScreen(h.page, { path: 'track59-sketchbook' }, 20000);
+        const next = await h.page.evaluate(() => window.LT41?.tree?.moments?.[0]?.id);
+        const currentBook = h.page.frames().find(f => /track59-sketchbook\.html/.test(f.url()));
+        await currentBook.evaluate(({type,id}) => parent.postMessage({type,id}, location.origin), {type:MSG.selection,id:next});
+        await h.page.waitForFunction(id => location.hash !== '#explore' && window.LT41?.momentId === id, next);
+        assert.equal((await probe()).community, false, 'after leaving Explore book selection writes the book address');
+      } finally {
+        await h.ctx.close();
+        await new Promise(ok => h.server.close(ok));
+      }
+    }
+  } finally { await browser.close(); }
+});
