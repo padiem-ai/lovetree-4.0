@@ -16,7 +16,7 @@ const PRODUCT='lovetree-test',principal=subjectId=>({productId:PRODUCT,subjectId
 const CLOCK='2026-11-01T00:00:00.000Z';
 const PHOTO='https://front.test/api/media/123e4567-e89b-42d3-a456-426614174000.jpg';
 function sampleTree(url=PHOTO){return createTree({subject:'윤슬',title:'첫 무대',note:'다시 보고 싶은 빛',emotion:'설렘',date:'2026-11-01',url},CLOCK);}
-async function setup({url=PHOTO,coverMode='',coverDesign='',mediaMetadata=null,admin=null,signupAtFor=null}={}){
+async function setup({url=PHOTO,coverMode='',coverDesign='',mediaMetadata=null,admin=null,signupAtFor=null,handleRepo=null}={}){
  const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
  let tree=sampleTree(url);
  if(mediaMetadata)tree={...tree,moments:tree.moments.map((moment,index)=>index===0?{...moment,mediaMetadata}:moment)};
@@ -27,7 +27,7 @@ async function setup({url=PHOTO,coverMode='',coverDesign='',mediaMetadata=null,a
  const communityRepo=createMemoryCommunityRepo({now:()=>CLOCK});communityRepo.seedShares([share]);
  const adminStub=admin||{roleFor:async value=>value.subjectId==='admin'?'admin':null};
  let id=0;
- const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:adminStub,makeId:()=>String(++id).padStart(24,'c'),now:()=>Date.UTC(2026,10,1),signupAtFor});
+ const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:adminStub,makeId:()=>String(++id).padStart(24,'c'),now:()=>Date.UTC(2026,10,1),signupAtFor,handleRepo});
  const authenticate=async request=>{const subjectId=request.headers?.account;if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
  return {tree,workspaceRepo,shareRepo,communityRepo,service,handle:createCommunityHandler({authenticate,service,productId:PRODUCT})};
 }
@@ -113,6 +113,24 @@ test('discovery exposes only the live projected share and supports search and em
  assert.equal(JSON.stringify(list.body).includes('alice'),false);assert.equal(list.body.items[0].stats.hearts,0);
  const empty=await call(handle,'GET','/api/community/shares',{query:'q=없는검색'});
  assert.deepEqual(empty.body.items,[]);
+});
+
+// 2026-11-30: 공개 목록과 공개 순간은 주인 공개 아이디 하나만 내보낸다(이메일·실명·내부 id 없음).
+test('공개 목록·순간은 owner.handle만 담고, 핸들이 없으면 owner를 넣지 않는다',async()=>{
+ const handleRepo={handlesFor:async({subjectIds})=>new Map(subjectIds.map(subjectId=>[subjectId,{handle:'gardener-4821'}]))};
+ const {handle}=await setup({url:'https://youtu.be/aqz-KE-bpKQ',mediaMetadata:{vertical:true,title:'세로 영상'},handleRepo});
+ const list=await call(handle,'GET','/api/community/shares');
+ assert.deepEqual(list.body.items[0].owner,{handle:'gardener-4821'});
+ assert.deepEqual(Object.keys(list.body.items[0].owner),['handle'],'owner는 handle 하나뿐');
+ const feed=await call(handle,'GET','/api/public/moments');
+ assert.equal(feed.body.items.length,1);
+ assert.deepEqual(feed.body.items[0].owner,{handle:'gardener-4821'});
+ assert.deepEqual(Object.keys(feed.body.items[0].owner),['handle']);
+ const body=JSON.stringify({list:list.body,feed:feed.body});
+ for(const secret of ['alice','@','example.test'])assert.equal(body.includes(secret),false,secret);
+ const bare=await setup({url:'https://youtu.be/aqz-KE-bpKQ',mediaMetadata:{vertical:true,title:'세로 영상'}});
+ const bareList=await call(bare.handle,'GET','/api/community/shares');
+ assert.equal('owner' in bareList.body.items[0],false,'핸들이 없으면 owner를 넣지 않는다');
 });
 
 test('browse cover sends an address only for moment mode — photo/design/basic stay url-less (#425 2번)',async()=>{

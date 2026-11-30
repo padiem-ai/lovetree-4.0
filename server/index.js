@@ -74,6 +74,9 @@ if (!LOVETREE_DATABASE_URL) throw new Error('LOVETREE_DATABASE_URL가 필요합�
 const noLegacySession = async () => { throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.'); };
 const maxBodyBytes = Number(LOVETREE_MAX_BODY_BYTES || 0) || undefined;
 const pool = await createPool(LOVETREE_DATABASE_URL);
+// 2026-11-30 공개 아이디(핸들) — 공유·커뮤니티 서비스가 공개 응답에 owner.handle 로 쓴다.
+const handleRepo = createHandleRepo(pool);
+const handleService = createHandleService({ repo: handleRepo, productId: LOVETREE_PRODUCT_ID });
 const repo = createWorkspaceRepo(pool);
 const rateLimitStore = createRateLimitRepo(pool, { productId: LOVETREE_PRODUCT_ID });
 const rateLimiter = createRateLimiter({ store: rateLimitStore });
@@ -115,6 +118,7 @@ const shareService = createShareService({
   pendingShowSync: shareShowPending,
   productId: LOVETREE_PRODUCT_ID,
   admin,
+  handleRepo,
   rateLimiter
 });
 const service = createWorkspaceService({
@@ -128,8 +132,6 @@ const authenticate = createSharedAccessAuth({ enabled: true, legacy: noLegacySes
 // 계정 탈퇴 (2026-11-03). 파일 저장소는 미디어 경로와 같은 인스턴스를 쓴다 — 삭제가 같은 폴더를 정리한다.
 const mediaStore = process.env.LOVETREE_MEDIA_DIR ? createPrivateMediaStore({ directory: process.env.LOVETREE_MEDIA_DIR }) : null;
 const accountRepo = createAccountRepo(pool);
-const handleRepo = createHandleRepo(pool);
-const handleService = createHandleService({ repo: handleRepo, productId: LOVETREE_PRODUCT_ID });
 const accountService = createAccountService({ repo: accountRepo, productId: LOVETREE_PRODUCT_ID, admin, mediaStore });
 const accountDeleteRpcRepo = createAccountDeleteRpcRepo(pool);
 const accountDeletionWorkflow = createSharedAccountDeletionWorkflow({
@@ -202,7 +204,7 @@ const communityHandler = createMyNewsHandler({
    service: createCommunityService({
     rateLimiter, communityRepo, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
     shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
-    productId: LOVETREE_PRODUCT_ID, admin,
+    productId: LOVETREE_PRODUCT_ID, admin, handleRepo,
     // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.
     signupAtFor: ({productId: p, subjectId: s}) => accountRepo.createdAtFor({productId: p, subjectId: s})
    }),
