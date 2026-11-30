@@ -424,7 +424,7 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
  const overlay=document.createElement('div');
  overlay.className='lt-lightbox'+(vertical?' lt-lightbox-vertical':'');
  overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label',details?'순간 크게 보기':'영상 크게 보기');
- overlay.innerHTML='<div class="lt-lightbox-stage"></div><button type="button" class="lt-lightbox-close" aria-label="크게 보기 닫기">×</button><p class="lt-lightbox-kicker" hidden></p><p class="lt-lightbox-title"></p><p class="lt-lightbox-meta" hidden></p>';
+ overlay.innerHTML='<div class="lt-lightbox-stage"></div><button type="button" class="lt-lightbox-close" aria-label="크게 보기 닫기 (Esc)" title="닫기 (Esc)">×</button><p class="lt-lightbox-kicker" hidden></p><p class="lt-lightbox-title"></p><p class="lt-lightbox-meta" hidden></p>';
  overlay.querySelector('.lt-lightbox-title').textContent=title||m.label||'';
  const kicker=overlay.querySelector('.lt-lightbox-kicker');kicker.hidden=!details;if(details)kicker.textContent='순간 크게 보기';
  const stage=overlay.querySelector('.lt-lightbox-stage'),meta=overlay.querySelector('.lt-lightbox-meta');
