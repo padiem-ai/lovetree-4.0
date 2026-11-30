@@ -13,10 +13,10 @@ const el=(tag,className,text)=>{const node=document.createElement(tag);if(classN
 
 const loginHref=()=>{try{return memberLoginUrl(readTheme(typeof globalThis!=='undefined'?globalThis.localStorage:null));}catch{return '';}}; 
 // 서버 응답 안내를 그대로 보여 주되, 빈 안내(네트워크 끊김 등)에는 기본 문구로 대신해 화면이 텅 비지 않게 한다.
-const serverMessage=(answer,fallback)=>(answer&&answer.message)||(answer&&answer.status===401?'로그인하면 사용할 수 있어요.':fallback);
+const serverMessage=(answer,fallback)=>answer?.code==='login_required'?'':(answer&&answer.message)||(answer&&answer.status===401?'로그인하면 사용할 수 있어요.':fallback);
 function authNotice(){const notice=el('p','community-auth-notice community-muted','댓글을 남기려면 로그인해 주세요. 입력은 이 화면에 남아 있어요. ');const login=el('a','community-link','새 창에서 로그인');login.href=loginHref();login.target='_blank';login.rel='noopener noreferrer';notice.append(login);return notice;}
 
-export function mountMomentList({section,host,api,shareId,when,countLabel,selectedMoments=null}){
+export function mountMomentList({section,host,api,shareId,when,countLabel,selectedMoments=null,requireLogin=null}){
  if(!section||!host||!api||typeof api.publicShare!=='function'||!shareId)return;
  const token={current:0};
  async function load(){
@@ -66,6 +66,9 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
    heart.setAttribute('aria-pressed',String(enabled)); // 낙관적 표시 — 서버가 막으면 되돌린다
    heart.querySelector('.community-moment-heart-glyph').textContent=enabled?'♥':'♡';
    const answer=await api.momentReact(shareId,moment.id,enabled);
+   if(answer.code==='login_required'){
+    heart.setAttribute('aria-pressed',prevPressed);heart.querySelector('.community-moment-heart-glyph').textContent=prevPressed==='true'?'♥':'♡';return;
+   }
    if(answer.ok&&Number.isFinite(answer.hearts)){state.hearts=Number(answer.hearts);state.aiHearts=Number.isFinite(answer.aiHearts)?Number(answer.aiHearts):0;state.hearted=!!answer.hearted;paintHeart();note.hidden=true;return;}
    heart.setAttribute('aria-pressed',prevPressed);heart.querySelector('.community-moment-heart-glyph').textContent=prevPressed==='true'?'♥':'♡';
    showNote(serverMessage(answer,'공감을 남기지 못했어요.'),answer.status===401);
@@ -89,7 +92,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
      remove.onclick=async()=>{
       remove.disabled=true;
       const answer=await api.removeComment(comment.id,{shareId,momentId:moment.id});
-      if(!answer.ok){remove.disabled=false;showNote(serverMessage(answer,'댓글을 지우지 못했어요.'),answer.status===401);return;}
+       if(!answer.ok){remove.disabled=false;if(answer.code!=='login_required')showNote(serverMessage(answer,'댓글을 지우지 못했어요.'),answer.status===401);return;}
       commentRows=commentRows.filter(row=>row.id!==comment.id);
       paintComments(commentRows);state.comments=commentRows.length;paintToggle(true);
      };
@@ -101,13 +104,14 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
   };
   const write=el('form','community-comment-form');const input=el('textarea','');const submit=el('button','community-mini','댓글 남기기');
   input.maxLength=1000;input.required=true;input.placeholder='이 순간에 남길 말을 적어 주세요.';submit.type='submit';
-  write.append(input,submit);
+  write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());
   box.append(commentHost,write); // 댓글 그릇과 쓰기 칸을 펼침 묶음 안에 붙인다 — 이 줄이 없으면 토글이 열려도 목록이 빈 채로 남는다
   write.onsubmit=async event=>{
    event.preventDefault();submit.disabled=true;
    const answer=await api.momentComment(shareId,moment.id,input.value);
    submit.disabled=false;
    if(!answer.ok){
+    if(answer.code==='login_required')return;
     note.textContent=serverMessage(answer,'댓글을 남기지 못했어요.');
     if(answer.status===401)note.append(authNotice());
     note.hidden=false;return;

@@ -13,7 +13,7 @@ export const publicStageCount=count=>{const n=Number(count);return Number.isFini
 export const stageCountLabel=(label,count)=>{const n=publicStageCount(count);return n===null?label:`${label} ${n}`;};
 export const stageVoteLabel=voted=>voted?STAGE_VOTE_DONE_LABEL:STAGE_VOTE_LABEL;
 // 담기가 막혔을 때 단추 아래에 내릴 한 줄. 가입 7일 안내는 화면에서 한 번만 쓴다(서버 문구도 같은 말).
-export const stageVoteNotice=answer=>answer?.code==='vote_too_new'?VOTE_TOO_NEW_NOTICE:(answer?.message||'무대를 담지 못했어요.');
+export const stageVoteNotice=answer=>answer?.code==='login_required'?'':answer?.code==='vote_too_new'?VOTE_TOO_NEW_NOTICE:(answer?.message||'무대를 담지 못했어요.');
 // 공유 책 화면은 주소(#share/<id>/<보기>)로 지금 공유 번호를 안다 — 셸을 고치지 않는다.
 export const stageShareId=hash=>{
  const matched=/^#?share\/([A-Za-z0-9_-]{20,64})(?:\/|$)/.exec(String(hash||''));

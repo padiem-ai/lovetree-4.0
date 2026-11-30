@@ -49,7 +49,7 @@ const embedSrc=(id,item={},{autoplay=true}={})=>{
 
 import {orderTreeMoments} from './community-moments-order.mjs';
 
-export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,api=null,when=null,historyLayers=null,isMember=()=>false,getShareContext=()=>'',onScopeChange=null,onPaint=null}){
+export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,api=null,when=null,historyLayers=null,isMember=()=>false,getShareContext=()=>'',onScopeChange=null,onPaint=null,requireLogin=null}){
  const stage=el('div','moments-stage');
  const card=el('div','moments-card');
  const media=el('div','moments-media');
@@ -124,9 +124,10 @@ let soundButton=null;
   const item=current();if(!item||!item.shareId||!item.id||!api||typeof api.momentReact!=='function')return setLiked(!liked);
   const enabled=!liked;
   setLiked(enabled); // 낙관적 표시 — 서버가 막으면 되돌린다
-  const answer=await api.momentReact(item.shareId,item.id,enabled);
-  if(answer.ok){applyStats(answer);return;}
-  setLiked(!enabled); // 막히면 되돌리고 서버 응답 안내를 그대로 보여 준다
+   const answer=await api.momentReact(item.shareId,item.id,enabled);
+   if(answer.ok){applyStats(answer);return;}
+   setLiked(!enabled); // 막히면 되돌리고 서버 응답 안내를 그대로 보여 준다
+   if(answer.code==='login_required')return;
   notify?.((answer&&answer.message)||(answer.status===401?'로그인하면 공감을 남길 수 있어요.':'공감을 남기지 못했어요.'));
   if(answer.status===401)memberLogin?.();
  }
@@ -194,7 +195,7 @@ let soundButton=null;
  function openAddDialog(item){
   pendingAdd=item;
   const trees=(globalThis.LT41?.trees||[]).filter(t=>t?.id&&t?.moments?.length);
-  if(!trees.length){notify?.('로그인한 뒤 내 트리에 담을 수 있어요.');memberLogin?.();return;}
+   if(!trees.length){if(requireLogin){requireLogin('new-tree');return;}notify?.('로그인한 뒤 내 트리에 담을 수 있어요.');memberLogin?.();return;}
   addList.replaceChildren(...trees.map(tree=>{
    const button=el('button','moments-add-option',tree.title||tree.subject||'트리');button.type='button';
    button.onclick=()=>{
@@ -202,7 +203,7 @@ let soundButton=null;
     const result=onAddToTree?.(pendingAdd,tree.id);
     if(result?.ok)notify?.('담았어요 · 트리 보기',{action:{label:'트리 보기',run:()=>onOpenShare?.({shareId:pendingAdd?.shareId,view:'book'})}});
     else notify?.(result?.reason==='login'?'로그인한 뒤 내 트리에 담을 수 있어요.':'담지 못했어요.');
-    if(result?.reason==='login')memberLogin?.();
+     if(result?.reason==='login'){if(requireLogin)requireLogin('new-tree');else memberLogin?.();}
    };
    return button;
   }));
@@ -218,8 +219,8 @@ let soundButton=null;
  const commentsList=el('div','moments-comments-list');
  const commentsForm=el('form','community-comment-form');const commentsInput=el('textarea','');const commentsSubmit=el('button','community-mini','댓글 남기기');
  commentsInput.maxLength=1000;commentsInput.required=true;commentsInput.placeholder='이 순간에 남길 말을 적어 주세요.';commentsSubmit.type='submit';
- commentsForm.append(commentsInput,commentsSubmit);
- commentsDialog.append(commentsTitle,commentsClose,commentsNotice,commentsList,commentsForm);
+  commentsForm.append(commentsInput,commentsSubmit);commentsInput.addEventListener('focus',()=>requireLogin?.());
+  commentsDialog.append(commentsTitle,commentsClose,commentsNotice,commentsList,commentsForm);
  panel.append(commentsDialog);
  const whenOf=(value)=>{try{return when?when(value):String(value||'').slice(0,10);}catch{return '';}};
  const paintCommentsRow=(comment)=>{
@@ -233,7 +234,7 @@ let soundButton=null;
     remove.disabled=true;
     const answer=await api.removeComment(comment.id,{shareId:target.shareId,momentId:target.id});
     if(current()!==target)return;
-    if(!answer.ok){remove.disabled=false;commentsNotice.textContent=answer.message||'댓글을 지우지 못했어요.';commentsNotice.hidden=false;return;}
+    if(!answer.ok){remove.disabled=false;if(answer.code==='login_required')return;commentsNotice.textContent=answer.message||'댓글을 지우지 못했어요.';commentsNotice.hidden=false;return;}
     commentsCache=commentsCache.filter(row=>row.id!==comment.id);paintCommentRows(commentsCache);
    };
    item.append(remove);
@@ -269,12 +270,13 @@ let soundButton=null;
   const item=current();
   const answer=item?await api.momentComment(item.shareId,item.id,commentsInput.value):{ok:false,status:0,message:''};
   commentsSubmit.disabled=false;
-  if(!answer.ok){
-   commentsNotice.textContent=(answer&&answer.message)||(answer&&answer.status===401?'로그인하면 댓글을 남길 수 있어요.':'댓글을 남기지 못했어요.');
-   commentsNotice.hidden=false;
-   if(answer.status===401)memberLogin?.();
-   return;
-  }
+   if(!answer.ok){
+    if(answer.code==='login_required')return;
+    commentsNotice.textContent=(answer&&answer.message)||(answer&&answer.status===401?'로그인하면 댓글을 남길 수 있어요.':'댓글을 남기지 못했어요.');
+    commentsNotice.hidden=false;
+    if(answer.status===401)memberLogin?.();
+    return;
+   }
   commentsInput.value='';commentsNotice.hidden=true;
   // 서버가 돌려 준 그 댓글을 그 자리에 더한다(POST 응답 {comment}) — 다시 읽어 오는 동안 목록이 깜빡이지 않게.
   if(answer.comment&&answer.comment.body!=null){commentsCache=[...commentsCache,answer.comment];paintCommentRows(commentsCache);}

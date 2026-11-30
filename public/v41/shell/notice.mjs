@@ -78,11 +78,15 @@ function paintToast(toast, text, action) {
   if (!action || typeof toast.replaceChildren !== 'function' || typeof toast.append !== 'function') { toast.textContent = text; return; }
   const span = document.createElement('span');
   span.textContent = text;
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'toast-action';
+  const btn = document.createElement(action.href ? 'a' : 'button');
+  if (action.href) {
+    btn.href = action.href;
+    if (action.next != null) btn.dataset.ltLoginNext = action.next;
+  } else btn.type = 'button';
+  btn.className = 'toast-action' + (action.className ? ' ' + action.className : '');
   btn.textContent = action.label;
-  btn.addEventListener('click', () => {
+  btn.addEventListener('click', event => {
+    if (action.href) event.preventDefault();
     action.run();
     if (btn.isConnected && toast.contains(btn)) { toast.replaceChildren(); toast.hidden = true; }
   });

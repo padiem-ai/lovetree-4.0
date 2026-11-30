@@ -74,8 +74,19 @@ test('#1349 가운데 순간 추가: 390·1440 × 밤·정원 × 로그인·방�
               await page.waitForFunction(()=>document.getElementById('write-panel')?.open===true,null,{timeout:4500});
               checkInput(await page.locator('#write-panel').evaluate(e=>e.open),true);
             }else{
-              await page.waitForURL(url=>url.pathname.includes('/auth/login'),{timeout:5000});
-              assert.ok((await page.url()).includes('/auth/login'),'방문자는 로그인 안내 화면으로 이동합니다.');
+              await page.waitForSelector('#toast .toast-action.lt-login-action',{timeout:5000});
+              const prompt=await page.evaluate(()=>{
+                const toast=document.getElementById('toast'),action=toast.querySelector('.toast-action');
+                return {text:toast.innerText||'',action:action.textContent,href:action.getAttribute('href'),
+                  next:action.dataset.ltLoginNext,height:Math.round(action.getBoundingClientRect().height),
+                  here:location.pathname+location.hash};
+              });
+              assert.match(prompt.text,/로그인하면 이 기능을 사용할 수 있어요\./,'첫 순간 추가도 같은 로그인 안내를 띄운다');
+              assert.equal(prompt.action,'로그인','안내에 로그인 단추가 있다');
+              assert.equal(decodeURIComponent(new URL(prompt.href,'http://127.0.0.1').searchParams.get('next')),prompt.next,'단추가 지금 주소를 next에 담는다');
+              assert.equal(prompt.next,prompt.here,'next는 보고 있던 주소다');
+              assert.ok(prompt.height>=44,`로그인 단추 44px 이상: ${prompt.height}`);
+              assert.doesNotMatch(page.url(),/\/auth\/login/,'안내를 거치지 않고 바로 이동하지 않는다');
             }
           }finally{await context.close();}
         });
