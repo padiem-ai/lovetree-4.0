@@ -672,25 +672,49 @@ window.LT56Model = (() => {
       });
       return { points, rows, cols, rowGap };
     };
-    const fits = (plan, r) => {
-      for (let i = 0; i < n; i++) {
-        for (let j = i + 1; j < n; j++) {
-          const a = plan.points[order[i]], b = plan.points[order[j]];
-          const ra = firstIds.has(order[i]) ? firstR : r + 2;
-          const rb = firstIds.has(order[j]) ? firstR : r + 2;
-          if (Math.hypot(b.x - a.x, b.y - a.y) + 0.001 < ra + rb + clearance) return false;
+    // 배치가 같으면 반지름을 바꿔도 점 사이 거리는 같다. 충돌 가능한 이웃 칸만 보고
+    // 일반 점끼리·시작 점과 일반 점·시작 점끼리의 최소 거리를 한 번씩 구한다.
+    const cellSize = Math.max(1, 2 * Math.max(firstR, maxR + 2) + clearance);
+    const nearestPairs = plan => {
+      const nearest = [Infinity, Infinity, Infinity];
+      const cells = new Map();
+      for (const id of order) {
+        const { x, y } = plan.points[id];
+        const first = Number(firstIds.has(id));
+        const col = Math.floor(x / cellSize), row = Math.floor(y / cellSize);
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) {
+            const neighbors = cells.get((col + dx) + ',' + (row + dy));
+            if (!neighbors) continue;
+            for (const point of neighbors) {
+              const kind = first + point.first;
+              nearest[kind] = Math.min(nearest[kind], Math.hypot(x - point.x, y - point.y));
+            }
+          }
         }
+        const key = col + ',' + row;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push({ x, y, first });
       }
-      return true;
+      return nearest;
+    };
+    const fits = (nearest, r) => {
+      const regularR = r + 2;
+      return nearest[0] + 0.001 >= regularR + regularR + clearance &&
+        nearest[1] + 0.001 >= firstR + regularR + clearance &&
+        nearest[2] + 0.001 >= firstR + firstR + clearance;
     };
     const bestFor = (area, rowLimit) => {
       let best = null;
       for (let rows = 1; rows <= Math.min(n, rowLimit); rows++) {
         const plan = planFor(rows, area);
+        const nearest = nearestPairs(plan);
         let dotR = maxR;
-        while (dotR > 2 && !fits(plan, dotR)) dotR -= 0.25;
-        if (!fits(plan, dotR)) continue;
-        if (!best || dotR > best.dotR || (dotR === best.dotR && rows < best.rows)) best = { ...plan, dotR };
+        while (dotR > 2 && !fits(nearest, dotR)) dotR -= 0.25;
+        if (!fits(nearest, dotR)) continue;
+        if (!best || dotR > best.dotR) best = { ...plan, dotR };
+        // 줄 수가 적은 것부터 보기 때문에 이 반지름보다 나은 후보는 없다.
+        if (dotR === maxR) break;
       }
       return best;
     };
