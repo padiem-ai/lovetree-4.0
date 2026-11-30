@@ -50,7 +50,19 @@ export function createSessionState(ctx){
     // #1026: 0.8초 안에 내용이 오지 않으면 무대에 불러오는 중을 띄운다(움직임 끄기 설정은 표시할 때 읽는다).
     shellStageLoading=createStageLoading({$:ctx.$,isMotionOff:()=>ctx.motionPaused});
 
-    shellCommunityScreen=createCommunityScreen({$:ctx.$,setHandled:hash=>{handledHash=hash;},flowNavigation:ctx.flowNavigation,stageLoading:shellStageLoading});
+    shellCommunityScreen=createCommunityScreen({
+      $:ctx.$,
+      setHandled:hash=>{handledHash=hash;},
+      flowNavigation:ctx.flowNavigation,
+      stageLoading:shellStageLoading,
+      // #1765: 둘러보기 화면은 감상 화면이 아니다 — 열릴 때 방문 상태를 끝낸다.
+      // share로 읽은 트리 데이터는 그대로 두어 둘러보기를 닫으면 뒤로 가기로 감상 화면에 돌아온다.
+      endVisit:()=>{
+        if(window.LT41?.visitReadOnly!==true)return;
+        setVisitMode(false);
+        window.LT41.visitReadOnly=false;
+      }
+    });
 
     // #583 '이 순간 열기': 주소(#my/network?tree=…&moment=…)로 지도를 특정 순간을 가운데 두고 열 요청이 오면
     // 여기에 한 번 적어 두고, 지도 프레임을 띄울 때(show) 소비해 프레임 주소에 ?open=<순간>을 붙인다.

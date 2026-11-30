@@ -45,6 +45,8 @@ export function createCommunityScreen(deps) {
     deps.stageLoading?.start('explore'); // #1026: 카드가 늦으면 불러오는 중을 먼저 띄운다
     openDialog(dialog, {modal:false}); // 비모달 — 뒤 덮개가 없어 상단 메뉴가 그대로 보인다
     paintPage(true);
+    // #1765: 둘러보기로 나오면 감상(방문) 상태를 끝낸다 — 안내 줄과 방문 전용 쓰기 차단을 남기지 않는다.
+    deps.endVisit?.();
     deps.flowNavigation?.();     // #1094: 서재 전용 보기 방식 토글을 둘러보기 화면에서 접는다
     // 주소도 다른 화면과 같은 방식 — 탭·메뉴로 열 때는 #explore 기록을 새로 쌓는다.
     // 주소(#explore·#explore/moments)로 열렸다면 이미 주소가 있으니 덮지 않는다.
