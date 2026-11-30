@@ -304,3 +304,40 @@ test('1001b 실행: 지도 순간 변경(고치기·연결·삭제) — 재적�
     await ctx.close();
   } finally { await browser.close(); server.close(); }
 });
+
+test('#1794 짧은 화면에서 지도 도구 줄이 노드 영역을 덮지 않는다', { skip: REQUIRE ? false : skip || ' LT_MAP_RELATIONS_REQUIRE=1 일 때 실행', timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await createServer(async (req, res) => {
+    const clean = decodeURIComponent((req.url || '/').split('?')[0]);
+    for (const file of [path.join(ROOT, clean), path.join(ROOT, clean, 'index.html')]) {
+      if (!file.startsWith(ROOT)) continue;
+      try { if ((await stat(file)).isFile()) { res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' }); createReadStream(file).pipe(res); return; } } catch {}
+    }
+    res.writeHead(404); res.end('not found');
+  });
+  await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[844, 390], [740, 360]]) for (const theme of ['night', 'garden']) {
+      const tag = `${width}x${height}/${theme}`;
+      const { ctx, page } = await openShellState(browser, origin, { kind: 'share', screen: 'map', width, height, theme });
+      try {
+        const m = await page.evaluate(() => {
+          const doc = document.querySelector('#view').contentDocument;
+          const ribbon = doc.querySelector('.mobile-ribbon');
+          const r = ribbon.getBoundingClientRect();
+          return {
+            frameH: doc.documentElement.clientHeight,
+            top: Math.round(r.top), bottom: Math.round(r.bottom),
+            buttons: [...ribbon.querySelectorAll('button')].filter(e => e.getClientRects().length).map(e => { const b = e.getBoundingClientRect(); return { w: Math.round(b.width), h: Math.round(b.height) }; })
+          };
+        });
+        assert.ok(m.bottom <= m.frameH * 0.5, `${tag}: 도구 줄이 노드 영역 위에 ${JSON.stringify(m)}`);
+        assert.ok(m.buttons.length >= 4, `${tag}: 도구 줄 단추가 보임 ${JSON.stringify(m)}`);
+        assert.ok(m.buttons.every(b => b.w >= 44 && b.h >= 44), `${tag}: 도구 줄 누름 영역 44px 이상 ${JSON.stringify(m)}`);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});

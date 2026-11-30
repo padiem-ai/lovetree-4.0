@@ -1758,7 +1758,8 @@
       ctx.stroke();
     }
     const macro = state.scale < 0.47;
-    if (!macro && n.kind === 'anchor') {
+    // #1794: 짧은 화면에서는 노드 이름표가 서로 겹치므로 접는다.
+    if (!macro && n.kind === 'anchor' && innerHeight > 400) {
       ctx.font = '600 9px Pretendard,sans-serif';
       ctx.fillStyle = paint('anchor-text');
       ctx.textAlign = 'left';
