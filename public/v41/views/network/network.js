@@ -566,6 +566,9 @@
     const left = box(document.querySelector('.left-rail')),
       right = box(document.querySelector('.progress-rail')),
       bottom = box(document.querySelector('.mobile-ribbon'));
+    // #1794 후속: 짧은 화면에서는 도구 줄을 위로 옮겼다. 아래 여백으로 빼면 그 값이 커져
+    // 맞춤 상자가 무너지고 노드가 머리줄 아래로 올라간다 — 위쪽 여백에 더하고 아래는 비운다.
+    const ribbonOnTop = !!bottom && bottom.top < vh * 0.5;
     const topbarBottom = box(document.querySelector('.topbar'))?.bottom;
     /* #951 ①: 위 단추 줄 아래 작은 글자('순간 N · 이어진 선 N')가 앉을 자리(4px 아래·높이 16px + 2px 숨 = 22px)를 늘 비워 둔다.
     잰 글자 높이에 기대지 않는다 — 글자가 늦게 채워지면 그때마다 판 위 여백이 달라져 같은 판이 다르게 그려졌다.
@@ -573,7 +576,7 @@
     const pickerTop = (topbarBottom || 102) + 22;
     document.documentElement.style.setProperty('--lt-picker-top', pickerTop.toFixed(0) + 'px');
     /* #951 ⑤: 좁은 화면에서 상세 시트가 아래 묶음 단추 줄을 덮지 않게 그 줄 높이를 재어 넘긴다. */
-    const sheetBase = bottom ? vh - bottom.top + 8 : 104;
+    const sheetBase = !ribbonOnTop && bottom ? vh - bottom.top + 8 : 104;
     document.documentElement.style.setProperty(
       '--lt-sheet-bottom',
       (sheetBase + toastSheetExtra).toFixed(0) + 'px'
@@ -581,7 +584,7 @@
     /* #951 ⑥: 넓은 화면 묶음 카드·토스트는 아래 단추 줄 위에 앉는다 — 줄 위 끝(화면 아래에서부터의 높이)을 넘긴다. */
     document.documentElement.style.setProperty(
       '--lt-bottom-cover',
-      (bottom ? vh - bottom.top : 118).toFixed(0) + 'px'
+      (!ribbonOnTop && bottom ? vh - bottom.top : 118).toFixed(0) + 'px'
     );
     /* #951 ⑤: 토스트가 보이는 동안 시트가 물러난 자리는 창 크기가 바뀌어도 유지한다. */ if (
       $('toast').classList.contains('show')
@@ -603,9 +606,10 @@
       : null;
     const tops = ['.topbar', '.hero p'].map(s => box(document.querySelector(s))).filter(Boolean);
     if (toolbar) tops.push(toolbar);
+    if (ribbonOnTop) tops.push(bottom);
     const topInset = Math.max(0, ...tops.map(r => r.bottom), picker ? pickerTop + picker.height + 4 : 0) +
       (state.mobile ? 30 : 0);
-    const bottomInset = bottom ? vh - bottom.top : 0;
+    const bottomInset = ribbonOnTop ? 0 : (bottom ? vh - bottom.top : 0);
     // #1249: 한 줄 도구로 줄어든 아래 여백을 보완해 지도 중심이 화면 아래로 쏠리지 않게 한다.
     // 짧은 화면에서도 실제 조작 줄과 겹치지 않는 범위에서만 배치 영역을 조정한다.
     const balance = state.mobile ? Math.min(topInset - vh * .16, vh - topInset - 152) : 0;
@@ -1758,7 +1762,8 @@
       ctx.stroke();
     }
     const macro = state.scale < 0.47;
-    if (!macro && n.kind === 'anchor') {
+    // #1794: 짧은 화면에서는 노드 이름표가 서로 겹치므로 접는다.
+    if (!macro && n.kind === 'anchor' && innerHeight > 400) {
       ctx.font = '600 9px Pretendard,sans-serif';
       ctx.fillStyle = paint('anchor-text');
       ctx.textAlign = 'left';
@@ -1892,7 +1897,7 @@
       push(
         n,
         n.first && state.view !== 'time'
-          ? `여기서 시작 · ${full ? t : LT56Model.shortTitle(t, max)}`
+          ? (innerHeight <= 400 ? (full ? t : LT56Model.shortTitle(t, max)) : `여기서 시작 · ${full ? t : LT56Model.shortTitle(t, max)}`)
           : full
             ? t
             : fitLabel(t),

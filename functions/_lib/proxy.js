@@ -44,6 +44,16 @@ const ADMIN_PERSONA_ITEM = /^\/api\/admin\/persona\/[A-Za-z0-9_-]{1,128}$/;
 // 운영센터 고객 정보(261116 대표 결정) — 고객 계정 하나의 자세히 판과 그 고객이 올린 사진(읽기만).
 const ADMIN_CUSTOMER_ITEM = /^\/api\/admin\/customers\/sub_[A-Za-z0-9_-]{1,128}$/;
 const ADMIN_CUSTOMER_MEDIA = /^\/api\/admin\/customers\/sub_[A-Za-z0-9_-]{1,128}\/media\/[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.(?:png|jpg|gif|webp|mp4|webm)$/;
+const NOTICE_RECEIPT = /^\/api\/notices\/[A-Za-z0-9_-]{1,128}\/(seen|dismiss|click)$/;
+const ADMIN_NOTICE_ITEM = /^\/api\/admin\/notices\/[A-Za-z0-9_-]{1,128}(\/(live|end|preview))?$/;
+function noticeMethods(path) {
+  if (NOTICE_RECEIPT.test(path)) return new Set(['POST']);
+  const item = path.match(ADMIN_NOTICE_ITEM);
+  if (!item) return null;
+  if (item[2] === '/preview') return new Set(['GET']);
+  if (item[2] === '/live' || item[2] === '/end') return new Set(['POST']);
+  return new Set(['PATCH']);
+}
 function communityMethods(path) {
   if(MOMENT_STAGE.test(path)||STAGE_DETAIL.test(path))return new Set(['GET']);
   const moment=path.match(MOMENT_COMMUNITY);
@@ -87,6 +97,9 @@ const ALLOWED = new Map([
   ['/api/admin/feedback', new Set(['GET'])],
   ['/api/admin/journals', new Set(['GET'])],
   ['/api/youtube/oembed', new Set(['GET'])],
+  ['/api/notices', new Set(['GET'])],
+  ['/api/notices/active', new Set(['GET'])],
+  ['/api/admin/notices', new Set(['GET', 'POST'])],
   ['/api/admin/session', new Set(['GET'])],
   ['/api/admin/roles', new Set(['GET'])],
   // 운영센터 '한눈에' 숫자(#671 후속) — 서버 경로는 있었지만 프록시 허용 목록에 없어 404였다. GET만 넘긴다.
@@ -235,6 +248,7 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
       || (ADMIN_PERSONA_ITEM.test(incoming.pathname) ? new Set(['GET','PUT']) : null)
       || (ADMIN_CUSTOMER_ITEM.test(incoming.pathname) ? new Set(['GET']) : null)
       || (ADMIN_CUSTOMER_MEDIA.test(incoming.pathname) ? new Set(['GET']) : null)
+      || noticeMethods(incoming.pathname)
       || communityMethods(incoming.pathname);
     if (!methods) return jsonError(404, 'not_proxied', '이 경로는 서버로 넘기지 않아요.');
     if (!methods.has(request.method)) return jsonError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');

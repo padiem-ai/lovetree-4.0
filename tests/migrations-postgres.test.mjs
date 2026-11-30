@@ -811,3 +811,71 @@ test('보임 동기화 표식 표 — 마이그레이션 재실행에도 같고,
     await pool.end();
   }
 });
+
+test('공지 표 — 재실행에 같고, 띠 종료 시각·영수증·감사 제약이 맞으며 되돌리기도 된다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 1 });
+  const productId = 'lt-notice-' + randomUUID().replaceAll('-', '').slice(0, 12);
+  try {
+    await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
+    const migration = await readFile(new URL('../server/db/migrations/notices-261130.sql', import.meta.url), 'utf8');
+    const rollback = await readFile(new URL('../server/db/rollbacks/notices-261130-rollback.sql', import.meta.url), 'utf8');
+    await pool.query(migration);
+    await pool.query(migration);
+    const columns = await pool.query(
+      `SELECT column_name FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'lovetree_notices' ORDER BY ordinal_position`
+    );
+    assert.deepEqual(columns.rows.map((row) => row.column_name), [
+      'id','product_id','kind','priority','title','body','link_label','link_path','audience','channels',
+      'pinned','dismissible','starts_at','ends_at','status','created_by','created_at','updated_at'
+    ]);
+    const unique = await pool.query(`SELECT 1 FROM pg_constraint
+       WHERE conrelid = 'lovetree_notices'::regclass AND contype = 'u'
+         AND pg_get_constraintdef(oid) ~ 'UNIQUE \\(product_id, id\\)'`);
+    assert.equal(unique.rows.length, 1, '영수증 외래 키가 참조할 유일 제약이 있다');
+    const insert = `INSERT INTO lovetree_notices (id, product_id, kind, priority, title, body, audience, channels, ends_at, created_by)
+      VALUES ($1, $2, 'guide', 'important', '공지', '안내 글', 'members', $3::jsonb, $4, $5)`;
+    await assert.rejects(
+      pool.query(insert, ['n-banner', productId, '["list","banner"]', null, 'a'.repeat(64)]),
+      /check|violates/i,
+      '띠 공지에는 종료 시각이 필요하다'
+    );
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO lovetree_notices (id, product_id, kind, priority, title, body, audience, channels, dismissible, created_by)
+         VALUES ('n-lock', $1, 'guide', 'important', '공지', '안내 글', 'members', '["list"]'::jsonb, false, $2)`,
+        [productId, 'a'.repeat(64)]
+      ),
+      /check|violates/i,
+      '중요 공지가 아니면 닫기를 막을 수 없다'
+    );
+    await pool.query(insert, ['n-live', productId, '["list"]', null, 'a'.repeat(64)]);
+    await pool.query(
+      `INSERT INTO lovetree_notice_receipts (product_id, notice_id, subject_id, seen_at)
+       VALUES ($1, 'n-live', 'reader', now())`,
+      [productId]
+    );
+    const receipt = await pool.query(
+      'SELECT seen_at FROM lovetree_notice_receipts WHERE product_id = $1 AND notice_id = $2 AND subject_id = $3',
+      [productId, 'n-live', 'reader']
+    );
+    assert.equal(receipt.rows.length, 1);
+    await pool.query(
+      `INSERT INTO lovetree_notice_audit (product_id, notice_id, action, actor_hash) VALUES ($1, 'n-live', 'create', $2)`,
+      [productId, 'a'.repeat(64)]
+    );
+    await pool.query('DELETE FROM lovetree_notices WHERE product_id = $1 AND id = $2', [productId, 'n-live']);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM lovetree_notice_receipts WHERE product_id = $1', [productId])).rows[0].n, 0, '공지를 지우면 영수증도 함께 지워진다');
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM lovetree_notice_audit WHERE product_id = $1', [productId])).rows[0].n, 1, '감사는 남는다');
+    await pool.query(rollback);
+    for (const table of ['lovetree_notices','lovetree_notice_receipts','lovetree_notice_audit']) {
+      assert.equal((await pool.query('SELECT to_regclass($1) AS t', ['public.' + table])).rows[0].t, null, table + '가 되돌려졌다');
+    }
+    await pool.query(migration);
+    assert.ok((await pool.query(`SELECT to_regclass('public.lovetree_notices') AS t`)).rows[0].t, '다시 적용하면 돌아온다');
+  } finally {
+    await pool.query('DELETE FROM lovetree_notice_audit WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});

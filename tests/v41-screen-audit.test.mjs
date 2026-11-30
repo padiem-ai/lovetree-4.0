@@ -4059,6 +4059,12 @@ test('#1694 실제 누름 영역 44×44 — 궤도·책·보드·지도·그래�
       printed.push({kind,width,theme,id:entry.id,visual:[entry.visual.w,entry.visual.h],hit:[w,h]});
     }
     assert.deepEqual(metric.collisions,[],kind+'/'+width+'/'+theme+': 이웃 단추 누름 영역 겹침 0');
+    // #1782: 지정 대상뿐 아니라 보이는 단추·링크 전체를 훑어 44px 미만을 찾는다.
+    // 장식용 점(계정 상태·새 소식 점)과 카드 안쪽 순서 단추는 예외다.
+    // 순서 단추는 누름을 넓히면 옆 꼬리표 칩을 덮어 카드 내용을 가린다(화면 공통 검사 #657).
+    const decor = (entry) => /account-avatar|has-updates-dot|updates-dot|orderBtn/.test(entry.id + ' ' + entry.cls);
+    const small = (metric.short || []).filter((entry) => !decor(entry));
+    assert.deepEqual(small, [], kind+'/'+width+'/'+theme+': 보이는 단추 중 44px 미만 '+small.map((e)=>e.id+' '+e.hit.w.toFixed(0)+'x'+e.hit.h.toFixed(0)).join(' | '));
   }
   assert.deepEqual(failures,[],'44px 미만 대상 '+failures.join(' | '));
   console.log('HIT_TARGETS_1694_PASS',JSON.stringify({screens:auditResults.length,buttons:printed.length,failures:0}));
@@ -4204,4 +4210,45 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); await new Promise(r=>server.close(r)); }
+});
+
+// #1782: 첫 화면은 기준이다 — 보이는 사각형·글자·색을 하나도 바꾸지 않는다.
+// 정원 38px 안내 단추는 누름 영역만 넓히고 보이는 크기는 그대로 둔다.
+test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·정원)', { skip: REQUIRE ? false : skip || 'LT_SCREEN_AUDIT_REQUIRE=1에서 실제 브라우저로 검사', timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const expected = {
+    '390x844': { toggle: [214,6,44,44], more: [330,6,44,44], login: [266,6,56,44], noticeView: [273.5,726,52.5,38], noticeClose: [332,726,38,38], news: [47,793,44,44], feedback: [99,793,59.5,44], hero1: [75,313.5,240,44], hero2: [75,375.5,240,44], hero3: [75,529.5,240,44] },
+    '844x390': { toggle: [696,9.5,44,44], more: null, login: [756,9.5,72,44], noticeView: [710.5,271,52.5,44], noticeClose: [769,271,44,44], news: [234.3,336,62.1,44], feedback: [306.3,336,87.4,44], hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
+    '1440x900': { toggle: [1288,10,44,44], more: null, login: [1352,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], feedback: [88.1,846,87.4,44], hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
+  };
+  try {
+    for (const [width, height] of [[390,844],[844,390],[1440,900]]) for (const theme of ['night','garden']) {
+      const tag = `${width}x${height}/${theme}`;
+      const { ctx, page } = await openShellState(browser, origin, { kind: 'guest', screen: 'home', width, height, theme });
+      try {
+        const got = await page.evaluate(() => {
+          const rect = e => { if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(v => Math.round(v * 10) / 10); };
+          const frame = document.getElementById('view'), sr = frame?.contentDocument?.querySelector('#orbit')?.shadowRoot;
+          const hero = sr ? [...sr.querySelectorAll('.home-action-group > button')] : [];
+          return {
+            toggle: rect(document.getElementById('theme-toggle')), more: rect(document.getElementById('mobile-more')),
+            login: rect(document.getElementById('account-entry')), noticeView: rect(document.getElementById('updates-view')),
+            noticeClose: rect(document.getElementById('updates-dismiss')), news: rect(document.getElementById('updates-link')),
+            feedback: rect(document.getElementById('feedback-link')), hero1: rect(hero[0]), hero2: rect(hero[1]), hero3: rect(hero[2])
+          };
+        });
+        const want = expected[`${width}x${height}`];
+        // CI의 CJK 글꼴은 소수 폭을 0.5px 다르게 반올림한다 — 1px 허용 오차로 고정값을 비교한다.
+        for (const key of Object.keys(want)) {
+          if (want[key] === null) { assert.equal(got[key], null, `${tag}: ${key} 없음`); continue; }
+          if (!got[key] || got[key].length !== want[key].length) assert.deepEqual(got[key], want[key], `${tag}: ${key} 보이는 사각형 고정`);
+          for (let i = 0; i < want[key].length; i++) assert.ok(Math.abs(got[key][i] - want[key][i]) <= 2, `${tag}: ${key} 보이는 사각형 고정 ${JSON.stringify(got[key])}`);
+        }
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
 });
