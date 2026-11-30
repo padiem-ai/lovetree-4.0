@@ -170,6 +170,8 @@ export function coverModeOf(tree) {
 export const MAX_MOMENTS = 300;
 export const MAX_TREES = 50;
 export const MAX_LINKS = 20;
+export const MAX_PATHS = 5;
+export const MAX_PATH_MOMENTS = MAX_MOMENTS; // #1815 측정 전에는 기존 순간 300개 보호 한도와 같다.
 // #327(① 데이터 규칙): 빠른 추가가 순간을 모아 두는 기본 트리. 트리 이름·대상 기본값이다.
 // src/domain.js(서버가 쓰는 같은 규칙)의 상수와 같은지 tests/v41-inbox-data.test.mjs가 확인한다.
 export const INBOX_SUBJECT = '모아둔 순간';
@@ -328,6 +330,88 @@ function optionalText(value, name, max) {
   if (typeof value !== 'string' || value.length > max) throw new Error(`${name}을(를) 1~${max}자로 적어 주세요.`);
   return value.trim();
 }
+
+// #1428: 길은 감정 연결과 분리된, 같은 트리 순간의 고정 감상 순서다.
+// 두 도메인 사본의 이 규칙은 같아야 한다. 나만 보기 여부는 공유 서버에서 따로 판단한다.
+const PATH_ID = /^[a-zA-Z0-9_-]{1,80}$/;
+const pathTime = value => typeof value === 'string' && value.length <= 40 && !Number.isNaN(Date.parse(value));
+export function normalizePath(value, momentIds) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || (typeof value.id !== 'string' || !PATH_ID.test(value.id))) throw new Error('길 식별자를 확인해 주세요.');
+  if (!pathTime(value.createdAt) || !pathTime(value.updatedAt)) throw new Error('길 시각을 확인해 주세요.');
+  if (!Array.isArray(value.momentIds) || value.momentIds.length > MAX_PATH_MOMENTS) throw new Error('길에 담을 순간 수를 확인해 주세요.');
+  const seen = new Set();
+  for (const id of value.momentIds) {
+    if (typeof id !== 'string' || !PATH_ID.test(id) || !momentIds.has(id) || seen.has(id))
+      throw new Error('같은 트리의 순간을 중복 없이 골라 주세요.');
+    seen.add(id);
+  }
+  const published = value.public === undefined ? false : value.public;
+  if (typeof published !== 'boolean') throw new Error('길 공개 상태를 확인해 주세요.');
+  return {
+    id: value.id,
+    title: optionalText(value.title, '길 제목', 100),
+    reflection: optionalText(value.reflection, '길 감상', 500),
+    momentIds: [...value.momentIds],
+    createdAt: value.createdAt,
+    updatedAt: value.updatedAt,
+    public: published
+  };
+}
+export function normalizePaths(value, moments) {
+  if (value === undefined) return undefined; // 이전 문서에는 새 필드를 심지 않는다.
+  if (!Array.isArray(value) || value.length > MAX_PATHS) throw new Error('한 트리에 길은 5개까지 담을 수 있어요.');
+  const ids = moments instanceof Set ? moments : new Set(moments.map(moment => moment.id));
+  const seen = new Set();
+  return value.map(path => {
+    const normalized = normalizePath(path, ids);
+    if (seen.has(normalized.id)) throw new Error('길 식별자가 중복돼요.');
+    seen.add(normalized.id);
+    return normalized;
+  });
+}
+export function createPath(tree, input = {}, clock = new Date().toISOString(), makeId = newId) {
+  const current = tree.paths || [];
+  if (current.length >= MAX_PATHS) throw new Error('한 트리에 길은 5개까지 담을 수 있어요.');
+  const path = normalizePath({
+    id: makeId(), title: input.title ?? '', reflection: input.reflection ?? '',
+    momentIds: input.momentIds ?? [], createdAt: clock, updatedAt: clock, public: input.public ?? false
+  }, new Set(tree.moments.map(moment => moment.id)));
+  if (current.some(item => item.id === path.id)) throw new Error('길 식별자가 중복돼요.');
+  return { ...tree, paths: [...current, path], updatedAt: clock };
+}
+export function reorderPath(tree, pathId, momentIds, clock = new Date().toISOString()) {
+  const path = tree.paths?.find(item => item.id === pathId);
+  if (!path) throw new Error('길을 찾을 수 없어요.');
+  const next = normalizePath({ ...path, momentIds, updatedAt: clock }, new Set(tree.moments.map(moment => moment.id)));
+  if (next.momentIds.length !== path.momentIds.length ||
+      next.momentIds.some(id => !path.momentIds.includes(id))) throw new Error('같은 순간들을 순서만 바꿔 주세요.');
+  if (next.momentIds.every((id, index) => id === path.momentIds[index])) return tree;
+  return { ...tree, paths: tree.paths.map(item => item.id === pathId ? next : item), updatedAt: clock };
+}
+export function removePathMoment(tree, pathId, momentId, clock = new Date().toISOString()) {
+  const path = tree.paths?.find(item => item.id === pathId);
+  if (!path) throw new Error('길을 찾을 수 없어요.');
+  if (!path.momentIds.includes(momentId)) return tree;
+  return {
+    ...tree, updatedAt: clock,
+    paths: tree.paths.map(item => item.id === pathId
+      ? { ...item, momentIds: item.momentIds.filter(id => id !== momentId), updatedAt: clock } : item)
+  };
+}
+// 순간 삭제·트리 간 이동 모두 길의 해당 칸만 거둔다. 빈 길과 길의 id·글·공개 여부는 남는다.
+export function prunePathsForRemovedMoments(tree, removedMomentIds, clock = new Date().toISOString()) {
+  if (!tree.paths?.length) return tree;
+  const removed = new Set(removedMomentIds);
+  let changed = false;
+  const paths = tree.paths.map(path => {
+    const momentIds = path.momentIds.filter(id => !removed.has(id));
+    if (momentIds.length === path.momentIds.length) return path;
+    changed = true;
+    return { ...path, momentIds, updatedAt: clock };
+  });
+  return changed ? { ...tree, paths } : tree;
+}
+
 // #1038: 세로 판정값(선택) — 없는 값은 '모름'으로 두고, 있으면 형식만 엄격히 지킨다.
 // src/domain.js와 같은 규칙이다(서버·화면 왕복에서 값이 지워지지 않게).
 function normalizeVerticalMedia(value) {
@@ -561,9 +645,9 @@ export function removeMoment(tree, id, clock = new Date().toISOString()) {
     const successor = remaining.find(m => m.parentId === id);
     if (!successor) throw new Error('순간 연결을 확인해 주세요.');
     parentId = successor.id;
-    return { ...tree, coverMomentId: tree.coverMomentId === id ? '' : tree.coverMomentId || '', updatedAt: clock, moments: remaining.map(m => m.id === successor.id ? { ...m, parentId: null, relation: '' } : m.parentId === id ? { ...m, parentId, relation: '' } : m) };
+    return prunePathsForRemovedMoments({ ...tree, coverMomentId: tree.coverMomentId === id ? '' : tree.coverMomentId || '', updatedAt: clock, moments: remaining.map(m => m.id === successor.id ? { ...m, parentId: null, relation: '' } : m.parentId === id ? { ...m, parentId, relation: '' } : m) }, new Set([id]), clock);
   }
-  return { ...tree, coverMomentId: tree.coverMomentId === id ? '' : tree.coverMomentId || '', updatedAt: clock, moments: remaining.map(m => m.parentId === id ? { ...m, parentId, relation: '' } : m) };
+  return prunePathsForRemovedMoments({ ...tree, coverMomentId: tree.coverMomentId === id ? '' : tree.coverMomentId || '', updatedAt: clock, moments: remaining.map(m => m.parentId === id ? { ...m, parentId, relation: '' } : m) }, new Set([id]), clock);
 }
 
 export function undoMomentDelete(tree, record, clock = new Date().toISOString()) {
@@ -666,7 +750,7 @@ export function moveMoment(state, fromTreeId, momentId, toTreeId, parentId, cloc
   if (!moments.length) {
     return { state: { version: 1, trees: state.trees.filter(tree => tree.id !== fromTreeId).map(tree => tree.id === toTreeId ? targetNext : tree), prefs: normalizePrefs(state.prefs) }, treeId: toTreeId, momentId };
   }
-  const fromNext = { ...from, coverMomentId: from.coverMomentId === momentId ? '' : from.coverMomentId || '', updatedAt: clock, moments };
+  const fromNext = prunePathsForRemovedMoments({ ...from, coverMomentId: from.coverMomentId === momentId ? '' : from.coverMomentId || '', updatedAt: clock, moments }, new Set([momentId]), clock);
   return { state: { version: 1, trees: state.trees.map(tree => tree.id === fromTreeId ? fromNext : tree.id === toTreeId ? targetNext : tree), prefs: normalizePrefs(state.prefs) }, treeId: toTreeId, momentId };
 }
 
@@ -691,7 +775,7 @@ export function treeFromMoments(state, fromTreeId, momentIds, options = {}, cloc
   const tree = { id: newId(), subject, title: `${subject}, 나의 순간들`, openView: DEFAULT_TREE_OPEN_VIEW, coverMomentId: '', coverDesign: '', inbox: false, createdAt: clock, updatedAt: clock, moments: [root, ...moving.slice(1).map(m => ({ ...m, parentId: root.id, relation: '', links: [] }))] };
   const moments = detachMoments(from, movedIds);
   if (!moments.length) return { state: { version: 1, trees: [...state.trees.filter(t => t.id !== fromTreeId), tree], prefs: normalizePrefs(state.prefs) }, treeId: tree.id };
-  const fromNext = { ...from, coverMomentId: movedIds.has(from.coverMomentId) ? '' : from.coverMomentId || '', updatedAt: clock, moments };
+  const fromNext = prunePathsForRemovedMoments({ ...from, coverMomentId: movedIds.has(from.coverMomentId) ? '' : from.coverMomentId || '', updatedAt: clock, moments }, movedIds, clock);
   return { state: { version: 1, trees: [...state.trees.map(t => t.id === fromTreeId ? fromNext : t), tree], prefs: normalizePrefs(state.prefs) }, treeId: tree.id };
 }
 
@@ -859,7 +943,7 @@ export function undoOrganize(state, record, clock = new Date().toISOString()) {
       trees = trees.map(t => {
         if (!record.toTreeIds.includes(t.id)) return t;
         const remaining = t.moments.filter(m => !moved.has(m.id));
-        return remaining.length && remaining.length !== t.moments.length ? { ...t, updatedAt: clock, moments: detachMoments(t, moved) } : t;
+        return remaining.length && remaining.length !== t.moments.length ? prunePathsForRemovedMoments({ ...t, updatedAt: clock, moments: detachMoments(t, moved) }, moved, clock) : t;
       });
       trees.splice(Math.min(Math.max(fromBefore.index, 0), trees.length), 0, structuredClone(fromBefore.tree));
     } else {
@@ -970,6 +1054,7 @@ export function validateState(value) {
     if (inbox) inboxSeen = true;
     const out = { id: tree.id, subject: requireText(tree.subject, '대상', 60), title: requireText(tree.title, '트리 제목', 100), openView: normalizeTreeOpenView(tree.openView), coverMomentId, coverDesign, inbox, createdAt: tree.createdAt, updatedAt: tree.updatedAt, moments };
     if (coverMode) out.coverMode = coverMode;
+    if (tree.paths !== undefined) out.paths = normalizePaths(tree.paths, new Set(moments.map(moment => moment.id)));
     return out;
   });
   return { version: 1, trees, prefs: normalizePrefs(value.prefs) };
@@ -986,7 +1071,7 @@ export function importTrees(current, incoming) {
   if (current.trees.length + safe.trees.length > MAX_TREES) throw new Error(`트리는 ${MAX_TREES}개까지 보관할 수 있어요.`);
   const copies = safe.trees.map(tree => {
     const ids = new Map(tree.moments.map(m => [m.id, newId()]));
-    return { ...tree, id: newId(), coverMomentId: tree.coverMomentId ? ids.get(tree.coverMomentId) : '', moments: tree.moments.map(m => ({ ...m, id: ids.get(m.id), parentId: m.parentId === null ? null : ids.get(m.parentId), links: linksOf(m).map(link => ids.get(link)).filter(Boolean) })) };
+    return { ...tree, id: newId(), ...(tree.paths ? { paths: tree.paths.map(path => ({ ...path, id: newId(), momentIds: path.momentIds.map(id => ids.get(id)) })) } : {}), coverMomentId: tree.coverMomentId ? ids.get(tree.coverMomentId) : '', moments: tree.moments.map(m => ({ ...m, id: ids.get(m.id), parentId: m.parentId === null ? null : ids.get(m.parentId), links: linksOf(m).map(link => ids.get(link)).filter(Boolean) })) };
   });
   return { version: 1, trees: [...current.trees, ...copies], prefs: normalizePrefs(current.prefs) };
 }
