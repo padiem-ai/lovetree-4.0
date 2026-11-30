@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
+import { createTree, addMoment } from '../public/v41/domain.mjs';
 
 const REQUIRE = process.env.LT_HOME_CARD_1077_REQUIRE === '1';
 let chromium, skip = false;
@@ -122,5 +123,113 @@ test('#1077 390 로그아웃 첫 화면의 떠다니는 카드는 바닥 링크�
         assert.equal(total, 0, `${theme}: 3초×0.5초 간격 보이는 카드×바닥 자리 교차 ${total}쌍`);
       } finally { await ctx.close(); }
     }
+  } finally { await browser.close(); server.close(); }
+});
+// #1826: 짧은 화면(844×390·740×360)에서 새 소식 카드가 가운데 기록 카드를 가리던 문제.
+// 궤도 기록은 캔버스에 그려져 DOM으로는 재지 못하므로, 카드를 숨기고 카드 자리를 찍어
+// 그 칸의 최빈 배경색과 크게 다른 픽셀 수를 센다(= 카드 아래 가려진 내용 px). 0이어야 한다.
+const CARD_SIZES = [[390, 844], [844, 390], [740, 360], [1440, 900]];
+const CARD_THEMES = ['night', 'garden'];
+function cardFixtureTree() {
+  const at = (i) => `2026-11-${String(i + 1).padStart(2, '0')}T00:00:00.000Z`;
+  const input = (i) => ({ subject: '시험', title: `시험 순간 ${i + 1}`, date: `2026-11-${String(i + 1).padStart(2, '0')}`, emotion: '설렘', note: '화면 확인용 가짜 기록', url: '' });
+  let tree = createTree(input(0), at(0));
+  for (let i = 1; i < 3; i++) tree = addMoment(tree, input(i), tree.moments[0].id, at(i));
+  return tree;
+}
+const COUNT_FN = async (b64) => {
+  const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+  const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+  const g = cv.getContext('2d'); g.drawImage(img, 0, 0);
+  const d = g.getImageData(0, 0, cv.width, cv.height).data;
+  const q = new Map();
+  for (let i = 0; i < d.length; i += 4) { const k = (d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4); q.set(k, (q.get(k) || 0) + 1); }
+  const mode = [...q.entries()].sort((a, b) => b[1] - a[1])[0][0].split(',').map(v => (+v << 4) + 8);
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) if (Math.max(Math.abs(d[i] - mode[0]), Math.abs(d[i + 1] - mode[1]), Math.abs(d[i + 2] - mode[2])) > 40) n++;
+  return n;
+};
+async function stubApi(ctx) {
+  await ctx.route('**/api/**', (r) => {
+    const body = new URL(r.request().url()).pathname === '/api/workspace'
+      ? { revision: 1, state: { version: 1, trees: [cardFixtureTree()], prefs: { displayName: '시험 계정' } }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: '2026-11-20T00:00:00.000Z' }
+      : { ok: true, items: [] };
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+}
+async function coveredPx(page, ctx) {
+  const rect = await page.evaluate(() => { const c = document.getElementById('updates-card').getBoundingClientRect(); return { x: Math.floor(c.left), y: Math.floor(c.top), w: Math.ceil(c.width), h: Math.ceil(c.height), top: c.top, bottom: c.bottom, left: c.left, right: c.right }; });
+  await page.evaluate(() => { document.getElementById('updates-card').style.visibility = 'hidden'; });
+  await page.waitForTimeout(150);
+  const buf = await page.screenshot({ clip: { x: rect.x, y: rect.y, width: rect.w, height: rect.h } });
+  await page.evaluate(() => { document.getElementById('updates-card').style.visibility = ''; });
+  const hp = await ctx.newPage();
+  try {
+    await hp.goto('about:blank');
+    return { rect, px: await hp.evaluate(COUNT_FN, buf.toString('base64')) };
+  } finally { await hp.close(); }
+}
+
+test('#1826 새 소식 카드는 네 크기·두 테마의 첫 화면에서 기록 위에 겹치지 않는다', { skip: skip || undefined, timeout: 400000 }, async (t) => {
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const theme of CARD_THEMES) for (const [w, h] of CARD_SIZES) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+      try {
+        await ctx.addInitScript((th) => { try { localStorage.clear(); localStorage.setItem('lt41.theme', th); } catch {} }, theme);
+        await ctx.route('**://i.ytimg.com/**', THUMB);
+      await stubApi(ctx);
+        const page = await ctx.newPage();
+        await page.goto(`${base}/v41/?account=1#home`, { waitUntil: 'load' });
+        await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+        await page.waitForFunction(() => { const c = document.getElementById('updates-card'); return c && !c.hidden && c.getBoundingClientRect().width > 0; }, null, { timeout: 15000 });
+        await page.waitForTimeout(1500);
+        const { rect, px } = await coveredPx(page, ctx);
+        const label = `${theme} ${w}×${h}`;
+        assert.ok(rect.left >= 0 && rect.top >= 0 && rect.right <= w && rect.bottom <= h, `${label}: 카드가 화면 밖으로 나가지 않는다 (${JSON.stringify(rect)})`);
+        assert.equal(px, 0, `${label}: 카드 아래 가려진 기록 ${px}px`);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); server.close(); }
+});
+
+test('#1826 새 소식 카드의 닫기(×)·보기 단추는 키보드로 누르고, 닫은 뒤 같은 날 다시 뜨지 않는다', { skip: skip || undefined, timeout: 300000 }, async (t) => {
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    try {
+      await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('seeded')) { localStorage.clear(); sessionStorage.setItem('seeded', '1'); } } catch {} });
+      await ctx.route('**://i.ytimg.com/**', THUMB);
+      await stubApi(ctx);
+      const page = await ctx.newPage();
+      await page.goto(`${base}/v41/?account=1#home`, { waitUntil: 'load' });
+      await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+      await page.waitForFunction(() => { const c = document.getElementById('updates-card'); return c && !c.hidden; }, null, { timeout: 15000 });
+      const dismiss = page.locator('#updates-dismiss');
+      const view = page.locator('#updates-view');
+      assert.equal(await dismiss.getAttribute('aria-label'), '새 소식 알림 닫기', '× 단추에 읽기 이름');
+      const dBox = await dismiss.boundingBox();
+      assert.ok(dBox.width >= 44 && dBox.height >= 44, `× 누름 영역 44×44 이상 (${dBox.width}×${dBox.height})`);
+      assert.ok(parseFloat(await view.evaluate(el => getComputedStyle(el).fontSize)) >= 12, '보기 글자 12px 이상');
+      // 보기: 키보드 Enter로 눌리면 click 이 한 번 일어난다.
+      await page.evaluate(() => { window.__viewClicks = 0; document.getElementById('updates-view').addEventListener('click', () => { window.__viewClicks++; }); });
+      await view.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(300);
+      assert.equal(await page.evaluate(() => window.__viewClicks), 1, '보기 단추는 Enter로 눌린다');
+      // ×: 키보드 Enter로 닫힌다.
+      await dismiss.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.getElementById('updates-card').hidden === true, null, { timeout: 5000 });
+      // 같은 날 다시 열어도 다시 뜨지 않는다.
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+      await page.waitForTimeout(1500);
+      assert.equal(await page.evaluate(() => document.getElementById('updates-card').hidden), true, '닫은 뒤 같은 날 다시 뜨지 않는다');
+    } finally { await ctx.close(); }
   } finally { await browser.close(); server.close(); }
 });
