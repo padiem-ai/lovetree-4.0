@@ -387,3 +387,13 @@ html[data-v41-screen=board] .boardModeSwitch .modeSwitchBtn::after{content:"";po
 /* 같은 머리줄의 작은 일반 단추도 간격과 표시 크기를 유지한다. */
 html[data-v41-screen=board] :is(#boardBgBtn,#fitBtn,#undoBtn){position:relative}
 html[data-v41-screen=board] :is(#boardBgBtn,#fitBtn,#undoBtn)::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
+
+/* #1799: 공개 보드 영상 대체 카드에만 최소 12px와 실제 카드 위 충분한 대비를 준다. */
+html[data-v41-screen=board] .card .lt-fallback-head,
+html[data-v41-screen=board] .card .lt-fallback-emotion,
+html[data-v41-screen=board] .card .lt-fallback-date,
+html[data-v41-screen=board] .card .lt-fallback-notice{font-size:12px}
+html[data-v41-screen=board] .card .lt-fallback-date,
+html[data-v41-screen=board] .card .lt-fallback-notice{color:var(--lt-pearl)}
+html[data-v41-screen=board][data-lt-theme=garden] .card .lt-fallback-date,
+html[data-v41-screen=board][data-lt-theme=garden] .card .lt-fallback-notice{color:var(--lt-ink)}
