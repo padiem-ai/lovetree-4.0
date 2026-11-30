@@ -169,7 +169,11 @@ export function createMessages(deps) {
       // #1333: 트리 보기에서 고른 순간은 현재 순간으로만 반영하고 방문 기록은 늘리지 않는다.
       // 서재로 돌아올 때 기존 순간의 선택 알림이 늦게 와도 뒤로 가기 이력을 다시 쌓지 않는다.
       if (getCurrent() === 'track32-bookshelf.html' && data.type === MSG.selection && window.LT41.momentId === data.id) return;
-      window.LT41.momentId = data.id; links(); writeLocation(data.noHistory || data.boardState?.noHistory ? 'replace' : 'push', data.boardState);
+      window.LT41.momentId = data.id; links();
+      // #1365: an in-flight book selection can arrive after Explore opens. Keep the selection, never replace #explore.
+      const exploreHash = location.hash === '#explore' || location.hash.startsWith('#explore/');
+      const exploreOpen = exploreHash || document.body?.classList?.contains?.('community-screen') === true;
+      if (!exploreOpen) writeLocation(data.noHistory || data.boardState?.noHistory ? 'replace' : 'push', data.boardState);
     }
     if (data?.type === MSG.boardDetail) { writeLocation('replace'); return; }
     // 상세 창이 실제 열린 뒤 셸 주소에도 detail=1을 기록한다. 초기 선택 알림은 창 열기보다 먼저 올 수 있다.
@@ -314,7 +318,7 @@ export function createMessages(deps) {
     if (data?.type === MSG.example && exampleTree?.moments?.some(m => m.id === data.momentId) && ['track59-sketchbook.html', 'track58-pinboard.html'].includes(data.view)) {
       sample({treeId: exampleTree.id, momentId: data.momentId}, data.view);
     }
-    if (data?.type === MSG.choose) { links(); writeLocation(); }
+    if (data?.type === MSG.choose) { links(); if (!document.body.classList.contains('community-screen')) writeLocation(); }
   });
 
   function sharePayload() {

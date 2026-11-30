@@ -9,6 +9,7 @@ import { FRAME_LOAD_COUNTER, FRAME_RELOAD_LIMIT, HOME_CARD_STATE, RELOAD_SCREENS
 import { PREVIEW_SKIP_DETAIL, isPreviewTarget, previewSkippedConsoleErrors } from './preview-target.mjs';
 import { judgeFlatFrame, measureFlatFrameInPage } from './flat-frame.mjs';
 import { COMMUNITY_CARD_SELECTOR, waitForCommunityCards } from './community-read.mjs';
+import { COMMUNITY_PREVIEW_CARD, COMMUNITY_PREVIEW_SELECTOR, REACTION_KINDS, REACTION_LABELS, closeCommunityPreview, reactionLabelOk, revealReactionChipsInPage, waitForPreviewReactions } from './community-preview.mjs';
 import { SESSION_PROBE_PATHS, judgeSessionProbe } from './session-probe.mjs';
 
 // #1254: 대상 주소가 *.pages.dev 미리보기 별칭이면 저장 API에 기대는 확인을 하지 않는다.
@@ -61,8 +62,6 @@ function expectedPickerLabel({ owned, treeTitle = '', pendingDraft = false } = {
   if (!owned) return pendingDraft ? '저장 안 된 기록' : '트리 고르기';
   return treeTitle ? `트리: ${treeTitle}` : '트리 고르기';
 }
-const REACTION_KINDS = ['heart', 'like', 'love', 'laugh', 'wow', 'sad', 'angry'];
-const REACTION_LABELS = { heart: '공감', like: '좋아요', love: '사랑', laugh: '웃음', wow: '대단', sad: '슬픔', angry: '화남' };
 const OEMBED_KEYS = new Set(['title', 'authorName', 'thumbnailUrl', 'providerName', 'videoId', 'cached']);
 
 const USAGE = `lovetree-postdeploy ${TOOL_VERSION}
@@ -583,6 +582,35 @@ async function readCommunity(page) {
   }, COMMUNITY_CARD_SELECTOR);
 }
 
+// 카드 하나를 열어(읽기만) 미리보기의 반응 7종을 세고, 끝나면 미리보기를 닫는다.
+// 반응·댓글·즐겨찾기 단추는 누르지 않는다 — 운영 DB에 남는 쓰기다.
+async function readPreviewReactions(page, opts) {
+  const clicked = await clickSmart(page, COMMUNITY_PREVIEW_CARD);
+  if (!clicked) return { opened: false, reason: '카드를 누르지 못함' };
+  const opened = await page.waitForFunction((selector) => {
+    const preview = document.querySelector(selector);
+    return !!(preview && preview.open === true);
+  }, COMMUNITY_PREVIEW_SELECTOR, { timeout: opts.timeout }).then(() => true).catch(() => false);
+  if (!opened) {
+    await closeCommunityPreview(page).catch(() => {});
+    return { opened: false, reason: `${opts.timeout}ms 안에 미리보기가 열리지 않음` };
+  }
+  // 길게 누르기·오른쪽 누름이 부르는 펼침 경로만 부른다(반응을 고르지 않는다).
+  const revealed = await page.evaluate(revealReactionChipsInPage).catch(() => false);
+  const waited = await waitForPreviewReactions(page, { timeout: opts.timeout });
+  const closed = await closeCommunityPreview(page);
+  return {
+    opened: true,
+    revealed,
+    settled: waited.settled,
+    timedOut: waited.timedOut,
+    waitedMs: waited.waitedMs,
+    state: waited.state,
+    closed: closed.closed,
+    closeHow: closed.how
+  };
+}
+
 async function checkCommunity(page, opts) {
   // 공유 목록·집계는 저장 API를 읽는다 — 미리보기에서는 시작도 하지 않는다(#1254).
   if (previewTarget) {
@@ -612,20 +640,34 @@ async function checkCommunity(page, opts) {
   }
   record('community-open', 'community', 'pass', `카드 ${data.cards.length}개(대기 ${waited.waitedMs}ms), feedback="${data.feedback}"`);
 
-  const badCards = data.cards.filter((card) => {
-    const kinds = card.reactions.map((r) => r.kind).sort();
-    const expected = [...REACTION_KINDS].sort();
-    return card.reactions.length !== REACTION_KINDS.length || kinds.join(',') !== expected.join(',');
-  });
-  record('reaction-buttons-7', 'community', badCards.length ? 'fail' : 'pass',
-    badCards.length
-      ? `반응 7종이 아닌 카드 ${badCards.length}개: ${badCards.map((c) => `"${c.title}"(${c.reactions.length})`).join(', ')}`
-      : `모든 카드에 반응 7종(${REACTION_KINDS.join('/')}) 노출`,
-    { kinds: REACTION_KINDS, labels: REACTION_LABELS });
+  // #657 이후 반응은 카드가 아니라 카드를 연 미리보기에 있다 — 카드 하나를 열어 7종을 세고 닫는다.
+  const preview = await readPreviewReactions(page, opts);
+  const previewKinds = preview.opened ? preview.state.kinds : [];
+  const kindsOk = previewKinds.length === REACTION_KINDS.length
+    && [...previewKinds].sort().join(',') === [...REACTION_KINDS].sort().join(',');
+  record('reaction-buttons-7', 'community', kindsOk ? 'pass' : 'fail',
+    !preview.opened
+      ? `카드 미리보기를 열지 못해 반응 7종을 확인하지 못함 — ${preview.reason}`
+      : kindsOk
+        ? `카드를 연 미리보기에서 반응 7종(${REACTION_KINDS.join('/')}) 노출(대기 ${preview.waitedMs}ms)`
+        : `미리보기 반응이 7종이 아님 — ${previewKinds.length}종: ${previewKinds.join('/') || '없음'}${preview.timedOut ? `, ${opts.timeout}ms 안에 칩이 펼쳐지지 않음` : ''}`,
+    { kinds: REACTION_KINDS, labels: REACTION_LABELS, chips: preview.opened ? preview.state.chips : [] });
 
-  const noCount = data.cards.filter((card) => card.reactions.some((r) => !/\d/.test(r.label)));
-  record('reaction-counts', 'community', noCount.length ? 'fail' : 'pass',
-    noCount.length ? `반응 수 숫자가 없는 카드 ${noCount.length}개` : '반응 버튼마다 숫자 카운트 표시됨');
+  if (preview.opened) {
+    record('community-preview-close', 'community', preview.closed ? 'pass' : 'fail',
+      preview.closed
+        ? `미리보기를 닫아 다음 검사에 영향이 없게 함(${preview.closeHow})`
+        : '미리보기를 닫지 못함 — 다음 검사가 미리보기에 가려질 수 있음');
+  }
+
+  // 수 표기 규칙(#824 결정 7)은 그대로다 — 3 미만은 라벨만, 3 이상은 `라벨 N`.
+  const badCounts = kindsOk ? preview.state.chips.filter((chip) => !reactionLabelOk(chip.label)) : null;
+  record('reaction-counts', 'community', badCounts && !badCounts.length ? 'pass' : 'fail',
+    badCounts === null
+      ? '반응 7종을 확인하지 못해 수 표기를 확인할 수 없음'
+      : badCounts.length
+        ? `반응 수 표기가 규칙과 다른 칩 ${badCounts.length}개: ${badCounts.map((chip) => `${chip.kind}="${chip.label}"`).join(', ')}`
+        : `미리보기 반응 칩 ${preview.state.chips.length}개의 수 표기 확인(3 미만은 라벨만, 3 이상은 숫자)`);
 
   const aggregatesPresent = data.cards.filter((c) => c.hasCommentCount || c.hasLastActivity).length;
   const previewHasAggregate = !!data.previewMeta;
