@@ -401,3 +401,17 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .detailPlayer{back
 @media (min-width:641px) and (max-width:1000px) and (orientation:landscape){
  html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#netBgBtn,#mapPlayBtn)::after{inset:-4px 0}
 }
+
+/* #1794: 세로가 짧은 화면에서는 아래쪽 도구 줄이 지도 노드를 덮는다.
+   범례를 접고 도구 줄을 상단 한 줄로 옮겨 노드 영역을 비운다(누름 영역은 44px 유지). */
+@media (max-height:480px){
+ html[data-v41-screen=network] body:not(:has(#detail.open)) .mobile-ribbon{top:58px;bottom:auto;left:14px;right:auto;width:max-content;max-width:calc(100% - 28px);padding:4px 6px}
+ html[data-v41-screen=network] body:not(:has(#detail.open)) .mobile-ribbon button{height:44px;min-height:44px;min-width:44px;font-size:13px}
+ html[data-v41-screen=network] .mobile-ribbon .ribbon-more{display:none}
+}
+
+/* #1794 후속: 짧은 화면의 안내 두 줄은 도구 줄·노드를 덮는다 — 접는다. */
+@media (max-height:480px){
+ html[data-v41-screen=network] body:not(:has(#detail.open)) .hero p,
+ html[data-v41-screen=network] body:not(:has(#detail.open)) .hero .eyebrow{display:none}
+}
