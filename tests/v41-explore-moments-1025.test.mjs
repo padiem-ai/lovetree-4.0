@@ -275,6 +275,7 @@ test('#1075 밝은 영상에서도 여섯 조작 단추와 PC 위아래 이동�
     assert.equal(n.overlap,width<=780,'유튜브 플레이어 앞 단추 0: '+n.label);
     assert.equal(n.opacity,'1','단추 흐림 0: '+n.label);
    }
+   await h.page.evaluate(()=>localStorage.setItem('lt41.headerAuthHint.v1','in'));
    const heart=panel.locator('.moments-rail-button.is-heart');
    assert.equal(await heart.getAttribute('aria-pressed'),'false','처음 공감 미선택');
    await heart.click();
@@ -310,6 +311,7 @@ test('#1098 2단계 — 쇼츠의 그 순간 ♡·댓글 수와 순간 단위 �
     assert.equal(rail[1].pressed, 'false', '아직 안 누른 상태');
     assert.equal(rail[2].count, '', '댓글 0·3 미만은 숫자를 남기지 않는다(#824 결정 7 규칙)');
     // ② ♡ 누르기 — 순간 반응 API(PUT)로, 누른 뒤 수가 10·채운 하트·눌림 표시.
+    await h.page.evaluate(()=>localStorage.setItem('lt41.headerAuthHint.v1','in'));
     const heart = panel.locator('.moments-rail-button.is-heart');
     await heart.click();
     await panel.locator('.moments-rail-count').first().waitFor({ state: 'visible', timeout: 5000 });

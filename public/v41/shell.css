@@ -1016,6 +1016,8 @@ html[data-lt-theme=garden] .myposts-status[data-status=reviewing]{color:var(--lt
    색은 토스트 글자(정원 이슈 644 규칙 포함)를 따라 밤·정원에서 모두 읽힌다. 누르면 토스트 내용이 결과 안내로 바뀐다. */
 .toast-action{flex-shrink:0;margin-left:10px;padding:5px 12px;border:1px solid rgba(255,230,166,.45);border-radius:999px;background:rgba(255,230,166,.1);color:inherit;font-size:13px;letter-spacing:.02em}
 .toast-action:hover{background:rgba(255,230,166,.18)}
+.toast-action.lt-login-action{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+.lt-login-prompt{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;margin:0 0 12px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);color:var(--lt-pearl);font-size:13px;line-height:1.5}
 /* 261117 대표 결정: 위 메뉴의 테마 단추(☾/☀)가 390 헤더에 들어서면 간격을 4px로 줄여 넘치지 않게 한다(단추 44px은 유지). */
 /* #987: 트리 이름만 줄이고 테마·계정·더보기 단추의 자리를 확보한다. */
 @media(max-width:650px){

@@ -999,6 +999,7 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
     // #903: 가입 7일 미만이 담기를 누르면 서버 안내가 담기 단추 바로 다음 줄에 뜬다 —
     // 단추와 안내의 세로 거리를 1440·390에서 모두 12px 이하로 잰다(눈이 아니라 수치로).
     await ctx4.route('**/api/community/shares/*/favorite', (r) => r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: { code: 'vote_too_new', message: '가입하고 7일이 지나면 투표할 수 있어요.' } }) }));
+    await page4.evaluate(() => localStorage.setItem('lt41.headerAuthHint.v1', 'in'));
     await page4.evaluate(() => document.querySelector('#community-preview [data-community-action="favorite"]')?.click());
     await page4.waitForFunction(() => {
       const note = document.querySelector('#community-preview .community-vote-note');
