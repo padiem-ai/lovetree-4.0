@@ -1,0 +1,56 @@
+name: Production Pages postdeploy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  checks: read
+
+concurrency:
+  group: production-postdeploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  production-postdeploy:
+    name: 운영 Pages 배포 후 검사(로그아웃)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Build the exact main commit for byte comparison
+        run: |
+          npm ci
+          npm run build
+      - name: Wait for Cloudflare Pages and compare published bytes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/postdeploy/production-gate.mjs
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install headless browser
+        run: |
+          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          if ! ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
+            npx playwright install --with-deps chromium
+          fi
+      - name: Read-only production smoke test
+        env:
+          LOVETREE_POSTDEPLOY_BROWSER: chromium
+        run: |
+          node tools/postdeploy/postdeploy.mjs https://lovetree-4-0.pages.dev/v41/ \
+            --profile "$RUNNER_TEMP/production-logged-out" \
+            --out "$RUNNER_TEMP/production-results" \
+            --timeout 45000 --strict
+      - name: Check production routing (#1748)
+        run: node tools/postdeploy/production-routes.mjs

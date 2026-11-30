@@ -514,6 +514,34 @@ async function checkPageLoad(page, target, opts) {
   return info;
 }
 
+// A real browser must receive a readiness mark from the loaded book frame.
+// A 308 redirect can preserve the HTML response while breaking shell/frame messages.
+async function checkProductionViewReady(page, target, opts) {
+  if (previewTarget || !/lovetree-4-0\.pages\.dev$/.test(target.hostname)) return;
+  const url = new URL(target.href);
+  url.hash = '#book';
+  const result = { ready: false, frame: '', marks: 0 };
+  try {
+    await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: opts.timeout });
+    await page.waitForFunction(() => {
+      const marks = performance.getEntriesByName('lt41-view-ready');
+      return marks.some(mark => mark.detail?.view === 'book');
+    }, null, { timeout: Math.min(opts.timeout, 15000) });
+    Object.assign(result, await page.evaluate(() => ({
+      ready: true,
+      marks: performance.getEntriesByName('lt41-view-ready').length,
+      frame: ([document.getElementById('view'), document.getElementById('view-next')]
+        .find(el => el && !el.hidden && el.getClientRects().length > 0)
+        ?.contentWindow?.location?.pathname || '')
+    })));
+  } catch (error) {
+    result.error = String(error?.message || error).slice(0, 200);
+  }
+  record('production-book-view-ready', 'stability', result.ready ? 'pass' : 'fail',
+    result.ready ? '운영 책 화면의 lt41-view-ready 수신 확인' : '운영 책 화면의 lt41-view-ready 수신 실패', result);
+  await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: opts.timeout }).catch(() => {});
+}
+
 async function openCommunity(page, opts) {
   await clickSmart(page, '#community-menu');
   const opened = await page
@@ -2445,6 +2473,9 @@ async function main() {
     if (pageInfo.reachable === false) {
       record('checks-skipped', 'page', 'skip', '페이지 접속 실패로 나머지 검사를 건너뜀');
     } else {
+      if (!opts.authFlows && !opts.frameReload && !opts.login && !opts.autoLogin) {
+        await checkProductionViewReady(page, target, opts);
+      }
       if (opts.authFlows) {
         // --auth-flows: 로그인 흐름만 검사한다(각 경로는 빈 프로필 context에서 시작, 끝나면 검사용 트리 삭제).
         let flows = { createdTrees: 0 };
