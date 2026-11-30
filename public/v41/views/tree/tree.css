@@ -131,6 +131,7 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
   align-self:center;margin:0;font:650 18px/1.35 var(--lt-ui);overflow-wrap:anywhere;
 }
 .ts-detail-scroll{overflow:auto;overscroll-behavior:contain;container-type:size;padding:0 16px 16px}
+.ts-detail-scroll:focus-visible{outline:2px solid var(--lt-role-accent-bg);outline-offset:-2px}
 .ts-detail p{margin:12px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 var(--lt-ui)}
 .ts-detail-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
 .ts-detail .ts-detail-control{
@@ -160,10 +161,17 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
 }
 @media(max-height:400px){
   html[data-v41-screen=tree]{--ts-footer-h:36px}
-  .ts-detail-header{padding-block:4px}
-  .ts-detail-scroll{padding-bottom:8px}
+  .ts-detail-header{padding-block:4px;border-block-end:1px solid var(--lt-line)}
+  .ts-detail-scroll{
+    padding-block:4px 8px;scrollbar-gutter:stable;
+    scrollbar-width:thin;scrollbar-color:var(--lt-muted) var(--lt-stage-2);
+  }
   .ts-detail .ts-poster{width:min(100%,136px)}
   .ts-detail [data-lt-vertical] .ts-poster{width:min(100%,72px)}
+}
+@media(min-width:700px) and (max-width:780px) and (max-height:400px){
+  /* 내 트리의 떠 있는 순간 추가 단추 왼쪽에 본문을 둔다. */
+  body:has(.lt-toolbar-left button.lt-toolbar-tree-choice) .ts-detail-scroll{padding-inline-end:72px}
 }
 @media(max-width:600px){
   .ts-footer{padding-inline:10px}
