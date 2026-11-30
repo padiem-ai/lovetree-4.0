@@ -239,19 +239,22 @@ test('운영센터 전체 숫자(#655 2차): 계정·트리·순간·공개·둘
     tree('ta', ['2026-11-18T10:00:00.000Z', '2026-10-01T00:00:00.000Z']),
     tree('tb', ['2026-10-02T00:00:00.000Z'])
   ]);
-  await shareRepo.upsertAutoShare({ productId: PRODUCT, subjectId: REAL_ONE, shareId: 'auto-' + 'a'.repeat(20), treeId: 'ta', entryMomentId: 'ta-m0', momentCount: 3 });
+  await shareRepo.create({ productId: PRODUCT, subjectId: REAL_ONE, shareId: 'auto-' + 'a'.repeat(20), treeId: 'ta', entryMomentId: 'ta-m0', view: 'book', momentCount: 3 });
+  await visibilityRepo.set({ productId: PRODUCT, subjectId: REAL_ONE, treeId: 'ta', visibility: 'public' });
   // 실제 사용자 2: 트리 1(순간 1), 공유 없음. 가입일이 창 안 → '새 계정'
   await login(REAL_TWO, '2026-11-18T00:00:00.000Z');
   await write(REAL_TWO, [tree('tc', ['2026-11-18T09:00:00.000Z'], '2026-11-18T09:00:00.000Z')]);
   // AI 테스터: 트리 1(순간 3) + 자동 공개 → 공개·둘러보기 1(AI 쪽 숫자도 따로 센다)
   await write(AI_ONE, [tree('td', ['2026-10-04T00:00:00.000Z', '2026-10-05T00:00:00.000Z', '2026-10-06T00:00:00.000Z'])]);
-  await shareRepo.upsertAutoShare({ productId: PRODUCT, subjectId: AI_ONE, shareId: 'auto-' + 'b'.repeat(20), treeId: 'td', entryMomentId: 'td-m0', momentCount: 3 });
+  await shareRepo.create({ productId: PRODUCT, subjectId: AI_ONE, shareId: 'auto-' + 'b'.repeat(20), treeId: 'td', entryMomentId: 'td-m0', view: 'book', momentCount: 3 });
+  await visibilityRepo.set({ productId: PRODUCT, subjectId: AI_ONE, treeId: 'td', visibility: 'public' });
   // 시험 계정: 로그인(가입일 창 밖) + 트리 1(순간 2) → 계정·트리·순간에서 '시험 계정'으로 간다.
   await login(TESTER_ONE, '2026-10-03T00:00:00.000Z');
   await write(TESTER_ONE, [tree('tf', ['2026-10-09T00:00:00.000Z', '2026-10-10T00:00:00.000Z'])]);
   // 비공개 트리는 공개·둘러보기에서 빠진다(활성 공유 행이 있어도).
   await write(`sub_${'4'.repeat(32)}`, [tree('te', ['2026-10-06T00:00:00.000Z', '2026-10-07T00:00:00.000Z', '2026-10-08T00:00:00.000Z'])]);
-  await shareRepo.upsertAutoShare({ productId: PRODUCT, subjectId: `sub_${'4'.repeat(32)}`, shareId: 'auto-' + 'c'.repeat(20), treeId: 'te', entryMomentId: 'te-m0', momentCount: 3 });
+  await shareRepo.create({ productId: PRODUCT, subjectId: `sub_${'4'.repeat(32)}`, shareId: 'auto-' + 'c'.repeat(20), treeId: 'te', entryMomentId: 'te-m0', view: 'book', momentCount: 3 });
+  await visibilityRepo.set({ productId: PRODUCT, subjectId: `sub_${'4'.repeat(32)}`, treeId: 'te', visibility: 'public' });
   await visibilityRepo.set({ productId: PRODUCT, subjectId: `sub_${'4'.repeat(32)}`, treeId: 'te', visibility: 'private' });
 
   const response = await made.handle({ method: 'GET', path: '/api/admin/stats', ...made.as('sess_admin') });

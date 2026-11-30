@@ -24,7 +24,7 @@ function treeWithMoments(count) {
 }
 
 // 실제 메모리 저장소를 그대로 쓰고 갱신 질의만 센다 — 질의 수 단정은 이 카운터로 한다.
-const QUERY_NAMES = ['create', 'load', 'allForProduct', 'list', 'setDiscoverable', 'revoke', 'updateMomentCount', 'upsertAutoShare', 'revokeSharesNotIn'];
+const QUERY_NAMES = ['create', 'load', 'allForProduct', 'list', 'setDiscoverable', 'revoke', 'updateMomentCount', 'revokeSharesNotIn'];
 function countingShareRepo() {
   const inner = createMemoryShareRepo();
   const queries = {};
@@ -61,17 +61,19 @@ test('트리 50개 문서의 첫 저장은 트리 수만큼 질의하고, 1개�
   const trees = Array.from({ length: 50 }, () => treeWithMoments(3));
   await h.workspace.write(principal('alice'), { state: { version: 1, trees }, expectedRevision: 0, clientKey: 'seed-50' });
   await h.waitForShowSync();
-  // 첫 저장은 모든 트리가 새 트리 — 질의 수가 트리 수에 비례한다(보임 동기화까지 끝난 뒤 센다).
-  assert.equal(h.queries.updateMomentCount, 50, '첫 저장: 트리 50개 갱신 질의 50회');
-  assert.equal(h.queries.upsertAutoShare, 50, '첫 저장: 자동 공개 행 50개 만들기');
-
+  // 2026-11-30(#1813): 저장만으로는 공유 행이 생기지 않는다 — 첫 저장은 수 갱신 질의가 없다.
+  assert.equal(h.queries.updateMomentCount ?? 0, 0, '첫 저장: 공유 행이 없으니 수 갱신 질의 0회');
+  assert.equal(h.queries.create ?? 0, 0, '첫 저장: 자동 공유 행을 만들지 않는다');
+  // 주인이 50개 트리를 모두 공유한 상태에서 시작한다(수 갱신 대상).
+  for (const [i, tree] of trees.entries()) await h.shareRepo.create({ productId: PRODUCT, subjectId: 'alice', shareId: 'own' + String(i).padStart(21, '0'), treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount: 3 });
+  await h.waitForShowSync();
   h.forgetQueries();
   // 1개 트리만 바꿔 다시 저장 — 갱신 질의는 바뀐 트리 1개 분량이다.
   const edited = addMoment(trees[7], { subject: '윤슬', title: '새 순간', note: '기록', emotion: '위로', date: '2026-11-03', url: '' }, trees[7].moments[0].id, CLOCK);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: trees.map((tree, index) => index === 7 ? edited : tree) }, expectedRevision: 1, clientKey: 'edit-one' });
   await h.waitForShowSync();
-  assert.deepEqual(h.queries, { create: 0, load: 0, allForProduct: 0, list: 1, setDiscoverable: 0, revoke: 0, updateMomentCount: 1, upsertAutoShare: 0, revokeSharesNotIn: 1 },
-    '갱신 질의는 바뀐 트리 1개 분량(수 갱신 1·자동 행 0), 전체 대조는 상수(목록 1·회수 1)');
+  assert.deepEqual(h.queries, { create: 0, load: 0, allForProduct: 0, list: 1, setDiscoverable: 0, revoke: 0, updateMomentCount: 1, revokeSharesNotIn: 1 },
+    '갱신 질의는 바뀐 트리 1개 분량(수 갱신 1), 전체 대조는 상수(목록 1·회수 1)');
   // 바뀐 트리의 순간 수만 갱신된다 — 나머지 49개 트리의 행 값은 이미 맞게 남아 있다.
   const rows = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
   assert.equal(rows.find(row => row.treeId === edited.id).momentCount, 4, '바뀐 트리의 순간 수가 갱신된다');
@@ -83,6 +85,7 @@ test('트리를 빼고 저장하면 응답 시점에 이미 공개가 막힌다 
   const trees = Array.from({ length: 50 }, () => treeWithMoments(3));
   await h.workspace.write(principal('alice'), { state: { version: 1, trees }, expectedRevision: 0, clientKey: 'seed-50' });
   await h.waitForShowSync();
+  for (const [i, tree] of trees.entries()) await h.shareRepo.create({ productId: PRODUCT, subjectId: 'alice', shareId: 'own' + String(i).padStart(21, '0'), treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount: 3 });
   const gone = (await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' })).find(row => row.treeId === trees[3].id);
   assert.equal(gone.status, 'active');
 
@@ -97,6 +100,6 @@ test('트리를 빼고 저장하면 응답 시점에 이미 공개가 막힌다 
     error => error instanceof ApiError && error.status === 410
   );
   await h.waitForShowSync();
-  assert.deepEqual(h.queries, { create: 0, load: 2, allForProduct: 0, list: 1, setDiscoverable: 0, revoke: 0, updateMomentCount: 0, upsertAutoShare: 0, revokeSharesNotIn: 1 },
+  assert.deepEqual(h.queries, { create: 0, load: 2, allForProduct: 0, list: 1, setDiscoverable: 0, revoke: 0, updateMomentCount: 0, revokeSharesNotIn: 1 },
     '빠진 트리는 갱신 대상이 아니고 남은 49개 트리는 질의 없이, 회수 대조 1회로 내려간다(load 2회는 응답 시점 회수 단정과 공개 조회)');
 });

@@ -112,7 +112,7 @@ function changedTreeIdsOf(previous, next) {
 }
 
 export function createWorkspaceService({ repo, productId, onCommit = null, onAccess = null, rateLimiter = null }) {
-  // #538: 저장이 성공한 뒤 같은 훅에서 공유 행(자동 공개·moment_count)을 동기화한다.
+  // #538·#1813: 저장이 성공한 뒤 같은 훅에서 공유 행의 순간 수(moment_count)를 동기화한다. 자동 공유 행은 만들지 않는다.
   // B-12(#1068): 훅에 이번 저장에서 바뀐 트리 목록(changedTreeIds)도 넘긴다 — 동기화 질의 수를
   // 바뀐 트리 수에 비례하게 줄이는 데 쓴다.
   // #1163(2단계): 훅은 응답 전에 숨김(회수·소개 정리·색인 재조정)만 기다리고, 보임 동기화는

@@ -13,9 +13,9 @@
  *     반복해도 가입일이 밀리지 않는다. 기존 행은 그 migration 이 가장 이른 흔적으로 한 번 채웠다.
  *   · 트리·순간 = `lovetree_workspaces.doc` 의 trees/moments 배열 길이 합(문서당 한 번).
  *   · 새 순간 = 순간의 `createdAt`(ISO 글자)이 창 안인 것. ISO-8601 UTC 글자라 글자 비교로 충분하다.
- *   · 공개 트리 = 활성 공유 행이 있고 비공개 표시가 없는 트리(중복 제거).
+ *   · 공개 트리 = 활성 공유 행이 있고 공개 상태 행(public)이 있는 트리(중복 제거).
  *   · 둘러보기 소개 = 공개 트리 중 둘러보기 조건과 같은 것 — 활성 공유 행의 moment_count>=3 이고
- *     (자동 공개 행이거나 주인이 소개를 켠 행), 숨김 처리된 공유 행이 없는 트리(community-postgres 의
+ *     (주인이 소개를 켠 행), 숨김 처리된 공유 행이 없는 트리(community-postgres 의
  *     `listDiscoverable` 과 같은 조건).
  *   · AI 명예회원 = `lovetree_product_roles.role='ai_customer'` 인 subject. 시험 계정 =
  *     `role='tester'` 인 subject(레인 시험 계정 01~05, #671). 둘 다 전체 숫자에 포함되며
@@ -65,16 +65,14 @@ per_doc AS (
   ) m ON true
 ),
 active_share AS (
-  SELECT s.subject_id, s.share_id, s.tree_id, s.moment_count, s.origin, s.discoverable,
+  SELECT s.subject_id, s.share_id, s.tree_id, s.moment_count, s.discoverable,
          EXISTS (SELECT 1 FROM roles r WHERE r.subject_id = s.subject_id AND r.role = 'ai_customer') AS ai_tester,
          EXISTS (SELECT 1 FROM roles r WHERE r.subject_id = s.subject_id AND r.role = 'tester') AS tester
   FROM lovetree_shares s
   WHERE s.product_id = $1 AND s.status = 'active'
-    AND NOT EXISTS (
-      SELECT 1 FROM lovetree_tree_visibility v
+    AND EXISTS (SELECT 1 FROM lovetree_tree_visibility v
       WHERE v.product_id = s.product_id AND v.subject_id = s.subject_id
-        AND v.tree_id = s.tree_id AND v.visibility = 'private'
-    )
+        AND v.tree_id = s.tree_id AND v.visibility = 'public')
 ),
 public_tree AS (
   SELECT DISTINCT subject_id, tree_id, ai_tester, tester FROM active_share

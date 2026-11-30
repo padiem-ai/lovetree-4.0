@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 // #353 후속: 담기·중복·로그인 필요 안내가 상태 안내보다 먼저 일정 시간 보이는지 가짜 DOM·가짜 시계로 직접 부른다.
 // shell.mjs 배선(입구 안내를 hold로 보내는 한 줄)은 글자로 고정한다(#245 전례와 같은 이유).
-import { createNotifier, NOTICE_HOLD_MS, NOTICE_HIDE_MS, syncedNoticeText, newlyPublishedTrees, AUTO_PUBLISH_MIN_MOMENTS } from '../public/v41/shell/notice.mjs';
+import { createNotifier, NOTICE_HOLD_MS, NOTICE_HIDE_MS, syncedNoticeText, newlyReachedTrees, DISCOVER_MIN_MOMENTS } from '../public/v41/shell/notice.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 
 function harness() {
@@ -95,12 +95,12 @@ test('중복·로그인 필요 안내도 같은 규칙으로 지켜진다', () =
 
 // 2026-11-15 보고(게스트 책·자동 공개 안내) — 판정·문구·단추·셸 배선.
 test('자동 공개 판정: 순간 3개에 처음 도달한 트리만 새로 공개다', () => {
-  assert.deepEqual(newlyPublishedTrees({ t1: 2, t2: 3 }, { t1: 3, t2: 4 }), [{ treeId: 't1', momentCount: 3 }], '3 미만 → 3 이상 전이만 대상');
-  assert.deepEqual(newlyPublishedTrees({ t1: 3 }, { t1: 5 }), [], '이미 3개 이상이었던 트리는 새로 공개가 아니다');
-  assert.deepEqual(newlyPublishedTrees(null, { t1: 3 }), [{ treeId: 't1', momentCount: 3 }], '기기 첫 관측(before 없음)은 prev=0 — 3개 이상이면 대상');
-  assert.deepEqual(newlyPublishedTrees({}, { t1: 2 }), [], '3개 미만은 대상이 아니다');
-  assert.deepEqual(newlyPublishedTrees({}, { t1: 3, t2: 4 }).map((row) => row.treeId), ['t1', 't2'], '여러 트리는 전부 돌려준다 — 셸이 하나씩 안내한다');
-  assert.equal(AUTO_PUBLISH_MIN_MOMENTS, 3, '둘러보기 소개 기준(#538 SQL moment_count>=3)과 같다');
+  assert.deepEqual(newlyReachedTrees({ t1: 2, t2: 3 }, { t1: 3, t2: 4 }), [{ treeId: 't1', momentCount: 3 }], '3 미만 → 3 이상 전이만 대상');
+  assert.deepEqual(newlyReachedTrees({ t1: 3 }, { t1: 5 }), [], '이미 3개 이상이었던 트리는 새로 공개가 아니다');
+  assert.deepEqual(newlyReachedTrees(null, { t1: 3 }), [{ treeId: 't1', momentCount: 3 }], '기기 첫 관측(before 없음)은 prev=0 — 3개 이상이면 대상');
+  assert.deepEqual(newlyReachedTrees({}, { t1: 2 }), [], '3개 미만은 대상이 아니다');
+  assert.deepEqual(newlyReachedTrees({}, { t1: 3, t2: 4 }).map((row) => row.treeId), ['t1', 't2'], '여러 트리는 전부 돌려준다 — 셸이 하나씩 안내한다');
+  assert.equal(DISCOVER_MIN_MOMENTS, 3, '둘러보기 소개 기준(#538 SQL moment_count>=3)과 같다');
 });
 
 
@@ -120,7 +120,7 @@ test('hold+단추 안내: hold 동안 상태 안내가 덮지 않고, 단추 없
 });
 
 // '셸 배선: 질문 창 트리거·discoverAsked 기억' 소스 글자 시험(9 단정)은 지웠다(이슈 952) —
-// 자동 공개 판정은 위 newlyPublishedTrees 함수 시험이, 소개 스위치의 discover PUT 저장은
+// 자동 공개 판정은 위 newlyReachedTrees 함수 시험이, 소개 스위치의 discover PUT 저장은
 // tests/v41-share-steps.test.mjs가, 질문 창 흐름은 둘러보기 화면 시험이 확인한다.
 
 /* ── 이슈 952: 지운 소스 글자 시험의 대체 실행 시험 ──

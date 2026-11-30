@@ -216,13 +216,14 @@ test('서재 공개 여부 일괄 확인과 응답 뒤 집계의 질의 수 상�
   const shareRepo={load:async()=>hit('공유 조회',shares[0])};
   const workspaceRepo={load:async()=>hit('문서 조회',{doc:{version:1,trees,prefs:{}},revision:1})};
   const visibilityRepo=createTreeVisibilityRepo({query:async(sql,params)=>{
+    // 2026-11-30(#1813): 공개 행(public)이 있는 트리만 공개다. 1·2번만 나만 보기로 둔다.
     if(sql.includes('ANY')) {
       assert.equal(params[0],productId);assert.equal(params[1],subjectId);
       assert.equal(params[2].length,25);
-      return hit('공개 여부 일괄',{rows:[{tree_id:trees[1].id},{tree_id:trees[2].id}]});
+      return hit('공개 여부 일괄',{rows:trees.slice(3).map(tree=>({tree_id:tree.id}))});
     }
     assert.equal(params[2],trees[0].id);
-    return hit('공개 여부 단건',{rows:[]});
+    return hit('공개 여부 단건',{rows:[{updated_at:null}]});
   }});
   const discoverRepo={get:async()=>hit('소개 확인',{discover:true})};
   const communityRepo={isHiddenShare:async()=>hit('숨김 확인',false),

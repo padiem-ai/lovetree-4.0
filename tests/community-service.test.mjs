@@ -551,7 +551,7 @@ async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=
   await workspace.write(principal(account.subject),{state:{version:1,trees},expectedRevision:0,clientKey:'seed'});
   for(const tree of trees){
    const shareId='share'+String(++n).padStart(20,'0');
-   rows.push(await shareRepo.create({productId:PRODUCT,shareId,subjectId:account.subject,treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:tree.moments.length,origin:'auto'}));
+   rows.push(await shareRepo.create({productId:PRODUCT,shareId,subjectId:account.subject,treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:tree.moments.length}));
   }
  }
  // 소개 표: 기본 켬(기존 시험 유지) — discoverOff 에 넣은 주인의 트리만 꺼 둔다(2026-11-16 대표 결정).
@@ -791,7 +791,7 @@ function momentsSetup(){
   }
   await workspace.write(principal(subject),{state:{version:1,trees:[tree]},expectedRevision:0,clientKey:'seed-'+subject});
   const shareId='mshare'+String(++n).padStart(20,'0');
-  rows.push(await shareRepo.create({productId:PRODUCT,shareId,subjectId:subject,treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:tree.moments.length,origin:'auto'}));
+  rows.push(await shareRepo.create({productId:PRODUCT,shareId,subjectId:subject,treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:tree.moments.length}));
   return {tree,shareId,privateTree};
  };
  const discoverRepo=createMemoryTreeDiscoverRepo();
@@ -1092,7 +1092,7 @@ async function mySetup(){
   await ws.write(principal('alice'),{state:{version:1,trees},expectedRevision:0,clientKey:'seed-alice-1356-own'});
   const rows=[];
   for(const [i,tree] of trees.slice(0,2).entries()){
-    rows.push(await d.shareRepo.create({productId:PRODUCT,shareId:'ownshare'+String(i+1).padStart(17,'0'),subjectId:'alice',treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:tree.moments.length,origin:'auto'}));
+    rows.push(await d.shareRepo.create({productId:PRODUCT,shareId:'ownshare'+String(i+1).padStart(17,'0'),subjectId:'alice',treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:tree.moments.length}));
   }
   d.rows.push(...rows);
   await d.save('bob','밥 트리',[{title:'밥 쇼츠',url:SHORTS_URL('cccc3333333'),keywords:['가수:가수A']}]);

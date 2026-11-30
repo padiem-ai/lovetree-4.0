@@ -98,6 +98,10 @@ test('목록 집계: 이번 주 표 수는 공개·소개 중인 트리만 세�
          VALUES ($1,$2,$3,$4,'moment','book',true,3)`,
         [productId, mk(ch), owner, 'tree-' + ch]
       );
+      await pool.query(
+        `INSERT INTO lovetree_tree_visibility(product_id,subject_id,tree_id,visibility) VALUES ($1,$2,$3,'public')`,
+        [productId, owner, 'tree-' + ch]
+      );
       if (ch !== 'c') {
         await pool.query(
           `INSERT INTO lovetree_tree_discover(product_id,subject_id,tree_id,discover) VALUES($1,$2,$3,true)`,

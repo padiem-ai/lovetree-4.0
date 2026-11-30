@@ -1,24 +1,24 @@
-// 트리 공개 상태 메모리 저장소 (#538 공개가 기본). 스파스 운용 — 비공개만 Set 에 쌓인다.
+// 트리 공개 상태 메모리 저장소 (2026-11-30 #1813: 행이 없으면 나만 보기). 공개 트리만 Set 에 쌓인다.
 export function createMemoryTreeVisibilityRepo() {
-  const privateKeys = new Set();
+  const publicKeys = new Set();
   const key = (productId, subjectId, treeId) => [productId, subjectId, treeId].join('\0');
   return {
     async get({ productId, subjectId, treeId }) {
-      return privateKeys.has(key(productId, subjectId, treeId)) ? { visibility: 'private', updatedAt: null } : { visibility: 'public', updatedAt: null };
+      return publicKeys.has(key(productId, subjectId, treeId)) ? { visibility: 'public', updatedAt: null } : { visibility: 'private', updatedAt: null };
     },
-    async privateTreeIds({ productId, subjectId, treeIds }) {
-      return new Set(treeIds.filter(treeId => privateKeys.has(key(productId, subjectId, treeId))));
+    async publicTreeIds({ productId, subjectId, treeIds }) {
+      return new Set(treeIds.filter(treeId => publicKeys.has(key(productId, subjectId, treeId))));
     },
     async set({ productId, subjectId, treeId, visibility }) {
       const k = key(productId, subjectId, treeId);
-      if (visibility === 'private') privateKeys.add(k); else privateKeys.delete(k);
+      if (visibility === 'public') publicKeys.add(k); else publicKeys.delete(k);
       return visibility;
     },
-    // 시험·집계용 읽기(#655 2차). 비공개 표시가 있는 트리만 돌려준다(스파스 운용 그대로).
-    async privateTrees({ productId }) {
-      return [...privateKeys].map((k) => k.split('\0')).filter(([p]) => p === productId).map(([, subjectId, treeId]) => ({ subjectId, treeId }));
+    // 시험·집계용 읽기(#655 2차). 공개 행이 있는 트리만 돌려준다.
+    async publicTrees({ productId }) {
+      return [...publicKeys].map((k) => k.split('\0')).filter(([p]) => p === productId).map(([, subjectId, treeId]) => ({ subjectId, treeId }));
     },
-    // 메모리 커뮤니티 저장소의 둘러보기 필터에 쓰는 동기 판정.
-    isPrivate(productId, subjectId, treeId) { return privateKeys.has(key(productId, subjectId, treeId)); }
+    // 메모리 커뮤니티 저장소의 둘러보기 필터에 쓰는 동기 판정: 공개 행이 없으면(나만 보기면) 참.
+    isPrivate(productId, subjectId, treeId) { return !publicKeys.has(key(productId, subjectId, treeId)); }
   };
 }

@@ -1106,11 +1106,16 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
         if (r.request().method() === 'PUT') { const body = r.request().postDataJSON() || {}; discoverPuts.push(body.discover === true); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, treeId: 'askTree', discover: body.discover === true }) }); }
         return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, treeId: 'askTree', discover: discoverPuts[discoverPuts.length - 1] === true }) });
       });
+      // #1813: 소개 줄은 공유되어 공개인 트리에만 남는다 — 저장한 트리를 공유 중·공개로 알려 준다.
+      let askTreeId = null;
+      await ctxAsk.route('**/api/shares**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: askTreeId ? [{ id: 'askShare', treeId: askTreeId, status: 'active' }] : [], shares: askTreeId ? [{ id: 'askShare', treeId: askTreeId, status: 'active' }] : [], nextCursor: null }) }));
+      await ctxAsk.route('**/api/trees/*/visibility', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, treeId: askTreeId, visibility: 'public', discover: true }) }));
       const pageAsk = await ctxAsk.newPage();
       await pageAsk.goto(base + '/v41/?account=1', { waitUntil: 'load' });
       await pageAsk.waitForTimeout(1200);
       await quickSave(pageAsk, 'https://www.youtube.com/watch?v=qaAsk01');
       await quickSave(pageAsk, 'https://www.youtube.com/watch?v=qaAsk02');
+      askTreeId = await pageAsk.evaluate(() => window.LT41?.trees?.[0]?.id || null);
       await quickSave(pageAsk, 'https://www.youtube.com/watch?v=qaAsk03');
       // 3번째 저장의 동기화 뒤: 창 없음·떠 있는 공개 안내 없음, 대신 내 소식에 한 줄(점 숫자 1).
       // 저장이 끝났는지는 머리줄 '저장 안 됨'이 아닌지로 본다(좁은 화면은 단추 글자가 '+'뿐이다).
