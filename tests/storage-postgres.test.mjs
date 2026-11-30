@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addMoment, createTree, linkMoments, validateState } from '../src/domain.js';
+import { addMoment, createTree, linkMoments, validateState, MAX_UNKNOWN_PREFS } from '../src/domain.js';
 import { createApiHandler } from '../server/http.js';
 import { createWorkspaceService } from '../server/workspace-service.js';
-import { applySchema, createWorkspaceRepo } from '../server/db/postgres.js';
+import { applySchema, createPool, createWorkspaceRepo } from '../server/db/postgres.js';
+import { createRateLimitRepo } from '../server/db/rate-limit-postgres.js';
 import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
 
 /**
@@ -15,6 +16,7 @@ const DATABASE_URL = process.env.LOVETREE_TEST_DATABASE_URL ?? '';
 const skip = DATABASE_URL ? false : '격리된 PostgreSQL 테스트 DB가 없습니다(LOVETREE_TEST_DATABASE_URL 설정 필요). 이 파일의 검증은 미수행입니다.';
 
 const PRODUCT = 'lovetree-test';
+const subjectForHandle = new WeakMap();
 const CLOCK = '2026-10-27T00:00:00.000Z';
 const base = { subject: '윤슬', note: '오래 기억하고 싶은 마음', emotion: '설렘', date: '2026-10-27', url: '' };
 
@@ -28,11 +30,14 @@ function sampleState(title = '첫 목소리') {
 function buildHandle(repo, subjectId) {
   const service = createWorkspaceService({ repo, productId: PRODUCT });
   const authenticate = async () => ({ productId: PRODUCT, subjectId });
-  return createApiHandler({ authenticate, service, productId: PRODUCT });
+  const handle = createApiHandler({ authenticate, service, productId: PRODUCT });
+  subjectForHandle.set(handle, subjectId);
+  return handle;
 }
 
 const put = (handle, payload) => handle({
-  method: 'PUT', path: '/api/workspace', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload)
+  method: 'PUT', path: '/api/workspace', headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ ...payload, expectedSubject: subjectForHandle.get(handle) })
 });
 const read = handle => handle({ method: 'GET', path: '/api/workspace', headers: {} });
 
@@ -68,6 +73,43 @@ test('schema is repeatable and the first save lands on revision 1', { skip }, as
     const loaded = await read(handle);
     assert.deepEqual(loaded.body.state, validateState(state));
     assert.match(loaded.body.savedAt, /^\d{4}-\d{2}-\d{2}T/);
+  });
+});
+
+test('#1718 PostgreSQL 저장·읽기는 옛 계정 설정을 이전하고 허용 값 밖을 기본값으로 저장한다', { skip }, async () => {
+  await withRepo(async repo => {
+    const subject = `usr_prefs_${suffix()}`;
+    const handle = buildHandle(repo, subject);
+    const principal = { productId: PRODUCT, subjectId: subject };
+    const unknown = Object.fromEntries(Array.from({length: MAX_UNKNOWN_PREFS + 5}, (_, index) => [`future-${index}`, index]));
+    const legacyPrefs = { ...unknown, homeCards: 'popular', boardTheme: 'paper' };
+    await repo.commit({ ...principal, doc: { version: 1, trees: [], prefs: legacyPrefs }, expectedRevision: 0, clientKey: `ck-legacy-${suffix()}`, requestHash: '0'.repeat(64) });
+
+    const first = await read(handle);
+    assert.equal(first.status, 200);
+    assert.equal(first.body.state.prefs.homeCards, 'popular');
+    assert.equal(first.body.state.prefs.boardTheme, 'paper');
+    assert.equal(Object.keys(first.body.state.prefs).filter(key => key.startsWith('future-')).length, MAX_UNKNOWN_PREFS);
+    assert.deepEqual((await repo.load(principal)).doc.prefs, legacyPrefs, 'GET은 저장 원본을 다시 쓰지 않는다');
+
+    const invalid = await put(handle, { state: { ...first.body.state, prefs: { ...first.body.state.prefs, homeCards: 'invalid', boardTheme: 'invalid' } }, expectedRevision: first.body.revision, clientKey: `ck-invalid-${suffix()}` });
+    assert.equal(invalid.status, 200);
+    const invalidRead = await read(handle);
+    assert.equal(invalidRead.body.state.prefs.homeCards, 'mix');
+    assert.equal(invalidRead.body.state.prefs.boardTheme, 'auto');
+    const invalidStored = (await repo.load(principal)).doc.prefs;
+    assert.equal(invalidStored.homeCards, 'mix');
+    assert.equal(invalidStored.boardTheme, 'auto');
+    assert.equal(Object.keys(invalidStored).filter(key => key.startsWith('future-')).length, MAX_UNKNOWN_PREFS);
+
+    const valid = await put(handle, { state: { ...invalidRead.body.state, prefs: { ...invalidRead.body.state.prefs, homeCards: 'mine', boardTheme: 'night' } }, expectedRevision: invalidRead.body.revision, clientKey: `ck-valid-${suffix()}` });
+    assert.equal(valid.status, 200);
+    const validRead = await read(handle);
+    assert.equal(validRead.body.state.prefs.homeCards, 'mine');
+    assert.equal(validRead.body.state.prefs.boardTheme, 'night');
+    const validStored = (await repo.load(principal)).doc.prefs;
+    assert.equal(validStored.homeCards, 'mine');
+    assert.equal(validStored.boardTheme, 'night');
   });
 });
 
@@ -206,4 +248,23 @@ test('a stored deviant tree is quarantined on read and kept in storage through a
     assert.equal(again.body.quarantined, 1);
     assert.equal(again.body.state.trees[0].moments.some(m => m.title === '다시 저장한 순간'), true);
   });
+});
+
+test('PostgreSQL request counters enforce the window and recover after it expires', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 2 });
+  let at = Date.parse('2026-11-29T00:00:00.000Z');
+  try {
+    await applySchema(pool);
+    const store = createRateLimitRepo(pool, { productId: PRODUCT, now: () => at });
+    const key = `rate-${suffix()}`;
+    await store.rate({key, limit:2, windowMs:100, message:'잠시 뒤 다시 시도해 주세요.'});
+    await store.rate({key, limit:2, windowMs:100, message:'잠시 뒤 다시 시도해 주세요.'});
+    at += 99;
+    await assert.rejects(() => store.rate({key, limit:2, windowMs:100, message:'잠시 뒤 다시 시도해 주세요.'}), error => error.status === 429 && error.details.retryAfterSeconds > 0);
+    at += 1;
+    await store.rate({key, limit:2, windowMs:100, message:'잠시 뒤 다시 시도해 주세요.'});
+  } finally {
+    await pool.end();
+  }
 });

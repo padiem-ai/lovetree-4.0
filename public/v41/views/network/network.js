@@ -15,6 +15,7 @@
   const plateValue = v => (v === 'night' ? 'night' : 'paper');
   // #853: 저장한 값이 없으면 사용자 테마를 따른다 — 밤 테마면 밤 판(어두운 바탕·밝은 글자), 정원이면 종이 판.
   function readPlate() {
+    if (LTDEMO.visitReadOnly) return LT41_THEME_REGISTRY.tone(parent.document.documentElement.getAttribute('data-lt-theme')) === 'light' ? 'paper' : 'night';
     try {
       const a = document.documentElement.getAttribute('data-lt-board-theme');
       if (a === 'night' || a === 'paper') return plateValue(a);
@@ -62,6 +63,7 @@
   // #891(13:59 대표 결정): 지도 도구 줄에도 보드와 같은 '배경 ▾' 드롭을 둔다(그물형·동심원형 같은 머리줄).
   // 보드와 같은 저장값(lt41.boardTheme)을 쓰고, 고른 값은 셸이 한 곳에서 저장한다.
   function netBgChoice() {
+    if (LTDEMO.visitReadOnly) return 'auto';
     try {
       const s = localStorage.getItem('lt41.boardTheme');
       return s === 'paper' || s === 'night' ? s : 'auto';
@@ -393,6 +395,7 @@
     pathEdges: new Set(),
     hoverEdge: null
   };
+  let awaitingFirstMap = true, nodeOnBitmap = false;
   let vw = 0,
     vh = 0,
     last = performance.now();
@@ -460,7 +463,7 @@
       const b = document.createElement('button');
       b.textContent = '전체 맞춤';
       b.onclick = () => {
-        fitView();
+        fitMapView();
         document.querySelector('.hero')?.classList.add('dim');
         scheduleDraw();
       };
@@ -697,13 +700,40 @@
       }
     }
   }
-  // 전체 보기 = 배율 1(배치가 이미 화면 좌표로 상자에 맞춰져 있다).
+  // #1640: 60개 이하의 전체 보기는 기존 배율 1을 유지하고, 밀집 지도만 논리 판을 축소한다.
+  // #1640: 60개 이하는 기존 화면 좌표와 배율을 그대로 둔다.
+  // 150~300개 밀집 지도는 확대된 논리 판을 머리줄/아래 도구 줄을 뺀 BOX 안에 맞춘다.
+  function denseFit() {
+    if (LTDEMO.moments.length <= 60 || !BOX) return null;
+    const points = nodes.filter(n => n.kind === 'moment' && Number.isFinite(n.x) && Number.isFinite(n.y));
+    if (!points.length) return null;
+    const xs = points.map(n => n.x), ys = points.map(n => n.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const margin = 12; // 축소된 점 중심이 지도 칸 테두리에 걸리지 않도록 화면 픽셀 여유 확보.
+    const scale = Math.min(
+      1,
+      Math.max(1, BOX.w - margin * 2) / Math.max(1, maxX - minX),
+      Math.max(1, BOX.h - margin * 2) / Math.max(1, maxY - minY)
+    );
+    return { scale, x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+  }
+  // #461: 60개 이하 지도에서 쓰는 기존 전체 보기 계약은 변경하지 않는다.
   function fitView() {
     state.scale = 1;
     state.tx = 0;
     state.ty = 0;
   }
+  function fitMapView() {
+    fitView();
+    const fit = denseFit();
+    if (!fit) return;
+    state.scale = fit.scale;
+    state.tx = BOX.x + BOX.w / 2 - fit.x * fit.scale;
+    state.ty = BOX.y + BOX.h / 2 - fit.y * fit.scale;
+  }
   function resize() {
+    nodeOnBitmap = false; // 너비·높이를 다시 대입하면 같은 크기여도 canvas가 비워진다.
     vw = innerWidth;
     vh = innerHeight;
     canvas.width = Math.round(vw * dpr);
@@ -726,10 +756,12 @@
       state.mode === 'ORIGIN_REVEAL' ||
       (!state.selected && !state.cluster)
     )
-      fitView();
+      fitMapView();
     else if (state.mode === 'CLUSTER_PATH_OVERVIEW' && state.cluster)
       centerOn(state.cluster, clusterZoom());
     else if (state.selected) centerOn(state.selected, state.scale);
+    if (state.selected && $('detail').classList.contains('open'))
+      requestAnimationFrame(() => measureTitleToggle(state.selected));
     scheduleDraw();
   }
   // #366 동심원형: 첫 순간을 가운데, 단계별 바깥 원(LT56Model.concentricLayout). #461: 상자(BOX)에 맞춰 화면 좌표로 — 배율 1이 전체 보기다.
@@ -748,7 +780,7 @@
       }
     }
     if (recenter) {
-      fitView();
+      fitMapView();
       state.mobileCluster = 0;
     }
   }
@@ -766,7 +798,7 @@
     layoutTag();
     applyPoints(TAGFIT);
     if (recenter) {
-      fitView();
+      fitMapView();
       state.mobileCluster = 0;
     }
   }
@@ -774,7 +806,7 @@
     layoutTime();
     applyPoints(TIMEFIT);
     if (recenter) {
-      fitView();
+      fitMapView();
       state.mobileCluster = 0;
     }
   }
@@ -794,6 +826,7 @@
   const normView = v =>
     v === 'concentric' ? 'tag' : v === 'tag' ? 'tag' : v === 'time' ? 'time' : 'network';
   const readStoredView = () => {
+    if (LTDEMO.visitReadOnly) return 'network';
     try {
       return normView(localStorage.getItem(VIEW_KEY));
     } catch (e) {
@@ -801,6 +834,7 @@
     }
   };
   const storeView = v => {
+    if (LTDEMO.visitReadOnly) return;
     try {
       localStorage.setItem(VIEW_KEY, normView(v));
     } catch (e) {}
@@ -835,7 +869,7 @@
     $('detail')?.classList.remove('open');
     $('routeStatus')?.classList.remove('show');
     if (BOX) layoutForView();
-    fitView();
+    fitMapView();
     state.mobileCluster = 0;
     paintViewButtons();
     paintHero();
@@ -862,10 +896,10 @@
     state.pathEdges = new Set();
     setMode('OVERVIEW');
     $('detail').classList.remove('open');
-    $('branchChooser').classList.remove('open');
+    hideBranchChooser();
     $('routeStatus').classList.remove('show');
     document.querySelector('.hero')?.classList.remove('dim');
-    fitView();
+    fitMapView();
     paintTagEmpty();
     syncRibbon();
     scheduleDraw();
@@ -903,7 +937,7 @@
     state.revealStart = performance.now();
     setMode('CLUSTER_PATH_OVERVIEW');
     $('detail').classList.remove('open');
-    $('branchChooser').classList.remove('open');
+    hideBranchChooser();
     centerOn(c, clusterZoom());
     showRouteStatus(
       groupLabel(c.index),
@@ -925,9 +959,9 @@
     state.revealStart = performance.now();
     setMode('ORIGIN_REVEAL');
     $('detail').classList.remove('open');
-    $('branchChooser').classList.remove('open');
+    hideBranchChooser();
     document.querySelector('.hero').classList.add('dim');
-    fitView();
+    fitMapView();
     showRouteStatus(
       '첫 순간 · 01 / 02 / 03 전체 분기',
       '처음 마음이 움직인 순간에서 시작해 세 주요 경로군이 어디로 퍼졌는지 동시에 보여줍니다.'
@@ -1035,26 +1069,35 @@
   const escHtml = globalThis.LTEscapeHtml; // A-15: 글자 막기 정본(html-escape.js) 한 벌
   function autoTitleOf(n) {
     const raw = LTDEMO.moments.find(x => x.id === n.id);
-    const view = window.LTTitle?.titleView?.(raw || n) || {};
-    const clean = String(view.main || '').trim() || String(n.note || '').trim() || '순간';
-    return { raw, clean, sub: String(view.sub || '').trim() };
+    const view = window.LTTitle?.displayMoment?.(raw || n) || {};
+    const clean = String(view.title || '').trim() || String(n.note || '').trim() || '순간';
+    const tags = window.LTTagLine?.cardTags?.((raw || n).keywords) || view.tags || [];
+    const tagWords = tags.map(t => t.label ? t.label + ' · ' + t.value : '#' + t.value);
+    return { raw, clean, date: view.date || dateText(n.date), sub: String(view.sub || '').trim(), tagWords };
   }
   function detailMediaHTML(n) {
     const m = LTDEMO.moments.find(x => x.id === n.id) || {};
     const url = m.url || m.externalUrl || '';
     if (url && window.LTMedia)
-      return window.LTMedia.markup(url, m.title, m.mediaMetadata, m.id, null, null, {
+      return window.LTMedia.markup(url, autoTitleOf(n).clean, m.mediaMetadata, m.id, null, null, {
         compact: true
       });
     const img = m.image || m.asset || '';
     if (img)
-      return `<img class="detailPhoto" src="${escHtml(img)}" alt="${escHtml(m.title || n.title || '기록한 그림')}">`;
+      return `<img class="detailPhoto" src="${escHtml(img)}" alt="${escHtml(autoTitleOf(n).clean || '기록한 그림')}">`;
     if (m.video)
       return `<video class="detailVideo" src="${escHtml(m.video)}" controls muted playsinline></video>`;
     return '';
   }
+  function measureTitleToggle(n) {
+    if (!n || state.selected?.id !== n.id) return;
+    const title = $('detailTitle'), titleToggle = $('detailTitleToggle');
+    if (!title || !titleToggle) return;
+    const expanded = title.classList.contains('is-expanded');
+    titleToggle.hidden = !expanded && title.scrollHeight <= title.clientHeight + 1;
+  }
   function paintDetail(n) {
-    const { raw, clean, sub } = autoTitleOf(n);
+    const { raw, clean, date, sub, tagWords } = autoTitleOf(n);
     $('detailKicker').textContent = n.first ? '첫 순간' : '순간';
     const title = $('detailTitle'), titleToggle = $('detailTitleToggle');
     title.textContent = clean;
@@ -1063,10 +1106,8 @@
     titleToggle.hidden = true;
     titleToggle.textContent = '제목 전체 보기';
     titleToggle.setAttribute('aria-expanded', 'false');
-    requestAnimationFrame(() => {
-      if (state.selected?.id !== n.id) return;
-      titleToggle.hidden = title.scrollHeight <= title.clientHeight + 1;
-    });
+    requestAnimationFrame(() => measureTitleToggle(n));
+    document.fonts?.ready?.then(() => measureTitleToggle(n));
     const ds = $('detailSub');
     if (ds) {
       const show = !!sub && sub !== clean;
@@ -1089,12 +1130,12 @@
     heart.closest('.section').hidden = !n.note;
     const treeName = document.getElementById('treeTitleText')?.textContent?.trim() || '';
     $('dBasic').innerHTML =
-      `<b>${escHtml(n.emotion || '')}</b> · ${escHtml(dateText(n.date))}${n.first ? ' <span class="firstMark" title="첫 순간">●</span>' : ''}${treeName ? ` · ${escHtml(treeName)}` : ''}`;
+      `<b>${escHtml(n.emotion || '')}</b> · ${escHtml(date)}${n.first ? ' <span class="firstMark" title="첫 순간">●</span>' : ''}${treeName ? ` · ${escHtml(treeName)}` : ''}${tagWords.length ? ` · ${escHtml(tagWords.join(' · '))}` : ''}`;
     const linked = list => list.map(e => ({ e, m: byId[e.to] || byId[e.a] })).filter(x => x.m);
     const outs = linked(LTDEMO.edges.filter(e => e.kind === 'parent' && e.from === n.id));
     const ins = linked(LTDEMO.edges.filter(e => e.kind === 'parent' && e.to === n.id));
     const row = x =>
-      `<button type="button" class="connCard" data-id="${escHtml(x.m.id)}"><span class="connName">${escHtml(x.m.title || '순간')}</span>${x.e.reason && x.e.reason !== '관련 순간' ? `<span class="connWhy">${escHtml(x.e.reason)}</span>` : ''}</button>`;
+      `<button type="button" class="connCard" data-id="${escHtml(x.m.id)}"><span class="connName">${escHtml(autoTitleOf(x.m).clean)}</span>${x.e.reason && x.e.reason !== '관련 순간' ? `<span class="connWhy">${escHtml(x.e.reason)}</span>` : ''}</button>`;
     const pick = outs.length ? outs : ins;
     $('dConn').innerHTML = pick.length
       ? pick.slice(0, 3).map(row).join('')
@@ -1135,11 +1176,13 @@
       '<div class="detail-label" style="padding:22px">크게 볼 사진이나 영상이 없어요</div>';
     $('vMeta').textContent = [n.emotion, dateText(n.date), n.note].filter(Boolean).join(' · ');
     const v = $('ltViewer');
+    if (!v.classList.contains('open')) {
+      rememberMapOpener(v, document.activeElement);
+      recordMapOverlay('ltViewer');
+    }
     v.classList.add('open');
     v.setAttribute('aria-hidden', 'false');
-    // #1298: 크게 보기는 기록에 넣는다 — 뒤로 가기 한 번에 상세 판으로 돌아온다.
-    try { history.pushState({ lt56Viewer: true }, ''); } catch {}
-    $('closeViewer').focus();
+    if (document.documentElement.dataset.ltA11y !== 'on') $('closeViewer').focus();
     const raw = LTDEMO.moments.find(moment => moment.id === n.id);
     const source = raw?.url || raw?.externalUrl || '';
     const descriptor = source && window.LTMedia?.describe(source);
@@ -1170,20 +1213,47 @@
       });
     }
   }
+  const mapOverlay = () => history.state?.lt56Overlay || (history.state?.lt56Viewer ? 'ltViewer' : null);
+  function recordMapOverlay(id) {
+    if (mapOverlay() === id) return;
+    try { history.pushState({ ...history.state, lt56Overlay: id, lt56Viewer: id === 'ltViewer' }, ''); } catch {}
+  }
+  function consumeMapOverlay(id) {
+    if (mapOverlay() === id) history.back();
+  }
+  function rememberMapOpener(overlay, opener) {
+    document.dispatchEvent(new CustomEvent('lt:view-overlay-opening', { detail: { overlay, opener } }));
+  }
   function closeViewer() {
     mapViewerSerial++;
     const v = $('ltViewer');
+    if (!v.classList.contains('open')) return;
+    consumeMapOverlay('ltViewer');
     $('viewerMedia').querySelectorAll('video').forEach(video => video.pause());
     // #1378: 숨겨 둔 iframe에서 소리가 이어지지 않도록 DOM 자체를 해제합니다.
     $('viewerMedia').replaceChildren();
     v.classList.remove('open');
     v.setAttribute('aria-hidden', 'true');
-    $('detailOpen').focus();
+    if (document.documentElement.dataset.ltA11y !== 'on') $('detailOpen').focus();
   }
   // #1298: 크게 보기 기록을 뒤로 가기로 되돌리면 상세 판은 그대로 두고 창만 닫는다.
   addEventListener('popstate', () => {
-    if ($('ltViewer')?.classList.contains('open')) closeViewer();
+    const target = mapOverlay();
+    if (target !== 'lightbox' && document.querySelector('.lt-lightbox')) LTMedia.closeLightbox();
+    if (target !== 'ltViewer' && $('ltViewer').classList.contains('open')) closeViewer();
+    if (target !== 'branchChooser' && $('branchChooser').classList.contains('open')) dismissBranchChooser();
   });
+  document.addEventListener('lt-media-lightbox-open', () => recordMapOverlay('lightbox'));
+  document.addEventListener('lt-media-lightbox-close', event => {
+    if (!event.detail?.replacing) consumeMapOverlay('lightbox');
+  });
+  document.addEventListener('click', event => {
+    const chooser = $('branchChooser');
+    if (document.querySelector('.lt-lightbox,#ltViewer.open') || !chooser.classList.contains('open') || chooser.contains(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dismissBranchChooser();
+  }, true);
   // #1378: 좁은 상세 판에는 썸네일과 재생 표시만 둡니다.
   // 공용 미디어의 document 캡처 리스너보다 먼저 받아 카드 안 iframe 생성을 막습니다.
   window.addEventListener('click', event => {
@@ -1282,11 +1352,17 @@
   addEventListener(
     'keydown',
     e => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.lt-lightbox')) return;
       if ($('ltViewer')?.classList.contains('open')) {
         e.preventDefault();
         e.stopPropagation();
         closeViewer();
+        return;
+      }
+      if ($('branchChooser').classList.contains('open')) {
+        e.preventDefault();
+        e.stopPropagation();
+        dismissBranchChooser();
         return;
       }
       if (
@@ -1688,6 +1764,7 @@
       ctx.textAlign = 'left';
       ctx.fillText(n.label, p.x + r + 7, p.y + 3);
     }
+    if (awaitingFirstMap && n.kind === 'moment' && visible(p, 0)) nodeOnBitmap = true;
   }
   function drawHub(c) {
     if (state.view === 'concentric' || state.view === 'time') return;
@@ -1781,7 +1858,7 @@
     // #601: 점 이름표는 한 줄 제목이다. 빠른 추가의 자동 제목('youtube.com에서 간직한 순간')은 제목이 아니므로
     // LT56Model.labelTitle이 영상 제목·마음 한마디를 먼저 쓰고 정말 없을 때만 사이트 이름을 보인다('youtub…' 버그 잡기).
     // 고른 순간의 이름표는 줄이지 않고 전체 제목을 보인다.
-    const titleOf = n => LT56Model.labelTitle(n) || '순간';
+    const titleOf = n => autoTitleOf(n).clean || LT56Model.labelTitle(n) || '순간';
     // #951 ②: 순간이 적으면(≤8) 멀리서도 모든 순간에 이름표를 붙인다 — 예전에는 pri<5(첫 순간·갈림길·고른 길)만
     // 후보가 되어 순간 3개짜리 트리에서 1개가 이름표 없이 남았다.
     const SMALL = LTDEMO.moments.length <= 8;
@@ -1978,7 +2055,7 @@
     if (hv && !state.mobile && !LAST_LABELS.some(l => l.id === hv.id)) {
       const p = w2s(hv.x, hv.y);
       ctx.fillStyle = paint('text');
-      const t = LT56Model.labelTitle(hv) || '순간';
+      const t = autoTitleOf(hv).clean || LT56Model.labelTitle(hv) || '순간';
       ctx.strokeText(t, p.x + dotRadius(hv) + 6, p.y + 4);
       ctx.fillText(t, p.x + dotRadius(hv) + 6, p.y + 4);
     }
@@ -2066,6 +2143,7 @@
     ctx.fill();
   }
   function draw() {
+    if (awaitingFirstMap) nodeOnBitmap = false;
     THUMB_RECTS = [];
     DRAWN_EDGE_SEGMENTS = [];
     ctx.save();
@@ -2089,6 +2167,13 @@
     drawLabels();
     drawPlaybackOrb();
     ctx.restore();
+    if (awaitingFirstMap && vw > 0 && vh > 0 && (nodeOnBitmap || $('tagEmpty')?.hidden === false)) {
+      globalThis.LT41_viewPainted?.('network', visible => {
+        const painted = (nodeOnBitmap && vw === innerWidth && vh === innerHeight && visible('canvas#stage')) || visible('#tagEmpty');
+        if (painted) awaitingFirstMap = false;
+        return painted;
+      });
+    }
   }
   // #366 성능 원칙(#346): 유휴 rAF 0 — 상태가 바뀔 때 한 번 그리고, 재생·등장 연출 동안만 프레임을 반복한다.
   let rafPending = 0;
@@ -2180,7 +2265,7 @@
     state.trail.clear();
     state.preview.clear();
     state.branchPause = false;
-    $('branchChooser').classList.remove('open');
+    hideBranchChooser();
     if (resetMode && state.mode === 'PATH_PLAYBACK')
       setMode(state.selected ? 'MOMENT_FOCUS' : 'CLUSTER_PATH_OVERVIEW');
     scheduleDraw();
@@ -2191,6 +2276,8 @@
   // 재생은 예시 판본에서만 연다. 실제 기록에는 경로 순서 데이터가 따로 없어(pathById는 두 판본 모두
   // 묶음에서 만든다) 데이터만으로 가를 수 없다 — 판단은 이 한 곳에서 한다.
   const canPlay = LTDEMO.example;
+  let playbackOrigin = null;
+  let playbackOpener = null;
   function startPlayback() {
     const n = state.selected;
     if (!n) {
@@ -2207,6 +2294,8 @@
       return;
     }
     cancelPlayback(false);
+    playbackOrigin = n;
+    playbackOpener = document.activeElement;
     const start = Math.max(0, p.nodes.indexOf(n.id));
     const seq = p.nodes.slice(start);
     if (seq.length < 4 && start > 0) {
@@ -2288,7 +2377,7 @@
     continueBtn.textContent = `주경로 계속 · ${p.label}`;
     continueBtn.onclick = () => {
       state.branchPause = false;
-      $('branchChooser').classList.remove('open');
+      hideBranchChooser();
       nextPlaybackEdge();
     };
     box.appendChild(continueBtn);
@@ -2299,13 +2388,27 @@
       b.onclick = () => chooseBranch(pid);
       box.appendChild(b);
     });
-    $('branchChooser').classList.add('open');
+    const chooser = $('branchChooser');
+    rememberMapOpener(chooser, playbackOpener);
+    recordMapOverlay('branchChooser');
+    chooser.classList.add('open');
     toast('Branch point · 다음 감정 경로를 선택하세요.');
+  }
+  function hideBranchChooser() {
+    const chooser = $('branchChooser');
+    if (!chooser.classList.contains('open')) return;
+    consumeMapOverlay('branchChooser');
+    chooser.classList.remove('open');
+  }
+  function dismissBranchChooser() {
+    const origin = playbackOrigin;
+    cancelPlayback();
+    if (origin) selectMoment(origin, true);
   }
   function chooseBranch(pid) {
     const p = pathById[pid];
     if (!p) return;
-    $('branchChooser').classList.remove('open');
+    hideBranchChooser();
     state.branchPause = false;
     state.play.pathId = pid;
     state.play.seq = p.nodes.slice(0);
@@ -2322,10 +2425,15 @@
 
   function zoomAt(f, cx = vw / 2, cy = vh / 2) {
     const before = s2w(cx, cy);
-    /* #461 전체 보기(1) 기준 0.5~4배. 배율은 늘 양수(바닥값). */ state.scale = Math.max(
-      0.5,
-      Math.min(4, state.scale * f)
-    );
+    // #1640: 밀집 지도에서만 0.5보다 작은 맞춤 배율을 허용한다.
+    // 기존 26/60순간의 최소 0.5 및 최대 4배는 그대로 유지한다.
+    const fit = denseFit();
+    if (!fit) {
+      // #461: 기존 26·60순간의 0.5~4배 계약을 그대로 유지한다.
+      state.scale = Math.max(0.5, Math.min(4, state.scale * f));
+    } else {
+      state.scale = Math.max(Math.min(0.5, fit.scale), Math.min(4, state.scale * f));
+    }
     state.tx = cx - before.x * state.scale;
     state.ty = cy - before.y * state.scale;
   }
@@ -2479,6 +2587,16 @@
   }
   function kbPlace(n) {
     const p = w2s(n.x, n.y);
+    // #1640: 밀집 지도에서는 캔버스 전체가 아니라 실제 지도 칸에 Home/End를 놓는다.
+    if (denseFit()) {
+      const margin = 12;
+      if (p.x < BOX.x + margin || p.x > BOX.x + BOX.w - margin ||
+          p.y < BOX.y + margin || p.y > BOX.y + BOX.h - margin) {
+        state.tx += BOX.x + BOX.w / 2 - p.x;
+        state.ty += BOX.y + BOX.h / 2 - p.y;
+      }
+      return;
+    }
     if (p.x < 60 || p.x > vw - 60 || p.y < 90 || p.y > vh - 60) {
       state.tx += vw / 2 - p.x;
       state.ty += vh / 2 - p.y;
@@ -2759,10 +2877,11 @@
    lt41-moments-saved로 알린다 — 지도를 다시 띄우지 않고 점·선·묶음을 부모 LT41.tree에서 다시 읽어
    결정적 배치로 같은 자리에 다시 그린다. 고른 순간·보기·배율·열린 상세 판은 그대로 둔다(재적재 0).
    실제 기록(서버 트리) 기준 — 예시·공유는 읽기 전용이라 이 알림이 오지 않는다. */
-  addEventListener('lt-title-ready', () => { if ($('detail').classList.contains('open') && state.selected) paintDetail(state.selected); });
+  addEventListener('lt-title-ready', () => { if ($('detail').classList.contains('open') && state.selected) paintDetail(state.selected); scheduleDraw(); });
   addEventListener('lt-title-display-changed', () => {
     if ($('detail').classList.contains('open') && state.selected) paintDetail(state.selected);
     if ($('ltViewer').classList.contains('open') && state.selected) openViewer();
+    scheduleDraw();
   });
   addEventListener('message', e => {
     if (

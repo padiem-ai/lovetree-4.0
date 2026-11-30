@@ -56,14 +56,14 @@ test('트리와 순간이 둘 다 공개일 때만 순간 ♡·댓글을 남길 
  // ② 트리 공개 × 순간 비공개(공유된 트리의 공개 사본에 없음 — 다른 트리의 순간) → 404 거부
  assert.equal((await call(handle,'PUT',reactionPath(hidden),{account:'bob'})).status,404);
  assert.equal((await call(handle,'POST',commentPath(hidden),{account:'bob',key:'combo-key-0002',body:{body:'숨긴 사본'}})).status,404);
- // ③ 트리 비공개 × 순간 공개(문서에는 있음) → 404 거부(없는 것과 같이)
+ // ③ 트리 비공개 × 순간 공개(문서에는 있음) → 403 거부
  await visibilityRepo.set({productId:PRODUCT,subjectId:'alice',treeId:tree.id,visibility:'private'});
- assert.equal((await call(handle,'PUT',reactionPath(own),{account:'bob'})).status,404);
- assert.equal((await call(handle,'POST',commentPath(second),{account:'bob',key:'combo-key-0003',body:{body:'비공개 트리'}})).status,404);
- assert.equal((await call(handle,'GET',commentPath(own))).status,404);
- assert.equal((await call(handle,'GET',momentPath(own))).status,404);
- // ④ 트리 비공개 × 순간 비공개 → 404 거부
- assert.equal((await call(handle,'PUT',reactionPath(hidden),{account:'bob'})).status,404);
+ assert.equal((await call(handle,'PUT',reactionPath(own),{account:'bob'})).status,403);
+ assert.equal((await call(handle,'POST',commentPath(second),{account:'bob',key:'combo-key-0003',body:{body:'비공개 트리'}})).status,403);
+ assert.equal((await call(handle,'GET',commentPath(own))).status,403);
+ assert.equal((await call(handle,'GET',momentPath(own))).status,403);
+ // ④ 트리 비공개 × 순간 비공개 → 403 거부
+ assert.equal((await call(handle,'PUT',reactionPath(hidden),{account:'bob'})).status,403);
  // 비로그인 쓰기는 막고, 읽기는 로그인 없이 열려 있다(트리를 다시 공개로).
  await visibilityRepo.set({productId:PRODUCT,subjectId:'alice',treeId:tree.id,visibility:'public'});
  assert.equal((await call(handle,'PUT',reactionPath(own))).status,401);
@@ -206,10 +206,23 @@ test('순간 댓글 고치기·지우기는 기존 댓글 경로를 그대로 �
  assert.equal(edited.status,200);assert.equal(edited.body.comment.body,'고친 문구');assert.equal(edited.body.comment.edited,true);
  const list=await call(handle,'GET',commentPath(own));
  assert.equal(list.body.comments[0].body,'고친 문구');
+ // 삭제 단추: 작성자·트리 주인·운영자에게만 보인다(지우는 길은 트리 댓글과 같은 한 곳이다).
+ for(const [account,canDelete] of [['bob',true],['alice',true],['admin',true],['eve',false]])
+  assert.equal((await call(handle,'GET',commentPath(own),{account})).body.comments[0].canDelete,canDelete,account);
+ assert.equal((await call(handle,'DELETE',`/api/community/comments/${id}`,{account:'eve'})).status,403);
+ const stored=commentId=>communityRepo.inspect().comments.find(row=>row.id===commentId);
+ const hides=()=>communityRepo.inspect().audits.filter(item=>item.action==='hide_comment');
+ // 운영자: 남의 순간 댓글은 숨김 + 감사 기록.
  const removed=await call(handle,'DELETE',`/api/community/comments/${id}`,{account:'admin'});
  assert.equal(removed.status,200);
- assert.equal(communityRepo.inspect().audits.some(item=>item.action==='hide_comment'),true);
+ assert.equal(stored(id).status,'hidden');
+ assert.deepEqual(hides().map(item=>[item.targetId,item.actorSubjectId]),[[id,'admin']]);
  assert.equal((await call(handle,'GET',commentPath(own))).body.comments.length,0);
+ // 트리 주인: 'deleted'이고 감사 기록은 남기지 않는다.
+ const byOwner=(await call(handle,'POST',commentPath(own),{account:'bob',key:'edit-key-0002',body:{body:'주인이 지울 순간 댓글'}})).body.comment.id;
+ assert.equal((await call(handle,'DELETE',`/api/community/comments/${byOwner}`,{account:'alice'})).status,200);
+ assert.equal(stored(byOwner).status,'deleted');
+ assert.equal(hides().length,1);
 });
 
 test('차단한 기록의 순간에는 ♡·댓글을 남길 수 없다',async()=>{
@@ -229,4 +242,32 @@ test('잘못된 공유·순간 주소는 404로 닫힌다',async()=>{
  assert.equal((await call(handle,'PUT','/api/community/shares/short/moments/'+own+'/reaction',{account:'bob'})).status,404);
  assert.equal((await call(handle,'PUT',momentPath('..%2Fescape','/reaction'),{account:'bob'})).status,404);
  assert.equal((await call(handle,'GET',momentPath(own,'/stage'))).body.stageId,'stub','무대 조회는 기존 경로로 그대로 간다');
+});
+
+test('숨긴 공유는 순간 커뮤니티 읽기·쓰기·신고를 닫는다', async () => {
+ const {handle,tree,communityRepo}=await setup(), momentId=tree.moments[0].id;
+ const comment=await call(handle,'POST',commentPath(momentId),{account:'bob',key:'moment-hidden-seed-1',body:{body:'기존 댓글'}});
+ assert.equal(comment.status,201);
+ assert.equal((await call(handle,'PUT',reactionPath(momentId),{account:'bob'})).status,200);
+ await communityRepo.createReport({productId:PRODUCT,reportId:'moment-hidden-report',shareId:SHARE,subjectId:'moderator',reason:'관리 검토',clientKey:'moment-hidden-report-1'});
+ await communityRepo.moderateReport({productId:PRODUCT,reportId:'moment-hidden-report',status:'resolved',visibility:'hidden',actorSubjectId:'moderator'});
+ const before=communityRepo.inspect();
+ const requests=[
+  ['GET',momentPath(momentId),{}],
+  ['GET',commentPath(momentId),{}],
+  ['POST',commentPath(momentId),{account:'eve',key:'moment-hidden-new-1',body:{body:'추가 댓글'}}],
+  ['PUT',reactionPath(momentId),{account:'eve'}],
+  ['DELETE',reactionPath(momentId),{account:'bob'}],
+  ['PATCH','/api/community/comments/'+comment.body.comment.id,{account:'bob',body:{body:'수정'}}],
+  ['DELETE','/api/community/comments/'+comment.body.comment.id,{account:'bob'}],
+  ['POST',momentPath(momentId,'/comments/'+comment.body.comment.id+'/report'),{account:'eve',key:'moment-hidden-report-2',body:{reason:'관리 검토'}}]
+ ];
+ for(const [method,path,options] of requests){
+  const response=await call(handle,method,path,options);
+  assert.equal(response.status,404,method+' '+path);
+  assert.equal(response.body.error.code,'share_not_found',method+' '+path);
+ }
+ const after=communityRepo.inspect();
+ for(const key of ['comments','momentReactions','reports'])
+  assert.deepEqual(after[key],before[key],key+' 기존 행 보존');
 });

@@ -1,4 +1,4 @@
-import { MSG } from './frame-messages.mjs';
+import { MSG, postViewMessage } from './frame-messages.mjs';
 // #429 1부: 썸네일 내려가기·글 카드·최소 카드 공용 한 벌.
 // 순서: 저장된 썸네일 주소(mediaMetadata.thumbnail) → [세로이고 저장 썸네일 없으면 oardefault]
 //      → hqdefault → mqdefault → 모두 회색(120×90)/실패면 글 카드 → 제목도 없으면 최소 카드.
@@ -267,7 +267,9 @@ export function thumbFallbackAttrs(moment, {
       ? recentVideoFallbackMarkup(moment)
       : `<span class="lt-thumb-tone" data-tone="${tone}" aria-hidden="true"></span>`;
   } else if (mode === 'recent-video') {
-    fallbackHtml = recentVideoFallbackMarkup(moment);
+    // #1695: 영상 썸네일이 모두 실패한 경우도 다른 화면과 같은 공용 대체 카드를 쓴다.
+    fallbackHtml = `<span class="lt-recent-fallback">${fallbackCardMarkup(moment, { writable, videoUnavailable:true,
+      variant:'orbit', momentId, treeId, dateStyle })}</span>`;
   }
   return ` data-lt-candidates="${escapeHtml(JSON.stringify(list))}" data-lt-cand-index="0" data-lt-fallback-mode="${escapeHtml(mode)}"` +
     (fallbackHtml ? ` data-lt-fallback-html="${escapeHtml(fallbackHtml)}"` : '');
@@ -292,20 +294,34 @@ function parseCandidates(img) {
   }
 }
 
+function showRecentThumbnail(recent, src) {
+  if (!recent) return;
+  recent.dataset.recentState = 'ready';
+  recent.querySelector?.('.lt-recent-fallback')?.remove?.();
+  if (recent.classList?.contains('vertical')) recent.style?.setProperty?.('--lt-recent-bg', `url(${JSON.stringify(src)})`);
+}
+
 export function applyThumbOutcome(img, outcome = {}) {
-  if (!img || img.dataset?.ltThumbSettled === '1') return null;
+  if (!img) return null;
   const candidates = parseCandidates(img);
   if (!candidates.length) return null;
-  const index = Number(img.getAttribute?.('data-lt-cand-index') ?? img.dataset?.ltCandIndex ?? 0) || 0;
-  const step = nextThumbnailStep(candidates, index, outcome);
   const mode = img.getAttribute?.('data-lt-fallback-mode') || img.dataset?.ltFallbackMode || 'card';
   const recent = mode === 'recent-video' ? img.closest?.('.recent-media') : null;
+  // #1530: a late successful load can arrive after a cold-load failure already
+  // displayed the title fallback. Only accept a real thumbnail for this img.
+  if (img.dataset?.ltThumbSettled === '1') {
+    const src = img.currentSrc || img.src;
+    const at = candidates.indexOf(src);
+    if (!recent || outcome.error || at < 0 || isGrayThumbnail(outcome)) return null;
+    if (img.dataset) img.dataset.ltThumbState = 'ok';
+    showRecentThumbnail(recent, src);
+    return { status: 'ok', src, index: at };
+  }
+  const index = Number(img.getAttribute?.('data-lt-cand-index') ?? img.dataset?.ltCandIndex ?? 0) || 0;
+  const step = nextThumbnailStep(candidates, index, outcome);
   if (step.status === 'ok') {
     if (img.dataset) img.dataset.ltThumbState = 'ok';
-    if (recent) {
-      recent.dataset.recentState = 'ready';
-      if (recent.classList?.contains('vertical')) recent.style.setProperty('--lt-recent-bg', `url(${JSON.stringify(step.src)})`);
-    }
+    showRecentThumbnail(recent, step.src);
     return step;
   }
   if (step.status === 'retry') {
@@ -459,7 +475,7 @@ export function mountThumbFallback(root = globalThis.document, { onEditTitle = n
     }
     try {
       if (globalThis.window?.parent && globalThis.window.parent !== globalThis.window) {
-        if (!treeId) globalThis.window.parent.postMessage({ type: MSG.select, id: momentId }, globalThis.location.origin);
+        if (!treeId && !postViewMessage({ type: MSG.select, id: momentId })) return;
         globalThis.window.parent.postMessage({ type: MSG.write, mode: 'edit', treeId, momentId, focusTitle: true }, globalThis.location.origin);
       }
     } catch { /* ignore cross-window failure */ }

@@ -271,16 +271,45 @@ test('둘러보기 카드 stats에 weeklyFavorites가 있고 sort=popular로 정
  assert.deepEqual(weird.items.map(i=>i.shareId),[sA.shareId,sB.shareId],'모르는 sort 값은 기본으로 돌린다');
 });
 
-test('comments use an idempotency key, hide account ids and enforce author or admin delete',async()=>{
+test('comments use an idempotency key, hide account ids and enforce author, tree owner or admin delete',async()=>{
  const {handle,communityRepo}=await setup(),shareId='s'.repeat(24),path=`/api/community/shares/${shareId}/comments`;
  assert.equal((await call(handle,'POST',path,{account:'bob',body:{body:'좋은 순간이에요'}})).body.error.code,'idempotency_key_required');
  const made=await call(handle,'POST',path,{account:'bob',key:'comment-key-0001',body:{body:'좋은 순간이에요'}});
  const replay=await call(handle,'POST',path,{account:'bob',key:'comment-key-0001',body:{body:'바뀌면 안 돼요'}});
  assert.equal(made.status,201);assert.equal(replay.body.comment.id,made.body.comment.id);
  const publicList=await call(handle,'GET',path);assert.equal(publicList.body.comments[0].mine,false);assert.equal(publicList.body.comments[0].canDelete,false);assert.equal(JSON.stringify(publicList.body).includes('bob'),false);
- const adminList=await call(handle,'GET',path,{account:'admin'});assert.equal(adminList.body.comments[0].canDelete,true);
- assert.equal((await call(handle,'DELETE',`/api/community/comments/${made.body.comment.id}`,{account:'eve'})).status,403);
- assert.equal((await call(handle,'DELETE',`/api/community/comments/${made.body.comment.id}`,{account:'admin'})).status,200);assert.equal(communityRepo.inspect().audits[0].action,'hide_comment');
+ // 삭제 단추: 작성자·트리 주인·운영자에게만 보이고, 고치기는 작성자만 한다.
+ for(const [account,canDelete] of [['bob',true],['alice',true],['admin',true],['eve',false]]){
+  const [seen]=(await call(handle,'GET',path,{account})).body.comments;
+  assert.equal(seen.canDelete,canDelete,account);assert.equal(seen.canEdit,account==='bob',account);
+ }
+ const item=made=>`/api/community/comments/${made.body.comment.id}`,stored=made=>communityRepo.inspect().comments.find(row=>row.id===made.body.comment.id);
+ assert.equal((await call(handle,'DELETE',item(made),{account:'eve'})).status,403);
+ assert.equal(stored(made).status,'visible');
+ // 운영자: 남의 댓글은 숨김 + 감사 기록('hide_comment').
+ assert.equal((await call(handle,'DELETE',item(made),{account:'admin'})).status,200);
+ assert.equal(stored(made).status,'hidden');
+ assert.deepEqual(communityRepo.inspect().audits.map(({action,targetType,targetId,actorSubjectId})=>({action,targetType,targetId,actorSubjectId})),[{action:'hide_comment',targetType:'comment',targetId:made.body.comment.id,actorSubjectId:'admin'}]);
+ assert.deepEqual((await call(handle,'GET',path,{account:'admin'})).body.comments,[]);
+ // 트리 주인과 작성자: 'deleted'이고 감사 기록은 남기지 않는다. 운영자가 쓴 자기 댓글도 같다.
+ for(const [account,author,key] of [['alice','bob','comment-key-0002'],['bob','bob','comment-key-0003'],['admin','admin','comment-key-0004']]){
+  const own=await call(handle,'POST',path,{account:author,key,body:{body:'지울 댓글'}});
+  assert.equal((await call(handle,'DELETE',item(own),{account})).status,200,account);
+  assert.equal(stored(own).status,'deleted',account);
+ }
+ assert.equal(communityRepo.inspect().audits.length,1);
+});
+
+test('memory repo deleteComment follows the PostgreSQL rule: author or share owner delete, admin hides with an audit row',async()=>{
+ const {communityRepo}=await setup(),shareId='s'.repeat(24);
+ for(const commentId of ['c1','c2','c3'])await communityRepo.createComment({productId:PRODUCT,commentId,shareId,subjectId:'bob',body:'댓글',clientKey:'repo-'+commentId});
+ const remove=(commentId,subjectId,admin)=>communityRepo.deleteComment({productId:PRODUCT,commentId,subjectId,admin});
+ assert.equal(await remove('c1','eve'),null,'제3자');
+ assert.equal((await remove('c1','bob')).status,'deleted','작성자');
+ assert.equal((await remove('c2','alice')).status,'deleted','그 공유의 주인');
+ assert.equal((await remove('c3','admin',true)).status,'hidden','운영자');
+ assert.equal(await remove('c3','admin',true),null,'이미 숨긴 댓글');
+ assert.deepEqual(communityRepo.inspect().audits.map(({action,targetType,targetId,actorSubjectId})=>[action,targetType,targetId,actorSubjectId]),[['hide_comment','comment','c3','admin']]);
 });
 
 test('owner state can comment but cannot block its own public tree',async()=>{
@@ -851,6 +880,27 @@ test('#1356 이 트리만: shareId는 그 공유 트리의 공개 순간만 — 
  assert.deepEqual(await titles('limit=30'),['밥 쇼츠','앨리스 쇼츠1','앨리스 쇼츠2'],'인자 없으면 전체 공개 순간');
 });
 
+test('공개 피드는 같은 트리의 다른 공유 숨김도 같은 기준으로 제외한다',async()=>{
+ const d=momentsSetup();
+ const saved=await d.save('alice','공개 트리',[{title:'공개 쇼츠',url:SHORTS_URL('aaaa1111111'),keywords:['가수:가수A']}]);
+ for(const row of d.rows)await d.discoverRepo.set({productId:PRODUCT,subjectId:row.subjectId,treeId:row.treeId,discover:true});
+ const primary=d.rows[0];
+ const alias=await d.shareRepo.create({...primary,shareId:'a'.repeat(24),origin:'owner'});
+ d.rows.push(alias);d.seed();
+ const read=async()=>({
+  shares:(await d.communityRepo.listPublicTagShares({productId:PRODUCT,viewerSubjectId:null})).map(row=>row.shareId),
+  moments:(await momentsCall(d.service,'limit=30&shareId='+saved.shareId)).items.map(item=>item.title),
+  tagged:(await d.service.tagMoments({tag:'가수:가수A',viewerSubjectId:null})).items.map(item=>item.title),
+  discover:(await d.service.discover({query:'공개 트리'})).items.map(item=>item.title),
+  popular:(await d.service.discover({sort:'popular'})).items.map(item=>item.title)
+ });
+ assert.deepEqual(await read(),{shares:[saved.shareId],moments:['공개 쇼츠'],tagged:['공개 쇼츠'],discover:['공개 트리'],popular:['공개 트리']});
+ await d.communityRepo.createReport({productId:PRODUCT,reportId:'report-feed-alias',shareId:alias.shareId,subjectId:'moderator',reason:'관리 검토',clientKey:'key-feed-alias'});
+ await d.communityRepo.moderateReport({productId:PRODUCT,reportId:'report-feed-alias',status:'resolved',visibility:'hidden',actorSubjectId:'admin'});
+ assert.equal(await d.communityRepo.isHiddenShare({...primary,productId:PRODUCT}),true);
+ assert.deepEqual(await read(),{shares:[],moments:[],tagged:[],discover:[],popular:[]});
+});
+
 test('#1356 이 트리만: 없는 shareId·잘못된 형식은 빈 목록, tag·exclude와 함께 쓰인다',async()=>{
  const d=momentsSetup();
  const alice=await d.save('alice','앨리스 트리',[
@@ -1116,4 +1166,35 @@ test('#1552 공유 신고 이유 500자는 저장하고 501자는 빈 이유와 
  assert.equal(empty.status, 400);
  assert.equal(tooLong.status, 400);
  assert.deepEqual(tooLong.body, empty.body);
+});
+
+test('숨긴 공유는 트리 커뮤니티 읽기·쓰기 경로에서 404를 반환한다', async () => {
+ const {handle,communityRepo}=await setup();
+ const shareId='s'.repeat(24), basePath='/api/community/shares/'+shareId;
+ const made=await call(handle,'POST',basePath+'/comments',{account:'bob',key:'hidden-tree-seed-1',body:{body:'기존 댓글'}});
+ assert.equal(made.status,201);
+ assert.equal((await call(handle,'PUT',basePath+'/reaction',{account:'bob',body:{kind:'heart'}})).status,200);
+ await communityRepo.createReport({productId:PRODUCT,reportId:'hidden-tree-report',shareId,subjectId:'moderator',reason:'관리 검토',clientKey:'hidden-tree-report-1'});
+ await communityRepo.moderateReport({productId:PRODUCT,reportId:'hidden-tree-report',status:'resolved',visibility:'hidden',actorSubjectId:'moderator'});
+ const before=communityRepo.inspect();
+ const requests=[
+  ['GET',basePath+'/comments',{}],
+  ['POST',basePath+'/comments',{account:'eve',key:'hidden-tree-new-1',body:{body:'새 댓글'}}],
+  ['PUT',basePath+'/reaction',{account:'eve',body:{kind:'heart'}}],
+  ['DELETE',basePath+'/reaction',{account:'bob'}],
+  ['PUT',basePath+'/favorite',{account:'eve'}],
+  ['DELETE',basePath+'/favorite',{account:'bob'}],
+  ['POST',basePath+'/report',{account:'eve',key:'hidden-tree-report-2',body:{reason:'관리 검토'}}],
+  ['POST',basePath+'/block',{account:'eve'}],
+  ['PATCH','/api/community/comments/'+made.body.comment.id,{account:'bob',body:{body:'수정'}}],
+  ['DELETE','/api/community/comments/'+made.body.comment.id,{account:'bob'}]
+ ];
+ for(const [method,path,options] of requests){
+  const result=await call(handle,method,path,options);
+  assert.equal(result.status,404,method+' '+path);
+  assert.equal(result.body.error.code,'share_not_found',method+' '+path);
+ }
+ const after=communityRepo.inspect();
+ for(const key of ['comments','reactions','favorites','reports','blocks'])
+  assert.deepEqual(after[key],before[key],key+' 기존 행 보존');
 });

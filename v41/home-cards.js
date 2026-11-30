@@ -21,12 +21,6 @@ export function readHomeCardsMode(storage, {loggedIn = false} = {}) {
   return stored || (loggedIn ? 'mix' : 'example');
 }
 
-export function writeHomeCardsMode(storage, mode) {
-  const next = normalizeHomeCardsMode(mode) || 'example';
-  try { storage?.setItem(HOME_CARDS_KEY, next); } catch { return 'example'; }
-  return next;
-}
-
 export function homeCardsMenu({loggedIn = false} = {}) {
   return HOME_CARD_MODES.filter(mode => loggedIn || !loggedInOnly(mode));
 }

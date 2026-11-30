@@ -258,6 +258,26 @@ test('업스트림 오류 상태는 그대로 전달한다', async () => {
   assert.equal((await response.json()).error.code, 'revision_conflict');
 });
 
+test('429 응답의 Retry-After 헤더를 그대로 전달하고 다른 헤더는 열지 않는다', async () => {
+  for (const [path, method, seconds] of [['/api/workspace', 'PUT', '7'], ['/api/shares/preview', 'POST', '19']]) {
+    const fetcher = recorder(new Response(JSON.stringify({ error: { code: 'rate_limited', retryAfterSeconds: Number(seconds) } }), {
+      status: 429,
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'retry-after': seconds,
+        'x-rate-limit-internal': 'private-test-value'
+      }
+    }));
+    const init = { method, headers: { 'content-type': 'application/json' }, body: '{}' };
+    const response = await onRequest(createProxy({ fetcher }), 'https://lovetree.example' + path, init);
+    assert.equal(response.status, 429, path);
+    assert.equal(response.headers.get('retry-after'), seconds, path + ': 재시도 대기 헤더 원문 유지');
+    assert.equal(response.headers.get('x-rate-limit-internal'), null, path + ': 다른 헤더는 전달하지 않음');
+    assert.equal((await response.json()).error.code, 'rate_limited', path);
+    assert.equal(fetcher.calls.length, 1, path + ': 요청 재전송 없음');
+  }
+});
+
 test('연결 실패는 502, 응답 없음은 504 로 끊는다', async () => {
   const down = createProxy({ fetcher: async () => { throw new TypeError('connect failed'); } });
   const unreachable = await onRequest(down, 'https://lovetree.example/api/workspace');
@@ -636,7 +656,7 @@ const INTENTIONALLY_NOT_PROXIED = [
   // 수집기의 가짜 id로는 프록시 정규식에 걸리지 않는다). tests/v41-community.test.mjs가 실제 모양으로 확인한다.
   { path: '/api/community/shares/fake/stage' }
 ];
-const FAKE_IDS = ['fake', '42', 'sub_fake', '00000000-0000-4000-8000-000000000000.png'];
+const FAKE_IDS = ['fake', 's'.repeat(24), '42', 'sub_fake', '00000000-0000-4000-8000-000000000000.png'];
 const METHODS = ['GET', 'PUT', 'POST', 'PATCH', 'DELETE'];
 
 test('사이트가 부르는 /api 경로는 프록시가 모두 넘긴다', async () => {
@@ -722,4 +742,29 @@ test('#1175 연결이 안 될 때만 한 번 더 부르고, 서버에 닿은 뒤
   const post = await onRequest(withBody, 'https://lovetree.example/api/workspace', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: '{}' });
   assert.equal(post.status, 502);
   assert.equal(posts, 1, '본문이 있는 요청은 연결 실패여도 다시 보내지 않는다');
+});
+
+test('방문 담기 경로는 한 순간의 POST와 멱등 키를 내 기록 서버로 전달한다',async()=>{
+ const id='s'.repeat(24), url='https://lovetree.example/api/visits/'+id+'/moments/source/save';
+ const fetcher=recorder(Response.json({revision:2})), proxy=createProxy({fetcher});
+ const input={treeId:'mine',expectedSubject:'reader',expectedRevision:1};
+ const response=await onRequest(proxy,url,{method:'POST',headers:{'content-type':'application/json','idempotency-key':'visit-one'},body:JSON.stringify(input)});
+ assert.equal(response.status,200);
+ assert.equal(fetcher.calls[0].headers['idempotency-key'],'visit-one');
+ assert.equal(fetcher.calls[0].url,UPSTREAM+'/api/visits/'+id+'/moments/source/save');
+ assert.equal((await onRequest(proxy,url,{method:'GET'})).status,405);
+ assert.equal((await onRequest(proxy,url+'/more',{method:'POST'})).status,404);
+ assert.equal(fetcher.calls.length,1);
+});
+
+
+test('방문 소셜 판의 상태 조회와 댓글 관리가 프록시를 통과한다', async()=>{
+  const share='/api/community/shares/'+'s'.repeat(24);
+  for(const [method,path] of [['GET',share+'/stats'],['DELETE',share+'/comments/c1'],['PATCH',share+'/moments/m1/comments/c1']]){
+    const fetcher=recorder(Response.json({}));
+    const init=method==='PATCH'?{method,headers:{'content-type':'application/json'},body:'{}'}:{method};
+    const response=await onRequest(createProxy({fetcher}), 'https://front.test'+path,init);
+    assert.equal(response.status,200);
+    assert.equal(fetcher.calls.length,1);
+  }
 });

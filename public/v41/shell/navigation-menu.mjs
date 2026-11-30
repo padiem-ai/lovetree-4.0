@@ -28,8 +28,9 @@ export function createNavigationMenu(ctx){
    const compass=ctx.$('community-menu')?.querySelector('.header-compass');
    if(compass)discoverItem.prepend(compass.cloneNode(true));
    // 2026-11-23: 모바일 접기 메뉴도 머리줄 탭과 같은 동작 — 로그아웃이면 해당 빈 화면을 연다.
-   // 방문자에게는 서재가 없으므로 접기 메뉴에서도 숨긴다.
-   if(ctx.source!=='share')add('서재',()=>(0,ctx.show)('track32-bookshelf.html',true,'',true),ctx.current==='track32-bookshelf.html');
+   // 일반 공유와 방문 서재의 구분은 머리줄 탭의 표시·이동 규칙을 그대로 쓴다.
+   const shelfTab=ctx.$('tree-views').querySelector('[data-view="track32-bookshelf.html"]');
+   if(shelfTab && !shelfTab.hidden)add('서재',()=>shelfTab.click(),ctx.current==='track32-bookshelf.html');
    // 2026-11-17 대표 결정: 트리 0개여도 네 화면이 모두 열리므로 접기 메뉴에서도 책·보드·지도를 늘 둔다.
    add('트리',()=>(0,ctx.show)('track61-tree.html',true,'',true),ctx.current==='track61-tree.html');
    add('보드',()=>(0,ctx.show)('track58-pinboard.html',true,'',true),ctx.current==='track58-pinboard.html');

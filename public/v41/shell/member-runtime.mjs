@@ -11,6 +11,7 @@ import {accountPresentation,treePickerLabel,treePickerText,treeViewsVisible,writ
 import {parseJourneyRoute,journeyRouteDecision} from "../first-journey.mjs";
 import {screens,screenForView,viewForFile,themedViewFor} from "./navigation.mjs";
 import {report} from "../report.mjs";
+import {mirrorAccountViewPreferences,legacyViewPreferences} from './view-preference-cache.mjs';
 import {createNotifier, syncedNoticeText, newlyPublishedTrees, NOTICE_HIDE_MS} from "./notice.mjs";
 import {normalizeTitleDisplay, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment, normalizeBookDisplay, normalizeShelfView, coverModeOf, normalizeCoverDesign} from "../domain.mjs";
 import {askAppConfirm} from "../confirm.mjs";
@@ -20,7 +21,7 @@ export function createMemberRuntime(ctx){
   let memberCheckTimer = 0, checkingStill = false; // #1320: 확인이 5초를 넘겼을 때만 조용한 표시를 켠다.
   function memberStatus(status){
     ctx.shellIntake.flush();
-    const failed=status.dirty&&['offline','rejected','conflict','login'].includes(status.phase);
+    const failed=status.dirty&&['offline','rejected','conflict','login','throttled'].includes(status.phase);
    (0,ctx.$)('save-feedback').hidden=!failed;
    (0,ctx.$)('save-message').textContent=failed?
     (status.phase==='login'
@@ -126,7 +127,7 @@ export function createMemberRuntime(ctx){
    }
    else if(status.phase==='login'&&!status.dirty&&document.body.dataset.member==='in')(0,ctx.notify)('로그인이 풀렸어요. 다시 로그인해 주세요.');/* #1175: 로그아웃 상태로 시작할 때(저장 연결 확인 401)는 진입만으로 알림을 띄우지 않는다 — 머리글의 로그인 단추가 이미 길을 알린다. */
    else if(!status.dirty&&status.phase==='offline')(0,ctx.notify)(status.detail||'내 기록을 불러오지 못했어요.');
-   (0,ctx.$)('write-menu').textContent=status.dirty?'저장 안 됨' :'＋ 순간 추가';
+   (0,ctx.$)('write-menu').textContent=status.phase==='throttled'?'저장 대기':status.dirty?'저장 안 됨' :'＋ 순간 추가';
    // #1487: 로그인 확인을 기다리던 안쪽 화면은 확인이 끝난 이 순간에 빈 상태를 그린다(손님·읽기 실패).
    ctx.settleAuthWait?.();
    // #1109: 내 화면을 먼저 고른 경우 빈 판 안내를 회원 상태 알림이 덮지 않는다.
@@ -139,6 +140,8 @@ export function createMemberRuntime(ctx){
    const api=createWorkspaceApi({fetchImpl:(url,init)=>fetch(init?.method==='GET'&&url==='/api/workspace'?'/api/workspace?features=bound-writes':url,init)});
    let initialized=false,startupNotice='',session;
    session=createMemberSession({api,onGuard:read=>(0,ctx.workspaceGuardNotice)(read),onState:(state,selection,meta)=>{if(generation!==ctx.loadGeneration)return;try{
+    // 계정 응답이 도착하면 프레임을 다시 띄우기 전에 기기 첫 그림 캐시부터 맞춘다.
+    mirrorAccountViewPreferences(localStorage,state.prefs);
     // 4.1 기억 보드 저장·트리 편집(#984)·한마디 저장/자동 제목 보정(#1001): 화면이 이미 자기 상태를 들고 있으므로 셸은 모델만 갱신하고 iframe을 다시 그리지 않는다.
     if(meta?.board||meta?.tree||meta?.moment){const projected=workspaceModel({revision:0,state});ctx.model=projected;if(window.LT41){const tree=projected.trees.find(t=>t.id===window.LT41.tree.id);if(tree){window.LT41.tree=tree;window.LT41.trees=projected.trees;window.LT41.writable=meta.board?true:(ctx.source==='server'&&!!ctx.member?.snapshot().writable);if(meta.moment&&!meta.story){if(selection?.momentId&&tree.moments.some(m=>m.id===selection.momentId))window.LT41.momentId=selection.momentId;try{for(const f of (0,ctx.frames)())f.contentWindow?.postMessage({type:MSG.momentsSaved,treeId:tree.id,momentId:window.LT41.momentId},location.origin);}catch{}}}}return;}const snapshot=session.snapshot(),saved=accountPosition(localStorage,snapshot.subject)||{},active=parseSelectionRoute(location.hash),pending=!initialized&&active.scope!=='owner'?pendingOwnerRoute(sessionStorage):null,route=active.scope==='owner'?active:pending;let requested=selection||(0,ctx.stateSelection)();
      if(snapshot.owned)(0,ctx.reflectTheme)(state.prefs?.theme);
@@ -174,10 +177,6 @@ export function createMemberRuntime(ctx){
       resolved=(0,ctx.load)({revision:0,state},'server',requested,saved);initialized=true;
      }
      if(window.LT41)window.LT41.prefs=state.prefs;
-     // #441 후속: 다른 기기의 첫 그림도 계정 날짜 표기를 따르도록, 로그인 때 기기 미러 캐시를 계정값으로 채운다.
-     try{localStorage.setItem('lt41.dateStyle',normalizeDateStyle(state.prefs?.dateStyle));}catch(error){report(error, '기기 설정 저장');}
-     // 261116 PR 2: 첫 화면 카드 모드도 기기 미러를 계정값으로 채운다(첫 화면 문서는 계정 값을 늦게 알 수 있다).
-     try{localStorage.setItem('lt41.homeMoment',JSON.stringify(normalizeHomeMoment(state.prefs?.homeMoment)));}catch(error){report(error, '기기 설정 저장');}
      // #481: 제목 보기도 같은 이유로 기기 미러를 계정값으로 채운다.
      (0,ctx.rememberTitleDisplay)(state.prefs?.titleDisplay);
      (0,ctx.paintTitleDisplayControls)();
@@ -198,7 +197,13 @@ export function createMemberRuntime(ctx){
    }
   });
    ctx.member=session;
-   try{await session.start();}catch(error){(0,ctx.openFallbackShell)(error);}
+   try{
+    await session.start();
+    if(generation===ctx.loadGeneration&&session.snapshot().owned&&session.snapshot().writable){
+      const patch=legacyViewPreferences(session.state().prefs,localStorage);
+      if(Object.keys(patch).length)session.apply('setPrefs',patch);
+    }
+   }catch(error){(0,ctx.openFallbackShell)(error);}
    if(generation===ctx.loadGeneration&&session.snapshot().owned){
     (0,ctx.updateAccountControls)();
     if(session.snapshot().writable&&sessionStorage.getItem(ctx.PENDING_NEW)==='1'){sessionStorage.removeItem(ctx.PENDING_NEW);(0,ctx.openEditor)('new');}

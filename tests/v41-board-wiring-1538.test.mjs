@@ -165,15 +165,15 @@ test('#1538 거르기: 꼬리표 선택·추가는 재배선해도 한 번만 �
 
 test('#1538 함수 12개·문서 배치·QA 캡처 경계를 보존한다', () => {
   const moved = ['pulseConnection','moveViaConnection','chooseNext','closeChooser','highlightPath',
-    'highlightPathFromConnection','applyPathHighlight','updateKeywordFilter','applyFilters',
+    'applyPathHighlight','updateKeywordFilter','applyFilters',
     'tagChipText','keywordPickerHTML','bindKeywordPicker'];
-  assert.equal(moved.length, 12);
+  assert.equal(moved.length, 11);
   for (const name of moved) {
     assert.match(filtersSource, new RegExp('function\\s+' + name + '\\s*\\('), name + ' 이동');
     assert.doesNotMatch(extrasSource, new RegExp('function\\s+' + name + '\\s*\\('), name + ' 중복 정의 금지');
   }
   assert.match(filtersSource, /scheduleBoardMoreHint\(\)/, '기존 안내 갱신 유지');
-  assert.match(extrasSource, /window\.LT58Board\.filters\.collectPathFrom/, '시네마 경로는 새 필터 경계를 사용');
+  assert.match(read('board-cinema.js'), /window\.LT58Board\.filters\.collectPathFrom/, '시네마 경로는 새 필터 경계를 사용');
   assert.match(filtersSource, /Object\.assign\(filters,\s*\{\s*collectPathFrom/, '경로 계산 정본을 새 모듈에서 공개');
   const at = name => html.indexOf('src="/v41/views/board/' + name + '"');
   assert.ok(at('board.js') >= 0 && at('board.js') < at('board-filters.js'));
@@ -183,4 +183,24 @@ test('#1538 함수 12개·문서 배치·QA 캡처 경계를 보존한다', () =
   assert.match(extrasSource, /window\.__LT58\s*=\s*\{[\s\S]*?refs:\s*\{\s*moments,\s*connections\s*\}/);
   assert.match(extrasSource, /window\.__LT58V11\s*=/);
   assert.match(read('board-detail.js'), /window\.__LT58V12\s*=/);
+});
+
+
+test('#1722 selecting a route highlights its visible cards, not a removed helper name', () => {
+  const cards = ['m1','m2','m3'].map(id => Object.assign(makeNode(id), {dataset:{id}}));
+  const result = { ids:['m1','m2'], cons:['c1'] };
+  const scope={
+    window:{}, moments:cards.map(card=>({id:card.id})), connections:[{id:'c1',a:'m1',b:'m2'}],
+    activePathIds:new Set(), activePathConns:new Set(),
+    LT58Model:{collectPath:()=>result},
+    document:{querySelectorAll:selector => selector==='.card'?cards:[]},
+    $:()=>null, setTimeout, threadLayer:makeNode('threads')
+  };
+  vm.runInNewContext(filtersSource,scope);
+  const selected=scope.window.highlightPath('m1');
+  assert.deepEqual(Array.from(selected.ids),['m1','m2']);
+  assert.deepEqual(cards.map(card=>card.classList.contains('pathMember')),[true,true,false]);
+  result.ids=['m3'];
+  scope.window.highlightPath('m3');
+  assert.deepEqual(cards.map(card=>card.classList.contains('pathMember')),[false,false,true]);
 });

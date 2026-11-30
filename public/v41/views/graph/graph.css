@@ -25,8 +25,7 @@ html[data-lt-theme="garden"] .g-frame{box-shadow:0 0 0 1px var(--lt-garden-edge)
 .g-brand small{font-size:12px;letter-spacing:.14em;color:var(--lt-gold);white-space:nowrap}
 .g-head-spacer{flex:1}
 .g-badge{font-size:12px;color:var(--lt-muted);border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);padding:5px 11px;white-space:nowrap}
-.g-head-note{flex-basis:100%;font-size:12.5px;color:var(--lt-muted);margin:0}
-.g-head-note[hidden]{display:none}
+
 /* 2026-11-16 대표 결정: 지도의 보기 고르기와 같은 모양(네트워크 화면 .view-switch·.pill 규칙을 옮겨 온 것).
    눌린 보기 = 지금 화면. 그물형·동심원형을 고르면 지도로 돌아가 그 보기로 열린다. */
 .g-view-switch{display:inline-flex;gap:5px;flex:0 0 auto;pointer-events:auto;border-radius:999px;background:var(--lt-glass);box-shadow:inset 0 0 0 1px var(--lt-line)}
@@ -110,9 +109,7 @@ html[data-lt-theme="garden"] .d-list button:hover{background:rgba(64,53,54,.07)}
 .d-nav button{flex:1;min-height:40px;padding:4px 8px;border:1px solid var(--lt-line);border-radius:10px;font-size:13px;color:var(--lt-muted);text-align:left;overflow:hidden}
 .d-nav button:hover{border-color:var(--lt-gold-line);color:var(--lt-pearl)}
 .d-nav button small{display:block;font-size:12px;color:var(--lt-gold)}
-.d-suggest{margin:10px 0 0;padding:10px 12px;border:1px dashed var(--lt-gold-line);border-radius:10px;font-size:12.5px;color:var(--lt-muted)}
-.d-suggest b{color:var(--lt-gold);font-weight:600}
-.d-suggest .d-chips{margin:8px 0 0}
+
 
 /* 발자취 걷기(레일 맨 아래) */
 .g-walk{min-height:44px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);font-size:13.5px;color:var(--lt-gold);background:rgba(255,230,166,.06)}
@@ -142,6 +139,11 @@ html[data-lt-theme="garden"] .d-list button:hover{background:rgba(64,53,54,.07)}
 @media (max-width: 599px) {
   .g-frame { flex: 0 0 auto; }
   .g-stagewrap { flex: none; } /* 인라인 높이(격자+이름 두 줄)를 그대로 쓰게 — flex-basis 0%가 높이를 무너뜨린다 */
+  /* #1689: 머리줄이 두 줄이어도 빈 묶음 안내가 위로 걸치지 않게 안내가 있을 때만 자리 확보.
+     안내·제안 단추·발자취 점을 함께 내리므로 기존 문구와 그 사이 간격은 그대로 둔다. */
+  .g-stagewrap:has(.g-empty.g-empty-riding:not([hidden])) { margin-top: 48px; }
+  /* 자세히 보기 단추처럼 안내 단추도 글자가 한 글자만 다음 줄로 떨어지지 않게 둔다. */
+  .g-empty .g-empty-cta { white-space: nowrap; }
 }
 
 /* '같은 노래를 담은 다른 팬'(#627 3단계) — 허브 상세 판 안의 공개 순간 줄. 색은 --lt-* 토큰만. */
@@ -159,3 +161,7 @@ html[data-lt-theme="garden"] .d-fans-thumb{background:rgba(64,53,54,.08)}
 .d-fans-more{width:100%;min-height:32px;padding:3px 8px;text-align:center;font-size:12.5px;color:var(--lt-gold);border-radius:8px}
 .d-fans-more:hover{background:rgba(255,255,255,.05)}
 html[data-lt-theme="garden"] .d-fans-more:hover{background:rgba(64,53,54,.07)}
+
+/* #1694: 머리의 보기 고르기(표시 36px)는 높이만 더 넓게 누른다. */
+.g-view-switch .pill{position:relative}
+.g-view-switch .pill::after{content:"";position:absolute;inset:-4px 0;pointer-events:auto}

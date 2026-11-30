@@ -6,6 +6,8 @@ import { loginUrlWithTheme, themeTone } from '../header-state.mjs';
 // #1072 A-16: 의견 보내기의 '함께 보낼 정보'에 실릴 최근 오류 기록은 report.mjs 한 곳에서 가져온다.
 import {reportEntries} from '../report.mjs';
 import {askAppConfirm} from '../confirm.mjs';
+import {readViewPreference,writeViewPreference} from './view-preference-cache.mjs';
+import {HOME_CARD_MODES} from '../domain.mjs';
 import {isVisitMode, readVisitTheme, readVisitPrefs, setVisitMode, setVisitPrefs, setVisitTheme} from '../visit-mode.mjs';
 export function createSettings(deps){
 const { $, notify, setTitleDisplay, openLoginStart, links, screenForView, choose, panel, show, frames, frameLoaded, hideFrames, closeAccountMenu, openAccountMenu, renderAccount, updateAccountControls, openAssets, openEditor, sample, backup, clear, startMember, leaveMember, pauseMember, openFallbackShell, writeLocation, load, flowNavigation, closePanels, renderTreeMenu, requestBoardOpen, lastShelfTreeId, shellHeader, shellDialogs,  shareApi, accountApi, myNewsApi, readTheme, writeTheme, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment,  readPageTurn, writePageTurn, readShelfView, frameMessage, displayTreeTitle, accountPresentation, createFeedbackDialog, createFeedbackBoard, mountUpdates, mountMyNews, readWriteTab, writeWriteTab, clearCachedWorkspace, forgetLoginSubject, createWorkspaceApi, paintThemeControls, applyTheme, toggleTheme, paintBookDisplayControls, setShelfView } = deps;
@@ -106,7 +108,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  // #1098 3단계: 내 소식 — 계정 메뉴 입구·목록 창·점. 서버 길은 #1159의 두 경로(myNewsApi)만 쓴다.
  // 로그아웃·빈 계정이면 이 입구 자체가 열리지 않는다(계정 메뉴는 로그인한 사람만 연다). 점 숫자가 0이면 점도 숨는다.
  // #1495: 둘러보기 소개 줄(화면 쪽)도 같은 창·같은 점 숫자로 보인다.
- const myNewsMount=mountMyNews({$,showPanel:id=>panel(id),fetchNews:()=>myNewsApi.myNews(),fetchCount:()=>myNewsApi.myNewsUnread(),getTrees:()=>deps.model?.trees||[],onCount:count=>{dotState.news=Number(count)>0;paintAccountDots();},getLocalLines:()=>deps.discoverNewsLines?.()||[],localUnread:()=>deps.unseenDiscoverCount?.()||0,onLocalSeen:()=>deps.markDiscoverNewsSeen?.(),onDiscover:treeId=>deps.introduceTree?.(treeId)});
+ const myNewsMount=mountMyNews({$,showPanel:id=>panel(id),fetchNews:()=>myNewsApi.myNews(),fetchCount:()=>myNewsApi.myNewsUnread(),getTrees:()=>deps.model?.trees||[],onCount:count=>{dotState.news=Number(count)>0;paintAccountDots();},getLocalLines:()=>deps.discoverNewsLines?.()||[],localUnread:()=>deps.unseenDiscoverCount?.()||0,onLocalSeen:()=>deps.markDiscoverNewsSeen?.(),onDiscover:treeId=>deps.introduceTree?.(treeId),onOpenLine:({treeId,momentId})=>{if(!deps.model?.trees?.some(tree=>tree.id===treeId))return;choose(treeId,momentId);show('track59-sketchbook.html');}});
  $('account-my-news').onclick=()=>{closeAccountMenu();void myNewsMount.open();};
  $('updates-link').onclick=()=>{void updatesMount.openUpdates();};
  // #1488: 안쪽 화면에서 뺀 바닥 링크의 '의견 보내기'·처리방침·약관도 계정 메뉴에 둔다 — 같은 창·같은 주소다.
@@ -127,10 +129,9 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  for(const b of document.querySelectorAll('[data-title-display]'))b.onclick=()=>setTitleDisplay(b.dataset.titleDisplay);
  // #380 5번: '보기 ◐' 메뉴(테마·움직임·카드 출처)를 설정 창의 '화면' 묶음으로 옮겼다.
  // 저장 키(lt41.theme·lt41.homeCards)와 기본값은 그대로다.
- const HOME_CARD_MODES=['example','popular','mine','mix'];
- function readHomeCardsMode(){try{const v=localStorage.getItem('lt41.homeCards');return HOME_CARD_MODES.includes(v)?v:''}catch{return ''}}
+ function readHomeCardsMode(){return readViewPreference(deps.member,localStorage,'homeCards')}
  function paintScreenControls(){
-  const mode=readHomeCardsMode()||'example';
+  const mode=readHomeCardsMode();
   for(const b of document.querySelectorAll('[data-home-cards]'))b.setAttribute('aria-checked',String(b.dataset.homeCards===mode));
   // #425: '순간 추가 먼저 보일 탭' — 저장값이 없으면 쉬운 추가가 켜져 있다.
   const tab=readWriteTab(localStorage);
@@ -141,7 +142,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
   paintHomeMomentChoice();
  }
  const HOME_MOMENT_MODES=[['last','마지막'],['pin','고정'],['day','그날'],['random','무작위']];
- function readHomeMomentValue(){try{const v=JSON.parse(localStorage.getItem('lt41.homeMoment')||'null');return v&&typeof v==='object'?deps.normalizeHomeMoment(v):{mode:'last'}}catch{return {mode:'last'}}}
+ function readHomeMomentValue(){return readViewPreference(deps.member,localStorage,'homeMoment')}
  function paintHomeMomentChoice(){
   const box=$('settings-card-pick');if(!box)return;
   const cur=readHomeMomentValue();box.replaceChildren();
@@ -151,8 +152,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
    b.setAttribute('aria-checked',String(treeId?cur.mode==='tree'&&cur.treeId===treeId:cur.mode===mode&&cur.mode!=='tree'));
    b.onclick=()=>{
     const value=treeId?{mode:'tree',treeId}:{mode};
-    try{localStorage.setItem('lt41.homeMoment',JSON.stringify(value))}catch{}
-    if(deps.member?.snapshot().owned){try{deps.member.apply('setPrefs',{homeMoment:value});if(window.LT41)window.LT41.prefs=deps.member.state().prefs}catch{}}
+    try{writeViewPreference(deps.member,localStorage,'homeMoment',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=deps.member.state().prefs}catch{}
     paintHomeMomentChoice();
     try{$('view').contentWindow.postMessage({type:MSG.homeMomentSet,value},location.origin)}catch{}
     notify('첫 화면 카드를 바꿨어요.');
@@ -164,7 +164,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  }
  for(const b of document.querySelectorAll('[data-home-cards]'))b.onclick=()=>{
   if(!HOME_CARD_MODES.includes(b.dataset.homeCards))return;
-  try{localStorage.setItem('lt41.homeCards',b.dataset.homeCards)}catch{}
+  try{writeViewPreference(deps.member,localStorage,'homeCards',b.dataset.homeCards);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=deps.member.state().prefs}catch{return;}
   paintScreenControls();
   try{$('view').contentWindow.postMessage({type:MSG.homeCards,mode:b.dataset.homeCards},location.origin)}catch{}
   notify('첫 화면 카드를 바꿨어요. 첫 화면으로 돌아가면 그대로 보입니다.');
@@ -219,7 +219,8 @@ function focusSettingsSection(section=''){
  paintSettingsTab(tabId);
  const foldFor={data:'account-settings-more',records:'account-settings-records-more',write:'account-settings-records-more',share:'account-settings-records-more',look:'account-settings-screen-more'};
  const fold=$(foldFor[section]||'');if(fold)fold.open=true;
- queueMicrotask(()=>{const heading=$( {data:'settings-data-title',profile:'settings-profile-title',screen:'settings-screen-title',records:'settings-records-title',account:'settings-account-title'}[section]||'');if(heading){heading.scrollIntoView({block:'start'});heading.focus({preventScroll:true});}});
+ // #1636: 중복 제목 대신 탭으로 이름 붙인 본문 자체에 초점을 옮긴다.
+ queueMicrotask(()=>{const target=$( {data:'settings-data-title',profile:'account-settings-profile',screen:'account-settings-screen',records:'account-settings-records',account:'account-settings-account'}[section]||'');if(target){target.scrollIntoView({block:'start'});target.focus({preventScroll:true});}});
 }
 // #368: 프로필 묶음 표시. 동그라미 글자는 표시 이름 첫 글자 → 이메일 첫 글자 → 나(#368 2차, header-state 규칙),
 // 색은 고른 색이고 고르지 않으면 지금 기본색이다. 이메일은 가리지 않는다(자기 계정 화면).
@@ -281,7 +282,7 @@ for(const b of document.querySelectorAll('[data-settings-shelf-view]'))b.onclick
  notify(b.dataset.settingsShelfView==='shelf'?'서재를 선반으로 보여요.':'서재를 회전으로 보여요.');
 };
 paintSettingsShelfView();
-function currentDateStyle(){if(isVisitMode())return normalizeDateStyle(readVisitPrefs()?.dateStyle);try{return normalizeDateStyle(deps.member?.state?.().prefs?.dateStyle)}catch{return 'dot'}}
+function currentDateStyle(){if(isVisitMode())return normalizeDateStyle(readVisitPrefs()?.dateStyle);return readViewPreference(deps.member,localStorage,'dateStyle')}
 function sendToFrame(frame,message){
  try{frame.contentWindow?.postMessage(message,location.origin);}catch{}
 }
@@ -294,9 +295,7 @@ function applyDateStyleToFrame(frame){
 function paintDateStyleControls(){const value=currentDateStyle();for(const b of document.querySelectorAll('[data-date-style]'))b.setAttribute('aria-checked',String(b.dataset.dateStyle===value));}
 for(const b of document.querySelectorAll('[data-date-style]'))b.onclick=()=>{
  if(!deps.member?.snapshot().owned){notify('로그인한 뒤 날짜 표기를 바꿀 수 있어요.');return;}
- try{deps.member.apply('setPrefs',{dateStyle:b.dataset.dateStyle});}catch(e){notify('날짜 표기를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');return;}
- // 기기 캐시: 화면(iframe)은 그려지는 시점에 계정 값을 모르므로 마지막 표기를 같이 둔다(어긋나면 메시지로 바로 고쳐 그린다).
- try{localStorage.setItem('lt41.dateStyle',b.dataset.dateStyle)}catch{}
+ try{writeViewPreference(deps.member,localStorage,'dateStyle',b.dataset.dateStyle);}catch(e){notify('날짜 표기를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');return;}
  paintDateStyleControls();for(const f of frames())applyDateStyleToFrame(f);
  notify(b.dataset.dateStyle==='long'?'날짜를 11월 10일로 보여요.':b.dataset.dateStyle==='dash'?'날짜를 2026-11-10으로 보여요.':'날짜를 2026. 11. 10으로 보여요.');
 };
@@ -407,6 +406,14 @@ async function paintTreeManagerVisibility(){
 }
 for(const b of document.querySelectorAll('[data-tree-manager-public]'))b.onclick=()=>{const id=window.LT41?.tree?.id;if(id)setTreeVisibility(id,'public');};
 for(const b of document.querySelectorAll('[data-tree-manager-private]'))b.onclick=()=>{const id=window.LT41?.tree?.id;if(id)setTreeVisibility(id,'private');};
+const treeManagerShare=$('tree-manager-share-link');
+if(treeManagerShare)treeManagerShare.onclick=()=>{
+  if(deps.source!=='server'||!deps.member?.snapshot().owned||!window.LT41?.tree)return;
+  // 변경한 이름·표지를 버리지 않도록 기존 관리 창 닫기 검사를 그대로 사용한다.
+  if(!shellDialogs.requestClose('tree-manager'))return;
+  // 닫은 창의 초점 반환이 끝난 뒤 이미 있는 공유 창 진입점을 사용한다.
+  setTimeout(()=>$('share-menu')?.click(),0);
+};
 try{$('tree-manager')?.addEventListener('open',paintTreeManagerVisibility);}catch{}
 paintShareControls();
 // 보관 파일 용량 보기 — 보관 파일 창과 같은 값(/api/media)을 같은 형식으로 보여 준다. 새 API 없음.
@@ -427,16 +434,15 @@ for(const b of document.querySelectorAll('[data-page-turn]'))b.onclick=()=>{
  notify(next==='smooth'?'페이지 넘김을 부드럽게 바꿨어요.':'페이지 넘김을 종이처럼 바꿨어요.');
 };
 paintPageTurnControls();
-// #467: 보드 판 테마(종이/밤) — 이 기기에만 저장한다(localStorage lt41.boardTheme). 기본은 종이이고,
+// #1696: 보드 판 테마(종이/밤)도 계정 설정이 정본이고, 기기값은 첫 그림 캐시다.
 // 바꾸면 열린 보드·지도에 바로 반영한다(프레임 속성 + lt41-board-theme 메시지).
 // #853(도현 1~2회차): 기본값은 사용자 테마를 따른다 — 밤 테마면 밤 판, 정원(낮)이면 종이 판.
 // 사용자가 [종이|밤]으로 직접 고른 값은 저장해 계속 쓰고, 앱 테마를 바꾸면(syncBoardThemeToApp)
 // 다시 그 테마에 맞는 판으로 함께 바뀐다.
-const BOARD_THEME_KEY='lt41.boardTheme';
 // #891(13:59 대표 결정): 판 고르기는 세 상태 — 테마 따라가기(auto, 기본)·종이·밤. 저장값이 없거나
 // 'auto'면 앱 테마를 따른다(#853). 화면 단추·메뉴는 저장한 상태를 그대로 보여 주고, 프레임에는
 // 해결된 판(종이/밤)을 넘긴다.
-function storedBoardTheme(){try{const saved=localStorage.getItem(BOARD_THEME_KEY);return saved==='night'||saved==='paper'?saved:'auto'}catch{return 'auto'}}
+function storedBoardTheme(){if(isVisitMode())return 'auto';return readViewPreference(deps.member,localStorage,'boardTheme')}
 function resolveBoardTheme(){return storedBoardTheme()==='auto'?(themeTone(readVisitTheme()||readTheme(localStorage))==='light'?'paper':'night'):storedBoardTheme()}
 function currentBoardTheme(){return storedBoardTheme()}
 function paintBoardThemeControls(){const value=currentBoardTheme();for(const b of document.querySelectorAll('button[data-board-theme]'))b.setAttribute('aria-checked',String(b.dataset.boardTheme===value));}
@@ -446,13 +452,15 @@ function applyBoardThemeToFrame(frame){
  sendToFrame(frame,message);
 }
 function saveBoardTheme(value){
- try{if(value==='auto')localStorage.removeItem(BOARD_THEME_KEY);else localStorage.setItem(BOARD_THEME_KEY,value)}catch{}
+ if(isVisitMode())return false;
+ try{writeViewPreference(deps.member,localStorage,'boardTheme',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=deps.member.state().prefs;}catch{return false;}
  paintBoardThemeControls();
  for(const f of frames())applyBoardThemeToFrame(f);
+ return true;
 }
 for(const b of document.querySelectorAll('button[data-board-theme]'))b.onclick=()=>{
  const next=b.dataset.boardTheme==='night'?'night':b.dataset.boardTheme==='paper'?'paper':'auto';
- saveBoardTheme(next);
+ if(!saveBoardTheme(next))return;
  notify(next==='night'?'보드·지도 판을 밤 테마로 바꿨어요.':next==='paper'?'보드·지도 판을 종이 테마로 바꿨어요.':'보드·지도 판이 앱 테마를 따라가게 됐어요.');
 };
 // #853: 앱 테마(밤/정원)를 바꾸면 '테마 따라가기' 판도 함께 바뀐다. 사용자가 종이·밤을 직접 골랐으면
@@ -472,18 +480,15 @@ window.addEventListener('message',e=>{
   return;
  }
  if(e.data?.type===MSG.homeMoment){
-  // 261116 PR 2: 첫 화면 카드 모드 저장 — 기기 미러를 먼저 쓰고 계정 설정(이미 있는 setPrefs 길)에 반영한다.
+  // #1696: 계정이 있으면 먼저 계정에 쓰고 기기 캐시는 그 값을 비춘다.
   const value=normalizeHomeMoment(e.data.value);
-  try{localStorage.setItem('lt41.homeMoment',JSON.stringify(value))}catch{}
-  if(deps.member?.snapshot().owned){
-   try{deps.member.apply('setPrefs',{homeMoment:value});if(window.LT41)window.LT41.prefs=deps.member.state().prefs;}catch{}
-  }
+  // 같은 선택을 셸 → 첫 화면 → 셸로 다시 받았을 때 저장하지 않는다(화면 메시지는 유지).
+  if(JSON.stringify(value)===JSON.stringify(readViewPreference(deps.member,localStorage,'homeMoment')))return;
+  try{writeViewPreference(deps.member,localStorage,'homeMoment',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=deps.member.state().prefs;}catch{}
  }
  if(e.data?.type===MSG.boardTheme){
   const next=e.data.value==='night'?'night':'paper';
-  try{localStorage.setItem(BOARD_THEME_KEY,next)}catch{}
-  paintBoardThemeControls();
-  for(const f of frames())applyBoardThemeToFrame(f);
+  saveBoardTheme(next);
  }
 });
 // #368: 옛 내 기록 창을 여던 입구(읽기 전용 안내·빈 화면)의 공통 행선지. 로그아웃이면 로그인으로 보낸다.
@@ -492,6 +497,7 @@ function openAccountData(intent='first'){
  void openAccountSettings({section:'data'});
 }
 async function openAccountSettings({section=''}={}){
+ if(isVisitMode())return;
  accountExpected=null;$('account-delete-status').textContent='';
  // #453 C2: 지난번에 뜬 '내 기록을 불러왔어요.' 같은 안내가 창 안에 남지 않는다.
  if($('settings-feedback'))$('settings-feedback').textContent='';$('account-confirm').value='';$('account-delete').disabled=true;$('account-confirm-hint').textContent='';
@@ -536,6 +542,7 @@ $('account-form').onsubmit=async event=>{
   : '러브트리에서 탈퇴했습니다. 다른 서비스 연결이 남아 있어 공통 계정은 유지됩니다.');
 };$('logout').onclick=async()=>{if(deps.member){await deps.member.act('logout');if(deps.member.snapshot().dirty){notify('미저장 기록이 있어 로그아웃하지 않았어요. 다시 저장하거나 백업해 주세요.');return;}/* 로그아웃 뒤 머리글만 바뀌고 첫 화면 본문·카드·숫자 줄이 회원 상태로 남았다 — 새 문서로 다시 열어 셸 전체를 비로그인 상태로 그린다(account=1·#my/... 같은 기록 주소도 함께 사라진다). */settleHomeTitleHint(false,0,localStorage);try{sessionStorage.setItem('lt41.logoutNotice','1');}catch{}location.replace(location.pathname);return;}const answer=await createWorkspaceApi().logout();if(answer.ok){clearCachedWorkspace(localStorage);forgetLoginSubject(localStorage);settleHomeTitleHint(false,0,localStorage);}notify(answer.ok?'로그아웃했습니다.':'로그아웃하지 못했어요. 다시 시도해 주세요.');};
 $('file').onchange=async()=>{
+ if(isVisitMode()){$('file').value='';return;}
  const f=$('file').files[0];
  if(!f)return;
  if(!(await leaveMember()))return;
@@ -557,20 +564,26 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{const target
 function publicProblem(answer){
  document.body.removeAttribute('data-public-ai-tester');
  deps.source='share';deps.activeShareId=null;deps.model={trees:[]};window.LT41=null;document.body.dataset.recordSource='share';flowNavigation();document.body.classList.remove('home-screen');hideFrames();$('empty').hidden=false;$('empty-sample').hidden=true;$('empty-records').hidden=true;$('empty-file').hidden=true;if(shareHome)shareHome.hidden=false;
- const messages={share_invalid:['공유 주소를 찾을 수 없어요.','주소를 다시 확인해 주세요.'],share_not_found:['공유 주소를 찾을 수 없어요.','주소가 잘못되었거나 존재하지 않아요.'],share_revoked:['공유가 취소됐어요.','소유자가 이 공유 주소를 회수했습니다.'],share_removed:['공유된 트리가 없어졌어요.','트리가 삭제되었거나 더 이상 공개할 수 없어요.'],share_empty:['아직 공개할 순간이 없어요.','소유자가 순간을 남긴 뒤 다시 열어 주세요.'],share_forbidden:['이 공유는 볼 수 없어요.','접근 권한을 확인해 주세요.']};
+ const messages={share_invalid:['공유 주소를 찾을 수 없어요.','주소를 다시 확인해 주세요.'],share_not_found:['공유 주소를 찾을 수 없어요.','주소가 잘못되었거나 존재하지 않아요.'],share_revoked:['공유가 취소됐어요.','소유자가 이 공유 주소를 회수했습니다.'],share_removed:['공유된 트리가 없어졌어요.','트리가 삭제되었거나 더 이상 공개할 수 없어요.'],share_empty:['아직 공개할 순간이 없어요.','소유자가 순간을 남긴 뒤 다시 열어 주세요.'],share_private:['이 공유는 볼 수 없어요.','소유자가 트리를 비공개로 바꿨어요.'],share_forbidden:['이 공유는 볼 수 없어요.','접근 권한을 확인해 주세요.']};
  const [title,detail]=messages[answer.code]||['공유 기록을 불러오지 못했어요.',answer.code==='timeout'?'서버 응답 시간이 초과됐어요. 다시 시도해 주세요.':'잠시 뒤 다시 시도해 주세요.'];$('empty').querySelector('h1').textContent=title;$('empty').querySelector('p').textContent=detail;links();
 }
 async function showPublicRoute(route){
  const requestedHash=location.hash;
  const visiting=route.kind==='visit',wasVisiting=isVisitMode();
- setVisitMode(visiting);
+ const savedVisit=history.state?.lt41VisitShare===route.shareId?history.state:null;
  // 로그인한 방문자의 계정 연결은 보존하고, 이 트리의 데이터만 읽기 전용으로 싣는다.
- if(deps.member&&!(await (deps.member.snapshot().owned?pauseMember():leaveMember()))){setVisitMode(false);writeLocation('replace');return;}
- if(visiting&&!route.shareId){setVisitMode(false);publicProblem({code:'share_invalid'});writeLocation('replace');return;}
+ if(!wasVisiting&&deps.member&&!(await (deps.member.snapshot().owned?pauseMember():leaveMember()))){
+  if(location.hash===requestedHash)writeLocation('replace');
+  return;
+ }
+ if(location.hash!==requestedHash)return;
+ setVisitMode(visiting);
+ if(visiting&&!route.shareId){publicProblem({code:'share_invalid'});return;}
  const generation=++deps.loadGeneration;
  document.body.removeAttribute('data-public-ai-tester');
  deps.activeShareId=route.shareId;
- deps.current=screenForView(['tree','book','board','network'].includes(route.view)?route.view:'book')[1];
+ const views=visiting?['shelf','tree','book','board','network']:['tree','book','board','network'];
+ deps.current=screenForView(views.includes(route.view)?route.view:'book')[1];
  deps.handledHash=location.hash;
  $('empty').querySelector('h1').textContent='공유된 순간을 펼치고 있어요.';
  $('empty').querySelector('p').textContent='소유자가 공개한 트리 한 개만 확인합니다.';
@@ -579,10 +592,13 @@ async function showPublicRoute(route){
  const share=visiting?answer.visit:answer.share,meta=visiting?answer.visit:answer;
  document.body.toggleAttribute('data-public-ai-tester',meta.aiTester===true);
  if(visiting){setVisitPrefs(share.prefs);if(!wasVisiting||!readVisitTheme())setVisitTheme(readTheme(localStorage));window.LT41=null;}
- deps.activeShareId=share.shareId||share.id;const view=['tree','book','board','network'].includes(route.view)?route.view:share.view;deps.current=screenForView(view)[1];load({revision:0,state:{version:1,trees:[answer.tree]}},'share',{treeId:answer.tree.id,momentId:share.entryMomentId});
- if(visiting&&window.LT41)window.LT41.prefs={...(share.prefs||{titleDisplay:'both'}),theme:readVisitTheme()||readTheme(localStorage)};
- // #891: 공유 주소가 특정 순간을 가리키면(시작 순간) 보드만 그 순간의 상세 판을 열어 보여 준다.
- if(view==='board'&&share.entryMomentId)requestBoardOpen(share.entryMomentId);
+ deps.activeShareId=share.shareId||share.id;
+ const view=views.includes(route.view)?route.view:share.view;
+ const momentId=(visiting&&(savedVisit?.lt58MomentId||savedVisit?.lt41VisitMoment))||share.entryMomentId;
+ deps.current=screenForView(view)[1];
+ load({revision:0,state:{version:1,trees:[answer.tree]},visitShelf:answer.shelf},'share',{treeId:answer.tree.id,momentId});
+ // #891: 공유 주소가 특정 순간을 가리키면 보드에서 상세 판을 연다.
+ if(view==='board'&&momentId&&savedVisit?.lt41BoardDetail!==false)requestBoardOpen(momentId);
  deps.activeShareId=share.shareId||share.id;show(deps.current,false);writeLocation('replace');
  // 기존 공개 읽기 API만 사용한다. 별도로 계정 화면을 불러오지 않고 로그인 표시만 확인한다.
  if(visiting||!deps.member?.snapshot().owned)void accountApi.account().then(account=>{
@@ -593,7 +609,7 @@ async function showPublicRoute(route){
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
  // 2026-11-23: 로그아웃 서재 탭도 로그인으로 즉시 이동시키지 않고 빈 상태에서 로그인 단추를 안내한다.
  // 261118 대표 지적 2차 5: 서재 화면에서 콕·보드·지도는 마지막에 본 트리(서재 가운데 책의 트리)로 연다.
- if(deps.current==='track32-bookshelf.html'&&b.dataset.view!=='track32-bookshelf.html'){const treeId=lastShelfTreeId();
+ if(!isVisitMode()&&deps.current==='track32-bookshelf.html'&&b.dataset.view!=='track32-bookshelf.html'){const treeId=lastShelfTreeId();
   if(treeId&&deps.model?.trees?.some(t=>t.id===treeId)&&window.LT41?.tree?.id!==treeId){deps.current=b.dataset.view;choose(treeId);writeLocation();return;}}
  show(b.dataset.view,true,'',true);});
 for(const f of frames())f.addEventListener('load',()=>{frameLoaded(f);

@@ -23,6 +23,10 @@ export function createMemoryWorkspaceRepo({ now = Date.UTC(2026, 9, 27) } = {}) 
       return row ? { revision: row.revision, savedAt: row.savedAt, doc: structuredClone(row.doc) } : null;
     },
 
+    async findClaim({ productId, subjectId, clientKey }) {
+      return claims.get(`${docKey(productId, subjectId)}\u0000${clientKey}`) ?? null;
+    },
+
     async loadMany({ productId, subjectIds }) {
       const out = new Map();
       for (const subjectId of new Set(subjectIds)) {

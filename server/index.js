@@ -45,6 +45,8 @@ import { verifyProxyProof, logProxyProofStartup, createProxyProofMismatchLogger,
 import { createDeletedAccountGuard } from './account-guard.js';
 import { createTrustedAccountDeleteHandler, createSharedAccountDeletionWorkflow } from './shared-account-deletion.js';
 import { createVerifier } from './padiem-access-verify.mjs';
+import { createRateLimiter } from './rate-limit.js';
+import { createRateLimitRepo } from './db/rate-limit-postgres.js';
 
 const {
   LOVETREE_DATABASE_URL = '',
@@ -71,6 +73,8 @@ const noLegacySession = async () => { throw new ApiError(401, 'unauthenticated',
 const maxBodyBytes = Number(LOVETREE_MAX_BODY_BYTES || 0) || undefined;
 const pool = await createPool(LOVETREE_DATABASE_URL);
 const repo = createWorkspaceRepo(pool);
+const rateLimitStore = createRateLimitRepo(pool, { productId: LOVETREE_PRODUCT_ID });
+const rateLimiter = createRateLimiter({ store: rateLimitStore });
 // #538 공개가 기본: 공유 행이 트리의 공개 핸들이다. 저장 성공 뒤 같은 훅에서 자동 공개 행과
 // moment_count 를 동기화하고, 둘러보기 SQL 은 moment_count>=3 으로 거른다.
 // 비공개는 누구나 무료로 바꿀 수 있다 — 본인 트리만 바꿀 수 있다(#830).
@@ -91,6 +95,13 @@ const visitCounts = createShareVisitsService({ repo: createShareVisitsRepo(pool)
 void visitCounts.prune().catch(() => {});
 const visitRetentionTimer = setInterval(() => { void visitCounts.prune().catch(() => {}); }, 15 * 60 * 1000);
 visitRetentionTimer.unref?.();
+void rateLimitStore.prune().catch(() => {});
+void shareRepo.prunePreviews().catch(() => {});
+const requestLimitRetentionTimer = setInterval(() => {
+  void rateLimitStore.prune().catch(() => {});
+  void shareRepo.prunePreviews().catch(() => {});
+}, 15 * 60 * 1000);
+requestLimitRetentionTimer.unref?.();
 const shareService = createShareService({
   visitCounts,
   shareRepo,
@@ -101,13 +112,15 @@ const shareService = createShareService({
   discoverRepo,
   pendingShowSync: shareShowPending,
   productId: LOVETREE_PRODUCT_ID,
-  admin
+  admin,
+  rateLimiter
 });
 const service = createWorkspaceService({
   repo,
   productId: LOVETREE_PRODUCT_ID,
   onCommit: ({ subjectId, changedTreeIds }) => shareService.afterSave(subjectId, changedTreeIds),
-  onAccess: ({ subjectId }) => shareService.retryPendingVisibleSync(subjectId).catch(() => {})
+  onAccess: ({ subjectId }) => shareService.retryPendingVisibleSync(subjectId).catch(() => {}),
+  rateLimiter
 });
 const authenticate = createSharedAccessAuth({ enabled: true, legacy: noLegacySession });
 // 계정 탈퇴 (2026-11-03). 파일 저장소는 미디어 경로와 같은 인스턴스를 쓴다 — 삭제가 같은 폴더를 정리한다.
@@ -141,6 +154,7 @@ accountDeletionRetentionTimer.unref?.();
 const guardedAuthenticate = createDeletedAccountGuard({ authenticate, account: accountService, productId: LOVETREE_PRODUCT_ID });
 const publicOrigins = [process.env.LOVETREE_PUBLIC_ORIGIN, ...(process.env.LOVETREE_ADDITIONAL_PUBLIC_ORIGINS || '').split(',')]
   .map((origin) => String(origin || '').trim()).filter(Boolean);
+const proxyProofTrusted = request => verifyProxyProof(request, { secret: LOVETREE_PROXY_SECRET, enforce: true }).reason === 'valid';
 const storageHandler = createApiHandler({
   authenticate: guardedAuthenticate,
   accountDeleteAuthenticate: authenticate,
@@ -151,12 +165,15 @@ const storageHandler = createApiHandler({
   admin,
   adminStats,
   account: accountService,
-  allowedOrigins: publicOrigins
+  allowedOrigins: publicOrigins,
+  proxyProofTrusted
 });
 const shareHandler = createShareHandler({
-  visitProxyTrusted: request => verifyProxyProof(request, { secret: LOVETREE_PROXY_SECRET, enforce: true }).reason === 'valid',
+  visitProxyTrusted: proxyProofTrusted,
+  proxyProofTrusted,
  authenticate: guardedAuthenticate,
  service: shareService,
+ workspace: service,
  productId: LOVETREE_PRODUCT_ID
 });
 // #1098 2·3단계 — 순간 단위 ♡·댓글과 내 소식. 반응·댓글·신고 저장소에 순간 메서드·내 소식 메서드를 덧붙인 한 벌을
@@ -164,12 +181,12 @@ const shareHandler = createShareHandler({
 // 핸들러가 그대로 맡는다(fallback — 분기는 각 핸들러 안에서).
 const communityHandler = createMyNewsHandler({
  authenticate: guardedAuthenticate,
- service: createMyNewsService({communityRepo, productId: LOVETREE_PRODUCT_ID}),
+ service: createMyNewsService({communityRepo, workspaceRepo:repo, productId: LOVETREE_PRODUCT_ID}),
  productId: LOVETREE_PRODUCT_ID,
  fallback: createMomentCommunityHandler({
   authenticate: guardedAuthenticate,
   service: createMomentCommunityService({
-   communityRepo,
+   rateLimiter, communityRepo,
    shareRepo, workspaceRepo: repo, visibilityRepo,
    productId: LOVETREE_PRODUCT_ID, admin
   }),
@@ -177,7 +194,7 @@ const communityHandler = createMyNewsHandler({
   fallback: createCommunityHandler({
    authenticate: guardedAuthenticate,
    service: createCommunityService({
-    communityRepo, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
+    rateLimiter, communityRepo, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
     shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
     productId: LOVETREE_PRODUCT_ID, admin,
     // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.
@@ -201,7 +218,7 @@ const feedbackOutboxDispatcher = createFeedbackOutboxDispatcher({
 const feedbackHandler = createFeedbackHandler({
  authenticate: guardedAuthenticate,
  service: createFeedbackService({
-  feedbackRepo, productId: LOVETREE_PRODUCT_ID, admin, opsNotify, outbox: feedbackOutbox,
+  feedbackRepo, productId: LOVETREE_PRODUCT_ID, admin, opsNotify, outbox: feedbackOutbox, proxyProofTrusted,
   // 받는 운영센터가 보낸 사람 닉네임 항목을 받을 수 있게 된 뒤에만 켠다(받는 쪽은 모르는 항목을 거절한다).
   nameOf: LOVETREE_FEEDBACK_OUTBOX_SEND_NAME === '1'
    ? (subjectId) => adminCustomersRepoForNames.displayNameOf({ productId: LOVETREE_PRODUCT_ID, subjectId })
@@ -270,6 +287,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     if (stopping) return;
     stopping = true;
     clearInterval(visitRetentionTimer);
+    clearInterval(requestLimitRetentionTimer);
     const closed = new Promise(resolve => server.close(resolve));
     await nodeHandler.closeAfterResponse();
     await closed;

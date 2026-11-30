@@ -12,11 +12,13 @@ import {localDateOnly} from './local-date.mjs';
 // #792 4단계 ⑤: 공개 무대 담기 단추와 '이번 주 인기 무대' 줄의 규칙은 community-stages.mjs 한 곳에 둔다.
 import {POPULAR_STAGE_TITLE,POPULAR_STAGE_WEEK_LABEL,publicStageCount,stageVoteLabel,stageVoteNotice,stageMomentTitle,readStage,toggleStage} from './community-stages.mjs';
 // #1025: [순간] 탭 — 공개 세로 순간 숏츠 보기(서버 조회·세로 판정은 기존 한 벌 재사용).
+import {shellViewReady} from './shell/view-ready.mjs';
 import {mountMoments} from './community-moments.mjs';
 import {createExploreLayers} from './community-history.mjs';
 // #1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간의 ♡·댓글 수, ♡ 누르기·댓글 쓰기는 순간 단위 API(서버 #1136).
 import {mountMomentList} from './community-moment-list.mjs';
 import {askAppConfirm} from './confirm.mjs';
+import {openDialog,closeDialog} from './dialog-host.mjs';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
 // 셸이 낯선 주소를 #home으로 바꾸기 전에(module import 시점) 직접 들어온 주소를 기억한다(#1025).
 const hashNow=()=>typeof location!=='undefined'?(location.hash||''):'';
@@ -28,6 +30,7 @@ rememberShare();
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('hashchange',rememberShare);
 const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||''};};
 export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,getArtistGroups=()=>[],onAddToTree,notify,memberLogin,isMember=()=>false}){
+ let visitItem=null;
  const api=createCommunityApi(),form=dialog.querySelector('#community-search-form'),query=dialog.querySelector('#community-query'),list=dialog.querySelector('#community-list'),groups=dialog.querySelector('#community-groups'),feedback=dialog.querySelector('#community-feedback'),more=dialog.querySelector('#community-more'),preview=dialog.querySelector('#community-preview'),sortSelect=dialog.querySelector('#community-sort');
  // #1025: [트리] [순간] 탭 — 주소 #explore/moments 는 새로고침·공유로 유지한다.
  const treeTab=dialog.querySelector('#community-tab-trees'),momentsTab=dialog.querySelector('#community-tab-moments');
@@ -95,7 +98,9 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  // localDateOnly(#547 한 벌)로 기기 지역 날짜를 만들어 formatDisplayDate에 넘긴다.
  const when=value=>formatDisplayDate(localDateOnly(value),dateStyle());
  const historyLayers=createExploreLayers();
- const moments=momentsPanel?mountMoments({panel:momentsPanel,onOpenShare,onAddToTree,notify,memberLogin,api,when,historyLayers,isMember,getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId)=>writeMomentsScopeHash(scope,shareId)}):null;
+ let exploreReady;
+ const painted = (tab, valid) => { if (tab === currentTab) exploreReady?.(() => tab === currentTab && valid()); };
+ const moments=momentsPanel?mountMoments({panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,notify,memberLogin,api,when,historyLayers,isMember,getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId)=>writeMomentsScopeHash(scope,shareId)}):null;
  let currentTab='trees',hashGuard=false;
  const writeHash=value=>{
   if(typeof history==='undefined'||typeof history.pushState!=='function'||typeof history.replaceState!=='function')return;
@@ -228,35 +233,42 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  // #1098 1단계: 댓글을 '··· 더 보기' 메뉴에서 판 아래 바로 꺼낸다 — 최근 3개 + '댓글 모두 보기'.
  // 미리보기를 다시 그릴 때마다 다시 부르지 않게 공유 단위로 한 번만 불러온다(서버 목록은 최신 50개까지).
  const commentStates=new Map();
+ function refreshComments(item){
+  const state=commentStates.get(item.shareId);
+  if(!state)return;
+  state.list=null;
+  state.pending=null;
+  if(state.parts.host.isConnected)return comments(item,state.parts);
+ }
  async function comments(item,parts){
   const {host,heading=null,meta=null}=parts||{};
-  const state=commentStates.get(item.shareId)||{list:null,expanded:false,loading:false};
+  const state=commentStates.get(item.shareId)||{list:null,expanded:false,pending:null};
+  state.parts=parts;
   commentStates.set(item.shareId,state);
   const draw=()=>{
    const list=Array.isArray(state.list)?state.list:[];
    if(heading)heading.textContent=smallCountLabel('댓글',list.length);
    if(meta&&item.stats)meta.textContent=previewMetaText(item);
    const rows=el('div','community-comments');const visible=state.expanded?list:list.slice(0,3);
-   for(const comment of visible){const row=el('article','community-comment'),editedNote=comment.edited?' · 수정됨':'',head=el('small','',`${comment.authorLabel} · ${when(comment.createdAt)}${editedNote}`),body=el('p','',comment.body);row.append(head,body);const tools=el('div','community-comment-tools');if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,parts,item);tools.append(edit);}if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id);if(result.ok)await comments(item,parts);else message(loginMessage(result));};tools.append(remove);}if(tools.children.length)row.append(tools);rows.append(row);}
+   for(const comment of visible){const row=el('article','community-comment'),editedNote=comment.edited?' · 수정됨':'',head=el('small','',`${comment.authorLabel} · ${when(comment.createdAt)}${editedNote}`),body=el('p','',comment.body);row.append(head,body);const tools=el('div','community-comment-tools');if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else message(loginMessage(result));};tools.append(remove);}if(tools.children.length)row.append(tools);rows.append(row);}
    if(!list.length)rows.append(el('p','community-muted','첫 댓글을 남겨 보세요.'));
    if(!state.expanded&&list.length>3){const more=el('button','community-mini','댓글 모두 보기');more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
-   const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','댓글 남기기');input.maxLength=1000;input.required=true;input.placeholder='공개 트리에 남길 말을 적어 주세요.';submit.type='submit';write.append(input,submit);write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){message(loginMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted','댓글을 남기려면 로그인해 주세요. 입력은 이 화면에 남아 있어요. '),login=el('a','community-link','새 창에서 로그인');login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await comments(item,parts);};host.replaceChildren(rows,write);
+   const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','댓글 남기기');input.maxLength=1000;input.required=true;input.placeholder='공개 트리에 남길 말을 적어 주세요.';submit.type='submit';write.append(input,submit);write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){message(loginMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted','댓글을 남기려면 로그인해 주세요. 입력은 이 화면에 남아 있어요. '),login=el('a','community-link','새 창에서 로그인');login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await refreshComments(item);};host.replaceChildren(rows,write);
   };
   if(Array.isArray(state.list)){draw();return;}
-  if(state.loading)return;
-  state.loading=true;
+  const pending=state.pending??=api.comments(item.shareId);
   host.replaceChildren(el('p','community-muted','댓글을 불러오는 중이에요.'));
-  const answer=await api.comments(item.shareId);
-  state.loading=false;
+  const answer=await pending;
   // 미리보기를 다시 그리거나 닫아 댓글 자리가 이미 떠났으면(연결 끊김) 그리지 않는다(mountStageVote와 같은 가드).
-  if(!host.isConnected)return;
+  if(!host.isConnected||state.pending!==pending||commentStates.get(item.shareId)!==state)return;
+  state.pending=null;
   if(!answer.ok){host.replaceChildren(el('p','community-muted',answer.message||'댓글을 불러오지 못했어요.'));return;}
   state.list=Array.isArray(answer.comments)?answer.comments:[];
   // 목록을 다 받았으면(50개 미만이면 그게 정확한 수) 겉에 보이는 댓글 수(stats)도 한 벌로 맞춘다.
   if(item.stats)item.stats.comments=state.list.length<50?state.list.length:Math.max(item.stats.comments||0,state.list.length);
   draw();
  }
- function startEdit(row,comment,parts,item){
+ function startEdit(row,comment,item){
   if(row.dataset.editing==='1')return;row.dataset.editing='1';
   const original=comment.body||'';const head=row.querySelector('small'),body=row.querySelector('p'),tools=row.querySelector('.community-comment-tools');
   row.replaceChildren();
@@ -264,7 +276,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const save=el('button','community-mini','저장');save.type='submit';
   const cancel=el('button','community-link','취소');cancel.type='button';
   form.append(input,save,cancel);
-  form.onsubmit=async event=>{event.preventDefault();save.disabled=true;const result=await api.editComment(comment.id,input.value);save.disabled=false;if(!result.ok){message(loginMessage(result));return;}await comments(item,parts);};
+  form.onsubmit=async event=>{event.preventDefault();save.disabled=true;const result=await api.editComment(comment.id,input.value,item===visitItem?item:undefined);save.disabled=false;if(!result.ok){message(loginMessage(result));return;}await refreshComments(item);};
   cancel.onclick=()=>{delete row.dataset.editing;row.replaceChildren();if(head)row.append(head);if(body)row.append(body);if(tools)row.append(tools);};
   row.append(form);
  }
@@ -366,7 +378,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
     if(!answer.ok){message(loginMessage(answer));return;}
     items=items.filter(value=>value.shareId!==item.shareId);
     selectedId=items[0]?.shareId||null;
-    if(preview.open)preview.close();
+    if(preview.open)closeDialog(preview);
     render();
     message('내 둘러보기 목록에서 숨겼어요.');
     if(!selectedId)groups.querySelector('.community-group-chip')?.focus();
@@ -378,7 +390,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  function renderPreview(item){
   if(!item){preview.replaceChildren();return;}
   const head=el('div','community-preview-head'),eyebrow=el('p','community-preview-kicker','공개 순간 미리보기'),close=el('button','community-preview-close','×');
-  close.type='button';close.setAttribute('aria-label','미리보기 닫기');close.onclick=()=>historyLayers.dismiss('tree-preview');head.append(eyebrow,close);
+  close.type='button';close.setAttribute('aria-label','미리보기 닫기');close.onclick=()=>item===visitItem?closeDialog(preview):historyLayers.dismiss('tree-preview');head.append(eyebrow,close);
   const body=el('div','community-preview-body'),title=el('h3','',displayTreeTitle(item.title));title.id='community-preview-title';
   const subject=el('p','community-preview-subject',item.subject||''),moment=el('p','community-preview-moment-title',item.cover?.title||'공개된 순간');
   const summary=item.summary?el('p','community-preview-summary',item.summary):null;
@@ -392,11 +404,11 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const stageBox=el('div','community-stage-box');stageBox.hidden=true;
   actions.append(favWrap,statButton(item,'reaction','공감',voteNote),stageBox);
   const open=el('button','community-preview-open','대표 순간부터 감상');open.type='button';open.onclick=()=>{
-    historyLayers.suspend('tree-preview',()=>{if(!dialog.open)openPanel();selectedId=item.shareId;renderPreview(item);if(!preview.open)preview.showModal();});
+    historyLayers.suspend('tree-preview',()=>{if(!dialog.open)openPanel();selectedId=item.shareId;renderPreview(item);if(!preview.open)openDialog(preview);});
     onOpenShare(item);
    };
   const start=el('button','community-preview-start','내 기록 새로 시작');start.type='button';start.onclick=()=>{
-    historyLayers.suspend('tree-preview',()=>{if(!dialog.open)openPanel();selectedId=item.shareId;renderPreview(item);if(!preview.open)preview.showModal();});
+    historyLayers.suspend('tree-preview',()=>{if(!dialog.open)openPanel();selectedId=item.shareId;renderPreview(item);if(!preview.open)openDialog(preview);});
     onStartRecord(item.subject);
    };
   const status=el('p','community-preview-message','');status.dataset.communityPreviewMessage='';status.setAttribute('role','status');
@@ -410,14 +422,39 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const momentSection=el('section','community-moment-list');momentSection.setAttribute('aria-label','순간 목록');momentSection.hidden=true;
   const momentHeading=el('h4','community-menu-title','순간 목록'),momentHost=el('div','community-moment-host');
   momentSection.append(momentHeading,momentHost);
-  body.append(title,subject,moment);if(summary)body.append(summary);body.append(meta,actions,commentSection,momentSection,choices,startHelp,moreMenu(item),status);
-  preview.replaceChildren(head,renderCover(item,{loading:'eager'}),body);
+  body.append(title,subject,moment);if(summary)body.append(summary);body.append(meta,actions,commentSection,momentSection);
+  if(item!==visitItem)body.append(choices,startHelp,moreMenu(item));
+  body.append(status);
+  if(item===visitItem)preview.replaceChildren(head,body);
+  else preview.replaceChildren(head,renderCover(item,{loading:'eager'}),body);
   // 순간 목록은 판을 그릴 때 한 번 — 응답이 늦게 와도 다시 그리기(렌더 토큰)로 오래된 표시가 남지 않게 한다.
-  mountMomentList({section:momentSection,host:momentHost,api,shareId:item.shareId,when,countLabel:smallCountLabel});
+  mountMomentList({section:momentSection,host:momentHost,api,shareId:item.shareId,when,countLabel:smallCountLabel,selectedMoments:item===visitItem?item.moments:null});
   if(item.cover?.momentId)mountStageVote(item,stageBox);
   comments(item,{host:commentHost,heading:commentHeading,meta});
  }
- function openPreview(item){selectedId=item.shareId;renderPreview(item);if(!preview.open){preview.showModal();historyLayers.open('tree-preview',()=>preview.close());}}
+ const previewParent=preview.parentNode;
+ document.addEventListener?.('lt41-visit-community',async()=>{
+  const visit=globalThis.LT41;
+  if(!visit?.visitReadOnly||!visit.tree||preview.open)return;
+  const {tree,momentId}=visit;
+  const item={shareId:tree.id,title:tree.title,subject:tree.subject,createdAt:tree.createdAt,
+   moments:tree.moments.filter(moment=>moment.id===momentId),stats:{}};
+  visitItem=item;
+  commentStates.clear();
+  document.body.append(preview);
+  const message=el('p','community-muted','댓글과 반응을 불러오는 중이에요.');
+  const close=el('button','community-link','닫기');
+  close.type='button';close.onclick=()=>closeDialog(preview);
+  preview.replaceChildren(message,close);
+  openDialog(preview);
+  const answer=await api.socialStats(item.shareId);
+  if(!preview.open||visitItem!==item||globalThis.LT41?.tree?.id!==item.shareId)return;
+  if(!answer.ok){message.textContent=loginMessage(answer);return;}
+  item.stats=answer.stats;
+  renderPreview(item);
+ });
+ globalThis.window?.addEventListener?.('hashchange',()=>{if(visitItem&&preview.open)closeDialog(preview);});
+ function openPreview(item){selectedId=item.shareId;renderPreview(item);if(!preview.open){openDialog(preview);historyLayers.open('tree-preview',()=>closeDialog(preview));}}
  function card(item){
   const titleText=displayTreeTitle(item.title),momentText=item.cover?.title||'공개된 순간';
   const weekly=weeklyNote(item),metaText=`${item.cover?.emotion||item.emotions?.[0]||'공개'} · ${when(item.createdAt)} · ${smallCountLabel('공감',item.stats?.hearts||0)}${weekly?` · ${weekly}`:''}`;
@@ -432,6 +469,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   article.onclick=()=>openPreview(item);return article;
  }
  function render(){
+  if(visitItem&&preview.open){renderPreview(visitItem);return;}
   const focusedAction=preview.open?document.activeElement?.dataset.communityAction:'';
   list.replaceChildren(...items.map(card));
   if(!items.length&&!loading){
@@ -443,6 +481,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    share.type='button';share.onclick=canShare?(()=>onShareOwn?.()):(()=>onStartRecord?.());
    empty.append(text,share);list.append(empty);
   }
+  if (!loading) painted('trees', () => !loading && !!list.firstElementChild);
   if(preview.open&&selectedId){const selected=items.find(item=>item.shareId===selectedId);if(selected){renderPreview(selected);if(focusedAction)preview.querySelector(`[data-community-action="${focusedAction}"]`)?.focus();}}
  }
  async function load(append=false,settleStages=null){
@@ -463,7 +502,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  }
  // #824 결정 2: 정렬을 바꾸면 목록을 처음부터 다시 불러온다.
  sortSelect.onchange=()=>load(false);
- for(const link of dialog.querySelectorAll('[data-community-view]'))link.onclick=()=>{dialog.close();[...document.querySelectorAll('[data-view]')].find(node=>node.dataset.view===link.dataset.communityView)?.click();};
+ for(const link of dialog.querySelectorAll('[data-community-view]'))link.onclick=()=>{closeDialog(dialog);[...document.querySelectorAll('[data-view]')].find(node=>node.dataset.view===link.dataset.communityView)?.click();};
  const tabs=()=>[...document.querySelectorAll('nav [data-view]')];
   // #1025: 탭을 바꿀 때마다 주소를 갱신한다(새로고침·공유로 같은 보기를 연다).
   function selectTab(which,{syncHash=true}={}){
@@ -476,6 +515,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    if(moments)momentsOn?moments.activate():moments.deactivate();
    topRow.classList.toggle('is-moments',momentsOn);
    if(momentsOn)closeSort();
+   else if (!loading && list.firstElementChild && syncHash) painted('trees', () => !loading && !!list.firstElementChild);
    if(syncHash){
     let value=momentsOn?'#explore/moments':'#explore';
     if(momentsOn){
@@ -490,7 +530,9 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   momentsTab?.addEventListener('click',()=>selectTab('moments'));
   const openPanel=()=>{
    if(dialog.open)return;
-   dialog.showModal();button.setAttribute('aria-current','true');
+   const ready = shellViewReady('explore', () => dialog.open && exploreReady === ready);
+   exploreReady = ready;
+   openDialog(dialog);button.setAttribute('aria-current','true');
    for(const t of tabs()){if(t.getAttribute('aria-current')==='true'){t.dataset.wasCurrent='1';t.setAttribute('aria-current','false');}}
    const wantMoments=!!momentsHash();
    selectTab(wantMoments?'moments':'trees',{syncHash:false});
@@ -502,11 +544,11 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    const scope=momentsHash();
    if(scope||hashNow()==='#explore'){openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(scope)moments?.applyScope(scope.scope,scope.share);}
   });
- dialog.addEventListener('close',()=>{if(preview.open)preview.close();moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}button.focus();
+ dialog.addEventListener('close',()=>{if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');
  });
- preview.addEventListener('close',()=>{if(historyLayers.active('tree-preview'))historyLayers.dismiss('tree-preview');[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===selectedId)?.focus();});
- preview.addEventListener('click',event=>{if(event.target===preview)historyLayers.dismiss('tree-preview');});
+ preview.addEventListener('close',()=>{commentStates.clear();if(visitItem){visitItem=null;previewParent.append(preview);return;}if(historyLayers.active('tree-preview'))historyLayers.dismiss('tree-preview');[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===selectedId)?.focus();});
+ preview.addEventListener('click',event=>{if(event.target===preview){if(visitItem)closeDialog(preview);else historyLayers.dismiss('tree-preview');}});
  // #784 자동완성(#784 ②): 검색칸 입력마다 화면에서만 돌린다(네트워크 왕복 없음).
  // 후보를 누르거나 Enter하면 그 그룹을 고른 것으로(칩 맨 앞 + 목록 거름) 동작한다.
  const chooseGroup=name=>{selectedArtist=name;renderGroups();load(false);hideSuggest();};
@@ -552,7 +594,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  });
  query.setAttribute('aria-expanded','false');
  form.append(suggestions);
- form.onsubmit=event=>{event.preventDefault();clearTimeout(searchTimer);hideSuggest();load(false);};more.onclick=()=>load(true);dialog.querySelector('[data-close="community-panel"]').onclick=()=>dialog.close();
+ form.onsubmit=event=>{event.preventDefault();clearTimeout(searchTimer);hideSuggest();load(false);};more.onclick=()=>load(true);dialog.querySelector('[data-close="community-panel"]').onclick=()=>closeDialog(dialog);
  // #784 그룹 찾기 창. 미리보기·둘러보기 판과 같은 <dialog showModal> 한 벌을 쓴다.
  const findDialog=el('dialog','community-group-find');findDialog.id='community-group-find';
  const findHead=el('div','community-group-find-head'),findClose=el('button','community-group-find-close','×');
@@ -601,7 +643,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  // 바깥에 뜨면 또 다른 modal dialog는 부모 modal을 닫아 버린다(Chromium). 미리보기와 같은 집 안에서 열린다.
  (dialog||document.body)?.appendChild?.(findDialog) ?? (() => { try { document.body?.appendChild?.(findDialog); } catch {} })();
  const findButton=el('button','community-group-find','그룹 찾기');findButton.type='button';
- findButton.onclick=()=>{renderFindList('');findQuery.value='';if(!findDialog.open){findDialog.showModal();historyLayers.open('group-find',()=>findDialog.close());}findQuery.focus();};
+ findButton.onclick=()=>{renderFindList('');findQuery.value='';if(!findDialog.open){openDialog(findDialog);historyLayers.open('group-find',()=>closeDialog(findDialog));}findQuery.focus();};
  // Esc 기본 동작(바깥 dialog 닫기 복원)을 막고 직접 닫아, 초점을 그룹 찾기 단추로 돌린다.
  findDialog.addEventListener('close',()=>{if(historyLayers.active('group-find'))historyLayers.dismiss('group-find');findButton.focus();});
  findClose.onclick=()=>historyLayers.dismiss('group-find');

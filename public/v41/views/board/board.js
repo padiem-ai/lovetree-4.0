@@ -23,6 +23,7 @@ const colors = {
 // 원본 보드 테마(body[data-theme], 고급 도구의 진주빛·코르크·…)와는 따로다. 기본은 종이.
 // #853: 저장한 값이 없으면 사용자 테마를 따른다 — 밤 테마면 밤 판, 정원(낮)이면 종이 판.
 function readBoardTheme() {
+  if (LTDEMO.visitReadOnly) return LT41_THEME_REGISTRY.tone(parent.document.documentElement.getAttribute('data-lt-theme')) === 'light' ? 'paper' : 'night';
   try {
     const a = document.documentElement.getAttribute('data-lt-board-theme');
     if (a === 'night' || a === 'paper') return a;
@@ -70,6 +71,7 @@ addEventListener('message', e => {
 // 테마 따라가기(기본)·종이·밤 — '테마 따라가기'는 저장값이 없는 상태(#853)로, 앱 테마를 따른다.
 // 고른 값은 셸이 한 곳에서 저장한다(localStorage lt41.boardTheme) — 보드는 요청만 넘긴다.
 function boardBgChoice() {
+  if (LTDEMO.visitReadOnly) return 'auto';
   try {
     const s = localStorage.getItem('lt41.boardTheme');
     return s === 'paper' || s === 'night' ? s : 'auto';
@@ -77,8 +79,8 @@ function boardBgChoice() {
     return 'auto';
   }
 }
-function paintBoardBgMenu() {
-  const v = boardBgChoice();
+function paintBoardBgMenu(selected = boardBgChoice()) {
+  const v = selected;
   document
     .querySelectorAll('#boardBgMenu .lt-bg-item')
     .forEach(b => b.setAttribute('aria-checked', String(b.dataset.bg === v)));
@@ -111,19 +113,20 @@ if (bgBtn && bgMenu) {
     const v = item.dataset.bg;
     bgMenu.hidden = true;
     bgBtn.setAttribute('aria-expanded', 'false');
-    // 보드가 바로 적용한다(셸 없이 열린 화면에서도 같게) — 셸은 같은 값을 저장하고 다른 화면에도 알린다.
+    // #1696: 셸이 있는 경우 기기 캐시·계정 쓰기는 셸의 공용 함수 한 곳에서만 한다.
+    // 별도 열린 보드는 기존처럼 기기 설정을 직접 쓸 수 있다.
+    // 단순 호스트 iframe(#536 등)는 계정 셸이 아니므로 기존 기기 저장을 유지한다.
+    let hasShell = false;
+    try { hasShell = window.parent !== window && !!window.parent.document.getElementById('view'); } catch {}
+    const standalone = !hasShell;
     if (v === 'auto') {
-      try {
-        localStorage.removeItem('lt41.boardTheme');
-      } catch {}
-      setBoardTheme(readBoardTheme());
+      if (standalone) try { localStorage.removeItem('lt41.boardTheme'); } catch {}
+      setBoardTheme(LT41_THEME_REGISTRY.tone(document.documentElement.getAttribute('data-lt-theme')) === 'light' ? 'paper' : 'night');
     } else {
-      try {
-        localStorage.setItem('lt41.boardTheme', v);
-      } catch {}
+      if (standalone) try { localStorage.setItem('lt41.boardTheme', v); } catch {}
       setBoardTheme(v);
     }
-    paintBoardBgMenu();
+    paintBoardBgMenu(v);
     try {
       if (window.parent !== window)
         window.parent.postMessage(
@@ -153,8 +156,9 @@ let canEditBoard = exampleBoard || boardSaveEnabled();
 // #553: 카드 종류별 예약 높이 — CSS가 정한 최대 높이에 여유를 더한 값(실측: 썸네일이 실린 YouTube 카드
 // 465px·세로 Shorts 648px, 기본 카드는 #548 글자 기준선 올림으로 최대 424px). 줄 간격은 이 예약 높이에서
 // 나오므로 링크 없는 트리(예시 40순간)는 기본 간격 460px(#548과 같다), YouTube 밴드는 그보다 크게 벌어진다.
+// #1635: 세로 영상에 44px 재생 조작 줄이 생겨 실제 카드 높이(520px)를 미리 예약한다.
 const YT_RESERVED_H = 330,
-  YT_VERTICAL_RESERVED_H = 440,
+  YT_VERTICAL_RESERVED_H = 520,
   BASE_RESERVED_H = 330;
 const reservedHeights = new Map(
   LTDEMO.moments.map(m => [
@@ -202,6 +206,7 @@ function boardModeKey() {
   return id ? BOARD_MODE_KEY + ':' + id : BOARD_MODE_KEY;
 }
 function readBoardMode() {
+  if (LTDEMO.visitReadOnly) return 'date';
   try {
     return localStorage.getItem(boardModeKey()) === 'mine' ? 'mine' : 'date';
   } catch {
@@ -209,6 +214,7 @@ function readBoardMode() {
   }
 }
 function writeBoardMode(mode) {
+  if (LTDEMO.visitReadOnly) return;
   try {
     localStorage.setItem(boardModeKey(), mode);
   } catch {
@@ -232,17 +238,9 @@ function setBoardMode(mode, { save = true, replace = true, animate = false } = {
   // #619-4: 배치를 바꾼 뒤 화면에 카드가 하나도 없으면 자동으로 전체 맞춤한다(전환 직후 빈 화면 방지).
   if (replace && !visibleCardCount()) fitAll(false);
 }
-// 전체 판 계획: '내 배치'에서는 저장 자리를 그대로 두고(#395 계약) 나머지를 날짜 최신순으로 빈 칸에 채운 뒤,
+// 전체 판 계획: '내 배치'에서는 저장 자리를 그대로 두고(#395 계약) 나머지는 날짜 최신순으로 빈 칸에 채운 뒤,
 // 줄의 y는 그 줄의 최대 예약 높이로 정한다(#553 규칙 — 큰 카드가 있는 줄은 그만큼 벌어진다).
 // '날짜순'에서는 저장 자리도 날짜순 바둑판으로 다시 꽂는다(보여 주기만 — 저장 값을 지우지 않는다).
-function gridPlan(vw) {
-  const slots = LT58Model.pinboardSpread(LT58Model.dateDescOrder(moments), {
-    cols: LT58Model.gridColumns(vw, moments.length),
-    saved: boardMode === 'mine' ? savedSlotsOf(moments) : null
-  });
-  const tops = LT58Model.gridRowTops(slots, id => reservedHeights.get(id) || BASE_RESERVED_H);
-  return { slots, tops };
-}
 function featuredMomentId() {
   if (innerWidth >= 700) return '';
   return boardMode === 'date' ? (LT58Model.dateDescOrder(moments)[0] || '') : (momentOrder[0] || '');
@@ -410,7 +408,9 @@ function insertIndexAt(px, py, excludeId) {
     cy = best.y + best.h / 2;
   const dx = px - cx;
   let after;
-  if (Math.abs(dx) > best.w / 2) after = dx > 0;
+  // #1635: 영상 조작 줄로 카드 높이가 달라져도 중앙선 ±1px에서는 좌우 위치로 앞뒤를 판단한다.
+  // 화면 배율·소수점 반올림 때문에 같은 줄 끌기가 한 칸 뒤로 바뀌지 않도록 한다.
+  if (Math.abs(dx) > best.w / 2 || Math.abs(py - cy) <= 1) after = dx > 0;
   else after = py > cy;
   return { index: best.index + (after ? 1 : 0), target: best.id, after };
 }
@@ -718,10 +718,6 @@ const $ = s => document.querySelector(s),
 // #582: 관계도(줄)는 지도가 맡는다 — 보드에서 실을 그리지 않는다. threadLayer는 옛 배선(시네마·필터)이
 // 안전하게 건너뛰도록 두는 빈 대체자다(DOM에 붙지 않는다).
 const threadLayer = document.createElement('g');
-const renderThreads = () => {},
-  rerenderThreads = () => {},
-  scheduleThreadFrame = () => {},
-  cancelThreadFrame = () => {};
 
 const esc = LT58Model.escapeHTML;
 function titleMode() {
@@ -741,33 +737,8 @@ function titleMain(m) {
 function titleSub(m) {
   return titleInfo(m).sub;
 }
-function titleSubMarkup(m) {
-  const sub = titleSub(m);
-  return sub ? '<div class="videoTitle">▶ ' + esc(sub) + '</div>' : '';
-}
 function dateText(v) {
   return window.LTTitle?.formatDisplayDate?.(v) || v || '';
-}
-
-function cardHTML(m) {
-  let media = '';
-  if (m.url)
-    media = LTMedia.markup(m.url, m.title, m.mediaMetadata, m.id, null, null, { compact: true, visitorYoutubeCover: true });
-  else if (m.type === 'note') media = `<div class="noteText">“${esc(m.cardMemo || m.memo)}”</div>`;
-  else if (m.type === 'video')
-    media = `<div class="media"><video muted playsinline loop poster="${m.asset}" src="${m.video}"></video><span class="playBadge">▶</span><span class="duration">${m.duration || '00:03'}</span></div>`;
-  else
-    media = `<div class="media ${m.type === 'link' || m.type === 'youtube' ? 'linkMedia' : ''}"><img src="${m.asset}" alt=""><span class="${m.type === 'youtube' ? 'playBadge' : ''}">${m.type === 'youtube' ? '▶' : ''}</span></div>`;
-  // #601: 카드는 훑기용 — 큰 썸네일 + 제목 2줄 + 감정·날짜 한 줄만. 나머지(마음·출처·키워드·크게 보기)는 상세가 맡는다.
-  return `<article class="card ${m.first ? 'first' : ''} ${m.type === 'note' ? 'noteCard' : ''}" data-id="${m.id}" title="끌어서 자리 옮기기" style="--card-x:${m.x}px;--card-y:${m.y}px;--rot:${m.rot}deg;--pin:${colors[m.color]};--halo:${colors[m.color]}55">${m.first ? '<div class="firstTag">첫 순간</div>' : ''}<button class="pin" data-pin="${m.id}" aria-hidden="true" tabindex="-1"></button>${media}<div class="cardBody"><h3 class="cardTitle">${esc(titleMain(m))}</h3><div class="cardMeta"><span class="emotionDot"></span>${esc(m.emotion)} · ${esc(dateText(m.date))}</div></div></article>`;
-}
-
-function renderCards() {
-  cardLayer.innerHTML = moments.map(cardHTML).join('');
-  cardLayer.querySelectorAll('.card').forEach(el => bindCard(el));
-  settlePlacedCards();
-  if (typeof updateEmptyHint === 'function') updateEmptyHint();
-  if (selected) selectMoment(selected, false);
 }
 
 // #1026 묶음 C: 카드 자리는 처음부터 종류별 예약 높이로 정하고 그 뒤 옮기지 않는다.
@@ -782,15 +753,12 @@ function settlePlacedCards() {
   // #1273 8번: 휴대폰에서는 같은 열의 빈 틈을 조금 줄인다(예약 높이 330px 기준은 그대로).
   const narrow = typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
   const moved = LT58Model.settleColumnGaps(list, new Set(moments.map(m => m.id)), narrow ? 16 : 24);
-  let changed = false;
   for (const m of moments) {
     const y = moved.get(m.id);
     if (!Number.isFinite(y) || y === m.y) continue;
     m.y = y;
     els.get(m.id).style.top = y + 'px';
-    changed = true;
   }
-  if (changed) rerenderThreads();
 }
 
 let mobileBoardBaseY = 0;
@@ -1003,6 +971,7 @@ function boardTreeId() {
   }
 }
 function readBoardView() {
+  if (LTDEMO.visitReadOnly) return null;
   let id = boardTreeId();
   if (!id) return null;
   try {
@@ -1012,6 +981,7 @@ function readBoardView() {
   }
 }
 function writeBoardView(v) {
+  if (LTDEMO.visitReadOnly) return;
   let id = boardTreeId();
   if (!id) return;
   try {
@@ -1216,7 +1186,6 @@ function undo() {
   if (typeof o.hasSavedBoardOrder === 'boolean') hasSavedBoardOrder = o.hasSavedBoardOrder;
   if (typeof o.clearSavedBoardOrder === 'boolean') clearSavedBoardOrder = o.clearSavedBoardOrder;
   renderCards();
-  renderThreads();
   persistBoard();
   toast('이전 상태로 돌아왔어요.');
 }
@@ -1269,7 +1238,6 @@ function bindCard(el) {
     m.y = Math.max(120, Math.min(760, p.y - drag.dy));
     el.style.left = m.x + 'px';
     el.style.top = m.y + 'px';
-    rerenderThreads();
   });
   el.addEventListener('pointerup', e => {
     if (drag?.id === id) {
@@ -1281,7 +1249,6 @@ function bindCard(el) {
           m.y += 28;
           el.style.left = m.x + 'px';
           el.style.top = m.y + 'px';
-          rerenderThreads();
           break;
         }
       }
@@ -1300,51 +1267,6 @@ function bindCard(el) {
       v.currentTime = 0;
     }
   });
-}
-
-function selectMoment(id, open = true) {
-  selected = id;
-  mobilePicker?.select(id);
-  document
-    .querySelectorAll('.card')
-    .forEach(c => c.classList.toggle('selected', c.dataset.id === id));
-  if (open) {
-    let m = moments.find(x => x.id === id);
-    const _ti = titleInfo(m);
-    $('#dTitle').textContent = _ti.main;
-    const _ds = $('#detailSub');
-    if (_ds) {
-      _ds.textContent = _ti.sub ? '▶ ' + _ti.sub : '';
-      _ds.hidden = !_ti.sub;
-    }
-    const _md = m.mediaMetadata || {},
-      _src = [_md.title || _ti.sub, _md.channel].filter(x => typeof x === 'string' && x.trim()),
-      _srcText = _src.length
-        ? _src.length > 1
-          ? _src[0] + ' (' + _src[1] + ')'
-          : _src[0]
-        : m.source;
-    $('#dBasic').innerHTML =
-      `${esc(dateText(m.date))}${m.first ? ' <span class="firstMark" title="첫 순간">●</span>' : ''}<br><b>${esc(m.emotion)}</b> · ${esc(_srcText)}${m.memo && !connections.some(c => c.a === id && c.why === m.memo) ? `<br><br>${esc(m.memo)}` : ''}`;
-    let outs = connections.filter(c => c.kind === 'parent' && c.a === id),
-      ins = connections.filter(c => c.kind === 'parent' && c.b === id);
-    // #553 뒤: '다음 순간'·'이전 순간'을 목차 글씨가 아니라 누르는 단추로 내놓는다(키보드 Tab·Enter도).
-    // 누르면 판이 그 카드로 부드럽게 이동하고 카드가 선택되며 상세가 그 순간으로 바뀐다(focusBoardMoment).
-    // 이유(why) 글은 단추 아래 작은 글씨로 그대로. 3개 넘으면 '나머지 N개 보기'를 유지한다.
-    const _row = (c, dir) =>
-      `<button type="button" class="connCard" data-cid="${c.id}" data-dir="${dir}"><span class="connName">${esc(titleMain(moments.find(x => x.id === (dir === 'next' ? c.b : c.a))))}</span>${c.why && c.why !== '관련 순간' ? `<span class="connWhy">${esc(c.why)}</span>` : ''}</button>`;
-    const _rows = outs.map(c => _row(c, 'next'));
-    $('#dConn').innerHTML = _rows.length
-      ? _rows.slice(0, 3).join('<br><br>') +
-        (_rows.length > 3
-          ? `<details><summary>나머지 ${_rows.length - 3}개 보기</summary>${_rows.slice(3).join('<br><br>')}</details>`
-          : '')
-      : ins.length
-        ? ins.map(c => _row(c, 'prev')).join('<br><br>')
-        : '아직 다음 순간이 없어요';
-    $('#detail').classList.add('open');
-    // 상세 창의 판 폭 변화는 아래 ResizeObserver에서 실제 크기로 다시 맞춘다.
-  }
 }
 
 // #1273 9번: 안내 시간은 공통 타이머 한 벌에서 잰다(단추 있음 8초 / 없음 2.2초, 올려 두면 멈춤).
@@ -1422,7 +1344,6 @@ function addMoment(m, connectFrom = null) {
   snapshot();
   moments.push(m);
   renderCards();
-  renderThreads();
   let el = cardLayer.querySelector(`[data-id="${m.id}"]`);
   el.classList.add('landing');
   el.querySelector('.pin').classList.add('pinImpact');
@@ -1437,78 +1358,6 @@ function addMoment(m, connectFrom = null) {
   }
 }
 placeAll();
-
-function formFor(type) {
-  let a = $('#formArea');
-  if (type === 'photo')
-    a.innerHTML =
-      '<input class="field" id="mediaFile" type="file" accept="image/*" aria-label="그림 파일 고르기"><div class="mediaFieldNote">로컬 이미지는 브라우저 안에서만 미리 봅니다.</div>';
-  else if (type === 'video')
-    a.innerHTML =
-      '<input class="field" id="mediaFile" type="file" accept="video/*" aria-label="영상 파일 고르기"><div class="mediaFieldNote">선택/hover 시 muted preview.</div>';
-  else if (type === 'link' || type === 'youtube')
-    a.innerHTML =
-      '<input class="field" id="urlField" placeholder="https://..." value="https://lovetree.example/memory" aria-label="링크 주소"><div class="mediaFieldNote">Prototype metadata parser · 실제 crawler 아님.</div>';
-  else
-    a.innerHTML =
-      '<textarea class="field" id="noteField" rows="3" placeholder="남기고 싶은 문장" aria-label="마음 한마디">좋아하게 된 이유를 잊고 싶지 않았어요.</textarea>';
-}
-
-function openAdd() {
-  formFor(addType);
-  if (typeof pushBoardPanel === 'function') pushBoardPanel('add');
-  $('#addModal').classList.add('open');
-}
-
-function confirmAdd() {
-  let id = newBoardId(),
-    type = addType,
-    title = $('#momentTitle').value || '새로운 순간',
-    emotion = $('#momentEmotion').value || '설렘',
-    memo = $('#momentMemo').value || '',
-    asset = ASSET.note,
-    video = null,
-    url = null;
-  let file = $('#mediaFile')?.files?.[0];
-  if ((type === 'photo' || type === 'video') && file) {
-    asset = URL.createObjectURL(file);
-    if (type === 'video') video = asset;
-  } else if (type === 'photo') asset = ASSET.glance;
-  else if (type === 'video') {
-    asset = ASSET.first;
-    video = ASSET.video;
-  } else if (type === 'link' || type === 'youtube') {
-    asset = ASSET.link;
-    url = $('#urlField')?.value || 'https://lovetree.example';
-  }
-  let n = {
-    id,
-    type,
-    title,
-    emotion,
-    date: LTLocalDate.localDateOnly(),
-    source:
-      type === 'photo'
-        ? 'Local image'
-        : type === 'video'
-          ? 'Local video'
-          : type === 'note'
-            ? '마음 한마디'
-            : 'Prototype link metadata',
-    memo,
-    x: 620 + (moments.length % 3) * 120,
-    y: 360 + (moments.length % 2) * 100,
-    rot: [-4, 3, -2, 4, 2][moments.length % 5],
-    color: ['rose', 'violet', 'cyan', 'amber'][moments.length % 4],
-    asset,
-    video,
-    url,
-    duration: '00:03'
-  };
-  if (type === 'note') n.memo = $('#noteField')?.value || memo;
-  $('#addModal').classList.remove('open');
-  addMoment(n, selected);
-}
 
 function focusMoment(id, caption) {
   let m = moments.find(x => x.id === id),
@@ -1560,55 +1409,6 @@ function animateHotTip(path, dur = 1900) {
     }
     requestAnimationFrame(f);
   });
-}
-
-async function startCinema(fromIndex = 0) {
-  if (cinema) return;
-  cinema = true;
-  $('#detail').classList.remove('open');
-  syncBoardPush();
-  $('#cinemaOverlay').classList.add('active');
-  $('#cinemaTitle').classList.add('show');
-  $('#finalCTA').classList.remove('show');
-  document.body.classList.remove('boardBloom');
-  headerFade(true);
-  await sleep(900);
-  for (let i = fromIndex; i < replayPath.length; i++) {
-    let id = replayPath[i],
-      m = moments.find(x => x.id === id);
-    focusMoment(id, `${m.emotion} · ${titleMain(m)}`);
-    await sleep(i === 0 ? 1500 : 1100);
-  }
-  $('#cinemaCaption').classList.remove('show');
-  document.querySelectorAll('.card').forEach(c => {
-    c.classList.remove('cinemaDim', 'cinemaFocus');
-  });
-  fitAll(true);
-  await sleep(900);
-  document.body.classList.add('boardBloom');
-  await sleep(450);
-  $('#finalCTA').classList.add('show');
-}
-
-function endCinema() {
-  cinema = false;
-  $('#cinemaOverlay').classList.remove('active');
-  $('#cinemaTitle').classList.remove('show');
-  $('#cinemaCaption').classList.remove('show');
-  $('#finalCTA').classList.remove('show');
-  document.body.classList.remove('boardBloom', 'lt-bloom-glow');
-  document.querySelectorAll('.card video').forEach(v => {
-    v.pause();
-    v.currentTime = 0;
-  });
-  document.querySelectorAll('.card').forEach(c => c.classList.remove('cinemaDim', 'cinemaFocus'));
-  headerFade(false);
-  fitAll(true);
-}
-
-// #886: 시네마 동안 머리줄 흐림은 body.lt-cinema-fade 한 벌이 맡는다(board-extras의 값이 이긴다).
-function headerFade(on) {
-  document.body.classList.toggle('lt-cinema-fade', on);
 }
 
 let boardTouches = new Map(),
@@ -1715,9 +1515,7 @@ viewport.addEventListener(
   { passive: false }
 );
 
-if ($('#addBtn')) $('#addBtn').onclick = openAdd;
 $('#cancelAdd').onclick = () => $('#addModal').classList.remove('open');
-$('#confirmAdd').onclick = confirmAdd;
 $('#typeGrid').onclick = e => {
   let b = e.target.closest('.typeBtn');
   if (!b) return;
@@ -1728,7 +1526,7 @@ $('#typeGrid').onclick = e => {
 $('#detailClose').onclick = () => {
   $('#detail').classList.remove('open');
   syncBoardPush();
-  if (window.parent !== window) parent.postMessage({ type: globalThis.LT41_MSG.boardDetail, open: false }, location.origin);
+  if (window.parent !== window) globalThis.LT41_postViewMessage({ type: globalThis.LT41_MSG.boardDetail, open: false });
 };
 $('#openMoment').onclick = () => openViewer(selected);
 // #601: '다음 순간 보기'·'이전 순간 보기' 단추는 상세의 이어진 순간 카드로 대체됐다.
@@ -1779,19 +1577,6 @@ addBoardResetButton();
 $('#undoBtn').onclick = undo;
 $('#minusBtn').onclick = () => zoomAtCenter(Math.max(0.38, view.z - 0.1));
 $('#plusBtn').onclick = () => zoomAtCenter(Math.min(1.45, view.z + 0.1));
-$('#cinemaBtn').onclick = () => startCinema(0);
-$('#walkAgain').onclick = () => {
-  cinema = false;
-  document.body.classList.remove('boardBloom', 'lt-bloom-glow');
-  $('#finalCTA').classList.remove('show');
-  document.querySelectorAll('.card').forEach(c => c.classList.remove('cinemaDim', 'cinemaFocus'));
-  startCinema(0);
-};
-$('#backBoard').onclick = endCinema;
-$('#finalOpen').onclick = () => {
-  endCinema();
-  selectMoment('m6', true);
-};
 // #891: 보드를 탭·메뉴로 열면 상세 판은 닫은 채 둔다 — 카드를 눌렀을 때만 열린다. 주소가 특정 순간을
 // 가리켜 ?open=<순간>으로 들어왔을 때만(공유·이어 보기) 그 순간의 상세 판을 자동으로 연다.
 // 셸(screens.mjs)이 주소 판정에서 ?open=을 붙이는 한 벌이므로 여기서는 주소만 본다.

@@ -18,6 +18,23 @@ let open = false;
 let advancing = false;
 let tickTimer = 0;
 let statusTimer = 0;
+let skippedCount = 0;
+let playerApiFailed = false;
+
+// #1695: 건너뛴 순간 수는 재생 상태 문구가 바뀌어도 남겨 둔다.
+function paintSkippedCount() {
+  const note = $('#pbSkipCount');
+  if (!note) return;
+  note.hidden = skippedCount === 0;
+  note.textContent = skippedCount ? `볼 수 없는 순간 ${skippedCount}개를 건너뛰었어요.` : '';
+}
+function showPlayerRetry(failed) {
+  playerApiFailed = failed;
+  const retry = $('#pbRetry');
+  if (retry) { retry.hidden = !failed; retry.disabled = false; }
+  const next = $('#pbNext');
+  if (next) next.textContent = failed ? '다음 순간' : '다음 →';
+}
 
 const titleOf = (moment) => {
   try { return window.__BOOK_USABILITY__?.titleView?.(moment)?.main || moment?.title || '순간'; } catch { return moment?.title || '순간'; }
@@ -84,7 +101,8 @@ function renderCurrent() {
   markChip();
   const previous = stepPlayable(items, index, -1);
   const next = stepPlayable(items, index, 1);
-  $('#pbPrev').disabled = previous < 0;
+  // #1468: 자동 이어 보기는 못 보는 순간을 건너뛰지만, 직접 '이전'을 누르면 표지는 다시 볼 수 있다.
+  $('#pbPrev').disabled = previous < 0 && !(playerApiFailed && !player && index > 0);
   $('#pbNext').disabled = next < 0;
 }
 
@@ -156,10 +174,12 @@ function loadItem(item) {
   renderCurrent();
 }
 
-function markUnavailable(at) {
+function markUnavailable(at, {autoAdvance = true} = {}) {
   const item = items[at];
   if (!item || item.unavailable) return;
   item.unavailable = true;
+  skippedCount += 1;
+  paintSkippedCount();
   const chip = $('#pbChips')?.children[at];
   if (chip) {
     chip.classList.add('is-unavailable');
@@ -169,7 +189,7 @@ function markUnavailable(at) {
   }
   setStatus(STATUS_SKIPPED);
   clearTimeout(statusTimer);
-  statusTimer = setTimeout(() => { if (open) advance(1); }, 650);
+  if (autoAdvance) statusTimer = setTimeout(() => { if (open) advance(1); }, 650);
 }
 
 function advance(delta) {
@@ -200,16 +220,21 @@ function finishAll() {
 
 function closePlayback() {
   if (!open) return;
+  closeBookHistory('playback');
   open = false;
   token += 1;
+  showPlayerRetry(false);
+  skippedCount = 0;
+  paintSkippedCount();
   clearInterval(tickTimer);
   clearTimeout(statusTimer);
+  $('.playback-stage')?.classList.remove('player-focus');
   try { player?.pauseVideo?.(); } catch {}
   overlay.classList.remove('open');
   overlay.setAttribute('inert', '');
   document.documentElement.removeAttribute('data-playback-open');
   hideDone();
-  playAllBtn.focus?.({preventScroll: true});
+  if (document.documentElement.dataset.ltA11y !== 'on') playAllBtn.focus?.({preventScroll: true});
 }
 
 function onStateChange(event) {
@@ -255,11 +280,15 @@ async function openPlayback() {
     return;
   }
   if (open) return;
+  recordBookOpen('playback');
   open = true;
   token += 1;
   const myToken = token;
   index = first;
   advancing = false;
+  skippedCount = 0;
+  paintSkippedCount();
+  showPlayerRetry(false);
   overlay.classList.add('open');
   overlay.removeAttribute('inert');
   document.documentElement.setAttribute('data-playback-open', '1');
@@ -271,15 +300,22 @@ async function openPlayback() {
   // #1468: 재생기를 기다리는 동안도 무대는 비어 있지 않다 — 먼저 그 순간의 표지를 그리고, 재생기를 받으면 그 자리를 플레이어가 대신한다.
   paintStageCover(currentItem());
   $('#pbToggle').disabled = false;
+  await connectPlayer(myToken);
+}
+
+// #1695: 실패 뒤에도 같은 이어 보기 창에서 재생기 요청을 다시 시도할 수 있다.
+async function connectPlayer(myToken) {
   try {
     const YT = await loadYouTubeIframeApi();
-    if (!open || myToken !== token) return;
+    if (!open || myToken !== token || !currentItem() || currentItem().unavailable) return;
+    const host = $('#pbPlayer');
+    const item = currentItem();
     player = new YT.Player(host, {
-      videoId: currentItem().videoId,
+      videoId: item.videoId,
       playerVars: {
         autoplay: 1,
-        start: currentItem().start,
-        end: currentItem().end,
+        start: item.start,
+        end: item.end,
         rel: 0,
         playsinline: 1,
         origin: location.origin
@@ -296,17 +332,19 @@ async function openPlayback() {
         onError
       }
     });
+    showPlayerRetry(false);
+    $('#pbToggle').disabled = false;
+    clearInterval(tickTimer);
     tickTimer = setInterval(tick, 200);
-    $('#pbClose').focus();
+    if (document.documentElement.dataset.ltA11y !== 'on') $('#pbClose').focus();
   } catch {
     if (open && myToken === token) {
-      // 재생기 자체를 못 받은 실패는 '그 순간만 못 봄'이 아니다 — 건너뛰면 안내가 덮이고 다음 순간도 같은 실패라 그냥 안내만 남긴다.
-      // #1468: 대신 무대는 그 순간의 표지로 채우고 이전·다음은 그대로 움직인다. 멈춤 단추는 할 일이 없어 꺼 둔다.
       player = null;
       $('#pbToggle').disabled = true;
       $('#pbToggle').textContent = '재생';
       paintStageCover(currentItem());
-      setStatus('YouTube 재생기를 불러오지 못했어요. 원본 링크에서 확인해 주세요.');
+      showPlayerRetry(true);
+      setStatus('영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.');
     }
   }
 }
@@ -380,7 +418,35 @@ function wire() {
   playAllBtn.addEventListener('click', () => { void openPlayback(); });
   $('#pbClose').addEventListener('click', closePlayback);
   $('#pbCloseBottom').addEventListener('click', closePlayback);
+  overlay.addEventListener('click', event => { if (event.target === overlay) closePlayback(); });
+  /* #1712 후속: 재생기는 바깥 iframe이라 초점이 가도 :focus·:focus-visible이 맞지 않는다(실측).
+     초점이 재생기 iframe으로 들어가고 나가는 것은 overlay의 focusin·focusout 위임으로 받는다 —
+     iframe은 resetPlayerHost에서 다시 만들어지므로 요소에 직접 달지 않고, 리스너는 모듈 초기화 때 한 번만 단다. */
+  const stage1712 = $('.playback-stage');
+  const paintPlayerFocus = (target) => {
+    stage1712?.classList.toggle('player-focus', open && !!target && target.id === 'pbPlayer');
+  };
+  overlay.addEventListener('focusin', (event) => paintPlayerFocus(event.target));
+  overlay.addEventListener('focusout', () => {
+    // focusout 시점에는 다음 초점이 아직 정해지지 않았다 — 한 박자 뒤 활성 요소로 다시 판정한다.
+    setTimeout(() => paintPlayerFocus(document.activeElement), 0);
+  });
+  $('#pbRetry').addEventListener('click', () => {
+    if (!open || !playerApiFailed) return;
+    $('#pbRetry').disabled = true;
+    setStatus('재생기를 다시 불러오는 중이에요.');
+    resetPlayerHost();
+    paintStageCover(currentItem());
+    void connectPlayer(token);
+  });
   $('#pbPrev').addEventListener('click', () => {
+    if (playerApiFailed && !player && index > 0) {
+      index -= 1;
+      renderCurrent();
+      paintStageCover(currentItem());
+      setStatus('영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.');
+      return;
+    }
     const previous = stepPlayable(items, index, -1);
     if (previous >= 0) goTo(previous);
     else if (currentItem() && player) {
@@ -389,13 +455,25 @@ function wire() {
     }
   });
   $('#pbNext').addEventListener('click', () => {
+    if (playerApiFailed && !player) {
+      const next = stepPlayable(items, index, 1);
+      markUnavailable(index, {autoAdvance:false});
+      if (next >= 0) {
+        goTo(next);
+        setStatus('영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.');
+      } else {
+        $('#pbNext').disabled = true;
+        setStatus('더 이어 볼 순간이 없어요. 다시 시도할 수 있어요.');
+      }
+      return;
+    }
     if (stepPlayable(items, index, 1) >= 0) advance(1);
     else finishAll();
   });
   $('#pbToggle').addEventListener('click', togglePlay);
   $('#pbRestart').addEventListener('click', restart);
   document.addEventListener('keydown', (event) => {
-    if (!open) return;
+    if (!open || document.querySelector('.lt-lightbox')) return;
     if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); closePlayback(); return; }
     if (['ArrowLeft', 'ArrowRight', ' ', 'Spacebar'].includes(event.key)) {
       event.preventDefault();
@@ -408,6 +486,7 @@ function wire() {
   addEventListener('pagehide', () => { try { player?.destroy?.(); } catch {} }, {once: true});
   if (window.__TRACK59__) {
     window.__TRACK59__.openPlayback = openPlayback;
+    window.__TRACK59__.closePlayback = closePlayback;
     window.__TRACK59__.playbackItems = () => items.map((item) => ({...item}));
   }
 }

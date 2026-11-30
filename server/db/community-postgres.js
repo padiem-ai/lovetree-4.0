@@ -1,3 +1,4 @@
+import {visibleSocialShareSql} from './social-visibility-sql.js';
 import { countedVoterSql, rankingOwnerSql } from './ranking-policy-sql.js';
 
 const iso=value=>value instanceof Date?value.toISOString():value?String(value):null;
@@ -92,7 +93,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
        )
        AND ($2::text IS NULL OR NOT EXISTS (
          SELECT 1 FROM lovetree_community_blocks b
-         WHERE b.product_id=s.product_id AND b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id
+         WHERE b.product_id=s.product_id AND ((b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id) OR (b.blocker_subject_id=s.subject_id AND b.blocked_subject_id=$2))
        ))
      ORDER BY ${orderSql} LIMIT $3`,
     params
@@ -130,7 +131,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
        )
        AND ($2::text IS NULL OR NOT EXISTS (
          SELECT 1 FROM lovetree_community_blocks b
-         WHERE b.product_id=s.product_id AND b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id
+         WHERE b.product_id=s.product_id AND ((b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id) OR (b.blocker_subject_id=s.subject_id AND b.blocked_subject_id=$2))
        ))
      ORDER BY s.created_at DESC,s.share_id DESC LIMIT $3`,
     [productId,viewerSubjectId,limit]
@@ -155,26 +156,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
      )
      SELECT s.* FROM picked s
      WHERE ($2::text IS NULL OR s.subject_id<>$2)
-       AND NOT EXISTS (
-         SELECT 1 FROM lovetree_community_hidden_shares h
-         WHERE h.product_id=s.product_id AND (
-           h.share_id=s.share_id OR EXISTS (
-             SELECT 1 FROM lovetree_shares hidden
-             WHERE hidden.product_id=s.product_id AND hidden.share_id=h.share_id
-               AND hidden.subject_id=s.subject_id AND hidden.tree_id=s.tree_id
-           )
-         )
-       )
-       AND NOT EXISTS (
-         SELECT 1 FROM lovetree_tree_visibility v
-         WHERE v.product_id=s.product_id AND v.subject_id=s.subject_id AND v.tree_id=s.tree_id AND v.visibility='private'
-       )
-       AND ($2::text IS NULL OR NOT EXISTS (
-         SELECT 1 FROM lovetree_community_blocks b
-         WHERE b.product_id=s.product_id
-           AND ((b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id)
-             OR (b.blocker_subject_id=s.subject_id AND b.blocked_subject_id=$2))
-       ))
+       AND ${visibleSocialShareSql('$2')}
        AND ($4::text IS NULL OR EXISTS (
          SELECT 1 FROM lovetree_shares t
          WHERE t.product_id=s.product_id AND t.share_id=$4 AND t.subject_id=s.subject_id AND t.tree_id=s.tree_id
@@ -231,7 +213,10 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
    else await pool.query(`DELETE FROM lovetree_community_favorites WHERE product_id=$1 AND share_id=$2 AND subject_id=$3`,[productId,shareId,subjectId]);
   },
   async listFavorites({productId,subjectId}){
-   const {rows}=await pool.query(`SELECT share_id FROM lovetree_community_favorites WHERE product_id=$1 AND subject_id=$2 ORDER BY created_at DESC LIMIT 200`,[productId,subjectId]);
+   const {rows}=await pool.query(`SELECT f.share_id FROM lovetree_community_favorites f
+    JOIN lovetree_shares s ON s.product_id=f.product_id AND s.share_id=f.share_id
+    WHERE f.product_id=$1 AND f.subject_id=$2 AND ${visibleSocialShareSql('f.subject_id')}
+    ORDER BY f.created_at DESC LIMIT 200`,[productId,subjectId]);
    return rows.map(row=>row.share_id);
   },
   // 투표 기록(#824 대표 결정). append-only — 이미 표가 있으면 아무것도 하지 않고 '이미 있다'로 돌려 준다
@@ -307,8 +292,10 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
   },
   async deleteComment({productId,commentId,subjectId,admin=false}){
    if(!admin){
-    const {rows}=await pool.query(`UPDATE lovetree_community_comments SET status='deleted',updated_at=now() WHERE product_id=$1 AND comment_id=$2 AND status='visible' AND subject_id=$3 RETURNING *`,[productId,commentId,subjectId]);
-    return commentRow(rows[0]);
+    const {rows}=await pool.query(`UPDATE lovetree_community_comments SET status='deleted',updated_at=now() WHERE product_id=$1 AND comment_id=$2 AND status='visible'
+      AND (subject_id=$3 OR EXISTS (SELECT 1 FROM lovetree_shares s WHERE s.product_id=$1
+        AND s.share_id=lovetree_community_comments.share_id AND s.subject_id=$3)) RETURNING *`,[productId,commentId,subjectId]);
+    return rows.length ? commentRow(rows[0]) : null;
    }
    const client=await pool.connect();
    try{

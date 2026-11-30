@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWorkspaceApi } from '../src/sync.js';
+import { createWorkspaceApi } from '../legacy-4.0/sync.js';
 
 test('two tabs serialize refresh, second retries with the refreshed cookie', async () => {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'navigator');

@@ -3,8 +3,8 @@ import { buildHierarchy, layoutTree, branchWidth, edgeWidths, branchRibbon, bran
 import { thumbnailCandidates, nextThumbnailStep } from '/v41/thumb-fallback.mjs';
 import { mountScreenToolbar } from '/v41/screen-toolbar.mjs';
 import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
-import {formatDisplayDate,titleView,readTitleDisplay,normalizeTitleDisplay} from '/v41/book-usability.mjs';
-import {localDateOnly} from '/v41/local-date.mjs';
+import {readTitleDisplay,normalizeTitleDisplay} from '/v41/book-usability.mjs';
+import {displayMoment} from '/v41/moment-display.mjs';
 
 const scriptStart = performance.now();
 const SVG = 'http://www.w3.org/2000/svg';
@@ -44,7 +44,8 @@ function pushTree(panel) {
 }
 function rememberTree() {
   if (restoringTree) return;
-  try { history.replaceState(treeSnapshot(null), ''); } catch {}
+  // 크기·위치 재계산으로 현재 열린 상세 기록을 닫힌 상태로 덮어쓰지 않는다.
+  try { history.replaceState(treeSnapshot(detail?.open ? 'detail' : null), ''); } catch {}
 }
 function restoreTree(st) {
   if (!st?.lt41Tree) return;
@@ -77,10 +78,11 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const svg = (tag, cls, attrs) => { const e = document.createElementNS(SVG, tag); if (cls) e.setAttribute('class', cls); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
 let dateStyle='dot';
 try{const value=document.documentElement.getAttribute('data-lt-date-style')||localStorage.getItem('lt41.dateStyle');dateStyle=value==='dash'||value==='long'?value:'dot'}catch{}
-const dateText = (m) => formatDisplayDate(m.date||(m.createdAt?localDateOnly(m.createdAt):''),dateStyle);
+const displayFor = (m) => displayMoment({...m, note: m?.note ?? m?.memo}, {dateStyle, titleDisplay});
+const dateText = (m) => displayFor(m).date;
 const readTitleSetting=()=>{try{return readTitleDisplay(parent.LT41?.prefs?parent.LT41:{titleDisplay:localStorage.getItem('lt41.titleDisplay')})}catch{return 'both'}};
 let titleDisplay=readTitleSetting();
-const titleMain=(m)=>titleView(m,titleDisplay).main||m.title||'제목 없음';
+const titleMain=(m)=>displayFor(m).title||m.memo||'제목 없음';
 
 function sizeOf(item) {
   const s = state.sizes;
@@ -388,7 +390,7 @@ function openDetail(id){
  // #1333: 고른 순간을 셸의 현재 순간으로 넘긴다. #1295 기록 중복을 피하려고 '기록하지 않음'을 함께 보낸다.
  if(typeof data.select==='function')data.select(id,{noHistory:true});
  $('treeDetailTitle').textContent=titleMain(m);
- $('treeDetailNote').textContent=[dateText(m),m.emotion,m.memo].filter(Boolean).join(' · ');
+ $('treeDetailNote').textContent=[dateText(m),m.emotion,m.memo,...displayFor(m).tagTexts].filter(Boolean).join(' · ');
  const host=$('treeDetailMedia');host.replaceChildren();
  const src=thumbnailCandidates(m,{autoLoad:data.source==='server'})[0];
  if(src){const img=el('img');img.alt='';img.src=src;img.addEventListener('error',()=>img.remove(),{once:true});host.append(img);}
@@ -399,7 +401,13 @@ $('treeDetailClose').addEventListener('click',()=>detail.close());
 detail.addEventListener('close',()=>{if(!restoringTree){try{history.replaceState(treeSnapshot(null),'');}catch{}if(state.pick&&typeof data?.select==='function')data.select(state.pick,{noHistory:true});parent.postMessage({type:MSG.treeDetail,open:false},location.origin);}});
 $('openMoment').addEventListener('click',()=>{if(state.pick)parent.postMessage({type:MSG.openBook,treeId:data.treeId,id:state.pick},location.origin);});
 function rehome(){if(!state.layout)return;if(state.mode==='fit')fitAll(false);else if(state.mode==='root')toRoot(false);else applyNow();rememberTree();}
+let firstTreeLoad=true;
 function load(){
+ const wasDetailOpen=detail.open;
+ const priorPanel=history.state?.lt41TreePanel;
+ const openId=firstTreeLoad
+   ? new URLSearchParams(location.search).get('open')||(priorPanel==='detail'?history.state?.lt41TreePick:null)
+   : wasDetailOpen?state.pick:null;
  const moments=data.moments.map(m=>{const thumbs=thumbnailCandidates(m,{autoLoad:data.source==='server'});return {...m,id:String(m.id),parentId:m.parentId==null?null:String(m.parentId),thumb:thumbs[0]||'',thumbs};});
  state.root=buildHierarchy(moments);state.expanded.clear();state.pick=null;
  $('treeEmpty').hidden=!!state.root;stage.hidden=!state.root;
@@ -408,10 +416,14 @@ function load(){
  measure();draw();
  // #1525: 순간이 많을 때는 카드를 누를 수 있는 1배로 열고, 전체 맞춤은 '전체' 단추에서만 한다.
  if(state.root.size>=40)toRoot(false);else fitAll(false);
- // 기본 칸도 트리 상태로 적어 둔다 — 뒤로 가기로 돌아올 때 닫힌 상세와 펼침 상태를 복원한다.
- rememberTree();
- const initialOpen=new URLSearchParams(location.search).get('open')||(history.state?.lt41TreePanel==='detail'?history.state.lt41TreePick:null);
- if(initialOpen&&data.moments.some(m=>m.id===initialOpen)){setPick(initialOpen);openDetail(initialOpen);pushTree('detail');}
+ firstTreeLoad=false;
+ if(openId&&data.moments.some(m=>m.id===openId)){
+   // 최초 상세 열기만 새 기록이다. 열린 상세의 데이터 재적재는 같은 기록을 갱신한다.
+   if(!wasDetailOpen&&priorPanel!=='detail')rememberTree();
+   setPick(openId);openDetail(openId);
+   if(wasDetailOpen||priorPanel==='detail')rememberTree();
+   else pushTree('detail');
+ }else rememberTree();
 }
 new ResizeObserver(()=>{const before={...view};measure();if(!state.root||(before.w===view.w&&before.h===view.h))return;if((before.w<700)!==(view.w<700))draw();rehome();}).observe(stage);
 addEventListener('message',e=>{
@@ -432,5 +444,8 @@ addEventListener('message',e=>{
  }
  if(e.data.type===MSG.momentsSaved&&data.refresh()){titleSource.textContent=data.title;load();}
 });
-load();perf.firstBuildMs=perf.drawMs;requestAnimationFrame(()=>requestAnimationFrame(()=>{perf.firstPaintMs=performance.now();}));
+load();
+globalThis.LT41_viewPainted?.('tree', visible =>
+  visible('#treeEmpty') || (visible('.ts-card[data-kind="moment"]') && (!detail.open || visible('#treeDetail[open]'))));
+perf.firstBuildMs=perf.drawMs;requestAnimationFrame(()=>requestAnimationFrame(()=>{perf.firstPaintMs=performance.now();}));
 window.__LT_TREE_VIEW__={state,perf,fitAll,toRoot};

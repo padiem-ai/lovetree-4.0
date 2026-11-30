@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { authEntryState, authEntry, applyAuthEntry } from '../src/auth-entry.js';
+import { authEntryState, authEntry, applyAuthEntry } from '../legacy-4.0/auth-entry.js';
 
 test('owned가 아니면 로그인, owned면 로그아웃을 가리킨다', () => {
   assert.deepEqual(authEntryState({ owned: false, phase: 'local' }), { action: 'login', label: '로그인', busy: false });

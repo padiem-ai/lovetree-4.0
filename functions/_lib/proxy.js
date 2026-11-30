@@ -22,9 +22,11 @@ const TREE_VISIBILITY = /^\/api\/trees\/[A-Za-z0-9_-]{1,80}\/visibility$/;
 // #739 이후: 공유 판의 '둘러보기 소개' 스위치(GET·PUT) — 서버·사이트는 있었고 프록시만 막혀 404였다.
 const TREE_DISCOVER = /^\/api\/trees\/[A-Za-z0-9_-]{1,80}\/discover$/;
 const PUBLIC_SHARE_ITEM = /^\/api\/public\/shares\/[A-Za-z0-9_-]{1,128}$/;
+const VISIT_MOMENT_SAVE = /^\/api\/visits\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/save$/;
 const PUBLIC_VISIT_ITEM = /^\/api\/public\/visits\/[A-Za-z0-9_-]{1,128}$/;
-const COMMUNITY_SHARE_ACTION = /^\/api\/community\/shares\/[A-Za-z0-9_-]{1,128}\/(comments|favorite|reaction|report|block)$/;
+const COMMUNITY_SHARE_ACTION = /^\/api\/community\/shares\/[A-Za-z0-9_-]{1,128}\/(stats|comments|favorite|reaction|report|block)$/;
 const COMMUNITY_COMMENT_ITEM = /^\/api\/community\/comments\/[A-Za-z0-9_-]{1,128}$/;
+const SCOPED_COMMENT_ITEM = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/(?:moments\/[A-Za-z0-9_-]{1,80}\/)?comments\/[A-Za-z0-9_-]{1,80}$/;
 const COMMUNITY_REPORT_ITEM = /^\/api\/community\/admin\/reports\/[A-Za-z0-9_-]{1,128}$/;
 // #1136·#1155: 순간 하나의 ♡·댓글(서버 moment-community-service). 프록시에 없으면 운영에서 '서버로 넘기지 않아요'로 막힌다(11-22).
 const MOMENT_COMMUNITY = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}(\/reaction|\/comments|\/comments\/[A-Za-z0-9_-]{1,80}\/report)?$/;
@@ -48,10 +50,11 @@ function communityMethods(path) {
   if(moment){const tail=moment[1]||'';if(tail==='')return new Set(['GET']);if(tail==='/reaction')return new Set(['PUT','DELETE']);if(tail==='/comments')return new Set(['GET','POST']);return new Set(['POST']);}
   if(STAGE_VOTE.test(path))return new Set(['PUT','DELETE']);
   const action=path.match(COMMUNITY_SHARE_ACTION)?.[1];
+  if(action==='stats')return new Set(['GET']);
   if(action==='comments')return new Set(['GET','POST']);
   if(action==='favorite'||action==='reaction')return new Set(['PUT','DELETE']);
   if(action==='report'||action==='block')return new Set(['POST']);
-  if(COMMUNITY_COMMENT_ITEM.test(path))return new Set(['DELETE','PATCH']);
+  if(COMMUNITY_COMMENT_ITEM.test(path)||SCOPED_COMMENT_ITEM.test(path))return new Set(['DELETE','PATCH']);
   if(COMMUNITY_REPORT_ITEM.test(path))return new Set(['PATCH']);
   return null;
 }
@@ -96,7 +99,7 @@ const ALLOWED = new Map([
 ]);
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 const REQUEST_HEADERS = ['cookie', 'content-type', 'accept', 'accept-language', 'authorization', 'origin', 'idempotency-key', 'x-lovetree-subject', 'x-lovetree-upload-id', 'if-none-match'];
-const RESPONSE_HEADERS = ['content-type', 'location', 'cache-control', 'x-content-type-options', 'www-authenticate', 'content-security-policy', 'etag'];
+const RESPONSE_HEADERS = ['content-type', 'location', 'cache-control', 'x-content-type-options', 'www-authenticate', 'content-security-policy', 'etag', 'retry-after'];
 
 // 응답 본문 상한. 서버가 받아들이는 문서 상한(`server/http.js` DEFAULT_MAX_BODY_BYTES = 4MiB,
 // `LOVETREE_MAX_BODY_BYTES`로 조정)보다 넉넉해야 정상 기록이 프록시에서 잘리지 않는다.
@@ -215,14 +218,15 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
   return async function onRequest({ request, env }) {
     const incoming = new URL(request.url);
     const media = incoming.pathname === '/api/media' || MEDIA_ITEM.test(incoming.pathname) || ADMIN_CUSTOMER_MEDIA.test(incoming.pathname);
+    const publicRead = PUBLIC_SHARE_ITEM.test(incoming.pathname) || PUBLIC_VISIT_ITEM.test(incoming.pathname);
     const methods = ALLOWED.get(incoming.pathname)
       || (MEDIA_ITEM.test(incoming.pathname) ? new Set(['GET','DELETE']) : null)
       || (SHARE_ITEM.test(incoming.pathname) ? new Set(['DELETE']) : null)
       || (SHARE_DISCOVERY.test(incoming.pathname) ? new Set(['PUT','DELETE']) : null)
       || (TREE_VISIBILITY.test(incoming.pathname) ? new Set(['GET','PUT']) : null)
       || (TREE_DISCOVER.test(incoming.pathname) ? new Set(['GET','PUT']) : null)
-      || (PUBLIC_SHARE_ITEM.test(incoming.pathname) ? new Set(['GET']) : null)
-      || (PUBLIC_VISIT_ITEM.test(incoming.pathname) ? new Set(['GET']) : null)
+      || (publicRead ? new Set(['GET']) : null)
+      || (VISIT_MOMENT_SAVE.test(incoming.pathname) ? new Set(['POST']) : null)
       || (ADMIN_FEEDBACK_ITEM.test(incoming.pathname) ? new Set(['GET','PATCH']) : null)
       || (ADMIN_FEEDBACK_REPLY.test(incoming.pathname) ? new Set(['POST']) : null)
       || (MY_POST_FOLLOWUP.test(incoming.pathname) ? new Set(['POST']) : null)
@@ -244,7 +248,8 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
     }
     // 로그아웃 의견의 '같은 곳' 제한용. Cloudflare가 붙인 접속 IP를 서버에 알린다 —
     // 브라우저가 보낸 값으로 덮어쓸 수 없게 여기서 마지막에 설정한다(#540).
-    const clientIp = String(request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0] || '').trim();
+    const forwardedIp = publicRead ? '' : (request.headers.get('x-forwarded-for') || '').split(',')[0];
+    const clientIp = String(request.headers.get('cf-connecting-ip') || forwardedIp || '').trim();
     if (clientIp) headers.set('x-lovetree-client-ip', clientIp.slice(0, 64));
     // 서버 요청 출처 확인용 공유 머리말 — 브라우저가 보낸 값과 같은 이름을 쓰지 않는다.
     const proof = typeof env?.LOVETREE_PROXY_SECRET === 'string' ? env.LOVETREE_PROXY_SECRET.trim() : '';

@@ -3,7 +3,8 @@ import {homeTitleDecision} from '../../public/v41/home-title-state.mjs';
 import {homeCenterState} from '../../public/v41/header-state.mjs';
 import {fetchVideoStatus} from '../../public/v41/video-status.mjs';
 import originalCSS from './orbit-source.css?inline';
-import {titleView, formatDisplayDate, embedUrl} from '../../public/v41/book-usability.mjs';
+import {embedUrl} from '../../public/v41/book-usability.mjs';
+import {displayMoment,dateStyleFromFrame} from '../../public/v41/moment-display.mjs';
 import {formatRange} from '../../public/v41/domain.mjs';
 import {localDaysBetween, relativeDayLabel} from '../../public/v41/local-date.mjs';
 import {filterMomentEntries, momentHeadTitle, orderedTrees} from '../../v41/moment-list.js';
@@ -145,7 +146,7 @@ extraCSS+=`.home-count[data-reserve][hidden]{display:block;visibility:hidden;min
  :host(.home-stage) .center .eyebrow{font-size:12px}
 }
 :host([data-lt-theme=garden]) .center .eyebrow{color:var(--lt-ink)}`;
-export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSelect=()=>{},recordNote=null,examples=[],onOpen=null,empty=false,titleDisplay='both',momentList=null,dateStyle='dot',prefs=null,initialPicking=false,initialNotice=null,homePin=null,loggedIn,homeTitlePending=false,homeTitleHint=false}) {
+export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSelect=()=>{},recordNote=null,examples=[],onOpen=null,empty=false,titleDisplay='both',momentList=null,dateStyle='dot',prefs=null,initialPicking=false,initialNotice=null,homePin=null,homeHistory=null,loggedIn,homeTitlePending=false,homeTitleHint=false}) {
  performance.mark('m0');
  const example=context.readOnly;
  const {root:shadow, signal, track, dispose}=createView(host);
@@ -160,11 +161,14 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
  const records=orbitRecords(trees);
  // #347 후속: 화면 제목 한 벌(book-usability)로 큰 제목·작은 영상 제목·날짜를 그린다.
  const titleMode=titleDisplay;
- const titleOf=m=>titleView(m,titleMode);
+ // The shell updates the iframe's date display attribute without remounting.
+ const activeDateStyle=()=>dateStyleFromFrame(host,dateStyle);
+ const displayFor=m=>displayMoment(m,{dateStyle:activeDateStyle(),titleDisplay:titleMode});
+ const titleOf=m=>{const v=displayFor(m);return {main:v.title,sub:v.sub}};
  const mainOf=m=>titleOf(m).main||m.title||'';
  // #441 후속: 첫 화면 날짜도 책·보드·지도와 같은 계정 설정(dateStyle)을 따른다. 이 화면은 저장소를
  // 직접 읽지 않으므로(server-only-contract) 호출하는 쪽(v41/home.js)이 미리 읽어 넘긴다.
- const dateOf=m=>formatDisplayDate(m.rawDate||m.date,dateStyle);
+ const dateOf=m=>displayFor(m).date;
  const subMarkup=m=>{const sub=titleOf(m).sub;return sub?'<span class="videoTitle">▶ '+esc(sub)+'</span>':''};
  // 2026-11-08: 내 순간이 궤도 수보다 적으면 남는 자리만 예시로 채운다(흐린 카드).
  // 2026-11-10(#340): 내 기록 YouTube 썸네일 카드(youtubeThumb)는 사진 카드 모양에 재생 표시(.card.video .playGlyph)를 붙인다.
@@ -228,11 +232,13 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   const head=mainOf(c)||'제목 없는 순간';
   const writable=!c.example;
   const vertical=isVerticalMoment(c);
-  const videoId=c.youtubeThumb?youtubeIdFrom(c.url):'';
+  // The recent owned moment may arrive before its thumbnail flag is enriched.
+   // A valid YouTube URL is enough to reserve the same-sized loading image slot.
+   const videoId=(c.youtubeThumb||!c.image)?youtubeIdFrom(c.url||c.externalUrl):'';
   const candidates=videoId?thumbnailCandidates(c,{autoLoad:true}):[];
   const bgStyle=src=>vertical&&src?` style="--lt-recent-bg:url('${esc(src)}')"`:'';
   const media=videoId&&candidates.length
-   ?`<span class="recent-media${vertical?' vertical':''}"${bgStyle(candidates[0])} data-recent-video="${esc(videoId)}" data-recent-state="loading"><img class="recent-thumb" src="${esc(candidates[0])}" alt="" draggable="false"${thumbFallbackAttrs(c,{candidates,mode:'recent-video'})} referrerpolicy="no-referrer" decoding="async"><span class="recent-video-status" role="status">${VIDEO_UNAVAILABLE_TEXT}</span><button type="button" class="recent-play" data-recent-play aria-label="바로 재생"><span aria-hidden="true">▶</span></button></span>`
+   ?`<span class="recent-media${vertical?' vertical':''}"${bgStyle(candidates[0])} data-recent-video="${esc(videoId)}" data-recent-state="loading"><img class="recent-thumb" src="${esc(candidates[0])}" alt="" draggable="false"${thumbFallbackAttrs(c,{candidates,mode:'recent-video'})} referrerpolicy="no-referrer" decoding="async"><span class="recent-video-status" role="status">${VIDEO_UNAVAILABLE_TEXT}</span><small class="recent-video-unavailable-note" role="status">영상은 볼 수 없어요</small><button type="button" class="recent-play" data-recent-play aria-label="바로 재생"><span aria-hidden="true">▶</span></button></span>`
    :c.image
    ?`<span class="recent-media${vertical?' vertical':''}"${bgStyle(c.image)}><img class="recent-thumb" src="${esc(c.image)}" alt="" draggable="false"${thumbFallbackAttrs(c,{candidates:c.thumbCandidates||[c.image],writable,variant:'orbit'})}${c.youtubeThumb?' referrerpolicy="no-referrer"':''} decoding="async">${c.youtubeThumb&&c.url?`<button type="button" class="recent-play" data-recent-play aria-label="바로 재생"><span aria-hidden="true">▶</span></button>`:''}</span>`
    :(!c.example&&needsFallbackCard(c,{autoLoad:false})?`<span class="recent-media recent-media--slot">${fallbackCardMarkup(c,{writable,variant:'orbit',dateStyle})}</span>`:`<span class="recent-media recent-media--memo"><span class="recent-memo">${esc(c.note||head)}</span></span>`);
@@ -243,6 +249,8 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   return `<div class="recent-card mine" data-do="recent"><button type="button" class="recent-open" data-do="recent" aria-label="${esc(head)} 자세히 보기"></button>${media}<span class="recent-meta"><span class="recent-head-row"><button type="button" class="recent-head" data-recent-head aria-haspopup="true" aria-expanded="false" aria-label="첫 화면 카드 고르기: ${recentHeader!==null?esc(recentHeader):'마지막 순간'}">${recentHeader!==null?esc(recentHeader):`마지막 순간${days===null?'':` · ${relativeDayLabel(days)}`}`}<span class="recent-head-arrow" aria-hidden="true"> ▾</span></button><button type="button" class="recent-change" data-recent-change aria-haspopup="true" aria-expanded="false" aria-label="첫 화면 카드 바꾸기">바꾸기</button></span><strong><span class="recent-title-text">${esc(head)}</span><span class="recent-detail-cue" aria-hidden="true">자세히 ›</span></strong><small>${esc(c.subject||'내 트리')} · 자세히 보기 →</small></span></div>`;
  };
  extraCSS+=`.lt-recent-fallback{--lt-tone:var(--lt-group-1);position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:6px;width:100%;height:100%;padding:10px;box-sizing:border-box;background:linear-gradient(155deg,color-mix(in srgb,var(--lt-tone) 34%,var(--lt-stage-2)),color-mix(in srgb,var(--lt-tone) 18%,var(--lt-stage)));color:var(--lt-pearl)}.lt-recent-fallback[data-tone="2"]{--lt-tone:var(--lt-group-2)}.lt-recent-fallback[data-tone="3"]{--lt-tone:var(--lt-group-3)}.lt-recent-fallback[data-tone="4"]{--lt-tone:var(--lt-group-4)}.lt-recent-fallback[data-tone="5"]{--lt-tone:var(--lt-group-5)}.lt-recent-fallback[data-tone="6"]{--lt-tone:var(--lt-group-6)}.lt-recent-fallback-letter{font-size:clamp(28px,6vw,44px);font-weight:700;line-height:1}.lt-recent-fallback-title{font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.recent-media[data-recent-state=failed] .recent-video-status[hidden]{display:none}:host([data-lt-theme=garden]) .lt-recent-fallback{color:var(--lt-ink);background:linear-gradient(155deg,color-mix(in srgb,var(--lt-tone) 22%,var(--lt-paper)),color-mix(in srgb,var(--lt-tone) 12%,var(--lt-stage)))}`;
+ // #1695: 정상 썸네일은 남기고 작은 재생 불가 표시만 올린다. 후보가 없으면 공용 카드 한 벌로 대체한다.
+ extraCSS+=`.recent-video-unavailable-note{display:none;position:absolute;right:10px;bottom:10px;z-index:3;padding:5px 8px;max-width:calc(100% - 20px);border:1px solid var(--lt-gold-line);border-radius:8px;background:color-mix(in srgb,var(--lt-stage) 90%,transparent);color:var(--lt-pearl);font:600 11px/1.3 var(--ui);pointer-events:none}.recent-media[data-recent-playback=unavailable]:not([data-recent-state=failed]) .recent-video-unavailable-note{display:block}.recent-media[data-recent-state=failed] .lt-recent-fallback{padding:0;background:transparent;display:block}.recent-media[data-recent-state=failed] .lt-recent-fallback>.lt-fallback-card{box-sizing:border-box;width:100%;height:100%;min-height:0;border:0;border-radius:0}:host([data-lt-theme=garden]) .recent-video-unavailable-note{background:var(--lt-paper);color:var(--lt-ink)}`;
  performance.mark('m1');shadow.innerHTML=`<style>${originalCSS}${extraCSS}.auth-entry{white-space:nowrap}</style><section class="app" aria-label="${SERVICE} 첫 화면"><div class="topbar"><span class="brand">${SERVICE} · MEMORY ORBIT</span><div class="top-actions"><button class="menuBtn" data-do="index">순간 목록</button>${authHtml}</div></div><div class="world"></div><div class="center-scrim" aria-hidden="true"></div><div class="center" data-lt-keep-clear${titlePending?' data-lt-title-pending':''}>${titlePending?'<div class="lt-home-pending-indicator" role="status" aria-live="polite" hidden><span class="lt-home-pending-orbit" aria-hidden="true"></span><span class="lt-home-pending-label">순간을 불러오는 중</span><button class="lt-home-pending-retry" type="button" data-do="title-retry" hidden>느리게 불러오고 있어요 · 다시 시도</button></div>':''}<div class="eyebrow lt-home-enter" style="--lt-home-order:0">${titlePending?'':titleDemo?'나의 첫 순간':'다시 만나 반가워요'}</div><h1 class="lt-home-enter" style="--lt-home-order:1">${titlePending?'':titleDemo?'좋아하는 순간부터.':'다시, 그 순간으로.'}</h1><p class="lt-home-enter" style="--lt-home-order:2">${titlePending?'':titleDemo?'간직하고 싶은 장면에 마음을 남겨 보세요.<br>지금 떠오르는 순간 하나면 충분해요.':'기억은 아직 여기에서 이어지고 있어요.'}</p>${recentMoment?recentMarkup(recentMoment):''}<div class="actions lt-home-enter"${titlePending?' inert aria-hidden="true"':''} style="--lt-home-order:4"><button class="subtleBtn primary-cta" data-do="${titleDemo?'new':'continue'}">${titlePending?'':titleDemo?NEW_TREE:'이어 보던 순간'}</button><button class="subtleBtn" data-do="${titleDemo?'continue':'new'}">${titlePending?'':titleDemo?'예시 순간 감상':NEW_TREE}</button><button class="subtleBtn" data-do="trees">${titlePending?'':GO_TREES}</button></div></div></section><dialog class="orbit-dialog" aria-label="순간 감상"></dialog>`;
  const app=shadow.querySelector('.app'),world=shadow.querySelector('.world'),dialog=shadow.querySelector('dialog');
  const centerTitle=shadow.querySelector('.center');
@@ -364,11 +372,11 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
  let lastInputWasKeyboard=false;
  shadow.addEventListener('keydown',()=>{lastInputWasKeyboard=true;},{capture:true,signal});
  shadow.addEventListener('pointerdown',()=>{lastInputWasKeyboard=false;},{capture:true,signal});
- const openDialogCentered=(d)=>{d.dataset.ltOpenedBy=lastInputWasKeyboard?'keyboard':'mouse';d.showModal();d.dataset.ltHomeKind=d.querySelector('.index-list')?'index':'detail';globalThis.LTHomeHistory?.open(d.dataset.ltHomeKind,()=>d.close());};
+ const openDialogCentered=(d)=>{d.dataset.ltOpenedBy=lastInputWasKeyboard?'keyboard':'mouse';d.showModal();d.dataset.ltHomeKind=d.querySelector('.index-list')?'index':'detail';homeHistory?.open(d.dataset.ltHomeKind,()=>d.close());};
  function stepDetail(dir){const order=listRows();const at=order.findIndex(x=>x.key===detailMoment?.key);const next=order[at+dir];if(!next)return;renderDetail(next);dialog.querySelector(dir<0?'[data-do=prev]':'[data-do=next]')?.focus();}
  function focus(c){if(!c)return;if(!c.example){onSelect(c.id);rememberCard(c);}if(!dialog.open)opener=shadow.activeElement;renderDetail(c);}
  function renderDetail(c){
-  if(dialog.open&&dialog.dataset.ltHomeKind==='index'){dialog.dataset.ltHomeKind='detail';const scrollTop=dialog.scrollTop,previousOpener=opener;globalThis.LTHomeHistory?.open('detail',()=>{index();dialog.dataset.ltHomeKind='index';opener=previousOpener;dialog.scrollTop=scrollTop;requestAnimationFrame(()=>{if(dialog.open&&dialog.dataset.ltHomeKind==='index')dialog.scrollTop=scrollTop})});}
+  if(dialog.open&&dialog.dataset.ltHomeKind==='index'){dialog.dataset.ltHomeKind='detail';const scrollTop=dialog.scrollTop,previousOpener=opener;homeHistory?.open('detail',()=>{index();dialog.dataset.ltHomeKind='index';opener=previousOpener;dialog.scrollTop=scrollTop;requestAnimationFrame(()=>{if(dialog.open&&dialog.dataset.ltHomeKind==='index')dialog.scrollTop=scrollTop})});}
   detailMoment=c;
   const children=c.example?[all.find(x=>x.id===c.next),all.find(x=>x.id===c.branch)].filter(Boolean):demo?[all.find(x=>x.id===c.next),all.find(x=>x.id===c.branch)].filter(Boolean):poolFor(c).filter(x=>x.treeId===c.treeId&&x.parentId===c.id);
   const link = mediaLinkView(c.url);
@@ -379,8 +387,10 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   // #394 3번: 제목은 정리 화면과 같은 규칙(momentHeadTitle) — 자동 기본 문구("youtube.com에서 간직한 순간")는
   // 표시하지 않고, 직접 쓴 제목이 없으면 마음 한마디를 큰 글씨로 쓴다(둘 다 없으면 제목 칸을 비워 둔다).
   const head=momentHeadTitle(c,titleMode);
+  const displayed=displayFor(c);
+  const detailTags=displayed.tagTexts.length?`<small class="lt-moment-tags">${esc(displayed.tagTexts.join(' · '))}</small>`:'';
   const nav=hasNav?`<button class="detail-nav detail-nav--prev" data-do="prev" aria-label="이전 순간"${atStart?' disabled':''}>←</button><button class="detail-nav detail-nav--next" data-do="next" aria-label="다음 순간"${atEnd?' disabled':''}>→</button>${atStart||atEnd?`<p class="detail-nav-note" role="status">${atStart?'처음 순간':'마지막 순간'}</p>`:''}`:'';
-  dialog.innerHTML=`<button class="close" data-do="close" aria-label="닫기">×</button>${nav}<div class="detail-grid"><div data-lt-thumb-host${vertical&&c.youtubeThumb?` class="detail-vertical-stage" style="--lt-orbit-thumb:url(&quot;${esc(c.image)}&quot;)"`:''}>${c.image?`<img class="detail-image${vertical?' detail-image--vertical':''}" src="${esc(c.image)}" alt="${esc(head.main||c.title)}"${thumbFallbackAttrs(c,{candidates:c.thumbCandidates||[c.image],writable:!demo&&!c.example,variant:'detail'})} referrerpolicy="no-referrer">`:(!demo&&!c.example&&needsFallbackCard(c,{autoLoad:false})?fallbackCardMarkup(c,{writable:!demo&&!c.example,variant:'detail',dateStyle}):`<div class="detail-paper">${esc(c.note)}</div>`)}</div><div class="detail-copy"><small>${demo||c.example?'감상 예시':esc(c.subject||'내 순간')} · ${esc(c.emotion)}</small>${head.main?`<h2>${esc(head.main)}</h2>`:''}${head.sub?`<span class="videoTitle">▶ ${esc(head.sub)}</span>`:''}<small>${esc(dateOf(c))}${(demo||c.example)&&c.type==='video'?' · 영상 포스터 예시':''}</small>${c.startSeconds!==undefined&&c.startSeconds!==null?`<small class="detail-range">기억할 구간 ${esc(formatRange(c.startSeconds,c.endSeconds))}</small>`:''}${head.memoAsMain?'':`<p>${esc(c.note)}</p>`}${c.relation?`<small>이전 순간에서 이어진 이유</small><p>${esc(c.relation)}</p>`:''}<div class="detail-buttons"><button data-do="book" title="${BOOK_IS_READING}">${READ_BOOK}</button><button data-do="work">${demo||c.example?NEW_TREE:VIEW_TREE}</button>${link ? (link.kind === 'invalid' ? `<span class="media-unrecognized" role="note">${esc(link.text)}</span>` : `<a href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">${esc(link.text)} ↗</a>`) : ''}${homePin&&!demo&&!c.example?`<button data-do="home-pin">${homePin.pinned(c)?'내리기':'첫 화면에 걸기'}</button>`:''}</div>${children.length?`<p>다음으로 이어진 순간</p><div class="detail-buttons">${children.map(x=>`<button data-next="${esc(x.key)}">${esc(mainOf(x))}</button>`).join('')}</div>`:'<p>다음 이야기를 기다리는 순간이에요.</p>'}</div></div>`;
+  dialog.innerHTML=`<button class="close" data-do="close" aria-label="닫기">×</button>${nav}<div class="detail-grid"><div data-lt-thumb-host${vertical&&c.youtubeThumb?` class="detail-vertical-stage" style="--lt-orbit-thumb:url(&quot;${esc(c.image)}&quot;)"`:''}>${c.image?`<img class="detail-image${vertical?' detail-image--vertical':''}" src="${esc(c.image)}" alt="${esc(head.main||c.title)}"${thumbFallbackAttrs(c,{candidates:c.thumbCandidates||[c.image],writable:!demo&&!c.example,variant:'detail'})} referrerpolicy="no-referrer">`:(!demo&&!c.example&&needsFallbackCard(c,{autoLoad:false})?fallbackCardMarkup(c,{writable:!demo&&!c.example,variant:'detail',dateStyle}):`<div class="detail-paper">${esc(c.note)}</div>`)}</div><div class="detail-copy"><small>${demo||c.example?'감상 예시':esc(c.subject||'내 순간')} · ${esc(c.emotion)}</small>${head.main?`<h2>${esc(head.main)}</h2>`:''}${head.sub?`<span class="videoTitle">▶ ${esc(head.sub)}</span>`:''}<small>${esc(dateOf(c))}${(demo||c.example)&&c.type==='video'?' · 영상 포스터 예시':''}</small>${detailTags}${c.startSeconds!==undefined&&c.startSeconds!==null?`<small class="detail-range">기억할 구간 ${esc(formatRange(c.startSeconds,c.endSeconds))}</small>`:''}${head.memoAsMain?'':`<p>${esc(c.note)}</p>`}${c.relation?`<small>이전 순간에서 이어진 이유</small><p>${esc(c.relation)}</p>`:''}<div class="detail-buttons"><button data-do="book" title="${BOOK_IS_READING}">${READ_BOOK}</button><button data-do="work">${demo||c.example?NEW_TREE:VIEW_TREE}</button>${link ? (link.kind === 'invalid' ? `<span class="media-unrecognized" role="note">${esc(link.text)}</span>` : `<a href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">${esc(link.text)} ↗</a>`) : ''}${homePin&&!demo&&!c.example?`<button data-do="home-pin">${homePin.pinned(c)?'내리기':'첫 화면에 걸기'}</button>`:''}</div>${children.length?`<p>다음으로 이어진 순간</p><div class="detail-buttons">${children.map(x=>`<button data-next="${esc(x.key)}">${esc(mainOf(x))}</button>`).join('')}</div>`:'<p>다음 이야기를 기다리는 순간이에요.</p>'}</div></div>`;
   // #1010: 예시(데모) 카드의 '책 읽기'도 onOpen으로 새지 않게 !demo를 더한다 — openBook이 기존 lt41-example 경로로 예시 기억책을 연다.
   dialog.querySelector('[data-do=book]').onclick=()=>{dialog.close();if(onOpen&&!c.example&&!demo)onOpen(c);else actions.openBook(c.treeId,c.id,demo)};
   dialog.querySelector('[data-do=work]').onclick=()=>{dialog.close();demo?actions.requestMoment('new'):actions.openWorkspace(c.treeId,c.id)};
@@ -653,6 +663,10 @@ performance.mark('m2'); const elements=cards.map(c=>{const b=document.createElem
    revealCenter?.removeAttribute('data-lt-home-wait');
    for(const el of elements)el.classList.remove('lt-first-frame');
    activateCardHint();
+   globalThis.LT41_viewPainted?.('home', visible =>
+    visible('.center h1',shadow) && visible('.actions button',shadow) &&
+    (visible('.center[data-lt-empty-owned]',shadow) ||
+      ((layoutMode === 'ribbon' || spritesReady || elements.some(el => el.__orbitTf)) && visible('.card, .orbit-canvas',shadow))));
   });
  }
  // 그림이 늦어도 뼈대는 바로 보인다 — 첫 자리(firstFrameDone)가 준비되면 함께 공개한다.

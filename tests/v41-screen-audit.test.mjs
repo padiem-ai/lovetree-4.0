@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, auditPage, failuresOf, roleStyleFn, assertRolePair, assertOutlinePair } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
-import { observeFrameMatrix } from './helpers/frame-observation.mjs';
+import { observeFrameMatrix, observationTree, observationRoutes } from './helpers/frame-observation.mjs';
 import { EventEmitter } from 'node:events';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 
@@ -661,6 +661,14 @@ test('#657 화면 공통 검사기: 아홉 화면 둘레·스크롤 주인 관�
       assert.equal(owner?.overflowY, scroll.overflowY[width], `${label} 주 스크롤 주인 overflowY`);
       if (expected.frame) assertObservedStyle(frame, expected.frame, width, row.theme, `${label} iframe`);
       else assert.equal(frame, null, `${label} iframe을 쓰지 않는다`);
+      if (id === 'shelf' || id === 'book' || id === 'map' || id === 'tree' || id === 'board') {
+        assert.deepEqual(
+          { x: frame.rect.x, y: frame.rect.y, width: frame.rect.width, height: frame.rect.height },
+          { x: stage.rect.x, y: stage.rect.y, width: stage.rect.width, height: stage.rect.height },
+          `${label} 화면은 머리줄 아래부터 화면 끝까지 빈틈 없이 채운다`
+        );
+        assert.doesNotMatch(frame.background, /rgba\([^)]*,\s*0(?:\.0+)?\)/, `${label} 뒤 화면이 비치지 않는 불투명 배경`);
+      }
       if (expected.panel) {
         assertObservedStyle(panel, expected.panel, width, row.theme, `${label} panel`);
         assert.equal(panel.open, expected.panel.open, `${label} panel 열림 상태`);
@@ -678,7 +686,9 @@ test('#657 화면 공통 검사기: 아홉 화면 둘레·스크롤 주인 관�
         if (!row.shell.toastHidden && row.shell.toast.display !== 'none') assert.ok(row.shell.toastCenterDelta <= toast.centeringTolerance, `${label} 안내 좌우 여백 차이 ${row.shell.toastCenterDelta}px`);
         assert.equal(row.shell.toastHorizontalOverflow, toast.horizontalOverflow, `${label} 안내 가로 넘침`);
         assert.equal(row.shell.toastWithinViewport, toast.withinViewport, `${label} 안내가 화면 안에 있다`);
-        const shortfall = baseline.screens.iframe.stage.height[width] - stage.rect.height;
+        const book = report.screens.find(other => other.screen === 'book' && other.viewport.width === row.viewport.width && other.theme === row.theme);
+        assert.ok(book, `${label} 같은 폭·테마의 내 책 관측이 있다`);
+        const shortfall = book.shell.stage.rect.height - stage.rect.height;
         assert.ok(Math.abs(shortfall - expected.stageShortfall[width]) <= 0.002, `${label} 안내가 줄인 stage 높이 ${shortfall}`);
       }
     }
@@ -3292,7 +3302,11 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
         const page = await ctx.newPage();
         await page.goto(base + '/v41/?account=1', { waitUntil: 'domcontentloaded' });
         await page.evaluate(() => {
-          const record = window.stageAudit = { loadingAt: null, retryAt: null, at800: null, at10000: null, box: null, cls: 0 };
+          const record = window.stageAudit = {
+            loadingAt: null, retryAt: null, before800At: null, before800Visible: null,
+            earlyLoading: false, shownAfter800: false, after800Observed: false,
+            after800Visible: false, at10000: null, box: null, cls: 0
+          };
           const addShifts = entries => {
             for (const entry of entries) if (!entry.hadRecentInput) record.cls += entry.value;
           };
@@ -3314,6 +3328,13 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
             const sample = () => {
               const time = performance.now() - start;
               const loading = notice();
+              // 800ms 이전에 실제로 그려진 모든 프레임을 검사하고 마지막 프레임을 보관한다.
+              // 뒤늦은 CI 타이머가 관찰 예약보다 먼저 실행돼도 완료 판정이 뒤집히지 않는다.
+              if (time < 800) {
+                record.before800At = time;
+                record.before800Visible = !!loading;
+                if (loading) record.earlyLoading = true;
+              } else if (loading) record.shownAfter800 = true;
               if (loading && record.loadingAt === null) {
                 record.loadingAt = time;
                 const { x, y, width, height } = loading.getBoundingClientRect();
@@ -3329,7 +3350,13 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
               requestAnimationFrame(sample);
             };
             requestAnimationFrame(sample);
-            afterPaint(800, () => { record.at800 = !!notice(); });
+            // 늦은 표시 판정은 첫 실제 보임 시각으로 하고, 빠른 응답은
+            // 기존처럼 800ms 이후 두 번의 화면 그리기까지 기다려 비표시를 확인한다.
+            afterPaint(800, () => {
+              record.after800Visible = !!notice();
+              record.after800Observed = true;
+            });
+            // 다시 시도 10초 기준은 기존 그대로 유지한다.
             afterPaint(10000, () => { record.at10000 = !!retry(); });
           }, { capture: true, once: true });
           window.finishStageAudit = () => {
@@ -3346,18 +3373,27 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
         await page.getByRole('heading', { name: share.title, exact: true }).waitFor();
         const cover = await card.locator('img').elementHandle();
         await page.waitForFunction(img => img.complete && img.naturalWidth > 0 && img.checkVisibility({ opacityProperty: true, visibilityProperty: true }), cover);
-        await page.waitForFunction(() => {
+        await page.waitForFunction(needsFastCheck => {
           const state = window.finishStageAudit();
-          return state.at800 !== null && !state.loading && !state.retry;
-        });
+          return state.before800At !== null && (!needsFastCheck || state.after800Observed) &&
+            !state.loading && !state.retry;
+        }, condition === '빠름');
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
         const result = await page.evaluate(() => window.finishStageAudit());
         console.log('#1026', condition, JSON.stringify(result));
         assert.ok(result.cls <= 0.1, '카드가 보인 뒤 자리 밀림은 0.1 이하다');
+        // 800ms 직전까지 실제 관찰한 프레임에서는 안내가 보이면 안 된다.
+        assert.ok(result.before800At !== null && result.before800At < 800,
+          '0.8초 이전에 불러오는 중 안내의 비표시 상태를 관찰한다');
+        assert.equal(result.before800Visible, false, '0.8초 직전 프레임에는 안내가 보이지 않는다');
+        assert.equal(result.earlyLoading, false, '0.8초 이전 어느 프레임에서도 안내가 보이지 않는다');
         if (condition === '빠름') {
+          assert.equal(result.after800Observed, true, '빠른 응답도 0.8초 이후 두 프레임까지 관찰한다');
+          assert.equal(result.after800Visible, false, '빠른 응답에서는 0.8초가 지나도 안내가 보이지 않는다');
           assert.equal(result.loadingAt, null, '즉시 응답하면 0.8초가 지나도 안내가 한 번도 보이지 않는다');
         } else {
-          assert.ok(result.loadingAt >= 800 && result.at800, '0.8초부터 불러오는 중 안내가 보인다');
+          assert.ok(result.loadingAt >= 800 && result.shownAfter800,
+            '0.8초가 지난 뒤 실제 화면에 불러오는 중 안내가 보인다');
           assert.equal(result.hasFrame, true, '안내에는 납작한 선보다 폭과 높이가 큰 자리 틀이 보인다');
           const { x, y, width, height } = result.box;
           const stage = await page.getByRole('main').boundingBox();
@@ -3988,4 +4024,178 @@ test('#1420 다시 받는 횟수가 상한을 넘으면 분명한 오류로 끝�
   const { server, stats } = fakeServer([6669, 6669, 6669]);
   await assert.rejects(listenOnSafePort(server, '127.0.0.1', { port: 0, maxTries: 3 }), /다시 받았지만/);
   assert.deepEqual(stats(), { listens: 3, closes: 3 });
+});
+
+// #1694: source-only 검사 대신 실제 390·1440 화면에서 누름 영역을 계측한다.
+test('#1694 실제 누름 영역 44×44 — 궤도·책·보드·지도·그래프, 밤·정원', {
+  skip: skip || !REQUIRE ? skip || 'LT_SCREEN_AUDIT_REQUIRE=1에서 실제 브라우저로 검사' : false,
+  timeout: 240000
+}, async () => {
+  const {auditResults}=await import('../tools/audit-hit-targets-1694.mjs');
+  assert.equal(auditResults.length,20,'다섯 화면 × 2폭 × 2테마를 모두 측정');
+  const failures=[];
+  const targets={
+    orbit: new Set(['.indexFilter','#mediaTreeChipHome']),
+    book: new Set(['.ui-btn','#detailClose','#archiveClose','#viewerClose','#branchClose','.nav-pill button','#book-display-inline button','.lt-toolbar-more']),
+    board: new Set(['.modeSwitchBtn','.miniBtn','#detailActions .miniBtn','#boardBgBtn','#fitBtn','#undoBtn','.lt-toolbar-more']),
+    network: new Set(['#detailClose','.view-switch .pill','#overviewBtn','#netBgBtn','#mapPlayBtn','.lt-toolbar-more']),
+    graph: new Set(['.g-legend-item','.d-nav button','.g-view-switch .pill'])
+  };
+  const printed=[];
+  for(const {kind,width,theme,metric,errors} of auditResults){
+    assert.deepEqual(errors,[],kind+'/'+width+'/'+theme+': 화면 오류 0');
+    const chosen=metric.found.filter(v=>targets[kind]?.has(v.selector));
+    assert.ok(chosen.length>0,kind+'/'+width+'/'+theme+': 실제 누름 영역 검사 대상 없음');
+    for(const entry of chosen){
+      const w=entry.hit.w,h=entry.hit.h;
+      if(w<43.9 || h<43.9)failures.push(kind+'/'+width+'/'+theme+'/'+entry.id+' '+w.toFixed(1)+'x'+h.toFixed(1));
+      for(const probe of entry.realHit||[])if(!probe.ok)failures.push(kind+'/'+width+'/'+theme+'/'+entry.id+' 위치 '+probe.x+','+probe.y+' 누름 불가: '+probe.top);
+      printed.push({kind,width,theme,id:entry.id,visual:[entry.visual.w,entry.visual.h],hit:[w,h]});
+    }
+    assert.deepEqual(metric.collisions,[],kind+'/'+width+'/'+theme+': 이웃 단추 누름 영역 겹침 0');
+  }
+  assert.deepEqual(failures,[],'44px 미만 대상 '+failures.join(' | '));
+  console.log('HIT_TARGETS_1694_PASS',JSON.stringify({screens:auditResults.length,buttons:printed.length,failures:0}));
+});
+
+
+// #1694: the displayed control size stays unchanged while the accessible hit surface
+// extends by 4px vertically; touch-only card order controls move below the date.
+test('#1694 board order, cinema and map toolbar touch regions are at least 44px without overlaps', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({headless:true});
+  const tree = observationTree();
+  // #1694: dispatch a real touch outside the visible button box. A temporary
+  // capturing listener records the event without changing the screen state.
+  const tapExtendedTarget = async (page,id,edge,label) => {
+    const pos=await page.evaluate(({id,edge})=>{
+      const frame=[...document.querySelectorAll('#view,#view-next')].find(e=>!e.hidden&&e.getClientRects().length);
+      const target=frame?.contentDocument?.getElementById(id);
+      if(!target)return null;
+      const inner=target.getBoundingClientRect(),outer=frame.getBoundingClientRect();
+      const sx=outer.width/frame.offsetWidth,sy=outer.height/frame.offsetHeight;
+      const token=id+'/'+edge;
+      frame.contentWindow.__lt1694Tap=null;
+      target.addEventListener('click',event=>{
+        frame.contentWindow.__lt1694Tap=token;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      },{capture:true,once:true});
+      const y=edge==='above'?inner.top-2:edge==='below'?inner.bottom+2:inner.top+inner.height/2;
+      return {x:outer.left+(inner.left+inner.width/2)*sx,y:outer.top+y*sy,token};
+    },{id,edge});
+    assert.ok(pos,label+' touch target exists');
+    await page.touchscreen.tap(pos.x,pos.y);
+    await page.waitForFunction(token=>{
+      const frame=[...document.querySelectorAll('#view,#view-next')].find(e=>!e.hidden&&e.getClientRects().length);
+      return frame?.contentWindow?.__lt1694Tap===token;
+    },pos.token,{timeout:3000});
+  };
+  try {
+    for (const [width,height] of [[390,844],[844,390],[1440,900]])
+    for (const theme of ['night','garden']) {
+      const ctx = await browser.newContext({viewport:{width,height},hasTouch:true,reducedMotion:'reduce'});
+      await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.tips.firstTree','1');},theme);
+      await ctx.route('**/api/**',observationRoutes(tree));
+      const page = await ctx.newPage();
+      try {
+        await page.goto(base+'/v41/?account=1#home',{waitUntil:'load'});
+        await page.waitForFunction(()=>window.LT41?.trees?.length===1,{timeout:25000});
+        const open = async file => {
+          await page.evaluate(f=>document.querySelector('[data-view="'+f+'"]')?.click(),file);
+          await page.waitForFunction(f=>{
+            const v=[...document.querySelectorAll('#view,#view-next')].find(e=>!e.hidden&&e.getClientRects().length);
+            return v?.contentWindow?.location?.pathname?.endsWith('/'+f) &&
+              !!v.contentDocument?.querySelector('.lt-screen-toolbar[data-screen]');
+          },file,{timeout:20000});
+        };
+        await open('track58-pinboard.html');
+        await page.waitForFunction(()=>{
+          const v=[...document.querySelectorAll('#view,#view-next')].find(e=>!e.hidden&&e.getClientRects().length);
+          return !!v?.contentDocument?.querySelector('.card .cardOrder .orderBtn');
+        },null,{timeout:20000});
+        const board = await page.evaluate(()=>{
+          const v=[...document.querySelectorAll('#view,#view-next')].find(e=>!e.hidden&&e.getClientRects().length);
+          const d=v.contentDocument,card=d.querySelector('.card:has(.cardMeta):has(.orderBtn)');
+          const meta=card.querySelector('.cardMeta').getBoundingClientRect();
+          const row=card.querySelector('.cardOrder'),rr=row.getBoundingClientRect();
+          const buttons=[...row.querySelectorAll('.orderBtn')].map(b=>{
+            const r=b.getBoundingClientRect();return {width:r.width,height:r.height,top:r.top,bottom:r.bottom};
+          });
+          const cinema=d.getElementById('cinemaBtn'),cr=cinema.getBoundingClientRect();
+          const pseudo=getComputedStyle(cinema,'::before');
+          const hit=(x,y)=>d.elementFromPoint(x,y)?.closest('#cinemaBtn')===cinema;
+          return {touch:matchMedia('(hover:none)').matches,buttons,metaBottom:meta.bottom,rowTop:rr.top,
+            rowPosition:getComputedStyle(row).position,cardHeight:card.getBoundingClientRect().height,
+            cinema:{width:cr.width,height:cr.height,pseudoTop:pseudo.top,pseudoBottom:pseudo.bottom,
+              pseudoLeft:pseudo.left,pseudoRight:pseudo.right,
+              centerHit:hit(cr.left+cr.width/2,cr.top+cr.height/2),
+              upperHit:hit(cr.left+cr.width/2,cr.top-2),
+              lowerHit:hit(cr.left+cr.width/2,cr.bottom+2)}};
+        });
+        const label=`${width}x${height}/${theme}`;
+        assert.equal(board.touch,true,label+' touch emulation');
+        assert.equal(board.rowPosition,'static',label+' order row is in normal flow');
+        assert.ok(board.rowTop>=board.metaBottom,label+' order buttons do not cover date');
+        for(const b of board.buttons)assert.ok(b.height>=44,label+' order button hit height '+b.height);
+        assert.ok(board.cardHeight>=180,label+' card retains its content');
+        assert.equal(board.cinema.pseudoTop,'-4px',label+' cinema upper extension');
+        assert.equal(board.cinema.pseudoBottom,'-4px',label+' cinema lower extension');
+        assert.equal(board.cinema.pseudoLeft,'-4px',label+' cinema left extension');
+        assert.equal(board.cinema.pseudoRight,'-4px',label+' cinema right extension');
+        assert.ok(board.cinema.width>=36&&board.cinema.height===36,label+' cinema visual size unchanged');
+        if(width===390){
+          assert.equal(board.cinema.centerHit,true,label+' cinema center hit');
+          assert.equal(board.cinema.upperHit,true,label+' cinema extended top hit');
+          assert.equal(board.cinema.lowerHit,true,label+' cinema extended bottom hit');
+          await tapExtendedTarget(page,'cinemaBtn','above',label+' cinema upper 4px touch');
+          await tapExtendedTarget(page,'cinemaBtn','below',label+' cinema lower 4px touch');
+        }
+        await open('track56-network.html');
+        const map=await page.evaluate(()=>{
+          const v=[...document.querySelectorAll('#view,#view-next')].find(e=>!e.hidden&&e.getClientRects().length);
+          const d=v.contentDocument,bar=d.querySelector('.lt-screen-toolbar');
+          const ids=['viewNet','viewConc','viewGraph','overviewBtn','netBgBtn','mapPlayBtn'];
+          const targets=ids.map(id=>{
+            const el=d.getElementById(id),rect=el?.getBoundingClientRect();
+            if(!rect?.width||!rect.height)return null;
+            const pseudo=getComputedStyle(el,'::after'),x=rect.left+rect.width/2;
+            const hit=y=>d.elementFromPoint(x,y)?.closest('#'+id)===el;
+            return {id,width:rect.width,height:rect.height,top:pseudo.top,bottom:pseudo.bottom,
+              centerHit:hit(rect.top+rect.height/2),
+              upperHit:hit(rect.top-2),lowerHit:hit(rect.bottom+2)};
+          }).filter(Boolean);
+          return {targets,overflow:Math.max(0,bar.scrollWidth-bar.clientWidth),
+            viewportOverflow:Math.max(0,d.documentElement.scrollWidth-d.documentElement.clientWidth)};
+        });
+        assert.equal(map.overflow,0,label+' map toolbar horizontal overflow');
+        // On 390px portrait the view tools move into the overflow menu. Inspect
+        // the actual 844×390 landscape toolbar rather than requiring hidden buttons.
+        if(width===844){
+          assert.equal(map.targets.length,6,label+' all six map toolbar controls visible');
+          for(const b of map.targets){
+            assert.equal(b.top,'-4px',label+' '+b.id+' map touch top');
+            assert.equal(b.bottom,'-4px',label+' '+b.id+' map touch bottom');
+            assert.ok(b.height===36||b.height>=44,label+' map visible height is not reduced');
+            assert.equal(b.centerHit,true,label+' '+b.id+' center hit');
+            assert.equal(b.upperHit,true,label+' '+b.id+' upper 4px hit');
+            assert.equal(b.lowerHit,true,label+' '+b.id+' lower 4px hit');
+            await tapExtendedTarget(page,b.id,'above',label+' '+b.id+' upper 4px touch');
+            await tapExtendedTarget(page,b.id,'below',label+' '+b.id+' lower 4px touch');
+          }
+        } else {
+          // The pre-existing top-only extension must not reach into content below.
+          for(const b of map.targets){
+            assert.equal(b.centerHit,true,label+' '+b.id+' visible center hit');
+            if(b.height===36){
+              assert.equal(b.top,'-8px',label+' '+b.id+' retains original upward hit extension');
+              assert.equal(b.bottom,'0px',label+' '+b.id+' has no lower collision');
+            }
+          }
+        }
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(r=>server.close(r)); }
 });

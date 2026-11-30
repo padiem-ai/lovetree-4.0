@@ -47,6 +47,8 @@ export function createPanels(deps) {
   let formBaseline = '';
   let parentBaseline = '';
   let treeBaseline = '';
+  // #1700: 사진 표지 저장의 비동기 서버 실패는 폼 값이 같아도 닫기 전 확인한다.
+  let coverSavePending = false;
 
   // #1097: 이어짐(이전 순간·새로 이어진 이유·관련 연결)은 저장하기 한 번에 함께 저장한다.
   // 의도 상태: 이전 순간 select 값 + 이유 + 칩으로 고른 관련 연결. 저장이 끝나면 기준값이 된다.
@@ -229,8 +231,12 @@ export function createPanels(deps) {
       && (new URLSearchParams(new FormData($('moment-form'))).toString() !== formBaseline || parentDirty());
   }
   function treeDirty() {
-    return $('tree-manager').open
-      && new URLSearchParams(new FormData($('tree-form'))).toString() !== treeBaseline;
+    if (!$('tree-manager').open) return false;
+    const formChanged = new URLSearchParams(new FormData($('tree-form'))).toString() !== treeBaseline;
+    const sync = getMember()?.snapshot?.();
+    const coverNotSaved = coverSavePending && sync?.dirty === true &&
+      ['offline','rejected','conflict','throttled','login'].includes(sync.phase);
+    return formChanged || coverNotSaved;
   }
 
   // 2026-11-08 책 오른쪽 페이지 '다음 순간 추가': 부모가 될 순간을 지정해 편집기를 연다.
@@ -437,6 +443,7 @@ export function createPanels(deps) {
     $('tree-form-error').textContent = '';
     showTreeCoverMethod();
     treeBaseline = new URLSearchParams(new FormData(form)).toString();
+    coverSavePending = false;
     panel('tree-manager');
     queueMicrotask(() => form.elements.title.focus());
   }
@@ -603,14 +610,19 @@ export function createPanels(deps) {
     const root = tree.moments.find(moment => moment.parentId === null);
     const title = $('tree-cover-title').value.trim();
     let added;
+    deps.holdPanel?.('tree-manager', true);
     try {
-      added = getMember().apply('add', { url, ...(title ? { title } : {}) }, { treeId: tree.id, momentId: root.id });
-    } catch (error) { throw Error('사진은 보관 파일로 남았어요. 순간으로 만들지는 못했어요 — ' + error.message); }
-    try {
-      getMember().apply('editTree', { title: tree.title, subject: tree.subject, coverMomentId: added.momentId, coverDesign: tree.coverDesign || '', coverMode: 'photo' }, { treeId: tree.id });
-    } catch (error) {
-      fillTreeCoverOptions(window.LT41?.tree || tree);
-      throw Error('사진은 순간으로 남았지만 표지 지정은 실패했어요 — ' + error.message + ' · 위 “표지”에서 직접 골라 저장할 수 있어요.');
+      try {
+        added = getMember().apply('add', { url, ...(title ? { title } : {}) }, { treeId: tree.id, momentId: root.id });
+      } catch (error) { throw Error('사진은 보관 파일로 남았어요. 순간으로 만들지는 못했어요 — ' + error.message); }
+      try {
+        getMember().apply('editTree', { title: tree.title, subject: tree.subject, coverMomentId: added.momentId, coverDesign: tree.coverDesign || '', coverMode: 'photo' }, { treeId: tree.id });
+      } catch (error) {
+        fillTreeCoverOptions(window.LT41?.tree || tree);
+        throw Error('사진은 순간으로 남았지만 표지 지정은 실패했어요 — ' + error.message + ' · 위 “표지”에서 직접 골라 저장할 수 있어요.');
+      }
+    } finally {
+      deps.holdPanel?.('tree-manager', false);
     }
     const updated = window.LT41?.tree;
     if (updated && updated.id === tree.id) { fillTreeCoverOptions(updated); $('tree-cover').value = added.momentId; }
@@ -618,6 +630,7 @@ export function createPanels(deps) {
     showTreeCoverMethod();
     $('tree-cover-title').value = '';
     treeBaseline = new URLSearchParams(new FormData($('tree-form'))).toString();
+    coverSavePending = true;
     if (coverUploadStatus()) coverUploadStatus().textContent = '새 사진 순간을 표지로 만들었어요. 창 아래 저장하기를 누르지 않아도 저장됐어요.';
     notify('새 사진 순간을 표지로 만들었어요.');
   }

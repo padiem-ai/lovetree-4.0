@@ -84,6 +84,9 @@ export const TEST_OWNERS = {
   "tests/v41-board-yt-overlap-553.test.mjs": [
     "board"
   ],
+  "tests/v41-board-unused-1722.test.mjs": [
+    "board"
+  ],
   "tests/v41-book-closed-focus-519.test.mjs": [
     "book"
   ],
@@ -299,6 +302,13 @@ export const TEST_OWNERS = {
     "book"
   ]
 };
+
+// Source-wide shared paths are separate from test owners. A change here affects every screen.
+export const SHARED_SCREEN_SOURCES = Object.freeze([
+  /^public\/v41\/shell\//,
+  /^public\/v41\/shell\.css$/,
+  /^public\/v41\/frame-messages\.js$/
+]);
 
 // The ownership table is the only authority for cross-screen test files.
 export const COMMON_OWNER_TESTS = Object.freeze(Object.entries(TEST_OWNERS)

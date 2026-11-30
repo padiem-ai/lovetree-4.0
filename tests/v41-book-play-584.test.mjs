@@ -135,8 +135,8 @@ function tree26() {
 
 
 
-async function openBook(browser, width, height, extraRoutes = [], tree = tree26(), theme = null, reducedMotion = false) {
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
+async function openBook(browser, width, height, extraRoutes = [], tree = tree26(), theme = null, reducedMotion = false, { hasTouch = false } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch, reducedMotion: reducedMotion ? 'reduce' : 'no-preference' });
   if (theme) await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.pageTurn', 'paper'); } catch {} }, theme);
   await ctx.addInitScript((tree) => { window.__TREE__ = tree; }, tree);
   const page = await ctx.newPage();
@@ -1106,7 +1106,13 @@ test('#1288 휴대폰에서는 올림·초점 말풍선을 끄고 돌아오면 �
   for (const page of ['public/v41/views/track59-sketchbook.html', 'public/v41/views/track58-pinboard.html']) {
     assert.match(read(page), /\/v41\/hover-tip\.js/, `${page}: 공통 가드를 먼저 불러온다`);
   }
-  assert.match(read('public/v41/views/board/board-extra.css'), /@media \(hover: none\)\{\.card \.cardOrder\{opacity:1/, '보드 순서 단추는 터치에서 늘 보인다');
+const touchOrderCss = read('public/v41/views/board/board-extra.css');
+  const touchRule = touchOrderCss.match(/@media\s*\(hover:\s*none\)\s*\{\s*\.card\s+\.cardOrder\s*\{([^}]+)\}/);
+  assert.ok(touchRule, '보드 카드 순서 버튼은 터치 기기 전용 규칙을 유지');
+  assert.match(touchRule[1], /(?:^|;)\s*opacity:\s*1\s*;/, '보드 순서 단추는 터치에서 늘 보인다');
+  assert.match(touchRule[1], /(?:^|;)\s*pointer-events:\s*auto\s*;/, '보드 순서 단추 터치 누름 가능');
+  assert.match(touchRule[1], /(?:^|;)\s*position:\s*static\s*;/, '터치에서 날짜 줄을 가리지 않도록 일반 흐름 배치');
+  assert.match(touchOrderCss, /@media\s*\(hover:\s*none\)[\s\S]*?\.card\s+\.orderBtn\s*\{[^}]*min-height:\s*44px/, '터치 순서 단추 44px 높이 보장');
   assert.match(read('public/v41/views/book/book-usability.css'), /@media \(hover: none\)/, '책 고치기 단추는 터치에서 늘 보인다');
 });
 
@@ -1314,6 +1320,116 @@ test('#1378 책: 임베드 금지 때 플레이어 제거 후 원본 링크', { 
   }
 });
 
+test('584-1719: pointerdown에서는 재생기를 만들지 않고 click에서 한 번만 시작한다', { skip, timeout: 120000 }, async () => {
+  const browser = await chromium.launch({ headless: true });
+  const mock = route => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>YouTube video</title>' });
+  try {
+    const { ctx, frame } = await openBook(browser, 390, 844, [
+      ['**/youtube-nocookie.com/**', mock],
+      ['**/www.youtube.com/embed/**', mock],
+    ]);
+    try {
+      const button = await frame.locator('.media-links button.media-play-btn[data-yt-play]').first().elementHandle();
+      await button.dispatchEvent('pointerdown', { button: 0, pointerType: 'mouse', isPrimary: true });
+      assert.equal(await frame.locator('iframe.yt-frame').count(), 0, 'pointerdown에서 DOM을 교체하지 않는다');
+      await button.dispatchEvent('click', { button: 0, pointerType: 'mouse', isPrimary: true });
+      await frame.waitForSelector('iframe.yt-frame', { timeout: 10000 });
+      assert.equal(await countYoutubeAutoplay(frame), 1, 'click에서 자동재생 플레이어를 하나 만든다');
+      await button.dispatchEvent('click', { button: 0, pointerType: 'mouse', isPrimary: true });
+      assert.equal(await countYoutubeAutoplay(frame), 1, '같은 단추의 뒤따르는 click은 플레이어를 늘리지 않는다');
+    } finally {
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+test('584-1719: 손가락 탭·Enter·Space는 각각 한 번만 재생을 시작한다', { skip, timeout: 120000 }, async t => {
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  for (const input of ['tap', 'Enter', 'Space']) {
+    await t.test(input, async () => {
+      const embedPattern = /^https:\/\/(?:www\.)?youtube(?:-nocookie)?\.com\/embed\//;
+      const embedRequests = [];
+      const mockEmbed = route => {
+        embedRequests.push(route.request().url());
+        return route.fulfill({ contentType: 'text/html', body: '<title>YouTube video</title>' });
+      };
+      const { ctx, frame, page } = await openBook(browser, 390, 844, [
+        [embedPattern, mockEmbed],
+      ], undefined, null, false, { hasTouch: input === 'tap' });
+      try {
+        const button = frame.locator('.media-links button.media-play-btn[data-yt-play]:visible').first();
+        const loaded = page.waitForResponse(embedPattern, { timeout: 10000 });
+        await Promise.all([loaded, input === 'tap' ? button.tap() : button.press(input)]);
+        await frame.waitForSelector('iframe.yt-frame', { timeout: 10000 });
+        assert.equal(embedRequests.length, 1, '재생 주소 요청은 한 번');
+        assert.equal(await countYoutubeAutoplay(frame), 1, '자동재생 플레이어는 하나');
+      } finally {
+        await ctx.close();
+      }
+    });
+  }
+});
+
+test('584-1719: 돋보기 갱신은 재생 중인 영상을 복제하지 않는다', { skip, timeout: 120000 }, async t => {
+  const browser = await chromium.launch({ headless: true });
+  t.after(() => browser.close());
+  const mock = route => route.fulfill({ contentType: 'text/html', body: '<title>YouTube video</title>' });
+  const { ctx, frame } = await openBook(browser, 390, 844, [
+    ['**/youtube-nocookie.com/embed/**', mock],
+    ['**/www.youtube.com/embed/**', mock],
+  ]);
+  try {
+    await frame.locator('.media-links button.media-play-btn[data-yt-play]:visible').first().press('Enter');
+    await frame.waitForSelector('iframe.yt-frame', { timeout: 10000 });
+    await frame.evaluate(() => syncLensClone());
+    assert.equal(await frame.locator('#lensStage iframe, #mobileLensStage iframe').count(), 0,
+      '돋보기 사본에는 재생기가 없다');
+    assert.equal(await countYoutubeAutoplay(frame), 1, '열린 책에서만 영상 하나를 재생한다');
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('584-1719: 전체 화면 거절 fallback에서도 자동재생 플레이어가 하나뿐이다', { skip, timeout: 120000 }, async () => {
+  const browser = await chromium.launch({ headless: true });
+  const mock = route => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>YouTube video</title>' });
+  try {
+    const { ctx, frame } = await openBook(browser, 390, 844, [
+      ['**/youtube-nocookie.com/**', mock],
+      ['**/www.youtube.com/embed/**', mock],
+    ]);
+    try {
+      await frame.locator('.media-links button.media-play-btn[data-yt-play]').first().click({ force: true });
+      await frame.waitForSelector('iframe.yt-frame', { timeout: 10000 });
+      await frame.evaluate(() => { Element.prototype.requestFullscreen = () => Promise.reject(new Error('blocked')); });
+      await frame.locator('.yt-video-expand').first().click({ force: true });
+      await frame.waitForSelector('.lt-lightbox iframe', { timeout: 10000 });
+      const players = await frame.locator('iframe[src*="/embed/"]').evaluateAll(frames => frames.map(frame => ({ cls: frame.className, src: frame.src })));
+      assert.equal(await countYoutubeAutoplay(frame), 1, 'fallback 크게 보기에서도 자동재생 플레이어는 하나: ' + JSON.stringify(players));
+      await frame.locator('.lt-lightbox-close').click();
+      await frame.waitForSelector('iframe.yt-frame', { state: 'attached', timeout: 10000 });
+      assert.equal(await countYoutubeAutoplay(frame), 1, '덮는 창을 닫으면 인라인 플레이어가 하나로 돌아온다');
+      await frame.evaluate(() => {
+        const player = document.querySelector('iframe.yt-frame');
+        window.dispatchEvent(new MessageEvent('message', {
+          origin: 'https://www.youtube-nocookie.com',
+          source: player.contentWindow,
+          data: JSON.stringify({ event: 'onError', info: 150 }),
+        }));
+      });
+      await frame.waitForSelector('.yt-unavailable-note', { timeout: 10000 });
+      assert.equal(await countYoutubeAutoplay(frame), 0, '복귀한 플레이어도 임베드 거절을 처리한다');
+    } finally {
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
 /* ── #1468: 재생기 로드 실패 경로(점검 #1429 — 재생기 불러오기가 막힌 환경) ── */
 test('792 실행: #1468 재생기를 불러오지 못해도 이어 보기의 이전·다음이 멈추지 않는다 — 무대는 표지·볼 수 없는 영상(1440·390)', { skip, timeout: 180000 }, async () => {
   const browser = await chromium.launch();
@@ -1353,7 +1469,7 @@ test('792 실행: #1468 재생기를 불러오지 못해도 이어 보기의 이
         assert.equal(first.open, true, `${run.width}: 이어 보기 창이 열린다`);
         assert.equal(first.playerIsFrame, false, `${run.width}: 재생기 틀이 아니다`);
         assert.equal(first.toggleDisabled, true, `${run.width}: 멈춤 단추는 할 일이 없어 꺼 둔다`);
-        assert.equal(first.status, 'YouTube 재생기를 불러오지 못했어요. 원본 링크에서 확인해 주세요.');
+        assert.equal(first.status, '영상을 불러오지 못했어요. 다시 시도하거나 다음 순간으로 넘어가세요.');
         assert.match(first.meta, / · 1 \/ 26$/, `${run.width}: 첫 순간(표시줄: ${first.meta})`);
         assert.equal(first.covers, 1, `${run.width}: 무대에 표지 한 장`);
         if (run.cover === '표지 그림') {

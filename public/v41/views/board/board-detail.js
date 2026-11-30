@@ -41,6 +41,11 @@
   function armYTThumbs(root=document){root.querySelectorAll('.ytThumbWrap img[data-stage]').forEach(img=>{if(img.dataset.timeoutArmed)return;img.dataset.timeoutArmed='1';setTimeout(()=>{if((!img.complete||!img.naturalWidth)&&img.dataset.stage==='max')window.__ytThumbFail(img)},1800);setTimeout(()=>{if((!img.complete||!img.naturalWidth)&&img.dataset.stage==='hq')window.__ytThumbFail(img)},3600)})}
   const ytObserver=new MutationObserver(()=>armYTThumbs());ytObserver.observe(document.body,{childList:true,subtree:true});setTimeout(()=>armYTThumbs(),50);
   window.__LT58YT={id:ytId,max:ytMax,hq:ytHQ,embed:ytEmbed,mediaHTML:ytMediaHTML,isYtMoment,originalUrl,armYTThumbs};
+  const board=(window.LT58Board=window.LT58Board||{});
+  const cards=(board.cards=board.cards||{});
+  const composer=(board.composer=board.composer||{});
+  cards.media={ytId,originalUrl};
+  composer.realYtTest=REAL_YT_TEST;
   // #480 L12: 보드가 다시 정의하지 않고 board-extras.js의 한 벌(공용 후보의 첫 주소)을 그대로 쓴다.
   // (이 두 줄이 있으면 썸네일 주소가 화면마다 달라진다 — board-extras.js에서 온 공용 값을 덮어쓰지 않는다.)
 
@@ -56,75 +61,18 @@
     if(m.type==='video' && !m.videoSource) m.videoSource='local';
   });
 
-  const v11CardHTML=cardHTML;
-  cardHTML=function(m){
-    let media='';
-    if(ytId(originalUrl(m)))media=LTMedia.markup(originalUrl(m),m.title,m.mediaMetadata,m.id,null,{emotion:m.emotion,date:m.date,note:m.memo},{compact:true,visitorYoutubeCover:true});
-    else if(m.url)media=LTMedia.markup(m.url,m.title,m.mediaMetadata,m.id,null,{emotion:m.emotion,date:m.date,note:m.memo},{compact:true,visitorYoutubeCover:true});
-    else if(m.type==='note') media=`<div class="noteText">“${esc(m.cardMemo||m.memo)}”</div>`;
-    else if(m.type==='video') media=`<div class="media"><video muted playsinline loop poster="${m.asset}" src="${m.video||''}"></video><span class="playBadge">▶</span><span class="duration">${m.duration||'00:03'}</span></div>`;
-    else media=`<div class="media ${m.type==='link'?'linkMedia':''}"><img src="${m.asset}" data-fallback="${ASSET.link}" onerror="this.onerror=null;this.src=this.dataset.fallback" alt=""></div>`;
-    // #601: 카드는 훑기용 — 큰 썸네일 + 제목 2줄 + 감정·날짜 한 줄만. 마음·출처·크게 보기는 상세가 맡는다.
-    // #627: 확정된 꼬리표는 노래 → 멤버 → 무대 순서로 1~3개만 작게(LTTagLine.cardTags 한 벌). 모듈이 늦으면 다음 그리기 때 붙는다.
-    const _tags=(window.LTTagLine?window.LTTagLine.cardTags(m.keywords):[])||[];
-    const _tagRow=_tags.length?`<div class="cardTags">${_tags.map(_t=>`<span class="lt-tag-chip is-card">${esc(_t.value)}</span>`).join('')}</div>`:'';
-    let heading=titleMain(m);
-    return `<article class="card ${m.first?'first':''} ${m.type==='note'?'noteCard':''} ${_tagRow?'hasTags':''} ${m.id===featuredMomentId()?'isFeatured':''} ${pinClass(m)} ${cardClass(m)}" data-id="${m.id}" style="--card-x:${m.x}px;--card-y:${m.y}px;--rot:${m.rot}deg;--pin:${colors[m.color]};--halo:${colors[m.color]}55">${m.first?'<div class="firstTag">첫 순간</div>':''}<button class="pin" data-pin="${m.id}" aria-hidden="true" tabindex="-1"></button>${media}<div class="cardBody"><h3 class="cardTitle">${esc(heading)}</h3><div class="cardMeta"><span class="emotionDot"></span>${esc(m.emotion)} · ${esc(dateText(m.date))}</div>${_tagRow}</div>${cardOrderHTML(m)}</article>`;
-  };
-
-  /* Composer: VIDEO supports local or YouTube source; VIDEO LINK remains a direct YouTube 순간. */
-  formFor=function(type){
-    let area=$('#formArea');
-    if(type==='photo') area.innerHTML='<input class="field" id="mediaFile" type="file" accept="image/*" aria-label="그림 파일 고르기"><div class="netNote">로컬 이미지는 브라우저 안에서 미리 보고 카드에 꽂습니다.</div>';
-    else if(type==='video') area.innerHTML=`<div class="label">영상 소스</div><div class="videoSourceChoice"><label><input type="radio" name="addVideoSource" value="local" checked> 로컬 영상</label><label><input type="radio" name="addVideoSource" value="youtube"> YouTube 링크</label></div><div class="videoSourcePanel" id="addVideoLocal"><input class="field" id="mediaFile" type="file" accept="video/*" aria-label="영상 파일 고르기"><div class="netNote">선택/hover 시 muted preview.</div></div><div class="videoSourcePanel" id="addVideoYoutube" hidden><input class="field" id="videoUrlField" placeholder="https://youtube.com/watch?v=..." value="${REAL_YT_TEST}" aria-label="YouTube 링크 주소"><div class="netNote">실제 YouTube 썸네일을 먼저 불러오고 실패할 때만 오프라인 미리보기로 전환합니다.</div></div>`;
-    else if(type==='link') area.innerHTML='<input class="field" id="urlField" placeholder="https://..." value="https://lovetree.example/memory" aria-label="링크 주소"><div class="netNote">Prototype metadata parser · 실제 crawler 아님.</div>';
-    else if(type==='youtube') area.innerHTML=`<input class="field" id="urlField" placeholder="https://youtube.com/watch?v=..." value="${REAL_YT_TEST}" aria-label="YouTube 링크 주소"><div class="netNote">watch?v= / youtu.be / shorts URL을 지원합니다. 실제 thumbnail → HQ → offline fallback 순서입니다.</div>`;
-    else area.innerHTML='<textarea class="field" id="noteField" rows="3" placeholder="남기고 싶은 문장" aria-label="마음 한마디">좋아하게 된 이유를 잊고 싶지 않았어요.</textarea>';
-    area.insertAdjacentHTML('beforeend',styleFieldsHTML('add',{emotion:$('#momentEmotion').value||'설렘',source:type==='photo'?'Local image':type==='video'?'Video source':type==='note'?'마음 한마디':type==='youtube'?'YouTube':'Prototype link metadata',pinStyle:defaultPinStyle,cardStyle:defaultCardStyle,keywords:[]}));
-    bindKeywordPicker('add',updateComposerPreview);
-    area.querySelectorAll('input,select,textarea').forEach(x=>x.addEventListener('input',updateComposerPreview));
-    $('#mediaFile')?.addEventListener('change',updateComposerPreview);$('#urlField')?.addEventListener('input',updateComposerPreview);$('#videoUrlField')?.addEventListener('input',updateComposerPreview);
-    area.querySelectorAll('input[name="addVideoSource"]').forEach(r=>r.addEventListener('change',()=>{let yt=r.value==='youtube'&&r.checked;$('#addVideoLocal').hidden=yt;$('#addVideoYoutube').hidden=!yt;updateComposerPreview()}));
-    setTimeout(updateComposerPreview,0);
-  };
   function addVideoSource(){return document.querySelector('input[name="addVideoSource"]:checked')?.value||'local'}
-  updateComposerPreview=function(){
-    let type=addType,title=$('#momentTitle').value||'새로운 순간',memo=$('#momentMemo').value||'',emotion=$('#addEmotion')?.value||'설렘',media='';
-    if(type==='note') media=`<div class="previewMedia previewNote">“${esc($('#noteField')?.value||memo)}”</div>`;
-    else if(type==='youtube') media=`<div class="previewMedia">${ytMediaHTML($('#urlField')?.value||'')}</div>`;
-    else if(type==='video'&&addVideoSource()==='youtube') media=`<div class="previewMedia">${ytMediaHTML($('#videoUrlField')?.value||'')}</div>`;
-    else if(type==='video'&&$('#mediaFile')?.files?.[0]){let u=URL.createObjectURL($('#mediaFile').files[0]);media=`<div class="previewMedia"><video src="${u}" muted playsinline controls></video></div>`}
-    else {let file=$('#mediaFile')?.files?.[0],asset=file?URL.createObjectURL(file):(type==='link'?ASSET.link:type==='video'?ASSET.first:ASSET.glance);media=`<div class="previewMedia"><img src="${asset}" alt="새 순간 그림 미리보기" data-fallback="${ASSET.link}" onerror="this.onerror=null;this.src=this.dataset.fallback"></div>`}
-    $('#composerPreview').innerHTML=`<div class="previewCard"><span class="previewPin"></span>${media}<div class="previewTypeRow">${esc(type.toUpperCase())} · ${esc(emotion)}${type==='video'?' · '+(addVideoSource()==='youtube'?'YOUTUBE':'LOCAL'):''}</div><h3 class="previewTitle">${esc(title)}</h3><div class="previewMemo">${esc(memo)}</div></div>`;
-  };
-  confirmAdd=function(){
-    let id=newBoardId(),type=addType,title=$('#momentTitle').value||'새로운 순간',emotion=$('#addEmotion')?.value||'설렘',memo=$('#momentMemo').value||'',source=$('#addSource')?.value||'내 보관함',asset=ASSET.note,video=null,url=null,sourceUrl=null,videoSource=null,videoId='';let file=$('#mediaFile')?.files?.[0];
-    if(type==='photo'&&file) asset=URL.createObjectURL(file); else if(type==='photo')asset=ASSET.glance;
-    if(type==='video'){
-      videoSource=addVideoSource();
-      if(videoSource==='youtube'){url=$('#videoUrlField')?.value||'';sourceUrl=url;videoId=ytId(url);asset=ytMax(url)||V12_FALLBACK(url);video=null;source=source||'YouTube'}
-      else {if(file){video=URL.createObjectURL(file);asset=ASSET.first}else{video=ASSET.video;asset=ASSET.first}sourceUrl='';}
-    }
-    if(type==='link'){url=$('#urlField')?.value||'https://lovetree.example';asset=ASSET.link}
-    if(type==='youtube'){url=$('#urlField')?.value||'';sourceUrl=url;videoId=ytId(url);asset=ytMax(url)||V12_FALLBACK(url);source=source||'YouTube'}
-    if(type==='note')memo=$('#noteField')?.value||memo;
-    let n={id,type,title,emotion,date:LTLocalDate.localDateOnly(),source,memo,x:620+(moments.length%3)*120,y:360+(moments.length%2)*100,rot:[-4,3,-2,4,2][moments.length%5],color:['rose','violet','cyan','amber'][moments.length%4],asset,video,url,sourceUrl,videoId,videoSource,duration:'00:03',keywords:selectedKeywords('add'),pinStyle:$('#addPinStyle')?.value||defaultPinStyle,cardStyle:$('#addCardStyle')?.value||defaultCardStyle,privacy:'PRIVATE',thumbnailUrl:isYtMoment({type,videoSource})?ytMax(url||sourceUrl||''):'',createdOrder:Math.max(...moments.map(m=>m.createdOrder||0))+1};
-    $('#addModal').classList.remove('open');addMomentV11(n,lastParentId);
-  };
-
-  openEdit=function(){
-    const m=moments.find(x=>x.id===selected);if(!m||LTDEMO.readOnly)return;
-    parent.postMessage({type:globalThis.LT41_MSG.write,mode:'edit',treeId:LTDEMO.treeId,momentId:m.id},location.origin);
-  };
-  openViewer=function(id){
-    const m=moments.find(x=>x.id===id);if(!m)return;
-    const url=originalUrl(m)||m.url||'';
-    LTMedia.openLightbox(url,titleMain(m)||'순간',LTMedia.verticalVideo(url,m.mediaMetadata),{head:`${LTLabels.type(m.originalType||m.type)} · ${m.date} · ${m.emotion}`,source:m.source||'',url:originalUrl(m)||'',keywords:m.keywords||[],memo:m.memo||''});
-  };
+  composer.media={ytId,ytMax,isYtMoment,fallback:V12_FALLBACK,addVideoSource,mediaHTML:ytMediaHTML};
 
   /* Wire overwritten handlers and render actual YouTube source. */
-  $('#editMomentBtn').onclick=openEdit;$('#deleteMomentBtn').onclick=()=>{const m=moments.find(x=>x.id===selected);if(!m||LTDEMO.readOnly)return;parent.postMessage({type:globalThis.LT41_MSG.deleteMoment,treeId:LTDEMO.treeId,momentId:m.id},location.origin);};$('#confirmAdd').onclick=()=>confirmAdd();
-  renderCards();renderThreads();updateKeywordFilter();formFor(addType);boardStartView();applyPathHighlight();addEventListener('DOMContentLoaded',bootDetailPanel,{once:true});
+  $('#deleteMomentBtn').onclick=()=>{const m=moments.find(x=>x.id===selected);if(!m||LTDEMO.readOnly)return;parent.postMessage({type:globalThis.LT41_MSG.deleteMoment,treeId:LTDEMO.treeId,momentId:m.id},location.origin);};
+  renderCards();updateKeywordFilter();window.LT58Board.composer.formFor(addType);boardStartView();applyPathHighlight();addEventListener('DOMContentLoaded', () => {
+    bootDetailPanel();
+    globalThis.LT41_viewPainted?.('board', visible => {
+      if (!moments.length) return visible('#viewport');
+      return visible('#cardLayer .card[data-id]') && (!$('#detail').classList.contains('open') || visible('#detail.open'));
+    });
+  }, {once:true});
   // #627: 꼬리표 줄 모듈(tag-line.mjs)이 늦게 붙는다 — 카드 칩은 규칙이 도착하면 한 번 다시 그린다.
   addEventListener('lt41-tagline-ready',()=>{if(moments.some(m=>(m.keywords||[]).length))renderCards()});
   // #627: 꼬리표 저장은 iframe을 다시 그리지 않는 길(boardSync)이라 답으로 카드 사본의 keywords만 바꾼다.
@@ -157,6 +105,21 @@
     openViewer(card.dataset.id);
     boardYoutubePointer=null;
   },true);
-  document.addEventListener('lt-media-lightbox-open',()=>pushBoardPanel('viewer'));
+  // A different item can replace an open lightbox in the same task. Keep one
+// history entry until the entire overlay closes, rather than popping history
+// during the replacement's close/open pair.
+let viewerHistoryActive = false;
+document.addEventListener('lt-media-lightbox-open', () => {
+  if (viewerHistoryActive) return;
+  viewerHistoryActive = true;
+  pushBoardPanel('viewer');
+});
+document.addEventListener('lt-media-lightbox-close', () => {
+  queueMicrotask(() => {
+    if (document.querySelector('.lt-lightbox')) return;
+    viewerHistoryActive = false;
+    dismissBoardPanelHistory('viewer');
+  });
+});
   window.__LT58V12={...window.__LT58V11,ytId,ytMax,ytHQ,ytEmbed,isYtMoment,openViewer,openEdit,get cinema(){return typeof cinemaV11!=='undefined'?{...cinemaV11}:null},get state(){return{moments:moments.length,connections:connections.length,selected,theme:document.body.dataset.theme,ytMoments:moments.filter(isYtMoment).map(m=>({id:m.id,url:originalUrl(m),videoId:ytId(originalUrl(m)),thumb:ytMax(originalUrl(m)),source:m.videoSource||m.type}))}}};
 })();

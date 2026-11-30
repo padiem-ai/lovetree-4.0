@@ -1,7 +1,10 @@
 // 셸의 화면 전환과 iframe 두 장 교대 (#231 1-B ②).
 // 2026-11-08 리팩터링: 동작·겉모습 변경 0. shell.mjs에 있던 show·showInFrame·frameLoaded·hideFrames를 그대로 옮겼다.
 // 셸은 지금 화면(current)과 나머지 일(테마·주소·연결)을 넘겨 주고, 이 파일은 화면만 바꾼다.
-import {screenUrl, screenTitle} from './navigation.mjs';
+import {screenUrl, screenTitle, viewForFile, sameScreenUrl} from './navigation.mjs';
+import {closeDialog} from '../dialog-host.mjs';
+
+import {clearViewNavigation, observeNavigation, shellViewReady} from './view-ready.mjs';
 
 export function createScreens(deps) {
   const {
@@ -37,6 +40,7 @@ export function createScreens(deps) {
   // #996: 화면 교대 뒤 지연 비우기 타이머. 화면을 다시 바꾸면 앞 타이머를 취소하고,
   // 비우기 직전에 그 프레임이 다시 보이는 장이 되었는지 한 번 더 확인한다.
   let blankTimer = 0;
+  let emptyScreen = null;
 
   // #428: 숨은 프레임은 초점을 받지 않게 둔다(inert + aria-hidden + tabindex=-1). 불러온 문서가
   // autofocus·focus()·접근성 트랩으로 초점을 청해도 크로미움이 그 자리로 가려고 .app(overflow:hidden)을
@@ -61,7 +65,9 @@ export function createScreens(deps) {
     return [$('view'), $('view-next')].filter(Boolean);
   }
 
-  function hideFrames() {
+  function hideFrames(emptyFile = null) {
+    clearViewNavigation(document.defaultView);
+    if (emptyScreen?.file !== emptyFile) emptyScreen = null;
     for (const f of frames()) {
       f.hidden = true;
       setFrameFocusGuard(f, true);
@@ -97,6 +103,7 @@ export function createScreens(deps) {
   }
 
   function showInFrame(url, title) {
+    emptyScreen = null;
     const active = $('view'), next = $('view-next');
     // #1300: 공유 감상 진입은 안쪽 문서가 보이기 전까지 로딩 화면을 유지한다.
     // 조기 완료 표시가 뒤로 가기와 iframe 교체를 경합시키지 않게 한다.
@@ -106,7 +113,7 @@ export function createScreens(deps) {
       if (!shareLoading) return;
       const finish = () => {
         if (getSource() !== 'share' || frame !== $('view')) return;
-        try { if (frame.contentWindow.location.href !== url) { frame.addEventListener('load', finish, {once:true}); return; } } catch { return; }
+        try { if (!sameScreenUrl(frame.contentWindow.location.href, url)) { frame.addEventListener('load', finish, {once:true}); return; } } catch { return; }
         $('empty').hidden = true;
       };
       frame.addEventListener('load', finish, {once:true});
@@ -115,6 +122,7 @@ export function createScreens(deps) {
       active.hidden = false;
       active.title = title;
       loadedInitial(active);
+      observeNavigation(active, url, viewForFile(getCurrent()));
       active.contentWindow.location.replace(url);
       return;
     }
@@ -128,6 +136,7 @@ export function createScreens(deps) {
       setFrameFocusGuard(active, false);
       active.title = title;
       loadedInitial(active);
+      observeNavigation(active, url, viewForFile(getCurrent()));
       active.contentWindow.location.replace(url);
       return;
     }
@@ -202,6 +211,7 @@ export function createScreens(deps) {
       setTimeout(done, 1200); // 글꼴이 늦어도 화면은 넘어간다
     };
     next.addEventListener('load', ready, {once: true});
+    observeNavigation(next, url, viewForFile(getCurrent()));
     next.contentWindow.location.replace(url);
     setTimeout(ready, 1500); // load를 놓쳐도 두 번은 넘어가지 않는다(settled)
   }
@@ -213,7 +223,7 @@ export function createScreens(deps) {
     if (!screen) return;
     // #933: 화면을 옮기면 열려 있던 창은 닫는다 — 트리 관리·순간 추가·설정 창이 새 화면 위에 남지 않게.
     closePanels?.();
-    if ($('community-panel')?.open) $('community-panel').close();
+    if ($('community-panel')?.open) closeDialog($('community-panel'));
     setCurrent(file);
     // 탭에서 연 개인 화면만 빈 상태로 유지한다. 지도 상세 → 책 등 내부 이동은
     // 기존 예시 감상 경로를 그대로 쓰며, 인증·예시 데이터 지연으로도 탭 빈 상태를 덮지 않는다.
@@ -225,11 +235,12 @@ export function createScreens(deps) {
       // 2026-11-23 대표 결정: 로그아웃 탭 클릭은 예시 트리가 있어도 빈 상태로 연다.
       // 트리 0개 계정도 해당 화면의 빈 상태를 유지하고 첫 화면으로 돌리지 않는다.
       document.body.classList.remove('home-screen');
-      hideFrames();
+      hideFrames(file);
       document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-current', String(b.dataset.view === file || (file === 'track60-graph.html' && b.dataset.view === 'track56-network.html'))));
       // #1487 후속(CTO 결정): 로그인 확인 중에 탭으로 연 안쪽 화면도 주소로 들어올 때처럼 '불러오는 중'을 보인다.
       // 로그인 안내 같은 빈 상태는 확인이 끝난 뒤 셸이 그린다(workspace-runtime의 확인 대기).
       if (authPending()) {
+        emptyScreen = null;
         waitAuth?.();
         if (write) writeLocation();
         links();
@@ -238,6 +249,12 @@ export function createScreens(deps) {
       }
       paintEmptyForScreen?.(file);
       $('empty').hidden = false;
+      if (!emptyScreen) {
+        const owner = {file};
+        owner.ready = shellViewReady(screen[0], () => emptyScreen === owner && !$('empty').hidden && !$('community-panel')?.open);
+        emptyScreen = owner;
+      }
+      emptyScreen.ready();
       if (write) writeLocation();
       links();
       syncTips?.();

@@ -1,4 +1,5 @@
 import { MSG } from '../frame-messages.mjs';
+import {isCurrentViewMessage} from './view-ready.mjs';
 // 셸의 공유 패널·둘러보기 연결·lt41-* 메시지 수신 (#231 1-B③-3).
 // 2026-11-08 리팩터링: 동작·문구·주소 형식 변경 0. shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다.
 // #1026 E 2단계(A-06): 둘러보기 창 모듈은 이 연결 지점에서만 받는다(첫 클릭 리스너는 곧바로 단다).
@@ -12,11 +13,17 @@ import {thumbnailCandidates} from '../thumb-fallback.mjs';
 // #1072 A-16: 화면 공용 오류 기록 — 저장·보드·미디어 경로에서 조용히 넘기던 빈 catch를 여기서 기록한다.
 import {report} from '../report.mjs';
 import {askAppConfirm} from '../confirm.mjs';
+import {closeDialog} from '../dialog-host.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from '../share-link.mjs';
+import {visitSelectionRoute} from '../selection-location.mjs';
 
 // 261118 대표 지적 2차 5: 서재 화면이 알려 준 '마지막에 본 트리'(가운데 책의 트리).
 // 서재 화면에서 콕·보드·지도 탭을 누르면 이 트리로 열린다(shell.mjs의 data-view 눌림에서 쓴다).
 let shelfTreeId = '';
+const viewStateMessages = new Set([
+  MSG.selection, MSG.select, MSG.choose, MSG.navigate, MSG.openBook, MSG.openView,
+  MSG.openNetwork, MSG.boardDetail, MSG.viewer
+]);
 export function lastShelfTreeId() { return shelfTreeId; }
 
 export function createMessages(deps) {
@@ -66,11 +73,13 @@ export function createMessages(deps) {
   let sharePreviewToken = '';
 
   // 화면(iframe)이 보내는 lt41-* 메시지는 이 한 곳에서만 받는다. 처리 순서·조건은 shell.mjs 그대로다.
-  // 화면 교대 중에는 보드가 #view-next에 있을 수 있어 두 iframe 모두에서 받는다.
+  // 들어오는 화면은 교대 전에도 자기 문서의 초기 선택을 보낼 수 있다.
   addEventListener('message', event => {
+    if (event.origin !== location.origin) return;
+    const frame = [$('view'), $('view-next')].find(item => item && item.contentWindow === event.source);
+    if (!frame) return;
     const data = event.data;
-    const fromView = event.source === $('view')?.contentWindow || event.source === $('view-next')?.contentWindow;
-    if (event.origin !== location.origin || !fromView) return;
+    if (viewStateMessages.has(data?.type) && !isCurrentViewMessage(frame, data.transitionToken)) return;
     // #1093: 서재 도구 줄의 토글이 예전 저장 경로를 그대로 쓴다.
     if (data?.type === MSG.setShelfView) { deps.setShelfView?.(data.value); return; }
     if (data?.type === MSG.setShelfOpenMode) { deps.setShelfOpenMode?.(data.value); return; }
@@ -132,8 +141,18 @@ export function createMessages(deps) {
         getMember().apply('cacheMediaMetadata', {url: data.url, mediaMetadata: data.mediaMetadata}, {treeId: tree.id, momentId: moment.id});
       } catch (error) { report(error, '미디어 정보 저장'); }
     }
-    if (data?.type === MSG.shelfTree && getModel()?.trees?.some(t => t.id === data.treeId)) { shelfTreeId = data.treeId; return; }
+    const visit = window.LT41?.visitReadOnly === true ? window.LT41 : null;
+    if (data?.type === MSG.shelfTree && getModel()?.trees?.some(t => t.id === data.treeId)) {
+      if (!visit) shelfTreeId = data.treeId;
+      return;
+    }
     if (data?.type === MSG.navigate) {
+      if (visit && data.visitShareId) {
+        const item = visit.visitShelf?.find(tree => tree.shareId === data.visitShareId);
+        if (item && getCurrent() === 'track32-bookshelf.html') location.hash = visitSelectionRoute(item.shareId, item.openView);
+        return;
+      }
+      if (visit && data.view === 'track32-bookshelf.html') { show(data.view); return; }
       if (data.view === 'track32-bookshelf.html' && !getMember()?.snapshot().owned) { openLoginStart('shelf'); return; }
       // 첫 화면 숫자판 오른쪽 둘 줄: 서재 전체 / 공개만(#1446). 화면이 읽기 전에 값을 먼저 둔다.
       if (data.view === 'track32-bookshelf.html') {
@@ -321,7 +340,8 @@ export function createMessages(deps) {
     // '링크 만들기'가 눌리지 않는 이유를 버튼 옆에 보여 준다.
     $('share-create-reason').hidden = !$('share-create').disabled;
   }
-  function renderShareList(shares = []) {
+  let shareRowsCache = [], shareNextCursor = null, shareListRequestId = 0;
+  function renderShareList(shares = shareRowsCache) {
     const host = $('share-list'), treeId = window.LT41?.tree.id;
     host.replaceChildren();
     // #538: 둘러보기 소개는 서버가 자동으로 판단한다(공개 && 순간 3개 이상). 소유자 목록에는
@@ -329,9 +349,9 @@ export function createMessages(deps) {
     const selected = shares.filter(item => item.treeId === treeId && item.origin !== 'auto');
     if (!selected.length) {
       const p = document.createElement('p');
-      p.textContent = '아직 만든 공유 주소가 없어요. 둘러보기 소개는 기본 꺼짐이에요.';
+      p.textContent = shareNextCursor ? '이 트리의 공유 주소를 더 확인해 주세요.' : '아직 만든 공유 주소가 없어요. 둘러보기 소개는 기본 꺼짐이에요.';
       host.append(p);
-      return;
+      if (!shareNextCursor) return;
     }
     // #369: 살아 있는 주소만 위에, 취소된 주소는 '지난 주소 N개' 접힘 안에 둔다.
     const active = selected.filter(item => item.status === 'active');
@@ -345,6 +365,18 @@ export function createMessages(deps) {
       details.append(summary);
       for (const item of past) details.append(sharePastRow(item));
       host.append(details);
+    }
+    if (shareNextCursor) {
+      const more = document.createElement('button');
+      more.type = 'button';
+      more.className = 'share-more';
+      more.textContent = '더 보기';
+      more.onclick = async () => {
+        more.disabled = true;
+        try { await loadShareList(shareNextCursor); }
+        finally { more.disabled = false; }
+      };
+      host.append(more);
     }
   }
   function shareLabel(item) {
@@ -383,7 +415,9 @@ export function createMessages(deps) {
           if (!answer.ok) { $('share-feedback').textContent = shareFailure(answer); revoke.disabled = false; return; }
           $('share-feedback').textContent = '공유를 취소했어요. 새 요청은 즉시 차단됩니다.';
           if ($('share-url').dataset.shareId === item.id) { $('share-created').hidden = true; }
-          await loadShareList();
+          // 이어 불러온 오래된 주소도 화면에 남기고 '지난 주소'로 이동시킨다.
+          shareRowsCache = shareRowsCache.map(row => row.id === item.id ? {...row,status:'revoked'} : row);
+          renderShareList();
         };
         actions.append(copy, revoke);
         row.append(actions);
@@ -400,9 +434,23 @@ export function createMessages(deps) {
     row.append(text);
     return row;
   }
-  async function loadShareList() {
-    const answer = await shareApi.list();
-    if (answer.ok) renderShareList(answer.shares); else $('share-list').textContent = shareFailure(answer);
+  async function loadShareList(cursor = null) {
+    const requestId = ++shareListRequestId, treeId = window.LT41?.tree?.id;
+    if (!cursor) { shareRowsCache = []; shareNextCursor = null; }
+    const answer = await shareApi.list(cursor);
+    if (requestId !== shareListRequestId || treeId !== window.LT41?.tree?.id) return;
+    if (!answer.ok) {
+      if (cursor) $('share-feedback').textContent = shareFailure(answer);
+      else $('share-list').textContent = shareFailure(answer);
+      return;
+    }
+    const ids = new Set(shareRowsCache.map(item => item.id));
+    for (const item of answer.shares || []) if (!ids.has(item.id)) {
+      shareRowsCache.push(item);
+      ids.add(item.id);
+    }
+    shareNextCursor = typeof answer.nextCursor === 'string' && answer.nextCursor ? answer.nextCursor : null;
+    renderShareList();
   }
   // #1285 5번: 그림 없는 고르기 칸 옆에 고른 순간의 작은 표지를 붙인다.
   function paintShareMomentThumb() {
@@ -582,7 +630,7 @@ export function createMessages(deps) {
       }
       return groups;
     },
-    onOpenShare: item => { $('community-panel').close(); location.hash = `#share/${item.shareId}/${item.view || 'book'}`; },
+    onOpenShare: item => { closeDialog($('community-panel')); location.hash = `#share/${item.shareId}/${item.view || 'book'}`; },
     // #1025 2단계: [내 트리에 담기] — 고른 트리에 순간을 새로 복사한다(원본 공개 트리는 건드리지 않는다).
     onAddToTree: (item, treeId) => {
       const member = getMember();
@@ -601,12 +649,12 @@ export function createMessages(deps) {
     // #1356: '내 순간' 칩은 로그인 상태에서만 보인다 — 서버Source의 소유 계정이 기준.
     isMember: () => getMember()?.snapshot().phase === 'synced' && !!getMember()?.snapshot().writable,
     onShareOwn: () => {
-      $('community-panel').close();
+      closeDialog($('community-panel'));
       if (getSource() === 'server' && getMember()?.snapshot().owned && window.LT41) openSharePanel();
       else { notify('로그인하고 공유할 내 트리를 먼저 선택해 주세요.'); openSettingsData(); }
     },
     onStartRecord: subject => {
-      $('community-panel').close();
+      closeDialog($('community-panel'));
       if (getSource() !== 'server' || !getMember()?.snapshot().owned) {
         notify('로그인한 뒤 내 계정에 새 트리를 시작할 수 있어요. 원본 공개 트리는 복사하지 않아요.');
         // #368: 로그인 상태면 설정 "내 데이터", 로그아웃이면 로그인(돌아오면 새 트리 흐름)으로 보낸다.

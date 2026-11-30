@@ -1,7 +1,7 @@
 import { logServerError } from './error-log.js';
 import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
-import {createRateLimiter} from './rate-limit.js';
+import {createRateLimiter, trustedClientIp} from './rate-limit.js';
 import {ROLE_ADMIN, ROLE_AI_CUSTOMER} from './admin-roles.js';
 import {audienceForRole} from './ops-notify.js';
 import {OPS_INGEST_PATH} from './proxy-proof.js';
@@ -53,9 +53,8 @@ function jsonBody(request) {
   catch { throw new ApiError(400, 'invalid_json', '요청 형식을 읽을 수 없어요.'); }
 }
 
-function clientKey(request) {
-  const raw = String(request?.headers?.['x-lovetree-client-ip'] || '').trim();
-  return /^[0-9A-Fa-f.:]{3,64}$/.test(raw) ? raw : 'anonymous';
+function clientKey(request, proxyProofTrusted) {
+  return trustedClientIp(request, proxyProofTrusted(request)) || 'anonymous';
 }
 
 function isIsoDateTime(value){
@@ -103,7 +102,7 @@ function publicFollowup(row,viewer){
   return {id:row.id,body:row.body,createdAt:row.createdAt,edited:!!row.editedAt,mine,canEdit:mine,canDelete:mine};
 }
 
-export function createFeedbackService({feedbackRepo,productId,admin=null,opsNotify=null,outbox=null,nameOf=null,now=()=>Date.now()}={}){
+export function createFeedbackService({feedbackRepo,productId,admin=null,opsNotify=null,outbox=null,nameOf=null,proxyProofTrusted=()=>false,now=()=>Date.now()}={}){
   if(!feedbackRepo)throw new Error('feedbackRepo가 필요합니다.');
   // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 의견 창구는 10분 창을 쓴다(#1073 B-19).
   const limiter=createRateLimiter({now,windowMs:10*60_000});
@@ -176,7 +175,7 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
     if(!text)throw new ApiError(400,'body_required','의견을 입력해 주세요.');
     const subjectId=principal&&typeof principal.subjectId==='string'?principal.subjectId:null;
     if(subjectId)rate('sub:'+subjectId,20,'잠시 뒤 다시 보내 주세요.');
-    else rate('ip:'+clientKey(request),3,'같은 곳에서 10분에 3번까지 보낼 수 있어요. 잠시 뒤 다시 시도해 주세요.');
+    else rate('ip:'+clientKey(request,proxyProofTrusted),3,'같은 곳에서 10분에 3번까지 보낼 수 있어요. 잠시 뒤 다시 시도해 주세요.');
     const masked=maskPersonal(text);
     const isAi=await isAiCustomer(principal);
     const accountName=await accountNameOf(subjectId);

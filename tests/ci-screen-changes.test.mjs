@@ -4,8 +4,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { screenTestFiles, helperFiles, classify } from '../tools/ci/screen-changes.mjs';
+import { screenTestFiles, helperFiles, classify, requiresPreview } from '../tools/ci/screen-changes.mjs';
+
+test('배포 산출물 변경과 화면 시험 선택을 따로 판정한다', () => {
+  for (const file of ['tests/ci-screen-changes.test.mjs', 'tests/v41-screen-audit.test.mjs', 'docs/HANDOFF.md',
+    'AGENTS.md', '.github/workflows/preview-check.yml', 'tools/ci/screen-results.mjs', 'tools/postdeploy/preview-url.mjs']) {
+    assert.equal(requiresPreview([file]), false, file);
+  }
+  for (const file of ['public/v41/index.html', 'src/views/orbit.js', 'functions/api.js', 'vite.config.js',
+    'package-lock.json', 'unknown/new-source.mjs']) {
+    assert.equal(requiresPreview(['tests/ci-screen-changes.test.mjs', file]), true, file);
+  }
+  assert.equal(requiresPreview([]), true, '판정할 경로가 없으면 배포 검사가 필요하다');
+});
 
 const tests = screenTestFiles();
 const helpers = new Set(helperFiles(tests));
@@ -32,6 +45,16 @@ test('화면 시험 파일·helpers를 건드린 PR은 판정 참 — 화면 잡
 test('#1611 source and workflow changes are conservative, docs alone are not', () => {
   for(const f of ['public/v41/shell.css','src/views/orbit.js','.github/workflows/preview-check.yml','.github/workflows/ci.yml','src/server/community-service.js','src/new-thing.js']) assert.equal(classify([f],screen,helpers).changed,true,f);
   assert.equal(classify(['docs/HANDOFF.md'],screen,helpers).changed,false);
+});
+
+test('legacy-4.0 보관 파일은 화면 잡을 일으키지 않는다', async () => {
+  const { selectScreens, selectJobs } = await import('../tools/ci/screen-changes.mjs');
+  for (const file of ['legacy-4.0/main.js', 'legacy-4.0/views/book.js', 'legacy-4.0/README.md']) {
+    assert.equal(classify([file], screen, helpers).changed, false, file);
+    assert.equal(selectScreens([file]), 'none', file);
+    assert.equal(selectJobs([file]), 'none', file);
+  }
+  assert.equal(selectScreens(['legacy-4.0/main.js', 'public/v41/shell.css']), 'all');
 });
 
 test('#1069 화면 잡의 Playwright 버전은 잠금 파일에서 읽는다', () => {
@@ -118,8 +141,8 @@ test('#1611 aggregate accepts only complete selected results', async () => {
   const { SELECTABLE_JOBS } = await import('../tools/ci/screen-changes.mjs');
   const { checkScreenResults } = await import('../tools/ci/screen-results.mjs');
   const build = (jobs, changed = 'true') => ({
-    'screen-changes': {result:'success',outputs:{changed,jobs}},
-    deploy:{result:'success'},
+    'screen-changes': {result:'success',outputs:{changed,jobs,preview_required:changed}},
+    deploy:changed==='true'?{result:'success',outputs:{previewUrl:'https://candidate.lovetree-4-0.pages.dev',postdeploy:'success'}}:{result:'skipped'},
     ...Object.fromEntries(SELECTABLE_JOBS.map(j => [j,{result:jobs==='all'||jobs.split(',').includes(j)?'success':'skipped'}]))
   });
   for (const jobs of ['screen-board,screen-common-a,screen-common-b','screen-home,screen-home-1284,screen-common-a,screen-common-b','all']) {
@@ -175,15 +198,16 @@ test('#1413 5단계: 옮긴 시험 위치·보드 둘째 잡 고르기·공통 �
   assert.ok(needs.includes('screen-board-b'), '보드 둘째 잡이 모음 잡 needs에 있다');
   assert.ok(!needs.includes('visual'), '겉모습 비교(알림용)는 필수 검사가 기다리지 않는다');
   // 모음 잡: 보드 둘째 잡도 실패·취소는 실패, 고른 이름에서 건너뛰면 실패, 고르지 않았을 때만 건너뜀 통과.
-  const gate = (j) => ({ result: 'success', outputs: { changed: 'true', jobs: j } });
-  const complete = (j, override) => ({'screen-changes':gate(j),deploy:{result:'success'},...Object.fromEntries(Object.keys(jobs).map(k=>[k,{result:j==='all'||j.split(',').includes(k)?'success':'skipped'}])),...override});
+  const gate = (j) => ({ result: 'success', outputs: { changed: 'true', jobs: j, preview_required: 'true' } });
+  const complete = (j, override) => ({'screen-changes':gate(j),deploy:{result:'success',outputs:{previewUrl:'https://candidate.lovetree-4-0.pages.dev',postdeploy:'success'}},...Object.fromEntries(Object.keys(jobs).map(k=>[k,{result:j==='all'||j.split(',').includes(k)?'success':'skipped'}])),...override});
   assert.equal(checkScreenResults(complete('all', {'screen-board-b':{result:'failure'}})).ok, false);
   assert.equal(checkScreenResults(complete('screen-board,screen-board-b,screen-common-a,screen-common-b', {'screen-board-b':{result:'skipped'}})).ok, false, '보드를 골랐는데 보드 둘째가 건너뛰면 실패');
   assert.equal(checkScreenResults(complete('screen-home,screen-common-a,screen-common-b', {'screen-board-b':{result:'skipped'}})).ok, true, '보드를 고르지 않았으면 건너뜀 통과');
-  // 공통 검사기: a는 이름 거르기 없이 파일 전부(새 시험도 여기서 돈다), b·c는 #657 두 시험만 각자 조합으로 돈다.
+  // 공통 검사기: a/b는 공통 A, c는 공통 B에서 돌되 원래 명령·조합은 유지한다.
   const audit = {};
   for (const s of ['a', 'b', 'c']) {
-    const runs = (jobBody('screen-common-a').match(/LT_SCREEN_AUDIT_SHARD=\w .*tests\/v41-screen-audit\.test\.mjs/g) || [])
+    const owner = s === 'c' ? 'screen-common-b' : 'screen-common-a';
+    const runs = (jobBody(owner).match(/LT_SCREEN_AUDIT_SHARD=\w .*tests\/v41-screen-audit\.test\.mjs/g) || [])
       .filter(line => line.startsWith('LT_SCREEN_AUDIT_SHARD=' + s + ' '));
     assert.equal(runs.length, 1, `공통 검사기 ${s}는 검사 파일을 한 번 돈다`);
     assert.ok(runs[0].startsWith(`LT_SCREEN_AUDIT_SHARD=${s} `), `공통 검사기 ${s}는 자기 조합을 고른다`);
@@ -303,7 +327,7 @@ test('#1616 shared modules imported by multiple screen areas always select all',
   const { selectScreens, selectJobs } = await import('../tools/ci/screen-changes.mjs');
   const { readdirSync } = await import('node:fs');
   const { relative, resolve } = await import('node:path');
-  const root = resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+  const root = fileURLToPath(new URL('..', import.meta.url));
   const seen = [];
   const visit = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes:true })) {
@@ -384,5 +408,57 @@ test('#1616 cross-screen imports cannot narrow root modules to one screen', asyn
       return match?.[1];
     }).filter(Boolean));
     if(usedBy.size>=2) assert.equal(selectScreens(['public/v41/'+module]),'all',module);
+  }
+});
+
+test('#1642 tree source routes to jobs containing #1525 tests, shared files run all', async () => {
+  const { selectScreens, selectJobs, jobTestFiles, SELECTABLE_JOBS } =
+    await import('../tools/ci/screen-changes.mjs');
+  const { SHARED_SCREEN_SOURCES } = await import('../tools/ci/screen-owners.mjs');
+  const sources = [
+    'public/v41/views/tree/tree.js',
+    'public/v41/views/track61-tree.html'
+  ];
+  const treeTestJob = Object.entries(jobTestFiles())
+    .filter(([, files]) => files.has('tests/v41-tree-layout-777.test.mjs'))
+    .map(([job]) => job);
+  assert.ok(treeTestJob.length > 0, '#1525 tree history test must belong to a screen job');
+  for (const file of sources) {
+    const picked = selectJobs([file]);
+    const jobs = picked === 'all' ? SELECTABLE_JOBS : picked.split(',');
+    assert.ok(jobs.length > 0 && jobs.every(x => SELECTABLE_JOBS.includes(x)),file);
+    assert.ok(treeTestJob.some(x => jobs.includes(x)),file+' must run #1525');
+    assert.ok(selectScreens([file]).includes('shell'),file);
+  }
+  for (const file of [
+    'public/v41/shell/location.mjs',
+    'public/v41/shell/messages.mjs',
+    'public/v41/frame-messages.js',
+    'public/v41/shell.css'
+  ]) {
+    assert.ok(SHARED_SCREEN_SOURCES.some(pattern => pattern.test(file)),file);
+    assert.equal(selectScreens([file]),'all',file);
+    assert.equal(selectJobs([file]),'all',file);
+  }
+  const changed=[
+    'public/v41/views/tree/tree.js','public/v41/shell/location.mjs',
+    'public/v41/shell/messages.mjs','public/v41/frame-messages.js'
+  ];
+  assert.equal(selectJobs(changed),'all','PR #1642 changes must never be silently skipped');
+  assert.equal(selectJobs(['public/v41/views/not-owned/new-widget.js']),'all');
+});
+
+test('#1642 every tracked public/v41 source selects one or more screen jobs', async () => {
+  const { selectJobs, SELECTABLE_JOBS } = await import('../tools/ci/screen-changes.mjs');
+  const tracked = execFileSync('git',['ls-files','-z','--','public/v41/'],{
+    cwd:new URL('../',import.meta.url),encoding:'utf8'
+  }).split('\0').filter(Boolean);
+  assert.ok(tracked.length > 0,'tracked public/v41 sources should be present');
+  for (const file of tracked) {
+    const selection = selectJobs([file]);
+    const jobs = selection === 'all' ? SELECTABLE_JOBS : selection.split(',');
+    assert.notEqual(selection,'none',file+' must not be silently skipped');
+    assert.ok(jobs.length > 0 && jobs.every(x => SELECTABLE_JOBS.includes(x)),
+      file+': selected an unknown or empty job');
   }
 });

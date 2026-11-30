@@ -146,12 +146,26 @@ test('#1057 점에 초점을 두고 Enter·Space — 묶음·순간 상세가 �
     // #1057: 배지의 표시와 SVG 점 생성은 같은 준비 조건이 아니다.
     // 두 번째 점이 붙을 때까지 기존 10초 상한 안에서 기다린 뒤 개수를 검사한다.
     await dots.nth(1).waitFor({ state: 'attached', timeout: 10000 });
+    // 글꼴 준비 완료도 SVG를 다시 그리므로 포커스를 주기 전에 끝난 것을 확인한다.
+    await graph.waitForFunction(() => document.fonts.status === 'loaded', null, { timeout: 10000 });
     const count = await dots.count();
     assert.ok(count >= 2, `누를 수 있는 점이 있다(실제 ${count}개)`);
     // 순간 점에 초점을 두고 Enter — 순간 상세가 열린다.
     const first = graph.locator('#gsvg g[data-moment]').first();
     await first.focus();
     assert.equal(await graph.evaluate(() => document.activeElement?.hasAttribute('data-moment')), true, '순간 점에 초점이 갔다');
+    const focusSurvived = await graph.evaluate(() => {
+      const active = document.activeElement;
+      const value = document.documentElement.getAttribute('data-lt-date-style') || 'dot';
+      dispatchEvent(new MessageEvent('message', {
+        data: { type: 'lt41-date-style', value },
+        origin: location.origin,
+        source: parent
+      }));
+      return !!active?.hasAttribute('data-moment') &&
+        document.activeElement === active && active.isConnected;
+    });
+    assert.equal(focusSurvived, true, '같은 날짜 표기 알림은 순간 점의 포커스를 유지한다');
     await page.keyboard.press('Enter');
     await graph.waitForFunction(() => document.querySelector('#detailCard .d-kicker')?.textContent === '순간 · 무대 날짜', null, { timeout: 5000 });
     console.log('#1057 moment Enter', JSON.stringify((await detail()).slice(0, 80)));
@@ -171,10 +185,98 @@ test('#1057 점에 초점을 두고 Enter·Space — 묶음·순간 상세가 �
       await graph.waitForFunction(() => document.querySelector('#detailCard .d-kicker')?.textContent?.includes('묶음'), null, { timeout: 5000 });
       console.log('#1057 hub Enter', JSON.stringify((await detail()).slice(0, 80)));
     }
+    const redrewOnChange = await graph.evaluate(() => {
+      const before = document.querySelector('#gsvg g[data-moment]');
+      const current = document.documentElement.getAttribute('data-lt-date-style') || 'dot';
+      const next = current === 'dot' ? 'dash' : 'dot';
+      dispatchEvent(new MessageEvent('message', {
+        data: { type: 'lt41-date-style', value: next },
+        origin: location.origin,
+        source: parent
+      }));
+      return !!before && !before.isConnected &&
+        document.documentElement.getAttribute('data-lt-date-style') === next &&
+        !!document.querySelector('#gsvg g[data-moment]');
+    });
+    assert.equal(redrewOnChange, true, '다른 날짜 표기 알림은 순간 점을 다시 그린다');
     await page.close();
   } finally {
     if (ctx) await ctx.close();
     await browser.close();
     await new Promise((ok) => server.close(ok));
   }
+});
+// #1689: 안내가 있는 그래프의 작은 화면 머리줄·문구 겹침 0 검증.
+const CAPTURE=process.env.LT_1689_CAPTURE_DIR||'';
+const PHASE=process.env.LT_1689_PHASE||'after';
+const metric=()=>{
+ const rect=q=>{
+  const el=document.querySelector(q);
+  if(!el)return null;
+  const r=el.getBoundingClientRect();
+  return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};
+ };
+ const overlap=(a,b)=>a&&b?Math.max(0,Math.min(a.right,b.right)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.y,b.y)):0;
+ const note=rect('#gEmpty .g-empty-text'),head=rect('.g-head'),button=rect('#gEmpty .g-empty-cta');
+ const brand=rect('.g-brand'),switcher=rect('.g-view-switch'),stage=rect('.g-stagewrap');
+ const text=document.querySelector('#gEmpty .g-empty-text');
+ const cut=Math.max(0,(text?.scrollWidth||0)-(text?.clientWidth||0), (text?.scrollHeight||0)-(text?.clientHeight||0));
+ const right=Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth);
+ return {overlapTextHead:overlap(note,head),overlapTextBrand:overlap(note,brand),overlapTextSwitch:overlap(note,switcher),
+  overlapCtaHead:overlap(button,head),overlapCtaSwitch:overlap(button,switcher),
+  cut,documentOverflow:right,
+  text:note,button,head,stage,visibleText:text?.textContent,visibleCta:document.querySelector('#gEmpty .g-empty-cta')?.textContent};
+};
+
+test('1689 실행: 360·390 밤·정원에서는 상세를 열어도 안내와 상단 보기가 겹치지 않고 1440은 유지된다',
+ {skip: skip || !REQUIRE ? skip || 'LT_GRAPH_842_REQUIRE=1 에서 실행' : false,timeout:180000},async()=>{
+ assert.ok(existsSync(DIST_HOME),'화면 시험 전 빌드 필수');
+ if(CAPTURE)mkdirSync(CAPTURE,{recursive:true});
+ const server=await serve(),origin='http://127.0.0.1:'+server.address().port;
+ const browser=await chromium.launch({headless:true});
+ const problems=[],states=[];
+ try{
+ for(const theme of ['night','garden'])for(const width of [360,390,1440]){
+  const ctx=await browser.newContext({viewport:{width,height:width===1440?900:844},reducedMotion:'reduce'});
+  try{
+   await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.updatesSeen','4.1.17');},theme);
+   await ctx.route('**/api/**',route=>route.fulfill({status:200,json:{ok:true,items:[]}}));
+   await ctx.route('**/api/workspace**',route=>route.fulfill({status:200,json:{revision:1,state:{version:1,trees:[fixtureTree()],prefs:{theme}},subject:'test1689',writeSubjectBound:true}}));
+   const page=await ctx.newPage(),errors=[];page.on('pageerror',e=>errors.push(String(e.message||e)));
+   await page.goto(origin+'/v41/?account=1#my/graph',{waitUntil:'load'});
+   await page.waitForFunction(()=>window.LT41?.trees?.length===1,null,{timeout:20000});
+   const graph=page.frames().find(f=>/track60-graph/.test(f.url()));assert.ok(graph);
+   const dot=graph.locator('#gsvg g[data-moment]').first();
+   await dot.waitFor({state:'attached',timeout:10000});
+   await graph.waitForFunction(()=>document.fonts.status==='loaded',null,{timeout:10000});
+   const before=await graph.evaluate(metric);
+   const label=width+'-'+theme;
+   if(CAPTURE)await page.screenshot({path:path.join(CAPTURE,PHASE+'-'+label+'-graph.png'),animations:'disabled'});
+   await dot.focus();await page.keyboard.press('Enter');
+   await graph.waitForFunction(()=>document.querySelector('#detailCard .d-kicker')?.textContent==='순간 · 무대 날짜',null,{timeout:5000});
+   const after=await graph.evaluate(metric);
+   if(CAPTURE)await page.screenshot({path:path.join(CAPTURE,PHASE+'-'+label+'-detail.png'),animations:'disabled'});
+   states.push({width,theme,before,after});
+   for(const [stage,metrics] of [['graph',before],['detail',after]]){
+    for(const [kind,area] of Object.entries({
+     '안내·머리줄':metrics.overlapTextHead,
+     '안내·브랜드':metrics.overlapTextBrand,
+     '안내·보기 단추':metrics.overlapTextSwitch,
+     '안내 단추·머리줄':metrics.overlapCtaHead,
+     '안내 단추·보기 단추':metrics.overlapCtaSwitch
+    })) if(area>0.01)problems.push(label+'/'+stage+'/'+kind+': '+area.toFixed(1)+'px²');
+    if(metrics.cut>0)problems.push(label+'/'+stage+'/글자 잘림 '+metrics.cut+'px');
+    if(metrics.documentOverflow>1)problems.push(label+'/'+stage+'/가로 넘침 '+metrics.documentOverflow+'px');
+    if(metrics.visibleText!=='같은 가수·노래·무대 꼬리표가 붙은 순간이 2개 이상이면 여기에 묶여요.')problems.push(label+'/'+stage+'/문구 변경');
+    if(metrics.visibleCta!=='꼬리표 한 번에 제안받기')problems.push(label+'/'+stage+'/버튼 문구 변경');
+   }
+   if(errors.length)problems.push(label+'/pageerror '+errors.join(';'));
+   console.log('GRAPH_1689',JSON.stringify({width,theme,graph:{overlap:before.overlapTextHead,headBottom:before.head?.bottom,textTop:before.text?.y},
+     detail:{overlap:after.overlapTextHead,headBottom:after.head?.bottom,textTop:after.text?.y},
+     cut:Math.max(before.cut,after.cut),overflow:Math.max(before.documentOverflow,after.documentOverflow)}));
+  } finally {await ctx.close();}
+ }
+ }finally{await browser.close();await new Promise(done=>server.close(done));}
+ assert.equal(states.length,6,'폭 3가지 × 테마 2가지');
+ assert.deepEqual(problems,[],'안내 겹침·잘림·가로 넘침이 없어야 한다: '+problems.join(' | '));
 });

@@ -227,6 +227,16 @@ export function normalizeHomeMoment(value) {
   const id = text => (typeof text === 'string' ? text.trim().slice(0, 80) : '');
   return {mode, treeId: id(value?.treeId), momentId: id(value?.momentId)};
 }
+export const HOME_CARD_MODES = ['example', 'popular', 'mine', 'mix'];
+export const DEFAULT_HOME_CARDS = 'mix';
+export const BOARD_THEMES = ['auto', 'night', 'paper'];
+export const DEFAULT_BOARD_THEME = 'auto';
+export function normalizeHomeCards(value, fallback = DEFAULT_HOME_CARDS) {
+  return HOME_CARD_MODES.includes(value) ? value : fallback;
+}
+export function normalizeBoardTheme(value) {
+  return BOARD_THEMES.includes(value) ? value : DEFAULT_BOARD_THEME;
+}
 // 제목 보기 설정(#347 후속): 모르는 값은 기본 '둘 다'. 상태(state.prefs)에 저장한다.
 export function normalizeTitleDisplay(value) {
   return TITLE_DISPLAYS.includes(value) ? value : DEFAULT_TITLE_DISPLAY;
@@ -254,8 +264,31 @@ export function normalizeTreeChipOrder(value) {
   }
   return out;
 }
+export const MAX_UNKNOWN_PREFS = 32;
+export const MAX_UNKNOWN_PREF_BYTES = 16 * 1024;
+const UNSAFE_PREF_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+// 모르는 설정은 배포 중 지우지 않되, 위험 키와 실제 JSON 크기 초과 항목은 제외한다.
+function preserveUnknownPrefs(value, knownPrefs) {
+  const saved = Object.create(null);
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return saved;
+  const encoder = new TextEncoder();
+  for (const [key, item] of Object.entries(value)) {
+    if (Object.hasOwn(knownPrefs, key) || UNSAFE_PREF_KEYS.has(key) ||
+        Object.keys(saved).length >= MAX_UNKNOWN_PREFS || key.length > 80) continue;
+    try {
+      const serialized = JSON.stringify(item);
+      if (serialized === undefined) continue;
+      // 보관 값 안쪽의 예약 키도 지운다. 이후 다른 화면의 객체 병합에서 오염되지 않게 한다.
+      saved[key] = JSON.parse(serialized, (name, entry) => UNSAFE_PREF_KEYS.has(name) ? undefined : entry);
+      // 중괄호·쉼표·콜론까지 포함한 실제 미지원 설정 묶음을 UTF-8로 잰다.
+      if (encoder.encode(JSON.stringify(saved)).byteLength > MAX_UNKNOWN_PREF_BYTES) delete saved[key];
+    } catch { delete saved[key]; /* 순환 참조나 깊은 값은 보존하지 않는다. */ }
+  }
+  return saved;
+}
 export function normalizePrefs(value) {
-  return {
+  const raw = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  const known = {
     theme: globalThis.LT41_THEME_REGISTRY.normalize(value?.theme),
     titleDisplay: normalizeTitleDisplay(value?.titleDisplay),
     displayName: normalizeDisplayName(value?.displayName),
@@ -266,8 +299,11 @@ export function normalizePrefs(value) {
     shareDiscover: normalizeShareDiscover(value?.shareDiscover),
     treeChipOrder: normalizeTreeChipOrder(value?.treeChipOrder),
     bookDisplay: normalizeBookDisplay(value?.bookDisplay), shelfView: normalizeShelfView(value?.shelfView), shelfOpenMode: normalizeShelfOpenMode(value?.shelfOpenMode), homeMoment: normalizeHomeMoment(value?.homeMoment)
-
   };
+  // #1696: 아직 저장하지 않은 두 키는 기기 캐시 이전 전까지 기본값으로 만들지 않는다.
+  if (Object.hasOwn(raw, 'homeCards')) known.homeCards = normalizeHomeCards(raw.homeCards);
+  if (Object.hasOwn(raw, 'boardTheme')) known.boardTheme = normalizeBoardTheme(raw.boardTheme);
+  return { ...known, ...preserveUnknownPrefs(value, known) };
 }
 export function updatePrefs(state, patch = {}) {
   return { ...state, version: 1, prefs: normalizePrefs({ ...(state?.prefs || {}), ...(patch || {}) }) };
@@ -902,13 +938,16 @@ export function validateState(value) {
       delete clean.startSeconds; delete clean.endSeconds;
       // #1439: 복사한 순간은 원본 순간 id(copiedFrom)를 남긴다. 원본은 다른 트리에 있거나 지워졌을 수 있어 모양만 본다.
       const copiedFrom = idValid(m.copiedFrom) && m.copiedFrom !== m.id ? { copiedFrom: m.copiedFrom } : {};
+      const source = m.visitSource;
+      const visitSource = source && typeof source.shareId === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(source.shareId) && idValid(source.momentId)
+        ? { visitSource: { shareId: source.shareId, momentId: source.momentId, label: '한 팬의 러브트리' } } : {};
       // 이미 저장된 미디어 정보는 새 입력의 정리 결과로 덮어쓰지 않는다.
       // 허용된 미디어 필드만 검사해 저장하고, 주소의 공개 여부는 공개 응답에서 판단한다.
       const validated = validateMomentInput(clean);
       if (m.mediaMetadata !== undefined && m.mediaMetadata !== null) {
         validated.mediaMetadata = normalizeStoredMediaMetadata(m.mediaMetadata);
       }
-      return { ...validated, ...rangeFields(m, m.url), id: m.id, parentId: m.parentId, links: [...new Set(rawLinks)], createdAt: m.createdAt, ...boardLayoutOf(m), ...copiedFrom };
+      return { ...validated, ...rangeFields(m, m.url), id: m.id, parentId: m.parentId, links: [...new Set(rawLinks)], createdAt: m.createdAt, ...boardLayoutOf(m), ...copiedFrom, ...visitSource };
     });
     if (moments.length && moments.filter(m => m.parentId === null).length !== 1) throw new Error('트리의 시작 순간은 하나여야 해요.');
     const byId = new Map(moments.map(m => [m.id, m]));

@@ -55,9 +55,9 @@ test('#1296 계정·설정·의견 창 표 — 창 열기는 기록하고 테마
 test('#1296 비모달 새 소식 창도 기록을 하나 늘리고, 뒤로 가면 닫힌다', () => {
   const h = harness();
   try {
-    h.dialogs['updates-panel'].show();
+    h.api.openNonModal(h.dialogs['updates-panel']);
     assert.equal(h.browser.calls.push.length, 1, '창 열기는 기록한다');
-    h.dialogs['updates-panel'].show();
+    h.api.openNonModal(h.dialogs['updates-panel']);
     assert.equal(h.browser.calls.push.length, 1, '같은 창을 두 번 열어도 기록은 한 칸');
   } finally { h.restore(); }
 });

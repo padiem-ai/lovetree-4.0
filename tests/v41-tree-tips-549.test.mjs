@@ -392,8 +392,8 @@ test('#845 3단계 큰 창 위에 큰 창을 열면 앞 창을 닫고 연다', {
     await page.click('#write-menu');
     await page.waitForFunction(() => document.getElementById('write-panel').open, null, { timeout: 10000 });
     // 트리 관리 위에 순간 추가가 겹치는 길은 지금 화면에 없다(모달 뒤는 눌리지 않는다) — 열림 한곳의
-    // 규칙을 직접 showModal로 확인한다. 규칙표: 새 창이 큰 창이면 앞 창을 닫고 연다.
-    await page.evaluate(() => document.getElementById('tree-manager').showModal());
+    // 규칙을 직접 공용 열기 함수로 확인한다. 규칙표: 새 창이 큰 창이면 앞 창을 닫고 연다.
+    await page.evaluate(async () => { const {openDialog} = await import('/v41/dialog-host.mjs'); openDialog(document.getElementById('tree-manager')); });
     await page.waitForFunction(() => document.getElementById('tree-manager').open, null, { timeout: 10000 });
     const after = await page.evaluate(() => ({
       write: document.getElementById('write-panel').open,
@@ -420,14 +420,14 @@ test('#845 3단계 앞 창이 더러우면 한 번 묻고, 취소하면 겹친�
     await page.fill('#quick-url', 'https://example.com/stack-check');
     // #978: 물음은 앱 안 확인 틀 — 아니오를 누르면 앞 창이 남고, 규칙표대로 새 창은 그 위에 겹친다.
     // (확인 물음은 비동기라 새 창은 먼저 열리고, 아니오를 누르면 확인 틀만 닫힌다.)
-    await page.evaluate(() => document.getElementById('tree-manager').showModal());
+    await page.evaluate(async () => { const {openDialog} = await import('/v41/dialog-host.mjs'); openDialog(document.getElementById('tree-manager')); });
     await page.waitForSelector('#lt-close-confirm[open]', { timeout: 8000 });
     await page.click('#lt-close-confirm-no');
     await page.waitForFunction(() => !document.querySelector('#lt-close-confirm')?.open, null, { timeout: 5000 });
     assert.equal(await page.evaluate(() => document.getElementById('write-panel').open), true, '취소하면 앞 창이 남는다');
     assert.equal(await page.evaluate(() => document.getElementById('tree-manager').open), true, '새 창은 겹쳐 열린다');
     // 예를 누르면 앞 창이 닫히고 새 창만 남는다.
-    await page.evaluate(() => { document.getElementById('tree-manager').close(); document.getElementById('tree-manager').showModal(); });
+    await page.evaluate(async () => { const {openDialog} = await import('/v41/dialog-host.mjs'); document.getElementById('tree-manager').close(); openDialog(document.getElementById('tree-manager')); });
     await page.waitForSelector('#lt-close-confirm[open]', { timeout: 8000 });
     await page.click('#lt-close-confirm-yes');
     await page.waitForFunction(() => document.getElementById('tree-manager').open && !document.getElementById('write-panel').open, null, { timeout: 10000 });

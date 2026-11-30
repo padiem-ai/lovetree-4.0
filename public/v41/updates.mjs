@@ -2,6 +2,7 @@
 // 원본은 public/v41/updates.json 하나. 화면·알림 모두 이 파일을 읽는다.
 // 마지막으로 본 버전은 서버 저장 없이 브라우저(localStorage, try/catch)에 둔다.
 import { localDateOnly } from './local-date.mjs';
+import {openDialog} from './dialog-host.mjs';
 
 export const SEEN_KEY = 'lt41.updatesSeen';
 // #638: '새로워졌어요' 카드는 하루에 한 번만 뜬다 — 같은 날 버전이 여러 번 올라가도(4.1.3→4.1.4)
@@ -238,7 +239,7 @@ export function mountUpdates({ $, showPanel, fetchJson, fetchEras, storage, onDo
     if (host) host.innerHTML = renderUpdates(list, target);
     void openEras();
     if (typeof showPanel === 'function') showPanel('updates-panel');
-    else $('updates-panel')?.showModal?.();
+    else { const panel = $('updates-panel'); if (panel) openDialog(panel); }
     if (target) {
       markSeen(store, target);
       const seen = readSeen(store);

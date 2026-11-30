@@ -1,3 +1,4 @@
+import {createCommunityApi} from '../public/v41/community-api.mjs';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';
 import {createShareApi} from '../public/v41/share-api.mjs';
 import {setVisitMode} from '../public/v41/visit-mode.mjs';
@@ -35,4 +36,66 @@ test('4.1 share api 표면: 트리 공개는 setTreeVisibility·둘러보기 소
  assert.equal(typeof api.setTreeDiscover,'function','둘러보기 소개는 setTreeDiscover(서버가 판단)');
  // 옛 setDiscoverable은 share-api.mjs에 남아 있지만 부르는 곳이 없다(셸은 discover PUT을 쓴다 — v41-share-steps 5번).
  // 지울지는 제품 코드 정리 건으로 따로 볼 일이라 이 PR에서 손대지 않는다.
+});
+
+test('공유 목록 이어 받기 주소는 커서만 인코딩하고 첫 호출은 그대로 둔다', async () => {
+  const urls=[];
+  const api=createShareApi({fetchImpl:async url=>{urls.push(url);return Response.json({shares:[],nextCursor:null});}});
+  await api.list();
+  await api.list('cursor+=/');
+  assert.deepEqual(urls,['/api/shares','/api/shares?cursor=cursor%2B%3D%2F']);
+});
+
+test('방문 중 담기 전용 POST만 서버로 보낸다',async t=>{
+ setVisitMode(true);t.after(()=>setVisitMode(false));
+ const calls=[];
+ const api=createShareApi({fetchImpl:async(path,init)=>{calls.push([path,init]);return Response.json({treeId:'mine',revision:2});}});
+ const shareId='s'.repeat(24), input={treeId:'mine',expectedSubject:'reader',expectedRevision:1};
+ assert.equal((await api.saveVisitMoment(shareId,'moment-a',input,'first-save')).status,200);
+ assert.equal((await api.create({})).code,'visit_read_only');
+ assert.equal((await api.saveVisitMoment(shareId,'../workspace',input,'bad')).code,'visit_read_only');
+ assert.equal(calls.length,1);
+ const [path,init]=calls[0];
+ assert.equal(path,'/api/visits/'+shareId+'/moments/moment-a/save');
+ assert.equal(init.method,'POST');assert.equal(init.credentials,'same-origin');
+ assert.equal(init.headers['idempotency-key'],'first-save');assert.deepEqual(JSON.parse(init.body),input);
+});
+
+test('담은 순간의 출처는 지금도 읽히는 순간에만 연결한다',async()=>{
+ const source={shareId:'s'.repeat(24),momentId:'first'};
+ let response=Response.json({tree:{moments:[{id:'first'}]}});
+ const api=createShareApi({fetchImpl:async()=>response});
+ assert.deepEqual(await api.resolveVisitSource(source),{state:'available',href:'#visit/'+source.shareId+'/tree',momentId:'first'});
+ response=Response.json({tree:{moments:[]}});
+ assert.equal((await api.resolveVisitSource(source)).state,'unavailable');
+ for(const code of [403,404,410,422,429,503]){
+   response=Response.json({error:{}},{status:code});
+   assert.deepEqual(await api.resolveVisitSource(source),{state:[429,503].includes(code)?'retry':'unavailable',status:code});
+ }
+});
+
+
+test('방문에서 선택한 트리의 소셜 요청만 네트워크로 보낸다',async(t)=>{
+ const id='s'.repeat(24),other='x'.repeat(24),calls=[];
+ const previous=Object.getOwnPropertyDescriptors(globalThis);
+ t.after(()=>{
+  setVisitMode(false);
+  for(const key of ['LT41','location']){
+   if(previous[key])Object.defineProperty(globalThis,key,previous[key]);
+   else delete globalThis[key];
+  }
+ });
+ globalThis.LT41={tree:{id},visitReadOnly:true};
+ globalThis.location={hash:'#visit/'+id+'/book'};
+ setVisitMode(true);
+ const api=createCommunityApi({fetchImpl:async(path,init)=>{calls.push([init.method,path]);return Response.json({});}});
+ for(const result of [await api.comment(id,'댓글'),await api.react(id,true,'heart'),await api.favorite(id,true),
+   await api.momentComment(id,'m1','댓글'),await api.momentReact(id,'m1',false),await api.removeComment('c1',{shareId:id,momentId:'m1'})])
+  assert.equal(result.ok,true);
+ const base='/api/community/shares/'+id;
+ assert.deepEqual(calls,[['POST',base+'/comments'],['PUT',base+'/reaction'],['PUT',base+'/favorite'],
+  ['POST',base+'/moments/m1/comments'],['DELETE',base+'/moments/m1/reaction'],['DELETE',base+'/moments/m1/comments/c1']]);
+ for(const result of [await api.favorite(other,true),await api.removeComment('c1'),await api.block(id),await api.report(id,'사유'),await api.voteStage('stage',true)])
+  assert.equal(result.code,'visit_read_only');
+ assert.equal(calls.length,6);
 });

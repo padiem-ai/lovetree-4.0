@@ -16,12 +16,12 @@ const loginHref=()=>{try{return memberLoginUrl(readTheme(typeof globalThis!=='un
 const serverMessage=(answer,fallback)=>(answer&&answer.message)||(answer&&answer.status===401?'로그인하면 사용할 수 있어요.':fallback);
 function authNotice(){const notice=el('p','community-auth-notice community-muted','댓글을 남기려면 로그인해 주세요. 입력은 이 화면에 남아 있어요. ');const login=el('a','community-link','새 창에서 로그인');login.href=loginHref();login.target='_blank';login.rel='noopener noreferrer';notice.append(login);return notice;}
 
-export function mountMomentList({section,host,api,shareId,when,countLabel}){
+export function mountMomentList({section,host,api,shareId,when,countLabel,selectedMoments=null}){
  if(!section||!host||!api||typeof api.publicShare!=='function'||!shareId)return;
  const token={current:0};
  async function load(){
   const my=++token.current;
-  const answer=await api.publicShare(shareId);
+  const answer=selectedMoments?{ok:true,tree:{moments:selectedMoments}}:await api.publicShare(shareId);
   if(my!==token.current||!host.isConnected)return;
   const tree=answer&&answer.ok?answer.tree:null;
   const moments=tree&&Array.isArray(tree.moments)?tree.moments.filter(m=>m&&m.id):[];
@@ -83,6 +83,18 @@ export function mountMomentList({section,host,api,shareId,when,countLabel}){
     const edited=comment.edited?' · 수정됨':'';
     item.append(el('small','',`${comment.aiTester?'AI 명예회원 · ':''}${comment.authorLabel} · ${when(comment.createdAt)}${edited}`));
     item.append(el('p','',comment.body));
+    if(comment.canDelete){
+     const remove=el('button','community-link','삭제');
+     remove.type='button';
+     remove.onclick=async()=>{
+      remove.disabled=true;
+      const answer=await api.removeComment(comment.id,{shareId,momentId:moment.id});
+      if(!answer.ok){remove.disabled=false;showNote(serverMessage(answer,'댓글을 지우지 못했어요.'),answer.status===401);return;}
+      commentRows=commentRows.filter(row=>row.id!==comment.id);
+      paintComments(commentRows);state.comments=commentRows.length;paintToggle(true);
+     };
+     item.append(remove);
+    }
     return item;
    });
    commentHost.replaceChildren(...(rows.length?rows:[el('p','community-muted','아직 댓글이 없어요. 첫 댓글을 남겨 보세요.')]));
@@ -102,7 +114,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel}){
    }
    input.value='';note.hidden=true;
    // 서버가 돌려 준 그 댓글을 그 자리에 더한다(POST 응답 {comment}) — 트리 댓글 묶음과는 섞이지 않는다.
-   if(answer.comment&&answer.comment.body!=null){commentRows=[...commentRows,answer.comment];paintComments(commentRows);state.comments=commentRows.length;paintToggle(box.hidden);}
+   if(answer.comment&&answer.comment.body!=null){commentRows=[...commentRows,answer.comment];paintComments(commentRows);state.comments=commentRows.length;paintToggle(!box.hidden);}
   };
   toggle.onclick=async()=>{
    const open=box.hidden;

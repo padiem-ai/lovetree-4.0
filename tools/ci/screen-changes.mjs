@@ -8,7 +8,7 @@
 import { readFileSync, existsSync, appendFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TEST_OWNERS } from './screen-owners.mjs';
+import { TEST_OWNERS, SHARED_SCREEN_SOURCES } from './screen-owners.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const WORKFLOW = resolve(ROOT, '.github/workflows/preview-check.yml');
@@ -52,8 +52,9 @@ function isScreenTool(file) {
 export const SCREENS = ['home','board','book','shelf','map','shell','explore/settings'];
 export const AREA_SOURCES = [
   [/^src\/views\/orbit[^/]*\.(js|css|json)$/, ['home']],
-  [/^src\/views\/book(?:-source\.css|\.js)$/, ['book']],
-  [/^src\/views\/shelf(?:-source\.css|\.css|\.js)$/, ['shelf']],
+  // 트리 상세는 별도 작업 잡이 없으며, 트리 시험을 포함한 책/셸 소유 잡을 고른다.
+  [/^public\/v41\/views\/tree\//, ['shell','book']],
+  [/^public\/v41\/views\/track61-tree\.html$/, ['shell','book']],
   [/^public\/v41\/views\/board\//, ['board']],
   [/^public\/v41\/views\/track58-pinboard\.html$/, ['board']],
   [/^public\/v41\/views\/book\//, ['book']],
@@ -72,6 +73,10 @@ export function selectScreens(changedFiles) {
   for (const f of changedFiles) {
     if (!f) return 'all';
     if (/^(docs|reference)\/.+\.md$/i.test(f) || /^(README|CHANGELOG)\.md$/i.test(f)) continue;
+    // 보관한 4.0은 운영 화면·화면 시험 대상이 아니다.
+    if (f.startsWith('legacy-4.0/')) continue;
+    // 셸·프레임 메시지는 어느 화면에서든 호출하므로 개별 영역보다 먼저 전체를 고른다.
+    if (SHARED_SCREEN_SOURCES.some(pattern => pattern.test(f))) return 'all';
     const owners = TEST_OWNERS[f];
     if (owners) {
       if (owners.includes('common')) return 'all';
@@ -79,6 +84,9 @@ export function selectScreens(changedFiles) {
       continue;
     }
     const areas = AREA_SOURCES.filter(([re]) => re.test(f));
+    // public/v41/ 미분류 파일은 안전하게 전체 화면을 실행한다.
+    // 다른 미분류 소스도 기존처럼 전체로 보내는 정책을 유지한다.
+    if (!areas.length && f.startsWith('public/v41/')) return 'all';
     if (!areas.length) return 'all';
     for (const [, screens] of areas) screens.forEach(x => picked.add(x));
   }
@@ -116,6 +124,12 @@ export function selectJobs(changedFiles, jobTests = jobTestFiles()) {
   }
   return picked.length ? picked.join(',') : 'all';
 }
+// 시험·문서·CI 도구만 바뀌면 Pages가 검사할 앱 산출물은 바뀌지 않는다.
+const NON_DEPLOYED_PATH = /^(?:(?:tests|docs|reference|\.github)\/|tools\/(?:ci|postdeploy|visual-baseline)\/|(?:AGENTS|README|CHANGELOG)\.md$)/;
+export function requiresPreview(changedFiles) {
+  return changedFiles.length === 0 || changedFiles.some(file => !NON_DEPLOYED_PATH.test(file));
+}
+
 export function classify(changedFiles) {
   const screens = selectScreens(changedFiles);
   return { changed: screens !== 'none', reasons: changedFiles.map(f => String(f)), screens };
@@ -123,13 +137,15 @@ export function classify(changedFiles) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const raw = readFileSync(process.argv[2], 'utf8');
   const changed = raw.split(raw.includes('\0') ? '\0' : '\n').filter(Boolean);
-  const result = classify(changed);
-  const jobs = selectJobs(changed);
-  const screens = jobs === 'all' ? 'all' : result.screens;
+  const screenMode = process.argv[3];
+  const jobs = screenMode === 'draft' ? 'none' : screenMode === 'full' ? 'all' : selectJobs(changed);
+  const screens = jobs === 'all' || jobs === 'none' ? jobs : selectScreens(changed);
   const map = screens === 'all' || screens.split(',').includes('map');
-  console.log(JSON.stringify({changed:result.changed,jobs,screens,files:changed}));
+  const screenChanged = jobs !== 'none';
+  const previewRequired = requiresPreview(changed);
+  console.log(JSON.stringify({ changed: screenChanged, jobs, screens, previewRequired, files: changed }));
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT,
-    `changed=${result.changed}\nmap_changed=${map}\njobs=${jobs}\nscreens=${screens}\n`);
+    `changed=${screenChanged}\nmap_changed=${map}\njobs=${jobs}\nscreens=${screens}\npreview_required=${previewRequired}\n`);
 }
 
 export function visualScenes(selection) {

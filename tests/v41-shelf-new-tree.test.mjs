@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { serve } from './helpers/screen-audit.mjs';
 import { testBackNavigation } from './helpers/history-assert.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
@@ -87,6 +89,7 @@ for (const [name, fn] of [
 test('#1290 서재 검색·진열은 기록하지 않고 책 열기는 바로 전 서재로 돌아온다(390·1440)', { skip: skip || !REQUIRE ? skip || 'LT_SHELF_NEWTREE_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {
   const server = await serve();
   const browser = await chromium.launch({ headless: true });
+  const captureDir = mkdtempSync(join(tmpdir(), 'lt1290-'));
   try {
     for (const width of [390, 1440]) {
       const { ctx, page } = await openShelf(browser, `http://127.0.0.1:${server.address().port}`, width);
@@ -101,13 +104,13 @@ test('#1290 서재 검색·진열은 기록하지 않고 책 열기는 바로 �
         // 사용자가 '바로 펼치기'를 고른 경로로 검사한다(선택 변경 자체는 기록하지 않음).
         await testBackNavigation(page, { frame, recorded: false, action: () => frame.click('#shelf-open-choice [data-shelf-open-mode="direct"]') });
         await page.waitForFunction(() => document.documentElement.dataset.ltShelfOpenMode === 'direct', null, { timeout: 10000 });
-        await page.screenshot({ path: `E:/tmp/lt1290-${width}-before.png` });
+        await page.screenshot({ path: join(captureDir, `lt1290-${width}-before.png`) });
         await testBackNavigation(page, { frame, recorded: true, action: () => frame.click('[data-book-id]') , settleMs: 450, timeoutMs: 10000 });
         const back = page.frames().find(f => /track32-bookshelf/.test(f.url()));
-        if (back) await page.screenshot({ path: `E:/tmp/lt1290-${width}-after.png` });
+        if (back) await page.screenshot({ path: join(captureDir, `lt1290-${width}-after.png`) });
       } finally { await ctx.close(); }
     }
-  } finally { await browser.close(); server.closeAllConnections?.(); await new Promise(ok => server.close(ok)); }
+  } finally { await browser.close(); server.closeAllConnections?.(); await new Promise(ok => server.close(ok)); rmSync(captureDir, { recursive: true, force: true }); }
 });
 
 test('#1290 서재 창과 이어 보기의 기록·복귀(390·1440)', { skip: skip || !REQUIRE ? skip || 'LT_SHELF_NEWTREE_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {

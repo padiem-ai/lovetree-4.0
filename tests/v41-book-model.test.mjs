@@ -193,8 +193,8 @@ test('16. 책장 돌아가기 판정: 셸 안에서 보고, 공유 감상이 아
 test('17. 책장 돌아가기 배선: 윗줄 왼쪽 버튼·기존 셸 이동·공유 숨김, 빈 타이포 잔여 없음', () => {
   assert.ok(!/typo-b|typo-note/.test(BOOK), '타이포 장치가 없다');
   assert.ok(!/typo-b|typo-note/.test(BOOK_CSS), '타이포 CSS가 없다');
-  const SRC_CSS = fs.readFileSync(new URL('../src/views/book-source.css', import.meta.url), 'utf8');
-  assert.ok(!/typo-b|typo-note/.test(SRC_CSS), 'src 쪽도 없다');
+  const LEGACY_CSS = fs.readFileSync(new URL('../legacy-4.0/views/book-source.css', import.meta.url), 'utf8');
+  assert.ok(!/typo-b|typo-note/.test(LEGACY_CSS), 'legacy 쪽도 없다');
 });
 
 // #1059 표 시험: 유튜브 주소 한 벌을 모든 진입 함수(정본·책 모델)가 같은 id로 판정한다.

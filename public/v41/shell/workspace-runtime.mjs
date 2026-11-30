@@ -26,7 +26,7 @@ export function createWorkspaceRuntime(ctx){
   // #380 5번: '정리하기' 입구는 트리 ▾ 드롭다운 한 곳에서만 그린다(renderTreeMenu). 헤더 단추는 없앴다.
   function viewContext(){}
 
-  function choose(id,momentId,skipShow=false){const tree=ctx.model.trees.find(t=>t.id===id),visiting=ctx.source==='share'&&isVisitMode();if(skipShow&&window.LT41?.tree?.id===tree?.id){window.LT41.momentId=tree.moments.find(m=>m.id===momentId)?.id||tree.moments.find(m=>m.parentId===null)?.id||tree.moments[0]?.id;window.LT41.prefs=(0,ctx.currentPrefs)();window.LT41.writable=ctx.source==='server'&&!!ctx.member?.snapshot().writable&&!visiting;window.LT41.readOnly=visiting;window.LT41.visitReadOnly=visiting;return;}window.LT41=tree?{tree,trees:ctx.model.trees,source:ctx.source,momentId:tree.moments.find(m=>m.id===momentId)?.id||tree.moments.find(m=>m.parentId===null)?.id||tree.moments[0]?.id,prefs:(0,ctx.currentPrefs)(),writable:ctx.source==='server'&&!!ctx.member?.snapshot().writable&&!visiting,readOnly:visiting,visitReadOnly:visiting}:null;
+  function choose(id,momentId,skipShow=false){const tree=ctx.model.trees.find(t=>t.id===id),visiting=ctx.source==='share'&&isVisitMode();if(skipShow&&window.LT41?.tree?.id===tree?.id){window.LT41.momentId=tree.moments.find(m=>m.id===momentId)?.id||tree.moments.find(m=>m.parentId===null)?.id||tree.moments[0]?.id;window.LT41.prefs=(0,ctx.currentPrefs)();window.LT41.writable=ctx.source==='server'&&!!ctx.member?.snapshot().writable&&!visiting;window.LT41.readOnly=visiting;window.LT41.visitReadOnly=visiting;return;}window.LT41=tree?{tree,trees:ctx.model.trees,source:ctx.source,momentId:tree.moments.find(m=>m.id===momentId)?.id||tree.moments.find(m=>m.parentId===null)?.id||tree.moments[0]?.id,prefs:(0,ctx.currentPrefs)(),writable:ctx.source==='server'&&!!ctx.member?.snapshot().writable&&!visiting,readOnly:visiting,visitReadOnly:visiting,...(visiting?{visitShelf:ctx.model.visitShelf}:{})}:null;
     if(!skipShow&&(tree||ctx.current==='src064-orbit.html'))show(ctx.current,false,id||'');
    else if(!skipShow||!tree){(0,ctx.flowNavigation)();document.body.classList.remove('home-screen');hideFrames();
     // #1487: 로그인 확인 중에는 손님 안내('로그인하면 내 … 보여요')를 그리지 않고 첫 화면처럼 '불러오는 중'을 보인다.
@@ -125,6 +125,7 @@ export function createWorkspaceRuntime(ctx){
     (0,ctx.notify)('기록을 불러오지 못했어요. 화면을 새로고침해 다시 시도해 주세요.',{hold:true});
     return {position:{treeId:null,momentId:null},treeMissing:false,momentMissing:false};
    }
+   if(kind==='share'&&isVisitMode())projected.visitShelf=Array.isArray(input.visitShelf)?input.visitShelf:[];
    ctx.model=projected;
    ctx.source=kind;
    if(kind!=='share'){

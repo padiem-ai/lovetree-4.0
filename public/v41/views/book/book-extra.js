@@ -1,4 +1,4 @@
-import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
+import { MSG, isShellMessage, postViewMessage } from '/v41/frame-messages.mjs';
 // 2026-11-08 책 사용성 1~9 화면 보조. 데이터·저장 계약은 그대로 두고 표시만 바꾼다.
 import {displayTitle,withoutAutoTitle,titleParts,mediaSourceText,editAffordances,embedUrl,connectionLine,readLens,writeLens,detailPlacement,nextMomentMessage,NEXT_PAGE_COPY,NEXT_PAGE_ACTION,treeTitleText,isPrimaryButton,createOverflowRejudge,titleView,formatDisplayDate} from '/v41/book-usability.mjs';
 import {formatRange,youtubeRangeEmbedUrl} from '/v41/domain.mjs';
@@ -65,7 +65,7 @@ function requestNextMoment(parentId){
  if(LTDEMO.readOnly)return;
  if(window.parent===window){toast('순간 추가는 러브트리 화면에서 열 수 있어요');return}
  // 편집기는 지금 고른 순간을 기준으로 열린다. 먼저 이 순간을 고른 뒤 추가를 연다.
- window.parent.postMessage({type:MSG.select,id:parentId},location.origin);
+ if(!postViewMessage({type:MSG.select,id:parentId}))return;
  window.parent.postMessage({...nextMomentMessage(parentId)},location.origin);
 }
 /* 6. 상세 카드: 오른쪽 페이지가 비면 오른쪽 페이지에, 아니면 카드 옆 작은 패널로. */
@@ -172,9 +172,20 @@ showDetail=function(id){
  }finally{bookHistoryTransferring=false}
 };
 if(window.__TRACK59__)window.__TRACK59__.showDetail=showDetail;
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.querySelector('.lt-lightbox'))return;const panel=$b('#detailSide');if(panel&&!panel.hidden){e.preventDefault();closeDetail();}},true);
-/* 1. 실제 기록에서 재생 단추가 눌리지 않던 문제(2026-11-08): 카드 위 겹침·다른 리스너의 전파 차단에
-   영향받지 않도록 pointerdown에서 먼저 잡고, 재생 주소를 못 만들면 원본 링크를 새 창으로 연다. */
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.querySelector('.lt-lightbox,#viewer.open,#branchModal.open,#overview.open,#playback.open'))return;const panel=$b('#detailSide');if(panel&&!panel.hidden){e.preventDefault();closeDetail();}},true);
+function mountBookPlayback(host, frame, videoId, watch, vertical = false) {
+ const {stage}=mountExpandControls(host,{
+  url:watch,openUrl:watch,vertical,
+  lightbox:(url,title,isVertical)=>window.LTMedia?.openLightbox(url,title,isVertical),
+  restoreInline:(inline,stage)=>{
+   if(document.querySelector('iframe.yt-frame'))return;
+   stage.append(inline);
+   monitorBookYoutubeFrame(inline,stage,videoId,watch);
+  }
+ });
+ stage.append(frame);
+ monitorBookYoutubeFrame(frame,stage,videoId,watch);
+}
 function playInline(yt,media){
  const start=Number(yt.dataset.ytStart||0),end=Number(yt.dataset.ytEnd||0);
  const url=(end>start)?(youtubeRangeEmbedUrl(yt.dataset.ytPlay,start,end)+'&autoplay=1'):embedUrl(yt.dataset.ytPlay,start);
@@ -187,31 +198,31 @@ function playInline(yt,media){
  // #833: 쇼츠는 재생 중 YouTube가 전체 화면 단추를 숨기므로 칸 모서리 단추로 크게 본다(안 되면 덮는 창).
  const watch=(media&&media.openUrl)?media.openUrl:('https://www.youtube.com/watch?v='+yt.dataset.ytPlay);
  const vertical=host.querySelector('.yt-play')?.dataset.ytVertical==='1';
- const cell=mountExpandControls(host,{url:watch,openUrl:watch,vertical,lightbox:(u,ti,v)=>{window.LTMedia&&LTMedia.openLightbox(u,ti,v)}});
- cell.stage.append(frame);
- monitorBookYoutubeFrame(frame,cell.stage,yt.dataset.ytPlay,watch);
+ mountBookPlayback(host,frame,yt.dataset.ytPlay,watch,vertical);
  if(end>start)host.insertAdjacentHTML('beforeend','<button type="button" class="yt-from-start" data-yt-from-start="'+t(yt.dataset.ytPlay)+'">처음부터 보기</button>');
 }
 document.addEventListener('pointerdown',e=>{
  if(!isPrimaryButton(e))return;
  if(e.target.closest&&e.target.closest('[data-lt-title-edit]'))return;
- const fromStart=e.target.closest&&e.target.closest('[data-yt-from-start]');
- if(fromStart){e.preventDefault();e.stopPropagation();const host=fromStart.parentElement;if(!host||host.querySelector('iframe.yt-frame'))return;
-  const frame=document.createElement('iframe');frame.className='yt-frame';frame.src=embedUrl(fromStart.dataset.ytFromStart,0);frame.title='YouTube 영상 재생';
-  frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';frame.allowFullscreen=true;
-  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
-  // #833: '처음부터 보기' 재생 칸도 같은 모서리 단추를 둔다.
-  const cell=mountExpandControls(host,{url:ytOpenUrl(fromStart.dataset.ytFromStart),openUrl:ytOpenUrl(fromStart.dataset.ytFromStart),lightbox:(u,ti,v)=>{window.LTMedia&&LTMedia.openLightbox(u,ti,v)}});
-  cell.stage.append(frame);
-  monitorBookYoutubeFrame(frame,cell.stage,fromStart.dataset.ytFromStart,ytOpenUrl(fromStart.dataset.ytFromStart));return}
- const yt=e.target.closest&&e.target.closest('button.media-play-btn[data-yt-play]');
- if(!yt||yt.closest('.clipping')?.querySelector('.yt-play .lt-fallback-card'))return;
- e.preventDefault();e.stopPropagation();
- const url=yt.dataset.ytPlay?{openUrl:'https://www.youtube.com/watch?v='+yt.dataset.ytPlay+(Number(yt.dataset.ytStart||0)?'&t='+Number(yt.dataset.ytStart||0):'')}:null;
- playInline(yt,url);
+ const play=e.target.closest?.('button.media-play-btn[data-yt-play],[data-yt-from-start]');
+ if(!play||play.closest('.clipping')?.querySelector('.yt-play .lt-fallback-card'))return;
+ // 누르는 동안에는 책 제스처로 전달하지 않고, 재생은 단추의 click에서 시작한다.
+ e.stopPropagation();
 },true);
 document.addEventListener('click',e=>{
  if(!isPrimaryButton(e))return;
+ const fromStart=e.target.closest?.('[data-yt-from-start]');
+ if(fromStart){
+  e.preventDefault();e.stopPropagation();
+  const host=fromStart.parentElement;
+  if(!host||host.querySelector('iframe.yt-frame'))return;
+  const videoId=fromStart.dataset.ytFromStart;
+  const frame=document.createElement('iframe');frame.className='yt-frame';frame.src=embedUrl(videoId,0);frame.title='YouTube 영상 재생';
+  frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';frame.allowFullscreen=true;
+  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
+  mountBookPlayback(host,frame,videoId,ytOpenUrl(videoId));
+  return;
+ }
  const noteMore=e.target.closest&&e.target.closest('[data-note-more]');
  if(noteMore){e.preventDefault();e.stopPropagation();const wrap=noteMore.closest('.moment-note-wrap');if(wrap){const open=wrap.classList.toggle('is-open');noteMore.textContent=open?'접기':'더 보기';noteMore.setAttribute('aria-expanded',String(open));}return}
  if(e.target.closest&&e.target.closest('[data-lt-title-edit]'))return;
@@ -227,7 +238,9 @@ document.addEventListener('click',e=>{
  /* 1. YouTube 그 자리 재생: 누른 뒤에만 iframe을 만든다(시작 시점 반영, referrerpolicy 엄격). */
  const yt=e.target.closest('button.media-play-btn[data-yt-play]');
  if(yt){if(yt.closest('.clipping')?.querySelector('.yt-play .lt-fallback-card'))return;e.preventDefault();e.stopPropagation();if(!yt.closest('.clipping')||yt.closest('.clipping').querySelector('iframe.yt-frame'))return;
-  playInline(yt,{openUrl:'https://www.youtube.com/watch?v='+yt.dataset.ytPlay});return}
+  const start=Number(yt.dataset.ytStart||0);
+  const watch=ytOpenUrl(yt.dataset.ytPlay)+(start?'&t='+start:'');
+  playInline(yt,{openUrl:watch});return}
  /* 책 글자 다듬기(261116) ③: 잘린 제목은 누르면 펼침·다시 누르면 접힌다(✎ 고치기는 그대로). 폰의 길게 누름(0.42초)은
     돋보기에 배정돼 있으므로 누름(탭)에 배정해 충돌이 없다. 펼침은 읽는 동작 — 단추가 있는 책(내 기록)에서만 온다. */
  const titleBtn=e.target.closest&&e.target.closest('.moment-title-button');
@@ -239,7 +252,7 @@ document.addEventListener('click',e=>{
   titleBtn.setAttribute('aria-label',(titleOpen?'제목 접기: ':'제목 펼치기: ')+titleBtn.textContent);return}
  const edit=e.target.closest('[data-title-edit],[data-note-edit]');
  if(edit){if(LTDEMO.readOnly)return;e.preventDefault();e.stopPropagation();const id=edit.dataset.titleEdit||edit.dataset.noteEdit||'';if(window.parent===window){toast('이 순간 고치기는 러브트리 화면에서 열 수 있어요');return}
-  window.parent.postMessage({type:MSG.select,id},location.origin);
+  if(!postViewMessage({type:MSG.select,id}))return;
   window.parent.postMessage({type:MSG.write,mode:'edit',momentId:id},location.origin);return}
  if(e.target.closest('[data-detail-viewer]')){e.preventDefault();openViewer();return}
  // #327 2부: 옮기기는 셸 정리 창이 맡는다(여기는 요청만 보낸다).
@@ -536,12 +549,14 @@ function openJourney(){
  const journey=LT59Model.journeyTimeline(LTDEMO.moments,LTDEMO.edges,LTDEMO.get(),titleMainFor);
  $b('#overviewFlow').innerHTML=journeyMarkup(journey);
  $b('#journeySummary').textContent=journey.days===null?journey.steps+'단계':journey.steps+'단계 · '+(journey.days===0?'첫날':journey.days+'일째');
- const overlay=$b('#overview');overlay.inert=false;overlay.classList.add('open');
- setTimeout(()=>$b('#overviewClose').focus(),40);
+ const overlay=$b('#overview');
+ document.dispatchEvent(new CustomEvent('lt:view-overlay-opening',{detail:{overlay,opener:journeyOpener}}));
+ overlay.inert=false;overlay.classList.add('open');
+ if(document.documentElement.dataset.ltA11y!=='on')setTimeout(()=>$b('#overviewClose').focus(),40);
 }
 function closeJourney(){
  const overlay=$b('#overview');if(overlay.classList.contains('open'))closeBookHistory('overview');overlay.classList.remove('open');overlay.inert=true;
- if(journeyOpener&&journeyOpener.isConnected)try{journeyOpener.focus({preventScroll:true})}catch{}
+ if(document.documentElement.dataset.ltA11y!=='on'&&journeyOpener?.isConnected)journeyOpener.focus({preventScroll:true});
  journeyOpener=null;
 }
 $b('#overviewBtn').onclick=openJourney;
@@ -635,6 +650,11 @@ addEventListener('message',e=>{if(e.data?.type!==MSG.dateStyle||!isShellMessage(
 // 왼쪽 페이지 순간으로 선택이 돌아가는 문제를 막는다(renderSpread의 land가 기본 true여 focusId 없으면 left.id로 재선택).
 try{renderSpread(current,LTDEMO.get(),false)}catch{}
 updateConnectionSummary(LTDEMO.get());
+globalThis.LT41_viewPainted?.('book', visible => {
+  if ($b('#archivePanel')?.classList.contains('open')) return visible('#archiveList .archive-item, .book-empty');
+  const selected = LTDEMO.get();
+  return selected ? visible('.moment[data-moment="' + CSS.escape(selected) + '"]') : visible('.book-empty');
+});
 /* 책 글자 다듬기(261116) ③: 잘림은 폭·글꼴이 정하므로 그려진 뒤 실제 측정으로 단추의 낭독 이름·펼침 상태를 맞춘다 —
    접힌 제목이 '고치기'로 읽히면 누른 결과(펼침)와 낭독 이름이 어긋난다. 다 그린 뒤와 다시 그릴 때마다 맞춘다. */
 function titleAriaSync(){

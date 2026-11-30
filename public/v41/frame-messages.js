@@ -86,6 +86,7 @@
     titleDisplay: fromShell('lt41-title-display', 'value'),
     treesRenamed: fromShell('lt41-trees-renamed', 'titles'),
     treesSaved: fromShell('lt41-trees-saved', 'background?, treeId?, momentId?'),
+    viewReady: fromView('lt41-view-ready', 'transitionToken, documentId, view, screen, shareId'),
     viewer: fromView('lt41-viewer', 'open'),
     write: fromView('lt41-write', 'mode, treeId?, momentId?, parentId?, focusTitle?'),
   });
@@ -109,4 +110,46 @@
     Object.entries(messages).map(([key, entry]) => [key, entry.name])
   ));
   globalThis.LT41_isShellMessage = isShellMessage;
+
+  // 책·보드의 화면 상태 알림에는 발신 문서의 전환 토큰을 함께 보낸다.
+  globalThis.LT41_postViewMessage = message => {
+    const view = globalThis.document?.documentElement?.dataset?.v41Screen;
+    const claim = globalThis.frameElement?.lt41TransitionToken;
+    if ((view === 'book' || view === 'board') && claim) {
+      const transitionToken = claim(document);
+      if (transitionToken === undefined) return false;
+      message = {...message, transitionToken};
+    }
+    (globalThis.window?.parent ?? globalThis.parent).postMessage(message, location.origin);
+    return true;
+  };
+
+  // 전환마다 새 문서를 싣지만 설정·캐시 갱신은 같은 문서를 다시 그릴 수 있다.
+  const visible = (selector, root = document) => [...root.querySelectorAll(selector)].some(el => {
+    if (!el.getBoundingClientRect().width) return false;
+    if (el.checkVisibility) return el.checkVisibility({opacityProperty:true, visibilityProperty:true});
+    for (let node = el; node; node = node.parentElement || node.getRootNode().host) {
+      const style = getComputedStyle(node);
+      if (style.visibility !== 'visible' || Number(style.opacity) === 0) return false;
+    }
+    return true;
+  });
+  let sent = false, pending = false, probe;
+  globalThis.LT41_viewPainted = (view, painted = () => true) => {
+    const claim = globalThis.frameElement?.lt41ReadyTicket;
+    if (sent || !claim) return;
+    probe = painted;
+    if (pending) return;
+    pending = true;
+    const documentId = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+    const check = () => {
+      if (frameElement?.lt41ReadyTicket !== claim) { pending = false; return; }
+      if (!probe(visible)) { requestAnimationFrame(check); return; }
+      const ticket = claim(document, documentId, view);
+      if (!ticket) { pending = false; return; }
+      sent = true;
+      parent.postMessage({type: messages.viewReady.name, documentId, ...ticket}, location.origin);
+    };
+    requestAnimationFrame(() => requestAnimationFrame(check));
+  };
 })();

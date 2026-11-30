@@ -1,6 +1,7 @@
 const VIEWS = new Set(['home','shelf','tree','book','board','network','graph']); // graph: 그래프 보기(#627 3단계) — 지금은 주소(#my/graph)로만 연다
 // #map 도 지도다 — 'network' 의 별칭(#book·#board·#graph 처럼 주소로 지도를 열게)
 const VIEW_ALIASES = new Map([['map','network']]);
+const VISIT_VIEWS = new Set(['shelf','tree','book','board','network']);
 const POSITION_KEY = 'lovetree.v41.account-positions.v1';
 const PENDING_KEY = 'lovetree.v41.pending-owner-route.v1';
 
@@ -30,7 +31,7 @@ export function parseSelectionRoute(hash = '') {
   if (path.startsWith('visit/')) {
     const parts = path.split('/');
     const requested = VIEW_ALIASES.get(parts[2]) || parts[2] || 'book';
-    const view = ['tree', 'book', 'board', 'network'].includes(requested) ? requested : 'book';
+    const view = VISIT_VIEWS.has(requested) ? requested : 'book';
     return {scope:'public', kind:'visit', shareId:safe(parts[1]), view, explicit:true};
   }
   return {scope:'screen', view:viewName(path), treeId:null, momentId:null, explicit:VIEWS.has(VIEW_ALIASES.get(path) || path)};
@@ -53,6 +54,11 @@ export function ownerSelectionRoute({view='home', treeId, momentId, detail=false
   if (detail && moment) params.set('detail', '1');
   const query = params.toString();
   return `#my/${viewName(view)}${query ? `?${query}` : ''}`;
+}
+
+export function visitSelectionRoute(shareId, view) {
+  const screen = viewName(view);
+  return `#visit/${encodeURIComponent(shareId)}/${screen === 'network' ? 'map' : VISIT_VIEWS.has(screen) ? screen : 'book'}`;
 }
 
 export const isOwnerSelectionRoute = hash => parseSelectionRoute(hash).scope === 'owner';
