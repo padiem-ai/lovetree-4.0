@@ -243,7 +243,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 }
 
 /* #1330 상단·배지 다듬기 — 새 색 없이 기존 토큰만 쓴다. */
-#community-panel #community-query,#community-panel #community-sort{min-height:44px;height:44px;border-radius:var(--lt-r-pill)}
+#community-panel #community-query,#community-panel #community-sort{min-height:48px;height:48px;border-radius:var(--lt-r-pill)}
 #community-panel .community-stages-skeleton{height:18px;border-radius:var(--lt-r-pill);background:color-mix(in srgb,var(--lt-gold-line) 22%,transparent)}
 #community-panel .community-cover-badges{flex-wrap:nowrap}
 #community-panel .community-cover-badge{white-space:nowrap}
@@ -251,13 +251,13 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel > #community-tree-panel .community-group-rail{margin:0 auto 10px}
 
 /* 둘러보기: 탭·검색·정렬을 고정 높이의 한 줄로. 색은 기존 토큰만 사용한다. */
-/* #1766: 한 줄의 높이를 44px로 맞춘다(작은 쪽을 44px 아래로 줄이지 않는다). */
-#community-panel .community-top-row{position:relative;z-index:22;display:flex;align-items:center;gap:8px;width:100%;max-width:1500px;min-width:0;height:44px;margin:0 auto 8px}
-#community-panel .community-top-row .community-tabs{position:static;inset:auto;z-index:auto;display:flex;align-items:center;flex:0 0 auto;width:auto;max-width:none;height:44px;margin:0;padding:0;gap:6px;border:0;border-radius:0;background:none}
-#community-panel .community-top-row .community-tabs button{min-height:44px}
-#community-panel .community-top-row #community-search-form{position:relative;display:flex;flex:0 0 108px;align-items:center;gap:0;min-width:0;max-width:100%;height:44px;margin:0 0 0 auto;padding:0}
-#community-panel .community-top-row #community-query{flex:0 0 0;width:0;min-width:0;height:44px;min-height:44px;margin:0;padding:0;border:0;opacity:0;pointer-events:none}
-#community-panel .community-top-row .community-sort-label{position:relative;display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto;height:44px;cursor:pointer}
+/* #1766: 한 줄의 높이를 48px로 맞춘다(작은 쪽을 올려 맞추고, 누름 영역은 44px 이상 유지). */
+#community-panel .community-top-row{position:relative;z-index:22;display:flex;align-items:center;gap:8px;width:100%;max-width:1500px;min-width:0;height:48px;margin:0 auto 12px}
+#community-panel .community-top-row .community-tabs{position:static;inset:auto;z-index:auto;display:flex;align-items:center;flex:0 0 auto;width:auto;max-width:none;height:48px;margin:0;padding:0;gap:6px;border:0;border-radius:0;background:none}
+#community-panel .community-top-row .community-tabs button{height:48px;min-height:48px}
+#community-panel .community-top-row #community-search-form{position:relative;display:flex;flex:0 0 108px;align-items:center;gap:0;min-width:0;max-width:100%;height:48px;margin:0 0 0 auto;padding:0}
+#community-panel .community-top-row #community-query{flex:0 0 0;width:0;min-width:0;height:48px;min-height:48px;margin:0;padding:0;border:0;opacity:0;pointer-events:none}
+#community-panel .community-top-row .community-sort-label{position:relative;display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto;height:48px;cursor:pointer}
 #community-panel .community-top-row .community-sort-label::before{content:"↕";display:flex;align-items:center;justify-content:center;width:44px;height:44px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-size:22px;pointer-events:none}
 #community-panel .community-top-row #community-sort{position:absolute;inset:0;width:48px;min-width:0;height:48px;min-height:48px;margin:0;padding:0;opacity:0;cursor:pointer}
 #community-panel .community-top-row .community-sort-label:focus-within::before{outline:2px solid var(--lt-gold);outline-offset:2px}
@@ -272,9 +272,9 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel #community-feedback[hidden]{display:none}
 @media(max-width:780px){
  #community-panel .community-top-row{gap:6px;margin:0 auto 10px}
- #community-panel .community-top-row .community-tabs button{min-width:52px;min-height:44px;padding:0 9px;font-size:13px}
+ #community-panel .community-top-row .community-tabs button{min-width:52px;height:48px;min-height:48px;padding:0 9px;font-size:13px}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .community-tabs,
- #community-panel:has(#community-tab-trees[aria-selected="true"]) .community-top-row .community-tabs{position:static;top:auto;left:auto;right:auto;width:auto;height:44px;margin:0;padding:0}
+ #community-panel:has(#community-tab-trees[aria-selected="true"]) .community-top-row .community-tabs{position:static;top:auto;left:auto;right:auto;width:auto;height:48px;margin:0;padding:0}
  #community-panel #community-search-form{order:initial;margin:0}
  #community-panel .community-top-row #community-search-form{margin:0 0 0 auto;flex-basis:90px}
  #community-panel .community-group-rail{margin-top:0}
@@ -298,7 +298,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .community-search-clear[hidden]{display:none}
 #community-panel .community-top-row .community-sort-label::before{display:none}
 #community-panel .community-top-row #community-sort{position:absolute;width:1px;height:1px;min-height:0;opacity:0;pointer-events:none}
-#community-panel .community-top-row .community-sort-trigger{display:flex;align-items:center;justify-content:center;width:auto;height:44px;min-width:44px;min-height:44px;padding:0 10px;white-space:nowrap;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-size:13px;cursor:pointer}
+#community-panel .community-top-row .community-sort-trigger{display:flex;align-items:center;justify-content:center;width:auto;height:48px;min-width:44px;min-height:48px;padding:0 10px;white-space:nowrap;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-size:13px;cursor:pointer}
 #community-panel .community-top-row .community-sort-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:30;display:grid;gap:4px;width:max-content;min-width:168px;padding:6px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink)}
 #community-panel .community-sort-menu[hidden]{display:none}
 #community-panel .community-sort-option{display:flex;align-items:center;width:100%;min-height:44px;padding:9px 12px;border:0;border-radius:var(--lt-r-card);background:transparent;color:var(--lt-role-input-ink);font-size:14px;text-align:left;white-space:nowrap;cursor:pointer}
@@ -342,9 +342,9 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-moments-panel .moments-owner{display:grid;place-items:center;flex:none;width:32px;height:32px;border:1px solid var(--lt-line);border-radius:50%;background:var(--lt-glass)}
 @media(max-width:780px){
  #community-panel:has(#community-tab-moments[aria-selected="true"]){padding:0 8px 8px;overflow:hidden}
- #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row{position:relative;z-index:25;width:100%;height:44px;margin:0;padding:0 3px}
- #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .community-tabs{position:static;display:flex;width:auto;height:44px;min-width:0;margin:0}
- #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .community-tabs button{min-height:44px;min-width:49px;padding:0 9px}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row{position:relative;z-index:25;width:100%;height:48px;margin:0;padding:0 3px}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .community-tabs{position:static;display:flex;width:auto;height:48px;min-width:0;margin:0}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .community-tabs button{min-height:48px;height:48px;min-width:49px;padding:0 9px}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-toolbar{display:flex;position:static;z-index:1;gap:4px;margin-left:auto}
  #community-panel .moments-toolbar button{min-height:44px}
  #community-panel .moments-toolbar .moments-info-button{padding:0 11px}
@@ -378,7 +378,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 @media(max-width:780px){
  #community-panel[data-lt-panel=full]:has(#community-tab-moments[aria-selected="true"]){inset:0;width:100vw;max-width:none;height:100dvh;max-height:100dvh;padding:env(safe-area-inset-top) 8px 0;overflow:hidden}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top{display:none}
- #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row{height:44px}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row{height:48px}
  #community-moments-panel .moments-stage{height:calc(100dvh - 44px - env(safe-area-inset-bottom))}
  #community-moments-panel .moments-stage.moments-info-open .moments-context{margin:0;max-height:none}
 }
@@ -425,16 +425,16 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 
 
 /* #1441: 트리·순간 보기 전환은 두 보기에서 같은 행·같은 크기로 고정한다. */
-/* #1766: 트리·순간 두 보기의 윗줄 높이를 44px로 같게 맞춘다(이전 48은 구 높이). */
+/* #1766: 트리·순간 두 보기의 윗줄 높이를 48px로 같게 맞춘다. */
 #community-panel .community-top-row,
 #community-panel .community-top-row.is-moments,
 #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row{
- width:100%;max-width:1500px;min-width:0;margin:0 auto 8px;padding:0;justify-content:flex-start;
+ width:100%;max-width:1500px;min-width:0;margin:0 auto 12px;padding:0;justify-content:flex-start;
 }
 #community-panel .community-top-row .community-tabs,
 #community-panel .community-top-row.is-moments .community-tabs,
 #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .community-tabs{
- flex:0 0 auto;width:auto;height:44px;margin:0;position:static;
+ flex:0 0 auto;width:auto;height:48px;margin:0;position:static;
 }
 #community-panel .community-top-row.is-moments{pointer-events:auto}
 #community-panel .community-top-row.is-moments .moments-toolbar{margin-left:0}
@@ -536,10 +536,10 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-panel[data-lt-panel=full]:has(#community-tab-moments[aria-selected="true"]){inset:0;width:100vw;max-width:none;height:100dvh;max-height:100dvh;padding:env(safe-area-inset-top) 8px env(safe-area-inset-bottom);overflow:hidden}
  body:has(#community-panel[open] #community-tab-moments[aria-selected="true"]) .app-header{visibility:hidden;pointer-events:none}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top{display:none}
- /* #1766: 낮은 가로에서도 순간 줄 높이를 트리 줄과 같은 44px로 맞춘다. */
- #community-panel .community-top-row.is-moments{height:44px;margin:0 auto;padding:0}
- #community-moments-panel .moments-stage{height:calc(100dvh - 56px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:0;grid-template-columns:minmax(140px,250px) minmax(0,1fr) 144px;grid-template-rows:minmax(0,1fr)}
- #community-moments-panel .moments-card{width:min(100%,calc((100dvh - 56px - env(safe-area-inset-top) - env(safe-area-inset-bottom))*9/16));min-width:0;min-height:0}
+ /* #1766: 낮은 가로에서도 순간 줄 높이를 트리 줄과 같은 48px로 맞춘다. */
+ #community-panel .community-top-row.is-moments{height:48px;margin:0 auto;padding:0}
+ #community-moments-panel .moments-stage{height:calc(100dvh - 60px - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:0;grid-template-columns:minmax(140px,250px) minmax(0,1fr) 144px;grid-template-rows:minmax(0,1fr)}
+ #community-moments-panel .moments-card{width:min(100%,calc((100dvh - 60px - env(safe-area-inset-top) - env(safe-area-inset-bottom))*9/16));min-width:0;min-height:0}
  #community-moments-panel .moments-context{min-height:0;max-height:100%;box-sizing:border-box}
  #community-moments-panel .moments-rail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:center;justify-items:center;min-height:0;max-height:100%;overflow-y:auto;justify-content:stretch}
  #community-moments-panel .moments-rail-button{flex:none;min-height:44px;padding:3px}

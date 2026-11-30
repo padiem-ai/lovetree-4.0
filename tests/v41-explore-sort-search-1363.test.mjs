@@ -49,11 +49,11 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
       owner:[...document.querySelectorAll('.community-card-owner')].map(e=>e.textContent),label:document.querySelector('#community-query').getAttribute('aria-label')};
     });
     assert.equal(initial.overflow,0,width+'/'+theme+' 가로 넘침 0');
-    // #1766: 작은 쪽을 44px 아래로 줄이지 않고 한 줄의 높이를 44px로 맞춘다(이전 기대 48은 구 높이).
-    assert.equal(initial.row.h,44,width+'/'+theme+' 윗줄 높이 44');
-    assert.equal(initial.tab.h,44,width+'/'+theme+' 트리 단추 높이 44');
-    assert.equal(initial.input.h,44,width+'/'+theme+' 찾기 칸 높이 44');
-    assert.equal(initial.sort.h,44,width+'/'+theme+' 최신순 높이 44');
+    // #1766: 작은 쪽을 올려 한 줄 높이를 48px로 맞춘다(기존 기준을 낮추지 않는다).
+    assert.equal(initial.row.h,48,width+'/'+theme+' 윗줄 높이 48');
+    assert.equal(initial.tab.h,48,width+'/'+theme+' 트리 단추 높이 48');
+    assert.equal(initial.input.h,48,width+'/'+theme+' 찾기 칸 높이 48');
+    assert.equal(initial.sort.h,48,width+'/'+theme+' 최신순 높이 48');
     assert.equal(initial.input.y,initial.sort.y,width+'/'+theme+' 검색·정렬 같은 줄');
     assert.ok(initial.input.h>=44&&initial.sort.w>=44&&initial.sort.h>=44,width+'/'+theme+' 클릭 영역 44 이상');
     assert.equal(initial.policy,false,width+'/'+theme+' 목록 아래 어려운 문장 없음');
