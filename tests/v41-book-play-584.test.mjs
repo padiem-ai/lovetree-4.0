@@ -433,8 +433,9 @@ test('584 실행: 머리줄 — 1장|2장 한 묶음, 돋보기 아이콘, 말�
       assert.equal(head.cells[1].aria, '2장 — 펼친 책처럼 두 쪽 보기');
       assert.match(head.toggleStyle.border, /^[01]px\/9999px$|^[01]px\/999px/, '묶음은 알약 테두리 한 줄');
       assert.ok(head.lens.svg, '돋보기는 SVG 아이콘');
-      assert.equal(head.lens.text, '', '아이콘뿐이다(글자 없음)');
-      assert.equal(head.lens.aria, '돋보기', '돋보기 단추의 접근성 이름은 돋보기다(켜짐·꺼짐은 aria-pressed)');
+      // #1760: 확대 기능을 검색으로 오해하지 않도록 글자와 읽기 이름을 같은 말로 맞췄다.
+      assert.equal(head.lens.text, '확대', '확대 단추에 기능 글자가 있다');
+      assert.equal(head.lens.aria, '확대 — 마우스 근처를 크게 보기', '확대 단추의 접근성 이름도 같은 말이다(켜짐·꺼짐은 aria-pressed)');
       assert.equal(head.overview.text, '이어진 순간');
       assert.equal(head.overview.tip, '처음 순간부터 지금까지 이어진 순간을 한눈에');
       assert.equal(head.archive.removed, true, '중복된 목차 단추는 머리줄에 없어야 한다');
@@ -443,7 +444,8 @@ test('584 실행: 머리줄 — 1장|2장 한 묶음, 돋보기 아이콘, 말�
       await frame.focus('#lensBtn');
       await frame.waitForSelector('#lt-tip-bubble:not([hidden])', { timeout: 5000 });
       const tip = await frame.evaluate(() => { const bubble = document.getElementById('lt-tip-bubble'); const style = getComputedStyle(bubble); return { text: bubble.textContent, title: document.getElementById('lensBtn').getAttribute('title'), position: style.position, fontSize: style.fontSize }; });
-      assert.match(tip.text, /돋보기 — 마우스 근처를 크게 보기 · 꺼짐/, '초점에 말풍선이 뜬다');
+      // #1760: 말풍선도 단추 글자·읽기 이름과 같은 '확대'로 맞췄다.
+      assert.match(tip.text, /확대 — 마우스 근처를 크게 보기 · 꺼짐/, '초점에 말풍선이 뜬다');
       assert.equal(tip.title, null, '브라우저 기본 title은 쓰지 않는다');
       assert.equal(tip.position, 'fixed', '공통 말풍선은 화면 기준으로 뜬다');
       assert.equal(tip.fontSize, '13px', '말풍선 글자는 13px 이상이다');
@@ -1139,8 +1141,7 @@ test('#1288 그림만 있는 단추는 접근 이름이 있다(예외는 이유�
   }
   assert.deepEqual(iconOnly, [], `글자·접근 이름 없는 단추 0: ${iconOnly.join(' | ')}`);
   for (const [id, reason] of Object.entries(ALLOW)) assert.ok(reason.length > 0, `${id}: 예외 이유가 있다`);
-  // 그림 단추가 동적으로 생기는 곳도 접근 이름을 붙인다.
-  assert.match(read('public/v41/views/book/book-extra.js'), /aria-label','돋보기'/, '돋보기 접근 이름');
+  // #1760: 확대 단추는 이제 글자가 있어 그림-only 목록에서 빠졌다. 소스 글자 단정은 동작 시험으로 옮겼다(책 초점 시험의 확대 글자·이름 검사).
   assert.match(read('public/v41/views/track56-network.html'), /aria-label="전체 맞춤"[^>]*>⤢/, '전체 맞춤 접근 이름');
   assert.match(read('public/v41/views/track56-network.html'), /aria-label="더 보기"[^>]*>⋯/, '더 보기 접근 이름');
 });

@@ -66,6 +66,9 @@ body{background:var(--lt-stage);color:var(--lt-pearl);font-family:var(--lt-ui);o
 /* 썸네일이 없는 순간 = 글 카드(종이) */
 .ts-card.is-note{background:var(--ts-note-bg);color:var(--ts-note-ink)}
 .ts-card.is-note .ts-cap{padding:0 10px}
+/* #1762: 썸네일이 없는 순간은 종류 아이콘과 제목으로 알아본다. */
+.ts-kind{display:block;flex:0 0 14px;width:14px;height:14px;margin-bottom:2px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;opacity:.7}
+.ts-kind path{fill:none;stroke:currentColor}
 .ts-card.is-note .ts-title{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .ts-card.is-note .ts-meta{color:color-mix(in srgb,var(--ts-note-ink) 72%,transparent)}
 /* #777 확정 시안: 사진 면적을 넓히고 제목만 한 줄로 작게 남긴다. */

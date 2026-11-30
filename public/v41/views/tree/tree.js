@@ -83,6 +83,15 @@ const dateText = (m) => displayFor(m).date;
 const readTitleSetting=()=>{try{return readTitleDisplay(parent.LT41?.prefs?parent.LT41:{titleDisplay:localStorage.getItem('lt41.titleDisplay')})}catch{return 'both'}};
 let titleDisplay=readTitleSetting();
 const titleMain=(m)=>displayFor(m).title||m.memo||'제목 없음';
+// #1762: 화면엔 짧은 보이는 제목을 두고, 읽어 주는 이름에는 저장된 전체 제목을 쓴다.
+const fullTitle=(m)=>String(m?.mediaMetadata?.title||m?.title||m?.memo||'').trim()||titleMain(m);
+function kindIcon(kind){
+ const paths={video:'M8 5 L19 12 L8 19 Z',link:'M9 15 L15 9 M8 11 L6 13 A3 3 0 0 0 11 18 L13 16 M13 8 L15 6 A3 3 0 0 1 20 11 L18 13',note:'M5 7 H19 M5 12 H19 M5 17 H14',photo:'M4 6 H20 V18 H4 Z M7 14 L11 10 L14 13 L17 9'};
+ const icon=document.createElementNS(SVG,'svg');
+ icon.setAttribute('class','ts-kind');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');
+ const p=document.createElementNS(SVG,'path');p.setAttribute('d',paths[kind]||paths.photo);
+ icon.append(p);return icon;
+}
 
 function sizeOf(item) {
   const s = state.sizes;
@@ -119,7 +128,7 @@ function drawCards(layout) {
         const thumb = el('span', 'ts-thumb');
         const img = el('img');
         img.alt = ''; img.decoding = 'async'; img.draggable = false; let index=0;
-        const advance=(error)=>{const step=nextThumbnailStep(m.thumbs,index,{error,naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight});if(step.status==='retry'){index=step.index;img.src=step.src;}else if(step.status==='fallback'){thumb.remove();node.classList.add('is-note');}};
+        const advance=(error)=>{const step=nextThumbnailStep(m.thumbs,index,{error,naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight});if(step.status==='retry'){index=step.index;img.src=step.src;}else if(step.status==='fallback'){thumb.remove();node.classList.add('is-note');cap.append(kindIcon(m.kind));}};
         img.addEventListener('error',()=>advance(true));img.addEventListener('load',()=>advance(false));img.src=m.thumb;
         thumb.append(img);
         if (c.root) thumb.append(el('span', 'ts-first', '첫 순간'));
@@ -130,10 +139,12 @@ function drawCards(layout) {
       const meta = el('span', 'ts-meta');
       // 카드 폭에 늘 들어가도록 감정은 색 점으로만, 낱말은 고른 순간 안내와 풍선말·읽어 주는 이름에 둔다.
       meta.append(el('i', 'ts-emo'), document.createTextNode(dateText(m)));
-      node.title = `${dateText(m)} · ${m.emotion} · ${titleMain(m)}`;
+      if(!m.thumb)cap.append(kindIcon(m.kind));
+      node.title = `${dateText(m)} · ${m.emotion} · ${fullTitle(m)}`;
       cap.append(meta, el('span', 'ts-title', titleMain(m)));
       node.append(cap);
-      node.setAttribute('aria-label', `${c.root ? '첫 순간' : '뿌리에서 ' + (c.depth + 1) + '번째'} · ${dateText(m)} · ${m.emotion} · ${titleMain(m)}`);
+      // #1762: 보이는 제목이 잘려도 화면 읽기 이름은 전체 제목을 말한다.
+      node.setAttribute('aria-label', `${c.root ? '첫 순간' : '뿌리에서 ' + (c.depth + 1) + '번째'} · ${dateText(m)} · ${m.emotion} · ${fullTitle(m)}`);
     } else if (c.kind === 'bundle') {
       node = el('button', 'ts-chip', `+${c.count}개`);
       node.setAttribute('aria-label', `접힌 갈림 ${c.count}개 펼치기 (순간 ${c.size}개)`);

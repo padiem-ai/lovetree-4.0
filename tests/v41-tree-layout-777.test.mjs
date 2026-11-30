@@ -928,3 +928,41 @@ test('#1368 트리 상세 판 글자 대비와 무대 흐림 — 390·1440 밤·
     });
   }
 });
+
+test('#1762 썸네일 없는 순간 칸은 종류 아이콘과 제목, 읽기 이름에는 전체 제목', { skip: skip || !REQUIRE ? skip || ' LT_TREE_777_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const server = await serve({}, { port: 0 });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const full = '아주 긴 전체 제목이 읽기 이름에 들어간다';
+  try {
+    for (const width of [390, 844, 1440]) {
+      const height = width === 390 ? 844 : width === 844 ? 390 : 900;
+      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      await context.addInitScript(() => { try { localStorage.setItem('lt41.tips.firstTree', '1'); } catch {} });
+      const moments = Array.from({ length: 4 }, (_, i) => ({
+        id: 'm' + (i + 1), parentId: i ? 'm' + i : null, relation: i ? '이어짐' : '',
+        title: '순간 ' + (i + 1), date: '2026-01-0' + (i + 1), emotion: '설렘', note: '기록 ' + (i + 1),
+        type: i === 0 ? 'video' : 'memo', url: i === 0 ? 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' : '', keywords: [], links: [], createdAt: '2026-01-0' + (i + 1) + 'T00:00:00.000Z',
+        ...(i === 1 ? { mediaMetadata: { title: full } } : {})
+      }));
+      const workspace = { revision: 1, subject: 'trial', writeSubjectBound: true, state: { version: 1, prefs: {}, trees: [{ id: 't6', subject: '시험', title: '사슬 4', coverMomentId: '', inbox: false, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-04T00:00:00.000Z', moments }] } };
+      await context.route('**/api/workspace*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }));
+      await context.route('**/api/account', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"subject":"trial"}' }));
+      const page = await context.newPage();
+      await page.goto(base + '/v41/?account=1', { waitUntil: 'load' });
+      await page.waitForFunction(() => window.LT41?.tree?.id === 't6', null, { timeout: 20000 });
+      await page.evaluate(() => document.querySelector('[data-view="track61-tree.html"]')?.click());
+      await page.waitForFunction(() => document.querySelector('#view')?.contentDocument?.querySelectorAll('#cards [data-kind="moment"]').length >= 4, null, { timeout: 20000 });
+      const cards = await page.evaluate(() => [...document.querySelector('#view').contentDocument.querySelectorAll('#cards [data-kind="moment"]')].map(el => ({
+        id: el.dataset.id, thumb: !!el.querySelector('.ts-thumb img'), icon: !!el.querySelector('.ts-kind'), aria: el.getAttribute('aria-label') || ''
+      })));
+      assert.ok(cards.find(c => c.id === 'm1')?.thumb, `${width}: 첫 순간은 썸네일 유지`);
+      const notes = cards.filter(c => !c.thumb);
+      assert.ok(notes.length >= 2 && notes.every(c => c.icon), `${width}: 썸네일 없는 순간에 종류 아이콘 ${JSON.stringify(cards)}`);
+      assert.ok(notes.find(c => c.id === 'm2')?.aria.includes(full), `${width}: 읽기 이름에 전체 제목 ${JSON.stringify(cards)}`);
+      await context.close();
+    }
+  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});

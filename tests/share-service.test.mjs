@@ -22,11 +22,11 @@ const first=createTree({subject:'윤슬',title:'첫 장면',note:'비밀 마음'
 const second=createTree({subject:'다른 대상',title:'다른 트리',note:'절대 공개하지 않음',emotion:'위로',date:'2026-11-01',url:'https://example.com/public'},CLOCK);
 const state={version:1,trees:[first,second]};
 
-async function setup(documentState=state,admin=null,{visibilityRepo=null,discoverRepo=null,communityRepo=null,rateLimiter=null,now=()=>Date.now()}={}){
+async function setup(documentState=state,admin=null,{visibilityRepo=null,discoverRepo=null,communityRepo=null,rateLimiter=null,now=()=>Date.now(),handleRepo=null}={}){
  const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
  await workspace.write(principal('alice'),{state:documentState,expectedRevision:0,clientKey:'seed',});
  const shareRepo=createMemoryShareRepo();let n=0;
- const service=createShareService({shareRepo,workspaceRepo,visibilityRepo,discoverRepo,communityRepo,productId:PRODUCT,admin,makeId:()=>String(++n).padStart(24,'s'),rateLimiter,now});
+ const service=createShareService({shareRepo,workspaceRepo,visibilityRepo,discoverRepo,communityRepo,productId:PRODUCT,admin,makeId:()=>String(++n).padStart(24,'s'),rateLimiter,now,handleRepo});
  const authenticate=async request=>principal(request.headers?.account||'alice');
  return {workspace,workspaceRepo,shareRepo,visibilityRepo,discoverRepo,communityRepo,service,handle:createShareHandler({authenticate,service,productId:PRODUCT})};
 }
@@ -61,6 +61,23 @@ test('preview is non-mutating and explicit create exposes one projected tree onl
  assert.equal(publicRead.body.tree.moments[0].url,'');
  assert.equal(JSON.stringify(publicRead.body).includes('/api/media/'),false,'공유 응답에 올린 사진 주소가 없다');
  assert.equal(JSON.stringify(publicRead.body).includes(second.title),false);assert.equal('state' in publicRead.body,false);assert.equal(JSON.stringify(publicRead.body).includes('alice'),false);
+});
+
+// 2026-11-30: 공개 공유 상세(읽기·방문)는 주인 공개 아이디 하나만 내보낸다.
+test('공개 공유 상세는 owner.handle만 담고 이메일·내부 id를 내보내지 않는다',async()=>{
+ const handleRepo={get:async({subjectId})=>subjectId==='alice'?{handle:'gardener-4821'}:null};
+ const {handle}=await setup(state,null,{handleRepo});
+ const input={treeId:first.id,entryMomentId:first.moments[0].id,view:'book'};
+ const preview=await request(handle,'POST','/api/shares/preview',input,'alice');
+ const made=await request(handle,'POST','/api/shares',{...input,previewToken:preview.body.preview.previewToken},'alice');
+ const read=await request(handle,'GET','/api/public/shares/'+made.body.share.id);
+ assert.equal(read.status,200);
+ assert.deepEqual(read.body.share.owner,{handle:'gardener-4821'});
+ assert.deepEqual(Object.keys(read.body.share.owner),['handle']);
+ const visit=await request(handle,'GET','/api/public/visits/'+made.body.share.id);
+ assert.deepEqual(visit.body.visit.owner,{handle:'gardener-4821'});
+ const body=JSON.stringify({read:read.body,visit:visit.body});
+ for(const secret of ['alice','@','example.test'])assert.equal(body.includes(secret),false,secret);
 });
 
 test('공유 미리보기·만들기 횟수 제한은 행을 늘리지 않고 창이 지나면 다시 허용한다',async()=>{

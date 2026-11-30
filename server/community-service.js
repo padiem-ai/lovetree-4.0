@@ -28,8 +28,9 @@ const TAG_MOMENT_LIMIT=30;
 const MOMENT_FEED_LIMIT=30;
 const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
 // 세로 순간 한 줄 모양 — 공개 목록(moments)과 내 순간(myMoments)이 같은 모양을 쓴다.
-function feedMomentItem(moment,tree,shareId,aiTester,videoId){
+function feedMomentItem(moment,tree,shareId,aiTester,videoId,owner=null){
  return {
+  ...(owner?{owner}:{}),
   id:moment.id,
   videoId,
   shareId,
@@ -68,7 +69,7 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // canModerate: 작성자가 아닌데도 지울 수 있는 사람(그 트리의 주인·운영자). canEdit는 작성자만이다.
 function publicComment(row,viewer,canModerate=false){const mine=!!viewer&&row.subjectId===viewer;const edited=!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,body:row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:mine||canModerate,canEdit:mine,authorLabel:mine?'나':'기록한 사람'};}
 
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -88,6 +89,19 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   return pending;
  }
  const ownerIds=shares=>[...new Set(shares.map(share=>share.subjectId))];
+ // 2026-11-30: 공개 응답의 주인 표시는 공개 아이디(handle) 하나뿐이다. 요청 안에서 주인별로 한 번만 읽는다.
+ async function primeHandles(subjectIds,cache){
+  if(!handleRepo||typeof handleRepo.handlesFor!=='function')return;
+  const ids=[...new Set((subjectIds||[]).filter(id=>typeof id==='string'&&id&&!cache.has(id)))];
+  if(!ids.length)return;
+  let found;
+  try{found=await handleRepo.handlesFor({productId,subjectIds:ids});}catch{return;}
+  for(const id of ids)cache.set(id,found instanceof Map?(found.get(id)?.handle||''):'');
+ }
+ const ownerOf=(subjectId,cache)=>{
+  const handle=cache?.get(subjectId)||'';
+  return handle?{handle}:null;
+ };
  // 공개 후보의 계정 자료는 요청 안에서만 일괄 읽는다. 다음 요청은 최신 공개 판정을 사용한다.
  async function primeRoles(shares,cache){
   if(typeof admin?.rolesFor!=='function')return;
@@ -150,7 +164,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    : await activeShare(comment.shareId,viewer,'comment_blocked');
   return {comment,share};
  }
- async function card(share,viewerSubjectId,statsOverride=null,lastActivityAt=null,aiTesterLookup=null,docScanCache=null){
+ async function card(share,viewerSubjectId,statsOverride=null,lastActivityAt=null,aiTesterLookup=null,docScanCache=null,handleCache=null){
   // #1067: 주인별 문서 읽기·검증은 한 요청 안에서 한 번만. 캐시는 discover 안에서 만들어 요청을 넘지 않는다.
   // 카드가 동시에 만들어지므로 결과가 아니라 그 약속을 먼저 저장해 같은 주인이 한 번만 읽게 한다.
   let pending;
@@ -197,6 +211,8 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   // #611 3번: AI 명예회원 기록은 남에게 보이는 카드에 'AI 명예회원' 배지 한 비트만 내린다
   // (계정·이메일·subject는 공개 응답에 넣지 않는다).
   if(aiTesterLookup&&await aiTesterLookup(share.subjectId))card.aiTester=true;
+  // 공개 아이디가 없는 계정은 owner를 넣지 않는다 — 화면이 '이름 없는 정원사'로 읽는다.
+  const owner=ownerOf(share.subjectId,handleCache);if(owner)card.owner=owner;
   // #627: 둘러보기 검색에 이 트리 순간들의 제목(사용자 제목 + 영상 제목)도 넣는다. 트리 이름이 자동 이름
   // ('모아둔 순간')이어도 영상 제목에 있는 그룹 이름으로 찾을 수 있게 하려는 것이다. 순간은 카드를 만들 때
   // 이미 읽은 공개 사본(projectSharedTree)에서 가져오므로 쿼리는 늘지 않는다. 응답에 내보내지 않도록
@@ -287,6 +303,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    // #678 후속: 역할을 한 번만 물어 두고(주인당 한 번) 그 값으로 배지와 시험 계정 거름을 함께 판정한다.
    const roleCache=new Map();
    const docScanCache=new Map();
+   const handleCache=new Map();
    const roleOf=admin?async subjectId=>listedRole(subjectId,roleCache):null;
    const aiTesterLookup=roleOf?async subjectId=>isAiTesterRole(await roleOf(subjectId)):null;
    // #1273 5번: 집계(discoverTotals)와 같은 주인 거름을 쓴다(#1071 시험 계정·역할 모름 포함).
@@ -302,18 +319,20 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
     const {since,until}=votingWeek();
     const summaries=await communityRepo.listDiscoverableSummaries({productId,viewerSubjectId,limit:240,sort:sortKey,weekSince:since,weekUntil:until});
     const allowed=await prepareCandidates(summaries.map(summary=>summary.share));
+    await primeHandles(summaries.map(summary=>summary.share.subjectId),handleCache);
     entries=await Promise.all(summaries.map(async (summary,i)=>{
      // 시험 계정·역할 모름 트리는 둘러보기 목록·검색에서 뺀다(#678 후속·#1071 — 공유 링크 직접 열기는 그대로).
      if(!allowed[i])return null;
-     const item=await card(summary.share,viewerSubjectId,summary.stats,summary.lastActivityAt,aiTesterLookup,docScanCache);
+     const item=await card(summary.share,viewerSubjectId,summary.stats,summary.lastActivityAt,aiTesterLookup,docScanCache,handleCache);
      return item;
     }));
    }else{
     const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId,limit:240});
     const allowed=await prepareCandidates(shares);
+    await primeHandles(shares.map(share=>share.subjectId),handleCache);
     entries=await Promise.all(shares.map(async (share,i)=>{
      if(!allowed[i])return null;
-     return card(share,viewerSubjectId,null,null,aiTesterLookup,docScanCache);
+     return card(share,viewerSubjectId,null,null,aiTesterLookup,docScanCache,handleCache);
     }));
    }
    const baseCards=[];
@@ -398,9 +417,10 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    const tagValue=parsedTag?.kindId!==null&&parsedTag?.kindId!==undefined?tagKey(parsedTag.value):null;
    const matchesTag=moment=>!tagValue||(Array.isArray(moment.keywords)&&moment.keywords.some(raw=>{const p=parseTag(raw);return !!p&&p.kindId===parsedTag.kindId&&tagKey(p.value)===tagValue;}));
    const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400,treeShareId:shareId});
-   const docs=new Map(),roles=new Map(),found=[],groupCounts=new Map();
+   const docs=new Map(),roles=new Map(),found=[],groupCounts=new Map(),handleCache=new Map();
    await primeDocuments(shares,docs);
    await primeRoles(shares,roles);
+   await primeHandles(shares.map(share=>share.subjectId),handleCache);
    for(const share of shares){
     let stored=docs.get(share.subjectId);
     if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
@@ -419,7 +439,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
      seen.add(id);seen.add(moment.id);
      countArtistTags(moment.keywords,groupCounts);
      if(!matchesTag(moment))continue;
-     found.push(feedMomentItem(moment,tree,share.shareId,aiTester,videoId));
+     found.push(feedMomentItem(moment,tree,share.shareId,aiTester,videoId,ownerOf(share.subjectId,handleCache)));
     }
    }
    // Fisher-Yates — 무작위 순서지만 같은 배열 안에서 중복은 없다. random 은 시험에서 고정할 수 있다.

@@ -32,7 +32,7 @@ const t=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt
 let lensPref=readLens(window.localStorage);
 try{lensOn=lensPref}catch{}
 /* 이슈 584: 돋보기는 아이콘 단추 — 글자 대신 SVG를 쓰고, 상태는 aria-pressed·말풍선으로 알린다. */
-function paintLensButton(){const b=$b('#lensBtn');if(!b)return;b.classList.toggle('active',lensPref);b.setAttribute('aria-pressed',String(lensPref));const tip='돋보기 — 마우스 근처를 크게 보기 · '+(lensPref?'켜짐':'꺼짐');b.setAttribute('data-lt-tip',tip);b.setAttribute('aria-label','돋보기')}
+function paintLensButton(){const b=$b('#lensBtn');if(!b)return;b.classList.toggle('active',lensPref);b.setAttribute('aria-pressed',String(lensPref));const tip='확대 — 마우스 근처를 크게 보기 · '+(lensPref?'켜짐':'꺼짐');b.setAttribute('data-lt-tip',tip);b.setAttribute('aria-label','확대 — 마우스 근처를 크게 보기')}
 /* 이슈 584: 머리줄 단추 설명 — 브라우저 기본 title 대신 러브트리 모양 작은 말풍선.
    마우스를 올리거나 키보드 초점에 뜨고, 휴대폰(마우스 없는 기기)은 0.5초 길게 누르면 뜬다.
    설명 문구는 단추의 aria-label 과 같아서 낭독기와 눈이 같은 말을 듣는다. */
@@ -646,7 +646,7 @@ addEventListener('message',e=>{if(e.data?.type!==MSG.titleDisplay||!isShellMessa
 // #368 2차: 설정의 페이지 넘김(종이처럼/부드럽게)이 바뀌면 다음 넘김부터 적용한다. book.js가 노출한
 // setPageTurnMode로만 값을 바꾼다(모르는 값은 book.js 쪽 기본 규칙으로 돌아간다).
 addEventListener('message',e=>{if(e.data?.type!==MSG.pageTurn||!isShellMessage(e))return;if(typeof window.setPageTurnMode==='function')window.setPageTurnMode(e.data.value);});
-addEventListener('message',e=>{if(e.data?.type!==MSG.dateStyle||!isShellMessage(e))return;try{document.documentElement.setAttribute('data-lt-date-style',e.data.value==='dash'||e.data.value==='long'?e.data.value:'dot')}catch{}try{renderSpread(current,LTDEMO.get(),false)}catch{}if($b('#detail')?.classList.contains('open')&&selectedMomentId)showDetail(selectedMomentId);});
+addEventListener('message',e=>{if(e.data?.type!==MSG.dateStyle||!isShellMessage(e))return;try{document.documentElement.setAttribute('data-lt-date-style',e.data.value==='dash'||e.data.value==='long'?e.data.value:'dot')}catch{}const keepY=window.scrollY;try{renderSpread(current,LTDEMO.get(),false)}catch{}try{window.scrollTo({top:keepY,behavior:'auto'})}catch{}if($b('#detail')?.classList.contains('open')&&selectedMomentId)showDetail(selectedMomentId);});
 // book-extra는 book.js 뒤에 불러오므로, 첫 렌더 제목을 한 벌 규칙으로 다시 그린다.
 // #379 후속: 재그림은 현재 선택 순간(LTDEMO.get())을 유지해, 펼침면 오른쪽 페이지의 순간을 열면
 // 왼쪽 페이지 순간으로 선택이 돌아가는 문제를 막는다(renderSpread의 land가 기본 true여 focusId 없으면 left.id로 재선택).

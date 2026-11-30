@@ -190,6 +190,9 @@ html[data-lt-theme=garden] .boardModeSwitch .boardResetOrderBtn{color:var(--lt-m
   /* 두 줄 머리줄의 아래끝은 ＋ 순간 추가가 둘째 줄로 내려오면 100px를 넘는다(로그인 화면 107px 실측) —
      고정 100px 대신 board-extras가 재는 머리줄 아래끝(--lt-board-frame-top)을 쓴다. */
   .boardFrame{inset:var(--lt-board-frame-top,100px) 0 0}
+  /* #1780: 휴대폰 공개 보드에서 아래 74px을 또 비워 카드가 잘리고 빈 띠가 생긴다.
+     셸의 아래 안전 여백(54px)이 이미 링크 줄과 떼어 주므로 여기서는 frac을 더 두지 않는다. */
+  html[data-v41-screen=board] .boardFrame{bottom:0}
   /* 도구 줄 바탕을 불투명하게 — 두 줄 머리줄에서 카드가 잠깐 밑으로 들어가도 꼬리표·제목이 비치지 않는다. */
   header{background:linear-gradient(180deg,var(--lt-stage),var(--lt-stage-2))}
   html[data-lt-theme=garden] header{background:var(--lt-paper)}

@@ -402,13 +402,22 @@ function closeArchive(){if(archiveByDisplay){
  try{localStorage.setItem('lt41.bookDisplay','book')}catch{}
  try{parent.postMessage({type:globalThis.LT41_MSG.prefs,patch:{bookDisplay:'book'}},location.origin)}catch{}
  }
-const panel=$('#archivePanel');if(panel.classList.contains('open'))closeBookHistory(panel.id);panel.classList.remove('open');panel.inert=true;archiveOpener?.focus()}function openArchive(){archiveOpener=document.activeElement;renderArchive();const panel=$('#archivePanel');if(!panel.classList.contains('open'))recordBookOpen(panel.id);panel.inert=false;panel.classList.add('open');$('#archiveClose').focus()}$('#book-display-inline')?.addEventListener('click',e=>{
+const panel=$('#archivePanel');if(panel.classList.contains('open'))closeBookHistory(panel.id);panel.classList.remove('open');panel.inert=true;
+const opener=archiveOpener;archiveOpener=null;
+if(opener?.isConnected)requestAnimationFrame(()=>opener.focus({preventScroll:true}))}function openArchive(){archiveOpener=document.activeElement;renderArchive();const panel=$('#archivePanel');if(!panel.classList.contains('open'))recordBookOpen(panel.id);
+// #1757: 이어진 순간 창과 같은 경로로 연 단추를 알려 주면 닫을 때 그 단추로 초점이 돌아온다.
+document.dispatchEvent(new CustomEvent('lt:view-overlay-opening',{detail:{overlay:panel,opener:archiveOpener}}));
+panel.inert=false;panel.classList.add('open');$('#archiveClose').focus()}$('#book-display-inline')?.addEventListener('click',e=>{
  const choice=e.target.closest('[data-book-display]')?.dataset.bookDisplay;
  if(!choice)return;
  paintInlineBookDisplay(choice);
  if(choice==='list'){archiveByDisplay=true;openArchive()}
  else if($('#archivePanel').classList.contains('open'))closeArchive();
-});$('#archiveClose').onclick=closeArchive;$('#archivePanel').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeArchive()}});$('#archivePanel').addEventListener('click',e=>{const b=e.target.closest('[data-jump]');if(!b)return;const target=+b.dataset.jump,focus=b.dataset.focus||(momentAtPos(target)?.id||'');bookHistoryTransferring=true;try{closeArchive();completeBookJump(focus,target)}finally{bookHistoryTransferring=false}goTo(target,focus)});$('#detailIndexBtn').onclick=()=>{bookHistoryTransferring=true;try{setBookOpen($('#detail'),false);history.replaceState({...history.state,ltBookOverlay:'archivePanel'},'',location.href);openArchive()}finally{bookHistoryTransferring=false}};
+});$('#archiveClose').onclick=closeArchive;
+// #1757: Esc는 초점이 판 밖에 있어도 닫힌다. 다른 창이 열려 있으면 그 창을 방해하지 않는다.
+document.addEventListener('keydown',e=>{if(e.key!=='Escape'||!$('#archivePanel').classList.contains('open'))return;e.preventDefault();e.stopPropagation();const opener=archiveOpener;closeArchive();if(opener?.isConnected)setTimeout(()=>opener.focus({preventScroll:true}),0)});
+document.addEventListener('click',e=>{const p=$('#archivePanel');if(!p.classList.contains('open')||p.contains(e.target)||e.target.closest('#bookDisplayList'))return;closeArchive()});
+$('#archivePanel').addEventListener('click',e=>{const b=e.target.closest('[data-jump]');if(!b){if(e.target===$('#archivePanel'))closeArchive();return;}const target=+b.dataset.jump,focus=b.dataset.focus||(momentAtPos(target)?.id||'');bookHistoryTransferring=true;try{closeArchive();completeBookJump(focus,target)}finally{bookHistoryTransferring=false}goTo(target,focus)});$('#detailIndexBtn').onclick=()=>{bookHistoryTransferring=true;try{setBookOpen($('#detail'),false);history.replaceState({...history.state,ltBookOverlay:'archivePanel'},'',location.href);openArchive()}finally{bookHistoryTransferring=false}};
 /* Branch chooser */
 /* 갈림길 고르는 창 — 맨 위 창 하나만 닫고, 초점은 연 책갈피로 돌려 준다. */
 let branchOpener=null,branchTargets=[],branchCurrentId='',branchExpanded=false,branchQuery='';

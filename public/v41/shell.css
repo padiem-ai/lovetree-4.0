@@ -727,7 +727,8 @@ nav .tree-frame{scroll-snap-align:center}
    화면 iframe(#stage>#view z2) 위 층(z-index:24)이라 누름도 링크 자신이 받지만, 글자가 옅은 회색
    75% 라 카드가 지나가면 묻혀 보였다 — 75% 를 거두고 각 테마의 진한 글자색 + 무대색 후광으로
    글자만 또렷하게 살린다(배경은 없다). */
-.home-links{position:fixed;left:14px;bottom:max(10px,env(safe-area-inset-bottom));z-index:24;display:flex;gap:2px;align-items:center;pointer-events:none}
+/* #1761: 네 링크의 간격을 한 값(10px)으로 맞추고 왼쪽 여백을 위쪽 내용(16px)과 맞춘다. */
+.home-links{position:fixed;left:16px;bottom:max(10px,env(safe-area-inset-bottom));z-index:24;display:flex;gap:10px;align-items:center;pointer-events:none}
 .home-links>.feedback-link{pointer-events:auto;touch-action:none}
 .home-links .feedback-link{opacity:1;color:var(--lt-pearl);text-shadow:0 1px 1px var(--lt-stage),0 -1px 1px var(--lt-stage),1px 0 1px var(--lt-stage),-1px 0 1px var(--lt-stage),0 0 4px var(--lt-stage),0 0 8px var(--lt-stage),0 0 14px var(--lt-stage),0 0 20px var(--lt-stage)}
 /* 개인정보 처리방침·이용약관 링크(2026-11-16): 같은 줄의 작은 링크와 같은 글자·색. 줄이 좁으면
@@ -747,17 +748,14 @@ html[data-lt-theme=garden] .home-links .feedback-link:hover{color:var(--lt-ink)}
 @media(min-width:521px){
  .home-links{height:44px}
  .home-links>.feedback-link{flex:0 0 auto;height:44px;min-height:44px;white-space:nowrap;box-sizing:border-box}
- .home-links>.feedback-link:nth-child(1){width:80px}
- .home-links>.feedback-link:nth-child(2){width:132px}
- .home-links>.feedback-link:nth-child(3){width:172px}
- .home-links>.feedback-link:nth-child(4){width:114px}
+ /* #1761: 칸마다 폭을 다르게 고정하면 글자 사이가 벌어진다 — 내용 폭에 맞기고 gap만 맞춘다. */
 }
 /* #1026: font swap에도 네 하단 링크가 2×2 고정 칸을 떠나지 않도록 배치한다. */
 @media(min-width:521px) and (max-width:650px), (min-width:521px) and (max-width:900px) and (max-height:520px){
  body.home-screen .home-links>.feedback-link:nth-child(n){width:auto;min-width:44px}
 }
 @media(max-width:520px){
- body.home-screen .home-links{flex-wrap:nowrap;align-self:flex-start;width:min(296px,calc(100vw - 94px));max-width:none;height:44px;margin-left:12px;align-content:center;column-gap:0;row-gap:0}
+ body.home-screen .home-links{flex-wrap:nowrap;align-self:flex-start;width:min(296px,calc(100vw - 94px));max-width:none;height:44px;margin-left:0;align-content:center;column-gap:10px;row-gap:0}
  body.home-screen .home-links a.feedback-link{display:inline-flex}
  body.home-screen .home-links .feedback-link{flex:0 0 auto;min-width:0;height:44px;min-height:44px;padding:2px 4px;font-size:13px;letter-spacing:0;white-space:nowrap;overflow:visible}
  /* 계정 글꼴 폭이 달라져도 오른쪽 단추가 수평으로 이동하지 않는다. */
@@ -1644,7 +1642,7 @@ html[data-lt-theme=garden] #cleanup-target-empty{border-color:var(--lt-line-pape
 
 /* #1571: 첫 화면 아래 조작줄은 궤도 위에 겹치지 않고 자체 공간을 쓴다. */
 body.home-screen .home-links{
- position:fixed;left:14px;bottom:max(10px,env(safe-area-inset-bottom));
+ position:fixed;left:16px;bottom:max(10px,env(safe-area-inset-bottom));
  z-index:24;gap:10px;margin:0;
 }
 body.home-screen .updates-card:not([hidden]){
@@ -1661,8 +1659,9 @@ body.home-screen .updates-card:not([hidden]){
  }
 }
 @media(max-width:520px){
- body.home-screen .home-links{gap:5px}
- body.home-screen .home-links .feedback-link{padding-inline:3px}
+ /* #1761: ＋ 단추와 겹치지 않게 좁은 화면의 간격·여백을 조금 줄이고, 누름 폭은 44px로 지킨다. */
+ body.home-screen .home-links{gap:8px}
+ body.home-screen .home-links .feedback-link{padding-inline:0;min-width:44px}
 }
 /* 전체 로고를 머리줄 안에 복원하고 양쪽 가장자리 여백을 16px로 맞춘다. */
 @media(max-width:390px){
