@@ -125,6 +125,16 @@ test('#1025 순간 보기 — iframe 2개 이하·10회 넘기기 같은 영상 
       const h = await boot(browser, { width, height, theme });
       try {
         const panel = h.page.locator('#community-moments-panel');
+        if (width === 390) {
+          const background = panel.locator('.lt-video-thumb-backdrop');
+          await background.waitFor({state:'visible'});
+          await panel.locator('.moments-frame:not(.moments-next)').waitFor({state:'attached'});
+          const layers = await background.evaluate(canvas => {
+            const player = canvas.parentElement.querySelector('.moments-frame:not(.moments-next)');
+            return {background:Number(getComputedStyle(canvas).zIndex),player:Number(getComputedStyle(player).zIndex)};
+          });
+          assert.ok(layers.background > layers.player, '시작 전 재생기의 빈 면을 썸네일 배경이 덮는다');
+        }
         if(width<=780 && await h.page.locator('.moments-toolbar .moments-info-button').isVisible())await h.page.locator('.moments-toolbar .moments-info-button').click();
         const seen = [];
         let maxFrames = 0;
