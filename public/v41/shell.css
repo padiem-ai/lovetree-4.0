@@ -1840,3 +1840,9 @@ html[data-lt-theme=garden] #mobile-more.has-updates-dot::after{background:var(--
     grid-column:1;
   }
 }
+
+/* #1782: 새 버전 안내의 작은 닫기·보기 단추와 모바일 로고의 누름 영역만 넓힌다. */
+#updates-card button{position:relative}
+#updates-card button::after{content:"";position:absolute;inset:-6px -4px;pointer-events:auto}
+.app-header .brand{position:relative}
+.app-header .brand::after{content:"";position:absolute;inset:0 -8px;pointer-events:auto}
