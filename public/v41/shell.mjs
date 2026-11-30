@@ -2,6 +2,7 @@
 import {createExampleLoader} from "./shell/example-loader.mjs";
 import {createLazyPanel} from "./shell/lazy-panel.mjs";
 import {createNoticeRuntime} from "./shell/notice-runtime.mjs";
+import {createLoginPromptRuntime} from "./shell/login-prompt-runtime.mjs";
 import {createViewPreferences} from "./shell/view-preferences.mjs";
 import {createNavigationMenu} from "./shell/navigation-menu.mjs";
 import {createSessionState} from "./shell/session-state.mjs";
@@ -21,6 +22,7 @@ const modules=[
   createExampleLoader(ctx),
   createLazyPanel(ctx),
   createNoticeRuntime(ctx),
+  createLoginPromptRuntime(ctx),
   createViewPreferences(ctx),
   createNavigationMenu(ctx),
   createSessionState(ctx),

@@ -175,6 +175,7 @@ const storageHandler = createApiHandler({
   admin,
   adminStats,
   account: accountService,
+  handleService,
   allowedOrigins: publicOrigins,
   proxyProofTrusted
 });

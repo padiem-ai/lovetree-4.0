@@ -31,6 +31,7 @@ export function createSettingsRuntime(ctx){
     paintSettingsProfile:{get:()=>paintSettingsProfile,set:value=>{paintSettingsProfile=value;}},
     paintSettingsShelfView:{get:()=>paintSettingsShelfView,set:value=>{paintSettingsShelfView=value;}},
     openAccountData:{get:()=>openAccountData,set:value=>{openAccountData=value;}},
+    openAccountSettings:{get:()=>openAccountSettings,set:value=>{openAccountSettings=value;}},
     paintQuickTargetControls:{get:()=>paintQuickTargetControls,set:value=>{paintQuickTargetControls=value;}},
     readAdvanced:{get:()=>readAdvanced,set:value=>{readAdvanced=value;}},
     currentDateStyle:{get:()=>currentDateStyle,set:value=>{currentDateStyle=value;}},

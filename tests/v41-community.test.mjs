@@ -131,6 +131,47 @@ test('#792 ⑤ 인기 무대 빈 안내는 한 곳에서 온다', () => {
   assert.equal(POPULAR_STAGE_EMPTY, '이번 주 인기 무대를 모으고 있어요');
 });
 
+test('#1781 로그아웃 쓰기는 요청 전에 막고 한 안내를 부른다', async () => {
+  const {LOGIN_PROMPT_TEXT} = await import('../public/v41/shell/login-prompt.mjs');
+  let fetches = 0, prompts = 0;
+  const api = createCommunityApi({
+    fetchImpl: async () => { fetches += 1; return {status: 200, ok: true, json: async () => ({ok: true})}; },
+    requireLogin: () => { prompts += 1; },
+    isMember: () => false
+  });
+  const shareId = 's'.repeat(24);
+  const writes = [
+    () => api.favorite(shareId, true),
+    () => api.react(shareId, true, 'heart'),
+    () => api.voteStage('stage-1', true),
+    () => api.comment(shareId, '안녕'),
+    () => api.momentReact(shareId, 'm-1', true),
+    () => api.momentComment(shareId, 'm-1', '안녕'),
+    () => api.editComment('c-1', '고침'),
+    () => api.report(shareId, '이유'),
+    () => api.block(shareId)
+  ];
+  for (const write of writes) {
+    const answer = await write();
+    assert.equal(answer.ok, false);
+    assert.equal(answer.code, 'login_required', '모든 쓰기 입구가 같은 코드를 돌려준다');
+    assert.equal(answer.message, LOGIN_PROMPT_TEXT, '모든 쓰기 입구가 같은 문구를 돌려준다');
+  }
+  assert.equal(fetches, 0, '쓰기 요청 0건');
+  assert.equal(prompts, writes.length, '쓰기마다 같은 안내를 한 번 부른다');
+  const read = await api.comments(shareId);
+  assert.equal(read.ok, true, '읽기는 그대로 보낸다');
+  assert.equal(fetches, 1);
+  let memberPrompts = 0;
+  const memberApi = createCommunityApi({
+    fetchImpl: async () => ({status: 200, ok: true, json: async () => ({ok: true})}),
+    requireLogin: () => { memberPrompts += 1; },
+    isMember: () => true
+  });
+  await memberApi.favorite(shareId, true);
+  assert.equal(memberPrompts, 0, '로그인 상태에서는 안내하지 않는다');
+});
+
 test('#1273 7번 둘러보기: AI 명예회원 배지를 사람 회원과 구분한다(기존 토큰)', () => {
   const panel = fs.readFileSync(new URL('../public/v41/community-panel.mjs', import.meta.url), 'utf8');
   const moments = fs.readFileSync(new URL('../public/v41/community-moments.mjs', import.meta.url), 'utf8');

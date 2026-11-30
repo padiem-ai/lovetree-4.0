@@ -4,6 +4,9 @@ import { createAccountRepo } from '../server/db/account-postgres.js';
 import { createAccountService } from '../server/account-service.js';
 import { createAccountEmailStore } from '../server/account-email-store.js';
 import { backfillHandles, createHandleService, randomHandle, validateHandle } from '../server/handles.js';
+import { createApiHandler } from '../server/http.js';
+import { createWorkspaceService } from '../server/workspace-service.js';
+import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
 import { createHandleRepo } from '../server/db/handles-postgres.js';
 
 const PRODUCT = 'lovetree-4-0';
@@ -168,4 +171,41 @@ test('the internal email endpoint writes through the real postgres repo', async 
   const writes = pool.calls.filter((call) => call.sql.includes('INSERT INTO lovetree_account_emails'));
   assert.equal(writes.length, 1);
   assert.deepEqual(writes[0].params, [PRODUCT, 'sub_a', 'Owner@Example.test']);
+});
+
+test('공개 아이디 API: 로그인한 자기 것만 읽고 바꾼다', async () => {
+ const repo = memoryHandleRepo({ sub_a: { handle: 'garden_001', source: 'random', changedAt: null } });
+ const service = createHandleService({ repo, productId: PRODUCT });
+ const api = createApiHandler({
+  authenticate: async () => ({ productId: PRODUCT, subjectId: 'sub_a' }),
+  service: createWorkspaceService({ repo: createMemoryWorkspaceRepo(), productId: PRODUCT }),
+  productId: PRODUCT, handleService: service
+ });
+ const read = await api({ method: 'GET', path: '/api/account/handle', headers: {} });
+ assert.equal(read.status, 200);
+ assert.equal(read.body.handle, 'garden_001');
+ const changed = await api({ method: 'PUT', path: '/api/account/handle', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: '  My_Garden_1  ' }) });
+ assert.equal(changed.status, 200);
+ assert.equal(changed.body.handle, 'my_garden_1');
+ assert.equal(changed.body.source, 'chosen');
+ const again = await api({ method: 'PUT', path: '/api/account/handle', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: 'another_one' }) });
+ assert.equal(again.status, 429);
+ assert.equal(again.body.error.code, 'handle_change_too_soon');
+ assert.ok(again.body.error.nextChangeAt);
+ const other = memoryHandleRepo({ sub_b: { handle: 'taken_name', source: 'chosen', changedAt: null } });
+ const blocked = createApiHandler({
+  authenticate: async () => ({ productId: PRODUCT, subjectId: 'sub_a' }),
+  service: createWorkspaceService({ repo: createMemoryWorkspaceRepo(), productId: PRODUCT }),
+  productId: PRODUCT, handleService: createHandleService({ repo: other, productId: PRODUCT })
+ });
+ const conflict = await blocked({ method: 'PUT', path: '/api/account/handle', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: 'taken_name' }) });
+ assert.equal(conflict.status, 409);
+ assert.equal(conflict.body.error.code, 'handle_taken');
+ assert.equal(conflict.body.error.suggestions.length, 3);
+ const guest = createApiHandler({
+  authenticate: async () => { throw new (await import('../server/errors.js')).ApiError(401, 'unauthenticated', 'login'); },
+  service: createWorkspaceService({ repo: createMemoryWorkspaceRepo(), productId: PRODUCT }),
+  productId: PRODUCT, handleService: service
+ });
+ assert.equal((await guest({ method: 'GET', path: '/api/account/handle', headers: {} })).status, 401);
 });
