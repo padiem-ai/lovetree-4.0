@@ -49,5 +49,5 @@ export function createLoginPrompt({notify = null, isMember = () => false, theme 
   if (!paintInDialog()) notify?.(LOGIN_PROMPT_TEXT, {hold: true, action: action()});
   return true;
  }
- return {requireLogin, href: () => lastHref, next: () => lastNext, text: LOGIN_PROMPT_TEXT};
+ return {requireLogin, isMember, href: () => lastHref, next: () => lastNext, text: LOGIN_PROMPT_TEXT};
 }

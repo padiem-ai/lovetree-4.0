@@ -90,6 +90,7 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
     await page.locator('.community-search-clear').click();
     assert.equal(await q.inputValue(),'',width+'/'+theme+' × 지우기');
     await page.locator('.community-card').first().click();
+    await page.evaluate(()=>localStorage.setItem('lt41.headerAuthHint.v1','in'));
     await page.locator('#community-preview [data-community-action="favorite"]').click();
     await page.waitForFunction(()=>document.querySelector('#community-feedback')?.textContent==='즐겨찾기에 넣었어요. 주인이 공개를 끄면 목록에서 사라져요.');
     assert.equal(await page.locator('#community-feedback').textContent(),'즐겨찾기에 넣었어요. 주인이 공개를 끄면 목록에서 사라져요.');

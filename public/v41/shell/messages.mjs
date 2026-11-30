@@ -654,6 +654,7 @@ export function createMessages(deps) {
     // #1356: '내 순간' 칩은 로그인 상태에서만 보인다 — 서버Source의 소유 계정이 기준.
     isMember: () => getMember()?.snapshot().phase === 'synced' && !!getMember()?.snapshot().writable,
     requireLogin: intent => requireLogin(intent),
+    writeMember: () => deps.writeMember?.() || false,
     onShareOwn: () => {
       closeDialog($('community-panel'));
       if (!getMember()?.snapshot().owned) { requireLogin('new-tree'); return; }

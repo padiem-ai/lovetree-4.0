@@ -1,4 +1,5 @@
 import {createLoginPrompt, loginPromptHref} from './login-prompt.mjs';
+import {HEADER_AUTH_HINT_KEY} from './header-initial.mjs';
 import {readTheme} from '../header-state.mjs';
 import {readVisitTheme} from '../visit-mode.mjs';
 
@@ -13,7 +14,11 @@ export function createLoginPromptRuntime(ctx) {
  return {mount() {
   prompt = createLoginPrompt({
    notify: (text, options) => (0, ctx.notify)(text, options),
-   isMember: () => !!ctx.member?.snapshot()?.owned,
+   isMember: () => {
+    if (ctx.member?.snapshot()?.owned) return true;
+    try { return globalThis.localStorage?.getItem(HEADER_AUTH_HINT_KEY) === 'in'; }
+    catch { return false; }
+   },
    theme: () => (0, ctx.loginPromptTheme)(),
    nowUrl: () => { try { const here = globalThis.location; return `${here.pathname}${here.search}${here.hash}` || '/v41/'; } catch { return '/v41/'; } }
   });
