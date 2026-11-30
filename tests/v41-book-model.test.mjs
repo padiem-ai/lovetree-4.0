@@ -248,3 +248,13 @@ test('#1059 표 시험: 책 모델 썸네일이 정본과 같은 id를 쓴다', 
     assert.equal(item.thumb, want, `책 모델 ${url}`);
   }
 });
+
+test('#1759 이어진 순간 칸은 가져오기 출처를 그대로 붙인다', () => {
+ const list=[
+  { id:'a', title:'북마크 순간', date:'2026-11-30', createdAt:'2026-11-30T00:00:00.000Z', importedFrom:'bookmark' },
+  { id:'b', title:'백업 순간', date:'2026-11-29', createdAt:'2026-11-30T00:01:00.000Z', importedFrom:'backup' },
+  { id:'c', title:'직접 순간', date:'2026-11-28', createdAt:'2026-11-30T00:02:00.000Z' }
+ ];
+ const journey=M.journeyTimeline(list,[],'c',(t)=>t);
+ assert.deepEqual(journey.items.map(i=>i.importedFrom),['bookmark','backup','']);
+});

@@ -3,7 +3,7 @@ import { normalizePrefs } from '../src/domain.js';
 
 export const PUBLIC_REACTION_KINDS = Object.freeze(['heart', 'like', 'love', 'laugh', 'wow', 'sad', 'angry']);
 export const PUBLIC_TREE_FIELDS = Object.freeze(['id', 'subject', 'title', 'openView', 'coverMomentId', 'coverDesign', 'coverMode', 'createdAt', 'updatedAt', 'moments']);
-export const PUBLIC_MOMENT_FIELDS = Object.freeze(['id', 'parentId', 'title', 'note', 'emotion', 'date', 'url', 'mediaMetadata', 'startSeconds', 'endSeconds', 'relation', 'links', 'x', 'y', 'rot', 'pinStyle', 'cardStyle', 'color', 'keywords', 'createdAt']);
+export const PUBLIC_MOMENT_FIELDS = Object.freeze(['id', 'parentId', 'title', 'note', 'emotion', 'date', 'url', 'mediaMetadata', 'startSeconds', 'endSeconds', 'relation', 'links', 'x', 'y', 'rot', 'pinStyle', 'cardStyle', 'color', 'keywords', 'importedFrom', 'createdAt']);
 export const PUBLIC_MEDIA_FIELDS = Object.freeze(['title', 'channel', 'source', 'thumbnail', 'vertical', 'width', 'height']);
 
 export const PUBLIC_VISIT_PREFS = Object.freeze(['dateStyle', 'titleDisplay', 'bookDisplay', 'shelfView', 'treeChipOrder']);
@@ -71,6 +71,7 @@ export function projectPublicMoment(moment, momentIds) {
     ? [...new Set(moment.keywords.filter(value => typeof value === 'string' && value.length > 0 && value.length <= 24 && !/[\u0000-\u001f]/.test(value)))].slice(0, 20)
     : [];
   if (keywords.length) out.keywords = keywords;
+  if (moment?.importedFrom === 'bookmark' || moment?.importedFrom === 'backup') out.importedFrom = moment.importedFrom;
   return out;
 }
 

@@ -251,7 +251,8 @@ function renderSpread(idx,focusId=null,land=true){
   if(phone)mobileContent.innerHTML=singlePageContent(one,current,total);
   else{rightPage.innerHTML=momentContent({...one,spread:si});mobileContent.innerHTML=''}
  }else{leftPage.innerHTML=momentContent({...s.left,spread:si});rightPage.innerHTML=momentContent({...s.right,spread:si})}
- $('#eyebrow').textContent=single()?(one?`${dateOf(one.date)}${one.emotion?' · '+one.emotion:''}`:''):s.eyebrow;
+ const importText=one&&(one.importedFrom==='bookmark'||one.importedFrom==='backup')?(one.importedFrom==='bookmark'?' · 북마크에서 가져옴':' · 백업에서 가져옴'):'';
+ $('#eyebrow').textContent=single()?(one?`${dateOf(one.date)}${one.emotion?' · '+one.emotion:''}${importText}`:''):s.eyebrow;
  $('#leftFolio').textContent=pad2(si*2+1);$('#rightFolio').textContent=single()?pad2(current+1):pad2(si*2+2);
  updateConnectionSummary(focusId||(one?one.id:s.left.id));
  $('#pageLabel').textContent=`${pad2(current+1)} / ${pad2(total)}`;

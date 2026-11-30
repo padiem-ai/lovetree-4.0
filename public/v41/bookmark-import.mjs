@@ -427,7 +427,7 @@ export function saveBlockText({ count = 0, target = '', trees = [], newName = ''
  * 둘 다 없으면 주소만 넘겨 기존 자동 제목 규칙에 맡긴다.
  */
 export function momentInputFor(video, videoTitle = '') {
-  const input = { url: video.url, date: video.date };
+  const input = { url: video.url, date: video.date, importedFrom: 'bookmark' };
   const fetched = String(videoTitle || '').trim();
   if (fetched) return { ...input, mediaMetadata: { title: fetched } };
   const own = video.title ? suggestMomentTitle({ mediaMetadata: { title: video.title } }) : '';

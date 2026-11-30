@@ -11,7 +11,7 @@ import {createShareHandler,createShareService,projectSharedTree,projectSharedTre
 import {createRateLimiter} from '../server/rate-limit.js';
 import {createProxy} from '../functions/_lib/proxy.js';
 import {createTreePreview} from '../functions/_lib/tree-preview.mjs';
-import {PUBLIC_TREE_FIELDS,PUBLIC_MOMENT_FIELDS,PUBLIC_MEDIA_FIELDS,PUBLIC_VISIT_PREFS,projectPublicVisitPrefs} from '../server/public-projection.js';
+import {PUBLIC_TREE_FIELDS,PUBLIC_MOMENT_FIELDS,PUBLIC_MEDIA_FIELDS,PUBLIC_VISIT_PREFS,projectPublicVisitPrefs,projectPublicMoment} from '../server/public-projection.js';
 import {createMemberSession} from '../public/v41/member-session.mjs';
 import {safePublicThumbnail} from '../public/v41/public-thumbnail.mjs';
 import {ApiError} from '../server/errors.js';
@@ -800,4 +800,11 @@ test('담기는 로그인·내 트리·단일 순간·계정별 요청 한도를
  assert.equal((await f.save()).status,200);
  const limited=await f.save();assert.equal(limited.status,429);assert.equal(limited.headers['retry-after'],'10');
  assert.equal((await f.workspace.read(principal('alice'))).revision,2);
+});
+
+test('#1759 공개 순간 응답은 허용된 가져오기 출처만 내보낸다', () => {
+ assert.ok(PUBLIC_MOMENT_FIELDS.includes('importedFrom'));
+ const row={id:'m1',parentId:null,title:'순간',date:'2026-11-30',importedFrom:'backup'};
+ assert.equal(projectPublicMoment(row,new Set(['m1'])).importedFrom,'backup');
+ assert.equal('importedFrom' in projectPublicMoment({...row,importedFrom:'other'},new Set(['m1'])),false);
 });

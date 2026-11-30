@@ -215,6 +215,7 @@ html[data-v41-screen=book] .journey-node{justify-self:center;width:13px;height:1
 html[data-v41-screen=book] .journey-item.current .journey-node{background:var(--lt-gold);box-shadow:0 0 12px var(--lt-gold-glow)}
 html[data-v41-screen=book] .journey-text{display:flex;flex-direction:column;gap:3px;min-width:0;padding-top:2px}
 html[data-v41-screen=book] .journey-date{font-size:11px;line-height:1.4;color:var(--lt-muted)}
+html[data-v41-screen=book] .lt-import-source{font-size:12px;line-height:1.4;color:var(--lt-muted)}
 html[data-v41-screen=book] .journey-title-row{display:flex;align-items:baseline;gap:8px;min-width:0}
 html[data-v41-screen=book] .journey-title{min-width:0;font-size:14px;line-height:1.4;color:var(--lt-pearl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html[data-v41-screen=book] .journey-item.current .journey-title{font-weight:700}
