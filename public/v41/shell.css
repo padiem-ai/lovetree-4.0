@@ -1853,12 +1853,13 @@ html[data-lt-theme=garden] #mobile-more.has-updates-dot::after{background:var(--
 .app-header .brand{position:relative}
 .app-header .brand::after{content:"";position:absolute;inset:0 -8px;pointer-events:auto}
 
-/* #1804: 첫 여정 흐름에서는 아래 공통 줄을 첫 화면과 같은 자리·간격으로 고정한다.
-   단계에 따라 가운데 배치·폭 제한이 덮어써도 왼쪽 밖으로 나가지 않게 한다. */
-body:has(#view[title="러브트리 · 첫 여정"]) .home-links{
- left:16px;right:auto;transform:none;margin:0;width:auto;max-width:none;height:44px;gap:10px;
+/* #1804: 여정 장 아래에 링크 줄의 자리를 잡아 본문이 그 위에서 스크롤되게 한다. */
+body:has(#view:not([hidden])[title="러브트리 · 첫 여정"]) .home-links{
+ position:static;flex:none;align-self:flex-start;flex-wrap:wrap;
+ width:auto;max-width:calc(100% - 32px);height:auto;margin:0 16px env(safe-area-inset-bottom);
+ transform:none;translate:none;gap:0 10px;
 }
-body:has(#view[title="러브트리 · 첫 여정"]) .home-links .feedback-link,
-body:has(#view[title="러브트리 · 첫 여정"]) .home-links a.feedback-link{
+body:has(#view:not([hidden])[title="러브트리 · 첫 여정"]) .home-links .feedback-link{
  display:inline-flex;flex:0 0 auto;min-width:44px;height:44px;min-height:44px;padding:2px 4px;font-size:13px;
 }
+body:has(#view:not([hidden])[title="러브트리 · 첫 여정"]) #updates-card{display:none}
