@@ -60,6 +60,7 @@ function communityMethods(path) {
 }
 const ALLOWED = new Map([
   ['/api/account', new Set(['GET'])],
+  ['/api/account/handle', new Set(['GET', 'PUT'])],
   ['/api/account/delete', new Set(['POST'])],
   ['/api/media', new Set(['GET', 'POST'])],
   ['/api/workspace', new Set(['GET', 'PUT'])],
