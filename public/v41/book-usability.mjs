@@ -76,6 +76,14 @@ export function formatDisplayDate(value, style) {
   return `${y}. ${m}. ${d}`;
 }
 
+/** 목차 한 줄 제목(#1759): 다른 화면과 같은 titleView로 자동 제목('…에서 간직한 순간')을 거르고,
+ *  남는 제목이 없으면 마음 한마디, 그것도 없으면 '제목 없음'을 쓴다. 저장값은 건드리지 않는다. */
+export function tocTitle(moment = {}) {
+  const main = titleView(moment).main;
+  if (main) return main;
+  return String(moment.memo || moment.note || '').trim() || '제목 없음';
+}
+
 /** 화면에 쓸 제목. 직접 쓴 제목이 없으면 ''(렌더러가 마음 한마디를 큰 글씨로 쓴다). */
 export function displayTitle(title) {
   return isUserTitle(title) ? String(title).trim() : '';

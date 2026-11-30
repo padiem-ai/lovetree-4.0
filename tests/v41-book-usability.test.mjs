@@ -17,7 +17,7 @@ const {
   isUserTitle, displayTitle, withoutAutoTitle, titleParts, videoTitle, mediaSourceText, editAffordances,
   embedUrl, connectionLine, NEXT_PAGE_COPY, NEXT_PAGE_ACTION,
   LENS_KEY, readLens, writeLens, detailPlacement, nextMomentMessage,
-  BOOK_UI_FONT, BOOK_TITLE_FONT, bookTheme, bookTitleFont, treeTitleText, isPrimaryButton, tapIntent,
+  BOOK_UI_FONT, BOOK_TITLE_FONT, bookTheme, bookTitleFont, treeTitleText, isPrimaryButton, tapIntent, tocTitle,
 } = await import('../public/v41/book-usability.mjs');
 const headerStateModule = await import('../public/v41/header-state.mjs');
 
@@ -35,6 +35,14 @@ test('1. YouTube는 그 자리에서: nocookie embed, 시작 시점 유지, refe
     // 재생 임베드(iframe)는 여전히 누르기 전까지 없다. 깨지면 #393 내려가기 틀로 제목 글 카드가 된다.
     assert.equal(src.split('i.ytimg.com').length - 1, 0, path + ': ytimg 주소는 화면에 하드코딩하지 않는다(LTMedia 한 벌)');
   }
+});
+
+// #1759: 책 목차도 같은 titleView 규칙을 쓴다 — 자동 제목은 거르고, 남는 제목이 없으면 마음 한마디 → '제목 없음'.
+test('tocTitle: 목차는 자동 제목을 거르고 마음 한마디로, 그것도 없으면 제목 없음', () => {
+  assert.equal(tocTitle({ title: 'youtube.com에서 간직한 순간', note: '그날의 장면' }), '그날의 장면');
+  assert.equal(tocTitle({ title: 'youtu.be에서 간직한 순간', mediaMetadata: { title: '영상 제목' } }), '영상 제목');
+  assert.equal(tocTitle({ title: '내가 쓴 제목', note: '메모' }), '내가 쓴 제목');
+  assert.equal(tocTitle({ title: 'youtube.com에서 간직한 순간' }), '제목 없음');
 });
 
 test('2. 자동 제목은 화면에서만 거르고, 사용자 제목 > 마음 한마디 > 영상 제목 순서로 보여 준다', () => {

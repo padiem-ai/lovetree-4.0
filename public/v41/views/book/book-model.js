@@ -136,13 +136,22 @@ const spreads =Array.from({length:Math.ceil(moments.length/2)},(_,i)=>{const toP
    * 연결 이유는 두 칸 사이에 실제 연결(parent edge)이 있을 때만 쓰고, 없으면 그 순간의 whyNext가
    * 바로 다음 칸을 가리킬 때만 쓴다(예시 기록). 둘 다 없으면 빈 값 — 화면은 그 줄을 생략한다.
    */
+  // #1759: 간직한 날(createdAt) 비교용 값. 없으면 저장된 날짜를 쓰고, '2026.10.02'와 ISO를 같은 모양으로 맞춘다.
+  function keptStamp(m) {
+    return String(m?.createdAt || m?.date || '').slice(0, 10).replaceAll('.', '-').replaceAll('/', '-');
+  }
   function journeyTimeline(moments, edges, currentId, titleOf) {
     const list = Array.isArray(moments) ? moments : [];
     const safeEdges = Array.isArray(edges) ? edges : [];
     if (!list.length) return { items: [], steps: 0, days: null };
     let end = list.findIndex((m) => m && m.id === currentId);
     if (end < 0) end = list.length - 1;
-    const slice = list.slice(0, end + 1);
+    // 지금 보는 순간까지 자른 뒤, #1759 결정대로 간직한 날(createdAt) 순서로 놓는다.
+    // 같은 날이거나 값이 없으면 책의 읽기 순서를 그대로 지킨다(안정 정렬).
+    const slice = list.slice(0, end + 1)
+      .map((moment, order) => ({ moment, order }))
+      .sort((a, b) => keptStamp(a.moment).localeCompare(keptStamp(b.moment)) || a.order - b.order)
+      .map((entry) => entry.moment);
     const items = slice.map((m, i) => {
       const next = slice[i + 1] || null;
       const edge = next ? safeEdges.find((e) => e && e.kind === 'parent' && e.from === m.id && e.to === next.id) : null;
@@ -156,10 +165,13 @@ const spreads =Array.from({length:Math.ceil(moments.length/2)},(_,i)=>{const toP
       return {
         id: m.id, index: i, title, date: String(m.date ?? ''), emotion: String(m.emotion ?? ''),
         thumb: journeyThumb(m), tone: emotionTone(m.emotion), reason,
-        first: i === 0, current: i === slice.length - 1
+        // '첫 순간' 표시는 책의 첫 순간에 그대로 두고, '지금 보는 순간'은 고른 순간에 붙인다(정렬 뒤에도 자리가 바뀌지 않는다).
+        first: m.id === list[0]?.id, current: currentId ? m.id === currentId : i === slice.length - 1
       };
     });
-    return { items, steps: items.length, days: journeyDays(slice[0]?.date, slice[slice.length - 1]?.date) };
+    const keptFrom = slice[0]?.createdAt || slice[0]?.date;
+    const keptTo = slice[slice.length - 1]?.createdAt || slice[slice.length - 1]?.date;
+    return { items, steps: items.length, days: journeyDays(keptFrom, keptTo) };
   }
 
   // 책 → 내 트리: 셸 안에서 보고 있고 공유 감상이 아니면 내 트리로 돌아간다.
