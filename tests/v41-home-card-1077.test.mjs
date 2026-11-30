@@ -195,25 +195,29 @@ test('#1826 새 소식 카드는 네 크기·두 테마의 첫 화면에서 기�
   } finally { await browser.close(); server.close(); }
 });
 
-test('#1826 새 소식 카드의 닫기(×)·보기 단추는 키보드로 누르고, 닫은 뒤 같은 날 다시 뜨지 않는다', { skip: skip || undefined, timeout: 300000 }, async (t) => {
+test('#1826 새 소식 카드의 닫기(×)·보기 단추는 키보드로 누르고, 닫은 뒤 같은 날 다시 뜨지 않는다', { skip: skip || undefined, timeout: 300000 }, async () => {
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
+  const open = async (viewport) => {
+    const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('seeded')) { localStorage.clear(); sessionStorage.setItem('seeded', '1'); } } catch {} });
+    await ctx.route('**://i.ytimg.com/**', THUMB);
+    await stubApi(ctx);
+    const page = await ctx.newPage();
+    await page.goto(`${base}/v41/?account=1#home`, { waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await page.waitForFunction(() => { const c = document.getElementById('updates-card'); return c && !c.hidden; }, null, { timeout: 15000 });
+    return { ctx, page };
+  };
   try {
-    const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+    // 높이 500 이하 가로(844×390): 알림 카드 틀은 띄우지 않고 보기 단추만 남는다(결정 대표 확인). × 는 이 화면에서 숨긴다.
+    const short = await open({ width: 844, height: 390 });
     try {
-      await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('seeded')) { localStorage.clear(); sessionStorage.setItem('seeded', '1'); } } catch {} });
-      await ctx.route('**://i.ytimg.com/**', THUMB);
-      await stubApi(ctx);
-      const page = await ctx.newPage();
-      await page.goto(`${base}/v41/?account=1#home`, { waitUntil: 'load' });
-      await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
-      await page.waitForFunction(() => { const c = document.getElementById('updates-card'); return c && !c.hidden; }, null, { timeout: 15000 });
+      const page = short.page;
       const dismiss = page.locator('#updates-dismiss');
       const view = page.locator('#updates-view');
-      assert.equal(await dismiss.getAttribute('aria-label'), '새 소식 알림 닫기', '× 단추에 읽기 이름');
-      const dBox = await dismiss.boundingBox();
-      assert.ok(dBox.width >= 44 && dBox.height >= 44, `× 누름 영역 44×44 이상 (${dBox.width}×${dBox.height})`);
+      assert.equal(await dismiss.evaluate(el => getComputedStyle(el).display), 'none', '844×390 에서 × 는 숨김');
       assert.ok(parseFloat(await view.evaluate(el => getComputedStyle(el).fontSize)) >= 12, '보기 글자 12px 이상');
       // 보기: 키보드 Enter로 눌리면 click 이 한 번 일어난다.
       await page.evaluate(() => { window.__viewClicks = 0; document.getElementById('updates-view').addEventListener('click', () => { window.__viewClicks++; }); });
@@ -221,6 +225,15 @@ test('#1826 새 소식 카드의 닫기(×)·보기 단추는 키보드로 누�
       await page.keyboard.press('Enter');
       await page.waitForTimeout(300);
       assert.equal(await page.evaluate(() => window.__viewClicks), 1, '보기 단추는 Enter로 눌린다');
+    } finally { await short.ctx.close(); }
+    // 카드가 보이는 화면(1440×900, 높이 500 초과): × 는 44×44 이상이고 Enter로 닫히며, 닫은 뒤 같은 날 다시 뜨지 않는다.
+    const tall = await open({ width: 1440, height: 900 });
+    try {
+      const page = tall.page;
+      const dismiss = page.locator('#updates-dismiss');
+      assert.equal(await dismiss.getAttribute('aria-label'), '새 소식 알림 닫기', '× 단추에 읽기 이름');
+      const dBox = await dismiss.boundingBox();
+      assert.ok(dBox.width >= 44 && dBox.height >= 44, `× 누름 영역 44×44 이상 (${dBox.width}×${dBox.height})`);
       // ×: 키보드 Enter로 닫힌다.
       await dismiss.focus();
       await page.keyboard.press('Enter');
@@ -230,6 +243,6 @@ test('#1826 새 소식 카드의 닫기(×)·보기 단추는 키보드로 누�
       await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
       await page.waitForTimeout(1500);
       assert.equal(await page.evaluate(() => document.getElementById('updates-card').hidden), true, '닫은 뒤 같은 날 다시 뜨지 않는다');
-    } finally { await ctx.close(); }
+    } finally { await tall.ctx.close(); }
   } finally { await browser.close(); server.close(); }
 });
