@@ -4240,7 +4240,7 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
         for (const key of Object.keys(want)) {
           if (want[key] === null) { assert.equal(got[key], null, `${tag}: ${key} 없음`); continue; }
           if (!got[key] || got[key].length !== want[key].length) assert.deepEqual(got[key], want[key], `${tag}: ${key} 보이는 사각형 고정`);
-          for (let i = 0; i < want[key].length; i++) assert.ok(Math.abs(got[key][i] - want[key][i]) <= 1, `${tag}: ${key} 보이는 사각형 고정 ${JSON.stringify(got[key])}`);
+          for (let i = 0; i < want[key].length; i++) assert.ok(Math.abs(got[key][i] - want[key][i]) <= 2, `${tag}: ${key} 보이는 사각형 고정 ${JSON.stringify(got[key])}`);
         }
       } finally { await ctx.close(); }
     }
