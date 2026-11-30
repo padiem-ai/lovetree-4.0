@@ -700,6 +700,7 @@ nav .tree-frame{scroll-snap-align:center}
  body.lt-fab-ok.lt-kbd #mobile-add{display:none}
  /* 화면 안의 큰 창(지도 상세 #detail·책 순간 자세 #detail)이 열려 있으면 화면 아래를 통째로 덮으므로 단추도 숨긴다. */
  body.lt-fab-ok.lt-sheet-open #mobile-add{display:none}
+body.lt-fab-ok.lt-layer-open #mobile-add{display:none}
  /* 화면마다 아래쪽에 이미 있는 단추·탭 위로 올린다. bottom을 바꾸지 않고 transform만 쓰므로 전환 CLS가 생기지 않는다. */
  /* #1488 2번: 책 아래 단추 줄과 첫 안내 카드보다 12px 위에 둔다(390 실측). */
  body.lt-fab-ok[data-fab-lift="book"] #mobile-add{--fab-lift:-169px}
