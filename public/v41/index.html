@@ -90,7 +90,19 @@ html[data-lt-auth-slow="1"] .app-header .account-slot::after{content:"";position
 <p id="profile-error" role="alert"></p>
 <div class="button-row"><button class="primary" type="submit">저장</button><button type="button" id="profile-reset">되돌리기</button></div>
 <p class="panel-note">동그라미 글자는 표시 이름 첫 글자 → 이메일 첫 글자 → 나 순서로 고릅니다. 표시 이름·동그라미 색은 계정에 저장됩니다.</p>
-</form></section>
+</form>
+<section id="account-settings-handle" class="settings-group" aria-labelledby="settings-handle-title"><h3 id="settings-handle-title" tabindex="-1">공개 아이디</h3>
+<p class="settings-row"><span class="settings-label">지금 아이디</span><strong id="settings-handle-current" class="settings-handle-current"></strong></p>
+<form id="handle-form">
+<div class="settings-row" role="group" aria-labelledby="settings-handle-input-label"><label class="settings-label" id="settings-handle-input-label" for="settings-handle-input">바꿀 아이디</label><input id="settings-handle-input" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="영문 소문자·숫자·밑줄" aria-describedby="settings-handle-rule"></div>
+<p id="settings-handle-rule" class="panel-note">영문 소문자·숫자·밑줄 3~20자이며 영문이나 숫자로 시작해요. 예약어는 쓸 수 없어요. 랜덤 아이디의 첫 변경은 무료이고, 그 뒤에는 30일에 한 번 바꿀 수 있어요.</p>
+<div id="settings-handle-suggestions" class="settings-choice settings-handle-suggestions" role="group" aria-label="대체 아이디" hidden></div>
+<p id="settings-handle-next" class="panel-note" hidden></p>
+<p id="settings-handle-error" role="alert"></p>
+<div class="button-row"><button class="primary" type="submit">아이디 저장</button></div>
+</form>
+<p class="panel-note">공개 아이디는 내 트리를 감상하는 사람에게만 보이고, 이메일은 보이지 않아요.</p>
+</section></section>
 <section id="account-settings-records" class="settings-page" role="tabpanel" aria-labelledby="settings-tab-records" tabindex="-1" hidden>
 <div class="settings-row" role="group" aria-labelledby="settings-quick-target-label"><span class="settings-label" id="settings-quick-target-label">쉬운 추가로 담을 곳</span><div class="settings-choice"><button type="button" role="radio" aria-checked="true" data-quick-target="current">지금 보고 있는 트리</button><button type="button" role="radio" aria-checked="false" data-quick-target="fixed">늘 같은 트리</button></div></div><select id="quick-target-tree" aria-label="늘 담을 트리 고르기" hidden></select><p class="panel-note">쉬운 추가·자세한 추가가 처음 고르는 트리입니다. 창 안에서 그때그때 바꿀 수도 있어요. 고른 트리를 지우면 지금 보고 있는 트리로 돌아가요.</p>
 <details id="account-settings-records-more" class="settings-more-fold"><summary>더 보기(고급)</summary>

@@ -80,6 +80,11 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
         message: payload?.error?.message ?? null,
         currentRevision: payload?.error?.currentRevision ?? undefined,
         retryAfterSeconds: Number.isSafeInteger(payload?.error?.retryAfterSeconds) ? payload.error.retryAfterSeconds : Number(response.headers?.get?.('retry-after')) || null,
+        suggestions: Array.isArray(payload?.error?.suggestions) ? payload.error.suggestions.filter(value => typeof value === 'string') : [],
+        nextChangeAt: typeof payload?.error?.nextChangeAt === 'string' ? payload.error.nextChangeAt : null,
+        handle: typeof payload?.handle === 'string' ? payload.handle : null,
+        handleSource: typeof payload?.source === 'string' ? payload.source : null,
+        changedAt: typeof payload?.changedAt === 'string' ? payload.changedAt : null,
         revision: Number.isSafeInteger(payload?.revision) ? payload.revision : undefined,
         writeSubjectBound: payload?.writeSubjectBound === true,
         themeMissing: payload?.themeMissing === true,
@@ -119,6 +124,10 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
     }, { requiresRevision: true, keepalive: options?.keepalive === true }),
     logout: () => call('/auth/logout', { method: 'POST', headers: { accept: 'application/json' } }),
     account: () => call('/api/account', { method: 'GET', headers: { accept: 'application/json' } }),
+    handle: () => call('/api/account/handle', { method: 'GET', headers: { accept: 'application/json' } }),
+    setHandle: value => call('/api/account/handle', {
+      method: 'PUT', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ handle: value })
+    }),
     deleteAccount: (confirm) => call('/api/account/delete', {
       method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ confirm })
     })

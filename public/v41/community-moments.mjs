@@ -51,6 +51,8 @@ import {orderTreeMoments} from './community-moments-order.mjs';
 
 export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,api=null,when=null,historyLayers=null,isMember=()=>false,getShareContext=()=>'',onScopeChange=null,onPaint=null}){
  const stage=el('div','moments-stage');
+ const handleOf=item=>{const value=String(item?.owner?.handle||'').trim().toLowerCase();return /^[a-z0-9][a-z0-9_]{2,19}$/.test(value)?value:'';};
+ const ownerTextOf=item=>{const handle=handleOf(item);return handle?`@${handle}`:'이름 없는 정원사';};
  const card=el('div','moments-card');
  const media=el('div','moments-media');
  const poster=el('img','moments-poster');poster.alt='';poster.loading='lazy';
@@ -361,9 +363,9 @@ let advancing=0,unavailableTimer=0,unavailableId='';
   const choices=publicTreeChoices.filter(item=>String(item.title||item.subject||'').toLocaleLowerCase('ko').includes(q));
   treePickerOptions.replaceChildren(...(choices.map(item=>{
    // #1770: 한 줄에 트리 이름 + 주인 공개 이름(있을 때) + 순간 수, 그림이 있으면 작은 썸네일까지.
-   const publicName=String(item.publicDisplayName||item.ownerName||item.ownerLabel||'').trim();
-   const count=Number(item.momentCount);
-   const meta=[publicName,item.momentCount!=null&&Number.isFinite(count)?`순간 ${count}`:''].filter(Boolean).join(' · ');
+    const publicName=ownerTextOf(item);
+    const count=Number(item.momentCount);
+    const meta=[publicName,item.momentCount!=null&&Number.isFinite(count)?`순간 ${count}`:''].filter(Boolean).join(' · ');
    const button=el('button','moments-tree-picker-option');
    button.type='button';button.dataset.shareId=item.shareId;
    const thumbnail=String(item.cover?.thumbnailUrl||'').trim();
@@ -479,10 +481,13 @@ let advancing=0,unavailableTimer=0,unavailableId='';
   poster.src=item.thumbnail||'';
   poster.alt=item.title||'';
   treeLine.replaceChildren();
-  const displayOwner=String(item.ownerName||item.publicDisplayName||item.authorLabel||item.ownerLabel||item.creatorName||item.authorName||'트리 주인').trim();
-  owner.textContent=displayOwner.slice(0,1);
+  const displayOwner=ownerTextOf(item);
+  const initial=handleOf(item)?handleOf(item).slice(0,1):displayOwner.slice(0,1);
+  owner.textContent=initial;
   ownerText.textContent=displayOwner;
-  const treeOwnerButton=el('button','moments-tree-owner',displayOwner);treeOwnerButton.type='button';treeOwnerButton.setAttribute('aria-label','트리 주인과 이름');
+  const treeOwnerButton=el('button','moments-tree-owner');treeOwnerButton.type='button';treeOwnerButton.setAttribute('aria-label','트리 주인과 공개 아이디');
+  const ownerIcon=treeIcon();ownerIcon.setAttribute('class','moments-owner-tree-icon');
+  treeOwnerButton.append(ownerIcon,document.createTextNode(displayOwner));
   treeLine.append(owner,treeOwnerButton);
   if(item.aiTester)treeLine.append(el('span','moments-ai','✦ AI 명예회원'));
   const treeName=el('button','moments-tree-name',item.treeTitle||item.ownerName||'트리');treeName.type='button';

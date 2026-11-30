@@ -12,7 +12,7 @@ const PORT=Number(process.env.LT_TEST_PORT||process.env.LT1499_PORT||4614);
 const SHOTS=process.env.LT_1441_SHOT_DIR||'';
 const ONLY=process.env.LT_1441_CAPTURE_ONLY==='1';
 const format={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'};
-const item=(id,video,date,parentId=null,more={})=>({id,videoId:video,shareId:'public-tree-1441',treeTitle:'바람',ownerName:'공개 사용자',title:id,date,parentId,keywords:[],url:'https://www.youtube.com/shorts/'+video,thumbnail:'https://i.ytimg.com/vi/'+video+'/hqdefault.jpg',...more});
+const item=(id,video,date,parentId=null,more={})=>({id,videoId:video,shareId:'public-tree-1441',treeTitle:'바람',ownerName:'공개 사용자',owner:{handle:'wind_garden'},title:id,date,parentId,keywords:[],url:'https://www.youtube.com/shorts/'+video,thumbnail:'https://i.ytimg.com/vi/'+video+'/hqdefault.jpg',...more});
 const A=item('첫 순간','a1111111111','2026-11-03');
 const B=item('다음 순간','b2222222222','2026-11-01','첫 순간');
 const C=item('마지막 순간','c3333333333','2026-11-02','다음 순간');
@@ -47,7 +47,7 @@ async function open(browser,width,theme){
    const data=(share&&share!=='public-tree-1441'?[]:visible).filter(x=>!exclude.has(x.videoId));
    return reply(route,{items:data,total:data.length,groups:[]});
   }
-  if(u.pathname==='/api/community/shares')return reply(route,{items:[{shareId:'public-tree-1441',title:'바람',isPublic:true,momentCount:3},{shareId:'private-tree-1441',title:'비공개',isPublic:false,momentCount:3}]});
+  if(u.pathname==='/api/community/shares')return reply(route,{items:[{shareId:'public-tree-1441',title:'바람',isPublic:true,momentCount:3,owner:{handle:'wind_garden'}},{shareId:'private-tree-1441',title:'비공개',isPublic:false,momentCount:3}]});
   if(u.pathname==='/api/public/shares/public-tree-1441')return reply(route,{tree:{title:'바람',moments:visible}});
   if(u.pathname==='/api/public/shares/private-tree-1441')return reply(route,{error:'not_found'},404);
   if(u.pathname.startsWith('/api/'))return reply(route,{items:[],ok:true});
@@ -135,6 +135,7 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
     const rowText=await row.innerText();
     assert.match(rowText,/바람/,key+' 목록에 트리 이름');
     assert.match(rowText,/순간 3/,key+' 목록에 순간 수: '+rowText);
+    assert.match(rowText,/@wind_garden/,key+' 목록에 공개 아이디: '+rowText);
     assert.doesNotMatch(rowText,/\S+@\S+/,key+' 목록에 이메일 없음: '+rowText);
     // Esc로 닫히고 초점이 범위 단추로 돌아온다.
     await page.locator('.moments-tree-picker-search').focus();
@@ -161,6 +162,9 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
     await owner.click();await page.locator('.moments-owner-only').click();
     await page.waitForFunction(()=>location.hash.includes('scope=tree'),null,{timeout:10000});
     assert.match(page.url(),/share=public-tree-1441/,key+' 카드 진입');
+    const ownerLine=width===390?page.locator('.moments-card-tree'):page.locator('.moments-tree-owner').first();
+    assert.match(await ownerLine.innerText(),/@wind_garden/,key+' 카드 줄에 공개 아이디');
+    assert.equal(await page.locator('.moments-tree-owner .moments-owner-tree-icon').count(),1,key+' 트리 주인 줄에 트리 아이콘');
     await rail.locator('.moments-rail-button.is-sound').click();
     assert.equal(await page.locator('.moments-stage').getAttribute('data-lt-moments-muted'),'false',key+' 소리 켜짐');
     if(width===1440)await arrows.nth(1).click();else await page.keyboard.press('ArrowDown');

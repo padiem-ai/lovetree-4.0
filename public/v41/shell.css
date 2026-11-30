@@ -418,6 +418,8 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
 .settings-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--lt-line)}
 .settings-row:first-of-type{border-top:0}
 .settings-label{flex:0 0 auto;min-width:72px;font-size:13px;color:var(--lt-muted)}
+#account-settings-handle .settings-handle-current{font-size:13px;color:var(--lt-gold);overflow-wrap:anywhere}
+.settings-handle-suggestions button{min-height:44px;overflow-wrap:anywhere}
 .settings-choice{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 .settings-choice button{min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--lt-line);border-radius:9px;background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
 .settings-choice button[aria-checked="true"],.settings-choice button[aria-pressed="true"]{background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary)}
