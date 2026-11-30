@@ -56,10 +56,11 @@ test('#1086 실제 기존 DOM과 새 그림판의 카드 28장 쌓임 순서와 
   res.writeHead(200,{'Content-Type':mime[path.extname(file)]||'application/octet-stream'});res.end(await readFile(file));
  }catch{res.writeHead(404);res.end();}});
  await listenOnSafePort(server, '127.0.0.1');const base='http://127.0.0.1:'+server.address().port;
- let browser;const results={};
+ let browser;const results={},stages={};let target;
  try{
   browser=await chromium.launch({headless:true});
-  for(const variant of ['before','after']){
+  // 새 그림판(after)을 먼저 열어 무대 크기를 잰다. 기존 DOM(before)은 그 크기에 맞춘 뒤 비교한다.
+  for(const variant of ['after','before']){
    const context=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
    try{
     await context.addInitScript(()=>localStorage.setItem('lt41.theme','garden'));
@@ -68,6 +69,15 @@ test('#1086 실제 기존 DOM과 새 그림판의 카드 28장 쌓임 순서와 
     let frame;for(let i=0;i<80;i++){frame=page.frames().find(f=>f.url().includes('home.html'));if(frame)break;await page.waitForTimeout(250);}
     assert.ok(frame,'첫 화면 문서');
     await frame.waitForFunction(v=>{const r=document.querySelector('#orbit')?.shadowRoot,t=globalThis.__LT_ORBIT_TEST__;return r&&t&&(v==='before'||t.canvasReady())&&[...r.querySelectorAll('.card:not(.off)')].filter(e=>e.style.transform).length===28;},variant);
+    // #1731: 새 셸은 첫 화면 아래 링크 줄(54px)만큼 안쪽 문서를 줄여 같은 창 높이에서도 무대가 낮다(원근 배율 fit=min(1,높이/850)).
+    // 고정 기준(기존 DOM, #1221 직전)에는 그 여백이 없으므로, 두 그림이 같은 무대 크기가 되도록 기준 쪽 창 높이만 맞춘다. 깊이 밴드·허용 오차는 그대로다.
+    const stageOf=()=>frame.evaluate(()=>{const app=document.querySelector('#orbit').shadowRoot.querySelector('.app');return [app.clientWidth,app.clientHeight];});
+    if(variant==='after')target=await stageOf();
+    else{
+     const now=await stageOf();
+     await page.setViewportSize({width:1440,height:900+target[1]-now[1]});
+     await frame.waitForFunction(size=>{const app=document.querySelector('#orbit').shadowRoot.querySelector('.app');return app.clientWidth===size[0]&&app.clientHeight===size[1];},target);
+    }
     await page.waitForTimeout(1500);
     await frame.evaluate(async()=>{await document.fonts.ready;dispatchEvent(new Event('resize'));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
     if(variant==='after')await frame.waitForFunction(()=>globalThis.__LT_ORBIT_TEST__.canvasSettled());
@@ -89,9 +99,11 @@ test('#1086 실제 기존 DOM과 새 그림판의 카드 28장 쌓임 순서와 
       }return {flat:cs.transformStyle,perspective:cs.perspective,phases,depths:cards.map(c=>getComputedStyle(c).filter),rasters:hook.rasterStats?.()};
      }finally{style.remove();}
     },variant);
+    stages[variant]=await stageOf();
    }finally{await context.close();}
   }
  }finally{try{await browser?.close();}finally{server.close();}}
+ assert.deepEqual(stages.before,stages.after,'두 그림이 같은 무대 크기에서 비교된다');
  assert.equal(results.before.flat,'flat');assert.equal(results.after.flat,'flat');assert.equal(results.before.perspective,'none');assert.equal(results.after.perspective,'none');
  const expectedDepth=results.before.depths.map(s=>{const m=s.match(/brightness\(([\d.]+)\) blur\(([\d.]+)px\)/);return m?[Number(m[1]),Number(m[2])]:null;});
  assert.deepEqual(results.after.rasters.slice(0,28).map(s=>s?[s.brightness,s.blur]:null),expectedDepth,"배치 갱신 뒤 기존 카드 깊이 필터와 비트맵 일치");
