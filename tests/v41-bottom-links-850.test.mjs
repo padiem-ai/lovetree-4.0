@@ -331,6 +331,13 @@ test('#1743 방문 안내 줄의 댓글·반응 단추는 44px 누름 영역을 
       await ctx.route('**/api/**', route => {
         const url = new URL(route.request().url());
         const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+        if (url.pathname === '/api/public/visits/' + SHARE_ID) return json(200, {
+          ok: true,
+          visit: { shareId: SHARE_ID, view: 'book', entryMomentId: tree.moments[0].id, momentCount: tree.moments.length, prefs: {} },
+          tree: { ...tree, id: SHARE_ID },
+          shelf: [],
+          stats: {}
+        });
         if (url.pathname === '/api/public/shares/' + SHARE_ID) return json(200, { ok: true, share: { id: SHARE_ID, view: 'book', entryMomentId: tree.moments[0].id }, tree });
         if (url.pathname === '/api/account' || url.pathname === '/api/workspace') return json(401, { ok: false, error: { code: 'not_logged_in' } });
         return json(200, { ok: true, items: [], shares: [] });
