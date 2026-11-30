@@ -332,6 +332,7 @@ test('#426·#635 추가·둘러보기 단추와 안내 패널이 실제로 동�
   try {
     const h = await boot952(browser, { member: true });
     try {
+      assert.equal(await h.frame.locator('.recent-card').count(), 1, '로그인 첫 화면에는 최근 카드 한 장');
       // 추가 단추(카드 위) → 쓰기 창이 열린다. 궤도 .world가 포인터를 가로채는지는
       // 화면 공통 검사(v41-screen-audit)의 겹침·가림 검사가 맡으므로, 여기서는 눌렀을 때의 동작을 잰다.
       await h.frame.locator('.home-add-top').evaluate(e => e.click());
@@ -364,6 +365,7 @@ test('#426·#635 추가·둘러보기 단추와 안내 패널이 실제로 동�
     // 예시(로그아웃) 가운데 세트의 '어떻게 쓰나요' 단추도 같은 패널을 연다.
     const g = await boot952(browser, { member: false });
     try {
+      assert.equal(await g.frame.locator('.recent-card').count(), 0, '로그아웃 첫 화면에는 내 최근 카드 없음');
       const guide = g.frame.locator('#guidePanel');
       await g.frame.locator('.center .actions [data-do="guide"]').evaluate(e => e.click());
       await guide.waitFor({ state: 'visible', timeout: 5000 });

@@ -102,6 +102,10 @@ test('#1284 home layout and playback (1440/390, two themes, three media types)',
     if(BASELINE){if(OUT)await snap(page,scene.type+'-'+theme+'-'+width+'-card.png');await frame.locator('.recent-meta strong').click();await frame.locator('#mediaViewerHome.open').waitFor({timeout:5000});if(OUT)await snap(page,scene.type+'-'+theme+'-'+width+'-detail.png');console.log('BEFORE',JSON.stringify({width,theme,scene:scene.type,overlap,scroll:before.outer.scroll,card:before.inside.card,media:before.inside.media}));continue;}
     if(width===390){assert.equal(overlap,0,'숫자판과 링크 겹침 0');if(before.outer.fab)assert.equal(bounds(before.outer.links,before.outer.fab),0,'휴대폰 + 단추와 링크 겹침 0');const linkReadability=await page.locator('.home-links .feedback-link:visible').evaluateAll(els=>els.map(el=>({font:parseFloat(getComputedStyle(el).fontSize),width:el.clientWidth,content:el.scrollWidth})));for(const label of linkReadability){assert.ok(label.font>=13,'하단 링크 13px 이상');assert.ok(label.content<=label.width+1,'하단 링크 글자 잘림 0');}}
     assert.ok(before.outer.scroll<=before.outer.width+1,'가로 넘침 0');
+    if(width===390){
+     assert.equal(before.inside.card.width,before.outer.width-32,'최근 카드 폭은 화면에서 양쪽 여백을 뺀 값');
+     assert.ok(before.inside.card.bottom<=before.inside.actions.top,'최근 카드가 첫 화면 단추 줄 위에 있다');
+    }
     if(width===390&&scene.vertical)assert.ok(Math.abs(before.inside.card.width/before.inside.card.height-.8)<.12,'세로 영상 카드 비율 약 4:5');
     if(scene.vertical){assert.equal(before.inside.media.backdrop,'true','세로 영상 양옆에 장식 배경이 있다');assert.equal(before.inside.media.fit,'contain');assert.ok(before.inside.media.thumbWidth<before.inside.media.width*.65,'세로 영상은 원본 비율을 유지하고 양옆에 흐린 배경을 보인다');}
     if(OUT)await snap(page,scene.type+'-'+theme+'-'+width+'-card.png');

@@ -15,8 +15,6 @@ test('#426 최근 순간 카드는 내 기록 최신 순간 한 장(로그아웃
   // 261116 PR 2: 홈이 모드별로 고른 카드(momentList.recent)를 먼저 쓰고, 없으면 최근 순간 한 장(기존 동작).
   assert.match(orbit,/let recentMoment=\(Array\.isArray\(momentList\?\.entries\)&&momentList\.entries\.length\)\?\(momentList\.recent\|\|momentList\.entries\[0\]\):null;/);
   assert.match(orbit,/momentList\.recentHeader/,'머리글 문구도 홈이 넘긴다');
-  // 예시(데모)·빈 궤도(로그아웃)에서는 카드 마크업 자체가 없다 — 로그아웃은 momentList가 없다.
-  assert.match(orbit,/\$\{recentMoment\?recentMarkup\(recentMoment\):''\}/);
 });
 
 test('#426 카드 모양: 썸네일 크게 + 마지막 순간·지난 날 + 한 줄 제목 + 트리 이름·자세히 보기',()=>{
@@ -73,7 +71,5 @@ test('#426 ▶ 재생은 누른 뒤에만 — 첫 화면이 열릴 때는 플레
 test('#426 390: 카드 폭=화면-32px, 세로 썸네일 높이 제한',()=>{
   assert.match(orbit,/\.recent-card\{[^}]*width:min\(430px,86vw\)/);
   assert.match(orbit,/width:calc\(100vw - 32px\)/);
-  // #1204 순차 등장 래퍼와 기존 최근 카드·안전 영역 배치를 모두 검증한다.
-  assert.match(orbit,/<\/p>\$\{recentMoment\?recentMarkup\(recentMoment\):''\}<div class="actions lt-home-enter"/);
 
 });
