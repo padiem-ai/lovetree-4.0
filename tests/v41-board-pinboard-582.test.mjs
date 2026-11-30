@@ -530,3 +530,34 @@ test('#1595 로그인 보드: 선택 줄 겹침 0, 모든 마지막 카드 접�
     assert.equal(logo.overflow, 0, logo.screen + ' 가로 넘침 없음');
   }
 });
+
+test('#1780 공개 보드: 휴대폰에서 카드 아래 빈 띠가 아래 줄까지 이어지지 않는다', { skip: REQUIRE ? false : skip || '빌드 결과가 필요하다', timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await serve({}, { port: 0 });
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[390, 844], [360, 740]]) for (const theme of ['night', 'garden']) {
+      const { ctx, page } = await openShellState(browser, origin, { kind: 'share', screen: 'board', width, height, theme });
+      await page.evaluate(() => {
+        const doc = document.querySelector('#view')?.contentDocument;
+        for (const sel of ['#detail', '#detailSide', '#viewer', '#branchModal']) doc?.querySelector(sel)?.classList.remove('open');
+      });
+      await page.waitForTimeout(300);
+      const m = await page.evaluate(() => {
+        const view = document.querySelector('#view'), doc = view.contentDocument;
+        const frame = doc.querySelector('.boardFrame').getBoundingClientRect();
+        const links = document.querySelector('.home-links').getBoundingClientRect();
+        const vb = view.getBoundingClientRect();
+        return { gap: Math.round(links.top - (vb.top + frame.bottom)), frameBottom: Math.round(vb.top + frame.bottom), linksTop: Math.round(links.top), scrollable: doc.getElementById('viewport').classList.contains('board-scroll'), vh: innerHeight };
+      });
+      const tag = `${width}x${height}/${theme}`;
+      assert.ok(m.gap <= 32, `${tag}: 보드와 아래 줄 사이 빈 띠 32px 이하 ${JSON.stringify(m)}`);
+      assert.ok(m.frameBottom <= m.linksTop, `${tag}: 보드가 아래 줄을 덮지 않음 ${JSON.stringify(m)}`);
+      assert.equal(m.scrollable, true, `${tag}: 남은 카드는 안에서 굴려서 볼 수 있음`);
+      await ctx.close();
+    }
+  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});
