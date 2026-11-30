@@ -1,4 +1,17 @@
 import { defineConfig } from 'vite';
+import { execFileSync } from 'node:child_process';
+
+function productionRevision() {
+  return {
+    name: 'v41-public-revision',
+    apply: 'build',
+    generateBundle() {
+      const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+      if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Missing build commit SHA');
+      this.emitFile({ type: 'asset', fileName: 'v41/build-revision.json', source: JSON.stringify({ sha }) + '\n' });
+    }
+  };
+}
 
 // Keep the raw shell HTML for public-directory fixtures; production replaces it
 // with the HTML emitted by the same build as home (one shared module graph).
@@ -57,7 +70,7 @@ function v41DirectoryIndex() {
 }
 
 export default defineConfig({
-  plugins: [shellEntry(), v41DirectoryIndex()],
+  plugins: [shellEntry(), v41DirectoryIndex(), productionRevision()],
   build: {
     // All entry points share one module graph.
     manifest: true,
