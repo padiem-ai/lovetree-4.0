@@ -64,6 +64,8 @@ export function normalizeJourneyDraft(value = {}, {clock = new Date()} = {}) {
   draft.nextUrl = text(trimmed(source.nextUrl), 2048);
   draft.nextReason = text(source.nextReason, LIMIT.nextReason);
   draft.nextNote = text(source.nextNote, LIMIT.nextNote);
+  draft.mediaTitle = text(source.mediaTitle, 80);
+  draft.nextMediaTitle = text(source.nextMediaTitle, 80);
   draft.skipped = source.skipped === true;
   draft.savedTreeId = text(trimmed(source.savedTreeId), 80);
   draft.savedMomentId = text(trimmed(source.savedMomentId), 80);
@@ -76,7 +78,7 @@ export function normalizeJourneyDraft(value = {}, {clock = new Date()} = {}) {
 
 export function journeyDraftHasContent(value) {
   if (!value || typeof value !== 'object') return false;
-  return [value.subject, value.url, value.note, value.reason, value.nextUrl, value.nextReason, value.nextNote]
+  return [value.subject, value.url, value.note, value.reason, value.nextUrl, value.nextReason, value.nextNote, value.mediaTitle, value.nextMediaTitle]
     .some(item => trimmed(item) !== '');
 }
 
@@ -186,7 +188,8 @@ export function journeyStepProblem(step, draft = {}) {
 export function journeyPreviewTitle(draft = {}) {
   const value = normalizeJourneyDraft(draft);
   try {
-    return suggestMomentTitle({title: '', note: trimmed(value.reason) || value.note, url: value.url})
+    return suggestMomentTitle({title: '', note: trimmed(value.reason) || value.note, url: value.url,
+      mediaMetadata: value.mediaTitle ? {title: value.mediaTitle} : null})
       || '아직 비어 있는 첫 순간';
   } catch {
     return '아직 비어 있는 첫 순간';
@@ -209,6 +212,7 @@ export function journeySavePlan(draft = {}) {
       note: trimmed(value.reason) || value.note,
       emotion: normalizeEmotion(value.emotion),
       date: validDay(value.date) ? value.date : isoDay(new Date()),
+      ...(value.mediaTitle ? {mediaMetadata: {title: value.mediaTitle}} : {}),
     };
   }
   let second = null;
@@ -219,6 +223,7 @@ export function journeySavePlan(draft = {}) {
       emotion: normalizeEmotion(value.emotion),
       date: validDay(value.date) ? value.date : isoDay(new Date()),
       note: value.nextNote,
+      ...(value.nextMediaTitle ? {mediaMetadata: {title: value.nextMediaTitle}} : {}),
     };
   }
   return {first, second, treeId, momentId: savedMomentId};

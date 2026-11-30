@@ -444,3 +444,91 @@ test('#1600 넓은 보드·지도 상세 닫기: 움직임 줄이기에서 첫 �
   }
  }finally{await browser.close();await new Promise(r=>server.close(r));}
 });
+
+// #1804 · #1803: 첫 순간 추가 흐름의 아래 줄·배치·단추·글자 기준.
+test('#1804 #1803 첫 여정 화면: 아래 줄·스크롤 없이 보임·단추 44·작은 글자 0', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 300000
+}, async () => {
+  if (!REQUIRED) assert.fail('화면 전용 검사로 따로 실행합니다.');
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const share = { ok: true, items: [{ shareId: 'journey-test-share-0001', title: '시험 공개 트리', subject: '음악', summary: '요약', createdAt: '2026-11-20T00:00:00Z', momentCount: 3, cover: { title: '첫 순간', type: 'photo', url: '' }, stats: { hearts: 0, favorites: 0, hearted: false, favored: false, reactions: {}, mine: [] } }], totalVisible: 1, groups: [], groupsAll: [], nextCursor: '' };
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const openJourney = async (width, height, theme) => {
+    const { ctx: context, page } = await openShellState(browser, base, { kind: 'member', screen: 'home', width, height, theme });
+    await context.route('**/api/community/shares**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(share) }));
+    await context.route('**/api/youtube/oembed**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '좋아하는 첫 무대', authorName: '시험 채널' }) }));
+    await page.evaluate(() => document.getElementById('community-menu')?.click());
+    await page.locator('.community-card').first().waitFor({ timeout: 15000 });
+    await page.locator('.community-card').first().click();
+    await page.locator('.community-preview-start').click();
+    await page.waitForFunction(() => /first-journey\.html/.test(document.querySelector('#view')?.contentWindow?.location?.href || ''), null, { timeout: 15000 });
+    await page.waitForFunction(() => !!document.querySelector('#view')?.contentDocument?.getElementById('steps'), null, { timeout: 15000 });
+    for (let i = 0; i < 3; i++) {
+      await page.evaluate(() => { const f = document.getElementById('view'); f.contentWindow?.postMessage({ type: 'lt41-journey-goto', step: 1 }, location.origin); });
+      await page.waitForTimeout(500);
+      if (await page.frameLocator('#view').locator('#url').isVisible().catch(() => false)) break;
+    }
+    const frame = page.frameLocator('#view');
+    await frame.locator('#url').waitFor({ state: 'visible', timeout: 10000 });
+    await frame.locator('#url').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    await page.waitForTimeout(900);
+    return { context, page, frame };
+  };
+  const read = async (page, frame) => ({
+    shell: await page.evaluate(() => {
+      const l = document.querySelector('.home-links'), r = l.getBoundingClientRect(), cs = getComputedStyle(l);
+      return {
+        left: r.left, gap: parseFloat(cs.columnGap),
+        visible: [...l.children].filter(e => e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none').length,
+        viewport: innerHeight
+      };
+    }),
+    inner: await frame.locator('body').evaluate(() => {
+      const view = document.querySelector('#view');
+      const f = view?.contentDocument || document;
+      const rect = sel => { const e = f.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, w: r.width, h: r.height }; };
+      const small = [], buttons = [];
+      for (const e of f.querySelectorAll('button,a[href],[role=button]')) {
+        const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') continue;
+        buttons.push({ id: e.id || (e.className || '').toString().slice(0, 24), w: r.width, h: r.height });
+      }
+      for (const e of f.querySelectorAll('*')) {
+        const r = e.getBoundingClientRect(), txt = (e.innerText || '').trim();
+        if (!r.width || !r.height || !txt || e.children.length) continue;
+        if (parseFloat(getComputedStyle(e).fontSize) < 12) small.push(txt.slice(0, 20));
+      }
+      return {
+        grow: rect('.grow'), primary: rect('#primary'), preview: rect('#url-preview'),
+        steps: [...f.querySelectorAll('#steps li')].map(e => e.getBoundingClientRect().height),
+        buttons, small, frameH: f.documentElement.clientHeight,
+        cardTitle: f.querySelector('.moment-card.first strong')?.textContent || '',
+        growName: f.getElementById('grow-kicker')?.textContent || ''
+      };
+    })
+  });
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844], [844, 390]]) for (const theme of ['night', 'garden']) {
+      const tag = `${width}x${height}/${theme}`;
+      const { context, page, frame } = await openJourney(width, height, theme);
+      try {
+        const m = await read(page, frame);
+        assert.ok(m.shell.left >= 0, `${tag}: 아래 줄 left >= 0 (${m.shell.left})`);
+        assert.equal(m.shell.gap, 10, `${tag}: 아래 줄 간격 10px`);
+        assert.equal(m.shell.visible, 4, `${tag}: 아래 줄 네 링크 모두 보임 (${m.shell.visible})`);
+        if (width === 1440) {
+          assert.ok(m.inner.grow && m.inner.grow.bottom <= m.inner.frameH, `${tag}: 오른쪽 미리보기카드가 스크롤 없이 보임 ${JSON.stringify(m.inner.grow)}/${m.inner.frameH}`);
+          assert.ok(m.inner.primary && m.inner.primary.bottom <= m.inner.frameH, `${tag}: 감정 남기기 단추가 스크롤 없이 보임 ${JSON.stringify(m.inner.primary)}/${m.inner.frameH}`);
+          assert.ok(m.inner.preview && m.inner.preview.h <= 160, `${tag}: 왼쪽 확인 미리보기는 작은 한 줄 (${m.inner.preview.h})`);
+          assert.ok(m.inner.cardTitle.includes('좋아하는 첫 무대'), `${tag}: oEmbed 영상 제목을 자동 제목으로 씀 (${m.inner.cardTitle})`);
+          assert.ok(m.inner.growName.includes('미리보기'), `${tag}: 오른쪽 카드 이름이 실제 뜻에 맞음`);
+        }
+        assert.ok(m.inner.steps.every(h => h >= 44), `${tag}: 단계 칩 누름 영역 44px 이상`);
+        assert.deepEqual(m.inner.buttons.filter(b => b.w < 44 || b.h < 44), [], `${tag}: 보이는 단추 44px 이상`);
+        assert.deepEqual(m.inner.small, [], `${tag}: 12px 미만 글자 0개`);
+      } finally { await context.close(); }
+    }
+  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});
