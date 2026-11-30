@@ -127,6 +127,29 @@ test('9. 이어진 순간: 지금 보는 순간까지의 칸·단계·일수', (
   assert.deepEqual(M.journeyTimeline([], [], 'x'), { items: [], steps: 0, days: null });
 });
 
+// #1759: 날짜가 섞여도 '이어진 순간'은 간직한 날(createdAt) 순서로 놓고, 보여 주는 날짜 값은 그대로 둔다.
+test('9-1. 이어진 순간은 간직한 날 순서로 놓고 저장된 날짜는 바꾸지 않는다', () => {
+  const list = [
+    { id: 'a', title: '첫 순간', date: '2026-11-18', createdAt: '2026-11-18T01:00:00.000Z' },
+    { id: 'b', title: '둘째 순간', date: '2016-10-16', createdAt: '2026-11-18T02:00:00.000Z' },
+    { id: 'c', title: '셋째 순간', date: '2016-10-16', createdAt: '2026-11-19T01:00:00.000Z' }
+  ];
+  const journey = M.journeyTimeline(list, [], 'c', (t) => t);
+  assert.deepEqual(journey.items.map((i) => i.id), ['a', 'b', 'c']);
+  assert.equal(journey.items[1].date, '2016-10-16', '저장된 날짜는 그대로');
+  assert.equal(journey.items[2].current, true);
+  assert.equal(journey.days, 1, '간직한 날 11-18 → 11-19');
+  // 책 순서와 간직한 날이 다르면 간직한 날이 먼저 온다. '첫 순간' 표시는 책의 첫 순간에 남는다.
+  const swapped = [
+    { id: 'x', title: '나중에 간직', date: '2026-01-02', createdAt: '2026-11-20T00:00:00.000Z' },
+    { id: 'y', title: '먼저 간직', date: '2016-10-16', createdAt: '2026-11-18T00:00:00.000Z' }
+  ];
+  const sorted = M.journeyTimeline(swapped, [], 'y', (t) => t);
+  assert.deepEqual(sorted.items.map((i) => i.id), ['y', 'x']);
+  assert.equal(sorted.items.find((i) => i.id === 'y').first, false);
+  assert.equal(sorted.items.find((i) => i.id === 'x').first, true);
+});
+
 test('10. 이어진 순간: 연결 이유는 실제 연결 우선, 없으면 생략', () => {
   const list = [
     { id: 'a', title: 'A', date: '2026-01-01', next: 'b', whyNext: '예시 이유' },

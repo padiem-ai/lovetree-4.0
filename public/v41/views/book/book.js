@@ -171,6 +171,8 @@ function setViewChoice(v){
 const allMoments=()=>SPREADS.flatMap((s,i)=>[{...s.left,spread:i,side:'left'},{...s.right,spread:i,side:'right'}]).filter(m=>!m.synthetic);
 const esc=globalThis.LTEscapeHtml; // A-15: 글자 막기 정본(html-escape.js) 한 벌
 function titleMainOf(m){try{const v=window.__BOOK_USABILITY__?.titleView?.(m);return v?.main||m?.title||''}catch{return m?.title||''}}
+// #1759: 목차는 다른 화면처럼 자동 제목('…에서 간직한 순간')을 거른다 — titleView가 비면 마음 한마디, 그것도 없으면 '제목 없음'.
+function tocTitleOf(m){try{const v=window.__BOOK_USABILITY__?.tocTitle?.(m);return v||titleMainOf(m)||'제목 없음'}catch{return titleMainOf(m)||'제목 없음'}}
 function titleSubOf(m){try{return window.__BOOK_USABILITY__?.titleView?.(m)?.sub||''}catch{return ''}}
 function dateOf(v){try{return window.__BOOK_USABILITY__?.date?.(v)||v||''}catch{return v||''}}
 function momentContent(m,compact=false){const mark=m.first?'<span class="first-mark">첫 순간</span>':'';let v='';
@@ -385,7 +387,10 @@ return (d&&d.kind==='youtube')?d.videoId||null:null}catch{return null}}
 function isYouTubeUrl(raw){return !!youtubeId(raw)}
 
 /* Index */
-function renderArchive(){const all=allMoments();$('#archiveList').innerHTML=all.map(m=>{const at=posOfMoment(m.id);return `<button class="archive-item ${at===current?'current':''}" data-jump="${at}" data-focus="${m.id}"><b>${pad2(at+1)} · ${esc(titleMainOf(m))}</b><small>${esc(LTLabels.type(m.kind))} · ${esc(m.emotion)} · ${esc(m.source)}</small></button>`}).join('');$('#pathViz').innerHTML=SPREADS.map((s,i)=>`${i?'<span class="path-line"></span>':''}<span class="path-dot ${spreadOfPos(current)===i?'current':''}" title="${esc(s.left.title)}"></span>`).join('');$('#recentList').innerHTML=[...recent].reverse().map(id=>metadataFor(id)).filter(Boolean).map(m=>`<button class="archive-item" data-jump="${posOfMoment(m.id)}" data-focus="${esc(m.id)}"><b>${posOfMoment(m.id)+1}</b><small>${esc(titleMainOf(m))}</small></button>`).join('')}
+function renderArchive(){const all=allMoments();$('#archiveList').innerHTML=all.map(m=>{const at=posOfMoment(m.id);return `<button class="archive-item ${at===current?'current':''}" data-jump="${at}" data-focus="${m.id}"><b>${pad2(at+1)} · ${esc(tocTitleOf(m))}</b><small>${esc(LTLabels.type(m.kind))} · ${esc(m.emotion)} · ${esc(m.source)}</small></button>`}).join('');$('#pathViz').innerHTML=SPREADS.map((s,i)=>`${i?'<span class="path-line"></span>':''}<span class="path-dot ${spreadOfPos(current)===i?'current':''}" title="${esc(s.left.title)}"></span>`).join('');$('#recentList').innerHTML=[...recent].reverse().map(id=>metadataFor(id)).filter(Boolean).map(m=>`<button class="archive-item" data-jump="${posOfMoment(m.id)}" data-focus="${esc(m.id)}"><b>${posOfMoment(m.id)+1}</b><small>${esc(tocTitleOf(m))}</small></button>`).join('');
+ // 목차의 '첫 순간' 단추도 같은 규칙으로 — 첫 순간이 자동 제목이어도 원문을 그대로 보이지 않는다.
+ const rootJump=document.querySelector('[data-focus="m01"]')||$('.archive-group [data-jump="0"]');
+ const first=all[0];if(rootJump&&first){const label=rootJump.querySelector('b');if(label)label.textContent=tocTitleOf(first);rootJump.dataset.focus=first.id}}
 let archiveOpener=null,archiveByDisplay=false;
 function paintInlineBookDisplay(mode){
  const toggle=$('#book-display-inline');
