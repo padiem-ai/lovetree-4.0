@@ -67,8 +67,8 @@ export async function paintCardBitmap(el,dpr,hover=false,offset={x:0,y:0}){
  }else{ctx.fillStyle=sc.backgroundColor;ctx.fillRect(border,border,sw,sh);}
  const baseAlpha=ctx.getImageData(Math.floor(canvas.width/2),Math.floor(canvas.height/2),1,1).data[3];
  const img=surface.querySelector('img'),source=img?.__ltOrbitDecodedFrom===img?.src&&img?.__ltOrbitDecoded?img.__ltOrbitDecoded:img;
- if(source&&(source.naturalWidth||source.width)){
-  const ic=getComputedStyle(img),iw=source.naturalWidth||source.width,ih=source.naturalHeight||source.height;
+ if(source?.naturalWidth&&source.naturalHeight){
+  const ic=getComputedStyle(img),iw=source.naturalWidth,ih=source.naturalHeight;
   const videoSource=safeYoutubeThumb(img.currentSrc||img.src)
    ?videoThumbnailSource(source,img.hasAttribute('data-lt-thumb-vertical')):null;
   const pad=videoSource?0:parseFloat(ic.paddingLeft)||0,boxW=sw-2*pad,boxH=sh-2*pad;

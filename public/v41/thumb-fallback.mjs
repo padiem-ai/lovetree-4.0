@@ -209,8 +209,10 @@ export function setThumbnailCandidates(img, candidates, { video = false, vertica
   img.dataset.ltCandidates = JSON.stringify(candidates);
   img.dataset.ltCandIndex = '0';
   img.dataset.ltFallbackMode = 'poster';
-  img.toggleAttribute('data-lt-thumb-video', video);
-  img.toggleAttribute('data-lt-thumb-vertical', vertical);
+  if (video) img.dataset.ltThumbVideo = '';
+  else delete img.dataset.ltThumbVideo;
+  if (vertical) img.dataset.ltThumbVertical = '';
+  else delete img.dataset.ltThumbVertical;
   if (onResult) thumbnailResults.set(img, onResult);
   img.src = candidates[0];
 }
