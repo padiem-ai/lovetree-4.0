@@ -1166,3 +1166,54 @@ test('#1711 실제 화면: 1440 마우스로 끌면 휴대폰 쪽 넘김이 일�
     }
   } finally { await browser.close(); server.close(); }
 });
+
+test('#1778 실제 화면: 844x390·740x360에서 책 본문·쪽 번호·넘기기 줄이 화면 안에 들어온다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 이 시험의 건너뜀이 실패다 — ${skip}`);
+  const server = await serve(ROOT);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[844, 390], [740, 360]]) {
+      for (const theme of ['night', 'garden']) {
+        const tag = `${width}x${height}/${theme}`;
+        const { ctx, frame, errors } = await openBook(browser, base, width, height, null, theme);
+        try {
+          const measured = await frame.evaluate(() => {
+            const rect = (el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), h: Math.round(r.height) }; };
+            return {
+              viewportH: innerHeight,
+              book: rect(document.getElementById('book')),
+              nav: rect(document.querySelector('.nav-pill')),
+              label: rect(document.getElementById('pageLabel')),
+              shape: document.documentElement.dataset.bookShape,
+              view: document.documentElement.dataset.bookView
+            };
+          });
+          // 아래 공통 줄이 프레임 아래쪽을 덮으므로 그 공간 40px를 비운다.
+          const limit = measured.viewportH - 40;
+          for (const key of ['book', 'nav', 'label']) {
+            const box = measured[key];
+            assert.ok(box.top >= 0, `${tag}: ${key} 위쪽이 화면 밖 (top=${box.top})`);
+            assert.ok(box.bottom <= limit, `${tag}: ${key} 아래쪽이 화면 밖 (bottom=${box.bottom}, limit=${limit})`);
+          }
+          const body = await frame.evaluate(() => {
+            const el = document.querySelector('#mobileContent [data-moment], .page.right [data-moment]');
+            if (!el) return { ok: false, bottom: 0, text: '' };
+            const r = el.getBoundingClientRect();
+            return { ok: r.width > 0 && r.height > 0, bottom: Math.round(r.bottom), text: (el.innerText || '').trim().slice(0, 40) };
+          });
+          assert.ok(body.ok && body.text, `${tag}: 책 본문이 보이는 쪽에 그려진다`);
+          assert.ok(body.bottom <= limit, `${tag}: 책 본문 아래쪽이 화면 밖 (bottom=${body.bottom}, limit=${limit})`);
+          const before = (await frame.locator('#pageLabel').textContent()).trim();
+          await frame.evaluate(() => document.getElementById('nextBtn').click());
+          await frame.waitForFunction((prev) => document.getElementById('pageLabel').textContent.trim() !== prev, before, { timeout: 5000 });
+          const after = (await frame.locator('#pageLabel').textContent()).trim();
+          assert.notEqual(after, before, `${tag}: 다음을 누르면 쪽 번호가 바뀐다`);
+          const btn = await frame.locator('#nextBtn').boundingBox();
+          assert.ok(btn && btn.width >= 44 && btn.height >= 44, `${tag}: 다음 단추 누름 영역 44px 이상`);
+          assert.deepEqual(errors, [], `${tag}: 실행 오류 없음`);
+        } finally { await ctx.close(); }
+      }
+    }
+  } finally { await browser.close(); server.close(); }
+});
