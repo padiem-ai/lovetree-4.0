@@ -409,3 +409,9 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .detailPlayer{back
  html[data-v41-screen=network] body:not(:has(#detail.open)) .mobile-ribbon button{height:44px;min-height:44px;min-width:44px;font-size:13px}
  html[data-v41-screen=network] .mobile-ribbon .ribbon-more{display:none}
 }
+
+/* #1794 후속: 짧은 화면의 안내 두 줄은 도구 줄·노드를 덮는다 — 접는다. */
+@media (max-height:480px){
+ html[data-v41-screen=network] body:not(:has(#detail.open)) .hero p,
+ html[data-v41-screen=network] body:not(:has(#detail.open)) .hero .eyebrow{display:none}
+}

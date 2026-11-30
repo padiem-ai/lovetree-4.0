@@ -341,3 +341,54 @@ test('#1794 짧은 화면에서 지도 도구 줄이 노드 영역을 덮지 않
     }
   } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
 });
+
+test('#1794 후속 짧은 화면에서 노드·이름표·안내 글이 도구 줄과 겹치지 않는다', { skip: REQUIRE ? false : skip || ' LT_MAP_RELATIONS_REQUIRE=1 일 때 실행', timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await createServer(async (req, res) => {
+    const clean = decodeURIComponent((req.url || '/').split('?')[0]);
+    for (const file of [path.join(ROOT, clean), path.join(ROOT, clean, 'index.html')]) {
+      if (!file.startsWith(ROOT)) continue;
+      try { if ((await stat(file)).isFile()) { res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' }); createReadStream(file).pipe(res); return; } } catch {}
+    }
+    res.writeHead(404); res.end('not found');
+  });
+  await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[844, 390], [740, 360]]) for (const theme of ['night', 'garden']) {
+      const tag = `${width}x${height}/${theme}`;
+      const { ctx, page } = await openShellState(browser, origin, { kind: 'share', screen: 'map', width, height, theme });
+      try {
+        const m = await page.evaluate(() => {
+          const view = document.getElementById('view'), doc = view.contentDocument, w = view.contentWindow;
+          const frame = view.getBoundingClientRect();
+          const boxOf = el => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+          const shellCap = boxOf(document.getElementById('lt-visitor-caption'));
+          const chrome = [
+            boxOf(doc.querySelector('.lt-screen-toolbar')),
+            boxOf(doc.querySelector('.mobile-ribbon')),
+            shellCap && { l: shellCap.l - frame.left, t: shellCap.t - frame.top, r: shellCap.r - frame.left, b: shellCap.b - frame.top }
+          ].filter(Boolean);
+          const labels = (w.__lt.labels?.() || []).map(x => x.rect).filter(Boolean);
+          const dots = (w.__lt.dots?.() || []).map(d => ({ l: d.x - (d.tr || d.r), t: d.y - (d.tr || d.r), r: d.x + (d.tr || d.r), b: d.y + (d.tr || d.r) }));
+          const overlap = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+          const hits = [];
+          for (const [kind, items] of [['dot', dots], ['label', labels]]) for (const item of items) for (const c of chrome) {
+            const area = overlap(item, c);
+            if (area > 0.5) hits.push({ kind, area: Math.round(area), rect: [item.l, item.t, item.r, item.b].map(Math.round) });
+          }
+          const guide = doc.querySelector('.hero p');
+          const guideVisible = !!guide && guide.getClientRects().length > 0 && getComputedStyle(guide).display !== 'none';
+          const originLabel = (w.__lt.labels?.() || []).map(x => x.text).find(t => (t || '').includes('여기서 시작')) || '';
+          return { hits: hits.slice(0, 10), guideVisible, originLabel, chrome: chrome.map(c => [c.l, c.t, c.r, c.b].map(Math.round)), dots: dots.length, labels: labels.length };
+        });
+        assert.deepEqual(m.hits, [], `${tag}: 노드·이름표와 도구 줄 겹침 0 ${JSON.stringify(m)}`);
+        assert.equal(m.guideVisible, false, `${tag}: 짧은 화면에서 안내 문단을 접는다`);
+        assert.equal(m.originLabel.includes('여기서 시작'), false, `${tag}: 시작 이름표 접힘 ${m.originLabel}`);
+        assert.ok(m.dots > 0 && m.labels > 0, `${tag}: 노드와 이름표가 그려진다`);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});
