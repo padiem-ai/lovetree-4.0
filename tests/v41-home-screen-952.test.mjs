@@ -1680,7 +1680,7 @@ test('#1473 첫 화면 배치', {skip: REQUIRE952 ? false : skip952, timeout:240
  const tag=width+' '+theme+' '+member;
  assert.equal(m.titleOverlap,0,tag+' 제목 겹침');
  if(width<1440) assert.equal(m.linkOverlap,0,tag+' 바닥 겹침'); // 넓은 화면의 바닥 링크는 기존 고정 위치를 유지한다.
- assert.equal(m.links.length,4,tag);
+ assert.equal(m.links.length,5,tag);
  assert.ok(m.links.every(l=>l.h>=44),tag);
  assert.ok(m.buttons.filter(b=>b.action).every(b=>b.h>=44&&b.w>=44),tag);
  assert.equal(m.font.includes('Gowun Batang'),theme==='garden',tag);
