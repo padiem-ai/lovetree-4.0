@@ -472,10 +472,11 @@ test('이슈 644 화면(1440·정원): 토스트·보드 트리 이름이 정원
     const frame2 = p1.frames().find(f => /track58-pinboard/.test(f.url()));
     const momentId = await p1.evaluate(() => window.LT41.tree.moments[0].id);
     await frame2.evaluate(id => parent.postMessage({ type: 'lt41-move', momentId: id }, location.origin), momentId);
-    await p1.waitForFunction(() => document.getElementById('move-picker')?.open === true, null, { timeout: 8000 });
-    const moveFocus = await p1.evaluate(() => ({ open: document.getElementById('move-picker')?.open === true, active: document.activeElement?.id || '' }));
-    console.log('#644 MOVE_FOCUS', JSON.stringify(moveFocus));
-    assert.equal(moveFocus.active, 'move-picker-title', '옮기기 창의 첫 포커스는 제목이다(X 아님)');
+    await p1.waitForFunction(() => {
+      const picker = document.getElementById('move-picker');
+      return picker?.open === true && document.activeElement === document.getElementById('move-picker-title');
+    }, null, { timeout: 8000 });
+    assert.equal(await p1.evaluate(() => document.activeElement?.id), 'move-picker-title', '옮기기 창의 첫 포커스는 제목이다(X 아님)');
     await shot644(p1, '644-move-picker-focus-1440-garden');
     await context.close();
   } finally { await browser.close(); server.close(); }
