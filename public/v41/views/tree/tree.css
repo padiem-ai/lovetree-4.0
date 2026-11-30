@@ -165,5 +165,11 @@ html[data-v41-screen=tree]{--lt-toolbar-top:4px;--ts-footer-h:48px}
   .ts-detail .ts-poster{width:min(100%,136px)}
   .ts-detail [data-lt-vertical] .ts-poster{width:min(100%,72px)}
 }
-@media(max-width:600px){.ts-footer{padding-inline:10px}.ts-note{font-size:12px}}
+@media(max-width:600px){
+  .ts-footer{padding-inline:10px}
+  .ts-note{font-size:12px}
+  /* 화면 아래의 순간 추가 단추와 재생 조작부 사이에 자리를 둔다. */
+  .ts-detail .lt-media-body{justify-items:start}
+  .ts-detail :is(.ts-poster,.lt-yt-frame,.lt-user-video){max-width:calc(100vw - 96px)}
+}
 @media(prefers-reduced-motion:reduce){.ts-stage[data-glide=true] .ts-world{transition:none}}

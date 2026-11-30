@@ -1080,6 +1080,14 @@ test('#1763 트리와 순간이 한 화면에 있고 선택·재생·닫기가 �
           await play.click();
           const player = panel.locator('iframe');
           await player.waitFor();
+          if (width === 390 && path === 'own') {
+            const mobileAdd = page.locator('#mobile-add');
+            if (await mobileAdd.isVisible()) {
+              const playerBox = await player.boundingBox();
+              const addBox = await mobileAdd.boundingBox();
+              assert.ok(playerBox.x + playerBox.width <= addBox.x, '재생기가 아래 순간 추가 단추에 가리지 않는다');
+            }
+          }
           const embed = new URL(await player.getAttribute('src'));
           assert.equal(embed.hostname, 'www.youtube-nocookie.com');
           assert.equal(embed.searchParams.get('start'), '12');
