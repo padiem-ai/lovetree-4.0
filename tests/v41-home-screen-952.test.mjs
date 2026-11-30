@@ -388,18 +388,24 @@ test('#1027 정원 이어 보기 카드의 종이색과 글 대비, 세로 영�
       const tree = createTree({subject:'시험 트리',title:'시험 순간',note:'사진 없는 글',date:'2026-11-18',emotion:'여운',url}, '2026-11-18T00:00:00.000Z');
       const workspace = {revision:1,state:{version:1,trees:[tree],prefs:{}},subject:'visual-audit-fake',writeSubjectBound:true};
       for (const theme of ['garden', 'night']) {
-        const h = await boot952(browser, { member:true, width:390, initStorage:{'lt41.theme':theme}, routes:{'/api/workspace':route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(workspace)})} });
+        const [thumbWidth,thumbHeight] = kind === 'vertical' ? [180,320] : [320,180];
+        const h = await boot952(browser, { member:true, width:390, initStorage:{'lt41.theme':theme},
+          routes:{'/api/workspace':route=>route.fulfill({status:200,json:workspace})},
+          thumb:route=>route.fulfill({contentType:'image/svg+xml',
+            body:`<svg xmlns="http://www.w3.org/2000/svg" width="${thumbWidth}" height="${thumbHeight}"><rect width="100%" height="100%" fill="#a54165"/></svg>`}) });
         try {
+          if (url) await h.frame.locator('.recent-media[data-recent-state=ready] .lt-video-thumb-backdrop').waitFor();
           for (const width of [390, 1440]) {
             await h.page.setViewportSize({width,height:width === 390 ? 844 : 900});
             const stats = await h.frame.locator('.recent-card').evaluate(card => {
               const media = card.querySelector('.recent-media'), meta = card.querySelector('.recent-meta');
-              const before = getComputedStyle(media, '::before'), thumb = card.querySelector('.recent-thumb');
+              const thumb = card.querySelector('.recent-thumb'), backdrop = media.querySelector('.lt-video-thumb-backdrop');
               const style = el => getComputedStyle(el);
+              const ratio = thumb?.naturalWidth / thumb?.naturalHeight;
               return {card:style(card).backgroundColor,media:style(media).backgroundColor,meta:style(meta).backgroundColor,
                 border:style(meta).borderTopWidth, width:media.getBoundingClientRect().width, metaWidth:meta.getBoundingClientRect().width,
-                height:media.getBoundingClientRect().height, fit:thumb && style(thumb).objectFit, thumbW:thumb && thumb.getBoundingClientRect().width, thumbH:thumb && thumb.getBoundingClientRect().height,
-                blur:before.filter, opacity:before.opacity, bgImage:before.backgroundImage, thumbSrc:thumb && thumb.src,
+                height:media.getBoundingClientRect().height, fit:thumb && style(thumb).objectFit, ratio,
+                backdrop:backdrop?.getAttribute('aria-hidden'),
                 colors:[...card.querySelectorAll('.recent-head,.recent-head-arrow,.recent-meta strong,.recent-meta small,.recent-memo')].map(e=>style(e).color)};
             });
             if (theme === 'garden') {
@@ -409,23 +415,18 @@ test('#1027 정원 이어 보기 카드의 종이색과 글 대비, 세로 영�
               assert.equal(stats.border,'1px');
               assert.ok(stats.colors.every(color=>contrast(color,stats.meta)>=4.5), JSON.stringify(stats));
               assert.ok(Math.abs(stats.width-stats.metaWidth)<1, JSON.stringify(stats));
-              if (kind === 'vertical') {
-                // #1084: 세로 영상은 16:9 칸 가운데에 9:16 크기로 놓고(cover), 양옆은 흐린 같은 썸네일이 카드 끝까지 채운다.
-                assert.equal(stats.fit,'cover');
-                assert.ok(stats.thumbW/stats.thumbH<=9/16+0.02&&stats.thumbW/stats.thumbH>=0.35, '세로 썸네일은 9:16 이하 폭(쇼츠 썸네일 양옆 띠는 잘라 냄): '+JSON.stringify(stats));
-                assert.ok(stats.thumbW<stats.width*0.4, '가운데 좁은 칸만 원래 썸네일, 나머지는 흐린 배경: '+JSON.stringify(stats));
-                // 대표 11-24: 뒤에 같은 영상이 크고 흐리게 보여야 한다 — 2.8배·blur 6px(실제 약 17px). 3.6배·18px는 칸 전체가 한 색으로 뭉개졌다.
-                assert.match(stats.blur,/blur\(6px\)/);
-                assert.equal(stats.opacity,'0.7');
-                assert.ok(stats.bgImage.includes(stats.thumbSrc),'같은 썸네일을 CSS 변수로 깐다(#1084): '+JSON.stringify(stats));
-              }
             } else {
               assert.equal(stats.card,'rgba(10, 9, 14, 0.82)');
               assert.equal(stats.media,'rgb(11, 10, 16)');
               assert.equal(stats.border,'0px');
-              if (kind === 'vertical') assert.equal(stats.opacity,'0.86');
             }
-            if (kind === 'horizontal') assert.equal(stats.fit,'cover');
+            if (url) {
+              assert.equal(stats.fit,'contain');
+              assert.equal(stats.backdrop,'true');
+              const expected = kind === 'vertical' ? 9 / 16 : 16 / 9;
+              assert.ok(Math.abs(stats.ratio / expected - 1) <= .01, JSON.stringify(stats));
+              if (kind === 'vertical') assert.ok(stats.height * stats.ratio < stats.width * .65);
+            }
           }
         } finally { await close952(h); }
       }

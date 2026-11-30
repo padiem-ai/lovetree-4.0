@@ -355,12 +355,12 @@ test('#619 화면: 1980 폭 26순간(가로·세로·옛 x·y) — 검은 테두
     await page.waitForTimeout(1500);
     const conn = await frame.evaluate(() => [...document.querySelectorAll('#dConn .connCard')].map((b) => {
       const img = b.querySelector('.connThumb img');
-      return { id: b.dataset.cid, has: !!img, src: img?.getAttribute('src') || '', nw: img?.naturalWidth || 0, idx: img?.getAttribute('data-lt-cand-index') || '', cands: img?.getAttribute('data-lt-candidates') || '' };
+      return { id: b.dataset.cid, has: !!img, src: img?.getAttribute('src') || '', nw: img?.naturalWidth || 0, idx: img?.getAttribute('data-lt-cand-index') || '', cands: img?.getAttribute('data-lt-candidates') || '', state: img?.dataset.ltThumbState };
     }).filter((c) => c.has && c.nw > 0));
     assert.ok(conn.length > 0, '이어진 순간 카드에 썸네일이 실린다(보이는 카드)');
     for (const c of conn) {
       assert.match(c.cands, /i\.ytimg\.com/, `공용 후보 목록이 붙는다(${c.id})`);
-      assert.ok(c.nw > 120, `회색 120×90에 머물지 않는다(${c.id}: ${c.src})`);
+      assert.ok(c.nw > 120, `회색 120×90에 머물지 않는다(${JSON.stringify(c)} · ${problems.join(' | ')})`);
     }
     assert.ok(conn.some((c) => c.src.includes('hqdefault.jpg') && Number(c.idx) >= 1), '쇼츠의 회색 그림은 다음 주소(hqdefault)로 내려간다');
     assert.equal(problems.length, 0, `화면 문제 없음 (${problems.join(' | ') || '없음'})`);

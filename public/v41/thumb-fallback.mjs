@@ -173,8 +173,10 @@ export function paintVideoThumbnail(img, { vertical = false, force = false } = {
   let foreground;
   if (source[0] || source[1]) {
     foreground = img.ownerDocument.createElement('canvas');
-    foreground.width = Math.round(source[2]);
-    foreground.height = Math.round(source[3]);
+    const [, , width, height] = source;
+    const scale = Math.min(1, 720 / Math.max(width, height));
+    foreground.width = Math.max(1, Math.round(width * scale));
+    foreground.height = Math.max(1, Math.round(height * scale));
     foreground.className = 'lt-video-thumb-foreground';
     foreground.setAttribute('aria-hidden', 'true');
     const ctx = foreground.getContext('2d');
