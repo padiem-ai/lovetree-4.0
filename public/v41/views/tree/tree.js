@@ -9,6 +9,11 @@ import {displayMoment} from '/v41/moment-display.mjs';
 const scriptStart = performance.now();
 const SVG = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
+$('treeDetailMedia')?.addEventListener('load', ({target}) => {
+  if (!(target instanceof HTMLImageElement)) return;
+  const vertical = target.closest('.lt-media')?.dataset.ltVertical === '1';
+  paintVideoThumbnail(target, {vertical});
+}, true);
 const stage = $('stage'), world = $('world'), cardsEl = $('cards'), note = $('note');
 const layers = { ground: $('ground'), leaves: $('leaves'), limbs: $('limbs'), lit: $('lit') };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -404,7 +409,7 @@ function openDetail(id){
  $('treeDetailNote').textContent=[dateText(m),m.emotion,m.memo,...displayFor(m).tagTexts].filter(Boolean).join(' · ');
  const host=$('treeDetailMedia');host.replaceChildren();
  const src=thumbnailCandidates(m,{autoLoad:data.source==='server'})[0];
- if(src){const img=el('img');img.alt='';img.referrerPolicy='no-referrer';img.addEventListener('load',()=>paintVideoThumbnail(img,{vertical:isVerticalMoment(m)}));img.addEventListener('error',()=>img.remove(),{once:true});host.append(img);img.src=src;}
+ if(src){const img=el('img');img.alt='';img.src=src;img.addEventListener('error',()=>img.remove(),{once:true});host.append(img);}
  if(!detail.open)detail.showModal();
 }
 $('treeDetailClose').addEventListener('click',()=>detail.close());

@@ -394,7 +394,7 @@ async function load(root){
   const advanceOrFail=()=>{if(loadIndex+1<loadCandidates.length){loadIndex+=1;element.src=loadCandidates[loadIndex];return;}failed()};
   element.addEventListener('error',()=>advanceOrFail());
   if(m.kind==='video'){element.className='lt-user-video';element.controls=true;element.preload='metadata';element.playsInline=true;element.addEventListener('stalled',()=>{if(!element.readyState)setStatus('영상 데이터를 받는 중이에요. 원본 링크에서도 확인할 수 있어요.');},{once:true});element.addEventListener('loadedmetadata',()=>{setStatus('영상이 준비됐어요. 재생을 눌러 보세요.');if(element.videoWidth>0&&element.videoHeight>element.videoWidth)root.dataset.ltVertical='1';else delete root.dataset.ltVertical;},{once:true});element.addEventListener('playing',()=>setStatus('재생 중이에요.'),{once:true});element.addEventListener('canplay',()=>{if(!element.paused)setStatus('재생 중이에요.');},{once:true});}
-  else{element.alt=root.dataset.ltTitle||'기록한 사진';element.referrerPolicy='no-referrer';element.addEventListener('load',()=>{if(m.kind==='youtube'&&element.naturalWidth===120&&element.naturalHeight===90){advanceOrFail();return;}setStatus(m.kind==='youtube'?'썸네일을 불러왔어요. 영상은 YouTube에서 열어 보세요.':'사진을 불러왔어요.');if(thumbnail){thumbnail.paintVideoThumbnail(element,{vertical});void youtubeMeta(root,m,failed);}});}
+  else{element.alt=root.dataset.ltTitle||'기록한 사진';element.referrerPolicy='no-referrer';element.addEventListener('load',()=>{if(m.kind==='youtube'&&element.naturalWidth===120&&element.naturalHeight===90){advanceOrFail();return;}setStatus(m.kind==='youtube'?'썸네일을 불러왔어요. 영상은 YouTube에서 열어 보세요.':'사진을 불러왔어요.');if(m.kind==='youtube')void youtubeMeta(root,m,failed);});}
  let src=loadCandidates[0]||m.loadUrl;
  if(m.privateFile){
   try{const {createWorkspaceApi}=await import('/v41/api.mjs');const answer=await createWorkspaceApi().fetchMedia(new URL(m.loadUrl).pathname.slice(11));if(!answer.ok)throw Error('unavailable');if(!root.isConnected)return;src=URL.createObjectURL(answer.blob);ownedUrls.set(element,src);}
@@ -404,6 +404,9 @@ async function load(root){
  if(thumbnail){
   const figure=document.createElement('figure');
   figure.className='lt-yt-preview';
+  element.addEventListener('load',()=>{
+   if(figure.isConnected)thumbnail.paintVideoThumbnail(element,{vertical});
+  });
   figure.append(element);
   body.replaceChildren(figure);
  }else body.replaceChildren(element);
