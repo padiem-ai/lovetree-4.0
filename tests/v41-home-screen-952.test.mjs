@@ -372,6 +372,34 @@ test('#426·#635 추가·둘러보기 단추와 안내 패널이 실제로 동�
   } finally { await browser.close(); }
 });
 
+test('#1750 첫 화면 문서로 교대하는 동안 요청한 사용 안내가 새 문서에서 열린다', {
+  skip: REQUIRE952 ? false : skip952, timeout: 60_000
+}, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    const h = await boot952(browser, { member: true });
+    try {
+      await h.page.evaluate(() => { location.hash = '#my/book'; });
+      await h.page.frameLocator('#view').locator('html[data-v41-screen="book"]').waitFor();
+      let releaseHome;
+      const gate = new Promise(resolve => { releaseHome = resolve; });
+      const script = url => /\/assets\/v41home-.*\.js$/.test(url.pathname);
+      try {
+        await h.page.route(script, async route => { await gate; await route.continue(); });
+        const request = h.page.waitForRequest(request => script(new URL(request.url())));
+        await h.page.evaluate(() => { location.hash = '#home'; });
+        await request;
+        await h.page.locator('#account-avatar').click();
+        await h.page.locator('#account-guide').click();
+      } finally { releaseHome(); }
+      const guide = h.page.frameLocator('#view').locator('#guidePanel');
+      await guide.waitFor({ state: 'visible', timeout: 5000 });
+      assert.equal(await guide.getAttribute('aria-label'), '어떻게 쓰나요');
+    } finally { await close952(h); }
+  } finally { await browser.close(); }
+});
+
 test('#1027 정원 이어 보기 카드의 종이색과 글 대비, 세로 영상 칸', { skip: REQUIRE952 ? false : skip952, timeout: 180000 }, async () => {
   if (skip952) assert.fail(skip952);
   const browser = await chromium952.launch({ headless: true });

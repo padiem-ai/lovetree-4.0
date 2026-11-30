@@ -120,7 +120,25 @@ test('#1284 home layout and playback (1440/390, two themes, three media types)',
     const play=await measure(page,frame,scene);
     assert.equal(play.inside.viewer,false,'재생 누를 때 설명 창 열리지 않음');
     if(!scene.blocked)assert.equal(play.inside.playing,true,'재생 누르면 카드에서 바로 재생');
-    if(width===390){assert.equal(await frame.locator('.recent-card.is-playing-mobile').count(),1,'휴대폰 재생 확대');if(OUT)await snap(page,scene.type+'-'+theme+'-'+width+'-playing.png');await page.keyboard.press('Escape');assert.equal(await frame.locator('.recent-frame').count(),0,'Esc로 재생 종료');assert.equal(await frame.locator('[data-recent-play]').evaluate(el=>el.getRootNode().activeElement===el),true,'재생 종료 후 초점 복원');await frame.locator('[data-recent-play]').click();await frame.locator('#orbit').evaluate(()=>history.back());await frame.locator('.recent-frame').waitFor({state:'detached',timeout:4000});}
+    if(width===390){
+     assert.equal(await frame.locator('.recent-card.is-playing-mobile').count(),1,'휴대폰 재생 확대');
+     if(OUT)await snap(page,scene.type+'-'+theme+'-'+width+'-playing.png');
+     if(scene.type==='landscape'&&theme==='night'){
+      await frame.locator('#orbit').evaluate(()=>{
+       addEventListener('keydown',event=>{
+        if(event.key==='Escape')queueMicrotask(()=>dispatchEvent(new MessageEvent('message',{
+         origin:location.origin,source:parent,data:{type:parent.LT41_MSG.treesSaved}
+        })));
+       },{capture:true,once:true});
+      });
+     }
+     await page.keyboard.press('Escape');
+     assert.equal(await frame.locator('.recent-frame').count(),0,'Esc로 재생 종료');
+     assert.equal(await frame.locator('[data-recent-play]').evaluate(el=>el.getRootNode().activeElement===el),true,'재생 종료 후 초점 복원');
+     await frame.locator('[data-recent-play]').click();
+     await frame.locator('#orbit').evaluate(()=>history.back());
+     await frame.locator('.recent-frame').waitFor({state:'detached',timeout:4000});
+    }
     console.log(JSON.stringify({width,theme,scene:scene.type,overlap,scroll:before.outer.scroll,bodyScroll:before.outer.bodyScroll,bodyHeight:before.outer.bodyHeight,frameTop:before.outer.frameTop,media:before.inside.media,detail,playing:play.inside.playing}));
    }finally{await context.close();}
   }

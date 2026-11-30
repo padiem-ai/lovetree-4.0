@@ -38,17 +38,25 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  // 2026-11-16 계정 메뉴 정리: 메뉴의 '의견 보내기' 칸을 없애고 내 의견 창 안에서 바로 보내게 했다.
  // 보내기 창은 로그아웃 첫 화면 작은 링크($('feedback-link'))와 같은 창을 쓴다(feedbackDialog).
  $('myposts-send').onclick=()=>{shellDialogs.requestClose('myposts-panel');feedbackDialog.open();};
- // '어떻게 쓰나요': 첫 화면의 안내 패널(#635)을 연다 — 별도 안내 화면은 없다(#388).
- // 첫 화면이 아니면 먼저 첫 화면으로 옮긴 뒤, 프레임이 안내 패널을 만들었을 때(초기화 끝) 여는 메시지를 한 번 보낸다(최대 3초).
+ // 첫 화면으로 교대하는 동안 받은 안내 요청은 현재 첫 화면 문서가 준비될 때 보낸다.
+ let guideRequested=false;
+ function sendRequestedGuide(){
+  if(!guideRequested)return;
+  if(deps.current!=='src064-orbit.html'){guideRequested=false;return;}
+  const frame=$('view'),doc=frame?.contentDocument;
+  if(frame?.hidden||!doc||frame.lt41TransitionToken?.(doc)===undefined||
+    !doc.getElementById('orbit')?.shadowRoot?.getElementById('guidePanel'))return;
+  guideRequested=false;
+  frame.contentWindow.postMessage({type:MSG.openGuide},location.origin);
+ }
+ window.addEventListener(MSG.viewReady,sendRequestedGuide);
+ window.addEventListener('lt41-frame-revealed',sendRequestedGuide);
+ frames().forEach(frame=>frame.addEventListener('load',sendRequestedGuide));
  function openGuideFromMenu(){
   closeAccountMenu();
-  const send=()=>{try{$('view').contentWindow.postMessage({type:MSG.openGuide},location.origin)}catch{}};
-  if(deps.current==='src064-orbit.html'){send();return;}
-  show('src064-orbit.html');
-  let tries=0;
-  const tick=()=>{let ready=false;try{ready=!!$('view').contentDocument?.getElementById('orbit')?.shadowRoot?.querySelector('#guidePanel')}catch{}
-   if(ready||tries>=30){send();return;}tries+=1;setTimeout(tick,100);};
-  setTimeout(tick,100);
+  guideRequested=true;
+  if(deps.current!=='src064-orbit.html')show('src064-orbit.html');
+  sendRequestedGuide();
  }
  $('account-guide').onclick=openGuideFromMenu;
  $('feedback-link').onclick=()=>feedbackDialog.open();
