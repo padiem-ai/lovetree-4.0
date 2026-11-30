@@ -378,3 +378,57 @@ test('#1365 book 전체 덮개 초점과 닫기', { skip: REQUIRE ? false : skip
   if (skip) assert.fail(skip);
   await testFullOverlays(t, await overlayFixture(t, chromium, 'book'), bookOverlays);
 });
+
+test('#1757 순간 목차는 바깥 클릭·Esc로 닫히고 초점이 연 단추로 돌아간다 (#1760 확대 글자)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 초점 시험 건너뜀이 실패다 — ${skip}`);
+  const server = await serve(ROOT);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
+      const tag = `${width}x${height}/${theme}`;
+      const ctx = await browser.newContext({ viewport: { width, height } });
+      await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+      const page = await ctx.newPage();
+      await page.goto(`${base}/v41/#book`, { waitUntil: 'load' });
+      let frame = null;
+      for (let i = 0; i < 80 && !frame; i++) {
+        frame = page.frames().find((f) => /track59-sketchbook/.test(f.url()));
+        if (!frame) await page.waitForTimeout(200);
+      }
+      assert.ok(frame, `${tag}: 책 프레임이 열리지 않음`);
+      await page.waitForTimeout(1200);
+      const lens = await frame.evaluate(() => {
+        const b = document.getElementById('lensBtn');
+        const bar = document.querySelector('.lt-screen-toolbar');
+        return { text: (b.innerText || '').trim(), aria: b.getAttribute('aria-label'), overflow: bar.scrollWidth - bar.clientWidth };
+      });
+      assert.ok(lens.text.includes('확대') && lens.aria.includes('확대'), `${tag}: 확대 단추에 기능 글자와 읽기 이름 ${JSON.stringify(lens)}`);
+      assert.equal(lens.overflow, 0, `${tag}: 도구 줄 가로 넘침 0`);
+      const open = await frame.evaluate(() => {
+        const b = document.getElementById('bookDisplayList');
+        b.focus(); b.click();
+        const p = document.getElementById('archivePanel');
+        const bar = document.querySelector('.lt-screen-toolbar');
+        return { isOpen: p.classList.contains('open'), bg: getComputedStyle(p).backgroundColor, pz: +getComputedStyle(p).zIndex, tz: +getComputedStyle(bar).zIndex, panel: (() => { const r = p.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) }; })() };
+      });
+      assert.equal(open.isOpen, true, `${tag}: 목차가 열림`);
+      assert.ok(open.pz > open.tz, `${tag}: 목차가 도구 줄 위`);
+      assert.equal(open.bg, 'rgb(31, 23, 27)', `${tag}: 목차 배경이 불투명해 뒤 단추가 비치지 않음 ${open.bg}`);
+      const x = open.panel.x > 40 ? Math.max(20, open.panel.x - 80) : 150;
+      const y = open.panel.x > 40 ? 200 : Math.max(60, open.panel.y - 30);
+      await page.mouse.click(x, y);
+      await page.waitForTimeout(250);
+      let state = await frame.evaluate(() => ({ open: document.getElementById('archivePanel').classList.contains('open'), active: document.activeElement && document.activeElement.id }));
+      assert.equal(state.open, false, `${tag}: 바깥 클릭으로 닫힘`);
+      assert.equal(state.active, 'bookDisplayList', `${tag}: 바깥 클릭 뒤 초점이 연 단추로 복귀`);
+      await frame.evaluate(() => { const b = document.getElementById('bookDisplayList'); b.focus(); b.click(); document.getElementById('overviewBtn').focus(); });
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(250);
+      state = await frame.evaluate(() => ({ open: document.getElementById('archivePanel').classList.contains('open'), active: document.activeElement && document.activeElement.id }));
+      assert.equal(state.open, false, `${tag}: 초점이 판 밖에 있어도 Esc로 닫힘`);
+      assert.equal(state.active, 'bookDisplayList', `${tag}: Esc 뒤 초점이 연 단추로 복귀`);
+      await ctx.close();
+    }
+  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});

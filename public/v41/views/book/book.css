@@ -181,7 +181,8 @@ html[data-lt-theme=garden] .shelf-back:hover{background:var(--lt-glass-strong);b
 .meta-line{margin-top:7px;font-size:10px;line-height:1.55;color:#cbb9b3}
 .meta-why{margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.09);font:12px/1.5 var(--book-serif);color:#e2b7c5}
 /* Panels */
-.archive-panel{position:fixed;z-index:110;right:0;top:0;width:min(390px,92vw);height:100%;padding:26px 22px 30px;background:rgba(31,23,27,.96);border-left:1px solid rgba(255,255,255,.08);box-shadow:-20px 0 40px rgba(0,0,0,.3);transform:translateX(103%);transition:.28s;overflow:auto}
+.archive-panel{position:fixed;z-index:110;right:0;top:0;width:min(390px,92vw);height:100%;padding:26px 22px 30px;/* #1757: 반투명 배경 때문에 뒤의 단추줄이 비쳤다 — 판 배경을 불투명하게 한다. */
+background:#1f171b;border-left:1px solid rgba(255,255,255,.08);box-shadow:-20px 0 40px rgba(0,0,0,.3);transform:translateX(103%);transition:.28s;overflow:auto}
 .archive-panel.open{transform:none}
 .archive-head{display:flex;align-items:center;justify-content:space-between}
 .archive-head h2{font:500 27px var(--book-serif);margin:0}
