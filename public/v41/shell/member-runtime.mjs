@@ -164,7 +164,7 @@ export function createMemberRuntime(ctx){
      const position=resolveAccountPosition(projected.trees,requested,saved);
      const context=window.LT41;
      const sameTree=context?.tree?.id&&context.tree.id===position.position.treeId;
-     const canRefresh=['src064-orbit.html','track59-sketchbook.html','track58-pinboard.html','track32-bookshelf.html'].includes(ctx.current);
+     const canRefresh=['src064-orbit.html','track59-sketchbook.html','track58-pinboard.html','track32-bookshelf.html','track61-tree.html'].includes(ctx.current);
      if(initialized&&!meta&&!selection&&sameTree&&canRefresh&&ctx.source==='server'){
       ctx.model=projected;
       const tree=projected.trees.find(t=>t.id===context.tree.id);

@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { FRAME_LOAD_COUNTER, FRAME_RELOAD_LIMIT, HOME_CARD_STATE, RELOAD_SCREENS, reloadCheckId } from './frame-reload.mjs';
 import { PREVIEW_SKIP_DETAIL, isPreviewTarget, previewSkippedConsoleErrors } from './preview-target.mjs';
 import { judgeFlatFrame, measureFlatFrameInPage } from './flat-frame.mjs';
+import { COMMUNITY_CARD_SELECTOR, waitForCommunityCards } from './community-read.mjs';
+import { COMMUNITY_PREVIEW_CARD, COMMUNITY_PREVIEW_SELECTOR, REACTION_KINDS, REACTION_LABELS, closeCommunityPreview, reactionLabelOk, revealReactionChipsInPage, waitForPreviewReactions } from './community-preview.mjs';
+import { SESSION_PROBE_PATHS, judgeSessionProbe } from './session-probe.mjs';
 
 // #1254: 대상 주소가 *.pages.dev 미리보기 별칭이면 저장 API에 기대는 확인을 하지 않는다.
 // 운영 주소에서는 아래 분기들이 전부 지금처럼 동작한다.
@@ -59,8 +62,6 @@ function expectedPickerLabel({ owned, treeTitle = '', pendingDraft = false } = {
   if (!owned) return pendingDraft ? '저장 안 된 기록' : '트리 고르기';
   return treeTitle ? `트리: ${treeTitle}` : '트리 고르기';
 }
-const REACTION_KINDS = ['heart', 'like', 'love', 'laugh', 'wow', 'sad', 'angry'];
-const REACTION_LABELS = { heart: '공감', like: '좋아요', love: '사랑', laugh: '웃음', wow: '대단', sad: '슬픔', angry: '화남' };
 const OEMBED_KEYS = new Set(['title', 'authorName', 'thumbnailUrl', 'providerName', 'videoId', 'cached']);
 
 const USAGE = `lovetree-postdeploy ${TOOL_VERSION}
@@ -468,7 +469,7 @@ async function probeLogin(page, timeout) {
     record('session-probe', 'auth', 'skip', PREVIEW_SKIP_DETAIL);
     return {};
   }
-  const paths = ['/api/account', '/api/lovetree/account', '/api/session', '/api/workspace'];
+  const paths = SESSION_PROBE_PATHS;
   const out = {};
   for (const p of paths) {
     try {
@@ -514,6 +515,34 @@ async function checkPageLoad(page, target, opts) {
   return info;
 }
 
+// A real browser must receive a readiness mark from the loaded book frame.
+// A 308 redirect can preserve the HTML response while breaking shell/frame messages.
+async function checkProductionViewReady(page, target, opts) {
+  if (previewTarget || !/lovetree-4-0\.pages\.dev$/.test(target.hostname)) return;
+  const url = new URL(target.href);
+  url.hash = '#book';
+  const result = { ready: false, frame: '', marks: 0 };
+  try {
+    await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: opts.timeout });
+    await page.waitForFunction(() => {
+      const marks = performance.getEntriesByName('lt41-view-ready');
+      return marks.some(mark => mark.detail?.view === 'book');
+    }, null, { timeout: Math.min(opts.timeout, 15000) });
+    Object.assign(result, await page.evaluate(() => ({
+      ready: true,
+      marks: performance.getEntriesByName('lt41-view-ready').length,
+      frame: ([document.getElementById('view'), document.getElementById('view-next')]
+        .find(el => el && !el.hidden && el.getClientRects().length > 0)
+        ?.contentWindow?.location?.pathname || '')
+    })));
+  } catch (error) {
+    result.error = String(error?.message || error).slice(0, 200);
+  }
+  record('production-book-view-ready', 'stability', result.ready ? 'pass' : 'fail',
+    result.ready ? '운영 책 화면의 lt41-view-ready 수신 확인' : '운영 책 화면의 lt41-view-ready 수신 실패', result);
+  await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: opts.timeout }).catch(() => {});
+}
+
 async function openCommunity(page, opts) {
   await clickSmart(page, '#community-menu');
   const opened = await page
@@ -524,22 +553,16 @@ async function openCommunity(page, opts) {
     .then(() => true)
     .catch(() => false);
   if (!opened) return { opened: false };
-  await page
-    .waitForFunction(() => {
-      const feedback = document.querySelector('#community-feedback');
-      return !!feedback && feedback.textContent.trim().length > 0;
-    }, { timeout: opts.timeout })
-    .catch(() => {});
-  await sleep(600);
+  // 목록이 준비됐는지는 고정 대기 대신 checkCommunity의 기한 있는 대기(waitForCommunityCards)가 본다.
   return { opened: true };
 }
 
 async function readCommunity(page) {
-  return page.evaluate(() => {
+  return page.evaluate((cardSelector) => {
     const dialog = document.querySelector('#community-panel');
     const feedback = dialog.querySelector('#community-feedback')?.textContent?.trim() || '';
     const previewMeta = dialog.querySelector('#community-preview .community-preview-meta')?.textContent?.trim() || null;
-    const cards = [...dialog.querySelectorAll('#community-list article.community-card')].map((card) => {
+    const cards = [...dialog.querySelectorAll(cardSelector)].map((card) => {
       const group = card.querySelector('.community-reaction-group');
       const reactions = [...(group ? group.querySelectorAll('button.community-reaction[data-reaction-kind]') : [])]
         .map((b) => ({ kind: b.dataset.reactionKind, label: b.textContent.trim(), pressed: b.getAttribute('aria-pressed') }));
@@ -556,7 +579,36 @@ async function readCommunity(page) {
       };
     });
     return { feedback, previewMeta, cards };
-  });
+  }, COMMUNITY_CARD_SELECTOR);
+}
+
+// 카드 하나를 열어(읽기만) 미리보기의 반응 7종을 세고, 끝나면 미리보기를 닫는다.
+// 반응·댓글·즐겨찾기 단추는 누르지 않는다 — 운영 DB에 남는 쓰기다.
+async function readPreviewReactions(page, opts) {
+  const clicked = await clickSmart(page, COMMUNITY_PREVIEW_CARD);
+  if (!clicked) return { opened: false, reason: '카드를 누르지 못함' };
+  const opened = await page.waitForFunction((selector) => {
+    const preview = document.querySelector(selector);
+    return !!(preview && preview.open === true);
+  }, COMMUNITY_PREVIEW_SELECTOR, { timeout: opts.timeout }).then(() => true).catch(() => false);
+  if (!opened) {
+    await closeCommunityPreview(page).catch(() => {});
+    return { opened: false, reason: `${opts.timeout}ms 안에 미리보기가 열리지 않음` };
+  }
+  // 길게 누르기·오른쪽 누름이 부르는 펼침 경로만 부른다(반응을 고르지 않는다).
+  const revealed = await page.evaluate(revealReactionChipsInPage).catch(() => false);
+  const waited = await waitForPreviewReactions(page, { timeout: opts.timeout });
+  const closed = await closeCommunityPreview(page);
+  return {
+    opened: true,
+    revealed,
+    settled: waited.settled,
+    timedOut: waited.timedOut,
+    waitedMs: waited.waitedMs,
+    state: waited.state,
+    closed: closed.closed,
+    closeHow: closed.how
+  };
 }
 
 async function checkCommunity(page, opts) {
@@ -571,29 +623,51 @@ async function checkCommunity(page, opts) {
     record('community-open', 'community', 'fail', '#community-menu 로 둘러보기 대화상자를 열지 못함');
     return null;
   }
+  // '불러오는 중' 안내가 사라지거나 카드가 나타날 때까지 기한 안에서 기다린다. 기한이 지나면 실패다.
+  const waited = await waitForCommunityCards(page, { timeout: opts.timeout });
   const data = await readCommunity(page);
+  if (!waited.settled) {
+    record('community-cards', 'community', 'fail',
+      `${opts.timeout}ms 안에 카드 목록이 준비되지 않음 — '불러오는 중' 안내가 남아 있음(카드 ${data.cards.length}개, feedback="${data.feedback}")`,
+      { ...data, wait: waited });
+    return data;
+  }
   if (!data.cards.length) {
     const bad = /못했|실패|error/i.test(data.feedback);
     record('community-cards', 'community', bad ? 'fail' : 'warn',
       `카드 0개 — feedback="${data.feedback}"`, data);
     return data;
   }
-  record('community-open', 'community', 'pass', `카드 ${data.cards.length}개, feedback="${data.feedback}"`);
+  record('community-open', 'community', 'pass', `카드 ${data.cards.length}개(대기 ${waited.waitedMs}ms), feedback="${data.feedback}"`);
 
-  const badCards = data.cards.filter((card) => {
-    const kinds = card.reactions.map((r) => r.kind).sort();
-    const expected = [...REACTION_KINDS].sort();
-    return card.reactions.length !== REACTION_KINDS.length || kinds.join(',') !== expected.join(',');
-  });
-  record('reaction-buttons-7', 'community', badCards.length ? 'fail' : 'pass',
-    badCards.length
-      ? `반응 7종이 아닌 카드 ${badCards.length}개: ${badCards.map((c) => `"${c.title}"(${c.reactions.length})`).join(', ')}`
-      : `모든 카드에 반응 7종(${REACTION_KINDS.join('/')}) 노출`,
-    { kinds: REACTION_KINDS, labels: REACTION_LABELS });
+  // #657 이후 반응은 카드가 아니라 카드를 연 미리보기에 있다 — 카드 하나를 열어 7종을 세고 닫는다.
+  const preview = await readPreviewReactions(page, opts);
+  const previewKinds = preview.opened ? preview.state.kinds : [];
+  const kindsOk = previewKinds.length === REACTION_KINDS.length
+    && [...previewKinds].sort().join(',') === [...REACTION_KINDS].sort().join(',');
+  record('reaction-buttons-7', 'community', kindsOk ? 'pass' : 'fail',
+    !preview.opened
+      ? `카드 미리보기를 열지 못해 반응 7종을 확인하지 못함 — ${preview.reason}`
+      : kindsOk
+        ? `카드를 연 미리보기에서 반응 7종(${REACTION_KINDS.join('/')}) 노출(대기 ${preview.waitedMs}ms)`
+        : `미리보기 반응이 7종이 아님 — ${previewKinds.length}종: ${previewKinds.join('/') || '없음'}${preview.timedOut ? `, ${opts.timeout}ms 안에 칩이 펼쳐지지 않음` : ''}`,
+    { kinds: REACTION_KINDS, labels: REACTION_LABELS, chips: preview.opened ? preview.state.chips : [] });
 
-  const noCount = data.cards.filter((card) => card.reactions.some((r) => !/\d/.test(r.label)));
-  record('reaction-counts', 'community', noCount.length ? 'fail' : 'pass',
-    noCount.length ? `반응 수 숫자가 없는 카드 ${noCount.length}개` : '반응 버튼마다 숫자 카운트 표시됨');
+  if (preview.opened) {
+    record('community-preview-close', 'community', preview.closed ? 'pass' : 'fail',
+      preview.closed
+        ? `미리보기를 닫아 다음 검사에 영향이 없게 함(${preview.closeHow})`
+        : '미리보기를 닫지 못함 — 다음 검사가 미리보기에 가려질 수 있음');
+  }
+
+  // 수 표기 규칙(#824 결정 7)은 그대로다 — 3 미만은 라벨만, 3 이상은 `라벨 N`.
+  const badCounts = kindsOk ? preview.state.chips.filter((chip) => !reactionLabelOk(chip.label)) : null;
+  record('reaction-counts', 'community', badCounts && !badCounts.length ? 'pass' : 'fail',
+    badCounts === null
+      ? '반응 7종을 확인하지 못해 수 표기를 확인할 수 없음'
+      : badCounts.length
+        ? `반응 수 표기가 규칙과 다른 칩 ${badCounts.length}개: ${badCounts.map((chip) => `${chip.kind}="${chip.label}"`).join(', ')}`
+        : `미리보기 반응 칩 ${preview.state.chips.length}개의 수 표기 확인(3 미만은 라벨만, 3 이상은 숫자)`);
 
   const aggregatesPresent = data.cards.filter((c) => c.hasCommentCount || c.hasLastActivity).length;
   const previewHasAggregate = !!data.previewMeta;
@@ -2218,7 +2292,7 @@ async function writeChecks(page, opts) {
 
   try {
     const toggle = await page.evaluate(({ title, kind }) => {
-      const cards = [...document.querySelectorAll('#community-panel #community-list article.community-card')];
+      const cards = [...document.querySelectorAll('#community-panel #community-list .community-card')];
       const card = cards.find((c) => (c.querySelector('h3')?.textContent.trim() || '') === title);
       if (!card) return { ok: false, reason: 'card-not-found' };
       const btn = card.querySelector(`button.community-reaction[data-reaction-kind="${kind}"]`);
@@ -2233,7 +2307,7 @@ async function writeChecks(page, opts) {
       cleanup.reactionToggled = !toggle.before;
       await sleep(900);
       const after = await page.evaluate(({ title, kind }) => {
-        const cards = [...document.querySelectorAll('#community-panel #community-list article.community-card')];
+        const cards = [...document.querySelectorAll('#community-panel #community-list .community-card')];
         const card = cards.find((c) => (c.querySelector('h3')?.textContent.trim() || '') === title);
         const btn = card?.querySelector(`button.community-reaction[data-reaction-kind="${kind}"]`);
         return btn ? { pressed: btn.getAttribute('aria-pressed') === 'true', label: btn.textContent.trim() } : null;
@@ -2243,7 +2317,7 @@ async function writeChecks(page, opts) {
       record('write-reaction', 'write', ok ? 'pass' : 'fail',
         ok ? `공감 반응 토글 확인(버튼 텍스트 "${after.label}")` : `반응 상태가 기대(${expected})와 다름: ${JSON.stringify(after)}`);
       const restore = await page.evaluate(({ title, kind, before }) => {
-        const cards = [...document.querySelectorAll('#community-panel #community-list article.community-card')];
+        const cards = [...document.querySelectorAll('#community-panel #community-list .community-card')];
         const card = cards.find((c) => (c.querySelector('h3')?.textContent.trim() || '') === title);
         const btn = card?.querySelector(`button.community-reaction[data-reaction-kind="${kind}"]`);
         if (!btn) return { ok: false };
@@ -2255,7 +2329,7 @@ async function writeChecks(page, opts) {
     }
 
     const openOk = await page.evaluate((title) => {
-      const cards = [...document.querySelectorAll('#community-panel #community-list article.community-card')];
+      const cards = [...document.querySelectorAll('#community-panel #community-list .community-card')];
       const card = cards.find((c) => (c.querySelector('h3')?.textContent.trim() || '') === title);
       const details = card?.querySelector('details.community-details');
       if (!details) return false;
@@ -2271,7 +2345,7 @@ async function writeChecks(page, opts) {
       .catch(() => {});
     const body = `배포 확인 댓글 ${Date.now()}`;
     const created = await page.evaluate(({ title, body }) => {
-      const cards = [...document.querySelectorAll('#community-panel #community-list article.community-card')];
+      const cards = [...document.querySelectorAll('#community-panel #community-list .community-card')];
       const card = cards.find((c) => (c.querySelector('h3')?.textContent.trim() || '') === title);
       const form = card?.querySelector('.community-comment-form');
       const input = form?.querySelector('textarea');
@@ -2287,7 +2361,7 @@ async function writeChecks(page, opts) {
     }
     const appeared = await page.waitForFunction(
       ({ title, body }) => {
-        const cards = [...document.querySelectorAll('#community-panel #community-list article.community-card')];
+        const cards = [...document.querySelectorAll('#community-panel #community-list .community-card')];
         const card = cards.find((c) => (c.querySelector('h3')?.textContent.trim() || '') === title);
         return !!card && [...card.querySelectorAll('article.community-comment p')].some((p) => p.textContent.trim() === body);
       },
@@ -2301,7 +2375,7 @@ async function writeChecks(page, opts) {
     record('write-comment', 'write', 'pass', '댓글 작성 확인(수정·삭제 단계 진행)');
 
     const edited = await page.evaluate(({ title, body }) => {
-      const cards = [...document.querySelectorAll('#community-panel #community-list article.community-card')];
+      const cards = [...document.querySelectorAll('#community-panel #community-list .community-card')];
       const card = cards.find((c) => (c.querySelector('h3')?.textContent.trim() || '') === title);
       const row = [...card.querySelectorAll('article.community-comment')].find((r) => r.querySelector('p')?.textContent.trim() === body);
       const edit = row?.querySelector('.community-comment-tools button.community-link');
@@ -2319,7 +2393,7 @@ async function writeChecks(page, opts) {
     } else {
       const editedShown = await page.waitForFunction(
         ({ title, body }) => {
-          const cards = [...document.querySelectorAll('#community-panel #community-list article.community-card')];
+          const cards = [...document.querySelectorAll('#community-panel #community-list .community-card')];
           const card = cards.find((c) => (c.querySelector('h3')?.textContent.trim() || '') === title);
           return !!card && [...card.querySelectorAll('article.community-comment')].some((r) => {
             const text = r.querySelector('p')?.textContent.trim() || '';
@@ -2335,7 +2409,7 @@ async function writeChecks(page, opts) {
     }
 
     const removed = await page.evaluate(({ title, body }) => {
-      const cards = [...document.querySelectorAll('#community-panel #community-list article.community-card')];
+      const cards = [...document.querySelectorAll('#community-panel #community-list .community-card')];
       const card = cards.find((c) => (c.querySelector('h3')?.textContent.trim() || '') === title);
       const rows = [...card.querySelectorAll('article.community-comment')];
       const row = rows.find((r) => /^\+?.*\(수정\)$/.test((r.querySelector('p')?.textContent || '').trim()) && (r.querySelector('p')?.textContent || '').includes(body))
@@ -2351,7 +2425,7 @@ async function writeChecks(page, opts) {
     } else {
       const gone = await page.waitForFunction(
         ({ title, body }) => {
-          const cards = [...document.querySelectorAll('#community-panel #community-list article.community-card')];
+          const cards = [...document.querySelectorAll('#community-panel #community-list .community-card')];
           const card = cards.find((c) => (c.querySelector('h3')?.textContent.trim() || '') === title);
           return !!card && ![...card.querySelectorAll('article.community-comment p')].some((p) => p.textContent.includes(body));
         },
@@ -2364,7 +2438,7 @@ async function writeChecks(page, opts) {
   } finally {
     if (cleanup.reactionToggled !== null) {
       await page.evaluate(({ title, kind, target }) => {
-        const cards = [...document.querySelectorAll('#community-panel #community-list article.community-card')];
+        const cards = [...document.querySelectorAll('#community-panel #community-list .community-card')];
         const card = cards.find((c) => (c.querySelector('h3')?.textContent.trim() || '') === title);
         const btn = card?.querySelector(`button.community-reaction[data-reaction-kind="${kind}"]`);
         if (btn && (btn.getAttribute('aria-pressed') === 'true') !== target) btn.click();
@@ -2445,6 +2519,9 @@ async function main() {
     if (pageInfo.reachable === false) {
       record('checks-skipped', 'page', 'skip', '페이지 접속 실패로 나머지 검사를 건너뜀');
     } else {
+      if (!opts.authFlows && !opts.frameReload && !opts.login && !opts.autoLogin) {
+        await checkProductionViewReady(page, target, opts);
+      }
       if (opts.authFlows) {
         // --auth-flows: 로그인 흐름만 검사한다(각 경로는 빈 프로필 context에서 시작, 끝나면 검사용 트리 삭제).
         let flows = { createdTrees: 0 };
@@ -2480,9 +2557,10 @@ async function main() {
 
       if (!opts.authFlows && !opts.frameReload) {
       probe = await probeLogin(page, opts.timeout);
-      const probeOk = Object.values(probe).some((v) => v && (v.status === 200 || v.status === 204));
-      record('session-probe', 'auth', probeOk ? 'pass' : 'warn',
-        probeOk ? '로그인 세션 응답 확인' : '계정 확인 경로에서 200을 못 봄(비로그인일 수 있음)', probe);
+      // 로그아웃 프로필에서는 계정 확인 경로의 401이 기대값이다. 로그인 여부는 검사기 자체 확인(sessionLoggedIn)으로 정한다.
+      const probeLoggedIn = await sessionLoggedIn(page, Math.min(opts.timeout, 10000)).catch(() => false);
+      const verdict = judgeSessionProbe({ loggedIn: probeLoggedIn, probe });
+      record('session-probe', 'auth', verdict.status, verdict.detail, { ...probe, loggedIn: probeLoggedIn });
 
       await checkCommunity(page, opts);
       // #477: 다른 검사가 화면을 돌린 끝에 중복으로 돌지 않게, 아직 로그아웃일 때만 여기서 돈다.

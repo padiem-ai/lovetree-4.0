@@ -156,20 +156,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
      )
      SELECT s.* FROM picked s
      WHERE ($2::text IS NULL OR s.subject_id<>$2)
-       AND NOT EXISTS (
-         SELECT 1 FROM lovetree_community_hidden_shares h
-         WHERE h.product_id=s.product_id AND h.share_id=s.share_id
-       )
-       AND NOT EXISTS (
-         SELECT 1 FROM lovetree_tree_visibility v
-         WHERE v.product_id=s.product_id AND v.subject_id=s.subject_id AND v.tree_id=s.tree_id AND v.visibility='private'
-       )
-       AND ($2::text IS NULL OR NOT EXISTS (
-         SELECT 1 FROM lovetree_community_blocks b
-         WHERE b.product_id=s.product_id
-           AND ((b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id)
-             OR (b.blocker_subject_id=s.subject_id AND b.blocked_subject_id=$2))
-       ))
+       AND ${visibleSocialShareSql('$2')}
        AND ($4::text IS NULL OR EXISTS (
          SELECT 1 FROM lovetree_shares t
          WHERE t.product_id=s.product_id AND t.share_id=$4 AND t.subject_id=s.subject_id AND t.tree_id=s.tree_id
@@ -305,8 +292,10 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
   },
   async deleteComment({productId,commentId,subjectId,admin=false}){
    if(!admin){
-    const {rows}=await pool.query(`UPDATE lovetree_community_comments SET status='deleted',updated_at=now() WHERE product_id=$1 AND comment_id=$2 AND status='visible' AND subject_id=$3 RETURNING *`,[productId,commentId,subjectId]);
-    return commentRow(rows[0]);
+    const {rows}=await pool.query(`UPDATE lovetree_community_comments SET status='deleted',updated_at=now() WHERE product_id=$1 AND comment_id=$2 AND status='visible'
+      AND (subject_id=$3 OR EXISTS (SELECT 1 FROM lovetree_shares s WHERE s.product_id=$1
+        AND s.share_id=lovetree_community_comments.share_id AND s.subject_id=$3)) RETURNING *`,[productId,commentId,subjectId]);
+    return rows.length ? commentRow(rows[0]) : null;
    }
    const client=await pool.connect();
    try{

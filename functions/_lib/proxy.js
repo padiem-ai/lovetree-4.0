@@ -24,8 +24,9 @@ const TREE_DISCOVER = /^\/api\/trees\/[A-Za-z0-9_-]{1,80}\/discover$/;
 const PUBLIC_SHARE_ITEM = /^\/api\/public\/shares\/[A-Za-z0-9_-]{1,128}$/;
 const VISIT_MOMENT_SAVE = /^\/api\/visits\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/save$/;
 const PUBLIC_VISIT_ITEM = /^\/api\/public\/visits\/[A-Za-z0-9_-]{1,128}$/;
-const COMMUNITY_SHARE_ACTION = /^\/api\/community\/shares\/[A-Za-z0-9_-]{1,128}\/(comments|favorite|reaction|report|block)$/;
+const COMMUNITY_SHARE_ACTION = /^\/api\/community\/shares\/[A-Za-z0-9_-]{1,128}\/(stats|comments|favorite|reaction|report|block)$/;
 const COMMUNITY_COMMENT_ITEM = /^\/api\/community\/comments\/[A-Za-z0-9_-]{1,128}$/;
+const SCOPED_COMMENT_ITEM = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/(?:moments\/[A-Za-z0-9_-]{1,80}\/)?comments\/[A-Za-z0-9_-]{1,80}$/;
 const COMMUNITY_REPORT_ITEM = /^\/api\/community\/admin\/reports\/[A-Za-z0-9_-]{1,128}$/;
 // #1136·#1155: 순간 하나의 ♡·댓글(서버 moment-community-service). 프록시에 없으면 운영에서 '서버로 넘기지 않아요'로 막힌다(11-22).
 const MOMENT_COMMUNITY = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}(\/reaction|\/comments|\/comments\/[A-Za-z0-9_-]{1,80}\/report)?$/;
@@ -49,10 +50,11 @@ function communityMethods(path) {
   if(moment){const tail=moment[1]||'';if(tail==='')return new Set(['GET']);if(tail==='/reaction')return new Set(['PUT','DELETE']);if(tail==='/comments')return new Set(['GET','POST']);return new Set(['POST']);}
   if(STAGE_VOTE.test(path))return new Set(['PUT','DELETE']);
   const action=path.match(COMMUNITY_SHARE_ACTION)?.[1];
+  if(action==='stats')return new Set(['GET']);
   if(action==='comments')return new Set(['GET','POST']);
   if(action==='favorite'||action==='reaction')return new Set(['PUT','DELETE']);
   if(action==='report'||action==='block')return new Set(['POST']);
-  if(COMMUNITY_COMMENT_ITEM.test(path))return new Set(['DELETE','PATCH']);
+  if(COMMUNITY_COMMENT_ITEM.test(path)||SCOPED_COMMENT_ITEM.test(path))return new Set(['DELETE','PATCH']);
   if(COMMUNITY_REPORT_ITEM.test(path))return new Set(['PATCH']);
   return null;
 }

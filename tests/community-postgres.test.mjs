@@ -777,6 +777,53 @@ test('#1544 Postgres에서도 숨긴 공유 직접 읽기는 없는 공유와 �
   }
 });
 
+test('공개 피드는 같은 트리의 다른 별칭 숨김도 따라 트리 전체를 제외한다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 3 });
+  const productId = 'lt-' + suffix();
+  const subjectId = 'owner-' + suffix();
+  const autoId = ('auto' + suffix()).padEnd(24, 'a').slice(0, 24);
+  const aliasId = ('alias' + suffix()).padEnd(24, 'b').slice(0, 24);
+  try {
+    await applySchema(pool);
+    let tree = createTree({
+      subject: '공개 피드', title: '숨김 트리', emotion: '설렘', date: '2026-11-28',
+      url: 'https://www.youtube.com/shorts/abcdef12345',
+      mediaMetadata: { title: '가짜 쇼츠', channel: '가짜 채널', vertical: true, width: 1080, height: 1920 }
+    }, '2026-11-28T00:00:00.000Z');
+    tree = { ...tree, moments: tree.moments.map(moment => ({ ...moment, keywords: ['가수:테스트'] })) };
+    tree = addMoment(tree, { subject: '공개 피드', title: '둘째', emotion: '설렘', date: '2026-11-28', url: '' }, tree.moments[0].id, '2026-11-28T00:00:00.000Z');
+    tree = addMoment(tree, { subject: '공개 피드', title: '셋째', emotion: '설렘', date: '2026-11-28', url: '' }, tree.moments[0].id, '2026-11-28T00:00:00.000Z');
+    await pool.query('INSERT INTO lovetree_workspaces(product_id, subject_id, doc) VALUES($1, $2, $3)', [productId, subjectId, { version: 1, trees: [tree] }]);
+    const shares = createShareRepo(pool);
+    await shares.upsertAutoShare({ productId, shareId: autoId, subjectId, treeId: tree.id, entryMomentId: tree.moments[0].id, momentCount: 3 });
+    await shares.create({ productId, shareId: aliasId, subjectId, treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount: 3 });
+    await createTreeDiscoverRepo(pool).set({ productId, subjectId, treeId: tree.id, discover: true });
+    const repo = createCommunityRepo(pool);
+    const service = createCommunityService({
+      productId, communityRepo: repo, shareRepo: shares,
+      workspaceRepo: createWorkspaceRepo(pool), visibilityRepo: createTreeVisibilityRepo(pool)
+    });
+    assert.deepEqual((await repo.listPublicTagShares({ productId, viewerSubjectId: null })).map(row => row.shareId), [autoId]);
+    assert.equal((await service.moments({ viewerSubjectId: null, shareId: autoId })).items.length, 1);
+    assert.equal((await service.tagMoments({ tag: '가수:테스트', viewerSubjectId: null })).items.length, 1);
+    assert.equal((await service.discover({ query: '숨김 트리' })).items.length, 1);
+    assert.equal((await service.discover({ sort: 'popular' })).items.length, 1);
+
+    await pool.query('INSERT INTO lovetree_community_hidden_shares(product_id, share_id, hidden_by) VALUES($1, $2, $3)', [productId, aliasId, 'moderator']);
+    assert.equal(await repo.isHiddenShare({ productId, shareId: autoId, subjectId, treeId: tree.id }), true);
+    assert.deepEqual(await repo.listPublicTagShares({ productId, viewerSubjectId: null }), []);
+    assert.deepEqual((await service.moments({ viewerSubjectId: null, shareId: autoId })).items, []);
+    assert.deepEqual((await service.tagMoments({ tag: '가수:테스트', viewerSubjectId: null })).items, []);
+    assert.deepEqual(await repo.listDiscoverable({ productId, viewerSubjectId: null }), []);
+    assert.deepEqual(await repo.listDiscoverableSummaries({ productId, viewerSubjectId: null, sort: 'popular' }), []);
+    assert.deepEqual((await service.discover({ query: '숨김 트리' })).items, []);
+    assert.deepEqual((await service.discover({ sort: 'popular' })).items, []);
+  } finally {
+    await pool.query('DELETE FROM lovetree_community_hidden_shares WHERE product_id=$1', [productId]);
+    await pool.end();
+  }
+});
 
 test('PostgreSQL에서 숨긴 공유의 커뮤니티 결과와 저장 행을 보호한다', { skip }, async () => {
   assertIsolatedTestDatabase(DATABASE_URL);
@@ -868,6 +915,10 @@ test('공유 상태와 차단 관계를 소식 집계와 즐겨찾기 목록에 
     assert.deepEqual(await communityRepo.listFavorites(viewer),[shareId]);
     assert.equal((await news.unread('alice')).unreadCount,1);
     assert.equal((await news.list('alice')).lines[0].shareId,shareId);
+    const row=await communityRepo.createComment({...viewer,shareId,commentId:'comment',body:'공개 댓글',clientKey:'owner-delete'});
+    assert.equal(await communityRepo.deleteComment({productId,subjectId:'third',commentId:row.id}),null);
+    assert.equal((await communityRepo.deleteComment({...owner,commentId:row.id})).status,'deleted');
+    assert.deepEqual((await news.list('bob')).lines,[]);
     const visibility=createTreeVisibilityRepo(pool);
     await visibility.set({...owner,visibility:'private'});
     assert.deepEqual((await news.list('alice')).lines,[]);
@@ -877,5 +928,71 @@ test('공유 상태와 차단 관계를 소식 집계와 즐겨찾기 목록에 
     await communityRepo.blockOwner({productId,blockerSubjectId:'alice',blockedSubjectId:'bob'});
     assert.deepEqual((await news.list('alice')).lines,[]);
     assert.deepEqual(await communityRepo.listFavorites(viewer),[]);
+  } finally { await pool.end(); }
+});
+
+test('PostgreSQL에서 댓글은 작성자·트리 주인·운영자만 지우고 운영자는 숨김과 감사 기록을 남긴다', {skip}, async()=>{
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool=await createPool(DATABASE_URL,{max:4}),productId='lt-'+suffix();
+  try {
+    await applySchema(pool);
+    const {shareId}=await publishStageTestTree(pool,productId,'owner',[{url:stageTestUrl}]);
+    // 다른 트리 주인과 그의 공유 경로 — 남의 트리 댓글을 지울 수 없고, 다른 공유 경로로 부르면 404다.
+    const neighbor=await publishStageTestTree(pool,productId,'neighbor',[{url:stageTestUrl}]);
+    const communityRepo=createMyNewsRepo(createMomentCommunityRepo(createCommunityRepo(pool),pool),pool);
+    const shareRepo=createShareRepo(pool),workspaceRepo=createWorkspaceRepo(pool);
+    const admin={roleFor:async({subjectId})=>subjectId==='admin'?'admin':null};
+    const authenticate=async request=>({productId,subjectId:request.headers.account});
+    const treeHandler=createCommunityHandler({authenticate,service:createCommunityService({communityRepo,shareRepo,workspaceRepo,productId,admin}),productId});
+    const handle=createMomentCommunityHandler({authenticate,service:createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,productId,admin}),productId,fallback:treeHandler});
+    const news=createMyNewsService({communityRepo,workspaceRepo,productId});
+    const request=(method,path,account,body,key)=>handle({method,path,headers:{account,...(body?{'content-type':'application/json'}:{}),...(key?{'idempotency-key':key}:{})},body:body?JSON.stringify(body):''});
+    const base='/api/community/shares/'+shareId;
+    const scopes={tree:base+'/comments',moment:base+'/moments/m0/comments'};
+    // 댓글과 다른 공유·다른 순간·다른 종류(트리↔순간)의 경로.
+    const wrong={
+      tree:['/api/community/shares/'+neighbor.shareId+'/comments/',base+'/moments/m0/comments/'],
+      moment:['/api/community/shares/'+neighbor.shareId+'/moments/m0/comments/',base+'/moments/m1/comments/',base+'/comments/']
+    };
+    const statusOf=async id=>(await pool.query('SELECT status FROM lovetree_community_comments WHERE product_id=$1 AND comment_id=$2',[productId,id])).rows[0]?.status;
+    const hides=async()=>(await pool.query("SELECT target_type,target_id,action,actor_subject_id FROM lovetree_community_moderation_audit WHERE product_id=$1 AND action='hide_comment' ORDER BY id",[productId])).rows;
+    const post=async(kind,account,key)=>{
+      const made=await request('POST',scopes[kind],account,{body:'지우는 권한 시험'},key);
+      assert.equal(made.status,201,kind+' '+account);
+      return made.body.comment.id;
+    };
+    for(const kind of ['tree','moment']){
+      const target=await post(kind,'bob','pg-perm-'+kind+'-target'),before=(await hides()).length;
+      const removeBy=(account,id=target)=>request('DELETE',scopes[kind]+'/'+id,account);
+      assert.ok((await news.list('owner')).lines.some(line=>line.kind==='comment'&&line.targetKind===kind),kind+' 댓글은 주인의 소식이다');
+      // 목록의 canDelete는 작성자·트리 주인·운영자만 true이고, canEdit는 작성자만 true다.
+      for(const [account,expected] of [['bob',true],['owner',true],['admin',true],['neighbor',false],['eve',false]]){
+        const listed=await request('GET',scopes[kind],account);
+        assert.equal(listed.status,200,kind+' '+account);
+        const [comment]=listed.body.comments;
+        assert.equal(comment.canDelete,expected,kind+' '+account);
+        assert.equal(comment.canEdit,account==='bob',kind+' '+account);
+      }
+      // 제3자(다른 트리의 주인 포함)는 403, 다른 경로는 주인·운영자도 404 — 어느 쪽이든 댓글은 그대로 남는다.
+      for(const account of ['eve','neighbor'])assert.equal((await removeBy(account)).status,403,kind+' '+account);
+      for(const prefix of wrong[kind])for(const account of ['owner','admin'])
+        assert.equal((await request('DELETE',prefix+target,account)).status,404,kind+' '+account+' '+prefix);
+      assert.equal(await statusOf(target),'visible');
+      assert.equal((await hides()).length,before);
+      // 운영자: 남의 댓글은 'hidden'으로 숨기고 감사 기록('hide_comment')을 남긴다.
+      assert.equal((await removeBy('admin')).status,200,kind);
+      assert.equal(await statusOf(target),'hidden');
+      assert.deepEqual((await hides()).slice(before).map(row=>[row.target_type,row.target_id,row.actor_subject_id]),[['comment',target,'admin']]);
+      assert.equal((await removeBy('admin')).status,404,kind+' 이미 숨긴 댓글');
+      // 트리 주인과 작성자는 'deleted'이고 감사 기록은 늘지 않는다. 운영자가 쓴 자기 댓글도 같다.
+      for(const [account,author] of [['owner','bob'],['bob','bob'],['admin','admin']]){
+        const id=await post(kind,author,'pg-perm-'+kind+'-'+account);
+        assert.equal((await removeBy(account,id)).status,200,kind+' '+account);
+        assert.equal(await statusOf(id),'deleted',kind+' '+account);
+      }
+      assert.equal((await hides()).length,before+1);
+    }
+    // 숨김·삭제 어느 쪽도 쓴 사람과 주인의 내 소식에 남지 않는다.
+    for(const account of ['owner','bob'])assert.deepEqual((await news.list(account)).lines,[],account);
   } finally { await pool.end(); }
 });

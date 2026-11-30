@@ -186,7 +186,7 @@ const communityHandler = createMyNewsHandler({
  fallback: createMomentCommunityHandler({
   authenticate: guardedAuthenticate,
   service: createMomentCommunityService({
-   communityRepo,
+   rateLimiter, communityRepo,
    shareRepo, workspaceRepo: repo, visibilityRepo,
    productId: LOVETREE_PRODUCT_ID, admin
   }),
@@ -194,7 +194,7 @@ const communityHandler = createMyNewsHandler({
   fallback: createCommunityHandler({
    authenticate: guardedAuthenticate,
    service: createCommunityService({
-    communityRepo, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
+    rateLimiter, communityRepo, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
     shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
     productId: LOVETREE_PRODUCT_ID, admin,
     // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.

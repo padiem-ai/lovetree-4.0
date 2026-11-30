@@ -1,3 +1,4 @@
+import {createRateLimiter} from '../server/rate-limit.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createTree,addMoment} from '../src/domain.js';
@@ -38,8 +39,9 @@ async function setup({roles={}}={}){
  const adminStub={roleFor};
  let id=0;
  const makeId=()=>String(++id).padStart(24,'c');
- const momentService=createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo,productId:PRODUCT,admin:adminStub,makeId,now:()=>clockMs});
- const treeService=createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo,stageVoteRepo:{resolveMoment:async input=>({stageId:'stub',...input})},productId:PRODUCT,admin:adminStub,makeId,now:()=>clockMs});
+ const rateLimiter=createRateLimiter({now:()=>clockMs});
+ const momentService=createMomentCommunityService({rateLimiter,communityRepo,shareRepo,workspaceRepo,visibilityRepo,productId:PRODUCT,admin:adminStub,makeId,now:()=>clockMs});
+ const treeService=createCommunityService({rateLimiter,communityRepo,shareRepo,workspaceRepo,visibilityRepo,stageVoteRepo:{resolveMoment:async input=>({stageId:'stub',...input})},productId:PRODUCT,admin:adminStub,makeId,now:()=>clockMs});
  const newsService=createMyNewsService({communityRepo,workspaceRepo,productId:PRODUCT,now:()=>clockMs});
  const authenticate=async request=>{const subjectId=request.headers?.account;if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
  // 폴백 사슬: 내 소식 → 순간 → 트리 커뮤니티(운영과 같은 조립 — index.js와 같은 순서다).
@@ -253,4 +255,97 @@ test('현재 공개 사본에서 빠진 순간은 소식과 댓글 관리에도 
  assert.equal((await call(handle,'DELETE',item,viewer)).status,404);
  assert.equal((await call(handle,'GET',unreadPath,{account:'alice'})).body.unreadCount,0);
  assert.deepEqual((await call(handle,'GET',myNewsPath,{account:'alice'})).body.lines,[]);
+});
+
+
+test('방문 댓글은 주인의 해당 순간 소식이 되고 주인 삭제는 작성자에게 알리지 않는다',async()=>{
+ const {tree,handle,communityRepo}=await setup(), mid=tree.moments[1].id;
+ const path=momentPath(mid,'/comments');
+ const viewer={account:'bob'},owner={account:'alice'};
+ const made=await call(handle,'POST',path,{...viewer,key:'visit-comment-news',body:{body:'방문에서 남긴 말'}});
+ assert.equal(made.status,201);
+ const id=made.body.comment.id;
+ assert.equal((await call(handle,'GET',unreadPath,owner)).body.unreadCount,1);
+ const [line]=(await call(handle,'GET',myNewsPath,owner)).body.lines;
+ assert.deepEqual([line.treeId,line.momentId,line.lastBody],[tree.id,mid,'방문에서 남긴 말']);
+ assert.equal((await call(handle,'GET',unreadPath,owner)).body.unreadCount,0);
+ for(const [account,canDelete] of [['alice',true],['bob',true],['third',false],[null,false]]){
+  const [comment]=(await call(handle,'GET',path,{account})).body.comments;
+  assert.equal(comment.canDelete,canDelete);
+  assert.equal(comment.canEdit,account==='bob');
+ }
+ assert.equal((await call(handle,'DELETE',path+'/'+id,{account:'third'})).status,403);
+ assert.equal((await call(handle,'DELETE',path+'/'+id)).status,401);
+ assert.equal((await call(handle,'DELETE',momentPath(tree.moments[0].id,'/comments/')+id,owner)).status,404);
+ assert.equal((await call(handle,'DELETE',path+'/'+id,owner)).status,200);
+ assert.equal(communityRepo.inspect().comments.find(row=>row.id===id).status,'deleted');
+ assert.deepEqual(communityRepo.inspect().audits,[]);
+ assert.deepEqual((await call(handle,'GET',path,viewer)).body.comments,[]);
+ assert.equal((await call(handle,'GET',unreadPath,viewer)).body.unreadCount,0);
+ assert.deepEqual((await call(handle,'GET',myNewsPath,viewer)).body.lines,[]);
+ assert.deepEqual((await call(handle,'GET',myNewsPath,owner)).body.lines,[]);
+});
+
+test('댓글은 작성자·트리 주인·운영자만 지우고 운영자는 숨김과 감사 기록을 남긴다(트리·순간 댓글 모두)',async()=>{
+ const {tree,handle,communityRepo}=await setup({roles:{admin:'admin'}}),mid=tree.moments[1].id,other='t'.repeat(24);
+ const scopes={tree:treeActionPath('comments'),moment:momentPath(mid,'/comments')};
+ // 댓글과 다른 공유·다른 순간·다른 종류(트리↔순간)의 경로 — 주인과 운영자가 불러도 404다.
+ const wrong={
+  tree:[`/api/community/shares/${other}/comments/`,momentPath(mid,'/comments/')],
+  moment:[`/api/community/shares/${other}/moments/${mid}/comments/`,momentPath(tree.moments[0].id,'/comments/'),treeActionPath('comments')+'/']
+ };
+ const state=id=>communityRepo.inspect().comments.find(row=>row.id===id).status;
+ const hides=()=>communityRepo.inspect().audits.filter(item=>item.action==='hide_comment');
+ const post=async(kind,account,key)=>(await call(handle,'POST',scopes[kind],{account,key,body:{body:'지우는 권한 시험'}})).body.comment.id;
+ for(const kind of ['tree','moment']){
+  const target=await post(kind,'bob','perm-'+kind+'-target'),before=hides().length;
+  const removeBy=(account,id=target)=>call(handle,'DELETE',scopes[kind]+'/'+id,{account});
+  // 목록의 canDelete는 작성자·트리 주인·운영자만 true이고, canEdit는 작성자만 true다.
+  for(const [account,expected] of [['bob',true],['alice',true],['admin',true],['third',false],[null,false]]){
+   const [comment]=(await call(handle,'GET',scopes[kind],{account})).body.comments;
+   assert.equal(comment.canDelete,expected,kind+' '+account);
+   assert.equal(comment.canEdit,account==='bob',kind+' '+account);
+  }
+  // 제3자는 403, 다른 경로는 주인·운영자도 404 — 어느 쪽이든 댓글은 그대로 남는다.
+  assert.equal((await removeBy('third')).status,403);
+  for(const prefix of wrong[kind])for(const account of ['alice','admin'])
+   assert.equal((await call(handle,'DELETE',prefix+target,{account})).status,404,kind+' '+account+' '+prefix);
+  assert.equal(state(target),'visible');
+  assert.equal(hides().length,before);
+  // 운영자: 남의 댓글은 'hidden'으로 숨기고 감사 기록('hide_comment')을 남긴다.
+  assert.equal((await removeBy('admin')).status,200);
+  assert.equal(state(target),'hidden');
+  assert.deepEqual(hides().slice(before).map(item=>[item.targetType,item.targetId,item.actorSubjectId]),[['comment',target,'admin']]);
+  // 트리 주인과 작성자는 'deleted'이고 감사 기록은 늘지 않는다. 운영자가 쓴 자기 댓글도 같다.
+  for(const [account,author] of [['alice','bob'],['bob','bob'],['admin','admin']]){
+   const id=await post(kind,author,`perm-${kind}-${account}-${author}`);
+   assert.equal((await removeBy(account,id)).status,200,kind+' '+account);
+   assert.equal(state(id),'deleted',kind+' '+account);
+  }
+  assert.equal(hides().length,before+1);
+ }
+ // 숨김·삭제 어느 쪽도 쓴 사람과 주인의 내 소식에 남지 않는다.
+ for(const account of ['alice','bob']){
+  assert.equal((await call(handle,'GET',unreadPath,{account})).body.unreadCount,0,account);
+  assert.deepEqual((await call(handle,'GET',myNewsPath,{account})).body.lines,[],account);
+ }
+});
+
+test('소셜 쓰기는 계정별 1분 한도를 트리와 순간에 함께 적용한다',async()=>{
+ const {tree,handle}=await setup(),mid=tree.moments[0].id;
+ const scopes=[treeActionPath('comments'),momentPath(mid,'/comments')];
+ for(let i=0;i<12;i++){
+  const result=await call(handle,'POST',scopes[i%2],{account:'bob',key:'rate-comment-'+i,body:{body:'댓글'}});
+  assert.equal(result.status,201);
+ }
+ const over=await call(handle,'POST',scopes[0],{account:'bob',key:'rate-comment-end',body:{body:'댓글'}});
+ assert.equal(over.status,429);assert.equal(Number(over.headers['retry-after']),60);
+ assert.equal((await call(handle,'POST',scopes[0],{account:'alice',key:'rate-comment-own',body:{body:'댓글'}})).status,201);
+ for(const paths of [[treeActionPath('reaction'),momentPath(mid,'/reaction')],[treeActionPath('favorite')]]){
+  for(let i=0;i<40;i++)assert.equal((await call(handle,'PUT',paths[i%paths.length],{account:'bob'})).status,200);
+  const result=await call(handle,'DELETE',paths[0],{account:'bob'});
+  assert.equal(result.status,429);assert.equal(Number(result.headers['retry-after']),60);
+ }
+ clockMs+=60_000;
+ assert.equal((await call(handle,'POST',scopes[0],{account:'bob',key:'rate-after-window',body:{body:'댓글'}})).status,201);
 });

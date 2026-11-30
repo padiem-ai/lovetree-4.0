@@ -442,7 +442,8 @@ addEventListener('message',e=>{
   if(detail.open&&state.pick)openDetail(state.pick);
   return;
  }
- if(e.data.type===MSG.momentsSaved&&data.refresh()){titleSource.textContent=data.title;load();}
+ // 회원 상태가 배경에서 바뀐 알림(treesSaved)도 저장 알림(momentsSaved)처럼 이 문서에서 다시 그린다 — 셸이 프레임을 갈지 않는다(#1109).
+ if((e.data.type===MSG.momentsSaved||(e.data.type===MSG.treesSaved&&e.data.background))&&data.refresh()){titleSource.textContent=data.title;load();}
 });
 load();
 globalThis.LT41_viewPainted?.('tree', visible =>
