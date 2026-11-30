@@ -296,6 +296,7 @@ export function createWritingRuntime(ctx){
       openWriteEntry:target=>shellQuick.openWrite(target),
       focusTitleInput:()=>shellPanels.focusTitleInput?.(),
       openLoginStart:intent=>(0,ctx.openLoginStart)(intent),
+      requireLogin:intent=>(0,ctx.loginPrompt)?.requireLogin?.(intent),
       openAccountMenu:()=>(0,ctx.openAccountMenu)(),
       openCleanup:options=>shellCleanup.open(options),
       // #627 PR B: 화면(책·보드·지도)의 꼬리표 줄이 확인한 것을 저장하는 한 길.

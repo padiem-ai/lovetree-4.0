@@ -53,6 +53,7 @@ export function createMessages(deps) {
   const openWriteEntry = deps.openWriteEntry || (() => {});
   const focusTitleInput = deps.focusTitleInput;
   const openLoginStart = deps.openLoginStart;
+  const requireLogin = deps.requireLogin || (intent => openLoginStart(intent || 'first'));
   const openAccountMenu = deps.openAccountMenu;
   const openCleanup = deps.openCleanup;
   // #627 PR B: 꼬리표 저장 한 곳(셸 tag-save.mjs) — 화면의 lt41-tags가 부른다.
@@ -303,7 +304,7 @@ export function createMessages(deps) {
     }
     // #394: 첫 화면이 순간 목록을 열었다(시작 트리 전달 완료) — 요청 플래그를 치워 다음 화면 이동에 되풀이하지 않게 한다.
     if (data?.type === MSG.momentsOpened) delete window.LT41_MOMENTS_OPEN;
-    if (data?.type === MSG.start) { openLoginStart('first'); return; }
+    if (data?.type === MSG.start) { requireLogin('first'); return; }
     if (data?.type === MSG.account) {
       if (getMember()?.snapshot().owned) openAccountMenu(); else $('account-entry').click();
     }
@@ -652,16 +653,18 @@ export function createMessages(deps) {
     hasOwnTree: () => getSource() === 'server' && !!getMember()?.snapshot().owned && (getModel()?.trees?.length || 0) > 0,
     // #1356: '내 순간' 칩은 로그인 상태에서만 보인다 — 서버Source의 소유 계정이 기준.
     isMember: () => getMember()?.snapshot().phase === 'synced' && !!getMember()?.snapshot().writable,
+    requireLogin: intent => requireLogin(intent),
     onShareOwn: () => {
       closeDialog($('community-panel'));
-      if (getSource() === 'server' && getMember()?.snapshot().owned && window.LT41) openSharePanel();
+      if (!getMember()?.snapshot().owned) { requireLogin('new-tree'); return; }
+      if (getSource() === 'server' && window.LT41) openSharePanel();
       else { notify('로그인하고 공유할 내 트리를 먼저 선택해 주세요.'); openSettingsData(); }
     },
     onStartRecord: subject => {
       closeDialog($('community-panel'));
-      if (getSource() !== 'server' || !getMember()?.snapshot().owned) {
+      if (!getMember()?.snapshot().owned) { requireLogin('new-tree'); return; }
+      if (getSource() !== 'server') {
         notify('로그인한 뒤 내 계정에 새 트리를 시작할 수 있어요. 원본 공개 트리는 복사하지 않아요.');
-        // #368: 로그인 상태면 설정 "내 데이터", 로그아웃이면 로그인(돌아오면 새 트리 흐름)으로 보낸다.
         openSettingsData('new-tree'); return;
       }
       journey.openFirstJourney({subject: subject || ''});

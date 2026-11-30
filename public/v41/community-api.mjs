@@ -1,8 +1,14 @@
 import {refreshUnauthorized, memberRefreshAllowed, guardVisitWrite} from './api.mjs';
-export function createCommunityApi({fetchImpl=(...args)=>fetch(...args)}={}){
- async function call(path,init={}){
-   const blocked=guardVisitWrite(path,init);
-   if(blocked)return blocked;
+import {LOGIN_PROMPT_TEXT} from './shell/login-prompt.mjs';
+export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireLogin=null,isMember=null}={}){
+  async function call(path,init={}){
+    const blocked=guardVisitWrite(path,init);
+    if(blocked)return blocked;
+    const method=String(init.method||'GET').toUpperCase();
+    if(!['GET','HEAD','OPTIONS'].includes(method)&&requireLogin&&isMember&&!isMember()){
+      requireLogin();
+      return {ok:false,status:0,code:'login_required',message:LOGIN_PROMPT_TEXT};
+    }
    try{const request=()=>fetchImpl(path,{...init,credentials:'same-origin',headers:{accept:'application/json',...(init.body?{'content-type':'application/json'}:{}),...(init.headers||{})}});let response=await request();if(response.status===401)response=await refreshUnauthorized({fetchImpl,request,response,canRefresh:memberRefreshAllowed});const body=await response.json().catch(()=>({}));if(!response.ok)return {ok:false,status:response.status,code:body?.error?.code||'request_failed',message:body?.error?.message||''};return {ok:true,status:response.status,...body};}catch(error){return {ok:false,status:0,code:error?.name==='AbortError'?'timeout':'offline',message:''};}}
  const key=prefix=>prefix+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);
  const stagePath=id=>'/api/community/stages/'+encodeURIComponent(id);

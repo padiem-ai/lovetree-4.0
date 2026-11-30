@@ -169,7 +169,7 @@ if (!skipReason) {
 }
 const testOrSkip = (name, fn) => test(name, { skip: skipReason || undefined }, fn);
 
-const PROBE_HTML = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/v41/shell.css"><link rel="stylesheet" href="/v41/community.css"></head>
+const PROBE_HTML = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/v41/shell.css"><link rel="stylesheet" href="/v41/community.css"><link rel="stylesheet" href="/v41/identity.css"></head>
 <body><main id="stage">
 <button id="open-btn" type="button">둘러보기</button>
 <dialog id="community-panel">
@@ -726,6 +726,159 @@ testOrSkip('#1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간�
     assert.equal(await firstHeart.getAttribute('aria-pressed'), 'false', '막힌 요청은 눌림 표시를 되돌린다');
     const overflow390 = await page.setViewportSize({ width: 390, height: 844 }).then(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth));
     assert.ok(overflow390 <= 1, `390 가로 넉침 0: ${overflow390}`);
+  } finally {
+    await browser.close();
+    await new Promise((r) => server.close(r));
+  }
+});
+
+const LOGIN_PROBE_HTML = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/v41/shell.css"><link rel="stylesheet" href="/v41/community.css"><link rel="stylesheet" href="/v41/identity.css"></head>
+<body><main id="stage">
+<button id="open-btn" type="button">둘러보기</button>
+<dialog id="community-panel">
+  <header><button data-close="community-panel" type="button">×</button></header>
+  <div class="community-tabs"><button type="button" id="community-tab-trees">트리</button><button type="button" id="community-tab-moments">순간</button></div>
+  <form id="community-search-form">
+    <label for="community-query">가수·노래·무대 찾기</label>
+    <input id="community-query" type="search" maxlength="80" placeholder="가수·노래·무대 찾기" autocomplete="off">
+    <label class="community-sort-label"><span>정렬</span><select id="community-sort"><option value="newest">최신순</option><option value="popular">많이 담긴 순</option></select></label>
+    <button type="submit">찾기</button>
+  </form>
+  <div class="community-group-rail"><div id="community-groups" role="group" aria-label="가수 그룹" tabindex="0"></div></div>
+  <p id="community-feedback" role="status"></p>
+  <section id="community-list" aria-live="polite"></section>
+  <button id="community-more" type="button" hidden>다음 공개 트리 보기</button>
+  <dialog id="community-preview"></dialog>
+</dialog></main>
+<div id="toast" role="status" hidden></div>
+<script type="module">
+import { mountCommunity } from '/v41/community-panel.mjs';
+import { createNotifier } from '/v41/shell/notice.mjs';
+import { createLoginPrompt } from '/v41/shell/login-prompt.mjs';
+const notifier = createNotifier({ $: id => document.getElementById(id) });
+const notify = (text, options) => notifier.notify(text, options);
+const prompt = createLoginPrompt({ notify, isMember: () => false });
+window.__loginPrompt = prompt;
+mountCommunity({
+  button: document.getElementById('open-btn'),
+  dialog: document.getElementById('community-panel'),
+  onOpenShare: () => {}, onStartRecord: () => {}, onShareOwn: () => {},
+  hasOwnTree: () => false,
+  getArtistGroups: () => [],
+  notify,
+  isMember: () => false,
+  requireLogin: prompt.requireLogin
+});
+</script></body></html>`;
+
+const LOGIN_CARDS = [{
+  shareId: 'g0000000000000000000001', title: '로그인 안내 시험 트리', subject: '확인 대상', summary: '첫 순간 소개',
+  createdAt: '2026-11-28T09:00:00.000Z', momentCount: 3, emotions: ['설렘'],
+  cover: { momentId: 'm-cover-login', url: '', title: '첫 순간', emotion: '설렘', type: 'youtube' },
+  stats: { favorites: 0, hearts: 0, favored: false, hearted: false, comments: 0,
+           reactions: { heart: 0, like: 0, love: 0, laugh: 0, wow: 0, sad: 0, angry: 0 }, mine: [] },
+}];
+
+testOrSkip('#1781 화면: 로그아웃 쓰기 입구는 요청 0건으로 같은 로그인 안내를 띄운다(390·1440)', async () => {
+  const server = createServer(async (req, res) => {
+    const clean = decodeURIComponent((req.url || '/').split('?')[0]);
+    if (clean === '/probe') { res.writeHead(200, { 'content-type': MIME['.html'] }); res.end(LOGIN_PROBE_HTML); return; }
+    const file = path.join(PUB, clean);
+    try {
+      const st = await stat(file);
+      if (!st.isFile()) { res.writeHead(404); res.end(); return; }
+      res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
+      createReadStream(file).pipe(res);
+    } catch { res.writeHead(404); res.end(); }
+  });
+  await listenOnSafePort(server);
+  const port = server.address().port;
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const json = (body) => ({ contentType: 'application/json', body: JSON.stringify(body) });
+  const writes = [];
+  page.on('request', request => {
+    const method = request.method().toUpperCase();
+    if (['PUT', 'POST', 'PATCH', 'DELETE'].includes(method) && /\/api\//.test(request.url())) writes.push(`${method} ${new URL(request.url()).pathname}`);
+  });
+  try {
+    await page.route('**/api/**', (route) => {
+      const url = route.request().url();
+      if (url.includes('/api/account')) return route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
+      if (url.includes('/api/community/stages/popular')) return route.fulfill(json({ weekStart: '2026-11-23', weekEndExclusive: '2026-11-30', items: [] }));
+      if (/\/moments\/[^/]+\/stage$/.test(url)) return route.fulfill(json({ stageId: 'stage-1781' }));
+      if (/\/stages\/[^/]+\/vote$/.test(url)) return route.fulfill(json({ ok: true }));
+      if (/\/stages\/[^/]+$/.test(url)) return route.fulfill(json({ stageId: 'stage-1781', title: '무대', voted: false, saved: false, weeklyVoters: null, publicTreeCount: null, trees: [], nextCursor: null }));
+      if (url.includes('/api/community/shares') && route.request().method() === 'GET' && url.includes('/comments')) return route.fulfill(json({ comments: [] }));
+      if (url.includes('/api/community/shares')) return route.fulfill(json({ items: LOGIN_CARDS, nextCursor: null, totalVisible: 1, groups: [], groupsAll: [] }));
+      return route.fulfill(json({ ok: true }));
+    });
+    await page.goto(`http://127.0.0.1:${port}/probe`);
+    await page.getByRole('button', { name: '둘러보기' }).click();
+    await page.waitForSelector('#community-panel[open]');
+    await page.locator('.community-card').first().click();
+    await page.waitForSelector('#community-preview[open]');
+    await page.waitForSelector('#community-preview [data-community-action="favorite"]');
+
+    const state = () => page.evaluate(() => {
+      const action = document.querySelector('.toast-action.lt-login-action');
+      const box = action?.closest('[role="status"]');
+      const rect = action?.getBoundingClientRect();
+      return {
+        hidden: !action,
+        text: box?.innerText || '',
+        actionText: action?.textContent || '',
+        href: action?.getAttribute('href') || '',
+        next: action?.dataset.ltLoginNext || '',
+        height: rect ? Math.round(rect.height) : 0,
+        promptCopies: [...document.querySelectorAll('body *')].filter(node => node.children.length === 0 && (node.textContent || '').includes('로그인하면 이 기능을 사용할 수 있어요.')).length,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth
+      };
+    });
+    const checkPrompt = async (label) => {
+      const seen = await state();
+      assert.equal(seen.hidden, false, `${label}: 안내가 보인다`);
+      assert.match(seen.text, /로그인하면 이 기능을 사용할 수 있어요\./, `${label}: 안내 문구 하나`);
+      assert.equal(seen.actionText, '로그인', `${label}: 로그인 단추`);
+      assert.match(seen.href, /^\/auth\/login\?next=/, `${label}: 단추가 로그인 주소를 담는다`);
+      assert.equal(decodeURIComponent(new URL(seen.href, 'http://127.0.0.1').searchParams.get('next')), seen.next, `${label}: next에 지금 주소`);
+      assert.equal(seen.promptCopies, 1, `${label}: 안내 문구는 화면에 한 번`);
+      return seen;
+    };
+
+    await page.locator('#community-preview [data-community-action="favorite"]').click();
+    const desktop = await checkPrompt('즐겨찾기');
+    assert.ok(desktop.height >= 44, `1440 로그인 단추 44px 이상: ${desktop.height}`);
+    assert.ok(desktop.overflow <= 1, `1440 가로 넘침 0: ${desktop.overflow}`);
+    const here = new URL(page.url());
+    assert.equal(desktop.next, `${here.pathname}${here.hash}`, '지금 주소를 next에 담는다');
+
+    await page.locator('#community-preview .community-heart-main').click();
+    await checkPrompt('♡ 공감');
+    await page.locator('#community-preview .community-heart-main').click({ button: 'right' });
+    await page.waitForSelector('#community-preview .community-reaction[data-reaction-kind="angry"]');
+    for (const kind of ['heart', 'like', 'love', 'laugh', 'wow', 'sad', 'angry']) {
+      await page.locator(`#community-preview .community-reaction[data-reaction-kind="${kind}"]`).click();
+      await checkPrompt(`반응 ${kind}`);
+    }
+
+    await page.locator('#community-preview .community-stage-vote').click();
+    await checkPrompt('이 무대 담기');
+
+    await page.locator('#community-preview .community-comment-form textarea').focus();
+    await checkPrompt('댓글 입력 칸');
+    await page.locator('#community-preview .community-comment-form button[type="submit"]').click();
+    await checkPrompt('댓글 남기기(빈 칸)');
+
+    assert.deepEqual(writes, [], '쓰기 요청 PUT·POST·PATCH·DELETE 0건');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(200);
+    await page.locator('#community-preview [data-community-action="favorite"]').click();
+    const mobile = await checkPrompt('즐겨찾기 390');
+    assert.ok(mobile.height >= 44, `390 로그인 단추 44px 이상: ${mobile.height}`);
+    assert.ok(mobile.overflow <= 1, `390 가로 넘침 0: ${mobile.overflow}`);
+    assert.deepEqual(writes, [], '390에서도 쓰기 요청 0건');
   } finally {
     await browser.close();
     await new Promise((r) => server.close(r));

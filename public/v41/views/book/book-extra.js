@@ -12,6 +12,8 @@ import {createCommunityApi} from '/v41/community-api.mjs';
 import {stageShareId,stageVoteLabel,stageVoteNotice,readStage,toggleStage} from '/v41/community-stages.mjs';
 mountThumbFallback(document);
 const $b=s=>document.querySelector(s);
+const loginGate=()=>{try{return window.parent!==window?window.parent.__lt41LoginPrompt||null:window.__lt41LoginPrompt||null}catch{return null}};
+const communityApi=()=>createCommunityApi({requireLogin:()=>loginGate()?.requireLogin?.(),isMember:()=>loginGate()?.isMember?.()??true});
 // #347 후속: 제목 보기 설정은 계정(LTDEMO.prefs)에서 읽고, 화면은 한 벌(titleView)로 그린다.
 const titleDisplay=()=>{try{return LTDEMO.prefs?.titleDisplay||'both'}catch{return 'both'}};
 const titleViewFor=m=>titleView(m,titleDisplay());
@@ -113,7 +115,7 @@ async function mountStageButton(m){
  const host=window.parent!==window&&window.parent.location?window.parent.location:location;
  const shareId=stageShareId(host.hash);if(!shareId)return;
  const token=++stageMountToken;
- const stage=await readStage({api:createCommunityApi(),shareId,momentId:m.id});
+ const stage=await readStage({api:communityApi(),shareId,momentId:m.id});
  if(token!==stageMountToken||!button.isConnected||!stage)return;
  const note=document.createElement('p');note.className='detail-stage-note';note.setAttribute('role','status');note.hidden=true;
  button.after(note);
@@ -121,9 +123,9 @@ async function mountStageButton(m){
  paint(stage.voted);
  button.addEventListener('click',async()=>{
   button.disabled=true;
-  const result=await toggleStage({api:createCommunityApi(),stageId:stage.stageId,voted:button.getAttribute('aria-pressed')==='true'});
+  const result=await toggleStage({api:communityApi(),stageId:stage.stageId,voted:button.getAttribute('aria-pressed')==='true'});
   button.disabled=false;
-  if(!result.ok){note.textContent=stageVoteNotice(result.answer);note.hidden=false;return;}
+  if(!result.ok){if(result.answer?.code==='login_required')return;note.textContent=stageVoteNotice(result.answer);note.hidden=false;return;}
   note.hidden=true;paint(result.voted);
  });
 }
