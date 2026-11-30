@@ -58,7 +58,7 @@ export async function compareAssets(fetcher, root, origin = PRODUCTION, now = Da
     const res = await fetcher(url, { headers: { 'cache-control': 'no-cache' }, redirect: 'follow' });
     if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
     const finalPath = new URL(res.url || url).pathname;
-    const expectedPath = name === 'v41/index.html' ? '/v41/' : `/${name}`;
+    const expectedPath = name === 'v41/index.html' ? '/v41/' : (name.endsWith('.html') ? `/${name.slice(0, -5)}` : `/${name}`);
     if (finalPath !== expectedPath) throw new Error(`${name}: unexpected redirect to ${finalPath}`);
     const actual = Buffer.from(await res.arrayBuffer());
     if (sha256(actual) !== sha256(expected)) throw new Error(`${name}: published SHA-256 differs from commit (published=${actual.length}, expected=${expected.length})`);

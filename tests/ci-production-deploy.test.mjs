@@ -135,3 +135,19 @@ test('absent Cloudflare check exhausts the full deployment deadline', async () =
   }), /within 0.3333333333333333 min/);
   assert.equal(clock, 20_000);
 });
+
+test('changed HTML compares built bytes after Pages removes .html with 308', async () => {
+  const f = fixtures();
+  try {
+    const name = 'v41/views/track32-bookshelf.html';
+    const file = join(f.root, 'dist', name);
+    mkdirSync(dirname(file), { recursive: true });
+    const bytes = Buffer.from('published transformed html');
+    writeFileSync(file, bytes);
+    const fetcher = async url => new URL(url).pathname === '/' + name
+      ? { ok: true, url: 'https://lovetree-4-0.pages.dev/v41/views/track32-bookshelf',
+          arrayBuffer: async () => bytes }
+      : f.fetcher(url);
+    assert.equal(await compareAssets(fetcher, f.root, undefined, 10, { changed: [name], revision: f.sha }), true);
+  } finally { f.close(); }
+});
