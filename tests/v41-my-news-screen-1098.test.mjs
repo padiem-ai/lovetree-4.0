@@ -213,3 +213,173 @@ test('내 소식 화면 — 점(0이면 숨김)·창 열기·읽음 뒤 점 지�
     await page.waitForFunction(() => document.getElementById('account-avatar').classList.contains('has-dot'));
   });
 });
+
+test('방문 쓰기 ①~⑤ — 메모리 저장소와 세 구분된 세션으로 서버 규칙과 화면 흐름을 잇는다', { skip }, async () => {
+ const [{createRateLimiter},{createTree,addMoment},{createWorkspaceService},{createMemoryWorkspaceRepo},
+  {createMemoryShareRepo},{createMemoryCommunityRepo},{createMemoryTreeVisibilityRepo},
+  {createMyNewsHandler,createMyNewsService},{createMomentCommunityHandler,createMomentCommunityService},
+  {createCommunityHandler,createCommunityService},{ApiError}] = await Promise.all([
+  import('../server/rate-limit.js'), import('../src/domain.js'), import('../server/workspace-service.js'),
+  import('../server/testing/memory-workspace-repo.js'), import('../server/testing/memory-share-repo.js'),
+  import('../server/testing/memory-community-repo.js'), import('../server/testing/memory-tree-visibility-repo.js'),
+  import('../server/my-news-service.js'), import('../server/moment-community-service.js'),
+  import('../server/community-service.js'), import('../server/errors.js')
+ ]);
+ const PRODUCT='lovetree-test', SHARE='s'.repeat(24);
+ let MOMENT='';
+ const principal=subjectId=>({productId:PRODUCT,subjectId});
+ const clockMs=Date.UTC(2026,10,21,10);
+ const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
+ let tree=createTree({subject:'윤슬',title:'첫 무대',note:'다시 보고 싶은 빛',emotion:'설렘',date:'2026-11-01',url:''},'2026-11-01T00:00:00.000Z');
+ tree=addMoment(tree,{type:'note',note:'둘'},tree.moments[0].id,'2026-11-01T00:00:01.000Z');
+ tree=addMoment(tree,{type:'note',note:'셋'},tree.moments[0].id,'2026-11-01T00:00:02.000Z');
+ MOMENT=tree.moments[0].id;
+ tree={...tree,id:'t'.repeat(24)};
+ await workspace.write(principal('alice'),{state:{version:1,trees:[tree]},expectedRevision:0,clientKey:'visit-seed'});
+ const shareRepo=createMemoryShareRepo();
+ await shareRepo.create({productId:PRODUCT,shareId:SHARE,subjectId:'alice',treeId:tree.id,entryMomentId:MOMENT,view:'book',momentCount:3});
+ const share=await shareRepo.setDiscoverable({productId:PRODUCT,subjectId:'alice',shareId:SHARE,discoverable:true});
+ const visibilityRepo=createMemoryTreeVisibilityRepo();
+ const roleFor=async ()=>null;
+ const communityRepo=createMemoryCommunityRepo({now:()=>new Date(clockMs).toISOString(),roleFor,isPrivateTree:visibilityRepo.isPrivate});
+ communityRepo.seedShares([share]);
+ let seq=0;
+ const makeId=()=>String(++seq).padStart(24,'c');
+ const rateLimiter=createRateLimiter({now:()=>clockMs});
+ const momentService=createMomentCommunityService({rateLimiter,communityRepo,shareRepo,workspaceRepo,visibilityRepo,productId:PRODUCT,admin:{roleFor},makeId,now:()=>clockMs});
+ const treeService=createCommunityService({rateLimiter,communityRepo,shareRepo,workspaceRepo,visibilityRepo,stageVoteRepo:{resolveMoment:async input=>({stageId:'stub',...input}),popular:async()=>[],detail:async()=>null,setVote:async()=>({voted:true,weeklyVoters:null})},productId:PRODUCT,admin:{roleFor},makeId,now:()=>clockMs});
+ const newsService=createMyNewsService({communityRepo,workspaceRepo,productId:PRODUCT,now:()=>clockMs});
+ const authenticate=async request=>{const subjectId=String(request.headers?.account||'');if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
+ const handle=createMyNewsHandler({authenticate,service:newsService,productId:PRODUCT,
+  fallback:createMomentCommunityHandler({authenticate,service:momentService,productId:PRODUCT,
+   fallback:createCommunityHandler({authenticate,service:treeService,productId:PRODUCT})})});
+
+ const host=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/v41/shell.css"><link rel="stylesheet" href="/v41/community.css"><link rel="stylesheet" href="/v41/identity.css"></head><body>
+ <button id="open-btn" type="button">둘러보기</button><button id="news-open" type="button">내 소식</button>
+ <dialog id="community-panel"><header><button data-close="community-panel" type="button">×</button></header><div class="community-tabs"><button type="button" id="community-tab-trees">트리</button><button type="button" id="community-tab-moments">순간</button></div><form id="community-search-form"><label for="community-query">가수·노래·무대 찾기</label><input id="community-query" type="search" maxlength="80" autocomplete="off"><label class="community-sort-label"><span>정렬</span><select id="community-sort"><option value="newest">최신순</option><option value="popular">많이 담긴 순</option></select></label><button type="submit">찾기</button></form><div class="community-group-rail"><div id="community-groups" role="group" tabindex="0"></div></div><p id="community-feedback" role="status"></p><section id="community-list"></section><button id="community-more" type="button" hidden>다음</button><dialog id="community-preview"></dialog></dialog>
+ <dialog id="my-news-panel" data-lt-panel="full"><div class="panel-heading"><h2>내 소식</h2><button type="button" id="my-news-close">닫기</button></div><div id="my-news-list" class="my-news-list"></div><p id="my-news-error" role="status" hidden></p></dialog>
+ <div id="toast" role="status" hidden></div>
+ <script type="module">
+ import {createCommunityApi} from '/v41/community-api.mjs';
+ import {mountCommunity} from '/v41/community-panel.mjs';
+ import {mountMyNews} from '/v41/my-news.mjs';
+ const api=createCommunityApi();window.__api=api;window.__opened=null;
+ mountCommunity({button:document.getElementById('open-btn'),dialog:document.getElementById('community-panel'),
+  onOpenShare:item=>{window.__opened={shareId:item.shareId,momentId:item.cover?.momentId||''};},
+  onStartRecord:()=>{},onShareOwn:()=>{},hasOwnTree:()=>true,getArtistGroups:()=>[],notify:()=>{},isMember:()=>true});
+ window.__news=mountMyNews({fetchNews:()=>api.myNews(),fetchCount:()=>api.myNewsUnread(),
+  getTrees:()=>[{id:'${tree.id}',title:'첫 무대',moments:[{id:'${MOMENT}',title:'이어지는 순간'}]}],
+  onOpenLine:line=>{window.__opened=line;},showPanel:id=>document.getElementById(id).showModal()});
+ document.getElementById('news-open').onclick=()=>window.__news.open();
+ document.getElementById('my-news-close').onclick=()=>document.getElementById('my-news-panel').close();
+ document.querySelector('[data-close="community-panel"]').onclick=()=>document.getElementById('community-panel').close();
+ </script></body></html>`;
+ const server=createServer(async(req,res)=>{
+  const clean=decodeURIComponent((req.url||'/').split('?')[0]);
+  if(clean==='/host-visit'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(host);return;}
+  if(clean.startsWith('/api/')){
+   const url=new URL(req.url,'http://127.0.0.1');
+   let raw='';for await(const chunk of req)raw+=String(chunk);
+   const account=/(?:^|;\s*)lt_test_account=([A-Za-z0-9_-]+)/.exec(String(req.headers.cookie||''))?.[1]||'';
+   const result=await handle({method:req.method,path:url.pathname,query:url.searchParams,
+    headers:{account,...(req.headers['content-type']?{'content-type':String(req.headers['content-type'])}:{}),...(req.headers['idempotency-key']?{'idempotency-key':String(req.headers['idempotency-key'])}:{})},body:raw});
+   res.writeHead(result.status||200,{'content-type':'application/json; charset=utf-8',...(result.headers||{})});
+   res.end(JSON.stringify(result.body||{}));return;
+  }
+  const file=path.join(ROOT,clean);
+  try{if((await stat(file)).isFile()){res.writeHead(200,{'content-type':TYPES[path.extname(file)]||'application/octet-stream'});createReadStream(file).pipe(res);return;}}catch{}
+  res.writeHead(404);res.end('not found');
+ });
+ await listenOnSafePort(server,'127.0.0.1');
+ const base=`http://127.0.0.1:${server.address().port}`;
+ const browser=await chromium.launch();
+ const contextFor=async who=>{
+  const context=await browser.newContext({viewport:{width:1280,height:900}});
+  await context.addCookies([{name:'lt_test_account',value:who,url:base}]);
+  return context;
+ };
+ const openPreview=async page=>{
+  await page.goto(base+'/host-visit');
+  await page.getByRole('button',{name:'둘러보기'}).click();
+  await page.waitForSelector('.community-card');
+  await page.locator('.community-card').first().click();
+  await page.waitForSelector('#community-preview .community-comment-form textarea');
+ };
+ try {
+  const ca=await contextFor('alice'),cb=await contextFor('bob'),cc=await contextFor('carol');
+  const pa=await ca.newPage(),pb=await cb.newPage(),pc=await cc.newPage();
+  await openPreview(pb);
+  await pb.locator('#community-preview .community-comment-form textarea').fill('방문 댓글');
+  await pb.locator('#community-preview .community-comment-form button[type=submit]').click();
+  await pb.waitForFunction(()=>document.querySelector('#community-preview .community-comment')?.textContent.includes('방문 댓글'));
+  await pb.locator('#community-preview [data-community-action=favorite]').click();
+  await pb.locator('#community-preview .community-heart-main').click();
+  await pb.evaluate(async ([shareId,momentId])=>{
+   await window.__api.momentComment(shareId,momentId,'순간 댓글');
+   await window.__api.momentReact(shareId,momentId,true);
+  },[SHARE,MOMENT]);
+  await pb.waitForTimeout(300);
+  const comments=await communityRepo.listComments({productId:PRODUCT,shareId:SHARE,limit:20});
+  assert.equal(comments.length,1,'① 방문자가 트리 댓글을 남겼다');
+  assert.equal(comments[0].subjectId,'bob');
+  assert.equal(comments[0].body,'방문 댓글');
+  const stats=await communityRepo.stats({productId:PRODUCT,shareId:SHARE,viewerSubjectId:'bob'});
+  assert.equal(stats.favorites,1,'① 즐겨찾기');
+  assert.ok(stats.reactions.heart>=1,'① 반응');
+
+  await pa.goto(base+'/host-visit');
+  await pa.locator('#news-open').click();
+  await pa.waitForFunction(()=>document.querySelector('#my-news-list')?.textContent.includes('순간 댓글'));
+  const line=pa.locator('#my-news-list .my-news-line[data-news-moment]',{hasText:'순간 댓글'}).first();
+  assert.match(await line.innerText(),/순간 댓글/,'② 주인 내 소식에 방문자 댓글이 보인다');
+  await line.click();
+  assert.deepEqual(await pa.evaluate(()=>window.__opened),{treeId:tree.id,momentId:MOMENT},'② 줄을 누르면 그 순간이 열린다');
+
+  await openPreview(pa);
+  await pa.waitForFunction(()=>[...document.querySelectorAll('#community-preview .community-comment')].some(node=>node.textContent.includes('방문 댓글')));
+  const remove=pa.locator('#community-preview .community-comment',{hasText:'방문 댓글'}).locator('button',{hasText:'삭제'});
+  assert.equal(await remove.count(),1,'③ 주인에게 삭제 단추가 보인다');
+  await remove.click();
+  await pa.waitForFunction(()=>![...document.querySelectorAll('#community-preview .community-comment')].some(node=>node.textContent.includes('방문 댓글')));
+  const afterDelete=await communityRepo.listComments({productId:PRODUCT,shareId:SHARE,limit:20});
+  assert.equal(afterDelete.length,0,'③ 댓글이 지워졌다');
+  await pb.evaluate(()=>window.__news.open());
+  await pb.waitForSelector('#my-news-panel[open]');
+  assert.doesNotMatch(await pb.locator('#my-news-list').innerText(),/방문 댓글/,'③ 방문자 내 소식에 알림이 없다');
+  assert.equal((await pb.evaluate(()=>window.__api.myNewsUnread())).unreadCount,0,'③ 안 읽은 수 0');
+
+  await openPreview(pc);
+  assert.equal(await pc.locator('#community-preview .community-comment',{hasText:'방문 댓글'}).count(),0,'④ 제3자에게 삭제된 댓글은 보이지 않는다');
+  const forbidden=await pc.evaluate(async shareId=>{
+   const response=await fetch('/api/community/shares/'+shareId+'/comments/c000000000000000000000001',{method:'DELETE'});
+   return {status:response.status,body:await response.json().catch(()=>({}))};
+  },SHARE);
+  assert.ok([403,404].includes(forbidden.status),`④ 직접 삭제 요청은 거절된다: ${forbidden.status}`);
+
+  await pa.goto(base+'/host-visit');
+  await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'alice',blockedSubjectId:'bob'});
+  assert.equal(await communityRepo.isBlocked({productId:PRODUCT,blockerSubjectId:'alice',blockedSubjectId:'bob'}),true,'⑤ 주인이 방문자를 차단했다');
+  const afterBlock=await pb.evaluate(async shareId=>{
+   const response=await fetch('/api/community/shares/'+shareId+'/favorite',{method:'PUT',headers:{'content-type':'application/json'}});
+   return {status:response.status,body:await response.json().catch(()=>({}))};
+  },SHARE);
+  assert.equal(afterBlock.status,403,'⑤ 차단 뒤 방문자 쓰기는 403');
+  assert.equal(afterBlock.body.error.code,'community_blocked');
+  await visibilityRepo.set({productId:PRODUCT,subjectId:'alice',treeId:tree.id,visibility:'private'});
+  const afterPrivate=await pb.evaluate(async shareId=>{
+   const response=await fetch('/api/community/shares/'+shareId+'/favorite',{method:'PUT',headers:{'content-type':'application/json'}});
+   return {status:response.status,body:await response.json().catch(()=>({}))};
+  },SHARE);
+  assert.equal(afterPrivate.status,403,'⑤ 비공개 뒤 방문자 쓰기도 403');
+  assert.equal(afterPrivate.body.error.code,'share_private');
+  await shareRepo.revoke({productId:PRODUCT,subjectId:'alice',shareId:SHARE});
+  const afterRevoke=await pb.evaluate(async shareId=>{
+   const response=await fetch('/api/community/shares/'+shareId+'/favorite',{method:'PUT',headers:{'content-type':'application/json'}});
+   return response.status;
+  },SHARE);
+  assert.ok([403,410].includes(afterRevoke),`⑤ 회수 뒤 방문자 쓰기도 거절된다: ${afterRevoke.status}`);
+ } finally {
+  await browser.close();
+  await new Promise(ok=>server.close(ok));
+ }
+});
