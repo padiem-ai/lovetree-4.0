@@ -1860,3 +1860,4 @@ html[data-lt-theme=garden] .notice-banner{background:var(--lt-paper);color:var(-
 #notices-link.has-dot::after{content:'';display:inline-block;width:7px;height:7px;margin-left:4px;border-radius:50%;background:var(--lt-rose)}
 @media(max-width:520px){.notice-banner{padding-inline:10px}.notice-banner-link{padding:0 9px;font-size:12px}#notices-panel .notices-surface{padding-inline:16px}.notice-item-date{display:none}}
 body.home-screen .home-links #notices-link{min-width:0}
+@media(max-width:520px){body.home-screen.lt-fab-ok .home-links{left:12px;transform:none}}
