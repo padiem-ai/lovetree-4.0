@@ -10,16 +10,19 @@ export const COMMUNITY_LOADING_TEXT = '불러오는 중';
 
 // 페이지 안에서 실행하는 상태 읽기. Playwright가 이 함수를 직렬화해 넘기므로 바깥 값을 쓰지 않는다.
 // - cards: 목록 컨테이너 안의 카드 요소 수
-// - loading: '불러오는 중' 안내가 화면에 보이는 중인가(message()는 안내를 보일 때만 hidden을 푼다)
-// - busy: 아직 판정할 때가 아닌가 — 카드도 없고, 결과 문장도 아직 없음
+// - empty: 결과가 0개라 '아직 공개 트리 없음' 안내 칸이 그려졌는가(다 불러온 표시)
+// - loading: '불러오는 중' 안내 문구가 아직 남아 있는가. message()는 걸러 보기 없이 그리는 동안
+//   안내 줄을 hidden으로 접으므로(카드가 곧 자리를 채운다), hidden이 아니라 문구로 가린다.
+// - busy: 아직 판정할 때가 아닌가 — 카드도, 빈 칸도, 결과 문장도 아직 없음
 export function communityStateInPage() {
   const list = document.getElementById('community-list');
-  const cards = list ? list.querySelectorAll('.community-card') : [];
+  const cards = list ? list.querySelectorAll('.community-card').length : 0;
+  const empty = !!(list && list.querySelector('.community-empty'));
   const feedbackEl = document.getElementById('community-feedback');
   const feedback = feedbackEl ? String(feedbackEl.textContent || '').trim() : '';
-  const loading = !!feedbackEl && !feedbackEl.hidden && /불러오는 중/.test(feedback);
-  const busy = !cards.length && (loading || !feedback);
-  return { cards: cards.length, loading, busy, feedback };
+  const loading = /불러오는 중/.test(feedback);
+  const busy = loading || (!cards && !empty && !feedback);
+  return { cards, loading, busy, empty, feedback };
 }
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

@@ -17,8 +17,11 @@ const PANEL = readFileSync(new URL('../public/v41/community-panel.mjs', import.m
 const STAGE_LOADING = readFileSync(new URL('../public/v41/shell/stage-loading.mjs', import.meta.url), 'utf8');
 
 // 페이지 안에서 도는 communityStateInPage를 작은 가짜 문서로 실행한다.
-function pageState({ cards = 0, feedback = '', hidden = false } = {}) {
-  const list = { querySelectorAll: () => Array.from({ length: cards }, (_, index) => ({ index })) };
+function pageState({ cards = 0, feedback = '', hidden = false, empty = false } = {}) {
+  const list = {
+    querySelectorAll: () => Array.from({ length: cards }, (_, index) => ({ index })),
+    querySelector: (selector) => (empty && selector === '.community-empty' ? {} : null)
+  };
   const feedbackEl = { textContent: feedback, hidden };
   return runInNewContext(`(${communityStateInPage.toString()})()`, {
     document: {
@@ -40,8 +43,8 @@ function fakePage(states) {
   };
 }
 
-const LOADING = { cards: 0, loading: true, busy: true, feedback: '공개 트리를 불러오는 중이에요.' };
-const LOADED = { cards: 4, loading: false, busy: false, feedback: '공개된 트리 4개를 찾았어요.' };
+const LOADING = { cards: 0, loading: true, busy: true, empty: false, feedback: '공개 트리를 불러오는 중이에요.' };
+const LOADED = { cards: 4, loading: false, busy: false, empty: false, feedback: '공개된 트리 4개를 찾았어요.' };
 
 test('카드 수: 태그가 아니라 #community-list 안의 .community-card 를 센다', () => {
   assert.equal(COMMUNITY_CARD_SELECTOR, '#community-list .community-card');
@@ -53,9 +56,13 @@ test('카드 수: 태그가 아니라 #community-list 안의 .community-card 를
   assert.match(STAGE_LOADING, /#community-list \.community-card/);
   // 목록 안의 카드 세 장을 센다.
   assert.equal(pageState({ cards: 3, feedback: '공개된 트리 3개를 찾았어요.', hidden: true }).cards, 3);
-  // '불러오는 중' 안내는 보이는 동안만 읽는다.
+  // '불러오는 중'은 문구로 가린다. message()는 걸러 보기 없이 그리는 동안 안내 줄을 hidden으로 접으므로
+  // hidden을 보면 안내가 사라진 것으로 잘못 읽고 카드가 오기 전에 센다(운영 실행에서 확인).
   assert.equal(pageState({ feedback: '공개 트리를 불러오는 중이에요.' }).loading, true);
-  assert.equal(pageState({ feedback: '공개 트리를 불러오는 중이에요.', hidden: true }).loading, false);
+  assert.equal(pageState({ feedback: '공개 트리를 불러오는 중이에요.', hidden: true }).loading, true);
+  assert.equal(pageState({ feedback: '공개된 트리 12개를 찾았어요.', hidden: true }).loading, false);
+  // 결과가 0개라 빈 칸이 그려지면 다 불러온 것이다.
+  assert.equal(pageState({ empty: true }).busy, false);
   // 옛 선택자(article)가 도구에 남아 있지 않고, 기다림은 기한 있는 도우미를 쓴다.
   assert.doesNotMatch(TOOL, /article\.community-card/);
   assert.match(TOOL, /const waited = await waitForCommunityCards\(page, \{ timeout: opts\.timeout \}\);/);
