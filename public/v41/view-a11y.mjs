@@ -192,9 +192,12 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
     const open = traps.length > 0;
     if (open === layerPublished) return;
     layerPublished = open;
-    if (open) doc.documentElement.dataset.ltLayerOpen = '1';
-    else delete doc.documentElement.dataset.ltLayerOpen;
-    doc.dispatchEvent(new CustomEvent('lt:layer-state', { detail: { open } }));
+    const root = doc.documentElement;
+    if (root?.dataset) {
+      if (open) root.dataset.ltLayerOpen = '1';
+      else delete root.dataset.ltLayerOpen;
+    }
+    if (typeof doc.dispatchEvent === 'function') doc.dispatchEvent(new Event('lt:layer-state'));
   }
   const screen = doc.documentElement.dataset.v41Screen;
   const fullSelector = FULL_DIALOGS[screen];
