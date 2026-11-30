@@ -532,3 +532,85 @@ test('#1804 #1803 첫 여정 화면: 아래 줄·스크롤 없이 보임·단추
     }
   } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
 });
+
+test('#1819 첫 여정 흐름 00~04: 아래 줄은 보이는 내용과 겹치지 않고, 이어 쓰기 줄은 한 줄, 흐름 중 새 소식 알림은 숨김', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 900000
+}, async () => {
+  if (!REQUIRED) assert.fail('화면 전용 검사로 따로 실행합니다.');
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const share = { ok: true, items: [{ shareId: 'journey-test-share-0001', title: '시험 공개 트리', subject: '음악', summary: '요약', createdAt: '2026-11-20T00:00:00Z', momentCount: 3, cover: { title: '첫 순간', type: 'photo', url: '' }, stats: { hearts: 0, favorites: 0, hearted: false, favored: false, reactions: {}, mine: [] } }], totalVisible: 1, groups: [], groupsAll: [], nextCursor: '' };
+  const DRAFT_KEY = 'lovetree.v41.first-journey';
+  // 보이는 영역 = 프레임 안쪽 뷰포트(패딩·테두리 뺀 부분). 그 밖으로 스크롤된 내용은 세지 않는다.
+  const measure = page => page.evaluate(() => {
+    const lr = document.querySelector('.home-links').getBoundingClientRect();
+    const fr = document.getElementById('view');
+    const fb = fr.getBoundingClientRect(), fcs = getComputedStyle(fr), doc = fr.contentDocument;
+    const ox = fb.left + (parseFloat(fcs.paddingLeft) || 0) + (parseFloat(fcs.borderLeftWidth) || 0);
+    const oy = fb.top + (parseFloat(fcs.paddingTop) || 0) + (parseFloat(fcs.borderTopWidth) || 0);
+    const vw = doc.documentElement.clientWidth, vh = doc.documentElement.clientHeight;
+    const overlaps = [];
+    for (const e of doc.body.querySelectorAll('*')) {
+      const cs = getComputedStyle(e);
+      if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+      const control = /^(BUTTON|INPUT|TEXTAREA|SELECT|A)$/.test(e.tagName);
+      if (!control && (e.children.length || !e.textContent.trim())) continue;
+      const r = e.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const x1 = Math.max(ox + r.left, 0), x2 = Math.min(ox + r.right, ox + vw);
+      const y1 = Math.max(oy + r.top, oy), y2 = Math.min(oy + r.bottom, oy + vh);
+      const ix = Math.min(x2, lr.right) - Math.max(x1, lr.left);
+      const iy = Math.min(y2, lr.bottom) - Math.max(y1, lr.top);
+      if (ix > 0 && iy > 0) overlaps.push((e.id ? '#' + e.id : e.tagName.toLowerCase()) + ':' + e.textContent.trim().slice(0, 14));
+    }
+    const upd = document.querySelector('.updates-card');
+    const updatesVisible = !!upd && !upd.hidden && getComputedStyle(upd).display !== 'none' && upd.getBoundingClientRect().height > 0;
+    const rs = doc.getElementById('restore');
+    const restore = rs && !rs.hidden ? {
+      text: doc.getElementById('restore-question').textContent,
+      h: rs.getBoundingClientRect().height,
+      pH: doc.querySelector('#restore p').getBoundingClientRect().height,
+      tops: [...rs.querySelectorAll('button')].map(b => Math.round(b.getBoundingClientRect().top))
+    } : null;
+    return { overlaps, updatesVisible, restore };
+  });
+  try {
+    for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) for (const theme of ['night', 'garden']) {
+      const tag = `${width}x${height}/${theme}`;
+      const { ctx: context, page } = await openShellState(browser, base, { kind: 'member', screen: 'home', width, height, theme });
+      try {
+        await context.route('**/api/community/shares**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(share) }));
+        await context.route('**/api/youtube/oembed**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '좋아하는 첫 무대', authorName: '시험 채널' }) }));
+        // 작성 중이던 초안을 남겨 두면 이어 쓰기 줄이 나타난다.
+        await page.evaluate(k => localStorage.setItem(k, JSON.stringify({ subject: '음악' })), DRAFT_KEY);
+        await page.evaluate(() => document.getElementById('community-menu')?.click());
+        await page.locator('.community-card').first().waitFor({ timeout: 15000 });
+        await page.locator('.community-card').first().click();
+        await page.locator('.community-preview-start').click();
+        await page.waitForFunction(() => /first-journey\.html/.test(document.querySelector('#view')?.contentWindow?.location?.href || ''), null, { timeout: 15000 });
+        await page.waitForFunction(() => !!document.querySelector('#view')?.contentDocument?.getElementById('steps'), null, { timeout: 15000 });
+        await page.waitForTimeout(800);
+        for (let step = 0; step <= 4; step++) {
+          if (step > 0) {
+            await page.evaluate(s => document.getElementById('view').contentWindow?.postMessage({ type: 'lt41-journey-goto', step: s }, location.origin), step);
+            await page.waitForTimeout(600);
+          }
+          const tag2 = `${tag} 단계${step}`;
+          const m = await measure(page);
+          assert.deepEqual(m.overlaps, [], `${tag2}: 아래 줄과 겹치는 보이는 내용`);
+          assert.equal(m.updatesVisible, false, `${tag2}: 첫 여정 흐름 중 새 소식 알림 미표시`);
+          if (step === 0) {
+            assert.ok(m.restore, `${tag2}: 이어 쓰기 줄 표시`);
+            assert.ok(m.restore.text.includes('작성 중이던 첫 순간이 있어요'), `${tag2}: 이어 쓰기 안내 글 (${m.restore.text})`);
+            assert.ok(m.restore.pH <= 20, `${tag2}: 이어 쓰기 글 한 줄 (${m.restore.pH})`);
+            assert.equal(new Set(m.restore.tops).size, 1, `${tag2}: 이어 쓰기 단추 한 줄 (${m.restore.tops})`);
+            assert.ok(m.restore.h <= 84, `${tag2}: 이어 쓰기 줄 높이 84 이하 (${m.restore.h})`);
+          }
+        }
+      } finally { await context.close(); }
+    }
+  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});

@@ -111,6 +111,10 @@ h1 em{font-style:normal;color:var(--lt-muted)}
  .actions{display:grid;grid-template-columns:1fr;gap:8px}
  .primary,.ghost{width:100%}
  .chip{padding:9px 12px}
+ /* #1819: 좁은 화면에서는 이어 쓰기 줄이 글 한 줄 + 단추 한 줄로 접힌다. */
+ .restore{flex-direction:column;align-items:stretch;gap:8px}
+ .restore .row{flex-wrap:nowrap}
+ .restore .primary,.restore .ghost{width:auto;flex:1 1 0;min-width:0}
 }
 /* #1803: 미리보기 안의 재생·크게 보기도 보조 단추 44px 기준에 맞춘다. */
 .grow .lt-media-toolbar button{min-height:44px;height:44px}

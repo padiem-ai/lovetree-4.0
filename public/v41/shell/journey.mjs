@@ -93,6 +93,7 @@ export function createJourney(deps) {
     setCurrent('first-journey.html');
     journeySaved = false; journeyStep = start; journeyRouteOpened = routed;
     document.body.classList.remove('home-screen');
+    document.body.classList.add('lt-journey');
     $('empty').hidden = true;
     const frame = $('view');
     frame.hidden = false;

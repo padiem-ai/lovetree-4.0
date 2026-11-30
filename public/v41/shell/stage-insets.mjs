@@ -13,7 +13,8 @@ export function mountStageInsets(stage) {
   function sync() {
     const caption = doc.getElementById('lt-visitor-caption');
     const row = links?.getBoundingClientRect();
-    const reservesLinks = doc.body.matches('.home-screen, .share-visitor') && row?.height &&
+    // 첫 여정 중에도 아래 줄이 프레임 내용 위에 겹치지 않게 여백을 둔다(#1819).
+    const reservesLinks = doc.body.matches('.home-screen, .share-visitor, .lt-journey') && row?.height &&
       win.getComputedStyle(links).visibility !== 'hidden';
     root.style.setProperty('--lt-stage-top', stage.getBoundingClientRect().top + 'px');
     root.style.setProperty('--lt-safe-top', (caption?.getBoundingClientRect().height || 0) + 'px');

@@ -143,8 +143,8 @@ export function journeyRestoreQuestion(draft) {
   if (!journeyDraftHasContent(draft)) return '';
   const subject = trimmed(draft.subject);
   return subject
-    ? `작성 중이던 첫 여정이 있어요. “${subject}”에서 이어서 쓸까요?`
-    : '작성 중이던 첫 여정이 있어요. 이어서 쓸까요?';
+    ? `작성 중이던 첫 순간이 있어요. “${subject}”에서 이어서 쓸까요?`
+    : '작성 중이던 첫 순간이 있어요. 이어서 쓸까요?';
 }
 
 export function nextJourneyStep(step) {
