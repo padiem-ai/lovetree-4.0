@@ -1,13 +1,12 @@
 import { defineConfig } from 'vite';
-import { execFileSync } from 'node:child_process';
+import { resolveBuildRevision } from './tools/postdeploy/build-revision.mjs';
 
 function productionRevision() {
   return {
     name: 'v41-public-revision',
     apply: 'build',
     generateBundle() {
-      const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-      if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error('Missing build commit SHA');
+      const sha = resolveBuildRevision();
       this.emitFile({ type: 'asset', fileName: 'v41/build-revision.json', source: JSON.stringify({ sha }) + '\n' });
     }
   };

@@ -33,7 +33,8 @@ test('commit-scoped diff adds modified public asset, and only build-transformed 
 test('Vite emits the exact build SHA as public marker', () => {
   const vite = readFileSync(new URL('../vite.config.js', import.meta.url), 'utf8');
   assert.match(vite, /v41\/build-revision\.json/);
-  assert.match(vite, /execFileSync\('git', \['rev-parse', 'HEAD'\]/);
+  assert.match(vite, /resolveBuildRevision\(\)/);
+  assert.match(vite, /build-revision\.mjs/);
 });
 
 test('Cloudflare completion is read from the correct app and exact commit', async () => {
@@ -149,5 +150,53 @@ test('changed HTML compares built bytes after Pages removes .html with 308', asy
           arrayBuffer: async () => bytes }
       : f.fetcher(url);
     assert.equal(await compareAssets(fetcher, f.root, undefined, 10, { changed: [name], revision: f.sha }), true);
+  } finally { f.close(); }
+});
+
+test('build SHA uses Cloudflare first, then GitHub, then Git; invalid values fall through', async () => {
+  const { resolveBuildRevision } = await import('../tools/postdeploy/build-revision.mjs');
+  const cf = 'a'.repeat(40), gh = 'b'.repeat(40), git = 'c'.repeat(40);
+  let called = 0;
+  const readGit = () => { called++; return git + '\n'; };
+  assert.equal(resolveBuildRevision({ CF_PAGES_COMMIT_SHA: cf, GITHUB_SHA: gh }, readGit), cf);
+  assert.equal(resolveBuildRevision({ CF_PAGES_COMMIT_SHA: 'invalid', GITHUB_SHA: gh }, readGit), gh);
+  assert.equal(resolveBuildRevision({ GITHUB_SHA: 'not-sha' }, readGit), git);
+  assert.equal(called, 1, 'Git must be attempted only when environment values are invalid');
+  assert.equal(resolveBuildRevision({ CF_PAGES_COMMIT_SHA: 'bad', GITHUB_SHA: 'bad' }, () => 'bad'), 'unknown');
+  assert.equal(resolveBuildRevision({}, () => { throw Object.assign(new Error('git missing'), { code: 'ENOENT' }); }), 'unknown');
+});
+
+test('Vite build succeeds without Git or commit variables and emits unknown revision', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const root = new URL('../', import.meta.url);
+  const output = mkdtempSync(join(tmpdir(), 'lt-unknown-build-'));
+  const fakePath = mkdtempSync(join(tmpdir(), 'lt-no-git-'));
+  try {
+    const env = { ...process.env, PATH: fakePath, Path: fakePath, CF_PAGES_COMMIT_SHA: '', GITHUB_SHA: '' };
+    const result = spawnSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--outDir', output], {
+      cwd: root, env, encoding: 'utf8', timeout: 120_000,
+    });
+    assert.equal(result.status, 0, [result.error?.message, result.stdout, result.stderr].filter(Boolean).join('\n').slice(-1600));
+    const marker = JSON.parse(readFileSync(join(output, 'v41', 'build-revision.json'), 'utf8'));
+    assert.deepEqual(marker, { sha: 'unknown' });
+  } finally {
+    rmSync(output, { recursive: true, force: true });
+    rmSync(fakePath, { recursive: true, force: true });
+  }
+});
+
+test('production gate rejects unknown marker even if all other assets match', async () => {
+  const f = fixtures();
+  try {
+    const fetcher = async url => {
+      const result = await f.fetcher(url);
+      if (new URL(url).pathname === '/' + REVISION) {
+        return { ...result, arrayBuffer: async () => Buffer.from('{"sha":"unknown"}\n') };
+      }
+      return result;
+    };
+    await assert.rejects(compareAssets(fetcher, f.root, undefined, 10, {
+      changed: [f.changed], revision: f.sha,
+    }), /build-revision\.json|revision.*match/);
   } finally { f.close(); }
 });
