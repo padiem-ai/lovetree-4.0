@@ -186,6 +186,16 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
 
   // 대화상자: 열릴 때 첫 조작 요소로, Tab은 내부에서 순환하고 닫히면 연 곳으로 돌아간다.
   const traps = [];
+  // 셸이 떠 있는 ＋ 단추를 숨길 수 있도록, 대화창(DIALOGS)이 하나라도 열려 있는 상태를 문서에 적고 알린다(#1816 다음 일).
+  let layerPublished = null;
+  function publishLayerState() {
+    const open = traps.length > 0;
+    if (open === layerPublished) return;
+    layerPublished = open;
+    if (open) doc.documentElement.dataset.ltLayerOpen = '1';
+    else delete doc.documentElement.dataset.ltLayerOpen;
+    doc.dispatchEvent(new CustomEvent('lt:layer-state', { detail: { open } }));
+  }
   const screen = doc.documentElement.dataset.v41Screen;
   const fullSelector = FULL_DIALOGS[screen];
   const isFull = el => Boolean(fullSelector && el.matches(fullSelector));
@@ -321,6 +331,7 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
         }
       }
     }
+    publishLayerState();
     if (fullSelector) {
       const current = top()?.el;
       syncBackground(current && isFull(current) ? current : null);
