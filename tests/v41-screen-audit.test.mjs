@@ -4215,10 +4215,11 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
+  // 공지 링크가 아래 줄에 더해져 뒤따르는 링크 자리가 바뀌었다 — 다섯 링크의 새 기준이다.
   const expected = {
-    '390x844': { toggle: [214,6,44,44], more: [330,6,44,44], login: [266,6,56,44], noticeView: [273.5,726,52.5,38], noticeClose: [332,726,38,38], news: [47,793,44,44], feedback: [99,793,59.5,44], hero1: [75,313.5,240,44], hero2: [75,375.5,240,44], hero3: [75,529.5,240,44] },
-    '844x390': { toggle: [696,9.5,44,44], more: null, login: [756,9.5,72,44], noticeView: [710.5,271,52.5,44], noticeClose: [769,271,44,44], news: [234.3,336,62.1,44], feedback: [306.3,336,87.4,44], hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
-    '1440x900': { toggle: [1288,10,44,44], more: null, login: [1352,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], feedback: [88.1,846,87.4,44], hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
+    '390x844': { toggle: [214,6,44,44], more: [330,6,44,44], login: [266,6,56,44], noticeView: [273.5,726,52.5,38], noticeClose: [332,726,38,38], news: [47,793,44,44], notices: [99,793,22.5,44], feedback: [129.5,793,59.5,44], hero1: [75,313.5,240,44], hero2: [75,375.5,240,44], hero3: [75,529.5,240,44] },
+    '844x390': { toggle: [696,9.5,44,44], more: null, login: [756,9.5,72,44], noticeView: [710.5,271,52.5,44], noticeClose: [769,271,44,44], news: [206.6,336,62.1,44], notices: [278.7,336,45.3,44], feedback: [334,336,87.4,44], hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
+    '1440x900': { toggle: [1288,10,44,44], more: null, login: [1352,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], notices: [88.1,846,45.3,44], feedback: [143.4,846,87.4,44], hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
   };
   try {
     for (const [width, height] of [[390,844],[844,390],[1440,900]]) for (const theme of ['night','garden']) {
@@ -4233,7 +4234,7 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
             toggle: rect(document.getElementById('theme-toggle')), more: rect(document.getElementById('mobile-more')),
             login: rect(document.getElementById('account-entry')), noticeView: rect(document.getElementById('updates-view')),
             noticeClose: rect(document.getElementById('updates-dismiss')), news: rect(document.getElementById('updates-link')),
-            feedback: rect(document.getElementById('feedback-link')), hero1: rect(hero[0]), hero2: rect(hero[1]), hero3: rect(hero[2])
+            notices: rect(document.getElementById('notices-link')), feedback: rect(document.getElementById('feedback-link')), hero1: rect(hero[0]), hero2: rect(hero[1]), hero3: rect(hero[2])
           };
         });
         const want = expected[`${width}x${height}`];
