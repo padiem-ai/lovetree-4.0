@@ -244,6 +244,7 @@ function renderSpread(idx,focusId=null,land=true){
  if(!LTDEMO.moments.length||!SPREADS.length)return false;
  if(turn){const ask={idx,focusId,land,page:current,selected:LTDEMO.get()};/* 다른 쪽으로 가려던 요청이 이미 미뤄져 있으면 '지금 쪽 다시 그리기'는 그 자리를 덮지 않는다 — 그 그리기가 최신 쪽·설정으로 그린다. */if(!(spreadAfterTurn&&!samePageAsk(spreadAfterTurn)&&samePageAsk(ask)))spreadAfterTurn=ask;return false}
  const total=pageCount();if(!total)return;
+ const previous=current;
  current=Math.max(0,Math.min(total-1,idx));
  const si=spreadOfPos(current),s=SPREADS[si],phone=phoneSession(),one=single()?momentAtPos(current):null; /* #1778: css 화면 모양과 같은 판정 — 짧은 가로 화면은 폭이 넓어도 폰 쪽에 그린다 */
  if(single()){if(land||focusId)LTDEMO.select(focusId||(one?one.id:SPREADS[si].left.id))}
@@ -261,6 +262,7 @@ function renderSpread(idx,focusId=null,land=true){
  const seen=focusId||(one?one.id:s.left.id);if(land||focusId){recent=recent.filter(id=>id!==seen);recent.push(seen);recent=recent.slice(-5)}
  setTimeout(()=>{if(focusId){document.querySelector(`[data-moment="${focusId}"]`)?.classList.add('focused')}if(land){(document.querySelector(`[data-moment="${focusId||(one?one.id:s.left.id)}"]`)||document.querySelector('.moment'))?.classList.add('landed')}},35);
  renderArchive();syncLensClone();markOverflowPages();machineState='IDLE';bookWrap.classList.remove('turning');
+ if(phone&&(land||current!==previous))mobileContent.scrollTop=0;
  if(phone&&(land||focusId))window.scrollTo({top:0,behavior:'auto'});
  return true;
 }

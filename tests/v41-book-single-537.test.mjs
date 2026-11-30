@@ -1289,6 +1289,15 @@ test('#1805 짧은 내 책과 공개 책에서 영상 틀을 120px 이상 확보
           assert.ok(nav.top >= 0 && nav.bottom <= viewport, tag + ' 프레임 안의 넘기기 줄');
           const outerNav = await frame.locator('.nav-pill').boundingBox();
           assert.ok(outerNav.y >= 0 && outerNav.y + outerNav.height <= height, tag + ' 바깥 화면 안의 넘기기 줄');
+          const content = frame.locator('#mobileContent');
+          assert.ok(await content.evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop; }) > 0);
+          assert.equal((await frame.locator('.nav-pill').boundingBox()).y, outerNav.y, tag + ' 스크롤에도 넘기기 줄 유지');
+          const label = frame.locator('#pageLabel');
+          const before = await label.textContent();
+          await frame.locator('#nextBtn').click();
+          await page.waitForFunction(previous =>
+            document.querySelector('#view').contentDocument.getElementById('pageLabel').textContent !== previous, before);
+          assert.equal(await content.evaluate(el => el.scrollTop), 0, tag + ' 새 쪽의 첫머리에서 시작');
         } finally { await ctx.close(); }
       }
     }
