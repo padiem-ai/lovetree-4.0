@@ -37,6 +37,8 @@ import { createYoutubeOembedHandler } from './youtube-oembed.js';
 import { createSharedAccessAuth } from './padiem-access-auth.mjs';
 import { ApiError } from './errors.js';
 import { createAccountRepo } from './db/account-postgres.js';
+import { createHandleRepo } from './db/handles-postgres.js';
+import { createHandleService } from './handles.js';
 import { createAccountDeleteRpcRepo } from './db/account-delete-rpc-postgres.js';
 import { createAccountService } from './account-service.js';
 import { createAccountEmailStore } from './account-email-store.js';
@@ -126,6 +128,8 @@ const authenticate = createSharedAccessAuth({ enabled: true, legacy: noLegacySes
 // 계정 탈퇴 (2026-11-03). 파일 저장소는 미디어 경로와 같은 인스턴스를 쓴다 — 삭제가 같은 폴더를 정리한다.
 const mediaStore = process.env.LOVETREE_MEDIA_DIR ? createPrivateMediaStore({ directory: process.env.LOVETREE_MEDIA_DIR }) : null;
 const accountRepo = createAccountRepo(pool);
+const handleRepo = createHandleRepo(pool);
+const handleService = createHandleService({ repo: handleRepo, productId: LOVETREE_PRODUCT_ID });
 const accountService = createAccountService({ repo: accountRepo, productId: LOVETREE_PRODUCT_ID, admin, mediaStore });
 const accountDeleteRpcRepo = createAccountDeleteRpcRepo(pool);
 const accountDeletionWorkflow = createSharedAccountDeletionWorkflow({
@@ -143,7 +147,9 @@ const trustedAccountDelete = createTrustedAccountDeleteHandler({
 const trustedAccountEmail = createAccountEmailStore({
   repo: accountRepo,
   productId: LOVETREE_PRODUCT_ID,
-  verify: createVerifier({ audience: LOVETREE_PRODUCT_ID })
+  verify: createVerifier({ audience: LOVETREE_PRODUCT_ID }),
+  // 2026-11-30: 첫 로그인 때 공개 아이디가 없으면 랜덤으로 만든다(실패해도 로그인은 그대로).
+  onAccountSeen: ({ subjectId }) => handleService.ensureHandle(subjectId)
 });
 void accountDeleteRpcRepo.pruneExpiredAccountDeletionAudits().catch(() => {});
 const accountDeletionRetentionTimer = setInterval(() => {

@@ -500,6 +500,23 @@ CREATE TABLE IF NOT EXISTS lovetree_account_emails (
   PRIMARY KEY (product_id, subject_id)
 );
 
+-- 2026-11-30 공개 아이디(핸들). 공개 화면에는 이 값만 내보내고 이메일·실명·내부 id는 내보내지 않는다.
+--   source: chosen=직접 골랐다, random=gardener-4821 꼴로 받았다. changed_at은 직접 고른 마지막 시각이다.
+--   대소문자 무시 unique는 lower(handle) 색인이 맡고, 모양은 CHECK가 막는다. 기존 회원은
+--   scripts/backfill-handles.mjs 로 채운다(마이그레이션은 표만 만든다).
+CREATE TABLE IF NOT EXISTS lovetree_account_handles (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  -- 직접 고른 아이디는 밑줄만, 시스템이 만든 gardener-4821 꼴은 하이픈을 쓴다.
+  handle text NOT NULL CHECK (handle ~ '^[a-z0-9][a-z0-9_-]{2,19}$'),
+  source text NOT NULL CHECK (source IN ('chosen','random')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  changed_at timestamptz,
+  PRIMARY KEY (product_id, subject_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS lovetree_account_handles_handle_key
+  ON lovetree_account_handles (product_id, lower(handle));
+
 -- Short-lived replay IDs for signed cross-service deletion calls. No account identifier is stored.
 CREATE TABLE IF NOT EXISTS lovetree_account_delete_rpc_requests (
   service_id text PRIMARY KEY,
