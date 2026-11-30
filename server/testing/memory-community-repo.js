@@ -18,7 +18,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  const reactionKeys=()=>[...reactionSet];
  // #538: 둘러보기 후보는 활성 공유 행 가운데 moment_count>=3(직접 올린 사진만 있는 순간도 센다)이고,
  // 2026-11-16 대표 결정으로 '둘러보기 소개'가 켜진 트리만이다(기본 꺼짐 — 고객이 켠다). 켠 트리는
- // 트리당 하나의 행(auto 우선)으로 뽑는다. isDiscoverOn 이 없으면(예전 모형) 켜짐으로 본다 — 기존 시험 호환.
+ // 트리당 하나의 행(먼저 든 것)으로 뽑는다. isDiscoverOn 이 없으면(예전 모형) 켜짐으로 본다 — 기존 시험 호환.
  // 숨김은 행이 아니라 트리 단위로 판단한다(어느 행이 숨겨져도 그 트리는 둘러보기에서 내려간다).
  const candidates=async function*(productId,viewerSubjectId,forRanking=false){
   const picked=new Map();
@@ -32,7 +32,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    }
    // 트리 id는 계정끼리 겹칠 수 있다(복원 기록) — (계정, 트리)로 묶어 한 행을 고른다(B-08, listPublicTagShares와 같은 방식).
    const prev=picked.get(key(row.subjectId,row.treeId));
-   if(!prev||(row.origin==='auto'&&prev.origin!=='auto'))picked.set(key(row.subjectId,row.treeId),row);
+   if(!prev)picked.set(key(row.subjectId,row.treeId),row);
   }
   for(const row of picked.values()){
    let hiddenAny=false;
@@ -88,7 +88,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     if(isDiscoverOn&&!await isDiscoverOn(productId,row.subjectId,row.treeId))continue;
     const pk=key(row.subjectId,row.treeId);
     const prev=picked.get(pk);
-    if(!prev||(row.origin==='auto'&&prev.origin!=='auto'))picked.set(pk,row);
+    if(!prev)picked.set(pk,row);
    }
    const owners=[...picked.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
    const out=[];

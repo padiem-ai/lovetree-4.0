@@ -24,6 +24,13 @@ function treeWithMoments(count) {
   return tree;
 }
 
+let ownShareSeq = 0;
+// 주인이 만든 공유 행(수 갱신 대상). 저장만으로는 행이 생기지 않으므로(#1813) 시험이 먼저 만든다.
+async function ownShare(h, tree, momentCount = 0) {
+  ownShareSeq += 1;
+  return h.shareRepo.create({ productId: PRODUCT, subjectId: 'alice', shareId: ('own' + ownShareSeq).padEnd(24, 'x'), treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount });
+}
+
 async function setup({ failFirstUpdate = false, updateGate = null } = {}) {
   const workspaceRepo = createMemoryWorkspaceRepo();
   const inner = createMemoryShareRepo();
@@ -79,19 +86,20 @@ async function setup({ failFirstUpdate = false, updateGate = null } = {}) {
 test('보임 동기화가 실패해도 저장 응답은 성공하고, 다음 요청에서 다시 해서 반영된다(#1163 판정)', async () => {
   const h = await setup({ failFirstUpdate: true });
   const tree = treeWithMoments(3);
+  await ownShare(h, tree);
   const saved = await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-fail' });
   assert.equal(saved.revision, 1, '보임 동기화가 실패해도 저장 응답은 성공한다');
   await h.shareService.waitForShowSync();
   assert.equal(await h.pendingShowSync.has({ productId: PRODUCT, subjectId: 'alice' }), true, '실패 표식이 남는다');
   const rows = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
-  assert.equal(rows.length, 0, '실패한 저장 뒤에는 자동 공개 행이 아직 없다');
+  assert.equal(rows[0].momentCount, 0, '실패한 저장 뒤에는 순간 수가 아직 그대로다');
 
   // 다음 요청(조회)에서 표식이 있는 계정의 보임 동기화를 다시 시도한다.
   await h.workspace.read(principal('alice'));
   await h.shareService.waitForShowSync();
   assert.equal(await h.pendingShowSync.has({ productId: PRODUCT, subjectId: 'alice' }), false, '다시 시도해 성공하면 표식을 해제한다');
   const again = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
-  assert.equal(again.length, 1, '다시 시도해서 자동 공개 행이 생긴다');
+  assert.equal(again.length, 1, '다시 시도해서 공유 행은 그대로 하나다');
   assert.equal(again[0].momentCount, 3);
   assert.equal(await h.workspace.read(principal('alice')).then(body => body.state.trees.length), 1, '저장된 기록은 그대로 읽힌다');
 });
@@ -101,6 +109,8 @@ test('비공개·삭제 같은 숨김은 보임 실패와 무관하게 저장 �
   const tree = treeWithMoments(3);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-hide' });
   await h.shareService.waitForShowSync();
+  await ownShare(h, tree);
+  await h.shareService.setTreeVisibility('alice', tree.id, 'public');
   assert.equal(await h.indexTrees.has(tree.id), true, '보임 반영 뒤 무대 색인에 소속이 있다');
 
   // 비공개로 바꾼다 — 응답이 돌아온 시점에 공개 목록에서 빠져 있어야 한다(저장 응답 전 색인 재조정).
@@ -128,19 +138,22 @@ test('저장 응답은 보임 동기화(수 갱신)가 막혀 있어도 돌아�
   const gate = new Promise(resolve => { openGate = resolve; });
   const h = await setup({ updateGate: gate });
   const trees = [treeWithMoments(3), treeWithMoments(3)];
+  await ownShare(h, trees[0]);
+  await ownShare(h, trees[1]);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees }, expectedRevision: 0, clientKey: 'seed-slow' });
   const rows = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
-  assert.equal(rows.length, 0, '응답 시점에는 수 갱신이 막혀 있어 자동 공개 행이 아직 없다');
+  assert.deepEqual(rows.map(row => row.momentCount), [0, 0], '응답 시점에는 수 갱신이 막혀 있어 순간 수가 아직 0이다');
   openGate();
   await h.shareService.waitForShowSync();
   const done = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
-  assert.equal(done.length, 2, '보임 동기화가 끝나면 자동 공개 행이 생긴다');
+  assert.deepEqual(done.map(row => row.momentCount), [3, 3], '보임 동기화가 끝나면 순간 수가 바뀐다');
   assert.equal(await h.pendingShowSync.has({ productId: PRODUCT, subjectId: 'alice' }), false, '성공하면 표식이 남지 않는다');
 });
 
 test('같은 계정의 보임 동기화는 겹쳐 돌지 않는다 — 조회가 연달아 와도 최대 두 번(#1163 판정)', async () => {
   const h = await setup({ failFirstUpdate: true });
   const tree = treeWithMoments(3);
+  await ownShare(h, tree);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-busy' });
   await h.shareService.waitForShowSync();
   assert.equal(await h.pendingShowSync.has({ productId: PRODUCT, subjectId: 'alice' }), true, '표식이 남은 상태에서 본다');
@@ -149,4 +162,17 @@ test('같은 계정의 보임 동기화는 겹쳐 돌지 않는다 — 조회가
   await h.shareService.waitForShowSync();
   const runs = h.listCalls() - before;
   assert.ok(runs <= 2, `같은 계정의 보임 동기화는 최대 두 번 돈다 — ${runs}번(list 호출 수)`);
+});
+
+test('새 트리는 무대 색인에 들지 않는다 — 공유 행과 공개 행이 함께 있어야 한다(#1813)', async () => {
+  const h = await setup();
+  const tree = treeWithMoments(3);
+  await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-index-new' });
+  await h.shareService.waitForShowSync();
+  assert.equal(await h.indexTrees.has(tree.id), false, '공유 전 새 트리는 무대 색인에 없다');
+  await ownShare(h, tree, 3);
+  await h.shareService.setTreeVisibility('alice', tree.id, 'public');
+  assert.equal(await h.indexTrees.has(tree.id), true, '공유 행을 만들고 공개로 열면 색인에 든다');
+  await h.shareService.setTreeVisibility('alice', tree.id, 'private');
+  assert.equal(await h.indexTrees.has(tree.id), false, '나만 보기로 바꾸면 색인에서 빠진다');
 });

@@ -45,8 +45,10 @@ async function publishStageTestTree(pool, productId, subjectId, clips) {
   const shareId = ('share-' + subjectId).padEnd(24, 'x');
   await pool.query('INSERT INTO lovetree_workspaces(product_id,subject_id,doc) VALUES($1,$2,$3)',
     [productId, subjectId, { version: 1, trees: [tree] }]);
-  await createShareRepo(pool).upsertAutoShare({ productId, subjectId, treeId: tree.id, shareId,
-    entryMomentId: 'm0', momentCount: tree.moments.length });
+  await createShareRepo(pool).create({ productId, subjectId, treeId: tree.id, shareId,
+    entryMomentId: 'm0', view: 'book', momentCount: tree.moments.length });
+  // 2026-11-30(#1813): 새 트리는 나만 보기다 — 공유한 트리는 공개 행이 있어야 보인다.
+  await createTreeVisibilityRepo(pool).set({ productId, subjectId, treeId: tree.id, visibility: 'public' });
   await createTreeDiscoverRepo(pool).set({ productId, subjectId, treeId: tree.id, discover: true });
   return { tree, shareId };
 }
@@ -186,8 +188,8 @@ test('공개 무대 읽기는 원본 revision·소개·공개·별칭 숨김·�
     assert.equal((await visible()).find(row => row.subject_id === 'owner').share_id, alias);
     await shares.revoke({ ...context, shareId: alias });
     assert.deepEqual(await owners(), ['honor']);
-    await shares.upsertAutoShare({ ...context, shareId, entryMomentId: 'm0', momentCount: 3 });
-    assert.equal((await shares.load({ productId, shareId })).status, 'revoked', '#1046: 동기화가 주인이 내린 자동 행을 되살리지 않는다');
+    await shares.updateMomentCount({ ...context, momentCount: 3 });
+    assert.equal((await shares.load({ productId, shareId })).status, 'revoked', '#1046: 저장 뒤 순간 수 갱신도 주인이 내린 행을 되살리지 않는다');
     assert.deepEqual(await owners(), ['honor'], '#1046: 옛 주소는 여전히 공개되지 않는다');
     // #1046: 다시 공유는 공유 창에서 직접 켤 때만 — 새 주소로 만든다.
     const resharedId = 'owner-reshared'.padEnd(24, 'x');
@@ -223,6 +225,7 @@ test('community rows are independent, idempotent and auditable',{skip},async()=>
   await pool.query(`INSERT INTO lovetree_shares(product_id,share_id,subject_id,tree_id,entry_moment_id,initial_view,discoverable,moment_count) VALUES($1,$2,$3,'tree','moment','book',true,3)`,[productId,shareId,'owner-'+tag]);
   // 2026-11-16 대표 결정: 소개가 켜진 트리만 목록에 나온다(기본 꺼짐) — 시드 뒤 켠다.
   await pool.query(`INSERT INTO lovetree_tree_discover(product_id,subject_id,tree_id,discover) VALUES($1,$2,'tree',true)`,[productId,'owner-'+tag]);
+  await pool.query(`INSERT INTO lovetree_tree_visibility(product_id,subject_id,tree_id,visibility) VALUES($1,$2,'tree','public')`,[productId,'owner-'+tag]);
   assert.equal((await repo.listDiscoverable({productId})).length,1);
   await repo.setFavorite({productId,shareId,subjectId:'reader',enabled:true});await repo.setFavorite({productId,shareId,subjectId:'reader',enabled:true});
   await repo.setReaction({productId,shareId,subjectId:'reader',enabled:true});
@@ -313,6 +316,7 @@ test('browse reaction counts keep every kind and deletes remove only the request
   await applySchema(pool);const repo=createCommunityRepo(pool),tag=suffix(),productId='lt-'+tag,shareId=('r'+tag).padEnd(24,'x').slice(0,24);
   await pool.query(`INSERT INTO lovetree_shares(product_id,share_id,subject_id,tree_id,entry_moment_id,initial_view,discoverable,moment_count) VALUES($1,$2,$3,'tree','moment','book',true,3)`,[productId,shareId,'owner-'+tag]);
   await pool.query(`INSERT INTO lovetree_tree_discover(product_id,subject_id,tree_id,discover) VALUES($1,$2,'tree',true)`,[productId,'owner-'+tag]);
+  await pool.query(`INSERT INTO lovetree_tree_visibility(product_id,subject_id,tree_id,visibility) VALUES($1,$2,'tree','public')`,[productId,'owner-'+tag]);
   const card=async viewer=>{const rows=await repo.listDiscoverableSummaries({productId,viewerSubjectId:viewer});return rows.find(row=>row.share.shareId===shareId);};
   await repo.setReaction({productId,shareId,subjectId:'reader-a',kind:'like',enabled:true});
   const first=await card('reader-a');
@@ -343,9 +347,10 @@ test('#538 둘러보기 SQL: 소개 켬 + 순간 3개 이상·트리당 한 행�
  assertIsolatedTestDatabase(DATABASE_URL);const pool=await createPool(DATABASE_URL,{max:3});
  try{
   await applySchema(pool);const repo=createCommunityRepo(pool),visibility=createTreeVisibilityRepo(pool),discover=createTreeDiscoverRepo(pool),tag=suffix(),productId='lt-'+tag;
-  const insert=async(shareId,subjectId,treeId,{origin='auto',momentCount=3,discoverable=false})=>{
+  const insert=async(shareId,subjectId,treeId,{origin='owner',momentCount=3,discoverable=false,visible=true})=>{
    await pool.query(`INSERT INTO lovetree_shares(product_id,share_id,subject_id,tree_id,entry_moment_id,initial_view,discoverable,origin,moment_count) VALUES($1,$2,$3,$4,'moment','book',$5,$6,$7)`,
     [productId,shareId,subjectId,treeId,discoverable,origin,momentCount]);
+   if(visible)await visibility.set({productId,subjectId,treeId,visibility:'public'});
   };
   const sid=prefix=>(prefix+tag).padEnd(24,'x').slice(0,24);
   const listedTrees=async()=>(await repo.listDiscoverable({productId})).map(row=>row.treeId).sort();
@@ -356,10 +361,10 @@ test('#538 둘러보기 SQL: 소개 켬 + 순간 3개 이상·트리당 한 행�
   await insert(sid('priv'),'own-d','tree-d',{});await discover.set({productId,subjectId:'own-d',treeId:'tree-d',discover:true}); // 켜도 비공개는 안 나온다
   await visibility.set({productId,subjectId:'own-d',treeId:'tree-d',visibility:'private'});
   await insert(sid('dupO'),'own-e','tree-e',{origin:'owner',discoverable:true});await discover.set({productId,subjectId:'own-e',treeId:'tree-e',discover:true}); // 같은 트리에
-  await insert(sid('dupA'),'own-e','tree-e',{});                            // 자동 행과 옛 행 → 한 행만
+  await insert(sid('dupA'),'own-e','tree-e',{});                            // 같은 트리의 둘째 행 → 한 행만
   assert.deepEqual(await listedTrees(),['tree-a','tree-b','tree-e'],'2개·비공개·소개 꺼짐은 빠지고 트리당 한 행만');
   const dup=(await repo.listDiscoverable({productId})).find(row=>row.treeId==='tree-e');
-  assert.equal(dup.shareId,sid('dupA'),'트리당 자동 공개 행을 우선한다');
+  assert.equal(dup.shareId,sid('dupA'),'트리당 가장 나중에 만든 행을 고른다');
   // 숨김은 트리 단위: 자동 행을 숨겨도 같은 트리의 옛 행으로 다시 나오지 않는다.
   await pool.query(`INSERT INTO lovetree_community_hidden_shares(product_id,share_id,hidden_by) VALUES($1,$2,'admin')`,[productId,sid('dupA')]);
   assert.deepEqual(await listedTrees(),['tree-a','tree-b']);
@@ -402,13 +407,14 @@ test('운영센터 전체 숫자 집계: 계정·트리·순간·공개·둘러�
   await pool.query('INSERT INTO lovetree_workspaces(product_id,subject_id,doc) VALUES($1,$2,$3::jsonb)',[productId,TESTER_ONE,JSON.stringify({version:1,trees:[{id:'t5',createdAt:recent,moments:[{id:'t5-m0',createdAt:recent},{id:'t5-m1',createdAt:recent}]}]})]);
   const share=(shareId,subjectId,treeId,momentCount,createdDaysAgo)=>pool.query(
     `INSERT INTO lovetree_shares(product_id,share_id,subject_id,tree_id,entry_moment_id,initial_view,origin,moment_count,created_at)
-     VALUES($1,$2,$3,$4,$5,'book','auto',$6,now()-($7||' days')::interval)`,[productId,shareId,subjectId,treeId,treeId+'-m0',momentCount,String(createdDaysAgo)]);
+     VALUES($1,$2,$3,$4,$5,'book','owner',$6,now()-($7||' days')::interval)`,[productId,shareId,subjectId,treeId,treeId+'-m0',momentCount,String(createdDaysAgo)]);
   await share(('s1'+tag).padEnd(24,'x').slice(0,24),REAL_ONE,'t1',3,30);
   await share(('s2'+tag).padEnd(24,'x').slice(0,24),REAL_ONE,'t2',1,30);
   await share(('s3'+tag).padEnd(24,'x').slice(0,24),AI_ONE,'t4',3,30);
   await share(('s4'+tag).padEnd(24,'x').slice(0,24),REAL_TWO,'t3',3,0);
   // 2026-11-16 대표 결정: 소개 켬 트리만 둘러보기 숫자에 센다 — t1·t4는 켜고, t2(1개)도 켜 보아 순간 수 조건을 함께 본다.
   await pool.query(`INSERT INTO lovetree_tree_discover(product_id,subject_id,tree_id,discover) VALUES($1,$2,'t1',true),($1,$3,'t4',true),($1,$2,'t2',true)`,[productId,REAL_ONE,AI_ONE]);
+  await pool.query(`INSERT INTO lovetree_tree_visibility(product_id,subject_id,tree_id,visibility) VALUES($1,$2,'t1','public'),($1,$2,'t2','public'),($1,$3,'t4','public')`,[productId,REAL_ONE,AI_ONE]);
   // 비공개 트리는 공유 행이 있어도 공개·둘러보기에서 빠진다.
   await pool.query("INSERT INTO lovetree_tree_visibility(product_id,subject_id,tree_id,visibility) VALUES($1,$2,'t3','private')",[productId,REAL_TWO]);
 
@@ -436,7 +442,7 @@ test('운영센터 전체 숫자 집계: 계정·트리·순간·공개·둘러�
   }
   const shareRepo=createMemoryShareRepo({now:Date.now()-30*86400e3});
   for(const [subjectId,treeId,momentCount,daysAgo] of [[REAL_ONE,'t1',3,30],[REAL_ONE,'t2',1,30],[AI_ONE,'t4',3,30],[REAL_TWO,'t3',3,0]]){
-    await shareRepo.upsertAutoShare({productId,subjectId,shareId:'m'+subjectId+treeId,treeId,entryMomentId:treeId+'-m0',momentCount});
+    await shareRepo.create({productId,subjectId,shareId:'m'+subjectId+treeId,treeId,entryMomentId:treeId+'-m0',view:'book',momentCount});
   }
   const roleStore=createModelAdminRoleStore();
   await roleStore.assign({productId,subjectId:AI_ONE,role:'ai_customer'});
@@ -444,6 +450,7 @@ test('운영센터 전체 숫자 집계: 계정·트리·순간·공개·둘러�
   await workspaceRepo.commit({productId,subjectId:TESTER_ONE,doc:{version:1,trees:[{id:'t5',createdAt:recent,moments:[{id:'t5-m0',createdAt:recent},{id:'t5-m1',createdAt:recent}]}]},expectedRevision:0,clientKey:'k-tester',requestHash:'b'.repeat(64)});
   const visibilityRepo=createMemoryTreeVisibilityRepo();
   await visibilityRepo.set({productId,subjectId:REAL_TWO,treeId:'t3',visibility:'private'});
+  for(const [subjectId,treeId] of [[REAL_ONE,'t1'],[REAL_ONE,'t2'],[AI_ONE,'t4']])await visibilityRepo.set({productId,subjectId,treeId,visibility:'public'});
   const memory=await createMemoryStatsRepo({workspaceRepo,shareRepo,accountRepo,roleStore,visibilityRepo}).aggregate({productId,since:new Date(Date.now()-7*86400e3).toISOString()});
   assert.deepEqual(memory,stats);
  }finally{await pool.end();}
@@ -468,7 +475,8 @@ async function voteFixture(t) {
     await pool.query('INSERT INTO lovetree_workspaces(product_id,subject_id,doc) VALUES($1,$2,$3)',
       [productId, subjectId, { version: 1, trees: [tree] }]);
     const source = { productId, subjectId, treeId: tree.id, momentId: tree.moments[0].id, shareId };
-    await createShareRepo(pool).upsertAutoShare({ ...source, entryMomentId: source.momentId, momentCount: tree.moments.length });
+    await createShareRepo(pool).create({ ...source, entryMomentId: source.momentId, view: 'book', momentCount: tree.moments.length });
+    await createTreeVisibilityRepo(pool).set({ productId, subjectId, treeId: tree.id, visibility: 'public' });
     await createTreeDiscoverRepo(pool).set({ ...source, discover: true });
     return source;
   };
@@ -712,6 +720,7 @@ test('같은 tree_id를 가진 두 계정은 둘 다 소개되고 한쪽 숨김�
       await pool.query('INSERT INTO lovetree_workspaces(product_id,subject_id,doc) VALUES($1,$2,$3)',
         [productId, subjectId, { version: 1, trees: [{ id: treeId, moments: [{ id: 'm0' }, { id: 'm1' }, { id: 'm2' }] }] }]);
       await shares.create({ productId, subjectId, shareId, treeId, entryMomentId: 'm0', view: 'book', momentCount: 3 });
+      await createTreeVisibilityRepo(pool).set({ productId, subjectId, treeId, visibility: 'public' });
       await discover.set({ productId, subjectId, treeId, discover: true });
       shareIds[subjectId] = shareId;
     }
@@ -796,8 +805,10 @@ test('공개 피드는 같은 트리의 다른 별칭 숨김도 따라 트리 �
     tree = addMoment(tree, { subject: '공개 피드', title: '셋째', emotion: '설렘', date: '2026-11-28', url: '' }, tree.moments[0].id, '2026-11-28T00:00:00.000Z');
     await pool.query('INSERT INTO lovetree_workspaces(product_id, subject_id, doc) VALUES($1, $2, $3)', [productId, subjectId, { version: 1, trees: [tree] }]);
     const shares = createShareRepo(pool);
-    await shares.upsertAutoShare({ productId, shareId: autoId, subjectId, treeId: tree.id, entryMomentId: tree.moments[0].id, momentCount: 3 });
     await shares.create({ productId, shareId: aliasId, subjectId, treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount: 3 });
+    // 트리당 대표 행은 가장 나중에 만든 행이다 — 대표를 autoId로 두려고 나중에 만든다(#1813: 자동 행은 더 만들지 않는다).
+    await shares.create({ productId, shareId: autoId, subjectId, treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount: 3 });
+    await createTreeVisibilityRepo(pool).set({ productId, subjectId, treeId: tree.id, visibility: 'public' });
     await createTreeDiscoverRepo(pool).set({ productId, subjectId, treeId: tree.id, discover: true });
     const repo = createCommunityRepo(pool);
     const service = createCommunityService({
@@ -913,6 +924,7 @@ test('공유 상태와 차단 관계를 소식 집계와 즐겨찾기 목록에 
     const viewer={productId,subjectId:'bob'}, owner={productId,subjectId:'alice',treeId:tree.id};
     await communityRepo.setFavorite({...viewer,shareId,enabled:true});
     assert.deepEqual(await communityRepo.listFavorites(viewer),[shareId]);
+    await createTreeVisibilityRepo(pool).set({...owner,visibility:'public'});
     assert.equal((await news.unread('alice')).unreadCount,1);
     assert.equal((await news.list('alice')).lines[0].shareId,shareId);
     const row=await communityRepo.createComment({...viewer,shareId,commentId:'comment',body:'공개 댓글',clientKey:'owner-delete'});

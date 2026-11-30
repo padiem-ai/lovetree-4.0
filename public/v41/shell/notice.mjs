@@ -14,16 +14,13 @@ export function syncedNoticeText({ writable = false, momentCount = 0 } = {}) {
   return momentCount > 0 ? '내 기록을 불러왔어요.' : '반가워요. 첫 순간을 남겨 보세요.';
 }
 
-// 2026-11-15 보고(게스트 책·자동 공개 안내): 자동 공개 안내 한 벌.
-// 서버(#538 저장 훅)가 저장 뒤 자동 공유 행(origin='auto')을 만들고, 둘러보기 목록 SQL은
-// moment_count>=3(순간 3개)부터 소개한다. 그래서 '자동 공개가 새로 일어난 저장'은
-// 둘러보기 소개 기준(순간 3개, #538 SQL moment_count>=3과 같다). 2026-11-16 결정으로
-// '공개됐어요' 토스트(#718)는 남기지 않는다 — 3개에 도달한 트리는 내 소식의 둘러보기 소개 줄이 알린다(#1495).
-export const AUTO_PUBLISH_MIN_MOMENTS = 3;
+// 순간 3개 도달 감지(2026-11-30 #1813: 자동 공개가 아니다). 소개 줄(내 소식)을 남길 후보를 고른다.
+// 줄은 공유되어 공개된 트리에만 띄운다(discover-runtime.mjs 의 공유 확인).
+export const DISCOVER_MIN_MOMENTS = 3;
 // 직전 기기 스냅샷(before: {트리 아이디: 순간 수})과 저장 뒤(after)를 비교해
 // 순간 3개에 처음 도달한 트리만 돌려준다. before에 없던 트리는 이 기기에서 처음
 // 관측한 것이므로 prev=0으로 본다(기기 첫 관측이 3개 이상이면 대상).
-export function newlyPublishedTrees(before, after, minCount = AUTO_PUBLISH_MIN_MOMENTS) {
+export function newlyReachedTrees(before, after, minCount = DISCOVER_MIN_MOMENTS) {
   const rows = [];
   for (const [treeId, count] of Object.entries(after || {})) {
     const prev = Number.isFinite(Number(before?.[treeId])) ? Number(before?.[treeId]) : 0;

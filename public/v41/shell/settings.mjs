@@ -401,7 +401,7 @@ for(const b of document.querySelectorAll('[data-share-view]'))b.onclick=()=>{
  paintShareControls();notify('공유 창이 이 보기로 열려요.');
 };
 // #538: 트리 공개는 트리마다 고른다(전 트리 일괄 변경은 실수 위험이라 하지 않는다 — #830 후속).
-// 각 줄: 트리 이름 | [공개][비공개]. 서버 상태를 같은 API로 읽고 쓴다.
+// 각 줄: 트리 이름 | [공개][나만 보기]. 2026-11-30(#1813): 공개 행이 없으면 나만 보기다. 서버 상태를 같은 API로 읽고 쓴다.
 const visibilityByTreeId=new Map();
 function escapeTreeName(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function paintTreeVisibilityList(){
@@ -410,7 +410,7 @@ function paintTreeVisibilityList(){
  if(!trees.length){box.replaceChildren();const p=document.createElement('p');p.className='panel-note';p.textContent='바꿀 트리가 없어요.';box.append(p);return;}
  box.replaceChildren();
  for(const tree of trees){
-  const visibility=visibilityByTreeId.get(tree.id)||'public';
+  const visibility=visibilityByTreeId.get(tree.id)||'private';
   const row=document.createElement('div');
   row.className='settings-row';
   row.setAttribute('role','group');
@@ -419,7 +419,7 @@ function paintTreeVisibilityList(){
   const count=Array.isArray(tree.moments)?tree.moments.length:0;
   row.innerHTML='<span class="settings-label">'+escapeTreeName(tree.title||'제목 없는 트리')+' <small>순간 '+count+'개</small></span><div class="settings-choice">'+
    '<button type="button" role="radio" data-tree-visibility-tree="'+escapeTreeName(tree.id)+'" data-tree-visibility-value="public" aria-checked="'+String(visibility==='public')+'" class="'+(visibility==='public'?'settings-deps.current':'')+'">공개</button>'+
-   '<button type="button" role="radio" data-tree-visibility-tree="'+escapeTreeName(tree.id)+'" data-tree-visibility-value="private" aria-checked="'+String(visibility==='private')+'" class="'+(visibility==='private'?'settings-deps.current':'')+'">비공개</button></div>';
+   '<button type="button" role="radio" data-tree-visibility-tree="'+escapeTreeName(tree.id)+'" data-tree-visibility-value="private" aria-checked="'+String(visibility==='private')+'" class="'+(visibility==='private'?'settings-deps.current':'')+'">나만 보기</button></div>';
   box.append(row);
  }
  for(const b of box.querySelectorAll('[data-tree-visibility-value]'))b.onclick=()=>setTreeVisibility(b.dataset.treeVisibilityTree,b.dataset.treeVisibilityValue);
@@ -427,7 +427,7 @@ function paintTreeVisibilityList(){
 async function setTreeVisibility(treeId,visibility){
  if(!deps.member?.snapshot().owned){notify('로그인한 뒤 공개 상태를 바꿀 수 있어요.');return;}
  const answer=await shareApi.setTreeVisibility(treeId,visibility).catch(()=>({ok:false}));
- if(answer&&answer.ok!==false){visibilityByTreeId.set(treeId,visibility);paintTreeVisibilityList();notify(visibility==='private'?'이 트리를 비공개로 바꿨어요.':'이 트리를 공개로 바꿨어요.');}
+ if(answer&&answer.ok!==false){visibilityByTreeId.set(treeId,visibility);paintTreeVisibilityList();notify(visibility==='private'?'이 트리를 나만 보기로 바꿨어요.':'이 트리를 공개로 바꿨어요.');}
  else notify('공개 상태를 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.');
 }
 async function loadTreeVisibility(){

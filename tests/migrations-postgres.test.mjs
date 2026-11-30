@@ -442,6 +442,90 @@ test('둘러보기 소개 백필: 나오던 트리만 켜짐으로 채우고 재
   }
 });
 
+// 2026-11-30 #1813 새 트리는 나만 보기: 자동 공유 행을 거두고(주인 행으로 바꾸는 것은 소개 켠 트리만), 공개 행은 옛 공개 트리에만 넣는다.
+const PRIVATE_DEFAULT_MIGRATION = 'tree-private-default-261130.sql';
+
+test('나만 보기 기본 전환(#1813): 자동 행은 소개 켠 것만 주인 행으로, 나머지는 거두고, 공개 행은 옛 공개 트리에만 넣는다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 1 });
+  // 공유 테이블을 함께 쓰는 다른 시험을 건드리지 않도록 이 시험만의 스키마에서 돌린다(migration 은 전역 문장이다).
+  const tag = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+  const schema = ('mig_' + tag).replace(/[^a-z0-9_]/g, '').slice(0, 40);
+  try {
+    await pool.query(`CREATE SCHEMA ${schema}`);
+    await pool.query(`SET search_path TO ${schema}`);
+    await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
+    const pending = fileURLToPath(new URL(`../server/db/migrations/${PRIVATE_DEFAULT_MIGRATION}`, import.meta.url));
+    for (const file of await listMigrationFiles()) {
+      if (file !== pending) await pool.query(await readFile(file, 'utf8'));
+    }
+    const productId = ('lt-' + tag).slice(0, 32);
+    const sid = (p) => (p + tag).padEnd(24, 'x').slice(0, 24);
+    const share = (p, subjectId, treeId, origin, status = 'active') => pool.query(
+      `INSERT INTO lovetree_shares(product_id,share_id,subject_id,tree_id,entry_moment_id,initial_view,origin,status,moment_count,revoked_at)
+       VALUES($1,$2,$3,$4,$5,'book',$6,$7,3,$8)`,
+      [productId, sid(p), subjectId, treeId, treeId + '-m0', origin, status, status === 'revoked' ? '2026-01-01T00:00:00Z' : null]
+    );
+    // a: 소개 켠 자동 행 → 주인 행으로 바꾸고 공개 행을 넣는다.
+    await share('sa', 'own-a', 'tree-a', 'auto');
+    await pool.query(`INSERT INTO lovetree_tree_discover(product_id,subject_id,tree_id,discover) VALUES($1,'own-a','tree-a',true)`, [productId]);
+    // b: 소개 없는 자동 행 → 거둔다(공개 행 없음).
+    await share('sb', 'own-b', 'tree-b', 'auto');
+    // c: 자동 행과 주인 행이 함께 살아 있다 → 자동 행을 거두고 주인 행을 남기며 공개 행을 넣는다.
+    await share('sc1', 'own-c', 'tree-c', 'auto');
+    await share('sc2', 'own-c', 'tree-c', 'owner');
+    // d: 주인 행만 있다 → 공개 행을 넣는다.
+    await share('sd', 'own-d', 'tree-d', 'owner');
+    // e: 주인 행과 나만 보기 행이 있다 → 공개 행을 넣지 않는다.
+    await share('se', 'own-e', 'tree-e', 'owner');
+    await pool.query(`INSERT INTO lovetree_tree_visibility(product_id,subject_id,tree_id,visibility) VALUES($1,'own-e','tree-e','private')`, [productId]);
+    // f: 이미 거둔 자동 행 → 그대로 둔다.
+    await share('sf', 'own-f', 'tree-f', 'auto', 'revoked');
+
+    const rowsOf = async () => (await pool.query(
+      'SELECT tree_id, origin, status FROM lovetree_shares WHERE product_id=$1 ORDER BY tree_id, origin, status', [productId]
+    )).rows.map((row) => `${row.tree_id}|${row.origin}|${row.status}`);
+    const publicOf = async () => (await pool.query(
+      "SELECT subject_id, tree_id FROM lovetree_tree_visibility WHERE product_id=$1 AND visibility='public' ORDER BY subject_id, tree_id", [productId]
+    )).rows.map((row) => `${row.subject_id}/${row.tree_id}`);
+
+    await pool.query(await readFile(pending, 'utf8'));
+    assert.deepEqual(await rowsOf(), [
+      'tree-a|owner|active',
+      'tree-b|auto|revoked',
+      'tree-c|auto|revoked',
+      'tree-c|owner|active',
+      'tree-d|owner|active',
+      'tree-e|owner|active',
+      'tree-f|auto|revoked'
+    ], '자동 행: 소개 켠 것만 주인 행이 되고 나머지는 거둬진다');
+    assert.deepEqual(await publicOf(), ['own-a/tree-a', 'own-c/tree-c', 'own-d/tree-d'], '공개 행은 옛 공개 트리에만 있다(나만 보기 행이 있던 트리는 없다)');
+    const privateRows = await pool.query("SELECT count(*)::int AS n FROM lovetree_tree_visibility WHERE product_id=$1 AND visibility='private'", [productId]);
+    assert.equal(privateRows.rows[0].n, 1, "'private' 행은 그대로 남는다(나만 보기와 같다)");
+    const newlyRevoked = await pool.query("SELECT count(*)::int AS n FROM lovetree_shares WHERE product_id=$1 AND status='revoked' AND revoked_at > '2026-06-01T00:00:00Z'", [productId]);
+    assert.equal(newlyRevoked.rows[0].n, 2, '이번 적용으로 거둔 자동 행은 둘(b·c)이다');
+
+    // 재실행해도 같은 상태다.
+    const once = [await rowsOf(), await publicOf()];
+    await pool.query(await readFile(pending, 'utf8'));
+    assert.deepEqual([await rowsOf(), await publicOf()], once, '재실행해도 같은 상태다');
+
+    // 되돌리기(migration 주석의 세 문장): T는 이번 적용의 시각이다.
+    const at = (await pool.query("SELECT MAX(revoked_at)::text AS t FROM lovetree_shares WHERE product_id=$1 AND revoked_at > '2026-06-01T00:00:00Z'", [productId])).rows[0].t;
+    await pool.query("DELETE FROM lovetree_tree_visibility WHERE product_id=$1 AND visibility='public' AND updated_at = $2::timestamptz", [productId, at]);
+    await pool.query("UPDATE lovetree_shares SET origin='auto', updated_at=now() WHERE product_id=$1 AND origin='owner' AND updated_at = $2::timestamptz", [productId, at]);
+    await pool.query("UPDATE lovetree_shares SET status='active', revoked_at=NULL WHERE product_id=$1 AND status='revoked' AND revoked_at = $2::timestamptz", [productId, at]);
+    assert.deepEqual(await publicOf(), [], '되돌리면 적용이 넣은 공개 행이 사라진다');
+    const restored = await rowsOf();
+    for (const line of ['tree-a|auto|active', 'tree-b|auto|active', 'tree-c|auto|active', 'tree-f|auto|revoked']) {
+      assert.ok(restored.includes(line), `되돌리면 ${line}`);
+    }
+  } finally {
+    await pool.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => {});
+    await pool.end();
+  }
+});
+
 for (const install of ['schema.sql', 'stage-schema-261119.sql']) {
   test(`무대 저장 구조 — ${install} 설치·재실행과 키 제약`, { skip }, async (t) => {
     assertIsolatedTestDatabase(DATABASE_URL);

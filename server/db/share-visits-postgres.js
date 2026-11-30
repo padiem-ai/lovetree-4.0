@@ -47,7 +47,7 @@ export function createShareVisitsRepo(pool) {
           `WITH eligible AS MATERIALIZED (
              SELECT 1 FROM lovetree_shares s WHERE s.product_id=$1 AND s.share_id=$2
                AND s.status='active'
-               AND NOT EXISTS (SELECT 1 FROM lovetree_tree_visibility v WHERE v.product_id=s.product_id AND v.subject_id=s.subject_id AND v.tree_id=s.tree_id AND v.visibility='private')
+               AND EXISTS (SELECT 1 FROM lovetree_tree_visibility v WHERE v.product_id=s.product_id AND v.subject_id=s.subject_id AND v.tree_id=s.tree_id AND v.visibility='public')
                AND NOT EXISTS (SELECT 1 FROM lovetree_shares h JOIN lovetree_community_hidden_shares x ON x.product_id=h.product_id AND x.share_id=h.share_id WHERE h.product_id=s.product_id AND h.subject_id=s.subject_id AND h.tree_id=s.tree_id)
            ), claimed AS (
              INSERT INTO lovetree_share_visit_dedup AS dedup (product_id,share_id,visitor_hash,expires_at)

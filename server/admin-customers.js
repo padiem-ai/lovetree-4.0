@@ -44,10 +44,11 @@ export function momentRow(moment) {
   };
 }
 
-/** 트리 공개 상표 — 나만 / 링크 공유 / 둘러보기 소개(공개 상표가 없으면 기본인 나만이다). */
+/** 트리 공개 상표 — 나만 / 링크 공유 / 둘러보기 소개. 2026-11-30(#1813): 공개 행이 있어야 공개다. 행이 없으면 나만 보기다. */
 export function treeVisibility(markers, treeId) {
   const rows = (Array.isArray(markers) ? markers : []).filter((m) => m?.treeId === treeId);
-  if (rows.some((m) => m.kind === 'private' && m.value === 'private')) return '나만';
+  const open = rows.some((m) => m.kind === 'private' && m.value === 'public');
+  if (!open) return '나만';
   const shared = rows.some((m) => m.kind === 'share' && m.value === 'active');
   if (shared && rows.some((m) => m.kind === 'discover' && m.value === 'true')) return '둘러보기 소개';
   if (shared) return '링크 공유';

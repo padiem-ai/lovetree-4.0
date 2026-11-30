@@ -2,7 +2,7 @@
 import {memberLoginUrl,shouldLoadMemberRecords} from "../member-entry.mjs";
 import {settleHeaderAuth} from './header-initial.mjs';
 import {settleHomeTitleHint} from '../home-title-state.mjs';
-import {createNotifier, syncedNoticeText, newlyPublishedTrees, NOTICE_HIDE_MS} from "./notice.mjs";
+import {createNotifier, syncedNoticeText, NOTICE_HIDE_MS} from "./notice.mjs";
 import {LOGIN_NOTICE_PARAM, LOGIN_NOTICE_TEXT, LOGIN_NOTICE_BUTTON, loginNoticeFrom} from "./login-notice.mjs";
 
 export function createBootRuntime(ctx){

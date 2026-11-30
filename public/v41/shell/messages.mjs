@@ -350,7 +350,7 @@ export function createMessages(deps) {
     const host = $('share-list'), treeId = window.LT41?.tree.id;
     host.replaceChildren();
     // #538: 둘러보기 소개는 서버가 자동으로 판단한다(공개 && 순간 3개 이상). 소유자 목록에는
-    // 주인이 만든 링크만 보여 주고, 자동 공개 행(origin='auto')은 숨긴다 — 공개 상태는 위의 안내가 대신한다.
+    // 주인이 만든 링크만 보여 주고, 예전 자동 공개 행(origin='auto')은 숨긴다(2026-11-30부터 새로 만들지 않는다) — 공개 상태는 위의 안내가 대신한다.
     const selected = shares.filter(item => item.treeId === treeId && item.origin !== 'auto');
     if (!selected.length) {
       const p = document.createElement('p');
@@ -544,6 +544,8 @@ export function createMessages(deps) {
     $('share-url').dataset.shareId = answer.share.id;
     $('share-open').href = url;
     $('share-open').hidden = false;
+    // 2026-11-30(#1813): 공유하기로 공개 행이 생겼으니 공개 상태 표시를 다시 그린다.
+    void paintShareVisibility();
     $('share-created').hidden = false;
     $('share-copy-note').textContent = '';
     $('share-feedback').textContent = '명시적으로 공유 주소를 만들었어요.';
@@ -601,7 +603,7 @@ export function createMessages(deps) {
     if (!treeId) { $('share-feedback').textContent = '공개 상태를 바꿀 트리를 먼저 열어 주세요.'; return; }
     const answer = await shareApi.setTreeVisibility(treeId, next);
     $('share-feedback').textContent = answer.ok
-      ? (next === 'private' ? '이 트리를 비공개로 바꿨어요.' : '이 트리를 공개로 바꿨어요.')
+      ? (next === 'private' ? '이 트리를 나만 보기로 바꿨어요.' : '이 트리를 공개로 바꿨어요.')
       : (answer.message || '공개 상태를 바꾸지 못했어요.');
     void paintShareVisibility();
   }

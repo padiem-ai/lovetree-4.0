@@ -24,7 +24,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
            SELECT 1 FROM lovetree_tree_discover d
            WHERE d.product_id=s.product_id AND d.subject_id=s.subject_id AND d.tree_id=s.tree_id AND d.discover=true
          )
-       ORDER BY s.subject_id, s.tree_id,(s.origin='auto') DESC,s.created_at DESC,s.share_id DESC
+       ORDER BY s.subject_id, s.tree_id,s.created_at DESC,s.share_id DESC
      )
      SELECT count(*)::int AS trees, COALESCE(sum(s.moment_count),0)::int AS moments
      FROM picked s
@@ -33,10 +33,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
        WHERE s2.product_id=s.product_id AND s2.subject_id=s.subject_id AND s2.tree_id=s.tree_id
          AND EXISTS (SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=s2.product_id AND h.share_id=s2.share_id)
      )
-       AND NOT EXISTS (
-         SELECT 1 FROM lovetree_tree_visibility v
-         WHERE v.product_id=s.product_id AND v.subject_id=s.subject_id AND v.tree_id=s.tree_id AND v.visibility='private'
-       )`,
+       AND EXISTS (SELECT 1 FROM lovetree_tree_visibility v WHERE v.product_id=s.product_id AND v.subject_id=s.subject_id AND v.tree_id=s.tree_id AND v.visibility='public')`,
     [productId]
    );
    const row=rows[0]||{};
@@ -65,7 +62,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
            SELECT 1 FROM lovetree_tree_discover d
            WHERE d.product_id=s.product_id AND d.subject_id=s.subject_id AND d.tree_id=s.tree_id AND d.discover=true
          )
-       ORDER BY s.subject_id, s.tree_id,(s.origin='auto') DESC,s.created_at DESC,s.share_id DESC
+       ORDER BY s.subject_id, s.tree_id,s.created_at DESC,s.share_id DESC
      )
      SELECT s.*${weekSelect},
       (SELECT count(*)::int FROM lovetree_community_favorites WHERE product_id=s.product_id AND share_id=s.share_id) AS fav_count,
@@ -87,10 +84,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
        WHERE s2.product_id=s.product_id AND s2.subject_id=s.subject_id AND s2.tree_id=s.tree_id
          AND EXISTS (SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=s2.product_id AND h.share_id=s2.share_id)
      )
-       AND NOT EXISTS (
-         SELECT 1 FROM lovetree_tree_visibility v
-         WHERE v.product_id=s.product_id AND v.subject_id=s.subject_id AND v.tree_id=s.tree_id AND v.visibility='private'
-       )
+       AND EXISTS (SELECT 1 FROM lovetree_tree_visibility v WHERE v.product_id=s.product_id AND v.subject_id=s.subject_id AND v.tree_id=s.tree_id AND v.visibility='public')
        AND ($2::text IS NULL OR NOT EXISTS (
          SELECT 1 FROM lovetree_community_blocks b
          WHERE b.product_id=s.product_id AND ((b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id) OR (b.blocker_subject_id=s.subject_id AND b.blocked_subject_id=$2))
@@ -117,7 +111,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
            SELECT 1 FROM lovetree_tree_discover d
            WHERE d.product_id=s.product_id AND d.subject_id=s.subject_id AND d.tree_id=s.tree_id AND d.discover=true
          )
-       ORDER BY s.subject_id, s.tree_id,(s.origin='auto') DESC,s.created_at DESC,s.share_id DESC
+       ORDER BY s.subject_id, s.tree_id,s.created_at DESC,s.share_id DESC
      )
      SELECT s.* FROM picked s
      WHERE NOT EXISTS (
@@ -125,10 +119,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
        WHERE s2.product_id=s.product_id AND s2.subject_id=s.subject_id AND s2.tree_id=s.tree_id
          AND EXISTS (SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=s2.product_id AND h.share_id=s2.share_id)
      )
-       AND NOT EXISTS (
-         SELECT 1 FROM lovetree_tree_visibility v
-         WHERE v.product_id=s.product_id AND v.subject_id=s.subject_id AND v.tree_id=s.tree_id AND v.visibility='private'
-       )
+       AND EXISTS (SELECT 1 FROM lovetree_tree_visibility v WHERE v.product_id=s.product_id AND v.subject_id=s.subject_id AND v.tree_id=s.tree_id AND v.visibility='public')
        AND ($2::text IS NULL OR NOT EXISTS (
          SELECT 1 FROM lovetree_community_blocks b
          WHERE b.product_id=s.product_id AND ((b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id) OR (b.blocker_subject_id=s.subject_id AND b.blocked_subject_id=$2))
@@ -152,7 +143,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
            SELECT 1 FROM lovetree_tree_discover d
            WHERE d.product_id=s.product_id AND d.subject_id=s.subject_id AND d.tree_id=s.tree_id AND d.discover=true
          )
-       ORDER BY s.subject_id,s.tree_id,(s.origin='auto') DESC,s.created_at DESC,s.share_id DESC
+       ORDER BY s.subject_id,s.tree_id,s.created_at DESC,s.share_id DESC
      )
      SELECT s.* FROM picked s
      WHERE ($2::text IS NULL OR s.subject_id<>$2)

@@ -50,13 +50,6 @@ export function createMemoryShareRepo({now=Date.UTC(2026,10,1)}={}) {
     async revoke({productId,subjectId,shareId}){const value=rows.get(key(productId,shareId));if(!value||value.subjectId!==subjectId)return null;if(value.status==='active'){value.status='revoked';value.revokedAt=stamp();}return clone(value);},
     // #538: 저장 성공 뒤 같은 훅으로 순간 수를 갱신한다(주인이 만든 행도 함께).
     async updateMomentCount({productId,subjectId,treeId,momentCount}){let changed=0;for(const value of rows.values())if(value.productId===productId&&value.subjectId===subjectId&&value.treeId===treeId&&value.status==='active'){value.momentCount=momentCount;changed+=1;}return changed;},
-    // #538: 자동 공개 행이 없으면 만들고, 취소돼 있으면 되살리지 않는다.
-    // #1046: 이미 있는 자동 행은 revoked 그대로 둔다.
-    async upsertAutoShare({productId,shareId,subjectId,treeId,entryMomentId,momentCount}){
-      const existing=[...rows.values()].find(v=>v.productId===productId&&v.subjectId===subjectId&&v.treeId===treeId&&v.origin==='auto');
-      if(existing)return clone(existing);
-      return insertShare({productId,shareId,subjectId,treeId,entryMomentId,view:'book',origin:'auto',momentCount});
-    },
     // #538: 문서에서 사라진 트리의 공유 행은 즉시 내린다(자동·주인 모두).
     async revokeSharesNotIn({productId,subjectId,treeIds}){const keep=new Set(treeIds);for(const value of rows.values())if(value.productId===productId&&value.subjectId===subjectId&&value.status==='active'&&!keep.has(value.treeId)){value.status='revoked';value.revokedAt=stamp();}}
   };

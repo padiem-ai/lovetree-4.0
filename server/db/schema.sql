@@ -109,8 +109,8 @@ ALTER TABLE lovetree_shares ADD COLUMN IF NOT EXISTS discoverable_at timestamptz
 CREATE INDEX IF NOT EXISTS lovetree_shares_owner_idx
   ON lovetree_shares (product_id, subject_id, created_at DESC);
 
--- 2026-11-14 공개가 기본 (#538). 공유 행이 그 트리의 공개 핸들이 된다.
--- origin: 'owner'=주인이 만든 링크, 'auto'=저장 성공 뒤 서버가 만든 자동 공개 행.
+-- 2026-11-30 새 트리는 나만 보기(#1813). 링크는 공유 행과 공개 행(lovetree_tree_visibility)이 함께 있을 때만 열린다.
+-- origin: 'owner'=주인이 만든 링크, 'auto'=2026-11-30 이전 자동 공개 행(새로 만들지 않는다. 남은 활성 행은 migrations/tree-private-default-261130.sql 이 주인 행으로 바꾸거나 거둔다).
 -- moment_count: 저장 성공 뒤 같은 훅에서 갱신되는 순간 수(직접 올린 사진만 있는 순간도 센다).
 -- 둘러보기 조건은 moment_count>=3 이고, discoverable 열은 참조하지 않는다(되돌리기에 대비해 보존).
 ALTER TABLE lovetree_shares ADD COLUMN IF NOT EXISTS origin text NOT NULL DEFAULT 'owner';
@@ -126,8 +126,8 @@ $$;
 CREATE UNIQUE INDEX IF NOT EXISTS lovetree_shares_auto_unique_idx
   ON lovetree_shares (product_id, subject_id, tree_id) WHERE origin = 'auto';
 
--- 트리 공개 상태(#538). 행이 없으면 공개다(스파스 운용 — 비공개 행만 쌓인다).
--- 비공개는 Plus 전용이고, 판단은 서버가 한다(화면 잠금만으로 막지 않는다).
+-- 트리 공개 상태(#1813, 2026-11-30). 행이 없으면 나만 보기(비공개)다. 공개로 바꾼 트리만 'public' 행이 쌓인다.
+-- 'private' 행은 더 쓰지 않는다(나만 보기는 행을 지운다). 전환은 본인 트리만, 무료다(#830).
 CREATE TABLE IF NOT EXISTS lovetree_tree_visibility (
   product_id text NOT NULL,
   subject_id text NOT NULL,
