@@ -746,6 +746,10 @@ test('공지 표 — 재실행에 같고, 띠 종료 시각·영수증·감사 �
       'id','product_id','kind','priority','title','body','link_label','link_path','audience','channels',
       'pinned','dismissible','starts_at','ends_at','status','created_by','created_at','updated_at'
     ]);
+    const unique = await pool.query(`SELECT 1 FROM pg_constraint
+       WHERE conrelid = 'lovetree_notices'::regclass AND contype = 'u'
+         AND pg_get_constraintdef(oid) ~ 'UNIQUE \\(product_id, id\\)'`);
+    assert.equal(unique.rows.length, 1, '영수증 외래 키가 참조할 유일 제약이 있다');
     const insert = `INSERT INTO lovetree_notices (id, product_id, kind, priority, title, body, audience, channels, ends_at, created_by)
       VALUES ($1, $2, 'guide', 'important', '공지', '안내 글', 'members', $3::jsonb, $4, $5)`;
     await assert.rejects(

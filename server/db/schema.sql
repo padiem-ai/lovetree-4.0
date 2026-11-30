@@ -672,6 +672,7 @@ CREATE TABLE IF NOT EXISTS lovetree_notices (
   created_by char(64) NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (product_id, id),
   CHECK ((link_label IS NULL) = (link_path IS NULL)),
   CHECK (link_path IS NULL OR (link_path LIKE '/%' AND link_path NOT LIKE '//%')),
   CHECK (NOT (channels ? 'banner') OR ends_at IS NOT NULL),
