@@ -1657,8 +1657,9 @@ body.home-screen .updates-card:not([hidden]){
  }
 }
 @media(max-width:520px){
- body.home-screen .home-links{gap:10px}
- body.home-screen .home-links .feedback-link{padding-inline:3px}
+ /* #1761: ＋ 단추와 겹치지 않게 좁은 화면의 간격·여백을 조금 줄이고, 누름 폭은 44px로 지킨다. */
+ body.home-screen .home-links{gap:8px}
+ body.home-screen .home-links .feedback-link{padding-inline:0;min-width:44px}
 }
 /* 전체 로고를 머리줄 안에 복원하고 양쪽 가장자리 여백을 16px로 맞춘다. */
 @media(max-width:390px){
