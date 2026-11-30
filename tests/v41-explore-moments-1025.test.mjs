@@ -24,6 +24,7 @@ const BRIGHT_THUMB = (route) => route.fulfill({ status: 200, contentType: 'image
 const IDS = ['m001111111a','m002222222b','m003333333c','m004444444d','m005555555e','m006666666f','m007777777g','m008888888h','m009999999i','m010101010j','m011111111k','m012121212l'];
 const items = IDS.map((id, i) => ({
   id: 'moment-' + id, videoId: id, shareId: 'share' + String(i).padStart(20, '0'),
+  owner: { handle: 'gardener-4821' },
   treeTitle: i === 3 ? 'AI 명예회원 트리' : '팬 트리 ' + (i + 1),
   title: '세로 순간 ' + (i + 1), url: 'https://www.youtube.com/shorts/' + id,
   thumbnail: 'https://i.ytimg.com/vi/' + id + '/oardefault.jpg',
@@ -1270,4 +1271,20 @@ test('#1365 explore stage is flat from home and direct routes; late book selecti
       }
     }
   } finally { await browser.close(); }
+});
+
+test('#1811 랜덤 공개 아이디(하이픈)도 순간 카드 주인 줄에 보인다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+ if (skip) assert.fail(skip);
+ const browser = await chromium.launch();
+ const h = await boot(browser, { width: 1440, height: 900, theme: 'night' });
+ try {
+  const owner = h.page.locator('#community-moments-panel .moments-tree-owner').first();
+  await owner.waitFor({ state: 'visible', timeout: 15000 });
+  assert.equal((await owner.innerText()).trim(), '@gardener-4821', '하이픈이 있는 랜덤 아이디도 @아이디로 보인다');
+  assert.equal(await owner.locator('.moments-owner-tree-icon').count(), 1, '트리 아이콘은 그대로다');
+ } finally {
+  await h.ctx.close();
+  await new Promise(ok => h.server.close(ok));
+  await browser.close();
+ }
 });

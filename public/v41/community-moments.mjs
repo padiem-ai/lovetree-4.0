@@ -51,7 +51,7 @@ import {orderTreeMoments} from './community-moments-order.mjs';
 
 export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,api=null,when=null,historyLayers=null,isMember=()=>false,getShareContext=()=>'',onScopeChange=null,onPaint=null,requireLogin=null}){
  const stage=el('div','moments-stage');
- const handleOf=item=>{const value=String(item?.owner?.handle||'').trim().toLowerCase();return /^[a-z0-9][a-z0-9_]{2,19}$/.test(value)?value:'';};
+ const handleOf=item=>{const value=String(item?.owner?.handle||'').trim().toLowerCase();return /^[a-z0-9][a-z0-9_-]{2,19}$/.test(value)?value:'';};
  const ownerTextOf=item=>{const handle=handleOf(item);return handle?`@${handle}`:'이름 없는 정원사';};
  const card=el('div','moments-card');
  const media=el('div','moments-media');
