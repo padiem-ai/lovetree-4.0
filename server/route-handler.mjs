@@ -8,7 +8,8 @@ export function handlerForPath(path) {
  // 공개 읽기는 로그인 없이도 커뮤니티 핸들러로 — tag-moments(#627)와 moments(#1025)와 같은 길.
  if (p.startsWith('/api/community/') || p === '/api/public/tag-moments' || p === '/api/public/moments') return 'community';
  if (p === '/api/feedback' || p === '/api/ops-feedback/ingest' || p.startsWith('/api/admin/feedback') || p.startsWith('/api/admin/journals') || p === '/api/board' || p.startsWith('/api/board/') || p.startsWith('/api/admin/persona/')) return 'feedback';
- if (p.startsWith('/api/admin/customers')) return 'adminCustomers';
- if (p === '/api/youtube/oembed') return 'youtube';
+  if (p.startsWith('/api/admin/customers')) return 'adminCustomers';
+  if (p === '/api/notices' || p.startsWith('/api/notices/') || p.startsWith('/api/admin/notices')) return 'notice';
+  if (p === '/api/youtube/oembed') return 'youtube';
  return 'storage';
 }
