@@ -37,6 +37,19 @@ function serve(root) {
   return listenOnSafePort(server, '127.0.0.1').then(() => server);
 }
 
+async function focusDocuments(page) {
+  return Promise.all(page.frames().map(async frame => {
+    try {
+      return await frame.evaluate(() => ({
+        url: location.href,
+        hasFocus: document.hasFocus(),
+        active: document.activeElement?.id || document.activeElement?.tagName || '',
+        playbackOpen: document.getElementById('playback')?.classList.contains('open') ?? null
+      }));
+    } catch { return { url: frame.url(), unavailable: true }; }
+  }));
+}
+
 // #722: 책의 '링크 순간 추가' 창(#linkModal)은 지웠다 — 닫힌 채 시작하는 창은 다섯이다.
 const CLOSED = '.archive-panel,.detail,.viewer,.branch-modal,.overview';
 
@@ -190,7 +203,12 @@ test('#1712 책의 열린 창에서 Tab·Shift+Tab 이 창 밖으로 나가지 �
       firstOut(await walk('playback', 'Tab'), 'playback', '재생 창', 'Tab');
       firstOut(await walk('playback', 'Shift+Tab'), 'playback', '재생 창', 'Shift+Tab');
       await page.keyboard.press('Escape');
-      await frame.waitForFunction(() => !document.getElementById('playback').classList.contains('open'), null, { timeout: 5000 });
+      try {
+        await frame.waitForFunction(() => !document.getElementById('playback').classList.contains('open'), null, { timeout: 5000 });
+      } catch (error) {
+        console.log('#1712 ESC_TIMEOUT', width, theme, JSON.stringify(await focusDocuments(page)));
+        throw error;
+      }
       await page.waitForTimeout(150);
       const playBack = await focusAt();
       assert.ok(playBack === 'top:playAllBtn' || playBack === 'frame-out:playAllBtn' || playBack.startsWith('frame-out:'), `${width}·${theme}: 재생 창을 닫으면 이어 보기 단추로 초점이 돌아와야 함(지금: ${playBack})`);
