@@ -363,6 +363,15 @@ test('#619 화면: 1980 폭 26순간(가로·세로·옛 x·y) — 검은 테두
       assert.ok(c.nw > 120, `회색 120×90에 머물지 않는다(${JSON.stringify(c)} · ${problems.join(' | ')})`);
     }
     assert.ok(conn.some((c) => c.src.includes('hqdefault.jpg') && Number(c.idx) >= 1), '쇼츠의 회색 그림은 다음 주소(hqdefault)로 내려간다');
+    await frame.evaluate(() => selectMoment('s2', true));
+    const media = frame.locator('#detailPlayer .lt-yt-preview.lt-video-thumb');
+    await media.waitFor({state:'visible'});
+    const edge = await media.evaluate(figure => {
+      const box = figure.getBoundingClientRect();
+      const image = figure.querySelector('img').getBoundingClientRect();
+      return {left:box.left-image.left,right:image.right-box.right};
+    });
+    assert.ok(edge.left <= 1 && edge.right <= 1, `세로 상세 영상의 앞층이 틀을 벗어나지 않는다: ${JSON.stringify(edge)}`);
     assert.equal(problems.length, 0, `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
     await context.close();
   } finally { await browser.close(); server.close(); }
