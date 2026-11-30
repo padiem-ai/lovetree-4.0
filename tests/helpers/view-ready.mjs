@@ -29,7 +29,7 @@ function observe() {
         ? w.LTDEMO.readOnly && q('#shelfRail [data-book-id="'+CSS.escape(w.LTDEMO.treeId)+'"]')
         : q('#shelfRail .book-card') && q('#resumeStrip');
       case 'tree': return q('.ts-card[data-kind="moment"]') && !!w.__LT_TREE_VIEW__?.state.layout &&
-        (!new URL(d.URL).searchParams.has('open') || q('#treeDetail[open]'));
+        (!new URL(d.URL).searchParams.has('open') || q('#treeDetail:not([hidden])'));
       case 'book': return (d.querySelector('#archivePanel.open') ? q('#archiveList .archive-item') : q('.moment[data-moment="'+CSS.escape(w.LTDEMO?.get() || '')+'"]')) &&
         (!w.LTDEMO.visitReadOnly || (w.LTDEMO.readOnly && w.LTDEMO.source === 'share'));
       case 'board': return q('#cardLayer .card[data-id]') &&
