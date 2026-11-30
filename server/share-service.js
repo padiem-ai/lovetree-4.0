@@ -87,8 +87,16 @@ function shelfItem(tree, shareId) {
   };
 }
 
-export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now() }) {
+export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null }) {
   const refreshStages = subjectId => refreshStageIndex(stageIndex, { productId, subjectId });
+  // 2026-11-30: 공개 공유 상세의 주인 표시는 공개 아이디(handle) 하나뿐이다.
+  async function ownerFor(subjectId) {
+    if (!handleRepo || typeof handleRepo.get !== 'function') return null;
+    try {
+      const found = await handleRepo.get({ productId, subjectId });
+      return found?.handle ? { handle: found.handle } : null;
+    } catch { return null; }
+  }
   // #1163(#1068 2단계): 응답 뒤에 시작되는 보임 동기화의 진행 중 Promise — 시험·종료 정리가 기다린다.
   const showTasks = new Set();
   const showBusy = new Map();
@@ -315,7 +323,8 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     async read(shareId, visitor = {}) {
       const row = await publicShareRow(shareId, visitor);
       const { tree, omittedPrivateMedia, aiTester } = await sharedTree(row);
-      const shared = { share: publicShareSummary(row), tree, omittedPrivateMedia };
+      const owner = await ownerFor(row.subjectId);
+      const shared = { share: { ...publicShareSummary(row), ...(owner ? { owner } : {}) }, tree, omittedPrivateMedia };
       // #611 3번: AI 명예회원 기록은 공개 읽기 결과에 'AI 명예회원' 배지 한 비트만 내린다.
       // 사본 화면(내 트리)에서는 붙이지 않는다 — 여기 read()는 남에게 보이는 공개 응답뿐이다.
       if (aiTester) shared.aiTester = true;
@@ -367,6 +376,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
         : {};
       const visits = visitCounts ? await visitCounts.count(shareId, row) : 0;
       const afterResponse = visitCounts?.prepare(row, visitor);
+      const owner = await ownerFor(row.subjectId);
       return { afterResponse, body: {
         visit: {
           shareId: row.shareId,
@@ -376,6 +386,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
           updatedAt: tree.updatedAt,
           aiTester,
           ownerLabel: '',
+          ...(owner ? { owner } : {}),
           prefs: projectPublicVisitPrefs(stored.doc.prefs, shelfShareIds),
           omittedPrivateMedia
         },
