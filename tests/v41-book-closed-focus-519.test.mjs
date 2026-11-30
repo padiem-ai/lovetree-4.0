@@ -202,6 +202,11 @@ test('#1712 책의 열린 창에서 Tab·Shift+Tab 이 창 밖으로 나가지 �
       await page.waitForTimeout(250);
       firstOut(await walk('playback', 'Tab'), 'playback', '재생 창', 'Tab');
       firstOut(await walk('playback', 'Shift+Tab'), 'playback', '재생 창', 'Shift+Tab');
+      if (process.env.LT_FORCE_PLAYER_FOCUS === '1') {
+        await frame.waitForFunction(() => document.getElementById('pbPlayer')?.tagName === 'IFRAME', null, { timeout: 15000 });
+        await frame.locator('#pbPlayer').focus();
+        console.log('#1712 FORCED_PLAYER_FOCUS', width, theme, JSON.stringify(await focusDocuments(page)));
+      }
       await page.keyboard.press('Escape');
       try {
         await frame.waitForFunction(() => !document.getElementById('playback').classList.contains('open'), null, { timeout: 5000 });

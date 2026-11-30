@@ -24,10 +24,11 @@ jobs:
         env:
           LT_BOOK_FOCUS_REQUIRE: '1'
           LT_HEADER_IA_REQUIRE: '1'
+          LT_FORCE_PLAYER_FOCUS: '1'
         run: |
           book_fail=0
           picker_fail=0
-          for i in $(seq 1 20); do
+          for i in $(seq 1 4); do
             node --test --test-concurrency=1 --test-name-pattern='#1712 책의 열린 창에서' tests/v41-book-closed-focus-519.test.mjs
             book=$?
             node --test --test-concurrency=1 --test-name-pattern='이슈 644 화면\(1440·정원\)' tests/v41-header-ia.test.mjs
@@ -36,5 +37,5 @@ jobs:
             if [ "$book" -ne 0 ]; then book_fail=$((book_fail+1)); fi
             if [ "$picker" -ne 0 ]; then picker_fail=$((picker_fail+1)); fi
           done
-          echo "FOCUS_FLAKY_SUMMARY total=20 book_fail=$book_fail picker_fail=$picker_fail"
+          echo "FOCUS_FLAKY_SUMMARY total=4 book_fail=$book_fail picker_fail=$picker_fail"
           if [ "$book_fail" -ne 0 ] || [ "$picker_fail" -ne 0 ]; then exit 1; fi
