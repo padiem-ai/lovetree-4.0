@@ -156,20 +156,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
      )
      SELECT s.* FROM picked s
      WHERE ($2::text IS NULL OR s.subject_id<>$2)
-       AND NOT EXISTS (
-         SELECT 1 FROM lovetree_community_hidden_shares h
-         WHERE h.product_id=s.product_id AND h.share_id=s.share_id
-       )
-       AND NOT EXISTS (
-         SELECT 1 FROM lovetree_tree_visibility v
-         WHERE v.product_id=s.product_id AND v.subject_id=s.subject_id AND v.tree_id=s.tree_id AND v.visibility='private'
-       )
-       AND ($2::text IS NULL OR NOT EXISTS (
-         SELECT 1 FROM lovetree_community_blocks b
-         WHERE b.product_id=s.product_id
-           AND ((b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id)
-             OR (b.blocker_subject_id=s.subject_id AND b.blocked_subject_id=$2))
-       ))
+       AND ${visibleSocialShareSql('$2')}
        AND ($4::text IS NULL OR EXISTS (
          SELECT 1 FROM lovetree_shares t
          WHERE t.product_id=s.product_id AND t.share_id=$4 AND t.subject_id=s.subject_id AND t.tree_id=s.tree_id
