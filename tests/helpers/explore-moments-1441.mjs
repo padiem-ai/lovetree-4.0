@@ -115,9 +115,12 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
     }else aligned(treeRect,momentTabs,key+' tabs');
     const trigger=page.locator('.moments-scope-trigger');
     assert.equal(await trigger.isVisible(),true,key+' 범위 메뉴');
-    const scopeRect=await rect(trigger),closeRect=await rect(page.locator('.moments-toolbar .moments-close-button'));
-    assert.ok(closeRect.x>=scopeRect.x+scopeRect.width,key+' 닫기 단추는 범위 오른쪽');
-    assert.ok(Math.abs(closeRect.y-scopeRect.y)<=1,key+' 범위와 닫기 같은 줄');
+    // #1767: 순간 화면 오른쪽 위 ×는 트리로 가는 길이 '트리' 단추·뒤로 가기와 겹쳐 없앴다.
+    // × 자리를 보던 시험은 '트리' 단추 기준으로 바꾼다.
+    assert.equal(await page.locator('.moments-toolbar .moments-close-button').count(),0,key+' 순간 화면 × 없음');
+    assert.equal(await page.locator('.moments-rail-button[aria-label="트리"]').count(),1,key+' 트리 단추 있음');
+    const treeButtonRect=await rect(page.locator('.moments-rail-button[aria-label="트리"]'));
+    assert.ok(treeButtonRect.width>=44&&treeButtonRect.height>=44,key+' 트리 단추 누름 영역 44px 이상: '+JSON.stringify(treeButtonRect));
     assert.equal(await page.locator('.moments-scope-chip:visible').count(),0,key+' 범위 칩 별도 줄 없음');
     const rail=page.locator('.moments-rail');
     const names=await rail.locator('button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')));
@@ -127,6 +130,20 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
     await trigger.click();await page.locator('.moments-scope-chip[data-scope="tree"]').click();
     await page.waitForFunction(()=>document.querySelectorAll('.moments-tree-picker-option').length===1,null,{timeout:10000});
     assert.equal(await page.locator('.moments-tree-picker-option').count(),1,key+' 비공개 목록 제외');
+    // #1770: 목록 한 줄에 트리 이름 + 순간 수가 같이 보이고, 비공개 정보(이메일)는 없다.
+    const row=page.locator('.moments-tree-picker-option').first();
+    const rowText=await row.innerText();
+    assert.match(rowText,/바람/,key+' 목록에 트리 이름');
+    assert.match(rowText,/순간 3/,key+' 목록에 순간 수: '+rowText);
+    assert.doesNotMatch(rowText,/\S+@\S+/,key+' 목록에 이메일 없음: '+rowText);
+    // Esc로 닫히고 초점이 범위 단추로 돌아온다.
+    await page.locator('.moments-tree-picker-search').focus();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.moments-tree-picker').isVisible(),false,key+' Esc로 목록 닫힘');
+    assert.equal(await page.evaluate(()=>document.activeElement?.classList?.contains('moments-scope-trigger')),true,key+' Esc 뒤 초점 복귀');
+    // 다시 열어 트리를 고른다.
+    await trigger.click();await page.locator('.moments-scope-chip[data-scope="tree"]').click();
+    await page.waitForFunction(()=>document.querySelectorAll('.moments-tree-picker-option').length===1,null,{timeout:10000});
     await page.locator('.moments-tree-picker-option').click();
     await page.waitForFunction(()=>document.querySelector('.moments-scope-summary')?.textContent?.includes('1/3'),null,{timeout:10000});
     assert.match(page.url(),/scope=tree&share=public-tree-1441/,key+' 트리 주소');

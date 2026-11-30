@@ -378,7 +378,6 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row{height:48px}
  #community-moments-panel .moments-stage{height:calc(100dvh - 48px - env(safe-area-inset-bottom))}
  #community-moments-panel .moments-stage.moments-info-open .moments-context{margin:0;max-height:none}
- #community-panel .moments-toolbar .moments-close-button{width:38px;min-width:38px;padding:0;font-size:21px}
 }
 
 @media(max-width:780px){
@@ -471,6 +470,11 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .moments-tree-picker-options{display:grid;gap:5px}
 #community-panel .moments-tree-picker-option,
 #community-panel .moments-owner-only{min-height:44px;padding:8px 12px;text-align:left;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-card);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink)}
+#community-panel .moments-tree-picker-option{display:flex;align-items:center;gap:10px}
+#community-panel .moments-tree-pick-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
+#community-panel .moments-tree-pick-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#community-panel .moments-tree-pick-meta{font-size:12px;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#community-panel .moments-tree-thumb{flex:none;width:44px;height:44px;border-radius:8px;object-fit:cover;background:var(--lt-role-input-bg)}
 #community-panel .moments-tree-owner{border:0;background:none;color:inherit;font:inherit;cursor:pointer}
 #community-panel .moments-owner-menu{position:relative;z-index:6;display:block;max-width:100%;padding:4px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg)}
 #community-moments-panel .moments-stage{grid-template-columns:minmax(180px,250px) minmax(260px,420px) 72px;max-width:1150px}
@@ -479,14 +483,12 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-moments-panel .moments-rail-button.is-sound{order:-1}
 #community-moments-panel .moments-stage.moments-info-open .moments-rail{display:flex}
 #community-panel .moments-toolbar .moments-info-button{display:none}
-#community-panel .moments-toolbar .moments-close-button{min-width:44px;width:44px}
 #community-moments-panel .moments-stage{height:min(calc(100dvh - 184px),740px)}
 @media(max-width:780px){
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row{padding:0 6px;margin-bottom:0}
  #community-panel .community-top-row .community-tabs button{min-width:49px;padding:0 9px}
- #community-panel .moments-scope-trigger{max-width:132px;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
+ #community-panel .moments-scope-trigger{max-width:160px;overflow:hidden;text-overflow:ellipsis;padding:0 8px}
  #community-panel .moments-scope-summary{max-width:86px;font-size:11px}
- #community-panel .moments-toolbar .moments-close-button{width:44px}
  #community-moments-panel .moments-stage{height:calc(100dvh - 48px - env(safe-area-inset-top) - env(safe-area-inset-bottom));grid-template-columns:minmax(0,1fr) 70px}
  #community-moments-panel .moments-rail,
  #community-moments-panel .moments-stage.moments-info-open .moments-rail{
