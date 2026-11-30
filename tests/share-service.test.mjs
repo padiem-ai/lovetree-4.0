@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createTree,editTree,addMoment,validateState as validateServerState,normalizePrefs} from '../src/domain.js';
+import {createTree,editTree,addMoment,createPath,validateState as validateServerState,normalizePrefs} from '../src/domain.js';
 import {validateState as validateBrowserState} from '../public/v41/domain.mjs';
 import {createWorkspaceService} from '../server/workspace-service.js';
 import {createMemoryWorkspaceRepo} from '../server/testing/memory-workspace-repo.js';
@@ -11,7 +11,7 @@ import {createShareHandler,createShareService,projectSharedTree,projectSharedTre
 import {createRateLimiter} from '../server/rate-limit.js';
 import {createProxy} from '../functions/_lib/proxy.js';
 import {createTreePreview} from '../functions/_lib/tree-preview.mjs';
-import {PUBLIC_TREE_FIELDS,PUBLIC_MOMENT_FIELDS,PUBLIC_MEDIA_FIELDS,PUBLIC_VISIT_PREFS,projectPublicVisitPrefs} from '../server/public-projection.js';
+import {PUBLIC_TREE_FIELDS,PUBLIC_PATH_FIELDS,PUBLIC_MOMENT_FIELDS,PUBLIC_MEDIA_FIELDS,PUBLIC_VISIT_PREFS,projectPublicVisitPrefs} from '../server/public-projection.js';
 import {createMemberSession} from '../public/v41/member-session.mjs';
 import {safePublicThumbnail} from '../public/v41/public-thumbnail.mjs';
 import {ApiError} from '../server/errors.js';
@@ -55,7 +55,7 @@ test('preview is non-mutating and explicit create exposes one projected tree onl
  assert.equal(publicRead.status,200);assert.equal(publicRead.headers['cache-control'],'no-store, max-age=0');
  assert.equal(publicRead.body.tree.id,made.body.share.id,'공개 트리 손잡이는 내부 트리 id가 아니라 공유 id다');
  assert.deepEqual(Object.keys(publicRead.body.share).sort(),['entryMomentId','id','view']);
- assert.deepEqual(Object.keys(publicRead.body.tree).sort(),PUBLIC_TREE_FIELDS.filter(key=>key!=='coverMode').sort());
+ assert.deepEqual(Object.keys(publicRead.body.tree).sort(),PUBLIC_TREE_FIELDS.filter(key=>!['coverMode','paths'].includes(key)).sort());
  assert.equal(JSON.stringify(publicRead.body).includes(first.id),false,'주인 내부 트리 id는 응답에 없다');
  assert.equal('treeId' in publicRead.body.share,false,'공유 요약에 내부 treeId가 없다');
  assert.equal(publicRead.body.tree.moments[0].url,'');
@@ -140,7 +140,7 @@ test('공개 투영은 허용 목록 밖 필드를 버리고 내부 트리 id를
  moment.mediaMetadata={title:'영상 제목',channel:'영상 채널',source:'private.example',thumbnail:'https://front.test/api/media/private-thumb.jpg',vertical:true,width:1080,height:1920,futureMediaField:'future-media-value'};
  const projected=projectSharedTreeFromScan({state:{trees:[source]}},source.id,'public-share-id');
  assert.equal(projected.tree.id,'public-share-id');
- assert.deepEqual(Object.keys(projected.tree).sort(),PUBLIC_TREE_FIELDS.filter(key=>key!=='coverMode').sort());
+ assert.deepEqual(Object.keys(projected.tree).sort(),PUBLIC_TREE_FIELDS.filter(key=>!['coverMode','paths'].includes(key)).sort());
  assert.deepEqual(Object.keys(projected.tree.moments[0]).sort(),['createdAt','date','emotion','id','keywords','links','mediaMetadata','note','parentId','relation','title','url']);
  assert.deepEqual(Object.keys(projected.tree.moments[0].mediaMetadata).sort(),['channel','height','title','vertical','width']);
  assert.deepEqual(projected.tree.moments[0].links,[]);
@@ -800,4 +800,40 @@ test('담기는 로그인·내 트리·단일 순간·계정별 요청 한도를
  assert.equal((await f.save()).status,200);
  const limited=await f.save();assert.equal(limited.status,429);assert.equal(limited.headers['retry-after'],'10');
  assert.equal((await f.workspace.read(principal('alice'))).revision,2);
+});
+
+
+test('#1428: 작업공간 길 검증과 공개 투영은 나만 보기·길 동의·순간 참조를 지킨다', async () => {
+ const source=createPath(first,{title:'공유 길',reflection:'공개할 감상',momentIds:[first.moments[0].id],public:true},CLOCK,()=> 'path-public');
+ const withPrivate=createPath(source,{title:'비밀 길',reflection:'공개하지 않는 감상',momentIds:[first.moments[0].id]},CLOCK,()=> 'path-private');
+ let visibility='public';
+ const visibilityRepo={get:async()=>({visibility})};
+ const {workspace,workspaceRepo,shareRepo,handle}=await setup({version:1,trees:[withPrivate,second]},null,{visibilityRepo});
+ const stored=await workspaceRepo.load({productId:PRODUCT,subjectId:'alice'});
+ assert.equal(stored.doc.trees[0].paths.length,2, 'JSONB 작업공간 안의 두 길 저장');
+ const invalid=structuredClone({version:1,trees:[withPrivate,second]});
+ invalid.trees[0].paths[0].momentIds.push(second.moments[0].id);
+ await assert.rejects(()=>workspace.write(principal('alice'),{state:invalid,expectedRevision:1,clientKey:'invalid-path'}),error=>error instanceof ApiError&&error.status===400&&error.code==='invalid_document');
+ const publicId='p'.repeat(24);
+ await shareRepo.create({productId:PRODUCT,subjectId:'alice',shareId:publicId,treeId:withPrivate.id,entryMomentId:first.moments[0].id,view:'book',momentCount:withPrivate.moments.length});
+ const visible=await request(handle,'GET','/api/public/shares/'+publicId);
+ assert.equal(visible.status,200);
+ assert.equal(visible.body.tree.paths.length,1,'비공개 길 제외');
+ const path=visible.body.tree.paths[0];
+ assert.deepEqual(Object.keys(path).sort(),PUBLIC_PATH_FIELDS.slice().sort(),'공개 길은 허용 필드만');
+ assert.equal(path.title,'공유 길');
+ assert.equal(path.reflection,'공개할 감상');
+ assert.deepEqual(path.momentIds,[first.moments[0].id]);
+ assert.equal(visible.body.tree.moments[0].url,'','비공개 업로드 주소는 유지하지 않음');
+ assert.equal(JSON.stringify(visible.body).includes('비밀 길'),false);
+ assert.equal(JSON.stringify(visible.body).includes('공개하지 않는 감상'),false);
+ const tampered=structuredClone(withPrivate);
+ tampered.paths[0].momentIds.push(second.moments[0].id);
+ assert.deepEqual(projectSharedTreeFromScan({state:{trees:[tampered]}},tampered.id,publicId).tree.paths[0].momentIds,[first.moments[0].id],'공개 응답에 없는 순간 ID 제거');
+ visibility='private';
+ for(const kind of ['shares','visits']){
+   const denied=await request(handle,'GET','/api/public/'+kind+'/'+publicId);
+   assert.equal(denied.status,403,'나만 보기 트리의 길은 공개 주소에서 차단');
+   assert.equal(JSON.stringify(denied.body).includes('공유 길'),false);
+ }
 });
