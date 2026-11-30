@@ -965,11 +965,12 @@ test('#1762 썸네일 없는 순간 칸은 종류 아이콘과 제목, 읽기 �
 const panelVideo = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 const panelLink = 'https://example.com/moment';
 
-async function openTreePanelFixture(context, base, path, theme) {
+async function openTreePanelFixture(context, base, path, theme, note) {
   const workspace = treeWorkspace();
   const tree = workspace.state.trees[0];
   Object.assign(tree.moments[0], { type: 'video', url: panelVideo, startSeconds: 12, endSeconds: 24 });
   Object.assign(tree.moments[1], { type: 'link', url: panelLink });
+  if (note) tree.moments[0].note = note;
   await context.addInitScript(theme => {
     localStorage.setItem('lt41.tips.firstTree', '1');
     localStorage.setItem('lt41.theme', theme);
@@ -1117,6 +1118,78 @@ test('#1763 트리와 순간이 한 화면에 있고 선택·재생·닫기가 �
           await second.click();
           await bookButton.click();
           await page.waitForFunction(() => location.hash.includes('/book') && window.LT41?.momentId === 'm2');
+        } finally {
+          await context.close();
+        }
+      });
+    }
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('#1763 짧은 순간 판은 머리를 고정한 채 마지막 기록까지 스크롤된다', {
+  skip: REQUIRE ? false : skip || 'LT_TREE_777_REQUIRE=1 일 때 실행', timeout: 120_000
+}, async t => {
+  if (skip) assert.fail(skip);
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const note = '기억하고 싶은 장면\n처음 들은 목소리\n함께 따라 부른 후렴\n마지막 인사까지';
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height] of [[844, 390], [740, 360]]) {
+      for (const path of ['own', 'visit']) for (const theme of ['night', 'garden']) await t.test(`${path} ${width}×${height} ${theme}`, async () => {
+        const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        try {
+          const { page, frame } = await openTreePanelFixture(context, base, path, theme, note);
+          await frame.locator('#cards [data-id="m1"]').click();
+          const body = frame.locator('#treeDetailScroll');
+          const header = frame.locator('.ts-detail-header');
+          const close = frame.getByRole('button', { name: '순간 닫기' });
+          const record = frame.locator('#treeDetailNote');
+          const before = await body.boundingBox();
+          const headerBox = await header.boundingBox();
+          const closeBox = await close.boundingBox();
+          const recordBox = await record.boundingBox();
+          assert.ok(recordBox.y + recordBox.height > before.y + before.height,
+            '시험 자료의 끝부분은 처음에 스크롤 아래에 있다');
+
+          await page.mouse.move(before.x + before.width - 28, before.y + 30);
+          await page.mouse.wheel(0, 600);
+          await frame.waitForFunction(() => {
+            const body = document.getElementById('treeDetailScroll');
+            return body.scrollTop > 0 && body.scrollHeight - body.clientHeight - body.scrollTop <= 1;
+          });
+          assert.deepEqual(await header.boundingBox(), headerBox, '휠로 내려도 머리가 움직이지 않는다');
+          assert.deepEqual(await close.boundingBox(), closeBox, '닫기 단추가 머리에 계속 보인다');
+
+          await close.focus();
+          await page.keyboard.press('Tab');
+          assert.equal(await body.evaluate(node => node === document.activeElement), true, '닫기 다음에 본문 스크롤에 초점을 둘 수 있다');
+          await page.keyboard.press('Home');
+          await frame.waitForFunction(() => document.getElementById('treeDetailScroll').scrollTop === 0);
+          await page.keyboard.press('End');
+          await frame.waitForFunction(() => {
+            const body = document.getElementById('treeDetailScroll');
+            const record = document.getElementById('treeDetailNote');
+            const box = body.getBoundingClientRect();
+            const last = record.getBoundingClientRect();
+            return body.scrollTop > 0 && last.top >= box.top - 1 && last.bottom <= box.bottom + 1;
+          });
+          assert.match(await record.textContent(), /2026.*설렘[\s\S]*마지막 인사까지/);
+          assert.deepEqual(await header.boundingBox(), headerBox, '키보드로 끝까지 내려도 머리가 움직이지 않는다');
+          const add = page.locator('#mobile-add');
+          if (await add.isVisible()) {
+            const end = await record.boundingBox();
+            const fab = await add.boundingBox();
+            assert.ok(end.x + end.width <= fab.x || end.y + end.height <= fab.y || end.y >= fab.y + fab.height,
+              '끝까지 내려도 순간 추가 단추에 기록이 가려지지 않는다');
+          }
+          await page.keyboard.press('Escape');
+          assert.equal(await close.isVisible(), false, '본문에 초점이 있어도 이스케이프로 닫힌다');
         } finally {
           await context.close();
         }
