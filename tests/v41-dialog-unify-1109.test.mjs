@@ -299,16 +299,16 @@ test('#1109 다른 화면으로 가면 기존처럼 프레임이 바뀐다', { s
   assert.deepEqual(errors, [], '페이지 오류 없음');
  });
 });
-test('#1109 저장본 뒤 서버 기록이 도착해도 네 화면은 같은 문서에서 갱신한다', { skip: skip || undefined, timeout: 120000 }, async (t) => {
+test('#1109 저장본 뒤 서버 기록이 도착해도 다섯 화면은 같은 문서에서 갱신한다', { skip: skip || undefined, timeout: 120000 }, async (t) => {
  if (skip) { t.skip(skip); return; }
- for (const view of ['home','book','board','shelf']) {
+ for (const view of ['home','book','board','shelf','tree']) {
   t.diagnostic(view);
   const tree = sampleTree();
   await withShell(tree, { width: 1440, height: 900, theme: 'night', deferred: true, hash: '#my/'+view+'?tree='+tree.id }, async ({ page, errors, initial, release }) => {
-   const files={home:'home.html',book:'track59-sketchbook.html',board:'track58-pinboard.html',shelf:'track32-bookshelf.html'};
+   const files={home:'home.html',book:'track59-sketchbook.html',board:'track58-pinboard.html',shelf:'track32-bookshelf.html',tree:'track61-tree.html'};
    await page.waitForFunction(file => {
     const f=document.getElementById('view');
-    try{return !f.hidden&&f.contentWindow.location.pathname.endsWith(file)&&!!(f.contentDocument.getElementById('orbit')?.shadowRoot?.querySelector('.recent-card')||f.contentWindow.__TRACK59__||f.contentWindow.__LT58V11||f.contentDocument.querySelector('.book-card'));}catch{return false;}
+    try{return !f.hidden&&f.contentWindow.location.pathname.endsWith(file)&&!!(f.contentDocument.getElementById('orbit')?.shadowRoot?.querySelector('.recent-card')||f.contentWindow.__TRACK59__||f.contentWindow.__LT58V11||f.contentDocument.querySelector('.book-card')||(f.contentWindow.__LT_TREE_VIEW__&&f.contentDocument.querySelector('#cards [data-kind="moment"]')));}catch{return false;}
    }, files[view], {timeout:20000});
    const active=await page.locator('#view').elementHandle();
    const frame=await active.contentFrame();
@@ -333,6 +333,7 @@ test('#1109 저장본 뒤 서버 기록이 도착해도 네 화면은 같은 문
     if(view==='home')return document.getElementById('orbit').shadowRoot.querySelector('.recent-card .recent-title-text')?.textContent==='서버에서 도착한 순간';
     if(view==='book')return window.__TRACK59__?.getState().pageIds.includes(id);
     if(view==='board')return !!document.querySelector('.card[data-id="'+id+'"]');
+    if(view==='tree')return !!window.LTDEMO?.moments?.some(m=>m.id===id);
     return [...document.querySelectorAll('.book-card-meta')].some(el=>el.textContent.includes('13개 순간'));
    },{view,id:added},{timeout:20000});
    assert.equal(await active.getAttribute('id'),'view',view+': 보이는 프레임이 그대로다');
