@@ -36,6 +36,58 @@ async function applyAllMigrations(pool) {
   }
 }
 
+// 2026-11-30 공개 아이디(핸들) 표 — 이전 파일이 표를 만들고, 되돌리기·재적용이 같은 모양으로 돌아온다.
+test('핸들 표: 마이그레이션 재실행에 같고, 같은 핸들은 겹치지 않으며, 되돌리기 뒤 다시 적용된다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 1 });
+  const productId = 'lt-handle-' + randomUUID().replaceAll('-', '').slice(0, 12);
+  try {
+    const migration = await readFile(new URL('../server/db/migrations/account-handles-261130.sql', import.meta.url), 'utf8');
+    const rollback = await readFile(new URL('../server/db/rollbacks/account-handles-261130-rollback.sql', import.meta.url), 'utf8');
+    await pool.query(migration);
+    await pool.query(migration);
+    const columns = await pool.query(
+      `SELECT column_name, data_type, is_nullable FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = 'lovetree_account_handles' ORDER BY ordinal_position`
+    );
+    assert.deepEqual(columns.rows.map(value => value.column_name), ['product_id', 'subject_id', 'handle', 'source', 'created_at', 'changed_at']);
+    const index = await pool.query(`SELECT indexdef FROM pg_indexes WHERE tablename = 'lovetree_account_handles' AND indexname = 'lovetree_account_handles_handle_key'`);
+    assert.match(String(index.rows[0]?.indexdef), /lower\(handle\)/, '대소문자 무시 unique 색인이 있어야 한다');
+
+    await pool.query(
+      `INSERT INTO lovetree_account_handles (product_id, subject_id, handle, source)
+       VALUES ($1, 'owner-a', 'gardener_4821', 'random')`,
+      [productId]
+    );
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO lovetree_account_handles (product_id, subject_id, handle, source)
+         VALUES ($1, 'owner-b', 'gardener_4821', 'chosen')`,
+        [productId]
+      ),
+      /unique|duplicate/i,
+      '같은 핸들은 다른 계정도 쓸 수 없다'
+    );
+    await assert.rejects(
+      pool.query(
+        `INSERT INTO lovetree_account_handles (product_id, subject_id, handle, source)
+         VALUES ($1, 'owner-c', 'Bad-Handle', 'chosen')`,
+        [productId]
+      ),
+      /check|violates/i,
+      '모양을 벗어난 핸들은 저장되지 않는다'
+    );
+
+    await pool.query(rollback);
+    assert.equal((await pool.query(`SELECT to_regclass('public.lovetree_account_handles') AS t`)).rows[0].t, null);
+    await pool.query(migration);
+    assert.ok((await pool.query(`SELECT to_regclass('public.lovetree_account_handles') AS t`)).rows[0].t, '다시 적용하면 표가 돌아온다');
+  } finally {
+    await pool.query('DELETE FROM lovetree_account_handles WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});
+
 test('#1211: 기존 답글 표에 수신 마이그레이션만 두 번 적용할 수 있다',{skip},async()=>{
   assertIsolatedTestDatabase(DATABASE_URL);
   const pool=await createPool(DATABASE_URL,{max:1});

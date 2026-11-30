@@ -32,6 +32,8 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_share_show_pending', where: 'subject_id = $2' },
   { table: 'lovetree_request_claims', where: 'subject_id = $2' },
   { table: 'lovetree_account_emails', where: 'subject_id = $2' },
+  // 2026-11-30 공개 아이디(핸들)도 계정 기록이므로 탈퇴 때 함께 지운다.
+  { table: 'lovetree_account_handles', where: 'subject_id = $2' },
   { table: 'lovetree_workspaces', where: 'subject_id = $2' },
   { table: 'lovetree_feedback', where: 'subject_id = $2' },
   { table: 'lovetree_ai_personas', where: 'subject_id = $2' },

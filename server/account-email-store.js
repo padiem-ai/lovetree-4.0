@@ -1,5 +1,5 @@
 /** 내부 전용: 검증된 access 토큰이 인증한 계정의 이메일을 모아 둔다. */
-export function createAccountEmailStore({ repo, productId, verify, now = () => new Date() }) {
+export function createAccountEmailStore({ repo, productId, verify, now = () => new Date(), onAccountSeen = null }) {
   if (!repo || typeof repo.upsertEmail !== 'function' || typeof repo.emailFor !== 'function') throw new Error('account repo가 필요합니다');
   if (typeof verify !== 'function') throw new Error('토큰 검증기가 필요합니다');
 
@@ -64,6 +64,12 @@ export function createAccountEmailStore({ repo, productId, verify, now = () => n
       await repo.upsertEmail({ productId, subjectId: canonical, email, at: now().toISOString() });
     } catch {
       return { status: 503, body: { error: { code: 'account_email_unavailable', message: '이메일을 저장하지 못했어요. 다시 로그인하면 채워집니다.' } } };
+    }
+    // 2026-11-30: 첫 로그인(이메일 기록) 때 공개 아이디가 없으면 랜덤으로 만든다.
+    // 핸들 준비 실패가 로그인을 막지 않는다 — 다음 로그인에서 다시 시도하고, 공개 화면은 '이름 없는 정원사'로 읽는다.
+    if (typeof onAccountSeen === 'function') {
+      try { await onAccountSeen({ productId, subjectId: canonical }); }
+      catch { console.warn('[lovetree-account-email]', JSON.stringify({ result: 'handle_ensure_failed' })); }
     }
     return { status: 200, body: { ok: true } };
   };

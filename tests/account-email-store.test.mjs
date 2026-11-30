@@ -67,6 +67,26 @@ test('bearer problems yield 401, key lookup trouble yields 503', async () => {
   assert.equal((await empty.post({ email: 'a@b.test' }, 'Bearer   ')).status, 401);
 });
 
+test('로그인이 성공하면 핸들 준비를 한 번 부르고, 준비가 실패해도 로그인은 성공한다', async () => {
+  const seen = [];
+  const handler = createAccountEmailStore({
+    repo: createMemoryAccountRepo(), productId: PRODUCT,
+    verify: async () => ({ accountId: 'sub_a' }),
+    onAccountSeen: async ({ productId, subjectId }) => { seen.push({ productId, subjectId }); }
+  });
+  const post = body => handler({ method: 'POST', path: PATH, headers: { authorization: 'Bearer tok' }, body: JSON.stringify(body) });
+  assert.equal((await post({ email: 'a@b.test' })).status, 200);
+  assert.deepEqual(seen, [{ productId: PRODUCT, subjectId: 'sub_a' }]);
+
+  const failing = createAccountEmailStore({
+    repo: createMemoryAccountRepo(), productId: PRODUCT,
+    verify: async () => ({ accountId: 'sub_a' }),
+    onAccountSeen: async () => { throw new Error('db_down'); }
+  });
+  const response = await failing({ method: 'POST', path: PATH, headers: { authorization: 'Bearer tok' }, body: JSON.stringify({ email: 'a@b.test' }) });
+  assert.equal(response.status, 200, '핸들 준비 실패가 로그인을 막지 않는다');
+});
+
 test('body and route problems are answered before anything is written', async () => {
   const rows = [];
   const { handler, post } = build({ repo: { upsertEmail: async (row) => rows.push(row), emailFor: async () => null } });
