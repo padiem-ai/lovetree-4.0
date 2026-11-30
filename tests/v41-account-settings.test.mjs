@@ -376,3 +376,55 @@ test('#1636 설정 선택 줄·스위치·메뉴·중복 제목 (1440·390 × �
     }
   }finally{await browser.close();}
 });
+
+test('공개 아이디 칸: 지금 값·변경·409 대체·429 다음 시각과 #settings/handle 바로 열기', { skip: skip952 || undefined }, async () => {
+ const browser = await chromium952.launch();
+ const { server, ctx, page, base } = await boot952(browser, { width: 390 });
+ let mode = 'ok', currentHandle = 'wind_garden';
+ try {
+  await ctx.route('**/api/account/handle', async route => {
+   const request = route.request();
+   if (request.method() === 'GET') return route.fulfill({ json: { handle: currentHandle, source: 'random', changedAt: null } });
+   const value = request.postDataJSON()?.handle || '';
+   if (mode === 'taken') return route.fulfill({ status: 409, json: { error: { code: 'handle_taken', message: '이미 누군가 쓰는 공개 아이디예요.', suggestions: ['dup_a_101', 'dup_a_202', 'dup_a_303'] } } });
+   if (mode === 'cooldown') return route.fulfill({ status: 429, json: { error: { code: 'handle_change_too_soon', message: '공개 아이디는 30일에 한 번 바꿀 수 있어요.', nextChangeAt: '2026-12-30T09:00:00.000Z' } } });
+   currentHandle = value;
+   return route.fulfill({ json: { handle: value, source: 'chosen', changedAt: '2026-11-30T09:00:00.000Z' } });
+  });
+  await page.goto(`${base}/v41/?account=1#settings/handle`, { waitUntil: 'load' });
+  await page.waitForFunction(() => document.getElementById('account-settings')?.open, null, { timeout: 15000 });
+  await page.waitForFunction(() => document.getElementById('settings-handle-current')?.textContent?.includes('@'), null, { timeout: 10000 });
+  assert.equal(await page.locator('#settings-handle-current').textContent(), '@wind_garden');
+  assert.equal(await page.locator('#settings-tab-profile').getAttribute('aria-selected'), 'true');
+  const rule = await page.locator('#settings-handle-rule').textContent();
+  assert.match(rule, /3~20자/);
+  assert.match(rule, /30일/);
+  assert.doesNotMatch(await page.locator('#account-settings').innerText(), /\S+@\S+\.\S+/, '아이디 칸에 이메일 꼴이 없다');
+  const save = page.locator('#handle-form button[type="submit"]');
+  assert.ok((await save.boundingBox()).height >= 44);
+
+  await page.fill('#settings-handle-input', 'new_garden_1');
+  await save.click();
+  await page.waitForFunction(() => document.getElementById('settings-handle-current')?.textContent === '@new_garden_1', null, { timeout: 10000 });
+
+  mode = 'taken';
+  await page.fill('#settings-handle-input', 'dup_name_1');
+  await save.click();
+  await page.waitForSelector('#settings-handle-suggestions:not([hidden]) button', { timeout: 10000 });
+  assert.equal(await page.locator('#settings-handle-suggestions button').count(), 3);
+  assert.match(await page.locator('#settings-handle-error').textContent(), /이미 누군가/);
+  await page.locator('#settings-handle-suggestions button').first().click();
+  assert.equal(await page.locator('#settings-handle-input').inputValue(), 'dup_a_101');
+
+  mode = 'cooldown';
+  await page.fill('#settings-handle-input', 'later_garden_1');
+  await save.click();
+  await page.waitForSelector('#settings-handle-next:not([hidden])', { timeout: 10000 });
+  assert.match(await page.locator('#settings-handle-next').textContent(), /2026/);
+  assert.equal(await page.locator('#settings-handle-suggestions').isVisible(), false);
+ } finally {
+  await ctx.close();
+  await browser.close();
+  await new Promise(ok => server.close(ok));
+ }
+});

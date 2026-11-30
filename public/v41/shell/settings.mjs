@@ -214,13 +214,13 @@ function focusSettingsSection(section=''){
  const box=$('account-settings');if(!box?.open)return;
  // #453 C1: 기본은 첫 탭(화면)에서 연다. 입구가 구역을 지정했을 때만 그 탭으로 옮긴다.
  if(!section){paintSettingsTab('settings-tab-screen');return;}
- const tabFor={screen:'settings-tab-screen',profile:'settings-tab-profile',records:'settings-tab-records',data:'settings-tab-account',account:'settings-tab-account'};
+ const tabFor={screen:'settings-tab-screen',profile:'settings-tab-profile',handle:'settings-tab-profile',records:'settings-tab-records',data:'settings-tab-account',account:'settings-tab-account'};
  const tabId=tabFor[section];if(!tabId)return;
  paintSettingsTab(tabId);
  const foldFor={data:'account-settings-more',records:'account-settings-records-more',write:'account-settings-records-more',share:'account-settings-records-more',look:'account-settings-screen-more'};
  const fold=$(foldFor[section]||'');if(fold)fold.open=true;
  // #1636: 중복 제목 대신 탭으로 이름 붙인 본문 자체에 초점을 옮긴다.
- queueMicrotask(()=>{const target=$( {data:'settings-data-title',profile:'account-settings-profile',screen:'account-settings-screen',records:'account-settings-records',account:'account-settings-account'}[section]||'');if(target){target.scrollIntoView({block:'start'});target.focus({preventScroll:true});}});
+ queueMicrotask(()=>{const target=$( {data:'settings-data-title',profile:'account-settings-profile',handle:'account-settings-handle',screen:'account-settings-screen',records:'account-settings-records',account:'account-settings-account'}[section]||'');if(target){target.scrollIntoView({block:'start'});target.focus({preventScroll:true});}});
 }
 // #368: 프로필 묶음 표시. 동그라미 글자는 표시 이름 첫 글자 → 이메일 첫 글자 → 나(#368 2차, header-state 규칙),
 // 색은 고른 색이고 고르지 않으면 지금 기본색이다. 이메일은 가리지 않는다(자기 계정 화면).
@@ -262,6 +262,51 @@ $('profile-form').onsubmit=event=>{
  fillProfileForm();
  notify('프로필을 저장했어요. 계정에 저장됩니다.');
 };
+// #1768: 공개 아이디 — 서버가 준 값과 규칙을 그대로 보여 주고 바꾼다(자기 것만, 로그인 필요).
+async function loadHandle(){
+ const current=$('settings-handle-current'),input=$('settings-handle-input'),error=$('settings-handle-error');
+ if(!current||typeof deps.accountApi?.handle!=='function')return;
+ if(!deps.member?.snapshot().owned){current.textContent='로그인한 뒤 볼 수 있어요.';return;}
+ const answer=await deps.accountApi.handle();
+ if(!answer.ok){current.textContent='불러오지 못했어요.';if(error)error.textContent=answer.message||'';return;}
+ current.textContent=answer.handle?`@${answer.handle}`:'아직 없어요';
+ if(input)input.value=answer.handle||'';
+ if(error)error.textContent='';
+ const suggestions=$('settings-handle-suggestions');if(suggestions){suggestions.replaceChildren();suggestions.hidden=true;}
+ const next=$('settings-handle-next');if(next)next.hidden=true;
+}
+const suggestionsBox=$('settings-handle-suggestions');
+if(suggestionsBox)suggestionsBox.addEventListener('click',event=>{
+ const button=event.target?.closest?.('[data-handle-suggestion]');if(!button)return;
+ const input=$('settings-handle-input');if(input)input.value=button.dataset.handleSuggestion||'';
+ input?.focus();
+});
+$('handle-form')?.addEventListener('submit',async event=>{
+ event.preventDefault();
+ const submit=event.currentTarget?.querySelector('button[type="submit"]');
+ const input=$('settings-handle-input'),error=$('settings-handle-error');
+ if(!deps.member?.snapshot().owned){if(error)error.textContent='로그인한 뒤 바꿀 수 있어요.';return;}
+ if(submit)submit.disabled=true;
+ const answer=await deps.accountApi?.setHandle?.(input?.value||'');
+ if(submit)submit.disabled=false;
+ const suggestions=$('settings-handle-suggestions'),next=$('settings-handle-next');
+ if(suggestions){suggestions.replaceChildren();suggestions.hidden=true;}
+ if(next)next.hidden=true;
+ if(answer?.ok){await loadHandle();notify('공개 아이디를 저장했어요.');if(error)error.textContent='';return;}
+ if(error)error.textContent=answer?.message||'공개 아이디를 바꾸지 못했어요.';
+ if(answer?.status===409&&Array.isArray(answer.suggestions)&&answer.suggestions.length&&suggestions){
+  for(const value of answer.suggestions){
+   const button=document.createElement('button');
+   button.type='button';button.dataset.handleSuggestion=value;button.textContent='@'+value;
+   suggestions.append(button);
+  }
+  suggestions.hidden=false;
+ }
+ if(answer?.status===429&&answer.nextChangeAt&&next){
+  next.textContent='다음에 바꿀 수 있는 시각: '+new Date(answer.nextChangeAt).toLocaleString('ko-KR',{dateStyle:'medium',timeStyle:'short'});
+  next.hidden=false;
+ }
+});
 // #368 2차: 페이지 넘김 — 이 기기에만 저장한다(localStorage lt41.pageTurn). 기본은 종이처럼이고,
 // 시스템 움직임 줄이기가 켜져 있으면 기억책이 고른 값과 상관없이 부드럽게로 읽는다. 전달은 테마와 같은 방식
 // (프레임 문서 속성 + lt41-page-turn 메시지)이다.
@@ -507,6 +552,7 @@ async function openAccountSettings({section=''}={}){
  fillProfileForm();
  paintDateStyleControls();paintBookDisplayControls();paintSettingsShelfView();paintStartPlaceControls();paintNetworkViewControls();paintShareControls();paintQuickTargetControls();
  void paintSettingsUsage();void loadTreeVisibility();
+ if(section==='handle')void loadHandle();
  panel('account-settings');
  focusSettingsSection(section);
  // #540 마무리: '운영' 묶음은 관리자 계정에만 보인다(서버가 알려 준 역할). 열림 때마다 다시 판정한다.

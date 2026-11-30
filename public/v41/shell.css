@@ -418,6 +418,8 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
 .settings-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--lt-line)}
 .settings-row:first-of-type{border-top:0}
 .settings-label{flex:0 0 auto;min-width:72px;font-size:13px;color:var(--lt-muted)}
+#account-settings-handle .settings-handle-current{font-size:13px;color:var(--lt-gold);overflow-wrap:anywhere}
+.settings-handle-suggestions button{min-height:44px;overflow-wrap:anywhere}
 .settings-choice{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 .settings-choice button{min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--lt-line);border-radius:9px;background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
 .settings-choice button[aria-checked="true"],.settings-choice button[aria-pressed="true"]{background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary)}
@@ -1016,6 +1018,8 @@ html[data-lt-theme=garden] .myposts-status[data-status=reviewing]{color:var(--lt
    색은 토스트 글자(정원 이슈 644 규칙 포함)를 따라 밤·정원에서 모두 읽힌다. 누르면 토스트 내용이 결과 안내로 바뀐다. */
 .toast-action{flex-shrink:0;margin-left:10px;padding:5px 12px;border:1px solid rgba(255,230,166,.45);border-radius:999px;background:rgba(255,230,166,.1);color:inherit;font-size:13px;letter-spacing:.02em}
 .toast-action:hover{background:rgba(255,230,166,.18)}
+.toast-action.lt-login-action{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+.lt-login-prompt{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;margin:0 0 12px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);color:var(--lt-pearl);font-size:13px;line-height:1.5}
 /* 261117 대표 결정: 위 메뉴의 테마 단추(☾/☀)가 390 헤더에 들어서면 간격을 4px로 줄여 넘치지 않게 한다(단추 44px은 유지). */
 /* #987: 트리 이름만 줄이고 테마·계정·더보기 단추의 자리를 확보한다. */
 @media(max-width:650px){
@@ -1840,3 +1844,9 @@ html[data-lt-theme=garden] #mobile-more.has-updates-dot::after{background:var(--
     grid-column:1;
   }
 }
+
+/* #1782: 새 버전 안내의 작은 닫기·보기 단추와 모바일 로고의 누름 영역만 넓힌다. */
+#updates-card button{position:relative}
+#updates-card button::after{content:"";position:absolute;inset:-6px -4px;pointer-events:auto}
+.app-header .brand{position:relative}
+.app-header .brand::after{content:"";position:absolute;inset:0 -8px;pointer-events:auto}
