@@ -189,6 +189,10 @@ test('#1712 책의 열린 창에서 Tab·Shift+Tab 이 창 밖으로 나가지 �
       await page.waitForTimeout(250);
       firstOut(await walk('playback', 'Tab'), 'playback', '재생 창', 'Tab');
       firstOut(await walk('playback', 'Shift+Tab'), 'playback', '재생 창', 'Shift+Tab');
+      // Tab 검사에서는 외부 YouTube iframe에도 초점이 들어간다. 그 문서에는 부모 책의 Escape 처리기가 없으므로,
+      // Esc 닫기 계약은 책 문서의 실제 닫기 단추에 초점이 옮겨진 상태에서 확인한다.
+      await frame.locator('#pbCloseBottom').focus();
+      await frame.waitForFunction(() => document.activeElement?.id === 'pbCloseBottom', null, { timeout: 5000 });
       await page.keyboard.press('Escape');
       await frame.waitForFunction(() => !document.getElementById('playback').classList.contains('open'), null, { timeout: 5000 });
       await page.waitForTimeout(150);
