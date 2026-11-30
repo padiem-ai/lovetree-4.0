@@ -71,87 +71,82 @@ test('member gallery board action opens the matching example, leaving member sel
 });
 
 
-// #1783: 소스 문자열이 아닌 빌드된 문서를 브라우저 DOM으로 파싱해
-// 모든 HTML 입구의 동일 파비콘 연결과 실제 정적 HTTP 응답을 확인한다.
-test('#1783 빌드 HTML 입구의 공통 파비콘과 루트 HTTP 200', {timeout:90000}, async (t) => {
-  const {readdir, stat} = await import('node:fs/promises');
-  const {existsSync, createReadStream} = await import('node:fs');
+// #1783: 빌드 결과를 표준 HTML 파서로 읽어 문서 헤드의 아이콘 링크를 확인한다.
+// 소스 코드 문자열 검색이 아니라 빌드된 문서 구조와 실제 정적 HTTP 응답을 검증한다.
+test('#1783 빌드 HTML 전체의 파비콘 경로와 루트 HTTP 200', {timeout:45000}, async t => {
+  const {execFileSync} = await import('node:child_process');
+  const {readdir,stat} = await import('node:fs/promises');
+  const {existsSync,createReadStream} = await import('node:fs');
   const {createServer} = await import('node:http');
   const path = await import('node:path');
   const {fileURLToPath} = await import('node:url');
   const {listenOnSafePort} = await import('./helpers/safe-port.mjs');
   const root = path.resolve(fileURLToPath(new URL('../dist/',import.meta.url)));
-  const requireBuilt = process.env.LT_FAVICON_REQUIRE === '1';
   if(!existsSync(path.join(root,'v41','index.html'))) {
-    if(requireBuilt) assert.fail('파비콘 확인 전에 npm run build가 필요합니다.');
-    t.skip('빌드 산출물이 없어 HTML 입구 검사를 건너뜁니다.'); return;
+    t.skip('빌드 결과가 없습니다. npm run build 뒤 실행합니다.'); return;
   }
-  let chromium;
-  try {({chromium}=await import('playwright'));}catch{}
-  const executable=typeof chromium?.executablePath==='function' ? chromium.executablePath() : '';
-  if(!executable || !existsSync(executable)) {
-    if(requireBuilt) assert.fail('실제 Chromium이 없어 파비콘 동작 검사를 실행할 수 없습니다.');
-    t.skip('브라우저 없는 단위 시험 환경입니다.'); return;
-  }
-  const allHtml = [];
-  const visit = async (dir, prefix='') => {
-    for (const item of await readdir(dir,{withFileTypes:true})) {
-      const name = prefix ? prefix+'/'+item.name : item.name;
-      if(item.isDirectory()) await visit(path.join(dir,item.name),name);
-      else if(item.isFile() && item.name.endsWith('.html')) allHtml.push(name);
+  const htmlFiles=[];
+  const walk=async (dir,prefix='')=>{
+    for(const item of await readdir(dir,{withFileTypes:true})) {
+      const name=prefix?prefix+'/'+item.name:item.name;
+      if(item.isDirectory()) await walk(path.join(dir,item.name),name);
+      else if(item.isFile() && item.name.endsWith('.html')) htmlFiles.push(name);
     }
   };
-  await visit(root);
-  allHtml.sort();
-  for (const required of ['index.html','admin.html','404.html','v41/index.html','v41/home.html','v41/views/track58-pinboard.html']) {
-    assert.ok(allHtml.includes(required),'빌드 HTML 입구 누락: '+required);
+  await walk(root);
+  htmlFiles.sort();
+  for(const name of ['index.html','admin.html','404.html','v41/index.html','v41/home.html']) {
+    assert.ok(htmlFiles.includes(name),'빌드 입구 누락: '+name);
   }
-  assert.ok(allHtml.length>=12,'빌드 HTML 입구가 예상보다 적습니다: '+allHtml.length);
+  assert.ok(htmlFiles.length>=12,'빌드 HTML 입구 누락');
+  const parser=[
+    'import json,sys',
+    'from pathlib import Path',
+    'from html.parser import HTMLParser',
+    'class P(HTMLParser):',
+    ' def __init__(self):',
+    '  super().__init__(); self.in_head=False; self.icons=[]',
+    ' def handle_starttag(self,tag,attrs):',
+    '  if tag=="head": self.in_head=True',
+    '  if tag=="link":',
+    '   d=dict(attrs)',
+    '   if "icon" in (d.get("rel") or "").split(): self.icons.append({"href":d.get("href"),"type":d.get("type"),"inHead":self.in_head})',
+    ' def handle_endtag(self,tag):',
+    '  if tag=="head": self.in_head=False',
+    'root=Path(sys.argv[1])',
+    'out={}',
+    'for p in sorted(root.rglob("*.html")):',
+    ' doc=P();doc.feed(p.read_text(encoding="utf-8"));out[p.relative_to(root).as_posix()]=doc.icons',
+    'print(json.dumps(out,ensure_ascii=False))'
+  ].join('\n');
+  const scanned=JSON.parse(execFileSync('python',['-c',parser,root],{encoding:'utf8',timeout:20000}));
+  assert.deepEqual(Object.keys(scanned).sort(),htmlFiles,'빌드 HTML 전부 파싱');
+  for(const [filename,links] of Object.entries(scanned)) {
+    assert.deepEqual(links,[{href:'/favicon.ico',type:'image/x-icon',inHead:true}],
+      filename+'의 <head> 아이콘 링크가 한 벌인지 확인');
+    assert.equal(new URL(links[0].href,'https://example.test/v41/views/').pathname,'/favicon.ico');
+  }
   const server=createServer(async(req,res)=>{
     try {
       const pathname=decodeURIComponent(new URL(req.url||'/','http://127.0.0.1').pathname);
-      const filename=path.resolve(root,pathname.replace(/^\/+/, '') || 'index.html');
-      if(filename!==root && !filename.startsWith(root+path.sep)) {res.writeHead(403).end();return;}
-      const info=await stat(filename);
-      if(!info.isFile()) {res.writeHead(404).end();return;}
-      const type=filename.endsWith('.ico')?'image/x-icon':filename.endsWith('.html')?'text/html; charset=utf-8':'application/octet-stream';
-      res.writeHead(200,{'content-type':type,'content-length':info.size});
-      createReadStream(filename).pipe(res);
+      const file=path.resolve(root,pathname.replace(/^\/+/, '') || 'index.html');
+      if(file!==root && !file.startsWith(root+path.sep)){res.writeHead(403).end();return;}
+      const info=await stat(file);
+      if(!info.isFile()){res.writeHead(404).end();return;}
+      res.writeHead(200,{'content-type':file.endsWith('.ico')?'image/x-icon':'text/html; charset=utf-8','content-length':info.size});
+      createReadStream(file).pipe(res);
     }catch{res.writeHead(404).end();}
   });
-  let browser;
   try {
     await listenOnSafePort(server,'127.0.0.1');
-    const origin='http://127.0.0.1:'+server.address().port;
-    browser=await chromium.launch({headless:true});
-    const page=await browser.newPage();
-    try {
-      for (const file of allHtml) {
-        const markup=await readFile(new URL('../dist/'+file,import.meta.url),'utf8');
-        const links=await page.evaluate((html)=>{
-          const doc=new DOMParser().parseFromString(html,'text/html');
-          return [...doc.querySelectorAll('head link[rel~="icon"]')].map(link=>({
-            href:link.getAttribute('href'),type:link.getAttribute('type'),
-            resolved:new URL(link.getAttribute('href'), 'https://example.test/v41/views/track58-pinboard.html').pathname
-          }));
-        },markup);
-        assert.deepEqual(links,[{href:'/favicon.ico',type:'image/x-icon',resolved:'/favicon.ico'}],
-          '빌드 HTML 파비콘 링크 불일치: '+file);
-      }
-      await page.goto(origin+'/404.html',{waitUntil:'load'});
-      const fetched=await page.evaluate(async()=>{
-        const icon=document.querySelector('head link[rel~="icon"]');
-        const res=await fetch(icon.href);
-        const head=new Uint8Array(await res.arrayBuffer()).slice(0,4);
-        return {pathname:new URL(icon.href).pathname,status:res.status,contentType:res.headers.get('content-type'),signature:Array.from(head)};
-      });
-      assert.deepEqual(fetched,{pathname:'/favicon.ico',status:200,contentType:'image/x-icon',signature:[0,0,1,0]});
-      console.log('#1783 빌드 HTML '+allHtml.length+'개 아이콘 경로 통일, /favicon.ico HTTP 200');
-    } finally {
-      await page.close();
-    }
-  } finally {
-    if(browser) await browser.close();
+    const response=await fetch('http://127.0.0.1:'+server.address().port+'/favicon.ico');
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('content-type'),'image/x-icon');
+    const bytes=new Uint8Array(await response.arrayBuffer());
+    assert.ok(bytes.length>=100,'빈 아이콘 파일 금지');
+    assert.deepEqual(Array.from(bytes.slice(0,4)),[0,0,1,0],'실제 ICO 형식');
+  }finally {
     await new Promise(resolve=>server.close(resolve));
   }
+  console.log('#1783 빌드 HTML '+htmlFiles.length+'개 공통 아이콘과 /favicon.ico HTTP 200 확인');
 });

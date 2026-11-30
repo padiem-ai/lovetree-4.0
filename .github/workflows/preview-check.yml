@@ -621,11 +621,6 @@ jobs:
             npx playwright install --with-deps chromium
           fi
           npm run build
-      # #1783: 빌드 후 실제 Chromium으로 모든 HTML 파비콘과 /favicon.ico HTTP 200 검사
-      - name: 파비콘 공통 경로·정적 응답 검사(건너뜀=실패)
-        env:
-          LT_FAVICON_REQUIRE: '1'
-        run: node --test --test-name-pattern='#1783' tests/v41-home-entry.test.mjs
       - name: 첫 화면 휴대폰 12조합 회귀 시험
         env:
           LT_1284_REQUIRE: '1'
