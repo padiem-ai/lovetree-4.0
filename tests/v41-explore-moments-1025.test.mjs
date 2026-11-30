@@ -1112,7 +1112,8 @@ async function bootScope(browser, { width, height, theme, member, controls = {} 
 test('#1356 scope menu contract: login, back, keyboard, contrast and retry', { skip: REQUIRE ? false : skip, timeout: 600000 }, async () => {
  if(skip)assert.fail(skip);
  const browser=await chromium.launch({headless:true});
- const expected=(member)=>member?['전체','내 순간','트리 고르기']:['전체','트리 고르기'];
+ // #1770: 메뉴 이름을 알기 쉽게 바꿨다 — '전체'→'전체 순간', '트리 고르기'→'특정 트리만'.
+ const expected=(member)=>member?['전체 순간','내 순간','특정 트리만']:['전체 순간','특정 트리만'];
  try{
   for(const width of [390,1440]) for(const theme of ['night','garden']) for(const member of [false,true]){
    const key=width+'/'+theme+'/'+member;

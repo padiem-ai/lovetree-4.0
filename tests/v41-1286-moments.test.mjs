@@ -434,7 +434,11 @@ test('#1286 휴대폰 실제 터치 밀기: 위 띠·영상 옆 여백·정보 �
      for(let i=1;i<=5;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:touch({x:start.x,y:start.y+(end.y-start.y)*i/5})});
      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     };
-    for(const area of ['toolbar','margin','context']){
+    // #1767: 오른쪽 위 ×를 없애 도구 줄에는 정보 단추만 남았다. 도구 줄에서 단추가 아닌 빈 시작점을 찾던 검사는
+    // 그 자리가 사라졌으므로 도구 줄을 빼고, 대신 '트리' 단추가 그대로인지와 여백·정보 판 밀기를 잰다.
+    assert.equal(await page.locator('.moments-toolbar .moments-close-button').count(),0,'도구 줄 × 없음');
+    assert.equal(await page.locator('.moments-rail-button[aria-label="트리"]').count(),1,'트리 단추 유지');
+    for(const area of ['margin','context']){
      const p=await point(area);
      assert.ok(p,theme+' '+area+' 실제 노출된 밀기 시작점');
      const before=await stage.getAttribute('data-lt-moments-id');
