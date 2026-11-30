@@ -1,0 +1,230 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createNoticeService, createNoticeHandler, parseAudience, isRelativeSitePath, publicNotice, matchesAudience } from '../server/notice-service.js';
+import { parseNoticeArgs } from '../scripts/notice.mjs';
+import { ACCOUNT_USER_TABLES } from '../server/db/account-postgres.js';
+import { createMemoryAccountRepo } from '../server/testing/memory-account-repo.js';
+
+const NOW = '2026-11-30T00:00:00.000Z';
+const PAST = '2026-11-01T00:00:00.000Z';
+const FUTURE = '2026-12-01T00:00:00.000Z';
+
+function baseNotice(overrides = {}) {
+  return {
+    id: 'n1', productId: 'p', kind: 'guide', priority: 'info', title: '공지', body: '안내 글',
+    linkLabel: '', linkPath: '', audience: 'all', channels: ['list'], pinned: false, dismissible: true,
+    startsAt: PAST, endsAt: FUTURE, status: 'live', createdBy: 'a'.repeat(64), createdAt: PAST, updatedAt: PAST,
+    ...overrides
+  };
+}
+
+function makeRepo(initial = []) {
+  const notices = initial.map((row) => ({ ...baseNotice(), ...row }));
+  const receipts = new Map();
+  const audit = [];
+  const key = (productId, noticeId, subjectId) => [productId, noticeId, subjectId].join('\u0000');
+  const clone = (row) => row ? { ...row, channels: [...row.channels] } : null;
+  return {
+    notices, receipts, audit,
+    async create({ productId, notice }) {
+      const row = { ...baseNotice(), ...notice, productId, status: 'draft', createdAt: NOW, updatedAt: NOW };
+      notices.push(row);
+      return clone(row);
+    },
+    async get({ productId, id }) {
+      return clone(notices.find((row) => row.productId === productId && row.id === id));
+    },
+    async list({ productId }) {
+      return notices.filter((row) => row.productId === productId)
+        .sort((a, b) => Number(b.pinned) - Number(a.pinned) || String(b.startsAt || b.createdAt).localeCompare(String(a.startsAt || a.createdAt)) || String(b.id).localeCompare(String(a.id)))
+        .map(clone);
+    },
+    async patch({ productId, id, patch }) {
+      const row = notices.find((entry) => entry.productId === productId && entry.id === id);
+      if (!row) return null;
+      Object.assign(row, patch, { updatedAt: NOW });
+      return clone(row);
+    },
+    async setStatus({ productId, id, status, at }) {
+      const row = notices.find((entry) => entry.productId === productId && entry.id === id);
+      if (!row) return null;
+      row.status = status;
+      row.startsAt = row.startsAt || at;
+      row.updatedAt = NOW;
+      return clone(row);
+    },
+    async createReceipt({ productId, noticeId, subjectId }) {
+      const k = key(productId, noticeId, subjectId);
+      if (!receipts.has(k)) receipts.set(k, { seenAt: null, dismissedAt: null, clickedAt: null });
+    },
+    async receiptFor({ productId, noticeId, subjectId }) {
+      return { seenAt: null, dismissedAt: null, clickedAt: null, ...(receipts.get(key(productId, noticeId, subjectId)) || {}) };
+    },
+    async markReceipt({ productId, noticeId, subjectId, field, at }) {
+      await this.createReceipt({ productId, noticeId, subjectId });
+      const receipt = receipts.get(key(productId, noticeId, subjectId));
+      const name = { seen_at: 'seenAt', dismissed_at: 'dismissedAt', clicked_at: 'clickedAt' }[field];
+      if (!receipt[name]) receipt[name] = at;
+      return { ...receipt };
+    },
+    async candidateSubjects() { return ['s1', 's2', 'admin', 'new']; },
+    async audit(entry) { audit.push(entry); },
+    async auditCount({ noticeId = null } = {}) { return audit.filter((entry) => !noticeId || entry.noticeId === noticeId).length; }
+  };
+}
+
+function makeService(repo, overrides = {}) {
+  const createdAt = { s1: '2026-10-01T00:00:00Z', s2: '2026-09-01T00:00:00Z', new: '2026-11-20T00:00:00Z', admin: '2026-08-01T00:00:00Z' };
+  const roles = { admin: 'admin', s1: 'beta' };
+  const handles = { s2: 'random' };
+  return createNoticeService({
+    repo,
+    productId: 'p',
+    admin: { roleFor: async (who) => roles[who.subjectId] || null },
+    createdAtFor: async ({ subjectId }) => createdAt[subjectId] || null,
+    handleSourceFor: async ({ subjectId }) => handles[subjectId] || null,
+    now: () => Date.parse(NOW),
+    makeId: (() => { let i = 0; return () => 'id-' + (++i); })(),
+    ...overrides
+  });
+}
+
+function makeHandler(service, subjectId, adminRole = null, repo = null) {
+  return createNoticeHandler({
+    authenticate: async () => subjectId ? { productId: 'p', subjectId } : (() => { throw Object.assign(new Error('로그인'), { status: 401 }); })(),
+    service,
+    productId: 'p',
+    admin: { roleFor: async () => adminRole }
+  });
+}
+
+test('대상 조건은 허용 목록만 받고 AND로 묶인다', () => {
+  assert.deepEqual(parseAudience('members,role:beta,created_after:2026-11-01').map((token) => token.type), ['members','role','created_after']);
+  assert.equal(matchesAudience(parseAudience('members,role:beta'), { subjectId: 's1', role: 'beta' }), true);
+  assert.equal(matchesAudience(parseAudience('members,role:beta'), { subjectId: 's2', role: null }), false);
+  assert.equal(matchesAudience(parseAudience('all'), { subjectId: null }), true);
+  assert.equal(matchesAudience(parseAudience('members'), { subjectId: null }), false);
+  assert.throws(() => parseAudience('subject_id = s1'), /대상/);
+  assert.throws(() => parseAudience('role:admin OR 1=1'), /대상/);
+});
+
+test('사이트 안 상대 경로만 받는다', () => {
+  assert.equal(isRelativeSitePath('/v41/#settings/handle'), true);
+  assert.equal(isRelativeSitePath('javascript:alert(1)'), false);
+  assert.equal(isRelativeSitePath('https://example.test/v41'), false);
+  assert.equal(isRelativeSitePath('//example.test/v41'), false);
+  assert.equal(isRelativeSitePath('/v41/../admin'), false);
+});
+
+test('대상이 아닌 회원은 못 받고 조건에 맞는 신규 회원은 바로 본다', async () => {
+  const repo = makeRepo([
+    baseNotice({ id: 'role', audience: 'role:beta' }),
+    baseNotice({ id: 'new', audience: 'created_after:2026-11-01' })
+  ]);
+  const service = makeService(repo);
+  const beta = await service.list({ productId: 'p', subjectId: 's1' });
+  assert.deepEqual(beta.items.map((item) => item.id), ['role']);
+  const fresh = await service.list({ productId: 'p', subjectId: 'new' });
+  assert.deepEqual(fresh.items.map((item) => item.id), ['new']);
+  const guest = await service.active({ subjectId: null });
+  assert.deepEqual(guest.items.map((item) => item.id), []);
+});
+
+test('기간 밖·초안·끝난 공지는 나오지 않고 고정이 먼저다', async () => {
+  const repo = makeRepo([
+    baseNotice({ id: 'late', startsAt: FUTURE, endsAt: null }),
+    baseNotice({ id: 'ended', status: 'ended' }),
+    baseNotice({ id: 'draft', status: 'draft' }),
+    baseNotice({ id: 'pin', pinned: true }),
+    baseNotice({ id: 'plain' })
+  ]);
+  const service = makeService(repo);
+  const result = await service.list({ subjectId: 's1' });
+  assert.deepEqual(result.items.map((item) => item.id), ['pin', 'plain']);
+});
+
+test('띠 공지는 종료 시각이 없으면 거부하고 본문은 글자만 받는다', async () => {
+  const repo = makeRepo();
+  const service = makeService(repo);
+  await assert.rejects(() => service.create({ kind: 'guide', priority: 'info', title: '띠', body: '글', audience: 'all', channels: ['list','banner'], endsAt: null }, 'admin'), /띠 공지/);
+  await assert.rejects(() => service.create({ kind: 'guide', priority: 'info', title: '링크', body: '글', audience: 'all', linkLabel: '열기', linkPath: 'javascript:alert(1)' }, 'admin'), /사이트 안 주소/);
+  await assert.rejects(() => service.create({ kind: 'guide', priority: 'info', title: '본문', body: '<b>글</b>', audience: 'all' }, 'admin'), /글자로만/);
+  assert.equal(repo.notices.length, 0);
+});
+
+test('닫은 띠는 다시 뜨지 않고 목록에는 남으며 두 번 닫아도 같다', async () => {
+  const repo = makeRepo([baseNotice({ id: 'banner', channels: ['list','banner'], endsAt: FUTURE })]);
+  const service = makeService(repo);
+  assert.equal((await service.active({ subjectId: 's1' }, { channel: 'banner' })).items.length, 1);
+  const first = await service.mark({ subjectId: 's1' }, 'banner', 'dismissed_at');
+  const second = await service.mark({ subjectId: 's1' }, 'banner', 'dismissed_at');
+  assert.equal(first.dismissedAt, second.dismissedAt);
+  assert.equal((await service.active({ subjectId: 's1' }, { channel: 'banner' })).items.length, 0);
+  const list = await service.list({ subjectId: 's1' });
+  assert.deepEqual(list.items.map((item) => item.id), ['banner']);
+  assert.equal(list.items[0].seen, true);
+});
+
+test('공개 응답에는 금지 정보가 없다', async () => {
+  const repo = makeRepo([baseNotice({ audience: 'role:beta' })]);
+  const service = makeService(repo);
+  const item = (await service.list({ subjectId: 's1' })).items[0];
+  const text = JSON.stringify(item);
+  for (const forbidden of ['created_by','createdBy','audience','subject_id','subjectId','email','product_id','productId','role:beta']) {
+    assert.equal(text.includes(forbidden), false, forbidden);
+  }
+  assert.deepEqual(Object.keys(item), ['id','kind','priority','title','body','link','channels','pinned','dismissible','endsAt','publishedAt','seen']);
+});
+
+test('회원이 관리자 API를 부르면 403이고 감사 기록은 늘지 않는다', async () => {
+  const repo = makeRepo();
+  const service = makeService(repo);
+  const member = makeHandler(service, 's1', null, repo);
+  const response = await member({ method: 'POST', path: '/api/admin/notices', body: JSON.stringify({ kind: 'guide', priority: 'info', title: '공지', body: '글', audience: 'all' }), query: new URLSearchParams(), headers: {} });
+  assert.equal(response.status, 403);
+  assert.equal(response.body.error.code, 'admin_forbidden');
+  assert.equal(await repo.auditCount(), 0);
+  const admin = makeHandler(service, 'admin', 'admin', repo);
+  const created = await admin({ method: 'POST', path: '/api/admin/notices', body: JSON.stringify({ kind: 'guide', priority: 'info', title: '공지', body: '글', audience: 'all' }), query: new URLSearchParams(), headers: {} });
+  assert.equal(created.status, 201);
+  assert.equal(await repo.auditCount(), 1);
+});
+
+test('미리보기는 대상 수 숫자만 돌려준다', async () => {
+  const repo = makeRepo();
+  const service = makeService(repo);
+  const result = await service.preview({ kind: 'guide', priority: 'info', title: '공지', body: '글', audience: 'created_after:2026-11-01', channels: ['list'] }, 'admin');
+  assert.deepEqual(result, { count: 1 });
+});
+
+test('중요 공지만 닫기를 막을 수 있다', async () => {
+  const repo = makeRepo();
+  const service = makeService(repo);
+  await assert.rejects(() => service.create({ kind: 'service', priority: 'info', title: '공지', body: '글', audience: 'all', dismissible: false }, 'admin'), /중요 공지/);
+  const row = await service.create({ kind: 'service', priority: 'critical', title: '공지', body: '글', audience: 'all', dismissible: false }, 'admin');
+  assert.equal(row.dismissible, false);
+});
+
+test('계정 삭제 표 목록에 영수증이 있고 메모리 삭제도 함께 지운다', async () => {
+  assert.equal(ACCOUNT_USER_TABLES.some((entry) => entry.table === 'lovetree_notice_receipts'), true);
+  const repo = createMemoryAccountRepo();
+  repo.seed('lovetree_notice_receipts', { productId: 'p', subjects: ['s1'] });
+  assert.equal(repo.rowCount('lovetree_notice_receipts', 's1'), 1);
+  await repo.deleteAll({ productId: 'p', subjectId: 's1', subjectHash: 'a'.repeat(64), at: NOW });
+  assert.equal(repo.rowCount('lovetree_notice_receipts', 's1'), 0);
+});
+
+test('운영 스크립트는 기본 미리보기고 --apply일 때만 쓴다', () => {
+  assert.deepEqual(parseNoticeArgs(['create','--file','notice.json']), { command: 'create', file: 'notice.json', id: '', actor: 'ops-cli', apply: false });
+  assert.equal(parseNoticeArgs(['live','--id','n1','--apply']).apply, true);
+  assert.equal(parseNoticeArgs(['list']).apply, false);
+  assert.throws(() => parseNoticeArgs(['create']), /--file/);
+  assert.throws(() => parseNoticeArgs(['unknown']), /명령/);
+});
+
+test('공개 한 건 모양은 고정이다', () => {
+  const item = publicNotice(baseNotice({ linkLabel: '바꾸기', linkPath: '/v41/#settings/handle' }), { seenAt: NOW });
+  assert.deepEqual(item.link, { label: '바꾸기', path: '/v41/#settings/handle' });
+  assert.equal(item.seen, true);
+  assert.equal(item.publishedAt, PAST);
+});

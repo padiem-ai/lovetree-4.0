@@ -1,0 +1,14 @@
+{
+  "kind": "guide",
+  "priority": "info",
+  "title": "공개 아이디 안내",
+  "body": "공개 아이디는 내 계정 설정에서 바꿀 수 있어요. 다른 사람에게 보이는 이름과 달리 기록의 주인을 찾는 데 쓰이지 않아요.",
+  "linkLabel": "아이디 바꾸기",
+  "linkPath": "/v41/#settings/handle",
+  "channels": ["list"],
+  "pinned": true,
+  "dismissible": true,
+  "startsAt": null,
+  "endsAt": null,
+  "audience": "members"
+}
