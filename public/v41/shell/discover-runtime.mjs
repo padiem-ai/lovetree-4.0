@@ -10,6 +10,8 @@ export const DISCOVER_NEWS_KEY = 'lt41.discoverNews';
 
 export function createDiscoverRuntime(ctx,{storage:given=null}={}){
   let countTreeMoments, discoverState;
+  // 트리 id → 공유되어 공개인지(공유 주소가 살아 있고 공개 상태). 내 소식의 소개 줄은 true인 트리에만 남긴다(#1813).
+  const sharedState = new Map();
   const storage = () => { try { return given || globalThis.localStorage || null; } catch { return null; } };
   function readNews(){
    try{const raw=JSON.parse(storage()?.getItem(DISCOVER_NEWS_KEY)||'[]');return Array.isArray(raw)?raw.filter(row=>row&&typeof row.treeId==='string'):[];}catch{return[];}
@@ -33,13 +35,40 @@ export function createDiscoverRuntime(ctx,{storage:given=null}={}){
   // #1446 조건 그대로: 서버 저장이 확인된 뒤(status=synced) 쓰기 가능한 계정에서 순간 3개 이상 트리 중 아직 줄을 남기지 않은 것.
   // 이미 소개 중이면 줄 없이 기록만, 확인에 실패하면 기록하지 않아 다음 저장 때 다시 본다.
   // 공유 주소로 이동한 뒤 늦게 온 응답은 이전 계정의 줄을 남기지 않는다.
+  // 2026-11-30(#1813): 소개 줄은 공유된 공개 트리에만 띄운다 — 살아 있는 공유 주소가 있고 공개 상태여야 한다.
+  // 나만 보기이거나 공유 전인 트리에는 줄을 남기지 않는다(다음 저장 때 다시 본다).
+  async function sharedShares(){
+   const shares=[];
+   let cursor=null;
+   for(let page=0;page<5;page+=1){
+    const answer=await ctx.shareApi.list(cursor);
+    if(!answer?.ok)return null;
+    shares.push(...(answer.shares||[]));
+    if(!answer.nextCursor)break;
+    cursor=answer.nextCursor;
+   }
+   return shares;
+  }
+  async function refreshTreeShared(treeId,shares){
+   try{
+    const answer=await ctx.shareApi.getTreeVisibility(treeId);
+    if(!answer?.ok||!shares)return null;
+    const shown=shares.some(share=>share.treeId===treeId&&share.status==='active')&&answer.visibility==='public';
+    sharedState.set(treeId,shown);
+    return shown;
+   }catch{return null}
+  }
   async function offerDiscover(treeIds){
    let added=false;
+   let shares;
    for(const treeId of treeIds||[]){
     if(readNews().some(row=>row.treeId===treeId))continue;
     const discover=await refreshTreeDiscover(treeId);
     if(ctx.source!=='server'||/^#share\//.test(globalThis.location?.hash||''))return;
     if(discover===null)continue;
+    if(shares===undefined)shares=await sharedShares().catch(()=>null);
+    const shown=await refreshTreeShared(treeId,shares);
+    if(shown!==true)continue;
     const rows=readNews();if(rows.some(row=>row.treeId===treeId))continue;
     rows.push({treeId,day:localDateOnly(new Date())||'',offered:discover===false,seen:false});
     writeNews(rows);
@@ -49,7 +78,7 @@ export function createDiscoverRuntime(ctx,{storage:given=null}={}){
   }
   function discoverNewsLines(){
    const trees=Array.isArray(ctx.model?.trees)?ctx.model.trees:[];
-   return readNews().filter(row=>row.offered&&trees.some(tree=>tree.id===row.treeId))
+   return readNews().filter(row=>row.offered&&trees.some(tree=>tree.id===row.treeId)&&sharedState.get(row.treeId)!==false)
     .map(row=>({treeId:row.treeId,day:row.day,done:discoverState.get(row.treeId)===true}));
   }
   function unseenDiscoverCount(){return discoverNewsLines().filter(line=>!line.done&&!readNews().find(row=>row.treeId===line.treeId)?.seen).length;}

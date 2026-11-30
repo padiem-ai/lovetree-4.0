@@ -13,10 +13,10 @@ export function eligibleStageTreesSql({ ownerParam = false, viewerParam = false,
              COALESCE(owner_role.role = '${ROLE_AI_CUSTOMER}', false) AS ai_tester
       FROM lovetree_shares s
       JOIN lovetree_tree_discover d USING (product_id, subject_id, tree_id)
-      LEFT JOIN lovetree_tree_visibility v USING (product_id, subject_id, tree_id)
+      JOIN lovetree_tree_visibility v USING (product_id, subject_id, tree_id)
       LEFT JOIN lovetree_product_roles owner_role USING (product_id, subject_id)
       WHERE s.product_id = $1 AND s.status = 'active' AND s.moment_count >= 3 AND d.discover
-        AND v.visibility IS DISTINCT FROM 'private' AND ${visibleRole}
+        AND v.visibility = 'public' AND ${visibleRole}
         ${ownerParam ? 'AND s.subject_id = $2' : ''}
         AND NOT EXISTS (
           SELECT 1 FROM lovetree_shares alias
@@ -28,7 +28,7 @@ export function eligibleStageTreesSql({ ownerParam = false, viewerParam = false,
             AND ((b.blocker_subject_id = $2 AND b.blocked_subject_id = s.subject_id)
               OR (b.blocker_subject_id = s.subject_id AND b.blocked_subject_id = $2))
         )` : ''}
-      ORDER BY s.subject_id, s.tree_id, (s.origin = 'auto') DESC, s.created_at DESC, s.share_id DESC
+      ORDER BY s.subject_id, s.tree_id, s.created_at DESC, s.share_id DESC
     ) picked
     JOIN lovetree_workspaces w USING (product_id, subject_id)
     CROSS JOIN LATERAL jsonb_array_elements(

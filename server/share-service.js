@@ -124,29 +124,23 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     }
   }
 
-  // 저장 응답 뒤(보임): ① 살아 있는 공유 행(주인 만든 행 포함)의 moment_count를 갱신하고,
-  // ② 공유 행이 없는 트리(순간 1개 이상)에 자동 공개 행(origin='auto')을 만들며 — 주인이 취소한 행은
-  // 되살리지 않는다(#1046). B-12(#1068): 바뀐 트리 목록(changedTreeIds)을 받으면 갱신 질의를
-  // (바뀐 트리) ∪ (활성 공유 행이 없는 트리)로 좁혀 질의 수가 바뀐 트리 수에 비례하게 한다 — 활성
-  // 행이 없는 트리는 바뀌지 않았어도 다시 시도해 자동 공개 행을 채운다. 집합을 받지 않는 재시도는
-  // 모든 트리를 갱신한다. 끝나면 색인 재조정을 한 번 더 돌려 새 소속을 무대 색인에 들게 한다.
+  // 저장 응답 뒤(보임): 살아 있는 공유 행(주인이 만든 행)의 순간 수(moment_count)를 갱신한다.
+  // 2026-11-30(#1813): 자동 공개 행은 더 만들지 않는다. 새 트리는 나만 보기이고, 주인이 '공유하기'를
+  // 눌러야 공유 행과 공개 행이 생긴다. 바뀐 트리 목록(changedTreeIds)이 있으면 그 트리만 갱신한다.
+  // 끝나면 색인 재조정을 한 번 더 돌려 순간 수 변화가 무대 색인에 반영되게 한다.
   // 실패하면 계정별 표식을 남겨 다음 저장·조회 요청에서 다시 시도한다(#1163). 표식 저장소가 없는
   // 예전 모형(기존 시험)은 로그만 남긴다.
   async function syncVisibleShareRows(subjectId, changedTreeIds = null) {
     const touched = changedTreeIds ? new Set(changedTreeIds) : null;
     try {
       const writeRows = async (scan, shares) => {
-        const trees = scan.state.trees;
         const existing = await shares.list({ productId, subjectId });
         const activeTrees = new Set(existing.filter(row => row.status === 'active').map(row => row.treeId));
-        for (const tree of trees) {
-          const treeId = tree.id, momentCount = tree.moments.length;
-          if (!momentCount && !activeTrees.has(treeId)) continue;
-          if (touched && !touched.has(treeId) && activeTrees.has(treeId)) continue;
-          await shares.updateMomentCount({ productId, subjectId, treeId, momentCount });
-          if (activeTrees.has(treeId)) continue;
-          const entry = tree.moments.find(moment => moment.parentId === null) || tree.moments[0];
-          await shares.upsertAutoShare({ productId, subjectId, shareId: makeId(), treeId, entryMomentId: entry.id, momentCount });
+        for (const tree of scan.state.trees) {
+          const treeId = tree.id;
+          if (!activeTrees.has(treeId)) continue;
+          if (touched && !touched.has(treeId)) continue;
+          await shares.updateMomentCount({ productId, subjectId, treeId, momentCount: tree.moments.length });
         }
       };
       if (shareRepo.withCurrentWorkspace) {
@@ -278,7 +272,11 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       if (outcome.status === 'expired') throw new ApiError(409, 'share_preview_expired', '미리보기 유효 시간이 지났어요. 다시 미리 봐 주세요.');
       if (outcome.status !== 'created' && outcome.status !== 'replayed')
         throw new ApiError(409, 'share_preview_stale', '공개 내용이 바뀌었어요. 다시 미리 본 뒤 링크를 만들어 주세요.');
-      if (outcome.status === 'created') await refreshStages(subjectId);
+      if (outcome.status === 'created') {
+        // 2026-11-30(#1813): 새 트리는 나만 보기라서, 공유하기로 만든 링크가 보이도록 공개 상태를 함께 연다.
+        if (visibilityRepo) await visibilityRepo.set({ productId, subjectId, treeId: preview.tree.id, visibility: 'public' });
+        await refreshStages(subjectId);
+      }
       return { share: shareSummary(outcome.share), preview: { ...preview, previewToken: input.previewToken } };
     },
     async list(subjectId) {
@@ -296,8 +294,6 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       const existing = await shareRepo.load({ productId, shareId });
       if (!existing) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
       if (existing.subjectId !== subjectId) throw new ApiError(403, 'share_forbidden', '다른 계정의 공유는 바꿀 수 없어요.');
-      // #538: 자동 공개 행의 소개 여부는 서버가 조건으로 판단한다 — 스위치로 바꾸지 않는다.
-      if (existing.origin === 'auto') throw new ApiError(409, 'share_auto_managed', '자동으로 공개된 트리는 둘러보기 스위치로 바꿀 수 없어요.');
       if (existing.status !== 'active') throw new ApiError(409, 'share_revoked', '취소된 공유는 발견에 공개할 수 없어요.');
       const changed = await shareRepo.setDiscoverable({ productId, subjectId, shareId, discoverable });
       return shareSummary(changed);
@@ -352,9 +348,9 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
           seen.add(candidate.treeId);
           return true;
         });
-        // 후보를 모두 한 번에 확인해야 중간에 비공개가 섞여도 공개 서재 24권을 채울 수 있다.
-        const privateIds = visibilityRepo?.privateTreeIds
-          ? await visibilityRepo.privateTreeIds({ productId, subjectId: row.subjectId, treeIds: ownCandidates.map(candidate => candidate.treeId) })
+        // 후보를 모두 한 번에 확인해야 중간에 나만 보기가 섞여도 공개 서재 24권을 채울 수 있다.
+        const publicIds = visibilityRepo?.publicTreeIds
+          ? await visibilityRepo.publicTreeIds({ productId, subjectId: row.subjectId, treeIds: ownCandidates.map(candidate => candidate.treeId) })
           : null;
         for (const candidate of ownCandidates) {
           if (shelf.length >= 24) break;
@@ -362,7 +358,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
           if (!summaries && Number(candidate.momentCount ?? 0) < 3) continue;
           if (!summaries && !(await treeDiscover(candidate.subjectId, candidate.treeId)).discover) continue;
           if (!summaries && await isHiddenShare(communityRepo, { ...candidate, productId })) continue;
-          if (privateIds ? privateIds.has(candidate.treeId) : await treeVisibility(candidate.subjectId, candidate.treeId) === 'private') continue;
+          if (publicIds ? !publicIds.has(candidate.treeId) : await treeVisibility(candidate.subjectId, candidate.treeId) !== 'public') continue;
           let projected;
           try { projected = projectSharedTree(stored.doc, candidate.treeId, candidate.shareId); }
           catch { continue; }

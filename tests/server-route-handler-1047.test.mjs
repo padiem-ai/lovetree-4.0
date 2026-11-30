@@ -63,7 +63,7 @@ test('로그아웃 GET /api/public/moments?limit=1 → 200과 items 배열', asy
   while(tree.moments.length<3)tree=addMoment(tree,{title:'담은 순간',note:'',emotion:'설렘',date:'2026-11-21',url:''},tree.moments[0].id,'2026-11-21T00:00:00.000Z');
   await workspace.write(principal('singer'),{state:{version:1,trees:[tree]},expectedRevision:0,clientKey:'seed'});
   const shareRepo=createMemoryShareRepo();
-  const share=await shareRepo.create({productId,shareId:'s'.repeat(24),subjectId:'singer',treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:tree.moments.length,origin:'auto'});
+  const share=await shareRepo.create({productId,shareId:'s'.repeat(24),subjectId:'singer',treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:tree.moments.length});
   const discoverRepo=createMemoryTreeDiscoverRepo();
   await discoverRepo.set({productId,subjectId:'singer',treeId:tree.id,discover:true});
   const communityRepo=createMemoryCommunityRepo({isDiscoverOn:(p,s,t)=>discoverRepo.isOn(p,s,t)});

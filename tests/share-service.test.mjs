@@ -636,7 +636,7 @@ test('#1443 public read states agree for shares and visits: hidden 404, private 
  const read=(kind,share)=>request(handle,'GET','/api/public/'+kind+'/'+share);
  const states={
   hidden:{status:404,code:'share_not_found',message:'공유 주소를 찾을 수 없어요.'},
-  private:{status:403,code:'share_private',message:'소유자가 이 트리를 비공개로 바꿨어요.'},
+  private:{status:403,code:'share_private',message:'소유자가 이 트리를 나만 보기로 바꿨어요.'},
   revoked:{status:410,code:'share_revoked',message:'소유자가 이 공유를 취소했어요.'}
  };
  const seen=new Map();

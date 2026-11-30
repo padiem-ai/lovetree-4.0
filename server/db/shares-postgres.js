@@ -140,21 +140,8 @@ export function createShareRepo(pool) {
       );
       return result.rowCount;
     },
-    // #538: 자동 공개 행이 없으면 만든다(트리 하나에 자동 행 하나).
-    // #1046: 주인이 취소한 행(status='revoked', revoked_at 있음)은 되살리지 않는다 — ON CONFLICT DO NOTHING.
-    // 다시 공유는 공유 창에서 직접 새 링크를 만들 때만 이뤄진다(동기화가 같은 주소를 다시 켜지 않는다).
-    async upsertAutoShare({productId,subjectId,shareId,treeId,entryMomentId,momentCount}) {
-      const result = await pool.query(
-        `INSERT INTO lovetree_shares (product_id,share_id,subject_id,tree_id,entry_moment_id,initial_view,origin,moment_count)
-         VALUES ($1,$2,$3,$4,$5,'book','auto',$6)
-         ON CONFLICT (product_id,subject_id,tree_id) WHERE origin='auto' DO NOTHING
-         RETURNING *`,
-        [productId,shareId,subjectId,treeId,entryMomentId,momentCount]
-      );
-      return row(result.rows[0]);
-    },
     // #538: 문서에서 사라진 트리의 공유 행은 즉시 내린다(주인이 지우면 바로 내려감).
-    // 자동 공개 행만이 아니라 주인이 만든 행도 함께 내린다 — 트리가 없는 공유 행(유령)을 남기지 않는다.
+    // 주인이 만든 행(과 예전 자동 행)을 함께 내린다 — 트리가 없는 공유 행(유령)을 남기지 않는다.
     async revokeSharesNotIn({productId,subjectId,treeIds}) {
       const result = await pool.query(
         `UPDATE lovetree_shares SET status='revoked', revoked_at=COALESCE(revoked_at,now()), updated_at=now()

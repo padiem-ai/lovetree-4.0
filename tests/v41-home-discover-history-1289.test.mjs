@@ -1,7 +1,7 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDiscoverRuntime, DISCOVER_NEWS_KEY} from '../public/v41/shell/discover-runtime.mjs';
-import {newlyPublishedTrees} from '../public/v41/shell/notice.mjs';
+import {newlyReachedTrees} from '../public/v41/shell/notice.mjs';
 import {dismissDiscoverAskIfOpen} from './helpers/discover-ask.mjs';
 
 // #1495(2026-11-27 대표 결정): 둘러보기 소개 물음 창을 없애고, 같은 조건(쓰기 가능한 계정·순간 3개 이상·아직 소개 안 함)이면
@@ -19,6 +19,9 @@ function setup({answer = {ok:true,discover:false}, defer = false, storage = memo
   source:'server', model:{trees},
   shareApi:{
    getTreeDiscover: () => defer ? new Promise(resolve => { resolveResponse = resolve; }) : Promise.resolve(answer),
+   // 2026-11-30(#1813): 소개 줄은 공유되어 공개인 트리에만 남는다 — 이 시험의 트리는 공유·공개로 본다.
+   list: async () => ({ok:true, shares: trees.map(tree => ({treeId: tree.id, status: 'active'})), nextCursor: null}),
+   getTreeVisibility: async () => ({ok:true, visibility:'public'}),
    setTreeDiscover: async (treeId, discover) => { puts.push([treeId, discover]); return {ok:true, discover}; }
   }
  };
@@ -142,7 +145,7 @@ test('#1478 보이는지 확인이나 누르기가 실패해도 시험을 멈추
  assert.equal(await dismissDiscoverAskIfOpen(raced),true);
 });
 test('#1478 줄 후보는 순간 3개 이상 트리뿐 — 2개 이하·빈 트리만 있으면 남기지 않는다',()=>{
- assert.deepEqual(newlyPublishedTrees(null,{a:1,b:2}),[]);
- assert.deepEqual(newlyPublishedTrees(null,{}),[]);
- assert.deepEqual(newlyPublishedTrees(null,{a:2,b:3}).map(row=>row.treeId),['b']);
+ assert.deepEqual(newlyReachedTrees(null,{a:1,b:2}),[]);
+ assert.deepEqual(newlyReachedTrees(null,{}),[]);
+ assert.deepEqual(newlyReachedTrees(null,{a:2,b:3}).map(row=>row.treeId),['b']);
 });

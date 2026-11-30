@@ -1,5 +1,5 @@
 // 안내 줄의 자리와 순서, 읽기 오류 안내.
-import {createNotifier, syncedNoticeText, newlyPublishedTrees, NOTICE_HIDE_MS} from "./notice.mjs";
+import {createNotifier, syncedNoticeText, NOTICE_HIDE_MS} from "./notice.mjs";
 import {createNoticeQueue} from "./notice-queue.mjs";
 
 export function createNoticeRuntime(ctx){

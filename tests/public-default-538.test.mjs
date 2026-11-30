@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-// #538 공개가 기본: 비공개는 누구나 무료(본인 트리만, #830). 저장 성공 뒤 같은 훅에서 자동 공유 행과 moment_count를 동기화한다.
+// 2026-11-30 #1813 새 트리는 나만 보기: 공유하기를 눌러야 공유 행과 공개 행이 생긴다. 저장 성공 뒤에는 순간 수(moment_count)만 동기화한다(자동 공유 행은 더 만들지 않는다). 비공개 전환은 누구나 무료(본인 트리만, #830).
 // 2026-11-16 대표 결정으로 '둘러보기 소개'는 기본 꼬짐이 됐다 — 고객이 켜야 둘러보기·다른 팬 보기에 나오고(무료),
 // 마이그레이션은 지금 나오던 트리를 켜짐으로 채운다. 이 파일의 나열 시험은 그 결정을 따른다.
 import { createTree, addMoment, removeMoment } from '../src/domain.js';
@@ -79,22 +79,32 @@ async function setup({ roles = {}, stageIndex = null } = {}) {
   return { workspace, workspaceRepo, shareRepo, visibilityRepo, discoverRepo, shareService, shareHandle, communityHandle, request, browse, discoverOn, pendingShowSync, waitForShowSync: () => shareService.waitForShowSync() };
 }
 
+// 주인이 '공유하기'를 누른 것과 같은 길(미리보기 → 만들기)로 공유 행을 만든다. 만들면 공개 행도 생긴다(#1813).
+async function ownerShareId(h, tree, who = 'alice') {
+  const input = { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' };
+  const preview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', input, who);
+  const made = await h.request(h.shareHandle, 'POST', '/api/shares', { ...input, previewToken: preview.body.preview.previewToken }, who);
+  assert.equal(made.status, 201);
+  return made.body.share.id;
+}
+
 test('오래된 저장 요청을 재시도해도 현재 트리의 공유와 소개 동의가 유지된다', async () => {
   const h = await setup();
   const who = principal('alice'), oldTree = treeWithMoments(1), currentTree = treeWithMoments(3);
   const first = { state: { version: 1, trees: [oldTree] }, expectedRevision: 0, clientKey: 'old-seed' };
   await h.workspace.write(who, first);
   await h.waitForShowSync();
+  const oldShareId = await ownerShareId(h, oldTree);
   await h.workspace.write(who, { state: { version: 1, trees: [currentTree] }, expectedRevision: 1, clientKey: 'next-seed' });
   await h.waitForShowSync();
+  await ownerShareId(h, currentTree);
   await h.discoverOn(currentTree);
   await h.workspace.write(who, first);
   await h.waitForShowSync();
   const shares = await h.shareService.list('alice');
-  assert.equal(shares.find(row => row.treeId === oldTree.id).status, 'revoked');
+  assert.equal(shares.find(row => row.id === oldShareId).status, 'revoked');
   assert.deepEqual(shares.filter(row => row.status === 'active').map(row => [row.treeId, row.discover]), [[currentTree.id, true]]);
 });
-
 test('무대 소속 갱신이 실패해도 저장·공개·회수·운영 숨김·복구·삭제 결과를 반환한다', async (t) => {
   const calls = [];
   const logger = t.mock.method(console, 'error', () => {});
@@ -106,7 +116,6 @@ test('무대 소속 갱신이 실패해도 저장·공개·회수·운영 숨김
   const input = { treeId: tree.id };
   const preview = await h.shareService.projection('alice', input);
   const made = await h.shareService.create('alice', { ...input, previewToken: preview.previewToken });
-  assert.equal((await h.shareService.revoke('alice', made.share.id)).status, 'revoked');
 
   const [active] = (await h.shareService.list('alice')).filter(row => row.status === 'active');
   const report = await h.request(h.communityHandle, 'POST', `/api/community/shares/${active.id}/report`,
@@ -119,31 +128,32 @@ test('무대 소속 갱신이 실패해도 저장·공개·회수·운영 숨김
   }
   await h.workspace.write(owner, { state: { version: 1, trees: [] }, expectedRevision: 1, clientKey: 'tree-gone' });
   await h.waitForShowSync();
-  assert.deepEqual(calls, Array(10).fill(owner), '저장은 응답 전 색인 재조정 1회와 보임 반영 뒤 색인 재조정 1회를 쓴다');
+  assert.deepEqual(calls, Array(9).fill(owner), '저장은 응답 전 색인 재조정 1회와 보임 반영 뒤 색인 재조정 1회를 쓴다(공유 생성·공개 전환·소개 켜기도 한 번씩 쓴다)');
   assert.equal(logger.mock.callCount(), calls.length);
   assert.ok(logger.mock.calls.every(call => call.arguments.length === 1 && !call.arguments[0].includes('test failure')));
 });
 
-test('새 트리는 공개가 기본이다 — 공유 링크 없이 저장만으로 자동 공개 행이 생긴다', async () => {
+test('새 트리는 나만 보기다 — 저장만으로는 공유 행도 공개 행도 생기지 않고, 공유 전에는 어디에도 보이지 않는다(#1813)', async () => {
   const h = await setup();
   const tree = treeWithMoments(3, { url: 'https://i.ytimg.com/vi/abc/hqdefault.jpg' });
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-1' });
   await h.waitForShowSync();
-  const shares = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
-  assert.equal(shares.length, 1);
-  assert.equal(shares[0].origin, 'auto', '자동 공개 행');
-  assert.equal(shares[0].treeId, tree.id);
-  assert.equal(shares[0].momentCount, 3);
-  assert.equal(shares[0].discoverable, false, 'discoverable 열은 보존만 한다(참조하지 않음)');
-  // 2026-11-16 대표 결정: 자동 공개 행이 생겨도 소개가 꺼져 있으면 둘러보기에 나오지 않는다.
-  assert.deepEqual((await h.browse()).items, [], '소개가 꺼진 새 트리는 둘러보기에 나오지 않는다(기본 꺼짐)');
+  assert.deepEqual(await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' }), [], '저장만으로 공유 행이 생기지 않는다');
+  assert.equal((await h.visibilityRepo.get({ productId: PRODUCT, subjectId: 'alice', treeId: tree.id })).visibility, 'private', '새 트리는 나만 보기다');
+  await h.discoverOn(tree);
+  assert.deepEqual((await h.browse()).items, [], '공유 전에는 소개를 켜도 둘러보기에 나오지 않는다');
+  const unknown = await h.request(h.shareHandle, 'GET', `/api/public/shares/${'x'.repeat(24)}`);
+  assert.equal(unknown.status, 404, '공유 주소가 없으니 공개 읽기도 없다');
+  await assert.rejects(h.shareService.readVisit('x'.repeat(24), {}), err => err.status === 404 || err.code === 'share_not_found', '공개 방문도 열리지 않는다');
 });
 
+// 공유 행 없이 공개 행만 있으면 보이지 않는다 — 공개는 공유 행과 함께 있어야 링크가 열린다(#1813).
 test('둘러보기 소개는 기본 꺼짐 — 켜면 나오고 끄면 빠진다(2026-11-16 대표 결정)', async () => {
   const h = await setup();
   const tree = treeWithMoments(3, { url: 'https://i.ytimg.com/vi/abc/hqdefault.jpg' });
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-1' });
   await h.waitForShowSync();
+  await ownerShareId(h, tree); // 공유 행(공개 행 포함)을 만든 뒤에 소개를 본다
   // 기본값 확인: GET 은 꺼짐을 돌려준다.
   const before = await h.request(h.shareHandle, 'GET', `/api/trees/${tree.id}/discover`, null, 'alice');
   assert.equal(before.status, 200);
@@ -194,6 +204,7 @@ test('기존에 둘러보기에 나오던 트리는 migration(백필) 뒤에도 
   const tree = treeWithMoments(3);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-backfill' });
   await h.waitForShowSync();
+  await ownerShareId(h, tree);
   // migration tree-discover-optin-261116.sql 의 백필과 같은 자리 — '지금 나오던 트리'를 켜짐으로 채운다.
   // (메모리 모형에서는 백필 결과를 저장소에 직접 심는 것으로 같은 상태를 만든다.)
   await h.discoverRepo.set({ productId: PRODUCT, subjectId: 'alice', treeId: tree.id, discover: true });
@@ -207,6 +218,7 @@ test('순간 2개면 둘러보기에 나오지 않고, 3개부터 나온다 — 
   let tree = treeWithMoments(2, { url: MEDIA });
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-2' });
   await h.waitForShowSync();
+  await ownerShareId(h, tree);
   await h.discoverOn(tree); // 이 시험은 나열 조건(3개 경계)을 보는 것 — 소개를 켠다
   assert.deepEqual((await h.browse()).items, [], '순간 2개는 소개 대상이 아니다');
   tree = addMoment(tree, { subject: '윤슬', title: '직접 찍은 순간', note: '사진만', emotion: '고마움', date: '2026-11-03', url: MEDIA }, tree.moments[0].id, CLOCK);
@@ -223,6 +235,7 @@ test('비공개는 누구나 무료로 바꿀 수 있다 — 둘러보기·공�
   const tree = treeWithMoments(3);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-3' });
   await h.waitForShowSync();
+  await ownerShareId(h, tree);
   await h.discoverOn(tree); // 켠 뒤 비공개를 본다
   const [auto] = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
   assert.equal((await h.browse()).items.length, 1, '켜면 둘러보기에 나온다');
@@ -243,11 +256,12 @@ test('비공개는 누구나 무료로 바꿀 수 있다 — 둘러보기·공�
   assert.equal(mine.doc.trees.some(t => t.id === tree.id), true, '비공개여도 내 기록에는 남는다');
 });
 
-test('주인이 트리를 지우면 자동 공개도 즉시 내려간다', async () => {
+test('주인이 트리를 지우면 공유도 즉시 내려간다', async () => {
   const h = await setup();
   const tree = treeWithMoments(3);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-4' });
   await h.waitForShowSync();
+  await ownerShareId(h, tree);
   await h.discoverOn(tree);
   const [auto] = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
   assert.equal((await h.browse()).items.length, 1);
@@ -276,10 +290,6 @@ test('주인이 지운 트리의 주인 만든 공유 행도 회수하고 소개
   };
   const goneShareId = await ownerShare(gone);
   const keptShareId = await ownerShare(kept);
-  // 남은 트리의 자동 공개 행 id — 둘러보기는 트리당 한 행(auto 우선)을 뽑으므로 어느 쪽 행이 나와도
-  // 남은 트리의 것인지만 보면 된다.
-  const keptAutoId = (await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' }))
-    .find(rowValue => rowValue.treeId === kept.id && rowValue.origin === 'auto').shareId;
   assert.equal((await h.browse()).items.length, 2);
   assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: goneShareId })).status, 'active');
 
@@ -293,7 +303,7 @@ test('주인이 지운 트리의 주인 만든 공유 행도 회수하고 소개
   assert.equal((await h.discoverRepo.get({ productId: PRODUCT, subjectId: 'alice', treeId: kept.id })).discover, true, '남은 트리의 소개 행은 그대로다');
   const browse = await h.browse();
   assert.equal(browse.items.length, 1, '둘러보기에는 남은 트리만 나온다');
-  assert.ok([keptAutoId, keptShareId].includes(browse.items[0].shareId), '남은 트리의 공유 행으로 나온다(지워진 트리의 행은 아니다)');
+  assert.equal(browse.items[0].shareId, keptShareId, '남은 트리의 공유 행으로 나온다(지워진 트리의 행은 아니다)');
   const read = await h.request(h.shareHandle, 'GET', `/api/public/shares/${goneShareId}`);
   assert.equal(read.status, 410, '지워진 트리의 공유는 공개 읽기에서도 막힌다');
 });
@@ -332,12 +342,11 @@ test('순간이 1→0→1로 바뀌면 공유 수·공개 읽기·둘러보기�
   await h.workspace.write(owner, { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-empty-share' });
   await h.waitForShowSync();
   await h.discoverOn(tree);
-  const [auto] = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
   const input = { treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book' };
   const preview = await h.request(h.shareHandle, 'POST', '/api/shares/preview', input, 'alice');
   const made = await h.request(h.shareHandle, 'POST', '/api/shares', { ...input, previewToken: preview.body.preview.previewToken }, 'alice');
   assert.equal(made.status, 201);
-  const shareIds = [auto.shareId, made.body.share.id];
+  const shareIds = [made.body.share.id];
 
   const expectPhase = async (momentCount, readStatus, browseCount) => {
     const shares = await Promise.all(shareIds.map(shareId => h.shareRepo.load({ productId: PRODUCT, shareId })));
@@ -379,11 +388,12 @@ test('순간이 1→0→1로 바뀌면 공유 수·공개 읽기·둘러보기�
   assert.equal((await h.discoverRepo.get({ productId: PRODUCT, subjectId: 'alice', treeId: tree.id })).discover, true);
 });
 
-test('신고 숨김·차단은 공개 기본에서도 그대로 막는다', async () => {
+test('신고 숨김·차단은 공유한 뒤에도 그대로 막는다', async () => {
   const h = await setup();
   const tree = treeWithMoments(3);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-6' });
   await h.waitForShowSync();
+  await ownerShareId(h, tree);
   await h.discoverOn(tree);
   const [auto] = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
   const report = await h.request(h.communityHandle, 'POST', `/api/community/shares/${auto.shareId}/report`, { reason: '확인이 필요해요' }, 'bob', 'report-key-1');
@@ -399,6 +409,7 @@ test('공개 응답 어디에도 계정 이름·아이디·이메일이 없다',
   const tree = treeWithMoments(3);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-7' });
   await h.waitForShowSync();
+  await ownerShareId(h, tree);
   await h.discoverOn(tree);
   const browseBody = await h.browse();
   assert.equal(JSON.stringify(browseBody).includes('alice'), false, '둘러보기 카드에 아이디가 없다');
@@ -412,19 +423,38 @@ test('공개 응답 어디에도 계정 이름·아이디·이메일이 없다',
   assert.equal(JSON.stringify({ ...browseBody, ...read.body, ...comments.body }).includes('@'), false, '이메일 꼴이 나가지 않는다');
 });
 
-test('자동 공개 행은 둘러보기 스위치로 바꿀 수 없다(소개 여부는 서버가 조건으로 판단)', async () => {
+test('주인이 공유하기를 누르면 링크로 보이고, 취소하면 다시 안 보인다(#1813)', async () => {
+  const h = await setup();
+  const tree = treeWithMoments(3);
+  await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-link' });
+  await h.waitForShowSync();
+  const shareId = await ownerShareId(h, tree);
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${shareId}`)).status, 200, '공유하기를 누르면 링크로 보인다');
+  assert.equal((await h.visibilityRepo.get({ productId: PRODUCT, subjectId: 'alice', treeId: tree.id })).visibility, 'public', '공유와 함께 공개 상태가 열린다');
+  await h.shareService.revoke('alice', shareId);
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${shareId}`)).status, 410, '취소하면 다시 안 보인다');
+  // 취소 뒤 저장과 공개 전환이 옛 주소를 되살리지 않는다.
+  await h.shareService.setTreeVisibility('alice', tree.id, 'public');
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${shareId}`)).status, 410, '공개로 바꿔도 옛 주소는 410이다');
+});
+
+test('공유 행의 둘러보기 스위치는 취소되면 켤 수 없다 — 숨은 자동 행은 공개로 바꿔도 되살아나지 않는다(#1813)', async () => {
   const h = await setup();
   const tree = treeWithMoments(3);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-8' });
   await h.waitForShowSync();
-  await h.discoverOn(tree);
-  const [auto] = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
-  const off = await h.request(h.shareHandle, 'DELETE', `/api/shares/${auto.shareId}/discovery`, null, 'alice');
-  assert.equal(off.status, 409);
-  assert.equal(off.body.error.code, 'share_auto_managed');
-  assert.equal((await h.browse()).items.length, 1, '그래도 둘러보기에는 나온다');
+  const shareId = await ownerShareId(h, tree);
+  assert.equal((await h.shareService.setDiscoverable('alice', shareId, true)).discoverable, true, '살아 있는 주인 공유는 소개를 켤 수 있다');
+  await h.shareService.revoke('alice', shareId);
+  const err = await h.shareService.setDiscoverable('alice', shareId, true).then(() => null, error => error);
+  assert.equal(err?.code, 'share_revoked', '취소된 공유는 소개를 켤 수 없다');
+  // 옛 자동 행(취소됨)이 남아 있어도 공개로 바꾸면 되살아나지 않는다.
+  await h.shareRepo.create({ productId: PRODUCT, subjectId: 'alice', shareId: 'legacy-auto'.padEnd(24, 'x'), treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount: 3, origin: 'auto' });
+  await h.shareRepo.revoke({ productId: PRODUCT, subjectId: 'alice', shareId: 'legacy-auto'.padEnd(24, 'x') });
+  await h.shareService.setTreeVisibility('alice', tree.id, 'public');
+  assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: 'legacy-auto'.padEnd(24, 'x') })).status, 'revoked', '숨은 자동 행은 공개로 바꿔도 되살아나지 않는다');
+  assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${'legacy-auto'.padEnd(24, 'x')}`)).status, 410);
 });
-
 // #986 후속(CTO 결정): 격리된 트리는 자동 공유하지 않는다. 정상 트리는 지금처럼 자동 공유되고,
 // 격리 트리에 이미 공유·소개 행이 있으면 해제하지 않는다 — 사용자가 트리를 고쳐 저장하면 살아난다.
 function deviantTree() {
@@ -432,7 +462,7 @@ function deviantTree() {
   return { ...tree, moments: [...tree.moments, { ...tree.moments[0], id: 'moment-second-root', parentId: null }] };
 }
 
-test('격리 트리가 섞인 문서를 저장하면 격리 트리는 자동 공유되지 않고 정상 트리는 지금처럼 공유된다', async () => {
+test('격리 트리가 섞인 문서를 저장해도 자동 공유 행은 생기지 않고, 격리 트리의 기존 공유 행은 해제하지 않는다(#1813)', async () => {
   const h = await setup();
   const good = treeWithMoments(2);
   const deviant = deviantTree();
@@ -451,22 +481,19 @@ test('격리 트리가 섞인 문서를 저장하면 격리 트리는 자동 공
   await h.waitForShowSync();
 
   const rows = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
-  const auto = rows.filter(row => row.origin === 'auto' && row.status === 'active');
-  assert.deepEqual(auto.map(row => row.treeId), [grown.id], '자동 공유 행은 정상 트리에만 생긴다');
-  assert.equal(auto.find(row => row.treeId === grown.id).momentCount, 3, '정상 트리의 순간 수는 지금처럼 갱신된다');
+  assert.deepEqual(rows.filter(row => row.status === 'active').map(row => row.treeId), [deviant.id], '저장만으로는 정상 트리도 공유 행을 만들지 않는다(격리 트리의 기존 행만 남는다)');
   const quarantined = rows.find(row => row.treeId === deviant.id);
   assert.equal(quarantined.status, 'active', '격리 트리의 기존 공유 행은 해제하지 않는다');
   assert.equal(quarantined.treeId, deviant.id);
 });
 
-test('#1046: 공유 취소 뒤 저장이 있어도 옛 자동 주소는 410으로 남고, 직접 다시 공유만 새 주소를 연다', async () => {
+test('#1046: 공유 취소 뒤 저장이 있어도 옛 주소는 410으로 남고, 직접 다시 공유만 새 주소를 연다', async () => {
   const h = await setup();
   const tree = treeWithMoments(3);
   await h.workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-revoke-1046' });
   await h.waitForShowSync();
-  const [auto] = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
-  assert.equal(auto.status, 'active', '처음엔 자동 공개가 열려 있다');
-  const oldId = auto.shareId;
+  const oldId = await ownerShareId(h, tree);
+  assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: oldId })).status, 'active', '처음엔 공유가 열려 있다');
   assert.equal((await h.request(h.shareHandle, 'GET', `/api/public/shares/${oldId}`)).status, 200);
 
   assert.equal((await h.shareService.revoke('alice', oldId)).status, 'revoked');

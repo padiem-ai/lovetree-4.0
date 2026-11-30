@@ -33,14 +33,14 @@ export function createMemoryStatsRepo({
       const allShares = await shareRepo.allForProduct({ productId });
       const shares = allShares.filter((row) => row?.status === 'active');
       const roles = roleStore?.list ? await roleStore.list({ productId }) : [];
-      const privateTrees = visibilityRepo?.privateTrees ? await visibilityRepo.privateTrees({ productId }) : [];
+      const openTrees = visibilityRepo?.publicTrees ? await visibilityRepo.publicTrees({ productId }) : null;
       const hiddenShares = communityRepo?.inspect ? new Set(communityRepo.inspect().hiddenShares ?? []) : new Set();
 
       const aiSubjects = new Set(roles.filter((row) => row?.role === 'ai_customer').map(subjectOf).filter(Boolean));
       // 시험 계정(role='tester', #671) — 레인 시험 계정을 '실제 사용자'와 갈라 센다. AI 와 겹치면 AI 로 센다.
       const testerSubjects = new Set(roles.filter((row) => row?.role === 'tester').map(subjectOf).filter(Boolean));
       const where = (row) => (aiSubjects.has(subjectOf(row)) ? 'Ai' : (testerSubjects.has(subjectOf(row)) ? 'Tester' : 'Real'));
-      const privateKeys = new Set(privateTrees.map((row) => `${subjectOf(row)}\u0000${row.treeId}`));
+      const publicKeys = openTrees ? new Set(openTrees.map((row) => `${subjectOf(row)}\u0000${row.treeId}`)) : null;
 
       const totals = {
         accountsReal: 0, accountsAi: 0, accountsTester: 0, accountsNewReal: 0, accountsNewAi: 0, accountsNewTester: 0,
@@ -88,7 +88,7 @@ export function createMemoryStatsRepo({
       };
       for (const share of shares) {
         const key = `${subjectOf(share)}\u0000${share.treeId}`;
-        if (privateKeys.has(key)) continue;
+        if (publicKeys && !publicKeys.has(key)) continue;
         publicTrees.set(key, { group: where(share), title: treeTitleOf(subjectOf(share), share.treeId) });
         const discoverOn = discoverRepo ? await discoverRepo.isOn(productId, subjectOf(share), share.treeId) : true;
         // 숨김은 공유 행 하나가 아니라 트리 전체에 걸린다 — 같은 트리의 다른 행이 숨겨졌으면 그 트리도 빠진다(SQL 과 같은 규칙).
