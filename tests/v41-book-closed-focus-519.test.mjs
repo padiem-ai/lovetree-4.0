@@ -432,3 +432,111 @@ test('#1757 순간 목차는 바깥 클릭·Esc로 닫히고 초점이 연 단�
     }
   } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
 });
+
+// #1785: 재생 창의 재생기(다른 출처 iframe)에 초점이 있으면 Esc를 책 문서가 받지 못한다.
+// 재생기 안에서 Tab으로 나오면 닫기 단추에 초점이 가고, Enter로 닫으면 연 단추(이어 보기)로 돌아와야 한다.
+// 재생기는 바깥망 없이 시험용 다른 출처 iframe으로 바꿔 쓴다(YouTube 스크립트·임베드 주소를 가로채 대신 준다).
+const PLAYER_STUB = `(function () {
+  function Player(host, options) {
+    var self = this;
+    var frame = document.createElement('iframe');
+    frame.id = host.id;
+    frame.title = '시험용 재생기';
+    frame.src = 'https://www.youtube.com/embed/stub-video';
+    host.replaceWith(frame);
+    this._frame = frame;
+    setTimeout(function () { if (options && options.events && options.events.onReady) options.events.onReady({ target: self }); }, 30);
+  }
+  Player.prototype.playVideo = function () {};
+  Player.prototype.pauseVideo = function () {};
+  Player.prototype.seekTo = function () {};
+  Player.prototype.loadVideoById = function () {};
+  Player.prototype.getCurrentTime = function () { return 0; };
+  Player.prototype.getDuration = function () { return 60; };
+  Player.prototype.getPlayerState = function () { return 2; };
+  Player.prototype.getIframe = function () { return this._frame; };
+  Player.prototype.destroy = function () { if (this._frame) this._frame.remove(); };
+  window.YT = { Player: Player };
+  if (typeof window.onYouTubeIframeAPIReady === 'function') window.onYouTubeIframeAPIReady();
+})();`;
+const PLAYER_FRAME = '<!doctype html><html lang="ko"><body style="margin:0;background:#000"><button type="button" id="stubInner">시험 재생기 안 단추</button><button type="button" id="stubInner2">시험 재생기 안 단추 둘</button></body></html>';
+
+test('#1785 재생 창의 재생기 안에서 Tab으로 나오면 닫기 단추로 가고, Enter로 닫으면 연 단추로 돌아온다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 초점 시험 건너뜀이 실패다 — ${skip}`);
+  const server = await serve(ROOT);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+    let tree = createTree({ subject: '재생 초점', title: '첫 장', date: '2026-11-25', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, '2026-11-25T00:00:00Z');
+    tree.title = '재생 초점 책';
+    for (let j = 1; j < 3; j++) tree = addMoment(tree, { subject: '재생 초점', title: `두 번째 ${j}`, date: '2026-11-26', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, tree.moments[0].id, `2026-11-26T00:00:0${j}Z`);
+    await ctx.route('**/i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"></svg>' }));
+    await ctx.route('**/api/youtube/oembed*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ videoId: 'v0000000001', title: '영상', authorName: '채널', thumbnailUrl: '' }) }));
+    await ctx.route('https://www.youtube.com/iframe_api', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: PLAYER_STUB }));
+    await ctx.route('https://www.youtube.com/embed/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: PLAYER_FRAME }));
+    await ctx.route('**/api/**', (r) => {
+      if (/\/api\/workspace/.test(r.request().url())) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree], prefs: { theme: 'night' } }, subject: 'focus-1785', writeSubjectBound: true }) });
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [] }) });
+    });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e.message || e)));
+    await page.goto(`${base}/v41/?account=1#my/book`, { waitUntil: 'load' });
+    let frame = null;
+    for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find((f) => /track59-sketchbook/.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+    assert.ok(frame, '책 프레임이 열리지 않음');
+    await page.waitForTimeout(1800);
+    // 키보드로 이어 보기 단추에 초점을 두고 Enter로 연다(창을 닫으면 이 단추로 돌아와야 한다).
+    const hasOpener = await frame.evaluate(() => { const b = document.getElementById('playAllBtn'); return !!b && !b.hidden; });
+    assert.ok(hasOpener, '이어 보기 단추를 찾지 못함');
+    await frame.locator('#playAllBtn').focus();
+    await page.keyboard.press('Enter');
+    await frame.waitForFunction(() => document.getElementById('playback').classList.contains('open'), null, { timeout: 8000 });
+    await frame.waitForFunction(() => document.getElementById('pbPlayer')?.tagName === 'IFRAME', null, { timeout: 15000 });
+    await page.waitForTimeout(300);
+    const activeId = () => frame.evaluate(() => { const a = document.activeElement; return a ? (a.id || a.tagName) : ''; });
+
+    // 1) Tab으로 재생기(iframe) 안까지 간다.
+    let reached = false;
+    for (let i = 0; i < 30 && !reached; i++) { await page.keyboard.press('Tab'); await page.waitForTimeout(80); reached = (await activeId()) === 'pbPlayer'; }
+    assert.ok(reached, '창 안의 Tab 순서로 재생기(iframe)까지 초점이 간다');
+
+    // 2) 재생기 안에서 Tab을 한 번 더 누르면 창 안의 닫기 단추에 초점이 와야 한다.
+    // 재생기 안의 Tab 순서는 재생기 내부에 달렸으니 밖으로 처음 나가는 자리를 본다.
+    const trail = [];
+    let leftTo = null;
+    for (let i = 0; i < 12 && leftTo === null; i++) { await page.keyboard.press('Tab'); await page.waitForTimeout(120); const id = await activeId(); trail.push(id); if (id !== 'pbPlayer') leftTo = id; }
+    assert.equal(leftTo, 'pbCloseBottom', '재생기 밖으로 처음 나간 초점은 닫기 단추(pbCloseBottom)여야 한다 — 걸음: ' + trail.join(' > '));
+    const closeBox = await frame.evaluate(() => { const b = document.getElementById('pbCloseBottom'); const r = b.getBoundingClientRect(); return { w: r.width, h: r.height, name: b.textContent.trim() }; });
+    assert.ok(closeBox.w >= 44 && closeBox.h >= 44, '닫기 단추는 44×44 이상이다: ' + JSON.stringify(closeBox));
+    assert.match(closeBox.name, /닫기 \(Esc\)/, '닫기 단추 글자에 Esc 안내가 있다');
+
+    // 3) Enter로 닫으면 창이 닫히고, 초점은 이어 보기 단추로 돌아온다.
+    await page.keyboard.press('Enter');
+    await frame.waitForFunction(() => !document.getElementById('playback').classList.contains('open'), null, { timeout: 5000 });
+    await page.waitForTimeout(150);
+    assert.equal(await activeId(), 'playAllBtn', '닫은 뒤 초점은 연 단추(이어 보기)에 있다');
+
+    // 4) 다시 열고 재생기에서 나온 뒤 Esc로도 닫힌다(닫기 단추에 초점이 있으면 Esc가 책 문서에서 닫는다).
+    await page.keyboard.press('Enter');
+    await frame.waitForFunction(() => document.getElementById('playback').classList.contains('open'), null, { timeout: 8000 });
+    await frame.waitForFunction(() => document.getElementById('pbPlayer')?.tagName === 'IFRAME', null, { timeout: 15000 });
+    await page.waitForTimeout(300);
+    let inside = false;
+    for (let i = 0; i < 30 && !inside; i++) { await page.keyboard.press('Tab'); await page.waitForTimeout(80); inside = (await activeId()) === 'pbPlayer'; }
+    assert.ok(inside, '두 번째 열기에서도 Tab으로 재생기까지 간다');
+    let back = null;
+    for (let i = 0; i < 12 && back === null; i++) { await page.keyboard.press('Tab'); await page.waitForTimeout(120); const id = await activeId(); if (id !== 'pbPlayer') back = id; }
+    assert.equal(back, 'pbCloseBottom', '두 번째 열기에서도 재생기 밖으로 나가면 닫기 단추다');
+    await page.keyboard.press('Escape');
+    await frame.waitForFunction(() => !document.getElementById('playback').classList.contains('open'), null, { timeout: 5000 });
+    assert.deepEqual(errors, [], `화면 오류 ${errors.join(' | ')}`);
+    await ctx.close();
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    server.close();
+  }
+});
