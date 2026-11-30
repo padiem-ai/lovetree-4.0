@@ -240,6 +240,7 @@ test('방문 쓰기 ①~⑤ — 메모리 저장소와 세 구분된 세션으�
  await shareRepo.create({productId:PRODUCT,shareId:SHARE,subjectId:'alice',treeId:tree.id,entryMomentId:MOMENT,view:'book',momentCount:3});
  const share=await shareRepo.setDiscoverable({productId:PRODUCT,subjectId:'alice',shareId:SHARE,discoverable:true});
  const visibilityRepo=createMemoryTreeVisibilityRepo();
+ await visibilityRepo.set({productId:PRODUCT,subjectId:'alice',treeId:tree.id,visibility:'public'}); // #1813: 공유한 트리는 공개 행이 있어야 보인다
  const roleFor=async ()=>null;
  const communityRepo=createMemoryCommunityRepo({now:()=>new Date(clockMs).toISOString(),roleFor,isPrivateTree:visibilityRepo.isPrivate});
  communityRepo.seedShares([share]);
