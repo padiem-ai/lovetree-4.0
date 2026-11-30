@@ -132,8 +132,6 @@ const authenticate = createSharedAccessAuth({ enabled: true, legacy: noLegacySes
 // 계정 탈퇴 (2026-11-03). 파일 저장소는 미디어 경로와 같은 인스턴스를 쓴다 — 삭제가 같은 폴더를 정리한다.
 const mediaStore = process.env.LOVETREE_MEDIA_DIR ? createPrivateMediaStore({ directory: process.env.LOVETREE_MEDIA_DIR }) : null;
 const accountRepo = createAccountRepo(pool);
-const handleRepo = createHandleRepo(pool);
-const handleService = createHandleService({ repo: handleRepo, productId: LOVETREE_PRODUCT_ID });
 const accountService = createAccountService({ repo: accountRepo, productId: LOVETREE_PRODUCT_ID, admin, mediaStore });
 const accountDeleteRpcRepo = createAccountDeleteRpcRepo(pool);
 const accountDeletionWorkflow = createSharedAccountDeletionWorkflow({
