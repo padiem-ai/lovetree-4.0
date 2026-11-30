@@ -39,7 +39,17 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const toolbarTabs=dialog.querySelector('.community-tabs'),topRow=el('div','community-top-row'),sortLabel=form.querySelector('.community-sort-label');
  toolbarTabs.before(topRow);topRow.append(toolbarTabs,form,sortLabel);
  // 검색칸은 처음부터 열어 두고, 제출 단추 없이 입력 후 자동으로 찾는다.
- query.placeholder='🔍 찾기';query.setAttribute('aria-label','가수·노래·무대 찾기');
+ // #1766: 이모지 돋보기 대신 다른 화면과 같은 선 아이콘을 찾기 칸 앞에 둔다.
+ query.placeholder='찾기';query.setAttribute('aria-label','가수·노래·무대 찾기');
+ const searchIcon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ searchIcon.setAttribute('class','community-search-icon');searchIcon.setAttribute('viewBox','0 0 24 24');
+ searchIcon.setAttribute('aria-hidden','true');
+ for(const attrs of [{tag:'circle',cx:'10.5',cy:'10.5',r:'6.5'},{tag:'line',x1:'15.3',y1:'15.3',x2:'21',y2:'21'}]){
+  const part=document.createElementNS('http://www.w3.org/2000/svg',attrs.tag);
+  for(const [k,v] of Object.entries(attrs))if(k!=='tag')part.setAttribute(k,v);
+  searchIcon.append(part);
+ }
+ form.prepend(searchIcon);
  const searchClear=el('button','community-search-clear','×');
  searchClear.type='button';searchClear.setAttribute('aria-label','찾기 지우기');
  form.append(searchClear);
