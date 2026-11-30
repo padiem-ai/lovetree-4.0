@@ -5,6 +5,7 @@ import {createNoticeRuntime} from "./shell/notice-runtime.mjs";
 import {createViewPreferences} from "./shell/view-preferences.mjs";
 import {createNavigationMenu} from "./shell/navigation-menu.mjs";
 import {createSessionState} from "./shell/session-state.mjs";
+import {createNotices} from "./notices.mjs";
 import {createWritingRuntime} from "./shell/writing-runtime.mjs";
 import {createNavigationRuntime} from "./shell/navigation-runtime.mjs";
 import {createFrameSheet} from "./shell/frame-sheet.mjs";
@@ -23,6 +24,7 @@ const modules=[
   createViewPreferences(ctx),
   createNavigationMenu(ctx),
   createSessionState(ctx),
+  createNotices(ctx),
   createWritingRuntime(ctx),
   createNavigationRuntime(ctx),
   createFrameSheet(ctx),

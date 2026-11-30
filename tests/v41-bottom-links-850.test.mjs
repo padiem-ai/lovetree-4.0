@@ -95,6 +95,7 @@ test('#850 하단 링크와 지도·그래프 하단 요소 겹침 0(1440·390)'
 // 빼고, 계정 메뉴(로그인)와 휴대폰 메뉴(☰)에 같은 네 항목을 둔다. 첫 화면·공개 감상에는 남긴다.
 // 공개 감상에서는 링크 줄이 화면 내용과 겹치지 않고(겹침 0), 화면 틀은 화면 끝까지 이어진다.
 const LINK_NAMES = ['새 소식', '의견 보내기', '개인정보 처리방침', '이용약관'];
+const NOTICE_LINK_NAMES = ['새 소식', '공지', '의견 보내기', '개인정보 처리방침', '이용약관'];
 test('#1488 바닥 링크: 안쪽 다섯 화면에서 빠지고 계정 메뉴·휴대폰 메뉴에 네 항목, 첫 화면·공개 감상은 남고 겹침 0', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 420000 }, async () => {
   const { openShellState, BOX_FN, FRAME_ITEMS_FN, overlapArea, INNER_SCREENS } = await import('./helpers/shell-states.mjs');
   const server = await serve();
@@ -140,7 +141,7 @@ test('#1488 바닥 링크: 안쪽 다섯 화면에서 빠지고 계정 메뉴·�
         await page.locator('#mobile-more').click();
         const items = await page.evaluate(() => [...document.querySelectorAll('#header-overflow [role=menuitem]')].filter((e) => e.getClientRects().length).map((e) => ({ t: e.textContent.trim(), href: e.getAttribute('href'), target: e.getAttribute('target'), h: Math.round(e.getBoundingClientRect().height) })));
         rows.push({ case: 'mobile-menu', items });
-        for (const name of LINK_NAMES) {
+        for (const name of NOTICE_LINK_NAMES) {
           const item = items.find((i) => i.t === name);
           assert.ok(item, '휴대폰 메뉴에 ' + name + ' 항목이 있다: ' + items.map((i) => i.t).join('|'));
           assert.ok(item.h >= 44, name + ' 누름 높이 44px 이상(' + item.h + ')');
@@ -156,7 +157,7 @@ test('#1488 바닥 링크: 안쪽 다섯 화면에서 빠지고 계정 메뉴·�
       try {
         const names = await page.evaluate(() => [...document.querySelectorAll('.home-links .feedback-link')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map((e) => e.textContent.trim()));
         rows.push({ case: 'home', kind, names });
-        assert.deepEqual(names, LINK_NAMES, kind + ' 첫 화면 바닥 링크 네 개');
+        assert.deepEqual(names, NOTICE_LINK_NAMES, kind + ' 첫 화면 바닥 링크 다섯 개');
       } finally { await ctx.close(); }
     }
     // 공개 감상: 링크 줄은 남고, 화면 내용과 겹침 0 — 처음 자리와 맨 아래까지 굴린 자리 모두. 화면 틀은 링크 줄 위에서 끝난다.
@@ -515,5 +516,47 @@ test('#1761 공통 아래 줄: 네 링크 간격·왼쪽 여백이 위쪽 내용
       }
       await ctx.close();
     }
+  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});
+
+test('공지 띠는 무대를 밀고, 닫아도 목록에는 남으며 안 읽음 점이 사라진다(390)', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const notice = {
+    id: 'notice-1', kind: 'service', priority: 'critical', title: '긴급 점검 안내', body: '오늘 밤 점검이 있어요.',
+    link: { label: '자세히 보기', path: '/v41/#settings/handle' }, channels: ['list', 'banner', 'inbox'],
+    pinned: false, dismissible: true, endsAt: '2026-12-01T00:00:00.000Z', publishedAt: '2026-11-30T00:00:00.000Z', seen: false
+  };
+  try {
+    const { ctx, page, errors } = await openShellState(browser, origin, { kind: 'member', screen: 'home', width: 390, height: 844, notices: { items: [notice], active: [notice] } });
+    try {
+      await page.waitForFunction(() => !document.getElementById('notice-banner').hidden);
+      const before = await page.evaluate(() => {
+        const banner = document.getElementById('notice-banner'), frame = document.getElementById('view'), root = document.documentElement;
+        const rect = banner.getBoundingClientRect(), fr = frame.getBoundingClientRect();
+        const close = document.getElementById('notice-banner-close').getBoundingClientRect();
+        const link = document.getElementById('notice-banner-link').getBoundingClientRect();
+        return { role: banner.getAttribute('role'), bannerTop: rect.top, bannerBottom: rect.bottom, height: rect.height, stageTop: fr.top, paddingTop: parseFloat(getComputedStyle(frame).paddingTop), safeTop: parseFloat(getComputedStyle(root).getPropertyValue('--lt-safe-top')), close: { w: close.width, h: close.height }, link: { w: link.width, h: link.height }, dot: !!document.getElementById('notices-link').classList.contains('has-dot') };
+      });
+      assert.equal(before.role, 'alert', 'critical 띠는 경고 역할');
+      assert.ok(Math.abs(before.bannerTop - before.stageTop) <= 1, '띠는 머리줄 아래 무대 위에 있다');
+      assert.ok(Math.abs(before.safeTop - before.height) <= 1, '띠 높이가 안전 여백에 더해진다' + JSON.stringify(before));
+      assert.ok(Math.abs(before.paddingTop - before.safeTop) <= 1, '안전 여백만큼 내용이 밀린다' + JSON.stringify(before));
+      assert.ok(before.bannerBottom <= before.stageTop + before.paddingTop + 1, '띠가 내용을 덮지 않는다');
+      assert.ok(before.close.w >= 44 && before.close.h >= 44, '닫기 44px 이상');
+      assert.ok(before.link.w > 0 && before.link.h >= 44, '링크 44px 이상');
+      assert.equal(before.dot, true, '안 읽은 공지 점이 있다');
+      await page.locator('#notice-banner-close').click();
+      await page.waitForFunction(() => document.getElementById('notice-banner').hidden && parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lt-safe-top')) === 0);
+      await page.locator('#notices-link').click();
+      await page.waitForFunction(() => document.getElementById('notices-panel').open);
+      assert.equal(await page.locator('.notice-item').count(), 1, '닫은 공지도 목록에는 남는다');
+      await page.locator('.notice-item-head').click();
+      await page.waitForFunction(() => !document.querySelector('.notice-body').hidden);
+      assert.equal(await page.locator('.notice-dot').count(), 0, '펼치면 안 읽음 점이 사라진다');
+      assert.deepEqual(errors, [], '화면 스크립트 오류 없음');
+    } finally { await ctx.close(); }
   } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
 });

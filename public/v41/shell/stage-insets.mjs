@@ -7,6 +7,7 @@ export function mountStageInsets(stage) {
   const root = doc.documentElement;
   const links = doc.querySelector('.home-links');
   const header = doc.querySelector('.app-header');
+  const banner = doc.getElementById('notice-banner');
   const pointers = new Map();
   let suppressClick = null;
 
@@ -15,8 +16,9 @@ export function mountStageInsets(stage) {
     const row = links?.getBoundingClientRect();
     const reservesLinks = doc.body.matches('.home-screen, .share-visitor') && row?.height &&
       win.getComputedStyle(links).visibility !== 'hidden';
+    const bannerHeight = banner && !banner.hidden && banner.getClientRects().length ? banner.getBoundingClientRect().height : 0;
     root.style.setProperty('--lt-stage-top', stage.getBoundingClientRect().top + 'px');
-    root.style.setProperty('--lt-safe-top', (caption?.getBoundingClientRect().height || 0) + 'px');
+    root.style.setProperty('--lt-safe-top', ((caption?.getBoundingClientRect().height || 0) + bannerHeight) + 'px');
     root.style.setProperty('--lt-safe-bottom', (reservesLinks ? row.height + parseFloat(win.getComputedStyle(links).bottom) : 0) + 'px');
   }
 
@@ -128,8 +130,8 @@ export function mountStageInsets(stage) {
   }, true);
 
   const observer = new ResizeObserver(sync);
-  for (const el of [header, links]) if (el) observer.observe(el);
-  new MutationObserver(sync).observe(doc.body, {attributes:true, attributeFilter:['class','data-fab-lift']});
+  for (const el of [header, links, banner]) if (el) observer.observe(el);
+  new MutationObserver(sync).observe(doc.body, {attributes:true, attributeFilter:['class','data-fab-lift','hidden'], subtree:true});
   sync();
   return sync;
 }
