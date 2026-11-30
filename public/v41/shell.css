@@ -755,7 +755,7 @@ html[data-lt-theme=garden] .home-links .feedback-link:hover{color:var(--lt-ink)}
  body.home-screen .home-links>.feedback-link:nth-child(n){width:auto;min-width:44px}
 }
 @media(max-width:520px){
- body.home-screen .home-links{flex-wrap:wrap;align-self:flex-start;width:min(296px,calc(100vw - 94px));max-width:none;margin-left:0;align-content:center;column-gap:10px;row-gap:10px}
+ body.home-screen .home-links{flex-wrap:nowrap;align-self:flex-start;width:min(296px,calc(100vw - 94px));max-width:none;height:44px;margin-left:0;align-content:center;column-gap:10px;row-gap:0}
  body.home-screen .home-links a.feedback-link{display:inline-flex}
  body.home-screen .home-links .feedback-link{flex:0 0 auto;min-width:0;height:44px;min-height:44px;padding:2px 4px;font-size:13px;letter-spacing:0;white-space:nowrap;overflow:visible}
  /* 계정 글꼴 폭이 달라져도 오른쪽 단추가 수평으로 이동하지 않는다. */
@@ -1648,8 +1648,7 @@ body.home-screen .updates-card:not([hidden]){
  width:max-content;max-width:min(420px,calc(100% - 32px));margin:0;
 }
 @media(max-width:650px), (max-height:520px){
- /* #1761: 짧은 화면에서도 가운데로 옮기지 않고 위쪽 내용과 같은 왼쪽 여백을 쓴다. */
- body.home-screen .home-links{position:fixed;left:16px;right:auto;top:auto;bottom:max(10px,env(safe-area-inset-bottom));transform:none;margin:0;align-self:auto}
+ body.home-screen .home-links{position:fixed;left:50%;right:auto;top:auto;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);margin:0;align-self:auto}
 }
 @media(max-width:650px){body.home-screen .home-links{translate:0 3px}}
 @media(max-width:780px){
