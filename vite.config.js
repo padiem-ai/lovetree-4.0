@@ -1,4 +1,16 @@
 import { defineConfig } from 'vite';
+import { resolveBuildRevision } from './tools/postdeploy/build-revision.mjs';
+
+function productionRevision() {
+  return {
+    name: 'v41-public-revision',
+    apply: 'build',
+    generateBundle() {
+      const sha = resolveBuildRevision();
+      this.emitFile({ type: 'asset', fileName: 'v41/build-revision.json', source: JSON.stringify({ sha }) + '\n' });
+    }
+  };
+}
 
 // Keep the raw shell HTML for public-directory fixtures; production replaces it
 // with the HTML emitted by the same build as home (one shared module graph).
@@ -57,7 +69,7 @@ function v41DirectoryIndex() {
 }
 
 export default defineConfig({
-  plugins: [shellEntry(), v41DirectoryIndex()],
+  plugins: [shellEntry(), v41DirectoryIndex(), productionRevision()],
   build: {
     // All entry points share one module graph.
     manifest: true,
