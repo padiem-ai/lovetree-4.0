@@ -316,6 +316,81 @@ test('#1365 아래 링크 줄: 빈 간격은 화면 조작으로 통과하고 �
   }
 });
 
+test('#1743 방문 안내 줄의 댓글·반응 단추는 44px 누름 영역을 갖고 다른 단추·링크와 겹치지 않는다', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {
+  const { fixtureTree, SHARE_ID, FRAME_ITEMS_FN, overlapArea } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const rows = [];
+  try {
+    for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR' });
+      await ctx.addInitScript(value => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
+      const tree = fixtureTree();
+      await ctx.route('**://i.ytimg.com/**', route => route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYI=', 'base64') }));
+      await ctx.route('**/api/**', route => {
+        const url = new URL(route.request().url());
+        const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+        if (url.pathname === '/api/public/shares/' + SHARE_ID) return json(200, { ok: true, share: { id: SHARE_ID, view: 'book', entryMomentId: tree.moments[0].id }, tree });
+        if (url.pathname === '/api/account' || url.pathname === '/api/workspace') return json(401, { ok: false, error: { code: 'not_logged_in' } });
+        return json(200, { ok: true, items: [], shares: [] });
+      });
+      const page = await ctx.newPage();
+      try {
+        await page.goto(`${origin}/v41/#visit/${SHARE_ID}/book`, { waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('#lt-visitor-caption > button', { state: 'visible', timeout: 20000 });
+        await page.waitForFunction(() => {
+          const frame = document.getElementById('view');
+          return frame && !frame.hidden && frame.contentDocument?.documentElement?.getAttribute('data-v41-screen') === 'book';
+        }, null, { timeout: 20000 });
+        const metrics = await page.evaluate(() => {
+          const caption = document.getElementById('lt-visitor-caption');
+          const button = caption.querySelector(':scope > button');
+          const rect = element => element?.getBoundingClientRect();
+          const buttonRect = rect(button);
+          const captionRect = rect(caption);
+          const center = buttonRect && { x: buttonRect.left + buttonRect.width / 2, y: buttonRect.top + buttonRect.height / 2 };
+          const hit = center && document.elementFromPoint(center.x, center.y);
+          const others = [...document.querySelectorAll('.app-header button,.app-header a,.home-links button,.home-links a')]
+            .filter(element => element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden')
+            .map(element => ({ text: (element.innerText || element.textContent || '').trim().slice(0, 40), rect: rect(element) }));
+          const overlaps = others.filter(item => buttonRect && item.rect.left < buttonRect.right && item.rect.right > buttonRect.left && item.rect.top < buttonRect.bottom && item.rect.bottom > buttonRect.top);
+          return {
+            caption: captionRect,
+            button: buttonRect,
+            captionPointer: getComputedStyle(caption).pointerEvents,
+            buttonPointer: getComputedStyle(button).pointerEvents,
+            hitInside: !!hit && button.contains(hit),
+            overlaps,
+            safeTop: getComputedStyle(document.documentElement).getPropertyValue('--lt-safe-top').trim(),
+            theme: document.documentElement.getAttribute('data-lt-theme') || 'night'
+          };
+        });
+        const captionBox = metrics.caption && { x: metrics.caption.left, y: metrics.caption.top, r: metrics.caption.right, b: metrics.caption.bottom };
+        const frameOverlaps = (await page.evaluate(FRAME_ITEMS_FN)).filter(item => overlapArea(item, captionBox) > 0).map(item => item.t || item.tag);
+        assert.ok(metrics.button.width >= 44 && metrics.button.height >= 44, `${width}×${height} ${theme}: 단추 누름 영역 ${JSON.stringify(metrics.button)}`);
+        assert.ok(metrics.caption.height >= 50, `${width}×${height} ${theme}: 안내 줄이 단추를 담을 만큼 높아야 함`);
+        assert.equal(metrics.safeTop, '50px');
+        assert.equal(metrics.captionPointer, 'none');
+        assert.equal(metrics.buttonPointer, 'auto');
+        assert.equal(metrics.hitInside, true);
+        assert.deepEqual(metrics.overlaps, [], `${width}×${height} ${theme}: 다른 단추·링크와 겹침`);
+        assert.deepEqual(frameOverlaps, [], `${width}×${height} ${theme}: 안쪽 화면과 겹침`);
+        assert.equal(metrics.theme, theme);
+        await page.locator('#lt-visitor-caption > button').click();
+        assert.equal(await page.locator('#community-preview').evaluate(element => element.open), true);
+        rows.push({ width, height, theme, button: metrics.button, overlap: 0, clicked: true });
+      } finally {
+        await ctx.close();
+      }
+    }
+  } finally {
+    console.log('#1743 방문 안내 단추', JSON.stringify(rows));
+    await browser.close();
+    await new Promise(ok => server.close(ok));
+  }
+});
+
 // #1488 2번: 휴대폰 ＋ 단추(#mobile-add)는 다섯 화면(서재·트리·보드·책·지도)에 모두 보이고, 화면 안 단추·안내 카드·글자와 12px 이상 떨어진다
 // (책 '▶ 이어 보기'·첫 안내 '알겠어요'를 덮던 것 — #1452 점검 shell-my-book-390).
 test('#1488 휴대폰 ＋ 단추: 다섯 화면에 보이고 화면 안 단추·안내와 12px 이상 떨어진다(390·360)', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 300000 }, async () => {
