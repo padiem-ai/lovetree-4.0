@@ -1077,10 +1077,7 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-panel .community-cover::after{content:"";position:absolute;inset:auto 0 0;height:56%;z-index:2;pointer-events:none;background:linear-gradient(to top,color-mix(in srgb,var(--lt-ink) 78%,transparent),transparent)}
 #community-panel .community-cover-art{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden}
 #community-panel .community-cover-image{position:relative;z-index:1;display:block;width:100%;height:100%;object-fit:cover;object-position:center}
-/* #1322: 흐린 실제 썸네일 배경+가운데 세로 그림은 세로 영상 한 가지에만. */
-#community-panel .community-cover[data-media-kind="video-vertical"] .community-cover-backdrop{position:absolute;inset:-10px;display:block;width:calc(100% + 20px);height:calc(100% + 20px);object-fit:cover;filter:blur(18px);opacity:.78;transform:scale(1.06)}
-/* #1446: 세로 영상도 같은 비율로 잘라 맞춘다 — 가운데 기준이라 얼굴·무대가 한쪽으로 치우치지 않는다. */
-#community-panel .community-cover[data-media-kind="video-vertical"] .community-cover-image{object-fit:cover;object-position:center}
+#community-panel .community-cover-image.lt-video-thumb-image{object-fit:contain}
 #community-panel .community-cover-fallback{position:absolute;inset:0;display:grid;place-items:center;padding:20px;color:var(--lt-pearl);font-size:14px;text-align:center}
 /* #1322: 모든 배지는 같은 자리·같은 크기로 아래 한 줄에 모인다. */
 #community-panel .community-cover-badges{position:absolute;z-index:3;left:10px;right:10px;bottom:10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -1089,10 +1086,9 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-panel .community-cover-badges .community-ai{position:static;z-index:auto;top:auto;left:auto;background:color-mix(in srgb,var(--lt-rose) 22%,var(--lt-ink))}
 #community-panel .community-cover-badge.community-ai{border-color:var(--lt-rose);color:var(--lt-rose)}
 /* #1026 묶음 D: 사진은 다 받은 뒤 0.2초로 나타난다. 칸 크기(aspect-ratio)는 처음부터 같다. */
-#community-panel .community-cover-image,#community-panel .community-cover-backdrop{transition:opacity .2s ease}
-#community-panel .community-cover-image.is-loading,#community-panel .community-cover-backdrop.is-loading{opacity:0}
-#community-panel .community-cover-image.is-ready{opacity:1}
-#community-panel .community-cover-backdrop.is-ready{opacity:.78}
+#community-panel .community-cover-image{transition:opacity .2s ease}
+#community-panel .community-cover-image.is-loading{opacity:0}
+#community-panel .community-cover-image.is-ready:not(.lt-video-thumb-source){opacity:1}
 #community-panel .community-card-title{margin:12px 14px 0;color:var(--lt-ink);font-size:16px;font-weight:700;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #community-panel .community-card-owner{display:block;min-width:0;margin:3px 14px 0;color:var(--lt-ink);font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #community-panel .community-card-moment{margin:4px 14px 0;color:var(--lt-ink);font-size:14px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1109,8 +1105,6 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-preview .community-preview-close{width:44px;height:44px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink);font-size:24px;line-height:1}
 #community-preview>.community-cover{flex:0 0 auto;aspect-ratio:1.6;max-height:28dvh}
 #community-preview>.community-cover[data-media-kind="video-youtube"]{aspect-ratio:16/9;max-height:28dvh}
-#community-preview>.community-cover[data-media-kind="video-youtube"] .community-cover-image{object-fit:cover}
-#community-preview>.community-cover[data-media-kind="video-youtube"] .community-cover-backdrop{position:absolute;inset:-10px;display:block;width:calc(100% + 20px);height:calc(100% + 20px);object-fit:cover;filter:blur(18px);opacity:.78;transform:scale(1.06)}
 #community-preview .community-preview-body{display:grid;gap:8px;padding:14px 18px 18px}
 #community-preview .community-preview-body h3{margin:0;color:var(--lt-ink);font-size:24px;line-height:1.35}
 #community-preview .community-preview-subject,#community-preview .community-preview-summary,#community-preview .community-preview-meta{margin:0;color:var(--lt-ink);font-size:14px;line-height:1.55}

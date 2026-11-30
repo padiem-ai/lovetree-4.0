@@ -327,7 +327,7 @@ momentContent=function(m,compact=false){
    const defaultThumb=vertical?LTMedia.youtubeThumbUrl(media.videoId,true):media.loadUrl;
    const candidates=thumbnailCandidates(m,{vertical,autoLoad:true});
    const remoteThumb=candidates[0]||defaultThumb;
-   const thumbFallback=thumbFallbackAttrs(m,{candidates:candidates.length?candidates:[remoteThumb],writable:writableBook,videoUnavailable:true,variant:'book',momentId:safe.id});
+   const thumbFallback=thumbFallbackAttrs(m,{candidates:candidates.length?candidates:[remoteThumb],vertical,writable:writableBook,videoUnavailable:true,variant:'book',momentId:safe.id});
    // #584: 단추 이름을 '▶ 재생'으로 줄인다. 시작 시점이 있으면 '▶ 재생 · 1:23'.
    const label=media.startSeconds?('▶ 재생 · '+media.label.replace('YouTube 링크 · ','')):'▶ 재생';
    /* #635 PR B: 재생 전 칸이 빈 크림 상자(yt-placeholder)였다 — 감상에서 특히 티가 났다.
@@ -339,7 +339,7 @@ momentContent=function(m,compact=false){
    // YouTube 출처는 링크 한 곳에만 남긴다.
    const piece='<div class="clipping moment" data-moment="'+t(safe.id)+'">'+
     '<div class="yt-play'+(vertical?' is-vertical':'')+(vertical&&!thumb?' is-remote-vertical':'')+'"'+' data-lt-thumb-host data-yt-play="'+t(media.videoId)+'" data-yt-start="'+t(media.startSeconds||0)+'" data-yt-end="'+t(m.endSeconds||'')+'"'+(vertical?' data-yt-vertical="1"':'')+'>'+
-    (vertical&&!thumb?'<span class="yt-vertical-backdrop" aria-hidden="true"><img src="'+t(remoteThumb)+'" alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async"></span>':'')+face+
+    face+
     '</div>'+
     '<div class="media-links"><a class="media-source-link" href="'+t(media.openUrl)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">YouTube ↗</a>'+
     '<button type="button" class="media-play-btn" aria-label="'+t(label)+'" data-yt-play="'+t(media.videoId)+'" data-yt-start="'+t(media.startSeconds||0)+'" data-yt-end="'+t(m.endSeconds||'')+'">'+t(label)+'</button>'+

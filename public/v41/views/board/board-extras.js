@@ -156,7 +156,7 @@ function thumbRetryAttrs(m) {
     api && m?.url ? api.thumbnailCandidates({ url: String(m.url || '') }, { autoLoad: true }) : [];
   const cands = list && list.length ? JSON.stringify(list) : '';
   const idx = cands ? '0' : '';
-  const extra = cands ? ` data-lt-candidates='${cands}' data-lt-cand-index='${idx}'` : '';
+  const extra = cands ? ` data-lt-candidates='${cands}' data-lt-cand-index='${idx}'${api.isVerticalMoment(m) ? ' data-lt-thumb-vertical' : ''}` : '';
   return `onerror="this.onerror=null;this.src=this.dataset.fallback"${extra}`;
 }
 function pinClass(m) {
@@ -381,7 +381,7 @@ function connThumb(t) {
   };
   const list = api ? api.thumbnailCandidates(moment, { autoLoad: true }) : [];
   if (list.length)
-    return `<span class="connThumb"><img src="${esc(list[0])}" ${api.coverFallbackAttrs(list)} alt="" loading="lazy"></span>`;
+    return `<span class="connThumb"><img src="${esc(list[0])}"${api.coverFallbackAttrs(list)}${api.isVerticalMoment(moment) ? ' data-lt-thumb-vertical' : ''} alt="" loading="lazy" referrerpolicy="no-referrer"></span>`;
   if (t.asset)
     return `<span class="connThumb"><img src="${esc(t.asset)}" alt="" loading="lazy"></span>`;
   return `<span class="connThumb connThumbText">…</span>`;

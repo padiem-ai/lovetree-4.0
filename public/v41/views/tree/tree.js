@@ -1,6 +1,6 @@
 
 import { buildHierarchy, layoutTree, branchWidth, edgeWidths, branchRibbon, branchPoints } from './tree-layout.mjs';
-import { thumbnailCandidates, nextThumbnailStep } from '/v41/thumb-fallback.mjs';
+import { thumbnailCandidates, nextThumbnailStep, paintVideoThumbnail, isVerticalMoment } from '/v41/thumb-fallback.mjs';
 import { mountScreenToolbar } from '/v41/screen-toolbar.mjs';
 import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
 import {readTitleDisplay,normalizeTitleDisplay} from '/v41/book-usability.mjs';
@@ -128,7 +128,7 @@ function drawCards(layout) {
         const thumb = el('span', 'ts-thumb');
         const img = el('img');
         img.alt = ''; img.decoding = 'async'; img.draggable = false; let index=0;
-        const advance=(error)=>{const step=nextThumbnailStep(m.thumbs,index,{error,naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight});if(step.status==='retry'){index=step.index;img.src=step.src;}else if(step.status==='fallback'){thumb.remove();node.classList.add('is-note');cap.append(kindIcon(m.kind));}};
+        const advance=(error)=>{const step=nextThumbnailStep(m.thumbs,index,{error,naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight});if(step.status==='retry'){index=step.index;img.src=step.src;}else if(step.status==='fallback'){thumb.remove();node.classList.add('is-note');cap.append(kindIcon(m.kind));}else paintVideoThumbnail(img,{vertical:isVerticalMoment(m)});};
         img.addEventListener('error',()=>advance(true));img.addEventListener('load',()=>advance(false));img.src=m.thumb;
         thumb.append(img);
         if (c.root) thumb.append(el('span', 'ts-first', '첫 순간'));
@@ -404,7 +404,7 @@ function openDetail(id){
  $('treeDetailNote').textContent=[dateText(m),m.emotion,m.memo,...displayFor(m).tagTexts].filter(Boolean).join(' · ');
  const host=$('treeDetailMedia');host.replaceChildren();
  const src=thumbnailCandidates(m,{autoLoad:data.source==='server'})[0];
- if(src){const img=el('img');img.alt='';img.src=src;img.addEventListener('error',()=>img.remove(),{once:true});host.append(img);}
+ if(src){const img=el('img');img.alt='';img.referrerPolicy='no-referrer';img.addEventListener('load',()=>paintVideoThumbnail(img,{vertical:isVerticalMoment(m)}));img.addEventListener('error',()=>img.remove(),{once:true});host.append(img);img.src=src;}
  if(!detail.open)detail.showModal();
 }
 $('treeDetailClose').addEventListener('click',()=>detail.close());

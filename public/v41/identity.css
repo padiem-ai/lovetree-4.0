@@ -121,11 +121,8 @@ html[data-lt-theme=garden] .lt-media-body button{color:var(--lt-paper)}
 .lt-media[data-lt-vertical="1"] .lt-media-body{height:360px}
 /* #1084: 가로 썸네일 속 회색 여백을 세로 영상 주변에 재노출하지 않고 확대·흐림으로 채운다. */
 .lt-media[data-lt-vertical="1"] .lt-yt-preview{position:relative;width:auto;height:100%;max-width:100%;aspect-ratio:9/16;overflow:hidden;isolation:isolate}
-.lt-media[data-lt-vertical="1"] .lt-vertical-backdrop{position:absolute;inset:-18px;overflow:hidden;z-index:-1;filter:blur(6px) brightness(.7);transform:scale(2.8);pointer-events:none}
 /* 흐린 배경 층은 본 썸네일 뒤(DOM에서도 뒤)에 둔다 — 카드의 대표 썸네일은 첫 그림이 본 썸네일이다(#553). */
-.lt-media[data-lt-vertical="1"] .lt-vertical-backdrop img{width:100%;height:100%;object-fit:cover}
-.lt-media[data-lt-vertical="1"] .lt-yt-preview > img{position:relative;clip-path:inset(0 13%)}
-.lt-media[data-lt-vertical="1"] .lt-media-body img{width:100%!important;height:100%!important;max-height:none!important;object-fit:cover!important}
+.lt-media[data-lt-vertical="1"] .lt-yt-preview > img{width:100%;max-height:none}
 .lt-media[data-lt-vertical="1"] .lt-yt-frame{width:auto;height:100%;max-width:100%;aspect-ratio:9/16}
 .lt-media[data-lt-vertical="1"] .lt-media-body video{width:auto!important;height:100%!important;max-height:none!important;object-fit:contain!important}
 /* #393 2: 크게 보기 — 어두운 깔개 위 화면 가운데 크게(세로 높이 가득·가로 폭 가득). 바깥 클릭·Esc로 복귀. */
@@ -472,6 +469,24 @@ html[data-v41-screen=book] .yt-play:has(.lt-fallback-card){padding:0;border:0;ba
 html[data-v41-screen=book] .yt-play:has(.lt-fallback-card) .yt-play-label{display:none}
 .lt-media[data-lt-vertical="1"] .lt-media-body:has(.lt-fallback-card){height:auto}
 .lt-media[data-lt-vertical="1"] .lt-yt-preview:has(.lt-fallback-card){width:100%;height:auto;aspect-ratio:auto}
+
+:where(.lt-video-thumb){position:relative}
+.lt-video-thumb{isolation:isolate;overflow:hidden}
+.lt-video-thumb > .lt-video-thumb-image{object-fit:contain;object-position:center;background:transparent;clip-path:none}
+.lt-video-thumb > .lt-video-thumb-source{opacity:0}
+.lt-video-thumb > :is(.lt-video-thumb-backdrop,.lt-video-thumb-foreground){
+  position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none
+}
+.lt-video-thumb > .lt-video-thumb-backdrop{
+  z-index:-1;inset:-12px;width:calc(100% + 24px);height:calc(100% + 24px);object-fit:cover;filter:blur(6px)
+}
+.lt-video-thumb > .lt-video-thumb-foreground{object-fit:contain}
+@media(prefers-reduced-motion:reduce){
+  .lt-video-thumb > .lt-video-thumb-backdrop{filter:none}
+}
+.lt-yt-preview.lt-video-thumb{aspect-ratio:16/9;max-height:240px}
+.lt-media[data-lt-vertical="1"] .lt-yt-preview.lt-video-thumb{max-height:none;aspect-ratio:9/16}
+.lt-media .lt-yt-preview.lt-video-thumb > img{min-height:100%;max-height:100%}
 html[data-lt-theme=garden] .lt-fallback-card,:host([data-lt-theme=garden]) .lt-fallback-card{background:linear-gradient(155deg,color-mix(in srgb,var(--lt-tone) 22%,var(--lt-paper)),color-mix(in srgb,var(--lt-tone) 12%,var(--lt-stage)));border-color:color-mix(in srgb,var(--lt-tone) 42%,var(--lt-line-paper));color:var(--lt-ink)}
 html[data-lt-theme=garden][data-v41-screen=book] .book-title-btn{color:var(--lt-ink)}
 html[data-lt-theme=garden] .lt-fallback-head,html[data-lt-theme=garden] .lt-fallback-site,html[data-lt-theme=garden] .lt-fallback-title,:host([data-lt-theme=garden]) .lt-fallback-head,:host([data-lt-theme=garden]) .lt-fallback-site,:host([data-lt-theme=garden]) .lt-fallback-title{color:var(--lt-ink)}

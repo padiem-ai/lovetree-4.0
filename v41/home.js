@@ -16,6 +16,7 @@ import {localDateOnly} from '../public/v41/local-date.mjs';
 import {momentListEntries, momentListTrees, momentHeadTitle} from './moment-list.js';
 import {momentExternalView, momentConnections, treeChipView} from '../public/v41/moment-detail.mjs';
 import {youtubeIdFrom,isVerticalMoment} from '../public/v41/youtube-id.mjs';
+import {clearVideoThumbnail,paintVideoThumbnail} from '../public/v41/thumb-fallback.mjs';
 import {fetchVideoMetadata} from '../public/v41/video-title.mjs';
 import {fetchVideoStatus,readVideoStatusCache} from '../public/v41/video-status.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from '../public/v41/share-link.mjs';
@@ -133,7 +134,14 @@ function closeMoreMenu(){const menu=vEl('mediaMoreMenuHome');menu.hidden=true;vE
 function connectedButton(direction,moment,branchCount,model){
  const button=document.createElement('button');button.type='button';button.className='media-connected-button';button.dataset.connectedDir=direction;button.setAttribute('aria-label',direction==='prev'?'앞 순간':'다음 순간');
  const thumb=document.createElement('span');thumb.className='media-connected-thumb';thumb.style.setProperty('--lt-connected-color',model.color);
- if(moment.image){const image=document.createElement('img');image.alt='';if(moment.youtubeThumb)image.referrerPolicy='no-referrer';image.src=moment.image;thumb.append(image);}else thumb.textContent=model.initial;
+ if(moment.image){
+  const image=document.createElement('img');image.alt='';
+  if(moment.youtubeThumb){
+   image.referrerPolicy='no-referrer';
+   image.addEventListener('load',()=>paintVideoThumbnail(image,{vertical:isVerticalMoment(moment)}));
+  }
+  thumb.append(image);image.src=moment.image;
+ }else thumb.textContent=model.initial;
  const copy=document.createElement('span');copy.className='media-connected-copy';
  const title=document.createElement('span');title.className='media-connected-title';title.textContent=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main||moment.title||'제목 없는 순간';copy.append(title);
  if(direction==='next'&&branchCount>1){const branch=document.createElement('span');branch.className='media-connected-branch';branch.textContent=`갈림길 ${branchCount}`;copy.append(branch);}
@@ -188,8 +196,16 @@ function paintHomeViewer(moment){
  const tree=viewerTree(),treeModel=treeChipView(tree,viewerTreeIndex(tree));vEl('mediaTreeChipHome').hidden=!tree;vEl('mediaTreeNameHome').textContent=treeModel.title;fillCover(vEl('mediaTreeCoverHome'),treeModel);
  const img=vEl('mediaImageHome'),memo=vEl('mediaMemoHome'),visual=vEl('mediaVisualHome');visual.querySelector('iframe')?.remove();visual.classList.remove('lt-home-youtube-playing','is-vertical');
  img.hidden=!moment.image;memo.hidden=!!videoId||!!moment.image;
- if(moment.image){img.src=moment.image;img.alt=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main||moment.title||'';if(isVerticalMoment(moment)){visual.classList.add('is-vertical');visual.style.setProperty('--lt-home-thumb',`url(${JSON.stringify(moment.image)})`);}else visual.style.removeProperty('--lt-home-thumb');}
- else{img.removeAttribute('src');visual.style.removeProperty('--lt-home-thumb');if(!videoId){memo.style.setProperty('--lt-memo-color',treeModel.color);vEl('mediaMemoBodyHome').textContent=treeModel.initial;vEl('mediaMemoDateHome').textContent=treeModel.title;}}
+ clearVideoThumbnail(img);
+ if(moment.image){
+  img.alt=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main||moment.title||'';
+  if(videoId){
+   img.referrerPolicy='no-referrer';
+   img.addEventListener('load',()=>paintVideoThumbnail(img,{vertical:isVerticalMoment(moment)}),{once:true,signal:viewerSignal.signal});
+  }
+  img.src=moment.image;
+ }
+ else{img.removeAttribute('src');if(!videoId){memo.style.setProperty('--lt-memo-color',treeModel.color);vEl('mediaMemoBodyHome').textContent=treeModel.initial;vEl('mediaMemoDateHome').textContent=treeModel.title;}}
  const externalView=momentExternalView(moment),external=vEl('mediaExternalHome');external.hidden=!externalView;if(externalView){external.href=externalView.href;external.textContent=`${externalView.label} ↗`;}
  const play=vEl('mediaPlayHome');play.hidden=true;play.onclick=null;
  vEl('mediaBookHome').onclick=()=>{closeHomeViewer();bridge.actions.openBook(moment.treeId,moment.id);};

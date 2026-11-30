@@ -1,6 +1,6 @@
 import { MSG, postViewMessage } from './frame-messages.mjs';
 // #429 1부: 썸네일 내려가기·글 카드·최소 카드 공용 한 벌.
-// 순서: 저장된 썸네일 주소(mediaMetadata.thumbnail) → [세로이고 저장 썸네일 없으면 oardefault]
+// 순서: [세로 원본 oardefault] → 저장된 썸네일 주소(mediaMetadata.thumbnail)
 //      → hqdefault → mqdefault → 모두 회색(120×90)/실패면 글 카드 → 제목도 없으면 최소 카드.
 // 썸네일 그림은 우리 서버에 복사하지 않고 주소만 다룬다(저작권 원칙).
 import { userTitleText, formatDisplayDate } from './book-usability.mjs';
@@ -76,7 +76,7 @@ export function localOrPrivatePhoto(moment, currentOrigin = globalThis.location?
 /**
  * 썸네일 후보 주소 목록.
  * 1) 내 사진/로컬 그림이 있으면 그 주소 하나
- * 2) 내 기록(autoLoad=true)의 YouTube면: 저장된 썸네일(oEmbed) → [세로이고 저장본 없으면 oardefault] → hqdefault → mqdefault
+ * 2) 내 기록(autoLoad=true)의 YouTube면: [세로 원본 oardefault] → 저장된 썸네일(oEmbed) → hqdefault → mqdefault
  * 3) 공유·예시·로그아웃(autoLoad=false)이나 비YouTube 링크는 외부 요청 0([])
  */
 export function thumbnailCandidates(moment, { vertical = null, autoLoad = true, currentOrigin = globalThis.location?.origin } = {}) {
@@ -88,9 +88,9 @@ export function thumbnailCandidates(moment, { vertical = null, autoLoad = true, 
   const videoId = youtubeIdFrom(url) || youtubeIdFrom(saved);
   const isVert = vertical === null ? isVerticalMoment(moment) : !!vertical;
   const list = [];
+  if (videoId && isVert) list.push(youtubeStageThumbUrl(videoId, 'oardefault'));
   if (saved) list.push(saved);
   if (videoId) {
-    if (!saved && isVert) list.push(youtubeStageThumbUrl(videoId, 'oardefault'));
     list.push(youtubeStageThumbUrl(videoId, 'hqdefault'));
     list.push(youtubeStageThumbUrl(videoId, 'mqdefault'));
   }
@@ -103,6 +103,86 @@ export function isGrayThumbnail({ naturalWidth = 0, naturalHeight = 0 } = {}) {
   const h = Number(naturalHeight);
   if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return true;
   return w === GRAY_THUMB_WIDTH && h === GRAY_THUMB_HEIGHT;
+}
+
+/** 오래된 유튜브 4:3 썸네일의 저장용 띠만 빼고, 원본 비율의 파일은 그대로 쓴다. */
+export function videoThumbnailSource(img, moment, src = img.currentSrc || img.src) {
+  const width = img.naturalWidth;
+  const height = img.naturalHeight;
+  if (!width || !height) return null;
+  const vertical = height > width || (typeof moment === 'boolean' ? moment : isVerticalMoment(moment));
+  const padded = safeYoutubeThumb(src) && /\/(?:hqdefault|sddefault)\.(?:jpg|webp)(?:[?#]|$)/i.test(src)
+    && Math.abs(width / height - 4 / 3) < .02;
+  if (!padded) return [0, 0, width, height];
+  const contentWidth = vertical ? height * 9 / 16 : width;
+  const contentHeight = vertical ? height : width * 9 / 16;
+  return [(width - contentWidth) / 2, (height - contentHeight) / 2, contentWidth, contentHeight];
+}
+
+export function drawVideoThumbnail(ctx, image, source, width, height, fit = 'contain') {
+  const [, , sw, sh] = source;
+  const scale = (fit === 'cover' ? Math.max : Math.min)(width / sw, height / sh);
+  const dw = sw * scale, dh = sh * scale;
+  ctx.drawImage(image, ...source, (width - dw) / 2, (height - dh) / 2, dw, dh);
+}
+
+export function makeVideoThumbnailBackdrop(image, source, reduced = false) {
+  const [, , width, height] = source;
+  const canvas = image.ownerDocument.createElement('canvas');
+  const scale = (reduced ? 1 : 24) / Math.max(width, height);
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(image, ...source, 0, 0, canvas.width, canvas.height);
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.fillStyle = 'rgba(0,0,0,.22)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  return canvas;
+}
+
+const videoThumbnails = new WeakMap();
+
+export function clearVideoThumbnail(img) {
+  const previous = videoThumbnails.get(img);
+  if (!previous) return;
+  previous.backdrop.remove();
+  previous.foreground?.remove();
+  previous.host.classList.remove('lt-video-thumb');
+  img.classList.remove('lt-video-thumb-image', 'lt-video-thumb-source');
+  videoThumbnails.delete(img);
+}
+
+export function paintVideoThumbnail(img, { vertical = false, force = false } = {}) {
+  const host = img.parentElement;
+  const src = img.currentSrc || img.src;
+  if (!host || !img.ownerDocument || img.hidden || isGrayThumbnail(img) || !(force || safeYoutubeThumb(src))) {
+    clearVideoThumbnail(img);
+    return;
+  }
+  const previous = videoThumbnails.get(img);
+  if (previous?.src === src && previous.host === host && previous.vertical === vertical) return;
+  clearVideoThumbnail(img);
+  const source = videoThumbnailSource(img, vertical, src);
+  const reduced = img.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const backdrop = makeVideoThumbnailBackdrop(img, source, reduced);
+  backdrop.className = 'lt-video-thumb-backdrop';
+  backdrop.setAttribute('aria-hidden', 'true');
+  host.classList.add('lt-video-thumb');
+  img.classList.add('lt-video-thumb-image');
+  img.before(backdrop);
+  let foreground;
+  if (source[0] || source[1]) {
+    foreground = img.ownerDocument.createElement('canvas');
+    foreground.width = Math.round(source[2]);
+    foreground.height = Math.round(source[3]);
+    foreground.className = 'lt-video-thumb-foreground';
+    foreground.setAttribute('aria-hidden', 'true');
+    const ctx = foreground.getContext('2d');
+    drawVideoThumbnail(ctx, img, source, foreground.width, foreground.height);
+    img.after(foreground);
+    img.classList.add('lt-video-thumb-source');
+  }
+  videoThumbnails.set(img, { host, src, vertical, backdrop, foreground });
 }
 
 /** 현재 후보 결과(오류 또는 크기)로 다음 단계(유지 / 다음 주소 재시도 / 글·최소 카드 내려감)를 정한다. */
@@ -272,6 +352,7 @@ export function thumbFallbackAttrs(moment, {
       variant:'orbit', momentId, treeId, dateStyle })}</span>`;
   }
   return ` data-lt-candidates="${escapeHtml(JSON.stringify(list))}" data-lt-cand-index="0" data-lt-fallback-mode="${escapeHtml(mode)}"` +
+    ((vertical ?? isVerticalMoment(moment)) ? ' data-lt-thumb-vertical' : '') +
     (fallbackHtml ? ` data-lt-fallback-html="${escapeHtml(fallbackHtml)}"` : '');
 }
 
@@ -294,11 +375,10 @@ function parseCandidates(img) {
   }
 }
 
-function showRecentThumbnail(recent, src) {
+function showRecentThumbnail(recent) {
   if (!recent) return;
   recent.dataset.recentState = 'ready';
   recent.querySelector?.('.lt-recent-fallback')?.remove?.();
-  if (recent.classList?.contains('vertical')) recent.style?.setProperty?.('--lt-recent-bg', `url(${JSON.stringify(src)})`);
 }
 
 export function applyThumbOutcome(img, outcome = {}) {
@@ -314,27 +394,29 @@ export function applyThumbOutcome(img, outcome = {}) {
     const at = candidates.indexOf(src);
     if (!recent || outcome.error || at < 0 || isGrayThumbnail(outcome)) return null;
     if (img.dataset) img.dataset.ltThumbState = 'ok';
-    showRecentThumbnail(recent, src);
+    paintVideoThumbnail(img, { vertical: img.hasAttribute?.('data-lt-thumb-vertical') });
+    showRecentThumbnail(recent);
     return { status: 'ok', src, index: at };
   }
   const index = Number(img.getAttribute?.('data-lt-cand-index') ?? img.dataset?.ltCandIndex ?? 0) || 0;
   const step = nextThumbnailStep(candidates, index, outcome);
   if (step.status === 'ok') {
     if (img.dataset) img.dataset.ltThumbState = 'ok';
-    showRecentThumbnail(recent, step.src);
+    paintVideoThumbnail(img, { vertical: img.hasAttribute?.('data-lt-thumb-vertical') });
+    showRecentThumbnail(recent);
     return step;
   }
   if (step.status === 'retry') {
+    clearVideoThumbnail(img);
     if (img.setAttribute) img.setAttribute('data-lt-cand-index', String(step.index));
     if (img.dataset) img.dataset.ltCandIndex = String(step.index);
     // 다음 후보는 새 시계로 산다 — 시작한 뒤부터 8초(#679 수리).
     if (img.dataset) delete img.dataset.ltThumbStarted;
     img.src = step.src;
-    const backdrop = recent?.querySelector('.recent-backdrop');
-    if (backdrop) backdrop.src = step.src;
     return step;
   }
   if (img.dataset) img.dataset.ltThumbSettled = '1';
+  clearVideoThumbnail(img);
   if (recent) {
     recent.dataset.recentState = 'failed';
     // #1435: 실패한 영상은 빈 칸으로 두지 않고 표지와 제목을 같은 자리에 그린다.
@@ -535,6 +617,11 @@ const api = {
   youtubeStageThumbUrl,
   isVerticalMoment,
   isVideoMoment,
+  paintVideoThumbnail,
+  clearVideoThumbnail,
+  videoThumbnailSource,
+  makeVideoThumbnailBackdrop,
+  drawVideoThumbnail,
   localOrPrivatePhoto,
   thumbnailCandidates,
   isGrayThumbnail,

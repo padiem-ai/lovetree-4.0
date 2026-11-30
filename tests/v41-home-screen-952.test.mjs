@@ -92,6 +92,51 @@ const cardStats = (locator) => locator.evaluateAll(es => es.map(e => {
   return { mine: e.classList.contains('mine'), opacity: s.opacity, filter: s.filter, border: s.borderTopColor, borderWidth: s.borderTopWidth };
 }));
 
+test('#1805 최근 순간의 일반 영상과 쇼츠는 제 비율로 보이고 배경은 같은 그림을 쓴다', {skip: REQUIRE952 ? false : skip952, timeout: 90000}, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({headless: true});
+  try {
+    for (const [url, expected] of [
+      ['https://youtu.be/abc123DEF45', 16 / 9],
+      ['https://www.youtube.com/shorts/abc123DEF45', 9 / 16],
+    ]) {
+      const tree = createTree({subject:'썸네일 확인', title:'최근 영상', date:'2026-11-28', emotion:'설렘', url});
+      const workspace = {revision:1, state:{version:1, trees:[tree], prefs:{}}, subject:'thumbnail-test', writeSubjectBound:true};
+      const shorts = expected < 1;
+      const [width, height] = shorts ? [180, 320] : [480, 360];
+      const requests = [];
+      const h = await boot952(browser, {member:true, width:390, routes:{
+        '/api/workspace': route => route.fulfill({json:workspace}),
+      }, thumb:(route, address) => {
+        requests.push(address.href);
+        if (!shorts && !address.pathname.endsWith('/hqdefault.jpg')) return route.abort();
+        return route.fulfill({contentType:'image/svg+xml',
+          body:`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="black"/><rect y="${shorts ? 0 : 45}" width="100%" height="${shorts ? 320 : 270}" fill="#e18b42"/></svg>`});
+      }});
+      try {
+        const media = h.frame.locator('.recent-media[data-recent-state=ready]');
+        const img = media.locator('img.recent-thumb');
+        await img.waitFor();
+        const painted = await img.evaluate(image => {
+          const face = image.parentElement.querySelector('.lt-video-thumb-foreground') || image;
+          const css = getComputedStyle(face);
+          const width = face.naturalWidth || face.width;
+          const height = face.naturalHeight || face.height;
+          const backdrop = image.parentElement.querySelector('.lt-video-thumb-backdrop[aria-hidden=true]');
+          return {ratio:css.objectFit === 'contain' ? width / height : face.clientWidth / face.clientHeight,
+            fit:css.objectFit, backdrop:backdrop?.getBoundingClientRect().width || 0,
+            frame:image.parentElement.clientWidth};
+        });
+        assert.ok(Math.abs(painted.ratio / expected - 1) <= .01, `${url} 표시 비율 ${painted.ratio} (기준 ${expected})`);
+        assert.equal(painted.fit, 'contain');
+        assert.ok(painted.backdrop >= painted.frame, '장식 배경이 썸네일 틀의 끝까지 덮는다');
+        const rendered = await img.getAttribute('src');
+        assert.equal(requests.filter(url => url === rendered).length, 1, '배경을 위해 영상 이미지를 다시 내려받지 않는다');
+      } finally { await close952(h); }
+    }
+  } finally { await browser.close(); }
+});
+
 test('#429 첫 화면 카드는 언제나 불투명하고, 깊이는 밝기 필터로, 내 카드는 금빛 테두리다', { skip: REQUIRE952 ? false : skip952, timeout: 180000 }, async () => {
   if (skip952) assert.fail(skip952);
   const browser = await chromium952.launch({ headless: true });
@@ -1969,7 +2014,7 @@ test('#1530 late cold thumbnail recovery keeps video slot size and removes title
    assert.ok(Math.abs(before.height-failed.height)<=1&&Math.abs(ready.height-before.height)<=1,width+' no thumbnail CLS');
    if(width===390){
      assert.equal(await media.evaluate(el=>el.classList.contains('vertical')),true);
-     assert.match(await media.evaluate(el=>el.style.getPropertyValue('--lt-recent-bg')),/ytimg.com/);
+     assert.equal(await media.locator('.lt-video-thumb-backdrop[aria-hidden=true]').count(),1);
    }
    assert.deepEqual(h.errors,[]);
   }finally{await close952(h)}
