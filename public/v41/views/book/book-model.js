@@ -182,5 +182,13 @@ const spreads =Array.from({length:Math.ceil(moments.length/2)},(_,i)=>{const toP
     return 'shelf';
   }
 
-  return { buildSpreads, folioLabel, turnAngle, connectionSummary, nextMomentOf, emotionTone, journeyDays, journeyTimeline, shelfReturn, pageSteps, spreadOfPos, posOfMoment };
+  function journeyDateParts(item, formatDate = (value) => String(value ?? '')) {
+    const source = item?.importedFrom === 'bookmark' ? '북마크에서 가져옴' : item?.importedFrom === 'backup' ? '백업에서 가져옴' : '';
+    const parts = [formatDate(item?.date)];
+    if (item?.first) parts.push('첫 순간');
+    if (source) parts.push(source);
+    return { date: parts[0], first: item?.first ? '첫 순간' : '', source, text: parts.join(' · ') };
+  }
+
+  return { buildSpreads, folioLabel, turnAngle, connectionSummary, nextMomentOf, emotionTone, journeyDays, journeyTimeline, journeyDateParts, shelfReturn, pageSteps, spreadOfPos, posOfMoment };
 })();
