@@ -1702,14 +1702,15 @@
     ctx.shadowBlur = sel ? 15 : n.level === 0 && al > 0.6 ? 5 : 0;
     if (tr) {
       /* 사진은 점 자리에 작은 원으로 — 테두리는 지금 점 색(고른 점은 강조색). 그림자 없이 또렷하게. */ ctx.shadowBlur = 0;
-      const im = thumbs.get(n.id).img,
-        s = Math.min(im.naturalWidth, im.naturalHeight);
+      const {img: im, video} = thumbs.get(n.id);
+      const s = Math.min(im.naturalWidth, im.naturalHeight);
       ctx.save();
       ctx.globalAlpha = al;
       ctx.beginPath();
       ctx.arc(p.x, p.y, tr, 0, Math.PI * 2);
       ctx.clip();
-      ctx.drawImage(
+      if (video) ctx.drawImage(video, p.x - tr, p.y - tr, tr * 2, tr * 2);
+      else ctx.drawImage(
         im,
         (im.naturalWidth - s) / 2,
         (im.naturalHeight - s) / 2,
@@ -1981,31 +1982,47 @@
     if (thumbs.has(id)) return thumbs.get(id);
     const entry = { img: null, ready: false, ok: false };
     thumbs.set(id, entry);
-    const src = thumbCandidatesOf(id)[0] || '';
+    const candidates = thumbCandidatesOf(id);
+    const src = candidates[0] || '';
     if (!src) {
       thumbs.delete(id);
       return entry;
     }
     const img = new Image();
     img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      let gray = false;
-      try {
-        gray =
-          typeof globalThis.LTThumbFallback?.isGrayThumbnail === 'function' &&
-          globalThis.LTThumbFallback.isGrayThumbnail(img);
-      } catch {}
-      if (gray) {
-        entry.ready = true;
+    img.referrerPolicy = 'no-referrer';
+    const api = globalThis.LTThumbFallback;
+    let index = 0;
+    function advance(error) {
+      const step = api.nextThumbnailStep(candidates, index, { error, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight });
+      if (step.status === 'retry') {
+        index = step.index;
+        img.src = step.src;
         return;
       }
+      entry.ready = true;
+      if (step.status !== 'ok') return;
+      if (api.safeYoutubeThumb(step.src)) {
+        const moment = LTDEMO.moments.find(m => m.id === id);
+        const crop = api.videoThumbnailSource(img, moment);
+        const backdrop = api.makeVideoThumbnailBackdrop(img, crop);
+        const size = 64;
+        const video = document.createElement('canvas');
+        video.width = video.height = size;
+        const context = video.getContext('2d');
+        api.drawVideoThumbnail(context, backdrop, [0, 0, backdrop.width, backdrop.height], size, size, 'cover');
+        // 앞 그림의 네 모서리를 원 안에 둔다.
+        const [, , width, height] = crop;
+        const inside = size * Math.max(width, height) / Math.hypot(width, height);
+        context.translate((size - inside) / 2, (size - inside) / 2);
+        api.drawVideoThumbnail(context, img, crop, inside, inside);
+        entry.video = video;
+      }
       entry.ok = true;
-      entry.ready = true;
       scheduleDraw();
-    };
-    img.onerror = () => {
-      entry.ready = true;
-    };
+    }
+    img.onload = () => advance(false);
+    img.onerror = () => advance(true);
     img.src = src;
     entry.img = img;
     return entry;

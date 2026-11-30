@@ -125,6 +125,16 @@ test('#1025 순간 보기 — iframe 2개 이하·10회 넘기기 같은 영상 
       const h = await boot(browser, { width, height, theme });
       try {
         const panel = h.page.locator('#community-moments-panel');
+        if (width === 390) {
+          const background = panel.locator('.lt-video-thumb-backdrop');
+          await background.waitFor({state:'visible'});
+          await panel.locator('.moments-frame:not(.moments-next)').waitFor({state:'attached'});
+          const layers = await background.evaluate(canvas => {
+            const player = canvas.parentElement.querySelector('.moments-frame:not(.moments-next)');
+            return {background:Number(getComputedStyle(canvas).zIndex),player:Number(getComputedStyle(player).zIndex)};
+          });
+          assert.ok(layers.background > layers.player, '시작 전 재생기의 빈 면을 썸네일 배경이 덮는다');
+        }
         if(width<=780 && await h.page.locator('.moments-toolbar .moments-info-button').isVisible())await h.page.locator('.moments-toolbar .moments-info-button').click();
         const seen = [];
         let maxFrames = 0;
@@ -701,7 +711,7 @@ test('#1294 순간 밀기 기록 누적 없음·댓글 뒤로 가기·탭 복원
  }finally{await browser.close();}
 });
 
-test('#1322 트리 카드 표지는 한 겹 — 가로·세로·그림 없음 높이 차 1px 이하(390·1440 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+test('#1322 트리 카드 표지 높이 차 1px 이하와 영상 배경(390·1440 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(skip);
   const svg = (w, h, color) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="${color}"/></svg>`);
   const card = (i, extra) => ({
@@ -712,7 +722,8 @@ test('#1322 트리 카드 표지는 한 겹 — 가로·세로·그림 없음 �
   const cards = [
     card(0, { cover: { emotion: '설렘', title: '가로 순간', type: 'photo', thumbnailUrl: svg(640, 360, '#3d5a80') } }),
     card(1, { cover: { emotion: '설렘', title: '세로 순간', type: 'youtube', vertical: true, thumbnailUrl: svg(360, 640, '#7b3f61') }, aiTester: true }),
-    card(2, { cover: { emotion: '설렘', title: '제목 카드', type: 'photo', url: '' } })
+    card(2, { cover: { emotion: '설렘', title: '제목 카드', type: 'photo', url: '' } }),
+    card(3, { cover: { emotion: '설렘', title: '가로 영상', type: 'youtube', thumbnailUrl: svg(640, 360, '#b45669') } })
   ];
   const browser = await chromium.launch({ headless: true });
   try {
@@ -723,11 +734,12 @@ test('#1322 트리 카드 표지는 한 겹 — 가로·세로·그림 없음 �
         const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
         await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
         await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
-        await ctx.route('**/api/community/shares**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: cards, totalVisible: 3, nextCursor: '', groups: [], groupsAll: [] }) }));
+        await ctx.route('**/api/community/shares**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: cards, totalVisible: cards.length, nextCursor: '', groups: [], groupsAll: [] }) }));
         await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 401, contentType: 'application/json', body: '{"ok":false,"code":"unauthenticated"}' }));
         const page = await ctx.newPage();
         await page.goto(`${base}/v41/#explore`, { waitUntil: 'load' });
         await page.waitForSelector('#community-list .community-card');
+        await page.waitForFunction(()=>document.querySelectorAll('#community-list .lt-video-thumb-backdrop').length === 2);
         const facts = await page.evaluate(() => [...document.querySelectorAll('#community-list .community-cover')].map((c) => {
           const badges = [...c.querySelectorAll('.community-cover-badge')].map((b) => {
             const r = b.getBoundingClientRect();
@@ -737,16 +749,16 @@ test('#1322 트리 카드 표지는 한 겹 — 가로·세로·그림 없음 �
             h: c.getBoundingClientRect().height, kind: c.dataset.mediaKind,
             fit: c.querySelector('.community-cover-image') ? getComputedStyle(c.querySelector('.community-cover-image')).objectFit : null,
             pos: c.querySelector('.community-cover-image') ? getComputedStyle(c.querySelector('.community-cover-image')).objectPosition : null,
-            backdrop: !!c.querySelector('.community-cover-backdrop'),
+            backdrop: c.querySelector('.lt-video-thumb-backdrop')?.getAttribute('aria-hidden') || null,
             grad: getComputedStyle(c, '::after').backgroundImage,
             badges
           };
         }));
-        assert.equal(facts.length, 3, `${width}/${theme}: 세 카드가 보인다`);
+        assert.equal(facts.length, 4, `${width}/${theme}: 네 카드가 보인다`);
         const heights = facts.map((f) => f.h);
         assert.ok(Math.max(...heights) - Math.min(...heights) <= 1, `${width}/${theme}: 표지 높이 차 1px 이하 ${JSON.stringify(heights)}`);
-        assert.ok(facts.filter((f) => f.fit).every((f) => f.fit === 'cover' && f.pos === '50% 50%'), `${width}/${theme}: 그림은 가운데 기준으로 잘라 맞춘다 ${JSON.stringify(facts.map((f) => [f.fit, f.pos]))}`);
-        assert.deepEqual(facts.map((f) => f.backdrop), [false, true, false], `${width}/${theme}: 흐린 배경은 세로 영상만`);
+        assert.deepEqual(facts.map((f) => f.fit), ['cover', 'contain', null, 'contain'], `${width}/${theme}: 영상 썸네일의 비율을 유지한다`);
+        assert.deepEqual(facts.map((f) => f.backdrop), [null, 'true', null, 'true'], `${width}/${theme}: 가로·세로 영상 뒤에 장식 배경이 있다`);
         for (const f of facts) {
           assert.match(f.grad, /linear-gradient/, `${width}/${theme}: 아래쪽 그라데이션 한 겹`);
           assert.ok(f.badges.every((b) => b.height === f.badges[0].height && b.top === f.badges[0].top), `${width}/${theme}: 배지 위치·크기 통일 ${JSON.stringify(f.badges)}`);

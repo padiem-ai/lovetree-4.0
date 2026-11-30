@@ -4,6 +4,7 @@ import {readTheme} from './header-state.mjs';
 import {displayTreeTitle} from './tree-name.mjs';
 import {tagKey} from './tags.mjs';
 import {youtubeIdFrom,youtubeStageThumbUrl} from './youtube-id.mjs';
+import {isGrayThumbnail,paintVideoThumbnail} from './thumb-fallback.mjs';
 // #480 L13: 둘러보기 카드·댓글의 날짜도 책·보드·지도와 같은 한 벌로 적는다.
 import {formatDisplayDate} from './book-usability.mjs';
 import {matchGroups,sectionGroups} from './group-search.mjs';
@@ -328,8 +329,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   }));
  }
  function renderCover(item,{loading='lazy'}={}){
-  const cover=el('div','community-cover'),youtube=item.cover?.type==='youtube',video=['video','youtube'].includes(item.cover?.type),vertical=video&&item.cover?.vertical===true;
-  // #1322: 한 겹 규칙 — 흐린 배경+가운데 그림은 세로 영상만. 그 밖은 표지 한 장을 꽉 채운다.
+  const cover=el('div','community-cover'),video=['video','youtube'].includes(item.cover?.type),vertical=video&&item.cover?.vertical===true;
   cover.dataset.mediaKind=vertical?'video-vertical':video?'video-landscape':'photo';
   // #1330: 위아래 띠 없는 썸네일(mqdefault·maxresdefault)을 먼저 쓰고, 없을 때만 나머지로 내려간다.
   const raw=item.cover?.thumbnailUrl||item.cover?.url||'';
@@ -338,6 +338,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const add=url=>{if(url&&!candidates.includes(url))candidates.push(url)};
   // 가로는 띠 없는 썸네일을 먼저, 세로는 서버가 준 세로 원본을 먼저 쓴다.
   if(youtubeId&&!vertical){add(youtubeStageThumbUrl(youtubeId,'mqdefault'));add(youtubeStageThumbUrl(youtubeId,'maxresdefault'));}
+  if(youtubeId&&vertical)add(youtubeStageThumbUrl(youtubeId,'oardefault'));
   add(raw);
   if(youtubeId){add(youtubeStageThumbUrl(youtubeId,'mqdefault'));add(youtubeStageThumbUrl(youtubeId,'maxresdefault'));add(youtubeStageThumbUrl(youtubeId,'hqdefault'));}
   if(candidates.length){
@@ -345,23 +346,20 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    // 사진은 다 받은 뒤에만 0.2초로 나타난다 — 반쯤 내려온 그림이나 빈 칸→일부→완성 단계가 보이지 않는다.
    const art=el('span','community-cover-art');
    const ready=img=>{if(img.isConnected)img.classList?.add('is-ready')};
-   let backdrop=null;
-   if(vertical){
-    backdrop=el('img','community-cover-backdrop');backdrop.alt='';backdrop.setAttribute('aria-hidden','true');backdrop.loading=loading;backdrop.classList?.add('is-loading');
-    backdrop.addEventListener('load',()=>ready(backdrop),{once:true});
-    backdrop.addEventListener('error',()=>{if(backdrop.isConnected)backdrop.remove()},{once:true});
-    backdrop.src=candidates[0];if(backdrop.complete&&backdrop.naturalWidth)ready(backdrop);art.append(backdrop);
-   }
    const image=el('img','community-cover-image');image.alt='';image.loading=loading;image.decoding='async';image.referrerPolicy='no-referrer';image.classList?.add('is-loading');
-   image.addEventListener('load',()=>ready(image),{once:true});
    let at=0;
    image.onerror=()=>{
     at+=1;
-    if(at<candidates.length){image.src=candidates[at];if(backdrop)backdrop.src=candidates[at];return;}
+    if(at<candidates.length){image.src=candidates[at];return;}
     if(image.isConnected)image.replaceWith(el('span','community-cover-fallback',item.cover?.title||'순간 사진을 불러오지 못했어요.'));
    };
-   image.src=candidates[0];if(image.complete&&image.naturalWidth)ready(image);
+   image.addEventListener('load',()=>{
+    if(youtubeId&&isGrayThumbnail(image)){image.onerror();return;}
+    if(video||youtubeId)paintVideoThumbnail(image,{vertical,force:video});
+    ready(image);
+   });
    art.append(image);cover.append(art);
+   image.src=candidates[0];
   }else cover.append(el('span','community-cover-fallback',item.cover?.title||'공개된 순간'));
   // #1322: 카드 위 배지는 모두 같은 자리·같은 크기로 아래 한 줄에 모은다.
   // #1330: 배지는 한 줄에 하나 — 명예회원 표시와 순간 수를 같은 단추에 담는다.

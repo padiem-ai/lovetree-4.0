@@ -58,8 +58,9 @@ button,a{font:inherit}button{color:inherit}.app{position:relative;width:100%;hei
 .mediaShell{position:relative;z-index:1;width:min(1040px,92vw);height:min(720px,88dvh);border:1px solid var(--lt-line);border-radius:var(--lt-r-panel);background:var(--lt-glass-strong);color:var(--lt-pearl);box-shadow:0 40px 110px color-mix(in srgb,var(--lt-stage) 72%,transparent);display:grid;grid-template-columns:minmax(0,1.05fr) minmax(320px,.95fr);grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
 .mediaVisual{position:relative;min-width:0;min-height:0;display:grid;place-items:center;background:var(--lt-glass-strong);overflow:hidden;isolation:isolate}
 .mediaVisual img{position:relative;width:100%;height:100%;max-height:none;object-fit:contain;object-position:center;display:block;padding:18px}
-.mediaVisual.is-vertical:before{content:"";position:absolute;inset:-18px;background-image:var(--lt-home-thumb);background-size:cover;background-position:center;filter:blur(8px) brightness(.72);transform:scale(1.25);opacity:.62;pointer-events:none}
-.mediaVisual.is-vertical img{width:auto;max-width:100%;height:100%;aspect-ratio:9/16;object-fit:cover;padding:0;clip-path:inset(0 8%)}
+.mediaVisual.lt-video-thumb > img{position:absolute;inset:0;padding:0}
+.mediaVisual:has(img[hidden]) .lt-video-thumb-foreground{display:none}
+.card .surface.lt-video-thumb > img{transform:none}
 .mediaClose{position:absolute;z-index:10;right:12px;top:12px;width:44px;height:44px;border-radius:50%;border:1px solid var(--lt-line);background:var(--lt-glass-strong);color:var(--lt-pearl);display:grid;place-items:center;font-size:24px;line-height:1;cursor:pointer;backdrop-filter:blur(12px)}
 .mediaClose:hover{border-color:var(--lt-gold-line);color:var(--lt-gold)}
 .mediaInfo{padding:64px 30px 24px;overflow:auto;display:flex;flex-direction:column;gap:14px;min-height:0}

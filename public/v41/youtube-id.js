@@ -47,6 +47,7 @@
     const id = trimText(videoId);
     if (!VIDEO_ID_RE.test(id)) return '';
     const file = stage === 'maxresdefault' ? 'maxresdefault.jpg'
+      : stage === 'sddefault' ? 'sddefault.jpg'
       : stage === 'oardefault' ? 'oardefault.jpg'
       : stage === 'mqdefault' ? 'mqdefault.jpg'
       : 'hqdefault.jpg';

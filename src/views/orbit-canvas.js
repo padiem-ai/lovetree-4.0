@@ -1,6 +1,7 @@
 // #1086: 정지된 카드 표면을 비트맵으로 만들고 궤도는 한 캔버스에 그린다.
 const PAD=96;
 import shadowShapes from './orbit-shadow.json' with { type: 'json' };
+import {drawVideoThumbnail,makeVideoThumbnailBackdrop,safeYoutubeThumb,videoThumbnailSource} from '../../public/v41/thumb-fallback.mjs';
 const shadowImages=new Map();
 // 브라우저가 그린 정원 그림자의 투명 가장자리를 그대로 사용한다.
 // 원본 PNG의 알파는 캔버스에서 한 번 합성하고 텍스처로 넘길 때 한 번만 미리 곱한다.
@@ -68,13 +69,19 @@ export async function paintCardBitmap(el,dpr,hover=false,offset={x:0,y:0}){
  const img=surface.querySelector('img'),source=img?.__ltOrbitDecodedFrom===img?.src&&img?.__ltOrbitDecoded?img.__ltOrbitDecoded:img;
  if(source&&(source.naturalWidth||source.width)){
   const ic=getComputedStyle(img),iw=source.naturalWidth||source.width,ih=source.naturalHeight||source.height;
-  const pad=parseFloat(ic.paddingLeft)||0,boxW=sw-2*pad,boxH=sh-2*pad;
+  const videoSource=safeYoutubeThumb(img.currentSrc||img.src)
+   ?videoThumbnailSource(source,img.hasAttribute('data-lt-thumb-vertical')):null;
+  const pad=videoSource?0:parseFloat(ic.paddingLeft)||0,boxW=sw-2*pad,boxH=sh-2*pad;
   const k=(ic.objectFit==='contain'?Math.min:Math.max)(boxW/iw,boxH/ih),dw=iw*k,dh=ih*k;
   const [px,py]=ic.objectPosition.split(' ');
-  const transform=ic.transform.match(/^matrix\(([^,]+)/),scale=transform?parseFloat(transform[1]):1;
+  const transform=ic.transform.match(/^matrix\(([^,]+)/),scale=transform&&!videoSource?parseFloat(transform[1]):1;
   const picture=new OffscreenCanvas(Math.ceil(sw*dpr),Math.ceil(sh*dpr)),pc=picture.getContext('2d');
   pc.scale(dpr,dpr);pc.filter=hover?'saturate(.9) brightness(1.06)':'saturate('+(ic.getPropertyValue('--sat').trim()||'.66')+') brightness('+(ic.getPropertyValue('--bright').trim()||'.86')+')';
-  pc.drawImage(source,pad+posValue(px,boxW-dw),pad+posValue(py,boxH-dh),dw,dh);
+  if(videoSource){
+   const backdrop=makeVideoThumbnailBackdrop(source,videoSource,matchMedia('(prefers-reduced-motion:reduce)').matches);
+   drawVideoThumbnail(pc,backdrop,[0,0,backdrop.width,backdrop.height],sw,sh,'cover');
+   drawVideoThumbnail(pc,source,videoSource,sw,sh);
+  }else pc.drawImage(source,pad+posValue(px,boxW-dw),pad+posValue(py,boxH-dh),dw,dh);
   ctx.save();ctx.beginPath();ctx.rect(border+offset.x,border+offset.y,sw,sh);ctx.clip();
   ctx.translate(w/2+offset.x,h/2+offset.y);ctx.scale(scale,scale);ctx.translate(-w/2,-h/2);
   ctx.drawImage(picture,border,border,sw,sh);

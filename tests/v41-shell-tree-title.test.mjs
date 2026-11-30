@@ -235,7 +235,7 @@ test('4-1. 같은 이름과 순간은 공개 표시명만 쓰고 순번을 붙�
   } finally { h.restore(); }
 });
 
-test('4-2. 가로 YouTube 표지는 넓게 그리고 세로 표지는 흐린 배경을 유지한다', async () => {
+test('4-2. 둘러보기 표지에 가로·세로 영상 종류를 표시한다', async () => {
   const horizontal = { ...COMMUNITY_ITEM, shareId: 'wide', cover: { ...COMMUNITY_ITEM.cover, type: 'youtube', url: 'https://www.youtube.com/watch?v=M7lc1UVf-VE', thumbnailUrl: 'https://img.youtube.com/vi/M7lc1UVf-VE/hqdefault.jpg', vertical: false } };
   const vertical = { ...COMMUNITY_ITEM, shareId: 'tall', cover: { ...COMMUNITY_ITEM.cover, type: 'youtube', url: 'https://www.youtube.com/shorts/aqz-KE-bpKQ', thumbnailUrl: 'https://img.youtube.com/vi/aqz-KE-bpKQ/hqdefault.jpg', vertical: true } };
   const h = communityHarness({ items: [horizontal, vertical] });
@@ -243,11 +243,8 @@ test('4-2. 가로 YouTube 표지는 넓게 그리고 세로 표지는 흐린 배
     await h.search();
     const [wideCard, tallCard] = h.get('community-list').children;
     const wideCover = wideCard.children[0], tallCover = tallCard.children[0];
-    // #1322: 흐린 배경+가운데 그림은 세로 영상 한 겹만 — 가로는 표지 한 장을 꽉 채운다.
     assert.equal(wideCover.dataset.mediaKind, 'video-landscape');
     assert.equal(tallCover.dataset.mediaKind, 'video-vertical');
-    assert.equal(wideCover.children[0].children.some(node => node.className === 'community-cover-backdrop'), false);
-    assert.equal(tallCover.children[0].children.some(node => node.className === 'community-cover-backdrop'), true);
   } finally { h.restore(); }
 });
 

@@ -1,6 +1,6 @@
 
 import { buildHierarchy, layoutTree, branchWidth, edgeWidths, branchRibbon, branchPoints } from './tree-layout.mjs';
-import { thumbnailCandidates, nextThumbnailStep } from '/v41/thumb-fallback.mjs';
+import { thumbnailCandidates, nextThumbnailStep, paintVideoThumbnail, isVerticalMoment } from '/v41/thumb-fallback.mjs';
 import { mountScreenToolbar } from '/v41/screen-toolbar.mjs';
 import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
 import {readTitleDisplay,normalizeTitleDisplay} from '/v41/book-usability.mjs';
@@ -9,6 +9,11 @@ import {displayMoment} from '/v41/moment-display.mjs';
 const scriptStart = performance.now();
 const SVG = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
+$('treeDetailMedia')?.addEventListener('load', ({target}) => {
+  if (!(target instanceof HTMLImageElement)) return;
+  const vertical = target.closest('.lt-media')?.dataset.ltVertical === '1';
+  paintVideoThumbnail(target, {vertical});
+}, true);
 const stage = $('stage'), world = $('world'), cardsEl = $('cards'), note = $('note');
 const layers = { ground: $('ground'), leaves: $('leaves'), limbs: $('limbs'), lit: $('lit') };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -142,7 +147,7 @@ function drawCards(layout) {
         const thumb = el('span', 'ts-thumb');
         const img = el('img');
         img.alt = ''; img.decoding = 'async'; img.draggable = false; let index=0;
-        const advance=(error)=>{const step=nextThumbnailStep(m.thumbs,index,{error,naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight});if(step.status==='retry'){index=step.index;img.src=step.src;}else if(step.status==='fallback'){thumb.remove();node.classList.add('is-note');cap.append(kindIcon(m.kind));}};
+        const advance=(error)=>{const step=nextThumbnailStep(m.thumbs,index,{error,naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight});if(step.status==='retry'){index=step.index;img.src=step.src;}else if(step.status==='fallback'){thumb.remove();node.classList.add('is-note');cap.append(kindIcon(m.kind));}else paintVideoThumbnail(img,{vertical:isVerticalMoment(m)});};
         img.addEventListener('error',()=>advance(true));img.addEventListener('load',()=>advance(false));img.src=m.thumb;
         thumb.append(img);
         if (c.root) thumb.append(el('span', 'ts-first', '첫 순간'));
