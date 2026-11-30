@@ -1,0 +1,31 @@
+name: Explore leaves visit caption (#1765)
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  visit-caption-1765:
+    name: 둘러보기 감상 중 안내 줄 회귀
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install headless Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run 1440 and 390 visit caption tests
+        env:
+          LT_1765_REQUIRE: '1'
+        run: node --test --test-concurrency=1 tests/v41-visit-caption-1765.test.mjs
