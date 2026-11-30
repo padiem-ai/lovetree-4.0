@@ -48,7 +48,9 @@ function renderHeaderLayout({publicReading, visiting, owned, parts, current, tre
   }
   if(!label)return;
   const publicTree=tree||window.LT41?.tree;
-  label.hidden=!publicReading||!publicTree;
+  // #1765: 둘러보기는 감상 화면이 아니다 — 화면 위에 겹쳐 열려도 '감상 중' 안내 줄을 남기지 않는다.
+  const onCommunityScreen=!!document.body.classList?.contains?.('community-screen');
+  label.hidden=!publicReading||!publicTree||onCommunityScreen;
   if(!publicReading)root.removeAttribute?.('data-public-ai-tester');
   if(publicReading&&publicTree) {
     // #1513: 공개 응답에 허용된 제목과 명예회원 표시만 사용한다.

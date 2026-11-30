@@ -169,7 +169,10 @@ export function createMessages(deps) {
       // #1333: 트리 보기에서 고른 순간은 현재 순간으로만 반영하고 방문 기록은 늘리지 않는다.
       // 서재로 돌아올 때 기존 순간의 선택 알림이 늦게 와도 뒤로 가기 이력을 다시 쌓지 않는다.
       if (getCurrent() === 'track32-bookshelf.html' && data.type === MSG.selection && window.LT41.momentId === data.id) return;
-      window.LT41.momentId = data.id; links(); writeLocation(data.noHistory || data.boardState?.noHistory ? 'replace' : 'push', data.boardState);
+      window.LT41.momentId = data.id; links();
+      // #1765: 둘러보기 화면이 위에 떠 있을 때 안쪽 책의 늦은 선택 알림이 주소를 #share/…로 덮으면
+      // 둘러보기 주소가 사라진다. 고른 순간만 기억하고 주소는 둘러보기가 끝날 때까지 건드리지 않는다.
+      if (!document.body.classList.contains('community-screen')) writeLocation(data.noHistory || data.boardState?.noHistory ? 'replace' : 'push', data.boardState);
     }
     if (data?.type === MSG.boardDetail) { writeLocation('replace'); return; }
     // 상세 창이 실제 열린 뒤 셸 주소에도 detail=1을 기록한다. 초기 선택 알림은 창 열기보다 먼저 올 수 있다.
