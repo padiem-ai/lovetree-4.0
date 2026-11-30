@@ -172,7 +172,8 @@ test('공개 무대 읽기는 원본 revision·소개·공개·별칭 숨김·�
     const initial = await visible();
     assert.deepEqual(initial.map(row => row.subject_id).sort(), ['honor', 'owner']);
     const stageId = initial.find(row => row.subject_id === 'owner').stage_id;
-    assert.equal(initial.find(row => row.subject_id === 'owner').share_id, shareId);
+    // #1813: 자동 행 우선이 사라졌다 — 같은 트리에서는 가장 나중에 만든 공유 행이 대표다(별칭을 나중에 만들었다).
+    assert.equal(initial.find(row => row.subject_id === 'owner').share_id, alias);
     assert.equal(initial.find(row => row.subject_id === 'honor').ai_tester, true);
     assert.deepEqual(await owners({ stageId }), ['honor', 'owner']);
     assert.deepEqual(await visible({ stageId: 'missing' }), []);
@@ -637,7 +638,8 @@ test('무대 상세는 볼 수 있는 대표만 보여 주고 현재 트리의 �
     clip(0, { startSeconds: 10 + (i ? 4 : 0), endSeconds: 22 + (i ? 4 : 0) })
   ]));
   const [first, second, third] = sources;
-  const alias = 'share-alias'.padEnd(24, 'x');
+  // 무대 대표는 공유 주소가 가장 작은 트리다. 별칭이 트리 0의 대표로 남도록 트리 0 쪽 이름을 쓴다(#1813).
+  const alias = 'public-00-alias'.padEnd(24, 'x');
   const shares = createShareRepo(pool);
   await shares.create({ ...first, shareId: alias, entryMomentId: first.momentId, view: 'book', momentCount: 3 });
   const stageId = (await index()).get(video(0));
