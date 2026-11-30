@@ -1458,9 +1458,9 @@ body>.tree-popover.lt-toolbar-picker[hidden]{display:none}
 }
 /* #1488 7번(CTO 결정 #1452): 공개 감상 머리줄의 둘러보기도 다른 상태와 같이 로고 바로 뒤(문서 순서 그대로)에 둔다 — #1447의 순서 바꿈을 걷어냈다. */
 #lt-visitor-caption{position:fixed;top:var(--lt-stage-top,65px);left:0;right:0;z-index:4;min-height:23px;padding:3px var(--lt-visitor-pad,16px);background:var(--lt-role-bg);color:var(--lt-role-text-strong);font-size:12px;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
-#lt-visitor-caption:has(button):not([hidden]){display:flex;align-items:center;gap:8px}
+#lt-visitor-caption:has(button):not([hidden]){display:flex;align-items:center;gap:8px;min-height:50px}
 #lt-visitor-caption>span{overflow:hidden;text-overflow:ellipsis}
-#lt-visitor-caption>button{flex:none;padding:0 4px;color:inherit;background:transparent;border:0;text-decoration:underline;font:inherit;pointer-events:auto}
+#lt-visitor-caption>button{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 4px;color:inherit;background:transparent;border:0;text-decoration:underline;font:inherit;pointer-events:auto}
 #lt-visitor-caption[hidden]{display:none}
 @media(max-width:780px){#lt-visitor-caption{--lt-visitor-pad:8px}}
 body.lt-header-visitor #toast[data-visitor-intro]{display:none}
