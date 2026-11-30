@@ -42,18 +42,28 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
     const initial=await page.evaluate(()=>{
      const box=sel=>{const r=document.querySelector(sel).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};};
      return {row:box('.community-top-row'),input:box('#community-query'),sort:box('.community-sort-trigger'),card:box('.community-card'),
+      tab:box('#community-tab-trees'),icon:!!document.querySelector('#community-search-form .community-search-icon'),
+      placeholder:document.querySelector('#community-query').getAttribute('placeholder'),panel:box('#community-panel'),
       overflow:document.documentElement.scrollWidth-innerWidth,policy:!!document.querySelector('.community-policy'),
       submit:!!document.querySelector('.community-search-submit'),old:!!document.querySelector('.community-search-trigger'),
       owner:[...document.querySelectorAll('.community-card-owner')].map(e=>e.textContent),label:document.querySelector('#community-query').getAttribute('aria-label')};
     });
     assert.equal(initial.overflow,0,width+'/'+theme+' 가로 넘침 0');
+    // #1766: 작은 쪽을 올려 한 줄 높이를 48px로 맞춘다(기존 기준을 낮추지 않는다).
     assert.equal(initial.row.h,48,width+'/'+theme+' 윗줄 높이 48');
+    assert.equal(initial.tab.h,48,width+'/'+theme+' 트리 단추 높이 48');
+    assert.equal(initial.input.h,48,width+'/'+theme+' 찾기 칸 높이 48');
+    assert.equal(initial.sort.h,48,width+'/'+theme+' 최신순 높이 48');
     assert.equal(initial.input.y,initial.sort.y,width+'/'+theme+' 검색·정렬 같은 줄');
     assert.ok(initial.input.h>=44&&initial.sort.w>=44&&initial.sort.h>=44,width+'/'+theme+' 클릭 영역 44 이상');
     assert.equal(initial.policy,false,width+'/'+theme+' 목록 아래 어려운 문장 없음');
     assert.equal(initial.submit,false,width+'/'+theme+' 찾기 제출 단추 없음');
     assert.equal(initial.old,false,width+'/'+theme+' 이전 찾기 열기 단추 없음');
     assert.equal(initial.label,'가수·노래·무대 찾기');
+    // #1766: 이모지 대신 선 아이콘을 쓰고 찾기 칸 폭을 176px 이하로 줄인다.
+    assert.equal(initial.icon,true,width+'/'+theme+' 찾기 선 아이콘');
+    assert.equal(initial.placeholder,'찾기',width+'/'+theme+' 이모지 없는 찾기 문구');
+    assert.ok(initial.input.w<=180,width+'/'+theme+' 찾기 칸 폭 180px 이하');
     assert.deepEqual(initial.owner,['AI 명예회원 하늘'],width+'/'+theme+' 명예회원만 이름');
     if(capture)await page.screenshot({path:capture+'/'+width+'-'+theme+'.png',animations:'disabled'});
     const btn=page.locator('.community-sort-trigger');
@@ -102,6 +112,37 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
     assert.equal(await page.locator('.community-sort-label').evaluate(e=>getComputedStyle(e).visibility),'hidden');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,width+'/'+theme+' 순간 넘침 0');
     console.log('검증',width,theme,JSON.stringify({cardY:initial.card.y,queries:queries.length}));
+   }finally{await ctx.close();}
+  }
+ }finally{await browser.close();await new Promise(ok=>server.close(ok));}
+});
+
+test('#1779 짧은 가로 화면에서 둘러보기 첫 카드 줄이 처음부터 보인다', {skip:REQUIRE?false:(skipReason||undefined),timeout:180000},async()=>{
+ if(skipReason)assert.fail(skipReason);
+ const server=await serve({}, {port:0});const browser=await chromium.launch({headless:true});
+ const base='http://127.0.0.1:'+server.address().port;
+ try{
+  for(const [width,height] of [[844,390],[740,360]])for(const theme of ['night','garden']){
+   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   try{
+    await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
+    await ctx.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
+    await ctx.route('**/api/community/shares?**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,items:[card(1,true),card(2,false)],totalVisible:2,groups:[],groupsAll:[],nextCursor:''})}));
+    const page=await ctx.newPage();
+    await page.goto(base+'/v41/#explore',{waitUntil:'domcontentloaded'});
+    await page.locator('.community-card').first().waitFor();
+    const m=await page.evaluate(()=>{
+     const r=document.querySelector('.community-card').getBoundingClientRect();
+     const panel=document.querySelector('#community-panel').getBoundingClientRect();
+     const heading=document.querySelector('#community-tree-panel .panel-heading'),note=document.querySelector('#community-tree-panel > .panel-note');
+     return {cardY:Math.round(r.y),panelTop:Math.round(panel.top),vh:innerHeight,
+      heading:heading?getComputedStyle(heading).display:'',note:note?getComputedStyle(note).display:''};
+    });
+    // 카드 위쪽 40px 이상이 화면 안에 있어야 한 줄이 보인다(고치기 전 844x390은 y=389).
+    assert.ok(m.cardY<=m.vh-40,width+'/'+theme+' 첫 카드 줄이 처음부터 보임 '+JSON.stringify(m));
+    assert.ok(m.cardY>=m.panelTop,width+'/'+theme+' 카드가 패널 안');
+    assert.equal(m.heading,'none',width+'/'+theme+' 짧은 화면에서 큰 제목 접힘');
+    assert.equal(m.note,'none',width+'/'+theme+' 짧은 화면에서 설명 접힘');
    }finally{await ctx.close();}
   }
  }finally{await browser.close();await new Promise(ok=>server.close(ok));}
