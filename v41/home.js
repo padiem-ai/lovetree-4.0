@@ -16,7 +16,7 @@ import {localDateOnly} from '../public/v41/local-date.mjs';
 import {momentListEntries, momentListTrees, momentHeadTitle} from './moment-list.js';
 import {momentExternalView, momentConnections, treeChipView} from '../public/v41/moment-detail.mjs';
 import {youtubeIdFrom,isVerticalMoment} from '../public/v41/youtube-id.mjs';
-import {clearVideoThumbnail,paintVideoThumbnail} from '../public/v41/thumb-fallback.mjs';
+import {setThumbnailCandidates,thumbnailCandidates} from '../public/v41/thumb-fallback.mjs';
 import {fetchVideoMetadata} from '../public/v41/video-title.mjs';
 import {fetchVideoStatus,readVideoStatusCache} from '../public/v41/video-status.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from '../public/v41/share-link.mjs';
@@ -136,11 +136,12 @@ function connectedButton(direction,moment,branchCount,model){
  const thumb=document.createElement('span');thumb.className='media-connected-thumb';thumb.style.setProperty('--lt-connected-color',model.color);
  if(moment.image){
   const image=document.createElement('img');image.alt='';
+  thumb.append(image);
   if(moment.youtubeThumb){
    image.referrerPolicy='no-referrer';
-   image.addEventListener('load',()=>paintVideoThumbnail(image,{vertical:isVerticalMoment(moment)}));
-  }
-  thumb.append(image);image.src=moment.image;
+   const candidates=moment.thumbCandidates||thumbnailCandidates(moment);
+   setThumbnailCandidates(image,[...new Set([moment.image,...candidates])],{video:true,vertical:isVerticalMoment(moment)});
+  }else image.src=moment.image;
  }else thumb.textContent=model.initial;
  const copy=document.createElement('span');copy.className='media-connected-copy';
  const title=document.createElement('span');title.className='media-connected-title';title.textContent=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main||moment.title||'제목 없는 순간';copy.append(title);
@@ -196,14 +197,14 @@ function paintHomeViewer(moment){
  const tree=viewerTree(),treeModel=treeChipView(tree,viewerTreeIndex(tree));vEl('mediaTreeChipHome').hidden=!tree;vEl('mediaTreeNameHome').textContent=treeModel.title;fillCover(vEl('mediaTreeCoverHome'),treeModel);
  const img=vEl('mediaImageHome'),memo=vEl('mediaMemoHome'),visual=vEl('mediaVisualHome');visual.querySelector('iframe')?.remove();visual.classList.remove('lt-home-youtube-playing','is-vertical');
  img.hidden=!moment.image;memo.hidden=!!videoId||!!moment.image;
- clearVideoThumbnail(img);
+ setThumbnailCandidates(img,[]);
  if(moment.image){
   img.alt=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main||moment.title||'';
   if(videoId){
    img.referrerPolicy='no-referrer';
-   img.addEventListener('load',()=>paintVideoThumbnail(img,{vertical:isVerticalMoment(moment)}),{once:true,signal:viewerSignal.signal});
-  }
-  img.src=moment.image;
+   const candidates=moment.thumbCandidates||thumbnailCandidates(moment);
+   setThumbnailCandidates(img,[...new Set([moment.image,...candidates])],{video:true,vertical:isVerticalMoment(moment)});
+  }else img.src=moment.image;
  }
  else{img.removeAttribute('src');if(!videoId){memo.style.setProperty('--lt-memo-color',treeModel.color);vEl('mediaMemoBodyHome').textContent=treeModel.initial;vEl('mediaMemoDateHome').textContent=treeModel.title;}}
  const externalView=momentExternalView(moment),external=vEl('mediaExternalHome');external.hidden=!externalView;if(externalView){external.href=externalView.href;external.textContent=`${externalView.label} ↗`;}
@@ -492,7 +493,7 @@ function refreshCountsFromParent(){
   const trees=momentListTrees(fresh),entries=momentListEntries({trees:fresh,youtube});
   const picked=homeMomentPick(entries,homeMomentValue,{day:loggedIn?homeDayMoment(fresh):null,trees});
   if(momentList){momentList.trees=trees;momentList.entries=entries;momentList.recent=picked.moment;momentList.recentHeader=picked.header;}
-  if(picked.moment)orbit?.recent?.set(picked.moment,picked.header);
+  if(picked.moment){orbit?.recent?.set(picked.moment,picked.header);setHomePortrait(picked.moment);}
   return true;
 }
 const inboxTree=(Array.isArray(context.trees)?context.trees:[]).find(t=>t?.inbox===true);

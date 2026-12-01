@@ -136,7 +136,7 @@ html[data-v41-screen=book] .next-page{position:absolute;inset:0 0 56px}
 html[data-v41-screen=book] .moment-video[hidden],html[data-v41-screen=book] .moment-note[hidden]{display:none}
 /* 6. 상세: 오른쪽 페이지가 비었으면 오른쪽 페이지에, 다음 순간이 있으면 카드 옆 작은 패널로. */
 html[data-v41-screen=book] .page-detail{display:flex;flex-direction:column;gap:8px;padding:4px 2px}
-html[data-v41-screen=book] .page-detail .detail-kicker{font-size:12px;color:var(--lt-rose-ink)}
+html[data-v41-screen=book] .page-detail .detail-kicker{font-size:12px;color:var(--lt-rose-text)}
 html[data-v41-screen=book] .page-detail h2{font-family:var(--lt-reading);font-size:22px;font-weight:400;margin:0;color:var(--lt-ink);word-break:keep-all}
 html[data-v41-screen=book] .page-detail p,html[data-v41-screen=book] .side-detail p{margin:0;font-size:13px;line-height:1.6;color:var(--lt-ink)}
 html[data-v41-screen=book] .page-detail .detail-why{padding:9px 11px;border-left:2px solid var(--lt-rose-ink);background:rgba(189,93,114,.07);font-size:13px;line-height:1.55;color:var(--lt-ink)}
@@ -148,7 +148,7 @@ html[data-v41-screen=book] .detail-panel[hidden]{display:none}
 html[data-v41-screen=book] .detail-panel{position:absolute;z-index:60;width:min(240px,78%);padding:12px 13px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-card);background:var(--lt-paper);box-shadow:0 12px 24px rgba(0,0,0,.22);display:flex;flex-direction:column;gap:7px;max-height:calc(100dvh - 16px);overflow:auto}
 html[data-v41-screen=book] .detail-panel .side-detail{display:flex;flex-direction:column;gap:7px;max-height:none;overflow:visible}
 html[data-v41-screen=book] .detail-panel .detail-top{display:flex;justify-content:space-between;align-items:center;gap:6px}
-html[data-v41-screen=book] .detail-panel .detail-kicker{font-size:11px;color:var(--lt-rose-ink)}
+html[data-v41-screen=book] .detail-panel .detail-kicker{font-size:12px;color:var(--lt-rose-text);word-break:keep-all}
 html[data-v41-screen=book] .detail-panel h2{font-family:var(--lt-reading);font-size:16px;font-weight:400;margin:0;color:var(--lt-ink)}
 html[data-v41-screen=book] .detail-panel .detail-why{font-size:12px;line-height:1.5;padding:7px 9px;border-left:2px solid var(--lt-rose-ink);background:rgba(189,93,114,.07);color:var(--lt-ink)}
 html[data-v41-screen=book] .detail-panel .detail-actions button,html[data-v41-screen=book] .detail-panel .detail-actions a{min-height:44px;padding:6px 10px;border-radius:var(--lt-r-pill);border:1px solid var(--lt-line-paper);background:transparent;color:var(--lt-ink);font-size:12px;cursor:pointer}

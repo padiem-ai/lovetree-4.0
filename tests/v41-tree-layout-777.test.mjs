@@ -965,7 +965,7 @@ test('#1762 썸네일 없는 순간 칸은 종류 아이콘과 제목, 읽기 �
 const panelVideo = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 const panelLink = 'https://example.com/moment';
 
-async function openTreePanelFixture(context, base, path, theme, note) {
+async function openTreePanelFixture(context, base, path, theme, note, thumbnails = null) {
   const workspace = treeWorkspace();
   const tree = workspace.state.trees[0];
   Object.assign(tree.moments[0], { type: 'video', url: panelVideo, startSeconds: 12, endSeconds: 24 });
@@ -979,7 +979,12 @@ async function openTreePanelFixture(context, base, path, theme, note) {
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
     if (url.hostname === 'www.youtube-nocookie.com') return route.fulfill({ contentType: 'text/html', body: '<title>시험 재생기</title>' });
-    if (url.hostname.endsWith('.ytimg.com')) return route.fulfill({ path: 'public/og/lovetree-card.png' });
+    if (url.hostname.endsWith('.ytimg.com')) {
+      if (thumbnails && (thumbnails === 'all-missing' || !url.pathname.endsWith('/mqdefault.jpg'))) {
+        return route.fulfill({ status: 404, body: '' });
+      }
+      return route.fulfill({ path: 'public/og/lovetree-card.png' });
+    }
     if (url.origin !== base) return route.abort();
     if (url.pathname === '/api/workspace' && !publicVisit) return route.fulfill({ json: workspace });
     if (url.pathname.startsWith('/api/public/visits/')) {
@@ -1198,5 +1203,53 @@ test('#1763 짧은 순간 판은 머리를 고정한 채 마지막 기록까지 
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('#1805 트리 카드와 순간 판은 첫 썸네일이 404면 다음 후보를 쓰고 모두 404면 영상 아이콘을 그린다', {
+  skip: REQUIRE ? false : skip || 'LT_TREE_777_REQUIRE=1 일 때 실행', timeout: 60_000
+}, async () => {
+  if (skip) assert.fail(skip);
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const thumbnails of ['first-missing', 'all-missing']) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      try {
+        const requests = new Set();
+        context.on('request', request => {
+          const url = new URL(request.url());
+          if (url.hostname.endsWith('.ytimg.com')) requests.add(url.pathname);
+        });
+        const { frame } = await openTreePanelFixture(context, base, 'own', 'night', null, thumbnails);
+        const card = frame.locator('#cards [data-id="m1"]');
+        await card.click();
+        for (const host of [card.locator('.ts-thumb'), frame.locator('#treeDetailMedia .ts-poster')]) {
+          if (thumbnails === 'first-missing') {
+            await host.locator('img[src$="/mqdefault.jpg"].lt-video-thumb-image').waitFor({ state: 'visible', timeout: 5000 });
+            assert.ok(await host.locator('.lt-video-thumb-backdrop').isVisible());
+          } else {
+            const fallback = host.getByRole('img', { name: '썸네일을 불러오지 못했어요' });
+            await fallback.waitFor({ state: 'visible', timeout: 5000 });
+            assert.equal(await fallback.textContent(), '▶');
+            const backdrop = await fallback.evaluate(el => {
+              const css = getComputedStyle(el, '::before');
+              return { filter: css.filter, background: css.backgroundImage };
+            });
+            assert.match(backdrop.filter, /blur\(/);
+            assert.notEqual(backdrop.background, 'none');
+            assert.equal(await host.locator('img:visible').count(), 0);
+          }
+        }
+        assert.ok([...requests].some(path => path.endsWith('/hqdefault.jpg')));
+        assert.ok([...requests].some(path => path.endsWith('/mqdefault.jpg')));
+      } finally { await context.close(); }
+    }
+  } finally {
+    await browser?.close();
+    await new Promise(ok => server.close(ok));
   }
 });

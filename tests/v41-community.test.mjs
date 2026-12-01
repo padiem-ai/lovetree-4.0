@@ -184,3 +184,31 @@ test('#1273 7번 둘러보기: AI 명예회원 배지를 사람 회원과 구분
   assert.match(momentsCss, /\.moments-ai\{[^}]*var\(--lt-rose\)/, '순간 배지도 장미 토큰');
   assert.doesNotMatch(momentsCss, /\.moments-ai\{[^}]*var\(--lt-gold-line\)/, '사람 이름표와 같은 금색이 아니다');
 });
+
+test('#1846 1단계: 주인 칩은 서버 isOwner=true 댓글 머리줄에만 붙고 이름은 비교하지 않는다', async () => {
+  const made = [];
+  const fakeDocument = { createElement(tag) {
+    const node = { tagName: tag, className: '', attrs: {}, children: [], textContent: '',
+      setAttribute(k, v) { this.attrs[k] = v; },
+      append(...items) { this.children.push(...items); } };
+    made.push(node);
+    return node;
+  } };
+  globalThis.document = fakeDocument;
+  try {
+    const {commentHead} = await import('../public/v41/community-comment-head.mjs');
+    const owner = commentHead({authorLabel: '기록한 사람', isOwner: true}, {tail: ' · 오늘'});
+    const badge = owner.children[2];
+    assert.equal(owner.children[0], '기록한 사람');
+    assert.equal(owner.children[1], ' ');
+    assert.equal(badge.className, 'community-owner-badge');
+    assert.equal(badge.attrs['aria-label'], '트리 주인');
+    assert.equal(badge.textContent, '주인');
+    assert.equal(owner.children[3], ' · 오늘');
+    const guest = commentHead({authorLabel: '기록한 사람', isOwner: false}, {lead: 'AI 명예회원 · ', tail: ' · 오늘'});
+    assert.deepEqual(guest.children, ['AI 명예회원 · 기록한 사람', ' · 오늘']);
+    assert.equal(made.filter(node => node.className === 'community-owner-badge').length, 1);
+  } finally {
+    delete globalThis.document;
+  }
+});

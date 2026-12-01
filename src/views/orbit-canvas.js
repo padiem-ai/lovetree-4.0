@@ -1,7 +1,7 @@
 // #1086: 정지된 카드 표면을 비트맵으로 만들고 궤도는 한 캔버스에 그린다.
 const PAD=96;
 import shadowShapes from './orbit-shadow.json' with { type: 'json' };
-import {drawVideoThumbnail,makeVideoThumbnailBackdrop,safeYoutubeThumb,videoThumbnailSource} from '../../public/v41/thumb-fallback.mjs';
+import {drawVideoFallbackBackdrop,drawVideoThumbnail,makeVideoThumbnailBackdrop,safeYoutubeThumb,videoThumbnailSource} from '../../public/v41/thumb-fallback.mjs';
 const shadowImages=new Map();
 // 브라우저가 그린 정원 그림자의 투명 가장자리를 그대로 사용한다.
 // 원본 PNG의 알파는 캔버스에서 한 번 합성하고 텍스처로 넘길 때 한 번만 미리 곱한다.
@@ -67,8 +67,8 @@ export async function paintCardBitmap(el,dpr,hover=false,offset={x:0,y:0}){
  }else{ctx.fillStyle=sc.backgroundColor;ctx.fillRect(border,border,sw,sh);}
  const baseAlpha=ctx.getImageData(Math.floor(canvas.width/2),Math.floor(canvas.height/2),1,1).data[3];
  const img=surface.querySelector('img'),source=img?.__ltOrbitDecodedFrom===img?.src&&img?.__ltOrbitDecoded?img.__ltOrbitDecoded:img;
- if(source&&(source.naturalWidth||source.width)){
-  const ic=getComputedStyle(img),iw=source.naturalWidth||source.width,ih=source.naturalHeight||source.height;
+ if(source?.naturalWidth&&source.naturalHeight){
+  const ic=getComputedStyle(img),iw=source.naturalWidth,ih=source.naturalHeight;
   const videoSource=safeYoutubeThumb(img.currentSrc||img.src)
    ?videoThumbnailSource(source,img.hasAttribute('data-lt-thumb-vertical')):null;
   const pad=videoSource?0:parseFloat(ic.paddingLeft)||0,boxW=sw-2*pad,boxH=sh-2*pad;
@@ -87,10 +87,19 @@ export async function paintCardBitmap(el,dpr,hover=false,offset={x:0,y:0}){
   ctx.drawImage(picture,border,border,sw,sh);
   ctx.restore();
  }else{
-  for(const e of surface.children){if(e.tagName==='IMG'||e.tagName==='CANVAS')continue;
+  const fallback=surface.querySelector('.lt-video-thumb-fallback');
+  if(fallback){
+   ctx.save();
+   ctx.translate(border,border);
+   drawVideoFallbackBackdrop(ctx,sw,sh,getComputedStyle(fallback));
+   ctx.restore();
+  }
+  for(const e of surface.children){if(e.tagName==='IMG'||e.tagName==='CANVAS'||e===fallback)continue;
    const c=getComputedStyle(e);font(ctx,c);
    textLines(ctx,e.textContent||'',border+(e.offsetLeft||14),border+(e.offsetTop||15)+offset.y+(parseFloat(c.fontSize)||12)/2,e.offsetWidth||w-26,parseFloat(c.lineHeight)||18);
   }
+  const icon=fallback?.firstElementChild;
+  if(icon)badge(ctx,icon,border+icon.offsetLeft,border+icon.offsetTop+offset.y,getComputedStyle(icon),icon.textContent);
  }
  const link=getComputedStyle(surface,'::after');
  if(link.content!=='none'&&link.content!=='normal')badge(ctx,surface,w-(parseFloat(link.width)||40)-12,12+offset.y,link,link.content.replace(/^["']|["']$/g,''));

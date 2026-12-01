@@ -226,6 +226,18 @@ test('순간 댓글 고치기·지우기는 기존 댓글 경로를 그대로 �
  assert.equal(hides().length,1);
 });
 
+test('#1846 1단계: 순간 댓글도 작성자가 트리 주인이면 isOwner true, 남의 댓글은 false',async()=>{
+ const {handle,tree}=await setup();
+ const own=tree.moments[0].id;
+ const made=await call(handle,'POST',commentPath(own),{account:'alice',key:'owner-key-0301',body:{body:'주인의 순간 댓글'}});
+ assert.equal(made.status,201);assert.equal(made.body.comment.isOwner,true);
+ await call(handle,'POST',commentPath(own),{account:'bob',key:'owner-key-0302',body:{body:'손님의 순간 댓글'}});
+ const list=await call(handle,'GET',commentPath(own),{account:'bob'});
+ const seen=Object.fromEntries(list.body.comments.map(comment=>[comment.body,comment]));
+ assert.equal(seen['주인의 순간 댓글'].isOwner,true);assert.equal(seen['손님의 순간 댓글'].isOwner,false);
+ assert.equal(JSON.stringify(list.body).includes('alice'),false);
+});
+
 test('차단한 기록의 순간에는 ♡·댓글을 남길 수 없다',async()=>{
  const {handle,tree}=await setup();
  const own=tree.moments[0].id;

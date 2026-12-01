@@ -1,10 +1,11 @@
 import {createCommunityApi} from './community-api.mjs';
+import {commentHead} from './community-comment-head.mjs';
 import {memberLoginUrl} from './member-entry.mjs';
 import {readTheme} from './header-state.mjs';
 import {displayTreeTitle} from './tree-name.mjs';
 import {tagKey} from './tags.mjs';
 import {youtubeIdFrom,youtubeStageThumbUrl} from './youtube-id.mjs';
-import {isGrayThumbnail,paintVideoThumbnail} from './thumb-fallback.mjs';
+import {setThumbnailCandidates} from './thumb-fallback.mjs';
 // #480 L13: 둘러보기 카드·댓글의 날짜도 책·보드·지도와 같은 한 벌로 적는다.
 import {formatDisplayDate} from './book-usability.mjs';
 import {matchGroups,sectionGroups} from './group-search.mjs';
@@ -29,7 +30,7 @@ let rememberedShareId='';
 const rememberShare=()=>{const match=/^#share\/([^/]+)\//.exec(hashNow());if(match)rememberedShareId=decodeURIComponent(match[1]);};
 rememberShare();
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('hashchange',rememberShare);
-const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||''};};
+const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||'',explicit:query.has('scope')||query.has('share')};};
 export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,getArtistGroups=()=>[],onAddToTree,notify,memberLogin,isMember=()=>false,requireLogin=null,writeMember=null}){
  let visitItem=null;
  const api=createCommunityApi({requireLogin,isMember:writeMember||isMember}),form=dialog.querySelector('#community-search-form'),query=dialog.querySelector('#community-query'),list=dialog.querySelector('#community-list'),groups=dialog.querySelector('#community-groups'),feedback=dialog.querySelector('#community-feedback'),more=dialog.querySelector('#community-more'),preview=dialog.querySelector('#community-preview'),sortSelect=dialog.querySelector('#community-sort');
@@ -261,7 +262,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    if(heading)heading.textContent=smallCountLabel('댓글',list.length);
    if(meta&&item.stats)meta.textContent=previewMetaText(item);
    const rows=el('div','community-comments');const visible=state.expanded?list:list.slice(0,3);
-   for(const comment of visible){const row=el('article','community-comment'),editedNote=comment.edited?' · 수정됨':'',head=el('small','',`${comment.authorLabel} · ${when(comment.createdAt)}${editedNote}`),body=el('p','',comment.body);row.append(head,body);const tools=el('div','community-comment-tools');if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else if(result.code!=='login_required')message(loginMessage(result));};tools.append(remove);}if(tools.children.length)row.append(tools);rows.append(row);}
+   for(const comment of visible){const row=el('article','community-comment'),editedNote=comment.edited?' · 수정됨':'',head=commentHead(comment,{tail:` · ${when(comment.createdAt)}${editedNote}`}),body=el('p','',comment.body);row.append(head,body);const tools=el('div','community-comment-tools');if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else if(result.code!=='login_required')message(loginMessage(result));};tools.append(remove);}if(tools.children.length)row.append(tools);rows.append(row);}
    if(!list.length)rows.append(el('p','community-muted','첫 댓글을 남겨 보세요.'));
    if(!state.expanded&&list.length>3){const more=el('button','community-mini','댓글 모두 보기');more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
    const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','댓글 남기기');input.maxLength=1000;input.required=true;input.placeholder='공개 트리에 남길 말을 적어 주세요.';submit.type='submit';write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){if(result.code==='login_required')return;message(loginMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted','댓글을 남기려면 로그인해 주세요. 입력은 이 화면에 남아 있어요. '),login=el('a','community-link','새 창에서 로그인');login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await refreshComments(item);};host.replaceChildren(rows,write);
@@ -347,19 +348,15 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    const art=el('span','community-cover-art');
    const ready=img=>{if(img.isConnected)img.classList?.add('is-ready')};
    const image=el('img','community-cover-image');image.alt='';image.loading=loading;image.decoding='async';image.referrerPolicy='no-referrer';image.classList?.add('is-loading');
-   let at=0;
-   image.onerror=()=>{
-    at+=1;
-    if(at<candidates.length){image.src=candidates[at];return;}
-    if(image.isConnected)image.replaceWith(el('span','community-cover-fallback',item.cover?.title||'순간 사진을 불러오지 못했어요.'));
-   };
-   image.addEventListener('load',()=>{
-    if(youtubeId&&isGrayThumbnail(image)){image.onerror();return;}
-    if(video||youtubeId)paintVideoThumbnail(image,{vertical,force:video});
-    ready(image);
-   });
+   const fallback=()=>image.replaceWith(el('span','community-cover-fallback',item.cover?.title||'순간 사진을 불러오지 못했어요.'));
    art.append(image);cover.append(art);
-   image.src=candidates[0];
+   if(video||youtubeId){
+    setThumbnailCandidates(image,candidates,{video:true,vertical,onResult:({status})=>{if(status==='ok')ready(image);}});
+   }else{
+    image.addEventListener('error',fallback,{once:true});
+    image.addEventListener('load',()=>ready(image),{once:true});
+    image.src=candidates[0];
+   }
   }else cover.append(el('span','community-cover-fallback',item.cover?.title||'공개된 순간'));
   // #1322: 카드 위 배지는 모두 같은 자리·같은 크기로 아래 한 줄에 모은다.
   // #1330: 배지는 한 줄에 하나 — 명예회원 표시와 순간 수를 같은 단추에 담는다.
@@ -550,7 +547,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('hashchange',()=>{
    if(hashGuard)return;
    const scope=momentsHash();
-   if(scope||hashNow()==='#explore'){openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(scope)moments?.applyScope(scope.scope,scope.share);}
+   if(scope||hashNow()==='#explore'){openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(scope){if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();}}
   });
  dialog.addEventListener('close',()=>{if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');
@@ -699,5 +696,5 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  button.onclick=openPanel;
  button.hidden=false;
  // 직접 들어온 주소와 연결 전에 접기 메뉴에서 고른 주소를 같은 길로 연다.
- if(/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow())){const scope=momentsHash();if(scope)moments?.applyScope(scope.scope,scope.share);openPanel();}
+ if(/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow())){const scope=momentsHash();if(scope){if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();}openPanel();}
 }

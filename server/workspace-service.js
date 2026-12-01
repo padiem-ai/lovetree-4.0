@@ -100,6 +100,74 @@ function parseWriteInput(payload) {
   return { validated, expectedRevision, clientKey };
 }
 
+const TREE_ID = /^[A-Za-z0-9_-]{1,80}$/;
+const PATCH_FIELDS = new Set(['expectedRevision', 'clientKey', 'trees', 'treeOrder', 'prefs']);
+const PATCH_TREE_FIELDS = new Set(['upsert', 'remove']);
+function patchTreeId(value) {
+  return typeof value === 'string' && TREE_ID.test(value) ? value : null;
+}
+// PATCH 보유 저장(#1815 1차): 전체 문서가 아니라 바뀐 트리만 보낸다.
+// trees.upsert는 트리 전체(검증됨) 목록, trees.remove는 지울 트리 id 목록이다.
+// treeOrder가 있으면 결과 트리 전체의 순서(중복 없이 결과 id와 정확히 같다), prefs는 전체 설정값이다.
+// 어느 쪽도 바꾸지 않는 빈 요청은 받지 않는다. 모르는 필드는 형식이 아니라고 거절한다.
+function parsePatchInput(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new ApiError(400, 'invalid_request', '요청 형식을 알 수 없어요.');
+  if (Object.keys(payload).some(name => !PATCH_FIELDS.has(name))) throw new ApiError(400, 'invalid_request', '요청 형식을 알 수 없어요.');
+  const { expectedRevision, clientKey, trees, treeOrder, prefs } = payload;
+  if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) throw new ApiError(400, 'invalid_revision', '저장 번호를 바로 확인해 주세요.');
+  if (typeof clientKey !== 'string' || !CLIENT_KEY.test(clientKey)) throw new ApiError(400, 'invalid_client_key', '요청 키 형식을 확인해 주세요.');
+  if (!trees || typeof trees !== 'object' || Array.isArray(trees)) throw new ApiError(400, 'invalid_request', '바꾼 트리를 확인해 주세요.');
+  if (Object.keys(trees).some(name => !PATCH_TREE_FIELDS.has(name))) throw new ApiError(400, 'invalid_request', '요청 형식을 알 수 없어요.');
+  const upsertRaw = trees.upsert ?? [];
+  const removeRaw = trees.remove ?? [];
+  if (!Array.isArray(upsertRaw) || !Array.isArray(removeRaw)) throw new ApiError(400, 'invalid_request', '바꾼 트리를 확인해 주세요.');
+  const upsertIds = new Set();
+  const upsert = upsertRaw.map(tree => {
+    if (!tree || typeof tree !== 'object' || Array.isArray(tree) || patchTreeId(tree.id) === null || upsertIds.has(tree.id)) {
+      throw new ApiError(400, 'invalid_request', '바꾼 트리를 확인해 주세요.');
+    }
+    upsertIds.add(tree.id);
+    try { return validateState({ version: 1, trees: [tree], prefs: {} }).trees[0]; }
+    catch (error) { throw new ApiError(400, 'invalid_document', documentMessage(error)); }
+  });
+  const remove = [];
+  const removeIds = new Set();
+  for (const value of removeRaw) {
+    const id = patchTreeId(value);
+    if (id === null || removeIds.has(id) || upsertIds.has(id)) throw new ApiError(400, 'invalid_request', '지울 트리를 확인해 주세요.');
+    removeIds.add(id);
+    remove.push(id);
+  }
+  let order = null;
+  if (treeOrder !== undefined) {
+    if (!Array.isArray(treeOrder)) throw new ApiError(400, 'invalid_request', '트리 순서를 확인해 주세요.');
+    const seen = new Set();
+    for (const value of treeOrder) {
+      const id = patchTreeId(value);
+      if (id === null || seen.has(id)) throw new ApiError(400, 'invalid_request', '트리 순서를 확인해 주세요.');
+      seen.add(id);
+    }
+    order = [...treeOrder];
+  }
+  let patchPrefs = null;
+  if (prefs !== undefined) {
+    if (!prefs || typeof prefs !== 'object' || Array.isArray(prefs)) throw new ApiError(400, 'invalid_request', '설정 형식을 확인해 주세요.');
+    try { patchPrefs = validateState({ version: 1, trees: [], prefs }).prefs; }
+    catch (error) { throw new ApiError(400, 'invalid_document', documentMessage(error)); }
+  }
+  if (!upsert.length && !remove.length && order === null && patchPrefs === null) {
+    throw new ApiError(400, 'invalid_request', '바꾼 내용을 보내 주세요.');
+  }
+  return { upsert, remove, removeIds, treeOrder: order, prefs: patchPrefs, expectedRevision, clientKey };
+}
+// 보유 요청 멱등 해시는 병합 뒤 문서가 아니라 바뀐 내용 자체로 만든다.
+// 바꾸기 취소·되묻기(remove)는 한 번 적용된 뒤 다시 병합하면 대상이 사라져 404가 된다.
+// 해시는 검증된 트리·지울 id·순서·설정과 기대 개정을 묶는다 — PUT 해시에는 쓰지 않는다.
+function patchRequestHash({ upsert, remove, treeOrder, prefs }, expectedRevision) {
+  const document = JSON.stringify({ upsert, remove, treeOrder, prefs });
+  return createHash('sha256').update(`${document}\n${expectedRevision}`, 'utf8').digest('hex');
+}
+
 // B-12(#1068): 저장 뒤 동기화가 바뀐 트리만 다시 쓰도록 이전 상태와 새 상태를 트리별로 비교한다.
 // 이전에 읽지 못했던(격리) 트리가 이번에 살아나면 새 트리로 센다 — 비교는 같은 검증을 통과한 상태끼리다.
 function changedTreeIdsOf(previous, next) {
@@ -196,6 +264,89 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
         throw new ApiError(409, 'client_key_conflict', '같은 요청 키로 다른 내용을 보내려 해요. 새 키로 다시 시도해 주세요.');
       }
       if (!operationHash || outcome.status === 'saved') await afterCommit(principal.subjectId, validated, changedTreeIds);
+      return { revision: outcome.revision, savedAt: outcome.savedAt };
+    },
+
+    async patch(principal, payload, { clientIp = null, operationHash: callerHash = null } = {}) {
+      await rateRequest(rateLimiter, {
+        productId, scope: 'workspace-patch', subjectId: principal.subjectId, clientIp,
+        ...REQUEST_RATE_LIMITS.workspace
+      });
+      const { upsert, remove, removeIds, treeOrder, prefs, expectedRevision, clientKey } = parsePatchInput(payload);
+      const currentHash = callerHash ?? patchRequestHash({ upsert, remove, treeOrder, prefs }, expectedRevision);
+      // 되묻기는 먼저 본다 — 이미 적용된 보유 요청을 다시 보내도 새 개정으로 만들지 않는다.
+      if (typeof repo.findClaim === 'function') {
+        const claim = await repo.findClaim({ productId: principal.productId, subjectId: principal.subjectId, clientKey });
+        if (claim) {
+          if (claim.requestHash !== currentHash) {
+            throw new ApiError(409, 'client_key_conflict', '같은 요청 키로 다른 내용을 보내려 해요. 새 키로 다시 시도해 주세요.');
+          }
+          return { revision: claim.revision, savedAt: claim.savedAt };
+        }
+      }
+      const stored = await repo.load({ productId: principal.productId, subjectId: principal.subjectId });
+      const currentRevision = stored ? stored.revision : 0;
+      // 버전이 어긋난 동시 수정은 PUT과 같은 충돌 흐름으로 거절한다 — 404로 가리지 않는다.
+      if (currentRevision !== expectedRevision) {
+        throw new ApiError(409, 'revision_conflict', '다른 곳에서 먼저 저장했어요. 최신 기록을 불러온 뒤 다시 시도해 주세요.', { currentRevision });
+      }
+      const scan = stored ? readStoredDocument(stored.doc) : null;
+      const baseState = scan?.state ?? EMPTY_STATE();
+      // 지울 트리는 자기 문서에만 있다. 없는 id(남의 트리 포함)는 404로 거절한다 — 실재 여부를 알리지 않는다.
+      const baseIds = new Set(baseState.trees.map(tree => tree.id));
+      for (const id of remove) {
+        if (!baseIds.has(id)) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
+      }
+      // 현재 순서·자리 유지: 기존 자리의 트리는 그 자리에, 새 트리는 뒤에 붙인다. 순서가 오면 그 순서로 둔다.
+      const remaining = baseState.trees.filter(tree => !removeIds.has(tree.id));
+      const remainingIds = new Set(remaining.map(tree => tree.id));
+      const upsertById = new Map(upsert.map(tree => [tree.id, tree]));
+      const mergedTrees = remaining.map(tree => upsertById.get(tree.id) ?? tree);
+      for (const tree of upsert) {
+        if (!remainingIds.has(tree.id)) mergedTrees.push(tree);
+      }
+      let orderedTrees = mergedTrees;
+      if (treeOrder !== null) {
+        const resultingIds = new Set(mergedTrees.map(tree => tree.id));
+        if (treeOrder.length !== resultingIds.size || treeOrder.some(id => !resultingIds.has(id))) {
+          throw new ApiError(400, 'invalid_request', '트리 순서를 확인해 주세요.');
+        }
+        const byId = new Map(mergedTrees.map(tree => [tree.id, tree]));
+        orderedTrees = treeOrder.map(id => byId.get(id));
+      }
+      const mergedRaw = { version: 1, trees: orderedTrees, prefs: prefs ?? baseState.prefs };
+      let validated;
+      try { validated = validateState(mergedRaw); } catch (error) { throw new ApiError(400, 'invalid_document', documentMessage(error)); }
+      const changedTreeIds = changedTreeIdsOf(scan?.state, validated);
+      const changed = new Set(changedTreeIds);
+      // PUT과 같은 보관: 바꾸지 않은 트리의 다른 원본 필드는 유지하고 미디어 정보는 검증된 허용 키만 쓴다.
+      const trees = validated.trees.map(tree => {
+        if (changed.has(tree.id)) return tree;
+        const original = scan?.originals.get(tree.id);
+        if (!original) return tree;
+        const validatedMoments = new Map(tree.moments.map(moment => [moment.id, moment]));
+        return {...original, moments: original.moments.map(moment => {
+          const checked = validatedMoments.get(moment.id);
+          if (!checked) return moment;
+          const {mediaMetadata: _discarded, ...preserved} = moment;
+          return checked.mediaMetadata === undefined ? preserved : {...preserved, mediaMetadata: checked.mediaMetadata};
+        })};
+      });
+      const doc = withQuarantinedTrees({ ...validated, trees }, scan?.quarantined ?? []);
+      const write = {
+        productId: principal.productId,
+        subjectId: principal.subjectId,
+        doc, expectedRevision, clientKey
+      };
+      let outcome = await repo.commit({ ...write, requestHash: currentHash });
+      if (outcome.status === 'revisionConflict') {
+        throw new ApiError(409, 'revision_conflict', '다른 곳에서 먼저 저장했어요. 최신 기록을 불러온 뒤 다시 시도해 주세요.', { currentRevision: outcome.currentRevision });
+      }
+      if (outcome.status === 'keyConflict') {
+        throw new ApiError(409, 'client_key_conflict', '같은 요청 키로 다른 내용을 보내려 해요. 새 키로 다시 시도해 주세요.');
+      }
+      // 같은 키가 드나드는 사이로 되묻힌 경우(replayed)는 처음 성공 때 이미 동기화를 끝냈다.
+      if (outcome.status === 'saved') await afterCommit(principal.subjectId, validated, changedTreeIds);
       return { revision: outcome.revision, savedAt: outcome.savedAt };
     }
   };

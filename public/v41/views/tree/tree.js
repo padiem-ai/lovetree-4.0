@@ -1,6 +1,6 @@
 
 import { buildHierarchy, layoutTree, branchWidth, edgeWidths, branchRibbon, branchPoints } from './tree-layout.mjs';
-import { thumbnailCandidates, nextThumbnailStep, paintVideoThumbnail, isVerticalMoment } from '/v41/thumb-fallback.mjs';
+import { thumbnailCandidates, setThumbnailCandidates, mountThumbFallback, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
 import { mountScreenToolbar } from '/v41/screen-toolbar.mjs';
 import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
 import {readTitleDisplay,normalizeTitleDisplay} from '/v41/book-usability.mjs';
@@ -9,11 +9,7 @@ import {displayMoment} from '/v41/moment-display.mjs';
 const scriptStart = performance.now();
 const SVG = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
-$('treeDetailMedia')?.addEventListener('load', ({target}) => {
-  if (!(target instanceof HTMLImageElement)) return;
-  const vertical = target.closest('.lt-media')?.dataset.ltVertical === '1';
-  paintVideoThumbnail(target, {vertical});
-}, true);
+mountThumbFallback(document);
 const stage = $('stage'), world = $('world'), cardsEl = $('cards'), note = $('note');
 const layers = { ground: $('ground'), leaves: $('leaves'), limbs: $('limbs'), lit: $('lit') };
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -143,18 +139,26 @@ function drawCards(layout) {
       const m = c.moment;
       node = el('button', 'ts-card' + (c.root ? ' is-root' : '') + (m.thumb ? '' : ' is-note'));
 
+      const cap = el('span', 'ts-cap');
       if (m.thumb) {
         const thumb = el('span', 'ts-thumb');
         const img = el('img');
-        img.alt = ''; img.decoding = 'async'; img.draggable = false; let index=0;
-        const advance=(error)=>{const step=nextThumbnailStep(m.thumbs,index,{error,naturalWidth:img.naturalWidth,naturalHeight:img.naturalHeight});if(step.status==='retry'){index=step.index;img.src=step.src;}else if(step.status==='fallback'){thumb.remove();node.classList.add('is-note');cap.append(kindIcon(m.kind));}else paintVideoThumbnail(img,{vertical:isVerticalMoment(m)});};
-        img.addEventListener('error',()=>advance(true));img.addEventListener('load',()=>advance(false));img.src=m.thumb;
+        img.alt = ''; img.decoding = 'async'; img.draggable = false;
+        const video = isVideoMoment(m);
         thumb.append(img);
+        setThumbnailCandidates(img, m.thumbs, {
+          video, vertical: isVerticalMoment(m),
+          onResult: ({status}) => {
+            if (video || status !== 'fallback') return;
+            thumb.remove();
+            node.classList.add('is-note');
+            cap.prepend(kindIcon(m.kind));
+          }
+        });
         if (c.root) thumb.append(el('span', 'ts-first', '첫 순간'));
         node.append(thumb);
         node.style.setProperty('--thumb', (c.root ? state.sizes.rootCard[2] : state.sizes.card[2]) + 'px');
       }
-      const cap = el('span', 'ts-cap');
       const meta = el('span', 'ts-meta');
       // 카드 폭에 늘 들어가도록 감정은 색 점으로만, 낱말은 고른 순간 안내와 풍선말·읽어 주는 이름에 둔다.
       meta.append(el('i', 'ts-emo'), document.createTextNode(dateText(m)));
@@ -455,13 +459,16 @@ function renderDetailMedia(moment) {
   if (link.hidden) link.removeAttribute('href');
   else link.href = media.openUrl;
 
-  const src = thumbnailCandidates(moment, { autoLoad: data.source === 'server' })[0];
-  const image = src ? el('img') : null;
+  const candidates = thumbnailCandidates(moment, { autoLoad: data.source === 'server' });
+  const image = candidates.length ? el('img') : null;
   if (image) {
     image.alt = '';
     image.referrerPolicy = 'no-referrer';
-    image.addEventListener('error', () => image.remove(), { once: true });
-    image.src = src;
+    const video = isVideoMoment(moment);
+    setThumbnailCandidates(image, candidates, {
+      video, vertical: isVerticalMoment(moment),
+      onResult: ({status}) => { if (!video && status === 'fallback') image.remove(); }
+    });
   }
   detailMedia.replaceChildren();
   const youtube = media.kind === 'youtube';

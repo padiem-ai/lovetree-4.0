@@ -67,7 +67,8 @@ function jsonBody(request){
 }
 function clientKey(request){const value=String(request?.headers?.['idempotency-key']||'');if(!IDEMPOTENCY.test(value))throw new ApiError(400,'idempotency_key_required','안전한 중복 방지 키가 필요해요.');return value;}
 // canModerate: 작성자가 아닌데도 지울 수 있는 사람(그 트리의 주인·운영자). canEdit는 작성자만이다.
-function publicComment(row,viewer,canModerate=false){const mine=!!viewer&&row.subjectId===viewer;const edited=!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,body:row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:mine||canModerate,canEdit:mine,authorLabel:mine?'나':'기록한 사람'};}
+// isOwner: 댓글 작성자가 이 트리의 주인인지 서버가 판단한다. 주인의 내부 id는 내보내지 않는다.
+function publicComment(row,viewer,canModerate=false,ownerId=null){const mine=!!viewer&&row.subjectId===viewer;const isOwner=!!ownerId&&row.subjectId===ownerId;const edited=!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,body:row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:mine||canModerate,canEdit:mine,isOwner,authorLabel:mine?'나':'기록한 사람'};}
 
 export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
@@ -515,26 +516,26 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    // 삭제 단추는 작성자 말고도 그 트리의 주인과 운영자에게 보인다.
    const canModerate=!!viewerSubjectId&&(share.subjectId===viewerSubjectId||await isAdminSubject(viewerSubjectId));
    const rows=await communityRepo.listComments({productId,shareId,limit:50});
-   return rows.map(row=>publicComment(row,viewerSubjectId,canModerate));
+   return rows.map(row=>publicComment(row,viewerSubjectId,canModerate,share.subjectId));
   },
   async comment(subjectId,shareId,body,key){
-   await activeShare(shareId,subjectId,'comment_blocked');
+   const share=await activeShare(shareId,subjectId,'comment_blocked');
    await rate(subjectId,'comment',12);
    const text=clean(body,1000);
    if(!text)throw new ApiError(400,'comment_empty','댓글을 입력해 주세요.');
    const row=await communityRepo.createComment({productId,commentId:makeId(),shareId,subjectId,body:text,clientKey:key});
    if(row.shareId!==shareId)throw new ApiError(409,'idempotency_conflict','다른 댓글에 사용한 요청이에요.');
-   return publicComment(row,subjectId);
+   return publicComment(row,subjectId,false,share.subjectId);
   },
   async updateComment(subjectId,commentId,body,scope){
    await rate(subjectId,'comment',12);
-   const {comment}=await commentTarget(commentId,subjectId,scope);
+   const {comment,share}=await commentTarget(commentId,subjectId,scope);
    if(comment.subjectId!==subjectId)throw new ApiError(403,'comment_forbidden','이 댓글을 수정할 수 없어요.');
    const text=clean(body,1000);
    if(!text)throw new ApiError(400,'comment_empty','댓글을 입력해 주세요.');
    const row=await communityRepo.updateComment({productId,commentId,subjectId,body:text});
    if(!row)throw new ApiError(403,'comment_forbidden','이 댓글을 수정할 수 없어요.');
-   return publicComment(row,subjectId);
+   return publicComment(row,subjectId,false,share.subjectId);
   },
   async deleteComment(subjectId,commentId,scope){
    const {comment,share}=await commentTarget(commentId,subjectId,scope);

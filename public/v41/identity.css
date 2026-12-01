@@ -12,6 +12,7 @@
  --lt-gold:#ffe6a6;--lt-gold-deep:#e6b14c;--lt-gold-ink:#8a6420; /* 금테: 선택·강조·프레임 (ink는 종이 위 글자용) */
  --lt-gold-line:rgba(255,230,166,.45);--lt-gold-glow:rgba(238,190,104,.68);
  --lt-rose:#d88f9c;--lt-rose-ink:#bd5d72;            /* 감정·연결 (ink는 종이 위 글자용) */
+ --lt-rose-text:#a14a5e;             /* 종이 위 상세 머리 글자 (4.5:1 이상) */
  --lt-blue:#7892c9;--lt-violet:#a99ac9;              /* 보드·지도 구분색 */
  --lt-paper:#f5efe2;--lt-ink:#433a34;                /* 허용되는 유일한 밝은 면 = 카드 속 종이 */
  --lt-glass:rgba(10,10,16,.78);--lt-glass-strong:rgba(7,7,12,.9);--lt-line:rgba(255,255,255,.14);--lt-line-paper:rgba(73,61,58,.2);
@@ -196,6 +197,7 @@ html[data-lt-theme=garden]{
  --lt-gold:#98505e;--lt-gold-deep:#98505e;--lt-gold-ink:#8a4b57;
  --lt-gold-line:rgba(152,80,94,.38);--lt-gold-glow:rgba(200,110,121,.32);
  --lt-rose:#c86e79;--lt-rose-ink:#98505e;
+ --lt-rose-text:#98505e;
  --lt-paper:#fffdf8;--lt-ink:#403536;
  --lt-glass:rgba(255,253,248,.92);--lt-glass-strong:rgba(255,253,248,.98);
  --lt-line:rgba(119,91,82,.18);--lt-line-paper:rgba(119,91,82,.3);
@@ -474,6 +476,30 @@ html[data-v41-screen=book] .yt-play:has(.lt-fallback-card) .yt-play-label{displa
 .lt-video-thumb{isolation:isolate;overflow:hidden}
 .lt-video-thumb > .lt-video-thumb-image{object-fit:contain;object-position:center;background:transparent;clip-path:none}
 .lt-video-thumb > .lt-video-thumb-source{opacity:0}
+.lt-video-thumb > .lt-video-thumb-missing{visibility:hidden}
+.lt-video-thumb-fallback{
+  position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;
+  color:var(--lt-paper);background:var(--lt-stage);pointer-events:none
+}
+.lt-video-thumb-fallback::before{
+  content:"";position:absolute;inset:-25%;
+  background:radial-gradient(ellipse at 36% 32%,var(--lt-violet),transparent 62%),
+    radial-gradient(ellipse at 74% 80%,var(--lt-gold),transparent 57%);
+  filter:blur(14px);opacity:.45
+}
+.lt-video-thumb-fallback > span{
+  position:relative;display:grid;place-items:center;inline-size:1.65em;block-size:1.65em;
+  border-radius:50%;background:var(--lt-ink);font-size:clamp(12px,3cqi,24px)
+}
+.lt-video-thumb:has(> :is(.lt-fallback-card,.lt-recent-fallback,button)) > .lt-video-thumb-fallback{
+  place-items:start end;padding:4px
+}
+.lt-video-thumb > :is(.lt-fallback-card,.lt-recent-fallback){
+  position:relative;background:transparent
+}
+/* #1026: 첫 화면 칸은 비율 틀로 높이가 정해지므로 표지는 절대 자리로 겹쳐야 하고
+   아래로 밀려 제목과 겹치지 않는다. 나머지 칸은 흐름 자리 규칙 그대로 둔다. */
+.lt-video-thumb.recent-media > .lt-recent-fallback{position:absolute;inset:0}
 .lt-video-thumb > :is(.lt-video-thumb-backdrop,.lt-video-thumb-foreground){
   position:absolute;inset:0;display:block;width:100%;height:100%;pointer-events:none
 }

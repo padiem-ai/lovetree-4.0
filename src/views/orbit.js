@@ -245,10 +245,11 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   // ▶ 단추·제목 달기는 그대로 따로 눌린다(마우스 클릭 범위·Enter·Space는 이전과 같다).
   return `<div class="recent-card mine" data-do="recent"><button type="button" class="recent-open" data-do="recent" aria-label="${esc(head)} 자세히 보기"></button>${media}<span class="recent-meta"><span class="recent-head-row"><button type="button" class="recent-head" data-recent-head aria-haspopup="true" aria-expanded="false" aria-label="첫 화면 카드 고르기: ${recentHeader!==null?esc(recentHeader):'마지막 순간'}">${recentHeader!==null?esc(recentHeader):`마지막 순간${days===null?'':` · ${relativeDayLabel(days)}`}`}<span class="recent-head-arrow" aria-hidden="true"> ▾</span></button><button type="button" class="recent-change" data-recent-change aria-haspopup="true" aria-expanded="false" aria-label="첫 화면 카드 바꾸기">바꾸기</button></span><strong><span class="recent-title-text">${esc(head)}</span><span class="recent-detail-cue" aria-hidden="true">자세히 ›</span></strong><small>${esc(c.subject||'내 트리')} · 자세히 보기 →</small></span></div>`;
  };
+ let renderedRecent=recentMoment?recentMarkup(recentMoment):'';
  extraCSS+=`.lt-recent-fallback{--lt-tone:var(--lt-group-1);position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:6px;width:100%;height:100%;padding:10px;box-sizing:border-box;background:linear-gradient(155deg,color-mix(in srgb,var(--lt-tone) 34%,var(--lt-stage-2)),color-mix(in srgb,var(--lt-tone) 18%,var(--lt-stage)));color:var(--lt-pearl)}.lt-recent-fallback[data-tone="2"]{--lt-tone:var(--lt-group-2)}.lt-recent-fallback[data-tone="3"]{--lt-tone:var(--lt-group-3)}.lt-recent-fallback[data-tone="4"]{--lt-tone:var(--lt-group-4)}.lt-recent-fallback[data-tone="5"]{--lt-tone:var(--lt-group-5)}.lt-recent-fallback[data-tone="6"]{--lt-tone:var(--lt-group-6)}.lt-recent-fallback-letter{font-size:clamp(28px,6vw,44px);font-weight:700;line-height:1}.lt-recent-fallback-title{font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.recent-media[data-recent-state=failed] .recent-video-status[hidden]{display:none}:host([data-lt-theme=garden]) .lt-recent-fallback{color:var(--lt-ink);background:linear-gradient(155deg,color-mix(in srgb,var(--lt-tone) 22%,var(--lt-paper)),color-mix(in srgb,var(--lt-tone) 12%,var(--lt-stage)))}`;
  // #1695: 정상 썸네일은 남기고 작은 재생 불가 표시만 올린다. 후보가 없으면 공용 카드 한 벌로 대체한다.
  extraCSS+=`.recent-video-unavailable-note{display:none;position:absolute;right:10px;bottom:10px;z-index:3;padding:5px 8px;max-width:calc(100% - 20px);border:1px solid var(--lt-gold-line);border-radius:8px;background:color-mix(in srgb,var(--lt-stage) 90%,transparent);color:var(--lt-pearl);font:600 11px/1.3 var(--ui);pointer-events:none}.recent-media[data-recent-playback=unavailable]:not([data-recent-state=failed]) .recent-video-unavailable-note{display:block}.recent-media[data-recent-state=failed] .lt-recent-fallback{padding:0;background:transparent;display:block}.recent-media[data-recent-state=failed] .lt-recent-fallback>.lt-fallback-card{box-sizing:border-box;width:100%;height:100%;min-height:0;border:0;border-radius:0}:host([data-lt-theme=garden]) .recent-video-unavailable-note{background:var(--lt-paper);color:var(--lt-ink)}`;
- performance.mark('m1');shadow.innerHTML=`<style>${originalCSS}${extraCSS}.auth-entry{white-space:nowrap}</style><section class="app" aria-label="${SERVICE} 첫 화면"><div class="topbar"><span class="brand">${SERVICE} · MEMORY ORBIT</span><div class="top-actions"><button class="menuBtn" data-do="index">순간 목록</button>${authHtml}</div></div><div class="world"></div><div class="center-scrim" aria-hidden="true"></div><div class="center" data-lt-keep-clear${titlePending?' data-lt-title-pending':''}>${titlePending?'<div class="lt-home-pending-indicator" role="status" aria-live="polite" hidden><span class="lt-home-pending-orbit" aria-hidden="true"></span><span class="lt-home-pending-label">순간을 불러오는 중</span><button class="lt-home-pending-retry" type="button" data-do="title-retry" hidden>느리게 불러오고 있어요 · 다시 시도</button></div>':''}<div class="eyebrow lt-home-enter" style="--lt-home-order:0">${titlePending?'':titleDemo?'나의 첫 순간':'다시 만나 반가워요'}</div><h1 class="lt-home-enter" style="--lt-home-order:1">${titlePending?'':titleDemo?'좋아하는 순간부터.':'다시, 그 순간으로.'}</h1><p class="lt-home-enter" style="--lt-home-order:2">${titlePending?'':titleDemo?'간직하고 싶은 장면에 마음을 남겨 보세요.<br>지금 떠오르는 순간 하나면 충분해요.':'기억은 아직 여기에서 이어지고 있어요.'}</p>${recentMoment?recentMarkup(recentMoment):''}<div class="actions lt-home-enter"${titlePending?' inert aria-hidden="true"':''} style="--lt-home-order:4"><button class="subtleBtn primary-cta" data-do="${titleDemo?'new':'continue'}">${titlePending?'':titleDemo?NEW_TREE:'이어 보던 순간'}</button><button class="subtleBtn" data-do="${titleDemo?'continue':'new'}">${titlePending?'':titleDemo?'예시 순간 감상':NEW_TREE}</button><button class="subtleBtn" data-do="trees">${titlePending?'':GO_TREES}</button></div></div></section><dialog class="orbit-dialog" aria-label="순간 감상"></dialog>`;
+ performance.mark('m1');shadow.innerHTML=`<style>${originalCSS}${extraCSS}.auth-entry{white-space:nowrap}</style><section class="app" aria-label="${SERVICE} 첫 화면"><div class="topbar"><span class="brand">${SERVICE} · MEMORY ORBIT</span><div class="top-actions"><button class="menuBtn" data-do="index">순간 목록</button>${authHtml}</div></div><div class="world"></div><div class="center-scrim" aria-hidden="true"></div><div class="center" data-lt-keep-clear${titlePending?' data-lt-title-pending':''}>${titlePending?'<div class="lt-home-pending-indicator" role="status" aria-live="polite" hidden><span class="lt-home-pending-orbit" aria-hidden="true"></span><span class="lt-home-pending-label">순간을 불러오는 중</span><button class="lt-home-pending-retry" type="button" data-do="title-retry" hidden>느리게 불러오고 있어요 · 다시 시도</button></div>':''}<div class="eyebrow lt-home-enter" style="--lt-home-order:0">${titlePending?'':titleDemo?'나의 첫 순간':'다시 만나 반가워요'}</div><h1 class="lt-home-enter" style="--lt-home-order:1">${titlePending?'':titleDemo?'좋아하는 순간부터.':'다시, 그 순간으로.'}</h1><p class="lt-home-enter" style="--lt-home-order:2">${titlePending?'':titleDemo?'간직하고 싶은 장면에 마음을 남겨 보세요.<br>지금 떠오르는 순간 하나면 충분해요.':'기억은 아직 여기에서 이어지고 있어요.'}</p>${recentMoment?renderedRecent:''}<div class="actions lt-home-enter"${titlePending?' inert aria-hidden="true"':''} style="--lt-home-order:4"><button class="subtleBtn primary-cta" data-do="${titleDemo?'new':'continue'}">${titlePending?'':titleDemo?NEW_TREE:'이어 보던 순간'}</button><button class="subtleBtn" data-do="${titleDemo?'continue':'new'}">${titlePending?'':titleDemo?'예시 순간 감상':NEW_TREE}</button><button class="subtleBtn" data-do="trees">${titlePending?'':GO_TREES}</button></div></div></section><dialog class="orbit-dialog" aria-label="순간 감상"></dialog>`;
  const app=shadow.querySelector('.app'),world=shadow.querySelector('.world'),dialog=shadow.querySelector('dialog');
  const centerTitle=shadow.querySelector('.center');
  const pendingIndicator=centerTitle?.querySelector('.lt-home-pending-indicator');
@@ -688,17 +689,14 @@ performance.mark('m2'); const elements=cards.map(c=>{const b=document.createElem
   // 부푼 만큼만 밀면 실제 카드가 그 차이만큼 안쪽(가운데 구역)에 서서 미리보기 검사에 걸린다(실측 20px).
   const padX=narrow?30:16,padY=narrow?30:20;
   const zs=safeZone?{l:safeZone.l-padX,t:safeZone.t-padY,r:safeZone.r+padX,b:safeZone.b+padY}:null;
-  // 키프레임을 구울 때 placeCard 는 '지금 위상'의 판정 결과를 카드에 직접 쓴다(밝기·숨김). 굽는 동안의
-  // 숨김은 화면 상태가 아니므로 되돌리고, 판정이 극단값으로 숨긴 표본은 직전 표본 자리를 그대로 쓴다.
-  let last=null,preferSide=null,lastPaint=null;
-  // #593: 표본 하나를 굽는다. 굽는 동안 placeCard 는 '지금 위상'의 판정 결과를 카드에 직접 쓰므로(밝기·숨김)
-  // 숨김은 되돌리고, 판정이 극단값으로 숨긴 표본은 직전 표본 자리를 그대로 쓴다.
+  // 굽는 동안 깊이는 건드리지 않는다. 숨은 표본에는 직전 표본 자리를 쓰고, 마지막에 카드 숨김을 복원한다.
+  let last=null,preferSide=null;
   const bake=(k)=>{const th=c.baseAngle+k/ORBIT_STEPS*TWO_PI+c.phaseOffset;let x=Math.cos(th)*cfg.rx,y=Math.sin(th)*cfg.ry+cfg.band,z=Math.sin(th+1.1+c.phaseOffset*4)*cfg.zAmp+cfg.zBase+c.zOffset;
    if(w<=650&&((!demo&&cards.length<=8)||(demo&&loggedIn===true)))return null; // 261117 대표 결정: 좁은 화면 소수 카드(≤8)는 궤도 카드를 숨긴다 — 표본 없음=noFit. 로그인 예시(mix-empty 포함)도 390에서 숨긴다(#780 후속)
    if(!demo&&cards.length<=8){const angle=i*TWO_PI/cards.length+k/ORBIT_STEPS*TWO_PI;x=Math.cos(angle)*Math.min(w*.34,420);y=Math.sin(angle)*Math.min(h*.3,250)+(i%2===0?80:-80);z=0;}
    const sc=Math.max(.18,Math.min(narrow?1.1:1.82,1050/(1050-z)));
    const next=placeCard(elements[i],c,i,th,x,y,z,sc,w,h,fit,narrow,zs,warm,preferSide||last?.side,true);
-   if(next)lastPaint=next;const at=next||last;
+   const at=next||last;
    if(!at)return null;last=at;at.k=k;at.th=th;return at;};
   const samples=[];
   const bakeSweep=()=>{last=null;const sides={t:0,b:0};samples.length=0;
@@ -746,11 +744,11 @@ performance.mark('m2'); const elements=cards.map(c=>{const b=document.createElem
   if(out.length){out[0].offset=0;out[out.length-1].offset=1;}
   orbitKF[i]=out;
   // 261117 대표 결정: 표본이 하나도 없으면(noFit — 좁은 화면 소수 카드 궤도 숨김 포함) 굽는 동안의 숨김을 되돌리지 않는다.
-  const el0=elements[i];if(el0&&lastPaint&&el0.__z!==lastPaint.zv){el0.__z=lastPaint.zv;el0.style.zIndex=lastPaint.zv;}
+  const el0=elements[i];
   if(el0&&el0.classList.contains('off')&&i<cardCapFor(w,layoutBox?.h||h)&&!noFit[i])el0.classList.remove('off');
   return out;};
  // 좁은 화면 반지름 표가 다르므로 폭 대역이 바뀔 때만 궤도 애니메이션을 다시 건다(창 크기가 바뀔 때 몇 번).
- let orbitBand=null,orbitBox=null;
+ let orbitBand=null,orbitBox=null,bakeGeneration=0,bakedGeneration=0;
  // 이 폭에서 보여 줄 자리가 없는 카드(모든 표본이 안전 구역 판정에서 숨겨짐) — 배치 때 숨긴다.
  const noFit=[];
   // #1086 3차: lt-orbit CSS 애니메이션을 없애고 JS 한 곳에서 transform만 적는다.
@@ -795,16 +793,16 @@ performance.mark('m2'); const elements=cards.map(c=>{const b=document.createElem
  }catch{}},{signal});
  const rebuildSprites=async(force=false)=>{
   if(layoutMode==='ribbon')return;
-  if(!imagesReady||!layoutBox||!canvasCtx||signal.aborted)return;if(building){rebuildPending=true;return;}
+  if(!imagesReady||!layoutBox||!canvasCtx||signal.aborted||bakedGeneration!==bakeGeneration)return;if(building){rebuildPending=true;return;}
   const {w,h}=layoutBox,dpr=devicePixelRatio||1,key=[w,h,dpr,host.getAttribute('data-lt-theme'),orbitBox].join('|');
-  if(!force&&spriteKey===key)return;building=true;orbitEvent("bitmap-start");const epoch=++spriteEpoch;
+  if(!force&&spriteKey===key)return;building=true;orbitEvent("bitmap-start");const epoch=++spriteEpoch,generation=bakeGeneration;
   const active=elements.map((el,i)=>!el.classList.contains('off')&&orbitFrames[i]?.length?i:-1).filter(i=>i>=0);
   if(!active.length){building=false;return;}
   try{
    const next=[];for(const i of active){if(spritesReady)await new Promise(resolve=>requestIdleCallback(resolve));if(signal.aborted)break;next.push([i,await paintCardBitmap(elements[i],dpr,false,floatOffset(i,0))]);}
-   if(signal.aborted||epoch!==spriteEpoch){for(const [,x] of next)x?.image.close();return;}
+   if(signal.aborted||epoch!==spriteEpoch||generation!==bakeGeneration){for(const [,x] of next)x?.image.close();return;}
    const currentRenderer=renderer;if(currentRenderer&&!await currentRenderer.prepare(next,signal,{w,h,dpr,theme:host.getAttribute("data-lt-theme")})&&renderer===currentRenderer){renderer.dispose();renderer=null;activateCanvas(fallbackCanvas);}
-   if(signal.aborted||epoch!==spriteEpoch){for(const [,x] of next)x?.image.close();return;}
+   if(signal.aborted||epoch!==spriteEpoch||generation!==bakeGeneration){for(const [,x] of next)x?.image.close();return;}
    orbitEvent("card-swap");releaseSprites();sprites.fill(null);for(const [i,x] of next)sprites[i]=x;
    spriteOrder=active.filter(i=>sprites[i]);syncPaintOrder();
    for(const board of [fallbackCanvas,glCanvas]){board.width=Math.ceil(w*dpr);board.height=Math.ceil(h*dpr);}spriteKey=key;
@@ -824,6 +822,11 @@ performance.mark('m2'); const elements=cards.map(c=>{const b=document.createElem
    }finally{hintSpritePending=false;}
   },{timeout:500});
  };
+ const spriteFallback=new MutationObserver(records=>{
+  if((spritesReady||building)&&records.some(record=>record.target.matches?.('.surface')&&
+    [...record.addedNodes].some(node=>node.classList?.contains('lt-video-thumb-fallback'))))void rebuildSprites(true);
+ });
+ spriteFallback.observe(world,{childList:true,subtree:true});track(()=>spriteFallback.disconnect());
  const spriteTheme=new MutationObserver(()=>{void rebuildSprites(true);});spriteTheme.observe(host,{attributes:true,attributeFilter:['data-lt-theme']});track(()=>spriteTheme.disconnect());
   const startOrbit=(i,w,h,warm)=>{const el=elements[i];if(!el)return;orbitAnims[i]?.cancel();orbitAnims[i]=null;
    orbitFrames[i]=orbitKeyframes(i,w,h,warm).map(f=>({...f,values:(f.transform.match(NUM)||[]).map(Number),parts:f.transform.split(NUM)}));paintOrbitTexture(el);};
@@ -957,7 +960,7 @@ performance.mark('m2'); const elements=cards.map(c=>{const b=document.createElem
     if(spritesReady)drawCanvas(performance.now(),t);return true;},
    restore(){if(layoutMode==='ribbon'){ribbonSeek=null;syncRibbonMotion();return;}testSeek=null;for(const el of elements){if(el.__seekSaved!==undefined){el.style.transform=el.__seekSaved;el.__orbitTf=el.__seekSaved;delete el.__seekSaved;}}if(spritesReady)drawCanvas(performance.now());},
    freezeOrbit(t){testSeek=t;testFloatActive=true;},pauseFloat(){testFloatPaused=true;},syncDomPoses(){if(layoutMode!=='ribbon')for(let i=0;i<elements.length;i++)syncDomPose(i);},
-   canvasReady(){return layoutMode==='ribbon'||spritesReady;},canvasSettled(){return layoutMode==='ribbon'?!layoutPending:spritesReady&&!building&&!rebuildPending&&!layoutPending&&!zoneIdle;},renderer(){return layoutMode==='ribbon'?'ribbon':renderer?'webgl':'2d';},paintOrder(){return layoutMode==='ribbon'?[7,6,5,4,3,2,1,0]:spriteOrder.slice();},blurStages(){return sprites.map((sp,i)=>sp?{i,css:sp.cssBlur,baked:sp.bakedBlur}:null);},poses(){return layoutMode==='ribbon'?ribbonPoses():poses.map(p=>p?{...p,box:{...p.box}}:null);},rasterStats(){return sprites.map(sp=>sp?{alpha:sp.alpha,brightness:sp.brightness,blur:sp.cssBlur,bakedBlur:sp.bakedBlur,borderColor:sp.borderColor,borderWidth:sp.borderWidth,rimColor:sp.rimColor,rimWidth:sp.rimWidth,shadowRaster:sp.shadowRaster,baseAlpha:sp.baseAlpha,guardW:sp.guardW,guardH:sp.guardH,guardScale:sp.guardScale}:null);}
+   canvasReady(){return layoutMode==='ribbon'||spritesReady;},canvasSettled(){return layoutMode==='ribbon'?!layoutPending:spritesReady&&!building&&!rebuildPending&&!layoutPending&&!safeZoneDirty&&!zoneIdle&&bakedGeneration===bakeGeneration&&layoutBox?.w===app.clientWidth&&layoutBox?.h===app.clientHeight;},renderer(){return layoutMode==='ribbon'?'ribbon':renderer?'webgl':'2d';},paintOrder(){return layoutMode==='ribbon'?[7,6,5,4,3,2,1,0]:spriteOrder.slice();},blurStages(){return sprites.map((sp,i)=>sp?{i,css:sp.cssBlur,baked:sp.bakedBlur}:null);},poses(){return layoutMode==='ribbon'?ribbonPoses():poses.map(p=>p?{...p,box:{...p.box}}:null);},rasterStats(){return sprites.map(sp=>sp?{alpha:sp.alpha,brightness:sp.brightness,blur:sp.cssBlur,bakedBlur:sp.bakedBlur,borderColor:sp.borderColor,borderWidth:sp.borderWidth,rimColor:sp.rimColor,rimWidth:sp.rimWidth,shadowRaster:sp.shadowRaster,baseAlpha:sp.baseAlpha,guardW:sp.guardW,guardH:sp.guardH,guardScale:sp.guardScale}:null);}
   };
   const orbitTick=(now)=>{if(!animRunning()){orbitRaf=0;return;}orbitWrite(now);orbitRaf=requestAnimationFrame(orbitTick);};
   const startOrbitLoop=()=>{if(!orbitRaf){orbitWrite(performance.now());orbitRaf=requestAnimationFrame(orbitTick);}};
@@ -1067,7 +1070,10 @@ performance.mark('m2'); const elements=cards.map(c=>{const b=document.createElem
   layoutBox={w,h};
   if(warmups<1)warmups=1;
   setLayoutMode(w<=520&&h>500?'ribbon':h<=500?'compact':'orbit',w,h);
-  if(layoutMode==='ribbon'){orbitWrite(performance.now());return;}
+  if(layoutMode==='ribbon'){
+   if(bakedGeneration!==bakeGeneration)bakedGeneration=++bakeGeneration;
+   orbitWrite(performance.now());return;
+  }
   const cap=cardCapFor(w,h);
   // 궤도 애니메이션 — 폭 대역(좁은 화면 반지름 표)이나 안전 구역이 바뀌면 다시 굽고, 아니면 시각만 맞춘다.
   const band=layoutMode,boxKey=`${band}|${Math.round(w)}x${Math.round(h)}|${safeZone?`${Math.round(safeZone.l)},${Math.round(safeZone.t)},${Math.round(safeZone.r)},${Math.round(safeZone.b)}`:'-'}|${warmups}|${cards.map((c)=>c.sizeClass).join('')}`;
@@ -1087,17 +1093,31 @@ performance.mark('m2'); const elements=cards.map(c=>{const b=document.createElem
    if(!fewHide&&!demo&&cards.length<=8){const angle=i*Math.PI*2/cards.length+phase;x=Math.cos(angle)*Math.min(w*.34,420);y=Math.sin(angle)*Math.min(h*.3,250)+(i%2===0?80:-80);z=0;}
    const sc=Math.max(.18,Math.min(narrow?1.1:1.82,1050/(1050-z)));
    if(fewHide){elements[i].classList.add('off');noFit[i]=true;console.log('[few] hide',i,'of',cards.length);}
-   else{const el=elements[i],paint=placeCard(el,c,i,th,x,y,z,sc,w,h,fit,narrow,zs,warmups,undefined,!needBake);
-    // 같은 크기의 재배치에도 기존 DOM과 같은 쌓임 번호를 적용한다. 구운 그림은 다시 만들지 않는다.
-    if(!needBake&&paint){depthChanged=depthChanged||el.__b!==paint.depthFilter;applyCardPaint(el,paint.zv,paint.depthFilter,paint.fv,paint.bv);}
+   else{const el=elements[i],paint=placeCard(el,c,i,th,x,y,z,sc,w,h,fit,narrow,zs,warmups,undefined,true);
+    // 화면 크기를 잰 배치만 카드의 깊이를 쓴다. 키프레임 표본은 움직일 자리만 정한다.
+    if(paint){depthChanged=depthChanged||el.__b!==paint.depthFilter;applyCardPaint(el,paint.zv,paint.depthFilter,paint.fv,paint.bv);}
    if(noFit[i])elements[i].classList.add('off');else if(i<cap&&!floatAnims[i])startFloat(i);}});
    if(needBake){
     // #1026 E 2단계: 카드 48장의 궤도 애니메이션 굽기를 한 프레임에 다 하지 않고 여러 프레임에 나눈다.
     // 첫 자리·모양은 위 placeCard 가 이미 다 그렸으므로(화면 변화 0), WAAPI 붙임만 뒤로 미룬다.
     elements.forEach((el,i)=>{orbitKF[i]=null;});
     const total=Math.min(cap,elements.length),chunk=12;
-    for(let from=0;from<total;from+=chunk){const start=from;requestAnimationFrame(()=>{for(let i=start;i<Math.min(start+chunk,total);i++)startOrbit(i,w,h,warmups);if(start+chunk>=total){selectFrontCardHint(w,h);void rebuildSprites();}if(animRunning())startOrbitLoop();orbitWrite(performance.now());});}
     orbitBox=boxKey;
+    const generation=++bakeGeneration;
+    for(let from=0;from<total;from+=chunk){
+     const start=from;
+     requestAnimationFrame(()=>{
+      if(signal.aborted||generation!==bakeGeneration)return;
+      for(let i=start;i<Math.min(start+chunk,total);i++)startOrbit(i,w,h,warmups);
+      if(start+chunk>=total){
+       bakedGeneration=generation;
+       selectFrontCardHint(w,h);
+       void rebuildSprites();
+      }
+      if(animRunning())startOrbitLoop();
+      orbitWrite(performance.now());
+     });
+    }
    }
    if(spritesReady)syncPaintOrder();if(!needBake&&depthChanged&&(spritesReady||building))void rebuildSprites(true);
    orbitBand=band;
@@ -1280,11 +1300,23 @@ performance.mark('m2'); const elements=cards.map(c=>{const b=document.createElem
  dispose.motion={get paused(){return paused;},set(value){setMotionPaused(value);},toggle(){setMotionPaused(!paused);return paused;}};
  // 261116 PR 2: 홈(v41/home.js)이 쓰는 좁은 출구 둘. recent.set — 모드가 바뀌면 카드 한 장을 같은 결(recentMarkup)로 갈아끼운다(header가 null이면 '마지막 순간 · N일 전' 기본 문구).
  // index — 순간 목록을 특정 트리 고른 상태로 열게 한다('모아둔' 줄). 재생 중 프레임은 갈아끼우면서 함께 거둔다.
- dispose.recent={set(moment,header=null){if(!moment)return;recentMoment=moment;recentHeader=(typeof header==='string'&&header)?header:null;
-  if(recentFrame){recentFrame.remove();recentFrame=null;}
+ dispose.recent={set(moment,header=null){
+  if(!moment)return;
+  recentMoment=moment;recentHeader=(typeof header==='string'&&header)?header:null;
+  const markup=recentMarkup(moment);
+  if(markup===renderedRecent)return;
   const card=shadow.querySelector('.recent-card');if(!card)return;
-  const wrap=document.createElement('div');wrap.innerHTML=recentMarkup(recentMoment);
-  const next=wrap.firstElementChild;if(next){card.replaceWith(next);checkRecentVideo(next);}}};
+  const play=card.querySelector('[data-recent-play]');
+  const restorePlayFocus=play&&shadow.activeElement===play;
+  if(recentFrame&&play)toggleRecentPlay(play);
+  const wrap=document.createElement('div');wrap.innerHTML=markup;
+  const next=wrap.firstElementChild;
+  if(!next)return;
+  renderedRecent=markup;
+  card.replaceWith(next);
+  checkRecentVideo(next);
+  if(restorePlayFocus)next.querySelector('[data-recent-play]')?.focus({preventScroll:true});
+ }};
  dispose.index=(treeId='')=>{if(typeof treeId==='string'&&treeId)listFilter=treeId;index();};
  return dispose;
 }

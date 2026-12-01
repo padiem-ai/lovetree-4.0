@@ -73,7 +73,8 @@ const ALLOWED = new Map([
   ['/api/account/handle', new Set(['GET', 'PUT'])],
   ['/api/account/delete', new Set(['POST'])],
   ['/api/media', new Set(['GET', 'POST'])],
-  ['/api/workspace', new Set(['GET', 'PUT'])],
+  // #1815: 보유 저장 1차 — 작업공간 변경분(PATCH)은 전체 저장(PUT)과 같은 자리를 쓴다.
+  ['/api/workspace', new Set(['GET', 'PUT', 'PATCH'])],
   ['/api/shares', new Set(['GET', 'POST'])],
   ['/api/shares/preview', new Set(['POST'])],
   ['/api/community/shares', new Set(['GET'])],
@@ -119,6 +120,11 @@ const RESPONSE_HEADERS = ['content-type', 'location', 'cache-control', 'x-conten
 // `LOVETREE_MAX_BODY_BYTES`로 조정)보다 넉넉해야 정상 기록이 프록시에서 잘리지 않는다.
 // 두 값의 관계는 `tests/pages-proxy.test.mjs`가 실제 상수를 import 해 견준다.
 export const DEFAULT_RESPONSE_LIMIT_BYTES = 8 * 1024 * 1024;
+// #1815 결정: 기본 8MiB는 그대로 두고, /api/workspace GET 읽기 응답에만 16MiB까지 받는다.
+// 300×50 문서(약 9.58MB) 읽기가 기본 상한에 걸려 502가 되는 일을 막기 위해서다.
+// 다른 경로나 같은 경로의 다른 메서드는 DEFAULT_RESPONSE_LIMIT_BYTES를 그대로 쓴다.
+// 관계는 `tests/pages-proxy.test.mjs`가 실제 상수를 import 해 견준다.
+export const WORKSPACE_RESPONSE_LIMIT_BYTES = 16 * 1024 * 1024;
 
 export function upstreamOrigin(env) {
   const raw = typeof env?.LOVETREE_API_ORIGIN === 'string' ? env.LOVETREE_API_ORIGIN.trim() : '';
@@ -228,7 +234,7 @@ async function readWithDeadline(upstream, { limit, timedOut, cancel }) {
   return merged;
 }
 
-export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs = 15_000, maxResponseBytes = DEFAULT_RESPONSE_LIMIT_BYTES, retryDelayMs = 1_500, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs = 15_000, maxResponseBytes, retryDelayMs = 1_500, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   return async function onRequest({ request, env }) {
     const incoming = new URL(request.url);
     const media = incoming.pathname === '/api/media' || MEDIA_ITEM.test(incoming.pathname) || ADMIN_CUSTOMER_MEDIA.test(incoming.pathname);
@@ -326,7 +332,9 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
           : '서버 응답 형식이 예상과 달라요.');
       }
 
-      const body = await readWithDeadline(upstream, { limit: maxResponseBytes, timedOut, cancel });
+      // #1815: /api/workspace GET만 16MiB, 나머지는 기본 8MiB. 호출 쪽이 상한을 직접 주면 그 값을 쓴다.
+      const responseLimit = maxResponseBytes ?? ((incoming.pathname === '/api/workspace' && request.method === 'GET') ? WORKSPACE_RESPONSE_LIMIT_BYTES : DEFAULT_RESPONSE_LIMIT_BYTES);
+      const body = await readWithDeadline(upstream, { limit: responseLimit, timedOut, cancel });
       if (body === null) return jsonError(504, 'upstream_timeout', '서버 응답이 제때 오지 않았어요.');
 
       const out = new Headers();

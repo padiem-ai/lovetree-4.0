@@ -1251,3 +1251,58 @@ test('#1778 실제 화면: 공개 감상 경로의 짧은 화면에서 책 본�
     }
   } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
 });
+
+test('#1805 짧은 내 책과 공개 책에서 영상 틀을 120px 이상 확보하고 넘기기 줄을 화면 안에 둔다', {
+  skip: REQUIRE ? false : skip, timeout: 180_000
+}, async () => {
+  if (skip) assert.fail(skip);
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await serve(ROOT);
+  const base = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height] of [[844, 390], [740, 360]]) {
+      for (const kind of ['member', 'share']) {
+        const { ctx, page } = await openShellState(browser, base, { kind, screen: 'book', width, height });
+        try {
+          const frame = page.frameLocator('#view');
+          const preview = frame.locator('#mobileContent :is(.yt-play,.yt-frame)').first();
+          await preview.waitFor({ state: 'visible' });
+          const { thumb, visibleThumb, nav, viewport, scrollable } = await preview.evaluate(el => {
+            const doc = el.ownerDocument;
+            const content = doc.getElementById('mobileContent');
+            const thumbBox = el.getBoundingClientRect();
+            const pageBox = content.getBoundingClientRect();
+            return {
+              thumb: thumbBox.height,
+              visibleThumb: Math.min(thumbBox.bottom, pageBox.bottom) - Math.max(thumbBox.top, pageBox.top),
+              nav: doc.querySelector('.nav-pill').getBoundingClientRect().toJSON(),
+              viewport: doc.documentElement.clientHeight,
+              scrollable: ['auto','scroll'].includes(getComputedStyle(content).overflowY)
+            };
+          });
+          const tag = kind + ' ' + width + '×' + height;
+          assert.ok(thumb >= 120, tag + ' 영상 틀 ' + thumb + 'px');
+          assert.ok(visibleThumb >= 119, tag + ' 화면에 드러난 영상 틀 ' + visibleThumb + 'px');
+          assert.ok(scrollable, tag + ' 책 쪽 안에서 스크롤');
+          assert.ok(nav.top >= 0 && nav.bottom <= viewport, tag + ' 프레임 안의 넘기기 줄');
+          const outerNav = await frame.locator('.nav-pill').boundingBox();
+          assert.ok(outerNav.y >= 0 && outerNav.y + outerNav.height <= height, tag + ' 바깥 화면 안의 넘기기 줄');
+          const content = frame.locator('#mobileContent');
+          assert.ok(await content.evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop; }) > 0);
+          assert.equal((await frame.locator('.nav-pill').boundingBox()).y, outerNav.y, tag + ' 스크롤에도 넘기기 줄 유지');
+          const label = frame.locator('#pageLabel');
+          const before = await label.textContent();
+          await frame.locator('#nextBtn').click();
+          await page.waitForFunction(previous =>
+            document.querySelector('#view').contentDocument.getElementById('pageLabel').textContent !== previous, before);
+          assert.equal(await content.evaluate(el => el.scrollTop), 0, tag + ' 새 쪽의 첫머리에서 시작');
+        } finally { await ctx.close(); }
+      }
+    }
+  } finally {
+    await browser?.close();
+    await new Promise(ok => server.close(ok));
+  }
+});

@@ -102,6 +102,12 @@ test('#1284 home layout and playback (1440/390, two themes, three media types)',
     if(BASELINE){if(OUT)await snap(page,scene.type+'-'+theme+'-'+width+'-card.png');await frame.locator('.recent-meta strong').click();await frame.locator('#mediaViewerHome.open').waitFor({timeout:5000});if(OUT)await snap(page,scene.type+'-'+theme+'-'+width+'-detail.png');console.log('BEFORE',JSON.stringify({width,theme,scene:scene.type,overlap,scroll:before.outer.scroll,card:before.inside.card,media:before.inside.media}));continue;}
     if(width===390){assert.equal(overlap,0,'숫자판과 링크 겹침 0');if(before.outer.fab)assert.equal(bounds(before.outer.links,before.outer.fab),0,'휴대폰 + 단추와 링크 겹침 0');const linkReadability=await page.locator('.home-links .feedback-link:visible').evaluateAll(els=>els.map(el=>({font:parseFloat(getComputedStyle(el).fontSize),width:el.clientWidth,content:el.scrollWidth})));for(const label of linkReadability){assert.ok(label.font>=13,'하단 링크 13px 이상');assert.ok(label.content<=label.width+1,'하단 링크 글자 잘림 0');}}
     assert.ok(before.outer.scroll<=before.outer.width+1,'가로 넘침 0');
+    if(width===390){
+     // 가로 영상 카드는 양쪽 여백을 뺀 폭. 세로(쇼츠) 카드는 휴대폰 첫 화면에서 230px로 좁힌다(orbit.js 세로 규칙, 아래 4:5 시험과 짝).
+     const cardWidth=scene.vertical?Math.min(230,before.outer.width-32):before.outer.width-32;
+     assert.equal(before.inside.card.width,cardWidth,scene.vertical?'세로 카드 폭은 휴대폰 첫 화면에서 230px':'최근 카드 폭은 화면에서 양쪽 여백을 뺀 값');
+     assert.ok(before.inside.card.bottom<=before.inside.actions.top,'최근 카드가 첫 화면 단추 줄 위에 있다');
+    }
     if(width===390&&scene.vertical)assert.ok(Math.abs(before.inside.card.width/before.inside.card.height-.8)<.12,'세로 영상 카드 비율 약 4:5');
     if(scene.vertical){assert.equal(before.inside.media.backdrop,'true','세로 영상 양옆에 장식 배경이 있다');assert.equal(before.inside.media.fit,'contain');assert.ok(before.inside.media.thumbWidth<before.inside.media.width*.65,'세로 영상은 원본 비율을 유지하고 양옆에 흐린 배경을 보인다');}
     if(OUT)await snap(page,scene.type+'-'+theme+'-'+width+'-card.png');
@@ -120,7 +126,25 @@ test('#1284 home layout and playback (1440/390, two themes, three media types)',
     const play=await measure(page,frame,scene);
     assert.equal(play.inside.viewer,false,'재생 누를 때 설명 창 열리지 않음');
     if(!scene.blocked)assert.equal(play.inside.playing,true,'재생 누르면 카드에서 바로 재생');
-    if(width===390){assert.equal(await frame.locator('.recent-card.is-playing-mobile').count(),1,'휴대폰 재생 확대');if(OUT)await snap(page,scene.type+'-'+theme+'-'+width+'-playing.png');await page.keyboard.press('Escape');assert.equal(await frame.locator('.recent-frame').count(),0,'Esc로 재생 종료');assert.equal(await frame.locator('[data-recent-play]').evaluate(el=>el.getRootNode().activeElement===el),true,'재생 종료 후 초점 복원');await frame.locator('[data-recent-play]').click();await frame.locator('#orbit').evaluate(()=>history.back());await frame.locator('.recent-frame').waitFor({state:'detached',timeout:4000});}
+    if(width===390){
+     assert.equal(await frame.locator('.recent-card.is-playing-mobile').count(),1,'휴대폰 재생 확대');
+     if(OUT)await snap(page,scene.type+'-'+theme+'-'+width+'-playing.png');
+     if(scene.type==='landscape'&&theme==='night'){
+      await frame.locator('#orbit').evaluate(()=>{
+       addEventListener('keydown',event=>{
+        if(event.key==='Escape')queueMicrotask(()=>dispatchEvent(new MessageEvent('message',{
+         origin:location.origin,source:parent,data:{type:parent.LT41_MSG.treesSaved}
+        })));
+       },{capture:true,once:true});
+      });
+     }
+     await page.keyboard.press('Escape');
+     assert.equal(await frame.locator('.recent-frame').count(),0,'Esc로 재생 종료');
+     assert.equal(await frame.locator('[data-recent-play]').evaluate(el=>el.getRootNode().activeElement===el),true,'재생 종료 후 초점 복원');
+     await frame.locator('[data-recent-play]').click();
+     await frame.locator('#orbit').evaluate(()=>history.back());
+     await frame.locator('.recent-frame').waitFor({state:'detached',timeout:4000});
+    }
     console.log(JSON.stringify({width,theme,scene:scene.type,overlap,scroll:before.outer.scroll,bodyScroll:before.outer.bodyScroll,bodyHeight:before.outer.bodyHeight,frameTop:before.outer.frameTop,media:before.inside.media,detail,playing:play.inside.playing}));
    }finally{await context.close();}
   }
@@ -328,5 +352,27 @@ test('#1605 첫 화면 세로 새 소식은 문서 끝 내용을 가리지 않�
    assert.equal(a.frame.height,other.after.frame.height,r.label+': 새 소식과 프레임 높이 무관');
    assert.equal(a.app.height,other.after.app.height,r.label+': 새 소식과 궤도 높이 무관');
   }
+ }finally{await new Promise(ok=>server.close(ok));}
+});
+
+// 셸이 새 순간을 알리면(treesSaved) 최근 카드는 제자리에서 바뀌고, 세로 카드 폭 규칙도 바뀐 순간을 따라야 한다.
+test('#1284 최근 카드가 셸 갱신으로 세로 영상이 되면 세로 카드 폭(230px)을 따른다',{timeout:120000,skip:process.env.LT_1284_REQUIRE!=='1'?'브라우저 화면 전용 시험은 별도 화면 검사에서 실행':false},async()=>{
+ const server=await serve();globalThis._lt1284port=server.address().port;
+ try{
+  const {context,page,frame}=await open({width:390,theme:'night',scene:scenarios[0]});
+  try{
+   await frame.locator('.recent-card').waitFor({timeout:15000});
+   const extra=createTree({subject:'시험 트리',title:'쇼츠 순간',note:'시험용 순간',emotion:'설렘',date:'2026-11-25',url:'https://www.youtube.com/shorts/'+scenarios[1].video,mediaMetadata:{vertical:true}},'2026-11-26T11:00:00.000Z');
+   await page.evaluate(moment=>{
+    const trees=JSON.parse(JSON.stringify(window.LT41.trees));
+    trees[0].moments.push(moment);
+    window.LT41.trees=trees;
+    document.getElementById('view').contentWindow.dispatchEvent(new MessageEvent('message',{origin:location.origin,source:window,data:{type:window.LT41_MSG.treesSaved}}));
+   },extra.moments[0]);
+   await frame.locator('.recent-media.vertical').waitFor({timeout:8000});
+   const after=await frame.locator('#orbit').evaluate(el=>({width:el.shadowRoot.querySelector('.recent-card').getBoundingClientRect().width,portrait:el.hasAttribute('data-lt-home-portrait')}));
+   assert.equal(after.portrait,true,'셸 갱신 뒤 세로 표시 규칙이 켜진다');
+   assert.equal(after.width,Math.min(230,390-32),'셸 갱신 뒤 세로 카드 폭 230px');
+  }finally{await context.close();}
  }finally{await new Promise(ok=>server.close(ok));}
 });

@@ -72,15 +72,38 @@ test('#1086 실제 기존 DOM과 새 그림판의 카드 28장 쌓임 순서와 
     // #1731: 새 셸은 첫 화면 아래 링크 줄(54px)만큼 안쪽 문서를 줄여 같은 창 높이에서도 무대가 낮다(원근 배율 fit=min(1,높이/850)).
     // 고정 기준(기존 DOM, #1221 직전)에는 그 여백이 없으므로, 두 그림이 같은 무대 크기가 되도록 기준 쪽 창 높이만 맞춘다. 깊이 밴드·허용 오차는 그대로다.
     const stageOf=()=>frame.evaluate(()=>{const app=document.querySelector('#orbit').shadowRoot.querySelector('.app');return [app.clientWidth,app.clientHeight];});
-    if(variant==='after')target=await stageOf();
-    else{
+    const waitForStage=size=>frame.waitForFunction(size=>{const app=document.querySelector('#orbit').shadowRoot.querySelector('.app');return app.clientWidth===size[0]&&app.clientHeight===size[1];},size);
+    const waitForCanvas=()=>frame.waitForFunction(()=>globalThis.__LT_ORBIT_TEST__.canvasSettled());
+    const remeasure=()=>frame.evaluate(async()=>{
+     dispatchEvent(new Event('resize'));
+     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    });
+    await frame.evaluate(()=>document.fonts.ready.then(()=>{}));
+    if(variant==='after'){
+     await waitForCanvas();
+     target=await stageOf();
+     // 창 높이로 새 궤도를 구운 뒤, 크기가 같은 다시 재기에서 쌓임 순서가 바뀌지 않아야 한다.
+     const height=900+32;
+     await page.setViewportSize({width:1440,height});
+     await waitForStage([target[0],target[1]+32]);
+     await waitForCanvas();
+     const depthBands=()=>frame.evaluate(()=>[...document.querySelector('#orbit').shadowRoot.querySelectorAll('.card:not(.off)')].map(card=>getComputedStyle(card).zIndex));
+     const before=await depthBands();
+     await remeasure();
+     await waitForCanvas();
+     assert.deepEqual(await depthBands(),before,'같은 무대 크기를 다시 재도 카드 깊이 밴드는 유지된다');
+     await page.setViewportSize({width:1440,height:900});
+     await waitForStage(target);
+     await waitForCanvas();
+    }else{
      const now=await stageOf();
      await page.setViewportSize({width:1440,height:900+target[1]-now[1]});
-     await frame.waitForFunction(size=>{const app=document.querySelector('#orbit').shadowRoot.querySelector('.app');return app.clientWidth===size[0]&&app.clientHeight===size[1];},target);
+     await waitForStage(target);
+     // 고정 기준은 배치와 표본 굽기가 다른 프레임에 돈다. 새 크기로 한 번 구운 뒤 같은 크기를 잰다.
+     await remeasure();
     }
-    await page.waitForTimeout(1500);
-    await frame.evaluate(async()=>{await document.fonts.ready;dispatchEvent(new Event('resize'));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
-    if(variant==='after')await frame.waitForFunction(()=>globalThis.__LT_ORBIT_TEST__.canvasSettled());
+    await remeasure();
+    if(variant==='after')await waitForCanvas();
     results[variant]=await frame.evaluate(v=>{
      const host=document.querySelector('#orbit'),root=host.shadowRoot,hook=globalThis.__LT_ORBIT_TEST__,cards=[...root.querySelectorAll('.card')].slice(0,28),world=root.querySelector('.world'),cs=getComputedStyle(world);
      hook.hold(true);
