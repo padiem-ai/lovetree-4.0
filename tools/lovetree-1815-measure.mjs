@@ -13,15 +13,13 @@
  * 시험용 저장소는 메모리 저장소다. 로컬 PostgreSQL이 없는 곳에서도 돌도록
  * PostgreSQL 수치는 싣지 않고 "미측정"으로 보고한다.
  *
- * 300개 상한을 넘는 조합은 제품 경로에서 거절된다. 비용을 재기 위해 이 도구는
- * 측정 자식 프로세스 안에서만 src/domain.js의 MAX_MOMENTS를 임시로 올린 사본을
- * ES 모듈 적재기로 물린다. 화면도 같은 이유로 public/v41/domain.mjs의 상한만
- * 임시로 올려 내려 준다. 저장소의 파일은 바꾸지 않는다(임시 파일은 끝나면 지운다).
+ * 기본 실행은 제품 경로와 순간 상한을 올린 가정 경로를 함께 잰다.
+ * --product-only는 현재 상한으로 저장·읽기·화면을 재며, 시험 자료는 결과 파일 옆에 남긴다.
  *
  * 사용
- *   LT_TEST_PORT=8137 node tools/lovetree-1815-measure.mjs [--no-screens] [--out <파일>]
+ *   LT_TEST_PORT=8137 node tools/lovetree-1815-measure.mjs [--product-only] [--no-screens] [--out <파일>]
  *   #1870: LT_TEST_PORT=8137 node tools/lovetree-1815-measure.mjs --worst-case --no-screens
- *     → 허용 범위 안 최악 모양(트리 50 × 순간 300, 모든 글자 칸 상한·연결 20·꼬리표 20)을 잰다.
+ *     → 글자 칸을 길게 채우고 연결 20개와 꼬리표 20개를 넣은 시험 자료를 잰다.
  *       기본 조합은 300×50 이고 작업공간 한도(WORKSPACE_MAX_BODY_BYTES)와 견준다.
  */
 
@@ -64,11 +62,12 @@ const SCREEN_FILTER = (process.env.LT_1815_SCREENS || '').split(',').map(name =>
 const SCREENS = SCREEN_FILTER.length ? ALL_SCREENS.filter(screen => SCREEN_FILTER.includes(screen.name)) : ALL_SCREENS;
 const args = new Set(process.argv.slice(2));
 const NO_SCREENS = args.has('--no-screens');
+const PRODUCT_ONLY = args.has('--product-only');
 // #1871: 화면만 빠르게 다시 잴 때(서버 저장·읽기 측정을 건너뛴다).
 const SCREENS_ONLY = args.has('--screens-only');
 const outArg = process.argv.indexOf('--out');
 const WORST_CASE = args.has('--worst-case');
-// #1870: 최악 모양은 허용 범위 최대 조합(트리 50 × 순간 300) 하나만 잰다.
+// #1870의 바이트 상한 측정과 비교하기 위해 기본 조합을 트리 50 × 순간 300으로 둔다.
 const MOMENT_COUNTS = (MOMENT_COUNTS_ENV || (WORST_CASE ? '300' : '300,600,1000,2000')).split(',').map(Number);
 const TREE_COUNTS = (TREE_COUNTS_ENV || (WORST_CASE ? '50' : '1,10,50')).split(',').map(Number);
 const COMBO_PAIRS = COMBOS_ENV
@@ -119,31 +118,16 @@ async function runChildServer() {
 // ---------------------------------------------------------------- 본체
 
 async function main() {
-  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lt1815-'));
-  const patchedServerDomain = path.join(ROOT, 'src', `domain.measure-1815.${process.pid}.tmp.mjs`);
-  const loaderPath = path.join(tempDir, 'domain-loader.mjs');
-  cleanupFiles.push(patchedServerDomain, loaderPath, tempDir);
-
-  writeMeasuredCopy(
-    path.join(ROOT, 'src', 'domain.js'),
-    patchedServerDomain,
-    '서버 도메인'
-  );
-  fs.writeFileSync(loaderPath, [
-    "import { pathToFileURL } from 'node:url';",
-    "const patched = pathToFileURL(process.env.LT_MEASURE_1815_PATCHED_DOMAIN).href;",
-    'export async function resolve(specifier, context, next) {',
-    '  const result = await next(specifier, context);',
-    '  try { if (new URL(result.url).pathname.endsWith("/src/domain.js")) return { ...result, url: patched, shortCircuit: true }; } catch {}',
-    '  return result;',
-    '}'
-  ].join('\n'));
-
-  const patchedDomain = await import(pathToFileURL(patchedServerDomain).href + '?t=' + Date.now());
+  const tempRoot = PRODUCT_ONLY ? path.dirname(OUT_PATH) : os.tmpdir();
+  const tempDir = fs.mkdtempSync(path.join(tempRoot, 'lt1815-'));
+  if (!PRODUCT_ONLY) cleanupFiles.push(tempDir);
+  const lifted = PRODUCT_ONLY ? null : await prepareLiftedDomain(tempDir);
+  const patchedDomain = lifted?.domain;
   const report = {
     generatedAt: new Date().toISOString(),
     node: process.version,
     port: PORT,
+    mode: PRODUCT_ONLY ? 'product' : 'comparison',
     limits: {
       maxMoments: MAX_MOMENTS,
       maxTrees: MAX_TREES,
@@ -173,29 +157,32 @@ async function main() {
     return;
   }
 
-  // 1) 제품 경로(상한 300 그대로) + 순수 계산
+  // 1) 제품 경로와 순수 계산
   const realServer = createServerWithService();
   await listen(realServer, PORT);
   try {
     for (const [moments, trees] of COMBO_PAIRS) {
       const combo = await measureCombo({ moments, trees, patchedDomain, stateDir });
-      combo.real = await measureRealPath(combo, realServer, stateDir);
+      combo.real = await measureRealPath(combo, stateDir);
       report.combos.push(combo);
-      console.log(`[1815] 제품 경로 ${moments}×${trees} — JSON ${mb(combo.jsonBytes)}, PUT ${combo.real.put.status}, PATCH ${combo.real.patch.status}`);
+      const patch = PRODUCT_ONLY ? combo.real.storedPatch : combo.real.patch;
+      console.log(`[1815] 제품 경로 ${moments}×${trees} — JSON ${mb(combo.jsonBytes)}, PUT ${combo.real.put.status}, PATCH ${patch?.status ?? '없음'}`);
     }
   } finally {
     await closeServer(realServer);
   }
 
   // 2) 상한을 올린 가정 경로(메모리 저장소)
-  const child = await startChildServer(loaderPath, patchedServerDomain);
-  try {
-    for (const combo of report.combos) {
-      await measureLiftedPath(combo, child, stateDir);
-      console.log(`[1815] 가정 경로 ${combo.moments}×${combo.trees} — GET ${combo.lifted.get ? mb(combo.lifted.get.bytes) + '/' + combo.lifted.get.ms + 'ms' : '없음'}`);
+  if (lifted) {
+    const child = await startChildServer(lifted.loaderPath, lifted.patchedServerDomain);
+    try {
+      for (const combo of report.combos) {
+        await measureLiftedPath(combo, stateDir);
+        console.log(`[1815] 가정 경로 ${combo.moments}×${combo.trees} — GET ${combo.lifted.get ? mb(combo.lifted.get.bytes) + '/' + combo.lifted.get.ms + 'ms' : '없음'}`);
+      }
+    } finally {
+      await stopChild(child);
     }
-  } finally {
-    await stopChild(child);
   }
 
   // 3) 화면
@@ -213,11 +200,31 @@ async function main() {
   console.log(`\n[1815] 결과 파일: ${OUT_PATH}`);
 }
 
-function writeMeasuredCopy(source, destination, label) {
-  const text = fs.readFileSync(source, 'utf8');
-  const replaced = text.replace('export const MAX_MOMENTS = 300;', 'export const MAX_MOMENTS = 1000000;');
-  if (replaced === text) throw new Error(`${label}의 MAX_MOMENTS 선언을 찾지 못했습니다.`);
-  fs.writeFileSync(destination, replaced);
+async function prepareLiftedDomain(tempDir) {
+  const patchedServerDomain = path.join(ROOT, 'src', `domain.measure-1815.${process.pid}.tmp.mjs`);
+  const loaderPath = path.join(tempDir, 'domain-loader.mjs');
+  cleanupFiles.push(patchedServerDomain, loaderPath);
+
+  const source = fs.readFileSync(path.join(ROOT, 'src', 'domain.js'), 'utf8');
+  fs.writeFileSync(patchedServerDomain, liftMomentLimit(source, '서버 도메인'));
+  fs.writeFileSync(loaderPath, [
+    "import { pathToFileURL } from 'node:url';",
+    "const patched = pathToFileURL(process.env.LT_MEASURE_1815_PATCHED_DOMAIN).href;",
+    'export async function resolve(specifier, context, next) {',
+    '  const result = await next(specifier, context);',
+    '  try { if (new URL(result.url).pathname.endsWith("/src/domain.js")) return { ...result, url: patched, shortCircuit: true }; } catch {}',
+    '  return result;',
+    '}'
+  ].join('\n'));
+
+  const domain = await import(pathToFileURL(patchedServerDomain).href + '?t=' + Date.now());
+  return { domain, loaderPath, patchedServerDomain };
+}
+
+function liftMomentLimit(source, label) {
+  const declaration = /^export const MAX_MOMENTS = (?:DEFAULT_TREE_MOMENT_LIMIT|[0-9_]+);$/m;
+  if (!declaration.test(source)) throw new Error(`${label}의 MAX_MOMENTS 선언을 찾지 못했습니다.`);
+  return source.replace(declaration, 'export const MAX_MOMENTS = 1000000;');
 }
 
 function createServerWithService() {
@@ -407,21 +414,22 @@ function videoIdFor(t, i) {
 
 async function measureCombo({ moments, trees, patchedDomain, stateDir }) {
   const key = comboKey(moments, trees);
-  let raw = buildRawState(moments, trees);
+  const raw = buildRawState(moments, trees);
 
   const realValidateStarted = process.hrtime.bigint();
   let realValidate = { ok: false, error: null, ms: 0 };
+  let state;
   try {
-    validateStateReal(raw);
+    state = validateStateReal(raw);
     realValidate = { ok: true, error: null, ms: msSince(realValidateStarted) };
   } catch (error) {
+    if (PRODUCT_ONLY) throw error;
     realValidate = { ok: false, error: String(error?.message || error), ms: msSince(realValidateStarted) };
   }
 
   const liftedStarted = process.hrtime.bigint();
-  const state = patchedDomain.validateState(raw);
-  const liftedValidateMs = msSince(liftedStarted);
-  raw = null;
+  if (patchedDomain) state = patchedDomain.validateState(raw);
+  const liftedValidateMs = patchedDomain ? msSince(liftedStarted) : null;
 
   const json = JSON.stringify(state);
   const jsonBytes = Buffer.byteLength(json, 'utf8');
@@ -473,7 +481,7 @@ async function measureCombo({ moments, trees, patchedDomain, stateDir }) {
   };
 }
 
-async function measureRealPath(combo, server, stateDir) {
+async function measureRealPath(combo, stateDir) {
   const { moments, trees } = combo;
   const base = `http://127.0.0.1:${PORT}`;
   const json = fs.readFileSync(statePath(stateDir, moments, trees), 'utf8');
@@ -486,6 +494,13 @@ async function measureRealPath(combo, server, stateDir) {
     get = await sendJson(`${base}/api/workspace?features=bound-writes,delta-writes`, 'GET', null, putAccount);
   }
 
+  if (PRODUCT_ONLY) {
+    const stored = get?.status === 200
+      ? await measureStoredRequests(base, putAccount, JSON.parse(json).trees[0], `measure-product-m${moments}-t${trees}`)
+      : {};
+    return { put, get, putBodyBytes: Buffer.byteLength(putBody, 'utf8'), ...stored };
+  }
+
   const patchAccount = `usr_1815_patch_m${moments}_t${trees}`;
   const treeJson = oneTreeJson(json);
   const patchBody = `{"expectedSubject":${JSON.stringify(patchAccount)},"expectedRevision":0,`
@@ -495,7 +510,7 @@ async function measureRealPath(combo, server, stateDir) {
   return { put, patch, get };
 }
 
-async function measureLiftedPath(combo, child, stateDir) {
+async function measureLiftedPath(combo, stateDir) {
   const { moments, trees } = combo;
   const base = `http://127.0.0.1:${PORT}`;
   const jsonPath = statePath(stateDir, moments, trees);
@@ -520,28 +535,13 @@ async function measureLiftedPath(combo, child, stateDir) {
     + `"clientKey":${JSON.stringify(`measure-liftpatch-m${moments}-t${trees}`)},"trees":{"upsert":[${treeJson}],"remove":[]}}`;
   const patch = await sendJson(`${base}/api/workspace`, 'PATCH', patchBody, patchAccount, { 'x-measure-raised': '1' });
 
-  // 저장된 전체 문서 위에 바뀐 트리 하나만 보내 본다. 요청은 작아도 서버는 보관된 문서를
-  // 읽어 전체를 다시 검증하고 전체를 다시 쓴다 — 그 비용이 이 값에 들어간다.
-  let storedPatch = null;
-  if (saved) {
-    const changed = JSON.parse(json);
-    changed.trees[0].title = `${changed.trees[0].title} 고침`;
-    const storedBody = `{"expectedSubject":${JSON.stringify(putAccount)},"expectedRevision":1,`
-      + `"clientKey":${JSON.stringify(`measure-storedpatch-m${moments}-t${trees}`)},"trees":{"upsert":[${JSON.stringify(changed.trees[0])}],"remove":[]}}`;
-    storedPatch = await sendJson(`${base}/api/workspace`, 'PATCH', storedBody, putAccount);
-  }
-
-  // #1871: 트리 요약(view=summary)과 트리 하나(tree=<id>) 읽기. 저장된 문서에서 바로 읽는다.
-  let summary = null, treeRead = null;
-  if (saved) {
-    summary = await sendJson(`${base}/api/workspace?view=summary&features=bound-writes,delta-writes`, 'GET', null, putAccount);
-    const firstId = JSON.parse(json).trees[0].id;
-    treeRead = await sendJson(`${base}/api/workspace?tree=${encodeURIComponent(firstId)}`, 'GET', null, putAccount);
-  }
+  const stored = saved
+    ? await measureStoredRequests(base, putAccount, state.trees[0], `measure-storedpatch-m${moments}-t${trees}`)
+    : { storedPatch: null, summary: null, treeRead: null };
 
   combo.putBodyBytes = Buffer.byteLength(putBody, 'utf8');
   combo.patchBodyBytes = Buffer.byteLength(patchBody, 'utf8');
-  combo.lifted = { defaultPut, raisedPut, get, patch, storedPatch, summary, treeRead };
+  combo.lifted = { defaultPut, raisedPut, get, patch, ...stored };
   combo.flags = {
     putOverBodyLimit: combo.putBodyBytes > WORKSPACE_MAX_BODY_BYTES,
     patchOverBodyLimit: combo.patchBodyBytes > WORKSPACE_MAX_BODY_BYTES,
@@ -549,6 +549,15 @@ async function measureLiftedPath(combo, child, stateDir) {
     publicOverProxyLimit: combo.public.treeBytes + 220 > DEFAULT_RESPONSE_LIMIT_BYTES
   };
   return combo;
+}
+
+async function measureStoredRequests(base, account, tree, clientKey) {
+  const changed = { ...tree, title: `${tree.title} 고침` };
+  const body = JSON.stringify({ expectedSubject: account, expectedRevision: 1, clientKey, trees: { upsert: [changed], remove: [] } });
+  const storedPatch = await sendJson(`${base}/api/workspace`, 'PATCH', body, account);
+  const summary = await sendJson(`${base}/api/workspace?view=summary&features=bound-writes,delta-writes`, 'GET', null, account);
+  const treeRead = await sendJson(`${base}/api/workspace?tree=${encodeURIComponent(tree.id)}`, 'GET', null, account);
+  return { storedPatch, storedPatchBodyBytes: Buffer.byteLength(body, 'utf8'), summary, treeRead };
 }
 
 function wrapPut(account, clientKey, json) {
@@ -599,13 +608,14 @@ async function measureScreens(combos, stateDir) {
   const { chromium } = await import('playwright');
   if (!fs.existsSync(chromium.executablePath())) throw new Error('헤드리스 크롬 실행 파일을 찾지 못했습니다.');
 
-  const staticDomain = fs.readFileSync(path.join(ROOT, 'public', 'v41', 'domain.mjs'), 'utf8')
-    .replace('export const MAX_MOMENTS = 300;', 'export const MAX_MOMENTS = 1000000;');
+  const staticDomain = PRODUCT_ONLY ? null
+    : liftMomentLimit(fs.readFileSync(path.join(ROOT, 'public', 'v41', 'domain.mjs'), 'utf8'), '화면 도메인');
   const staticServer = await startStaticServer(staticDomain);
   const base = `http://127.0.0.1:${PORT}`;
-  const browser = await chromium.launch({ headless: true });
   const results = [];
+  let browser;
   try {
+    browser = await chromium.launch({ headless: true });
     for (const combo of combos) {
       const jsonPath = statePath(stateDir, combo.moments, combo.trees);
       const stateJson = fs.readFileSync(jsonPath, 'utf8');
@@ -644,7 +654,10 @@ async function measureScreens(combos, stateDir) {
 
         const bootStarted = Date.now();
         await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load', timeout: 120_000 });
-        await page.waitForFunction('window.LT41 && window.LT41.tree && window.LT41.tree.id', null, { timeout: 120_000 });
+        await page.waitForFunction(({ moments, trees }) =>
+          document.body.dataset.member === 'in' && window.LT41?.tree?.id === 't0' &&
+          window.LT41.tree.moments.length === moments && window.LT41.trees?.length === trees,
+        { moments: combo.moments, trees: combo.trees }, { timeout: 120_000 });
         const bootMs = Date.now() - bootStarted;
         const bootHeap = await heapOf(cdp);
 
@@ -673,6 +686,7 @@ async function measureScreens(combos, stateDir) {
             moments: (window.LTDEMO && Array.isArray(window.LTDEMO.moments) ? window.LTDEMO.moments.length : 0)
               || (window.parent && window.parent.LT41 && window.parent.LT41.tree && Array.isArray(window.parent.LT41.tree.moments) ? window.parent.LT41.tree.moments.length : 0)
           }));
+          if (stats.moments !== combo.moments) throw new Error(`${screen.label}에서 시험 트리를 열지 못했어요.`);
           screens[screen.name] = {
             paintMs,
             heapBytes: heap,
@@ -708,7 +722,7 @@ async function measureScreens(combos, stateDir) {
       }
     }
   } finally {
-    try { await browser.close(); } catch {}
+    try { await browser?.close(); } catch {}
     await closeServer(staticServer);
   }
   return results;
@@ -746,7 +760,7 @@ function startStaticServer(patchedClientDomain) {
   };
   const server = createServer(async (request, response) => {
     const clean = decodeURIComponent((request.url || '/').split('?')[0]);
-    if (clean === '/v41/domain.mjs') {
+    if (clean === '/v41/domain.mjs' && patchedClientDomain) {
       response.writeHead(200, { 'content-type': MIME['.mjs'], 'cache-control': 'no-store' });
       response.end(patchedClientDomain);
       return;
@@ -782,6 +796,16 @@ function round(value, digits = 1) { return Math.round(value * 10 ** digits) / 10
 function mb(bytes) { return bytes >= 1024 * 1024 ? `${round(bytes / 1024 / 1024, 2)}MiB` : `${round(bytes / 1024, 1)}KiB`; }
 
 function printSummary(report) {
+  if (PRODUCT_ONLY) {
+    console.log('\n| 순간×트리 | 전체 저장 요청 · 응답 | 변경 저장 요청 · 응답 | 전체 GET | 요약 GET | 트리 GET |');
+    console.log('|---|---|---|---|---|---|');
+    const saveCell = (bytes, response) => response ? `${mb(bytes)} → ${cellOf(response)} (${response.status})` : '—';
+    for (const { moments, trees, real } of report.combos) {
+      console.log(`| ${moments}×${trees} | ${saveCell(real.putBodyBytes, real.put)} | ${saveCell(real.storedPatchBodyBytes, real.storedPatch)} | ${cellOf(real.get)} | ${cellOf(real.summary)} | ${cellOf(real.treeRead)} |`);
+    }
+    printScreens(report);
+    return;
+  }
   console.log('\n## 조합별 측정\n');
   console.log('| 순간×트리 | 전체 | JSON | gzip | 도메인(가정) | 공개 투영 | PUT(제품) | PUT(가정) | PATCH(제품) | PATCH(기존 문서) | GET(가정) | 요약 GET | 트리 GET |');
   console.log('|---|---:|---:|---:|---:|---:|---|---|---|---|---|---|---|');
