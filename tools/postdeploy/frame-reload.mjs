@@ -17,6 +17,13 @@ export const RELOAD_SCREENS = [
   { key: 'shelf', file: 'track32-bookshelf.html', label: '책장', tab: 'shelf' }
 ];
 
+export function frameReloadUrl(target, screen, now = Date.now()) {
+  const url = new URL(target);
+  url.search = `?rl=${now}-${screen.key}`;
+  url.hash = screen.key === 'home' ? '' : '#' + screen.tab;
+  return url;
+}
+
 // 검사 이름. area='stability' + id='frame-reload-<화면>' 으로 보고된다(stability/frame-reload-home).
 export const reloadCheckId = (key) => `frame-reload-${key}`;
 

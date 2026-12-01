@@ -41,10 +41,20 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const api=createCommunityApi({requireLogin,isMember:writeMember||isMember}),form=dialog.querySelector('#community-search-form'),query=dialog.querySelector('#community-query'),list=dialog.querySelector('#community-list'),groups=dialog.querySelector('#community-groups'),feedback=dialog.querySelector('#community-feedback'),more=dialog.querySelector('#community-more'),preview=dialog.querySelector('#community-preview'),sortSelect=dialog.querySelector('#community-sort');
  // #1025: [트리] [순간] 탭 — 주소 #explore/moments 는 새로고침·공유로 유지한다.
  const treeTab=dialog.querySelector('#community-tab-trees'),momentsTab=dialog.querySelector('#community-tab-moments');
+ // #1802: 휴대폰 쇼츠는 머리줄을 숨겨 영상 높이를 지킨다 — 그 줄 끝의 ☰가 머리줄의 같은 공통 메뉴를 연다.
+ const foldMenu=document.getElementById?.('header-overflow')||null,foldMore=document.getElementById?.('mobile-more')||null;
+ const momentsMenu=el('button','moments-menu-button','☰');
+ momentsMenu.type='button';
+ momentsMenu.setAttribute('aria-label','공통 메뉴');
+ momentsMenu.setAttribute('aria-haspopup','true');
+ momentsMenu.setAttribute('aria-controls','header-overflow');
+ momentsMenu.setAttribute('aria-expanded','false');
+ momentsMenu.onclick=event=>{event.stopPropagation();foldMore?.click();};
  const treePanel=dialog.querySelector('#community-tree-panel'),momentsPanel=dialog.querySelector('#community-moments-panel');
  // 탭·찾기·정렬을 어느 보기에서나 같은 높이의 한 줄에 둔다.
  const toolbarTabs=dialog.querySelector('.community-tabs'),topRow=el('div','community-top-row'),sortLabel=form.querySelector('.community-sort-label');
- toolbarTabs.before(topRow);topRow.append(toolbarTabs,form,sortLabel);
+ toolbarTabs.before(topRow);topRow.append(toolbarTabs,form,sortLabel,momentsMenu);
+ if(foldMenu&&typeof MutationObserver==='function')new MutationObserver(()=>momentsMenu.setAttribute('aria-expanded',String(foldMenu.hidden===false))).observe(foldMenu,{attributes:true,attributeFilter:['hidden']});
  // 검색칸은 처음부터 열어 두고, 제출 단추 없이 입력 후 자동으로 찾는다.
  // #1766: 이모지 돋보기 대신 다른 화면과 같은 선 아이콘을 찾기 칸 앞에 둔다.
  query.placeholder='찾기';query.setAttribute('aria-label','가수·노래·무대 찾기');
@@ -587,11 +597,14 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   }
   treeTab?.addEventListener('click',()=>selectTab('trees'));
   momentsTab?.addEventListener('click',()=>selectTab('moments'));
+  // 시험 하네스는 globalThis.document를 최소 개체로 바꾼다 — 없는 찾기 함수는 건너뛴다.
+  const brandOf=()=>typeof document.querySelector==='function'?document.querySelector('.app-header .brand'):null;
   const openPanel=()=>{
    if(dialog.open)return;
    const ready = shellViewReady('explore', () => dialog.open && exploreReady === ready);
    exploreReady = ready;
-   openDialog(dialog);button.setAttribute('aria-current','true');
+   // #1802: 둘러보기 화면이 지금 화면이다 — 머리줄의 로고 표시(첫 화면)는 내린다.
+   openDialog(dialog);button.setAttribute('aria-current','true');brandOf()?.removeAttribute('aria-current');
    for(const t of tabs()){if(t.getAttribute('aria-current')==='true'){t.dataset.wasCurrent='1';t.setAttribute('aria-current','false');}}
    const wantMoments=!!momentsHash();
    ownerHandle=ownerHash();ownerCount=0;paintOwner();
@@ -604,7 +617,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    const scope=momentsHash();
    if(scope||/^#explore(?:\?|$)/.test(hashNow())){const wasOpen=dialog.open;const nextOwner=ownerHash(),changed=ownerHandle!==nextOwner;if(changed){ownerHandle=nextOwner;ownerCount=0;paintOwner();}openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(!scope&&wasOpen&&(changed||(!loading&&!treesLoaded)))void load(false,startPopularStages());applyMomentsAddress(scope);}
   });
- dialog.addEventListener('close',()=>{if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}button.focus();
+ dialog.addEventListener('close',()=>{if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}if(document.body?.classList.contains('home-screen'))brandOf()?.setAttribute('aria-current','page');button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');
  });
  preview.addEventListener('close',()=>{commentStates.clear();if(visitItem){visitItem=null;previewParent.append(preview);return;}if(historyLayers.active('tree-preview'))historyLayers.dismiss('tree-preview');[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===selectedId)?.focus();});
