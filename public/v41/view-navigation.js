@@ -24,13 +24,7 @@
    const name=document.querySelector('.topbar .brand span');if(name)name.textContent=c?.tree.title||'책';
    const index=document.getElementById('archiveBtn');if(index)index.textContent='목차';
    const title=document.querySelector('#archivePanel h2');if(title)title.textContent='순간 목차';
-   // 책 글자 다듬기(261116): 좁은 폭 축약 '이어진 길'은 없앤다 — 이름이 가려져 읽는 사람이 다른 단추로 읽었다(#584 문자열과 섞임).
-   // 전체 이름 '이어진 순간'을 그대로 쓰고 390에서 15px로 본문과 같은 결(실측: 도구 줄 193px ≤ 60vw 234px, 단추 오른쪽 376 ≤ 화면-8 — 잘림 0).
-   // 폰에서도 버튼 이름은 한 줄로 유지하고, 자세한 설명은 data-lt-tip에 남긴다.
-   const overview=document.getElementById('overviewBtn');
-   if(overview){
-    overview.textContent='이어진 순간';
-   }
+   // #1758: '이어진 순간' 별도 창·단추가 없어졌다. 합친 목차 창(#archivePanel)을 연다.
   }
  };
  if(document.readyState==='loading')addEventListener('DOMContentLoaded',apply,{once:true});else apply();

@@ -622,7 +622,8 @@ async function runBookHistory(width,height){
    const beforeJump=await snapshot();
    await frame.locator('#bookDisplayList').click();
    await frame.waitForFunction(()=>document.querySelector('#archivePanel')?.classList.contains('open'));
-   await frame.locator('#archiveList [data-jump="3"]').first().click();
+   await frame.locator('#tocSpreadBtn').click();
+   await frame.locator('#archivePanel [data-jump="3"]').first().click();
    await waitForBookPage(3);
    assert.equal((await snapshot()).page,3,'목록에서 다른 쪽으로 이동');
    await frame.evaluate(()=>history.back());
@@ -648,7 +649,7 @@ async function runBookHistory(width,height){
    if(shots)await media.page.screenshot({path:path.join(shots,`book-${width}-media-back.png`)});
    await media.ctx.close();
    const overview=await openBook(browser,'http://127.0.0.1:'+server.address().port,width,height,'single');
-   await testBackNavigation(overview.page,{frame:overview.frame,recorded:true,panels:['#overview.open'],action:()=>overview.frame.evaluate(()=>window.__TRACK59__.openOverview())});
+   await testBackNavigation(overview.page,{frame:overview.frame,recorded:true,panels:['#archivePanel.open'],action:()=>overview.frame.evaluate(()=>window.__TRACK59__.openOverview())});
    await overview.ctx.close();
    if(width!==1440){
     const mobile=await openBook(browser,'http://127.0.0.1:'+server.address().port,width,height,'single');
@@ -879,11 +880,15 @@ test('#1519 책 더 보기·이전·다음 및 도구 줄: 390·844·1440 밤·�
         const label = width + '/' + theme;
         assert.ok(result.more && result.prev && result.next, label + ' 버튼 모두 DOM에 존재');
         if (width === 390) {
-          assert.equal(result.more.visible, true,label + ' 휴대폰 더 보기 표시');
-          assert.ok(Math.abs(result.more.w-36)<.6 && Math.abs(result.more.h-36)<.6,label+' 36px 모양 유지');
-          assert.ok(result.more.hitW>=44 && result.more.hitH>=44,label+' 더 보기 누름 44px');
-          assert.deepEqual(result.more.owners,[true,true,true,true],label+' 더 보기 네 가장자리');
-          assert.deepEqual(result.more.overlaps,[],label+' 더 보기 다른 단추와 겹치지 않음');
+          if (result.more.visible) {
+            assert.ok(Math.abs(result.more.w-36)<.6 && Math.abs(result.more.h-36)<.6,label+' 36px 모양 유지');
+            assert.ok(result.more.hitW>=44 && result.more.hitH>=44,label+' 더 보기 누름 44px');
+            assert.deepEqual(result.more.owners,[true,true,true,true],label+' 더 보기 네 가장자리');
+            assert.deepEqual(result.more.overlaps,[],label+' 더 보기 다른 단추와 겹치지 않음');
+          } else {
+            // 단추가 하나 줄었다(#1758) — 넘침이 없으면 더 보기 단추가 숨고 모든 도구는 바로 보인다.
+            assert.ok(result.tools.length >= 4,label+' 넘침 없이 도구 줄 그대로 보임');
+          }
         }
         if (width === 1440) {
           for (const btn of [result.prev,result.next]) {
@@ -928,7 +933,8 @@ test('#1632 책 머리줄 목차 제거·목록에서 같은 장으로 이동·�
         await list.click();
         await frame.waitForFunction(()=>document.getElementById('archivePanel')?.classList.contains('open'),null,{timeout:10000});
         assert.equal(await list.getAttribute('aria-checked'),'true',tag+' 목록 선택 표시');
-        const choice=frame.locator('#archiveList [data-jump="3"]').first();
+        await frame.locator('#tocSpreadBtn').click();
+        const choice=frame.locator('#archivePanel [data-jump="3"]').first();
         await choice.click();
         await frame.waitForFunction(()=>{
           const s=window.__TRACK59__.getState();

@@ -103,7 +103,7 @@ const openMedia = frame => frame.evaluate(url => window.LTMedia.openLightbox(url
 const classicDetail = frame => frame.evaluate(() => { lastMoment = metadataFor(LTDEMO.get()); });
 const classicViewer = frame => frame.evaluate(() => window.openViewer());
 const openOverview = async frame => {
-  const button = frame.locator('#overviewBtn');
+  const button = frame.locator('#bookDisplayList');
   if (!(await button.isVisible())) await frame.locator('.lt-toolbar-more').click();
   await button.click({ timeout: 4000 });
 };
@@ -111,7 +111,7 @@ const openOverview = async frame => {
 export const bookOverlays = [
   { id: 'viewer', dialog: '#viewer.open', first: '#viewerClose', opener: '#playAllBtn', prepare: classicDetail, open: classicViewer },
   { id: 'branch', dialog: '#branchModal.open', first: '#branchClose', opener: '#branchTab', prepare: setBookBranch },
-  { id: 'overview', dialog: '#overview.open', first: '#overviewClose', opener: '#overviewBtn,.lt-toolbar-more', open: openOverview },
+  { id: 'overview', dialog: '#archivePanel.open', first: '#archiveClose', opener: '#bookDisplayList,.lt-toolbar-more', open: openOverview },
   { id: 'playback', dialog: '#playback.open', first: '#pbClose', opener: '#playAllBtn' },
   { id: 'media', dialog: '.lt-lightbox', first: '.lt-lightbox-close', opener: '#playAllBtn', open: openMedia, delayReturn: true }
 ];

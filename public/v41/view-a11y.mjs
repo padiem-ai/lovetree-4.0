@@ -7,7 +7,7 @@ export const DIALOGS = Object.freeze([
   // #1712: 회원 기록의 책에서 실제로 열리는 창 — 상세 판(#detailSide, hidden 속성으로 열고 닫음)과
   // 재생 창(#playback)도 공용 초점 규칙을 쓴다. #detail·#viewer는 예시 경로의 창이다.
   ['#detailSide', 'hidden'], ['#playback', 'open'],
-  ['#branchModal', 'open'], ['#overview', 'open'],
+  ['#branchModal', 'open'],
   ['#viewerModal', 'open'], ['#addModal', 'open'], ['#editModal', 'open'],
   ['#nextChooser', 'open'], ['#branchChooser', 'open'], ['#ltViewer', 'open'],
   // #1365: 영화관 조작층·종료 화면과 동적으로 붙는 미디어 크게 보기.
@@ -19,7 +19,7 @@ export const DIALOGS = Object.freeze([
 const LAYER_ONLY = Object.freeze(['#treeDetail:not([hidden])']);
 
 const FULL_DIALOGS = {
-  book: '#viewer,#branchModal,#overview,#playback,.lt-lightbox',
+  book: '#viewer,#branchModal,#archivePanel,#playback,.lt-lightbox',
   network: '#ltViewer,#branchChooser,.lt-lightbox'
 };
 
@@ -293,7 +293,7 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
       if (!el) continue;
       const open = isOpen(el, mode);
       // 닫힌 겹은 초점 대상에서 뺀다. 이 화면의 겹 몇몇은 display:none 대신 transform·opacity로
-      // 치워 둔다(보드·책의 #detail, 책의 #overview) — 닫혀도 눈에 보이지 않을 뿐
+      // 치워 둔다(보드·책의 #detail, 책의 #archivePanel) — 닫혀도 눈에 보이지 않을 뿐
       // 탭이 들어와 초점이 보이지 않는 단추에 남는다. inert는 그리기·본문 동작에 영향이 없다.
       if (open && !covered.has(el)) el.removeAttribute('inert');
       else if (!el.hasAttribute('inert')) el.setAttribute('inert', '');
