@@ -17,7 +17,10 @@ import {
 import vm from 'node:vm';
 import { fakeEl } from './helpers/fake-dom.mjs';
 import { createQuickAdd } from '../public/v41/shell/quick-add.mjs';
-import { quickAdd, cacheMomentMediaMetadata, validateState } from '../public/v41/domain.mjs';
+import { quickAdd, cacheMomentMediaMetadata, validateState, createTree, addMoment } from '../public/v41/domain.mjs';
+import {scoutTagCandidates,getScoutSuggestions,findScoutDuplicate,scoutKeywordsFromText} from '../public/v41/scout-draft.mjs';
+import {mkdir} from 'node:fs/promises';
+import path from 'node:path';
 import { quickTreeLineText, quickTreeAfterText, quickSubmitText, quickSavedTreeText } from '../public/v41/quick-add.mjs';
 import '../public/v41/youtube-id.mjs'; // #1060: 정본 등록을 vm 시험에도 적용한다.
 import '../public/v41/html-escape.mjs'; // A-15: 글자 막기 정본을 vm 에도 넣는다.
@@ -682,4 +685,215 @@ test('952/1001 최종 실행: 쉬운 추가 뒤 자동 제목 보정 — 같은 
     assert.ok(await bookFrame.evaluate(id => !!document.querySelector(`[data-moment="${id}"]`), added.id), '새 순간이 같은 책 문서에 그려진다(재적재 없이)');
     await ctx.close();
   } finally { await browser.close(); server.close(); }
+});
+
+
+test('#823 순수 스카우트: 가수 꼬리표 트리를 최근 트리보다 먼저, 이어 볼 순간은 노래→가수 최대 3개',()=>{
+  const older={id:'artist-tree',title:'가수 트리',updatedAt:'2026-11-01T00:00:00Z',moments:[
+    {id:'a1',title:'옛 노래 무대',createdAt:'2026-11-01T00:00:00Z',keywords:['가수:BTS','노래:Dynamite']},
+    {id:'a2',title:'다른 곡 무대',createdAt:'2026-11-02T00:00:00Z',keywords:['가수:BTS','노래:Butter']},
+    {id:'a3',title:'또 다른 곡',createdAt:'2026-11-03T00:00:00Z',keywords:['가수:BTS','노래:Butter']},
+    {id:'a4',title:'다시 보기',createdAt:'2026-11-04T00:00:00Z',keywords:['가수:BTS','노래:Dynamite']}
+  ]};
+  const newer={id:'recent-tree',title:'최근 트리',updatedAt:'2026-12-01T00:00:00Z',moments:[
+    {id:'b1',title:'다른 가수',createdAt:'2026-12-01T00:00:00Z',keywords:['가수:NewJeans','노래:Super Shy']}
+  ]};
+  const ideas=getScoutSuggestions({keywords:['가수:BTS','노래:Dynamite']},{trees:[newer,older]});
+  assert.equal(ideas.firstLine,'','1단계에서는 AI 첫 문장 비움');
+  assert.deepEqual(ideas.treeCandidates.map(item=>item.treeId),['artist-tree','recent-tree']);
+  assert.equal(ideas.treeCandidates[0].reason,'같은 가수');
+  assert.deepEqual(ideas.connectCandidates.map(item=>item.momentId),['a4','a1','a3']);
+  assert.deepEqual(ideas.connectCandidates.map(item=>item.reason),['같은 노래','같은 노래','같은 가수']);
+  assert.equal(getScoutSuggestions({keywords:['가수:없음']},{trees:[newer,older]}).treeCandidates[0].treeId,'recent-tree');
+  assert.deepEqual(getScoutSuggestions({keywords:[]},{trees:[]}).connectCandidates,[]);
+  const parsed=scoutKeywordsFromText('가수:BTS\n노래:Dynamite\n무대:뮤직뱅크');
+  assert.deepEqual(parsed.tags,['가수:BTS','노래:Dynamite','무대:뮤직뱅크']);
+  assert.deepEqual(parsed.dropped,[]);
+  assert.ok(scoutTagCandidates('BTS Dynamite Music Bank',[older]).some(k=>k==='가수:BTS'));
+});
+
+test('#823 같은 영상·겹치는 구간만 중복 안내하고 다른 장면은 건너뛴다',()=>{
+  const target={id:'target',moments:[{id:'existing',url:'https://youtu.be/abc12345678?t=70',startSeconds:70,endSeconds:85}]};
+  const trees=[target];
+  assert.equal(findScoutDuplicate(trees,{url:'https://www.youtube.com/watch?v=abc12345678&t=76',startSeconds:'1:16',endSeconds:'1:20'},'target')?.id,'existing');
+  assert.equal(findScoutDuplicate(trees,{url:'https://www.youtube.com/watch?v=abc12345678&t=90',startSeconds:'1:30',endSeconds:'1:40'},'target'),null);
+  assert.equal(findScoutDuplicate(trees,{url:'https://youtu.be/anotherVid01?t=76',startSeconds:'1:16'},'target'),null);
+  assert.equal(findScoutDuplicate(trees,{url:'https://youtu.be/abc12345678?t=76',startSeconds:'1:16'},'missing-tree'),null);
+});
+
+
+// #823: only the existing add route writes. All network calls are locally mocked.
+function scoutFixture(){
+  const input={title:'기존 무대',note:'',emotion:'설렘',date:'2026-11-20'};
+  let artist=createTree({...input,subject:'BTS',url:'https://youtu.be/abc12345678?t=70',
+    startSeconds:70,endSeconds:85},'2026-11-01T00:00:00Z');
+  artist.moments[0].keywords=['가수:BTS','노래:Dynamite'];
+  artist=addMoment(artist,{...input,title:'이어 볼 무대',url:'https://youtu.be/other234567',date:'2026-11-21'},
+    artist.moments[0].id,'2026-11-02T00:00:00Z');
+  artist.moments[1].keywords=['가수:BTS','노래:Dynamite'];
+  artist.updatedAt='2026-11-03T00:00:00Z';
+  const recent=createTree({...input,subject:'NewJeans',title:'다른 가수',url:'https://youtu.be/another00001'},
+    '2026-12-01T00:00:00Z');
+  recent.moments[0].keywords=['가수:NewJeans','노래:Super Shy'];
+  return {version:1,trees:[recent,artist],prefs:{}};
+}
+
+async function withScoutBrowser({width=390,height=844,theme='night'},run){
+  const server=await serve({});
+  const origin='http://127.0.0.1:'+server.address().port;
+  const browser=await chromium952.launch({headless:true});
+  try{
+    const ctx=await browser.newContext({viewport:{width,height},colorScheme:theme==='garden'?'light':'dark',acceptDownloads:true,reducedMotion:'reduce'});
+    await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t)},theme);
+    const state={revision:1,stored:scoutFixture(),puts:[]};
+    await ctx.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
+    await ctx.route('**/api/youtube/oembed**',r=>r.fulfill({status:200,contentType:'application/json',
+      body:JSON.stringify({title:'BTS - Dynamite | Music Bank',authorName:'시험 채널'})}));
+    await ctx.route('**/api/workspace**',r=>{
+      const request=r.request();
+      if(request.method()==='PUT'){
+        const body=request.postDataJSON();
+        state.puts.push(body);
+        state.stored=body.state;
+        state.revision++;
+        return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,revision:state.revision,subject:'test-scout'})});
+      }
+      return r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({
+        ok:true,revision:state.revision,state:state.stored,subject:'test-scout',writeSubjectBound:true,
+        savedAt:'2026-11-20T00:00:00.000Z'
+      })});
+    });
+    const page=await ctx.newPage();
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.goto(origin+'/v41/?account=1',{waitUntil:'load'});
+    await page.waitForFunction(()=>window.LT41?.trees?.length===2,null,{timeout:20000});
+    await run({page,errors,state,origin});
+  }finally{await browser.close();server.close();}
+}
+async function openScoutForTest(page){
+  await page.evaluate(()=>document.getElementById('write-menu').click());
+  await page.waitForSelector('#write-panel[open]',{timeout:9000});
+  await page.locator('#quick-url').fill('https://www.youtube.com/watch?v=abc12345678&t=76');
+  await page.locator('#quick-scout').click();
+  await page.waitForSelector('#scout-panel[open]',{timeout:8000});
+  await page.waitForFunction(()=>document.querySelector('#scout-title-input')?.value==='BTS - Dynamite | Music Bank',
+    null,{timeout:8000});
+}
+
+test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어짐·꼬리표', {skip:skip952||undefined},async()=>{
+  await withScoutBrowser({width:390,height:844},async({page,state,errors})=>{
+    await openScoutForTest(page);
+    assert.equal(state.puts.length,0,'초안 열기에는 서버 저장 없음');
+    assert.equal(await page.locator('#scout-start').inputValue(),'1:16');
+    assert.equal(await page.locator('#scout-emotion').inputValue(),'','감정은 빈칸 기본');
+    assert.match(await page.locator('#scout-tags').inputValue(),/가수:BTS/);
+    assert.match(await page.locator('#scout-tags').inputValue(),/노래:Dynamite/);
+    assert.equal(await page.locator('#scout-first-line').isHidden(),true);
+    assert.equal(await page.locator('#scout-duplicate').isVisible(),true);
+    assert.match(await page.locator('#scout-tree option').first().textContent(),/BTS/);
+    assert.match(await page.locator('#scout-connect option').nth(1).textContent(),/같은 노래/);
+    await page.locator('#scout-cancel').click();
+    await page.waitForFunction(()=>!document.getElementById('scout-panel')?.open);
+    assert.equal(state.puts.length,0,'취소 후 저장 0');
+    await openScoutForTest(page);
+    await page.locator('#scout-title-input').fill('내가 고친 순간 제목');
+    await page.locator('#scout-tags').fill('가수:BTS\n노래:Dynamite\n무대:뮤직뱅크');
+    await page.locator('#scout-note').fill('이 장면에 반했어요');
+    await page.locator('#scout-start').fill('1:18');
+    await page.locator('#scout-end').fill('1:25');
+    await page.locator('#scout-emotion').selectOption('벅참');
+    const selectedTree=await page.locator('#scout-tree').inputValue();
+    const firstOption=await page.locator('#scout-connect option').nth(1).getAttribute('value');
+    const selectedParent=JSON.parse(firstOption)[1];
+    await page.locator('#scout-connect').selectOption(firstOption);
+    await page.locator('#scout-save').click();
+    await page.waitForFunction(()=>!document.getElementById('scout-panel')?.open,{timeout:8000});
+    await page.waitForFunction(()=>window.LT41?.trees?.some(t=>t.moments.some(m=>m.title==='내가 고친 순간 제목')),null,{timeout:12000});
+    const record=await page.evaluate((treeId)=>{
+      const tree=window.LT41.trees.find(t=>t.id===treeId);
+      return tree?.moments?.find(m=>m.title==='내가 고친 순간 제목');
+    },selectedTree);
+    assert.equal(record?.title,'내가 고친 순간 제목');
+    assert.equal(record?.emotion,'벅참');
+    assert.equal(record?.note,'이 장면에 반했어요');
+    assert.equal(record?.startSeconds,78);
+    assert.equal(record?.endSeconds,85);
+    assert.equal(record?.parentId,selectedParent,'선택한 이전 순간 바로 다음에 연결');
+    assert.deepEqual(record?.keywords,['가수:BTS','노래:Dynamite','무대:뮤직뱅크']);
+    const deadline=Date.now()+6000;
+    while(!state.puts.length&&Date.now()<deadline)await page.waitForTimeout(100);
+    assert.ok(state.puts.length>=1,'저장을 누른 후 기존 작업공간 저장 요청이 발생한다');
+    assert.ok(state.puts.at(-1).state.trees.some(t=>t.moments.some(m=>m.title==='내가 고친 순간 제목')),
+      '서버로 보내는 정상 본문에도 수정한 순간이 있다');
+    assert.deepEqual(errors,[]);
+  });
+});
+
+test('#823 초안 390×844·1440×900 밤·정원: 버튼 44px·겹침·잘림, 캡처', {skip:skip952||undefined},async()=>{
+  for(const [width,height] of [[390,844],[1440,900]]){
+    for(const theme of ['night','garden']){
+      await withScoutBrowser({width,height,theme},async({page,state,errors})=>{
+        await openScoutForTest(page);
+        await page.locator('#scout-note').fill('마음 한마디를 적어도 저장 단추는 화면 안에 있어요.');
+        const result=await page.evaluate(()=>{
+          const panel=document.getElementById('scout-panel');
+          const scroller=panel.querySelector('.scout-scroll');
+          const footer=panel.querySelector('.scout-actions');
+          const buttons=[...panel.querySelectorAll('button')].filter(el=>!el.hidden);
+          const rect=panel.getBoundingClientRect(),bar=footer.getBoundingClientRect();
+          return {
+            visible:panel.open,
+            width:rect.width,height:rect.height,
+            horizontalOverflow:scroller.scrollWidth-scroller.clientWidth,
+            documentOverflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
+            footerBottom:bar.bottom,viewportHeight:window.innerHeight,
+            buttonHeights:buttons.map(el=>Math.round(el.getBoundingClientRect().height)),
+            firstLineHidden:document.getElementById('scout-first-line').hidden,
+            title:document.getElementById('scout-title-input').value
+          };
+        });
+        assert.equal(result.visible,true);
+        assert.ok(result.horizontalOverflow<=1&&result.documentOverflow<=1,
+          width+' '+theme+' 가로 넘침 0: '+JSON.stringify(result));
+        assert.ok(result.footerBottom<=height+1,width+' '+theme+' 저장 단추 잘림 0');
+        assert.ok(result.buttonHeights.every(h=>h>=44),width+' '+theme+' 버튼 높이 44px 이상');
+        assert.equal(result.firstLineHidden,true);
+        const dir=process.env.LT_823_CAPTURE_DIR;
+        if(dir){await mkdir(dir,{recursive:true});await page.screenshot({path:path.join(dir,
+          'scout-'+width+'x'+height+'-'+theme+'.png')});}
+        assert.equal(state.puts.length,0,'미리보기만 하면 저장 0');
+        assert.deepEqual(errors,[]);
+      });
+    }
+  }
+});
+
+
+test('#823 관련 연결 선택은 저장 뒤 양방향 링크가 되고 초안 열기만으로 저장되지 않는다',{skip:skip952||undefined},async()=>{
+  await withScoutBrowser({width:1440,height:900,theme:'garden'},async({page,state,errors})=>{
+    await openScoutForTest(page);
+    assert.equal(state.puts.length,0);
+    const next=await page.locator('#scout-connect option').nth(1).getAttribute('value');
+    const [chosenTree,chosenMoment]=JSON.parse(next);
+    await page.locator('#scout-connect').selectOption(next);
+    await page.locator('#scout-connection-mode').selectOption('related');
+    await page.locator('#scout-title-input').fill('관련 연결로 저장한 순간');
+    await page.locator('#scout-save').click();
+    await page.waitForFunction(()=>!document.getElementById('scout-panel')?.open,null,{timeout:8000});
+    await page.waitForFunction(()=>window.LT41?.trees?.some(t=>t.moments.some(m=>m.title==='관련 연결로 저장한 순간')),
+      null,{timeout:10000});
+    const pair=await page.evaluate(treeId=>{
+      const tree=window.LT41.trees.find(t=>t.id===treeId);
+      const added=tree.moments.find(m=>m.title==='관련 연결로 저장한 순간');
+      return {added,tree};
+    },chosenTree);
+    const parent=pair.tree.moments.find(m=>m.id===chosenMoment);
+    assert.ok(pair.added?.links.includes(chosenMoment),'새 순간에서 기존 순간으로 관련 연결: '+JSON.stringify({added:pair.added,existing:parent,chosenTree,chosenMoment,puts:state.puts.length}));
+    assert.ok(parent?.links.includes(pair.added.id),'기존 순간에서도 새 순간 관련 연결');
+    const deadline=Date.now()+6000;
+    while(!state.puts.length&&Date.now()<deadline)await page.waitForTimeout(100);
+    assert.ok(state.puts.length>=1,'관련 연결 저장 후 기존 작업공간 저장 요청이 발생한다');
+    assert.deepEqual(errors,[]);
+  });
 });

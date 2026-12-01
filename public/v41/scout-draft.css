@@ -1,0 +1,72 @@
+/* #823: one editable scout draft, within the current full-panel layout. */
+#write-easy .quick-scout-entry{
+  display:block;width:100%;min-height:44px;margin:12px 0 6px;
+  border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);
+  background:var(--lt-stage-2);color:var(--lt-gold);
+  font-family:inherit;font-size:14px;font-weight:600;line-height:1.4;cursor:pointer;
+}
+#write-easy .quick-scout-entry[disabled]{opacity:.45;cursor:default}
+#scout-panel[open]{
+  display:flex;flex-direction:column;padding:14px 18px;
+  overflow:hidden;overscroll-behavior:contain;
+}
+#scout-panel .scout-surface{
+  width:min(900px,100%);max-width:100%;height:100%;
+  min-height:0;margin:0 auto;display:flex;flex-direction:column;
+}
+#scout-panel .panel-heading{flex:0 0 auto}
+#scout-panel .scout-intro{margin:2px 0 8px;font-size:13px;line-height:1.5;color:var(--lt-muted)}
+#scout-panel .scout-duplicate{
+  margin:0 0 8px;padding:8px 12px;border:1px solid var(--lt-gold-line);
+  border-radius:var(--lt-r-card);font-size:13px;color:var(--lt-pearl);
+  background:var(--lt-stage-2);
+}
+#scout-panel .scout-duplicate[hidden]{display:none}
+#scout-panel #scout-form{display:flex;flex-direction:column;flex:1 1 auto;min-height:0;overflow:hidden}
+#scout-panel .scout-scroll{
+  flex:1 1 auto;min-height:0;overflow-y:auto;
+  overscroll-behavior:contain;padding:2px 4px 12px;
+}
+#scout-panel .scout-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;min-width:0}
+#scout-panel .scout-wide{grid-column:1/-1}
+#scout-panel .scout-fields>label,#scout-panel .scout-pair>label{
+  display:flex;flex-direction:column;gap:4px;min-width:0;
+  font-size:13px;line-height:1.5;color:var(--lt-pearl);
+}
+#scout-panel .scout-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0;grid-column:1/-1}
+#scout-panel input,#scout-panel select,#scout-panel textarea{
+  box-sizing:border-box;width:100%;min-width:0;min-height:44px;padding:8px 12px;
+  border-radius:var(--lt-r-card);border:1px solid var(--lt-line);
+  background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:14px;font-weight:400;line-height:1.45;
+}
+#scout-panel textarea{resize:vertical;min-height:55px}
+#scout-panel .scout-actions{
+  flex:0 0 auto;padding:10px 0 calc(10px + env(safe-area-inset-bottom));
+  border-top:1px solid var(--lt-line);background:var(--lt-glass-strong);
+}
+#scout-panel #scout-error{margin:0 0 6px;font-size:13px;color:var(--lt-gold);line-height:1.5}
+#scout-panel #scout-error:empty{display:none}
+#scout-panel .scout-actions-buttons{display:flex;justify-content:flex-end;gap:8px}
+#scout-panel .scout-actions button{min-height:44px;padding:8px 18px;border-radius:var(--lt-r-pill);font-size:14px;cursor:pointer}
+#scout-panel .scout-actions button:not(.primary){background:var(--lt-stage-2);border:1px solid var(--lt-line);color:var(--lt-pearl)}
+#scout-panel .scout-actions button.primary{background:var(--lt-primary);color:var(--lt-primary-ink);border:1px solid var(--lt-primary)}
+#scout-panel [hidden]{display:none}
+html[data-lt-theme=garden] #scout-panel .scout-fields>label,
+html[data-lt-theme=garden] #scout-panel .scout-pair>label,
+html[data-lt-theme=garden] #scout-panel .scout-duplicate,
+html[data-lt-theme=garden] #scout-panel .scout-actions button:not(.primary){color:var(--lt-ink)}
+html[data-lt-theme=garden] #scout-panel input,
+html[data-lt-theme=garden] #scout-panel select,
+html[data-lt-theme=garden] #scout-panel textarea,
+html[data-lt-theme=garden] #scout-panel .scout-duplicate,
+html[data-lt-theme=garden] #scout-panel .scout-actions button:not(.primary){
+  background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper);
+}
+@media(max-width:620px){
+  #scout-panel[open]{padding:10px 14px}
+  #scout-panel .scout-fields{grid-template-columns:minmax(0,1fr);gap:8px}
+  #scout-panel .scout-wide,#scout-panel .scout-pair{grid-column:1}
+  #scout-panel .scout-intro{margin-bottom:6px}
+  #scout-panel textarea{min-height:52px}
+  #scout-panel .scout-actions-buttons button{flex:1 1 0}
+}
