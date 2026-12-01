@@ -35,6 +35,9 @@ export function createBootRuntime(ctx){
     if(ctx.initialRoute.scope==='public')(0,ctx.showPublicRoute)(ctx.initialRoute);
     else if((0,ctx.onExploreRoute)()){/* #1025: 둘러보기가 자기 주소를 연다 — 예시 로드로 주소를 덮지 않는다. #1092: [트리] 보기(#explore)는 화면으로 바로 연다 — [순간](#explore/moments)은 창 모듈이 자기 주소로 연다. */
      if(location.hash==='#explore')ctx.shellCommunityScreen.openRoute();
+     // #1844: 둘러보기 주소로 바로 들어온 방문자는 예시도 내 기록도 받지 않아 머리줄 인증 확인(dataset.ltAuthPhase)이
+     // 'pending'에 머물렀다. 다음 화면 전환이 그 확인을 기다리며 '불러오는 중'에서 멈췄다. 확인할 세션이 없으면 지금 손님으로 확정한다.
+     if(!shouldLoadMemberRecords(location.search,document.cookie,location.hash)&&!ctx.shellIntake.pending())settleHeaderAuth(false);
     }
     else if(shouldLoadMemberRecords(location.search,document.cookie,location.hash)||ctx.shellIntake.pending()){
      // #1026 E: 기존 사용자는 예시를 받지 않는다. 주소가 정해지는 즉시 빈 틀을 세우고,
