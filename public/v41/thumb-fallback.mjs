@@ -513,9 +513,9 @@ export function applyThumbOutcome(img, outcome = {}) {
   }
   if (recent) {
     recent.dataset.recentState = 'failed';
+    if (video) showThumbnailFallback(img);
     // #1435: 실패한 영상은 빈 칸으로 두지 않고 표지와 제목을 같은 자리에 그린다.
-    // #1026: 새 ▶ 덮개(lt-video-thumb)를 붙이면 표지가 절대 자리에서 아래로 밀려 제목과 겹친다.
-    // 첫 화면은 기존 .lt-recent-fallback 겹침 표지만 쓰고 덮개를 붙이지 않는다.
+    // #1695: 모든 후보가 404면 같은 칸에 영상 아이콘도 보인다 — 덮개는 마지막 후보 실패 뒤에만 붙인다.
     const html = img.getAttribute?.('data-lt-fallback-html') || img.dataset?.ltFallbackHtml || '';
     if (html && !recent.querySelector?.('.lt-recent-fallback')) recent.insertAdjacentHTML('beforeend', html);
     const status = recent.querySelector?.('.recent-video-status');
