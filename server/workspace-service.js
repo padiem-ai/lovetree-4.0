@@ -4,6 +4,8 @@ import { EMPTY_STATE, MAX_TREES, normalizePrefs, validateState } from '../src/do
 import { DEFAULT_TREE_OPEN_VIEW } from '../public/v41/tree-open-view.mjs';
 import { rateRequest, REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { ApiError } from './errors.js';
+import { repairTreeValues, preserveOriginalTree, mergeStoredPatch, normalizedPrefsOf, readStoredTree } from './workspace-stored.js';
+import { summarizeStoredDocument, summaryPrefsOf } from './workspace-summary.js';
 
 const CLIENT_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const LEGACY_PREF_KEYS = new Set(['theme', 'titleDisplay', 'displayName', 'accentColor', 'dateStyle', 'startPlace', 'shareView', 'shareDiscover', 'treeChipOrder', 'bookDisplay', 'shelfView', 'shelfOpenMode', 'homeMoment', 'homeCards', 'boardTheme']);
@@ -16,27 +18,6 @@ function documentMessage(error) {
   if (error instanceof TypeError || error instanceof RangeError) return GENERIC_DOCUMENT_MESSAGE;
   const message = error?.message;
   return typeof message === 'string' && message.length <= 200 && !/[\u0000-\u001f]/.test(message) ? message : GENERIC_DOCUMENT_MESSAGE;
-}
-const timeValue = value => typeof value === 'string' && value.length <= 40 && !Number.isNaN(Date.parse(value));
-const lineValue = (value, fallback, max) => typeof value === 'string' && value.trim() && value.length <= max ? value.trim() : fallback;
-function repairTreeValues(tree, now) {
-  if (!tree || typeof tree !== 'object' || Array.isArray(tree)) return tree;
-  const moments = Array.isArray(tree.moments) ? tree.moments : [];
-  const out = { ...tree };
-  if (!timeValue(out.updatedAt)) out.updatedAt = timeValue(out.createdAt) ? out.createdAt : now;
-  if (!timeValue(out.createdAt)) out.createdAt = out.updatedAt;
-  if (typeof out.subject !== 'string' || !out.subject.trim() || out.subject.length > 60) out.subject = lineValue(out.title, '기록', 60);
-  if (typeof out.title !== 'string' || !out.title.trim() || out.title.length > 100) out.title = lineValue(out.subject, '제목 없는 트리', 100);
-  if (typeof out.coverMomentId !== 'string' || (out.coverMomentId && !moments.some(moment => moment?.id === out.coverMomentId))) out.coverMomentId = '';
-  const ids = new Set(moments.map(moment => moment?.id).filter(Boolean));
-  const roots = moments.filter(moment => moment?.parentId === null);
-  if (roots.length === 1) {
-    out.moments = moments.map(moment => {
-      if (!moment || typeof moment !== 'object' || Array.isArray(moment) || typeof moment.parentId !== 'string' || ids.has(moment.parentId)) return moment;
-      return { ...moment, parentId: roots[0].id, relation: '' };
-    });
-  }
-  return out;
 }
 
 export function requestHashOf(validatedState, expectedRevision, prefDefaults = normalizePrefs()) {
@@ -179,6 +160,46 @@ function changedTreeIdsOf(previous, next) {
   return changed;
 }
 
+// 문서 전체를 읽어 검증하는 합치기(기존 방식). 트리 순서를 바꾸거나 부분 병합이 전체 확인을 요구할 때 쓴다.
+function mergeWithFullValidation({ stored, upsert, remove, removeIds, treeOrder, prefs }) {
+  const scan = stored ? readStoredDocument(stored.doc) : null;
+  const baseState = scan?.state ?? EMPTY_STATE();
+  // 지울 트리는 자기 문서에만 있다. 없는 id(남의 트리 포함)는 404로 거절한다 — 실재 여부를 알리지 않는다.
+  const baseIds = new Set(baseState.trees.map(tree => tree.id));
+  for (const id of remove) {
+    if (!baseIds.has(id)) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
+  }
+  // 현재 순서·자리 유지: 기존 자리의 트리는 그 자리에, 새 트리는 뒤에 붙인다. 순서가 오면 그 순서로 둔다.
+  const remaining = baseState.trees.filter(tree => !removeIds.has(tree.id));
+  const remainingIds = new Set(remaining.map(tree => tree.id));
+  const upsertById = new Map(upsert.map(tree => [tree.id, tree]));
+  const mergedTrees = remaining.map(tree => upsertById.get(tree.id) ?? tree);
+  for (const tree of upsert) {
+    if (!remainingIds.has(tree.id)) mergedTrees.push(tree);
+  }
+  let orderedTrees = mergedTrees;
+  if (treeOrder !== null) {
+    const resultingIds = new Set(mergedTrees.map(tree => tree.id));
+    if (treeOrder.length !== resultingIds.size || treeOrder.some(id => !resultingIds.has(id))) {
+      throw new ApiError(400, 'invalid_request', '트리 순서를 확인해 주세요.');
+    }
+    const byId = new Map(mergedTrees.map(tree => [tree.id, tree]));
+    orderedTrees = treeOrder.map(id => byId.get(id));
+  }
+  const mergedRaw = { version: 1, trees: orderedTrees, prefs: prefs ?? baseState.prefs };
+  let validated;
+  try { validated = validateState(mergedRaw); } catch (error) { throw new ApiError(400, 'invalid_document', documentMessage(error)); }
+  const changedTreeIds = changedTreeIdsOf(scan?.state, validated);
+  const changed = new Set(changedTreeIds);
+  // PUT과 같은 보관: 바꾸지 않은 트리의 다른 원본 필드는 유지하고 미디어 정보는 검증된 허용 키만 쓴다.
+  const trees = validated.trees.map(tree => {
+    if (changed.has(tree.id)) return tree;
+    const original = scan?.originals.get(tree.id);
+    return original ? preserveOriginalTree(original, tree) : tree;
+  });
+  return { doc: withQuarantinedTrees({ ...validated, trees }, scan?.quarantined ?? []), changedTreeIds, validated };
+}
+
 export function createWorkspaceService({ repo, productId, onCommit = null, onAccess = null, rateLimiter = null }) {
   // #538·#1813: 저장이 성공한 뒤 같은 훅에서 공유 행의 순간 수(moment_count)를 동기화한다. 자동 공유 행은 만들지 않는다.
   // B-12(#1068): 훅에 이번 저장에서 바뀐 트리 목록(changedTreeIds)도 넘긴다 — 동기화 질의 수를
@@ -206,6 +227,34 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
       return body;
     },
 
+    // #1871: 트리 요약만 읽는다 — 순간 전체를 검증하지 않아 큰 계정도 첫 열기가 빠르다.
+    // 응답: { revision, savedAt, subject, summary: true, prefs, trees: [요약], skipped?, themeMissing? }
+    async readSummary(principal) {
+      if (onAccess) { try { onAccess({ subjectId: principal.subjectId }); } catch {} }
+      const stored = await repo.load({ productId: principal.productId, subjectId: principal.subjectId });
+      if (!stored) return { revision: 0, savedAt: null, subject: principal.subjectId, summary: true, prefs: summaryPrefsOf(null), trees: [], themeMissing: true };
+      const found = summarizeStoredDocument(stored.doc);
+      if (!found) throw new ApiError(500, 'stored_document_invalid', '보관된 기록을 읽을 수 없어요.');
+      return {
+        revision: stored.revision, savedAt: stored.savedAt, subject: principal.subjectId, summary: true,
+        prefs: summaryPrefsOf(stored.doc), trees: found.trees,
+        ...(found.skipped ? { skipped: found.skipped } : {}),
+        ...(!Object.hasOwn(stored.doc.prefs || {}, 'theme') ? { themeMissing: true } : {})
+      };
+    },
+
+    // #1871: 트리 하나(순간 전체)만 읽는다. 응답: { revision, savedAt, subject, tree }
+    async readTree(principal, treeId) {
+      if (onAccess) { try { onAccess({ subjectId: principal.subjectId }); } catch {} }
+      const stored = await repo.load({ productId: principal.productId, subjectId: principal.subjectId });
+      if (!stored) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
+      const found = readStoredTree(stored.doc, treeId);
+      if (found.status === 'invalid') throw new ApiError(500, 'stored_document_invalid', '보관된 기록을 읽을 수 없어요.');
+      if (found.status === 'missing') throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
+      if (found.status === 'unreadable') throw new ApiError(422, 'tree_unreadable', '이 트리의 기록을 읽을 수 없어요.');
+      return { revision: stored.revision, savedAt: stored.savedAt, subject: principal.subjectId, tree: found.tree };
+    },
+
     async write(principal, payload, { clientIp = null, operationHash = null } = {}) {
       await rateRequest(rateLimiter, {
         productId, scope: 'workspace-put', subjectId: principal.subjectId, clientIp,
@@ -224,14 +273,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
       const trees = validated.trees.map(tree => {
         if (changed.has(tree.id)) return tree;
         const original = scan?.originals.get(tree.id);
-        if (!original) return tree;
-        const validatedMoments = new Map(tree.moments.map(moment => [moment.id, moment]));
-        return {...original, moments: original.moments.map(moment => {
-          const checked = validatedMoments.get(moment.id);
-          if (!checked) return moment;
-          const {mediaMetadata: _discarded, ...preserved} = moment;
-          return checked.mediaMetadata === undefined ? preserved : {...preserved, mediaMetadata: checked.mediaMetadata};
-        })};
+        return original ? preserveOriginalTree(original, tree) : tree;
       });
       const doc = withQuarantinedTrees({ ...validated, trees }, scan?.quarantined ?? []);
       const write = {
@@ -290,49 +332,18 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
       if (currentRevision !== expectedRevision) {
         throw new ApiError(409, 'revision_conflict', '다른 곳에서 먼저 저장했어요. 최신 기록을 불러온 뒤 다시 시도해 주세요.', { currentRevision });
       }
-      const scan = stored ? readStoredDocument(stored.doc) : null;
-      const baseState = scan?.state ?? EMPTY_STATE();
-      // 지울 트리는 자기 문서에만 있다. 없는 id(남의 트리 포함)는 404로 거절한다 — 실재 여부를 알리지 않는다.
-      const baseIds = new Set(baseState.trees.map(tree => tree.id));
-      for (const id of remove) {
-        if (!baseIds.has(id)) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
+      // #1871: 바뀐 트리만 검증해 보관 원본에 합친다. 순서가 오거나(treeOrder) 트리 수 상한·inbox 중복처럼
+      // 문서 전체를 봐야 하는 경우만 아래 전체 검증 경로로 처리한다.
+      const merged = treeOrder === null ? mergeStoredPatch({ doc: stored?.doc, upsert, remove }) : null;
+      let doc, changedTreeIds, hookDoc;
+      if (merged) {
+        changedTreeIds = merged.changedTreeIds;
+        doc = { version: 1, trees: merged.trees, prefs: prefs ?? normalizedPrefsOf(stored?.doc) };
+        const touched = new Set(changedTreeIds);
+        hookDoc = { version: 1, partial: true, trees: merged.trees.filter(tree => touched.has(tree?.id)), prefs: doc.prefs };
+      } else {
+        ({ doc, changedTreeIds, validated: hookDoc } = mergeWithFullValidation({ stored, upsert, remove, removeIds, treeOrder, prefs }));
       }
-      // 현재 순서·자리 유지: 기존 자리의 트리는 그 자리에, 새 트리는 뒤에 붙인다. 순서가 오면 그 순서로 둔다.
-      const remaining = baseState.trees.filter(tree => !removeIds.has(tree.id));
-      const remainingIds = new Set(remaining.map(tree => tree.id));
-      const upsertById = new Map(upsert.map(tree => [tree.id, tree]));
-      const mergedTrees = remaining.map(tree => upsertById.get(tree.id) ?? tree);
-      for (const tree of upsert) {
-        if (!remainingIds.has(tree.id)) mergedTrees.push(tree);
-      }
-      let orderedTrees = mergedTrees;
-      if (treeOrder !== null) {
-        const resultingIds = new Set(mergedTrees.map(tree => tree.id));
-        if (treeOrder.length !== resultingIds.size || treeOrder.some(id => !resultingIds.has(id))) {
-          throw new ApiError(400, 'invalid_request', '트리 순서를 확인해 주세요.');
-        }
-        const byId = new Map(mergedTrees.map(tree => [tree.id, tree]));
-        orderedTrees = treeOrder.map(id => byId.get(id));
-      }
-      const mergedRaw = { version: 1, trees: orderedTrees, prefs: prefs ?? baseState.prefs };
-      let validated;
-      try { validated = validateState(mergedRaw); } catch (error) { throw new ApiError(400, 'invalid_document', documentMessage(error)); }
-      const changedTreeIds = changedTreeIdsOf(scan?.state, validated);
-      const changed = new Set(changedTreeIds);
-      // PUT과 같은 보관: 바꾸지 않은 트리의 다른 원본 필드는 유지하고 미디어 정보는 검증된 허용 키만 쓴다.
-      const trees = validated.trees.map(tree => {
-        if (changed.has(tree.id)) return tree;
-        const original = scan?.originals.get(tree.id);
-        if (!original) return tree;
-        const validatedMoments = new Map(tree.moments.map(moment => [moment.id, moment]));
-        return {...original, moments: original.moments.map(moment => {
-          const checked = validatedMoments.get(moment.id);
-          if (!checked) return moment;
-          const {mediaMetadata: _discarded, ...preserved} = moment;
-          return checked.mediaMetadata === undefined ? preserved : {...preserved, mediaMetadata: checked.mediaMetadata};
-        })};
-      });
-      const doc = withQuarantinedTrees({ ...validated, trees }, scan?.quarantined ?? []);
       const write = {
         productId: principal.productId,
         subjectId: principal.subjectId,
@@ -346,7 +357,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
         throw new ApiError(409, 'client_key_conflict', '같은 요청 키로 다른 내용을 보내려 해요. 새 키로 다시 시도해 주세요.');
       }
       // 같은 키가 드나드는 사이로 되묻힌 경우(replayed)는 처음 성공 때 이미 동기화를 끝냈다.
-      if (outcome.status === 'saved') await afterCommit(principal.subjectId, validated, changedTreeIds);
+      if (outcome.status === 'saved') await afterCommit(principal.subjectId, hookDoc, changedTreeIds);
       return { revision: outcome.revision, savedAt: outcome.savedAt };
     }
   };

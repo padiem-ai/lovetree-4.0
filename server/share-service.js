@@ -9,6 +9,7 @@ import { youtubeIdFrom, youtubeStageThumbUrl } from '../public/v41/youtube-id.mj
 import { ApiError } from './errors.js';
 import { checkVisitSave, saveProjectedMoment } from './visit-save.js';
 import { readStoredDocument } from './workspace-service.js';
+import { storedTreeIds } from './workspace-stored.js';
 import { refreshStageIndex } from './stage-index-refresh.js';
 import { parsePrincipal } from './principal.js';
 import { aiTesterFor } from './admin-roles.js';
@@ -103,12 +104,12 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
 
   // 저장 응답 전(숨김): 문서에서 사라진 트리의 공유 행(자동·주인 모두)을 즉시 내리고, 그 트리의 소개 행도 지운다.
   // 늦게 반영되면 숨긴 게 잠깐 보일 수 있으므로 저장 응답 전에 전체 대조로 끝낸다.
+  // #1871: 대조에는 트리 id만 필요하다 — 트리 내용은 검증하지 않고 id 목록만 읽는다.
   async function hideStaleShares(subjectId) {
     if (shareRepo.withCurrentWorkspace) {
       await shareRepo.withCurrentWorkspace({ productId, subjectId }, (doc, shares, discover) => {
-        const scan = readStoredDocument(doc);
-        if (!scan) return;
-        const keptIds = [...scan.state.trees, ...scan.quarantined].map(tree => tree?.id).filter(id => typeof id === 'string');
+        const keptIds = storedTreeIds(doc);
+        if (!keptIds) return;
         return Promise.all([
           shares.revokeSharesNotIn({ productId, subjectId, treeIds: keptIds }),
           discover ? discover.deleteNotIn({ productId, subjectId, treeIds: keptIds }) : null
@@ -116,9 +117,8 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       });
     } else {
       const stored = await workspaceRepo.load({ productId, subjectId });
-      const scan = stored ? readStoredDocument(stored.doc) : null;
-      if (!scan) return;
-      const keptIds = [...scan.state.trees, ...scan.quarantined].map(tree => tree?.id).filter(id => typeof id === 'string');
+      const keptIds = stored ? storedTreeIds(stored.doc) : null;
+      if (!keptIds) return;
       await shareRepo.revokeSharesNotIn({ productId, subjectId, treeIds: keptIds });
       if (discoverRepo) await discoverRepo.deleteNotIn({ productId, subjectId, treeIds: keptIds });
     }
