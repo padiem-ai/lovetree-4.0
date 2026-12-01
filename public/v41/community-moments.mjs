@@ -68,9 +68,18 @@ const embedSrc=(id,item={},{autoplay=true}={})=>{
 import {orderTreeMoments} from './community-moments-order.mjs';
 import {createViewerHide} from './community-viewer-hide.mjs';
 
+const OWNER_SCOPE_EVENT='lt41-moment-owner-scope';
+export function setMomentOwnerScope(handle){
+ const panel=document.getElementById('community-moments-panel');
+ // The active panel handles the request even when the shell bundles its own copy of this module.
+ return panel?!panel.dispatchEvent(new CustomEvent(OWNER_SCOPE_EVENT,{detail:handle,cancelable:true})):false;
+}
+export function clearMomentOwnerScope(){return setMomentOwnerScope('');}
+
 export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,api=null,when=null,historyLayers=null,isMember=()=>false,getShareContext=()=>'',onScopeChange=null,onPaint=null,requireLogin=null,viewerHide=createViewerHide(),onViewerHideChange=null}){
  const stage=el('div','moments-stage');
- const handleOf=item=>{const value=String(item?.owner?.handle||'').trim().toLowerCase();return /^[a-z0-9][a-z0-9_-]{2,19}$/.test(value)?value:'';};
+ const normalizeOwner=value=>String(value||'').trim().toLowerCase();
+ const handleOf=item=>{const value=normalizeOwner(item?.owner?.handle);return /^[a-z0-9][a-z0-9_-]{2,19}$/.test(value)?value:'';};
  const ownerTextOf=item=>{const handle=handleOf(item);return handle?`@${handle}`:'이름 없는 정원사';};
  const card=el('div','moments-card');
  const media=el('div','moments-media');
@@ -121,6 +130,7 @@ let soundButton=null;
  let liked=false,heartButton=null,heartCount=null,commentsCount=null;
  // #1356: 순간 보기 범위. '이 트리만'은 공유 트리 문맥이 있을 때만, '내 순간'은 로그인했을 때만 보인다.
  let scope='all',scopeShareId='',scopeSettled=false,restoringTree=false,artistSettled=false;
+ let ownerScope='',ownerFinished=false;
  const setLiked=(value)=>{
   liked=!!value;
   if(!heartButton)return;
@@ -209,10 +219,15 @@ let soundButton=null;
 
  const empty=el('p','moments-empty','아직 공개 세로 순간이 없어요. 쇼츠를 담은 공개 트리가 늘면 여기에 나타나요.');
  empty.hidden=true;
+ const ownerEnd=el('div','moments-owner-end');ownerEnd.hidden=true;
+ const ownerEndNote=el('p');ownerEndNote.setAttribute('role','status');
+ const ownerReturn=el('button','moments-owner-return','전체로 돌아가기');ownerReturn.type='button';
+ ownerReturn.onclick=()=>changeOwnerScope('');
+ ownerEnd.append(ownerEndNote,ownerReturn);
 
  panel.closest?.('dialog')?.querySelector('.community-top-row')?.append(toolbar);
  panel.closest?.('dialog')?.querySelector('.community-top-row')?.append(scopeChips);
- panel.append(treePicker,stage,empty,emptyRetry);stage.append(ownerMenu);
+ panel.append(treePicker,stage,empty,emptyRetry,ownerEnd);stage.append(ownerMenu);
 
  // 담기 창 — 기존 트리 고르기 창이 따로 없어 이 보기 안에 작은 창을 둔다(트리 목록은 셸 모델을 쓴다).
  const addDialog=el('div','moments-add-dialog');addDialog.setAttribute('role','dialog');addDialog.setAttribute('aria-modal','true');addDialog.setAttribute('aria-label','어느 트리에 담을까요');addDialog.hidden=true;
@@ -412,11 +427,23 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   // 목록을 처음부터 다시 받는다(범위·가수가 바뀔 때). 지나던 요청은 토큰이 달라 버려진다.
   function resetList(){
    token+=1;loading=false;nextAfterLoad=null;items=[];seen=new Set();index=0;treeMomentOrder=[];treeMomentTotal=0;stillMixer.reset();stillTimer.stop();
+   ownerFinished=false;ownerEnd.hidden=true;ownerMenu.hidden=true;
+   clearTimeout(unavailableTimer);unavailableTimer=0;
    clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());
    currentFrame=null;stage.hidden=true;
    empty.hidden=true;emptyRetry.hidden=true;
    panel.scrollTop=0;stage.scrollTop=0;
   }
+ function changeOwnerScope(handle){
+  const next=normalizeOwner(handle);
+  if(next&&!/^(?:[a-z0-9][a-z0-9_]{2,19}|gardener-[0-9]{4})$/.test(next))return false;
+  if(next===ownerScope)return false;
+  ownerScope=next;
+  if(!ownerScope&&scope==='mine'&&!isMember())scope='all';
+  resetList();
+  if(!panel.hidden&&panel.closest?.('dialog')?.open)void load();
+  return true;
+ }
   // #1845 2번: 가수 고르기는 보는 범위 메뉴 안에 둔다(예전 가수 칩 줄은 이 메뉴로 합쳤다). 목록은 서버가 센 상위 가수와 같다.
   function artistChip(value,label,pressed){
    const button=el('button','moments-artist-chip',label);button.type='button';button.dataset.artist=value;
@@ -506,7 +533,9 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   if(value==='tree'&&!scopeShareId)return;
   if(value==='mine'&&!isMember())return;
   if(remember)rememberScope(value,scopeShareId);
-  if(value===scope&&value!=='tree')return;
+  if(ownerScope&&!syncHash){scope=value;return;}
+  if(!ownerScope&&value===scope&&value!=='tree')return;
+  ownerScope='';
   scope=value;resetList();
   renderScopeChips();
   void load();
@@ -598,6 +627,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  }
  // #1842: Keep viewer filtering separate from the explicit tree selection.
  function reloadHiddenFeed(){
+  ownerFinished=false;ownerEnd.hidden=true;
   token+=1;loading=false;nextAfterLoad=null;items=[];seen=new Set();index=0;stillMixer.reset();stillTimer.stop();
   clearFrames();currentFrame=null;delete stage.dataset.ltMomentsId;stage.hidden=true;empty.hidden=true;
   renderScopeChips();
@@ -611,11 +641,13 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   const undo=viewerHide.hide(kind,target,{title});if(!undo)return;
   nextAfterLoad=null;ownerMenu.hidden=true;onViewerHideChange?.();
   notify?.(kind==='owner'?'이 기록자를 안 보기로 했어요 ·':'숨겼어요 ·',{hold:true,action:{label:'되돌리기',run:()=>{if(undo()){onViewerHideChange?.();reloadHiddenFeed();}}}});
-  if(kind==='owner'){reloadHiddenFeed();return;}
-  if(kind==='tree'&&scope==='tree'){chooseScope('all');return;}
+  // #1864: 기록자를 안 보기로 하면 그 사람만 보던 범위는 뜻이 없으니 전체로 돌린다.
+  if(kind==='owner'){if(ownerScope){changeOwnerScope('');return;}reloadHiddenFeed();return;}
+  if(kind==='tree'&&!ownerScope&&scope==='tree'){chooseScope('all');return;}
+  const viewingScope=ownerScope?'owner':scope;
   const prior=items.slice(0,index);
-  index=prior.filter(row=>!viewerHide.hidesMoment(row,scope)).length;
-  items=items.filter(row=>!viewerHide.hidesMoment(row,scope));
+  index=prior.filter(row=>!viewerHide.hidesMoment(row,viewingScope)).length;
+  items=items.filter(row=>!viewerHide.hidesMoment(row,viewingScope));
   render();
   if(!current()&&!loading)void load();
  }
@@ -623,6 +655,15 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   stillTimer.stop();
   endSeen=false;unavailableId='';clearTimeout(unavailableTimer);unavailableTimer=0;
   delete stage.dataset.ltMomentUnavailable;
+  if(ownerFinished){
+   const focusWasInStage=stage.contains(document.activeElement);
+   clearFrames();currentFrame=null;delete stage.dataset.ltMomentsId;
+   stage.hidden=true;empty.hidden=true;ownerMenu.hidden=true;closeComments();
+   ownerEndNote.textContent=items.length?'이 사람의 순간을 모두 봤어요.':'이 사람의 볼 수 있는 순간이 없어요.';
+   ownerEnd.hidden=false;
+   if(focusWasInStage)ownerReturn.focus();
+   return;
+  }
   const item=current();
   if(!item){clearFrames();currentFrame=null;delete stage.dataset.ltMomentsId;empty.hidden=false;stage.hidden=true;renderScopeChips();return;}
   empty.hidden=true;stage.hidden=false;
@@ -694,9 +735,10 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  }
  let currentFrame=null;
  async function load(){
-   if(loading)return;
-   if(scope==='tree'&&!scopeShareId)return;
-   if(scope==='mine'&&!isMember())return;
+   if(loading||ownerFinished)return;
+   const viewingScope=ownerScope?'owner':scope;
+   if(viewingScope==='tree'&&!scopeShareId)return;
+   if(viewingScope==='mine'&&!isMember())return;
    loading=true;
    const id=++token;
    const firstPage=seen.size===0;
@@ -706,20 +748,20 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
     // 숨긴 순간만 온 묶음은 본 것으로 치고 다음 묶음을 더 부른다(#1855). 내 순간은 가수가 맞는 것이 나올 때까지 여러 묶음을 받는다(#1845, 8묶음까지).
     for(;;){
      const exclude=[...seen].join(',');
-     const answer=scope==='mine'
+     const answer=viewingScope==='mine'
       ? await api.myMoments({exclude,limit:12})
-      : await api.publicMoments({shareId:scope==='tree'?scopeShareId:'',exclude,tag:activeTag,limit:12});
-     if(!answer?.ok){if(restoringTree&&scope==='tree'&&answer?.status===404){fallBackFromRememberedTree();return;}throw new Error('moments_load_failed');}
+      : await api.publicMoments({shareId:viewingScope==='tree'?scopeShareId:'',owner:ownerScope,exclude,tag:activeTag,limit:12});
      if(id!==token)return;
+     if(!answer?.ok){if(restoringTree&&viewingScope==='tree'&&answer?.status===404){fallBackFromRememberedTree();return;}throw new Error('moments_load_failed');}
      if(firstGroups===null&&Array.isArray(answer.groups))firstGroups=answer.groups;
      const page=Array.isArray(answer.items)?answer.items:[];
      const unseen=[];
      for(const item of page){const key=momentFeedKey(item);if(!key||seen.has(key))continue;seen.add(key);unseen.push(item);}
-     listed=unseen.filter(item=>scope!=='mine'||!activeTag||hasArtistTag(item?.keywords,activeTag));
+     listed=unseen.filter(item=>viewingScope!=='mine'||!activeTag||hasArtistTag(item?.keywords,activeTag));
      pages+=1;
      matched+=listed.length;
      fresh=listed.filter(item=>includeStill||playableMomentVideoId(item));
-     if(scope==='tree'){
+     if(viewingScope==='tree'){
       // 공개 공유 응답만 사용한다. 비공개 트리와 순간은 서버에서 반환하지 않는다.
       const shared=await api.publicShare(scopeShareId);
       if(id!==token)return;
@@ -737,33 +779,37 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
       }
      }
      // 빈 묶음 또는 제외를 무시한 중복 응답이면 끝. 사진·글만 오거나 숨김만 오면 다음 묶음을 조회한다.
-     const exhausted=!unseen.length||(scope==='mine'&&activeTag&&!listed.length&&pages>=8);
-     const visible=item=>!viewerHide.hidesMoment(item,scope);
+     const exhausted=!unseen.length||(viewingScope==='mine'&&activeTag&&!listed.length&&pages>=8);
+     const visible=item=>(!ownerScope||handleOf(item)===ownerScope)&&!viewerHide.hidesMoment(item,viewingScope);
      available=stillMixer.append(fresh.filter(visible),{include:includeStill,exhausted,visible});
      if(!available.length&&!exhausted)continue;
      break;
     }
     if(firstPage&&firstGroups){groups=firstGroups;renderScopeChips();}
     if(!available.length&&!current()){
+     if(ownerScope){ownerFinished=true;render();return;}
      // 고른 가수의 순간이 하나도 없으면 가수 안내, 있는데 전부 숨김이면 '보이는 순간이 없어요'.
      if(activeTag&&!items.length&&!matched){empty.hidden=false;empty.textContent=`${artistOfTag(activeTag)} 쇼츠가 아직 없어요.`;stage.hidden=true;renderScopeChips();return;}
      empty.textContent=viewerHide.count()?'보이는 순간이 없어요. 보는 범위에서 숨긴 트리·순간을 다시 볼 수 있어요.':'아직 공개 세로 순간이 없어요. 쇼츠를 담은 공개 트리가 늘면 여기에 나타나요.';
      render();return;
     }
     items=[...items,...available];
-    if(scope==='tree'&&treeMomentOrder.length){const byId=new Map(treeMomentOrder.map((key,pos)=>[key,pos]));const compare=(a,b)=>(byId.get(String(a.id))??Number.MAX_SAFE_INTEGER)-(byId.get(String(b.id))??Number.MAX_SAFE_INTEGER);if(!includeStill)items.sort(compare);else {const videos=items.filter(playableMomentVideoId).sort(compare);items=items.map(item=>playableMomentVideoId(item)?videos.shift():item);}}
+    if(viewingScope==='tree'&&treeMomentOrder.length){const byId=new Map(treeMomentOrder.map((key,pos)=>[key,pos]));const compare=(a,b)=>(byId.get(String(a.id))??Number.MAX_SAFE_INTEGER)-(byId.get(String(b.id))??Number.MAX_SAFE_INTEGER);if(!includeStill)items.sort(compare);else {const videos=items.filter(playableMomentVideoId).sort(compare);items=items.map(item=>playableMomentVideoId(item)?videos.shift():item);}}
     const from=nextAfterLoad;nextAfterLoad=null;
     if(from){
      // #1847: 끝난 순간 다음 것을 더 불러왔으면 그 다음 것으로 넘긴다. 더 없으면 끝난 순간에 그대로 머문다(같은 순간을 다시 틀지 않는다).
-     const at=items.findIndex(item=>item.id===from.id);
-     if(at<0||at+1>=items.length)return;
+     const at=items.indexOf(from);
+     if(at<0||at+1>=items.length){
+      if(ownerScope&&at===index){ownerFinished=true;render();}
+      return;
+     }
      index=at+1;
     }
     if(!current())index=0;
     render();
    }catch{
-    if(id===token&&!current()){empty.hidden=false;empty.textContent=scope==='mine'?'내 순간을 불러오지 못했어요.':scope==='tree'?'이 트리의 순간을 불러오지 못했어요.':'공개 세로 순간을 불러오지 못했어요.';emptyRetry.hidden=false;stage.hidden=true;}
-   }finally{if(id===token){loading=false;nextAfterLoad=null;onPaint?.(() => id === token && (!stage.hidden || !empty.hidden));}}
+    if(id===token&&!current()){empty.hidden=false;empty.textContent=viewingScope==='mine'?'내 순간을 불러오지 못했어요.':viewingScope==='tree'?'이 트리의 순간을 불러오지 못했어요.':'공개 세로 순간을 불러오지 못했어요.';emptyRetry.hidden=false;stage.hidden=true;}
+   }finally{if(id===token){loading=false;nextAfterLoad=null;onPaint?.(() => id === token && (!stage.hidden || !empty.hidden || !ownerEnd.hidden));}}
  }
   // 끝난 순간: 연속 재생(기본)이면 다음 순간으로, 반복이면 같은 순간을 다시 튼다(구간이 있으면 구간 시작으로). 끝 신호가 여러 번 와도 한 번만 처리한다.
   function momentEnded(){
@@ -778,10 +824,11 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   // 재생이 끝나면 다음 순간으로 넘긴다. 지금 보는 범위(items) 안에서만 넘어간다.
   function advanceAfterEnd(){step(1);}
   function step(delta){
+   if(ownerFinished)return;
    const nextIndex=index+delta;
    if(nextIndex>=items.length){
     // #1847: 다 본 목록의 끝이면 더 불러온 뒤 그 다음 것으로 간다. 같은 순간을 다시 그리면 처음부터 반복돼 보인다.
-    if(delta>0&&current()){nextAfterLoad={id:current().id};void load();}
+    if(delta>0&&current()){nextAfterLoad=current();void load();}
     return;
    }
    if(nextIndex<0)return;
@@ -880,9 +927,10 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   }
   if(scope!=='tree')scopeShareId=sharedContext||scopeShareId;
   renderScopeChips();
-  if(!items.length&&!loading)void load();
-  else {render();if(items.length){const paintedToken=token;onPaint?.(() => paintedToken === token && !stage.hidden);}}
+  if(!items.length&&!loading&&!ownerFinished)void load();
+  else {render();if(items.length||ownerFinished){const paintedToken=token;onPaint?.(() => paintedToken === token && (!stage.hidden||!ownerEnd.hidden));}}
  }
  function deactivate(){stillTimer.stop();nextAfterLoad=null;clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());}
- return {activate,deactivate,load,reloadHidden:reloadHiddenFeed,step,setScopeContext,applyScope,applyRemembered,applyArtist,applyRememberedArtist,state:()=>({count:frames.length,id:stage.dataset.ltMomentsId||'',index,loaded:items.length,scope,scopeShareId})};
+ panel.addEventListener(OWNER_SCOPE_EVENT,event=>{if(changeOwnerScope(event.detail))event.preventDefault();});
+ return {activate,deactivate,load,reloadHidden:reloadHiddenFeed,step,setScopeContext,applyScope,applyRemembered,applyArtist,applyRememberedArtist,state:()=>({count:frames.length,id:stage.dataset.ltMomentsId||'',index,loaded:items.length,scope:ownerScope?'owner':scope,scopeShareId,owner:ownerScope})};
 }

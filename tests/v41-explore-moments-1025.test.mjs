@@ -2,7 +2,7 @@
 // iframe은 지금 것+다음 것만(≤2), 10회 넘기는 동안 같은 영상 반복 0, 세로만, 390·1440·2560 겹침·잘림 0.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, auditPage, failuresOf } from './helpers/screen-audit.mjs';
@@ -42,11 +42,12 @@ async function step(page, panel, width, delta) {
   }
 }
 
-async function boot(browser, { width, height, theme, thumb = THUMB, moment = null }) {
+async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, viewerHide = null }) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
   await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+  if (viewerHide) await ctx.addInitScript(value => localStorage.setItem('lt41.viewerHide', JSON.stringify(value)), viewerHide);
   // #1098 2단계: 그 순간의 ♡·댓글 모의 응답 — moment 값을 넣지 않으면 숫자 0·안 눌림(기존 시험과 같은 기본).
   const momentState = moment || { hearts: 0, aiHearts: 0, comments: 0, hearted: false, reactionCalls: 0, commentCalls: 0, commentList: [], failReaction: false };
   await ctx.route('**/*', (route) => {
@@ -1247,6 +1248,98 @@ test('#1356 scope menu contract: login, back, keyboard, contrast and retry', { s
  }finally{await browser.close();}
 });
 
+test('#1845 이 사람 순간은 가수·사진과 글·숨김을 함께 적용하고 끝에서 멈춘다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true, args: ['--lt-owner-moments-1845'] });
+  try {
+    const [differentArtist, first, second, , hiddenTree, hiddenMoment] = items;
+    const other = { ...items[7], owner: { handle: 'different_fan' } };
+    const still = { ...items[8], videoId: 'lt_still001', url: '', thumbnail: '', title: '공개 사진과 글' };
+    const rows = [other, first, second, differentArtist, hiddenTree, hiddenMoment, still];
+    const viewerHide = { trees: [hiddenTree.shareId], moments: [hiddenMoment.id] };
+    const shots = process.env.LT_1845_OWNER_SHOT_DIR;
+    if (shots) mkdirSync(shots, { recursive: true });
+    for (const [width, height] of [[390, 844], [1440, 900], [844, 390], [740, 360]]) {
+      for (const theme of ['night', 'garden']) {
+        const { ctx, page, server } = await boot(browser, { width, height, theme, viewerHide });
+        try {
+          const calls = [];
+          await ctx.route('**/api/public/moments?*', route => {
+            const query = new URL(route.request().url()).searchParams;
+            const owner = query.get('owner'), tag = query.get('tag');
+            const exclude = new Set((query.get('exclude') || '').split(','));
+            calls.push({ owner, tag });
+            const matched = rows.filter(row => (!owner || row.owner.handle === owner) &&
+              (!tag || row.keywords.includes(tag)) && !exclude.has(row.videoId));
+            return route.fulfill({ json: { items: matched.slice(0, 2), total: matched.length, groups: GROUPS } });
+          });
+          const panel = page.locator('#community-moments-panel');
+          const stage = panel.locator('.moments-stage');
+          const card = panel.locator('.moments-card');
+          const returnButton = panel.getByRole('button', { name: '전체로 돌아가기' });
+          const waitFor = id => page.waitForFunction(value => {
+            const stage = document.querySelector('#community-moments-panel .moments-stage');
+            return !stage.hidden && stage.dataset.ltMomentsId === value;
+          }, id, { timeout: 15000 });
+          const setOwner = handle => page.evaluate(async value => (await import('/v41/community-moments.mjs')).setMomentOwnerScope(value), handle);
+          const openScope = () => page.locator('.moments-scope-trigger').evaluate(el => el.click());
+          const capture = label => shots && page.screenshot({ path: join(shots, `${width}x${height}-${theme}-${label}.png`), animations: 'disabled' });
+          const baseline = await card.boundingBox();
+
+          assert.equal(await setOwner('GARDENER-4821'), true);
+          await waitFor(first.videoId);
+          await openScope();
+          await Promise.all([
+            page.waitForResponse(response => {
+              const query = new URL(response.url()).searchParams;
+              return query.get('owner') === 'gardener-4821' && query.get('tag') === '가수:아이유';
+            }),
+            page.locator('.moments-artist-chip[data-artist="아이유"]').evaluate(el => el.click())
+          ]);
+          await waitFor(first.videoId);
+          assert.deepEqual(await card.boundingBox(), baseline, '사람 범위의 영상 위치와 크기는 원래 범위와 같다');
+          await capture('watching');
+          await page.keyboard.press('ArrowDown');
+          await waitFor(second.videoId);
+          await stage.locator('iframe.moments-frame:not(.moments-next)').evaluate(frame => {
+            window.dispatchEvent(new MessageEvent('message', { source: frame.contentWindow, data: { event: 'onStateChange', info: 0 } }));
+          });
+          await returnButton.waitFor({ state: 'visible' });
+          assert.equal(await panel.locator('.moments-owner-end p').textContent(), '이 사람의 순간을 모두 봤어요.');
+          assert.equal(await stage.isVisible(), false);
+          assert.equal(await stage.locator('iframe').count(), 0);
+          const box = await returnButton.boundingBox();
+          assert.ok(box.width >= 44 && box.height >= 44 && box.y >= 0 && box.y + box.height <= height);
+          const requestCount = calls.length;
+          await page.keyboard.press('ArrowDown');
+          assert.equal(calls.length, requestCount);
+          await capture('finished');
+
+          await returnButton.click();
+          await waitFor(other.videoId);
+          assert.deepEqual(calls.at(-1), { owner: null, tag: '가수:아이유' });
+          await openScope();
+          await page.locator('.moments-still-toggle').evaluate(el => el.click());
+          await waitFor(other.videoId);
+          assert.equal(await setOwner(first.owner.handle), true);
+          await waitFor(first.videoId);
+          await page.keyboard.press('ArrowDown');
+          await waitFor(second.videoId);
+          await page.keyboard.press('ArrowDown');
+          await waitFor(still.videoId);
+          assert.equal(await stage.getAttribute('data-lt-moment-kind'), 'still');
+
+          assert.equal(await setOwner('missing_fan'), true);
+          await returnButton.waitFor({ state: 'visible' });
+          assert.equal(await panel.locator('.moments-owner-end p').textContent(), '이 사람의 볼 수 있는 순간이 없어요.');
+          assert.equal(await page.evaluate(async () => (await import('/v41/community-moments.mjs')).clearMomentOwnerScope()), true);
+          await waitFor(other.videoId);
+        } finally { await ctx.close(); await new Promise(resolve => server.close(resolve)); }
+      }
+    }
+  } finally { await browser.close(); }
+});
+
 test('#1845 순간 보는 범위 기억(내 순간·특정 트리·주소 우선·로그아웃·404·× 후 전체)', { skip: REQUIRE ? false : skip, timeout: 600000 }, async () => {
  if (skip) assert.fail(skip);
  const browser = await chromium.launch({ headless: true });
@@ -1263,6 +1356,14 @@ test('#1845 순간 보는 범위 기억(내 순간·특정 트리·주소 우선
    await h.page.waitForFunction(() => document.querySelector('.moments-scope-summary')?.textContent?.includes('1/1'), null, { timeout: 10000 });
    assert.equal(h.calls.lastShare, items[0].shareId, 'remembered tree id in public call');
    assert.match(await h.page.locator('.moments-scope-trigger').textContent(), /팬 트리 1/, 'remembered tree label');
+   const stage=h.page.locator('#community-moments-panel .moments-stage');
+   assert.equal(await h.page.evaluate(async ()=>(await import('/v41/community-moments.mjs')).setMomentOwnerScope('gardener-4821')),true);
+   await stage.waitFor({state:'visible',timeout:10000});
+   assert.equal(h.calls.lastShare,'','사람 범위는 여러 공개 트리에서 불러온다');
+   assert.equal(await h.page.evaluate(async ()=>(await import('/v41/community-moments.mjs')).clearMomentOwnerScope()),true);
+   await stage.waitFor({state:'visible',timeout:10000});
+   assert.equal(h.calls.lastShare,items[0].shareId,'사람 범위를 해제하면 기억한 트리로 돌아간다');
+   assert.deepEqual(await h.page.evaluate(()=>JSON.parse(localStorage.getItem('lt41.momentScope'))),{scope:'tree',shareId:items[0].shareId});
   } finally { await h.ctx.close(); await new Promise(resolve => h.server.close(resolve)); }
 
   h = await bootScope(browser, { width: 1440, height: 900, theme: 'night', member: false, scopeMemory: { scope: 'tree', shareId: items[0].shareId }, initialHash: '#explore/moments?scope=all' });
