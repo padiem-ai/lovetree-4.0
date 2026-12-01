@@ -951,6 +951,8 @@ const sizeStats = new Map();
 let sizeContext = '';
 let sizeEpoch = 0;
 let layoutVersion = 0;
+let sizeRevision = 0;
+let boxesCache = null;
 let ensuredFor = null;
 let extremeCache = null;
 function resetSizeCaches() {
@@ -971,7 +973,7 @@ function sizeInfo(m, featured) {
   const id = String(m.id);
   let info = sizeInfoById.get(id);
   if (!info) {
-    const tags = (window.LTTagLine?.cardTags?.(m.keywords) || []).length > 0;
+    const tags = !!m.keywords?.length && (window.LTTagLine?.cardTags?.(m.keywords) || []).length > 0;
     const kind = m.url ? window.LTMedia?.describe?.(m.url)?.kind || 'u' : m.type;
     const variable =
       tags || (m.type === 'note' && !m.url) || (!!m.url && kind !== 'youtube' && kind !== 'video' && kind !== 'photo');
@@ -993,6 +995,7 @@ function sizeInfo(m, featured) {
   return info;
 }
 function noteExactSize(m, size, featured) {
+  sizeRevision++;
   const id = String(m.id);
   const info = sizeInfo(m, featured);
   const had = sizeById.get(id);
@@ -1032,7 +1035,10 @@ function measureCardSizes(list, featured) {
     measured++;
     const info = sizeInfo(m, featured);
     if (info.variable) noteExactSize(m, { w: s.w, h: s.h }, featured);
-    else sizeByKey.set(info.key, { w: s.w, h: s.h });
+    else {
+      sizeByKey.set(info.key, { w: s.w, h: s.h });
+      sizeRevision++;
+    }
   }
   if (!measured) probeBlock = stamp;
 }
@@ -1084,6 +1090,7 @@ function columnBottomMoments() {
 }
 function ensureCardSizes(featured) {
   syncSizeContext(featured);
+  scheduleExactSizes();
   if (
     ensuredFor &&
     ensuredFor.arr === moments &&
@@ -1092,25 +1099,61 @@ function ensureCardSizes(featured) {
     ensuredFor.layout === layoutVersion
   )
     return;
+  // 모양별 크기는 처음 필요할 때(modelCardSize) 한 장씩 잰다. 여기서는 값을 정하는 카드만 정확히 잰다.
   const first = moments.find(m => m.first) || moments[0];
   const focus = moments.find(m => m.id === LTDEMO.get?.()) || moments.find(m => m.id === selected);
-  const byKey = new Map();
-  for (const m of moments) {
-    const info = sizeInfo(m, featured);
-    if (!info.variable && !sizeById.has(String(m.id)) && !sizeByKey.has(info.key) && !byKey.has(info.key)) byKey.set(info.key, m);
-  }
   const need = new Map();
   for (const m of [...columnBottomMoments(), first, focus]) if (m && !hasExactSize(m, featured)) need.set(String(m.id), m);
-  measureCardSizes([...byKey.values(), ...need.values()], featured);
-  // 어림한 높이로 가장 아래에 끝나는 카드도 정확히 잰다.
-  let low = null;
-  for (const m of moments) {
-    const h = modelCardSize(m, featured).h;
-    if (!low || m.y + h > low.bottom) low = { m, bottom: m.y + h };
-  }
-  if (low && !hasExactSize(low.m, featured)) measureCardSizes([low.m], featured);
-  const done = [...byKey.values(), ...need.values(), ...(low ? [low.m] : [])].every(m => hasExactSize(m, featured));
-  if (done) ensuredFor = { arr: moments, len: moments.length, epoch: sizeEpoch, layout: layoutVersion };
+  measureCardSizes([...need.values()], featured);
+  if ([...need.values()].every(m => hasExactSize(m, featured)))
+    ensuredFor = { arr: moments, len: moments.length, epoch: sizeEpoch, layout: layoutVersion };
+}
+// 글자 길이로 높이가 달라지는 카드도 한가한 때 두 장씩 재어 기억한다. 첫 그림은 기다리지 않고,
+// 다 재고 나면 그리지 않은 카드도 실제 크기와 같다. 끌기·이동·시네마 중이거나 틀이 숨어 있으면 쉰다.
+let sizeIdleHandle = 0;
+let sizeIdleDone = '';
+let sizeQueue = null;
+let sizeQueueFor = '';
+function pendingExactMoments() {
+  const featured = featuredForWidth();
+  return moments.filter(m => sizeInfo(m, featured).variable && !sizeById.has(String(m.id)));
+}
+function boardSizesPending() {
+  return isWindowed() ? pendingExactMoments().length : 0;
+}
+function scheduleExactSizes() {
+  if (sizeIdleHandle || boardBootHold || !isWindowed()) return;
+  const stamp = `${sizeEpoch}|${moments.length}`;
+  if (sizeIdleDone === stamp) return;
+  const later = fn => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 1000 }) : setTimeout(() => fn({ timeRemaining: () => 8 }), 60));
+  sizeIdleHandle = later(deadline => {
+    sizeIdleHandle = 0;
+    if (!isWindowed()) return;
+    if (drag || pan || cinema || document.hidden || !(innerWidth > 0 && innerHeight > 0)) return;
+    const featured = featuredForWidth();
+    syncSizeContext(featured);
+    const queueStamp = `${sizeEpoch}|${moments.length}`;
+    if (!sizeQueue || sizeQueueFor !== queueStamp) {
+      sizeQueue = pendingExactMoments();
+      sizeQueueFor = queueStamp;
+    }
+    let failed = false;
+    while (sizeQueue.length) {
+      const batch = sizeQueue.splice(0, 2).filter(m => !sizeById.has(String(m.id)));
+      if (batch.length) {
+        const before = sizeById.size;
+        measureCardSizes(batch, featured);
+        if (sizeById.size === before) {
+          sizeQueue.unshift(...batch);
+          failed = true;
+          break;
+        }
+      }
+      if (deadline.didTimeout || deadline.timeRemaining() <= 5) break;
+    }
+    if (!sizeQueue.length) sizeIdleDone = queueStamp;
+    else if (!failed) scheduleExactSizes();
+  });
 }
 function windowedCardBox(m) {
   const featured = featuredForWidth();
@@ -1127,7 +1170,11 @@ function boardCards() {
   if (isWindowed()) {
     const featured = featuredForWidth();
     ensureCardSizes(featured);
-    return moments.map(m => ({ id: m.id, ...cardBoxOf(m, featured) }));
+    const stamp = `${sizeEpoch}|${sizeRevision}|${layoutVersion}|${moments.length}|${innerWidth}|${featured}`;
+    if (boxesCache && boxesCache.arr === moments && boxesCache.stamp === stamp) return boxesCache.list;
+    const list = moments.map(m => ({ id: m.id, ...cardBoxOf(m, featured) }));
+    boxesCache = { arr: moments, stamp, list };
+    return list;
   }
   const els = cardElsById();
   return moments.map(m => {

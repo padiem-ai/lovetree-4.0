@@ -772,6 +772,30 @@ test('#1890 큰 판(300순간·종류 섞음): 창 밖 순간의 계산 자리·
       }
       assert.equal(problems.length, 0, `${width}: 화면 문제 없음 (${problems.join(' | ') || '없음'})`);
       await context.close();
+      // 한가한 때 글자 길이형 카드까지 다 재어 두면, 그리지 않은 카드의 높이도 그렸을 때와 1px 안이다.
+      const settled = await openHost(browser, `${base}/__host-1890x.html`, { width, height });
+      await settled.frame.waitForFunction(() => boardSizesPending() === 0, null, { timeout: 120000 });
+      const all = await settled.frame.evaluate(() => {
+        const before = new Map(boardCards().map((c) => [c.id, c]));
+        const ids = window.__LT58.moments.map((m) => m.id);
+        const seen = new Map();
+        const grab = () => { for (const el of document.querySelectorAll('#cardLayer .card')) if (!seen.has(el.dataset.id)) seen.set(el.dataset.id, { left: el.offsetLeft, top: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }); };
+        grab();
+        for (let i = 0; i < ids.length; i += 4) { focusBoardMoment(ids[i], false); grab(); }
+        const max = { x: 0, y: 0, w: 0, h: 0 };
+        let bad = 0;
+        for (const [id, a] of seen) {
+          const b = before.get(id);
+          const d = { x: Math.abs(a.left - b.x), y: Math.abs(a.top - b.y), w: Math.abs(a.w - b.w), h: Math.abs(a.h - b.h) };
+          for (const k of Object.keys(max)) max[k] = Math.max(max[k], d[k]);
+          if (d.x > 1 || d.y > 1 || d.w > 1 || d.h > 1) bad++;
+        }
+        return { seen: seen.size, bad, max };
+      });
+      assert.equal(all.seen, 300, `${width}: 다 잰 뒤 판을 돌며 300장을 모두 그려 봤다(${all.seen}장)`);
+      assert.equal(all.bad, 0, `${width}: 다 잰 뒤에도 자리·크기가 실제와 1px 넘게 다른 순간 ${all.bad}개 (최대 차이 ${JSON.stringify(all.max)})`);
+      assert.equal(settled.problems.length, 0, `${width}: 화면 문제 없음 (${settled.problems.join(' | ') || '없음'})`);
+      await settled.context.close();
     }
   } finally { await browser.close(); server.close(); }
 });
