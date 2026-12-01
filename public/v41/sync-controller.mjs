@@ -296,7 +296,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     rememberLoginSubject(cacheStorage, activeSubject);
     adoptState(result.state, result.quarantined);
     { const adopted = getState(); setAck(result.serverStateSerial === null ? null : serialize(adopted), adopted); }
-    writeCachedWorkspace(cacheStorage, activeSubject, getState());
+    writeCachedWorkspace(cacheStorage, activeSubject, getState(), serialize(getState()).length);
     if (restorePendingDraft(activeSubject, revision)) return current;
     return emit(status({phase:'synced',actions:actions.logout}));
   }
@@ -397,7 +397,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
           fixed.accepted?.();
           revision = fixed.revision; attempt = null; seenRevision = null;
           adoptState(fixed.state, fixed.quarantined);
-          writeCachedWorkspace(cacheStorage, activeSubject, getState());
+          writeCachedWorkspace(cacheStorage, activeSubject, getState(), serialize(getState()).length);
           dirty = fixed.retry === true;
           { const adopted = getState(); setAck(dirty ? null : serialize(adopted), adopted); }
           if (dirty) return push({themeRebased:true});
@@ -523,7 +523,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     revision = result.revision; seenRevision = null;
     adoptState(result.state, result.quarantined);
     { const adopted = getState(); setAck(serialize(adopted), adopted); }
-    writeCachedWorkspace(cacheStorage, activeSubject, getState());
+    writeCachedWorkspace(cacheStorage, activeSubject, getState(), serialize(getState()).length);
     return emit(status({phase:'synced',actions:actions.logout}));
   }
 
@@ -591,7 +591,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       clearPendingDraft();
       adoptState(result.state, result.quarantined);
       { const adopted = getState(); setAck(serialize(adopted), adopted); }
-      writeCachedWorkspace(cacheStorage, activeSubject, getState());
+      writeCachedWorkspace(cacheStorage, activeSubject, getState(), serialize(getState()).length);
       return emit(status({phase:'synced',actions:actions.logout}));
     }
     if (name === 'force') {

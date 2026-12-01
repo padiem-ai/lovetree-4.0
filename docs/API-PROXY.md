@@ -33,6 +33,7 @@
 ## 계약
 
 - 통과 경로: `/api/workspace`, `/auth/login`, `/auth/callback`, `/auth/logout`. 그 밖의 `/api/*`·`/auth/*`는 **404 JSON**(`not_proxied`).
+- `/api/workspace` GET은 질의로 세 모양을 읽습니다(#1871 — 경로가 같아 프록시 허용 경로·160MiB 상한을 그대로 씁니다): 질의 없음 = 전체 문서(기존), `?view=summary` = 트리 요약(트리별 이름·표지·순간 수와 표지·시작 순간 하나씩, 순간 목록 없음), `?tree=<id>` = 트리 하나(순간 전체, 읽을 수 없으면 422 `tree_unreadable`, 없으면 404). `PATCH`는 바뀐 트리만 검증해 보관 문서에 합칩니다.
 - 요청: method·query·body 그대로. 전달 헤더는 `cookie`·`content-type`·`accept`·`accept-language`·`authorization`·`origin` 뿐이고 `x-forwarded-*`·`host`·목적지 지정 헤더는 넘기지 않는다.
 - 응답: status·`location`·`set-cookie`(복수)·`content-type`·`cache-control`·`x-content-type-options`·`www-authenticate`를 그대로. `Domain`을 덧붙이지 않는다.
 - **기한은 헤더 수신이 아니라 응답 본문 완료까지**입니다(15초). 본문을 다 읽어야 응답을 만들기 때문에, 헤더만 오고 본문이 멈춘 업스트림은 기한에 끊고 **진행 중이던 업스트림 읽기를 취소**합니다.
