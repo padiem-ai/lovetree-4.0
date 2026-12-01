@@ -31,9 +31,9 @@ async function withRepo(run) {
   }
 }
 
-function buildHandle(repo, subjectId) {
+function buildHandle(repo, subjectId, workspaceMaxBodyBytes) {
   const service = createWorkspaceService({ repo, productId: PRODUCT });
-  const handle = createApiHandler({ authenticate: async () => ({ productId: PRODUCT, subjectId }), service, productId: PRODUCT });
+  const handle = createApiHandler({ authenticate: async () => ({ productId: PRODUCT, subjectId }), service, productId: PRODUCT, workspaceMaxBodyBytes });
   return {
     handle,
     put: (payload) => handle({ method: 'PUT', path: '/api/workspace', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...payload, expectedSubject: subjectId }) }),
@@ -94,9 +94,10 @@ test('#1815 PG PATCH: 없는 트리를 지우면 404다', { skip }, async () => 
   });
 });
 
-test('#1815 PG PATCH: 본문 4MiB를 넘으면 413이다', { skip }, async () => {
+test('#1815 PG PATCH: 작업공간 본문 한도를 넘으면 413이다', { skip }, async () => {
   await withRepo(async repo => {
-    const { handle } = buildHandle(repo, `usr_p_${suffix()}`);
+    // #1870: 작업공간 경로는 따로 큰 한도(기본 160MiB)를 쓴다. 한도 판정은 낮춘 한도로 확인한다.
+    const { handle } = buildHandle(repo, `usr_p_${suffix()}`, 4 * 1024 * 1024);
     const subjectId = 'usr_p_size';
     // 크기 검사는 JSON 해석보다 먼저 걸린다 — 채운 본문으로 한도를 확인한다.
     const huge = JSON.stringify({ trees: { upsert: [], remove: [] }, expectedRevision: 0, clientKey: `k-${suffix()}`, expectedSubject: subjectId, pad: 'x'.repeat(4 * 1024 * 1024) });

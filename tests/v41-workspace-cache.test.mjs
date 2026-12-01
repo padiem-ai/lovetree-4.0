@@ -133,6 +133,33 @@ test('#400 서버본이 항상 이긴다 — 저장본과 다르면 서버본으
   assert.equal(session.snapshot().phase, 'synced');
 });
 
+test('#1870 기기 보관 한도를 넘는 계정은 저장본을 건너뛰고, 다음 열기·저장은 서버 기록으로 정상이다', async () => {
+  let tree = createTree({...fields, note: '가'.repeat(500)}, CLOCK);
+  while (tree.moments.length < 200) tree = addMoment(tree, {...fields, title: `순간 ${tree.moments.length}`, note: '가'.repeat(500)}, tree.moments.at(-1).id, CLOCK);
+  const trees = [tree, ...[2, 3, 4, 5].map(n => ({...structuredClone(tree), id: `big-tree-${n}`}))];
+  let server = {...EMPTY_STATE, version: 1, trees}, revision = 4;
+  assert.ok(new TextEncoder().encode(JSON.stringify(server)).length > 1024 * 1024, '시험 기록이 기기 보관 한도보다 크다');
+  const storage = fakeStorage();
+  rememberLoginSubject(storage, 'member-A');
+  const get = async () => ({ok: true, revision, state: server, subject: 'member-A', writeSubjectBound: true});
+  const put = async body => { server = body.state; revision += 1; return {ok: true, revision}; };
+  const first = sessionWith({storage, get, put});
+  await first.session.start();
+  assert.equal(readCachedWorkspace(storage, 'member-A'), null, '한도를 넘는 기록은 기기에 보관하지 않는다');
+  first.session.apply('add', {...fields, title: '첫 세션 순간'}, {treeId: tree.id, momentId: tree.moments.at(-1).id});
+  assert.equal((await first.session.act('retry')).phase, 'synced');
+  first.session.dispose();
+  const events = [];
+  const next = sessionWith({storage, get, put, onState: s => events.push(s)});
+  await next.session.start();
+  assert.equal(events.length, 1, '저장본 없이 서버 응답 한 번으로 그린다');
+  assert.equal(next.session.state().trees[0].moments.at(-1).title, '첫 세션 순간', '앞 세션 저장이 빠짐없이 열린다');
+  next.session.apply('add', {...fields, title: '둘째 세션 순간'}, {treeId: tree.id, momentId: next.session.state().trees[0].moments.at(-1).id});
+  assert.equal((await next.session.act('retry')).phase, 'synced');
+  assert.deepEqual(server.trees[0].moments.slice(-2).map(m => m.title), ['첫 세션 순간', '둘째 세션 순간']);
+  next.session.dispose();
+});
+
 test('#400 저장본이 없으면 추가 그리기 없이 기존 흐름 그대로', async () => {
   const storage = fakeStorage();
   const events = [];

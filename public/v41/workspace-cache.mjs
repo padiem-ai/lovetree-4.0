@@ -9,7 +9,9 @@ import { guardWorkspaceState } from './workspace-guard.mjs';
 const KEY_PREFIX = 'lovetree.v41.workspace-cache:';
 const LAST_KEY = 'lovetree.v41.workspace-cache:last';
 const LOGIN_KEY = 'lovetree.v41.login-subject';
-const MAX_BYTES = 1024 * 1024;
+// 이 기기(localStorage)에 보관하는 기록의 한도. 넘으면 보관하지 않고 서버 응답을 기다린다.
+export const WORKSPACE_CACHE_MAX_BYTES = 1024 * 1024;
+const MAX_BYTES = WORKSPACE_CACHE_MAX_BYTES;
 const subjectValid = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value);
 
 export function readCachedWorkspace(storage, subject = null) {

@@ -7,7 +7,15 @@ import { OPS_INGEST_PATH } from './proxy-proof.js';
 import { retryAfterHeaders, trustedClientIp } from './rate-limit.js';
 
 export const DEFAULT_MAX_BODY_BYTES = 4 * 1024 * 1024;
+// #1870: 작업공간 문서만 따로 큰 한도를 쓴다. 허용 범위 최대 계정(트리 50 × 순간 300,
+// 순간마다 연결 20, 긴 메모·꼬리표·보드 자리)의 측정값 79,951,321바이트에 2배 이상 여유를 둔 값이다.
+// 측정은 tools/lovetree-1815-measure.mjs --worst-case 로 다시 낼 수 있다.
+// 사진·영상, 그 밖의 API 경로는 지금처럼 DEFAULT_MAX_BODY_BYTES(또는 자기 한도)를 쓴다.
+export const WORKSPACE_MAX_BODY_BYTES = 160 * 1024 * 1024;
 export const DEFAULT_BODY_READ_TIMEOUT_MS = 30_000;
+
+const PAYLOAD_TOO_LARGE_MESSAGE = '보내는 기록이 너무 커요. 서버에 저장하지 못했어요. 이 화면을 닫지 말고 현재 기록을 백업해 주세요.';
+const workspacePath = path => path === '/api/workspace';
 
 function errorBody(error) {
   const { code, message, details } = error;
@@ -106,11 +114,12 @@ export function createAfterResponseQueue({
   };
 }
 
-export function createApiHandler({ authenticate, service, productId, admin = null, adminStats = null, account = null, handleService = null, accountDeleteAuthenticate = null, accountDeleteWorkflow = null, allowedOrigins = [], maxBodyBytes = DEFAULT_MAX_BODY_BYTES, proxyProofTrusted = () => false }) {
+export function createApiHandler({ authenticate, service, productId, admin = null, adminStats = null, account = null, handleService = null, accountDeleteAuthenticate = null, accountDeleteWorkflow = null, allowedOrigins = [], maxBodyBytes = DEFAULT_MAX_BODY_BYTES, workspaceMaxBodyBytes = WORKSPACE_MAX_BODY_BYTES, proxyProofTrusted = () => false }) {
   async function handle(request) {
     const { method = 'GET', path = '', body = '' } = request ?? {};
     const text = typeof body === 'string' ? body : String(body);
-    if (Buffer.byteLength(text, 'utf8') > maxBodyBytes) throw new ApiError(413, 'payload_too_large', '보내는 기록이 너무 커요. 일부만 나눠서 저장해 주세요.');
+    const limit = workspacePath(path) ? workspaceMaxBodyBytes : maxBodyBytes;
+    if (Buffer.byteLength(text, 'utf8') > limit) throw new ApiError(413, 'payload_too_large', PAYLOAD_TOO_LARGE_MESSAGE);
 
     let verified;
     const deleteEndpoint = path === '/api/account/delete' && method === 'POST';
@@ -245,6 +254,7 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
 
 export function createNodeHandler(requestHandler, {
   maxBodyBytes = DEFAULT_MAX_BODY_BYTES,
+  workspaceMaxBodyBytes = WORKSPACE_MAX_BODY_BYTES,
   bodyReadTimeoutMs = DEFAULT_BODY_READ_TIMEOUT_MS,
   afterResponse = null,
   afterResponseConcurrency = DEFAULT_AFTER_RESPONSE_CONCURRENCY,
@@ -259,9 +269,10 @@ export function createNodeHandler(requestHandler, {
     log: afterResponseLog
   });
   async function nodeHandler(req, res) {
-    const media = /^\/api\/media(?:\/|$)/.test(String(req.url).split('?')[0]);
-    const ingest = String(req.url).split('?')[0] === OPS_INGEST_PATH;
-    const limit = media ? MAX_MEDIA_BYTES : ingest ? 8192 : maxBodyBytes;
+    const requestPath = String(req.url).split('?')[0];
+    const media = /^\/api\/media(?:\/|$)/.test(requestPath);
+    const ingest = requestPath === OPS_INGEST_PATH;
+    const limit = media ? MAX_MEDIA_BYTES : ingest ? 8192 : workspacePath(requestPath) ? workspaceMaxBodyBytes : maxBodyBytes;
     const chunks = [];
     let size = 0;
     let aborted = false;
@@ -302,7 +313,7 @@ export function createNodeHandler(requestHandler, {
     }
     if (size > limit) {
       res.writeHead(413, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-      res.end(JSON.stringify({ error: { code: 'payload_too_large', message: '보내는 내용이 너무 커요. 일부를 나눠서 보내 주세요.' } }));
+      res.end(JSON.stringify({ error: { code: 'payload_too_large', message: PAYLOAD_TOO_LARGE_MESSAGE } }));
       return;
     }
     const bytes = Buffer.concat(chunks);

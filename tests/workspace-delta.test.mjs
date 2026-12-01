@@ -15,9 +15,9 @@ const PRODUCT = 'lovetree-test';
 const CLOCK = '2026-10-27T00:00:00.000Z';
 const base = { subject: '윤슬', note: '오래 기억하고 싶은 마음', emotion: '설렘', date: '2026-10-27', url: '' };
 
-function buildHandle({ repo = createMemoryWorkspaceRepo(), subjectId = 'usr_a' } = {}) {
+function buildHandle({ repo = createMemoryWorkspaceRepo(), subjectId = 'usr_a', maxBodyBytes, workspaceMaxBodyBytes } = {}) {
   const service = createWorkspaceService({ repo, productId: PRODUCT });
-  const handle = createApiHandler({ authenticate: async () => ({ productId: PRODUCT, subjectId }), service, productId: PRODUCT });
+  const handle = createApiHandler({ authenticate: async () => ({ productId: PRODUCT, subjectId }), service, productId: PRODUCT, maxBodyBytes, workspaceMaxBodyBytes });
   const entry = { handle, repo, subjectId };
   entry.put = (payload, extra = {}) => handle({
     method: 'PUT', path: '/api/workspace', headers: { 'content-type': 'application/json' },
@@ -96,8 +96,10 @@ test('#1815 PATCH: 없는 트리를 지우면 404다', async () => {
   assert.equal(res.body.error.code, 'tree_not_found');
 });
 
-test('#1815 PATCH: 본문 4MiB를 넘으면 거절된다(413)', async () => {
-  const { handle } = buildHandle();
+test('#1815 PATCH: 작업공간 본문 한도를 넘으면 거절된다(413)', async () => {
+  // #1870: 작업공간 경로는 따로 큰 한도(기본 160MiB)를 쓴다. 한도 판정 자체는 낮춘 한도로
+  // 같은 방식(본문 크기 > 한도)으로 확인한다 — 실제 기본값 통과·초과는 storage-api 시험이 잰다.
+  const { handle } = buildHandle({ workspaceMaxBodyBytes: 4 * 1024 * 1024 });
   // 크기 검사는 JSON 해석보다 먼저 걸린다 — 채운 본문으로 한도를 확인한다.
   const huge = JSON.stringify({ trees: { upsert: [], remove: [] }, expectedRevision: 0, clientKey: 'k-huge', expectedSubject: 'usr_a', pad: 'x'.repeat(4 * 1024 * 1024) });
   assert.ok(Buffer.byteLength(huge) > 4 * 1024 * 1024);
