@@ -402,22 +402,20 @@ test('#1743 방문 안내 줄의 댓글·반응 단추는 44px 누름 영역을 
   }
 });
 
-// #1488 2번: 휴대폰 ＋ 단추(#mobile-add)는 다섯 화면(서재·트리·보드·책·지도)에 모두 보이고, 화면 안 단추·안내 카드·글자와 12px 이상 떨어진다
-// (책 '▶ 이어 보기'·첫 안내 '알겠어요'를 덮던 것 — #1452 점검 shell-my-book-390).
-test('#1488 휴대폰 ＋ 단추: 다섯 화면에 보이고 화면 안 단추·안내와 12px 이상 떨어진다(390·360)', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 300000 }, async () => {
+// 보드·서재·책은 화면 끝까지 스크롤하고, 내용 끝에서만 ＋ 단추를 비킨다.
+test('#1488 휴대폰 ＋ 단추: 다섯 화면에 보이고 목록 끝을 가리지 않는다(390·360)', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 300000 }, async () => {
   const { openShellState, BOX_FN, FRAME_ITEMS_FN, gapBetween, INNER_SCREENS } = await import('./helpers/shell-states.mjs');
   const server = await serve();
-  const origin = `http://127.0.0.1:${server.address().port}`;
+  const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
-  const rows = [];
   try {
     for (const [width, height] of [[390, 844], [360, 740]]) for (const theme of ['night', 'garden']) for (const screen of INNER_SCREENS) {
       const { ctx, page } = await openShellState(browser, origin, { kind: 'member', screen, width, height, theme });
+      const label = screen + ' ' + width + '×' + height + ' ' + theme;
       try {
         if (screen === 'book') {
-          // 360 높이에서 책 이동 줄·이어 보기·＋ 배치가 끝난 뒤 치수를 잰다.
           await page.waitForFunction(() => {
-            const view = document.getElementById('view'), doc = view?.contentDocument;
+            const doc = document.getElementById('view')?.contentDocument;
             const nav = doc?.querySelector('.nav-pill'), play = doc?.getElementById('playAllBtn');
             const add = document.getElementById('mobile-add');
             return !!nav?.getClientRects().length && !!play?.getClientRects().length &&
@@ -425,21 +423,31 @@ test('#1488 휴대폰 ＋ 단추: 다섯 화면에 보이고 화면 안 단추·
               doc.fonts.status === 'loaded';
           }, null, { timeout: 10000 });
         }
-        const fab = await page.evaluate(BOX_FN, '#mobile-add');
-        assert.ok(fab, `${screen} ${width}×${height} ${theme}: ＋ 단추가 보인다`);
-        assert.ok(fab.w >= 44 && fab.h >= 44 && fab.b <= height, '＋ 단추 누름 44px 이상·화면 안');
-        // 화면에 고정된 단추 줄·안내 카드·상태 줄(굴러가는 내용 밖)과 12px 이상. 굴러가는 카드·목록 위에 뜨는 것은 떠 있는 단추의 원래 동작이다.
-        const items = await page.evaluate(FRAME_ITEMS_FN);
-        const fixedItems = items.filter((e) => !e.scroll);
-        const near = fixedItems.map((e) => ({ t: e.t || e.tag, gap: gapBetween(e, fab) })).sort((a, b) => a.gap - b.gap);
-        rows.push({ screen, width, height, theme, fab, near: near.slice(0, 3) });
-        // 화면마다 아래에 붙은 조작부가 실제로 검사 대상에 들어 있어야 한다(헛통과 방지).
-        const must = { book: ['이어 보기'], tree: ['순간 4/4'], map: ['전체 맞춤'] }[screen] || [];
-        for (const name of must) assert.ok(fixedItems.some((e) => e.t.includes(name)), `${screen} ${width}×${height}: 아래 조작부 '${name}'를 고정 요소로 찾았다`);
-        const close = near.filter((e) => e.gap < 12);
-        assert.deepEqual(close, [], `${screen} ${width}×${height} ${theme}: ＋ 단추와 12px 안에 있는 고정 요소 ${JSON.stringify(close)}`);
+
+        if (screen === 'tree' || screen === 'map') {
+          const fab = await page.evaluate(BOX_FN, '#mobile-add');
+          assert.ok(fab && fab.w >= 44 && fab.h >= 44 && fab.b <= height, label + ' ＋ 누름 44px 이상·화면 안');
+          const items = (await page.evaluate(FRAME_ITEMS_FN, true)).filter(e => !e.scroll);
+          const name = screen === 'tree' ? '순간 4/4' : '전체 맞춤';
+          assert.ok(items.some(e => e.t.includes(name)), label + ' 아래 조작부가 검사 대상에 들어 있다');
+          const close = items.map(e => ({ t: e.t || e.tag, gap: gapBetween(e, fab) })).filter(e => e.gap < 12);
+          assert.deepEqual(close, [], label + ' ＋와 고정 요소 사이 12px 이상 ' + JSON.stringify(close));
+          continue;
+        }
+
+        // ＋ 자리는 스크롤 뷰포트를 줄이지 않는다.
+        const first = await page.evaluate(kind => {
+          const frame = document.getElementById('view');
+          const child = frame.contentWindow;
+          const y = frame.getBoundingClientRect().top + parseFloat(getComputedStyle(frame).paddingTop);
+          const board = kind === 'board' ? child.document.querySelector('#viewport.board-scroll') : null;
+          const fab = document.getElementById('mobile-add').getBoundingClientRect();
+          return { bottom: y + (board?.getBoundingClientRect().bottom ?? child.innerHeight), fab: {w:fab.width, h:fab.height, b:fab.bottom} };
+        }, screen);
+        assert.ok(first.fab.w >= 44 && first.fab.h >= 44 && first.fab.b <= height, label + ' ＋ 누름 44px 이상·화면 안');
+        assert.ok(Math.abs(first.bottom - height) <= 1, label + ' 스크롤 영역이 화면 끝까지 닿는다');
+
         if (screen === 'book') {
-          // 스크롤과 단추 크기 전환 중에도 이동 줄 전체가 원래 크기의 ＋ 단추 오른쪽 자리와 겹치지 않아야 한다.
           const lane = await page.evaluate(() => {
             const view = document.querySelector('#view');
             const add = document.querySelector('#mobile-add');
@@ -452,35 +460,67 @@ test('#1488 휴대폰 ＋ 단추: 다섯 화면에 보이고 화면 안 단추·
             });
             return { gap: fullAddLeft - navRight, overflow: nav.scrollWidth - nav.clientWidth, buttons };
           });
-          rows.push({ screen: 'book-lane', width, height, theme, ...lane });
-          assert.ok(lane.gap >= 12, `book ${width}×${height} ${theme}: 이동 줄과 원래 크기의 ＋ 단추 가로 간격 12px 이상 ${JSON.stringify(lane)}`);
+          assert.ok(lane.gap >= 12, label + ' 이동 줄과 ＋ 가로 간격 12px 이상 ' + JSON.stringify(lane));
           assert.ok(lane.overflow <= 1, '이동 줄 가로 넘침 없음');
           assert.ok(lane.buttons.every(b => b.w >= 44 && b.h >= 44), '이동 줄 단추 누름 44px 이상');
-          // 낮은 화면(360×740)은 책 문서가 굴러간다 — 맨 아래까지 굴린 자리에서도 아래 단추 줄·첫 안내('알겠어요')와 12px 이상.
-          await page.evaluate(() => { const d = document.querySelector('#view')?.contentDocument; const s = d?.scrollingElement; if (s) s.scrollTop = s.scrollHeight; });
-          // 고정 500ms 대신 실제 문서 스크롤 끝과 ＋ 축소 전환 완료를 확인한다.
-          await page.waitForFunction(() => {
-            const doc = document.getElementById('view')?.contentDocument;
-            const scroll = doc?.scrollingElement, add = document.getElementById('mobile-add');
-            if (!scroll || !add?.getClientRects().length) return false;
-            const bottom = Math.max(0, scroll.scrollHeight - scroll.clientHeight);
-            return Math.abs(scroll.scrollTop - bottom) <= 1.5 &&
-              add.getAnimations().every(animation => animation.playState !== 'running');
-          }, null, { timeout: 10000 });
-          const fab2 = await page.evaluate(BOX_FN, '#mobile-add');
-          const items2 = (await page.evaluate(FRAME_ITEMS_FN)).filter((e) => !e.scroll);
-          // 첫 안내 카드는 390×844에서 보인다(360×740은 책 화면 아래로 잘려 보이지 않는다 — 책 화면 배치 문제로 따로 적는다).
-          for (const name of height >= 844 ? ['이어 보기', '알겠어요'] : ['이어 보기']) assert.ok(items2.some((e) => e.t.includes(name)), `book ${width}×${height}: 맨 아래에서 '${name}'를 찾았다`);
-          const close2 = items2.map((e) => ({ t: e.t || e.tag, gap: gapBetween(e, fab2) })).filter((e) => e.gap < 12);
-          rows.push({ screen: 'book-bottom', width, height, theme, fab: fab2, close: close2 });
-          assert.deepEqual(close2, [], `book ${width}×${height} ${theme}: 맨 아래까지 굴려도 ＋ 단추와 12px 안 고정 요소 없음 ${JSON.stringify(close2)}`);
+        }
+
+        await page.evaluate(kind => {
+          const doc = document.getElementById('view').contentDocument;
+          const scroll = kind === 'board' ? doc.querySelector('#viewport.board-scroll') : doc.scrollingElement;
+          scroll.scrollTop = scroll.scrollHeight;
+          if (kind === 'book') {
+            const page = doc.getElementById('mobileContent');
+            page.scrollTop = page.scrollHeight;
+          }
+        }, screen);
+        await page.waitForFunction(kind => {
+          const doc = document.getElementById('view')?.contentDocument;
+          const scroll = kind === 'board' ? doc?.querySelector('#viewport.board-scroll') : doc?.scrollingElement;
+          const add = document.getElementById('mobile-add');
+          if (!scroll || !add?.getClientRects().length) return false;
+          const atEnd = el => Math.abs(el.scrollTop - Math.max(0, el.scrollHeight - el.clientHeight)) <= 1.5;
+          return atEnd(scroll) && (kind !== 'book' || atEnd(doc.getElementById('mobileContent'))) &&
+            getComputedStyle(add).visibility === 'visible' && add.getAnimations().every(animation => animation.playState !== 'running');
+        }, screen, { timeout: 10000 });
+        const fab = await page.evaluate(BOX_FN, '#mobile-add');
+        assert.ok(fab.w >= 44 && fab.h >= 44, label + ' 목록 끝에서도 ＋ 누름 44px 이상');
+        const tail = await page.evaluate(kind => {
+          const view = document.getElementById('view'), doc = view.contentDocument, win = view.contentWindow;
+          const y = view.getBoundingClientRect().top + parseFloat(getComputedStyle(view).paddingTop);
+          const visible = el => el.getClientRects().length && win.getComputedStyle(el).visibility !== 'hidden';
+          const selectors = {
+            board: '.card[data-id]:not(.filteredOut)',
+            shelf: '#shelfRail .book-card, #shelfRecent:not([hidden])',
+            book: '#bookWrap, #bookWrap .book-cover'
+          };
+          const cards = [...doc.querySelectorAll(selectors[kind])].filter(visible)
+            .sort((a,b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom);
+          const last = cards[0];
+          if (!last) return null;
+          const controls = (kind === 'book' ? doc.getElementById('bookWrap') : last).querySelectorAll('button,a');
+          const bounds = [...controls].filter(visible).map(el => el.getBoundingClientRect())
+            .filter(rect => rect.bottom > 0 && rect.top < win.innerHeight);
+          return {
+            lastBottom: y + last.getBoundingClientRect().bottom,
+            controlBottom: bounds.length ? y + Math.max(...bounds.map(rect => rect.bottom)) : null
+          };
+        }, screen);
+        assert.ok(tail && tail.controlBottom !== null, label + ' 실제 마지막 내용과 단추를 찾았다');
+        assert.ok(fab.y - Math.max(tail.lastBottom, tail.controlBottom) >= 16,
+          label + ' 마지막 내용과 단추를 ＋ 위로 16px 이상 올린다 ' + JSON.stringify({ ...tail, fabTop:fab.y }));
+
+        if (screen === 'book') {
+          const items = (await page.evaluate(FRAME_ITEMS_FN, true)).filter(e => !e.scroll);
+          for (const name of ['이어 보기', '알겠어요']) {
+            assert.ok(items.some(e => e.t.includes(name) && e.b - e.y >= 44), label + ' 끝에서 ' + name + ' 누름 44px 이상');
+          }
         }
       } finally { await ctx.close(); }
     }
   } finally {
-    console.log('#1488 ＋ 단추', JSON.stringify(rows));
     await browser.close();
-    await new Promise((ok) => server.close(ok));
+    await new Promise(ok => server.close(ok));
   }
 });
 

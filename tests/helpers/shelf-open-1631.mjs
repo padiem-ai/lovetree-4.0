@@ -216,6 +216,10 @@ test('#1631 서재 미리보기·바로 펼치기 선택과 복원', {
         .map(sel=>measure(d.querySelector(sel)));
       return {
         role:group.getAttribute('role'),reference,filter,choice,
+        narrow:d.defaultView.innerWidth<=780,
+        labelVisible:!!group.querySelector('.shelf-open-label').getClientRects().length,
+        filterRadius:d.defaultView.getComputedStyle(d.querySelector('#shelf-filter-inline button')).borderRadius,
+        choiceRadius:d.defaultView.getComputedStyle(group.querySelector('button')).borderRadius,
         filterOverlap:overlaps(filter.rect,choice.rect),
         toolbarOverlap:overlaps(choice.rect,r(toolbar))||overlaps(filter.rect,r(toolbar)),
         viewport:d.documentElement.clientWidth,
@@ -223,19 +227,34 @@ test('#1631 서재 미리보기·바로 펼치기 선택과 복원', {
       };
     });
     assert.equal(info.role,'radiogroup');
+    assert.equal(info.labelVisible,info.narrow,'휴대폰은 책 열기 설정을 따로 표시한다');
+    if(info.narrow){
+      assert.notEqual(info.filterRadius,info.choiceRadius,'거르기 알약과 책 열기 설정의 외형이 다르다');
+      for(const actual of [info.filter,info.choice]){
+        assert.ok(Math.abs(actual.rect.height-info.reference.rect.height)<=1,'묶음의 보이는 높이 유지');
+        const selected=actual.buttons.find(button=>button.selected);
+        const idle=actual.buttons.find(button=>!button.selected);
+        assert.equal(selected.background,idle.background,'선택은 채움 없이 표시한다');
+        assert.notEqual(selected.border,idle.border,'선택한 쪽은 테두리로 구분한다');
+      }
+    }
     for(const [name,actual] of [['전체/공개만',info.filter],['미리보기/바로 펼치기',info.choice]]){
       assert.ok(Math.abs(actual.rect.height-info.reference.rect.height)<=1,name+' 묶음 높이는 선반/회전과 같다');
-      assert.equal(actual.border,info.reference.border,name+' 묶음 테두리 색');
-      assert.equal(actual.background,info.reference.background,name+' 묶음 바탕');
-      assert.equal(actual.radius,info.reference.radius,name+' 묶음 둥근 모서리');
+      if(!info.narrow){
+        assert.equal(actual.border,info.reference.border,name+' 묶음 테두리 색');
+        assert.equal(actual.background,info.reference.background,name+' 묶음 바탕');
+        assert.equal(actual.radius,info.reference.radius,name+' 묶음 둥근 모서리');
+      }
       for(const button of actual.buttons){
         const basis=info.reference.buttons.find(item=>item.selected===button.selected);
         assert.ok(Math.abs(button.rect.height-basis.rect.height)<=1,name+' 보이는 단추 높이는 선반/회전과 같다');
         assert.equal(button.font,basis.font,name+' 단추 글자 크기');
         assert.equal(button.weight,basis.weight,name+' 단추 글자 굵기');
         assert.equal(button.background,basis.background,name+' 단추 바탕');
-        assert.equal(button.color,basis.color,name+' 단추 글자 색');
-        assert.equal(button.border,basis.border,name+' 단추 고른 쪽 테두리');
+        if(!info.narrow){
+          assert.equal(button.color,basis.color,name+' 단추 글자 색');
+          assert.equal(button.border,basis.border,name+' 단추 고른 쪽 테두리');
+        }
         // 단추가 보이는 높이는 36px로 통일하되, 기존 44px 누름 기준은 그대로 검사한다.
         assert.ok(button.hit.width>=44&&button.hit.height>=44,
           name+' 실제 누름 영역 44px 이상(가로 '+button.hit.width+', 세로 '+button.hit.height+')');
