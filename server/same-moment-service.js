@@ -5,11 +5,11 @@ const MAX_REPRESENTATIVES = 5;
 const MAX_TITLE_LENGTH = 100;
 const minimumMatchScore = 0.5;
 
-function keyFor(row, prefix = '') {
+function keyFor(row, focus = false) {
   return stageKeyForMoment({
-    url: row[prefix + 'url'],
-    startSeconds: row[prefix + 'start_seconds'],
-    endSeconds: row[prefix + 'end_seconds']
+    url: row[focus ? 'focus_url' : 'moment_url'],
+    startSeconds: row[focus ? 'focus_start_seconds' : 'start_seconds'],
+    endSeconds: row[focus ? 'focus_end_seconds' : 'end_seconds']
   });
 }
 
@@ -29,7 +29,7 @@ export async function sameMomentResult(repo, { productId, viewerSubjectId = null
   const rows = await repo.candidates({ productId, viewerSubjectId, shareId, momentId });
   if (!rows.length) throw new ApiError(404, 'moment_not_found', '공개 순간을 찾을 수 없어요.');
 
-  const focus = keyFor(rows[0], 'focus_');
+  const focus = keyFor(rows[0], true);
   const focusOwner = rows[0].focus_subject_id;
   if (!focus || !focusOwner) throw new ApiError(404, 'moment_not_found', '공개 순간을 찾을 수 없어요.');
 
@@ -37,8 +37,8 @@ export async function sameMomentResult(repo, { productId, viewerSubjectId = null
   const aiMembers = new Set();
   let matchingMomentCount = 0;
   for (const row of rows) {
-    if (!row.subject_id || row.subject_id === focusOwner) continue;
-    const key = keyFor(row, 'moment_');
+    if (!row.subject_id || row.subject_id === focusOwner || row.subject_id === viewerSubjectId) continue;
+    const key = keyFor(row);
     if (!key || stageKeyMatchScore(key, focus) < minimumMatchScore) continue;
     matchingMomentCount++;
     if (row.ai_tester === true) {
