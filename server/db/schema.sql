@@ -481,6 +481,18 @@ CREATE TABLE IF NOT EXISTS lovetree_community_blocks (
   CHECK (blocker_subject_id <> blocked_subject_id)
 );
 
+-- #1426 quiet follows. Only the follower can read this relationship; never expose totals.
+CREATE TABLE IF NOT EXISTS lovetree_community_follows (
+  product_id text NOT NULL,
+  follower_subject_id text NOT NULL,
+  followee_subject_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, follower_subject_id, followee_subject_id),
+  CHECK (follower_subject_id <> followee_subject_id)
+);
+CREATE INDEX IF NOT EXISTS lovetree_community_follows_followee_idx
+  ON lovetree_community_follows (product_id, followee_subject_id);
+
 CREATE TABLE IF NOT EXISTS lovetree_community_hidden_shares (
   product_id text NOT NULL,
   share_id text NOT NULL,

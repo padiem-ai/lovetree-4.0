@@ -578,7 +578,7 @@ test('discover uses batched summaries, excludes blocked/hidden/deleted, and leak
 
 // ── #627 3단계 '다른 팬 보기': GET /api/public/tag-moments (화면 없음 — 서버 규칙만) ──────────
 const TAG_URL='https://example.com/video/zena.mp4';
-async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=null,isPrivateTree=null,hiddenShareIds=[],blocks=[],discoverOff=[],admin=null,validateDocument=null,handleRepo=null}={}){
+async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=null,isPrivateTree=null,hiddenShareIds=[],blocks=[],discoverOff=[],admin=null,validateDocument=null,handleRepo=null,followRepo=null}={}){
  // accounts: [{subject, trees:[{title, moments:[{title, date, url, keywords, mediaMetadata?}]}]}]
  const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
  const shareRepo=createMemoryShareRepo();
@@ -614,7 +614,9 @@ async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=
  for(const row of rows)await discoverRepo.set({productId:PRODUCT,subjectId:row.subjectId,treeId:row.treeId,discover:!discoverOff.includes(row.subjectId)});
  const communityRepo=createMemoryCommunityRepo({
   isPrivateTree:isPrivateTree||(privateTreeId?(p,s,t)=>t===privateTreeId:null),
-  isDiscoverOn:(p,s,t)=>discoverRepo.isOn(p,s,t)
+  isDiscoverOn:(p,s,t)=>discoverRepo.isOn(p,s,t),
+  isFollowed:followRepo?(p,viewer,owner)=>followRepo.isFollowing({productId:p,followerSubjectId:viewer,followeeSubjectId:owner}):null,
+  onBlock:followRepo?(p,a,b)=>followRepo.dropPair?.({productId:p,first:a,second:b}):null
  });
  communityRepo.seedShares(rows);
  let r=0;
@@ -624,10 +626,116 @@ async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=
  }
  for(const [a,b] of blocks)await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:a,blockedSubjectId:b});
  const adminStub=admin||{roleFor:async value=>aiSubjects.includes(value.subjectId)?'ai_customer':(testerSubjects.includes(value.subjectId)?'tester':null)};
- const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:adminStub,makeId:()=>String(++n).padStart(24,'c'),validateDocument:validateDocument||undefined,handleRepo});
+ const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:adminStub,makeId:()=>String(++n).padStart(24,'c'),validateDocument:validateDocument||undefined,handleRepo,followRepo});
  const authenticate=async request=>{const subjectId=request.headers?.account;if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
  return {communityRepo,shareRepo,discoverRepo,workspaceRepo,handle:createCommunityHandler({authenticate,service,productId:PRODUCT}),shareRows:rows.map(r=>({subjectId:r.subjectId,treeId:r.treeId,shareId:r.shareId}))};
 }
+
+// #1426: a private, product-scoped in-memory follow store for the API boundary tests.
+function makeQuietFollowStore(){
+ const rows=new Map(),key=(p,a,b)=>[p,a,b].join('\0');
+ const createdAt='2026-12-02T00:00:00.000Z';
+ return {
+  rows,
+  seed:(p,a,b)=>rows.set(key(p,a,b),{productId:p,followerSubjectId:a,followeeSubjectId:b,createdAt}),
+  async follow({productId,followerSubjectId,followeeSubjectId}){
+   const value=key(productId,followerSubjectId,followeeSubjectId);
+   if(rows.has(value))return {createdAt:rows.get(value).createdAt};
+   if([...rows.values()].filter(row=>row.productId===productId&&row.followerSubjectId===followerSubjectId).length>=500)return {limitReached:true};
+   rows.set(value,{productId,followerSubjectId,followeeSubjectId,createdAt});
+   return {createdAt};
+  },
+  async unfollow({productId,followerSubjectId,followeeSubjectId}){rows.delete(key(productId,followerSubjectId,followeeSubjectId));},
+  async isFollowing({productId,followerSubjectId,followeeSubjectId}){return rows.has(key(productId,followerSubjectId,followeeSubjectId));},
+  async list({productId,followerSubjectId}){
+   return [...rows.values()].filter(row=>row.productId===productId&&row.followerSubjectId===followerSubjectId)
+    .map(row=>({handle:row.followeeSubjectId,createdAt:row.createdAt}));
+  },
+  async dropPair({productId,first,second}){
+   rows.delete(key(productId,first,second));rows.delete(key(productId,second,first));
+  }
+ };
+}
+
+test('#1426 quiet follows: private handle API, eligibility, filters and block cleanup',async()=>{
+ const subjects=['reader-internal','first-internal','second-internal','other-internal','private-internal','off-internal','hidden-internal','tester-internal'];
+ const handles=Object.fromEntries(subjects.map((value,i)=>[value,'fan_'+String(i+100)]));
+ const handleToSubject=Object.fromEntries(Object.entries(handles).map(([subject,handle])=>[handle,subject]));
+ const handleRepo={
+  subjectForHandle:async({handle})=>handleToSubject[handle]||null,
+  handlesFor:async({subjectIds})=>new Map(subjectIds.map(id=>[id,{handle:handles[id]}]).filter(([,v])=>v.handle))
+ };
+ const follows=makeQuietFollowStore();
+ // Store only public handles in the listing, never the internal followee key.
+ const plainList=follows.list.bind(follows);
+ follows.list=async input=>(await plainList(input)).map(row=>({handle:handles[row.handle],createdAt:row.createdAt}));
+ const accounts=subjects.map((subject,i)=>({subject,trees:[{title:'tree '+i,moments:[
+  {title:'short '+i,date:'2026-11-05',url:'https://www.youtube.com/shorts/'+String.fromCharCode(97+i).repeat(11),keywords:['가수:함께']},
+  {title:'still '+i,date:'2026-11-04',url:'',keywords:[]},
+  {title:'more '+i,date:'2026-11-03',url:'',keywords:[]}
+ ]}]}));
+ const data=await tagSetup({
+  accounts,handleRepo,followRepo:follows,discoverOff:['off-internal'],testerSubjects:['tester-internal'],
+  isPrivateTree:async(p,s)=>s==='private-internal'
+ });
+ const request=(method,path,account='reader-internal',query='')=>call(data.handle,method,path,{account,query});
+ const followPath=subject=>'/api/community/follows/'+handles[subject];
+ for(const [method,path] of [['GET','/api/community/me/follows'],['PUT',followPath('first-internal')],['GET',followPath('first-internal')],['DELETE',followPath('first-internal')]]){
+  assert.equal((await request(method,path,null)).status,401,'only signed-in users can view and change follows');
+ }
+ const anonTrees=await request('GET','/api/community/shares',null,'scope=follow');
+ assert.deepEqual(anonTrees.body.items,[]);
+ const anonMoments=await request('GET','/api/public/moments',null,'scope=follow');
+ assert.deepEqual(anonMoments.body.items,[]);
+ assert.equal((await request('PUT',followPath('reader-internal'))).body.error.code,'cannot_follow_self');
+ assert.equal((await request('PUT','/api/community/follows/not_found')).status,404);
+ for(const subject of ['private-internal','off-internal','tester-internal']){
+  assert.equal((await request('PUT',followPath(subject))).body.error.code,'follow_target_not_public');
+ }
+ const hiddenShare=data.shareRows.find(row=>row.subjectId==='hidden-internal').shareId;
+ await data.communityRepo.createReport({productId:PRODUCT,reportId:'quiet-report',shareId:hiddenShare,subjectId:'mod',reason:'test',clientKey:'quiet-key'});
+ await data.communityRepo.moderateReport({productId:PRODUCT,reportId:'quiet-report',status:'resolved',visibility:'hidden',actorSubjectId:'mod'});
+ assert.equal((await request('PUT',followPath('hidden-internal'))).body.error.code,'follow_target_not_public');
+ for(const subject of ['first-internal','second-internal']){
+  const one=await request('PUT',followPath(subject));
+  assert.equal(one.status,200);
+  assert.deepEqual(Object.keys(one.body).sort(),['createdAt','following']);
+  assert.equal(one.body.following,true);
+ }
+ assert.equal((await request('PUT',followPath('first-internal'))).body.following,true,'repeat follow is idempotent');
+ const listed=await request('GET','/api/community/me/follows');
+ assert.equal(listed.status,200);
+ assert.deepEqual(listed.body.items.map(row=>row.handle).sort(),[handles['first-internal'],handles['second-internal']].sort());
+ for(const row of listed.body.items)assert.deepEqual(Object.keys(row).sort(),['createdAt','handle']);
+ assert.deepEqual((await request('GET',followPath('first-internal'))).body,{following:true});
+ assert.deepEqual((await request('GET',followPath('other-internal'))).body,{following:false});
+ const scopedTrees=await request('GET','/api/community/shares','reader-internal','scope=follow');
+ assert.deepEqual(scopedTrees.body.items.map(item=>item.owner.handle).sort(),[handles['first-internal'],handles['second-internal']].sort());
+ const scopedMoment=await request('GET','/api/public/moments','reader-internal','scope=follow&tag='+encodeURIComponent('가수:함께'));
+ assert.deepEqual(scopedMoment.body.items.map(item=>item.owner.handle).sort(),[handles['first-internal'],handles['second-internal']].sort());
+ const intersect=await request('GET','/api/public/moments','reader-internal','scope=follow&owner='+handles['first-internal']+'&tag='+encodeURIComponent('가수:함께'));
+ assert.deepEqual(intersect.body.items.map(item=>item.owner.handle),[handles['first-internal']]);
+ assert.deepEqual((await request('GET','/api/public/moments','reader-internal','scope=follow&tag='+encodeURIComponent('가수:다른'))).body.items,[]);
+ for(const response of [listed,scopedTrees,scopedMoment,intersect]){
+  const serialized=JSON.stringify(response.body);
+  assert.equal(serialized.includes('subjectId'),false);
+  for(const subject of subjects)assert.equal(serialized.includes(subject),false,'no internal subject in response');
+ }
+ // Blocking a followed tree must delete the relation in both directions.
+ const firstShare=data.shareRows.find(row=>row.subjectId==='first-internal').shareId;
+ assert.equal((await request('POST','/api/community/shares/'+firstShare+'/block')).status,200);
+ assert.equal((await request('PUT',followPath('first-internal'))).body.error.code,'follow_blocked');
+ assert.deepEqual((await request('GET',followPath('first-internal'))).body,{following:false});
+ assert.deepEqual((await request('GET','/api/community/me/follows')).body.items.map(row=>row.handle),[handles['second-internal']]);
+ assert.deepEqual((await request('GET','/api/community/shares','reader-internal','scope=follow')).body.items.map(item=>item.owner.handle),[handles['second-internal']]);
+ assert.deepEqual((await request('DELETE',followPath('second-internal'))).body,{following:false});
+ assert.deepEqual((await request('DELETE',followPath('second-internal'))).body,{following:false});
+ assert.deepEqual((await request('GET','/api/community/me/follows')).body.items,[]);
+ // The cap does not expose counts. A follow for an already followed account stays idempotent.
+ for(let i=0;i<500;i++)follows.seed(PRODUCT,'reader-internal','limit-'+i);
+ assert.equal((await request('PUT',followPath('other-internal'))).body.error.code,'follow_limit_reached');
+ assert.equal((await request('GET',followPath('other-internal'))).body.following,false);
+});
 
 test('#1843 공개 아이디 목록은 주인별 공개 판정과 실제 개수만 내보낸다',async()=>{
  let privateId='';
