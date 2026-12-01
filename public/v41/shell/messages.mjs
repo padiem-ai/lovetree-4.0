@@ -1,5 +1,6 @@
 import { MSG } from '../frame-messages.mjs';
 import {isCurrentViewMessage} from './view-ready.mjs';
+import {linksOf} from '../domain.mjs';
 // 셸의 공유 패널·둘러보기 연결·lt41-* 메시지 수신 (#231 1-B③-3).
 // 2026-11-08 리팩터링: 동작·문구·주소 형식 변경 0. shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다.
 // #1026 E 2단계(A-06): 둘러보기 창 모듈은 이 연결 지점에서만 받는다(첫 클릭 리스너는 곧바로 단다).
@@ -25,6 +26,36 @@ const viewStateMessages = new Set([
   MSG.openNetwork, MSG.boardDetail, MSG.viewer
 ]);
 export function lastShelfTreeId() { return shelfTreeId; }
+
+function mapConnectionUndo(tree, { action, momentId, targetId, relation }) {
+  const moment = tree.moments.find(item => item.id === momentId);
+  const target = tree.moments.find(item => item.id === targetId);
+  if (!moment || !target) throw new Error('같은 트리에서 두 순간을 골라 주세요.');
+  if (action === 'reparent') {
+    if (moment.parentId === targetId && moment.relation === relation) throw new Error('이미 그 순간 다음에 있어요.');
+    return {
+      action, momentId, targetId: moment.parentId, relation: moment.relation,
+      stillApplied: fresh => fresh.moments.some(item =>
+        item.id === momentId && item.parentId === targetId && item.relation === relation)
+    };
+  }
+  const forward = linksOf(moment).includes(targetId);
+  const reverse = linksOf(target).includes(momentId);
+  const joining = action === 'link';
+  if (joining && (forward || reverse)) throw new Error('이미 관련 순간으로 이어져 있어요.');
+  if (!joining && !forward && !reverse) throw new Error('끊을 관련 연결을 찾지 못했어요.');
+  return {
+    action: joining ? 'unlink' : 'link',
+    momentId: !joining && !forward ? targetId : momentId,
+    targetId: !joining && !forward ? momentId : targetId,
+    reciprocal: forward && reverse,
+    stillApplied: fresh => {
+      const a = fresh.moments.find(item => item.id === momentId);
+      const b = fresh.moments.find(item => item.id === targetId);
+      return a && b && linksOf(a).includes(targetId) === joining && linksOf(b).includes(momentId) === joining;
+    }
+  };
+}
 
 export function createMessages(deps) {
   const {$} = deps;
@@ -72,6 +103,7 @@ export function createMessages(deps) {
 
   let sharePreviewKey = '';
   let sharePreviewToken = '';
+  const lastMapChange = new WeakMap();
 
   // 화면(iframe)이 보내는 lt41-* 메시지는 이 한 곳에서만 받는다. 처리 순서·조건은 shell.mjs 그대로다.
   // 들어오는 화면은 교대 전에도 자기 문서의 초기 선택을 보낼 수 있다.
@@ -81,6 +113,48 @@ export function createMessages(deps) {
     if (!frame) return;
     const data = event.data;
     if (viewStateMessages.has(data?.type) && !isCurrentViewMessage(frame, data.transitionToken)) return;
+    if (data?.type === MSG.mapConnection) {
+      const doc = frame.contentDocument;
+      if (frame !== $('view') || frame.hidden || doc?.documentElement.dataset.v41Screen !== 'network' ||
+          getCurrent() !== 'track56-network.html' || !Number.isSafeInteger(data.requestId) ||
+          !Number.isSafeInteger(data.transitionToken) ||
+          !isCurrentViewMessage(frame, data.transitionToken)) return;
+      const reply = result => event.source.postMessage({
+        type: MSG.mapConnectionResult, requestId: data.requestId, ...result
+      }, location.origin);
+      const member = getMember();
+      const tree = window.LT41?.tree;
+      if (getSource() !== 'server' || window.LT41?.visitReadOnly || !member?.snapshot().writable ||
+          !tree || tree.id !== data.treeId) {
+        reply({ ok: false, error: '이 트리에서 연결을 바꿀 수 없어요.' });
+        return;
+      }
+      const previous = lastMapChange.get(doc);
+      try {
+        const undoing = data.action === 'undo';
+        if (undoing && (previous?.id !== data.undoId || previous?.member !== member ||
+            previous.treeId !== tree.id || !previous.undo.stillApplied(tree))) {
+          if (previous?.id === data.undoId) lastMapChange.delete(doc);
+          reply({ ok: false, undoId: null, error: '연결이 이미 바뀌어서 되돌릴 수 없어요.' });
+          return;
+        }
+        if (!undoing && !['reparent', 'link', 'unlink'].includes(data.action)) return;
+        const operation = undoing ? previous.undo : {
+          action: data.action, momentId: data.momentId, targetId: data.targetId,
+          relation: typeof data.relation === 'string' ? data.relation.trim() : ''
+        };
+        const undo = undoing ? null : mapConnectionUndo(tree, operation);
+        const { action, momentId, targetId, relation, reciprocal } = operation;
+        member.apply(action, { targetId, relation, reciprocal }, { treeId: tree.id, momentId },
+          { moment: true, preserveSelection: true });
+        if (undoing) lastMapChange.delete(doc);
+        else lastMapChange.set(doc, { id: data.requestId, treeId: tree.id, member, undo });
+        reply({ ok: true, undoId: undoing ? null : data.requestId });
+      } catch (error) {
+        reply({ ok: false, error: error.message || '연결을 바꾸지 못했어요.' });
+      }
+      return;
+    }
     // #1093: 서재 도구 줄의 토글이 예전 저장 경로를 그대로 쓴다.
     if (data?.type === MSG.setShelfView) { deps.setShelfView?.(data.value); return; }
     if (data?.type === MSG.setShelfOpenMode) { deps.setShelfOpenMode?.(data.value); return; }

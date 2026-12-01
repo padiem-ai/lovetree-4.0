@@ -209,6 +209,7 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
   placeShelfSearch();
 
   const boardMode = screen === 'board' ? bar.querySelector('.boardModeSwitch') : null;
+  const mapConnect = screen === 'network' ? group.querySelector('#mapConnectToggle') : null;
   const placeBoardReset = () => {
     const reset = document.getElementById('boardResetOrderBtn');
     if (!boardMode || !reset) return;
@@ -249,7 +250,10 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     // the remaining buttons are fitted against the width users actually see.
     more.hidden = false;
     // 보기 전환·검색·새 트리는 먼저 지킨다 — 줄여도 되는 화면 도구부터 접는다.
-    const essential = (el) => el.matches('.view-toggle, .shelf-view-inline, .boardModeSwitch, .view-switch, .search, #shelfNewTree');
+    const keepMapConnect = mapConnect && !mapConnect.hidden;
+    const compactMap = keepMapConnect && bar.clientWidth >= 380 && bar.clientWidth <= 430;
+    const essential = (el) => el.matches('.view-toggle, .shelf-view-inline, .boardModeSwitch, .view-switch, .search, #shelfNewTree') ||
+      (keepMapConnect && el === mapConnect);
     const stash = (list) => {
       for (let i = list.length - 1; i >= 0 && !fits(); i -= 1) {
         const el = list[i];
@@ -258,9 +262,13 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
       }
     };
     stash(items.filter((el) => !isPlay(el) && !essential(el)));
-    if (screen !== 'board' && !fits()) stash(items.filter((el) => !isPlay(el) && essential(el)));
+    // 지도에서는 편집 전환과 보기 방식이 재생보다 줄에 먼저 남는다.
+    if (keepMapConnect) stash(plays);
+    // 좁은 지도 전용 치수에서는 남은 두 도구의 자리를 확보했다.
+    if (screen !== 'board' && !compactMap && !fits()) stash(items.filter((el) => !isPlay(el) && essential(el)));
     for (let i = plays.length - 1; i >= 0 && !fits(); i -= 1) {
       const el = plays[i];
+      if (el.parentElement !== group) continue;
       menu.prepend(el);
       // 이어 보기는 맨 오른쪽으로 돌아와야 한다 — 앞에 넣으면 되돌릴 때 제일 왼쪽으로 간다.
       stashed.push(el);
@@ -273,6 +281,9 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
   more.addEventListener('click', () => { menu.hidden = !menu.hidden; });
   if (boardMode && typeof MutationObserver === 'function') {
     new MutationObserver(reflow).observe(boardMode, {childList: true});
+  }
+  if (mapConnect && typeof MutationObserver === 'function') {
+    new MutationObserver(reflow).observe(mapConnect, {attributes: true, attributeFilter: ['hidden']});
   }
   if (bookPlay && typeof MutationObserver === 'function') {
     new MutationObserver(reflow).observe(document.documentElement, {attributes: true, attributeFilter: ['data-book-shape']});

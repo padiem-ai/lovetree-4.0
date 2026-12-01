@@ -977,16 +977,17 @@ export function relatedMoments(tree, id) {
   ids.delete(id);
   return tree.moments.filter(m => ids.has(m.id));
 }
-export function linkMoments(tree, id, targetId, clock = new Date().toISOString()) {
+// 연결 끊기를 되돌릴 때는 옛 기록의 한쪽 연결도 원래대로 복원한다.
+export function linkMoments(tree, id, targetId, clock = new Date().toISOString(), { reciprocal = true } = {}) {
   if (id === targetId) throw new Error('같은 순간끼리는 이을 수 없어요.');
   const current = tree.moments.find(m => m.id === id), target = tree.moments.find(m => m.id === targetId);
   if (!current || !target) throw new Error('이을 순간을 찾을 수 없어요.');
   if (linksOf(current).includes(targetId)) return tree;
-  if (linksOf(current).length >= MAX_LINKS || linksOf(target).length >= MAX_LINKS) throw new Error(`한 순간에는 ${MAX_LINKS}개의 관련 순간까지 이을 수 있어요.`);
+  if (linksOf(current).length >= MAX_LINKS || (reciprocal && linksOf(target).length >= MAX_LINKS)) throw new Error(`한 순간에는 ${MAX_LINKS}개의 관련 순간까지 이을 수 있어요.`);
   return {
     ...tree,
     updatedAt: clock,
-    moments: tree.moments.map(m => m.id === id ? { ...m, links: [...linksOf(m), targetId] } : m.id === targetId ? { ...m, links: [...linksOf(m), id] } : m)
+    moments: tree.moments.map(m => m.id === id ? { ...m, links: [...linksOf(m), targetId] } : reciprocal && m.id === targetId ? { ...m, links: [...linksOf(m), id] } : m)
   };
 }
 export function unlinkMoments(tree, id, targetId, clock = new Date().toISOString()) {
