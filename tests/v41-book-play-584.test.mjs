@@ -178,6 +178,54 @@ async function step(frame) {
   await frame.waitForTimeout(80);
 }
 
+test('1772 실행: 단추로 넘기면 400ms 안에 새 장 번호(folio)가 바뀐다(1440·390)', { skip }, async (t) => {
+  const browser = await chromium.launch();
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      const { ctx, frame } = await openBook(browser, width, height);
+      try {
+        const before = await frame.evaluate(() => ({ label: document.getElementById('pageLabel').textContent, folio: [...document.querySelectorAll('.folio')].map(el => el.textContent).join('|') }));
+        await frame.evaluate(() => {
+          const label = document.getElementById('pageLabel'), rec = window.__flip1772 = { before: label.textContent, ms: null };
+          const obs = new MutationObserver(() => {
+            if (rec.ms === null && label.textContent !== rec.before) { rec.ms = performance.now() - rec.t0; obs.disconnect(); }
+          });
+          obs.observe(label, { childList: true, characterData: true, subtree: true });
+          rec.t0 = performance.now();
+          document.getElementById('nextBtn').click();
+        });
+        await frame.waitForFunction(() => window.__flip1772.ms !== null, null, { timeout: 1000 });
+        const after = await frame.evaluate(() => ({ ms: window.__flip1772.ms, folio: [...document.querySelectorAll('.folio')].map(el => el.textContent).join('|'), renderMs: window.__TRACK59__.getState().finalizeRenderMs }));
+        t.diagnostic(`${width}px 라벨 변경 ${Math.round(after.ms)}ms, finalize 그리기 ${after.renderMs}ms`);
+        assert.notEqual(after.folio, before.folio, `${width}px: 새 장의 folio가 보인다`);
+        assert.ok(after.ms < 400, `${width}px: 단추 넘김 ${Math.round(after.ms)}ms는 400ms 미만이다`);
+        assert.ok(after.renderMs >= 0 && after.renderMs < 400, `${width}px: finalize 그리기 ${after.renderMs}ms`);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
+test('1772 실행: 넘기는 중 단추를 한 번 더 누르면 다음 넘김이 줄을 서서 이어진다', { skip }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const { ctx, frame } = await openBook(browser, 1440, 900);
+    try {
+      const start = await frame.evaluate(() => window.__TRACK59__.getState().current);
+      const seen = await frame.evaluate(async (from) => {
+        const btn = document.getElementById('nextBtn'), api = window.__TRACK59__;
+        btn.click();
+        const queued = (btn.click(), api.getState().queued);
+        const t0 = performance.now();
+        while (api.getState().current < from + 2 && performance.now() - t0 < 1200) await new Promise(ok => setTimeout(ok, 25));
+        return { queued, current: api.getState().current, ms: performance.now() - t0 };
+      }, start);
+      assert.equal(seen.queued, true, '넘김 중 두 번째 누름은 한 자리에 줄을 선다');
+      assert.equal(seen.current, start + 2, '줄 선 넘김까지 두 장이 이어진다');
+      assert.ok(seen.ms < 900, `두 넘김 ${Math.round(seen.ms)}ms — 첫 넘김 뒤 바로 이어진다`);
+    } finally { await ctx.close(); }
+  } finally { await browser.close(); }
+});
+
 // #1059 표 시험: 유튜브 주소 한 벌을 모든 진입 함수(정본·책 화면)가 같은 id로 판정한다.
 const YT_CORPUS = [
   'https://www.youtube.com/watch?v=dQw4w9WgXcQ',

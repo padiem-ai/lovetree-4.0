@@ -12,6 +12,8 @@ import {createCommunityApi} from '/v41/community-api.mjs';
 import {stageShareId,stageVoteLabel,stageVoteNotice,readStage,toggleStage} from '/v41/community-stages.mjs';
 mountThumbFallback(document);
 const $b=s=>document.querySelector(s);
+const IMPORT_LABELS={bookmark:'북마크에서 가져옴',backup:'백업에서 가져옴'};
+const importLabel=value=>IMPORT_LABELS[value]||'';
 const loginGate=()=>{try{return window.parent!==window?window.parent.__lt41LoginPrompt||null:window.__lt41LoginPrompt||null}catch{return null}};
 const communityApi=()=>createCommunityApi({requireLogin:()=>loginGate()?.requireLogin?.(),isMember:()=>loginGate()?.isMember?.()??true});
 // #347 후속: 제목 보기 설정은 계정(LTDEMO.prefs)에서 읽고, 화면은 한 벌(titleView)로 그린다.
@@ -276,7 +278,7 @@ function paintTitle(m){
  const hands=editAffordances({readOnly:!LTDEMO.writable,synthetic:!!m.synthetic,hasTitle:!!parts.main,hasNote:!!parts.note});
  const date=m.date?formatDisplayDate(m.date,ltDateStyle()):'';
  const range=formatRange(m.startSeconds,m.endSeconds);
- const metaText=[date,range,m.emotion].filter(value=>String(value||'').trim()).map(t).join(' · ');
+ const metaText=[date,range,m.emotion,importLabel(m.importedFrom)].filter(value=>String(value||'').trim()).map(t).join(' · ');
  const edit=LTDEMO.writable&&!m.synthetic?'<button type="button" class="moment-edit" data-title-edit="'+t(m.id)+'"><span aria-hidden="true">✎</span> 고치기</button>':'';
  const meta='<div class="moment-meta"><span class="moment-meta-copy">'+metaText+'</span>'+edit+'</div>';
  /* #635: 유튜브 제목이 사용자 제목과 같으면(앞뒤 공백·대소문자 무시) '▶ 제목' 줄은 두 번 보이지 않게 감춘다. */
@@ -534,11 +536,12 @@ function journeyMarkup(journey){
   const src=cands[0]||item.thumb;
   const fbAttrs=src?thumbFallbackAttrs(raw,{candidates:cands.length?cands:[src],mode:'thumb-slot'}):'';
   const thumb=src?'<img src="'+t(src)+'"'+fbAttrs+' alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async">':'';
+  const dateParts=window.LT59Model.journeyDateParts(item,styledDate);
   const emotion=item.emotion?'<span class="journey-emotion"><span class="emotion-dot" data-tone="'+item.tone+'" aria-hidden="true"></span>'+t(item.emotion)+'</span>':'';
   return '<button type="button" class="journey-item'+(item.current?' current':'')+'" data-lt-moment-row data-journey="'+item.index+'" data-focus="'+t(item.id)+'">'+
    '<span class="journey-thumb" data-tone="'+item.tone+'">'+thumb+'</span>'+
    '<span class="journey-node" aria-hidden="true"></span>'+
-   '<span class="journey-text"><span class="journey-date">'+t(styledDate(item.date))+(item.first?' · 첫 순간':'')+'</span>'+
+   '<span class="journey-text"><span class="journey-date">'+t(dateParts.date)+(dateParts.first?' · '+t(dateParts.first):'')+(dateParts.source?'<span class="lt-import-source"> · '+t(dateParts.source)+'</span>':'')+'</span>'+
    '<span class="journey-title-row"><span class="journey-title">'+t(item.title)+'</span>'+(item.current?'<span class="journey-now">지금 보는 순간</span>':'')+'</span>'+
    '<small class="lt-row-unavailable" data-lt-row-unavailable hidden>'+VIDEO_UNAVAILABLE_TEXT+'</small>'+
    emotion+'</span></button>'+

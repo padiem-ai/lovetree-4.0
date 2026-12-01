@@ -594,7 +594,7 @@ testOrSkip('#1098 1단계: ♡는 크게 하나 — 빠르게 누르면 공감 �
 // 막히면(횟수 제한 모의) 서버 응답 안내를 그대로 보여 주고 눌림 표시를 되돌려 화면이 깨지지 않게 한다.
 // 로그인 없이 모의 응답만 쓴다(실제 계정·비밀값 미사용).
 const MOMENT_TARGETS = { share: { shareId: 'r000000000000000000000a', treeId: 't-1098-2' }, tree: { id: 't-1098-2', title: '반응·댓글 있는 공개 트리', moments: [
-  { id: 'm-1098-2-1', title: '첫 순간', date: '2026-11-01', emotion: '설렘' },
+  { id: 'm-1098-2-1', title: '첫 순간', date: '2026-11-01', emotion: '설렘', importedFrom: 'bookmark' },
   { id: 'm-1098-2-2', title: '둘째 순간', date: '2026-11-02', emotion: '설렘' },
   { id: 'm-1098-2-3', title: '셋째 순간', date: '2026-11-03', emotion: '설렘' },
 ] } };
@@ -663,6 +663,8 @@ testOrSkip('#1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간�
         pressed: row.querySelector('.community-moment-heart')?.getAttribute('aria-pressed') || '',
         aiBadge: Boolean(row.querySelector('.community-moment-heart .community-ai')),
         commentsToggle: row.querySelector('.community-moment-comments-toggle')?.textContent.trim() || '',
+        source: row.querySelector('.community-moment-source')?.textContent || '',
+        sourceFont: Number.parseFloat(getComputedStyle(row.querySelector('.community-moment-source')||document.body).fontSize),
       }));
       return {
         rows,
@@ -677,6 +679,9 @@ testOrSkip('#1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간�
     assert.equal(state.rows[0].count, '7', '그 순간의 ♡ 수가 보인다(3 이상)');
     assert.equal(state.rows[0].aiBadge, false, '♡ 단추에는 AI 배지를 두지 않는다 — 그 순간의 수만 보인다');
     assert.equal(state.rows[0].commentsToggle, '댓글 4', '그 순간의 댓글 수가 보인다');
+    assert.equal(state.rows[0].source, '북마크에서 가져옴', '가져온 순간에는 출처가 붙는다');
+    assert.equal(state.rows[0].sourceFont, 12, '출처 글자는 12px 이상이다');
+    assert.equal(state.rows[2].source, '', '직접 만든 순간에는 출처가 없다');
     assert.equal(state.rows[1].count, '', '3 미만 ♡ 수는 숫자를 남기지 않는다(#824 결정 7 규칙)');
     assert.equal(state.rows[1].commentsToggle, '댓글', '3 미만 댓글 수도 숫자를 남기지 않는다');
     assert.equal(state.rows[2].pressed, 'true', '내가 누른 순간은 눌린 표시로 시작한다');

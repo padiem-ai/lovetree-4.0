@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
+import { openShellState } from './helpers/shell-states.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -662,6 +663,69 @@ test('크게 보기 창이 열린 동안 ＋ 단추는 숨고, 책·트리·보�
       assert.equal(await plusDisplay(), 'flex', `${hash}: 크게 보기 창을 닫으면 ＋ 단추가 다시 보인다`);
       await s.ctx.close();
     }
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    server.close();
+  }
+});
+
+// #1817: 390 트리에서 순간 판이 트리 아래에 열리면 떠 있는 ＋ 단추가 판의 오른쪽 아래 모서리를 덮었다.
+// 판이 열린 동안 ＋는 숨고(lt-layer-open), 닫으면 돌아온다. 공개 감상에는 ＋가 애초에 없어(쓸 수 있는 내 기록에서만 뜬다) 겹치지 않는다.
+async function treePanelPlus(page) {
+  return page.evaluate(() => {
+    const plus = document.getElementById('mobile-add');
+    const shown = getComputedStyle(plus).display;
+    const view = document.getElementById('view');
+    const d = view?.contentDocument?.getElementById('treeDetail');
+    if (!d || d.hidden) return { display: shown, detailOpen: false, overlapPx: 0 };
+    const fr = view.getBoundingClientRect();
+    const pr = plus.getBoundingClientRect();
+    const dr = d.getBoundingClientRect();
+    const dl = dr.left + fr.left, dt = dr.top + fr.top, dR = dr.right + fr.left, dB = dr.bottom + fr.top;
+    const w = Math.max(0, Math.min(pr.right, dR) - Math.max(pr.left, dl));
+    const h = Math.max(0, Math.min(pr.bottom, dB) - Math.max(pr.top, dt));
+    return { display: shown, detailOpen: true, overlapPx: shown === 'none' ? 0 : Math.round(w * h) };
+  });
+}
+
+test('순간 판이 열린 동안 ＋ 단추는 판과 겹치지 않는다: 내 트리는 숨고 닫으면 돌아오며, 공개 감상에는 ＋가 없다 (390×844, #1817)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  const server = await fabServe();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    // 내 트리: ＋ 단추가 보이는 자리. 판이 열리면 숨고, 닫으면 돌아온다.
+    const s = await fabSession(browser, base, { hash: 'my/tree', frameMatch: /track61-tree/ });
+    const { page, frame, plusDisplay } = s;
+    assert.equal(await plusDisplay(), 'flex', '트리 화면에서는 ＋ 단추가 보인다(전제)');
+    await frame.locator('.ts-card[data-kind="moment"]').first().click();
+    await frame.waitForFunction(() => { const d = document.getElementById('treeDetail'); return !!d && !d.hidden; }, null, { timeout: 8000 });
+    await page.waitForTimeout(300);
+    const open = await treePanelPlus(page);
+    assert.equal(open.detailOpen, true, '순간 판이 열려 있다(전제)');
+    assert.equal(open.display, 'none', '순간 판이 열려 있는 동안 ＋ 단추는 숨는다');
+    assert.equal(open.overlapPx, 0, '＋ 단추와 순간 판이 겹치지 않는다');
+    await frame.locator('#treeDetailClose').click();
+    await frame.waitForFunction(() => !!document.getElementById('treeDetail')?.hidden, null, { timeout: 5000 });
+    await page.waitForTimeout(300);
+    assert.equal(await plusDisplay(), 'flex', '순간 판을 닫으면 ＋ 단추가 다시 보인다');
+    assert.deepEqual(s.errors, [], `내 트리 화면 오류 ${s.errors.join(' | ')}`);
+    await s.ctx.close();
+    // 공개 감상: 쓸 수 있는 ＋가 없어 판이 열려도 겹치지 않는다.
+    const v = await openShellState(browser, base, { kind: 'share', screen: 'tree', width: 390, height: 844 });
+    const vFrame = v.page.frames().find((f) => /track61-tree/.test(f.url()));
+    assert.ok(vFrame, '공개 감상의 트리 화면이 열린다');
+    await vFrame.locator('.ts-card[data-kind="moment"]').first().click();
+    await vFrame.waitForFunction(() => { const d = document.getElementById('treeDetail'); return !!d && !d.hidden; }, null, { timeout: 8000 });
+    await v.page.waitForTimeout(300);
+    const shared = await treePanelPlus(v.page);
+    assert.equal(shared.detailOpen, true, '공개 감상: 순간 판이 열려 있다(전제)');
+    assert.notEqual(shared.display, 'flex', '공개 감상에는 ＋ 단추가 뜨지 않는다');
+    assert.equal(shared.overlapPx, 0, '공개 감상: ＋ 단추와 순간 판이 겹치지 않는다');
+    await vFrame.locator('#treeDetailClose').click();
+    await vFrame.waitForFunction(() => !!document.getElementById('treeDetail')?.hidden, null, { timeout: 5000 });
+    assert.deepEqual(v.errors, [], `공개 감상 화면 오류 ${v.errors.join(' | ')}`);
+    await v.ctx.close();
   } finally {
     if (browser) await browser.close().catch(() => {});
     server.close();
