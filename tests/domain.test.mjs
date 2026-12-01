@@ -339,6 +339,17 @@ test('#1038: 미디어 세로값은 저장·왕복되고 문자열·음수는 �
   assert.throws(() => validateMomentInput({ ...input('잘못'), url: youtube, mediaMetadata: { height: '1920' } }), /숫자/);
 });
 
+test('#1759 가져온 순간의 출처는 허용된 값만 문서에 남는다', () => {
+ let tree=createTree(input(),'2026-11-30T00:00:00.000Z');
+ tree=addMoment(tree,{...input('북마크 순간'),importedFrom:'bookmark'},tree.moments[0].id,'2026-11-30T00:00:01.000Z');
+ tree=addMoment(tree,{...input('백업 순간'),importedFrom:'backup'},tree.moments[0].id,'2026-11-30T00:00:02.000Z');
+ tree=addMoment(tree,{...input('직접 순간'),importedFrom:'other'},tree.moments[0].id,'2026-11-30T00:00:03.000Z');
+ const kept=validateState(stateOf(tree)).trees[0].moments;
+ assert.equal(kept[1].importedFrom,'bookmark');
+ assert.equal(kept[2].importedFrom,'backup');
+ assert.equal('importedFrom' in kept[3],false,'허용 목록 밖 출처는 붙지 않는다');
+ assert.equal('importedFrom' in kept[0],false,'직접 만든 첫 순간에는 출처가 없다');
+});
 
 test('#1428: 길을 만들고 순서를 바꿔도 감정 연결은 변하지 않는다', () => {
   const base = createTree(input(), '2026-12-01T00:00:00.000Z');

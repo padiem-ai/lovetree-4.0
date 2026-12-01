@@ -382,6 +382,7 @@ export function validateMomentInput(input) {
   const range = validateRange(input, url);
   const result = { title, note, emotion, date, relation, url, ...range };
   if (mediaMetadata) result.mediaMetadata = mediaMetadata;
+  if (input.importedFrom === 'bookmark' || input.importedFrom === 'backup') result.importedFrom = input.importedFrom;
   return result;
 }
 // 기억 보드 배치(선택): 카드 위치·회전·핀/카드 모양·색·키워드. 4.1 보드가 저장하는 값이며,
@@ -669,6 +670,7 @@ export function validateState(value) {
       delete clean.startSeconds; delete clean.endSeconds;
       // #1439: 복사한 순간은 원본 순간 id(copiedFrom)를 남긴다. 원본은 다른 트리에 있거나 지워졌을 수 있어 모양만 본다.
       const copiedFrom = idValid(m.copiedFrom) && m.copiedFrom !== m.id ? { copiedFrom: m.copiedFrom } : {};
+      const importedFrom = m.importedFrom === 'bookmark' || m.importedFrom === 'backup' ? { importedFrom: m.importedFrom } : {};
       const source = m.visitSource;
       const visitSource = source && typeof source.shareId === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(source.shareId) && idValid(source.momentId)
         ? { visitSource: { shareId: source.shareId, momentId: source.momentId, label: '한 팬의 러브트리' } } : {};
@@ -678,7 +680,7 @@ export function validateState(value) {
       if (m.mediaMetadata !== undefined && m.mediaMetadata !== null) {
         validated.mediaMetadata = normalizeStoredMediaMetadata(m.mediaMetadata);
       }
-      return { ...validated, ...rangeFields(m, m.url), id: m.id, parentId: m.parentId, links: [...new Set(rawLinks)], createdAt: m.createdAt, ...boardLayoutOf(m), ...copiedFrom, ...visitSource };
+      return { ...validated, ...rangeFields(m, m.url), id: m.id, parentId: m.parentId, links: [...new Set(rawLinks)], createdAt: m.createdAt, ...boardLayoutOf(m), ...copiedFrom, ...visitSource, ...importedFrom };
     });
     if (moments.length && moments.filter(m => m.parentId === null).length !== 1) throw new Error('트리의 시작 순간은 하나여야 해요.');
     const byId = new Map(moments.map(m => [m.id, m]));

@@ -1141,6 +1141,7 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-preview .community-moment-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
 #community-preview .community-moment-title{color:var(--lt-ink);font-size:14px;font-weight:700}
 #community-preview .community-moment-date{color:var(--lt-ink);font-size:12px;opacity:.75}
+#community-preview .community-moment-source{color:var(--lt-ink);font-size:12px;opacity:.75}
 #community-preview .community-moment-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 #community-preview .community-moment-heart .community-moment-heart-glyph{font-size:16px}
 #community-preview .community-moment-count{font-weight:700}

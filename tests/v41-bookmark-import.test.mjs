@@ -404,12 +404,12 @@ test('담기 전 판정 표: 고른 것·새 트리 이름·트리 수·트리�
 
 test('순간 저장 입력: 받은 영상 제목 → 북마크 제목(80자) → 주소만', () => {
   const base = video(1, { date: '2024-03-15', title: '북마크 제목' });
-  assert.deepEqual(momentInputFor(base, ' 영상 제목 '), { url: base.url, date: '2024-03-15', mediaMetadata: { title: '영상 제목' } }, '쉬운 추가와 같은 모양');
-  assert.deepEqual(momentInputFor(base, ''), { url: base.url, date: '2024-03-15', title: '북마크 제목' });
+  assert.deepEqual(momentInputFor(base, ' 영상 제목 '), { url: base.url, date: '2024-03-15', importedFrom: 'bookmark', mediaMetadata: { title: '영상 제목' } }, '쉬운 추가와 같은 모양');
+  assert.deepEqual(momentInputFor(base, ''), { url: base.url, date: '2024-03-15', importedFrom: 'bookmark', title: '북마크 제목' });
   const long = momentInputFor({ ...base, title: '가'.repeat(200) }, '');
   assert.equal(long.title.length, 80, '도메인의 80자 규칙 그대로');
   assert.ok(long.title.endsWith('…'));
-  assert.deepEqual(momentInputFor({ ...base, title: '' }, ''), { url: base.url, date: '2024-03-15' }, '제목이 없으면 기존 자동 제목 규칙에 맡긴다');
+  assert.deepEqual(momentInputFor({ ...base, title: '' }, ''), { url: base.url, date: '2024-03-15', importedFrom: 'bookmark' }, '제목이 없으면 기존 자동 제목 규칙에 맡긴다');
 });
 
 test('이미 있는 트리에 담기: 순간 수가 고른 만큼 늘고, 날짜는 북마크한 날, 가장 최근 순간 다음에 날짜순으로 이어진다', async () => {
@@ -547,4 +547,12 @@ test('한 번에 담는 상한은 200개다: 넘으면 앞에서부터 200개만
   assert.equal(saveBlockText({ count: 201, target: NEW_TREE_VALUE, trees: [], newName: '새 트리' }), limitRefusedText());
   assert.equal(saveBlockText({ count: 200, target: NEW_TREE_VALUE, trees: [], newName: '새 트리' }), '');
   assert.equal(saveBlockText({ count: 4, target: NEW_TREE_VALUE, trees: [], newName: '새 트리', max: 3 }), limitRefusedText(3));
+});
+
+test('#1759 북마크에서 담은 순간 입력에는 출처가 남는다', () => {
+ const value=momentInputFor({url:'https://www.youtube.com/watch?v=abc12345678',date:'2026-11-30',title:'가져온 영상'});
+ assert.equal(value.importedFrom,'bookmark');
+ let tree=createTree({subject:'윤슬',title:'첫 트리',note:'',emotion:'설렘',date:'2026-11-30',url:''},'2026-11-30T00:00:00.000Z');
+ tree=addMoment(tree,{...value,title:'가져온 순간'},tree.moments[0].id,'2026-11-30T00:00:01.000Z');
+ assert.equal(validateState({version:1,trees:[tree]}).trees[0].moments[1].importedFrom,'bookmark');
 });

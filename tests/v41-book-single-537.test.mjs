@@ -786,7 +786,7 @@ test('#1468 책 넘김 중 날짜 표기 메시지가 와도 다음 넘김은 �
         for (let i = 0; i < 12; i += 1) {
           const value = i % 2 ? 'dash' : 'dot';
           await frame.evaluate(() => document.getElementById('nextBtn').click());
-          await frame.waitForTimeout(200); // 넘김 한가운데
+          await frame.waitForTimeout(80); // 넘김 한가운데(짧아진 넘김 시간에 맞춤)
           // 셸이 화면이 뜬 뒤 1.6초 뒤 한 번 더 보내는 날짜 표기 메시지(frame-wiring frameReadyMessages의 repeats)가 넘김 중에 닿는 모양.
           await frame.evaluate((value) => window.dispatchEvent(new MessageEvent('message', { data: { type: 'lt41-date-style', value }, origin: location.origin, source: window.parent })), value);
           await frame.waitForTimeout(300);
@@ -797,7 +797,7 @@ test('#1468 책 넘김 중 날짜 표기 메시지가 와도 다음 넘김은 �
         const pages = await stopPageLog(frame);
         const after = await frame.evaluate(() => ({
           style: document.documentElement.getAttribute('data-lt-date-style'),
-          text: [...document.querySelectorAll('.page-content, .mobile-content')].map((node) => node.textContent).join(' ')
+          text: [...document.querySelectorAll('#leftPage, #rightPage, #mobileContent')].map((node) => node.textContent).join(' ')
         }));
         assert.deepEqual(errors, [], `${width}: 페이지 예외 0`);
         oneStepEach(pages, `${width}`);

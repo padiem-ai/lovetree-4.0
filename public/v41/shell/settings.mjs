@@ -7,7 +7,7 @@ import { loginUrlWithTheme, themeTone } from '../header-state.mjs';
 import {reportEntries} from '../report.mjs';
 import {askAppConfirm} from '../confirm.mjs';
 import {readViewPreference,writeViewPreference} from './view-preference-cache.mjs';
-import {HOME_CARD_MODES} from '../domain.mjs';
+import {HOME_CARD_MODES,withImportSource} from '../domain.mjs';
 import {isVisitMode, readVisitTheme, readVisitPrefs, setVisitMode, setVisitPrefs, setVisitTheme} from '../visit-mode.mjs';
 export function createSettings(deps){
 const { $, notify, setTitleDisplay, openLoginStart, links, screenForView, choose, panel, show, frames, frameLoaded, hideFrames, closeAccountMenu, openAccountMenu, renderAccount, updateAccountControls, openAssets, openEditor, sample, backup, clear, startMember, leaveMember, pauseMember, openFallbackShell, writeLocation, load, flowNavigation, closePanels, renderTreeMenu, requestBoardOpen, lastShelfTreeId, shellHeader, shellDialogs,  shareApi, accountApi, myNewsApi, readTheme, writeTheme, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment,  readPageTurn, writePageTurn, readShelfView, frameMessage, displayTreeTitle, accountPresentation, createFeedbackDialog, createFeedbackBoard, mountUpdates, mountMyNews, readWriteTab, writeWriteTab, clearCachedWorkspace, forgetLoginSubject, createWorkspaceApi, paintThemeControls, applyTheme, toggleTheme, paintBookDisplayControls, setShelfView } = deps;
@@ -597,7 +597,7 @@ $('file').onchange=async()=>{
   if(f.size>4194304)throw Error('4MiB 이하 파일만 읽습니다.');
   const d=JSON.parse(await f.text());
   if(generation!==deps.loadGeneration)return;
-  load(d.state?d:{revision:0,state:d},'file');
+  load(withImportSource(d.state?d:{revision:0,state:d},'backup'),'file');
   if($('account-settings').open)$('account-settings').close();
   notify('파일을 열었어요. 서버에는 저장하지 않습니다.');
  }catch(e){

@@ -32,10 +32,11 @@ const topBookDialog=()=>bookDialogs[bookDialogs.length-1]||null;
 const bookWrap=$('#bookWrap'),book=$('#book'),leftPage=$('#leftPage'),rightPage=$('#rightPage'),mobilePage=$('#mobilePage'),mobileContent=$('#mobileContent');
 let current=0,recent=[],lastMoment=null,selectedMomentId=null,lensOn=true,machineState='IDLE',turn=null,turnAnim=null,focusAfter=null;
 let customConnections=[];
+let lastFinalizeRenderMs=0;
 /* #1468: 넘기는 동안 들어온 '다시 그리기' 요청(셸 메시지·뒤로 가기·상세 닫기)과 넘김 입력은 각각 한 자리에 미둔다 — 여러 번이면 마지막 것만 남는다. */
 let spreadAfterTurn=null,queuedTurn=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
-/* #368 2차: 페이지 넘김 — '종이처럼'(기본)은 #411 종이 넘김, '부드럽게'는 움직임 줄이기와 같은 0.35초 교차 페이드.
+/* #368 2차: 페이지 넘김 — '종이처럼'(기본)은 #411 종이 넘김, '부드럽게'는 움직임 줄이기와 같은 0.2초 교차 페이드.
    설정은 이 기기에만 저장된다(lt41.pageTurn, 아래 한 장/두 장 보기(VIEW_KEY)와 같은 읽기). 시스템 움직임 줄이기가
    켜져 있으면 고른 값과 상관없이 부드럽게다. 설정을 바꾸면 셸이 lt41-page-turn 메시지로 알려 주고
    book-extra.js가 setPageTurnMode로 받는다(새로고침 없이 다음 넘김부터 적용). */
@@ -251,7 +252,8 @@ function renderSpread(idx,focusId=null,land=true){
   if(phone)mobileContent.innerHTML=singlePageContent(one,current,total);
   else{rightPage.innerHTML=momentContent({...one,spread:si});mobileContent.innerHTML=''}
  }else{leftPage.innerHTML=momentContent({...s.left,spread:si});rightPage.innerHTML=momentContent({...s.right,spread:si})}
- $('#eyebrow').textContent=single()?(one?`${dateOf(one.date)}${one.emotion?' · '+one.emotion:''}`:''):s.eyebrow;
+ const importText=one&&(one.importedFrom==='bookmark'||one.importedFrom==='backup')?(one.importedFrom==='bookmark'?' · 북마크에서 가져옴':' · 백업에서 가져옴'):'';
+ $('#eyebrow').textContent=single()?(one?`${dateOf(one.date)}${one.emotion?' · '+one.emotion:''}${importText}`:''):s.eyebrow;
  $('#leftFolio').textContent=pad2(si*2+1);$('#rightFolio').textContent=single()?pad2(current+1):pad2(si*2+2);
  updateConnectionSummary(focusId||(one?one.id:s.left.id));
  $('#pageLabel').textContent=`${pad2(current+1)} / ${pad2(total)}`;
@@ -271,10 +273,10 @@ function hideLens(){overBook=false;$('#lens').classList.remove('active');$('#len
 function setTurnProgress(p){if(!turn)return;p=Math.max(0,Math.min(1,p));turn.progress=p;const sh=$('#flipSheet'),dir=turn.dir;$('#turnWhy').classList.toggle('show',p>.16&&!LTDEMO.readOnly);bookWrap.classList.toggle('turning',p>.04);if(smoothTurn()){sh.style.opacity=(1-p).toFixed(3);return}const {deg,bend}=LT59Model.turnAngle(p,dir);sh.style.transform=`rotateY(${deg}deg) rotateZ(${dir==='next'?-bend:bend}deg)`;sh.classList.toggle('curl',p>.05&&p<.95);if(turn.frontFace)turn.frontFace.style.opacity=(1-p*.92).toFixed(3);if(turn.backFace)turn.backFace.style.opacity=(.08+p*.92).toFixed(3);if(turn.shadowLayer)turn.shadowLayer.style.opacity=(.18+.5*Math.sin(Math.PI*p)).toFixed(3);if(turn.shadeLayer)turn.shadeLayer.style.opacity=p.toFixed(3);if(turn.sheenLayer)turn.sheenLayer.style.opacity=(1-p).toFixed(3)}
 /* #1468: 넘김 중(책 가장자리 끌기·넘기는 중·착지 그리기)인가 — prepareTurn이 막는 상태와 같다. */
 const midTurn=()=>machineState==='PAGE_DRAGGING'||machineState==='PAGE_COMMITTING'||machineState==='LANDING';
-function prepareTurn(dir,target=null,whyOverride=null){if(midTurn())return false;hideLens();const total=pageCount();const t=target??(dir==='next'?(single()?current+1:(SPREADS[current].nextOverride??current+1)):(single()?current-1:(SPREADS[current].prevOverride??current-1)));if(t<0||t>=total)return false;machineState='PAGE_DRAGGING';turn={dir,target:t,progress:0,startX:0,lastX:0,moved:false};const sh=$('#flipSheet'),front=$('#flipFront'),back=$('#flipBack');sh.className=`flip-sheet active ${dir}${smoothTurn()?' reduced':''}`;sh.style.opacity='';const phone=phoneSession(),curPos=current,cur=SPREADS[spreadOfPos(curPos)],tar=SPREADS[spreadOfPos(t)],curM=single()?momentAtPos(curPos):null,tarM=single()?momentAtPos(t):null;
+function prepareTurn(dir,target=null,whyOverride=null){if(midTurn())return false;hideLens();const total=pageCount();const t=target??(dir==='next'?(single()?current+1:(SPREADS[current].nextOverride??current+1)):(single()?current-1:(SPREADS[current].prevOverride??current-1)));if(t<0||t>=total)return false;machineState='PAGE_DRAGGING';turn={dir,target:t,progress:0,startX:0,lastX:0,moved:false,drag:false};const sh=$('#flipSheet'),front=$('#flipFront'),back=$('#flipBack');sh.className=`flip-sheet active ${dir}${smoothTurn()?' reduced':''}`;sh.style.opacity='';const phone=phoneSession(),curPos=current,cur=SPREADS[spreadOfPos(curPos)],tar=SPREADS[spreadOfPos(t)],curM=single()?momentAtPos(curPos):null,tarM=single()?momentAtPos(t):null;
 /* #393 3: 재생 중인 영상은 넘기는 동안 썸네일로 대체된다(넘김 면을 새로 그리므로) — 살아 있는 페이지의 video는 잠깐 멈춘다. */
 for(const v of book.querySelectorAll('video'))try{v.pause()}catch{}
-if(smoothTurn()){/* 부드럽게(움직임 줄이기와 같은 속도): 종이 넘김 대신 0.35초 교차 페이드 — 낡은 펼침 면을 얇게 덮고 서서히 걷는다. */
+if(smoothTurn()){/* 부드럽게(움직임 줄이기와 같은 속도): 종이 넘김 대신 0.2초 교차 페이드 — 낡은 펼침 면을 얇게 덮고 서서히 걷는다. */
  front.innerHTML=single()?singleFaceMarkup(curM,curPos,phone):`<div class="reduced-faces">${pageFace({...cur.left,spread:curPos},'left')}${pageFace({...cur.right,spread:curPos},'right')}</div>`;back.innerHTML=''}
 else if(single()){front.innerHTML=singleFaceMarkup(curM,curPos,phone);back.innerHTML=singleFaceMarkup(tarM,t,phone)}
 else{front.innerHTML=dir==='next'?pageFace({...cur.right,spread:curPos},'right'):pageFace({...cur.left,spread:curPos},'left');back.innerHTML=dir==='next'?pageFace({...tar.left,spread:t},'left'):pageFace({...tar.right,spread:t},'right')}
@@ -289,14 +291,14 @@ function finishTurn(commit){
  cancelAnimationFrame(turnAnim);
  machineState=commit?'PAGE_COMMITTING':'PAGE_DRAGGING';
  const mine=turn,from=mine.progress,to=commit?1:0;
- const dur=smoothTurn()?350:Math.max(220,650*Math.abs(to-from));
+ const dur=smoothTurn()?200:(mine.drag?Math.min(300,Math.max(220,650*Math.abs(to-from))):260);
  const finalize=()=>{
   if(turn!==mine)return;
   const target=mine.target;
   $('#turnWhy').classList.remove('show');
   turn=null;
   try{
-   if(commit){machineState='LANDING';const landingFocus=focusAfter||(single()?momentAtPos(target)?.id:SPREADS[target].left.id)||'';focusAfter=null;renderSpread(target,landingFocus,true)}
+   if(commit){machineState='LANDING';const landingFocus=focusAfter||(single()?momentAtPos(target)?.id:SPREADS[target].left.id)||'';focusAfter=null;const renderStart=performance.now();renderSpread(target,landingFocus,true);lastFinalizeRenderMs=performance.now()-renderStart}
    else{machineState='IDLE';renderSpread(current,LTDEMO.get(),false)}
   }finally{settleTurn()}
  };
@@ -309,9 +311,9 @@ function finishTurn(commit){
   const ease=smoothTurn()?q:(q<.5?2*q*q:1-Math.pow(-2*q+2,2)/2);
   setTurnProgress(from+(to-from)*ease);
   if(q<1){turnAnim=requestAnimationFrame(step);return}
-  // 이전에는 100% 각도를 같은 프레임에서 지워 종이 넘김의 마지막 그림이 생략됐다.
-  // 마지막 종이 프레임을 표시한 다음 프레임에서만 다음 쪽을 확정한다.
-  turnAnim=requestAnimationFrame(finalize);
+  // 끌기로 넘길 때는 마지막 종이 프레임을 한 번 보여 준 뒤 확정한다.
+  // 단추·키보드는 그 한 프레임을 기다리지 않고 같은 프레임에서 확정한다(#1772).
+  if(mine.drag)turnAnim=requestAnimationFrame(finalize);else finalize();
  }
  turnAnim=requestAnimationFrame(step);
 }
@@ -333,7 +335,7 @@ function goTo(target,focus){if(midTurn()){queuedTurn={dir:target>current?'next':
 /* #1468: 넘기는 동안 온 넘김 입력(단추·키보드·목차)은 한 번 줄 세운다 — 한 자리라 여러 번이면 마지막 것만 남는다.
    넘김이 끝나면 settleTurn이 바로 이어 간다. 책 가장자리 끌기·스와이프는 줄 세우지 않는다(손을 뗀 뒤의 끌기는 입력이 아니다). */
 function autoTurn(dir,target=null,focus=null,whyOverride=null){if(midTurn()){queuedTurn={dir,target,focus,why:whyOverride};return}if(!prepareTurn(dir,target,whyOverride))return;focusAfter=focus;machineState='PAGE_COMMITTING';finishTurn(true)}
-function startEdgeDrag(e,dir){if(e.button!==undefined&&e.button!==0)return;if(!prepareTurn(dir))return;turn.held=true;turn.startX=e.clientX;turn.lastX=e.clientX;try{e.currentTarget.setPointerCapture(e.pointerId)}catch{};e.currentTarget.classList.add('hot');e.preventDefault()}
+function startEdgeDrag(e,dir){if(e.button!==undefined&&e.button!==0)return;if(!prepareTurn(dir))return;turn.drag=true;turn.held=true;turn.startX=e.clientX;turn.lastX=e.clientX;try{e.currentTarget.setPointerCapture(e.pointerId)}catch{};e.currentTarget.classList.add('hot');e.preventDefault()}
 function moveEdgeDrag(e){if(!turn||machineState!=='PAGE_DRAGGING'||!turn.startX)return;const dx=e.clientX-turn.startX;turn.lastX=e.clientX;turn.moved=turn.moved||Math.abs(dx)>5;const denom=Math.max(220,bookWrap.getBoundingClientRect().width*.40);const p=turn.dir==='next'?-dx/denom:dx/denom;setTurnProgress(p)}
 /* #1468: 끌기 처리기는 자기가 잡은 넘김(turn.held)만 끝낸다 — 넘기는 중에 가장자리 위에서 손을 뗀 것이면 건너뛴다. */
 function endEdgeDrag(e){if(!turn?.held)return;e.currentTarget?.classList?.remove('hot');const click=!turn.moved;const commit=click||turn.progress>=.38;finishTurn(commit)}
@@ -370,7 +372,7 @@ document.addEventListener('pointermove',updateLensTarget);
 let touch=null,pressTimer=null;const mobileLens=$('#mobileInspect'),mobileLensStage=$('#mobileLensStage');
 function positionMobileLens(x,y){const size=150,left=Math.max(8,Math.min(innerWidth-size-8,x-size/2)),top=Math.max(66,Math.min(innerHeight-size-12,y-size-178));mobileLens.style.left=left+'px';mobileLens.style.top=top+'px';const r=mobilePage.getBoundingClientRect(),px=Math.max(0,Math.min(r.width,x-r.left)),py=Math.max(0,Math.min(r.height,y-r.top)),scale=2.1;mobileLensStage.style.width=r.width+'px';mobileLensStage.style.height=r.height+'px';mobileLensStage.style.transform=`translate(${size/2-px*scale}px,${size/2-py*scale}px) scale(${scale})`}
 bookWrap.addEventListener('pointerdown',e=>{if(!narrow()||e.pointerType==='mouse')return;if(machineState!=='IDLE')return;const m=e.target.closest('[data-moment]');touch={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastY:e.clientY,mode:'pending'};if(m){pressTimer=setTimeout(()=>{if(!touch||touch.mode!=='pending'||machineState!=='IDLE')return;touch.mode='inspect';machineState='INSPECTING';mobileLens.classList.add('active');positionMobileLens(touch.lastX,touch.lastY)},420)}/* 이슈 638: 고치기 손잡이 위 손끝은 가두지 않는다 — 가두면 탭 뒤 click이 bookWrap으로 가서 '✎ 고치기'의 수정 창이 열리지 않았다(마우스는 애초에 가두지 않아 열렸다). */;if(!(e.target.closest&&e.target.closest('[data-title-edit],[data-note-edit]'))){try{bookWrap.setPointerCapture(e.pointerId)}catch{}}});
-bookWrap.addEventListener('pointermove',e=>{if(!narrow()||!touch||e.pointerId!==touch.id)return;touch.lastX=e.clientX;touch.lastY=e.clientY;const dx=e.clientX-touch.x,dy=e.clientY-touch.y;if(touch.mode==='inspect'){positionMobileLens(e.clientX,e.clientY);return}if(touch.mode==='pending'){if(Math.abs(dx)>12||Math.abs(dy)>12)clearTimeout(pressTimer);if(Math.abs(dx)>32&&Math.abs(dx)>Math.abs(dy)*1.25){clearTimeout(pressTimer);const dir=dx<0?'next':'prev';if(prepareTurn(dir)){touch.mode='swipe';turn.startX=touch.x;turn.lastX=e.clientX;const denom=Math.max(180,bookWrap.clientWidth*.72);setTurnProgress(Math.abs(dx)/denom)}}else if(Math.abs(dy)>18&&Math.abs(dy)>Math.abs(dx)*1.1){touch.mode='vertical';clearTimeout(pressTimer)}}else if(touch.mode==='swipe'&&turn){const dx2=e.clientX-touch.x;const denom=Math.max(180,bookWrap.clientWidth*.72);setTurnProgress(Math.abs(dx2)/denom)}});
+bookWrap.addEventListener('pointermove',e=>{if(!narrow()||!touch||e.pointerId!==touch.id)return;touch.lastX=e.clientX;touch.lastY=e.clientY;const dx=e.clientX-touch.x,dy=e.clientY-touch.y;if(touch.mode==='inspect'){positionMobileLens(e.clientX,e.clientY);return}if(touch.mode==='pending'){if(Math.abs(dx)>12||Math.abs(dy)>12)clearTimeout(pressTimer);if(Math.abs(dx)>32&&Math.abs(dx)>Math.abs(dy)*1.25){clearTimeout(pressTimer);const dir=dx<0?'next':'prev';if(prepareTurn(dir)){touch.mode='swipe';turn.drag=true;turn.startX=touch.x;turn.lastX=e.clientX;const denom=Math.max(180,bookWrap.clientWidth*.72);setTurnProgress(Math.abs(dx)/denom)}}else if(Math.abs(dy)>18&&Math.abs(dy)>Math.abs(dx)*1.1){touch.mode='vertical';clearTimeout(pressTimer)}}else if(touch.mode==='swipe'&&turn){const dx2=e.clientX-touch.x;const denom=Math.max(180,bookWrap.clientWidth*.72);setTurnProgress(Math.abs(dx2)/denom)}});
 function mobileEnd(e,cancel=false){if(!narrow()||!touch||e.pointerId!==touch.id)return;clearTimeout(pressTimer);const dx=e.clientX-touch.x,dy=e.clientY-touch.y,mode=touch.mode;touch=null;if(mode==='inspect'){mobileLens.classList.remove('active');if(!turn)machineState='IDLE';return}if(mode==='swipe'&&turn){finishTurn(!cancel&&turn.progress>=.34);return}if(mode==='pending'&&Math.abs(dx)>18&&Math.abs(dx)<32){toast('짧은 스와이프 · 페이지 유지')}if(!turn)machineState='IDLE'}bookWrap.addEventListener('pointerup',e=>mobileEnd(e,false));bookWrap.addEventListener('pointercancel',e=>mobileEnd(e,true));
 /* Detail + viewer */
 function showDetail(id){LTDEMO.select(id);recent=recent.filter(item=>item!==id);recent.push(id);recent=recent.slice(-5);updateConnectionSummary(id);const m=metadataFor(id);if(!m)return;lastMoment=m;selectedMomentId=id;$('#detailTag').textContent=`${LTLabels.type(m.kind)} · ${dateOf(m.date)} · ${m.emotion}`;$('#detailTitle').textContent=titleMainOf(m);$('#detailBody').textContent=`${m.note} · 출처: ${m.source}`;$('#detailChips').innerHTML=m.keywords.map(k=>`<span class="chip">#${esc(k)}</span>`).join('');$('#detailWhy').textContent='연결 이유 · '+metaWhy(m);const a=$('#detailOriginalLinkBtn');if(m.kind==='link'&&m.url){a.href=m.url;a.textContent=isYouTubeUrl(m.url)?'YouTube에서 열기 ↗':'원본 링크 열기 ↗';a.hidden=false}else{a.hidden=true;a.removeAttribute('href')}setBookOpen($('#detail'),true)}
@@ -466,7 +468,7 @@ $('#doubleViewBtn').onclick=()=>setViewChoice('double');
 renderSpread(posOfMoment(LTDEMO.get()),LTDEMO.get(),true);setTimeout(syncLensClone,120);
 // #627: 꼬리표 칩 규칙(tag-line.mjs)이 클래식 스크립트 뒤에 도착한다 — 페이지를 한 번 다시 그려 칩을 붙인다.
 addEventListener('lt41-tagline-ready',()=>{if(machineState==='IDLE'&&!document.fullscreenElement)renderSpread(current,null,false)});
-window.__TRACK59__={playbackMoments:()=>allMoments(),getState:()=>({current,machineState,lensOn,recent:[...recent],detail:$('#detail').classList.contains('open'),viewer:$('#viewer').classList.contains('open'),archive:$('#archivePanel').classList.contains('open'),branch:$('#branchModal').classList.contains('open'),page:current,total:pageCount(),pageIds:pageSteps().map(x=>x.id),shape:narrow()?'phone':'wide',mobile:single(),view:single()?'single':'double',queued:!!queuedTurn}),turnNext:()=>autoTurn('next'),turnPrev:()=>autoTurn('prev'),jump:(i,id)=>renderSpread(i,id,false),jumpToMoment:id=>renderSpread(posOfMoment(id),id,false),pageSteps,pageCount,posOfMoment,momentAtPos,currentSpread,spreadOfPos,setView:setViewChoice,showDetail,openArchive,openBranch,closeBranch,meta:metadataFor,normalizeHttpUrl,youtubeId,rejudgeOverflow:()=>markOverflowPages()};
+window.__TRACK59__={playbackMoments:()=>allMoments(),getState:()=>({current,machineState,lensOn,recent:[...recent],detail:$('#detail').classList.contains('open'),viewer:$('#viewer').classList.contains('open'),archive:$('#archivePanel').classList.contains('open'),branch:$('#branchModal').classList.contains('open'),page:current,total:pageCount(),pageIds:pageSteps().map(x=>x.id),shape:narrow()?'phone':'wide',mobile:single(),view:single()?'single':'double',queued:!!queuedTurn,finalizeRenderMs:Math.round(lastFinalizeRenderMs*10)/10}),turnNext:()=>autoTurn('next'),turnPrev:()=>autoTurn('prev'),jump:(i,id)=>renderSpread(i,id,false),jumpToMoment:id=>renderSpread(posOfMoment(id),id,false),pageSteps,pageCount,posOfMoment,momentAtPos,currentSpread,spreadOfPos,setView:setViewChoice,showDetail,openArchive,openBranch,closeBranch,meta:metadataFor,normalizeHttpUrl,youtubeId,rejudgeOverflow:()=>markOverflowPages()};
 /* #1001 (3): 같은 트리 안 순간 변경(고치기·삭제·이전 순간 바꾸기·연결·해제)은 셸이 모델만 갱신하고
    lt41-moments-saved로 알린다 — 화면을 다시 띄우지 않고 지금 펼침면·고른 순간·열린 상세·스크롤을 그대로 다시 그린다.
    boardSync·editTree(#997)와 같은 방식: 알림을 받아 화면이 자기 상태를 다시 그린다. 재적재 0. */
