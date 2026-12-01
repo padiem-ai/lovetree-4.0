@@ -4,9 +4,17 @@ import {settleHeaderAuth} from './header-initial.mjs';
 import {settleHomeTitleHint} from '../home-title-state.mjs';
 import {createNotifier, syncedNoticeText, NOTICE_HIDE_MS} from "./notice.mjs";
 import {LOGIN_NOTICE_PARAM, LOGIN_NOTICE_TEXT, LOGIN_NOTICE_BUTTON, loginNoticeFrom} from "./login-notice.mjs";
+import {unreadableTreeBackupNotice} from "./notice-runtime.mjs";
 
 export function createBootRuntime(ctx){
-  function backup(){const data=ctx.member?.state();if(!data){(0,ctx.notify)('백업할 내 기록이 없어요.');return;}const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));a.href=url;a.download='lovetree-draft.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),0);}
+  function backup(){
+   const data=ctx.member?.state();
+   if(!data){(0,ctx.notify)('백업할 내 기록이 없어요.');return;}
+   const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+   a.href=url;a.download='lovetree-draft.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),0);
+   const warning=unreadableTreeBackupNotice(ctx.quarantinedTreeCount);
+   if(warning)(0,ctx.notify)(warning,{hold:true});
+  }
 
   function openAssets(opener=document.activeElement){if(!ctx.member?.snapshot().owned){(0,ctx.notify)('로그인한 뒤 내가 올린 사진·영상을 확인할 수 있어요.');return;}ctx.shellDialogs.rememberOpener(opener);(0,ctx.panel)('account-assets');ctx.uploads.openAssets();}
 

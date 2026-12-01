@@ -22,7 +22,7 @@ function stateAfterDelta(accountState, delta){
  const ordered=Array.isArray(delta.treeOrder)?delta.treeOrder.map(id=>byId.get(id)).filter(Boolean):merged;
  return validateState({version:1,trees:ordered,prefs:delta.prefs!==undefined&&delta.prefs!==null?delta.prefs:accountState.prefs});
 }
-export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=()=>{},navigate=()=>{},delay,makeClientKey=()=>`v41-${newId()}`,schedule,cancelSchedule,draftStorage=sessionDraftStorage(),cacheStorage=sessionCacheStorage(),themeStorage=cacheStorage}){
+export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=()=>{},onQuarantinedCount=()=>{},navigate=()=>{},delay,makeClientKey=()=>`v41-${newId()}`,schedule,cancelSchedule,draftStorage=sessionDraftStorage(),cacheStorage=sessionCacheStorage(),themeStorage=cacheStorage}){
  let document=EMPTY_STATE(),subject=null,bound=false,active=true,mismatch=false,themeMissing=false,migrateTheme=false;
  let accountState=null,accountThemeMissing=false,themeIntent=null,firstThemeSave=false,deltaWrites=false;
  // #1815 보유 저장: 서버가 delta-writes를 알렸을 때만 patch를 단다. 알리지 않으면 속성이 없어
@@ -38,6 +38,8 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
  const wrapped={get:async()=>{const result=await api.get();if(!active)return {ok:false,status:401};
    if(result.ok){if(subject&&subject!==result.subject){mismatch=true;bound=false;return {ok:false,status:401,code:'account_changed'};}
      subject=result.subject;bound=result.writeSubjectBound===true&&typeof subject==='string'&&!!subject;
+     // #1879: 성공한 서버 읽기의 보관 개수만 화면 표시로 전한다(0개면 기존 표시를 거둔다).
+     onQuarantinedCount(Number.isSafeInteger(result.quarantined)&&result.quarantined>0?result.quarantined:0);
      deltaWrites=result.deltaWrites===true;
      if(deltaWrites&&typeof api.patch==='function')wrapped.patch=wrappedPatch;else delete wrapped.patch;
      themeMissing=result.themeMissing===true||!Object.hasOwn(result.state?.prefs||{},'theme');

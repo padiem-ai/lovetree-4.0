@@ -2,8 +2,23 @@
 import {createNotifier, syncedNoticeText, NOTICE_HIDE_MS} from "./notice.mjs";
 import {createNoticeQueue} from "./notice-queue.mjs";
 
+// #1879: 읽기 응답의 보관 개수만 고객 안내에 쓰며 원본 트리는 화면으로 전달하지 않는다.
+export function unreadableTreeBackupNotice(count){
+  return Number.isSafeInteger(count)&&count>0
+    ? `열 수 없는 트리 ${count}개 보관 중 · 백업 파일에는 들어 있지 않아요` : '';
+}
+
 export function createNoticeRuntime(ctx){
   let $, noticeQueue, syncedNoticeKeys, shellNotice, updatesCardBox, guardNoticeKey;
+  let quarantinedTreeCount=0;
+  function setQuarantinedTreeCount(count){
+    quarantinedTreeCount=Number.isSafeInteger(count)&&count>0?count:0;
+    const notice=document.getElementById('settings-unreadable-trees');
+    if(!notice)return;
+    const message=unreadableTreeBackupNotice(quarantinedTreeCount);
+    notice.textContent=message;
+    notice.hidden=!message;
+  }
   // #666: 알림 줄(토스트)은 화면 아래에 늘 붙어 있는 것들 — '새 소식·의견 보내기' 링크 줄, ＋ 단추, 새 소식 카드 —
   // 을 덮지 않는다. 붙어 있는 것들의 가장 높은 윗변을 좌표로 재서 그 위로 올린다(글자 크기·화면 폭이 달라도 겹침 0).
   // 390 실측: 링크 줄 아래 10~37px·＋ 단추 12~68px·카드 86~152px → 알림 줄 아래 134px.
@@ -41,7 +56,9 @@ export function createNoticeRuntime(ctx){
     shellNotice:{get:()=>shellNotice,set:value=>{shellNotice=value;}},
     hideToast:{value:hideToast},
     notify:{value:notify},
-    workspaceGuardNotice:{value:workspaceGuardNotice}
+    workspaceGuardNotice:{value:workspaceGuardNotice},
+    quarantinedTreeCount:{get:()=>quarantinedTreeCount},
+    setQuarantinedTreeCount:{value:setQuarantinedTreeCount}
   });
   return {mount(){
     $=id=>document.getElementById(id);
