@@ -3743,7 +3743,7 @@ test('#1084 세로 영상 첫 화면의 미디어 칸에는 회색 여백이 없
   tree = addMoment(tree, {...input, title: '세로 쇼츠 마지막 순간', date: '2026-11-23', url: 'https://www.youtube.com/shorts/9NXOCr-T8LU'}, tree.moments[0].id, '2026-11-23T10:00:00.000Z');
   const workspace = {revision: 1, state: {version: 1, trees: [tree], prefs: {displayName: '시험 계정'}}, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: '2026-11-23T10:00:00.000Z'};
   // 회청색으로 레터박싱된 가로 썸네일: 가운데에만 세로 영상이 있는 실제 실패 조건.
-  const thumb = '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#2e81a5"/><stop offset=".5" stop-color="#edb24d"/><stop offset="1" stop-color="#783e83"/></linearGradient></defs><rect width="480" height="360" fill="#465267"/><rect x="165" width="150" height="360" fill="url(#g)"/><circle cx="240" cy="130" r="53" fill="#e4f5ed"/><path d="M170 320 L240 195 L310 320" fill="#e14b60"/></svg>';
+  const thumb = '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#a24e75"/><stop offset=".5" stop-color="#edb24d"/><stop offset="1" stop-color="#783e83"/></linearGradient></defs><rect width="480" height="360" fill="#465267"/><rect x="138.75" width="202.5" height="360" fill="url(#g)"/><circle cx="240" cy="130" r="53" fill="#e4f5ed"/><path d="M170 320 L240 195 L310 320" fill="#e14b60"/></svg>';
   const server = await serve(), base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({headless: true});
   try {
@@ -3757,7 +3757,8 @@ test('#1084 세로 영상 첫 화면의 미디어 칸에는 회색 여백이 없
         }, theme);
         await ctx.route('**/*', r => {
           const url = new URL(r.request().url());
-          if (url.hostname === 'i.ytimg.com') return r.fulfill({status: 200, contentType: 'image/svg+xml', body: thumb});
+          if (url.hostname === 'i.ytimg.com') return url.pathname.endsWith('/hqdefault.jpg')
+            ? r.fulfill({status: 200, contentType: 'image/svg+xml', body: thumb}) : r.abort();
           if (url.origin !== base) return r.abort();
           if (url.pathname === '/api/workspace') return r.fulfill({status: 200, json: workspace});
           if (url.pathname === '/api/community/stats') return r.fulfill({status: 200, json: {trees: 8, moments: 21}});
@@ -3775,11 +3776,13 @@ test('#1084 세로 영상 첫 화면의 미디어 칸에는 회색 여백이 없
         }, null, {timeout: 15000});
         const geometry = await page.evaluate(() => {
           const m = document.querySelector('#view').contentDocument.getElementById('orbit').shadowRoot.querySelector('.recent-media.vertical');
-          const doc = m.ownerDocument, pre = doc.defaultView.getComputedStyle(m, '::before'), r = m.getBoundingClientRect();
-          return {media: [r.width, r.height], background: doc.defaultView.getComputedStyle(m).backgroundColor, pseudo: {width: Number.parseFloat(pre.width), height: Number.parseFloat(pre.height), image: pre.backgroundImage, blur: pre.filter}, imageFit: doc.defaultView.getComputedStyle(m.querySelector('img')).objectFit};
+          const layer = m.querySelector('.lt-video-thumb-backdrop');
+          const pre = getComputedStyle(layer), r = m.getBoundingClientRect(), b = layer.getBoundingClientRect();
+          return {media: [r.width, r.height], background: {width:b.width,height:b.height,fit:pre.objectFit,hidden:layer.getAttribute('aria-hidden')}};
         });
-        assert.ok(geometry.pseudo.image.includes('url(') && geometry.pseudo.blur.includes('blur('), '세로 썸네일 흐림 층이 있어야 한다');
-        assert.ok(geometry.pseudo.width >= geometry.media[0] && geometry.pseudo.height >= geometry.media[1], '흐림 층이 미디어 칸 전체를 덮는다: ' + JSON.stringify(geometry));
+        assert.equal(geometry.background.fit,'cover','세로 썸네일 배경이 있다');
+        assert.equal(geometry.background.hidden,'true','흐림 층은 장식이다');
+        assert.ok(geometry.background.width >= geometry.media[0] && geometry.background.height >= geometry.media[1], '흐림 층이 미디어 칸 전체를 덮는다: ' + JSON.stringify(geometry));
         for (const playing of [false, true]) {
           if (playing) {
             await media.locator('[data-recent-play]').click();
@@ -3831,12 +3834,13 @@ test('#1084 세로 영상 첫 화면의 미디어 칸에는 회색 여백이 없
               ? '.orbit-dialog[open] .index-row-thumb.is-vertical'
               : '.orbit-dialog[open] .detail-vertical-stage');
             await locator.waitFor({state: 'visible', timeout: 15000});
+            await locator.locator('.lt-video-thumb-backdrop').waitFor({state:'attached'});
             if (process.env.LT_1084_CAPTURE_DIR) await page.screenshot({path: join(process.env.LT_1084_CAPTURE_DIR, `${slot}-after-${width}-${theme}.png`), animations: 'disabled'});
             const info = await locator.evaluate(el => {
-              const bg = getComputedStyle(el, '::before'), r = el.getBoundingClientRect();
-              return {image: bg.backgroundImage, filter: bg.filter, width: r.width, height: r.height};
+              const layer = el.querySelector('.lt-video-thumb-backdrop');
+              return {fit:layer&&getComputedStyle(layer).objectFit, hidden:layer?.getAttribute('aria-hidden')};
             });
-            assert.ok(info.image.includes('url(') && info.filter.includes('blur('), slot + ': 흐린 배경 사용');
+            assert.deepEqual(info,{fit:'cover',hidden:'true'},slot + ': 장식 배경 사용');
             const png = await locator.screenshot({animations: 'disabled'});
             const count = await page.evaluate(async b64 => {
               const blob = await (await fetch('data:image/png;base64,' + b64)).blob();
@@ -3865,17 +3869,17 @@ test('#1084 세로 영상 첫 화면의 미디어 칸에는 회색 여백이 없
               // 판정할 때 iframe 안의 현재 요소를 다시 찾아 오래된 DOM 참조를 피한다.
               const frame = document.getElementById('view'), doc = frame?.contentDocument;
               const el = doc?.querySelector(selector);
-              const layer = el?.querySelector('.yt-vertical-backdrop,.lt-vertical-backdrop');
-              const pic = layer?.querySelector('img');
+              const layer = el?.querySelector('.lt-video-thumb-backdrop');
+              const pic = el?.querySelector('img');
               const css = layer ? doc.defaultView.getComputedStyle(layer) : null;
-              if (!el?.getClientRects().length || !(pic?.naturalWidth > 0) || !css?.filter?.includes('blur(')) return false;
+              if (!el?.getClientRects().length || !(pic?.naturalWidth > 0) || css?.objectFit !== 'cover') return false;
               window.__lt1084Tracked = {node: el, frame: frame.contentWindow, document: doc, href: frame.contentWindow.location.href};
               const r = el.getBoundingClientRect();
-              return {image: pic.currentSrc || '', loaded: true, filter: css.filter, width: r.width, height: r.height};
+              return {image: pic.currentSrc || '', loaded: true, fit: css.objectFit, width: r.width, height: r.height};
             }, screenshotSelector, {timeout: Math.max(1, readyDeadline - Date.now())});
             const info = await ready.jsonValue();
             if (process.env.LT_1084_CAPTURE_DIR) await page.screenshot({path: join(process.env.LT_1084_CAPTURE_DIR, `${slot}-after-${width}-${theme}.png`), animations: 'disabled'});
-            assert.ok(info.loaded && info.image && info.filter.includes('blur('), slot + ': 세로 썸네일 배경이 이미지로 채워진다');
+            assert.ok(info.loaded && info.image && info.fit==='cover', slot + ': 세로 썸네일 배경이 이미지로 채워진다');
             // #1084: 화면 이동 후 보드 미디어가 다시 그려질 수 있다.
             // 요소가 스크린샷 도중 분리될 때만 현재 iframe에서 다시 찾아 촬영한다.
             // Playwright 기본 30초 상한을 모든 시도에 합쳐서 적용한다. 고정 대기는 없다.
@@ -4220,10 +4224,12 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
-  // 공지 링크가 아래 줄에 더해져 뒤따르는 링크 자리가 바뀌었다 — 다섯 링크의 새 기준이다.
+  // #1826 결정(대표 확인): 높이 500 이하 가로 화면은 알림 카드를 띄우지 않고 '보기' 단추만 남긴다.
+  // 그래서 844x390의 noticeView는 카드 우측 위 자리(774.5,77)로 바뀌고(카드 글·틀이 없어져 단추가 카드 안 맨 오른쪽에 놓인다),
+  // noticeClose(닫기)는 숨겨져 null이다. 아래 줄의 news·notices·feedback 자리는 공지 링크가 더해져 바뀐 기준이다.
   const expected = {
     '390x844': { toggle: [214,6,44,44], more: [330,6,44,44], login: [266,6,56,44], noticeView: [273.5,726,52.5,38], noticeClose: [332,726,38,38], news: [47,793,44,44], notices: [99,793,22.5,44], feedback: [129.5,793,59.5,44], hero1: [75,313.5,240,44], hero2: [75,375.5,240,44], hero3: [75,529.5,240,44] },
-    '844x390': { toggle: [696,9.5,44,44], more: null, login: [756,9.5,72,44], noticeView: [710.5,271,52.5,44], noticeClose: [769,271,44,44], news: [206.6,336,62.1,44], notices: [278.7,336,45.3,44], feedback: [334,336,87.4,44], hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
+    '844x390': { toggle: [696,9.5,44,44], more: null, login: [756,9.5,72,44], noticeView: [774.5,77,52.5,44], noticeClose: null, news: [206.6,336,62.1,44], notices: [278.7,336,45.3,44], feedback: [334,336,87.4,44], hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
     '1440x900': { toggle: [1288,10,44,44], more: null, login: [1352,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], notices: [88.1,846,45.3,44], feedback: [143.4,846,87.4,44], hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
   };
   try {

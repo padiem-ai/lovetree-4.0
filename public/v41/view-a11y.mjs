@@ -14,6 +14,10 @@ export const DIALOGS = Object.freeze([
   ['#finalCTA', 'show'], ['#cinemaControls', 'show'], ['.lt-lightbox', 'attached']
 ]);
 
+// 초점을 가두지는 않지만 셸의 ＋ 단추가 가리는 판(#1817: 390 트리의 순간 판은 트리 아래에서 열린다).
+// 셸은 이 상태도 lt-layer-open으로 받아 ＋ 단추를 숨긴다. 판이 닫히면(hidden) 목록에서 빠진다.
+const LAYER_ONLY = Object.freeze(['#treeDetail:not([hidden])']);
+
 const FULL_DIALOGS = {
   book: '#viewer,#branchModal,#overview,#playback,.lt-lightbox',
   network: '#ltViewer,#branchChooser,.lt-lightbox'
@@ -186,6 +190,19 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
 
   // 대화상자: 열릴 때 첫 조작 요소로, Tab은 내부에서 순환하고 닫히면 연 곳으로 돌아간다.
   const traps = [];
+  // 셸이 떠 있는 ＋ 단추를 숨길 수 있도록, 대화창(DIALOGS)이나 순간 판(LAYER_ONLY)이 하나라도 열려 있는 상태를 문서에 적고 알린다(#1816·#1817).
+  let layerPublished = null;
+  function publishLayerState() {
+    const open = traps.length > 0 || LAYER_ONLY.some(sel => doc.querySelector(sel));
+    if (open === layerPublished) return;
+    layerPublished = open;
+    const root = doc.documentElement;
+    if (root?.dataset) {
+      if (open) root.dataset.ltLayerOpen = '1';
+      else delete root.dataset.ltLayerOpen;
+    }
+    if (typeof doc.dispatchEvent === 'function') doc.dispatchEvent(new Event('lt:layer-state'));
+  }
   const screen = doc.documentElement.dataset.v41Screen;
   const fullSelector = FULL_DIALOGS[screen];
   const isFull = el => Boolean(fullSelector && el.matches(fullSelector));
@@ -321,6 +338,7 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
         }
       }
     }
+    publishLayerState();
     if (fullSelector) {
       const current = top()?.el;
       syncBackground(current && isFull(current) ? current : null);

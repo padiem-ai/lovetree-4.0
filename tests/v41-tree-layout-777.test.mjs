@@ -499,7 +499,7 @@ test('#1295 화면: 트리 보기 동작별 뒤로 가기 기록', { skip: REQUI
   for (const width of [390, 1440]) {
     const { context, page, frame } = await openShellTree(browser, base, width);
     // 기록함: 카드 누름 → 상세. 한 번 뒤로 가면 닫힌 상태로 돌아온다.
-    await testBackNavigation(page, { frame, recorded: true, panels: ['.ts-detail[open]'], action: () => frame.evaluate(() => document.querySelector('#cards [data-kind="moment"]:not(.is-root)').click()) });
+    await testBackNavigation(page, { frame, recorded: true, panels: ['.ts-detail:not([hidden])'], action: () => frame.evaluate(() => document.querySelector('#cards [data-kind="moment"]:not(.is-root)').click()) });
     assert.equal(await frame.evaluate(() => document.querySelectorAll('#cards [data-kind]').length), 6, '뒤로 가기 뒤에도 카드 여섯 장이 보인다');
     // 기록 안 함: 확대·축소, 뿌리로, 전체, 묶음 펼치기 — 여러 번 눌러도 기록이 늘지 않는다.
     await testBackNavigation(page, { frame, recorded: false, action: () => frame.evaluate(() => document.getElementById('zoomIn').click()) });
@@ -526,7 +526,7 @@ test('#1333 화면: 트리 보기에서 고른 순간이 책·보드로 옮겨�
     });
     assert.ok(target, `${width}: 고를 순간이 있다`);
     await frame.evaluate(id => document.querySelector(`#cards [data-id="${id}"]`)?.click(), target);
-    await frame.waitForSelector('#treeDetail[open]', { timeout: 5000 });
+    await frame.waitForSelector('#treeDetail:not([hidden])', { timeout: 5000 });
     await frame.click('#treeDetailClose');
     assert.equal(await page.evaluate(() => window.LT41?.momentId || ''), target, `${width}: 셸의 현재 순간이 고른 순간이다`);
     await page.evaluate(() => document.querySelector('button[data-view="track59-sketchbook.html"]')?.click());
@@ -660,7 +660,7 @@ async function reportReloadTimeout(page, theme, wait, error, frame) {
     const view=document.getElementById('view'), inner=view?.contentWindow, doc=view?.contentDocument;
     return {
       refreshDone:inner?.__lt1525RefreshDone ?? null,
-      detailOpen:doc?.getElementById('treeDetail')?.open ?? null,
+      detailOpen:!!doc?.querySelector('#treeDetail:not([hidden])'),
       iframeHistoryLength:inner?.history?.length ?? null,
       iframeHistoryState:inner?.history?.state ?? null,
       iframeUrlTail:inner?.location?.href?.slice(-160) ?? null,
@@ -712,7 +712,7 @@ async function waitForTreeAfterBack(page, theme, frame) {
       if (next.contentWindow.location.href !== 'about:blank') return false;
     } catch { return false; }
     return inner.history.state?.lt41TreePanel !== 'detail' &&
-      !doc.querySelector('#treeDetail[open]') &&
+      !doc.querySelector('#treeDetail:not([hidden])') &&
       doc.querySelectorAll('#cards [data-kind="moment"]').length === 6 && view;
   }, null, { timeout: 10000 }).catch(error => reportReloadTimeout(page, theme, 'back', error, frame));
   const visibleFrame = await handle.asElement().contentFrame();
@@ -753,11 +753,11 @@ test('#1525 상세 창은 새로고침·뒤로 가기·주소 다시 열기 6/6 
     try {
       let frame = await waitForSettledView(page, theme, 'initial-settle');
       await frame.locator('#cards [data-kind="moment"]:not(.is-root)').first().click();
-      await frame.locator('#treeDetail[open]').waitFor({ state: 'visible' });
+      await frame.locator('#treeDetail:not([hidden])').waitFor({ state: 'visible' });
       // 상세 열림과 기록 저장이 끝나야 새로고침 뒤 같은 내용을 찾는다.
       await page.waitForFunction(() => {
         const view = document.getElementById('view'), doc = view?.contentDocument;
-        return !view?.hidden && !!doc?.getElementById('treeDetail')?.open &&
+        return !view?.hidden && !!doc?.querySelector('#treeDetail:not([hidden])') &&
           !!view.contentWindow?.history.state?.lt41TreePanel &&
           view.contentWindow.history.state.lt41TreePanel === 'detail' &&
           history.state?.lt41TreeDetail === true &&
@@ -771,36 +771,36 @@ test('#1525 상세 창은 새로고침·뒤로 가기·주소 다시 열기 6/6 
         const view = document.getElementById('view'), doc = view?.contentDocument;
         return !view?.hidden && doc?.readyState === 'complete' &&
           !!doc.querySelector('#cards [data-kind="moment"]') &&
-          !!doc.getElementById('treeDetail')?.open &&
+          !!doc.querySelector('#treeDetail:not([hidden])') &&
           view.contentWindow?.history.state?.lt41TreePanel === 'detail';
       }, null, { timeout: 10000 }).catch(async error => {
         const snapshot=await page.evaluate(() => {
           const view=document.getElementById('view'),doc=view?.contentDocument;
           return {hash:location.hash,shellState:history.state,frameUrl:view?.contentWindow?.location.href,
             viewHidden:view?.hidden,ready:doc?.readyState,cards:doc?.querySelectorAll('#cards [data-kind="moment"]').length,
-            detailOpen:doc?.getElementById('treeDetail')?.open,frameState:view?.contentWindow?.history.state};
+            detailOpen:!!doc?.querySelector('#treeDetail:not([hidden])'),frameState:view?.contentWindow?.history.state};
         }).catch(e=>({inspectionError:String(e)}));
         console.error('TREE_RELOAD_RESTORE_CHECK',theme,JSON.stringify(snapshot));
         throw error;
       });
       frame = await waitForSettledView(page, theme, 'reload-settle', restoredTitle);
-      assert.equal(await frame.locator('#treeDetail[open]').count(), 1, '새로고침');
+      assert.equal(await frame.locator('#treeDetail:not([hidden])').count(), 1, '새로고침');
       // 상세 기록에서 뒤로 간 뒤 셸 교대가 끝난 트리를 확인한다.
       await page.evaluate(() => {
         const visible = [...document.querySelectorAll('#view, #view-next')].find(f => !f.hidden && f.getClientRects().length > 0);
         visible?.contentWindow?.history.back();
       });
       frame = await waitForTreeAfterBack(page, theme, frame);
-      assert.equal(await frame.locator('#treeDetail[open]').count(), 0, '뒤로 가기');
+      assert.equal(await frame.locator('#treeDetail:not([hidden])').count(), 0, '뒤로 가기');
       await page.goto(openedUrl, { waitUntil: 'load' });
       await page.waitForFunction(() => {
         const view = document.getElementById('view'), doc = view?.contentDocument;
         return !view?.hidden && doc?.readyState === 'complete' &&
           !!doc.querySelector('#cards [data-kind="moment"]') &&
-          !!doc.getElementById('treeDetail')?.open;
+          !!doc.querySelector('#treeDetail:not([hidden])');
       }, null, { timeout: 10000 }).catch(error => reportReloadTimeout(page, theme, 'reopen-address', error));
       frame = await waitForSettledView(page, theme, 'reopen-settle', restoredTitle);
-      assert.equal(await frame.locator('#treeDetail[open]').count(), 1, '주소 다시 열기');
+      assert.equal(await frame.locator('#treeDetail:not([hidden])').count(), 1, '주소 다시 열기');
     } finally { await context.close(); }
   });
 });
@@ -818,7 +818,7 @@ test('#1525 상세 재적재는 뒤로 가기 기록을 중복 생성하지 않�
       await frame.locator('#cards [data-kind="moment"]:not(.is-root)').first().click();
       await page.waitForFunction(() => {
         const view=document.getElementById('view');
-        return !view?.hidden && !!view.contentDocument?.getElementById('treeDetail')?.open &&
+        return !view?.hidden && !!view.contentDocument?.querySelector('#treeDetail:not([hidden])') &&
           view.contentWindow?.history.state?.lt41TreePanel==='detail' &&
           history.state?.lt41TreeDetail === true;
       },null,{timeout:10000});
@@ -827,7 +827,7 @@ test('#1525 상세 재적재는 뒤로 가기 기록을 중복 생성하지 않�
       await page.reload({waitUntil:'load'});
       await page.waitForFunction(() => {
         const view=document.getElementById('view');
-        return !view?.hidden && !!view.contentDocument?.getElementById('treeDetail')?.open &&
+        return !view?.hidden && !!view.contentDocument?.querySelector('#treeDetail:not([hidden])') &&
           view.contentWindow?.history.state?.lt41TreePanel==='detail' &&
           new URL(view.contentWindow.location.href).searchParams.has('open');
       },null,{timeout:10000});
@@ -849,7 +849,7 @@ test('#1525 상세 재적재는 뒤로 가기 기록을 중복 생성하지 않�
       assert.equal(after.index ?? after.length,before.index ?? before.length,'같은 상세 재적재는 기록을 늘리지 않는다');
       assert.equal(after.panel,'detail','재적재 뒤 상세 기록 유지');
       assert.equal(after.pick,before.pick,'재적재 뒤 선택한 순간 유지');
-      assert.equal(await frame.locator('#treeDetail[open]').count(),1,'재적재 뒤 상세 창 유지');
+      assert.equal(await frame.locator('#treeDetail:not([hidden])').count(),1,'재적재 뒤 상세 창 유지');
       await page.evaluate(() => {
         const visible=[...document.querySelectorAll('#view, #view-next')].find(f=>!f.hidden&&f.getClientRects().length>0);
         visible?.contentWindow?.history.back();
@@ -864,7 +864,7 @@ test('#1525 상세 재적재는 뒤로 가기 기록을 중복 생성하지 않�
       },null,{timeout:10000})
         .catch(error=>reportReloadTimeout(page,theme,'after-back',error,frame));
       frame = await page.locator('#view').elementHandle().then(handle => handle.contentFrame());
-      assert.equal(await frame.locator('#treeDetail[open]').count(),0,'뒤로 간 상세는 재적재에도 닫힌 상태');
+      assert.equal(await frame.locator('#treeDetail:not([hidden])').count(),0,'뒤로 간 상세는 재적재에도 닫힌 상태');
       assert.equal(await frame.evaluate(() => window.navigation?.currentEntry?.index ?? history.length),
         closed.index ?? closed.length,'닫힌 상세의 재적재는 기록 추가 없음');
     } finally { await context.close(); }
@@ -872,7 +872,7 @@ test('#1525 상세 재적재는 뒤로 가기 기록을 중복 생성하지 않�
 });
 
 /* #1368: 트리 상세는 DOM [open]뿐 아니라 실제 픽셀에서도 글자가 읽혀야 한다. */
-test('#1368 트리 상세 판 글자 대비와 무대 흐림 — 390·1440 밤·정원', {
+test('#1368 트리 상세 판 글자 대비 — 390·1440 밤·정원', {
   skip: REQUIRE ? false : skip, timeout: 180000
 }, async (t) => {
   if (skip) assert.fail(`필수 화면 시험 환경 누락: ${skip}`);
@@ -888,7 +888,7 @@ test('#1368 트리 상세 판 글자 대비와 무대 흐림 — 390·1440 밤·
         const rect = await card.boundingBox();
         assert.ok(rect && rect.width > 0, '실제 누를 카드가 있다');
         await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
-        const dialog = frame.locator('#treeDetail[open]');
+        const dialog = frame.locator('#treeDetail:not([hidden])');
         await dialog.waitFor({ state: 'visible' });
         for (const selector of ['#treeDetailTitle', '#treeDetailNote', '#treeDetailClose', '#openMoment']) {
           assert.ok(await frame.locator(selector).isVisible(), `${selector} 화면에 표시`);
@@ -918,12 +918,6 @@ test('#1368 트리 상세 판 글자 대비와 무대 흐림 — 390·1440 밤·
         }, png.toString('base64'));
         assert.ok(pixels.contrast >= 125 && pixels.changed >= 20,
           `${width} ${theme}: 상세 판 제목 실제 픽셀 대비가 충분해야 함 ${JSON.stringify(pixels)}`);
-        const outside = await frame.evaluate(() => ({
-          blur: getComputedStyle(document.querySelector('.ts-world')).filter,
-          backdrop: getComputedStyle(document.querySelector('#treeDetail'), '::backdrop').backgroundColor
-        }));
-        assert.match(outside.blur, /blur\(3px\)/, '판 바깥 트리 무대만 흐려짐');
-        assert.equal(outside.backdrop, 'rgba(0, 0, 0, 0)', '상세 판을 가리는 덮개 효과 제거');
       } finally { await context.close(); }
     });
   }
@@ -965,4 +959,244 @@ test('#1762 썸네일 없는 순간 칸은 종류 아이콘과 제목, 읽기 �
       await context.close();
     }
   } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});
+
+
+const panelVideo = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+const panelLink = 'https://example.com/moment';
+
+async function openTreePanelFixture(context, base, path, theme, note) {
+  const workspace = treeWorkspace();
+  const tree = workspace.state.trees[0];
+  Object.assign(tree.moments[0], { type: 'video', url: panelVideo, startSeconds: 12, endSeconds: 24 });
+  Object.assign(tree.moments[1], { type: 'link', url: panelLink });
+  if (note) tree.moments[0].note = note;
+  await context.addInitScript(theme => {
+    localStorage.setItem('lt41.tips.firstTree', '1');
+    localStorage.setItem('lt41.theme', theme);
+  }, theme);
+  const publicVisit = path === 'visit';
+  await context.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.hostname === 'www.youtube-nocookie.com') return route.fulfill({ contentType: 'text/html', body: '<title>시험 재생기</title>' });
+    if (url.hostname.endsWith('.ytimg.com')) return route.fulfill({ path: 'public/og/lovetree-card.png' });
+    if (url.origin !== base) return route.abort();
+    if (url.pathname === '/api/workspace' && !publicVisit) return route.fulfill({ json: workspace });
+    if (url.pathname.startsWith('/api/public/visits/')) {
+      return route.fulfill({ json: {
+        visit: { shareId: 'panel-test', view: 'tree', entryMomentId: 'm1', prefs: {} },
+        tree: { ...tree, id: 'panel-test' }, shelf: []
+      } });
+    }
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) {
+      return route.fulfill({ status: 401, json: { error: { code: 'unauthenticated' } } });
+    }
+    return route.continue();
+  });
+  const page = await context.newPage();
+  await page.goto(base + (publicVisit ? '/v41/#visit/panel-test/tree' : '/v41/?account=1'));
+  if (!publicVisit) {
+    await page.waitForFunction(() => window.LT41?.tree?.id === 't6');
+    await page.evaluate(() => document.querySelector('[data-view="track61-tree.html"]').click());
+  }
+  await page.waitForFunction(publicVisit => {
+    const view = document.querySelector('#view');
+    return !view?.hidden && view?.contentDocument?.querySelector('#cards [data-id="m2"]')
+      && Boolean(view.contentWindow.LTDEMO?.visitReadOnly) === publicVisit;
+  }, publicVisit);
+  return { page, frame: await (await page.$('#view')).contentFrame() };
+}
+
+test('#1763 트리와 순간이 한 화면에 있고 선택·재생·닫기가 이어진다', {
+  skip: REQUIRE ? false : skip || 'LT_TREE_777_REQUIRE=1 일 때 실행', timeout: 180_000
+}, async t => {
+  if (skip) assert.fail(skip);
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height] of [[390, 844], [844, 390], [1440, 900], [2560, 1440]]) {
+      for (const path of ['own', 'visit']) await t.test(`${path} ${width}×${height}`, async () => {
+        const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        try {
+          const { page, frame } = await openTreePanelFixture(context, base, path, path === 'own' ? 'night' : 'garden');
+          const stage = frame.locator('#stage');
+          const closedBox = await stage.boundingBox();
+          const first = frame.locator('#cards [data-id="m1"]');
+          const second = frame.locator('#cards [data-id="m2"]');
+          const panel = frame.locator('#treeDetail');
+          await first.click();
+          assert.equal(await panel.isVisible(), true);
+          const openBox = await stage.boundingBox();
+          const panelBox = await panel.boundingBox();
+          const toolbarBox = await frame.locator('.lt-screen-toolbar').boundingBox();
+          const overlap = Math.max(0, Math.min(openBox.x + openBox.width, panelBox.x + panelBox.width) - Math.max(openBox.x, panelBox.x))
+            * Math.max(0, Math.min(openBox.y + openBox.height, panelBox.y + panelBox.height) - Math.max(openBox.y, panelBox.y));
+          assert.equal(overlap, 0, '트리와 순간 판의 겹침은 0');
+          assert.ok(panelBox.y >= toolbarBox.y + toolbarBox.height, '순간 판은 도구 줄보다 아래');
+          const styles = await frame.evaluate(() => ({
+            filters: ['#stage', '#world', '#treeDetail'].flatMap(id => {
+              const style = getComputedStyle(document.querySelector(id));
+              return [style.filter, style.backdropFilter];
+            }),
+            overflow: Math.max(document.documentElement.scrollWidth - innerWidth, ...['treeDetail', 'treeDetailScroll'].map(id => {
+              const element = document.getElementById(id);
+              return element.scrollWidth - element.clientWidth;
+            }))
+          }));
+          assert.deepEqual(styles.filters, Array(6).fill('none'), '흐림 효과 없음');
+          assert.equal(styles.overflow, 0, '가로로 넘치지 않음');
+          if (width === 390) {
+            assert.ok(panelBox.y >= openBox.y + openBox.height, '순간은 트리 아래');
+            assert.equal(panelBox.width, closedBox.width);
+          } else {
+            assert.ok(panelBox.x >= openBox.x + openBox.width, '순간은 트리 오른쪽');
+            assert.equal(panelBox.y, openBox.y);
+            assert.equal(panelBox.height, openBox.height);
+          }
+
+          const close = frame.getByRole('button', { name: '순간 닫기', exact: true });
+          const bookButton = panel.getByRole('button', { name: '책에서 보기' });
+          const bookBox = await bookButton.boundingBox();
+          assert.ok(bookBox.y + bookBox.height <= panelBox.y + panelBox.height, '책에서 보기 단추가 판 안에 보인다');
+          const closeBox = await close.boundingBox();
+          assert.equal(closeBox.width, 44);
+          assert.equal(closeBox.height, 44);
+          assert.equal(await first.getAttribute('aria-pressed'), 'true');
+          assert.equal(await panel.locator('iframe').count(), 0, '재생을 누르기 전에는 재생기가 없음');
+          const play = panel.getByRole('button', { name: '영상 재생', exact: true });
+          for (const control of [close, play, bookButton]) {
+            const style = await control.evaluate(node => {
+              const { color, backgroundColor, fontSize } = getComputedStyle(node);
+              const luminance = css => css.match(/\d+/g).slice(0, 3).map(Number)
+                .map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+                .reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+              const light = [luminance(color), luminance(backgroundColor)].sort((a, b) => b - a);
+              return { contrast: (light[0] + .05) / (light[1] + .05), fontSize: parseFloat(fontSize) };
+            });
+            assert.ok(style.contrast >= 4.5 && style.fontSize >= 12, JSON.stringify(style));
+          }
+          await play.click();
+          const player = panel.locator('iframe');
+          await player.waitFor();
+          if (width === 390 && path === 'own') {
+            const mobileAdd = page.locator('#mobile-add');
+            if (await mobileAdd.isVisible()) {
+              const playerBox = await player.boundingBox();
+              const addBox = await mobileAdd.boundingBox();
+              assert.ok(playerBox.x + playerBox.width <= addBox.x, '재생기가 아래 순간 추가 단추에 가리지 않는다');
+            }
+          }
+          const embed = new URL(await player.getAttribute('src'));
+          assert.equal(embed.hostname, 'www.youtube-nocookie.com');
+          assert.equal(embed.searchParams.get('start'), '12');
+          assert.equal(embed.searchParams.get('end'), '24');
+
+          const panelElement = await panel.elementHandle();
+          const historyLength = await frame.evaluate(() => history.length);
+          await second.click();
+          assert.equal(await frame.evaluate(() => history.length), historyLength, '순간 교체는 같은 열린 판의 기록을 갱신');
+          assert.equal(await panel.evaluate((current, original) => current === original, panelElement), true);
+          assert.deepEqual(await panel.boundingBox(), panelBox, '다른 순간을 열어도 판 위치는 그대로');
+          assert.equal(await panel.locator('#treeDetailTitle').textContent(), '순간 2');
+          assert.equal(await panel.locator('iframe').count(), 0, '다른 순간을 고르면 앞 영상이 멈춤');
+          assert.equal(await panel.getByRole('button', { name: '영상 재생' }).count(), 0);
+          assert.equal(await panel.getByRole('link', { name: '원본 링크 열기' }).getAttribute('href'), panelLink);
+          assert.equal(await first.getAttribute('aria-pressed'), 'false');
+          assert.equal(await second.getAttribute('aria-pressed'), 'true');
+          await close.click();
+          assert.equal(await panel.isVisible(), false);
+          assert.deepEqual(await stage.boundingBox(), closedBox, '닫으면 트리가 전체 폭으로 돌아옴');
+          assert.equal(await second.evaluate(node => node === document.activeElement), true, '닫은 뒤 마지막으로 고른 칸에 초점');
+
+          await first.press('Enter');
+          await page.keyboard.press('Escape');
+          assert.equal(await panel.isVisible(), false);
+          assert.equal(await first.evaluate(node => node === document.activeElement), true, 'Esc로 닫은 뒤 첫 칸에 초점');
+          await second.click();
+          await bookButton.click();
+          await page.waitForFunction(() => location.hash.includes('/book') && window.LT41?.momentId === 'm2');
+        } finally {
+          await context.close();
+        }
+      });
+    }
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('#1763 짧은 순간 판은 머리를 고정한 채 마지막 기록까지 스크롤된다', {
+  skip: REQUIRE ? false : skip || 'LT_TREE_777_REQUIRE=1 일 때 실행', timeout: 120_000
+}, async t => {
+  if (skip) assert.fail(skip);
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const note = '기억하고 싶은 장면\n처음 들은 목소리\n함께 따라 부른 후렴\n마지막 인사까지';
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height] of [[844, 390], [740, 360]]) {
+      for (const path of ['own', 'visit']) for (const theme of ['night', 'garden']) await t.test(`${path} ${width}×${height} ${theme}`, async () => {
+        const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        try {
+          const { page, frame } = await openTreePanelFixture(context, base, path, theme, note);
+          await frame.locator('#cards [data-id="m1"]').click();
+          const body = frame.locator('#treeDetailScroll');
+          const header = frame.locator('.ts-detail-header');
+          const close = frame.getByRole('button', { name: '순간 닫기' });
+          const record = frame.locator('#treeDetailNote');
+          const before = await body.boundingBox();
+          const headerBox = await header.boundingBox();
+          const closeBox = await close.boundingBox();
+          const recordBox = await record.boundingBox();
+          assert.ok(recordBox.y + recordBox.height > before.y + before.height,
+            '시험 자료의 끝부분은 처음에 스크롤 아래에 있다');
+
+          await page.mouse.move(before.x + before.width - 28, before.y + 30);
+          await page.mouse.wheel(0, 600);
+          await frame.waitForFunction(() => {
+            const body = document.getElementById('treeDetailScroll');
+            return body.scrollTop > 0 && body.scrollHeight - body.clientHeight - body.scrollTop <= 1;
+          });
+          assert.deepEqual(await header.boundingBox(), headerBox, '휠로 내려도 머리가 움직이지 않는다');
+          assert.deepEqual(await close.boundingBox(), closeBox, '닫기 단추가 머리에 계속 보인다');
+
+          await close.focus();
+          await page.keyboard.press('Tab');
+          assert.equal(await body.evaluate(node => node === document.activeElement), true, '닫기 다음에 본문 스크롤에 초점을 둘 수 있다');
+          await page.keyboard.press('Home');
+          await frame.waitForFunction(() => document.getElementById('treeDetailScroll').scrollTop === 0);
+          await page.keyboard.press('End');
+          await frame.waitForFunction(() => {
+            const body = document.getElementById('treeDetailScroll');
+            const record = document.getElementById('treeDetailNote');
+            const box = body.getBoundingClientRect();
+            const last = record.getBoundingClientRect();
+            return body.scrollTop > 0 && last.top >= box.top - 1 && last.bottom <= box.bottom + 1;
+          });
+          assert.match(await record.textContent(), /2026.*설렘[\s\S]*마지막 인사까지/);
+          assert.deepEqual(await header.boundingBox(), headerBox, '키보드로 끝까지 내려도 머리가 움직이지 않는다');
+          const add = page.locator('#mobile-add');
+          if (await add.isVisible()) {
+            const end = await record.boundingBox();
+            const fab = await add.boundingBox();
+            assert.ok(end.x + end.width <= fab.x || end.y + end.height <= fab.y || end.y >= fab.y + fab.height,
+              '끝까지 내려도 순간 추가 단추에 기록이 가려지지 않는다');
+          }
+          await page.keyboard.press('Escape');
+          assert.equal(await close.isVisible(), false, '본문에 초점이 있어도 이스케이프로 닫힌다');
+        } finally {
+          await context.close();
+        }
+      });
+    }
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
 });

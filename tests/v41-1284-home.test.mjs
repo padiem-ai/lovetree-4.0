@@ -14,7 +14,6 @@ const BASELINE=process.env.LT_1284_BASELINE==='1';
 const REQUIRE_TOUCH=process.env.LT_1346_REQUIRE==='1'||process.env.LT_1284_REQUIRE==='1';
 const OUT=process.env.LT_1284_CAPTURE_DIR||process.env.LT_1346_CAPTURE_DIR||'';
 const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2'};
-const BLANK=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64');
 const scenarios=[
  {type:'landscape',video:'jNQXAC9IVRw',vertical:false},
  {type:'vertical',video:'dQw4w9WgXcQ',vertical:true},
@@ -49,7 +48,9 @@ async function open({width,height=width===390?844:900,theme,scene,member=true,fu
   await page.route('**/v41/updates.json',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(updates?[{version:'99.0.0',date:'2026-11-28',items:[{kind:'fix',text:'화면 시험용 새 소식'}]}]:[])}));
  }
  await page.route('**/api/youtube/oembed**',route=>route.fulfill({status:scene.blocked?401:200,contentType:'application/json',body:scene.blocked?'{"error":"youtube_embed_forbidden"}':JSON.stringify({title:'실제 원본 영상 제목 '+scene.type,authorName:'시험 채널',thumbnailUrl:'https://i.ytimg.com/vi/'+scene.video+'/hqdefault.jpg'})}));
- await page.route('**/i.ytimg.com/**',route=>route.fulfill({status:200,contentType:'image/png',body:BLANK}));
+ const [thumbWidth,thumbHeight]=scene.vertical?[180,320]:[320,180];
+ await page.route('**/i.ytimg.com/**',route=>route.fulfill({status:200,contentType:'image/svg+xml',
+  body:'<svg xmlns="http://www.w3.org/2000/svg" width="'+thumbWidth+'" height="'+thumbHeight+'"><rect width="100%" height="100%" fill="#a54165"/></svg>'}));
  await page.route('**/youtube-nocookie.com/**',route=>route.fulfill({status:200,contentType:'text/html',body:'<title>YouTube video</title>'}));
  await page.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.video-consent','1');},theme);
  const url='http://127.0.0.1:'+globalThis._lt1284port+'/v41/'+(member?'?account=1':'');
@@ -83,7 +84,8 @@ async function snap(page,file){
  }finally{if(page.viewportSize().height!==original.height)await page.setViewportSize(original);}
 }
 async function measure(page,frame,scene){
- return {outer:await page.evaluate(()=>({width:document.documentElement.clientWidth,fab:(()=>{const el=document.querySelector('#mobile-add');if(!el||getComputedStyle(el).display==='none')return null;const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right};})(),scroll:document.documentElement.scrollWidth,bodyScroll:document.body.scrollTop,bodyHeight:document.body.scrollHeight,viewportHeight:innerHeight,frameTop:document.getElementById('view')?.getBoundingClientRect().top||0,links:(()=>{const el=document.querySelector('.home-links');if(!el)return null;const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right};})()})),inside:await frame.locator('#orbit').evaluate(el=>{const root=el.shadowRoot,c=root.querySelector('.recent-card'),m=root.querySelector('.recent-media'),a=root.querySelector('.center .actions'),n=root.querySelector('.center-note');const rc=c?.getBoundingClientRect(),rm=m?.getBoundingClientRect(),ra=a?.getBoundingClientRect(),rn=n?.getBoundingClientRect();return {notes:rn&&{top:rn.top,bottom:rn.bottom,left:rn.left,right:rn.right},card:rc&&{top:rc.top,bottom:rc.bottom,left:rc.left,right:rc.right,width:rc.width,height:rc.height},media:rm&&{width:rm.width,height:rm.height,className:m.className,computed:getComputedStyle(m).aspectRatio,blur:getComputedStyle(m,'::before').backgroundImage,thumbWidth:m.querySelector('.recent-thumb')?.getBoundingClientRect().width},actions:ra&&{top:ra.top,bottom:ra.bottom,left:ra.left,right:ra.right},playing:!!root.querySelector('.recent-frame'),viewer:root.querySelector('#mediaViewerHome')?.classList.contains('open')};})};
+ return {outer:await page.evaluate(()=>({width:document.documentElement.clientWidth,fab:(()=>{const el=document.querySelector('#mobile-add');if(!el||getComputedStyle(el).display==='none')return null;const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right};})(),scroll:document.documentElement.scrollWidth,bodyScroll:document.body.scrollTop,bodyHeight:document.body.scrollHeight,viewportHeight:innerHeight,frameTop:document.getElementById('view')?.getBoundingClientRect().top||0,links:(()=>{const el=document.querySelector('.home-links');if(!el)return null;const r=el.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right};})()})),inside:await frame.locator('#orbit').evaluate(el=>{const root=el.shadowRoot,c=root.querySelector('.recent-card'),m=root.querySelector('.recent-media'),a=root.querySelector('.center .actions'),n=root.querySelector('.center-note');const rc=c?.getBoundingClientRect(),rm=m?.getBoundingClientRect(),ra=a?.getBoundingClientRect(),rn=n?.getBoundingClientRect();
+ const image=m?.querySelector('.recent-thumb'),backdrop=m?.querySelector('.lt-video-thumb-backdrop');return {notes:rn&&{top:rn.top,bottom:rn.bottom,left:rn.left,right:rn.right},card:rc&&{top:rc.top,bottom:rc.bottom,left:rc.left,right:rc.right,width:rc.width,height:rc.height},media:rm&&{width:rm.width,height:rm.height,className:m.className,computed:getComputedStyle(m).aspectRatio,backdrop:backdrop?.getAttribute('aria-hidden'),thumbWidth:image?.naturalHeight ? Math.min(rm.width,rm.height*image.naturalWidth/image.naturalHeight) : 0,fit:image&&getComputedStyle(image).objectFit},actions:ra&&{top:ra.top,bottom:ra.bottom,left:ra.left,right:ra.right},playing:!!root.querySelector('.recent-frame'),viewer:root.querySelector('#mediaViewerHome')?.classList.contains('open')};})};
 }
 test('#1284 home layout and playback (1440/390, two themes, three media types)',{timeout:240000,skip:process.env.LT_1284_REQUIRE!=='1'?'브라우저 화면 전용 시험은 별도 화면 검사에서 실행':false},async()=>{
  const server=await serve();globalThis._lt1284port=server.address().port;
@@ -93,6 +95,7 @@ test('#1284 home layout and playback (1440/390, two themes, three media types)',
    const {context,page,frame}=await open({width,theme,scene});
    try{
     await frame.locator('.recent-card').waitFor({timeout:15000});
+    if(!BASELINE&&scene.vertical)await frame.locator('.recent-media[data-recent-state=ready] .lt-video-thumb-backdrop').waitFor();
     const before=await measure(page,frame,scene);
     const number=before.inside.notes||before.inside.actions;
     const overlap=bounds(before.outer.links,{...number,top:number.top+before.outer.frameTop,bottom:number.bottom+before.outer.frameTop,left:number.left,right:number.right});
@@ -100,7 +103,7 @@ test('#1284 home layout and playback (1440/390, two themes, three media types)',
     if(width===390){assert.equal(overlap,0,'숫자판과 링크 겹침 0');if(before.outer.fab)assert.equal(bounds(before.outer.links,before.outer.fab),0,'휴대폰 + 단추와 링크 겹침 0');const linkReadability=await page.locator('.home-links .feedback-link:visible').evaluateAll(els=>els.map(el=>({font:parseFloat(getComputedStyle(el).fontSize),width:el.clientWidth,content:el.scrollWidth})));for(const label of linkReadability){assert.ok(label.font>=13,'하단 링크 13px 이상');assert.ok(label.content<=label.width+1,'하단 링크 글자 잘림 0');}}
     assert.ok(before.outer.scroll<=before.outer.width+1,'가로 넘침 0');
     if(width===390&&scene.vertical)assert.ok(Math.abs(before.inside.card.width/before.inside.card.height-.8)<.12,'세로 영상 카드 비율 약 4:5');
-    if(scene.vertical){assert.ok(before.inside.media.blur!=='none','세로 영상 양옆 흐린 배경 유지');assert.ok(before.inside.media.thumbWidth<before.inside.media.width*.65,'세로 영상은 원본 비율을 유지하고 양옆에 흐린 배경을 보인다');}
+    if(scene.vertical){assert.equal(before.inside.media.backdrop,'true','세로 영상 양옆에 장식 배경이 있다');assert.equal(before.inside.media.fit,'contain');assert.ok(before.inside.media.thumbWidth<before.inside.media.width*.65,'세로 영상은 원본 비율을 유지하고 양옆에 흐린 배경을 보인다');}
     if(OUT)await snap(page,scene.type+'-'+theme+'-'+width+'-card.png');
     await frame.locator('.recent-meta strong').click();
     await frame.locator('#mediaViewerHome.open').waitFor({timeout:5000});

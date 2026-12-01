@@ -41,7 +41,10 @@ export function createFrameSheet(ctx){
       const dialogOpen=!!doc&&hasOpenDialog(doc);
       document.body.classList.toggle('lt-sheet-open',!!doc&&hasOpenLayer(doc));
       document.body.classList.toggle('lt-frame-dialog-open',dialogOpen);
+      document.body.classList.toggle('lt-layer-open',!!doc&&doc.documentElement.dataset.ltLayerOpen==='1');
       document.body.classList.toggle('lt-book-lightbox-open',!!doc&&!!doc.querySelector('.lt-lightbox'));};
+    // 장 안의 대화창이 열리고 닫힐 때(view-a11y의 DIALOGS)도 다시 맞춘다 — 떠 있는 ＋ 단추를 숨긴다.
+    d.addEventListener('lt:layer-state', sync);
     observeTree(d);
     syncCurrentSheet=sync;
     sheetObservers.set(frame,observer);

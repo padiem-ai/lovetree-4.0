@@ -128,9 +128,22 @@ function resetPlayerHost() {
   if (!host || host.tagName === 'IFRAME') {
     host = document.createElement('div');
     host.id = 'pbPlayer';
-    stage?.prepend(host);
+    const before = $('#pbGuardBefore');
+    if (before) before.after(host);
+    else stage?.prepend(host);
   } else {
     host.replaceChildren();
+  }
+  syncPlayerGuards();
+}
+
+/* #1785: 재생기가 있을 때만 앞뒤 초점 받이를 보인다(재생기 안에서 Tab으로 나올 길을 준다). */
+function syncPlayerGuards() {
+  const frame = $('#pbPlayer');
+  const on = !!frame && frame.tagName === 'IFRAME';
+  for (const id of ['#pbGuardBefore', '#pbGuardAfter']) {
+    const guard = $(id);
+    if (guard) guard.hidden = !on;
   }
 }
 
@@ -323,6 +336,7 @@ async function connectPlayer(myToken) {
       events: {
         onReady: () => {
           if (!open || myToken !== token) return;
+          syncPlayerGuards();
           try { player.getIframe?.()?.setAttribute?.('referrerpolicy', 'strict-origin-when-cross-origin'); } catch {}
           try { player.getIframe?.()?.setAttribute?.('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share'); } catch {}
           player.playVideo();
@@ -431,6 +445,24 @@ function wire() {
     // focusout 시점에는 다음 초점이 아직 정해지지 않았다 — 한 박자 뒤 활성 요소로 다시 판정한다.
     setTimeout(() => paintPlayerFocus(document.activeElement), 0);
   });
+  /* #1785: 재생기(다른 출처 iframe)에 초점이 있으면 책 문서의 Esc 처리기가 돌지 않는다. 그래서 재생기를 나오는 길을 분명히 준다:
+     재생기에서 Shift+Tab으로 나오면 창 머리의 닫기(×)로, Tab으로 나오면 '닫기 (Esc)' 단추로 간다.
+     재생기 밖에서 앞뒤 받이로 들어오면 재생기로 넘긴다. 키를 재생기 안에서 가로채지는 않는다(다른 출처라 불가). */
+  // 재생기 안에 있었는지는 재생기의 focusin으로 기억한다. 받이의 focusin 순서와 상관없도록 받이는 기억을 바꾸지 않는다.
+  let inPlayer = false;
+  overlay.addEventListener('focusin', (event) => {
+    const target = event.target;
+    if (target === $('#pbPlayer')) inPlayer = true;
+    else if (!target?.matches?.('.pb-focus-guard')) inPlayer = false;
+  });
+  const enterFromGuard = (exitSelector) => () => {
+    const fromPlayer = inPlayer;
+    inPlayer = false;
+    const target = fromPlayer ? $(exitSelector) : $('#pbPlayer');
+    target?.focus?.({ preventScroll: true });
+  };
+  $('#pbGuardBefore')?.addEventListener('focus', enterFromGuard('#pbClose'));
+  $('#pbGuardAfter')?.addEventListener('focus', enterFromGuard('#pbCloseBottom'));
   $('#pbRetry').addEventListener('click', () => {
     if (!open || !playerApiFailed) return;
     $('#pbRetry').disabled = true;

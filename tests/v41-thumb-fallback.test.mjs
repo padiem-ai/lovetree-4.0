@@ -465,11 +465,10 @@ test('#목록정렬 261117: 목록 줄의 섬네일이 실패하면 빈 슬롯�
 test('#1026 마지막 순간 영상은 후보를 기다리고 같은 칸에서만 결과를 바꾼다', () => {
   const urls=['https://i.ytimg.com/vi/abc123DEF45/hqdefault.jpg','https://i.ytimg.com/vi/abc123DEF45/mqdefault.jpg'];
   const make=()=>{
-    const media={dataset:{recentState:'loading'},querySelector:()=>backdrop};
-    const backdrop={src:urls[0]};
+    const media={dataset:{recentState:'loading'},querySelector:()=>null};
     const attrs={'data-lt-candidates':JSON.stringify(urls),'data-lt-cand-index':'0','data-lt-fallback-mode':'recent-video'};
     const img={dataset:{ltFallbackMode:'recent-video'},complete:false,src:urls[0],getAttribute:k=>attrs[k],setAttribute:(k,v)=>attrs[k]=v,closest:()=>media,remove(){assert.fail('영상 칸을 지우지 않는다')}};
-    return {img,media,backdrop};
+    return {img,media};
   };
   const good=make();
   sweepPendingThumbs({querySelectorAll:()=>[good.img]},1000);
@@ -477,7 +476,7 @@ test('#1026 마지막 순간 영상은 후보를 기다리고 같은 칸에서�
   assert.equal(good.media.dataset.recentState,'loading');
   assert.equal(good.img.src,urls[0]);
   assert.equal(applyThumbOutcome(good.img,{error:true}).status,'retry');
-  assert.equal(good.backdrop.src,urls[1]);
+  assert.equal(good.img.src,urls[1]);
   assert.equal(good.media.dataset.recentState,'loading');
   assert.equal(applyThumbOutcome(good.img,{naturalWidth:480,naturalHeight:360}).status,'ok');
   assert.equal(good.media.dataset.recentState,'ready');
@@ -518,5 +517,4 @@ test('#1530 cold late success restores a recent video thumbnail after transient 
  assert.equal(img.dataset.ltThumbState,'ok');
  assert.equal(fallback,null,'recovered image removes obsolete title fallback');
  assert.equal(removed.length,1);
- assert.ok(media.style['--lt-recent-bg'].includes('hqdefault.jpg'),'vertical blurred background follows recovered thumbnail');
 });

@@ -6,7 +6,7 @@
 
 | 장비 | 기준 사본 | 모델 작업 폴더의 권장 상위 경로 |
 | --- | --- | --- |
-| COM1 / Padiem-Command-Center | `G:\Ddrive\BatangD\task\workdiary\lovetree-4.0` | `D:\lovetree-4.0-worktrees` |
+| COM1 / Padiem-Command-Center | `G:\Ddrive\BatangD\task\workdiary\lovetree-4.0` | `G:\padiem\lt\<yymmdd>\<번호>` |
 | CGI / CGI-1 | `C:\cgi-work\lovetree-4.0` | `C:\cgi-work\lovetree-4.0-worktrees` |
 
 Owner가 정한 G드라이브 기준 폴더는 유지한다. 여러 모델의 편집 충돌을 줄이도록 실제 모델 작업은 장비별 로컬 worktree에서 수행한다. 확인된 COM1의 G드라이브는 NTFS 외장 디스크다. `node_modules`와 빌드 산출물은 Git에 포함하지 않는다.
@@ -17,7 +17,7 @@ COM1 PowerShell 예:
 
 ```powershell
 cd 'G:\Ddrive\BatangD\task\workdiary\lovetree-4.0'
-pwsh -File scripts/start-task.ps1 -Device com1 -Task improve-first-moment -WorktreeRoot 'D:\lovetree-4.0-worktrees'
+pwsh -File scripts/start-task.ps1 -Device com1 -Task improve-first-moment -WorktreeRoot 'G:\padiem\lt\<yymmdd>\<번호>'
 ```
 
 CGI PowerShell 예:

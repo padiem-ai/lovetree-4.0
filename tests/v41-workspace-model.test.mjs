@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveObjectURL } from 'node:buffer';
 import { workspaceModel } from '../public/v41/workspace-model.mjs';
+import { withImportSource } from '../public/v41/domain.mjs';
 import { createBootRuntime } from '../public/v41/shell/boot-runtime.mjs';
 import vm from 'node:vm';
 import { MSG } from '../public/v41/frame-messages.mjs';
@@ -82,14 +83,24 @@ test('shelf management uses real metadata and removes unsupported fixed classifi
 });
 
 test('view runtime uses imported text only, keeps every edge, and does not persist',()=>{
-  const input=document();input.state.trees[0].moments[0].title='<b>원문 그대로</b>';
+  const input=document();input.state.trees[0].moments[0].title='<b>원문 그대로</b>';input.state.trees[0].moments[0].importedFrom='bookmark';
   const model=workspaceModel(input), context={tree:model.trees[0],momentId:'root'},sent=[];
   const scope={parent:{LT41:context,postMessage:value=>sent.push(value)},window:{},location:{origin:'https://example.test'},LT41_MSG:MSG};
   vm.runInNewContext(fs.readFileSync(new URL('../public/v41/runtime.js',import.meta.url),'utf8'),scope);
   const data=scope.window.LTDEMO;
   assert.equal(data.moments.length,4);assert.equal(data.edges.length,4);
   assert.equal(data.moments[0].title,'<b>원문 그대로</b>');
+  assert.equal(data.moments[0].importedFrom,'bookmark','책 화면이 가져온 출처를 받는다(#1759)');
   assert.ok(data.moments.every(m=>m.type==='memo'&&m.image===''));
   data.select('c');assert.equal(context.momentId,'c');assert.equal(sent.length,1);
   data.select('missing');assert.equal(context.momentId,'c');
+});
+
+test('#1759 백업 가져오기 출처는 새 순간에만 붙고 이미 있는 출처는 남긴다', () => {
+ const state={version:1,trees:[{id:'t1',moments:[{id:'m1',title:'가져온 순간',importedFrom:'bookmark'},{id:'m2',title:'그냥 순간'}]}]};
+ const tagged=withImportSource(state,'backup');
+ assert.equal(tagged.trees[0].moments[0].importedFrom,'bookmark','이미 붙은 출처를 덮어쓰지 않는다');
+ assert.equal(tagged.trees[0].moments[1].importedFrom,'backup');
+ assert.equal(state.trees[0].moments[1].importedFrom,undefined,'원본은 바뀌지 않는다');
+ assert.equal(withImportSource(state,'other'),state,'허용 밖 출처는 무시한다');
 });
