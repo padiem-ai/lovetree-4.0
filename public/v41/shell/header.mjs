@@ -195,25 +195,23 @@ function openAccountMenu(via='keyboard'){
 // 한 번 시험한 뒤에는 성공해도(이메일 없는 계정) 다시 부르지 않고, 실패했을 때만 다시 시험한다.
  let emailTried=false;
  let aiCustomer=false;
- let isAdmin=false;
- // #540 마무리: 서버가 알려 준 역할로만 입구를 보인다 — AI 고객에게는 '오늘 사용 일지',
- // 관리자에게는 구분선 아래 '운영' 묶음(운영센터, /admin.html). 관리자가 아니면 운영 묶음이 보이지 않는다.
- function applyAccountRoles(){const j=$('account-journal');if(j)j.hidden=!aiCustomer;const opsGroup=$('account-ops-group');if(opsGroup)opsGroup.hidden=!isAdmin;const p=$('account-my-posts');if(p)p.hidden=false;}
-async function loadAccountEmail(){emailTried=true;const answer=await accountApi.account().catch(()=>null);if(!answer?.ok){emailTried=false;return;}if(answer.email)accountEmail=answer.email;aiCustomer=!!answer.aiCustomer;isAdmin=!!answer.admin;applyAccountRoles();renderAccount();}
-function updateAccountControls(){const owned=!!getMember()?.snapshot().owned||getSource()==='share'&&!!deps.getVisitorAccount?.();if(!owned){accountEmail='';emailTried=false;aiCustomer=false;isAdmin=false;}document.querySelectorAll('[data-guest-login]').forEach(x=>x.hidden=owned);$('server').hidden=!owned;$('logout').hidden=!owned;applyAccountRoles();renderAccount();if(owned&&!accountEmail&&!emailTried)void loadAccountEmail();}
+ // #540: 서버에서 확인한 AI 고객에게만 사용 일지 입구가 보인다.
+ function applyAccountRoles(){const j=$('account-journal');if(j)j.hidden=!aiCustomer;}
+async function loadAccountEmail(){emailTried=true;const answer=await accountApi.account().catch(()=>null);if(!answer?.ok){emailTried=false;return;}if(answer.email)accountEmail=answer.email;aiCustomer=!!answer.aiCustomer;applyAccountRoles();renderAccount();}
+function updateAccountControls(){const owned=!!getMember()?.snapshot().owned||getSource()==='share'&&!!deps.getVisitorAccount?.();if(!owned){accountEmail='';emailTried=false;aiCustomer=false;}document.querySelectorAll('[data-guest-login]').forEach(x=>x.hidden=owned);$('server').hidden=!owned;$('logout').hidden=!owned;applyAccountRoles();renderAccount();if(owned&&!accountEmail&&!emailTried)void loadAccountEmail();}
  
   // 창 폭이 바뀌면 390의 토글 자리를 다시 정한다(머리줄 ↔ 화면 안 도구 줄).
   if(typeof addEventListener==='function')addEventListener('resize',()=>flowNavigation());
 // #1134: 401 뒤 상단 단추만 로그인으로 바뀌고 계정 메뉴는 그대로 남아 반쯤 로그아웃되던 것을 막는다.
 // authRequired()가 부르는 한 벌 — 계정 메뉴의 이메일·운영·로그아웃을 함께 로그아웃 상태로 맞춘다.
 function paintAuthExpired(){
-  accountEmail='';emailTried=false;aiCustomer=false;isAdmin=false;
+  accountEmail='';emailTried=false;aiCustomer=false;
   renderAccount();
   const pop=$('account-popover');if(pop){pop.hidden=true;pop.dataset.ltOpenedBy='';}
   const avatar=$('account-avatar');if(avatar){avatar.hidden=true;avatar.setAttribute('aria-expanded','false');}
   const logout=$('logout');if(logout)logout.hidden=true;
   const menuLogout=$('account-logout');if(menuLogout)menuLogout.hidden=true;
-  const ops=$('account-ops-group');if(ops)ops.hidden=true;
+  const ops=$('account-settings-ops');if(ops)ops.hidden=true;
   const journal=$('account-journal');if(journal)journal.hidden=true;
   const entry=$('account-entry');if(entry){entry.hidden=false;entry.textContent='로그인';}
 }

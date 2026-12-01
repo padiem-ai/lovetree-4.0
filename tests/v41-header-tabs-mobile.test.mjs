@@ -59,18 +59,17 @@ test('실행(390): 머리줄은 접어 한 줄로 남고, 더보기 메뉴에 �
     await page.click('#mobile-more');
     await page.waitForFunction(() => !document.getElementById('header-overflow')?.hidden, null, { timeout: 5000 });
     const menu = await page.evaluate(() => ({
-      items: [...document.querySelectorAll('#header-overflow [role=menuitem]')].map((b) => b.textContent.trim()),
+      items: [...document.querySelectorAll('#header-overflow [role=menuitem]')].map((b) => b.classList.contains('lt-fold-account') ? '내 계정' : b.textContent.trim()),
       current: [...document.querySelectorAll('#header-overflow [role=menuitem]')].find((b) => b.getAttribute('aria-current') === 'true')?.textContent.trim() || null
     }));
     assert.deepEqual(
       menu.items,
-      // #1488: 안쪽 화면에서 뺀 바닥 링크 네 항목(새 소식·의견 보내기·처리방침·약관)이 접기 메뉴 끝에 있다.
-      ['첫 화면', '둘러보기', '서재', '트리', '보드', '책', '지도', '＋ 순간 추가', '새 소식', '공지', '의견 보내기', '개인정보 처리방침', '이용약관'],
+      ['내 계정', '첫 화면', '둘러보기', '서재', '트리', '보드', '책', '지도', '＋ 순간 추가', '내 소식', '새 소식', '공지', '의견 보내기', '어떻게 쓰나요', '개인정보 처리방침', '이용약관', '로그아웃'],
       '접기 메뉴도 맨 위 메뉴와 같은 구조·순서다(#380 2번, 261117 서재 첫 자리)'
     );
     assert.equal(menu.current, '첫 화면', '지금 보는 화면 항목에 aria-current가 있다(#458)');
 
-    await page.click('#header-overflow [role=menuitem]:nth-child(3)'); // 서재
+    await page.locator('#header-overflow').getByRole('menuitem', { name: '서재', exact: true }).click();
     await page.waitForFunction(() => document.getElementById('header-overflow')?.hidden, null, { timeout: 5000 });
     assert.ok(true, '항목을 누르면 메뉴가 닫힌다');
   } finally { await browser.close(); server.close(); }
@@ -111,7 +110,7 @@ test('#1029 트리 이름 2·8·20자 × 1440·390 × 정원·밤: 단추 폭·�
             const br = b.getBoundingClientRect();
             const tab = document.querySelector('#tree-views button[data-view]')?.getBoundingClientRect();
             // 390에서는 탭이 접혀 있으므로 그 자리를 대신하는 계정 단추 x를 잰다.
-            const nextX = tab && tab.width > 0 ? tab.x : document.getElementById('account-avatar').getBoundingClientRect().x;
+            const nextX = tab && tab.width > 0 ? tab.x : document.getElementById('theme-toggle').getBoundingClientRect().x;
             let glyphOverflow = 0;
             for (const child of b.querySelectorAll('*')) {
               const r = child.getBoundingClientRect();

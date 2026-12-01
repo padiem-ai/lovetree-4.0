@@ -246,9 +246,11 @@ test('#845 내 의견 창을 열면 안내 판이 숨고, 닫으면 다시 보�
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
     await openWithFirstTree(page);
     await page.route('**/api/board/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[],"replies":[]}' }));
-    // 계정 메뉴 → 내 의견(#666: 메뉴가 열려 있는 동안에도 안내는 미뤄 둔다).
+    // 계정 메뉴 → 설정 → 내 의견(#666: 메뉴가 열려 있는 동안에도 안내는 미뤄 둔다).
     await page.click('#account-avatar');
     await page.waitForFunction(() => !document.getElementById('account-popover').hidden, null, { timeout: 10000 });
+    await page.click('#account-open-settings');
+    await page.click('#settings-tab-account');
     await page.click('#account-my-posts');
     await page.waitForFunction(() => document.getElementById('myposts-panel').open, null, { timeout: 10000 });
     const held = await page.evaluate(() => ({

@@ -15,7 +15,6 @@ const $on=(id,fn)=>{const el=$(id);if(el)el.onclick=fn;};
 function advancedKey(){try{return 'lt41.advanced.'+(deps.member?.snapshot().subject||'')}catch{return 'lt41.advanced.'}}
 function readAdvanced(){try{return localStorage.getItem(advancedKey())==='1'}catch{return false}}
 function applyAdvanced(){const on=readAdvanced();document.body.classList.toggle('lt-advanced',on);const sw=$('settings-advanced');if(sw){sw.setAttribute('aria-checked',String(on));sw.textContent=on?'켬':'끔';}try{$('view').contentWindow.postMessage({type:MSG.advanced,value:on},location.origin)}catch{}}
- $('account-assets-open').onclick=()=>{closeAccountMenu();openAssets($('account-avatar'));};
 // #368: 설정 "내 데이터"의 내 보관 파일 열기. 창 위에 보관 파일 창이 열리고 닫으면 이 버튼으로 초점이 돌아온다.
 $('settings-assets-open').onclick=()=>openAssets($('settings-assets-open'));
  $('editor-assets-open').onclick=()=>openAssets($('editor-assets-open'));
@@ -55,7 +54,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  function openGuideFromMenu(){
   closeAccountMenu();
   guideRequested=true;
-  if(deps.current!=='src064-orbit.html')show('src064-orbit.html');
+  if(deps.current!=='src064-orbit.html'||$('community-panel')?.open)show('src064-orbit.html');
   sendRequestedGuide();
  }
  $('account-guide').onclick=openGuideFromMenu;
@@ -99,17 +98,17 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
   if(postsItem)postsItem.classList.toggle('has-dot',dotState.replies);
   const newsItem=$('account-my-news'),newsCount=$('account-my-news-count');
   if(newsItem)newsItem.classList.toggle('has-dot',!!dotState.news);
+  const mobileNews=document.querySelector('#header-overflow .lt-my-news-entry');
+  if(mobileNews){
+   mobileNews.classList.toggle('has-dot',!!dotState.news);
+   mobileNews.setAttribute('aria-label',dotState.news?'내 소식 있음':'내 소식');
+  }
   if(newsCount){const n=myNewsMount?.lastCount?.()||0;newsCount.hidden=!(n>0);if(n>0)newsCount.textContent=String(n);}
  }
  function onReplyCount(count){const badge=$('account-my-posts-count');if(badge){badge.hidden=!(count>0);if(count>0)badge.textContent=String(count);}dotState.replies=count>0;paintAccountDots();}
  const feedbackBoard=createFeedbackBoard({$,notify,show:()=>panel('journal-panel'),showFull:()=>panel('myposts-panel'),onReplyCount,onOpenUpdates:version=>{void updatesMount.openUpdates(version);},isLoggedIn:()=>!!deps.member?.snapshot().owned, memberPhase:()=>deps.member?.snapshot().phase||''});
- $('account-journal').onclick=()=>{closeAccountMenu();feedbackBoard.openJournal();};
- $('account-my-posts').onclick=()=>{closeAccountMenu();feedbackBoard.openMyPosts();};
- // #540 마무리: 운영센터 입구. 계정 메뉴·설정의 '운영' 묶음에서 같은 화면을 새 탭으로 연다.
- // 항목 자체는 서버가 알려 준 관리자 역할로만 보인다(header.mjs).
- const openOpsCenter=()=>{const win=window.open('/admin.html','_blank','noopener');if(!win)location.assign('/admin.html');};
- $('account-ops').onclick=()=>{closeAccountMenu();openOpsCenter();};
- $('settings-ops-open').onclick=()=>openOpsCenter();
+ $('account-journal').onclick=()=>feedbackBoard.openJournal();
+ $('account-my-posts').onclick=()=>feedbackBoard.openMyPosts();
  // #611 새 소식: 계정 메뉴·설정 아래쪽·로그아웃 작은 링크 모두 같은 창을 쓴다.
  const updatesMount=mountUpdates({$,showPanel:id=>panel(id),onDot:unread=>{dotState.updates=!!unread;paintAccountDots();}});
  $('account-updates').onclick=()=>{closeAccountMenu();void updatesMount.openUpdates();};
@@ -202,10 +201,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
   for(const f of frames()){try{f.contentWindow.postMessage({type:MSG.motion,paused:deps.motionPaused},location.origin)}catch{}}
   notify(deps.motionPaused?'첫 화면 움직임을 멈췄어요.':'첫 화면 움직임을 다시 켰어요.');});
  paintScreenControls();
- $('account-logout').onclick=async()=>{closeAccountMenu();$('logout').click();};
-document.addEventListener('click',e=>{
- if(!e.target.closest('.account-slot'))closeAccountMenu();
-});
+ $('account-logout').onclick=()=>{closeAccountMenu();$('logout').click();};
 // #368: 빈 화면의 "내 기록 불러오기" — 로그아웃이면 로그인으로, 읽기 전용이면 설정 "내 데이터"로, 평소엔 순간 추가(새 트리)로.
 $('empty-records').onclick=()=>{if(!deps.member?.snapshot().owned){
   if($('empty').dataset.emptyGuest==='1'){

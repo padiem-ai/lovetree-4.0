@@ -1,3 +1,4 @@
+import { openHeaderSettings } from './helpers/shell-states.mjs';
 // #1605: 기존 화면 공통 시험 진입점에서 안쪽 띠·책 안내·많은 트리 회귀 검사를 실행한다.
 import './helpers/final-findings-1605-tests.mjs';
 import {clickToolbarTreeChoice,treeChoiceExpanded,treeChoiceFocused} from './helpers/tree-picker-pr3.mjs';
@@ -255,7 +256,8 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
         check(groups.every(g=>g.btnH>=44),key+' 단추 누름 높이 44px 이상 '+JSON.stringify(groups.map(g=>[g.label,g.btnH])));
          check(JSON.stringify(groups.map(g=>g.count))===JSON.stringify(member?['순간 14|정리 전 3','모두의 트리 17|모두의 순간 1.2k','내 트리 3|내 공개 트리 1']:['',(signedIn?'':'예시 ')+'모두의 트리 17|모두의 순간 1.2k','']),key+' 숫자 귀속');
         for(const g of groups.filter(g=>g.count)){
-          check(g.inner>=4&&g.inner<=6&&g.font>=12&&g.widthDiff<=1,key+' 숫자 표 폭·간격 '+JSON.stringify(g));
+          const countGap = width===390 ? g.inner===0 : g.inner>=4&&g.inner<=6;
+          check(countGap&&g.font>=12&&g.widthDiff<=1,key+' 숫자 표 폭·간격 '+JSON.stringify(g));
           for(const row of g.rows){
             check(Math.abs(row.left)<=1&&Math.abs(row.right)<=1&&row.gap>=3&&row.dy<=1&&row.nowrap==='nowrap',key+' 이름 왼쪽·숫자 오른쪽·한 줄 '+JSON.stringify(row));
             check(row.weight>=700&&row.numeric.includes('tabular-nums')&&row.valueColor!==rose&&row.valueColor===(theme==='night'?'rgb(245, 241, 233)':'rgb(64, 53, 54)')&&row.labelColor===(theme==='night'?'rgb(155, 152, 166)':'rgb(111, 96, 90)'),key+' 숫자 굵기·색·고정폭 '+JSON.stringify(row));
@@ -411,8 +413,7 @@ test('#987 공유 창 폭·단추·대비와 설정 정렬·동그라미·배치
         if(theme==='garden')check(shared.contrast.every(n=>n>=3),'공유 정원 대비 '+width+' '+JSON.stringify(shared.contrast));
         if(width===2560)check(Math.abs(shared.topGap-shared.bottomGap)<=70,'공유 세로 배치 '+theme+' '+JSON.stringify([shared.topGap,shared.bottomGap]));
         await page.locator('#share-panel [data-close]').click();
-        await page.locator('#account-avatar').click();
-        await page.locator('#account-open-settings').click();
+        await openHeaderSettings(page);
         await page.locator('#account-settings[open]').waitFor();
         for(const tab of ['records','profile','account','screen']){
           await page.locator('#settings-tab-'+tab).click();
@@ -1074,10 +1075,11 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
     };
     const openNews = async (pageAsk) => {
       await pageAsk.evaluate(() => { const w = document.getElementById('write-panel'); if (w?.open) w.close(); });
-      await pageAsk.evaluate(() => document.getElementById('account-avatar')?.click());
-      await pageAsk.waitForFunction(() => !document.getElementById('account-popover')?.hidden, null, { timeout: 5000 });
+      const desktop = await pageAsk.locator('#account-avatar').isVisible();
+      await pageAsk.locator(desktop?'#account-avatar':'#mobile-more').click();
+      await pageAsk.locator(desktop?'#account-popover':'#header-overflow').waitFor({state:'visible',timeout:5000});
       const count = await pageAsk.evaluate(() => { const c = document.getElementById('account-my-news-count'); return c && !c.hidden ? c.textContent.trim() : ''; });
-      await pageAsk.evaluate(() => document.getElementById('account-my-news')?.click());
+      await pageAsk.locator(desktop?'#account-my-news':'#header-overflow .lt-my-news-entry').click();
       await pageAsk.waitForFunction(() => !!document.getElementById('my-news-panel')?.open && !document.querySelector('#my-news-list .my-news-loading'), null, { timeout: 8000 });
       return count;
     };
@@ -1635,17 +1637,19 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
     await page5.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
     await page5.waitForFunction(() => { const a = document.getElementById('account-avatar'); return a && !a.hidden; }, null, { timeout: 20000 });
     await page5.waitForFunction(() => !document.getElementById('tree-tips')?.hidden, null, { timeout: 8000 });
-    await page5.click('#account-avatar');
-    await page5.waitForFunction(() => !document.getElementById('account-popover')?.hidden, null, { timeout: 8000 });
+    const accountButton = width<=780?'#mobile-more':'#account-avatar';
+    const accountMenuId = width<=780?'header-overflow':'account-popover';
+    await page5.click(accountButton);
+    await page5.waitForFunction(id => !document.getElementById(id)?.hidden, accountMenuId, { timeout: 8000 });
     await page5.waitForTimeout(300);
-    const both = await page5.evaluate(() => ({ tips: !document.getElementById('tree-tips').hidden, pop: !document.getElementById('account-popover').hidden }));
+    const both = await page5.evaluate(id => ({ tips: !document.getElementById('tree-tips').hidden, pop: !document.getElementById(id).hidden }),accountMenuId);
     assert.equal(both.pop, true, '계정 메뉴가 열렸다');
     assert.equal(both.tips, false, '메뉴가 열려 있는 동안 첫 트리 안내는 접혀 있다(한 번에 하나만 보인다)');
     await take(page5, '계정 메뉴·첫 트리 안내');
     // 접었다고 '봤음'으로 적지 않는다 — 메뉴를 닫으면 안내가 그대로 돌아온다.
-    await page5.click('#account-avatar');
+    await page5.click(accountButton);
     await page5.waitForTimeout(400);
-    const after = await page5.evaluate(() => ({ tips: !document.getElementById('tree-tips').hidden, pop: !document.getElementById('account-popover').hidden, seen: localStorage.getItem('lt41.tips.firstTree') || '' }));
+    const after = await page5.evaluate(id => ({ tips: !document.getElementById('tree-tips').hidden, pop: !document.getElementById(id).hidden, seen: localStorage.getItem('lt41.tips.firstTree') || '' }),accountMenuId);
     assert.deepEqual({ tips: after.tips, pop: after.pop }, { tips: true, pop: false }, '메뉴를 닫으면 안내가 다시 뜬다(봤음 처리하지 않음)');
     assert.notEqual(after.seen, '1', '접었다고 봤음으로 적지 않는다');
     // #678 후속(꼬리표 걸러 보기): 트리 메뉴의 내 순간 전체 보기로 홈 보기를 열면 순간 목록이
@@ -4240,9 +4244,9 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
   // 그래서 844x390의 noticeView는 카드 우측 위 자리(774.5,77)로 바뀌고(카드 글·틀이 없어져 단추가 카드 안 맨 오른쪽에 놓인다),
   // noticeClose(닫기)는 숨겨져 null이다. 아래 줄의 news·notices·feedback 자리는 공지 링크가 더해져 바뀐 기준이다.
   const expected = {
-    '390x844': { toggle: [214,6,44,44], more: [330,6,44,44], login: [266,6,56,44], noticeView: [273.5,726,52.5,38], noticeClose: [332,726,38,38], news: [47,793,44,44], notices: [99,793,22.5,44], feedback: [129.5,793,59.5,44], hero1: [75,313.5,240,44], hero2: [75,375.5,240,44], hero3: [75,529.5,240,44] },
-    '844x390': { toggle: [696,9.5,44,44], more: null, login: [756,9.5,72,44], noticeView: [774.5,77,52.5,44], noticeClose: null, news: [206.6,336,62.1,44], notices: [278.7,336,45.3,44], feedback: [334,336,87.4,44], hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
-    '1440x900': { toggle: [1288,10,44,44], more: null, login: [1352,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], notices: [88.1,846,45.3,44], feedback: [143.4,846,87.4,44], hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
+    '390x844': { toggle: [278,6,44,44], more: [330,6,44,44], login: null, noticeView: [273.5,740,52.5,38], noticeClose: [332,740,38,38], news: [47,793,44,44], notices: [99,793,22.5,44], feedback: [129.5,793,59.5,44], hero1: [75,315.5,240,44], hero2: [75,377.5,240,44], hero3: [75,527.5,240,44] },
+    '844x390': { toggle: [732,9.5,44,44], more: [784,9.5,44,44], login: null, noticeView: [774.5,77,52.5,44], noticeClose: null, news: [206.6,336,62.1,44], notices: [278.7,336,45.3,44], feedback: [334,336,87.4,44], hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
+    '1440x900': { toggle: [1232,10,44,44], more: [1380,10,44,44], login: [1296,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], notices: [88.1,846,45.3,44], feedback: [143.4,846,87.4,44], hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
   };
   try {
     for (const [width, height] of [[390,844],[844,390],[1440,900]]) for (const theme of ['night','garden']) {
