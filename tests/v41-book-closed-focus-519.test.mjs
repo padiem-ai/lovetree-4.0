@@ -63,7 +63,7 @@ test('#519 책의 닫힌 창은 초점을 받지 않고, 열면 받고 닫으면
       await page.waitForTimeout(1500);
 
       const closed = await frame.evaluate((sel) => [...document.querySelectorAll(sel)].map((el) => ({ id: el.id, inert: el.inert, open: el.classList.contains('open') })), CLOSED);
-      assert.equal(closed.length, 5, `${theme}: 닫힌 창 5개를 찾지 못함`);
+      assert.equal(closed.length, 4, `${theme}: 닫힌 창 4개를 찾지 못함(#1758 합침 후 목차·이어진 순간은 하나의 창이다)`);
       for (const item of closed) {
         assert.equal(item.open, false, `${theme}: ${item.id}가 열린 채로 시작함`);
         assert.equal(item.inert, true, `${theme}: 닫힌 ${item.id}에 inert가 없음`);
@@ -414,15 +414,14 @@ test('#1757 순간 목차는 바깥 클릭·Esc로 닫히고 초점이 연 단�
       });
       assert.equal(open.isOpen, true, `${tag}: 목차가 열림`);
       assert.ok(open.pz > open.tz, `${tag}: 목차가 도구 줄 위`);
-      assert.equal(open.bg, 'rgb(31, 23, 27)', `${tag}: 목차 배경이 불투명해 뒤 단추가 비치지 않음 ${open.bg}`);
-      const x = open.panel.x > 40 ? Math.max(20, open.panel.x - 80) : 150;
-      const y = open.panel.x > 40 ? 200 : Math.max(60, open.panel.y - 30);
-      await page.mouse.click(x, y);
+      assert.equal(open.bg, 'rgba(16, 11, 14, 0.72)', `${tag}: 합친 목차 창은 가득 채운 어두운 막으로 뒤 단추가 가려짐 ${open.bg}`);
+      const viewBox = await page.locator('#view').boundingBox();
+      await page.mouse.click((viewBox?.x ?? 0) + 8, (viewBox?.y ?? 0) + 8);
       await page.waitForTimeout(250);
       let state = await frame.evaluate(() => ({ open: document.getElementById('archivePanel').classList.contains('open'), active: document.activeElement && document.activeElement.id }));
       assert.equal(state.open, false, `${tag}: 바깥 클릭으로 닫힘`);
       assert.equal(state.active, 'bookDisplayList', `${tag}: 바깥 클릭 뒤 초점이 연 단추로 복귀`);
-      await frame.evaluate(() => { const b = document.getElementById('bookDisplayList'); b.focus(); b.click(); document.getElementById('overviewBtn').focus(); });
+      await frame.evaluate(() => { const b = document.getElementById('bookDisplayList'); b.focus(); b.click(); document.getElementById('singleViewBtn').focus(); });
       await page.keyboard.press('Escape');
       await page.waitForTimeout(250);
       state = await frame.evaluate(() => ({ open: document.getElementById('archivePanel').classList.contains('open'), active: document.activeElement && document.activeElement.id }));

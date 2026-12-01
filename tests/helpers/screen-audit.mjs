@@ -344,7 +344,7 @@ export const AUDIT_FN = function audit(opts) {
   // 단추는 두 줄(펼침 전)이다. 펼친 제목(.title-open)과 단추가 아예 없는 감상 화면(제목이 h3)은 대상이 아니다.
   const bookState = [];
   if (document.documentElement.getAttribute('data-v41-screen') === 'book') {
-    for (const s of ['.moment-date', '#overviewBtn']) {
+    for (const s of ['.moment-date', '#bookDisplayList']) {
       const el = document.querySelector(s);
       if (!el) continue;
       const px = parseFloat(getComputedStyle(el).fontSize);

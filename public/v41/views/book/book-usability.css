@@ -10,7 +10,7 @@ html[data-v41-screen=book] .letter h2,html[data-v41-screen=book] .archive-piece 
 html[data-v41-screen=book] .detail h2,html[data-v41-screen=book] .folio,html[data-v41-screen=book] .photo-caption{font-family:var(--lt-reading)}
 html[data-v41-screen=book] .note-piece p,html[data-v41-screen=book] .letter p,html[data-v41-screen=book] .clipping p,
 html[data-v41-screen=book] .detail-why,html[data-v41-screen=book] .turn-why span,html[data-v41-screen=book] .why-margin,
-html[data-v41-screen=book] .connection-note p,html[data-v41-screen=book] .archive-item b,html[data-v41-screen=book] .meta-why{font-family:var(--lt-ui)}
+html[data-v41-screen=book] .connection-note p,html[data-v41-screen=book] .meta-why{font-family:var(--lt-ui)}
 /* 정원 테마의 한글 제목: Gowun Batang 라틴 서브셋에는 한글 글리프가 없어 다른 글꼴로 그려졌다.
    종이(책장)는 원본 종이를 그대로 두고, 어댑터가 새로 그리는 면(안내·상세·재생 단추)만 정원 토큰을 쓴다. */
 html[data-v41-screen=book][data-lt-theme=garden]{--lt-reading:MaruBuri,'Noto Serif CJK KR',Batang,serif}
@@ -230,6 +230,16 @@ html[data-book-shape=phone][data-v41-screen=book] .journey-thumb{width:52px;heig
 html[data-book-shape=phone][data-v41-screen=book] .journey:before{left:70px;top:22px;bottom:22px}
 html[data-book-shape=phone][data-v41-screen=book] .journey-node{margin-top:20px}
 html[data-book-shape=phone][data-v41-screen=book] .journey-reason{margin-left:88px}
+/* #1758: 합친 목차 창은 가운데 창(overview)으로 둔다. 옛 옆 목차 칸(.archive-panel) 위치를 덮어 나선다. */
+html[data-v41-screen=book] .overview.archive-panel{top:0;right:0;bottom:0;left:0;width:auto;height:auto;transform:none;padding:0;border:0;box-shadow:none;background:rgba(16,11,14,.72);backdrop-filter:blur(11px);overflow:visible;z-index:130}
+html[data-book-shape=phone][data-v41-screen=book] .overview.archive-panel{top:0;bottom:0;width:100%;height:auto;border-radius:0;transform:none;padding:0}
+html[data-v41-screen=book] .toc-views{display:flex;gap:8px;margin:0 0 12px}
+html[data-v41-screen=book] .toc-views .ui-btn{flex:1;min-height:44px;padding:10px 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-muted);font-size:13px;line-height:1.3;cursor:pointer}
+html[data-v41-screen=book] .toc-views .ui-btn[aria-pressed="true"]{border-color:var(--lt-gold-line);color:var(--lt-pearl);background:rgba(255,230,166,.07)}
+html[data-v41-screen=book] .toc-recent{flex:none;max-height:30%;overflow-y:auto;overscroll-behavior:contain;margin-top:10px;padding-top:10px;border-top:1px solid var(--lt-line)}
+html[data-v41-screen=book] .toc-recent h3{margin:0 0 4px;font-size:12px;line-height:1.4;color:var(--lt-muted);font-weight:600}
+html[data-v41-screen=book] .toc-recent .journey{flex:none;max-height:none;overflow-y:visible}
+html[data-v41-screen=book] .overview.archive-panel .archive-head h2{font-size:26px}
 /* #393 5: 좁은 폭에서는 도구 줄이 스크롤되고 제목이 자리를 얻는다(책 화면은 셸 규칙이 오른쪽 정렬이라 여기서 다룬다). */
 @media(max-width:600px){html[data-v41-screen=book] .topbar .tools{max-width:40vw}}
 /* #421: ← 내 트리+제목이 들어온 뒤 좁은 폭에서 도구 단추 글자가 세로로 쌓여(높이 114px)
@@ -241,8 +251,7 @@ html[data-book-shape=phone][data-v41-screen=book] .journey-reason{margin-left:88
  html[data-v41-screen=book] .topbar .tools .ui-btn{white-space:nowrap;flex:0 0 auto;font-size:13px;padding:7px 6px}
  /* 책 글자 다듬기(261116) ①: 칩은 축약 없이 '이어진 순간' 한 줄 이름을 쓴다.
     뜻 설명은 data-lt-tip·aria-label에 남기고, 화면 글자는 머리줄 높이를 늘리지 않는다. */
- html[data-v41-screen=book] .topbar .tools #overviewBtn{font-size:15px;line-height:1.2}
- /* #book-dup2: 390에서 '이어진 순간' 단추가 도구 줄 스크롤에 9px 잘렸다(실측: 단추 오른쪽 385 > 도구 줄 오른쪽 376).
+  /* #book-dup2: 390에서 '이어진 순간' 단추가 도구 줄 스크롤에 9px 잘렸다(실측: 단추 오른쪽 385 > 도구 줄 오른쪽 376).
     단추 속 간격 8→6px·단추 사이 6→5px로 줄여 3개 단추(목차·1장·이어진 순간)가 모두 화면 안에 든다. */
  html[data-v41-screen=book] .shelf-back{font-size:13px;padding:0 8px}
  /* #book-dup: 긴 트리 이름이 '목차' 단추 위로 넘쳤다(390 실측: 제목 단추 오른쪽 가장자리가 목차와 8px 겹침).
