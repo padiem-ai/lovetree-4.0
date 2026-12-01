@@ -459,7 +459,7 @@ test('#635 PR B 화면: 영상 칸 — 보관 썸네일을 먼저 보이고, 없
 });
 
 // ===================== #635 PR C (2026-11-15): 남은 4가지 + 마무리 =====================
-// 8. 로그아웃 메뉴(≡) 맨 위 '내 러브트리 시작하기' — 첫 화면의 '첫 순간 추가'와 같은 시작 흐름(openLoginStart('first')).
+// 8. 로그아웃 메뉴(≡) 맨 위 '로그인' — 첫 화면의 '첫 순간 추가'와 같은 시작 흐름(openLoginStart('first')).
 // 9. '1단계 · 0일' → 같은 날이면 '첫날', 그 뒤는 'N일째'(#549의 '0일 전 → 오늘' 원칙과 맞춤). 화면에 '0일' 글자가 없다.
 // 10. 책 영상 칸 '크게 보기' — '재생' 단추와 같은 정도로 읽힌다(대비 4.5:1 이상, 실측).
 // 11. 390 아래쪽 간격 — 책과 '새 소식 · 의견 보내기' 링크 줄 사이 16px 이상·겹침 0,
@@ -468,11 +468,10 @@ test('#635 PR B 화면: 영상 칸 — 보관 썸네일을 먼저 보이고, 없
 test('#635 PR C 규칙(정적): 시작 입구·첫날 표기·크게 보기 대비·아래쪽 간격·안내 자리', () => {
   const shell = read('public/v41/shell/navigation-menu.mjs');
   // 8. 로그아웃 메뉴 맨 위 시작 입구 — 로그인 상태에서는 붙지 않는다(조건이 add('첫 화면'…) 앞에 있다).
-  const fold = shell.match(/function\s+buildFoldMenu\s*\(\s*\)\s*\{([\s\S]*?)^\s*\}/m);
-  assert.ok(fold, '접기 메뉴 함수가 존재한다');
-  const startEntry = fold[1].search(/if\s*\(\s*!\s*ctx\.member\?\.snapshot\s*\(\s*\)\s*\.owned\s*\)\s*add\s*\(\s*'내 러브트리 시작하기'\s*,\s*\(\s*\)\s*=>\s*\(\s*0\s*,\s*ctx\.openLoginStart\s*\)\s*\(\s*'first'\s*\)\s*\)\s*;/);
+  const fold = shell.slice(shell.indexOf('function buildFoldMenu(phone)'), shell.indexOf('Object.defineProperties(ctx'));
+  const startEntry = fold.indexOf("else add('로그인',()=>(0,ctx.openLoginStart)('first'))");
   assert.ok(startEntry >= 0, '접기 메뉴(≡)에 로그아웃 시작 입구를 넣는다');
-  assert.ok(fold[1].search(/add\s*\(\s*'첫 화면'/) > startEntry, '시작 입구는 첫 화면보다 먼저다');
+  assert.ok(fold.search(/add\s*\(\s*'첫 화면'/) > startEntry, '시작 입구는 첫 화면보다 먼저다');
   // 9. '0일' 표기 — '이어진 순간' 요약이 첫날·N일째로 읽힌다.
   const extra = read('public/v41/views/book/book-extra.js');
   assert.match(extra, /journey\.days===0\?'첫날':journey\.days\+'일째'/, "'이어진 순간' 요약: 같은 날은 '첫날', 그 뒤는 'N일째'");
@@ -541,14 +540,14 @@ test('#635 PR C 화면: 메뉴 시작 입구·첫날 표기·크게 보기 대�
   try {
     browser = await chromium.launch({ headless: true });
 
-    // 8. 로그아웃 메뉴(≡): 첫 항목이 '내 러브트리 시작하기'이고, 누르면 첫 화면의 시작 흐름(로그인 화면 이동)으로 간다.
+    // 8. 로그아웃 메뉴(≡): 첫 항목이 '로그인'이고, 누르면 첫 화면의 시작 흐름(로그인 화면 이동)으로 간다.
     {
       const { context, page, problems } = await openShell(browser, base, '#book', { width: 390, height: 844, theme: 'night' });
       assert.equal(problems.length, 0, `메뉴 화면 오류 ${problems.join(' | ')}`);
       await page.click('#mobile-more');
       const items = page.locator('#header-overflow button');
       const first = await items.first().textContent();
-      assert.equal((first || '').trim(), '내 러브트리 시작하기', `메뉴 첫 항목이 시작 입구가 아니다(${first})`);
+      assert.equal((first || '').trim(), '로그인', `메뉴 첫 항목이 시작 입구가 아니다(${first})`);
       await shot(page, 'menu-open-390-night');
       await items.first().click();
       // location.assign 이동은 waitForURL가 가로채지 못하는 경우가 있어 주소를 직접 확인한다.

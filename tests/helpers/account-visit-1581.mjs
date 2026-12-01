@@ -47,16 +47,17 @@ test('#1581 설정 선택 표시와 가로 계정 메뉴의 마지막 단추', {
     const page=await ctx.newPage();
     await open(page,base,true,'#home');await ready(page,'home.html');
     await page.waitForFunction(()=>!document.getElementById('account-avatar').hidden);
-    await click(page,'account-avatar');
-    await page.waitForFunction(()=>!document.getElementById('account-popover').hidden);
+    await click(page,'mobile-more');
+    await page.waitForFunction(()=>!document.getElementById('header-overflow').hidden);
     const menu=await page.evaluate(()=>{
-     const p=document.getElementById('account-popover');p.scrollTop=p.scrollHeight;
-     const last=p.lastElementChild,rect=p.getBoundingClientRect(),end=last.getBoundingClientRect();
-     return {bottom:rect.bottom,scroll:getComputedStyle(p).overflowY,end:end.bottom};
+     const p=document.getElementById('header-overflow');p.scrollTop=p.scrollHeight;
+     const last=[...p.querySelectorAll('[role=menuitem]')].at(-1),rect=p.getBoundingClientRect(),end=last.getBoundingClientRect();
+     return {bottom:rect.bottom,scroll:getComputedStyle(p).overflowY,end:end.bottom,last:last.textContent};
     });
     assert.ok(menu.bottom<=391&&menu.end<=menu.bottom+1,JSON.stringify(menu));
     assert.equal(menu.scroll,'auto');
-    await click(page,'account-open-settings');await page.waitForSelector('#account-settings[open]');
+    assert.equal(menu.last,'로그아웃');
+    await page.locator('#header-overflow .lt-fold-account').click();await page.waitForSelector('#account-settings[open]');
     await click(page,'settings-tab-records');
     assert.equal(await page.locator('[data-quick-target="current"]').getAttribute('aria-checked'),'true');
     await page.locator('[data-quick-target="fixed"]').click();

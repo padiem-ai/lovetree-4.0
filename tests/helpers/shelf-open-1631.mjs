@@ -1,3 +1,4 @@
+import { openHeaderSettings } from './shell-states.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -93,8 +94,7 @@ test('#1631 서재 미리보기·바로 펼치기 선택과 복원', {
   }
   async function setting(page,mode) {
     if (!(await page.locator('#account-settings').evaluate(el => el.open))) {
-      await page.locator('#account-avatar').click();
-      await page.locator('#account-open-settings').click();
+      await openHeaderSettings(page);
       await page.locator('#account-settings[open]').waitFor({ state:'visible' });
     }
     const button = page.locator('[data-shelf-open-mode="' + mode + '"]');
@@ -344,11 +344,11 @@ test('#1631 서재 미리보기·바로 펼치기 선택과 복원', {
           },{once:true});
         });
         await page.keyboard.press('Escape');
-        await page.waitForFunction(() =>
+         await page.waitForFunction(opener =>
           window.__shelfSettingsFocusRestored === true
           && !document.querySelector('#account-settings')?.open
-          && document.activeElement===document.querySelector('#account-avatar'),
-          null,{timeout:10000});
+           && document.activeElement===document.querySelector(opener),
+           width===390?'#mobile-more':'#account-avatar',{timeout:10000});
         await waitForShelfSave(page,other,()=>shelfChoice(page,other,input),state,getWrites);
         await waitForShelfSave(page,mode,()=>shelfChoice(page,mode,input),state,getWrites);
         await until(()=>state.prefs.shelfOpenMode===mode&&getWrites()>=1,'서재 단추 변경이 계정에 저장되어야 한다');

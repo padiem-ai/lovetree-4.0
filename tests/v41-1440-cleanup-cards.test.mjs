@@ -1,6 +1,7 @@
 import test from 'node:test';
 
 import {serve} from './helpers/screen-audit.mjs';
+import {openHeaderSettings} from './helpers/shell-states.mjs';
 import {createTree,addMoment} from '../public/v41/domain.mjs';
 import {clickToolbarTreeChoice} from './helpers/tree-picker-pr3.mjs';
 import assert from 'node:assert/strict';
@@ -33,8 +34,7 @@ await p.goto(base+'/v41/?account=1',{waitUntil:'load',timeout:60000});
 await p.waitForFunction(()=>!!window.LT41?.trees?.length,null,{timeout:20000});
 await p.locator('#discover-ask-no').click({timeout:1000}).catch(()=>{});
 const settings=async()=>{
-  await p.locator('#account-avatar').click();
-  await p.locator('#account-open-settings').click();
+  await openHeaderSettings(p);
   await p.locator('#account-settings[open]').waitFor({timeout:10000});
   const choices=p.locator('#settings-cleanup-choices button');
   if(!await choices.first().isVisible()){

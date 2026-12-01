@@ -81,7 +81,7 @@ test('#1608 머리줄 단추 클릭·창 바깥 세 지점', {skip:!active?'화�
        const initial=await page.evaluate(id=>{
         const frame=document.getElementById('view'),root=frame?.contentDocument?.getElementById('orbit')?.shadowRoot;
         const dlg=id==='guide'?root?.querySelector('#guidePanel'):document.getElementById(id),header=document.querySelector('.app-header');
-        const candidates=['community-menu','record-menu','theme-toggle','mobile-more','account-entry','account-avatar'].map(x=>document.getElementById(x))
+        const candidates=[...['community-menu','record-menu','theme-toggle','mobile-more','account-entry','account-avatar'].map(x=>document.getElementById(x)),header.querySelector('.brand')]
         .filter(e=>e&&!e.hidden&&getComputedStyle(e).display!=='none'&&getComputedStyle(e).visibility!=='hidden'&&e.getBoundingClientRect().width>1);
         const guideBox=id==='guide'?dlg?.getBoundingClientRect():null;
         const guideCenter=guideBox?{x:Math.round(guideBox.left+guideBox.width/2),y:Math.round(guideBox.top+guideBox.height/2)}:null;
@@ -90,7 +90,7 @@ test('#1608 머리줄 단추 클릭·창 바깥 세 지점', {skip:!active?'화�
         const contentReachable=!!dlg?.contains(contentTarget)&&(id!=='guide'||outerHit===frame);
         const points=candidates.slice(0,3).map(e=>{
          const r=e.getBoundingClientRect(),x=Math.round(r.x+r.width/2),y=Math.round(r.y+r.height/2),t=document.elementFromPoint(x,y);
-         return {button:e.id,x,y,hit:t?.id||t?.tagName||'',hitButton:!!t?.closest('button,a'),hitHeader:!!t?.closest('.app-header')};
+         return {button:e.id||'brand',x,y,hit:t?.id||t?.tagName||'',hitButton:!!t?.closest('button,a'),hitHeader:!!t?.closest('.app-header')};
         });
         return {isModal:dlg?.matches(':modal')??false,dialogOpen:dlg?.open??null,headerZ:getComputedStyle(header).zIndex,dialogZ:dlg?getComputedStyle(dlg).zIndex:null,
          headerAfter:getComputedStyle(header,'::after').content,headerPointer:getComputedStyle(header).pointerEvents,

@@ -38,7 +38,7 @@ const exploreCard = {
   createdAt: TIME, lastActivityAt: TIME, stats
 };
 
-async function boot(browser, width, height, tree = visitTree, theme = 'night') {
+async function boot(browser, width, height, { tree = visitTree, theme = 'night', owner } = {}) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
@@ -52,7 +52,7 @@ async function boot(browser, width, height, tree = visitTree, theme = 'night') {
       return route.abort();
     }
     if (u.pathname === '/api/public/visits/' + VISIT_ID) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, visit: { shareId: VISIT_ID, view: 'book', entryMomentId: 'm1', prefs: {} }, tree }) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, visit: { shareId: VISIT_ID, view: 'book', entryMomentId: 'm1', prefs: {}, owner }, tree }) });
     }
     if (u.pathname === '/api/public/shares/' + VISIT_ID) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, share: { id: VISIT_ID, view: 'book', entryMomentId: 'm1' }, tree }) });
@@ -177,11 +177,12 @@ test('#1897 공개 책 제목 한 곳, 휴대폰은 두 줄까지', { skip: REQU
   const browser = await chromium.launch({ headless: true });
   const title = '공연이 끝난 뒤에도 오래 남았던 노래와 무대 아래에서 함께 보낸 늦은 밤의 기억';
   try {
-    for (const theme of ['night','garden']) {
-      const h = await boot(browser, 390, 740, { ...visitTree, title }, theme);
+    for (const [width, height, theme, owner] of [[390, 740, 'night'], [360, 800, 'garden', { handle: 'test_garden' }]]) {
+      const h = await boot(browser, width, height, { tree: { ...visitTree, title }, theme, owner });
       try {
         await h.page.goto(h.base + '/v41/#visit/' + VISIT_ID + '/book', { waitUntil: 'domcontentloaded' });
         await h.page.locator('#lt-visitor-caption > span').waitFor();
+        if (owner) await h.page.locator('#lt-visitor-caption .visitor-owner-summary').waitFor();
         const frame = h.page.frameLocator('#view');
         await frame.locator('.lt-toolbar-tree-choice').waitFor({ state: 'attached' });
         assert.equal(await frame.locator('.lt-toolbar-tree-choice:visible').count(), 0, '감상 도구 줄의 복제 제목은 보이지 않는다');
@@ -201,6 +202,12 @@ test('#1897 공개 책 제목 한 곳, 휴대폰은 두 줄까지', { skip: REQU
         assert.equal(caption.lines, 2, '긴 감상 제목은 두 줄');
         assert.ok(caption.over <= 1, '감상 제목 가로 넘침 0');
         assert.ok(caption.contentTop >= caption.bottom - 1, '펼쳐진 제목이 프레임을 가리지 않는다');
+        const tab = await h.page.locator('#community-menu').evaluate(el => {
+          const link = el.getBoundingClientRect();
+          const nav = el.closest('nav').getBoundingClientRect();
+          return { height: link.height, fits: link.left >= nav.left && link.right <= nav.right };
+        });
+        assert.ok(tab.height >= 44 && tab.fits, '공개 감상 로고 옆 둘러보기 단추와 글자가 모두 들어간다');
       } finally {
         await h.ctx.close();
         await new Promise(ok => h.server.close(ok));
