@@ -343,8 +343,13 @@ test('#1879 보관 개수 안내는 0개에서 비고 1개와 3개를 정확히 
 });
 
 async function openUnreadableBackupSettings(page) {
-  await page.locator('#account-avatar').click();
-  await page.locator('#account-open-settings').click();
+  if (page.viewportSize().width <= 780) {
+    await page.locator('#mobile-more').click();
+    await page.locator('#header-overflow .lt-fold-account').click();
+  } else {
+    await page.locator('#account-avatar').click();
+    await page.locator('#account-open-settings').click();
+  }
   await page.waitForSelector('#account-settings[open]', {timeout: 7000});
   await page.locator('#settings-tab-account').click();
   await page.locator('#account-settings-more > summary').click();
