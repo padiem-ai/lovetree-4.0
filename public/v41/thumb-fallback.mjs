@@ -513,8 +513,9 @@ export function applyThumbOutcome(img, outcome = {}) {
   }
   if (recent) {
     recent.dataset.recentState = 'failed';
-    if (video) showThumbnailFallback(img);
     // #1435: 실패한 영상은 빈 칸으로 두지 않고 표지와 제목을 같은 자리에 그린다.
+    // #1026: 새 ▶ 덮개(lt-video-thumb)를 붙이면 표지가 절대 자리에서 아래로 밀려 제목과 겹친다.
+    // 첫 화면은 기존 .lt-recent-fallback 겹침 표지만 쓰고 덮개를 붙이지 않는다.
     const html = img.getAttribute?.('data-lt-fallback-html') || img.dataset?.ltFallbackHtml || '';
     if (html && !recent.querySelector?.('.lt-recent-fallback')) recent.insertAdjacentHTML('beforeend', html);
     const status = recent.querySelector?.('.recent-video-status');
@@ -537,7 +538,8 @@ export function applyThumbOutcome(img, outcome = {}) {
     const row = img.closest?.('[data-lt-moment-row]');
     const badge = row?.querySelector?.('[data-lt-row-unavailable]');
     if (badge) badge.hidden = false;
-    if (video && showThumbnailFallback(img)) return step;
+    // #1480: 작은 칸은 기존 .lt-recent-fallback 표지로 교체하고 깨진 <img>를 지운다.
+    // 새 ▶ 덮개를 먼저 붙여 끝내면 표지가 생기지 않고 깨진 그림이 남는다.
     // 261117 대표 검수: 섬네일이 없으면(불러오기 실패) 빈 자리도 남기지 않는다 — 슬롯째로 지워
     // 줄 왼쪽을 맞춘다(섬네일이 있으면 지금처럼 자리를 유지한다).
     const indexSlot = img.closest?.('.index-row-thumb');
