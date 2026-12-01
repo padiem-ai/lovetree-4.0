@@ -493,7 +493,9 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-moments-panel .moments-rail .moments-step{flex:none;display:grid;place-items:center;width:48px;height:44px;min-height:44px;border:1px solid var(--lt-role-secondary-border);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink)}
 #community-moments-panel .moments-rail-button.is-sound{order:-1}
 #community-moments-panel .moments-stage.moments-info-open .moments-rail{display:flex}
-#community-panel .moments-toolbar .moments-info-button{display:none}
+/* #1844: 여기 있던 '#community-panel .moments-toolbar .moments-info-button{display:none}'는 미디어 조건 밖이라
+   휴대폰에서도 정보 단추를 지웠다. 정보 판을 여는 입구가 이것뿐이라 그 폭의 방문자는 순간 정보를 볼 수 없었다.
+   PC에서 숨기는 규칙은 위의 @media(min-width:781px) 두 곳이 이미 맡는다. */
 #community-moments-panel .moments-stage{height:min(calc(100dvh - 184px),740px)}
 @media(max-width:780px){
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row{padding:0 6px;margin-bottom:0}

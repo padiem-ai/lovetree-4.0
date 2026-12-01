@@ -240,7 +240,9 @@ test('#1354 플레이어 겹침·가시성·자동재생·정보상태·중앙�
    try{
     const panel=h.page.locator('#community-moments-panel'),stage=panel.locator('.moments-stage');
     const info=h.page.locator('.moments-toolbar .moments-info-button');
-    assert.equal(await info.isVisible(),false,'정보 단추는 휴대폰에만 표시');
+    // #1844: 이 자리는 원래 '휴대폰에만 표시'를 뜻했지만, #1470이 미디어 조건 밖에 display:none을 한 번 더 넣어
+    // 휴대폰에서도 단추가 사라진 상태를 그대로 통과시키고 있었다(정보 판을 열 길이 없었다). 폭별 기준으로 바로잡는다.
+    assert.equal(await info.isVisible(),width===390,'정보 단추는 휴대폰에만 표시');
     assert.equal(await h.page.locator('.moments-rail .moments-rail-button.is-sound').isVisible(),true,'소리 단추는 상단');
     for(const open of [false,true]){
      if(width===390&&(await info.getAttribute('aria-expanded'))!==String(open))await info.evaluate(el=>el.click());
@@ -702,4 +704,46 @@ test('#1847 휴대폰 세로: 레일의 다음·이전 단추가 보이고 누�
       assert.equal(await momentId(page), IDS[0], '레일 위에서 아래로 밀면 이전 순간');
     } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
   } finally { await browser.close(); }
+});
+
+// #1844: 로그아웃 방문자가 순간 화면에서 'ⓘ 정보'를 눌러도 아무 변화가 없었다.
+// 정보 판을 여는 입구는 이 단추 하나뿐이다(PC는 왼쪽 판을 늘 보이고, 휴대폰은 이 단추로 연다).
+// #1470이 미디어 조건 밖에 같은 display:none을 한 번 더 넣어 휴대폰에서도 단추가 사라졌다.
+test('#1844 방문자: 휴대폰은 ⓘ 정보로 순간 정보를 열고 닫고, PC는 왼쪽 판을 늘 보인다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+ if (skip) assert.fail(skip);
+ const browser = await chromium.launch({ headless: true });
+ try {
+  for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
+   const h = await boot(browser, { width, height, theme });
+   try {
+    const page = h.page, key = width + '/' + theme;
+    const info = page.locator('.moments-toolbar .moments-info-button');
+    const context = page.locator('#community-moments-panel .moments-context');
+    const stage = page.locator('#community-moments-panel .moments-stage');
+    assert.equal(await info.isVisible(), width === 390, key + ' ⓘ 정보는 휴대폰에서만 보인다');
+    if (width === 1440) {
+     assert.ok((await context.boundingBox()).height > 0, key + ' PC는 왼쪽 정보 판이 늘 보인다');
+     assert.match(await context.innerText(), /세로 순간 1/, key + ' PC 정보 판에 그 순간 제목');
+     continue;
+    }
+    const box = await info.boundingBox();
+    assert.ok(box && box.width >= 44 && box.height >= 44, key + ' ⓘ 정보 누름 영역 44px 이상: ' + JSON.stringify(box));
+    const row = await page.evaluate(() => { const r = document.querySelector('.community-top-row'); return { h: r.getBoundingClientRect().height, overflow: r.scrollWidth - r.clientWidth }; });
+    assert.equal(Math.round(row.h), 48, key + ' 위 줄 높이 48px');
+    assert.ok(row.overflow <= 1, key + ' 위 줄 가로 넘침 0: ' + row.overflow);
+    assert.equal(await context.isVisible(), false, key + ' 처음에는 정보 판이 접혀 있다');
+    await info.click();
+    assert.equal(await stage.evaluate(e => e.classList.contains('moments-info-open')), true, key + ' ⓘ 정보로 정보 판이 열린다');
+    assert.ok((await context.boundingBox()).height > 0, key + ' 열린 정보 판 높이');
+    assert.match((await context.innerText()).replace(/\s+/g, ' '), /세로 순간 1/, key + ' 열린 정보 판에 그 순간 제목');
+    assert.equal(await info.getAttribute('aria-expanded'), 'true', key + ' 열림 상태를 단추에 알린다');
+    const shot = process.env.LT_1844_CAPTURE || '';
+    if (shot) { const {mkdirSync} = await import('node:fs'); mkdirSync(shot, {recursive: true}); await page.screenshot({path: shot + '/' + width + '-' + theme + '-info-open.png', animations: 'disabled'}); }
+    await info.click();
+    assert.equal(await stage.evaluate(e => e.classList.contains('moments-info-open')), false, key + ' 다시 눌러 닫힌다');
+    assert.equal(await context.isVisible(), false, key + ' 닫힌 정보 판');
+    assert.equal(await info.getAttribute('aria-expanded'), 'false', key + ' 닫힘 상태를 단추에 알린다');
+   } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  }
+ } finally { await browser.close(); }
 });
