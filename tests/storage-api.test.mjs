@@ -9,7 +9,7 @@ import { setVisitMode } from '../public/v41/visit-mode.mjs';
 import { createMemberSession } from '../public/v41/member-session.mjs';
 import { addMoment, createTree, linkMoments, validateState, EMPTY_STATE } from '../src/domain.js';
 import { ApiError } from '../server/errors.js';
-import { createApiHandler, createNodeHandler } from '../server/http.js';
+import { createApiHandler, createNodeHandler, WORKSPACE_MAX_BODY_BYTES } from '../server/http.js';
 import { createWorkspaceService, readStoredDocument, requestHashOf } from '../server/workspace-service.js';
 import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
 import { createRateLimiter } from '../server/rate-limit.js';
@@ -33,7 +33,7 @@ function sampleState() {
   return { version: 1, trees: [linkMoments(third, second.moments[1].id, third.moments[2].id, CLOCK)] };
 }
 
-function buildHandle({ repo = createMemoryWorkspaceRepo(), principal = { productId: PRODUCT, subjectId: 'usr_a' }, mode = 'ok', maxBodyBytes } = {}) {
+function buildHandle({ repo = createMemoryWorkspaceRepo(), principal = { productId: PRODUCT, subjectId: 'usr_a' }, mode = 'ok', maxBodyBytes, workspaceMaxBodyBytes } = {}) {
   const service = createWorkspaceService({ repo, productId: PRODUCT });
   const authenticate = async () => {
     if (mode === 'none') return null;
@@ -42,7 +42,7 @@ function buildHandle({ repo = createMemoryWorkspaceRepo(), principal = { product
     // 테스트 전용 주입. 실제 서버에서는 인증 어댑터가 요청에서 검증된 principal을 만든다.
     return principal;
   };
-  const handle = createApiHandler({ authenticate, service, productId: PRODUCT, maxBodyBytes });
+  const handle = createApiHandler({ authenticate, service, productId: PRODUCT, maxBodyBytes, workspaceMaxBodyBytes });
   subjectForHandle.set(handle, principal.subjectId);
   return { handle, repo, service };
 }
@@ -439,7 +439,9 @@ test('a rejected document leaves the stored document untouched', async () => {
 });
 
 test('oversized and malformed requests are refused', async () => {
-  const { handle } = buildHandle({ maxBodyBytes: 256 });
+  // #1870: 작업공간 경로는 기본으로 더 큰 한도를 쓴다. 이 시험은 '낮춘 한도가 모든 경로에 걸린다'를
+  // 보는 것이므로 작업공간 한도도 같은 값으로 함께 낮춘다.
+  const { handle } = buildHandle({ maxBodyBytes: 256, workspaceMaxBodyBytes: 256 });
   const big = await put(handle, { state: sampleState(), expectedRevision: 0, clientKey: 'k-1' });
   assert.equal(big.status, 413);
   assert.equal(big.body.error.code, 'payload_too_large');
@@ -496,8 +498,8 @@ test('격리 테스트 DB 가드는 loopback과 테스트 DB 이름을 모두 �
 });
 
 test('큰 본문은 413으로 응답하고 끊긴 요청은 서버를 쓰러뜨리지 않는다', async () => {
-  const { handle } = buildHandle({ maxBodyBytes: 64 });
-  const server = createServer(createNodeHandler(handle, { maxBodyBytes: 64 }));
+  const { handle } = buildHandle({ maxBodyBytes: 64, workspaceMaxBodyBytes: 64 });
+  const server = createServer(createNodeHandler(handle, { maxBodyBytes: 64, workspaceMaxBodyBytes: 64 }));
   await listenOnSafePort(server, '127.0.0.1');
   const port = server.address().port;
   try {
@@ -524,11 +526,88 @@ test('큰 본문은 413으로 응답하고 끊긴 요청은 서버를 쓰러뜨�
   }
 });
 
+// #1870: 허용 범위 최대 계정 — 트리 50 × 순간 300, 순간마다 연결 20, 모든 글자 칸을 상한까지.
+function worstCaseState1870() {
+  const ko = n => '가'.repeat(n);
+  const id = n => `m${String(n).padStart(8, '0')}-aaaa-bbbb-cccc-dddddddddddd`;
+  const day = i => new Date(Date.UTC(2026, 0, 1) + (i % 364) * 864e5).toISOString().slice(0, 10);
+  const trees = [];
+  let counter = 0;
+  for (let t = 0; t < 50; t += 1) {
+    const ids = Array.from({ length: 300 }, () => id(counter++));
+    const moments = ids.map((momentId, i) => ({
+      id: momentId, parentId: i === 0 ? null : ids[i - 1], relation: i === 0 ? '' : ko(100), title: ko(80), note: ko(500), emotion: ko(12),
+      date: day(i), url: '', createdAt: `${day(i)}T00:00:00.000Z`,
+      keywords: Array.from({ length: 20 }, (_, k) => ko(22) + String(k).padStart(2, '0')),
+      links: Array.from({ length: 20 }, (_, k) => ids[(i + 1 + k) % 300])
+    }));
+    trees.push({ id: `tree-${t}`, subject: ko(60), title: ko(80), createdAt: CLOCK, updatedAt: CLOCK, moments,
+      paths: Array.from({ length: 5 }, (_, p) => ({ id: `p${p}`, title: ko(100), reflection: ko(500), momentIds: ids.slice(), createdAt: CLOCK, updatedAt: CLOCK })) });
+  }
+  return validateState({ version: 1, trees });
+}
+
+test('#1870 허용 범위 최대 계정(50×300)의 PUT·PATCH·GET은 실제 소켓에서 200이다', async () => {
+  const state = worstCaseState1870();
+  const json = JSON.stringify(state);
+  const bytes = Buffer.byteLength(json);
+  assert.equal(state.trees.length, 50);
+  assert.ok(state.trees.every(tree => tree.moments.length === 300 && tree.moments.every(m => m.links.length === 20 && m.keywords.length === 20)));
+  assert.ok(bytes > 4 * 1024 * 1024, `옛 4MiB 한도를 넘는 계정이다: ${bytes}`);
+  assert.ok(bytes * 2 <= WORKSPACE_MAX_BODY_BYTES, `작업공간 한도는 최대 계정의 2배 이상이다: ${bytes}`);
+  const { handle } = buildHandle({ principal: { productId: PRODUCT, subjectId: 'usr_max' } });
+  const server = createServer(createNodeHandler(handle));
+  await listenOnSafePort(server, '127.0.0.1');
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const send = (method, body) => fetch(`${origin}/api/workspace`, { method, headers: { 'content-type': 'application/json', connection: 'close' }, body });
+  try {
+    const saved = await send('PUT', `{"expectedSubject":"usr_max","expectedRevision":0,"clientKey":"max-put","state":${json}}`);
+    assert.equal(saved.status, 200, await saved.clone().text().then(text => text.slice(0, 200)));
+    assert.equal((await saved.json()).revision, 1);
+    const changed = { ...state.trees[0], title: '바꾼 제목' };
+    const patched = await send('PATCH', JSON.stringify({ expectedSubject: 'usr_max', expectedRevision: 1, clientKey: 'max-patch', trees: { upsert: [changed], remove: [] } }));
+    assert.equal(patched.status, 200);
+    assert.equal((await patched.json()).revision, 2);
+    const read = await fetch(`${origin}/api/workspace`, { headers: { connection: 'close' } });
+    assert.equal(read.status, 200);
+    const body = await read.json();
+    assert.equal(body.revision, 2);
+    assert.equal(body.state.trees.length, 50);
+    assert.equal(body.state.trees[0].title, '바꾼 제목');
+    assert.equal(body.state.trees.reduce((sum, tree) => sum + tree.moments.length, 0), 15_000);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+test('#1870 작업공간 한도를 넘으면 413과 무엇이 실패했고 무엇을 해야 하는지 알린다', async () => {
+  const { handle } = buildHandle({ workspaceMaxBodyBytes: 1024 });
+  const server = createServer(createNodeHandler(handle, { workspaceMaxBodyBytes: 1024 }));
+  await listenOnSafePort(server, '127.0.0.1');
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const over = await fetch(`${origin}/api/workspace`, { method: 'PUT', headers: { 'content-type': 'application/json', connection: 'close' },
+      body: JSON.stringify({ state: sampleState(), expectedRevision: 0, clientKey: 'k-over', expectedSubject: 'usr_a', pad: 'x'.repeat(2048) }) });
+    assert.equal(over.status, 413);
+    const { error } = await over.json();
+    assert.equal(error.code, 'payload_too_large');
+    assert.match(error.message, /너무 커요/);
+    assert.match(error.message, /저장하지 못했어요/);
+    assert.match(error.message, /백업/);
+    const direct = await put(handle, { state: sampleState(), expectedRevision: 0, clientKey: 'k-over-2', pad: 'x'.repeat(2048) });
+    assert.equal(direct.status, 413);
+    assert.equal(direct.body.error.message, error.message, '두 경로의 안내가 같다');
+    assert.equal((await fetch(`${origin}/api/workspace`, { headers: { connection: 'close' } })).status, 200, '거절 뒤에도 읽기는 그대로');
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 // #986: 규칙이 바뀐 예전 문서처럼 저장소에 어긋난 트리가 남아 있어도 읽기·저장이 막히지 않는다.
 // 어긋난 트리는 시작 순간이 둘(parentId === null 2개)이라 화면에서도 고칠 수 없다.
 
 test('일반 API 본문 크기 제한과 다음 요청 처리', async () => {
-  const {handle:workspace}=buildHandle({maxBodyBytes:16*1024});
+  const {handle:workspace}=buildHandle({maxBodyBytes:16*1024,workspaceMaxBodyBytes:16*1024});
   const touched=[];
   const dispatcher=async request=>{
     if(request.path==='/api/workspace')return workspace(request);
@@ -536,7 +615,7 @@ test('일반 API 본문 크기 제한과 다음 요청 처리', async () => {
     JSON.parse(request.body);
     return {status:request.path==='/api/shares/preview'?200:201,body:{ok:true}};
   };
-  const server=createServer(createNodeHandler(dispatcher,{maxBodyBytes:16*1024}));
+  const server=createServer(createNodeHandler(dispatcher,{maxBodyBytes:16*1024,workspaceMaxBodyBytes:16*1024}));
   await listenOnSafePort(server,'127.0.0.1');
   const baseUrl='http://127.0.0.1:'+server.address().port;
   const routes=[

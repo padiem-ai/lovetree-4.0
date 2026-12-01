@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
 import {createMemberSession} from '../public/v41/member-session.mjs';
-import {validateState,createTree} from '../public/v41/domain.mjs';
+import {validateState,createTree,addMoment} from '../public/v41/domain.mjs';
 // 저장소 고정(환경 가정 제거): Node 26은 전역 sessionStorage를 노출하지만 CI의 Node 22는 노출하지 않는다.
 // 고정하지 않으면 앞 시험이 401로 남긴 초안이 전역 저장소를 통해 뒤 시험으로 새어 들어간다
 // (같은 subject·revision에서 복원 → 'rejected'·dirty). 저장소 없이 도는 CI 환경과 같게 명시적으로 고정한다.
@@ -243,6 +243,51 @@ test('400·413 거부는 서버 문구와 백업 단추만, 연결 끊김은 재
     else assert.deepEqual(names,['backup'],`${c.status}: 재시도 없이 백업만`);
     session.dispose();
   }
+});
+
+// #1870: 거부된 기록이 이 기기에 남았는지 함께 알린다.
+function bigState1870(treeCount){
+  const trees=[];
+  for(let t=0;t<treeCount;t++){
+    let tree=createTree({...fields,title:`트리 ${t}`,note:'가'.repeat(500)},'2026-12-01T00:00:00.000Z');
+    while(tree.moments.length<300) tree=addMoment(tree,{...fields,title:`순간 ${tree.moments.length}`,note:'가'.repeat(500)},tree.moments.at(-1).id,'2026-12-01T00:00:00.000Z');
+    trees.push(tree);
+  }
+  return validateState({version:1,trees});
+}
+const tooLarge1870={ok:false,status:413,code:'payload_too_large',message:'보내는 기록이 너무 커요. 서버에 저장하지 못했어요. 이 화면을 닫지 말고 현재 기록을 백업해 주세요.'};
+
+test('#1870 413 거부: 기기 보관 한도 안이면 남겼다고 알리고, 다시 열면 이어서 저장할 수 있다',async()=>{
+  const draftStorage=memStorage();
+  const {session}=setup({draftStorage,put:()=>tooLarge1870});
+  await session.start();
+  session.apply('new',fields);
+  const status=await session.act('retry');
+  assert.equal(status.phase,'rejected');
+  assert.equal(status.detail,tooLarge1870.message);
+  assert.match(status.note,/이 기기에 남겨 두었어요/);
+  assert.deepEqual(status.actions.map(a=>a.name),['backup']);
+  assert.equal(draftStorage.length,1,'거부된 기록을 기기에 보관');
+  session.dispose();
+  const reopened=setup({draftStorage});
+  await reopened.session.start();
+  assert.equal(reopened.session.state().trees[0]?.moments[0].title,'처음','다시 열면 보관본을 되살린다');
+  reopened.session.dispose();
+});
+
+test('#1870 413 거부: 기기 보관 한도를 넘는 기록이면 보관하지 못했다고 알린다',async()=>{
+  const draftStorage=memStorage();
+  const {session}=setup({read:{revision:1,state:bigState1870(6)},draftStorage,put:()=>tooLarge1870});
+  await session.start();
+  session.apply('new',fields);
+  const status=await session.act('retry');
+  assert.equal(status.phase,'rejected');
+  assert.equal(status.detail,tooLarge1870.message);
+  assert.match(status.note,/이 기기에도 보관하지 못했어요/);
+  assert.match(status.note,/백업/);
+  assert.deepEqual(status.actions.map(a=>a.name),['backup']);
+  assert.equal(draftStorage.length,0);
+  session.dispose();
 });
 
 

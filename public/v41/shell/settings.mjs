@@ -602,7 +602,8 @@ $('file').onchange=async()=>{
  if(!(await leaveMember()))return;
  const generation=++deps.loadGeneration;
  try{
-  if(f.size>4194304)throw Error('4MiB 이하 파일만 읽습니다.');
+  // #1870: 작업공간 저장 한도(server/http.js WORKSPACE_MAX_BODY_BYTES)와 같은 160MiB까지 연다.
+  if(f.size>167772160)throw Error('160MiB 이하 파일만 읽습니다.');
   const d=JSON.parse(await f.text());
   if(generation!==deps.loadGeneration)return;
   load(withImportSource(d.state?d:{revision:0,state:d},'backup'),'file');

@@ -116,15 +116,15 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 const REQUEST_HEADERS = ['cookie', 'content-type', 'accept', 'accept-language', 'authorization', 'origin', 'idempotency-key', 'x-lovetree-subject', 'x-lovetree-upload-id', 'if-none-match'];
 const RESPONSE_HEADERS = ['content-type', 'location', 'cache-control', 'x-content-type-options', 'www-authenticate', 'content-security-policy', 'etag', 'retry-after'];
 
-// 응답 본문 상한. 서버가 받아들이는 문서 상한(`server/http.js` DEFAULT_MAX_BODY_BYTES = 4MiB,
+// 응답 본문 상한. 일반 경로는 서버의 일반 본문 상한(`server/http.js` DEFAULT_MAX_BODY_BYTES = 4MiB,
 // `LOVETREE_MAX_BODY_BYTES`로 조정)보다 넉넉해야 정상 기록이 프록시에서 잘리지 않는다.
 // 두 값의 관계는 `tests/pages-proxy.test.mjs`가 실제 상수를 import 해 견준다.
 export const DEFAULT_RESPONSE_LIMIT_BYTES = 8 * 1024 * 1024;
-// #1815 결정: 기본 8MiB는 그대로 두고, /api/workspace GET 읽기 응답에만 16MiB까지 받는다.
-// 300×50 문서(약 9.58MB) 읽기가 기본 상한에 걸려 502가 되는 일을 막기 위해서다.
-// 다른 경로나 같은 경로의 다른 메서드는 DEFAULT_RESPONSE_LIMIT_BYTES를 그대로 쓴다.
+// #1870: 기본 8MiB는 그대로 두고, /api/workspace GET 읽기 응답에만 160MiB까지 받는다.
+// 서버가 작업공간 저장 요청을 받는 한도(`server/http.js` WORKSPACE_MAX_BODY_BYTES)와 같은 값이어야
+// 저장된 문서를 그대로 읽어 올 수 있다. 다른 경로나 같은 경로의 다른 메서드는 DEFAULT_RESPONSE_LIMIT_BYTES를 쓴다.
 // 관계는 `tests/pages-proxy.test.mjs`가 실제 상수를 import 해 견준다.
-export const WORKSPACE_RESPONSE_LIMIT_BYTES = 16 * 1024 * 1024;
+export const WORKSPACE_RESPONSE_LIMIT_BYTES = 160 * 1024 * 1024;
 
 export function upstreamOrigin(env) {
   const raw = typeof env?.LOVETREE_API_ORIGIN === 'string' ? env.LOVETREE_API_ORIGIN.trim() : '';
