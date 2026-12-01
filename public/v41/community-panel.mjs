@@ -1,4 +1,4 @@
-import {createCommunityApi} from './community-api.mjs';
+import {createCommunityApi,publicOwnerHandle} from './community-api.mjs';
 import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 순간 댓글과 같은 한 벌을 쓴다.
 import {commentThreads,threadNodes} from './community-comment-thread.mjs';
@@ -41,7 +41,8 @@ const ownerHash=()=>{const match=/^#explore(?:\?(.*))?$/.exec(hashNow());return 
 const followHash=()=>/^#explore\?/.test(hashNow())&&new URLSearchParams(hashNow().split('?')[1]).get('scope')==='follow';
 export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,onAddToTree,notify,memberLogin,isMember=()=>false,requireLogin=null,writeMember=null,communityFollows=null}){
  let visitItem=null;
- const api=createCommunityApi({requireLogin,isMember:writeMember||isMember}),form=dialog.querySelector('#community-search-form'),query=dialog.querySelector('#community-query'),list=dialog.querySelector('#community-list'),feedback=dialog.querySelector('#community-feedback'),more=dialog.querySelector('#community-more'),preview=dialog.querySelector('#community-preview'),sortSelect=dialog.querySelector('#community-sort');
+ const canHide=writeMember||isMember;
+ const api=createCommunityApi({requireLogin,isMember:canHide}),form=dialog.querySelector('#community-search-form'),query=dialog.querySelector('#community-query'),list=dialog.querySelector('#community-list'),feedback=dialog.querySelector('#community-feedback'),more=dialog.querySelector('#community-more'),preview=dialog.querySelector('#community-preview'),sortSelect=dialog.querySelector('#community-sort');
  // #1025: [트리] [순간] 탭 — 주소 #explore/moments 는 새로고침·공유로 유지한다.
  const treeTab=dialog.querySelector('#community-tab-trees'),momentsTab=dialog.querySelector('#community-tab-moments');
  // #1802: 휴대폰 쇼츠는 머리줄을 숨겨 영상 높이를 지킨다 — 그 줄 끝의 ☰가 머리줄의 같은 공통 메뉴를 연다.
@@ -144,7 +145,9 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  let exploreReady;
  const painted = (tab, valid) => { if (tab === currentTab) exploreReady?.(() => tab === currentTab && valid()); };
  const viewerHide=createViewerHide();
- const moments=momentsPanel?mountMoments({communityFollows,viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getFavoriteArtists:()=>myArtists,openFavoriteArtists:()=>openFavorites({catalog:true,fromMoments:true}),getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
+ const moments=momentsPanel?mountMoments({communityFollows,canHide,viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getFavoriteArtists:()=>myArtists,openFavoriteArtists:()=>openFavorites({catalog:true,fromMoments:true}),getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
+ if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('lt41:viewer-hide',()=>{viewerHide.refresh();refreshHiddenFeed();});
+ function refreshHiddenFeed(){render();moments?.reloadHidden();}
  // 주소(#)의 가수·범위를 먼저 적용한다. 주소에 없는 것은 이 기기에 기억한 값으로 연다(#1845 2번).
  const applyMomentsAddress=scope=>{if(!scope)return;if(scope.explicitArtist)moments?.applyArtist?.(scope.artist);else moments?.applyRememberedArtist?.();if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();};
  let currentTab='trees',hashGuard=false;
@@ -446,7 +449,26 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
     if(!selectedId)(form.hidden?favoritesToggle:query).focus();
    }finally{block.disabled=false;}
   };
-  panel.append(reportForm,block);details.append(summary,panel);
+  panel.append(reportForm,block);
+  const handle=publicOwnerHandle(item.owner);
+  if(handle){
+   const hideOwner=el('button','community-link','이 기록자 안 보기');
+   hideOwner.type='button';hideOwner.hidden=!canHide();
+   hideOwner.onclick=()=>{
+    if(!canHide()){requireLogin?.({force:true,host:panel});return;}
+    const undo=viewerHide.hide('owner',handle,{title:handle});if(!undo)return;
+    historyLayers.dismiss('tree-preview');refreshHiddenFeed();
+    notify?.('이 기록자를 안 보기로 했어요 ·',{hold:true,action:{label:'되돌리기',run:()=>{if(undo())refreshHiddenFeed();}}});
+   };
+   details.ontoggle=()=>{
+    if(!details.open)return;
+    hideOwner.hidden=!canHide();
+    if(hideOwner.hidden)requireLogin?.({force:true,host:panel});
+    else panel.querySelector('.lt-login-prompt')?.remove();
+   };
+   panel.append(hideOwner);
+  }
+  details.append(summary,panel);
   return details;
  }
  function renderPreview(item){
@@ -533,7 +555,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  function render(){
   if(visitItem&&preview.open){renderPreview(visitItem);return;}
   const focusedAction=preview.open?document.activeElement?.dataset.communityAction:'';
-  const shown=query.value.trim()?items:items.filter(item=>!viewerHide.hidesTree(item.shareId));
+  // #1864: 숨긴 트리·기록자 모두 빠진다 — 검색·링크로 들어와 찾은 것은 그대로 보인다.
+  const shown=query.value.trim()?items:items.filter(item=>!viewerHide.hidesTree(item.shareId)&&!viewerHide.hidesOwner(item.owner?.handle));
   list.replaceChildren(...shown.map(card));
   if(!shown.length&&!loading){
    // 이슈 457 5번: 공유할 내 트리가 없으면(로그아웃·트리 0개) "내 트리 공유하기"가 아니라 "첫 트리 만들기"로 바꾼다.

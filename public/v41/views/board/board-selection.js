@@ -147,6 +147,15 @@
     if (!m) return;
     const url = originalUrl(m) || m.url || '';
     LTMedia.openLightbox(url, titleMain(m) || '순간', LTMedia.verticalVideo(url, m.mediaMetadata), { head: `${LTLabels.type(m.originalType || m.type)} · ${m.date} · ${m.emotion}`, source: m.source || '', url: originalUrl(m) || '', keywords: m.keywords || [], memo: m.memo || '' });
+    // #1865: only the existing moment lightbox gains the quiet count line.
+    void import('/v41/same-moment-appeal.mjs').then(({mountSameMomentAppeal,currentPublicShare})=>{
+      const overlay=document.querySelector('.lt-lightbox');
+      const shareId=currentPublicShare(window);
+      if(!overlay||!shareId)return;
+      let slot=overlay.querySelector('.lt-same-moment-window-slot');
+      if(!slot){slot=document.createElement('div');slot.className='lt-same-moment-window-slot';overlay.append(slot);}
+      slot.replaceChildren();mountSameMomentAppeal({host:slot,shareId,momentId:m.id});
+    }).catch(()=>{});
   }
 
   function bindDetailActions() {

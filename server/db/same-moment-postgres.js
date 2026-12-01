@@ -28,7 +28,7 @@ export function createSameMomentRepo(pool) {
             AND c.source_revision=v.source_revision
         )
         SELECT v.subject_id, v.tree_id, v.moment_id, v.share_id, v.ai_tester,
-          v.moment_url, v.start_seconds, v.end_seconds, v.title,
+          v.moment_url, v.start_seconds, v.end_seconds, v.title, v.tree_title,
           f.subject_id AS focus_subject_id, f.moment_url AS focus_url,
           f.start_seconds AS focus_start_seconds, f.end_seconds AS focus_end_seconds
         FROM focus f CROSS JOIN visible_candidates v
