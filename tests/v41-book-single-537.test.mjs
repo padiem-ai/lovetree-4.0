@@ -1262,15 +1262,18 @@ test('#1805 짧은 내 책과 공개 책에서 영상 틀을 120px 이상 확보
   skip: REQUIRE ? false : skip, timeout: 180_000
 }, async () => {
   if (skip) assert.fail(skip);
-  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const { openShellState, fixtureTree } = await import('./helpers/shell-states.mjs');
   const server = await serve(ROOT);
   const base = 'http://127.0.0.1:' + server.address().port;
   let browser;
   try {
     browser = await chromium.launch({ headless: true });
+    // 바닥 링크가 접힌 공개 책에서도 쪽이 넘칠 만큼 긴 실제 기록으로 스크롤을 확인한다.
+    const tree = fixtureTree();
+    tree.moments[0].note = '영상을 본 뒤 기억하고 싶은 장면을 남겼어요. '.repeat(16).trim();
     for (const [width, height] of [[844, 390], [740, 360]]) {
       for (const kind of ['member', 'share']) {
-        const { ctx, page } = await openShellState(browser, base, { kind, screen: 'book', width, height });
+        const { ctx, page } = await openShellState(browser, base, { kind, screen: 'book', width, height, tree });
         try {
           const frame = page.frameLocator('#view');
           const preview = frame.locator('#mobileContent :is(.yt-play,.yt-frame)').first();

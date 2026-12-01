@@ -1082,10 +1082,6 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-panel #community-sort{min-width:104px;cursor:pointer}
 #community-panel .community-group-rail{position:relative;max-width:1500px;margin:0 auto 16px;overflow:hidden}
 #community-panel .community-group-rail::after{content:"";position:absolute;inset:0 0 0 auto;width:34px;background:linear-gradient(90deg,transparent,var(--lt-stage));pointer-events:none}
-#community-panel #community-groups{display:flex;flex-wrap:nowrap;gap:8px;max-width:100%;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;white-space:nowrap}
-#community-panel #community-groups::-webkit-scrollbar{display:none}
-#community-panel .community-group-chip{flex:0 0 auto;min-height:44px;padding:0 16px;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);font-size:13px;white-space:nowrap}
-#community-panel .community-group-chip.is-active{border-color:var(--lt-role-accent-bg);background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
 #community-panel .community-results{max-width:1500px;margin:0 auto}
 #community-panel #community-feedback{min-height:24px;margin:0 0 10px;color:var(--lt-pearl);font-size:13px}
 #community-panel #community-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:0;padding:0;border:0}
@@ -1891,3 +1887,25 @@ body:has(#view:not([hidden])[title="러브트리 · 첫 여정"]) .home-links .f
  display:inline-flex;flex:0 0 auto;min-width:44px;height:44px;min-height:44px;padding:2px 4px;font-size:13px;
 }
 body:has(#view:not([hidden])[title="러브트리 · 첫 여정"]) #updates-card{display:none}
+
+/* #1893: 공통 메뉴와 같은 좁은 화면에서만 바닥 링크를 접는다. */
+@media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
+ body:has(.app-header #mobile-more) .home-links{display:none}
+}
+html[data-lt-theme=garden] .app-header .brand,
+html[data-lt-theme=garden] .app-header .brand small{
+ color:var(--lt-ink);opacity:1;text-shadow:none;
+}
+html[data-lt-theme=garden] .app-header :is(#theme-toggle,#mobile-more),
+html[data-lt-theme=garden] #community-panel .moments-menu-button{
+ color:var(--lt-ink);border-color:var(--lt-rose-ink);background:var(--lt-paper);
+}
+
+/* #1893: 짧은 회원 첫 화면에서는 숫자판 아래 브라우저 띠 여유를 남긴다. */
+@media(max-width:650px) and (max-height:840px) and (orientation:portrait){
+ body.home-screen.home-existing[data-member="in"] #stage{--lt-home-count-inset:54px}
+}
+/* 세로로 긴 화면의 회원 알림 카드는 숫자판 아래에 둔다. */
+@media(max-width:780px) and (min-height:841px){
+ body.home-screen.home-existing[data-member="in"] .updates-card:not([hidden]){bottom:calc(10px + env(safe-area-inset-bottom))}
+}

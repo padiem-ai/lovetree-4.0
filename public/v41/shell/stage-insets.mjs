@@ -26,7 +26,9 @@ export function mountStageInsets(stage) {
     const bannerHeight = banner && !banner.hidden && banner.getClientRects().length ? banner.getBoundingClientRect().height : 0;
     root.style.setProperty('--lt-stage-top', stage.getBoundingClientRect().top + 'px');
     root.style.setProperty('--lt-safe-top', ((caption?.getBoundingClientRect().height || 0) + bannerHeight) + 'px');
-    root.style.setProperty('--lt-safe-bottom', (reservesLinks ? row.height + parseFloat(win.getComputedStyle(links).bottom) : 0) + 'px');
+    const linkInset=reservesLinks?row.height+parseFloat(win.getComputedStyle(links).bottom):0;
+    const countInset=parseFloat(win.getComputedStyle(stage).getPropertyValue('--lt-home-count-inset'))||0;
+    root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset)+'px');
 
     // 안전 영역은 셸에서 계산하고, 각 장은 이 값을 자기 스크롤 끝에서 쓴다.
     const fabEndSpace = '--lt-fab-end-space';
@@ -186,7 +188,7 @@ export function mountStageInsets(stage) {
   const observer = new ResizeObserver(sync);
   for (const el of [stage, header, links, banner]) if (el) observer.observe(el);
   stage.addEventListener('load', sync, true);
-  new MutationObserver(sync).observe(doc.body, {attributes:true, attributeFilter:['class','data-fab-lift','hidden'], subtree:true});
+  new MutationObserver(sync).observe(doc.body, {attributes:true, attributeFilter:['class','data-fab-lift','data-member','hidden'], subtree:true});
   sync();
   return sync;
 }
