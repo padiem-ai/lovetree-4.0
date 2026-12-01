@@ -618,3 +618,53 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 .community-owner-label{font-size:1rem;overflow-wrap:anywhere}
 .community-owner-all{min-height:44px;min-width:88px;padding:0 16px;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;cursor:pointer}
 .community-owner-all:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+
+/* #1858: 펼친 두 칸은 기존 세 열 바깥에 둬 영상과 조작 줄의 치수를 보존한다. */
+#community-moments-panel .moments-preview{display:none}
+@media(min-width:1360px){
+ #community-moments-panel .moments-preview{
+  position:absolute;display:block;grid-row:1/2;inset-block-start:0;inline-size:240px;box-sizing:border-box;
+  padding:10px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);color:var(--lt-pearl)
+ }
+ #community-moments-panel .moments-preview-previous{grid-column:1/2;inset-inline-end:calc(100% + 14px)}
+ #community-moments-panel .moments-preview-next{grid-column:3/4;inset-inline-start:calc(100% + 14px)}
+ #community-moments-panel .moments-stage:is(.moments-info-open,:has(.moments-owner-menu:not([hidden]))) .moments-preview-previous{display:none}
+ #community-moments-panel .moments-stage:not(.moments-info-open) .moments-context .moments-tags{display:none}
+ #community-moments-panel .moments-stage:not(.moments-info-open) .moments-context .moments-note[aria-expanded="false"]{
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden
+ }
+ .moments-preview-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;margin:0 0 8px}
+ .moments-preview-heading h2{margin:0;font-size:14px;font-weight:600}
+ .moments-preview-info{
+  min-height:44px;min-width:44px;padding:0 9px;border:1px solid var(--lt-role-secondary-border);
+  border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:inherit;font-size:13px;cursor:pointer
+ }
+ .moments-preview-list{display:grid;gap:6px}
+ .moments-preview-card{
+  display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px;align-items:center;min-height:44px;min-width:0;
+  padding:6px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-card);
+  background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);text-align:start;font:inherit;cursor:pointer
+ }
+ .moments-preview-card:hover,.moments-preview-info:hover{border-color:var(--lt-role-hover-border)}
+ .moments-preview-card:focus-visible,.moments-preview-info:focus-visible{outline:2px solid var(--lt-gold);outline-offset:1px}
+ .moments-preview-art{
+  display:block;width:48px;height:56px;overflow:hidden;border-radius:var(--lt-r-card);
+  background:linear-gradient(150deg,var(--lt-role-secondary-border),var(--lt-stage-2))
+ }
+ .moments-preview-art img{display:block;width:100%;height:100%;object-fit:cover}
+ .moments-preview-copy{display:grid;gap:4px;min-width:0}
+ .moments-preview-title,.moments-preview-tree{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ .moments-preview-title{font-size:13px;font-weight:600}
+ .moments-preview-tree,.moments-preview-empty{font-size:12px}
+ .moments-preview-empty{margin:4px 0 8px}
+}
+
+/* #1858: 큰 화면의 검색 결과에만 더 많은 열을 둔다. */
+@media(min-width:1920px){
+ #community-panel #community-tree-panel .community-results{max-width:1600px}
+ #community-panel #community-list{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media(min-width:2560px){
+ #community-panel #community-tree-panel .community-results{max-width:1920px}
+ #community-panel #community-list{grid-template-columns:repeat(6,minmax(0,1fr))}
+}
