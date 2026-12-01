@@ -414,7 +414,10 @@ const opener=archiveOpener;archiveOpener=null;
 if(opener?.isConnected)requestAnimationFrame(()=>opener.focus({preventScroll:true}))}function openArchive(){archiveOpener=document.activeElement;renderArchive();const panel=$('#archivePanel');if(!panel.classList.contains('open'))recordBookOpen(panel.id);
 // #1757: 이어진 순간 창과 같은 경로로 연 단추를 알려 주면 닫을 때 그 단추로 초점이 돌아온다.
 document.dispatchEvent(new CustomEvent('lt:view-overlay-opening',{detail:{overlay:panel,opener:archiveOpener}}));
-panel.inert=false;panel.classList.add('open');window.__BOOK_USABILITY__?.renderToc?.();$('#archiveClose')?.focus();const focusClose=()=>{const c=$('#archiveClose');if(c&&document.activeElement!==c)c.focus();return c&&document.activeElement===c};let tries=0;const focusTimer=setInterval(()=>{if(!panel.classList.contains('open')||tries++>30||focusClose())clearInterval(focusTimer)},100)}$('#book-display-inline')?.addEventListener('click',e=>{
+panel.inert=false;panel.classList.add('open');window.__BOOK_USABILITY__?.renderToc?.();
+// 목차 아래의 닫기 단추에 초점을 주더라도 낮은 화면에서 목차 첫머리를 가리지 않는다.
+const card=panel.querySelector('.overview-card');if(card)card.scrollTop=0;
+$('#archiveClose')?.focus({preventScroll:true});const focusClose=()=>{const c=$('#archiveClose');if(c&&document.activeElement!==c)c.focus({preventScroll:true});return c&&document.activeElement===c};let tries=0;const focusTimer=setInterval(()=>{if(!panel.classList.contains('open')||tries++>30||focusClose())clearInterval(focusTimer)},100)}$('#book-display-inline')?.addEventListener('click',e=>{
  const choice=e.target.closest('[data-book-display]')?.dataset.bookDisplay;
  if(!choice)return;
  paintInlineBookDisplay(choice);
