@@ -118,6 +118,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  let exploreReady;
  const painted = (tab, valid) => { if (tab === currentTab) exploreReady?.(() => tab === currentTab && valid()); };
  const viewerHide=createViewerHide();
+ // #1864: 설정에서 하나씩 다시 보게 하면 이 화면도 바로 따라온다(같은 저장 키를 다시 읽는다).
+ if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('lt41:viewer-hide',()=>{viewerHide.refresh();render();moments?.reloadHidden?.();});
  const moments=momentsPanel?mountMoments({viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
  // 주소(#)의 가수·범위를 먼저 적용한다. 주소에 없는 것은 이 기기에 기억한 값으로 연다(#1845 2번).
  const applyMomentsAddress=scope=>{if(!scope)return;if(scope.explicitArtist)moments?.applyArtist?.(scope.artist);else moments?.applyRememberedArtist?.();if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();};
@@ -524,7 +526,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  function render(){
   if(visitItem&&preview.open){renderPreview(visitItem);return;}
   const focusedAction=preview.open?document.activeElement?.dataset.communityAction:'';
-  const shown=query.value.trim()?items:items.filter(item=>!viewerHide.hidesTree(item.shareId));
+  // #1864: 숨긴 트리·기록자 모두 빠진다 — 검색·링크로 들어와 찾은 것은 그대로 보인다.
+  const shown=query.value.trim()?items:items.filter(item=>!viewerHide.hidesTree(item.shareId)&&!viewerHide.hidesOwner(item.owner?.handle));
   list.replaceChildren(...shown.map(card));
   if(!shown.length&&!loading){
    // 이슈 457 5번: 공유할 내 트리가 없으면(로그아웃·트리 0개) "내 트리 공유하기"가 아니라 "첫 트리 만들기"로 바꾼다.

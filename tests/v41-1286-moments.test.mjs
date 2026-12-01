@@ -1112,3 +1112,78 @@ test('#1859 사진 글 혼합은 묶음 사이에도 영상 네 개당 하나, �
   mixer.reset();assert.deepEqual(mixer.append(stills,{include:true,exhausted:true}),stills);
   mixer.reset();assert.deepEqual(mixer.append([...stills,...items.slice(0,2)],{include:true,exhausted:true}),[...items.slice(0,2),stills[0]]);
 });
+
+// #1864: 기록자 단위로 숨기면 쇼츠에서 그 기록자의 순간이 빠지고, 카드 메뉴에서 고른다.
+test('#1864 기록자 안 보기: 쇼츠에서 그 기록자가 빠지고 카드 메뉴에 한 줄이 는다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const list = items.map((item, i) => ({ ...item, owner: { handle: i < 2 ? 'wind_garden' : 'other_garden' } }));
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      const h = await boot(browser, {
+        width, height, theme: 'night', list,
+        init: () => localStorage.setItem('lt41.viewerHide', JSON.stringify({ trees: [], moments: [], owners: [{ id: 'other_garden', at: 1 }] }))
+      });
+      try {
+        assert.equal(await momentId(h.page), IDS[0], '숨기지 않은 기록자의 첫 순간에서 시작');
+        await h.page.locator(width <= 780 ? '.moments-card-tree' : '.moments-tree-owner').click();
+        const menu = h.page.locator('#community-moments-panel .moments-owner-menu');
+        await menu.waitFor({ state: 'visible', timeout: 5000 });
+        const hideOwner = menu.getByRole('button', { name: '이 기록자 안 보기' });
+        assert.equal(await hideOwner.count(), 1, '트리 그만 보기와 같은 메뉴에 한 줄');
+        assert.equal(await hideOwner.isVisible(), true, '그 줄이 보인다');
+        await hideOwner.click();
+        await h.page.waitForFunction(() => {
+          const empty = document.querySelector('#community-moments-panel .moments-empty');
+          return !!empty && !empty.hidden;
+        }, null, { timeout: 10000 });
+        const saved = await h.page.evaluate(() => JSON.parse(localStorage.getItem('lt41.viewerHide')));
+        assert.equal(saved.owners.some((row) => row.id === 'wind_garden'), true, '한 저장 키의 기록자 목록에 남는다');
+        assert.equal(Array.isArray(saved.trees) && Array.isArray(saved.moments), true, '트리·순간 목록도 같은 키에 있다');
+        assert.match(await h.page.locator('#community-moments-panel .moments-empty').textContent(), /숨긴 트리·순간/);
+      } finally { await h.ctx.close(); await new Promise((r) => h.server.close(r)); }
+    }
+  } finally { await browser.close(); }
+});
+
+// #1864: 둘러보기 목록에서도 그 기록자의 트리가 빠지고, 검색으로는 그대로 보인다.
+test('#1864 둘러보기 목록: 숨긴 기록자의 트리는 빠지고 검색하면 보인다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  const shares = [
+    { shareId: 'shareA0000000000000000001', title: '바람의 트리', momentCount: 2, owner: { handle: 'wind_garden' }, ownerName: '바람' },
+    { shareId: 'shareB0000000000000000002', title: '다른 트리', momentCount: 1, owner: { handle: 'other_garden' }, ownerName: '다른' },
+    { shareId: 'shareC0000000000000000003', title: '세 번째 트리', momentCount: 1, owner: { handle: 'third_garden' }, ownerName: '셋' }
+  ];
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
+      await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+      await ctx.route('**/*', (route) => {
+        const u = new URL(route.request().url());
+        if (u.origin !== base) return route.abort();
+        if (u.pathname === '/api/community/shares') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: shares, totalVisible: shares.length, groups: [], groupsAll: [] }) });
+        if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
+        return route.continue();
+      });
+      const page = await ctx.newPage();
+      try {
+        await page.goto(`${base}/v41/#explore`, { waitUntil: 'load' });
+        await page.locator('#community-panel[open]').waitFor({ state: 'visible', timeout: 20000 });
+        await page.waitForFunction(() => document.querySelectorAll('.community-card').length === 3, null, { timeout: 15000 });
+        await page.evaluate(() => {
+          localStorage.setItem('lt41.viewerHide', JSON.stringify({ trees: [], moments: [], owners: [{ id: 'wind_garden', at: 1 }] }));
+          window.dispatchEvent(new Event('lt41:viewer-hide'));
+        });
+        await page.waitForFunction(() => document.querySelectorAll('.community-card').length === 2, null, { timeout: 10000 });
+        const left = await page.evaluate(() => [...document.querySelectorAll('.community-card')].map((card) => card.getAttribute('aria-label') || ''));
+        assert.equal(left.some((text) => text.includes('바람의 트리')), false, '숨긴 기록자의 트리는 빠진다');
+        await page.fill('#community-query', '바람');
+        await page.waitForFunction(() => document.querySelectorAll('.community-card').length === 3, null, { timeout: 15000 });
+        assert.equal(await page.evaluate(() => document.querySelectorAll('.community-card').length), 3, '검색으로는 그대로 보인다');
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise((r) => server.close(r)); }
+});

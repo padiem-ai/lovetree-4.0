@@ -201,7 +201,9 @@ let soundButton=null;
  const ownerOnly=el('button','moments-owner-only','이 트리 순간만 보기');ownerOnly.type='button';
  const hideTree=el('button','moments-owner-hide','이 트리 그만 보기');hideTree.type='button';
  const hideMoment=el('button','moments-owner-hide','이 순간 그만 보기');hideMoment.type='button';
- ownerMenu.append(ownerOnly,hideTree,hideMoment);
+ // #1864: 같은 메뉴에 한 줄만 더한다 — 이 기록자의 모든 트리·순간을 이 기기에서 뺀다.
+ const hideOwner=el('button','moments-owner-hide','이 기록자 안 보기');hideOwner.type='button';
+ ownerMenu.append(ownerOnly,hideTree,hideMoment,hideOwner);
  const emptyRetry=el('button','moments-empty-retry','다시 시도');emptyRetry.type='button';emptyRetry.hidden=true;
  emptyRetry.onclick=()=>{empty.hidden=true;emptyRetry.hidden=true;void load();};
 
@@ -603,9 +605,13 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  }
  function hideCurrent(kind){
   const item=current();if(!item)return;
-  const undo=viewerHide.hide(kind,kind==='tree'?item.shareId:item.id);if(!undo)return;
+  const handle=handleOf(item);
+  const target=kind==='tree'?item.shareId:kind==='owner'?handle:item.id;
+  const title=kind==='owner'?handle:kind==='tree'?(item.treeTitle||''):(item.title||'');
+  const undo=viewerHide.hide(kind,target,{title});if(!undo)return;
   nextAfterLoad=null;ownerMenu.hidden=true;onViewerHideChange?.();
-  notify?.('숨겼어요 ·',{hold:true,action:{label:'되돌리기',run:()=>{if(undo()){onViewerHideChange?.();reloadHiddenFeed();}}}});
+  notify?.(kind==='owner'?'이 기록자를 안 보기로 했어요 ·':'숨겼어요 ·',{hold:true,action:{label:'되돌리기',run:()=>{if(undo()){onViewerHideChange?.();reloadHiddenFeed();}}}});
+  if(kind==='owner'){reloadHiddenFeed();return;}
   if(kind==='tree'&&scope==='tree'){chooseScope('all');return;}
   const prior=items.slice(0,index);
   index=prior.filter(row=>!viewerHide.hidesMoment(row,scope)).length;
@@ -646,7 +652,10 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   const treeName=el('button','moments-tree-name',item.treeTitle||item.ownerName||'트리');treeName.type='button';
   treeName.title=item.treeTitle||'';
   hideTree.hidden=!item.shareId;hideMoment.hidden=!item.id;
-  hideTree.onclick=()=>hideCurrent('tree');hideMoment.onclick=()=>hideCurrent('moment');
+  // #1864: 공개 아이디가 있는 트리에서만 '이 기록자 안 보기' 줄을 둔다(없으면 넣지 않는다).
+  if(handleOf(item)){if(hideOwner.parentNode!==ownerMenu)ownerMenu.append(hideOwner);}
+  else if(hideOwner.parentNode===ownerMenu)hideOwner.remove();
+  hideTree.onclick=()=>hideCurrent('tree');hideMoment.onclick=()=>hideCurrent('moment');hideOwner.onclick=()=>hideCurrent('owner');
   const openOwnerMenu=()=>{ownerMenu.hidden=!ownerMenu.hidden;};
   treeOwnerButton.onclick=openOwnerMenu;treeName.onclick=openOwnerMenu;
   cardTree.textContent=displayOwner+' · '+(item.treeTitle||'트리');cardTree.onclick=openOwnerMenu;
@@ -875,5 +884,5 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   else {render();if(items.length){const paintedToken=token;onPaint?.(() => paintedToken === token && !stage.hidden);}}
  }
  function deactivate(){stillTimer.stop();nextAfterLoad=null;clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());}
- return {activate,deactivate,load,step,setScopeContext,applyScope,applyRemembered,applyArtist,applyRememberedArtist,state:()=>({count:frames.length,id:stage.dataset.ltMomentsId||'',index,loaded:items.length,scope,scopeShareId})};
+ return {activate,deactivate,load,reloadHidden:reloadHiddenFeed,step,setScopeContext,applyScope,applyRemembered,applyArtist,applyRememberedArtist,state:()=>({count:frames.length,id:stage.dataset.ltMomentsId||'',index,loaded:items.length,scope,scopeShareId})};
 }

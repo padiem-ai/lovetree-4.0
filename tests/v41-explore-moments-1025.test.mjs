@@ -1422,7 +1422,7 @@ test('#1859 사진 글 선택은 가수·특정 트리·내 순간·숨김과 �
    assert.equal(await current(),photo.id,'특정 트리와 가수 안의 사진');
    await panel.locator('.moments-poster').waitFor({state:'visible'});
    await page.waitForFunction(()=>document.querySelector('.moments-poster')?.naturalWidth>0,null,{timeout:5000});
-   await panel.locator('.moments-tree-name').first().click();await panel.locator('.moments-owner-hide').last().click();
+   await panel.locator('.moments-tree-name').first().click();await panel.locator('.moments-owner-hide').filter({hasText:'이 순간 그만 보기'}).click();
    await page.waitForFunction(id=>document.querySelector('.moments-stage')?.dataset.ltMomentsId!==id,photo.id,{timeout:5000});
    await open();assert.equal(await page.locator('.moments-hide-clear').count(),1,'숨김 유지');assert.equal(await toggle.getAttribute('aria-pressed'),'true');
    await page.locator('.moments-scope-chip[data-scope="mine"]').click();
