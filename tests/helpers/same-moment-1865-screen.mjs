@@ -8,7 +8,7 @@ import {sameMomentCopy} from '../../public/v41/same-moment-appeal.mjs';
 
 const SHARE='s'.repeat(24),TARGET='t'.repeat(24),VIDEO='m001111111a';
 const REQUIRE=process.env.LT_1865_REQUIRE==='1';
-const SCREEN_DIR=fileURLToPath(new URL('../../test-results/same-moment-1865/',import.meta.url));
+const SCREEN_DIR=process.env.LT_1865_SCREEN_DIR||fileURLToPath(new URL('../../test-results/same-moment-1865/',import.meta.url));
 let chromium,skip=false;
 try{({chromium}=await import('playwright'));if(!existsSync(chromium.executablePath()))skip='Chromium is absent';}catch{skip='Playwright is absent';}
 

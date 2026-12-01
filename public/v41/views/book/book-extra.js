@@ -312,10 +312,9 @@ function paintTitle(m){
     아무것도 더하지 않는다(원본 모양 보존). LTTagLine이 늦게 도착하면 빈 채로 지나가고 다음 그리기에서 붙는다. */
  const tagChips=(window.LTTagLine&&source)?(window.LTTagLine.cardTags(source.keywords||[])||[]):[];
  const tagRow=tagChips.length?'<div class="chips">'+tagChips.map(k=>'<span class="chip lt-tag-chip">'+t(k.value)+'</span>').join('')+'</div>':'';
- // Keep the established title/meta/note child order unchanged; the extra action
- // lives immediately after the title container, not inside its content contract.
+ // Public counts belong to public books only; private cards retain their original markup.
  return '<div class="moment-title">'+meta+heading+sub+note+tagRow+'</div>'+
-  (!m.synthetic&&m.id?'<div class="lt-same-moment-book-slot" data-moment-id="'+t(m.id)+'"></div>':'');
+  (!m.synthetic&&m.id&&visibleShareId()?'<div class="lt-same-moment-book-slot" data-moment-id="'+t(m.id)+'"></div>':'');
 }
 /* 3. 한 페이지에 다 들어오게 + 1. YouTube는 그 자리에서 재생(누르기 전 외부 요청 0). */
 function localThumb(m){const src=String(m.image||'');if(src.startsWith('data:image/'))return src;if(src.startsWith('/api/media/'))return src;return ''}
@@ -418,7 +417,13 @@ renderSpread=function(idx,focusId=null,land=true){
  }else{
   for(const [host,side] of [[leftPage,'left'],[rightPage,'right']]){
    const m=SPREADS[current][side];if(!m||m.synthetic)continue;
-   const old=host.querySelector('.moment-title');if(old)old.outerHTML=paintTitle(m)
+   const old=host.querySelector('.moment-title');
+   if(old){
+    // The public count follows the title as a sibling. Replace that old sibling
+    // with its title so turning pages cannot accumulate duplicate count slots.
+    if(old.nextElementSibling?.classList.contains('lt-same-moment-book-slot'))old.nextElementSibling.remove();
+    old.outerHTML=paintTitle(m);
+   }
   }
   const right=SPREADS[current].right;
   if(right&&right.synthetic){
