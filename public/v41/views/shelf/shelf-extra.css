@@ -135,6 +135,44 @@ html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open
   outline:2px solid var(--lt-pearl);
   outline-offset:-4px;
 }
+.shelf-open-label{display:none}
+@media(max-width:780px){
+  html[data-v41-screen=shelf] .app{padding-bottom:16px}
+  html[data-v41-screen=shelf] .shelf-controls{--lt-shelf-selection:var(--lt-gold)}
+  html[data-v41-screen=shelf][data-lt-theme=garden] .shelf-controls{--lt-shelf-selection:var(--lt-rose-ink)}
+  html[data-v41-screen=shelf] .shelf-controls .shelf-filter-inline{
+    border-color:var(--lt-role-border);
+  }
+  html[data-v41-screen=shelf] .shelf-controls .shelf-open-choice{
+    grid-template-columns:max-content repeat(2,max-content);
+    gap:4px;
+    border-color:transparent;
+    border-radius:0;
+    background:transparent;
+  }
+  .shelf-open-label{
+    display:flex;
+    align-items:center;
+    padding-inline-end:2px;
+    color:var(--lt-role-text-muted);
+    font:600 12px var(--lt-ui);
+    white-space:nowrap;
+  }
+  html[data-v41-screen=shelf] .shelf-controls .shelf-open-choice>button{
+    border-radius:var(--lt-r-card);
+    border-color:var(--lt-role-border);
+  }
+  html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open-choice)>button{
+    color:var(--lt-role-text-strong);
+  }
+  html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open-choice)>button[aria-checked=true]{
+    color:var(--lt-shelf-selection);
+    border-color:var(--lt-shelf-selection);
+  }
+  html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open-choice)>button:focus-visible{
+    outline-color:var(--lt-role-text-strong);
+  }
+}
 @media(max-width:600px){
   html[data-v41-screen=shelf] .shelf-controls{flex-wrap:wrap;justify-content:flex-start}
   /* 390에서 기존 서재 스크롤 주인과 책·최근 순간 높이를 지킨다. */

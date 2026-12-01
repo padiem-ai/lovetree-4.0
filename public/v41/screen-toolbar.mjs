@@ -71,6 +71,9 @@ function prepareTreeChoice(bar, screen, title, titleFrom) {
   else if (!early) left.prepend(choice);
   // #1448: 서재의 중복 제목을 숨기고 트리 선택기만 표시한다.
   title.hidden = true;
+  // 공유 트리 이름은 셸의 감상 안내에 표시한다.
+  choice.hidden = context?.source === 'share';
+  if (choice.hidden) return () => {};
   const refresh = () => {
     const current = source()?.tree;
     const value = String((screen === 'shelf' ? current?.title : titleFrom?.textContent || current?.title) || current?.subject || '\uD2B8\uB9AC').trim() || '\uD2B8\uB9AC';

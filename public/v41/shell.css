@@ -1,7 +1,8 @@
 :root{font-family:Pretendard,"Noto Sans KR",system-ui,sans-serif;color:var(--lt-pearl);background:var(--lt-stage);color-scheme:dark;--line:var(--lt-line);--muted:var(--lt-muted);--rose:var(--lt-rose)}*{box-sizing:border-box}body{margin:0;height:100dvh;display:flex;flex-direction:column;overflow:hidden}button,a,select,input{font:inherit}button,a{-webkit-tap-highlight-color:transparent}button{cursor:pointer}button,a,select{touch-action:manipulation}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--lt-gold);outline-offset:3px}button:disabled{opacity:.45;cursor:default}button{color:inherit}a{color:inherit;text-decoration:none}.skip{position:fixed;left:16px;top:-80px;z-index:50;background:#fff;color:#211723;padding:12px;display:inline-flex;align-items:center;min-height:44px}.skip:focus{top:8px}.app-header{flex:0 0 auto;min-height:92px;display:flex;align-items:center;gap:20px;padding:24px 28px;border-bottom:1px solid var(--line);background:var(--lt-stage);z-index:5}.brand{display:flex;align-items:center;gap:9px;flex-shrink:0;min-height:44px;color:var(--lt-pearl);opacity:.92}.brand>span{font-weight:700;font-size:12px;letter-spacing:.22em;white-space:nowrap}.brand small{font-size:12px;font-weight:600;letter-spacing:.12em;color:var(--lt-gold);margin-left:8px}nav{display:flex;align-items:center;gap:4px;flex:1;min-width:0}nav button{background:none;border:0;border-radius:var(--lt-r-pill);min-height:44px;padding:0 15px;color:var(--lt-muted);font-size:14px;white-space:nowrap}nav button:hover{background:#ffffff09;color:#fff}nav button[aria-current=true]{color:var(--lt-role-accent-ink);background:transparent;box-shadow:none}.header-actions{display:flex;align-items:center;gap:12px;flex-shrink:0}.header-actions > button,.account-slot > button,.account-slot > .login{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:10px 15px;font-size:14px;letter-spacing:.06em;white-space:nowrap;color:#ece7f1;background:rgba(9,8,14,.62);border:1px solid rgba(255,255,255,.22);border-radius:var(--lt-r-pill);backdrop-filter:blur(8px)}.header-actions .source{color:#ece7f1}#connection-count{color:var(--rose)}.login{border:1px solid rgba(255,255,255,.22)}.header-actions > button:hover,.account-slot > button:hover,.account-slot > .login:hover{border-color:rgba(255,255,255,.44);background:rgba(255,255,255,.09)}#stage{position:relative;flex:1;min-height:0;outline:none;background:var(--lt-stage)}/* 2026-11-08 #211: 새 화면을 뒤에서 다 그린 뒤 앞으로 올린다. 두 장을 겹쳐 두어 빈 바탕 프레임이 없다. */iframe{display:block;width:100%;height:100%;border:0;background:var(--lt-stage)}#stage>iframe{position:absolute;inset:0;width:100%;height:100%}#stage>#view{z-index:2}#stage>#view-next{z-index:1}#empty{height:100%;background:radial-gradient(ellipse at 50% 20%,var(--lt-stage-2),var(--lt-stage) 65%);align-content:center;text-align:center;padding:24px}#empty[hidden],iframe[hidden]{display:none}h1{font-size:clamp(24px,4vw,38px);font-weight:500;letter-spacing:-.05em}#empty p{color:var(--muted);line-height:1.8}#empty button{margin:6px;min-height:46px;padding:10px 20px;border-radius:var(--lt-r-pill);border:1px solid rgba(255,255,255,.16);background:rgba(8,8,12,.3)}#empty button.primary,.primary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border:0;border-radius:var(--lt-r-pill);padding:10px 16px;background:var(--lt-primary);color:var(--lt-primary-ink)}dialog{position:fixed;inset:0 0 0 auto;margin:0;width:420px;max-width:100%;height:100dvh;max-height:100dvh;border:0;border-left:1px solid var(--line);padding:28px 24px;background:var(--lt-glass-strong);backdrop-filter:blur(24px);color:var(--lt-pearl);box-shadow:-16px 0 80px #0007;overflow:auto}dialog::backdrop{background:rgba(0,0,0,.55);backdrop-filter:blur(3px)}
 :root{--lt-safe-top:0px;--lt-safe-bottom:0px;--lt-stage-top:65px}
-#stage>iframe{padding-top:var(--lt-safe-top,0px);padding-bottom:var(--lt-safe-bottom,0px)}
-#stage:has(>iframe:not([hidden]))::after{content:'';position:absolute;inset:auto 0 0;height:var(--lt-safe-bottom,0px);z-index:3;touch-action:none}
+#stage{--lt-stage-bottom:max(var(--lt-safe-bottom,0px),var(--lt-stage-fab,0px))}
+#stage>iframe{padding-top:var(--lt-safe-top,0px);padding-bottom:var(--lt-stage-bottom)}
+#stage:has(>iframe:not([hidden]))::after{content:'';position:absolute;inset:auto 0 0;height:var(--lt-stage-bottom);z-index:3;touch-action:none}
 /* 2026-11-11 #380 4: 오른쪽 패널을 두 모양으로 띄운다 — data-lt-panel="full"(맨 위 메뉴 아래 내용 자리를 모두 차지)·"center"(화면 가운데 작은 창). 컴퓨터와 모바일이 같은 모양이다. --lt-panel-top은 dialogs.mjs가 열릴 때 맨 위 메뉴 높이로 정한다. 이번 틀을 쓰는 패널은 순간 정리(full)·트리 관리(center)이고, 나머지 패널은 다음 단계에서 옮긴다. */
 dialog[data-lt-panel=full]{inset:var(--lt-panel-top,66px) 0 0 0;width:auto;max-width:none;height:calc(100dvh - var(--lt-panel-top,66px));max-height:calc(100dvh - var(--lt-panel-top,66px));border-left:0;box-shadow:none}
 dialog[data-lt-panel=center]{inset:0;margin:auto;width:min(460px,calc(100vw - 32px));max-width:calc(100vw - 32px);height:fit-content;max-height:calc(100dvh - 88px);border:1px solid var(--line);border-radius:var(--lt-r-card);box-shadow:0 18px 60px #0009}
@@ -691,26 +692,20 @@ nav .tree-frame{scroll-snap-align:center}
 #mobile-add{display:none}
 @media(max-width:780px){
  #mobile-add{position:fixed;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:40;width:56px;height:56px;display:none;align-items:center;justify-content:center;border-radius:50%;border:1px solid var(--lt-cta-rose);background:var(--lt-cta-rose);color:var(--lt-cta-white);font-size:26px;line-height:1;box-shadow:0 10px 30px #0008;cursor:pointer}
- body.lt-fab-ok #mobile-add{display:flex;--fab-lift:0px;--fab-scale:1;transform:translateY(var(--fab-lift)) scale(var(--fab-scale));transition:transform .16s ease;transform-origin:right bottom}
+ body.lt-fab-ok #mobile-add{display:flex;--fab-lift:0px;transform:translateY(var(--fab-lift));transition:transform .16s ease;transform-origin:right bottom}
  body.lt-fab-ok:has(dialog[open]) #mobile-add{display:none}
  body.lt-fab-ok.lt-kbd #mobile-add{display:none}
  /* 화면 안의 큰 창(지도 상세 #detail·책 순간 자세 #detail)이 열려 있으면 화면 아래를 통째로 덮으므로 단추도 숨긴다. */
  body.lt-fab-ok.lt-sheet-open #mobile-add{display:none}
 body.lt-fab-ok.lt-layer-open #mobile-add{display:none}
  /* 화면마다 아래쪽에 이미 있는 단추·탭 위로 올린다. bottom을 바꾸지 않고 transform만 쓰므로 전환 CLS가 생기지 않는다. */
- /* #1488 2번: 책 아래 단추 줄과 첫 안내 카드보다 12px 위에 둔다(390 실측). */
- body.lt-fab-ok[data-fab-lift="book"] #mobile-add{--fab-lift:-169px}
+ /* #1897: 글·카드를 스크롤하는 화면에서는 단추 위까지 장을 열고 바닥에 단추 자리를 둔다. */
+ body.lt-fab-ok:is([data-fab-lift="book"],[data-fab-lift="board"],[data-fab-lift="shelf"]):not(.lt-kbd,.lt-book-lightbox-open){
+  --lt-stage-fab:calc(84px + env(safe-area-inset-bottom));
+ }
  /* #1488 2번: 트리 화면에도 ＋ 단추를 둔다(다섯 화면 같게) — 아래 상태 줄 위 12px. */
  body.lt-fab-ok[data-fab-lift="tree"] #mobile-add{--fab-lift:-48px}
- /* #1287: 책을 스크롤할 때는 아래 컨트롤 위에서 단추를 작게 줄인다. */
- body.lt-fab-ok.lt-book-scrolling[data-fab-lift="book"] #mobile-add{--fab-scale:.72}
-
- body.lt-fab-ok[data-fab-lift="board"] #mobile-add{--fab-lift:-56px}
  body.lt-fab-ok[data-fab-lift="network"] #mobile-add{--fab-lift:-148px}
- /* 책장의 넘김 화살표(›)는 내용 높이에 따라 붙는다. 화면이 낮을 때만 12px 올린다(360×740 실측). */
- @media(max-width:780px) and (max-height:749px){
-  body.lt-fab-ok[data-fab-lift="shelf"] #mobile-add{--fab-lift:-12px}
- }
  /* 이슈 666: 알림 줄(#toast)은 아래에 붙은 것들(링크 줄 10~37px·＋ 단추 12~68px) 위로 올라가므로
     오른쪽을 비켜 설 필요가 없다(자리는 셸이 --lt-toast-bottom으로 잰다). */
 }
@@ -1309,13 +1304,6 @@ dialog#account-assets .assets-detail-none{margin:0;font-size:13px;color:var(--lt
  #moment-form #delete-moment::before{content:'🗑';font-size:20px}
 }
 
-/* #1231: 360~390 너비에서 책 보기 전환 버튼이 있는 한 줄 머리줄의 트리 선택 클릭 영역 확보. */
-@media(max-width:390px){
-  .app-header .brand{flex:0 0 28px;width:28px;min-width:28px}
-  .app-header .brand-word{display:none}
-  /* #1595: 글자만 8px 안으로 옮기고 가상 누름 영역(-8px)은 유지한다. */
-  .app-header .brand::before{content:'LT';font-size:13px;letter-spacing:0;text-indent:8px}
-}
 /* 대표 11-23: 서재·책에서만 머리줄 보기 전환(.view-toggle) 높이가 52px이라 머리줄이 8px 커지고 단추·아래 선이 내려왔다.
    머리줄 안의 보기 전환은 다른 단추와 같은 44px로 맞춘다. 트리 단추의 ⌄는 이름 길이와 상관없이 오른쪽 끝에 둔다. */
 .header-actions .view-toggle{padding:0;height:44px}
@@ -1438,7 +1426,7 @@ body>.tree-popover.lt-toolbar-picker[hidden]{display:none}
 /* #1488 7번(CTO 결정 #1452): 공개 감상 머리줄의 둘러보기도 다른 상태와 같이 로고 바로 뒤(문서 순서 그대로)에 둔다 — #1447의 순서 바꿈을 걷어냈다. */
 #lt-visitor-caption{position:fixed;top:var(--lt-stage-top,65px);left:0;right:0;z-index:4;min-height:23px;padding:3px var(--lt-visitor-pad,16px);background:var(--lt-role-bg);color:var(--lt-role-text-strong);font-size:12px;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
 #lt-visitor-caption:has(button):not([hidden]){display:flex;align-items:center;gap:8px;min-height:50px}
-#lt-visitor-caption>span{overflow:hidden;text-overflow:ellipsis}
+#lt-visitor-caption>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-width:0;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;overflow:hidden}
 #lt-visitor-caption>button{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 4px;color:inherit;background:transparent;border:0;text-decoration:underline;font:inherit;pointer-events:auto}
 #lt-visitor-caption[hidden]{display:none}
 @media(max-width:780px){#lt-visitor-caption{--lt-visitor-pad:8px}}
@@ -1647,12 +1635,10 @@ body.home-screen .updates-card:not([hidden]){
  body.home-screen .home-links{gap:8px}
  body.home-screen .home-links .feedback-link{padding-inline:0;min-width:44px}
 }
-/* 전체 로고를 머리줄 안에 복원하고 양쪽 가장자리 여백을 16px로 맞춘다. */
+/* 첫 화면에서 쓰는 전체 로고를 휴대폰 공통 머리줄에 둔다. */
+@media(max-width:780px){.app-header .brand-word{display:inline-flex;align-items:center}}
 @media(max-width:390px){
  body.home-screen .app-header{--lt-head-outer:16px;padding-inline:16px}
- body.home-screen .app-header .brand{flex:0 0 auto;width:auto;min-width:0}
- body.home-screen .app-header .brand-word{display:inline-flex;align-items:center}
- body.home-screen .app-header .brand::before{content:''}
 }
 
 /* #1571: 회원의 오래된 바닥 132px 규칙이 새 상대 배치를 끌어올리지 않게 한다. */

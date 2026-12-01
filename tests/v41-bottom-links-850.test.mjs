@@ -425,14 +425,24 @@ test('#1488 휴대폰 ＋ 단추: 다섯 화면에 보이고 화면 안 단추·
         const fab = await page.evaluate(BOX_FN, '#mobile-add');
         assert.ok(fab, `${screen} ${width}×${height} ${theme}: ＋ 단추가 보인다`);
         assert.ok(fab.w >= 44 && fab.h >= 44 && fab.b <= height, '＋ 단추 누름 44px 이상·화면 안');
-        // 화면에 고정된 단추 줄·안내 카드·상태 줄(굴러가는 내용 밖)과 12px 이상. 굴러가는 카드·목록 위에 뜨는 것은 떠 있는 단추의 원래 동작이다.
-        const items = await page.evaluate(FRAME_ITEMS_FN);
+        // 화면에 보이는 단추 줄·안내 카드·상태 줄과 12px 이상.
+        const items = await page.evaluate(FRAME_ITEMS_FN, true);
         const fixedItems = items.filter((e) => !e.scroll);
         const near = fixedItems.map((e) => ({ t: e.t || e.tag, gap: gapBetween(e, fab) })).sort((a, b) => a.gap - b.gap);
         rows.push({ screen, width, height, theme, fab, near: near.slice(0, 3) });
         // 화면마다 아래에 붙은 조작부가 실제로 검사 대상에 들어 있어야 한다(헛통과 방지).
         const must = { book: ['이어 보기'], tree: ['순간 4/4'], map: ['전체 맞춤'] }[screen] || [];
         for (const name of must) assert.ok(fixedItems.some((e) => e.t.includes(name)), `${screen} ${width}×${height}: 아래 조작부 '${name}'를 고정 요소로 찾았다`);
+        if (['board','shelf','book'].includes(screen)) {
+          const clearance = await page.evaluate(() => {
+            const frame = document.getElementById('view');
+            const add = document.getElementById('mobile-add');
+            const contentBottom = frame.getBoundingClientRect().top
+              + parseFloat(getComputedStyle(frame).paddingTop) + frame.contentWindow.innerHeight;
+            return add.getBoundingClientRect().top - contentBottom;
+          });
+          assert.ok(clearance >= 12, screen + ' 스크롤 영역 끝과 ＋ 단추 간격 12px 이상');
+        }
         const close = near.filter((e) => e.gap < 12);
         assert.deepEqual(close, [], `${screen} ${width}×${height} ${theme}: ＋ 단추와 12px 안에 있는 고정 요소 ${JSON.stringify(close)}`);
         if (screen === 'book') {
@@ -453,21 +463,25 @@ test('#1488 휴대폰 ＋ 단추: 다섯 화면에 보이고 화면 안 단추·
           assert.ok(lane.gap >= 12, `book ${width}×${height} ${theme}: 이동 줄과 원래 크기의 ＋ 단추 가로 간격 12px 이상 ${JSON.stringify(lane)}`);
           assert.ok(lane.overflow <= 1, '이동 줄 가로 넘침 없음');
           assert.ok(lane.buttons.every(b => b.w >= 44 && b.h >= 44), '이동 줄 단추 누름 44px 이상');
-          // 낮은 화면(360×740)은 책 문서가 굴러간다 — 맨 아래까지 굴린 자리에서도 아래 단추 줄·첫 안내('알겠어요')와 12px 이상.
-          await page.evaluate(() => { const d = document.querySelector('#view')?.contentDocument; const s = d?.scrollingElement; if (s) s.scrollTop = s.scrollHeight; });
-          // 고정 500ms 대신 실제 문서 스크롤 끝과 ＋ 축소 전환 완료를 확인한다.
+          // 문서와 책 쪽을 맨 아래까지 굴려도 아래 단추와 안내를 누를 수 있다.
+          await page.evaluate(() => {
+            const doc = document.querySelector('#view').contentDocument;
+            for (const scroller of [doc.scrollingElement, doc.getElementById('mobileContent')]) scroller.scrollTop = scroller.scrollHeight;
+          });
           await page.waitForFunction(() => {
             const doc = document.getElementById('view')?.contentDocument;
             const scroll = doc?.scrollingElement, add = document.getElementById('mobile-add');
             if (!scroll || !add?.getClientRects().length) return false;
             const bottom = Math.max(0, scroll.scrollHeight - scroll.clientHeight);
+            const content = doc.getElementById('mobileContent');
             return Math.abs(scroll.scrollTop - bottom) <= 1.5 &&
+              Math.abs(content.scrollTop - (content.scrollHeight - content.clientHeight)) <= 1.5 &&
               add.getAnimations().every(animation => animation.playState !== 'running');
           }, null, { timeout: 10000 });
           const fab2 = await page.evaluate(BOX_FN, '#mobile-add');
-          const items2 = (await page.evaluate(FRAME_ITEMS_FN)).filter((e) => !e.scroll);
-          // 첫 안내 카드는 390×844에서 보인다(360×740은 책 화면 아래로 잘려 보이지 않는다 — 책 화면 배치 문제로 따로 적는다).
-          for (const name of height >= 844 ? ['이어 보기', '알겠어요'] : ['이어 보기']) assert.ok(items2.some((e) => e.t.includes(name)), `book ${width}×${height}: 맨 아래에서 '${name}'를 찾았다`);
+          const items2 = (await page.evaluate(FRAME_ITEMS_FN, true)).filter((e) => !e.scroll);
+          assert.ok(fab2.w >= 44 && fab2.h >= 44, '책 끝까지 굴려도 ＋ 단추 누름 44px 이상');
+          for (const name of ['이어 보기', '알겠어요']) assert.ok(items2.some((e) => e.t.includes(name) && e.b - e.y >= 44), `book ${width}×${height}: 맨 아래에서 '${name}'를 찾았다`);
           const close2 = items2.map((e) => ({ t: e.t || e.tag, gap: gapBetween(e, fab2) })).filter((e) => e.gap < 12);
           rows.push({ screen: 'book-bottom', width, height, theme, fab: fab2, close: close2 });
           assert.deepEqual(close2, [], `book ${width}×${height} ${theme}: 맨 아래까지 굴려도 ＋ 단추와 12px 안 고정 요소 없음 ${JSON.stringify(close2)}`);
