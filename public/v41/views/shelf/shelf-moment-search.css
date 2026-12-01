@@ -80,7 +80,7 @@ html[data-v41-screen=shelf] .shelf-find-list {
 }
 html[data-v41-screen=shelf] .shelf-find[hidden] { display: none; }
 html[data-v41-screen=shelf] .search.shelf-find-host { position: relative; }
-html[data-v41-screen=shelf] body .search.shelf-find-host #searchInput { padding-right: 104px; }
+html[data-v41-screen=shelf] body .search.shelf-find-host #searchInput { padding-right: 54px; }
 html[data-v41-screen=shelf] .shelf-find-launch,
 html[data-v41-screen=shelf] .shelf-find-close {
   box-sizing: border-box;
@@ -98,18 +98,16 @@ html[data-v41-screen=shelf] .search.shelf-find-host .shelf-find-launch {
   inset-inline-end: 0;
   top: 50%;
   transform: translateY(-50%);
-  padding: 0 10px;
+  box-sizing: border-box;
+  width: 44px;
+  padding: 0;
   white-space: nowrap;
 }
 html[data-v41-screen=shelf] .shelf-find-close { grid-column: 3; grid-row: 1; padding: 0 10px; }
 html[data-v41-screen=shelf] .shelf-find-count { grid-column: 2; grid-row: 1; }
 html[data-v41-screen=shelf] .shelf-find-launch:focus-visible,
 html[data-v41-screen=shelf] .shelf-find-close:focus-visible { outline: 2px solid var(--lt-primary); outline-offset: -3px; }
-@media (max-width: 600px) {
-  html[data-v41-screen=shelf] body .search.shelf-find-host #searchInput { padding-right: 54px; }
-  html[data-v41-screen=shelf] .search.shelf-find-host .shelf-find-launch { font-size: 0; width: 44px; padding: 0; }
-  html[data-v41-screen=shelf] .search.shelf-find-host .shelf-find-launch::after { content: '순간'; font-size: 12px; }
-}
+
 html[data-v41-screen=shelf] .shelf-find-card {
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr);

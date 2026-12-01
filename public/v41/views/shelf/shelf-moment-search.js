@@ -50,7 +50,7 @@ export function mountShelfMomentSearch({ openMoment, getBooks, win = window, doc
 
   const searchHost = doc.getElementById('searchInput')?.parentElement;
   if (!searchHost) return null;
-  const launch = element(doc, 'button', 'shelf-find-launch', '내 순간 찾기');
+  const launch = element(doc, 'button', 'shelf-find-launch', '순간');
   launch.type = 'button';
   launch.id = 'shelfMomentLaunch';
   launch.setAttribute('aria-label', '내 순간 찾기');
