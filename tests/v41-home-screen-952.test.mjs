@@ -2117,11 +2117,16 @@ for (const width of [390,1440]) for(const theme of ['night','garden']) {
       const area=await notice.boundingBox();
       assert.ok(area&&area.height<=40,'영상 안내는 큰 카드가 아니라 작은 표시다');
     }finally{await close952(h);}
-    const noThumb=await boot952(browser,{width,member:true,initStorage:{'lt41.theme':theme},routes,thumb:route=>route.abort()});
+    const noThumb=await boot952(browser,{width,member:true,initStorage:{'lt41.theme':theme},routes,thumb:route=>route.fulfill({status:404,body:''})});
     try{
       const media=noThumb.frame.locator('.recent-media[data-recent-video]');
       await media.waitFor({state:'visible'});
       await noThumb.frame.waitForFunction(()=>document.querySelector('#orbit')?.shadowRoot?.querySelector('.recent-media')?.dataset.recentState==='failed',null,{timeout:15000});
+      const icon=media.getByRole('img',{name:'썸네일을 불러오지 못했어요'});
+      assert.equal(await icon.isVisible(),true,'모든 후보가 404면 원래 칸에 영상 아이콘이 보인다');
+      assert.equal(await icon.textContent(),'▶');
+      await noThumb.frame.waitForFunction(()=>window.__LT_ORBIT_TEST__?.canvasSettled(),null,{timeout:15000});
+      assert.deepEqual(noThumb.errors,[],'모든 후보가 실패해도 궤도 그리기는 완료된다');
       await makeShot(noThumb,'no-thumbnail');
       const shared=media.locator('.lt-fallback-card[data-lt-variant="orbit"]');
       assert.equal(await shared.count(),1,'썸네일이 없을 때만 공용 글·최소 카드 모양을 사용한다');

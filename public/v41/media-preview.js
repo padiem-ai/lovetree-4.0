@@ -242,15 +242,17 @@ function upgradeVerticals(root = (typeof document !== 'undefined' ? document : n
         target.classList.add('is-vertical');
         target.dataset.ytVertical = '1';
         const img = target.querySelector('img');
-        if (img && /hqdefault\.jpg/.test(img.getAttribute('src') || '')) img.src = youtubeThumbUrl(id, true);
-        else if (!img) {
+        const thumbs = globalThis.LTThumbFallback;
+        const candidates = youtubeCandidates(id, true, null);
+        if (img && /(?:hq|mq)default\.jpg/.test(img.getAttribute('src') || '')) {
+          thumbs?.setThumbnailCandidates(img, candidates, {video:true,vertical:true});
+        } else if (!img && thumbs) {
           // #635 PR C: 썸네일이 몇 번 실패해 내려가기 틀(제목 글 카드)로 정해진 뒤에 실측이 세로를 밝히는 경우 —
           // 실측은 oardefault를 실제로 불러 온 뒤의 답이라 그림이 있다는 뜻이다. 칸을 원래 모양(그림+재생 글자)으로 되돌린다.
           const card = target.querySelector('.lt-fallback-card');
           if (card) {
             const start = Number(target.dataset.ytStart || 0);
             const restored = document.createElement('img');
-            restored.src = youtubeThumbUrl(id, true);
             restored.alt = '';
             restored.referrerPolicy = 'no-referrer';
             restored.loading = 'lazy';
@@ -259,7 +261,9 @@ function upgradeVerticals(root = (typeof document !== 'undefined' ? document : n
             label.className = 'yt-play-label';
             label.textContent = '▶ 재생' + (start > 0 ? ' · 시작 ' + formatStart(start) : '');
             card.replaceWith(restored);
+            target.querySelector('.lt-video-thumb-fallback')?.remove();
             target.append(label);
+            thumbs.setThumbnailCandidates(restored, candidates, {video:true,vertical:true});
           }
         }
       }
@@ -398,9 +402,7 @@ async function load(root){
   const vertical=root.dataset.ltVertical==='1';
  const loadCandidates=m.kind==='youtube'?youtubeCandidates(m.videoId,vertical,null,true):[];
  const thumbnail=m.kind==='youtube'?(globalThis.LTThumbFallback||await import('/v41/thumb-fallback.mjs')):null;
-  let loadIndex=0;
-  const advanceOrFail=()=>{if(loadIndex+1<loadCandidates.length){loadIndex+=1;element.src=loadCandidates[loadIndex];return;}failed()};
-  element.addEventListener('error',()=>advanceOrFail());
+  if(!thumbnail)element.addEventListener('error',failed);
   if(m.kind==='video'){element.className='lt-user-video';element.controls=true;element.preload='metadata';element.playsInline=true;element.autoplay=root.hasAttribute('data-lt-inline-only');element.addEventListener('stalled',()=>{if(!element.readyState)setStatus('영상 데이터를 받는 중이에요. 원본 링크에서도 확인할 수 있어요.');},{once:true});element.addEventListener('loadedmetadata',()=>{setStatus('영상이 준비됐어요. 재생을 눌러 보세요.');if(element.videoWidth>0&&element.videoHeight>element.videoWidth)root.dataset.ltVertical='1';else delete root.dataset.ltVertical;},{once:true});element.addEventListener('playing',()=>setStatus('재생 중이에요.'),{once:true});element.addEventListener('canplay',()=>{if(!element.paused)setStatus('재생 중이에요.');},{once:true});}
   else{element.alt=root.dataset.ltTitle||'기록한 사진';element.referrerPolicy='no-referrer';element.addEventListener('load',()=>{if(m.kind==='youtube'&&element.naturalWidth===120&&element.naturalHeight===90){advanceOrFail();return;}setStatus(m.kind==='youtube'?'썸네일을 불러왔어요. 영상은 YouTube에서 열어 보세요.':'사진을 불러왔어요.');if(m.kind==='youtube')void youtubeMeta(root,m,failed);});}
  let src=loadCandidates[0]||m.loadUrl;
@@ -412,13 +414,22 @@ async function load(root){
  if(thumbnail){
   const figure=document.createElement('figure');
   figure.className='lt-yt-preview';
-  element.addEventListener('load',()=>{
-   if(figure.isConnected)thumbnail.paintVideoThumbnail(element,{vertical});
-  });
+
   figure.append(element);
   body.replaceChildren(figure);
  }else body.replaceChildren(element);
- if(cachedCaption)body.append(cachedCaption);element.src=src;
+ if(cachedCaption)body.append(cachedCaption);
+ if(thumbnail){
+  thumbnail.setThumbnailCandidates(element,loadCandidates,{video:true,vertical,onResult:({status})=>{
+   if(!element.isConnected)return;
+   if(status==='fallback'){
+    setStatus('썸네일을 불러오지 못했어요. 원본 링크에서 확인해 주세요.');
+    return;
+   }
+   setStatus('썸네일을 불러왔어요. 영상은 YouTube에서 열어 보세요.');
+   void youtubeMeta(root,m,failed);
+  }});
+ }else element.src=src;
 }
 const ownedUrls=new Map();
 // #393 2: 크게 보기 — 지금 문서(책·보드 등)를 어둡게 깔고 영상을 화면 가운데 크게 연다.

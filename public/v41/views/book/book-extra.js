@@ -336,8 +336,7 @@ momentContent=function(m,compact=false){
       보관된 썸네일(data:·/api/media/)을 먼저 보이고, 없으면 유튜브 보관 썸네일을 부른다(#635 PR B 대표 결정 —
       재생 임베드가 아니라 썸네일 <img> 하나다). 어느 쪽이든 깨지면 #393 내려가기 틀로 제목 글 카드가 된다 —
       빈 상자는 이제 어디에도 나오지 않는다. */
-   const face=thumb?'<img src="'+t(thumb)+'" alt=""'+(thumb.startsWith('/api/media/')?thumbFallbackAttrs(safe,{candidates:[thumb],writable:writableBook,videoUnavailable:false,variant:'book',momentId:safe.id}):'')+'>'
-    :'<img src="'+t(remoteThumb)+'" alt="'+t(safe.title||'YouTube 영상 썸네일')+'"'+thumbFallback+' referrerpolicy="no-referrer" loading="lazy" decoding="async">';
+   const face='<img src="'+t(remoteThumb)+'" alt="'+t(safe.title||'YouTube 영상 썸네일')+'"'+thumbFallback+' referrerpolicy="no-referrer" loading="lazy" decoding="async">';
    // YouTube 출처는 링크 한 곳에만 남긴다.
    const piece='<div class="clipping moment" data-moment="'+t(safe.id)+'">'+
     '<div class="yt-play'+(vertical?' is-vertical':'')+(vertical&&!thumb?' is-remote-vertical':'')+'"'+' data-lt-thumb-host data-yt-play="'+t(media.videoId)+'" data-yt-start="'+t(media.startSeconds||0)+'" data-yt-end="'+t(m.endSeconds||'')+'"'+(vertical?' data-yt-vertical="1"':'')+'>'+

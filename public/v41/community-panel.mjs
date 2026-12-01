@@ -4,7 +4,7 @@ import {readTheme} from './header-state.mjs';
 import {displayTreeTitle} from './tree-name.mjs';
 import {tagKey} from './tags.mjs';
 import {youtubeIdFrom,youtubeStageThumbUrl} from './youtube-id.mjs';
-import {isGrayThumbnail,paintVideoThumbnail} from './thumb-fallback.mjs';
+import {setThumbnailCandidates} from './thumb-fallback.mjs';
 // #480 L13: 둘러보기 카드·댓글의 날짜도 책·보드·지도와 같은 한 벌로 적는다.
 import {formatDisplayDate} from './book-usability.mjs';
 import {matchGroups,sectionGroups} from './group-search.mjs';
@@ -347,19 +347,15 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    const art=el('span','community-cover-art');
    const ready=img=>{if(img.isConnected)img.classList?.add('is-ready')};
    const image=el('img','community-cover-image');image.alt='';image.loading=loading;image.decoding='async';image.referrerPolicy='no-referrer';image.classList?.add('is-loading');
-   let at=0;
-   image.onerror=()=>{
-    at+=1;
-    if(at<candidates.length){image.src=candidates[at];return;}
-    if(image.isConnected)image.replaceWith(el('span','community-cover-fallback',item.cover?.title||'순간 사진을 불러오지 못했어요.'));
-   };
-   image.addEventListener('load',()=>{
-    if(youtubeId&&isGrayThumbnail(image)){image.onerror();return;}
-    if(video||youtubeId)paintVideoThumbnail(image,{vertical,force:video});
-    ready(image);
-   });
+   const fallback=()=>image.replaceWith(el('span','community-cover-fallback',item.cover?.title||'순간 사진을 불러오지 못했어요.'));
    art.append(image);cover.append(art);
-   image.src=candidates[0];
+   if(video||youtubeId){
+    setThumbnailCandidates(image,candidates,{video:true,vertical,onResult:({status})=>{if(status==='ok')ready(image);}});
+   }else{
+    image.addEventListener('error',fallback,{once:true});
+    image.addEventListener('load',()=>ready(image),{once:true});
+    image.src=candidates[0];
+   }
   }else cover.append(el('span','community-cover-fallback',item.cover?.title||'공개된 순간'));
   // #1322: 카드 위 배지는 모두 같은 자리·같은 크기로 아래 한 줄에 모은다.
   // #1330: 배지는 한 줄에 하나 — 명예회원 표시와 순간 수를 같은 단추에 담는다.

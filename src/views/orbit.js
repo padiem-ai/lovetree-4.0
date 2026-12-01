@@ -824,6 +824,11 @@ performance.mark('m2'); const elements=cards.map(c=>{const b=document.createElem
    }finally{hintSpritePending=false;}
   },{timeout:500});
  };
+ const spriteFallback=new MutationObserver(records=>{
+  if((spritesReady||building)&&records.some(record=>record.target.matches?.('.surface')&&
+    [...record.addedNodes].some(node=>node.classList?.contains('lt-video-thumb-fallback'))))void rebuildSprites(true);
+ });
+ spriteFallback.observe(world,{childList:true,subtree:true});track(()=>spriteFallback.disconnect());
  const spriteTheme=new MutationObserver(()=>{void rebuildSprites(true);});spriteTheme.observe(host,{attributes:true,attributeFilter:['data-lt-theme']});track(()=>spriteTheme.disconnect());
   const startOrbit=(i,w,h,warm)=>{const el=elements[i];if(!el)return;orbitAnims[i]?.cancel();orbitAnims[i]=null;
    orbitFrames[i]=orbitKeyframes(i,w,h,warm).map(f=>({...f,values:(f.transform.match(NUM)||[]).map(Number),parts:f.transform.split(NUM)}));paintOrbitTexture(el);};
