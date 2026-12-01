@@ -9,9 +9,11 @@ import {askAppConfirm} from '../confirm.mjs';
 import {readViewPreference,writeViewPreference} from './view-preference-cache.mjs';
 import {HOME_CARD_MODES,withImportSource} from '../domain.mjs';
 import {isVisitMode, readVisitTheme, readVisitPrefs, setVisitMode, setVisitPrefs, setVisitTheme} from '../visit-mode.mjs';
+import {createCommunityApi, ownerExploreUrl, publicOwnerHandle} from '../community-api.mjs';
 export function createSettings(deps){
 const { $, notify, setTitleDisplay, openLoginStart, links, screenForView, choose, panel, show, frames, frameLoaded, hideFrames, closeAccountMenu, openAccountMenu, renderAccount, updateAccountControls, openAssets, openEditor, sample, backup, clear, startMember, leaveMember, pauseMember, openFallbackShell, writeLocation, load, flowNavigation, closePanels, renderTreeMenu, requestBoardOpen, lastShelfTreeId, shellHeader, shellDialogs,  shareApi, accountApi, myNewsApi, readTheme, writeTheme, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment,  readPageTurn, writePageTurn, readShelfView, frameMessage, displayTreeTitle, accountPresentation, createFeedbackDialog, createFeedbackBoard, mountUpdates, mountMyNews, readWriteTab, writeWriteTab, clearCachedWorkspace, forgetLoginSubject, createWorkspaceApi, paintThemeControls, applyTheme, toggleTheme, paintBookDisplayControls, setShelfView } = deps;
 const $on=(id,fn)=>{const el=$(id);if(el)el.onclick=fn;};
+const publicOwnerApi=createCommunityApi();
 function advancedKey(){try{return 'lt41.advanced.'+(deps.member?.snapshot().subject||'')}catch{return 'lt41.advanced.'}}
 function readAdvanced(){try{return localStorage.getItem(advancedKey())==='1'}catch{return false}}
 function applyAdvanced(){const on=readAdvanced();document.body.classList.toggle('lt-advanced',on);const sw=$('settings-advanced');if(sw){sw.setAttribute('aria-checked',String(on));sw.textContent=on?'켬':'끔';}try{$('view').contentWindow.postMessage({type:MSG.advanced,value:on},location.origin)}catch{}}
@@ -623,6 +625,7 @@ $('file').onchange=async()=>{
 // #380 4 2차: 전체 화면·가운데 창 공통 틀을 쓰는 대화상자(편집기·순간 잇기·트리 관리)는 × 도 바깥 클릭·Esc와 같은 규칙을 쓴다.
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{const target=$(b.dataset.close);if(target?.dataset?.ltPanel){shellDialogs.requestClose(b.dataset.close);return;}target.close();});
 function publicProblem(answer){
+ shellHeader?.setPublicOwner?.(null);
  document.body.removeAttribute('data-public-ai-tester');
  deps.source='share';deps.activeShareId=null;deps.model={trees:[]};window.LT41=null;document.body.dataset.recordSource='share';flowNavigation();document.body.classList.remove('home-screen');hideFrames();$('empty').hidden=false;$('empty-sample').hidden=true;$('empty-records').hidden=true;$('empty-file').hidden=true;if(shareHome)shareHome.hidden=false;
  const messages={share_invalid:['공유 주소를 찾을 수 없어요.','주소를 다시 확인해 주세요.'],share_not_found:['공유 주소를 찾을 수 없어요.','주소가 잘못되었거나 존재하지 않아요.'],share_revoked:['공유가 취소됐어요.','소유자가 이 공유 주소를 회수했습니다.'],share_removed:['공유된 트리가 없어졌어요.','트리가 삭제되었거나 더 이상 공개할 수 없어요.'],share_empty:['아직 공개할 순간이 없어요.','소유자가 순간을 남긴 뒤 다시 열어 주세요.'],share_private:['이 공유는 볼 수 없어요.','소유자가 트리를 비공개로 바꿨어요.'],share_forbidden:['이 공유는 볼 수 없어요.','접근 권한을 확인해 주세요.']};
@@ -651,6 +654,9 @@ async function showPublicRoute(route){
  $('empty-sample').hidden=true;$('empty-records').hidden=true;$('empty-file').hidden=true;if(shareHome)shareHome.hidden=true;$('view').hidden=true;$('empty').hidden=false;
  const answer=await (visiting?shareApi.readVisit(route.shareId):shareApi.read(route.shareId||''));if(generation!==deps.loadGeneration||location.hash!==requestedHash)return;if(!answer.ok){publicProblem(answer);return;}
  const share=visiting?answer.visit:answer.share,meta=visiting?answer.visit:answer;
+ const handle=publicOwnerHandle(share.owner);
+ const exploreUrl=handle?ownerExploreUrl(handle):'';
+ shellHeader?.setPublicOwner?.(handle?{handle,exploreUrl}:null);
  document.body.toggleAttribute('data-public-ai-tester',meta.aiTester===true);
  if(visiting){setVisitPrefs(share.prefs);if(!wasVisiting||!readVisitTheme())setVisitTheme(readTheme(localStorage));window.LT41=null;}
  deps.activeShareId=share.shareId||share.id;
@@ -661,6 +667,11 @@ async function showPublicRoute(route){
  // #891: 공유 주소가 특정 순간을 가리키면 보드에서 상세 판을 연다.
  if(view==='board'&&momentId&&savedVisit?.lt41BoardDetail!==false)requestBoardOpen(momentId);
  deps.activeShareId=share.shareId||share.id;show(deps.current,false);writeLocation('replace');
+ if(handle)void publicOwnerApi.discover({owner:handle,limit:1}).then(result=>{
+   if(generation!==deps.loadGeneration||deps.source!=='share'||!result.ok||result.owner?.handle!==handle)return;
+   const treeCount=result.owner.treeCount;
+   if(Number.isSafeInteger(treeCount)&&treeCount>=0)shellHeader?.setPublicOwner?.({handle,treeCount,exploreUrl});
+ });
  // 기존 공개 읽기 API만 사용한다. 별도로 계정 화면을 불러오지 않고 로그인 표시만 확인한다.
  if(visiting||!deps.member?.snapshot().owned)void accountApi.account().then(account=>{
    if(generation===deps.loadGeneration&&deps.source==='share')deps.onVisitorAccount?.(account?.ok?account:null);

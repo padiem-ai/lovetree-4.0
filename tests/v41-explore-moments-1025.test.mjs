@@ -1699,3 +1699,126 @@ test('#1858 미리보기 묶음을 가져와도 재생기는 유지되고 보는
   }finally{await ctx.close();await new Promise(resolve=>server.close(resolve));}
  }finally{await browser.close();}
 });
+
+test('#1843 공개 감상 주인 소개와 쇼츠 주인 메뉴에서 재생 위치 복원', {skip:REQUIRE?false:skip,timeout:240000},async()=>{
+ if(skip)assert.fail(skip);
+ const server=await serve();
+ let browser;
+ const base='http://127.0.0.1:'+server.address().port;
+ const capture=process.env.LT1843_STAGE2_CAPTURE;
+ if(capture)mkdirSync(capture,{recursive:true});
+ const handle='gardener-4821',other='another_fan';
+ const shares=items.slice(0,3).map((item,i)=>{
+  const tree=createTree({subject:'공개 트리',title:'공개 트리 '+(i+1),date:'2026-11-20',note:'시험 기록',emotion:'설렘',url:item.url});
+  return {tree,owner:{handle:i===2?other:handle},id:item.shareId};
+ });
+ const rows=items.slice(0,3).map((item,i)=>({...item,owner:shares[i].owner,startSeconds:null,endSeconds:null}));
+ const cards=shares.map(({id,tree,owner})=>({shareId:id,title:tree.title,subject:tree.subject,momentCount:1,owner,view:'book',cover:{type:'memo'},stats:{}}));
+ try{
+  browser=await chromium.launch({headless:true,args:['--lt-owner-intro-1843']});
+  for(const width of [390,1440])for(const theme of ['night','garden']){
+   const height=width===390?844:900,member=theme==='garden';
+   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce',isMobile:width===390,hasTouch:width===390});
+   try{
+    await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
+    await ctx.route('**/*',route=>{
+     const url=new URL(route.request().url()),path=url.pathname;
+     const json=(value,status=200)=>route.fulfill({status,json:value});
+     if(url.origin!==base)return url.hostname==='i.ytimg.com'?THUMB(route):route.abort();
+     if(path==='/api/account')return member?json({subject:'fixture-owner-intro',displayName:'시험 계정'}):json({},401);
+     if(path==='/api/workspace')return member?json({revision:1,state:{version:1,trees:[shares[0].tree],prefs:{theme}},subject:'fixture-owner-intro',writeSubjectBound:true}):json({},401);
+     if(path.startsWith('/api/public/shares/')){
+      const share=shares.find(row=>path.endsWith('/'+row.id));
+      if(!share)return json({},404);
+      return json({share:{id:share.id,view:'book',owner:share.owner,entryMomentId:share.tree.moments[0].id},tree:share.tree});
+     }
+     if(path==='/api/community/shares'){
+      const requested=url.searchParams.get('owner');
+      const matching=cards.filter(card=>!requested||card.owner.handle===requested);
+      return json({items:matching.slice(0,Number(url.searchParams.get('limit'))||12),totalVisible:matching.length,groups:[],...(requested?{owner:{handle:requested,treeCount:matching.length,exploreUrl:'#explore?owner='+requested}}:{})});
+     }
+     if(path==='/api/public/moments'){
+      const owner=url.searchParams.get('owner'),excludes=(url.searchParams.get('exclude')||'').split(',');
+      const matching=rows.filter(row=>(!owner||row.owner.handle===owner)&&!excludes.includes(row.videoId));
+      return json({items:matching,total:matching.length,groups:[]});
+     }
+     if(path.startsWith('/api/'))return json({items:[],comments:[]});
+     return route.continue();
+    });
+    const page=await ctx.newPage();
+    const shot=label=>capture&&page.screenshot({path:join(capture,width+'x'+height+'-'+theme+'-'+label+'.png'),animations:'disabled'});
+    const navigate=async hash=>{
+     if(member){
+      await page.goto(base+'/v41/?account=1#home',{waitUntil:'load'});
+      await page.waitForFunction(()=>window.LT41?.source==='server',null,{timeout:20000});
+      await page.evaluate(hash=>{location.hash=hash;},hash);
+     }else await page.goto(base+'/v41/'+hash,{waitUntil:'load'});
+    };
+    const caption=page.locator('#lt-visitor-caption');
+    await navigate('#share/'+shares[0].id+'/book');
+    await caption.getByText('@'+handle+' · 공개 트리 2개',{exact:true}).waitFor({timeout:20000});
+    await waitForShownScreen(page,{path:'track59-sketchbook'});
+    await page.frameLocator('#view').locator('.moment[data-moment]').first().waitFor();
+    await shot('share-owner');
+    await caption.getByRole('link',{name:'이 사람의 다른 트리'}).click();
+    await page.locator('#community-panel .community-owner-label').getByText('@'+handle+'의 공개 트리 · 2개',{exact:true}).waitFor({timeout:15000});
+    assert.equal(new URL(page.url()).hash,'#explore?owner='+handle);
+    await navigate('#share/'+shares[2].id+'/book');
+    await caption.getByText('@'+other+' · 공개 트리 1개',{exact:true}).waitFor({timeout:20000});
+    assert.match(await caption.innerText(),/공개 트리가 한 개뿐/);
+    assert.equal(await caption.getByRole('link',{name:'이 사람의 다른 트리'}).count(),0);
+
+    await page.goto(base+'/v41/#explore/moments',{waitUntil:'load'});
+    const panel=page.locator('#community-moments-panel'),menu=panel.locator('.moments-owner-menu');
+    const current=panel.locator('.moments-frame:not(.moments-next)');
+    const waitMoment=id=>page.waitForFunction(value=>{
+     const stage=document.querySelector('.moments-stage');
+     return stage&&!stage.hidden&&stage.dataset.ltMomentsId===value;
+    },id,{timeout:15000});
+    const recordTime=()=>current.evaluate(frame=>window.dispatchEvent(new MessageEvent('message',{source:frame.contentWindow,data:{event:'infoDelivery',info:{currentTime:18.5,duration:60}}})));
+    const openMenu=()=>panel.locator(width===390?'.moments-card-tree':'.moments-tree-owner').click();
+    const video=panel.locator('.moments-card');
+    await waitMoment(rows[0].videoId);
+    await panel.getByRole('button',{name:'다음 순간',exact:true}).click();
+    await waitMoment(rows[1].videoId);
+    await recordTime();
+    const baseline=await video.boundingBox();
+    await openMenu();
+    await menu.getByRole('link',{name:'이 사람의 다른 트리'}).waitFor({timeout:15000});
+    await page.waitForFunction(()=>document.querySelector('.moments-poster')?.naturalWidth>0);
+    assert.deepEqual(await video.boundingBox(),baseline);
+    const bounds=await menu.boundingBox();
+    assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=width&&bounds.y+bounds.height<=height);
+    if(width===1440){
+     for(const side of ['previous','next']){
+      const preview=await panel.locator('.moments-preview-'+side).boundingBox();
+      assert.ok(preview,side+' 미리보기가 보인다');
+      assert.ok(bounds.x+bounds.width<=preview.x||preview.x+preview.width<=bounds.x,side+' 미리보기와 주인 메뉴 간격');
+     }
+    }
+    await shot('shorts-owner-menu');
+    await menu.getByRole('link',{name:'이 사람의 다른 트리'}).click();
+    await page.locator('.community-owner-label').getByText('@'+handle+'의 공개 트리 · 2개',{exact:true}).waitFor({timeout:15000});
+    await page.goBack();
+    await waitMoment(rows[1].videoId);
+    assert.equal(new URL(await current.getAttribute('src')).searchParams.get('start'),'18');
+    await recordTime();
+    await openMenu();
+    const scoped=page.waitForResponse(r=>new URL(r.url()).searchParams.get('owner')===handle&&new URL(r.url()).pathname==='/api/public/moments');
+    await menu.getByRole('button',{name:'이 사람 순간만 보기'}).click();
+    await scoped;
+    await waitMoment(rows[0].videoId);
+    await panel.getByRole('button',{name:'다음 순간',exact:true}).click();
+    await waitMoment(rows[1].videoId);
+    await current.evaluate(frame=>window.dispatchEvent(new MessageEvent('message',{source:frame.contentWindow,data:{event:'onStateChange',info:0}})));
+    await panel.getByRole('button',{name:'전체로 돌아가기'}).click();
+    await waitMoment(rows[1].videoId);
+    assert.equal(new URL(await current.getAttribute('src')).searchParams.get('start'),'18');
+    await panel.getByRole('button',{name:'이전 순간',exact:true}).click();
+    await waitMoment(rows[0].videoId);
+   }finally{await ctx.close();}
+  }
+ }finally{
+  try{await browser?.close();}finally{await new Promise(resolve=>server.close(resolve));}
+ }
+});

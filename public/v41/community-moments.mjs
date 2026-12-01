@@ -56,10 +56,11 @@ function bubbleIcon(){
  return svg;
 }
 // 구간 재생: 시작·끝 초가 있으면 기존 구간 재생 규칙(start·end)대로 주소에 넣는다.
-const embedSrc=(id,item={},{autoplay=true}={})=>{
+const embedSrc=(id,item={},{autoplay=true,resumeAt=null}={})=>{
  const params=[autoplay?'autoplay=1':'autoplay=0','mute=1','playsinline=1','controls=1','rel=0','enablejsapi=1'];
  const start=Number(item.startSeconds),end=Number(item.endSeconds);
- if(Number.isSafeInteger(start)&&start>0)params.push('start='+start);
+ const playbackStart=resumeAt===null?start:Math.max(start||0,Math.floor(resumeAt));
+ if(Number.isSafeInteger(playbackStart)&&playbackStart>0)params.push('start='+playbackStart);
  if(Number.isSafeInteger(end)&&end>start)params.push('end='+end);
  params.push('origin='+encodeURIComponent(location.origin));
  return `${EMBED}${encodeURIComponent(id)}?${params.join('&')}`;
@@ -67,6 +68,7 @@ const embedSrc=(id,item={},{autoplay=true}={})=>{
 
 import {orderTreeMoments} from './community-moments-order.mjs';
 import {createViewerHide} from './community-viewer-hide.mjs';
+import {ownerExploreUrl,publicOwnerHandle} from './community-api.mjs';
 
 const WIDE_PREVIEW_COUNT=3;
 const momentThumbnails=(item,videoId=playableMomentVideoId(item))=>{
@@ -84,8 +86,7 @@ export function clearMomentOwnerScope(){return setMomentOwnerScope('');}
 
 export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,api=null,when=null,historyLayers=null,isMember=()=>false,getShareContext=()=>'',onScopeChange=null,onPaint=null,requireLogin=null,viewerHide=createViewerHide(),onViewerHideChange=null}){
  const stage=el('div','moments-stage');
- const normalizeOwner=value=>String(value||'').trim().toLowerCase();
- const handleOf=item=>{const value=normalizeOwner(item?.owner?.handle);return /^[a-z0-9][a-z0-9_-]{2,19}$/.test(value)?value:'';};
+ const handleOf=item=>publicOwnerHandle(item?.owner);
  const ownerTextOf=item=>{const handle=handleOf(item);return handle?`@${handle}`:'이름 없는 정원사';};
  const card=el('div','moments-card');
  const media=el('div','moments-media');
@@ -227,10 +228,23 @@ let soundButton=null;
  const cardTree=el('button','moments-card-tree');cardTree.type='button';cardTree.setAttribute('aria-label','트리 주인과 트리 이름');
  card.append(cardTree);
  const ownerMenu=el('div','moments-owner-menu');ownerMenu.hidden=true;
+ ownerMenu.id='moments-owner-menu';
  const ownerOnly=el('button','moments-owner-only','이 트리 순간만 보기');ownerOnly.type='button';
+ const ownerMoments=el('button','moments-owner-action','이 사람 순간만 보기');ownerMoments.type='button';
+ const ownerTrees=el('a','moments-owner-action','이 사람의 다른 트리');
  const hideTree=el('button','moments-owner-hide','이 트리 그만 보기');hideTree.type='button';
  const hideMoment=el('button','moments-owner-hide','이 순간 그만 보기');hideMoment.type='button';
- ownerMenu.append(ownerOnly,hideTree,hideMoment);
+ ownerMenu.append(ownerOnly,ownerMoments,ownerTrees,hideTree,hideMoment);
+ let ownerMenuOpener=null;
+ function closeOwnerMenu(restoreFocus=false){
+  ownerMenu.hidden=true;
+  ownerMenuOpener?.setAttribute('aria-expanded','false');
+  if(restoreFocus)ownerMenuOpener?.focus();
+  ownerMenuOpener=null;
+ }
+ ownerMenu.addEventListener('keydown',event=>{
+  if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeOwnerMenu(true);}
+ });
  const emptyRetry=el('button','moments-empty-retry','다시 시도');emptyRetry.type='button';emptyRetry.hidden=true;
  emptyRetry.onclick=()=>{empty.hidden=true;emptyRetry.hidden=true;void load();};
 
@@ -373,10 +387,11 @@ let soundButton=null;
  }
 
  let items=[],index=0,loading=false,token=0,frames=[],seen=new Set(),unmuted=false,wantSound=false,touchY=null,activeTag='',groups=[];
+ let panelActive=false,playbackTime=null,resumePlayback=null,ownerReturnFeed=null;
  const viewed=new Set();
  let previewHasMore=false;
  let includeStill=readIncludeStill();
- const stillMixer=createStillMomentMixer();
+ let stillMixer=createStillMomentMixer();
  const stillTimer=createStillMomentTimer({
   paint:({mode,seconds})=>{stillCountdown.hidden=mode==='hidden';stillCountdown.dataset.mode=mode;stillCountdown.textContent=mode==='repeat'?'반복 · 머무는 중':mode==='paused'?`멈춤 · ${seconds}초`:`다음까지 ${seconds}초`;},
   canRun:()=>!panel.hidden&&panel.closest?.('dialog')?.open&&!document.hidden&&!!current()&&!playableMomentVideoId(current())&&autoNextEnabled(),
@@ -485,7 +500,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   // 목록을 처음부터 다시 받는다(범위·가수가 바뀔 때). 지나던 요청은 토큰이 달라 버려진다.
   function resetList(){
    token+=1;loading=false;nextAfterLoad=null;items=[];seen=new Set();index=0;treeMomentOrder=[];treeMomentTotal=0;stillMixer.reset();stillTimer.stop();
-   ownerFinished=false;ownerEnd.hidden=true;ownerMenu.hidden=true;
+   ownerFinished=false;ownerEnd.hidden=true;closeOwnerMenu();
    resetPreviews();
    clearTimeout(unavailableTimer);unavailableTimer=0;
    clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());
@@ -494,12 +509,26 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    panel.scrollTop=0;stage.scrollTop=0;
   }
  function changeOwnerScope(handle){
-  const next=normalizeOwner(handle);
-  if(next&&!/^(?:[a-z0-9][a-z0-9_]{2,19}|gardener-[0-9]{4})$/.test(next))return false;
+  const next=publicOwnerHandle({handle});
+  if(String(handle||'').trim()&&!next)return false;
   if(next===ownerScope)return false;
   ownerScope=next;
   if(!ownerScope&&scope==='mine'&&!isMember())scope='all';
   resetList();
+  if(!ownerScope&&ownerReturnFeed){
+   const saved=ownerReturnFeed;
+   ownerReturnFeed=null;
+   if(saved.scope===scope&&saved.shareId===scopeShareId&&saved.tag===activeTag&&saved.includeStill===includeStill){
+    items=saved.items.filter(item=>!viewerHide.hidesMoment(item,scope));
+    index=Math.max(0,items.indexOf(saved.playback.item));
+    seen=saved.seen;
+    stillMixer=saved.mixer;
+    ({treeMomentOrder,treeMomentTotal,previewHasMore}=saved);
+    for(const item of saved.viewed)viewed.add(item);
+    resumePlayback=saved.playback;
+    if(current()){render();return true;}
+   }
+  }
   if(!panel.hidden&&panel.closest?.('dialog')?.open)void load();
   return true;
  }
@@ -548,7 +577,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   }
  scopeTrigger.onclick=()=>{const opening=scopeMenu.hidden;scopeMenu.hidden=!opening;scopeTrigger.setAttribute('aria-expanded',String(opening));if(opening)scopeMenu.style.setProperty('--lt-moments-menu-max-height',Math.max(44,window.innerHeight-scopeTrigger.getBoundingClientRect().bottom-12)+'px');};
  scopeReset.onclick=()=>{treeTitle='';treeOwner='';scopeShareId='';chooseScope('all');};
- if(typeof document.addEventListener==='function')document.addEventListener('pointerdown',event=>{if(!scopeChips.contains(event.target))closeScope();if(!treePicker.hidden&&!treePicker.contains(event.target))treePicker.hidden=true;if(!ownerMenu.contains(event.target)&&!treeLine.contains(event.target)&&!cardTree.contains(event.target))ownerMenu.hidden=true;});
+ if(typeof document.addEventListener==='function')document.addEventListener('pointerdown',event=>{if(!scopeChips.contains(event.target))closeScope();if(!treePicker.hidden&&!treePicker.contains(event.target))treePicker.hidden=true;if(!ownerMenu.contains(event.target)&&!treeLine.contains(event.target)&&!cardTree.contains(event.target))closeOwnerMenu();});
  scopeChips.addEventListener('keydown',event=>{if(event.key==='Escape'){closeScope();scopeTrigger.focus();}});
  const safeTree=(item)=>item&&item.shareId&&(item.isPublic!==false&&item.visibility!=='private'&&item.public!==false);
  async function openTreePicker(){
@@ -595,6 +624,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   if(ownerScope&&!syncHash){scope=value;return;}
   if(!ownerScope&&value===scope&&value!=='tree')return;
   ownerScope='';
+  ownerReturnFeed=null;
   scope=value;resetList();
   renderScopeChips();
   void load();
@@ -602,9 +632,10 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  }
  function applyScope(value,shareId=''){
   const wanted=['all','tree','mine'].includes(value)?value:'all';
+  const changed=scopeShareId!==shareId;
   setScopeContext(wanted==='tree'?shareId:'');
   scopeSettled=true;
-  if(wanted!==scope||wanted==='tree'){chooseScope(wanted,{syncHash:false,remember:false});}
+  if(wanted!==scope||wanted==='tree'&&(changed||restoringTree)){chooseScope(wanted,{syncHash:false,remember:false});}
  }
  // #1845: 주소에 범위가 없을 때 기억한 범위로 연다. 기억이 없으면 전체 순간. 로그인 전의 '내 순간'은 전체로 열고 기억은 지우지 않는다.
  function applyRemembered(){
@@ -664,7 +695,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   for(const frame of frames){frame.onload=null;frame.src='about:blank';frame.remove();}
   frames=[];
  }
- function makeFrame(item,{preload=false}={}){
+ function makeFrame(item,{preload=false,resumeAt=null}={}){
   const videoId=playableMomentVideoId(item);if(!videoId)return null;
   const frame=document.createElement('iframe');
   frame.className='moments-frame';frame.id='lt-moment-'+(++frameSeq);
@@ -673,7 +704,8 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   frame.referrerpolicy='strict-origin-when-cross-origin';
   frame.setAttribute('allowfullscreen','');
   // 다음 영상은 자동 재생 없이 미리 준비한다.
-  frame.src=embedSrc(videoId,item,{autoplay:!preload});
+  frame.src=embedSrc(videoId,item,{autoplay:!preload,resumeAt});
+  frame._ltResumeTime=resumeAt;
   if(preload)frame.dataset.ltPreloaded='1';
   // #1305: 재생이 막히던 원인 — 'listening'만 보내고 재생 명령을 보내지 않았다.
   //에이피아이가 켜진 iframe은 주소의 autoplay=1만으로 시작하지 않으므로 준비 뒤 playVideo를 보낸다.
@@ -696,7 +728,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  function hideCurrent(kind){
   const item=current();if(!item)return;
   const undo=viewerHide.hide(kind,kind==='tree'?item.shareId:item.id);if(!undo)return;
-  nextAfterLoad=null;ownerMenu.hidden=true;onViewerHideChange?.();
+  nextAfterLoad=null;closeOwnerMenu();onViewerHideChange?.();
   notify?.('숨겼어요 ·',{hold:true,action:{label:'되돌리기',run:()=>{if(undo()){onViewerHideChange?.();reloadHiddenFeed();}}}});
   if(kind==='tree'&&!ownerScope&&scope==='tree'){chooseScope('all');return;}
   const viewingScope=ownerScope?'owner':scope;
@@ -707,13 +739,15 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   if(!current()&&!loading)void load();
  }
  function render(){
+  if(!panelActive)return;
   stillTimer.stop();
+  closeOwnerMenu();
   endSeen=false;unavailableId='';clearTimeout(unavailableTimer);unavailableTimer=0;
   delete stage.dataset.ltMomentUnavailable;
   if(ownerFinished){
    const focusWasInStage=stage.contains(document.activeElement);
    clearFrames();currentFrame=null;delete stage.dataset.ltMomentsId;
-   stage.hidden=true;empty.hidden=true;ownerMenu.hidden=true;closeComments();
+   stage.hidden=true;empty.hidden=true;closeComments();
    ownerEndNote.textContent=items.length?'이 사람의 순간을 모두 봤어요.':'이 사람의 볼 수 있는 순간이 없어요.';
    ownerEnd.hidden=false;
    if(focusWasInStage)ownerReturn.focus();
@@ -735,8 +769,8 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   });
   poster.alt=item.title||'';
   treeLine.replaceChildren();
-  const displayOwner=ownerTextOf(item);
-  const initial=handleOf(item)?handleOf(item).slice(0,1):displayOwner.slice(0,1);
+  const handle=handleOf(item),displayOwner=ownerTextOf(item);
+  const initial=handle?handle.slice(0,1):displayOwner.slice(0,1);
   owner.textContent=initial;
   ownerText.textContent=displayOwner;
   const treeOwnerButton=el('button','moments-tree-owner');treeOwnerButton.type='button';treeOwnerButton.setAttribute('aria-label','트리 주인과 공개 아이디');
@@ -744,14 +778,36 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   treeOwnerButton.append(ownerIcon,document.createTextNode(displayOwner));
   treeLine.append(owner,treeOwnerButton);
   if(item.aiTester)treeLine.append(el('span','moments-ai','✦ AI 명예회원'));
-  const treeName=el('button','moments-tree-name',item.treeTitle||item.ownerName||'트리');treeName.type='button';
+  const treeName=el('button','moments-tree-name',item.treeTitle||'트리');treeName.type='button';
   treeName.title=item.treeTitle||'';
   hideTree.hidden=!item.shareId;hideMoment.hidden=!item.id;
   hideTree.onclick=()=>hideCurrent('tree');hideMoment.onclick=()=>hideCurrent('moment');
-  const openOwnerMenu=()=>{ownerMenu.hidden=!ownerMenu.hidden;};
-  treeOwnerButton.onclick=openOwnerMenu;treeName.onclick=openOwnerMenu;
-  cardTree.textContent=displayOwner+' · '+(item.treeTitle||'트리');cardTree.onclick=openOwnerMenu;
-  ownerOnly.onclick=()=>{if(!item.shareId)return;ownerMenu.hidden=true;treeTitle=item.treeTitle||'트리';treeOwner=String(item.ownerName||item.publicDisplayName||item.ownerLabel||'').trim();setScopeContext(item.shareId);chooseScope('tree');};
+  for(const trigger of [treeOwnerButton,treeName,cardTree]){
+   trigger.setAttribute('aria-controls',ownerMenu.id);
+   trigger.setAttribute('aria-expanded','false');
+   trigger.onclick=()=>{
+    if(!ownerMenu.hidden){closeOwnerMenu();return;}
+    ownerMenuOpener=trigger;ownerMenu.hidden=false;trigger.setAttribute('aria-expanded','true');
+   };
+  }
+  cardTree.textContent=displayOwner+' · '+(item.treeTitle||'트리');
+  ownerOnly.onclick=()=>{if(!item.shareId)return;closeOwnerMenu();treeTitle=item.treeTitle||'트리';treeOwner=displayOwner;setScopeContext(item.shareId);chooseScope('tree');};
+  ownerMoments.hidden=ownerTrees.hidden=!handle;
+  ownerMoments.disabled=handle===ownerScope;
+  if(handle)ownerTrees.href=ownerExploreUrl(handle);else ownerTrees.removeAttribute('href');
+  ownerTrees.onclick=event=>{
+   if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+   resumePlayback={item,seconds:playbackTime};
+   closeOwnerMenu();
+  };
+  ownerMoments.onclick=()=>{
+   if(!ownerScope){
+    ownerReturnFeed={scope,shareId:scopeShareId,tag:activeTag,includeStill,items,seen:new Set(seen),mixer:stillMixer,treeMomentOrder,treeMomentTotal,viewed:new Set(viewed),previewHasMore,playback:{item,seconds:playbackTime}};
+    stillMixer=createStillMomentMixer();
+   }
+   closeOwnerMenu();
+   setMomentOwnerScope(handle);
+  };
   treeLine.append(treeName);
   titleLine.textContent=item.title||'';
   // 꼬리표는 '가수:아이유' 같은 머리말을 뺀 값만 — 기존 parseTag 한 벌을 그대로 쓴다.
@@ -762,7 +818,10 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   renderScopeChips();
   // 지금 것 + 다음 것만 iframe — 다음 것은 autoplay=0, mute=1로 준비한다.
   clearFrames();
-  const now=makeFrame(item),next=makeFrame(items[index+1],{preload:true});
+  const resumeAt=resumePlayback?.item===item?resumePlayback.seconds:null;
+  resumePlayback=null;
+  playbackTime=resumeAt;
+  const now=makeFrame(item,{resumeAt}),next=makeFrame(items[index+1],{preload:true});
   media.querySelectorAll('.moments-frame').forEach(node=>node.remove());
   if(now)media.append(now);
   if(next){next.classList.add('moments-next');media.append(next);}
@@ -908,6 +967,14 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   let data;try{data=typeof event.data==='string'?JSON.parse(event.data):event.data;}catch{return;}
   if(data?.event==='infoDelivery'&&data.info&&typeof data.info==='object'){
     const info=data.info;const duration=Number(info.duration),time=Number(info.currentTime);
+    if(Number.isFinite(time)&&time>=0){
+     const resumeAt=currentFrame._ltResumeTime;
+     if(resumeAt!==null&&info.playerState===1){
+      currentFrame._ltResumeTime=null;
+      if(Math.abs(time-resumeAt)>.25)command(currentFrame,'seekTo',[resumeAt,true]);
+      playbackTime=resumeAt;
+     }else if(resumeAt===null)playbackTime=time;
+    }
     if(Number.isFinite(duration)&&duration>0&&Number.isFinite(time)){const value=Math.max(0,Math.min(100,time/duration*100));playerProgress.value=value;progress.dataset.ltProgress=String(Math.round(value));}
     if(info.playerState===1){media.classList.add('is-playing');posterFallback.hidden=true;stage.dataset.ltPlaying='1';}
      // #1847: 끝 상태(0)는 infoDelivery로도 온다 — 끝 신호 구독이 빠져도 끝을 놓치지 않게 여기서도 본다.
@@ -981,6 +1048,8 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  // 플레이어 위에는 어떤 클릭·제스처 층도 두지 않는다.
  // 재생·일시 정지는 유튜브 기본 컨트롤이 전담한다.
  function activate(){
+  if(panelActive)return;
+  panelActive=true;
   const sharedContext=String(getShareContext?.()||'');
   applyRememberedArtist();
   if(!scopeSettled&&!sharedContext){
@@ -993,7 +1062,13 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   if(!items.length&&!loading&&!ownerFinished)void load();
   else {render();if(items.length||ownerFinished){const paintedToken=token;onPaint?.(() => paintedToken === token && (!stage.hidden||!ownerEnd.hidden));}}
  }
- function deactivate(){stillTimer.stop();nextAfterLoad=null;clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());}
+ function deactivate(){
+  panelActive=false;
+  stillTimer.stop();nextAfterLoad=null;closeOwnerMenu();
+  clearTimeout(unavailableTimer);unavailableTimer=0;
+  clearFrames();currentFrame=null;
+  media.querySelectorAll('.moments-frame').forEach(node=>node.remove());
+ }
  panel.addEventListener(OWNER_SCOPE_EVENT,event=>{if(changeOwnerScope(event.detail))event.preventDefault();});
  return {activate,deactivate,load,step,setScopeContext,applyScope,applyRemembered,applyArtist,applyRememberedArtist,state:()=>({count:frames.length,id:stage.dataset.ltMomentsId||'',index,loaded:items.length,scope:ownerScope?'owner':scope,scopeShareId,owner:ownerScope})};
 }

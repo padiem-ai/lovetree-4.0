@@ -21,12 +21,13 @@ export function createHeader(deps) {
   const narrowNav = () => matchMedia('(max-width:780px)').matches;
   const syncStageInsets = mountStageInsets(document.getElementById?.('stage'));
   let accountEmail = '';
+  let publicOwner=null;
   // #465 4: 동그라미 깜빡임 — 계정 정보를 불러오는 동안 '나'였다가 글자로 바뀐다.
   // 저장본(#408)의 표시 이름과 직전에 그린 글자(localStorage 한 글자, 로그아웃 때 지움)로 먼저 그린다.
    const lastLetter = () => { try { return localStorage.getItem('lt41.avatarLetter') || ''; } catch { return ''; } };
   const rememberLetter = (letter) => { try { if (letter && letter !== '나') localStorage.setItem('lt41.avatarLetter', letter); else localStorage.removeItem('lt41.avatarLetter'); } catch { /* 저장소 접근 불가 */ } };
 
-function renderHeaderLayout({publicReading, visiting, owned, parts, current, tree}) {
+function renderHeaderLayout({publicReading,tree}) {
   const root=document.body;
   root.classList.toggle('lt-header-visitor',publicReading);
   const browse=$('community-menu');
@@ -48,26 +49,59 @@ function renderHeaderLayout({publicReading, visiting, owned, parts, current, tre
     // #1513: 공개 응답에 허용된 제목과 명예회원 표시만 사용한다.
     const name=String(publicTree.title||'트리').trim();
     const intro=root.hasAttribute?.('data-public-ai-tester')?'AI 명예회원의 공개 트리':'공개 트리';
-    label.textContent=intro+" '"+name+"' 감상 중";
+    const title=document.createElement('span');
+    title.textContent=intro+" '"+name+"' 감상 중";
+    label.classList.toggle('has-owner',!!publicOwner);
+    label.replaceChildren(title);
+    if(publicOwner){
+      const row=document.createElement('div');
+      row.className='visitor-owner';
+      const summary=document.createElement('span');
+      const {handle,treeCount,exploreUrl}=publicOwner;
+      summary.className='visitor-owner-summary';
+      summary.textContent='@'+handle+(treeCount===undefined?'':' · 공개 트리 '+treeCount+'개');
+      row.append(summary);
+      if(treeCount>1){
+        const link=document.createElement('a');
+        link.className='visitor-owner-link';
+        link.href=exploreUrl;
+        link.textContent='이 사람의 다른 트리';
+        row.append(link);
+      }else if(treeCount===1){
+        const note=document.createElement('span');
+        note.className='visitor-owner-note';
+        note.textContent='둘러보기에 공개 트리가 한 개뿐이에요.';
+        row.append(note);
+      }
+      label.append(row);
+    }
     if(window.LT41?.visitReadOnly){
-      const title=document.createElement('span');
-      title.textContent=label.textContent;
       const social=document.createElement('button');
       social.type='button';
       social.className='community-link';
       social.textContent='댓글·반응';
       social.setAttribute('aria-haspopup','dialog');
       social.onclick=()=>document.dispatchEvent(new Event('lt41-visit-community'));
-      label.replaceChildren(title,social);
+      label.append(social);
     }
-  }else label.textContent='';
+  }else{
+    label.classList.remove('has-owner');
+    label.textContent='';
+  }
+}
+
+function setPublicOwner(owner){
+  publicOwner=owner;
+  if(getSource()==='share'){
+    renderHeaderLayout({publicReading:true});
+    syncStageInsets();
+  }
 }
 
 function flowNavigation(){
   const owned=!!getMember()?.snapshot().owned;
   const reading=!!window.LT41&&['track61-tree.html','track59-sketchbook.html','track58-pinboard.html','track56-network.html'].includes(getCurrent());
   const publicReading=getSource()==='share';
-  const visiting=publicReading&&window.LT41?.visitReadOnly===true;
   document.body.classList.toggle('share-visitor',publicReading);
   // 대표 결정(2026-11-23) + #1236: 서재·책·보드·지도 화면 탭은 로그인 여부·트리 개수와
   // 무관하게 보인다. #213의 권한별 숨김은 트리 선택·쓰기·공유에만 적용한다.
@@ -100,7 +134,7 @@ function flowNavigation(){
   const shelfToggle=$('shelf-view-toggle');
   if(shelfToggle)shelfToggle.hidden=!shelfViewVisible({current:getCurrent()})||onCommunity||inlineShelfToggle;shelfToggle?.removeAttribute?.('data-lt-pending');
   // #1447: 머리줄 상태별 표시는 renderHeaderLayout 한 곳에서 그린다. 감춘 항목은 자리를 남기지 않는다.
-  renderHeaderLayout({publicReading, visiting, owned, parts, current:getCurrent(), tree:getModel()?.trees?.find(t=>t.id===window.LT41?.tree?.id)});
+  renderHeaderLayout({publicReading,tree:getModel()?.trees?.find(t=>t.id===window.LT41?.tree?.id)});
   // 트리 선택은 뒤쪽 탭 묶음 바로 앞에 있고, 로그인 상태에서만 "트리: <이름> ▾"로 보여 준다.
   // 2026-11-18 13:49 대표 결정: 트리 선택은 모든 페이지에서 똑같이 보인다(서재 포함).
   // 로그아웃이면 "트리 고르기", 브라우저에만 남은 미저장 기록이 있으면 "저장 안 된 기록"이다.
@@ -221,6 +255,7 @@ function paintAuthExpired(){
 
   return {
     flowNavigation,
+    setPublicOwner,
     updateNavFade,
     revealCurrentTab,
     closeAccountMenu,
