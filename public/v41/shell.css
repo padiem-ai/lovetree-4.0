@@ -1890,3 +1890,14 @@ body:has(#view:not([hidden])[title="러브트리 · 첫 여정"]) .home-links .f
  display:inline-flex;flex:0 0 auto;min-width:44px;height:44px;min-height:44px;padding:2px 4px;font-size:13px;
 }
 body:has(#view:not([hidden])[title="러브트리 · 첫 여정"]) #updates-card{display:none}
+
+
+/* #1899: 열 수 없는 트리가 보관 중일 때만 모바일 계정 단추를 직접 보여 준다.
+   평소 모바일 머리줄의 더보기 방식은 유지하고, 백업 주의 안내가 필요할 때만 바로 접근한다. */
+@media (min-width:320px) and (max-width:780px) {
+  html[data-lt-auth-phase=ready]:has(#settings-unreadable-trees:not([hidden])) .app-header .header-actions > .account-slot:has(> #account-avatar:not([hidden])) {
+    display:flex;
+    flex:0 0 44px;
+    width:44px;
+  }
+}
