@@ -469,7 +469,7 @@ test('584 실행: 머리줄 — 1장|2장 한 묶음, 돋보기 아이콘, 말�
           cells: cells.map(b => ({ text: b.textContent, pressed: b.getAttribute('aria-pressed'), tip: b.getAttribute('data-lt-tip'), aria: b.getAttribute('aria-label') })),
           toggleStyle: pill(toggle),
           lens: { svg: !!lens.querySelector('svg.lens-icon'), text: lens.textContent.trim(), aria: lens.getAttribute('aria-label'), pressed: lens.getAttribute('aria-pressed') },
-          overview: { text: document.getElementById('overviewBtn').textContent, tip: document.getElementById('overviewBtn').getAttribute('data-lt-tip') },
+          overview: { text: document.getElementById('bookDisplayList').textContent, tip: document.getElementById('tocFlowBtn').textContent, spread: document.getElementById('tocSpreadBtn').textContent },
           archive: { removed: !document.getElementById('archiveBtn'), list: document.querySelector('[data-book-display="list"]')?.textContent.trim() },
         };
       });
@@ -484,8 +484,9 @@ test('584 실행: 머리줄 — 1장|2장 한 묶음, 돋보기 아이콘, 말�
       // #1760: 확대 기능을 검색으로 오해하지 않도록 글자와 읽기 이름을 같은 말로 맞췄다.
       assert.equal(head.lens.text, '확대', '확대 단추에 기능 글자가 있다');
       assert.equal(head.lens.aria, '확대 — 마우스 근처를 크게 보기', '확대 단추의 접근성 이름도 같은 말이다(켜짐·꺼짐은 aria-pressed)');
-      assert.equal(head.overview.text, '이어진 순간');
-      assert.equal(head.overview.tip, '처음 순간부터 지금까지 이어진 순간을 한눈에');
+      assert.equal(head.overview.text, '목록');
+      assert.equal(head.overview.tip, '이어진 순서');
+      assert.equal(head.overview.spread, '장별 전체');
       assert.equal(head.archive.removed, true, '중복된 목차 단추는 머리줄에 없어야 한다');
       assert.equal(head.archive.list, '목록', '목록 보기 하나만 남는다');
       // 말풍선: 키보드 초점에 뜬다(브라우저 title이 아니다).
@@ -516,11 +517,28 @@ test('584 실행: 머리줄 — 1장|2장 한 묶음, 돋보기 아이콘, 말�
       }));
       assert.ok(on.cls, '켜짐 상태');
       assert.match(on.tip, /· 켜짐$/, '말풍선에 상태가 들어간다');
-      // 이어진 순간 창.
-      await frame.click('#overviewBtn');
-      await frame.waitForSelector('#overview.open', { timeout: 5000 });
-      const title = await frame.evaluate(() => document.getElementById('overviewTitle').textContent);
-      assert.equal(title, '이어진 순간', '창 제목');
+      // 합친 목차 창.
+      await frame.click('#bookDisplayList');
+      await frame.waitForSelector('#archivePanel.open', { timeout: 5000 });
+      const title = await frame.evaluate(() => ({
+        title: document.getElementById('archiveTitle').textContent,
+        flow: document.getElementById('tocFlowBtn').textContent,
+        spread: document.getElementById('tocSpreadBtn').textContent,
+        flowCards: document.querySelectorAll('#overviewFlow .journey-item').length,
+        pressed: [document.getElementById('tocFlowBtn').getAttribute('aria-pressed'), document.getElementById('tocSpreadBtn').getAttribute('aria-pressed')],
+      }));
+      assert.equal(title.title, '순간 목차', '창 제목');
+      assert.equal(title.flow, '이어진 순서', '첫 보기 단추');
+      assert.equal(title.spread, '장별 전체', '둘째 보기 단추');
+      assert.deepEqual(title.pressed, ['true', 'false'], '이어진 순서가 먼저 선택돼 있다');
+      assert.ok(title.flowCards > 0, '이어진 순서 카드가 한 장씩 나온다');
+      await frame.click('#tocSpreadBtn');
+      const spreadCards = await frame.evaluate(() => ({
+        shown: document.querySelectorAll('#tocSpreads .journey-item').length,
+        sample: document.querySelector('#tocSpreads .journey-date')?.textContent || '',
+      }));
+      assert.ok(spreadCards.shown > 0, '장별 전체 카드가 나온다');
+      assert.match(spreadCards.sample, /장 \d+ · 순간 \d+ ·/, '장 번호와 순간 번호가 분리돼 보이는 카드');
     } finally { await ctx.close(); }
   } finally { await browser.close(); }
 });

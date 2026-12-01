@@ -4,7 +4,7 @@ import { countedVoterSql, rankingOwnerSql } from './ranking-policy-sql.js';
 const iso=value=>value instanceof Date?value.toISOString():value?String(value):null;
 const shareRow=value=>value&&({shareId:value.share_id,subjectId:value.subject_id,treeId:value.tree_id,entryMomentId:value.entry_moment_id,view:value.initial_view,status:value.status,momentCount:Number(value.moment_count)||0,createdAt:iso(value.created_at)});
 // #1098 2단계: 대상 칸(target_kind·moment_id)을 함께 내려준다. 기존 행(트리 단위)은 'tree'·빈 값이다.
-const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
+const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
 const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
 
 export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
@@ -260,16 +260,35 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
   },
   async listComments({productId,shareId,limit=50}){
    // 트리 단위 댓글만 — 순간 댓글(대상 칸 'moment')은 moment-community-postgres.js listMomentComments 가 맡는다.
-   const {rows}=await pool.query(`SELECT * FROM lovetree_community_comments WHERE product_id=$1 AND share_id=$2 AND target_kind='tree' AND status='visible' ORDER BY created_at DESC LIMIT $3`,[productId,shareId,limit]);
-   return rows.map(commentRow);
+   // #1846 2단계: 일반 댓글(부모 없음)은 지금처럼 최신순으로 고르되, 지워진 부모라도 답글이 남아 있으면
+   // 자리 표시로 함께 준다. 답글은 고른 부모들의 것만 오래된 순으로 붙이고, 부모 없는 답글은 내보내지 않는다.
+   const {rows:parents}=await pool.query(
+    `SELECT c.* FROM lovetree_community_comments c
+      WHERE c.product_id=$1 AND c.share_id=$2 AND c.target_kind='tree' AND c.parent_id IS NULL
+        AND (c.status='visible' OR (c.status='deleted' AND EXISTS(
+          SELECT 1 FROM lovetree_community_comments r
+           WHERE r.product_id=c.product_id AND r.parent_id=c.comment_id AND r.status='visible')))
+      ORDER BY c.created_at DESC LIMIT $3`,
+    [productId,shareId,limit]
+   );
+   const ids=parents.map(row=>row.comment_id);
+   if(!ids.length)return [];
+   const {rows:replies}=await pool.query(
+    `SELECT r.* FROM lovetree_community_comments r
+      WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree'
+        AND r.parent_id=ANY($3::text[]) AND r.status='visible'
+      ORDER BY r.created_at ASC`,
+    [productId,shareId,ids]
+   );
+   return [...parents,...replies].map(commentRow);
   },
   async createComment(input){
    const {rows}=await pool.query(
-    `INSERT INTO lovetree_community_comments(product_id,comment_id,share_id,subject_id,body,client_key,target_kind,moment_id)
-     VALUES($1,$2,$3,$4,$5,$6,'tree','')
+    `INSERT INTO lovetree_community_comments(product_id,comment_id,share_id,subject_id,body,client_key,target_kind,moment_id,parent_id)
+     VALUES($1,$2,$3,$4,$5,$6,'tree','',$7)
      ON CONFLICT(product_id,subject_id,client_key,target_kind,moment_id) DO UPDATE SET client_key=EXCLUDED.client_key
      RETURNING *`,
-    [input.productId,input.commentId,input.shareId,input.subjectId,input.body,input.clientKey]
+    [input.productId,input.commentId,input.shareId,input.subjectId,input.body,input.clientKey,input.parentId||null]
    );
    return commentRow(rows[0]);
   },

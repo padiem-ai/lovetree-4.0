@@ -326,11 +326,41 @@ test('#1846 1단계: 댓글 작성자가 트리 주인이면 isOwner만 true —
  const list=await call(handle,'GET',path,{account:'bob'});
  const seen=Object.fromEntries(list.body.comments.map(comment=>[comment.body,comment]));
  assert.equal(seen['주인의 말'].isOwner,true);assert.equal(seen['손님의 말'].isOwner,false);
- assert.deepEqual(Object.keys(seen['손님의 말']).sort(),['authorLabel','body','canDelete','canEdit','createdAt','edited','id','isOwner','mine','updatedAt']);
+ // #1846 2단계: 답글을 붙일 수 있도록 parentId(그리고 지워진 부모 자리 표시용 deleted)가 함께 온다.
+ assert.deepEqual(Object.keys(seen['손님의 말']).sort(),['authorLabel','body','canDelete','canEdit','createdAt','deleted','edited','id','isOwner','mine','parentId','updatedAt']);
  assert.equal(JSON.stringify(list.body).includes('alice'),false);assert.equal(JSON.stringify(list.body).includes('bob'),false);
  const edited=await call(handle,'PATCH',`/api/community/comments/${owner.body.comment.id}`,{account:'alice',body:{body:'고친 주인의 말'}});
  assert.equal(edited.body.comment.isOwner,true);
  assert.equal((await call(handle,'GET',path)).body.comments.find(comment=>comment.body==='고친 주인의 말').isOwner,true);
+});
+
+test('#1846 2단계: 답글은 부모 아래로 묶이고, 한 단계·같은 트리·살아 있는 부모만 허용하며 지운 부모는 자리를 남긴다',async()=>{
+ const {handle}=await setup(),shareId='s'.repeat(24),path=`/api/community/shares/${shareId}/comments`;
+ const parent=await call(handle,'POST',path,{account:'bob',key:'reply-parent-0001',body:{body:'부모 댓글'}});
+ assert.equal(parent.status,201);assert.equal(parent.body.comment.parentId,'');assert.equal(parent.body.comment.deleted,false);
+ const reply=await call(handle,'POST',path,{account:'alice',key:'reply-child-0001',body:{body:'주인의 답글',parentId:parent.body.comment.id}});
+ assert.equal(reply.status,201);assert.equal(reply.body.comment.parentId,parent.body.comment.id);assert.equal(reply.body.comment.isOwner,true);
+ // 목록은 일반 댓글(최신순) 뒤에 그 부모의 답글을 붙여 준다 — 화면이 부모 아래로 묶는다.
+ const listed=(await call(handle,'GET',path,{account:'bob'})).body.comments;
+ assert.deepEqual(listed.map(row=>[row.body,row.parentId]),[['부모 댓글',''],['주인의 답글',parent.body.comment.id]]);
+ // 답글의 답글은 한 단계라 거절한다.
+ const deep=await call(handle,'POST',path,{account:'bob',key:'reply-child-0002',body:{body:'답글의 답글',parentId:reply.body.comment.id}});
+ assert.equal(deep.status,400);assert.equal(deep.body.error.code,'reply_depth_not_allowed');
+ // 없는 부모는 404 — 남의 트리 댓글도 같은 404로 닫힌다(대상 확인은 서버가 한다).
+ const missing=await call(handle,'POST',path,{account:'bob',key:'reply-child-0003',body:{body:'없는 부모',parentId:'missing-parent'}});
+ assert.equal(missing.status,404);assert.equal(missing.body.error.code,'comment_not_found');
+ // 부모를 지우면 자리 표시(본문·권한 없음)로 남고 답글은 그대로 보인다.
+ assert.equal((await call(handle,'DELETE',`/api/community/comments/${parent.body.comment.id}`,{account:'bob'})).status,200);
+ const after=(await call(handle,'GET',path,{account:'bob'})).body.comments;
+ const placeholder=after.find(row=>row.id===parent.body.comment.id);
+ assert.equal(placeholder.deleted,true);assert.equal(placeholder.body,'');assert.equal(placeholder.authorLabel,'');assert.equal(placeholder.canDelete,false);assert.equal(placeholder.canEdit,false);
+ assert.equal(after.find(row=>row.id===reply.body.comment.id).body,'주인의 답글');
+ // 지워진 부모에는 답글을 달 수 없다.
+ const gone=await call(handle,'POST',path,{account:'eve',key:'reply-child-0004',body:{body:'지운 부모에',parentId:parent.body.comment.id}});
+ assert.equal(gone.status,404);assert.equal(gone.body.error.code,'comment_not_found');
+ // 권한·삭제 규칙은 답글에도 같다 — 트리 주인과 운영자만 남의 답글을 지운다.
+ assert.equal((await call(handle,'DELETE',`/api/community/comments/${reply.body.comment.id}`,{account:'eve'})).status,403);
+ assert.equal((await call(handle,'DELETE',`/api/community/comments/${reply.body.comment.id}`,{account:'alice'})).status,200);
 });
 
 test('memory repo deleteComment follows the PostgreSQL rule: author or share owner delete, admin hides with an audit row',async()=>{

@@ -4043,7 +4043,7 @@ test('#1694 실제 누름 영역 44×44 — 궤도·책·보드·지도·그래�
   timeout: 240000
 }, async () => {
   const {auditResults}=await import('../tools/audit-hit-targets-1694.mjs');
-  assert.equal(auditResults.length,20,'다섯 화면 × 2폭 × 2테마를 모두 측정');
+  assert.equal(auditResults.length,24,'다섯 화면과 책 상세 창 × 2폭 × 2테마를 모두 측정');
   const failures=[];
   const targets={
     orbit: new Set(['.indexFilter','#mediaTreeChipHome']),
@@ -4053,15 +4053,26 @@ test('#1694 실제 누름 영역 44×44 — 궤도·책·보드·지도·그래�
     graph: new Set(['.g-legend-item','.d-nav button','.g-view-switch .pill'])
   };
   const printed=[];
-  for(const {kind,width,theme,metric,errors} of auditResults){
+  const cases=new Set(auditResults.map(({kind,width,theme,state})=>[kind,width,theme,state].join('/')));
+  for(const width of [390,1440])for(const theme of ['night','garden']){
+    for(const kind of Object.keys(targets)){
+      assert.ok(cases.has([kind,width,theme,kind==='book'?'archive':'default'].join('/')),'화면 측정 누락: '+kind+'/'+width+'/'+theme);
+    }
+    assert.ok(cases.has(['book',width,theme,'detail'].join('/')),'책 상세 측정 누락: '+width+'/'+theme);
+  }
+  for(const {kind,width,theme,state,metric,errors} of auditResults){
     assert.deepEqual(errors,[],kind+'/'+width+'/'+theme+': 화면 오류 0');
-    const chosen=metric.found.filter(v=>targets[kind]?.has(v.selector));
+    const chosen=state==='detail'?metric.found:metric.found.filter(v=>targets[kind]?.has(v.selector));
+    if(kind==='book'){
+      const expected=state==='detail'?['#detailClose','#openViewerBtn','#detailIndexBtn']:['#archiveClose','#tocFlowBtn','#tocSpreadBtn'];
+      for(const id of expected)assert.ok(chosen.some(v=>v.id===id),'책 '+state+'/'+width+'/'+theme+': 검사 단추 누락 '+id);
+    }
     assert.ok(chosen.length>0,kind+'/'+width+'/'+theme+': 실제 누름 영역 검사 대상 없음');
     for(const entry of chosen){
       const w=entry.hit.w,h=entry.hit.h;
       if(w<43.9 || h<43.9)failures.push(kind+'/'+width+'/'+theme+'/'+entry.id+' '+w.toFixed(1)+'x'+h.toFixed(1));
       for(const probe of entry.realHit||[])if(!probe.ok)failures.push(kind+'/'+width+'/'+theme+'/'+entry.id+' 위치 '+probe.x+','+probe.y+' 누름 불가: '+probe.top);
-      printed.push({kind,width,theme,id:entry.id,visual:[entry.visual.w,entry.visual.h],hit:[w,h]});
+      printed.push({kind,width,theme,state,id:entry.id,visual:[entry.visual.w,entry.visual.h],hit:[w,h]});
     }
     assert.deepEqual(metric.collisions,[],kind+'/'+width+'/'+theme+': 이웃 단추 누름 영역 겹침 0');
     // #1782: 지정 대상뿐 아니라 보이는 단추·링크 전체를 훑어 44px 미만을 찾는다.

@@ -144,6 +144,13 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 /* #1846 1단계: 댓글 작성자가 트리 주인이면 이름 옆에 붙는 작은 '주인' 칩. 읽기 이름은 '트리 주인'. */
 .community-owner-badge{display:inline-flex;align-items:center;vertical-align:1px;margin-left:2px;padding:0 7px;min-height:20px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-role-hover-bg);color:var(--lt-gold);font-size:12px;line-height:1.4;font-weight:600;white-space:nowrap}
 .moments-comments-list .community-comment p{margin:4px 0 0;color:var(--lt-pearl);font-size:14px;line-height:1.55}
+/* #1846 2단계: 답글 — 부모 댓글 아래에 들여 쓴다. 답글에는 '답글' 단추가 없고, 많으면 몇 개만 보인 뒤 편다. */
+.community-replies{display:grid;gap:8px;margin:4px 0 0 16px;padding-left:12px;border-left:1px solid var(--lt-line)}
+.community-reply-slot{margin:6px 0 0 16px}
+.community-reply-slot:not([hidden]){display:block}
+.community-reply-open,.community-replies-more{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+.community-replies-more{justify-self:start;text-align:left}
+.community-comment.is-deleted p{color:var(--lt-muted);font-style:italic}
 .moments-fallback{position:absolute;inset:0;z-index:3;display:grid;place-items:center}
 .moments-fallback[hidden]{display:none}
 .moments-fallback .lt-fallback-card{width:100%;height:100%;border:0;border-radius:0}
@@ -480,7 +487,11 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .moments-tree-picker-search{width:100%;min-height:44px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);padding:8px}
 #community-panel .moments-tree-picker-options{display:grid;gap:5px}
 #community-panel .moments-tree-picker-option,
-#community-panel .moments-owner-only{min-height:44px;padding:8px 12px;text-align:left;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-card);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink)}
+#community-panel .moments-owner-only,
+#community-panel .moments-owner-hide{display:block;width:100%;min-height:44px;padding:8px 12px;text-align:left;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-card);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink)}
+#community-panel .moments-owner-hide[hidden]{display:none}
+#community-panel .moments-owner-menu button+button{margin-top:4px}
+#community-panel .moments-hide-clear{font-size:12px;white-space:normal}
 #community-panel .moments-tree-picker-option{display:flex;align-items:center;gap:10px}
 #community-panel .moments-tree-pick-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
 #community-panel .moments-tree-pick-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -494,7 +505,9 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-moments-panel .moments-rail .moments-step{flex:none;display:grid;place-items:center;width:48px;height:44px;min-height:44px;border:1px solid var(--lt-role-secondary-border);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink)}
 #community-moments-panel .moments-rail-button.is-sound{order:-1}
 #community-moments-panel .moments-stage.moments-info-open .moments-rail{display:flex}
-#community-panel .moments-toolbar .moments-info-button{display:none}
+/* #1844: 여기 있던 '#community-panel .moments-toolbar .moments-info-button{display:none}'는 미디어 조건 밖이라
+   휴대폰에서도 정보 단추를 지웠다. 정보 판을 여는 입구가 이것뿐이라 그 폭의 방문자는 순간 정보를 볼 수 없었다.
+   PC에서 숨기는 규칙은 위의 @media(min-width:781px) 두 곳이 이미 맡는다. */
 #community-moments-panel .moments-stage{height:min(calc(100dvh - 184px),740px)}
 @media(max-width:780px){
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row{padding:0 6px;margin-bottom:0}
@@ -582,4 +595,21 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
    영상 칸 폭은 .moments-card의 width 규칙이 그대로 정하므로 세로 영상의 폭은 줄지 않는다. */
 @media(max-width:780px){
  #community-moments-panel .moments-stage{height:calc(100dvh - var(--lt-stage-top,57px) - 48px - env(safe-area-inset-bottom))}
+}
+
+/* #1844: 정보 판을 연 휴대폰 화면에서 레일은 70px 폭 한 줄에 44px 단추를 세로로 쌓아 252px 칸을 넘었고,
+   넘친 위쪽 단추(소리·마음)는 보이지도 눌리지도 않았다(정보 단추가 돌아오면 그 화면을 방문자가 다시 연다).
+   그때만 오른쪽 칸을 두 단추 폭으로 넓히고 단추를 두 줄로 감싼다 — 단추 크기·모양·차례는 그대로다. */
+@media(max-width:780px){
+ #community-moments-panel .moments-stage.moments-info-open{grid-template-columns:minmax(0,1fr) 112px}
+ #community-moments-panel .moments-stage.moments-info-open .moments-rail{
+  grid-area:2/2/3/3;
+  flex-flow:row wrap;
+  align-content:center;
+  justify-content:center;
+  align-items:center;
+  gap:1px;
+  padding:2px;
+  overflow-y:auto;
+ }
 }

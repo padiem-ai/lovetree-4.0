@@ -1,5 +1,7 @@
 import {createCommunityApi} from './community-api.mjs';
 import {commentHead} from './community-comment-head.mjs';
+// #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 순간 댓글과 같은 한 벌을 쓴다.
+import {commentThreads,threadNodes} from './community-comment-thread.mjs';
 import {memberLoginUrl} from './member-entry.mjs';
 import {readTheme} from './header-state.mjs';
 import {displayTreeTitle} from './tree-name.mjs';
@@ -16,6 +18,7 @@ import {POPULAR_STAGE_TITLE,POPULAR_STAGE_WEEK_LABEL,publicStageCount,stageVoteL
 // #1025: [순간] 탭 — 공개 세로 순간 숏츠 보기(서버 조회·세로 판정은 기존 한 벌 재사용).
 import {shellViewReady} from './shell/view-ready.mjs';
 import {mountMoments} from './community-moments.mjs';
+import {createViewerHide} from './community-viewer-hide.mjs';
 import {createExploreLayers} from './community-history.mjs';
 // #1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간의 ♡·댓글 수, ♡ 누르기·댓글 쓰기는 순간 단위 API(서버 #1136).
 import {mountMomentList} from './community-moment-list.mjs';
@@ -112,7 +115,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const historyLayers=createExploreLayers();
  let exploreReady;
  const painted = (tab, valid) => { if (tab === currentTab) exploreReady?.(() => tab === currentTab && valid()); };
- const moments=momentsPanel?mountMoments({panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId)=>writeMomentsScopeHash(scope,shareId)}):null;
+ const viewerHide=createViewerHide();
+ const moments=momentsPanel?mountMoments({viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId)=>writeMomentsScopeHash(scope,shareId)}):null;
  let currentTab='trees',hashGuard=false;
  const writeHash=value=>{
   if(typeof history==='undefined'||typeof history.pushState!=='function'||typeof history.replaceState!=='function')return;
@@ -130,6 +134,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    setTimeout(()=>{hashGuard=false;},0);
   }
   let cursor='',loading=false,items=[],selectedId=null,selectedArtist='',loadId=0,publicGroups=[];
+ let treesLoaded=false;
  // #784 그룹 찾기 창·자동완성 상태. publicGroupsAll는 서버가 내려주는 전체 목록(discover)이며
  // publicGroups(칩용 상위 8)와 내 트리의 가수(getArtistGroups)를 tagKey로 하나로 합쳐 쓴다.
  // 새 저장소 키는 없다(#914와 같다).
@@ -261,10 +266,37 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    const list=Array.isArray(state.list)?state.list:[];
    if(heading)heading.textContent=smallCountLabel('댓글',list.length);
    if(meta&&item.stats)meta.textContent=previewMetaText(item);
-   const rows=el('div','community-comments');const visible=state.expanded?list:list.slice(0,3);
-   for(const comment of visible){const row=el('article','community-comment'),editedNote=comment.edited?' · 수정됨':'',head=commentHead(comment,{tail:` · ${when(comment.createdAt)}${editedNote}`}),body=el('p','',comment.body);row.append(head,body);const tools=el('div','community-comment-tools');if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else if(result.code!=='login_required')message(loginMessage(result));};tools.append(remove);}if(tools.children.length)row.append(tools);rows.append(row);}
+   // 댓글 한 줄(머리줄·본문·수정/삭제) — 답글도 같은 모양이고, '답글' 단추는 부모 댓글에만 붙는다.
+   const rowFor=(comment,{isReply=false}={})=>{
+    const row=el('article','community-comment'+(isReply?' is-reply':''));
+    const editedNote=comment.edited?' · 수정됨':'',head=commentHead(comment,{tail:` · ${when(comment.createdAt)}${editedNote}`}),body=el('p','',comment.body);
+    row.append(head,body);
+    const tools=el('div','community-comment-tools');
+    if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}
+    if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else if(result.code!=='login_required')message(loginMessage(result));};tools.append(remove);}
+    if(tools.children.length)row.append(tools);
+    return row;
+   };
+   // 답글 쓰기 칸 — 그 댓글 바로 아래에 열린다. 권한·길이·횟수·로그인 안내는 보통 댓글과 같은 길을 쓴다.
+   const formFor=(comment)=>{
+    const form=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','답글 남기기');
+    input.maxLength=1000;input.required=true;input.placeholder='이 댓글에 남길 답글을 적어 주세요.';submit.type='submit';
+    form.append(input,submit);
+    input.addEventListener('focus',()=>requireLogin?.());
+    form.onsubmit=async event=>{
+     event.preventDefault();submit.disabled=true;
+     const result=await api.comment(item.shareId,input.value,comment.id);
+     submit.disabled=false;
+     if(!result.ok){if(result.code==='login_required')return;message(loginMessage(result));return;}
+     await refreshComments(item);
+    };
+    return form;
+   };
+   const threads=commentThreads(list),shown=state.expanded?threads:threads.slice(0,3);
+   const rows=el('div','community-comments');
+   rows.append(...threadNodes({threads:shown,rowFor,formFor,requireLogin}));
    if(!list.length)rows.append(el('p','community-muted','첫 댓글을 남겨 보세요.'));
-   if(!state.expanded&&list.length>3){const more=el('button','community-mini','댓글 모두 보기');more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
+   if(!state.expanded&&threads.length>3){const more=el('button','community-mini','댓글 모두 보기');more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
    const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','댓글 남기기');input.maxLength=1000;input.required=true;input.placeholder='공개 트리에 남길 말을 적어 주세요.';submit.type='submit';write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){if(result.code==='login_required')return;message(loginMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted','댓글을 남기려면 로그인해 주세요. 입력은 이 화면에 남아 있어요. '),login=el('a','community-link','새 창에서 로그인');login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await refreshComments(item);};host.replaceChildren(rows,write);
   };
   if(Array.isArray(state.list)){draw();return;}
@@ -476,8 +508,9 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  function render(){
   if(visitItem&&preview.open){renderPreview(visitItem);return;}
   const focusedAction=preview.open?document.activeElement?.dataset.communityAction:'';
-  list.replaceChildren(...items.map(card));
-  if(!items.length&&!loading){
+  const shown=query.value.trim()?items:items.filter(item=>!viewerHide.hidesTree(item.shareId));
+  list.replaceChildren(...shown.map(card));
+  if(!shown.length&&!loading){
    // 이슈 457 5번: 공유할 내 트리가 없으면(로그아웃·트리 0개) "내 트리 공유하기"가 아니라 "첫 트리 만들기"로 바꾼다.
    const canShare=!!hasOwnTree?.();
    // #784: 그룹을 골라 공개 트리가 없을 때 빈 안내를 두 번 겹치지 않는다 — 가운데 카드만 남긴다.
@@ -498,7 +531,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(requestId!==loadId)return;
   loading=false;
   if(!answer.ok){message(answer.message||'공개 트리를 불러오지 못했어요.');more.hidden=true;more.disabled=false;render();return;}
-  items=append?[...items,...answer.items]:answer.items;cursor=answer.nextCursor||'';more.hidden=!cursor;more.disabled=false;
+  treesLoaded=true;items=append?[...items,...answer.items]:answer.items;cursor=answer.nextCursor||'';more.hidden=!cursor;more.disabled=false;
   if(!append){publicGroups=Array.isArray(answer.groups)?answer.groups:[];publicGroupsAll=Array.isArray(answer.groupsAll)?answer.groupsAll:[];renderGroups();}
   // #784: 고른 그룹에 공개 트리가 없을 때 빈 안내를 위 한 줄에도 내지 않는다 — 가운데 카드에 하나만 남긴다.
   if(selectedArtist&&!answer.totalVisible)message('');
@@ -520,6 +553,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    if(moments)momentsOn?moments.activate():moments.deactivate();
    topRow.classList.toggle('is-moments',momentsOn);
    if(momentsOn)closeSort();
+   else if(syncHash&&!loading&&!treesLoaded)void load(false,startPopularStages());
    else if (!loading && list.firstElementChild && syncHash) painted('trees', () => !loading && !!list.firstElementChild);
    if(syncHash){
     let value=momentsOn?'#explore/moments':'#explore';
@@ -550,7 +584,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('hashchange',()=>{
    if(hashGuard)return;
    const scope=momentsHash();
-   if(scope||hashNow()==='#explore'){openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(scope){if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();}}
+   if(scope||hashNow()==='#explore'){openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(!scope&&!loading&&!treesLoaded)void load(false,startPopularStages());if(scope){if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();}}
   });
  dialog.addEventListener('close',()=>{if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}if(document.body?.classList.contains('home-screen'))brandOf()?.setAttribute('aria-current','page');button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');

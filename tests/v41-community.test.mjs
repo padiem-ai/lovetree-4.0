@@ -212,3 +212,70 @@ test('#1846 1단계: 주인 칩은 서버 isOwner=true 댓글 머리줄에만 �
     delete globalThis.document;
   }
 });
+
+test('#1846 2단계: 답글 쓰기는 parentId만 더해 보내고, 목록은 부모 아래로 묶는다', async () => {
+  const calls = [];
+  const api = createCommunityApi({fetchImpl: async (url, init = {}) => {
+    calls.push({url, init});
+    return new Response(JSON.stringify({comment: {id: 'c-new', body: ''}}), {status: 201, headers: {'content-type': 'application/json'}});
+  }});
+  await api.comment('s'.repeat(24), '답글', 'c-parent');
+  assert.deepEqual(JSON.parse(calls.at(-1).init.body), {body: '답글', parentId: 'c-parent'});
+  await api.comment('s'.repeat(24), '일반 댓글');
+  assert.deepEqual(JSON.parse(calls.at(-1).init.body), {body: '일반 댓글'});
+  await api.momentComment('s'.repeat(24), 'm1', '순간 답글', 'c-parent');
+  assert.deepEqual(JSON.parse(calls.at(-1).init.body), {body: '순간 답글', parentId: 'c-parent'});
+  const {commentThreads, REPLY_PREVIEW_COUNT} = await import('../public/v41/community-comment-thread.mjs');
+  assert.equal(REPLY_PREVIEW_COUNT, 3);
+  const threads = commentThreads([
+    {id: 'b'}, {id: 'a'},
+    {id: 'a1', parentId: 'a'}, {id: 'a2', parentId: 'a'},
+    {id: 'orphan', parentId: 'gone'}
+  ]);
+  assert.deepEqual(threads.map(thread => thread.comment.id), ['b', 'a', 'orphan']);
+  assert.deepEqual(threads[1].replies.map(row => row.id), ['a1', 'a2']);
+  assert.equal(threads[2].replies.length, 0, '부모가 목록 밖인 답글은 일반 댓글처럼 보여 준다');
+});
+
+import {createViewerHide,VIEWER_HIDE_KEY,VIEWER_HIDE_LIMIT} from '../public/v41/community-viewer-hide.mjs';
+test('#1842 viewer preferences persist, cap each list, undo and clear',()=>{
+ const data=new Map();
+ const storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+ const hide=createViewerHide(()=>storage);
+ const item={shareId:'tree-a',id:'moment-a'};
+ const other={shareId:'tree-a',id:'moment-b'};
+ const undo=hide.hide('tree',item.shareId);
+ assert.equal(hide.hidesMoment(item),true);
+ assert.equal(hide.hidesMoment(other),true);
+ assert.equal(hide.hidesMoment(item,'tree'),false);
+ assert.equal(createViewerHide(()=>storage).hidesTree('tree-a'),true);
+ assert.equal(undo(),true);
+ assert.equal(hide.hidesMoment(item),false);
+ hide.hide('moment',item.id);
+ assert.equal(hide.hidesMoment(item,'tree'),true);
+ assert.equal(hide.hidesMoment(other),false);
+ for(let i=0;i<501;i++)hide.hide('tree','tree-'+i);
+ for(let i=0;i<501;i++)hide.hide('moment','moment-'+i);
+ const saved=JSON.parse(data.get(VIEWER_HIDE_KEY));
+ assert.equal(saved.trees.length,VIEWER_HIDE_LIMIT);
+ assert.equal(saved.moments.length,VIEWER_HIDE_LIMIT);
+ assert.equal(hide.hidesTree('tree-0'),false);
+ assert.equal(hide.count(),1000);
+ hide.clear();
+ assert.equal(createViewerHide(()=>storage).count(),0);
+});
+test('#1842 inaccessible or corrupt storage does not break the feed',()=>{
+ const denied=createViewerHide(()=>{throw new Error('denied');});
+ assert.equal(denied.count(),0);
+ assert.equal(denied.hidesMoment({shareId:'a',id:'m'}),false);
+ const undo=denied.hide('tree','a');
+ assert.equal(denied.hidesTree('a'),true);
+ assert.equal(undo(),true);
+ assert.equal(denied.count(),0);
+ const corrupted=createViewerHide(()=>({getItem:()=>'{',setItem:()=>{throw Error('denied');}}));
+ assert.equal(corrupted.count(),0);
+ corrupted.hide('moment','m');
+ assert.equal(corrupted.hidesMoment({id:'m'}),true);
+ corrupted.clear();
+ assert.equal(corrupted.count(),0);
+});

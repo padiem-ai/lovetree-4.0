@@ -187,16 +187,6 @@ background:#1f171b;border-left:1px solid rgba(255,255,255,.08);box-shadow:-20px 
 .archive-head{display:flex;align-items:center;justify-content:space-between}
 .archive-head h2{font:500 27px var(--book-serif);margin:0}
 .close{width:34px;height:34px;border:0;border-radius:50%;background:rgba(255,255,255,.06);color:#eee0db;font-size:19px;cursor:pointer}
-.archive-group{margin-top:23px}
-.archive-group h3{font-size:8px;letter-spacing:.2em;color:#9e8791;margin:0 0 9px}
-.archive-item{display:block;width:100%;text-align:left;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.035);color:#eee3dd;border-radius:11px;padding:11px 12px;margin:6px 0;cursor:pointer}
-.archive-item:hover,.archive-item.current{border-color:rgba(209,145,169,.42);background:rgba(209,145,169,.09)}
-.archive-item b{display:block;font:14px var(--book-serif)}
-.archive-item small{display:block;margin-top:4px;color:#a9959a;font-size:9px}
-.archive-path{display:flex;align-items:center;gap:5px}
-.path-dot{width:9px;height:9px;border-radius:50%;background:#c77895;box-shadow:0 0 10px rgba(199,120,149,.35)}
-.path-dot.current{width:13px;height:13px;background:#efe3dc}
-.path-line{height:1px;flex:1;background:linear-gradient(90deg,#c77895,#7f70b1)}
 .detail{position:fixed;z-index:112;right:22px;bottom:22px;width:min(390px,92vw);max-height:70vh;overflow:auto;padding:22px 20px;border:1px solid rgba(255,255,255,.1);border-radius:18px;background:rgba(34,25,30,.95);box-shadow:0 22px 45px rgba(0,0,0,.36);transform:translateY(calc(100% + 50px));transition:.26s}
 .detail.open{transform:none}
 .detail .close{float:right}
@@ -280,7 +270,7 @@ html:not([data-lt-theme=garden]) .viewer-media{background:var(--lt-stage)}
 .mobile-inspect{display:none}
 .moment-title h3,.note-piece h2,.letter h2,.clipping h2,.viewer-card h2,.detail h2{font-family:var(--book-serif);letter-spacing:-.025em}
 .note-piece p,.letter p,.clipping p,.detail-why,.turn-why span,.why-margin{font-family:var(--book-serif);word-break:keep-all}
-.moment-title p,.archive-item,.chip,.ui-btn,.source,.eyebrow,.mobile-kicker,.folio,.page-label,.tag{font-family:var(--ui-sans)}
+.moment-title p,.chip,.ui-btn,.source,.eyebrow,.mobile-kicker,.folio,.page-label,.tag{font-family:var(--ui-sans)}
 .link-thumb{width:100%;height:118px;object-fit:cover;border-radius:7px;margin:8px 0 12px;box-shadow:0 8px 16px rgba(67,49,42,.12);filter:saturate(.88)}
 .link-domain{font:700 9px var(--ui-sans);letter-spacing:.12em;text-transform:uppercase;color:#9f667a;margin-bottom:7px}
 .link-url{font:10px/1.45 var(--ui-sans);color:#8b7b70;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -376,8 +366,6 @@ html[data-book-shape=phone] .mobile-page .connection-note p{font-size:15px}
 html[data-book-shape=phone] .moment-title h3{line-height:1.3}
 html[data-book-shape=phone] .detail p{font-size:13px}
 html[data-book-shape=phone] .detail-why{font-size:13px}
-html[data-book-shape=phone] .archive-item b{font-size:12px}
-html[data-book-shape=phone] .archive-item small{font-size:10px;line-height:1.4}
 /* #537: 넓은 화면의 한 장 — 휴대폰 모양이 아니라 두 장 책의 한 쪽을 그대로 크게 보여 준다.
    높이는 두 장과 같고(같은 식), 위아래 가운데. 글씨·사진 크기도 두 장의 한 쪽과 같다(오른쪽 페이지에 그린다). */
 html[data-book-view=single][data-book-shape=wide] .book-wrap{width:calc(min(1160px,80vw)/2);height:min(920px,calc(100vh - 215px));min-height:380px}
