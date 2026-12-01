@@ -885,7 +885,7 @@ async function checkFrameReloads(page, target, opts, stamp) {
       href: ([document.getElementById('view'), document.getElementById('view-next')].find((el) => el && !el.hidden && el.getClientRects().length > 0) || document.getElementById('view'))?.contentWindow?.location?.href || ''
     })).catch(() => ({ loads: { view: 0, 'view-next': 0, total: 0 }, href: '' }));
     const reloads = Math.max(0, (info.loads.total || 0) - startLoads);
-    const extra = { opened, reloads, loads: info.loads, href: String(info.href || '').replace(base.origin, '') };
+    const extra = { opened, reloads, loads: info.loads, href: String(info.href || '').replace(url.origin, '') };
     if (screen.key === 'home') {
       await sleep(500);
       // 261116 수리: 궤도 애니메이션 표본 경계에서 카드 모서리가 구역 여유선에 순간적으로 닿는 것은
