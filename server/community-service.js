@@ -6,6 +6,7 @@ import {createRateLimiter,retryAfterHeaders} from './rate-limit.js';
 import {projectSharedTree,projectSharedTreeFromScan} from './share-service.js';
 import {projectPublicStats,PUBLIC_REACTION_KINDS} from './public-projection.js';
 import {readStoredDocument} from './workspace-service.js';
+import {HANDLE_PATTERN,RESERVED_HANDLES,normalizeHandle} from './handles.js';
 import {refreshStageIndex} from './stage-index-refresh.js';
 import {createSocialAccess} from './social-access.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
@@ -299,10 +300,16 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    totalsCache={at,value};
    return value;
   },
-  async discover({query='',emotion='',artistGroup='',cursor='',limit=12,viewerSubjectId=null,sort='latest'}={}){
+  async discover({query='',emotion='',artistGroup='',cursor='',limit=12,viewerSubjectId=null,sort='latest',ownerHandle=''}={}){
    const q=clean(query,80).toLocaleLowerCase('ko-KR'),tag=clean(emotion,12),artistKey=tagKey(clean(artistGroup,24)),size=Math.max(1,Math.min(24,Number(limit)||12));
    // #824 결정 2: sort='popular'면 이번 주 표 수 내림차순. 모르는 값은 기본(latest)으로 돌린다.
    const sortKey=sort==='popular'?'popular':'latest';
+   // #1843: 공개 아이디로 서버 안에서만 주인을 찾는다. 외부 응답에는 내부 계정 ID가 없다.
+   const owner=normalizeHandle(ownerHandle),ownerRequested=!!String(ownerHandle||'').trim();
+   const ownerInfo=treeCount=>({handle:owner,treeCount,exploreUrl:'#explore?owner='+encodeURIComponent(owner)});
+   const ownerSubjectId=ownerRequested&&(HANDLE_PATTERN.test(owner)||/^gardener-[0-9]{4}$/.test(owner))&&!RESERVED_HANDLES.has(owner)
+    ?(await handleRepo?.subjectForHandle?.({productId,handle:owner})||null):null;
+   if(ownerRequested&&!ownerSubjectId)return {items:[],nextCursor:null,totalVisible:0,groups:[],groupsAll:[],owner:ownerInfo(0)};
    // #611 3번: AI 명예회원 배지 비트 — 이번 한 번의 둘러보기 조회에서는 같은 주인이면 한 번만 묻는다.
    // #678 후속: 역할을 한 번만 물어 두고(주인당 한 번) 그 값으로 배지와 시험 계정 거름을 함께 판정한다.
    const roleCache=new Map();
@@ -321,7 +328,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    let entries;
    if(typeof communityRepo.listDiscoverableSummaries==='function'){
     const {since,until}=votingWeek();
-    const summaries=await communityRepo.listDiscoverableSummaries({productId,viewerSubjectId,limit:240,sort:sortKey,weekSince:since,weekUntil:until});
+    const summaries=await communityRepo.listDiscoverableSummaries({productId,viewerSubjectId,limit:240,sort:sortKey,weekSince:since,weekUntil:until,ownerSubjectId});
     const allowed=await prepareCandidates(summaries.map(summary=>summary.share));
     await primeHandles(summaries.map(summary=>summary.share.subjectId),handleCache);
     entries=await Promise.all(summaries.map(async (summary,i)=>{
@@ -331,7 +338,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
      return item;
     }));
    }else{
-    const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId,limit:240});
+    const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId,limit:240,ownerSubjectId});
     const allowed=await prepareCandidates(shares);
     await primeHandles(shares.map(share=>share.subjectId),handleCache);
     entries=await Promise.all(shares.map(async (share,i)=>{
@@ -340,7 +347,8 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
     }));
    }
    const baseCards=[];
-    for(const item of entries){if(!item)continue;const haystack=(item.title+' '+item.subject+' '+item.summary+' '+(item.searchText||'')).toLocaleLowerCase('ko-KR');if(q&&!haystack.includes(q))continue;if(tag&&!item.emotions.includes(tag))continue;baseCards.push(item);}
+   let ownerTreeCount=0;
+    for(const item of entries){if(!item)continue;if(ownerRequested){if(item.owner?.handle!==owner)continue;ownerTreeCount+=1;}const haystack=(item.title+' '+item.subject+' '+item.summary+' '+(item.searchText||'')).toLocaleLowerCase('ko-KR');if(q&&!haystack.includes(q))continue;if(tag&&!item.emotions.includes(tag))continue;baseCards.push(item);}
    const cards=artistKey?baseCards.filter(item=>item.artistTags?.includes(artistKey)):baseCards;
    const start=cursor?Math.max(0,cards.findIndex(item=>item.shareId===cursor)+1):0,items=cards.slice(start,start+size),next=start+size<cards.length?items.at(-1)?.shareId||null:null;
    // #784 '그룹 찾기' 창 + 칩 순서: 필터 결과(cards)가 아니라 baseCards(가수 필터만 떼기 전)를 센다 —
@@ -362,7 +370,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    const all=[...byKey.values()].map(({group,count})=>({value:group,count}));
    const groups=[...all].sort((a,b)=>b.count-a.count||String(a.value).localeCompare(String(b.value),'ko')).slice(0,8);
    const groupsAll=[...all].sort((a,b)=>String(a.value).localeCompare(String(b.value),'ko')).slice(0,200);
-   return {items,nextCursor:next,totalVisible:cards.length,groups,groupsAll};
+   return {items,nextCursor:next,totalVisible:cards.length,groups,groupsAll,...(ownerRequested?{owner:ownerInfo(ownerTreeCount)}:{})};
   },
   // #627 3단계 '다른 팬 보기': 같은 꼬리표('종류:값')를 담은 공개 순간(공유 상태 active·비공개 아님)을 찾는다.
   // 화면은 아직 만들지 않는다(회차 진행 중 — 서버 규칙만). 판정은 화면과 같은 한 벌(public/v41/tags.mjs의
@@ -610,7 +618,7 @@ export function createCommunityHandler({authenticate,service,productId}){
   // #1025: 공개 세로 순간 무작위 조회(로그인 없이도 부른다). exclude=쉼표로 구분한 본 영상 id.
   if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.has('shareId')?String(query.get('shareId')):null}),headers:NO_STORE};}
   if(path==='/api/community/stats'&&method==='GET'){return {status:200,body:await service.discoverTotals(),headers:{...NO_STORE,'cache-control':'public, max-age=60'}};}
-  if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest'}),headers:NO_STORE};}
+  if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||''}),headers:NO_STORE};}
   // #1356 2단계 '내 순간': 로그인 전용. 본인 작업공간의 세로 순간만 준다(타인 지정 인자는 무시).
   if(path==='/api/community/me/moments'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.myMoments(who.subjectId,{limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean)}),headers:NO_STORE};}
   if(path==='/api/community/me/favorites'&&method==='GET'){const who=await principal(request);return {status:200,body:{shareIds:await service.favorites(who.subjectId)},headers:NO_STORE};}

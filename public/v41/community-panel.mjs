@@ -34,6 +34,8 @@ const rememberShare=()=>{const match=/^#share\/([^/]+)\//.exec(hashNow());if(mat
 rememberShare();
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('hashchange',rememberShare);
 const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||'',explicit:query.has('scope')||query.has('share')};};
+// #1843: 트리 둘러보기의 공개 주인 조건은 주소를 기준으로 한다.
+const ownerHash=()=>{const match=/^#explore(?:\?(.*))?$/.exec(hashNow());return match?String(new URLSearchParams(match[1]||'').get('owner')||'').trim().toLowerCase():'';};
 export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,getArtistGroups=()=>[],onAddToTree,notify,memberLogin,isMember=()=>false,requireLogin=null,writeMember=null}){
  let visitItem=null;
  const api=createCommunityApi({requireLogin,isMember:writeMember||isMember}),form=dialog.querySelector('#community-search-form'),query=dialog.querySelector('#community-query'),list=dialog.querySelector('#community-list'),groups=dialog.querySelector('#community-groups'),feedback=dialog.querySelector('#community-feedback'),more=dialog.querySelector('#community-more'),preview=dialog.querySelector('#community-preview'),sortSelect=dialog.querySelector('#community-sort');
@@ -135,6 +137,14 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   }
   let cursor='',loading=false,items=[],selectedId=null,selectedArtist='',loadId=0,publicGroups=[];
  let treesLoaded=false;
+ // #1843: 공통 메뉴와 쇼츠를 건드리지 않고 트리 목록 안에서만 주인 필터를 표시한다.
+ let ownerHandle=ownerHash(),ownerCount=0;
+ const ownerBar=el('div','community-owner-filter'),ownerLabel=el('strong','community-owner-label'),ownerClear=el('button','community-owner-all','전체 보기');
+ ownerClear.type='button';
+ ownerBar.append(ownerLabel,ownerClear);treePanel?.querySelector('.community-results')?.before(ownerBar);
+ const paintOwner=()=>{ownerBar.hidden=!ownerHandle;ownerLabel.textContent=ownerHandle?'@'+ownerHandle+'의 공개 트리 · '+ownerCount+'개':'';};
+ ownerClear.onclick=()=>{history.pushState(null,'','#explore');ownerHandle='';ownerCount=0;paintOwner();void load(false);};
+ paintOwner();
  // #784 그룹 찾기 창·자동완성 상태. publicGroupsAll는 서버가 내려주는 전체 목록(discover)이며
  // publicGroups(칩용 상위 8)와 내 트리의 가수(getArtistGroups)를 tagKey로 하나로 합쳐 쓴다.
  // 새 저장소 키는 없다(#914와 같다).
@@ -514,7 +524,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    // 이슈 457 5번: 공유할 내 트리가 없으면(로그아웃·트리 0개) "내 트리 공유하기"가 아니라 "첫 트리 만들기"로 바꾼다.
    const canShare=!!hasOwnTree?.();
    // #784: 그룹을 골라 공개 트리가 없을 때 빈 안내를 두 번 겹치지 않는다 — 가운데 카드만 남긴다.
-   const emptyText=selectedArtist?`'${selectedArtist}' 그룹의 공개 트리가 아직 없어요. 다른 그룹을 고르거나 검색을 바꿔 보세요.`:'아직 보여 줄 공개 트리가 없어요.';
+   const emptyText=ownerHandle?(ownerCount?'선택한 검색·가수 조건과 맞는 공개 트리가 없어요.':'이 공개 아이디로 볼 수 있는 트리가 없어요.'):(selectedArtist?`'${selectedArtist}' 그룹의 공개 트리가 아직 없어요. 다른 그룹을 고르거나 검색을 바꿔 보세요.`:'아직 보여 줄 공개 트리가 없어요.');
    const empty=el('div','community-empty'),text=el('p','',emptyText),share=el('button','community-primary',canShare?'내 트리 공유하기':'첫 트리 만들기');
    share.type='button';share.onclick=canShare?(()=>onShareOwn?.()):(()=>onStartRecord?.());
    empty.append(text,share);list.append(empty);
@@ -526,15 +536,16 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(append&&loading)return;
   const requestId=++loadId;loading=true;more.disabled=true;message('공개 트리를 불러오는 중이에요.');
   if(!append){items=[];cursor='';render();}
-  const answer=await api.discover({q:query.value.trim(),artist:selectedArtist,cursor,limit:12,sort:sortSelect?.value||''});
+  const answer=await api.discover({q:query.value.trim(),artist:selectedArtist,owner:ownerHandle,cursor,limit:12,sort:sortSelect?.value||''});
   if(settleStages)await settleStages();
   if(requestId!==loadId)return;
   loading=false;
   if(!answer.ok){message(answer.message||'공개 트리를 불러오지 못했어요.');more.hidden=true;more.disabled=false;render();return;}
   treesLoaded=true;items=append?[...items,...answer.items]:answer.items;cursor=answer.nextCursor||'';more.hidden=!cursor;more.disabled=false;
+  if(ownerHandle){ownerCount=Number(answer.owner?.treeCount)||0;paintOwner();}
   if(!append){publicGroups=Array.isArray(answer.groups)?answer.groups:[];publicGroupsAll=Array.isArray(answer.groupsAll)?answer.groupsAll:[];renderGroups();}
   // #784: 고른 그룹에 공개 트리가 없을 때 빈 안내를 위 한 줄에도 내지 않는다 — 가운데 카드에 하나만 남긴다.
-  if(selectedArtist&&!answer.totalVisible)message('');
+  if((ownerHandle||selectedArtist)&&!answer.totalVisible)message('');
   else message(answer.totalVisible?`공개된 트리 ${answer.totalVisible}개를 찾았어요. ${(sortSelect?.value==='popular')?'많이 담긴 순서예요.':'새로 공개된 순서예요.'}`:'아직 공개된 트리가 없어요. 트리를 공개하면 여기에 나타나요.');
   render();
  }
@@ -556,7 +567,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    else if(syncHash&&!loading&&!treesLoaded)void load(false,startPopularStages());
    else if (!loading && list.firstElementChild && syncHash) painted('trees', () => !loading && !!list.firstElementChild);
    if(syncHash){
-    let value=momentsOn?'#explore/moments':'#explore';
+    let value=momentsOn?'#explore/moments':(ownerHandle?'#explore?owner='+encodeURIComponent(ownerHandle):'#explore');
     if(momentsOn){
      const state=moments?.state?.();
      if(state?.scope==='mine')value='#explore/moments?scope=mine';
@@ -574,6 +585,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    openDialog(dialog);button.setAttribute('aria-current','true');
    for(const t of tabs()){if(t.getAttribute('aria-current')==='true'){t.dataset.wasCurrent='1';t.setAttribute('aria-current','false');}}
    const wantMoments=!!momentsHash();
+   ownerHandle=ownerHash();ownerCount=0;paintOwner();
    selectTab(wantMoments?'moments':'trees',{syncHash:false});
    // 카드 요청은 인기 무대와 동시에 시작하고, 카드 응답 뒤 첫 그리기만 무대 결과를 최대 300ms 기다린다.
    if(!wantMoments){const settleStages=startPopularStages();void load(false,settleStages);}
@@ -581,7 +593,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('hashchange',()=>{
    if(hashGuard)return;
    const scope=momentsHash();
-   if(scope||hashNow()==='#explore'){openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(!scope&&!loading&&!treesLoaded)void load(false,startPopularStages());if(scope){if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();}}
+   if(scope||/^#explore(?:\?|$)/.test(hashNow())){const wasOpen=dialog.open;const nextOwner=ownerHash(),changed=ownerHandle!==nextOwner;if(changed){ownerHandle=nextOwner;ownerCount=0;paintOwner();}openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(!scope&&wasOpen&&(changed||(!loading&&!treesLoaded)))void load(false,startPopularStages());if(scope){if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();}}
   });
  dialog.addEventListener('close',()=>{if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');

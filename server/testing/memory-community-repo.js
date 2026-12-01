@@ -20,10 +20,11 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  // 2026-11-16 대표 결정으로 '둘러보기 소개'가 켜진 트리만이다(기본 꺼짐 — 고객이 켠다). 켠 트리는
  // 트리당 하나의 행(먼저 든 것)으로 뽑는다. isDiscoverOn 이 없으면(예전 모형) 켜짐으로 본다 — 기존 시험 호환.
  // 숨김은 행이 아니라 트리 단위로 판단한다(어느 행이 숨겨져도 그 트리는 둘러보기에서 내려간다).
- const candidates=async function*(productId,viewerSubjectId,forRanking=false){
+ const candidates=async function*(productId,viewerSubjectId,forRanking=false,ownerSubjectId=null){
   const picked=new Map();
   for(const row of (this.shares||[])){
    if(row.productId!==productId||row.status!=='active')continue;
+   if(ownerSubjectId&&row.subjectId!==ownerSubjectId)continue;
    if(Number(row.momentCount??0)<3)continue;
    if(isDiscoverOn&&!await isDiscoverOn(productId,row.subjectId,row.treeId))continue;
    if(forRanking && roleFor){
@@ -47,11 +48,11 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  const self={};
  return {
   queryCount:0,
-  async listDiscoverable({productId,viewerSubjectId}){this.queryCount+=1;const out=[];for await(const row of candidates.call(this,productId,viewerSubjectId))out.push(copy(row));return out;},
-  async listDiscoverableSummaries({productId,viewerSubjectId,sort='latest',weekSince=null,weekUntil=null}){
+  async listDiscoverable({productId,viewerSubjectId,ownerSubjectId=null}){this.queryCount+=1;const out=[];for await(const row of candidates.call(this,productId,viewerSubjectId,false,ownerSubjectId))out.push(copy(row));return out;},
+  async listDiscoverableSummaries({productId,viewerSubjectId,sort='latest',weekSince=null,weekUntil=null,ownerSubjectId=null}){
    this.queryCount+=1;
    const filtered=[];
-   for await(const row of candidates.call(this,productId,viewerSubjectId,sort==='popular'))filtered.push(row);
+   for await(const row of candidates.call(this,productId,viewerSubjectId,sort==='popular',ownerSubjectId))filtered.push(row);
    const weekCounts=weekSince?await this.weeklyVoteCounts({productId,targetKind:'tree',since:weekSince,until:weekUntil}):{};
    let out=filtered.map(share=>{
     const prefix=key(productId,share.shareId)+'\0';

@@ -115,6 +115,16 @@ test('discovery exposes only the live projected share and supports search and em
  assert.deepEqual(empty.body.items,[]);
 });
 
+test('#1843 자동 발급된 공개 아이디도 다른 공개 트리를 찾는다',async()=>{
+ const handleRepo={subjectForHandle:async({handle})=>handle==='gardener-4821'?'alice':null,handlesFor:async({subjectIds})=>new Map(subjectIds.map(id=>[id,{handle:'gardener-4821'}]))};
+ const {handle}=await setup({handleRepo});
+ const result=await call(handle,'GET','/api/community/shares',{query:'owner=gardener-4821'});
+ assert.equal(result.status,200);
+ assert.equal(result.body.owner.handle,'gardener-4821');
+ assert.equal(result.body.owner.treeCount,1);
+ assert.equal(result.body.items.length,1);
+});
+
 // 2026-11-30: 공개 목록과 공개 순간은 주인 공개 아이디 하나만 내보낸다(이메일·실명·내부 id 없음).
 test('공개 목록·순간은 owner.handle만 담고, 핸들이 없으면 owner를 넣지 않는다',async()=>{
  const handleRepo={handlesFor:async({subjectIds})=>new Map(subjectIds.map(subjectId=>[subjectId,{handle:'gardener-4821'}]))};
@@ -568,7 +578,7 @@ test('discover uses batched summaries, excludes blocked/hidden/deleted, and leak
 
 // ── #627 3단계 '다른 팬 보기': GET /api/public/tag-moments (화면 없음 — 서버 규칙만) ──────────
 const TAG_URL='https://example.com/video/zena.mp4';
-async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=null,hiddenShareIds=[],blocks=[],discoverOff=[],admin=null,validateDocument=null}={}){
+async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=null,isPrivateTree=null,hiddenShareIds=[],blocks=[],discoverOff=[],admin=null,validateDocument=null,handleRepo=null}={}){
  // accounts: [{subject, trees:[{title, moments:[{title, date, url, keywords, mediaMetadata?}]}]}]
  const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
  const shareRepo=createMemoryShareRepo();
@@ -603,7 +613,7 @@ async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=
  const discoverRepo=createMemoryTreeDiscoverRepo();
  for(const row of rows)await discoverRepo.set({productId:PRODUCT,subjectId:row.subjectId,treeId:row.treeId,discover:!discoverOff.includes(row.subjectId)});
  const communityRepo=createMemoryCommunityRepo({
-  isPrivateTree:privateTreeId?(p,s,t)=>t===privateTreeId:null,
+  isPrivateTree:isPrivateTree||(privateTreeId?(p,s,t)=>t===privateTreeId:null),
   isDiscoverOn:(p,s,t)=>discoverRepo.isOn(p,s,t)
  });
  communityRepo.seedShares(rows);
@@ -614,10 +624,62 @@ async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=
  }
  for(const [a,b] of blocks)await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:a,blockedSubjectId:b});
  const adminStub=admin||{roleFor:async value=>aiSubjects.includes(value.subjectId)?'ai_customer':(testerSubjects.includes(value.subjectId)?'tester':null)};
- const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:adminStub,makeId:()=>String(++n).padStart(24,'c'),validateDocument:validateDocument||undefined});
+ const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:adminStub,makeId:()=>String(++n).padStart(24,'c'),validateDocument:validateDocument||undefined,handleRepo});
  const authenticate=async request=>{const subjectId=request.headers?.account;if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
  return {communityRepo,shareRepo,discoverRepo,workspaceRepo,handle:createCommunityHandler({authenticate,service,productId:PRODUCT}),shareRows:rows.map(r=>({subjectId:r.subjectId,treeId:r.treeId,shareId:r.shareId}))};
 }
+
+test('#1843 공개 아이디 목록은 주인별 공개 판정과 실제 개수만 내보낸다',async()=>{
+ let privateId='';
+ const make=(title,artist='GroupA')=>({title,moments:[{title:'기록',date:'2026-11-01',url:PHOTO,keywords:['가수:'+artist]}]});
+ const handles={alice:'fan_123',bob:'other_456'};
+ const handleRepo={
+  subjectForHandle:async({handle})=>Object.keys(handles).find(key=>handles[key]===handle)||null,
+  handlesFor:async({subjectIds})=>new Map(subjectIds.map(id=>[id,{handle:handles[id]}]))
+ };
+ const d=await tagSetup({
+  accounts:[{subject:'alice',trees:[make('공개 하나'),make('공개 둘','GroupB'),make('나만 보기'),make('숨김'),make('회수')]},
+   {subject:'bob',trees:[make('타인 트리')]}],
+  isPrivateTree:(p,s,t)=>t===privateId,handleRepo
+ });
+ privateId=d.shareRows[2].treeId;
+ await d.communityRepo.createReport({productId:PRODUCT,reportId:'hidden-owner-tree',shareId:d.shareRows[3].shareId,subjectId:'mod',reason:'test',clientKey:'hide-owner-tree'});
+ await d.communityRepo.moderateReport({productId:PRODUCT,reportId:'hidden-owner-tree',status:'resolved',visibility:'hidden',actorSubjectId:'mod'});
+ d.communityRepo.seedShares(d.communityRepo.shares.map(row=>row.shareId===d.shareRows[4].shareId?{...row,status:'revoked'}:row));
+ const listed=await call(d.handle,'GET','/api/community/shares',{query:'owner=FAN_123&limit=99'});
+ assert.equal(listed.status,200);assert.equal(listed.headers['cache-control'],'no-store, max-age=0');
+ assert.deepEqual(listed.body.owner,{handle:'fan_123',treeCount:2,exploreUrl:'#explore?owner=fan_123'});
+ assert.equal(listed.body.totalVisible,2);
+ assert.deepEqual(listed.body.items.map(x=>x.title).sort(),['공개 둘','공개 하나']);
+ for(const item of listed.body.items)assert.deepEqual(item.owner,{handle:'fan_123'});
+ const serialized=JSON.stringify(listed.body);
+ for(const forbidden of ['alice','bob','subjectId','email','accountId','@example'])assert.equal(serialized.includes(forbidden),false,forbidden+' not public');
+ const artist=await call(d.handle,'GET','/api/community/shares',{query:'owner=fan_123&artist=GroupB&q=공개'});
+ assert.deepEqual(artist.body.items.map(x=>x.title),['공개 둘']);
+ assert.equal(artist.body.owner.treeCount,2,'검색·가수 결과와 주인의 공개 전체 개수 분리');
+ const miss=await call(d.handle,'GET','/api/community/shares',{query:'owner=unused_777'});
+ assert.deepEqual(miss.body,{items:[],nextCursor:null,totalVisible:0,groups:[],groupsAll:[],owner:{handle:'unused_777',treeCount:0,exploreUrl:'#explore?owner=unused_777'}});
+ assert.equal((await call(d.handle,'GET','/api/community/shares',{query:'owner=bad%40id'})).body.items.length,0);
+ const noOwner=await call(d.handle,'GET','/api/community/shares');
+ assert.equal(noOwner.body.items.length,3,'owner 없는 기존 공개 목록 보존');
+ await d.communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'viewer',blockedSubjectId:'alice'});
+ assert.equal((await call(d.handle,'GET','/api/community/shares',{account:'viewer',query:'owner=fan_123'})).body.owner.treeCount,0,'차단한 방문자에게 공개 개수도 숨김');
+ assert.equal((await call(d.handle,'GET','/api/community/shares',{query:'owner=fan_123'})).body.owner.treeCount,2,'로그아웃 공개 상태는 그대로');
+});
+
+test('#1843 owner 조건은 공개 목록 요청 상한과 페이지 나누기를 유지한다',async()=>{
+ const handles={subjectForHandle:async()=> 'alice',handlesFor:async({subjectIds})=>new Map(subjectIds.map(id=>[id,{handle:'fan_123'}]))};
+ const trees=Array.from({length:27},(_,i)=>({title:'공개 트리 '+i,moments:[{title:'순간 '+i,date:'2026-11-01',url:PHOTO}]}));
+ const d=await tagSetup({accounts:[{subject:'alice',trees}],handleRepo:handles});
+ const first=await call(d.handle,'GET','/api/community/shares',{query:'owner=fan_123&limit=999'});
+ assert.equal(first.status,200);assert.equal(first.body.owner.treeCount,27);
+ assert.equal(first.body.totalVisible,27);assert.equal(first.body.items.length,24,'기존 24개 한 회 최대치 보존');
+ assert.ok(first.body.nextCursor);
+ const next=await call(d.handle,'GET','/api/community/shares',{query:'owner=fan_123&limit=999&cursor='+first.body.nextCursor});
+ assert.equal(next.body.items.length,3);
+ assert.equal(next.body.nextCursor,null);
+});
+
 const tagCall=(handle,tag,account)=>call(handle,'GET','/api/public/tag-moments',{query:'tag='+encodeURIComponent(tag),account});
 
 test('tag-moments: 같은 꼬리표의 공개 순간만 나오고 내 것·비공개·숨김·차단·표기 차이를 한 벌로 판정한다',async()=>{
