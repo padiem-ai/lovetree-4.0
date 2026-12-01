@@ -609,3 +609,9 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
   overflow-y:auto;
  }
 }
+/* #1843: 공개 주인 걸러 보기 — 트리 목록 안에서만 보이는 상태 줄. */
+.community-owner-filter{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;min-height:48px;padding:8px 12px;border-bottom:1px solid currentColor}
+.community-owner-filter[hidden]{display:none}
+.community-owner-label{font-size:1rem;overflow-wrap:anywhere}
+.community-owner-all{min-height:44px;min-width:88px;padding:0 16px;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;cursor:pointer}
+.community-owner-all:focus-visible{outline:2px solid currentColor;outline-offset:2px}

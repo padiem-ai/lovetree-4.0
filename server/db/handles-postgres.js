@@ -37,6 +37,16 @@ export function createHandleRepo(pool) {
       return map;
     },
 
+    // 공개 아이디 역조회는 서버 내부에서만 사용하며 subject_id를 응답으로 내보내지 않는다.
+    async subjectForHandle({ productId, handle }) {
+      if (!productId || !handle) return null;
+      const result = await pool.query(
+        'SELECT subject_id FROM lovetree_account_handles WHERE product_id=$1 AND lower(handle)=lower($2) LIMIT 1',
+        [productId, handle]
+      );
+      return result.rows[0]?.subject_id || null;
+    },
+
     // 계정 행(PK) 또는 핸들(대소문자 무시 unique)이 겹치면 null — 부르는 쪽이 다시 읽어 판단한다.
     async create({ productId, subjectId, handle, source, changedAt = null }) {
       try {

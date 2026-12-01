@@ -32,6 +32,24 @@ const DATABASE_URL=process.env.LOVETREE_TEST_DATABASE_URL??'',skip=DATABASE_URL?
 const suffix=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
 const stageTestUrl = 'https://youtu.be/AbC123xyZ_0';
 
+
+test('#1843 공개 아이디로 고른 주인을 SQL 조회에서 먼저 거르고 공개 판정·상한을 보존한다',async()=>{
+ const calls=[];
+ const pool={query:async(sql,params)=>{calls.push({sql,params});return {rows:[]};}};
+ const repo=createCommunityRepo(pool);
+ await repo.listDiscoverableSummaries({productId:'test',viewerSubjectId:null,ownerSubjectId:'owner-internal',limit:240,sort:'latest',weekSince:'2026-11-30T00:00:00Z',weekUntil:'2026-12-07T00:00:00Z'});
+ assert.equal(calls.length,1);
+ assert.deepEqual(calls[0].params,['test',null,240,'owner-internal','2026-11-30T00:00:00Z','2026-12-07T00:00:00Z']);
+ assert.match(calls[0].sql,/AND \(\$4::text IS NULL OR s\.subject_id=\$4\)/);
+ for(const fragment of ["s.status='active'","s.moment_count>=3","d.discover=true","lovetree_community_hidden_shares","v.visibility='public'","lovetree_community_blocks","LIMIT $3"])assert.ok(calls[0].sql.includes(fragment),fragment);
+ assert.match(calls[0].sql,/v.voted_at >= \$5/);
+ assert.match(calls[0].sql,/v.voted_at < \$6/);
+ calls.length=0;
+ await repo.listDiscoverable({productId:'test',viewerSubjectId:null,limit:240,ownerSubjectId:'owner-internal'});
+ assert.equal(calls[0].params[3],'owner-internal');
+ assert.match(calls[0].sql,/AND \(\$4::text IS NULL OR s\.subject_id=\$4\)/);
+});
+
 async function publishStageTestTree(pool, productId, subjectId, clips) {
   const input = { title: '순간', emotion: '설렘' };
   let tree = createTree({ subject: '공연', ...input, ...clips[0] });
