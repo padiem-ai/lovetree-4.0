@@ -71,7 +71,7 @@ extraCSS += `
 .index-list{padding:0 14px 92px;gap:8px;min-width:0}
 .index-sticky{position:sticky;top:0;z-index:6;display:grid;gap:8px;align-self:start;padding:6px 0;background:#151118;box-shadow:0 10px 18px -14px #000000a6}
 :host([data-lt-theme=garden]) .index-sticky{background:var(--lt-paper,#f7f0e8)}
-.index-list h2{margin:0;padding:44px 52px 4px 0;font-size:20px;line-height:1.3;overflow-wrap:anywhere}
+.index-list h2{margin:0 52px 0 0;padding:44px 0 4px;font-size:20px;line-height:1.3;overflow-wrap:anywhere}
 .index-list .index-filters{display:flex;flex-wrap:nowrap;gap:8px;margin:0;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:none;min-width:0}
 .index-list .index-filters::-webkit-scrollbar{display:none}
 .index-list .indexFilter{flex:0 0 auto;min-height:44px}
