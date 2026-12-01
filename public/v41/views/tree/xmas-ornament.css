@@ -66,8 +66,17 @@ html[data-lt-tree-shape="xmas"] .lt-xmas-v2-flake{
 html[data-lt-tree-shape="xmas"] .lt-xmas-v2-trunk{
   fill:var(--lt-view-tree-xmas-trunk);stroke:var(--lt-view-tree-xmas-thread);stroke-width:2;
 }
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-canopy{
+  fill:url(#lt-xmas-canopy-a);
+  stroke:var(--lt-view-tree-xmas-deep);stroke-width:2;
+  stroke-linejoin:round;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-canopy-stop-dark{stop-color:var(--lt-view-tree-xmas-deep)}
+html[data-lt-tree-shape="xmas"] .lt-xmas-canopy-stop-mid{stop-color:var(--lt-view-tree-xmas-mid)}
+html[data-lt-tree-shape="xmas"] .lt-xmas-canopy-stop-light{stop-color:var(--lt-view-tree-xmas-light)}
 html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bough{
-  stroke:var(--lt-view-tree-xmas-deep);stroke-width:2;stroke-linejoin:round;
+  stroke:color-mix(in srgb,var(--lt-view-tree-xmas-deep) 65%,var(--lt-view-tree-xmas-needle));
+  stroke-width:1.8;stroke-linejoin:round;opacity:.88;
 }
 html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bough.tier-0{fill:var(--lt-view-tree-xmas-deep)}
 html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bough.tier-1{fill:var(--lt-view-tree-xmas-mid)}
@@ -123,10 +132,10 @@ html[data-lt-tree-shape="xmas"] .lt-xmas-ball-shell{
     0 4px 9px color-mix(in srgb,var(--lt-stage) 58%,transparent);
 }
 html[data-lt-tree-shape="xmas"] .lt-xmas-ball-shell::after{
-  content:'';position:absolute;inset:5px 35% 44% 12%;z-index:2;
+  content:'';position:absolute;inset:9% 64% 63% 13%;z-index:2;
   border-radius:50%;transform:rotate(-24deg);pointer-events:none;
-  background:linear-gradient(115deg,color-mix(in srgb,var(--lt-paper) 55%,transparent),transparent 70%);
-  opacity:.7;
+  background:linear-gradient(120deg,rgba(255,252,242,.40),transparent 74%);
+  opacity:.45;
 }
 html[data-lt-tree-shape="xmas"] .lt-xmas-moment-image{
   display:block;width:100%;height:100%;object-fit:cover;pointer-events:none;
@@ -249,8 +258,9 @@ html[data-lt-tree-shape="xmas"] .lt-xmas-ball-shell{
   border-width:2px;
 }
 html[data-lt-tree-shape="xmas"] .lt-xmas-moment[data-depth="back"] .lt-xmas-ball-shell{
-  filter:brightness(.86) saturate(.88);
-  box-shadow:inset -6px -8px 12px color-mix(in srgb,var(--lt-stage) 48%,transparent),
+  /* 뒤쪽 공에서도 파스텔 테두리와 어두운 사진을 또렷하게 보인다. */
+  filter:none;
+  box-shadow:inset -4px -6px 9px color-mix(in srgb,var(--lt-stage) 25%,transparent),
     0 2px 7px color-mix(in srgb,var(--lt-stage) 48%,transparent);
 }
 html[data-lt-tree-shape="xmas"] .lt-xmas-moment[data-depth="front"] .lt-xmas-ball-shell{
@@ -271,12 +281,23 @@ html[data-lt-tree-shape="xmas"] .lt-xmas-note-icon{
   overflow:visible;filter:drop-shadow(0 1px 2px color-mix(in srgb,var(--lt-stage) 60%,transparent));
 }
 html[data-lt-tree-shape="xmas"] .lt-xmas-moment .lt-xmas-ball-shell{
-  border-width:2.35px;
-  border-color:color-mix(in srgb,var(--lt-xmas-ball-color,#eabdb6) 72%,var(--lt-view-tree-xmas-gold));
+  border-width:3.25px;
+  border-color:color-mix(in srgb,var(--lt-xmas-ball-color,#eabdb6) 55%,#fff8e9);
+  outline:1px solid color-mix(in srgb,var(--lt-view-tree-xmas-gold) 65%,#fff);
+  outline-offset:0;
 }
 html[data-lt-tree-shape="xmas"] .lt-xmas-v3-sprig{
   fill:none;stroke:var(--lt-view-tree-xmas-needle);
   stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.62;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v4-leaf-etch{
+  fill:none;stroke:color-mix(in srgb,var(--lt-view-tree-xmas-needle) 78%,var(--lt-view-tree-xmas-light));
+  stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;opacity:.62;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v4-edge-needles{
+  fill:color-mix(in srgb,var(--lt-view-tree-xmas-needle) 34%,var(--lt-view-tree-xmas-mid));
+  stroke:var(--lt-view-tree-xmas-needle);stroke-width:1.4;
+  stroke-linejoin:round;opacity:.84;
 }
 html[data-lt-tree-shape="xmas"] .lt-xmas-v3-frost{
   fill:none;stroke:color-mix(in srgb,var(--lt-paper) 74%,#d5edf2);
@@ -317,28 +338,46 @@ html[data-lt-tree-shape="xmas"] .lt-xmas-v3-wire-glow{
 html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bulb{
   filter:drop-shadow(0 0 5px var(--lt-view-tree-xmas-bulb));
 }
-/* The mobile toolbar remains two rows; controls are at least 44px and never spill out. */
+/* 360·390픽셀 미리보기 도구 줄은 두 줄로 나누고 잘림과 겹침을 막는다. */
 @media(max-width:699px){
+  html[data-v41-screen="tree"] .lt-screen-toolbar:has(.lt-tree-xmas-choices){
+    display:grid;grid-template-columns:minmax(0,1fr);
+    grid-template-rows:44px 44px;align-content:space-between;
+    height:108px;padding:4px 8px;column-gap:0;row-gap:0;
+  }
   html[data-v41-screen="tree"] .lt-screen-toolbar:has(.lt-tree-xmas-choices) .lt-toolbar-left{
-    max-width:calc(100% - 116px);
+    grid-column:1;grid-row:1;max-width:calc(100% - 150px);
+    min-width:0;min-height:44px;overflow:hidden;
   }
   html[data-v41-screen="tree"] .lt-screen-toolbar:has(.lt-tree-xmas-choices) .lt-toolbar-tools{
-    justify-content:flex-end;gap:6px;padding-left:112px;
+    grid-column:1;grid-row:2;box-sizing:border-box;
+    width:100%;min-width:0;min-height:44px;
+    margin:0;padding:0;display:flex;align-items:center;
+    justify-content:flex-end;gap:6px;overflow:visible;
+  }
+  html[data-v41-screen="tree"] .lt-screen-toolbar:has(.lt-tree-xmas-choices) .lt-toolbar-tools>button{
+    box-sizing:border-box;flex:0 0 44px;width:44px;min-width:44px;
+    height:44px;min-height:44px;padding:0;font-size:12px;
   }
   html[data-v41-screen="tree"] .lt-tree-xmas-choices{
     position:absolute;inset:0;display:block;
-    pointer-events:none;min-height:0;
+    width:100%;height:100%;pointer-events:none;min-height:0;
   }
   html[data-v41-screen="tree"] .lt-tree-xmas-choices select{
     position:absolute;box-sizing:border-box;pointer-events:auto;
-    width:99px;max-width:99px;min-width:44px;height:44px;min-height:44px;
-    padding:0 4px;font-size:12px;
+    min-width:44px;height:44px;min-height:44px;
+    padding:0 8px;font-size:12px;
   }
   html[data-v41-screen="tree"] .lt-tree-xmas-choices #ltTreeShape{
-    top:4px;right:10px;
+    top:4px;right:8px;left:auto;width:138px;max-width:138px;
+    height:44px;min-height:44px;line-height:42px;
   }
   html[data-v41-screen="tree"] .lt-tree-xmas-choices #ltTreeStar{
-    top:60px;left:10px;right:auto;
+    top:60px;left:8px;right:auto;width:136px;max-width:136px;
+    height:44px;min-height:44px;line-height:42px;
+  }
+  html[data-v41-screen="tree"] .lt-screen-toolbar:has(.lt-tree-xmas-choices) .lt-toolbar-tools>button:is(#goRoot,#goFit,#zoomOut,#zoomIn){
+    height:44px;min-height:44px;line-height:42px;
   }
   html[data-v41-screen="tree"] .lt-tree-xmas-choices :is(select,label)[hidden]{display:none}
 }

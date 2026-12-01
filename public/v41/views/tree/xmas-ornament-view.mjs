@@ -1,5 +1,6 @@
 // #1423 second preview. The native tree owns moment open, playback and navigation.
 import { ornamentOverlaps, arrangeHangingOrnaments } from './xmas-ornament-layout.mjs';
+import { xmasTreeOutline, xmasOutlineHalfAt, xmasOutlinePath, xmasLightString } from './xmas-outline.mjs';
 import { XMAS_ORNAMENTS } from './xmas-ornaments.mjs';
 import { thumbnailCandidates, setThumbnailCandidates, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
 import { displayMoment } from '/v41/moment-display.mjs';
@@ -27,19 +28,21 @@ const imageSymbol = (container,item,cx,y,size) => {
     href:item.graphic,x:cx-w/2,y,width:w,height:h
   }));
 };
-function boughShape(i,tiers,tip,bottom,half) {
+function boughShape(i,tiers,tip,bottom,outline) {
   const y0 = tip + (bottom-tip)*i/tiers-17;
   const y1 = tip + (bottom-tip)*(i+1)/tiers+12;
-  const w = half*(.23+.76*(i+1)/tiers);
+  const w = xmasOutlineHalfAt(outline, Math.min(y1, bottom)) * .81;
   return [
     'M0',y0,
-    'C',-w*.28,y0+16,-w*.62,y0+48,-w,y1-12,
-    'Q',-w*1.07,y1-2,-w*.79,y1-5,
-    'Q',-w*.60,y1+10,-w*.47,y1-3,
-    'Q',-w*.23,y1+12,0,y1-3,
-    'Q',w*.23,y1+12,w*.47,y1-3,
-    'Q',w*.60,y1+10,w*.79,y1-5,
-    'Q',w*1.07,y1-2,w,y1-12,
+    'C',-w*.28,y0+16,-w*.62,y0+48,-w,y1-13,
+    'L',-w-7,y1-5,'L',-w*.87,y1-8,
+    'L',-w*.80,y1+2,'L',-w*.70,y1-5,
+    'Q',-w*.56,y1+11,-w*.45,y1-3,
+    'Q',-w*.22,y1+13,0,y1-2,
+    'Q',w*.22,y1+13,w*.45,y1-3,
+    'Q',w*.56,y1+11,w*.70,y1-5,
+    'L',w*.80,y1+2,'L',w*.87,y1-8,
+    'L',w+7,y1-5,'L',w,y1-13,
     'C',w*.62,y0+48,w*.28,y0+16,0,y0,'Z'
   ].join(' ');
 }
@@ -47,24 +50,44 @@ function treeArt(layout) {
   const art = draw('svg','lt-tree-xmas-art lt-xmas-v2-art',{
     'aria-hidden':'true',focusable:'false'
   });
-  const {halfWidth:half,bottomY,rows}=layout;
+  const {bottomY,rows}=layout;
   const packed=layout.total>=100;
-  const tip=-5;
-  // The trunk extends below five overlapping, scalloped boughs.
+  const outline=xmasTreeOutline(layout);
+  const tip=outline.tip;
+  // 화면 나무와 공 배치 시험은 같은 윤곽 계산을 사용한다.
+  const defs=draw('defs','');
+  const canopyLight=draw('linearGradient','',{id:'lt-xmas-canopy-a',x1:'0%',y1:'0%',x2:'92%',y2:'84%'});
+  canopyLight.append(
+    draw('stop','lt-xmas-canopy-stop-dark',{offset:'0%'}),
+    draw('stop','lt-xmas-canopy-stop-mid',{offset:'53%'}),
+    draw('stop','lt-xmas-canopy-stop-light',{offset:'100%'})
+  );
+  defs.append(canopyLight);
+  art.append(defs);
+  // 나뭇줄기는 겹친 가지 층 아래로 내려오게 한다.
   art.append(draw('path','lt-xmas-v2-trunk',{
     d:'M-30 '+(bottomY-63)+'H30V'+(bottomY+51)+'Q0 '+(bottomY+62)+' -30 '+(bottomY+51)+'Z'
   }));
+  art.append(draw('path','lt-xmas-v2-canopy',{d:xmasOutlinePath(outline)}));
   const tiers=rows<5?3:rows<11?4:5;
   for(let i=0;i<tiers;i++) {
     art.append(draw('path','lt-xmas-v2-bough tier-'+i,{
-      d:boughShape(i,tiers,tip,bottomY,half)
+      d:boughShape(i,tiers,tip,bottomY,outline)
     }));
     const y=tip+(bottomY-tip)*(i+1)/tiers-15;
-    const w=half*(.23+.76*(i+1)/tiers);
+    const w=xmasOutlineHalfAt(outline,y)*.78;
     art.append(draw('path','lt-xmas-v2-needle',{
       d:'M'+(-w*.78)+' '+(y-3)+' Q'+(-w*.25)+' '+(y+13)+' 0 '+(y+2)+
         ' Q'+(w*.25)+' '+(y+13)+' '+(w*.78)+' '+(y-3)
     }));
+    // 옅은 잎 결은 공 뒤쪽, 가지 안쪽에만 놓는다.
+    for(let etch=-3;etch<=3;etch++) {
+      const x=w*etch*.19;
+      const yy=y-11-(Math.abs(etch+i)%3)*5;
+      art.append(draw('path','lt-xmas-v4-leaf-etch',{
+        d:'M'+x+' '+yy+'l-6 -5 m6 5l7 -6'
+      }));
+    }
     // Small distinct leaf strokes add fir texture in the gaps between the hanging balls.
     for(const side of [-1,1])for(let twig=0;twig<(packed?1:4);twig++) {
       const x=side*w*(.24+.17*twig);
@@ -79,11 +102,19 @@ function treeArt(layout) {
   // Snow on branch tips and berries/cones are behind, never over a moment hit target.
   for(let tier=0;tier<tiers;tier++) {
     const y=tip+(bottomY-tip)*(tier+1)/tiers-25;
-    const w=half*(.23+.76*(tier+1)/tiers);
+    const w=xmasOutlineHalfAt(outline,y)*.80;
     for(const side of [-1,1]) {
       const edge=side*w*.91;
       art.append(draw('path','lt-xmas-v3-frost',{
         d:'M'+(edge-side*17)+' '+(y-1)+'Q'+(edge-side*6)+' '+(y-7)+' '+(edge+side*5)+' '+(y-1)
+      }));
+      // 작은 가지 끝으로 평평한 윤곽에 결을 주되 나무 밖으로 넘기지 않는다.
+      const edgeRadius=xmasOutlineHalfAt(outline,y)-10;
+      const x=side*edgeRadius;
+      art.append(draw('path','lt-xmas-v4-edge-needles',{
+        d:'M'+(x-side*20)+' '+(y+5)+'L'+(x+side*3)+' '+(y-12)+
+          'L'+(x-side*2)+' '+(y+3)+'L'+(x+side*6)+' '+(y-1)+
+          'L'+(x-side*5)+' '+(y+12)+'Z'
       }));
       if(!packed && tier===tiers-2) {
         art.append(draw('path','lt-xmas-v3-cone',{
@@ -104,55 +135,27 @@ function treeArt(layout) {
       d:'M'+card.cx+' '+(card.y-21)+'Q'+(card.cx+3)+' '+(card.y-10)+' '+card.cx+' '+(card.y+7)
     }));
   }
-  const firstY=layout.starSize+30;
-  const usable=Math.max(130,bottomY-firstY);
-  // One uninterrupted warm string winds left and right around the tree.
-  // Both the wire and its bulbs stay behind the interactive moment layer.
-  const turns=packed?3:5;
-  const wire=[];
-  const bulbs=[];
-  let lastEnd=null;
-  for(let tier=0;tier<turns;tier++) {
-    const y=firstY+(tier+.33)*usable/turns;
-    const radius=half*(.29+.67*(tier+1)/turns);
-    const start=-radius*.94,end=radius*.94;
-    const x1=-radius*.48,x2=radius*.42;
-    const y0=y-17,y1=y+26,y2=y-21,y3=y+12;
-    const reverse=tier%2===1;
-    const from=reverse?[end,y3]:[start,y0];
-    const to=reverse?[start,y0]:[end,y3];
-    const control1=reverse?[x2,y2]:[x1,y1];
-    const control2=reverse?[x1,y1]:[x2,y2];
-    if(lastEnd) {
-      wire.push('Q',lastEnd[0],(lastEnd[1]+from[1])/2,
-        from[0],from[1]);
-    } else wire.push('M',from[0],from[1]);
-    wire.push('C',control1[0],control1[1],control2[0],control2[1],to[0],to[1]);
-    lastEnd=to;
-    const bulbCount=packed?6:10;
-    for(let j=0;j<bulbCount;j++) {
-      const t=j/(bulbCount-1),u=1-t;
-      const x=u*u*u*start+3*u*u*t*x1+3*u*t*t*x2+t*t*t*end;
-      const by=u*u*u*y0+3*u*u*t*y1+3*u*t*t*y2+t*t*t*y3;
-      const bulb=draw('circle','lt-xmas-v2-bulb',{
-        cx:x.toFixed(2),cy:by.toFixed(2),r:j%3===0?4.1:3.3
-      });
-      bulb.style.setProperty('--lt-xmas-delay',(-j*.32-tier*.44)+'s');
-      bulbs.push(bulb);
-    }
+  // 꺾이는 모서리 없이 매끄럽게 이어지는 전구 줄 한 개를 만든다.
+  // 전구는 공과 동일한 나무 윤곽 안에 둔다.
+  const lights=xmasLightString(outline,packed);
+  if(!packed)art.append(draw('path','lt-xmas-v3-wire-glow',{d:lights.d}));
+  art.append(draw('path','lt-xmas-v2-wire',{d:lights.d}));
+  for(const lamp of lights.lamps) {
+    const bulb=draw('circle','lt-xmas-v2-bulb',{
+      cx:lamp.x.toFixed(2),cy:lamp.y.toFixed(2),r:lamp.r
+    });
+    bulb.style.setProperty('--lt-xmas-delay',(-lamp.index*.19)+'s');
+    art.append(bulb);
   }
-  const wirePath=wire.join(' ');
-  if(!packed)art.append(draw('path','lt-xmas-v3-wire-glow',{d:wirePath}));
-  art.append(draw('path','lt-xmas-v2-wire',{d:wirePath}));
-  art.append(...bulbs);
-  // When there is a hidden-moment bundle, it is the only present below the tree:
-  // the other decorative presents would suggest extra, non-working buttons.
-  if(!layout.gift) {
-    const gifts=ornamentOf('small-gift');
-    for(const [x,k] of [[-132,.9],[-81,1.12],[86,1.1],[137,.84]]) {
-      imageSymbol(art,gifts,x,bottomY+10,(gifts?.size.width||48)*k);
-    }
-  }
+  // 밑동 양옆 선물은 장식이며 가운데 숫자가 붙은 선물 묶음만
+  // 넘친 순간을 펼치고 접는 단추로 사용한다.
+  const gift=ornamentOf('small-gift');
+  const narrow=layout.diameter<=50;
+  const giftSize=narrow?65:Math.min(138,layout.diameter+62);
+  const side=Math.min(outline.maxHalf*.52,outline.maxHalf-giftSize*.50);
+  const giftY=bottomY-(narrow?14:77);
+  for(const direction of [-1,1])
+    imageSymbol(art,gift,direction*side,giftY,giftSize);
   return art;
 }
 function snowLayer() {
