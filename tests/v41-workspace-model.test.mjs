@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveObjectURL } from 'node:buffer';
 import { workspaceModel } from '../public/v41/workspace-model.mjs';
-import { withImportSource } from '../public/v41/domain.mjs';
+import { withImportSource, validateState } from '../public/v41/domain.mjs';
 import { createBootRuntime } from '../public/v41/shell/boot-runtime.mjs';
 import vm from 'node:vm';
 import { MSG } from '../public/v41/frame-messages.mjs';
@@ -103,4 +103,27 @@ test('#1759 백업 가져오기 출처는 새 순간에만 붙고 이미 있는 
  assert.equal(tagged.trees[0].moments[1].importedFrom,'backup');
  assert.equal(state.trees[0].moments[1].importedFrom,undefined,'원본은 바뀌지 않는다');
  assert.equal(withImportSource(state,'other'),state,'허용 밖 출처는 무시한다');
+});
+
+// #1871: 세션이 이미 검증한 기록은 다시 검증하지 않고, 관련 간선은 방향과 상관없이 한 쌍만 남는다.
+test('#1871 모델: validated 표시가 있으면 다시 검증하지 않고 같은 모양으로 투영한다', () => {
+  const input = document();
+  input.state = validateState(input.state);
+  const checked = workspaceModel(input, {treeId:'tree1'});
+  const trusted = workspaceModel(input, {treeId:'tree1'}, {validated:true});
+  assert.deepEqual(trusted, checked);
+  // 밖에서 온 기록은 기본값대로 검증한다 — 어긋난 기록은 거절된다.
+  const broken = document();
+  broken.state.trees[0].moments[1].parentId = 'nowhere';
+  assert.throws(() => workspaceModel(broken), /연결된 순간|시작 순간/);
+  assert.doesNotThrow(() => workspaceModel(broken, {}, {validated:true}), '검증은 부른 쪽 몫이라는 표시를 믿는다');
+});
+
+test('#1871 모델: 서로를 가리키는 관련 연결은 한 쌍으로, 순서는 처음 나온 대로 남는다', () => {
+  const result = workspaceModel(document());
+  assert.deepEqual(result.trees[0].edges.filter(e => e.kind === 'related'), [{kind:'related', from:'a', to:'b'}]);
+  const many = document();
+  many.state.trees[0].moments = [moment('root', null, ['a', 'b']), moment('a', 'root', ['root', 'b']), moment('b', 'root', ['a'])];
+  const related = workspaceModel(many).trees[0].edges.filter(e => e.kind === 'related').map(e => `${e.from}>${e.to}`);
+  assert.deepEqual(related, ['root>a', 'root>b', 'a>b']);
 });

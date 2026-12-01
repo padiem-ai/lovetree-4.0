@@ -1,3 +1,4 @@
+import { openHeaderSettings } from './shell-states.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createTree, addMoment } from '../../public/v41/domain.mjs';
@@ -148,8 +149,7 @@ async function openMemberScreen(page, screen) {
       await page.goBack();
       await settleObservation(page, () => !document.getElementById('community-panel')?.open && !document.body.classList.contains('community-screen'));
     }
-    await page.locator('#account-avatar').click();
-    await page.locator('#account-open-settings').click();
+    await openHeaderSettings(page);
     await settleObservation(page, () => document.getElementById('account-settings')?.open);
     await page.locator('#settings-tab-records').click();
     await settleObservation(page, () => !document.getElementById('account-settings-records')?.hidden && document.querySelector('#settings-tree-visibility-list .settings-row'));

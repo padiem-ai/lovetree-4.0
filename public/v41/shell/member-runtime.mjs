@@ -137,14 +137,14 @@ export function createMemberRuntime(ctx){
    ctx.previousDirty=status.dirty;(0,ctx.renderAccount)();(0,ctx.flowNavigation)();document.body.dataset.member=ctx.member?.snapshot().owned?'in':'out';document.body.dataset.treeCount=String(ctx.model?.trees?.length||0);(0,ctx.applyAdvanced)();
   }
 
-  async function startMember(){setMemberRefreshStarted(true);if(!(await (0,ctx.leaveMember)()))return;setVisitMode(false);ctx.backfillStarted=false;ctx.backfillAttempted.clear();const startup=parseSelectionRoute(location.hash);if(startup.scope==='owner')stashPendingOwnerRoute(sessionStorage,location.hash);++ctx.loadGeneration;const generation=ctx.loadGeneration;(0,ctx.clear)(true);
+  async function startMember(){setMemberRefreshStarted(true);if(!(await (0,ctx.leaveMember)()))return;setVisitMode(false);ctx.backfillStarted=false;ctx.backfillAttempted.clear();const startup=parseSelectionRoute(location.hash);if(startup.scope==='owner')stashPendingOwnerRoute(sessionStorage,location.hash);++ctx.loadGeneration;const generation=ctx.loadGeneration;(0,ctx.clear)(true);ctx.setQuarantinedTreeCount(0);
    const api=createWorkspaceApi({fetchImpl:(url,init)=>fetch(init?.method==='GET'&&url==='/api/workspace'?'/api/workspace?features=bound-writes,delta-writes':url,init)});
    let initialized=false,startupNotice='',session;
-   session=createMemberSession({api,onGuard:read=>(0,ctx.workspaceGuardNotice)(read),onState:(state,selection,meta)=>{if(generation!==ctx.loadGeneration)return;try{
+   session=createMemberSession({api,onGuard:read=>(0,ctx.workspaceGuardNotice)(read),onQuarantinedCount:count=>{if(generation===ctx.loadGeneration)ctx.setQuarantinedTreeCount(count);},onState:(state,selection,meta)=>{if(generation!==ctx.loadGeneration)return;try{
     // 계정 응답이 도착하면 프레임을 다시 띄우기 전에 기기 첫 그림 캐시부터 맞춘다.
     mirrorAccountViewPreferences(localStorage,state.prefs);
     // 4.1 기억 보드 저장·트리 편집(#984)·한마디 저장/자동 제목 보정(#1001): 화면이 이미 자기 상태를 들고 있으므로 셸은 모델만 갱신하고 iframe을 다시 그리지 않는다.
-    if(meta?.board||meta?.tree||meta?.moment){const projected=workspaceModel({revision:0,state});ctx.model=projected;if(window.LT41){const tree=projected.trees.find(t=>t.id===window.LT41.tree.id);if(tree){window.LT41.tree=tree;window.LT41.trees=projected.trees;window.LT41.writable=meta.board?true:(ctx.source==='server'&&!!ctx.member?.snapshot().writable);if(meta.moment&&!meta.story){if(selection?.momentId&&tree.moments.some(m=>m.id===selection.momentId))window.LT41.momentId=selection.momentId;try{for(const f of (0,ctx.frames)())f.contentWindow?.postMessage({type:MSG.momentsSaved,treeId:tree.id,momentId:window.LT41.momentId},location.origin);}catch{}}}}return;}const snapshot=session.snapshot(),saved=accountPosition(localStorage,snapshot.subject)||{},active=parseSelectionRoute(location.hash),pending=!initialized&&active.scope!=='owner'?pendingOwnerRoute(sessionStorage):null,route=active.scope==='owner'?active:pending;let requested=selection||(0,ctx.stateSelection)();
+    if(meta?.board||meta?.tree||meta?.moment){const projected=workspaceModel({revision:0,state},undefined,{validated:true});ctx.model=projected;if(window.LT41){const tree=projected.trees.find(t=>t.id===window.LT41.tree.id);if(tree){window.LT41.tree=tree;window.LT41.trees=projected.trees;window.LT41.writable=meta.board?true:(ctx.source==='server'&&!!ctx.member?.snapshot().writable);if(meta.moment&&!meta.story){if(selection?.momentId&&tree.moments.some(m=>m.id===selection.momentId))window.LT41.momentId=selection.momentId;try{for(const f of (0,ctx.frames)())f.contentWindow?.postMessage({type:MSG.momentsSaved,treeId:tree.id,momentId:window.LT41.momentId},location.origin);}catch{}}}}return;}const snapshot=session.snapshot(),saved=accountPosition(localStorage,snapshot.subject)||{},active=parseSelectionRoute(location.hash),pending=!initialized&&active.scope!=='owner'?pendingOwnerRoute(sessionStorage):null,route=active.scope==='owner'?active:pending;let requested=selection||(0,ctx.stateSelection)();
      if(snapshot.owned)(0,ctx.reflectTheme)(state.prefs?.theme);
      if(!initialized){if(route)requested=route;else if(!selection)requested=saved;
       // #583 '이 순간 열기': 맨 처음 주소(#my/network?tree=…&moment=…)로 열 때도 지도가 그 순간을 가운데 두게 한다 —
@@ -161,7 +161,7 @@ export function createMemberRuntime(ctx){
      // #1109: 같은 화면·같은 트리의 배경 상태 반영은 프레임을 갈지 않는다.
      // 화면이 이미 자기 상태를 들고 있으므로 모델과 창 안 값만 고치고, 기존 '트리 저장' 메시지로 다시 그리게 한다.
      let resolved;
-     const projected=workspaceModel({revision:0,state});
+     const projected=workspaceModel({revision:0,state},undefined,{validated:true});
      const position=resolveAccountPosition(projected.trees,requested,saved);
      const context=window.LT41;
      const sameTree=context?.tree?.id&&context.tree.id===position.position.treeId;
@@ -175,7 +175,7 @@ export function createMemberRuntime(ctx){
       for(const f of (0,ctx.frames)()){try{f.contentWindow?.postMessage({type:MSG.treesSaved,background:true,treeId:tree.id,momentId:context.momentId},location.origin)}catch(error){report(error,'기록 갱신 알림');}}
       resolved=position;
      }else{
-      resolved=(0,ctx.load)({revision:0,state},'server',requested,saved);initialized=true;
+      resolved=(0,ctx.load)({revision:0,state,validated:true},'server',requested,saved);initialized=true;
      }
      if(window.LT41)window.LT41.prefs=state.prefs;
      // #481: 제목 보기도 같은 이유로 기기 미러를 계정값으로 채운다.

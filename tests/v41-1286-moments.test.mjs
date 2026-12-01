@@ -6,6 +6,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve, auditPage, failuresOf } from './helpers/screen-audit.mjs';
+import { openHeaderSettings } from './helpers/shell-states.mjs';
 import { waitForShownScreen } from './helpers/visible-frame.mjs';
 import { inspectYoutubeIframe, countYoutubeAutoplay } from './helpers/youtube-embed-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
@@ -40,11 +41,12 @@ async function step(page, panel, width, delta) {
   }
 }
 
-async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, init = null, fake = false, list = null, paged = false, tree = null }) {
+async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, init = null, fake = false, list = null, paged = false, tree = null, member = false }) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
   await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+  await ctx.addInitScript(()=>localStorage.setItem('lt41.myArtists',JSON.stringify(['아이유','다른가수'])));
   if (init) await ctx.addInitScript(init);
   // #1098 2단계: 그 순간의 ♡·댓글 모의 응답 — moment 값을 넣지 않으면 숫자 0·안 눌림(기존 시험과 같은 기본).
   const momentState = moment || { hearts: 0, aiHearts: 0, comments: 0, hearted: false, reactionCalls: 0, commentCalls: 0, commentList: [], failReaction: false };
@@ -55,6 +57,7 @@ async function boot(browser, { width, height, theme, thumb = THUMB, moment = nul
       if (fake && /(^|\.)youtube-nocookie\.com$/.test(u.hostname)) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: FAKE_PLAYER });
       return u.hostname === 'i.ytimg.com' ? thumb(route) : route.abort();
     }
+    if (member && u.pathname === '/api/workspace') return route.fulfill({json:{revision:1,state:{version:1,trees:[createTree({subject:'시험 기록',title:'내 트리',date:'2026-11-20'})]},subject:'test-1864',writeSubjectBound:true}});
     if (u.pathname === '/api/public/moments') {
       const exclude = new Set(String(u.searchParams.get('exclude') || '').split(',').filter(Boolean));
       const tag = u.searchParams.get('tag') || '';
@@ -93,7 +96,8 @@ async function boot(browser, { width, height, theme, thumb = THUMB, moment = nul
   });
   const page = await ctx.newPage();
   try {
-    await page.goto(`${base}/v41/#explore/moments`, { waitUntil: 'load' });
+    await page.goto(base+'/v41/'+(member?'?account=1':'')+'#explore/moments', { waitUntil: 'load' });
+    if(member)await page.waitForFunction(()=>window.LT41?.source==='server',null,{timeout:20000});
     await page.locator('#community-panel[open] #community-moments-panel:not([hidden])').waitFor({ state: 'visible', timeout: 20000 });
     await page.waitForFunction(() => !!document.querySelector('#community-moments-panel .moments-stage')?.dataset.ltMomentsId, null, { timeout: 15000 });
     return { server, ctx, page, base };
@@ -150,7 +154,7 @@ test('#1305 가수 단추·위 도구 영역은 영상 밖에 둔다',{skip:REQU
    // #1845 2번(기대값 변경): 가수 칩 줄은 보는 범위 메뉴로 합쳤다. 가수는 메뉴 안에서만 고르고, 정보 판을 열 필요는 없다.
    assert.equal(await h.page.locator('.moments-chips').count(),0,'가수 칩 줄 없음(메뉴로 합침)');
    await h.page.locator('.moments-scope-trigger').evaluate(el=>el.click());
-   const names=await h.page.locator('.moments-artist-chip').allTextContents();
+   const names=await h.page.locator('.moments-artist-chip[data-artist]').allTextContents();
    const info=await h.page.evaluate(()=>{
     const bar=document.querySelector('.community-top-row'),video=document.querySelector('.moments-frame:not(.moments-next)').getBoundingClientRect(),trigger=document.querySelector('.moments-scope-trigger').getBoundingClientRect();
     return{barHeight:bar.getBoundingClientRect().height,barBottom:bar.getBoundingClientRect().bottom,playerTop:video.top,triggerBottom:trigger.bottom};
@@ -989,7 +993,7 @@ test('#1845 2번 휴대폰 정보 판이 열린 채 범위 메뉴를 열면 레�
           return {
             menuOpen: shown(menu),
             inside: m.left >= 0 && m.right <= innerWidth && m.top >= 0 && m.bottom <= innerHeight,
-            artists: [...menu.querySelectorAll('.moments-artist-chip')].filter(shown).length,
+            artists: [...menu.querySelectorAll('.moments-artist-chip[data-artist]')].filter(shown).length,
             railCount: rail.length,
             treeCount: trees.length,
             railHits: rail.filter(b => crosses(m, b)).map(b => b.label),
@@ -1121,7 +1125,7 @@ test('#1864 기록자 안 보기: 쇼츠에서 그 기록자가 빠지고 카드
     const list = items.map((item, i) => ({ ...item, owner: { handle: i < 2 ? 'wind_garden' : 'other_garden' } }));
     for (const [width, height] of [[390, 844], [1440, 900]]) {
       const h = await boot(browser, {
-        width, height, theme: 'night', list,
+        width, height, theme: 'night', list, member: true,
         init: () => localStorage.setItem('lt41.viewerHide', JSON.stringify({ trees: [], moments: [], owners: [{ id: 'other_garden', at: 1 }] }))
       });
       try {
@@ -1146,44 +1150,182 @@ test('#1864 기록자 안 보기: 쇼츠에서 그 기록자가 빠지고 카드
   } finally { await browser.close(); }
 });
 
-// #1864: 둘러보기 목록에서도 그 기록자의 트리가 빠지고, 검색으로는 그대로 보인다.
-test('#1864 둘러보기 목록: 숨긴 기록자의 트리는 빠지고 검색하면 보인다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+// #1864: 둘러보기, 쇼츠, 설정은 같은 기기 목록을 함께 쓴다.
+test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 설정에서 다시 보기', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(skip);
-  const browser = await chromium.launch({ headless: true });
-  const shares = [
-    { shareId: 'shareA0000000000000000001', title: '바람의 트리', momentCount: 2, owner: { handle: 'wind_garden' }, ownerName: '바람' },
-    { shareId: 'shareB0000000000000000002', title: '다른 트리', momentCount: 1, owner: { handle: 'other_garden' }, ownerName: '다른' },
-    { shareId: 'shareC0000000000000000003', title: '세 번째 트리', momentCount: 1, owner: { handle: 'third_garden' }, ownerName: '셋' }
-  ];
   const server = await serve();
-  const base = `http://127.0.0.1:${server.address().port}`;
-  try {
-    for (const [width, height] of [[390, 844], [1440, 900]]) {
-      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
-      await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
-      await ctx.route('**/*', (route) => {
-        const u = new URL(route.request().url());
-        if (u.origin !== base) return route.abort();
-        if (u.pathname === '/api/community/shares') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: shares, totalVisible: shares.length, groups: [], groupsAll: [] }) });
-        if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
+  let browser;
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const capture = process.env.LT_1864_CAPTURE;
+  if (capture) mkdirSync(capture, { recursive: true });
+  const owners = ['wind_garden', 'next_garden', 'other_garden'];
+  const shareTitles = ['바람의 트리', '정원의 트리', '다른 트리'];
+  const shares = owners.map((handle, index) => ({
+    shareId: items[index].shareId, title: shareTitles[index], owner: { handle },
+    cover: { type: 'memo', title: '공개 순간' }, stats: {}, momentCount: index === 0 ? 2 : 1
+  }));
+  const rows = [0, 0, 1, 2].map((index, moment) => ({
+    ...items[moment], shareId: shares[index].shareId, treeTitle: shareTitles[index],
+    owner: shares[index].owner, startSeconds: null, endSeconds: null
+  }));
+  const followed = owners.slice(0, 2);
+  const memberTree = createTree({ subject: '내 기록', title: '시험 트리', date: '2026-11-20' });
+
+  async function open(width, height, theme, member, run) {
+    const ctx = await browser.newContext({viewport:{width,height},reducedMotion:'reduce',hasTouch:width===390,isMobile:width===390});
+    try {
+      await ctx.addInitScript(value => {localStorage.setItem('lt41.theme',value);localStorage.setItem('lt41.tips.firstTree','1');},theme);
+      await ctx.route('**/*', route => {
+        const url = new URL(route.request().url());
+        const path = url.pathname;
+        const json = (value, status = 200) => route.fulfill({status, json:value});
+        if (url.origin !== base) return url.hostname === 'i.ytimg.com' ? THUMB(route) : route.abort();
+        if (path === '/api/workspace') return member
+          ? json({revision:1,state:{version:1,trees:[memberTree],prefs:{theme}},subject:'test-hide-member',writeSubjectBound:true})
+          : json({},401);
+        if (path === '/api/account') return member ? json({subject:'test-hide-member'}) : json({},401);
+        if (path === '/api/account/handle') return member ? json({handle:'local_viewer'}) : json({},401);
+        if (path === '/api/community/me/follows') return json({items:followed.map(handle => ({handle}))});
+        if (path.startsWith('/api/community/follows/')) return json({following:followed.includes(path.split('/').at(-1))});
+        const scope = url.searchParams.get('scope');
+        const owner = url.searchParams.get('owner');
+        const allowed = item => (!owner || item.owner.handle === owner) && (scope !== 'follow' || followed.includes(item.owner.handle));
+        if (path === '/api/public/moments') {
+          const exclude = (url.searchParams.get('exclude') || '').split(',');
+          const matching = rows.filter(item => allowed(item) && !exclude.includes(item.videoId));
+          return json({items:matching,total:matching.length,groups:[]});
+        }
+        if (path === '/api/community/shares') {
+          const matching = shares.filter(allowed);
+          return json({items:matching,totalVisible:matching.length,groups:[],groupsAll:[],...(owner ? {owner:{handle:owner,treeCount:matching.length}} : {})});
+        }
+        if (path.startsWith('/api/')) return json({items:[],comments:[]});
         return route.continue();
       });
       const page = await ctx.newPage();
-      try {
-        await page.goto(`${base}/v41/#explore`, { waitUntil: 'load' });
-        await page.locator('#community-panel[open]').waitFor({ state: 'visible', timeout: 20000 });
-        await page.waitForFunction(() => document.querySelectorAll('.community-card').length === 3, null, { timeout: 15000 });
-        await page.evaluate(() => {
-          localStorage.setItem('lt41.viewerHide', JSON.stringify({ trees: [], moments: [], owners: [{ id: 'wind_garden', at: 1 }] }));
-          window.dispatchEvent(new Event('lt41:viewer-hide'));
-        });
-        await page.waitForFunction(() => document.querySelectorAll('.community-card').length === 2, null, { timeout: 10000 });
-        const left = await page.evaluate(() => [...document.querySelectorAll('.community-card')].map((card) => card.getAttribute('aria-label') || ''));
-        assert.equal(left.some((text) => text.includes('바람의 트리')), false, '숨긴 기록자의 트리는 빠진다');
-        await page.fill('#community-query', '바람');
-        await page.waitForFunction(() => document.querySelectorAll('.community-card').length === 3, null, { timeout: 15000 });
-        assert.equal(await page.evaluate(() => document.querySelectorAll('.community-card').length), 3, '검색으로는 그대로 보인다');
-      } finally { await ctx.close(); }
+      await page.goto(base+'/v41/'+(member?'?account=1':'')+'#explore/moments',{waitUntil:'load'});
+      if(member)await page.waitForFunction(()=>window.LT41?.source==='server',null,{timeout:20000});
+      const stage = page.locator('.moments-stage');
+      const ownerMenu = page.locator('.moments-owner-menu');
+      const openOwner = () => page.locator(width === 390 ? '.moments-card-tree' : '.moments-tree-owner').click();
+      const waitMoment = item => page.waitForFunction(id => {
+        const stage = document.querySelector('.moments-stage');
+        return !stage?.hidden && stage?.dataset.ltMomentsId === id;
+      },item.videoId,{timeout:15000});
+      const treeScope = page.locator('.community-tree-scope');
+      const scopeLabel = page.locator('.moments-scope-trigger');
+      const followMoments = async () => {
+        await scopeLabel.click();
+        await page.locator('.moments-scope-menu [data-scope="follow"]').click();
+      };
+      const followTrees = async () => {
+        await treeScope.locator('summary').click();
+        await treeScope.getByRole('button',{name:'팔로우',exact:true}).click();
+      };
+      const listCount = count => page.waitForFunction(n => document.querySelectorAll('#community-list .community-card').length === n,count,{timeout:15000});
+      const treeCard = index => page.locator('.community-card[data-share-id="'+shares[index].shareId+'"]');
+      const openTreeMenu = async () => {
+        await treeCard(0).click();
+        await page.locator('#community-preview .community-more-button').click();
+      };
+      const shot = label => capture && page.screenshot({path:join(capture,width+'x'+height+'-'+theme+'-'+label+'.png'),animations:'disabled'});
+      await waitMoment(rows[0]);
+      await run({page,stage,ownerMenu,openOwner,waitMoment,scopeLabel,followMoments,followTrees,listCount,treeCard,openTreeMenu,shot});
+    } finally { await ctx.close(); }
+  }
+
+  try {
+    browser = await chromium.launch({headless:true,args:['--lt-viewer-hide-1864-takeover']});
+    for (const [width,height] of [[390,844],[1440,900]]) for (const theme of ['night','garden']) {
+      await open(width,height,theme,true,async({page,stage,ownerMenu,openOwner,waitMoment,scopeLabel,followMoments,followTrees,listCount,treeCard,openTreeMenu,shot}) => {
+        await followMoments();
+        await waitMoment(rows[0]);
+        await openOwner();
+        await ownerMenu.getByRole('button',{name:'이 순간 그만 보기',exact:true}).click();
+        await waitMoment(rows[1]);
+        await openOwner();
+        await ownerMenu.getByRole('button',{name:'팔로우 끊기',exact:true}).waitFor();
+        const entry = ownerMenu.getByRole('button',{name:'이 기록자 안 보기',exact:true});
+        const button = await entry.boundingBox();
+        assert.ok(button && button.width>=44 && button.height>=44, '기록자 안 보기의 누름 영역');
+        await shot('01-owner-menu');
+        await ownerMenu.getByRole('button',{name:'이 사람 순간만 보기',exact:true}).click();
+        await waitMoment(rows[1]);
+        await openOwner();
+        await entry.click();
+        await waitMoment(rows[2]);
+        assert.match(await scopeLabel.textContent(), /팔로우/);
+        assert.equal(await stage.getAttribute('data-lt-moments-id'),rows[2].videoId);
+        await page.locator('#community-tab-trees').click();
+        await listCount(2);
+        assert.equal(await treeCard(0).count(),0,'기록자의 트리가 기본 목록에서도 빠진다');
+        await followTrees();
+        await listCount(1);
+        await treeCard(1).waitFor();
+        assert.equal(await treeCard(0).count(),0,'팔로우 트리 목록에서 안 보기가 이긴다');
+        await shot('02-list-hidden');
+        await page.locator('.community-search-toggle').click();
+        await page.locator('#community-query').fill('바람');
+        await page.locator('#community-query').press('Enter');
+        await listCount(2);
+        await treeCard(0).waitFor();
+        await page.locator('.community-search-close').click();
+        await listCount(1);
+
+        await openHeaderSettings(page,{menuTimeout:5000});
+        await page.locator('#settings-tab-records').click();
+        const settings = page.locator('#settings-viewer-hide-list');
+        const ownerRow = settings.getByRole('group',{name:/기록자 · .*@wind_garden/});
+        const momentRow = settings.getByRole('group',{name:/순간 · 세로 순간 1/});
+        await ownerRow.waitFor({timeout:10000});
+        await momentRow.waitFor({timeout:10000});
+        assert.equal(await settings.getByRole('group').count(),2);
+        await settings.scrollIntoViewIfNeeded();
+        await shot('03-settings');
+        await ownerRow.getByRole('button',{name:/다시 보기$/}).click();
+        assert.equal(await ownerRow.count(),0);
+        assert.equal(await momentRow.count(),1,'기록자만 복원하고 따로 뺀 순간은 유지한다');
+        await page.getByRole('button',{name:'계정 설정 닫기'}).click();
+        await listCount(2);
+        await treeCard(0).waitFor();
+        await shot('04-list-restored');
+        await page.locator('#community-tab-moments').click();
+        await waitMoment(rows[1]);
+        await page.locator('#community-tab-trees').click();
+        await openHeaderSettings(page,{menuTimeout:5000});
+        await page.locator('#settings-tab-records').click();
+        await momentRow.getByRole('button',{name:/다시 보기$/}).click();
+        await page.getByRole('button',{name:'계정 설정 닫기'}).click();
+        await page.locator('#community-tab-moments').click();
+        await waitMoment(rows[0]);
+
+        await page.locator('#community-tab-trees').click();
+        await listCount(2);
+        await openTreeMenu();
+        await page.locator('#community-preview').getByRole('button',{name:'이 기록자 안 보기',exact:true}).click();
+        await listCount(1);
+        assert.equal(await treeCard(0).count(),0,'둘러보기 미리보기에서도 기록자를 뺄 수 있다');
+        await page.locator('#community-tab-moments').click();
+        await waitMoment(rows[2]);
+        console.log('#1864',width,height,theme,'통과');
+      });
     }
-  } finally { await browser.close(); await new Promise((r) => server.close(r)); }
+    for(const [width,height] of [[390,844],[1440,900]]) {
+      await open(width,height,'night',false,async({page,ownerMenu,openOwner,listCount,openTreeMenu})=>{
+        await openOwner();
+        const prompt = ownerMenu.locator('.lt-login-prompt');
+        await prompt.getByRole('link',{name:'로그인',exact:true}).waitFor({timeout:10000});
+        assert.equal(await ownerMenu.locator('.moments-owner-hide:visible').count(),0);
+        await page.locator('#community-tab-trees').click();
+        await listCount(3);
+        await openTreeMenu();
+        const preview = page.locator('#community-preview');
+        await preview.locator('.community-more-panel .lt-login-prompt').getByRole('link',{name:'로그인',exact:true}).waitFor({timeout:10000});
+        assert.equal(await preview.getByRole('button',{name:'이 기록자 안 보기',exact:true}).count(),0);
+        assert.equal(await page.evaluate(()=>localStorage.getItem('lt41.viewerHide')),null);
+      });
+    }
+  } finally {
+    try { await browser?.close(); } finally { await new Promise(resolve => server.close(resolve)); }
+  }
 });

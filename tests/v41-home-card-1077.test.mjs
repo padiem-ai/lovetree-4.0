@@ -54,7 +54,7 @@ const SAMPLE = () => {
   return { cards: all.length, visible: visible.length, opaque: opaque.length, zones: zones.length, pairs, firstCenter: first ? [Math.round((first.l + first.r) / 2), Math.round((first.t + first.b) / 2)] : null };
 };
 
-test('#1077 390 로그아웃 첫 화면의 떠다니는 카드는 바닥 링크를 가리지 않는다', { skip: skip || undefined, timeout: 300000 }, async (t) => {
+test('#1077 390 로그아웃 첫 화면의 떠다니는 카드는 새 소식 알림을 가리지 않는다', { skip: skip || undefined, timeout: 300000 }, async (t) => {
   if (skip) { t.skip(skip); return; }
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -79,12 +79,13 @@ test('#1077 390 로그아웃 첫 화면의 떠다니는 카드는 바닥 링크�
         assert.ok(frame, `${theme}: 첫 화면 프레임을 찾는다`);
         await frame.waitForFunction(() => { const r = document.getElementById('orbit')?.shadowRoot; return r && window.__LT_ORBIT_TEST__?.canvasReady() && [...r.querySelectorAll('button.card')].some((c) => !c.classList.contains('off')); }, null, { timeout: 15000 });
 
+        assert.equal(await page.locator('.home-links').isVisible(),false,theme+' 바닥 링크가 접힌다');
         // 빈손 통과 금지: 카드를 바닥 구역을 가장 많이 지나는 위상에 놓아 경로 자체가 겹치는지 확인한다.
         const crossed = await frame.evaluate(() => {
           const root = document.getElementById('orbit').shadowRoot;
           const all = [...root.querySelectorAll('button.card')];
           const zones = [parent.document.querySelector('.home-links'), parent.document.getElementById('updates-card')].map((el) => {
-            if (!el) return null; const r = el.getBoundingClientRect(); const fr = frameElement.getBoundingClientRect();
+            if (!el?.getClientRects().length) return null; const r = el.getBoundingClientRect(); const fr = frameElement.getBoundingClientRect();
             return { l: r.left - fr.left - 12, t: r.top - fr.top - 12, r: r.right - fr.left + 12, b: r.bottom - fr.top + 12 };
           }).filter(Boolean);
           const hit = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
@@ -118,7 +119,7 @@ test('#1077 390 로그아웃 첫 화면의 떠다니는 카드는 바닥 링크�
         const total = samples.reduce((n, s) => n + s.pairs, 0);
         const moved = samples[0].firstCenter && samples[6].firstCenter && Math.hypot(samples[0].firstCenter[0] - samples[6].firstCenter[0], samples[0].firstCenter[1] - samples[6].firstCenter[1]) > 3;
         console.log('#1077', theme, JSON.stringify({ crossed, total, samples: samples.map((s) => ({ pairs: s.pairs, visible: s.visible, zones: s.zones })), moved }));
-        assert.ok(samples.every((s) => s.zones === 2 && s.visible === 8 && s.opaque > 0), `${theme}: 바닥 링크·새 소식 카드가 보이는 자리에서 리본 8장을 유지하고 잰다: ${JSON.stringify(samples[0])}`);
+        assert.ok(samples.every((s) => s.zones === 1 && s.visible === 8 && s.opaque > 0), `${theme}: 새 소식 카드가 보이는 자리에서 리본 8장을 유지하고 잰다: ${JSON.stringify(samples[0])}`);
         assert.ok(moved, `${theme}: 3초 동안 카드가 움직인다`);
         assert.equal(total, 0, `${theme}: 3초×0.5초 간격 보이는 카드×바닥 자리 교차 ${total}쌍`);
       } finally { await ctx.close(); }

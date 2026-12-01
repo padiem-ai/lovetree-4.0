@@ -20,8 +20,7 @@ export function fixtureTree() {
 }
 
 /** 상태 하나를 새 브라우저 맥락에서 연다. kind: member(로그인)·guest(로그아웃)·share(공개 감상 손님). */
-export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false } = {}) {
-  const tree = fixtureTree();
+export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree() } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR', timezoneId: 'Asia/Seoul', hasTouch: touch, isMobile: touch });
   await ctx.addInitScript(([t, ids, notice]) => {
     try {
@@ -40,8 +39,10 @@ export async function openShellState(browser, origin, { kind = 'member', screen 
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     const member = kind === 'member';
     if (u.pathname === '/api/public/shares/' + SHARE_ID) return json(200, { ok: true, share: { id: SHARE_ID, view: 'book', entryMomentId: tree.moments[0].id }, tree });
-    if (u.pathname === '/api/account') return member ? json(200, { ok: true, subject: 'shell-states-member', email: 'member@example.test' }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
-    if (u.pathname === '/api/workspace') return member ? json(200, { revision: 1, state: { version: 1, trees: [tree], prefs: {} }, subject: 'shell-states-member', writeSubjectBound: true, savedAt: T }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
+    if (u.pathname === '/api/account') return member ? json(200, { ok: true, subject: 'shell-states-member', email: 'member@example.test', ...account }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
+    if (u.pathname === '/api/workspace') return member ? json(200, { revision: 1, state: { version: 1, trees: [tree, ...extraTrees], prefs }, subject: 'shell-states-member', writeSubjectBound: true, savedAt: T }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
+    if (u.pathname === '/api/community/stats' && stats) return json(200, stats);
+    if (u.pathname === '/api/shares' && stats && member) return json(200, { ok: true, shares: [{ treeId: tree.id, status: 'active' }] });
     if (u.pathname.startsWith('/api/youtube/oembed')) return json(200, { title: '시험 영상', author_name: '시험 채널', thumbnail_url: 'https://i.ytimg.com/vi/x/hqdefault.jpg', width: 480, height: 270 });
     return json(200, { ok: true, items: [], shares: [] });
   });
@@ -68,6 +69,14 @@ export async function openShellState(browser, origin, { kind = 'member', screen 
   await page.evaluate(() => document.fonts?.ready).catch(() => {});
   await page.waitForTimeout(900);
   return { ctx, page, errors, tree };
+}
+
+export async function openHeaderSettings(page, {menuTimeout} = {}) {
+  const avatar = page.locator('#account-avatar');
+  const desktop = await avatar.isVisible();
+  await (desktop ? avatar : page.locator('#mobile-more')).click();
+  if(menuTimeout)await page.locator(desktop?'#account-popover':'#header-overflow').waitFor({state:'visible',timeout:menuTimeout});
+  await page.locator(desktop?'#account-open-settings':'#header-overflow .lt-fold-account').click();
 }
 
 /** 보이는 요소의 셸 좌표 상자(소수 한 자리). 안 보이면 null. */

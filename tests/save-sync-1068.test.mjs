@@ -53,7 +53,7 @@ async function setup() {
     onCommit: ({ subjectId, changedTreeIds }) => shareService.afterSave(subjectId, changedTreeIds),
     onAccess: ({ subjectId }) => shareService.retryPendingVisibleSync(subjectId).catch(() => {})
   });
-  return { workspace, shareRepo, queries, forgetQueries, shareService, pendingShowSync, waitForShowSync: () => shareService.waitForShowSync() };
+  return { workspace, workspaceRepo, shareRepo, queries, forgetQueries, shareService, pendingShowSync, waitForShowSync: () => shareService.waitForShowSync() };
 }
 
 test('트리 50개 문서의 첫 저장은 트리 수만큼 질의하고, 1개만 바꿔 다시 저장하면 갱신 질의가 1개 트리 분량이다(#1068 판정)', async () => {
@@ -102,4 +102,49 @@ test('트리를 빼고 저장하면 응답 시점에 이미 공개가 막힌다 
   await h.waitForShowSync();
   assert.deepEqual(h.queries, { create: 0, load: 2, allForProduct: 0, list: 1, setDiscoverable: 0, revoke: 0, updateMomentCount: 0, revokeSharesNotIn: 1 },
     '빠진 트리는 갱신 대상이 아니고 남은 49개 트리는 질의 없이, 회수 대조 1회로 내려간다(load 2회는 응답 시점 회수 단정과 공개 조회)');
+});
+
+// #1871: PATCH(부분 검증)도 같은 공유 동기화를 거친다 — 공유된 트리를 PATCH로 고치거나 빼는 경우.
+test('#1871 공유된 트리를 PATCH로 고치면 바뀐 트리 1개 분량만 갱신하고 공유는 유지된다', async () => {
+  const h = await setup();
+  const trees = Array.from({ length: 50 }, () => treeWithMoments(3));
+  await h.workspace.write(principal('alice'), { state: { version: 1, trees }, expectedRevision: 0, clientKey: 'seed-50' });
+  await h.waitForShowSync();
+  for (const [i, tree] of trees.entries()) await h.shareRepo.create({ productId: PRODUCT, subjectId: 'alice', shareId: 'own' + String(i).padStart(21, '0'), treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', origin: 'owner', momentCount: tree.moments.length, now: Date.now() });
+  await h.waitForShowSync();
+  h.forgetQueries();
+  const edited = addMoment(trees[7], { subject: '윤슬', title: '새 순간', note: '기록', emotion: '위로', date: '2026-11-03', url: '' }, trees[7].moments[0].id, CLOCK);
+  const saved = await h.workspace.patch(principal('alice'), { trees: { upsert: [edited] }, expectedRevision: 1, clientKey: 'patch-one' });
+  assert.equal(saved.revision, 2);
+  await h.waitForShowSync();
+  assert.deepEqual(h.queries, { create: 0, load: 0, allForProduct: 0, list: 1, setDiscoverable: 0, revoke: 0, updateMomentCount: 1, revokeSharesNotIn: 1 },
+    'PATCH도 갱신 질의는 바뀐 트리 1개 분량이고 전체 대조는 상수다');
+  const rows = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
+  const sharedRow = rows.find(row => row.treeId === edited.id);
+  assert.equal(sharedRow.momentCount, 4, '공유된 트리의 순간 수가 갱신된다');
+  assert.equal(rows.filter(row => row.status === 'active').length, 50, '공유는 하나도 회수되지 않는다');
+  assert.equal((await h.shareService.read(sharedRow.shareId)).tree.moments.length, 4, '공개 읽기에는 고친 내용이 보인다');
+});
+
+test('#1871 공유된 트리를 PATCH로 지우면 응답 시점에 이미 회수되고, 문서에 남은 읽을 수 없는 트리의 공유는 건드리지 않는다', async () => {
+  const h = await setup();
+  const trees = Array.from({ length: 5 }, () => treeWithMoments(3));
+  await h.workspace.write(principal('alice'), { state: { version: 1, trees }, expectedRevision: 0, clientKey: 'seed-5' });
+  await h.waitForShowSync();
+  // 옛 규칙으로 쓰인 문서처럼 읽을 수 없는 트리(시작 순간이 둘)를 저장소에 직접 섞는다.
+  const deviant = treeWithMoments(2);
+  deviant.moments = deviant.moments.map((moment, index) => index === 1 ? { ...moment, parentId: null } : moment);
+  const current = await h.workspaceRepo.load({ productId: PRODUCT, subjectId: 'alice' });
+  const mixed = await h.workspaceRepo.commit({ productId: PRODUCT, subjectId: 'alice', doc: { ...current.doc, trees: [...current.doc.trees, deviant] }, expectedRevision: current.revision, clientKey: 'seed-deviant', requestHash: 'seed' });
+  assert.equal(mixed.status, 'saved');
+  for (const [index, tree] of [...trees, deviant].entries()) await h.shareRepo.create({ productId: PRODUCT, subjectId: 'alice', shareId: 'own' + String(index).padStart(21, '0'), treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', origin: 'owner', momentCount: tree.moments.length, now: Date.now() });
+  const rows = await h.shareRepo.list({ productId: PRODUCT, subjectId: 'alice' });
+  const gone = rows.find(row => row.treeId === trees[3].id), kept = rows.find(row => row.treeId === deviant.id);
+  h.forgetQueries();
+  await h.workspace.patch(principal('alice'), { trees: { remove: [trees[3].id] }, expectedRevision: mixed.revision, clientKey: 'patch-remove' });
+  assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: gone.shareId })).status, 'revoked', '응답 시점에 공유 행이 이미 회수돼 있다');
+  assert.equal((await h.shareRepo.load({ productId: PRODUCT, shareId: kept.shareId })).status, 'active', '문서에 남아 있는 트리의 공유는 회수하지 않는다');
+  await assert.rejects(() => h.shareService.read(gone.shareId), error => error instanceof ApiError && error.status === 410);
+  await h.waitForShowSync();
+  assert.equal(h.queries.revokeSharesNotIn, 1, '회수 대조는 한 번이다');
 });

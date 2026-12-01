@@ -10,8 +10,9 @@ import {HANDLE_PATTERN,RESERVED_HANDLES,normalizeHandle} from './handles.js';
 import {refreshStageIndex} from './stage-index-refresh.js';
 import {sameMomentResult} from './same-moment-service.js';
 import {createSocialAccess} from './social-access.js';
+import {FOLLOW_LIMIT} from './db/follows-postgres.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
-import {coverModeOf} from '../src/domain.js';
+import {buildDiscoverSummary,discoverGroupLists} from './discover-card.js';
 import {replyParentComment} from './comment-reply.js';
 // 꼬리표 판정은 화면과 같은 한 벌 — 서버에 규칙을 복사하지 않는다(#627 3단계 '다른 팬 보기').
 import {parseTag, tagKey, isChannelLikeArtist} from '../public/v41/tags.mjs';
@@ -75,12 +76,13 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // 본문·작성자·권한을 내보내지 않는다(답글은 그 아래에 그대로 보인다).
 function publicComment(row,viewer,canModerate=false,ownerId=null){const removed=row.status==='deleted';const mine=!removed&&!!viewer&&row.subjectId===viewer;const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람'};}
 
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
+ const isPublicOwnerHandle=handle=>(HANDLE_PATTERN.test(handle)||/^gardener-[0-9]{4}$/.test(handle))&&!RESERVED_HANDLES.has(handle);
  async function resolvePublicOwner(handle){
-  if((!HANDLE_PATTERN.test(handle)&&!/^gardener-[0-9]{4}$/.test(handle))||RESERVED_HANDLES.has(handle))return null;
+  if(!isPublicOwnerHandle(handle))return null;
   return await handleRepo?.subjectForHandle?.({productId,handle})||null;
  }
  // #1071: 역할 조회 실패를 '역할 없음'과 구분한 '모름'으로 받는다. 주인당 한 번만 묻고,
@@ -188,65 +190,16 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   }
   const scan=await pending;
   if(!scan)return null;
-  let projected;try{projected=projectSharedTreeFromScan(scan,share.treeId);}catch{return null;}
-  if(!projected.tree.moments.length)return null;
-  const tree=projected.tree,cover=tree.moments.find(moment=>moment.id===tree.coverMomentId)||tree.moments.find(moment=>moment.id===share.entryMomentId)||tree.moments[0];
-  const youtubeId=youtubeIdFrom(cover?.url||cover?.externalUrl);
-  const coverType=youtubeId?'youtube':cover?.type||'';
-  // #425 2번: 표지 주소는 '순간에서(moment)'일 때만 보낸다. 사진 표지는 공개 판정에서
-  // 디자인/기본으로 바뀌고(projectSharedTree), 디자인·기본 표지에는 주소가 없다.
-  const coverIsMoment=coverModeOf(tree)==='moment';
-  const coverUrl=coverIsMoment?(cover?.url||''):'';
-  const vertical=['video','youtube'].includes(coverType)&&isVerticalMoment(cover);
-  const safeCoverThumbnail=safePublicThumbnail(cover?.mediaMetadata?.thumbnail);
-  const thumbnailId=youtubeId||youtubeIdFrom(safeCoverThumbnail);
-  const youtubeThumbnail=youtubeStageThumbUrl(thumbnailId,'mqdefault')||safeCoverThumbnail;
-  // #887: 표지 후보 사슬 — 명시 표지(모드 moment) → 사진 표지(같은 자리) → 첫 YouTube 순간 썸네일(mqdefault) → 글자 칸.
-  // 기본·디자인 표지 트리도 썸네일을 비워 보내면 카드가 글자 칸만 남는다(운영 7카드 전부 해당 — 261118 확인).
-  // 사진 주소는 #425 규칙 그대로 모드가 'moment'일 때만 내보내고, 공개 HTTPS 썸네일이 있으면 비YouTube 링크도 그 그림을 쓴다.
-  // 비공개 업로드·위험 주소는 safePublicThumbnail이 거른다.
-  const coverImageUrl=/\.(?:png|jpe?g|gif|webp|avif)(?:$|[?#])/i.test(coverUrl)?safePublicThumbnail(coverUrl):'';
-  let thumbnailUrl=coverIsMoment
-   ? coverType==='youtube'?youtubeThumbnail:(safeCoverThumbnail||coverImageUrl)
-   : '';
-  let cardCoverType=coverType,cardVertical=vertical;
-  if(!thumbnailUrl){
-   const ytMoment=tree.moments.find(moment=>youtubeIdFrom(moment.url||moment.externalUrl));
-   const fallbackThumb=youtubeStageThumbUrl(ytMoment?youtubeIdFrom(ytMoment.url||ytMoment.externalUrl):null,'mqdefault')||'';
-   if(fallbackThumb){thumbnailUrl=fallbackThumb;cardCoverType='youtube';cardVertical=isVerticalMoment(ytMoment);}
-  }
-  const emotions=[...new Set(tree.moments.map(moment=>moment.emotion).filter(Boolean))];
+  const summary=buildDiscoverSummary(scan,share);
+  if(!summary)return null;
   const stats=statsOverride||await communityRepo.stats({productId,shareId:share.shareId,viewerSubjectId});
-  const card={shareId:share.shareId,title:tree.title,subject:tree.subject,summary:clean(cover?.note,160),emotions,momentCount:tree.moments.length,entryMomentId:share.entryMomentId,view:share.view,cover:{momentId:cover.id,title:cover?.title||tree.title,url:coverUrl,thumbnailUrl,type:cardCoverType,vertical:cardVertical,emotion:cover?.emotion||''},createdAt:share.createdAt,lastActivityAt:lastActivityAt||share.createdAt,stats:projectPublicStats(stats)};
-  // #611 3번: AI 명예회원 기록은 남에게 보이는 카드에 'AI 명예회원' 배지 한 비트만 내린다
-  // (계정·이메일·subject는 공개 응답에 넣지 않는다).
+  const card={shareId:share.shareId,...summary.card,createdAt:share.createdAt,lastActivityAt:lastActivityAt||share.createdAt,stats:projectPublicStats(stats)};
   if(aiTesterLookup&&await aiTesterLookup(share.subjectId))card.aiTester=true;
-  // 공개 아이디가 없는 계정은 owner를 넣지 않는다 — 화면이 '이름 없는 정원사'로 읽는다.
   const owner=ownerOf(share.subjectId,handleCache);if(owner)card.owner=owner;
-  // #627: 둘러보기 검색에 이 트리 순간들의 제목(사용자 제목 + 영상 제목)도 넣는다. 트리 이름이 자동 이름
-  // ('모아둔 순간')이어도 영상 제목에 있는 그룹 이름으로 찾을 수 있게 하려는 것이다. 순간은 카드를 만들 때
-  // 이미 읽은 공개 사본(projectSharedTree)에서 가져오므로 쿼리는 늘지 않는다. 응답에 내보내지 않도록
-  // 열거하지 않는 속성(non-enumerable)으로 붙인다 — JSON.stringify 와 펼침({...card})에 섞이지 않는다.
-  // #784: 그룹 · 공개 트리 수 집계는 카드별 아티스트 이름을 같이 들고 잇는다.
-  // 표시 이름은 같은 묶음에 처음 본 원본 표기를 쓴다. 응답에는 내보내지 않는다(아래 비열거).
-  const artistTags=new Set(),artistNames=new Map(),searchTerms=[];
-  for(const [index,moment] of tree.moments.entries()){
-   if(index<200)searchTerms.push(clean(moment.title,120),clean(moment.mediaMetadata?.title,120));
-   for(const raw of Array.isArray(moment.keywords)?moment.keywords:[]){
-    const parsed=parseTag(raw);if(!parsed)continue;
-    if(index<200)searchTerms.push(parsed.value);
-    if(parsed.kindId==='artist'){
-     // #935: 채널 이름이 '가수' 꼬리표로 저장돼 있어도 칩(그룹 집계)에는 올리지 않는다 — 저장 값은 그대로.
-     if(isChannelLikeArtist(parsed.value))continue;
-     const key=tagKey(parsed.value);
-     artistTags.add(key);
-     if(!artistNames.has(key))artistNames.set(key,parsed.value);
-    }
-   }
-  }
-  Object.defineProperty(card,'searchText',{value:searchTerms.filter(Boolean).join(' '),enumerable:false});
-  Object.defineProperty(card,'artistTags',{value:[...artistTags],enumerable:false});
-  Object.defineProperty(card,'artistNames',{value:artistNames,enumerable:false});
+  Object.defineProperty(card,'searchText',{value:summary.searchTermsText});
+  Object.defineProperty(card,'discoverSearch',{value:summary.searchText});
+  Object.defineProperty(card,'artistTags',{value:[...summary.artistNames.keys()]});
+  Object.defineProperty(card,'artistNames',{value:summary.artistNames});
   return card;
  }
  return {
@@ -308,15 +261,69 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    totalsCache={at,value};
    return value;
   },
-  async discover({query='',emotion='',artistGroup='',cursor='',limit=12,viewerSubjectId=null,sort='latest',ownerHandle=''}={}){
+  // #1426: only the signed-in follower sees this relationship. No notifications or follower counts.
+  async followHandle(subjectId,publicHandle){
+   await rate(subjectId,'quiet-follow-write',20);
+   if(!followRepo)throw new ApiError(503,'follow_unavailable','팔로우를 사용할 수 없어요.');
+   const handle=normalizeHandle(publicHandle),followeeSubjectId=await resolvePublicOwner(handle);
+   if(!followeeSubjectId)throw new ApiError(404,'follow_target_not_found','공개 아이디를 찾을 수 없어요.');
+   if(followeeSubjectId===subjectId)throw new ApiError(400,'cannot_follow_self','나를 팔로우할 수 없어요.');
+   if(await communityRepo.isBlocked({productId,blockerSubjectId:subjectId,blockedSubjectId:followeeSubjectId}))
+    throw new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.');
+   // The same discoverability and role checks used by the public tree explorer.
+   const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId:subjectId,ownerSubjectId:followeeSubjectId,limit:1});
+   if(!shares.length||await hiddenOwnerLookup()(followeeSubjectId))
+    throw new ApiError(404,'follow_target_not_public','둘러볼 수 있는 공개 트리가 없어요.');
+   const result=await followRepo.follow({productId,followerSubjectId:subjectId,followeeSubjectId});
+   if(result.blocked)throw new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.');
+   if(result.limitReached)throw new ApiError(429,'follow_limit_reached',`팔로우는 ${FOLLOW_LIMIT}명까지만 할 수 있어요.`);
+   if(result.unavailable)throw new ApiError(404,'follow_target_not_public','둘러볼 수 있는 공개 트리가 없어요.');
+   discoverListing?.invalidateCounts();
+   return {following:true,createdAt:result.createdAt};
+  },
+  async unfollowHandle(subjectId,publicHandle){
+   await rate(subjectId,'quiet-follow-write',20);
+   if(!followRepo)throw new ApiError(503,'follow_unavailable','팔로우를 사용할 수 없어요.');
+   const followeeSubjectId=await resolvePublicOwner(normalizeHandle(publicHandle));
+   if(followeeSubjectId){
+    await followRepo.unfollow({productId,followerSubjectId:subjectId,followeeSubjectId});
+    discoverListing?.invalidateCounts();
+   }
+   return {following:false};
+  },
+  async myFollows(subjectId){
+   await rate(subjectId,'quiet-follow-read',60);
+   if(!followRepo)throw new ApiError(503,'follow_unavailable','팔로우를 사용할 수 없어요.');
+   return {items:await followRepo.list({productId,followerSubjectId:subjectId})};
+  },
+  async followingHandle(subjectId,publicHandle){
+   await rate(subjectId,'quiet-follow-read',60);
+   if(!followRepo)throw new ApiError(503,'follow_unavailable','팔로우를 사용할 수 없어요.');
+   const followeeSubjectId=await resolvePublicOwner(normalizeHandle(publicHandle));
+   return {following:!!followeeSubjectId&&await followRepo.isFollowing({productId,followerSubjectId:subjectId,followeeSubjectId})};
+  },
+  async discover({query='',emotion='',artistGroup='',cursor='',limit=12,viewerSubjectId=null,sort='latest',ownerHandle='',followOnly=false}={}){
    const q=clean(query,80).toLocaleLowerCase('ko-KR'),tag=clean(emotion,12),artistKey=tagKey(clean(artistGroup,24)),size=Math.max(1,Math.min(24,Number(limit)||12));
    // #824 결정 2: sort='popular'면 이번 주 표 수 내림차순. 모르는 값은 기본(latest)으로 돌린다.
    const sortKey=sort==='popular'?'popular':'latest';
    // #1843: 공개 아이디로 서버 안에서만 주인을 찾는다. 외부 응답에는 내부 계정 ID가 없다.
    const owner=normalizeHandle(ownerHandle),ownerRequested=!!String(ownerHandle||'').trim();
    const ownerInfo=treeCount=>({handle:owner,treeCount,exploreUrl:'#explore?owner='+encodeURIComponent(owner)});
+   if(followOnly&&!viewerSubjectId)return {items:[],nextCursor:null,totalVisible:0,groups:[],groupsAll:[],...(ownerRequested?{owner:ownerInfo(0)}:{})};
+   const noOwnerTrees=()=>({items:[],nextCursor:null,totalVisible:0,groups:[],groupsAll:[],owner:ownerInfo(0)});
+   if(ownerRequested&&!isPublicOwnerHandle(owner))return noOwnerTrees();
+   const {since,until}=votingWeek();
+   if(discoverListing){
+    const scope={productId,viewerSubjectId,followOnly,sort:sortKey,weekSince:since,ownerHandle:ownerRequested?owner:'',
+     query:q,emotion:tag,artistKey,cursor:typeof cursor==='string'&&cursor.length<=64&&!cursor.includes('\0')&&cursor.isWellFormed()?cursor:'',limit:Math.trunc(size)};
+    const found=await discoverListing.list(scope);
+    if(found){
+     const {ownerTreeCount,...response}=found;
+     return {...response,...(ownerRequested?{owner:ownerInfo(ownerTreeCount)}:{})};
+    }
+   }
    const ownerSubjectId=ownerRequested?await resolvePublicOwner(owner):null;
-   if(ownerRequested&&!ownerSubjectId)return {items:[],nextCursor:null,totalVisible:0,groups:[],groupsAll:[],owner:ownerInfo(0)};
+   if(ownerRequested&&!ownerSubjectId)return noOwnerTrees();
    // #611 3번: AI 명예회원 배지 비트 — 이번 한 번의 둘러보기 조회에서는 같은 주인이면 한 번만 묻는다.
    // #678 후속: 역할을 한 번만 물어 두고(주인당 한 번) 그 값으로 배지와 시험 계정 거름을 함께 판정한다.
    const roleCache=new Map();
@@ -334,8 +341,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    }
    let entries;
    if(typeof communityRepo.listDiscoverableSummaries==='function'){
-    const {since,until}=votingWeek();
-    const summaries=await communityRepo.listDiscoverableSummaries({productId,viewerSubjectId,limit:240,sort:sortKey,weekSince:since,weekUntil:until,ownerSubjectId});
+    const summaries=await communityRepo.listDiscoverableSummaries({productId,viewerSubjectId,limit:240,sort:sortKey,weekSince:since,weekUntil:until,ownerSubjectId,followOnly});
     const allowed=await prepareCandidates(summaries.map(summary=>summary.share));
     await primeHandles(summaries.map(summary=>summary.share.subjectId),handleCache);
     entries=await Promise.all(summaries.map(async (summary,i)=>{
@@ -345,7 +351,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
      return item;
     }));
    }else{
-    const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId,limit:240,ownerSubjectId});
+    const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId,limit:240,ownerSubjectId,followOnly});
     const allowed=await prepareCandidates(shares);
     await primeHandles(shares.map(share=>share.subjectId),handleCache);
     entries=await Promise.all(shares.map(async (share,i)=>{
@@ -355,7 +361,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    }
    const baseCards=[];
    let ownerTreeCount=0;
-    for(const item of entries){if(!item)continue;if(ownerRequested){if(item.owner?.handle!==owner)continue;ownerTreeCount+=1;}const haystack=(item.title+' '+item.subject+' '+item.summary+' '+(item.searchText||'')).toLocaleLowerCase('ko-KR');if(q&&!haystack.includes(q))continue;if(tag&&!item.emotions.includes(tag))continue;baseCards.push(item);}
+    for(const item of entries){if(!item)continue;if(ownerRequested){if(item.owner?.handle!==owner)continue;ownerTreeCount+=1;}if(q&&!item.discoverSearch.includes(q))continue;if(tag&&!item.emotions.includes(tag))continue;baseCards.push(item);}
    const cards=artistKey?baseCards.filter(item=>item.artistTags?.includes(artistKey)):baseCards;
    const start=cursor?Math.max(0,cards.findIndex(item=>item.shareId===cursor)+1):0,items=cards.slice(start,start+size),next=start+size<cards.length?items.at(-1)?.shareId||null:null;
    // #784 '그룹 찾기' 창 + 칩 순서: 필터 결과(cards)가 아니라 baseCards(가수 필터만 떼기 전)를 센다 —
@@ -375,9 +381,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
     }
    }
    const all=[...byKey.values()].map(({group,count})=>({value:group,count}));
-   const groups=[...all].sort((a,b)=>b.count-a.count||String(a.value).localeCompare(String(b.value),'ko')).slice(0,8);
-   const groupsAll=[...all].sort((a,b)=>String(a.value).localeCompare(String(b.value),'ko')).slice(0,200);
-   return {items,nextCursor:next,totalVisible:cards.length,groups,groupsAll,...(ownerRequested?{owner:ownerInfo(ownerTreeCount)}:{})};
+   return {items,nextCursor:next,totalVisible:cards.length,...discoverGroupLists(all),...(ownerRequested?{owner:ownerInfo(ownerTreeCount)}:{})};
   },
   // #627 3단계 '다른 팬 보기': 같은 꼬리표('종류:값')를 담은 공개 순간(공유 상태 active·비공개 아님)을 찾는다.
   // 화면은 아직 만들지 않는다(회차 진행 중 — 서버 규칙만). 판정은 화면과 같은 한 벌(public/v41/tags.mjs의
@@ -427,7 +431,8 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   // 공개 판정은 공개 읽기 경로(listPublicTagShares + projectSharedTree)를 그대로 쓰고,
   // 세로 판정도 화면과 같은 한 벌(isVerticalMoment)을 쓴다 — 서버에 규칙을 복사하지 않는다.
   // 이미 본 영상 id(youtube id)는 요청에서 받아 제외한다(세션 동안 같은 영상 반복 0).
-  async moments({limit=MOMENT_FEED_LIMIT,exclude=[],tag='',viewerSubjectId=null,shareId=null,ownerHandle=null}={}){
+  async moments({limit=MOMENT_FEED_LIMIT,exclude=[],tag='',viewerSubjectId=null,shareId=null,ownerHandle=null,followOnly=false}={}){
+   if(followOnly&&!viewerSubjectId)return {items:[],total:0,groups:[]};
    // #1356 '이 트리만': 공개 조건은 전체와 같고 트리 조건만 더한다. 형식이 틀리면 빈 목록(없는 트리와 같은 답).
    if(shareId!==null&&!SHARE_ID.test(String(shareId)))return {items:[],total:0,groups:[]};
    const ownerSubjectId=ownerHandle===null?null:await resolvePublicOwner(normalizeHandle(ownerHandle));
@@ -437,7 +442,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    const parsedTag=tag?parseTag(clean(tag,28)):null;
    const tagValue=parsedTag?.kindId!==null&&parsedTag?.kindId!==undefined?tagKey(parsedTag.value):null;
    const matchesTag=moment=>!tagValue||(Array.isArray(moment.keywords)&&moment.keywords.some(raw=>{const p=parseTag(raw);return !!p&&p.kindId===parsedTag.kindId&&tagKey(p.value)===tagValue;}));
-   const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400,treeShareId:shareId,ownerSubjectId});
+   const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400,treeShareId:shareId,ownerSubjectId,followOnly});
    const docs=new Map(),roles=new Map(),found=[],groupCounts=new Map(),handleCache=new Map();
    await primeDocuments(shares,docs);
    await primeRoles(shares,roles);
@@ -630,12 +635,25 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
    const result=await service.voteStage(who.subjectId,stageVote[1],method==='PUT');
    return {status:method==='PUT'?200:204,body:result,headers:NO_STORE};
   }
+  // #1426: private follow APIs. Only the authenticated viewer can read their own list/status.
+  if(path==='/api/community/me/follows'&&method==='GET'){
+   const who=await principal(request);
+   return {status:200,body:await service.myFollows(who.subjectId),headers:NO_STORE};
+  }
+  const follow=path.match(/^\/api\/community\/follows\/([A-Za-z0-9_-]{3,20})$/);
+  if(follow&&['GET','PUT','DELETE'].includes(method)){
+   const who=await principal(request),handle=follow[1];
+   const body=method==='GET'?await service.followingHandle(who.subjectId,handle)
+    :method==='PUT'?await service.followHandle(who.subjectId,handle)
+    :await service.unfollowHandle(who.subjectId,handle);
+   return {status:200,body,headers:NO_STORE};
+  }
   // #627 3단계 '다른 팬 보기' — 공개 경로라 로그인 없이도 부른다. 로그인했으면 자기 트리·차단 관계를 뺀다.
   if(path==='/api/public/tag-moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.tagMoments({tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null}),headers:NO_STORE};}
   // #1025: 공개 세로 순간 무작위 조회(로그인 없이도 부른다). exclude=쉼표로 구분한 본 영상 id.
-  if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner')}),headers:NO_STORE};}
+  if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner'),followOnly:query.get('scope')==='follow'}),headers:NO_STORE};}
   if(path==='/api/community/stats'&&method==='GET'){return {status:200,body:await service.discoverTotals(),headers:{...NO_STORE,'cache-control':'public, max-age=60'}};}
-  if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||''}),headers:NO_STORE};}
+  if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||'',followOnly:query.get('scope')==='follow'}),headers:NO_STORE};}
   // #1356 2단계 '내 순간': 로그인 전용. 본인 작업공간의 세로 순간만 준다(타인 지정 인자는 무시).
   if(path==='/api/community/me/moments'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.myMoments(who.subjectId,{limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean)}),headers:NO_STORE};}
   if(path==='/api/community/me/favorites'&&method==='GET'){const who=await principal(request);return {status:200,body:{shareIds:await service.favorites(who.subjectId)},headers:NO_STORE};}

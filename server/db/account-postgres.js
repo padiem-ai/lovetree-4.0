@@ -1,3 +1,5 @@
+import { createDiscoverProjectionRepo, DISCOVER_PROJECTION_TABLE } from './discover-projection-postgres.js';
+
 /**
  * 계정 탈퇴 저장소. CASCADE 선언에 기대지 않고 사용자 키가 있는 표를 자식→부모 순서로 명시 삭제한다.
  * 한 트랜잭션 안에서 전부 지우고, 마지막에 탈퇴 기록(해시·시각) 1행을 넣는다.
@@ -12,6 +14,8 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_community_comments', where: 'subject_id = $2' },
   { table: 'lovetree_community_reports', where: 'reporter_subject_id = $2' },
   { table: 'lovetree_community_blocks', where: 'blocker_subject_id = $2 OR blocked_subject_id = $2' },
+  // #1426: remove both followers and followees before their public handles and shares.
+  { table: 'lovetree_community_follows', where: 'follower_subject_id = $2 OR followee_subject_id = $2' },
   {
     table: 'lovetree_community_hidden_shares',
     where: 'hidden_by = $2 OR share_id IN (SELECT share_id FROM lovetree_shares WHERE product_id = $1 AND subject_id = $2)'
@@ -26,6 +30,7 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_stage_moments', where: 'subject_id = $2' },
   // 공유를 만들기 전 단계의 미리보기 토큰도 계정 기록이므로 탈퇴 때 함께 지운다.
   { table: 'lovetree_share_previews', where: 'subject_id = $2' },
+  { table: DISCOVER_PROJECTION_TABLE, where: 'subject_id = $2' },
   { table: 'lovetree_shares', where: 'subject_id = $2' },
   { table: 'lovetree_tree_visibility', where: 'subject_id = $2' },
   { table: 'lovetree_tree_discover', where: 'subject_id = $2' },
@@ -57,8 +62,10 @@ export async function lockStageVoterAccount(client, { productId, subjectId }, { 
   );
 }
 
-export function createAccountRepo(pool) {
+export function createAccountRepo(pool, { discoverProjection = null } = {}) {
   if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') throw new Error('PostgreSQL pool이 필요합니다.');
+
+  const projection = discoverProjection || createDiscoverProjectionRepo(pool);
 
   async function emailFor({ productId, subjectId }) {
     if (typeof productId !== 'string' || !productId || typeof subjectId !== 'string' || !subjectId) return null;
@@ -111,14 +118,23 @@ export function createAccountRepo(pool) {
       try {
         await client.query('BEGIN');
         await lockStageVoterAccount(client, { productId, subjectId }, { exclusive: true });
+        const order = await projection.orderFor(client, productId);
+        const voted = order ? await order.votesBySubject(subjectId) : [];
+        const commented = order ? await order.commentsBySubject(subjectId) : [];
         const tables = {};
         for (const entry of ACCOUNT_USER_TABLES) {
+          if (entry.table === DISCOVER_PROJECTION_TABLE && !order) {
+            tables[entry.table] = 0;
+            continue;
+          }
           const result = await client.query(
             `DELETE FROM ${entry.table} WHERE product_id = $1 AND (${entry.where})`,
             [productId, subjectId]
           );
           tables[entry.table] = result.rowCount;
         }
+        await order?.refreshActivity(commented);
+        await order?.refreshRanks(voted);
         await client.query(
           `INSERT INTO lovetree_account_deletions (product_id, subject_hash, deleted_at)
            VALUES ($1, $2, COALESCE($3::timestamptz, now()))
@@ -126,6 +142,7 @@ export function createAccountRepo(pool) {
           [productId, subjectHash, at]
         );
         await client.query('COMMIT');
+        if (order) projection.invalidateCounts();
         return { deleted: true, deletedAt: at, tables };
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});

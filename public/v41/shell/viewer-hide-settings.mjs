@@ -47,5 +47,5 @@ export function mountViewerHideSettings({$,notify}={}){
   store.clear();paint();broadcast();notify?.('모두 다시 보게 했어요.');
  };
  paint();
- return {paint,broadcast};
+ return {paint:()=>{store.refresh();paint();},broadcast};
 }

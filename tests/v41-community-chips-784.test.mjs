@@ -1,10 +1,12 @@
+import { serve } from './helpers/screen-audit.mjs';
+import { openShellState, SHARE_ID } from './helpers/shell-states.mjs';
+import { displayTreeTitle } from '../public/v41/tree-name.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 // #784 그룹 찾기 창·검색 자동완성 — 설계(issuecomment-6985967913)의 시험 목록.
 // 순수: 'ㅂㅌㅅㄴㄷ'→'방탄소년단' 먼저, 'riize'→'RIIZE', '방 탄'→'방탄소년단'(공백 무시), 섹션 순서 ㄱ이 첫.
 // (설계 댓글의 'ㅂㅅㅅㄴㄷ' 예는 두 번째 초성(탄=ㅌ)이 잘못 적힌 것 — 실제 초성은 'ㅂㅌㅅㄴㄷ'이다.)
 // 서버: groups(공개 트리 수 상위 8)·groupsAll(가나다순, 상한 200).
-// 화면(1440·390): 창 열림 때 목록 항목 높이 ≥44px, 고른 그룹 칩이 1번(전체 칩 앞)·칩 8·줄 수 1,
-// 자동완성 후보 1위 일치, Esc 닫힘·초점 복귀, 창 안 글자에 undefined·null·NaN 없음, 페이지 가로 넘침 0.
+// 화면: 즐겨찾기 목록 항목의 누름 영역, 검색 자동완성, 초점 복귀, 가로 넘침과 쇼츠 크기.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createReadStream, readFileSync } from 'node:fs';
@@ -181,7 +183,6 @@ const PROBE_HTML = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><
     <label class="community-sort-label"><span>정렬</span><select id="community-sort"><option value="newest">최신순</option><option value="popular">많이 담긴 순</option></select></label>
     <button type="submit">찾기</button>
   </form>
-  <div class="community-group-rail"><div id="community-groups" role="group" aria-label="가수 그룹" tabindex="0"></div></div>
   <p id="community-feedback" role="status"></p>
   <section id="community-list" aria-live="polite"></section>
   <button id="community-more" type="button" hidden>다음 공개 트리 보기</button>
@@ -194,7 +195,6 @@ mountCommunity({
   dialog: document.getElementById('community-panel'),
   onOpenShare: () => {}, onStartRecord: () => {}, onShareOwn: () => {},
   hasOwnTree: () => true,
-  getArtistGroups: () => ['뉴진스', 'RIIZE'],
 });
 </script></body></html>`;
 
@@ -206,7 +206,7 @@ const GROUPS = [
   { value: '탄방소년', count: 1 },
 ];
 
-testOrSkip('#784 화면: 창 열림 때 항목 높이 ≥44px / 고른 그룹 칩 1번 / 자동완성 1위 일치 / Esc·초점 복귀 / 가로 넘침 0', async () => {
+testOrSkip('#784 화면: 가수 목록의 항목 높이 ≥44px / 즐겨찾기 저장·선택·해제 / 자동완성 1위 일치 / Esc·초점 복귀 / 가로 넘침 0', async () => {
   const server = createServer(async (req, res) => {
     const clean = decodeURIComponent((req.url || '/').split('?')[0]);
     if (clean === '/probe') { res.writeHead(200, { 'content-type': MIME['.html'] }); res.end(PROBE_HTML); return; }
@@ -230,61 +230,51 @@ testOrSkip('#784 화면: 창 열림 때 항목 높이 ≥44px / 고른 그룹 �
     await page.goto(`http://127.0.0.1:${port}/probe`);
     await page.getByRole('button', { name: '둘러보기' }).click();
     await page.waitForSelector('#community-panel[open]');
-    await page.waitForSelector('button.community-group-find',{state:'attached'});
+    const favorite = page.locator('.community-favorites-toggle');
+    const dialog = page.locator('#community-favorites');
+    const add = dialog.locator('.community-favorites-add');
+    const stars = dialog.locator('.community-favorites-star');
+    const artist = dialog.getByRole('button', {name:'방탄소년단',exact:true});
     await page.waitForTimeout(200);
+    await favorite.click();
+    await add.click();
+    assert.equal(await page.locator('#community-panel').evaluate(el=>el.open),true,'가수 목록이 열려도 둘러보기는 열린다');
+    assert.ok(await stars.count()>=5,'전체 가수 목록이 뜬다');
+    for(const star of await stars.all())assert.ok((await star.boundingBox())?.height>=44,'항목 높이 44 이상');
+    assert.doesNotMatch(await dialog.innerText(),/undefined|null|NaN/);
+    const star=dialog.getByRole('button',{name:'방탄소년단 즐겨찾기'});
+    await star.click();
+    assert.equal(await star.getAttribute('aria-pressed'),'true');
+    await dialog.locator('.community-favorites-back').click();
+    assert.equal(await artist.count(),1,'고른 가수 한 번만 표시');
+    const filtered=page.waitForResponse(r=>new URL(r.url()).searchParams.get('artist')==='방탄소년단');
+    await artist.click();await filtered;
+    await favorite.click();
+    assert.equal(await artist.getAttribute('aria-pressed'),'true');
+    await artist.click();
+    assert.equal(await favorite.textContent(),'☆');
+    assert.equal(await page.locator('.community-group-rail').count(),0);
 
-    // 그룹 찾기 창 열기 — 둘러보기 창은 열린 채로 남는다(미리보기와 같은 집 안에서 열린다).
-    await page.locator('button.community-group-find').evaluate(el=>el.click());
-    await page.waitForSelector('dialog.community-group-find[open]');
-    const panelStillOpen = await page.evaluate(() => document.getElementById('community-panel')?.open);
-    assert.equal(panelStillOpen, true, '그룹 찾기 창이 열려도 둘러보기 창은 열린다');
-    assert.ok((await page.locator('#community-group-find[open] [role=option]').count()) >= 5, '그룹 목록이 뜬 두');
-    for (const opt of await page.locator('#community-group-find[open] [role=option]').all()) {
-      const box = await opt.boundingBox();
-      assert.ok(box && box.height >= 44, `항목 높이가 44 이상: ${box?.height}`);
-    }
-    const dialogText = await page.locator('dialog.community-group-find').innerText();
-    assert.doesNotMatch(dialogText, /undefined|null|NaN/, '창 안에 undefined·null·NaN이 없다');
-
-    // 목록에서 '방탄소년단'을 고른다 → 칩이 1번(전체 칩 앞)이 된다.
-    await page.locator('[data-group-name="방탄소년단"]').click();
-    await page.waitForSelector('dialog.community-group-find:not([open])', { timeout: 3000 }).catch(() => {});
-    const chipLabels = await page.locator('#community-groups .community-group-chip').allTextContents();
-    assert.ok(chipLabels.length <= 8, '칩은 최대 8개');
-    assert.equal(chipLabels[0].trim(), '전체', '전체 칩은 맨 앞');
-    assert.deepEqual(chipLabels.slice(1,3).map(x=>x.trim()),['뉴진스','RIIZE'],'내 트리 두 그룹 우선');
-    assert.ok(chipLabels.includes('방탄소년단'),'선택된 공개 그룹 칩 유지');
-    const chipTops = await page.evaluate(() => [...document.querySelectorAll('#community-groups .community-group-chip')].map((c) => Math.round(c.getBoundingClientRect().top)));
-    assert.ok(chipTops.every((t) => t === chipTops[0]), '칩은 한 줄이다');
-
-    // 자동완성: 검색칸에 '방 탄'을 치면 후보 1위가 방탄소년단 — 공백을 무시한다.
-    await page.locator('#community-query').click();
+    await page.locator('.community-search-toggle').click();
     await page.locator('#community-query').fill('방 탄');
     await page.waitForSelector('#community-suggest .community-suggest-option', { timeout: 3000 });
-    const firstOption = (await page.locator('#community-suggest .community-suggest-option').first().innerText()).trim();
-    assert.match(firstOption, /방탄소년단/, '자동완성 후보 1위가 맞다');
-    await page.locator('#community-suggest .community-suggest-option').first().click();
+    const first = page.locator('#community-suggest .community-suggest-option').first();
+    assert.match(await first.innerText(), /방탄소년단/, '자동완성 후보 1위가 맞다');
+    const searched=page.waitForResponse(r=>new URL(r.url()).searchParams.get('q')==='방탄소년단');
+    await first.click();await searched;
     await page.waitForTimeout(200);
-    const chipsAfter = await page.locator('#community-groups .community-group-chip').allTextContents();
-    assert.equal(chipsAfter[0].trim(), '전체', '후보 선택 뒤에도 전체가 맨 앞');
-    assert.ok(chipsAfter.includes('방탄소년단'),'자동완성으로 고른 그룹 칩 유지');
-
-    // Esc로 창을 닫으면 초점이 그룹 찾기 단추로 돌아온다.
-    await page.locator('button.community-group-find').evaluate(el=>el.click());
-    await page.waitForSelector('dialog.community-group-find[open]');
+    assert.equal(await page.locator('#community-query').inputValue(),'방탄소년단');
+    await page.locator('.community-search-close').click();
+    await favorite.click();
     await page.keyboard.press('Escape');
     await page.waitForTimeout(200);
-    const findClosed = await page.locator('#community-group-find').evaluate(el=>!el.open);
-    assert.ok(findClosed,'Esc 뒤 그룹 찾기 내부 판 닫힘');
+    assert.equal(await dialog.evaluate(el=>el.open),false,'Esc 뒤 내부 판 닫힘');
+    assert.equal(await favorite.evaluate(el=>document.activeElement===el),true,'즐겨찾기로 초점 복귀');
 
-    // 390 폭에서도 같은 규칙 + 가로 넘침 0.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(200);
-    await page.locator('button.community-group-find').evaluate(el=>el.click());
-    await page.waitForSelector('dialog.community-group-find[open]');
-    for (const opt of await page.locator('#community-group-find[open] [role=option]').all()) {
-      assert.ok((await opt.boundingBox())?.height >= 44, '휴대폰에서도 항목 높이 44 이상');
-    }
+    await favorite.click();await add.click();
+    for(const star of await stars.all())assert.ok((await star.boundingBox())?.height>=44,'휴대폰에서도 항목 높이 44 이상');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     assert.equal(overflow <= 1, true, `가로 넘침 0: ${overflow}`);
     await page.keyboard.press('Escape');
@@ -749,7 +739,6 @@ const LOGIN_PROBE_HTML = `<!doctype html><html lang="ko"><head><meta charset="ut
     <label class="community-sort-label"><span>정렬</span><select id="community-sort"><option value="newest">최신순</option><option value="popular">많이 담긴 순</option></select></label>
     <button type="submit">찾기</button>
   </form>
-  <div class="community-group-rail"><div id="community-groups" role="group" aria-label="가수 그룹" tabindex="0"></div></div>
   <p id="community-feedback" role="status"></p>
   <section id="community-list" aria-live="polite"></section>
   <button id="community-more" type="button" hidden>다음 공개 트리 보기</button>
@@ -769,7 +758,6 @@ mountCommunity({
   dialog: document.getElementById('community-panel'),
   onOpenShare: () => {}, onStartRecord: () => {}, onShareOwn: () => {},
   hasOwnTree: () => false,
-  getArtistGroups: () => [],
   notify,
   isMember: () => false,
   requireLogin: prompt.requireLogin
@@ -891,3 +879,184 @@ testOrSkip('#1781 화면: 로그아웃 쓰기 입구는 요청 0건으로 같은
 });
 
 if (REQUIRE && skipReason) throw new Error('LT_COMMUNITY_784_REQUIRE=1 인데 화면 시험을 건너뛴다 — 깨진 채로 두지 않는다');
+
+
+testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠 크기', async () => {
+ const shots=process.env.LT_1893_SHOTS;
+ if(shots)await (await import('node:fs/promises')).mkdir(shots,{recursive:true});
+ const server=await serve();
+ let browser;
+ try {
+  browser=await chromium.launch({headless:true});
+  const origin='http://127.0.0.1:'+server.address().port;
+  const sizes=[[390,844],[390,740],[360,800],[1440,900]];
+  const groups=[{value:'BTS',count:3},{value:'아이유',count:1},{value:'아이브',count:1},{value:'르세라핌',count:1}];
+  const cards=groups.slice(0,3).map(({value},i)=>({
+   shareId:i?SHARE_ID+'-'+i:SHARE_ID,title:value+' 공개 트리',subject:value,summary:'첫 무대를 함께 감상해요',
+   momentCount:3,createdAt:'2026-11-20T09:30:00.000Z',cover:{title:'첫 순간',type:'photo',url:''},
+   stats:{hearts:3,favorites:1,hearted:false,favored:i===0},artist:value
+  }));
+  const moments=cards.map((card,i)=>{
+   const videoId=['m001111111a','m002222222b','m003333333c'][i];
+   return {id:'moment-'+i,videoId,shareId:card.shareId,treeTitle:card.title,title:'공개 세로 순간 '+i,
+    url:'https://www.youtube.com/shorts/'+videoId,thumbnail:'https://i.ytimg.com/vi/'+videoId+'/oardefault.jpg',
+    date:'2026-11-20',keywords:['가수:'+card.artist]};
+  });
+  for(const [width,height] of [...sizes,[844,390]])for(const theme of ['night','garden'])for(const kind of ['guest','member']){
+   const label=width+'x'+height+'-'+theme+'-'+kind;
+   const {ctx,page,errors,tree}=await openShellState(browser,origin,{kind,screen:'home',width,height,theme});
+   try {
+    const shot=screen=>shots&&page.screenshot({path:path.join(shots,label+'-'+screen+'.png'),animations:'disabled'});
+    let favoriteReads=0;
+    const writes=[];
+    await ctx.route('**/api/community/shares?**',route=>{
+     const q=new URL(route.request().url()).searchParams;
+     const data=cards.filter(card=>(!q.get('artist')||q.get('artist')===card.artist)&&(!q.get('q')||q.get('q')===card.artist));
+     return route.fulfill({json:{items:data,totalVisible:data.length,groups:groups.slice(0,3),groupsAll:groups}});
+    });
+    await ctx.route('**/api/community/me/favorites',route=>{
+     favoriteReads++;
+     return route.fulfill({json:{shareIds:[SHARE_ID]}});
+    });
+    await ctx.route('**/api/public/moments?**',route=>{
+     const q=new URL(route.request().url()).searchParams;
+     const data=moments.filter(item=>(!q.get('tag')||item.keywords.includes(q.get('tag')))&&!(q.get('exclude')||'').includes(item.videoId));
+     return route.fulfill({json:{items:data,groups:[{value:'서버 목록 가수',count:10}]}});
+    });
+    page.on('request',request=>{if(/^(POST|PUT|PATCH|DELETE)$/.test(request.method())&&new URL(request.url()).pathname.startsWith('/api/community/'))writes.push(request.method());});
+    const isNarrow=width<800||height===390;
+    const links=page.locator('.home-links .feedback-link:visible');
+    const footer=await links.count();
+    assert.equal(footer,isNarrow?0:5,label+' 바닥 링크');
+    const contrast=theme==='garden'?await page.evaluate(()=>{
+     const rgb=value=>value.match(/[\d.]+/g).map(Number);
+     const lum=([r,g,b])=>[r,g,b].map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((a,c,i)=>a+c*[.2126,.7152,.0722][i],0);
+     const ratio=(a,b)=>{const x=lum(rgb(a)),y=lum(rgb(b));return Number(((Math.max(x,y)+.05)/(Math.min(x,y)+.05)).toFixed(2));};
+     const stage=getComputedStyle(document.body).backgroundColor;
+     const brand=getComputedStyle(document.querySelector('.brand-word')),version=getComputedStyle(document.querySelector('.brand small'));
+     const styles=['#theme-toggle','#mobile-more'].map(sel=>getComputedStyle(document.querySelector(sel)));
+     return {logo:ratio(brand.color,stage),version:ratio(version.color,stage),
+      icons:styles.map(style=>ratio(style.color,style.backgroundColor)),borders:styles.map(style=>ratio(style.borderTopColor,stage))};
+    }):null;
+    if(contrast){
+     assert.ok(contrast.logo>=4.5&&contrast.version>=4.5,label+' 로고 대비 '+JSON.stringify(contrast));
+     assert.ok([...contrast.icons,...contrast.borders].every(r=>r>=3),label+' 아이콘·테두리 대비 '+JSON.stringify(contrast));
+    }
+    if(height!==390){
+     await shot('home');
+     await page.evaluate(()=>{location.hash='#explore';});
+     await page.locator('#community-list .community-card').first().waitFor();
+     const row=await page.locator('.community-top-row').evaluate(el=>{
+      const box=node=>{const r=node.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};};
+      const buttons=[...el.querySelectorAll('.community-tabs button,.community-search-toggle,.community-sort-trigger,.community-favorites-toggle')];
+      const selected=getComputedStyle(buttons[0]),idle=getComputedStyle(buttons[1]);
+      return {row:box(el),boxes:buttons.map(box),radii:buttons.map(btn=>getComputedStyle(btn).borderRadius),
+       selected:{background:selected.backgroundColor,border:selected.borderTopColor,color:selected.color,idle:idle.borderTopColor},
+       overflow:Math.max(document.documentElement.scrollWidth-innerWidth,document.querySelector('#community-panel').scrollWidth-document.querySelector('#community-panel').clientWidth)};
+     });
+     assert.equal(row.overflow,0,label+' 가로 넘침');
+     assert.equal(row.row.h,44);
+     assert.equal(new Set(row.radii).size,1);
+     for(const [i,r] of row.boxes.entries()){
+      assert.equal(r.y,row.row.y);
+      assert.equal(r.h,44);
+      assert.ok(r.w>=44&&r.x>=0&&r.x+r.w<=width);
+      if(i)assert.ok(r.x>=row.boxes[i-1].x+row.boxes[i-1].w);
+     }
+     assert.equal(row.selected.background,'rgba(0, 0, 0, 0)');
+     assert.equal(row.selected.border,row.selected.color);
+     assert.notEqual(row.selected.border,row.selected.idle);
+     assert.equal(await page.locator('#community-groups').count(),0);
+     await shot('explore');
+     const search=page.locator('#community-query');
+     await page.locator('.community-search-toggle').click();
+     assert.equal(await search.evaluate(e=>e===document.activeElement),true);
+     assert.equal((await search.boundingBox()).height,44);
+     await search.fill('아이유');
+     await page.locator('#community-list .community-card').getByText('아이유 공개 트리').waitFor();
+     await page.waitForFunction(()=>document.querySelectorAll('#community-list .community-card').length===1);
+     await shot('search');
+     await page.keyboard.press('Escape');
+     assert.equal(await search.isVisible(),false);
+     await page.locator('#community-list .community-card').getByText('BTS 공개 트리').waitFor();
+     const favorite=page.locator('#community-favorites'),toggle=page.locator('.community-favorites-toggle');
+     await toggle.click();
+     await favorite.locator('.community-favorites-add').click();
+     const star=favorite.getByRole('button',{name:'아이유 즐겨찾기'});
+     await favorite.getByRole('button',{name:'르세라핌 즐겨찾기'}).waitFor();
+     await star.click();
+     assert.equal(await star.getAttribute('aria-pressed'),'true');
+     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('lt41.myArtists'))),['아이유']);
+     await shot('artists');
+     await favorite.locator('.community-favorites-back').click();
+     const artist=favorite.getByRole('button',{name:'아이유',exact:true});
+     await artist.click();
+     await page.locator('#community-list .community-card').getByText('아이유 공개 트리').waitFor();
+     assert.equal(await page.locator('#community-list .community-card').count(),1);
+     await toggle.click();
+     assert.equal(await artist.getAttribute('aria-pressed'),'true');
+     await artist.click();
+     await page.locator('#community-list .community-card').getByText('BTS 공개 트리').waitFor();
+     await toggle.click();
+     await favorite.locator('.community-favorites-tabs').getByRole('button',{name:'트리',exact:true}).click();
+     if(kind==='member'){
+      await favorite.getByRole('button',{name:displayTreeTitle(tree.title),exact:true}).waitFor();
+      assert.equal(favoriteReads,1);
+     }else{
+      await favorite.getByRole('button',{name:'로그인',exact:true}).waitFor();
+      assert.equal(favoriteReads,0);
+     }
+     await shot('trees');
+     await favorite.locator('.community-favorites-close').click();
+     console.log('#1893 ROW',label,JSON.stringify({row:row.row,buttons:row.boxes.map(b=>b.w),overflow:row.overflow,contrast,footer}));
+     await page.locator('#community-tab-moments').click();
+    }else await page.evaluate(()=>{location.hash='#explore/moments';});
+    const stage=page.locator('.moments-stage');
+    await stage.waitFor();
+    if(isNarrow){
+     const geometry=await stage.evaluate(el=>{
+      const row=el.closest('dialog').querySelector('.community-top-row'),r=row.getBoundingClientRect();
+      const visible=[...row.querySelectorAll('button')].filter(button=>button.getClientRects().length&&getComputedStyle(button).visibility!=='hidden'&&!button.closest('.moments-scope-menu'));
+      const media=el.querySelector('.moments-card').getBoundingClientRect();
+      return {row:r.height,y:media.y,video:media.height,overflow:document.documentElement.scrollWidth-innerWidth,
+       hit:Math.min(...visible.map(b=>Math.min(b.getBoundingClientRect().width,b.getBoundingClientRect().height)))};
+     });
+     assert.deepEqual(geometry,{row:48,y:height===390?60:48,video:height-(height===390?60:48),overflow:0,hit:44},label+' 쇼츠 기준');
+     console.log('#1893 SHORTS',label,JSON.stringify(geometry));
+    }
+    if(height!==390){
+     await page.locator('.moments-scope-trigger').click();
+     const artist=page.locator('.moments-artist-chip[data-artist="아이유"]');
+     await artist.waitFor();
+     assert.deepEqual(await page.locator('.moments-artist-chip[data-artist]').allTextContents(),['전체','아이유']);
+     await artist.click();
+     await page.waitForFunction(()=>document.querySelector('.moments-stage').dataset.ltMomentsId==='m002222222b');
+     await page.locator('.moments-scope-trigger').click();
+     assert.equal(await artist.getAttribute('aria-pressed'),'true');
+     await artist.click();
+     await stage.waitFor();
+     await page.locator('.moments-scope-trigger').click();
+     await page.locator('.moments-scope-menu').getByRole('button',{name:'+ 가수 더하기'}).click();
+     const star=page.locator('#community-favorites').getByRole('button',{name:'아이유 즐겨찾기'});
+     assert.equal(await star.getAttribute('aria-pressed'),'true');
+     await star.click();
+     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('lt41.myArtists'))),[]);
+     await page.locator('.community-favorites-close').click();
+     await page.locator('.moments-scope-trigger').click();
+     assert.equal(await artist.count(),0);
+    }
+    if(kind==='member'&&height!==390){
+     await page.locator('#community-tab-trees').click();
+     await page.locator('.community-favorites-toggle').click();
+     const saved=page.locator('#community-favorites');
+     await saved.locator('.community-favorites-tabs').getByRole('button',{name:'트리',exact:true}).click();
+     await saved.getByRole('button',{name:displayTreeTitle(tree.title),exact:true}).click();
+     await page.waitForFunction(id=>location.hash==='#share/'+id+'/book',SHARE_ID);
+    }
+    assert.deepEqual(writes,[]);
+    assert.deepEqual(errors,[]);
+   }catch(error){error.message=label+' 검증 실패: '+error.message;throw error;}
+   finally{await ctx.close();}
+  }
+ }finally{try{await browser?.close();}finally{await new Promise(resolve=>server.close(resolve));}}
+});

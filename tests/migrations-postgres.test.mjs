@@ -1,3 +1,6 @@
+import { createCommunityRepo } from '../server/db/community-postgres.js';
+import { createDiscoverListing } from '../server/db/discover-postgres.js';
+import { createDiscoverProjectionRepo } from '../server/db/discover-projection-postgres.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -904,6 +907,56 @@ test('공지 표 — 재실행에 같고, 띠 종료 시각·영수증·감사 �
     assert.ok((await pool.query(`SELECT to_regclass('public.lovetree_notices') AS t`)).rows[0].t, '다시 적용하면 돌아온다');
   } finally {
     await pool.query('DELETE FROM lovetree_notice_audit WHERE product_id = $1', [productId]).catch(() => {});
+    await pool.end();
+  }
+});
+
+test('#1876 둘러보기 표의 이전, 되돌리기, 재적용과 기존 조회 복귀', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 1 });
+  const productId = 'lt-discover-' + randomUUID();
+  const subjectId = 'sub_' + 'a'.repeat(20);
+  const shareId = 'discover-' + 'b'.repeat(20);
+  const migration = await readFile(new URL('../server/db/migrations/discover-projection-261202.sql',import.meta.url),'utf8');
+  const rollback = await readFile(new URL('../server/db/rollbacks/discover-projection-261202-rollback.sql',import.meta.url),'utf8');
+  const listing = createDiscoverListing(pool);
+  const projection = createDiscoverProjectionRepo(pool);
+  const scope = { productId, viewerSubjectId:null, sort:'latest', weekSince:'2026-12-01T00:00:00Z', limit:12 };
+  try {
+    await pool.query(await readFile(SCHEMA_PATH,'utf8'));
+    await pool.query(rollback);
+    const active = () => createCommunityRepo(pool).listDiscoverableSummaries({productId,limit:12});
+    const original = async ()=>(await pool.query('SELECT * FROM lovetree_shares WHERE product_id=$1 AND share_id=$2',[productId,shareId])).rows[0];
+    await pool.query(`INSERT INTO lovetree_shares(product_id,subject_id,share_id,tree_id,entry_moment_id,initial_view,moment_count)
+      VALUES($1,$2,$3,'tree','moment','book',3)`,[productId,subjectId,shareId]);
+    await pool.query(`INSERT INTO lovetree_tree_visibility(product_id,subject_id,tree_id,visibility)
+      VALUES($1,$2,'tree','public')`,[productId,subjectId]);
+    await pool.query(`INSERT INTO lovetree_tree_discover(product_id,subject_id,tree_id) VALUES($1,$2,'tree')`,[productId,subjectId]);
+    const before = await original();
+    assert.equal((await active()).length,1);
+    assert.equal(await listing.list(scope),null);
+    assert.equal((await projection.refreshSubject({productId,subjectId})).available,false);
+    await pool.query(migration);
+    await pool.query(migration);
+    assert.equal(await listing.list(scope),null);
+    const { rows:[tables] } = await pool.query(`SELECT to_regclass('lovetree_discover_projection') AS cards,
+      to_regclass('lovetree_discover_week_rank') AS ranks,
+      to_regclass('lovetree_discover_real_popular_idx') AS popular,
+      to_regclass('lovetree_discover_search_idx') AS search`);
+    assert.ok(Object.values(tables).every(Boolean));
+    await projection.backfill({ productId,apply:true });
+    assert.deepEqual(await listing.list(scope),{items:[],nextCursor:null,totalVisible:0,ownerTreeCount:0,groups:[],groupsAll:[]});
+    await pool.query(rollback);
+    await pool.query(rollback);
+    assert.equal(await listing.list(scope),null);
+    assert.deepEqual(await original(),before);
+    assert.equal((await active()).length,1);
+    await createAccountRepo(pool).deleteAll({productId,subjectId,subjectHash:'a'.repeat(64)});
+    assert.equal(await original(),undefined,'되돌린 설치에서도 계정 삭제가 동작한다');
+    await pool.query(migration);
+    assert.equal(await listing.list(scope),null);
+  } finally {
+    await pool.query(migration).catch(()=>{});
     await pool.end();
   }
 });

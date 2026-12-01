@@ -1,3 +1,4 @@
+import { openHeaderSettings } from './helpers/shell-states.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -43,9 +44,7 @@ async function boot952(browser, { width = 1440, theme = 'night' } = {}) {
 }
 
 async function openSettings952(page) {
-  await page.click('#account-avatar');
-  await page.waitForFunction(() => !document.getElementById('account-popover')?.hidden, null, { timeout: 5000 });
-  await page.click('#account-open-settings');
+  await openHeaderSettings(page, { menuTimeout: 5000 });
   await page.waitForFunction(() => document.getElementById('account-settings')?.open, null, { timeout: 5000 });
 }
 
