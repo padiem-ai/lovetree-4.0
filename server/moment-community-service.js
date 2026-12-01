@@ -30,10 +30,12 @@ function jsonBody(request){
 }
 function clientKey(request){const value=String(request?.headers?.['idempotency-key']||'');if(!IDEMPOTENCY.test(value))throw new ApiError(400,'idempotency_key_required','안전한 중복 방지 키가 필요해요.');return value;}
 // canModerate: 작성자가 아닌데도 지울 수 있는 사람(그 트리의 주인·운영자). canEdit는 작성자만이다.
-function publicComment(row,viewer,isAiAuthor=false,canModerate=false){
+// isOwner: 댓글 작성자가 이 트리(공유)의 주인인지 서버가 판단한다. 주인의 내부 id는 내보내지 않는다.
+function publicComment(row,viewer,isAiAuthor=false,canModerate=false,ownerId=null){
  const mine=!!viewer&&row.subjectId===viewer;
+ const isOwner=!!ownerId&&row.subjectId===ownerId;
  const edited=!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));
- return {id:row.id,body:row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:mine||canModerate,canEdit:mine,authorLabel:mine?'나':'기록한 사람',...(isAiAuthor?{aiTester:true}:{})};
+ return {id:row.id,body:row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:mine||canModerate,canEdit:mine,isOwner,authorLabel:mine?'나':'기록한 사람',...(isAiAuthor?{aiTester:true}:{})};
 }
 
 export function createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,now=()=>Date.now(),makeId=()=>randomUUID(),rateLimiter=null}){
@@ -64,16 +66,16 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    // 삭제 단추는 작성자 말고도 그 트리의 주인과 운영자에게 보인다(지우는 길은 트리 댓글과 같은 한 곳이다).
    const canModerate=!!viewerSubjectId&&(share.subjectId===viewerSubjectId||await roleOf(viewerSubjectId)==='admin');
    const rows=await communityRepo.listMomentComments({productId,shareId,momentId,limit:MOMENT_COMMENT_LIMIT});
-   return rows.map(row=>publicComment(row,viewerSubjectId,row.aiTester===true,canModerate));
+   return rows.map(row=>publicComment(row,viewerSubjectId,row.aiTester===true,canModerate,share.subjectId));
   },
   async comment(subjectId,shareId,momentId,body,key){
-   await publicMoment(shareId,momentId,subjectId,'comment_blocked');
+   const {share}=await publicMoment(shareId,momentId,subjectId,'comment_blocked');
    await rate(subjectId,'comment',12);
    const text=clean(body,1000);
    if(!text)throw new ApiError(400,'comment_empty','댓글을 입력해 주세요.');
    const row=await communityRepo.createMomentComment({productId,commentId:makeId(),shareId,momentId,subjectId,body:text,clientKey:key});
    if(row.shareId!==shareId||row.momentId!==momentId)throw new ApiError(409,'idempotency_conflict','다른 댓글에 사용한 요청이에요.');
-   return publicComment(row,subjectId,isAiTesterRole(await roleOf(subjectId)));
+   return publicComment(row,subjectId,isAiTesterRole(await roleOf(subjectId)),false,share.subjectId);
   },
   // 순간 댓글 신고 — 트리 신고와 같은 신고 표(client_key 중복 방지 포함)로 들어가고,
   // 어떤 댓글인지 comment_id 로 붙는다. 운영센터는 기존 관리자 경로(신고 목록·처리)로 처리한다.

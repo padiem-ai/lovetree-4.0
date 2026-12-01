@@ -2,6 +2,7 @@
 // iframe은 지금 것과 다음 것만 둔다 — 넘긴 것은 DOM에서 제거한다(동시에 살아 있는 iframe ≤ 2).
 // 세로 판정은 서버가 화면과 같은 함수(isVerticalMoment)로 해서 내려준다 — 여기서는 새로 만들지 않는다.
 import {parseTag,tagKey} from './tags.mjs';
+import {commentHead} from './community-comment-head.mjs';
 // #1060: 썸네일 주소 글자는 정본(youtube-id.mjs) 한 벌에서만 만든다.
 import {youtubeStageThumbUrl} from './youtube-id.mjs';
 import {fallbackCardMarkup,setThumbnailCandidates} from './thumb-fallback.mjs';
@@ -224,7 +225,7 @@ let soundButton=null;
  const whenOf=(value)=>{try{return when?when(value):String(value||'').slice(0,10);}catch{return '';}};
  const paintCommentsRow=(comment)=>{
   const item=el('article','community-comment');const edited=comment.edited?' · 수정됨':'';
-  item.append(el('small','',`${comment.aiTester?'AI 명예회원 · ':''}${comment.authorLabel} · ${whenOf(comment.createdAt)}${edited}`));
+  item.append(commentHead(comment,{lead:comment.aiTester?'AI 명예회원 · ':'',tail:` · ${whenOf(comment.createdAt)}${edited}`}));
   item.append(el('p','',comment.body));
   if(comment.canDelete){
    const remove=el('button','community-link','삭제'),target=current();
