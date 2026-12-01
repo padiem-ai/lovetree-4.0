@@ -25,6 +25,12 @@ test('#1423 바탕 그림 방식: 직접 그린 그림 한 장 위에 공만 얹
   assert.match(css,/background-color:var\(--lt-xmas-plate-color/);
   assert.match(css,/\.lt-xmas-plate\{[^}]*pointer-events:none/);
   assert.match(css,/\.lt-xmas-plate \*\{pointer-events:none\}/);
+  // 남는 곳을 메우는 흐린 층도 누름을 받지 않고, 이미 받은 그림으로 만든다(새로 받지 않는다).
+  assert.match(css,/\.lt-xmas-backdrop\{[^}]*pointer-events:none/);
+  assert.match(view,/createImageBitmap\(img,\{resizeWidth:w,resizeHeight:h/);
+  // 그림은 공이 처음 그려진 뒤에만 화면에 넣는다.
+  assert.match(view,/const loaded=\(\)=>afterFirstPaint\(/);
+  assert.match(view,/for\(const task of local\.afterPaint\.splice\(0\)\)task\(\)/);
   assert.match(view,/stage\.style\.setProperty\('--lt-xmas-plate-color',p\.colors\[theme\]\)/);
   assert.match(view,/img\.decoding='async'/);
   // 화면 크기와 테마에 맞는 한 장만 고른다.

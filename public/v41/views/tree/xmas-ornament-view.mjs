@@ -158,8 +158,8 @@ export function createXmasOrnamentView() {
   if(!stage||!world||!cardsEl||!shared)throw new Error('tree view is not ready');
   const state=shared.state;
   const local={
-    active:false,star:'first',expanded:false,plate:null,roomy:null,moved:false,press:null,snapshot:null,
-    observer:null,resize:null,theme:null,frame:0,paintFrames:[],firstPaintMs:null,metrics:{}
+    active:false,star:'first',expanded:false,plate:null,backdrop:null,roomy:null,moved:false,press:null,snapshot:null,
+    observer:null,resize:null,theme:null,frame:0,paintFrames:[],afterPaint:[],firstPaintMs:null,metrics:{}
   };
   const nativeSnapshot=()=>({
     nodes:[...cardsEl.childNodes],layout:state.layout,ribbons:state.ribbons,
@@ -196,6 +196,29 @@ export function createXmasOrnamentView() {
     if(e.key==='+'||e.key==='='||e.key==='-'||
       (e.key.startsWith('Arrow')&&!e.target.closest?.('.lt-xmas-moment,.lt-xmas-gift-group')))markMoved();
   };
+  // 무대가 그림보다 넓거나 높으면 남는 곳에 같은 그림을 작게 줄여 흐리게 깐다(새로 받지 않는다).
+  const setBackdrop=img=>{
+    const w=64,h=Math.max(8,Math.round(64*img.naturalHeight/img.naturalWidth));
+    const canvas=make('canvas','lt-xmas-backdrop');
+    canvas.width=w;canvas.height=h;
+    canvas.setAttribute('aria-hidden','true');
+    const put=source=>{
+      if(!local.active||local.plate?.img!==img)return;
+      try{canvas.getContext('2d').drawImage(source,0,0,w,h);}catch{return;}
+      local.backdrop?.remove();
+      stage.prepend(canvas);
+      local.backdrop=canvas;
+    };
+    // 작게 줄이는 일은 화면을 막지 않게 뒤에서 한다.
+    if(typeof createImageBitmap==='function'){
+      createImageBitmap(img,{resizeWidth:w,resizeHeight:h,resizeQuality:'low'}).then(put,()=>put(img));
+    }else put(img);
+  };
+  // 공이 처음 그려진 뒤에 할 일을 모아 둔다.
+  const afterFirstPaint=task=>{
+    if(local.firstPaintMs!=null)task();
+    else local.afterPaint.push(task);
+  };
   // 바탕 그림을 배치에 맞춰 놓는다. 그림이 늦게 와도 공과 단추는 이미 보이고 눌린다.
   const syncPlate=model=>{
     const p=model.plate,theme=themeName(),src=p.files[theme];
@@ -215,17 +238,26 @@ export function createXmasOrnamentView() {
       const img=ready||new Image();
       img.className='lt-xmas-plate-image';
       img.alt='';img.draggable=false;img.decoding='async';
-      const shown=()=>{
-        if(node.img!==img)return;
-        img.classList.add('is-ready');
-        node.readyMs=performance.now();
-        local.metrics.plateReadyMs=node.readyMs;
-      };
       node.img=img;node.src=src;node.readyMs=null;
+      local.backdrop?.remove();local.backdrop=null;
       if(!ready)img.src=src;
-      if(img.complete&&img.naturalWidth)shown();
-      else img.addEventListener('load',shown,{once:true});
-      node.root.prepend(img);
+      // 그림은 공이 처음 그려진 뒤에만 화면에 넣는다. 받는 일과 푸는 일은 그동안 뒤에서 한다.
+      const show=()=>{
+        if(node.img!==img||!local.active)return;
+        node.root.prepend(img);
+        requestAnimationFrame(()=>{
+          if(node.img!==img||!local.active)return;
+          img.classList.add('is-ready');
+          node.readyMs=performance.now();
+          local.metrics.plateReadyMs=node.readyMs;
+          setBackdrop(img);
+        });
+      };
+      const loaded=()=>afterFirstPaint(()=>{
+        (img.decode?img.decode():Promise.resolve()).catch(()=>{}).then(show);
+      });
+      if(img.complete&&img.naturalWidth)loaded();
+      else img.addEventListener('load',loaded,{once:true});
     }
     if(node.kind!==p.kind){
       node.lights?.remove();
@@ -404,6 +436,7 @@ export function createXmasOrnamentView() {
       const second=requestAnimationFrame(()=>{
         local.firstPaintMs=performance.now();
         local.metrics.firstPaintMs=local.firstPaintMs;
+        for(const task of local.afterPaint.splice(0))task();
       });
       local.paintFrames.push(second);
     });
@@ -428,8 +461,11 @@ export function createXmasOrnamentView() {
     if(local.frame)cancelAnimationFrame(local.frame);
     for(const frame of local.paintFrames)cancelAnimationFrame(frame);
     local.paintFrames.length=0;
+    local.afterPaint.length=0;
     local.plate?.root.remove();
     local.plate=null;
+    local.backdrop?.remove();
+    local.backdrop=null;
     stage.style.removeProperty('--lt-xmas-plate-color');
     stage.style.removeProperty('--lt-xmas-star-clip');
     if(local.snapshot){

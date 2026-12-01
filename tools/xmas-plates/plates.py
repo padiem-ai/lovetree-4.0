@@ -21,6 +21,8 @@ Rm = R
 
 # 휴대폰 그림의 바깥 여백(왼쪽, 위, 오른쪽, 아래): 무대 비율이 달라도 빈 띠가 생기지 않게 한다.
 PHONE_BLEED = (40, 30, 40, 20)
+# 넓은 화면 그림의 좌우 여백: 앱 틀 안의 납작한 무대(가로가 세로의 2.4배쯤)까지 덮는다.
+WIDE_BLEED = (360, 0, 360, 0)
 
 
 def vignette(c, strength=0.3, cx=0.5, cy=0.52):
@@ -79,7 +81,9 @@ def paint_tree(c, f, snow=0.55, berries=7, cones=3, crown=True, plan=True):
 
 def wide_night(ss=1.0, seed=5):
     W, H = 1920, 1080
-    c = Canvas(W, H, ss=ss, seed=seed)
+    # 납작한 무대에서도 그림이 양옆을 덮도록 좌우 여백을 더 그린다.
+    c = Canvas(W, H, ss=ss, seed=seed, bleed=WIDE_BLEED)
+    LX, RX = c.L, c.R
     rng = c.rng
     ax = 960
     FLOOR = 902
@@ -90,7 +94,7 @@ def wide_night(ss=1.0, seed=5):
         g1 = np.exp(-(((X - 95) ** 2 + (Y - 640) ** 2) / (2 * 300.0 ** 2)))[..., None] * col(74, 36, 10)
         g2 = np.exp(-(((X - 1720) ** 2 + (Y - 520) ** 2) / (2 * 260.0 ** 2)))[..., None] * col(50, 25, 8)
         return base + g1 + g2
-    c.fill(c.rect(0, 0, W, FLOOR + 4), wall_fn, ang=lambda X, Y: 0.5 + 0.4 * np.sin(X / 300.0) + 0.3 * np.cos(Y / 260.0),
+    c.fill(c.rect(LX, 0, RX, FLOOR + 4), wall_fn, ang=lambda X, Y: 0.5 + 0.4 * np.sin(X / 300.0) + 0.3 * np.cos(Y / 260.0),
            size=(84, 26), density=1.8, alpha=0.5, jitter=3, hue_jit=1.5)
     for i in range(46):
         px = rng.uniform(520, 1600); py = rng.uniform(30, 820)
@@ -103,24 +107,27 @@ def wide_night(ss=1.0, seed=5):
     # 나무 뒤 벽에 번지는 빛
     c.dab(ax, 560, 700, col(150, 92, 112), alpha=0.27, mode='screen', gauss=True, ry=540)
     c.dab(ax, 420, 380, col(170, 110, 100), alpha=0.16, mode='screen', gauss=True, ry=330)
+    # ---- 왼쪽 끝 커튼
+    R.curtain(c, LX - 10, -20, -70, 716, folds=5, light=(96, 640), taper=50)
     # ---- 창
     gx0, gy0, gx1, gy1 = 84, 62, 448, 664
     R.window(c, gx0, gy0, gx1, gy1)
     R.window_frame(c, gx0, gy0, gx1, gy1, t=26)
     # 창 아래 널벽과 창턱
-    R.wood(c, c.rect(0, 716, 540, FLOOR + 2), (84, 50, 40), math.pi / 2, size=(70, 9),
+    R.wood(c, c.rect(LX, 716, 540, FLOOR + 2), (84, 50, 40), math.pi / 2, size=(70, 9),
            lit=lambda X, Y: 0.62 + 0.5 * np.exp(-(((X - 150) ** 2 + (Y - 700) ** 2) / (2 * 220.0 ** 2))), grain=26)
-    for bx in range(48, 540, 82):
+    for bx in range(48 - 82 * 5, 540, 82):
         c.lines([np.array([(bx, 720), (bx, FLOOR)], F32)], col(26, 14, 18), width=2.2, alpha=0.6)
         c.lines([np.array([(bx + 3, 720), (bx + 3, FLOOR)], F32)], col(128, 80, 60), width=1.0, alpha=0.3)
     sill_top = c.poly([(30, 690), (500, 690), (520, 714), (10, 714)])
     R.wood(c, sill_top, (128, 80, 56), 0.0, size=(80, 6),
            lit=lambda X, Y: 0.6 + 0.7 * np.exp(-(((X - 150) ** 2) / (2 * 190.0 ** 2))), grain=10)
-    R.wood(c, c.rect(10, 714, 520, 730), (64, 38, 34), 0.0, size=(80, 5), grain=6)
-    c.lines([np.array([(10, 714), (520, 714)], F32)], col(190, 124, 78), width=1.6, alpha=0.7)
+    R.wood(c, c.rect(LX, 714, 520, 730), (64, 38, 34), 0.0, size=(80, 5), grain=6)
+    c.lines([np.array([(LX, 714), (520, 714)], F32)], col(190, 124, 78), width=1.6, alpha=0.7)
     # ---- 선반
     sx0 = 1642
-    back = c.rect(sx0, 0, W, 936)
+    SR = 2012          # 선반 오른쪽 끝
+    back = c.rect(sx0, 0, SR, 936)
     R.wood(c, back, (62, 37, 32), math.pi / 2, size=(80, 10),
            lit=lambda X, Y: 0.75 + 0.6 * np.exp(-(((X - 1760) ** 2 + (Y - 600) ** 2) / (2 * 230.0 ** 2))), grain=30)
     shelves = [322, 520, 722]
@@ -135,7 +142,7 @@ def wide_night(ss=1.0, seed=5):
         c.dab(1796, ty0 + 6, 190, col(4, 2, 6), alpha=0.5, ry=(ty1 - ty0) * 0.34, hard=0.0, clip=back)
     # 맨 위 칸: 책과 유리 초
     R.books(c, 1778, shelves[0], [(26, 176, (210, 192, 166), 0.0), (24, 190, (46, 66, 110), 0.0), (30, 182, (124, 36, 46), 0.0),
-                                   (22, 168, (88, 26, 36), 0.02), (28, 186, (150, 46, 50), 0.05)])
+                                   (22, 168, (88, 26, 36), 0.02), (28, 186, (150, 46, 50), 0.05), (24, 172, (52, 86, 62), 0.08)])
     R.votive(c, 1716, shelves[0], 56, 64, heart=True)
     # 가운데 칸: 스노볼과 유리 초
     R.snow_globe(c, 1766, shelves[1], 62)
@@ -145,19 +152,46 @@ def wide_night(ss=1.0, seed=5):
     R.deer(c, 1866, shelves[2], 104)
     # 선반 널
     for sy in shelves:
-        R.wood(c, c.rect(sx0 + 30, sy, W, sy + 18), (112, 70, 50), 0.0, size=(80, 6),
+        R.wood(c, c.rect(sx0 + 30, sy, SR - 26, sy + 18), (112, 70, 50), 0.0, size=(80, 6),
                lit=lambda X, Y: 0.8 + 0.4 * np.exp(-((X - 1760) ** 2) / (2 * 120.0 ** 2)), grain=6)
-        c.lines([np.array([(sx0 + 30, sy), (W, sy)], F32)], col(214, 146, 90), width=1.8, alpha=0.75)
-        c.lines([np.array([(sx0 + 30, sy + 18), (W, sy + 18)], F32)], col(16, 8, 12), width=3.0, alpha=0.7)
+        c.lines([np.array([(sx0 + 30, sy), (SR - 26, sy)], F32)], col(214, 146, 90), width=1.8, alpha=0.75)
+        c.lines([np.array([(sx0 + 30, sy + 18), (SR - 26, sy + 18)], F32)], col(16, 8, 12), width=3.0, alpha=0.7)
         c.dab(1790, sy + 40, 150, col(6, 2, 6), alpha=0.35, ry=26, hard=0.1)
     c.dab(1780, 600, 300, col(255, 186, 120), alpha=0.5, mode='light', gain=0.4, gauss=True, clip=back)
     # 아래 문짝
-    R.wood(c, c.rect(sx0 + 30, 740, W, 936), (70, 44, 38), math.pi / 2, size=(80, 9), grain=16)
-    for dx in (sx0 + 44, 1790):
-        c.lines([np.array([(dx, 760), (dx + 118, 760), (dx + 118, 916), (dx, 916), (dx, 760)], F32)], col(24, 12, 16), width=2.4, alpha=0.6)
-        c.lines([np.array([(dx + 3, 763), (dx + 115, 763)], F32)], col(140, 90, 64), width=1.0, alpha=0.4)
+    R.wood(c, c.rect(sx0 + 30, 740, SR - 26, 936), (70, 44, 38), math.pi / 2, size=(80, 9), grain=16)
+    for dx in (sx0 + 44, 1836):
+        c.lines([np.array([(dx, 760), (dx + 136, 760), (dx + 136, 916), (dx, 916), (dx, 760)], F32)], col(24, 12, 16), width=2.4, alpha=0.6)
+        c.lines([np.array([(dx + 3, 763), (dx + 133, 763)], F32)], col(140, 90, 64), width=1.0, alpha=0.4)
+    # 선반 오른쪽 옆판과 받침
+    R.wood(c, c.rect(SR - 26, 0, SR, 936), (84, 52, 42), math.pi / 2, size=(90, 7), grain=14)
+    c.lines([np.array([(SR - 26, 0), (SR - 26, 936)], F32)], col(20, 10, 14), width=3.0, alpha=0.6)
+    c.lines([np.array([(SR, 0), (SR, 936)], F32)], col(150, 96, 62), width=2.0, alpha=0.6)
+    c.dab(SR + 46, 520, 60, col(6, 3, 8), alpha=0.4, ry=520, hard=0.0)
+    # ---- 오른쪽 벽: 솔가지 고리 장식
+    wx, wy, wr = 2150, 360, 96
+    c.dab(wx + 8, wy + 14, wr * 1.35, col(6, 3, 8), alpha=0.4, hard=0.1)
+    wf = Fir(c, 0, 0, 10, 10, seed=41, k=1.05)
+    for i in range(34):
+        a0 = 2 * math.pi * i / 34 + wf.rng.normal(0, 0.05)
+        rr = wr * (0.92 + 0.16 * wf.rng.random())
+        bx, by = wx + rr * math.cos(a0), wy + rr * math.sin(a0)
+        ta = a0 + math.pi / 2 + wf.rng.normal(0, 0.35)
+        ln = 58 + 22 * wf.rng.random()
+        tip = (bx + ln * math.cos(ta), by + ln * math.sin(ta))
+        wf.bough((bx, by), (bx + 0.5 * ln * math.cos(ta - 0.25), by + 0.5 * ln * math.sin(ta - 0.25)), tip,
+                 0.14, 0.55 + 0.3 * wf.rng.random(), lit_stem=True, shadow=0.3, mask=False)
+    for (ba, bs) in ((0.4, 1.1), (1.9, 1.0), (3.3, 1.1), (4.6, 1.0), (5.6, 1.05)):
+        wf.berries(wx + wr * math.cos(ba), wy + wr * math.sin(ba), bs)
+    for i in range(14):
+        ba = 2 * math.pi * (i + 0.5) / 14
+        glow(c, wx + wr * 1.02 * math.cos(ba), wy + wr * 1.02 * math.sin(ba), 26, (255, 180, 84), 0.5, core=2.4)
+    paint_bow(c, wx, wy + wr + 6, 44, 28, (182, 30, 40), tails=1.1, shadow=0.3)
+    # ---- 오른쪽 바닥의 큰 랜턴
+    R.wood(c, c.rect(SR, FLOOR - 22, RX, FLOOR + 2), (58, 36, 44), 0.0, size=(90, 6), grain=6)
+    c.dab(2160, 760, 330, col(255, 190, 120), alpha=0.5, mode='light', gain=0.45, gauss=True)
     # ---- 마루
-    fm = c.rect(0, FLOOR, W, H)
+    fm = c.rect(LX, FLOOR, RX, H)
     vp = (960.0, 380.0)
     def floor_fn(X, Y):
         d = np.hypot((X - 960) / 880.0, (Y - 1010) / 230.0)
@@ -169,7 +203,10 @@ def wide_night(ss=1.0, seed=5):
         c.lines([np.array([(xb + 4, H), (xt + 2, FLOOR)], F32)], col(150, 96, 70), width=1.0, alpha=0.22)
     R.wood(c, c.rect(520, FLOOR - 22, sx0, FLOOR + 2), (58, 36, 44), 0.0, size=(90, 6), grain=14)
     c.lines([np.array([(520, FLOOR - 22), (sx0, FLOOR - 22)], F32)], col(120, 78, 84), width=1.4, alpha=0.5)
-    c.lines([np.array([(0, FLOOR + 2), (W, FLOOR + 2)], F32)], col(10, 6, 10), width=3.0, alpha=0.6)
+    c.lines([np.array([(LX, FLOOR + 2), (RX, FLOOR + 2)], F32)], col(10, 6, 10), width=3.0, alpha=0.6)
+    c.dab(2170, 1000, 200, col(6, 3, 8), alpha=0.5, ry=30, hard=0.1)
+    R.lantern(c, 2170, 1004, 128, 178)
+    c.dab(2170, 1000, 330, col(255, 176, 110), alpha=0.5, mode='light', gain=0.7, gauss=True, ry=90, clip=fm)
     # 마루에 비친 따뜻한 빛
     for (lx, lr, la) in ((960, 620, 0.5), (110, 300, 0.45), (1760, 260, 0.35)):
         c.dab(lx, 960, lr, col(255, 176, 110), alpha=la, mode='light', gain=0.8, gauss=True, ry=110, clip=fm)
@@ -197,14 +234,14 @@ def wide_night(ss=1.0, seed=5):
     for (bx, by) in ((40, 760), (130, 778), (232, 770), (318, 786)):
         helper.berries(bx, by, 1.15)
     # 담요 덮인 소파 팔걸이
-    arm = smooth([(-30, 846), (50, 812), (150, 800), (238, 826), (296, 890), (322, 990), (334, 1100), (-30, 1100)], n=8, closed=True)
+    arm = smooth([(LX - 60, 838), (-150, 826), (50, 812), (150, 800), (238, 826), (296, 890), (322, 990), (334, 1100), (LX - 60, 1100)], n=8, closed=True)
     am = c.poly(arm)
     def blanket_fn(X, Y):
         lit = np.exp(-(((X - 120) ** 2 + (Y - 800) ** 2) / (2 * 150.0 ** 2)))
         sh = 0.50 + 0.85 * lit - 0.26 * np.clip((Y - 900) / 200.0, 0, 1) - 0.22 * np.clip((X - 200) / 130.0, 0, 1)
         return col(122, 28, 38) * sh[..., None]
     c.fill(am, blanket_fn, ang=lambda X, Y: 0.9 + (X - 150) / 500.0, size=(44, 9), density=2.2, alpha=0.8, jitter=7)
-    for i in range(-8, 22):
+    for i in range(-18, 22):
         off = i * 46
         p = bez2((-60 + off, 760), (40 + off, 900), (10 + off, 1110), 14)
         c.lines([p], col(48, 8, 18), width=15, alpha=0.5, clip=am)
@@ -212,7 +249,7 @@ def wide_night(ss=1.0, seed=5):
         c.lines([p + np.array([9, 0], F32)], col(232, 204, 166), width=1.5, alpha=0.6, clip=am)
     for i in range(0, 12):
         yy = 790 + i * 40
-        p = bez2((-60, yy + 30), (140, yy - 20), (380, yy + 60), 14)
+        p = bez2((LX - 60, yy + 44), (60, yy - 14), (380, yy + 60), 20)
         c.lines([p], col(48, 8, 18), width=15, alpha=0.5, clip=am)
         c.lines([p + np.array([0, 21], F32)], col(190, 60, 60), width=6, alpha=0.4, clip=am)
         c.lines([p + np.array([0, 9], F32)], col(232, 204, 166), width=1.5, alpha=0.6, clip=am)
@@ -229,17 +266,17 @@ def wide_night(ss=1.0, seed=5):
             c.lines([np.array([(p[0] + ox, p[1]), (p[0] + ox + hr.uniform(7, 15), p[1] + hr.uniform(8, 16))], F32)],
                     col(228, 208, 178) * hr.uniform(0.7, 1.0), width=1.6, alpha=0.9)
     # 뜨개 쿠션
-    pil = smooth([(-40, 868), (60, 846), (128, 880), (116, 990), (40, 1030), (-40, 1010)], n=8, closed=True)
+    pil = smooth([(-150, 900), (-70, 858), (60, 846), (128, 880), (116, 990), (40, 1030), (-90, 1034), (-158, 980)], n=8, closed=True)
     pm = c.poly(pil)
     c.dab(70, 960, 130, col(10, 2, 8), alpha=0.55, ry=110, hard=0.05, clip=am)
     def pillow_fn(X, Y):
-        d = np.hypot((X - 40) / 120.0, (Y - 935) / 105.0)
+        d = np.hypot((X + 10) / 150.0, (Y - 938) / 105.0)
         lit = np.exp(-(((X - 62) ** 2 + (Y - 892) ** 2) / (2 * 80.0 ** 2)))
         sh = 0.46 + 0.62 * lit + 0.12 * (1 - np.clip(d, 0, 1))
         return mixc(col(150, 118, 100), col(250, 240, 222), np.clip(sh, 0, 1)[..., None])
     c.fill(pm, pillow_fn, ang=1.3, size=(15, 6), density=2.8, alpha=0.8, jitter=6)
     # 꽈배기 뜨개 결
-    for ix in range(-2, 9):
+    for ix in range(-7, 9):
         bx = -34 + ix * 19
         for iy in range(26):
             py = 846 + iy * 7.4
@@ -248,10 +285,10 @@ def wide_night(ss=1.0, seed=5):
             c.lines([np.array([(px - 5 * lean, py - 3), (px + 5 * lean, py + 4)], F32)], col(126, 98, 84), width=2.6, alpha=0.36, clip=pm)
             c.lines([np.array([(px - 5 * lean, py - 4.6), (px + 5 * lean, py + 2.4)], F32)], col(255, 250, 240), width=1.5, alpha=0.5, clip=pm)
         c.lines([np.array([(bx + 9.5, 846), (bx + 9.5 + 9, 1040)], F32)], col(110, 84, 74), width=1.6, alpha=0.3, clip=pm)
-    for (dx, dy, rr, aa) in ((122, 950, 46, 0.5), (60, 1026, 70, 0.5), (-30, 1000, 50, 0.35), (110, 870, 30, 0.25)):
+    for (dx, dy, rr, aa) in ((122, 950, 46, 0.5), (60, 1026, 70, 0.5), (-130, 960, 50, 0.45), (110, 870, 30, 0.25)):
         c.dab(dx, dy, rr, col(96, 60, 56), alpha=aa, ry=rr * 1.3, hard=0.0, clip=pm)
     c.dab(52, 890, 70, col(255, 236, 200), alpha=0.35, mode='screen', gauss=True, clip=pm)
-    c.lines([smooth([(-40, 868), (60, 846), (128, 880)], n=8)], col(255, 236, 200), width=2.0, alpha=0.6)
+    c.lines([smooth([(-70, 858), (60, 846), (128, 880)], n=8)], col(255, 236, 200), width=2.0, alpha=0.6)
     # ---- 나무
     TOP, BOTTOM, HW = 166, 868, 533
     c.dab(ax, 992, 130, col(6, 3, 6), alpha=0.6, ry=22, hard=0.1)
@@ -396,14 +433,15 @@ def phone_night(ss=1.0, seed=6):
 
 def wide_garden(ss=1.0, seed=7):
     W, H = 1920, 1080
-    c = Canvas(W, H, ss=ss, seed=seed)
+    c = Canvas(W, H, ss=ss, seed=seed, bleed=WIDE_BLEED)
+    LX, RX = c.L, c.R
     rng = c.rng
     ax = 960
     G.backdrop(c, W, H, 760, sun=(0.5, 0.10))
-    G.hedge(c, 0, W, 470, 640, seed=3)
-    G.fence(c, -10, W + 10, 548, 770, step=48, pw=31)
-    G.hedge(c, 0, 420, 700, 800, seed=4, dark=(110, 160, 92), light=(176, 208, 126))
-    G.hedge(c, 1500, W, 700, 800, seed=5, dark=(110, 160, 92), light=(176, 208, 126))
+    G.hedge(c, LX, RX, 470, 640, seed=3)
+    G.fence(c, LX - 10, RX + 10, 548, 770, step=48, pw=31)
+    G.hedge(c, LX, 420, 700, 800, seed=4, dark=(110, 160, 92), light=(176, 208, 126))
+    G.hedge(c, 1500, RX, 700, 800, seed=5, dark=(110, 160, 92), light=(176, 208, 126))
     # 기둥과 꽃 덩굴
     G.post(c, 150, 44, -10, 880)
     G.post(c, 1726, 44, -10, 880)
@@ -411,11 +449,15 @@ def wide_garden(ss=1.0, seed=7):
     G.flower_vine(c, [(1748, 900), (1784, 760), (1736, 610), (1780, 460), (1730, 310), (1768, 170), (1690, 70), (1500, 30)], n=44, flowers=16, seed=12)
     G.flower_vine(c, [(-10, 60), (120, 110), (240, 70), (360, 130), (470, 90)], n=22, flowers=9, seed=13, leaf_size=(18, 34))
     G.flower_vine(c, [(1930, 60), (1800, 110), (1680, 70), (1560, 130), (1450, 90)], n=22, flowers=9, seed=14, leaf_size=(18, 34))
+    G.flower_vine(c, [(LX - 10, 150), (-250, 70), (-130, 140), (-10, 60)], n=20, flowers=8, seed=15, leaf_size=(18, 34))
+    G.flower_vine(c, [(RX + 10, 150), (2170, 70), (2050, 140), (1930, 60)], n=20, flowers=8, seed=16, leaf_size=(18, 34))
+    G.hydrangea(c, -210, 790, 104, heads=5, seed=6)
+    G.hydrangea(c, 2130, 790, 104, heads=5, seed=7)
     G.hydrangea(c, 300, 760, 96, heads=5, seed=2)
     G.hydrangea(c, 96, 850, 84, heads=4, seed=3)
     G.hydrangea(c, 1640, 760, 96, heads=5, seed=4)
     G.hydrangea(c, 1836, 850, 84, heads=4, seed=5)
-    G.grass(c, 0, W, 790, H, n=2400, seed=4)
+    G.grass(c, LX, RX, 790, H, n=3300, seed=4)
     G.patio(c, ax, 1002, 640, 66)
     # 나무
     TOP, BOTTOM, HW = 166, 868, 533
@@ -436,14 +478,15 @@ def wide_garden(ss=1.0, seed=7):
     star = paint_star(c, ax, 114, 76, glow_col=(255, 244, 190), glow_a=0.8)
     paint_bow(c, ax, 196, 60, 38, (248, 234, 204), tails=1.0, shadow=0.25)
     # 앞쪽 들꽃
-    for i, (dx, dy, dr) in enumerate(((70, 960, 34), (160, 1010, 40), (250, 968, 28), (40, 1044, 30), (330, 1030, 26), (1700, 1020, 26))):
+    for i, (dx, dy, dr) in enumerate(((70, 960, 34), (160, 1010, 40), (250, 968, 28), (40, 1044, 30), (330, 1030, 26), (1700, 1020, 26),
+                                     (-150, 984, 36), (-270, 1034, 30), (-60, 1040, 26), (2060, 1004, 32), (2200, 1040, 28))):
         G.daisy(c, dx, dy, dr, seed=i)
-    for i in range(16):
+    for i in range(22):
         G.lavender(c, 1610 + i * 20 + rng.uniform(-6, 6), 1090, rng.uniform(110, 190), seed=20 + i, lean=rng.uniform(-0.12, 0.12))
     for i in range(7):
         G.lavender(c, 380 + i * 18 + rng.uniform(-6, 6), 1092, rng.uniform(80, 130), seed=50 + i, lean=rng.uniform(-0.12, 0.12))
-    G.grass(c, 0, 520, 1010, H + 10, n=260, seed=8, long=40)
-    G.grass(c, 1420, W, 1010, H + 10, n=260, seed=9, long=40)
+    G.grass(c, LX, 520, 1010, H + 10, n=420, seed=8, long=40)
+    G.grass(c, 1420, RX, 1010, H + 10, n=420, seed=9, long=40)
     meta = dict(kind='wide-garden', size=[W, H], axis=ax, top=TOP, bottom=BOTTOM, half=HW, power=0.8, star=star, bow=196,
                 gift=gifts['bundle'], bulbs=[[round(x, 1), round(y, 1)] for (x, y, r) in f.bulbs])
     return c, f, meta
