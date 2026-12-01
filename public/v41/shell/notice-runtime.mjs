@@ -31,7 +31,7 @@ export function createNoticeRuntime(ctx){
    guardNoticeKey=key;
    if(skipped.length)console.warn(`[LT41] 열 수 없는 트리 ${skipped.length}개를 잠시 빼고 열었어요: ${skipped.map(item=>`${item?.id||'(아이디 없음)'}(${item?.reason||'형식을 읽을 수 없어요.'})`).join(', ')}`);
    if(quarantined)console.warn(`[LT41] 서버 기록에서 열 수 없는 트리 ${quarantined}개를 빼고 열었어요(개수만 전해 왔어요).`);
-   notify(`열 수 없는 트리 ${total}개를 잠시 빼고 열었어요.`,{hold:true});
+   notify(`열 수 없는 트리 ${total}개를 잠시 빼고 열었어요. 서버에는 그대로 보관돼 있어요.`,{hold:true});
   }
   Object.defineProperties(ctx,{
     $:{get:()=>$,set:value=>{$=value;}},
