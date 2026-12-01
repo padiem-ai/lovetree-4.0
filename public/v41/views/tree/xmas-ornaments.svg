@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="gold-star" viewBox="0 0 64 64">
+    <path d="M32 4 39.8 23.2 60.5 24.7 44.6 38 49.8 58 32 47.1 14.2 58 19.4 38 3.5 24.7 24.2 23.2Z" fill="#F4C65C" stroke="#8A5F17" stroke-width="2"/>
+    <path d="M32 9 32 44 18 53 22 36 8 27 26 26Z" fill="#FFF2AD" opacity=".7"/>
+  </symbol>
+  <symbol id="warm-light" viewBox="0 0 32 40">
+    <path d="M13 4h6v5h-6z" fill="#675347"/><path d="M9 10q7-7 14 0t0 17l-7 8-7-8Q2 17 9 10Z" fill="#F6CA5D" stroke="#8C6B2E" stroke-width="1.6"/>
+    <path d="M11 14Q13 11 17 12" fill="none" stroke="#FFF6C8" stroke-width="3" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="red-ribbon" viewBox="0 0 48 40">
+    <path d="M24 15 5 4 6 28 24 19 42 28 43 4Z" fill="#D84F5A" stroke="#7A243A" stroke-width="1.8"/>
+    <path d="M19 22 11 39l14-9 12 9-7-19" fill="#A52E48" stroke="#7A243A" stroke-width="1.5"/>
+    <rect x="18" y="12" width="12" height="12" rx="4" fill="#F38C93" stroke="#7A243A" stroke-width="1.5"/>
+  </symbol>
+  <symbol id="winter-snow" viewBox="0 0 36 36">
+    <g stroke="#BFE9EF" stroke-width="2.7" stroke-linecap="round" fill="none">
+      <path d="M18 2v32M2 18h32M6.7 6.7l22.6 22.6M29.3 6.7 6.7 29.3"/>
+      <path d="m12 6 6 6 6-6M12 30l6-6 6 6M6 12l6 6-6 6M30 12l-6 6 6 6"/>
+    </g>
+  </symbol>
+  <symbol id="small-gift" viewBox="0 0 56 56">
+    <rect x="8" y="22" width="40" height="30" rx="4" fill="#B73A51" stroke="#72233A" stroke-width="2"/>
+    <rect x="5" y="18" width="46" height="10" rx="2" fill="#E36875" stroke="#72233A" stroke-width="2"/>
+    <path d="M25 18h7v34h-7z" fill="#F5CE73"/>
+    <path d="M28 18C11 17 11 3 20 5c8 2 8 13 8 13Zm0 0C45 17 45 3 36 5c-8 2-8 13-8 13Z" fill="#F5CE73" stroke="#B78A3F" stroke-width="1.8"/>
+  </symbol>
+</svg>
