@@ -488,7 +488,12 @@ test('#1231 로그아웃 서재·책·보드·지도 빈 상태와 화면별 로
      assert.equal(state.visible,true,`${width}/${name}: 빈 상태 표시`);
      assert.equal(state.guest,'1');
      assert.equal(state.button,'로그인');
-     assert.equal(state.loginVisible,true);
+     assert.equal(state.loginVisible,width!==390);
+     if(width===390){
+      await page.locator('#mobile-more').click();
+      assert.equal(await page.locator('#header-overflow [role=menuitem]').first().textContent(),'로그인');
+      await page.keyboard.press('Escape');
+     }
      assert.equal(state.tabHidden,false);
      assert.deepEqual(state.current,[name],`${width}/${name}: 현재 탭`);
      if(dest&&key==='shelf')await page.screenshot({path:join(dest,`guest-shelf-${width}.png`),animations:'disabled',fullPage:true});

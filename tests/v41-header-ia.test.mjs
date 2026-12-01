@@ -1,3 +1,4 @@
+import { openHeaderSettings } from './helpers/shell-states.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -592,9 +593,7 @@ test('이슈 666 화면: 고급 기능 스위치 — 설정 화면 탭 더 보�
         await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
         await waitSynced644(page);
         // 실제 길로 연다 — 계정 동그라미 → 메뉴 → 설정. 스위치는 화면 탭의 '더 보기(고급)' 접힘 안에 있다(2026-11-16 이동).
-        await page.click('#account-avatar');
-        await page.waitForFunction(() => !document.getElementById('account-popover')?.hidden, null, { timeout: 8000 });
-        await page.click('#account-open-settings');
+        await openHeaderSettings(page, { menuTimeout: 8000 });
         await page.waitForFunction(() => document.getElementById('account-settings')?.open, null, { timeout: 8000 });
         assert.equal(await page.evaluate(() => document.getElementById('settings-tab-screen')?.getAttribute('aria-selected')), 'true', `${width}·${theme} 설정은 화면 탭에서 열린다`);
         await page.click('#account-settings-screen-more > summary');
@@ -676,7 +675,7 @@ try {
   if (!candidates.some(p => p && existsSync644(p))) menuSkip = 'Playwright Chromium이 없어 계정 메뉴 시험을 건너뜀';
 } catch { menuSkip = 'playwright 패키지가 없어 계정 메뉴 시험을 건너뜀'; }
 
-test('계정 메뉴: 운영 라벨 없음·구분선 유지·기본 항목 배경은 투명, hover에서만 칠(밤·정원)', { skip: menuSkip || false, timeout: 120000 }, async () => {
+test('계정 메뉴: 운영은 설정으로 이동·로그아웃 구분선·기본 배경은 투명, hover에서만 칠(밤·정원)', { skip: menuSkip || false, timeout: 120000 }, async () => {
   const { serve } = await import('./helpers/screen-audit.mjs');
   const server = await serve();
   const port = server.address().port;
@@ -685,7 +684,7 @@ test('계정 메뉴: 운영 라벨 없음·구분선 유지·기본 항목 배�
     browser = await menuChromium.launch({ headless: true,
       ...(process.env.LT_MENU_BROWSER_EXE ? { executablePath: process.env.LT_MENU_BROWSER_EXE } : {}) });
     for (const theme of ['night', 'garden']) {
-      const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       await page.goto(`http://127.0.0.1:${port}/v41/`, { waitUntil: 'load' });
       await page.waitForTimeout(500);
       await page.evaluate(t => {
@@ -693,16 +692,17 @@ test('계정 메뉴: 운영 라벨 없음·구분선 유지·기본 항목 배�
         else document.documentElement.removeAttribute('data-lt-theme');
         const pop = document.querySelector('#account-popover');
         pop.hidden = false;
-        document.getElementById('account-ops-group').hidden = false;
+
       }, theme);
       const got = await page.evaluate(() => {
         const cs = el => getComputedStyle(el);
         const pop = document.querySelector('#account-popover');
-        const group = document.getElementById('account-ops-group');
+        const logout = document.getElementById('account-logout');
         return {
           labels: pop.querySelectorAll('.account-menu-group').length,
-          divider: cs(group).borderTopWidth + ' ' + cs(group).borderTopStyle,
-          order: !!group && !!(group.compareDocumentPosition(document.getElementById('account-logout')) & Node.DOCUMENT_POSITION_FOLLOWING),
+          divider: cs(logout).borderTopWidth + ' ' + cs(logout).borderTopStyle,
+          order: pop.lastElementChild === logout,
+          opsLocation: document.getElementById('settings-ops-open')?.closest('#account-settings-account')?.id,
           bgs: [...pop.querySelectorAll('button')].filter(b => !b.hidden).map(b => cs(b).backgroundColor),
           colors: [...pop.querySelectorAll('button')].filter(b => !b.hidden).map(b => cs(b).color),
           panelBg: cs(pop).backgroundColor
@@ -710,7 +710,8 @@ test('계정 메뉴: 운영 라벨 없음·구분선 유지·기본 항목 배�
       });
       assert.equal(got.labels, 0, theme + ': 운영 라벨 글자 없음');
       assert.equal(got.divider, '1px solid', theme + ': 구분선 유지');
-      assert.equal(got.order, true, theme + ': 운영센터 → 로그아웃 순서');
+      assert.equal(got.order, true, theme + ': 로그아웃은 끝에 있다');
+      assert.equal(got.opsLocation, 'account-settings-account', theme + ': 운영센터는 설정에 있다');
       assert.ok(got.bgs.length >= 6, theme + ': 항목 수');
       assert.ok(got.bgs.every(bg => bg === 'rgba(0, 0, 0, 0)'), theme + ': 기본 항목 배경은 모두 투명(판 배경 그대로)');
 

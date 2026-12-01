@@ -1,3 +1,4 @@
+import { openHeaderSettings } from './helpers/shell-states.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 import {clickToolbarTreeChoice,treeChoiceExpanded,treeChoiceFocused} from './helpers/tree-picker-pr3.mjs';
 // #571(#549-2 대표 결정 '나'): '첫 트리를 만들었어요' 안내의 첫 항목을 '트리 이름은 지금 바꿀 수 있어요'로
@@ -374,8 +375,7 @@ test('984 실행: 표지 — 저장 직후 서재·열린 책 반영, 실패하�
         await page.goto(`${base}/v41/?account=1#my/shelf`, { waitUntil: 'load', timeout: 60000 });
         const frame = await findShelfFrame984(page, w);
         // #1631: 책 보기(bookDisplay)와 서재 열기(shelfOpenMode)는 별개 설정이다.
-        await page.click('#account-avatar');
-        await page.click('#account-open-settings');
+        await openHeaderSettings(page);
         await page.click('#account-settings [data-shelf-open-mode="direct"]');
         await page.waitForFunction(() => window.LT41?.prefs?.shelfOpenMode === 'direct', null, { timeout: 10000 });
         await page.click('#account-settings [data-close="account-settings"]');

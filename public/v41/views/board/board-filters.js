@@ -83,8 +83,9 @@
       keywordFilter: $('#keywordFilter')?.value || 'all',
       maxOrder: LT58Model.maxCreatedOrder(moments)
     };
+    const byId = new Map(moments.map(m => [m.id, m]));
     document.querySelectorAll('.card').forEach(el => {
-      const m = moments.find(x => x.id === el.dataset.id);
+      const m = byId.get(el.dataset.id);
       const ok = LT58Model.filterVisible(m, state, connections);
       el.classList.toggle('filteredOut', !ok);
     });
