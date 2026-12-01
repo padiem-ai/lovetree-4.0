@@ -38,7 +38,9 @@ import { createApiHandler, createNodeHandler, DEFAULT_MAX_BODY_BYTES, WORKSPACE_
 import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
 import { projectSharedTreeFromScan } from '../server/share-service.js';
 import { stageKeyForMoment } from '../src/stage-key.js';
-import { DEFAULT_RESPONSE_LIMIT_BYTES, WORKSPACE_RESPONSE_LIMIT_BYTES } from '../functions/_lib/proxy.js';
+import {
+  DEFAULT_RESPONSE_LIMIT_BYTES, PUBLIC_TREE_RESPONSE_LIMIT_BYTES, WORKSPACE_RESPONSE_LIMIT_BYTES
+} from '../server/response-limits.js';
 
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const TOOL_PATH = fileURLToPath(import.meta.url);
@@ -136,6 +138,7 @@ async function main() {
       workspaceBodyBytes: WORKSPACE_MAX_BODY_BYTES,
       worstCase: WORST_CASE,
       proxyResponseBytes: DEFAULT_RESPONSE_LIMIT_BYTES,
+      publicTreeResponseBytes: PUBLIC_TREE_RESPONSE_LIMIT_BYTES,
       workspaceGetResponseBytes: WORKSPACE_RESPONSE_LIMIT_BYTES
     },
     combos: [],
@@ -474,7 +477,7 @@ async function measureCombo({ moments, trees, patchedDomain, stateDir }) {
       putOverBodyLimit: jsonBytes + 220 > WORKSPACE_MAX_BODY_BYTES,
       patchOverBodyLimit: patchBodyBytes + 220 > WORKSPACE_MAX_BODY_BYTES,
       readOverWorkspaceLimit: jsonBytes + 220 > WORKSPACE_RESPONSE_LIMIT_BYTES,
-      publicOverProxyLimit: publicTreeBytes + 220 > DEFAULT_RESPONSE_LIMIT_BYTES
+      publicOverProxyLimit: publicTreeBytes + 220 > PUBLIC_TREE_RESPONSE_LIMIT_BYTES
     },
     real: null,
     lifted: null
@@ -546,7 +549,7 @@ async function measureLiftedPath(combo, stateDir) {
     putOverBodyLimit: combo.putBodyBytes > WORKSPACE_MAX_BODY_BYTES,
     patchOverBodyLimit: combo.patchBodyBytes > WORKSPACE_MAX_BODY_BYTES,
     readOverWorkspaceLimit: (get?.bytes || 0) > WORKSPACE_RESPONSE_LIMIT_BYTES,
-    publicOverProxyLimit: combo.public.treeBytes + 220 > DEFAULT_RESPONSE_LIMIT_BYTES
+    publicOverProxyLimit: combo.public.treeBytes + 220 > PUBLIC_TREE_RESPONSE_LIMIT_BYTES
   };
   return combo;
 }

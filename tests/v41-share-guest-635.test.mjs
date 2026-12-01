@@ -1489,7 +1489,8 @@ test('#1443 visits keep the public shelf and personal workspace separate',{skip:
   const browser=await chromium.launch({headless:true});
   const id='visit-test-entry', other='visit-test-sibling', own='test-owner-tree';
   const views={shelf:'track32-bookshelf',tree:'track61-tree',book:'track59-sketchbook',board:'track58-pinboard',map:'track56-network'};
-  const errors={revoked:[410,'share_revoked','공유가 취소됐어요.'],private:[403,'share_private','이 공유는 볼 수 없어요.'],hidden:[404,'share_not_found','공유 주소를 찾을 수 없어요.']};
+  const errors={revoked:[410,'share_revoked','공유가 취소됐어요.'],private:[403,'share_private','이 공유는 볼 수 없어요.'],hidden:[404,'share_not_found','공유 주소를 찾을 수 없어요.'],
+    large:[413,'public_tree_too_large','공개 트리를 열 수 없어요.','공개로 불러올 수 있는 기록 크기를 넘었어요.']};
   const prefs={dateStyle:'long',titleDisplay:'mine',bookDisplay:'book',shelfView:'shelf',treeChipOrder:[id,other]};
   const shelf=[{shareId:id,title:'Public tree',openView:'tree',momentCount:3},{shareId:other,title:'Other tree',openView:'book',momentCount:3}];
   const hash=(share,view)=>'#visit/'+share+'/'+view;
@@ -1513,7 +1514,7 @@ test('#1443 visits keep the public shelf and personal workspace separate',{skip:
       const send=(status,json)=>route.fulfill({status,json});
       if(url.pathname.startsWith('/api/public/visits/')){
         const shareId=url.pathname.split('/').at(-1), error=errors[shareId];
-        if(error)return send(error[0],{error:{code:error[1]}});
+        if(error)return send(error[0],{error:{code:error[1],message:error[3]}});
         return send(200,{visit:{shareId,view:'tree',entryMomentId:'m1',prefs},tree:visitFixtureTree(shareId,'Public tree'),shelf});
       }
       if(['/api/workspace','/api/account'].includes(url.pathname))return signedIn
@@ -1554,12 +1555,13 @@ test('#1443 visits keep the public shelf and personal workspace separate',{skip:
     await ready(page,'shelf');
     await page.goBack();
     await ready(page,'map');
-    for(const [key,[status,,title]] of Object.entries(errors)){
+    for(const [key,[status,,title,detail]] of Object.entries(errors)){
       for(const view of Object.keys(views)){
         const response=page.waitForResponse(r=>r.url()===origin+'/api/public/visits/'+key);
         await navigate(page,key,view);
         assert.equal((await response).status(),status);
         await page.locator('#empty:not([hidden]) h1').filter({hasText:title}).waitFor();
+        if(detail)assert.equal(await page.locator('#empty:not([hidden]) p:not([hidden])').textContent(),detail);
         assert.equal(await page.evaluate(()=>window.LT41),null);
       }
     }
