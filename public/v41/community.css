@@ -578,3 +578,20 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-moments-panel .moments-rail-button{min-width:44px;min-height:44px}
 #community-moments-panel .moments-rail-label,
 #community-moments-panel .moments-rail-count{font-size:12px}
+
+/* #1844: 정보 판을 연 휴대폰 화면에서 레일은 70px 폭 한 줄에 44px 단추를 세로로 쌓아 252px 칸을 넘었고,
+   넘친 위쪽 단추(소리·마음)는 보이지도 눌리지도 않았다(정보 단추가 돌아오면 그 화면을 방문자가 다시 연다).
+   그때만 오른쪽 칸을 두 단추 폭으로 넓히고 단추를 두 줄로 감싼다 — 단추 크기·모양·차례는 그대로다. */
+@media(max-width:780px){
+ #community-moments-panel .moments-stage.moments-info-open{grid-template-columns:minmax(0,1fr) 112px}
+ #community-moments-panel .moments-stage.moments-info-open .moments-rail{
+  grid-area:2/2/3/3;
+  flex-flow:row wrap;
+  align-content:center;
+  justify-content:center;
+  align-items:center;
+  gap:1px;
+  padding:2px;
+  overflow-y:auto;
+ }
+}

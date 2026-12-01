@@ -737,6 +737,24 @@ test('#1844 방문자: 휴대폰은 ⓘ 정보로 순간 정보를 열고 닫고
     assert.ok((await context.boundingBox()).height > 0, key + ' 열린 정보 판 높이');
     assert.match((await context.innerText()).replace(/\s+/g, ' '), /세로 순간 1/, key + ' 열린 정보 판에 그 순간 제목');
     assert.equal(await info.getAttribute('aria-expanded'), 'true', key + ' 열림 상태를 단추에 알린다');
+    // #1844: 정보 판을 열어도 오른쪽 여덟 단추가 모두 판 안에 보이고 눌린다(넘쳐 잘리던 위쪽 단추 회귀 방지).
+    const actions = await stage.evaluate(el => {
+     const rail = el.querySelector('.moments-rail');
+     const box = rail.getBoundingClientRect();
+     const frame = el.querySelector('.moments-frame:not(.moments-next)').getBoundingClientRect();
+     return [...rail.querySelectorAll('.moments-rail-button, .moments-step')].map(node => {
+      const r = node.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { label: node.getAttribute('aria-label'), w: r.width, h: r.height, clipped: r.top < box.top - 1 || r.bottom > box.bottom + 1, onVideo: r.left < frame.right && r.right > frame.left && r.top < frame.bottom && r.bottom > frame.top, hit: node === hit || node.contains(hit) };
+     });
+    });
+    assert.equal(actions.length, 8, key + ' 동작 단추 여덟(여섯 조작 + 위·아래)');
+    for (const a of actions) {
+     assert.ok(a.w >= 44 && a.h >= 44, key + ' 누름 영역 44px 이상: ' + a.label);
+     assert.equal(a.clipped, false, key + ' 판 밖으로 잘리지 않는다: ' + a.label);
+     assert.equal(a.onVideo, false, key + ' 영상을 가리지 않는다: ' + a.label);
+     assert.equal(a.hit, true, key + ' 실제 좌표에서 눌린다: ' + a.label);
+    }
     const shot = process.env.LT_1844_CAPTURE || '';
     if (shot) { const {mkdirSync} = await import('node:fs'); mkdirSync(shot, {recursive: true}); await page.screenshot({path: shot + '/' + width + '-' + theme + '-info-open.png', animations: 'disabled'}); }
     await info.click();
