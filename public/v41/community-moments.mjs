@@ -24,6 +24,7 @@ const AUTO_NEXT_KEY='lt41.momentAutoNext';
 const AUTO_NEXT_ERROR_MS=1500;
 const AUTO_NEXT_ERROR_CODES=new Set(['100','101','150']);
 const autoNextEnabled=()=>{try{return localStorage.getItem(AUTO_NEXT_KEY)!=='0';}catch{return true;}};
+const setAutoNext=(on)=>{try{localStorage.setItem(AUTO_NEXT_KEY,on?'1':'0');}catch{}};
 // #1845: 마지막으로 고른 보는 범위를 이 브라우저에 기억한다. 주소(#)에 범위가 있으면 주소가 이긴다.
 const SCOPE_MEMORY_KEY='lt41.momentScope';
 const readRememberedScope=()=>{try{const saved=JSON.parse(localStorage.getItem(SCOPE_MEMORY_KEY)||'null');if(saved?.scope==='all'||saved?.scope==='mine')return {scope:saved.scope,shareId:''};if(saved?.scope==='tree'&&/^[^\s/?#]{1,120}$/.test(String(saved.shareId||'')))return {scope:'tree',shareId:String(saved.shareId)};}catch{}return null;};
@@ -81,8 +82,13 @@ export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,a
 let soundButton=null;
  const toolbar=el('div','moments-toolbar');toolbar.setAttribute('role','group');toolbar.setAttribute('aria-label','순간 영상 도구');
  const infoButton=el('button','moments-info-button','ⓘ 정보');infoButton.type='button';infoButton.setAttribute('aria-label','순간 정보 열기');infoButton.setAttribute('aria-expanded','false');
- // #1767: 오른쪽 위 ×는 없앴다 — 트리로 가는 길은 왼쪽 '트리' 단추와 브라우저 뒤로 가기가 이미 맡는다.
- toolbar.append(infoButton);
+  // #1767: 오른쪽 위 ×는 없앴다 — 트리로 가는 길은 왼쪽 '트리' 단추와 브라우저 뒤로 가기가 이미 맡는다.
+  // #1847: 끝나면 다음 순간으로 넘어갈지 같은 순간을 반복할지 고르는 단추. 고른 값은 이 기기에 기억한다(기본 다음).
+  const endButton=el('button','moments-end-toggle');endButton.type='button';
+  const paintEndButton=()=>{const label=autoNextEnabled()?'끝나면: 다음':'끝나면: 반복';endButton.textContent=label;endButton.setAttribute('aria-label',label);};
+  endButton.onclick=()=>{setAutoNext(!autoNextEnabled());paintEndButton();};
+  paintEndButton();
+  toolbar.append(endButton,infoButton);
  overlay.append(treeLine,titleLine,tagLine,noteLine);
  const progress=el('div','moments-progress');const progressFill=el('span','moments-progress-fill');
  const playerProgress=el('progress','moments-progress-native');playerProgress.max=100;playerProgress.value=0;playerProgress.setAttribute('aria-label','재생 진행');
@@ -298,7 +304,8 @@ let soundButton=null;
  }
 
  let items=[],index=0,loading=false,token=0,frames=[],seen=new Set(),unmuted=false,wantSound=false,touchY=null,activeTag='',groups=[];
-let advancing=0,unavailableTimer=0,unavailableId='';
+// #1847: endSeen은 한 순간의 끝을 한 번만 처리하고, nextAfterLoad는 다 본 목록의 끝에서 더 불러온 뒤 넘길 자리를 기억한다.
+let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSeq=0;
  let enoughVisible=false;
  const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{
    enoughVisible=entries.some(entry=>entry.isIntersecting&&entry.intersectionRatio>0.5);
@@ -395,7 +402,7 @@ let advancing=0,unavailableTimer=0,unavailableId='';
   if(value==='mine'&&!isMember())return;
   if(remember)rememberScope(value,scopeShareId);
   if(value===scope&&value!=='tree')return;
-  token+=1;loading=false;scope=value;items=[];seen=new Set();index=0;treeMomentOrder=[];treeMomentTotal=0;
+  token+=1;loading=false;nextAfterLoad=null;scope=value;items=[];seen=new Set();index=0;treeMomentOrder=[];treeMomentTotal=0;
   clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());
   currentFrame=null;stage.hidden=true;
   empty.hidden=true;emptyRetry.hidden=true;
@@ -439,7 +446,7 @@ let advancing=0,unavailableTimer=0,unavailableId='';
    const chip=el('button','moments-chip',choice.label);chip.type='button';
    const active=(choice.value?('가수:'+choice.label):'')===activeTag;
    chip.classList.toggle('is-active',active);chip.setAttribute('aria-pressed',String(active));
-   chip.onclick=()=>{if(activeTag===(choice.tag||''))return;activeTag=choice.tag||'';items=[];seen=new Set();index=0;clearFrames();void load();};
+   chip.onclick=()=>{if(activeTag===(choice.tag||''))return;activeTag=choice.tag||'';nextAfterLoad=null;items=[];seen=new Set();index=0;clearFrames();void load();};
    return chip;
   }));
  }
@@ -458,7 +465,11 @@ let advancing=0,unavailableTimer=0,unavailableId='';
   let tries=0;
   const send=()=>{
    if(!frame.isConnected||frame!==currentFrame||!enoughVisible||stage.dataset.ltPlaying==='1'||tries++>=32){clearInterval(frame._ltKick);return;}
-   try{frame.contentWindow?.postMessage('{"event":"listening"}',YT_ORIGIN);}catch{}
+   // #1847: 'listening'만 보내면 진행 정보(infoDelivery)만 오고 끝 신호(onStateChange 0)는 오지 않는다. 끝 신호는 따로 청해야 온다(실제 유튜브 시험 2026-12-01).
+   try{
+    frame.contentWindow?.postMessage(JSON.stringify({event:'listening',id:frame.id,channel:'widget'}),YT_ORIGIN);
+    frame.contentWindow?.postMessage(JSON.stringify({event:'command',func:'addEventListener',args:['onStateChange']}),YT_ORIGIN);
+   }catch{}
    // 소리를 켠 채로는 휴대폰이 자동 재생을 막는다 — 2초 안에 시작하지 않으면 음소거로 시작한다.
    // 소리를 켜 둔 사람은 새 영상에서도 소리로 시작한다(주소의 mute=1을 풀어 준다).
    // 휴대폰이 소리 자동 재생을 막아 2초 안에 시작하지 않으면 음소거로 시작한다.
@@ -479,7 +490,7 @@ let advancing=0,unavailableTimer=0,unavailableId='';
  function makeFrame(item,{preload=false}={}){
   if(!item?.videoId)return null;
   const frame=document.createElement('iframe');
-  frame.className='moments-frame';
+  frame.className='moments-frame';frame.id='lt-moment-'+(++frameSeq);
   frame.title=item.title||'공개 세로 순간';
   frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
   frame.referrerpolicy='strict-origin-when-cross-origin';
@@ -497,7 +508,7 @@ let advancing=0,unavailableTimer=0,unavailableId='';
   return frame;
  }
  function render(){
-  advancing=0;unavailableId='';clearTimeout(unavailableTimer);unavailableTimer=0;
+  endSeen=false;unavailableId='';clearTimeout(unavailableTimer);unavailableTimer=0;
   delete stage.dataset.ltMomentUnavailable;
   const item=current();
   if(!item){empty.hidden=false;stage.hidden=true;return;}
@@ -599,26 +610,43 @@ let advancing=0,unavailableTimer=0,unavailableId='';
    items=[...items,...fresh];
    if(scope==='tree'&&treeMomentOrder.length){const byId=new Map(treeMomentOrder.map((key,pos)=>[key,pos]));items.sort((a,b)=>(byId.get(String(a.id))??Number.MAX_SAFE_INTEGER)-(byId.get(String(b.id))??Number.MAX_SAFE_INTEGER));}
    for(const item of fresh)seen.add(item.videoId);
+   const from=nextAfterLoad;nextAfterLoad=null;
+   if(from){
+    // #1847: 끝난 순간 다음 것을 더 불러왔으면 그 다음 것으로 넘긴다. 더 없으면 끝난 순간에 그대로 머문다(같은 순간을 다시 틀지 않는다).
+    const at=items.findIndex(item=>item.id===from.id);
+    if(at<0||at+1>=items.length)return;
+    index=at+1;
+   }
    if(!current())index=0;
    render();
   }catch{
    if(id===token&&!items.length){empty.hidden=false;empty.textContent=scope==='mine'?'내 순간을 불러오지 못했어요.':scope==='tree'?'이 트리의 순간을 불러오지 못했어요.':'공개 세로 순간을 불러오지 못했어요.';emptyRetry.hidden=false;stage.hidden=true;}
-  }finally{if(id===token){loading=false;onPaint?.(() => id === token && (!stage.hidden || !empty.hidden));}}
+  }finally{if(id===token){loading=false;nextAfterLoad=null;onPaint?.(() => id === token && (!stage.hidden || !empty.hidden));}}
  }
- // 재생이 끝난 뒤 한 번만 넘긴다(유튜브가 같은 상태를 여러 번 보낼 수 있다).
- function advanceAfterEnd(){
-  if(advancing)return;
-  advancing=1;
-  step(1); // render()가 advancing을 되돌린다
- }
- function step(delta){
-  const nextIndex=index+delta;
-  if(nextIndex>=items.length){void load();index=Math.min(index,items.length-1);return;}
-  if(nextIndex<0)return;
-  index=nextIndex;
-
-  render();
- }
+  // 끝난 순간: 연속 재생(기본)이면 다음 순간으로, 반복이면 같은 순간을 다시 튼다(구간이 있으면 구간 시작으로). 끝 신호가 여러 번 와도 한 번만 처리한다.
+  function momentEnded(){
+   if(endSeen)return;
+   endSeen=true;
+   const item=current();if(!item||!currentFrame)return;
+   if(autoNextEnabled()){advanceAfterEnd();return;}
+   const start=Number(item.startSeconds),end=Number(item.endSeconds);
+   command(currentFrame,'seekTo',[Number.isSafeInteger(start)&&start>=0&&Number.isSafeInteger(end)&&end>start?start:0,true]);
+   command(currentFrame,'playVideo');
+  }
+  // 재생이 끝나면 다음 순간으로 넘긴다. 지금 보는 범위(items) 안에서만 넘어간다.
+  function advanceAfterEnd(){step(1);}
+  function step(delta){
+   const nextIndex=index+delta;
+   if(nextIndex>=items.length){
+    // #1847: 다 본 목록의 끝이면 더 불러온 뒤 그 다음 것으로 간다. 같은 순간을 다시 그리면 처음부터 반복돼 보인다.
+    if(delta>0&&current()){nextAfterLoad={id:current().id};void load();}
+    return;
+   }
+   if(nextIndex<0)return;
+   nextAfterLoad=null;
+   index=nextIndex;
+   render();
+  }
  up.onclick=()=>step(-1);
  down.onclick=()=>step(1);
  stage.addEventListener('wheel',event=>{if(event.target?.closest?.('.moments-media,.moments-card')||Math.abs(event.deltaY)<4)return;event.preventDefault();step(event.deltaY>0?1:-1);},{passive:false});
@@ -630,6 +658,8 @@ let advancing=0,unavailableTimer=0,unavailableId='';
     const info=data.info;const duration=Number(info.duration),time=Number(info.currentTime);
     if(Number.isFinite(duration)&&duration>0&&Number.isFinite(time)){const value=Math.max(0,Math.min(100,time/duration*100));playerProgress.value=value;progress.dataset.ltProgress=String(Math.round(value));}
     if(info.playerState===1){media.classList.add('is-playing');posterFallback.hidden=true;stage.dataset.ltPlaying='1';}
+     // #1847: 끝 상태(0)는 infoDelivery로도 온다 — 끝 신호 구독이 빠져도 끝을 놓치지 않게 여기서도 본다.
+     if('playerState' in info){if(Number(info.playerState)===0){media.classList.remove('is-playing');stage.dataset.ltPlaying='0';momentEnded();}else endSeen=false;}
     // 화면 표시는 유튜브가 알려 준 실제 상태를 따른다. 새 영상은 주소의 mute=1로 음소거 상태를 알려 오므로,
     // 소리를 켜 둔 사람의 선택(wantSound)이 있으면 몇 번 더 소리를 다시 켠다(브라우저가 막으면 알약이 다시 보인다).
     if(typeof info.muted==='boolean'){
@@ -663,19 +693,12 @@ let advancing=0,unavailableTimer=0,unavailableId='';
    return;
   }
   if(data?.event==='onStateChange'){
-   const state=Number(data.info),item=current(),start=Number(item?.startSeconds),end=Number(item?.endSeconds);
-   if(state===0&&item){
-    // #1352: 연속 재생이 켜져 있으면 구간이 있는 순간도 끝에서 다음으로 넘어간다.
-    if(autoNextEnabled())advanceAfterEnd();
-    // 꺼져 있을 때만 기존 구간 반복을 유지한다.
-    else if(Number.isSafeInteger(start)&&start>=0&&Number.isSafeInteger(end)&&end>start){
-     try{currentFrame.contentWindow.postMessage('{"event":"command","func":"seekTo","args":['+start+',true]}','https://www.youtube-nocookie.com');currentFrame.contentWindow.postMessage('{"event":"command","func":"playVideo","args":[]}','https://www.youtube-nocookie.com');}catch{}
-    }
-    media.classList.remove('is-playing');stage.dataset.ltPlaying='0';
-    return;
-   }
-   media.classList.toggle('is-playing',state===1);
-   stage.dataset.ltPlaying=state===1?'1':'0';
+    const state=Number(data.info);
+    // #1352·#1847: 끝(0)은 연속 재생 설정에 따라 다음 순간으로 넘기거나 같은 순간을 다시 튼다.
+    if(state===0){media.classList.remove('is-playing');stage.dataset.ltPlaying='0';momentEnded();return;}
+    endSeen=false;
+    media.classList.toggle('is-playing',state===1);
+    stage.dataset.ltPlaying=state===1?'1':'0';
   }
  });
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('keydown',event=>{
@@ -683,16 +706,10 @@ let advancing=0,unavailableTimer=0,unavailableId='';
   if(event.key==='ArrowDown'){event.preventDefault();step(1);}
   if(event.key==='ArrowUp'){event.preventDefault();step(-1);}
  });
-  const videoTouch=event=>{
-    const touch=event.touches?.[0]||event.changedTouches?.[0];
-    const frame=media.querySelector('.moments-frame:not(.moments-next)');
-    if(!touch||!frame)return false;
-    const box=frame.getBoundingClientRect();
-    return touch.clientX>=box.left&&touch.clientX<box.right&&touch.clientY>=box.top&&touch.clientY<box.bottom;
-   };
    const swipeTargets=[stage,toolbar];
   for(const target of swipeTargets)target.addEventListener('touchstart',event=>{
-    if(event.target?.closest?.('.moments-media')||(event.isTrusted&&videoTouch(event))){touchY=null;return;}
+     // #1847: 영상 프레임 안이라도 그 위에 얹힌 띠·단추의 터치는 밀기로 받는다(유튜브 안의 터치는 원래 여기로 오지 않는다).
+     if(event.target?.closest?.('.moments-media')){touchY=null;return;}
     const t=event.touches[0];touchY=t?{x:t.clientX,y:t.clientY}:null;
   },{passive:true});
  for(const target of swipeTargets)target.addEventListener('touchend',event=>{
@@ -723,6 +740,6 @@ let advancing=0,unavailableTimer=0,unavailableId='';
   if(!items.length&&!loading)void load();
   else {render();if(items.length){const paintedToken=token;onPaint?.(() => paintedToken === token && !stage.hidden);}}
  }
- function deactivate(){clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());}
+ function deactivate(){nextAfterLoad=null;clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());}
  return {activate,deactivate,load,step,setScopeContext,applyScope,applyRemembered,state:()=>({count:frames.length,id:stage.dataset.ltMomentsId||'',index,loaded:items.length,scope,scopeShareId})};
 }

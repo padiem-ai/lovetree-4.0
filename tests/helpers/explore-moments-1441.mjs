@@ -126,7 +126,8 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
     const names=await rail.locator('button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')));
     assert.deepEqual(names.slice(0,6),['소리 켜기','마음','댓글','담기','트리','공유'],key+' 도구 순서');
     const arrows=rail.locator('.moments-step');assert.equal(await arrows.count(),2,key+' 위아래 단추');
-    for(let i=0;i<2;i++)assert.equal(await arrows.nth(i).isVisible(),width===1440,key+' 휴대폰 이동 단추 숨김');
+    // #1847: 휴대폰 세로에서도 위·아래 단추를 레일 아래에 보여 준다(영상 밖 여백 쪽). 예전에는 숨겼다.
+    for(let i=0;i<2;i++)assert.equal(await arrows.nth(i).isVisible(),true,key+' 위아래 단추 보임');
     await trigger.click();await page.locator('.moments-scope-chip[data-scope="tree"]').click();
     await page.waitForFunction(()=>document.querySelectorAll('.moments-tree-picker-option').length===1,null,{timeout:10000});
     assert.equal(await page.locator('.moments-tree-picker-option').count(),1,key+' 비공개 목록 제외');
