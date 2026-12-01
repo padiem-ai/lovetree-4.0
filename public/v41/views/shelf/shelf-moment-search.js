@@ -1,0 +1,220 @@
+// #1839 1단계 — 서재 위쪽 '내 순간 찾기' 입구와 결과 카드.
+// 자료는 셸이 이미 받아 둔 내 작업공간 트리(parent.LT41.trees)뿐이다. 서버를 새로 부르지 않는다.
+// 결과 카드를 누르면 그 트리를 골라 그 순간이 펼쳐진 책 화면으로 간다(뒤로 가기 = 서재, 결과는 그대로).
+import { mySearchTrees, searchMyMoments, searchTokens } from '../../shelf-moment-search.mjs';
+
+const CARD_LIMIT = 40;
+let mountedOnce = null;
+// 서재가 처음 뜰 때 셸 작업공간이 아직 안 왔을 수 있다 — 잠깐 기다렸다 다시 붙인다(최대 3초).
+const retries = new WeakMap();
+
+function dateText(value) {
+  const text = String(value || '');
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text.replace(/-/g, '.') : text;
+}
+
+function element(doc, tag, className, text) {
+  const node = doc.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+// 셸이 이미 들고 있는 트리만 쓴다. 로그아웃·공유 감상이면 빈 목록이라 입구도 없다.
+function currentTrees(win) {
+  let ctx = null;
+  try { ctx = win.parent && win.parent !== win ? win.parent.LT41 : null; } catch { ctx = null; }
+  const visiting = !!win.LTDEMO?.visitReadOnly;
+  return { ctx, trees: mySearchTrees({ source: ctx?.source, visitReadOnly: visiting, trees: ctx?.trees }) };
+}
+
+function treeName(win, tree) {
+  try {
+    const namer = win.LTTreeName?.displayTreeTitle;
+    return namer ? namer(tree.title || '') : tree.title || '';
+  } catch { return tree.title || ''; }
+}
+
+export function mountShelfMomentSearch({ openMoment, getBooks, win = window, doc = document } = {}) {
+  if (mountedOnce && mountedOnce.doc === doc) return mountedOnce.api;
+  const screen = doc.querySelector('#shelfScreen');
+  if (!screen || typeof openMoment !== 'function') return null;
+  if (!currentTrees(win).trees.length) {
+    const tried = (retries.get(doc) || 0) + 1;
+    retries.set(doc, tried);
+    // 세는 값을 지우지 않는다 — 지우면 실패할 때마다 3초를 다시 세어 영원히 도는 타이머가 된다.
+    if (tried <= 30 && typeof win.setTimeout === 'function') win.setTimeout(() => { mountShelfMomentSearch({ openMoment, getBooks, win, doc }); }, 100);
+    return null;
+  }
+  retries.delete(doc);
+
+  const searchHost = doc.getElementById('searchInput')?.parentElement;
+  if (!searchHost) return null;
+  const launch = element(doc, 'button', 'shelf-find-launch', '순간');
+  launch.type = 'button';
+  launch.id = 'shelfMomentLaunch';
+  launch.setAttribute('aria-label', '내 순간 찾기');
+  launch.setAttribute('aria-controls', 'shelfMomentSearch');
+  launch.setAttribute('aria-expanded', 'false');
+  searchHost.classList.add('shelf-find-host');
+  searchHost.append(launch);
+  const section = element(doc, 'section', 'shelf-find');
+  section.hidden = true;
+  section.id = 'shelfMomentSearch';
+  section.setAttribute('aria-label', '내 순간 찾기');
+  const bar = element(doc, 'form', 'shelf-find-bar');
+  bar.setAttribute('role', 'search');
+  const label = element(doc, 'label', 'shelf-find-label', '내 순간 찾기');
+  label.htmlFor = 'shelfMomentQuery';
+  const input = element(doc, 'input', 'shelf-find-input');
+  input.id = 'shelfMomentQuery';
+  input.type = 'search';
+  input.autocomplete = 'off';
+  input.placeholder = '제목·마음 한마디·꼬리표·영상 제목';
+  input.setAttribute('aria-label', '내 순간 찾기');
+  const count = element(doc, 'span', 'shelf-find-count');
+  count.id = 'shelfMomentCount';
+  count.setAttribute('role', 'status');
+  const close = element(doc, 'button', 'shelf-find-close', '닫기');
+  close.type = 'button';
+  bar.append(label, input, count, close);
+  const results = element(doc, 'div', 'shelf-find-results');
+  results.id = 'shelfMomentResults';
+  results.setAttribute('aria-label', '내 순간 찾기 결과');
+  results.hidden = true;
+  const empty = element(doc, 'p', 'shelf-find-empty', '찾는 순간이 없어요');
+  empty.hidden = true;
+  const list = element(doc, 'ul', 'shelf-find-list');
+  results.append(empty, list);
+  section.append(bar, results);
+  screen.prepend(section);
+  // 기존 책 찾기 자리 안에서 열어 서재의 세로 높이와 스크롤 주인을 바꾸지 않는다.
+  function setOpen(open) {
+    section.hidden = !open;
+    launch.setAttribute('aria-expanded', String(open));
+    if (open) {
+      const rect = launch.getBoundingClientRect();
+      const top = Math.max(12, Math.min(rect.bottom + 8, win.innerHeight - 220));
+      section.style.setProperty('--shelf-find-top', `${top}px`);
+      input.focus();
+    } else {
+      launch.focus();
+    }
+  }
+  launch.addEventListener('click', () => setOpen(section.hidden));
+  close.addEventListener('click', () => setOpen(false));
+  section.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !input.value) {
+      event.preventDefault();
+      setOpen(false);
+    }
+  });
+
+  let indexed = null;
+  let indexedRef = null;
+  let lastQuery = '';
+
+  const thumbOf = (treeId, momentId) => {
+    let books = [];
+    try { books = getBooks?.() || []; } catch { books = []; }
+    for (const book of books) {
+      if (book.id !== treeId) continue;
+      const chapter = (book.chapters || []).find((item) => item.id === momentId);
+      if (chapter) return chapter.image || (chapter.thumbCandidates && chapter.thumbCandidates[0]) || '';
+    }
+    return '';
+  };
+
+  const indexOf = (trees) => {
+    if (indexed && indexedRef === trees) return indexed;
+    indexedRef = trees;
+    indexed = trees.map((tree) => ({ tree, name: treeName(win, tree) }));
+    return indexed;
+  };
+
+  function card(item) {
+    const node = element(doc, 'button', 'shelf-find-card');
+    node.type = 'button';
+    node.dataset.treeId = item.treeId;
+    node.dataset.momentId = item.momentId;
+    const thumb = thumbOf(item.treeId, item.momentId);
+    if (thumb) {
+      const img = element(doc, 'img', 'shelf-find-thumb');
+      img.src = thumb;
+      img.alt = '';
+      img.loading = 'lazy';
+      img.referrerPolicy = 'no-referrer';
+      node.append(img);
+    } else {
+      node.append(element(doc, 'span', 'shelf-find-thumb is-empty', '✦'));
+    }
+    const text = element(doc, 'span', 'shelf-find-text');
+    text.append(
+      element(doc, 'span', 'shelf-find-title', item.title || '제목 없는 순간'),
+      element(doc, 'span', 'shelf-find-meta', [dateText(item.date), item.emotion, item.treeTitle].filter(Boolean).join(' · '))
+    );
+    node.append(text);
+    node.addEventListener('click', () => { openMoment(item.treeId, item.momentId); });
+    return node;
+  }
+
+  function render(query) {
+    lastQuery = query;
+    const { trees } = currentTrees(win);
+    const started = (win.performance || performance).now();
+    let found = [];
+    if (searchTokens(query).length && trees.length) {
+      const indexedTrees = indexOf(trees).map((entry) => entry.tree);
+      found = searchMyMoments(indexedTrees, query, { limit: CARD_LIMIT });
+      const names = new Map(indexOf(trees).map((entry) => [entry.tree.id, entry.name]));
+      found = found.map((item) => ({ ...item, treeTitle: names.get(item.treeId) || item.treeTitle }));
+    }
+    list.replaceChildren(...found.map(card));
+    const took = (win.performance || performance).now() - started;
+    results.dataset.ltSearchMs = took.toFixed(1);
+    results.dataset.ltSearchCount = String(found.length);
+    try { win.__ltMomentSearchMs = took; } catch {}
+    const active = searchTokens(query).length > 0;
+    results.hidden = !active;
+    empty.hidden = found.length > 0 || !active;
+    list.hidden = found.length === 0;
+    count.textContent = active ? found.length + '개' : '';
+    return { found, took };
+  }
+
+  input.addEventListener('input', () => render(input.value));
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const first = list.querySelector('.shelf-find-card');
+      if (first) first.click();
+      return;
+    }
+    if (event.key === 'Escape' && input.value) {
+      event.stopPropagation();
+      event.preventDefault();
+      input.value = '';
+      render('');
+    }
+  });
+  bar.addEventListener('submit', (event) => event.preventDefault());
+
+  // 저장이 끝나 새 목록이 오면 다음 찾기부터 새 자료를 쓴다(지금 화면은 다시 그리지 않는다).
+  win.addEventListener?.('message', (event) => {
+    if (event?.data?.type && /treesSaved|treesRenamed/.test(String(event.data.type))) {
+      indexed = null;
+      indexedRef = null;
+      if (searchTokens(lastQuery).length) render(lastQuery);
+    }
+  });
+
+  const api = {
+    doc,
+    render,
+    query: () => input.value,
+    results: () => results,
+    reset() { input.value = ''; render(''); }
+  };
+  mountedOnce = { doc, api };
+  return api;
+}

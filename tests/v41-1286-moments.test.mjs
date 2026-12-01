@@ -147,15 +147,18 @@ test('#1305 가수 단추·위 도구 영역은 영상 밖에 둔다',{skip:REQU
  try{
   const h=await boot(browser,{width:390,height:844,theme:'garden'});
   try{
-   await h.page.locator('.moments-info-button').evaluate(el=>el.click());
+   // #1845 2번(기대값 변경): 가수 칩 줄은 보는 범위 메뉴로 합쳤다. 가수는 메뉴 안에서만 고르고, 정보 판을 열 필요는 없다.
+   assert.equal(await h.page.locator('.moments-chips').count(),0,'가수 칩 줄 없음(메뉴로 합침)');
+   await h.page.locator('.moments-scope-trigger').evaluate(el=>el.click());
+   const names=await h.page.locator('.moments-artist-chip').allTextContents();
    const info=await h.page.evaluate(()=>{
-    const chips=document.querySelector('.moments-chips'),buttons=[...chips.querySelectorAll('button')],bar=document.querySelector('.community-top-row'),video=document.querySelector('.moments-frame:not(.moments-next)').getBoundingClientRect();
-    return{names:buttons.map(x=>x.textContent),barHeight:bar.getBoundingClientRect().height,barBottom:bar.getBoundingClientRect().bottom,playerTop:video.top,chipsBottom:chips.getBoundingClientRect().bottom,chipWidth:chips.clientWidth};
+    const bar=document.querySelector('.community-top-row'),video=document.querySelector('.moments-frame:not(.moments-next)').getBoundingClientRect(),trigger=document.querySelector('.moments-scope-trigger').getBoundingClientRect();
+    return{barHeight:bar.getBoundingClientRect().height,barBottom:bar.getBoundingClientRect().bottom,playerTop:video.top,triggerBottom:trigger.bottom};
    });
-   assert.ok(info.names.length>=2&&info.names.includes('아이유'),'가수 필터');
+   assert.ok(names.length>=2&&names.includes('아이유'),'가수는 보는 범위 메뉴 안에서 고른다: '+names.join(','));
    assert.equal(info.barHeight,48,'위 띠 48px');
    assert.ok(info.barBottom<=info.playerTop,'도구 띠가 플레이어 바깥');
-   assert.ok(info.chipWidth>0,'가수 단추가 정보 판에 표시됨');
+   assert.ok(info.triggerBottom<=info.playerTop,'보는 범위 단추가 플레이어 바깥');
   }finally{await h.ctx.close();await new Promise(r=>h.server.close(r));}
  }finally{await browser.close();}
 });
@@ -706,6 +709,202 @@ test('#1847 휴대폰 세로: 레일의 다음·이전 단추가 보이고 누�
   } finally { await browser.close(); }
 });
 
+
+// #1845 2번(아티스트별 보기): 보는 범위 메뉴에서 가수를 고른다. 그 가수 순간만 나오고, 이 기기에 기억하고, 끝나면 그 가수 안에서 이어 간다.
+const ARTIST_IDS = { '아이유': IDS.filter((_, i) => i % 3 !== 0), '다른가수': IDS.filter((_, i) => i % 3 === 0) };
+const artistMenuGeometry = (page) => page.evaluate(() => {
+  const menu = document.querySelector('#community-panel .moments-scope-menu');
+  const target = [...document.querySelectorAll('#community-moments-panel .moments-card-tree, #community-moments-panel .moments-tree-name')].find(el => el.getBoundingClientRect().width > 0 && getComputedStyle(el).display !== 'none');
+  const r = target.getBoundingClientRect();
+  const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  const m = menu.getBoundingClientRect();
+  return {
+    coversTree: menu.contains(hit),
+    inside: m.left >= 0 && m.right <= innerWidth && m.top >= 0 && m.bottom <= innerHeight,
+    buttonHeights: [...menu.querySelectorAll('.moments-scope-chip, .moments-artist-chip')].filter(el => getComputedStyle(el).display !== 'none').map(el => Math.round(el.getBoundingClientRect().height)),
+  };
+});
+
+test('#1845 2번 아티스트별 보기: 고르기→그 가수만→끝나도 그 가수 안→새로고침 뒤 유지→전체로 되돌리기(390·844·1440 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 600000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) for (const theme of ['night', 'garden']) {
+      const key = width + 'x' + height + ' ' + theme;
+      const h = await boot(browser, { width, height, theme, fake: true });
+      try {
+        const page = h.page, panel = page.locator('#community-moments-panel');
+        const hist0 = await page.evaluate(() => history.length);
+        await page.locator('.moments-scope-trigger').evaluate(el => el.click());
+        const geo = await artistMenuGeometry(page);
+        assert.equal(geo.coversTree, false, key + ' 메뉴가 열려도 카드의 트리 단추를 가리지 않음');
+        assert.equal(geo.inside, true, key + ' 메뉴가 화면 안');
+        assert.ok(geo.buttonHeights.every(hh => hh >= 44), key + ' 메뉴 단추 높이 44px 이상: ' + geo.buttonHeights.join(','));
+        await page.locator('.moments-artist-chip', { hasText: '아이유' }).evaluate(el => el.click());
+        await page.waitForFunction(() => (document.querySelector('.moments-scope-trigger')?.textContent || '').includes('아이유'), null, { timeout: 5000 });
+        await waitMoment(page, IDS[0]);
+        assert.equal(await momentId(page), IDS[1], key + ' 고른 가수의 첫 순간');
+        assert.equal(await page.evaluate(() => history.length), hist0, key + ' 가수 고르기는 기록을 늘리지 않음');
+        // 끝나면 다음도 그 가수 안에서 이어진다: 첫 순간이 끝나면 같은 가수의 둘째 순간
+        const firstFrame = await currentPlayer(page);
+        await waitSubscribed(firstFrame);
+        await firstFrame.evaluate(() => window.__state(0));
+        await waitMoment(page, IDS[1]);
+        assert.equal(await momentId(page), IDS[2], key + ' 끝나면 다음도 그 가수 안(둘째 순간)');
+        const seen = [IDS[1], IDS[2]];
+        for (let i = 2; i < ARTIST_IDS['아이유'].length; i += 1) {
+          const before = await momentId(page);
+          await panel.locator('.moments-step').nth(1).click();
+          await waitMoment(page, before);
+          seen.push(await momentId(page));
+        }
+        assert.deepEqual(seen, ARTIST_IDS['아이유'], key + ' ▼로 넘기면 그 가수 순간만 차례대로');
+        // 마지막 순간이 끝나도 다른 가수로 넘어가지 않고 그 자리에 머문다
+        const frame = await currentPlayer(page);
+        await waitSubscribed(frame);
+        await frame.evaluate(() => window.__state(0));
+        await page.waitForTimeout(2200);
+        assert.equal(await momentId(page), ARTIST_IDS['아이유'].at(-1), key + ' 끝나도 그 가수 안에 머묾');
+        // 새로고침 뒤에도 같은 가수
+        await page.reload({ waitUntil: 'load' });
+        await waitStage(page);
+        assert.match(await page.locator('.moments-scope-trigger').textContent(), /아이유/, key + ' 새로고침 뒤 범위 단추에 가수');
+        assert.equal(await momentId(page), IDS[1], key + ' 새로고침 뒤에도 고른 가수의 첫 순간');
+        // 전체로 되돌리면 원래대로
+        await page.locator('.moments-scope-trigger').evaluate(el => el.click());
+        await page.locator('.moments-artist-chip[data-artist=""]').evaluate(el => el.click());
+        await page.waitForFunction(() => !(document.querySelector('.moments-scope-trigger')?.textContent || '').includes('·'), null, { timeout: 5000 });
+        await page.waitForTimeout(500);
+        assert.equal(await momentId(page), IDS[0], key + ' 전체로 되돌리면 처음 순간');
+        assert.equal(await page.evaluate(() => localStorage.getItem('lt41.momentArtist')), null, key + ' 전체는 기억을 지움');
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+  } finally { await browser.close(); }
+});
+
+test('#1845 2번 주소의 가수는 기억보다 먼저 쓰고, 주소로 열어도 기억은 바꾸지 않는다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const h = await boot(browser, { width: 1440, height: 900, theme: 'night', fake: true, init: () => localStorage.setItem('lt41.momentArtist', JSON.stringify({ artist: '다른가수' })) });
+    try {
+      assert.equal(await momentId(h.page), IDS[0], '기억한 다른가수의 첫 순간(IDS[0])');
+      await h.page.evaluate(() => { location.hash = '#explore/moments?scope=all&artist=' + encodeURIComponent('아이유'); });
+      await waitMoment(h.page, IDS[0]);
+      assert.equal(await momentId(h.page), IDS[1], '주소의 가수(아이유)가 기억보다 이긴다');
+      assert.match(await h.page.locator('.moments-scope-trigger').textContent(), /아이유/, '범위 단추도 주소의 가수');
+      assert.equal(await h.page.evaluate(() => JSON.parse(localStorage.getItem('lt41.momentArtist')).artist), '다른가수', '주소로 연 것은 기억을 바꾸지 않는다');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+test('#1845 2번 트리와 가수를 함께 고르면 그 트리 안의 그 가수 순간만 나오고 끝나도 밖으로 나가지 않는다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const treeShare = 'treeA1845';
+    const list = items.map((item, i) => (i < 4 ? { ...item, shareId: treeShare, date: '2026-11-0' + (i + 1) } : item));
+    const treeMoments = list.slice(0, 4).map(m => ({ id: m.id, videoId: m.videoId, parentId: null, date: m.date, type: 'youtube', url: m.url, title: m.title }));
+    const h = await boot(browser, {
+      width: 1440, height: 900, theme: 'night', fake: true, list,
+      tree: { shareId: treeShare, title: '팬 트리 A', moments: treeMoments },
+      init: () => localStorage.setItem('lt41.momentScope', JSON.stringify({ scope: 'tree', shareId: 'treeA1845' }))
+    });
+    try {
+      const page = h.page, panel = page.locator('#community-moments-panel');
+      await page.waitForFunction(() => document.querySelector('.moments-scope-summary')?.textContent?.includes('/4'), null, { timeout: 10000 });
+      await page.locator('.moments-scope-trigger').evaluate(el => el.click());
+      await page.locator('.moments-artist-chip', { hasText: '아이유' }).evaluate(el => el.click());
+      await page.waitForFunction(() => (document.querySelector('.moments-scope-trigger')?.textContent || '').includes('아이유'), null, { timeout: 5000 });
+      await waitMoment(page, IDS[0]);
+      assert.equal(await momentId(page), IDS[1], '트리 안의 아이유 첫 순간(IDS[1])');
+      await panel.locator('.moments-step').nth(1).click();
+      await waitMoment(page, IDS[1]);
+      assert.equal(await momentId(page), IDS[2], '트리 안의 아이유 둘째 순간(IDS[2]) — IDS[3]은 다른 가수라 건너뜀');
+      const frame = await currentPlayer(page);
+      await waitSubscribed(frame);
+      await frame.evaluate(() => window.__state(0));
+      await page.waitForTimeout(2500);
+      assert.equal(await momentId(page), IDS[2], '끝나도 트리 밖(IDS[4]…)이나 다른 가수로 나가지 않는다');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+
+// #1855(숨김)과 #1845 2번(가수)은 함께 적용된다: 숨긴 순간은 가수 목록에서도 빠지고, 가수의 순간이 모두 숨겨지면 안내를 보인다.
+test('#1855·#1845 숨긴 순간은 고른 가수에서도 빠지고, 가수의 순간이 모두 숨겨지면 "보이는 순간이 없어요"(390·1440)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const width of [390, 1440]) {
+      const key = String(width);
+      // 시험 값은 Node에서 만들어 문자열 스크립트로 넣는다(페이지 안에서는 IDS를 볼 수 없다).
+      const hideOne = `localStorage.setItem('lt41.viewerHide', ${JSON.stringify(JSON.stringify({ trees: [], moments: ['moment-' + IDS[1]] }))});`;
+      const h = await boot(browser, { width, height: width === 390 ? 844 : 900, theme: 'night', fake: true, init: hideOne });
+      try {
+        const page = h.page, panel = page.locator('#community-moments-panel');
+        await page.locator('.moments-scope-trigger').evaluate(el => el.click());
+        const kinds = await page.locator('#community-panel .moments-scope-menu > *').evaluateAll(nodes => nodes.filter(n => getComputedStyle(n).display !== 'none').map(n => n.classList.contains('moments-hide-clear') ? 'clear' : n.classList.contains('moments-artist-list') ? 'artists' : n.classList.contains('moments-scope-heading') ? 'heading' : 'scope'));
+        assert.deepEqual(kinds, ['scope', 'scope', 'heading', 'artists', 'clear'], key + ' 메뉴 순서: 범위 → 가수 → 숨긴 것 모두 다시 보기');
+        const geo = await artistMenuGeometry(page);
+        assert.equal(geo.coversTree, false, key + ' 숨김 단추가 붙어도 메뉴가 카드의 트리 단추를 가리지 않음');
+        await page.locator('.moments-artist-chip', { hasText: '아이유' }).evaluate(el => el.click());
+        await waitMoment(page, IDS[0]);
+        const expected = ARTIST_IDS['아이유'].filter(id => id !== IDS[1]);
+        assert.equal(await momentId(page), expected[0], key + ' 가수 + 숨김: 숨긴 IDS[1]은 건너뛴 첫 아이유 순간');
+        const seen = [await momentId(page)];
+        for (let i = 1; i < expected.length; i += 1) {
+          const before = await momentId(page);
+          await panel.locator('.moments-step').nth(1).click();
+          await waitMoment(page, before);
+          seen.push(await momentId(page));
+        }
+        assert.deepEqual(seen, expected, key + ' 숨긴 순간은 가수 안에서도 빠진다');
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+
+      const hideArtist = `localStorage.setItem('lt41.viewerHide', ${JSON.stringify(JSON.stringify({ trees: [], moments: ARTIST_IDS['아이유'].map(id => 'moment-' + id) }))});`;
+      const h2 = await boot(browser, { width, height: width === 390 ? 844 : 900, theme: 'night', fake: true, init: hideArtist });
+      try {
+        const page = h2.page;
+        await page.locator('.moments-scope-trigger').evaluate(el => el.click());
+        await page.locator('.moments-artist-chip', { hasText: '아이유' }).evaluate(el => el.click());
+        await page.locator('.moments-empty:not([hidden])').waitFor({ state: 'visible', timeout: 10000 });
+        assert.match(await page.locator('.moments-empty').textContent(), /보이는 순간이 없어요/, key + ' 고른 가수가 모두 숨김이면 안내');
+        assert.equal(await page.locator('.moments-stage').isHidden(), true, key + ' 안내가 나오면 판은 비운다');
+      } finally { await h2.ctx.close(); await new Promise(r => h2.server.close(r)); }
+    }
+  } finally { await browser.close(); }
+});
+
+// #1845 2번: 844×390 가로 휴대폰에서 열린 범위 메뉴는 레일 위쪽 단추를 덮는다(드롭다운). 메뉴가 닫히면 단추가 제자리로 돌아온다.
+test('#1845 2번 844×390: 열린 범위 메뉴만 레일 위쪽 단추를 덮고, 닫으면 단추가 제자리로 돌아온다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const h = await boot(browser, { width: 844, height: 390, theme: 'night', fake: true });
+    try {
+      const page = h.page;
+      const rail = () => page.evaluate(() => [...document.querySelectorAll('#community-moments-panel .moments-rail .moments-rail-button')].filter(b => b.getBoundingClientRect().width > 0).map(b => {
+        const r = b.getBoundingClientRect();
+        return { label: b.getAttribute('aria-label'), x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), hit: b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) };
+      }));
+      const before = await rail();
+      assert.ok(before.length >= 5, '레일 단추가 보인다');
+      assert.ok(before.every(b => b.hit), '닫힌 상태에서는 모든 레일 단추가 눌린다');
+      await page.locator('.moments-scope-trigger').evaluate(el => el.click());
+      assert.equal(await page.locator('#community-panel .moments-scope-menu').isVisible(), true, '범위 메뉴가 열린다');
+      const open = await rail();
+      const covered = open.filter(b => !b.hit).map(b => b.label);
+      assert.ok(covered.length >= 1, '열린 메뉴가 레일 위쪽 단추를 덮는다(확인된 드롭다운 동작): ' + covered.join(','));
+      await page.locator('.moments-scope-trigger').evaluate(el => el.click());
+      assert.equal(await page.locator('#community-panel .moments-scope-menu').isHidden(), true, '닫으면 메뉴가 숨는다');
+      const after = await rail();
+      assert.deepEqual(after.map(b => [b.label, b.x, b.y, b.w, b.h]), before.map(b => [b.label, b.x, b.y, b.w, b.h]), '닫은 뒤 레일 단추 자리는 그대로');
+      assert.ok(after.every(b => b.hit), '닫은 뒤에는 모든 레일 단추가 다시 눌린다');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
 // #1844: 로그아웃 방문자가 순간 화면에서 'ⓘ 정보'를 눌러도 아무 변화가 없었다.
 // 정보 판을 여는 입구는 이 단추 하나뿐이다(PC는 왼쪽 판을 늘 보이고, 휴대폰은 이 단추로 연다).
 // #1470이 미디어 조건 밖에 같은 display:none을 한 번 더 넣어 휴대폰에서도 단추가 사라졌다.
@@ -764,4 +963,47 @@ test('#1844 방문자: 휴대폰은 ⓘ 정보로 순간 정보를 열고 닫고
    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
   }
  } finally { await browser.close(); }
+});
+
+// #1845 2번: 정보 판이 열린 휴대폰에서 보는 범위 메뉴(가수 목록 포함)를 열어도 레일·카드 트리 단추와 겹치지 않는다.
+test('#1845 2번 휴대폰 정보 판이 열린 채 범위 메뉴를 열면 레일·카드 트리 단추와 겹치지 않는다(390×844 · 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const theme of ['night', 'garden']) {
+      const h = await boot(browser, { width: 390, height: 844, theme, fake: true });
+      try {
+        const page = h.page, key = '390×844 ' + theme;
+        const stage = page.locator('#community-moments-panel .moments-stage');
+        await page.locator('.moments-toolbar .moments-info-button').click();
+        assert.equal(await stage.evaluate(e => e.classList.contains('moments-info-open')), true, key + ' 정보 판이 열린다');
+        await page.locator('.moments-scope-trigger').evaluate(el => el.click());
+        const geo = await page.evaluate(() => {
+          const shown = (el) => { const cs = getComputedStyle(el); return el.getBoundingClientRect().width > 0 && cs.display !== 'none' && cs.visibility !== 'hidden'; };
+          const box = (el) => { const r = el.getBoundingClientRect(); return { label: el.getAttribute('aria-label') || el.textContent.trim().slice(0, 12), left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+          const crosses = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+          const menu = document.querySelector('#community-panel .moments-scope-menu');
+          const m = box(menu);
+          const rail = [...document.querySelectorAll('#community-moments-panel .moments-rail button')].filter(shown).map(box);
+          const trees = [...document.querySelectorAll('#community-moments-panel .moments-card-tree')].filter(shown).map(box);
+          return {
+            menuOpen: shown(menu),
+            inside: m.left >= 0 && m.right <= innerWidth && m.top >= 0 && m.bottom <= innerHeight,
+            artists: [...menu.querySelectorAll('.moments-artist-chip')].filter(shown).length,
+            railCount: rail.length,
+            treeCount: trees.length,
+            railHits: rail.filter(b => crosses(m, b)).map(b => b.label),
+            treeHits: trees.filter(b => crosses(m, b)).map(b => b.label),
+          };
+        });
+        assert.equal(geo.menuOpen, true, key + ' 범위 메뉴가 열린다');
+        assert.ok(geo.inside, key + ' 메뉴가 화면 안에 있다');
+        assert.ok(geo.artists >= 2, key + ' 메뉴 안에 가수 목록이 보인다: ' + geo.artists);
+        assert.ok(geo.railCount >= 2, key + ' 정보 판이 열린 레일 단추가 보인다: ' + geo.railCount);
+        assert.equal(geo.treeCount, 1, key + ' 카드 트리 단추가 보인다');
+        assert.deepEqual(geo.railHits, [], key + ' 메뉴가 레일 단추와 겹치지 않는다');
+        assert.deepEqual(geo.treeHits, [], key + ' 메뉴가 카드 트리 단추와 겹치지 않는다');
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+  } finally { await browser.close(); }
 });

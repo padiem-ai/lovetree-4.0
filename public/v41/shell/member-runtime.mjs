@@ -26,7 +26,8 @@ export function createMemberRuntime(ctx){
    (0,ctx.$)('save-message').textContent=failed?
     (status.phase==='login'
      ?'로그인이 만료되어 서버에 저장하지 못했어요. 새 창에서 로그인한 뒤 이 탭을 새로고침하면 입력을 복원합니다.'
-     :status.detail||'서버에 저장하지 못했어요. 이 화면을 닫지 말고 다시 저장해 주세요.')
+     :(status.detail||'서버에 저장하지 못했어요. 이 화면을 닫지 말고 다시 저장해 주세요.')
+       +(status.note?' '+status.note:''))
     :'';
    (0,ctx.$)('save-actions').replaceChildren();
    if(failed){

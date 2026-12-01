@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createRateLimiter, rateRequest, REQUEST_RATE_LIMITS } from '../server/rate-limit.js';
 import { createMemberSession } from '../public/v41/member-session.mjs';
 import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
+import { createTree, addMoment, validateState } from '../public/v41/domain.mjs';
 
 const START = Date.parse('2026-11-28T12:00:00.000Z');
 const fields = (title = '첫 순간') => ({subject:'별',title,note:'기억',date:'2026-11-28',emotion:'설렘',url:''});
@@ -16,10 +17,10 @@ function storage() {
     get length(){return values.size;}
   };
 }
-function member({draftStorage=storage(), put, delay=()=>new Promise(()=>{}), schedule=()=>1, cancelSchedule=()=>{}}={}) {
+function member({draftStorage=storage(), put, read=null, delay=()=>new Promise(()=>{}), schedule=()=>1, cancelSchedule=()=>{}}={}) {
   const writes=[];
   const api={
-    get:async()=>({ok:true,revision:0,state:{version:1,trees:[]},subject:'member-A',writeSubjectBound:true}),
+    get:async()=>({ok:true,revision:0,state:{version:1,trees:[]},subject:'member-A',writeSubjectBound:true,...read?.()}),
     put:async body=>{writes.push(body);return put?.(body,writes.length)??{ok:true,revision:1};},
     logout:async()=>({ok:true})
   };
@@ -136,6 +137,31 @@ test('#1663 429 대기 뒤 화면을 숨기면 최신 보관본이 다음 접속
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(reopened.session.status().phase,'synced');
   assert.equal(reopened.session.snapshot().dirty,false);
+  assert.equal(draftStorage.length,0);
+  reopened.session.dispose();
+});
+
+// #1870: 닫기 전송 한도를 넘는 계정은 보내지 않고 건너뛰지만, 기기 보관본으로 다음 열기에 이어서 저장한다.
+test('#1870 닫기 전송 한도를 넘는 계정은 전송을 건너뛰고 다음 열기에서 그대로 저장한다',async()=>{
+  let tree=createTree({...fields('트리'),note:'가'.repeat(500)},'2026-12-01T00:00:00.000Z');
+  while(tree.moments.length<120) tree=addMoment(tree,{...fields(`순간 ${tree.moments.length}`),note:'가'.repeat(500)},tree.moments.at(-1).id,'2026-12-01T00:00:00.000Z');
+  let server=validateState({version:1,trees:[tree]}),revision=3;
+  const read=()=>({revision,state:server});
+  const draftStorage=storage();
+  const first=member({draftStorage,read,put:()=>new Promise(()=>{})});
+  await first.session.start();
+  first.session.apply('add',fields('닫기 전 순간'),{treeId:tree.id,momentId:tree.moments.at(-1).id});
+  assert.equal(first.session.flushOnHide(),false,'한도를 넘는 본문은 닫기 전송을 하지 않는다');
+  assert.equal(first.writes.length,0);
+  assert.equal(JSON.parse(draftStorage.getItem(draftStorage.key(0))).reason,'hide','보내지 못한 편집은 기기에 남긴다');
+  first.session.dispose();
+  const reopened=member({draftStorage,read,put:body=>{server=body.state;revision+=1;return {ok:true,revision};}});
+  await reopened.session.start();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(reopened.writes.length,1,'다시 열면 남긴 편집을 저장한다');
+  assert.equal(reopened.session.status().phase,'synced');
+  assert.equal(server.trees[0].moments.length,121);
+  assert.equal(server.trees[0].moments.at(-1).title,'닫기 전 순간');
   assert.equal(draftStorage.length,0);
   reopened.session.dispose();
 });

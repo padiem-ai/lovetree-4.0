@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { functionsReady, isNotYetUp, READY_TIMEOUT_MS, READY_INTERVAL_MS, READY_PATH } from '../tools/postdeploy/preview-ready.mjs';
+import { functionsReady, pageReady, isNotYetUp, READY_TIMEOUT_MS, READY_INTERVAL_MS, READY_PATH, PAGE_READY_TIMEOUT_MS, PAGE_READY_PATH } from '../tools/postdeploy/preview-ready.mjs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
@@ -171,4 +171,58 @@ test('#496 503을 준비 성공으로 되돌리면 시험이 잡는다(강도 �
   assert.ok(/NOT_YET_STATUSES\s*=\s*Object\.freeze\(\[[^\]]*404[^\]]*503/.test(src), '404와 503이 함께 목록에 있다');
   assert.ok(src.includes('isNotYetUp(res.status)'), '판정이 그 목록을 쓴다 — 404만 보지 않는다');
   assert.ok(!/res\.status\s*!==\s*404/.test(src), '옛 방식(404만 보기)이 남아 있지 않다');
+});
+
+
+function pageResponse(status, title) {
+  return new Response(`<!doctype html><html><head><title>${title}</title></head></html>`, { status });
+}
+
+function pageProbe(responses, timeoutMs = 9000) {
+  let clock = 0;
+  const calls = [];
+  const logs = [];
+  return {
+    calls, logs,
+    run: () => pageReady('https://preview.example', {
+      now: () => clock, sleep: async (ms) => { clock += ms; },
+      timeoutMs, intervalMs: 3000, log: (message) => logs.push(message),
+      fetcher: async (url, { signal }) => {
+        const index = calls.length;
+        calls.push({ url, time: clock, signal });
+        const [status, title] = responses[Math.min(index, responses.length - 1)];
+        return pageResponse(status, title);
+      }
+    })
+  };
+}
+
+test('#1850 실제 4.1 페이지가 준비됐으면 첫 확인에서 시작한다', async () => {
+  const probe = pageProbe([[200, '러브트리 4.1 · 순간을 잇다']]);
+  assert.equal(await probe.run(), 'ready');
+  assert.deepEqual(probe.calls.map(({ url, time }) => ({ url, time })), [
+    { url: 'https://preview.example/v41/', time: 0 }
+  ]);
+  assert.match(probe.logs.at(-1), /1번째 시도\(0ms 경과\).*HTTP 200/);
+  assert.equal(PAGE_READY_PATH, '/v41/');
+  assert.equal(PAGE_READY_TIMEOUT_MS, 600000);
+});
+
+test('#1850 404와 HTTP 200 오류 페이지를 지나 실제 제목이 뜰 때까지 기다린다', async () => {
+  const probe = pageProbe([
+    [404, 'Deployment Not Found'], [200, 'Deployment Not Found'],
+    [200, '러브트리 4.1 · 순간을 잇다']
+  ]);
+  assert.equal(await probe.run(), 'ready');
+  assert.deepEqual(probe.calls.map(({ time }) => time), [0, 3000, 6000]);
+  assert.ok(probe.calls.every(({ signal }) => signal instanceof AbortSignal));
+  assert.match(probe.logs[1], /HTTP 200 title="Deployment Not Found"/);
+  assert.match(probe.logs.at(-1), /3번째 시도\(6000ms 경과\).*HTTP 200/);
+});
+
+test('#1850 끝내 배포되지 않으면 기한에 cold를 반환하고 시도 횟수와 경과 시간을 남긴다', async () => {
+  const probe = pageProbe([[404, 'Deployment Not Found'], [200, 'Deployment Not Found']]);
+  assert.equal(await probe.run(), 'cold');
+  assert.deepEqual(probe.calls.map(({ time }) => time), [0, 3000, 6000]);
+  assert.match(probe.logs.at(-1), /3번 시도\(9000ms 경과\).*배포 준비 안 됨\(cold\)/);
 });

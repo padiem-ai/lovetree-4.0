@@ -5,7 +5,7 @@
 // --quiet: 주소를 못 찾아도 요약에 쓰지 않는다(기준 커밋 조회 등 호출자가 처리할 때).
 // --required: PR 검사에 필요한 주소를 찾지 못하면 실패를 반환한다.
 import { appendFileSync } from 'node:fs';
-import { functionsReady, READY_TIMEOUT_MS } from './preview-ready.mjs';
+import { functionsReady, pageReady, READY_TIMEOUT_MS, PAGE_READY_TIMEOUT_MS } from './preview-ready.mjs';
 
 const [repoArg, shaArg] = process.argv.slice(2).filter((value) => !value.startsWith('--'));
 const required = process.argv.includes('--required');
@@ -76,12 +76,22 @@ if (!previewUrl) reason = reason || '미리보기 주소를 찾지 못함';
 // 주소를 찾았으면 Functions가 직접 답하는 준비 확인 경로가 붙었는지 본다(#1254 — 저장 API는 미리보기에 없다).
 // 상태는 셋이다: 'ready' | 'cold'(기한 안에 404·503만 = 아직 안 뜸) | null(주소 없음).
 // 'cold'는 검사를 막지 않고 지금처럼 진행하되, 판정 단계가 **환경 문제**로 나눠 적을 수 있게 남긴다.
-const ready = previewUrl
+// #1850: 필수 postdeploy는 주소만이 아니라 실제 4.1 화면을 먼저 기다린다.
+// 기준 배포 주소 조회(--quiet)는 기존 Functions 확인 계약을 그대로 유지한다.
+const page = required && previewUrl
+  ? await pageReady(previewUrl, { log: (message) => console.log(message) })
+  : null;
+const ready = page === 'cold' ? 'cold' : previewUrl
   ? await functionsReady(previewUrl, { log: (message) => console.log(message) })
   : null;
 // 준비 상태를 워크플로 다음 단계로 넘긴다(판정기가 환경 문제 / 제품 결함을 가르는 근거).
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `readiness=${ready ?? 'unknown'}\n`);
-if (ready === 'cold') {
+if (page === 'cold') {
+  reason = `배포 준비 안 됨(cold): /v41/가 ${PAGE_READY_TIMEOUT_MS / 1000}초 안에 HTTP 200과 러브트리 제목으로 응답하지 않았다`;
+  console.error(reason);
+  const summary = process.env.GITHUB_STEP_SUMMARY;
+  if (summary && !process.argv.includes('--quiet')) appendFileSync(summary, `- ${reason}\n`);
+} else if (ready === 'cold') {
   console.log('Functions 준비 확인 실패: 기한 안에 미리보기 Functions가 응답하지 않았다(아직 안 뜸) — 검사는 진행하되 판정에서 환경 문제로 나눈다.');
   const summary = process.env.GITHUB_STEP_SUMMARY;
   if (summary && !process.argv.includes('--quiet')) {
@@ -100,4 +110,4 @@ if (!previewUrl && !process.argv.includes('--quiet')) {
     appendFileSync(summary, `## ${title}\n\n- 이유: ${reason}\n- 커밋: \`${sha}\`\n`);
   }
 }
-if (required && !previewUrl) process.exitCode = 1;
+if (required && (!previewUrl || page === 'cold')) process.exitCode = 1;

@@ -31,6 +31,15 @@ const setAutoNext=(on)=>{try{localStorage.setItem(AUTO_NEXT_KEY,on?'1':'0');}cat
 const SCOPE_MEMORY_KEY='lt41.momentScope';
 const readRememberedScope=()=>{try{const saved=JSON.parse(localStorage.getItem(SCOPE_MEMORY_KEY)||'null');if(saved?.scope==='all'||saved?.scope==='mine')return {scope:saved.scope,shareId:''};if(saved?.scope==='tree'&&/^[^\s/?#]{1,120}$/.test(String(saved.shareId||'')))return {scope:'tree',shareId:String(saved.shareId)};}catch{}return null;};
 const rememberScope=(scope,shareId='')=>{try{localStorage.setItem(SCOPE_MEMORY_KEY,JSON.stringify({scope,shareId:scope==='tree'?String(shareId||''):''}));}catch{}};
+// #1845 2번(아티스트별 보기): 고른 가수를 이 기기에 기억한다(보는 범위 기억과 같은 방식). 값이 없으면 전체다.
+const ARTIST_MEMORY_KEY='lt41.momentArtist';
+const ARTIST_TAG_PREFIX='가수:';
+const readRememberedArtist=()=>{try{const saved=JSON.parse(localStorage.getItem(ARTIST_MEMORY_KEY)||'null');const value=typeof saved?.artist==='string'?saved.artist.trim():'';return value.length>=1&&value.length<=24?value:'';}catch{return '';}};
+const rememberArtist=(artist)=>{try{if(artist)localStorage.setItem(ARTIST_MEMORY_KEY,JSON.stringify({artist}));else localStorage.removeItem(ARTIST_MEMORY_KEY);}catch{}};
+const artistOfTag=(tag)=>String(tag||'').startsWith(ARTIST_TAG_PREFIX)?String(tag).slice(ARTIST_TAG_PREFIX.length):'';
+const tagOfArtist=(artist)=>artist?ARTIST_TAG_PREFIX+artist:'';
+// 꼬리표 판정은 tags.mjs의 parseTag·tagKey 한 벌이다 — 서버의 tag 필터(community-service moments)와 같은 기준.
+const hasArtistTag=(keywords,tag)=>{const want=parseTag(tag);if(!want)return false;const key=tagKey(want.value);return (Array.isArray(keywords)?keywords:[]).some(raw=>{const p=parseTag(raw);return !!p&&p.kindId===want.kindId&&tagKey(p.value)===key;});};
 // #1098 2단계: 댓글 단추 아이콘 — 나무 선 아이콘과 같은 선 굵기·currentColor 한 벌.
 function soundIcon(muted){
  const svg=document.createElementNS(SVG_NS,'svg');for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:'24',height:'24',fill:'none',stroke:'currentColor','stroke-width':'1.6','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(key,value);
@@ -108,7 +117,7 @@ let soundButton=null;
  stage.append(context,card,rail);
  let liked=false,heartButton=null,heartCount=null,commentsCount=null;
  // #1356: 순간 보기 범위. '이 트리만'은 공유 트리 문맥이 있을 때만, '내 순간'은 로그인했을 때만 보인다.
- let scope='all',scopeShareId='',scopeSettled=false,restoringTree=false;
+ let scope='all',scopeShareId='',scopeSettled=false,restoringTree=false,artistSettled=false;
  const setLiked=(value)=>{
   liked=!!value;
   if(!heartButton)return;
@@ -192,10 +201,10 @@ let soundButton=null;
  ownerMenu.append(ownerOnly,hideTree,hideMoment);
  const emptyRetry=el('button','moments-empty-retry','다시 시도');emptyRetry.type='button';emptyRetry.hidden=true;
  emptyRetry.onclick=()=>{empty.hidden=true;emptyRetry.hidden=true;void load();};
- const chips=el('div','moments-chips');chips.setAttribute('role','group');chips.setAttribute('aria-label','가수 고르기');
+
  const empty=el('p','moments-empty','아직 공개 세로 순간이 없어요. 쇼츠를 담은 공개 트리가 늘면 여기에 나타나요.');
  empty.hidden=true;
- context.append(chips);
+
  panel.closest?.('dialog')?.querySelector('.community-top-row')?.append(toolbar);
  panel.closest?.('dialog')?.querySelector('.community-top-row')?.append(scopeChips);
  panel.append(treePicker,stage,empty,emptyRetry);stage.append(ownerMenu);
@@ -366,7 +375,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  const scopeNames={all:'전체 순간',mine:'내 순간',tree:'특정 트리만'};
  function closeScope(){scopeMenu.hidden=true;scopeTrigger.setAttribute('aria-expanded','false');}
  function renderScopeChips(){
-  scopeTrigger.textContent='보는 범위: '+(scope==='tree'?[treeTitle||'트리 하나',treeOwner].filter(Boolean).join(' · '):scopeNames[scope])+' ▾';
+  scopeTrigger.textContent='보는 범위: '+(scope==='tree'?[treeTitle||'트리 하나',treeOwner].filter(Boolean).join(' · '):scopeNames[scope])+(artistOfTag(activeTag)?' · '+artistOfTag(activeTag):'')+' ▾';
   scopeMenu.replaceChildren(...[['all',scopeNames.all],['mine',scopeNames.mine],['tree',scopeNames.tree]].map(([value,label])=>{
    const button=el('button','moments-scope-chip',label);button.type='button';button.dataset.scope=value;
    button.setAttribute('aria-pressed',String(scope===value));
@@ -374,7 +383,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    if(value==='mine'&&!isMember())button.hidden=true;
    button.onclick=()=>{closeScope();if(value==='tree'){void openTreePicker();return;}chooseScope(value);};
    return button;
-  }));
+  }),...artistMenuParts());
   if(viewerHide.count()){
    const clear=el('button','moments-scope-chip moments-hide-clear',`숨긴 트리·순간 ${viewerHide.count()}개 · 모두 다시 보기`);clear.type='button';
    clear.onclick=()=>{closeScope();viewerHide.clear();onViewerHideChange?.();reloadHiddenFeed();};scopeMenu.append(clear);
@@ -382,6 +391,57 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   scopeSummary.hidden=scope!=='tree';scopeReset.hidden=scope!=='tree';
   scopeSummary.textContent=scope==='tree'?([[treeTitle||'선택한','트리'].join(' '),treeOwner].filter(Boolean).join(' · ')+' · '+(items.length?index+1:0)+'/'+(treeMomentTotal||items.length)):'';
  }
+  // 목록을 처음부터 다시 받는다(범위·가수가 바뀔 때). 지나던 요청은 토큰이 달라 버려진다.
+  function resetList(){
+   token+=1;loading=false;nextAfterLoad=null;items=[];seen=new Set();index=0;treeMomentOrder=[];treeMomentTotal=0;
+   clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());
+   currentFrame=null;stage.hidden=true;
+   empty.hidden=true;emptyRetry.hidden=true;
+   panel.scrollTop=0;stage.scrollTop=0;
+  }
+  // #1845 2번: 가수 고르기는 보는 범위 메뉴 안에 둔다(예전 가수 칩 줄은 이 메뉴로 합쳤다). 목록은 서버가 센 상위 가수와 같다.
+  function artistChip(value,label,pressed){
+   const button=el('button','moments-artist-chip',label);button.type='button';button.dataset.artist=value;
+   button.setAttribute('aria-pressed',String(pressed));button.classList.toggle('is-active',pressed);
+   button.onclick=()=>{closeScope();setArtist(value);};
+   return button;
+  }
+  function artistMenuParts(){
+   const active=artistOfTag(activeTag);
+   const names=[],keys=new Set();
+   const add=value=>{const text=String(value||'').trim(),key=tagKey(text);if(!text||!key||keys.has(key))return;keys.add(key);names.push(text);};
+   for(const g of groups||[])add(g?.value);
+   add(active); // 고른 가수가 목록 밖이어도 선택을 잃지 않게 마지막에 남긴다
+   if(!names.length)return [];
+   const list=el('div','moments-artist-list');
+   list.append(artistChip('','전체',!active),...names.map(name=>artistChip(name,name,tagKey(name)===tagKey(active))));
+   return [el('p','moments-scope-heading','가수'),list];
+  }
+  // 가수를 고른다. '전체'는 가수 조건을 뺀다. 보는 범위(전체·내 순간·트리) 안에서 그 가수 순간만 처음부터 다시 받는다.
+  function setArtist(value,{syncHash=true,remember=true}={}){
+   const next=String(value||'').trim();
+   artistSettled=true;
+   if(remember)rememberArtist(next);
+   if(tagOfArtist(next)===activeTag)return;
+   activeTag=tagOfArtist(next);
+   resetList();renderScopeChips();void load();
+   // 가수만 바꾼 것은 같은 자리의 옵션이라 기록을 늘리지 않는다(범위를 바꿀 때만 기록을 남긴다).
+   if(syncHash)onScopeChange?.(scope,scopeShareId,next,{replace:true});
+  }
+  // 주소(#)의 가수는 기억보다 먼저 쓴다. 주소의 가수는 기억하지 않는다(범위 주소와 같다).
+  function applyArtist(value){
+   artistSettled=true;
+   const next=String(value||'').trim();
+   if(tagOfArtist(next)===activeTag)return;
+   activeTag=tagOfArtist(next);
+   resetList();renderScopeChips();void load();
+  }
+  // 주소에 가수가 없을 때 기억한 가수로 연다. 한 번만 적용한다(그 뒤에 고른 것은 그대로 둔다).
+  function applyRememberedArtist(){
+   if(artistSettled)return;
+   artistSettled=true;
+   activeTag=tagOfArtist(readRememberedArtist());
+  }
  scopeTrigger.onclick=()=>{const opening=scopeMenu.hidden;scopeMenu.hidden=!opening;scopeTrigger.setAttribute('aria-expanded',String(opening));};
  scopeReset.onclick=()=>{treeTitle='';treeOwner='';scopeShareId='';chooseScope('all');};
  if(typeof document.addEventListener==='function')document.addEventListener('pointerdown',event=>{if(!scopeChips.contains(event.target))closeScope();if(!treePicker.hidden&&!treePicker.contains(event.target))treePicker.hidden=true;if(!ownerMenu.contains(event.target)&&!treeLine.contains(event.target)&&!cardTree.contains(event.target))ownerMenu.hidden=true;});
@@ -429,14 +489,10 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   if(value==='mine'&&!isMember())return;
   if(remember)rememberScope(value,scopeShareId);
   if(value===scope&&value!=='tree')return;
-  token+=1;loading=false;nextAfterLoad=null;scope=value;items=[];seen=new Set();index=0;treeMomentOrder=[];treeMomentTotal=0;
-  clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());
-  currentFrame=null;stage.hidden=true;
-  empty.hidden=true;emptyRetry.hidden=true;
-  panel.scrollTop=0;stage.scrollTop=0;
-  renderScopeChips();renderChips();
+  scope=value;resetList();
+  renderScopeChips();
   void load();
-  if(syncHash)onScopeChange?.(scope,scopeShareId);
+  if(syncHash)onScopeChange?.(scope,scopeShareId,artistOfTag(activeTag));
  }
  function applyScope(value,shareId=''){
   const wanted=['all','tree','mine'].includes(value)?value:'all';
@@ -464,19 +520,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   restoringTree=false;treeTitle='';treeOwner='';scopeShareId='';
   chooseScope('all',{syncHash:false});
  }
- // 칩 줄: 전체 + 서버가 센 공개 쇼츠 가수 꼬리표 상위 6개. 누르면 그 가수만 다시 섞는다.
- function renderChips(){
-  const choices=[{value:'',label:'전체'},...(groups||[]).map(g=>({value:tagKey(g.value)||g.value,label:g.value,tag:'가수:'+g.value}))];
-  // #1305: 고를 가수가 없으면 '전체'만 덩그러니 남기지 않는다.
-  chips.hidden=choices.length<2;
-  chips.replaceChildren(...choices.map(choice=>{
-   const chip=el('button','moments-chip',choice.label);chip.type='button';
-   const active=(choice.value?('가수:'+choice.label):'')===activeTag;
-   chip.classList.toggle('is-active',active);chip.setAttribute('aria-pressed',String(active));
-   chip.onclick=()=>{if(activeTag===(choice.tag||''))return;activeTag=choice.tag||'';nextAfterLoad=null;items=[];seen=new Set();index=0;clearFrames();void load();};
-   return chip;
-  }));
- }
+
 
  // #1305: 유튜브 API 명령은 postMessage 목표가 주소의 origin과 같아야 닿는다.
  const YT_ORIGIN='https://www.youtube-nocookie.com';
@@ -619,67 +663,75 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  }
  let currentFrame=null;
  async function load(){
-  if(loading)return;
-  if(scope==='tree'&&!scopeShareId)return;
-  if(scope==='mine'&&!isMember())return;
-  loading=true;
-  const id=++token;
-  empty.hidden=true;emptyRetry.hidden=true;
-  try{
-   // Count hidden candidates as seen so the next request can move past them.
-   let moreHidden=true;
-   while(moreHidden){
-   const exclude=[...seen].join(',');
-   const answer=scope==='mine'
-    ? await api.myMoments({exclude,limit:12})
-    : await api.publicMoments({shareId:scope==='tree'?scopeShareId:'',exclude,tag:activeTag,limit:12});
-   if(!answer?.ok){if(restoringTree&&scope==='tree'&&answer?.status===404){fallBackFromRememberedTree();return;}throw new Error('moments_load_failed');}
-   if(id!==token)return;
-   const data=answer;
-   const listed=(Array.isArray(data.items)?data.items:[]).filter(item=>scope!=='mine'||!activeTag||(Array.isArray(item?.keywords)&&item.keywords.includes(activeTag)));
-   if(activeTag&&!items.length&&!listed.length){empty.hidden=false;empty.textContent=`${activeTag.slice('가수:'.length)} 쇼츠가 아직 없어요.`;stage.hidden=true;renderChips();return;}
-   if(Array.isArray(data.groups)){groups=data.groups;renderChips();}
-   let fresh=listed.filter(item=>item&&item.videoId&&!seen.has(item.videoId));
-   if(scope==='tree'){
-    // 공개 공유 응답만 사용한다. 비공개 트리와 순간은 서버에서 반환하지 않는다.
-    const shared=await api.publicShare(scopeShareId);
-    if(id!==token)return;
-    if(!shared?.ok||!shared.tree){if(restoringTree&&shared?.status===404){fallBackFromRememberedTree();return;}fresh=[];treeMomentOrder=[];treeMomentTotal=0;}
-    else {
-     const path=orderTreeMoments(Array.isArray(shared.tree.moments)?shared.tree.moments:[]);
-     treeMomentOrder=path.map(moment=>String(moment.id));
-     treeMomentTotal=path.filter(moment=>moment.videoId||moment.type==='youtube'||moment.type==='video'||moment.url).length||path.length;
-     restoringTree=false;
-     treeTitle=shared.tree.title||shared.tree.subject||treeTitle||'트리';
-     if(!treeOwner&&handleOf(shared.tree))treeOwner=ownerTextOf(shared.tree);
-     const byId=new Map(treeMomentOrder.map((key,pos)=>[key,pos]));
-     fresh=fresh.filter(item=>item.shareId===scopeShareId&&(!treeMomentOrder.length||byId.has(String(item.id))));
-     fresh.sort((a,b)=>(byId.get(String(a.id))??Number.MAX_SAFE_INTEGER)-(byId.get(String(b.id))??Number.MAX_SAFE_INTEGER));
+   if(loading)return;
+   if(scope==='tree'&&!scopeShareId)return;
+   if(scope==='mine'&&!isMember())return;
+   loading=true;
+   const id=++token;
+   const firstPage=seen.size===0;
+   const skipped=new Set(); // #1845 2번: 내 순간에서 가수가 안 맞아 넘긴 것 — 다음 요청에서 함께 뺀다(같은 것을 되풀이해 받지 않게)
+   let data,listed=[],fresh=[],available=[],matched=0,pages=0;
+   empty.hidden=true;emptyRetry.hidden=true;
+   try{
+    // 숨긴 순간만 온 묶음은 본 것으로 치고 다음 묶음을 더 부른다(#1855). 내 순간은 가수가 맞는 것이 나올 때까지 여러 묶음을 받는다(#1845, 8묶음까지).
+    for(;;){
+     const exclude=[...seen,...skipped].join(',');
+     const answer=scope==='mine'
+      ? await api.myMoments({exclude,limit:12})
+      : await api.publicMoments({shareId:scope==='tree'?scopeShareId:'',exclude,tag:activeTag,limit:12});
+     if(!answer?.ok){if(restoringTree&&scope==='tree'&&answer?.status===404){fallBackFromRememberedTree();return;}throw new Error('moments_load_failed');}
+     if(id!==token)return;
+     data=answer;
+     const page=Array.isArray(data.items)?data.items:[];
+     listed=page.filter(item=>scope!=='mine'||!activeTag||hasArtistTag(item?.keywords,activeTag));
+     for(const item of page)if(!listed.includes(item)){if(item?.videoId)skipped.add(item.videoId);if(item?.id)skipped.add(String(item.id));}
+     pages+=1;
+     if(scope==='mine'&&activeTag&&!listed.length&&page.length&&pages<8)continue;
+     matched+=listed.length;
+     fresh=listed.filter(item=>item&&item.videoId&&!seen.has(item.videoId));
+     if(scope==='tree'){
+      // 공개 공유 응답만 사용한다. 비공개 트리와 순간은 서버에서 반환하지 않는다.
+      const shared=await api.publicShare(scopeShareId);
+      if(id!==token)return;
+      if(!shared?.ok||!shared.tree){if(restoringTree&&shared?.status===404){fallBackFromRememberedTree();return;}fresh=[];treeMomentOrder=[];treeMomentTotal=0;}
+      else {
+       const path=orderTreeMoments(Array.isArray(shared.tree.moments)?shared.tree.moments:[]);
+       treeMomentOrder=path.map(moment=>String(moment.id));
+       treeMomentTotal=path.filter(moment=>moment.videoId||moment.type==='youtube'||moment.type==='video'||moment.url).length||path.length;
+       restoringTree=false;
+       treeTitle=shared.tree.title||shared.tree.subject||treeTitle||'트리';
+       if(!treeOwner&&handleOf(shared.tree))treeOwner=ownerTextOf(shared.tree);
+       const byId=new Map(treeMomentOrder.map((key,pos)=>[key,pos]));
+       fresh=fresh.filter(item=>item.shareId===scopeShareId&&(!treeMomentOrder.length||byId.has(String(item.id))));
+       fresh.sort((a,b)=>(byId.get(String(a.id))??Number.MAX_SAFE_INTEGER)-(byId.get(String(b.id))??Number.MAX_SAFE_INTEGER));
+      }
+     }
+     for(const item of fresh)seen.add(item.videoId);
+     available=fresh.filter(item=>!viewerHide.hidesMoment(item,scope));
+     if(fresh.length>0&&available.length===0)continue; // 숨긴 것만 온 묶음 → 다음 묶음
+     break;
     }
-   }
-   for(const item of fresh)seen.add(item.videoId);
-   const available=fresh.filter(item=>!viewerHide.hidesMoment(item,scope));
-   moreHidden=fresh.length>0&&available.length===0;
-   if(moreHidden)continue;
-   if(!available.length&&!current()){
-    empty.textContent=viewerHide.count()?'보이는 순간이 없어요. 보는 범위에서 숨긴 트리·순간을 다시 볼 수 있어요.':'아직 공개 세로 순간이 없어요. 쇼츠를 담은 공개 트리가 늘면 여기에 나타나요.';
-    render();return;
-   }
-   items=[...items,...available];
-   if(scope==='tree'&&treeMomentOrder.length){const byId=new Map(treeMomentOrder.map((key,pos)=>[key,pos]));items.sort((a,b)=>(byId.get(String(a.id))??Number.MAX_SAFE_INTEGER)-(byId.get(String(b.id))??Number.MAX_SAFE_INTEGER));}
-   const from=nextAfterLoad;nextAfterLoad=null;
-   if(from){
-    // #1847: 끝난 순간 다음 것을 더 불러왔으면 그 다음 것으로 넘긴다. 더 없으면 끝난 순간에 그대로 머문다(같은 순간을 다시 틀지 않는다).
-    const at=items.findIndex(item=>item.id===from.id);
-    if(at<0||at+1>=items.length)return;
-    index=at+1;
-   }
-   if(!current())index=0;
-   render();
-   }
-  }catch{
-   if(id===token&&!current()){empty.hidden=false;empty.textContent=scope==='mine'?'내 순간을 불러오지 못했어요.':scope==='tree'?'이 트리의 순간을 불러오지 못했어요.':'공개 세로 순간을 불러오지 못했어요.';emptyRetry.hidden=false;stage.hidden=true;}
-  }finally{if(id===token){loading=false;nextAfterLoad=null;onPaint?.(() => id === token && (!stage.hidden || !empty.hidden));}}
+    if(firstPage&&Array.isArray(data.groups)){groups=data.groups;renderScopeChips();}
+    if(!available.length&&!current()){
+     // 고른 가수의 순간이 하나도 없으면 가수 안내, 있는데 전부 숨김이면 '보이는 순간이 없어요'.
+     if(activeTag&&!items.length&&!matched){empty.hidden=false;empty.textContent=`${artistOfTag(activeTag)} 쇼츠가 아직 없어요.`;stage.hidden=true;renderScopeChips();return;}
+     empty.textContent=viewerHide.count()?'보이는 순간이 없어요. 보는 범위에서 숨긴 트리·순간을 다시 볼 수 있어요.':'아직 공개 세로 순간이 없어요. 쇼츠를 담은 공개 트리가 늘면 여기에 나타나요.';
+     render();return;
+    }
+    items=[...items,...available];
+    if(scope==='tree'&&treeMomentOrder.length){const byId=new Map(treeMomentOrder.map((key,pos)=>[key,pos]));items.sort((a,b)=>(byId.get(String(a.id))??Number.MAX_SAFE_INTEGER)-(byId.get(String(b.id))??Number.MAX_SAFE_INTEGER));}
+    const from=nextAfterLoad;nextAfterLoad=null;
+    if(from){
+     // #1847: 끝난 순간 다음 것을 더 불러왔으면 그 다음 것으로 넘긴다. 더 없으면 끝난 순간에 그대로 머문다(같은 순간을 다시 틀지 않는다).
+     const at=items.findIndex(item=>item.id===from.id);
+     if(at<0||at+1>=items.length)return;
+     index=at+1;
+    }
+    if(!current())index=0;
+    render();
+   }catch{
+    if(id===token&&!current()){empty.hidden=false;empty.textContent=scope==='mine'?'내 순간을 불러오지 못했어요.':scope==='tree'?'이 트리의 순간을 불러오지 못했어요.':'공개 세로 순간을 불러오지 못했어요.';emptyRetry.hidden=false;stage.hidden=true;}
+   }finally{if(id===token){loading=false;nextAfterLoad=null;onPaint?.(() => id === token && (!stage.hidden || !empty.hidden));}}
  }
   // 끝난 순간: 연속 재생(기본)이면 다음 순간으로, 반복이면 같은 순간을 다시 튼다(구간이 있으면 구간 시작으로). 끝 신호가 여러 번 와도 한 번만 처리한다.
   function momentEnded(){
@@ -788,6 +840,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  // 재생·일시 정지는 유튜브 기본 컨트롤이 전담한다.
  function activate(){
   const sharedContext=String(getShareContext?.()||'');
+  applyRememberedArtist();
   if(!scopeSettled&&!sharedContext){
    let addressScope=false;
    try{const query=new URLSearchParams((location.hash||'').split('?').slice(1).join('?'));addressScope=query.has('scope')||query.has('share');}catch{}
@@ -799,5 +852,5 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   else {render();if(items.length){const paintedToken=token;onPaint?.(() => paintedToken === token && !stage.hidden);}}
  }
  function deactivate(){nextAfterLoad=null;clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());}
- return {activate,deactivate,load,step,setScopeContext,applyScope,applyRemembered,state:()=>({count:frames.length,id:stage.dataset.ltMomentsId||'',index,loaded:items.length,scope,scopeShareId})};
+ return {activate,deactivate,load,step,setScopeContext,applyScope,applyRemembered,applyArtist,applyRememberedArtist,state:()=>({count:frames.length,id:stage.dataset.ltMomentsId||'',index,loaded:items.length,scope,scopeShareId})};
 }

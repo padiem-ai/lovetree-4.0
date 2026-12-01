@@ -228,9 +228,11 @@ test('#1025 2단계 — 가수 칩 필터·구간 주소·나무 선 아이콘·
   const h = await boot(browser, { width: 1440, height: 900, theme: 'night' });
   try {
    const panel = h.page.locator('#community-moments-panel');
-   await panel.locator('.moments-chip').first().waitFor({ state: 'visible', timeout: 10000 });
-   const chips = await panel.locator('.moments-chip').allTextContents();
-   assert.deepEqual(chips, ['전체', '아이유', '다른가수'], '칩은 전체 + 서버가 센 상위 가수');
+   // #1845 2번(기대값·조작 경로 변경): 가수 칩 줄은 보는 범위 메뉴로 합쳤다. 목록 이름과 순서는 그대로다.
+   await h.page.locator('.moments-scope-trigger').evaluate(el => el.click());
+   await h.page.locator('.moments-artist-chip').first().waitFor({ state: 'visible', timeout: 10000 });
+   const chips = await h.page.locator('.moments-artist-chip').allTextContents();
+   assert.deepEqual(chips, ['전체', '아이유', '다른가수'], '가수 목록은 전체 + 서버가 센 상위 가수(보는 범위 메뉴 안)');
    // 구간 주소: 첫 순간에 start=5&end=20이 들어간다.
    const src = await panel.locator('iframe.moments-frame').first().getAttribute('src');
    assert.match(src, /start=5/, '시작 초가 iframe 주소에 있다: ' + src);
@@ -238,7 +240,7 @@ test('#1025 2단계 — 가수 칩 필터·구간 주소·나무 선 아이콘·
    const noRange = await panel.locator('iframe.moments-frame').nth(1).getAttribute('src');
    assert.doesNotMatch(noRange, /start=|end=/, '구간 없는 순간에는 start/end가 없다: ' + noRange);
    // 가수 칩 — 누르면 그 가수만, 5회 넘기는 동안 다른 가수 0.
-   await panel.locator('.moments-chip', { hasText: '아이유' }).click();
+   await h.page.locator('.moments-artist-chip', { hasText: '아이유' }).evaluate(el => el.click());
    await h.page.waitForTimeout(400);
    const seen = [];
    for (let i = 0; i < 5; i++) {
@@ -707,7 +709,7 @@ test('#1294 순간 밀기 기록 누적 없음·댓글 뒤로 가기·탭 복원
    assert.equal(await page.evaluate(()=>location.hash),'#explore/moments',width+' 탭 돌아오기');
    assert.equal(await stage.getAttribute('data-lt-moments-id'),selected,width+' 순간 위치 복원');
    // 분류·화면 설명·소리·공감은 같은 순간 안의 옵션이므로 기록이 늘지 않는다.
-   await expectNoHistoryGrowth(page,async()=>page.locator('.moments-chip').last().evaluate(el=>el.click()),width+' 가수 필터');
+   await expectNoHistoryGrowth(page,async()=>{await page.locator('.moments-scope-trigger').evaluate(el=>el.click());await page.locator('.moments-artist-chip').last().evaluate(el=>el.click());await page.locator('#community-moments-panel .moments-stage').waitFor({state:'visible',timeout:10000});},width+' 가수 필터');
    if(width===390){
     await expectNoHistoryGrowth(page,async()=>page.locator('.moments-note').evaluate(el=>el.click()),width+' 설명 펼치기');
     await expectNoHistoryGrowth(page,async()=>page.locator('.moments-rail-button.is-sound').click(),width+' 소리 전환');
@@ -1093,7 +1095,16 @@ async function bootScope(browser, { width, height, theme, member, controls = {},
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
-  await ctx.addInitScript(({ theme, memory }) => { try { localStorage.setItem('lt41.theme', theme); if (memory) localStorage.setItem('lt41.momentScope', memory); } catch {} }, { theme, memory: scopeMemory ? JSON.stringify(scopeMemory) : '' });
+  await ctx.addInitScript(({ theme, memory }) => {
+    try {
+      localStorage.setItem('lt41.theme', theme);
+      // 첫 문서에서만 시험용 범위를 심는다. 새로고침에서는 사용자가 고른 값을 보존한다.
+      if (memory && !sessionStorage.getItem('lt41.test.momentScopeSeeded')) {
+        localStorage.setItem('lt41.momentScope', memory);
+        sessionStorage.setItem('lt41.test.momentScopeSeeded', '1');
+      }
+    } catch {}
+  }, { theme, memory: scopeMemory ? JSON.stringify(scopeMemory) : '' });
   const calls = { public: 0, mine: 0, lastShare: '' };
   const mineItems = [{ ...items[0], id: 'mine-1', videoId: 'mine11111111', title: '내 순간 하나', keywords: [] }];
   const workspace = { revision: 1, state: { version: 1, trees: [{ id: 'tree1', subject: '주인', title: '내 트리', moments: [], edges: [] }], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-25T00:00:00.000Z' };
@@ -1289,6 +1300,17 @@ test('#1845 순간 보는 범위 기억(내 순간·특정 트리·주소 우선
    await h.page.locator('.moments-scope-chip[data-scope="all"]').click();
    await h.page.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')?.scope === 'all'; } catch { return false; } }, null, { timeout: 10000 });
    assert.deepEqual(await h.page.evaluate(() => JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')), { scope: 'all', shareId: '' }, 'choosing all remembers all');
+   // 실제 흐름: 고른 범위를 저장한 뒤 같은 페이지를 다시 열어도 범위가 유지된다.
+   await h.page.reload({ waitUntil: 'load' });
+   await h.page.waitForFunction(() => document.querySelector('.moments-scope-trigger')?.textContent?.includes('전체 순간') && !!document.querySelector('#community-moments-panel .moments-stage')?.dataset.ltMomentsId, null, { timeout: 10000 });
+   assert.deepEqual(await h.page.evaluate(() => JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')), { scope: 'all', shareId: '' }, 'chosen all survives reload');
+   await h.page.locator('.moments-scope-trigger').click();
+   await h.page.locator('.moments-scope-chip[data-scope="mine"]').click();
+   await h.page.waitForFunction(() => document.querySelector('#community-moments-panel .moments-title')?.textContent === '내 순간 하나', null, { timeout: 10000 });
+   assert.deepEqual(await h.page.evaluate(() => JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')), { scope: 'mine', shareId: '' }, 'choosing mine remembers mine');
+   await h.page.reload({ waitUntil: 'load' });
+   await h.page.waitForFunction(() => document.querySelector('#community-moments-panel .moments-title')?.textContent === '내 순간 하나', null, { timeout: 10000 });
+   assert.deepEqual(await h.page.evaluate(() => JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')), { scope: 'mine', shareId: '' }, 'chosen mine survives reload');
   } finally { await h.ctx.close(); await new Promise(resolve => h.server.close(resolve)); }
  } finally { await browser.close(); }
 });
