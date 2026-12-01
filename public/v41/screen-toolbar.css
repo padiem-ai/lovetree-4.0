@@ -212,7 +212,7 @@ button.lt-toolbar-tree-choice:hover,button.lt-toolbar-tree-choice:focus-visible{
 .lt-toolbar-tree-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lt-toolbar-tree-caret{flex:none;font-size:13px}
 .lt-toolbar-tree-label{border:0;background:transparent;padding:0;color:var(--lt-role-text-strong)}
-.lt-toolbar-title[hidden]{display:none}
+.lt-toolbar-title[hidden],.lt-toolbar-tree-choice[hidden]{display:none}
 html[data-v41-screen=tree] .lt-toolbar-left{flex:1 1 auto}
 html[data-v41-screen=tree] .lt-toolbar-tools{flex:0 0 auto;overflow:visible}
 @media(max-width:600px){
