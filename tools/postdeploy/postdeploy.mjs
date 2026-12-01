@@ -1123,6 +1123,12 @@ async function checkVisualTokens(page, target, opts, stamp) {
   return seen;
 }
 
+async function settingsEntry(page) {
+  return await page.locator('#account-avatar').isVisible()
+    ? { menu: '#account-avatar', settings: '#account-open-settings' }
+    : { menu: '#mobile-more', settings: '#header-overflow .lt-fold-account' };
+}
+
 async function checkScreenSettings(page, target, opts, stamp) {
   // #380 5번·#776: 첫 화면 오른쪽 위 "보기 ▾" 메뉴와 ◐ 빠른 단추를 없앴다.
   //  - 테마는 로그인·로그아웃 모두 머리줄 #theme-toggle 하나(같은 저장값·같은 aria-label)로 바꾼다.
@@ -1157,7 +1163,7 @@ async function checkScreenSettings(page, target, opts, stamp) {
       settingsMotion: !!document.getElementById('settings-motion'),
       settingsOverflow: box ? box.scrollWidth - box.clientWidth : 0,
       oldCleanupButton: !!document.getElementById('cleanup-menu'),
-      loggedIn: !!avatar && !avatar.hidden && getComputedStyle(avatar).display !== 'none'
+      loggedIn: document.body.dataset.member === 'in' || !!avatar && !avatar.hidden
     };
   }).catch(() => null);
   const read = async () => {
@@ -1190,9 +1196,10 @@ async function checkScreenSettings(page, target, opts, stamp) {
     if (seen.headerThemeCount !== 1) problems.push(`${width}: 머리줄 테마 단추 ${seen.headerThemeCount}개 (기대 1)`);
     if (seen.loggedIn) {
       // 로그인: 테마는 머리줄 단추와 설정 창 "화면" 묶음 두 곳에서 바꿀 수 있다.
-      await page.click('#account-avatar', { timeout: opts.timeout }).catch((error) => problems.push(`${width}: 계정 메뉴 열기 실패 ${error.message}`));
+      const entry = await settingsEntry(page);
+      await page.click(entry.menu, { timeout: opts.timeout }).catch((error) => problems.push(`${width}: 계정 메뉴 열기 실패 ${error.message}`));
       await sleep(200);
-      await page.click('#account-open-settings', { timeout: opts.timeout }).catch((error) => problems.push(`${width}: 설정 열기 실패 ${error.message}`));
+      await page.click(entry.settings, { timeout: opts.timeout }).catch((error) => problems.push(`${width}: 설정 열기 실패 ${error.message}`));
       await sleep(600);
       const panel = await read();
       const rows = panel?.settingsRows || [];
@@ -2021,7 +2028,11 @@ async function cleanupAuthFlows(target, opts, stamp) {
     await page.screenshot({ path: path.join(opts.out, `${stamp}-flow-cleanup-trees.png`) });
     const assetsStarted = Date.now();
     // 보관 파일도 0개인지 확인한다(검사는 업로드를 하지 않지만 요구사항 확인).
-    await page.evaluate(() => document.getElementById('account-assets-open')?.click()).catch(() => {});
+    const entry = await settingsEntry(page);
+    await page.click(entry.menu, { timeout: opts.timeout });
+    await page.click(entry.settings, { timeout: opts.timeout });
+    await page.click('#settings-tab-account', { timeout: opts.timeout });
+    await page.click('#settings-assets-open', { timeout: opts.timeout });
     await page.locator('#account-assets[open]').waitFor({ state: 'visible', timeout: 8000 });
     await page.waitForFunction(() => document.getElementById('account-assets')?.textContent.includes('보관한 파일이 없어요.'), null, { timeout: 8000 }).catch(() => {});
     const assets = await page.evaluate(() => {
@@ -2052,7 +2063,7 @@ async function checkThemeRoundTrip(page, base, opts, stamp) {
   // #380 5번·#776: 첫 화면 "보기 ▾" 메뉴와 ◐ 단추를 없앴다 — 테마는 로그인·로그아웃 모두 머리줄 #theme-toggle가 맡는다.
   const loggedIn = () => page.evaluate(() => {
     const avatar = document.getElementById('account-avatar');
-    return !!avatar && !avatar.hidden && getComputedStyle(avatar).display !== 'none';
+    return document.body.dataset.member === 'in' || !!avatar && !avatar.hidden;
   }).catch(() => false);
   const staleMenu = () => page.evaluate(() => {
     const frame = ([document.getElementById('view'), document.getElementById('view-next')].find((el) => el && !el.hidden && el.getClientRects().length > 0) || document.getElementById('view'));
@@ -2066,9 +2077,10 @@ async function checkThemeRoundTrip(page, base, opts, stamp) {
     return true;
   }).catch(() => false);
   const settingsTheme = async (value) => {
-    await page.click('#account-avatar', { timeout: opts.timeout }).catch(() => {});
+    const entry = await settingsEntry(page);
+    await page.click(entry.menu, { timeout: opts.timeout }).catch(() => {});
     await sleep(200);
-    await page.click('#account-open-settings', { timeout: opts.timeout }).catch(() => {});
+    await page.click(entry.settings, { timeout: opts.timeout }).catch(() => {});
     await sleep(600);
     await page.locator(`#account-settings [data-set-theme="${value}"]`).click({ timeout: opts.timeout }).catch(() => {});
     await sleep(400);

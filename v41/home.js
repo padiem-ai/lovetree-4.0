@@ -577,6 +577,13 @@ homeDesign1571.textContent=`
 .home-count-line:empty{display:none}
 .home-count-item{min-height:44px;align-items:center}
 .home-count button{box-sizing:border-box;min-height:44px;font-size:13px}
+@media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
+ .center .actions .home-action-group,.center .actions[data-inline] .home-action-group{gap:0}
+ .home-count-line + .home-count-line{margin-top:0}
+}
+@media(max-width:520px) and (max-height:700px){
+ :host(:not([data-lt-home-portrait])) .center:has(.recent-card){top:calc(48% + 14px)}
+}
 /* 이름표는 정원에서도 충분히 진한 공통 보조 글자색을 사용한다. */
 /* 카드 글자 상자 크기는 그대로 두고 가상 요소 누름 영역만 44px 이상으로 만든다. */
 .recent-head-row>.recent-head,.recent-head-row>.recent-change{z-index:1}
@@ -607,7 +614,7 @@ if(newsCard&&homeFrame){
     const naturalScroll=Math.max(0,naturalEnd-innerHeight);
     const last=actions.bottom+scroll-naturalScroll+frame.top;
     // 이미 보이는 화면에는 불필요한 스크롤을 만들지 않는다.
-    if(last>notice.top)height=Math.ceil(Math.max(notice.height,last-notice.top+8));
+    if(last>notice.top&&notice.bottom>actions.top+frame.top)height=Math.ceil(Math.max(notice.height,last-notice.top+8));
    }
   }
   const value=height+'px';

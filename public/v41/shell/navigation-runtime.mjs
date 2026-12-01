@@ -62,7 +62,15 @@ export function createNavigationRuntime(ctx){
 
   function renderAccount(){return shellHeader.renderAccount();}
 
-  function openAccountMenu(via){return shellHeader.openAccountMenu(via);}
+  function openAccountMenu(via){
+    const avatar=ctx.$('account-avatar');
+    if(!avatar.checkVisibility({checkVisibilityCSS:true})){
+      if(ctx.$('header-overflow').hidden)ctx.$('mobile-more').click();
+      return;
+    }
+    ctx.closeMore();
+    return shellHeader.openAccountMenu(via);
+  }
 
   function loadAccountEmail(){return shellHeader.loadAccountEmail();}
 

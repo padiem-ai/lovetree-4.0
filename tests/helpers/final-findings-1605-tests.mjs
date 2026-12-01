@@ -95,7 +95,7 @@ test('#1605 새 소식은 첫 화면에만 띠, 안쪽 다섯 화면은 머리�
       await menu.waitFor({state:'visible'});
       assert.equal(await menu.getAttribute('aria-label'),'새 소식 있음');
       assert.equal(await menu.evaluate(el=>el.classList.contains('has-dot')),true);
-      const contrast=await menu.evaluate(el=>({fg:getComputedStyle(el,'::after').backgroundColor,bg:getComputedStyle(el.parentElement).backgroundColor}));
+      const contrast=await menu.evaluate(el=>({fg:getComputedStyle(el,'::after').backgroundColor,bg:getComputedStyle(el.closest('#header-overflow')).backgroundColor}));
       assert.ok(ratio(contrast.fg,contrast.bg)>=3,'390 '+theme+' 메뉴 점 대비 3:1 이상 '+JSON.stringify(contrast));
       await menu.click();
      }else{
