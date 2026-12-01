@@ -20,6 +20,7 @@ export function createQuickAdd(deps) {
   const attachFiles = deps.attachFiles || defaultAttachFiles;
   const savedTimerBox = {timer: null};
   let titleCache = new Map();
+  let scoutLoader = null;
   let previewToken = 0;
   let quickTagLine = null;
   // #739: 담은 직후 꼬리표 줄 인스턴스는 한 개만 살아 있는다 — 다시 그릴 때(연속 담기)·안내를 비울 때
@@ -248,6 +249,7 @@ export function createQuickAdd(deps) {
     $('quick-paste').textContent = String(input.value ?? '').trim() ? QUICK_CLEAR_LABEL : QUICK_PASTE_LABEL;
     // 레거시 규칙 그대로: 담기 버튼은 저장 가능한 주소일 때만 눌린다(빈 칸·지원 안 함은 흐림).
     $('quick-submit').disabled = state !== 'youtube' && state !== 'link';
+    if($('quick-scout'))$('quick-scout').disabled = parsed.status !== 'ok';
     clearSavedNotice();
     $('quick-error').textContent = '';
     if (state === 'empty') {
@@ -569,6 +571,20 @@ export function createQuickAdd(deps) {
     saveUrl(url);
   }
 
+  async function openScoutFromQuick(){
+    const parsed=parseQuickUrl($('quick-url').value,describe);
+    if(parsed.status!=='ok'){$('quick-error').textContent=QUICK_INVALID_ERROR;return;}
+    if(!scoutLoader)scoutLoader=import('./scout-draft.mjs')
+      .then(module=>module.createScoutDraft(deps));
+    try{
+      const scout=await scoutLoader;
+      scout.open({url:parsed.value,titleHint:titleCache.get(parsed.videoId)||''});
+    }catch(error){
+      scoutLoader=null;
+      $('quick-error').textContent='초안을 열지 못했어요. 다시 시도해 주세요.';
+    }
+  }
+  if($('quick-scout'))$('quick-scout').onclick=()=>{void openScoutFromQuick();};
   $('quick-form').onsubmit = submitQuick;
   $('quick-url').addEventListener('input', renderPreview);
   $('quick-paste').onclick = () => { void togglePaste(); };

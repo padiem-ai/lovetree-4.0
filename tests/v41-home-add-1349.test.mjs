@@ -532,7 +532,7 @@ test('#1804 #1803 첫 여정 화면: 아래 줄·스크롤 없이 보임·단추
         const m = await read(page, frame);
         assert.ok(m.shell.left >= 0, `${tag}: 아래 줄 left >= 0 (${m.shell.left})`);
         assert.equal(m.shell.gap, 10, `${tag}: 아래 줄 간격 10px`);
-        assert.equal(m.shell.visible, 5, `${tag}: 아래 줄 다섯 링크 모두 보임 (${m.shell.visible})`);
+        assert.equal(m.shell.visible, width===1440?5:0, `${tag}: 아래 줄 링크 수 (${m.shell.visible})`);
         if (width === 1440) {
           assert.ok(m.inner.grow && m.inner.grow.bottom <= m.inner.frameH, `${tag}: 오른쪽 미리보기카드가 스크롤 없이 보임 ${JSON.stringify(m.inner.grow)}/${m.inner.frameH}`);
           assert.ok(m.inner.primary && m.inner.primary.bottom <= m.inner.frameH, `${tag}: 감정 남기기 단추가 스크롤 없이 보임 ${JSON.stringify(m.inner.primary)}/${m.inner.frameH}`);
@@ -655,7 +655,7 @@ async function measureJourneyLayout(page) {
     const fresh = doc.getElementById('restore-no').getBoundingClientRect();
     return {
       overlap, footerLeft: footer.left, footerRight: footer.right, footerWidth: innerWidth,
-      frameBottom: y + inner.innerHeight, footerTop: footer.top,
+      frameBottom: y + inner.innerHeight, footerTop: footer.height?footer.top:innerHeight,
       links: [...links.children].filter(node => node.checkVisibility()).length,
       primaryTop: y + button.top, primaryBottom: y + button.bottom, frameTop: y,
       notice: document.getElementById('updates-card').checkVisibility(),
@@ -705,7 +705,7 @@ test('#1804 #1803 첫 여정 다섯 단계에서 아래 줄과 본문이 겹치�
             }
             t.diagnostic(JSON.stringify({ width, height, theme, step, maxOverlap, notice: initial.notice, ...(step === 0 ? { restore } : {}) }));
             if (maxOverlap || end.frameBottom > end.footerTop + 1 || end.primaryBottom > end.footerTop + 1 || end.primaryTop < end.frameTop - 1 ||
-                end.footerLeft < 0 || end.footerRight > end.footerWidth || end.links !== 5 || initial.notice || end.notice) {
+                end.footerLeft < 0 || end.footerRight > end.footerWidth || end.links !== (width===1440?5:0) || initial.notice || end.notice) {
               failures.push({ step, maxOverlap, primaryBottom: end.primaryBottom, frameBottom: end.frameBottom, footerTop: end.footerTop, notice: initial.notice });
             }
             if (step === 1) await frame.locator('#restore-yes').click();

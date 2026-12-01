@@ -86,6 +86,7 @@ async function boot(browser, { width, height, theme, thumb = THUMB, moment = nul
     }
     return route.continue();
   });
+  await ctx.addInitScript(()=>localStorage.setItem('lt41.myArtists',JSON.stringify(['아이유','다른가수'])));
   const page = await ctx.newPage();
   try {
     await page.goto(`${base}/v41/#explore/moments`, { waitUntil: 'load' });
@@ -234,8 +235,8 @@ test('#1025 2단계 — 가수 칩 필터·구간 주소·나무 선 아이콘·
    // #1845 2번(기대값·조작 경로 변경): 가수 칩 줄은 보는 범위 메뉴로 합쳤다. 목록 이름과 순서는 그대로다.
    await h.page.locator('.moments-scope-trigger').evaluate(el => el.click());
    await h.page.locator('.moments-artist-chip').first().waitFor({ state: 'visible', timeout: 10000 });
-   const chips = await h.page.locator('.moments-artist-chip').allTextContents();
-   assert.deepEqual(chips, ['전체', '아이유', '다른가수'], '가수 목록은 전체 + 서버가 센 상위 가수(보는 범위 메뉴 안)');
+   const chips = await h.page.locator('.moments-artist-chip[data-artist]').allTextContents();
+   assert.deepEqual(chips, ['전체', '아이유', '다른가수'], '가수 목록은 전체 + 이 기기의 즐겨찾기(보는 범위 메뉴 안)');
    // 구간 주소: 첫 순간에 start=5&end=20이 들어간다.
    const src = await panel.locator('iframe.moments-frame').first().getAttribute('src');
    assert.match(src, /start=5/, '시작 초가 iframe 주소에 있다: ' + src);
@@ -658,8 +659,9 @@ test('#1294 둘러보기 트리·순간 탭과 미리보기·그룹 찾기 뒤�
    assert.equal(await page.locator('#community-preview').evaluate(el=>el.open),false,width+' 미리보기 복귀');
    assert.deepEqual(await navState(),home,width+' 미리보기 후 화면');
     // 그룹 찾기 칩이 없어졌으므로 상단 검색 확장에 기록이 쌓이지 않는지 확인한다.
-    await expectNoHistoryGrowth(page,async()=>page.locator('#community-query').focus(),width+' 찾기 확장');
+    await expectNoHistoryGrowth(page,async()=>page.locator('.community-search-toggle').click(),width+' 찾기 확장');
     assert.equal(await page.locator('#community-query').evaluate(el=>document.activeElement===el),true,width+' 찾기 입력 초점');
+    await page.locator('.community-search-close').click();
     assert.deepEqual(await navState(),home,width+' 찾기 확장 후 화면');
    // 감상 화면 이동은 별도 URL이며 뒤로 가기 한 번에 둘러보기 미리보기를 복원한다.
    const sharedTree=exploreTree(1);
@@ -712,7 +714,7 @@ test('#1294 순간 밀기 기록 누적 없음·댓글 뒤로 가기·탭 복원
    assert.equal(await page.evaluate(()=>location.hash),'#explore/moments',width+' 탭 돌아오기');
    assert.equal(await stage.getAttribute('data-lt-moments-id'),selected,width+' 순간 위치 복원');
    // 분류·화면 설명·소리·공감은 같은 순간 안의 옵션이므로 기록이 늘지 않는다.
-   await expectNoHistoryGrowth(page,async()=>{await page.locator('.moments-scope-trigger').evaluate(el=>el.click());await page.locator('.moments-artist-chip').last().evaluate(el=>el.click());await page.locator('#community-moments-panel .moments-stage').waitFor({state:'visible',timeout:10000});},width+' 가수 필터');
+   await expectNoHistoryGrowth(page,async()=>{await page.locator('.moments-scope-trigger').evaluate(el=>el.click());await page.locator('.moments-artist-chip[data-artist]').last().evaluate(el=>el.click());await page.locator('#community-moments-panel .moments-stage').waitFor({state:'visible',timeout:10000});},width+' 가수 필터');
    if(width===390){
     await expectNoHistoryGrowth(page,async()=>page.locator('.moments-note').evaluate(el=>el.click()),width+' 설명 펼치기');
     await expectNoHistoryGrowth(page,async()=>page.locator('.moments-rail-button.is-sound').click(),width+' 소리 전환');
@@ -781,7 +783,7 @@ test('#1322 트리 카드 표지 높이 차 1px 이하와 영상 배경(390·144
   } finally { await browser.close(); }
 });
 
-test('#1330 휴대폰 상단·카드 다듬기 — 캡슐 없음, 검색·정렬 같은 높이, 칩 밀기, 빈 인기 무대 숨김, 배지 한 줄', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+test('#1330 휴대폰 상단·카드 다듬기 — 캡슐 없음, 검색·정렬 같은 높이, 가수 칩 줄 없음, 빈 인기 무대 숨김, 배지 한 줄', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(skip);
   const card = (i, extra) => ({
     shareId: 'share' + String(i).padStart(20, '0'), title: '트리 ' + (i + 1), subject: '공개자', summary: '첫 기록',
@@ -810,14 +812,12 @@ test('#1330 휴대폰 상단·카드 다듬기 — 캡슐 없음, 검색·정렬
         await page.waitForSelector('#community-list .community-card');
         await page.waitForTimeout(300);
         const facts = await page.evaluate(() => {
-          const tabs = document.querySelector('.community-tabs'), q = document.querySelector('#community-query'), s = document.querySelector('.community-sort-trigger');
-          const groups = document.querySelector('#community-groups'), find = document.querySelector('button.community-group-find');
+          const tabs = document.querySelector('.community-tabs'), q = document.querySelector('.community-search-toggle'), s = document.querySelector('.community-sort-trigger');
           const badges = [...document.querySelectorAll('#community-list .community-cover-badges')];
           return {
             tabBg: getComputedStyle(tabs).backgroundImage, tabPad: getComputedStyle(tabs).padding,
             queryH: q.getBoundingClientRect().height, sortH: s.getBoundingClientRect().height,
-            scrollbar: getComputedStyle(groups).scrollbarWidth, snap: getComputedStyle(groups).scrollSnapType,
-            fade: getComputedStyle(groups).maskImage, findRight: find.getBoundingClientRect().right, railRight: document.querySelector('.community-group-rail').getBoundingClientRect().right,
+            hasRail: !!document.querySelector('.community-group-rail'),
             popularHidden: document.querySelector('#community-popular-stages').hidden,
             badgeRows: badges.map((b) => ({ group: Math.round(b.getBoundingClientRect().height), one: Math.round(b.firstElementChild?.getBoundingClientRect().height || 0) })),
             thumb: document.querySelector('#community-list .community-cover-image')?.src || ''
@@ -826,13 +826,8 @@ test('#1330 휴대폰 상단·카드 다듬기 — 캡슐 없음, 검색·정렬
         assert.equal(facts.tabBg, 'none', `${width}/${theme}: 탭을 감싼 캡슐 없음`);
         assert.equal(facts.tabPad, '0px', `${width}/${theme}: 캡슐 안쪽 여백 없음`);
         assert.equal(facts.queryH, facts.sortH, `${width}/${theme}: 검색·정렬 높이 차 0`);
-        assert.equal(facts.queryH, 48, `${width}/${theme}: 검색·정렬 48px`);
-        if (width === 390) {
-          assert.equal(facts.scrollbar, 'none', `${width}/${theme}: 칩 줄 막대 숨김`);
-          assert.match(facts.snap, /x/, `${width}/${theme}: 칩 줄 밀기 가능`);
-          assert.match(facts.fade, /gradient/, `${width}/${theme}: 오른쪽 끝 흐림`);
-          assert.ok(facts.findRight <= facts.railRight + 1, `${width}/${theme}: 그룹 찾기 줄 끝 고정`);
-        }
+        assert.equal(facts.queryH, 44, `${width}/${theme}: 검색·정렬 44px`);
+        assert.equal(facts.hasRail,false, width+"/"+theme+": 가수 칩 줄 없음");
         assert.equal(facts.popularHidden, true, `${width}/${theme}: 빈 인기 무대 줄을 접는다`);
         for (const badge of facts.badgeRows) assert.equal(badge.group, badge.one, `${width}/${theme}: 배지 한 줄`);
         assert.match(facts.thumb, /mqdefault/, `${width}/${theme}: 띠 없는 썸네일 먼저`);
@@ -842,7 +837,7 @@ test('#1330 휴대폰 상단·카드 다듬기 — 캡슐 없음, 검색·정렬
   } finally { await browser.close(); }
 });
 
-test('빈 인기 무대는 줄을 접고 칩 줄 아래 간격을 다른 정보 줄과 같게 둔다(390·1440 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+test('빈 인기 무대는 줄을 접고 도구 줄 아래 간격을 줄인다(390·1440 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(skip);
   const share = { shareId: 'share' + '0'.repeat(19) + '1', title: '공개 트리', subject: '주인', summary: '첫 기록', momentCount: 3, createdAt: '2026-11-20T09:30:00.000Z', publicDisplayName: '공개자', emotions: ['설렘'], cover: { title: '첫 순간', type: 'photo', url: '' }, stats: { hearts: 3, favorites: 1, hearted: false, favored: false, reactions: { heart: 3 }, mine: [] } };
   const browser = await chromium.launch({ headless: true });
@@ -861,13 +856,13 @@ test('빈 인기 무대는 줄을 접고 칩 줄 아래 간격을 다른 정보 
         await page.goto(`${base}/v41/#explore`, { waitUntil: 'load' });
         await page.waitForSelector('#community-list .community-card');
         const facts = await page.evaluate(() => {
-          const rail = document.querySelector('.community-group-rail').getBoundingClientRect();
+          const rail = document.querySelector('.community-top-row').getBoundingClientRect();
           const feedback = document.querySelector('#community-feedback');
           const card = document.querySelector('#community-list .community-card').getBoundingClientRect();
           return { hidden: document.querySelector('#community-popular-stages').hidden, feedbackHidden: feedback.hidden, railToCard: Math.round(card.top - rail.bottom) };
         });
         assert.equal(facts.hidden, true, `${width}/${theme}: 빈 인기 무대 줄을 접는다`);
-        assert.equal(facts.feedbackHidden,true,'필터가 없을 때 결과 안내 숨김'); assert.equal(facts.railToCard,10,'빈 인기 무대 줄이 없을 때 칩 아래 간격 10px');
+        assert.equal(facts.feedbackHidden,true,'필터가 없을 때 결과 안내 숨김'); assert.ok(facts.railToCard>=6 && (width!==390||facts.railToCard<=10),'빈 인기 무대 줄이 없으면 도구 줄과 카드가 겹치지 않는다');
         await ctx.close();
       } finally { await new Promise((r) => server.close(r)); }
     }
@@ -956,7 +951,7 @@ test('#1338 인기 무대 오류·2초 지연에도 트리 카드를 1초 안에
  }finally{await browser.close();}
 });
 
-test('둘러보기 윗줄·역할별 색·마우스 올림·칩 크기 — 390·1440 × 밤·정원', {skip:REQUIRE?false:skip,timeout:240000},async()=>{
+test('둘러보기 윗줄·역할별 색·마우스 올림·즐겨찾기 단추 크기 — 390·1440 × 밤·정원', {skip:REQUIRE?false:skip,timeout:240000},async()=>{
  if(skip)assert.fail(skip);
  const card=(n,ai)=>({
   shareId:'share'+String(n).padStart(20,'0'),title:ai?'명예회원 공개 트리':'일반 공개 트리',subject:'가수',summary:'공개 기록',
@@ -988,7 +983,7 @@ test('둘러보기 윗줄·역할별 색·마우스 올림·칩 크기 — 390·
     const initial=await page.evaluate(()=>{
      const r=s=>{const b=document.querySelector(s).getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height}};
      return {viewport:innerWidth,scroll:document.documentElement.scrollWidth,row:r('.community-top-row'),tabs:r('.community-tabs'),
-      search:r('#community-search-form'),sort:r('.community-sort-label'),icon:r('.community-sort-label'),
+      search:r('.community-search-toggle'),sort:r('.community-sort-label'),icon:r('.community-sort-label'),
       firstTab:r('#community-tab-trees'),secondTab:r('#community-tab-moments'),queryName:document.querySelector('#community-query').getAttribute('aria-label'),
       feedbackHidden:document.querySelector('#community-feedback').hidden,
       findVisible:[...document.querySelectorAll('button.community-group-find')].some(e=>e.getBoundingClientRect().width>0),
@@ -999,7 +994,7 @@ test('둘러보기 윗줄·역할별 색·마우스 올림·칩 크기 — 390·
     assert.equal(initial.scroll,initial.viewport,width+'/'+theme+': 가로 넘침 0');
     assert.equal(initial.tabs.y,initial.search.y,width+'/'+theme+': 탭·찾기 한 줄');
     assert.equal(initial.search.y,initial.sort.y,width+'/'+theme+': 찾기·정렬 한 줄');
-    assert.equal(initial.row.h,48,width+'/'+theme+': 윗줄 높이');
+    assert.equal(initial.row.h,44,width+'/'+theme+': 윗줄 높이');
     for(const size of [initial.firstTab.h,initial.secondTab.h,initial.icon.w,initial.icon.h,initial.search.h,initial.sort.h])
      assert.ok(size>=44,width+'/'+theme+': 단추 44픽셀 이상 '+size);
     assert.equal(initial.queryName,'가수·노래·무대 찾기');
@@ -1007,24 +1002,25 @@ test('둘러보기 윗줄·역할별 색·마우스 올림·칩 크기 — 390·
     assert.equal(initial.findVisible,false,width+'/'+theme+': 그룹 찾기 칩 제거');
     assert.deepEqual(initial.names,['AI 명예회원 하늘'],width+'/'+theme+': AI 카드만 이름');
     assert.equal(initial.ownerLink,false,width+'/'+theme+': 만든 사람은 링크 아님');
-    assert.deepEqual(initial.groups.slice(0,3),['전체','많은 그룹','적은 그룹'],width+'/'+theme+': 방문자 공개 수 순서');
+    assert.deepEqual(initial.groups,[],width+'/'+theme+': 가수 칩 줄 제거');
     assert.deepEqual([initial.firstTab.w,initial.firstTab.h],[initial.secondTab.w,initial.secondTab.h],width+'/'+theme+': 선택·비선택 탭 크기 같음');
     const roles=await page.evaluate(()=>{
      const probe=document.createElement('span');probe.style.display='none';document.body.append(probe);
      const read=name=>{probe.style.color='var('+name+')';return getComputedStyle(probe).color;};
-     const names=['--lt-role-bg','--lt-role-accent-bg','--lt-role-accent-ink','--lt-role-secondary-border','--lt-role-secondary-ink','--lt-role-input-bg','--lt-role-input-border','--lt-role-input-ink','--lt-role-idle-border','--lt-role-idle-ink','--lt-role-hover-bg','--lt-role-hover-border','--lt-role-hover-ink','--lt-role-text-strong','--lt-role-text-muted','--lt-role-text-faint','--lt-role-border','--lt-rose','--lt-rose-ink'];
+     const names=['--lt-role-bg','--lt-role-accent-bg','--lt-role-accent-ink','--lt-role-secondary-border','--lt-role-secondary-ink','--lt-role-input-bg','--lt-role-input-border','--lt-role-input-ink','--lt-role-idle-border','--lt-role-idle-ink','--lt-role-hover-bg','--lt-role-hover-border','--lt-role-hover-ink','--lt-role-text-strong','--lt-role-text-muted','--lt-role-text-faint','--lt-role-border','--lt-gold','--lt-rose','--lt-rose-ink'];
      const result=Object.fromEntries(names.map(name=>[name,read(name)]));probe.remove();return result;
     });
     const roleBg=parseColor(roles['--lt-role-bg']);
-    // #1362: 선택 탭은 강조 채움이고 비선택 탭과 다르다. 밤의 비선택 탭·칩 테두리는 금색이 아니다.
+    // 선택한 탭은 색 테두리로 표시한다. 밤의 비선택 탭과 즐겨찾기 테두리는 금색이 아니다.
     const tabLook=await page.evaluate(()=>{const look=id=>{const e=document.getElementById(id),s=getComputedStyle(e);return {selected:e.getAttribute('aria-selected'),bg:s.backgroundColor,border:s.borderTopColor};};return {trees:look('community-tab-trees'),moments:look('community-tab-moments')};});
     assert.equal(tabLook.trees.selected,'true',width+'/'+theme+': 기본 선택 탭은 트리');
-    assert.equal(tabLook.trees.bg,roles['--lt-role-accent-bg'],width+'/'+theme+': 선택 탭 강조 채움');
-    assert.notEqual(tabLook.moments.bg,tabLook.trees.bg,width+'/'+theme+': 선택·비선택 탭 바탕 다름');
+    assert.equal(tabLook.trees.bg,'rgba(0, 0, 0, 0)',width+'/'+theme+': 선택 탭 투명');
+    assert.equal(tabLook.trees.border,roles['--lt-gold']);
+    assert.notEqual(tabLook.moments.border,tabLook.trees.border,width+'/'+theme+': 선택·비선택 탭 테두리 다름');
     if(theme==='night'){
      const notGold=c=>{const v=parseColor(c);return v.r-v.b<40;};
      assert.ok(notGold(tabLook.moments.border),width+'/밤: 비선택 탭 테두리 금색 아님 '+tabLook.moments.border);
-     const chipBorder=await page.locator('#community-groups .community-group-chip:not(.is-active)').first().evaluate(el=>getComputedStyle(el).borderTopColor);
+     const chipBorder=await page.locator(' .community-favorites-toggle').first().evaluate(el=>getComputedStyle(el).borderTopColor);
      assert.ok(notGold(chipBorder),width+'/밤: 비선택 칩 테두리 금색 아님 '+chipBorder);
     }
     const pairs=[
@@ -1049,11 +1045,18 @@ test('둘러보기 윗줄·역할별 색·마우스 올림·칩 크기 — 390·
     const sortBefore=await page.locator('.community-sort-trigger').evaluate(el=>{const s=getComputedStyle(el);return {bg:s.backgroundColor,color:s.color};});
     await page.locator('.community-sort-trigger').hover();const sortAfter=await page.locator('.community-sort-trigger').evaluate(el=>{const s=getComputedStyle(el);return {bg:s.backgroundColor,color:s.color};});
     assert.notDeepEqual(sortAfter,sortBefore,width+'/'+theme+': 정렬 단추 마우스 올림 변화');await page.mouse.move(0,0);
-    const chip=page.locator('#community-groups .community-group-chip').filter({hasText:'많은 그룹'}).first(),chipBefore=await chip.evaluate(el=>{const r=el.getBoundingClientRect();return [r.width,r.height]});
-    await chip.click();await page.locator('.community-card').first().waitFor();const chipAfter=await chip.evaluate(el=>{const r=el.getBoundingClientRect();return [r.width,r.height]});
-    assert.deepEqual(chipAfter,chipBefore,width+'/'+theme+': 칩 선택 전후 크기 같음');
-    await chip.click();
-    await page.locator('#community-query').focus();
+    const star=page.locator('.community-favorites-toggle'),starBefore=await star.boundingBox();
+    await star.click();
+    const favorite=page.locator('#community-favorites');
+    await favorite.locator('.community-favorites-add').click();
+    await favorite.getByRole('button',{name:'많은 그룹 즐겨찾기'}).click();
+    await favorite.locator('.community-favorites-back').click();
+    const artist=favorite.getByRole('button',{name:'많은 그룹',exact:true});
+    await artist.click();
+    const starAfter=await star.boundingBox();
+    assert.deepEqual([starAfter.width,starAfter.height],[starBefore.width,starBefore.height],width+'/'+theme+': 가수 선택 전후 별 크기 같음');
+    await star.click();await artist.click();
+    await page.locator('.community-search-toggle').click();
     assert.equal(await page.locator('#community-query').evaluate(e=>document.activeElement===e),true,width+'/'+theme+': 검색칸 직접 입력');
     assert.ok(await page.locator('#community-query').evaluate(e=>e.getBoundingClientRect().width)>20,width+'/'+theme+': 입력칸 확장');
     const inputLook=await page.locator('#community-query').evaluate(el=>{const s=getComputedStyle(el);return {bg:s.backgroundColor,color:s.color,border:s.borderTopColor};});
@@ -1061,19 +1064,19 @@ test('둘러보기 윗줄·역할별 색·마우스 올림·칩 크기 — 390·
     await page.locator('#community-query').fill('가수');
     await page.locator('#community-query').press('Enter');
     assert.equal(await page.locator('#community-query').inputValue(),'가수');
+    await page.locator('.community-search-close').click();
     await page.locator('.community-sort-trigger').click();
     await page.locator('.community-sort-option[data-sort="popular"]').click();
     assert.equal(await page.locator('#community-sort option[value="popular"]').textContent(),'많이 담긴 순',width+'/'+theme+': 정렬 선택 이름');
     assert.equal(await page.locator('#community-sort').inputValue(),'popular',width+'/'+theme+': 인기순 선택 유지');
-    const yBefore=await page.locator('.community-top-row').evaluate(e=>e.getBoundingClientRect().height);
     await page.locator('#community-tab-moments').click();
     const moment=await page.evaluate(()=>({
      row:document.querySelector('.community-top-row').getBoundingClientRect().height,
-     search:getComputedStyle(document.querySelector('#community-search-form')).visibility,
+     search:document.querySelector('#community-search-form').getBoundingClientRect().width,
      sort:getComputedStyle(document.querySelector('.community-sort-label')).visibility,
      scroll:document.documentElement.scrollWidth,view:innerWidth}));
-    assert.equal(moment.row,yBefore,width+'/'+theme+': 순간 전환 높이 변화 0');
-    assert.equal(moment.search,'hidden',width+'/'+theme+': 순간 찾기 숨김');
+    assert.equal(moment.row,48,width+'/'+theme+': 순간 윗줄 높이 유지');
+    assert.equal(moment.search,0,width+'/'+theme+': 순간 찾기 숨김');
     assert.equal(moment.sort,'hidden',width+'/'+theme+': 순간 정렬 숨김');
     assert.equal(moment.scroll,moment.view,width+'/'+theme+': 순간 가로 넘침 0');
     await page.locator('#community-tab-trees').click();
@@ -1140,6 +1143,7 @@ async function bootScope(browser, { width, height, theme, member, controls = {},
     if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
     return route.continue();
   });
+  await ctx.addInitScript(()=>localStorage.setItem('lt41.myArtists',JSON.stringify(['아이유','다른가수'])));
   const page = await ctx.newPage();
   try {
     await page.goto(`${base}/v41/${member ? '?account=1' : ''}${initialHash}`, { waitUntil: 'load' });

@@ -45,6 +45,7 @@ async function boot(browser, { width, height, theme, thumb = THUMB, moment = nul
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
   await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+  await ctx.addInitScript(()=>localStorage.setItem('lt41.myArtists',JSON.stringify(['아이유','다른가수'])));
   if (init) await ctx.addInitScript(init);
   // #1098 2단계: 그 순간의 ♡·댓글 모의 응답 — moment 값을 넣지 않으면 숫자 0·안 눌림(기존 시험과 같은 기본).
   const momentState = moment || { hearts: 0, aiHearts: 0, comments: 0, hearted: false, reactionCalls: 0, commentCalls: 0, commentList: [], failReaction: false };
@@ -150,7 +151,7 @@ test('#1305 가수 단추·위 도구 영역은 영상 밖에 둔다',{skip:REQU
    // #1845 2번(기대값 변경): 가수 칩 줄은 보는 범위 메뉴로 합쳤다. 가수는 메뉴 안에서만 고르고, 정보 판을 열 필요는 없다.
    assert.equal(await h.page.locator('.moments-chips').count(),0,'가수 칩 줄 없음(메뉴로 합침)');
    await h.page.locator('.moments-scope-trigger').evaluate(el=>el.click());
-   const names=await h.page.locator('.moments-artist-chip').allTextContents();
+   const names=await h.page.locator('.moments-artist-chip[data-artist]').allTextContents();
    const info=await h.page.evaluate(()=>{
     const bar=document.querySelector('.community-top-row'),video=document.querySelector('.moments-frame:not(.moments-next)').getBoundingClientRect(),trigger=document.querySelector('.moments-scope-trigger').getBoundingClientRect();
     return{barHeight:bar.getBoundingClientRect().height,barBottom:bar.getBoundingClientRect().bottom,playerTop:video.top,triggerBottom:trigger.bottom};
@@ -989,7 +990,7 @@ test('#1845 2번 휴대폰 정보 판이 열린 채 범위 메뉴를 열면 레�
           return {
             menuOpen: shown(menu),
             inside: m.left >= 0 && m.right <= innerWidth && m.top >= 0 && m.bottom <= innerHeight,
-            artists: [...menu.querySelectorAll('.moments-artist-chip')].filter(shown).length,
+            artists: [...menu.querySelectorAll('.moments-artist-chip[data-artist]')].filter(shown).length,
             railCount: rail.length,
             treeCount: trees.length,
             railHits: rail.filter(b => crosses(m, b)).map(b => b.label),
