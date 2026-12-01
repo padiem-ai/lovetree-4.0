@@ -169,7 +169,7 @@ body.lt-bloom-glow .threadGlow{opacity:.82}
 /* #1249: 휴대폰 판은 실제 세로 스크롤 범위 안에 모든 카드를 둔다. */
 #boardScrollSpace{display:contents}
 #viewport.board-scroll{overflow-x:hidden;overflow-y:auto;touch-action:pan-y;overscroll-behavior-y:contain;scrollbar-width:thin}
-#viewport.board-scroll #boardScrollSpace{display:block;position:relative;width:100%;overflow:clip}
+#viewport.board-scroll #boardScrollSpace{display:block;position:relative;width:100%;overflow:clip;margin-block-end:var(--lt-fab-end-space,0px)}
 #viewport.board-scroll:not(.board-scroll-editing) .card{touch-action:pan-y}
 /* #1595: 판 아래에 남은 순간이 있을 때만 기존 빈 조작 공간에서 이동 방법을 알린다. */
 #board-more-hint{position:absolute;left:0;right:0;bottom:18px;text-align:center;line-height:20px;font:13px/20px var(--lt-ui);color:var(--lt-muted);pointer-events:none}

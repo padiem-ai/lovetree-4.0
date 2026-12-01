@@ -4,6 +4,38 @@
 export function createFrameSheet(ctx){
   let sheetObservers;
   let syncCurrentSheet=()=>{};
+  let mediaCheckFrame = 0;
+
+  function protectMediaFromFab() {
+    if (mediaCheckFrame) return;
+    mediaCheckFrame = requestAnimationFrame(() => {
+      mediaCheckFrame = 0;
+      const frame = document.querySelector('#view:not([hidden])');
+      const child = frame?.contentDocument;
+      const body = document.body;
+      const screen = child?.documentElement?.dataset.v41Screen;
+      let overlap = false;
+      if (['board', 'shelf', 'book'].includes(screen) && body.classList.contains('lt-fab-ok') &&
+          matchMedia('(max-width:780px)').matches) {
+        const button = document.getElementById('mobile-add').getBoundingClientRect();
+        const view = frame.getBoundingClientRect();
+        const style = getComputedStyle(frame);
+        const x = view.left + frame.clientLeft + parseFloat(style.paddingLeft);
+        const y = view.top + frame.clientTop + parseFloat(style.paddingTop);
+        const win = child.defaultView;
+        const left = Math.max(0, button.left - x), right = Math.min(win.innerWidth, button.right - x);
+        const top = Math.max(0, button.top - y), bottom = Math.min(win.innerHeight, button.bottom - y);
+        if (right > left && bottom > top) {
+          overlap = [...child.querySelectorAll('video,iframe.yt-frame,iframe.lt-yt-frame,.yt-play,.lt-yt-preview')].some(media => {
+            const box = media.getBoundingClientRect();
+            return box.width > 0 && box.height > 0 && box.left < right && box.right > left &&
+              box.top < bottom && box.bottom > top && win.getComputedStyle(media).visibility !== 'hidden';
+          });
+        }
+      }
+      body.classList.toggle('lt-fab-over-media', overlap);
+    });
+  }
   function watchFrameSheet(frame){
     const d=frame.contentDocument;if(!d)return;
     const old=sheetObservers.get(frame);if(old){old.disconnect();sheetObservers.delete(frame);}
@@ -49,9 +81,15 @@ export function createFrameSheet(ctx){
       document.body.classList.toggle('lt-frame-dialog-open',dialogOpen);
       document.body.classList.toggle('lt-moment-index-open',!!doc&&hasIndexDialog(doc));
       document.body.classList.toggle('lt-layer-open',!!doc&&doc.documentElement.dataset.ltLayerOpen==='1');
-      document.body.classList.toggle('lt-book-lightbox-open',!!doc&&!!doc.querySelector('.lt-lightbox'));};
+      document.body.classList.toggle('lt-book-lightbox-open',!!doc&&!!doc.querySelector('.lt-lightbox'));
+      protectMediaFromFab();
+    };
     // 장 안의 대화창이 열리고 닫힐 때(view-a11y의 DIALOGS)도 다시 맞춘다 — 떠 있는 ＋ 단추를 숨긴다.
     d.addEventListener('lt:layer-state', sync);
+    d.addEventListener('scroll', protectMediaFromFab, {capture:true, passive:true});
+    d.addEventListener('load', protectMediaFromFab, true);
+    d.addEventListener('loadedmetadata', protectMediaFromFab, true);
+    d.defaultView?.addEventListener('resize', protectMediaFromFab);
     observeTree(d);
     syncCurrentSheet=sync;
     sheetObservers.set(frame,observer);

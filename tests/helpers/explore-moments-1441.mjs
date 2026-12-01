@@ -4,6 +4,7 @@ import {createServer} from 'node:http';
 import {createReadStream,existsSync,mkdirSync,statSync} from 'node:fs';
 import {join,resolve,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {createTree} from '../../public/v41/domain.mjs';
 let chromium, browserUnavailable=false;
 try { ({chromium}=await import('playwright')); if(!existsSync(chromium.executablePath()))browserUnavailable='Playwright Chromium이 없어 건너뜀'; } catch { browserUnavailable='Playwright 패키지가 없어 건너뜀'; }
 
@@ -33,14 +34,15 @@ function serve(){
  });
  return new Promise((ok,fail)=>{server.once('error',fail);server.listen(PORT,'127.0.0.1',()=>ok(server));});
 }
-async function open(browser,width,theme){
+async function open(browser,width,theme,{member=false}={}){
  const context=await browser.newContext({viewport:{width,height:width===360?800:width===390?844:width===844?390:900},reducedMotion:'reduce',hasTouch:width<=390,isMobile:width<=390});
- await context.addInitScript(t=>{try{localStorage.setItem('lt41.theme',t)}catch{}},theme);
+ await context.addInitScript(({theme,member})=>{try{localStorage.setItem('lt41.theme',theme);if(member)localStorage.setItem('lt41.tips.firstTree','1');}catch{}},{theme,member});
  await context.route('**/*',route=>{
   const u=new URL(route.request().url());
   if(u.hostname==='www.youtube-nocookie.com')return route.fulfill({status:200,contentType:'text/html',body:embed});
   if(u.hostname==='i.ytimg.com')return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640"><rect width="360" height="640" fill="#526177"/></svg>'});
   if(u.origin!=='http://127.0.0.1:'+PORT)return route.abort();
+  if(member&&u.pathname==='/api/workspace')return reply(route,{revision:1,state:{version:1,trees:[createTree({subject:'시험 기록',title:'내 트리',date:'2026-11-20'})]},subject:'test-1842',writeSubjectBound:true});
   if(u.pathname==='/api/public/moments'){
    const share=u.searchParams.get('shareId');
    const exclude=new Set((u.searchParams.get('exclude')||'').split(','));
@@ -236,7 +238,7 @@ test('#1842 viewer hide flows on phone and desktop in both themes',{skip:browser
  const browser=await chromium.launch({headless:true,args:['--lt-viewer-hide-1842']});
  try{
   for(const width of [390,1440])for(const theme of ['night','garden']){
-   const {context,page}=await open(browser,width,theme);
+   const {context,page}=await open(browser,width,theme,{member:true});
    const X={...A,id:'fixture-x',videoId:'x4444444444',shareId:'public-tree-x',treeTitle:'Tree X',title:'Fixture X'};
    const Y={...A,id:'fixture-y',videoId:'y5555555555',shareId:'public-tree-x',treeTitle:'Tree X',title:'Fixture Y'};
    const rows=[A,B,X,Y,C];
@@ -255,13 +257,15 @@ test('#1842 viewer hide flows on phone and desktop in both themes',{skip:browser
    const openOwner=async()=>{await page.locator(width===390?'.moments-card-tree':'.moments-tree-owner').click();await hideMenu.waitFor({state:'visible'});};
    const resetAll=async()=>{await scope.click();await page.locator('.moments-hide-clear').click();};
    try{
-    await page.goto(base+'/v41/#explore/moments',{waitUntil:'load'});
+    await page.goto(base+'/v41/?account=1#explore/moments',{waitUntil:'load'});
+    await page.waitForFunction(()=>window.LT41?.source==='server',null,{timeout:20000});
     await waitTitle(A.title);
     const videoBefore=await rect(page.locator('.moments-card'));
     await openOwner();
     const buttons=hideMenu.locator('.moments-owner-hide');
-    assert.equal(await buttons.count(),2);
-    assert.deepEqual(await buttons.allTextContents(),['\uC774 \uD2B8\uB9AC \uADF8\uB9CC \uBCF4\uAE30','\uC774 \uC21C\uAC04 \uADF8\uB9CC \uBCF4\uAE30']);
+    // #1864: 공개 아이디가 있는 트리에는 '이 기록자 안 보기' 줄이 하나 더 붙는다(같은 메뉴).
+    assert.equal(await buttons.count(),3);
+    assert.deepEqual(await buttons.allTextContents(),['\uC774 \uD2B8\uB9AC \uADF8\uB9CC \uBCF4\uAE30','\uC774 \uC21C\uAC04 \uADF8\uB9CC \uBCF4\uAE30','\uC774 \uAE30\uB85D\uC790 \uC548 \uBCF4\uAE30']);
     for(const b of await buttons.all()){
      const box=await rect(b);assert.ok(box.width>=44&&box.height>=44);
      assert.equal(await b.evaluate(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true);

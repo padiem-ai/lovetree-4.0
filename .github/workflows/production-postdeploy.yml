@@ -30,10 +30,6 @@ jobs:
         run: |
           npm ci
           npm run build
-      - name: Wait for Cloudflare Pages and compare published bytes
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-        run: node tools/postdeploy/production-gate.mjs
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
@@ -44,6 +40,11 @@ jobs:
           if ! ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
             npx playwright install --with-deps chromium
           fi
+      # 브라우저를 설치한 뒤, 본 검사 바로 앞에서 배포 확인을 끝낸다(확인과 브라우저 사이 간격을 없앤다).
+      - name: Wait for Cloudflare Pages and compare published bytes
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/postdeploy/production-gate.mjs
       - name: Read-only production smoke test
         env:
           LOVETREE_POSTDEPLOY_BROWSER: chromium

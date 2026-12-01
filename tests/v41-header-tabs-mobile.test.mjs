@@ -71,6 +71,23 @@ test('실행(390): 머리줄은 접어 한 줄로 남고, 더보기 메뉴에 �
 
     await page.locator('#header-overflow').getByRole('menuitem', { name: '서재', exact: true }).click();
     await page.waitForFunction(() => document.getElementById('header-overflow')?.hidden, null, { timeout: 5000 });
+    await page.waitForFunction(() => document.body.dataset.fabLift === 'shelf');
+    for (const width of [390,360]) {
+      await page.setViewportSize({ width, height: 844 });
+      const logo = await page.locator('.app-header .brand').evaluate(el => {
+        const word = el.querySelector('.brand-word');
+        const box = el.getBoundingClientRect();
+        return {
+          name: word.textContent, shown: word.checkVisibility(),
+          initials: getComputedStyle(el,'::before').content,
+          width: box.width, height: box.height, overflow: document.documentElement.scrollWidth - innerWidth
+        };
+      });
+      assert.equal(logo.name, 'LoveTree4.1');
+      assert.equal(logo.shown, true);
+      assert.notEqual(logo.initials, '"LT"');
+      assert.ok(logo.width >= 44 && logo.height >= 44 && logo.overflow === 0);
+    }
     assert.ok(true, '항목을 누르면 메뉴가 닫힌다');
   } finally { await browser.close(); server.close(); }
 });

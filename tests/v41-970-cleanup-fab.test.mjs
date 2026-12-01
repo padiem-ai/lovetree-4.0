@@ -1,4 +1,3 @@
-import { openHeaderSettings } from './helpers/shell-states.mjs';
 import './helpers/tree-cover-close-1700.mjs';
 import {clickToolbarTreeChoice,treeChoiceExpanded,treeChoiceFocused} from './helpers/tree-picker-pr3.mjs';
 // #970 동작 시험 — 정리 창(cleanup.mjs)과 모바일 아래 ＋ 단추(#mobile-add).
@@ -11,7 +10,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
-import { openShellState } from './helpers/shell-states.mjs';
+import { openHeaderSettings, openShellState } from './helpers/shell-states.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { stat, mkdir, readFile } from 'node:fs/promises';

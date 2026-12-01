@@ -1,7 +1,8 @@
 import { openHeaderSettings } from './helpers/shell-states.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 
@@ -426,4 +427,84 @@ test('공개 아이디 칸: 지금 값·변경·409 대체·429 다음 시각과
   await browser.close();
   await new Promise(ok => server.close(ok));
  }
+});
+
+// #1864: 설정의 '안 보기로 한 것' — 무엇을 언제 뺐는지 보이고, 하나씩·모두 다시 보게 한다.
+test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { skip: skip952 || undefined, timeout: 240000 }, async () => {
+  const capture = process.env.LT_1864_SETTINGS_CAPTURE;
+  if (capture) mkdirSync(capture, { recursive: true });
+  const browser = await chromium952.launch({ headless: true, args: ['--lt-viewer-hide-settings-1881'] });
+  try {
+    for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
+      const { server, ctx, page } = await boot952(browser, { width, theme });
+      try {
+        await page.evaluate(() => localStorage.setItem('lt41.viewerHide', JSON.stringify({
+          trees: ['share-old'],
+          moments: [{ id: 'moment-new', title: 'Super Shy 무대', at: Date.parse('2026-11-28T10:00:00+09:00') }],
+          owners: [{ id: 'wind_garden', title: 'wind_garden', at: Date.parse('2026-11-30T21:10:00+09:00') }]
+        })));
+        await page.reload({ waitUntil: 'load' });
+        await page.waitForFunction(() => !document.getElementById('account-avatar')?.hidden, null, { timeout: 20000 });
+        await openSettings952(page);
+        await page.click('#settings-tab-records');
+        await page.waitForSelector('#settings-viewer-hide-list .settings-row', { timeout: 10000 });
+        const rows = await page.locator('#settings-viewer-hide-list .settings-row').allTextContents();
+        assert.equal(rows.length, 3, width + ': 세 줄');
+        assert.match(rows[0], /기록자 · wind_garden \(@wind_garden\)/);
+        assert.match(rows[0], /11월 30일에 뺐어요/);
+        assert.match(rows[1], /순간 · Super Shy 무대/);
+        assert.match(rows[2], /트리 · \(제목 없음\)/, '제목을 저장하지 않던 옛 줄도 안전하게 보인다');
+        const geo = await page.evaluate(() => [...document.querySelectorAll('#settings-viewer-hide-list .settings-row')].map((row) => {
+          const label = row.querySelector('.settings-label').getBoundingClientRect();
+          const button = row.querySelector('button').getBoundingClientRect();
+          return {
+            buttonHeight: Math.round(button.height),
+            overlap: Math.max(0, Math.min(label.right, button.right) - Math.max(label.left, button.left)) * Math.max(0, Math.min(label.bottom, button.bottom) - Math.max(label.top, button.top)),
+            inside: row.getBoundingClientRect().left >= 0 && row.getBoundingClientRect().right <= innerWidth
+          };
+        }));
+        for (const row of geo) {
+          assert.ok(row.buttonHeight >= 44, width + ': 다시 보기 44px 이상');
+          assert.equal(row.overlap, 0, width + ': 이름과 단추가 겹치지 않는다');
+          assert.equal(row.inside, true, width + ': 줄이 화면 안에 있다');
+        }
+        const clear = page.locator('#settings-viewer-hide-clear');
+        const buttons = await clear.evaluate(button => {
+          const shape = node => {
+            const style = getComputedStyle(node);
+            const { width, height } = node.getBoundingClientRect();
+            return { width, height, style: { border: style.borderTop, radius: style.borderRadius,
+              background: style.backgroundColor, color: style.color, fontSize: style.fontSize } };
+          };
+          return { bulk: shape(button), one: shape(document.querySelector('#settings-viewer-hide-list button')) };
+        });
+        assert.ok(buttons.bulk.width >= 44 && buttons.bulk.height >= 44, '모두 다시 보기 누름 영역 44px 이상');
+        const { width: bulkWidth, height: bulkHeight, style: bulkStyle } = buttons.bulk;
+        assert.deepEqual(bulkStyle, buttons.one.style, '하나씩 다시 보기와 같은 단추 모양');
+        assert.match(bulkStyle.border, /^1px solid /, '테두리가 보인다');
+        assert.notEqual(bulkStyle.background, 'rgba(0, 0, 0, 0)', '바탕이 보인다');
+        await clear.scrollIntoViewIfNeeded();
+        if (capture) await page.screenshot({ path: join(capture, width + 'x' + (width === 390 ? 844 : 900) + '-' + theme + '-settings.png'), animations: 'disabled' });
+        console.log('#1864 설정 단추', width, theme, bulkWidth, bulkHeight, JSON.stringify(bulkStyle));
+        // 하나씩 다시 보기 — 옛 트리 줄만 뺀다.
+        await page.locator('#settings-viewer-hide-list .settings-row').nth(2).locator('button').click();
+        await page.waitForFunction(() => document.querySelectorAll('#settings-viewer-hide-list .settings-row').length === 2, null, { timeout: 5000 });
+        const afterOne = await page.evaluate(() => JSON.parse(localStorage.getItem('lt41.viewerHide')));
+        assert.deepEqual(afterOne.trees, [], '그 한 줄만 빠진다');
+        assert.equal(afterOne.moments.length, 1);
+        assert.equal(afterOne.owners.length, 1);
+        // 모두 다시 보기
+        await page.click('#settings-viewer-hide-clear');
+        await page.waitForFunction(() => document.querySelectorAll('#settings-viewer-hide-list .settings-row').length === 0, null, { timeout: 5000 });
+        assert.match(await page.locator('#settings-viewer-hide-list').textContent(), /아직 안 보기로 한 것이 없어요/);
+        const cleared = await page.evaluate(() => JSON.parse(localStorage.getItem('lt41.viewerHide')));
+        assert.deepEqual(cleared, { trees: [], moments: [], owners: [] }, '한 저장 키만 비운다');
+      } finally {
+        await ctx.close();
+        await new Promise(ok => server.close(ok));
+      }
+    }
+  } finally {
+    await browser.close();
+  }
 });
