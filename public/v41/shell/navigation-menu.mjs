@@ -73,7 +73,7 @@ export function createNavigationMenu(ctx){
    add('보드',()=>(0,ctx.show)('track58-pinboard.html',true,'',true),!explore&&ctx.current==='track58-pinboard.html',true);
    add('책',()=>(0,ctx.show)('track59-sketchbook.html',true,'',true),!explore&&ctx.current==='track59-sketchbook.html',true);
    add('지도',()=>(0,ctx.show)('track56-network.html',true,'',true),!explore&&ctx.current==='track56-network.html',true);
-    if(phone)add('＋ 순간 추가',()=>{
+    if(phone&&ctx.source!=='share')add('＋ 순간 추가',()=>{
      if(!owned){ctx.loginPrompt.requireLogin();return;}
      $('write-menu').click();
     });
@@ -145,6 +145,10 @@ export function createNavigationMenu(ctx){
      buildFoldMenu(phone.matches);
      moreMenu.hidden=false;moreMenu.classList.add('is-open');moreButton.setAttribute('aria-expanded','true');
      moreMenu.querySelector('[role=menuitem]')?.focus({preventScroll:true});
+     if(phone.matches&&ctx.member?.snapshot().owned){
+      void ctx.shellSettings.getFeedbackBoard().refreshReplyDot();
+      void ctx.shellSettings.refreshMyNewsCount();
+     }
     });
     // 닫는 누름은 바깥 단추와 프레임 안으로 전달하지 않는다. 두 메뉴 단추로는 바로 바꿀 수 있다.
     function dismissOutside(event){

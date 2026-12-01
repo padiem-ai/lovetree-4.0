@@ -816,7 +816,7 @@ body.lt-book-lightbox-open .home-links,body.lt-book-lightbox-open .updates-card{
 /* #1497 5번: 화면 안 크게 보기(.lt-lightbox — 책·서재 최근 순간)가 열린 동안에는 휴대폰 ＋ 단추·알림도 창 위에 뜨지 않게 숨긴다(창이 맨 위). 닫으면 돌아온다. */
 body.lt-book-lightbox-open #mobile-add,body.lt-book-lightbox-open #toast{display:none}
 /* #1284: 아래 링크가 본문 흐름으로 내려간 첫 화면에서는 새 소식 띠를 숫자판 위로 올린다. */
-@media(max-width:520px) and (min-height:761px){body.home-screen[data-member="in"] .updates-card,body.home-screen[data-member="in"].lt-fab-ok .updates-card{bottom:calc(132px + env(safe-area-inset-bottom))}}
+@media(max-width:520px) and (min-height:841px){body.home-screen[data-member="in"] .updates-card,body.home-screen[data-member="in"].lt-fab-ok .updates-card{bottom:calc(132px + env(safe-area-inset-bottom))}}
 /* 짧은 알림은 창 밖에 둔다. 셸 창이 열려 있어도 로고·상단 메뉴를 덮지 않게 머리글 바로 아래 띠에 둔다(#1175). */
 body:has(dialog[open]) #toast{top:calc(68px + env(safe-area-inset-top));bottom:auto;left:14px;transform:none;max-width:calc(100% - 88px)}
 /* 780 이하는 머리글이 낮아진다 — 같은 띠에서 머리글 바로 아래에 붙인다(#1175). */
@@ -1641,13 +1641,13 @@ body.home-screen .updates-card:not([hidden]){
 @media(max-width:650px){body.home-screen .home-links{translate:0 3px}}
 @media(max-width:780px){
  body.home-screen .updates-card:not([hidden]){
-  left:16px;right:auto;bottom:76px;width:calc(100% - 32px);max-width:420px;margin:0;
+  left:16px;right:auto;bottom:calc(62px + env(safe-area-inset-bottom));width:calc(100% - 32px);max-width:420px;margin:0;
  }
 }
 /* #1826: 짧은 가로 화면은 알림 띠가 기록을 가린다. #1885: 브라우저 띠가 있는 짧은 휴대폰 세로 화면에서도 숫자 줄을 가리지 않는다.
    결정(대표 확인): 높이 500 이하 가로 화면은 알림 카드를 띄우지 않는다. 카드 틀·글·닫기 단추를 숨기고 '보기' 단추만 남긴다.
    '보기'는 기존 새 소식 창(openUpdates → updates-panel)을 연다. */
-@media(max-height:500px), (max-width:520px) and (max-height:760px){
+@media(max-height:500px), (max-width:520px) and (max-height:840px){
  body.home-screen .updates-card:not([hidden]){
   top:76px;bottom:auto;left:auto;right:16px;
   width:auto;max-width:none;padding:0;gap:0;
@@ -1670,8 +1670,8 @@ body.home-screen .updates-card:not([hidden]){
 }
 
 /* #1571: 회원의 오래된 바닥 132px 규칙이 새 상대 배치를 끌어올리지 않게 한다. */
-@media(max-width:520px) and (min-height:761px){
- body.home-screen.lt-fab-ok[data-member="in"] .updates-card:not([hidden]){bottom:calc(76px + env(safe-area-inset-bottom))}
+@media(max-width:520px) and (min-height:841px){
+ body.home-screen.lt-fab-ok[data-member="in"] .updates-card:not([hidden]){bottom:calc(62px + env(safe-area-inset-bottom))}
 }
 
 /* #1571: 알림 단추는 원래 38px 외형과 안쪽 여백을 유지한다.

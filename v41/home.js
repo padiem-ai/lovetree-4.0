@@ -614,7 +614,7 @@ if(newsCard&&homeFrame){
     const naturalScroll=Math.max(0,naturalEnd-innerHeight);
     const last=actions.bottom+scroll-naturalScroll+frame.top;
     // 이미 보이는 화면에는 불필요한 스크롤을 만들지 않는다.
-    if(last>notice.top)height=Math.ceil(Math.max(notice.height,last-notice.top+8));
+    if(last>notice.top&&notice.bottom>actions.top+frame.top)height=Math.ceil(Math.max(notice.height,last-notice.top+8));
    }
   }
   const value=height+'px';
