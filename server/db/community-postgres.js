@@ -1,4 +1,5 @@
 import {visibleSocialShareSql} from './social-visibility-sql.js';
+import {lockFollowPair} from './follows-postgres.js';
 import { countedVoterSql, rankingOwnerSql } from './ranking-policy-sql.js';
 import { createDiscoverProjectionRepo } from './discover-projection-postgres.js';
 
@@ -55,7 +56,8 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const row=rows[0]||{};
    return {trees:Number(row.trees||0),moments:Number(row.moments||0)};
   },
-  async listDiscoverableSummaries({productId,viewerSubjectId=null,limit=240,sort='latest',weekSince=null,weekUntil=null,ownerSubjectId=null}){
+  async listDiscoverableSummaries({productId,viewerSubjectId=null,limit=240,sort='latest',weekSince=null,weekUntil=null,ownerSubjectId=null,followOnly=false}){
+   const followedSql=followOnly?`AND $2::text IS NOT NULL AND EXISTS(SELECT 1 FROM lovetree_community_follows f WHERE f.product_id=s.product_id AND f.follower_subject_id=$2 AND f.followee_subject_id=s.subject_id)`:'';
    // #824 결정 1·2: 카드 stats에 이번 주 표 수(week_votes)를 더고, sort='popular'면 그 내림차순으로 정렬한다.
    // 집계 대상은 picked(공개·소개 켬·숨김·비공개 제외)로 한정 — 삭제·비공개된 트리의 표는 집계에서 빠지고 표 행은 남는다.
    const weekSelect=weekSince?`,
@@ -74,6 +76,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
        ${rankOwners ? 'LEFT JOIN lovetree_product_roles owner_role USING (product_id, subject_id)' : ''}
        WHERE s.product_id=$1 AND s.status='active' AND s.moment_count>=3
          AND ($4::text IS NULL OR s.subject_id=$4)
+         ${followedSql}
          ${rankOwners ? 'AND ' + rankingOwnerSql(hasRealCustomers) : ''}
          AND EXISTS (
            SELECT 1 FROM lovetree_tree_discover d
@@ -107,7 +110,8 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     return {share,stats,lastActivityAt:row.last_activity_at?iso(row.last_activity_at):share.createdAt};
    });
   },
-  async listDiscoverable({productId,viewerSubjectId=null,limit=240,ownerSubjectId=null}){
+  async listDiscoverable({productId,viewerSubjectId=null,limit=240,ownerSubjectId=null,followOnly=false}){
+   const followedSql=followOnly?`AND $2::text IS NOT NULL AND EXISTS(SELECT 1 FROM lovetree_community_follows f WHERE f.product_id=s.product_id AND f.follower_subject_id=$2 AND f.followee_subject_id=s.subject_id)`:'';
    const {rows}=await pool.query(
     `WITH picked AS (
        -- 트리 id는 계정끼리 겹칠 수 있다(복원 기록) — (계정, 트리)로 묶어 한 행을 고른다(B-08).
@@ -115,6 +119,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
        FROM lovetree_shares s
        WHERE s.product_id=$1 AND s.status='active' AND s.moment_count>=3
          AND ($4::text IS NULL OR s.subject_id=$4)
+         ${followedSql}
          AND EXISTS (
            SELECT 1 FROM lovetree_tree_discover d
            WHERE d.product_id=s.product_id AND d.subject_id=s.subject_id AND d.tree_id=s.tree_id AND d.discover=true
@@ -141,13 +146,15 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   // 트리당 한 행(auto 우선)만 고른다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 3개 이상만 훑는다
   // (둘러보기 목록과 같은 조건 — 꺼둔 트리의 순간은 다른 팬 보기에도 나오지 않는다).
   // 공개 판정은 공유 읽기 경로(read())와 같게 active+비공개만 본다. 차단은 양방향(isBlocked과 같게)으로 뺀다.
-  async listPublicTagShares({productId,viewerSubjectId=null,limit=400,treeShareId=null,ownerSubjectId=null}){
+  async listPublicTagShares({productId,viewerSubjectId=null,limit=400,treeShareId=null,ownerSubjectId=null,followOnly=false}){
+   const followedSql=followOnly?`AND $2::text IS NOT NULL AND EXISTS(SELECT 1 FROM lovetree_community_follows f WHERE f.product_id=s.product_id AND f.follower_subject_id=$2 AND f.followee_subject_id=s.subject_id)`:'';
    const {rows}=await pool.query(
     `WITH picked AS (
        SELECT DISTINCT ON (s.subject_id,s.tree_id) s.*
        FROM lovetree_shares s
        WHERE s.product_id=$1 AND s.status='active' AND s.moment_count>=3
          AND ($5::text IS NULL OR s.subject_id=$5)
+         ${followedSql}
          AND EXISTS (
            SELECT 1 FROM lovetree_tree_discover d
            WHERE d.product_id=s.product_id AND d.subject_id=s.subject_id AND d.tree_id=s.tree_id AND d.discover=true
@@ -343,7 +350,17 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    return reportRow(rows[0]);
   },
   async blockOwner({productId,blockerSubjectId,blockedSubjectId}){
-   await pool.query(`INSERT INTO lovetree_community_blocks(product_id,blocker_subject_id,blocked_subject_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,[productId,blockerSubjectId,blockedSubjectId]);
+   // #1426: blocking physically drops follows in both directions, atomically.
+   const client=await pool.connect();
+   try{
+    await client.query('BEGIN');
+    await lockFollowPair(client,{productId,first:blockerSubjectId,second:blockedSubjectId});
+    await client.query(`INSERT INTO lovetree_community_blocks(product_id,blocker_subject_id,blocked_subject_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,[productId,blockerSubjectId,blockedSubjectId]);
+    await client.query(`DELETE FROM lovetree_community_follows WHERE product_id=$1 AND
+      ((follower_subject_id=$2 AND followee_subject_id=$3) OR (follower_subject_id=$3 AND followee_subject_id=$2))`,[productId,blockerSubjectId,blockedSubjectId]);
+    await client.query('COMMIT');
+   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}
+   finally{client.release();}
    projection?.invalidateCounts();
   },
   async listReports({productId,limit=100}){

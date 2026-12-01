@@ -1,5 +1,5 @@
 -- #1876 둘러보기용 공개 카드와 정렬 키. 기존 자료는 백필 도구가 채운다.
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
 
 CREATE TABLE IF NOT EXISTS lovetree_discover_projection (
   product_id text NOT NULL,
@@ -29,8 +29,16 @@ CREATE INDEX IF NOT EXISTS lovetree_discover_emotions_idx
   ON lovetree_discover_projection USING gin (emotions);
 CREATE INDEX IF NOT EXISTS lovetree_discover_artists_idx
   ON lovetree_discover_projection USING gin (artist_keys);
-CREATE INDEX IF NOT EXISTS lovetree_discover_search_idx
-  ON lovetree_discover_projection USING gin (search_text gin_trgm_ops);
+-- pg_trgm이 이미 다른 스키마에 설치됐으면 그 연산자 클래스를 쓴다.
+DO $$
+DECLARE
+  trgm_schema text;
+BEGIN
+  SELECT n.nspname INTO STRICT trgm_schema
+  FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='pg_trgm';
+  EXECUTE format('CREATE INDEX IF NOT EXISTS lovetree_discover_search_idx ON lovetree_discover_projection USING gin (search_text %I.gin_trgm_ops)', trgm_schema);
+END
+$$;
 CREATE INDEX IF NOT EXISTS lovetree_discover_share_pick_idx
   ON lovetree_shares (product_id, subject_id, tree_id, created_at DESC, share_id DESC)
   WHERE status='active' AND moment_count>=3;

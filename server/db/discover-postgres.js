@@ -27,12 +27,14 @@ function filters(input, { artist = true, text = true, bulk = false, includeWeek 
   const values = [input.productId, input.viewerSubjectId ?? null];
   if (includeWeek) values.push(input.weekSince);
   const bind = value => '$' + values.push(value);
-  const { ownerHandle, query, emotion, artistKey, sort, hasRealCustomers } = input;
+  const { ownerHandle, query, emotion, artistKey, sort, hasRealCustomers, followOnly } = input;
   const role = `(SELECT role FROM lovetree_product_roles WHERE product_id=$1 AND subject_id=p.subject_id)`;
   const rankOwners = sort === 'popular' && hasRealCustomers;
   const where = `p.product_id=$1 AND p.subject_id COLLATE "C" ~ '${ROLE_SUBJECT_PATTERN.source}'
     ${ownerHandle ? `AND p.subject_id=(SELECT subject_id FROM lovetree_account_handles
       WHERE product_id=$1 AND lower(handle)=${bind(ownerHandle)})` : ''}
+    ${followOnly ? `AND (p.subject_id IN (SELECT followee_subject_id FROM lovetree_community_follows
+      WHERE product_id=$1 AND follower_subject_id=$2::text)) IS TRUE` : ''}
     ${text ? textFilters(bind,'p',query,emotion).map(clause => 'AND '+clause).join(' ') : ''}
     ${artist && artistKey ? 'AND '+arrayFilter(bind,'p.artist_keys',artistKey) : ''}
     ${bulk ? `AND ((p.subject_id,p.workspace_revision) IN (
@@ -202,8 +204,8 @@ function discoverItem(row) {
 export function createDiscoverListing(pool, { hasRealCustomers = false, now = Date.now } = {}) {
   const counts = new Map();
   function getCounts(input) {
-    const { productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey } = input;
-    const key = JSON.stringify([productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey]);
+    const { productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey, followOnly } = input;
+    const key = JSON.stringify([productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey, followOnly]);
     const at = now();
     const cached = counts.get(key);
     if (cached && at < cached.until) return cached.pending;

@@ -1,3 +1,4 @@
+import {createFollowRepo} from '../server/db/follows-postgres.js';
 import {createAdminRoleService} from '../server/admin-roles.js';
 import {createAdminRoleRepo} from '../server/db/admin-roles-postgres.js';
 import {createDiscoverListing} from '../server/db/discover-postgres.js';
@@ -1075,7 +1076,7 @@ function discoverPgSetup(pool, productId, now = Date.now) {
   const discoverRepo = createTreeDiscoverRepo(pool);
   const communityRepo = createCommunityRepo(pool, { hasRealCustomers: true, discoverProjection: projection });
   const service = createCommunityService({ productId, admin, handleRepo, workspaceRepo, shareRepo,
-    communityRepo, visibilityRepo, now, discoverListing: listing });
+    communityRepo, visibilityRepo, now, discoverListing: listing, followRepo: createFollowRepo(pool) });
   const shareService = createShareService({ productId, shareRepo, workspaceRepo, visibilityRepo, discoverRepo,
     discoverProjection: projection, pendingShowSync: createShareShowPendingRepo(pool) });
   return { listing, projection, adminStore, handleRepo, workspaceRepo, shareRepo, communityRepo, service, shareService };
@@ -1192,6 +1193,14 @@ test('#1876 검색과 가수 칩은 전체 공개 트리를 세고, 같은 날�
       assert.deepEqual(seen,expected);
     }
 
+    const followed = { ...option, followOnly:true, query:'오래된무대' };
+    assert.equal((await service.discover(followed)).totalVisible,0);
+    await service.followHandle(viewer,'garden_one');
+    assert.equal((await service.discover(followed)).totalVisible,2);
+    assert.deepEqual((await service.discover({followOnly:true,query:'오래된무대'})).items,[]);
+    assert.deepEqual((await service.discover({...followed,viewerSubjectId:discoverSubject(4)})).items,[]);
+    await service.unfollowHandle(viewer,'garden_one');
+    assert.equal((await service.discover(followed)).totalVisible,0);
     const guest = await service.discover({ query:'공개 조건 확인' });
     assert.deepEqual(guest.items.map(item=>item.shareId),[15,11,10].map(discoverShare));
     assert.equal(guest.items[0].aiTester,true);

@@ -12,6 +12,7 @@ import { createTreeDiscoverRepo } from './db/tree-discover-postgres.js';
 import { createCommunityRepo } from './db/community-postgres.js';
 import { createDiscoverListing } from './db/discover-postgres.js';
 import { createDiscoverProjectionRepo } from './db/discover-projection-postgres.js';
+import { createFollowRepo } from './db/follows-postgres.js';
 import { hasRealCustomersFromEnv } from './db/ranking-policy-sql.js';
 import { createStageVoteRepo } from './db/stage-votes-postgres.js';
 import { createSameMomentRepo } from './db/same-moment-postgres.js';
@@ -102,6 +103,7 @@ const admin = createAdminRoleService({ store: createAdminRoleRepo(pool, { stageI
 // 서비스는 숫자만 다듬는다. 이 자리는 운영센터 화면만 부르며 권한은 storageHandler 가 판정한다.
 const adminStats = createAdminStatsService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID });
 const communityRepo = createMyNewsRepo(createMomentCommunityRepo(createCommunityRepo(pool, { ...rankingPolicy, discoverProjection }), pool), pool);
+const followRepo = createFollowRepo(pool);
 const shareShowPending = createShareShowPendingRepo(pool);
 const visitCounts = createShareVisitsService({ repo: createShareVisitsRepo(pool), shareRepo, visibilityRepo, communityRepo, productId: LOVETREE_PRODUCT_ID, secret: LOVETREE_PROXY_SECRET });
 void visitCounts.prune().catch(() => {});
@@ -215,7 +217,7 @@ const communityHandler = createMyNewsHandler({
     rateLimiter, communityRepo, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
     sameMomentRepo: createSameMomentRepo(pool),
     shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
-    productId: LOVETREE_PRODUCT_ID, admin, handleRepo,
+    productId: LOVETREE_PRODUCT_ID, admin, handleRepo, followRepo,
     // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.
     signupAtFor: ({productId: p, subjectId: s}) => accountRepo.createdAtFor({productId: p, subjectId: s})
    }),
