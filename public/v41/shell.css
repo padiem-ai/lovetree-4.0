@@ -958,6 +958,17 @@ body.lt-frame-dialog-open #toast{top:calc(68px + env(safe-area-inset-top));botto
 @media(min-width:900px){#share-panel{align-content:safe center}}
 html[data-lt-theme=garden] #share-form select,html[data-lt-theme=garden] #share-preview,html[data-lt-theme=garden] #share-panel .share-item-actions button{background:var(--lt-paper);border-color:var(--lt-rose-ink);color:var(--lt-rose-ink)}
 /* #987: 이름 길이와 상관없이 공개·비공개 단추를 같은 열에 둔다. */
+.settings-viewer-hide-list{max-width:600px}
+.settings-viewer-hide-list .settings-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+.settings-viewer-hide-list .settings-label{min-width:0;overflow-wrap:anywhere}
+.settings-viewer-hide-list .settings-choice{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+#account-settings-viewer-hide :is(.settings-choice button,#settings-viewer-hide-clear){
+  min-width:88px;min-height:44px;padding:0 10px;font-size:13px;
+  border:1px solid var(--lt-role-input-border);border-radius:9px;
+  background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);
+}
+@media(max-width:520px){.settings-viewer-hide-list .settings-row{grid-template-columns:minmax(0,1fr);gap:8px}.settings-viewer-hide-list .settings-choice{justify-content:flex-start}}
+.settings-viewer-hide-when{color:var(--lt-role-text-muted);font-size:12px;margin-left:6px}
 .settings-tree-visibility-list{max-width:600px}
 .settings-tree-visibility-list .settings-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
 .settings-tree-visibility-list .settings-label{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1744,20 +1755,20 @@ html[data-lt-theme=garden] #mobile-more.has-updates-dot::after{background:var(--
   /* #1660: 가장 긴 선택지의 굵은 글자+양쪽 여백 114.9px를 넘는 최소 안정 폭. */
   --lt-settings-choice-width:116px;
 }
-#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row){
+#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row){
   display:grid;
   grid-template-columns:var(--lt-settings-name-width) minmax(0,1fr);
   column-gap:10px;
   row-gap:6px;
   align-items:center;
 }
-#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row) > .settings-label{
+#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-label{
   box-sizing:border-box;
   min-width:0;
   width:100%;
   overflow-wrap:break-word;
 }
-#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row) > .settings-choice{
+#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice{
   display:grid;
   grid-template-columns:repeat(auto-fit,var(--lt-settings-choice-width));
   align-items:center;
@@ -1765,7 +1776,7 @@ html[data-lt-theme=garden] #mobile-more.has-updates-dot::after{background:var(--
   gap:6px;
   min-width:0;
 }
-#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row) > .settings-choice > button{
+#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button{
   box-sizing:border-box;
   display:inline-flex;
   justify-content:center;
@@ -1781,8 +1792,8 @@ html[data-lt-theme=garden] #mobile-more.has-updates-dot::after{background:var(--
   white-space:nowrap;
   text-align:center;
 }
-#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row) > .settings-choice > button:not([role=switch]):not([data-accent-color])[aria-checked=true],
-#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row) > .settings-choice > button:not([role=switch]):not([data-accent-color])[aria-pressed=true]{
+#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button:not([role=switch]):not([data-accent-color])[aria-checked=true],
+#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button:not([role=switch]):not([data-accent-color])[aria-pressed=true]{
   font-weight:700;
 }
 /* 기존 색상 견본 계약(#987)은 둥근 44px 버튼·모바일 한 줄 4개를 유지한다. */
@@ -1839,11 +1850,11 @@ html[data-lt-theme=garden] #mobile-more.has-updates-dot::after{background:var(--
 #account-settings #settings-motion:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 
 @media(max-width:780px){
-  #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row){
+  #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row){
     grid-template-columns:minmax(0,1fr);
     align-items:start;
   }
-  #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row) > .settings-choice{
+  #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice{
     grid-column:1;
   }
 }
