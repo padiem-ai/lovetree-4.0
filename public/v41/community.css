@@ -496,6 +496,13 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  max-height:calc(100% - 64px);box-sizing:border-box;overflow:auto;
  background:var(--lt-role-bg);color:var(--lt-role-input-ink);
 }
+/* #1865/#1901: when the public same-moment count is visible, keep the owner menu below
+   that line on tall desktops. Compact and landscape phone menus retain their position. */
+@media (min-width:781px) and (min-height:680px){
+ #community-moments-panel .moments-stage:has(.lt-same-moment-trigger:not([hidden])) .moments-owner-menu{
+  top:280px;max-height:calc(100% - 288px)
+ }
+}
 @media(max-width:780px){
  #community-moments-panel .moments-card-tree{
   position:absolute;z-index:6;display:block;left:12px;top:12px;max-width:calc(100% - 82px);

@@ -68,6 +68,7 @@ const embedSrc=(id,item={},{autoplay=true,resumeAt=null}={})=>{
 
 import {orderTreeMoments} from './community-moments-order.mjs';
 import {createViewerHide} from './community-viewer-hide.mjs';
+import {mountSameMomentAppeal} from './same-moment-appeal.mjs';
 import {ownerExploreUrl,publicOwnerHandle} from './community-api.mjs';
 import {NO_FOLLOWS} from './community-follows.mjs';
 
@@ -138,6 +139,8 @@ let soundButton=null;
  const stillCountdown=el('span','moments-still-countdown');stillCountdown.hidden=true;stillCountdown.setAttribute('aria-live','off');
  card.append(media,stillCountdown);
  context.append(overlay);
+ // #1865: Only the information column contains the overlap count, never the video.
+ const sameMomentAppeal=mountSameMomentAppeal({host:context,api:api||undefined});
  const rail=el('div','moments-rail');
  const nav=el('div','moments-nav');
  const up=el('button','moments-step','▲');up.type='button';up.setAttribute('aria-label','이전 순간');
@@ -520,6 +523,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   function resetList(){
    token+=1;loading=false;nextAfterLoad=null;items=[];seen=new Set();index=0;treeMomentOrder=[];treeMomentTotal=0;stillMixer.reset();stillTimer.stop();
    ownerFinished=false;noFollows=false;ownerEnd.hidden=true;closeOwnerMenu();
+   sameMomentAppeal.clear();
    resetPreviews();
    clearTimeout(unavailableTimer);unavailableTimer=0;
    clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());
@@ -795,6 +799,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   endSeen=false;unavailableId='';clearTimeout(unavailableTimer);unavailableTimer=0;
   delete stage.dataset.ltMomentUnavailable;
   if(ownerFinished){
+   sameMomentAppeal.clear();
    const focusWasInStage=stage.contains(document.activeElement);
    clearFrames();currentFrame=null;delete stage.dataset.ltMomentsId;
    stage.hidden=true;empty.hidden=true;closeComments();
@@ -806,7 +811,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    return;
   }
   const item=current();
-  if(!item){clearFrames();currentFrame=null;delete stage.dataset.ltMomentsId;empty.hidden=false;stage.hidden=true;renderScopeChips();return;}
+  if(!item){sameMomentAppeal.clear();clearFrames();currentFrame=null;delete stage.dataset.ltMomentsId;empty.hidden=false;stage.hidden=true;renderScopeChips();return;}
   empty.hidden=true;stage.hidden=false;
   // 썸네일이 늘 보이게 깔고 iframe은 그 아래에 둔다 — 유튜브가 안 떠도 판이 비지 않는다(#1025 재검수).
   media.classList.remove('is-playing');
@@ -875,6 +880,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   noteLine.textContent=item.note||'';
   noteLine.setAttribute('aria-expanded','false');noteLine.setAttribute('aria-label','설명 펼치기');
   noteLine.hidden=!item.note;
+  void sameMomentAppeal.show(item.shareId,item.id);
   renderScopeChips();
   // 지금 것 + 다음 것만 iframe — 다음 것은 autoplay=0, mute=1로 준비한다.
   clearFrames();
