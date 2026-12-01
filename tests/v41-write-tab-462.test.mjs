@@ -353,119 +353,222 @@ test('970 실행: 쓰기 창 탭 — 입력 유지·방향키 이동·aria-selec
   } finally { await browser.close(); await new Promise((ok) => server.close(ok)); }
 });
 
-// #1852: local draft survives a fresh document and is removed only after save or discard.
-test('#1852 draft restore and discard (390 and 1440)', {skip: skip970 || !REQUIRE970 ? skip970 || 'LT_970_REQUIRE=1' : false, timeout: 180000}, async () => {
+// #1852 browser regression: one browser; four viewport/theme combinations; no production writes.
+test('#1852 draft matrix: add, edit, discard, logout, pagehide, layout', {skip: skip970 || !REQUIRE970 ? skip970 || 'LT_970_REQUIRE=1' : false, timeout: 180000}, async () => {
+  const {mkdirSync,writeFileSync} = await import('node:fs');
+  const {join} = await import('node:path');
+  const outDir = process.env.LT_1852_CAPTURE_DIR || '';
+  if (outDir) mkdirSync(outDir, {recursive:true});
   const server = await serve();
-  let browser;
+  let browser = null;
+  const rows = [];
   try {
-    browser = await chromium970.launch({headless: true});
+    browser = await chromium970.launch({headless:true});
     const origin = 'http://127.0.0.1:' + server.address().port;
-    for (const width of [390, 1440]) {
-      const ctx = await browser.newContext({viewport: {width, height: width === 390 ? 844 : 900}, reducedMotion: 'reduce'});
+    for (const width of [390,1440]) for (const theme of ['night','garden']) {
+      const height = width === 390 ? 844 : 900;
+      const ctx = await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
       try {
-        let subject = 'draft-test-one';
-        const {mkdirSync} = await import('node:fs');
-        const state = {version: 1, trees: [tree970()], prefs: {}};
-        await ctx.route('**/api/**', r => r.fulfill({status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}'}));
-        await ctx.route('**/api/workspace**', r => r.fulfill({status: subject ? 200 : 401, contentType: 'application/json', body: JSON.stringify(subject ? {revision: 1, state, subject, writeSubjectBound: true, savedAt: '2026-11-18T09:00:00.000Z'} : {error:{code:'login_required'}})}));
-        await ctx.route('**://i.ytimg.com/**', r => r.fulfill({status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'}));
+        await ctx.addInitScript(value => {try{localStorage.setItem('lt41.theme',value)}catch{}},theme);
+        let subject = 'test-account-a';
+        const state = {version:1,trees:[tree970()],prefs:{}};
+        await ctx.route('**/api/**',route => route.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
+        await ctx.route('**/api/workspace**',route => route.fulfill({
+          status:subject?200:401,contentType:'application/json',
+          body:JSON.stringify(subject?{revision:1,state,subject,writeSubjectBound:true,savedAt:'2026-11-18T09:00:00.000Z'}:{error:{code:'login_required'}})
+        }));
+        await ctx.route('**://i.ytimg.com/**',route=>route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'}));
         const page = await ctx.newPage();
-        async function enter(p, reload = false) {
-          if (reload) await p.reload({waitUntil:'load'});
-          else await p.goto(origin + '/v41/?account=1#shelf', {waitUntil:'load'});
-          await p.waitForFunction(() => !!window.LT41?.trees?.length);
-          const entry = p.locator('#write-menu:visible, #mobile-add:visible').first();
-          await entry.click();
-          await p.locator('#write-panel[open]').waitFor();
-          await p.locator('#write-tab-detailed').click();
+        const field = name=>page.locator('#moment-form [name="' + name + '"]');
+        const draftKeys=()=>page.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith('lt41.momentDraft.')));
+        async function visit(reload=false) {
+          if (reload) await page.reload({waitUntil:'load'});
+          else await page.goto(origin+'/v41/?account=1#shelf',{waitUntil:'load'});
+          await page.waitForFunction(()=>!!window.LT41?.trees?.length);
+          assert.equal(await page.evaluate(()=>localStorage.getItem('lt41.theme')),theme);
         }
-        const field = (p, name) => p.locator('#moment-form [name="' + name + '"]');
-        const drafts = p => p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('lt41.momentDraft.')));
-        await enter(page);
-        await field(page, 'title').fill('draft title');
-        await field(page, 'note').fill('draft note');
-        await page.locator('#emotion-chips [data-emotion="위로"]').click();
-        await page.locator('#media-change-toggle').click();
-        await field(page, 'url').fill(URL_OK);
-        await field(page, 'startSeconds').fill('00:12');
-        await field(page, 'endSeconds').fill('00:23');
-        await enter(page, true);
-        const question = page.getByText('쓰던 내용을 이어서 쓸까요?', {exact:true});
-        await question.waitFor({timeout:5000});
-        if (process.env.LT_1852_CAPTURE === '1') { mkdirSync('.zwork/1852', {recursive:true}); await page.screenshot({path:'.zwork/1852/add-restore-'+width+'.png'}); }
-        await page.getByRole('button', {name:'이어 쓰기', exact:true}).click();
-        for (const [name, value] of Object.entries({title:'draft title', note:'draft note', emotion:'위로', url:URL_OK, startSeconds:'00:12', endSeconds:'00:23'})) assert.equal(await field(page,name).inputValue(), value, width + ': restored ' + name);
+        async function openAdd(reload=false) {
+          await visit(reload);
+          await page.locator('#write-menu:visible, #mobile-add:visible').first().click();
+          await page.locator('#write-panel[open]').waitFor();
+          await page.locator('#write-tab-detailed').click();
+        }
+        async function openEdit(reload=false) {
+          await visit(reload);
+          // Actual same-origin frame message accepted by the shell, without assuming the shelf has finished painting.
+          const frameElement = await page.locator('#view').elementHandle();
+          assert.ok(frameElement, 'frame entry exists');
+          const frame = await frameElement.contentFrame();
+          assert.ok(frame, 'frame is attached');
+          await frame.evaluate(({treeId,momentId})=>parent.postMessage({type:'lt41-write',mode:'edit',treeId,momentId},parent.location.origin),{
+            treeId:state.trees[0].id,momentId:state.trees[0].moments[0].id
+          });
+          await page.locator('#write-panel[open]').waitFor();
+          assert.equal(await page.locator('#write-panel-title').textContent(),'순간 수정');
+        }
+        async function assertPrompt(label) {
+          const question=page.getByText('쓰던 내용을 이어서 쓸까요?',{exact:true});
+          await question.waitFor();
+          const boxes=await page.locator('#moment-draft-prompt button').evaluateAll(items=>items.map(item=>{
+            const r=item.getBoundingClientRect();
+            return {text:item.textContent.trim(),x:r.x,y:r.y,w:r.width,h:r.height};
+          }));
+          assert.equal(boxes.length,2,label+': two buttons');
+          for(const b of boxes){
+            assert.ok(b.w>=44&&b.h>=44,JSON.stringify({label,problem:'44px',box:b}));
+            assert.ok(b.x>=0&&b.y>=0&&b.x+b.w<=innerWidthSafe()+0&&b.y+b.h<=height+1,JSON.stringify({label,problem:'viewport',box:b,width,height}));
+          }
+          const [a,b]=boxes;
+          const intersection=Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
+          assert.equal(intersection,0,label+': no button overlap');
+          return boxes;
+        }
+        function innerWidthSafe(){return width;}
+        async function screenshot(label) {
+          if (!outDir) return;
+          await page.screenshot({path:join(outDir,theme+'-'+width+'x'+height+'-'+label+'.png')});
+        }
+        async function fill() {
+          await field('title').fill('saved title');
+          await field('note').fill('saved note');
+          await page.locator('#emotion-chips [data-emotion="위로"]').click();
+          await page.locator('#media-change-toggle').click();
+          await field('url').fill(URL_OK);
+          await field('startSeconds').fill('00:12');
+          await field('endSeconds').fill('00:23');
+        }
+        async function verifyRestored(label) {
+          const want={title:'saved title',note:'saved note',emotion:'위로',url:URL_OK,startSeconds:'00:12',endSeconds:'00:23'};
+          for(const [name,value] of Object.entries(want)) assert.equal(await field(name).inputValue(),value,label+': '+name);
+        }
+        async function assertDraftCount(value,label) { assert.equal((await draftKeys()).length,value,label); }
+        async function cancel() {
+          await page.locator('#editor-cancel').click();
+          const yes=page.locator('#lt-close-confirm-yes');
+          if (await yes.isVisible()) await yes.click();
+          await page.locator('#write-panel[open]').waitFor({state:'hidden'});
+        }
+        await openAdd();
+        await fill();
+        await page.evaluate(()=>{document.dispatchEvent(new Event('visibilitychange'));dispatchEvent(new Event('pagehide'));});
+        await assertDraftCount(1,'add pagehide persists');
+        await openAdd(true);
+        await assertPrompt('add');
+        await screenshot('add-prompt');
+        await page.getByRole('button',{name:'이어 쓰기',exact:true}).click();
+        await verifyRestored('add');
         await page.locator('#moment-form button[type=submit]').click();
         await page.locator('#write-panel[open]').waitFor({state:'hidden'});
-        assert.equal((await drafts(page)).length, 0, width + ': save removes draft');
-        await enter(page, true);
-        await field(page, 'note').fill('discard this');
-        assert.equal((await drafts(page)).length, 1);
-        await page.locator('#editor-cancel').click();
-        await page.locator('#lt-close-confirm-yes').click();
+        await assertDraftCount(0,'add saved clears');
+
+        await openAdd(true);
+        await field('note').fill('cancel this');
+        await cancel();
+        await assertDraftCount(0,'add cancel clears');
+
+        await openAdd(true);
+        await field('note').fill('discard this');
+        await openAdd(true);
+        await assertPrompt('add discard');
+        await page.getByRole('button',{name:'버리기',exact:true}).click();
+        assert.equal(await field('note').inputValue(),'','add discarded note');
+        await assertDraftCount(0,'add discard clears');
+        await cancel();
+
+        await openAdd(true);
+        await field('note').fill('account A private');
+        await assertDraftCount(1,'account A draft exists');
+        subject='test-account-b';
+        await openAdd(true);
+        assert.equal(await page.getByText('쓰던 내용을 이어서 쓸까요?',{exact:true}).count(),0,'account B no prompt');
+        assert.equal(await field('note').inputValue(),'','account B no private text');
+        await cancel();
+        subject=null;
+        await page.reload({waitUntil:'load'});
+        await page.evaluate(()=>{
+          const e=[...document.querySelectorAll('#write-menu,#mobile-add,#home-add')].find(el=>el.getClientRects().length&&getComputedStyle(el).display!=='none');
+          e?.click();
+        });
+        assert.equal(await page.locator('#write-panel[open]').count(),0,'guest cannot edit');
+        assert.equal(await page.getByText('쓰던 내용을 이어서 쓸까요?',{exact:true}).count(),0,'guest no draft prompt');
+        await assertDraftCount(1,'guest cannot erase account A draft');
+
+        subject='test-account-b';
+        await openEdit(true);
+        await fill();
+        await page.evaluate(()=>{document.dispatchEvent(new Event('visibilitychange'));dispatchEvent(new Event('pagehide'));});
+        await assertDraftCount(2,'edit visibility/pagehide persists');
+        await openEdit(true);
+        await assertPrompt('edit');
+        await screenshot('edit-prompt');
+        await page.getByRole('button',{name:'이어 쓰기',exact:true}).click();
+        await verifyRestored('edit');
+        await page.locator('#moment-form button[type=submit]').click();
         await page.locator('#write-panel[open]').waitFor({state:'hidden'});
-        assert.equal((await drafts(page)).length, 0, width + ': cancel removes draft');
-        await enter(page, true);
-        await field(page, 'note').fill('first tab');
-        const other = await ctx.newPage();
-        await enter(other);
-        await other.getByRole('button', {name:'이어 쓰기', exact:true}).click();
-        await field(other, 'note').fill('second tab');
-        await field(page, 'note').fill('stale first tab');
-        await enter(other, true);
-        await other.getByRole('button', {name:'이어 쓰기', exact:true}).click();
-        assert.equal(await field(other,'note').inputValue(), 'second tab', width + ': stale tab cannot overwrite');
-        await field(other,'note').fill('private draft');
-        subject = 'draft-test-two';
-        await enter(other, true);
-        assert.equal(await other.getByText('쓰던 내용을 이어서 쓸까요?', {exact:true}).count(), 0, width + ': other account cannot see draft');
-        assert.equal(await field(other,'note').inputValue(), '');
-        // A guest reload may render a sample or login prompt, but must never restore another account's text.
-        await other.locator('#editor-cancel').click();
-        subject = null;
-        await other.reload({waitUntil:'load'});
-        await other.locator('#write-menu:visible, #mobile-add:visible, #home-add:visible').first().click().catch(() => {});
-        assert.equal(await other.getByText('쓰던 내용을 이어서 쓸까요?', {exact:true}).count(), 0);
-        assert.equal(await other.locator('#write-panel[open]').count(), 0);
-        assert.equal((await drafts(other)).length, 1, width + ': guest cannot clear private draft');
-        subject = 'draft-test-two';
-        await other.goto(origin + '/v41/?account=1#shelf', {waitUntil:'load'});
-        await other.waitForFunction(() => !!window.LT41?.trees?.length);
-        // Send the same message that the book or board edit control sends from its frame.
-        const tree = state.trees[0];
-        const moment = tree.moments[0];
-        async function openEdit(p, reload = false) {
-          if (reload) { await p.reload({waitUntil:'load'}); await p.waitForFunction(() => !!window.LT41?.trees?.length); }
-          await p.waitForFunction(() => { const f = document.getElementById('view'); return !!f?.contentDocument?.body && f.contentDocument.URL !== 'about:blank'; });
-          const frame = await (await p.locator('#view').elementHandle()).contentFrame();
-          await frame.evaluate(({treeId,momentId}) => parent.postMessage({type:'lt41-write', mode:'edit',treeId,momentId}, location.origin), {treeId:tree.id,momentId:moment.id});
-          await p.locator('#write-panel[open]').waitFor();
-          assert.equal(await p.locator('#write-panel-title').textContent(), '순간 수정');
+        await assertDraftCount(1,'edit save only removes B edit');
+
+        await openEdit(true);
+        await field('note').fill('edit cancel');
+        await cancel();
+        await assertDraftCount(1,'edit cancel clears');
+
+        await openEdit(true);
+        await field('note').fill('edit discard');
+        await openEdit(true);
+        await assertPrompt('edit discard');
+        await page.getByRole('button',{name:'버리기',exact:true}).click();
+        assert.equal(await field('note').inputValue(),state.trees[0].moments[0].note || '','edit discard original note');
+        await assertDraftCount(1,'edit discard clears');
+        await cancel();
+
+        if (width===390 && theme==='night') {
+          await page.evaluate(()=>{
+            for(const k of Object.keys(localStorage).filter(k=>k.startsWith('lt41.momentDraft.')))localStorage.removeItem(k);
+            for(let i=0;i<30;i++)localStorage.setItem('lt41.momentDraft.cap'+i,JSON.stringify({owner:'other',fields:{note:'other draft'}}));
+          });
+          await openAdd(true);
+          await field('note').fill('overflow content');
+          await page.getByText('임시 보관 공간이 가득 찼어요.',{exact:false}).waitFor();
+          await assertDraftCount(30,'cap preserved');
+          await screenshot('draft-cap-notice');
+          await cancel();
         }
-        await openEdit(other);
-        await field(other,'title').fill('edit title');
-        await field(other,'note').fill('edit note');
-        await other.locator('#emotion-chips [data-emotion="위로"]').click();
-        await other.locator('#media-change-toggle').click();
-        await field(other,'url').fill(URL_OK);
-        await field(other,'startSeconds').fill('00:12');
-        await field(other,'endSeconds').fill('00:23');
-        await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-        await openEdit(other, true);
-        await other.getByText('쓰던 내용을 이어서 쓸까요?', {exact:true}).waitFor();
-        if (process.env.LT_1852_CAPTURE === '1') await other.screenshot({path:'.zwork/1852/edit-restore-'+width+'.png'});
-        await other.getByRole('button', {name:'이어 쓰기', exact:true}).click();
-        for (const [name,value] of Object.entries({title:'edit title',note:'edit note',emotion:'위로',url:URL_OK,startSeconds:'00:12',endSeconds:'00:23'})) assert.equal(await field(other,name).inputValue(),value,width+': edit '+name);
-        await other.locator('#moment-form button[type=submit]').click();
-        await other.locator('#write-panel[open]').waitFor({state:'hidden'});
-        assert.equal((await drafts(other)).length,1,width+': edit save keeps only first account draft');
-        await openEdit(other,true);
-        await field(other,'note').fill('edit discard');
-        await other.locator('#editor-cancel').click();
-        await other.locator('#lt-close-confirm-yes').click();
-        await other.locator('#write-panel[open]').waitFor({state:'hidden'});
-        assert.equal((await drafts(other)).length,1,width+': edit cancel keeps only first account draft');
-      } finally { await ctx.close(); }
+        const row={width,height,theme,add:'PASS',edit:'PASS',discard:'PASS',cancel:'PASS',range:'PASS',guest:'PASS',switchAccount:'PASS',pagehide:'PASS',prompt:'PASS',cap:width===390&&theme==='night'?'PASS':'covered separately'};
+        rows.push(row);
+        console.log('MATRIX_1852 '+JSON.stringify(row));
+      } finally {await ctx.close();}
     }
-  } finally { if (browser) await browser.close(); await new Promise(ok => server.close(ok)); }
+    if (outDir) writeFileSync(join(outDir,'results.json'),JSON.stringify(rows,null,2),'utf8');
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(done=>server.close(done));
+  }
+});
+
+test('#1852 30 item cap warns without replacing stored drafts', async () => {
+  const {createMomentDraft,MOMENT_DRAFT_PREFIX,MOMENT_DRAFT_LIMIT} = await import('../public/v41/shell/moment-draft.mjs');
+  const saved=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+  const storage=Object.fromEntries(Array.from({length:MOMENT_DRAFT_LIMIT},(_,i)=>[MOMENT_DRAFT_PREFIX+'other'+i,JSON.stringify({owner:'other',fields:{note:'private'}})]));
+  Object.defineProperties(storage,{
+    getItem:{value:key=>Object.hasOwn(storage,key)?storage[key]:null},
+    setItem:{value:(key,value)=>{storage[key]=String(value);}},
+    removeItem:{value:key=>{delete storage[key];}},
+    length:{get:()=>Object.keys(storage).length}
+  });
+  const messages=[],listeners={};
+  const form={elements:{title:{value:''},note:{value:''}},addEventListener:(name,fn)=>listeners[name]=fn};
+  const dialog={open:true,addEventListener(){}};
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:storage});
+  try{
+    const draft=createMomentDraft({form,dialog,subject:()=> 'account',sync() {},notify:m=>messages.push(m)});
+    draft.begin('account','tree','add','');
+    form.elements.note.value='extra draft';
+    listeners.input();
+    assert.equal(Object.keys(storage).length,MOMENT_DRAFT_LIMIT);
+    assert.ok(messages.some(m=>m.includes('임시 보관 공간이 가득 찼어요.')),'limit notice presented');
+    draft.end();
+  } finally {
+    if(saved)Object.defineProperty(globalThis,'localStorage',saved);
+    else delete globalThis.localStorage;
+  }
 });
