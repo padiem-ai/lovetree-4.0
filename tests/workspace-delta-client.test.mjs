@@ -4,7 +4,7 @@ import { diffWorkspaceDelta, createSyncController } from '../public/v41/sync-con
 import { createMemberSession } from '../public/v41/member-session.mjs';
 import { createWorkspaceApi } from '../public/v41/api.mjs';
 import { createTree, addMoment, validateState, EMPTY_STATE } from '../public/v41/domain.mjs';
-import { guardWorkspaceState, repairTreeForRead } from '../public/v41/workspace-guard.mjs';
+import { guardWorkspaceState, repairTreeForRead, workspaceSkeletonOk } from '../public/v41/workspace-guard.mjs';
 import { serializeState, diffStateByTree, treeJson } from '../public/v41/state-serial.mjs';
 
 /**
@@ -430,4 +430,67 @@ test('#1871 api: peekRevision은 요약 주소를 GET으로 묻고, 요약 표�
   // 문서가 아닌 응답(정적 호스트 폴백)은 성공으로 읽지 않는다.
   const html = createWorkspaceApi({ fetchImpl: async () => new Response('<html></html>', { status: 200, headers: { 'content-type': 'text/html' } }) });
   assert.equal((await html.peekRevision()).ok, false);
+});
+
+// ---- #1871 읽기 응답 확인을 문서 뼈대 확인으로 바꾼 근거와, 깨진 응답에서 저장이 막히는 시험
+
+test('#1871 근거: 뼈대 확인(workspaceSkeletonOk)은 가드의 "읽을 수 없음" 판정과 모든 모양에서 같다', () => {
+  const tree = createTree({ ...baseFields, title: '정상' }, CLOCK);
+  const shapes = [
+    null, undefined, 0, 'text', [], {}, { version: 1 }, { version: 2, trees: [] }, { version: '1', trees: [] },
+    { version: 1, trees: null }, { version: 1, trees: 'x' }, { version: 1, trees: {} },
+    { version: 1, trees: [] }, { version: 1, trees: [tree] }, { version: 1, trees: [null, 3, 'x', {}, [], tree] },
+    { version: 1, trees: [{ id: 'x', moments: 'broken' }] }, { version: 1, trees: [tree], prefs: 'broken' }
+  ];
+  for (const shape of shapes) {
+    assert.equal(workspaceSkeletonOk(shape), guardWorkspaceState(shape).unreadable === null, JSON.stringify(shape)?.slice(0, 80));
+  }
+});
+
+test('#1871 깨진 읽기 응답: 문서 뼈대가 어긋나면 읽기를 실패로 다루고, 세션은 저장 연결을 열지 않는다', async () => {
+  for (const state of [{ version: 2, trees: [] }, { version: 1, trees: 'x' }, null, 'broken']) {
+    const sent = [];
+    const fetchImpl = async (url, init) => {
+      if (init?.method === 'GET') return new Response(JSON.stringify({ revision: 1, savedAt: null, subject: 'usr_x', writeSubjectBound: true, deltaWrites: true, state }), { status: 200, headers: { 'content-type': 'application/json' } });
+      sent.push([init?.method, url]);
+      return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const api = createWorkspaceApi({ fetchImpl });
+    const answer = await api.get();
+    assert.equal(answer.ok, false, JSON.stringify(state));
+    assert.equal(answer.code, 'storage_unavailable');
+    assert.equal(answer.state, null);
+    const session = createMemberSession({ api, delay: () => Promise.resolve(), onState: () => {}, draftStorage: null, cacheStorage: null });
+    await session.start();
+    assert.equal(session.snapshot().owned, false, '읽지 못한 기록 위에는 저장 권한이 없다');
+    assert.equal(session.snapshot().writable, false);
+    assert.throws(() => session.apply('new', { ...baseFields, title: '새 트리' }), /먼저 내 기록을 불러오고/);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.deepEqual(sent, [], '저장 요청은 한 번도 나가지 않는다');
+  }
+});
+
+test('#1871 깨진 트리가 섞인 읽기 응답: 읽을 수 있는 트리로 열고 안내하며, 저장에는 깨진 트리를 싣지 않는다', async () => {
+  const good = createTree({ ...baseFields, title: '정상 트리' }, CLOCK);
+  const bad = { ...createTree({ ...baseFields, title: '깨진 트리' }, CLOCK), moments: [{ id: 'broken', parentId: 'nowhere' }] };
+  const guards = [];
+  const bodies = [];
+  const fetchImpl = async (url, init) => {
+    if (init?.method === 'GET') return new Response(JSON.stringify({ revision: 1, savedAt: null, subject: 'usr_x', writeSubjectBound: true, deltaWrites: true, state: { version: 1, trees: [bad, good], prefs: {} } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    bodies.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ revision: 2, savedAt: null }), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  const api = createWorkspaceApi({ fetchImpl });
+  assert.equal((await api.get()).ok, true, '트리 하나가 깨졌다고 읽기 전체를 버리지 않는다');
+  const session = createMemberSession({ api, onGuard: read => guards.push(read), delay: () => Promise.resolve(), onState: () => {}, draftStorage: null, cacheStorage: null });
+  await session.start();
+  assert.equal(session.snapshot().owned, true);
+  assert.deepEqual(session.state().trees.map(tree => tree.id), [good.id], '깨진 트리는 뺀다');
+  assert.equal(guards.length, 1);
+  assert.deepEqual(guards[0].skipped.map(item => item.id), [bad.id], '뺀 트리를 안내한다');
+  session.apply('edit', { ...baseFields, title: '고침' }, { treeId: good.id, momentId: good.moments[0].id });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(bodies.length, 1);
+  assert.equal(JSON.stringify(bodies[0]).includes(bad.id), false, '저장 요청에 깨진 트리는 없다(서버가 원본을 보관한다)');
+  assert.deepEqual((bodies[0].trees?.upsert ?? bodies[0].state.trees).map(tree => tree.id), [good.id]);
 });

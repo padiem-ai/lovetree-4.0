@@ -416,3 +416,102 @@ test('#1871 호환: 요약 읽기·부분 PATCH 뒤에도 전체 GET·전체 PUT
   assert.equal(summary.body.revision, 3);
   assert.deepEqual(summary.body.trees.map(tree => tree.momentCount), full.body.state.trees.map(tree => tree.moments.length));
 });
+
+test('#1871 부분 검증 PATCH와 전체 검증 PATCH는 같은 결과를 낸다(저장 문서·읽기 결과·훅)', async () => {
+  const first = grownTree('첫 트리', 2), second = grownTree('둘째 트리', 1), third = { ...grownTree('모아둔 순간', 0), inbox: true };
+  const firstNext = editedFirst(first);
+  const added = { ...createTree({ ...base, title: '새 트리' }, CLOCK), inbox: true };
+  const prefs = { ...EMPTY_STATE().prefs, titleDisplay: 'mine' };
+  const scenarios = [
+    { name: '한 트리 수정', patch: { trees: { upsert: [firstNext] } } },
+    { name: '새 트리 추가', patch: { trees: { upsert: [added] } } },
+    { name: '트리 삭제', patch: { trees: { remove: [second.id] } } },
+    { name: '같은 내용 되보내기+설정', patch: { trees: { upsert: [second] }, prefs } },
+    { name: '수정+삭제+새 inbox', patch: { trees: { upsert: [firstNext, added], remove: [second.id] } } }
+  ];
+  for (const scenario of scenarios) {
+    const hooks = { partial: [], full: [] };
+    const run = async kind => {
+      const repo = createMemoryWorkspaceRepo();
+      const service = createWorkspaceService({ repo, productId: PRODUCT, onCommit: event => hooks[kind].push(event.changedTreeIds) });
+      const principal = { productId: PRODUCT, subjectId: 'usr_a' };
+      await service.write(principal, { state: { version: 1, trees: [first, second, third] }, expectedRevision: 0, clientKey: 'k-1' });
+      hooks[kind].length = 0;
+      const forced = kind === 'full' ? { treeOrder: (await expectedOrder(scenario)) } : {};
+      await service.patch(principal, { ...scenario.patch, ...forced, expectedRevision: 1, clientKey: 'k-2' });
+      return { stored: (await repo.load({ productId: PRODUCT, subjectId: 'usr_a' })).doc, read: await service.read(principal) };
+    };
+    // 순서를 보내면 기존 전체 검증 경로로 처리된다 — 부분 경로가 만드는 자연스러운 순서를 그대로 보내 비교한다.
+    const expectedOrder = async s => {
+      const ids = [first.id, second.id, third.id].filter(id => !(s.patch.trees.remove ?? []).includes(id));
+      for (const tree of s.patch.trees.upsert ?? []) if (!ids.includes(tree.id)) ids.push(tree.id);
+      return ids;
+    };
+    const partial = await run('partial'), full = await run('full');
+    assert.deepEqual(partial.stored, full.stored, `${scenario.name}: 저장 문서`);
+    assert.deepEqual(partial.read.state, full.read.state, `${scenario.name}: 읽기 결과`);
+    assert.deepEqual(hooks.partial, hooks.full, `${scenario.name}: 훅이 받는 바뀐 트리`);
+  }
+});
+
+test('#1871 부분 검증 PATCH: 트리끼리 id가 겹치면 — 같은 id 업서트는 교체, 겹친 저장 문서는 전체 읽기와 같게 읽힌다', async () => {
+  const first = grownTree('첫 트리', 1), second = grownTree('둘째 트리', 1);
+  // (1) 보낸 트리의 id가 이미 있는 트리와 같으면 그 자리를 교체한다(PUT과 같은 결과).
+  const viaPatch = buildHandle(), viaPut = buildHandle();
+  await viaPatch.put({ state: { version: 1, trees: [first, second] }, expectedRevision: 0, clientKey: 'k-1' });
+  const replacement = { ...grownTree('바뀐 트리', 2), id: second.id };
+  assert.equal((await viaPatch.patch({ trees: { upsert: [replacement] }, expectedRevision: 1, clientKey: 'k-2' })).status, 200);
+  await viaPut.put({ state: { version: 1, trees: [first, replacement] }, expectedRevision: 0, clientKey: 'k-1' });
+  assert.deepEqual((await viaPatch.get()).body.state.trees, (await viaPut.get()).body.state.trees);
+  // (2) 겹친 id의 업서트 목록은 400이다.
+  const twice = await viaPatch.patch({ trees: { upsert: [replacement, replacement] }, expectedRevision: 2, clientKey: 'k-3' });
+  assert.equal(twice.status, 400);
+  // (3) 같은 id가 두 번 저장돼 있던 문서(옛 규칙): 다른 트리를 PATCH해도 읽기 결과는 PATCH 전과 같고 나중 것은 계속 빠진 채 보관된다.
+  const repo = createMemoryWorkspaceRepo();
+  const dup = { ...grownTree('겹친 나중 트리', 1), id: first.id };
+  await seed(repo, 'usr_a', { version: 1, trees: [first, dup, second] });
+  const owner = buildHandle({ repo });
+  const before = (await owner.get()).body;
+  assert.equal(before.quarantined, 1);
+  assert.equal((await owner.patch({ trees: { upsert: [editedFirst(second)] }, expectedRevision: 1, clientKey: 'k-4' })).status, 200);
+  const after = (await owner.get()).body;
+  assert.equal(after.quarantined, 1);
+  assert.deepEqual(after.state.trees.map(tree => tree.id), [first.id, second.id]);
+  assert.deepEqual(after.state.trees[0], before.state.trees[0], '앞선 같은 id 트리가 계속 읽힌다');
+  const stored = (await repo.load({ productId: PRODUCT, subjectId: 'usr_a' })).doc;
+  assert.equal(stored.trees.some(tree => tree.title === dup.title), true, '나중 트리 원본은 지워지지 않았다');
+  // 겹친 id를 새 트리로 교체하면 두 원본 모두 새 트리가 대신한다(전체 읽기의 "나중 것은 격리" 규칙과 같다).
+  assert.equal((await owner.patch({ trees: { upsert: [{ ...grownTree('대신 들어온 트리', 0), id: first.id }] }, expectedRevision: 2, clientKey: 'k-5' })).status, 200);
+  assert.equal((await owner.get()).body.quarantined, undefined);
+});
+
+test('#1871 부분 검증 PATCH: 트리 49개에 새 트리 1개는 50개로 통과하고 쉰한 번째는 거절된다', async () => {
+  const { put, patch, get } = buildHandle();
+  const trees = Array.from({ length: 49 }, (_, index) => createTree({ ...base, title: `트리 ${index}` }, CLOCK));
+  await put({ state: { version: 1, trees }, expectedRevision: 0, clientKey: 'k-1' });
+  const fiftieth = createTree({ ...base, title: '쉰 번째' }, CLOCK);
+  assert.equal((await patch({ trees: { upsert: [fiftieth] }, expectedRevision: 1, clientKey: 'k-2' })).status, 200);
+  assert.equal((await get()).body.state.trees.length, 50);
+  const over = await patch({ trees: { upsert: [createTree({ ...base, title: '쉰한 번째' }, CLOCK)] }, expectedRevision: 2, clientKey: 'k-3' });
+  assert.equal(over.status, 400);
+  // 하나를 지우면서 새 트리를 넣는 합침은 50개를 넘지 않아 통과한다.
+  const swap = await patch({ trees: { upsert: [createTree({ ...base, title: '바꿔 들어옴' }, CLOCK)], remove: [fiftieth.id] }, expectedRevision: 2, clientKey: 'k-4' });
+  assert.equal(swap.status, 200);
+  assert.equal((await get()).body.state.trees.length, 50);
+});
+
+test('#1871 PATCH 순서 변경(전체 검증 경로)은 PUT과 같은 결과이고, 어긋난 순서는 400이다', async () => {
+  const a = grownTree('가', 1), b = grownTree('나', 1), c = grownTree('다', 1);
+  const viaPatch = buildHandle(), viaPut = buildHandle();
+  const aNext = editedFirst(a);
+  await viaPatch.put({ state: { version: 1, trees: [a, b, c] }, expectedRevision: 0, clientKey: 'k-1' });
+  const moved = await viaPatch.patch({ trees: { upsert: [aNext] }, treeOrder: [c.id, a.id, b.id], expectedRevision: 1, clientKey: 'k-2' });
+  assert.equal(moved.status, 200);
+  await viaPut.put({ state: { version: 1, trees: [c, aNext, b] }, expectedRevision: 0, clientKey: 'k-1' });
+  assert.deepEqual((await viaPatch.get()).body.state.trees, (await viaPut.get()).body.state.trees);
+  for (const treeOrder of [[a.id, b.id], [a.id, b.id, c.id, 'extra'], [a.id, a.id, b.id]]) {
+    const bad = await viaPatch.patch({ trees: { upsert: [aNext] }, treeOrder, expectedRevision: 2, clientKey: `k-${treeOrder.length}-${treeOrder[1]}` });
+    assert.equal(bad.status, 400, JSON.stringify(treeOrder));
+  }
+  assert.equal((await viaPatch.get()).body.revision, 2, '거절된 요청은 저장을 바꾸지 않는다');
+});
