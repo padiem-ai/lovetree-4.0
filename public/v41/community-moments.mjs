@@ -219,7 +219,7 @@ let soundButton=null;
  empty.hidden=true;
  const ownerEnd=el('div','moments-owner-end');ownerEnd.hidden=true;
  const ownerEndNote=el('p');ownerEndNote.setAttribute('role','status');
- const ownerReturn=el('button','moments-owner-return moments-empty-retry','전체로 돌아가기');ownerReturn.type='button';
+ const ownerReturn=el('button','moments-owner-return','전체로 돌아가기');ownerReturn.type='button';
  ownerReturn.onclick=()=>changeOwnerScope('');
  ownerEnd.append(ownerEndNote,ownerReturn);
 
