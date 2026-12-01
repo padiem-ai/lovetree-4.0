@@ -1,5 +1,12 @@
 import {refreshUnauthorized, memberRefreshAllowed, guardVisitWrite} from './api.mjs';
 import {LOGIN_PROMPT_TEXT} from './shell/login-prompt.mjs';
+
+export function publicOwnerHandle(owner){
+  const handle=typeof owner?.handle==='string'?owner.handle.trim().toLowerCase():'';
+  return /^(?:[a-z0-9][a-z0-9_]{2,19}|gardener-[0-9]{4})$/.test(handle)?handle:'';
+}
+export const ownerExploreUrl=handle=>'#explore?owner='+encodeURIComponent(handle);
+
 export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireLogin=null,isMember=null}={}){
   async function call(path,init={}){
     const blocked=guardVisitWrite(path,init);
