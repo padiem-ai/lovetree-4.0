@@ -1,0 +1,173 @@
+/* #1839 1단계 — 서재 위쪽 '내 순간 찾기' 입구와 결과 카드.
+   색·모서리는 identity.css 토큰만 쓴다. 서재·책 화면 틀은 건드리지 않고 이 칸만 더한다. */
+html[data-v41-screen=shelf] .shelf-find {
+  position: fixed;
+  z-index: 59;
+  top: var(--shelf-find-top, 64px);
+  left: max(16px, calc((100vw - 600px) / 2));
+  right: max(16px, calc((100vw - 600px) / 2));
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 8px;
+  box-sizing: border-box;
+  max-height: calc(100dvh - var(--shelf-find-top, 64px) - 16px);
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--lt-role-border);
+  border-radius: var(--lt-r-card);
+  background: var(--lt-role-bg);
+  color: var(--lt-role-text-strong);
+}
+html[data-v41-screen=shelf] .shelf-find-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+}
+html[data-v41-screen=shelf] .shelf-find-label {
+  flex: 0 0 auto;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+html[data-v41-screen=shelf] .shelf-find-input {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--lt-r-pill);
+  color: var(--ink);
+  background: var(--paper-strong);
+  font: inherit;
+  font-size: 13px;
+}
+html[data-v41-screen=shelf] .shelf-find-input:focus-visible {
+  outline: 3px solid var(--lt-primary);
+  outline-offset: 2px;
+}
+html[data-v41-screen=shelf] .shelf-find-count {
+  flex: 0 0 auto;
+  min-width: 44px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+  white-space: nowrap;
+}
+html[data-v41-screen=shelf] .shelf-find-results {
+  box-sizing: border-box;
+  max-width: 100%;
+  max-height: 46vh;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--lt-r-card);
+  background: var(--paper-strong);
+  box-shadow: 0 8px 20px rgba(60, 40, 50, .12);
+}
+html[data-v41-screen=shelf] .shelf-find-results[hidden] { display: none; }
+html[data-v41-screen=shelf] .shelf-find-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+html[data-v41-screen=shelf] .shelf-find[hidden] { display: none; }
+html[data-v41-screen=shelf] .search.shelf-find-host { position: relative; }
+html[data-v41-screen=shelf] body .search.shelf-find-host #searchInput { padding-right: 54px; }
+html[data-v41-screen=shelf] .shelf-find-launch,
+html[data-v41-screen=shelf] .shelf-find-close {
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--lt-role-border);
+  border-radius: var(--lt-r-pill);
+  background: var(--lt-role-bg);
+  color: var(--lt-role-text-strong);
+  font: 600 13px var(--lt-ui);
+  cursor: pointer;
+}
+html[data-v41-screen=shelf] .search.shelf-find-host .shelf-find-launch {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  width: 44px;
+  padding: 0;
+  white-space: nowrap;
+}
+html[data-v41-screen=shelf] .shelf-find-close { grid-column: 3; grid-row: 1; padding: 0 10px; }
+html[data-v41-screen=shelf] .shelf-find-count { grid-column: 2; grid-row: 1; }
+html[data-v41-screen=shelf] .shelf-find-launch:focus-visible,
+html[data-v41-screen=shelf] .shelf-find-close:focus-visible { outline: 2px solid var(--lt-primary); outline-offset: -3px; }
+
+html[data-v41-screen=shelf] .shelf-find-card {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  box-sizing: border-box;
+  min-width: 0;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--ink);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+html[data-v41-screen=shelf] .shelf-find-card:hover,
+html[data-v41-screen=shelf] .shelf-find-card:focus-visible {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, .5);
+  outline: none;
+}
+html[data-v41-screen=shelf] .shelf-find-card:focus-visible {
+  outline: 3px solid var(--lt-primary);
+  outline-offset: 2px;
+}
+html[data-v41-screen=shelf] .shelf-find-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: rgba(120, 96, 108, .16);
+}
+html[data-v41-screen=shelf] .shelf-find-thumb.is-empty {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 18px;
+}
+html[data-v41-screen=shelf] .shelf-find-text { display: grid; gap: 2px; min-width: 0; }
+html[data-v41-screen=shelf] .shelf-find-title {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-v41-screen=shelf] .shelf-find-meta {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-v41-screen=shelf] .shelf-find-empty {
+  margin: 0;
+  padding: 14px 10px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}

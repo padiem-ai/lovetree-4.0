@@ -12,6 +12,7 @@ import { shelfOrder } from '../../inbox-model.mjs';
 import { titleView, titleDisplayOf, shouldReloadForTitleDisplay } from '../../book-usability.mjs';
 import { coverFallbackAttrs, mountThumbFallback } from '../../thumb-fallback.mjs';
 import { createReader } from './shelf-reader.js';
+import { mountShelfMomentSearch } from './shelf-moment-search.js';
 import { VIEWS } from './shelf-views.mjs';
 
 {
@@ -402,6 +403,21 @@ import { VIEWS } from './shelf-views.mjs';
         },{passive:false});
       }
       // 펼침 보기(책 읽기): 열기·닫기·장 넘김·끌기·키보드.
+      // #1839 1단계: 찾기 결과 카드 → 그 트리를 골라 그 순간이 펼쳐진 책으로 이 서재 안에서 연다.
+      function openMomentInShelf(treeId,momentId){
+        if(!getBook(treeId))return false;
+        if(!state.shelfList.some(function(book){return book.id===treeId;})){
+          state.query='';state.filter='all';
+          var queryInput=$('#searchInput');if(queryInput)queryInput.value='';
+          paintShelfFilterInline();renderShelf();
+        }
+        var at=state.shelfList.findIndex(function(book){return book.id===treeId;});
+        if(at<0)return false;
+        state.shelfIndex=at;
+        openReader(treeId,getShelfCard(at),momentId,{local:true});
+        openBook({local:true});
+        return true;
+      }
       function bindReaderActions(){
         $('#backToShelf').addEventListener('click',backToShelf);
         $('#openBookButton').addEventListener('click',openBook);
@@ -504,6 +520,8 @@ if(typeof addEventListener==='function')addEventListener('message',e=>{
       mountThumbFallback(document);
       ensureView();view.mount(viewCtx());
       renderShelf();renderResumeCard();bind();if(!visiting)readPublicFlags();
+      // #1839 1단계: 서재 위쪽 '내 순간 찾기' 입구. 로그아웃·공유 감상이면 모듈이 스스로 붙지 않는다.
+      try{mountShelfMomentSearch({openMoment:openMomentInShelf,getBooks:function(){return books;}});}catch(error){}
       globalThis.LT41_viewPainted?.('shelf', visible => visible('#shelfRail .empty') ||
         (visible('#shelfRail .book-card') && (visiting || visible('#resumeStrip'))));
   }
