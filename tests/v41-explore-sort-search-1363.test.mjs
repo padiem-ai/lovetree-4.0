@@ -158,3 +158,78 @@ import './helpers/explore-followup-1583.mjs';
 // #1846 2단계: 댓글 답글 — 같은 화면 시험 레인에서 트리·판 순간·쇼츠 세 곳을 확인한다.
 import './helpers/replies-1846.mjs';
 import './helpers/replies-1846-guest.mjs';
+
+test('#1843 owner 주소 필터·전체 보기·0개 안내 — 390·1440 밤·정원',{skip:REQUIRE?false:(skipReason||undefined),timeout:210000},async()=>{
+ if(skipReason)assert.fail(skipReason);
+ const server=await serve({}, {port:Number(process.env.LT_TEST_PORT||0)});
+ const browser=await chromium.launch({headless:true});
+ const base='http://127.0.0.1:'+server.address().port;
+ const capture=process.env.LT1843_CAPTURE_DIR;
+ if(capture)await mkdir(capture,{recursive:true});
+ const makeCard=(number,title,handle)=>({
+  shareId:'share'+String(number).padStart(20,'0'),title,subject:'가수',summary:'공개 기록',
+  momentCount:3,createdAt:'2026-11-20T09:30:00.000Z',owner:{handle},
+  cover:{title:'첫 순간',type:'photo',url:''},stats:{hearts:0,favorites:0,hearted:false,favored:false,reactions:{heart:0},mine:[]}
+ });
+ const own=[makeCard(1,'공개 A','fan_123'),makeCard(2,'공개 B','fan_123')],other=makeCard(3,'다른 주인','other_456');
+ try{
+  for(const [width,height] of [[390,844],[1440,900]])for(const theme of ['night','garden']){
+   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   try{
+    await ctx.addInitScript(value=>localStorage.setItem('lt41.theme',value),theme);
+    await ctx.route('**/api/**',route=>route.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
+    const seen=[];
+    await ctx.route('**/api/community/shares?**',route=>{
+     const q=new URL(route.request().url()).searchParams;
+     const owner=q.get('owner')||'',artist=q.get('artist')||'',search=q.get('q')||'';
+     seen.push({owner,artist,search});
+     const owned=owner==='fan_123'?own:owner?[]:[...own,other];
+     let filtered=owned.filter(card=>(!search||card.title.includes(search))&&(!artist||artist==='GroupA'&&card.title==='공개 A'||artist==='GroupB'&&card.title==='공개 B'));
+     const response={ok:true,items:filtered,totalVisible:filtered.length,nextCursor:null,
+      groups:owner==='fan_123'?[{value:'GroupA',count:1},{value:'GroupB',count:1}]:[],
+      groupsAll:owner==='fan_123'?[{value:'GroupA',count:1},{value:'GroupB',count:1}]:[]};
+     if(owner)response.owner={handle:owner,treeCount:owned.length,exploreUrl:'#explore?owner='+encodeURIComponent(owner)};
+     return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(response)});
+    });
+    const page=await ctx.newPage();
+    const errors=[];page.on('pageerror',error=>errors.push(error.message));
+    await page.goto(base+'/v41/#explore?owner=fan_123',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>document.querySelector('.community-owner-label')?.textContent?.includes('2개')&&document.querySelectorAll('.community-card').length===2);
+    assert.deepEqual(errors,[],width+'/'+theme+' JS 오류');
+    assert.equal(await page.locator('.community-owner-label').textContent(),'@fan_123의 공개 트리 · 2개');
+    assert.equal(await page.locator('.community-card').count(),2);
+    const measurements=await page.evaluate(()=>{
+     const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};};
+     return {bar:box('.community-owner-filter'),title:box('.community-owner-label'),button:box('.community-owner-all'),result:box('.community-results'),viewport:innerWidth,overflow:document.documentElement.scrollWidth-innerWidth};
+    });
+    assert.equal(measurements.overflow,0,width+'/'+theme+' 가로 넘침 0');
+    assert.ok(measurements.button.h>=44&&measurements.button.w>=44,width+'/'+theme+' 전체 보기 누름 44px 이상');
+    assert.ok(measurements.button.x>=0&&measurements.button.right<=width&&measurements.bar.x>=0&&measurements.bar.right<=width,width+'/'+theme+' 화면 안');
+    const a=measurements.title,b=measurements.button;
+    assert.equal(a.x<b.right&&a.right>b.x&&a.y<b.bottom&&a.bottom>b.y,false,width+'/'+theme+' 주인 이름·단추 겹침 0');
+    assert.ok(measurements.bar.bottom<=measurements.result.y,width+'/'+theme+' 결과 목록과 겹침 0');
+    if(capture)await page.screenshot({path:capture+'/'+width+'-'+theme+'-owner.jpg',quality:70,animations:'disabled'});
+    if(width===390&&theme==='night'){
+     await page.locator('.community-group-chip').filter({hasText:'GroupA'}).click();
+     await page.waitForFunction(()=>document.querySelectorAll('.community-card').length===1);
+     await page.locator('#community-query').fill('공개');
+     await page.waitForResponse(response=>response.url().includes('/api/community/shares?')&&new URL(response.url()).searchParams.get('q')==='공개');
+     assert.ok(seen.some(q=>q.owner==='fan_123'&&q.artist==='GroupA'&&q.search==='공개'),'owner + 검색 + 가수 조합');
+     await page.locator('.community-group-chip').filter({hasText:'전체'}).click();
+     await page.locator('.community-search-clear').click();
+     await page.waitForFunction(()=>document.querySelectorAll('.community-card').length===2);
+    }
+    await page.locator('.community-owner-all').click();
+    await page.waitForFunction(()=>location.hash==='#explore'&&document.querySelectorAll('.community-card').length===3);
+    assert.equal(await page.locator('.community-owner-filter').isVisible(),false,'전체 보기 해제');
+    assert.ok(seen.some(q=>!q.owner),'전체 보기 요청에 owner 없음');
+    await page.goto(base+'/v41/#explore?owner=missing_777',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>document.querySelector('.community-owner-label')?.textContent?.includes('0개')&&document.querySelector('.community-empty')?.textContent?.includes('볼 수 있는 트리가 없어요.'));
+    assert.equal(await page.locator('.community-card').count(),0,'없는 공개 아이디 결과 0');
+    assert.equal(await page.locator('.community-owner-label').textContent(),'@missing_777의 공개 트리 · 0개');
+    assert.equal(await page.locator('.community-owner-all').isVisible(),true);
+    if(capture)await page.screenshot({path:capture+'/'+width+'-'+theme+'-empty.jpg',quality:70,animations:'disabled'});
+   }finally{await ctx.close();}
+  }
+ }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});

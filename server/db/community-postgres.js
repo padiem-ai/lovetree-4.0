@@ -39,17 +39,17 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
    const row=rows[0]||{};
    return {trees:Number(row.trees||0),moments:Number(row.moments||0)};
   },
-  async listDiscoverableSummaries({productId,viewerSubjectId=null,limit=240,sort='latest',weekSince=null,weekUntil=null}){
+  async listDiscoverableSummaries({productId,viewerSubjectId=null,limit=240,sort='latest',weekSince=null,weekUntil=null,ownerSubjectId=null}){
    // #824 결정 1·2: 카드 stats에 이번 주 표 수(week_votes)를 더고, sort='popular'면 그 내림차순으로 정렬한다.
    // 집계 대상은 picked(공개·소개 켬·숨김·비공개 제외)로 한정 — 삭제·비공개된 트리의 표는 집계에서 빠지고 표 행은 남는다.
    const weekSelect=weekSince?`,
       (SELECT count(*)::int FROM lovetree_community_votes v
        WHERE v.product_id=s.product_id AND v.target_kind='tree' AND v.target_id=s.share_id
-         AND v.voted_at >= $4 AND ($5::timestamptz IS NULL OR v.voted_at < $5) AND ${countedVoter}) AS week_votes`:'';
+         AND v.voted_at >= $5 AND ($6::timestamptz IS NULL OR v.voted_at < $6) AND ${countedVoter}) AS week_votes`:'';
    const baseOrder="COALESCE((SELECT max(created_at) FROM lovetree_community_comments WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' AND status='visible'), s.created_at) DESC, s.created_at DESC, s.share_id DESC";
    const orderSql=(sort==='popular'&&weekSince)?`week_votes DESC, ${baseOrder}`:baseOrder;
    const rankOwners = sort === 'popular';
-   const params=weekSince?[productId,viewerSubjectId,limit,weekSince,weekUntil]:[productId,viewerSubjectId,limit];
+   const params=weekSince?[productId,viewerSubjectId,limit,ownerSubjectId,weekSince,weekUntil]:[productId,viewerSubjectId,limit,ownerSubjectId];
    const {rows}=await pool.query(
     `WITH picked AS (
        -- 트리 id는 계정끼리 겹칠 수 있다(복원 기록) — (계정, 트리)로 묶어 한 행을 고른다(B-08).
@@ -57,6 +57,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
        FROM lovetree_shares s
        ${rankOwners ? 'LEFT JOIN lovetree_product_roles owner_role USING (product_id, subject_id)' : ''}
        WHERE s.product_id=$1 AND s.status='active' AND s.moment_count>=3
+         AND ($4::text IS NULL OR s.subject_id=$4)
          ${rankOwners ? 'AND ' + rankingOwnerSql(hasRealCustomers) : ''}
          AND EXISTS (
            SELECT 1 FROM lovetree_tree_discover d
@@ -100,13 +101,14 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
     return {share,stats,lastActivityAt:row.last_activity_at?iso(row.last_activity_at):share.createdAt};
    });
   },
-  async listDiscoverable({productId,viewerSubjectId=null,limit=240}){
+  async listDiscoverable({productId,viewerSubjectId=null,limit=240,ownerSubjectId=null}){
    const {rows}=await pool.query(
     `WITH picked AS (
        -- 트리 id는 계정끼리 겹칠 수 있다(복원 기록) — (계정, 트리)로 묶어 한 행을 고른다(B-08).
        SELECT DISTINCT ON (s.subject_id, s.tree_id) s.*
        FROM lovetree_shares s
        WHERE s.product_id=$1 AND s.status='active' AND s.moment_count>=3
+         AND ($4::text IS NULL OR s.subject_id=$4)
          AND EXISTS (
            SELECT 1 FROM lovetree_tree_discover d
            WHERE d.product_id=s.product_id AND d.subject_id=s.subject_id AND d.tree_id=s.tree_id AND d.discover=true
@@ -125,7 +127,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
          WHERE b.product_id=s.product_id AND ((b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id) OR (b.blocker_subject_id=s.subject_id AND b.blocked_subject_id=$2))
        ))
      ORDER BY s.created_at DESC,s.share_id DESC LIMIT $3`,
-    [productId,viewerSubjectId,limit]
+    [productId,viewerSubjectId,limit,ownerSubjectId]
    );
    return rows.map(shareRow);
   },
