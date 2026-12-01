@@ -69,9 +69,13 @@ extraCSS += `
 .index-row-title{display:inline}
 @media(max-width:650px){
 .index-list{padding:0 14px 92px;gap:8px;min-width:0}
-.index-sticky{position:sticky;top:0;z-index:6;display:grid;gap:8px;align-self:start;padding:6px 0;background:#151118;box-shadow:0 10px 18px -14px #000000a6}
+.index-sticky{position:sticky;top:0;z-index:6;display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:start;gap:8px;align-self:start;padding:6px 0;background:#151118;box-shadow:0 10px 18px -14px #000000a6}
 :host([data-lt-theme=garden]) .index-sticky{background:var(--lt-paper,#f7f0e8)}
-.index-list h2{display:flex;align-items:center;gap:8px;min-height:44px;margin:0 52px 0 0;padding:0 0 4px;font-size:20px;line-height:1.3;overflow-wrap:anywhere}
+.orbit-dialog:not(#guidePanel) .index-sticky .close{position:static;grid-column:2;grid-row:1;justify-self:end}
+:host([data-lt-theme=garden]) .orbit-dialog:not(#guidePanel) .index-sticky .close{background:var(--lt-paper,#f7f0e8);border-color:color-mix(in srgb,var(--lt-ink,#403536) 34%,transparent);color:var(--lt-ink,#403536)}
+.index-sticky>h2{grid-column:1;grid-row:1}
+.index-sticky>.index-filters{grid-column:1/-1;grid-row:2}
+.index-list h2{display:flex;align-items:center;gap:8px;min-height:44px;margin:0;padding:0 0 4px;font-size:20px;line-height:1.3;overflow-wrap:anywhere}
 .index-list .index-filters{display:flex;flex-wrap:nowrap;gap:8px;margin:0;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:none;min-width:0}
 .index-list .index-filters::-webkit-scrollbar{display:none}
 .index-list .indexFilter{flex:0 0 auto;min-height:44px}
@@ -494,7 +498,7 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
    if(!targets.length||!rowsFor.length)return `<div class="index-move-menu" role="menu"><p class="index-empty">옮길 다른 트리가 없어요.</p><button type="button" class="indexMoveCancel" data-move-cancel="1">그만두기</button></div>`;
    return `<div class="index-move-menu" role="menu" aria-label="${esc(what)} 옮길 트리"><p class="indexTagTitle">${esc(what)} 옮길 트리</p>${targets.map(t=>`<button type="button" class="indexMoveTarget" data-move-to="${esc(t.id)}" data-move-label="${esc(t.label)}">${chipDots(t)}${esc(t.label)}</button>`).join('')}<button type="button" class="indexMoveCancel" data-move-cancel="1">그만두기</button></div>`;
   };
-  dialog.innerHTML=`<button class="close" data-do="close" aria-label="닫기">×</button><div class="index-list${picking?' is-picking':''}"><div class="index-sticky"><h2>${esc(heading)} · ${rows.length}${headTools}</h2>${filterMarkup}</div>${noticeMarkup}${tagRowMarkup()}${rows.length?rows.map(rowOf).join(''):`<p class="index-empty">${listFilter==='all'?'아직 순간이 없어요.':'이 트리에 아직 순간이 없어요.'}</p>`}${moveMenu()}${pickBar}</div>`;
+  dialog.innerHTML=`<div class="index-list${picking?' is-picking':''}"><div class="index-sticky"><button class="close" data-do="close" aria-label="닫기">×</button><h2>${esc(heading)} · ${rows.length}${headTools}</h2>${filterMarkup}</div>${noticeMarkup}${tagRowMarkup()}${rows.length?rows.map(rowOf).join(''):`<p class="index-empty">${listFilter==='all'?'아직 순간이 없어요.':'이 트리에 아직 순간이 없어요.'}</p>`}${moveMenu()}${pickBar}</div>`;
   // #1887: 좁은 화면에서 고른 칩이 한 줄 스크롤 밖에 있으면 가운데로 데려온다.
   {const activeChip=dialog.querySelector('.indexFilter.active'),chipRow=activeChip&&activeChip.closest('.index-filters');
    if(chipRow&&chipRow.scrollWidth>chipRow.clientWidth+1){const chipRect=activeChip.getBoundingClientRect(),rowRect=chipRow.getBoundingClientRect();
