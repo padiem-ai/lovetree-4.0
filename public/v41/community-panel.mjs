@@ -422,7 +422,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
     if(preview.open)closeDialog(preview);
     render();
     message('내 둘러보기 목록에서 숨겼어요.');
-    if(!selectedId)favoritesToggle.focus();
+    if(!selectedId)(form.hidden?favoritesToggle:query).focus();
    }finally{block.disabled=false;}
   };
   panel.append(reportForm,block);details.append(summary,panel);
@@ -813,6 +813,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)closeDialog(favorites);
  });
  favorites.addEventListener('close',()=>{
+  if(favorites.open)return;
   favoritesRequest++;
    favoritesToggle.setAttribute('aria-expanded','false');
   if(favoritesFromMoments)moments?.focusScope();else favoritesToggle.focus();

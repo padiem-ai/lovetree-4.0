@@ -998,7 +998,7 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
      await toggle.click();
      await favorite.locator('.community-favorites-tabs').getByRole('button',{name:'트리',exact:true}).click();
      if(kind==='member'){
-      await favorite.locator('.community-favorites-choice').first().waitFor();
+      await favorite.getByRole('button',{name:'공통 틀 시험 트리',exact:true}).waitFor();
       assert.equal(favoriteReads,1);
      }else{
       await favorite.getByRole('button',{name:'로그인',exact:true}).waitFor();
@@ -1048,7 +1048,7 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
      await page.locator('.community-favorites-toggle').click();
      const saved=page.locator('#community-favorites');
      await saved.locator('.community-favorites-tabs').getByRole('button',{name:'트리',exact:true}).click();
-     await saved.locator('.community-favorites-choice').first().click();
+     await saved.getByRole('button',{name:'공통 틀 시험 트리',exact:true}).click();
      await page.waitForFunction(id=>location.hash==='#share/'+id+'/book',SHARE_ID);
     }
     assert.deepEqual(writes,[]);

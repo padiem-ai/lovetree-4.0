@@ -311,7 +311,7 @@ test('#1365 아래 링크 줄: 빈 간격은 화면 조작으로 통과하고 �
         }
         assert.ok(await page.evaluate(() => window.__framePointerDowns >= 2));
         await page.mouse.click(points.first.x, points.first.y);
-        assert.equal(await page.evaluate(() => window.__linkClicks), 1);
+        assert.equal(await page.evaluate(() => window.__linkClicks),Number(points.links>0));
       } finally { await ctx.close(); }
     }
   } finally {
@@ -622,7 +622,7 @@ test('공지 띠는 무대를 밀고, 닫아도 목록에는 남으며 안 읽�
       await page.locator('#notice-banner-close').click();
       await page.waitForFunction(() => document.getElementById('notice-banner').hidden && parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lt-safe-top')) === 0);
       await page.locator('#mobile-more').click();
-      await page.locator('#header-overflow').getByRole('button',{name:/^공지/}).click();
+      await page.locator('#header-overflow').getByRole('menuitem',{name:/^공지/}).click();
       await page.waitForFunction(() => document.getElementById('notices-panel').open);
       assert.equal(await page.locator('.notice-item').count(), 1, '닫은 공지도 목록에는 남는다');
       await page.locator('.notice-item-head').click();

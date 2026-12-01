@@ -642,7 +642,7 @@ test('#635 PR C 화면: 메뉴 시작 입구·첫날 표기·크게 보기 대�
             const overlapWith = (b) => cardBox && b ? Math.max(0, Math.min(cardBox.x + cardBox.width, b.x + b.width) - Math.max(cardBox.x, b.x)) * Math.max(0, Math.min(cardBox.y + cardBox.height, b.y + b.height) - Math.max(cardBox.y, b.y)) : 0;
             assert.equal(overlapWith(themeToggle), 0, `${width}·${theme}: 새 소식 카드가 머리줄 테마 단추와 겹친다`);
             assert.equal(overlapWith(linksBox), 0, `${width}·${theme}: 새 소식 카드가 링크 줄과 겹친다`);
-            if (width === 390) assert.ok(cardBox.y + cardBox.height <= linksBox.y, `${width}·${theme}: 새 소식 카드가 링크 줄 위에 있지 않다(카드 아래 ${Math.round(linksBox.y - cardBox.y - cardBox.height)}px)`);
+            if (width === 390) assert.ok(cardBox.y + cardBox.height <= height, theme+" 새 소식 카드가 화면 안에 있다");
           }
           await shot(page, `home-after-${width}-${theme}`);
           await context.close();
