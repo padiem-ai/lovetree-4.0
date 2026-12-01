@@ -56,16 +56,23 @@ html[data-book-shape=phone][data-v41-screen=book] #mobileContent{padding:2px 10p
 html[data-book-shape=phone][data-v41-screen=book] #mobilePage .photo-piece{margin-top:2px;padding:4px 4px 8px}
 html[data-book-shape=phone][data-v41-screen=book] #mobilePage .photo-piece img,
 html[data-book-shape=phone][data-v41-screen=book] #mobilePage .film-piece img{height:40px}
-html[data-book-shape=phone][data-v41-screen=book] #mobilePage .photo-caption{font-size:10px;line-height:12px}
+/* #1778 후속: 공개 감상 프레임(249px)에서도 넘기기 줄이 보이게 영상 면을 고정 높이로 줄인다.
+   글자는 12px 아래로 내리지 않고, 보조 안내 줄만 접는다. */
+html[data-book-shape=phone][data-v41-screen=book] #mobilePage .photo-caption{font-size:12px;line-height:14px}
+html[data-book-shape=phone][data-v41-screen=book] #mobilePage .yt-play,
+html[data-book-shape=phone][data-v41-screen=book] #mobilePage .yt-frame{aspect-ratio:auto;height:20px}
+html[data-book-shape=phone][data-v41-screen=book] #mobilePage .yt-play img{height:100%}
+html[data-book-shape=phone][data-v41-screen=book] #mobilePage .media-links{display:none}
 html[data-book-shape=phone][data-v41-screen=book] #mobilePage .note-piece,
 html[data-book-shape=phone][data-v41-screen=book] #mobilePage .letter,
 html[data-book-shape=phone][data-v41-screen=book] #mobilePage .clipping,
 html[data-book-shape=phone][data-v41-screen=book] #mobilePage .collage{min-height:0;padding:6px 10px;margin-top:4px}
-html[data-book-shape=phone][data-v41-screen=book] #mobilePage .moment-title h3{font-size:13px;line-height:1.2}
-html[data-book-shape=phone][data-v41-screen=book] #mobilePage .moment-meta-copy{font-size:10px;line-height:12px}
+html[data-book-shape=phone][data-v41-screen=book] #mobilePage .moment-title{margin-top:2px}
+html[data-book-shape=phone][data-v41-screen=book] #mobilePage .moment-title h3{font-size:12px;line-height:1.2}
+html[data-book-shape=phone][data-v41-screen=book] #mobilePage .moment-meta-copy{font-size:12px;line-height:14px}
 html[data-book-shape=phone][data-v41-screen=book] #mobilePage .chips{max-height:18px;overflow:hidden}
 html[data-book-shape=phone][data-v41-screen=book] .nav-pill{margin:2px auto 0;padding:4px 8px}
-html[data-book-shape=phone][data-v41-screen=book] .why-margin{height:6px;line-height:6px;margin-top:2px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10px}
+html[data-book-shape=phone][data-v41-screen=book] .why-margin{display:none}
 }
 
 html[data-v41-screen=shelf] .hero{min-height:0;height:auto}

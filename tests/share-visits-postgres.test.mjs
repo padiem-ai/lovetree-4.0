@@ -19,7 +19,7 @@ test('방문 저장소 실제 DB 동시 집계·만료·공개 경계·칼럼', 
     await applySchema(pool);
     const shareRepo=createShareRepo(pool), repo=createShareVisitsRepo(pool), visibilityRepo=createTreeVisibilityRepo(pool);
     const communityRepo={isHiddenShare:async()=>false};
-    await shareRepo.create({...scope,subjectId,treeId,entryMomentId:'moment',view:'book'});
+    await shareRepo.create({...scope,subjectId,treeId,entryMomentId:'moment',view:'book'}); await visibilityRepo.set({productId,subjectId,treeId,visibility:'public'});
     let at=Date.parse('2026-11-27T23:55:00Z');
     const service=createShareVisitsService({repo,shareRepo,visibilityRepo,communityRepo,productId,secret:randomBytes(32).toString('hex'),now:()=>at});
     const visitor={trusted:true,authKnown:true,clientIp:'192.0.2.1'};
@@ -66,7 +66,7 @@ test('같은 공유의 50명 동시 방문, 중복, 만료 후 재방문 및 자
   try {
     await applySchema(pool);
     const shareRepo=createShareRepo(pool),repo=createShareVisitsRepo(pool),visibilityRepo=createTreeVisibilityRepo(pool);
-    const row=await shareRepo.create({...scope,subjectId,treeId,entryMomentId:'moment',view:'book'});
+    const row=await shareRepo.create({...scope,subjectId,treeId,entryMomentId:'moment',view:'book'}); await visibilityRepo.set({productId,subjectId,treeId,visibility:'public'});
     let at=Date.parse('2026-11-27T23:55:00Z');
     const service=createShareVisitsService({repo,shareRepo,visibilityRepo,productId,secret:randomBytes(32).toString('hex'),now:()=>at});
     const visitors=Array.from({length:50},(_,i)=>({trusted:true,authKnown:true,clientIp:'192.0.2.'+(i+1)}));

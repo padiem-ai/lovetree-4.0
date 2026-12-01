@@ -19,6 +19,7 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_community_moderation_audit', where: 'actor_subject_id = $2' },
   // #1098 3단계: 내 소식 읽음 시각 — 계정 키가 있으므로 탈퇴 때 함께 지운다.
   { table: 'lovetree_community_my_news_reads', where: 'subject_id = $2' },
+  { table: 'lovetree_notice_receipts', where: 'subject_id = $2' },
   { table: 'lovetree_feedback_replies', where: 'author_subject_id = $2 OR post_id IN (SELECT id FROM lovetree_feedback WHERE product_id = $1 AND subject_id = $2)' },
   // #1190: 보내기 줄에도 의견 id가 남으므로 탈퇴할 때 함께 정리한다.
   { table: 'lovetree_feedback_outbox', where: 'feedback_id IN (SELECT id FROM lovetree_feedback WHERE product_id = $1 AND subject_id = $2)' },
@@ -45,7 +46,7 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
 
 // 사용자 키가 없어 탈퇴 경로가 지우지 않는 표. schema.sql의 사용자 키 검사에서 제외하는 근거다.
 // lovetree_login_states: state 해시와 만료 시각만 있고 계정과 연결되지 않는다(로그인 1회용).
-export const ACCOUNT_PRESERVED_TABLES = Object.freeze(['lovetree_login_states', 'lovetree_account_deletions', 'lovetree_account_delete_rpc_requests']);
+export const ACCOUNT_PRESERVED_TABLES = Object.freeze(['lovetree_login_states', 'lovetree_account_deletions', 'lovetree_account_delete_rpc_requests', 'lovetree_notice_audit']);
 
 // 탈퇴가 처리되는 동안 해당 계정의 진행 중인 무대 담기와 정리 순서를 맞춘다.
 export async function lockStageVoterAccount(client, { productId, subjectId }, { exclusive = false } = {}) {

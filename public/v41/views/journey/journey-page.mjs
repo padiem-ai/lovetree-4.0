@@ -1,4 +1,6 @@
 import { MSG } from '../../frame-messages.mjs';
+import { youtubeIdFrom } from '../../youtube-id.mjs';
+import { fetchVideoTitle } from '../../video-title.mjs';
 // 첫 여정 페이지 스크립트 (#231 후속, 2026-11-09).
 // public/v41/views/first-journey.html 안에 있던 인라인 모듈을 그대로 옮겼다.
 // 조건·문구·id·순서·저장 키·lt41-* 메시지 변경 0. node에서 import할 수 있게
@@ -200,8 +202,8 @@ export function createJourneyPage(env = {}) {
     const hasNext = draft.nextUrl.trim() !== '';
     const bloom = state.phase === 'bloom';
     const connected = state.phase === 'connected' || state.step === 4;
-    $('grow-kicker').textContent = state.step === 0 ? '아직 심지 않은 씨앗' : subject || '나의 첫 러브트리';
-    $('grow-count').textContent = `${connected && hasNext ? 2 : hasFirst ? 1 : 0} / 2 순간`;
+    $('grow-kicker').textContent = state.step === 0 ? '내 첫 트리 미리보기' : (subject ? `${subject} · 내 첫 트리 미리보기` : '내 첫 트리 미리보기');
+    $('grow-count').textContent = hasFirst ? (hasNext ? '순간 2개' : '순간 1개') : '아직 순간 없음';
 
     if (!hasFirst) {
       const seed = document.createElement('div');
@@ -318,15 +320,36 @@ export function createJourneyPage(env = {}) {
     state.draft.nextReason = form.elements.nextReason.value;
   }
 
+  function confirmMarkup(host, url, title) {
+    host.replaceChildren();
+    if (!url || !window.LTMedia) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'url-confirm';
+    const media = document.createElement('div');
+    // 왼쪽은 링크를 읽었다는 확인만 — 큰 미리보기·재생·원본 링크는 오른쪽 카드가 맡는다.
+    media.innerHTML = window.LTMedia.markup(url, title, null, '', null, null, {compact: true});
+    const line = document.createElement('span');
+    line.className = 'url-confirm-title';
+    line.textContent = title;
+    wrap.append(media, line);
+    host.append(wrap);
+  }
   function renderMedia() {
-    const preview = $('url-preview');
-    const url = state.draft.url.trim();
-    preview.replaceChildren();
-    if (url && window.LTMedia) preview.innerHTML = window.LTMedia.markup(url, journeyPreviewTitle(state.draft));
-    const next = $('next-preview');
-    const nextUrl = state.draft.nextUrl.trim();
-    next.replaceChildren();
-    if (nextUrl && window.LTMedia) next.innerHTML = window.LTMedia.markup(nextUrl, journeyPreviewTitle({...state.draft, url: nextUrl}));
+    confirmMarkup($('url-preview'), state.draft.url.trim(), journeyPreviewTitle(state.draft));
+    confirmMarkup($('next-preview'), state.draft.nextUrl.trim(), journeyPreviewTitle({...state.draft, url: state.draft.nextUrl, mediaTitle: state.draft.nextMediaTitle}));
+  }
+  // oEmbed 영상 제목이 오면 자동 제목으로 쓴다. 못 받으면 빈 값으로 두고 안내 문구를 띄우지 않는다.
+  async function fillVideoTitle(field) {
+    const url = field === 'nextUrl' ? state.draft.nextUrl : state.draft.url;
+    const id = youtubeIdFrom ? youtubeIdFrom(url) : null;
+    if (!id || typeof window.fetch !== 'function') return;
+    try {
+      const title = await fetchVideoTitle(id, (...args) => window.fetch(...args));
+      if (!title) return;
+      if (field === 'nextUrl') { if (state.draft.nextUrl === url) state.draft.nextMediaTitle = title; }
+      else if (state.draft.url === url) state.draft.mediaTitle = title;
+      persistDraft(); renderMedia(); renderGrow();
+    } catch {}
   }
 
   for (const field of ['subject', 'url', 'note', 'date', 'reason', 'nextUrl', 'nextReason']) {
@@ -336,6 +359,7 @@ export function createJourneyPage(env = {}) {
       setError('');
       persistDraft();
       if (field === 'url' || field === 'note' || field === 'nextUrl') renderMedia();
+      if (field === 'url' || field === 'nextUrl') void fillVideoTitle(field);
       renderGrow();
     });
   }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTree, editTree, addMoment, editMoment, parentCandidates, reparentMoment, removeMoment, validateState, validateMomentInput, suggestMomentTitle, importTrees, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, MAX_LINKS, safeUrl, newId, moveMoment } from '../src/domain.js';
+import { createTree, editTree, addMoment, editMoment, parentCandidates, reparentMoment, removeMoment, validateState, validateMomentInput, suggestMomentTitle, importTrees, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, MAX_LINKS, MAX_PATHS, safeUrl, newId, moveMoment, createPath, reorderPath, removePathMoment } from '../src/domain.js';
 
 const input = (title = '첫 목소리') => ({ subject: '윤슬', title, note: '오래 기억하고 싶은 마음', emotion: '설렘', date: '2026-10-27', url: '' });
 const stateOf = tree => ({ version: 1, trees: [tree] });
@@ -349,4 +349,67 @@ test('#1759 가져온 순간의 출처는 허용된 값만 문서에 남는다',
  assert.equal(kept[2].importedFrom,'backup');
  assert.equal('importedFrom' in kept[3],false,'허용 목록 밖 출처는 붙지 않는다');
  assert.equal('importedFrom' in kept[0],false,'직접 만든 첫 순간에는 출처가 없다');
+});
+
+test('#1428: 길을 만들고 순서를 바꿔도 감정 연결은 변하지 않는다', () => {
+  const base = createTree(input(), '2026-12-01T00:00:00.000Z');
+  const grown = addMoment(base, { ...input('이어진 순간'), relation: '다시 보고 싶어서' }, base.moments[0].id, '2026-12-01T00:00:00.000Z');
+  const linked = linkMoments(grown, grown.moments[0].id, grown.moments[1].id);
+  const emotional = linked.moments.map(m => ({id:m.id, parentId:m.parentId, relation:m.relation, links:m.links}));
+  const withPath = createPath(linked, {title:'내가 고른 순간', reflection:'그날의 마음', momentIds:[linked.moments[1].id,linked.moments[0].id]}, '2026-12-01T00:00:00.000Z', ()=>'path-one');
+  assert.deepEqual(withPath.paths[0].momentIds, [linked.moments[1].id,linked.moments[0].id]);
+  assert.equal(withPath.paths[0].public, false, '나만 보기 기본');
+  const ordered = reorderPath(withPath, 'path-one', [linked.moments[0].id,linked.moments[1].id], '2026-12-02T00:00:00.000Z');
+  assert.deepEqual(ordered.moments.map(m => ({id:m.id,parentId:m.parentId,relation:m.relation,links:m.links})), emotional);
+  assert.deepEqual(linked.moments.map(m => ({id:m.id,parentId:m.parentId,relation:m.relation,links:m.links})), emotional, '원본 불변');
+  assert.throws(() => reorderPath(ordered,'path-one',[linked.moments[0].id]), /순서만/);
+  const trimmed = removePathMoment(ordered, 'path-one', linked.moments[0].id);
+  assert.deepEqual(trimmed.paths[0].momentIds, [linked.moments[1].id]);
+  assert.deepEqual(trimmed.moments.map(m => ({id:m.id,parentId:m.parentId,relation:m.relation,links:m.links})), emotional);
+  assert.deepEqual(validateState(stateOf(trimmed)).trees[0].paths[0].momentIds, [linked.moments[1].id]);
+});
+
+test('#1428: 순간 삭제·옮기기는 길의 칸만 거두고 빈 길을 남긴다', () => {
+  const base = createTree(input());
+  const grown = addMoment(base, input('이어진 순간'), base.moments[0].id);
+  const path = createPath(grown, {title:'남겨 둘 길', reflection:'삭제 후에도 남을 감상', momentIds:[grown.moments[1].id], public:true}, '2026-12-01T00:00:00.000Z', ()=>'path-delete');
+  const deleted = removeMoment(path, grown.moments[1].id);
+  assert.equal(deleted.paths.length, 1);
+  assert.deepEqual(deleted.paths[0].momentIds, []);
+  assert.equal(deleted.paths[0].title, '남겨 둘 길');
+  assert.equal(deleted.paths[0].reflection, '삭제 후에도 남을 감상');
+  assert.equal(deleted.paths[0].public, true);
+  assert.equal(validateState(stateOf(deleted)).trees[0].paths[0].id, 'path-delete');
+  const other = createTree({ ...input(), subject:'다른 트리' });
+  const moved = moveMoment({version:1,trees:[path,other]}, path.id, grown.moments[1].id, other.id, other.moments[0].id).state;
+  assert.deepEqual(moved.trees.find(tree=>tree.id===path.id).paths[0].momentIds,[]);
+  assert.deepEqual(validateState(moved).trees.find(tree=>tree.id===path.id).paths[0].momentIds,[]);
+});
+
+test('#1428: 같은 트리 참조와 길 한도, 길 중복, 올바른 공개 값만 저장한다', () => {
+  const base = createTree(input());
+  const id = base.moments[0].id;
+  let tree = base;
+  for(let i=0;i<MAX_PATHS;i++){
+    tree=createPath(tree, {momentIds:[id]},'2026-12-01T00:00:00.000Z', ()=>'p'+i);
+  }
+  assert.equal(tree.paths.length,5);
+  assert.throws(()=>createPath(tree,{momentIds:[id]},'2026-12-01T00:00:00.000Z',()=> 'p6'),/5개/);
+  assert.throws(()=>createPath(base,{momentIds:['다른트리순간']},'2026-12-01T00:00:00.000Z',()=> 'p-other'),/같은 트리/);
+  assert.throws(()=>createPath(base,{momentIds:[id,id]},'2026-12-01T00:00:00.000Z',()=> 'p-dup'),/중복/);
+  assert.throws(()=>createPath(base,{momentIds:Array(301).fill(id)},'2026-12-01T00:00:00.000Z',()=> 'p-over'),/순간 수/);
+  assert.throws(()=>createPath(base,{momentIds:[id],public:'true'},'2026-12-01T00:00:00.000Z',()=> 'p-flag'),/공개 상태/);
+  assert.throws(()=>validateState(stateOf({...tree, paths:[...tree.paths,tree.paths[0]]})),/5개/);
+  assert.throws(()=>validateState(stateOf({...tree, paths:[tree.paths[0],tree.paths[0]]})),/중복/);
+  assert.equal(Object.hasOwn(validateState(stateOf(base)).trees[0],'paths'),false,'옛 기록 호환');
+});
+
+test('#1428: 백업으로 가져온 길의 ID와 순간 참조를 새 ID로 바꾼다', () => {
+  const base=createTree(input());
+  const tree=addMoment(base,input('다음 순간'),base.moments[0].id);
+  const marked=createPath(tree,{title:'보관 길',momentIds:[tree.moments[0].id,tree.moments[1].id]},'2026-12-01T00:00:00.000Z',()=> 'p-original');
+  const imported=importTrees({version:1,trees:[]},stateOf(marked)).trees[0];
+  assert.notEqual(imported.paths[0].id,'p-original');
+  assert.deepEqual(imported.paths[0].momentIds,imported.moments.map(m=>m.id));
+  assert.deepEqual(validateState(stateOf(imported)).trees[0].paths[0].momentIds,imported.moments.map(m=>m.id));
 });

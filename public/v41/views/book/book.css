@@ -433,6 +433,8 @@ html[data-lt-theme=garden] .book-empty{color:var(--lt-ink)}
 .playback-chip.is-current{border-color:var(--gold);background:var(--gold);color:#24170d;font-weight:700}
 .playback-chip.is-unavailable{opacity:.48;text-decoration:line-through;cursor:not-allowed;border-style:dashed}
 .playback-stage{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border:1px solid rgba(255,255,255,.12);border-radius:14px;background:#000}
+/* #1785: 재생기(다른 출처 iframe) 앞뒤의 초점 받이. 재생기가 있을 때만 보이며 화면에는 나타나지 않는다. */
+.pb-focus-guard{position:absolute;top:0;left:0;width:1px;height:1px;pointer-events:none}
 #pbPlayer,.playback-stage iframe{display:block;width:100%;height:100%;border:0}
 /* #1468: 재생기를 받지 못한 무대는 빈 검은 틀 대신 그 순간의 표지다 — 썸네일이 불러오면 카드 위를 덮고, 없거나 깨지면 제목 글 카드('영상을 볼 수 없어요')만 남는다. */
 .playback-cover{position:absolute;inset:0}

@@ -30,6 +30,8 @@
   };
   window.__ytThumbLoad = function(img){
     if(img.naturalWidth===120&&img.naturalHeight===90&&img.dataset.stage!=='fallback'){window.__ytThumbFail(img);return;}
+    const api=window.LTThumbFallback;
+    api?.paintVideoThumbnail(img,{vertical:api.isVerticalMoment({url:img.dataset.url})});
     let wrap=img.closest('.ytThumbWrap'), st=wrap?.querySelector('.ytLoadState'); if(!st)return; if(img.dataset.stage!=='fallback'){st.textContent='실제 YouTube 썸네일';st.className='ytLoadState ok'}
   };
   function ytMediaHTML(url, extra=''){

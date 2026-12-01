@@ -33,6 +33,7 @@ async function setup({roles={}}={}){
  const shareRepo=createMemoryShareRepo();
  const share=await shareRepo.create({productId:PRODUCT,shareId:SHARE,subjectId:'alice',treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:3});
  const visibilityRepo=createMemoryTreeVisibilityRepo();
+ await visibilityRepo.set({productId:PRODUCT,subjectId:'alice',treeId:tree.id,visibility:'public'}); // #1813: 공유한 트리는 공개 행이 있어야 보인다
  const roleFor=async ({subjectId})=>roles[subjectId]??null;
  const communityRepo=createMemoryCommunityRepo({now:()=>new Date(clockMs).toISOString(),roleFor,isPrivateTree:visibilityRepo.isPrivate});
  communityRepo.seedShares([share]);

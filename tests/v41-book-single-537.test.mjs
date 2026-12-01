@@ -786,7 +786,7 @@ test('#1468 책 넘김 중 날짜 표기 메시지가 와도 다음 넘김은 �
         for (let i = 0; i < 12; i += 1) {
           const value = i % 2 ? 'dash' : 'dot';
           await frame.evaluate(() => document.getElementById('nextBtn').click());
-          await frame.waitForTimeout(200); // 넘김 한가운데
+          await frame.waitForTimeout(80); // 넘김 한가운데(짧아진 넘김 시간에 맞춤)
           // 셸이 화면이 뜬 뒤 1.6초 뒤 한 번 더 보내는 날짜 표기 메시지(frame-wiring frameReadyMessages의 repeats)가 넘김 중에 닿는 모양.
           await frame.evaluate((value) => window.dispatchEvent(new MessageEvent('message', { data: { type: 'lt41-date-style', value }, origin: location.origin, source: window.parent })), value);
           await frame.waitForTimeout(300);
@@ -797,7 +797,7 @@ test('#1468 책 넘김 중 날짜 표기 메시지가 와도 다음 넘김은 �
         const pages = await stopPageLog(frame);
         const after = await frame.evaluate(() => ({
           style: document.documentElement.getAttribute('data-lt-date-style'),
-          text: [...document.querySelectorAll('.page-content, .mobile-content')].map((node) => node.textContent).join(' ')
+          text: [...document.querySelectorAll('#leftPage, #rightPage, #mobileContent')].map((node) => node.textContent).join(' ')
         }));
         assert.deepEqual(errors, [], `${width}: 페이지 예외 0`);
         oneStepEach(pages, `${width}`);
@@ -1216,4 +1216,38 @@ test('#1778 실제 화면: 844x390·740x360에서 책 본문·쪽 번호·넘기
       }
     }
   } finally { await browser.close(); server.close(); }
+});
+
+test('#1778 실제 화면: 공개 감상 경로의 짧은 화면에서 책 본문·쪽 번호·넘기기 줄이 프레임 안에 있다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 이 시험의 건너뜀이 실패다 — ${skip}`);
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await serve(ROOT);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[844, 390], [740, 360]]) for (const theme of ['night', 'garden']) {
+      const tag = `${width}x${height}/${theme}`;
+      const { ctx, page } = await openShellState(browser, base, { kind: 'share', screen: 'book', width, height, theme });
+      try {
+        const m = await page.evaluate(() => {
+          const doc = document.querySelector('#view').contentDocument;
+          const box = (sel) => { const el = doc.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; };
+          const small = [...doc.querySelectorAll('#mobileContent *')].filter((el) => {
+            const r = el.getBoundingClientRect(), txt = (el.innerText || '').trim();
+            return r.width > 0 && r.height > 0 && txt && txt.length < 60 && !el.children.length && parseFloat(getComputedStyle(el).fontSize) < 12;
+          }).map((el) => (el.textContent || '').trim().slice(0, 20));
+          return { frameH: doc.documentElement.clientHeight, book: box('#book'), nav: box('.nav-pill'), label: box('#pageLabel'), small, labelText: doc.getElementById('pageLabel').textContent.trim() };
+        });
+        for (const key of ['book', 'nav', 'label']) {
+          assert.ok(m[key] && m[key].bottom <= m.frameH - 2, `${tag}: ${key}가 프레임 안 (bottom=${m[key] && m[key].bottom}, frame=${m.frameH})`);
+        }
+        assert.deepEqual(m.small, [], `${tag}: 보이는 글자 12px 미만 없음 ${JSON.stringify(m.small)}`);
+        const before = m.labelText;
+        await page.frameLocator('#view').locator('#nextBtn').click({ force: true });
+        await page.waitForFunction((prev) => document.querySelector('#view').contentDocument.getElementById('pageLabel').textContent.trim() !== prev, before, { timeout: 5000 });
+        const after = await page.frameLocator('#view').locator('#pageLabel').textContent();
+        assert.notEqual(after.trim(), before, `${tag}: 다음을 누르면 쪽 번호가 바뀐다`);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
 });

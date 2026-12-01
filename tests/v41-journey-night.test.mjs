@@ -61,8 +61,10 @@ test('주 버튼은 첫 화면 1차 버튼과 같은 토큰·알약·44px 모양
   const base = block(night, '.primary');
   assert.match(base, /background:var\(--lt-primary\)/);
   assert.match(base, /color:var\(--lt-primary-ink\)/);
-  assert.match(base, /min-height:48px;padding:12px 22px/);
-  assert.match(base, /font-size:15px;font-weight:650/, '정원이 물려받는 기본 모양은 그대로다');
+  // #1803 6: 주 단추는 첫 화면 '첫 순간 추가'와 같은 44px·10px 12px로 맞췄다(기존 48px는 구 높이).
+  assert.match(base, /min-height:44px;height:44px;padding:10px 12px/);
+  // #1803 6: 글자 크기도 첫 화면 기준 14px로 맞췄다(기존 15px는 구 값).
+  assert.match(base, /font-size:14px;font-weight:650/, '정원이 물려받는 기본 모양도 첫 화면 기준');
 });
 
 test('보조 버튼은 첫 화면 보조 버튼처럼 어두운 유리·옅은 테두리 알약이다', () => {
@@ -79,7 +81,8 @@ test('보조 버튼은 첫 화면 보조 버튼처럼 어두운 유리·옅은 �
 
 test('정원 블록은 #194의 장미 강조·정원 1차 버튼을 그대로 유지한다', () => {
   assert.match(garden, /html\[data-lt-theme=garden\] h1 em,html\[data-lt-theme=garden\] \.eyebrow,html\[data-lt-theme=garden\] \.moment-card \.kicker\{color:var\(--lt-rose-ink\)\}/);
-  assert.match(garden, /html\[data-lt-theme=garden\] \.primary\{background:var\(--lt-primary\);color:var\(--lt-primary-ink\)\}/);
+  // #1803 6: 정원 주 단추도 44px·10px 12px로 맞췄다(색 토큰은 그대로).
+  assert.match(garden, /html\[data-lt-theme=garden\] \.primary\{min-height:44px;height:44px;padding:10px 12px;background:var\(--lt-primary\);color:var\(--lt-primary-ink\)\}/);
   assert.match(garden, /html\[data-lt-theme=garden\] \.primary:hover\{background:var\(--lt-gold-deep\)/);
   assert.equal(garden.includes('html:not([data-lt-theme=garden])'), false, '정원 블록에 밤 선택자가 섞이지 않는다');
 });

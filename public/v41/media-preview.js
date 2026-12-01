@@ -146,12 +146,15 @@ function safeSavedYoutubeThumb(value) {
     return u.protocol === 'https:' && !u.username && !u.password && /(?:^|\.)ytimg\.com$/i.test(u.hostname) ? u.href : '';
   } catch { return ''; }
 }
-function youtubeCandidates(videoId, vertical = false, mediaMetadata = null) {
+function youtubeCandidates(videoId, vertical = false, mediaMetadata = null, preferWide = false) {
   const saved = safeSavedYoutubeThumb(mediaMetadata?.thumbnail || mediaMetadata?.thumbnailUrl);
   const list = [];
+  if (videoId && vertical) list.push(youtubeThumbUrl(videoId, true));
+  if (videoId && !vertical && preferWide) {
+    for (const stage of ['maxresdefault', 'sddefault', 'mqdefault']) list.push(stageThumb(videoId, stage));
+  }
   if (saved) list.push(saved);
   if (videoId) {
-    if (!saved && vertical) list.push(youtubeThumbUrl(videoId, true));
     list.push(youtubeThumbUrl(videoId, false));
     list.push(stageThumb(videoId, 'mqdefault'));
   }
@@ -298,7 +301,7 @@ function markup(url,title='',mediaMetadata=null,momentId='',context=null,momentM
  const previewSrc=candidates[0]||(vertical?youtubeThumbUrl(m.videoId,true):m.loadUrl);
  const previewFallback=auto
   ?(fb
-    ?fb.thumbFallbackAttrs(momentRecord,{candidates,writable:ownedServer&&!globalThis.LTDEMO?.readOnly,videoUnavailable:true,variant:'media',momentId,treeId:momentMeta?.treeId||''})
+    ?fb.thumbFallbackAttrs(momentRecord,{candidates,vertical,writable:ownedServer&&!globalThis.LTDEMO?.readOnly,videoUnavailable:true,variant:'media',momentId,treeId:momentMeta?.treeId||''})
     :' data-lt-candidates="'+esc(JSON.stringify(candidates))+'" data-lt-cand-index="0" data-lt-fallback-mode="card"')
   :'';
  const linkCard=(ownedServer&&m.kind==='link'&&fb)
@@ -306,7 +309,7 @@ function markup(url,title='',mediaMetadata=null,momentId='',context=null,momentM
   :'';
  const body=auto
   // #1635: 썸네일에는 그림만 둔다. 재생 동작은 아래 공통 조작 줄이 맡는다.
-  ?'<figure class="lt-yt-preview" data-lt-thumb-host><img src="'+esc(previewSrc)+'" alt="'+esc(title||'YouTube 영상 썸네일')+'"'+previewFallback+' referrerpolicy="no-referrer" loading="lazy" decoding="async">'+(vertical?'<span class="lt-vertical-backdrop" aria-hidden="true"><img src="'+esc(previewSrc)+'" alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async"></span>':'')+'</figure>'+cached
+  ?'<figure class="lt-yt-preview" data-lt-thumb-host><img src="'+esc(previewSrc)+'" alt="'+esc(title||'YouTube 영상 썸네일')+'"'+previewFallback+' referrerpolicy="no-referrer" loading="lazy" decoding="async">'+'</figure>'+cached
   :(linkCard?linkCard:(canLoad?'<button type="button" data-lt-load>'+esc(m.loadLabel)+'</button>':'<span>'+esc(m.label)+'</span>')+cached);
  const status=compact?'':(auto?'재생을 누르면 여기서 바로 재생해요.':(canLoad?'불러오기를 누르면 원본 사이트에 연결됩니다.':'원본 사이트에서 확인할 수 있어요.'));
  // #393 2: 크게 보기 — 영상을 어두운 깔개 위 화면 가운데 크게 연다(바깥 클릭·Esc로 복귀).
@@ -325,6 +328,7 @@ function markup(url,title='',mediaMetadata=null,momentId='',context=null,momentM
 async function playInPlace(root){
  const m=describe(root.dataset.ltUrl);
  if(m.kind!=='youtube'||root.dataset.ltPlaying||root.dataset.ltVanished==='1')return;
+ const inlineOnly=root.hasAttribute('data-lt-inline-only');
  root.dataset.ltPlaying='1';
  const body=root.querySelector('.lt-media-body'),status=root.querySelector('.lt-media-status');
  // #792: 기억할 구간 — 순간의 시작·끝(카드가 들고 있는 저장 값)이 있으면 그 구간만 재생한다.
@@ -334,7 +338,11 @@ async function playInPlace(root){
  const start=Number(root.dataset.ltStart||m.startSeconds||0);
  const rangeUsed=!fromStart&&end>start;
  let embed=null;
- try{const usability=await import('/v41/book-usability.mjs');embed=fromStart?usability.embedUrl(m.videoId,0):(rangeUsed?rangeEmbedUrl(m.videoId,start,end):usability.embedUrl(m.videoId,start));}catch(e){globalThis.LT41Report?.report(e,'미디어 임베드 준비')}
+ try{
+  const {embedUrl}=await import('/v41/book-usability.mjs');
+  embed=rangeUsed&&!inlineOnly?rangeEmbedUrl(m.videoId,start,end):embedUrl(m.videoId,fromStart?0:start);
+  if(embed&&inlineOnly&&rangeUsed&&Number.isSafeInteger(end))embed+='&end='+end;
+ }catch(e){globalThis.LT41Report?.report(e,'미디어 임베드 준비')}
  if(!embed){delete root.dataset.ltPlaying;if(status)status.textContent='바로 재생할 수 없어요. 아래 원본 링크에서 열어 주세요.';return;}
  // #792 2단계: 추가·고치기 창의 미리보기만 IFrame API로 재생 위치를 읽는다. 다른 화면은 지금 그대로다.
  const segmentEditor=!!root.closest('#moment-form');
@@ -347,8 +355,11 @@ async function playInPlace(root){
  // strict-origin-when-cross-origin 으로 같은 영상이 그 자리에서 재생된다.
  frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
  // #833: 쇼츠는 재생 중 YouTube가 전체 화면 단추를 숨기므로 칸 모서리 단추로 크게 본다(안 되면 덮는 창).
- try{const {mountExpandControls}=await import('/v41/yt-expand.mjs');const cell=mountExpandControls(body,{url:m.openUrl||root.dataset.ltUrl,openUrl:m.openUrl||root.dataset.ltUrl,vertical:root.hasAttribute('data-lt-vertical'),lightbox:(u,t,v)=>openLightbox(u,t,v)});cell.stage.append(frame);}
- catch{body.replaceChildren(frame);}
+ if(inlineOnly){body.replaceChildren(frame);}
+ else{
+  try{const {mountExpandControls}=await import('/v41/yt-expand.mjs');const cell=mountExpandControls(body,{url:m.openUrl||root.dataset.ltUrl,openUrl:m.openUrl||root.dataset.ltUrl,vertical:root.hasAttribute('data-lt-vertical'),lightbox:(u,t,v)=>openLightbox(u,t,v)});cell.stage.append(frame);}
+  catch{body.replaceChildren(frame);}
+ }
  if(segmentEditor)root.dispatchEvent(new CustomEvent('lt41:media-playing',{bubbles:true,detail:{frame,videoId:m.videoId,start}}));
  if(rangeUsed&&!fromStart){const again=document.createElement('button');again.type='button';again.className='lt-from-start';again.dataset.ltFromStart='';again.textContent='처음부터 보기';body.append(again);}
  delete root.dataset.ltPlaying;
@@ -384,18 +395,30 @@ async function load(root){
  setStatus('불러오는 중이에요…');
   const failed=()=>{delete root.dataset.ltLoading;body.replaceChildren();if(cachedCaption)body.append(cachedCaption);const fallback=document.createElement('p');fallback.className='lt-media-fallback';fallback.textContent=(m.kind==='youtube'?'YouTube 영상':m.kind==='video'?'영상':m.kind==='photo'?'사진':'링크')+'을(를) 여기서 열지 못했어요.';body.append(fallback);const retry=document.createElement('button');retry.type='button';retry.dataset.ltLoad='';retry.textContent='다시 불러오기';body.append(retry);setStatus('불러오지 못했어요. 아래 원본 링크에서 확인하거나 다시 시도해 주세요.');};
   // #429: YouTube 썸네일은 후보 순서(oardefault/hqdefault → mqdefault)로 내려가고, 회색(120×90)도 실패로 본다.
-  const loadCandidates=m.kind==='youtube'?youtubeCandidates(m.videoId,root.dataset.ltVertical==='1',null):[];
+  const vertical=root.dataset.ltVertical==='1';
+ const loadCandidates=m.kind==='youtube'?youtubeCandidates(m.videoId,vertical,null,true):[];
+ const thumbnail=m.kind==='youtube'?(globalThis.LTThumbFallback||await import('/v41/thumb-fallback.mjs')):null;
   let loadIndex=0;
   const advanceOrFail=()=>{if(loadIndex+1<loadCandidates.length){loadIndex+=1;element.src=loadCandidates[loadIndex];return;}failed()};
   element.addEventListener('error',()=>advanceOrFail());
-  if(m.kind==='video'){element.className='lt-user-video';element.controls=true;element.preload='metadata';element.playsInline=true;element.addEventListener('stalled',()=>{if(!element.readyState)setStatus('영상 데이터를 받는 중이에요. 원본 링크에서도 확인할 수 있어요.');},{once:true});element.addEventListener('loadedmetadata',()=>{setStatus('영상이 준비됐어요. 재생을 눌러 보세요.');if(element.videoWidth>0&&element.videoHeight>element.videoWidth)root.dataset.ltVertical='1';else delete root.dataset.ltVertical;},{once:true});element.addEventListener('playing',()=>setStatus('재생 중이에요.'),{once:true});element.addEventListener('canplay',()=>{if(!element.paused)setStatus('재생 중이에요.');},{once:true});}
+  if(m.kind==='video'){element.className='lt-user-video';element.controls=true;element.preload='metadata';element.playsInline=true;element.autoplay=root.hasAttribute('data-lt-inline-only');element.addEventListener('stalled',()=>{if(!element.readyState)setStatus('영상 데이터를 받는 중이에요. 원본 링크에서도 확인할 수 있어요.');},{once:true});element.addEventListener('loadedmetadata',()=>{setStatus('영상이 준비됐어요. 재생을 눌러 보세요.');if(element.videoWidth>0&&element.videoHeight>element.videoWidth)root.dataset.ltVertical='1';else delete root.dataset.ltVertical;},{once:true});element.addEventListener('playing',()=>setStatus('재생 중이에요.'),{once:true});element.addEventListener('canplay',()=>{if(!element.paused)setStatus('재생 중이에요.');},{once:true});}
   else{element.alt=root.dataset.ltTitle||'기록한 사진';element.referrerPolicy='no-referrer';element.addEventListener('load',()=>{if(m.kind==='youtube'&&element.naturalWidth===120&&element.naturalHeight===90){advanceOrFail();return;}setStatus(m.kind==='youtube'?'썸네일을 불러왔어요. 영상은 YouTube에서 열어 보세요.':'사진을 불러왔어요.');if(m.kind==='youtube')void youtubeMeta(root,m,failed);});}
  let src=loadCandidates[0]||m.loadUrl;
  if(m.privateFile){
   try{const {createWorkspaceApi}=await import('/v41/api.mjs');const answer=await createWorkspaceApi().fetchMedia(new URL(m.loadUrl).pathname.slice(11));if(!answer.ok)throw Error('unavailable');if(!root.isConnected)return;src=URL.createObjectURL(answer.blob);ownedUrls.set(element,src);}
   catch{failed();setStatus('파일이 없거나 로그인 확인이 필요해요. 내 기록을 다시 불러온 뒤 시도해 주세요.');return;}
  }
- delete root.dataset.ltLoading;body.replaceChildren(element);if(cachedCaption)body.append(cachedCaption);element.src=src;
+ delete root.dataset.ltLoading;
+ if(thumbnail){
+  const figure=document.createElement('figure');
+  figure.className='lt-yt-preview';
+  element.addEventListener('load',()=>{
+   if(figure.isConnected)thumbnail.paintVideoThumbnail(element,{vertical});
+  });
+  figure.append(element);
+  body.replaceChildren(figure);
+ }else body.replaceChildren(element);
+ if(cachedCaption)body.append(cachedCaption);element.src=src;
 }
 const ownedUrls=new Map();
 // #393 2: 크게 보기 — 지금 문서(책·보드 등)를 어둡게 깔고 영상을 화면 가운데 크게 연다.
@@ -424,7 +447,7 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
  const overlay=document.createElement('div');
  overlay.className='lt-lightbox'+(vertical?' lt-lightbox-vertical':'');
  overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label',details?'순간 크게 보기':'영상 크게 보기');
- overlay.innerHTML='<div class="lt-lightbox-stage"></div><button type="button" class="lt-lightbox-close" aria-label="크게 보기 닫기">×</button><p class="lt-lightbox-kicker" hidden></p><p class="lt-lightbox-title"></p><p class="lt-lightbox-meta" hidden></p>';
+ overlay.innerHTML='<div class="lt-lightbox-stage"></div><button type="button" class="lt-lightbox-close" aria-label="크게 보기 닫기 (Esc)" title="닫기 (Esc)">×</button><p class="lt-lightbox-kicker" hidden></p><p class="lt-lightbox-title"></p><p class="lt-lightbox-meta" hidden></p>';
  overlay.querySelector('.lt-lightbox-title').textContent=title||m.label||'';
  const kicker=overlay.querySelector('.lt-lightbox-kicker');kicker.hidden=!details;if(details)kicker.textContent='순간 크게 보기';
  const stage=overlay.querySelector('.lt-lightbox-stage'),meta=overlay.querySelector('.lt-lightbox-meta');
@@ -665,16 +688,4 @@ if(typeof document!=='undefined'){
  document.addEventListener('pointerdown',e=>{if(e.target.closest?.('.lt-media')&&!e.target.closest?.('.card'))e.stopPropagation();},true);
  document.addEventListener('click',e=>{if(e.target.closest?.('[data-lt-title-edit]'))return;const root=e.target.closest?.('.lt-media');if(!root)return;e.stopImmediatePropagation();if(e.target.closest('[data-lt-expand]')){e.preventDefault();void openLightbox(root.dataset.ltUrl,root.dataset.ltTitle,root.hasAttribute('data-lt-vertical')?true:null);return;}if(e.target.closest('[data-lt-from-start]')){e.preventDefault();delete root.dataset.ltEnd;root.dataset.ltFromStart='1';void playInPlace(root);return;}if(e.target.closest('[data-lt-play]')){e.preventDefault();void playInPlace(root);return;}if(e.target.closest('[data-lt-load]')){e.preventDefault();load(root);}},true);
 }
- // #1084 후속(운영 11-23): 세로 영상의 흐린 배경 그림은 가운데 썸네일의 첫 후보(oardefault)로 깔린다. 그 그림이 없는
- // 영상은 YouTube가 120×90 회색 자리 그림을 돌려줘, 가운데는 다른 후보로 내려가도 배경만 회색이 된다.
- // 가운데 썸네일이 실제로 불러온 그림으로 배경도 맞춘다(보드·책 공통).
- const BACKDROP='.lt-vertical-backdrop img,.yt-vertical-backdrop img';
- const syncBackdrop=img=>{
-  if(!(img instanceof HTMLImageElement))return;
-  const host=img.closest?.('[data-lt-thumb-host],.yt-play');if(!host)return;
-  const back=host.querySelector(BACKDROP);if(!back)return;
-  const main=img.matches(BACKDROP)?[...host.querySelectorAll('img')].find(x=>!x.matches(BACKDROP)&&x.naturalWidth>120):(img.naturalWidth>120?img:null);
-  if(main&&main.currentSrc&&back.src!==main.currentSrc&&(back.naturalWidth<=120||img===main))back.src=main.currentSrc;
- };
- if(typeof document!=='undefined')document.addEventListener('load',e=>syncBackdrop(e.target),true);
 })();

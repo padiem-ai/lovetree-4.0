@@ -49,6 +49,8 @@ import { createTrustedAccountDeleteHandler, createSharedAccountDeletionWorkflow 
 import { createVerifier } from './padiem-access-verify.mjs';
 import { createRateLimiter } from './rate-limit.js';
 import { createRateLimitRepo } from './db/rate-limit-postgres.js';
+import { createNoticeRepo } from './db/notice-postgres.js';
+import { createNoticeService, createNoticeHandler } from './notice-service.js';
 
 const {
   LOVETREE_DATABASE_URL = '',
@@ -80,7 +82,7 @@ const handleService = createHandleService({ repo: handleRepo, productId: LOVETRE
 const repo = createWorkspaceRepo(pool);
 const rateLimitStore = createRateLimitRepo(pool, { productId: LOVETREE_PRODUCT_ID });
 const rateLimiter = createRateLimiter({ store: rateLimitStore });
-// #538 공개가 기본: 공유 행이 트리의 공개 핸들이다. 저장 성공 뒤 같은 훅에서 자동 공개 행과
+// #1813 새 트리는 나만 보기: 공유 행과 공개 행이 있어야 트리가 보인다. 저장 성공 뒤 같은 훅에서 공유 행의 순간 수만 맞춘다(자동 공유 행은 만들지 않는다).
 // moment_count 를 동기화하고, 둘러보기 SQL 은 moment_count>=3 으로 거른다.
 // 비공개는 누구나 무료로 바꿀 수 있다 — 본인 트리만 바꿀 수 있다(#830).
 const shareRepo = createShareRepo(pool);
@@ -173,6 +175,7 @@ const storageHandler = createApiHandler({
   admin,
   adminStats,
   account: accountService,
+  handleService,
   allowedOrigins: publicOrigins,
   proxyProofTrusted
 });
@@ -247,6 +250,15 @@ const adminCustomersHandler = createAdminCustomersHandler({
  }),
  productId: LOVETREE_PRODUCT_ID
 });
+const noticeRepo = createNoticeRepo(pool);
+const noticeService = createNoticeService({
+  repo: noticeRepo,
+  productId: LOVETREE_PRODUCT_ID,
+  admin,
+  createdAtFor: ({ productId: p, subjectId: s }) => accountRepo.createdAtFor({ productId: p, subjectId: s }),
+  handleSourceFor: async ({ productId: p, subjectId: s }) => (await handleRepo.get({ productId: p, subjectId: s }))?.source || null
+});
+const noticeHandler = createNoticeHandler({ authenticate: guardedAuthenticate, service: noticeService, productId: LOVETREE_PRODUCT_ID, admin });
 const youtubeOembedHandler = createYoutubeOembedHandler({ authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID });
 const mediaHandler = createMediaHandler({
  authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,
@@ -264,6 +276,7 @@ const handlers = {
   community: (request) => communityHandler(request),
   feedback: (request) => feedbackHandler(request),
   adminCustomers: (request) => adminCustomersHandler(request),
+  notice: (request) => noticeHandler(request),
   youtube: (request) => youtubeOembedHandler(request),
   storage: (request) => storageHandler(request)
 };

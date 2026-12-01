@@ -106,7 +106,7 @@ export function createAfterResponseQueue({
   };
 }
 
-export function createApiHandler({ authenticate, service, productId, admin = null, adminStats = null, account = null, accountDeleteAuthenticate = null, accountDeleteWorkflow = null, allowedOrigins = [], maxBodyBytes = DEFAULT_MAX_BODY_BYTES, proxyProofTrusted = () => false }) {
+export function createApiHandler({ authenticate, service, productId, admin = null, adminStats = null, account = null, handleService = null, accountDeleteAuthenticate = null, accountDeleteWorkflow = null, allowedOrigins = [], maxBodyBytes = DEFAULT_MAX_BODY_BYTES, proxyProofTrusted = () => false }) {
   async function handle(request) {
     const { method = 'GET', path = '', body = '' } = request ?? {};
     const text = typeof body === 'string' ? body : String(body);
@@ -120,6 +120,20 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
     try { verified = await authForRequest(request ?? {}); }
     catch (error) { if (error instanceof ApiError) throw error; throw new ApiError(503, 'auth_unavailable', '로그인 연결에 문제를 만났어요.'); }
     const principal = parsePrincipal(verified, productId);
+
+    // 공개 아이디 — 로그인한 자기 것만 읽고 바꾼다(#1768).
+    if (path === '/api/account/handle') {
+      if (!handleService) throw new ApiError(503, 'handle_unavailable', '공개 아이디를 아직 켜지 않았어요.');
+      if (method === 'GET') {
+        const row = await handleService.get(principal.subjectId);
+        return { status: 200, body: { handle: row?.handle ?? null, source: row?.source ?? null, changedAt: row?.changedAt ?? null }, headers: ACCOUNT_NO_STORE };
+      }
+      if (method !== 'PUT') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+      let payload;
+      try { payload = JSON.parse(text); } catch { throw new ApiError(400, 'invalid_json', '요청 형식을 읽을 수 없어요.'); }
+      const row = await handleService.chooseHandle(principal.subjectId, payload?.handle);
+      return { status: 200, body: { handle: row.handle, source: row.source, changedAt: row.changedAt ?? null }, headers: ACCOUNT_NO_STORE };
+    }
 
     // 계정 설정·탈퇴 (2026-11-03). 탈퇴는 되돌릴 수 없으므로 출처 확인을 먼저 한다.
     if (path === '/api/account' || path === '/api/account/delete') {

@@ -4,7 +4,7 @@
 import {parseTag,tagKey} from './tags.mjs';
 // #1060: 썸네일 주소 글자는 정본(youtube-id.mjs) 한 벌에서만 만든다.
 import {youtubeStageThumbUrl} from './youtube-id.mjs';
-import {isGrayThumbnail,fallbackCardMarkup} from './thumb-fallback.mjs';
+import {isGrayThumbnail,fallbackCardMarkup,paintVideoThumbnail,clearVideoThumbnail} from './thumb-fallback.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from './share-link.mjs';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
 const SVG_NS='http://www.w3.org/2000/svg';
@@ -51,18 +51,20 @@ import {orderTreeMoments} from './community-moments-order.mjs';
 
 export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,api=null,when=null,historyLayers=null,isMember=()=>false,getShareContext=()=>'',onScopeChange=null,onPaint=null,requireLogin=null}){
  const stage=el('div','moments-stage');
+ const handleOf=item=>{const value=String(item?.owner?.handle||'').trim().toLowerCase();return /^[a-z0-9][a-z0-9_-]{2,19}$/.test(value)?value:'';};
+ const ownerTextOf=item=>{const handle=handleOf(item);return handle?`@${handle}`:'이름 없는 정원사';};
  const card=el('div','moments-card');
  const media=el('div','moments-media');
- const poster=el('img','moments-poster');poster.alt='';poster.loading='lazy';
+ const poster=el('img','moments-poster');poster.alt='';poster.loading='lazy';poster.referrerPolicy='no-referrer';
  const posterFallback=el('div','moments-fallback');posterFallback.hidden=true;
  function showPosterFallback(){
   const item=current();if(!item)return;
   // #1354: 재생 가능한 플레이어 앞에는 안내 카드를 올리지 않는다.
   if(stage.dataset.ltMomentUnavailable!=='1'&&media.querySelector('.moments-frame:not(.moments-next)'))return;
   posterFallback.innerHTML=fallbackCardMarkup(item,{variant:'orbit',videoUnavailable:!!item.videoId});
-  posterFallback.hidden=false;poster.hidden=true;
+  posterFallback.hidden=false;poster.hidden=true;clearVideoThumbnail(poster);
  }
- poster.onload=()=>{if(isGrayThumbnail(poster))showPosterFallback();};
+ poster.onload=()=>{if(isGrayThumbnail(poster))poster.onerror();else paintVideoThumbnail(poster,{vertical:current()?.vertical!==false});};
  // 썸네일이 안 떠도 판이 비지 않게 — 세로 포스터가 없으면 기존 가로 포스터로 한 번 더 시도한다.
  poster.onerror=()=>{const item=current();const src=poster.getAttribute('src')||'';if(item?.videoId&&!/hqdefault\.jpg/.test(src))poster.src=youtubeStageThumbUrl(item.videoId,'hqdefault');else showPosterFallback();};
  const context=el('section','moments-context');context.setAttribute('aria-label','순간 정보');
@@ -363,9 +365,9 @@ let advancing=0,unavailableTimer=0,unavailableId='';
   const choices=publicTreeChoices.filter(item=>String(item.title||item.subject||'').toLocaleLowerCase('ko').includes(q));
   treePickerOptions.replaceChildren(...(choices.map(item=>{
    // #1770: 한 줄에 트리 이름 + 주인 공개 이름(있을 때) + 순간 수, 그림이 있으면 작은 썸네일까지.
-   const publicName=String(item.publicDisplayName||item.ownerName||item.ownerLabel||'').trim();
-   const count=Number(item.momentCount);
-   const meta=[publicName,item.momentCount!=null&&Number.isFinite(count)?`순간 ${count}`:''].filter(Boolean).join(' · ');
+    const publicName=ownerTextOf(item);
+    const count=Number(item.momentCount);
+    const meta=[publicName,item.momentCount!=null&&Number.isFinite(count)?`순간 ${count}`:''].filter(Boolean).join(' · ');
    const button=el('button','moments-tree-picker-option');
    button.type='button';button.dataset.shareId=item.shareId;
    const thumbnail=String(item.cover?.thumbnailUrl||'').trim();
@@ -477,14 +479,17 @@ let advancing=0,unavailableTimer=0,unavailableId='';
   empty.hidden=true;stage.hidden=false;
   // 썸네일이 늘 보이게 깔고 iframe은 그 아래에 둔다 — 유튜브가 안 떠도 판이 비지 않는다(#1025 재검수).
   media.classList.remove('is-playing');
-  posterFallback.hidden=true;posterFallback.replaceChildren();poster.hidden=false;
+  posterFallback.hidden=true;posterFallback.replaceChildren();poster.hidden=false;clearVideoThumbnail(poster);
   poster.src=item.thumbnail||'';
   poster.alt=item.title||'';
   treeLine.replaceChildren();
-  const displayOwner=String(item.ownerName||item.publicDisplayName||item.authorLabel||item.ownerLabel||item.creatorName||item.authorName||'트리 주인').trim();
-  owner.textContent=displayOwner.slice(0,1);
+  const displayOwner=ownerTextOf(item);
+  const initial=handleOf(item)?handleOf(item).slice(0,1):displayOwner.slice(0,1);
+  owner.textContent=initial;
   ownerText.textContent=displayOwner;
-  const treeOwnerButton=el('button','moments-tree-owner',displayOwner);treeOwnerButton.type='button';treeOwnerButton.setAttribute('aria-label','트리 주인과 이름');
+  const treeOwnerButton=el('button','moments-tree-owner');treeOwnerButton.type='button';treeOwnerButton.setAttribute('aria-label','트리 주인과 공개 아이디');
+  const ownerIcon=treeIcon();ownerIcon.setAttribute('class','moments-owner-tree-icon');
+  treeOwnerButton.append(ownerIcon,document.createTextNode(displayOwner));
   treeLine.append(owner,treeOwnerButton);
   if(item.aiTester)treeLine.append(el('span','moments-ai','✦ AI 명예회원'));
   const treeName=el('button','moments-tree-name',item.treeTitle||item.ownerName||'트리');treeName.type='button';

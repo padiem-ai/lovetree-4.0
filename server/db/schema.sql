@@ -109,8 +109,8 @@ ALTER TABLE lovetree_shares ADD COLUMN IF NOT EXISTS discoverable_at timestamptz
 CREATE INDEX IF NOT EXISTS lovetree_shares_owner_idx
   ON lovetree_shares (product_id, subject_id, created_at DESC);
 
--- 2026-11-14 공개가 기본 (#538). 공유 행이 그 트리의 공개 핸들이 된다.
--- origin: 'owner'=주인이 만든 링크, 'auto'=저장 성공 뒤 서버가 만든 자동 공개 행.
+-- 2026-11-30 새 트리는 나만 보기(#1813). 링크는 공유 행과 공개 행(lovetree_tree_visibility)이 함께 있을 때만 열린다.
+-- origin: 'owner'=주인이 만든 링크, 'auto'=2026-11-30 이전 자동 공개 행(새로 만들지 않는다. 남은 활성 행은 migrations/tree-private-default-261130.sql 이 주인 행으로 바꾸거나 거둔다).
 -- moment_count: 저장 성공 뒤 같은 훅에서 갱신되는 순간 수(직접 올린 사진만 있는 순간도 센다).
 -- 둘러보기 조건은 moment_count>=3 이고, discoverable 열은 참조하지 않는다(되돌리기에 대비해 보존).
 ALTER TABLE lovetree_shares ADD COLUMN IF NOT EXISTS origin text NOT NULL DEFAULT 'owner';
@@ -126,8 +126,8 @@ $$;
 CREATE UNIQUE INDEX IF NOT EXISTS lovetree_shares_auto_unique_idx
   ON lovetree_shares (product_id, subject_id, tree_id) WHERE origin = 'auto';
 
--- 트리 공개 상태(#538). 행이 없으면 공개다(스파스 운용 — 비공개 행만 쌓인다).
--- 비공개는 Plus 전용이고, 판단은 서버가 한다(화면 잠금만으로 막지 않는다).
+-- 트리 공개 상태(#1813, 2026-11-30). 행이 없으면 나만 보기(비공개)다. 공개로 바꾼 트리만 'public' 행이 쌓인다.
+-- 'private' 행은 더 쓰지 않는다(나만 보기는 행을 지운다). 전환은 본인 트리만, 무료다(#830).
 CREATE TABLE IF NOT EXISTS lovetree_tree_visibility (
   product_id text NOT NULL,
   subject_id text NOT NULL,
@@ -652,3 +652,53 @@ CREATE TABLE IF NOT EXISTS lovetree_share_visit_dedup (
 );
 CREATE INDEX IF NOT EXISTS lovetree_share_visit_dedup_expiry_idx
   ON lovetree_share_visit_dedup (expires_at);
+
+CREATE TABLE IF NOT EXISTS lovetree_notices (
+  id text PRIMARY KEY,
+  product_id text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('service','maintenance','terms','account','feature','guide')),
+  priority text NOT NULL CHECK (priority IN ('info','important','critical')),
+  title text NOT NULL CHECK (char_length(title) BETWEEN 1 AND 40),
+  body text NOT NULL CHECK (char_length(body) BETWEEN 1 AND 2000 AND body !~ '[<>]'),
+  link_label text,
+  link_path text,
+  audience text NOT NULL CHECK (char_length(audience) BETWEEN 1 AND 500),
+  channels jsonb NOT NULL DEFAULT '["list"]'::jsonb CHECK (channels ? 'list'),
+  pinned boolean NOT NULL DEFAULT false,
+  dismissible boolean NOT NULL DEFAULT true,
+  starts_at timestamptz,
+  ends_at timestamptz,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','live','ended')),
+  created_by char(64) NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (product_id, id),
+  CHECK ((link_label IS NULL) = (link_path IS NULL)),
+  CHECK (link_path IS NULL OR (link_path LIKE '/%' AND link_path NOT LIKE '//%')),
+  CHECK (NOT (channels ? 'banner') OR ends_at IS NOT NULL),
+  CHECK (dismissible OR priority = 'critical'),
+  CHECK (ends_at IS NULL OR starts_at IS NULL OR ends_at > starts_at)
+);
+CREATE TABLE IF NOT EXISTS lovetree_notice_receipts (
+  product_id text NOT NULL,
+  notice_id text NOT NULL,
+  subject_id text NOT NULL,
+  seen_at timestamptz,
+  dismissed_at timestamptz,
+  clicked_at timestamptz,
+  PRIMARY KEY (product_id, notice_id, subject_id),
+  FOREIGN KEY (product_id, notice_id) REFERENCES lovetree_notices (product_id, id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS lovetree_notice_receipts_subject_idx
+  ON lovetree_notice_receipts (product_id, subject_id);
+CREATE TABLE IF NOT EXISTS lovetree_notice_audit (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  product_id text NOT NULL,
+  notice_id text NOT NULL,
+  action text NOT NULL CHECK (action IN ('create','patch','live','end')),
+  actor_hash char(64) NOT NULL,
+  detail jsonb NOT NULL DEFAULT '{}'::jsonb,
+  changed_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS lovetree_notice_audit_retention_idx
+  ON lovetree_notice_audit (changed_at, id);

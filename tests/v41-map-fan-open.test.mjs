@@ -13,7 +13,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flat26, lt41Stub } from './helpers/map-shapes.mjs';
 import { testBackNavigation } from './helpers/history-assert.mjs';
-import { createTree } from '../public/v41/domain.mjs';
+import { createTree, EMOTIONS, validateState } from '../public/v41/domain.mjs';
+import { ownerSelectionRoute } from '../public/v41/selection-location.mjs';
 
 const ROOT = path.resolve(process.env.LT_MAP_FAN_ROOT || fileURLToPath(new URL('../public', import.meta.url)));
 const REQUIRE = process.env.LT_MAP_FAN_REQUIRE === '1';
@@ -76,6 +77,78 @@ async function measure(page) {
     return { dots: dots.length, labels: labels.length, dotOverlaps, labelOverlaps, labelClipped, labelOnDot, outside, scale: lt.state.scale };
   });
 }
+
+test('#1825 순간 300개 작업공간에서 지도 전환의 첫 그림이 3초 안에 뜬다', { skip: REQUIRE ? false : skip, timeout: 60_000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const stamp = '2026-06-01T00:00:00.000Z';
+  const titles = flat26().moments.map(moment => moment.title);
+  const idOf = index => 'dense-moment-' + index;
+  const count = 300;
+  const moments = Array.from({ length: count }, (_, i) => ({
+    id: idOf(i),
+    parentId: i ? idOf(Math.floor((i - 1) / 4)) : null,
+    links: [idOf((i + 7) % count), idOf((i + count - 7) % count)],
+    title: titles[i % titles.length] + '에서 다시 보고 싶은 장면 ' + (i + 1),
+    note: '그날의 무대와 이어 기억하고 싶은 장면을 남긴다.',
+    relation: i ? '같은 노래를 다르게 부른 날' : '',
+    emotion: EMOTIONS[i % EMOTIONS.length],
+    date: new Date(Date.UTC(2021, 0, i + 1)).toISOString().slice(0, 10),
+    url: 'https://www.youtube.com/watch?v=' + String(i).padStart(11, 'a'),
+    startSeconds: i + 30,
+    endSeconds: i + 60,
+    createdAt: stamp,
+  }));
+  const state = validateState({
+    version: 1,
+    trees: [{ id: 'dense-tree', title: '공연의 기억', subject: '시험 공연', moments, createdAt: stamp, updatedAt: stamp }],
+  });
+  const subject = 'map-perf-test';
+  const route = view => ownerSelectionRoute({ view, treeId: state.trees[0].id, momentId: moments[0].id });
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const mode of ['network', 'tag', 'time']) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'block' });
+      try {
+        await context.addInitScript(view => localStorage.setItem('lt41.network.view', view), mode);
+        await context.route('**/*', request => {
+          const { origin, pathname } = new URL(request.request().url());
+          if (origin !== base) return request.abort();
+          if (pathname === '/api/workspace') return request.fulfill({ json: { revision: 1, savedAt: stamp, writeSubjectBound: true, state, subject } });
+          if (pathname === '/api/account') return request.fulfill({ json: { ok: true, subject } });
+          if (pathname.startsWith('/api/')) return request.fulfill({ json: { ok: true, items: [], shares: [] } });
+          return request.continue();
+        });
+        const page = await context.newPage();
+        await page.goto(base + '/v41/' + route('shelf'), { waitUntil: 'commit' });
+        const shelf = await page.waitForFunction(() => performance.getEntriesByName('lt41-view-ready').at(-1)?.detail.view === 'shelf');
+        await shelf.dispose();
+        const start = await page.evaluate(hash => {
+          const time = performance.now();
+          setTimeout(() => { location.hash = hash; }, 0);
+          return time;
+        }, route('network'));
+        const ready = await page.waitForFunction(({ start, count, mode }) => {
+          const mark = performance.getEntriesByName('lt41-view-ready').at(-1);
+          const frame = document.querySelector('#view:not([hidden])');
+          return mark?.detail.view === 'network' && mark.startTime > start &&
+            frame?.contentDocument?.body?.dataset.ltView === mode &&
+            frame.contentWindow?.LTDEMO?.moments.length === count && mark.startTime - start;
+        }, { start, count, mode }, { timeout: 30_000 });
+        const ms = await ready.jsonValue();
+        await ready.dispose();
+        assert.ok(ms <= 3_000, '순간 300개 지도 ' + mode + ' 첫 그림 ' + Math.round(ms) + 'ms (상한 3000ms)');
+      } finally {
+        await context.close();
+      }
+    }
+  } finally {
+    try { await browser?.close(); }
+    finally { await new Promise(resolve => server.close(resolve)); }
+  }
+});
 
 test('평평한 26순간: 그물 보기가 한 고리(부채꼴)로 펼쳐 노드·이름표 겹침 0, 처음 보기는 화면에 맞게', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
   if (skip) assert.fail(`CI에서는 지도 부채꼴 시험 건너뜀이 실패다 — ${skip}`);

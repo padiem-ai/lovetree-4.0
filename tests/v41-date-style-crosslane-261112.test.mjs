@@ -74,6 +74,9 @@ test('M3: 기억책 "이어진 순간" 날짜도 상세 kicker와 같은 styledD
   // 같은 이유), 소스가 journey 항목에서도 화면 안 다른 날짜와 같은 한 벌을 쓰는지 확인한다.
   const bookExtra = read('public/v41/views/book/book-extra.js');
   assert.match(bookExtra, /const styledDate=v=>formatDisplayDate\(v,ltDateStyle\(\)\);/, 'styledDate 정의가 있다');
-  assert.match(bookExtra, /journey-date">'\+t\(styledDate\(item\.date\)\)/, 'journey 항목 날짜가 styledDate를 쓴다(M3 수리 전에는 formatDisplayDate(item.date)로 style 누락)');
+  // #1759에서 출처 구분을 넣으며 날짜 줄을 LT59Model.journeyDateParts로 옮겼다. 날짜는 여전히 styledDate로 포맷해 넘긴다.
+  assert.match(bookExtra, /journeyDateParts\(item,styledDate\)/, 'journey 항목 날짜가 styledDate로 포맷돼 journeyDateParts에 들어간다(M3 수리 전에는 formatDisplayDate(item.date)로 style 누락)');
+  assert.match(bookExtra, /journey-date">'\+t\(dateParts\.date\)/, 'journey 날짜 줄은 그 포맷된 값을 그린다');
   assert.doesNotMatch(bookExtra, /journey-date">'\+t\(formatDisplayDate\(item\.date\)\)/, '더 이상 style 없는 포맷을 쓰지 않는다');
+  assert.doesNotMatch(bookExtra, /journeyDateParts\(item,formatDisplayDate/, 'journeyDateParts에도 style 없는 포맷을 넘기지 않는다');
 });

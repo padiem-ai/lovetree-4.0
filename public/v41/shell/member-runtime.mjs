@@ -12,7 +12,7 @@ import {parseJourneyRoute,journeyRouteDecision} from "../first-journey.mjs";
 import {screens,screenForView,viewForFile,themedViewFor} from "./navigation.mjs";
 import {report} from "../report.mjs";
 import {mirrorAccountViewPreferences,legacyViewPreferences} from './view-preference-cache.mjs';
-import {createNotifier, syncedNoticeText, newlyPublishedTrees, NOTICE_HIDE_MS} from "./notice.mjs";
+import {createNotifier, syncedNoticeText, newlyReachedTrees, NOTICE_HIDE_MS} from "./notice.mjs";
 import {normalizeTitleDisplay, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment, normalizeBookDisplay, normalizeShelfView, coverModeOf, normalizeCoverDesign} from "../domain.mjs";
 import {askAppConfirm} from "../confirm.mjs";
 import {setVisitMode,isVisitMode} from "../visit-mode.mjs";
@@ -122,8 +122,8 @@ export function createMemberRuntime(ctx){
      }
     }
     // #1495(2026-11-27 대표 결정): 소개 물음 창 대신 내 소식에 한 줄 — 조건은 창과 같다(쓰기 가능한 계정, 순간 3개 이상,
-    // 아직 소개 안 함). 화면을 막지 않고 트리마다 한 번만 남긴다. 떠 있던 첫 공개 안내(#538)는 공유 판 설명으로 옮겨 띄우지 않는다.
-    if(status.writable)void ctx.offerDiscover?.(newlyPublishedTrees(null,(0,ctx.countTreeMoments)()).map(row=>row.treeId));
+    // 아직 소개 안 함, 2026-11-30부터 공유되어 공개인 트리만). 화면을 막지 않고 트리마다 한 번만 남긴다. 떠 있던 첫 공개 안내(#538)는 공유 판 설명으로 옮겨 띄우지 않는다.
+    if(status.writable)void ctx.offerDiscover?.(newlyReachedTrees(null,(0,ctx.countTreeMoments)()).map(row=>row.treeId));
    }
    else if(status.phase==='login'&&!status.dirty&&document.body.dataset.member==='in')(0,ctx.notify)('로그인이 풀렸어요. 다시 로그인해 주세요.');/* #1175: 로그아웃 상태로 시작할 때(저장 연결 확인 401)는 진입만으로 알림을 띄우지 않는다 — 머리글의 로그인 단추가 이미 길을 알린다. */
    else if(!status.dirty&&status.phase==='offline')(0,ctx.notify)(status.detail||'내 기록을 불러오지 못했어요.');

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
+import { JOURNEY_STORAGE_KEY } from '../public/v41/first-journey.mjs';
+import { openShellState } from './helpers/shell-states.mjs';
 
 const REQUIRED = process.env.LT_HOME_ADD_1349_REQUIRE === '1';
 let chromium, unavailable = '';
@@ -443,4 +445,279 @@ test('#1600 넓은 보드·지도 상세 닫기: 움직임 줄이기에서 첫 �
    }finally{await ctx.close();}
   }
  }finally{await browser.close();await new Promise(r=>server.close(r));}
+});
+
+// #1804 · #1803: 첫 순간 추가 흐름의 아래 줄·배치·단추·글자 기준.
+const journeyVideo = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+const journeyDraft = { subject: '음악', step: 1, url: journeyVideo, note: '기억하고 싶은 첫 공연' };
+
+async function openFirstJourneyFixture(browser, base, { width, height, theme, resume = false }) {
+  const share = { ok: true, items: [{ shareId: 'journey-test-share-0001', title: '시험 공개 트리', subject: '음악', summary: '요약', createdAt: '2026-11-20T00:00:00Z', momentCount: 3, cover: { title: '첫 순간', type: 'photo', url: '' }, stats: { hearts: 0, favorites: 0, hearted: false, favored: false, reactions: {}, mine: [] } }], totalVisible: 1, groups: [], groupsAll: [], nextCursor: '' };
+  const { ctx: context, page } = await openShellState(browser, base, { kind: 'member', screen: 'home', width, height, theme });
+  try {
+    if (resume) {
+      await page.locator('#updates-card').waitFor({ state: 'visible' });
+      await page.evaluate(([key, draft]) => localStorage.setItem(key, JSON.stringify(draft)), [JOURNEY_STORAGE_KEY, journeyDraft]);
+    }
+    await context.route('**/api/community/shares**', r => r.fulfill({ status: 200, json: share }));
+    await context.route('**/api/youtube/oembed**', r => r.fulfill({ status: 200, json: { title: '좋아하는 첫 무대', authorName: '시험 채널' } }));
+    await page.evaluate(() => document.getElementById('community-menu')?.click());
+    await page.locator('.community-card').first().click();
+    await page.locator('.community-preview-start').click();
+    await page.waitForFunction(() => document.querySelector('#view')?.contentDocument?.body?.dataset.step === '0');
+    const frame = page.frameLocator('#view');
+    if (resume) await frame.locator('#restore').waitFor({ state: 'visible' });
+    return { context, page, frame };
+  } catch (error) {
+    await context.close();
+    throw error;
+  }
+}
+
+async function gotoFirstJourneyStep(page, step) {
+  await page.evaluate(step => {
+    document.getElementById('view').contentWindow.postMessage({ type: 'lt41-journey-goto', step }, location.origin);
+  }, step);
+  await page.waitForFunction(step => document.querySelector('#view')?.contentDocument?.body?.dataset.step === String(step), step);
+}
+
+test('#1804 #1803 첫 여정 화면: 아래 줄·스크롤 없이 보임·단추 44·작은 글자 0', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 300000
+}, async () => {
+  if (unavailable) assert.fail(unavailable);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const read = async (page, frame) => ({
+    shell: await page.evaluate(() => {
+      const l = document.querySelector('.home-links'), r = l.getBoundingClientRect(), cs = getComputedStyle(l);
+      return {
+        left: r.left, gap: parseFloat(cs.columnGap),
+        visible: [...l.children].filter(e => e.getBoundingClientRect().width > 0 && getComputedStyle(e).display !== 'none').length,
+        viewport: innerHeight
+      };
+    }),
+    inner: await frame.locator('body').evaluate(() => {
+      const view = document.querySelector('#view');
+      const f = view?.contentDocument || document;
+      const rect = sel => { const e = f.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, w: r.width, h: r.height }; };
+      const small = [], buttons = [];
+      for (const e of f.querySelectorAll('button,a[href],[role=button]')) {
+        const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') continue;
+        buttons.push({ id: e.id || (e.className || '').toString().slice(0, 24), w: r.width, h: r.height });
+      }
+      for (const e of f.querySelectorAll('*')) {
+        const r = e.getBoundingClientRect(), txt = (e.innerText || '').trim();
+        if (!r.width || !r.height || !txt || e.children.length) continue;
+        if (parseFloat(getComputedStyle(e).fontSize) < 12) small.push(txt.slice(0, 20));
+      }
+      return {
+        grow: rect('.grow'), primary: rect('#primary'), preview: rect('#url-preview'),
+        steps: [...f.querySelectorAll('#steps li')].map(e => e.getBoundingClientRect().height),
+        buttons, small, frameH: f.documentElement.clientHeight,
+        cardTitle: f.querySelector('.moment-card.first strong')?.textContent || '',
+        growName: f.getElementById('grow-kicker')?.textContent || ''
+      };
+    })
+  });
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844], [844, 390]]) for (const theme of ['night', 'garden']) {
+      const tag = `${width}x${height}/${theme}`;
+      const { context, page, frame } = await openFirstJourneyFixture(browser, base, { width, height, theme });
+      try {
+        await gotoFirstJourneyStep(page, 1);
+        await frame.locator('#url').fill(journeyVideo);
+        if (width === 1440) await frame.locator('.moment-card.first strong').filter({ hasText: '좋아하는 첫 무대' }).waitFor();
+        const m = await read(page, frame);
+        assert.ok(m.shell.left >= 0, `${tag}: 아래 줄 left >= 0 (${m.shell.left})`);
+        assert.equal(m.shell.gap, 10, `${tag}: 아래 줄 간격 10px`);
+        assert.equal(m.shell.visible, 4, `${tag}: 아래 줄 네 링크 모두 보임 (${m.shell.visible})`);
+        if (width === 1440) {
+          assert.ok(m.inner.grow && m.inner.grow.bottom <= m.inner.frameH, `${tag}: 오른쪽 미리보기카드가 스크롤 없이 보임 ${JSON.stringify(m.inner.grow)}/${m.inner.frameH}`);
+          assert.ok(m.inner.primary && m.inner.primary.bottom <= m.inner.frameH, `${tag}: 감정 남기기 단추가 스크롤 없이 보임 ${JSON.stringify(m.inner.primary)}/${m.inner.frameH}`);
+          assert.ok(m.inner.preview && m.inner.preview.h <= 160, `${tag}: 왼쪽 확인 미리보기는 작은 한 줄 (${m.inner.preview.h})`);
+          assert.ok(m.inner.cardTitle.includes('좋아하는 첫 무대'), `${tag}: oEmbed 영상 제목을 자동 제목으로 씀 (${m.inner.cardTitle})`);
+          assert.ok(m.inner.growName.includes('미리보기'), `${tag}: 오른쪽 카드 이름이 실제 뜻에 맞음`);
+        }
+        assert.ok(m.inner.steps.every(h => h >= 44), `${tag}: 단계 칩 누름 영역 44px 이상`);
+        assert.deepEqual(m.inner.buttons.filter(b => b.w < 44 || b.h < 44), [], `${tag}: 보이는 단추 44px 이상`);
+        assert.deepEqual(m.inner.small, [], `${tag}: 12px 미만 글자 0개`);
+      } finally { await context.close(); }
+    }
+  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});
+
+test('#1819 첫 여정 흐름 00~04: 아래 줄은 보이는 내용과 겹치지 않고, 이어 쓰기 줄은 한 줄, 흐름 중 새 소식 알림은 숨김', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 900000
+}, async () => {
+  if (!REQUIRED) assert.fail('화면 전용 검사로 따로 실행합니다.');
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const share = { ok: true, items: [{ shareId: 'journey-test-share-0001', title: '시험 공개 트리', subject: '음악', summary: '요약', createdAt: '2026-11-20T00:00:00Z', momentCount: 3, cover: { title: '첫 순간', type: 'photo', url: '' }, stats: { hearts: 0, favorites: 0, hearted: false, favored: false, reactions: {}, mine: [] } }], totalVisible: 1, groups: [], groupsAll: [], nextCursor: '' };
+  const DRAFT_KEY = 'lovetree.v41.first-journey';
+  // 보이는 영역 = 프레임 안쪽 뷰포트(패딩·테두리 뺀 부분). 그 밖으로 스크롤된 내용은 세지 않는다.
+  const measure = page => page.evaluate(() => {
+    const lr = document.querySelector('.home-links').getBoundingClientRect();
+    const fr = document.getElementById('view');
+    const fb = fr.getBoundingClientRect(), fcs = getComputedStyle(fr), doc = fr.contentDocument;
+    const ox = fb.left + (parseFloat(fcs.paddingLeft) || 0) + (parseFloat(fcs.borderLeftWidth) || 0);
+    const oy = fb.top + (parseFloat(fcs.paddingTop) || 0) + (parseFloat(fcs.borderTopWidth) || 0);
+    const vw = doc.documentElement.clientWidth, vh = doc.documentElement.clientHeight;
+    const overlaps = [];
+    for (const e of doc.body.querySelectorAll('*')) {
+      const cs = getComputedStyle(e);
+      if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+      const control = /^(BUTTON|INPUT|TEXTAREA|SELECT|A)$/.test(e.tagName);
+      if (!control && (e.children.length || !e.textContent.trim())) continue;
+      const r = e.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const x1 = Math.max(ox + r.left, 0), x2 = Math.min(ox + r.right, ox + vw);
+      const y1 = Math.max(oy + r.top, oy), y2 = Math.min(oy + r.bottom, oy + vh);
+      const ix = Math.min(x2, lr.right) - Math.max(x1, lr.left);
+      const iy = Math.min(y2, lr.bottom) - Math.max(y1, lr.top);
+      if (ix > 0 && iy > 0) overlaps.push((e.id ? '#' + e.id : e.tagName.toLowerCase()) + ':' + e.textContent.trim().slice(0, 14));
+    }
+    const upd = document.querySelector('.updates-card');
+    const updatesVisible = !!upd && !upd.hidden && getComputedStyle(upd).display !== 'none' && upd.getBoundingClientRect().height > 0;
+    const rs = doc.getElementById('restore');
+    const restore = rs && !rs.hidden ? {
+      text: doc.getElementById('restore-question').textContent,
+      h: rs.getBoundingClientRect().height,
+      pH: doc.querySelector('#restore p').getBoundingClientRect().height,
+      tops: [...rs.querySelectorAll('button')].map(b => Math.round(b.getBoundingClientRect().top))
+    } : null;
+    return { overlaps, updatesVisible, restore };
+  });
+  try {
+    for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) for (const theme of ['night', 'garden']) {
+      const tag = `${width}x${height}/${theme}`;
+      const { ctx: context, page } = await openShellState(browser, base, { kind: 'member', screen: 'home', width, height, theme });
+      try {
+        await context.route('**/api/community/shares**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(share) }));
+        await context.route('**/api/youtube/oembed**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '좋아하는 첫 무대', authorName: '시험 채널' }) }));
+        // 작성 중이던 초안을 남겨 두면 이어 쓰기 줄이 나타난다.
+        await page.evaluate(k => localStorage.setItem(k, JSON.stringify({ subject: '음악' })), DRAFT_KEY);
+        await page.evaluate(() => document.getElementById('community-menu')?.click());
+        await page.locator('.community-card').first().waitFor({ timeout: 15000 });
+        await page.locator('.community-card').first().click();
+        await page.locator('.community-preview-start').click();
+        await page.waitForFunction(() => /first-journey\.html/.test(document.querySelector('#view')?.contentWindow?.location?.href || ''), null, { timeout: 15000 });
+        await page.waitForFunction(() => !!document.querySelector('#view')?.contentDocument?.getElementById('steps'), null, { timeout: 15000 });
+        await page.waitForTimeout(800);
+        for (let step = 0; step <= 4; step++) {
+          if (step > 0) {
+            await page.evaluate(s => document.getElementById('view').contentWindow?.postMessage({ type: 'lt41-journey-goto', step: s }, location.origin), step);
+            await page.waitForTimeout(600);
+          }
+          const tag2 = `${tag} 단계${step}`;
+          const m = await measure(page);
+          assert.deepEqual(m.overlaps, [], `${tag2}: 아래 줄과 겹치는 보이는 내용`);
+          assert.equal(m.updatesVisible, false, `${tag2}: 첫 여정 흐름 중 새 소식 알림 미표시`);
+          if (step === 0) {
+            assert.ok(m.restore, `${tag2}: 이어 쓰기 줄 표시`);
+            assert.ok(m.restore.text.includes('작성 중이던 첫 순간이 있어요'), `${tag2}: 이어 쓰기 안내 글 (${m.restore.text})`);
+            assert.ok(m.restore.pH <= 20, `${tag2}: 이어 쓰기 글 한 줄 (${m.restore.pH})`);
+            assert.equal(new Set(m.restore.tops).size, 1, `${tag2}: 이어 쓰기 단추 한 줄 (${m.restore.tops})`);
+            assert.ok(m.restore.h <= 84, `${tag2}: 이어 쓰기 줄 높이 84 이하 (${m.restore.h})`);
+          }
+        }
+      } finally { await context.close(); }
+    }
+  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});
+
+async function measureJourneyLayout(page) {
+  return page.evaluate(() => {
+    const links = document.querySelector('.home-links');
+    const footer = links.getBoundingClientRect();
+    const view = document.getElementById('view');
+    const frame = view.getBoundingClientRect();
+    const inner = view.contentWindow;
+    const doc = view.contentDocument;
+    const style = getComputedStyle(view);
+    const x = frame.left + view.clientLeft + parseFloat(style.paddingLeft);
+    const y = frame.top + view.clientTop + parseFloat(style.paddingTop);
+    const visible = selector => [...doc.querySelectorAll(selector)].filter(node => node.checkVisibility());
+    const overlap = visible('#journey :is(input:not([type=hidden]), textarea, button, .grow, .moment-card)').map(node => {
+      const box = node.getBoundingClientRect();
+      const w = Math.max(0, Math.min(footer.right, x + inner.innerWidth, x + box.right) - Math.max(footer.left, x, x + box.left));
+      const h = Math.max(0, Math.min(footer.bottom, y + inner.innerHeight, y + box.bottom) - Math.max(footer.top, y, y + box.top));
+      return { element: node.id || node.className, area: Math.round(w * h) };
+    }).sort((a, b) => b.area - a.area)[0];
+    const button = doc.getElementById('primary').getBoundingClientRect();
+    const title = doc.getElementById('restore-question');
+    const titleBox = title.getBoundingClientRect();
+    const resume = doc.getElementById('restore-yes').getBoundingClientRect();
+    const fresh = doc.getElementById('restore-no').getBoundingClientRect();
+    return {
+      overlap, footerLeft: footer.left, footerRight: footer.right, footerWidth: innerWidth,
+      frameBottom: y + inner.innerHeight, footerTop: footer.top,
+      links: [...links.children].filter(node => node.checkVisibility()).length,
+      primaryTop: y + button.top, primaryBottom: y + button.bottom, frameTop: y,
+      notice: document.getElementById('updates-card').checkVisibility(),
+      restore: { text: title.textContent, width: titleBox.width, textWidth: title.scrollWidth,
+        bottom: titleBox.bottom, resumeTop: resume.top, freshTop: fresh.top,
+        font: parseFloat(inner.getComputedStyle(title).fontSize), height: titleBox.height }
+    };
+  });
+}
+
+test('#1804 #1803 첫 여정 다섯 단계에서 아래 줄과 본문이 겹치지 않는다', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 180_000
+}, async t => {
+  if (unavailable) assert.fail(unavailable);
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height] of [[1440, 900], [390, 844], [844, 390]]) for (const theme of ['night', 'garden']) {
+      await t.test(`${width}×${height} ${theme}`, async () => {
+        const { context, page, frame } = await openFirstJourneyFixture(browser, base, { width, height, theme, resume: true });
+        try {
+          const failures = [];
+          const restore = (await measureJourneyLayout(page)).restore;
+          if (!restore.text.includes('작성 중이던') || restore.width < 1 || restore.height < 1 || restore.font < 12) {
+            failures.push({ restore });
+          }
+          if (width === 390 && (restore.width < restore.textWidth || restore.bottom > restore.resumeTop || restore.resumeTop !== restore.freshTop)) {
+            failures.push({ phoneRestore: restore });
+          }
+          for (let step = 0; step <= 4; step++) {
+            if (step !== 0) await gotoFirstJourneyStep(page, step);
+            if (step === 1) {
+              await frame.locator('#url').fill(journeyVideo);
+              if (width === 1440) await frame.locator('body').evaluate(() => window.scrollTo(0, 0));
+            }
+            if (step === 2) await frame.locator('#reason').fill(journeyDraft.note);
+            if (step === 3) await frame.locator('#next-url').fill('https://youtu.be/9bZkp7q19f0');
+            const initial = await measureJourneyLayout(page);
+            await frame.locator('#primary').scrollIntoViewIfNeeded();
+            const end = await measureJourneyLayout(page);
+            const maxOverlap = Math.max(initial.overlap.area, end.overlap.area);
+            if (width === 1440 && step === 1 && initial.primaryBottom > initial.frameBottom + 1) {
+              failures.push({ step, primaryBottomAtTop: initial.primaryBottom, frameBottom: initial.frameBottom });
+            }
+            t.diagnostic(JSON.stringify({ width, height, theme, step, maxOverlap, notice: initial.notice, ...(step === 0 ? { restore } : {}) }));
+            if (maxOverlap || end.frameBottom > end.footerTop + 1 || end.primaryBottom > end.footerTop + 1 || end.primaryTop < end.frameTop - 1 ||
+                end.footerLeft < 0 || end.footerRight > end.footerWidth || end.links !== 4 || initial.notice || end.notice) {
+              failures.push({ step, maxOverlap, primaryBottom: end.primaryBottom, frameBottom: end.frameBottom, footerTop: end.footerTop, notice: initial.notice });
+            }
+            if (step === 1) await frame.locator('#restore-yes').click();
+          }
+          assert.deepEqual(failures, [], '아래 줄은 본문과 분리되고 복원 안내는 읽히며 새 소식 카드는 숨겨진다');
+        } finally {
+          await context.close();
+        }
+      });
+    }
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
 });

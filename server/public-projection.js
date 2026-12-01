@@ -2,8 +2,9 @@ import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
 import { normalizePrefs } from '../src/domain.js';
 
 export const PUBLIC_REACTION_KINDS = Object.freeze(['heart', 'like', 'love', 'laugh', 'wow', 'sad', 'angry']);
-export const PUBLIC_TREE_FIELDS = Object.freeze(['id', 'subject', 'title', 'openView', 'coverMomentId', 'coverDesign', 'coverMode', 'createdAt', 'updatedAt', 'moments']);
+export const PUBLIC_TREE_FIELDS = Object.freeze(['id', 'subject', 'title', 'openView', 'coverMomentId', 'coverDesign', 'coverMode', 'createdAt', 'updatedAt', 'moments', 'paths']);
 export const PUBLIC_MOMENT_FIELDS = Object.freeze(['id', 'parentId', 'title', 'note', 'emotion', 'date', 'url', 'mediaMetadata', 'startSeconds', 'endSeconds', 'relation', 'links', 'x', 'y', 'rot', 'pinStyle', 'cardStyle', 'color', 'keywords', 'importedFrom', 'createdAt']);
+export const PUBLIC_PATH_FIELDS = Object.freeze(['id', 'title', 'reflection', 'momentIds', 'createdAt', 'updatedAt']);
 export const PUBLIC_MEDIA_FIELDS = Object.freeze(['title', 'channel', 'source', 'thumbnail', 'vertical', 'width', 'height']);
 
 export const PUBLIC_VISIT_PREFS = Object.freeze(['dateStyle', 'titleDisplay', 'bookDisplay', 'shelfView', 'treeChipOrder']);
@@ -90,6 +91,18 @@ export function projectPublicTree(source) {
     moments: moments.map(moment => projectPublicMoment(moment, momentIds))
   };
   if (typeof source?.coverMode === 'string') tree.coverMode = source.coverMode;
+  // 본인 문서의 경로 전체를 내보내지 않는다. 공개 동의한 길과 공개 순간 id만 허용한다.
+  // 나만 보기 트리는 공유 접근 검사(loadPublicShare)에서 먼저 막는다.
+  if (Array.isArray(source?.paths)) {
+    tree.paths = source.paths.filter(path => path?.public === true).map(path => ({
+      id: text(path.id),
+      title: text(path.title),
+      reflection: text(path.reflection),
+      momentIds: path.momentIds.filter(id => momentIds.has(id)),
+      createdAt: text(path.createdAt),
+      updatedAt: text(path.updatedAt)
+    }));
+  }
   return tree;
 }
 

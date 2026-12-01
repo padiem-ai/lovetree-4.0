@@ -2,7 +2,7 @@
 import {memberLoginUrl,shouldLoadMemberRecords} from "../member-entry.mjs";
 import {settleHeaderAuth} from './header-initial.mjs';
 import {settleHomeTitleHint} from '../home-title-state.mjs';
-import {createNotifier, syncedNoticeText, newlyPublishedTrees, NOTICE_HIDE_MS} from "./notice.mjs";
+import {createNotifier, syncedNoticeText, NOTICE_HIDE_MS} from "./notice.mjs";
 import {LOGIN_NOTICE_PARAM, LOGIN_NOTICE_TEXT, LOGIN_NOTICE_BUTTON, loginNoticeFrom} from "./login-notice.mjs";
 
 export function createBootRuntime(ctx){
@@ -24,6 +24,14 @@ export function createBootRuntime(ctx){
     usePrivateAsset:{value:usePrivateAsset}
   });
   return {mount(){
+    let handleRouteTries=0;
+    const openHandleRoute=()=>{
+     if(location.hash!=='#settings/handle')return;
+     if(document.body.dataset.member==='in'){void (0,ctx.openAccountSettings)?.({section:'handle'});return;}
+     if(++handleRouteTries<60)setTimeout(openHandleRoute,100);
+    };
+    openHandleRoute();
+    addEventListener('hashchange',()=>{handleRouteTries=0;openHandleRoute();});
     if(ctx.initialRoute.scope==='public')(0,ctx.showPublicRoute)(ctx.initialRoute);
     else if((0,ctx.onExploreRoute)()){/* #1025: 둘러보기가 자기 주소를 연다 — 예시 로드로 주소를 덮지 않는다. #1092: [트리] 보기(#explore)는 화면으로 바로 연다 — [순간](#explore/moments)은 창 모듈이 자기 주소로 연다. */
      if(location.hash==='#explore')ctx.shellCommunityScreen.openRoute();

@@ -14,7 +14,7 @@ import { createCommunityService, createCommunityHandler } from '../server/commun
 import { ApiError } from '../server/errors.js';
 
 const EXPECTED = new Map([
-  ['/api/account', 'storage'], ['/api/account/delete', 'storage'], ['/api/media', 'media'],
+  ['/api/account', 'storage'], ['/api/account/handle', 'storage'], ['/api/account/delete', 'storage'], ['/api/media', 'media'],
   ['/api/workspace', 'storage'], ['/api/shares', 'share'], ['/api/shares/preview', 'share'],
   ['/api/community/shares', 'community'], ['/api/community/stats', 'community'],
   ['/api/community/me/favorites', 'community'], ['/api/community/me/moments', 'community'], ['/api/community/admin/reports', 'community'],
@@ -23,7 +23,7 @@ const EXPECTED = new Map([
   ['/api/feedback', 'feedback'], ['/api/ops-feedback/ingest', 'feedback'], ['/api/board', 'feedback'], ['/api/board/mine', 'feedback'],
   ['/api/board/journal/today', 'feedback'], ['/api/admin/feedback', 'feedback'],
   ['/api/admin/journals', 'feedback'], ['/api/admin/stats', 'storage'],
-  ['/api/youtube/oembed', 'youtube'], ['/api/admin/session', 'storage'], ['/api/admin/roles', 'storage'],
+  ['/api/youtube/oembed', 'youtube'], ['/api/notices', 'notice'], ['/api/notices/active', 'notice'], ['/api/admin/notices', 'notice'], ['/api/admin/session', 'storage'], ['/api/admin/roles', 'storage'],
   ['/api/admin/customers', 'adminCustomers'], ['/api/admin/customers/views', 'adminCustomers'],
   ['/auth/login', 'auth'], ['/auth/callback', 'auth'], ['/auth/logout', 'auth']
 ]);
@@ -63,7 +63,7 @@ test('로그아웃 GET /api/public/moments?limit=1 → 200과 items 배열', asy
   while(tree.moments.length<3)tree=addMoment(tree,{title:'담은 순간',note:'',emotion:'설렘',date:'2026-11-21',url:''},tree.moments[0].id,'2026-11-21T00:00:00.000Z');
   await workspace.write(principal('singer'),{state:{version:1,trees:[tree]},expectedRevision:0,clientKey:'seed'});
   const shareRepo=createMemoryShareRepo();
-  const share=await shareRepo.create({productId,shareId:'s'.repeat(24),subjectId:'singer',treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:tree.moments.length,origin:'auto'});
+  const share=await shareRepo.create({productId,shareId:'s'.repeat(24),subjectId:'singer',treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:tree.moments.length});
   const discoverRepo=createMemoryTreeDiscoverRepo();
   await discoverRepo.set({productId,subjectId:'singer',treeId:tree.id,discover:true});
   const communityRepo=createMemoryCommunityRepo({isDiscoverOn:(p,s,t)=>discoverRepo.isOn(p,s,t)});

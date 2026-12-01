@@ -315,12 +315,13 @@ function customersSetup() {
         { id: 't2', title: '비공개 트리', moments: [ { id: 'm3', title: '혼자 본 영상', date: '2026-11-04', createdAt: '2026-11-04T09:00:00.000Z', emotion: '그리움', keywords: [], url: '', note: '비공개 메모' } ] }
       ] },
       markers: [
+        { treeId: 't1', kind: 'private', value: 'public' },
         { treeId: 't1', kind: 'share', value: 'active' },
         { treeId: 't2', kind: 'private', value: 'private' }
       ] },
     { productId: PRODUCT, subjectId: SUB('b2'), email: 'boram@example.com', displayName: '보람', role: 'ai_customer', joinedAt: '2026-11-02T09:00:00.000Z', lastLoginAt: '2026-11-16T08:00:00.000Z', lastActivityAt: '2026-11-16T08:30:00.000Z', treeCount: 1, momentCount: 3,
       doc: { version: 1, prefs: { displayName: '보람' }, trees: [ { id: 't3', title: '보람의 기록', moments: [ { id: 'm4', title: '안녕', date: '2026-11-05', createdAt: '2026-11-05T09:00:00.000Z', emotion: '평온', keywords: [], url: '', note: '' } ] } ] },
-      markers: [ { treeId: 't3', kind: 'share', value: 'active' }, { treeId: 't3', kind: 'discover', value: 'true' } ] }
+      markers: [ { treeId: 't3', kind: 'private', value: 'public' }, { treeId: 't3', kind: 'share', value: 'active' }, { treeId: 't3', kind: 'discover', value: 'true' } ] }
   ];
   const repo = createMemoryAdminCustomersRepo({ accounts: customers });
   const feedbackRepo = createMemoryFeedbackRepo();
@@ -429,9 +430,10 @@ test('가린 id는 앞의 sub_와 마지막 넉 자만 남긴다', () => {
 });
 
 test('트리 공개 상표: 나만·링크 공유·둘러보기 소개', () => {
-  assert.equal(treeVisibility([{ treeId: 't', kind: 'private', value: 'private' }], 't'), '나만');
-  assert.equal(treeVisibility([{ treeId: 't', kind: 'share', value: 'active' }], 't'), '링크 공유');
-  assert.equal(treeVisibility([{ treeId: 't', kind: 'share', value: 'active' }, { treeId: 't', kind: 'discover', value: 'true' }], 't'), '둘러보기 소개');
+  assert.equal(treeVisibility([{ treeId: 't', kind: 'private', value: 'public' }], 't'), '나만', '공개 행만 있고 공유 주소가 없으면 나만이다');
+  assert.equal(treeVisibility([{ treeId: 't', kind: 'private', value: 'public' }, { treeId: 't', kind: 'share', value: 'active' }], 't'), '링크 공유');
+  assert.equal(treeVisibility([{ treeId: 't', kind: 'private', value: 'public' }, { treeId: 't', kind: 'share', value: 'active' }, { treeId: 't', kind: 'discover', value: 'true' }], 't'), '둘러보기 소개');
+  assert.equal(treeVisibility([{ treeId: 't', kind: 'share', value: 'active' }], 't'), '나만', '공개 행이 없으면 공유 주소가 있어도 나만이다(#1813)');
   assert.equal(treeVisibility([], 't'), '나만', '상표가 없으면 기본인 나만이다');
 });
 
