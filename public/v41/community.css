@@ -305,7 +305,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .community-sort-option.is-active,#community-panel .community-sort-option:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
 #community-panel .community-sort-option.is-selected{font-weight:700;background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
 #community-panel .community-top-row .community-sort-label:focus-within::before{outline:0}
-@media(max-width:780px){#community-panel .community-top-row #community-search-form{flex:1 1 auto;min-width:0;margin-left:auto}}
+@media(max-width:780px){#community-panel .community-top-row #community-search-form{flex:1 1 auto;min-width:0;max-width:180px;margin-left:auto}}
 
 #community-panel #community-query::-webkit-search-cancel-button{display:none}
 /* #1354 1단계 시안 — 유튜브 재생 면과 서비스 정보·조작 면을 분리한다. */
@@ -561,6 +561,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-info-button::before{content:'ⓘ';font-size:15px}
  /* 보는 범위는 줄에서 '범위' 알약으로 줄인다 — 지금 범위는 바로 아래 칩 줄과 범위 메뉴가 보여 준다. */
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-control{flex:0 1 auto;min-width:0;gap:0}
+ /* 범위 목록은 줄 끝(☰ 앞)에 붙여 연다 — 카드 위 트리 단추와 겹치지 않게 한다. */
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-menu{right:-44px}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-trigger{flex:0 0 44px;width:44px;min-width:44px;padding:0;overflow:hidden;font-size:0}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-trigger::before{content:'범위';font-size:13px}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-summary{display:none}
