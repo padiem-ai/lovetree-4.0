@@ -24,6 +24,7 @@ import {createExploreLayers} from './community-history.mjs';
 import {mountMomentList} from './community-moment-list.mjs';
 import {askAppConfirm} from './confirm.mjs';
 import {openDialog,closeDialog} from './dialog-host.mjs';
+import {NO_FOLLOWS} from './community-follows.mjs';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
 // 셸이 낯선 주소를 #home으로 바꾸기 전에(module import 시점) 직접 들어온 주소를 기억한다(#1025).
 const hashNow=()=>typeof location!=='undefined'?(location.hash||''):'';
@@ -36,7 +37,8 @@ if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener(
 const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||'',explicit:query.has('scope')||query.has('share'),artist:query.get('artist')||'',explicitArtist:query.has('artist')};};
 // #1843: 트리 둘러보기의 공개 주인 조건은 주소를 기준으로 한다.
 const ownerHash=()=>{const match=/^#explore(?:\?(.*))?$/.exec(hashNow());return match?String(new URLSearchParams(match[1]||'').get('owner')||'').trim().toLowerCase():'';};
-export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,getArtistGroups=()=>[],onAddToTree,notify,memberLogin,isMember=()=>false,requireLogin=null,writeMember=null}){
+const followHash=()=>/^#explore\?/.test(hashNow())&&new URLSearchParams(hashNow().split('?')[1]).get('scope')==='follow';
+export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,getArtistGroups=()=>[],onAddToTree,notify,memberLogin,isMember=()=>false,requireLogin=null,writeMember=null,communityFollows=null}){
  let visitItem=null;
  const api=createCommunityApi({requireLogin,isMember:writeMember||isMember}),form=dialog.querySelector('#community-search-form'),query=dialog.querySelector('#community-query'),list=dialog.querySelector('#community-list'),groups=dialog.querySelector('#community-groups'),feedback=dialog.querySelector('#community-feedback'),more=dialog.querySelector('#community-more'),preview=dialog.querySelector('#community-preview'),sortSelect=dialog.querySelector('#community-sort');
  // #1025: [트리] [순간] 탭 — 주소 #explore/moments 는 새로고침·공유로 유지한다.
@@ -128,7 +130,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  let exploreReady;
  const painted = (tab, valid) => { if (tab === currentTab) exploreReady?.(() => tab === currentTab && valid()); };
  const viewerHide=createViewerHide();
- const moments=momentsPanel?mountMoments({viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
+ const moments=momentsPanel?mountMoments({communityFollows,viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
  // 주소(#)의 가수·범위를 먼저 적용한다. 주소에 없는 것은 이 기기에 기억한 값으로 연다(#1845 2번).
  const applyMomentsAddress=scope=>{if(!scope)return;if(scope.explicitArtist)moments?.applyArtist?.(scope.artist);else moments?.applyRememberedArtist?.();if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();};
  let currentTab='trees',hashGuard=false;
@@ -155,6 +157,25 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  let treesLoaded=false;
  // #1843: 공통 메뉴와 쇼츠를 건드리지 않고 트리 목록 안에서만 주인 필터를 표시한다.
  let ownerHandle=ownerHash(),ownerCount=0;
+ const canFollow=()=>communityFollows?.isMember()??isMember();
+ let treeFollowing=canFollow()&&followHash()&&!ownerHandle,noFollows=false;
+ const treeScope=el('details','community-tree-scope'),treeScopeTrigger=el('summary','community-tree-scope-trigger');
+ const treeScopeOptions=el('div','community-tree-scope-options');
+ const treeScopes=[['#explore','전체 트리'],['#explore?scope=follow','팔로우']];
+ const treeScopeButtons=treeScopes.map(([address,label])=>{
+  const option=el('button','community-tree-scope-option',label);option.type='button';
+  option.onclick=()=>{treeScope.open=false;treeScopeTrigger.focus();location.hash=address;};
+  return option;
+ });
+ treeScopeOptions.append(...treeScopeButtons);
+ treeScope.append(treeScopeTrigger,treeScopeOptions);
+ treePanel?.querySelector('.community-results')?.before(treeScope);
+ function paintTreeScope(){
+  treeScope.hidden=!canFollow();
+  treeScopeTrigger.textContent='보는 범위: '+(treeFollowing?'팔로우':'전체 트리');
+  treeScopeButtons.forEach((option,index)=>option.setAttribute('aria-pressed',String(index===Number(treeFollowing))));
+ }
+ paintTreeScope();
  const ownerBar=el('div','community-owner-filter'),ownerLabel=el('strong','community-owner-label'),ownerClear=el('button','community-owner-all','전체 보기');
  ownerClear.type='button';
  ownerBar.append(ownerLabel,ownerClear);treePanel?.querySelector('.community-results')?.before(ownerBar);
@@ -540,10 +561,10 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    // 이슈 457 5번: 공유할 내 트리가 없으면(로그아웃·트리 0개) "내 트리 공유하기"가 아니라 "첫 트리 만들기"로 바꾼다.
    const canShare=!!hasOwnTree?.();
    // #784: 그룹을 골라 공개 트리가 없을 때 빈 안내를 두 번 겹치지 않는다 — 가운데 카드만 남긴다.
-   const emptyText=ownerHandle?(ownerCount?'선택한 검색·가수 조건과 맞는 공개 트리가 없어요.':'이 공개 아이디로 볼 수 있는 트리가 없어요.'):(selectedArtist?`'${selectedArtist}' 그룹의 공개 트리가 아직 없어요. 다른 그룹을 고르거나 검색을 바꿔 보세요.`:'아직 보여 줄 공개 트리가 없어요.');
+   const emptyText=treeFollowing?(noFollows?NO_FOLLOWS:'팔로우한 사람들의 볼 수 있는 공개 트리가 없어요.'):ownerHandle?(ownerCount?'선택한 검색·가수 조건과 맞는 공개 트리가 없어요.':'이 공개 아이디로 볼 수 있는 트리가 없어요.'):(selectedArtist?`'${selectedArtist}' 그룹의 공개 트리가 아직 없어요. 다른 그룹을 고르거나 검색을 바꿔 보세요.`:'아직 보여 줄 공개 트리가 없어요.');
    const empty=el('div','community-empty'),text=el('p','',emptyText),share=el('button','community-primary',canShare?'내 트리 공유하기':'첫 트리 만들기');
    share.type='button';share.onclick=canShare?(()=>onShareOwn?.()):(()=>onStartRecord?.());
-   empty.append(text,share);list.append(empty);
+   empty.append(text);if(!treeFollowing)empty.append(share);list.append(empty);
   }
   if (!loading) painted('trees', () => !loading && !!list.firstElementChild);
   if(preview.open&&selectedId){const selected=items.find(item=>item.shareId===selectedId);if(selected){renderPreview(selected);if(focusedAction)preview.querySelector(`[data-community-action="${focusedAction}"]`)?.focus();}}
@@ -552,16 +573,18 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(append&&loading)return;
   const requestId=++loadId;loading=true;more.disabled=true;message('공개 트리를 불러오는 중이에요.');
   if(!append){items=[];cursor='';render();}
-  const answer=await api.discover({q:query.value.trim(),artist:selectedArtist,owner:ownerHandle,cursor,limit:12,sort:sortSelect?.value||''});
+  const answer=await api.discover({q:query.value.trim(),artist:selectedArtist,owner:ownerHandle,scope:treeFollowing?'follow':'',cursor,limit:12,sort:sortSelect?.value||''});
+  const followed=requestId===loadId&&treeFollowing&&answer.ok&&!answer.totalVisible?await api.myFollows():null;
   if(settleStages)await settleStages();
   if(requestId!==loadId)return;
   loading=false;
+  noFollows=!!followed?.ok&&Array.isArray(followed.items)&&!followed.items.length;
   if(!answer.ok){message(answer.message||'공개 트리를 불러오지 못했어요.');more.hidden=true;more.disabled=false;render();return;}
   treesLoaded=true;items=append?[...items,...answer.items]:answer.items;cursor=answer.nextCursor||'';more.hidden=!cursor;more.disabled=false;
   if(ownerHandle){ownerCount=Number(answer.owner?.treeCount)||0;paintOwner();}
   if(!append){publicGroups=Array.isArray(answer.groups)?answer.groups:[];publicGroupsAll=Array.isArray(answer.groupsAll)?answer.groupsAll:[];renderGroups();}
   // #784: 고른 그룹에 공개 트리가 없을 때 빈 안내를 위 한 줄에도 내지 않는다 — 가운데 카드에 하나만 남긴다.
-  if((ownerHandle||selectedArtist)&&!answer.totalVisible)message('');
+  if((ownerHandle||selectedArtist||treeFollowing)&&!answer.totalVisible)message('');
   else message(answer.totalVisible?`공개된 트리 ${answer.totalVisible}개를 찾았어요. ${(sortSelect?.value==='popular')?'많이 담긴 순서예요.':'새로 공개된 순서예요.'}`:'아직 공개된 트리가 없어요. 트리를 공개하면 여기에 나타나요.');
   render();
  }
@@ -572,6 +595,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   // #1025: 탭을 바꿀 때마다 주소를 갱신한다(새로고침·공유로 같은 보기를 연다).
   function selectTab(which,{syncHash=true}={}){
    currentTab=which;
+   treeScope.open=false;
+   paintTreeScope();
    const momentsOn=which==='moments';
    if(treeTab){treeTab.setAttribute('aria-selected',String(!momentsOn));treeTab.tabIndex=momentsOn?-1:0;}
    if(momentsTab){momentsTab.setAttribute('aria-selected',String(momentsOn));momentsTab.tabIndex=momentsOn?0:-1;}
@@ -583,7 +608,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    else if(syncHash&&!loading&&!treesLoaded)void load(false,startPopularStages());
    else if (!loading && list.firstElementChild && syncHash) painted('trees', () => !loading && !!list.firstElementChild);
    if(syncHash){
-    let value=momentsOn?'#explore/moments':(ownerHandle?'#explore?owner='+encodeURIComponent(ownerHandle):'#explore');
+    let value=momentsOn?'#explore/moments':(ownerHandle?'#explore?owner='+encodeURIComponent(ownerHandle):treeFollowing?'#explore?scope=follow':'#explore');
     if(momentsOn){
      const state=moments?.state?.();
      if(state?.scope==='mine')value='#explore/moments?scope=mine';
@@ -605,6 +630,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    for(const t of tabs()){if(t.getAttribute('aria-current')==='true'){t.dataset.wasCurrent='1';t.setAttribute('aria-current','false');}}
    const wantMoments=!!momentsHash();
    ownerHandle=ownerHash();ownerCount=0;paintOwner();
+   treeFollowing=canFollow()&&followHash()&&!ownerHandle;
    selectTab(wantMoments?'moments':'trees',{syncHash:false});
    // 카드 요청은 인기 무대와 동시에 시작하고, 카드 응답 뒤 첫 그리기만 무대 결과를 최대 300ms 기다린다.
    if(!wantMoments){const settleStages=startPopularStages();void load(false,settleStages);}
@@ -612,7 +638,17 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('hashchange',()=>{
    if(hashGuard)return;
    const scope=momentsHash();
-   if(scope||/^#explore(?:\?|$)/.test(hashNow())){const wasOpen=dialog.open;const nextOwner=ownerHash(),changed=ownerHandle!==nextOwner;if(changed){ownerHandle=nextOwner;ownerCount=0;paintOwner();}openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(!scope&&wasOpen&&(changed||(!loading&&!treesLoaded)))void load(false,startPopularStages());applyMomentsAddress(scope);}
+   if(scope||/^#explore(?:\?|$)/.test(hashNow())){
+    const wasOpen=dialog.open;
+    const nextOwner=ownerHash(),ownerChanged=ownerHandle!==nextOwner;
+    if(ownerChanged){ownerHandle=nextOwner;ownerCount=0;paintOwner();}
+    const nextFollow=canFollow()&&followHash()&&!ownerHandle;
+    const followChanged=!scope&&treeFollowing!==nextFollow;
+    if(!scope)treeFollowing=nextFollow;
+    openPanel();selectTab(scope?'moments':'trees',{syncHash:false});
+    if(!scope&&wasOpen&&(ownerChanged||followChanged||(!loading&&!treesLoaded)))void load(false,startPopularStages());
+    applyMomentsAddress(scope);
+   }
   });
  dialog.addEventListener('close',()=>{if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}if(document.body?.classList.contains('home-screen'))brandOf()?.setAttribute('aria-current','page');button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');
@@ -727,6 +763,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  if(rail&&typeof rail.before==='function')rail.before(popular);else treePanel.append(popular);
  const skeleton=el('div','community-stages-skeleton');skeleton.setAttribute('aria-hidden','true');
  const renderPopularStages=rows=>{
+  if(treeFollowing){popular.hidden=true;return;}
   const shown=(Array.isArray(rows)?rows:[]).filter(stage=>stage&&stage.stageId&&publicStageCount(stage.weeklyVoters)!==null);
   popularList.replaceChildren();
   // 빈 응답이면 뼈대와 제목을 통째로 접어 빈칸을 남기지 않는다.
@@ -739,6 +776,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   }
  };
  function startPopularStages(){
+  if(treeFollowing){popular.hidden=true;return null;}
   // 인기 무대 요청은 카드와 동시에 시작한다. 두 응답은 보통 비슷하게 온다(운영 측정 중앙값 각각 약 0.8초, #1343).
   // 카드 응답이 온 뒤 300ms 안에 무대가 오면 함께 그리고, 그보다 늦은 결과는 카드 위치를 밀지 않도록 버린다.
   // 카드보다 먼저 온 무대 결과는 바로 그린다(카드가 아직 없으니 밀림이 없다).
@@ -757,6 +795,16 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    if(!stage.done){stage.late=true;clearTimeout(early);renderPopularStages([]);}
   };
  }
+ communityFollows?.onChange(kind=>{
+  const next=canFollow()&&(followHash()||currentTab==='moments'&&treeFollowing)&&!ownerHandle;
+  const changed=treeFollowing!==next;
+  treeFollowing=next;
+  paintTreeScope();
+  if(changed||kind==='follow'&&treeFollowing){
+   treesLoaded=false;
+   if(dialog.open&&currentTab==='trees')void load(false,startPopularStages());
+  }
+ });
  popularList.append(skeleton); // 불러오는 동안만 자리를 고정하는 뼈대
  button.onclick=openPanel;
  button.hidden=false;

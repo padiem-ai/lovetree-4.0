@@ -14,6 +14,8 @@ export function guardVisitWrite(path, init = {}) {
     if (action === 'favorite' && !moment && !comment && !query && ['PUT','DELETE'].includes(method)) return null;
   }
   if (method === 'POST' && /^\/api\/visits\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/save$/.test(path)) return null;
+  if (['PUT','DELETE'].includes(method)&&/^\/api\/community\/follows\/[A-Za-z0-9_-]{3,20}$/.test(path)
+      &&globalThis.LT41?.visitReadOnly&&globalThis.location?.hash?.startsWith('#visit/')) return null;
   try { console.warn('[LT41] 방문은 읽기 전용이에요. 저장 요청을 보내지 않았어요.', {method, path}); } catch {}
   return {ok:false, status:403, code:'visit_read_only', message:'방문 중에는 기록을 저장할 수 없어요.'};
 }
