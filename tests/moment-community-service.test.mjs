@@ -257,6 +257,28 @@ test('잘못된 공유·순간 주소는 404로 닫힌다',async()=>{
  assert.equal((await call(handle,'GET',momentPath(own,'/stage'))).body.stageId,'stub','무대 조회는 기존 경로로 그대로 간다');
 });
 
+test('#1846 2단계: 순간 답글도 같은 순간의 보이는 일반 댓글에만 한 단계로 붙고, 지운 부모는 자리를 남긴다', async () => {
+ const {handle,tree}=await setup(),own=tree.moments[0].id,second=tree.moments[1].id;
+ const parent=await call(handle,'POST',commentPath(own),{account:'bob',key:'reply-moment-0001',body:{body:'부모 댓글'}});
+ assert.equal(parent.status,201);assert.equal(parent.body.comment.parentId,'');
+ const reply=await call(handle,'POST',commentPath(own),{account:'alice',key:'reply-moment-0002',body:{body:'주인의 답글',parentId:parent.body.comment.id}});
+ assert.equal(reply.status,201);assert.equal(reply.body.comment.parentId,parent.body.comment.id);assert.equal(reply.body.comment.isOwner,true);
+ const listed=(await call(handle,'GET',commentPath(own))).body.comments;
+ assert.deepEqual(listed.map(row=>[row.body,row.parentId]),[['부모 댓글',''],['주인의 답글',parent.body.comment.id]]);
+ // 한 단계만 — 답글의 답글은 거절한다.
+ const deep=await call(handle,'POST',commentPath(own),{account:'bob',key:'reply-moment-0003',body:{body:'답글의 답글',parentId:reply.body.comment.id}});
+ assert.equal(deep.status,400);assert.equal(deep.body.error.code,'reply_depth_not_allowed');
+ // 같은 트리의 다른 순간 댓글은 부모가 될 수 없다(같은 대상 규칙).
+ assert.equal((await call(handle,'POST',commentPath(second),{account:'bob',key:'reply-moment-0004',body:{body:'다른 순간에',parentId:parent.body.comment.id}})).status,404);
+ // 부모를 지우면 자리 표시로 남고 답글은 그대로 보인다. 지운 부모에는 새 답글을 달 수 없다.
+ assert.equal((await call(handle,'DELETE',`/api/community/comments/${parent.body.comment.id}`,{account:'bob'})).status,200);
+ const after=(await call(handle,'GET',commentPath(own))).body.comments;
+ const placeholder=after.find(row=>row.id===parent.body.comment.id);
+ assert.equal(placeholder.deleted,true);assert.equal(placeholder.body,'');assert.equal(placeholder.canDelete,false);
+ assert.equal(after.find(row=>row.id===reply.body.comment.id).body,'주인의 답글');
+ assert.equal((await call(handle,'POST',commentPath(own),{account:'eve',key:'reply-moment-0005',body:{body:'지운 부모에',parentId:parent.body.comment.id}})).status,404);
+});
+
 test('숨긴 공유는 순간 커뮤니티 읽기·쓰기·신고를 닫는다', async () => {
  const {handle,tree,communityRepo}=await setup(), momentId=tree.moments[0].id;
  const comment=await call(handle,'POST',commentPath(momentId),{account:'bob',key:'moment-hidden-seed-1',body:{body:'기존 댓글'}});

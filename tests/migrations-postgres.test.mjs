@@ -243,6 +243,34 @@ test('migrations apply cleanly to empty DB and are re-runnable', { skip }, async
     );
     assert.equal(legacyUnique.rows.length, 0, '옛 3칸 유일 제약은 지워져야 한다(남으면 같은 키의 트리·순간 댓글이 충돌한다)');
 
+    // ③-2-2 #1846 2단계: 답글의 부모 칸(parent_id) — 비어 있으면 일반 댓글이고, 같은 표의 부모 댓글을
+    // 가리킨다. 없는 부모는 받지 않고, 기존 행은 그대로 비어 있다(자기 자신도 부모가 될 수 없다).
+    const parentColumn = await pool.query(
+      `SELECT data_type, is_nullable FROM information_schema.columns
+        WHERE table_schema='public' AND table_name='lovetree_community_comments' AND column_name='parent_id'`
+    );
+    assert.equal(parentColumn.rows.length, 1, '댓글 표에 parent_id 칸이 있어야 한다');
+    assert.equal(parentColumn.rows[0].data_type, 'text');
+    assert.equal(parentColumn.rows[0].is_nullable, 'YES');
+    assert.equal(
+      (await pool.query(`SELECT parent_id FROM lovetree_community_comments WHERE product_id=$1 AND comment_id='c-tree'`, [productId])).rows[0].parent_id,
+      null,
+      '기존 댓글은 parent_id가 비어 있다(일반 댓글)'
+    );
+    const replyInsert = `INSERT INTO lovetree_community_comments(product_id, comment_id, share_id, subject_id, body, client_key, target_kind, moment_id, parent_id)
+      VALUES ($1, $2, $3, 'reader', $4, $5, $6, $7, $8)`;
+    await pool.query(replyInsert, [productId, 'c-reply', shareId, '답글', 'reply-key', 'tree', '', 'c-tree']);
+    await assert.rejects(
+      pool.query(replyInsert, [productId, 'c-reply-missing', shareId, '없는 부모', 'reply-key-2', 'tree', '', 'missing-parent']),
+      /foreign key|violates/i,
+      '없는 부모 댓글은 받지 않는다'
+    );
+    await assert.rejects(
+      pool.query(replyInsert, [productId, 'c-reply-self', shareId, '자기 자신', 'reply-key-3', 'tree', '', 'c-reply-self']),
+      /check|violates|foreign key/i,
+      '자기 자신을 부모로 두지 못한다'
+    );
+
     // ③-4 #1098 3단계: 내 소식 읽음 시각 표(새 표 — 덧붙이기만). 계정당 한 줄이고 기존 표는 한 칸도 바뀌지 않는다.
     const readColumns = await pool.query(
       `SELECT column_name FROM information_schema.columns

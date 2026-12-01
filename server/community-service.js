@@ -10,6 +10,7 @@ import {refreshStageIndex} from './stage-index-refresh.js';
 import {createSocialAccess} from './social-access.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
 import {coverModeOf} from '../src/domain.js';
+import {replyParentComment} from './comment-reply.js';
 // 꼬리표 판정은 화면과 같은 한 벌 — 서버에 규칙을 복사하지 않는다(#627 3단계 '다른 팬 보기').
 import {parseTag, tagKey, isChannelLikeArtist} from '../public/v41/tags.mjs';
 import {isVerticalMoment,youtubeIdFrom,youtubeStageThumbUrl} from '../public/v41/youtube-id.mjs';
@@ -68,7 +69,9 @@ function jsonBody(request){
 function clientKey(request){const value=String(request?.headers?.['idempotency-key']||'');if(!IDEMPOTENCY.test(value))throw new ApiError(400,'idempotency_key_required','안전한 중복 방지 키가 필요해요.');return value;}
 // canModerate: 작성자가 아닌데도 지울 수 있는 사람(그 트리의 주인·운영자). canEdit는 작성자만이다.
 // isOwner: 댓글 작성자가 이 트리의 주인인지 서버가 판단한다. 주인의 내부 id는 내보내지 않는다.
-function publicComment(row,viewer,canModerate=false,ownerId=null){const mine=!!viewer&&row.subjectId===viewer;const isOwner=!!ownerId&&row.subjectId===ownerId;const edited=!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,body:row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:mine||canModerate,canEdit:mine,isOwner,authorLabel:mine?'나':'기록한 사람'};}
+// #1846 2단계: parentId(답글이면 부모 댓글 id)를 함께 내린다. 지워진 부모는 지금까지처럼 자리 표시로만 남기고
+// 본문·작성자·권한을 내보내지 않는다(답글은 그 아래에 그대로 보인다).
+function publicComment(row,viewer,canModerate=false,ownerId=null){const removed=row.status==='deleted';const mine=!removed&&!!viewer&&row.subjectId===viewer;const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람'};}
 
 export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
@@ -518,13 +521,15 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    const rows=await communityRepo.listComments({productId,shareId,limit:50});
    return rows.map(row=>publicComment(row,viewerSubjectId,canModerate,share.subjectId));
   },
-  async comment(subjectId,shareId,body,key){
+  async comment(subjectId,shareId,body,key,parentId=null){
    const share=await activeShare(shareId,subjectId,'comment_blocked');
    await rate(subjectId,'comment',12);
    const text=clean(body,1000);
    if(!text)throw new ApiError(400,'comment_empty','댓글을 입력해 주세요.');
-   const row=await communityRepo.createComment({productId,commentId:makeId(),shareId,subjectId,body:text,clientKey:key});
-   if(row.shareId!==shareId)throw new ApiError(409,'idempotency_conflict','다른 댓글에 사용한 요청이에요.');
+   // #1846 2단계: 답글은 같은 트리의 보이는 일반 댓글에만, 한 단계만 붙는다(권한·길이·횟수·숨김 규칙은 그대로).
+   const parent=await replyParentComment(communityRepo,productId,parentId,{shareId,targetKind:'tree',momentId:''});
+   const row=await communityRepo.createComment({productId,commentId:makeId(),shareId,subjectId,body:text,clientKey:key,parentId:parent?.id||null});
+   if(row.shareId!==shareId||(row.parentId||'')!==(parent?.id||''))throw new ApiError(409,'idempotency_conflict','다른 댓글에 사용한 요청이에요.');
    return publicComment(row,subjectId,false,share.subjectId);
   },
   async updateComment(subjectId,commentId,body,scope){
@@ -613,7 +618,7 @@ export function createCommunityHandler({authenticate,service,productId}){
   const moderate=path.match(/^\/api\/community\/admin\/reports\/([^/]+)$/);
   if(moderate&&method==='PATCH'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{report:await service.moderate(who,moderate[1],body)},headers:NO_STORE};}
   const comments=path.match(/^\/api\/community\/shares\/([^/]+)\/comments$/);
-  if(comments){if(method==='GET'){const who=await principal(request,false);return {status:200,body:{comments:await service.comments(comments[1],who?.subjectId||null)},headers:NO_STORE};}if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,comments[1],body.body,clientKey(request))},headers:NO_STORE};}}
+  if(comments){if(method==='GET'){const who=await principal(request,false);return {status:200,body:{comments:await service.comments(comments[1],who?.subjectId||null)},headers:NO_STORE};}if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,comments[1],body.body,clientKey(request),body.parentId)},headers:NO_STORE};}}
   const socialStats=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/stats$/);
   if(socialStats&&method==='GET'){
    const who=await principal(request,false);

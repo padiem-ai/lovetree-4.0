@@ -8,6 +8,8 @@
 // · 응답 모양이 다르면(예전 모의 응답 등) 조용히 숨는다 — 판의 나머지 검사(겹침·넘침)를 흔들지 않게.
 import {memberLoginUrl} from './member-entry.mjs';
 import {commentHead} from './community-comment-head.mjs';
+// #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 트리 댓글·쇼츠 댓글과 같은 한 벌을 쓴다.
+import {commentThreads,threadNodes} from './community-comment-thread.mjs';
 import {readTheme} from './header-state.mjs';
 
 const IMPORT_LABELS={bookmark:'북마크에서 가져옴',backup:'백업에서 가져옴'};
@@ -84,27 +86,43 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
   const box=el('div','community-moment-comments');box.hidden=true;
   const commentHost=el('div','community-comment-host');
   let commentRows=[];
+  // 댓글 한 줄 — 답글도 같은 모양이고, '답글' 단추는 부모 댓글에만 붙는다(한 단계).
+  const commentRowFor=(comment,{isReply=false}={})=>{
+   const item=el('article','community-comment'+(isReply?' is-reply':''));
+   const edited=comment.edited?' · 수정됨':'';
+   item.append(commentHead(comment,{lead:comment.aiTester?'AI 명예회원 · ':'',tail:` · ${when(comment.createdAt)}${edited}`}));
+   item.append(el('p','',comment.body));
+   if(comment.canDelete){
+    const remove=el('button','community-link','삭제');
+    remove.type='button';
+    remove.onclick=async()=>{
+     remove.disabled=true;
+     const answer=await api.removeComment(comment.id,{shareId,momentId:moment.id});
+      if(!answer.ok){remove.disabled=false;if(answer.code!=='login_required')showNote(serverMessage(answer,'댓글을 지우지 못했어요.'),answer.status===401);return;}
+     commentRows=commentRows.filter(row=>row.id!==comment.id);
+     paintComments(commentRows);state.comments=commentRows.length;paintToggle(true);
+    };
+    item.append(remove);
+   }
+   return item;
+  };
+  // 답글 쓰기 칸 — 그 댓글 바로 아래에 열린다(권한·길이·횟수·로그인 안내는 보통 댓글과 같은 길).
+  const commentFormFor=(comment)=>{
+   const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','답글 남기기');
+   input.maxLength=1000;input.required=true;input.placeholder='이 댓글에 남길 답글을 적어 주세요.';submit.type='submit';
+   write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());
+   write.onsubmit=async event=>{
+    event.preventDefault();submit.disabled=true;
+    const answer=await api.momentComment(shareId,moment.id,input.value,comment.id);
+    submit.disabled=false;
+    if(!answer.ok){if(answer.code==='login_required')return;showNote(serverMessage(answer,'답글을 남기지 못했어요.'),answer.status===401);return;}
+    if(answer.comment&&answer.comment.body!=null){commentRows=[...commentRows,answer.comment];paintComments(commentRows);state.comments=commentRows.length;paintToggle(true);}
+   };
+   return write;
+  };
   const paintComments=(list)=>{
-   const rows=list.map((comment)=>{
-    const item=el('article','community-comment');
-    const edited=comment.edited?' · 수정됨':'';
-    item.append(commentHead(comment,{lead:comment.aiTester?'AI 명예회원 · ':'',tail:` · ${when(comment.createdAt)}${edited}`}));
-    item.append(el('p','',comment.body));
-    if(comment.canDelete){
-     const remove=el('button','community-link','삭제');
-     remove.type='button';
-     remove.onclick=async()=>{
-      remove.disabled=true;
-      const answer=await api.removeComment(comment.id,{shareId,momentId:moment.id});
-       if(!answer.ok){remove.disabled=false;if(answer.code!=='login_required')showNote(serverMessage(answer,'댓글을 지우지 못했어요.'),answer.status===401);return;}
-      commentRows=commentRows.filter(row=>row.id!==comment.id);
-      paintComments(commentRows);state.comments=commentRows.length;paintToggle(true);
-     };
-     item.append(remove);
-    }
-    return item;
-   });
-   commentHost.replaceChildren(...(rows.length?rows:[el('p','community-muted','아직 댓글이 없어요. 첫 댓글을 남겨 보세요.')]));
+   const threads=commentThreads(list);
+   commentHost.replaceChildren(...(threads.length?threadNodes({threads,rowFor:commentRowFor,formFor:commentFormFor,requireLogin}):[el('p','community-muted','아직 댓글이 없어요. 첫 댓글을 남겨 보세요.')]));
   };
   const write=el('form','community-comment-form');const input=el('textarea','');const submit=el('button','community-mini','댓글 남기기');
   input.maxLength=1000;input.required=true;input.placeholder='이 순간에 남길 말을 적어 주세요.';submit.type='submit';
