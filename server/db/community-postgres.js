@@ -1,6 +1,7 @@
 import {visibleSocialShareSql} from './social-visibility-sql.js';
 import {lockFollowPair} from './follows-postgres.js';
 import { countedVoterSql, rankingOwnerSql } from './ranking-policy-sql.js';
+import { createDiscoverProjectionRepo } from './discover-projection-postgres.js';
 
 const iso=value=>value instanceof Date?value.toISOString():value?String(value):null;
 const shareRow=value=>value&&({shareId:value.share_id,subjectId:value.subject_id,treeId:value.tree_id,entryMomentId:value.entry_moment_id,view:value.initial_view,status:value.status,momentCount:Number(value.moment_count)||0,createdAt:iso(value.created_at)});
@@ -8,8 +9,23 @@ const shareRow=value=>value&&({shareId:value.share_id,subjectId:value.subject_id
 const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
 const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
 
-export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
+// 두 둘러보기 경로에서 페이지에 붙이는 반응과 댓글 통계는 같은 SQL을 쓴다.
+export const treeSummaryStatsSql = `(SELECT count(*)::int FROM lovetree_community_favorites WHERE product_id=s.product_id AND share_id=s.share_id) AS fav_count,
+      (SELECT count(*)::int FROM lovetree_community_comments WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' AND status='visible') AS comment_count,
+      (SELECT count(*)::int FROM lovetree_community_reactions WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' AND kind='heart') AS heart_count,
+      EXISTS(SELECT 1 FROM lovetree_community_favorites WHERE product_id=s.product_id AND share_id=s.share_id AND subject_id=$2::text) AS favored,
+      EXISTS(SELECT 1 FROM lovetree_community_reactions WHERE product_id=s.product_id AND share_id=s.share_id AND subject_id=$2 AND target_kind='tree' AND kind='heart') AS hearted,
+      (SELECT COALESCE(jsonb_object_agg(kind,kind_count),'{}'::jsonb) FROM (
+        SELECT kind, count(*)::int AS kind_count FROM lovetree_community_reactions
+        WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' GROUP BY kind
+      ) t) AS reactions_json,
+      (SELECT COALESCE(array_agg(kind ORDER BY kind),'{}') FROM lovetree_community_reactions
+        WHERE product_id=s.product_id AND share_id=s.share_id AND subject_id=$2 AND target_kind='tree') AS mine_kinds`;
+
+export function createCommunityRepo(pool, { hasRealCustomers = false, discoverProjection = null } = {}){
  const countedVoter = countedVoterSql(hasRealCustomers);
+ const projection = discoverProjection || (typeof pool.connect==='function' ? createDiscoverProjectionRepo(pool) : null);
+ const orderedWrite = (productId, work) => projection ? projection.transaction(productId,work) : work(pool,null);
  return {
   // 첫 화면 둘러보기 숫자(261116 PR 2) — 둘러보기에 소개된 트리 수와 그 순간 수(공개 집계, 읽기만).
   // 둘러보기 목록(listDiscoverableSummaries)과 같은 규칙(active·3개 이상·discover 켬·숨김·비공개 제외)을
@@ -69,19 +85,9 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
        ORDER BY s.subject_id, s.tree_id,s.created_at DESC,s.share_id DESC
      )
      SELECT s.*${weekSelect},
-      (SELECT count(*)::int FROM lovetree_community_favorites WHERE product_id=s.product_id AND share_id=s.share_id) AS fav_count,
-      (SELECT count(*)::int FROM lovetree_community_comments WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' AND status='visible') AS comment_count,
       (SELECT max(created_at) FROM lovetree_community_comments WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' AND status='visible') AS last_activity_at,
-      (SELECT count(*)::int FROM lovetree_community_reactions WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' AND kind='heart') AS heart_count,
       (SELECT count(*)::int FROM lovetree_community_reactions WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree') AS reacts_count,
-      EXISTS(SELECT 1 FROM lovetree_community_favorites WHERE product_id=s.product_id AND share_id=s.share_id AND subject_id=$2) AS favored,
-      EXISTS(SELECT 1 FROM lovetree_community_reactions WHERE product_id=s.product_id AND share_id=s.share_id AND subject_id=$2 AND target_kind='tree' AND kind='heart') AS hearted,
-      (SELECT COALESCE(jsonb_object_agg(kind,kind_count),'{}'::jsonb) FROM (
-        SELECT kind, count(*)::int AS kind_count FROM lovetree_community_reactions
-        WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' GROUP BY kind
-      ) t) AS reactions_json,
-      (SELECT COALESCE(array_agg(kind ORDER BY kind),'{}') FROM lovetree_community_reactions
-        WHERE product_id=s.product_id AND share_id=s.share_id AND subject_id=$2 AND target_kind='tree') AS mine_kinds
+      ${treeSummaryStatsSql}
      FROM picked s
      WHERE NOT EXISTS (
        SELECT 1 FROM lovetree_shares s2
@@ -224,11 +230,15 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
   // (1인 1표 영구: 해제·재담기를 반복해도 새 표로 세지 않는다). 대상 종류는 'tree'(공개 트리 카드)와
   // 'stage'(무대 영상 — #792 4단계와 함께) 둘 다 받는다.
   async recordVote({productId,targetKind,targetId,subjectId}){
-   const {rowCount}=await pool.query(
-    `INSERT INTO lovetree_community_votes(product_id,target_kind,target_id,subject_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
-    [productId,targetKind,targetId,subjectId]
-   );
-   return {recorded:rowCount===1};
+   const record=async (client,order)=>{
+    const {rowCount}=await client.query(
+     `INSERT INTO lovetree_community_votes(product_id,target_kind,target_id,subject_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
+     [productId,targetKind,targetId,subjectId]
+    );
+    if(rowCount===1)await order?.refreshRanks([targetId]);
+    return {recorded:rowCount===1};
+   };
+   return targetKind==='tree' ? orderedWrite(productId,record) : record(pool,null);
   },
   async hasVoted({productId,targetKind,targetId,subjectId}){
    const {rows}=await pool.query(
@@ -293,14 +303,17 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
    return [...parents,...replies].map(commentRow);
   },
   async createComment(input){
-   const {rows}=await pool.query(
-    `INSERT INTO lovetree_community_comments(product_id,comment_id,share_id,subject_id,body,client_key,target_kind,moment_id,parent_id)
-     VALUES($1,$2,$3,$4,$5,$6,'tree','',$7)
-     ON CONFLICT(product_id,subject_id,client_key,target_kind,moment_id) DO UPDATE SET client_key=EXCLUDED.client_key
-     RETURNING *`,
-    [input.productId,input.commentId,input.shareId,input.subjectId,input.body,input.clientKey,input.parentId||null]
-   );
-   return commentRow(rows[0]);
+   return orderedWrite(input.productId,async (client,order)=>{
+    const {rows}=await client.query(
+     `INSERT INTO lovetree_community_comments(product_id,comment_id,share_id,subject_id,body,client_key,target_kind,moment_id,parent_id)
+      VALUES($1,$2,$3,$4,$5,$6,'tree','',$7)
+      ON CONFLICT(product_id,subject_id,client_key,target_kind,moment_id) DO UPDATE SET client_key=EXCLUDED.client_key
+      RETURNING *`,
+     [input.productId,input.commentId,input.shareId,input.subjectId,input.body,input.clientKey,input.parentId||null]
+    );
+    await order?.refreshActivity([rows[0].share_id]);
+    return commentRow(rows[0]);
+   });
   },
   async getComment({productId,commentId}){
    const {rows}=await pool.query(`SELECT * FROM lovetree_community_comments WHERE product_id=$1 AND comment_id=$2`,[productId,commentId]);
@@ -311,20 +324,20 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
    return commentRow(rows[0]);
   },
   async deleteComment({productId,commentId,subjectId,admin=false}){
-   if(!admin){
-    const {rows}=await pool.query(`UPDATE lovetree_community_comments SET status='deleted',updated_at=now() WHERE product_id=$1 AND comment_id=$2 AND status='visible'
-      AND (subject_id=$3 OR EXISTS (SELECT 1 FROM lovetree_shares s WHERE s.product_id=$1
-        AND s.share_id=lovetree_community_comments.share_id AND s.subject_id=$3)) RETURNING *`,[productId,commentId,subjectId]);
-    return rows.length ? commentRow(rows[0]) : null;
-   }
-   const client=await pool.connect();
-   try{
-    await client.query('BEGIN');
-    const {rows}=await client.query(`UPDATE lovetree_community_comments SET status='hidden',updated_at=now() WHERE product_id=$1 AND comment_id=$2 AND status='visible' RETURNING *`,[productId,commentId]);
-    if(!rows[0]){await client.query('ROLLBACK');return null;}
-    await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id) VALUES($1,'comment',$2,'hide_comment',$3)`,[productId,commentId,subjectId]);
-    await client.query('COMMIT');return commentRow(rows[0]);
-   }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
+   return orderedWrite(productId,async (client,order)=>{
+    const {rows}=admin
+     ? await client.query(`UPDATE lovetree_community_comments SET status='hidden',updated_at=now()
+       WHERE product_id=$1 AND comment_id=$2 AND status='visible' RETURNING *`,[productId,commentId])
+     : await client.query(`UPDATE lovetree_community_comments SET status='deleted',updated_at=now() WHERE product_id=$1 AND comment_id=$2 AND status='visible'
+       AND (subject_id=$3 OR EXISTS (SELECT 1 FROM lovetree_shares s WHERE s.product_id=$1
+         AND s.share_id=lovetree_community_comments.share_id AND s.subject_id=$3)) RETURNING *`,[productId,commentId,subjectId]);
+    const row=rows[0];
+    if(!row)return null;
+    if(admin)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,target_type,target_id,action,actor_subject_id)
+      VALUES($1,'comment',$2,'hide_comment',$3)`,[productId,commentId,subjectId]);
+    if(row.target_kind==='tree')await order?.refreshActivity([row.share_id]);
+    return commentRow(row);
+   });
   },
   async createReport(input){
    const {rows}=await pool.query(
@@ -348,6 +361,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
     await client.query('COMMIT');
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}
    finally{client.release();}
+   projection?.invalidateCounts();
   },
   async listReports({productId,limit=100}){
    // 순간 댓글 신고(comment_id 있음)는 트리 숨김이 아니라 그 댓글의 숨김 상태를 숨김 여부로 내려준다(#1098 2단계).
@@ -370,6 +384,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
      hidden=false;if(changed.rowCount)await client.query(`INSERT INTO lovetree_community_moderation_audit(product_id,report_id,target_type,target_id,action,actor_subject_id) VALUES($1,$2,'share',$4,'restore_share',$3)`,[productId,reportId,actorSubjectId,rows[0].share_id]);
     }
     await client.query('COMMIT');
+    projection?.invalidateCounts();
     return reportRow({...rows[0],is_hidden:hidden});
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}finally{client.release();}
   }
