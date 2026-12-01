@@ -537,7 +537,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    if(dialog.open)return;
    const ready = shellViewReady('explore', () => dialog.open && exploreReady === ready);
    exploreReady = ready;
-   openDialog(dialog);button.setAttribute('aria-current','true');
+   // #1802: 둘러보기 화면이 지금 화면이다 — 머리줄의 로고 표시(첫 화면)는 내린다.
+   openDialog(dialog);button.setAttribute('aria-current','true');document.querySelector('.app-header .brand')?.removeAttribute('aria-current');
    for(const t of tabs()){if(t.getAttribute('aria-current')==='true'){t.dataset.wasCurrent='1';t.setAttribute('aria-current','false');}}
    const wantMoments=!!momentsHash();
    selectTab(wantMoments?'moments':'trees',{syncHash:false});
@@ -549,7 +550,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    const scope=momentsHash();
    if(scope||hashNow()==='#explore'){openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(scope){if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();}}
   });
- dialog.addEventListener('close',()=>{if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}button.focus();
+ dialog.addEventListener('close',()=>{if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}if(document.body.classList.contains('home-screen'))document.querySelector('.app-header .brand')?.setAttribute('aria-current','page');button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');
  });
  preview.addEventListener('close',()=>{commentStates.clear();if(visitItem){visitItem=null;previewParent.append(preview);return;}if(historyLayers.active('tree-preview'))historyLayers.dismiss('tree-preview');[...list.querySelectorAll('.community-card')].find(node=>node.dataset.shareId===selectedId)?.focus();});

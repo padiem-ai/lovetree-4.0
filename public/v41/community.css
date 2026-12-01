@@ -382,16 +382,17 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 /* #1354 휴대폰: 전체 화면 대화창에서 48px 도구 띠만 예약한다. */
 #community-moments-panel .moments-context{margin:0}
 @media(max-width:780px){
- #community-panel[data-lt-panel=full]:has(#community-tab-moments[aria-selected="true"]){inset:0;width:100vw;max-width:none;height:100dvh;max-height:100dvh;padding:env(safe-area-inset-top) 8px 0;overflow:hidden}
+ /* #1802: 순간 감상도 공통 메뉴가 있는 화면이다 — 머리줄(☰ 포함)을 남기고 그 아래에서 연다.
+    영상 넓이 규칙(.moments-card width)은 그대로라 세로 영상 폭은 줄지 않는다. */
+ #community-panel[data-lt-panel=full]:has(#community-tab-moments[aria-selected="true"]){inset:var(--lt-stage-top,57px) 0 0;width:auto;max-width:none;height:auto;max-height:none;padding:0 8px 0;overflow:hidden}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top{display:none}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row{height:48px}
- #community-moments-panel .moments-stage{height:calc(100dvh - 44px - env(safe-area-inset-bottom))}
+ #community-moments-panel .moments-stage{height:calc(100dvh - var(--lt-stage-top,57px) - 48px - env(safe-area-inset-bottom))}
  #community-moments-panel .moments-stage.moments-info-open .moments-context{margin:0;max-height:none}
 }
 
-@media(max-width:780px){
- body:has(#community-panel[open] #community-tab-moments[aria-selected="true"]) .app-header{visibility:hidden;pointer-events:none}
-}
+/* #1802: 예전에는 휴대폰 순간 감상에서 머리줄을 통째로 숨겼다(#1769). 이제 남긴다 — 메뉴가 없으면 서재로 갈 길이 없다.
+   낮은 가로(아래 #1515 규칙)만 전체 화면 재생으로 남긴다: 세로 높이가 곧 영상 넓이인 화면이라 머리줄을 넣으면 영상이 작아진다. */
 
 @media(max-width:780px){
  /* 재생 면 좌우에 손가락 이동용 좁은 여백을 둔다. 영상 위에는 층을 올리지 않는다. */
@@ -576,3 +577,9 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-moments-panel .moments-rail-button{min-width:44px;min-height:44px}
 #community-moments-panel .moments-rail-label,
 #community-moments-panel .moments-rail-count{font-size:12px}
+
+/* #1802: 휴대폰 순간 감상은 머리줄(☰ 포함) 아래에서 연다 — 내려온 만큼만 영상 칸 높이를 덜어 낸다.
+   영상 칸 폭은 .moments-card의 width 규칙이 그대로 정하므로 세로 영상의 폭은 줄지 않는다. */
+@media(max-width:780px){
+ #community-moments-panel .moments-stage{height:calc(100dvh - var(--lt-stage-top,57px) - 48px - env(safe-area-inset-bottom))}
+}

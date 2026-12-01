@@ -606,8 +606,6 @@ html[data-lt-theme=garden] #cleanup-panel input:not([type=checkbox]),html[data-l
 .tree-frame:has(> .tree-slot > #record-menu[hidden]):has(> .tree-views[hidden]){display:none}
 .tree-frame .tree-slot{margin-left:0}
 .tree-frame .tree-views{margin-left:0;padding-left:0;border-left:0;gap:2px;align-self:stretch;align-items:center;min-height:44px}
-/* 261119 대표 결정: 고른 탭은 채운 판이 아니라 글자로 표시한다 — 밑줄 2px + 진한 글자(현재 화면은 aria-current 1개). */
-.tree-frame .tree-views>button[aria-current=true]{background:transparent;color:var(--lt-role-accent-ink);box-shadow:none;font-weight:600;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px;text-decoration-color:currentColor}
 @media(max-width:780px){.tree-frame .tree-views>button{font-size:14px}}
 .tree-slot{position:relative;display:flex;align-items:center;flex:0 0 auto;margin-left:6px}
 /* #1090: 트리 글자는 단추 밖 고정, 390에서는 자리가 좁아 숨긴다. */
@@ -666,9 +664,7 @@ nav .tree-frame{scroll-snap-align:center}
 #header-overflow button{min-height:44px;text-align:left;border:0;border-radius:10px;background:none;color:var(--lt-pearl);padding:0 10px;font-size:13px}
 /* #1488: 휴대폰 메뉴의 처리방침·약관 링크 항목도 단추 항목과 같은 줄 모양이다. */
 #header-overflow a[role=menuitem]{display:flex;align-items:center;min-height:44px;border-radius:10px;color:var(--lt-pearl);padding:0 10px;font-size:13px;text-decoration:none}
-/* #1285 11번: 접힌 메뉴의 둘러보기 항목도 데스크탑 탭과 같은 투명 테두리·나침반으로 구분한다. */
-#header-overflow button.lt-discover-item:not([aria-current]){border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:transparent;display:flex;align-items:center;gap:8px;padding:0 12px}
-#header-overflow button.lt-discover-item .header-compass{width:16px;height:16px;flex:0 0 auto;color:var(--lt-gold)}
+/* #1802: 접힌 메뉴의 둘러보기만 따로 꾸미지 않는다 — 여섯 탭이 같은 모양이다(topmenu.css). */
 #mobile-more{display:none;min-width:44px;justify-content:center}
 @media(max-width:1020px){.app-header{padding:9px 14px;gap:10px}.main-nav>button{padding:0 8px;font-size:12px}nav #record-menu{max-width:150px}}
 /* #1029 데스크탑: 트리 이름 길이와 무관하게 단추 폭을 180px로 고정한다. 옆 탭의 x가 밀리지 않고,
@@ -1335,20 +1331,6 @@ nav #record-menu #source-label{flex:1 1 auto;text-align:left}
 html[data-lt-theme=garden] .header-actions .view-toggle>button:not([aria-checked=true]){color:var(--lt-ink)}
 @media(max-width:780px){.header-actions .view-toggle{min-width:84px}}
 
-/* #1246: 공개 트리 입구는 탭이 아니라 첫 화면과 같은 선 나침반·투명 테두리 단추다. */
-@media(min-width:781px){
-html .main-nav>button#community-menu{
- display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;
- min-height:44px;padding:0 12px;margin-left:8px;border:1px solid var(--lt-line);
- border-radius:var(--lt-r-pill);background:transparent;box-shadow:none;
- color:var(--lt-muted);text-decoration:none
-}
-html .main-nav>button#community-menu:is(:hover,:focus-visible,[aria-current=true]){
- border-color:var(--lt-pearl);color:var(--lt-pearl);background:transparent;text-decoration:none;box-shadow:none
-}
-html .main-nav>button#community-menu[aria-current=true]{font-weight:600;border-color:var(--lt-gold);color:var(--lt-gold)}
-#community-menu .header-compass{width:15px;height:15px;flex:none}
-}
 
 
 /* #1246: 권한 단추가 없어도 칸은 그대로 둔다. 숨긴 단추는 초점·클릭 대상이 아니다. */
@@ -1374,7 +1356,6 @@ html[data-lt-auth-phase=pending] .app-header .tree-prefix{visibility:hidden}
  .app-header .tree-frame .tree-views{display:grid;grid-template-columns:56px 68px 56px 44px 56px;gap:2px}
  .app-header .tree-frame .tree-views>button[data-view]{padding-inline:0;width:100%}
  .app-header .tree-frame .tree-views>button[data-view="track61-tree.html"]{margin-left:12px;width:calc(100% - 12px)}
- .app-header .main-nav>button#community-menu{width:96px;padding-inline:0}
  .app-header .account-slot>#account-entry{width:72px}
 }
 @media(max-width:780px){
@@ -1396,7 +1377,6 @@ body[data-record-source=share][data-fab-lift=book].lt-book-lightbox-open #toast[
 #community-preview .community-preview-start-help{margin:6px 0 12px;color:var(--lt-ink);font-size:12px;line-height:1.5}
 
 /* #1362: 휴대폰에서만 선택 탭을 채운다(넓은 화면의 기존 모양은 그대로). */
-@media(max-width:780px){nav button[aria-current=true],.tree-frame .tree-views>button[aria-current=true]{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}}
 
 /* #1367: shared picker is anchored to the active screen, not the top navigation. */
 .app-header .tree-slot:has(>#record-menu[hidden]){display:none}
@@ -1515,16 +1495,9 @@ body.lt-book-lightbox-open #lt-visitor-caption{visibility:hidden}
    '책' 탭은 #1488의 누름 크기(최소 44px)와 같은 44px로 둔다. */
 @media(min-width:781px){
  .app-header .brand{flex:0 0 101px;width:101px}
- .app-header .main-nav>button#community-menu{flex:0 0 auto;width:calc(43px + 3.46em);padding-inline:0}
  .app-header .tree-frame .tree-views>button[data-view]{width:45px;padding-inline:0}
  .app-header .tree-frame .tree-views>button[data-view="track59-sketchbook.html"]{width:44px}
 }
-
-/* #1521 */
-body.home-screen .app-header .main-nav>button#community-menu{font-size:14px;letter-spacing:.02em;font-weight:400;color:var(--lt-role-text-strong);border-color:var(--lt-role-text-strong);gap:5px}
-body.home-screen .app-header .main-nav>button#community-menu:is(:hover,:focus-visible,[aria-current=true]){border-color:var(--lt-gold);color:var(--lt-gold)}
-body.home-screen .app-header .main-nav>button#community-menu[aria-current=true]{font-weight:600}
-@media(min-width:781px){body.home-screen .app-header .main-nav>button#community-menu{width:132px}}
 /* 새 정리 보기만 적용한다. */
 #cleanup-panel[data-cleanup-cards]{width:min(1120px,96vw);max-width:none}
 #cleanup-panel[data-cleanup-cards] .cleanup-scroll{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:12px 24px;align-content:start}

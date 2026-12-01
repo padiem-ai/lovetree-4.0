@@ -2636,7 +2636,8 @@ test('#657 후속 261117: 상단 탭 글자 통일과 고른 탭 칸 높이(390�
         if (width !== 390) {
           for (const tab of fonts.tabs) {
             assert.equal(tab.size, '14px', `${width}/${theme}/${tab.view}: 묶음 탭 글자 14px`);
-            assert.equal(tab.weight, '400', `${width}/${theme}/${tab.view}: 묶음 탭 굵기 같음`);
+            // #1802 디자인 기준 ⑤(대표 결정 11-30): 위쪽 메뉴 여섯 탭은 모두 14px/500으로 같다(이전 400).
+            assert.equal(tab.weight, '500', `${width}/${theme}/${tab.view}: 묶음 탭 굵기 500으로 같음`);
           }
         }
         const unselected = fonts.tabs.filter((t) => !t.current);
