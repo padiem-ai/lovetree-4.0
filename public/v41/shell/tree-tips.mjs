@@ -30,7 +30,7 @@ function closeTreeTips(remember=true){
 // 이슈 666: 계정 메뉴와 첫 트리 안내는 한 번에 하나만 보인다. 안내(z-index 25)는 머리줄 상자
 // (z-index 5) 안에 있는 메뉴 위로 떠 메뉴 항목을 가렸다. 메뉴가 열려 있으면 안내는 미뤄 두고,
 // 메뉴가 닫히면 그때 띄운다. 미뤘다고 '봤음'으로 적지 않는다 — 닫은 뒤에도 다시 보여 준다.
-function accountMenuOpen(){const pop=$('account-popover');return !!pop&&!pop.hidden;}
+function accountMenuOpen(){return ['account-popover','header-overflow'].some(id=>$(id)?.hidden===false);}
 let tipsHeld=false;
 function tipsFollowAccountMenu(){
   const box=$('tree-tips');
@@ -73,8 +73,10 @@ function syncTreeTips(takeFocus=true){
 // 창이 닫힐 때마다 안내를 다시 맞춘다 — 열려 있는 창이 없어지면 숨긴 안내를 다시 띄운다(#845).
 document.addEventListener('close',()=>tipsFollowDialogs(),true);
 // 계정 메뉴가 열리고 닫힐 때마다 안내와의 순서를 다시 맞춘다(메뉴를 여는 길이 여럿이라 상태 변화를 본다).
-const accountPopoverBox=$('account-popover');
-if(accountPopoverBox)new MutationObserver(()=>tipsFollowAccountMenu()).observe(accountPopoverBox,{attributes:true,attributeFilter:['hidden']});
+for(const id of ['account-popover','header-overflow']){
+ const menu=$(id);
+ if(menu)new MutationObserver(tipsFollowAccountMenu).observe(menu,{attributes:true,attributeFilter:['hidden']});
+}
 $('tree-tips-close')?.addEventListener('click',()=>{closeTreeTips();noticeQueue.release('tips');});
 // #571: 안내의 [이름 바꾸기]는 트리 관리 창을 바로 열고 이름 칸에 초점을 둔다(openTreeManager가 초점을 옮긴다).
 // 창이 열려 있는 동안은 안내 판이 숨고(#845), 이름 창을 닫고 돌아오면 두 번째 안내와 알겠어요가 다시 보인다 —

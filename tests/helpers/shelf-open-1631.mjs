@@ -1,3 +1,4 @@
+import { openHeaderSettings } from './shell-states.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -93,8 +94,7 @@ test('#1631 서재 미리보기·바로 펼치기 선택과 복원', {
   }
   async function setting(page,mode) {
     if (!(await page.locator('#account-settings').evaluate(el => el.open))) {
-      await page.locator('#account-avatar').click();
-      await page.locator('#account-open-settings').click();
+      await openHeaderSettings(page);
       await page.locator('#account-settings[open]').waitFor({ state:'visible' });
     }
     const button = page.locator('[data-shelf-open-mode="' + mode + '"]');

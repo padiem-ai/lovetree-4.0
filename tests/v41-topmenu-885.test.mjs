@@ -29,6 +29,149 @@ async function waitTreeChoiceClosed(page, timeout) {
 
 const SCREENS = [['shelf', '#my/shelf'], ['book', '#my/book'], ['board', '#my/board'], ['map', '#my/network']];
 
+test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout: 240000 }, async () => {
+  const { openShellState, fixtureTree } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const shots = process.env.LT_1885_SHOT_DIR;
+  const rows = [];
+  let browser;
+  try {
+    browser = await chromium.launch({headless:true});
+    if (shots) mkdirSync(shots,{recursive:true});
+    for (const [width,height] of [[390,844],[390,740],[360,800],[844,390],[1440,900]]) {
+      for (const theme of ['night','garden']) for (const kind of ['guest','member']) {
+        const phone = width !== 1440;
+        const member = kind === 'member';
+        const key = `${width}x${height}-${theme}-${kind}`;
+        const { ctx,page,errors } = await openShellState(browser,origin,{
+          kind,screen:'home',width,height,theme,touch:phone,account:{admin:theme==='garden'},
+          prefs:{displayName:'시험 계정'},extraTrees:[{...fixtureTree(),inbox:true}],stats:{trees:11,moments:42}
+        });
+        try {
+          const more=page.locator('#mobile-more');
+          const menu=page.locator('#header-overflow');
+          const avatar=page.locator('#account-avatar');
+          const accountMenu=page.locator('#account-popover');
+          const frame=page.frameLocator('#view');
+          const capture=async (name)=>{if(shots)await page.screenshot({path:`${shots}/${key}-${name}.png`,animations:'disabled'});};
+          const count=frame.locator('.home-count-name').filter({hasText:/^모두의 순간$/});
+          await count.waitFor({state:'visible',timeout:15000});
+          const stats=await frame.locator('.home-count-name').evaluateAll(elements=>elements.map(el=>{
+            const box=el.getBoundingClientRect();
+            const shift=frameElement.getBoundingClientRect();
+            const notice=parent.document.getElementById('updates-card');
+            const band=notice.getBoundingClientRect();
+            const top=box.top+shift.top,bottom=box.bottom+shift.top;
+            const noticeOverlap=!notice.hidden&&top<band.bottom&&bottom>band.top&&box.right+shift.left>band.left&&box.left+shift.left<band.right;
+            return {name:el.textContent,top,bottom,noticeOverlap};
+          }));
+          if(phone&&height>=740){
+            const expected=member?['순간','정리 전','모두의 트리','모두의 순간','내 트리','내 공개 트리']:['예시 모두의 트리','모두의 순간'];
+            assert.deepEqual(stats.map(row=>row.name),expected,key);
+            assert.ok(stats.every(row=>row.top>=0&&row.bottom<=height-56),`${key} ${JSON.stringify(stats)}`);
+            assert.ok(stats.every(row=>!row.noticeOverlap),`${key} ${JSON.stringify(stats)}`);
+          }
+          await capture('closed');
+          if(width===844&&member&&shots){
+            await frame.locator('.home-count-name').last().scrollIntoViewIfNeeded();
+            await capture('counts');
+            await frame.locator('body').evaluate(()=>window.scrollTo(0,0));
+          }
+          await more.click();
+          const geometry=await menu.evaluate(e=>{
+            const rect=el=>{const r=el.getBoundingClientRect();return {x:r.left,y:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height};};
+            const items=[...e.querySelectorAll('[role=menuitem]')].map(item=>({
+              name:item.querySelector('.lt-fold-account-name')?.textContent||item.textContent.trim(),
+              ...rect(item),font:parseFloat(getComputedStyle(item).fontSize),
+              hit:item.contains(document.elementFromPoint(item.getBoundingClientRect().x+item.offsetWidth/2,item.getBoundingClientRect().y+item.offsetHeight/2))
+            }));
+            const overlap=items.flatMap((a,i)=>items.slice(i+1).filter(b=>Math.min(a.r,b.r)>Math.max(a.x,b.x)&&Math.min(a.b,b.b)>Math.max(a.y,b.y)));
+            const header=[...document.querySelectorAll('.header-actions>button,.account-slot>button,.account-slot>a')]
+              .filter(el=>el.checkVisibility({checkVisibilityCSS:true})&&getComputedStyle(el).position!=='fixed')
+              .map(el=>({id:el.id,...rect(el)}));
+            return {items,overlap:overlap.length,header,box:rect(e),overflow:document.documentElement.scrollWidth-innerWidth};
+          });
+          rows.push({key,buttons:geometry.header.map(({id,w,h})=>[id,w,h]),items:geometry.items.length,overlap:geometry.overlap,overflow:geometry.overflow,menu:geometry.box,countBottom:Math.max(...stats.map(s=>s.bottom))});
+          assert.equal(geometry.overlap,0,key);
+          assert.equal(geometry.overflow,0,key);
+          const labels=geometry.items.map(item=>item.name);
+          assert.equal(new Set(labels).size,labels.length,key);
+          assert.ok([geometry.box,...geometry.items].every(({x,y,r,b})=>x>=0&&y>=0&&r<=width&&b<=height),key);
+          assert.ok(geometry.items.every(({w,h,hit,font})=>w>=44&&h>=44&&hit&&font>=12),`${key} ${JSON.stringify(geometry.items)}`);
+          assert.ok(geometry.header.every(({w,h})=>w>=44&&h>=44),key);
+          if(phone){
+            assert.deepEqual(geometry.header.map(({id})=>id),['theme-toggle','mobile-more'],key);
+            assert.deepEqual(labels,[member?'시험 계정':'로그인','첫 화면','둘러보기','서재','트리','보드','책','지도','＋ 순간 추가',
+              ...(member?['내 소식']:[]),'새 소식','공지','의견 보내기','어떻게 쓰나요','개인정보 처리방침','이용약관',...(member?['로그아웃']:[])],key);
+          } else if(member){
+            await avatar.click();
+            assert.equal(await menu.isHidden(),true,key);
+            await accountMenu.waitFor({state:'visible',timeout:5000});
+            const names=(await accountMenu.getByRole('menuitem').allTextContents()).map(s=>s.replace(/\d+$/,'').trim());
+            assert.equal(names.some(name=>labels.includes(name)),false,key);
+            await capture('account');
+            const themeBefore=await page.locator('html').getAttribute('data-lt-theme');
+            await page.locator('#theme-toggle').click();
+            assert.equal(await accountMenu.isHidden(),true,key);
+            assert.equal(await page.locator('html').getAttribute('data-lt-theme'),themeBefore,key);
+            await avatar.click();
+            await page.keyboard.press('Escape');
+            assert.equal(await accountMenu.isHidden(),true,key);
+            await avatar.click();
+            await more.click();
+            assert.equal(await accountMenu.isHidden(),true,key);
+          }
+          await capture('menu');
+          await page.keyboard.press('Escape');
+          assert.equal(await menu.isHidden(),true,key);
+          assert.equal(await more.evaluate(e=>document.activeElement===e),true,key);
+          await more.click();
+          const themeBefore=await page.locator('html').getAttribute('data-lt-theme');
+          await page.locator('#theme-toggle').click();
+          assert.equal(await menu.isHidden(),true,key);
+          assert.equal(await page.locator('html').getAttribute('data-lt-theme'),themeBefore,key);
+          const probe=await frame.locator('body').evaluate(body=>{
+            const button=document.createElement('button');button.textContent='시험';
+            button.style.cssText='position:fixed;bottom:0;left:0;z-index:99999;width:44px;height:44px';
+            button.onclick=()=>body.dataset.probeClicked='yes';body.append(button);
+            return {x:22,y:frameElement.getBoundingClientRect().bottom-22};
+          });
+          await more.click();
+          if(phone)await page.touchscreen.tap(probe.x,probe.y);else await page.mouse.click(probe.x,probe.y);
+          assert.equal(await menu.isHidden(),true,key);
+          assert.equal(await frame.locator('body').getAttribute('data-probe-clicked'),null,key);
+          if(phone&&member&&width===390&&height===740){
+            await more.click();
+            await menu.locator('.lt-fold-account').click();
+            await page.locator('#account-settings[open]').waitFor({state:'visible',timeout:10000});
+            await page.locator('#settings-tab-account').click();
+            await capture('settings');
+            const ops=page.locator('#settings-ops-open');
+            if(theme==='garden'){
+              await ops.waitFor({state:'visible',timeout:10000});
+              const popup=page.waitForEvent('popup');
+              await ops.click();
+              const opened=await popup;
+              try {await opened.waitForURL('**/admin.html',{timeout:10000});} finally {await opened.close();}
+            }else assert.equal(await ops.isHidden(),true,key);
+            await page.locator('#settings-assets-open').click();
+            await page.locator('#account-assets[open]').waitFor({state:'visible',timeout:10000});
+            await page.locator('[data-close="account-assets"]').click();
+            await page.locator('#account-my-posts').click();
+            await page.locator('#myposts-panel[open]').waitFor({state:'visible',timeout:10000});
+          }
+          assert.deepEqual(errors,[],key);
+        } finally { await ctx.close(); }
+      }
+    }
+  } finally {
+    console.log('#1885 '+JSON.stringify(rows));
+    if(browser)await browser.close();
+    await new Promise(resolve=>server.close(resolve));
+  }
+});
+
 test('상단 메뉴: 같은 글자 크기·테두리 0·세로선 0·현재 탭 1·탭 x 고정', { skip: skip || !REQUIRE ? skip || 'LT_TOPMENU_REQUIRE=1 일 때 실행' : false }, async () => {
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -742,23 +885,19 @@ test('#1350 머리줄 오른쪽 간격: 390·844·1440 × 밤·정원 × 로그�
             await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
             const themeButton = document.getElementById('theme-toggle').getBoundingClientRect();
             const slot = document.querySelector('.header-actions > .account-slot').getBoundingClientRect();
-            const entry = document.getElementById('account-entry').getBoundingClientRect();
+            const more = document.getElementById('mobile-more').getBoundingClientRect();
             return { gap: Math.round((slot.left - themeButton.right) * 100) / 100,
-              slotWidth: Math.round(slot.width), entryWidth: Math.round(entry.width),
+              slotWidth: Math.round(slot.width), menuGap: Math.round((more.left - themeButton.right)*100)/100,
               overflow: Math.max(0, document.documentElement.scrollWidth - innerWidth) };
           }, { theme, auth });
           const label = width + '/' + theme + '/' + auth;
-          if (width >= 781) {
-            const expected = auth === '로그아웃' ? (width === 1440 ? 12 : 8)
-              : (width === 1440 ? 146 : 138);
+          if (width === 1440) {
+            const expected = auth === '로그아웃' ? 12 : 146;
             assert.equal(result.gap, expected, label + ': 테마와 계정 사이 간격');
             assert.equal(result.slotWidth, 80, label + ': 계정 칸 폭');
           } else {
-            // #1488 3번: 휴대폰 계정 칸은 56px(로그인 단추·계정 알약이 칸을 채운다) — 세 단추 간격 8px.
-            assert.equal(result.slotWidth, 56, label + ': 휴대폰 계정 칸 56px');
-            assert.equal(result.gap, 8, label + ': 휴대폰 테마와 계정 사이 8px');
-            if (auth === '로그아웃') assert.equal(result.entryWidth, 56,
-              label + ': 휴대폰 로그아웃 단추 56px 유지');
+            assert.equal(result.slotWidth, 0, label + ': 휴대폰 계정 칸 없음');
+            assert.equal(result.menuGap, 8, label + ': 휴대폰 테마와 메뉴 사이 8px');
           }
           assert.equal(result.overflow, 0, label + ': 가로 넘침 0');
           measurements.push({ width, theme, auth, ...result });
@@ -780,7 +919,8 @@ test('#1350 머리줄 오른쪽 간격: 390·844·1440 × 밤·정원 × 로그�
           await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
           const gap = () => {
             const a = document.getElementById('theme-toggle').getBoundingClientRect();
-            const b = document.querySelector('.header-actions > .account-slot').getBoundingClientRect();
+            const slot = document.querySelector('.header-actions > .account-slot');
+            const b = (slot.getClientRects().length ? slot : document.getElementById('mobile-more')).getBoundingClientRect();
             return Math.round((b.left - a.right) * 100) / 100;
           };
           const before = gap();
@@ -796,7 +936,7 @@ test('#1350 머리줄 오른쪽 간격: 390·844·1440 × 밤·정원 × 로그�
           observer.disconnect();
           return { before, after: gap(), cls };
         });
-        const compactGap = width === 1440 ? 12 : 8; // #1488 3번: 390도 8px(전에는 4px)
+        const compactGap = width === 1440 ? 12 : 8;
         assert.equal(noHint.before, compactGap,
           width + '/' + theme + ': 로그인 흔적이 없으면 확인 중에도 예약 칸을 두지 않는다');
         assert.equal(noHint.after, compactGap,
@@ -848,15 +988,16 @@ test('#1488 머리줄: 390 오른쪽 간격 8px·누름 44px·순간 추가 올�
     return { theme, account, more, brand: box('.app-header .brand'), community: box('#community-menu'), labelSize: label && label.getClientRects().length ? parseFloat(getComputedStyle(label).fontSize) : null, tabs: tabs.map((x) => ({ t: x.t, w: x.b.w, h: x.b.h, x: x.b.x })) };
   }, BOX_FN.toString());
   try {
-    // 3번: 390 로그인(계정 동그라미)·로그아웃(로그인 단추) 모두 테마→계정→☰ 간격이 8px로 같다.
+    // 3번: 390 로그인·로그아웃 모두 테마→☰ 간격이 8px로 같다.
     for (const theme of ['night', 'garden']) for (const kind of ['member', 'guest']) {
       const { ctx, page } = await openShellState(browser, origin, { kind, screen: kind === 'member' ? 'book' : 'home', width: 390, height: 844, theme });
       try {
         const h = await header(page);
-        const g1 = Math.round((h.account.x - h.theme.r) * 10) / 10, g2 = Math.round((h.more.x - h.account.r) * 10) / 10;
-        rows.push({ case: '390-gap', theme, kind, g1, g2, account: h.account });
-        assert.ok(Math.abs(g1 - 8) <= 0.5 && Math.abs(g2 - 8) <= 0.5, `390 ${theme} ${kind}: 테마→계정 ${g1}px·계정→☰ ${g2}px — 둘 다 8px`);
-        assert.ok(h.account.w >= 44 && h.account.h >= 44, '계정 단추 누름 44px 이상');
+        const gap = Math.round((h.more.x - h.theme.r) * 10) / 10;
+        rows.push({ case: '390-gap', theme, kind, gap, account: h.account });
+        assert.equal(h.account, null, '휴대폰에서는 계정 단추를 접는다');
+        assert.ok(Math.abs(gap - 8) <= 0.5, `390 ${theme} ${kind}: 테마→☰ ${gap}px — 8px`);
+        assert.ok(h.more.w >= 44 && h.more.h >= 44, '메뉴 단추 누름 44px 이상');
         assert.ok(h.brand.h >= 44, `390 로고 링크 높이 44px 이상(${h.brand.h})`);
       } finally { await ctx.close(); }
     }

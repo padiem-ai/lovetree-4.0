@@ -1,3 +1,4 @@
+import { openHeaderSettings } from './helpers/shell-states.mjs';
 // #1605: 기존 화면 공통 시험 진입점에서 안쪽 띠·책 안내·많은 트리 회귀 검사를 실행한다.
 import './helpers/final-findings-1605-tests.mjs';
 import {clickToolbarTreeChoice,treeChoiceExpanded,treeChoiceFocused} from './helpers/tree-picker-pr3.mjs';
@@ -411,8 +412,7 @@ test('#987 공유 창 폭·단추·대비와 설정 정렬·동그라미·배치
         if(theme==='garden')check(shared.contrast.every(n=>n>=3),'공유 정원 대비 '+width+' '+JSON.stringify(shared.contrast));
         if(width===2560)check(Math.abs(shared.topGap-shared.bottomGap)<=70,'공유 세로 배치 '+theme+' '+JSON.stringify([shared.topGap,shared.bottomGap]));
         await page.locator('#share-panel [data-close]').click();
-        await page.locator('#account-avatar').click();
-        await page.locator('#account-open-settings').click();
+        await openHeaderSettings(page);
         await page.locator('#account-settings[open]').waitFor();
         for(const tab of ['records','profile','account','screen']){
           await page.locator('#settings-tab-'+tab).click();

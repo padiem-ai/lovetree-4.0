@@ -6,26 +6,61 @@ import {createTreeMenu} from "./tree-menu.mjs";
 import {normalizeTitleDisplay, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment, normalizeBookDisplay, normalizeShelfView, coverModeOf, normalizeCoverDesign} from "../domain.mjs";
 import {thumbnailCandidates, coverFallbackAttrs, fallbackCardData, emotionToneOf, mountThumbFallback, ADD_TITLE_LABEL, VIDEO_UNAVAILABLE_TEXT} from "../thumb-fallback.mjs";
 
+const phoneMenuQuery='(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape)';
+const moreTrigger='#mobile-more, .moments-menu-button';
+
 export function createNavigationMenu(ctx){
   let moreButton, moreMenu, treePopover, treeTrigger, shellTreeMenu, escHTML, treeMomentThumb, treeCoverMarkup, renderTreeMenu, scrollTreeItemIntoView, openTreeMenu, closeTreeMenu;
-  function closeMore(){moreMenu.classList.remove('is-open');moreMenu.hidden=true;moreButton.setAttribute('aria-expanded','false');}
+  let moreOpener;
+  function closeMore(restoreFocus=false){
+   if(!moreMenu||moreMenu.hidden)return;
+   moreMenu.classList.remove('is-open');moreMenu.hidden=true;
+   moreButton.setAttribute('aria-expanded','false');
+   if(restoreFocus)moreOpener?.focus();
+   moreOpener=null;
+  }
 
-  function buildFoldMenu(){
+  function buildFoldMenu(phone){
    moreMenu.replaceChildren();
+   const {$}=ctx;
+   const owned=!$('account-avatar').hidden;
+   const group=(name,style='')=>{
+    const section=document.createElement('div');
+    section.className=`lt-fold-group ${style}`.trim();
+    section.setAttribute('role','group');section.setAttribute('aria-label',name);
+    moreMenu.append(section);return section;
+   };
+   let section=moreMenu;
+   const add=(label,click,mark,tab=false)=>{
+    const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.textContent=label;
+    if(tab)b.classList.add('lt-menu-tab');if(mark)b.setAttribute('aria-current','true');
+    b.onclick=()=>{closeMore(true);click()};section.append(b);return b;
+   };
+   if(phone){
+    if(owned){
+     const entry=add('',()=>{
+      if(ctx.source==='share'&&!ctx.member?.snapshot().owned){location.hash='#my/home';return;}
+      void (0,ctx.openAccountSettings)();
+     });
+     entry.classList.add('lt-fold-account');
+     const avatar=$('account-initial').cloneNode(true);
+     avatar.removeAttribute('id');
+     const name=document.createElement('span');
+     name.className='lt-fold-account-name';
+     name.textContent=ctx.member?.state?.()?.prefs?.displayName?.trim()||$('account-email').textContent||'내 계정';
+     const arrow=document.createElement('span');arrow.textContent='›';arrow.setAttribute('aria-hidden','true');
+     entry.append(avatar,name,arrow);
+    }else add('로그인',()=>(0,ctx.openLoginStart)('first'));
+   }
+   section=group('화면 이동','lt-fold-navigation');
    // #1802: ☰ 메뉴 안에서도 머리줄과 같은 여섯 탭 규칙을 쓴다. 둘러보기 화면이면 둘러보기 하나만 지금 화면이다.
    const explore=document.getElementById?.('community-panel')?.open===true||!!document.body?.classList?.contains?.('community-screen');
-   const add=(label,click,mark,tab=false)=>{const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.textContent=label;if(tab)b.classList.add('lt-menu-tab');if(mark)b.setAttribute('aria-current','true');b.onclick=()=>{closeMore();click()};moreMenu.append(b)};
-   // #635 PR C: 로그아웃 상태 메뉴(≡) 맨 위에 시작 입구 — 첫 화면의 '첫 순간 추가'와 같은 시작 흐름(openLoginStart('first'))으로 간다.
-   // 로그인 상태 메뉴는 바꾸지 않는다.
-   if(ctx.source!=='share')
-    if(!ctx.member?.snapshot().owned)add('내 러브트리 시작하기',()=>(0,ctx.openLoginStart)('first'));
    // #380 2번: 접기 메뉴도 맨 위 메뉴와 같은 구조 — 첫 화면(로고)·둘러보기 · 서재·책·보드·지도 · 순간 추가.
    // 261117 대표 확정: 서재가 탭 줄 [서재][책][보드][지도]의 첫 자리 — 접기 메뉴도 같은 순서를 미러한다.
    // #458: 지금 보고 있는 화면 항목에 aria-current를 남긴다(메뉴를 열 때마다 다시 만들어 지금 상태를 반영한다).
    add('첫 화면',()=>document.querySelector('.brand').click(),!explore&&ctx.current==='src064-orbit.html');
-   add('둘러보기',()=>(0,ctx.$)('community-menu').click(),explore,true);
+   const discoverItem=add('둘러보기',()=>$('community-menu').click(),explore,true);
    // #1285 11번: 390에서는 접힌 메뉴 안에서도 둘러보기를 테두리·나침반으로 구분한다.
-   const discoverItem=moreMenu.lastElementChild;
    discoverItem.classList.add('lt-discover-item');
    const compass=ctx.$('community-menu')?.querySelector('.header-compass');
    if(compass)discoverItem.prepend(compass.cloneNode(true));
@@ -38,23 +73,39 @@ export function createNavigationMenu(ctx){
    add('보드',()=>(0,ctx.show)('track58-pinboard.html',true,'',true),!explore&&ctx.current==='track58-pinboard.html',true);
    add('책',()=>(0,ctx.show)('track59-sketchbook.html',true,'',true),!explore&&ctx.current==='track59-sketchbook.html',true);
    add('지도',()=>(0,ctx.show)('track56-network.html',true,'',true),!explore&&ctx.current==='track56-network.html',true);
-    if(!(0,ctx.$)('write-menu').hidden)add('＋ 순간 추가',()=>(0,ctx.$)('write-menu').click());
-    // #1488(CTO 결정 #1452): 안쪽 화면에서 뺀 바닥 링크 네 항목을 휴대폰 메뉴에도 둔다 — 새 소식·의견 보내기는 같은 창,
-    // 처리방침·약관은 바닥 링크와 같은 주소를 새 창으로 연다.
-    add('새 소식',()=>(0,ctx.$)('updates-link').click());
-    const updatesEntry=moreMenu.lastElementChild;
-    const unread=!!(0,ctx.$)('account-updates')?.classList.contains('has-dot');
-    updatesEntry.classList.add('lt-updates-entry');
-    updatesEntry.classList.toggle('has-dot',unread);
+    if(phone)add('＋ 순간 추가',()=>{
+     if(!owned){ctx.loginPrompt.requireLogin();return;}
+     $('write-menu').click();
+    });
+    section=group('소식','lt-fold-news');
+    if(phone&&owned){
+     const newsEntry=add('내 소식',()=>$('account-my-news').click());
+     newsEntry.classList.add('lt-my-news-entry');
+     const unread=$('account-my-news').classList.contains('has-dot');
+     newsEntry.classList.toggle('has-dot',unread);
+     newsEntry.setAttribute('aria-label',unread?'내 소식 있음':'내 소식');
+    }
+    // PC에서는 계정 메뉴가 공통 항목을 맡는다. 비회원은 계정 메뉴가 없으므로 여기서 연다.
+    if(phone||!owned){
+     const updatesEntry=add('새 소식',()=>$('updates-link').click());
+     const unread=$('account-updates').classList.contains('has-dot');
+     updatesEntry.classList.add('lt-updates-entry');
+     updatesEntry.classList.toggle('has-dot',unread);
      updatesEntry.setAttribute('aria-label',unread?'새 소식 있음':'새 소식');
-     add('공지',()=>document.getElementById('notices-link').click());
-     const noticeEntry=moreMenu.lastElementChild;
-     const noticeUnread=!!document.getElementById('notices-link')?.classList.contains('has-dot');
-     noticeEntry.classList.toggle('has-dot',noticeUnread);
-     noticeEntry.setAttribute('aria-label',noticeUnread?'공지 안 읽음':'공지');
-     add('의견 보내기',()=>ctx.shellSettings.getFeedbackDialog().open());
+    }
+    const noticeEntry=add('공지',()=>$('notices-link').click());
+    const noticeUnread=$('notices-link').classList.contains('has-dot');
+    noticeEntry.classList.toggle('has-dot',noticeUnread);
+    noticeEntry.setAttribute('aria-label',noticeUnread?'공지 안 읽음':'공지');
+    if(phone||!owned){
+     section=group('도움말');
+     add('의견 보내기',()=>$('account-feedback').click());
+     add('어떻게 쓰나요',()=>$('account-guide').click());
+     section=group('약관과 계정','lt-fold-footer');
     for(const link of document.querySelectorAll('.home-links a.feedback-link')){
-     const a=document.createElement('a');a.setAttribute('role','menuitem');a.href=link.getAttribute('href');a.target='_blank';a.rel='noopener';a.textContent=link.textContent.trim();a.onclick=()=>closeMore();moreMenu.append(a);
+     const a=link.cloneNode(true);a.setAttribute('role','menuitem');a.onclick=()=>closeMore(true);section.append(a);
+    }
+     if(owned)add('로그아웃',()=>$('account-logout').click());
     }
    }
   Object.defineProperties(ctx,{
@@ -84,25 +135,37 @@ export function createNavigationMenu(ctx){
      } catch {}
     });
 
-    (0,ctx.$)('mobile-more').addEventListener('click',event=>{
-     event.stopPropagation();
-     if(moreMenu.hidden){buildFoldMenu();moreMenu.hidden=false;moreMenu.classList.add('is-open');moreButton.setAttribute('aria-expanded','true');}
-     else closeMore();
+    const phone=matchMedia(phoneMenuQuery);
+    const accountMenu=ctx.$('account-popover'),accountButton=ctx.$('account-avatar');
+    (0,ctx.$)('mobile-more').addEventListener('click',()=>{
+     if(!moreMenu.hidden){closeMore(true);return;}
+     ctx.closeAccountMenu();
+     ctx.$('toast').hidden=true;
+     moreOpener=moreButton.checkVisibility({checkVisibilityCSS:true})?moreButton:document.querySelector('.moments-menu-button');
+     buildFoldMenu(phone.matches);
+     moreMenu.hidden=false;moreMenu.classList.add('is-open');moreButton.setAttribute('aria-expanded','true');
+     moreMenu.querySelector('[role=menuitem]')?.focus({preventScroll:true});
     });
-
-    moreMenu.addEventListener('click',event=>{
-     if(event.target.closest('button'))closeMore();
-    });
-
-    document.addEventListener('click',event=>{
-     if(!moreMenu.contains(event.target)&&event.target!==moreButton)closeMore();
-    });
-
-    document.addEventListener('keydown',event=>{
-     if(event.key==='Escape'&&!moreMenu.hidden){closeMore();moreButton.focus();}
-    });
-
-    addEventListener('resize',()=>{if(matchMedia('(min-width:781px)').matches)closeMore();});
+    // 닫는 누름은 바깥 단추와 프레임 안으로 전달하지 않는다. 두 메뉴 단추로는 바로 바꿀 수 있다.
+    function dismissOutside(event){
+     const accountOpen=!accountMenu.hidden;
+     if(moreMenu.hidden&&!accountOpen)return;
+     const target=event.target;
+     if((accountOpen?accountMenu:moreMenu).contains(target)||target.closest?.(`${moreTrigger}, #account-avatar`))return;
+     event.preventDefault();event.stopImmediatePropagation();
+     if(event.type==='click'){
+      if(accountOpen){ctx.closeAccountMenu();accountButton.focus();}
+      else closeMore(true);
+     }
+    }
+    for(const type of ['pointerdown','pointerup','click','contextmenu'])addEventListener(type,dismissOutside,true);
+    addEventListener('keydown',event=>{
+     if(event.key!=='Escape'||(moreMenu.hidden&&accountMenu.hidden)||ctx.$('lt-confirm')?.open)return;
+     event.preventDefault();event.stopImmediatePropagation();
+     if(!moreMenu.hidden)closeMore(true);
+     else{ctx.closeAccountMenu();accountButton.focus();}
+    },true);
+    phone.addEventListener('change',()=>{closeMore();ctx.closeAccountMenu();});
 
     // #458: 화상 키보드가 올라오면(시각 창이 눌리면) 떠 있는 단추가 입력 칸을 가리지 않게 숨긴다.
     if(window.visualViewport){const fabKbd=()=>document.body.classList.toggle('lt-kbd',window.visualViewport.height<window.innerHeight-120);window.visualViewport.addEventListener('resize',fabKbd);fabKbd();}
