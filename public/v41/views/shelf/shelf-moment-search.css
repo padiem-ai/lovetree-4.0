@@ -3,11 +3,16 @@
 html[data-v41-screen=shelf] .shelf-find {
   display: grid;
   gap: 8px;
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
   margin: 14px 0 4px;
 }
 html[data-v41-screen=shelf] .shelf-find-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
   gap: 8px;
 }
 html[data-v41-screen=shelf] .shelf-find-label {
@@ -18,7 +23,7 @@ html[data-v41-screen=shelf] .shelf-find-label {
   white-space: nowrap;
 }
 html[data-v41-screen=shelf] .shelf-find-input {
-  flex: 1 1 auto;
+  flex: 1 1 200px;
   min-width: 0;
   min-height: 44px;
   padding: 0 14px;
@@ -42,6 +47,8 @@ html[data-v41-screen=shelf] .shelf-find-count {
   white-space: nowrap;
 }
 html[data-v41-screen=shelf] .shelf-find-results {
+  box-sizing: border-box;
+  max-width: 100%;
   max-height: 46vh;
   overflow: auto;
   padding: 4px;
@@ -65,6 +72,8 @@ html[data-v41-screen=shelf] .shelf-find-list {
 html[data-v41-screen=shelf] .shelf-find-card {
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr);
+  box-sizing: border-box;
+  min-width: 0;
   gap: 10px;
   align-items: center;
   width: 100%;
