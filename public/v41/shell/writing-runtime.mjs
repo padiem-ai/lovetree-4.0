@@ -280,7 +280,7 @@ export function createWritingRuntime(ctx){
       discoverOf:treeId=>ctx.discoverOf?.(treeId)??null,
       // #1495: 공유 판에서 바꾼 값은 서재 표시·내 소식 줄이 같이 본다.
       rememberDiscover:(treeId,discover)=>ctx.rememberDiscover?.(treeId,discover),
-      notify:text=>(0,ctx.notify)(text),
+      notify:(text,options)=>(0,ctx.notify)(text,options),
       panel:id=>(0,ctx.panel)(id),
       openSettingsData:intent=>(0,ctx.openAccountData)(intent),
       show:(file,write)=>(0,ctx.show)(file,write),

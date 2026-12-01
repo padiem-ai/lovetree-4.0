@@ -18,6 +18,7 @@ import {POPULAR_STAGE_TITLE,POPULAR_STAGE_WEEK_LABEL,publicStageCount,stageVoteL
 // #1025: [순간] 탭 — 공개 세로 순간 숏츠 보기(서버 조회·세로 판정은 기존 한 벌 재사용).
 import {shellViewReady} from './shell/view-ready.mjs';
 import {mountMoments} from './community-moments.mjs';
+import {createViewerHide} from './community-viewer-hide.mjs';
 import {createExploreLayers} from './community-history.mjs';
 // #1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간의 ♡·댓글 수, ♡ 누르기·댓글 쓰기는 순간 단위 API(서버 #1136).
 import {mountMomentList} from './community-moment-list.mjs';
@@ -114,7 +115,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const historyLayers=createExploreLayers();
  let exploreReady;
  const painted = (tab, valid) => { if (tab === currentTab) exploreReady?.(() => tab === currentTab && valid()); };
- const moments=momentsPanel?mountMoments({panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId)=>writeMomentsScopeHash(scope,shareId)}):null;
+ const viewerHide=createViewerHide();
+ const moments=momentsPanel?mountMoments({viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId)=>writeMomentsScopeHash(scope,shareId)}):null;
  let currentTab='trees',hashGuard=false;
  const writeHash=value=>{
   if(typeof history==='undefined'||typeof history.pushState!=='function'||typeof history.replaceState!=='function')return;
@@ -132,6 +134,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    setTimeout(()=>{hashGuard=false;},0);
   }
   let cursor='',loading=false,items=[],selectedId=null,selectedArtist='',loadId=0,publicGroups=[];
+ let treesLoaded=false;
  // #784 그룹 찾기 창·자동완성 상태. publicGroupsAll는 서버가 내려주는 전체 목록(discover)이며
  // publicGroups(칩용 상위 8)와 내 트리의 가수(getArtistGroups)를 tagKey로 하나로 합쳐 쓴다.
  // 새 저장소 키는 없다(#914와 같다).
@@ -505,8 +508,9 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  function render(){
   if(visitItem&&preview.open){renderPreview(visitItem);return;}
   const focusedAction=preview.open?document.activeElement?.dataset.communityAction:'';
-  list.replaceChildren(...items.map(card));
-  if(!items.length&&!loading){
+  const shown=query.value.trim()?items:items.filter(item=>!viewerHide.hidesTree(item.shareId));
+  list.replaceChildren(...shown.map(card));
+  if(!shown.length&&!loading){
    // 이슈 457 5번: 공유할 내 트리가 없으면(로그아웃·트리 0개) "내 트리 공유하기"가 아니라 "첫 트리 만들기"로 바꾼다.
    const canShare=!!hasOwnTree?.();
    // #784: 그룹을 골라 공개 트리가 없을 때 빈 안내를 두 번 겹치지 않는다 — 가운데 카드만 남긴다.
@@ -527,7 +531,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(requestId!==loadId)return;
   loading=false;
   if(!answer.ok){message(answer.message||'공개 트리를 불러오지 못했어요.');more.hidden=true;more.disabled=false;render();return;}
-  items=append?[...items,...answer.items]:answer.items;cursor=answer.nextCursor||'';more.hidden=!cursor;more.disabled=false;
+  treesLoaded=true;items=append?[...items,...answer.items]:answer.items;cursor=answer.nextCursor||'';more.hidden=!cursor;more.disabled=false;
   if(!append){publicGroups=Array.isArray(answer.groups)?answer.groups:[];publicGroupsAll=Array.isArray(answer.groupsAll)?answer.groupsAll:[];renderGroups();}
   // #784: 고른 그룹에 공개 트리가 없을 때 빈 안내를 위 한 줄에도 내지 않는다 — 가운데 카드에 하나만 남긴다.
   if(selectedArtist&&!answer.totalVisible)message('');
@@ -549,6 +553,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    if(moments)momentsOn?moments.activate():moments.deactivate();
    topRow.classList.toggle('is-moments',momentsOn);
    if(momentsOn)closeSort();
+   else if(syncHash&&!loading&&!treesLoaded)void load(false,startPopularStages());
    else if (!loading && list.firstElementChild && syncHash) painted('trees', () => !loading && !!list.firstElementChild);
    if(syncHash){
     let value=momentsOn?'#explore/moments':'#explore';
@@ -576,7 +581,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('hashchange',()=>{
    if(hashGuard)return;
    const scope=momentsHash();
-   if(scope||hashNow()==='#explore'){openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(scope){if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();}}
+   if(scope||hashNow()==='#explore'){openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(!scope&&!loading&&!treesLoaded)void load(false,startPopularStages());if(scope){if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();}}
   });
  dialog.addEventListener('close',()=>{if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');
