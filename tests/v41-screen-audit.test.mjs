@@ -732,7 +732,11 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
     const take = async (p, screen) => {
       const audit = await auditPage(p, screen);
       rows.push(...failuresOf(audit, `${width}`, theme));
-      const required = screen === '셸 첫 화면·알림 줄'
+      if(screen==='셸 첫 화면·알림 줄'&&width===390){
+        assert.equal(await p.locator('.home-links').isVisible(),false);
+        assert.equal(await p.locator('#updates-card').isVisible(),true);
+      }
+      const required = screen === '셸 첫 화면·알림 줄' && width !== 390
         ? ['updates-card×.home-links']
         : screen === '새 소식 닫기 버튼' ? ['updates-foot×body-text'] : [];
       for (const pair of required) {
@@ -1777,8 +1781,9 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
       links: getComputedStyle(document.querySelector('.home-links')).display,
       card: getComputedStyle(document.getElementById('updates-card')).display
     }));
-    // #1103: 이 상태는 줄을 비우려고 띠를 닫았다(한 번에 하나). 링크 줄은 창을 닫으면 돌아오고, 닫은 띠는 돌아오지 않는다.
-    assert.deepEqual(restoredFooter, { links: 'flex', card: 'none' }, `순간 목록 창을 닫으면 아래 링크 줄이 돌아온다(닫아 둔 띠는 그대로): ${JSON.stringify(restoredFooter)}`);
+    // 닫아 둔 새 소식 띠는 돌아오지 않는다. 바닥 링크는 넓은 화면에서만 복원된다.
+    assert.deepEqual(restoredFooter,{links:narrow?'none':'flex',card:'none'},
+      '순간 목록을 닫은 뒤 화면 폭에 맞는 아래 줄: '+JSON.stringify(restoredFooter));
     let picked = null;
     for (let i = 0; i < 16; i++) {
       picked = await frameEval(() => {
@@ -2904,33 +2909,22 @@ test('#972 서재·책 상세·둘러보기·새 소식 화면 치수', { skip: 
           await page.goto(`${base}/v41/#shelf`);
           await page.waitForFunction(() => typeof document.querySelector('#community-menu')?.onclick === 'function');
           await page.evaluate(() => document.getElementById('community-menu').click());
-          await page.waitForSelector('#community-panel[open] .community-group-chip:nth-child(4)');
-          const discover = await page.evaluate((screenWidth) => {
-            const rect = sel => document.querySelector(sel).getBoundingClientRect();
-            const rail = rect('#community-groups'), last = rect('#community-groups .community-group-chip:last-child');
-            const button = rect('#community-query'), popular = rect('#community-popular-stages');
-            const form = rect('#community-search-form'), head = rect('#community-panel .panel-heading'), list = rect('.community-results');
-            // #1330: 칩 줄은 가로로 넘기므로 보이는 끝은 칸 오른쪽에서 잘린다 — 잘린 뒤의 칩과 찾기 단추는 겹치지 않는다.
-            const visibleLastRight = Math.min(last.right, rail.right);
-            const overlap = Math.max(0, Math.min(visibleLastRight, button.right) - Math.max(last.left, button.left)) *
-              Math.max(0, Math.min(last.bottom, button.bottom) - Math.max(last.top, button.top));
-            // 빈 인기 무대는 줄을 접는다 — 숨겨진 줄은 정렬에서 뺀다.
-            const popularVisible = !document.querySelector('#community-popular-stages').hidden;
-            const aligned = screenWidth === 390 ? [form, list] : [form, head, list];
-            const alignment = !popularVisible ? 0 : Math.max(...aligned.flatMap(r => [Math.abs(popular.left - r.left), Math.abs(popular.width - r.width)]));
-            const groups = document.querySelector('#community-groups');
-            const scrollable = groups.scrollWidth > groups.clientWidth + 1;
-            const lastChip = groups.querySelector('.community-group-chip:last-child');
-            groups.scrollLeft = groups.scrollWidth;
-            const reached = lastChip.getBoundingClientRect().right <= groups.getBoundingClientRect().right + 1;
-            return { clip: Math.max(0, last.right - rail.right), overlap, gap: rail.top - button.bottom, scrollable, reached,
-              chipHeight: last.height, alignment };
-          }, width);
-          // #1330: 390은 칩 줄을 밀어 넘기므로 처음에 마지막 칩이 밖에 있어도, 끝까지 밀면 닿아야 한다.
-          assert.ok(discover.clip <= 1 || (width === 390 && discover.scrollable && discover.reached), `${theme}/${width}: 마지막 칩 잘림 ${discover.clip}px`);
-          assert.equal(discover.overlap, 0, `${theme}/${width}: 칩과 단추 겹침`);
-          assert.ok(discover.gap >= 8 && discover.chipHeight >= 44, '칩과 윗줄 사이 여백 및 터치 높이');
-          assert.ok(discover.alignment <= 1, `${theme}/${width}: 인기 무대 제목·검색·목록 정렬 오차 ${discover.alignment}px`);
+          await page.waitForSelector('#community-panel[open] .community-favorites-toggle');
+          const discover=await page.evaluate(screenWidth=>{
+            const rect=sel=>document.querySelector(sel).getBoundingClientRect();
+            const row=rect('.community-top-row'),popular=rect('#community-popular-stages');
+            const head=rect('#community-panel .panel-heading'),list=rect('.community-results');
+            const controls=[...document.querySelectorAll('.community-tabs button,.community-search-toggle,.community-sort-trigger,.community-favorites-toggle')].map(el=>el.getBoundingClientRect());
+            const alignment=document.querySelector('#community-popular-stages').hidden?0:
+              Math.max(...(screenWidth===390?[row,list]:[row,head,list]).flatMap(r=>[Math.abs(popular.left-r.left),Math.abs(popular.width-r.width)]));
+            return {clip:Math.max(0,...controls.map(r=>r.right-innerWidth)),overlap:Math.max(0,...controls.slice(1).map((r,i)=>controls[i].right-r.left)),
+              height:Math.min(...controls.map(r=>r.height)),alignment,rail:!!document.querySelector('.community-group-rail')};
+          },width);
+          assert.equal(discover.clip,0);
+          assert.equal(discover.overlap,0);
+          assert.ok(discover.height>=44);
+          assert.equal(discover.rail,false);
+          assert.ok(discover.alignment<=1,theme+'/'+width+': 인기 무대 제목·도구·목록 정렬');
         }
 
         if (width !== 390) {
@@ -4003,7 +3997,7 @@ test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변
         await page.evaluate(() => document.getElementById('share-panel').close());
         if (width === 390) { await page.locator('#mobile-more').click(); await page.locator('#header-overflow button.lt-discover-item').click(); } else await page.locator('#community-menu').click();
         const explore = await page.evaluate(new Function('selectors', 'return (' + roleFn + ')(selectors);'), ['#community-tab-trees', '#community-tab-moments']);
-        assertRolePair(assert, pairs, label + '·둘러보기', explore.vars, explore.looks['#community-tab-trees'], explore.looks['#community-tab-moments'], '--lt-role-line');
+        assertOutlinePair(assert, pairs, label + '·둘러보기', explore.vars, explore.looks['#community-tab-trees'], explore.looks['#community-tab-moments']);
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); server.close(); }
@@ -4244,8 +4238,8 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
   // 그래서 844x390의 noticeView는 카드 우측 위 자리(774.5,77)로 바뀌고(카드 글·틀이 없어져 단추가 카드 안 맨 오른쪽에 놓인다),
   // noticeClose(닫기)는 숨겨져 null이다. 아래 줄의 news·notices·feedback 자리는 공지 링크가 더해져 바뀐 기준이다.
   const expected = {
-    '390x844': { toggle: [278,6,44,44], more: [330,6,44,44], login: null, noticeView: [273.5,740,52.5,38], noticeClose: [332,740,38,38], news: [47,793,44,44], notices: [99,793,22.5,44], feedback: [129.5,793,59.5,44], hero1: [75,315.5,240,44], hero2: [75,377.5,240,44], hero3: [75,527.5,240,44] },
-    '844x390': { toggle: [732,9.5,44,44], more: [784,9.5,44,44], login: null, noticeView: [774.5,77,52.5,44], noticeClose: null, news: [206.6,336,62.1,44], notices: [278.7,336,45.3,44], feedback: [334,336,87.4,44], hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
+    '390x844': { toggle: [278,6,44,44], more: [330,6,44,44], login: null, noticeView: [273.5,740,52.5,38], noticeClose: [332,740,38,38], news: null, notices: null, feedback: null, hero1: [75,341.4,240,44], hero2: [75,403.4,240,44], hero3: [75,553.4,240,44] },
+    '844x390': { toggle: [732,9.5,44,44], more: [784,9.5,44,44], login: null, noticeView: [774.5,77,52.5,44], noticeClose: null, news: null, notices: null, feedback: null, hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
     '1440x900': { toggle: [1232,10,44,44], more: [1380,10,44,44], login: [1296,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], notices: [88.1,846,45.3,44], feedback: [143.4,846,87.4,44], hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
   };
   try {

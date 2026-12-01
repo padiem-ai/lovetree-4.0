@@ -108,13 +108,15 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
     if(SHOTS)await page.screenshot({path:join(SHOTS,width+'-'+theme+'-moments.png'),animations:'disabled'});
     if(ONLY)continue;
     const momentTabs=await rect(page.locator('.community-tabs'));
+    assert.equal(treeRect.height,44,key+' 트리 탭 줄');
+    assert.equal(momentTabs.height,48,key+' 순간 탭 줄');
+    assert.ok(Math.abs(treeRect.x-momentTabs.x)<=1,key+' 탭 시작 위치');
     if(width===390){
      // #1802 대표 결정: 휴대폰 세로 쇼츠는 머리줄을 숨겨 영상 높이를 지키고, 공통 메뉴는 이 줄 끝의 ☰로 연다.
      // 그래서 위 빈 띠 0·영상 시작 48px은 #1499 그대로다.
      assert.equal((await rect(page.locator('.community-top-row'))).y,0,key+' #1499 위 빈 띠 0');
      assert.equal((await rect(page.locator('.moments-stage'))).y,48,key+' #1499 영상 시작');
-     aligned({...treeRect,y:momentTabs.y},momentTabs,key+' tabs');
-    }else aligned(treeRect,momentTabs,key+' tabs');
+    }
     const trigger=page.locator('.moments-scope-trigger');
     assert.equal(await trigger.isVisible(),true,key+' 범위 메뉴');
     // #1767: 순간 화면 오른쪽 위 ×는 트리로 가는 길이 '트리' 단추·뒤로 가기와 겹쳐 없앴다.
@@ -286,9 +288,11 @@ test('#1842 viewer hide flows on phone and desktop in both themes',{skip:browser
     await page.locator('#community-tab-trees').click();
     try{await page.locator('.community-card[data-share-id="'+X.shareId+'"]').waitFor({state:'visible'});}catch(error){console.log('TREE_DIAG',await page.locator('#community-panel').innerText());throw error;}
     assert.equal(await page.locator('.community-card[data-share-id="'+A.shareId+'"]').count(),0);
+    await page.locator('.community-search-toggle').click();
     await page.locator('#community-query').fill('Tree A');
     await page.locator('#community-query').press('Enter');
     await page.locator('.community-card[data-share-id="'+A.shareId+'"]').waitFor({state:'visible'});
+    await page.locator('.community-search-close').click();
     await page.locator('#community-tab-moments').click();await waitTitle(X.title);
     await resetAll();await waitTitle(A.title);
     await page.addInitScript(()=>{const storage=Storage.prototype;const get=storage.getItem,set=storage.setItem;storage.getItem=function(k){if(k==='lt41.viewerHide')throw Error('denied');return get.call(this,k);};storage.setItem=function(k,v){if(k==='lt41.viewerHide')throw Error('denied');return set.call(this,k,v);};});
