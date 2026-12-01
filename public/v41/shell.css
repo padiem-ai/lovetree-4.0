@@ -1657,6 +1657,18 @@ body.home-screen .updates-card:not([hidden]){
   left:16px;right:auto;bottom:76px;width:calc(100% - 32px);max-width:420px;margin:0;
  }
 }
+/* #1826: 짧은 화면(높이 500 이하)은 아래 줄과 가운데 기록 카드가 화면 대부분을 채워, 아래쪽 어디에 둬도 기록을 가린다(844×390·740×360 실측).
+   결정(대표 확인): 높이 500 이하 가로 화면은 알림 카드를 띄우지 않는다. 카드 틀·글·닫기 단추를 숨기고 '보기' 단추만 남긴다.
+   '보기'는 기존 새 소식 창(openUpdates → updates-panel)을 연다. 높이 500 초과 화면은 위 규칙 그대로다. */
+@media(max-height:500px){
+ body.home-screen .updates-card:not([hidden]){
+  top:76px;bottom:auto;left:auto;right:16px;
+  width:auto;max-width:none;padding:0;gap:0;
+  background:none;border-color:transparent;box-shadow:none;
+ }
+ body.home-screen .updates-card-text,
+ body.home-screen .updates-card-actions button:last-child{display:none}
+}
 @media(max-width:520px){
  /* #1761: ＋ 단추와 겹치지 않게 좁은 화면의 간격·여백을 조금 줄이고, 누름 폭은 44px로 지킨다. */
  body.home-screen .home-links{gap:8px}
