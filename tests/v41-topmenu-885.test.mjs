@@ -610,7 +610,8 @@ test('#1246 모든 화면의 순간 추가만 장미색·둘러보기 테두리'
           assert.equal(e.bg,'rgba(0, 0, 0, 0)',key+' 투명 배경');
           assert.equal(e.border,'1px',key+' 테두리');
           assert.equal(e.borderStyle,'solid',key+' 테두리 모양');
-          assert.ok(e.radius>=22,key+' 둥근 단추');
+          // #1802 디자인 기준 ⑤(대표 결정 11-30): 둘러보기도 다른 탭과 같은 둥글기 8이다(알약 22+ 아님).
+          assert.equal(e.radius,8,key+' 둥글기 8(⑤ 메뉴 탭)');
           assert.equal(e.deco,'none',key+' 밑줄 없음');
           assert.equal(e.labelVisible,width===1440,key+' 넓은 화면만 글자 표시');
           }
@@ -622,7 +623,8 @@ test('#1246 모든 화면의 순간 추가만 장미색·둘러보기 테두리'
           if(name==='community'&&width===1440){
             assert.notEqual(e.borderColor,idleExplore.borderColor,key+' 현재 테두리 강조');
             assert.notEqual(e.ink,idleExplore.ink,key+' 현재 글자 강조');
-            assert.ok(Number(e.weight)>Number(idleExplore.weight),key+' 현재 글자 굵기');
+            // #1802: 지금 화면은 금색 테두리·글자로만 표시한다 — 굵기는 여섯 탭 모두 500으로 같다.
+            assert.equal(e.weight,idleExplore.weight,key+' 현재 글자 굵기는 다른 탭과 같다');
           }
           console.log(key,JSON.stringify(m));
         }
@@ -927,6 +929,181 @@ test('#1488 머리줄: 390 오른쪽 간격 8px·누름 44px·순간 추가 올�
     }
   } finally {
     console.log('#1488 머리줄', JSON.stringify(rows));
+    await browser.close();
+    await new Promise((ok) => server.close(ok));
+  }
+});
+
+// #1802: 위쪽 공통 메뉴는 여섯 탭(둘러보기·서재·트리·보드·책·지도)이 화면·상태마다 같은 모양·같은 자리이고,
+// '지금 화면'은 한 가지 방식으로 정확히 하나만 켜진다. 1440은 머리줄, 390은 ☰ 메뉴 안에서 잰다.
+test('#1802 위쪽 공통 메뉴: 여섯 탭 같은 모양·같은 자리, 지금 화면 하나(1440·390 × 밤·정원)', { skip: skip || !REQUIRE ? skip || 'LT_TOPMENU_REQUIRE=1 일 때 실행' : false, timeout: 600000 }, async () => {
+  const { openShellState, SCREEN_FILES } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const rows = [];
+  const LABELS = ['둘러보기', '서재', '트리', '보드', '책', '지도'];
+  const measure = (page) => page.evaluate((labels) => {
+    const shape = (el) => {
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      return {
+        label: el.textContent.trim(), x: Math.round(r.left * 10) / 10, y: Math.round(r.top * 10) / 10,
+        w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10,
+        radius: Math.round(parseFloat(cs.borderTopLeftRadius) * 10) / 10,
+        size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight),
+        ink: cs.color, bg: cs.backgroundColor, border: parseFloat(cs.borderTopWidth),
+        borderColor: cs.borderTopColor, deco: cs.textDecorationLine,
+        current: el.getAttribute('aria-current') === 'true'
+      };
+    };
+    const top = [...document.querySelectorAll('#community-menu, #tree-views button[data-view]')].filter((el) => el.getClientRects().length);
+    const menu = [...document.querySelectorAll('#header-overflow [role="menuitem"]')];
+    const six = labels.map((label) => menu.find((b) => b.textContent.trim() === label)).filter(Boolean);
+    // ☰ 메뉴 항목은 따로 센다(menuCurrent) — 머리줄 자체의 표시만 본다.
+    const current = [...document.querySelectorAll('.app-header [aria-current]:not([aria-current="false"])')].filter((b) => !b.closest('#header-overflow'));
+    const brand = document.querySelector('.app-header .brand');
+    return {
+      tabs: top.map(shape), six: six.map(shape),
+      menuCurrent: menu.filter((b) => b.getAttribute('aria-current') === 'true').map((b) => b.textContent.trim()),
+      headerCurrent: current.map((b) => b.textContent.trim().slice(0, 12)),
+      brandCurrent: brand?.getAttribute('aria-current') || null,
+      brand: brand ? shape(brand) : null,
+      // #1802: 로고는 좌우 8px를 덮는 ::after로 누름 영역을 넓힌다 — 보이는 글자가 줄어도 실제로 눌리는 폭을 잰다.
+      brandHit: (() => {
+        if (!brand) return null;
+        const r = brand.getBoundingClientRect();
+        const inside = (x) => { const el = document.elementFromPoint(x, r.top + r.height / 2); return !!el && (el === brand || brand.contains(el)); };
+        // 좌우 8px 띠는 ::after가 덮는다 — 띠 안쪽(-7.5px)에서 실제로 눌리는지 본다.
+        const left = inside(r.left - 7.5) ? r.left - 8 : r.left;
+        const right = inside(r.right + 7.5) ? r.right + 8 : r.right;
+        return { w: Math.round((right - left) * 10) / 10, h: Math.round(r.height * 10) / 10 };
+      })(),
+      headerHeight: Math.round(document.querySelector('.app-header').getBoundingClientRect().height),
+      // #1802 대표 결정: 휴대폰 쇼츠는 머리줄을 숨긴다 — 그 화면의 로고 누름 영역은 재지 않는다.
+      headerHidden: getComputedStyle(document.querySelector('.app-header')).visibility === 'hidden'
+    };
+  }, LABELS);
+
+  try {
+    for (const width of [1440, 390]) {
+      const height = width === 390 ? 844 : 900;
+      for (const theme of ['night', 'garden']) {
+        const label = `${width}/${theme}`;
+        const { ctx, page } = await openShellState(browser, origin, { kind: 'member', screen: 'home', width, height, theme });
+        try {
+          const seen = {};
+          const openMenu = async () => {
+            if (width > 780) return;
+            if (await page.locator('#header-overflow').isVisible()) return;
+            // #1802 대표 결정: 390 쇼츠는 머리줄을 숨긴다 — 그 화면에서는 쇼츠 줄 끝의 ☰로 같은 메뉴를 연다.
+            const inShorts = await page.locator('.moments-menu-button').isVisible();
+            await page.locator(inShorts ? '.moments-menu-button' : '#mobile-more').click();
+            await page.locator('#header-overflow.is-open').waitFor({ state: 'visible', timeout: 10000 });
+          };
+          const snap = async (name) => {
+            await openMenu();
+            const m = await measure(page);
+            rows.push({ width, theme, name, tabs: m.tabs, six: m.six, headerCurrent: m.headerCurrent, menuCurrent: m.menuCurrent, brandCurrent: m.brandCurrent, brand: m.brand, headerHeight: m.headerHeight });
+            seen[name] = m;
+            if (width <= 780) await page.keyboard.press('Escape');
+            return m;
+          };
+          const goto = async (screen, hash) => {
+            await page.evaluate((h) => { location.hash = h; }, hash);
+            await page.waitForFunction((file) => {
+              const v = document.querySelector('#view:not([hidden])');
+              const p = v?.contentWindow?.location?.pathname || '';
+              return v?.contentDocument?.readyState === 'complete' && (p.endsWith(file) || (file === 'src064-orbit.html' && p.endsWith('/home.html')));
+            }, SCREEN_FILES[screen], { timeout: 20000 });
+            await page.waitForTimeout(350);
+          };
+
+          await snap('home');
+          for (const [screen, hash] of [['shelf', '#my/shelf'], ['tree', '#my/tree'], ['board', '#my/board'], ['book', '#my/book'], ['map', '#my/network']]) {
+            await goto(screen, hash);
+            await snap(screen);
+          }
+          // 둘러보기: 실제 누르는 길(1440은 머리줄 탭, 390은 ☰ 메뉴)로 연다 — 이전 화면(지도)의 표시가 남는지 잰다.
+          if (width > 780) await page.locator('#community-menu').click();
+          else {
+            await openMenu();
+            await page.locator('#header-overflow [role="menuitem"]').filter({ hasText: /^둘러보기$/ }).click();
+          }
+          await page.waitForFunction(() => document.getElementById('community-panel')?.open && location.hash === '#explore', null, { timeout: 20000 });
+          await page.waitForTimeout(400);
+          await snap('explore');
+          await page.locator('#community-tab-moments').click();
+          await page.waitForFunction(() => location.hash.startsWith('#explore/moments') && !document.getElementById('community-moments-panel')?.hidden, null, { timeout: 20000 });
+          await page.waitForTimeout(500);
+          await snap('moments');
+          // 설정: 화면 위에 창이 열린 상태에서도 머리줄 메뉴는 같은 모양·같은 자리다.
+          await goto('book', '#my/book');
+          // 설정 창은 모달이라 ☰를 먼저 열어 두고 창을 띄운다(뒤에서 메뉴는 그대로 잰다).
+          await openMenu();
+          await page.evaluate(() => { const d = document.getElementById('account-settings'); if (d && !d.open) d.showModal(); });
+          await page.waitForTimeout(300);
+          await snap('settings');
+          await page.evaluate(() => document.getElementById('account-settings').close());
+          if (width <= 780) await page.keyboard.press('Escape');
+
+          const base = seen.home;
+          const sixOf = (m) => (width > 780 ? m.tabs : m.six);
+          const geom = (m) => JSON.stringify(sixOf(m).map((t) => [t.label, t.x, t.y, t.w, t.h]));
+          for (const [name, m] of Object.entries(seen)) {
+            const six = sixOf(m);
+            assert.deepEqual(six.map((t) => t.label), LABELS, `${label}/${name}: 여섯 탭이 모두 보인다`);
+            for (const t of six) {
+              assert.equal(t.h, 44, `${label}/${name}/${t.label}: 높이 44 (${t.h})`);
+              assert.equal(t.radius, 8, `${label}/${name}/${t.label}: 둥글기 8 (${t.radius})`);
+              assert.equal(t.size, 14, `${label}/${name}/${t.label}: 글자 14px (${t.size})`);
+              assert.equal(t.weight, 500, `${label}/${name}/${t.label}: 글자 굵기 500 (${t.weight})`);
+            }
+            assert.equal(geom(m), geom(base), `${label}/${name}: 메뉴 크기·자리가 첫 화면과 같다`);
+            if (name === 'home') {
+              assert.equal(m.brandCurrent, 'page', `${label}: 첫 화면은 로고가 지금 화면`);
+              assert.equal(six.filter((t) => t.current).length, 0, `${label}: 첫 화면에는 켜진 탭이 없다`);
+            } else {
+              assert.equal(m.brandCurrent, null, `${label}/${name}: 첫 화면이 아니면 로고 표시를 내린다`);
+              assert.equal(six.filter((t) => t.current).length, 1, `${label}/${name}: 지금 화면 탭은 정확히 하나`);
+              if (name === 'explore' || name === 'moments') assert.equal(six.find((t) => t.current)?.label, '둘러보기', `${label}/${name}: 둘러보기가 지금 화면`);
+            }
+            if (width > 780) assert.equal(m.headerCurrent.length, 1, `${label}/${name}: 머리줄의 지금 화면 표시 하나 (${JSON.stringify(m.headerCurrent)})`);
+            else assert.equal(m.menuCurrent.length, 1, `${label}/${name}: ☰ 메뉴의 지금 화면 표시 하나 (${JSON.stringify(m.menuCurrent)})`);
+            // #1802 390: 보이는 로고 글자는 LT로 줄어도 실제 누름 영역은 44×44 이상이어야 한다.
+            // 머리줄 자체를 숨기는 화면(390 쇼츠)은 ☰ 메뉴로 재므로 로고 검사에서 뺄다.
+            if (width <= 780 && m.brandHit && !m.headerHidden && name !== 'settings') assert.ok(m.brandHit.w >= 44 && m.brandHit.h >= 44, `${label}/${name}: 로고 누름 영역 44px 이상 (${JSON.stringify(m.brandHit)})`);
+          }
+          // 표시 방식(글자·테두리·바탕·밑줄·굵기)도 한 가지다 — 화면마다 같은 계산값.
+          const style = (m) => { const t = sixOf(m).find((x) => x.current); return t ? JSON.stringify([t.ink, t.bg, t.border, t.borderColor, t.deco, t.weight, t.radius]) : null; };
+          const styles = Object.values(seen).map(style).filter((x) => x !== null);
+          assert.equal(new Set(styles).size, 1, `${label}: 지금 화면 표시 스타일이 하나 (${JSON.stringify([...new Set(styles)])})`);
+        } finally {
+          await ctx.close();
+        }
+
+        const share = await openShellState(browser, origin, { kind: 'share', screen: 'book', width, height, theme });
+        try {
+          if (width <= 780) { await share.page.locator('#mobile-more').click(); await share.page.locator('#header-overflow.is-open').waitFor({ state: 'visible', timeout: 10000 }); }
+          const m = await measure(share.page);
+          rows.push({ width, theme, name: 'share', tabs: m.tabs, six: m.six, headerCurrent: m.headerCurrent, menuCurrent: m.menuCurrent, brandCurrent: m.brandCurrent, brand: m.brand, headerHeight: m.headerHeight });
+          const six = width > 780 ? m.tabs : m.six;
+          assert.deepEqual(six.map((t) => t.label), LABELS, `${label}/share: 공개 감상에도 여섯 탭이 모두 보인다`);
+          for (const t of six) {
+            assert.equal(t.h, 44, `${label}/share/${t.label}: 높이 44`);
+            assert.equal(t.radius, 8, `${label}/share/${t.label}: 둥글기 8`);
+            assert.equal(t.size, 14, `${label}/share/${t.label}: 글자 14px`);
+            assert.equal(t.weight, 500, `${label}/share/${t.label}: 굵기 500`);
+          }
+          assert.equal(width > 780 ? m.headerCurrent.length : m.menuCurrent.length, 1, `${label}/share: 지금 화면 표시 하나 (${JSON.stringify(width > 780 ? m.headerCurrent : m.menuCurrent)})`);
+          assert.equal(six.filter((t) => t.current).length, 1, `${label}/share: 켜진 탭 하나`);
+        } finally {
+          await share.ctx.close();
+        }
+      }
+    }
+    console.log('#1802 위쪽 공통 메뉴', JSON.stringify(rows));
+  } finally {
     await browser.close();
     await new Promise((ok) => server.close(ok));
   }

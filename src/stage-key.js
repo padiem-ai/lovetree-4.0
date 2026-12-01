@@ -22,7 +22,7 @@ export function stageKeyForMoment(moment) {
   return { version: 1, platform: 'youtube', videoId, kind, startSeconds, endSeconds };
 }
 
-function matchScore(key, reference) {
+export function stageKeyMatchScore(key, reference) {
   if (key.version !== reference.version || key.platform !== reference.platform ||
       key.videoId !== reference.videoId || key.kind !== reference.kind) return 0;
   if (key.kind !== 'range') return key.startSeconds === reference.startSeconds ? 1 : 0;
@@ -43,7 +43,7 @@ export function findMatchingStageId(key, anchors) {
   let best = null;
   let bestScore = 0;
   for (const anchor of anchors) {
-    const score = matchScore(key, anchor.key);
+    const score = stageKeyMatchScore(key, anchor.key);
     if (score < 0.5) continue;
     if (!best || score > bestScore || (score === bestScore && anchor.registrationOrder < best.registrationOrder)) {
       best = anchor;
