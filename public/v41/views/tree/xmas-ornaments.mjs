@@ -1,6 +1,16 @@
 // #1423 기본 꾸밈 목록. 저장값은 만들지 않으며 모든 항목은 무료다.
 export const XMAS_ORNAMENTS = Object.freeze([
   {
+    id: 'moment-globe',
+    name: '순간 오너먼트 공',
+    graphic: '/v41/views/tree/xmas-ornaments.svg#moment-globe',
+    size: { width: 64, height: 64 },
+    placement: 'branch-tip',
+    source: '자체 제작 SVG·CSS',
+    rights: { owner: '서비스 자체 제작', usage: '서비스 화면과 공유 화면', validUntil: null },
+    price: { type: 'free', amount: 0, currency: 'KRW' }
+  },
+  {
     id: 'gold-star',
     name: '꼭대기 별',
     graphic: '/v41/views/tree/xmas-ornaments.svg#gold-star',
