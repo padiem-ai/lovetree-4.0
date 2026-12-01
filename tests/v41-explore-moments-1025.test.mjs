@@ -1093,7 +1093,16 @@ async function bootScope(browser, { width, height, theme, member, controls = {},
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
-  await ctx.addInitScript(({ theme, memory }) => { try { localStorage.setItem('lt41.theme', theme); if (memory) localStorage.setItem('lt41.momentScope', memory); } catch {} }, { theme, memory: scopeMemory ? JSON.stringify(scopeMemory) : '' });
+  await ctx.addInitScript(({ theme, memory }) => {
+    try {
+      localStorage.setItem('lt41.theme', theme);
+      // 첫 문서에서만 시험용 범위를 심는다. 새로고침에서는 사용자가 고른 값을 보존한다.
+      if (memory && !sessionStorage.getItem('lt41.test.momentScopeSeeded')) {
+        localStorage.setItem('lt41.momentScope', memory);
+        sessionStorage.setItem('lt41.test.momentScopeSeeded', '1');
+      }
+    } catch {}
+  }, { theme, memory: scopeMemory ? JSON.stringify(scopeMemory) : '' });
   const calls = { public: 0, mine: 0, lastShare: '' };
   const mineItems = [{ ...items[0], id: 'mine-1', videoId: 'mine11111111', title: '내 순간 하나', keywords: [] }];
   const workspace = { revision: 1, state: { version: 1, trees: [{ id: 'tree1', subject: '주인', title: '내 트리', moments: [], edges: [] }], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-25T00:00:00.000Z' };
@@ -1289,6 +1298,17 @@ test('#1845 순간 보는 범위 기억(내 순간·특정 트리·주소 우선
    await h.page.locator('.moments-scope-chip[data-scope="all"]').click();
    await h.page.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')?.scope === 'all'; } catch { return false; } }, null, { timeout: 10000 });
    assert.deepEqual(await h.page.evaluate(() => JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')), { scope: 'all', shareId: '' }, 'choosing all remembers all');
+   // 실제 흐름: 고른 범위를 저장한 뒤 같은 페이지를 다시 열어도 범위가 유지된다.
+   await h.page.reload({ waitUntil: 'load' });
+   await h.page.waitForFunction(() => document.querySelector('.moments-scope-trigger')?.textContent?.includes('전체 순간') && !!document.querySelector('#community-moments-panel .moments-stage')?.dataset.ltMomentsId, null, { timeout: 10000 });
+   assert.deepEqual(await h.page.evaluate(() => JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')), { scope: 'all', shareId: '' }, 'chosen all survives reload');
+   await h.page.locator('.moments-scope-trigger').click();
+   await h.page.locator('.moments-scope-chip[data-scope="mine"]').click();
+   await h.page.waitForFunction(() => document.querySelector('#community-moments-panel .moments-title')?.textContent === '내 순간 하나', null, { timeout: 10000 });
+   assert.deepEqual(await h.page.evaluate(() => JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')), { scope: 'mine', shareId: '' }, 'choosing mine remembers mine');
+   await h.page.reload({ waitUntil: 'load' });
+   await h.page.waitForFunction(() => document.querySelector('#community-moments-panel .moments-title')?.textContent === '내 순간 하나', null, { timeout: 10000 });
+   assert.deepEqual(await h.page.evaluate(() => JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')), { scope: 'mine', shareId: '' }, 'chosen mine survives reload');
   } finally { await h.ctx.close(); await new Promise(resolve => h.server.close(resolve)); }
  } finally { await browser.close(); }
 });
