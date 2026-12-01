@@ -47,7 +47,7 @@ export function createStillMomentMixer(){
   }
   return result;
  }
- return {append,reset};
+ return {append,reset,hasPending:()=>pending.length>0};
 }
 
 // 실제 시간 기준 6초. 사용자가 건드리면 남은 시간에서 멈추고, 다음 순간에 새로 시작한다.
