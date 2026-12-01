@@ -1,4 +1,14 @@
 // #1423 기본 꾸밈 목록. 저장값은 만들지 않으며 모든 항목은 무료다.
+// 바탕 그림 네 장은 붓질 코드(tools/xmas-plates)로 직접 그렸다. 바깥 그림 생성 도구나 남의 그림을 쓰지 않았다.
+const plate = (id, name, file, width, height) => ({
+  id, name,
+  graphic: '/v41/views/tree/' + file,
+  size: { width, height },
+  placement: 'background',
+  source: '직접 그림(붓질 코드 tools/xmas-plates)',
+  rights: { owner: '서비스 자체 제작', usage: '서비스 화면과 공유 화면', validUntil: null },
+  price: { type: 'free', amount: 0, currency: 'KRW' }
+});
 export const XMAS_ORNAMENTS = Object.freeze([
   {
     id: 'moment-globe',
@@ -59,5 +69,9 @@ export const XMAS_ORNAMENTS = Object.freeze([
     source: '자체 제작 SVG',
     rights: { owner: '서비스 자체 제작', usage: '서비스 화면과 공유 화면', validUntil: null },
     price: { type: 'free', amount: 0, currency: 'KRW' }
-  }
+  },
+  plate('plate-wide-night', '바탕 그림 · 넓은 화면 · 밤', 'xmas-plate-wide-night.webp', 1920, 1080),
+  plate('plate-phone-night', '바탕 그림 · 휴대폰 · 밤', 'xmas-plate-phone-night.webp', 1080, 1960),
+  plate('plate-wide-garden', '바탕 그림 · 넓은 화면 · 정원', 'xmas-plate-wide-garden.webp', 1920, 1080),
+  plate('plate-phone-garden', '바탕 그림 · 휴대폰 · 정원', 'xmas-plate-phone-garden.webp', 1080, 1960)
 ].map(item => Object.freeze(item)));

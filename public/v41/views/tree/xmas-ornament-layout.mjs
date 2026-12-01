@@ -1,4 +1,6 @@
-// Christmas ornament placement stays independent of persistence and the native tree.
+// #1423 순간 공을 바탕 그림 속 나무 윤곽 안에 건다. 저장값과 기존 나무는 건드리지 않는다.
+import { xmasPlateGeometry, xmasOutlineHalfAt } from './xmas-outline.mjs';
+
 const finite = n => Number.isFinite(n) && n > 0;
 const sortedMoments = moments => {
   const seen = new Set();
@@ -16,146 +18,239 @@ const sortedMoments = moments => {
     });
 };
 
-export function arrangeOrnaments(moments, options = {}) {
+// 공 크기와 간격(배치 단위). 순간이 많을수록 작은 공을 쓴다.
+const SIZES = {
+  wide: [
+    { upTo: 9, diameter: 96, gapX: 18, gapY: 12 },
+    { upTo: 39, diameter: 76, gapX: 12, gapY: 9 },
+    { upTo: Infinity, diameter: 62, gapX: 8, gapY: 6 }
+  ],
+  narrow: [
+    { upTo: 9, diameter: 66, gapX: 8, gapY: 8 },
+    { upTo: 39, diameter: 50, gapX: 7, gapY: 5 },
+    { upTo: Infinity, diameter: 48, gapX: 6, gapY: 5 }
+  ]
+};
+const sizeFor = (narrow, count) => SIZES[narrow ? 'narrow' : 'wide'].find(s => count <= s.upTo);
+// 한꺼번에 보이는 순간 수(별 포함). 넘친 순간은 선물 묶음에 둔다.
+const overviewLimit = narrow => narrow ? 45 : 60;
+const TOUCH_PAD = 4;
+const MIN_TOUCH = 44;
+const MIN_BALL = 40;
+
+// 단추가 무대 가장자리에서 13픽셀 넘게 떨어지게 맞춘다. 기존 트리는 고른 카드가
+// 가장자리 12픽셀 안에 있으면 화면을 밀어 옮기기 때문이다.
+const STAGE_MARGIN = 13;
+function fitScaleFor(geometry, edge, stageWidth, stageHeight) {
+  const top = geometry.star.top;
+  const bottom = geometry.gift.y + geometry.gift.h;
+  const half = geometry.maxHalf + edge;
+  const scale = Math.min((stageWidth - 2 * STAGE_MARGIN) / (2 * half),
+    (stageHeight - 2 * STAGE_MARGIN) / (bottom - top), 1.6);
+  return { scale: Math.max(.01, scale), bounds: {
+    minX: -half, maxX: half, minY: top, maxY: bottom, width: 2 * half, height: bottom - top
+  } };
+}
+
+// 줄을 나무 높이에 고르게 펴고, 줄마다 윤곽 안에 들어가는 공 수를 센다.
+function planRows(geometry, count, size, wobble) {
+  const { diameter, touch, gapX, gapY } = size;
+  const first = geometry.crown + touch / 2;
+  // 맨 아랫줄: 아래로 나가는 폭도 지름의 사분의 일까지(흩는 폭만큼 더 올린다).
+  const last = geometry.bottom - diameter / 4 - wobble;
+  if (last < first) return { fits: count === 0, ys: [], caps: [], capacity: 0 };
+  const lift = diameter * .12;
+  // 가장 바깥 공의 중심이 갈 수 있는 곳: 중심은 윤곽 안, 밖으로 나가는 폭은 지름의 사분의 일까지.
+  const room = y => Math.min(
+    xmasOutlineHalfAt(geometry.outline, y - lift),
+    xmasOutlineHalfAt(geometry.outline, y),
+    xmasOutlineHalfAt(geometry.outline, y + lift)
+  ) - diameter / 4 - wobble;
+  const capAt = y => {
+    const reach = room(y);
+    return reach < 0 ? 0 : Math.floor(1 + 2 * reach / (touch + gapX));
+  };
+  const most = Math.max(1, Math.floor((last - first) / (touch + gapY)) + 1);
+  const tries = [];
+  for (let rows = 1; rows <= most; rows++) {
+    const ys = rows === 1 ? [first + (last - first) * .45]
+      : Array.from({ length: rows }, (_, i) => first + (last - first) * i / (rows - 1));
+    const caps = ys.map(capAt);
+    tries.push({ ys, caps, capacity: caps.reduce((a, b) => a + b, 0), room });
+  }
+  // 줄이 빽빽하지 않게 삼 할쯤 여유가 있는 가장 적은 줄 수를 먼저 찾는다.
+  const roomy = tries.find(t => t.capacity >= Math.ceil(count * 1.3));
+  const enough = roomy || tries.find(t => t.capacity >= count);
+  if (enough) return { ...enough, fits: true };
+  const best = tries.reduce((a, b) => b.capacity > a.capacity ? b : a, tries[0]);
+  return { ...best, fits: false };
+}
+
+// 공을 줄에 나눈다: 넓은 줄에 더 많이, 빈 줄은 두지 않는다.
+function shareRows(caps, count) {
+  const capacity = caps.reduce((a, b) => a + b, 0);
+  if (!capacity) return caps.map(() => 0);
+  const raw = caps.map(c => c * count / capacity);
+  const out = raw.map(v => Math.floor(v));
+  let left = count - out.reduce((a, b) => a + b, 0);
+  const order = raw.map((v, i) => [v - Math.floor(v), i]).sort((a, b) => b[0] - a[0] || b[1] - a[1]);
+  for (const [, i] of order) {
+    if (!left) break;
+    if (out[i] < caps[i]) { out[i]++; left--; }
+  }
+  for (let i = caps.length - 1; left > 0 && i >= 0; i--)
+    while (left > 0 && out[i] < caps[i]) { out[i]++; left--; }
+  for (let i = 0; i < out.length; i++) {
+    if (out[i] || !caps[i]) continue;
+    let donor = -1;
+    for (let j = 0; j < out.length; j++) if (out[j] > 1 && (donor < 0 || out[j] > out[donor])) donor = j;
+    if (donor < 0) break;
+    out[donor]--; out[i]++;
+  }
+  return out;
+}
+
+function hashKey(value) {
+  let h = 2166136261 >>> 0;
+  for (const char of String(value)) {
+    h ^= char.codePointAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+const unit = value => (value % 1009) / 1008;
+
+function build(moments, options, organic) {
   const narrow = !!options.narrow;
-  const viewportW = finite(options.stageWidth) ? options.stageWidth : (narrow ? 390 : 1440);
-  const viewportH = finite(options.stageHeight) ? options.stageHeight : (narrow ? 688 : 784);
+  const stageWidth = finite(options.stageWidth) ? options.stageWidth : (narrow ? 390 : 1440);
+  const stageHeight = finite(options.stageHeight) ? options.stageHeight : (narrow ? 684 : 796);
   const star = options.star === 'recent' ? 'recent' : 'first';
   const chronological = sortedMoments(moments);
-  const first = chronological.find(v => v.moment.parentId == null) || chronological[0];
-  const pickedTop = star === 'recent' ? chronological[chronological.length - 1] : first;
+  const firstMoment = chronological.find(v => v.moment.parentId == null) || chronological[0];
+  const pickedTop = star === 'recent' ? chronological[chronological.length - 1] : firstMoment;
   const rest = chronological.filter(v => v !== pickedTop);
   if (star === 'recent') rest.reverse();
   const all = pickedTop ? [pickedTop, ...rest] : [];
   const total = all.length;
-  const diameter = narrow ? (total <= 10 ? 66 : total <= 40 ? 50 : 48)
-    : (total <= 10 ? 96 : total <= 40 ? 76 : 62);
-  const touchSize = Math.max(diameter + 4, narrow ? 54 : 66);
-  const starSize = narrow ? Math.max(82, diameter * 1.48) : Math.max(106, diameter * 1.46);
-  const gapX = narrow ? 7 : 14;
-  const compact = narrow && total >= 40 && !options.expanded;
-  const dense = compact && total >= 100;
-  // Recover vertical room on actual 390px screens without overlapping adjacent balls.
-  const rowStep = narrow ? diameter + (dense ? 6 : 7) : diameter + 13;
-  const maxColumns = narrow ? 6 : total <= 40 ? 9 : 12;
-  const topY = compact ? 12 : 24;
-  const rowY = topY + starSize + (dense ? 6 : compact ? 10 : narrow ? 13 : 21);
-  const countFor = cap => {
-    const counts = [];
-    let left = cap;
-    let i = 0;
-    while (left > 0) {
-      const limit = Math.min(++i, maxColumns);
-      const amount = Math.min(limit, left);
-      counts.push(amount);
-      left -= amount;
+  const expanded = options.expanded === true;
+  const wobble = organic ? (narrow ? 1.5 : 3) : 0;
+
+  const wanted = Math.max(0, total - 1);
+  const overview = total >= 100 ? Math.min(wanted, overviewLimit(narrow) - 1) : wanted;
+  const nominal = sizeFor(narrow, overview);
+  // 공은 윤곽 밖으로 지름의 사분의 일까지 나가고, 누름 상자는 거기서 조금 더 크다.
+  const edge = nominal.diameter / 4 + TOUCH_PAD / 2 + 1;
+  const base = xmasPlateGeometry(narrow, 1);
+  const baseFit = fitScaleFor(base, edge, stageWidth, stageHeight);
+
+  // 접힌 보기: 누름 영역 44픽셀과 공 40픽셀을 지키는 가장 큰 공으로 건다.
+  // 화면에서 잰 값이 반올림으로 44보다 작아지지 않게 조금 여유를 둔다.
+  const smallest = Math.max((MIN_TOUCH + .25) / baseFit.scale - TOUCH_PAD, (MIN_BALL + .25) / baseFit.scale);
+  const sized = diameter => ({ ...nominal, diameter, touch: diameter + TOUCH_PAD });
+  let size = sized(Math.max(nominal.diameter, smallest));
+  let rows = planRows(base, overview, size, wobble);
+  while (!rows.fits && size.diameter > smallest) {
+    size = sized(Math.max(smallest, size.diameter - 1));
+    rows = planRows(base, overview, size, wobble);
+  }
+  // 가장 작은 공으로도 모자라면 묶기 전에 공 사이 틈을 조금 좁혀 본다(겹치지는 않는다).
+  for (let tighter = 1; !rows.fits && tighter <= 3; tighter++) {
+    const snug = { ...size, gapX: Math.max(4, nominal.gapX - tighter), gapY: Math.max(2, nominal.gapY - tighter) };
+    const tried = planRows(base, overview, snug, wobble);
+    if (tried.fits || tried.capacity > rows.capacity) { size = snug; rows = tried; }
+  }
+  let shown = rows.fits ? overview : Math.min(overview, rows.capacity);
+  if (!rows.fits) rows = planRows(base, shown, size, wobble);
+  const foldedHidden = wanted - shown;
+
+  let geometry = base, fit = baseFit;
+  if (expanded && foldedHidden > 0) {
+    // 펼친 보기: 같은 그림을 키워 모든 순간을 건다. 화면보다 커지면 끌어서 본다.
+    size = sized(sizeFor(narrow, wanted).diameter);
+    let scale = 1;
+    for (let i = 0; i < 80; i++) {
+      geometry = xmasPlateGeometry(narrow, scale);
+      rows = planRows(geometry, wanted, size, wobble);
+      if (rows.fits) break;
+      scale *= 1.05;
     }
-    // Fill from the widest rows, so the last row is not a lone hanging ball.
-    const maxima = counts.map((_,index) => Math.min(index+1,maxColumns));
-    let desired = cap-counts.length;
-    const balanced = counts.map(()=>1);
-    while(desired > 0) {
-      let progressed = false;
-      for(let i=balanced.length-1;i>=0 && desired>0;i--) {
-        if (balanced[i] >= maxima[i]) continue;
-        balanced[i]++; desired--; progressed = true;
+    shown = Math.min(wanted, rows.capacity);
+    fit = fitScaleFor(geometry, edge, stageWidth, stageHeight);
+  }
+
+  const { diameter, touch, gapX, gapY } = size;
+  const cards = [];
+  if (pickedTop) {
+    const s = geometry.star;
+    cards.push({
+      id: String(pickedTop.moment.id),
+      parentId: pickedTop.moment.parentId == null ? null : String(pickedTop.moment.parentId),
+      kind: 'moment', moment: pickedTop.moment, root: pickedTop.moment.parentId == null,
+      isStar: true, row: 0, col: 0, depth: 0,
+      x: -s.r, y: s.top, w: 2 * s.r, h: s.bottom - s.top, cx: 0, diameter: 2 * s.r
+    });
+  }
+  const counts = shareRows(rows.caps, shown);
+  const pitchMin = touch + gapX;
+  let index = 1, rowNumber = 0, maxColumns = 1;
+  for (let r = 0; r < counts.length; r++) {
+    const count = counts[r];
+    if (!count) continue;
+    rowNumber++;
+    maxColumns = Math.max(maxColumns, count);
+    const y = rows.ys[r];
+    const reach = rows.room(y);
+    const pitch = count > 1 ? Math.min(Math.max(pitchMin, 2 * reach * .94 / (count - 1)), pitchMin * 1.6) : 0;
+    for (let col = 0; col < count; col++) {
+      const item = all[index++];
+      let cx = (col - (count - 1) / 2) * pitch;
+      let cy = y;
+      if (organic) {
+        // 줄 맞춘 격자로 보이지 않게 조금씩 흩는다. 이웃과의 틈 절반보다 적게 움직여 겹치지 않는다.
+        const seed = hashKey(item.moment.id);
+        const xAmp = Math.max(0, Math.min(narrow ? 3 : 7, count > 1 ? (pitch - touch) / 2 - .25 : (narrow ? 3 : 7)));
+        const yAmp = Math.max(0, Math.min(narrow ? 1.5 : 3, gapY / 2 - .25));
+        cy += (unit(seed >>> 9) * 2 - 1) * yAmp;
+        cx += (unit(seed) * 2 - 1) * xAmp;
+        const limit = Math.max(0, xmasOutlineHalfAt(geometry.outline, cy) - diameter / 4);
+        cx = Math.max(-limit, Math.min(limit, cx));
       }
-      if (!progressed) break;
+      cards.push({
+        id: String(item.moment.id),
+        parentId: item.moment.parentId == null ? null : String(item.moment.parentId),
+        kind: 'moment', moment: item.moment, root: item.moment.parentId == null,
+        isStar: false, row: rowNumber, col, depth: rowNumber,
+        x: cx - touch / 2, y: cy - touch / 2, w: touch, h: touch, cx, diameter
+      });
     }
-    return balanced;
+  }
+  const visible = cards.length;
+  const hidden = total - visible;
+  let gift = null;
+  if (hidden > 0 || (expanded && foldedHidden > 0)) {
+    // 선물 묶음 단추는 그림 속 선물 상자 자리에 겹쳐 놓는다.
+    const g = geometry.gift;
+    gift = {
+      id: 'xmas:gift-bundle', kind: 'bundle', count: hidden, size: hidden,
+      x: g.x, y: g.y, w: g.w, h: g.h, cx: g.x + g.w / 2, row: rowNumber + 1, col: 0
+    };
+    if (hidden === 0) gift.fold = true;
+    cards.push(gift);
+  }
+  return {
+    cards, gift, bounds: fit.bounds, diameter, starSize: 2 * geometry.star.r, touchSize: touch,
+    maxColumns, halfWidth: fit.bounds.maxX, bottomY: geometry.bottom, baseY: fit.bounds.maxY,
+    fitScale: fit.scale, rows: rowNumber + 1, total, visible, hidden, grouped: hidden > 0,
+    variant: star, topId: pickedTop ? String(pickedTop.moment.id) : null,
+    plate: geometry.plate, starShape: { inner: geometry.star.inner, photo: geometry.star.photo }
   };
-  function build(cap, grouped) {
-    const rows = countFor(cap);
-    const cards = [];
-    let index = 0;
-    for(let row=0;row<rows.length;row++) {
-      const count = rows[row];
-      const unit = row === 0 ? starSize : touchSize;
-      const rowWidth = count * unit + (count-1)*gapX;
-      for(let col=0;col<count;col++) {
-        const item = all[index++];
-        const y = row === 0 ? topY : rowY + (row-1)*rowStep;
-        const w = unit, h = unit;
-        const x = -rowWidth/2 + col*(unit+gapX);
-        cards.push({
-          id:String(item.moment.id),
-          parentId:item.moment.parentId == null ? null : String(item.moment.parentId),
-          kind:'moment',moment:item.moment,root:item.moment.parentId == null,
-          isStar:row===0,row,col,depth:row,x,y,w,h,cx:x+w/2,
-          diameter: row===0 ? starSize : diameter
-        });
-      }
-    }
-    const last = cards.reduce((max,c)=>Math.max(max,c.y+c.h),topY+starSize);
-    const bottomY = last + (dense ? 14 : compact ? 16 : narrow ? 24 : 33);
-    const maxSpread = cards.reduce((max,c)=>Math.max(max, Math.abs(c.x),Math.abs(c.x+c.w)),starSize/2);
-    const halfWidth = Math.max(maxSpread+28, narrow ? 140 : 210);
-    const hidden = total-cap;
-    let gift = null;
-    if (grouped && hidden>0) {
-      const w = narrow ? 88 : 104;
-      const h = dense ? 54 : narrow ? 58 : 66;
-      gift = {
-        id:'xmas:gift-bundle',kind:'bundle',count:hidden,size:hidden,
-        x:-w/2,y:bottomY + (dense ? 2 : 4),w,h,cx:0,row:rows.length,col:0
-      };
-    }
-    const baseY = gift ? gift.y+gift.h : bottomY+(compact ? 34 : 42);
-    const bounds={
-      minX:-halfWidth,maxX:halfWidth,minY:compact?-28:-40,maxY:baseY+(compact?16:24),
-      width:2*halfWidth,height:baseY+(compact?44:64)
-    };
-    const scale = Math.min(1,
-      Math.max(0.01,(viewportW-24)/bounds.width),
-      Math.max(0.01,(viewportH-24)/bounds.height));
-    return {
-      cards:gift?[...cards,gift]:cards, gift, bounds, diameter,starSize,touchSize,
-      maxColumns,halfWidth,bottomY,baseY,fitScale:scale,rows:rows.length,
-      total,visible:cap,hidden,grouped:hidden>0,variant:star,
-      topId:pickedTop ? String(pickedTop.moment.id) : null
-    };
-  }
-  const isExpanded = options.expanded === true;
-  let result = build(total,false);
-  // Optional preview-only density cap, never used by the existing tree or v2.
-  // Retain a visible gift that unfolds to all original moments.
-  if(!isExpanded && total>=100 &&
-      Number.isInteger(options.previewCap) && options.previewCap>=2 &&
-      options.previewCap<total) {
-    result=build(options.previewCap,true);
-  }
-  if (isExpanded && total>40) {
-    // The last present remains as a return control after the bundle unfolds.
-    const w = narrow ? 88 : 104;
-    const h = narrow ? 58 : 66;
-    const gift = { id:'xmas:gift-bundle',kind:'bundle',count:0,size:0,fold:true,
-      x:-w/2,y:result.bottomY+4,w,h,cx:0,row:result.rows,col:0 };
-    result.gift = gift;
-    result.cards.push(gift);
-    result.baseY = gift.y+gift.h;
-    result.bounds.maxY = result.baseY+24;
-    result.bounds.height = result.bounds.maxY-result.bounds.minY;
-    result.fitScale = Math.min(1,
-      Math.max(0.01,(viewportW-24)/result.bounds.width),
-      Math.max(0.01,(viewportH-24)/result.bounds.height));
-  }
-  if (!isExpanded && total>40 && result.fitScale*diameter < 40) {
-    // Avoid a tiny overview: reserve a gift for the unshown lower ornaments.
-    let candidate = total-1;
-    while(candidate > 1) {
-      const proposed = build(candidate,true);
-      if (proposed.fitScale*diameter >= 40 &&
-          proposed.fitScale*touchSize >= 44 &&
-          proposed.fitScale*proposed.gift.h >= 44) {
-        result = proposed;
-        break;
-      }
-      candidate--;
-    }
-    if(candidate<=1) result=build(2,true);
-  }
-  return result;
 }
+
+// 줄을 맞춘 배치. 시험과 비교 기준으로 쓴다.
+export function arrangeOrnaments(moments, options = {}) {
+  return build(moments, options, false);
+}
+
 export function ornamentOverlaps(cards) {
   let pairs=0;
   for(let i=0;i<cards.length;i++){
@@ -168,99 +263,20 @@ export function ornamentOverlaps(cards) {
   return pairs;
 }
 
-function hashKey(value) {
-  let h = 2166136261 >>> 0;
-  for (const char of String(value)) {
-    h ^= char.codePointAt(0);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-const unit = value => (value % 1009) / 1008;
-const intersects = (a,b) =>
-  a.x < b.x + b.w && a.x + a.w > b.x &&
-  a.y < b.y + b.h && a.y + a.h > b.y;
-
-export function arrangeHangingOrnaments(moments,options={}) {
-  // At 120 moments on desktop, reserve extra visible green between balls.
-  // Present the remaining moments in the existing, reversible gift bundle.
-  const previewCap=Array.isArray(moments)&&moments.length>=100&&!options.expanded
-    ? (options.narrow ? 45 : 60) : undefined;
-  const base=arrangeOrnaments(moments,{...options,previewCap});
-  const cards=base.cards.map(c=>({...c}));
-  const close=base.total>=100;
-  const narrow=!!options.narrow;
-  // Move each complete branch row before adding individual irregularity. All members
-  // of a row move together, so the horizontal staggering never squeezes neighbors.
-  for(const c of cards) {
-    if(c.kind!=='moment'||c.isStar)continue;
-    const spread=close?(narrow?4:9):(narrow?8:17);
-    const rowLean=(c.row%2?-1:1)*Math.min(1,(c.row+1)/3)*spread;
-    c.x+=rowLean;
-    c.cx=c.x+c.w/2;
-  }
-  const original=cards.map(c=>({...c}));
-  // Vertical row spacing exceeds the small y jitter; only adjacent balls within
-  // one row can collide. Local neighbor checks are linear, including 120 moments.
-  const previousByRow=new Map();
-  for (let index=0; index<cards.length; index++) {
-    const c=cards[index];
-    if(c.kind!=='moment' || c.isStar)continue;
-    const seed=hashKey(c.id);
-    const xAmp=close?(narrow?2.4:5):(narrow?3.8:7.5);
-    const yAmp=close?(narrow?0:1.2):(narrow?1:3);
-    const dx=(unit(seed)*2-1)*xAmp;
-    const dy=((unit(seed>>>9)*2-1)*yAmp);
-    let success=false;
-    for(const factor of [1,.7,.35,0]) {
-      c.x=original[index].x+dx*factor;
-      c.y=original[index].y+dy*factor;
-      c.cx=c.x+c.w/2;
-      // Keep clear of the last placed and next unplaced neighbor in this row.
-      const prior=previousByRow.get(c.row);
-      const future=original[index+1]?.row===c.row?original[index+1]:null;
-      if((!prior||!intersects(prior,c))&&(!future||!intersects(future,c))) {
-        success=true; break;
-      }
-    }
-    if(!success){
-      c.x=original[index].x;c.y=original[index].y;c.cx=c.x+c.w/2;
-    }
-    previousByRow.set(c.row,c);
-  }
-  // Maintain the original drawing bounds when small offsets stay within them.
-  const xs=cards.map(c=>[c.x,c.x+c.w]).flat();
-  const ys=cards.map(c=>c.y+c.h);
-  const visibleMinX=Math.min(...xs,0),visibleMaxX=Math.max(...xs,0);
-  const minimumHalf=Math.max(Math.abs(visibleMinX),Math.abs(visibleMaxX))+25;
-  const halfWidth=Math.max(base.halfWidth,minimumHalf);
-  const maxY=Math.max(base.bounds.maxY,Math.max(...ys)+24);
-  const bounds={minX:-halfWidth,maxX:halfWidth,minY:base.bounds.minY,maxY,
-    width:halfWidth*2,height:maxY-base.bounds.minY};
-  const stageWidth=Number.isFinite(options.stageWidth)?options.stageWidth:(narrow?390:1440);
-  const stageHeight=Number.isFinite(options.stageHeight)?options.stageHeight:(narrow?688:784);
-  const fitScale=Math.min(1,Math.max(.01,(stageWidth-24)/bounds.width),
-    Math.max(.01,(stageHeight-24)/bounds.height));
-  // On exceptionally tight screens, prefer original placement over enlarging the scene.
-  if(base.total>=100 && base.touchSize*fitScale<44) {
-    return dress(base,options);
-  }
-  return dress({...base,cards,bounds,halfWidth,fitScale},options);
-}
-function dress(model,options) {
-  const cards=model.cards.map(c=>{
-    if(c.kind!=='moment')return {...c};
-    if(c.isStar)return {...c,depth:'star',visualDiameter:c.diameter};
-    const seed=hashKey(c.id);
-    const rank=seed%7;
-    const depth=rank<=1?'back':rank<=4?'middle':'front';
-    const rel=depth==='back'?.85:depth==='middle'?.94:1;
-    const minPixel=model.total>=100?40:model.total>=40?39:36;
-    const minDiameter=minPixel/Math.max(.01,model.fitScale);
-    const visualDiameter=Math.min(c.w-4,
-      Math.max(minDiameter,c.diameter*rel));
-    return {...c,depth,visualDiameter,hangOffset:4+(seed%9)};
+// 화면에 쓰는 배치: 조금씩 흩고 앞뒤 깊이를 준다.
+export function arrangeHangingOrnaments(moments, options = {}) {
+  const model = build(moments, options, true);
+  const cards = model.cards.map(c => {
+    if (c.kind !== 'moment') return { ...c };
+    if (c.isStar) return { ...c, depth: 'star', visualDiameter: c.diameter };
+    const seed = hashKey(c.id);
+    const rank = seed % 7;
+    const depth = rank <= 1 ? 'back' : rank <= 4 ? 'middle' : 'front';
+    const rel = depth === 'back' ? .9 : depth === 'middle' ? .95 : 1;
+    const floor = Math.min(c.diameter, MIN_BALL / Math.max(.01, model.fitScale));
+    const visualDiameter = Math.min(c.diameter, Math.max(floor, c.diameter * rel));
+    return { ...c, depth, visualDiameter, hangOffset: 4 + (seed % 9) };
   });
-  return {...model,cards,organic:true,
-    drawnCollisionPairs:ornamentOverlaps(cards)};
+  return { ...model, cards, gift: cards.find(c => c.kind === 'bundle') || null, organic: true,
+    drawnCollisionPairs: ornamentOverlaps(cards) };
 }

@@ -1,7 +1,14 @@
 // #1423 시안 선택은 주소의 명시적 표시가 있는 미리보기에서만 노출한다.
 // 모양 선택은 시안 세션에서만 유지하며 기록·방문·계정 저장값을 바꾸지 않는다.
-import { createXmasOrnamentView } from './xmas-ornament-view.mjs';
+import { createXmasOrnamentView, warmXmasPlate } from './xmas-ornament-view.mjs';
 import { xmasPreviewAllowed } from './xmas-preview-gate.mjs';
+
+// 표시가 있는 미리보기에서 크리스마스 모양으로 들어올 때만 바탕 그림 한 장을 미리 받는다.
+try {
+  const first = new URL(window.parent !== window ? parent.location.href : location.href);
+  if (xmasPreviewAllowed(first.hostname, first.search) &&
+      new URLSearchParams(first.search).get('shape') !== 'wood') warmXmasPlate();
+} catch {}
 
 export function mountXmasPreview() {
   let url;

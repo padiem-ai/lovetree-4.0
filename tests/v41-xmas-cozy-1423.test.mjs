@@ -16,31 +16,39 @@ test('#1423 chosen A: Christmas preview has shape and star choices, never a B/C 
   assert.equal(xmasPreviewAllowed('localhost','?ltxmas=1&xmasStyle=b'),true);
   assert.equal(xmasPreviewAllowed('lovetree-4-0.pages.dev','?ltxmas=1'),false);
 });
-test('#1423 chosen A: only a quiet sky and ground glow, no room assets',()=>{
+test('#1423 바탕 그림 방식: 직접 그린 그림 한 장 위에 공만 얹고, SVG 나무와 밤하늘은 쓰지 않는다',()=>{
   const css=asset('xmas-ornament.css');
   const view=asset('xmas-ornament-view.mjs');
-  assert.match(css,/html\[data-lt-tree-shape="xmas"\] \.ts-stage/);
-  assert.match(css,/--lt-xmas-sky:/);
-  assert.match(css,/--lt-xmas-rug:/);
-  assert.match(css,/radial-gradient\(ellipse/);
-  assert.doesNotMatch(css,/xmas-room-(?:wide|phone)\.svg|background-image:url/);
+  const preview=asset('xmas-preview.mjs');
+  assert.match(css,/html\[data-lt-tree-shape="xmas"\] #stage\.ts-stage/);
+  // 그림이 오기 전 바탕색은 그림의 주된 색이고, 그림은 누름과 초점을 막지 않는다.
+  assert.match(css,/background-color:var\(--lt-xmas-plate-color/);
+  assert.match(css,/\.lt-xmas-plate\{[^}]*pointer-events:none/);
+  assert.match(css,/\.lt-xmas-plate \*\{pointer-events:none\}/);
+  assert.match(view,/stage\.style\.setProperty\('--lt-xmas-plate-color',p\.colors\[theme\]\)/);
+  assert.match(view,/img\.decoding='async'/);
+  // 화면 크기와 테마에 맞는 한 장만 고른다.
+  assert.match(view,/const p=model\.plate,theme=themeName\(\),src=p\.files\[theme\]/);
+  assert.match(preview,/warmXmasPlate\(\)/);
+  // 걷어낸 것: 코드로 그리던 나무·밤하늘·눈 층.
+  assert.doesNotMatch(view,/treeArt|snowLayer|xmasLightString|xmasOutlinePath|lt-xmas-v2-canopy|lt-xmas-v3-frost/);
+  assert.doesNotMatch(css,/lt-xmas-v2-|lt-xmas-v3-|lt-xmas-v4-|--lt-xmas-sky|radial-gradient\(ellipse/);
   assert.match(view,/COZY_BAUBLE_COLORS/);
-  assert.match(view,/red-ribbon/);
-  assert.match(view,/lt-xmas-v3-frost/);
-  assert.match(view,/const lights=xmasLightString\(outline,packed\)/);
-  assert.match(view,/lt-xmas-v2-canopy/);
   // The native tree's selected-card refresh must never receive missing thumbnail data.
   assert.match(view,/card\.moment=\{\.\.\.card\.moment,thumbs,thumb:thumbs\[0\]\|\|''\}/);
   assert.match(view,/Array\.isArray\(m\.thumbs\)/);
   assert.match(css,/--lt-xmas-ball-color/);
-  assert.match(css,/\.lt-xmas-v2-art \*,/);
-  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
+  // 움직임 줄이기에서 흔들림과 깜빡임을 멈춘다.
+  const reduced=css.slice(css.lastIndexOf('@media(prefers-reduced-motion:reduce)'));
+  assert.match(reduced,/\.lt-xmas-twinkle,/);
+  assert.match(reduced,/\.lt-xmas-star-halo,/);
+  assert.match(reduced,/\.lt-xmas-ball-shell\{\s*animation:none/);
 });
 test('#1423 chosen A: 120 moments keep 60+60 desktop and 45+75 phone at real stage heights',()=>{
   const moments=dataset(120);
   for(const [narrow,stageWidth,stageHeight,visible,hidden] of [
     [false,1440,731,60,60],
-    [true,390,627,45,75],
+    [true,390,684,45,75],
     [true,390,688,45,75]
   ]){
     for(const star of ['first','recent']){
@@ -54,6 +62,10 @@ test('#1423 chosen A: 120 moments keep 60+60 desktop and 45+75 phone at real sta
       assert.ok(model.fitScale*model.diameter>=40,label+' ball visible');
     }
   }
-  const phone40=arrangeHangingOrnaments(dataset(40),{narrow:true,stageWidth:390,stageHeight:627});
-  assert.ok(phone40.fitScale*phone40.touchSize>=44,'40 phone ornaments remain tappable');
+  // 390×844·360×800 화면의 실제 무대 크기에서 40개가 모두 보이고 눌린다.
+  for(const [stageWidth,stageHeight] of [[390,684],[360,640]]){
+    const phone40=arrangeHangingOrnaments(dataset(40),{narrow:true,stageWidth,stageHeight});
+    assert.equal(phone40.hidden,0,stageWidth+' 40 phone ornaments all visible');
+    assert.ok(phone40.fitScale*phone40.touchSize>=44,stageWidth+' 40 phone ornaments remain tappable');
+  }
 });

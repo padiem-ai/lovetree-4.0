@@ -1,11 +1,14 @@
 // #1423 second preview. The native tree owns moment open, playback and navigation.
 import { ornamentOverlaps, arrangeHangingOrnaments } from './xmas-ornament-layout.mjs';
-import { xmasTreeOutline, xmasOutlineHalfAt, xmasOutlinePath, xmasLightString } from './xmas-outline.mjs';
+import { xmasStarPhotoPolygon } from './xmas-outline.mjs';
+import { XMAS_PLATES } from './xmas-plates.mjs';
 import { XMAS_ORNAMENTS } from './xmas-ornaments.mjs';
 import { thumbnailCandidates, setThumbnailCandidates, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
 import { displayMoment } from '/v41/moment-display.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
+// 누름 영역 44픽셀. 화면에서 잰 값이 반올림으로 44보다 작아지지 않게 조금 여유를 둔다.
+const MIN_TOUCH = 44.25;
 const byId = id => document.getElementById(id);
 const make = (tag, className, content) => {
   const node = document.createElement(tag);
@@ -19,160 +22,40 @@ const draw = (tag, className, attrs = {}) => {
   for(const [key,value] of Object.entries(attrs)) node.setAttribute(key,String(value));
   return node;
 };
-const ornamentOf = id => XMAS_ORNAMENTS.find(item => item.id === id);
-const imageSymbol = (container,item,cx,y,size) => {
-  if(!item) return;
-  const w=size||item.size.width;
-  const h=size||item.size.height;
-  container.append(draw('use','lt-xmas-decoration',{
-    href:item.graphic,x:cx-w/2,y,width:w,height:h
-  }));
-};
-function boughShape(i,tiers,tip,bottom,outline) {
-  const y0 = tip + (bottom-tip)*i/tiers-17;
-  const y1 = tip + (bottom-tip)*(i+1)/tiers+12;
-  const w = xmasOutlineHalfAt(outline, Math.min(y1, bottom)) * .81;
-  return [
-    'M0',y0,
-    'C',-w*.28,y0+16,-w*.62,y0+48,-w,y1-13,
-    'L',-w-7,y1-5,'L',-w*.87,y1-8,
-    'L',-w*.80,y1+2,'L',-w*.70,y1-5,
-    'Q',-w*.56,y1+11,-w*.45,y1-3,
-    'Q',-w*.22,y1+13,0,y1-2,
-    'Q',w*.22,y1+13,w*.45,y1-3,
-    'Q',w*.56,y1+11,w*.70,y1-5,
-    'L',w*.80,y1+2,'L',w*.87,y1-8,
-    'L',w+7,y1-5,'L',w,y1-13,
-    'C',w*.62,y0+48,w*.28,y0+16,0,y0,'Z'
-  ].join(' ');
+const themeName = () =>
+  document.documentElement.getAttribute('data-lt-theme') === 'garden' ? 'garden' : 'night';
+const NARROW_BELOW = 700;
+
+// 화면이 뜨는 동안 바탕 그림 한 장을 미리 받는다. 넓은·좁은 경계 가까이에서는
+// 어느 그림을 쓸지 아직 모르므로 받지 않는다(한 장만 받는다).
+let warmed = null;
+export function warmXmasPlate() {
+  const width = document.documentElement.clientWidth || window.innerWidth || 0;
+  if (warmed || !width || Math.abs(width - NARROW_BELOW) < 60) return;
+  const src = XMAS_PLATES[width < NARROW_BELOW ? 'phone' : 'wide'].files[themeName()];
+  const img = new Image();
+  img.decoding = 'async';
+  img.src = src;
+  warmed = { src, img };
 }
-function treeArt(layout) {
-  const art = draw('svg','lt-tree-xmas-art lt-xmas-v2-art',{
-    'aria-hidden':'true',focusable:'false'
-  });
-  const {bottomY,rows}=layout;
-  const packed=layout.total>=100;
-  const outline=xmasTreeOutline(layout);
-  const tip=outline.tip;
-  // 화면 나무와 공 배치 시험은 같은 윤곽 계산을 사용한다.
-  const defs=draw('defs','');
-  const canopyLight=draw('linearGradient','',{id:'lt-xmas-canopy-a',x1:'0%',y1:'0%',x2:'92%',y2:'84%'});
-  canopyLight.append(
-    draw('stop','lt-xmas-canopy-stop-dark',{offset:'0%'}),
-    draw('stop','lt-xmas-canopy-stop-mid',{offset:'53%'}),
-    draw('stop','lt-xmas-canopy-stop-light',{offset:'100%'})
-  );
-  defs.append(canopyLight);
-  art.append(defs);
-  // 나뭇줄기는 겹친 가지 층 아래로 내려오게 한다.
-  art.append(draw('path','lt-xmas-v2-trunk',{
-    d:'M-30 '+(bottomY-63)+'H30V'+(bottomY+51)+'Q0 '+(bottomY+62)+' -30 '+(bottomY+51)+'Z'
-  }));
-  art.append(draw('path','lt-xmas-v2-canopy',{d:xmasOutlinePath(outline)}));
-  const tiers=rows<5?3:rows<11?4:5;
-  for(let i=0;i<tiers;i++) {
-    art.append(draw('path','lt-xmas-v2-bough tier-'+i,{
-      d:boughShape(i,tiers,tip,bottomY,outline)
-    }));
-    const y=tip+(bottomY-tip)*(i+1)/tiers-15;
-    const w=xmasOutlineHalfAt(outline,y)*.78;
-    art.append(draw('path','lt-xmas-v2-needle',{
-      d:'M'+(-w*.78)+' '+(y-3)+' Q'+(-w*.25)+' '+(y+13)+' 0 '+(y+2)+
-        ' Q'+(w*.25)+' '+(y+13)+' '+(w*.78)+' '+(y-3)
-    }));
-    // 옅은 잎 결은 공 뒤쪽, 가지 안쪽에만 놓는다.
-    for(let etch=-3;etch<=3;etch++) {
-      const x=w*etch*.19;
-      const yy=y-11-(Math.abs(etch+i)%3)*5;
-      art.append(draw('path','lt-xmas-v4-leaf-etch',{
-        d:'M'+x+' '+yy+'l-6 -5 m6 5l7 -6'
-      }));
-    }
-    // Small distinct leaf strokes add fir texture in the gaps between the hanging balls.
-    for(const side of [-1,1])for(let twig=0;twig<(packed?1:4);twig++) {
-      const x=side*w*(.24+.17*twig);
-      const yy=y-(twig%2?12:6);
-      art.append(draw('path','lt-xmas-v3-sprig',{
-        d:'M'+x+' '+yy+'l'+(side*17)+' '+(-9-twig%2*4)+
-          'm'+(-side*12)+' '+6+'l'+(side*14)+' '+1
-      }));
-    }
-  }
-  // A small bow sits beneath the first-moment star, behind the hanging balls.
-  // Snow on branch tips and berries/cones are behind, never over a moment hit target.
-  for(let tier=0;tier<tiers;tier++) {
-    const y=tip+(bottomY-tip)*(tier+1)/tiers-25;
-    const w=xmasOutlineHalfAt(outline,y)*.80;
-    for(const side of [-1,1]) {
-      const edge=side*w*.91;
-      art.append(draw('path','lt-xmas-v3-frost',{
-        d:'M'+(edge-side*17)+' '+(y-1)+'Q'+(edge-side*6)+' '+(y-7)+' '+(edge+side*5)+' '+(y-1)
-      }));
-      // 작은 가지 끝으로 평평한 윤곽에 결을 주되 나무 밖으로 넘기지 않는다.
-      const edgeRadius=xmasOutlineHalfAt(outline,y)-10;
-      const x=side*edgeRadius;
-      art.append(draw('path','lt-xmas-v4-edge-needles',{
-        d:'M'+(x-side*20)+' '+(y+5)+'L'+(x+side*3)+' '+(y-12)+
-          'L'+(x-side*2)+' '+(y+3)+'L'+(x+side*6)+' '+(y-1)+
-          'L'+(x-side*5)+' '+(y+12)+'Z'
-      }));
-      if(!packed && tier===tiers-2) {
-        art.append(draw('path','lt-xmas-v3-cone',{
-          d:'M'+(edge-side*20)+' '+(y+1)+'q'+(side*7)+' '+(-6)+' '+(side*10)+' '+1+
-            'l'+(-side*5)+' '+12+'q'+(-side*9)+' '+3+' '+(-side*5)+' '+(-13)+'Z'
-        }));
-        art.append(draw('circle','lt-xmas-v3-berry',{
-          cx:edge+side*3,cy:y-5,r:3.4
-        }));
-      }
-    }
-  }
-  // Fine branch lines reach every ornament suspension wire.
-  const cards=layout.cards.filter(c=>c.kind==='moment');
-  for(const card of cards) {
-    if(card.isStar) continue;
-    art.append(draw('path','lt-xmas-hanging-thread',{
-      d:'M'+card.cx+' '+(card.y-21)+'Q'+(card.cx+3)+' '+(card.y-10)+' '+card.cx+' '+(card.y+7)
-    }));
-  }
-  // 꺾이는 모서리 없이 매끄럽게 이어지는 전구 줄 한 개를 만든다.
-  // 전구는 공과 동일한 나무 윤곽 안에 둔다.
-  const lights=xmasLightString(outline,packed);
-  if(!packed)art.append(draw('path','lt-xmas-v3-wire-glow',{d:lights.d}));
-  art.append(draw('path','lt-xmas-v2-wire',{d:lights.d}));
-  for(const lamp of lights.lamps) {
-    const bulb=draw('circle','lt-xmas-v2-bulb',{
-      cx:lamp.x.toFixed(2),cy:lamp.y.toFixed(2),r:lamp.r
-    });
-    bulb.style.setProperty('--lt-xmas-delay',(-lamp.index*.19)+'s');
-    art.append(bulb);
-  }
-  // 밑동 양옆 선물은 장식이며 가운데 숫자가 붙은 선물 묶음만
-  // 넘친 순간을 펼치고 접는 단추로 사용한다.
-  const gift=ornamentOf('small-gift');
-  const narrow=layout.diameter<=50;
-  const giftSize=narrow?65:Math.min(138,layout.diameter+62);
-  const side=Math.min(outline.maxHalf*.52,outline.maxHalf-giftSize*.50);
-  const giftY=bottomY-(narrow?14:77);
-  for(const direction of [-1,1])
-    imageSymbol(art,gift,direction*side,giftY,giftSize);
-  return art;
+
+// 바탕 그림 층: 그림 한 장과 그 위의 전구 반짝임. 누름과 초점을 받지 않는다.
+function plateLayer() {
+  const root = make('div', 'lt-xmas-plate');
+  root.setAttribute('aria-hidden', 'true');
+  return { root, img: null, src: '', kind: '', lights: null, readyMs: null };
 }
-function snowLayer() {
-  const layer=draw('svg','lt-xmas-v2-snow',{
-    viewBox:'0 0 1000 1000',preserveAspectRatio:'none',
-    'aria-hidden':'true',focusable:'false'
+function plateLights(kind) {
+  const plate = XMAS_PLATES[kind];
+  const lights = make('div', 'lt-xmas-plate-lights');
+  plate.bulbs.forEach(([x, y], index) => {
+    const dot = make('i', 'lt-xmas-twinkle');
+    dot.style.left = (x / plate.width * 100).toFixed(3) + '%';
+    dot.style.top = (y / plate.height * 100).toFixed(3) + '%';
+    dot.style.setProperty('--lt-xmas-delay', (-(index * .37 % 3.6)).toFixed(2) + 's');
+    lights.append(dot);
   });
-  for(let i=0;i<38;i++) {
-    // Fixed deterministic positions: no timer or observer for the background.
-    const x=(i*193+79)%1000;
-    const y=(i*127+41)%1000;
-    const flake=draw('circle','lt-xmas-v2-flake',{cx:x,cy:y,r:1.3+(i%4)*.42});
-    flake.style.setProperty('--lt-xmas-delay',(-i*.39)+'s');
-    flake.style.setProperty('--lt-xmas-drift',(17+i%7*8)+'px');
-    layer.append(flake);
-  }
-  return layer;
+  return lights;
 }
 function noteMark() {
   const mark=make('span','lt-xmas-note-mark');
@@ -242,10 +125,8 @@ function momentButton(card,selected) {
     node.append(make('span','lt-xmas-loop'));
     node.append(make('span','lt-xmas-cap'));
   } else {
+    // 별 테두리와 그 아래 리본은 바탕 그림에 있다. 여기서는 빛 번짐만 얹는다.
     node.append(make('span','lt-xmas-star-halo'));
-    const bow=draw('svg','lt-xmas-star-bow',{'aria-hidden':'true',viewBox:'0 0 48 40'});
-    bow.append(draw('use','',{href:ornamentOf('red-ribbon').graphic}));
-    node.append(bow);
   }
   node.append(fixture,make('span','lt-xmas-caption',title.title));
   node.setAttribute('aria-label',[
@@ -265,9 +146,8 @@ function giftButton(gift,expanded) {
   for(const [key,value] of Object.entries({
     '--x':gift.x+'px','--y':gift.y+'px','--w':gift.w+'px','--h':gift.h+'px'
   })) node.style.setProperty(key,value);
-  const art=draw('svg','lt-xmas-gift-icon',{'aria-hidden':'true',viewBox:'0 0 56 56'});
-  art.append(draw('use','',{href:ornamentOf('small-gift').graphic}));
-  node.append(art,make('span','lt-xmas-gift-caption',expanded?'접기':'+'+gift.count+'개'));
+  // 그림 속 선물 상자가 곧 단추다. 숫자 표만 얹는다.
+  node.append(make('span','lt-xmas-gift-caption',expanded?'접기':'+'+gift.count+'개'));
   node.setAttribute('aria-label',expanded?'펼친 순간 다시 묶기':'묶인 순간 '+gift.count+'개 펼치기');
   return node;
 }
@@ -278,8 +158,8 @@ export function createXmasOrnamentView() {
   if(!stage||!world||!cardsEl||!shared)throw new Error('tree view is not ready');
   const state=shared.state;
   const local={
-    active:false,star:'first',expanded:false,art:null,snow:null,snapshot:null,
-    observer:null,resize:null,frame:0,paintFrames:[],firstPaintMs:null,metrics:{}
+    active:false,star:'first',expanded:false,plate:null,roomy:null,moved:false,press:null,snapshot:null,
+    observer:null,resize:null,theme:null,frame:0,paintFrames:[],firstPaintMs:null,metrics:{}
   };
   const nativeSnapshot=()=>({
     nodes:[...cardsEl.childNodes],layout:state.layout,ribbons:state.ribbons,
@@ -294,20 +174,75 @@ export function createXmasOrnamentView() {
   const fit=()=>{
     if(!state.layout)return;
     const {bounds,touchSize,fitScale}=state.layout;
-    const minimum=local.expanded?44/touchSize:0;
-    state.scale=Math.max(fitScale,minimum);
+    const minimum=local.expanded?MIN_TOUCH/touchSize:0;
+    // 순간 판이 열려 무대가 잠시 줄면 공 자리는 그대로 두고 크기만 줄여 보여 준다.
+    const now=Math.min(fitScale,(stage.clientWidth-26)/bounds.width,(stage.clientHeight-26)/bounds.height);
+    state.scale=Math.max(now,minimum,.01);
     state.tx=stage.clientWidth/2-(bounds.minX+bounds.maxX)/2*state.scale;
     state.ty=stage.clientHeight/2-(bounds.minY+bounds.maxY)/2*state.scale;
     state.mode='fit';
+    local.moved=false;
     applyTransform();
+  };
+  // 사람이 끌거나 키우고 줄여 옮겼는지 기억한다. 순간 판을 닫을 때 기존 트리가 스스로
+  // 화면을 다시 맞추고 미는 것은 사람이 옮긴 것이 아니므로, 그 뒤에는 그림에 맞춰 되돌린다.
+  const markMoved=()=>{local.moved=true;};
+  const onPress=e=>{local.press={x:e.clientX,y:e.clientY};};
+  const onDrag=e=>{
+    if(local.press&&e.buttons&&Math.hypot(e.clientX-local.press.x,e.clientY-local.press.y)>=5)markMoved();
+  };
+  const onRelease=()=>{local.press=null;};
+  const onStageKey=e=>{
+    if(e.key==='+'||e.key==='='||e.key==='-'||
+      (e.key.startsWith('Arrow')&&!e.target.closest?.('.lt-xmas-moment,.lt-xmas-gift-group')))markMoved();
+  };
+  // 바탕 그림을 배치에 맞춰 놓는다. 그림이 늦게 와도 공과 단추는 이미 보이고 눌린다.
+  const syncPlate=model=>{
+    const p=model.plate,theme=themeName(),src=p.files[theme];
+    if(!local.plate)local.plate=plateLayer();
+    const node=local.plate;
+    for(const [key,value] of Object.entries({
+      '--lt-xmas-plate-x':p.x+'px','--lt-xmas-plate-y':p.y+'px',
+      '--lt-xmas-plate-w':p.w+'px','--lt-xmas-plate-h':p.h+'px'
+    })) node.root.style.setProperty(key,value);
+    // 그림이 오기 전 바탕색은 그 그림의 주된 색이다.
+    stage.style.setProperty('--lt-xmas-plate-color',p.colors[theme]);
+    stage.style.setProperty('--lt-xmas-star-clip',xmasStarPhotoPolygon(p.kind==='phone'));
+    if(node.src!==src){
+      node.img?.remove();
+      const ready=warmed&&warmed.src===src?warmed.img:null;
+      warmed=null;
+      const img=ready||new Image();
+      img.className='lt-xmas-plate-image';
+      img.alt='';img.draggable=false;img.decoding='async';
+      const shown=()=>{
+        if(node.img!==img)return;
+        img.classList.add('is-ready');
+        node.readyMs=performance.now();
+        local.metrics.plateReadyMs=node.readyMs;
+      };
+      node.img=img;node.src=src;node.readyMs=null;
+      if(!ready)img.src=src;
+      if(img.complete&&img.naturalWidth)shown();
+      else img.addEventListener('load',shown,{once:true});
+      node.root.prepend(img);
+    }
+    if(node.kind!==p.kind){
+      node.lights?.remove();
+      node.lights=plateLights(p.kind);
+      node.root.append(node.lights);
+      node.kind=p.kind;
+    }
+    if(node.root.parentNode!==world||node.root.nextSibling!==cardsEl)world.insertBefore(node.root,cardsEl);
   };
   const centerMoment=(id)=>{
     const card=state.layout.cards.find(c=>c.id===id);
     if(!card)return;
-    state.scale=Math.max(1,44/state.layout.touchSize);
+    state.scale=Math.max(1,MIN_TOUCH/state.layout.touchSize);
     state.tx=stage.clientWidth/2-card.cx*state.scale;
     state.ty=Math.min(180,stage.clientHeight*.32)-(card.y+card.h/2)*state.scale;
     state.mode='free';
+    markMoved();
     applyTransform();
   };
   const preventShared=e=>{e.preventDefault();e.stopImmediatePropagation();};
@@ -317,12 +252,13 @@ export function createXmasOrnamentView() {
     if(!local.active)return;
     preventShared(e);
     const before=state.scale;
-    const next=Math.max(44/state.layout.touchSize,before/1.3);
+    const next=Math.max(MIN_TOUCH/state.layout.touchSize,before/1.3);
     if(next>=before)return;
     const cx=stage.clientWidth/2,cy=stage.clientHeight/2,k=next/before;
     state.tx=cx-(cx-state.tx)*k;
     state.ty=cy-(cy-state.ty)*k;
     state.scale=next;state.mode='free';
+    markMoved();
     applyTransform();
   };
   const keepVisible=target=>{
@@ -332,7 +268,7 @@ export function createXmasOrnamentView() {
       box.right>outer.right-m?outer.right-m-box.right:0;
     const dy=box.top<outer.top+m?outer.top+m-box.top:
       box.bottom>outer.bottom-m?outer.bottom-m-box.bottom:0;
-    if(dx||dy){state.tx+=dx;state.ty+=dy;state.mode='free';applyTransform();}
+    if(dx||dy){state.tx+=dx;state.ty+=dy;state.mode='free';markMoved();applyTransform();}
   };
   const onKey=e=>{
     if(!local.active)return;
@@ -382,7 +318,7 @@ export function createXmasOrnamentView() {
       if(!local.active)return;
       if(!cardsEl.firstElementChild?.classList.contains('lt-xmas-moment'))local.snapshot=nativeSnapshot();
       render();
-      if(state.mode==='fit')fit();
+      if(!local.moved)fit();
     });
   };
   function render(){
@@ -390,10 +326,16 @@ export function createXmasOrnamentView() {
     const started=performance.now();
     const first=cardsEl.firstElementChild;
     if(first && !first.classList.contains('lt-xmas-moment'))local.snapshot=nativeSnapshot();
+    // 순간 판이 열려 있는 동안에는 판이 닫혀 있을 때의 무대 크기로 배치한다.
+    // 그래야 순간을 여는 동안 공이 다시 묶이거나 자리를 옮기지 않는다.
+    const size={w:stage.clientWidth,h:stage.clientHeight};
+    const detail=byId('treeDetail');
+    const open=!!detail&&!detail.hidden;
+    if(!open||!local.roomy||local.roomy.w!==size.w)local.roomy=size;
     const model=arrangeHangingOrnaments(window.LTDEMO?.moments||[],{
       star:local.star,expanded:local.expanded,
-      narrow:stage.clientWidth<700,
-      stageWidth:stage.clientWidth,stageHeight:stage.clientHeight
+      narrow:size.w<NARROW_BELOW,
+      stageWidth:local.roomy.w,stageHeight:local.roomy.h
     });
     // The native tree may briefly reconcile its cards when a moment opens.
     // Supply its normal thumbnail fields without modifying the saved moments.
@@ -409,10 +351,8 @@ export function createXmasOrnamentView() {
     for(const card of model.cards) {
       fragment.append(card.kind==='bundle'?giftButton(card,local.expanded):momentButton(card,chosen));
     }
-    const art=treeArt(model);
-    local.art?.remove();local.art=art;
-    world.insertBefore(art,cardsEl);
     cardsEl.replaceChildren(fragment);
+    syncPlate(model);
     state.layout=model;
     state.ribbons=new Map();
     document.documentElement.dataset.ltTreeShape='xmas';
@@ -427,6 +367,7 @@ export function createXmasOrnamentView() {
       grouped:model.grouped,expanded:local.expanded,star:local.star,
       collisions:ornamentOverlaps(model.cards),drawMs:performance.now()-started,
       firstPaintMs:local.firstPaintMs,nativeFirstPaintMs:perf?.firstPaintMs??null,
+      plate:model.plate.files[themeName()],plateReadyMs:local.plate?.readyMs??null,
       targetPx:model.touchSize*Math.max(model.fitScale,local.expanded?44/model.touchSize:0)
     };
     window.__LT_XMAS_VIEW__={layout:model,metrics:local.metrics,ornaments:XMAS_ORNAMENTS};
@@ -435,8 +376,10 @@ export function createXmasOrnamentView() {
     local.star=context.star==='recent'?'recent':'first';
     if(local.active){render();fit();return;}
     local.active=true;local.snapshot=nativeSnapshot();
-    local.snow=snowLayer();stage.prepend(local.snow);
     render();fit();
+    // 밤·정원을 바꾸면 그 테마의 그림 한 장으로 바꾼다.
+    local.theme=new MutationObserver(schedule);
+    local.theme.observe(document.documentElement,{attributes:true,attributeFilter:['data-lt-theme']});
     local.observer=new MutationObserver(mutations=>{
       if(mutations.some(m=>m.type==='childList')&&
           !cardsEl.firstElementChild?.classList.contains('lt-xmas-moment')) schedule();
@@ -447,6 +390,13 @@ export function createXmasOrnamentView() {
     byId('goRoot').addEventListener('click',onRoot,true);
     byId('goFit').addEventListener('click',onFit,true);
     byId('zoomOut').addEventListener('click',onZoomOut,true);
+    byId('zoomIn')?.addEventListener('click',markMoved,true);
+    stage.addEventListener('wheel',markMoved,{capture:true,passive:true});
+    stage.addEventListener('pointerdown',onPress,true);
+    stage.addEventListener('pointermove',onDrag,true);
+    stage.addEventListener('pointerup',onRelease,true);
+    stage.addEventListener('pointercancel',onRelease,true);
+    stage.addEventListener('keydown',onStageKey,true);
     stage.addEventListener('keydown',onKey,true);
     // Intercept at document capture before the native tree's stage capture handler.
     document.addEventListener('click',onGift,true);
@@ -462,17 +412,26 @@ export function createXmasOrnamentView() {
   const destroy=()=>{
     if(!local.active)return;
     local.active=false;
-    local.observer?.disconnect();local.resize?.disconnect();
+    local.observer?.disconnect();local.resize?.disconnect();local.theme?.disconnect();
     byId('goRoot').removeEventListener('click',onRoot,true);
     byId('goFit').removeEventListener('click',onFit,true);
     byId('zoomOut').removeEventListener('click',onZoomOut,true);
+    byId('zoomIn')?.removeEventListener('click',markMoved,true);
+    stage.removeEventListener('wheel',markMoved,{capture:true});
+    stage.removeEventListener('pointerdown',onPress,true);
+    stage.removeEventListener('pointermove',onDrag,true);
+    stage.removeEventListener('pointerup',onRelease,true);
+    stage.removeEventListener('pointercancel',onRelease,true);
+    stage.removeEventListener('keydown',onStageKey,true);
     stage.removeEventListener('keydown',onKey,true);
     document.removeEventListener('click',onGift,true);
     if(local.frame)cancelAnimationFrame(local.frame);
     for(const frame of local.paintFrames)cancelAnimationFrame(frame);
     local.paintFrames.length=0;
-    local.art?.remove();local.snow?.remove();
-    local.art=null;local.snow=null;
+    local.plate?.root.remove();
+    local.plate=null;
+    stage.style.removeProperty('--lt-xmas-plate-color');
+    stage.style.removeProperty('--lt-xmas-star-clip');
     if(local.snapshot){
       cardsEl.replaceChildren(...local.snapshot.nodes);
       state.layout=local.snapshot.layout;

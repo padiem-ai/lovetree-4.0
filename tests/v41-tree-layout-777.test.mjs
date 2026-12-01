@@ -45,11 +45,19 @@ test('#1423 크리스마스 층 보기: 10·40·120개 × 두 크기 × 별 2안
   }
 });
 
-test('#1423 기본 장식 5종과 공 틀은 자체 제작·무료·권리 정보를 갖고, 운영 주소에 보기 표시를 하지 않는다', () => {
-  assert.equal(XMAS_ORNAMENTS.length, 6);
-  assert.equal(new Set(XMAS_ORNAMENTS.map(item => item.id)).size, 6);
+test('#1423 기본 장식 5종·공 틀·바탕 그림 4장은 자체 제작·무료·권리 정보를 갖고, 운영 주소에 보기 표시를 하지 않는다', () => {
+  assert.equal(XMAS_ORNAMENTS.length, 10);
+  assert.equal(new Set(XMAS_ORNAMENTS.map(item => item.id)).size, 10);
+  const plates = XMAS_ORNAMENTS.filter(item => item.id.startsWith('plate-'));
+  assert.deepEqual(plates.map(item => item.id).sort(),
+    ['plate-phone-garden', 'plate-phone-night', 'plate-wide-garden', 'plate-wide-night']);
+  for (const item of plates) {
+    assert.match(item.graphic, /^\/v41\/views\/tree\/xmas-plate-(?:wide|phone)-(?:night|garden)\.webp$/);
+    assert.equal(item.placement, 'background');
+    assert.match(item.source, /직접 그림/);
+  }
   for (const item of XMAS_ORNAMENTS) {
-    assert.ok(item.name && item.graphic.startsWith('/v41/views/tree/xmas-ornaments.svg#'));
+    assert.ok(item.name && (item.graphic.startsWith('/v41/views/tree/xmas-ornaments.svg#') || plates.includes(item)));
     assert.ok(item.size.width > 0 && item.size.height > 0);
     assert.ok(['top', 'branch-tip', 'base', 'background'].includes(item.placement));
     assert.ok(item.source && item.rights.owner && item.rights.usage);
