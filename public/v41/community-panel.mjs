@@ -30,7 +30,7 @@ let rememberedShareId='';
 const rememberShare=()=>{const match=/^#share\/([^/]+)\//.exec(hashNow());if(match)rememberedShareId=decodeURIComponent(match[1]);};
 rememberShare();
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('hashchange',rememberShare);
-const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||''};};
+const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||'',explicit:query.has('scope')||query.has('share')};};
 export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,getArtistGroups=()=>[],onAddToTree,notify,memberLogin,isMember=()=>false,requireLogin=null,writeMember=null}){
  let visitItem=null;
  const api=createCommunityApi({requireLogin,isMember:writeMember||isMember}),form=dialog.querySelector('#community-search-form'),query=dialog.querySelector('#community-query'),list=dialog.querySelector('#community-list'),groups=dialog.querySelector('#community-groups'),feedback=dialog.querySelector('#community-feedback'),more=dialog.querySelector('#community-more'),preview=dialog.querySelector('#community-preview'),sortSelect=dialog.querySelector('#community-sort');
@@ -547,7 +547,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('hashchange',()=>{
    if(hashGuard)return;
    const scope=momentsHash();
-   if(scope||hashNow()==='#explore'){openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(scope)moments?.applyScope(scope.scope,scope.share);}
+   if(scope||hashNow()==='#explore'){openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(scope){if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();}}
   });
  dialog.addEventListener('close',()=>{if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');
@@ -696,5 +696,5 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  button.onclick=openPanel;
  button.hidden=false;
  // 직접 들어온 주소와 연결 전에 접기 메뉴에서 고른 주소를 같은 길로 연다.
- if(/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow())){const scope=momentsHash();if(scope)moments?.applyScope(scope.scope,scope.share);openPanel();}
+ if(/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow())){const scope=momentsHash();if(scope){if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();}openPanel();}
 }
