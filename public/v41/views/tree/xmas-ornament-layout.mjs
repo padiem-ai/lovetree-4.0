@@ -114,6 +114,13 @@ export function arrangeOrnaments(moments, options = {}) {
   }
   const isExpanded = options.expanded === true;
   let result = build(total,false);
+  // Optional preview-only density cap, never used by the existing tree or v2.
+  // Retain a visible gift that unfolds to all original moments.
+  if(!isExpanded && total>=100 &&
+      Number.isInteger(options.previewCap) && options.previewCap>=2 &&
+      options.previewCap<total) {
+    result=build(options.previewCap,true);
+  }
   if (isExpanded && total>40) {
     // The last present remains as a return control after the bundle unfolds.
     const w = narrow ? 88 : 104;
@@ -156,4 +163,101 @@ export function ornamentOverlaps(cards) {
     }
   }
   return pairs;
+}
+
+function hashKey(value) {
+  let h = 2166136261 >>> 0;
+  for (const char of String(value)) {
+    h ^= char.codePointAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+const unit = value => (value % 1009) / 1008;
+const intersects = (a,b) =>
+  a.x < b.x + b.w && a.x + a.w > b.x &&
+  a.y < b.y + b.h && a.y + a.h > b.y;
+
+export function arrangeHangingOrnaments(moments,options={}) {
+  // At 120 moments on desktop, reserve extra visible green between balls.
+  // Present the remaining moments in the existing, reversible gift bundle.
+  const previewCap=Array.isArray(moments)&&moments.length>=100&&!options.narrow&&!options.expanded
+    ? 60 : undefined;
+  const base=arrangeOrnaments(moments,{...options,previewCap});
+  const cards=base.cards.map(c=>({...c}));
+  const close=base.total>=100;
+  const narrow=!!options.narrow;
+  // Move each complete branch row before adding individual irregularity. All members
+  // of a row move together, so the horizontal staggering never squeezes neighbors.
+  for(const c of cards) {
+    if(c.kind!=='moment'||c.isStar)continue;
+    const spread=close?(narrow?4:9):(narrow?8:17);
+    const rowLean=(c.row%2?-1:1)*Math.min(1,(c.row+1)/3)*spread;
+    c.x+=rowLean;
+    c.cx=c.x+c.w/2;
+  }
+  const original=cards.map(c=>({...c}));
+  // Vertical row spacing exceeds the small y jitter; only adjacent balls within
+  // one row can collide. Local neighbor checks are linear, including 120 moments.
+  const previousByRow=new Map();
+  for (let index=0; index<cards.length; index++) {
+    const c=cards[index];
+    if(c.kind!=='moment' || c.isStar)continue;
+    const seed=hashKey(c.id);
+    const xAmp=close?(narrow?2.4:5):(narrow?3.8:7.5);
+    const yAmp=close?(narrow?0:1.2):(narrow?1:3);
+    const dx=(unit(seed)*2-1)*xAmp;
+    const dy=((unit(seed>>>9)*2-1)*yAmp);
+    let success=false;
+    for(const factor of [1,.7,.35,0]) {
+      c.x=original[index].x+dx*factor;
+      c.y=original[index].y+dy*factor;
+      c.cx=c.x+c.w/2;
+      // Keep clear of the last placed and next unplaced neighbor in this row.
+      const prior=previousByRow.get(c.row);
+      const future=original[index+1]?.row===c.row?original[index+1]:null;
+      if((!prior||!intersects(prior,c))&&(!future||!intersects(future,c))) {
+        success=true; break;
+      }
+    }
+    if(!success){
+      c.x=original[index].x;c.y=original[index].y;c.cx=c.x+c.w/2;
+    }
+    previousByRow.set(c.row,c);
+  }
+  // Maintain the original drawing bounds when small offsets stay within them.
+  const xs=cards.map(c=>[c.x,c.x+c.w]).flat();
+  const ys=cards.map(c=>c.y+c.h);
+  const visibleMinX=Math.min(...xs,0),visibleMaxX=Math.max(...xs,0);
+  const minimumHalf=Math.max(Math.abs(visibleMinX),Math.abs(visibleMaxX))+25;
+  const halfWidth=Math.max(base.halfWidth,minimumHalf);
+  const maxY=Math.max(base.bounds.maxY,Math.max(...ys)+24);
+  const bounds={minX:-halfWidth,maxX:halfWidth,minY:-40,maxY,
+    width:halfWidth*2,height:maxY+40};
+  const stageWidth=Number.isFinite(options.stageWidth)?options.stageWidth:(narrow?390:1440);
+  const stageHeight=Number.isFinite(options.stageHeight)?options.stageHeight:(narrow?688:784);
+  const fitScale=Math.min(1,Math.max(.01,(stageWidth-24)/bounds.width),
+    Math.max(.01,(stageHeight-24)/bounds.height));
+  // On exceptionally tight screens, prefer original placement over enlarging the scene.
+  if(base.total>=100 && base.touchSize*fitScale<44) {
+    return dress(base,options);
+  }
+  return dress({...base,cards,bounds,halfWidth,fitScale},options);
+}
+function dress(model,options) {
+  const cards=model.cards.map(c=>{
+    if(c.kind!=='moment')return {...c};
+    if(c.isStar)return {...c,depth:'star',visualDiameter:c.diameter};
+    const seed=hashKey(c.id);
+    const rank=seed%7;
+    const depth=rank<=1?'back':rank<=4?'middle':'front';
+    const rel=depth==='back'?.85:depth==='middle'?.94:1;
+    const minPixel=model.total>=100?40:model.total>=40?39:36;
+    const minDiameter=minPixel/Math.max(.01,model.fitScale);
+    const visualDiameter=Math.min(c.w-4,
+      Math.max(minDiameter,c.diameter*rel));
+    return {...c,depth,visualDiameter,hangOffset:4+(seed%9)};
+  });
+  return {...model,cards,organic:true,
+    drawnCollisionPairs:ornamentOverlaps(cards)};
 }

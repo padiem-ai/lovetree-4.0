@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dataset } from './fixtures/tree-777-data.mjs';
-import { arrangeHangingOrnaments } from '../public/v41/views/tree/xmas-hanging-layout.mjs';
-import { arrangeOrnaments, ornamentOverlaps } from '../public/v41/views/tree/xmas-ornament-layout.mjs';
+import { arrangeOrnaments, ornamentOverlaps, arrangeHangingOrnaments } from '../public/v41/views/tree/xmas-ornament-layout.mjs';
 
 test('#1423 phase 3: spacing, real data ids and box bounds at 10/40/120 on both sizes', () => {
   for(const count of [10,40,120])

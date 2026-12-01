@@ -1,6 +1,5 @@
 // #1423 second preview. The native tree owns moment open, playback and navigation.
-import { ornamentOverlaps } from './xmas-ornament-layout.mjs';
-import { arrangeHangingOrnaments } from './xmas-hanging-layout.mjs';
+import { ornamentOverlaps, arrangeHangingOrnaments } from './xmas-ornament-layout.mjs';
 import { XMAS_ORNAMENTS } from './xmas-ornaments.mjs';
 import { thumbnailCandidates, setThumbnailCandidates, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
 import { displayMoment } from '/v41/moment-display.mjs';
@@ -49,6 +48,7 @@ function treeArt(layout) {
     'aria-hidden':'true',focusable:'false'
   });
   const {halfWidth:half,bottomY,rows}=layout;
+  const packed=layout.total>=100;
   const tip=-5;
   // The trunk extends below five overlapping, scalloped boughs.
   art.append(draw('path','lt-xmas-v2-trunk',{
@@ -66,7 +66,7 @@ function treeArt(layout) {
         ' Q'+(w*.25)+' '+(y+13)+' '+(w*.78)+' '+(y-3)
     }));
     // Small distinct leaf strokes add fir texture in the gaps between the hanging balls.
-    for(const side of [-1,1])for(let twig=0;twig<4;twig++) {
+    for(const side of [-1,1])for(let twig=0;twig<(packed?1:4);twig++) {
       const x=side*w*(.24+.17*twig);
       const yy=y-(twig%2?12:6);
       art.append(draw('path','lt-xmas-v3-sprig',{
@@ -87,7 +87,7 @@ function treeArt(layout) {
   const usable=Math.max(130,bottomY-firstY);
   // Five visible diagonal sweeps imply one continuous spiral around the tree.
   // Both the wire and bulbs are below the interactive ball layer.
-  const turns=5;
+  const turns=packed?3:5;
   for(let tier=0;tier<turns;tier++) {
     const y=firstY+(tier+.33)*usable/turns;
     const radius=half*(.29+.67*(tier+1)/turns);
@@ -95,10 +95,11 @@ function treeArt(layout) {
     const x1=-radius*.48,x2=radius*.42;
     const y0=y-17,y1=y+26,y2=y-21,y3=y+12;
     const d='M'+start+' '+y0+'C'+x1+' '+y1+' '+x2+' '+y2+' '+end+' '+y3;
-    art.append(draw('path','lt-xmas-v3-wire-glow',{d}));
+    if(!packed)art.append(draw('path','lt-xmas-v3-wire-glow',{d}));
     art.append(draw('path','lt-xmas-v2-wire',{d}));
-    for(let j=0;j<10;j++) {
-      const t=j/9,u=1-t;
+    const bulbs=packed?6:10;
+    for(let j=0;j<bulbs;j++) {
+      const t=j/(bulbs-1),u=1-t;
       const x=u*u*u*start+3*u*u*t*x1+3*u*t*t*x2+t*t*t*end;
       const by=u*u*u*y0+3*u*u*t*y1+3*u*t*t*y2+t*t*t*y3;
       const bulb=draw('circle','lt-xmas-v2-bulb',{
@@ -357,6 +358,7 @@ export function createXmasOrnamentView() {
     state.layout=model;
     state.ribbons=new Map();
     document.documentElement.dataset.ltTreeShape='xmas';
+    document.documentElement.dataset.ltXmasDense=model.total>=100?'true':'false';
     stage.classList.toggle('has-pick',!!state.pick);
     const label=model.hidden?' · 선물에 '+model.hidden+'개':'';
     if(byId('treeDetail')?.hidden)byId('note').textContent='순간 '+model.visible+'/'+model.total+'개'+label;
@@ -426,6 +428,7 @@ export function createXmasOrnamentView() {
       if(byId('treeDetail')?.hidden)byId('note').textContent=local.snapshot.note;
     }
     document.documentElement.removeAttribute('data-lt-tree-shape');
+    document.documentElement.removeAttribute('data-lt-xmas-dense');
     delete window.__LT_XMAS_VIEW__;
   };
   return {mount,layout:render,destroy,get metrics(){return local.metrics;}};
