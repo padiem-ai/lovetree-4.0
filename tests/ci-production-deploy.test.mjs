@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
-import { cloudflareCheck, waitForProduction, changedPublicPaths, publishedPaths, compareAssets, ASSETS, REVISION } from '../tools/postdeploy/production-gate.mjs';
+import { createServer } from 'node:http';
+import { cloudflareCheck, waitForProduction, changedPublicPaths, publishedPaths, compareAssets, ASSETS, REVISION,
+  entryScript, firstScreenRefs, verifyFirstScreenHtml, verifyFirstScreenFiles, SETTLE_SAMPLES } from '../tools/postdeploy/production-gate.mjs';
 
 const workflow = readFileSync(new URL('../.github/workflows/production-postdeploy.yml', import.meta.url), 'utf8');
 test('main push rebuilds dist and runs read-only production checks', () => {
@@ -133,7 +135,7 @@ test('absent Cloudflare check exhausts the full deployment deadline', async () =
     deadlineMs: 20_000, intervalMs: 5_000,
     now: () => clock, pause: async ms => { clock += ms; },
     fetcher: async () => ({ ok: true, json: async () => ({ check_runs: [] }) }),
-  }), /within 0.3333333333333333 min/);
+  }), /배포가 아직 바뀌지 않았다.*0\.3분/);
   assert.equal(clock, 20_000);
 });
 
@@ -199,4 +201,148 @@ test('production gate rejects unknown marker even if all other assets match', as
       changed: [f.changed], revision: f.sha,
     }), /build-revision\.json|revision.*match/);
   } finally { f.close(); }
+});
+
+// ── 2026-12-02 사고: 배포 성공 알림 뒤에도 평 주소가 직전 배포의 첫 화면(옛 진입 파일)을 잠깐 내보냈다. ──
+// 아래는 진짜 HTTP 가짜 서버로 그 모양을 만든다: 캐시를 피한 꼬리 주소는 새 화면, 꼬리 없는 평 주소는 정해진 순서대로 옛/새 화면.
+const entryHtml = (entry, preloads, extra = '') => '<!doctype html><html><head><link rel="canonical" href="https://lovetree.padiem.net/">'
+  + `<script type="module" crossorigin src="/assets/${entry}.js"></script>`
+  + preloads.map(name => `<link rel="modulepreload" crossorigin href="/assets/${name}.js">`).join('')
+  + '<link rel="stylesheet" href="/v41/shell.css"><script src="/v41/deploy-recovery.js"></script>' + extra
+  + `</head><body>${entry}</body></html>`;
+const NEW_INDEX = entryHtml('v41shell-NEW', ['chunk-a-NEW', 'chunk-b-NEW']);
+const OLD_INDEX = entryHtml('v41shell-OLD', ['chunk-a-NEW', 'chunk-old-only']);
+const NEW_HOME = entryHtml('v41home-NEW', ['chunk-a-NEW']);
+
+async function fakeProduction({ plain, files = {} }) {
+  const f = fixtures();
+  writeFileSync(join(f.root, 'dist', 'v41', 'index.html'), NEW_INDEX);
+  writeFileSync(join(f.root, 'dist', 'v41', 'home.html'), NEW_HOME);
+  f.content.set('v41/index.html', Buffer.from(NEW_INDEX));
+  const seen = [];
+  let plainCount = 0;
+  const server = createServer((req, res) => {
+    const url = new URL(req.url, 'http://x');
+    seen.push({ path: url.pathname, search: url.search, cache: req.headers['cache-control'] || '' });
+    const send = (status, type, body, headers = {}) => { res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...headers }); res.end(body); };
+    if (url.pathname === '/v41/index.html') return send(308, 'text/plain', '', { location: '/v41/' + url.search });
+    if (url.pathname === '/v41/home.html') return send(308, 'text/plain', '', { location: '/v41/home' });
+    if (url.pathname === '/v41/') {
+      if (url.search) return send(200, 'text/html; charset=utf-8', NEW_INDEX); // 게이트의 캐시 우회 표본은 항상 새 화면
+      plainCount += 1;
+      return send(200, 'text/html; charset=utf-8', plain(plainCount) === 'old' ? OLD_INDEX : NEW_INDEX);
+    }
+    if (url.pathname === '/v41/home') return send(200, 'text/html; charset=utf-8', NEW_HOME);
+    if (url.pathname === '/v41/shell.css') return send(200, 'text/css', 'body{}');
+    if (url.pathname.startsWith('/assets/')) {
+      const name = url.pathname.slice('/assets/'.length).replace(/\.js$/, '');
+      const rule = files[name];
+      const status = typeof rule === 'function' ? rule(seen.filter(s => s.path === url.pathname).length) : (rule ?? 200);
+      if (status === 'html') return send(200, 'text/html; charset=utf-8', '<html>fallback</html>');
+      return status === 200 ? send(200, 'application/javascript', 'export{}') : send(status, 'text/html; charset=utf-8', '<html>not found</html>');
+    }
+    const bytes = f.content.get(url.pathname.slice(1));
+    const type = /\.m?js$/.test(url.pathname) ? 'application/javascript' : /\.json$/.test(url.pathname) ? 'application/json' : 'application/octet-stream';
+    return bytes ? send(200, type, bytes) : send(404, 'text/html; charset=utf-8', '<html>not found</html>');
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const cloudflareDone = { ok: true, json: async () => ({ check_runs: [{ id: 1, name: 'Cloudflare Pages', app: { slug: 'cloudflare-workers-and-pages' }, status: 'completed', conclusion: 'success' }] }) };
+  const fetcher = (url, init) => String(url).startsWith('https://api.github.com/') ? Promise.resolve(cloudflareDone) : fetch(url, init);
+  let clock = 0;
+  const options = { repo: 'padiem-ai/lovetree-4.0', sha: f.sha, token: 'fake', root: f.root, changes: [], origin, fetcher,
+    now: () => clock, pause: async ms => { clock += ms; } };
+  return { f, seen, options, clock: () => clock, plainCount: () => plainCount,
+    close: async () => { await new Promise(resolve => server.close(resolve)); f.close(); } };
+}
+
+test('(가) 평 주소가 처음엔 옛 화면이다가 몇 번 뒤 새 화면이 되면 기다렸다가 통과한다', async () => {
+  const fake = await fakeProduction({ plain: n => n <= 3 ? 'old' : 'new' });
+  try {
+    await waitForProduction(fake.options);
+    // 옛 화면 3번 + 새 화면 연속 SETTLE_SAMPLES번이 지나서야 통과, 그동안 간격만큼 기다렸다.
+    assert.equal(fake.plainCount(), 3 + SETTLE_SAMPLES);
+    assert.equal(fake.clock(), (3 + SETTLE_SAMPLES - 1) * 15_000);
+    // 브라우저와 같은 주소(꼬리 없음)를 캐시 없이 요청했다.
+    const plain = fake.seen.filter(s => s.path === '/v41/' && !s.search);
+    assert.equal(plain.length, 3 + SETTLE_SAMPLES);
+    assert.ok(plain.every(s => /no-cache/.test(s.cache)));
+  } finally { await fake.close(); }
+});
+
+test('(가-2) 새 화면 확인 뒤 옛 화면이 다시 나오면 연속 확인을 처음부터 센다(캐시 우회 표본만 믿지 않는다)', async () => {
+  const fake = await fakeProduction({ plain: n => n === 3 ? 'old' : 'new' });
+  try {
+    await waitForProduction(fake.options);
+    assert.equal(fake.plainCount(), 3 + SETTLE_SAMPLES, '옛 화면이 끼면 그 뒤로 새 화면 연속 3번이 더 필요하다');
+  } finally { await fake.close(); }
+});
+
+test('(나) 끝까지 옛 화면이면 정해진 시간 뒤 "배포가 아직 바뀌지 않았다"로 실패하고 받은·기대 진입 파일을 적는다', async () => {
+  const fake = await fakeProduction({ plain: () => 'old' });
+  try {
+    await assert.rejects(waitForProduction({ ...fake.options, deadlineMs: 120_000 }), error => {
+      assert.match(error.message, /^배포가 아직 바뀌지 않았다: 운영이 e{7} 커밋으로 바뀐 것을 2분 안에 확인하지 못했다/);
+      assert.match(error.message, /받은 진입 파일 \/assets\/v41shell-OLD\.js, 기대 \/assets\/v41shell-NEW\.js/);
+      assert.doesNotMatch(error.message, /콘솔|console/i);
+      return true;
+    });
+    assert.equal(fake.clock(), 120_000);
+    assert.ok(fake.plainCount() >= 8);
+  } finally { await fake.close(); }
+});
+
+test('(다) 표시는 새 화면인데 부르는 파일이 404면 실패하고 파일 이름을 적는다', async () => {
+  const fake = await fakeProduction({ plain: () => 'new', files: { 'chunk-a-NEW': 404 } });
+  try {
+    await assert.rejects(waitForProduction({ ...fake.options, deadlineMs: 120_000 }), error => {
+      assert.match(error.message, /운영 첫 화면은 e{7} 커밋으로 바뀌었지만 그 화면이 부르는 파일을 받지 못한다/);
+      assert.match(error.message, /\/assets\/chunk-a-NEW\.js HTTP 404/);
+      assert.doesNotMatch(error.message, /배포가 아직 바뀌지 않았다/);
+      return true;
+    });
+  } finally { await fake.close(); }
+});
+
+test('(다-2) 없는 파일에 200 문서가 돌아와도(SPA 대체) 종류가 달라 실패한다', async () => {
+  const fake = await fakeProduction({ plain: () => 'new', files: { 'chunk-b-NEW': 'html' } });
+  try {
+    await assert.rejects(waitForProduction({ ...fake.options, deadlineMs: 60_000 }), /chunk-b-NEW\.js 종류 text\/html/);
+  } finally { await fake.close(); }
+});
+
+test('(다-3) 부르는 파일이 조금 늦게 올라오면 기다렸다가 통과한다', async () => {
+  const fake = await fakeProduction({ plain: () => 'new', files: { 'chunk-a-NEW': n => n <= 2 ? 404 : 200 } });
+  try {
+    await waitForProduction(fake.options);
+    // 파일 확인은 연속 3번 뒤에 한 번씩이라, 두 번 실패(각 3회 연속 뒤) + 성공 뒤에야 끝난다.
+    assert.equal(fake.plainCount(), SETTLE_SAMPLES * 3);
+  } finally { await fake.close(); }
+});
+
+test('첫 화면 확인은 문서·파일 모두 브라우저가 받는 평 주소를 쓴다', async () => {
+  const fake = await fakeProduction({ plain: () => 'new' });
+  try {
+    await verifyFirstScreenHtml(fake.options.fetcher, fake.f.root, fake.options.origin);
+    await verifyFirstScreenFiles(fake.options.fetcher, fake.f.root, fake.options.origin);
+    assert.ok(fake.seen.length > 0 && fake.seen.every(s => !s.search), '꼬리(캐시 우회 표본)를 붙이지 않는다');
+    const files = fake.seen.map(s => s.path);
+    for (const path of ['/v41/', '/v41/home', '/assets/v41shell-NEW.js', '/assets/v41home-NEW.js', '/assets/chunk-a-NEW.js', '/assets/chunk-b-NEW.js', '/v41/shell.css', '/v41/deploy-recovery.js'])
+      assert.ok(files.includes(path), path + ' 확인');
+  } finally { await fake.close(); }
+});
+
+test('진입 파일 이름과 부르는 파일 목록 읽기', () => {
+  assert.equal(entryScript(NEW_INDEX), '/assets/v41shell-NEW.js');
+  assert.equal(entryScript('<html><script src="/v41/a.js"></script></html>'), null);
+  assert.deepEqual(firstScreenRefs(NEW_INDEX + '<script src="https://other.example/x.js"></script><link rel="icon" href="/favicon.ico"><link rel="manifest" href="manifest.webmanifest">', 'https://lovetree-4-0.pages.dev/v41/'), [
+    '/assets/chunk-a-NEW.js', '/assets/chunk-b-NEW.js', '/assets/v41shell-NEW.js', '/v41/deploy-recovery.js', '/v41/manifest.webmanifest', '/v41/shell.css',
+  ]);
+});
+
+test('배포 확인 게이트는 브라우저 설치 뒤 본 검사 바로 앞에서 돈다', () => {
+  assert.match(workflow, /npm run build[\s\S]*Install headless browser[\s\S]*production-gate\.mjs[\s\S]*Read-only production smoke test/);
+  assert.doesNotMatch(workflow, /production-gate\.mjs[\s\S]*Install headless browser/);
+  const between = workflow.slice(workflow.indexOf('production-gate.mjs'), workflow.indexOf('- name: Read-only production smoke test'));
+  assert.doesNotMatch(between, /\n\s+- (?:uses|name): (?!Read-only)/, '게이트와 본 검사 사이에 다른 단계가 없다');
 });

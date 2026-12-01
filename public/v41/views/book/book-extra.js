@@ -8,6 +8,7 @@ import {thumbnailCandidates,thumbFallbackAttrs,coverFallbackAttrs,fallbackCardMa
 import {mountExpandControls,ytOpenUrl} from '/v41/yt-expand.mjs';
 import {monitorBookYoutubeFrame} from '/v41/views/book/book-youtube-availability.mjs';
 import {createCommunityApi} from '/v41/community-api.mjs';
+import {mountSameMomentAppeal,currentPublicShare} from '/v41/same-moment-appeal.mjs';
 // #792 4단계 ⑤: 공유 책의 순간 상세에서도 같은 규칙으로 '이 무대 담기' 단추를 붙인다.
 import {stageShareId,stageVoteLabel,stageVoteNotice,readStage,toggleStage} from '/v41/community-stages.mjs';
 mountThumbFallback(document);
@@ -16,6 +17,23 @@ const IMPORT_LABELS={bookmark:'북마크에서 가져옴',backup:'백업에서 �
 const importLabel=value=>IMPORT_LABELS[value]||'';
 const loginGate=()=>{try{return window.parent!==window?window.parent.__lt41LoginPrompt||null:window.__lt41LoginPrompt||null}catch{return null}};
 const communityApi=()=>createCommunityApi({requireLogin:()=>loginGate()?.requireLogin?.(),isMember:()=>loginGate()?.isMember?.()??true});
+const sameMomentApi=communityApi();
+const visibleShareId=()=>currentPublicShare(window);
+function mountBookAppeals(){
+ const shareId=visibleShareId();if(!shareId)return;
+ for(const host of document.querySelectorAll('.lt-same-moment-book-slot')){
+  if(host.dataset.ltAppealReady==='1')continue;
+  host.dataset.ltAppealReady='1';
+  mountSameMomentAppeal({host,shareId,momentId:host.dataset.momentId,api:sameMomentApi});
+ }
+}
+window.LTSameMomentBookViewer=moment=>{
+ const holder=document.querySelector('#viewerText');if(!holder)return;
+ let host=document.querySelector('#viewer .lt-same-moment-viewer-slot');
+ if(!host){host=document.createElement('div');host.className='lt-same-moment-viewer-slot';holder.after(host);}
+ host.replaceChildren();
+ const shareId=visibleShareId();if(shareId&&moment?.id)mountSameMomentAppeal({host,shareId,momentId:moment.id,api:sameMomentApi});
+};
 // #347 후속: 제목 보기 설정은 계정(LTDEMO.prefs)에서 읽고, 화면은 한 벌(titleView)로 그린다.
 const titleDisplay=()=>{try{return LTDEMO.prefs?.titleDisplay||'both'}catch{return 'both'}};
 const titleViewFor=m=>titleView(m,titleDisplay());
@@ -294,7 +312,9 @@ function paintTitle(m){
     아무것도 더하지 않는다(원본 모양 보존). LTTagLine이 늦게 도착하면 빈 채로 지나가고 다음 그리기에서 붙는다. */
  const tagChips=(window.LTTagLine&&source)?(window.LTTagLine.cardTags(source.keywords||[])||[]):[];
  const tagRow=tagChips.length?'<div class="chips">'+tagChips.map(k=>'<span class="chip lt-tag-chip">'+t(k.value)+'</span>').join('')+'</div>':'';
- return '<div class="moment-title">'+meta+heading+sub+note+tagRow+'</div>';
+ // Public counts belong to public books only; private cards retain their original markup.
+ return '<div class="moment-title">'+meta+heading+sub+note+tagRow+'</div>'+
+  (!m.synthetic&&m.id&&visibleShareId()?'<div class="lt-same-moment-book-slot" data-moment-id="'+t(m.id)+'"></div>':'');
 }
 /* 3. 한 페이지에 다 들어오게 + 1. YouTube는 그 자리에서 재생(누르기 전 외부 요청 0). */
 function localThumb(m){const src=String(m.image||'');if(src.startsWith('data:image/'))return src;if(src.startsWith('/api/media/'))return src;return ''}
@@ -397,7 +417,13 @@ renderSpread=function(idx,focusId=null,land=true){
  }else{
   for(const [host,side] of [[leftPage,'left'],[rightPage,'right']]){
    const m=SPREADS[current][side];if(!m||m.synthetic)continue;
-   const old=host.querySelector('.moment-title');if(old)old.outerHTML=paintTitle(m)
+   const old=host.querySelector('.moment-title');
+   if(old){
+    // The public count follows the title as a sibling. Replace that old sibling
+    // with its title so turning pages cannot accumulate duplicate count slots.
+    if(old.nextElementSibling?.classList.contains('lt-same-moment-book-slot'))old.nextElementSibling.remove();
+    old.outerHTML=paintTitle(m);
+   }
   }
   const right=SPREADS[current].right;
   if(right&&right.synthetic){
@@ -407,6 +433,7 @@ renderSpread=function(idx,focusId=null,land=true){
   }
  }
  paintLensButton();
+ mountBookAppeals();
 };
 /* 연결 한마디는 두 페이지의 가운데에 둔다. 빈 관계는 입력 버튼으로, 저장된 관계는 다시 편집할 수 있는 문장으로 보인다. */
 const STORY_TIP_KEY='lt41.tips.bookStory';
