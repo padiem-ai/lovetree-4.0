@@ -40,7 +40,7 @@ async function step(page, panel, width, delta) {
   }
 }
 
-async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, init = null }) {
+async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, init = null, fake = false, list = null, paged = false, tree = null }) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
@@ -50,13 +50,22 @@ async function boot(browser, { width, height, theme, thumb = THUMB, moment = nul
   const momentState = moment || { hearts: 0, aiHearts: 0, comments: 0, hearted: false, reactionCalls: 0, commentCalls: 0, commentList: [], failReaction: false };
   await ctx.route('**/*', (route) => {
     const u = new URL(route.request().url());
-    if (u.origin !== base) return u.hostname === 'i.ytimg.com' ? thumb(route) : route.abort();
+    if (u.origin !== base) {
+      // #1847: fake 시험 플레이어 — 실제 임베드처럼 끝 신호는 구독 뒤에만 온다(FAKE_PLAYER 참고).
+      if (fake && /(^|\.)youtube-nocookie\.com$/.test(u.hostname)) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: FAKE_PLAYER });
+      return u.hostname === 'i.ytimg.com' ? thumb(route) : route.abort();
+    }
     if (u.pathname === '/api/public/moments') {
       const exclude = new Set(String(u.searchParams.get('exclude') || '').split(',').filter(Boolean));
       const tag = u.searchParams.get('tag') || '';
-      const matched = items.filter(i => !exclude.has(i.videoId) && (!tag || i.keywords.some(k => k === tag)));
+      const source = list || items;
+      const matchedAll = source.filter(i => !exclude.has(i.videoId) && (!tag || i.keywords.some(k => k === tag)));
+      // #1847: paged 시험은 limit만큼만 준다(실제 서버처럼 묶음으로 나눈다). 기본은 지금과 같이 전부.
+      const matched = paged ? matchedAll.slice(0, Number(u.searchParams.get('limit') || 12)) : matchedAll;
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: matched, total: matched.length, groups: GROUPS }) });
     }
+    // #1847: 트리 시험의 공개 트리 응답(주소 /api/public/shares/<id>).
+    if (tree && u.pathname === '/api/public/shares/' + encodeURIComponent(tree.shareId)) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, tree: { title: tree.title, subject: tree.title, moments: tree.moments } }) });
     if (u.pathname.startsWith('/api/')) {
       const statsPath = u.pathname.match(/^\/api\/community\/shares\/[^/]+\/moments\/[^/]+$/);
       if (statsPath) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ hearts: momentState.hearts, aiHearts: momentState.aiHearts, comments: momentState.comments, hearted: momentState.hearted }) });
@@ -459,4 +468,238 @@ test('#1286 휴대폰 실제 터치 밀기: 위 띠·영상 옆 여백·정보 �
    }finally{await h.ctx.close();await new Promise(r=>h.server.close(r));}
   }
  }finally{await browser.close();}
+});
+
+
+// #1847: 실제 유튜브 임베드처럼 끝 신호(onStateChange)는 '구독' 명령을 받은 뒤에만 보낸다.
+// 진행 정보(infoDelivery)는 구독과 상관없이 온다. 시험에서는 두 신호를 따로 보내 각각의 길을 본다.
+const FAKE_PLAYER = `<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000"><script>
+window.__subscribed=false;window.__listening='';window.__commands=[];
+window.addEventListener('message',event=>{
+ if(event.source!==window.parent)return;
+ let d;try{d=typeof event.data==='string'?JSON.parse(event.data):event.data}catch{return}
+ if(!d)return;
+ if(d.event==='listening'){window.__listening=String(d.id||'');return}
+ if(d.event==='command'){window.__commands.push({func:d.func,args:d.args||[]});if(d.func==='addEventListener'&&(d.args||[])[0]==='onStateChange')window.__subscribed=true}
+});
+const send=p=>window.parent.postMessage(JSON.stringify(p),'*');
+const info=s=>({playerState:s,currentTime:0,duration:100});
+window.__onStateChange=s=>{if(window.__subscribed)send({event:'onStateChange',info:s})};
+window.__infoDelivery=s=>send({event:'infoDelivery',info:info(s)});
+window.__state=s=>{window.__onStateChange(s);window.__infoDelivery(s)};
+</script></body>`;
+const currentPlayer = async (page) => {
+  const handle = await page.$('#community-moments-panel .moments-frame:not(.moments-next)');
+  assert.ok(handle, '지금 재생 중인 플레이어가 있다');
+  return handle.contentFrame();
+};
+const waitMoment = (page, before) => page.waitForFunction(id => (document.querySelector('#community-moments-panel .moments-stage')?.dataset.ltMomentsId || '') !== id, before, { timeout: 5000 });
+const waitSubscribed = (frame) => frame.waitForFunction(() => window.__subscribed === true, null, { timeout: 8000 });
+const waitStage = (page) => page.waitForFunction(() => !!document.querySelector('#community-moments-panel .moments-stage')?.dataset.ltMomentsId, null, { timeout: 15000 });
+
+test('#1847 끝 신호는 구독 뒤에 온다: 구독을 청하고, 끝나면 기본으로 다음 순간, 연속으로 매번 넘어가며 중복 끝은 한 칸만', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const h = await boot(browser, { width: 1440, height: 900, theme: 'night', fake: true });
+    try {
+      let frame = await currentPlayer(h.page);
+      await waitSubscribed(frame);
+      const got = await frame.evaluate(() => ({ listening: window.__listening, commands: window.__commands.map(c => c.func) }));
+      assert.ok(got.commands.includes('addEventListener'), '끝 신호 구독 명령을 보낸다');
+      const frameId = await h.page.evaluate(() => document.querySelector('#community-moments-panel .moments-frame:not(.moments-next)').id);
+      assert.equal(got.listening, frameId, '듣기 명령에 플레이어 id를 함께 보낸다');
+      assert.equal(await momentId(h.page), IDS[0], '첫 순간에서 시작');
+      await frame.evaluate(() => window.__onStateChange(0));
+      await waitMoment(h.page, IDS[0]);
+      assert.equal(await momentId(h.page), IDS[1], '기본은 다음 순간으로 넘어간다');
+      frame = await currentPlayer(h.page);
+      await waitSubscribed(frame);
+      await frame.evaluate(() => window.__onStateChange(0));
+      await waitMoment(h.page, IDS[1]);
+      assert.equal(await momentId(h.page), IDS[2], '두 번째 끝도 다음으로');
+      frame = await currentPlayer(h.page);
+      await waitSubscribed(frame);
+      await frame.evaluate(() => { window.__onStateChange(0); window.__onStateChange(0); });
+      await waitMoment(h.page, IDS[2]);
+      await h.page.waitForTimeout(800);
+      assert.equal(await momentId(h.page), IDS[3], '같은 끝 신호가 두 번 와도 한 칸만 넘어간다');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+test('#1847 끝 신호가 진행 정보(infoDelivery 상태 0)로만 와도 다음 순간으로 넘어간다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const h = await boot(browser, { width: 390, height: 844, theme: 'night', fake: true });
+    try {
+      const frame = await currentPlayer(h.page);
+      await frame.evaluate(() => window.__infoDelivery(0));
+      await waitMoment(h.page, IDS[0]);
+      assert.equal(await momentId(h.page), IDS[1], '진행 정보의 끝 신호로도 다음 순간');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+test('#1847 끝나면 단추: 390·1440 × 밤·정원에서 영상과 겹치지 않고 글자가 잘리지 않는다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
+      const h = await boot(browser, { width, height, theme });
+      try {
+        const look = await h.page.evaluate(() => {
+          const b = document.querySelector('#community-panel .moments-toolbar .moments-end-toggle');
+          const f = document.querySelector('#community-moments-panel .moments-frame:not(.moments-next)');
+          if (!b || !f) return null;
+          const r = b.getBoundingClientRect(), fr = f.getBoundingClientRect();
+          const cross = (a, c) => !(a.right <= c.left || a.left >= c.right || a.bottom <= c.top || a.top >= c.bottom);
+          const others = [...document.querySelectorAll('#community-panel .community-top-row button, #community-panel .community-top-row a')].filter(x => x !== b && !b.contains(x) && getComputedStyle(x).display !== 'none' && x.getBoundingClientRect().width > 0).map(x => x.getBoundingClientRect());
+          return { text: b.textContent, label: b.getAttribute('aria-label'), w: r.width, h: r.height, font: parseFloat(getComputedStyle(b).fontSize), overVideo: cross(r, fr), overOthers: others.filter(o => cross(r, o)).length, clipped: b.scrollWidth > b.clientWidth, inside: r.left >= 0 && r.right <= innerWidth };
+        });
+        assert.ok(look, width + 'x' + height + ' ' + theme + ' 끝나면 단추 있음');
+        assert.equal(look.text, '끝나면: 다음', '처음에는 다음');
+        assert.equal(look.label, '끝나면: 다음', '읽기 이름도 같은 글');
+        assert.ok(look.font >= 12, '글자 12px 이상(' + look.font + ')');
+        assert.ok(look.h >= 44, '누름 높이 44px 이상(' + look.h + ')');
+        assert.equal(look.overVideo, false, '영상 위에 놓이지 않는다');
+        assert.equal(look.overOthers, 0, '위쪽 다른 단추와 겹치지 않는다');
+        assert.equal(look.clipped, false, '글자가 잘리지 않는다');
+        assert.equal(look.inside, true, '화면 안에 있다');
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+  } finally { await browser.close(); }
+});
+
+test('#1847 끝나면 반복: 단추로 바꾸면 새로고침 뒤에도 반복이고, 반복이면 같은 순간을 구간 시작부터 다시 튼다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const h = await boot(browser, { width: 1440, height: 900, theme: 'night', fake: true });
+    try {
+      const toggle = h.page.locator('#community-panel .moments-toolbar .moments-end-toggle');
+      await toggle.click();
+      assert.equal(await toggle.textContent(), '끝나면: 반복', '누르면 반복으로 바뀐다');
+      assert.equal(await h.page.evaluate(() => localStorage.getItem('lt41.momentAutoNext')), '0', '반복은 0으로 기억');
+      let frame = await currentPlayer(h.page);
+      await waitSubscribed(frame);
+      const before = await momentId(h.page);
+      await frame.evaluate(() => window.__state(0));
+      await h.page.waitForTimeout(1200);
+      assert.equal(await momentId(h.page), before, '반복이면 같은 순간에 머문다');
+      const cmds = await frame.evaluate(() => window.__commands.filter(c => c.func === 'seekTo' || c.func === 'playVideo'));
+      assert.ok(cmds.some(c => c.func === 'seekTo' && c.args[0] === 5 && c.args[1] === true), '구간이 있는 순간은 구간 시작(5초)으로 되감는다: ' + JSON.stringify(cmds));
+      assert.ok(cmds.some(c => c.func === 'playVideo'), '다시 재생한다');
+      await frame.evaluate(() => window.__infoDelivery(1)); // 재생이 다시 시작되면 다음 끝을 기다린다
+      await h.page.reload({ waitUntil: 'load' });
+      await waitStage(h.page);
+      assert.equal(await toggle.textContent(), '끝나면: 반복', '새로고침 뒤에도 반복 유지');
+      frame = await currentPlayer(h.page);
+      await waitSubscribed(frame);
+      const again = await momentId(h.page);
+      await frame.evaluate(() => window.__state(0));
+      await h.page.waitForTimeout(1200);
+      assert.equal(await momentId(h.page), again, '새로고침 뒤에도 같은 순간');
+      await frame.evaluate(() => window.__infoDelivery(1));
+      await toggle.click();
+      assert.equal(await toggle.textContent(), '끝나면: 다음', '다시 누르면 다음');
+      assert.equal(await h.page.evaluate(() => localStorage.getItem('lt41.momentAutoNext')), '1', '다음은 1로 기억');
+      frame = await currentPlayer(h.page);
+      await waitSubscribed(frame);
+      await frame.evaluate(() => window.__state(0));
+      await waitMoment(h.page, again);
+      assert.equal(await momentId(h.page), IDS[1], '다음으로 바꾼 뒤에는 다음 순간');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+test('#1847 다음 순간은 지금 보는 범위(특정 트리) 안에서만 넘어간다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const treeShare = 'treeA1847';
+    const list = items.map((item, i) => (i < 3 ? { ...item, shareId: treeShare, date: '2026-11-0' + (i + 1) } : item));
+    const treeMoments = list.slice(0, 3).map(m => ({ id: m.id, videoId: m.videoId, parentId: null, date: m.date, type: 'youtube', url: m.url, title: m.title }));
+    const h = await boot(browser, {
+      width: 1440, height: 900, theme: 'night', fake: true, list,
+      tree: { shareId: treeShare, title: '팬 트리 A', moments: treeMoments },
+      init: () => localStorage.setItem('lt41.momentScope', JSON.stringify({ scope: 'tree', shareId: 'treeA1847' }))
+    });
+    try {
+      const panel = h.page.locator('#community-moments-panel');
+      await h.page.waitForFunction(() => document.querySelector('.moments-scope-summary')?.textContent?.includes('/3'), null, { timeout: 10000 });
+      await step(h.page, panel, 1440, 1);
+      await step(h.page, panel, 1440, 1);
+      assert.equal(await momentId(h.page), IDS[2], '트리의 마지막 순간');
+      const frame = await currentPlayer(h.page);
+      await waitSubscribed(frame);
+      await frame.evaluate(() => window.__state(0));
+      await h.page.waitForTimeout(2500);
+      assert.equal(await momentId(h.page), IDS[2], '트리 밖의 순간으로 넘어가지 않는다');
+      assert.match(await h.page.locator('.moments-scope-summary').textContent(), /3\/3/, '트리 안 3/3에 머문다');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+test('#1847 다 본 묶음의 끝에서 끝나면 다음 묶음의 첫 순간으로 넘어간다(같은 순간을 다시 틀지 않는다)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const extra = [13, 14].map(n => ({ ...items[1], id: 'moment-v' + String(n).padStart(10, '0'), videoId: 'v' + String(n).padStart(10, '0'), shareId: 'share' + String(n).padStart(20, '0'), title: '세로 순간 ' + n, startSeconds: null, endSeconds: null }));
+    const h = await boot(browser, { width: 1440, height: 900, theme: 'night', fake: true, paged: true, list: items.map(i => ({ ...i, startSeconds: null, endSeconds: null })).concat(extra) });
+    try {
+      const panel = h.page.locator('#community-moments-panel');
+      for (let i = 0; i < 11; i += 1) await step(h.page, panel, 1440, 1);
+      assert.equal(await momentId(h.page), IDS[11], '첫 묶음(12개)의 마지막');
+      const frame = await currentPlayer(h.page);
+      await waitSubscribed(frame);
+      await frame.evaluate(() => window.__state(0));
+      await waitMoment(h.page, IDS[11]);
+      assert.equal(await momentId(h.page), 'v0000000013', '다음 묶음의 첫 순간으로 넘어간다');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+test('#1847 휴대폰 세로: 레일의 다음·이전 단추가 보이고 누르면 넘어가며, 레일 위에서 밀어도 넘어간다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const h = await boot(browser, { width: 390, height: 844, theme: 'night', fake: true });
+    try {
+      const page = h.page, panel = page.locator('#community-moments-panel');
+      const steps = await page.evaluate(() => [...document.querySelectorAll('#community-moments-panel .moments-rail .moments-step')].map(s => {
+        const r = s.getBoundingClientRect();
+        return { label: s.getAttribute('aria-label'), display: getComputedStyle(s).display, w: r.width, h: r.height, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight };
+      }));
+      assert.equal(steps.length, 2, '레일에 이전·다음 두 단추');
+      for (const s of steps) {
+        assert.notEqual(s.display, 'none', s.label + ' 보임');
+        assert.ok(s.w >= 44 && s.h >= 44, s.label + ' 누름 크기 44px 이상(' + s.w + '×' + s.h + ')');
+        assert.equal(s.inside, true, s.label + ' 화면 안');
+      }
+      await panel.locator('.moments-step').nth(1).click();
+      await waitMoment(page, IDS[0]);
+      assert.equal(await momentId(page), IDS[1], '다음 단추로 다음 순간');
+      await panel.locator('.moments-step').nth(0).click();
+      await waitMoment(page, IDS[1]);
+      assert.equal(await momentId(page), IDS[0], '이전 단추로 이전 순간');
+      const cdp = await h.ctx.newCDPSession(page);
+      const rail = await page.locator('#community-moments-panel .moments-rail').boundingBox();
+      const start = { x: rail.x + rail.width / 2, y: rail.y + rail.height * 0.5 };
+      const swipe = async (dy) => {
+        const end = { x: start.x, y: start.y + dy };
+        const touch = (pos) => [{ x: pos.x, y: pos.y, id: 1 }];
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touch(start) });
+        for (let i = 1; i <= 5; i += 1) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touch({ x: start.x, y: start.y + (end.y - start.y) * i / 5 }) });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      };
+      await swipe(-120);
+      await waitMoment(page, IDS[0]);
+      assert.equal(await momentId(page), IDS[1], '레일 위에서 위로 밀면 다음 순간');
+      await swipe(120);
+      await waitMoment(page, IDS[1]);
+      assert.equal(await momentId(page), IDS[0], '레일 위에서 아래로 밀면 이전 순간');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
 });
