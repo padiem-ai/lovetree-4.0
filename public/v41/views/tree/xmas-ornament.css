@@ -1,25 +1,40 @@
-/* #1423 ornament revision. All selectors remain scoped to the preview shape. */
+/* #1423: chosen A cozy-room illustration. Preview Christmas shape only. */
 html[data-lt-tree-shape="xmas"]{
-  --lt-view-tree-xmas-deep:#123d31;
-  --lt-view-tree-xmas-mid:#20563a;
-  --lt-view-tree-xmas-light:#397753;
-  --lt-view-tree-xmas-needle:#6daa77;
+  --lt-view-tree-xmas-deep:#153f32;
+  --lt-view-tree-xmas-mid:#2a6249;
+  --lt-view-tree-xmas-light:#4f8860;
+  --lt-view-tree-xmas-needle:#91ba83;
   --lt-view-tree-xmas-trunk:#68482c;
-  --lt-view-tree-xmas-thread:#d8bd80;
-  --lt-view-tree-xmas-bulb:#ffdb88;
-  --lt-view-tree-xmas-gold:#f8cf73;
-  --lt-view-tree-xmas-glow:color-mix(in srgb,var(--lt-gold) 52%,transparent);
+  --lt-view-tree-xmas-thread:#d1b783;
+  --lt-view-tree-xmas-bulb:#ffd99a;
+  --lt-view-tree-xmas-gold:#edc67d;
+  --lt-view-tree-xmas-glow:color-mix(in srgb,var(--lt-gold) 36%,transparent);
 }
 html[data-lt-tree-shape="xmas"][data-lt-theme="garden"]{
-  --lt-view-tree-xmas-deep:#477d57;
-  --lt-view-tree-xmas-mid:#63916a;
-  --lt-view-tree-xmas-light:#8bb48a;
-  --lt-view-tree-xmas-needle:#d5e8b1;
+  --lt-view-tree-xmas-deep:#558865;
+  --lt-view-tree-xmas-mid:#74a17d;
+  --lt-view-tree-xmas-light:#a5c299;
+  --lt-view-tree-xmas-needle:#e5f0bc;
   --lt-view-tree-xmas-trunk:#93673d;
   --lt-view-tree-xmas-thread:#b38a4a;
-  --lt-view-tree-xmas-bulb:#eeae40;
-  --lt-view-tree-xmas-gold:#c17f22;
+  --lt-view-tree-xmas-bulb:#dba94e;
+  --lt-view-tree-xmas-gold:#ba863d;
   --lt-view-tree-xmas-glow:color-mix(in srgb,var(--lt-gold-ink) 40%,transparent);
+}
+/* The room scene is separate from the clickable tree: no flattened mockup image. */
+html[data-lt-tree-shape="xmas"] .ts-stage{
+  background-color:#23283b;
+  background-image:url('/v41/views/tree/xmas-room-wide.svg');
+  background-position:center center;background-repeat:no-repeat;background-size:cover;
+}
+@media(max-width:699px){
+  html[data-lt-tree-shape="xmas"] .ts-stage{
+    background-image:url('/v41/views/tree/xmas-room-phone.svg');
+  }
+}
+html[data-lt-tree-shape="xmas"][data-lt-theme="garden"] .ts-stage{
+  background-color:#ece5db;
+  background-blend-mode:screen;
 }
 html[data-lt-tree-shape="xmas"] .ts-cards{z-index:2}
 html[data-lt-tree-shape="xmas"] #wood{display:none}
@@ -95,7 +110,7 @@ html[data-lt-tree-shape="xmas"] .lt-xmas-star-shell{
 }
 html[data-lt-tree-shape="xmas"] .lt-xmas-ball-shell{
   border:3px solid var(--lt-view-tree-xmas-gold);border-radius:50%;
-  background:radial-gradient(circle at 31% 19%,var(--lt-view-tree-xmas-needle),var(--lt-view-tree-xmas-deep));
+  background:radial-gradient(circle at 28% 18%,#fff3d7 0%,var(--lt-xmas-ball-color,#eabdb6) 37%,color-mix(in srgb,var(--lt-xmas-ball-color,#eabdb6) 80%,#46505b) 100%);
   box-shadow:inset -7px -12px 14px color-mix(in srgb,var(--lt-stage) 50%,transparent),
     inset 5px 7px 8px color-mix(in srgb,var(--lt-paper) 24%,transparent),
     0 4px 9px color-mix(in srgb,var(--lt-stage) 58%,transparent);
@@ -110,7 +125,7 @@ html[data-lt-tree-shape="xmas"] .lt-xmas-moment-image{
   display:block;width:100%;height:100%;object-fit:cover;pointer-events:none;
 }
 html[data-lt-tree-shape="xmas"] .lt-xmas-moment.is-note .lt-xmas-ball-shell{
-  background:radial-gradient(circle at 28% 18%,var(--lt-view-tree-xmas-light),var(--lt-view-tree-xmas-deep));
+  background:radial-gradient(circle at 28% 18%,#fff4df 0%,var(--lt-xmas-ball-color,#eabdb6) 46%,color-mix(in srgb,var(--lt-xmas-ball-color,#eabdb6) 83%,#42536a) 100%);
 }
 html[data-lt-tree-shape="xmas"] .lt-xmas-note-mark{
   position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
@@ -133,7 +148,7 @@ html[data-lt-tree-shape="xmas"] .lt-xmas-hanger{
   border-left:1px solid var(--lt-view-tree-xmas-thread);pointer-events:none;
 }
 html[data-lt-tree-shape="xmas"] .lt-xmas-star-shell{
-  background:linear-gradient(135deg,#fff1b3 0%,var(--lt-view-tree-xmas-gold) 48%,#9b6726 100%);
+  background:radial-gradient(circle at 50% 48%,#f9d5cf 0%,#f5c3c0 36%,#ffefad 58%,var(--lt-view-tree-xmas-gold) 86%,#95623b 100%);
   clip-path:polygon(50% 0%,62% 31%,98% 35%,71% 57%,79% 94%,50% 74%,21% 94%,29% 57%,2% 35%,38% 31%);
   padding:4px;
 }
@@ -265,107 +280,9 @@ html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bulb{
     drop-shadow(0 0 3px var(--lt-view-tree-xmas-bulb));
 }
 
-/* #1423 phase 3: three independent previews. Only the gated frame loads this sheet. */
-
-/* a: a welcoming illustrated evergreen with warm light. */
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="a"]{
-  --lt-view-tree-xmas-deep:#153f32;
-  --lt-view-tree-xmas-mid:#2a6249;
-  --lt-view-tree-xmas-light:#4f8860;
-  --lt-view-tree-xmas-needle:#91ba83;
-  --lt-view-tree-xmas-thread:#d1b783;
-  --lt-view-tree-xmas-bulb:#ffd99a;
-  --lt-view-tree-xmas-gold:#edc67d;
-  --lt-view-tree-xmas-glow:color-mix(in srgb,var(--lt-gold) 36%,transparent);
-}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="a"][data-lt-theme="garden"]{
-  --lt-view-tree-xmas-deep:#558865;
-  --lt-view-tree-xmas-mid:#74a17d;
-  --lt-view-tree-xmas-light:#a5c299;
-  --lt-view-tree-xmas-needle:#e5f0bc;
-  --lt-view-tree-xmas-bulb:#dba94e;
-  --lt-view-tree-xmas-gold:#ba863d;
-}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="a"] .lt-xmas-v2-bough{
-  stroke-width:2.8;
-}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="a"] .lt-xmas-v3-sprig{
-  opacity:.66;
-}
-
-/* b: restrained evergreen, brushed champagne gold and small glints. */
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="b"]{
-  --lt-view-tree-xmas-deep:#092c27;
-  --lt-view-tree-xmas-mid:#153b32;
-  --lt-view-tree-xmas-light:#2a5849;
-  --lt-view-tree-xmas-needle:#d6b67d;
-  --lt-view-tree-xmas-trunk:#4c3525;
-  --lt-view-tree-xmas-thread:#ddc18d;
-  --lt-view-tree-xmas-bulb:#ffe3a8;
-  --lt-view-tree-xmas-gold:#c9a96d;
-  --lt-view-tree-xmas-glow:color-mix(in srgb,var(--lt-gold) 32%,transparent);
-}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="b"][data-lt-theme="garden"]{
-  --lt-view-tree-xmas-deep:#365c4a;
-  --lt-view-tree-xmas-mid:#507864;
-  --lt-view-tree-xmas-light:#6a9275;
-  --lt-view-tree-xmas-needle:#f2dfa8;
-  --lt-view-tree-xmas-gold:#a67837;
-  --lt-view-tree-xmas-bulb:#c9974c;
-}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="b"] .lt-xmas-v2-bough{
-  stroke-width:1.5;filter:drop-shadow(0 5px 6px color-mix(in srgb,var(--lt-stage) 32%,transparent));
-}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="b"] .lt-xmas-ball-shell{
-  border-width:1.1px;
-}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="b"] .lt-xmas-v2-wire{
-  opacity:.65;stroke-width:2.1;
-}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="b"] .lt-xmas-v3-wire-glow{
-  opacity:.07;
-}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="b"] .lt-xmas-v2-snow{
-  opacity:.22;
-}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="b"] .lt-xmas-star-halo{
-  opacity:.62;animation-duration:6s;
-}
-
-/* c: deep blue fir and brighter winter-sky sparkles. */
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="c"]{
-  --lt-view-tree-xmas-deep:#102944;
-  --lt-view-tree-xmas-mid:#1b4763;
-  --lt-view-tree-xmas-light:#306b83;
-  --lt-view-tree-xmas-needle:#a5cddd;
-  --lt-view-tree-xmas-trunk:#3b4354;
-  --lt-view-tree-xmas-thread:#b7d1d9;
-  --lt-view-tree-xmas-bulb:#fff2c9;
-  --lt-view-tree-xmas-gold:#cce2eb;
-  --lt-view-tree-xmas-glow:color-mix(in srgb,var(--lt-gold) 54%,transparent);
-  --ts-page:radial-gradient(90% 72% at 50% 62%,#163047 0%,var(--lt-stage) 79%);
-}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="c"][data-lt-theme="garden"]{
-  --lt-view-tree-xmas-deep:#427183;
-  --lt-view-tree-xmas-mid:#6399a3;
-  --lt-view-tree-xmas-light:#92b9ba;
-  --lt-view-tree-xmas-needle:#e5f4e6;
-  --lt-view-tree-xmas-gold:#6e8e9a;
-  --lt-view-tree-xmas-bulb:#deb873;
-  --ts-page:radial-gradient(90% 72% at 50% 62%,#d7e9e5 0%,var(--lt-stage) 79%);
-}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="c"] .lt-xmas-v2-bough{
-  stroke-width:2.6;
-}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="c"] .lt-xmas-v2-snow{
-  opacity:.63;
-}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="c"] .lt-xmas-v3-wire-glow{
-  opacity:.13;
-}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="c"] .lt-xmas-v2-wire{
-  stroke-width:2.9;
-}
+/* One evergreen treatment: gentle gold wiring and soft leafy texture. */
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bough{stroke-width:2.8}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v3-sprig{opacity:.66}
 
 /* Keep warm strings visible without overpowering photos. */
 html[data-lt-tree-shape="xmas"] .lt-xmas-v2-wire{
@@ -377,16 +294,10 @@ html[data-lt-tree-shape="xmas"] .lt-xmas-v3-wire-glow{
 html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bulb{
   filter:drop-shadow(0 0 5px var(--lt-view-tree-xmas-bulb));
 }
-/* Reapply the intentionally calmer premium and stronger winter-sky variants. */
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="b"] .lt-xmas-v2-wire{stroke-width:2.1;opacity:.63}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="b"] .lt-xmas-v3-wire-glow{opacity:.07}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="c"] .lt-xmas-v2-wire{stroke-width:2.9;opacity:.86}
-html[data-lt-tree-shape="xmas"][data-lt-xmas-style="c"] .lt-xmas-v3-wire-glow{opacity:.13}
-
 /* The mobile toolbar remains two rows; controls are at least 44px and never spill out. */
 @media(max-width:699px){
   html[data-v41-screen="tree"] .lt-screen-toolbar:has(.lt-tree-xmas-choices) .lt-toolbar-left{
-    max-width:calc(100% - 222px);
+    max-width:calc(100% - 116px);
   }
   html[data-v41-screen="tree"] .lt-screen-toolbar:has(.lt-tree-xmas-choices) .lt-toolbar-tools{
     justify-content:flex-end;gap:6px;padding-left:112px;
@@ -401,9 +312,6 @@ html[data-lt-tree-shape="xmas"][data-lt-xmas-style="c"] .lt-xmas-v3-wire-glow{op
     padding:0 4px;font-size:12px;
   }
   html[data-v41-screen="tree"] .lt-tree-xmas-choices #ltTreeShape{
-    top:4px;right:110px;
-  }
-  html[data-v41-screen="tree"] .lt-tree-xmas-choices #ltXmasStyle{
     top:4px;right:10px;
   }
   html[data-v41-screen="tree"] .lt-tree-xmas-choices #ltTreeStar{

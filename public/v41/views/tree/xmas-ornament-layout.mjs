@@ -33,10 +33,13 @@ export function arrangeOrnaments(moments, options = {}) {
   const touchSize = Math.max(diameter + 4, narrow ? 54 : 66);
   const starSize = narrow ? Math.max(82, diameter * 1.48) : Math.max(106, diameter * 1.46);
   const gapX = narrow ? 7 : 14;
-  const rowStep = (narrow ? diameter + 7 : diameter + 13);
+  const compact = narrow && total >= 40 && !options.expanded;
+  const dense = compact && total >= 100;
+  // Recover vertical room on actual 390px screens without overlapping adjacent balls.
+  const rowStep = narrow ? diameter + (dense ? 6 : 7) : diameter + 13;
   const maxColumns = narrow ? 6 : total <= 40 ? 9 : 12;
-  const topY = 24;
-  const rowY = topY + starSize + (narrow ? 13 : 21);
+  const topY = compact ? 12 : 24;
+  const rowY = topY + starSize + (dense ? 6 : compact ? 10 : narrow ? 13 : 21);
   const countFor = cap => {
     const counts = [];
     let left = cap;
@@ -84,23 +87,23 @@ export function arrangeOrnaments(moments, options = {}) {
       }
     }
     const last = cards.reduce((max,c)=>Math.max(max,c.y+c.h),topY+starSize);
-    const bottomY = last + (narrow ? 24 : 33);
+    const bottomY = last + (dense ? 14 : compact ? 16 : narrow ? 24 : 33);
     const maxSpread = cards.reduce((max,c)=>Math.max(max, Math.abs(c.x),Math.abs(c.x+c.w)),starSize/2);
     const halfWidth = Math.max(maxSpread+28, narrow ? 140 : 210);
     const hidden = total-cap;
     let gift = null;
     if (grouped && hidden>0) {
       const w = narrow ? 88 : 104;
-      const h = narrow ? 58 : 66;
+      const h = dense ? 54 : narrow ? 58 : 66;
       gift = {
         id:'xmas:gift-bundle',kind:'bundle',count:hidden,size:hidden,
-        x:-w/2,y:bottomY + 4,w,h,cx:0,row:rows.length,col:0
+        x:-w/2,y:bottomY + (dense ? 2 : 4),w,h,cx:0,row:rows.length,col:0
       };
     }
-    const baseY = gift ? gift.y+gift.h : bottomY+42;
+    const baseY = gift ? gift.y+gift.h : bottomY+(compact ? 34 : 42);
     const bounds={
-      minX:-halfWidth,maxX:halfWidth,minY:-40,maxY:baseY+24,
-      width:2*halfWidth,height:baseY+64
+      minX:-halfWidth,maxX:halfWidth,minY:compact?-28:-40,maxY:baseY+(compact?16:24),
+      width:2*halfWidth,height:baseY+(compact?44:64)
     };
     const scale = Math.min(1,
       Math.max(0.01,(viewportW-24)/bounds.width),
@@ -181,8 +184,8 @@ const intersects = (a,b) =>
 export function arrangeHangingOrnaments(moments,options={}) {
   // At 120 moments on desktop, reserve extra visible green between balls.
   // Present the remaining moments in the existing, reversible gift bundle.
-  const previewCap=Array.isArray(moments)&&moments.length>=100&&!options.narrow&&!options.expanded
-    ? 60 : undefined;
+  const previewCap=Array.isArray(moments)&&moments.length>=100&&!options.expanded
+    ? (options.narrow ? 45 : 60) : undefined;
   const base=arrangeOrnaments(moments,{...options,previewCap});
   const cards=base.cards.map(c=>({...c}));
   const close=base.total>=100;
@@ -232,8 +235,8 @@ export function arrangeHangingOrnaments(moments,options={}) {
   const minimumHalf=Math.max(Math.abs(visibleMinX),Math.abs(visibleMaxX))+25;
   const halfWidth=Math.max(base.halfWidth,minimumHalf);
   const maxY=Math.max(base.bounds.maxY,Math.max(...ys)+24);
-  const bounds={minX:-halfWidth,maxX:halfWidth,minY:-40,maxY,
-    width:halfWidth*2,height:maxY+40};
+  const bounds={minX:-halfWidth,maxX:halfWidth,minY:base.bounds.minY,maxY,
+    width:halfWidth*2,height:maxY-base.bounds.minY};
   const stageWidth=Number.isFinite(options.stageWidth)?options.stageWidth:(narrow?390:1440);
   const stageHeight=Number.isFinite(options.stageHeight)?options.stageHeight:(narrow?688:784);
   const fitScale=Math.min(1,Math.max(.01,(stageWidth-24)/bounds.width),

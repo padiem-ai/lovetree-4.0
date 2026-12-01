@@ -151,6 +151,8 @@ function momentTitle(moment) {
   const full=String(moment.mediaMetadata?.title||moment.title||moment.memo||title).trim()||title;
   return {title,full,date:display.date||String(moment.date||'')};
 }
+// Pastel glass baubles match the chosen cozy-room artwork, independent of saved moments.
+const COZY_BAUBLE_COLORS=['#ebadb6','#edcf9e','#b6d0bf','#bacde3','#cbb4de','#f2c2a2','#c5d5d0'];
 function momentButton(card,selected) {
   const m=card.moment;
   const title=momentTitle(m);
@@ -169,6 +171,8 @@ function momentButton(card,selected) {
     '--x':card.x+'px','--y':card.y+'px','--w':card.w+'px',
     '--h':card.h+'px','--lt-xmas-diameter':(card.visualDiameter||card.diameter)+'px'
   })) node.style.setProperty(key,value);
+  node.style.setProperty('--lt-xmas-ball-color',
+    COZY_BAUBLE_COLORS[Math.abs(card.row*7+card.col*11)%COZY_BAUBLE_COLORS.length]);
   const fixture=make('span',card.isStar?'lt-xmas-star-shell':'lt-xmas-ball-shell');
   const candidates=thumbnailCandidates(m,{autoLoad:window.LTDEMO?.source==='server'});
   if(candidates.length) {
