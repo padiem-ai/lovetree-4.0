@@ -1840,9 +1840,12 @@ test('#1521 머리줄과 가운데 단추 일치',{skip: REQUIRE952 ? false : sk
  return {headerAdd:get(document.querySelector('#write-menu')),headerExplore:get(document.querySelector('#community-menu')),centerAdd:get(root.querySelector('.home-add-top')),centerExplore:get(root.querySelector('.actions [data-do=community]')),buttons:[...root.querySelectorAll('.actions .subtleBtn')].map(get),counts:[...root.querySelectorAll('.home-count')].map(get)};
  });
  const fields=['w','h','font','size','weight','radius','bg','ink','border'];
+ // #1802·디자인 기준 ⑤(대표 결정 11-30): 머리줄의 둘러보기는 다른 탭과 같은 메뉴 탭(44·둥글기 8·14/500)이 되었다.
+ // 첫 화면 가운데 단추는 알약 모양 그대로라 굵기·둥글기·바탕은 다르고, 같은 일을 하는 두 곳이 흔들리지 않도록
+ // 폭·높이·글꼴·글자 크기는 그대로 맞춘다.
  const tag=[width,theme,member].join('-');
- for(const [a,b] of [[m.headerAdd,m.centerAdd],[m.headerExplore,m.centerExplore]]){
- if(a?.visible&&b?.visible)for(const k of fields)assert.equal(a[k],b[k],tag+' '+k);
+ for(const [a,b,keys] of [[m.headerAdd,m.centerAdd,fields],[m.headerExplore,m.centerExplore,['w','h','font','size']]]){
+ if(a?.visible&&b?.visible)for(const k of keys)assert.equal(a[k],b[k],tag+' '+k);
  }
  assert.equal(m.buttons.length,3,tag);
  for(const b of m.buttons)assert.equal(b.h,44,tag+' height');

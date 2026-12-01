@@ -2,6 +2,7 @@
 // 2026-11-08 리팩터링: 동작·겉모습 변경 0. shell.mjs에 있던 show·showInFrame·frameLoaded·hideFrames를 그대로 옮겼다.
 // 셸은 지금 화면(current)과 나머지 일(테마·주소·연결)을 넘겨 주고, 이 파일은 화면만 바꾼다.
 import {screenUrl, screenTitle, viewForFile, sameScreenUrl} from './navigation.mjs';
+import {syncTopMenuCurrent} from './topmenu-current.mjs';
 import {closeDialog} from '../dialog-host.mjs';
 
 import {clearViewNavigation, observeNavigation, shellViewReady} from './view-ready.mjs';
@@ -238,7 +239,7 @@ export function createScreens(deps) {
       // 트리 0개 계정도 해당 화면의 빈 상태를 유지하고 첫 화면으로 돌리지 않는다.
       document.body.classList.remove('home-screen');
       hideFrames(file);
-      document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-current', String(b.dataset.view === file || (file === 'track60-graph.html' && b.dataset.view === 'track56-network.html'))));
+      syncTopMenuCurrent(document, {current: file, explore: false});
       // #1487 후속(CTO 결정): 로그인 확인 중에 탭으로 연 안쪽 화면도 주소로 들어올 때처럼 '불러오는 중'을 보인다.
       // 로그인 안내 같은 빈 상태는 확인이 끝난 뒤 셸이 그린다(workspace-runtime의 확인 대기).
       if (authPending()) {
@@ -266,8 +267,7 @@ export function createScreens(deps) {
     document.body.classList.toggle('home-screen', file === 'src064-orbit.html');
     // 2026-11-16 대표 결정: 그래프 보기(#627 3단계, track60-graph.html)는 지도 안의 보기 하나다 —
     // 위쪽 메뉴(책·보드·지도)에서는 지도가 켜진 상태로 보인다. 메뉴 단추는 따로 만들지 않는다(navigation.mjs 그대로).
-    const viewFamily = (b) => b.dataset.view === file || (file === 'track60-graph.html' && b.dataset.view === 'track56-network.html');
-    document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-current', String(viewFamily(b))));
+    syncTopMenuCurrent(document, {current: file, explore: false});
     $('empty').hidden = true;
     // #583 '이 순간 열기': 지도를 특정 순간을 가운데 두고 열 요청이 있으면 프레임 주소에 ?open=<순간>을 붙인다.
     // 요청은 한 번 쓰면 지운다(다른 화면을 먼저 보여 줬으면 끝난 요청이다).

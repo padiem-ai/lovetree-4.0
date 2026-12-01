@@ -7,6 +7,7 @@ import {accountPresentation,treePickerText,treePickerVisible,treePickerAriaLabel
 import {normalizeAccentColor} from '../domain.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
 import {settleHeaderAuth} from './header-initial.mjs';
+import {syncTopMenuCurrent} from './topmenu-current.mjs';
 
 export function createHeader(deps) {
   const {$} = deps;
@@ -30,15 +31,6 @@ function renderHeaderLayout({publicReading, visiting, owned, parts, current, tre
   root.classList.toggle('lt-header-visitor',publicReading);
   const browse=$('community-menu');
   if(browse) { browse.hidden=false; browse.removeAttribute?.('aria-hidden'); }
-  const views=$('tree-views');
-  const viewing=publicReading && !visiting && current==='track32-bookshelf.html' ? 'track59-sketchbook.html' : current;
-  for(const b of views?.querySelectorAll?.('button[data-view]')||[]) {
-    const hidden=publicReading&&!visiting&&b.dataset.view==='track32-bookshelf.html';
-    b.hidden=hidden;
-    b.inert=hidden;
-    b.toggleAttribute?.('aria-hidden',hidden);
-    if(publicReading)b.setAttribute('aria-current',String(!hidden && b.dataset.view===viewing));
-  }
   let label=document.getElementById?.('lt-visitor-caption');
   if(!label && typeof document.createElement==='function' && document.querySelector?.('.app-header')) {
     label=document.createElement('div');
@@ -84,11 +76,11 @@ function flowNavigation(){
   const showTreeViews=treeViewsVisible({owned,phase:getMember()?.snapshot().phase,publicReading});
   $('tree-views').hidden=!showTreeViews;
   for(const b of $('tree-views').querySelectorAll('button[data-view]')){
-    const visitorHidden=publicReading&&!visiting&&b.dataset.view==='track32-bookshelf.html';
-    b.classList.toggle('visitor-hidden',visitorHidden);
-    b.hidden=visitorHidden;
-    b.inert=visitorHidden;
-    if(visitorHidden)b.setAttribute('aria-hidden','true');else b.removeAttribute('aria-hidden');
+    // #1802: 공개 감상에서도 서재까지 여섯 탭을 같은 자리에 보인다(방문자에게 숨기지 않는다).
+    b.classList.remove('visitor-hidden');
+    b.hidden=false;
+    b.inert=false;
+    b.removeAttribute('aria-hidden');
     b.disabled=false;b.title='';
   }
   $('tree-views').setAttribute('aria-label','이 트리 보기');
@@ -147,6 +139,8 @@ function flowNavigation(){
   const phase=getMember()?.snapshot()?.phase;
   if(phase==='login'||phase==='synced')settleHeaderAuth(!!getMember()?.snapshot()?.owned);
 
+  // #1802: 지금 화면 표시는 한 곳(topmenu-current)에서 정한다 — 둘러보기 화면이면 둘러보기 탭 하나만 켠다.
+  syncTopMenuCurrent(document, {current:getCurrent(), explore:document.getElementById?.('community-panel')?.open===true});
   delegate.syncTreeTips();
   revealCurrentTab();
   syncStageInsets();

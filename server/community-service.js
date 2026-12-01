@@ -2,12 +2,13 @@ import { logServerError } from './error-log.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
-import {createRateLimiter,retryAfterHeaders} from './rate-limit.js';
+import {createRateLimiter,retryAfterHeaders,rateRequest,trustedClientIp,REQUEST_RATE_LIMITS} from './rate-limit.js';
 import {projectSharedTree,projectSharedTreeFromScan} from './share-service.js';
 import {projectPublicStats,PUBLIC_REACTION_KINDS} from './public-projection.js';
 import {readStoredDocument} from './workspace-service.js';
 import {HANDLE_PATTERN,RESERVED_HANDLES,normalizeHandle} from './handles.js';
 import {refreshStageIndex} from './stage-index-refresh.js';
+import {sameMomentResult} from './same-moment-service.js';
 import {createSocialAccess} from './social-access.js';
 import {FOLLOW_LIMIT} from './db/follows-postgres.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
@@ -75,7 +76,7 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // 본문·작성자·권한을 내보내지 않는다(답글은 그 아래에 그대로 보인다).
 function publicComment(row,viewer,canModerate=false,ownerId=null){const removed=row.status==='deleted';const mine=!removed&&!!viewer&&row.subjectId===viewer;const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람'};}
 
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,followRepo=null}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,followRepo=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -252,6 +253,9 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  return {
   async momentStage({viewerSubjectId,shareId,momentId}){
    return publicStage(await stageVoteRepo.resolveMoment({productId,viewerSubjectId,shareId,momentId}));
+  },
+  async sameMoment({viewerSubjectId,shareId,momentId}){
+   return sameMomentResult(sameMomentRepo,{productId,viewerSubjectId,shareId,momentId});
   },
   async stageDetail({viewerSubjectId,stageId,currentShareId,afterShareId}){
    if((currentShareId&&!SHARE_ID.test(currentShareId))||(afterShareId&&!SHARE_ID.test(afterShareId))){
@@ -630,7 +634,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  };
 }
 
-export function createCommunityHandler({authenticate,service,productId}){
+export function createCommunityHandler({authenticate,service,productId,rateLimiter=null,clientIpTrusted=false}){
  async function principal(request,required=true){
   try{return parsePrincipal(await authenticate(request),productId);}
   catch(error){if(!required&&error instanceof ApiError&&error.status===401)return null;if(error instanceof ApiError)throw error;throw new ApiError(503,'auth_unavailable','로그인 연결에 문제가 생겼어요.');}
@@ -646,7 +650,15 @@ export function createCommunityHandler({authenticate,service,productId}){
    const who=await principal(request,false);
    return {status:200,body:await service.momentStage({viewerSubjectId:who?.subjectId??null,shareId:momentStage[1],momentId:momentStage[2]}),headers:NO_STORE};
   }
-  const stageDetail=path.match(/^\/api\/community\/stages\/([A-Za-z0-9_-]{1,80})$/);
+  const sameMoment=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/moments\/([A-Za-z0-9_-]{1,80})\/same-moment$/);
+  if(sameMoment&&method==='GET'){
+   const who=await principal(request,false);
+   await rateRequest(rateLimiter,{productId,scope:'same-moment-read',subjectId:who?.subjectId??null,
+    clientIp:trustedClientIp(request,clientIpTrusted),
+    accountWindows:REQUEST_RATE_LIMITS.visitRead.account,ipWindows:REQUEST_RATE_LIMITS.visitRead.ip});
+   return {status:200,body:await service.sameMoment({viewerSubjectId:who?.subjectId??null,
+    shareId:sameMoment[1],momentId:sameMoment[2]}),headers:NO_STORE};
+  }  const stageDetail=path.match(/^\/api\/community\/stages\/([A-Za-z0-9_-]{1,80})$/);
   if(stageDetail&&method==='GET'){
    const who=await principal(request,false);
    return {status:200,body:await service.stageDetail({viewerSubjectId:who?.subjectId??null,stageId:stageDetail[1],
