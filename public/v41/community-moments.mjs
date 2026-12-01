@@ -832,10 +832,11 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
      }
      // 빈 묶음 또는 제외를 무시한 중복 응답이면 끝. 사진·글만 오거나 숨김만 오면 다음 묶음을 조회한다.
      const exhausted=!unseen.length||(viewingScope==='mine'&&activeTag&&!listed.length&&pages>=8);
-     const knownTotal=Number.isSafeInteger(answer.total);
-     previewHasMore=!exhausted&&(knownTotal?answer.total>page.length:page.length>=12);
      const visible=item=>(!ownerScope||handleOf(item)===ownerScope)&&!viewerHide.hidesMoment(item,viewingScope);
-     available=stillMixer.append(fresh.filter(visible),{include:includeStill,exhausted:exhausted||(widePreviews.matches&&knownTotal&&!previewHasMore),visible});
+     available=stillMixer.append(fresh.filter(visible),{include:includeStill,exhausted,visible});
+     // A final empty page lets the mixer place any remaining still moment in feed order.
+     const moreRows=Number.isSafeInteger(answer.total)?answer.total>page.length:page.length>=12;
+     previewHasMore=!exhausted&&(moreRows||stillMixer.hasPending());
      if(!available.length&&!exhausted)continue;
      break;
     }
