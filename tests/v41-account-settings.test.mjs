@@ -1,7 +1,8 @@
 import { openHeaderSettings } from './helpers/shell-states.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 
@@ -430,9 +431,11 @@ test('공개 아이디 칸: 지금 값·변경·409 대체·429 다음 시각과
 
 // #1864: 설정의 '안 보기로 한 것' — 무엇을 언제 뺐는지 보이고, 하나씩·모두 다시 보게 한다.
 test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { skip: skip952 || undefined, timeout: 240000 }, async () => {
-  const browser = await chromium952.launch();
+  const capture = process.env.LT_1864_SETTINGS_CAPTURE;
+  if (capture) mkdirSync(capture, { recursive: true });
+  const browser = await chromium952.launch({ headless: true, args: ['--lt-viewer-hide-settings-1881'] });
   try {
-    for (const [width, theme] of [[390, 'night'], [1440, 'night']]) {
+    for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
       const { server, ctx, page } = await boot952(browser, { width, theme });
       try {
         await page.evaluate(() => localStorage.setItem('lt41.viewerHide', JSON.stringify({
@@ -465,6 +468,24 @@ test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { 
           assert.equal(row.overlap, 0, width + ': 이름과 단추가 겹치지 않는다');
           assert.equal(row.inside, true, width + ': 줄이 화면 안에 있다');
         }
+        const clear = page.locator('#settings-viewer-hide-clear');
+        const buttons = await clear.evaluate(button => {
+          const shape = node => {
+            const style = getComputedStyle(node);
+            const { width, height } = node.getBoundingClientRect();
+            return { width, height, style: { border: style.borderTop, radius: style.borderRadius,
+              background: style.backgroundColor, color: style.color, fontSize: style.fontSize } };
+          };
+          return { bulk: shape(button), one: shape(document.querySelector('#settings-viewer-hide-list button')) };
+        });
+        assert.ok(buttons.bulk.width >= 44 && buttons.bulk.height >= 44, '모두 다시 보기 누름 영역 44px 이상');
+        const { width: bulkWidth, height: bulkHeight, style: bulkStyle } = buttons.bulk;
+        assert.deepEqual(bulkStyle, buttons.one.style, '하나씩 다시 보기와 같은 단추 모양');
+        assert.match(bulkStyle.border, /^1px solid /, '테두리가 보인다');
+        assert.notEqual(bulkStyle.background, 'rgba(0, 0, 0, 0)', '바탕이 보인다');
+        await clear.scrollIntoViewIfNeeded();
+        if (capture) await page.screenshot({ path: join(capture, width + 'x' + (width === 390 ? 844 : 900) + '-' + theme + '-settings.png'), animations: 'disabled' });
+        console.log('#1864 설정 단추', width, theme, bulkWidth, bulkHeight, JSON.stringify(bulkStyle));
         // 하나씩 다시 보기 — 옛 트리 줄만 뺀다.
         await page.locator('#settings-viewer-hide-list .settings-row').nth(2).locator('button').click();
         await page.waitForFunction(() => document.querySelectorAll('#settings-viewer-hide-list .settings-row').length === 2, null, { timeout: 5000 });
