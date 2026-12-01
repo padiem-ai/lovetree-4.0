@@ -1,5 +1,6 @@
 import { serve } from './helpers/screen-audit.mjs';
 import { openShellState, SHARE_ID } from './helpers/shell-states.mjs';
+import { displayTreeTitle } from '../public/v41/tree-name.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 // #784 그룹 찾기 창·검색 자동완성 — 설계(issuecomment-6985967913)의 시험 목록.
 // 순수: 'ㅂㅌㅅㄴㄷ'→'방탄소년단' 먼저, 'riize'→'RIIZE', '방 탄'→'방탄소년단'(공백 무시), 섹션 순서 ㄱ이 첫.
@@ -903,7 +904,7 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
   });
   for(const [width,height] of [...sizes,[844,390]])for(const theme of ['night','garden'])for(const kind of ['guest','member']){
    const label=width+'x'+height+'-'+theme+'-'+kind;
-   const {ctx,page,errors}=await openShellState(browser,origin,{kind,screen:'home',width,height,theme});
+   const {ctx,page,errors,tree}=await openShellState(browser,origin,{kind,screen:'home',width,height,theme});
    try {
     const shot=screen=>shots&&page.screenshot({path:path.join(shots,label+'-'+screen+'.png'),animations:'disabled'});
     let favoriteReads=0;
@@ -925,7 +926,8 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
     page.on('request',request=>{if(/^(POST|PUT|PATCH|DELETE)$/.test(request.method())&&new URL(request.url()).pathname.startsWith('/api/community/'))writes.push(request.method());});
     const isNarrow=width<800||height===390;
     const links=page.locator('.home-links .feedback-link:visible');
-    assert.equal(await links.count(),isNarrow?0:5,label+' 바닥 링크');
+    const footer=await links.count();
+    assert.equal(footer,isNarrow?0:5,label+' 바닥 링크');
     const contrast=theme==='garden'?await page.evaluate(()=>{
      const rgb=value=>value.match(/[\d.]+/g).map(Number);
      const lum=([r,g,b])=>[r,g,b].map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((a,c,i)=>a+c*[.2126,.7152,.0722][i],0);
@@ -998,7 +1000,7 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
      await toggle.click();
      await favorite.locator('.community-favorites-tabs').getByRole('button',{name:'트리',exact:true}).click();
      if(kind==='member'){
-      await favorite.getByRole('button',{name:'공통 틀 시험 트리',exact:true}).waitFor();
+      await favorite.getByRole('button',{name:displayTreeTitle(tree.title),exact:true}).waitFor();
       assert.equal(favoriteReads,1);
      }else{
       await favorite.getByRole('button',{name:'로그인',exact:true}).waitFor();
@@ -1006,7 +1008,7 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
      }
      await shot('trees');
      await favorite.locator('.community-favorites-close').click();
-     console.log('#1893 ROW',label,JSON.stringify({row:row.row,buttons:row.boxes.map(b=>b.w),overflow:row.overflow,contrast,footer:await links.count()}));
+     console.log('#1893 ROW',label,JSON.stringify({row:row.row,buttons:row.boxes.map(b=>b.w),overflow:row.overflow,contrast,footer}));
      await page.locator('#community-tab-moments').click();
     }else await page.evaluate(()=>{location.hash='#explore/moments';});
     const stage=page.locator('.moments-stage');
@@ -1048,12 +1050,12 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
      await page.locator('.community-favorites-toggle').click();
      const saved=page.locator('#community-favorites');
      await saved.locator('.community-favorites-tabs').getByRole('button',{name:'트리',exact:true}).click();
-     await saved.getByRole('button',{name:'공통 틀 시험 트리',exact:true}).click();
+     await saved.getByRole('button',{name:displayTreeTitle(tree.title),exact:true}).click();
      await page.waitForFunction(id=>location.hash==='#share/'+id+'/book',SHARE_ID);
     }
     assert.deepEqual(writes,[]);
     assert.deepEqual(errors,[]);
-   }catch(error){throw new Error(label+' 검증 실패',{cause:error});}
+   }catch(error){error.message=label+' 검증 실패: '+error.message;throw error;}
    finally{await ctx.close();}
   }
  }finally{try{await browser?.close();}finally{await new Promise(resolve=>server.close(resolve));}}
