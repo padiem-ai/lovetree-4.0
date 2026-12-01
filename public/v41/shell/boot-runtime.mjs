@@ -13,7 +13,8 @@ export function createBootRuntime(ctx){
    const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
    a.href=url;a.download='lovetree-draft.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),0);
    const warning=unreadableTreeBackupNotice(ctx.quarantinedTreeCount);
-   if(warning)(0,ctx.notify)(warning,{hold:true});
+   // 설정 창 안에서는 클릭 확인 줄 하나로 알린다. 다른 백업 입구는 기존 토스트를 쓴다.
+   if(warning&&!document.getElementById('account-settings')?.open)(0,ctx.notify)(warning,{hold:true});
    return true;
   }
 

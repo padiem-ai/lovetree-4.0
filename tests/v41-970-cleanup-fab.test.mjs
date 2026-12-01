@@ -374,7 +374,7 @@ test('#1879 0·1·3개: 열기 안내·설정 상시 표시·백업 안내와 �
       if(quarantined){
         await backupFeedback.waitFor({state:'visible'});
         assert.equal(await backupFeedback.textContent(),`백업을 내려받았어요. ${expected}`,'설정 창 안에 백업 경고를 다시 보인다');
-        await page.waitForFunction(text=>document.querySelector('#toast')?.textContent?.includes(text),expected,{timeout:6000});
+        assert.equal((await page.locator('#toast').textContent()).includes('백업 파일에는 들어 있지 않아요'),false,'설정에서는 공통 토스트를 중복으로 띄우지 않는다');
         assert.equal(await row.textContent(),expected,'백업을 눌러도 설정 안내가 남아 있다');
         if(quarantined===3&&process.env.LT_1879_CAPTURE_DIR){
           await page.screenshot({path:path.join(process.env.LT_1879_CAPTURE_DIR,'after-backup-1440-night.png')});
