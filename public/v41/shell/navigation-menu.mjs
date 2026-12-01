@@ -12,7 +12,9 @@ export function createNavigationMenu(ctx){
 
   function buildFoldMenu(){
    moreMenu.replaceChildren();
-   const add=(label,click,mark)=>{const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.textContent=label;if(mark)b.setAttribute('aria-current','true');b.onclick=()=>{closeMore();click()};moreMenu.append(b)};
+   // #1802: ☰ 메뉴 안에서도 머리줄과 같은 여섯 탭 규칙을 쓴다. 둘러보기 화면이면 둘러보기 하나만 지금 화면이다.
+   const explore=document.getElementById?.('community-panel')?.open===true||!!document.body?.classList?.contains?.('community-screen');
+   const add=(label,click,mark,tab=false)=>{const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.textContent=label;if(tab)b.classList.add('lt-menu-tab');if(mark)b.setAttribute('aria-current','true');b.onclick=()=>{closeMore();click()};moreMenu.append(b)};
    // #635 PR C: 로그아웃 상태 메뉴(≡) 맨 위에 시작 입구 — 첫 화면의 '첫 순간 추가'와 같은 시작 흐름(openLoginStart('first'))으로 간다.
    // 로그인 상태 메뉴는 바꾸지 않는다.
    if(ctx.source!=='share')
@@ -20,8 +22,8 @@ export function createNavigationMenu(ctx){
    // #380 2번: 접기 메뉴도 맨 위 메뉴와 같은 구조 — 첫 화면(로고)·둘러보기 · 서재·책·보드·지도 · 순간 추가.
    // 261117 대표 확정: 서재가 탭 줄 [서재][책][보드][지도]의 첫 자리 — 접기 메뉴도 같은 순서를 미러한다.
    // #458: 지금 보고 있는 화면 항목에 aria-current를 남긴다(메뉴를 열 때마다 다시 만들어 지금 상태를 반영한다).
-   add('첫 화면',()=>document.querySelector('.brand').click(),ctx.current==='src064-orbit.html');
-   add('둘러보기',()=>(0,ctx.$)('community-menu').click());
+   add('첫 화면',()=>document.querySelector('.brand').click(),!explore&&ctx.current==='src064-orbit.html');
+   add('둘러보기',()=>(0,ctx.$)('community-menu').click(),explore,true);
    // #1285 11번: 390에서는 접힌 메뉴 안에서도 둘러보기를 테두리·나침반으로 구분한다.
    const discoverItem=moreMenu.lastElementChild;
    discoverItem.classList.add('lt-discover-item');
@@ -30,12 +32,12 @@ export function createNavigationMenu(ctx){
    // 2026-11-23: 모바일 접기 메뉴도 머리줄 탭과 같은 동작 — 로그아웃이면 해당 빈 화면을 연다.
    // 일반 공유와 방문 서재의 구분은 머리줄 탭의 표시·이동 규칙을 그대로 쓴다.
    const shelfTab=ctx.$('tree-views').querySelector('[data-view="track32-bookshelf.html"]');
-   if(shelfTab && !shelfTab.hidden)add('서재',()=>shelfTab.click(),ctx.current==='track32-bookshelf.html');
+   if(shelfTab && !shelfTab.hidden)add('서재',()=>shelfTab.click(),!explore&&ctx.current==='track32-bookshelf.html',true);
    // 2026-11-17 대표 결정: 트리 0개여도 네 화면이 모두 열리므로 접기 메뉴에서도 책·보드·지도를 늘 둔다.
-   add('트리',()=>(0,ctx.show)('track61-tree.html',true,'',true),ctx.current==='track61-tree.html');
-   add('보드',()=>(0,ctx.show)('track58-pinboard.html',true,'',true),ctx.current==='track58-pinboard.html');
-   add('책',()=>(0,ctx.show)('track59-sketchbook.html',true,'',true),ctx.current==='track59-sketchbook.html');
-   add('지도',()=>(0,ctx.show)('track56-network.html',true,'',true),ctx.current==='track56-network.html');
+   add('트리',()=>(0,ctx.show)('track61-tree.html',true,'',true),!explore&&ctx.current==='track61-tree.html',true);
+   add('보드',()=>(0,ctx.show)('track58-pinboard.html',true,'',true),!explore&&ctx.current==='track58-pinboard.html',true);
+   add('책',()=>(0,ctx.show)('track59-sketchbook.html',true,'',true),!explore&&ctx.current==='track59-sketchbook.html',true);
+   add('지도',()=>(0,ctx.show)('track56-network.html',true,'',true),!explore&&ctx.current==='track56-network.html',true);
     if(!(0,ctx.$)('write-menu').hidden)add('＋ 순간 추가',()=>(0,ctx.$)('write-menu').click());
     // #1488(CTO 결정 #1452): 안쪽 화면에서 뺀 바닥 링크 네 항목을 휴대폰 메뉴에도 둔다 — 새 소식·의견 보내기는 같은 창,
     // 처리방침·약관은 바닥 링크와 같은 주소를 새 창으로 연다.
