@@ -882,15 +882,16 @@ test('방문자 공용 화면: 1440·390 책·보드·지도, 옛 공유 주소,
             await visiting.page.setViewportSize({width,height});
             const m=await metrics(visiting.page);
             if(width===1440){
-              assert.deepEqual(m.tabs,['트리','보드','책','지도'],width+' '+theme+' '+view+': 공유 탭 구성');
+              // #1802: 공개 감상도 위쪽 공통 메뉴는 여섯 탭 한 벌이다 — 예전에 방문자에게 숨겼던 서재를 되살린다.
+              assert.deepEqual(m.tabs,['서재','트리','보드','책','지도'],width+' '+theme+' '+view+': 공유 탭 구성');
               assert.equal(m.browseVisible,true,'데스크톱 둘러보기 단추');
             } else {
               // #1488 7번(CTO 결정 #1452): 390 공개 감상의 보기 탭은 내 트리 390과 같은 규칙 — 머리줄에는 같은 탭 구성(없음), 탭은 접기 메뉴에서 고른다.
               assert.deepEqual(m.tabs,ownerLayouts[390][view].tabs,'모바일 보기 탭은 내 트리 390과 같다');
               await visiting.page.locator('#mobile-more').click();
               const items=await visiting.page.locator('#header-overflow button').allTextContents();
-              for(const name of ['트리','책','보드','지도','둘러보기'])assert.ok(items.includes(name),'모바일 메뉴 '+name);
-              assert.ok(!items.includes('서재'),'방문자 메뉴에는 서재가 없다');
+              // #1802: ☰ 메뉴도 머리줄과 같은 여섯 탭 규칙이다 — 방문자에게도 서재를 둔다.
+              for(const name of ['서재','트리','책','보드','지도','둘러보기'])assert.ok(items.includes(name),'모바일 메뉴 '+name);
               assert.ok(!items.some(x=>x.includes('순간 추가')),'방문자 메뉴에는 쓰기 입구가 없다');
               await visiting.page.locator('#mobile-more').click();
             }

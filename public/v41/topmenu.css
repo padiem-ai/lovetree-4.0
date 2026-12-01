@@ -9,8 +9,9 @@
  color:var(--lt-muted);font-size:14px;font-weight:500;line-height:1;letter-spacing:0;
  text-decoration:none;white-space:nowrap;
 }
-/* 둘러보기는 모든 화면에서 같은 폭을 쓴다(화면마다 132px↔87.97px로 바뀌며 탭을 밀지 않게). */
-.app-header .main-nav #community-menu{padding:0;width:calc(43px + 3.46em)}
+/* 둘러보기는 모든 화면에서 같은 폭을 쓴다(화면마다 132px↔87.97px로 바뀌며 탭을 밀지 않게).
+   첫 화면 가운데 단추와 같은 132px(#1521) — 화면이 바뀌어도 탭 자리가 흔들리지 않는다. */
+.app-header .main-nav>button#community-menu{margin:0;padding:0;width:132px;flex:0 0 auto}
 .app-header .main-nav #community-menu .header-compass{width:15px;height:15px;flex:none}
 .app-header .main-nav #community-menu[hidden],
 .app-header #tree-views > button[data-view][hidden]{display:none}

@@ -109,8 +109,11 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
     if(ONLY)continue;
     const momentTabs=await rect(page.locator('.community-tabs'));
     if(width===390){
-     assert.equal((await rect(page.locator('.community-top-row'))).y,0,key+' #1499 위 빈 띠 0');
-     assert.equal((await rect(page.locator('.moments-stage'))).y,48,key+' #1499 영상 시작');
+     // #1802: 휴대폰 순간 감상에도 머리줄(공통 메뉴)을 남긴다 — 화면 맨 위가 머리줄이고, 그 아래 빈 띠는 #1499대로 0,
+     // 영상은 머리줄 아래 48px 도구 줄부터 시작한다. 머리줄을 넣은 만큼 영상 칸 높이가 줄어드는 것은 PR에 적었다.
+     const head=await rect(page.locator('.app-header'));
+     assert.equal((await rect(page.locator('.community-top-row'))).y,head.y+head.height,key+' #1499 위 빈 띠 0');
+     assert.equal((await rect(page.locator('.moments-stage'))).y,head.y+head.height+48,key+' #1499 영상 시작');
      aligned({...treeRect,y:momentTabs.y},momentTabs,key+' tabs');
     }else aligned(treeRect,momentTabs,key+' tabs');
     const trigger=page.locator('.moments-scope-trigger');

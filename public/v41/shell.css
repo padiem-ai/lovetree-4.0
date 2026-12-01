@@ -1424,7 +1424,6 @@ body>.tree-popover.lt-toolbar-picker[hidden]{display:none}
 .app-header .tree-frame .tree-views>button[aria-current="true"]{background:transparent;color:var(--lt-gold);border-color:var(--lt-gold);font-weight:700;text-decoration:none}
 .app-header .tree-frame .tree-views>button[aria-current="true"]:hover{color:var(--lt-gold);background:transparent}
 .app-header .tree-frame .tree-views>button:focus-visible{outline:2px solid var(--lt-pearl);outline-offset:2px}
-.app-header .main-nav>button#community-menu{margin:0;padding-inline:10px;width:auto}
 @media(min-width:781px){
  .app-header .header-actions{display:flex;flex:0 0 auto;gap:var(--lt-head-items);align-items:center;margin-left:auto}
  .app-header .header-actions>#theme-toggle,.app-header .header-actions>#write-menu,.app-header .header-actions>.account-slot{grid-column:auto;grid-row:auto}
