@@ -703,3 +703,49 @@ test('#1468 회전 보기 레일 밀기: 60px로 가운데 책이 한 칸 · 빠
     globalThis.clearTimeout = savedClearTimeout;
   }
 });
+
+// #1839 1단계: 내 순간 찾기 — 제목·메모·꼬리표·영상 제목, 띄어쓰기·대소문자 무시, 내 트리만, 정렬.
+import { searchMyMoments, mySearchTrees, searchTokens } from '../public/v41/shelf-moment-search.mjs';
+
+test('#1839 내 순간 찾기 규칙 — 네 곳을 찾고, 띄어쓰기·대소문자를 무시하며, 내 트리만 맞은 정도·날짜로 정렬한다', () => {
+  const trees = [
+    {
+      id: 't1', title: '첫 트리',
+      moments: [
+        { id: 'a', title: '아이유의 봄', note: '', date: '2026-10-01', keywords: [] },
+        { id: 'b', title: '새벽 편지', note: '조용한 아이유 목소리', date: '2026-11-20' },
+        { id: 'c', title: '직캠', note: '', date: '2026-09-01', mediaMetadata: { title: '아이유 콘서트' } },
+        { id: 'd', title: 'IU 편지', note: '', date: '2026-08-01', keywords: ['가수:IU'] }
+      ]
+    },
+    {
+      id: 't2', title: '둘째 트리',
+      moments: [
+        { id: 'x', title: '같은 제목', note: '', date: '2026-01-01', keywords: [] },
+        { id: 'y', title: '같은 제목', note: '', date: '2026-02-02', keywords: [] }
+      ]
+    }
+  ];
+  // 띄어쓰기는 양쪽에서 지우고 낱말로 나눈다.
+  assert.deepEqual(searchTokens('  아이 유  '), ['아이', '유']);
+  assert.deepEqual(searchTokens('아이 유'), ['아이', '유']);
+  // 제목·메모·꼬리표·영상 제목 네 곳을 모두 찾는다.
+  assert.deepEqual(searchMyMoments(trees, '아이유').map((item) => item.momentId), ['a', 'c', 'b'], '제목 > 영상 제목 > 메모');
+  assert.deepEqual(searchMyMoments(trees, '목소리').map((item) => item.momentId), ['b'], '마음 한마디(메모)');
+  assert.deepEqual(searchMyMoments(trees, '가수').map((item) => item.momentId), ['d'], '꼬리표 종류');
+  assert.deepEqual(searchMyMoments(trees, '아이유 콘서트').map((item) => item.momentId), ['c'], '영상 제목');
+  // 대소문자·띄어쓰기 무시.
+  assert.deepEqual(searchMyMoments(trees, 'iu').map((item) => item.momentId), ['d']);
+  assert.deepEqual(searchMyMoments(trees, '아 이 유 의').map((item) => item.momentId), ['a']);
+  // 맞은 정도가 같으면 날짜가 최신인 순간이 먼저.
+  assert.deepEqual(searchMyMoments(trees, '같은 제목').map((item) => item.momentId), ['y', 'x']);
+  assert.deepEqual(searchMyMoments(trees, '같은 제목', { limit: 1 }).map((item) => item.momentId), ['y']);
+  // 없는 말은 결과가 없다.
+  assert.deepEqual(searchMyMoments(trees, '없는낱말'), []);
+  assert.deepEqual(searchMyMoments(trees, '   '), []);
+  // 내 작업공간 트리만 찾는다 — 공유 감상·비서버 기록은 빈 목록.
+  assert.equal(mySearchTrees({ source: 'server', trees }).length, 2);
+  assert.deepEqual(mySearchTrees({ source: 'share', trees }), []);
+  assert.deepEqual(mySearchTrees({ source: 'example', trees }), []);
+  assert.deepEqual(mySearchTrees({ source: 'server', visitReadOnly: true, trees }), []);
+});

@@ -162,11 +162,15 @@ export function createReader(deps) {
         source.addEventListener('transitionend',finish,{once:true});
         setTimeout(finish,820);
       }
-  function openReader(id,sourceCard) {
+  // #1839 1단계: 찾기 결과에서 부르면 momentId로 그 장을 고르고, 셸의 책 화면으로 건너뛰지 않고
+  // 이 서재 안에서 연다(local). 뒤로 가기로 돌아오면 찾기 결과가 그대로 남아 있다.
+  function openReader(id,sourceCard,momentId,options) {
         var book=getBook(id);
         if(!book)return;
-        state.selectedId=id;state.shelfIndex=Math.max(0,state.shelfList.findIndex(function(item){return item.id===id;}));state.chapterIndex=Math.max(0,book.chapters.findIndex(m=>m.id===LTDEMO.get()));state.open=false;state.openProgress=0;save();
-        var display=shelfOpenMode();
+        var local=!!(options&&options.local);
+        var wanted=momentId?book.chapters.findIndex(function(chapter){return chapter.id===momentId;}):book.chapters.findIndex(m=>m.id===LTDEMO.get());
+        state.selectedId=id;state.shelfIndex=Math.max(0,state.shelfList.findIndex(function(item){return item.id===id;}));state.chapterIndex=Math.max(0,wanted);state.open=false;state.openProgress=0;save();
+        var display=local?'preview':shelfOpenMode();
         // #1094 목록 방식: 중간 화면(표지 애니메이션)을 거치지 않고 표지+순간 목록을 곧바로 보인다.
         if(display==='preview'){
           $('#shelfScreen').classList.add('is-covered');
@@ -218,11 +222,12 @@ export function createReader(deps) {
           window.scrollTo({top:0,behavior:'smooth'});
         });
       }
-  function openBook() {
+  function openBook(options) {
         var book=getBook(state.selectedId);
         if(!book||state.open)return;
         // #1094 목록 방식에서 '책 열기'는 셸의 책으로 곧바로 간다(바탕 화면은 3D 책으로 열린다).
-        if(openBookInShell(book,state.chapterIndex)){save();return;}
+        // #1839: 찾기 결과에서 온 열기는 이 서재 안에서 펼친다(뒤로 가기로 결과에 돌아오게).
+        if(!(options&&options.local)&&openBookInShell(book,state.chapterIndex)){save();return;}
         renderPage(book);
         animateOpenProgress(1,function(){
           state.open=true;state.openProgress=1;save();renderReader();
