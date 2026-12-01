@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
-import { openShellState } from './helpers/shell-states.mjs';
+import { openHeaderSettings, openShellState } from './helpers/shell-states.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { stat, mkdir, readFile } from 'node:fs/promises';
@@ -343,8 +343,7 @@ test('#1879 보관 개수 안내는 0개에서 비고 1개와 3개를 정확히 
 });
 
 async function openUnreadableBackupSettings(page) {
-  await page.locator('#account-avatar').click();
-  await page.locator('#account-open-settings').click();
+  await openHeaderSettings(page);
   await page.waitForSelector('#account-settings[open]', {timeout: 7000});
   await page.locator('#settings-tab-account').click();
   await page.locator('#account-settings-more > summary').click();
