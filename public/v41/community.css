@@ -495,9 +495,11 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .moments-tree-picker-options{display:grid;gap:5px}
 #community-panel .moments-tree-picker-option,
 #community-panel .moments-owner-only,
+#community-panel .moments-owner-action,
 #community-panel .moments-owner-hide{display:block;width:100%;min-height:44px;padding:8px 12px;text-align:left;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-card);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink)}
-#community-panel .moments-owner-hide[hidden]{display:none}
-#community-panel .moments-owner-menu button+button{margin-top:4px}
+#community-panel a.moments-owner-action{display:flex;align-items:center;box-sizing:border-box;text-decoration:none}
+#community-panel .moments-owner-menu [hidden]{display:none}
+#community-panel .moments-owner-action:disabled{opacity:.6}
 #community-panel .moments-hide-clear{font-size:12px;white-space:normal}
 #community-panel .moments-tree-picker-option{display:flex;align-items:center;gap:10px}
 #community-panel .moments-tree-pick-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -506,7 +508,7 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .moments-tree-thumb{flex:none;width:44px;height:44px;border-radius:8px;object-fit:cover;background:var(--lt-role-input-bg)}
 #community-panel .moments-tree-owner{border:0;background:none;color:inherit;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 #community-panel .moments-owner-tree-icon{width:14px;height:14px;flex:0 0 auto}
-#community-panel .moments-owner-menu{position:relative;z-index:6;display:block;max-width:100%;padding:4px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg)}
+#community-panel .moments-owner-menu{position:relative;z-index:6;display:grid;gap:4px;max-width:100%;padding:4px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg)}
 #community-moments-panel .moments-stage{grid-template-columns:minmax(180px,250px) minmax(260px,420px) 72px;max-width:1150px}
 #community-moments-panel .moments-rail{grid-column:3;grid-row:1;display:flex;align-self:center;gap:3px;align-items:center;justify-content:center}
 #community-moments-panel .moments-rail .moments-step{flex:none;display:grid;place-items:center;width:48px;height:44px;min-height:44px;border:1px solid var(--lt-role-secondary-border);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink)}
@@ -540,7 +542,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-moments-panel .moments-card-tree{display:none}
 #community-moments-panel .moments-owner-menu{
  position:absolute;left:12px;top:56px;max-width:min(270px,calc(100% - 24px));z-index:20;
- background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);
+ max-height:calc(100% - 64px);box-sizing:border-box;overflow:auto;
+ background:var(--lt-role-bg);color:var(--lt-role-input-ink);
 }
 @media(max-width:780px){
  #community-moments-panel .moments-card-tree{
@@ -674,7 +677,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  }
  #community-moments-panel .moments-preview-previous{grid-column:1/2;inset-inline-end:calc(100% + 14px)}
  #community-moments-panel .moments-preview-next{grid-column:3/4;inset-inline-start:calc(100% + 14px)}
- #community-moments-panel .moments-stage:is(.moments-info-open,:has(.moments-owner-menu:not([hidden]))) .moments-preview-previous{display:none}
+ #community-moments-panel .moments-stage.moments-info-open .moments-preview-previous{display:none}
+ #community-moments-panel .moments-owner-menu{grid-area:1/1/2/2;left:0;right:0;max-width:100%}
  #community-moments-panel .moments-stage:not(.moments-info-open) .moments-context .moments-tags{display:none}
  #community-moments-panel .moments-stage:not(.moments-info-open) .moments-context .moments-note[aria-expanded="false"]{
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden
