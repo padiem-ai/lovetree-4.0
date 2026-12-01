@@ -15,7 +15,7 @@ import {createCommunityFollows} from "../community-follows.mjs";
 
 export function createNavigationRuntime(ctx){
   let shellLocation, PENDING_NEW, shellDialogs, shellHomeLink, shellHeader, shellScreens;
-  ctx.communityFollows=createCommunityFollows({
+  const communityFollows=createCommunityFollows({
     accountApi:{handle:()=>ctx.accountApi.handle()},
     getViewer:()=>ctx.member?.snapshot()?.owned?ctx.member.snapshot().subject:ctx.source==='share'?ctx.visitorAccount?.subject:'',
     requireLogin:host=>ctx.loginPrompt?.requireLogin({force:true,host})
@@ -82,6 +82,7 @@ export function createNavigationRuntime(ctx){
 
   function updateAccountControls(){return shellHeader.updateAccountControls();}
   Object.defineProperties(ctx,{
+    communityFollows:{value:communityFollows},
     writeLocation:{value:writeLocation},
     PENDING_NEW:{get:()=>PENDING_NEW,set:value=>{PENDING_NEW=value;}},
     panel:{value:panel},
