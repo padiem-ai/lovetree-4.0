@@ -12,6 +12,7 @@ import { createTreeDiscoverRepo } from './db/tree-discover-postgres.js';
 import { createCommunityRepo } from './db/community-postgres.js';
 import { hasRealCustomersFromEnv } from './db/ranking-policy-sql.js';
 import { createStageVoteRepo } from './db/stage-votes-postgres.js';
+import { createSameMomentRepo } from './db/same-moment-postgres.js';
 import { createAdminRoleRepo } from './db/admin-roles-postgres.js';
 import { createAdminRoleService } from './admin-roles.js';
 import { createAdminStatsService } from './admin-stats.js';
@@ -203,9 +204,11 @@ const communityHandler = createMyNewsHandler({
   }),
   productId: LOVETREE_PRODUCT_ID,
   fallback: createCommunityHandler({
+   rateLimiter, clientIpTrusted: proxyProofTrusted,
    authenticate: guardedAuthenticate,
    service: createCommunityService({
     rateLimiter, communityRepo, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
+    sameMomentRepo: createSameMomentRepo(pool),
     shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
     productId: LOVETREE_PRODUCT_ID, admin, handleRepo,
     // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.
