@@ -137,7 +137,7 @@ export function createMemberRuntime(ctx){
   }
 
   async function startMember(){setMemberRefreshStarted(true);if(!(await (0,ctx.leaveMember)()))return;setVisitMode(false);ctx.backfillStarted=false;ctx.backfillAttempted.clear();const startup=parseSelectionRoute(location.hash);if(startup.scope==='owner')stashPendingOwnerRoute(sessionStorage,location.hash);++ctx.loadGeneration;const generation=ctx.loadGeneration;(0,ctx.clear)(true);
-   const api=createWorkspaceApi({fetchImpl:(url,init)=>fetch(init?.method==='GET'&&url==='/api/workspace'?'/api/workspace?features=bound-writes':url,init)});
+   const api=createWorkspaceApi({fetchImpl:(url,init)=>fetch(init?.method==='GET'&&url==='/api/workspace'?'/api/workspace?features=bound-writes,delta-writes':url,init)});
    let initialized=false,startupNotice='',session;
    session=createMemberSession({api,onGuard:read=>(0,ctx.workspaceGuardNotice)(read),onState:(state,selection,meta)=>{if(generation!==ctx.loadGeneration)return;try{
     // 계정 응답이 도착하면 프레임을 다시 띄우기 전에 기기 첫 그림 캐시부터 맞춘다.

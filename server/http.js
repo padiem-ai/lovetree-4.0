@@ -202,9 +202,17 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
     if (path !== '/api/workspace') throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
     if (method === 'GET') {
       const document = await service.read(principal);
-      return { status: 200, body: request?.query?.get('features') === 'bound-writes' ? { ...document, writeSubjectBound: true } : document };
+      const wanted = new Set(String(request?.query?.get('features') ?? '').split(',').map(value => value.trim()).filter(Boolean));
+      // #1815: 보유 저장은 features=delta-writes로 알린다. 요청한 기능만 되돌리고 그 밖은 그대로 둔다.
+      return { status: 200, body: { ...document,
+        ...(wanted.has('bound-writes') ? { writeSubjectBound: true } : {}),
+        ...(wanted.has('delta-writes') ? { deltaWrites: true } : {}) } };
     }
-    if (method === 'PUT') {
+    if (method === 'PUT' || method === 'PATCH') {
+      const handler = method === 'PATCH'
+        ? service.patch?.bind(service)
+        : service.write?.bind(service);
+      if (!handler) throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       const contentType = String(request?.headers?.['content-type'] ?? '');
       if (!contentType.split(';')[0].toLowerCase().endsWith('application/json')) {
         throw new ApiError(415, 'unsupported_media_type', 'JSON으로만 저장할 수 있어요.');
@@ -217,7 +225,7 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
         throw new ApiError(401, 'account_changed', '로그인한 계정이 바뀌었어요. 다시 기록을 불러와 주세요.');
       const { expectedSubject, ...write } = payload;
       payload = write;
-      return { status: 200, body: await service.write(principal, payload, { clientIp: trustedClientIp(request, proxyProofTrusted(request)) }) };
+      return { status: 200, body: await handler(principal, payload, { clientIp: trustedClientIp(request, proxyProofTrusted(request)) }) };
     }
     throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
   }

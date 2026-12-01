@@ -87,6 +87,7 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
         changedAt: typeof payload?.changedAt === 'string' ? payload.changedAt : null,
         revision: Number.isSafeInteger(payload?.revision) ? payload.revision : undefined,
         writeSubjectBound: payload?.writeSubjectBound === true,
+        deltaWrites: payload?.deltaWrites === true,
         themeMissing: payload?.themeMissing === true,
         subject: typeof payload?.subject === 'string' && payload.subject ? payload.subject : null,
         confirmKind: typeof payload?.confirmKind === 'string' ? payload.confirmKind : null,
@@ -121,6 +122,10 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
     // keepalive(창이 닫혀도 요청이 나간다)는 페이지가 숨거나 닫히는 순간의 마지막 저장 몫이다.
     put: (body, options = {}) => call('/api/workspace', {
       method: 'PUT', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body)
+    }, { requiresRevision: true, keepalive: options?.keepalive === true }),
+    // #1815 보유 저장 1차: 전체 문서가 아니라 바뀐 트리만 보낸다. 서버가 PATCH를 모르면 405가 온다.
+    patch: (delta, options = {}) => call('/api/workspace', {
+      method: 'PATCH', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(delta)
     }, { requiresRevision: true, keepalive: options?.keepalive === true }),
     logout: () => call('/auth/logout', { method: 'POST', headers: { accept: 'application/json' } }),
     account: () => call('/api/account', { method: 'GET', headers: { accept: 'application/json' } }),

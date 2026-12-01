@@ -160,6 +160,17 @@ test('경로가 허용해도 메서드가 밖이면 내려보내지 않고 405 J
   }
 });
 
+test('#1815 보유 저장: 작업공간 PATCH는 PUT과 같은 자리로 업스트림에 넘긴다', async () => {
+  const fetcher = recorder(new Response('{"revision":2}', { headers: { 'content-type': 'application/json' } }));
+  const response = await onRequest(createProxy({ fetcher }), 'https://lovetree.example/api/workspace', {
+    method: 'PATCH', headers: { 'content-type': 'application/json' }, body: '{"trees":{"upsert":[]},"expectedRevision":1,"clientKey":"ck-1"}'
+  });
+  assert.equal(response.status, 200);
+  assert.equal(fetcher.calls.length, 1);
+  assert.equal(fetcher.calls[0].method, 'PATCH');
+  assert.equal(fetcher.calls[0].url, `${UPSTREAM}/api/workspace`);
+});
+
 test('계정 탈퇴 POST는 원본 Origin과 JSON 본문을 업스트림으로 전달한다', async () => {
   const fetcher = recorder(new Response('{"deleted":true}', { headers: { 'content-type': 'application/json' } }));
   const origin = 'https://lovetree.padiem.net';

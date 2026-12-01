@@ -36,6 +36,23 @@ export function hasPendingDraft(storage, subject = null) {
   } catch { return false; }
 }
 
+// #1815 보유 저장 1차: 마지막 서버 승인 본문과 지금 본문을 트리 단위로 견줘 바뀐 것만 낸다.
+// 단일 트리 편집은 그 트리만, 옮기기처럼 여러 트리가 바뀌면 바뀐 트리만 들어간다.
+// 순서가 바꾸지 않은 순서와 다르면 treeOrder를 함께 보내고, 설정만 바뀌면 prefs만 보낸다.
+export function diffWorkspaceDelta(baseState, nextState) {
+  if (!baseState || !nextState || !Array.isArray(baseState.trees) || !Array.isArray(nextState.trees)) return null;
+  const baseById = new Map(baseState.trees.map(tree => [tree.id, tree]));
+  const nextIds = new Set(nextState.trees.map(tree => tree.id));
+  const upsert = nextState.trees.filter(tree => !baseById.has(tree.id) || JSON.stringify(tree) !== JSON.stringify(baseById.get(tree.id)));
+  const remove = baseState.trees.map(tree => tree.id).filter(id => !nextIds.has(id));
+  const oldOrder = baseState.trees.map(tree => tree.id).filter(id => nextIds.has(id));
+  for (const tree of nextState.trees) if (!baseById.has(tree.id)) oldOrder.push(tree.id);
+  const nextOrder = nextState.trees.map(tree => tree.id);
+  const treeOrder = oldOrder.length === nextOrder.length && oldOrder.every((id, index) => id === nextOrder[index]) ? null : nextOrder;
+  const prefs = JSON.stringify(baseState.prefs ?? null) === JSON.stringify(nextState.prefs ?? null) ? null : (nextState.prefs ?? null);
+  return { trees: { upsert, remove }, treeOrder, prefs };
+}
+
 // A failed, authenticated write may cross a full-page re-login. Keep its
 // one-tab retry buffer in sessionStorage, scoped to the same account only.
 export function createSyncController({getState, replaceState, api, draftStorage = null, cacheStorage = null,
@@ -55,6 +72,8 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   let current = status({phase:'checking'}), listener = () => {};
   let owned = false, revision = null, dirty = false, generation = 0, activeSubject = null;
   let queued = 0, inflight = false, attempt = null, seenRevision = null;
+  // #1815: PATCH 거부(405)를 한 번 받으면 이 세션에서는 전체 PUT으로 돌아간다.
+  let deltaUnusable = false;
   let closed = false;
   const pendingSaveWaits = new Set();
   // #977: 형식이 어긋난 트리는 읽을 때 트리 하나씩 검사해 빼고 연다(#986에서 원본 보존은
@@ -254,6 +273,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       return emit(status({phase:'offline',detail:'서버를 확인하지 못했어요. 다시 시도해 주세요.',actions:[...actions.retry,...actions.login]}));
     }
     owned = true; revision = result.revision; dirty = false; attempt = null; seenRevision = null; editCount = 0; activeSubject = result.subject || null;
+    deltaUnusable = false;
     // 새 세션은 기존 보관본보다 큰 소유 세대를 얻고, 뒤늦은 이전 응답을 막는다.
     const previousDraft = readPendingDraft(activeSubject);
     nextDraftSessionEpoch = Math.max(nextDraftSessionEpoch, previousDraft?.sessionEpoch || 0) + 1;
@@ -290,11 +310,30 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     const sent = attempt;
     const sentGeneration = draftGeneration;
     emit(status({phase:'syncing'}));
+    // #1815 보유 저장: 서버 승인 본문을 기준으로 한 델타를 보낸다. 기준 본문이 없으면 전체 PUT이다.
+    let usePatch = false, delta = null;
+    if (!deltaUnusable && typeof api.patch === 'function' && lastAcknowledgedSerial !== null) {
+      try {
+        delta = diffWorkspaceDelta(JSON.parse(lastAcknowledgedSerial), JSON.parse(sent.serial));
+        usePatch = !!delta && (delta.trees.upsert.length > 0 || delta.trees.remove.length > 0 || delta.treeOrder !== null || delta.prefs !== null);
+      } catch { delta = null; usePatch = false; }
+    }
     let answer;
-    try { answer = await api.put({state:JSON.parse(sent.serial),expectedRevision:sent.expected,clientKey:sent.key}, {keepalive:options.keepalive === true}); }
+    try {
+      answer = usePatch
+        ? await api.patch({expectedRevision:sent.expected,clientKey:sent.key,trees:delta.trees,
+            ...(delta.treeOrder !== null ? {treeOrder:delta.treeOrder} : {}), ...(delta.prefs !== null ? {prefs:delta.prefs} : {})},
+            {keepalive:options.keepalive === true})
+        : await api.put({state:JSON.parse(sent.serial),expectedRevision:sent.expected,clientKey:sent.key}, {keepalive:options.keepalive === true});
+    }
     catch { answer = {ok:false,status:0}; }
     inflight = false;
     if (gen !== generation) return current;
+    // PATCH를 모르는 서버(405)는 같은 번호·키로 전체 PUT으로 한 번 다시 보낸다.
+    if (!answer.ok && answer.status === 405 && usePatch) {
+      deltaUnusable = true;
+      return push(options);
+    }
     if (answer.ok) {
       resetRateRetry();
       revision = answer.revision; attempt = null; editCount = 0;
@@ -302,7 +341,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       const latestSerial = JSON.stringify(getState());
       dirty = latestSerial !== sent.serial;
       if (dirty) {
-        // 앞 PUT만 성공했다. 숨김 보관본의 뒷편집은 새 서버 개정으로 이어 보내되
+        // 앞 요청만 성공했다. 숨김 보관본의 뒷편집은 새 서버 개정으로 이어 보내되
         // 그 응답까지 보관본을 유지한다(먼저 온 성공 응답은 뒤 내용을 지우지 못한다).
         const pending = readPendingDraft(activeSubject);
         if (pending?.reason === 'hide') {
@@ -425,11 +464,21 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       emit(status({phase:'rejected',
         detail:'기기에 기록을 보관하지 못했어요. 이 화면을 닫지 말고 백업해 주세요.',actions:actions.backup}));
     }
-    // keepalive는 글자 수가 아니라 전체 PUT 본문의 UTF-8 바이트로 판단한다.
-    // 64KiB 한도에 헤더·부가 필드를 위한 여유를 둔다.
-    const bytes = new TextEncoder().encode(JSON.stringify({
-      state:JSON.parse(serial),expectedRevision:revision,clientKey:attempt.key,expectedSubject:activeSubject
-    })).byteLength;
+    // keepalive는 글자 수가 아니라 실제 요청 본문의 UTF-8 바이트로 판단한다.
+    // 64KiB 한도에 헤더·부가 필드를 위한 여유를 둔다. 보유 저장은 델타 본문으로 잰다.
+    let requestBody;
+    if (!deltaUnusable && typeof api.patch === 'function' && lastAcknowledgedSerial !== null) {
+      let delta = null;
+      try { delta = diffWorkspaceDelta(JSON.parse(lastAcknowledgedSerial), JSON.parse(serial)); } catch {}
+      const hasDelta = !!delta && (delta.trees.upsert.length > 0 || delta.trees.remove.length > 0 || delta.treeOrder !== null || delta.prefs !== null);
+      requestBody = hasDelta
+        ? {expectedRevision:revision,clientKey:attempt.key,expectedSubject:activeSubject,trees:delta.trees,
+            ...(delta.treeOrder !== null ? {treeOrder:delta.treeOrder} : {}), ...(delta.prefs !== null ? {prefs:delta.prefs} : {})}
+        : {state:JSON.parse(serial),expectedRevision:revision,clientKey:attempt.key,expectedSubject:activeSubject};
+    } else {
+      requestBody = {state:JSON.parse(serial),expectedRevision:revision,clientKey:attempt.key,expectedSubject:activeSubject};
+    }
+    const bytes = new TextEncoder().encode(JSON.stringify(requestBody)).byteLength;
     if (inflight || bytes > 60000) return false;
     void push({ keepalive: true });
     return true;
