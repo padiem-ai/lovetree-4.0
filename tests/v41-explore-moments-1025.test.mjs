@@ -1082,11 +1082,11 @@ const REL_LUM = (value) => {
 };
 const REL_CONTRAST = (a, b) => (Math.max(REL_LUM(a), REL_LUM(b)) + 0.05) / (Math.min(REL_LUM(a), REL_LUM(b)) + 0.05);
 
-async function bootScope(browser, { width, height, theme, member, controls = {} }) {
+async function bootScope(browser, { width, height, theme, member, controls = {}, scopeMemory = null, initialHash = '#explore/moments' }) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
-  await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+  await ctx.addInitScript(({ theme, memory }) => { try { localStorage.setItem('lt41.theme', theme); if (memory) localStorage.setItem('lt41.momentScope', memory); } catch {} }, { theme, memory: scopeMemory ? JSON.stringify(scopeMemory) : '' });
   const calls = { public: 0, mine: 0, lastShare: '' };
   const mineItems = [{ ...items[0], id: 'mine-1', videoId: 'mine11111111', title: '내 순간 하나', keywords: [] }];
   const workspace = { revision: 1, state: { version: 1, trees: [{ id: 'tree1', subject: '주인', title: '내 트리', moments: [], edges: [] }], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-25T00:00:00.000Z' };
@@ -1117,7 +1117,7 @@ async function bootScope(browser, { width, height, theme, member, controls = {} 
   });
   const page = await ctx.newPage();
   try {
-    await page.goto(`${base}/v41/${member ? '?account=1' : ''}#explore/moments`, { waitUntil: 'load' });
+    await page.goto(`${base}/v41/${member ? '?account=1' : ''}${initialHash}`, { waitUntil: 'load' });
     await page.locator('#community-panel[open] #community-moments-panel:not([hidden])').waitFor({ state: 'visible', timeout: 20000 });
     await page.waitForFunction(() => !!document.querySelector('#community-moments-panel .moments-stage')?.dataset.ltMomentsId, null, { timeout: 30000 });
     return { server, ctx, page, calls, controls, base };
@@ -1223,6 +1223,67 @@ test('#1356 scope menu contract: login, back, keyboard, contrast and retry', { s
    }finally{await h.ctx.close();await new Promise(resolve=>h.server.close(resolve));}
   }
  }finally{await browser.close();}
+});
+
+test('#1845 순간 보는 범위 기억(내 순간·특정 트리·주소 우선·로그아웃·404·× 후 전체)', { skip: REQUIRE ? false : skip, timeout: 600000 }, async () => {
+ if (skip) assert.fail(skip);
+ const browser = await chromium.launch({ headless: true });
+ try {
+  let h = await bootScope(browser, { width: 1440, height: 900, theme: 'night', member: true, scopeMemory: { scope: 'mine', shareId: '' } });
+  try {
+   await h.page.waitForFunction(() => document.querySelector('#community-moments-panel .moments-title')?.textContent === '내 순간 하나', null, { timeout: 10000 });
+   assert.ok(h.calls.mine > 0, 'remembered mine loads member moments');
+   assert.match(await h.page.locator('.moments-scope-trigger').textContent(), /내 순간/, 'remembered mine label');
+  } finally { await h.ctx.close(); await new Promise(resolve => h.server.close(resolve)); }
+
+  h = await bootScope(browser, { width: 1440, height: 900, theme: 'night', member: false, scopeMemory: { scope: 'tree', shareId: items[0].shareId } });
+  try {
+   await h.page.waitForFunction(() => document.querySelector('.moments-scope-summary')?.textContent?.includes('1/1'), null, { timeout: 10000 });
+   assert.equal(h.calls.lastShare, items[0].shareId, 'remembered tree id in public call');
+   assert.match(await h.page.locator('.moments-scope-trigger').textContent(), /팬 트리 1/, 'remembered tree label');
+  } finally { await h.ctx.close(); await new Promise(resolve => h.server.close(resolve)); }
+
+  h = await bootScope(browser, { width: 1440, height: 900, theme: 'night', member: false, scopeMemory: { scope: 'tree', shareId: items[0].shareId }, initialHash: '#explore/moments?scope=all' });
+  try {
+   await h.page.locator('#community-moments-panel .moments-stage').waitFor({ state: 'visible', timeout: 10000 });
+   assert.equal(h.calls.lastShare, '', 'address scope wins over remembered tree');
+   assert.match(await h.page.locator('.moments-scope-trigger').textContent(), /전체 순간/, 'address all label');
+   assert.equal(await h.page.locator('.moments-scope-summary').isHidden(), true, 'address all hides tree summary');
+  } finally { await h.ctx.close(); await new Promise(resolve => h.server.close(resolve)); }
+
+  h = await bootScope(browser, { width: 1440, height: 900, theme: 'night', member: false, scopeMemory: { scope: 'mine', shareId: '' } });
+  try {
+   await h.page.locator('#community-moments-panel .moments-stage').waitFor({ state: 'visible', timeout: 10000 });
+   assert.equal(h.calls.mine, 0, 'logged-out remembered mine does not request member moments');
+   assert.match(await h.page.locator('.moments-scope-trigger').textContent(), /전체 순간/, 'logged-out remembered mine opens all');
+   assert.deepEqual(await h.page.evaluate(() => JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')), { scope: 'mine', shareId: '' }, 'logged-out remembered mine is kept');
+  } finally { await h.ctx.close(); await new Promise(resolve => h.server.close(resolve)); }
+
+  h = await bootScope(browser, { width: 1440, height: 900, theme: 'night', member: false, scopeMemory: { scope: 'tree', shareId: 'missing-tree-404' } });
+  try {
+   await h.page.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')?.scope === 'all'; } catch { return false; } }, null, { timeout: 10000 });
+   assert.match(await h.page.locator('.moments-scope-trigger').textContent(), /전체 순간/, 'missing remembered tree falls back to all');
+   assert.equal(await h.page.locator('.moments-scope-summary').isHidden(), true, 'missing remembered tree hides tree summary');
+   assert.doesNotMatch(await h.page.locator('.moments-empty').textContent(), /불러오지 못했어요/, 'missing remembered tree has no load error text');
+  } finally { await h.ctx.close(); await new Promise(resolve => h.server.close(resolve)); }
+
+  h = await bootScope(browser, { width: 1440, height: 900, theme: 'night', member: false, scopeMemory: { scope: 'tree', shareId: items[0].shareId } });
+  try {
+   await h.page.waitForFunction(() => document.querySelector('.moments-scope-summary')?.textContent?.includes('1/1'), null, { timeout: 10000 });
+   await h.page.locator('.moments-scope-reset').click();
+   await h.page.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')?.scope === 'all'; } catch { return false; } }, null, { timeout: 10000 });
+   assert.match(await h.page.locator('.moments-scope-trigger').textContent(), /전체 순간/, 'scope reset opens all');
+  } finally { await h.ctx.close(); await new Promise(resolve => h.server.close(resolve)); }
+
+  h = await bootScope(browser, { width: 1440, height: 900, theme: 'night', member: true, scopeMemory: { scope: 'mine', shareId: '' } });
+  try {
+   await h.page.waitForFunction(() => document.querySelector('#community-moments-panel .moments-title')?.textContent === '내 순간 하나', null, { timeout: 10000 });
+   await h.page.locator('.moments-scope-trigger').click();
+   await h.page.locator('.moments-scope-chip[data-scope="all"]').click();
+   await h.page.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')?.scope === 'all'; } catch { return false; } }, null, { timeout: 10000 });
+   assert.deepEqual(await h.page.evaluate(() => JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')), { scope: 'all', shareId: '' }, 'choosing all remembers all');
+  } finally { await h.ctx.close(); await new Promise(resolve => h.server.close(resolve)); }
+ } finally { await browser.close(); }
 });
 
 // #1365: Explore is a full shell screen rather than a floating framed stage.
