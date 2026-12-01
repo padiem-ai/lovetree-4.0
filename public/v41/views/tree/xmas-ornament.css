@@ -1,0 +1,217 @@
+/* #1423 ornament revision. All selectors remain scoped to the preview shape. */
+html[data-lt-tree-shape="xmas"]{
+  --lt-view-tree-xmas-deep:#123d31;
+  --lt-view-tree-xmas-mid:#20563a;
+  --lt-view-tree-xmas-light:#397753;
+  --lt-view-tree-xmas-needle:#6daa77;
+  --lt-view-tree-xmas-trunk:#68482c;
+  --lt-view-tree-xmas-thread:#d8bd80;
+  --lt-view-tree-xmas-bulb:#ffdb88;
+  --lt-view-tree-xmas-gold:#f8cf73;
+  --lt-view-tree-xmas-glow:color-mix(in srgb,var(--lt-gold) 52%,transparent);
+}
+html[data-lt-tree-shape="xmas"][data-lt-theme="garden"]{
+  --lt-view-tree-xmas-deep:#477d57;
+  --lt-view-tree-xmas-mid:#63916a;
+  --lt-view-tree-xmas-light:#8bb48a;
+  --lt-view-tree-xmas-needle:#d5e8b1;
+  --lt-view-tree-xmas-trunk:#93673d;
+  --lt-view-tree-xmas-thread:#b38a4a;
+  --lt-view-tree-xmas-bulb:#eeae40;
+  --lt-view-tree-xmas-gold:#c17f22;
+  --lt-view-tree-xmas-glow:color-mix(in srgb,var(--lt-gold-ink) 40%,transparent);
+}
+html[data-lt-tree-shape="xmas"] .ts-cards{z-index:2}
+html[data-lt-tree-shape="xmas"] #wood{display:none}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-art{
+  position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;
+  pointer-events:none;user-select:none;z-index:1;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-art *,
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-snow,
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-snow *{
+  pointer-events:none;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-snow{
+  position:absolute;inset:0;display:block;width:100%;height:100%;
+  z-index:0;overflow:hidden;opacity:.38;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-flake{
+  fill:var(--lt-view-tree-xmas-thread);opacity:.32;
+  animation:lt-xmas-snow-fall 15s linear infinite;
+  animation-delay:var(--lt-xmas-delay,0s);
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-trunk{
+  fill:var(--lt-view-tree-xmas-trunk);stroke:var(--lt-view-tree-xmas-thread);stroke-width:2;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bough{
+  stroke:var(--lt-view-tree-xmas-deep);stroke-width:2;stroke-linejoin:round;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bough.tier-0{fill:var(--lt-view-tree-xmas-deep)}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bough.tier-1{fill:var(--lt-view-tree-xmas-mid)}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bough.tier-2{fill:var(--lt-view-tree-xmas-light)}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bough.tier-3{fill:var(--lt-view-tree-xmas-mid)}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bough.tier-4{fill:var(--lt-view-tree-xmas-light)}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-needle{
+  fill:none;stroke:var(--lt-view-tree-xmas-needle);stroke-width:2.5;
+  stroke-linecap:round;opacity:.7;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-hanging-thread{
+  fill:none;stroke:var(--lt-view-tree-xmas-thread);stroke-width:1.8;opacity:.85;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-wire{
+  fill:none;stroke:var(--lt-view-tree-xmas-thread);stroke-width:2.4;
+  opacity:.67;stroke-linecap:round;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bulb{
+  fill:var(--lt-view-tree-xmas-bulb);
+  filter:drop-shadow(0 0 6px var(--lt-view-tree-xmas-bulb));
+  animation:lt-xmas-warm-twinkle 3.6s ease-in-out infinite;
+  animation-delay:var(--lt-xmas-delay,0s);
+}
+html[data-lt-tree-shape="xmas"] .ts-stage .ts-card.lt-xmas-moment{
+  display:block;overflow:visible;contain:none;isolation:isolate;
+  flex:none;min-width:44px;min-height:44px;margin:0;padding:0;
+  border:0;border-radius:0;background:transparent;color:var(--lt-pearl);
+  box-shadow:none;filter:none;
+}
+html[data-lt-tree-shape="xmas"] .ts-stage .ts-card.lt-xmas-moment::after{
+  display:none;
+}
+html[data-lt-tree-shape="xmas"] .ts-stage .ts-card.lt-xmas-moment:hover{
+  border:0;background:transparent;box-shadow:none;filter:none;z-index:16;
+}
+html[data-lt-tree-shape="xmas"] .ts-stage .ts-card.lt-xmas-moment:focus-visible{
+  outline:2px solid var(--lt-role-accent-bg);outline-offset:2px;
+  z-index:17;
+}
+html[data-lt-tree-shape="xmas"] .ts-stage .ts-card.lt-xmas-moment:has(.lt-xmas-caption:hover){z-index:17}
+html[data-lt-tree-shape="xmas"] .lt-xmas-ball-shell,
+html[data-lt-tree-shape="xmas"] .lt-xmas-star-shell{
+  position:absolute;left:50%;top:50%;display:block;
+  width:var(--lt-xmas-diameter);height:var(--lt-xmas-diameter);
+  transform:translate(-50%,-50%);
+  overflow:hidden;isolation:isolate;pointer-events:none;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-ball-shell{
+  border:3px solid var(--lt-view-tree-xmas-gold);border-radius:50%;
+  background:radial-gradient(circle at 31% 19%,var(--lt-view-tree-xmas-needle),var(--lt-view-tree-xmas-deep));
+  box-shadow:inset -7px -12px 14px color-mix(in srgb,var(--lt-stage) 50%,transparent),
+    inset 5px 7px 8px color-mix(in srgb,var(--lt-paper) 24%,transparent),
+    0 4px 9px color-mix(in srgb,var(--lt-stage) 58%,transparent);
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-ball-shell::after{
+  content:'';position:absolute;inset:5px 35% 44% 12%;z-index:2;
+  border-radius:50%;transform:rotate(-24deg);pointer-events:none;
+  background:linear-gradient(115deg,color-mix(in srgb,var(--lt-paper) 55%,transparent),transparent 70%);
+  opacity:.7;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-moment-image{
+  display:block;width:100%;height:100%;object-fit:cover;pointer-events:none;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-moment.is-note .lt-xmas-ball-shell{
+  background:radial-gradient(circle at 28% 18%,var(--lt-view-tree-xmas-light),var(--lt-view-tree-xmas-deep));
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-note-mark{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  color:#fff7dc;font:750 clamp(20px,2.5vw,34px)/1 var(--lt-ui);
+  text-shadow:0 2px 3px color-mix(in srgb,var(--lt-stage) 55%,transparent);white-space:nowrap;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-loop{
+  position:absolute;left:50%;top:-5px;width:13px;height:10px;
+  border:2px solid var(--lt-view-tree-xmas-gold);border-radius:50%;
+  transform:translateX(-50%);pointer-events:none;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-cap{
+  position:absolute;left:50%;top:3px;width:16px;height:8px;border-radius:4px 4px 2px 2px;
+  background:linear-gradient(90deg,var(--lt-view-tree-xmas-thread),var(--lt-view-tree-xmas-gold),var(--lt-view-tree-xmas-thread));
+  border:1px solid var(--lt-view-tree-xmas-gold);
+  transform:translateX(-50%);pointer-events:none;z-index:4;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-hanger{
+  position:absolute;left:50%;top:-16px;height:14px;width:1px;
+  border-left:1px solid var(--lt-view-tree-xmas-thread);pointer-events:none;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-star-shell{
+  background:linear-gradient(135deg,#fff1b3 0%,var(--lt-view-tree-xmas-gold) 48%,#9b6726 100%);
+  clip-path:polygon(50% 0%,62% 31%,98% 35%,71% 57%,79% 94%,50% 74%,21% 94%,29% 57%,2% 35%,38% 31%);
+  padding:4px;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-star-shell .lt-xmas-moment-image,
+html[data-lt-tree-shape="xmas"] .lt-xmas-star-shell .lt-xmas-note-mark{
+  clip-path:polygon(50% 0%,62% 31%,98% 35%,71% 57%,79% 94%,50% 74%,21% 94%,29% 57%,2% 35%,38% 31%);
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-star-shell .lt-xmas-moment-image{
+  border:2px solid color-mix(in srgb,var(--lt-paper) 60%,transparent);
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-star-halo{
+  position:absolute;inset:8%;display:block;border-radius:50%;pointer-events:none;
+  box-shadow:0 0 22px 16px var(--lt-view-tree-xmas-glow);
+  animation:lt-xmas-star-glow 4.5s ease-in-out infinite;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-moment.is-pick .lt-xmas-ball-shell{
+  box-shadow:0 0 0 4px var(--lt-role-accent-bg),0 0 21px var(--lt-view-tree-xmas-glow);
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-caption{
+  position:absolute;left:50%;top:100%;max-width:220px;min-width:60px;
+  padding:5px 9px;transform:translateX(-50%) translateY(2px);
+  border:1px solid var(--lt-role-secondary-border);
+  border-radius:var(--lt-r-pill);background:var(--lt-stage-2);
+  color:var(--lt-pearl);font:600 12px/1.4 var(--lt-ui);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;
+  box-shadow:0 6px 18px color-mix(in srgb,var(--lt-stage) 45%,transparent);
+  opacity:0;visibility:hidden;pointer-events:none;z-index:20;
+  transition:opacity .16s ease,transform .16s ease,visibility .16s;
+}
+html[data-lt-tree-shape="xmas"][data-lt-theme="garden"] .lt-xmas-caption{color:var(--lt-ink)}
+html[data-lt-tree-shape="xmas"] .lt-xmas-moment:is(:hover,:focus-visible) .lt-xmas-caption{
+  visibility:visible;opacity:1;transform:translateX(-50%) translateY(6px);
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-moment:not(.is-star):is(:hover,:focus-visible) .lt-xmas-ball-shell{
+  animation:lt-xmas-sway 1.5s ease-in-out 1;
+  transform-origin:50% -10px;
+}
+html[data-lt-tree-shape="xmas"] .ts-chip.lt-xmas-gift-group{
+  display:flex;flex-direction:column;justify-content:center;align-items:center;
+  overflow:visible;min-width:44px;min-height:44px;border:0;border-radius:14px;
+  padding:0;background:transparent;color:var(--lt-pearl);box-shadow:none;
+  font:750 14px/1.15 var(--lt-ui);cursor:pointer;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-gift-icon{
+  display:block;width:56px;height:47px;overflow:visible;pointer-events:none;
+  filter:drop-shadow(0 4px 5px color-mix(in srgb,var(--lt-stage) 35%,transparent));
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-gift-caption{
+  position:absolute;bottom:2px;left:50%;transform:translateX(-50%);
+  background:var(--lt-stage-2);border:1px solid var(--lt-view-tree-xmas-gold);
+  border-radius:var(--lt-r-pill);padding:4px 9px;color:var(--lt-pearl);
+  font:750 13px/1.3 var(--lt-ui);white-space:nowrap;pointer-events:none;
+}
+html[data-lt-tree-shape="xmas"][data-lt-theme="garden"] .lt-xmas-gift-caption{color:var(--lt-ink)}
+html[data-lt-tree-shape="xmas"] .lt-xmas-gift-group:focus-visible{
+  outline:3px solid var(--lt-role-accent-bg);outline-offset:3px;
+}
+@keyframes lt-xmas-warm-twinkle{
+  0%,100%{opacity:.44}50%{opacity:1}
+}
+@keyframes lt-xmas-snow-fall{
+  from{transform:translateY(-14px);opacity:.15}
+  to{transform:translateY(var(--lt-xmas-drift,32px));opacity:.4}
+}
+@keyframes lt-xmas-sway{
+  0%,100%{transform:translate(-50%,-50%) rotate(0deg)}
+  26%{transform:translate(-50%,-50%) rotate(-3deg)}
+  62%{transform:translate(-50%,-50%) rotate(2deg)}
+}
+@keyframes lt-xmas-star-glow{
+  0%,100%{opacity:.55}50%{opacity:.95}
+}
+@media(prefers-reduced-motion:reduce){
+  html[data-lt-tree-shape="xmas"] .lt-xmas-v2-flake,
+  html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bulb,
+  html[data-lt-tree-shape="xmas"] .lt-xmas-star-halo,
+  html[data-lt-tree-shape="xmas"] .lt-xmas-moment:not(.is-star):is(:hover,:focus-visible) .lt-xmas-ball-shell{
+    animation:none;transition:none;
+  }
+  html[data-lt-tree-shape="xmas"] .lt-xmas-caption{transition:none}
+}

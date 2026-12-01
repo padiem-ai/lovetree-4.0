@@ -114,6 +114,21 @@ export function arrangeOrnaments(moments, options = {}) {
   }
   const isExpanded = options.expanded === true;
   let result = build(total,false);
+  if (isExpanded && total>40) {
+    // The last present remains as a return control after the bundle unfolds.
+    const w = narrow ? 88 : 104;
+    const h = narrow ? 58 : 66;
+    const gift = { id:'xmas:gift-bundle',kind:'bundle',count:0,size:0,fold:true,
+      x:-w/2,y:result.bottomY+4,w,h,cx:0,row:result.rows,col:0 };
+    result.gift = gift;
+    result.cards.push(gift);
+    result.baseY = gift.y+gift.h;
+    result.bounds.maxY = result.baseY+24;
+    result.bounds.height = result.bounds.maxY-result.bounds.minY;
+    result.fitScale = Math.min(1,
+      Math.max(0.01,(viewportW-24)/result.bounds.width),
+      Math.max(0.01,(viewportH-24)/result.bounds.height));
+  }
   if (!isExpanded && total>40 && result.fitScale*diameter < 40) {
     // Avoid a tiny overview: reserve a gift for the unshown lower ornaments.
     let candidate = total-1;

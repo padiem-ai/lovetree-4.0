@@ -1,0 +1,405 @@
+// #1423 second preview. The native tree owns moment open, playback and navigation.
+import { arrangeOrnaments, ornamentOverlaps } from './xmas-ornament-layout.mjs';
+import { XMAS_ORNAMENTS } from './xmas-ornaments.mjs';
+import { thumbnailCandidates, setThumbnailCandidates, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
+import { displayMoment } from '/v41/moment-display.mjs';
+
+const SVG = 'http://www.w3.org/2000/svg';
+const byId = id => document.getElementById(id);
+const make = (tag, className, content) => {
+  const node = document.createElement(tag);
+  if(className) node.className = className;
+  if(content != null) node.textContent = content;
+  return node;
+};
+const draw = (tag, className, attrs = {}) => {
+  const node = document.createElementNS(SVG,tag);
+  if(className) node.setAttribute('class',className);
+  for(const [key,value] of Object.entries(attrs)) node.setAttribute(key,String(value));
+  return node;
+};
+const ornamentOf = id => XMAS_ORNAMENTS.find(item => item.id === id);
+const imageSymbol = (container,item,cx,y,size) => {
+  if(!item) return;
+  const w=size||item.size.width;
+  const h=size||item.size.height;
+  container.append(draw('use','lt-xmas-decoration',{
+    href:item.graphic,x:cx-w/2,y,width:w,height:h
+  }));
+};
+function boughShape(i,tiers,tip,bottom,half) {
+  const y0 = tip + (bottom-tip)*i/tiers-17;
+  const y1 = tip + (bottom-tip)*(i+1)/tiers+12;
+  const w = half*(.23+.76*(i+1)/tiers);
+  return [
+    'M0',y0,
+    'C',-w*.28,y0+16,-w*.62,y0+48,-w,y1-12,
+    'Q',-w*1.07,y1-2,-w*.79,y1-5,
+    'Q',-w*.60,y1+10,-w*.47,y1-3,
+    'Q',-w*.23,y1+12,0,y1-3,
+    'Q',w*.23,y1+12,w*.47,y1-3,
+    'Q',w*.60,y1+10,w*.79,y1-5,
+    'Q',w*1.07,y1-2,w,y1-12,
+    'C',w*.62,y0+48,w*.28,y0+16,0,y0,'Z'
+  ].join(' ');
+}
+function treeArt(layout) {
+  const art = draw('svg','lt-tree-xmas-art lt-xmas-v2-art',{
+    'aria-hidden':'true',focusable:'false'
+  });
+  const {halfWidth:half,bottomY,rows}=layout;
+  const tip=-5;
+  // The trunk extends below five overlapping, scalloped boughs.
+  art.append(draw('path','lt-xmas-v2-trunk',{
+    d:'M-30 '+(bottomY-63)+'H30V'+(bottomY+51)+'Q0 '+(bottomY+62)+' -30 '+(bottomY+51)+'Z'
+  }));
+  const tiers=rows<5?3:rows<11?4:5;
+  for(let i=0;i<tiers;i++) {
+    art.append(draw('path','lt-xmas-v2-bough tier-'+i,{
+      d:boughShape(i,tiers,tip,bottomY,half)
+    }));
+    const y=tip+(bottomY-tip)*(i+1)/tiers-15;
+    const w=half*(.23+.76*(i+1)/tiers);
+    art.append(draw('path','lt-xmas-v2-needle',{
+      d:'M'+(-w*.78)+' '+(y-3)+' Q'+(-w*.25)+' '+(y+13)+' 0 '+(y+2)+
+        ' Q'+(w*.25)+' '+(y+13)+' '+(w*.78)+' '+(y-3)
+    }));
+  }
+  // Fine branch lines reach every ornament suspension wire.
+  const cards=layout.cards.filter(c=>c.kind==='moment');
+  for(const card of cards) {
+    if(card.isStar) continue;
+    art.append(draw('path','lt-xmas-hanging-thread',{
+      d:'M'+card.cx+' '+(card.y-21)+'Q'+(card.cx+3)+' '+(card.y-10)+' '+card.cx+' '+(card.y+7)
+    }));
+  }
+  const firstY=layout.starSize+30;
+  const usable=Math.max(130,bottomY-firstY);
+  // A single warm strand winds diagonally over four bough levels.
+  for(let tier=0;tier<4;tier++) {
+    const y=firstY+(tier+.33)*usable/4;
+    const radius=half*(.30+.65*(tier+1)/4);
+    const start=-radius*.92, end=radius*.92;
+    art.append(draw('path','lt-xmas-v2-wire',{
+      d:'M'+start+' '+(y-17)+'C'+(-radius*.36)+' '+(y+17)+' '+
+        (radius*.38)+' '+(y-22)+' '+end+' '+(y+10)
+    }));
+    for(let j=0;j<7;j++) {
+      const ratio=j/6;
+      const x=start+(end-start)*ratio;
+      const by=y-17+27*ratio+Math.sin(ratio*Math.PI*2)*11;
+      const bulb=draw('circle','lt-xmas-v2-bulb',{
+        cx:x,cy:by,r:2.6+(j%3===0?.6:0)
+      });
+      bulb.style.setProperty('--lt-xmas-delay',(-j*.44-tier*.52)+'s');
+      art.append(bulb);
+    }
+  }
+  const gifts=ornamentOf('small-gift');
+  for(const [x,k] of [[-132,0.9],[-81,1.12],[86,1.1],[137,.84]]) {
+    if(layout.gift && Math.abs(x)<100) continue;
+    imageSymbol(art,gifts,x,bottomY+10,(gifts?.size.width||48)*k);
+  }
+  return art;
+}
+function snowLayer() {
+  const layer=draw('svg','lt-xmas-v2-snow',{
+    viewBox:'0 0 1000 1000',preserveAspectRatio:'none',
+    'aria-hidden':'true',focusable:'false'
+  });
+  for(let i=0;i<38;i++) {
+    // Fixed deterministic positions: no timer or observer for the background.
+    const x=(i*193+79)%1000;
+    const y=(i*127+41)%1000;
+    const flake=draw('circle','lt-xmas-v2-flake',{cx:x,cy:y,r:1.3+(i%4)*.42});
+    flake.style.setProperty('--lt-xmas-delay',(-i*.39)+'s');
+    flake.style.setProperty('--lt-xmas-drift',(17+i%7*8)+'px');
+    layer.append(flake);
+  }
+  return layer;
+}
+function momentTitle(moment) {
+  const display=displayMoment({...moment,note:moment.note??moment.memo});
+  const title=String(display.title||moment.title||moment.memo||'제목 없음').trim();
+  const full=String(moment.mediaMetadata?.title||moment.title||moment.memo||title).trim()||title;
+  return {title,full,date:display.date||String(moment.date||'')};
+}
+function momentButton(card,selected) {
+  const m=card.moment;
+  const title=momentTitle(m);
+  const node=make('button','ts-card lt-tree-xmas-card lt-xmas-moment'+
+    (card.isStar?' is-star':'')+(card.root?' is-root':''));
+  node.type='button';
+  node.dataset.kind='moment';
+  node.dataset.id=card.id;
+  node.dataset.row=String(card.row);
+  node.dataset.col=String(card.col);
+  node.setAttribute('aria-controls','treeDetail');
+  node.setAttribute('aria-pressed',String(card.id===selected));
+  node.classList.toggle('is-pick',card.id===selected);
+  for(const [key,value] of Object.entries({
+    '--x':card.x+'px','--y':card.y+'px','--w':card.w+'px',
+    '--h':card.h+'px','--lt-xmas-diameter':card.diameter+'px'
+  })) node.style.setProperty(key,value);
+  const fixture=make('span',card.isStar?'lt-xmas-star-shell':'lt-xmas-ball-shell');
+  const candidates=thumbnailCandidates(m,{autoLoad:window.LTDEMO?.source==='server'});
+  if(candidates.length) {
+    const img=make('img','lt-xmas-moment-image');
+    img.alt='';
+    img.draggable=false;
+    img.decoding='async';
+    fixture.append(img);
+    setThumbnailCandidates(img,candidates,{
+      video:isVideoMoment(m),
+      vertical:isVerticalMoment(m),
+      onResult:({status})=>{
+        if(status!=='fallback'||isVideoMoment(m))return;
+        img.remove();
+        fixture.append(make('span','lt-xmas-note-mark',Array.from(title.title).slice(0,2).join('')));
+        node.classList.add('is-note');
+      }
+    });
+  } else {
+    fixture.append(make('span','lt-xmas-note-mark',Array.from(title.title).slice(0,2).join('')));
+    node.classList.add('is-note');
+  }
+  if(!card.isStar) {
+    node.append(make('span','lt-xmas-hanger'));
+    node.append(make('span','lt-xmas-loop'));
+    node.append(make('span','lt-xmas-cap'));
+  } else {
+    node.append(make('span','lt-xmas-star-halo'));
+  }
+  node.append(fixture,make('span','lt-xmas-caption',title.title));
+  node.setAttribute('aria-label',[
+    card.isStar?'꼭대기 별 순간':card.root?'첫 순간':'장식 순간',
+    title.date,m.emotion,title.full
+  ].filter(Boolean).join(' · '));
+  node.title=[title.date,m.emotion,title.full].filter(Boolean).join(' · ');
+  return node;
+}
+function giftButton(gift,expanded) {
+  const node=make('button','ts-chip lt-xmas-gift-group');
+  node.type='button';
+  node.dataset.id=gift.id;
+  node.dataset.kind='bundle';
+  node.dataset.row=String(gift.row);
+  node.dataset.col='0';
+  for(const [key,value] of Object.entries({
+    '--x':gift.x+'px','--y':gift.y+'px','--w':gift.w+'px','--h':gift.h+'px'
+  })) node.style.setProperty(key,value);
+  const art=draw('svg','lt-xmas-gift-icon',{'aria-hidden':'true',viewBox:'0 0 56 56'});
+  art.append(draw('use','',{href:ornamentOf('small-gift').graphic}));
+  node.append(art,make('span','lt-xmas-gift-caption',expanded?'접기':'+'+gift.count+'개'));
+  node.setAttribute('aria-label',expanded?'펼친 순간 다시 묶기':'묶인 순간 '+gift.count+'개 펼치기');
+  return node;
+}
+
+export function createXmasOrnamentView() {
+  const stage=byId('stage'),world=byId('world'),cardsEl=byId('cards');
+  const shared=window.__LT_TREE_VIEW__;
+  if(!stage||!world||!cardsEl||!shared)throw new Error('tree view is not ready');
+  const state=shared.state;
+  const local={
+    active:false,star:'first',expanded:false,art:null,snow:null,snapshot:null,
+    observer:null,resize:null,frame:0,paintFrames:[],firstPaintMs:null,metrics:{}
+  };
+  const nativeSnapshot=()=>({
+    nodes:[...cardsEl.childNodes],layout:state.layout,ribbons:state.ribbons,
+    tx:state.tx,ty:state.ty,scale:state.scale,mode:state.mode,
+    transform:world.style.transform,lod:stage.dataset.lod,
+    note:byId('note')?.textContent||''
+  });
+  const applyTransform=()=>{
+    world.style.transform='translate3d('+state.tx+'px,'+state.ty+'px,0) scale('+state.scale+')';
+    stage.dataset.lod=state.scale*64<40?'far':'near';
+  };
+  const fit=()=>{
+    if(!state.layout)return;
+    const {bounds,touchSize,fitScale}=state.layout;
+    const minimum=local.expanded?44/touchSize:0;
+    state.scale=Math.max(fitScale,minimum);
+    state.tx=stage.clientWidth/2-(bounds.minX+bounds.maxX)/2*state.scale;
+    state.ty=stage.clientHeight/2-(bounds.minY+bounds.maxY)/2*state.scale;
+    state.mode='fit';
+    applyTransform();
+  };
+  const centerMoment=(id)=>{
+    const card=state.layout.cards.find(c=>c.id===id);
+    if(!card)return;
+    state.scale=Math.max(1,44/state.layout.touchSize);
+    state.tx=stage.clientWidth/2-card.cx*state.scale;
+    state.ty=Math.min(180,stage.clientHeight*.32)-(card.y+card.h/2)*state.scale;
+    state.mode='free';
+    applyTransform();
+  };
+  const preventShared=e=>{e.preventDefault();e.stopImmediatePropagation();};
+  const onRoot=e=>{if(!local.active)return;preventShared(e);centerMoment(String(state.root?.id));};
+  const onFit=e=>{if(!local.active)return;preventShared(e);fit();};
+  const onZoomOut=e=>{
+    if(!local.active)return;
+    preventShared(e);
+    const before=state.scale;
+    const next=Math.max(44/state.layout.touchSize,before/1.3);
+    if(next>=before)return;
+    const cx=stage.clientWidth/2,cy=stage.clientHeight/2,k=next/before;
+    state.tx=cx-(cx-state.tx)*k;
+    state.ty=cy-(cy-state.ty)*k;
+    state.scale=next;state.mode='free';
+    applyTransform();
+  };
+  const keepVisible=target=>{
+    const box=target.getBoundingClientRect(),outer=stage.getBoundingClientRect();
+    const m=10;
+    const dx=box.left<outer.left+m?outer.left+m-box.left:
+      box.right>outer.right-m?outer.right-m-box.right:0;
+    const dy=box.top<outer.top+m?outer.top+m-box.top:
+      box.bottom>outer.bottom-m?outer.bottom-m-box.bottom:0;
+    if(dx||dy){state.tx+=dx;state.ty+=dy;state.mode='free';applyTransform();}
+  };
+  const onKey=e=>{
+    if(!local.active)return;
+    if(e.key==='Home'){preventShared(e);centerMoment(String(state.root?.id));return;}
+    if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+    const target=e.target.closest('.lt-xmas-moment,.lt-xmas-gift-group');
+    if(!target||!cardsEl.contains(target))return;
+    preventShared(e);
+    const rows=state.layout.cards;
+    const current=rows.find(c=>c.id===target.dataset.id);
+    if(!current)return;
+    let next;
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+      const list=rows.filter(c=>c.row===current.row).sort((a,b)=>a.cx-b.cx);
+      const index=list.indexOf(current);
+      next=list[index+(e.key==='ArrowLeft'?-1:1)];
+      if(!next){
+        const all=rows.filter(c=>c.kind==='moment'||c.kind==='bundle');
+        const i=all.indexOf(current)+(e.key==='ArrowLeft'?-1:1);
+        next=all[Math.max(0,Math.min(all.length-1,i))];
+      }
+    } else {
+      const direction=e.key==='ArrowUp'?-1:1;
+      const possible=rows.filter(c=>c.row===current.row+direction);
+      next=possible.sort((a,b)=>Math.abs(a.cx-current.cx)-Math.abs(b.cx-current.cx))[0];
+      if(!next)next=current;
+    }
+    const node=next&&cardsEl.querySelector('[data-id="'+CSS.escape(next.id)+'"]');
+    node?.focus({preventScroll:true});
+    if(node)keepVisible(node);
+  };
+  const onGift=e=>{
+    if(!local.active)return;
+    const node=e.target.closest('.lt-xmas-gift-group');
+    if(!node||!cardsEl.contains(node))return;
+    preventShared(e);
+    local.expanded=!local.expanded;
+    render();
+    fit();
+    const next=cardsEl.querySelector('.lt-xmas-gift-group');
+    if(e.detail===0){next?.focus({preventScroll:true});if(next)keepVisible(next);}
+  };
+  const schedule=()=>{
+    if(!local.active||local.frame)return;
+    local.frame=requestAnimationFrame(()=>{
+      local.frame=0;
+      if(!local.active)return;
+      if(!cardsEl.firstElementChild?.classList.contains('lt-xmas-moment'))local.snapshot=nativeSnapshot();
+      render();
+      if(state.mode==='fit')fit();
+    });
+  };
+  function render(){
+    if(!local.active)return;
+    const started=performance.now();
+    const first=cardsEl.firstElementChild;
+    if(first && !first.classList.contains('lt-xmas-moment'))local.snapshot=nativeSnapshot();
+    const model=arrangeOrnaments(window.LTDEMO?.moments||[],{
+      star:local.star,expanded:local.expanded,
+      narrow:stage.clientWidth<700,
+      stageWidth:stage.clientWidth,stageHeight:stage.clientHeight
+    });
+    const fragment=document.createDocumentFragment();
+    const chosen=state.pick==null?'':String(state.pick);
+    for(const card of model.cards) {
+      fragment.append(card.kind==='bundle'?giftButton(card,local.expanded):momentButton(card,chosen));
+    }
+    const art=treeArt(model);
+    local.art?.remove();local.art=art;
+    world.insertBefore(art,cardsEl);
+    cardsEl.replaceChildren(fragment);
+    state.layout=model;
+    state.ribbons=new Map();
+    document.documentElement.dataset.ltTreeShape='xmas';
+    stage.classList.toggle('has-pick',!!state.pick);
+    const label=model.hidden?' · 선물에 '+model.hidden+'개':'';
+    if(byId('treeDetail')?.hidden)byId('note').textContent='순간 '+model.visible+'/'+model.total+'개'+label;
+    const perf=window.__LT_TREE_VIEW__?.perf;
+    local.metrics={
+      cards:model.cards.filter(c=>c.kind==='moment').length,
+      total:model.total,visible:model.visible,hidden:model.hidden,
+      grouped:model.grouped,expanded:local.expanded,star:local.star,
+      collisions:ornamentOverlaps(model.cards),drawMs:performance.now()-started,
+      firstPaintMs:local.firstPaintMs,nativeFirstPaintMs:perf?.firstPaintMs??null,
+      targetPx:model.touchSize*Math.max(model.fitScale,local.expanded?44/model.touchSize:0)
+    };
+    window.__LT_XMAS_VIEW__={layout:model,metrics:local.metrics,ornaments:XMAS_ORNAMENTS};
+  }
+  const mount=(context={})=>{
+    local.star=context.star==='recent'?'recent':'first';
+    if(local.active){render();fit();return;}
+    local.active=true;local.snapshot=nativeSnapshot();
+    local.snow=snowLayer();stage.prepend(local.snow);
+    render();fit();
+    local.observer=new MutationObserver(mutations=>{
+      if(mutations.some(m=>m.type==='childList')&&
+          !cardsEl.firstElementChild?.classList.contains('lt-xmas-moment')) schedule();
+    });
+    local.observer.observe(cardsEl,{childList:true});
+    local.resize=new ResizeObserver(schedule);
+    local.resize.observe(stage);
+    byId('goRoot').addEventListener('click',onRoot,true);
+    byId('goFit').addEventListener('click',onFit,true);
+    byId('zoomOut').addEventListener('click',onZoomOut,true);
+    stage.addEventListener('keydown',onKey,true);
+    // Intercept at document capture before the native tree's stage capture handler.
+    document.addEventListener('click',onGift,true);
+    const first=requestAnimationFrame(()=>{
+      const second=requestAnimationFrame(()=>{
+        local.firstPaintMs=performance.now();
+        local.metrics.firstPaintMs=local.firstPaintMs;
+      });
+      local.paintFrames.push(second);
+    });
+    local.paintFrames.push(first);
+  };
+  const destroy=()=>{
+    if(!local.active)return;
+    local.active=false;
+    local.observer?.disconnect();local.resize?.disconnect();
+    byId('goRoot').removeEventListener('click',onRoot,true);
+    byId('goFit').removeEventListener('click',onFit,true);
+    byId('zoomOut').removeEventListener('click',onZoomOut,true);
+    stage.removeEventListener('keydown',onKey,true);
+    document.removeEventListener('click',onGift,true);
+    if(local.frame)cancelAnimationFrame(local.frame);
+    for(const frame of local.paintFrames)cancelAnimationFrame(frame);
+    local.paintFrames.length=0;
+    local.art?.remove();local.snow?.remove();
+    local.art=null;local.snow=null;
+    if(local.snapshot){
+      cardsEl.replaceChildren(...local.snapshot.nodes);
+      state.layout=local.snapshot.layout;
+      state.ribbons=local.snapshot.ribbons;
+      Object.assign(state,{
+        tx:local.snapshot.tx,ty:local.snapshot.ty,
+        scale:local.snapshot.scale,mode:local.snapshot.mode
+      });
+      world.style.transform=local.snapshot.transform;
+      stage.dataset.lod=local.snapshot.lod;
+      if(byId('treeDetail')?.hidden)byId('note').textContent=local.snapshot.note;
+    }
+    document.documentElement.removeAttribute('data-lt-tree-shape');
+    delete window.__LT_XMAS_VIEW__;
+  };
+  return {mount,layout:render,destroy,get metrics(){return local.metrics;}};
+}

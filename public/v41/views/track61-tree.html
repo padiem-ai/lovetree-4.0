@@ -50,6 +50,10 @@
     link.rel = 'stylesheet';
     link.href = '/v41/views/tree/xmas-tree.css';
     document.head.append(link);
+    const ornamentStyle = document.createElement('link');
+    ornamentStyle.rel = 'stylesheet';
+    ornamentStyle.href = '/v41/views/tree/xmas-ornament.css';
+    document.head.append(ornamentStyle);
     import('/v41/views/tree/xmas-preview.mjs').then(mod => mod.mountXmasPreview());
   }
 </script></body></html>

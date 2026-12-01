@@ -1,6 +1,6 @@
 // #1423 시안 선택은 주소의 명시적 표시가 있는 미리보기에서만 노출한다.
 // 모양 선택은 시안 세션에서만 유지하며 기록·방문·계정 저장값을 바꾸지 않는다.
-import { createXmasTreeView } from './xmas-tree.mjs';
+import { createXmasOrnamentView } from './xmas-ornament-view.mjs';
 import { xmasPreviewAllowed } from './xmas-preview-gate.mjs';
 
 export function mountXmasPreview() {
@@ -42,7 +42,7 @@ export function mountXmasPreview() {
   group.append(shapeLabel, shape, starLabel, star);
   toolbar.prepend(group);
   star.value = new URLSearchParams(url.search).get('top') === 'recent' ? 'recent' : 'first';
-  shape.value = new URLSearchParams(url.search).get('shape') === 'xmas' ? 'xmas' : 'wood';
+  shape.value = new URLSearchParams(url.search).get('shape') === 'wood' ? 'wood' : 'xmas';
   let view = null;
   let pending = 0;
   let destroyed = false;
@@ -52,7 +52,7 @@ export function mountXmasPreview() {
     starLabel.hidden = !enabled;
     if (!window.__LT_TREE_VIEW__ || !window.LTDEMO) return;
     if (enabled) {
-      if (!view) view = createXmasTreeView();
+      if (!view) view = createXmasOrnamentView();
       view.mount({ star: star.value });
     } else if (view) {
       view.destroy();
