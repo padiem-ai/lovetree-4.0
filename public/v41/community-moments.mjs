@@ -133,7 +133,7 @@ let soundButton=null;
  nav.append(up,down);
  rail.append(up,down);
  stage.append(context,card,rail);
- const widePreviews=matchMedia('(min-width:1360px)');
+ const widePreviews=globalThis.matchMedia?.('(min-width:1360px)');
  function previewColumn(side,label){
   const column=el('section','moments-preview moments-preview-'+side);
   column.setAttribute('aria-label',label);
@@ -419,7 +419,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   if(active)(buttons.find(button=>button===active)||buttons[0]||fallback).focus({preventScroll:true});
  }
  function paintPreviews(){
-  if(!widePreviews.matches||!current())return;
+  if(!widePreviews?.matches||!current())return;
   const previous=items.slice(0,index).filter(item=>viewed.has(item)).slice(-WIDE_PREVIEW_COUNT).reverse();
   paintPreviewList(previousPreview.list,previous,'아직 이전 순간이 없어요.',up);
   paintPreviewList(nextPreview.list,items.slice(index+1,index+1+WIDE_PREVIEW_COUNT),previewHasMore?'':'다음 순간이 없어요.',down);
@@ -429,9 +429,9 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   previousPreview.list.replaceChildren();nextPreview.list.replaceChildren();
  }
  function fillPreviews(){
-  if(widePreviews.matches&&previewHasMore&&current()&&!ownerFinished&&!stage.hidden&&!panel.hidden&&panel.closest?.('dialog')?.open&&items.length-index<=WIDE_PREVIEW_COUNT)void load({forPreview:true});
+  if(widePreviews?.matches&&previewHasMore&&current()&&!ownerFinished&&!stage.hidden&&!panel.hidden&&panel.closest?.('dialog')?.open&&items.length-index<=WIDE_PREVIEW_COUNT)void load({forPreview:true});
  }
- widePreviews.addEventListener('change',()=>{paintPreviews();fillPreviews();});
+ widePreviews?.addEventListener?.('change',()=>{paintPreviews();fillPreviews();});
  const INFO_KEY='lt41.momentInfoOpen';
  let infoOpen=false;try{infoOpen=localStorage.getItem(INFO_KEY)==='1';}catch{}
  function paintInfo(){
