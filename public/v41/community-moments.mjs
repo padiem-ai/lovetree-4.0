@@ -348,7 +348,7 @@ let soundButton=null;
  });
  // 입력·밀기·정보 열기는 지금 사진의 자동 넘김을 멈춘다. 영상 제어에는 관여하지 않는다.
  for(const target of [stage,toolbar,scopeChips])for(const event of ['pointerdown','touchstart','click','wheel','keydown'])target.addEventListener(event,()=>stillTimer.pause(),{capture:true,passive:true});
- document.addEventListener('visibilitychange',()=>{if(document.hidden)stillTimer.pause();});
+ if(typeof document.addEventListener==='function')document.addEventListener('visibilitychange',()=>{if(document.hidden)stillTimer.pause();});
 // #1847: endSeen은 한 순간의 끝을 한 번만 처리하고, nextAfterLoad는 다 본 목록의 끝에서 더 불러온 뒤 넘길 자리를 기억한다.
 let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSeq=0;
  let enoughVisible=false;
