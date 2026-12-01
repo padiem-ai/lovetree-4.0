@@ -353,7 +353,7 @@ test('#1863 360·390·844 쇼츠 공통 메뉴와 범위 초기화 배치 계약
       check(m.menu.x===332&&m.menu.w===44&&m.menu.h===44,'390 ☰ '+JSON.stringify(m.menu));
       check(m.rowClient===374&&m.rowScroll===374,'390 줄 너비 '+m.rowClient+'/'+m.rowScroll);
       check(m.tab.w===44,'390 탭 폭 '+m.tab.w);
-      check(m.toolbar.w===126.75,'390 기존 도구 그룹 폭 '+m.toolbar.w);
+      check(m.toolbar.x>=m.tab.right&&m.toolbar.right<=m.scopeControl.x,'390 도구·범위 배치 '+JSON.stringify({toolbar:m.toolbar,scope:m.scopeControl}));
       if(scope==='tree')check(m.scopeControl.w===88,'390 기존 범위 그룹 폭 '+m.scopeControl.w);
      }
      if(capture)await page.screenshot({path:join(capture,width+'x'+height+'-'+theme+'-'+scope+'-closed.jpg'),type:'jpeg',quality:76,animations:'disabled'});

@@ -636,6 +636,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
    기존 메뉴의 top 값은 그대로 두고, 항목은 2열에 배치해 화면 안에 보인다. */
 @media (min-width:781px) and (max-width:1000px) and (max-height:520px) and (orientation:landscape){
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-menu-button{display:inline-flex}
+ /* #1845: ☰가 추가된 가로 화면에서도 범위 목록은 기존 레일 단추 위에 열린다. */
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-menu{right:-52px}
  body:has(#community-panel[open] #community-tab-moments[aria-selected="true"]) .app-header #header-overflow.is-open{visibility:visible;pointer-events:auto;grid-template-columns:repeat(2,minmax(0,1fr));width:min(440px,calc(100vw - 32px));min-width:0;box-sizing:border-box}
 }
 /* #1844: 정보 판을 연 휴대폰 화면에서 레일은 70px 폭 한 줄에 44px 단추를 세로로 쌓아 252px 칸을 넘었고,
