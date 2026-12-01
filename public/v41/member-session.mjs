@@ -10,12 +10,36 @@ function sameWithoutTheme(a,b){
  const {theme:_a,...left}=a.prefs||{}, {theme:_b,...right}=b.prefs||{};
  return JSON.stringify({...a,prefs:left})===JSON.stringify({...b,prefs:right});
 }
+// #1815 보유 저장: 서버 확인본에 델타를 적용한 본문(테마 충돌 판정용)을 만든다.
+function stateAfterDelta(accountState, delta){
+ if(!accountState||!delta||!delta.trees)return null;
+ const removeIds=new Set(Array.isArray(delta.trees.remove)?delta.trees.remove:[]);
+ const upsertById=new Map((Array.isArray(delta.trees.upsert)?delta.trees.upsert:[]).map(tree=>[tree.id,tree]));
+ const remaining=accountState.trees.filter(tree=>!removeIds.has(tree.id));
+ const merged=remaining.map(tree=>upsertById.get(tree.id)??tree);
+ for(const tree of upsertById.values())if(!remaining.some(item=>item.id===tree.id))merged.push(tree);
+ const byId=new Map(merged.map(tree=>[tree.id,tree]));
+ const ordered=Array.isArray(delta.treeOrder)?delta.treeOrder.map(id=>byId.get(id)).filter(Boolean):merged;
+ return validateState({version:1,trees:ordered,prefs:delta.prefs!==undefined&&delta.prefs!==null?delta.prefs:accountState.prefs});
+}
 export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=()=>{},navigate=()=>{},delay,makeClientKey=()=>`v41-${newId()}`,schedule,cancelSchedule,draftStorage=sessionDraftStorage(),cacheStorage=sessionCacheStorage(),themeStorage=cacheStorage}){
  let document=EMPTY_STATE(),subject=null,bound=false,active=true,mismatch=false,themeMissing=false,migrateTheme=false;
- let accountState=null,accountThemeMissing=false,themeIntent=null,firstThemeSave=false;
+ let accountState=null,accountThemeMissing=false,themeIntent=null,firstThemeSave=false,deltaWrites=false;
+ // #1815 보유 저장: 서버가 delta-writes를 알렸을 때만 patch를 단다. 알리지 않으면 속성이 없어
+ // 동기화가 PATCH를 시도하지 않고 기존처럼 바로 PUT을 부른다(동기 호출 순서 유지).
+ const wrappedPatch=async(delta,options)=>{
+   if(!active||!bound||mismatch||!subject)return {ok:false,status:405,code:'method_not_allowed'};
+   const merged=stateAfterDelta(accountState,delta);
+   const result=await api.patch({...delta,expectedSubject:subject},options);
+   if(result.ok&&merged){accountState=validateState(merged);accountThemeMissing=false;
+     if(document.prefs.theme===accountState.prefs.theme)themeIntent=null;}
+   return result;
+ };
  const wrapped={get:async()=>{const result=await api.get();if(!active)return {ok:false,status:401};
    if(result.ok){if(subject&&subject!==result.subject){mismatch=true;bound=false;return {ok:false,status:401,code:'account_changed'};}
      subject=result.subject;bound=result.writeSubjectBound===true&&typeof subject==='string'&&!!subject;
+     deltaWrites=result.deltaWrites===true;
+     if(deltaWrites&&typeof api.patch==='function')wrapped.patch=wrappedPatch;else delete wrapped.patch;
      themeMissing=result.themeMissing===true||!Object.hasOwn(result.state?.prefs||{},'theme');
      // 원본을 그대로 보관한다. 일반 읽기는 기존 동기화의 트리별 보호 검사를 거쳐야 한다.
      accountState=result.state;accountThemeMissing=themeMissing;migrateTheme=false;
