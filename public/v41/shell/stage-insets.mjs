@@ -7,6 +7,7 @@ export function mountStageInsets(stage) {
   const root = doc.documentElement;
   const links = doc.querySelector('.home-links');
   const header = doc.querySelector('.app-header');
+  const banner = doc.getElementById('notice-banner');
   const pointers = new Map();
   let suppressClick = null;
 
@@ -16,8 +17,9 @@ export function mountStageInsets(stage) {
     // 아래 줄이 화면에 고정된 경우에만 그 높이만큼 여백을 둔다. 여정에서는 흐름 안에 있어 겹치지 않는다(#1819).
     const reservesLinks = doc.body.matches('.home-screen, .share-visitor, .lt-journey') && row?.height &&
       win.getComputedStyle(links).visibility !== 'hidden' && win.getComputedStyle(links).position === 'fixed';
+    const bannerHeight = banner && !banner.hidden && banner.getClientRects().length ? banner.getBoundingClientRect().height : 0;
     root.style.setProperty('--lt-stage-top', stage.getBoundingClientRect().top + 'px');
-    root.style.setProperty('--lt-safe-top', (caption?.getBoundingClientRect().height || 0) + 'px');
+    root.style.setProperty('--lt-safe-top', ((caption?.getBoundingClientRect().height || 0) + bannerHeight) + 'px');
     root.style.setProperty('--lt-safe-bottom', (reservesLinks ? row.height + parseFloat(win.getComputedStyle(links).bottom) : 0) + 'px');
   }
 
@@ -85,6 +87,7 @@ export function mountStageInsets(stage) {
     state.x = event.clientX;
     state.y = state.lastY = event.clientY;
     state.start = point(event, state.frame, state.child);
+    state.pointerId = event.pointerId;
     state.dragging = !state.link;
     pointers.set(event.pointerId, state);
     // 같은 셸 요소에서 끝까지 받는다. 링크에 짧게 눌렀다 떼면 원래 click이 간다.
@@ -119,7 +122,46 @@ export function mountStageInsets(stage) {
     if (event.type === 'pointerup') suppressClick = state.link;
   }
   doc.addEventListener('pointerup', finish, true);
-  doc.addEventListener('pointercancel', finish, true);
+  doc.addEventListener('pointercancel', event => {
+    if (event.pointerType !== 'touch') return finish(event);
+    const state = pointers.get(event.pointerId);
+    if (!state) return;
+    if (!state.dragging) {
+      pointers.delete(event.pointerId);
+      return;
+    }
+    // 브라우저가 기본 스크롤을 넘겨받으면 pointermove는 끊기지만 touchmove는 계속 온다.
+    state.cancelled = true;
+    if (state.child === state.frame.contentDocument) sendPointer(event.type, event, state, point(event, state.frame, state.child));
+  }, true);
+  doc.addEventListener('touchmove', event => {
+    for (const touch of event.changedTouches) {
+      const state = [...pointers.values()].find(pointer => pointer.touchId === touch.identifier);
+      if (!state?.cancelled || !state.dragging) continue;
+      if (state.frame.hidden || state.child !== state.frame.contentDocument) {
+        pointers.delete(state.pointerId);
+        continue;
+      }
+      if (state.scroll) state.scroll.scrollTop += state.lastY - touch.clientY;
+      state.lastY = touch.clientY;
+      event.preventDefault();
+    }
+  }, {capture:true, passive:false});
+  for (const type of ['touchend', 'touchcancel']) doc.addEventListener(type, event => {
+    for (const touch of event.changedTouches) {
+      const state = [...pointers.values()].find(pointer => pointer.touchId === touch.identifier);
+      if (!state) continue;
+      if (type === 'touchend' && state.dragging) suppressClick = state.link;
+      pointers.delete(state.pointerId);
+    }
+  }, true);
+  doc.addEventListener('touchstart', event => {
+    for (const touch of event.changedTouches) {
+      const state = [...pointers.values()].find(pointer => pointer.touchId === undefined &&
+        Math.hypot(pointer.x - touch.clientX, pointer.y - touch.clientY) <= 1);
+      if (state) state.touchId = touch.identifier;
+    }
+  }, true);
   doc.addEventListener('click', event => {
     if (suppressClick?.contains(event.target) && event.detail !== 0) {
       event.preventDefault();
@@ -129,8 +171,8 @@ export function mountStageInsets(stage) {
   }, true);
 
   const observer = new ResizeObserver(sync);
-  for (const el of [header, links]) if (el) observer.observe(el);
-  new MutationObserver(sync).observe(doc.body, {attributes:true, attributeFilter:['class','data-fab-lift']});
+  for (const el of [header, links, banner]) if (el) observer.observe(el);
+  new MutationObserver(sync).observe(doc.body, {attributes:true, attributeFilter:['class','data-fab-lift','hidden'], subtree:true});
   sync();
   return sync;
 }

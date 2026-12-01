@@ -1855,6 +1855,29 @@ html[data-lt-theme=garden] #mobile-more.has-updates-dot::after{background:var(--
   }
 }
 
+.notice-banner{position:fixed;left:0;right:0;top:var(--lt-stage-top,65px);z-index:6;display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 14px;border-bottom:1px solid var(--lt-gold-line);background:var(--lt-stage);color:var(--lt-pearl);font-size:13px;line-height:1.5}
+.notice-banner[hidden],[hidden].notice-banner-link,[hidden].notice-banner-close{display:none}
+.notice-banner-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.notice-banner-link,.notice-banner-close{min-width:44px;min-height:44px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,230,166,.08);color:inherit;padding:0 12px;white-space:nowrap}
+.notice-banner-close{width:44px;padding:0;font-size:20px}
+html[data-lt-theme=garden] .notice-banner{background:var(--lt-paper);color:var(--lt-ink)}
+#notices-panel .notices-surface{width:min(760px,100%);margin:0 auto;padding:0 24px 32px}
+.notice-item{border-top:1px solid var(--lt-line);padding:10px 0}
+.notice-item-head{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;border:0;background:transparent;color:inherit;text-align:left;padding:8px 4px}
+.notice-tag{flex:0 0 auto;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);padding:3px 10px;font-size:11px;color:var(--lt-gold-line)}
+.notice-item-title{flex:1;min-width:0;font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.notice-item-date{flex:0 0 auto;font-size:11px;color:var(--muted)}
+.notice-dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--lt-rose)}
+.notice-body{white-space:pre-wrap;line-height:1.8;font-size:13px;padding:0 4px 10px;color:var(--muted);overflow-wrap:anywhere}
+.notice-body[hidden]{display:none}
+.notice-item-link{min-height:44px;margin-top:10px;padding:8px 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,230,166,.08);color:inherit}
+#notices-link.has-dot::after{content:'';display:inline-block;width:7px;height:7px;margin-left:4px;border-radius:50%;background:var(--lt-rose)}
+@media(max-width:520px){.notice-banner{padding-inline:10px}.notice-banner-link{padding:0 9px;font-size:12px}#notices-panel .notices-surface{padding-inline:16px}.notice-item-date{display:none}}
+/* #1800: 높이 500 이하 가로 화면은 #1826으로 새 소식 '보기' 단추만 우측 위에 산다. 띠의 닫기·링크 단추가 그 단추 아래 깔려 눌 수 없었다(844×390 실측: 닫기 겹침 1517px²). '보기' 단추(오른쪽 16px + 카드 54.5px)와 겹치지 않는 폭만큼 띠의 오른쪽 여백을 비워 띠 단추를 왼쪽으로 옮긴다. #1826의 단추 자리는 그대로 둔다. */
+@media(max-height:500px){.notice-banner{padding-right:80px}}
+body.home-screen .home-links #notices-link{min-width:0}
+@media(max-width:520px){body.home-screen.lt-fab-ok .home-links{left:12px;transform:none}}
+
 /* #1782: 새 버전 안내의 작은 닫기·보기 단추와 모바일 로고의 누름 영역만 넓힌다. */
 #updates-card button{position:relative}
 #updates-card button::after{content:"";position:absolute;inset:-6px -4px;pointer-events:auto}

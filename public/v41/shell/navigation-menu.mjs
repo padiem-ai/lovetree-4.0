@@ -44,8 +44,13 @@ export function createNavigationMenu(ctx){
     const unread=!!(0,ctx.$)('account-updates')?.classList.contains('has-dot');
     updatesEntry.classList.add('lt-updates-entry');
     updatesEntry.classList.toggle('has-dot',unread);
-    updatesEntry.setAttribute('aria-label',unread?'새 소식 있음':'새 소식');
-    add('의견 보내기',()=>ctx.shellSettings.getFeedbackDialog().open());
+     updatesEntry.setAttribute('aria-label',unread?'새 소식 있음':'새 소식');
+     add('공지',()=>document.getElementById('notices-link').click());
+     const noticeEntry=moreMenu.lastElementChild;
+     const noticeUnread=!!document.getElementById('notices-link')?.classList.contains('has-dot');
+     noticeEntry.classList.toggle('has-dot',noticeUnread);
+     noticeEntry.setAttribute('aria-label',noticeUnread?'공지 안 읽음':'공지');
+     add('의견 보내기',()=>ctx.shellSettings.getFeedbackDialog().open());
     for(const link of document.querySelectorAll('.home-links a.feedback-link')){
      const a=document.createElement('a');a.setAttribute('role','menuitem');a.href=link.getAttribute('href');a.target='_blank';a.rel='noopener';a.textContent=link.textContent.trim();a.onclick=()=>closeMore();moreMenu.append(a);
     }

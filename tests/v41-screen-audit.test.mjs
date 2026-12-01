@@ -2598,7 +2598,7 @@ test('#657 후속 261117: 카드 층은 바닥 링크 줄 위에서 자른다(39
       assert.equal(measured.overlaps, 0, `${label}: 카드↔바닥 링크 겹침 ${measured.overlaps}쌍`);
       if (label === 'few-390') assert.ok(measured.count > 0 && measured.count <= 8, `390 소수 카드 계정: 보이는 리본 카드 ${measured.count}장`);
       if (measured.ceiling > 0 && measured.lowest !== null) assert.ok(measured.lowest <= measured.ceiling, `${label}: 카드 아래끝 ${measured.lowest} > 링크 줄 위 ${measured.ceiling}`);
-      assert.equal(measured.scroll.links.length, 4, `${label}: 바닥 링크 4개를 잰다`);
+      assert.equal(measured.scroll.links.length, 5, `${label}: 바닥 링크 5개를 잰다`);
       assert.ok(measured.scroll.links.every((l) => l.inView), `${label}: 맨 아래 스크롤 뒤 링크가 화면 밖 — ${JSON.stringify(measured.scroll.links)}`);
       await ctx.close();
     }
@@ -4226,11 +4226,11 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
   const browser = await chromium.launch({ headless: true });
   // #1826 결정(대표 확인): 높이 500 이하 가로 화면은 알림 카드를 띄우지 않고 '보기' 단추만 남긴다.
   // 그래서 844x390의 noticeView는 카드 우측 위 자리(774.5,77)로 바뀌고(카드 글·틀이 없어져 단추가 카드 안 맨 오른쪽에 놓인다),
-  // noticeClose(닫기)는 숨겨져 null이다. 높이 500 초과(390x844·1440x900) 값은 그대로다.
+  // noticeClose(닫기)는 숨겨져 null이다. 아래 줄의 news·notices·feedback 자리는 공지 링크가 더해져 바뀐 기준이다.
   const expected = {
-    '390x844': { toggle: [214,6,44,44], more: [330,6,44,44], login: [266,6,56,44], noticeView: [273.5,726,52.5,38], noticeClose: [332,726,38,38], news: [47,793,44,44], feedback: [99,793,59.5,44], hero1: [75,313.5,240,44], hero2: [75,375.5,240,44], hero3: [75,529.5,240,44] },
-    '844x390': { toggle: [696,9.5,44,44], more: null, login: [756,9.5,72,44], noticeView: [774.5,77,52.5,44], noticeClose: null, news: [234.3,336,62.1,44], feedback: [306.3,336,87.4,44], hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
-    '1440x900': { toggle: [1288,10,44,44], more: null, login: [1352,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], feedback: [88.1,846,87.4,44], hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
+    '390x844': { toggle: [214,6,44,44], more: [330,6,44,44], login: [266,6,56,44], noticeView: [273.5,726,52.5,38], noticeClose: [332,726,38,38], news: [47,793,44,44], notices: [99,793,22.5,44], feedback: [129.5,793,59.5,44], hero1: [75,313.5,240,44], hero2: [75,375.5,240,44], hero3: [75,529.5,240,44] },
+    '844x390': { toggle: [696,9.5,44,44], more: null, login: [756,9.5,72,44], noticeView: [774.5,77,52.5,44], noticeClose: null, news: [206.6,336,62.1,44], notices: [278.7,336,45.3,44], feedback: [334,336,87.4,44], hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
+    '1440x900': { toggle: [1288,10,44,44], more: null, login: [1352,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], notices: [88.1,846,45.3,44], feedback: [143.4,846,87.4,44], hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
   };
   try {
     for (const [width, height] of [[390,844],[844,390],[1440,900]]) for (const theme of ['night','garden']) {
@@ -4245,7 +4245,7 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
             toggle: rect(document.getElementById('theme-toggle')), more: rect(document.getElementById('mobile-more')),
             login: rect(document.getElementById('account-entry')), noticeView: rect(document.getElementById('updates-view')),
             noticeClose: rect(document.getElementById('updates-dismiss')), news: rect(document.getElementById('updates-link')),
-            feedback: rect(document.getElementById('feedback-link')), hero1: rect(hero[0]), hero2: rect(hero[1]), hero3: rect(hero[2])
+            notices: rect(document.getElementById('notices-link')), feedback: rect(document.getElementById('feedback-link')), hero1: rect(hero[0]), hero2: rect(hero[1]), hero3: rect(hero[2])
           };
         });
         const want = expected[`${width}x${height}`];
