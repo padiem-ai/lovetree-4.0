@@ -41,7 +41,7 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
     assert.deepEqual(errors,[],width+'/'+theme+' 화면 스크립트 오류 없음');
     const initial=await page.evaluate(()=>{
      const box=sel=>{const r=document.querySelector(sel).getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height};};
-     return {row:box('.community-top-row'),input:box('#community-query'),sort:box('.community-sort-trigger'),card:box('.community-card'),
+     return {row:box('.community-top-row'),input:box('.community-search-toggle'),sort:box('.community-sort-trigger'),card:box('.community-card'),
       tab:box('#community-tab-trees'),icon:!!document.querySelector('#community-search-form .community-search-icon'),
       placeholder:document.querySelector('#community-query').getAttribute('placeholder'),panel:box('#community-panel'),
       overflow:document.documentElement.scrollWidth-innerWidth,policy:!!document.querySelector('.community-policy'),
@@ -49,21 +49,21 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
       owner:[...document.querySelectorAll('.community-card-owner')].map(e=>e.textContent),label:document.querySelector('#community-query').getAttribute('aria-label')};
     });
     assert.equal(initial.overflow,0,width+'/'+theme+' 가로 넘침 0');
-    // #1766: 작은 쪽을 올려 한 줄 높이를 48px로 맞춘다(기존 기준을 낮추지 않는다).
-    assert.equal(initial.row.h,48,width+'/'+theme+' 윗줄 높이 48');
-    assert.equal(initial.tab.h,48,width+'/'+theme+' 트리 단추 높이 48');
-    assert.equal(initial.input.h,48,width+'/'+theme+' 찾기 칸 높이 48');
-    assert.equal(initial.sort.h,48,width+'/'+theme+' 최신순 높이 48');
+    // #1893: 트리 목록은 44px, 영상 위 조작 줄은 48px를 유지한다.
+    assert.equal(initial.row.h,44,width+'/'+theme+' 윗줄 높이 44');
+    assert.equal(initial.tab.h,44,width+'/'+theme+' 트리 단추 높이 44');
+    assert.equal(initial.input.h,44,width+'/'+theme+' 찾기 칸 높이 44');
+    assert.equal(initial.sort.h,44,width+'/'+theme+' 최신순 높이 44');
     assert.equal(initial.input.y,initial.sort.y,width+'/'+theme+' 검색·정렬 같은 줄');
     assert.ok(initial.input.h>=44&&initial.sort.w>=44&&initial.sort.h>=44,width+'/'+theme+' 클릭 영역 44 이상');
     assert.equal(initial.policy,false,width+'/'+theme+' 목록 아래 어려운 문장 없음');
     assert.equal(initial.submit,false,width+'/'+theme+' 찾기 제출 단추 없음');
     assert.equal(initial.old,false,width+'/'+theme+' 이전 찾기 열기 단추 없음');
     assert.equal(initial.label,'가수·노래·무대 찾기');
-    // #1766: 이모지 대신 선 아이콘을 쓰고 찾기 칸 폭을 176px 이하로 줄인다.
+    // 찾기는 선 아이콘 단추로 연다.
     assert.equal(initial.icon,true,width+'/'+theme+' 찾기 선 아이콘');
     assert.equal(initial.placeholder,'찾기',width+'/'+theme+' 이모지 없는 찾기 문구');
-    assert.ok(initial.input.w<=180,width+'/'+theme+' 찾기 칸 폭 180px 이하');
+    assert.equal(initial.input.w,44,width+'/'+theme+' 찾기 단추 폭 44px');
     assert.deepEqual(initial.owner,['AI 명예회원 하늘'],width+'/'+theme+' 명예회원만 이름');
     if(capture)await page.screenshot({path:capture+'/'+width+'-'+theme+'.png',animations:'disabled'});
     const btn=page.locator('.community-sort-trigger');
@@ -83,7 +83,7 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
     assert.equal(await page.locator('#community-sort').inputValue(),'newest',width+'/'+theme+' 키보드로 최신순');
     await btn.click();await btn.press('Escape');
     assert.equal(await btn.getAttribute('aria-expanded'),'false',width+'/'+theme+' Esc 닫힘');
-    await btn.click();await page.locator('#community-query').click();
+    await btn.click();await page.locator('.community-search-toggle').click();
     assert.equal(await btn.getAttribute('aria-expanded'),'false',width+'/'+theme+' 바깥 클릭 닫힘');
     const q=page.locator('#community-query');
     await q.fill('가');await page.waitForTimeout(430);
@@ -99,6 +99,7 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
     assert.ok((await page.locator('.community-search-clear').boundingBox()).width>=44,width+'/'+theme+' 지우기 44 이상');
     await page.locator('.community-search-clear').click();
     assert.equal(await q.inputValue(),'',width+'/'+theme+' × 지우기');
+    await page.locator('.community-search-close').click();
     await page.locator('.community-card').first().click();
     await page.evaluate(()=>localStorage.setItem('lt41.headerAuthHint.v1','in'));
     await page.locator('#community-preview [data-community-action="favorite"]').click();
@@ -106,10 +107,9 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
     assert.equal(await page.locator('#community-feedback').textContent(),'즐겨찾기에 넣었어요. 주인이 공개를 끄면 목록에서 사라져요.');
     assert.equal(await page.locator('.community-preview-start-help').textContent(),'이 트리를 복사하지 않고 같은 주제로 내 트리를 새로 만들어요.');
     await page.locator('.community-preview-close').click();
-    const rowHeight=await page.locator('.community-top-row').evaluate(e=>e.getBoundingClientRect().height);
     await page.locator('#community-tab-moments').click();
-    assert.equal(await page.locator('.community-top-row').evaluate(e=>e.getBoundingClientRect().height),rowHeight,width+'/'+theme+' 순간 높이 변화 0');
-    assert.equal(await page.locator('#community-search-form').evaluate(e=>getComputedStyle(e).visibility),'hidden');
+    assert.equal(await page.locator('.community-top-row').evaluate(e=>e.getBoundingClientRect().height),48,width+'/'+theme+' 순간 높이 48');
+    assert.equal(await page.locator('#community-search-form').isVisible(),false);
     assert.equal(await page.locator('.community-sort-label').evaluate(e=>getComputedStyle(e).visibility),'hidden');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,width+'/'+theme+' 순간 넘침 0');
     console.log('검증',width,theme,JSON.stringify({cardY:initial.card.y,queries:queries.length}));
@@ -176,6 +176,7 @@ test('#1843 owner 주소 필터·전체 보기·0개 안내 — 390·1440 밤·�
   for(const [width,height] of [[390,844],[1440,900]])for(const theme of ['night','garden']){
    const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
    try{
+    await ctx.addInitScript(()=>localStorage.setItem('lt41.myArtists',JSON.stringify(['GroupA'])));
     await ctx.addInitScript(value=>localStorage.setItem('lt41.theme',value),theme);
     await ctx.route('**/api/**',route=>route.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
     const seen=[];
@@ -210,13 +211,16 @@ test('#1843 owner 주소 필터·전체 보기·0개 안내 — 390·1440 밤·�
     assert.ok(measurements.bar.bottom<=measurements.result.y,width+'/'+theme+' 결과 목록과 겹침 0');
     if(capture)await page.screenshot({path:capture+'/'+width+'-'+theme+'-owner.jpg',quality:70,animations:'disabled'});
     if(width===390&&theme==='night'){
-     await page.locator('.community-group-chip').filter({hasText:'GroupA'}).click();
+     await page.locator('.community-favorites-toggle').click();
+     await page.locator('#community-favorites').getByRole('button',{name:'GroupA',exact:true}).click();
      await page.waitForFunction(()=>document.querySelectorAll('.community-card').length===1);
+     await page.locator('.community-search-toggle').click();
      await page.locator('#community-query').fill('공개');
      await page.waitForResponse(response=>response.url().includes('/api/community/shares?')&&new URL(response.url()).searchParams.get('q')==='공개');
      assert.ok(seen.some(q=>q.owner==='fan_123'&&q.artist==='GroupA'&&q.search==='공개'),'owner + 검색 + 가수 조합');
-     await page.locator('.community-group-chip').filter({hasText:'전체'}).click();
-     await page.locator('.community-search-clear').click();
+     await page.locator('.community-search-close').click();
+     await page.locator('.community-favorites-toggle').click();
+     await page.locator('#community-favorites').getByRole('button',{name:'GroupA',exact:true}).click();
      await page.waitForFunction(()=>document.querySelectorAll('.community-card').length===2);
     }
     await page.locator('.community-owner-all').click();

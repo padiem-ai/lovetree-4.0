@@ -41,7 +41,7 @@
       },
       "frame": {
         "padding": {
-          "390": ["0px", "0px", "54px", "0px"],
+          "390": ["0px", "0px", "0px", "0px"],
           "1440": ["0px", "0px", "54px", "0px"]
         },
         "borderWidth": ["0px", "0px", "0px", "0px"],
@@ -361,8 +361,8 @@
       "panel": {
         "open": true,
         "padding": {
-          "390": ["14px", "14px", "28px", "14px"],
-          "1440": ["20px", "43.2px", "40px", "43.2px"]
+          "390": ["20px", "14px", "28px", "14px"],
+          "1440": ["26px", "43.2px", "40px", "43.2px"]
         },
         "borderWidth": ["0px", "0px", "0px", "0px"],
         "borderStyle": ["none", "none", "none", "none"],

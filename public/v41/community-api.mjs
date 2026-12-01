@@ -39,6 +39,7 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   follow:handle=>call('/api/community/follows/'+encodeURIComponent(handle),{method:'PUT'}),
   unfollow:handle=>call('/api/community/follows/'+encodeURIComponent(handle),{method:'DELETE'}),
   isFollowing:handle=>call('/api/community/follows/'+encodeURIComponent(handle)),
+  myFavorites:()=>call('/api/community/me/favorites'),
   myFollows:()=>call('/api/community/me/follows'),
   socialStats:id=>call('/api/community/shares/'+encodeURIComponent(id)+'/stats'),
   favorite:(id,enabled)=>call('/api/community/shares/'+encodeURIComponent(id)+'/favorite',{method:enabled?'PUT':'DELETE'}),
