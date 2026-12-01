@@ -1,4 +1,3 @@
-import { openHeaderSettings } from './helpers/shell-states.mjs';
 import './helpers/tree-cover-close-1700.mjs';
 import {clickToolbarTreeChoice,treeChoiceExpanded,treeChoiceFocused} from './helpers/tree-picker-pr3.mjs';
 // #970 동작 시험 — 정리 창(cleanup.mjs)과 모바일 아래 ＋ 단추(#mobile-add).
