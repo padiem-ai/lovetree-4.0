@@ -17,6 +17,7 @@ import {lockVideo} from '../server/db/stage-assignments-postgres.js';
 import {stageKeyForMoment} from '../src/stage-key.js';
 import {listVisibleStageMoments} from '../server/db/stage-visibility-sql.js';
 import {createCommunityRepo} from '../server/db/community-postgres.js';
+import {createHandleRepo} from '../server/db/handles-postgres.js';
 import {createMomentCommunityRepo} from '../server/db/moment-community-postgres.js';
 import {createTreeVisibilityRepo} from '../server/db/tree-visibility-postgres.js';
 import {createTreeDiscoverRepo} from '../server/db/tree-discover-postgres.js';
@@ -48,6 +49,16 @@ test('#1843 공개 아이디로 고른 주인을 SQL 조회에서 먼저 거르�
  await repo.listDiscoverable({productId:'test',viewerSubjectId:null,limit:240,ownerSubjectId:'owner-internal'});
  assert.equal(calls[0].params[3],'owner-internal');
  assert.match(calls[0].sql,/AND \(\$4::text IS NULL OR s\.subject_id=\$4\)/);
+});
+
+test('#1845 공개 순간 SQL은 후보 상한 전에 주인을 거르고 기존 공개 조건을 유지한다',async()=>{
+ const calls=[];
+ const pool={query:async(sql,params)=>{calls.push({sql,params});return {rows:[]};}};
+ const repo=createCommunityRepo(pool);
+ await repo.listPublicTagShares({productId:'test',viewerSubjectId:'viewer',treeShareId:'picked-share',ownerSubjectId:'internal-owner'});
+ assert.deepEqual(calls[0].params,['test','viewer',400,'picked-share','internal-owner']);
+ assert.match(calls[0].sql,/WITH picked AS \([\s\S]*AND \(\$5::text IS NULL OR s\.subject_id=\$5\)[\s\S]*\)\s*SELECT s\.\* FROM picked/);
+ for(const fragment of ["s.status='active'","d.discover=true","lovetree_community_hidden_shares","v.visibility='public'","lovetree_community_blocks","LIMIT $3"])assert.ok(calls[0].sql.includes(fragment),fragment);
 });
 
 async function publishStageTestTree(pool, productId, subjectId, clips) {
@@ -831,12 +842,16 @@ test('공개 피드는 같은 트리의 다른 별칭 숨김도 따라 트리 �
     await createTreeVisibilityRepo(pool).set({ productId, subjectId, treeId: tree.id, visibility: 'public' });
     await createTreeDiscoverRepo(pool).set({ productId, subjectId, treeId: tree.id, discover: true });
     const repo = createCommunityRepo(pool);
+    const handleRepo = createHandleRepo(pool);
+    await handleRepo.create({ productId, subjectId, handle: 'public_fan', source: 'chosen' });
     const service = createCommunityService({
       productId, communityRepo: repo, shareRepo: shares,
-      workspaceRepo: createWorkspaceRepo(pool), visibilityRepo: createTreeVisibilityRepo(pool)
+      workspaceRepo: createWorkspaceRepo(pool), visibilityRepo: createTreeVisibilityRepo(pool), handleRepo
     });
     assert.deepEqual((await repo.listPublicTagShares({ productId, viewerSubjectId: null })).map(row => row.shareId), [autoId]);
     assert.equal((await service.moments({ viewerSubjectId: null, shareId: autoId })).items.length, 1);
+    assert.deepEqual((await service.moments({ ownerHandle: 'PUBLIC_FAN' })).items.map(item=>item.owner),[{handle:'public_fan'}]);
+    assert.deepEqual((await service.moments({ ownerHandle: 'public_fan', viewerSubjectId: subjectId })).items,[]);
     assert.equal((await service.tagMoments({ tag: '가수:테스트', viewerSubjectId: null })).items.length, 1);
     assert.equal((await service.discover({ query: '숨김 트리' })).items.length, 1);
     assert.equal((await service.discover({ sort: 'popular' })).items.length, 1);
@@ -845,6 +860,7 @@ test('공개 피드는 같은 트리의 다른 별칭 숨김도 따라 트리 �
     assert.equal(await repo.isHiddenShare({ productId, shareId: autoId, subjectId, treeId: tree.id }), true);
     assert.deepEqual(await repo.listPublicTagShares({ productId, viewerSubjectId: null }), []);
     assert.deepEqual((await service.moments({ viewerSubjectId: null, shareId: autoId })).items, []);
+    assert.deepEqual((await service.moments({ ownerHandle: 'public_fan' })).items, []);
     assert.deepEqual((await service.tagMoments({ tag: '가수:테스트', viewerSubjectId: null })).items, []);
     assert.deepEqual(await repo.listDiscoverable({ productId, viewerSubjectId: null }), []);
     assert.deepEqual(await repo.listDiscoverableSummaries({ productId, viewerSubjectId: null, sort: 'popular' }), []);
@@ -852,6 +868,7 @@ test('공개 피드는 같은 트리의 다른 별칭 숨김도 따라 트리 �
     assert.deepEqual((await service.discover({ sort: 'popular' })).items, []);
   } finally {
     await pool.query('DELETE FROM lovetree_community_hidden_shares WHERE product_id=$1', [productId]);
+    await pool.query('DELETE FROM lovetree_account_handles WHERE product_id=$1', [productId]);
     await pool.end();
   }
 });
