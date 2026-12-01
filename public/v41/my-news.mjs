@@ -147,14 +147,20 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
       const button = event.target?.closest?.('[data-discover-tree]');
       if (button) void handleDiscover(button);
       const target = event.target?.closest?.('[data-news-tree]');
-      if (target && typeof onOpenLine === 'function') onOpenLine({treeId: target.dataset.newsTree, momentId: target.dataset.newsMoment || '', shareId: target.dataset.newsShare || ''});
+      if (target && typeof onOpenLine === 'function') {
+       const args={treeId:target.dataset.newsTree,momentId:target.dataset.newsMoment||''};
+       if(target.dataset.newsShare)args.shareId=target.dataset.newsShare;
+       onOpenLine(args);
+      }
     });
     listEl.addEventListener('keydown', event => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       const target = event.target?.closest?.('[data-news-tree]');
       if (!target || typeof onOpenLine !== 'function') return;
       event.preventDefault();
-      onOpenLine({treeId: target.dataset.newsTree, momentId: target.dataset.newsMoment || '', shareId: target.dataset.newsShare || ''});
+      const args={treeId:target.dataset.newsTree,momentId:target.dataset.newsMoment||''};
+      if(target.dataset.newsShare)args.shareId=target.dataset.newsShare;
+      onOpenLine(args);
     });
   }
   // 목록 창 — 성공하면(읽음 표시가 서버에 남았으므로) 점을 바로 지운다. 실패하면 점을 그대로 두고
