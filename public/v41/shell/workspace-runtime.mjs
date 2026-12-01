@@ -114,7 +114,7 @@ export function createWorkspaceRuntime(ctx){
   // 서버 기록이면 지금 화면을 그대로 두고 안내만 남긴다(모델을 비우면 지도·책 이동까지 막힌다).
   // 파일 고르기·공유는 부른 쪽이 실패를 알 수 있도록 그대로 던진다(기존 동작 유지).
   function projectWorkspace(input){
-   try{return workspaceModel(input);}
+   try{return workspaceModel(input,undefined,{validated:input?.validated===true});}
    catch(error){console.warn('[LT41] 작업 공간을 읽지 못했어요:',error?.message||String(error));return null;}
   }
 

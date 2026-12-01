@@ -179,3 +179,5 @@ export function createAdminRoleService({ store, productId, clock = () => new Dat
     }
   };
 }
+
+export { SUBJECT as ROLE_SUBJECT_PATTERN };

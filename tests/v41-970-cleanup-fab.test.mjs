@@ -13,7 +13,8 @@ import { createTree, addMoment } from '../public/v41/domain.mjs';
 import { openShellState } from './helpers/shell-states.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { stat, mkdir, readFile } from 'node:fs/promises';
+import { unreadableTreeBackupNotice } from '../public/v41/shell/notice-runtime.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -227,13 +228,13 @@ function guardTree(subject) {
   return tree;
 }
 
-async function withGuardWorkspace(trees, { width = 1440, height = 900, quarantined = 0 } = {}, fn) {
+async function withGuardWorkspace(trees, { width = 1440, height = 900, quarantined = 0, theme = 'night' } = {}, fn) {
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
-  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: 'dark' });
+  const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: theme === 'garden' ? 'light' : 'dark', acceptDownloads: true });
   try {
-    await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+    await ctx.addInitScript((chosen) => { try { localStorage.setItem('lt41.theme', chosen); } catch {} }, theme);
     await ctx.route('**://i.ytimg.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL }));
     await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
     const puts = [];
@@ -331,6 +332,104 @@ test('정상 데이터만 있으면 어긋난 트리 안내가 뜨지 않는다'
     assert.equal(warnings.filter((text) => /열 수 없는 트리/.test(text)).length, 0, '콘솔 경고가 없다');
     assert.deepEqual(errors, [], '페이지 오류 없음');
   });
+});
+
+
+test('#1879 보관 개수 안내는 0개에서 비고 1개와 3개를 정확히 보여 준다', () => {
+  assert.equal(unreadableTreeBackupNotice(0), '');
+  assert.equal(unreadableTreeBackupNotice(1), '열 수 없는 트리 1개 보관 중 · 백업 파일에는 들어 있지 않아요');
+  assert.equal(unreadableTreeBackupNotice(3), '열 수 없는 트리 3개 보관 중 · 백업 파일에는 들어 있지 않아요');
+  assert.equal(unreadableTreeBackupNotice(-1), '');
+});
+
+async function openUnreadableBackupSettings(page) {
+  if (page.viewportSize().width <= 780) {
+    await page.locator('#mobile-more').click();
+    await page.locator('#header-overflow .lt-fold-account').click();
+  } else {
+    await page.locator('#account-avatar').click();
+    await page.locator('#account-open-settings').click();
+  }
+  await page.waitForSelector('#account-settings[open]', {timeout: 7000});
+  await page.locator('#settings-tab-account').click();
+  await page.locator('#account-settings-more > summary').click();
+  await page.locator('#advanced-backup').waitFor({state:'visible'});
+}
+
+test('#1879 0·1·3개: 열기 안내·설정 상시 표시·백업 안내와 정상 파일 내보내기', async (t) => {
+  if(skip){t.skip(skip);return;}
+  for(const quarantined of [0,1,3]){
+    await withGuardWorkspace([guardTree('첫 트리'),guardTree('둘째 트리')],{quarantined},async ({page,errors})=>{
+      const toast=(await shellFacts(page)).toast;
+      if(quarantined){
+        assert.equal(toast, `열 수 없는 트리 ${quarantined}개를 잠시 빼고 열었어요. 서버에는 그대로 보관돼 있어요.`);
+      }else assert.equal(toast.includes('열 수 없는 트리'),false,'0개면 열기 안내 없음');
+      await openUnreadableBackupSettings(page);
+      const row=page.locator('#settings-unreadable-trees');
+      const expected=unreadableTreeBackupNotice(quarantined);
+      assert.equal(await row.isHidden(),!quarantined,`${quarantined}개 설정 표시/숨김`);
+      assert.equal(await row.textContent(),expected,`${quarantined}개 설정 문구`);
+      const downloadPromise=page.waitForEvent('download',{timeout:8000});
+      await page.locator('#advanced-backup').click();
+      const download=await downloadPromise;
+      assert.equal(download.suggestedFilename(),'lovetree-draft.json');
+      const exported=JSON.parse(await readFile(await download.path(),'utf8'));
+      assert.equal(exported.trees.length,2,'내보내기는 현재 화면의 정상 트리만 받는다');
+      const backupFeedback=page.locator('#settings-backup-feedback');
+      if(quarantined){
+        await backupFeedback.waitFor({state:'visible'});
+        assert.equal(await backupFeedback.textContent(),`백업을 내려받았어요. ${expected}`,'설정 창 안에 백업 경고를 다시 보인다');
+        assert.equal((await page.locator('#toast').textContent()).includes('백업 파일에는 들어 있지 않아요'),false,'설정에서는 공통 토스트를 중복으로 띄우지 않는다');
+        assert.equal(await row.textContent(),expected,'백업을 눌러도 설정 안내가 남아 있다');
+        if(quarantined===3&&process.env.LT_1879_CAPTURE_DIR){
+          await page.screenshot({path:path.join(process.env.LT_1879_CAPTURE_DIR,'after-backup-1440-night.png')});
+        }
+      }else{
+        assert.equal(await backupFeedback.isHidden(),true,'0개일 때 백업 추가 경고 없음');
+        assert.equal((await page.locator('#toast').textContent()).includes('백업 파일에는 들어 있지 않아요'),false);
+      }
+      assert.deepEqual(errors,[],`${quarantined}개 페이지 오류 없음`);
+    });
+  }
+});
+
+test('#1879 390×844·1440×900 밤·정원: 계정 데이터 안내 캡처와 겹침·잘림 0', async (t) => {
+  if(skip){t.skip(skip);return;}
+  const captures=process.env.LT_1879_CAPTURE_DIR;
+  if(captures)await mkdir(captures,{recursive:true});
+  for(const [width,height] of [[390,844],[1440,900]]){
+    for(const theme of ['night','garden']){
+      await withGuardWorkspace([guardTree('첫 트리'),guardTree('둘째 트리')],{width,height,theme,quarantined:3},async ({page,errors})=>{
+        await openUnreadableBackupSettings(page);
+        const row=page.locator('#settings-unreadable-trees');
+        await row.scrollIntoViewIfNeeded();
+        const layout=await row.evaluate(el=>{
+          const rect=el.getBoundingClientRect();
+          const button=document.getElementById('advanced-backup').getBoundingClientRect();
+          const dialog=document.getElementById('account-settings').getBoundingClientRect();
+          const style=getComputedStyle(el);
+          return {
+            left:rect.left,top:rect.top,right:rect.right,bottom:rect.bottom,
+            dialogLeft:dialog.left,dialogTop:dialog.top,dialogRight:dialog.right,dialogBottom:dialog.bottom,
+            overlapButton:Math.max(0,Math.min(rect.right,button.right)-Math.max(rect.left,button.left))*
+              Math.max(0,Math.min(rect.bottom,button.bottom)-Math.max(rect.top,button.top)),
+            documentOverflow:document.documentElement.scrollWidth-document.documentElement.clientWidth,
+            textOverflow:el.scrollWidth-el.clientWidth,
+            fontSize:Number.parseFloat(style.fontSize),text:el.textContent,hidden:el.hidden
+          };
+        });
+        assert.equal(layout.hidden,false,'상시 안내가 보여야 함');
+        assert.equal(layout.text,'열 수 없는 트리 3개 보관 중 · 백업 파일에는 들어 있지 않아요');
+        assert.equal(layout.overlapButton,0,`${width} ${theme}: 내보내기 버튼과 겹침 없음`);
+        assert.ok(layout.left>=layout.dialogLeft-1&&layout.right<=layout.dialogRight+1,`${width} ${theme}: 가로 창 안`);
+        assert.ok(layout.top>=layout.dialogTop-1&&layout.bottom<=layout.dialogBottom+1,`${width} ${theme}: 세로 창 안`);
+        assert.ok(layout.documentOverflow<=1&&layout.textOverflow<=1,`${width} ${theme}: 가로 잘림 없음`);
+        assert.ok(layout.fontSize>=12,`${width} ${theme}: 글자 크기`);
+        if(captures)await page.screenshot({path:path.join(captures,`settings-${width}x${height}-${theme}.png`)});
+        assert.deepEqual(errors,[],`${width} ${theme}: 페이지 오류 없음`);
+      });
+    }
+  }
 });
 
 test('#1089 정리 창은 순간 목록 창과 같은 가운데 카드 틀이다', async (t) => {

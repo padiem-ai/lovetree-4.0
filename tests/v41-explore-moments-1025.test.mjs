@@ -1151,7 +1151,7 @@ test('#1356 scope menu contract: login, back, keyboard, contrast and retry', { s
  if(skip)assert.fail(skip);
  const browser=await chromium.launch({headless:true});
  // #1770: 메뉴 이름을 알기 쉽게 바꿨다 — '전체'→'전체 순간', '트리 고르기'→'특정 트리만'.
- const expected=(member)=>member?['전체 순간','내 순간','특정 트리만']:['전체 순간','특정 트리만'];
+ const expected=(member)=>member?['전체 순간','내 순간','특정 트리만','팔로우']:['전체 순간','특정 트리만'];
  try{
   for(const width of [390,1440]) for(const theme of ['night','garden']) for(const member of [false,true]){
    const key=width+'/'+theme+'/'+member;
@@ -1525,11 +1525,39 @@ test('#1426 quiet follow screen restores original scope, intersects artist/still
    },title,{timeout:15000});
    const setFollow=()=>page.evaluate(async()=>(await import('/v41/community-moments.mjs')).setMomentFollowScope());
    const clearFollow=()=>page.evaluate(async()=>(await import('/v41/community-moments.mjs')).clearMomentFollowScope());
+   const setOwner=handle=>page.evaluate(async value=>(await import('/v41/community-moments.mjs')).setMomentOwnerScope(value),handle);
+   const clearOwner=()=>page.evaluate(async()=>(await import('/v41/community-moments.mjs')).clearMomentOwnerScope());
    await waitTitle('내 순간 하나');
    assert.equal(await setFollow(),true);
    await waitTitle('팔로우한 쇼츠');
    assert.equal(seen.at(-1).scope,'follow');
    assert.equal(await setFollow(),false,'same transient scope does not reload');
+
+   assert.equal(await setOwner('other_fan'),true);
+   await waitTitle(outsider.title);
+   assert.deepEqual(seen.at(-1),{scope:'',tag:'',owner:'other_fan'});
+   assert.equal(await clearFollow(),false,'owner scope clears the follow scope');
+
+   assert.equal(await setFollow(),true);
+   await waitTitle(followed.title);
+   assert.deepEqual(seen.at(-1),{scope:'follow',tag:'',owner:''});
+   assert.equal(await clearOwner(),false,'follow scope clears the owner scope');
+   await panel.getByRole('button',{name:'다음 순간',exact:true}).click();
+   await waitTitle(followedTwo.title);
+   const frame=stage.locator('iframe.moments-frame:not(.moments-next)');
+   await frame.evaluate(iframe=>window.dispatchEvent(new MessageEvent('message',{
+    source:iframe.contentWindow,data:{event:'infoDelivery',info:{currentTime:12.5,duration:60}}
+   })));
+   await panel.locator('.moments-tree-owner').click();
+   await panel.getByRole('button',{name:'이 사람 순간만 보기'}).click();
+   await waitTitle(followed.title);
+   assert.deepEqual(seen.at(-1),{scope:'',tag:'',owner:'quiet_fan'});
+   assert.equal(await clearOwner(),true);
+   await waitTitle(followedTwo.title);
+   assert.equal(new URL(await frame.getAttribute('src')).searchParams.get('start'),'12');
+   assert.equal(await setFollow(),false,'return restores the follow scope');
+   assert.ok(seen.every(({scope,owner})=>!scope||!owner),'requests use one transient scope at a time');
+
    assert.equal(await clearFollow(),true);
    await waitTitle('내 순간 하나');
    assert.equal(await setFollow(),true);
@@ -1784,4 +1812,291 @@ test('#1858 미리보기 묶음을 가져와도 재생기는 유지되고 보는
    assert.equal(await previous.count(),0);
   }finally{await ctx.close();await new Promise(resolve=>server.close(resolve));}
  }finally{await browser.close();}
+});
+
+test('#1843 공개 감상 주인 소개와 쇼츠 주인 메뉴에서 재생 위치 복원', {skip:REQUIRE?false:skip,timeout:240000},async()=>{
+ if(skip)assert.fail(skip);
+ const server=await serve();
+ let browser;
+ const base='http://127.0.0.1:'+server.address().port;
+ const capture=process.env.LT1843_STAGE2_CAPTURE;
+ if(capture)mkdirSync(capture,{recursive:true});
+ const handle='gardener-4821',other='another_fan';
+ const shares=items.slice(0,3).map((item,i)=>{
+  const tree=createTree({subject:'공개 트리',title:'공개 트리 '+(i+1),date:'2026-11-20',note:'시험 기록',emotion:'설렘',url:item.url});
+  return {tree,owner:{handle:i===2?other:handle},id:item.shareId};
+ });
+ const rows=items.slice(0,3).map((item,i)=>({...item,owner:shares[i].owner,startSeconds:null,endSeconds:null}));
+ const cards=shares.map(({id,tree,owner})=>({shareId:id,title:tree.title,subject:tree.subject,momentCount:1,owner,view:'book',cover:{type:'memo'},stats:{}}));
+ try{
+  browser=await chromium.launch({headless:true,args:['--lt-owner-intro-1843']});
+  for(const width of [390,1440])for(const theme of ['night','garden']){
+   const height=width===390?844:900,member=theme==='garden';
+   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce',isMobile:width===390,hasTouch:width===390});
+   try{
+    await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
+    await ctx.route('**/*',route=>{
+     const url=new URL(route.request().url()),path=url.pathname;
+     const json=(value,status=200)=>route.fulfill({status,json:value});
+     if(url.origin!==base)return url.hostname==='i.ytimg.com'?THUMB(route):route.abort();
+     if(path==='/api/account')return member?json({subject:'fixture-owner-intro',displayName:'시험 계정'}):json({},401);
+     if(path==='/api/workspace')return member?json({revision:1,state:{version:1,trees:[shares[0].tree],prefs:{theme}},subject:'fixture-owner-intro',writeSubjectBound:true}):json({},401);
+     if(path.startsWith('/api/public/shares/')){
+      const share=shares.find(row=>path.endsWith('/'+row.id));
+      if(!share)return json({},404);
+      return json({share:{id:share.id,view:'book',owner:share.owner,entryMomentId:share.tree.moments[0].id},tree:share.tree});
+     }
+     if(path==='/api/community/shares'){
+      const requested=url.searchParams.get('owner');
+      const matching=cards.filter(card=>!requested||card.owner.handle===requested);
+      return json({items:matching.slice(0,Number(url.searchParams.get('limit'))||12),totalVisible:matching.length,groups:[],...(requested?{owner:{handle:requested,treeCount:matching.length,exploreUrl:'#explore?owner='+requested}}:{})});
+     }
+     if(path==='/api/public/moments'){
+      const owner=url.searchParams.get('owner'),excludes=(url.searchParams.get('exclude')||'').split(',');
+      const matching=rows.filter(row=>(!owner||row.owner.handle===owner)&&!excludes.includes(row.videoId));
+      return json({items:matching,total:matching.length,groups:[]});
+     }
+     if(path.startsWith('/api/'))return json({items:[],comments:[]});
+     return route.continue();
+    });
+    const page=await ctx.newPage();
+    const shot=label=>capture&&page.screenshot({path:join(capture,width+'x'+height+'-'+theme+'-'+label+'.png'),animations:'disabled'});
+    const navigate=async hash=>{
+     if(member){
+      await page.goto(base+'/v41/?account=1#home',{waitUntil:'load'});
+      await page.waitForFunction(()=>window.LT41?.source==='server',null,{timeout:20000});
+      await page.evaluate(hash=>{location.hash=hash;},hash);
+     }else await page.goto(base+'/v41/'+hash,{waitUntil:'load'});
+    };
+    const caption=page.locator('#lt-visitor-caption');
+    await navigate('#share/'+shares[0].id+'/book');
+    await caption.getByText('@'+handle+' · 공개 트리 2개',{exact:true}).waitFor({timeout:20000});
+    await waitForShownScreen(page,{path:'track59-sketchbook'});
+    await page.frameLocator('#view').locator('.moment[data-moment]').first().waitFor();
+    await shot('share-owner');
+    await caption.getByRole('link',{name:'이 사람의 다른 트리'}).click();
+    await page.locator('#community-panel .community-owner-label').getByText('@'+handle+'의 공개 트리 · 2개',{exact:true}).waitFor({timeout:15000});
+    assert.equal(new URL(page.url()).hash,'#explore?owner='+handle);
+    await navigate('#share/'+shares[2].id+'/book');
+    await caption.getByText('@'+other+' · 공개 트리 1개',{exact:true}).waitFor({timeout:20000});
+    assert.match(await caption.innerText(),/공개 트리가 한 개뿐/);
+    assert.equal(await caption.getByRole('link',{name:'이 사람의 다른 트리'}).count(),0);
+
+    await page.goto(base+'/v41/#explore/moments',{waitUntil:'load'});
+    const panel=page.locator('#community-moments-panel'),menu=panel.locator('.moments-owner-menu');
+    const current=panel.locator('.moments-frame:not(.moments-next)');
+    const waitMoment=id=>page.waitForFunction(value=>{
+     const stage=document.querySelector('.moments-stage');
+     return stage&&!stage.hidden&&stage.dataset.ltMomentsId===value;
+    },id,{timeout:15000});
+    const recordTime=()=>current.evaluate(frame=>window.dispatchEvent(new MessageEvent('message',{source:frame.contentWindow,data:{event:'infoDelivery',info:{currentTime:18.5,duration:60}}})));
+    const openMenu=()=>panel.locator(width===390?'.moments-card-tree':'.moments-tree-owner').click();
+    const video=panel.locator('.moments-card');
+    await waitMoment(rows[0].videoId);
+    await panel.getByRole('button',{name:'다음 순간',exact:true}).click();
+    await waitMoment(rows[1].videoId);
+    await recordTime();
+    const baseline=await video.boundingBox();
+    await openMenu();
+    await menu.getByRole('link',{name:'이 사람의 다른 트리'}).waitFor({timeout:15000});
+    await page.waitForFunction(()=>document.querySelector('.moments-poster')?.naturalWidth>0);
+    assert.deepEqual(await video.boundingBox(),baseline);
+    const bounds=await menu.boundingBox();
+    assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.width<=width&&bounds.y+bounds.height<=height);
+    if(width===1440){
+     for(const side of ['previous','next']){
+      const preview=await panel.locator('.moments-preview-'+side).boundingBox();
+      assert.ok(preview,side+' 미리보기가 보인다');
+      assert.ok(bounds.x+bounds.width<=preview.x||preview.x+preview.width<=bounds.x,side+' 미리보기와 주인 메뉴 간격');
+     }
+    }
+    await shot('shorts-owner-menu');
+    await menu.getByRole('link',{name:'이 사람의 다른 트리'}).click();
+    await page.locator('.community-owner-label').getByText('@'+handle+'의 공개 트리 · 2개',{exact:true}).waitFor({timeout:15000});
+    await page.goBack();
+    await waitMoment(rows[1].videoId);
+    assert.equal(new URL(await current.getAttribute('src')).searchParams.get('start'),'18');
+    await recordTime();
+    await openMenu();
+    const scoped=page.waitForResponse(r=>new URL(r.url()).searchParams.get('owner')===handle&&new URL(r.url()).pathname==='/api/public/moments');
+    await menu.getByRole('button',{name:'이 사람 순간만 보기'}).click();
+    await scoped;
+    await waitMoment(rows[0].videoId);
+    await panel.getByRole('button',{name:'다음 순간',exact:true}).click();
+    await waitMoment(rows[1].videoId);
+    await current.evaluate(frame=>window.dispatchEvent(new MessageEvent('message',{source:frame.contentWindow,data:{event:'onStateChange',info:0}})));
+    await panel.getByRole('button',{name:'전체로 돌아가기'}).click();
+    await waitMoment(rows[1].videoId);
+    assert.equal(new URL(await current.getAttribute('src')).searchParams.get('start'),'18');
+    await panel.getByRole('button',{name:'이전 순간',exact:true}).click();
+    await waitMoment(rows[0].videoId);
+   }finally{await ctx.close();}
+  }
+ }finally{
+  try{await browser?.close();}finally{await new Promise(resolve=>server.close(resolve));}
+ }
+});
+test('#1426 주인 단추와 둘러보기 팔로우 범위의 로그인·공개 상태', {skip:REQUIRE?false:skip,timeout:240000},async()=>{
+ if(skip)assert.fail(skip);
+ const server=await serve();
+ let browser;
+ const base='http://127.0.0.1:'+server.address().port,capture=process.env.LT1426_FOLLOW_CAPTURE;
+ if(capture)mkdirSync(capture,{recursive:true});
+ const handles=['quiet_fan','my_public','linked_only'],target=handles[0];
+ const fixtures=handles.map((handle,i)=>{
+  const tree=createTree({subject:'공개 기록',title:'시험 트리 '+(i+1),date:'2026-11-20',note:'시험 기록',emotion:'설렘',url:items[i].url});
+  return {owner:{handle},shareId:items[i].shareId,tree,title:tree.title,momentCount:1,view:'book',cover:{type:'memo'},stats:{}};
+ });
+ const rows=fixtures.map((item,i)=>({...items[i],owner:item.owner,treeTitle:item.title,startSeconds:null,endSeconds:null}));
+ async function open(config,member,run){
+  const [width,height,theme]=config;
+  const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce',isMobile:width===390,hasTouch:width===390});
+  const followed=new Set(),writes=[];
+  let deny=false;
+  try{
+   await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
+   await ctx.route('**/*',route=>{
+    const url=new URL(route.request().url()),path=url.pathname,method=route.request().method();
+    const json=(value,status=200)=>route.fulfill({status,json:value});
+    if(url.origin!==base)return url.hostname==='i.ytimg.com'?THUMB(route):route.abort();
+    if(path==='/api/account')return member?json({subject:'fixture-follow-viewer',displayName:'시험 계정'}):json({},401);
+    if(path==='/api/account/handle')return member?json({handle:handles[1]}):json({},401);
+    if(path==='/api/workspace')return member?json({revision:1,state:{version:1,trees:[fixtures[1].tree],prefs:{theme}},subject:'fixture-follow-viewer',writeSubjectBound:true}):json({},401);
+    if(path==='/api/community/me/follows')return json({items:[...followed].map(handle=>({handle}))});
+    if(path.startsWith('/api/community/follows/')){
+     const handle=path.split('/').at(-1);
+     if(!member)return json({},401);
+     if(method!=='GET'){
+      writes.push({method,handle});
+      if(deny)return json({error:{code:'follow_blocked',message:'차단 관계에서는 팔로우할 수 없어요.'}},403);
+      if(method==='PUT')followed.add(handle);else followed.delete(handle);
+     }
+     return json({following:followed.has(handle)});
+    }
+    if(path.startsWith('/api/public/shares/')){
+     const item=fixtures.find(row=>path.endsWith('/'+row.shareId));
+     if(!item)return json({},404);
+     return json({share:{id:item.shareId,view:'book',owner:item.owner,entryMomentId:item.tree.moments[0].id},tree:item.tree});
+    }
+    if(path==='/api/community/shares'){
+     const owner=url.searchParams.get('owner'),scoped=url.searchParams.get('scope')==='follow';
+     const matching=fixtures.slice(0,2).filter(row=>(!owner||row.owner.handle===owner)&&(!scoped||followed.has(row.owner.handle)));
+     return json({items:matching,totalVisible:matching.length,groups:[],...(owner?{owner:{handle:owner,treeCount:matching.length}}:{})});
+    }
+    if(path==='/api/public/moments'){
+     const owner=url.searchParams.get('owner'),scoped=url.searchParams.get('scope')==='follow',exclude=(url.searchParams.get('exclude')||'').split(',');
+     const matching=rows.slice(0,2).filter(row=>(!owner||row.owner.handle===owner)&&(!scoped||followed.has(row.owner.handle))&&!exclude.includes(row.videoId));
+     return json({items:matching,total:matching.length,groups:[]});
+    }
+    if(path.startsWith('/api/'))return json({items:[],comments:[]});
+    return route.continue();
+   });
+   const page=await ctx.newPage();
+   await page.goto(base+'/v41/'+(member?'?account=1':'')+'#home',{waitUntil:'load'});
+   if(member)await page.waitForFunction(()=>window.LT41?.source==='server',null,{timeout:20000});
+   const shot=label=>capture&&page.screenshot({path:join(capture,width+'x'+height+'-'+theme+'-'+label+'.png'),animations:'disabled'});
+   const go=hash=>page.evaluate(hash=>{location.hash=hash;},hash);
+   const publicTree=async i=>{
+    await go('#share/'+fixtures[i].shareId+'/book');
+    await page.locator('#lt-visitor-caption').getByText(new RegExp('@'+handles[i]+' · 공개 트리')).waitFor({timeout:20000});
+    await waitForShownScreen(page,{path:'track59-sketchbook'});
+    await page.frameLocator('#view').locator('.moment[data-moment]').first().waitFor();
+   };
+   const moments=page.locator('#community-moments-panel'),menu=moments.locator('.moments-owner-menu');
+   const startMoments=async()=>{
+    await go('#explore/moments');
+    await moments.locator('.moments-stage[data-lt-moments-id]').waitFor();
+   };
+   const openOwner=()=>moments.locator(width===390?'.moments-card-tree':'.moments-tree-owner').click();
+   await run({page,shot,go,publicTree,moments,menu,startMoments,openOwner,writes,denyWrites:value=>{deny=value;}});
+  }finally{await ctx.close();}
+ }
+ try{
+  browser=await chromium.launch({headless:true,args:['--lt-follow-1426']});
+  for(const [width,height] of [[390,844],[1440,900]])for(const theme of ['night','garden']){
+   await open([width,height,theme],true,async({page,shot,go,publicTree,moments,menu,startMoments,openOwner,writes,denyWrites})=>{
+    const head=page.locator('#lt-visitor-caption'),headButton=head.locator('.visitor-owner-follow');
+    await publicTree(0);
+    await head.getByRole('button',{name:'팔로우',exact:true}).click();
+    await head.getByRole('button',{name:'팔로우 중',exact:true}).waitFor();
+    await shot('share-follow');
+    await startMoments();
+    await openOwner();
+    await menu.getByRole('button',{name:'팔로우 끊기'}).waitFor();
+    await page.waitForFunction(()=>document.querySelector('.moments-poster')?.naturalWidth>0);
+    await shot('shorts-follow');
+    await menu.getByRole('button',{name:'팔로우 끊기'}).click();
+    await menu.getByRole('button',{name:'이 사람 팔로우'}).waitFor();
+    await page.locator('.moments-scope-trigger').click();
+    await shot('shorts-scope');
+    await page.locator('.moments-scope-menu').getByRole('button',{name:'팔로우',exact:true}).click();
+    await moments.getByText('아직 팔로우한 사람이 없어요.',{exact:true}).waitFor();
+    await moments.getByRole('button',{name:'전체로 돌아가기'}).click();
+    await moments.locator('.moments-stage[data-lt-moments-id]').waitFor();
+    await openOwner();
+    denyWrites(true);
+    await menu.getByRole('button',{name:'이 사람 팔로우'}).click();
+    await menu.getByText('차단 관계에서는 팔로우할 수 없어요.',{exact:true}).waitFor();
+    denyWrites(false);
+    await menu.getByRole('button',{name:'이 사람 팔로우'}).click();
+    await menu.getByRole('button',{name:'팔로우 끊기'}).waitFor();
+    await page.locator('.moments-scope-trigger').click();
+    await page.locator('.moments-scope-menu').getByRole('button',{name:'팔로우',exact:true}).click();
+    await moments.locator('.moments-stage[data-lt-moments-id]').waitFor();
+    assert.equal(await moments.locator('.moments-stage').getAttribute('data-lt-moments-id'),rows[0].videoId);
+    await moments.getByRole('button',{name:'다음 순간',exact:true}).click();
+    await moments.getByText('팔로우한 사람들의 순간을 모두 봤어요.',{exact:true}).waitFor();
+    await moments.getByRole('button',{name:'전체로 돌아가기'}).click();
+    await go('#explore');
+    const trees=page.locator('#community-tree-panel'),treeScope=trees.locator('.community-tree-scope');
+    const selectTreeScope=async name=>{
+     const trigger=treeScope.locator('summary');
+     await trigger.click();
+     await treeScope.getByRole('button',{name,exact:true}).click();
+    };
+    await selectTreeScope('팔로우');
+    await page.waitForFunction(()=>document.querySelectorAll('#community-list .community-card').length===1);
+    assert.equal(await trees.locator('#community-list .community-card').getAttribute('data-share-id'),fixtures[0].shareId);
+    await treeScope.locator('summary').click();
+    await shot('tree-scope');
+    await treeScope.getByRole('button',{name:'전체 트리',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelectorAll('#community-list .community-card').length===2);
+    await publicTree(0);
+    await head.getByRole('button',{name:'팔로우 중',exact:true}).click();
+    await page.locator('#lt-confirm[open] #lt-confirm-cancel').click();
+    assert.equal(writes.filter(row=>row.method==='DELETE').length,1);
+    await head.getByRole('button',{name:'팔로우 중',exact:true}).click();
+    await page.locator('#lt-confirm[open] #lt-confirm-ok').click();
+    await head.getByRole('button',{name:'팔로우',exact:true}).waitFor();
+    assert.equal(writes.filter(row=>row.method==='DELETE').length,2);
+    await go('#explore');
+    await selectTreeScope('팔로우');
+    await trees.getByText('아직 팔로우한 사람이 없어요.',{exact:true}).waitFor();
+    await publicTree(1);
+    assert.equal(await headButton.isVisible(),false,'self is hidden');
+    await publicTree(2);
+    assert.equal(await headButton.isVisible(),false,'owner without discoverable trees is hidden');
+   });
+  }
+  await open([390,844,'night'],false,async({page,publicTree,moments,menu,startMoments,openOwner,go,writes})=>{
+   await publicTree(0);
+   await page.locator('#lt-visitor-caption').getByRole('button',{name:'팔로우',exact:true}).click();
+   await page.locator('#toast').getByRole('link',{name:'로그인'}).waitFor();
+   await startMoments();
+   await page.locator('.moments-scope-trigger').click();
+   assert.equal(await page.locator('.moments-scope-chip[data-scope=follow]').isVisible(),false);
+   await page.locator('.moments-scope-trigger').click();
+   await openOwner();
+   const before=await moments.locator('.moments-card').boundingBox();
+   await menu.getByRole('button',{name:'이 사람 팔로우'}).click();
+   await menu.getByRole('link',{name:'로그인'}).waitFor();
+   assert.deepEqual(await moments.locator('.moments-card').boundingBox(),before);
+   await go('#explore');
+   await page.locator('#community-tree-panel').waitFor();
+   assert.equal(await page.locator('.community-tree-scope').isVisible(),false);
+   assert.equal(writes.length,0);
+  });
+ }finally{
+  try{await browser?.close();}finally{await new Promise(resolve=>server.close(resolve));}
+ }
 });
