@@ -8,7 +8,7 @@ import {projectPublicStats,PUBLIC_REACTION_KINDS} from './public-projection.js';
 import {readStoredDocument} from './workspace-service.js';
 import {HANDLE_PATTERN,RESERVED_HANDLES,normalizeHandle} from './handles.js';
 import {refreshStageIndex} from './stage-index-refresh.js';
-import {sameMomentResult} from './same-moment-service.js';
+import {sameMomentResult,sameMomentTrees} from './same-moment-service.js';
 import {createSocialAccess} from './social-access.js';
 import {FOLLOW_LIMIT} from './db/follows-postgres.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
@@ -256,6 +256,9 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   },
   async sameMoment({viewerSubjectId,shareId,momentId}){
    return sameMomentResult(sameMomentRepo,{productId,viewerSubjectId,shareId,momentId});
+  },
+  async sameMomentTrees({viewerSubjectId,shareId,momentId}){
+   return sameMomentTrees(sameMomentRepo,{productId,viewerSubjectId,shareId,momentId});
   },
   async stageDetail({viewerSubjectId,stageId,currentShareId,afterShareId}){
    if((currentShareId&&!SHARE_ID.test(currentShareId))||(afterShareId&&!SHARE_ID.test(afterShareId))){
@@ -650,13 +653,13 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
    const who=await principal(request,false);
    return {status:200,body:await service.momentStage({viewerSubjectId:who?.subjectId??null,shareId:momentStage[1],momentId:momentStage[2]}),headers:NO_STORE};
   }
-  const sameMoment=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/moments\/([A-Za-z0-9_-]{1,80})\/same-moment$/);
+  const sameMoment=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/moments\/([A-Za-z0-9_-]{1,80})\/same-moment(\/trees)?$/);
   if(sameMoment&&method==='GET'){
    const who=await principal(request,false);
    await rateRequest(rateLimiter,{productId,scope:'same-moment-read',subjectId:who?.subjectId??null,
     clientIp:trustedClientIp(request,clientIpTrusted),
     accountWindows:REQUEST_RATE_LIMITS.visitRead.account,ipWindows:REQUEST_RATE_LIMITS.visitRead.ip});
-   return {status:200,body:await service.sameMoment({viewerSubjectId:who?.subjectId??null,
+   return {status:200,body:await (sameMoment[3]?service.sameMomentTrees:service.sameMoment)({viewerSubjectId:who?.subjectId??null,
     shareId:sameMoment[1],momentId:sameMoment[2]}),headers:NO_STORE};
   }  const stageDetail=path.match(/^\/api\/community\/stages\/([A-Za-z0-9_-]{1,80})$/);
   if(stageDetail&&method==='GET'){
