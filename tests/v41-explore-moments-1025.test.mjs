@@ -1106,7 +1106,7 @@ async function bootScope(browser, { width, height, theme, member, controls = {},
     } catch {}
   }, { theme, memory: scopeMemory ? JSON.stringify(scopeMemory) : '' });
   const calls = { public: 0, mine: 0, lastShare: '' };
-  const mineItems = [{ ...items[0], id: 'mine-1', videoId: 'mine11111111', title: '내 순간 하나', keywords: [] }];
+  const mineItems = controls.mineItems || [{ ...items[0], id: 'mine-1', videoId: 'mine11111111', title: '내 순간 하나', keywords: [] }];
   const workspace = { revision: 1, state: { version: 1, trees: [{ id: 'tree1', subject: '주인', title: '내 트리', moments: [], edges: [] }], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-25T00:00:00.000Z' };
   await ctx.route('**/*', (route) => {
     const u = new URL(route.request().url());
@@ -1115,18 +1115,22 @@ async function bootScope(browser, { width, height, theme, member, controls = {},
       calls.public += 1;
       calls.lastShare = u.searchParams.get('shareId') || '';
       const shareId = calls.lastShare;
-      const listed = shareId ? items.filter((item) => item.shareId === shareId) : items;
+      const source=controls.publicItems||items;
+      const exclude=new Set((u.searchParams.get('exclude')||'').split(',').filter(Boolean));
+      const tag=u.searchParams.get('tag')||'';
+      const listed=source.filter(item=>(!shareId||item.shareId===shareId)&&(!controls.publicItems||(!exclude.has(item.videoId)&&!exclude.has(item.id)&&(!tag||item.keywords.includes(tag)))));
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: listed, total: listed.length, groups: GROUPS }) });
     }
     if (u.pathname === '/api/community/me/moments') {
       calls.mine += 1;
       if (controls.mineStatus === 500) return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
-      const listed = controls.mineEmpty ? [] : mineItems;
+      const exclude=new Set((u.searchParams.get('exclude')||'').split(',').filter(Boolean));
+      const listed=controls.mineEmpty?[]:mineItems.filter(item=>!controls.mineItems||(!exclude.has(item.videoId)&&!exclude.has(item.id)));
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: listed, total: listed.length, groups: [] }) });
     }
     if (u.pathname.startsWith('/api/public/shares/')) {
       const shareId=decodeURIComponent(u.pathname.split('/').at(-1));
-      const found=items.filter(item=>item.shareId===shareId);
+      const found=(controls.publicItems||items).filter(item=>item.shareId===shareId);
       return route.fulfill({status:found.length?200:404,contentType:'application/json',body:JSON.stringify(found.length?{tree:{title:found[0].treeTitle,moments:found}}:{error:'not_found'})});
     }
     if (u.pathname.startsWith('/api/workspace')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) });
@@ -1389,4 +1393,44 @@ test('#1811 랜덤 공개 아이디(하이픈)도 순간 카드 주인 줄에 �
   await new Promise(ok => h.server.close(ok));
   await browser.close();
  }
+});
+test('#1859 사진 글 선택은 가수·특정 트리·내 순간·숨김과 함께 적용된다', {skip:REQUIRE?false:skip,timeout:120000},async()=>{
+ if(skip)assert.fail(skip);
+ const browser=await chromium.launch({headless:true});
+ try{
+  const tag='가수:아이유',share=items[0].shareId;
+  const videos=items.slice(0,5).map(i=>({...i,shareId:share,keywords:[tag]}));
+  const photo={...videos[0],id:'still-photo-1859',videoId:'',url:'',title:'사진 순간',thumbnail:'https://i.ytimg.com/vi/m001111111a/oardefault.jpg'};
+  const text={...videos[0],id:'still-text-1859',videoId:'lt_11111111',url:'https://www.youtube.com/shorts/lt_11111111',title:'글 순간',thumbnail:''};
+  const unrelated={...items[5],keywords:['가수:다른가수']};
+  const h=await bootScope(browser,{width:1440,height:900,theme:'night',member:true,controls:{publicItems:[photo,text,...videos,unrelated],mineItems:[photo,text]}});
+  try{
+   const {page}=h,panel=page.locator('#community-moments-panel');
+   const trigger=page.locator('.moments-scope-trigger');
+   const toggle=page.locator('.moments-still-toggle');
+   const current=()=>panel.locator('.moments-stage').getAttribute('data-lt-moments-id');
+   const waitId=id=>page.waitForFunction(value=>document.querySelector('.moments-stage')?.dataset.ltMomentsId===value&&!document.querySelector('.moments-stage').hidden,id,{timeout:15000});
+   const open=async()=>{if(await page.locator('.moments-scope-menu').isHidden())await trigger.click();};
+   await open();await toggle.click();await waitId(videos[0].videoId);
+   await open();await page.locator('.moments-artist-chip[data-artist="아이유"]').click();await waitId(videos[0].videoId);
+   await panel.locator('.moments-tree-name').first().click();await panel.locator('.moments-owner-only').click();
+   await page.waitForFunction(()=>location.hash.includes('scope=tree'),null,{timeout:15000});
+   await page.waitForFunction(()=>!document.querySelector('.moments-stage').hidden,null,{timeout:15000});
+   assert.equal(h.calls.lastShare,share,'선택한 트리 요청');
+   // 트리 정렬된 영상 4개 뒤에는 사진이 섞인다. 사용자 조작으로 이동하므로 시간에 기대지 않는다.
+   for(let i=0;i<4;i++){const before=await current();await panel.locator('.moments-step').nth(1).click();await page.waitForFunction(id=>document.querySelector('.moments-stage')?.dataset.ltMomentsId!==id,before,{timeout:5000});}
+   assert.equal(await current(),photo.id,'특정 트리와 가수 안의 사진');
+   await panel.locator('.moments-poster').waitFor({state:'visible'});
+   await page.waitForFunction(()=>document.querySelector('.moments-poster')?.naturalWidth>0,null,{timeout:5000});
+   await panel.locator('.moments-tree-name').first().click();await panel.locator('.moments-owner-hide').last().click();
+   await page.waitForFunction(id=>document.querySelector('.moments-stage')?.dataset.ltMomentsId!==id,photo.id,{timeout:5000});
+   await open();assert.equal(await page.locator('.moments-hide-clear').count(),1,'숨김 유지');assert.equal(await toggle.getAttribute('aria-pressed'),'true');
+   await page.locator('.moments-scope-chip[data-scope="mine"]').click();
+   await waitId(text.videoId);
+   assert.equal(await panel.locator('.moments-stage').getAttribute('data-lt-moment-kind'),'still','내 순간에서 영상이 없으면 글 순간도 볼 수 있다');
+   assert.ok(h.calls.mine>=1,'내 순간 API 사용');
+   await open();await toggle.click();await panel.locator('.moments-empty:not([hidden])').waitFor({state:'visible',timeout:15000});
+   assert.equal(await panel.locator('.moments-stage').isHidden(),true,'끄면 사진 글뿐인 내 순간은 표시하지 않는다');
+  }finally{await h.ctx.close();await new Promise(r=>h.server.close(r));}
+ }finally{await browser.close();}
 });

@@ -9,6 +9,7 @@ import {commentThreads,threadNodes} from './community-comment-thread.mjs';
 import {youtubeStageThumbUrl} from './youtube-id.mjs';
 import {fallbackCardMarkup,setThumbnailCandidates} from './thumb-fallback.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from './share-link.mjs';
+import {playableMomentVideoId,momentFeedKey,stillMomentPresentation,createStillMomentMixer,createStillMomentTimer,readIncludeStill,rememberIncludeStill} from './community-moments-media.mjs';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
 const SVG_NS='http://www.w3.org/2000/svg';
 // 나무 모양 선 아이콘 — 다른 단추와 같은 currentColor·같은 선 굵기(#1025 2단계).
@@ -79,7 +80,8 @@ export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,a
   const item=current();if(!item)return;
   // #1354: 재생 가능한 플레이어 앞에는 안내 카드를 올리지 않는다.
   if(stage.dataset.ltMomentUnavailable!=='1'&&media.querySelector('.moments-frame:not(.moments-next)'))return;
-  posterFallback.innerHTML=fallbackCardMarkup(item,{variant:'orbit',videoUnavailable:!!item.videoId});
+  const video=playableMomentVideoId(item);
+  posterFallback.innerHTML=fallbackCardMarkup(video?item:stillMomentPresentation(item),{variant:'orbit',videoUnavailable:!!video});
   posterFallback.hidden=false;poster.hidden=true;setThumbnailCandidates(poster,[]);
  }
  const context=el('section','moments-context');context.setAttribute('aria-label','순간 정보');
@@ -98,7 +100,7 @@ let soundButton=null;
   // #1847: 끝나면 다음 순간으로 넘어갈지 같은 순간을 반복할지 고르는 단추. 고른 값은 이 기기에 기억한다(기본 다음).
   const endButton=el('button','moments-end-toggle');endButton.type='button';
   const paintEndButton=()=>{const label=autoNextEnabled()?'끝나면: 다음':'끝나면: 반복';endButton.textContent=label;endButton.setAttribute('aria-label',label);};
-  endButton.onclick=()=>{setAutoNext(!autoNextEnabled());paintEndButton();};
+  endButton.onclick=()=>{setAutoNext(!autoNextEnabled());paintEndButton();if(current()&&!playableMomentVideoId(current()))stillTimer.start(autoNextEnabled());};
   paintEndButton();
   toolbar.append(endButton,infoButton);
  overlay.append(treeLine,titleLine,tagLine,noteLine);
@@ -106,7 +108,8 @@ let soundButton=null;
  const playerProgress=el('progress','moments-progress-native');playerProgress.max=100;playerProgress.value=0;playerProgress.setAttribute('aria-label','재생 진행');
  progress.append(progressFill,playerProgress);
  media.append(poster,posterFallback);
- card.append(media);
+ const stillCountdown=el('span','moments-still-countdown');stillCountdown.hidden=true;stillCountdown.setAttribute('aria-live','off');
+ card.append(media,stillCountdown);
  context.append(overlay);
  const rail=el('div','moments-rail');
  const nav=el('div','moments-nav');
@@ -336,6 +339,16 @@ let soundButton=null;
  }
 
  let items=[],index=0,loading=false,token=0,frames=[],seen=new Set(),unmuted=false,wantSound=false,touchY=null,activeTag='',groups=[];
+ let includeStill=readIncludeStill();
+ const stillMixer=createStillMomentMixer();
+ const stillTimer=createStillMomentTimer({
+  paint:({mode,seconds})=>{stillCountdown.hidden=mode==='hidden';stillCountdown.dataset.mode=mode;stillCountdown.textContent=mode==='repeat'?'반복 · 머무는 중':mode==='paused'?`멈춤 · ${seconds}초`:`다음까지 ${seconds}초`;},
+  canRun:()=>!panel.hidden&&panel.closest?.('dialog')?.open&&!document.hidden&&!!current()&&!playableMomentVideoId(current())&&autoNextEnabled(),
+  advance:()=>advanceAfterEnd()
+ });
+ // 입력·밀기·정보 열기는 지금 사진의 자동 넘김을 멈춘다. 영상 제어에는 관여하지 않는다.
+ for(const target of [stage,toolbar,scopeChips])for(const event of ['pointerdown','touchstart','click','wheel','keydown'])target.addEventListener(event,()=>stillTimer.pause(),{capture:true,passive:true});
+ if(typeof document.addEventListener==='function')document.addEventListener('visibilitychange',()=>{if(document.hidden)stillTimer.pause();});
 // #1847: endSeen은 한 순간의 끝을 한 번만 처리하고, nextAfterLoad는 다 본 목록의 끝에서 더 불러온 뒤 넘길 자리를 기억한다.
 let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSeq=0;
  let enoughVisible=false;
@@ -362,7 +375,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  paintInfo();
  function paintSound(){
    if(!soundButton)return;
-   soundButton.hidden=stage.dataset.ltMomentUnavailable==='1';
+   soundButton.hidden=stage.dataset.ltMomentUnavailable==='1'||!!current()&&!playableMomentVideoId(current());
    soundButton.replaceChildren();
    const icon=soundIcon(!unmuted);icon.setAttribute('class','moments-rail-svg');
    soundButton.append(icon,el('span','moments-rail-label',unmuted?'소리 끄기':'소리 켜기'));
@@ -384,6 +397,9 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    button.onclick=()=>{closeScope();if(value==='tree'){void openTreePicker();return;}chooseScope(value);};
    return button;
   }),...artistMenuParts());
+  const stillToggle=el('button','moments-still-toggle',`사진·글 순간도 보기: ${includeStill?'켜짐':'꺼짐'}`);stillToggle.type='button';
+  stillToggle.setAttribute('aria-pressed',String(includeStill));stillToggle.classList.toggle('is-active',includeStill);
+  stillToggle.onclick=()=>{includeStill=!includeStill;rememberIncludeStill(includeStill);closeScope();resetList();renderScopeChips();void load();};scopeMenu.append(stillToggle);
   if(viewerHide.count()){
    const clear=el('button','moments-scope-chip moments-hide-clear',`숨긴 트리·순간 ${viewerHide.count()}개 · 모두 다시 보기`);clear.type='button';
    clear.onclick=()=>{closeScope();viewerHide.clear();onViewerHideChange?.();reloadHiddenFeed();};scopeMenu.append(clear);
@@ -393,7 +409,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  }
   // 목록을 처음부터 다시 받는다(범위·가수가 바뀔 때). 지나던 요청은 토큰이 달라 버려진다.
   function resetList(){
-   token+=1;loading=false;nextAfterLoad=null;items=[];seen=new Set();index=0;treeMomentOrder=[];treeMomentTotal=0;
+   token+=1;loading=false;nextAfterLoad=null;items=[];seen=new Set();index=0;treeMomentOrder=[];treeMomentTotal=0;stillMixer.reset();stillTimer.stop();
    clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());
    currentFrame=null;stage.hidden=true;
    empty.hidden=true;emptyRetry.hidden=true;
@@ -442,7 +458,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    artistSettled=true;
    activeTag=tagOfArtist(readRememberedArtist());
   }
- scopeTrigger.onclick=()=>{const opening=scopeMenu.hidden;scopeMenu.hidden=!opening;scopeTrigger.setAttribute('aria-expanded',String(opening));};
+ scopeTrigger.onclick=()=>{const opening=scopeMenu.hidden;scopeMenu.hidden=!opening;scopeTrigger.setAttribute('aria-expanded',String(opening));if(opening)scopeMenu.style.setProperty('--lt-moments-menu-max-height',Math.max(44,window.innerHeight-scopeTrigger.getBoundingClientRect().bottom-12)+'px');};
  scopeReset.onclick=()=>{treeTitle='';treeOwner='';scopeShareId='';chooseScope('all');};
  if(typeof document.addEventListener==='function')document.addEventListener('pointerdown',event=>{if(!scopeChips.contains(event.target))closeScope();if(!treePicker.hidden&&!treePicker.contains(event.target))treePicker.hidden=true;if(!ownerMenu.contains(event.target)&&!treeLine.contains(event.target)&&!cardTree.contains(event.target))ownerMenu.hidden=true;});
  scopeChips.addEventListener('keydown',event=>{if(event.key==='Escape'){closeScope();scopeTrigger.focus();}});
@@ -559,7 +575,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   frames=[];
  }
  function makeFrame(item,{preload=false}={}){
-  if(!item?.videoId)return null;
+  const videoId=playableMomentVideoId(item);if(!videoId)return null;
   const frame=document.createElement('iframe');
   frame.className='moments-frame';frame.id='lt-moment-'+(++frameSeq);
   frame.title=item.title||'공개 세로 순간';
@@ -567,7 +583,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   frame.referrerpolicy='strict-origin-when-cross-origin';
   frame.setAttribute('allowfullscreen','');
   // 다음 영상은 자동 재생 없이 미리 준비한다.
-  frame.src=embedSrc(item.videoId,item,{autoplay:!preload});
+  frame.src=embedSrc(videoId,item,{autoplay:!preload});
   if(preload)frame.dataset.ltPreloaded='1';
   // #1305: 재생이 막히던 원인 — 'listening'만 보내고 재생 명령을 보내지 않았다.
   //에이피아이가 켜진 iframe은 주소의 autoplay=1만으로 시작하지 않으므로 준비 뒤 playVideo를 보낸다.
@@ -580,7 +596,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  }
  // #1842: Keep viewer filtering separate from the explicit tree selection.
  function reloadHiddenFeed(){
-  token+=1;loading=false;nextAfterLoad=null;items=[];seen=new Set();index=0;
+  token+=1;loading=false;nextAfterLoad=null;items=[];seen=new Set();index=0;stillMixer.reset();stillTimer.stop();
   clearFrames();currentFrame=null;delete stage.dataset.ltMomentsId;stage.hidden=true;empty.hidden=true;
   renderScopeChips();
   if(!panel.hidden&&panel.closest?.('dialog')?.open)void load();
@@ -598,6 +614,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   if(!current()&&!loading)void load();
  }
  function render(){
+  stillTimer.stop();
   endSeen=false;unavailableId='';clearTimeout(unavailableTimer);unavailableTimer=0;
   delete stage.dataset.ltMomentUnavailable;
   const item=current();
@@ -606,11 +623,14 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   // 썸네일이 늘 보이게 깔고 iframe은 그 아래에 둔다 — 유튜브가 안 떠도 판이 비지 않는다(#1025 재검수).
   media.classList.remove('is-playing');
   posterFallback.hidden=true;posterFallback.replaceChildren();poster.hidden=false;
-  const candidates=[item.thumbnail,item.videoId&&youtubeStageThumbUrl(item.videoId,'hqdefault'),
-   item.videoId&&youtubeStageThumbUrl(item.videoId,'mqdefault')].filter(Boolean);
+  const videoId=playableMomentVideoId(item);
+  stage.dataset.ltMomentKind=videoId?'video':'still';media.dataset.ltMomentKind=stage.dataset.ltMomentKind;
+  const presentation=videoId?item:stillMomentPresentation(item);
+  const candidates=[presentation.thumbnail,videoId&&youtubeStageThumbUrl(videoId,'hqdefault'),
+   videoId&&youtubeStageThumbUrl(videoId,'mqdefault')].filter(Boolean);
   setThumbnailCandidates(poster,[...new Set(candidates)],{
-   video:!!item.videoId,vertical:item.vertical!==false,
-   onResult:({status})=>{if(status==='fallback'&&!item.videoId)showPosterFallback();}
+   video:!!videoId,vertical:item.vertical!==false,
+   onResult:({status})=>{if(status==='fallback'&&!videoId&&current()===item)showPosterFallback();}
   });
   poster.alt=item.title||'';
   treeLine.replaceChildren();
@@ -645,6 +665,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   media.querySelectorAll('.moments-frame').forEach(node=>node.remove());
   if(now)media.append(now);
   if(next){next.classList.add('moments-next');media.append(next);}
+  if(!videoId&&!candidates.length)showPosterFallback();
   progressFill.classList.remove('is-running');
   playerProgress.value=0;
   progress.dataset.ltProgress='0';
@@ -657,6 +678,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   currentFrame=now;
   stage.dataset.ltMomentsCount=String(frames.length);
   stage.dataset.ltMomentsId=item.videoId||item.id;
+  if(!videoId)stillTimer.start(autoNextEnabled());
   closeComments(); // 순간을 넘기면 댓글 창을 닫는다 — 다음 순간 것을 다시 열게
   momentStats.hearts=0;momentStats.comments=0;setLiked(false);paintCounts();
   void loadStats(); // 그 순간의 ♡·댓글 수 — 모양이 다른 응답은 조용히 기본 표시를 유지한다
@@ -669,26 +691,25 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    loading=true;
    const id=++token;
    const firstPage=seen.size===0;
-   const skipped=new Set(); // #1845 2번: 내 순간에서 가수가 안 맞아 넘긴 것 — 다음 요청에서 함께 뺀다(같은 것을 되풀이해 받지 않게)
-   let data,listed=[],fresh=[],available=[],matched=0,pages=0;
+   let firstGroups=null,listed=[],fresh=[],available=[],matched=0,pages=0;
    empty.hidden=true;emptyRetry.hidden=true;
    try{
     // 숨긴 순간만 온 묶음은 본 것으로 치고 다음 묶음을 더 부른다(#1855). 내 순간은 가수가 맞는 것이 나올 때까지 여러 묶음을 받는다(#1845, 8묶음까지).
     for(;;){
-     const exclude=[...seen,...skipped].join(',');
+     const exclude=[...seen].join(',');
      const answer=scope==='mine'
       ? await api.myMoments({exclude,limit:12})
       : await api.publicMoments({shareId:scope==='tree'?scopeShareId:'',exclude,tag:activeTag,limit:12});
      if(!answer?.ok){if(restoringTree&&scope==='tree'&&answer?.status===404){fallBackFromRememberedTree();return;}throw new Error('moments_load_failed');}
      if(id!==token)return;
-     data=answer;
-     const page=Array.isArray(data.items)?data.items:[];
-     listed=page.filter(item=>scope!=='mine'||!activeTag||hasArtistTag(item?.keywords,activeTag));
-     for(const item of page)if(!listed.includes(item)){if(item?.videoId)skipped.add(item.videoId);if(item?.id)skipped.add(String(item.id));}
+     if(firstGroups===null&&Array.isArray(answer.groups))firstGroups=answer.groups;
+     const page=Array.isArray(answer.items)?answer.items:[];
+     const unseen=[];
+     for(const item of page){const key=momentFeedKey(item);if(!key||seen.has(key))continue;seen.add(key);unseen.push(item);}
+     listed=unseen.filter(item=>scope!=='mine'||!activeTag||hasArtistTag(item?.keywords,activeTag));
      pages+=1;
-     if(scope==='mine'&&activeTag&&!listed.length&&page.length&&pages<8)continue;
      matched+=listed.length;
-     fresh=listed.filter(item=>item&&item.videoId&&!seen.has(item.videoId));
+     fresh=listed.filter(item=>includeStill||playableMomentVideoId(item));
      if(scope==='tree'){
       // 공개 공유 응답만 사용한다. 비공개 트리와 순간은 서버에서 반환하지 않는다.
       const shared=await api.publicShare(scopeShareId);
@@ -697,7 +718,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
       else {
        const path=orderTreeMoments(Array.isArray(shared.tree.moments)?shared.tree.moments:[]);
        treeMomentOrder=path.map(moment=>String(moment.id));
-       treeMomentTotal=path.filter(moment=>moment.videoId||moment.type==='youtube'||moment.type==='video'||moment.url).length||path.length;
+       treeMomentTotal=path.filter(moment=>includeStill||playableMomentVideoId(moment)).length;
        restoringTree=false;
        treeTitle=shared.tree.title||shared.tree.subject||treeTitle||'트리';
        if(!treeOwner&&handleOf(shared.tree))treeOwner=ownerTextOf(shared.tree);
@@ -706,12 +727,14 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
        fresh.sort((a,b)=>(byId.get(String(a.id))??Number.MAX_SAFE_INTEGER)-(byId.get(String(b.id))??Number.MAX_SAFE_INTEGER));
       }
      }
-     for(const item of fresh)seen.add(item.videoId);
-     available=fresh.filter(item=>!viewerHide.hidesMoment(item,scope));
-     if(fresh.length>0&&available.length===0)continue; // 숨긴 것만 온 묶음 → 다음 묶음
+     // 빈 묶음 또는 제외를 무시한 중복 응답이면 끝. 사진·글만 오거나 숨김만 오면 다음 묶음을 조회한다.
+     const exhausted=!unseen.length||(scope==='mine'&&activeTag&&!listed.length&&pages>=8);
+     const visible=item=>!viewerHide.hidesMoment(item,scope);
+     available=stillMixer.append(fresh.filter(visible),{include:includeStill,exhausted,visible});
+     if(!available.length&&!exhausted)continue;
      break;
     }
-    if(firstPage&&Array.isArray(data.groups)){groups=data.groups;renderScopeChips();}
+    if(firstPage&&firstGroups){groups=firstGroups;renderScopeChips();}
     if(!available.length&&!current()){
      // 고른 가수의 순간이 하나도 없으면 가수 안내, 있는데 전부 숨김이면 '보이는 순간이 없어요'.
      if(activeTag&&!items.length&&!matched){empty.hidden=false;empty.textContent=`${artistOfTag(activeTag)} 쇼츠가 아직 없어요.`;stage.hidden=true;renderScopeChips();return;}
@@ -719,7 +742,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
      render();return;
     }
     items=[...items,...available];
-    if(scope==='tree'&&treeMomentOrder.length){const byId=new Map(treeMomentOrder.map((key,pos)=>[key,pos]));items.sort((a,b)=>(byId.get(String(a.id))??Number.MAX_SAFE_INTEGER)-(byId.get(String(b.id))??Number.MAX_SAFE_INTEGER));}
+    if(scope==='tree'&&treeMomentOrder.length){const byId=new Map(treeMomentOrder.map((key,pos)=>[key,pos]));const compare=(a,b)=>(byId.get(String(a.id))??Number.MAX_SAFE_INTEGER)-(byId.get(String(b.id))??Number.MAX_SAFE_INTEGER);if(!includeStill)items.sort(compare);else {const videos=items.filter(playableMomentVideoId).sort(compare);items=items.map(item=>playableMomentVideoId(item)?videos.shift():item);}}
     const from=nextAfterLoad;nextAfterLoad=null;
     if(from){
      // #1847: 끝난 순간 다음 것을 더 불러왔으면 그 다음 것으로 넘긴다. 더 없으면 끝난 순간에 그대로 머문다(같은 순간을 다시 틀지 않는다).
@@ -851,6 +874,6 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   if(!items.length&&!loading)void load();
   else {render();if(items.length){const paintedToken=token;onPaint?.(() => paintedToken === token && !stage.hidden);}}
  }
- function deactivate(){nextAfterLoad=null;clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());}
+ function deactivate(){stillTimer.stop();nextAfterLoad=null;clearFrames();media.querySelectorAll('.moments-frame').forEach(node=>node.remove());}
  return {activate,deactivate,load,step,setScopeContext,applyScope,applyRemembered,applyArtist,applyRememberedArtist,state:()=>({count:frames.length,id:stage.dataset.ltMomentsId||'',index,loaded:items.length,scope,scopeShareId})};
 }
