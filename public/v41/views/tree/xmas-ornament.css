@@ -236,3 +236,31 @@ html[data-lt-tree-shape="xmas"] .lt-xmas-moment[data-depth="middle"] .lt-xmas-ba
 html[data-lt-tree-shape="xmas"] .lt-xmas-moment:is(:focus-visible,:hover) .lt-xmas-ball-shell{
   filter:none;
 }
+
+
+/* #1423 phase 3 / round 2: readable memo icons and a visible warm spiral. */
+html[data-lt-tree-shape="xmas"] .lt-xmas-note-icon{
+  display:block;width:56%;height:56%;
+  overflow:visible;filter:drop-shadow(0 1px 2px color-mix(in srgb,var(--lt-stage) 60%,transparent));
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-moment .lt-xmas-ball-shell{
+  border-width:1.6px;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v3-sprig{
+  fill:none;stroke:var(--lt-view-tree-xmas-needle);
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round;opacity:.62;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v3-wire-glow{
+  fill:none;stroke:var(--lt-view-tree-xmas-bulb);
+  stroke-width:9;opacity:.15;stroke-linecap:round;
+  filter:drop-shadow(0 0 8px var(--lt-view-tree-xmas-bulb));
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-wire{
+  stroke:var(--lt-view-tree-xmas-bulb);
+  stroke-width:3.1;opacity:.88;
+  filter:drop-shadow(0 0 5px var(--lt-view-tree-xmas-bulb));
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-v2-bulb{
+  filter:drop-shadow(0 0 8px var(--lt-view-tree-xmas-bulb))
+    drop-shadow(0 0 3px var(--lt-view-tree-xmas-bulb));
+}

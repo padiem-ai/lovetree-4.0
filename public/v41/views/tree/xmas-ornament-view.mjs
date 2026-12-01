@@ -65,6 +65,15 @@ function treeArt(layout) {
       d:'M'+(-w*.78)+' '+(y-3)+' Q'+(-w*.25)+' '+(y+13)+' 0 '+(y+2)+
         ' Q'+(w*.25)+' '+(y+13)+' '+(w*.78)+' '+(y-3)
     }));
+    // Small distinct leaf strokes add fir texture in the gaps between the hanging balls.
+    for(const side of [-1,1])for(let twig=0;twig<4;twig++) {
+      const x=side*w*(.24+.17*twig);
+      const yy=y-(twig%2?12:6);
+      art.append(draw('path','lt-xmas-v3-sprig',{
+        d:'M'+x+' '+yy+'l'+(side*17)+' '+(-9-twig%2*4)+
+          'm'+(-side*12)+' '+6+'l'+(side*14)+' '+1
+      }));
+    }
   }
   // Fine branch lines reach every ornament suspension wire.
   const cards=layout.cards.filter(c=>c.kind==='moment');
@@ -76,23 +85,26 @@ function treeArt(layout) {
   }
   const firstY=layout.starSize+30;
   const usable=Math.max(130,bottomY-firstY);
-  // A single warm strand winds diagonally over four bough levels.
-  for(let tier=0;tier<4;tier++) {
-    const y=firstY+(tier+.33)*usable/4;
-    const radius=half*(.30+.65*(tier+1)/4);
-    const start=-radius*.92, end=radius*.92;
-    art.append(draw('path','lt-xmas-v2-wire',{
-      d:'M'+start+' '+(y-17)+'C'+(-radius*.36)+' '+(y+17)+' '+
-        (radius*.38)+' '+(y-22)+' '+end+' '+(y+10)
-    }));
-    for(let j=0;j<7;j++) {
-      const ratio=j/6;
-      const x=start+(end-start)*ratio;
-      const by=y-17+27*ratio+Math.sin(ratio*Math.PI*2)*11;
+  // Five visible diagonal sweeps imply one continuous spiral around the tree.
+  // Both the wire and bulbs are below the interactive ball layer.
+  const turns=5;
+  for(let tier=0;tier<turns;tier++) {
+    const y=firstY+(tier+.33)*usable/turns;
+    const radius=half*(.29+.67*(tier+1)/turns);
+    const start=-radius*.94,end=radius*.94;
+    const x1=-radius*.48,x2=radius*.42;
+    const y0=y-17,y1=y+26,y2=y-21,y3=y+12;
+    const d='M'+start+' '+y0+'C'+x1+' '+y1+' '+x2+' '+y2+' '+end+' '+y3;
+    art.append(draw('path','lt-xmas-v3-wire-glow',{d}));
+    art.append(draw('path','lt-xmas-v2-wire',{d}));
+    for(let j=0;j<10;j++) {
+      const t=j/9,u=1-t;
+      const x=u*u*u*start+3*u*u*t*x1+3*u*t*t*x2+t*t*t*end;
+      const by=u*u*u*y0+3*u*u*t*y1+3*u*t*t*y2+t*t*t*y3;
       const bulb=draw('circle','lt-xmas-v2-bulb',{
-        cx:x,cy:by,r:2.6+(j%3===0?.6:0)
+        cx:x.toFixed(2),cy:by.toFixed(2),r:j%3===0?4.1:3.3
       });
-      bulb.style.setProperty('--lt-xmas-delay',(-j*.44-tier*.52)+'s');
+      bulb.style.setProperty('--lt-xmas-delay',(-j*.32-tier*.44)+'s');
       art.append(bulb);
     }
   }
@@ -118,6 +130,19 @@ function snowLayer() {
     layer.append(flake);
   }
   return layer;
+}
+function noteMark() {
+  const mark=make('span','lt-xmas-note-mark');
+  const image=draw('svg','lt-xmas-note-icon',{
+    viewBox:'0 0 40 40','aria-hidden':'true',focusable:'false'
+  });
+  image.append(draw('path','',{
+    d:'M12 8H26L32 14V33H12Z M26 8V14H32 M16 20H27 M16 25H25 M16 30H23',
+    fill:'none',stroke:'currentColor','stroke-width':2,
+    'stroke-linecap':'round','stroke-linejoin':'round'
+  }));
+  mark.append(image);
+  return mark;
 }
 function momentTitle(moment) {
   const display=displayMoment({...moment,note:moment.note??moment.memo});
@@ -157,12 +182,12 @@ function momentButton(card,selected) {
       onResult:({status})=>{
         if(status!=='fallback'||isVideoMoment(m))return;
         img.remove();
-        fixture.append(make('span','lt-xmas-note-mark',Array.from(title.title).slice(0,2).join('')));
+        fixture.append(noteMark());
         node.classList.add('is-note');
       }
     });
   } else {
-    fixture.append(make('span','lt-xmas-note-mark',Array.from(title.title).slice(0,2).join('')));
+    fixture.append(noteMark());
     node.classList.add('is-note');
   }
   if(!card.isStar) {
