@@ -213,7 +213,7 @@ function momentButton(card,selected) {
   node.style.setProperty('--lt-xmas-ball-color',
     COZY_BAUBLE_COLORS[(card.row*5+card.col*3)%COZY_BAUBLE_COLORS.length]);
   const fixture=make('span',card.isStar?'lt-xmas-star-shell':'lt-xmas-ball-shell');
-  const candidates=thumbnailCandidates(m,{autoLoad:window.LTDEMO?.source==='server'});
+  const candidates=Array.isArray(m.thumbs) ? m.thumbs : thumbnailCandidates(m,{autoLoad:window.LTDEMO?.source==='server'});
   if(candidates.length) {
     const img=make('img','lt-xmas-moment-image');
     img.alt='';
@@ -392,6 +392,15 @@ export function createXmasOrnamentView() {
       narrow:stage.clientWidth<700,
       stageWidth:stage.clientWidth,stageHeight:stage.clientHeight
     });
+    // The native tree may briefly reconcile its cards when a moment opens.
+    // Supply its normal thumbnail fields without modifying the saved moments.
+    for(const card of model.cards) {
+      if(card.kind!=='moment')continue;
+      const thumbs=thumbnailCandidates(card.moment,{
+        autoLoad:window.LTDEMO?.source==='server'
+      });
+      card.moment={...card.moment,thumbs,thumb:thumbs[0]||''};
+    }
     const fragment=document.createDocumentFragment();
     const chosen=state.pick==null?'':String(state.pick);
     for(const card of model.cards) {

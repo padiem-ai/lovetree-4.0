@@ -28,6 +28,9 @@ test('#1423 chosen A: only a quiet sky and ground glow, no room assets',()=>{
   assert.match(view,/red-ribbon/);
   assert.match(view,/lt-xmas-v3-frost/);
   assert.match(view,/const wirePath=wire\.join/);
+  // The native tree's selected-card refresh must never receive missing thumbnail data.
+  assert.match(view,/card\.moment=\{\.\.\.card\.moment,thumbs,thumb:thumbs\[0\]\|\|''\}/);
+  assert.match(view,/Array\.isArray\(m\.thumbs\)/);
   assert.match(css,/--lt-xmas-ball-color/);
   assert.match(css,/\.lt-xmas-v2-art \*,/);
   assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
