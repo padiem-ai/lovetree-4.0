@@ -86,7 +86,7 @@ function closeDetail(){
  for(const id of ['detailTag','detailTitle','detailBody','detailChips','detailWhy']){const el=$b('#'+id);if(el)el.replaceChildren()}
  if(card&&card.isConnected){card.classList.remove('detail-open');card.setAttribute('tabindex','-1');try{card.focus({preventScroll:true})}catch{}}
 }
-function detailMeta(m){return t(LTLabels.type(m.kind))+' · '+t(formatDisplayDate(m.date,ltDateStyle()))+' · '+t(m.emotion)}
+function detailMeta(m){const source=importLabel(m.importedFrom);return t(LTLabels.type(m.kind))+' · '+t(formatDisplayDate(m.date,ltDateStyle()))+' · '+t(m.emotion)+(source?' · '+t(source):'')}
 function detailMarkup(m,showMeta=true){
  const nextInfo=nextMomentOf(m.id);
  /* #815: 연결 이유는 적었을 때만 보인다(비면 아무것도 그리지 않는다). */
