@@ -545,7 +545,7 @@ function focusBoardMoment(id, open = true) {
     el = cardNodes.get(String(id));
   if (!m || (!el && !isWindowed())) return;
   const previousState = { lt58View: { ...view }, lt58Scroll: { left: viewport.scrollLeft, top: viewport.scrollTop } };
-  const size = isWindowed() ? cardBoxOf(m, featuredForWidth()) : { w: el.offsetWidth, h: el.offsetHeight };
+  const size = isWindowed() ? windowedCardBox(m) : { w: el.offsetWidth, h: el.offsetHeight };
   let cx = m.x + size.w / 2,
     cy = m.y + size.h / 2,
     vw = viewport.clientWidth,

@@ -365,6 +365,7 @@ function placeStacked() {
       el.classList.toggle('isFeatured', !!pos.featured);
     }
   }
+  layoutVersion++;
 }
 // 날짜순·내 배치 모두 쌓기 배치다(순서만 다르다). 전환·처음 열기·창 크기 변경이 함께 쓴다.
 function placeAll() {
@@ -380,12 +381,13 @@ function insertCells(excludeId) {
   const windowed = isWindowed();
   const byId = windowed ? new Map(moments.map(m => [m.id, m])) : null;
   const featured = windowed ? featuredForWidth() : '';
+  if (windowed) ensureCardSizes(featured);
   return seq.map((id, i) => {
     const pos = positions.get(id);
     const el = els.get(String(id));
     const m = windowed ? byId.get(id) : null;
     const box = windowed
-      ? { w: cardWidthOf(m, featured), h: reservedH(m) }
+      ? modelCardSize(m, featured)
       : {
           w: el ? el.offsetWidth || 242 : 242,
           h: el ? el.offsetHeight || reservedHeights.get(id) || BASE_RESERVED_H : reservedHeights.get(id) || BASE_RESERVED_H
@@ -775,6 +777,7 @@ function settlePlacedCards() {
     const y = moved.get(m.id);
     if (!Number.isFinite(y) || y === m.y) continue;
     m.y = y;
+    layoutVersion++;
     const el = cardNodes.get(String(m.id));
     if (el) el.style.top = y + 'px';
   }
@@ -936,13 +939,194 @@ function cardWidthOf(m, featured) {
   if (innerWidth < 700) return m.id === featured ? 264 : 160;
   return m.first ? 264 : 242;
 }
-function cardBoxOf(m, featured) {
-  return { x: m.x, y: m.y, w: cardWidthOf(m, featured), h: reservedH(m) };
+// 그리지 않은 카드의 크기. 크기는 CSS와 모양(첫 순간·폭·종류·쓰기 가능 여부)이 정한다.
+// - 영상·사진처럼 모양이 높이를 정하는 카드: 같은 모양의 한 장을 화면 밖에서 한 번 재어 기억해 쓴다.
+// - 메모·꼬리표 줄·링크처럼 글자 길이가 높이를 정하는 카드: 그린 카드나 정확히 잰 카드의 평균으로 어림하되,
+//   판의 맨 아래·초점처럼 값을 정하는 카드는 정확히 잰다(자리 x·y는 예약 높이로 쌓는 배치가 정하므로 크기와 무관하다).
+// 화면에 그린 카드는 그린 뒤 실제 크기로 바로잡는다.
+const sizeByKey = new Map();
+const sizeById = new Map();
+const sizeInfoById = new Map();
+const sizeStats = new Map();
+let sizeContext = '';
+let sizeEpoch = 0;
+let layoutVersion = 0;
+let ensuredFor = null;
+let extremeCache = null;
+function resetSizeCaches() {
+  sizeByKey.clear();
+  sizeById.clear();
+  sizeInfoById.clear();
+  sizeStats.clear();
+  sizeEpoch++;
 }
-// 큰 판은 그리지 않은 카드의 크기를 읽지 않고 배치 정보(자리·폭·예약 높이)로 잡는다.
+// 폭 구분(휴대폰·넓은 화면)·가운데 카드·쓰기 가능 여부가 바뀌면 기억한 크기를 버린다.
+function syncSizeContext(featured) {
+  const ctx = [innerWidth < 700 ? 'n' : 'w', featured, canEditBoard && !LTDEMO.readOnly ? 'e' : ''].join('|');
+  if (ctx === sizeContext) return;
+  sizeContext = ctx;
+  resetSizeCaches();
+}
+function sizeInfo(m, featured) {
+  const id = String(m.id);
+  let info = sizeInfoById.get(id);
+  if (!info) {
+    const tags = (window.LTTagLine?.cardTags?.(m.keywords) || []).length > 0;
+    const kind = m.url ? window.LTMedia?.describe?.(m.url)?.kind || 'u' : m.type;
+    const variable =
+      tags || (m.type === 'note' && !m.url) || (!!m.url && kind !== 'youtube' && kind !== 'video' && kind !== 'photo');
+    info = {
+      variable,
+      key: [
+        innerWidth < 700 ? 'n' : 'w',
+        m.first ? 'f' : '',
+        m.id === featured ? 'F' : '',
+        kind,
+        reservedH(m),
+        m.cardStyle || '',
+        tags ? 'T' : '',
+        canEditBoard && !LTDEMO.readOnly ? 'e' : ''
+      ].join('|')
+    };
+    sizeInfoById.set(id, info);
+  }
+  return info;
+}
+function noteExactSize(m, size, featured) {
+  const id = String(m.id);
+  const info = sizeInfo(m, featured);
+  const had = sizeById.get(id);
+  sizeById.set(id, size);
+  if (!info.variable) return;
+  const stat = sizeStats.get(info.key) || { sum: 0, n: 0 };
+  stat.sum += size.h - (had ? had.h : 0);
+  if (!had) stat.n++;
+  sizeStats.set(info.key, stat);
+}
+// 카드 모양대로 만든 틀을 화면 밖에 잠깐 붙여 크기만 읽고 바로 뗀다(그림 주소는 빼서 요청을 만들지 않는다).
+function probeCardSizes(list, featured) {
+  if (!list.length || !activeCardRenderer) return [];
+  const tpl = document.createElement('template');
+  tpl.innerHTML = list.map(m => activeCardRenderer(m, featured)).join('');
+  for (const img of tpl.content.querySelectorAll('img[src]')) img.removeAttribute('src');
+  const wrap = document.createElement('div');
+  wrap.setAttribute('aria-hidden', 'true');
+  wrap.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden;pointer-events:none';
+  wrap.append(...tpl.content.children);
+  cardLayer.appendChild(wrap);
+  const sizes = [...wrap.children].map(el => ({ id: el.dataset.id, w: el.offsetWidth, h: el.offsetHeight }));
+  wrap.remove();
+  return sizes;
+}
+// 화면 틀에 크기가 없으면(전환 중 숨은 틀) 잴 수 없다 — 같은 상태에서 실패한 잼을 되풀이하지 않고, 틀이 드러나 크기가 바뀌면 다시 잰다.
+let probeBlock = '';
+function measureCardSizes(list, featured) {
+  if (!list.length || !(innerWidth > 0 && innerHeight > 0)) return;
+  const stamp = `${sizeEpoch}|${innerWidth}|${innerHeight}`;
+  if (probeBlock === stamp) return;
+  const sizes = new Map(probeCardSizes(list, featured).map(s => [s.id, s]));
+  let measured = 0;
+  for (const m of list) {
+    const s = sizes.get(String(m.id));
+    if (!s || !(s.w > 0 && s.h > 0)) continue;
+    measured++;
+    const info = sizeInfo(m, featured);
+    if (info.variable) noteExactSize(m, { w: s.w, h: s.h }, featured);
+    else sizeByKey.set(info.key, { w: s.w, h: s.h });
+  }
+  if (!measured) probeBlock = stamp;
+}
+function hasExactSize(m, featured) {
+  const info = sizeInfo(m, featured);
+  return sizeById.has(String(m.id)) || (!info.variable && sizeByKey.has(info.key));
+}
+function estimateCardSize(m, featured) {
+  const info = sizeInfo(m, featured);
+  const stat = info.variable ? sizeStats.get(info.key) : null;
+  return { w: cardWidthOf(m, featured), h: stat ? Math.round(stat.sum / stat.n) : reservedH(m) };
+}
+function modelCardSize(m, featured) {
+  const own = sizeById.get(String(m.id));
+  if (own) return own;
+  const info = sizeInfo(m, featured);
+  if (!info.variable) {
+    const shared = sizeByKey.get(info.key);
+    if (shared) return shared;
+    measureCardSizes([m], featured);
+    return sizeByKey.get(info.key) || estimateCardSize(m, featured);
+  }
+  return estimateCardSize(m, featured);
+}
+function exactCardSize(m, featured) {
+  if (!hasExactSize(m, featured)) measureCardSizes([m], featured);
+  return modelCardSize(m, featured);
+}
+// 판의 맨 아래를 정하는 카드: 열마다 가장 아래 두 장(쌓는 배치에서는 한 열 안에서 아래 카드가 항상 더 아래에 끝난다).
+function columnBottomMoments() {
+  if (extremeCache && extremeCache.arr === moments && extremeCache.len === moments.length && extremeCache.layout === layoutVersion)
+    return extremeCache.list;
+  const cols = new Map();
+  for (const m of moments) {
+    const col = cols.get(m.x);
+    if (!col) cols.set(m.x, [m, null]);
+    else if (m.y > col[0].y) {
+      col[1] = col[0];
+      col[0] = m;
+    } else if (!col[1] || m.y > col[1].y) col[1] = m;
+  }
+  const list = [];
+  for (const [a, b] of cols.values()) {
+    list.push(a);
+    if (b) list.push(b);
+  }
+  extremeCache = { arr: moments, len: moments.length, layout: layoutVersion, list };
+  return list;
+}
+function ensureCardSizes(featured) {
+  syncSizeContext(featured);
+  if (
+    ensuredFor &&
+    ensuredFor.arr === moments &&
+    ensuredFor.len === moments.length &&
+    ensuredFor.epoch === sizeEpoch &&
+    ensuredFor.layout === layoutVersion
+  )
+    return;
+  const first = moments.find(m => m.first) || moments[0];
+  const focus = moments.find(m => m.id === LTDEMO.get?.()) || moments.find(m => m.id === selected);
+  const byKey = new Map();
+  for (const m of moments) {
+    const info = sizeInfo(m, featured);
+    if (!info.variable && !sizeById.has(String(m.id)) && !sizeByKey.has(info.key) && !byKey.has(info.key)) byKey.set(info.key, m);
+  }
+  const need = new Map();
+  for (const m of [...columnBottomMoments(), first, focus]) if (m && !hasExactSize(m, featured)) need.set(String(m.id), m);
+  measureCardSizes([...byKey.values(), ...need.values()], featured);
+  // 어림한 높이로 가장 아래에 끝나는 카드도 정확히 잰다.
+  let low = null;
+  for (const m of moments) {
+    const h = modelCardSize(m, featured).h;
+    if (!low || m.y + h > low.bottom) low = { m, bottom: m.y + h };
+  }
+  if (low && !hasExactSize(low.m, featured)) measureCardSizes([low.m], featured);
+  const done = [...byKey.values(), ...need.values(), ...(low ? [low.m] : [])].every(m => hasExactSize(m, featured));
+  if (done) ensuredFor = { arr: moments, len: moments.length, epoch: sizeEpoch, layout: layoutVersion };
+}
+function windowedCardBox(m) {
+  const featured = featuredForWidth();
+  ensureCardSizes(featured);
+  const size = exactCardSize(m, featured);
+  return { x: m.x, y: m.y, w: size.w, h: size.h };
+}
+function cardBoxOf(m, featured) {
+  const size = modelCardSize(m, featured);
+  return { x: m.x, y: m.y, w: size.w, h: size.h };
+}
+// 큰 판은 그리지 않은 카드의 크기를 전부 읽지 않고, 모양별로 한 번 잰 크기와 배치 정보로 잡는다.
 function boardCards() {
   if (isWindowed()) {
     const featured = featuredForWidth();
+    ensureCardSizes(featured);
     return moments.map(m => ({ id: m.id, ...cardBoxOf(m, featured) }));
   }
   const els = cardElsById();
@@ -954,15 +1138,19 @@ function boardCards() {
 function cardBelowViewportByModel() {
   const vh = viewport.clientHeight;
   const state = currentFilterState();
-  return moments.some(m => (m.y + reservedH(m)) * view.z + view.y > vh + 1 && LT58Model.filterVisible(m, state, connections));
+  const featured = featuredForWidth();
+  ensureCardSizes(featured);
+  return moments.some(m => (m.y + modelCardSize(m, featured).h) * view.z + view.y > vh + 1 && LT58Model.filterVisible(m, state, connections));
 }
 // 휴대폰 판: 다음 한 화면 안의 지연 썸네일만 먼저 요청한다(카드 상자는 배치 정보로 잡는다).
 function warmThumbsNearViewport() {
   const vh = viewport.clientHeight;
+  const featured = featuredForWidth();
+  ensureCardSizes(featured);
   let started = 0;
   for (const m of moments) {
     const top = m.y * view.z + view.y;
-    if (top > vh * 2 || top + reservedH(m) * view.z < 0) continue;
+    if (top > vh * 2 || top + modelCardSize(m, featured).h * view.z < 0) continue;
     const el = cardNodes.get(String(m.id));
     if (!el || el.classList.contains('filteredOut')) continue;
     for (const img of el.querySelectorAll('.lt-yt-preview img[loading="lazy"]')) {
@@ -1003,6 +1191,7 @@ function clearCinemaFocus() {
 function replaceCardNodes() {
   cardLayer.innerHTML = '';
   cardNodes.clear();
+  resetSizeCaches();
   syncCardNodes();
 }
 // 카드 노드를 '보여야 할 카드'와 맞춘다. 큰 판은 화면 근처(extra는 반드시 포함)만, 작은 판은 전부다.
@@ -1039,11 +1228,13 @@ function syncCardNodes({ extra = [] } = {}) {
     filterState = currentFilterState();
   }
   let prev = null;
+  const created = [];
   for (const m of moments) {
     const id = String(m.id);
     let el = cardNodes.get(id);
     if (!el && made.has(id)) {
       el = made.get(id);
+      created.push([m, el]);
       cardNodes.set(id, el);
       const pos = previewPositions?.get(m.id);
       if (pos) {
@@ -1060,6 +1251,15 @@ function syncCardNodes({ extra = [] } = {}) {
       cardLayer.insertBefore(el, prev ? prev.nextSibling : cardLayer.firstChild);
     }
     if (el) prev = el;
+  }
+  // 새로 그린 카드의 실제 크기를 한 번에 읽어 기억한다(그리지 않은 카드는 읽지 않는다).
+  if (windowed && created.length) {
+    const featured = featuredForWidth();
+    syncSizeContext(featured);
+    for (const [m, el] of created) {
+      const w = el.offsetWidth, h = el.offsetHeight;
+      if (w > 0 && h > 0) noteExactSize(m, { w, h }, featured);
+    }
   }
 }
 function releaseBoardBootHold() {
@@ -1492,7 +1692,7 @@ placeAll();
 function focusMoment(id, caption) {
   let m = moments.find(x => x.id === id),
     el = cardNodes.get(String(id)),
-    size = isWindowed() ? cardBoxOf(m, featuredForWidth()) : { w: el.offsetWidth, h: el.offsetHeight },
+    size = isWindowed() ? windowedCardBox(m) : { w: el.offsetWidth, h: el.offsetHeight },
     cx = m.x + size.w / 2,
     cy = m.y + size.h / 2;
   let vw = viewport.clientWidth,

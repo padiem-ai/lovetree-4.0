@@ -694,3 +694,84 @@ test('#1890 큰 판(300순간) 휴대폰: 아래로 스크롤하면 끝 순간�
     await context.close();
   } finally { await browser.close(); server.close(); }
 });
+
+// #1890: 그리지 않은 카드의 계산 자리·크기는 그렸을 때와 같아야 한다(보드 배치는 전과 같다).
+// 영상·쇼츠(세로)·사진·링크·짧은/긴 메모·긴 제목·꼬리표 줄이 섞인 300순간을 처음 화면에서 한 번 잰 값과,
+// 판을 돌며 실제로 그린 카드의 자리·크기를 견준다.
+const mixedTree = (n) => {
+  const urls = ['https://youtu.be/dQw4w9WgXcQ', 'https://www.youtube.com/shorts/abcdefghijk', 'https://example.com/photo.jpg', 'https://example.com/page', '', ''];
+  const moments = Array.from({ length: n }, (_, i) => {
+    const kind = i % 6;
+    return {
+      id: 'x' + i, title: i % 5 === 0 ? '아주 긴 제목이 두 줄을 넘겨 카드 몸통을 넘치게 만든다 ' + (i + 1) : '순간 ' + (i + 1),
+      date: '2026-0' + ((i % 9) + 1) + '-1' + (i % 9), emotion: '설렘', note: kind === 5 ? '긴 메모 '.repeat(24) : '메모 ' + (i + 1),
+      parentId: i ? 'x0' : null, relation: '', url: urls[kind], x: null, y: null, rot: 0, color: 'violet',
+      keywords: i % 7 === 0 ? ['가수:테스트', '무대:쇼', '노래:길고 긴 노래 이름이 칩 줄을 넘긴다'] : []
+    };
+  });
+  const edges = [];
+  for (let i = 1; i < n; i++) edges.push({ id: 'e' + i, kind: 'parent', from: 'x0', to: 'x' + i, reason: '' });
+  return { id: 'mixed' + n, title: '섞은 ' + n, moments, edges };
+};
+
+test('#1890 큰 판(300순간·종류 섞음): 창 밖 순간의 계산 자리·크기가 그렸을 때와 1px 안에서 같다(1440·390)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const tree = mixedTree(300);
+  const server = await serve({ '/__host-1890x.html': hostHTML(tree) });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      const { context, frame, problems } = await openHost(browser, `${base}/__host-1890x.html`, { width, height });
+      const drawnAtFirst = await frame.evaluate(() => document.querySelectorAll('#cardLayer .card').length);
+      assert.ok(drawnAtFirst > 0 && drawnAtFirst < 150, `${width}: 처음엔 화면 근처만 그린다(${drawnAtFirst}장)`);
+      const r = await frame.evaluate(() => {
+        const before = new Map(boardCards().map((c) => [c.id, c]));
+        const boundsBottom = mobileBoardBounds()?.bottom ?? null;
+        const ids = window.__LT58.moments.map((m) => m.id);
+        // 모양이 높이를 정하는 카드(영상·쇼츠·사진, 꼬리표 없음)와 글자 길이가 높이를 정하는 카드(링크·메모·꼬리표)
+        const fixedKind = (id) => { const i = Number(id.slice(1)); return i % 6 < 3 && i % 7 !== 0; };
+        // 초점: 아직 그리지 않은 글자 길이형 카드로 가면 그 카드가 보이는 칸 가운데 온다(넓은 화면 — 실제 크기로 계산해야 맞는다).
+        let focusBad = 0, focusMax = 0, focusTried = 0;
+        if (innerWidth >= 700) {
+          const targets = ids.filter((id) => !fixedKind(id)).filter((_, k) => k % 7 === 3);
+          for (const id of targets) {
+            if (document.querySelector(`#cardLayer .card[data-id="${id}"]`)) continue;
+            focusBoardMoment(id, false);
+            const el = document.querySelector(`#cardLayer .card[data-id="${id}"]`);
+            const m = window.__LT58.moments.find((x) => x.id === id);
+            const err = Math.abs((m.x + el.offsetWidth / 2) * view.z + view.x - viewport.clientWidth / 2) + Math.abs((m.y + el.offsetHeight / 2) * view.z + view.y - viewport.clientHeight / 2);
+            focusTried++; focusMax = Math.max(focusMax, err); if (err > 1) focusBad++;
+          }
+        }
+        const seen = new Map();
+        const grab = () => { for (const el of document.querySelectorAll('#cardLayer .card')) if (!seen.has(el.dataset.id)) seen.set(el.dataset.id, { left: el.offsetLeft, top: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }); };
+        grab();
+        for (let i = 0; i < ids.length; i += 4) { focusBoardMoment(ids[i], false); grab(); }
+        const max = { x: 0, y: 0, w: 0, fixedH: 0, variableH: 0 };
+        let bad = 0, bottom = 0;
+        const sizes = new Set();
+        for (const [id, a] of seen) {
+          const b = before.get(id);
+          const d = { x: Math.abs(a.left - b.x), y: Math.abs(a.top - b.y), w: Math.abs(a.w - b.w), h: Math.abs(a.h - b.h) };
+          max.x = Math.max(max.x, d.x); max.y = Math.max(max.y, d.y); max.w = Math.max(max.w, d.w);
+          if (fixedKind(id)) max.fixedH = Math.max(max.fixedH, d.h); else max.variableH = Math.max(max.variableH, d.h);
+          if (d.x > 1 || d.y > 1 || d.w > 1 || (fixedKind(id) && d.h > 1)) bad++;
+          bottom = Math.max(bottom, a.top + a.h);
+          sizes.add(a.w + 'x' + a.h);
+        }
+        return { seen: seen.size, max, bad, bottom, boundsBottom, sizes: [...sizes].sort(), focusBad, focusMax, focusTried };
+      });
+      assert.equal(r.seen, 300, `${width}: 판을 돌며 300장을 모두 그려 봤다(${r.seen}장)`);
+      assert.ok(r.sizes.length >= 5, `${width}: 카드 크기 종류가 여러 가지다(${r.sizes.join(' ')})`);
+      assert.equal(r.bad, 0, `${width}: 자리·폭·모양형 높이가 실제와 1px 넘게 다른 순간 ${r.bad}개 (최대 차이 ${JSON.stringify(r.max)})`);
+      assert.ok(Math.abs(r.bottom - r.boundsBottom) <= 1, `${width}: 판 맨 아래 계산(${r.boundsBottom})과 실제(${r.bottom})가 1px 안이다`);
+      if (width >= 700) {
+        assert.ok(r.focusTried >= 5, `${width}: 그리지 않은 글자 길이형 카드로 초점을 옮겨 봤다(${r.focusTried}장)`);
+        assert.equal(r.focusBad, 0, `${width}: 초점 카드가 보이는 칸 가운데 온다(최대 오차 ${r.focusMax}px)`);
+      }
+      assert.equal(problems.length, 0, `${width}: 화면 문제 없음 (${problems.join(' | ') || '없음'})`);
+      await context.close();
+    }
+  } finally { await browser.close(); server.close(); }
+});
