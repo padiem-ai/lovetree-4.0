@@ -12,6 +12,7 @@ import {mountPrivateUpload} from '../private-upload.mjs';
 import {fetchVideoTitle} from '../video-title.mjs';
 import {loadYouTubeIframeApi, createSegmentCapture} from '../segment-capture.mjs';
 import {askAppConfirm} from '../confirm.mjs';
+import {createMomentDraft} from './moment-draft.mjs';
 
 // #934: 링크 칸에 열 수 없는 주소가 남았을 때의 안내 — 미리보기 경고('링크를 열 수 없어요')와
 // 저장 판정이 같은 뜻을 말하도록 한 문장으로 둔다. 칸을 비우면 링크 없이 저장하는 길을 알려 준다.
@@ -45,6 +46,13 @@ export function createPanels(deps) {
   let editorMode = 'add';
   let restoreEditor = false;
   let formBaseline = '';
+  let initializingEditor = false;
+  const draftSubject = () => getSource() === 'server' && getMember()?.snapshot().writable ? getMember().snapshot().subject : null;
+  const draft = createMomentDraft({form: $('moment-form'), dialog: $('write-panel'), subject: draftSubject, sync: () => { syncEmotionChips(); updateMediaPreview(); }, notify});
+  function beginDraft() {
+    const c = window.LT41;
+    draft.begin(draftSubject(), c?.tree?.id, editorMode, editorMode === 'edit' ? c?.momentId : parentChoice);
+  }
   let parentBaseline = '';
   let treeBaseline = '';
   // #1700: 사진 표지 저장의 비동기 서버 실패는 폼 값이 같아도 닫기 전 확인한다.
@@ -162,7 +170,7 @@ export function createPanels(deps) {
     // #462: ＋ 순간 추가는 늘 새 순간이다. 직전에 '이 순간 수정'으로 연 상태(제목 '순간 수정'·그 순간의 값·
     // 수정 전용 묶음)가 남아, 자세한 추가에서 저장하면 그 순간을 고쳐 버리던 것을 여기서 비운다.
     parentChoice = '';
-    if (editorMode === 'edit') resetToAdd();
+    if (!$('write-panel').open || editorMode === 'edit') { draft.end(); resetToAdd(); }
     formBaseline = '';
     parentBaseline = parentValue();
   }
@@ -209,9 +217,10 @@ export function createPanels(deps) {
     const input = $('moment-form').elements.emotion;
     if (input) input.value = value;
     syncEmotionChips();
+    draft.capture();
   }
   function onWriteTab(tab) {
-    if (tab !== 'detailed' || formBaseline) return;
+    if (tab !== 'detailed' || formBaseline || initializingEditor) return;
     const form = $('moment-form');
     if (!form.elements.date.value) { form.elements.date.value = localDateOnly(); $('stage-date-hint').hidden = false; } // #547: 기기의 오늘(UTC 아님); #627: 자동으로 채운 무대 날짜에는 안내를 붙인다
     if (!form.elements.emotion.value) form.elements.emotion.value = '설렘';
@@ -221,6 +230,7 @@ export function createPanels(deps) {
     const parent = window.LT41?.tree?.moments.find(moment => moment.id === addParentMomentId());
     if (parent && !$('editor-context').textContent) $('editor-context').textContent = `새 순간 추가 · ${parent.title}에서 이어집니다.`;
     paintEditorParentSummary(parent);
+    if ($('write-panel').open) beginDraft();
   }
   function detailedDirty() {
     return $('write-panel').open && $('write-easy').hidden
@@ -259,6 +269,7 @@ export function createPanels(deps) {
       notify('파일 전송을 마치거나 취소한 뒤 작업을 바꿔 주세요.');
       return;
     }
+    draft.capture();
     uploads.reset();
     const c = window.LT41;
     prepareAddParent(mode === 'add' ? parentId : '');
@@ -269,12 +280,14 @@ export function createPanels(deps) {
       notify('먼저 순간을 선택해 주세요.');
       return;
     }
+    draft.end();
     editorMode = mode;
     // #425: 같은 창이다. 더하기는 위쪽 탭 [쉬운 추가 | 자세한 추가]가 있고, 수정은 탭 없이 제목만 '순간 수정'.
     $('write-panel-title').textContent = mode === 'edit' ? '순간 수정' : '순간 추가';
     $('write-eyebrow').textContent = mode === 'edit' ? '나의 순간' : '순간 추가';
     dwrite.setTabsVisible(mode !== 'edit');
-    if (mode !== 'edit') dwrite.show('detailed');
+    initializingEditor = true;
+    try { if (mode !== 'edit') dwrite.show('detailed'); } finally { initializingEditor = false; }
     const form = $('moment-form');
     form.reset();
     $('editor-board-styles').hidden = mode !== 'edit';
@@ -333,11 +346,12 @@ export function createPanels(deps) {
     updateMediaPreview();
     formBaseline = new URLSearchParams(new FormData(form)).toString();
     parentBaseline = parentValue();
+    return true;
   }
 
   function setEditorMode(mode, parentId = '') {
     if (formDirty() && !restoreEditor) return false;
-    applyEditorMode(mode, parentId);
+    if (applyEditorMode(mode, parentId) && $('write-panel').open) beginDraft();
     return true;
   }
 
@@ -353,11 +367,12 @@ export function createPanels(deps) {
     const mode = ['new', 'add', 'edit'].includes(requestedMode) ? requestedMode : window.LT41 ? 'add' : 'new';
     if (mode === 'new') { openFirstJourney(); return; }
     if (formDirty() && !restoreEditor && !(await askAppConfirm('현재 입력을 비우고 작업을 바꿀까요?'))) return;
-    applyEditorMode(mode, parentId);
+    const applied = applyEditorMode(mode, parentId);
     panel('write-panel');
+    if (applied) beginDraft();
     // #898: 창을 열 때는 맨 위부터 — 쉬운 추가에서 내용을 읽다가 '지금 다듬기'로 넘어오면 스크롤이 중간에 남고,
     // 초점을 노트 칸으로 옮기는 것만으로도 창이 스크롤된다. 초점을 준 뒤에 맨 위로 되돌린다.
-    queueMicrotask(() => { $('moment-form').elements.note.focus(); $('write-panel').scrollTop = 0; });
+    queueMicrotask(() => { if (draft.canSubmit()) $('moment-form').elements.note.focus(); $('write-panel').scrollTop = 0; });
   }
 
   // #380 5번: 표지를 정하는 방법은 한 줄에서 하나만 고른다(첫 순간(기본)·순간에서·디자인·사진).
@@ -481,7 +496,7 @@ export function createPanels(deps) {
           onReady: () => {
             if (token !== segmentToken || !frame.isConnected) return;
             segmentPlayer = player;
-            segmentCapture = createSegmentCapture({player, form: $('moment-form'), scope: document});
+            segmentCapture = createSegmentCapture({player, form: $('moment-form'), scope: document, onChange: draft.capture});
             if (block) { block.hidden = !segmentCapture; block.dataset.segmentState = segmentCapture ? 'ready' : 'no-ui'; }
           },
           // 재생할 수 없는 영상(권한·삭제·오류 153 등)은 단추를 숨기고 글자 입력만 남긴다.
@@ -738,7 +753,7 @@ export function createPanels(deps) {
   }
   $('moment-form').onsubmit = e => {
     e.preventDefault();
-    if (getUploads().busy) return;
+    if (getUploads().busy || !draft.canSubmit()) return;
     const linkError = linkFieldError();
     if (linkError) {
       $('form-error').textContent = linkError;
@@ -783,6 +798,8 @@ export function createPanels(deps) {
       //  성공한 단계의 기준값만 갱신하고, 무엇이 안 됐는지 폼 오류 줄로 알린다(#905: 성공 진행 안내는 띄우지 않는다).
       const sel = editorMode === 'add' ? { ...selection(), momentId: addParentMomentId() } : selection();
       getMember().apply(editorMode, {...Object.fromEntries(new FormData(e.target)), ...editorMediaTitle()}, sel, editorMode === 'add' ? {moment:true} : undefined);
+      draft.clear();
+      draft.end();
       formBaseline = new URLSearchParams(new FormData(e.target)).toString();
       const failedNotes = [];
       if (editorMode === 'edit') {
@@ -838,9 +855,12 @@ export function createPanels(deps) {
     form.elements.startSeconds.value = '';
     form.elements.endSeconds.value = '';
     updateMediaPreview();
+    draft.capture();
   };
   $('editor-restore').onclick = () => {
     if (editorMode !== 'edit' || getUploads()?.busy) return;
+    draft.clear();
+    draft.end();
     restoreEditor = true;
     try { setEditorMode('edit'); } finally { restoreEditor = false; }
   };
@@ -869,6 +889,8 @@ export function createPanels(deps) {
     try {
       getMember().apply('delete', {}, { treeId: tree.id, momentId });
       const after = getMember().state().trees.find(item => item.id === tree.id);
+      draft.clear();
+      draft.end();
       $('write-panel').close();
       notify('지웠어요.', {
         hold: true,
@@ -890,6 +912,7 @@ export function createPanels(deps) {
   // 업로드 모듈이 파일을 바꾼 뒤 미리보기·자동 제목 안내를 다시 그린다.
   function uploadsChanged() {
     updateMediaPreview();
+    draft.capture();
   }
 
   function focusTitleInput() {

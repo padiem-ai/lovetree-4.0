@@ -352,3 +352,120 @@ test('970 실행: 쓰기 창 탭 — 입력 유지·방향키 이동·aria-selec
     }
   } finally { await browser.close(); await new Promise((ok) => server.close(ok)); }
 });
+
+// #1852: local draft survives a fresh document and is removed only after save or discard.
+test('#1852 draft restore and discard (390 and 1440)', {skip: skip970 || !REQUIRE970 ? skip970 || 'LT_970_REQUIRE=1' : false, timeout: 180000}, async () => {
+  const server = await serve();
+  let browser;
+  try {
+    browser = await chromium970.launch({headless: true});
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    for (const width of [390, 1440]) {
+      const ctx = await browser.newContext({viewport: {width, height: width === 390 ? 844 : 900}, reducedMotion: 'reduce'});
+      try {
+        let subject = 'draft-test-one';
+        const {mkdirSync} = await import('node:fs');
+        const state = {version: 1, trees: [tree970()], prefs: {}};
+        await ctx.route('**/api/**', r => r.fulfill({status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}'}));
+        await ctx.route('**/api/workspace**', r => r.fulfill({status: subject ? 200 : 401, contentType: 'application/json', body: JSON.stringify(subject ? {revision: 1, state, subject, writeSubjectBound: true, savedAt: '2026-11-18T09:00:00.000Z'} : {error:{code:'login_required'}})}));
+        await ctx.route('**://i.ytimg.com/**', r => r.fulfill({status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'}));
+        const page = await ctx.newPage();
+        async function enter(p, reload = false) {
+          if (reload) await p.reload({waitUntil:'load'});
+          else await p.goto(origin + '/v41/?account=1#shelf', {waitUntil:'load'});
+          await p.waitForFunction(() => !!window.LT41?.trees?.length);
+          const entry = p.locator('#write-menu:visible, #mobile-add:visible').first();
+          await entry.click();
+          await p.locator('#write-panel[open]').waitFor();
+          await p.locator('#write-tab-detailed').click();
+        }
+        const field = (p, name) => p.locator('#moment-form [name="' + name + '"]');
+        const drafts = p => p.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('lt41.momentDraft.')));
+        await enter(page);
+        await field(page, 'title').fill('draft title');
+        await field(page, 'note').fill('draft note');
+        await page.locator('#emotion-chips [data-emotion="위로"]').click();
+        await page.locator('#media-change-toggle').click();
+        await field(page, 'url').fill(URL_OK);
+        await field(page, 'startSeconds').fill('00:12');
+        await field(page, 'endSeconds').fill('00:23');
+        await enter(page, true);
+        const question = page.getByText('쓰던 내용을 이어서 쓸까요?', {exact:true});
+        await question.waitFor({timeout:5000});
+        if (process.env.LT_1852_CAPTURE === '1') { mkdirSync('.zwork/1852', {recursive:true}); await page.screenshot({path:'.zwork/1852/add-restore-'+width+'.png'}); }
+        await page.getByRole('button', {name:'이어 쓰기', exact:true}).click();
+        for (const [name, value] of Object.entries({title:'draft title', note:'draft note', emotion:'위로', url:URL_OK, startSeconds:'00:12', endSeconds:'00:23'})) assert.equal(await field(page,name).inputValue(), value, width + ': restored ' + name);
+        await page.locator('#moment-form button[type=submit]').click();
+        await page.locator('#write-panel[open]').waitFor({state:'hidden'});
+        assert.equal((await drafts(page)).length, 0, width + ': save removes draft');
+        await enter(page, true);
+        await field(page, 'note').fill('discard this');
+        assert.equal((await drafts(page)).length, 1);
+        await page.locator('#editor-cancel').click();
+        await page.locator('#lt-close-confirm-yes').click();
+        await page.locator('#write-panel[open]').waitFor({state:'hidden'});
+        assert.equal((await drafts(page)).length, 0, width + ': cancel removes draft');
+        await enter(page, true);
+        await field(page, 'note').fill('first tab');
+        const other = await ctx.newPage();
+        await enter(other);
+        await other.getByRole('button', {name:'이어 쓰기', exact:true}).click();
+        await field(other, 'note').fill('second tab');
+        await field(page, 'note').fill('stale first tab');
+        await enter(other, true);
+        await other.getByRole('button', {name:'이어 쓰기', exact:true}).click();
+        assert.equal(await field(other,'note').inputValue(), 'second tab', width + ': stale tab cannot overwrite');
+        await field(other,'note').fill('private draft');
+        subject = 'draft-test-two';
+        await enter(other, true);
+        assert.equal(await other.getByText('쓰던 내용을 이어서 쓸까요?', {exact:true}).count(), 0, width + ': other account cannot see draft');
+        assert.equal(await field(other,'note').inputValue(), '');
+        // A guest reload may render a sample or login prompt, but must never restore another account's text.
+        await other.locator('#editor-cancel').click();
+        subject = null;
+        await other.reload({waitUntil:'load'});
+        await other.locator('#write-menu:visible, #mobile-add:visible, #home-add:visible').first().click().catch(() => {});
+        assert.equal(await other.getByText('쓰던 내용을 이어서 쓸까요?', {exact:true}).count(), 0);
+        assert.equal(await other.locator('#write-panel[open]').count(), 0);
+        assert.equal((await drafts(other)).length, 1, width + ': guest cannot clear private draft');
+        subject = 'draft-test-two';
+        await other.goto(origin + '/v41/?account=1#shelf', {waitUntil:'load'});
+        await other.waitForFunction(() => !!window.LT41?.trees?.length);
+        // Send the same message that the book or board edit control sends from its frame.
+        const tree = state.trees[0];
+        const moment = tree.moments[0];
+        async function openEdit(p, reload = false) {
+          if (reload) { await p.reload({waitUntil:'load'}); await p.waitForFunction(() => !!window.LT41?.trees?.length); }
+          await p.waitForFunction(() => { const f = document.getElementById('view'); return !!f?.contentDocument?.body && f.contentDocument.URL !== 'about:blank'; });
+          const frame = await (await p.locator('#view').elementHandle()).contentFrame();
+          await frame.evaluate(({treeId,momentId}) => parent.postMessage({type:'lt41-write', mode:'edit',treeId,momentId}, location.origin), {treeId:tree.id,momentId:moment.id});
+          await p.locator('#write-panel[open]').waitFor();
+          assert.equal(await p.locator('#write-panel-title').textContent(), '순간 수정');
+        }
+        await openEdit(other);
+        await field(other,'title').fill('edit title');
+        await field(other,'note').fill('edit note');
+        await other.locator('#emotion-chips [data-emotion="위로"]').click();
+        await other.locator('#media-change-toggle').click();
+        await field(other,'url').fill(URL_OK);
+        await field(other,'startSeconds').fill('00:12');
+        await field(other,'endSeconds').fill('00:23');
+        await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await openEdit(other, true);
+        await other.getByText('쓰던 내용을 이어서 쓸까요?', {exact:true}).waitFor();
+        if (process.env.LT_1852_CAPTURE === '1') await other.screenshot({path:'.zwork/1852/edit-restore-'+width+'.png'});
+        await other.getByRole('button', {name:'이어 쓰기', exact:true}).click();
+        for (const [name,value] of Object.entries({title:'edit title',note:'edit note',emotion:'위로',url:URL_OK,startSeconds:'00:12',endSeconds:'00:23'})) assert.equal(await field(other,name).inputValue(),value,width+': edit '+name);
+        await other.locator('#moment-form button[type=submit]').click();
+        await other.locator('#write-panel[open]').waitFor({state:'hidden'});
+        assert.equal((await drafts(other)).length,1,width+': edit save keeps only first account draft');
+        await openEdit(other,true);
+        await field(other,'note').fill('edit discard');
+        await other.locator('#editor-cancel').click();
+        await other.locator('#lt-close-confirm-yes').click();
+        await other.locator('#write-panel[open]').waitFor({state:'hidden'});
+        assert.equal((await drafts(other)).length,1,width+': edit cancel keeps only first account draft');
+      } finally { await ctx.close(); }
+    }
+  } finally { if (browser) await browser.close(); await new Promise(ok => server.close(ok)); }
+});
