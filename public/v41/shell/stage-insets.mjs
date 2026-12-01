@@ -14,7 +14,11 @@ export function mountStageInsets(stage) {
 
   function sync() {
     const caption = doc.getElementById('lt-visitor-caption');
-    if(caption&&caption!==observedCaption){observer.observe(caption);observedCaption=caption;}
+    if (caption !== observedCaption) {
+      if (observedCaption) observer.unobserve(observedCaption);
+      if (caption) observer.observe(caption);
+      observedCaption = caption;
+    }
     const row = links?.getBoundingClientRect();
     // 아래 줄이 화면에 고정된 경우에만 그 높이만큼 여백을 둔다. 여정에서는 흐름 안에 있어 겹치지 않는다(#1819).
     const reservesLinks = doc.body.matches('.home-screen, .share-visitor, .lt-journey') && row?.height &&
@@ -22,7 +26,17 @@ export function mountStageInsets(stage) {
     const bannerHeight = banner && !banner.hidden && banner.getClientRects().length ? banner.getBoundingClientRect().height : 0;
     root.style.setProperty('--lt-stage-top', stage.getBoundingClientRect().top + 'px');
     root.style.setProperty('--lt-safe-top', ((caption?.getBoundingClientRect().height || 0) + bannerHeight) + 'px');
-    root.style.setProperty('--lt-safe-bottom', (reservesLinks ? row.height + parseFloat(win.getComputedStyle(links).bottom) : 0) + 'px');
+    const linkInset=reservesLinks?row.height+parseFloat(win.getComputedStyle(links).bottom):0;
+    const countInset=parseFloat(win.getComputedStyle(stage).getPropertyValue('--lt-home-count-inset'))||0;
+    root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset)+'px');
+
+    // 안전 영역은 셸에서 계산하고, 각 장은 이 값을 자기 스크롤 끝에서 쓴다.
+    const fabEndSpace = '--lt-fab-end-space';
+    const endSpace = win.getComputedStyle(doc.body).getPropertyValue(fabEndSpace).trim();
+    for (const frame of stage.querySelectorAll(':scope > iframe')) {
+      const style = frame.contentDocument?.documentElement?.style;
+      if (style && style.getPropertyValue(fabEndSpace) !== endSpace) style.setProperty(fabEndSpace, endSpace);
+    }
   }
 
   function point(event, frame, child) {
@@ -38,10 +52,9 @@ export function mountStageInsets(stage) {
 
   function surface(event) {
     if (event.target !== stage && !links?.contains(event.target)) return null;
-    if (!parseFloat(root.style.getPropertyValue('--lt-safe-bottom'))) return null;
     const frame = stage.querySelector('#view:not([hidden])');
     const child = frame?.contentDocument;
-    if (!child?.defaultView) return null;
+    if (!child?.defaultView || !parseFloat(win.getComputedStyle(frame).paddingBottom)) return null;
     const xy = point(event, frame, child);
     const board = child.getElementById('viewport');
     const map = child.querySelector('canvas#stage');
@@ -173,8 +186,9 @@ export function mountStageInsets(stage) {
   }, true);
 
   const observer = new ResizeObserver(sync);
-  for (const el of [header, links, banner]) if (el) observer.observe(el);
-  new MutationObserver(sync).observe(doc.body, {attributes:true, attributeFilter:['class','data-fab-lift','hidden'], subtree:true});
+  for (const el of [stage, header, links, banner]) if (el) observer.observe(el);
+  stage.addEventListener('load', sync, true);
+  new MutationObserver(sync).observe(doc.body, {attributes:true, attributeFilter:['class','data-fab-lift','data-member','hidden'], subtree:true});
   sync();
   return sync;
 }

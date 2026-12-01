@@ -20,8 +20,7 @@ export function fixtureTree() {
 }
 
 /** 상태 하나를 새 브라우저 맥락에서 연다. kind: member(로그인)·guest(로그아웃)·share(공개 감상 손님). */
-export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null } = {}) {
-  const tree = fixtureTree();
+export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree() } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR', timezoneId: 'Asia/Seoul', hasTouch: touch, isMobile: touch });
   await ctx.addInitScript(([t, ids, notice]) => {
     try {
@@ -92,7 +91,7 @@ export const BOX_FN = function (selector) {
 };
 
 /** 화면 iframe(#view) 안에서 보이는 단추·링크·입력과 글자를 가진 요소를 셸 좌표로 모은다(그림자 DOM 포함). */
-export const FRAME_ITEMS_FN = function () {
+export const FRAME_ITEMS_FN = function (clipToFrame = false) {
   const out = [];
   const v = document.querySelector('#view');
   const doc = v?.contentDocument;
@@ -112,7 +111,11 @@ export const FRAME_ITEMS_FN = function () {
       const interactive = /^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
       const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').trim();
       if (!own && !interactive) continue;
-      const x = offsetX + r.left, y = offsetY + r.top, right = offsetX + r.right, b = offsetY + r.bottom;
+      const clientWidth = doc.documentElement.clientWidth, clientHeight = doc.documentElement.clientHeight;
+      const x = offsetX + (clipToFrame ? Math.max(0, r.left) : r.left);
+      const y = offsetY + (clipToFrame ? Math.max(0, r.top) : r.top);
+      const right = offsetX + (clipToFrame ? Math.min(clientWidth, r.right) : r.right);
+      const b = offsetY + (clipToFrame ? Math.min(clientHeight, r.bottom) : r.bottom);
       if (b <= offsetY || y >= offsetY + v.contentDocument.documentElement.clientHeight || right <= offsetX || x >= offsetX + v.contentDocument.documentElement.clientWidth) continue;
       // 굴러가는 상자(실제로 넘쳐 스크롤되는 조상) 안의 내용인지 — 화면에 고정된 단추 줄·안내와 구분한다.
       let scroll = false;

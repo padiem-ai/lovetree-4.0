@@ -95,7 +95,7 @@ export function clearMomentFollowScope(){
  return panel?!panel.dispatchEvent(new CustomEvent(FOLLOW_SCOPE_EVENT,{detail:false,cancelable:true})):false;
 }
 
-export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,api=null,when=null,historyLayers=null,isMember=()=>false,getShareContext=()=>'',onScopeChange=null,onPaint=null,requireLogin=null,viewerHide=createViewerHide(),onViewerHideChange=null,communityFollows=null}){
+export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,api=null,when=null,historyLayers=null,isMember=()=>false,getShareContext=()=>'',onScopeChange=null,onPaint=null,requireLogin=null,canHide=isMember,viewerHide=createViewerHide(),onViewerHideChange=null,getFavoriteArtists=()=>[],openFavoriteArtists=null,communityFollows=null}){
  const stage=el('div','moments-stage');
  const handleOf=item=>publicOwnerHandle(item?.owner);
  const ownerTextOf=item=>{const handle=handleOf(item);return handle?`@${handle}`:'이름 없는 정원사';};
@@ -249,7 +249,9 @@ let soundButton=null;
  const followNotice=el('span','moments-follow-notice');followNotice.setAttribute('role','status');
  const hideTree=el('button','moments-owner-hide','이 트리 그만 보기');hideTree.type='button';
  const hideMoment=el('button','moments-owner-hide','이 순간 그만 보기');hideMoment.type='button';
- ownerMenu.append(ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment);
+ // #1864: 같은 메뉴에 한 줄만 더한다 — 이 기록자의 모든 트리·순간을 이 기기에서 뺀다.
+ const hideOwner=el('button','moments-owner-hide','이 기록자 안 보기');hideOwner.type='button';
+ ownerMenu.append(ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner);
  let ownerMenuOpener=null;
  function closeOwnerMenu(restoreFocus=false){
   ownerMenu.hidden=true;
@@ -401,7 +403,7 @@ let soundButton=null;
   }catch{notify?.(SHARE_COPY_FAILURE);}
  }
 
- let items=[],index=0,loading=false,token=0,frames=[],seen=new Set(),unmuted=false,wantSound=false,touchY=null,activeTag='',groups=[];
+ let items=[],index=0,loading=false,token=0,frames=[],seen=new Set(),unmuted=false,wantSound=false,touchY=null,activeTag='';
  let panelActive=false,playbackTime=null,resumePlayback=null,ownerReturnFeed=null;
  const viewed=new Set();
  let previewHasMore=false;
@@ -508,7 +510,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   stillToggle.setAttribute('aria-pressed',String(includeStill));stillToggle.classList.toggle('is-active',includeStill);
   stillToggle.onclick=()=>{includeStill=!includeStill;rememberIncludeStill(includeStill);closeScope();resetList();renderScopeChips();void load();};scopeMenu.append(stillToggle);
   if(viewerHide.count()){
-   const clear=el('button','moments-scope-chip moments-hide-clear',`숨긴 트리·순간 ${viewerHide.count()}개 · 모두 다시 보기`);clear.type='button';
+   const clear=el('button','moments-scope-chip moments-hide-clear',`숨긴 트리·순간·기록자 ${viewerHide.count()}개 · 모두 다시 보기`);clear.type='button';
    clear.onclick=()=>{closeScope();viewerHide.clear();onViewerHideChange?.();reloadHiddenFeed();};scopeMenu.append(clear);
   }
   scopeSummary.hidden=scope!=='tree'||followScope;scopeReset.hidden=scope!=='tree'||followScope;
@@ -565,22 +567,32 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   if(!panel.hidden&&panel.closest?.('dialog')?.open)void load();
   return true;
  }
-  // #1845 2번: 가수 고르기는 보는 범위 메뉴 안에 둔다(예전 가수 칩 줄은 이 메뉴로 합쳤다). 목록은 서버가 센 상위 가수와 같다.
-  function artistChip(value,label,pressed){
+  // 보는 범위에서는 둘러보기와 같은 기기 즐겨찾기를 쓴다.
+  const isArtistSelected=name=>tagOfArtist(name)===activeTag;
+  const selectFavoriteArtist=name=>setArtist(isArtistSelected(name)?'':name);
+  function favoriteArtistsChanged(name,removed){
+   if(removed&&isArtistSelected(name)){
+    if(!panel.hidden){setArtist('');return;}
+    rememberArtist('');activeTag='';resetList();
+   }
+   if(!panel.hidden)renderScopeChips();
+  }
+  function artistChip(value,label){
    const button=el('button','moments-artist-chip',label);button.type='button';button.dataset.artist=value;
-   button.setAttribute('aria-pressed',String(pressed));button.classList.toggle('is-active',pressed);
-   button.onclick=()=>{closeScope();setArtist(value);};
+   button.setAttribute('aria-pressed',String(isArtistSelected(value)));button.classList.toggle('is-active',isArtistSelected(value));
+   button.onclick=()=>{closeScope();selectFavoriteArtist(value);};
    return button;
   }
   function artistMenuParts(){
-   const active=artistOfTag(activeTag);
-   const names=[],keys=new Set();
-   const add=value=>{const text=String(value||'').trim(),key=tagKey(text);if(!text||!key||keys.has(key))return;keys.add(key);names.push(text);};
-   for(const g of groups||[])add(g?.value);
-   add(active); // 고른 가수가 목록 밖이어도 선택을 잃지 않게 마지막에 남긴다
-   if(!names.length)return [];
+   const active=artistOfTag(activeTag),names=[...getFavoriteArtists()];
+   if(active&&!names.some(isArtistSelected))names.push(active);
    const list=el('div','moments-artist-list');
-   list.append(artistChip('','전체',!active),...names.map(name=>artistChip(name,name,tagKey(name)===tagKey(active))));
+   list.append(artistChip('','전체'),...names.map(name=>artistChip(name,name)));
+   if(openFavoriteArtists){
+    const add=el('button','moments-artist-chip','+ 가수 더하기');add.type='button';
+    add.onclick=()=>{closeScope();openFavoriteArtists();};
+    list.append(add);
+   }
    return [el('p','moments-scope-heading','가수'),list];
   }
   // 가수를 고른다. '전체'는 가수 조건을 뺀다. 보는 범위(전체·내 순간·트리) 안에서 그 가수 순간만 처음부터 다시 받는다.
@@ -608,7 +620,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    artistSettled=true;
    activeTag=tagOfArtist(readRememberedArtist());
   }
- scopeTrigger.onclick=()=>{const opening=scopeMenu.hidden;scopeMenu.hidden=!opening;scopeTrigger.setAttribute('aria-expanded',String(opening));if(opening)scopeMenu.style.setProperty('--lt-moments-menu-max-height',Math.max(44,window.innerHeight-scopeTrigger.getBoundingClientRect().bottom-12)+'px');};
+ scopeTrigger.onclick=()=>{const opening=scopeMenu.hidden;scopeMenu.hidden=!opening;scopeTrigger.setAttribute('aria-expanded',String(opening));if(opening){renderScopeChips();scopeMenu.style.setProperty('--lt-moments-menu-max-height',Math.max(44,window.innerHeight-scopeTrigger.getBoundingClientRect().bottom-12)+'px');}};
  scopeReset.onclick=()=>{treeTitle='';treeOwner='';scopeShareId='';chooseScope('all');};
  if(typeof document.addEventListener==='function')document.addEventListener('pointerdown',event=>{if(!scopeChips.contains(event.target))closeScope();if(!treePicker.hidden&&!treePicker.contains(event.target))treePicker.hidden=true;if(!ownerMenu.contains(event.target)&&!treeLine.contains(event.target)&&!cardTree.contains(event.target))closeOwnerMenu();});
  scopeChips.addEventListener('keydown',event=>{if(event.key==='Escape'){closeScope();scopeTrigger.focus();}});
@@ -760,9 +772,14 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  }
  function hideCurrent(kind){
   const item=current();if(!item)return;
-  const undo=viewerHide.hide(kind,kind==='tree'?item.shareId:item.id);if(!undo)return;
+  if(!canHide()){requireLogin?.({force:true,host:ownerMenu});return;}
+  const handle=handleOf(item);
+  const target=kind==='tree'?item.shareId:kind==='owner'?handle:item.id;
+  const title=kind==='owner'?handle:kind==='tree'?(item.treeTitle||''):(item.title||'');
+  const undo=viewerHide.hide(kind,target,{title});if(!undo)return;
   nextAfterLoad=null;closeOwnerMenu();onViewerHideChange?.();
-  notify?.('숨겼어요 ·',{hold:true,action:{label:'되돌리기',run:()=>{if(undo()){onViewerHideChange?.();reloadHiddenFeed();}}}});
+  notify?.(kind==='owner'?'이 기록자를 안 보기로 했어요 ·':'숨겼어요 ·',{hold:true,action:{label:'되돌리기',run:()=>{if(undo()){onViewerHideChange?.();reloadHiddenFeed();}}}});
+  if(kind==='owner'){if(ownerScope){changeOwnerScope('');return;}reloadHiddenFeed();return;}
   if(kind==='tree'&&!ownerScope&&!followScope&&scope==='tree'){chooseScope('all');return;}
   const viewingScope=followScope?'follow':ownerScope?'owner':scope;
   const prior=items.slice(0,index);
@@ -815,8 +832,8 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   if(item.aiTester)treeLine.append(el('span','moments-ai','✦ AI 명예회원'));
   const treeName=el('button','moments-tree-name',item.treeTitle||'트리');treeName.type='button';
   treeName.title=item.treeTitle||'';
-  hideTree.hidden=!item.shareId;hideMoment.hidden=!item.id;
-  hideTree.onclick=()=>hideCurrent('tree');hideMoment.onclick=()=>hideCurrent('moment');
+  hideOwner.hidden=!handle;
+  hideTree.onclick=()=>hideCurrent('tree');hideMoment.onclick=()=>hideCurrent('moment');hideOwner.onclick=()=>hideCurrent('owner');
   for(const trigger of [treeOwnerButton,treeName,cardTree]){
    trigger.setAttribute('aria-controls',ownerMenu.id);
    trigger.setAttribute('aria-expanded','false');
@@ -825,6 +842,11 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
     ownerMenuOpener=trigger;ownerMenu.hidden=false;trigger.setAttribute('aria-expanded','true');
     followNotice.textContent='';
     ownerMenu.querySelector('.lt-login-prompt')?.remove();
+    const signedIn=canHide();
+    hideTree.hidden=!signedIn||!item.shareId;
+    hideMoment.hidden=!signedIn||!item.id;
+    hideOwner.hidden=!signedIn||!handle;
+    if(!signedIn&&(item.shareId||item.id||handle))requireLogin?.({force:true,host:ownerMenu});
     communityFollows?.bind(followButton,handle,{label:'이 사람 팔로우',followingLabel:'팔로우 끊기',notice:followNotice});
    };
   }
@@ -890,8 +912,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    if(viewingScope==='mine'&&!isMember())return;
    loading=true;
    const id=++token;
-   const firstPage=seen.size===0;
-   let firstGroups=null,listed=[],fresh=[],available=[],matched=0,pages=0,loaded=false;
+   let listed=[],fresh=[],available=[],matched=0,pages=0,loaded=false;
    empty.hidden=true;emptyRetry.hidden=true;
    try{
     // 숨긴 순간만 온 묶음은 본 것으로 치고 다음 묶음을 더 부른다(#1855). 내 순간은 가수가 맞는 것이 나올 때까지 여러 묶음을 받는다(#1845, 8묶음까지).
@@ -902,7 +923,6 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
       : await api.publicMoments({shareId:viewingScope==='tree'?scopeShareId:'',owner:viewingScope==='owner'?ownerScope:'',scope:viewingScope==='follow'?'follow':'',exclude,tag:activeTag,limit:12});
      if(id!==token)return;
      if(!answer?.ok){if(restoringTree&&viewingScope==='tree'&&answer?.status===404){fallBackFromRememberedTree();return;}throw new Error('moments_load_failed');}
-     if(firstGroups===null&&Array.isArray(answer.groups))firstGroups=answer.groups;
      const page=Array.isArray(answer.items)?answer.items:[];
      const unseen=[];
      for(const item of page){const key=momentFeedKey(item);if(!key||seen.has(key))continue;seen.add(key);unseen.push(item);}
@@ -938,7 +958,6 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
      break;
     }
     loaded=true;
-    if(firstPage&&firstGroups){groups=firstGroups;renderScopeChips();}
     if(!available.length&&!current()){
      if(followScope){
       const followed=await api.myFollows();
@@ -1120,5 +1139,5 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    else if(panelActive)renderScopeChips();
   }else if(followScope)reloadHiddenFeed();
  });
- return {activate,deactivate,load,step,setScopeContext,applyScope,applyRemembered,applyArtist,applyRememberedArtist,state:()=>({count:frames.length,id:stage.dataset.ltMomentsId||'',index,loaded:items.length,scope:followScope?'follow':ownerScope?'owner':scope,scopeShareId,owner:ownerScope,following:followScope})};
+ return {activate,deactivate,load,reloadHidden:reloadHiddenFeed,step,isArtistSelected,selectFavoriteArtist,favoriteArtistsChanged,focusScope:()=>scopeTrigger.focus(),setScopeContext,applyScope,applyRemembered,applyArtist,applyRememberedArtist,state:()=>({count:frames.length,id:stage.dataset.ltMomentsId||'',index,loaded:items.length,scope:followScope?'follow':ownerScope?'owner':scope,scopeShareId,owner:ownerScope,following:followScope})};
 }

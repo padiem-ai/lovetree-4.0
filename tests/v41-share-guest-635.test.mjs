@@ -618,11 +618,14 @@ test('#635 PR C 화면: 메뉴 시작 입구·첫날 표기·크게 보기 대�
           assert.ok(drawn.cards > 0 || drawn.center, `${width}·${theme}: 첫 화면(궤도)이 그려지지 않았다(카드 0개)`);
           const noteBox = await frame.locator('.center .actions').first().boundingBox();
           const linksBox = await page.locator('.home-links').boundingBox();
-          assert.ok(noteBox && linksBox, `${width}·${theme}: 단추 줄·링크 줄 자리를 못 읽었다`);
-          const gapHome = Math.round(linksBox.y - (noteBox.y + noteBox.height));
-          const overlapHome = Math.max(0, Math.min(noteBox.y + noteBox.height, linksBox.y + linksBox.height) - Math.max(noteBox.y, linksBox.y));
-          assert.equal(overlapHome, 0, `${width}·${theme}: 첫 화면 단추와 링크 줄이 ${overlapHome}px 겹친다`);
-          assert.ok(gapHome >= 16, `${width}·${theme}: 첫 화면 단추와 링크 줄 사이가 ${gapHome}px다(16px 이상)`);
+          assert.ok(noteBox, theme+' 첫 화면 단추가 보인다');
+          assert.equal(!!linksBox,width!==390,theme+' 좁은 첫 화면 바닥 링크가 접힌다');
+          if(linksBox){
+            const gapHome=Math.round(linksBox.y-(noteBox.y+noteBox.height));
+            const overlapHome=Math.max(0,Math.min(noteBox.y+noteBox.height,linksBox.y+linksBox.height)-Math.max(noteBox.y,linksBox.y));
+            assert.equal(overlapHome,0,theme+' 첫 화면 단추와 링크 줄 겹침 0');
+            assert.ok(gapHome>=16,theme+' 첫 화면 단추와 링크 줄 사이 16px 이상');
+          }
           assert.equal(await frame.locator('.center-note,.center-hint').count(), 0, `${width}·${theme}: 지운 안내 문구가 다시 나타났다`);
           // #book-dup. 새 소식 카드: 390에서 머리줄 바로 아래 자리는 '순간 목록'·테마 단추를 가렸다(실측 겹침 133×66px).
           // 이제 화면 아래, 링크 줄 위에 놓인다 — 어떤 단추와도 겹침 0. 1440 자리(오른쪽 아래)는 그대로다.
@@ -639,7 +642,7 @@ test('#635 PR C 화면: 메뉴 시작 입구·첫날 표기·크게 보기 대�
             const overlapWith = (b) => cardBox && b ? Math.max(0, Math.min(cardBox.x + cardBox.width, b.x + b.width) - Math.max(cardBox.x, b.x)) * Math.max(0, Math.min(cardBox.y + cardBox.height, b.y + b.height) - Math.max(cardBox.y, b.y)) : 0;
             assert.equal(overlapWith(themeToggle), 0, `${width}·${theme}: 새 소식 카드가 머리줄 테마 단추와 겹친다`);
             assert.equal(overlapWith(linksBox), 0, `${width}·${theme}: 새 소식 카드가 링크 줄과 겹친다`);
-            if (width === 390) assert.ok(cardBox.y + cardBox.height <= linksBox.y, `${width}·${theme}: 새 소식 카드가 링크 줄 위에 있지 않다(카드 아래 ${Math.round(linksBox.y - cardBox.y - cardBox.height)}px)`);
+            if (width === 390) assert.ok(cardBox.y + cardBox.height <= height, theme+" 새 소식 카드가 화면 안에 있다");
           }
           await shot(page, `home-after-${width}-${theme}`);
           await context.close();

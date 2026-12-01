@@ -1262,15 +1262,18 @@ test('#1805 짧은 내 책과 공개 책에서 영상 틀을 120px 이상 확보
   skip: REQUIRE ? false : skip, timeout: 180_000
 }, async () => {
   if (skip) assert.fail(skip);
-  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const { openShellState, fixtureTree } = await import('./helpers/shell-states.mjs');
   const server = await serve(ROOT);
   const base = 'http://127.0.0.1:' + server.address().port;
   let browser;
   try {
     browser = await chromium.launch({ headless: true });
+    // 바닥 링크가 접힌 공개 책에서도 쪽이 넘칠 만큼 긴 실제 기록으로 스크롤을 확인한다.
+    const tree = fixtureTree();
+    tree.moments[0].note = '영상을 본 뒤 기억하고 싶은 장면을 남겼어요. '.repeat(16).trim();
     for (const [width, height] of [[844, 390], [740, 360]]) {
       for (const kind of ['member', 'share']) {
-        const { ctx, page } = await openShellState(browser, base, { kind, screen: 'book', width, height });
+        const { ctx, page } = await openShellState(browser, base, { kind, screen: 'book', width, height, tree });
         try {
           const frame = page.frameLocator('#view');
           const preview = frame.locator('#mobileContent :is(.yt-play,.yt-frame)').first();
@@ -1291,6 +1294,14 @@ test('#1805 짧은 내 책과 공개 책에서 영상 틀을 120px 이상 확보
           const tag = kind + ' ' + width + '×' + height;
           assert.ok(thumb >= 120, tag + ' 영상 틀 ' + thumb + 'px');
           assert.ok(visibleThumb >= 119, tag + ' 화면에 드러난 영상 틀 ' + visibleThumb + 'px');
+          if (kind === 'member' && width === 740) {
+            const gap = await page.evaluate(() => {
+              const view = document.getElementById('view');
+              const edge = view.getBoundingClientRect().left + view.contentWindow.innerWidth;
+              return document.getElementById('mobile-add').getBoundingClientRect().left - edge;
+            });
+            assert.ok(gap >= 12, tag + ' 책 본문 오른쪽과 ＋ 단추 간격 12px 이상');
+          }
           assert.ok(scrollable, tag + ' 책 쪽 안에서 스크롤');
           assert.ok(nav.top >= 0 && nav.bottom <= viewport, tag + ' 프레임 안의 넘기기 줄');
           const outerNav = await frame.locator('.nav-pill').boundingBox();

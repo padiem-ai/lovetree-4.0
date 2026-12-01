@@ -1,6 +1,6 @@
 /* 내 책장 읽기(펼침·3D 책) 스타일 (#231 후속, 2026-11-09). 위 shelf.css에서 이어지는 부분을 그대로 옮겼다. */
     .reader-screen { display: none; }
-    .reader-screen.active { position: fixed; inset: 0; z-index: 60; display: block; overflow: auto; padding: 14px 18px 28px; background: var(--paper); animation: reader-in .42s ease both; }
+    .reader-screen.active { position: fixed; inset: 0; z-index: 60; display: block; overflow: auto; padding: 14px 18px max(28px, var(--lt-fab-end-space, 0px)); background: var(--paper); animation: reader-in .42s ease both; }
     /* #1631: 미리보기 단계에서는 화면 도구줄이 돌아가기 단추를 덮지 않는다. */
     html[data-v41-screen=shelf]:has(.reader-screen.active) .lt-screen-toolbar { visibility: hidden; pointer-events: none; }
     .reader-screen.is-preparing { visibility: hidden; }
@@ -168,7 +168,8 @@
       .book-cover { width: 103px; height: 154px; }
       .cover-title { left: 14px; right: 9px; bottom: 27px; font-size: 14px; }
       .book-3d-wrap { transform: translate(-50%,-50%) scale(.58); }
-      .reader-stage { height: 535px; min-height: 535px; }
+      /* 좁은 미리보기에서는 나머지 화면에 책 안내가 들어갈 자리를 둔다. */
+      .reader-stage { height: clamp(360px, calc(100dvh - 270px), 535px); min-height: 0; }
       .reader-hint { bottom: 58px; font-size: 9px; }
       .reader-controls { bottom: 18px; }
       .reader-info { padding: 18px; border-radius: 20px; }

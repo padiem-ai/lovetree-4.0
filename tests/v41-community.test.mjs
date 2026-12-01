@@ -265,6 +265,66 @@ test('#1842 viewer preferences persist, cap each list, undo and clear',()=>{
  hide.clear();
  assert.equal(createViewerHide(()=>storage).count(),0);
 });
+// #1864: 기록자 단위 숨김 — 한 저장 키를 넓히고 옛 모양도 그대로 읽는다.
+test('#1864 viewer hide keeps the old shape and hides a whole owner',()=>{
+ const data=new Map();
+ const storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+ data.set(VIEWER_HIDE_KEY,JSON.stringify({trees:['tree-a'],moments:['moment-a']}));
+ const hide=createViewerHide(()=>storage);
+ assert.equal(hide.hidesTree('tree-a'),true,'옛 모양의 트리');
+ assert.equal(hide.hidesMoment({id:'moment-a',shareId:'tree-b'}),true,'옛 모양의 순간');
+ assert.equal(hide.hidesOwner('wind_garden'),false);
+ const undo=hide.hide('owner','Wind_Garden',{title:'바람'});
+ assert.equal(hide.hidesOwner('wind_garden'),true,'아이디는 소문자로 맞춘다');
+ assert.equal(hide.hidesMoment({id:'m-9',shareId:'tree-z',owner:{handle:'wind_garden'}}),true,'그 기록자의 순간은 범위와 상관없이 빠진다');
+ assert.equal(hide.hidesMoment({id:'m-9',shareId:'tree-z',owner:{handle:'wind_garden'}},'tree'),true);
+ assert.equal(hide.hidesTree('tree-z'),false,'주인 숨김은 트리 숨김 목록을 건드리지 않는다');
+ const saved=JSON.parse(data.get(VIEWER_HIDE_KEY));
+ assert.deepEqual(Object.keys(saved),['trees','moments','owners'],'새 저장도 한 키 안의 세 목록');
+ assert.equal(saved.trees[0].id||saved.trees[0],'tree-a','옛 값도 잃지 않는다');
+ assert.equal(createViewerHide(()=>storage).hidesTree('tree-a'),true,'새 모양을 다시 읽어도 그대로');
+ assert.equal(saved.owners[0].id,'wind_garden');
+ assert.equal(saved.owners[0].title,'바람');
+ assert.ok(Number.isFinite(saved.owners[0].at));
+ assert.equal(undo(),true);
+ assert.equal(hide.hidesOwner('wind_garden'),false);
+ hide.hide('owner','other_owner');
+ assert.equal(hide.forget('owner','other_owner'),true,'하나씩 다시 보기');
+ assert.equal(hide.hidesOwner('other_owner'),false);
+ assert.equal(hide.forget('owner','other_owner'),false,'없는 줄은 false');
+});
+test('#1864 viewer hide lists what was hidden and when, and keeps the cap',()=>{
+ const data=new Map();
+ const storage={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)};
+ data.set(VIEWER_HIDE_KEY,JSON.stringify({trees:[{id:'tree-legacy'}],moments:['moment-legacy']}));
+ const hide=createViewerHide(()=>storage);
+ const legacy=hide.entries();
+ assert.deepEqual(legacy.map(row=>[row.kind,row.id]).sort(),[['moment','moment-legacy'],['tree','tree-legacy']]);
+ assert.equal(legacy[0].title,undefined,'제목이 없던 옛 줄은 제목 없음으로 그린다');
+ hide.hide('tree','tree-new',{title:'바람',at:1000});
+ hide.hide('moment','moment-new',{at:2000});
+ hide.hide('owner','wind_garden',{at:3000});
+ const rows=hide.entries();
+ assert.equal(rows.find(row=>row.id==='tree-new').title,'바람');
+ assert.equal(rows.find(row=>row.id==='tree-new').at,1000);
+ assert.equal(rows.find(row=>row.id==='wind_garden').kind,'owner');
+ assert.equal(hide.count(),5);
+ for(let i=0;i<VIEWER_HIDE_LIMIT+5;i++)hide.hide('moment','moment-'+i);
+ const saved=JSON.parse(data.get(VIEWER_HIDE_KEY));
+ assert.equal(saved.moments.length,VIEWER_HIDE_LIMIT,'순간 목록만 상한에서 밀린다');
+ assert.equal(saved.trees.length,2,'트리 목록은 그대로');
+ assert.equal(saved.owners.length,1,'기록자 목록도 그대로');
+ assert.equal(hide.count(),2+1+VIEWER_HIDE_LIMIT);
+ // 설정에서 바꾸면 같은 기기의 둘러보기가 다시 읽는다(새 저장 키 없이).
+ const panel=createViewerHide(()=>storage);
+ hide.hide('owner','same_garden');
+ assert.equal(panel.hidesOwner('same_garden'),false);
+ panel.refresh();
+ assert.equal(panel.hidesOwner('same_garden'),true);
+ hide.clear();
+ panel.refresh();
+ assert.equal(panel.count(),0,'모두 다시 보기');
+});
 test('#1842 inaccessible or corrupt storage does not break the feed',()=>{
  const denied=createViewerHide(()=>{throw new Error('denied');});
  assert.equal(denied.count(),0);
