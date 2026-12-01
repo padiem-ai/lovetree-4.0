@@ -1,6 +1,6 @@
 import { EMPTY_STATE, validateState } from './domain.mjs';
 import { guardWorkspaceState } from './workspace-guard.mjs';
-import { readCachedWorkspace, readLoginSubject, rememberLoginSubject, forgetLoginSubject, writeCachedWorkspace, clearCachedWorkspace } from './workspace-cache.mjs';
+import { readCachedWorkspace, readLoginSubject, rememberLoginSubject, forgetLoginSubject, writeCachedWorkspace, clearCachedWorkspace, WORKSPACE_CACHE_MAX_BYTES } from './workspace-cache.mjs';
 
 const LABELS = {
   checking: '서버 확인 중', login: '저장하려면 로그인해 주세요',
@@ -8,8 +8,8 @@ const LABELS = {
   offline: '서버 연결을 확인할 수 없어요', conflict: '서버 기록이 먼저 바뀌었어요',
   throttled: '저장 대기', rejected: '서버가 이 저장을 받지 않았어요'
 };
-function status({ phase, detail = null, actions = [], changes = 0 }) {
-  return { phase, label: LABELS[phase], detail, actions, changes };
+function status({ phase, detail = null, actions = [], changes = 0, note = null }) {
+  return { phase, label: LABELS[phase], detail, actions, changes, note };
 }
 
 const PENDING_DRAFT_PREFIX = 'lovetree.v41.pending-write:';
@@ -421,9 +421,20 @@ export function createSyncController({getState, replaceState, api, draftStorage 
      if (answer.status === 409 && answer.code === 'client_key_conflict') attempt = null;
      // #1056: 400·413은 다시 보내도 달라지지 않는다 — 서버가 준 문구와 백업 내려받기를 보여 준다.
      // 연결 문제(status 0)와 그 밖의 일시적 오류만 다시 시도로 안내한다.
-     if (answer.status === 400 || answer.status === 413) return emit(status({
-       phase:'rejected', detail:answer.message || LABELS.rejected, actions:actions.backup
-     }));
+     // #1870: 거부된 기록이 기기에 남았는지도 함께 알린다. 기기 보관 한도보다 큰 기록은
+     // JSON을 다시 풀지 않고(큰 문서에서 화면이 멈추지 않게) 보관하지 못한 것으로 본다.
+     if (answer.status === 400 || answer.status === 413) {
+       const serialNow = JSON.stringify(getState());
+       const kept = serialNow.length <= WORKSPACE_CACHE_MAX_BYTES &&
+         savePendingDraft({serial:serialNow,expected:revision,key:makeClientKey()});
+       draftBackupFailed = !kept;
+       return emit(status({
+         phase:'rejected', detail:answer.message || LABELS.rejected, actions:actions.backup,
+         note: kept
+           ? '쓰던 내용은 이 기기에 남겨 두었어요. 화면을 닫아도 다음에 이어서 저장할 수 있어요.'
+           : '쓰던 내용은 이 기기에도 보관하지 못했어요. 화면을 닫기 전에 백업을 내려받아 주세요.'
+       }));
+     }
      return emit(status({phase:answer.status === 0 ? 'offline' : 'rejected',
        detail:draftBackupFailed
          ? '서버 저장과 기기 보관 모두 실패했어요. 이 화면을 닫지 말고 백업해 주세요.'

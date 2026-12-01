@@ -236,7 +236,7 @@ test('브라우저에만 남은 미저장 기록을 찾아낸다', () => {
 // 대비 수치(토큰 계산)는 tests/v41-a11y-garden-contrast.test.mjs가 맡고, 여기서는 실제 화면에 적용된 색을 잰다.
 import { createServer as createHttpServer644 } from 'node:http';
 import { existsSync as existsSync644 } from 'node:fs';
-import { createTree } from '../public/v41/domain.mjs';
+import { createTree, addMoment } from '../public/v41/domain.mjs';
 
 const REQUIRE_644 = process.env.LT_HEADER_IA_REQUIRE === '1';
 const SHOT_DIR_644 = process.env.LT_644_SHOT_DIR || '';
@@ -274,7 +274,7 @@ async function serve644() {
       puts.push(body);
       const reply = () => {
         if (ctrl.putMode === '400') return send(400, { error: { code: 'invalid_document', message: '기록 형식을 확인해 주세요.' } });
-        if (ctrl.putMode === '413') return send(413, { error: { code: 'payload_too_large', message: '보내는 기록이 너무 커요. 일부만 나눠서 저장해 주세요.' } });
+        if (ctrl.putMode === '413') return send(413, { error: { code: 'payload_too_large', message: ctrl.putMessage || '보내는 기록이 너무 커요. 일부만 나눠서 저장해 주세요.' } });
         if (ctrl.failPut) return send(500, { error: { code: 'server', message: '서버가 잠시 멈췄어요.' } });
         if (body.expectedRevision !== state.revision) return send(409, { error: { code: 'revision_conflict', currentRevision: state.revision, message: '다른 곳에서 먼저 저장했어요.' } });
         state.doc = body.state; state.revision += 1;
@@ -313,8 +313,13 @@ async function waitSynced644(page) {
   await page.waitForFunction(() => { const a = document.getElementById('account-avatar'); return a && !a.hidden; }, null, { timeout: 20000 });
 }
 async function quickAdd644(page, url) {
-  const opener = (await page.locator('#write-menu').isVisible().catch(() => false)) ? '#write-menu' : '#mobile-add';
-  await page.click(opener);
+  // #1870: 기존 사용자( home-existing )는 ＋ 단추 대신 접기 메뉴(≡) 안의 '＋ 순간 추가'를 쓴다.
+  if (await page.locator('#write-menu').isVisible().catch(() => false)) await page.click('#write-menu');
+  else if (await page.locator('#mobile-add').isVisible().catch(() => false)) await page.click('#mobile-add');
+  else {
+    await page.click('#mobile-more');
+    await page.locator('#header-overflow button', { hasText: '순간 추가' }).first().click();
+  }
   await page.waitForFunction(() => document.getElementById('write-panel')?.open, null, { timeout: 5000 });
   await page.fill('#quick-url', url);
   await page.waitForFunction(() => !document.getElementById('quick-submit')?.disabled, null, { timeout: 5000 });
@@ -945,6 +950,80 @@ test('저장 실패 안내: 400·413은 서버 문구와 백업, 연결 끊김�
       assert.equal(await page.locator('#save-actions button', { hasText: '다시 시도' }).count(), 1, '연결 문제는 재시도 유지');
       ctrl.failPut = false;
     } finally { await context.close(); }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+// #1870: 기기 보관 한도(1MiB)를 넘는 큰 계정이 서버 한도(413)에 막히면, 무엇이 실패했고
+// 이 기기에 남지 않았다는 것을 함께 보여 준다. 두 화면 크기 × 밤·정원, 수치로 판정한다.
+test('#1870 큰 계정 413 안내: 실패와 기기 보관 여부를 함께 보이고 단추 44px·겹침 0', { skip: REQUIRE_644 ? false : skip644, timeout: 300000 }, async () => {
+  if (skip644) assert.fail(skip644);
+  const { server, state, ctrl } = await serve644();
+  const trees = [];
+  for (let t = 0; t < 5; t += 1) {
+    let tree = tree644('큰 계정', `큰 트리 ${t + 1}`);
+    while (tree.moments.length < 200) tree = addMoment(tree, { subject: '큰 계정', title: `순간 ${tree.moments.length}`, note: '가'.repeat(500), emotion: '설렘', date: '2026-11-15', url: '' }, tree.moments.at(-1).id, '2026-11-15T00:00:00.000Z');
+    trees.push(tree);
+  }
+  state.doc = doc644(trees);
+  assert.ok(Buffer.byteLength(JSON.stringify(state.doc)) > 1024 * 1024, '시험 계정이 기기 보관 한도보다 크다');
+  ctrl.putMessage = '보내는 기록이 너무 커요. 서버에 저장하지 못했어요. 이 화면을 닫지 말고 현재 기록을 백업해 주세요.';
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await pwChromium644.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      for (const theme of ['night', 'garden']) {
+        const label = `${width}x${height} ${theme}`;
+        const context = await browser.newContext({ viewport: { width, height } });
+        try {
+          await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+          const page = await context.newPage();
+          await page.goto(`${origin}/v41/?account=1#home`, { waitUntil: 'load' });
+          await waitSynced644(page);
+          // 좁은 화면의 ＋ 단추(body.lt-fab-ok)는 서버 기록을 쓰기 가능으로 확인한 뒤에 뜬다.
+          await page.waitForFunction(() => document.body.classList.contains('lt-fab-ok'), null, { timeout: 20000 });
+          ctrl.putMode = '413';
+          await quickAdd644(page, `https://example.com/1870-${width}-${theme}.jpg`);
+          await page.waitForFunction(() => !document.getElementById('save-feedback')?.hidden, null, { timeout: 20000 });
+          await page.evaluate(() => document.getElementById('write-panel')?.close());
+          await wait644(300);
+          const box = await page.evaluate(() => {
+            const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
+            const message = document.getElementById('save-message');
+            const range = document.createRange();
+            range.selectNodeContents(message);
+            return {
+              text: document.getElementById('save-feedback').textContent,
+              message: message.textContent,
+              textLines: [...range.getClientRects()].map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })),
+              feedback: rect(document.getElementById('save-feedback')),
+              buttons: [...document.querySelectorAll('#save-actions button')].map((b) => ({ label: b.textContent.trim(), ...rect(b) })),
+              vw: document.documentElement.clientWidth, vh: innerHeight
+            };
+          });
+          await shot644(page, `1870-413-${width}-${theme}`);
+          assert.match(box.message, /너무 커요/, `${label}: 무엇이 실패했는지`);
+          assert.match(box.message, /서버에 저장하지 못했어요/, `${label}: 서버 저장 실패`);
+          assert.match(box.message, /이 기기에도 보관하지 못했어요/, `${label}: 기기 보관 여부`);
+          assert.doesNotMatch(box.text, /undefined|null|NaN/, `${label}: 빈 값 글자 없음`);
+          assert.deepEqual(box.buttons.map((b) => b.label), ['백업 내려받기'], `${label}: 백업 단추만`);
+          for (const b of box.buttons) {
+            assert.ok(b.height >= 44 && b.width >= 44, `${label}: 단추 44px 이상 — ${b.width}x${b.height}`);
+            assert.ok(b.left >= 0 && b.right <= box.vw + 0.5 && b.top >= 0 && b.bottom <= box.vh, `${label}: 단추가 화면 안 — ${JSON.stringify(b)}`);
+            for (const line of box.textLines) {
+              const overlap = Math.max(0, Math.min(b.right, line.right) - Math.max(b.left, line.left)) * Math.max(0, Math.min(b.bottom, line.bottom) - Math.max(b.top, line.top));
+              assert.equal(overlap, 0, `${label}: 안내 글과 단추 겹침 0 — ${JSON.stringify({ b, line })}`);
+            }
+          }
+          assert.ok(box.textLines.length > 0, `${label}: 안내 글이 보인다`);
+          assert.ok(box.textLines.every((line) => line.left >= 0 && line.right <= box.vw + 0.5), `${label}: 안내 글이 가로로 잘리지 않음 — ${JSON.stringify(box.textLines)}`);
+          assert.ok(box.feedback.right <= box.vw + 0.5, `${label}: 안내 띠가 화면 안`);
+          ctrl.putMode = '';
+        } finally { await context.close(); }
+      }
+    }
   } finally {
     await browser.close();
     server.close();

@@ -234,3 +234,13 @@ test('#1495 창을 열면 서버 소식을 못 받아도 소개 줄을 보이고
   assert.equal(els['my-news-error'].hidden, false, '서버 소식 실패 안내는 그대로 남긴다');
   assert.equal(seenCalls, 1);
 });
+
+test('#1846 내 소식: 새 답글은 본문을 안전하게 표시하고 계정 알림 항목으로 셈한다',()=>{
+ assert.equal(newsLineLabel({kind:'reply',count:2}),'새 답글 2');
+ const html=renderMyNews([{day:'2026-12-01',kind:'reply',count:1,treeId:'unknown',shareId:'s'.repeat(24),lastBody:'<script>알림</script>'}],{trees:TREES});
+ assert.match(html,/새 답글 1/);
+ assert.match(html,/내 댓글/);
+ assert.ok(html.includes('data-news-share="'+'s'.repeat(24)+'"'));
+ assert.match(html,/&lt;script&gt;알림&lt;\/script&gt;/);
+ assert.doesNotMatch(html,/<script>/);
+});

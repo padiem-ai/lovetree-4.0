@@ -5,7 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createProxy, upstreamOrigin, DEFAULT_RESPONSE_LIMIT_BYTES, WORKSPACE_RESPONSE_LIMIT_BYTES } from '../functions/_lib/proxy.js';
-import { DEFAULT_MAX_BODY_BYTES } from '../server/http.js';
+import { DEFAULT_MAX_BODY_BYTES, WORKSPACE_MAX_BODY_BYTES } from '../server/http.js';
 import { createHmac } from 'node:crypto';
 import { verifyProxyProof } from '../server/proxy-proof.js';
 import { parse } from 'acorn';
@@ -353,12 +353,14 @@ test('응답 상한은 서버 문서 상한보다 크고, 정상 큰 기록을 �
   assert.equal((await response.text()).length, big.length, '1MiB 본문이 잘리지 않는다');
 });
 
-test('#1815: /api/workspace GET은 16MiB까지 통과하고, 넘으면 502 다', async () => {
-  // #1815 결정: 기본 상한 8MiB는 그대로 두고, /api/workspace GET 읽기 응답에만 16MiB까지 받는다.
-  // 읽기 응답은 서버 저장(요청 본문) 상한(4MiB)과 무관하게 이 프록시 상한을 받는다.
-  assert.equal(WORKSPACE_RESPONSE_LIMIT_BYTES, 16 * 1024 * 1024, '작업공간 읽기 상한은 16MiB다');
+test('#1870: /api/workspace GET은 서버 작업공간 한도와 같은 상한까지 통과하고, 넘으면 502 다', async () => {
+  // #1870 결정: 기본 상한 8MiB는 그대로 두고, /api/workspace GET 읽기 응답은 서버가 받는
+  // 작업공간 저장 한도(WORKSPACE_MAX_BODY_BYTES)와 같은 값까지 받는다.
+  assert.equal(WORKSPACE_RESPONSE_LIMIT_BYTES, WORKSPACE_MAX_BODY_BYTES, '작업공간 읽기 상한은 서버 저장 한도와 같다');
   assert.equal(DEFAULT_RESPONSE_LIMIT_BYTES, 8 * 1024 * 1024, '기본 상한은 8MiB 그대로다');
-  // 300×50 문서(약 9.58MB) GET은 통과한다 — 기본 8MiB를 넘지만 작업공간 읽기 상한(16MiB) 안이다.
+  // 측정: tools/lovetree-1815-measure.mjs --worst-case → 300×50, 79,951,321바이트(76.25MiB).
+  assert.ok(WORKSPACE_MAX_BODY_BYTES >= 2 * 79_951_321, '작업공간 한도는 측정한 최악 계정(79,951,321바이트)의 2배 이상이다');
+  // 300×50 문서(약 9.58MB) GET은 통과한다 — 기본 8MiB를 넘지만 작업공간 읽기 상한 안이다.
   const big = '{"revision":1,"state":{"payload":"' + 'x'.repeat(9_575_840) + '"}}';
   assert.ok(Buffer.byteLength(big) > DEFAULT_RESPONSE_LIMIT_BYTES, '문서는 기본 상한보다 크다');
   assert.ok(Buffer.byteLength(big) <= WORKSPACE_RESPONSE_LIMIT_BYTES, '문서는 읽기 상한 안에 있다');
@@ -366,12 +368,11 @@ test('#1815: /api/workspace GET은 16MiB까지 통과하고, 넘으면 502 다',
   const response = await onRequest(createProxy({ fetcher }), 'https://lovetree.example/api/workspace');
   assert.equal(response.status, 200, '9.58MB GET은 통과한다');
   assert.equal((await response.text()).length, big.length, '9.58MB 본문이 잘리지 않는다');
-  // 16MiB를 넘으면 지금처럼 502 upstream_response_too_large 다.
-  const over = '{"revision":1,"state":{"payload":"' + 'x'.repeat(WORKSPACE_RESPONSE_LIMIT_BYTES) + '"}}';
-  assert.ok(Buffer.byteLength(over) > WORKSPACE_RESPONSE_LIMIT_BYTES, '본문이 읽기 상한을 넘는다');
-  const overFetcher = async () => new Response(over, { status: 200, headers: { 'content-type': 'application/json' } });
-  const overResponse = await onRequest(createProxy({ fetcher: overFetcher }), 'https://lovetree.example/api/workspace');
-  assert.equal(overResponse.status, 502, '16MiB 초과 GET은 502다');
+  // 작업공간 상한을 넘으면 지금처럼 502 upstream_response_too_large 다.
+  // 160MiB 본문을 실제로 만들지 않도록 상한을 낮춰 같은 판정을 확인한다.
+  const tiny = createProxy({ fetcher, maxResponseBytes: 1024 });
+  const overResponse = await onRequest(tiny, 'https://lovetree.example/api/workspace');
+  assert.equal(overResponse.status, 502, '상한 초과 GET은 502다');
   assert.equal((await overResponse.json()).error.code, 'upstream_response_too_large');
   // 다른 경로는 그대로 기본 8MiB다 — 같은 크기 본문도 502다.
   const otherResponse = await onRequest(createProxy({ fetcher }), 'https://lovetree.example/api/account');

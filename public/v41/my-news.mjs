@@ -8,7 +8,7 @@
 import {openDialog} from './dialog-host.mjs';
 
 /** 종류 이름표 — 줄 머리에 붙는다('♡ 5'·'댓글 2'·'담기 3'). 모르는 종류는 빈 값(그 줄은 그리지 않는다). */
-export const NEWS_KIND_LABEL = { heart: '♡', comment: '댓글', favorite: '담기' };
+export const NEWS_KIND_LABEL = { heart: '♡', comment: '댓글', reply: '새 답글', favorite: '담기' };
 
 export function newsLineLabel(line) {
   const label = NEWS_KIND_LABEL[String(line?.kind || '')];
@@ -79,13 +79,16 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
         : `<button type="button" class="my-news-action" data-discover-tree="${esc(item.treeId)}">소개하기</button>`;
       return `${dayRow}<li class="my-news-line my-news-discover" role="listitem" data-discover-line="${esc(item.treeId)}"><span class="my-news-text">${esc(discoverLineText(name))}</span>${action}</li>`;
     }
-    const target = newsTargetLabel(line, trees);
+    const target = newsTargetLabel(line, trees) || (line?.kind === 'reply' ? '내 댓글' : '');
     const ai = newsAiLabel(line);
-    const last = line?.kind === 'comment' && String(line?.lastBody || '') ? `<span class="my-news-last">${esc(line.lastBody)}</span>` : '';
+    const last = (line?.kind === 'comment' || line?.kind === 'reply') && String(line?.lastBody || '') ? `<span class="my-news-last">${esc(line.lastBody)}</span>` : '';
     const targetRow = target ? `<span class="my-news-target">${esc(target)}</span>` : '';
     const aiRow = ai ? `<span class="my-news-ai" aria-label="${esc(ai)}이 남긴 몫">${esc(ai)}</span>` : '';
     const targetAttrs = line?.treeId
-      ? ` data-news-tree="${esc(line.treeId)}"${line.momentId ? ` data-news-moment="${esc(line.momentId)}"` : ''} tabindex="0"`
+      ? ' data-news-tree="' + esc(line.treeId) + '"' +
+        (line.momentId ? ' data-news-moment="' + esc(line.momentId) + '"' : '') +
+        (line.kind === 'reply' && line.shareId ? ' data-news-share="' + esc(line.shareId) + '"' : '') +
+        ' tabindex="0"'
       : '';
     return `${dayRow}<li class="my-news-line" role="listitem"${targetAttrs}><span class="my-news-label">${esc(label)}</span>${last}${targetRow}${aiRow}</li>`;
   }).join('');
@@ -144,14 +147,20 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
       const button = event.target?.closest?.('[data-discover-tree]');
       if (button) void handleDiscover(button);
       const target = event.target?.closest?.('[data-news-tree]');
-      if (target && typeof onOpenLine === 'function') onOpenLine({treeId: target.dataset.newsTree, momentId: target.dataset.newsMoment || ''});
+      if (target && typeof onOpenLine === 'function') {
+       const args={treeId:target.dataset.newsTree,momentId:target.dataset.newsMoment||''};
+       if(target.dataset.newsShare)args.shareId=target.dataset.newsShare;
+       onOpenLine(args);
+      }
     });
     listEl.addEventListener('keydown', event => {
       if (event.key !== 'Enter' && event.key !== ' ') return;
       const target = event.target?.closest?.('[data-news-tree]');
       if (!target || typeof onOpenLine !== 'function') return;
       event.preventDefault();
-      onOpenLine({treeId: target.dataset.newsTree, momentId: target.dataset.newsMoment || ''});
+      const args={treeId:target.dataset.newsTree,momentId:target.dataset.newsMoment||''};
+      if(target.dataset.newsShare)args.shareId=target.dataset.newsShare;
+      onOpenLine(args);
     });
   }
   // 목록 창 — 성공하면(읽음 표시가 서버에 남았으므로) 점을 바로 지운다. 실패하면 점을 그대로 두고

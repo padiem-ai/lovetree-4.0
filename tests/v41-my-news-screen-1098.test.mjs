@@ -384,3 +384,43 @@ test('방문 쓰기 ①~⑤ — 메모리 저장소와 세 구분된 세션으�
   await new Promise(ok=>server.close(ok));
  }
 });
+
+test('#1846 새 답글: 내 소식 점과 목록이 390·1440 밤·정원에서 보인다', {skip}, async()=>{
+ const server=await serve();
+ let browser=null;
+ try{
+  browser=await chromium.launch({headless:true});
+  for(const [width,height] of [[390,844],[1440,900]])for(const theme of ['night','garden']){
+   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce',hasTouch:width===390,isMobile:width===390});
+   try{
+    const page=await ctx.newPage();
+    await page.goto(serverHost(server)+'/host1098');
+    await page.waitForFunction(()=>window.__host?.mount);
+    await page.evaluate(theme=>{
+     document.documentElement.dataset.ltTheme=theme;
+     window.__host.newsAnswer={ok:true,lines:[{day:'2026-12-01',kind:'reply',count:1,treeId:'foreign-tree',shareId:'s'.repeat(24),lastBody:'받은 답글입니다'}]};
+     window.__host.countAnswer=1;
+    },theme);
+    await page.evaluate(()=>window.__host.mount.refreshCount());
+    await page.waitForFunction(()=>document.getElementById('account-avatar').classList.contains('has-dot'));
+    await page.evaluate(()=>{document.getElementById('account-popover').hidden=false;});
+    await page.locator('#account-my-news').click();
+    await page.locator('#my-news-panel[open]').waitFor({state:'visible'});
+    const text=await page.locator('#my-news-list').innerText();
+    assert.match(text,/새 답글 1/);
+    assert.match(text,/받은 답글입니다/);
+    assert.match(text,/내 댓글/);
+    const rect=await page.locator('.my-news-line').first().boundingBox();
+    assert.ok(rect && rect.x>=0 && rect.y>=0 && rect.x+rect.width<=width+2,width+'/'+theme+': 알림 줄 화면 안에 있음');
+    const panel=await page.locator('#my-news-panel').boundingBox();
+    assert.ok(panel && panel.x>=-2 && panel.x+panel.width<=width+2,width+'/'+theme+': 소식 창 잘림 없음');
+    const shotDir=process.env.LT_1846_SHOT_DIR;
+    if(shotDir){
+     const {mkdir}=await import('node:fs/promises');
+     await mkdir(shotDir,{recursive:true});
+     await page.screenshot({path:path.join(shotDir,'1846-'+width+'-'+theme+'-reply.png'),animations:'disabled'});
+    }
+   }finally{await ctx.close();}
+  }
+ }finally{if(browser)await browser.close();await new Promise(done=>server.close(done));}
+});

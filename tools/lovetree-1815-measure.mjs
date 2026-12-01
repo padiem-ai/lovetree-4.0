@@ -20,6 +20,9 @@
  *
  * 사용
  *   LT_TEST_PORT=8137 node tools/lovetree-1815-measure.mjs [--no-screens] [--out <파일>]
+ *   #1870: LT_TEST_PORT=8137 node tools/lovetree-1815-measure.mjs --worst-case --no-screens
+ *     → 허용 범위 안 최악 모양(트리 50 × 순간 300, 모든 글자 칸 상한·연결 20·꼬리표 20)을 잰다.
+ *       기본 조합은 300×50 이고 작업공간 한도(WORKSPACE_MAX_BODY_BYTES)와 견준다.
  */
 
 import fs from 'node:fs';
@@ -33,7 +36,7 @@ import { stat } from 'node:fs/promises';
 
 import { validateState as validateStateReal, MAX_MOMENTS, MAX_TREES, MAX_LINKS } from '../src/domain.js';
 import { createWorkspaceService } from '../server/workspace-service.js';
-import { createApiHandler, createNodeHandler, DEFAULT_MAX_BODY_BYTES } from '../server/http.js';
+import { createApiHandler, createNodeHandler, DEFAULT_MAX_BODY_BYTES, WORKSPACE_MAX_BODY_BYTES } from '../server/http.js';
 import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
 import { projectSharedTreeFromScan } from '../server/share-service.js';
 import { stageKeyForMoment } from '../src/stage-key.js';
@@ -45,8 +48,8 @@ const PORT = Number(process.env.LT_TEST_PORT || 8137);
 const PRODUCT_ID = 'lovetree-measure-1815';
 const ACCOUNT_SCREEN = 'usr_1815_screen';
 const RAISED_BODY_BYTES = 512 * 1024 * 1024;
-const MOMENT_COUNTS = (process.env.LT_1815_MOMENTS || '300,600,1000,2000').split(',').map(Number);
-const TREE_COUNTS = (process.env.LT_1815_TREES || '1,10,50').split(',').map(Number);
+const MOMENT_COUNTS_ENV = process.env.LT_1815_MOMENTS;
+const TREE_COUNTS_ENV = process.env.LT_1815_TREES;
 const SCREENS = [
   { file: 'track61-tree.html', name: 'tree', label: '트리', ready: '!!document.querySelector(\'#cards [data-kind="moment"]\')' },
   { file: 'track59-sketchbook.html', name: 'book', label: '책', ready: '!!window.__BOOK_USABILITY__' },
@@ -57,6 +60,10 @@ const SCREENS = [
 const args = new Set(process.argv.slice(2));
 const NO_SCREENS = args.has('--no-screens');
 const outArg = process.argv.indexOf('--out');
+const WORST_CASE = args.has('--worst-case');
+// #1870: 최악 모양은 허용 범위 최대 조합(트리 50 × 순간 300) 하나만 잰다.
+const MOMENT_COUNTS = (MOMENT_COUNTS_ENV || (WORST_CASE ? '300' : '300,600,1000,2000')).split(',').map(Number);
+const TREE_COUNTS = (TREE_COUNTS_ENV || (WORST_CASE ? '50' : '1,10,50')).split(',').map(Number);
 const OUT_PATH = outArg > 0 && process.argv[outArg + 1]
   ? path.resolve(process.argv[outArg + 1])
   : path.join(os.tmpdir(), 'lovetree-1815-measure.json');
@@ -132,6 +139,8 @@ async function main() {
       maxTrees: MAX_TREES,
       maxLinks: MAX_LINKS,
       bodyBytes: DEFAULT_MAX_BODY_BYTES,
+      workspaceBodyBytes: WORKSPACE_MAX_BODY_BYTES,
+      worstCase: WORST_CASE,
       proxyResponseBytes: DEFAULT_RESPONSE_LIMIT_BYTES,
       workspaceGetResponseBytes: WORKSPACE_RESPONSE_LIMIT_BYTES
     },
@@ -258,7 +267,59 @@ async function stopChild(child) {
 function comboKey(moments, trees) { return `m${moments}-t${trees}`; }
 function statePath(stateDir, moments, trees) { return path.join(stateDir, comboKey(moments, trees) + '.json'); }
 
+// #1870: 허용 범위 안 계정의 최악 모양 — 모든 글자 칸을 상한까지 채우고, 순간마다 연결 20·꼬리표 20(서로 다른 값).
+// 기본 모양(위 buildRawState)은 실제 화면이 만드는 보통 기록이다. 이 모양은 '지금 규칙으로 저장할 수 있는 가장 큰 기록'을 잰다.
+function buildWorstCaseState(moments, trees) {
+  const ko = n => '가'.repeat(n);
+  const day = i => new Date(Date.UTC(2026, 0, 1) + (i % 364) * 86_400_000).toISOString().slice(0, 10);
+  const treeList = [];
+  let counter = 0;
+  for (let t = 0; t < trees; t += 1) {
+    const ids = Array.from({ length: moments }, () => `m${String(counter++).padStart(8, '0')}-aaaa-bbbb-cccc-dddddddddddd`);
+    const list = ids.map((id, i) => {
+      const moment = {
+        id,
+        parentId: i === 0 ? null : ids[i - 1],
+        relation: i === 0 ? '' : ko(100),
+        title: ko(80),
+        note: ko(500),
+        emotion: ko(12),
+        date: day(i),
+        url: '',
+        createdAt: `${day(i)}T00:00:00.000Z`,
+        keywords: Array.from({ length: 20 }, (_, k) => ko(22) + String(k).padStart(2, '0')),
+        links: Array.from({ length: 20 }, (_, k) => ids[(i + 1 + k) % moments]),
+        // 보드에서 카드를 옮기면 남는 자리·기울기·핀/종이 모양·색도 앱에서 만들 수 있는 값이다.
+        x: (i % 10) * 300, y: Math.floor(i / 10) * 424, rot: (i % 7) - 3,
+        pinStyle: 'pin', cardStyle: 'paper', color: 'rose'
+      };
+      if (i % 3 === 0) {
+        moment.url = `https://www.youtube.com/watch?v=${String(counter).padStart(22, 'v')}`;
+        moment.mediaMetadata = {
+          title: ko(240), channel: ko(160), source: 'www.youtube.com',
+          thumbnail: `https://i.ytimg.com/vi/${String(counter).padStart(11, 'x')}/hqdefault.jpg`,
+          vertical: false, width: 1280, height: 720
+        };
+        moment.startSeconds = 30; moment.endSeconds = 90;
+      }
+      return moment;
+    });
+    treeList.push({
+      id: `tree-${t}`, subject: ko(60), title: ko(80), openView: 'tree',
+      coverMomentId: ids[0], coverDesign: '', inbox: false,
+      createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z',
+      moments: list,
+      paths: Array.from({ length: 5 }, (_, p) => ({
+        id: `p${p}`, title: ko(100), reflection: ko(500), momentIds: ids.slice(),
+        createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z'
+      }))
+    });
+  }
+  return { version: 1, trees: treeList, prefs: { theme: 'garden' } };
+}
+
 function buildRawState(moments, trees) {
+  if (WORST_CASE) return buildWorstCaseState(moments, trees);
   const treeList = [];
   for (let t = 0; t < trees; t += 1) {
     const list = [];
@@ -382,8 +443,9 @@ async function measureCombo({ moments, trees, patchedDomain, stateDir }) {
     putBodyBytes: jsonBytes,
     patchBodyBytes,
     flags: {
-      putOverBodyLimit: jsonBytes + 220 > DEFAULT_MAX_BODY_BYTES,
-      patchOverBodyLimit: patchBodyBytes + 220 > DEFAULT_MAX_BODY_BYTES,
+      // #1870: 작업공간 경로는 작업공간 한도(WORKSPACE_MAX_BODY_BYTES), 그 밖의 API는 기본 한도와 견준다.
+      putOverBodyLimit: jsonBytes + 220 > WORKSPACE_MAX_BODY_BYTES,
+      patchOverBodyLimit: patchBodyBytes + 220 > WORKSPACE_MAX_BODY_BYTES,
       readOverWorkspaceLimit: jsonBytes + 220 > WORKSPACE_RESPONSE_LIMIT_BYTES,
       publicOverProxyLimit: publicTreeBytes + 220 > DEFAULT_RESPONSE_LIMIT_BYTES
     },
@@ -454,8 +516,8 @@ async function measureLiftedPath(combo, child, stateDir) {
   combo.patchBodyBytes = Buffer.byteLength(patchBody, 'utf8');
   combo.lifted = { defaultPut, raisedPut, get, patch, storedPatch };
   combo.flags = {
-    putOverBodyLimit: combo.putBodyBytes > DEFAULT_MAX_BODY_BYTES,
-    patchOverBodyLimit: combo.patchBodyBytes > DEFAULT_MAX_BODY_BYTES,
+    putOverBodyLimit: combo.putBodyBytes > WORKSPACE_MAX_BODY_BYTES,
+    patchOverBodyLimit: combo.patchBodyBytes > WORKSPACE_MAX_BODY_BYTES,
     readOverWorkspaceLimit: (get?.bytes || 0) > WORKSPACE_RESPONSE_LIMIT_BYTES,
     publicOverProxyLimit: combo.public.treeBytes + 220 > DEFAULT_RESPONSE_LIMIT_BYTES
   };
