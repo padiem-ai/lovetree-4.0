@@ -6,7 +6,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FRAME_LOAD_COUNTER, FRAME_RELOAD_LIMIT, HOME_CARD_STATE, RELOAD_SCREENS, frameReloadUrl, reloadCheckId } from './frame-reload.mjs';
-import { PREVIEW_SKIP_DETAIL, isPreviewTarget, previewSkippedConsoleErrors } from './preview-target.mjs';
+import { PREVIEW_SKIP_DETAIL, isPreviewTarget } from './preview-target.mjs';
+import { createConsoleReport, isIgnorableConsoleError } from './console-report.mjs';
 import { judgeFlatFrame, measureFlatFrameInPage } from './flat-frame.mjs';
 import { COMMUNITY_CARD_SELECTOR, waitForCommunityCards } from './community-read.mjs';
 import { COMMUNITY_PREVIEW_CARD, COMMUNITY_PREVIEW_SELECTOR, REACTION_KINDS, REACTION_LABELS, closeCommunityPreview, reactionLabelOk, revealReactionChipsInPage, waitForPreviewReactions } from './community-preview.mjs';
@@ -162,9 +163,6 @@ function parseArgs(argv) {
 
 
 const checks = [];
-const consoleErrors = [];
-const consoleWarnings = [];
-const pageErrors = [];
 
 function summarize(summary) {
   return `pass=${summary.pass} fail=${summary.fail} warn=${summary.warn} skip=${summary.skip}`;
@@ -179,15 +177,6 @@ function record(id, area, status, detail, data) {
 // 상태 판정에 영향을 주지 않는 참고 기록(예: 첫 방문 안내를 닫고 진행했다).
 function recordInfo(id, area, detail, data) {
   record(id, area, 'info', detail, data);
-}
-
-function isIgnorableConsoleError(text) {
-  const t = String(text);
-  if (/favicon\.ico/i.test(t) || /ERR_BLOCKED_BY_CLIENT/i.test(t)) return true;
-  if (!/^Failed to load resource/i.test(t)) return false;
-  if (/status of (401|403)/.test(t)) return true;
-  if (/\/api\/(lovetree\/)?(account|session)/.test(t)) return true;
-  return false;
 }
 
 function sleep(ms) {
@@ -225,16 +214,17 @@ async function launch(opts) {
 }
 
 function wireConsole(page) {
-  page.on('console', (msg) => {
-    const type = msg.type();
-    const text = msg.text();
-    const location = typeof msg.location === 'function' ? msg.location() : null;
-    const url = location && location.url ? location.url : '';
-    const entry = url ? `${text} [${url}]` : text;
-    if (type === 'error') consoleErrors.push(entry);
-    else if (type === 'warning') consoleWarnings.push(entry);
+  const report = createConsoleReport();
+  page.on('console', (message) => {
+    const type = message.type();
+    if (type !== 'error' && type !== 'warning') return;
+    report.capture(type, message.text(), message.location?.()?.url || '', page.url());
   });
-  page.on('pageerror', (err) => pageErrors.push(err.message || String(err)));
+  page.on('pageerror', (error) => {
+    const source = error.stack?.match(/^[ \t]*at[ \t].*?(https?:\/\/[^\s)]+):\d+:\d+\)?$/m)?.[1] || '';
+    report.capture('pageerror', error.message || String(error), source, page.url());
+  });
+  return report;
 }
 
 const AUTO_LOGIN_EMAIL = DEFAULT_EMAILS['01'];
@@ -362,7 +352,7 @@ async function fillChatPasswordLogin(page, password, emailValue = AUTO_LOGIN_EMA
   return error ? { ok: false, error: error.trim() } : { ok: true };
 }
 
-async function autoLogin(page, opts, target) {
+async function autoLogin(page, opts, target, browserConsole) {
   const account = await accountOf(opts);
   const secret = await accountPassword(opts);
   if (!secret.ok) {
@@ -400,9 +390,7 @@ async function autoLogin(page, opts, target) {
         await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: opts.timeout }).catch(() => {});
       }
       await page.waitForSelector('#community-menu', { timeout: opts.timeout }).catch(() => {});
-      consoleErrors.length = 0;
-      consoleWarnings.length = 0;
-      pageErrors.length = 0;
+      browserConsole.clear();
       record('auto-login', 'auth', 'pass', `시험 계정 ${account.account} 로그인 완료 (${lastStep || 'redirect'})`);
       return true;
     }
@@ -2517,7 +2505,7 @@ async function main() {
 
   try {
     const page = context.pages()[0] || (await context.newPage());
-    wireConsole(page);
+    const browserConsole = wireConsole(page);
     await page.setViewportSize({ width: 1440, height: 900 }).catch(() => {});
 
     const pageInfo = await checkPageLoad(page, target, opts);
@@ -2529,10 +2517,12 @@ async function main() {
       record('checks-skipped', 'page', 'skip', '페이지 접속 실패로 나머지 검사를 건너뜀');
     } else {
       if (!opts.authFlows && !opts.frameReload && !opts.login && !opts.autoLogin) {
+        browserConsole.setStage('책 화면 준비 확인');
         await checkProductionViewReady(page, target, opts);
       }
       if (opts.authFlows) {
         // --auth-flows: 로그인 흐름만 검사한다(각 경로는 빈 프로필 context에서 시작, 끝나면 검사용 트리 삭제).
+        browserConsole.setStage('로그인 흐름 확인');
         let flows = { createdTrees: 0 };
         try {
           flows = await runAuthFlows(target, opts, stamp);
@@ -2543,20 +2533,21 @@ async function main() {
       } else if (opts.frameReload) {
         // --frame-reload: #477 검사만 한다. 로그아웃 상태 그대로라 계정·세션이 필요 없다.
         console.log('\n프레임 다시 뜨기 검사(로그아웃) ...');
+        browserConsole.setStage('프레임 다시 뜨기 확인');
         await checkFrameReloads(page, target, opts, stamp);
       } else if (opts.autoLogin) {
         console.log('\n시험 계정으로 자동 로그인 시도 중...');
-        const logged = await autoLogin(page, opts, target);
+        browserConsole.setStage('자동 로그인');
+        const logged = await autoLogin(page, opts, target, browserConsole);
         if (!logged) {
           record('auto-login', 'auth', 'warn', '시험 계정 자동 로그인이 실패해 비로그인 상태로 나머지 검사를 진행');
           await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: opts.timeout }).catch(() => {});
           await page.waitForSelector('#community-menu', { timeout: opts.timeout }).catch(() => {});
         }
-        consoleErrors.length = 0;
-        consoleWarnings.length = 0;
-        pageErrors.length = 0;
+        browserConsole.clear();
       } else if (opts.login) {
         console.log('\n로그인 창에서 직접 로그인한 뒤, 준비되면 터미널에서 Enter 를 누르세요.');
+        browserConsole.setStage('수동 로그인');
         await new Promise((resolve) => {
           process.stdin.resume();
           process.stdin.once('data', () => resolve());
@@ -2565,50 +2556,56 @@ async function main() {
       }
 
       if (!opts.authFlows && !opts.frameReload) {
+      browserConsole.setStage('계정 상태 확인');
       probe = await probeLogin(page, opts.timeout);
       // 로그아웃 프로필에서는 계정 확인 경로의 401이 기대값이다. 로그인 여부는 검사기 자체 확인(sessionLoggedIn)으로 정한다.
       const probeLoggedIn = await sessionLoggedIn(page, Math.min(opts.timeout, 10000)).catch(() => false);
       const verdict = judgeSessionProbe({ loggedIn: probeLoggedIn, probe });
       record('session-probe', 'auth', verdict.status, verdict.detail, { ...probe, loggedIn: probeLoggedIn });
 
+      browserConsole.setStage('공개 목록과 반응 확인');
       await checkCommunity(page, opts);
       // #477: 다른 검사가 화면을 돌린 끝에 중복으로 돌지 않게, 아직 로그아웃일 때만 여기서 돈다.
       if (!oembed.loggedIn && !(await sessionLoggedIn(page, 2000).catch(() => false))) {
+        browserConsole.setStage('프레임 다시 뜨기 확인');
         await checkFrameReloads(page, target, opts, stamp);
       } else {
         record('frame-reload', 'stability', 'skip', '로그인 세션에서는 프레임 다시 뜨기 검사를 건너뜀(--frame-reload 로 실행)');
       }
-      await checkResponsive(page, 1440, 900, opts.out, stamp);
-      await page.screenshot({ path: path.join(opts.out, `${stamp}-community-1440.png`) }).catch(() => {});
-      await checkResponsive(page, 390, 844, opts.out, stamp);
-      await page.screenshot({ path: path.join(opts.out, `${stamp}-community-390.png`) }).catch(() => {});
-      await checkResponsive(page, 360, 800, opts.out, stamp);
-      await page.screenshot({ path: path.join(opts.out, `${stamp}-community-360.png`) }).catch(() => {});
+      for (const [width, height] of [[1440, 900], [390, 844], [360, 800]]) {
+        browserConsole.setStage(`화면 크기 ${width}×${height} 확인`);
+        await checkResponsive(page, width, height, opts.out, stamp);
+        await page.screenshot({ path: path.join(opts.out, `${stamp}-community-${width}.png`) }).catch(() => {});
+      }
+      browserConsole.setStage('화면과 테마 확인');
       await checkVisualTokens(page, target, opts, stamp);
+      browserConsole.setStage('화면 설정 확인');
       await checkScreenSettings(page, target, opts, stamp);
+      browserConsole.setStage('로그인 전용 동작 확인');
       await checkSignedInActions(page, target, opts, stamp);
 
       await page.setViewportSize({ width: 1440, height: 900 }).catch(() => {});
+      browserConsole.setStage('영상 정보 확인');
       oembed = await checkYoutubeEndpoint(page, opts.youtube);
-      if (oembed.loggedIn) await checkYoutubeCaption(page, opts.youtube);
-      else record('youtube-caption', 'youtube', 'skip', previewTarget ? PREVIEW_SKIP_DETAIL : '비로그인 상태라 YouTube 캡션 확인을 건너뜀');
+      if (oembed.loggedIn) {
+        browserConsole.setStage('영상 자막 확인');
+        await checkYoutubeCaption(page, opts.youtube);
+      } else record('youtube-caption', 'youtube', 'skip', previewTarget ? PREVIEW_SKIP_DETAIL : '비로그인 상태라 YouTube 캡션 확인을 건너뜀');
 
-      if (opts.write) await writeChecks(page, opts);
-      else record('write', 'write', 'skip', '쓰기 검사는 기본 꺼짐(--write --share <id> 로 실행)');
+      if (opts.write) {
+        browserConsole.setStage('쓰기 확인');
+        await writeChecks(page, opts);
+      } else record('write', 'write', 'skip', '쓰기 검사는 기본 꺼짐(--write --share <id> 로 실행)');
       }
     }
 
     // 미리보기에서는 저장 API가 없어서 난 503 콘솔 줄만 제외한다(확인 자체는 skip으로 남는다).
     // 저장 API가 아닌 곳의 503은 여기서 걸러지지 않아 그대로 실패다(#1254).
-    const storageConsoleSkipped = previewSkippedConsoleErrors(consoleErrors, target.href);
-    if (storageConsoleSkipped.length) {
-      record('console-storage-503', 'api', 'skip', PREVIEW_SKIP_DETAIL, { lines: storageConsoleSkipped.length });
+    const consoleCheck = browserConsole.summarize(target.href);
+    if (consoleCheck.storageSkipped) {
+      record('console-storage-503', 'api', 'skip', PREVIEW_SKIP_DETAIL, { lines: consoleCheck.storageSkipped });
     }
-    const fatalConsole = consoleErrors.filter((text) => !isIgnorableConsoleError(text) && !storageConsoleSkipped.includes(text));
-    const consoleOk = fatalConsole.length === 0 && pageErrors.length === 0;
-    record('console-errors', 'console', consoleOk ? 'pass' : 'fail',
-      consoleOk ? `콘솔 오류 0 (무시 ${consoleErrors.length - fatalConsole.length}건)` : `콘솔 ${fatalConsole.length}건 / 페이지 오류 ${pageErrors.length}건`,
-      { consoleErrors: fatalConsole.slice(0, 20), pageErrors: pageErrors.slice(0, 20), consoleWarnings: consoleWarnings.slice(0, 20) });
+    record('console-errors', 'console', consoleCheck.status, consoleCheck.detail, consoleCheck.data);
 
     if (opts.strict) {
       for (const check of checks) {
@@ -2632,7 +2629,7 @@ async function main() {
       },
       login: { probe, loggedIn: oembed.loggedIn },
       checks,
-      console: { errors: consoleErrors, pageErrors, warnings: consoleWarnings },
+      console: consoleCheck.report,
       summary
     };
     const reportPath = path.join(opts.out, `report-${stamp}.json`);
@@ -2641,6 +2638,7 @@ async function main() {
     console.log('\n요약');
     console.table(checks.map((c) => ({ check: `${c.area}/${c.id}`, status: c.status, detail: c.detail })));
     console.log(`\n${summarize(summary)}`);
+    consoleCheck.printFailures();
     console.log(`리포트: ${reportPath}`);
     console.log(`스크린샷: ${opts.out}\\${stamp}-*.png`);
 
