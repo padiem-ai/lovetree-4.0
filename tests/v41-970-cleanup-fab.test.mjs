@@ -370,10 +370,17 @@ test('#1879 0·1·3개: 열기 안내·설정 상시 표시·백업 안내와 �
       assert.equal(download.suggestedFilename(),'lovetree-draft.json');
       const exported=JSON.parse(await readFile(await download.path(),'utf8'));
       assert.equal(exported.trees.length,2,'내보내기는 현재 화면의 정상 트리만 받는다');
+      const backupFeedback=page.locator('#settings-backup-feedback');
       if(quarantined){
+        await backupFeedback.waitFor({state:'visible'});
+        assert.equal(await backupFeedback.textContent(),`백업을 내려받았어요. ${expected}`,'설정 창 안에 백업 경고를 다시 보인다');
         await page.waitForFunction(text=>document.querySelector('#toast')?.textContent?.includes(text),expected,{timeout:6000});
         assert.equal(await row.textContent(),expected,'백업을 눌러도 설정 안내가 남아 있다');
+        if(quarantined===3&&process.env.LT_1879_CAPTURE_DIR){
+          await page.screenshot({path:path.join(process.env.LT_1879_CAPTURE_DIR,'after-backup-1440-night.png')});
+        }
       }else{
+        assert.equal(await backupFeedback.isHidden(),true,'0개일 때 백업 추가 경고 없음');
         assert.equal((await page.locator('#toast').textContent()).includes('백업 파일에는 들어 있지 않아요'),false);
       }
       assert.deepEqual(errors,[],`${quarantined}개 페이지 오류 없음`);
