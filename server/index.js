@@ -10,6 +10,7 @@ import { createStageIndexRepo } from './db/stage-index-postgres.js';
 import { createTreeVisibilityRepo } from './db/tree-visibility-postgres.js';
 import { createTreeDiscoverRepo } from './db/tree-discover-postgres.js';
 import { createCommunityRepo } from './db/community-postgres.js';
+import { createFollowRepo } from './db/follows-postgres.js';
 import { hasRealCustomersFromEnv } from './db/ranking-policy-sql.js';
 import { createStageVoteRepo } from './db/stage-votes-postgres.js';
 import { createAdminRoleRepo } from './db/admin-roles-postgres.js';
@@ -97,6 +98,7 @@ const admin = createAdminRoleService({ store: createAdminRoleRepo(pool, { stageI
 const adminStats = createAdminStatsService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID });
 const rankingPolicy = { hasRealCustomers: hasRealCustomersFromEnv(process.env) };
 const communityRepo = createMyNewsRepo(createMomentCommunityRepo(createCommunityRepo(pool, rankingPolicy), pool), pool);
+const followRepo = createFollowRepo(pool);
 const shareShowPending = createShareShowPendingRepo(pool);
 const visitCounts = createShareVisitsService({ repo: createShareVisitsRepo(pool), shareRepo, visibilityRepo, communityRepo, productId: LOVETREE_PRODUCT_ID, secret: LOVETREE_PROXY_SECRET });
 void visitCounts.prune().catch(() => {});
@@ -207,7 +209,7 @@ const communityHandler = createMyNewsHandler({
    service: createCommunityService({
     rateLimiter, communityRepo, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
     shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
-    productId: LOVETREE_PRODUCT_ID, admin, handleRepo,
+    productId: LOVETREE_PRODUCT_ID, admin, handleRepo, followRepo,
     // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.
     signupAtFor: ({productId: p, subjectId: s}) => accountRepo.createdAtFor({productId: p, subjectId: s})
    }),
