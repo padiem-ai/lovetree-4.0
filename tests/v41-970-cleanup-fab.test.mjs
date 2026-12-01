@@ -626,7 +626,7 @@ test('책의 재생 창이 열린 동안 ＋ 단추는 숨고, 닫으면 돌아�
     await page.waitForTimeout(250);
     assert.equal(await plusDisplay(), 'flex', '재생 창을 닫으면 ＋ 단추가 다시 보인다');
     // 다른 대화창(DIALOGS의 책 창들): 열린 상태(open 표식)가 되면 ＋ 단추는 숨고, 닫히면 돌아온다.
-    for (const id of ['viewer', 'overview', 'branchModal']) {
+    for (const id of ['viewer', 'archivePanel', 'branchModal']) {
       await frame.evaluate((box) => document.getElementById(box).classList.add('open'), id);
       await page.waitForTimeout(250);
       assert.equal(await plusDisplay(), 'none', `#${id}가 열려 있는 동안 ＋ 단추는 숨는다`);

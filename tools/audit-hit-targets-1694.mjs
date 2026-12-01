@@ -99,8 +99,11 @@ try{
      // 셸이 화면을 교대하면 같은 URL이 숨은 프레임에도 잠시 남는다.
      const view=await page.waitForFunction(route=>{
        const frame=document.getElementById('view');
+       const next=document.getElementById('view-next');
+       const bookReady=!route.includes('track59-sketchbook')||
+         (frame?.contentWindow?.__TRACK59__?.openPlayback&&(!next||(next.hidden&&next.contentWindow.location.href==='about:blank')));
        return frame && !frame.hidden && frame.getClientRects().length &&
-         frame.contentDocument?.location.pathname.includes(route) && frame;
+         frame.contentDocument?.location.pathname.includes(route) && bookReady && frame;
      },selector,{timeout:8000});
      const frame=await view.asElement().contentFrame();
      await view.dispose();
@@ -118,10 +121,22 @@ try{
      }
      if(kind==='book'){
        await frame.locator('#bookWrap').waitFor();
-       await frame.evaluate(()=>{
-         const detail=document.querySelector('#detail');detail?.classList.add('open');detail?.removeAttribute('inert');
-         document.querySelector('#archivePanel')?.classList.add('open');
-         document.querySelector('#archivePanel')?.removeAttribute('inert');
+       // #1758: 합친 목차는 전체 창이다. 실제 열기 경로로 내용을 그린 뒤 누를 수 있는 상태를 잰다.
+       await frame.evaluate(async()=>{
+         const {applyViewAccessibility}=await import('/v41/view-a11y.mjs');
+         applyViewAccessibility(document,window);
+         await document.fonts.ready;
+       });
+       const button=frame.locator('#bookDisplayList');
+       if(!(await button.isVisible()))await frame.locator('.lt-toolbar-more').click();
+       await button.click({timeout:4000});
+       await frame.waitForFunction(()=>{
+         const panel=document.getElementById('archivePanel');
+         return panel?.classList.contains('open')&&!panel.inert&&getComputedStyle(panel).opacity==='1'&&
+           ['#archiveClose','#tocFlowBtn','#tocSpreadBtn'].every(selector=>{
+             const el=panel.querySelector(selector);
+             return el?.getClientRects().length>0&&!el.closest('[hidden],[inert]')&&getComputedStyle(el).visibility==='visible';
+           });
        });
      }
      if(kind==='board'){
