@@ -59,7 +59,7 @@ async function boot(browser, { width, height, theme, thumb = THUMB, moment = nul
       const exclude = new Set(String(u.searchParams.get('exclude') || '').split(',').filter(Boolean));
       const tag = u.searchParams.get('tag') || '';
       const source = list || items;
-      const matchedAll = source.filter(i => !exclude.has(i.videoId) && (!tag || i.keywords.some(k => k === tag)));
+      const matchedAll = source.filter(i => !exclude.has(i.videoId) && !exclude.has(i.id) && (!tag || i.keywords.some(k => k === tag)));
       // #1847: paged 시험은 limit만큼만 준다(실제 서버처럼 묶음으로 나눈다). 기본은 지금과 같이 전부.
       const matched = paged ? matchedAll.slice(0, Number(u.searchParams.get('limit') || 12)) : matchedAll;
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: matched, total: matched.length, groups: GROUPS }) });
@@ -844,8 +844,8 @@ test('#1855·#1845 숨긴 순간은 고른 가수에서도 빠지고, 가수의 
       try {
         const page = h.page, panel = page.locator('#community-moments-panel');
         await page.locator('.moments-scope-trigger').evaluate(el => el.click());
-        const kinds = await page.locator('#community-panel .moments-scope-menu > *').evaluateAll(nodes => nodes.filter(n => getComputedStyle(n).display !== 'none').map(n => n.classList.contains('moments-hide-clear') ? 'clear' : n.classList.contains('moments-artist-list') ? 'artists' : n.classList.contains('moments-scope-heading') ? 'heading' : 'scope'));
-        assert.deepEqual(kinds, ['scope', 'scope', 'heading', 'artists', 'clear'], key + ' 메뉴 순서: 범위 → 가수 → 숨긴 것 모두 다시 보기');
+        const kinds = await page.locator('#community-panel .moments-scope-menu > *').evaluateAll(nodes => nodes.filter(n => getComputedStyle(n).display !== 'none').map(n => n.classList.contains('moments-hide-clear') ? 'clear' : n.classList.contains('moments-still-toggle') ? 'still' : n.classList.contains('moments-artist-list') ? 'artists' : n.classList.contains('moments-scope-heading') ? 'heading' : 'scope'));
+        assert.deepEqual(kinds, ['scope', 'scope', 'heading', 'artists', 'still', 'clear'], key + ' 메뉴 순서: 범위 → 가수 → 사진 글 → 숨긴 것 모두 다시 보기');
         const geo = await artistMenuGeometry(page);
         assert.equal(geo.coversTree, false, key + ' 숨김 단추가 붙어도 메뉴가 카드의 트리 단추를 가리지 않음');
         await page.locator('.moments-artist-chip', { hasText: '아이유' }).evaluate(el => el.click());
@@ -1006,4 +1006,109 @@ test('#1845 2번 휴대폰 정보 판이 열린 채 범위 메뉴를 열면 레�
       } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
     }
   } finally { await browser.close(); }
+});
+
+const still1859 = n => ({ ...items[0], id: 'still-1859-' + n, videoId: 'lt_' + String(n).padStart(8, '0'), title: '사진 글 순간 ' + n, url: 'https://www.youtube.com/shorts/lt_' + String(n).padStart(8, '0'), thumbnail: '', startSeconds: null, endSeconds: null });
+test('#1859 기본 영상만: 사진 글뿐인 첫 묶음을 건너뛰고 끝 신호로 다음 영상까지', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const list = [...Array.from({length:11}, (_, i) => still1859(i+1)), { ...still1859(12), videoId: '', url: '' }, ...items.slice(0, 6)];
+    const h = await boot(browser, { width:390, height:844, theme:'night', fake:true, paged:true, list });
+    try {
+      assert.equal(await momentId(h.page), IDS[0], '기본에 영상 없는 순간이 나오지 않는다');
+      const frame = await currentPlayer(h.page);
+      await waitSubscribed(frame);
+      await frame.evaluate(() => window.__onStateChange(0));
+      await waitMoment(h.page, IDS[0]);
+      assert.equal(await momentId(h.page), IDS[1], '끝나면 다음 영상으로 간다');
+    } finally { await h.ctx.close(); await new Promise(r=>h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+test('#1859 사진 글 선택·6초·손대면 멈춤·반복·기기 기억(390·844·1440 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless:true });
+  const capture = process.env.LT_1859_CAPTURE || '';
+  if (capture) mkdirSync(capture,{recursive:true});
+  try {
+    for (const [width,height] of [[390,844],[844,390],[1440,900]]) for (const theme of ['night','garden']) {
+      const key=width+'x'+height+'-'+theme;
+      const list=[...Array.from({length:12},(_,i)=>still1859(i+1)),...items.slice(0,8)];
+      const h=await boot(browser,{width,height,theme,fake:true,paged:true,list});
+      try {
+        const {page}=h, panel=page.locator('#community-moments-panel');
+        const stage=panel.locator('.moments-stage'), timer=panel.locator('.moments-still-countdown');
+        const trigger=page.locator('.moments-scope-trigger'), toggle=page.locator('.moments-still-toggle');
+        const next=panel.locator('.moments-step').nth(1), prev=panel.locator('.moments-step').nth(0);
+        const move=async(button,want)=>{await button.click();await page.waitForFunction(id=>document.querySelector('.moments-stage')?.dataset.ltMomentsId===id,want,{timeout:5000});};
+        assert.equal(await momentId(page),IDS[0],key+' 기본 첫 영상');
+        assert.equal(await timer.isHidden(),true,key+' 영상에 시간 표시 없음');
+        await trigger.click();
+        assert.equal(await toggle.getAttribute('aria-pressed'),'false',key+' 기본 끄기');
+        await toggle.scrollIntoViewIfNeeded();
+        const geometry=await toggle.evaluate(node=>{
+          const rect=node.getBoundingClientRect(),menu=node.parentElement.getBoundingClientRect();
+          const overlap=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top));
+          return {width:rect.width,height:rect.height,inside:menu.left>=0&&menu.top>=0&&menu.right<=innerWidth+1&&menu.bottom<=innerHeight+1,
+            buttonInside:rect.left>=0&&rect.top>=0&&rect.right<=innerWidth+1&&rect.bottom<=innerHeight+1,
+            overlap:[...node.parentElement.querySelectorAll('button')].filter(b=>b!==node&&b.getClientRects().length).reduce((sum,b)=>sum+overlap(rect,b.getBoundingClientRect()),0)};
+        });
+        assert.ok(geometry.width>=44&&geometry.height>=44&&geometry.inside&&geometry.buttonInside,key+' 메뉴 누름 영역 및 화면 안 '+JSON.stringify(geometry));
+        assert.equal(geometry.overlap,0,key+' 메뉴 단추 겹침 0');
+        if(capture)await page.screenshot({path:join(capture,key+'-menu.png')});
+        await toggle.click();
+        await page.waitForFunction(id=>document.querySelector('.moments-stage')?.dataset.ltMomentsId===id&&!document.querySelector('.moments-stage').hidden,IDS[0],{timeout:15000});
+        for(const id of IDS.slice(1,4))await move(next,id);
+        const start=Date.now();
+        await move(next,still1859(1).videoId);
+        assert.equal(await stage.getAttribute('data-lt-moment-kind'),'still',key+' 네 영상 뒤 사진 글');
+        assert.equal(await panel.locator('.moments-frame:not(.moments-next)').count(),0,key+' 사진 글에 재생 iframe 없음');
+        await timer.waitFor({state:'visible'});
+        assert.match(await timer.textContent(),/다음까지 [56]초/,key+' 남은 시간 표시');
+        assert.equal(await panel.locator('.moments-fallback:not([hidden])').count(),1,key+' 영상 없는 글 카드 표시');
+        if(width===390){
+          const gap=await panel.locator('.moments-fallback .lt-fallback-head').evaluate(node=>{
+            const tree=node.closest('.moments-card').querySelector('.moments-card-tree');
+            return node.getBoundingClientRect().top-tree.getBoundingClientRect().bottom;
+          });
+          assert.ok(gap>=0,key+' 사진 글 머리와 트리 이름 겹침 없음 '+gap);
+        }
+        if(capture)await page.screenshot({path:join(capture,key+'-still.png')});
+        await page.waitForFunction(id=>document.querySelector('.moments-stage')?.dataset.ltMomentsId===id,IDS[4],{timeout:9000});
+        const elapsed=Date.now()-start;
+        assert.ok(elapsed>=5500&&elapsed<9000,key+' 6초 자동 이동 '+elapsed);
+        await move(prev,still1859(1).videoId);
+        if(width===390&&theme==='night')await page.locator('.moments-info-button').click();
+        else if(width===390)await panel.locator('.moments-media').dispatchEvent('touchstart',{touches:[]});
+        else await panel.locator('.moments-media').click({position:{x:20,y:100}});
+        assert.equal(await timer.getAttribute('data-mode'),'paused',key+' 손대면 멈춤');
+        await page.waitForTimeout(6200);
+        assert.equal(await momentId(page),still1859(1).videoId,key+' 멈춘 뒤 자동 이동 없음');
+        await page.locator('.moments-end-toggle').click();
+        assert.equal(await timer.getAttribute('data-mode'),'repeat',key+' 반복 머무름');
+        if(capture)await page.screenshot({path:join(capture,key+'-repeat.png')});
+        await page.waitForTimeout(6200);
+        assert.equal(await momentId(page),still1859(1).videoId,key+' 반복이면 자동 이동 없음');
+        await page.reload({waitUntil:'load'});await waitStage(page);
+        await trigger.click();
+        assert.equal(await toggle.getAttribute('aria-pressed'),'true',key+' 새로고침 뒤 사진 글 켜기 기억');
+        assert.equal(await page.locator('.moments-end-toggle').textContent(),'끝나면: 반복',key+' 반복 기억');
+        console.log('#1859 '+key+' 6초 이동 '+elapsed+'ms, 메뉴 '+geometry.width+'×'+geometry.height);
+      } finally {await h.ctx.close();await new Promise(r=>h.server.close(r));}
+    }
+  } finally {await browser.close();}
+});
+
+test('#1859 사진 글 혼합은 묶음 사이에도 영상 네 개당 하나, 사진뿐인 범위 및 숨김 유지', async()=>{
+  const {createStillMomentMixer,playableMomentVideoId}=await import('../public/v41/community-moments-media.mjs');
+  const mixer=createStillMomentMixer(), stills=[still1859(1),still1859(2),{...still1859(3),videoId:'',url:''}];
+  assert.equal(playableMomentVideoId(stills[0]),'');
+  assert.equal(playableMomentVideoId(stills[2]),'');
+  assert.deepEqual(mixer.append(stills,{include:false}),[]);
+  assert.deepEqual(mixer.append(stills,{include:true}),[]);
+  assert.deepEqual(mixer.append(items.slice(0,2),{include:true}),items.slice(0,2));
+  assert.deepEqual(mixer.append(items.slice(2,4),{include:true,visible:x=>x.id!==stills[0].id}),[...items.slice(2,4),stills[1]]);
+  assert.deepEqual(mixer.append(items.slice(4,8),{include:true}),[...items.slice(4,8),stills[2]]);
+  mixer.reset();assert.deepEqual(mixer.append(stills,{include:true,exhausted:true}),stills);
+  mixer.reset();assert.deepEqual(mixer.append([...stills,...items.slice(0,2)],{include:true,exhausted:true}),[...items.slice(0,2),stills[0]]);
 });
