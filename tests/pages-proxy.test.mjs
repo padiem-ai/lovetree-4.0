@@ -725,7 +725,11 @@ const INTENTIONALLY_NOT_PROXIED = [
   // 만들어져 수집기가 '/shares/fake/stage'로 읽는다 — 실제 서버 경로가 아니다(무대는 순간 아래에 있다).
   // 실제 경로 '/api/community/shares/<24자>/moments/<id>/stage'는 프록시가 넘긴다(공유 번호가 20자 이상이어야 해서
   // 수집기의 가짜 id로는 프록시 정규식에 걸리지 않는다). tests/v41-community.test.mjs가 실제 모양으로 확인한다.
-  { path: '/api/community/shares/fake/stage' }
+  { path: '/api/community/shares/fake/stage' },
+  // The static collector cannot reconstruct the /moments/:id segment of these real paths.
+  // Full-length public URLs and rejected methods are asserted by the dedicated test below.
+  { path: '/api/community/shares/fake/same-moment' },
+  { path: '/api/community/shares/fake/same-moment/trees' }
 ];
 const FAKE_IDS = ['fake', 's'.repeat(24), '42', 'sub_fake', '00000000-0000-4000-8000-000000000000.png'];
 const METHODS = ['GET', 'PUT', 'POST', 'PATCH', 'DELETE'];
@@ -750,6 +754,25 @@ test('사이트가 부르는 /api 경로는 프록시가 모두 넘긴다', asyn
     if (!forwarded) missing.push(raw);
   }
   assert.deepEqual(missing, [], `프록시 허용 목록에 빠진 사이트 경로: ${missing.join(', ')}`);
+});
+
+test('#1865 actual same-moment GET and tree-card GET pass proxy; methods outside contract fail',async()=>{
+ const share='s'.repeat(24),base='https://lovetree.example/api/community/shares/'+share+'/moments/m0/same-moment';
+ for(const path of [base,base+'/trees']){
+  const fetcher=recorder(new Response('{}',{headers:{'content-type':'application/json'}}));
+  const response=await onRequest(createProxy({fetcher}),path,{method:'GET'});
+  assert.equal(response.status,200,path);
+  assert.equal(fetcher.calls.length,1);
+  assert.equal(fetcher.calls[0].method,'GET');
+  for(const method of ['POST','PUT','DELETE']){
+   const denied=recorder(new Response('{}',{headers:{'content-type':'application/json'}}));
+   assert.equal((await onRequest(createProxy({fetcher:denied}),path,{method})).status,405);
+   assert.equal(denied.calls.length,0);
+  }
+ }
+ const missing=recorder(new Response('{}',{headers:{'content-type':'application/json'}}));
+ assert.equal((await onRequest(createProxy({fetcher:missing}),base+'/followers',{method:'GET'})).status,404);
+ assert.equal(missing.calls.length,0);
 });
 
 test('서버 요청 출처 확인: 프록시가 공유 머리말을 업스트림에 붙인다', async () => {

@@ -1,0 +1,15 @@
+/* #1865: a quiet one-line detail action. It never overlays video or changes the header. */
+.lt-same-moment-trigger{display:block;box-sizing:border-box;max-width:100%;min-height:44px;height:auto;padding:10px 12px;margin:8px 0 0;border:1px solid currentColor;border-radius:10px;background:transparent;color:inherit;text-align:left;font:inherit;font-size:13px;line-height:1.5;white-space:normal;cursor:pointer;overflow-wrap:anywhere}
+.lt-same-moment-trigger[hidden]{display:none}
+.lt-same-moment-trigger:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+.lt-same-moment-trigger:focus-visible,.lt-same-moment-tree:focus-visible,.lt-same-moment-close:focus-visible{outline:3px solid #eea84f;outline-offset:2px}
+.lt-same-moment-dialog{box-sizing:border-box;position:fixed;top:50%;left:50%;right:auto;bottom:auto;transform:translate(-50%,-50%);width:min(460px,calc(100vw - 24px));max-width:min(460px,calc(100vw - 24px));height:auto;max-height:min(76dvh,680px);margin:0;padding:16px;border:1px solid #6c829d;border-radius:16px;background:#192437;color:#f5f8ff;box-shadow:0 20px 70px #0009;overflow-y:auto;z-index:90000}
+html[data-lt-theme="garden"] .lt-same-moment-dialog,html[data-lt-theme="light"] .lt-same-moment-dialog{background:#fffcf5;color:#202936;border-color:#64748b}
+.lt-same-moment-dialog::backdrop{background:rgba(9,14,24,.65)}
+.lt-same-moment-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.lt-same-moment-dialog h2{font-size:17px;font-weight:700;line-height:1.4;margin:0}
+.lt-same-moment-close{min-height:44px;min-width:44px;padding:8px;border:1px solid currentColor;border-radius:8px;color:inherit;background:transparent;font:inherit;cursor:pointer}
+.lt-same-moment-list{display:grid;gap:10px;margin-top:14px}
+.lt-same-moment-tree{display:flex;align-items:center;box-sizing:border-box;min-height:52px;width:100%;padding:12px 14px;border:1px solid currentColor;border-radius:12px;color:inherit;text-decoration:none;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.lt-same-moment-tree:hover{background:color-mix(in srgb,currentColor 8%,transparent)}
+@media(max-width:390px){.lt-same-moment-dialog{padding:12px}.lt-same-moment-trigger{font-size:12px}}
