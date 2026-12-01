@@ -55,6 +55,7 @@ function noticeMethods(path) {
   return new Set(['PATCH']);
 }
 function communityMethods(path) {
+  if(/^\/api\/community\/follows\/[A-Za-z0-9_-]{3,20}$/.test(path))return new Set(['GET','PUT','DELETE']);
   if(MOMENT_STAGE.test(path)||STAGE_DETAIL.test(path))return new Set(['GET']);
   const moment=path.match(MOMENT_COMMUNITY);
   if(moment){const tail=moment[1]||'';if(tail==='')return new Set(['GET']);if(tail==='/reaction')return new Set(['PUT','DELETE']);if(tail==='/comments')return new Set(['GET','POST']);return new Set(['POST']);}
@@ -81,6 +82,7 @@ const ALLOWED = new Map([
   // 첫 화면 둘러보기 숫자(261116 PR 2) — 로그인 없이 읽는 공개 집계. GET만 넘긴다.
   ['/api/community/stats', new Set(['GET'])],
   ['/api/community/me/favorites', new Set(['GET'])],
+  ['/api/community/me/follows', new Set(['GET'])],
   ['/api/community/me/moments', new Set(['GET'])],
   // #1098 3단계 '내 소식' — 로그인한 사람의 목록(열면 읽음 표시)·안 읽은 수(읽기만).
   ['/api/community/my-news', new Set(['GET'])],

@@ -1495,6 +1495,120 @@ test('#1811 랜덤 공개 아이디(하이픈)도 순간 카드 주인 줄에 �
   await browser.close();
  }
 });
+test('#1426 quiet follow screen restores original scope, intersects artist/still/hide and ends with return', {skip:REQUIRE?false:skip,timeout:120000},async()=>{
+ if(skip)assert.fail(skip);
+ const browser=await chromium.launch({headless:true});
+ try{
+  const followed={...items[0],owner:{handle:'quiet_fan'},title:'팔로우한 쇼츠',keywords:['가수:아이유']};
+  const followedTwo={...items[1],owner:{handle:'quiet_fan'},title:'팔로우한 두번째 쇼츠',keywords:['가수:아이유']};
+  const still={...items[2],id:'quiet-still',videoId:'',url:'',owner:{handle:'quiet_fan'},title:'팔로우한 사진',keywords:['가수:아이유']};
+  const outsider={...items[3],owner:{handle:'other_fan'},title:'다른 사람의 쇼츠',keywords:['가수:아이유']};
+  const h=await bootScope(browser,{width:1440,height:900,theme:'night',member:true,
+   scopeMemory:{scope:'mine',shareId:''},controls:{publicItems:[followed,followedTwo,still,outsider]}});
+  try{
+   const {page,ctx}=h,seen=[];
+   await ctx.route('**/api/public/moments?*',route=>{
+    const q=new URL(route.request().url()).searchParams;
+    const scope=q.get('scope')||'',tag=q.get('tag')||'',owner=q.get('owner')||'';
+    const excluded=new Set((q.get('exclude')||'').split(',').filter(Boolean));
+    seen.push({scope,tag,owner});
+    const rows=[followed,followedTwo,still,outsider].filter(row=>
+      (scope!=='follow'||row.owner.handle==='quiet_fan')&&(!owner||row.owner.handle===owner)&&
+      (!tag||row.keywords.includes(tag))&&!excluded.has(row.videoId)&&!excluded.has(row.id));
+    return route.fulfill({json:{items:rows,total:rows.length,groups:GROUPS}});
+   });
+   const panel=page.locator('#community-moments-panel'),stage=panel.locator('.moments-stage');
+   const current=()=>panel.locator('.moments-title').textContent();
+   const waitTitle=title=>page.waitForFunction(value=>{
+    const parent=document.querySelector('#community-moments-panel');
+    return !parent.querySelector('.moments-stage')?.hidden&&parent.querySelector('.moments-title')?.textContent===value;
+   },title,{timeout:15000});
+   const setFollow=()=>page.evaluate(async()=>(await import('/v41/community-moments.mjs')).setMomentFollowScope());
+   const clearFollow=()=>page.evaluate(async()=>(await import('/v41/community-moments.mjs')).clearMomentFollowScope());
+   const setOwner=handle=>page.evaluate(async value=>(await import('/v41/community-moments.mjs')).setMomentOwnerScope(value),handle);
+   const clearOwner=()=>page.evaluate(async()=>(await import('/v41/community-moments.mjs')).clearMomentOwnerScope());
+   await waitTitle('내 순간 하나');
+   assert.equal(await setFollow(),true);
+   await waitTitle('팔로우한 쇼츠');
+   assert.equal(seen.at(-1).scope,'follow');
+   assert.equal(await setFollow(),false,'same transient scope does not reload');
+
+   assert.equal(await setOwner('other_fan'),true);
+   await waitTitle(outsider.title);
+   assert.deepEqual(seen.at(-1),{scope:'',tag:'',owner:'other_fan'});
+   assert.equal(await clearFollow(),false,'owner scope clears the follow scope');
+
+   assert.equal(await setFollow(),true);
+   await waitTitle(followed.title);
+   assert.deepEqual(seen.at(-1),{scope:'follow',tag:'',owner:''});
+   assert.equal(await clearOwner(),false,'follow scope clears the owner scope');
+   await panel.getByRole('button',{name:'다음 순간',exact:true}).click();
+   await waitTitle(followedTwo.title);
+   const frame=stage.locator('iframe.moments-frame:not(.moments-next)');
+   await frame.evaluate(iframe=>window.dispatchEvent(new MessageEvent('message',{
+    source:iframe.contentWindow,data:{event:'infoDelivery',info:{currentTime:12.5,duration:60}}
+   })));
+   await panel.locator('.moments-tree-owner').click();
+   await panel.getByRole('button',{name:'이 사람 순간만 보기'}).click();
+   await waitTitle(followed.title);
+   assert.deepEqual(seen.at(-1),{scope:'',tag:'',owner:'quiet_fan'});
+   assert.equal(await clearOwner(),true);
+   await waitTitle(followedTwo.title);
+   assert.equal(new URL(await frame.getAttribute('src')).searchParams.get('start'),'12');
+   assert.equal(await setFollow(),false,'return restores the follow scope');
+   assert.ok(seen.every(({scope,owner})=>!scope||!owner),'requests use one transient scope at a time');
+
+   assert.equal(await clearFollow(),true);
+   await waitTitle('내 순간 하나');
+   assert.equal(await setFollow(),true);
+   await waitTitle('팔로우한 쇼츠');
+   await page.locator('.moments-scope-trigger').click();
+   await page.locator('.moments-artist-chip[data-artist="아이유"]').click();
+   await waitTitle('팔로우한 쇼츠');
+   assert.equal(seen.at(-1).tag,'가수:아이유');
+   assert.equal(seen.at(-1).scope,'follow');
+   await page.locator('.moments-scope-trigger').click();
+   await page.locator('.moments-still-toggle').click();
+   await waitTitle('팔로우한 쇼츠');
+   assert.equal(seen.at(-1).scope,'follow');
+   // A local hide must not reset the selected artist or reveal an unrelated owner.
+   await panel.locator('.moments-tree-name').first().click();
+   await panel.locator('.moments-owner-hide').last().click();
+   await page.waitForFunction(()=>document.querySelector('.moments-title')?.textContent!=='팔로우한 쇼츠',null,{timeout:15000});
+   assert.ok((await current()).includes('팔로우한'),'hidden moment moves within follow feed');
+   assert.equal(seen.at(-1).scope,'follow');
+   const returnButton=panel.getByRole('button',{name:'전체로 돌아가기'});
+   for(let i=0;i<8&&!(await returnButton.isVisible());i++){
+    const before=await current();
+    if(await stage.isVisible()){
+     await page.keyboard.press('ArrowDown');
+     await page.waitForFunction(previous=>{
+      const panel=document.querySelector('#community-moments-panel');
+      return !panel.querySelector('.moments-owner-end').hidden||panel.querySelector('.moments-title')?.textContent!==previous;
+     },before,{timeout:15000});
+    }
+   }
+   await returnButton.waitFor({state:'visible',timeout:15000});
+   assert.match(await panel.locator('.moments-owner-end p').textContent(),/팔로우한 사람들의 순간을 모두 봤어요/);
+   assert.equal(await stage.isVisible(),false);
+   assert.equal(await stage.locator('iframe').count(),0);
+   await returnButton.click();
+   // The artist filter remains selected when returning to mine. Mine has no artist tag.
+   await panel.locator('.moments-empty:not([hidden])').waitFor({state:'visible',timeout:15000});
+   assert.ok(h.calls.mine>=2,'original mine scope restored with its artist filter');
+   await page.locator('.moments-scope-trigger').click();
+   await page.locator('.moments-artist-chip[data-artist=""]').click();
+   await waitTitle('내 순간 하나');
+   assert.equal(await clearFollow(),false);
+   assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('lt41.momentScope')).scope),'mine');
+  }finally{await h.ctx.close();await new Promise(resolve=>h.server.close(resolve));}
+  const guest=await bootScope(browser,{width:1440,height:900,theme:'night',member:false});
+  try{
+   assert.equal(await guest.page.evaluate(async()=>(await import('/v41/community-moments.mjs')).setMomentFollowScope()),false);
+  }finally{await guest.ctx.close();await new Promise(resolve=>guest.server.close(resolve));}
+ }finally{await browser.close();}
+});
+
 test('#1859 사진 글 선택은 가수·특정 트리·내 순간·숨김과 함께 적용된다', {skip:REQUIRE?false:skip,timeout:120000},async()=>{
  if(skip)assert.fail(skip);
  const browser=await chromium.launch({headless:true});
