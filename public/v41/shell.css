@@ -1948,3 +1948,6 @@ html[data-lt-theme=garden] #community-panel .moments-menu-button{
 @media(max-width:780px) and (min-height:841px){
  body.home-screen.home-existing[data-member="in"] .updates-card:not([hidden]){bottom:calc(10px + env(safe-area-inset-bottom))}
 }
+/* #1887: 휴대폰 순간 목록이 열릴 때만 창을 화면 맨 위에 붙이고, 뒤쪽 머리줄은 잠시 숨긴다. 목록을 닫으면 원래대로 돌아간다.
+   짧은 회원 첫 화면의 숫자판 아래 여유(#1893)도 목록이 화면을 덮는 동안은 두지 않는다 — 두면 창 아래에 빈 띠가 남는다. */
+@media(max-width:650px){body.lt-moment-index-open .app-header{visibility:hidden;pointer-events:none}body.lt-moment-index-open #stage{position:fixed;inset:0;width:100%;height:100dvh;min-height:0;z-index:80}body.home-screen.home-existing[data-member="in"].lt-moment-index-open #stage{--lt-home-count-inset:0px}}
