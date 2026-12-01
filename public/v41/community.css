@@ -510,7 +510,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  }
  #community-moments-panel .moments-rail-button{flex:0 0 46px;display:flex;align-items:center;justify-content:center;gap:1px;width:46px;min-width:46px;height:46px;min-height:46px;border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink)}
  #community-moments-panel .moments-rail-label{display:none}
- #community-moments-panel .moments-rail .moments-step{display:none}
+  /* #1847: 휴대폰 세로에서도 다음·이전 단추를 레일 아래에 보여 준다(레일 단추와 같은 46픽셀). */
+  #community-moments-panel .moments-rail .moments-step{display:grid;width:46px;min-width:46px;height:46px;min-height:46px;padding:0}
  #community-moments-panel .moments-stage.moments-info-open .moments-card{grid-area:1/1/2/3}
 }
 
@@ -537,6 +538,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 
 #community-panel .community-top-row.is-moments .moments-toolbar{order:3;margin-left:0}
 #community-panel .community-top-row.is-moments .moments-scope-control{order:2;margin-left:auto}
+/* #1847: 휴대폰에서는 끝나면 단추를 보는 범위 단추 앞에 둔다. 단추가 늘어도 범위 목록이 카드 위 트리 단추를 가리지 않게 범위 단추를 오른쪽 끝에 둔다. */
+@media(max-width:780px){#community-panel .community-top-row.is-moments .moments-toolbar{order:1}}
 
 /* #1515: 낮은 가로 화면에서는 조작 줄 아래의 높이만 영상에 쓴다. */
 @media (min-width:781px) and (max-width:1000px) and (max-height:520px) and (orientation:landscape){

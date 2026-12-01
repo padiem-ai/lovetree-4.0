@@ -278,7 +278,8 @@ test('#1075 밝은 영상에서도 여섯 조작 단추와 PC 위아래 이동�
      return {label:node.getAttribute('aria-label'),w:r.width,h:r.height,inView:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,hit:node===hit||node.contains(hit),overlap,opacity:getComputedStyle(node).opacity};
     });
    });
-   assert.equal(nodes.length,width<=780?6:8,'외부 조작 단추 수, PC 방향 단추 두 개 추가');
+   // #1847: 휴대폰 세로에서도 위·아래 두 단추가 보이므로(레일 아래) 여섯 조작 단추 + 두 단추 = 여덟.
+   assert.equal(nodes.length,8,'외부 조작 단추 수: 여섯 조작 + 위·아래 두 단추');
    for(const n of nodes){
     assert.ok(n.w>=44&&n.h>=44,'누름 영역 44px 이상: '+n.label);
     assert.equal(n.inView,true,'화면 밖 잘림 0: '+n.label);
