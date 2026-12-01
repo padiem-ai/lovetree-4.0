@@ -835,6 +835,9 @@ body.lt-frame-dialog-open #toast{top:calc(68px + env(safe-area-inset-top));botto
 @media(max-width:780px){body.lt-frame-dialog-open #toast{top:calc(62px + env(safe-area-inset-top))}}
 /* #1109: 390의 꽉 찬 창은 화면 전체를 차지한다 — 짧은 알림이 창 머리·닫기 단추를 덮지 않게 접는다. */
 @media(max-width:520px){body.lt-frame-dialog-open #toast{display:none}}
+/* #1897: 휴대폰 둘러보기 트리 목록의 도구 줄(트리·순간·찾기·정렬·즐겨찾기)은 머리글 아래 20px에서 44px 높이로 놓여 위 알림 자리(머리글 아래 5px)가 덮는다.
+   다른 창이 위에 없을 때만 줄 바로 아래(줄 아랫변 121px + 6px)로 내린다. 순간 보기의 위 줄은 화면 맨 위라 이 규칙에 걸리지 않는다. */
+@media(max-width:780px){body:has(#community-panel[open] .community-top-row:not(.is-moments)):not(:has(dialog[open]:not(#community-panel))) #toast{top:calc(127px + env(safe-area-inset-top))}}
 /* 새 소식 창: 바닥 닫기 줄이 스크롤 본문 글자를 덮지 않게 본문 끝에 그 높이만큼 여백. */
 .updates-surface>#eras,.updates-surface>.updates-list{margin-bottom:64px}
 /* 이슈 611: 새 소식 화면. */

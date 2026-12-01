@@ -2104,3 +2104,50 @@ test('#1426 주인 단추와 둘러보기 팔로우 범위의 로그인·공개 
   try{await browser?.close();}finally{await new Promise(resolve=>server.close(resolve));}
  }
 });
+
+test('#1897 휴대폰 둘러보기 트리 목록의 숨김 되돌리기 알림은 위쪽 도구 줄을 덮지 않고 순간 보기의 알림 자리는 그대로다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[390, 844], [390, 740], [360, 800]]) for (const theme of ['night', 'garden']) {
+      const key = `${width}x${height}·${theme}`;
+      const h = await boot(browser, { width, height, theme });
+      try {
+        const { page } = h;
+        const toastBox = () => page.evaluate(() => {
+          const t = document.querySelector('#toast');
+          if (!t || t.hidden) return null;
+          const r = t.getBoundingClientRect();
+          return { x: r.left, y: r.top, r: r.right, b: r.bottom };
+        });
+        await page.locator('#community-moments-panel .moments-card-tree').click();
+        await page.locator('#community-moments-panel .moments-owner-hide', { hasText: '이 순간 그만 보기' }).click();
+        await page.locator('#toast:not([hidden])').waitFor({ timeout: 5000 });
+        const inMoments = await toastBox();
+        assert.ok(inMoments, `${key}: 순간 보기에서 알림이 뜬다`);
+        assert.equal(Math.round(inMoments.y), 62, `${key}: 순간 보기의 알림 자리(머리글 아래 62px)는 그대로다 — ${JSON.stringify(inMoments)}`);
+
+        await page.locator('#community-tab-trees').click();
+        await page.locator('#community-panel .community-top-row:not(.is-moments)').waitFor({ timeout: 5000 });
+        await page.waitForTimeout(200);
+        const inTrees = await page.evaluate(() => {
+          const t = document.querySelector('#toast');
+          if (!t || t.hidden) return null;
+          const box = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom }; };
+          const row = document.querySelector('#community-panel .community-top-row');
+          const buttons = [...row.querySelectorAll('button')].filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden')
+            .map(el => ({ name: el.getAttribute('aria-label') || el.textContent.trim(), ...box(el) }));
+          return { toast: box(t), row: box(row), buttons };
+        });
+        assert.ok(inTrees, `${key}: 트리 목록에서도 알림이 떠 있다(숨김 안내는 3초 이상 지킨다)`);
+        assert.ok(inTrees.buttons.length >= 4, `${key}: 도구 줄 단추 ${inTrees.buttons.length}개`);
+        for (const b of inTrees.buttons) {
+          const overlap = Math.max(0, Math.min(inTrees.toast.r, b.r) - Math.max(inTrees.toast.x, b.x)) * Math.max(0, Math.min(inTrees.toast.b, b.b) - Math.max(inTrees.toast.y, b.y));
+          assert.equal(Math.round(overlap), 0, `${key}: 알림이 도구 줄 '${b.name}'을 덮는다 — ${JSON.stringify(inTrees.toast)} / ${JSON.stringify(b)}`);
+        }
+        assert.ok(inTrees.toast.y >= inTrees.row.b, `${key}: 알림은 도구 줄 아랫변(${inTrees.row.b}) 아래에 뜬다 — ${inTrees.toast.y}`);
+        assert.ok(inTrees.toast.b <= height && inTrees.toast.r <= width, `${key}: 알림이 화면 안에 있다`);
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+  } finally { await browser.close(); }
+});
