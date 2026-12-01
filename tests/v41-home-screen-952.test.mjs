@@ -2228,3 +2228,145 @@ test('#1844 방문자가 둘러보기에서 서재·트리·보드·책·지도�
     }
   } finally { await browser.close(); }
 });
+// #1887: 휴대폰 순간 목록 — 고르기를 눌러도 가로로 넘치지 않고, 칩은 한 줄, 제목은 두 줄,
+// 위 빈 띠 없이 제목·칩 줄이 위에 붙는다. 고르기 확인은 카드 안 작은 원형 체크, 동작은 아래 띠.
+// 넓은 화면(1440)은 고치기 전 수치 그대로다.
+test('#1887 휴대폰 순간 목록: 한 줄 칩·두 줄 제목·카드 안 체크·붙는 머리, 넓은 화면은 그대로', { skip: REQUIRE952 ? false : skip952, timeout: 300000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  const at = i => '2026-11-' + String(i + 1).padStart(2, '0') + 'T00:00:00.000Z';
+  const LONG = '무대에서본그순간을정말오래기억하고싶어서적어두는아주긴제목입니다정말깁니다';
+  const workspace = (() => {
+    const trees = [];
+    for (let t = 0; t < 4; t++) {
+      let tree = createTree({ subject: '순간 목록 ' + t, title: t === 0 ? '아이유와 함께한 계절들' : '트리 ' + t, date: '2026-11-01', emotion: '설렘', note: 'n', url: '' }, at(0));
+      tree.moments[0].title = LONG;
+      tree.moments[0].image = 'https://i.ytimg.com/vi/m001111111a/oardefault.jpg';
+      tree.moments[0].youtubeThumb = true;
+      tree = addMoment(tree, { title: '짧은 제목', note: '', emotion: '평온', date: '2026-11-02', url: '' }, tree.moments[0].id, at(1));
+      tree.moments[1].image = 'https://i.ytimg.com/vi/m001111111a/oardefault.jpg';
+      tree.moments[1].youtubeThumb = true;
+      tree = addMoment(tree, { title: '#태그 #태그 #태그 #태그 #태그 #태그가 붙은 긴 제목입니다', note: '', emotion: '그리움', date: '2026-11-03', url: '' }, tree.moments[0].id, at(2));
+      trees.push(tree);
+    }
+    return { revision: 1, state: { version: 1, trees, prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: at(4) };
+  })();
+  const openList = async (h) => {
+    const frame = h.frame;
+    await frame.evaluate(() => document.getElementById('orbit').shadowRoot.querySelector('[data-do=moments],[data-do=index]').click());
+    await frame.locator('dialog[open] .index-list').waitFor({ state: 'visible', timeout: 8000 });
+    await h.page.waitForTimeout(250);
+    return frame;
+  };
+  const read = (frame) => frame.evaluate(() => {
+    const sr = document.getElementById('orbit').shadowRoot;
+    const dialog = sr.querySelector('dialog[open]');
+    const list = dialog.querySelector('.index-list');
+    const chipRow = list.querySelector('.index-filters');
+    const chips = [...list.querySelectorAll('.indexFilter')];
+    const titles = [...list.querySelectorAll('.index-row-title')];
+    const box = el => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; };
+    const dialogBox = dialog.getBoundingClientRect(), h2 = list.querySelector('h2');
+    const pickButton = list.querySelector('.indexPick');
+    return {
+      docOverflow: Math.round(document.documentElement.scrollWidth - innerWidth),
+      dialogOverflow: dialog.scrollWidth - dialog.clientWidth,
+      listOverflow: list.scrollWidth - list.clientWidth,
+      dialogWidth: Math.round(dialogBox.width),
+      dialogBottom: Math.round(dialogBox.bottom),
+      paddingLeft: Math.round(parseFloat(getComputedStyle(list).paddingLeft)),
+      gapAboveTitle: Math.round(h2.getBoundingClientRect().top - dialogBox.top),
+      chipRows: chipRow && chips.length ? Math.round(chipRow.getBoundingClientRect().height / chips[0].getBoundingClientRect().height) : 0,
+      chipHeight: chips.length ? Math.round(chips[0].getBoundingClientRect().height) : 0,
+      chipScroll: chipRow ? { scrollW: chipRow.scrollWidth, clientW: chipRow.clientWidth } : null,
+      titleHeights: titles.map(t => Math.round(t.getBoundingClientRect().height)),
+      titleFont: titles.length ? parseFloat(getComputedStyle(titles[0]).fontSize) : 0,
+      titleClamp: titles.length ? getComputedStyle(titles[0]).webkitLineClamp : '',
+      pick: pickButton ? box(pickButton) : null,
+      pickOffsetInRow: pickButton ? box(pickButton).x - box(pickButton.closest('.index-row-line')).x : null,
+      moveOneVisible: (() => { const b = list.querySelector('.indexMoveOne'); return b ? b.getBoundingClientRect().width > 0 : false; })(),
+      pickBar: (() => {
+        const bar = dialog.querySelector('.index-pick-bar');
+        if (!bar || !bar.getBoundingClientRect().width) return null;
+        return { text: bar.textContent.trim(), button: box(bar.querySelector('button')), bar: box(bar) };
+      })(),
+      stickyAfterScroll: (() => {
+        dialog.scrollTop = 700;
+        const r = h2.getBoundingClientRect(), cr = chipRow ? chipRow.getBoundingClientRect() : null;
+        const after = { top: Math.round(r.top - dialog.getBoundingClientRect().top), chips: cr ? Math.round(cr.top - dialog.getBoundingClientRect().top) : null, scroll: Math.round(dialog.scrollTop) };
+        dialog.scrollTop = 0;
+        return after;
+      })(),
+      lastChip: chips.length ? box(chips[chips.length - 1]) : null,
+      chipRowBox: chipRow ? box(chipRow) : null
+    };
+  });
+  try {
+    for (const [width, height] of [[390, 844], [360, 800]]) for (const theme of ['night', 'garden']) {
+      const h = await boot952(browser, { member: true, width, height, touch: true, initStorage: { 'lt41.theme': theme }, routes: {
+        '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) })
+      } });
+      try {
+        const frame = await openList(h);
+        const all = await read(frame);
+        const tail = `${width}·${theme}`;
+        assert.equal(all.docOverflow, 0, `${tail}: 화면 가로 넘침 0`);
+        assert.equal(all.dialogOverflow, 0, `${tail}: 목록 창 가로 넘침 0`);
+        assert.equal(all.listOverflow, 0, `${tail}: 목록 가로 넘침 0`);
+        assert.equal(all.chipRows, 1, `${tail}: 칩은 한 줄 — 실측 ${JSON.stringify(all.chipScroll)}`);
+        assert.ok(all.chipHeight >= 44, `${tail}: 칩 높이 44px 이상 (${all.chipHeight})`);
+        assert.ok(all.chipScroll.scrollW > all.chipScroll.clientW, `${tail}: 칩 줄은 가로로 넘긴다 ${JSON.stringify(all.chipScroll)}`);
+        assert.ok(all.gapAboveTitle <= 24, `${tail}: 위 빈 띠 없이 제목이 창 위에 붙는다 (${all.gapAboveTitle})`);
+        assert.equal(all.titleClamp, '2', `${tail}: 제목은 두 줄까지`);
+        const single = all.titleFont * 1.45;
+        assert.ok(Math.max(...all.titleHeights) <= single * 2 + 3, `${tail}: 어떤 제목도 두 줄을 넘지 않는다 ${JSON.stringify(all.titleHeights)}`);
+        assert.ok(all.stickyAfterScroll.scroll > 0, `${tail}: 목록 창이 실제로 스크롤된다`);
+        assert.ok(all.stickyAfterScroll.top <= 24 && all.stickyAfterScroll.chips !== null && all.stickyAfterScroll.chips <= 140,
+          `${tail}: 스크롤해도 제목 줄·칩 줄이 위에 붙어 있다 ${JSON.stringify(all.stickyAfterScroll)}`);
+        await frame.evaluate(() => { const sr = document.getElementById('orbit').shadowRoot; const chips = [...sr.querySelectorAll('dialog[open] .indexFilter')]; chips[chips.length - 1].click(); });
+        await h.page.waitForTimeout(350);
+        const moved = await read(frame);
+        assert.ok(moved.lastChip.x >= moved.chipRowBox.x - 1 && moved.lastChip.x + moved.lastChip.w <= moved.chipRowBox.x + moved.chipRowBox.w + 1,
+          `${tail}: 고른 칩이 칩 줄 안에 보인다 ${JSON.stringify({ last: moved.lastChip, row: moved.chipRowBox })}`);
+        await frame.evaluate(() => { const sr = document.getElementById('orbit').shadowRoot; sr.querySelector('dialog[open] [data-pick-toggle]').click(); });
+        await h.page.waitForTimeout(300);
+        await frame.evaluate(() => { const sr = document.getElementById('orbit').shadowRoot; const b = sr.querySelectorAll('dialog[open] [data-pick]'); b[0].click(); b[1].click(); });
+        await h.page.waitForTimeout(350);
+        const picking = await read(frame);
+        assert.equal(picking.docOverflow, 0, `${tail}: 고르기에서도 화면 가로 넘침 0`);
+        assert.equal(picking.dialogOverflow, 0, `${tail}: 고르기에서도 목록 창 가로 넘침 0`);
+        assert.ok(picking.pick && picking.pick.w >= 44 && picking.pick.h >= 44, `${tail}: 체크 누름 영역 44px 이상 ${JSON.stringify(picking.pick)}`);
+        assert.ok(picking.pickOffsetInRow >= 0 && picking.pickOffsetInRow < 8, `${tail}: 체크는 카드 안 왼쪽에 있다(따로 열을 만들지 않는다) ${picking.pickOffsetInRow}`);
+        assert.equal(picking.moveOneVisible, false, `${tail}: 행마다 붙던 옮기기는 아래 띠로 옮긴다`);
+        assert.ok(picking.pickBar, `${tail}: 고르면 아래 띠가 뜬다`);
+        assert.match(picking.pickBar.text, /2개 선택/, `${tail}: 고른 수가 띠에 보인다 — ${picking.pickBar.text}`);
+        assert.ok(picking.pickBar.button.h >= 44 && picking.pickBar.button.w >= 44, `${tail}: 띠 단추 44px 이상 ${JSON.stringify(picking.pickBar)}`);
+        assert.ok(Math.abs(picking.pickBar.bar.y + picking.pickBar.bar.h - picking.dialogBottom) <= 1,
+          `${tail}: 띠는 목록 창 아래에 붙어 있다 ${JSON.stringify({ bar: picking.pickBar.bar, bottom: picking.dialogBottom })}`);
+        await frame.locator('.index-pick-bar button').click();
+        await frame.locator('.index-move-menu [data-move-to]').first().waitFor({ state: 'visible', timeout: 5000 });
+        assert.ok(await frame.locator('.index-move-menu [data-move-to]').count() >= 1, `${tail}: 띠의 옮기기가 옮길 트리 메뉴를 연다`);
+        assert.deepEqual(h.errors, [], `${tail}: 페이지 오류 없음`);
+      } finally { await close952(h); }
+    }
+    const wide = await boot952(browser, { member: true, width: 1440, height: 900, routes: {
+      '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) })
+    } });
+    try {
+      const frame = await openList(wide);
+      const plain = await read(frame);
+      assert.equal(plain.dialogWidth, 900, '1440: 창 폭 900 그대로');
+      assert.equal(plain.paddingLeft, 35, '1440: 목록 여백 35px 그대로');
+      assert.equal(plain.chipScroll.scrollW, plain.chipScroll.clientW, `1440: 칩은 지금처럼 접히지 않고 줄로 감긴다 ${JSON.stringify(plain.chipScroll)}`);
+      assert.equal(plain.gapAboveTitle, 65, `1440: 제목 위 여백 그대로 (${plain.gapAboveTitle})`);
+      assert.ok(plain.titleHeights.every(h => h <= plain.titleFont * 1.45 + 3), '1440: 제목을 자르지 않는다');
+      await frame.evaluate(() => { const sr = document.getElementById('orbit').shadowRoot; sr.querySelector('dialog[open] [data-pick-toggle]').click(); });
+      await wide.page.waitForTimeout(300);
+      const widePick = await read(frame);
+      assert.equal(widePick.moveOneVisible, true, '1440: 고르기에서 행마다 옮기기 단추가 그대로 있다');
+      assert.equal(widePick.pickBar, null, '1440: 아래 띠는 뜨지 않는다');
+      assert.equal(widePick.pick.w, 44, '1440: 체크 칸 폭 44 그대로');
+      assert.deepEqual(wide.errors, [], '1440: 페이지 오류 없음');
+    } finally { await close952(wide); }
+  } finally { await browser.close(); }
+});
