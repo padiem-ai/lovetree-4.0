@@ -521,6 +521,31 @@ test('#1852 draft matrix: add, edit, discard, logout, pagehide, layout', {skip: 
         await assertDraftCount(1,'edit discard clears');
         await cancel();
 
+        // Two tabs on one browser profile must not overwrite a newer draft.
+        if (width===390 && theme==='night') {
+          await openAdd(true);
+          await field('note').fill('first tab');
+          const second=await ctx.newPage();
+          try {
+            async function openInSecond(reload=false) {
+              if (reload) await second.reload({waitUntil:'load'});
+              else await second.goto(origin+'/v41/?account=1#shelf',{waitUntil:'load'});
+              await second.waitForFunction(()=>!!window.LT41?.trees?.length);
+              await second.locator('#write-menu:visible, #mobile-add:visible').first().click();
+              await second.locator('#write-panel[open]').waitFor();
+              await second.locator('#write-tab-detailed').click();
+            }
+            await openInSecond();
+            await second.getByRole('button',{name:'이어 쓰기',exact:true}).click();
+            await second.locator('#moment-form [name="note"]').fill('second tab');
+            await field('note').fill('stale first tab');
+            await openInSecond(true);
+            await second.getByRole('button',{name:'이어 쓰기',exact:true}).click();
+            assert.equal(await second.locator('#moment-form [name="note"]').inputValue(),'second tab','stale tab cannot overwrite');
+            await second.locator('#editor-cancel').click();
+            await second.locator('#lt-close-confirm-yes').click();
+          } finally {await second.close();}
+        }
         if (width===390 && theme==='night') {
           await page.evaluate(()=>{
             for(const k of Object.keys(localStorage).filter(k=>k.startsWith('lt41.momentDraft.')))localStorage.removeItem(k);
