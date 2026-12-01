@@ -2312,6 +2312,14 @@ test('#1887 휴대폰 순간 목록: 한 줄 칩·두 줄 제목·카드 안 체
       try {
         const frame = await openList(h);
         const all = await read(frame);
+        const shellState = await h.page.evaluate(() => ({
+          active: document.body.classList.contains('lt-moment-index-open'),
+          headerVisibility: getComputedStyle(document.querySelector('.app-header')).visibility,
+          frameTop: document.querySelector('#stage').getBoundingClientRect().top
+        }));
+        assert.equal(shellState.active, true, '휴대폰 순간 목록이 열린 상태를 셸에 알린다');
+        assert.equal(shellState.headerVisibility, 'hidden', '목록 뒤의 셸 머리줄은 가려짐 검사에 남지 않는다');
+        assert.ok(Math.abs(shellState.frameTop) <= 1, '휴대폰 순간 목록 창은 화면 맨 위에서 시작한다');
         const tail = `${width}·${theme}`;
         assert.equal(all.docOverflow, 0, `${tail}: 화면 가로 넘침 0`);
         assert.equal(all.dialogOverflow, 0, `${tail}: 목록 창 가로 넘침 0`);
@@ -2349,6 +2357,10 @@ test('#1887 휴대폰 순간 목록: 한 줄 칩·두 줄 제목·카드 안 체
         await frame.locator('.index-pick-bar button').click();
         await frame.locator('.index-move-menu [data-move-to]').first().waitFor({ state: 'visible', timeout: 5000 });
         assert.ok(await frame.locator('.index-move-menu [data-move-to]').count() >= 1, `${tail}: 띠의 옮기기가 옮길 트리 메뉴를 연다`);
+        await frame.evaluate(() => document.getElementById('orbit').shadowRoot.querySelector('dialog[open]')?.close());
+        await h.page.waitForFunction(() => !document.body.classList.contains('lt-moment-index-open'));
+        const restoredHeader = await h.page.evaluate(() => getComputedStyle(document.querySelector('.app-header')).visibility);
+        assert.equal(restoredHeader, 'visible', `${tail}: 순간 목록을 닫으면 셸 머리줄이 돌아온다`);
         assert.deepEqual(h.errors, [], `${tail}: 페이지 오류 없음`);
       } finally { await close952(h); }
     }
