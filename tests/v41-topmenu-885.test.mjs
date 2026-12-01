@@ -979,7 +979,9 @@ test('#1802 위쪽 공통 메뉴: 여섯 탭 같은 모양·같은 자리, 지�
         const right = inside(r.right + 7.5) ? r.right + 8 : r.right;
         return { w: Math.round((right - left) * 10) / 10, h: Math.round(r.height * 10) / 10 };
       })(),
-      headerHeight: Math.round(document.querySelector('.app-header').getBoundingClientRect().height)
+      headerHeight: Math.round(document.querySelector('.app-header').getBoundingClientRect().height),
+      // #1802 대표 결정: 휴대폰 쇼츠는 머리줄을 숨긴다 — 그 화면의 로고 누름 영역은 재지 않는다.
+      headerHidden: getComputedStyle(document.querySelector('.app-header')).visibility === 'hidden'
     };
   }, LABELS);
 
@@ -994,7 +996,9 @@ test('#1802 위쪽 공통 메뉴: 여섯 탭 같은 모양·같은 자리, 지�
           const openMenu = async () => {
             if (width > 780) return;
             if (await page.locator('#header-overflow').isVisible()) return;
-            await page.locator('#mobile-more').click();
+            // #1802 대표 결정: 390 쇼츠는 머리줄을 숨긴다 — 그 화면에서는 쇼츠 줄 끝의 ☰로 같은 메뉴를 연다.
+            const inShorts = await page.locator('.moments-menu-button').isVisible();
+            await page.locator(inShorts ? '.moments-menu-button' : '#mobile-more').click();
             await page.locator('#header-overflow.is-open').waitFor({ state: 'visible', timeout: 10000 });
           };
           const snap = async (name) => {
@@ -1067,7 +1071,8 @@ test('#1802 위쪽 공통 메뉴: 여섯 탭 같은 모양·같은 자리, 지�
             if (width > 780) assert.equal(m.headerCurrent.length, 1, `${label}/${name}: 머리줄의 지금 화면 표시 하나 (${JSON.stringify(m.headerCurrent)})`);
             else assert.equal(m.menuCurrent.length, 1, `${label}/${name}: ☰ 메뉴의 지금 화면 표시 하나 (${JSON.stringify(m.menuCurrent)})`);
             // #1802 390: 보이는 로고 글자는 LT로 줄어도 실제 누름 영역은 44×44 이상이어야 한다.
-            if (width <= 780 && m.brandHit && name !== 'settings') assert.ok(m.brandHit.w >= 44 && m.brandHit.h >= 44, `${label}/${name}: 로고 누름 영역 44px 이상 (${JSON.stringify(m.brandHit)})`);
+            // 머리줄 자체를 숨기는 화면(390 쇼츠)은 ☰ 메뉴로 재므로 로고 검사에서 뺄다.
+            if (width <= 780 && m.brandHit && !m.headerHidden && name !== 'settings') assert.ok(m.brandHit.w >= 44 && m.brandHit.h >= 44, `${label}/${name}: 로고 누름 영역 44px 이상 (${JSON.stringify(m.brandHit)})`);
           }
           // 표시 방식(글자·테두리·바탕·밑줄·굵기)도 한 가지다 — 화면마다 같은 계산값.
           const style = (m) => { const t = sixOf(m).find((x) => x.current); return t ? JSON.stringify([t.ink, t.bg, t.border, t.borderColor, t.deco, t.weight, t.radius]) : null; };

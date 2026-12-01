@@ -109,11 +109,10 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
     if(ONLY)continue;
     const momentTabs=await rect(page.locator('.community-tabs'));
     if(width===390){
-     // #1802: 휴대폰 순간 감상에도 머리줄(공통 메뉴)을 남긴다 — 화면 맨 위가 머리줄이고, 그 아래 빈 띠는 #1499대로 0,
-     // 영상은 머리줄 아래 48px 도구 줄부터 시작한다. 머리줄을 넣은 만큼 영상 칸 높이가 줄어드는 것은 PR에 적었다.
-     const head=await rect(page.locator('.app-header'));
-     assert.equal((await rect(page.locator('.community-top-row'))).y,head.y+head.height,key+' #1499 위 빈 띠 0');
-     assert.equal((await rect(page.locator('.moments-stage'))).y,head.y+head.height+48,key+' #1499 영상 시작');
+     // #1802 대표 결정: 휴대폰 세로 쇼츠는 머리줄을 숨겨 영상 높이를 지키고, 공통 메뉴는 이 줄 끝의 ☰로 연다.
+     // 그래서 위 빈 띠 0·영상 시작 48px은 #1499 그대로다.
+     assert.equal((await rect(page.locator('.community-top-row'))).y,0,key+' #1499 위 빈 띠 0');
+     assert.equal((await rect(page.locator('.moments-stage'))).y,48,key+' #1499 영상 시작');
      aligned({...treeRect,y:momentTabs.y},momentTabs,key+' tabs');
     }else aligned(treeRect,momentTabs,key+' tabs');
     const trigger=page.locator('.moments-scope-trigger');
@@ -179,6 +178,50 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
     const commands=await frame.evaluate(()=>window.__commands||[]);
     assert.ok(commands.includes('unMute'),key+' 유튜브 음소거 해제');
     assert.ok(commands.includes('setVolume'),key+' 유튜브 음량 반영');
+    if(width===390){
+     // #1802 대표 결정: 휴대폰 세로 쇼츠는 머리줄을 숨겨 영상 높이(796px)를 지키고,
+     // 위 48px 줄 끝의 ☰가 머리줄의 같은 공통 메뉴를 연다.
+     const stage=await rect(page.locator('.moments-stage'));
+     assert.equal(stage.y,48,key+' #1802 영상 시작 48');
+     assert.equal(Math.round(stage.height),796,key+' #1802 영상 높이 796');
+     const row=await rect(page.locator('.community-top-row'));
+     assert.equal(row.height,48,key+' #1802 위 줄 높이 48');
+     const menu=await rect(page.locator('.moments-menu-button'));
+     assert.ok(menu.width>=44&&menu.height>=44,key+' #1802 ☰ 누름 44px 이상 '+JSON.stringify(menu));
+     assert.equal(Math.round(menu.y+menu.height/2),Math.round(row.y+row.height/2),key+' #1802 ☰ 줄 가운데');
+     assert.ok(menu.x+menu.width<=row.x+row.width+0.5,key+' #1802 ☰ 줄 끝 안');
+     assert.ok(menu.x+menu.width<=row.x+390.5-row.x,key+' #1802 ☰ 가로 넘침 0');
+     const others=await page.locator('.community-top-row .moments-toolbar button, .community-top-row .moments-scope-trigger, .community-top-row .community-tabs button').evaluateAll(nodes=>nodes.filter(n=>n.getClientRects().length).map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,label:n.getAttribute('aria-label')||n.textContent.trim()};}));
+     for(const o of others){
+      const ox=Math.max(0,Math.min(menu.x+menu.width,o.x+o.w)-Math.max(menu.x,o.x));
+      const oy=Math.max(0,Math.min(menu.y+menu.height,o.y+o.h)-Math.max(menu.y,o.y));
+      assert.equal(Math.round(ox*oy),0,key+' #1802 ☰ 겹침 없음 '+o.label);
+     }
+     // 보는 범위 메뉴를 열어도 ☰가 가리거나 가려지지 않는다.
+     await page.locator('.moments-scope-trigger').click();
+     await page.locator('.moments-scope-menu').waitFor({state:'visible',timeout:10000});
+     assert.equal(await page.locator('.moments-menu-button').isVisible(),true,key+' #1802 범위 메뉴 열려도 ☰ 보임');
+     const picker=await rect(page.locator('.moments-scope-menu'));
+     const covered=Math.max(0,Math.min(menu.x+menu.width,picker.x+picker.width)-Math.max(menu.x,picker.x))*Math.max(0,Math.min(menu.y+menu.height,picker.y+picker.height)-Math.max(menu.y,picker.y));
+     assert.equal(Math.round(covered),0,key+' #1802 범위 목록이 ☰를 가리지 않음');
+     await page.keyboard.press('Escape');
+     // ☰ 메뉴는 머리줄의 같은 메뉴다 — 지금 화면 표시는 둘러보기 하나.
+     const titleBefore=await page.locator('.moments-title').textContent();
+     await page.locator('.moments-menu-button').click();
+     await page.locator('#header-overflow.is-open').waitFor({state:'visible',timeout:10000});
+     const current=await page.locator('#header-overflow [role="menuitem"][aria-current="true"]').allTextContents();
+     assert.deepEqual(current.map(x=>x.trim()),['둘러보기'],key+' #1802 ☰ 메뉴 지금 화면 하나(둘러보기)');
+     await page.keyboard.press('Escape');
+     await page.waitForFunction(()=>document.getElementById('header-overflow')?.hidden!==false,null,{timeout:5000});
+     assert.equal(await page.locator('.moments-stage').getAttribute('hidden'),null,key+' #1802 메뉴 닫으면 재생 그대로');
+     assert.equal(await page.locator('.moments-title').textContent(),titleBefore,key+' #1802 재생 위치 그대로');
+     // ☰ 메뉴에서 서재로 이동한다.
+     await page.locator('.moments-menu-button').click();
+     await page.locator('#header-overflow.is-open').waitFor({state:'visible',timeout:10000});
+     await page.locator('#header-overflow [role="menuitem"]').filter({hasText:/^서재$/}).click();
+     await page.waitForFunction(()=>location.hash.startsWith('#shelf'),null,{timeout:20000});
+     assert.match(page.url(),/\#shelf/,key+' #1802 ☰ 서재로 이동');
+    }
     console.log('#1441',key,'PASSED',JSON.stringify({tabs:treeRect,rail:names}));
    }finally{await context.close();}
   }

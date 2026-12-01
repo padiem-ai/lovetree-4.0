@@ -39,10 +39,20 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const api=createCommunityApi({requireLogin,isMember:writeMember||isMember}),form=dialog.querySelector('#community-search-form'),query=dialog.querySelector('#community-query'),list=dialog.querySelector('#community-list'),groups=dialog.querySelector('#community-groups'),feedback=dialog.querySelector('#community-feedback'),more=dialog.querySelector('#community-more'),preview=dialog.querySelector('#community-preview'),sortSelect=dialog.querySelector('#community-sort');
  // #1025: [트리] [순간] 탭 — 주소 #explore/moments 는 새로고침·공유로 유지한다.
  const treeTab=dialog.querySelector('#community-tab-trees'),momentsTab=dialog.querySelector('#community-tab-moments');
+ // #1802: 휴대폰 쇼츠는 머리줄을 숨겨 영상 높이를 지킨다 — 그 줄 끝의 ☰가 머리줄의 같은 공통 메뉴를 연다.
+ const foldMenu=document.getElementById?.('header-overflow')||null,foldMore=document.getElementById?.('mobile-more')||null;
+ const momentsMenu=el('button','moments-menu-button','☰');
+ momentsMenu.type='button';
+ momentsMenu.setAttribute('aria-label','공통 메뉴');
+ momentsMenu.setAttribute('aria-haspopup','true');
+ momentsMenu.setAttribute('aria-controls','header-overflow');
+ momentsMenu.setAttribute('aria-expanded','false');
+ momentsMenu.onclick=event=>{event.stopPropagation();foldMore?.click();};
  const treePanel=dialog.querySelector('#community-tree-panel'),momentsPanel=dialog.querySelector('#community-moments-panel');
  // 탭·찾기·정렬을 어느 보기에서나 같은 높이의 한 줄에 둔다.
  const toolbarTabs=dialog.querySelector('.community-tabs'),topRow=el('div','community-top-row'),sortLabel=form.querySelector('.community-sort-label');
- toolbarTabs.before(topRow);topRow.append(toolbarTabs,form,sortLabel);
+ toolbarTabs.before(topRow);topRow.append(toolbarTabs,form,sortLabel,momentsMenu);
+ if(foldMenu&&typeof MutationObserver==='function')new MutationObserver(()=>momentsMenu.setAttribute('aria-expanded',String(foldMenu.hidden===false))).observe(foldMenu,{attributes:true,attributeFilter:['hidden']});
  // 검색칸은 처음부터 열어 두고, 제출 단추 없이 입력 후 자동으로 찾는다.
  // #1766: 이모지 돋보기 대신 다른 화면과 같은 선 아이콘을 찾기 칸 앞에 둔다.
  query.placeholder='찾기';query.setAttribute('aria-label','가수·노래·무대 찾기');

@@ -389,12 +389,13 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 /* #1354 휴대폰: 전체 화면 대화창에서 48px 도구 띠만 예약한다. */
 #community-moments-panel .moments-context{margin:0}
 @media(max-width:780px){
- /* #1802: 순간 감상도 공통 메뉴가 있는 화면이다 — 머리줄(☰ 포함)을 남기고 그 아래에서 연다.
+ /* #1802 대표 결정: 휴대폰 세로 쇼츠는 영상 높이를 줄이지 않는다 — 머리줄을 다시 숨겨 영상에 높이를 내준다.
+    대신 쇼츠 위 48px 줄 끝에 ☰ 단추를 두고, 누르면 머리줄의 같은 공통 메뉴(#header-overflow)를 연다.
     영상 넓이 규칙(.moments-card width)은 그대로라 세로 영상 폭은 줄지 않는다. */
- #community-panel[data-lt-panel=full]:has(#community-tab-moments[aria-selected="true"]){inset:var(--lt-stage-top,57px) 0 0;width:auto;max-width:none;height:auto;max-height:none;padding:0 8px 0;overflow:hidden}
+ #community-panel[data-lt-panel=full]:has(#community-tab-moments[aria-selected="true"]){inset:0;width:100vw;max-width:none;height:100dvh;max-height:100dvh;padding:env(safe-area-inset-top) 8px 0;overflow:hidden}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top{display:none}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row{height:48px}
- #community-moments-panel .moments-stage{height:calc(100dvh - var(--lt-stage-top,57px) - 48px - env(safe-area-inset-bottom))}
+ #community-moments-panel .moments-stage{height:calc(100dvh - 44px - env(safe-area-inset-bottom))}
  #community-moments-panel .moments-stage.moments-info-open .moments-context{margin:0;max-height:none}
 }
 
@@ -547,9 +548,31 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .moments-scope-chip.is-active{color:var(--lt-role-accent-ink)}
 
 @media(max-width:780px){
- #community-panel .community-top-row .community-tabs button{flex:0 0 52px;width:52px;min-width:52px;box-sizing:border-box}
+ /* #1802: 쇼츠 줄에 44px ☰ 자리를 내주기 위해 탭 폭을 44px로 맞춘다 — 두 보기 모두 같은 값을 쓴다. */
+ #community-panel .community-top-row .community-tabs button{flex:0 0 44px;width:44px;min-width:44px;box-sizing:border-box}
 }
 
+/* #1802: 쇼츠 줄의 ☰ 단추 — 같은 줄의 다른 단추와 같은 알약 모양·44px 누름 영역, 줄 끝에 둔다. */
+#community-panel .community-top-row .moments-menu-button{display:none;align-items:center;justify-content:center;flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-glass-strong);color:var(--lt-pearl);font-size:18px;line-height:1}
+#community-panel .community-top-row.is-moments .moments-menu-button{order:4}
+/* #1802: ☰가 줄 끝에 44px로 들어가므로, 좁은 화면에서는 같은 줄이 넘쳐 겹치지 않게 폭을 줄인다(높이 48·누름 44는 그대로). */
+@media(max-width:780px){
+ /* 두 보기의 탭은 같은 폭으로 함께 줄인다(트리 보기와 순간 보기 탭이 같은 자리·같은 폭이어야 한다). */
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .community-tabs button,
+ #community-panel:has(#community-tab-trees[aria-selected="true"]) .community-top-row .community-tabs button{flex:0 0 44px;width:44px;min-width:44px;max-width:44px;height:48px;min-height:48px;padding:0 6px;box-sizing:border-box}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row{gap:3px}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-toolbar{gap:2px}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-toolbar button{padding:0 8px}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-info-button{width:44px;min-width:44px;padding:0;font-size:0}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-info-button::before{content:'ⓘ';font-size:15px}
+ /* 보는 범위는 줄에서 '범위' 알약으로 줄인다 — 지금 범위는 바로 아래 칩 줄과 범위 메뉴가 보여 준다. */
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-control{flex:0 1 auto;min-width:0;gap:0}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-trigger{flex:0 0 44px;width:44px;min-width:44px;padding:0;overflow:hidden;font-size:0}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-trigger::before{content:'범위';font-size:13px}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-summary{display:none}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-reset{flex:0 0 44px}
+}
+#community-panel .community-top-row .moments-menu-button:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink);border-color:var(--lt-role-hover-border)}
 #community-panel .community-top-row.is-moments .moments-toolbar{order:3;margin-left:0}
 #community-panel .community-top-row.is-moments .moments-scope-control{order:2;margin-left:auto}
 /* #1847: 휴대폰에서는 끝나면 단추를 보는 범위 단추 앞에 둔다. 단추가 늘어도 범위 목록이 카드 위 트리 단추를 가리지 않게 범위 단추를 오른쪽 끝에 둔다. */
@@ -591,10 +614,12 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-moments-panel .moments-rail-label,
 #community-moments-panel .moments-rail-count{font-size:12px}
 
-/* #1802: 휴대폰 순간 감상은 머리줄(☰ 포함) 아래에서 연다 — 내려온 만큼만 영상 칸 높이를 덜어 낸다.
-   영상 칸 폭은 .moments-card의 width 규칙이 그대로 정하므로 세로 영상의 폭은 줄지 않는다. */
+/* #1802: 휴대폰 쇼츠는 머리줄을 숨기므로 머리줄의 ☰ 메뉴도 가려진다. 그 메뉴가 열려 있을 때만 보이게 되살린다
+   — 쇼츠 줄의 ☰는 이 같은 메뉴를 그대로 연다(새 메뉴를 만들지 않는다). */
 @media(max-width:780px){
- #community-moments-panel .moments-stage{height:calc(100dvh - var(--lt-stage-top,57px) - 48px - env(safe-area-inset-bottom))}
+ body:has(#community-panel[open] #community-tab-moments[aria-selected="true"]) .app-header{visibility:hidden;pointer-events:none}
+ body:has(#community-panel[open] #community-tab-moments[aria-selected="true"]) .app-header #header-overflow.is-open{visibility:visible;pointer-events:auto}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-menu-button{display:inline-flex}
 }
 
 /* #1844: 정보 판을 연 휴대폰 화면에서 레일은 70px 폭 한 줄에 44px 단추를 세로로 쌓아 252px 칸을 넘었고,
