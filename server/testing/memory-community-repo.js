@@ -6,7 +6,7 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const seoulDay = (value) => new Date(new Date(value).getTime() + KST_OFFSET_MS).toISOString().slice(0, 10);
 const newsLineId = (event) => [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
 
-export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,now=()=>new Date().toISOString()}={}){
+export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,now=()=>new Date().toISOString()}={}){
  const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),audits=[],votes=new Map();
  // #1098 3단계: 소식은 '언제 남겨졌는지'가 필요하다 — 담기·반응 묶음은 칸만 있으므로 남긴 시각을 곁에 둔다
  // (기존 묶음의 성질은 그대로 — 해제하면 칸과 시각을 함께 없앤다).
@@ -20,11 +20,13 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  // 2026-11-16 대표 결정으로 '둘러보기 소개'가 켜진 트리만이다(기본 꺼짐 — 고객이 켠다). 켠 트리는
  // 트리당 하나의 행(먼저 든 것)으로 뽑는다. isDiscoverOn 이 없으면(예전 모형) 켜짐으로 본다 — 기존 시험 호환.
  // 숨김은 행이 아니라 트리 단위로 판단한다(어느 행이 숨겨져도 그 트리는 둘러보기에서 내려간다).
- const candidates=async function*(productId,viewerSubjectId,forRanking=false,ownerSubjectId=null){
+ const candidates=async function*(productId,viewerSubjectId,forRanking=false,ownerSubjectId=null,followOnly=false){
+  if(followOnly&&(!viewerSubjectId||!isFollowed))return;
   const picked=new Map();
   for(const row of (this.shares||[])){
    if(row.productId!==productId||row.status!=='active')continue;
    if(ownerSubjectId&&row.subjectId!==ownerSubjectId)continue;
+   if(followOnly&&!await isFollowed(productId,viewerSubjectId,row.subjectId))continue;
    if(Number(row.momentCount??0)<3)continue;
    if(isDiscoverOn&&!await isDiscoverOn(productId,row.subjectId,row.treeId))continue;
    if(forRanking && roleFor){
@@ -48,11 +50,11 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  const self={};
  return {
   queryCount:0,
-  async listDiscoverable({productId,viewerSubjectId,ownerSubjectId=null}){this.queryCount+=1;const out=[];for await(const row of candidates.call(this,productId,viewerSubjectId,false,ownerSubjectId))out.push(copy(row));return out;},
-  async listDiscoverableSummaries({productId,viewerSubjectId,sort='latest',weekSince=null,weekUntil=null,ownerSubjectId=null}){
+  async listDiscoverable({productId,viewerSubjectId,ownerSubjectId=null,followOnly=false}){this.queryCount+=1;const out=[];for await(const row of candidates.call(this,productId,viewerSubjectId,false,ownerSubjectId,followOnly))out.push(copy(row));return out;},
+  async listDiscoverableSummaries({productId,viewerSubjectId,sort='latest',weekSince=null,weekUntil=null,ownerSubjectId=null,followOnly=false}){
    this.queryCount+=1;
    const filtered=[];
-   for await(const row of candidates.call(this,productId,viewerSubjectId,sort==='popular',ownerSubjectId))filtered.push(row);
+   for await(const row of candidates.call(this,productId,viewerSubjectId,sort==='popular',ownerSubjectId,followOnly))filtered.push(row);
    const weekCounts=weekSince?await this.weeklyVoteCounts({productId,targetKind:'tree',since:weekSince,until:weekUntil}):{};
    let out=filtered.map(share=>{
     const prefix=key(productId,share.shareId)+'\0';
@@ -78,7 +80,8 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   // #627 3단계: 태그 검색이 훑을 공개 공유 행 — active, 사람×트리당 한 행(auto 우선), 숨김·비공개·
   // 차단(양방향)·요청자 본인을 뺀다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 3개 이상만 훑는다
   // (둘러보기 목록과 같은 조건). isDiscoverOn 이 없으면(예전 모형) 켜짐으로 본다.
-  async listPublicTagShares({productId,viewerSubjectId,limit=400,treeShareId=null,ownerSubjectId=null}){
+  async listPublicTagShares({productId,viewerSubjectId,limit=400,treeShareId=null,ownerSubjectId=null,followOnly=false}){
+   if(followOnly&&(!viewerSubjectId||!isFollowed))return [];
    const picked=new Map();
    // #1356 '이 트리만': 주어진 공유가 속한 (계정, 트리) 한 쌍만 남긴다. 없는 공유면 아무것도 남기지 않는다.
    const target=treeShareId===null?null:((this.shares||[]).find(r=>r.productId===productId&&r.shareId===treeShareId)||{subjectId:null,treeId:null});
@@ -86,6 +89,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     if(row.productId!==productId||row.status!=='active')continue;
     if(target&&(row.subjectId!==target.subjectId||row.treeId!==target.treeId))continue;
     if(ownerSubjectId!==null&&row.subjectId!==ownerSubjectId)continue;
+    if(followOnly&&!await isFollowed(productId,viewerSubjectId,row.subjectId))continue;
     if(Number(row.momentCount??0)<3)continue;
     if(isDiscoverOn&&!await isDiscoverOn(productId,row.subjectId,row.treeId))continue;
     const pk=key(row.subjectId,row.treeId);
@@ -168,7 +172,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    return copy(row);
   },
   async createReport(input){const existing=[...reports.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey);if(existing)return copy(existing);const row={id:input.reportId,shareId:input.shareId,reporterSubjectId:input.subjectId,subjectId:input.subjectId,reason:input.reason,clientKey:input.clientKey,productId:input.productId,commentId:input.commentId??null,status:'open',createdAt:now(),resolvedAt:null,hidden:false};reports.set(key(input.productId,input.reportId),row);return copy(row);},
-  async blockOwner({productId,blockerSubjectId,blockedSubjectId}){blocks.add(key(productId,blockerSubjectId,blockedSubjectId));},
+  async blockOwner({productId,blockerSubjectId,blockedSubjectId}){blocks.add(key(productId,blockerSubjectId,blockedSubjectId));await onBlock?.(productId,blockerSubjectId,blockedSubjectId);},
   async listReports({productId,limit}){return [...reports.values()].filter(v=>v.productId===productId).slice(0,limit).map(row=>({...copy(row),hidden:row.commentId?(comments.get(key(productId,row.commentId))?.status==='hidden'):hiddenShares.has(key(productId,row.shareId))}));},
   async moderateReport({productId,reportId,status,visibility,actorSubjectId}){const row=reports.get(key(productId,reportId));if(!row)return null;row.status=status;row.resolvedAt=now();audits.push({productId,reportId,action:status,actorSubjectId});const hiddenKey=key(productId,row.shareId),wasHidden=hiddenShares.has(hiddenKey);if(visibility==='hidden')hiddenShares.add(hiddenKey);else hiddenShares.delete(hiddenKey);if(wasHidden!==(visibility==='hidden'))audits.push({productId,reportId,action:visibility==='hidden'?'hide_share':'restore_share',actorSubjectId});row.hidden=visibility==='hidden';return copy(row);},
   // ===== #1098 2단계 — 순간 단위 ♡·댓글(러브버드 규칙) =====
