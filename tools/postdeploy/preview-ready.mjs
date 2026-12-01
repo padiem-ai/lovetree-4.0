@@ -17,6 +17,9 @@ export const READY_TIMEOUT_MS = 60_000;
 export const READY_INTERVAL_MS = 3000;
 // Functions가 직접 답하는 정적·라우팅 응답 — 저장 API(/api/*)를 거치지 않는다.
 export const READY_PATH = '/robots.txt';
+// #1850: 주소와 Functions 응답만으로는 실제 화면이 올라왔는지 알 수 없다.
+export const PAGE_READY_PATH = '/v41/';
+export const PAGE_READY_TIMEOUT_MS = 600_000;
 
 // '아직 안 뜬' 응답 — 이 코드가 오면 준비된 것이 아니라 더 기다린다.
 // 404: Functions 라우트가 아직 안 붙었다(#337 실측). 502·503·504: 엣지/게이트웨이가 뒷단을 못 찾는다.
@@ -31,7 +34,7 @@ export function isNotYetUp(status) {
 const realNow = () => Date.now();
 const realSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function functionsReady(previewUrl, { fetcher = (...args) => fetch(...args), timeoutMs = READY_TIMEOUT_MS, intervalMs = READY_INTERVAL_MS, log = () => {}, now = realNow, sleep = realSleep } = {}) {
+async function waitForReady(previewUrl, { fetcher = (...args) => fetch(...args), timeoutMs = READY_TIMEOUT_MS, intervalMs = READY_INTERVAL_MS, log = () => {}, now = realNow, sleep = realSleep } = {}, { path, accept, label, inspect }) {
   if (!previewUrl) return null; // 주소가 없으면 확인할 것도 없다. 호출자가 그대로 진행한다.
   const startedAt = now();
   const deadline = startedAt + timeoutMs;
@@ -46,21 +49,43 @@ export async function functionsReady(previewUrl, { fetcher = (...args) => fetch(
     try {
       // 한 번의 요청이 멈춰도 기한을 넘기지 않도록 남은 기한만큼 상한을 둔다.
       const signal = typeof AbortSignal?.timeout === 'function' && remaining > 0 ? AbortSignal.timeout(Math.max(remaining, 1)) : undefined;
-      const res = await fetcher(`${previewUrl}${READY_PATH}`, { headers: { accept: 'text/plain' }, redirect: 'manual', signal });
+      const res = await fetcher(`${previewUrl}${path}`, { headers: { accept }, redirect: 'manual', signal });
       seen.add(res.status);
-      if (!isNotYetUp(res.status)) {
-        log(`Functions 준비 확인: ${attempts}번째 시도(${now() - startedAt}ms 경과)에서 응답 ${res.status}`);
+      const { ready, detail } = await inspect(res);
+      if (ready && now() <= deadline) {
+        log(`${label} 준비 확인: ${attempts}번째 시도(${now() - startedAt}ms 경과)에서 ${detail}`);
         return 'ready';
       }
-      // 404·503은 '아직 안 뜬' 신호 — 다음 시도로 넘긴다.
-      log(`Functions 준비 대기: ${attempts}번째 시도(${now() - startedAt}ms 경과) 응답 ${res.status} — 아직 안 뜬 것으로 보고 더 기다린다`);
+      log(`${label} 준비 대기: ${attempts}번째 시도(${now() - startedAt}ms 경과) ${detail} — 아직 안 뜬 것으로 보고 더 기다린다`);
     } catch (error) {
-      log(`Functions 준비 확인 오류: ${String(error.message || error).slice(0, 80)}`);
+      log(`${label} 준비 확인 오류: ${attempts}번째 시도(${now() - startedAt}ms 경과) ${String(error.message || error).slice(0, 80)}`);
     }
     if (now() >= deadline) break;
-    await sleep(intervalMs);
+    await sleep(Math.min(intervalMs, deadline - now()));
   }
   const saw = [...seen].sort().join('·') || '응답 없음';
-  log(`Functions 준비 확인 실패: ${attempts}번 시도(${now() - startedAt}ms 경과)했지만 Functions가 응답하지 않았다(본 응답: ${saw}) — 환경 준비 안 됨`);
+  log(`${label} 준비 확인 실패: ${attempts}번 시도(${now() - startedAt}ms 경과), 본 응답: ${saw} — 배포 준비 안 됨(cold)`);
   return 'cold';
+}
+
+export async function functionsReady(previewUrl, options = {}) {
+  return waitForReady(previewUrl, options, {
+    path: READY_PATH, accept: 'text/plain', label: 'Functions',
+    inspect: (res) => ({ ready: !isNotYetUp(res.status), detail: `응답 ${res.status}` })
+  });
+}
+
+// HTTP 200이어도 배포가 없는 오류 페이지일 수 있다. 실제 4.1 제목까지 확인한다.
+export async function pageReady(previewUrl, options = {}) {
+  return waitForReady(previewUrl, { timeoutMs: PAGE_READY_TIMEOUT_MS, ...options }, {
+    path: PAGE_READY_PATH, accept: 'text/html', label: '미리보기 페이지',
+    inspect: async (res) => {
+      const html = await res.text();
+      const title = (html.match(/<title(?:\s[^>]*)?>([\s\S]*?)<\/title\s*>/i)?.[1] || '').trim();
+      return {
+        ready: res.status === 200 && /^러브트리\s+4\.1(?:\s|$)/.test(title),
+        detail: `HTTP ${res.status} title=${JSON.stringify(title.slice(0, 120))}`
+      };
+    }
+  });
 }

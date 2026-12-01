@@ -1,5 +1,7 @@
 import {createCommunityApi} from './community-api.mjs';
 import {commentHead} from './community-comment-head.mjs';
+// #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 순간 댓글과 같은 한 벌을 쓴다.
+import {commentThreads,threadNodes} from './community-comment-thread.mjs';
 import {memberLoginUrl} from './member-entry.mjs';
 import {readTheme} from './header-state.mjs';
 import {displayTreeTitle} from './tree-name.mjs';
@@ -264,10 +266,37 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    const list=Array.isArray(state.list)?state.list:[];
    if(heading)heading.textContent=smallCountLabel('댓글',list.length);
    if(meta&&item.stats)meta.textContent=previewMetaText(item);
-   const rows=el('div','community-comments');const visible=state.expanded?list:list.slice(0,3);
-   for(const comment of visible){const row=el('article','community-comment'),editedNote=comment.edited?' · 수정됨':'',head=commentHead(comment,{tail:` · ${when(comment.createdAt)}${editedNote}`}),body=el('p','',comment.body);row.append(head,body);const tools=el('div','community-comment-tools');if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else if(result.code!=='login_required')message(loginMessage(result));};tools.append(remove);}if(tools.children.length)row.append(tools);rows.append(row);}
+   // 댓글 한 줄(머리줄·본문·수정/삭제) — 답글도 같은 모양이고, '답글' 단추는 부모 댓글에만 붙는다.
+   const rowFor=(comment,{isReply=false}={})=>{
+    const row=el('article','community-comment'+(isReply?' is-reply':''));
+    const editedNote=comment.edited?' · 수정됨':'',head=commentHead(comment,{tail:` · ${when(comment.createdAt)}${editedNote}`}),body=el('p','',comment.body);
+    row.append(head,body);
+    const tools=el('div','community-comment-tools');
+    if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}
+    if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else if(result.code!=='login_required')message(loginMessage(result));};tools.append(remove);}
+    if(tools.children.length)row.append(tools);
+    return row;
+   };
+   // 답글 쓰기 칸 — 그 댓글 바로 아래에 열린다. 권한·길이·횟수·로그인 안내는 보통 댓글과 같은 길을 쓴다.
+   const formFor=(comment)=>{
+    const form=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','답글 남기기');
+    input.maxLength=1000;input.required=true;input.placeholder='이 댓글에 남길 답글을 적어 주세요.';submit.type='submit';
+    form.append(input,submit);
+    input.addEventListener('focus',()=>requireLogin?.());
+    form.onsubmit=async event=>{
+     event.preventDefault();submit.disabled=true;
+     const result=await api.comment(item.shareId,input.value,comment.id);
+     submit.disabled=false;
+     if(!result.ok){if(result.code==='login_required')return;message(loginMessage(result));return;}
+     await refreshComments(item);
+    };
+    return form;
+   };
+   const threads=commentThreads(list),shown=state.expanded?threads:threads.slice(0,3);
+   const rows=el('div','community-comments');
+   rows.append(...threadNodes({threads:shown,rowFor,formFor,requireLogin}));
    if(!list.length)rows.append(el('p','community-muted','첫 댓글을 남겨 보세요.'));
-   if(!state.expanded&&list.length>3){const more=el('button','community-mini','댓글 모두 보기');more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
+   if(!state.expanded&&threads.length>3){const more=el('button','community-mini','댓글 모두 보기');more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
    const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','댓글 남기기');input.maxLength=1000;input.required=true;input.placeholder='공개 트리에 남길 말을 적어 주세요.';submit.type='submit';write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){if(result.code==='login_required')return;message(loginMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted','댓글을 남기려면 로그인해 주세요. 입력은 이 화면에 남아 있어요. '),login=el('a','community-link','새 창에서 로그인');login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await refreshComments(item);};host.replaceChildren(rows,write);
   };
   if(Array.isArray(state.list)){draw();return;}

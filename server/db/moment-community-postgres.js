@@ -1,7 +1,7 @@
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
 
 const iso=value=>value instanceof Date?value.toISOString():value?String(value):null;
-const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
+const commentRow=value=>value&&({id:value.comment_id,shareId:value.share_id,subjectId:value.subject_id,body:value.body,status:value.status,targetKind:value.target_kind||'tree',momentId:value.moment_id||'',parentId:value.parent_id||'',createdAt:iso(value.created_at),updatedAt:iso(value.updated_at),editedAt:value.edited_at?iso(value.edited_at):null});
 const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,reporterSubjectId:value.reporter_subject_id,reason:value.reason,status:value.status,commentId:value.comment_id||null,createdAt:iso(value.created_at),resolvedAt:iso(value.resolved_at),hidden:value.is_hidden===true||value.hidden===true});
 
 // #1098 2단계 — 순간 단위 ♡·댓글 저장소(덧붙이기).
@@ -52,24 +52,41 @@ export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false
    );
   },
   async listMomentComments({productId,shareId,momentId,limit=50}){
-   const {rows}=await pool.query(
+   // #1846 2단계: 일반 댓글(최신순) + 고른 부모들의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면
+   // 자리 표시로 함께 준다(부모 없는 답글은 내보내지 않는다). 시험 계정(tester) 거름은 부모·답글 모두 같다.
+   const {rows:parents}=await pool.query(
     `SELECT c.*, r.role AS author_role
        FROM lovetree_community_comments c
        LEFT JOIN lovetree_product_roles r ON r.product_id=c.product_id AND r.subject_id=c.subject_id
-      WHERE c.product_id=$1 AND c.share_id=$2 AND c.moment_id=$3 AND c.target_kind='moment' AND c.status='visible'
+      WHERE c.product_id=$1 AND c.share_id=$2 AND c.moment_id=$3 AND c.target_kind='moment' AND c.parent_id IS NULL
         AND r.role IS DISTINCT FROM '${ROLE_TESTER}'
+        AND (c.status='visible' OR (c.status='deleted' AND EXISTS(
+          SELECT 1 FROM lovetree_community_comments d
+           WHERE d.product_id=c.product_id AND d.parent_id=c.comment_id AND d.status='visible')))
       ORDER BY c.created_at DESC LIMIT $4`,
     [productId,shareId,momentId,limit]
    );
-   return rows.map(row=>({...commentRow(row),aiTester:row.author_role===ROLE_AI_CUSTOMER}));
+   const ids=parents.map(row=>row.comment_id);
+   if(!ids.length)return [];
+   const {rows:replies}=await pool.query(
+    `SELECT c.*, r.role AS author_role
+       FROM lovetree_community_comments c
+       LEFT JOIN lovetree_product_roles r ON r.product_id=c.product_id AND r.subject_id=c.subject_id
+      WHERE c.product_id=$1 AND c.share_id=$2 AND c.moment_id=$3 AND c.target_kind='moment'
+        AND c.parent_id=ANY($4::text[]) AND c.status='visible'
+        AND r.role IS DISTINCT FROM '${ROLE_TESTER}'
+      ORDER BY c.created_at ASC`,
+    [productId,shareId,momentId,ids]
+   );
+   return [...parents,...replies].map(row=>({...commentRow(row),aiTester:row.author_role===ROLE_AI_CUSTOMER}));
   },
   async createMomentComment(input){
    const {rows}=await pool.query(
-    `INSERT INTO lovetree_community_comments(product_id,comment_id,share_id,moment_id,subject_id,body,client_key,target_kind)
-     VALUES($1,$2,$3,$4,$5,$6,$7,'moment')
+    `INSERT INTO lovetree_community_comments(product_id,comment_id,share_id,moment_id,subject_id,body,client_key,target_kind,parent_id)
+     VALUES($1,$2,$3,$4,$5,$6,$7,'moment',$8)
      ON CONFLICT(product_id,subject_id,client_key,target_kind,moment_id) DO UPDATE SET client_key=EXCLUDED.client_key
      RETURNING *`,
-    [input.productId,input.commentId,input.shareId,input.momentId,input.subjectId,input.body,input.clientKey]
+    [input.productId,input.commentId,input.shareId,input.momentId,input.subjectId,input.body,input.clientKey,input.parentId||null]
    );
    return commentRow(rows[0]);
   },

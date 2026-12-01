@@ -5,6 +5,7 @@ import {createSocialAccess} from './social-access.js';
 import {projectPublicMomentStats} from './public-projection.js';
 import {createRateLimiter,retryAfterHeaders} from './rate-limit.js';
 import {isAiTesterRole} from './admin-roles.js';
+import {replyParentComment} from './comment-reply.js';
 
 // #1098 2단계 — 순간 단위 ♡·댓글 서버 규칙(러브버드 규칙 — 코드는 옮기지 않고 규칙만 가져왔다).
 // · 트리와 그 순간이 둘 다 공개일 때만 남이 쓸 수 있다. 4.1에는 순간 단위 공개 값이 없으므로
@@ -31,11 +32,14 @@ function jsonBody(request){
 function clientKey(request){const value=String(request?.headers?.['idempotency-key']||'');if(!IDEMPOTENCY.test(value))throw new ApiError(400,'idempotency_key_required','안전한 중복 방지 키가 필요해요.');return value;}
 // canModerate: 작성자가 아닌데도 지울 수 있는 사람(그 트리의 주인·운영자). canEdit는 작성자만이다.
 // isOwner: 댓글 작성자가 이 트리(공유)의 주인인지 서버가 판단한다. 주인의 내부 id는 내보내지 않는다.
+// #1846 2단계: parentId(답글이면 부모 댓글 id)를 함께 내린다. 지워진 부모는 자리 표시로만 남기고
+// 본문·작성자·권한은 내보내지 않는다(그 아래 답글은 그대로 보인다).
 function publicComment(row,viewer,isAiAuthor=false,canModerate=false,ownerId=null){
- const mine=!!viewer&&row.subjectId===viewer;
- const isOwner=!!ownerId&&row.subjectId===ownerId;
- const edited=!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));
- return {id:row.id,body:row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:mine||canModerate,canEdit:mine,isOwner,authorLabel:mine?'나':'기록한 사람',...(isAiAuthor?{aiTester:true}:{})};
+ const removed=row.status==='deleted';
+ const mine=!removed&&!!viewer&&row.subjectId===viewer;
+ const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;
+ const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));
+ return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람',...(isAiAuthor&&!removed?{aiTester:true}:{})};
 }
 
 export function createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,now=()=>Date.now(),makeId=()=>randomUUID(),rateLimiter=null}){
@@ -68,13 +72,15 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
    const rows=await communityRepo.listMomentComments({productId,shareId,momentId,limit:MOMENT_COMMENT_LIMIT});
    return rows.map(row=>publicComment(row,viewerSubjectId,row.aiTester===true,canModerate,share.subjectId));
   },
-  async comment(subjectId,shareId,momentId,body,key){
+  async comment(subjectId,shareId,momentId,body,key,parentId=null){
    const {share}=await publicMoment(shareId,momentId,subjectId,'comment_blocked');
    await rate(subjectId,'comment',12);
    const text=clean(body,1000);
    if(!text)throw new ApiError(400,'comment_empty','댓글을 입력해 주세요.');
-   const row=await communityRepo.createMomentComment({productId,commentId:makeId(),shareId,momentId,subjectId,body:text,clientKey:key});
-   if(row.shareId!==shareId||row.momentId!==momentId)throw new ApiError(409,'idempotency_conflict','다른 댓글에 사용한 요청이에요.');
+   // #1846 2단계: 답글은 같은 순간의 보이는 일반 댓글에만, 한 단계만 붙는다(권한·길이·횟수·숨김 규칙은 그대로).
+   const parent=await replyParentComment(communityRepo,productId,parentId,{shareId,targetKind:'moment',momentId});
+   const row=await communityRepo.createMomentComment({productId,commentId:makeId(),shareId,momentId,subjectId,body:text,clientKey:key,parentId:parent?.id||null});
+   if(row.shareId!==shareId||row.momentId!==momentId||(row.parentId||'')!==(parent?.id||''))throw new ApiError(409,'idempotency_conflict','다른 댓글에 사용한 요청이에요.');
    return publicComment(row,subjectId,isAiTesterRole(await roleOf(subjectId)),false,share.subjectId);
   },
   // 순간 댓글 신고 — 트리 신고와 같은 신고 표(client_key 중복 방지 포함)로 들어가고,
@@ -119,7 +125,7 @@ export function createMomentCommunityHandler({authenticate,service,productId,fal
   }
   if(rest==='/comments'){
    if(method==='GET'){const who=await principal(request,false);return {status:200,body:{comments:await service.comments(shareId,momentId,who?.subjectId||null)},headers:NO_STORE};}
-   if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,shareId,momentId,body.body,clientKey(request))},headers:NO_STORE};}
+   if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,shareId,momentId,body.body,clientKey(request),body.parentId)},headers:NO_STORE};}
   }
   const report=rest.match(/^\/comments\/([A-Za-z0-9_-]{1,80})\/report$/);
   if(report&&method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{report:await service.reportComment(who.subjectId,shareId,momentId,report[1],body.reason,clientKey(request))},headers:NO_STORE};}

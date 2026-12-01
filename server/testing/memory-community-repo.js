@@ -143,10 +143,17 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   },
   async setReaction({productId,shareId,subjectId,enabled,kind='heart'}){const value=key(productId,shareId,subjectId,kind);if(enabled){reactionSet.add(value);reactionTimes.set(value,now());}else{reactionSet.delete(value);reactionTimes.delete(value);}},
   async isBlocked({productId,blockerSubjectId,blockedSubjectId}){return blocks.has(key(productId,blockerSubjectId,blockedSubjectId))||blocks.has(key(productId,blockedSubjectId,blockerSubjectId));},
-  async listComments({productId,shareId,limit}){return [...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.status==='visible'&&v.targetKind!=='moment').slice(0,limit).map(copy);},
+  // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
+  async listComments({productId,shareId,limit}){
+   const rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment');
+   const parents=rows.filter(v=>!v.parentId&&(v.status==='visible'||(v.status==='deleted'&&rows.some(r=>r.parentId===v.id&&r.status==='visible'))))
+    .sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).slice(0,limit);
+   const ids=new Set(parents.map(v=>v.id));
+   return [...parents,...rows.filter(v=>v.parentId&&ids.has(v.parentId)&&v.status==='visible')].map(copy);
+  },
   async getComment({productId,commentId}){const row=comments.get(key(productId,commentId));return row?copy(row):null;},
   async updateComment({productId,commentId,subjectId,body}){const row=comments.get(key(productId,commentId));if(!row||row.status!=='visible'||row.subjectId!==subjectId)return null;row.body=body;row.updatedAt=now();row.editedAt=row.updatedAt;return copy(row);},
-  async createComment(input){const existing=[...comments.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey&&(v.targetKind??'tree')==='tree');if(existing)return copy(existing);const row={id:input.commentId,...input,status:'visible',createdAt:now(),updatedAt:now(),editedAt:null};comments.set(key(input.productId,input.commentId),row);return copy(row);},
+  async createComment(input){const existing=[...comments.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey&&(v.targetKind??'tree')==='tree');if(existing)return copy(existing);const row={id:input.commentId,...input,parentId:input.parentId||'',status:'visible',createdAt:now(),updatedAt:now(),editedAt:null};comments.set(key(input.productId,input.commentId),row);return copy(row);},
   // 지울 수 있는 사람은 PostgreSQL 저장소와 같다 — 작성자, 그 공유 행의 주인(둘 다 'deleted'), admin 표시가 붙은 운영자('hidden'과 감사 기록).
   // 주인은 다른 메서드와 같이 seedShares로 넣은 공유 행의 subjectId로 가린다(운영의 lovetree_shares.subject_id에 해당).
   async deleteComment({productId,commentId,subjectId,admin=false}){
@@ -177,10 +184,15 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    const hearted=viewerSubjectId?momentReactions.has(key(productId,shareId,momentId,viewerSubjectId,'heart')):false;
    return {hearts,aiHearts,comments:commentCount,hearted};
   },
+  // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
   async listMomentComments({productId,shareId,momentId,limit=50}){
+   const all=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.momentId===momentId&&v.targetKind==='moment');
+   const parents=all.filter(v=>!v.parentId&&(v.status==='visible'||(v.status==='deleted'&&all.some(r=>r.parentId===v.id&&r.status==='visible'))))
+    .sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).slice(0,limit);
+   const ids=new Set(parents.map(v=>v.id));
+   const listed=[...parents,...all.filter(v=>v.parentId&&ids.has(v.parentId)&&v.status==='visible')];
    const rows=[];
-   const visible=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.momentId===momentId&&v.targetKind==='moment'&&v.status==='visible').slice(0,limit);
-   for(const v of visible){
+   for(const v of listed){
     const r=roleFor?await roleFor({productId,subjectId:v.subjectId}):null;
     if(r===ROLE_TESTER)continue;
     rows.push({...copy(v),aiTester:r===ROLE_AI_CUSTOMER});
@@ -190,7 +202,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async createMomentComment(input){
    const existing=[...comments.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey&&v.targetKind==='moment'&&v.momentId===input.momentId);
    if(existing)return copy(existing);
-   const row={id:input.commentId,...input,targetKind:'moment',status:'visible',createdAt:now(),updatedAt:now(),editedAt:null};
+   const row={id:input.commentId,...input,parentId:input.parentId||'',targetKind:'moment',status:'visible',createdAt:now(),updatedAt:now(),editedAt:null};
    comments.set(key(input.productId,input.commentId),row);
    return copy(row);
   },

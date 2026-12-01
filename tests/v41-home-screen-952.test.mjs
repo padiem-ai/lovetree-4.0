@@ -2165,3 +2165,66 @@ for (const width of [390,1440]) for(const theme of ['night','garden']) {
     }finally{await browser.close();}
  });
 }
+
+// #1844: 로그아웃 방문자가 둘러보기 주소(#explore/moments)로 바로 들어온 뒤 서재·트리·보드·책·지도로 가면
+// 주소만 바뀌고 '불러오는 중'이 멈춰 있었다. 둘러보기로 들어온 손님은 예시도 내 기록도 받지 않아
+// 머리줄의 인증 확인(dataset.ltAuthPhase)이 'pending'에 머물렀고, 화면 전환이 그 확인을 기다렸다.
+test('#1844 방문자가 둘러보기에서 서재·트리·보드·책·지도로 가면 로그인 안내가 바로 뜬다', {skip: REQUIRE952 ? false : skip952, timeout: 240000}, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({headless: true});
+  const screens = [['서재', 'track32-bookshelf.html'], ['트리', 'track61-tree.html'], ['보드', 'track58-pinboard.html'], ['책', 'track59-sketchbook.html'], ['지도', 'track56-network.html']];
+  try {
+    for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
+      const server = await serve({}, { port: 0 });
+      const base = `http://127.0.0.1:${server.address().port}`;
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width === 390, isMobile: width === 390 });
+      await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+      // 로그아웃 방문자의 실제 응답(운영 /api/account 401)과 같은 모양으로 둔다.
+      await ctx.route('**/*', route => {
+        const u = new URL(route.request().url());
+        if (u.hostname === 'www.youtube-nocookie.com') return route.fulfill({ status: 200, contentType: 'text/html', body: '<html><body>모의 영상</body></html>' });
+        if (u.hostname === 'i.ytimg.com') return THUMB(route);
+        if (u.origin !== base) return route.abort();
+        if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unauthenticated', message: '로그인이 필요해요.' } }) });
+        return route.continue();
+      });
+      const page = await ctx.newPage();
+      try {
+        const key = width + '/' + theme;
+        for (const [label, file] of screens) {
+          // 매번 둘러보기 주소로 새로 들어간다(방문자가 링크로 들어오는 길).
+          await page.goto(`${base}/v41/#explore/moments`, { waitUntil: 'load' });
+          await page.locator('#community-panel[open]').waitFor({ state: 'visible', timeout: 20000 });
+          if (width === 390) {
+            // 순간 보기에서는 머리줄을 숨기므로(#1354), 방문자는 둘러보기의 [트리] 보기를 거쳐 ☰ 메뉴로 간다.
+            await page.locator('#community-tab-trees').click();
+            await page.locator('#mobile-more').waitFor({ state: 'visible', timeout: 10000 });
+            await page.locator('#mobile-more').click();
+            await page.locator('#header-overflow button', { hasText: new RegExp('^' + label + '$') }).first().click();
+          } else {
+            await page.locator(`#tree-views button[data-view="${file}"]`).first().click();
+          }
+          const shown = await page.waitForFunction(() => {
+            const empty = document.getElementById('empty'), loading = document.getElementById('stage-loading');
+            return !!empty && !empty.hidden && empty.dataset.emptyGuest === '1' && (!loading || loading.hidden);
+          }, null, { timeout: 3500 }).then(() => true, () => false);
+          const state = await page.evaluate(() => ({
+            auth: document.documentElement.dataset.ltAuthPhase,
+            hash: location.hash,
+            empty: document.getElementById('empty') ? !document.getElementById('empty').hidden : null,
+            guest: document.getElementById('empty')?.dataset.emptyGuest || '',
+            loading: document.getElementById('stage-loading') ? !document.getElementById('stage-loading').hidden : null,
+            h1: document.getElementById('empty')?.querySelector('h1')?.textContent || ''
+          }));
+          assert.equal(shown, true, `${key} 둘러보기 → ${label}: 3.5초 안에 로그인 안내가 보인다 ${JSON.stringify(state)}`);
+          assert.equal(state.guest, '1', `${key} → ${label}: 손님 화면`);
+          assert.match(state.h1, new RegExp('로그인하면 내 ' + label), `${key} → ${label}: 안내 문구`);
+          assert.equal(state.loading, false, `${key} → ${label}: 불러오는 중이 걷힌다`);
+        }
+      } finally {
+        await ctx.close();
+        await new Promise(r => server.close(r));
+      }
+    }
+  } finally { await browser.close(); }
+});
