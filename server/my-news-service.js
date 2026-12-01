@@ -27,7 +27,7 @@ function publicLine(line) {
     count: line.count,
     aiCount: line.aiCount,
     lastAt: line.lastAt,
-    ...(line.kind === 'comment' ? {lastBody: line.lastBody} : {})
+    ...((line.kind === 'comment' || line.kind === 'reply') ? {lastBody: line.lastBody} : {})
   };
 }
 

@@ -1,3 +1,4 @@
+import {createMyNewsRepo} from '../server/db/my-news-postgres.js';
 import {createRateLimiter} from '../server/rate-limit.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -349,4 +350,66 @@ test('소셜 쓰기는 계정별 1분 한도를 트리와 순간에 함께 적�
  }
  clockMs+=60_000;
  assert.equal((await call(handle,'POST',scopes[0],{account:'bob',key:'rate-after-window',body:{body:'댓글'}})).status,201);
+});
+
+test('#1846 새 답글은 부모 작성자의 내 소식에 뜨고, 트리 주인은 중복 알림을 받지 않는다',async()=>{
+ const {handle,tree}=await setup();
+ const mid=tree.moments[0].id;
+ for(const [name,path] of [['tree',treeActionPath('comments')],['moment',momentPath(mid,'/comments')]]){
+  const parent=await call(handle,'POST',path,{account:'bob',key:'news-root-'+name,body:{body:'보러 온 팬의 댓글'}});
+  assert.equal(parent.status,201);
+  // 첫 댓글을 확인한 트리 주인에게는 새 답글 이후 새 활동만 표시한다.
+  assert.equal((await call(handle,'GET',myNewsPath,{account:'alice'})).status,200);
+  assert.equal((await call(handle,'GET',unreadPath,{account:'bob'})).body.unreadCount,0);
+  clockMs+=1000;
+  const reply=await call(handle,'POST',path,{account:'carol',key:'news-reply-'+name,body:{body:'받은 답글',parentId:parent.body.comment.id}});
+  assert.equal(reply.status,201);
+  assert.equal((await call(handle,'GET',unreadPath,{account:'bob'})).body.unreadCount,1);
+  const recipient=await call(handle,'GET',myNewsPath,{account:'bob'});
+  assert.equal(recipient.status,200);
+  assert.ok(recipient.body.lines.length>=1,'읽음 처리는 새 알림 수에만 영향을 주고 지난 소식 목록은 보존한다');
+  assert.equal(recipient.body.lines[0].kind,'reply');
+  assert.equal(recipient.body.lines[0].lastBody,'받은 답글');
+  assert.equal(recipient.body.lines[0].momentId,name==='moment'?mid:'');
+  assert.equal((await call(handle,'GET',unreadPath,{account:'bob'})).body.unreadCount,0);
+  const owner=await call(handle,'GET',myNewsPath,{account:'alice'});
+  assert.equal(owner.status,200);
+  assert.ok(owner.body.lines.some(v=>v.kind==='comment'&&v.lastBody==='받은 답글'));
+  assert.ok(!owner.body.lines.some(v=>v.kind==='reply'),'트리 주인에게 중복 알림 없음');
+ }
+});
+
+test('#1846 부모가 주인인 답글은 새 답글 한 건으로 알리고, 자기 답글에는 알리지 않는다',async()=>{
+ const {handle}=await setup();
+ const path=treeActionPath('comments');
+ const parent=await call(handle,'POST',path,{account:'alice',key:'reply-owner-root',body:{body:'주인의 댓글'}});
+ assert.equal(parent.status,201);
+ clockMs+=1000;
+ const reply=await call(handle,'POST',path,{account:'bob',key:'reply-owner-child',body:{body:'주인에게 답장',parentId:parent.body.comment.id}});
+ assert.equal(reply.status,201);
+ assert.equal((await call(handle,'GET',unreadPath,{account:'alice'})).body.unreadCount,1);
+ const lines=(await call(handle,'GET',myNewsPath,{account:'alice'})).body.lines;
+ assert.deepEqual(lines.map(v=>v.kind),['reply']);
+ assert.equal(lines[0].lastBody,'주인에게 답장');
+ clockMs+=1000;
+ const self=await call(handle,'POST',path,{account:'alice',key:'reply-self',body:{body:'내가 단 답글',parentId:parent.body.comment.id}});
+ assert.equal(self.status,201);
+ assert.equal((await call(handle,'GET',unreadPath,{account:'alice'})).body.unreadCount,0);
+});
+
+test('#1846 PostgreSQL 내 소식 쿼리는 댓글 부모 작성자만 새 답글 대상으로 선택한다',async()=>{
+ const seen=[];
+ const repo=createMyNewsRepo({}, {query:async(sql,args)=>{seen.push({sql,args});return {rows:[]};}});
+ await repo.listMyNewsLines({productId:PRODUCT,subjectId:'bob',limit:50,targets:{}});
+ await repo.unreadNewsCount({productId:PRODUCT,subjectId:'bob',after:null,targets:{}});
+ assert.equal(seen.length,2);
+ for(const {sql,args} of seen){
+  assert.ok(sql.includes('parent.subject_id AS reply_to'));
+  assert.ok(sql.includes("n.kind='reply' AND n.reply_to=$2"));
+  assert.ok(sql.includes("n.kind <> 'reply'"));
+  assert.ok(sql.includes('n.reply_to IS DISTINCT FROM $2'));
+  assert.ok(sql.includes("parent.status IN ('visible','deleted')"));
+  assert.ok(sql.includes("tr.role = 'tester'"));
+  assert.deepEqual([args[0],args[1],args[3]],[PRODUCT,'bob','{}']);
+ }
 });
