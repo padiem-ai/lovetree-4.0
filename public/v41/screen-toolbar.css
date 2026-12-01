@@ -364,8 +364,8 @@ html[data-v41-screen=network] .mobile-ribbon button{min-width:44px}
 html[data-v41-screen=network] #detailYtLink{position:relative}
 html[data-v41-screen=network] #detailYtLink::after{content:"";position:absolute;inset:-15px 0;pointer-events:auto}
 
-html[data-v41-screen=book] :is(#detailIndexBtn,#overviewClose){position:relative}
-html[data-v41-screen=book] :is(#detailIndexBtn,#overviewClose)::after{content:"";position:absolute;inset:-4px 0;pointer-events:auto}
+html[data-v41-screen=book] :is(#detailIndexBtn){position:relative}
+html[data-v41-screen=book] :is(#detailIndexBtn)::after{content:"";position:absolute;inset:-4px 0;pointer-events:auto}
 
 /* #1782: 좁은 보드의 이어 보기 단추는 보이는 폭 36px을 유지하고 좌우 누름만 44px로 넓힌다. */
 @media(max-width:520px){html[data-v41-screen=board] #cinemaBtn::after{content:"";position:absolute;inset:-4px;pointer-events:auto}}

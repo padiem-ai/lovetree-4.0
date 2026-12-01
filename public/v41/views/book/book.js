@@ -1,5 +1,4 @@
 const firstMoment=LTDEMO.moments.find(m=>m.first)||LTDEMO.moments[0]||null;
-const rootJump=document.querySelector('[data-focus="m01"]');if(rootJump&&firstMoment){rootJump.dataset.focus=firstMoment.id;rootJump.querySelector('b').textContent=firstMoment.title;}
 const SPREADS=firstMoment?LT59Model.buildSpreads(LTDEMO.moments):[];
 if(!firstMoment){const note=document.createElement('p');note.className='book-empty';note.textContent='이 트리에 아직 순간이 없어요.';const host=document.querySelector('#book');if(host)host.after(note);else document.body.append(note);}
 const shelfBack=document.getElementById('shelfBackBtn');if(shelfBack){if(LT59Model.shelfReturn({source:parent.LT41?.source,embedded:parent!==window})==='shelf'){shelfBack.addEventListener('click',()=>globalThis.LT41_postViewMessage({type:globalThis.LT41_MSG.navigate,view:'track32-bookshelf.html'}))}else{shelfBack.hidden=true}}
@@ -133,7 +132,6 @@ window.addEventListener('popstate',event=>{
    paintInlineBookDisplay('list');
    openArchive();
   }
-  if($('#overview')?.classList.contains('open')&&target!=='overview')window.__BOOK_USABILITY__?.closeJourney?.();
   if($('#playback')?.classList.contains('open')&&target!=='playback')window.__TRACK59__?.closePlayback?.();
   if(target!=='lightbox'&&document.querySelector('.lt-lightbox'))LTMedia.closeLightbox();
   if(!['detailSide','viewer','lightbox','playback'].includes(target)&&(document.querySelector('.page-detail')||($('#detailSide')&&!$('#detailSide').hidden)))window.__BOOK_USABILITY__?.closeDetail?.();
@@ -392,10 +390,16 @@ return (d&&d.kind==='youtube')?d.videoId||null:null}catch{return null}}
 function isYouTubeUrl(raw){return !!youtubeId(raw)}
 
 /* Index */
-function renderArchive(){const all=allMoments();$('#archiveList').innerHTML=all.map(m=>{const at=posOfMoment(m.id);return `<button class="archive-item ${at===current?'current':''}" data-jump="${at}" data-focus="${m.id}"><b>${pad2(at+1)} · ${esc(tocTitleOf(m))}</b><small>${esc(LTLabels.type(m.kind))} · ${esc(m.emotion)} · ${esc(m.source)}</small></button>`}).join('');$('#pathViz').innerHTML=SPREADS.map((s,i)=>`${i?'<span class="path-line"></span>':''}<span class="path-dot ${spreadOfPos(current)===i?'current':''}" title="${esc(s.left.title)}"></span>`).join('');$('#recentList').innerHTML=[...recent].reverse().map(id=>metadataFor(id)).filter(Boolean).map(m=>`<button class="archive-item" data-jump="${posOfMoment(m.id)}" data-focus="${esc(m.id)}"><b>${posOfMoment(m.id)+1}</b><small>${esc(tocTitleOf(m))}</small></button>`).join('');
- // 목차의 '첫 순간' 단추도 같은 규칙으로 — 첫 순간이 자동 제목이어도 원문을 그대로 보이지 않는다.
- const rootJump=document.querySelector('[data-focus="m01"]')||$('.archive-group [data-jump="0"]');
- const first=all[0];if(rootJump&&first){const label=rootJump.querySelector('b');if(label)label.textContent=tocTitleOf(first);rootJump.dataset.focus=first.id}}
+function renderArchive(){
+ const steps=pageSteps();
+ const orderOf=id=>steps.findIndex(s=>s.id===id)+1;
+ $('#recentList').innerHTML=[...recent].reverse().map(id=>metadataFor(id)).filter(Boolean).map(m=>{
+  const n=orderOf(m.id);
+  const tone=window.LT59Model?LT59Model.emotionTone(m.emotion):1;
+  const thumb=branchThumb(m);
+  return `<button type="button" class="journey-item${m.id===LTDEMO.get()?' current':''}" data-jump="${posOfMoment(m.id)}" data-focus="${esc(m.id)}"><span class="journey-thumb" data-tone="${tone}">${thumb==='?'?'':thumb}</span><span class="journey-node" aria-hidden="true"></span><span class="journey-text"><span class="journey-date">${n?`순간 ${n} · `:''}${esc(dateOf(m.date))}</span><span class="journey-title-row"><span class="journey-title">${esc(tocTitleOf(m))}</span></span>${m.emotion?`<span class="journey-emotion"><span class="emotion-dot" data-tone="${tone}" aria-hidden="true"></span>${esc(m.emotion)}</span>`:''}</span></button>`;
+ }).join('');
+}
 let archiveOpener=null,archiveByDisplay=false;
 function paintInlineBookDisplay(mode){
  const toggle=$('#book-display-inline');
@@ -408,11 +412,15 @@ function closeArchive(){if(archiveByDisplay){
  try{parent.postMessage({type:globalThis.LT41_MSG.prefs,patch:{bookDisplay:'book'}},location.origin)}catch{}
  }
 const panel=$('#archivePanel');if(panel.classList.contains('open'))closeBookHistory(panel.id);panel.classList.remove('open');panel.inert=true;
+try{for(const id of ['overviewFlow','tocSpreads']){const box=document.getElementById(id);if(box)box.replaceChildren()}}catch{}
 const opener=archiveOpener;archiveOpener=null;
 if(opener?.isConnected)requestAnimationFrame(()=>opener.focus({preventScroll:true}))}function openArchive(){archiveOpener=document.activeElement;renderArchive();const panel=$('#archivePanel');if(!panel.classList.contains('open'))recordBookOpen(panel.id);
 // #1757: 이어진 순간 창과 같은 경로로 연 단추를 알려 주면 닫을 때 그 단추로 초점이 돌아온다.
 document.dispatchEvent(new CustomEvent('lt:view-overlay-opening',{detail:{overlay:panel,opener:archiveOpener}}));
-panel.inert=false;panel.classList.add('open');$('#archiveClose').focus()}$('#book-display-inline')?.addEventListener('click',e=>{
+panel.inert=false;panel.classList.add('open');window.__BOOK_USABILITY__?.renderToc?.();
+// 목차 아래의 닫기 단추에 초점을 주더라도 낮은 화면에서 목차 첫머리를 가리지 않는다.
+const card=panel.querySelector('.overview-card');if(card)card.scrollTop=0;
+$('#archiveClose')?.focus({preventScroll:true});const focusClose=()=>{const c=$('#archiveClose');if(c&&document.activeElement!==c)c.focus({preventScroll:true});return c&&document.activeElement===c};let tries=0;const focusTimer=setInterval(()=>{if(!panel.classList.contains('open')||tries++>30||focusClose())clearInterval(focusTimer)},100)}$('#book-display-inline')?.addEventListener('click',e=>{
  const choice=e.target.closest('[data-book-display]')?.dataset.bookDisplay;
  if(!choice)return;
  paintInlineBookDisplay(choice);
@@ -447,7 +455,7 @@ $('#branchSearch').addEventListener('input',e=>{branchQuery=e.target.value;rende
 $('#branchMore').onclick=()=>{branchExpanded=true;renderBranchChoices();$('#branchChoices').scrollTop=0};
 $('#branchChoices').onclick=e=>{if(e.target.closest('#branchMore'))return;const b=e.target.closest('[data-branch-target]');if(!b)return;const t=+b.dataset.branchTarget;bookHistoryTransferring=true;try{closeBranch();completeBookJump(b.dataset.focus,t)}finally{bookHistoryTransferring=false}goTo(t,b.dataset.focus)};
 document.addEventListener('keydown',e=>{
- if(e.key!=='Escape'||e.defaultPrevented||document.querySelector('.lt-lightbox,#playback.open,#overview.open'))return;
+ if(e.key!=='Escape'||e.defaultPrevented||document.querySelector('.lt-lightbox,#playback.open,#archivePanel.open'))return;
  const current=topBookDialog();
  if(current?.id!=='branchModal'&&current?.id!=='viewer')return;
  e.preventDefault();e.stopPropagation();
