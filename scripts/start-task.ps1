@@ -10,7 +10,7 @@ $ltDirty = @(& git -C $ltRoot status --porcelain)
 if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect Git status.' }
 if ($ltDirty.Count -gt 0) { throw 'The base checkout has local changes. Preserve them before starting a new task.' }
 $ltRemote = (& git -C $ltRoot remote get-url origin).Trim()
-if ($ltRemote -notmatch '(github\.com[:/]skerishKang/lovetree-4\.0)(\.git)?$') { throw 'Origin does not match the LoveTree 4.0 repository.' }
+if ($ltRemote -notmatch '(github\.com[:/](padiem-ai|skerishKang)/lovetree-4\.0)(\.git)?$') { throw 'Origin does not match the LoveTree 4.0 repository.' }
 & git -C $ltRoot fetch origin
 if ($LASTEXITCODE -ne 0) { throw 'Git fetch failed. Check the GitHub connection on this PC.' }
 $ltSuffix = Get-Date -Format 'yyyyMMdd-HHmmss'

@@ -827,3 +827,78 @@ test('#1845 2번 트리와 가수를 함께 고르면 그 트리 안의 그 가�
     } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
   } finally { await browser.close(); }
 });
+
+
+// #1855(숨김)과 #1845 2번(가수)은 함께 적용된다: 숨긴 순간은 가수 목록에서도 빠지고, 가수의 순간이 모두 숨겨지면 안내를 보인다.
+test('#1855·#1845 숨긴 순간은 고른 가수에서도 빠지고, 가수의 순간이 모두 숨겨지면 "보이는 순간이 없어요"(390·1440)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const width of [390, 1440]) {
+      const key = String(width);
+      // 시험 값은 Node에서 만들어 문자열 스크립트로 넣는다(페이지 안에서는 IDS를 볼 수 없다).
+      const hideOne = `localStorage.setItem('lt41.viewerHide', ${JSON.stringify(JSON.stringify({ trees: [], moments: ['moment-' + IDS[1]] }))});`;
+      const h = await boot(browser, { width, height: width === 390 ? 844 : 900, theme: 'night', fake: true, init: hideOne });
+      try {
+        const page = h.page, panel = page.locator('#community-moments-panel');
+        await page.locator('.moments-scope-trigger').evaluate(el => el.click());
+        const kinds = await page.locator('#community-panel .moments-scope-menu > *').evaluateAll(nodes => nodes.filter(n => getComputedStyle(n).display !== 'none').map(n => n.classList.contains('moments-hide-clear') ? 'clear' : n.classList.contains('moments-artist-list') ? 'artists' : n.classList.contains('moments-scope-heading') ? 'heading' : 'scope'));
+        assert.deepEqual(kinds, ['scope', 'scope', 'heading', 'artists', 'clear'], key + ' 메뉴 순서: 범위 → 가수 → 숨긴 것 모두 다시 보기');
+        const geo = await artistMenuGeometry(page);
+        assert.equal(geo.coversTree, false, key + ' 숨김 단추가 붙어도 메뉴가 카드의 트리 단추를 가리지 않음');
+        await page.locator('.moments-artist-chip', { hasText: '아이유' }).evaluate(el => el.click());
+        await waitMoment(page, IDS[0]);
+        const expected = ARTIST_IDS['아이유'].filter(id => id !== IDS[1]);
+        assert.equal(await momentId(page), expected[0], key + ' 가수 + 숨김: 숨긴 IDS[1]은 건너뛴 첫 아이유 순간');
+        const seen = [await momentId(page)];
+        for (let i = 1; i < expected.length; i += 1) {
+          const before = await momentId(page);
+          await panel.locator('.moments-step').nth(1).click();
+          await waitMoment(page, before);
+          seen.push(await momentId(page));
+        }
+        assert.deepEqual(seen, expected, key + ' 숨긴 순간은 가수 안에서도 빠진다');
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+
+      const hideArtist = `localStorage.setItem('lt41.viewerHide', ${JSON.stringify(JSON.stringify({ trees: [], moments: ARTIST_IDS['아이유'].map(id => 'moment-' + id) }))});`;
+      const h2 = await boot(browser, { width, height: width === 390 ? 844 : 900, theme: 'night', fake: true, init: hideArtist });
+      try {
+        const page = h2.page;
+        await page.locator('.moments-scope-trigger').evaluate(el => el.click());
+        await page.locator('.moments-artist-chip', { hasText: '아이유' }).evaluate(el => el.click());
+        await page.locator('.moments-empty:not([hidden])').waitFor({ state: 'visible', timeout: 10000 });
+        assert.match(await page.locator('.moments-empty').textContent(), /보이는 순간이 없어요/, key + ' 고른 가수가 모두 숨김이면 안내');
+        assert.equal(await page.locator('.moments-stage').isHidden(), true, key + ' 안내가 나오면 판은 비운다');
+      } finally { await h2.ctx.close(); await new Promise(r => h2.server.close(r)); }
+    }
+  } finally { await browser.close(); }
+});
+
+// #1845 2번: 844×390 가로 휴대폰에서 열린 범위 메뉴는 레일 위쪽 단추를 덮는다(드롭다운). 메뉴가 닫히면 단추가 제자리로 돌아온다.
+test('#1845 2번 844×390: 열린 범위 메뉴만 레일 위쪽 단추를 덮고, 닫으면 단추가 제자리로 돌아온다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const h = await boot(browser, { width: 844, height: 390, theme: 'night', fake: true });
+    try {
+      const page = h.page;
+      const rail = () => page.evaluate(() => [...document.querySelectorAll('#community-moments-panel .moments-rail .moments-rail-button')].filter(b => b.getBoundingClientRect().width > 0).map(b => {
+        const r = b.getBoundingClientRect();
+        return { label: b.getAttribute('aria-label'), x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), hit: b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) };
+      }));
+      const before = await rail();
+      assert.ok(before.length >= 5, '레일 단추가 보인다');
+      assert.ok(before.every(b => b.hit), '닫힌 상태에서는 모든 레일 단추가 눌린다');
+      await page.locator('.moments-scope-trigger').evaluate(el => el.click());
+      assert.equal(await page.locator('#community-panel .moments-scope-menu').isVisible(), true, '범위 메뉴가 열린다');
+      const open = await rail();
+      const covered = open.filter(b => !b.hit).map(b => b.label);
+      assert.ok(covered.length >= 1, '열린 메뉴가 레일 위쪽 단추를 덮는다(확인된 드롭다운 동작): ' + covered.join(','));
+      await page.locator('.moments-scope-trigger').evaluate(el => el.click());
+      assert.equal(await page.locator('#community-panel .moments-scope-menu').isHidden(), true, '닫으면 메뉴가 숨는다');
+      const after = await rail();
+      assert.deepEqual(after.map(b => [b.label, b.x, b.y, b.w, b.h]), before.map(b => [b.label, b.x, b.y, b.w, b.h]), '닫은 뒤 레일 단추 자리는 그대로');
+      assert.ok(after.every(b => b.hit), '닫은 뒤에는 모든 레일 단추가 다시 눌린다');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});

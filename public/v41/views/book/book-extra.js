@@ -176,7 +176,7 @@ showDetail=function(id){
  }finally{bookHistoryTransferring=false}
 };
 if(window.__TRACK59__)window.__TRACK59__.showDetail=showDetail;
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.querySelector('.lt-lightbox,#viewer.open,#branchModal.open,#overview.open,#playback.open'))return;const panel=$b('#detailSide');if(panel&&!panel.hidden){e.preventDefault();closeDetail();}},true);
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.querySelector('.lt-lightbox,#viewer.open,#branchModal.open,#archivePanel.open,#playback.open'))return;const panel=$b('#detailSide');if(panel&&!panel.hidden){e.preventDefault();closeDetail();}},true);
 function mountBookPlayback(host, frame, videoId, watch, vertical = false) {
  const {stage}=mountExpandControls(host,{
   url:watch,openUrl:watch,vertical,
@@ -527,54 +527,57 @@ if(treeTrigger&&treeMenu){
 /* #393 5: 마지막 장의 다른 트리 표지도 같은 이동 규칙(openBook)으로 간다. */
 /* #345: '이어진 순간'(이슈 584에서 '여기까지 온 길'에서 이름을 바꿈) — 처음 순간부터 지금 보는 순간까지의 세로 타임라인.
    칸·단계·일수·감정 색 계산은 LT59Model.journeyTimeline(book-model.js)이 맡고 여기는 그리기만 한다. */
-let journeyOpener=null;
 function journeyMarkup(journey){
  return journey.items.map(item=>{
   const raw=(LTDEMO.moments||[]).find(x=>x.id===item.id)||item;
-  const cands=item.thumb?thumbnailCandidates(raw,{autoLoad:true}):[];
+  const cands=thumbnailCandidates(raw,{autoLoad:true});
   const src=cands[0]||item.thumb;
   const fbAttrs=src?thumbFallbackAttrs(raw,{candidates:cands.length?cands:[src],mode:'thumb-slot'}):'';
   const thumb=src?'<img src="'+t(src)+'"'+fbAttrs+' alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async">':'';
   const dateParts=window.LT59Model.journeyDateParts(item,styledDate);
   const emotion=item.emotion?'<span class="journey-emotion"><span class="emotion-dot" data-tone="'+item.tone+'" aria-hidden="true"></span>'+t(item.emotion)+'</span>':'';
-  return '<button type="button" class="journey-item'+(item.current?' current':'')+'" data-lt-moment-row data-journey="'+item.index+'" data-focus="'+t(item.id)+'">'+
+  return '<button type="button" class="journey-item'+(item.current?' current':'')+'" data-lt-moment-row data-journey="'+item.index+'" data-jump="'+posOfMoment(item.id)+'" data-focus="'+t(item.id)+'">'+
    '<span class="journey-thumb" data-tone="'+item.tone+'">'+thumb+'</span>'+
    '<span class="journey-node" aria-hidden="true"></span>'+
-   '<span class="journey-text"><span class="journey-date">'+t(dateParts.date)+(dateParts.first?' · '+t(dateParts.first):'')+(dateParts.source?'<span class="lt-import-source"> · '+t(dateParts.source)+'</span>':'')+'</span>'+
+   '<span class="journey-text"><span class="journey-date">'+(item.spreadNo?('장 '+item.spreadNo+' · 순간 '+item.momentNo+' · '):'')+t(dateParts.date)+(dateParts.first?' · '+t(dateParts.first):'')+(dateParts.source?'<span class="lt-import-source"> · '+t(dateParts.source)+'</span>':'')+'</span>'+
    '<span class="journey-title-row"><span class="journey-title">'+t(item.title)+'</span>'+(item.current?'<span class="journey-now">지금 보는 순간</span>':'')+'</span>'+
    '<small class="lt-row-unavailable" data-lt-row-unavailable hidden>'+VIDEO_UNAVAILABLE_TEXT+'</small>'+
    emotion+'</span></button>'+
    (item.reason?'<p class="journey-reason">↳ '+t(item.reason)+'</p>':'');
  }).join('');
 }
-function openJourney(){
- if(!$b('#overview').classList.contains('open'))recordBookOpen('overview');
- journeyOpener=document.activeElement;
- const journey=LT59Model.journeyTimeline(LTDEMO.moments,LTDEMO.edges,LTDEMO.get(),titleMainFor);
- $b('#overviewFlow').innerHTML=journeyMarkup(journey);
- $b('#journeySummary').textContent=journey.days===null?journey.steps+'단계':journey.steps+'단계 · '+(journey.days===0?'첫날':journey.days+'일째');
- const overlay=$b('#overview');
- document.dispatchEvent(new CustomEvent('lt:view-overlay-opening',{detail:{overlay,opener:journeyOpener}}));
- overlay.inert=false;overlay.classList.add('open');
- if(document.documentElement.dataset.ltA11y!=='on')setTimeout(()=>$b('#overviewClose').focus(),40);
+/* #1758: '이어진 순서'와 '장별 전체'를 한 창(#archivePanel)에서 본다. 예전 별도 '이어진 순간' 창(#overview)은 없앤다. */
+let tocView='flow';
+function spreadItems(){
+ const steps=[];try{const f=window.__TRACK59__?.pageSteps;if(typeof f==='function')steps.push(...f())}catch{}
+ const byId=new Map((LTDEMO.moments||[]).map(m=>[m.id,m]));
+ const selected=LTDEMO.get();
+ return steps.map((step,i)=>{
+  const raw=byId.get(step.id);if(!raw)return null;
+  return {id:raw.id,index:i,title:titleMainFor(raw.title,raw),date:String(raw.date??''),emotion:String(raw.emotion??''),thumb:raw.image||'',tone:LT59Model.emotionTone(raw.emotion),importedFrom:raw.importedFrom||'',first:raw.id===(LTDEMO.moments||[])[0]?.id,current:raw.id===selected,spreadNo:(step.spread??0)+1,momentNo:i+1};
+ }).filter(Boolean);
 }
-function closeJourney(){
- const overlay=$b('#overview');if(overlay.classList.contains('open'))closeBookHistory('overview');overlay.classList.remove('open');overlay.inert=true;
- if(document.documentElement.dataset.ltA11y!=='on'&&journeyOpener?.isConnected)journeyOpener.focus({preventScroll:true});
- journeyOpener=null;
+function renderToc(){
+ const flow=$b('#overviewFlow'),spreads=$b('#tocSpreads');if(!flow||!spreads)return;
+ const isFlow=tocView!=='spreads';
+ flow.hidden=!isFlow;spreads.hidden=isFlow;
+ $b('#tocFlowBtn')?.setAttribute('aria-pressed',String(isFlow));
+ $b('#tocSpreadBtn')?.setAttribute('aria-pressed',String(!isFlow));
+ if(isFlow){
+  const journey=LT59Model.journeyTimeline(LTDEMO.moments,LTDEMO.edges,LTDEMO.get(),titleMainFor);
+  flow.innerHTML=journeyMarkup(journey);
+  $b('#journeySummary').textContent=journey.days===null?journey.steps+'단계':journey.steps+'단계 · '+(journey.days===0?'첫날':journey.days+'일째');
+ }else{
+  const items=spreadItems();
+  spreads.innerHTML=journeyMarkup({items});
+  const sheets=new Set(items.map(x=>x.spreadNo)).size;
+  $b('#journeySummary').textContent=items.length+'개 · '+sheets+'장';
+ }
 }
-$b('#overviewBtn').onclick=openJourney;
-$b('#overviewClose').onclick=closeJourney;
-$b('#overview').addEventListener('click',e=>{if(e.target===$b('#overview'))closeJourney()});
-$b('#overview').addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeJourney()}});
-$b('#overviewFlow').addEventListener('click',e=>{
- const item=e.target.closest('[data-journey]');if(!item)return;
- const focus=item.dataset.focus||'';
- bookHistoryTransferring=true;try{closeJourney();completeBookJump(focus,posOfMoment(focus))}finally{bookHistoryTransferring=false}
- // #537: 가는 자리는 보기 모드가 정한다(한 장은 그 순간, 두 장은 그 순간이 든 펼침면).
- const target=posOfMoment(focus);
- goTo(target,focus);
-});
+function openJourney(){openArchive()}
+function closeJourney(){closeArchive()}
+$b('#tocFlowBtn')?.addEventListener('click',()=>{tocView='flow';renderToc()});
+$b('#tocSpreadBtn')?.addEventListener('click',()=>{tocView='spreads';renderToc()});
 window.__TRACK59__.openOverview=openJourney;
 /* 5. 돋보기는 도구 줄에서 켜고 끈다. */
 $b('#lensBtn').onclick=()=>{lensPref=!lensPref;/* #537: 단추와 책의 돋보기 상태를 한 값으로 맞춘다(예전에는 단추 글자만 바뀌어 따라오지 않았다). */lensOn=lensPref;writeLens(lensPref,window.localStorage);paintLensButton();if(!lensPref)hideLens()};
@@ -639,7 +642,7 @@ mountTips();
    페이지 크기 변화(ResizeObserver) 뒤에 rAF로 묶어 다시 판정하게 한다. 아래 재그리기 때 관찰이 시작된다. */
 window.__TRACK59__.overflowRejudge=createOverflowRejudge({judge:()=>window.__TRACK59__.rejudgeOverflow(),raf:f=>requestAnimationFrame(f),cancelRaf:id=>cancelAnimationFrame(id),addDocListener:(t,f,o)=>document.addEventListener(t,f,o),addWinListener:(t,f)=>addEventListener(t,f),ResizeObserver:typeof ResizeObserver==='undefined'?null:ResizeObserver,isPageImage:n=>n instanceof HTMLImageElement&&!!n.closest('.page-content,.mobile-content')});
 /* #1468: 제목·날짜 도우미(titleView·date)는 이 이름 공간 하나에 둔다 — 바로 아래 첫 다시 그리기보다 먼저 만들어 그 그리기부터 한 벌 규칙을 쓴다. */
-window.__BOOK_USABILITY__={titleParts,tocTitle,closeDetail,closeJourney,placeDetail,nextMomentOf,paintTitle,openJourney,titleView:titleViewFor,date:styledDate,get lensPref(){return lensPref}};
+window.__BOOK_USABILITY__={titleParts,tocTitle,closeDetail,closeJourney,placeDetail,nextMomentOf,paintTitle,openJourney,renderToc,titleView:titleViewFor,date:styledDate,get lensPref(){return lensPref}};
 renderSpread(current,LTDEMO.get(),false);
 syncLensClone();
 
@@ -655,7 +658,7 @@ addEventListener('message',e=>{if(e.data?.type!==MSG.dateStyle||!isShellMessage(
 try{renderSpread(current,LTDEMO.get(),false)}catch{}
 updateConnectionSummary(LTDEMO.get());
 globalThis.LT41_viewPainted?.('book', visible => {
-  if ($b('#archivePanel')?.classList.contains('open')) return visible('#archiveList .archive-item, .book-empty');
+  if ($b('#archivePanel')?.classList.contains('open')) return visible('.journey-item, .book-empty');
   const selected = LTDEMO.get();
   return selected ? visible('.moment[data-moment="' + CSS.escape(selected) + '"]') : visible('.book-empty');
 });

@@ -473,7 +473,11 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .moments-tree-picker-search{width:100%;min-height:44px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);padding:8px}
 #community-panel .moments-tree-picker-options{display:grid;gap:5px}
 #community-panel .moments-tree-picker-option,
-#community-panel .moments-owner-only{min-height:44px;padding:8px 12px;text-align:left;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-card);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink)}
+#community-panel .moments-owner-only,
+#community-panel .moments-owner-hide{display:block;width:100%;min-height:44px;padding:8px 12px;text-align:left;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-card);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink)}
+#community-panel .moments-owner-hide[hidden]{display:none}
+#community-panel .moments-owner-menu button+button{margin-top:4px}
+#community-panel .moments-hide-clear{font-size:12px;white-space:normal}
 #community-panel .moments-tree-picker-option{display:flex;align-items:center;gap:10px}
 #community-panel .moments-tree-pick-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
 #community-panel .moments-tree-pick-name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
