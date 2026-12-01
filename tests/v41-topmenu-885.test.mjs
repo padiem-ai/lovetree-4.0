@@ -98,7 +98,7 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
           const labels=geometry.items.map(item=>item.name);
           assert.equal(new Set(labels).size,labels.length,key);
           assert.ok([geometry.box,...geometry.items].every(({x,y,r,b})=>x>=0&&y>=0&&r<=width&&b<=height),key);
-          assert.ok(geometry.items.every(({w,h,hit,font})=>w>=44&&h>=44&&hit&&font>=12),`${key} ${JSON.stringify(geometry.items)}`);
+          assert.ok(geometry.items.every(({w,h,hit,font})=>w>=44&&h>=44&&hit&&font>=13),`${key} ${JSON.stringify(geometry.items)}`);
           assert.ok(geometry.header.every(({w,h})=>w>=44&&h>=44),key);
           if(phone){
             assert.deepEqual(geometry.header.map(({id})=>id),['theme-toggle','mobile-more'],key);
