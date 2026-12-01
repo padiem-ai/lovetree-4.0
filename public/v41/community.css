@@ -111,10 +111,6 @@ dialog.community-group-find::backdrop{background:transparent}
 @media(min-width:781px){.moments-rail-button.is-heart{opacity:.6}}
 
 /* #1025 2단계 — 가수 칩 줄·담기 창·선 아이콘. 색은 identity 토큰만 쓴다. */
-.moments-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:1500px;margin:0 auto 12px}
-.moments-chips[hidden]{display:none}
-.moments-chip{min-height:40px;padding:0 14px;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);font:inherit;font-size:13px;cursor:pointer}
-".moments-chip.is-active{border-color:var(--lt-role-accent-bg);background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
 /* #1356: 순간 보기 범위 칩(전체·이 트리만·내 순간) — 가수 칩과 같은 역할 색 한 벌. */
 .moments-scope-chip{min-height:44px;padding:0 13px;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);font:inherit;font-size:13px;cursor:pointer}
 .moments-scope-chip.is-active{border-color:var(--lt-role-accent-bg);background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
@@ -182,10 +178,6 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-tabs button[aria-selected="true"],
  #community-panel:has(#community-tab-trees[aria-selected="true"]) .community-tabs button[aria-selected="true"]{background:var(--lt-role-accent-bg);border-color:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
  #community-moments-panel{width:100%;min-width:0;overflow-x:clip}
- /* #1305: 가수 단추 줄도 같은 빈 띠에, 옆으로 넘기게, 끝은 흐리게. */
- #community-moments-panel .moments-chips{position:absolute;z-index:19;top:calc(env(safe-area-inset-top) + 6px);right:8px;left:132px;max-width:none;justify-content:flex-start;flex-wrap:nowrap;gap:4px;overflow-x:auto;scrollbar-width:none;padding-right:18px;-webkit-mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 18px),transparent 100%);mask-image:linear-gradient(to right,#000 0,#000 calc(100% - 18px),transparent 100%);margin:0}
- #community-moments-panel .moments-chips::-webkit-scrollbar{display:none}
- #community-moments-panel .moments-chip{min-height:30px;padding:0 9px;font-size:11px;white-space:nowrap;flex:none}
  /* #1305: 위쪽 단추 띠만큼 영상을 아래로 내려 자막을 가리지 않게 한다. */
  #community-moments-panel .moments-stage{width:100%;max-width:none;height:calc(100dvh - 129px - env(safe-area-inset-bottom));min-height:0;margin:38px 0 0;gap:0}
  #community-moments-panel .moments-card{height:100%;width:100%;max-width:none;aspect-ratio:auto;border:0;border-radius:0;box-shadow:none}
@@ -272,11 +264,9 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .community-top-row #community-sort{position:absolute;inset:0;width:48px;min-width:0;height:48px;min-height:48px;margin:0;padding:0;opacity:0;cursor:pointer}
 #community-panel .community-top-row .community-sort-label:focus-within::before{outline:2px solid var(--lt-gold);outline-offset:2px}
 #community-panel:has(#community-tab-trees) .community-tabs button:not([aria-selected="true"]):hover,
-#community-panel .moments-chip:not(.is-active):hover,
 #community-panel .community-group-chip:not(.is-active):hover,
 #community-panel .community-top-row .community-sort-trigger:hover{background:var(--lt-role-hover-bg);border-color:var(--lt-role-hover-border);color:var(--lt-role-hover-ink);cursor:var(--lt-role-hover-cursor)}
 #community-panel:has(#community-tab-trees) .community-tabs button:not([aria-selected="true"]):focus-visible,
-#community-panel .moments-chip:not(.is-active):focus-visible,
 #community-panel .community-group-chip:not(.is-active):focus-visible{background:var(--lt-role-hover-bg);border-color:var(--lt-role-hover-border);color:var(--lt-role-hover-ink)}
 #community-panel .community-top-row.is-moments #community-search-form,#community-panel .community-top-row.is-moments .community-sort-label{visibility:hidden;pointer-events:none}
 #community-panel #community-feedback[hidden]{display:none}
@@ -334,8 +324,6 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-moments-panel .moments-context .moments-title{font-size:20px;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
 #community-moments-panel .moments-context .moments-note{display:block;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.6}
 #community-moments-panel .moments-context .moments-tags{white-space:normal;line-height:1.5}
-#community-moments-panel .moments-context .moments-chips{position:static;display:flex;flex-wrap:wrap;justify-content:flex-start;max-width:100%;margin:0;mask-image:none;-webkit-mask-image:none}
-#community-moments-panel .moments-context .moments-chips[hidden]{display:none}
 #community-moments-panel .moments-card{grid-column:2;grid-row:1;position:relative;width:min(100%,calc((100dvh - 184px)*9/16));min-width:200px;height:100%;min-height:200px;max-width:100%;aspect-ratio:auto;justify-self:center;overflow:hidden;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card);background:var(--lt-stage)}
 #community-moments-panel .moments-media{position:absolute;inset:0;overflow:hidden;background:var(--lt-stage)}
 #community-moments-panel .moments-frame{position:absolute;inset:0;width:100%;height:100%;transform:none}
@@ -377,7 +365,6 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-moments-panel .moments-context .moments-tree{font-size:11px}
  #community-moments-panel .moments-context .moments-ai{font-size:10px}
  #community-moments-panel .moments-context .moments-note{font-size:13px;line-height:1.5}
- #community-moments-panel .moments-context .moments-chips{position:static;width:100%;height:auto;max-width:100%;padding:0;overflow-x:auto;flex-wrap:nowrap;-webkit-mask-image:none;mask-image:none}
  #community-moments-panel .moments-rail-button{display:flex;flex-direction:column;justify-content:center;gap:2px;width:58px;min-width:58px;min-height:48px;padding:3px;color:var(--lt-pearl);text-shadow:none}
  #community-moments-panel .moments-rail-label{font-size:10px;color:inherit}
  #community-moments-panel .moments-rail-icon{font-size:21px;filter:none}
@@ -475,6 +462,13 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  padding:8px 12px;color:var(--lt-role-input-ink);
 }
 #community-panel .moments-scope-chip[hidden]{display:none}
+/* #1845 2번: 가수 고르기 — 보는 범위 메뉴 안에 둔다(예전 가수 칩 줄을 이 메뉴로 합쳤다). 메뉴 폭은 184px로 두어 카드의 트리 단추를 가리지 않게 한다. */
+#community-panel .moments-scope-menu{width:184px;max-width:calc(100vw - 16px)}
+#community-panel .moments-scope-heading{margin:6px 6px 0;font-size:12px;color:var(--lt-role-input-ink);opacity:.8}
+#community-panel .moments-artist-list{display:flex;flex-wrap:wrap;gap:6px;padding:2px 4px 4px}
+#community-panel .moments-artist-chip{min-height:44px;max-width:100%;padding:0 12px;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#community-panel .moments-artist-chip.is-active{border-color:var(--lt-role-accent-bg);background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
+#community-panel .moments-artist-chip:focus-visible{outline:2px solid var(--lt-role-hover-border);outline-offset:2px}
 #community-panel .moments-tree-picker{
  position:absolute;z-index:52;inset:62px 12px auto auto;width:min(420px,calc(100vw - 24px));max-height:min(70dvh,620px);
  overflow:auto;display:flex;flex-direction:column;gap:8px;padding:14px;

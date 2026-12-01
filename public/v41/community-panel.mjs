@@ -33,7 +33,7 @@ let rememberedShareId='';
 const rememberShare=()=>{const match=/^#share\/([^/]+)\//.exec(hashNow());if(match)rememberedShareId=decodeURIComponent(match[1]);};
 rememberShare();
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('hashchange',rememberShare);
-const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||'',explicit:query.has('scope')||query.has('share')};};
+const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||'',explicit:query.has('scope')||query.has('share'),artist:query.get('artist')||'',explicitArtist:query.has('artist')};};
 export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,getArtistGroups=()=>[],onAddToTree,notify,memberLogin,isMember=()=>false,requireLogin=null,writeMember=null}){
  let visitItem=null;
  const api=createCommunityApi({requireLogin,isMember:writeMember||isMember}),form=dialog.querySelector('#community-search-form'),query=dialog.querySelector('#community-query'),list=dialog.querySelector('#community-list'),groups=dialog.querySelector('#community-groups'),feedback=dialog.querySelector('#community-feedback'),more=dialog.querySelector('#community-more'),preview=dialog.querySelector('#community-preview'),sortSelect=dialog.querySelector('#community-sort');
@@ -116,7 +116,9 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  let exploreReady;
  const painted = (tab, valid) => { if (tab === currentTab) exploreReady?.(() => tab === currentTab && valid()); };
  const viewerHide=createViewerHide();
- const moments=momentsPanel?mountMoments({viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId)=>writeMomentsScopeHash(scope,shareId)}):null;
+ const moments=momentsPanel?mountMoments({viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
+ // 주소(#)의 가수·범위를 먼저 적용한다. 주소에 없는 것은 이 기기에 기억한 값으로 연다(#1845 2번).
+ const applyMomentsAddress=scope=>{if(!scope)return;if(scope.explicitArtist)moments?.applyArtist?.(scope.artist);else moments?.applyRememberedArtist?.();if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();};
  let currentTab='trees',hashGuard=false;
  const writeHash=value=>{
   if(typeof history==='undefined'||typeof history.pushState!=='function'||typeof history.replaceState!=='function')return;
@@ -124,13 +126,17 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   (value?history.pushState:history.replaceState).call(history,null,'',value||'#home');
   setTimeout(()=>{hashGuard=false;},0);
  };
-  function writeMomentsScopeHash(scope,shareId){
-   let value='#explore/moments';
-   if(scope==='mine')value+='?scope=mine';
-   else if(scope==='tree'&&shareId)value+='?scope=tree&share='+encodeURIComponent(shareId);
+  function writeMomentsScopeHash(scope,shareId,artist='',{replace=false}={}){
+   // #1845 2번: 가수는 주소에 함께 쓴다. 가수가 있으면 범위도 적어 새로고침 뒤에도 같은 자리가 된다.
+   const parts=[];
+   if(scope==='mine')parts.push('scope=mine');
+   else if(scope==='tree'&&shareId)parts.push('scope=tree','share='+encodeURIComponent(shareId));
+   else if(artist)parts.push('scope=all');
+   if(artist)parts.push('artist='+encodeURIComponent(artist));
+   const value='#explore/moments'+(parts.length?'?'+parts.join('&'):'');
    if(hashNow()===value)return;
    hashGuard=true;
-   history.pushState(null,'',value);
+   if(replace)history.replaceState(null,'',value);else history.pushState(null,'',value);
    setTimeout(()=>{hashGuard=false;},0);
   }
   let cursor='',loading=false,items=[],selectedId=null,selectedArtist='',loadId=0,publicGroups=[];
@@ -581,7 +587,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('hashchange',()=>{
    if(hashGuard)return;
    const scope=momentsHash();
-   if(scope||hashNow()==='#explore'){openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(!scope&&!loading&&!treesLoaded)void load(false,startPopularStages());if(scope){if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();}}
+   if(scope||hashNow()==='#explore'){openPanel();selectTab(scope?'moments':'trees',{syncHash:false});if(!scope&&!loading&&!treesLoaded)void load(false,startPopularStages());applyMomentsAddress(scope);}
   });
  dialog.addEventListener('close',()=>{if(preview.open)closeDialog(preview);moments?.deactivate();button.setAttribute('aria-current','false');const emptyShown=!document.getElementById('empty')?.hidden;for(const t of tabs()){if(t.dataset.wasCurrent){delete t.dataset.wasCurrent;if(!emptyShown)t.setAttribute('aria-current','true');}}button.focus();
   if(!historyLayers.suspended('tree-preview')&&/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow()))writeHash('');
@@ -730,5 +736,5 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  button.onclick=openPanel;
  button.hidden=false;
  // 직접 들어온 주소와 연결 전에 접기 메뉴에서 고른 주소를 같은 길로 연다.
- if(/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow())){const scope=momentsHash();if(scope){if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();}openPanel();}
+ if(/^#explore(?:\/moments)?(?:\?|$)/.test(hashNow())){const scope=momentsHash();applyMomentsAddress(scope);openPanel();}
 }
