@@ -25,8 +25,8 @@ const server=await serve(),base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({headless:true});
 const results=[];
 
-const audit=()=>{
- const root=document.querySelector('#orbit')?.shadowRoot||document;
+const audit=(scope)=>{
+ const root=scope?document.querySelector(scope):document.querySelector('#orbit')?.shadowRoot||document;
  const filters={
    orbit:['.indexFilter','.indexTagChip','.indexTagPicked','.indexTagMore','#mediaTreeChipHome'],
    book:['#detailClose','#archiveClose','#viewerClose','#branchClose','.nav-pill button','.detail-actions button','.close','.ui-btn','#book-display-inline button','.lt-toolbar-more'],
@@ -35,7 +35,7 @@ const audit=()=>{
    graph:['.g-legend-item','.d-nav button','.g-view-switch .pill','.d-list button','.d-fans-more','.g-shelf-hint']
  };
  const kind=document.documentElement.dataset.v41Screen|| (root!==document?'orbit':'unknown');
- const names=filters[kind]||[];
+ const names=scope?['button','a[href]','select']:filters[kind]||[];
  const toRect=(r)=>({l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height});
  const parse=v=>Number.isFinite(Number.parseFloat(v))?Number.parseFloat(v):0;
  const rect=el=>{
@@ -160,12 +160,41 @@ try{
        await frame.locator('#stage').waitFor();
        await frame.evaluate(()=>document.querySelector('#detail')?.classList.add('open'));
      }
-     const metric=await frame.evaluate(audit);
-     results.push({kind,width,theme,metric,errors});
-     console.log('REAL_AUDIT_1694',JSON.stringify({kind,width,theme,
-       candidates:metric.found.map(v=>({sel:v.selector,id:v.id,visual:[+v.visual.w.toFixed(1),+v.visual.h.toFixed(1)],hit:[+v.hit.w.toFixed(1),+v.hit.h.toFixed(1)],pseudo:v.pseudo})),
-       small:metric.short.map(v=>({id:v.id,hit:[+v.hit.w.toFixed(1),+v.hit.h.toFixed(1)]})).slice(0,28),collisions:metric.collisions,errors}));
-     if(dir)await page.screenshot({path:path.join(dir,phase+'-'+kind+'-'+width+'-'+theme+'.png'),animations:'disabled'});
+     const record=async(state,scope)=>{
+       const metric=await frame.evaluate(audit,scope);
+       results.push({kind,width,theme,state,metric,errors});
+       console.log('REAL_AUDIT_1694',JSON.stringify({kind,width,theme,state,
+         candidates:metric.found.map(v=>({sel:v.selector,id:v.id,visual:[+v.visual.w.toFixed(1),+v.visual.h.toFixed(1)],hit:[+v.hit.w.toFixed(1),+v.hit.h.toFixed(1)],pseudo:v.pseudo})),
+         small:metric.short.map(v=>({id:v.id,hit:[+v.hit.w.toFixed(1),+v.hit.h.toFixed(1)]})).slice(0,28),collisions:metric.collisions,errors}));
+       if(dir)await page.screenshot({path:path.join(dir,phase+'-'+kind+'-'+width+'-'+theme+(state==='detail'?'-detail':'')+'.png'),animations:'disabled'});
+     };
+     await record(kind==='book'?'archive':'default');
+     if(kind==='book'){
+       // #1758: 목차와 상세를 동시에 열면 상세 단추가 가려진다. 각각 열린 상태를 검사한다.
+       await frame.locator('#archiveClose').click({timeout:4000});
+       await frame.waitForFunction(()=>{
+         const archive=document.getElementById('archivePanel');
+         return !archive.classList.contains('open')&&archive.inert&&!history.state?.ltBookOverlay;
+       });
+       await frame.evaluate(()=>{
+         // showDetail은 이제 detailSide를 연다. 기존 상세 창의 버튼을 따로 검증한다.
+         const detail=document.getElementById('detail');
+         detail.classList.add('open');
+         detail.inert=false;
+       });
+       await frame.waitForFunction(()=>{
+         const detail=document.getElementById('detail');
+         const archive=document.getElementById('archivePanel');
+         return !archive.classList.contains('open')&&archive.inert&&
+           detail.classList.contains('open')&&!detail.inert&&getComputedStyle(detail).transform==='none'&&
+           ['#detailClose','#openViewerBtn','#detailIndexBtn'].every(selector=>{
+             const el=detail.querySelector(selector);
+             return el?.getClientRects().length>0&&!el.closest('[hidden],[inert]')&&getComputedStyle(el).visibility==='visible';
+           });
+       });
+       await record('detail','#detail');
+       await frame.locator('#detailClose').click({timeout:4000});
+     }
    }finally{await ctx.close();}
  }
 }finally{await browser.close();await new Promise(done=>server.close(done));}
