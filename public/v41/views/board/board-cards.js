@@ -39,7 +39,8 @@
   }
 
   function renderCardList(cardRenderer) {
-    cardLayer.innerHTML = moments.map(cardRenderer).join('');
+    const featured = featuredMomentId();
+    cardLayer.innerHTML = moments.map(m => cardRenderer(m, featured)).join('');
     mobilePicker?.refresh?.();
     cardLayer.querySelectorAll('.card').forEach(el => bindCardV11(el));
     // #894: 카드 안의 그림·링크 기본 끌기를 막는다 — 끌기가 보드 밖(셸)으로 새어 나가 '놓으면 담아요' 판이 떴다.
@@ -59,7 +60,7 @@
 
   const ytId = url => cards.media.ytId(url);
   const originalUrl = m => cards.media.originalUrl(m);
-  function cardHTML(m) {
+  function cardHTML(m, featured = featuredMomentId()) {
     let media = '';
     if (ytId(originalUrl(m))) media = LTMedia.markup(originalUrl(m), m.title, m.mediaMetadata, m.id, null, { emotion: m.emotion, date: m.date, note: m.memo }, { compact: true, visitorYoutubeCover: true });
     else if (m.url) media = LTMedia.markup(m.url, m.title, m.mediaMetadata, m.id, null, { emotion: m.emotion, date: m.date, note: m.memo }, { compact: true, visitorYoutubeCover: true });
@@ -71,7 +72,7 @@
     const _tags = (window.LTTagLine ? window.LTTagLine.cardTags(m.keywords) : []) || [];
     const _tagRow = _tags.length ? `<div class="cardTags">${_tags.map(_t => `<span class="lt-tag-chip is-card">${esc(_t.value)}</span>`).join('')}</div>` : '';
     let heading = titleMain(m);
-    return `<article class="card ${m.first ? 'first' : ''} ${m.type === 'note' ? 'noteCard' : ''} ${_tagRow ? 'hasTags' : ''} ${m.id === featuredMomentId() ? 'isFeatured' : ''} ${pinClass(m)} ${cardClass(m)}" data-id="${m.id}" style="--card-x:${m.x}px;--card-y:${m.y}px;--rot:${m.rot}deg;--pin:${colors[m.color]};--halo:${colors[m.color]}55">${m.first ? '<div class="firstTag">첫 순간</div>' : ''}<button class="pin" data-pin="${m.id}" aria-hidden="true" tabindex="-1"></button>${media}<div class="cardBody"><h3 class="cardTitle">${esc(heading)}</h3><div class="cardMeta"><span class="emotionDot"></span>${esc(m.emotion)} · ${esc(dateText(m.date))}</div>${_tagRow}</div>${cardOrderHTML(m)}</article>`;
+    return `<article class="card ${m.first ? 'first' : ''} ${m.type === 'note' ? 'noteCard' : ''} ${_tagRow ? 'hasTags' : ''} ${m.id === featured ? 'isFeatured' : ''} ${pinClass(m)} ${cardClass(m)}" data-id="${m.id}" style="--card-x:${m.x}px;--card-y:${m.y}px;--rot:${m.rot}deg;--pin:${colors[m.color]};--halo:${colors[m.color]}55">${m.first ? '<div class="firstTag">첫 순간</div>' : ''}<button class="pin" data-pin="${m.id}" aria-hidden="true" tabindex="-1"></button>${media}<div class="cardBody"><h3 class="cardTitle">${esc(heading)}</h3><div class="cardMeta"><span class="emotionDot"></span>${esc(m.emotion)} · ${esc(dateText(m.date))}</div>${_tagRow}</div>${cardOrderHTML(m)}</article>`;
   }
 
   function renderCards() {

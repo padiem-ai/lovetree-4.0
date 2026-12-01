@@ -1367,3 +1367,123 @@ test('#1871 순서 유지 동기화: 창이 옮겨 가도 노드는 늘 전체 �
   assert.deepEqual(container.ids(), []);
   assert.equal(store.size, 0);
 });
+
+test('#1871 화면: 순간 300개 트리는 보이는 카드만 그리고 끝까지 스크롤·Tab·고르기·끌기가 그대로 된다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const browser = await chromium.launch();
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  t.after(async () => { await browser.close(); server.close(); });
+  const { context, page, frame } = await openShellTree(browser, base, 1440, 'night', 300);
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(String(error?.message || error)));
+  try {
+    const audit = () => frame.evaluate(() => {
+      const S = window.__LT_TREE_VIEW__.state, stage = document.getElementById('stage');
+      const W = stage.clientWidth, H = stage.clientHeight;
+      const drawn = new Set([...document.querySelectorAll('#cards [data-id]')].map(n => n.dataset.id));
+      let visible = 0, missing = 0;
+      for (const c of S.layout.cards) {
+        const left = c.x * S.scale + S.tx, top = c.y * S.scale + S.ty;
+        if (left + c.w * S.scale < 0 || left > W || top + c.h * S.scale < 0 || top > H) continue;
+        visible++;
+        if (!drawn.has(c.id)) missing++;
+      }
+      return { total: S.layout.cards.length, drawn: drawn.size, windowed: S.windowed, visible, missing };
+    });
+    const settle = () => frame.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const press = (key, times) => frame.evaluate(([key, times]) => {
+      const stage = document.getElementById('stage');
+      for (let i = 0; i < times; i++) stage.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey: true, bubbles: true, cancelable: true }));
+    }, [key, times]);
+
+    const first = await audit();
+    assert.equal(first.windowed, true, '순간이 150개를 넘는 트리는 창 방식이다');
+    assert.ok(first.drawn < first.total / 2, `처음 그린 카드 ${first.drawn}개 / 전체 ${first.total}개`);
+    assert.equal(first.missing, 0, '처음 화면에 보이는 카드는 모두 그려져 있다');
+
+    let deepestSeen = 0, reached = false, climbed = 0;
+    for (let step = 0; step < 400 && !reached; step++) {
+      await press('ArrowUp', 2);
+      climbed += 2;
+      await settle();
+      const now = await audit();
+      assert.equal(now.missing, 0, `위로 ${step + 1}번째 화면: 보이는 카드 누락 0`);
+      assert.ok(now.drawn < 100, `위로 ${step + 1}번째 화면: 그린 카드 ${now.drawn}개`);
+      deepestSeen = Math.max(deepestSeen, now.drawn);
+      reached = await frame.evaluate(() => {
+        const S = window.__LT_TREE_VIEW__.state, stage = document.getElementById('stage');
+        const deepest = S.layout.cards.reduce((a, b) => (b.depth > a.depth ? b : a));
+        const left = deepest.x * S.scale + S.tx, top = deepest.y * S.scale + S.ty;
+        const onScreen = left + deepest.w * S.scale > 0 && left < stage.clientWidth && top + deepest.h * S.scale > 0 && top < stage.clientHeight;
+        return onScreen && !!document.querySelector(`#cards [data-id="${CSS.escape(deepest.id)}"]`);
+      });
+    }
+    assert.ok(reached, '아래로 내려가면 맨 아래 순간 카드가 보이고 그려진다 ' + JSON.stringify(await frame.evaluate(() => {
+      const S = window.__LT_TREE_VIEW__.state;
+      const d = S.layout.cards.reduce((a, b) => (b.depth > a.depth ? b : a));
+      return { depth: d.depth, x: d.x, y: d.y, w: d.w, h: d.h, tx: S.tx, ty: S.ty, scale: S.scale, bounds: S.layout.bounds, mode: S.mode, W: document.getElementById('stage').clientWidth, H: document.getElementById('stage').clientHeight, cards: S.layout.cards.length };
+    })) + ' climbed=' + climbed);
+
+    await press('ArrowDown', climbed);
+    await settle();
+    const top = await audit();
+    assert.equal(top.missing, 0, '뿌리 쪽으로 다시 내려와도 보이는 카드 누락 0');
+    assert.equal(await frame.evaluate(() => !!document.querySelector('#cards [data-id="' + window.__LT_TREE_VIEW__.state.layout.cards[0].id + '"]')), true, '뿌리 카드는 다시 그려진다');
+
+    const hop = await frame.evaluate(() => {
+      const S = window.__LT_TREE_VIEW__.state;
+      for (const n of document.querySelectorAll('#cards [data-id]')) {
+        const i = S.layout.cards.findIndex(c => c.id === n.dataset.id);
+        const next = S.layout.cards[i + 1];
+        if (next && !document.querySelector(`#cards [data-id="${CSS.escape(next.id)}"]`)) {
+          n.focus({ preventScroll: true });
+          return next.id;
+        }
+      }
+      return '';
+    });
+    assert.ok(hop, '다음 카드가 그려지지 않은 자리가 있다');
+    await page.keyboard.press('Tab');
+    await settle();
+    assert.equal(await frame.evaluate(() => document.activeElement?.dataset?.id || ''), hop, 'Tab은 창 밖의 다음 카드로 간다');
+    assert.equal((await audit()).missing, 0, 'Tab으로 간 카드는 그려지고 보이는 자리로 옮겨진다');
+
+    const picked = await frame.evaluate(() => {
+      const stage = document.getElementById('stage').getBoundingClientRect();
+      const card = [...document.querySelectorAll('#cards [data-kind="moment"]:not(.is-root)')].find(n => {
+        const r = n.getBoundingClientRect();
+        return r.left > stage.left + 20 && r.right < stage.right - 20 && r.top > stage.top + 20 && r.bottom < stage.bottom - 20;
+      });
+      return card?.dataset.id || '';
+    });
+    assert.ok(picked, '화면 안에 고를 순간이 있다');
+    await frame.evaluate(id => document.querySelector(`#cards [data-id="${CSS.escape(id)}"]`).click(), picked);
+    await frame.waitForSelector('#treeDetail:not([hidden])', { timeout: 5000 });
+    assert.equal(await frame.evaluate(id => document.querySelector(`#cards [data-id="${CSS.escape(id)}"]`)?.getAttribute('aria-pressed'), picked), 'true', '고른 카드는 눌린 상태다');
+    await press('ArrowDown', 100);
+    await settle();
+    assert.ok(await frame.evaluate(id => !!document.querySelector(`#cards [data-id="${CSS.escape(id)}"]`), picked), '고른 카드는 화면을 옮겨도 남는다');
+    await frame.click('#treeDetailClose');
+    await settle();
+    assert.equal(await frame.evaluate(() => document.activeElement?.dataset?.id || ''), picked, '상세를 닫으면 고른 카드로 돌아가 초점을 받는다');
+    assert.equal((await audit()).missing, 0, '고른 카드로 돌아간 뒤 보이는 카드 누락 0');
+
+    const box = await (await page.$('#view')).boundingBox();
+    const stage = await frame.evaluate(() => { const r = document.getElementById('stage').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    const x0 = box.x + stage.x + stage.w * 0.5, y0 = box.y + stage.y + stage.h * 0.5;
+    const before = await frame.evaluate(() => window.__LT_TREE_VIEW__.state.ty);
+    await page.mouse.move(x0, y0);
+    await page.mouse.down();
+    for (let i = 1; i <= 12; i++) await page.mouse.move(x0, y0 - i * 20);
+    await page.mouse.up();
+    await settle();
+    assert.ok(Math.abs((await frame.evaluate(() => window.__LT_TREE_VIEW__.state.ty)) - before) > 100, '끌면 화면이 옮겨 간다');
+    assert.equal((await audit()).missing, 0, '끌기 뒤 보이는 카드 누락 0');
+    assert.ok(deepestSeen < 100, `끌기·스크롤 내내 그린 카드 최대 ${deepestSeen}개`);
+    assert.deepEqual(pageErrors, [], '쪽 오류가 없다');
+  } finally {
+    await context.close();
+  }
+});
