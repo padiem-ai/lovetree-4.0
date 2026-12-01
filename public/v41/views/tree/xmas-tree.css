@@ -45,7 +45,30 @@ html[data-lt-tree-shape="xmas"] .lt-tree-xmas-card:focus-visible{
   outline:2px solid var(--lt-role-accent-bg);outline-offset:2px;
 }
 @media(max-width:699px){
-  .lt-tree-xmas-choices label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .lt-tree-xmas-choices select{max-width:104px;font-size:12px}
-  .lt-tree-xmas-choices{gap:4px}
+  /* 시안 전용 두 줄 도구 줄: 기본 트리는 기존 48px 한 줄 그대로 유지. */
+  html[data-v41-screen="tree"]:has(.lt-tree-xmas-choices){--lt-toolbar-height:108px}
+  html[data-v41-screen="tree"] .lt-screen-toolbar:has(.lt-tree-xmas-choices){
+    flex-direction:column;align-items:stretch;justify-content:space-between;
+    height:108px;gap:0;padding:4px 10px;
+  }
+  html[data-v41-screen="tree"] .lt-screen-toolbar:has(.lt-tree-xmas-choices) .lt-toolbar-left{
+    flex:0 0 44px;max-width:calc(100% - 218px);min-height:44px;overflow:hidden;
+  }
+  html[data-v41-screen="tree"] .lt-screen-toolbar:has(.lt-tree-xmas-choices) .lt-toolbar-tools{
+    flex:0 0 44px;justify-content:center;min-width:0;overflow:visible;gap:8px;
+  }
+  html[data-v41-screen="tree"] .lt-screen-toolbar:has(.lt-tree-xmas-choices) .lt-toolbar-tools>button{
+    min-width:44px;min-height:44px;height:44px;
+  }
+  html[data-v41-screen="tree"] .lt-tree-xmas-choices{
+    position:absolute;right:10px;top:4px;display:flex;gap:4px;min-height:44px;
+  }
+  html[data-v41-screen="tree"] .lt-tree-xmas-choices label{
+    position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);
+  }
+  html[data-v41-screen="tree"] .lt-screen-toolbar .lt-tree-xmas-choices select{
+    box-sizing:border-box;width:100px;max-width:100px;min-width:44px;
+    height:44px;min-height:44px;line-height:1.2;font-size:12px;padding:0 4px;
+  }
+  html[data-v41-screen="tree"] .lt-tree-xmas-choices :is(select,label)[hidden]{display:none}
 }

@@ -144,7 +144,8 @@ export function createXmasTreeView() {
     cards: [...cardsEl.childNodes],
     layout: state.layout, ribbons: state.ribbons,
     scale: state.scale, tx: state.tx, ty: state.ty, mode: state.mode,
-    transform: world.style.transform, lod: stage.dataset.lod
+    transform: world.style.transform, lod: stage.dataset.lod,
+    noteText: byId('note')?.textContent || ''
   });
   const transform = () => {
     world.style.transform = 'translate3d(' + state.tx + 'px,' + state.ty +
@@ -156,7 +157,7 @@ export function createXmasTreeView() {
     if (!card) return;
     state.scale = 1;
     state.tx = stage.clientWidth / 2 - card.cx;
-    state.ty = (top ? 96 : stage.clientHeight / 2) - (card.y + card.h / 2);
+    state.ty = (top ? Math.min(210, stage.clientHeight / 3) : stage.clientHeight / 2) - (card.y + card.h / 2);
     state.mode = 'free';
     transform();
   };
@@ -200,6 +201,7 @@ export function createXmasTreeView() {
     cardsEl.replaceChildren(fragment);
     state.layout = models;
     state.ribbons = new Map();
+    if (byId('treeDetail')?.hidden) byId('note').textContent = '순간 ' + models.total + '/' + models.total + '개';
     document.documentElement.dataset.ltTreeShape = 'xmas';
     stage.classList.toggle('has-pick', !!state.pick);
     const sharedPerf = window.__LT_TREE_VIEW__?.perf;
@@ -262,6 +264,7 @@ export function createXmasTreeView() {
       Object.assign(state, { scale:saved.scale, tx:saved.tx, ty:saved.ty, mode:saved.mode });
       world.style.transform = saved.transform;
       stage.dataset.lod = saved.lod;
+      if (byId('treeDetail')?.hidden) byId('note').textContent = saved.noteText;
     }
     document.documentElement.removeAttribute('data-lt-tree-shape');
     delete window.__LT_XMAS_VIEW__;
