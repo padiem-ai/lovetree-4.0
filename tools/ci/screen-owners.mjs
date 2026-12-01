@@ -182,7 +182,10 @@ export const TEST_OWNERS = {
   ],
   "tests/v41-home-screen-952.test.mjs": [
     "home",
-    "shelf"
+    "shelf",
+    "board",
+    "book",
+    "map"
   ],
   "tests/v41-inbox-display.test.mjs": [
     "shell",

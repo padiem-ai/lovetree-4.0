@@ -135,7 +135,10 @@ test('#1025 순간 보기 — iframe 2개 이하·10회 넘기기 같은 영상 
           });
           assert.ok(layers.background > layers.player, '시작 전 재생기의 빈 면을 썸네일 배경이 덮는다');
         }
-        if(width<=780 && await h.page.locator('.moments-toolbar .moments-info-button').isVisible())await h.page.locator('.moments-toolbar .moments-info-button').click();
+        // #1844: 이 시험은 정보 판이 접힌 자리(동작 단추가 영상 위에 겹친다)를 잰다. 정보 단추가 다시 눌리게 되면서
+   // 위 한 줄이 정보 판을 열어 버려, 접힌 자리 기준인 overlap 단정과 어긋났다. 열려 있을 때만 닫아 접힌 자리를 잰다.
+   // 정보 판을 연 자리는 tests/v41-1286-moments.test.mjs의 #1844가 잰다.
+   if(width<=780 && await h.page.locator('.moments-toolbar .moments-info-button').getAttribute('aria-expanded')==='true')await h.page.locator('.moments-toolbar .moments-info-button').click();
         const seen = [];
         let maxFrames = 0;
         for (let i = 0; i < 11; i++) {
@@ -270,7 +273,10 @@ test('#1075 밝은 영상에서도 여섯 조작 단추와 PC 위아래 이동�
   const h=await boot(browser,{width,height,theme,thumb:BRIGHT_THUMB});
   try{
    const panel=h.page.locator('#community-moments-panel');
-   if(width<=780 && await h.page.locator('.moments-toolbar .moments-info-button').isVisible())await h.page.locator('.moments-toolbar .moments-info-button').click();
+   // #1844: 이 시험은 정보 판이 접힌 자리(동작 단추가 영상 위에 겹친다)를 잰다. 정보 단추가 다시 눌리게 되면서
+   // 위 한 줄이 정보 판을 열어 버려, 접힌 자리 기준인 overlap 단정과 어긋났다. 열려 있을 때만 닫아 접힌 자리를 잰다.
+   // 정보 판을 연 자리는 tests/v41-1286-moments.test.mjs의 #1844가 잰다.
+   if(width<=780 && await h.page.locator('.moments-toolbar .moments-info-button').getAttribute('aria-expanded')==='true')await h.page.locator('.moments-toolbar .moments-info-button').click();
    const nodes=await panel.evaluate(el=>{
     const frame=el.querySelector('.moments-frame:not(.moments-next)').getBoundingClientRect();
     const actions=[...el.querySelectorAll('.moments-rail .moments-rail-button'),...el.querySelectorAll('.moments-rail .moments-step'),document.querySelector('.moments-toolbar .is-sound')];

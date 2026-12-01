@@ -102,6 +102,8 @@ export function createDialogs(deps) {
   const CLOSE_CONFIRM_ID = 'lt-close-confirm';
   let closeConfirmEl = null;
   let closeConfirmFor = null;
+  let preserveWriteDraft = false;
+  function discardWriteDraft(d) { if (d?.id === 'write-panel') d.dispatchEvent?.(new Event('lt41:draft-discard')); }
   // #978: 물음이 열린 시각 — 같은 뒤로가기 처리 중에 뜬 물음(주소 처리가 먼저 창을 닫으려다 띄운 것)은
   // 사용자가 아직 답하지 않은 물음이라 '아니요'로 세지 않는다.
   let closeConfirmOpenedAt = 0;
@@ -129,7 +131,7 @@ export function createDialogs(deps) {
     el.append(title, row);
     document.body.append(el);
     // 예: 확인 틀을 닫고 원래 창을 실제로 닫는다(초점 복귀는 공통 'close' 규칙이 맡는다).
-    yes.addEventListener('click', () => { const target = closeConfirmFor; dismissCloseConfirm(); if (target) close(target); });
+    yes.addEventListener('click', () => { const target = closeConfirmFor; const preserve = preserveWriteDraft; dismissCloseConfirm(); if (target) { if (!preserve) discardWriteDraft(target); close(target); } });
     // 아니요: 확인 틀만 닫고 원래 창은 그대로 둔다. 초점은 원래 창으로 돌려준다.
     no.addEventListener('click', () => { const target = closeConfirmFor; dismissCloseConfirm(); refocusPanel(target); });
     // Esc = 아니요(브라우저 cancel을 막고 직접 닫는다). 바깥 클릭도 아니요.
@@ -158,7 +160,8 @@ export function createDialogs(deps) {
     const back = d.querySelector('[data-close],input,select,textarea,button');
     (back || d).focus?.();
   }
-  function askCloseConfirm(d) {
+  function askCloseConfirm(d, preserve = false) {
+    preserveWriteDraft = preserve;
     const el = ensureCloseConfirm();
     closeConfirmFor = d;
     if (!el.open) { closeConfirmOpenedAt = Date.now(); try { showModal(el); } catch { /* 이미 열림 */ } }
@@ -168,15 +171,15 @@ export function createDialogs(deps) {
   // 닫으려 하는데(choose → show → closePanels), 그때는 아직 안 넣은 것이 아니므로 물음도 닫기도 건너뛴다.
   const HELD_PANELS = new Set();
   function holdPanel(id, on) { if (!id) return; if (on) HELD_PANELS.add(id); else HELD_PANELS.delete(id); }
-  function panelConfirmClose(d) {
+  function panelConfirmClose(d, preserve = false) {
     if (panelBlockedMessage(d)) return false;
     if (!PANEL_DIRTY[d.id]?.()) return true;
-    askCloseConfirm(d);
+    askCloseConfirm(d, preserve);
     return false;
   }
   // #380 4 2차: × 버튼도 바깥 클릭·Esc와 같은 규칙을 쓴다(막을 상태면 막고, 더러우면 한 번 묻고, 닫으면 초점 복귀).
   // #845 2단계: 뒤로가기도 같은 판정을 탄다 — 공통 판정을 함수로 뽑아 세 길이(×·Esc·뒤로가기) 하나로 간다.
-  function requestPanelClose(id) { const d = $(id); if (!d) return false; if (id === CLOSE_CONFIRM_ID) return false; if (HELD_PANELS.has(id)) return false; if (!panelConfirmClose(d)) return false; close(d); return true; }
+  function requestPanelClose(id, preserve = false) { const d = $(id); if (!d) return false; if (id === CLOSE_CONFIRM_ID) return false; if (HELD_PANELS.has(id)) return false; if (!panelConfirmClose(d, preserve)) return false; if (!preserve) discardWriteDraft(d); close(d); return true; }
   // 닫은 뒤 초점이 갈 곳: 연 버튼 → data-lt-return 순서는 focusReturnTarget이 정한다.
   // 모바일에서는 연 버튼이 '더보기' 메뉴 안에 접혀 보이지 않으므로, 그때는 더보기 버튼으로 돌려준다(초점을 잃지 않게).
   function panelReturnFocus(opener, fallback) {
@@ -239,12 +242,12 @@ export function createDialogs(deps) {
     });
     // Esc(cancel)·바깥 클릭의 '맨 위 창 하나'는 브라우저가 보장한다 — cancel은 top layer의 맨 위 모달에만,
     // backdrop 클릭도 맨 위 창만 받는다(2026-11-16 확인). 그래서 여기서는 추가 판정 없이 그대로 닫는다.
-    d.addEventListener('cancel', event => { if (!panelConfirmClose(d)) event.preventDefault(); else close(d); });
+    d.addEventListener('cancel', event => { if (!panelConfirmClose(d)) event.preventDefault(); else { discardWriteDraft(d); close(d); } });
     d.addEventListener('click', event => {
       if (event.target !== d) return;
       const r = d.getBoundingClientRect();
       if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) {
-        if (panelConfirmClose(d)) close(d);
+        if (panelConfirmClose(d)) { discardWriteDraft(d); close(d); }
       }
     });
   }
@@ -282,14 +285,14 @@ export function createDialogs(deps) {
     return [...document.querySelectorAll('dialog[open]')]
       .filter(d => !PANEL_SKIP_AUTO_CLOSE.has(d.id) && !STACK_ALLOWED.has(d.id));
   }
-  function closeOpenPanels(exceptId = '') { for (const d of busyDialogs()) { if (d.id !== exceptId) requestPanelClose(d.id); } }
+  function closeOpenPanels(exceptId = '') { for (const d of busyDialogs()) { if (d.id !== exceptId) requestPanelClose(d.id, true); } }
   const showModalOriginal = view?.HTMLDialogElement?.prototype?.showModal;
   const showOriginal = view?.HTMLDialogElement?.prototype?.show;
   function showModal(dialog) {
     if (dialog.id === 'community-panel' && deps.openCommunity) return deps.openCommunity(dialog);
     if (!showModalOriginal) return dialog.showModal();
     const front = modalDialogs()[modalDialogs().length - 1] || null;
-    if (front && front !== dialog && !STACK_ALLOWED.has(dialog.id)) requestPanelClose(front.id);
+    if (front && front !== dialog && !STACK_ALLOWED.has(dialog.id)) requestPanelClose(front.id, true);
     const result = showModalOriginal.call(dialog);
     // #978: 확인 물음이 떠 있는 중에 다른 창이 열리면 물음을 맨 위로 다시 올린다 —
     // 물음이 새 창 뒤에 가려지면 답할 수 없게 된다(브라우저 confirm 은 항상 맨 위였다).
@@ -305,7 +308,7 @@ export function createDialogs(deps) {
   function show(dialog) {
     if (!showOriginal) return dialog.show();
     const front = busyDialogs().filter(d => d !== dialog).pop() || null;
-    if (front && !STACK_ALLOWED.has(dialog.id)) requestPanelClose(front.id);
+    if (front && !STACK_ALLOWED.has(dialog.id)) requestPanelClose(front.id, true);
     const result = showOriginal.call(dialog);
     // #1296: 비모달 창도 '창 열기'다 — 주소가 그대로인 기록 한 칸을 쌓아 뒤로 가기로 닫게 한다.
     if (dialog.id === 'updates-panel' && dialog.open && !dialogGuard) {
@@ -341,7 +344,7 @@ export function createDialogs(deps) {
       return;
     }
     if (top) {
-      const closed = requestPanelClose(top.id);
+      const closed = requestPanelClose(top.id, true);
       // 닫기가 막혔거나(더러움 확인 취소) 창이 남았으면 기록을 다시 쌓는다 — 뒤로가기를 계속 '닫기'로 쓰게.
       if (!closed || modalDialogs().length) { view.history.pushState({ lt41Dialog: true }, ''); dialogGuard = true; }
       else dialogGuard = false;

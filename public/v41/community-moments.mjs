@@ -3,6 +3,8 @@
 // 세로 판정은 서버가 화면과 같은 함수(isVerticalMoment)로 해서 내려준다 — 여기서는 새로 만들지 않는다.
 import {parseTag,tagKey} from './tags.mjs';
 import {commentHead} from './community-comment-head.mjs';
+// #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 트리 댓글·판의 순간 목록과 같은 한 벌을 쓴다.
+import {commentThreads,threadNodes} from './community-comment-thread.mjs';
 // #1060: 썸네일 주소 글자는 정본(youtube-id.mjs) 한 벌에서만 만든다.
 import {youtubeStageThumbUrl} from './youtube-id.mjs';
 import {fallbackCardMarkup,setThumbnailCandidates} from './thumb-fallback.mjs';
@@ -245,8 +247,8 @@ let soundButton=null;
   commentsDialog.append(commentsTitle,commentsClose,commentsNotice,commentsList,commentsForm);
  panel.append(commentsDialog);
  const whenOf=(value)=>{try{return when?when(value):String(value||'').slice(0,10);}catch{return '';}};
- const paintCommentsRow=(comment)=>{
-  const item=el('article','community-comment');const edited=comment.edited?' · 수정됨':'';
+ const paintCommentsRow=(comment,{isReply=false}={})=>{
+  const item=el('article','community-comment'+(isReply?' is-reply':''));const edited=comment.edited?' · 수정됨':'';
   item.append(commentHead(comment,{lead:comment.aiTester?'AI 명예회원 · ':'',tail:` · ${whenOf(comment.createdAt)}${edited}`}));
   item.append(el('p','',comment.body));
   if(comment.canDelete){
@@ -257,7 +259,8 @@ let soundButton=null;
     const answer=await api.removeComment(comment.id,{shareId:target.shareId,momentId:target.id});
     if(current()!==target)return;
     if(!answer.ok){remove.disabled=false;if(answer.code==='login_required')return;commentsNotice.textContent=answer.message||'댓글을 지우지 못했어요.';commentsNotice.hidden=false;return;}
-    commentsCache=commentsCache.filter(row=>row.id!==comment.id);paintCommentRows(commentsCache);
+    // 지운 부모라도 서버가 '지워진 댓글이에요' 자리 표시로 돌려준다 — 다시 읽어 그 아래 답글을 남긴다(#1846 2단계).
+    await openComments();
    };
    item.append(remove);
   }
@@ -265,8 +268,25 @@ let soundButton=null;
  };
  const emptyComments=()=>el('p','community-muted','아직 댓글이 없어요. 첫 댓글을 남겨 보세요.');
  let commentsCache=[];
+ // 답글 쓰기 칸 — 그 댓글 바로 아래에 열린다(권한·길이·횟수·로그인 안내는 보통 댓글과 같은 길).
+ const paintCommentForm=(comment)=>{
+  const form=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','답글 남기기');
+  input.maxLength=1000;input.required=true;input.placeholder='이 댓글에 남길 답글을 적어 주세요.';submit.type='submit';
+  form.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());
+  form.onsubmit=async event=>{
+   event.preventDefault();submit.disabled=true;
+   const target=current();
+   const answer=target?await api.momentComment(target.shareId,target.id,input.value,comment.id):{ok:false,status:0};
+   submit.disabled=false;
+   if(!answer.ok){if(answer.code==='login_required')return;commentsNotice.textContent=answer.message||'답글을 남기지 못했어요.';commentsNotice.hidden=false;return;}
+   if(answer.comment&&answer.comment.body!=null){commentsCache=[...commentsCache,answer.comment];paintCommentRows(commentsCache);}
+   else await openComments();
+  };
+  return form;
+ };
  const paintCommentRows=(list)=>{
-  commentsList.replaceChildren(...(list.length?list.map(paintCommentsRow):[emptyComments()]));
+  const threads=commentThreads(list);
+  commentsList.replaceChildren(...(threads.length?threadNodes({threads,rowFor:paintCommentsRow,formFor:paintCommentForm,requireLogin}):[emptyComments()]));
   commentsTitle.textContent=Number(list.length)>=3?`댓글 ${list.length}`:'댓글';
   momentStats.comments=list.length;paintCounts();
  };

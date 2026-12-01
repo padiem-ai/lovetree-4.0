@@ -243,7 +243,9 @@ test('#1354 플레이어 겹침·가시성·자동재생·정보상태·중앙�
    try{
     const panel=h.page.locator('#community-moments-panel'),stage=panel.locator('.moments-stage');
     const info=h.page.locator('.moments-toolbar .moments-info-button');
-    assert.equal(await info.isVisible(),false,'정보 단추는 휴대폰에만 표시');
+    // #1844: 이 자리는 원래 '휴대폰에만 표시'를 뜻했지만, #1470이 미디어 조건 밖에 display:none을 한 번 더 넣어
+    // 휴대폰에서도 단추가 사라진 상태를 그대로 통과시키고 있었다(정보 판을 열 길이 없었다). 폭별 기준으로 바로잡는다.
+    assert.equal(await info.isVisible(),width===390,'정보 단추는 휴대폰에만 표시');
     assert.equal(await h.page.locator('.moments-rail .moments-rail-button.is-sound').isVisible(),true,'소리 단추는 상단');
     for(const open of [false,true]){
      if(width===390&&(await info.getAttribute('aria-expanded'))!==String(open))await info.evaluate(el=>el.click());
@@ -900,5 +902,108 @@ test('#1845 2번 844×390: 열린 범위 메뉴만 레일 위쪽 단추를 덮�
       assert.deepEqual(after.map(b => [b.label, b.x, b.y, b.w, b.h]), before.map(b => [b.label, b.x, b.y, b.w, b.h]), '닫은 뒤 레일 단추 자리는 그대로');
       assert.ok(after.every(b => b.hit), '닫은 뒤에는 모든 레일 단추가 다시 눌린다');
     } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+// #1844: 로그아웃 방문자가 순간 화면에서 'ⓘ 정보'를 눌러도 아무 변화가 없었다.
+// 정보 판을 여는 입구는 이 단추 하나뿐이다(PC는 왼쪽 판을 늘 보이고, 휴대폰은 이 단추로 연다).
+// #1470이 미디어 조건 밖에 같은 display:none을 한 번 더 넣어 휴대폰에서도 단추가 사라졌다.
+test('#1844 방문자: 휴대폰은 ⓘ 정보로 순간 정보를 열고 닫고, PC는 왼쪽 판을 늘 보인다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+ if (skip) assert.fail(skip);
+ const browser = await chromium.launch({ headless: true });
+ try {
+  for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
+   const h = await boot(browser, { width, height, theme });
+   try {
+    const page = h.page, key = width + '/' + theme;
+    const info = page.locator('.moments-toolbar .moments-info-button');
+    const context = page.locator('#community-moments-panel .moments-context');
+    const stage = page.locator('#community-moments-panel .moments-stage');
+    assert.equal(await info.isVisible(), width === 390, key + ' ⓘ 정보는 휴대폰에서만 보인다');
+    if (width === 1440) {
+     assert.ok((await context.boundingBox()).height > 0, key + ' PC는 왼쪽 정보 판이 늘 보인다');
+     assert.match(await context.innerText(), /세로 순간 1/, key + ' PC 정보 판에 그 순간 제목');
+     continue;
+    }
+    const box = await info.boundingBox();
+    assert.ok(box && box.width >= 44 && box.height >= 44, key + ' ⓘ 정보 누름 영역 44px 이상: ' + JSON.stringify(box));
+    const row = await page.evaluate(() => { const r = document.querySelector('.community-top-row'); return { h: r.getBoundingClientRect().height, overflow: r.scrollWidth - r.clientWidth }; });
+    assert.equal(Math.round(row.h), 48, key + ' 위 줄 높이 48px');
+    assert.ok(row.overflow <= 1, key + ' 위 줄 가로 넘침 0: ' + row.overflow);
+    assert.equal(await context.isVisible(), false, key + ' 처음에는 정보 판이 접혀 있다');
+    await info.click();
+    assert.equal(await stage.evaluate(e => e.classList.contains('moments-info-open')), true, key + ' ⓘ 정보로 정보 판이 열린다');
+    assert.ok((await context.boundingBox()).height > 0, key + ' 열린 정보 판 높이');
+    assert.match((await context.innerText()).replace(/\s+/g, ' '), /세로 순간 1/, key + ' 열린 정보 판에 그 순간 제목');
+    assert.equal(await info.getAttribute('aria-expanded'), 'true', key + ' 열림 상태를 단추에 알린다');
+    // #1844: 정보 판을 열어도 오른쪽 여덟 단추가 모두 판 안에 보이고 눌린다(넘쳐 잘리던 위쪽 단추 회귀 방지).
+    const actions = await stage.evaluate(el => {
+     const rail = el.querySelector('.moments-rail');
+     const box = rail.getBoundingClientRect();
+     const frame = el.querySelector('.moments-frame:not(.moments-next)').getBoundingClientRect();
+     return [...rail.querySelectorAll('.moments-rail-button, .moments-step')].map(node => {
+      const r = node.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { label: node.getAttribute('aria-label'), w: r.width, h: r.height, clipped: r.top < box.top - 1 || r.bottom > box.bottom + 1, onVideo: r.left < frame.right && r.right > frame.left && r.top < frame.bottom && r.bottom > frame.top, hit: node === hit || node.contains(hit) };
+     });
+    });
+    assert.equal(actions.length, 8, key + ' 동작 단추 여덟(여섯 조작 + 위·아래)');
+    for (const a of actions) {
+     assert.ok(a.w >= 44 && a.h >= 44, key + ' 누름 영역 44px 이상: ' + a.label);
+     assert.equal(a.clipped, false, key + ' 판 밖으로 잘리지 않는다: ' + a.label);
+     assert.equal(a.onVideo, false, key + ' 영상을 가리지 않는다: ' + a.label);
+     assert.equal(a.hit, true, key + ' 실제 좌표에서 눌린다: ' + a.label);
+    }
+    const shot = process.env.LT_1844_CAPTURE || '';
+    if (shot) { const {mkdirSync} = await import('node:fs'); mkdirSync(shot, {recursive: true}); await page.screenshot({path: shot + '/' + width + '-' + theme + '-info-open.png', animations: 'disabled'}); }
+    await info.click();
+    assert.equal(await stage.evaluate(e => e.classList.contains('moments-info-open')), false, key + ' 다시 눌러 닫힌다');
+    assert.equal(await context.isVisible(), false, key + ' 닫힌 정보 판');
+    assert.equal(await info.getAttribute('aria-expanded'), 'false', key + ' 닫힘 상태를 단추에 알린다');
+   } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  }
+ } finally { await browser.close(); }
+});
+
+// #1845 2번: 정보 판이 열린 휴대폰에서 보는 범위 메뉴(가수 목록 포함)를 열어도 레일·카드 트리 단추와 겹치지 않는다.
+test('#1845 2번 휴대폰 정보 판이 열린 채 범위 메뉴를 열면 레일·카드 트리 단추와 겹치지 않는다(390×844 · 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const theme of ['night', 'garden']) {
+      const h = await boot(browser, { width: 390, height: 844, theme, fake: true });
+      try {
+        const page = h.page, key = '390×844 ' + theme;
+        const stage = page.locator('#community-moments-panel .moments-stage');
+        await page.locator('.moments-toolbar .moments-info-button').click();
+        assert.equal(await stage.evaluate(e => e.classList.contains('moments-info-open')), true, key + ' 정보 판이 열린다');
+        await page.locator('.moments-scope-trigger').evaluate(el => el.click());
+        const geo = await page.evaluate(() => {
+          const shown = (el) => { const cs = getComputedStyle(el); return el.getBoundingClientRect().width > 0 && cs.display !== 'none' && cs.visibility !== 'hidden'; };
+          const box = (el) => { const r = el.getBoundingClientRect(); return { label: el.getAttribute('aria-label') || el.textContent.trim().slice(0, 12), left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
+          const crosses = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+          const menu = document.querySelector('#community-panel .moments-scope-menu');
+          const m = box(menu);
+          const rail = [...document.querySelectorAll('#community-moments-panel .moments-rail button')].filter(shown).map(box);
+          const trees = [...document.querySelectorAll('#community-moments-panel .moments-card-tree')].filter(shown).map(box);
+          return {
+            menuOpen: shown(menu),
+            inside: m.left >= 0 && m.right <= innerWidth && m.top >= 0 && m.bottom <= innerHeight,
+            artists: [...menu.querySelectorAll('.moments-artist-chip')].filter(shown).length,
+            railCount: rail.length,
+            treeCount: trees.length,
+            railHits: rail.filter(b => crosses(m, b)).map(b => b.label),
+            treeHits: trees.filter(b => crosses(m, b)).map(b => b.label),
+          };
+        });
+        assert.equal(geo.menuOpen, true, key + ' 범위 메뉴가 열린다');
+        assert.ok(geo.inside, key + ' 메뉴가 화면 안에 있다');
+        assert.ok(geo.artists >= 2, key + ' 메뉴 안에 가수 목록이 보인다: ' + geo.artists);
+        assert.ok(geo.railCount >= 2, key + ' 정보 판이 열린 레일 단추가 보인다: ' + geo.railCount);
+        assert.equal(geo.treeCount, 1, key + ' 카드 트리 단추가 보인다');
+        assert.deepEqual(geo.railHits, [], key + ' 메뉴가 레일 단추와 겹치지 않는다');
+        assert.deepEqual(geo.treeHits, [], key + ' 메뉴가 카드 트리 단추와 겹치지 않는다');
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
   } finally { await browser.close(); }
 });
