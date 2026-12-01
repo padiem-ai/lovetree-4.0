@@ -133,7 +133,16 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  const updatesReady=updatesMount.start();
  if(deps.member?.snapshot?.().owned)void feedbackBoard.refreshReplyDot();
  if(deps.member?.snapshot?.().owned)void myNewsMount.refreshCount();
- $('advanced-backup').onclick=()=>backup();
+ let backupFeedbackTimer=null;
+ $('advanced-backup').onclick=()=>{
+  if(backup()!==true)return;
+  const retained=$('settings-unreadable-trees'),feedback=$('settings-backup-feedback');
+  if(!feedback||!retained||retained.hidden)return;
+  feedback.textContent=`백업을 내려받았어요. ${retained.textContent}`;
+  feedback.hidden=false;
+  clearTimeout(backupFeedbackTimer);
+  backupFeedbackTimer=setTimeout(()=>{feedback.hidden=true;feedback.textContent='';},6000);
+ };
  // #368: 기록 가져오기는 JSON 선택 input을 연다. input은 창 밖에 숨겨 두어 설정이 닫혀 있어도(빈 화면의 백업 파일 열기) 열린다.
  // CTO 결정(2026-11-12): 설정에는 "기록 가져오기" 하나만 둔다 — "백업 파일 열기"는 같은 선택 창이라 중복이고,
  // 로그아웃 빈 화면의 "백업 파일 열기"(#empty-file)는 계정 없이 쓰는 입구로 남긴다.
@@ -559,7 +568,10 @@ async function openAccountSettings({section=''}={}){
  if(isVisitMode())return;
  accountExpected=null;$('account-delete-status').textContent='';
  // #453 C2: 지난번에 뜬 '내 기록을 불러왔어요.' 같은 안내가 창 안에 남지 않는다.
- if($('settings-feedback'))$('settings-feedback').textContent='';$('account-confirm').value='';$('account-delete').disabled=true;$('account-confirm-hint').textContent='';
+ if($('settings-feedback'))$('settings-feedback').textContent='';
+ clearTimeout(backupFeedbackTimer);
+ if($('settings-backup-feedback')){$('settings-backup-feedback').hidden=true;$('settings-backup-feedback').textContent='';}
+ $('account-confirm').value='';$('account-delete').disabled=true;$('account-confirm-hint').textContent='';
  // 로그아웃·공유·예시 상태에서는 설정 입구가 없다(기존 규칙). 여기서도 열지 않는다.
  if(!deps.member?.snapshot().owned){notify('로그인한 뒤 설정을 열 수 있어요.');return;}
  paintSettingsProfile();

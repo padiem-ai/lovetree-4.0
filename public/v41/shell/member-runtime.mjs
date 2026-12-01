@@ -137,10 +137,10 @@ export function createMemberRuntime(ctx){
    ctx.previousDirty=status.dirty;(0,ctx.renderAccount)();(0,ctx.flowNavigation)();document.body.dataset.member=ctx.member?.snapshot().owned?'in':'out';document.body.dataset.treeCount=String(ctx.model?.trees?.length||0);(0,ctx.applyAdvanced)();
   }
 
-  async function startMember(){setMemberRefreshStarted(true);if(!(await (0,ctx.leaveMember)()))return;setVisitMode(false);ctx.backfillStarted=false;ctx.backfillAttempted.clear();const startup=parseSelectionRoute(location.hash);if(startup.scope==='owner')stashPendingOwnerRoute(sessionStorage,location.hash);++ctx.loadGeneration;const generation=ctx.loadGeneration;(0,ctx.clear)(true);
+  async function startMember(){setMemberRefreshStarted(true);if(!(await (0,ctx.leaveMember)()))return;setVisitMode(false);ctx.backfillStarted=false;ctx.backfillAttempted.clear();const startup=parseSelectionRoute(location.hash);if(startup.scope==='owner')stashPendingOwnerRoute(sessionStorage,location.hash);++ctx.loadGeneration;const generation=ctx.loadGeneration;(0,ctx.clear)(true);ctx.setQuarantinedTreeCount(0);
    const api=createWorkspaceApi({fetchImpl:(url,init)=>fetch(init?.method==='GET'&&url==='/api/workspace'?'/api/workspace?features=bound-writes,delta-writes':url,init)});
    let initialized=false,startupNotice='',session;
-   session=createMemberSession({api,onGuard:read=>(0,ctx.workspaceGuardNotice)(read),onState:(state,selection,meta)=>{if(generation!==ctx.loadGeneration)return;try{
+   session=createMemberSession({api,onGuard:read=>(0,ctx.workspaceGuardNotice)(read),onQuarantinedCount:count=>{if(generation===ctx.loadGeneration)ctx.setQuarantinedTreeCount(count);},onState:(state,selection,meta)=>{if(generation!==ctx.loadGeneration)return;try{
     // 계정 응답이 도착하면 프레임을 다시 띄우기 전에 기기 첫 그림 캐시부터 맞춘다.
     mirrorAccountViewPreferences(localStorage,state.prefs);
     // 4.1 기억 보드 저장·트리 편집(#984)·한마디 저장/자동 제목 보정(#1001): 화면이 이미 자기 상태를 들고 있으므로 셸은 모델만 갱신하고 iframe을 다시 그리지 않는다.
