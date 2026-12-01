@@ -99,8 +99,8 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
      remove.disabled=true;
      const answer=await api.removeComment(comment.id,{shareId,momentId:moment.id});
       if(!answer.ok){remove.disabled=false;if(answer.code!=='login_required')showNote(serverMessage(answer,'댓글을 지우지 못했어요.'),answer.status===401);return;}
-     commentRows=commentRows.filter(row=>row.id!==comment.id);
-     paintComments(commentRows);state.comments=commentRows.length;paintToggle(true);
+     // 지운 부모라도 서버가 '지워진 댓글이에요' 자리 표시로 돌려준다 — 화면에서 행만 지우지 않고 다시 읽는다(#1846 2단계).
+     await reloadComments();
     };
     item.append(remove);
    }
@@ -124,6 +124,12 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
    const threads=commentThreads(list);
    commentHost.replaceChildren(...(threads.length?threadNodes({threads,rowFor:commentRowFor,formFor:commentFormFor,requireLogin}):[el('p','community-muted','아직 댓글이 없어요. 첫 댓글을 남겨 보세요.')]));
   };
+  // 삭제·답글 뒤에는 서버 목록을 다시 읽는다 — 지운 부모는 자리 표시로 오고 그 아래 답글이 남는다.
+  const reloadComments=async()=>{
+   const answer=await api.momentComments(shareId,moment.id);
+   if(!answer.ok||!Array.isArray(answer.comments)){showNote(serverMessage(answer,'댓글을 불러오지 못했어요.'),answer.status===401);return false;}
+   commentRows=answer.comments;paintComments(commentRows);state.comments=commentRows.length;paintToggle(!box.hidden);box.dataset.loaded='1';return true;
+  };
   const write=el('form','community-comment-form');const input=el('textarea','');const submit=el('button','community-mini','댓글 남기기');
   input.maxLength=1000;input.required=true;input.placeholder='이 순간에 남길 말을 적어 주세요.';submit.type='submit';
   write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());
@@ -144,11 +150,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
   };
   toggle.onclick=async()=>{
    const open=box.hidden;
-   if(open&&!box.dataset.loaded){
-    const answer=await api.momentComments(shareId,moment.id);
-    if(answer.ok&&Array.isArray(answer.comments)){commentRows=answer.comments;paintComments(commentRows);state.comments=commentRows.length;paintToggle(false);box.dataset.loaded='1';}
-    else{showNote(serverMessage(answer,'댓글을 불러오지 못했어요.'),answer.status===401);return;}
-   }
+   if(open&&!box.dataset.loaded){if(!await reloadComments())return;}
    box.hidden=!open;paintToggle(!box.hidden);
   };
   actions.append(heart,toggle);

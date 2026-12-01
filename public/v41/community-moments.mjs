@@ -247,7 +247,8 @@ let soundButton=null;
     const answer=await api.removeComment(comment.id,{shareId:target.shareId,momentId:target.id});
     if(current()!==target)return;
     if(!answer.ok){remove.disabled=false;if(answer.code==='login_required')return;commentsNotice.textContent=answer.message||'댓글을 지우지 못했어요.';commentsNotice.hidden=false;return;}
-    commentsCache=commentsCache.filter(row=>row.id!==comment.id);paintCommentRows(commentsCache);
+    // 지운 부모라도 서버가 '지워진 댓글이에요' 자리 표시로 돌려준다 — 다시 읽어 그 아래 답글을 남긴다(#1846 2단계).
+    await openComments();
    };
    item.append(remove);
   }

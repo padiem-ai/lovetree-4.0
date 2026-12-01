@@ -77,6 +77,7 @@ export function threadNodes({threads,rowFor,formFor,requireLogin=null,visibleRep
    button.setAttribute('aria-expanded','false');
    button.onclick=()=>{
     if(!slot.hidden){slot.hidden=true;slot.replaceChildren();button.setAttribute('aria-expanded','false');return;}
+    // 로그아웃이면 보통 댓글과 같은 길을 간다: requireLogin 안내를 띄우고 칸은 연 뒤, 보내기는 api의 회원 확인에서 막는다.
     requireLogin?.();
     slot.hidden=false;button.setAttribute('aria-expanded','true');
     const form=formFor(comment,{close:()=>{slot.hidden=true;slot.replaceChildren();button.setAttribute('aria-expanded','false');}});
