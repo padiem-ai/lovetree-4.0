@@ -1,16 +1,26 @@
 /* #1839 1단계 — 서재 위쪽 '내 순간 찾기' 입구와 결과 카드.
    색·모서리는 identity.css 토큰만 쓴다. 서재·책 화면 틀은 건드리지 않고 이 칸만 더한다. */
 html[data-v41-screen=shelf] .shelf-find {
+  position: fixed;
+  z-index: 59;
+  top: var(--shelf-find-top, 64px);
+  left: max(16px, calc((100vw - 600px) / 2));
+  right: max(16px, calc((100vw - 600px) / 2));
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 8px;
   box-sizing: border-box;
-  max-width: 100%;
+  max-height: calc(100dvh - var(--shelf-find-top, 64px) - 16px);
   min-width: 0;
-  margin: 14px 0 4px;
+  padding: 12px;
+  border: 1px solid var(--lt-role-border);
+  border-radius: var(--lt-r-card);
+  background: var(--lt-role-bg);
+  color: var(--lt-role-text-strong);
 }
 html[data-v41-screen=shelf] .shelf-find-bar {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   min-width: 0;
   gap: 8px;
@@ -23,7 +33,10 @@ html[data-v41-screen=shelf] .shelf-find-label {
   white-space: nowrap;
 }
 html[data-v41-screen=shelf] .shelf-find-input {
-  flex: 1 1 200px;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  box-sizing: border-box;
+  width: 100%;
   min-width: 0;
   min-height: 44px;
   padding: 0 14px;
@@ -65,9 +78,37 @@ html[data-v41-screen=shelf] .shelf-find-list {
   padding: 0;
   list-style: none;
 }
-@media (max-width: 820px) {
-  /* 390에서는 서재 안쪽 여백이 0이라 글자·칸이 화면 끝에 붙는다 — 다른 칸과 같은 24px을 준다. */
-  html[data-v41-screen=shelf] .shelf-find { padding-inline: 24px; }
+html[data-v41-screen=shelf] .shelf-find[hidden] { display: none; }
+html[data-v41-screen=shelf] .search.shelf-find-host { position: relative; }
+html[data-v41-screen=shelf] body .search.shelf-find-host #searchInput { padding-right: 104px; }
+html[data-v41-screen=shelf] .shelf-find-launch,
+html[data-v41-screen=shelf] .shelf-find-close {
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--lt-role-border);
+  border-radius: var(--lt-r-pill);
+  background: var(--lt-role-bg);
+  color: var(--lt-role-text-strong);
+  font: 600 13px var(--lt-ui);
+  cursor: pointer;
+}
+html[data-v41-screen=shelf] .search.shelf-find-host .shelf-find-launch {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0 10px;
+  white-space: nowrap;
+}
+html[data-v41-screen=shelf] .shelf-find-close { grid-column: 3; grid-row: 1; padding: 0 10px; }
+html[data-v41-screen=shelf] .shelf-find-count { grid-column: 2; grid-row: 1; }
+html[data-v41-screen=shelf] .shelf-find-launch:focus-visible,
+html[data-v41-screen=shelf] .shelf-find-close:focus-visible { outline: 2px solid var(--lt-primary); outline-offset: -3px; }
+@media (max-width: 600px) {
+  html[data-v41-screen=shelf] body .search.shelf-find-host #searchInput { padding-right: 54px; }
+  html[data-v41-screen=shelf] .search.shelf-find-host .shelf-find-launch { font-size: 0; width: 44px; padding: 0; }
+  html[data-v41-screen=shelf] .search.shelf-find-host .shelf-find-launch::after { content: '순간'; font-size: 12px; }
 }
 html[data-v41-screen=shelf] .shelf-find-card {
   display: grid;

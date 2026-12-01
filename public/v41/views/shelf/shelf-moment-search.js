@@ -48,7 +48,18 @@ export function mountShelfMomentSearch({ openMoment, getBooks, win = window, doc
   }
   retries.delete(doc);
 
+  const searchHost = doc.getElementById('searchInput')?.parentElement;
+  if (!searchHost) return null;
+  const launch = element(doc, 'button', 'shelf-find-launch', '내 순간 찾기');
+  launch.type = 'button';
+  launch.id = 'shelfMomentLaunch';
+  launch.setAttribute('aria-label', '내 순간 찾기');
+  launch.setAttribute('aria-controls', 'shelfMomentSearch');
+  launch.setAttribute('aria-expanded', 'false');
+  searchHost.classList.add('shelf-find-host');
+  searchHost.append(launch);
   const section = element(doc, 'section', 'shelf-find');
+  section.hidden = true;
   section.id = 'shelfMomentSearch';
   section.setAttribute('aria-label', '내 순간 찾기');
   const bar = element(doc, 'form', 'shelf-find-bar');
@@ -64,7 +75,9 @@ export function mountShelfMomentSearch({ openMoment, getBooks, win = window, doc
   const count = element(doc, 'span', 'shelf-find-count');
   count.id = 'shelfMomentCount';
   count.setAttribute('role', 'status');
-  bar.append(label, input, count);
+  const close = element(doc, 'button', 'shelf-find-close', '닫기');
+  close.type = 'button';
+  bar.append(label, input, count, close);
   const results = element(doc, 'div', 'shelf-find-results');
   results.id = 'shelfMomentResults';
   results.setAttribute('aria-label', '내 순간 찾기 결과');
@@ -74,7 +87,28 @@ export function mountShelfMomentSearch({ openMoment, getBooks, win = window, doc
   const list = element(doc, 'ul', 'shelf-find-list');
   results.append(empty, list);
   section.append(bar, results);
-  screen.insertBefore(section, screen.firstChild);
+  screen.prepend(section);
+  // 기존 책 찾기 자리 안에서 열어 서재의 세로 높이와 스크롤 주인을 바꾸지 않는다.
+  function setOpen(open) {
+    section.hidden = !open;
+    launch.setAttribute('aria-expanded', String(open));
+    if (open) {
+      const rect = launch.getBoundingClientRect();
+      const top = Math.max(12, Math.min(rect.bottom + 8, win.innerHeight - 220));
+      section.style.setProperty('--shelf-find-top', `${top}px`);
+      input.focus();
+    } else {
+      launch.focus();
+    }
+  }
+  launch.addEventListener('click', () => setOpen(section.hidden));
+  close.addEventListener('click', () => setOpen(false));
+  section.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !input.value) {
+      event.preventDefault();
+      setOpen(false);
+    }
+  });
 
   let indexed = null;
   let indexedRef = null;
@@ -156,7 +190,9 @@ export function mountShelfMomentSearch({ openMoment, getBooks, win = window, doc
       if (first) first.click();
       return;
     }
-    if (event.key === 'Escape') {
+    if (event.key === 'Escape' && input.value) {
+      event.stopPropagation();
+      event.preventDefault();
       input.value = '';
       render('');
     }

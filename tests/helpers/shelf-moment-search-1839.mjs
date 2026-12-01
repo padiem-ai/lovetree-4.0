@@ -96,13 +96,22 @@ test('#1839 1단계 내 순간 찾기 — 서재 입구·결과 카드·책으�
         const tag = width + '/' + theme;
 
         // 1) 입구: 서재 위쪽 한 칸, 44px 이상, 화면 안.
+        const launch = frame.getByRole('button', { name: '내 순간 찾기', exact: true });
+        await launch.waitFor({ timeout: 5000 });
+        const blocked = await launch.evaluate((node) => { const result = []; for (let el = node; el; el = el.parentElement) if (el.inert || el.getAttribute('aria-hidden') === 'true') result.push(el.tagName + '#' + el.id); return result; });
+        assert.deepEqual(blocked, [], tag + ' 접근성 숨김 조상 없음');
+        assert.equal(await launch.getAttribute('aria-label'), '내 순간 찾기', tag + ' 접근성 이름 고정');
+        const launchBox = await launch.boundingBox();
+        assert.ok(launchBox.width >= 44 && launchBox.height >= 44, tag + ' 찾기 입구 누름 영역 44 이상');
+        assert.ok(launchBox.x >= 0 && launchBox.y >= 0 && launchBox.x + launchBox.width <= width + 1 && launchBox.y + launchBox.height <= height + 1, tag + ' 찾기 입구 화면 안');
+        await launch.click();
         const entry = frame.locator('#shelfMomentSearch');
         await entry.waitFor();
         assert.equal(await frame.locator('.shelf-find-label').textContent(), '내 순간 찾기', tag + ' 입구 이름');
         const input = frame.locator('#shelfMomentQuery');
         const inputBox = await input.boundingBox();
         assert.ok(inputBox.height >= 44, tag + ' 입구 높이 44 이상 (' + Math.round(inputBox.height) + ')');
-        assert.ok(inputBox.x >= 0 && inputBox.y >= 0 && inputBox.x + inputBox.width <= width + 1, tag + ' 입구 화면 안');
+        assert.ok(inputBox.x >= 0 && inputBox.y >= 0 && inputBox.x + inputBox.width <= width + 1 && inputBox.y + inputBox.height <= height + 1, tag + ' 입구 화면 안');
 
         // 2) 꼬리표로 찾기 → 제목이 맞은 카드가 먼저.
         await input.fill('아이유');
@@ -115,7 +124,7 @@ test('#1839 1단계 내 순간 찾기 — 서재 입구·결과 카드·책으�
         const firstCard = frame.locator('.shelf-find-card').first();
         const cardBox = await firstCard.boundingBox();
         assert.ok(cardBox.height >= 44, tag + ' 카드 높이 44 이상 (' + Math.round(cardBox.height) + ')');
-        assert.ok(cardBox.x >= 0 && cardBox.x + cardBox.width <= width + 1 && cardBox.y >= 0, tag + ' 카드 화면 안');
+        assert.ok(cardBox.x >= 0 && cardBox.x + cardBox.width <= width + 1 && cardBox.y >= 0 && cardBox.y + cardBox.height <= height + 1, tag + ' 카드 화면 안');
         const cardBoxes = await frame.locator('.shelf-find-card').evaluateAll((nodes) => nodes.slice(0, 6).map((node) => {
           const r = node.getBoundingClientRect();
           return { x: r.x, y: r.y, right: r.right, bottom: r.bottom };
@@ -163,6 +172,9 @@ test('#1839 1단계 내 순간 찾기 — 서재 입구·결과 카드·책으�
         if (CAPTURE) await page.screenshot({ path: CAPTURE + '/' + width + '-' + theme + '-back.png', animations: 'disabled' });
         assert.deepEqual(errors, [], tag + ' 화면 오류 없음');
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, tag + ' 가로 넘침 0');
+        await frame.getByRole('button', { name: '닫기', exact: true }).click();
+        assert.equal(await entry.isVisible(), false, tag + ' 찾기 닫기');
+        assert.equal(await launch.getAttribute('aria-expanded'), 'false', tag + ' 입구 닫힘 표시');
       } finally { await ctx.close(); }
     }
     console.log('#1839 찾기 걸린 시간: ' + times.join(' · '));
@@ -186,7 +198,13 @@ test('#1839 1단계 로그아웃이면 내 순간 찾기 입구가 없다', { sk
       const page = await ctx.newPage();
       await page.goto(origin + '/v41/', { waitUntil: 'load' });
       await page.waitForTimeout(2500);
+      await page.locator('[data-view="track32-bookshelf.html"]').first().evaluate((button) => button.click());
+      await page.waitForFunction(() => {
+        const frame = document.querySelector('#view');
+        return !frame || frame.hidden || frame.contentDocument?.querySelector('#shelfScreen') || document.body.textContent.includes('로그인하면 이 기능을 사용할 수 있어요.');
+      }, null, { timeout: 15000 });
       const shelf = page.frameLocator('#view');
+      assert.equal(await shelf.locator('#shelfMomentLaunch').count(), 0, '로그아웃이면 서재 찾기 입구 없음');
       assert.equal(await shelf.locator('#shelfMomentSearch').count(), 0, '로그아웃이면 서재 입구 없음');
       assert.equal(await page.locator('#shelfMomentSearch').count(), 0, '셸에도 입구 없음');
     } finally { await ctx.close(); }
