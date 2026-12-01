@@ -1173,6 +1173,14 @@
       media ||
       '<div class="detail-label" style="padding:22px">크게 볼 사진이나 영상이 없어요</div>';
     $('vMeta').textContent = [n.emotion, dateText(n.date), n.note].filter(Boolean).join(' · ');
+    // #1865: add the count inside the opened moment viewer, never over the video.
+    void import('/v41/same-moment-appeal.mjs').then(({mountSameMomentAppeal,currentPublicShare})=>{
+      if(serial!==mapViewerSerial)return;
+      const shareId=currentPublicShare(window),meta=$('vMeta');if(!shareId||!meta)return;
+      let slot=$('ltViewer').querySelector('.lt-same-moment-window-slot');
+      if(!slot){slot=document.createElement('div');slot.className='lt-same-moment-window-slot';meta.after(slot);}
+      slot.replaceChildren();mountSameMomentAppeal({host:slot,shareId,momentId:n.id});
+    }).catch(()=>{});
     const v = $('ltViewer');
     if (!v.classList.contains('open')) {
       rememberMapOpener(v, document.activeElement);

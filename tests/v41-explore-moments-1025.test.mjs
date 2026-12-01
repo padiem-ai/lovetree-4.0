@@ -10,6 +10,8 @@ import { waitForShownScreen } from './helpers/visible-frame.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 import { SHARE_COPY_FAILURE } from '../public/v41/share-link.mjs';
 import './helpers/explore-moments-1441.mjs';
+// #1865 runs via the existing CI-covered moments browser entrypoint.
+import './helpers/same-moment-1865-screen.mjs';
 
 const REQUIRE = process.env.LT_MOMENTS_1025_REQUIRE === '1';
 let chromium, skip = false;
