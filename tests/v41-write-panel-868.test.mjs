@@ -73,7 +73,9 @@ test('#868 순간 추가 창 미리보기·연결 이유 숫자 확인', { skip:
           dialogs
         };
       });
-      assert.equal(before, 120, '주소 전 미리보기 높이 120px');
+      // #1858: 넓은 화면(781px 이상)의 빈 미리보기는 88px로 낮췄고, 휴대폰(780px 이하)은 120px 그대로다.
+      const emptyHeight = width > 780 ? 88 : 120;
+      assert.equal(before, emptyHeight, `주소 전 빈 미리보기 높이 ${width}에서 ${emptyHeight}px`);
       assert.ok(Math.abs(after.boxH - after.boxW * 9 / 16) <= 8, `주소 후 ${after.boxH} ≈ ${after.boxW}의 16:9`);
       assert.ok(after.ratio >= 95, `미리보기 img가 칸 폭의 ${after.ratio}%`);
       assert.ok(relation.placeholder.length > 0, '연결 이유 placeholder 있음');
