@@ -9,6 +9,7 @@ import {
   LAYOUT_DEFAULTS, buildHierarchy, visibleChildren, layoutTree, tidyBoxes,
   branchWidth, edgeWidths, branchPoints, branchRibbon
 } from '../public/v41/views/tree/tree-layout.mjs';
+import { viewRect, windowOf, stillInside, hits, edgeBox, syncOrdered, EDGE_PAD } from '../public/v41/views/tree/tree-window.mjs';
 import { DATASETS, EMOTIONS, dataset } from '../tests/fixtures/tree-777-data.mjs';
 import { EMOTIONS as APP_EMOTIONS } from '../public/v41/domain.mjs';
 import { testBackNavigation } from './helpers/history-assert.mjs';
@@ -1252,4 +1253,117 @@ test('#1805 트리 카드와 순간 판은 첫 썸네일이 404면 다음 후보
     await browser?.close();
     await new Promise(ok => server.close(ok));
   }
+});
+
+/* ── #1871 보이는 범위만 그리기 도우미(tree-window.mjs) ─────────────────────────────
+   tree.js 연결은 아직 하지 않았다. 순수 계산이라 화면 없이 숫자로 시험한다. */
+
+test('#1871 창 계산: 화면 사각형은 세계↔화면 변환과 맞고, 여분 창과 다시 맞출 때를 가린다', () => {
+  for (const [tx, ty, scale, w, h] of [[720, 800, 1, 1440, 900], [-300, 40, 0.5, 390, 844], [100, -2000, 2.5, 1440, 900], [0, 0, 0.04, 740, 360]]) {
+    const view = viewRect({ tx, ty, scale }, w, h);
+    // 화면 = 세계 × scale + (tx, ty): 화면 모서리 네 점이 사각형의 모서리다.
+    assert.ok(Math.abs(view.x0 * scale + tx) < 1e-9 && Math.abs(view.y0 * scale + ty) < 1e-9);
+    assert.ok(Math.abs(view.x1 * scale + tx - w) < 1e-9 && Math.abs(view.y1 * scale + ty - h) < 1e-9);
+    const win = windowOf(view);
+    assert.ok(win.x0 < view.x0 && win.y0 < view.y0 && win.x1 > view.x1 && win.y1 > view.y1, '사방으로 여분이 있다');
+    assert.ok(Math.min(w, 600) <= (win.x1 - win.x0 - (view.x1 - view.x0)) * scale / 2 + 1e-6 || w >= 600, '작은 화면도 여분은 600px 이상이다');
+  }
+  const view = viewRect({ tx: 720, ty: 800, scale: 1 }, 1440, 900);
+  assert.equal(stillInside(null, view), false, '처음에는 맞춰야 한다');
+  assert.equal(stillInside(view, view), true);
+  assert.equal(stillInside(view, viewRect({ tx: 720 - view.mx / 3, ty: 800, scale: 1 }, 1440, 900)), true, '여분의 절반보다 덜 움직였다');
+  assert.equal(stillInside(view, viewRect({ tx: 720 - view.mx * 0.8, ty: 800, scale: 1 }, 1440, 900)), false, '여분의 절반보다 더 움직였다');
+  assert.equal(stillInside(view, viewRect({ tx: 720, ty: 800, scale: 0.5 }, 1440, 900)), false, '보이는 크기가 크게 바뀌었다');
+  assert.equal(stillInside(view, viewRect({ tx: 720, ty: 800, scale: 0.9 }, 1440, 900)), true, '조금 바뀐 것은 그대로 둔다');
+});
+
+test('#1871 가지 상자: 모든 배치(10·40·120개 × 크기 × 시안 × 접힘·펼침)에서 가지 중심선과 끝점을 덮는다', () => {
+  let edges = 0;
+  everyLayout((layout, { label, style }) => {
+    for (const e of layout.edges) {
+      const box = edgeBox(e);
+      const padded = { x0: box.x - EDGE_PAD, x1: box.x + box.w + EDGE_PAD, y0: box.y - 1e-6, y1: box.y + box.h + 1e-6 };
+      const points = [[e.x0, e.y0 - (e.stem || 0)], [e.x0, e.y0], [e.x1, e.y1], [e.x1, e.y1 + (e.rise || 0)], ...branchPoints(e, style.curve, 14)];
+      for (const [px, py] of points) {
+        assert.ok(px >= padded.x0 && px <= padded.x1 && py >= padded.y0 && py <= padded.y1, `${label}: 가지 ${e.from}→${e.to} 점 (${px.toFixed(1)}, ${py.toFixed(1)})가 상자 밖`);
+      }
+      edges++;
+    }
+  });
+  assert.ok(edges > 500);
+});
+
+test('#1871 보이는 범위: 한 줄 2,000개 트리는 화면을 훑는 어느 자리에서도 카드가 150개 안쪽이고, 훑으면 모든 카드를 한 번은 만난다', () => {
+  const chain = [{ id: 0, parentId: null }];
+  for (let i = 1; i < 2000; i++) chain.push({ id: i, parentId: i - 1 });
+  const layout = layoutTree(buildHierarchy(chain), { sizeOf: SIZES.wide });
+  assert.equal(layout.cards.length, 2000);
+  const { minY, maxY } = layout.bounds;
+  const seen = new Set();
+  let most = 0;
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    seen.clear();
+    // 화면 한 장씩 위로 훑는다(세계 y를 화면 높이만큼씩 옮긴다). 배율 1.
+    for (let top = minY - h; top < maxY + h; top += h) {
+      const win = windowOf(viewRect({ tx: w / 2, ty: -top, scale: 1 }, w, h));
+      const inside = layout.cards.filter(card => hits(card, win));
+      most = Math.max(most, inside.length);
+      for (const card of inside) seen.add(card.id);
+    }
+    assert.equal(seen.size, 2000, `${w}×${h}: 훑으면 카드를 하나도 놓치지 않는다`);
+  }
+  assert.ok(most <= 150, `한 번에 그리는 카드 최대 ${most}개`);
+  // 같은 자리에서 가지도 같은 범위로 걸러진다.
+  const win = windowOf(viewRect({ tx: 720, ty: -layout.bounds.maxY + 450, scale: 1 }, 1440, 900));
+  const edgesInside = layout.edges.filter(e => hits(edgeBox(e), win));
+  assert.ok(edgesInside.length > 0 && edgesInside.length < layout.edges.length / 5);
+});
+
+/** 가짜 DOM 마디: syncOrdered가 쓰는 insertBefore·remove·nextSibling·firstChild만 흉내 낸다. */
+function fakeContainer() {
+  const container = { first: null, last: null };
+  const attach = (node, ref) => {
+    if (node.parent) detach(node);
+    node.parent = container;
+    node.prev = ref ? ref.prev : container.last;
+    node.next = ref || null;
+    if (node.prev) node.prev.next = node; else container.first = node;
+    if (node.next) node.next.prev = node; else container.last = node;
+  };
+  const detach = (node) => {
+    if (node.prev) node.prev.next = node.next; else container.first = node.next;
+    if (node.next) node.next.prev = node.prev; else container.last = node.prev;
+    node.parent = node.prev = node.next = null;
+  };
+  Object.defineProperty(container, 'firstChild', { get: () => container.first });
+  container.insertBefore = (node, ref) => attach(node, ref);
+  container.ids = () => { const ids = []; for (let n = container.first; n; n = n.next) ids.push(n.id); return ids; };
+  container.make = (id) => { const node = { id, parent: null, prev: null, next: null }; Object.defineProperty(node, 'nextSibling', { get: () => node.next }); node.remove = () => detach(node); return node; };
+  return container;
+}
+
+test('#1871 순서 유지 동기화: 창이 옮겨 가도 노드는 늘 전체 순서이고, 있던 노드는 다시 만들지 않으며 벗어난 노드는 떼어 낸다', () => {
+  const container = fakeContainer();
+  const store = new Map();
+  let created = 0;
+  const create = (id) => { created++; return [container.make(id)]; };
+  const all = Array.from({ length: 60 }, (_, i) => i);
+  const sync = (from, to, extra = []) => syncOrdered(container, all.filter(id => (id >= from && id < to) || extra.includes(id)), id => id, store, create);
+  sync(0, 20);
+  assert.deepEqual(container.ids(), all.slice(0, 20));
+  const firstNode = store.get(5)[0];
+  created = 0;
+  sync(10, 30);
+  assert.deepEqual(container.ids(), all.slice(10, 30), '창이 옮겨도 전체 순서의 부분 목록이다');
+  assert.equal(created, 10, '새로 들어온 것만 만든다');
+  assert.equal(firstNode.parent, null, '벗어난 노드는 떼어 냈다');
+  const keep = store.get(15)[0];
+  created = 0;
+  sync(12, 28, [3, 59]);
+  assert.deepEqual(container.ids(), [3, ...all.slice(12, 28), 59], '맨 앞·맨 뒤에 끼워도 순서가 맞다');
+  assert.equal(store.get(15)[0], keep, '있던 노드는 그대로다');
+  assert.equal(created, 2);
+  sync(0, 0);
+  assert.deepEqual(container.ids(), []);
+  assert.equal(store.size, 0);
 });
