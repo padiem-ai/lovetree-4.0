@@ -1,3 +1,4 @@
+import { openHeaderSettings } from './helpers/shell-states.mjs';
 import './helpers/tree-cover-close-1700.mjs';
 import {clickToolbarTreeChoice,treeChoiceExpanded,treeChoiceFocused} from './helpers/tree-picker-pr3.mjs';
 // #970 동작 시험 — 정리 창(cleanup.mjs)과 모바일 아래 ＋ 단추(#mobile-add).
@@ -343,8 +344,7 @@ test('#1879 보관 개수 안내는 0개에서 비고 1개와 3개를 정확히 
 });
 
 async function openUnreadableBackupSettings(page) {
-  await page.locator('#account-avatar').click();
-  await page.locator('#account-open-settings').click();
+  await openHeaderSettings(page);
   await page.waitForSelector('#account-settings[open]', {timeout: 7000});
   await page.locator('#settings-tab-account').click();
   await page.locator('#account-settings-more > summary').click();

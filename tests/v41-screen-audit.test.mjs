@@ -732,7 +732,11 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
     const take = async (p, screen) => {
       const audit = await auditPage(p, screen);
       rows.push(...failuresOf(audit, `${width}`, theme));
-      const required = screen === '셸 첫 화면·알림 줄'
+      if(screen==='셸 첫 화면·알림 줄'&&width===390){
+        assert.equal(await p.locator('.home-links').isVisible(),false);
+        assert.equal(await p.locator('#updates-card').isVisible(),true);
+      }
+      const required = screen === '셸 첫 화면·알림 줄' && width !== 390
         ? ['updates-card×.home-links']
         : screen === '새 소식 닫기 버튼' ? ['updates-foot×body-text'] : [];
       for (const pair of required) {
@@ -1777,8 +1781,9 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
       links: getComputedStyle(document.querySelector('.home-links')).display,
       card: getComputedStyle(document.getElementById('updates-card')).display
     }));
-    // #1103: 이 상태는 줄을 비우려고 띠를 닫았다(한 번에 하나). 링크 줄은 창을 닫으면 돌아오고, 닫은 띠는 돌아오지 않는다.
-    assert.deepEqual(restoredFooter, { links: 'flex', card: 'none' }, `순간 목록 창을 닫으면 아래 링크 줄이 돌아온다(닫아 둔 띠는 그대로): ${JSON.stringify(restoredFooter)}`);
+    // 닫아 둔 새 소식 띠는 돌아오지 않는다. 바닥 링크는 넓은 화면에서만 복원된다.
+    assert.deepEqual(restoredFooter,{links:narrow?'none':'flex',card:'none'},
+      '순간 목록을 닫은 뒤 화면 폭에 맞는 아래 줄: '+JSON.stringify(restoredFooter));
     let picked = null;
     for (let i = 0; i < 16; i++) {
       picked = await frameEval(() => {
@@ -4233,8 +4238,8 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
   // 그래서 844x390의 noticeView는 카드 우측 위 자리(774.5,77)로 바뀌고(카드 글·틀이 없어져 단추가 카드 안 맨 오른쪽에 놓인다),
   // noticeClose(닫기)는 숨겨져 null이다. 아래 줄의 news·notices·feedback 자리는 공지 링크가 더해져 바뀐 기준이다.
   const expected = {
-    '390x844': { toggle: [278,6,44,44], more: [330,6,44,44], login: null, noticeView: [273.5,740,52.5,38], noticeClose: [332,740,38,38], news: [47,793,44,44], notices: [99,793,22.5,44], feedback: [129.5,793,59.5,44], hero1: [75,315.5,240,44], hero2: [75,377.5,240,44], hero3: [75,527.5,240,44] },
-    '844x390': { toggle: [732,9.5,44,44], more: [784,9.5,44,44], login: null, noticeView: [774.5,77,52.5,44], noticeClose: null, news: [206.6,336,62.1,44], notices: [278.7,336,45.3,44], feedback: [334,336,87.4,44], hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
+    '390x844': { toggle: [278,6,44,44], more: [330,6,44,44], login: null, noticeView: [273.5,740,52.5,38], noticeClose: [332,740,38,38], news: null, notices: null, feedback: null, hero1: [75,341.4,240,44], hero2: [75,403.4,240,44], hero3: [75,553.4,240,44] },
+    '844x390': { toggle: [732,9.5,44,44], more: [784,9.5,44,44], login: null, noticeView: [774.5,77,52.5,44], noticeClose: null, news: null, notices: null, feedback: null, hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
     '1440x900': { toggle: [1232,10,44,44], more: [1380,10,44,44], login: [1296,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], notices: [88.1,846,45.3,44], feedback: [143.4,846,87.4,44], hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
   };
   try {
