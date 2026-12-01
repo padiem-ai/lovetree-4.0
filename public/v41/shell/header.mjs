@@ -22,6 +22,17 @@ export function createHeader(deps) {
   const syncStageInsets = mountStageInsets(document.getElementById?.('stage'));
   let accountEmail = '';
   let publicOwner=null;
+  let publicFollowButton,publicFollowNotice;
+
+function paintPublicFollow(){
+  const follows=deps.communityFollows;
+  if(!follows||!publicFollowButton)return;
+  if(!publicFollowButton.isConnected||!(publicOwner?.treeCount>0)){follows.detach(publicFollowButton);return;}
+  follows.bind(publicFollowButton,publicOwner.handle,{
+    treeCount:publicOwner.treeCount,label:'팔로우',followingLabel:'팔로우 중',
+    confirmUnfollow:true,notice:publicFollowNotice
+  });
+}
   // #465 4: 동그라미 깜빡임 — 계정 정보를 불러오는 동안 '나'였다가 글자로 바뀐다.
   // 저장본(#408)의 표시 이름과 직전에 그린 글자(localStorage 한 글자, 로그아웃 때 지움)로 먼저 그린다.
    const lastLetter = () => { try { return localStorage.getItem('lt41.avatarLetter') || ''; } catch { return ''; } };
@@ -61,6 +72,17 @@ function renderHeaderLayout({publicReading,tree}) {
       summary.className='visitor-owner-summary';
       summary.textContent='@'+handle+(treeCount===undefined?'':' · 공개 트리 '+treeCount+'개');
       row.append(summary);
+      if(deps.communityFollows&&treeCount>0){
+        if(!publicFollowButton){
+          publicFollowButton=document.createElement('button');
+          publicFollowButton.type='button';
+          publicFollowButton.className='visitor-owner-follow';
+          publicFollowButton.hidden=true;
+          publicFollowNotice=document.createElement('span');
+          publicFollowNotice.className='visitor-follow-notice';
+        }
+        row.append(publicFollowButton);
+      }
       if(treeCount>1){
         const link=document.createElement('a');
         link.className='visitor-owner-link';
@@ -74,6 +96,7 @@ function renderHeaderLayout({publicReading,tree}) {
         row.append(note);
       }
       label.append(row);
+      if(publicFollowButton?.isConnected)label.append(publicFollowNotice);
     }
     if(window.LT41?.visitReadOnly){
       const social=document.createElement('button');
@@ -88,9 +111,11 @@ function renderHeaderLayout({publicReading,tree}) {
     label.classList.remove('has-owner');
     label.textContent='';
   }
+  paintPublicFollow();
 }
 
 function setPublicOwner(owner){
+  if(publicFollowNotice&&owner?.handle!==publicOwner?.handle)publicFollowNotice.textContent='';
   publicOwner=owner;
   if(getSource()==='share'){
     renderHeaderLayout({publicReading:true});
@@ -99,6 +124,7 @@ function setPublicOwner(owner){
 }
 
 function flowNavigation(){
+  deps.communityFollows?.refreshViewer();
   const owned=!!getMember()?.snapshot().owned;
   const reading=!!window.LT41&&['track61-tree.html','track59-sketchbook.html','track58-pinboard.html','track56-network.html'].includes(getCurrent());
   const publicReading=getSource()==='share';
@@ -232,7 +258,7 @@ function openAccountMenu(via='keyboard'){
  // #540: 서버에서 확인한 AI 고객에게만 사용 일지 입구가 보인다.
  function applyAccountRoles(){const j=$('account-journal');if(j)j.hidden=!aiCustomer;}
 async function loadAccountEmail(){emailTried=true;const answer=await accountApi.account().catch(()=>null);if(!answer?.ok){emailTried=false;return;}if(answer.email)accountEmail=answer.email;aiCustomer=!!answer.aiCustomer;applyAccountRoles();renderAccount();}
-function updateAccountControls(){const owned=!!getMember()?.snapshot().owned||getSource()==='share'&&!!deps.getVisitorAccount?.();if(!owned){accountEmail='';emailTried=false;aiCustomer=false;}document.querySelectorAll('[data-guest-login]').forEach(x=>x.hidden=owned);$('server').hidden=!owned;$('logout').hidden=!owned;applyAccountRoles();renderAccount();if(owned&&!accountEmail&&!emailTried)void loadAccountEmail();}
+function updateAccountControls(){deps.communityFollows?.refreshViewer();paintPublicFollow();const owned=!!getMember()?.snapshot().owned||getSource()==='share'&&!!deps.getVisitorAccount?.();if(!owned){accountEmail='';emailTried=false;aiCustomer=false;}document.querySelectorAll('[data-guest-login]').forEach(x=>x.hidden=owned);$('server').hidden=!owned;$('logout').hidden=!owned;applyAccountRoles();renderAccount();if(owned&&!accountEmail&&!emailTried)void loadAccountEmail();}
  
   // 창 폭이 바뀌면 390의 토글 자리를 다시 정한다(머리줄 ↔ 화면 안 도구 줄).
   if(typeof addEventListener==='function')addEventListener('resize',()=>flowNavigation());

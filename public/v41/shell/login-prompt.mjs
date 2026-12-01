@@ -18,10 +18,10 @@ export function createLoginPrompt({notify = null, isMember = () => false, theme 
  const go = typeof assign === 'function' ? assign : href => { try { globalThis.location.assign(href); } catch {} };
  let lastHref = '', lastNext = '';
  const action = () => ({label: LOGIN_PROMPT_BUTTON, href: lastHref, next: lastNext, className: LOGIN_PROMPT_CLASS, run: () => go(lastHref)});
- function paintInDialog() {
+ function paintInDialog(target) {
   if (typeof document === 'undefined') return false;
   const dialogs = [...document.querySelectorAll('dialog[open]')];
-  const host = dialogs[dialogs.length - 1];
+  const host = target || dialogs[dialogs.length - 1];
   if (!host || typeof host.append !== 'function') return false;
   let box = host.querySelector(':scope > .lt-login-prompt');
   if (!box) {
@@ -42,11 +42,11 @@ export function createLoginPrompt({notify = null, isMember = () => false, theme 
   box.replaceChildren(span, link);
   return true;
  }
- function requireLogin() {
-  if (isMember()) return false;
+ function requireLogin({force=false,host=null}={}) {
+  if (!force&&isMember()) return false;
   lastNext = urlOf();
   lastHref = loginPromptHref(lastNext, themeOf());
-  if (!paintInDialog()) notify?.(LOGIN_PROMPT_TEXT, {hold: true, action: action()});
+  if (!paintInDialog(host)) notify?.(LOGIN_PROMPT_TEXT, {hold: true, action: action()});
   return true;
  }
  return {requireLogin, isMember, href: () => lastHref, next: () => lastNext, text: LOGIN_PROMPT_TEXT};
