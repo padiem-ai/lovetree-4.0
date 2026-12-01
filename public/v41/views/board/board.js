@@ -350,13 +350,14 @@ function discardBoardUndoSnapshot(value) {
 function placeStacked() {
   const seq = boardMode === 'date' ? LT58Model.dateDescOrder(moments) : momentOrder;
   const positions = boardStackPositions(seq);
+  const els = cardElsById();
   for (const m of moments) {
     const pos = positions.get(m.id);
     if (!pos) continue;
     m.x = pos.x;
     m.y = pos.y;
     m.rot = pos.rot;
-    const el = cardLayer.querySelector(`[data-id="${m.id}"]`);
+    const el = els.get(String(m.id));
     if (el) {
       el.style.left = pos.x + 'px';
       el.style.top = pos.y + 'px';
@@ -374,9 +375,10 @@ function placeAll() {
 function insertCells(excludeId) {
   const seq = momentOrder.filter(id => id !== excludeId);
   const positions = boardStackPositions(seq);
+  const els = cardElsById();
   return seq.map((id, i) => {
     const pos = positions.get(id);
-    const el = cardLayer.querySelector(`[data-id="${id}"]`);
+    const el = els.get(String(id));
     return {
       id,
       index: i,
@@ -525,6 +527,7 @@ function previewShift(dragId, hit) {
   if (sig === previewSig) return;
   previewSig = sig;
   const positions = boardStackPositions(seq);
+  const els = cardElsById();
   for (const id2 of seq) {
     const pos = positions.get(id2);
     if (!pos) continue;
@@ -532,7 +535,7 @@ function previewShift(dragId, hit) {
       if (typeof placeDropPlaceholder === 'function') placeDropPlaceholder(dragId, pos);
       continue;
     }
-    const el = cardLayer.querySelector(`[data-id="${id2}"]`);
+    const el = els.get(String(id2));
     if (!el) continue;
     el.classList.add('shiftPreview');
     el.style.left = pos.x + 'px';
@@ -885,9 +888,16 @@ function growBoard() {
   world.style.height = s.h + 'px';
 }
 const BOARD_VIEW_KEY = 'lt41.boardView';
+// 순간마다 DOM을 훑으면 순간 수의 제곱이 든다(#1871) — 카드 노드를 id별로 한 번에 모아 쓴다.
+function cardElsById() {
+  const els = new Map();
+  for (const el of cardLayer.querySelectorAll('[data-id]')) if (!els.has(el.dataset.id)) els.set(el.dataset.id, el);
+  return els;
+}
 function boardCards() {
+  const els = cardElsById();
   return moments.map(m => {
-    let el = cardLayer.querySelector(`[data-id="${m.id}"]`);
+    const el = els.get(String(m.id));
     return { id: m.id, x: m.x, y: m.y, w: el?.offsetWidth || 242, h: el?.offsetHeight || 260 };
   });
 }
