@@ -12,6 +12,8 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_community_comments', where: 'subject_id = $2' },
   { table: 'lovetree_community_reports', where: 'reporter_subject_id = $2' },
   { table: 'lovetree_community_blocks', where: 'blocker_subject_id = $2 OR blocked_subject_id = $2' },
+  // #1426: remove both followers and followees before their public handles and shares.
+  { table: 'lovetree_community_follows', where: 'follower_subject_id = $2 OR followee_subject_id = $2' },
   {
     table: 'lovetree_community_hidden_shares',
     where: 'hidden_by = $2 OR share_id IN (SELECT share_id FROM lovetree_shares WHERE product_id = $1 AND subject_id = $2)'

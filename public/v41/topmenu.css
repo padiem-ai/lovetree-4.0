@@ -1,0 +1,48 @@
+/* #1802 위쪽 공통 메뉴 한 벌 — 둘러보기·서재·트리·보드·책·지도는 어느 화면에서나 같은 ⑤ 메뉴 탭이다.
+   값은 디자인 기준 ⑤(대표 결정 11-30): 높이 44, 둥글기 8, 글자 14/500. 지금 화면은 테두리·글자색 하나로 표시한다.
+   화면별 CSS가 이 모양·자리를 덮지 않도록 이 파일을 마지막에 싣고, 위쪽 메뉴 규칙은 여기 한 곳에만 둔다. */
+.app-header .main-nav #community-menu,
+.app-header #tree-views > button[data-view]{
+ box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+ height:44px;min-height:44px;margin:0;padding:0 12px;
+ border:1px solid transparent;border-radius:8px;background:transparent;box-shadow:none;
+ color:var(--lt-muted);font-size:14px;font-weight:500;line-height:1;letter-spacing:0;
+ text-decoration:none;white-space:nowrap;
+}
+/* 둘러보기는 모든 화면에서 같은 폭을 쓴다(화면마다 132px↔87.97px로 바뀌며 탭을 밀지 않게).
+   첫 화면 가운데 단추와 같은 132px(#1521) — 화면이 바뀌어도 탭 자리가 흔들리지 않는다. */
+.app-header .main-nav>button#community-menu{margin:0;padding:0;width:132px;flex:0 0 auto}
+.app-header .main-nav #community-menu .header-compass{width:15px;height:15px;flex:none}
+.app-header .main-nav #community-menu[hidden],
+.app-header #tree-views > button[data-view][hidden]{display:none}
+.app-header #tree-views > button[data-view]:is(:hover,:focus-visible),
+.app-header .main-nav #community-menu:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink);border-color:transparent}
+/* 지금 화면: 한 가지 방식 — 투명 바탕에 금색 테두리·글자, 굵기는 다른 탭과 같은 500. */
+.app-header #tree-views > button[data-view][aria-current="true"],
+.app-header .main-nav #community-menu[aria-current="true"]{
+ background:transparent;color:var(--lt-gold);border-color:var(--lt-gold);
+ font-weight:500;text-decoration:none;box-shadow:none;
+}
+.app-header #tree-views > button[data-view][aria-current="true"]:is(:hover,:focus-visible){background:transparent;color:var(--lt-gold)}
+/* 첫 화면은 여섯 탭에 해당하는 화면이 아니다 — 로고가 같은 방식(금색)으로 지금 화면을 보인다. */
+.app-header .brand[aria-current="page"]{color:var(--lt-gold);opacity:1}
+@media(min-width:781px){
+ .app-header #tree-views > button[data-view]{width:45px;padding:0}
+ .app-header #tree-views > button[data-view="track59-sketchbook.html"]{width:44px}
+}
+@media(max-width:780px){
+ /* 390은 ☰ 메뉴가 여섯 탭을 맡는다(머리줄에는 접는다). */
+ .app-header .main-nav #community-menu,
+ .app-header #tree-views > button[data-view]{display:none}
+ /* #1488 결정: 공개 감상 390은 로고 바로 뒤에 둘러보기를 둔다 — 같은 ⑤ 탭 모양. */
+ body.lt-header-visitor .app-header .main-nav #community-menu{display:inline-flex;width:auto;padding:0 10px;margin-left:var(--lt-head-items)}
+}
+/* ☰ 메뉴 안의 같은 여섯 탭 — 같은 높이·둥글기·글자·표시 방식. */
+#header-overflow button.lt-menu-tab{
+ box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;height:44px;min-height:44px;
+ margin:0;padding:0 10px;border:1px solid transparent;border-radius:8px;background:none;
+ color:var(--lt-muted);font-size:14px;font-weight:500;line-height:1;letter-spacing:0;text-align:left;text-decoration:none;
+}
+#header-overflow button.lt-menu-tab .header-compass{width:16px;height:16px;flex:none;color:currentColor}
+#header-overflow button.lt-menu-tab:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+#header-overflow button.lt-menu-tab[aria-current="true"]{border-color:var(--lt-gold);color:var(--lt-gold);background:none;font-weight:500;text-decoration:none;box-shadow:none}

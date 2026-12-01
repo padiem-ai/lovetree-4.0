@@ -34,7 +34,7 @@ function serve(){
  return new Promise((ok,fail)=>{server.once('error',fail);server.listen(PORT,'127.0.0.1',()=>ok(server));});
 }
 async function open(browser,width,theme){
- const context=await browser.newContext({viewport:{width,height:width===390?844:width===844?390:900},reducedMotion:'reduce',hasTouch:width===390,isMobile:width===390});
+ const context=await browser.newContext({viewport:{width,height:width===360?800:width===390?844:width===844?390:900},reducedMotion:'reduce',hasTouch:width<=390,isMobile:width<=390});
  await context.addInitScript(t=>{try{localStorage.setItem('lt41.theme',t)}catch{}},theme);
  await context.route('**/*',route=>{
   const u=new URL(route.request().url());
@@ -109,6 +109,8 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
     if(ONLY)continue;
     const momentTabs=await rect(page.locator('.community-tabs'));
     if(width===390){
+     // #1802 대표 결정: 휴대폰 세로 쇼츠는 머리줄을 숨겨 영상 높이를 지키고, 공통 메뉴는 이 줄 끝의 ☰로 연다.
+     // 그래서 위 빈 띠 0·영상 시작 48px은 #1499 그대로다.
      assert.equal((await rect(page.locator('.community-top-row'))).y,0,key+' #1499 위 빈 띠 0');
      assert.equal((await rect(page.locator('.moments-stage'))).y,48,key+' #1499 영상 시작');
      aligned({...treeRect,y:momentTabs.y},momentTabs,key+' tabs');
@@ -176,6 +178,50 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
     const commands=await frame.evaluate(()=>window.__commands||[]);
     assert.ok(commands.includes('unMute'),key+' 유튜브 음소거 해제');
     assert.ok(commands.includes('setVolume'),key+' 유튜브 음량 반영');
+    if(width===390){
+     // #1802 대표 결정: 휴대폰 세로 쇼츠는 머리줄을 숨겨 영상 높이(796px)를 지키고,
+     // 위 48px 줄 끝의 ☰가 머리줄의 같은 공통 메뉴를 연다.
+     const stage=await rect(page.locator('.moments-stage'));
+     assert.equal(stage.y,48,key+' #1802 영상 시작 48');
+     assert.equal(Math.round(stage.height),796,key+' #1802 영상 높이 796');
+     const row=await rect(page.locator('.community-top-row'));
+     assert.equal(row.height,48,key+' #1802 위 줄 높이 48');
+     const menu=await rect(page.locator('.moments-menu-button'));
+     assert.ok(menu.width>=44&&menu.height>=44,key+' #1802 ☰ 누름 44px 이상 '+JSON.stringify(menu));
+     assert.equal(Math.round(menu.y+menu.height/2),Math.round(row.y+row.height/2),key+' #1802 ☰ 줄 가운데');
+     assert.ok(menu.x+menu.width<=row.x+row.width+0.5,key+' #1802 ☰ 줄 끝 안');
+     assert.ok(menu.x+menu.width<=row.x+390.5-row.x,key+' #1802 ☰ 가로 넘침 0');
+     const others=await page.locator('.community-top-row .moments-toolbar button, .community-top-row .moments-scope-trigger, .community-top-row .community-tabs button').evaluateAll(nodes=>nodes.filter(n=>n.getClientRects().length).map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,label:n.getAttribute('aria-label')||n.textContent.trim()};}));
+     for(const o of others){
+      const ox=Math.max(0,Math.min(menu.x+menu.width,o.x+o.w)-Math.max(menu.x,o.x));
+      const oy=Math.max(0,Math.min(menu.y+menu.height,o.y+o.h)-Math.max(menu.y,o.y));
+      assert.equal(Math.round(ox*oy),0,key+' #1802 ☰ 겹침 없음 '+o.label);
+     }
+     // 보는 범위 메뉴를 열어도 ☰가 가리거나 가려지지 않는다.
+     await page.locator('.moments-scope-trigger').click();
+     await page.locator('.moments-scope-menu').waitFor({state:'visible',timeout:10000});
+     assert.equal(await page.locator('.moments-menu-button').isVisible(),true,key+' #1802 범위 메뉴 열려도 ☰ 보임');
+     const picker=await rect(page.locator('.moments-scope-menu'));
+     const covered=Math.max(0,Math.min(menu.x+menu.width,picker.x+picker.width)-Math.max(menu.x,picker.x))*Math.max(0,Math.min(menu.y+menu.height,picker.y+picker.height)-Math.max(menu.y,picker.y));
+     assert.equal(Math.round(covered),0,key+' #1802 범위 목록이 ☰를 가리지 않음');
+     await page.keyboard.press('Escape');
+     // ☰ 메뉴는 머리줄의 같은 메뉴다 — 지금 화면 표시는 둘러보기 하나.
+     const titleBefore=await page.locator('.moments-title').textContent();
+     await page.locator('.moments-menu-button').click();
+     await page.locator('#header-overflow.is-open').waitFor({state:'visible',timeout:10000});
+     const current=await page.locator('#header-overflow [role="menuitem"][aria-current="true"]').allTextContents();
+     assert.deepEqual(current.map(x=>x.trim()),['둘러보기'],key+' #1802 ☰ 메뉴 지금 화면 하나(둘러보기)');
+     await page.keyboard.press('Escape');
+     await page.waitForFunction(()=>document.getElementById('header-overflow')?.hidden!==false,null,{timeout:5000});
+     assert.equal(await page.locator('.moments-stage').getAttribute('hidden'),null,key+' #1802 메뉴 닫으면 재생 그대로');
+     assert.equal(await page.locator('.moments-title').textContent(),titleBefore,key+' #1802 재생 위치 그대로');
+     // ☰ 메뉴에서 서재로 이동한다.
+     await page.locator('.moments-menu-button').click();
+     await page.locator('#header-overflow.is-open').waitFor({state:'visible',timeout:10000});
+     await page.locator('#header-overflow [role="menuitem"]').filter({hasText:/^서재$/}).click();
+     await page.waitForFunction(()=>location.hash.startsWith('#shelf'),null,{timeout:20000});
+     assert.match(page.url(),/\#shelf/,key+' #1802 ☰ 서재로 이동');
+    }
     console.log('#1441',key,'PASSED',JSON.stringify({tabs:treeRect,rail:names}));
    }finally{await context.close();}
   }
@@ -253,4 +299,89 @@ test('#1842 viewer hide flows on phone and desktop in both themes',{skip:browser
    }finally{await context.close();}
   }
  }finally{await browser.close();await new Promise(ok=>server.close(ok));}
+});
+
+test('#1863 360·390·844 쇼츠 공통 메뉴와 범위 초기화 배치 계약', {skip:browserUnavailable,timeout:240000},async()=>{
+ const server=await serve();
+ const browser=await chromium.launch({headless:true,args:['--lt-1863-fixed-viewport']});
+ const capture=process.env.LT_1863_CAPTURE||'';
+ const issues=[];
+ const sizes=[[360,800,752],[390,844,796],[844,390,330]];
+ if(capture)mkdirSync(capture,{recursive:true});
+ try{
+  for(const [width,height,baseline] of sizes)for(const theme of ['night','garden']){
+   const {context,page}=await open(browser,width,theme);
+   const key=width+'x'+height+'/'+theme;
+   try{
+    await page.goto('http://127.0.0.1:'+PORT+'/v41/#explore/moments',{waitUntil:'load',timeout:25000});
+    await page.locator('#community-panel[open]').waitFor({state:'visible',timeout:20000});
+    await page.waitForFunction(()=>!!document.querySelector('.moments-stage')?.dataset.ltMomentsId,null,{timeout:15000});
+    for(const scope of ['all','tree']){
+     if(scope==='tree'){
+      await page.locator('.moments-scope-trigger').click();
+      await page.locator('.moments-scope-chip[data-scope="tree"]').click();
+      await page.locator('.moments-tree-picker-option[data-share-id="public-tree-1441"]').click();
+      await page.waitForFunction(()=>document.querySelector('.moments-scope-reset')?.hidden===false,null,{timeout:15000});
+     }
+     await page.waitForFunction(h=>{const e=document.querySelector('.moments-card');return !!e&&Math.round(e.getBoundingClientRect().height)===h&&document.querySelector('.moments-stage')?.dataset.ltMomentsId},baseline,{timeout:15000});
+     const m=await page.evaluate(()=>{
+      const rect=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom}};
+      const row=document.querySelector('.community-top-row.is-moments');
+      const buttons=[...row.querySelectorAll('button')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility==='visible'&&!e.closest('.moments-scope-menu')&&!e.hidden).map(e=>{const b=rect(e);return {...b,cls:String(e.className),label:e.getAttribute('aria-label')||e.textContent.trim(),client:e.clientWidth,scroll:e.scrollWidth,hit:e.contains(document.elementFromPoint(b.x+b.w/2,b.y+b.h/2))};});
+      const overlap=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.y,b.y));
+      const overlaps=[];for(let i=0;i<buttons.length;i++)for(let j=i+1;j<buttons.length;j++){const area=overlap(buttons[i],buttons[j]);if(area>0.1)overlaps.push({a:buttons[i].label,b:buttons[j].label,area});}
+      const menu=rect(document.querySelector('.moments-menu-button'));
+      const toolbar=rect(row.querySelector('.moments-toolbar'));
+      const scopeControl=rect(row.querySelector('.moments-scope-control'));
+      const tab=rect(row.querySelector('#community-tab-moments'));
+      return {row:rect(row),card:rect(document.querySelector('.moments-card')),media:rect(document.querySelector('.moments-media')),stage:rect(document.querySelector('.moments-stage')),menu,toolbar,scopeControl,tab,rowClient:row.clientWidth,rowScroll:row.scrollWidth,documentWidth:document.documentElement.scrollWidth,viewport:innerWidth,buttons,overlaps,headerVisibility:getComputedStyle(document.querySelector('.app-header')).visibility};
+     });
+     console.log('#1863',key,scope,JSON.stringify(m));
+     const check=(ok,description)=>{if(!ok)issues.push(key+'/'+scope+' '+description);};
+     check(m.row.h===48,'줄 높이 '+m.row.h+' vs 48');
+     check(m.card.h===baseline,'영상 높이 '+m.card.h+' vs '+baseline);
+     check(m.media.h===(width===844?328:baseline),'영상 내부 높이 '+m.media.h);
+     check(m.rowClient===m.rowScroll,'줄 넘침 '+m.rowClient+'/'+m.rowScroll);
+     check(m.documentWidth===m.viewport,'문서 넘침 '+m.documentWidth+'/'+m.viewport);
+     check(m.overlaps.length===0,'단추 겹침 '+JSON.stringify(m.overlaps));
+     check(m.buttons.every(b=>b.w>=44&&b.h>=44),'44px 미달 '+JSON.stringify(m.buttons.filter(b=>b.w<44||b.h<44)));
+     check(m.buttons.every(b=>b.hit),'누름 영역 가림 '+JSON.stringify(m.buttons.filter(b=>!b.hit)));
+     check(m.buttons.every(b=>b.scroll<=b.client),'단추 글자 잘림 '+JSON.stringify(m.buttons.filter(b=>b.scroll>b.client)));
+     check(m.menu.w>=44&&m.menu.h>=44,'☰ 누름 영역 '+m.menu.w+'x'+m.menu.h);
+     if(width===390){
+      check(m.card.y===48,'390 영상 시작 '+m.card.y);
+      check(m.menu.x===332&&m.menu.w===44&&m.menu.h===44,'390 ☰ '+JSON.stringify(m.menu));
+      check(m.rowClient===374&&m.rowScroll===374,'390 줄 너비 '+m.rowClient+'/'+m.rowScroll);
+      check(m.tab.w===44,'390 탭 폭 '+m.tab.w);
+      check(m.toolbar.x>=m.tab.right&&m.toolbar.right<=m.scopeControl.x,'390 도구·범위 배치 '+JSON.stringify({toolbar:m.toolbar,scope:m.scopeControl}));
+      if(scope==='tree')check(m.scopeControl.w===88,'390 기존 범위 그룹 폭 '+m.scopeControl.w);
+     }
+     if(capture)await page.screenshot({path:join(capture,width+'x'+height+'-'+theme+'-'+scope+'-closed.jpg'),type:'jpeg',quality:76,animations:'disabled'});
+     const idBefore=await page.locator('.moments-stage').getAttribute('data-lt-moments-id');
+     const button=page.locator('.moments-menu-button');
+     check(await button.isVisible(),'☰ 보이지 않음');
+     if(await button.isVisible()){
+      await button.click({timeout:5000});
+      const menu=page.locator('#header-overflow.is-open');
+      await menu.waitFor({state:'visible',timeout:10000});
+      const bounds=await menu.evaluate(e=>{
+       const b=x=>{const r=x.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom}};
+       const items=[...e.querySelectorAll('[role="menuitem"]')].filter(x=>x.getClientRects().length).map(b);
+       return {menu:b(e),items,viewport:{width:innerWidth,height:innerHeight}};
+      });
+      const inside=e=>e.left>=0&&e.top>=0&&e.right<=bounds.viewport.width&&e.bottom<=bounds.viewport.height;
+      check(inside(bounds.menu),'공통 메뉴 판 화면 밖 '+JSON.stringify(bounds.menu));
+      check(bounds.items.every(inside),'공통 메뉴 항목 화면 밖 '+JSON.stringify(bounds.items.filter(x=>!inside(x))));
+      const current=await menu.locator('[role="menuitem"][aria-current="true"]').allTextContents();
+      check(current.map(s=>s.trim()).join(',')==='둘러보기','현재 화면 표시 '+current.join(','));
+      if(capture)await page.screenshot({path:join(capture,width+'x'+height+'-'+theme+'-'+scope+'-open.jpg'),type:'jpeg',quality:76,animations:'disabled'});
+      await page.keyboard.press('Escape');
+      await menu.waitFor({state:'hidden',timeout:5000});
+      check(await page.locator('.moments-stage').getAttribute('data-lt-moments-id')===idBefore,'Esc 뒤 영상 변경');
+     }
+    }
+   }finally{await context.close();}
+  }
+ }finally{await browser.close();await new Promise(ok=>server.close(ok));}
+ assert.deepEqual(issues,[],issues.join('\n'));
 });

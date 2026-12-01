@@ -2,13 +2,15 @@ import { logServerError } from './error-log.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
-import {createRateLimiter,retryAfterHeaders} from './rate-limit.js';
+import {createRateLimiter,retryAfterHeaders,rateRequest,trustedClientIp,REQUEST_RATE_LIMITS} from './rate-limit.js';
 import {projectSharedTree,projectSharedTreeFromScan} from './share-service.js';
 import {projectPublicStats,PUBLIC_REACTION_KINDS} from './public-projection.js';
 import {readStoredDocument} from './workspace-service.js';
 import {HANDLE_PATTERN,RESERVED_HANDLES,normalizeHandle} from './handles.js';
 import {refreshStageIndex} from './stage-index-refresh.js';
+import {sameMomentResult} from './same-moment-service.js';
 import {createSocialAccess} from './social-access.js';
+import {FOLLOW_LIMIT} from './db/follows-postgres.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
 import {coverModeOf} from '../src/domain.js';
 import {replyParentComment} from './comment-reply.js';
@@ -74,7 +76,7 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // 본문·작성자·권한을 내보내지 않는다(답글은 그 아래에 그대로 보인다).
 function publicComment(row,viewer,canModerate=false,ownerId=null){const removed=row.status==='deleted';const mine=!removed&&!!viewer&&row.subjectId===viewer;const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람'};}
 
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,followRepo=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -252,6 +254,9 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   async momentStage({viewerSubjectId,shareId,momentId}){
    return publicStage(await stageVoteRepo.resolveMoment({productId,viewerSubjectId,shareId,momentId}));
   },
+  async sameMoment({viewerSubjectId,shareId,momentId}){
+   return sameMomentResult(sameMomentRepo,{productId,viewerSubjectId,shareId,momentId});
+  },
   async stageDetail({viewerSubjectId,stageId,currentShareId,afterShareId}){
    if((currentShareId&&!SHARE_ID.test(currentShareId))||(afterShareId&&!SHARE_ID.test(afterShareId))){
     throw new ApiError(400,'invalid_stage_page','공개 트리 목록의 주소를 확인해 주세요.');
@@ -304,13 +309,51 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    totalsCache={at,value};
    return value;
   },
-  async discover({query='',emotion='',artistGroup='',cursor='',limit=12,viewerSubjectId=null,sort='latest',ownerHandle=''}={}){
+  // #1426: only the signed-in follower sees this relationship. No notifications or follower counts.
+  async followHandle(subjectId,publicHandle){
+   await rate(subjectId,'quiet-follow-write',20);
+   if(!followRepo)throw new ApiError(503,'follow_unavailable','팔로우를 사용할 수 없어요.');
+   const handle=normalizeHandle(publicHandle),followeeSubjectId=await resolvePublicOwner(handle);
+   if(!followeeSubjectId)throw new ApiError(404,'follow_target_not_found','공개 아이디를 찾을 수 없어요.');
+   if(followeeSubjectId===subjectId)throw new ApiError(400,'cannot_follow_self','나를 팔로우할 수 없어요.');
+   if(await communityRepo.isBlocked({productId,blockerSubjectId:subjectId,blockedSubjectId:followeeSubjectId}))
+    throw new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.');
+   // The same discoverability and role checks used by the public tree explorer.
+   const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId:subjectId,ownerSubjectId:followeeSubjectId,limit:1});
+   if(!shares.length||await hiddenOwnerLookup()(followeeSubjectId))
+    throw new ApiError(404,'follow_target_not_public','둘러볼 수 있는 공개 트리가 없어요.');
+   const result=await followRepo.follow({productId,followerSubjectId:subjectId,followeeSubjectId});
+   if(result.blocked)throw new ApiError(403,'follow_blocked','차단 관계에서는 팔로우할 수 없어요.');
+   if(result.limitReached)throw new ApiError(429,'follow_limit_reached',`팔로우는 ${FOLLOW_LIMIT}명까지만 할 수 있어요.`);
+   if(result.unavailable)throw new ApiError(404,'follow_target_not_public','둘러볼 수 있는 공개 트리가 없어요.');
+   return {following:true,createdAt:result.createdAt};
+  },
+  async unfollowHandle(subjectId,publicHandle){
+   await rate(subjectId,'quiet-follow-write',20);
+   if(!followRepo)throw new ApiError(503,'follow_unavailable','팔로우를 사용할 수 없어요.');
+   const followeeSubjectId=await resolvePublicOwner(normalizeHandle(publicHandle));
+   if(followeeSubjectId)await followRepo.unfollow({productId,followerSubjectId:subjectId,followeeSubjectId});
+   return {following:false};
+  },
+  async myFollows(subjectId){
+   await rate(subjectId,'quiet-follow-read',60);
+   if(!followRepo)throw new ApiError(503,'follow_unavailable','팔로우를 사용할 수 없어요.');
+   return {items:await followRepo.list({productId,followerSubjectId:subjectId})};
+  },
+  async followingHandle(subjectId,publicHandle){
+   await rate(subjectId,'quiet-follow-read',60);
+   if(!followRepo)throw new ApiError(503,'follow_unavailable','팔로우를 사용할 수 없어요.');
+   const followeeSubjectId=await resolvePublicOwner(normalizeHandle(publicHandle));
+   return {following:!!followeeSubjectId&&await followRepo.isFollowing({productId,followerSubjectId:subjectId,followeeSubjectId})};
+  },
+  async discover({query='',emotion='',artistGroup='',cursor='',limit=12,viewerSubjectId=null,sort='latest',ownerHandle='',followOnly=false}={}){
    const q=clean(query,80).toLocaleLowerCase('ko-KR'),tag=clean(emotion,12),artistKey=tagKey(clean(artistGroup,24)),size=Math.max(1,Math.min(24,Number(limit)||12));
    // #824 결정 2: sort='popular'면 이번 주 표 수 내림차순. 모르는 값은 기본(latest)으로 돌린다.
    const sortKey=sort==='popular'?'popular':'latest';
    // #1843: 공개 아이디로 서버 안에서만 주인을 찾는다. 외부 응답에는 내부 계정 ID가 없다.
    const owner=normalizeHandle(ownerHandle),ownerRequested=!!String(ownerHandle||'').trim();
    const ownerInfo=treeCount=>({handle:owner,treeCount,exploreUrl:'#explore?owner='+encodeURIComponent(owner)});
+   if(followOnly&&!viewerSubjectId)return {items:[],nextCursor:null,totalVisible:0,groups:[],groupsAll:[],...(ownerRequested?{owner:ownerInfo(0)}:{})};
    const ownerSubjectId=ownerRequested?await resolvePublicOwner(owner):null;
    if(ownerRequested&&!ownerSubjectId)return {items:[],nextCursor:null,totalVisible:0,groups:[],groupsAll:[],owner:ownerInfo(0)};
    // #611 3번: AI 명예회원 배지 비트 — 이번 한 번의 둘러보기 조회에서는 같은 주인이면 한 번만 묻는다.
@@ -331,7 +374,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    let entries;
    if(typeof communityRepo.listDiscoverableSummaries==='function'){
     const {since,until}=votingWeek();
-    const summaries=await communityRepo.listDiscoverableSummaries({productId,viewerSubjectId,limit:240,sort:sortKey,weekSince:since,weekUntil:until,ownerSubjectId});
+    const summaries=await communityRepo.listDiscoverableSummaries({productId,viewerSubjectId,limit:240,sort:sortKey,weekSince:since,weekUntil:until,ownerSubjectId,followOnly});
     const allowed=await prepareCandidates(summaries.map(summary=>summary.share));
     await primeHandles(summaries.map(summary=>summary.share.subjectId),handleCache);
     entries=await Promise.all(summaries.map(async (summary,i)=>{
@@ -341,7 +384,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
      return item;
     }));
    }else{
-    const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId,limit:240,ownerSubjectId});
+    const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId,limit:240,ownerSubjectId,followOnly});
     const allowed=await prepareCandidates(shares);
     await primeHandles(shares.map(share=>share.subjectId),handleCache);
     entries=await Promise.all(shares.map(async (share,i)=>{
@@ -423,7 +466,8 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   // 공개 판정은 공개 읽기 경로(listPublicTagShares + projectSharedTree)를 그대로 쓰고,
   // 세로 판정도 화면과 같은 한 벌(isVerticalMoment)을 쓴다 — 서버에 규칙을 복사하지 않는다.
   // 이미 본 영상 id(youtube id)는 요청에서 받아 제외한다(세션 동안 같은 영상 반복 0).
-  async moments({limit=MOMENT_FEED_LIMIT,exclude=[],tag='',viewerSubjectId=null,shareId=null,ownerHandle=null}={}){
+  async moments({limit=MOMENT_FEED_LIMIT,exclude=[],tag='',viewerSubjectId=null,shareId=null,ownerHandle=null,followOnly=false}={}){
+   if(followOnly&&!viewerSubjectId)return {items:[],total:0,groups:[]};
    // #1356 '이 트리만': 공개 조건은 전체와 같고 트리 조건만 더한다. 형식이 틀리면 빈 목록(없는 트리와 같은 답).
    if(shareId!==null&&!SHARE_ID.test(String(shareId)))return {items:[],total:0,groups:[]};
    const ownerSubjectId=ownerHandle===null?null:await resolvePublicOwner(normalizeHandle(ownerHandle));
@@ -433,7 +477,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    const parsedTag=tag?parseTag(clean(tag,28)):null;
    const tagValue=parsedTag?.kindId!==null&&parsedTag?.kindId!==undefined?tagKey(parsedTag.value):null;
    const matchesTag=moment=>!tagValue||(Array.isArray(moment.keywords)&&moment.keywords.some(raw=>{const p=parseTag(raw);return !!p&&p.kindId===parsedTag.kindId&&tagKey(p.value)===tagValue;}));
-   const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400,treeShareId:shareId,ownerSubjectId});
+   const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400,treeShareId:shareId,ownerSubjectId,followOnly});
    const docs=new Map(),roles=new Map(),found=[],groupCounts=new Map(),handleCache=new Map();
    await primeDocuments(shares,docs);
    await primeRoles(shares,roles);
@@ -590,7 +634,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  };
 }
 
-export function createCommunityHandler({authenticate,service,productId}){
+export function createCommunityHandler({authenticate,service,productId,rateLimiter=null,clientIpTrusted=false}){
  async function principal(request,required=true){
   try{return parsePrincipal(await authenticate(request),productId);}
   catch(error){if(!required&&error instanceof ApiError&&error.status===401)return null;if(error instanceof ApiError)throw error;throw new ApiError(503,'auth_unavailable','로그인 연결에 문제가 생겼어요.');}
@@ -606,7 +650,15 @@ export function createCommunityHandler({authenticate,service,productId}){
    const who=await principal(request,false);
    return {status:200,body:await service.momentStage({viewerSubjectId:who?.subjectId??null,shareId:momentStage[1],momentId:momentStage[2]}),headers:NO_STORE};
   }
-  const stageDetail=path.match(/^\/api\/community\/stages\/([A-Za-z0-9_-]{1,80})$/);
+  const sameMoment=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/moments\/([A-Za-z0-9_-]{1,80})\/same-moment$/);
+  if(sameMoment&&method==='GET'){
+   const who=await principal(request,false);
+   await rateRequest(rateLimiter,{productId,scope:'same-moment-read',subjectId:who?.subjectId??null,
+    clientIp:trustedClientIp(request,clientIpTrusted),
+    accountWindows:REQUEST_RATE_LIMITS.visitRead.account,ipWindows:REQUEST_RATE_LIMITS.visitRead.ip});
+   return {status:200,body:await service.sameMoment({viewerSubjectId:who?.subjectId??null,
+    shareId:sameMoment[1],momentId:sameMoment[2]}),headers:NO_STORE};
+  }  const stageDetail=path.match(/^\/api\/community\/stages\/([A-Za-z0-9_-]{1,80})$/);
   if(stageDetail&&method==='GET'){
    const who=await principal(request,false);
    return {status:200,body:await service.stageDetail({viewerSubjectId:who?.subjectId??null,stageId:stageDetail[1],
@@ -618,12 +670,25 @@ export function createCommunityHandler({authenticate,service,productId}){
    const result=await service.voteStage(who.subjectId,stageVote[1],method==='PUT');
    return {status:method==='PUT'?200:204,body:result,headers:NO_STORE};
   }
+  // #1426: private follow APIs. Only the authenticated viewer can read their own list/status.
+  if(path==='/api/community/me/follows'&&method==='GET'){
+   const who=await principal(request);
+   return {status:200,body:await service.myFollows(who.subjectId),headers:NO_STORE};
+  }
+  const follow=path.match(/^\/api\/community\/follows\/([A-Za-z0-9_-]{3,20})$/);
+  if(follow&&['GET','PUT','DELETE'].includes(method)){
+   const who=await principal(request),handle=follow[1];
+   const body=method==='GET'?await service.followingHandle(who.subjectId,handle)
+    :method==='PUT'?await service.followHandle(who.subjectId,handle)
+    :await service.unfollowHandle(who.subjectId,handle);
+   return {status:200,body,headers:NO_STORE};
+  }
   // #627 3단계 '다른 팬 보기' — 공개 경로라 로그인 없이도 부른다. 로그인했으면 자기 트리·차단 관계를 뺀다.
   if(path==='/api/public/tag-moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.tagMoments({tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null}),headers:NO_STORE};}
   // #1025: 공개 세로 순간 무작위 조회(로그인 없이도 부른다). exclude=쉼표로 구분한 본 영상 id.
-  if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner')}),headers:NO_STORE};}
+  if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner'),followOnly:query.get('scope')==='follow'}),headers:NO_STORE};}
   if(path==='/api/community/stats'&&method==='GET'){return {status:200,body:await service.discoverTotals(),headers:{...NO_STORE,'cache-control':'public, max-age=60'}};}
-  if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||''}),headers:NO_STORE};}
+  if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||'',followOnly:query.get('scope')==='follow'}),headers:NO_STORE};}
   // #1356 2단계 '내 순간': 로그인 전용. 본인 작업공간의 세로 순간만 준다(타인 지정 인자는 무시).
   if(path==='/api/community/me/moments'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.myMoments(who.subjectId,{limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean)}),headers:NO_STORE};}
   if(path==='/api/community/me/favorites'&&method==='GET'){const who=await principal(request);return {status:200,body:{shareIds:await service.favorites(who.subjectId)},headers:NO_STORE};}
