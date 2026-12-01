@@ -147,15 +147,6 @@ window.addEventListener('popstate',event=>{
 
 document.addEventListener('lt-media-lightbox-open',()=>recordBookOpen('lightbox'));
 document.addEventListener('lt-media-lightbox-close',event=>{if(!event.detail?.replacing)closeBookHistory('lightbox')});
-// #1287: book scrolling temporarily reduces the parent's floating add button.
-let bookScrollIdle;
-document.addEventListener('scroll',()=>{
- if(!phoneSession())return;
- try{parent.document.body.classList.add('lt-book-scrolling')}catch{return}
- clearTimeout(bookScrollIdle);
- bookScrollIdle=setTimeout(()=>{try{parent.document.body.classList.remove('lt-book-scrolling')}catch{}},180);
-},true);
-window.addEventListener('pagehide',()=>{clearTimeout(bookScrollIdle);try{parent.document.body.classList.remove('lt-book-scrolling')}catch{}});
 
 function setViewChoice(v){
  if(machineState!=='IDLE'){setTimeout(()=>setViewChoice(v),120);return}
