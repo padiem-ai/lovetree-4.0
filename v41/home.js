@@ -493,7 +493,7 @@ function refreshCountsFromParent(){
   const trees=momentListTrees(fresh),entries=momentListEntries({trees:fresh,youtube});
   const picked=homeMomentPick(entries,homeMomentValue,{day:loggedIn?homeDayMoment(fresh):null,trees});
   if(momentList){momentList.trees=trees;momentList.entries=entries;momentList.recent=picked.moment;momentList.recentHeader=picked.header;}
-  if(picked.moment)orbit?.recent?.set(picked.moment,picked.header);
+  if(picked.moment){orbit?.recent?.set(picked.moment,picked.header);setHomePortrait(picked.moment);}
   return true;
 }
 const inboxTree=(Array.isArray(context.trees)?context.trees:[]).find(t=>t?.inbox===true);

@@ -332,6 +332,7 @@ test('#426·#635 추가·둘러보기 단추와 안내 패널이 실제로 동�
   try {
     const h = await boot952(browser, { member: true });
     try {
+      assert.equal(await h.frame.locator('.recent-card').count(), 1, '로그인 첫 화면에는 최근 카드 한 장');
       // 추가 단추(카드 위) → 쓰기 창이 열린다. 궤도 .world가 포인터를 가로채는지는
       // 화면 공통 검사(v41-screen-audit)의 겹침·가림 검사가 맡으므로, 여기서는 눌렀을 때의 동작을 잰다.
       await h.frame.locator('.home-add-top').evaluate(e => e.click());
@@ -364,11 +365,40 @@ test('#426·#635 추가·둘러보기 단추와 안내 패널이 실제로 동�
     // 예시(로그아웃) 가운데 세트의 '어떻게 쓰나요' 단추도 같은 패널을 연다.
     const g = await boot952(browser, { member: false });
     try {
+      assert.equal(await g.frame.locator('.recent-card').count(), 0, '로그아웃 첫 화면에는 내 최근 카드 없음');
       const guide = g.frame.locator('#guidePanel');
       await g.frame.locator('.center .actions [data-do="guide"]').evaluate(e => e.click());
       await guide.waitFor({ state: 'visible', timeout: 5000 });
       assert.equal(await guide.getAttribute('aria-label'), '어떻게 쓰나요');
     } finally { await close952(g); }
+  } finally { await browser.close(); }
+});
+
+test('#1750 첫 화면 문서로 교대하는 동안 요청한 사용 안내가 새 문서에서 열린다', {
+  skip: REQUIRE952 ? false : skip952, timeout: 60_000
+}, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    const h = await boot952(browser, { member: true });
+    try {
+      await h.page.evaluate(() => { location.hash = '#my/book'; });
+      await h.page.frameLocator('#view').locator('html[data-v41-screen="book"]').waitFor();
+      let releaseHome;
+      const gate = new Promise(resolve => { releaseHome = resolve; });
+      const script = url => /\/assets\/v41home-.*\.js$/.test(url.pathname);
+      try {
+        await h.page.route(script, async route => { await gate; await route.continue(); });
+        const request = h.page.waitForRequest(request => script(new URL(request.url())));
+        await h.page.evaluate(() => { location.hash = '#home'; });
+        await request;
+        await h.page.locator('#account-avatar').click();
+        await h.page.locator('#account-guide').click();
+      } finally { releaseHome(); }
+      const guide = h.page.frameLocator('#view').locator('#guidePanel');
+      await guide.waitFor({ state: 'visible', timeout: 5000 });
+      assert.equal(await guide.getAttribute('aria-label'), '어떻게 쓰나요');
+    } finally { await close952(h); }
   } finally { await browser.close(); }
 });
 
