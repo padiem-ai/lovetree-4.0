@@ -356,17 +356,50 @@ CREATE TABLE IF NOT EXISTS lovetree_community_comments (
   status text NOT NULL DEFAULT 'visible' CHECK (status IN ('visible','deleted','hidden')),
   target_kind text NOT NULL DEFAULT 'tree' CONSTRAINT lovetree_community_comments_target_kind_check CHECK (target_kind IN ('tree','moment')),
   moment_id text NOT NULL DEFAULT '',
+  parent_id text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   edited_at timestamptz,
   PRIMARY KEY (product_id, comment_id),
   CONSTRAINT lovetree_community_comments_client_target_key UNIQUE (product_id, subject_id, client_key, target_kind, moment_id),
-  CONSTRAINT lovetree_community_comments_target_pair_check CHECK ((target_kind = 'tree' AND moment_id = '') OR (target_kind = 'moment' AND moment_id <> ''))
+  CONSTRAINT lovetree_community_comments_target_pair_check CHECK ((target_kind = 'tree' AND moment_id = '') OR (target_kind = 'moment' AND moment_id <> '')),
+  CONSTRAINT lovetree_community_comments_parent_self_check CHECK (parent_id IS NULL OR parent_id <> comment_id),
+  CONSTRAINT lovetree_community_comments_parent_fkey FOREIGN KEY (product_id, parent_id) REFERENCES lovetree_community_comments (product_id, comment_id)
 );
 -- Existing deployments lack edited_at. The column is nullable so old rows
 -- remain valid; the same ALTER lives in
 -- server/db/migrations/community-comments-enhance-261104.sql (not auto-applied).
 DO $$ BEGIN ALTER TABLE lovetree_community_comments ADD COLUMN IF NOT EXISTS edited_at timestamptz; END $$;
+-- #1846 2단계(261201): 답글의 부모 댓글 칸. 비어 있으면 일반 댓글이고, 기존 행은 전부 NULL 이라 그대로 보인다.
+-- 같은 문장이 server/db/migrations/community-comment-replies-261201.sql 에도 있다(기존 적용 DB용, 자동 적용 아님).
+DO $$
+BEGIN
+  IF to_regclass('public.lovetree_community_comments') IS NULL THEN
+    RETURN;
+  END IF;
+  ALTER TABLE lovetree_community_comments ADD COLUMN IF NOT EXISTS parent_id text;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'lovetree_community_comments'::regclass
+      AND conname = 'lovetree_community_comments_parent_self_check'
+  ) THEN
+    ALTER TABLE lovetree_community_comments
+      ADD CONSTRAINT lovetree_community_comments_parent_self_check
+      CHECK (parent_id IS NULL OR parent_id <> comment_id);
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conrelid = 'lovetree_community_comments'::regclass
+      AND conname = 'lovetree_community_comments_parent_fkey'
+  ) THEN
+    ALTER TABLE lovetree_community_comments
+      ADD CONSTRAINT lovetree_community_comments_parent_fkey
+      FOREIGN KEY (product_id, parent_id) REFERENCES lovetree_community_comments (product_id, comment_id);
+  END IF;
+END
+$$;
+CREATE INDEX IF NOT EXISTS lovetree_community_comments_parent_idx
+  ON lovetree_community_comments (product_id, parent_id) WHERE parent_id IS NOT NULL;
 -- #1098 2단계(261122): 댓글 표에도 대상 칸을 덧붙인다(기존 행은 'tree'). 같은 idempotency 키라도
 -- 대상이 다르면(트리 댓글 vs 순간 댓글, 순간이 다르면) 다른 요청이므로 유일 제약도 대상까지 본다.
 DO $$

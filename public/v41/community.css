@@ -144,6 +144,13 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 /* #1846 1단계: 댓글 작성자가 트리 주인이면 이름 옆에 붙는 작은 '주인' 칩. 읽기 이름은 '트리 주인'. */
 .community-owner-badge{display:inline-flex;align-items:center;vertical-align:1px;margin-left:2px;padding:0 7px;min-height:20px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-role-hover-bg);color:var(--lt-gold);font-size:12px;line-height:1.4;font-weight:600;white-space:nowrap}
 .moments-comments-list .community-comment p{margin:4px 0 0;color:var(--lt-pearl);font-size:14px;line-height:1.55}
+/* #1846 2단계: 답글 — 부모 댓글 아래에 들여 쓴다. 답글에는 '답글' 단추가 없고, 많으면 몇 개만 보인 뒤 편다. */
+.community-replies{display:grid;gap:8px;margin:4px 0 0 16px;padding-left:12px;border-left:1px solid var(--lt-line)}
+.community-reply-slot{margin:6px 0 0 16px}
+.community-reply-slot:not([hidden]){display:block}
+.community-reply-open,.community-replies-more{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+.community-replies-more{justify-self:start;text-align:left}
+.community-comment.is-deleted p{color:var(--lt-muted);font-style:italic}
 .moments-fallback{position:absolute;inset:0;z-index:3;display:grid;place-items:center}
 .moments-fallback[hidden]{display:none}
 .moments-fallback .lt-fallback-card{width:100%;height:100%;border:0;border-radius:0}

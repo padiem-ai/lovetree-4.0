@@ -154,3 +154,7 @@ import './helpers/explore-design-1576.mjs';
 
 // #1583: 기존 둘러보기 CI 화면 레인에서 회귀 검사를 함께 수행한다.
 import './helpers/explore-followup-1583.mjs';
+
+// #1846 2단계: 댓글 답글 — 같은 화면 시험 레인에서 트리·판 순간·쇼츠 세 곳을 확인한다.
+import './helpers/replies-1846.mjs';
+import './helpers/replies-1846-guest.mjs';
