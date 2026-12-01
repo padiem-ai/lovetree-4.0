@@ -181,3 +181,75 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
  }finally{await browser.close();await new Promise(ok=>server.close(ok));}
 });
 
+
+test('#1842 viewer hide flows on phone and desktop in both themes',{skip:browserUnavailable,timeout:240000},async()=>{
+ const server=await serve();
+ const browser=await chromium.launch({headless:true,args:['--lt-viewer-hide-1842']});
+ try{
+  for(const width of [390,1440])for(const theme of ['night','garden']){
+   const {context,page}=await open(browser,width,theme);
+   const X={...A,id:'fixture-x',videoId:'x4444444444',shareId:'public-tree-x',treeTitle:'Tree X',title:'Fixture X'};
+   const Y={...A,id:'fixture-y',videoId:'y5555555555',shareId:'public-tree-x',treeTitle:'Tree X',title:'Fixture Y'};
+   const rows=[A,B,X,Y,C];
+   const treeRows=[{shareId:A.shareId,title:'Tree A',isPublic:true,momentCount:3},{shareId:X.shareId,title:'Tree X',isPublic:true,momentCount:2}];
+   await context.route('**/api/public/moments?*',route=>{
+    const u=new URL(route.request().url()),share=u.searchParams.get('shareId'),exclude=new Set((u.searchParams.get('exclude')||'').split(','));
+    const list=rows.filter(x=>(!share||x.shareId===share)&&!exclude.has(x.videoId));
+    return reply(route,{items:list.slice(0,2),total:list.length,groups:[]});
+   });
+   await context.route('**/api/community/shares?*',route=>{const q=new URL(route.request().url()).searchParams.get('q');const found=treeRows.filter(x=>!q||x.title.includes(q));return reply(route,{items:found,totalVisible:found.length,groups:[]});});
+   const base='http://127.0.0.1:'+PORT;
+   const title=page.locator('.moments-title');
+   const waitTitle=async value=>page.waitForFunction(t=>document.querySelector('.moments-stage')?.hidden===false&&document.querySelector('.moments-title')?.textContent===t,value,{timeout:15000});
+   const scope=page.locator('.moments-scope-trigger');
+   const hideMenu=page.locator('.moments-owner-menu');
+   const openOwner=async()=>{await page.locator(width===390?'.moments-card-tree':'.moments-tree-owner').click();await hideMenu.waitFor({state:'visible'});};
+   const resetAll=async()=>{await scope.click();await page.locator('.moments-hide-clear').click();};
+   try{
+    await page.goto(base+'/v41/#explore/moments',{waitUntil:'load'});
+    await waitTitle(A.title);
+    const videoBefore=await rect(page.locator('.moments-card'));
+    await openOwner();
+    const buttons=hideMenu.locator('.moments-owner-hide');
+    assert.equal(await buttons.count(),2);
+    assert.deepEqual(await buttons.allTextContents(),['\uC774 \uD2B8\uB9AC \uADF8\uB9CC \uBCF4\uAE30','\uC774 \uC21C\uAC04 \uADF8\uB9CC \uBCF4\uAE30']);
+    for(const b of await buttons.all()){
+     const box=await rect(b);assert.ok(box.width>=44&&box.height>=44);
+     assert.equal(await b.evaluate(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true);
+    }
+    if(SHOTS){mkdirSync(SHOTS,{recursive:true});await page.screenshot({path:join(SHOTS,'1842-'+width+'-'+theme+'-menu.png'),animations:'disabled'});}
+    await buttons.nth(0).click();
+    await waitTitle(X.title);
+    aligned(videoBefore,await rect(page.locator('.moments-card')),'video');
+    const toast=page.locator('#toast .toast-action');
+    await toast.waitFor({state:'visible'});
+    if(SHOTS)await page.screenshot({path:join(SHOTS,'1842-'+width+'-'+theme+'-undo.png'),animations:'disabled'});
+    await page.reload({waitUntil:'load'});await waitTitle(X.title);
+    await scope.click();await page.locator('.moments-scope-chip[data-scope="tree"]').click();
+    await page.locator('.moments-tree-picker-option[data-share-id="'+A.shareId+'"]').click();
+    await waitTitle(A.title);
+    await page.locator('.moments-scope-reset').click();await waitTitle(X.title);
+    await resetAll();await waitTitle(A.title);
+    await openOwner();await hideMenu.locator('.moments-owner-hide').nth(1).click();await waitTitle(B.title);
+    await toast.click();await waitTitle(A.title);
+    await openOwner();await hideMenu.locator('.moments-owner-hide').nth(1).click();await waitTitle(B.title);
+    await page.reload({waitUntil:'load'});await waitTitle(B.title);
+    await resetAll();await waitTitle(A.title);
+    await openOwner();await hideMenu.locator('.moments-owner-hide').nth(0).click();await waitTitle(X.title);
+    await page.locator('#community-tab-trees').click();
+    try{await page.locator('.community-card[data-share-id="'+X.shareId+'"]').waitFor({state:'visible'});}catch(error){console.log('TREE_DIAG',await page.locator('#community-panel').innerText());throw error;}
+    assert.equal(await page.locator('.community-card[data-share-id="'+A.shareId+'"]').count(),0);
+    await page.locator('#community-query').fill('Tree A');
+    await page.locator('#community-query').press('Enter');
+    await page.locator('.community-card[data-share-id="'+A.shareId+'"]').waitFor({state:'visible'});
+    await page.locator('#community-tab-moments').click();await waitTitle(X.title);
+    await resetAll();await waitTitle(A.title);
+    await page.addInitScript(()=>{const storage=Storage.prototype;const get=storage.getItem,set=storage.setItem;storage.getItem=function(k){if(k==='lt41.viewerHide')throw Error('denied');return get.call(this,k);};storage.setItem=function(k,v){if(k==='lt41.viewerHide')throw Error('denied');return set.call(this,k,v);};});
+    await page.reload({waitUntil:'load'});await waitTitle(A.title);
+    await openOwner();await hideMenu.locator('.moments-owner-hide').nth(1).click();await waitTitle(B.title);
+    await toast.click();await waitTitle(A.title);
+    console.log('#1842',width,theme,'PASS');
+   }finally{await context.close();}
+  }
+ }finally{await browser.close();await new Promise(ok=>server.close(ok));}
+});
