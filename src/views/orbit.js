@@ -71,13 +71,13 @@ extraCSS += `
 .index-list{padding:0 14px 92px;gap:8px;min-width:0}
 .index-sticky{position:sticky;top:0;z-index:6;display:grid;gap:8px;align-self:start;padding:6px 0;background:#151118;box-shadow:0 10px 18px -14px #000000a6}
 :host([data-lt-theme=garden]) .index-sticky{background:var(--lt-paper,#f7f0e8)}
-.index-list h2{margin:0 52px 0 0;padding:44px 0 4px;font-size:20px;line-height:1.3;overflow-wrap:anywhere}
+.index-list h2{display:flex;align-items:center;gap:8px;min-height:44px;margin:0 52px 0 0;padding:0 0 4px;font-size:20px;line-height:1.3;overflow-wrap:anywhere}
 .index-list .index-filters{display:flex;flex-wrap:nowrap;gap:8px;margin:0;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:none;min-width:0}
 .index-list .index-filters::-webkit-scrollbar{display:none}
 .index-list .indexFilter{flex:0 0 auto;min-height:44px}
 .index-row-line{position:relative;display:block;min-width:0}
 .index-row-line>[data-lt-moment-row]{width:100%;min-width:0;display:flex;gap:10px;align-items:center;padding:10px 12px}
-.index-list.is-picking [data-lt-moment-row]{padding-left:38px}
+.index-list.is-picking [data-lt-moment-row]{padding-left:54px}
 .index-row-line>[data-lt-moment-row]>.index-row-thumb{width:44px;height:44px;flex:0 0 44px}
 .index-row-body{flex:1 1 auto;min-width:0;display:block}
 .index-row-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}

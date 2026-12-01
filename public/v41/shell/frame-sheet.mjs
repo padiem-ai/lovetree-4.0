@@ -35,12 +35,19 @@ export function createFrameSheet(ctx){
       for(const el of root.querySelectorAll('*'))if(el.shadowRoot&&hasOpenDialog(el.shadowRoot))return true;
       return false;
     };
+    // 순간 목록 창만 별도로 알아채 휴대폰 머리줄 위의 빈 띠를 덮는다.
+    const hasIndexDialog=root=>{
+      if(root.querySelector('dialog[open] .index-list'))return true;
+      for(const el of root.querySelectorAll('*'))if(el.shadowRoot&&hasIndexDialog(el.shadowRoot))return true;
+      return false;
+    };
     // 지금 보이는 장(#view)의 창 상태만 반영한다 — 옛 장이 about:blank로 바뀌어도 상태가 흔들리지 않는다.
     const sync=()=>{const cur=[...document.querySelectorAll('iframe')].find(f=>f.id==='view');
       const doc=cur&&cur.contentDocument;
       const dialogOpen=!!doc&&hasOpenDialog(doc);
       document.body.classList.toggle('lt-sheet-open',!!doc&&hasOpenLayer(doc));
       document.body.classList.toggle('lt-frame-dialog-open',dialogOpen);
+      document.body.classList.toggle('lt-moment-index-open',!!doc&&hasIndexDialog(doc));
       document.body.classList.toggle('lt-layer-open',!!doc&&doc.documentElement.dataset.ltLayerOpen==='1');
       document.body.classList.toggle('lt-book-lightbox-open',!!doc&&!!doc.querySelector('.lt-lightbox'));};
     // 장 안의 대화창이 열리고 닫힐 때(view-a11y의 DIALOGS)도 다시 맞춘다 — 떠 있는 ＋ 단추를 숨긴다.
