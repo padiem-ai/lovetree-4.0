@@ -20,7 +20,7 @@ const moments = [
 ];
 
 test('0. 계산 한 벌은 화면이 부르는 함수만 노출하고, 모델을 화면보다 먼저 부른다', () => {
-  assert.deepEqual(Object.keys(M).sort(), ['buildSpreads', 'connectionSummary', 'emotionTone', 'folioLabel', 'journeyDays', 'journeyTimeline', 'nextMomentOf', 'pageSteps', 'posOfMoment', 'shelfReturn', 'spreadOfPos', 'turnAngle']);
+  assert.deepEqual(Object.keys(M).sort(), ['buildSpreads', 'connectionSummary', 'emotionTone', 'folioLabel', 'journeyDateParts', 'journeyDays', 'journeyTimeline', 'nextMomentOf', 'pageSteps', 'posOfMoment', 'shelfReturn', 'spreadOfPos', 'turnAngle']);
 });
 
 test('1. 펼침면: 순간 둘씩 묶고, 모자라면 동반 페이지(합성)를 만든다', () => {
@@ -247,4 +247,24 @@ test('#1059 표 시험: 책 모델 썸네일이 정본과 같은 id를 쓴다', 
     const want = id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : '';
     assert.equal(item.thumb, want, `책 모델 ${url}`);
   }
+});
+
+test('#1759 이어진 순간 칸은 가져오기 출처를 그대로 붙인다', () => {
+ const list=[
+  { id:'a', title:'북마크 순간', date:'2026-11-30', createdAt:'2026-11-30T00:00:00.000Z', importedFrom:'bookmark' },
+  { id:'b', title:'백업 순간', date:'2026-11-29', createdAt:'2026-11-30T00:01:00.000Z', importedFrom:'backup' },
+  { id:'c', title:'직접 순간', date:'2026-11-28', createdAt:'2026-11-30T00:02:00.000Z' }
+ ];
+ const journey=M.journeyTimeline(list,[],'c',(t)=>t);
+ assert.deepEqual(journey.items.map(i=>i.importedFrom),['bookmark','backup','']);
+});
+
+test('#1759 이어진 순간 날짜 줄은 첫 순간과 출처 사이에 구분을 둔다', () => {
+ const withSource=M.journeyDateParts({date:'2026-11-30',first:true,importedFrom:'bookmark'},(v)=>v);
+ assert.equal(withSource.text,'2026-11-30 · 첫 순간 · 북마크에서 가져옴');
+ assert.equal(withSource.source,'북마크에서 가져옴');
+ const withoutSource=M.journeyDateParts({date:'2026-11-30',first:true},(v)=>v);
+ assert.equal(withoutSource.text,'2026-11-30 · 첫 순간','직접 만든 순간은 표시 없이 그대로다');
+ const noFirst=M.journeyDateParts({date:'2026-11-30',importedFrom:'backup'},(v)=>v);
+ assert.equal(noFirst.text,'2026-11-30 · 백업에서 가져옴','출처가 맨 앞이 아니면 구분을 둔다');
 });

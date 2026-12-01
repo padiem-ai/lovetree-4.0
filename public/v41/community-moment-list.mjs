@@ -9,6 +9,8 @@
 import {memberLoginUrl} from './member-entry.mjs';
 import {readTheme} from './header-state.mjs';
 
+const IMPORT_LABELS={bookmark:'북마크에서 가져옴',backup:'백업에서 가져옴'};
+const importLabel=value=>IMPORT_LABELS[value]||'';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
 
 const loginHref=()=>{try{return memberLoginUrl(readTheme(typeof globalThis!=='undefined'?globalThis.localStorage:null));}catch{return '';}}; 
@@ -47,6 +49,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
   const head=el('div','community-moment-head');
   head.append(el('span','community-moment-title',moment.title||'무제 순간'));
   if(moment.date)head.append(el('small','community-moment-date',when(moment.date)));
+  const source=importLabel(moment.importedFrom);if(source)head.append(el('span','community-moment-source',source));
   const actions=el('div','community-moment-actions');
   const heart=el('button','community-mini community-moment-heart');
   heart.type='button';heart.dataset.communityAction='moment-heart';heart.dataset.momentId=moment.id;

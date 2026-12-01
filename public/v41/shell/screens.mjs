@@ -225,6 +225,8 @@ export function createScreens(deps) {
     closePanels?.();
     if ($('community-panel')?.open) closeDialog($('community-panel'));
     setCurrent(file);
+    // 첫 여정 표시: 여정 화면에서만 아래 줄 여백·새 소식 숨김이 붙는다(#1819).
+    document.body.classList.toggle('lt-journey', file === 'first-journey.html');
     // 탭에서 연 개인 화면만 빈 상태로 유지한다. 지도 상세 → 책 등 내부 이동은
     // 기존 예시 감상 경로를 그대로 쓰며, 인증·예시 데이터 지연으로도 탭 빈 상태를 덮지 않는다.
     if (!isGuest() || file === 'src064-orbit.html') guestTabSelected = false;

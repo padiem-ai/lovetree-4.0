@@ -69,3 +69,84 @@ test('member gallery board action opens the matching example, leaving member sel
  assert.deepEqual(sent,[{type:'lt41-example',view:'track58-pinboard.html',momentId:'m01'}]);
  assert.equal(c.momentId,'m02');
 });
+
+
+// #1783: 빌드 결과를 표준 HTML 파서로 읽어 문서 헤드의 아이콘 링크를 확인한다.
+// 소스 코드 문자열 검색이 아니라 빌드된 문서 구조와 실제 정적 HTTP 응답을 검증한다.
+test('#1783 빌드 HTML 전체의 파비콘 경로와 루트 HTTP 200', {timeout:45000}, async t => {
+  const {execFileSync} = await import('node:child_process');
+  const {readdir,stat} = await import('node:fs/promises');
+  const {existsSync,createReadStream} = await import('node:fs');
+  const {createServer} = await import('node:http');
+  const path = await import('node:path');
+  const {fileURLToPath} = await import('node:url');
+  const {listenOnSafePort} = await import('./helpers/safe-port.mjs');
+  const root = path.resolve(fileURLToPath(new URL('../dist/',import.meta.url)));
+  if(!existsSync(path.join(root,'v41','index.html'))) {
+    t.skip('빌드 결과가 없습니다. npm run build 뒤 실행합니다.'); return;
+  }
+  const htmlFiles=[];
+  const walk=async (dir,prefix='')=>{
+    for(const item of await readdir(dir,{withFileTypes:true})) {
+      const name=prefix?prefix+'/'+item.name:item.name;
+      if(item.isDirectory()) await walk(path.join(dir,item.name),name);
+      else if(item.isFile() && item.name.endsWith('.html')) htmlFiles.push(name);
+    }
+  };
+  await walk(root);
+  htmlFiles.sort();
+  for(const name of ['index.html','admin.html','404.html','v41/index.html','v41/home.html']) {
+    assert.ok(htmlFiles.includes(name),'빌드 입구 누락: '+name);
+  }
+  assert.ok(htmlFiles.length>=12,'빌드 HTML 입구 누락');
+  const parser=[
+    'import json,sys',
+    'from pathlib import Path',
+    'from html.parser import HTMLParser',
+    'class P(HTMLParser):',
+    ' def __init__(self):',
+    '  super().__init__(); self.in_head=False; self.icons=[]',
+    ' def handle_starttag(self,tag,attrs):',
+    '  if tag=="head": self.in_head=True',
+    '  if tag=="link":',
+    '   d=dict(attrs)',
+    '   if "icon" in (d.get("rel") or "").split(): self.icons.append({"href":d.get("href"),"type":d.get("type"),"inHead":self.in_head})',
+    ' def handle_endtag(self,tag):',
+    '  if tag=="head": self.in_head=False',
+    'root=Path(sys.argv[1])',
+    'out={}',
+    'for p in sorted(root.rglob("*.html")):',
+    ' doc=P();doc.feed(p.read_text(encoding="utf-8"));out[p.relative_to(root).as_posix()]=doc.icons',
+    'print(json.dumps(out,ensure_ascii=False))'
+  ].join('\n');
+  const scanned=JSON.parse(execFileSync('python',['-c',parser,root],{encoding:'utf8',timeout:20000}));
+  assert.deepEqual(Object.keys(scanned).sort(),htmlFiles,'빌드 HTML 전부 파싱');
+  for(const [filename,links] of Object.entries(scanned)) {
+    assert.deepEqual(links,[{href:'/favicon.ico',type:'image/x-icon',inHead:true}],
+      filename+'의 <head> 아이콘 링크가 한 벌인지 확인');
+    assert.equal(new URL(links[0].href,'https://example.test/v41/views/').pathname,'/favicon.ico');
+  }
+  const server=createServer(async(req,res)=>{
+    try {
+      const pathname=decodeURIComponent(new URL(req.url||'/','http://127.0.0.1').pathname);
+      const file=path.resolve(root,pathname.replace(/^\/+/, '') || 'index.html');
+      if(file!==root && !file.startsWith(root+path.sep)){res.writeHead(403).end();return;}
+      const info=await stat(file);
+      if(!info.isFile()){res.writeHead(404).end();return;}
+      res.writeHead(200,{'content-type':file.endsWith('.ico')?'image/x-icon':'text/html; charset=utf-8','content-length':info.size});
+      createReadStream(file).pipe(res);
+    }catch{res.writeHead(404).end();}
+  });
+  try {
+    await listenOnSafePort(server,'127.0.0.1');
+    const response=await fetch('http://127.0.0.1:'+server.address().port+'/favicon.ico');
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('content-type'),'image/x-icon');
+    const bytes=new Uint8Array(await response.arrayBuffer());
+    assert.ok(bytes.length>=100,'빈 아이콘 파일 금지');
+    assert.deepEqual(Array.from(bytes.slice(0,4)),[0,0,1,0],'실제 ICO 형식');
+  }finally {
+    await new Promise(resolve=>server.close(resolve));
+  }
+  console.log('#1783 빌드 HTML '+htmlFiles.length+'개 공통 아이콘과 /favicon.ico HTTP 200 확인');
+});

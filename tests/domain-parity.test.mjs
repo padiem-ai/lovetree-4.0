@@ -219,3 +219,27 @@ for (const [name,domain] of [['서버',server],['화면',screen]]) {
     assert.ok(Object.keys(unknown).length<32);
   });
 }
+
+
+test('#1428: 길 생성·정렬·삭제·저장 검증은 두 도메인 사본이 같은 결과다', () => {
+  const raw = structuredClone(FIXED_STATE);
+  const baseA = server.validateState(raw).trees[0];
+  const baseB = screen.validateState(structuredClone(FIXED_STATE)).trees[0];
+  const input = {title:'기억 길', reflection:'여러 갈래의 마음', momentIds:['m3','m1','m2'], public:true};
+  const clock = '2026-12-01T00:00:00.000Z';
+  const a = server.createPath(baseA,input,clock,()=> 'path-one');
+  const b = screen.createPath(baseB,input,clock,()=> 'path-one');
+  assert.deepEqual(b,a);
+  const a2=server.reorderPath(a,'path-one',['m2','m3','m1'],clock);
+  const b2=screen.reorderPath(b,'path-one',['m2','m3','m1'],clock);
+  assert.deepEqual(b2,a2);
+  const a3=server.removeMoment(a2,'m2',clock);
+  const b3=screen.removeMoment(b2,'m2',clock);
+  assert.deepEqual(b3,a3);
+  const a4=server.removePathMoment(a3,'path-one','m3',clock);
+  const b4=screen.removePathMoment(b3,'path-one','m3',clock);
+  assert.deepEqual(b4,a4);
+  assert.deepEqual(screen.validateState({version:1,trees:[b4]}),server.validateState({version:1,trees:[a4]}));
+  assert.deepEqual(server.normalizePaths([{...a4.paths[0],momentIds:[]}],a4.moments),
+                   screen.normalizePaths([{...b4.paths[0],momentIds:[]}],b4.moments));
+});
