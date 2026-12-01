@@ -141,6 +141,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 .moments-comments-list{display:grid;gap:10px;margin:0 0 12px}
 .moments-comments-list .community-comment{border:1px solid var(--lt-line);border-radius:var(--lt-r-card,14px);padding:10px 12px}
 .moments-comments-list .community-comment small{color:var(--lt-muted)}
+/* #1846 1단계: 댓글 작성자가 트리 주인이면 이름 옆에 붙는 작은 '주인' 칩. 읽기 이름은 '트리 주인'. */
+.community-owner-badge{display:inline-flex;align-items:center;vertical-align:1px;margin-left:2px;padding:0 7px;min-height:20px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-role-hover-bg);color:var(--lt-gold);font-size:12px;line-height:1.4;font-weight:600;white-space:nowrap}
 .moments-comments-list .community-comment p{margin:4px 0 0;color:var(--lt-pearl);font-size:14px;line-height:1.55}
 .moments-fallback{position:absolute;inset:0;z-index:3;display:grid;place-items:center}
 .moments-fallback[hidden]{display:none}

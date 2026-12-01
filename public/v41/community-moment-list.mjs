@@ -7,6 +7,7 @@
 //   로그아웃(401)에는 트리 댓글과 같은 '새 창에서 로그인' 안내를 곁들인다.
 // · 응답 모양이 다르면(예전 모의 응답 등) 조용히 숨는다 — 판의 나머지 검사(겹침·넘침)를 흔들지 않게.
 import {memberLoginUrl} from './member-entry.mjs';
+import {commentHead} from './community-comment-head.mjs';
 import {readTheme} from './header-state.mjs';
 
 const IMPORT_LABELS={bookmark:'북마크에서 가져옴',backup:'백업에서 가져옴'};
@@ -87,7 +88,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
    const rows=list.map((comment)=>{
     const item=el('article','community-comment');
     const edited=comment.edited?' · 수정됨':'';
-    item.append(el('small','',`${comment.aiTester?'AI 명예회원 · ':''}${comment.authorLabel} · ${when(comment.createdAt)}${edited}`));
+    item.append(commentHead(comment,{lead:comment.aiTester?'AI 명예회원 · ':'',tail:` · ${when(comment.createdAt)}${edited}`}));
     item.append(el('p','',comment.body));
     if(comment.canDelete){
      const remove=el('button','community-link','삭제');

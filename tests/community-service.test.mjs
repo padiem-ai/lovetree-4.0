@@ -318,6 +318,21 @@ test('comments use an idempotency key, hide account ids and enforce author, tree
  assert.equal(communityRepo.inspect().audits.length,1);
 });
 
+test('#1846 1단계: 댓글 작성자가 트리 주인이면 isOwner만 true — 응답 필드는 그대로, 주인 id는 나가지 않는다',async()=>{
+ const {handle}=await setup(),path=`/api/community/shares/${'s'.repeat(24)}/comments`;
+ const owner=await call(handle,'POST',path,{account:'alice',key:'owner-key-0101',body:{body:'주인의 말'}});
+ assert.equal(owner.status,201);assert.equal(owner.body.comment.isOwner,true);
+ await call(handle,'POST',path,{account:'bob',key:'owner-key-0102',body:{body:'손님의 말'}});
+ const list=await call(handle,'GET',path,{account:'bob'});
+ const seen=Object.fromEntries(list.body.comments.map(comment=>[comment.body,comment]));
+ assert.equal(seen['주인의 말'].isOwner,true);assert.equal(seen['손님의 말'].isOwner,false);
+ assert.deepEqual(Object.keys(seen['손님의 말']).sort(),['authorLabel','body','canDelete','canEdit','createdAt','edited','id','isOwner','mine','updatedAt']);
+ assert.equal(JSON.stringify(list.body).includes('alice'),false);assert.equal(JSON.stringify(list.body).includes('bob'),false);
+ const edited=await call(handle,'PATCH',`/api/community/comments/${owner.body.comment.id}`,{account:'alice',body:{body:'고친 주인의 말'}});
+ assert.equal(edited.body.comment.isOwner,true);
+ assert.equal((await call(handle,'GET',path)).body.comments.find(comment=>comment.body==='고친 주인의 말').isOwner,true);
+});
+
 test('memory repo deleteComment follows the PostgreSQL rule: author or share owner delete, admin hides with an audit row',async()=>{
  const {communityRepo}=await setup(),shareId='s'.repeat(24);
  for(const commentId of ['c1','c2','c3'])await communityRepo.createComment({productId:PRODUCT,commentId,shareId,subjectId:'bob',body:'댓글',clientKey:'repo-'+commentId});
