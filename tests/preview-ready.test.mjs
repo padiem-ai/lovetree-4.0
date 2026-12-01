@@ -3,7 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { functionsReady, pageReady, isNotYetUp, READY_TIMEOUT_MS, READY_INTERVAL_MS, READY_PATH, PAGE_READY_TIMEOUT_MS, PAGE_READY_PATH } from '../tools/postdeploy/preview-ready.mjs';
+import {
+  deploymentReady, functionsReady, pageReady, isNotYetUp, selectPreviewDeployment,
+  READY_TIMEOUT_MS, READY_INTERVAL_MS, READY_PATH, PAGE_READY_TIMEOUT_MS, PAGE_READY_PATH, PREVIEW_STABLE_MS
+} from '../tools/postdeploy/preview-ready.mjs';
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
@@ -225,4 +228,98 @@ test('#1850 끝내 배포되지 않으면 기한에 cold를 반환하고 시도 
   assert.equal(await probe.run(), 'cold');
   assert.deepEqual(probe.calls.map(({ time }) => time), [0, 3000, 6000]);
   assert.match(probe.logs.at(-1), /3번 시도\(9000ms 경과\).*배포 준비 안 됨\(cold\)/);
+});
+
+const preview = 'https://a1b2c3d4.lovetree-4-0.pages.dev';
+const revision = 'a'.repeat(40);
+
+function deploymentProbe(override) {
+  let clock = 0;
+  const calls = [];
+  const logs = [];
+  const options = {
+    now: () => clock,
+    sleep: async (ms) => { clock += ms; },
+    log: (message) => logs.push(message),
+    fetcher: async (href, request) => {
+      const url = new URL(href);
+      const path = url.pathname;
+      const call = { path, url, request, time: clock };
+      calls.push(call);
+      const replacement = override?.(call);
+      if (replacement) return replacement;
+      if (path === '/v41/build-revision.json') return Response.json({ sha: revision });
+      if (path.startsWith('/api/')) return Response.json({ error: { code: 'storage_unavailable' } }, { status: 503 });
+      if (path === '/assets/main.js') return new Response('export {};', { headers: { 'content-type': 'text/javascript' } });
+      if (path === '/v41/home.css') return new Response('html {}', { headers: { 'content-type': 'text/css' } });
+      if (path === '/robots.txt') return new Response('User-agent: *');
+      return new Response(`
+        <title>러브트리 4.1</title>
+        <script type="module" src="/assets/main.js"></script>
+        <link rel="stylesheet" href="home.css">
+      `);
+    }
+  };
+  return { calls, logs, options, run: () => deploymentReady(preview, revision, options) };
+}
+
+test('#1882 단일 문서는 먼저 뜨더라도 재접속과 알림이 안정된 뒤에만 검사를 시작한다', async () => {
+  const probe = deploymentProbe(({ url, path, time }) => {
+    if ((path === '/api/notices/active' && time === 9000) ||
+        (url.searchParams.get('rl') === '33000-home')) {
+      return new Response('Deployment Not Found', {
+        status: 404, headers: { 'cf-cache-status': 'HIT', age: '2', 'cf-ray': 'test-IAD' }
+      });
+    }
+  });
+  assert.equal(await pageReady(preview, probe.options), 'ready');
+  assert.equal(probe.calls.at(-1).time, 0);
+  assert.equal(await probe.run(), 'ready');
+  assert.equal(PREVIEW_STABLE_MS, 36000);
+  assert.equal(probe.calls.at(-1).time, 36000 + PREVIEW_STABLE_MS);
+  assert.ok(probe.calls.every(({ request }) => request.cache === 'no-store' &&
+    request.headers['cache-control'] === 'no-cache' && request.signal instanceof AbortSignal));
+  assert.ok(probe.calls.some(({ url }) => url.search === '?rl=33000-book'));
+  assert.ok(probe.calls.some(({ url }) => url.search === '?channel=banner'));
+  assert.equal(probe.calls.find(({ path }) => path === '/v41/home.html').request.redirect, 'follow');
+  assert.deepEqual(probe.calls.slice(-2).map(({ path }) => path), ['/assets/main.js', '/v41/home.css']);
+  assert.ok(probe.logs.some(message => message.includes('/v41/?rl=33000-home HTTP 404 cache=HIT age=2 colo=IAD')));
+  assert.match(probe.logs.at(-1), /시작 자산 2개, 배포 커밋 일치/);
+});
+
+test('#1882 문서와 알림의 404, 일반 503, 다른 커밋, 자산 404는 준비로 통과하지 않는다', async (t) => {
+  const scenarios = [
+    ['문서 404', ({ url }) => url.searchParams.has('rl'), () => new Response(null, { status: 404 })],
+    ['알림 404', ({ path }) => path === '/api/notices', () => Response.json({ error: {} }, { status: 404 })],
+    ['알림 503', ({ path }) => path === '/api/notices', () => Response.json({ error: { code: 'bad_gateway' } }, { status: 503 })],
+    ['다른 커밋', ({ path }) => path.endsWith('build-revision.json'), () => Response.json({ sha: 'b'.repeat(40) })],
+    ['자산 404', ({ path }) => path === '/assets/main.js', () => new Response(null, { status: 404 })]
+  ];
+  for (const [label, matches, response] of scenarios) {
+    await t.test(label, async () => {
+      const probe = deploymentProbe(call => matches(call) ? response() : null);
+      assert.equal(await probe.run(), 'cold');
+      assert.equal(probe.calls.at(-1).time, PAGE_READY_TIMEOUT_MS - READY_INTERVAL_MS);
+      assert.match(probe.logs.at(-1), /\(600000ms 경과\).*cold/);
+    });
+  }
+});
+
+test('#1882 가장 최근 정식 배포 체크가 성공하면 고유 주소를 사용한다', () => {
+  const check = {
+    id: 10,
+    name: 'Cloudflare Pages',
+    app: { slug: 'cloudflare-workers-and-pages' },
+    status: 'completed',
+    conclusion: 'success',
+    completed_at: '2026-12-01T14:54:34Z',
+    output: { summary: `[별칭](https://preview-branch.lovetree-4-0.pages.dev) [배포](${preview})` }
+  };
+  const otherApp = { ...check, id: 20, app: { slug: 'other-app' } };
+  const otherAlias = { ...check, output: { summary: 'https://preview-branch.lovetree-4-0.pages.dev' } };
+  assert.deepEqual(selectPreviewDeployment([otherApp, check]), { url: preview, completedAt: check.completed_at });
+  assert.equal(selectPreviewDeployment([otherApp]).url, undefined);
+  assert.equal(selectPreviewDeployment([otherAlias]).url, undefined);
+  assert.equal(selectPreviewDeployment([check, { ...check, id: 11, status: 'in_progress' }]).url, undefined);
+  assert.equal(selectPreviewDeployment([check, { ...check, id: 11, conclusion: 'failure' }]).terminal, true);
 });

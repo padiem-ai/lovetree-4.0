@@ -5,7 +5,7 @@ import { chromium } from 'playwright-core';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FRAME_LOAD_COUNTER, FRAME_RELOAD_LIMIT, HOME_CARD_STATE, RELOAD_SCREENS, reloadCheckId } from './frame-reload.mjs';
+import { FRAME_LOAD_COUNTER, FRAME_RELOAD_LIMIT, HOME_CARD_STATE, RELOAD_SCREENS, frameReloadUrl, reloadCheckId } from './frame-reload.mjs';
 import { PREVIEW_SKIP_DETAIL, isPreviewTarget, previewSkippedConsoleErrors } from './preview-target.mjs';
 import { judgeFlatFrame, measureFlatFrameInPage } from './flat-frame.mjs';
 import { COMMUNITY_CARD_SELECTOR, waitForCommunityCards } from './community-read.mjs';
@@ -865,13 +865,10 @@ async function checkResponsive(page, width, height, outDir, stamp) {
 // 첫 화면은 5초 뒤 카드 중 transform이 빈 카드 0장, 가운데 안전 구역 침범 0도 함께 본다.
 // 2026-11-12 사고(초당 약 6회 다시 뜸)를 배포 직후에 잡는 것이 목적이다. 근거: 4055286 빌드는 fail, 0693a8e(수리) 다음은 pass.
 async function checkFrameReloads(page, target, opts, stamp) {
-  const base = new URL(target.href);
   const WATCH_MS = 5000;
   const results = [];
   for (const screen of RELOAD_SCREENS) {
-    const url = new URL(base.href);
-    url.search = `?rl=${Date.now()}-${screen.key}`;
-    url.hash = screen.key === 'home' ? '' : `#${screen.tab}`;
+    const url = frameReloadUrl(target, screen);
     await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: opts.timeout }).catch(() => {});
     // 세는 장치를 화면 문서보다 먼저 심는다(이미 지난 load는 1로 잡고, 이후 load만 더한다).
     await page.evaluate(FRAME_LOAD_COUNTER).catch(() => {});
