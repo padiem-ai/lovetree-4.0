@@ -57,14 +57,14 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
           const capture=async (name)=>{if(shots)await page.screenshot({path:`${shots}/${key}-${name}.png`,animations:'disabled'});};
           const count=frame.locator('.home-count-name').filter({hasText:/^모두의 순간$/});
           await count.waitFor({state:'visible',timeout:15000});
-          const stats=await frame.locator('.home-count-name').evaluateAll(elements=>elements.map(el=>{
+          const stats=await frame.locator('.home-count-item').evaluateAll(elements=>elements.map(el=>{
             const box=el.getBoundingClientRect();
             const shift=frameElement.getBoundingClientRect();
             const notice=parent.document.getElementById('updates-card');
             const band=notice.getBoundingClientRect();
             const top=box.top+shift.top,bottom=box.bottom+shift.top;
             const noticeOverlap=!notice.hidden&&top<band.bottom&&bottom>band.top&&box.right+shift.left>band.left&&box.left+shift.left<band.right;
-            return {name:el.textContent,top,bottom,noticeOverlap};
+            return {name:el.querySelector('.home-count-name').textContent,top,bottom,noticeOverlap};
           }));
           if(phone&&height>=740){
             const expected=member?['순간','정리 전','모두의 트리','모두의 순간','내 트리','내 공개 트리']:['예시 모두의 트리','모두의 순간'];

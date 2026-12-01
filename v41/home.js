@@ -581,6 +581,9 @@ homeDesign1571.textContent=`
  .center .actions .home-action-group,.center .actions[data-inline] .home-action-group{gap:0}
  .home-count-line + .home-count-line{margin-top:0}
 }
+@media(max-width:520px) and (max-height:700px){
+ :host(:not([data-lt-home-portrait])) .center:has(.recent-card){top:calc(48% + 14px)}
+}
 /* 이름표는 정원에서도 충분히 진한 공통 보조 글자색을 사용한다. */
 /* 카드 글자 상자 크기는 그대로 두고 가상 요소 누름 영역만 44px 이상으로 만든다. */
 .recent-head-row>.recent-head,.recent-head-row>.recent-change{z-index:1}

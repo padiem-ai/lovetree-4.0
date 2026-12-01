@@ -54,7 +54,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  function openGuideFromMenu(){
   closeAccountMenu();
   guideRequested=true;
-  if(deps.current!=='src064-orbit.html')show('src064-orbit.html');
+  if(deps.current!=='src064-orbit.html'||$('community-panel')?.open)show('src064-orbit.html');
   sendRequestedGuide();
  }
  $('account-guide').onclick=openGuideFromMenu;
