@@ -10,9 +10,11 @@ export function mountStageInsets(stage) {
   const banner = doc.getElementById('notice-banner');
   const pointers = new Map();
   let suppressClick = null;
+  let observedCaption = null;
 
   function sync() {
     const caption = doc.getElementById('lt-visitor-caption');
+    if(caption&&caption!==observedCaption){observer.observe(caption);observedCaption=caption;}
     const row = links?.getBoundingClientRect();
     // 아래 줄이 화면에 고정된 경우에만 그 높이만큼 여백을 둔다. 여정에서는 흐름 안에 있어 겹치지 않는다(#1819).
     const reservesLinks = doc.body.matches('.home-screen, .share-visitor, .lt-journey') && row?.height &&

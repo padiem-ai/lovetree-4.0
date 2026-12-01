@@ -637,6 +637,7 @@ export function createMessages(deps) {
     isMember: () => getMember()?.snapshot().phase === 'synced' && !!getMember()?.snapshot().writable,
     requireLogin: intent => requireLogin(intent),
     writeMember: () => deps.writeMember?.() || false,
+    communityFollows: deps.communityFollows,
     onShareOwn: () => {
       closeDialog($('community-panel'));
       if (!getMember()?.snapshot().owned) { requireLogin('new-tree'); return; }

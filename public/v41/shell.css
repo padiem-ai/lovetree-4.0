@@ -1459,6 +1459,10 @@ body>.tree-popover.lt-toolbar-picker[hidden]{display:none}
 .visitor-owner-note{color:var(--lt-role-text-muted);white-space:normal}
 .visitor-owner-link{display:inline-flex;align-items:center;min-width:44px;min-height:44px;padding:0 4px;color:inherit;pointer-events:auto}
 .visitor-owner-link:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.visitor-owner-follow{min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:inherit;pointer-events:auto}
+.visitor-owner-follow:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.visitor-follow-notice{color:var(--lt-role-text-muted);white-space:normal}
+.visitor-follow-notice:empty{display:none}
 @media(max-width:780px){#lt-visitor-caption{--lt-visitor-pad:8px}}
 body.lt-header-visitor #toast[data-visitor-intro]{display:none}
 /* #1448: 트리 고르기 목록의 표지 칸은 그림이 없거나 늦게 와도 첫 글자 표지가 아래에 보인다. */

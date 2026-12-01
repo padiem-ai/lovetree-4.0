@@ -449,6 +449,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel a.moments-owner-action{display:flex;align-items:center;box-sizing:border-box;text-decoration:none}
 #community-panel .moments-owner-menu [hidden]{display:none}
 #community-panel .moments-owner-action:disabled{opacity:.6}
+#community-panel .moments-follow-notice{padding:4px 8px;color:var(--lt-role-input-ink);font-size:13px}
+#community-panel .moments-follow-notice:empty{display:none}
 #community-panel .moments-hide-clear{font-size:12px;white-space:normal}
 #community-panel .moments-tree-picker-option{display:flex;align-items:center;gap:10px}
 #community-panel .moments-tree-pick-copy{display:flex;flex-direction:column;gap:2px;min-width:0}
@@ -614,6 +616,17 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 .community-owner-label{font-size:1rem;overflow-wrap:anywhere}
 .community-owner-all{min-height:44px;min-width:88px;padding:0 16px;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;cursor:pointer}
 .community-owner-all:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+#community-panel .community-tree-scope{position:relative;align-self:flex-start;width:max-content;margin:0 0 8px;padding:0;border:0}
+#community-panel .community-tree-scope-trigger,#community-panel .community-tree-scope-option{
+ min-height:44px;padding:0 12px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);
+ background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-size:13px
+}
+#community-panel .community-tree-scope-options{
+ position:absolute;inset:calc(100% + 4px) auto auto 0;z-index:9;display:grid;gap:4px;min-width:100%;padding:4px;
+ border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-bg)
+}
+#community-panel .community-tree-scope-option[aria-pressed=true]{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
+@media(max-width:780px){#community-panel .community-tree-scope{order:3}}
 
 /* #1858: 펼친 두 칸은 기존 세 열 바깥에 둬 영상과 조작 줄의 치수를 보존한다. */
 #community-moments-panel .moments-preview{display:none}
