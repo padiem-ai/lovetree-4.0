@@ -1873,6 +1873,8 @@ html[data-lt-theme=garden] .notice-banner{background:var(--lt-paper);color:var(-
 .notice-item-link{min-height:44px;margin-top:10px;padding:8px 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,230,166,.08);color:inherit}
 #notices-link.has-dot::after{content:'';display:inline-block;width:7px;height:7px;margin-left:4px;border-radius:50%;background:var(--lt-rose)}
 @media(max-width:520px){.notice-banner{padding-inline:10px}.notice-banner-link{padding:0 9px;font-size:12px}#notices-panel .notices-surface{padding-inline:16px}.notice-item-date{display:none}}
+/* #1800: 높이 500 이하 가로 화면은 #1826으로 새 소식 '보기' 단추만 우측 위에 산다. 띠의 닫기·링크 단추가 그 단추 아래 깔려 눌 수 없었다(844×390 실측: 닫기 겹침 1517px²). '보기' 단추(오른쪽 16px + 카드 54.5px)와 겹치지 않는 폭만큼 띠의 오른쪽 여백을 비워 띠 단추를 왼쪽으로 옮긴다. #1826의 단추 자리는 그대로 둔다. */
+@media(max-height:500px){.notice-banner{padding-right:80px}}
 body.home-screen .home-links #notices-link{min-width:0}
 @media(max-width:520px){body.home-screen.lt-fab-ok .home-links{left:12px;transform:none}}
 

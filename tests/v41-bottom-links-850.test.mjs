@@ -627,3 +627,38 @@ test('공지 띠는 무대를 밀고, 닫아도 목록에는 남으며 안 읽�
     } finally { await ctx.close(); }
   } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
 });
+
+test('공지 띠 닫기·링크 단추는 짧은 가로 화면에서 보기 단추와 겹치지 않고 실제로 닫힌다(844·740)', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const notice = {
+    id: 'notice-1', kind: 'service', priority: 'critical', title: '긴급 점검 안내', body: '오늘 밤 점검이 있어요.',
+    link: { label: '자세히 보기', path: '/v41/#settings/handle' }, channels: ['list', 'banner', 'inbox'],
+    pinned: false, dismissible: true, endsAt: '2026-12-01T00:00:00.000Z', publishedAt: '2026-11-30T00:00:00.000Z', seen: false
+  };
+  try {
+    for (const [width, height] of [[844, 390], [740, 360]]) {
+      const { ctx, page, errors } = await openShellState(browser, origin, { kind: 'member', screen: 'home', width, height, notices: { items: [notice], active: [notice] } });
+      try {
+        await page.waitForFunction(() => !document.getElementById('notice-banner').hidden);
+        const measured = await page.evaluate(() => {
+          const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
+          const view = rect(document.getElementById('updates-view'));
+          const close = rect(document.getElementById('notice-banner-close'));
+          const linkEl = document.getElementById('notice-banner-link');
+          const link = linkEl ? rect(linkEl) : null;
+          const area = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+          return { view, close, link, overlapClose: area(view, close), overlapLink: link ? area(view, link) : 0 };
+        });
+        const tag = `${width}x${height}`;
+        assert.equal(measured.overlapClose, 0, `${tag}: 닫기 단추와 보기 단추 겹침 0px² (${measured.overlapClose})`);
+        assert.equal(measured.overlapLink, 0, `${tag}: 링크 단추와 보기 단추 겹침 0px² (${measured.overlapLink})`);
+        await page.locator('#notice-banner-close').click();
+        await page.waitForFunction(() => document.getElementById('notice-banner').hidden);
+        assert.deepEqual(errors, [], '화면 스크립트 오류 없음');
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});
