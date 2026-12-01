@@ -1672,6 +1672,7 @@ body.home-screen .updates-card:not([hidden]){
 /* #1571: 회원의 오래된 바닥 132px 규칙이 새 상대 배치를 끌어올리지 않게 한다. */
 @media(max-width:520px) and (min-height:841px){
  body.home-screen.lt-fab-ok[data-member="in"] .updates-card:not([hidden]){bottom:calc(62px + env(safe-area-inset-bottom))}
+ body.home-screen.lt-fab-ok:not(.home-existing) .updates-card:not([hidden]){bottom:calc(76px + env(safe-area-inset-bottom))}
 }
 
 /* #1571: 알림 단추는 원래 38px 외형과 안쪽 여백을 유지한다.

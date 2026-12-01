@@ -256,7 +256,8 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
         check(groups.every(g=>g.btnH>=44),key+' 단추 누름 높이 44px 이상 '+JSON.stringify(groups.map(g=>[g.label,g.btnH])));
          check(JSON.stringify(groups.map(g=>g.count))===JSON.stringify(member?['순간 14|정리 전 3','모두의 트리 17|모두의 순간 1.2k','내 트리 3|내 공개 트리 1']:['',(signedIn?'':'예시 ')+'모두의 트리 17|모두의 순간 1.2k','']),key+' 숫자 귀속');
         for(const g of groups.filter(g=>g.count)){
-          check(g.inner>=4&&g.inner<=6&&g.font>=12&&g.widthDiff<=1,key+' 숫자 표 폭·간격 '+JSON.stringify(g));
+          const countGap = width===390 ? g.inner===0 : g.inner>=4&&g.inner<=6;
+          check(countGap&&g.font>=12&&g.widthDiff<=1,key+' 숫자 표 폭·간격 '+JSON.stringify(g));
           for(const row of g.rows){
             check(Math.abs(row.left)<=1&&Math.abs(row.right)<=1&&row.gap>=3&&row.dy<=1&&row.nowrap==='nowrap',key+' 이름 왼쪽·숫자 오른쪽·한 줄 '+JSON.stringify(row));
             check(row.weight>=700&&row.numeric.includes('tabular-nums')&&row.valueColor!==rose&&row.valueColor===(theme==='night'?'rgb(245, 241, 233)':'rgb(64, 53, 54)')&&row.labelColor===(theme==='night'?'rgb(155, 152, 166)':'rgb(111, 96, 90)'),key+' 숫자 굵기·색·고정폭 '+JSON.stringify(row));
@@ -1636,17 +1637,19 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
     await page5.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
     await page5.waitForFunction(() => { const a = document.getElementById('account-avatar'); return a && !a.hidden; }, null, { timeout: 20000 });
     await page5.waitForFunction(() => !document.getElementById('tree-tips')?.hidden, null, { timeout: 8000 });
-    await page5.click('#account-avatar');
-    await page5.waitForFunction(() => !document.getElementById('account-popover')?.hidden, null, { timeout: 8000 });
+    const accountButton = width<=780?'#mobile-more':'#account-avatar';
+    const accountMenuId = width<=780?'header-overflow':'account-popover';
+    await page5.click(accountButton);
+    await page5.waitForFunction(id => !document.getElementById(id)?.hidden, accountMenuId, { timeout: 8000 });
     await page5.waitForTimeout(300);
-    const both = await page5.evaluate(() => ({ tips: !document.getElementById('tree-tips').hidden, pop: !document.getElementById('account-popover').hidden }));
+    const both = await page5.evaluate(id => ({ tips: !document.getElementById('tree-tips').hidden, pop: !document.getElementById(id).hidden }),accountMenuId);
     assert.equal(both.pop, true, '계정 메뉴가 열렸다');
     assert.equal(both.tips, false, '메뉴가 열려 있는 동안 첫 트리 안내는 접혀 있다(한 번에 하나만 보인다)');
     await take(page5, '계정 메뉴·첫 트리 안내');
     // 접었다고 '봤음'으로 적지 않는다 — 메뉴를 닫으면 안내가 그대로 돌아온다.
-    await page5.click('#account-avatar');
+    await page5.click(accountButton);
     await page5.waitForTimeout(400);
-    const after = await page5.evaluate(() => ({ tips: !document.getElementById('tree-tips').hidden, pop: !document.getElementById('account-popover').hidden, seen: localStorage.getItem('lt41.tips.firstTree') || '' }));
+    const after = await page5.evaluate(id => ({ tips: !document.getElementById('tree-tips').hidden, pop: !document.getElementById(id).hidden, seen: localStorage.getItem('lt41.tips.firstTree') || '' }),accountMenuId);
     assert.deepEqual({ tips: after.tips, pop: after.pop }, { tips: true, pop: false }, '메뉴를 닫으면 안내가 다시 뜬다(봤음 처리하지 않음)');
     assert.notEqual(after.seen, '1', '접었다고 봤음으로 적지 않는다');
     // #678 후속(꼬리표 걸러 보기): 트리 메뉴의 내 순간 전체 보기로 홈 보기를 열면 순간 목록이
