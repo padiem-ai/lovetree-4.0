@@ -96,7 +96,7 @@ test('#850 하단 링크와 지도·그래프 하단 요소 겹침 0(1440·390)'
 // 공개 감상에서는 링크 줄이 화면 내용과 겹치지 않고(겹침 0), 화면 틀은 화면 끝까지 이어진다.
 const LINK_NAMES = ['새 소식', '의견 보내기', '개인정보 처리방침', '이용약관'];
 const NOTICE_LINK_NAMES = ['새 소식', '공지', '의견 보내기', '개인정보 처리방침', '이용약관'];
-test('#1488 바닥 링크: 안쪽 다섯 화면에서 빠지고 계정 메뉴·휴대폰 메뉴에 네 항목, 첫 화면·공개 감상은 남고 겹침 0', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 420000 }, async () => {
+test('#1488 바닥 링크: 안쪽 다섯 화면에서 빠지고 계정 메뉴·휴대폰 메뉴에 네 항목, 넓은 첫 화면·공개 감상은 남고 겹침 0', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 420000 }, async () => {
   const { openShellState, BOX_FN, FRAME_ITEMS_FN, overlapArea, INNER_SCREENS } = await import('./helpers/shell-states.mjs');
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -165,9 +165,9 @@ test('#1488 바닥 링크: 안쪽 다섯 화면에서 빠지고 계정 메뉴·�
       const { ctx, page } = await openShellState(browser, origin, { kind: 'share', screen, width, height });
       try {
         const links = await page.evaluate(BOX_FN, '.home-links');
-        assert.ok(links, `공개 감상 ${screen} ${width}: 바닥 링크가 보인다`);
+        assert.equal(!!links,width===1440,`공개 감상 ${screen} ${width}: 넓은 화면에서만 바닥 링크 표시`);
         const frame = await page.evaluate(BOX_FN, '#view');
-        const hit = (items) => items.filter((e) => overlapArea(e, links) > 0).map((e) => e.t || e.tag);
+        const hit = (items) => items.filter((e) => links && overlapArea(e, links) > 0).map((e) => e.t || e.tag);
         const first = hit(await page.evaluate(FRAME_ITEMS_FN));
         await page.evaluate(() => { const d = document.querySelector('#view')?.contentDocument; if (!d) return; d.scrollingElement && (d.scrollingElement.scrollTop = d.scrollingElement.scrollHeight); for (const el of d.querySelectorAll('*')) if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight; });
         await page.waitForTimeout(300);
@@ -270,17 +270,18 @@ test('#1365 아래 링크 줄: 빈 간격은 화면 조작으로 통과하고 �
         }
         const points = await page.evaluate((screen) => {
           const links = document.querySelector('.home-links'), items = [...links.children].filter(e => e.getClientRects().length && getComputedStyle(e).display !== 'none');
-          const a = items[0].getBoundingClientRect(), b = items[1].getBoundingClientRect();
-          const gap = { x: (a.right + b.left) / 2, y: a.y + a.height / 2 };
-          const first = { x: a.x + a.width / 2, y: a.y + a.height / 2 };
+          const a=items[0]?.getBoundingClientRect(),b=items[1]?.getBoundingClientRect();
+          const gap=a?{x:(a.right+b.left)/2,y:a.y+a.height/2}:{x:28,y:innerHeight-32};
+          const first=a?{x:a.x+a.width/2,y:a.y+a.height/2}:{x:80,y:innerHeight-32};
           const hit = document.elementFromPoint(gap.x, gap.y);
           const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
           const readView = () => screen === 'map' ? JSON.stringify(frame.contentWindow.__lt.dots()[0]) : frame.contentDocument.getElementById('world').style.transform + '|' + frame.contentDocument.getElementById('viewport').scrollTop;
           window.__linkClicks = 0; window.__framePointerDowns = 0;
           frame.contentWindow.addEventListener('pointerdown', () => window.__framePointerDowns++);
           for (const item of items) item.addEventListener('click', () => window.__linkClicks++);
-          return { gap, first, gapTag: hit?.tagName, gapLink: !!hit?.closest?.('.home-links'), before: readView() };
+          return { gap, first, links:items.length, gapTag: hit?.tagName, gapLink: !!hit?.closest?.('.home-links'), before: readView() };
         }, screen);
+        assert.equal(points.links>0,width!==390);
         assert.equal(points.gapLink, false, `${screen}/${width} 링크 줄 빈 간격이 링크를 받지 않는다`);
         const readView = () => page.evaluate(screen => {
           const frame = document.querySelector('#view');
@@ -507,7 +508,7 @@ test('#1761 공통 아래 줄: 네 링크 간격·왼쪽 여백이 위쪽 내용
         };
       });
       const tag = `${width}x${height}/${theme}`;
-      // 좁은 첫 화면은 기존 규칙이 줄을 가운데 두므로(#1010) 왼쪽 여백 단정은 두드러진 크기에만 둔다.
+      assert.equal(m.rects.length,width===1440?5:0,tag+' 바닥 링크 수');
       if (width !== 390 && height > 520) assert.equal(m.left, m.headerLeft, `${tag}: 아래 줄 왼쪽 여백이 위쪽 내용과 같다 ${JSON.stringify(m)}`);
       assert.deepEqual(new Set(m.gaps.filter(g => g !== null)).size <= 1, true, `${tag}: 같은 줄의 링크 간격이 같다 ${JSON.stringify(m.gaps)}`);
       for (const r of m.rects) {
@@ -542,11 +543,12 @@ test('아래 줄 빈 간격에서 시작한 터치는 공지 띠 유무와 관�
         const start = await page.evaluate(() => {
           const row = document.querySelector('.home-links').getBoundingClientRect();
           const links = [...document.querySelectorAll('.home-links > .feedback-link')].filter(e => e.getClientRects().length && getComputedStyle(e).display !== 'none');
-          const x = Math.max(1, row.left - 16), y = row.top + row.height / 2;
+          const x = Math.max(1,row.left-16), y = row.height?row.top+row.height/2:innerHeight-32;
           return { x, y, target: document.elementFromPoint(x, y)?.id, links: links.map(e => ({ name: e.textContent.trim(), height: e.getBoundingClientRect().height })) };
         });
-        assert.equal(start.target, 'stage', `${width}x${height}/${theme}/${banner}: 아래 줄 왼쪽 빈 간격에서 시작한다`);
-        assert.ok(start.links.length > 0 && start.links.every(link => link.height >= 44), '아래 링크 누름 높이 44px 이상');
+        assert.equal(start.target, width===1440?'stage':'view', `${width}x${height}/${theme}/${banner}: 아래 줄 왼쪽 빈 간격에서 시작한다`);
+        assert.equal(start.links.length,width===1440?5:0);
+        assert.ok(start.links.every(link=>link.height>=44),'보이는 링크 누름 높이 44px 이상');
         await page.evaluate(() => {
           const doc = document.getElementById('view').contentDocument;
           doc.scrollingElement.scrollTop = 0;
@@ -617,7 +619,8 @@ test('공지 띠는 무대를 밀고, 닫아도 목록에는 남으며 안 읽�
       assert.equal(before.dot, true, '안 읽은 공지 점이 있다');
       await page.locator('#notice-banner-close').click();
       await page.waitForFunction(() => document.getElementById('notice-banner').hidden && parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lt-safe-top')) === 0);
-      await page.locator('#notices-link').click();
+      await page.locator('#mobile-more').click();
+      await page.locator('#header-overflow').getByRole('button',{name:/^공지/}).click();
       await page.waitForFunction(() => document.getElementById('notices-panel').open);
       assert.equal(await page.locator('.notice-item').count(), 1, '닫은 공지도 목록에는 남는다');
       await page.locator('.notice-item-head').click();

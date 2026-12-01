@@ -265,11 +265,16 @@ test('390 떠 있는 ＋ 단추와 의견 보내기 링크의 겹침 0', { skip,
     const page = await ctx.newPage();
     try {
       await page.goto(base + '/v41/?account=1#home', { waitUntil: 'load', timeout: 20000 });
-      await page.waitForFunction(() => document.body.classList.contains('lt-fab-ok') && !!document.getElementById('feedback-link')?.getClientRects().length, null, { timeout: 20000 });
-      const geo = await page.evaluate(() => {
-        const box = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
-        return { fab: box(document.getElementById('mobile-add')), link: box(document.getElementById('feedback-link')) };
-      });
+      await page.waitForFunction(() => document.body.classList.contains('lt-fab-ok') , null, { timeout: 20000 });
+      assert.equal(await page.locator('#feedback-link').isVisible(),false);
+      await page.locator('#mobile-more').click();
+      const menuFeedback=page.locator('#header-overflow').getByRole('button',{name:'의견 보내기',exact:true});
+      const link=await menuFeedback.boundingBox(),fab=(await page.locator('#mobile-add').boundingBox());
+      assert.ok(link&&link.width>=44&&link.height>=44);
+      const geo = await page.evaluate(({link,fab}) => {
+        const box = b => b?{left:b.x,right:b.x+b.width,top:b.y,bottom:b.y+b.height}:{left:0,right:0,top:0,bottom:0};
+        return {fab:box(fab),link:box(link)};
+      },{link,fab});
       const x = Math.max(0, Math.min(geo.fab.right, geo.link.right) - Math.max(geo.fab.left, geo.link.left));
       const y = Math.max(0, Math.min(geo.fab.bottom, geo.link.bottom) - Math.max(geo.fab.top, geo.link.top));
       assert.equal(x * y, 0, `떠 있는 단추가 의견 링크를 가린다(${x}×${y})`);

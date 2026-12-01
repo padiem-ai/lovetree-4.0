@@ -286,6 +286,7 @@ test('#1842 viewer hide flows on phone and desktop in both themes',{skip:browser
     await page.locator('#community-tab-trees').click();
     try{await page.locator('.community-card[data-share-id="'+X.shareId+'"]').waitFor({state:'visible'});}catch(error){console.log('TREE_DIAG',await page.locator('#community-panel').innerText());throw error;}
     assert.equal(await page.locator('.community-card[data-share-id="'+A.shareId+'"]').count(),0);
+    await page.locator('.community-search-toggle').click();
     await page.locator('#community-query').fill('Tree A');
     await page.locator('#community-query').press('Enter');
     await page.locator('.community-card[data-share-id="'+A.shareId+'"]').waitFor({state:'visible'});

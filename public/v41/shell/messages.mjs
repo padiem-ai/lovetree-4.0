@@ -5,7 +5,6 @@ import {isCurrentViewMessage} from './view-ready.mjs';
 // #1026 E 2단계(A-06): 둘러보기 창 모듈은 이 연결 지점에서만 받는다(첫 클릭 리스너는 곧바로 단다).
 import {displayTreeTitle} from '../tree-name.mjs';
 import {normalizeTreeOpenView} from '../tree-open-view.mjs';
-import {parseTag,tagKey,isChannelLikeArtist} from '../tags.mjs';
 // #480 L13: 날짜는 책·보드·지도·첫 화면과 같은 한 벌(formatDisplayDate)로만 적는다.
 import {formatDisplayDate} from '../book-usability.mjs';
 import {copyPublicMoment} from '../moments-copy.mjs';
@@ -618,25 +617,6 @@ export function createMessages(deps) {
     dialog: $('community-panel'),
     // #480 L13: 둘러보기 카드·댓글의 날짜도 계정 설정 한 벌을 따른다.
     getDateStyle: () => getDateStyle(),
-    getArtistGroups: () => {
-      if (getSource() !== 'server' || !getMember()?.snapshot().owned) return [];
-      const groups = [], seen = new Set();
-      const add = value => {
-        // #935: 칩은 저장된 '가수' 꼬리표에서만, 채널 이름은 제외한다(제목 추정은 칩에 넣지 않는다).
-        if (isChannelLikeArtist(value)) return;
-        const key = tagKey(value);
-        if (!key || seen.has(key)) return;
-        seen.add(key);
-        groups.push(value);
-      };
-      for (const tree of getModel()?.trees || []) {
-        for (const moment of tree.moments || []) for (const raw of moment.keywords || []) {
-          const parsed = parseTag(raw);
-          if (parsed?.kindId === 'artist') add(parsed.value);
-        }
-      }
-      return groups;
-    },
     onOpenShare: item => { closeDialog($('community-panel')); location.hash = `#share/${item.shareId}/${item.view || 'book'}`; },
     // #1025 2단계: [내 트리에 담기] — 고른 트리에 순간을 새로 복사한다(원본 공개 트리는 건드리지 않는다).
     onAddToTree: (item, treeId) => {
