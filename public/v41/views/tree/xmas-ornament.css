@@ -215,3 +215,24 @@ html[data-lt-tree-shape="xmas"] .lt-xmas-gift-group:focus-visible{
   }
   html[data-lt-tree-shape="xmas"] .lt-xmas-caption{transition:none}
 }
+
+
+/* #1423 phase 3 / round 1: gentle depth hierarchy; button boxes remain unchanged. */
+html[data-lt-tree-shape="xmas"] .lt-xmas-ball-shell{
+  border-width:2px;
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-moment[data-depth="back"] .lt-xmas-ball-shell{
+  filter:brightness(.86) saturate(.88);
+  box-shadow:inset -6px -8px 12px color-mix(in srgb,var(--lt-stage) 48%,transparent),
+    0 2px 7px color-mix(in srgb,var(--lt-stage) 48%,transparent);
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-moment[data-depth="front"] .lt-xmas-ball-shell{
+  filter:brightness(1.06) saturate(1.07);
+  box-shadow:0 4px 13px color-mix(in srgb,var(--lt-stage) 45%,transparent);
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-moment[data-depth="middle"] .lt-xmas-ball-shell{
+  filter:brightness(.96);
+}
+html[data-lt-tree-shape="xmas"] .lt-xmas-moment:is(:focus-visible,:hover) .lt-xmas-ball-shell{
+  filter:none;
+}

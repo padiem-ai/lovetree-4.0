@@ -1,5 +1,6 @@
 // #1423 second preview. The native tree owns moment open, playback and navigation.
-import { arrangeOrnaments, ornamentOverlaps } from './xmas-ornament-layout.mjs';
+import { ornamentOverlaps } from './xmas-ornament-layout.mjs';
+import { arrangeHangingOrnaments } from './xmas-hanging-layout.mjs';
 import { XMAS_ORNAMENTS } from './xmas-ornaments.mjs';
 import { thumbnailCandidates, setThumbnailCandidates, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
 import { displayMoment } from '/v41/moment-display.mjs';
@@ -134,12 +135,13 @@ function momentButton(card,selected) {
   node.dataset.id=card.id;
   node.dataset.row=String(card.row);
   node.dataset.col=String(card.col);
+  node.dataset.depth=card.depth||'middle';
   node.setAttribute('aria-controls','treeDetail');
   node.setAttribute('aria-pressed',String(card.id===selected));
   node.classList.toggle('is-pick',card.id===selected);
   for(const [key,value] of Object.entries({
     '--x':card.x+'px','--y':card.y+'px','--w':card.w+'px',
-    '--h':card.h+'px','--lt-xmas-diameter':card.diameter+'px'
+    '--h':card.h+'px','--lt-xmas-diameter':(card.visualDiameter||card.diameter)+'px'
   })) node.style.setProperty(key,value);
   const fixture=make('span',card.isStar?'lt-xmas-star-shell':'lt-xmas-ball-shell');
   const candidates=thumbnailCandidates(m,{autoLoad:window.LTDEMO?.source==='server'});
@@ -313,7 +315,7 @@ export function createXmasOrnamentView() {
     const started=performance.now();
     const first=cardsEl.firstElementChild;
     if(first && !first.classList.contains('lt-xmas-moment'))local.snapshot=nativeSnapshot();
-    const model=arrangeOrnaments(window.LTDEMO?.moments||[],{
+    const model=arrangeHangingOrnaments(window.LTDEMO?.moments||[],{
       star:local.star,expanded:local.expanded,
       narrow:stage.clientWidth<700,
       stageWidth:stage.clientWidth,stageHeight:stage.clientHeight
