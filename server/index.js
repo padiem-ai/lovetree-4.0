@@ -10,6 +10,8 @@ import { createStageIndexRepo } from './db/stage-index-postgres.js';
 import { createTreeVisibilityRepo } from './db/tree-visibility-postgres.js';
 import { createTreeDiscoverRepo } from './db/tree-discover-postgres.js';
 import { createCommunityRepo } from './db/community-postgres.js';
+import { createDiscoverListing } from './db/discover-postgres.js';
+import { createDiscoverProjectionRepo } from './db/discover-projection-postgres.js';
 import { hasRealCustomersFromEnv } from './db/ranking-policy-sql.js';
 import { createStageVoteRepo } from './db/stage-votes-postgres.js';
 import { createSameMomentRepo } from './db/same-moment-postgres.js';
@@ -92,12 +94,14 @@ const visibilityRepo = createTreeVisibilityRepo(pool);
 // 둘러보기 소개 표시(2026-11-16 대표 결정 — 기본 꺼짐, 고객이 켠다. 무료). 켠 트리만 행이 쌓인다.
 const discoverRepo = createTreeDiscoverRepo(pool);
 // #67 제품 역할. 표가 아직 없거나 저장이 망가진 자리에서는 역할 없음으로 닫힌다(fail-closed).
-const admin = createAdminRoleService({ store: createAdminRoleRepo(pool, { stageIndex }), productId: LOVETREE_PRODUCT_ID });
+const rankingPolicy = { hasRealCustomers: hasRealCustomersFromEnv(process.env) };
+const discoverListing = createDiscoverListing(pool, rankingPolicy);
+const discoverProjection = createDiscoverProjectionRepo(pool, { onCommitted: discoverListing.invalidateCounts });
+const admin = createAdminRoleService({ store: createAdminRoleRepo(pool, { stageIndex, discoverProjection }), productId: LOVETREE_PRODUCT_ID });
 // #655 2차 운영센터 전체 숫자. 집계는 저장소 안에서 한 번에 끝내고(전체 행을 읽어 오지 않는다)
 // 서비스는 숫자만 다듬는다. 이 자리는 운영센터 화면만 부르며 권한은 storageHandler 가 판정한다.
 const adminStats = createAdminStatsService({ repo: createStatsRepo(pool), productId: LOVETREE_PRODUCT_ID });
-const rankingPolicy = { hasRealCustomers: hasRealCustomersFromEnv(process.env) };
-const communityRepo = createMyNewsRepo(createMomentCommunityRepo(createCommunityRepo(pool, rankingPolicy), pool), pool);
+const communityRepo = createMyNewsRepo(createMomentCommunityRepo(createCommunityRepo(pool, { ...rankingPolicy, discoverProjection }), pool), pool);
 const shareShowPending = createShareShowPendingRepo(pool);
 const visitCounts = createShareVisitsService({ repo: createShareVisitsRepo(pool), shareRepo, visibilityRepo, communityRepo, productId: LOVETREE_PRODUCT_ID, secret: LOVETREE_PROXY_SECRET });
 void visitCounts.prune().catch(() => {});
@@ -118,6 +122,7 @@ const shareService = createShareService({
   workspaceRepo: repo,
   visibilityRepo,
   discoverRepo,
+  discoverProjection,
   pendingShowSync: shareShowPending,
   productId: LOVETREE_PRODUCT_ID,
   admin,
@@ -134,7 +139,7 @@ const service = createWorkspaceService({
 const authenticate = createSharedAccessAuth({ enabled: true, legacy: noLegacySession });
 // 계정 탈퇴 (2026-11-03). 파일 저장소는 미디어 경로와 같은 인스턴스를 쓴다 — 삭제가 같은 폴더를 정리한다.
 const mediaStore = process.env.LOVETREE_MEDIA_DIR ? createPrivateMediaStore({ directory: process.env.LOVETREE_MEDIA_DIR }) : null;
-const accountRepo = createAccountRepo(pool);
+const accountRepo = createAccountRepo(pool, { discoverProjection });
 const accountService = createAccountService({ repo: accountRepo, productId: LOVETREE_PRODUCT_ID, admin, mediaStore });
 const accountDeleteRpcRepo = createAccountDeleteRpcRepo(pool);
 const accountDeletionWorkflow = createSharedAccountDeletionWorkflow({
@@ -207,7 +212,7 @@ const communityHandler = createMyNewsHandler({
    rateLimiter, clientIpTrusted: proxyProofTrusted,
    authenticate: guardedAuthenticate,
    service: createCommunityService({
-    rateLimiter, communityRepo, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
+    rateLimiter, communityRepo, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
     sameMomentRepo: createSameMomentRepo(pool),
     shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
     productId: LOVETREE_PRODUCT_ID, admin, handleRepo,

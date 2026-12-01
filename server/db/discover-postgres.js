@@ -1,0 +1,252 @@
+import { createHash } from 'node:crypto';
+import { ROLE_SUBJECT_PATTERN, isAiTesterRole } from '../admin-roles.js';
+import { discoverGroupLists, encodeDiscoverSearch } from '../discover-card.js';
+import { projectPublicStats } from '../public-projection.js';
+import { treeSummaryStatsSql } from './community-postgres.js';
+import { rankingOwnerSql } from './ranking-policy-sql.js';
+
+function likePattern(query) {
+  return '%' + encodeDiscoverSearch(query).replace(/[\\%_]/g, '\\$&') + '%';
+}
+
+function textFilters(bind, alias, query, emotion) {
+  const clauses = [];
+  if (query) clauses.push(query.includes('\0') ? 'FALSE' : `${alias}.search_text LIKE ${bind(likePattern(query))}`);
+  if (emotion) clauses.push(arrayFilter(bind, alias+'.emotions', emotion));
+  return clauses;
+}
+
+function arrayFilter(bind, column, value) {
+  // 저장 문서의 배열은 PostgreSQL에서 표현할 수 있는 값만 담는다.
+  if (value.includes('\0') || !value.isWellFormed()) return 'FALSE';
+  return `${column} @> ARRAY[${bind(value)}]::text[]`;
+}
+
+// 페이지는 정렬 인덱스가 찾은 후보만 확인한다. 넓은 집계는 같은 조건을 집합으로 준비한다.
+function filters(input, { artist = true, text = true, bulk = false, includeWeek = true } = {}) {
+  const values = [input.productId, input.viewerSubjectId ?? null];
+  if (includeWeek) values.push(input.weekSince);
+  const bind = value => '$' + values.push(value);
+  const { ownerHandle, query, emotion, artistKey, sort, hasRealCustomers } = input;
+  const role = `(SELECT role FROM lovetree_product_roles WHERE product_id=$1 AND subject_id=p.subject_id)`;
+  const rankOwners = sort === 'popular' && hasRealCustomers;
+  const where = `p.product_id=$1 AND p.subject_id COLLATE "C" ~ '${ROLE_SUBJECT_PATTERN.source}'
+    ${ownerHandle ? `AND p.subject_id=(SELECT subject_id FROM lovetree_account_handles
+      WHERE product_id=$1 AND lower(handle)=${bind(ownerHandle)})` : ''}
+    ${text ? textFilters(bind,'p',query,emotion).map(clause => 'AND '+clause).join(' ') : ''}
+    ${artist && artistKey ? 'AND '+arrayFilter(bind,'p.artist_keys',artistKey) : ''}
+    ${bulk ? `AND ((p.subject_id,p.workspace_revision) IN (
+      SELECT subject_id,revision FROM lovetree_workspaces WHERE product_id=$1)) IS TRUE
+    AND ((p.subject_id,p.tree_id,p.discover_at) IN (
+      SELECT subject_id,tree_id,updated_at FROM lovetree_tree_discover WHERE product_id=$1 AND discover)) IS TRUE
+    AND ((p.subject_id,p.tree_id,p.visibility_at) IN (
+      SELECT subject_id,tree_id,updated_at FROM lovetree_tree_visibility WHERE product_id=$1 AND visibility='public')) IS TRUE
+    AND p.subject_id NOT IN (SELECT subject_id FROM lovetree_product_roles WHERE product_id=$1
+      AND NOT (${rankingOwnerSql(rankOwners,'role')}))
+    AND (p.share_id IN (
+      SELECT DISTINCT ON (subject_id,tree_id) share_id FROM lovetree_shares
+      WHERE product_id=$1 AND status='active' AND moment_count>=3
+      ORDER BY subject_id,tree_id,created_at DESC,share_id DESC)) IS TRUE`
+      : `AND p.workspace_revision=(SELECT revision FROM lovetree_workspaces WHERE product_id=$1 AND subject_id=p.subject_id)
+    AND p.discover_at=(SELECT updated_at FROM lovetree_tree_discover
+      WHERE product_id=$1 AND subject_id=p.subject_id AND tree_id=p.tree_id AND discover)
+    AND p.visibility_at=(SELECT updated_at FROM lovetree_tree_visibility
+      WHERE product_id=$1 AND subject_id=p.subject_id AND tree_id=p.tree_id AND visibility='public')
+    AND ${rankingOwnerSql(rankOwners,role)}
+    AND p.share_id=(SELECT share_id FROM lovetree_shares
+      WHERE product_id=$1 AND subject_id=p.subject_id AND tree_id=p.tree_id AND status='active' AND moment_count>=3
+      ORDER BY created_at DESC, share_id DESC LIMIT 1)`}
+    AND (p.subject_id,p.tree_id) NOT IN (
+      SELECT sibling.subject_id,sibling.tree_id FROM lovetree_community_hidden_shares h
+      JOIN lovetree_shares sibling USING (product_id,share_id) WHERE h.product_id=$1)
+    AND p.subject_id NOT IN (
+      SELECT blocked_subject_id FROM lovetree_community_blocks WHERE product_id=$1 AND blocker_subject_id=$2::text
+      UNION ALL
+      SELECT blocker_subject_id FROM lovetree_community_blocks WHERE product_id=$1 AND blocked_subject_id=$2::text)`;
+  return { values, bind, where };
+}
+
+const orderKeys = alias => `${alias}.activity_at, ${alias}.created_at, ${alias}.share_id`;
+const byActivity = alias => `${alias}.activity_at DESC, ${alias}.created_at DESC, ${alias}.share_id DESC`;
+const weekMatch = `(r.product_id,r.share_id)=(p.product_id,p.share_id) AND r.week_start=$3`;
+const anchorValue = col => `(SELECT ${col} FROM anchor)`;
+
+function pageQuery(input) {
+  const { values, bind, where } = filters(input);
+  const { hasRealCustomers, cursor, sort, limit } = input;
+  const voteColumn = hasRealCustomers ? 'votes_without_ai' : 'votes';
+  const size = bind(limit + 1);
+  const popular = sort === 'popular';
+  const readVotes = `LEFT JOIN lovetree_discover_week_rank r ON ${weekMatch}`;
+  const ctes = ['ready AS (SELECT EXISTS (SELECT 1 FROM lovetree_discover_ready WHERE product_id=$1) AS enabled)'];
+  const enabled = '(SELECT enabled FROM ready)';
+  if (cursor) {
+    const rank = popular ? `, COALESCE(r.${voteColumn},0) AS votes` : '';
+    ctes.push(`anchor AS (
+      SELECT ${orderKeys('p')}${rank} FROM lovetree_discover_projection p
+      ${popular ? readVotes : ''} WHERE ${enabled} AND p.share_id=${bind(cursor)} AND ${where}
+    )`);
+  }
+  const afterTime = (zeroRank = false) => ['activity_at', 'created_at', 'share_id'].map((column) => {
+    const value = zeroRank ? `(SELECT ${column} FROM anchor WHERE votes=0)` : anchorValue(column);
+    return `COALESCE(${value}, ${column === 'share_id' ? "''" : "'infinity'::timestamptz"})`;
+  }).join(', ');
+  const less = (alias, zeroRank = false) => cursor ? `AND (${orderKeys(alias)}) < (${afterTime(zeroRank)})` : '';
+  const cols = `p.share_id, p.product_id, p.subject_id, p.activity_at, p.created_at, p.card_json`;
+  // 한 주인의 후보는 주인 색인에서 읽고, 전체 인기순은 표가 있는 쪽과 0표인 쪽을 이어 읽는다.
+  if (popular && input.ownerHandle) {
+    const votes = `COALESCE(r.${voteColumn},0)`;
+    const after = cursor ? `AND (${votes}, ${orderKeys('p')}) <
+      (COALESCE(${anchorValue('votes')}, 2147483647), ${afterTime()})` : '';
+    ctes.push(`page AS (
+      SELECT ${cols}, ${votes} AS order_votes
+      FROM lovetree_discover_projection p ${readVotes}
+      WHERE ${enabled} AND ${where} ${after}
+      ORDER BY order_votes DESC, ${byActivity('p')} LIMIT ${size}
+    )`);
+  } else if (popular) {
+    const lessRank = cursor ? `AND (r.${voteColumn}, ${orderKeys('r')}) <
+        (COALESCE(${anchorValue('votes')}, 2147483647), ${afterTime()})` : '';
+    // 부분 일치 검색은 검색 색인이 먼저 좁힐 수 있다. 나머지는 인기순 색인에서 읽는다.
+    const sources = input.query
+      ? `JOIN lovetree_discover_projection p USING (product_id,share_id)`
+      : `JOIN LATERAL (SELECT * FROM lovetree_discover_projection p
+           WHERE p.share_id=r.share_id AND ${where} OFFSET 0) p ON TRUE`;
+    ctes.push(`ranked AS (
+      SELECT ${cols}, r.${voteColumn} AS order_votes
+      FROM lovetree_discover_week_rank r ${sources}
+      WHERE ${enabled} AND r.product_id=$1 AND r.week_start=$3 AND r.${voteColumn}>0
+        ${input.query ? 'AND '+where : ''} ${lessRank}
+      ORDER BY r.${voteColumn} DESC, ${byActivity('r')} LIMIT ${size}
+    )`);
+    const rankedVotes = `(SELECT r.${voteColumn} FROM lovetree_discover_week_rank r WHERE ${weekMatch})`;
+    ctes.push(`unranked AS (
+      SELECT ${cols}, 0 AS order_votes FROM lovetree_discover_projection p
+      WHERE ${enabled} AND ${where} ${less('p', true)} AND COALESCE(${rankedVotes},0)=0
+      ORDER BY ${byActivity('p')} LIMIT (${size} - (SELECT count(*) FROM ranked))
+    )`);
+    ctes.push('page AS (SELECT * FROM ranked UNION ALL SELECT * FROM unranked)');
+  } else {
+    ctes.push(`page AS (
+      SELECT ${cols}
+      FROM lovetree_discover_projection p
+      WHERE ${enabled} AND ${where} ${less('p')}
+      ORDER BY ${byActivity('p')} LIMIT ${size}
+    )`);
+  }
+  const latestVotes = `COALESCE((SELECT r.${voteColumn} FROM lovetree_discover_week_rank r
+    WHERE (r.product_id,r.share_id)=(s.product_id,s.share_id) AND r.week_start=$3),0)`;
+  const text = `WITH ${ctes.join(',\n')}
+    SELECT ready.enabled, s.*, h.handle, owner_role.role, ${popular ? 's.order_votes' : latestVotes} AS votes,
+      ${treeSummaryStatsSql}
+    FROM ready LEFT JOIN page s ON ready.enabled
+    LEFT JOIN lovetree_account_handles h ON (h.product_id,h.subject_id)=(s.product_id,s.subject_id)
+    LEFT JOIN lovetree_product_roles owner_role ON (owner_role.product_id,owner_role.subject_id)=(s.product_id,s.subject_id)
+    ORDER BY ${popular ? 's.order_votes DESC, ' : ''}${byActivity('s')}`;
+  return { text, values };
+}
+
+function countsQuery(input) {
+  const { sort, ownerHandle, query, emotion, artistKey, hasRealCustomers } = input;
+  const { values, bind, where } = filters(input, { artist: false, text: !ownerHandle, bulk: !ownerHandle && !query, includeWeek: sort === 'popular' });
+  const popular = sort === 'popular';
+  const voteColumn = hasRealCustomers ? 'votes_without_ai' : 'votes';
+  const baseFilters = ownerHandle ? textFilters(bind,'eligible',query,emotion) : [];
+  const aggregation = `SELECT count(*)::int FROM matched${artistKey ? ' WHERE '+arrayFilter(bind,'artist_keys',artistKey) : ''}`;
+  const selectVotes = popular
+    ? `, COALESCE((SELECT r.${voteColumn} FROM lovetree_discover_week_rank r WHERE ${weekMatch}),0) AS votes`
+    : '';
+  return {
+    values,
+    text: `WITH eligible AS (
+      SELECT ${orderKeys('p')}, p.search_text, p.emotions, p.artist_keys, p.artist_names${selectVotes}
+      FROM lovetree_discover_projection p
+      WHERE ${where}
+    ), matched AS (
+      SELECT * FROM eligible ${baseFilters.length ? 'WHERE ' + baseFilters.join(' AND ') : ''}
+    ), names AS (
+      SELECT DISTINCT ON (key) key,value,count(*) OVER (PARTITION BY key)::int AS count
+      FROM matched p CROSS JOIN LATERAL jsonb_each_text(p.artist_names)
+      ORDER BY key, ${popular ? 'p.votes DESC, ' : ''}${byActivity('p')}
+    )
+    SELECT (${aggregation}) AS total_visible,
+      ${ownerHandle ? '(SELECT count(*)::int FROM eligible)' : '0'} AS owner_count,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object('value',value,'count',count)) FROM names),'[]'::jsonb) AS groups`
+  };
+}
+
+const COUNTS_TTL_MS = 60_000;
+const MAX_COUNT_SCOPES = 256;
+
+function missingDiscoverTable(error) {
+  return error?.code === '42P01'
+    && /\blovetree_discover_(projection|ready|week_rank)\b/.test(error.message || '');
+}
+
+function discoverItem(row) {
+  return {
+    shareId: row.share_id,
+    ...JSON.parse(row.card_json),
+    createdAt: row.created_at.toISOString(),
+    lastActivityAt: row.activity_at.toISOString(),
+    stats: projectPublicStats({
+      favorites: row.fav_count, comments: row.comment_count, hearts: row.heart_count,
+      favored: row.favored, hearted: row.hearted, weeklyFavorites: row.votes,
+      reactions: row.reactions_json, mine: row.mine_kinds
+    }),
+    ...(isAiTesterRole(row.role) ? { aiTester: true } : {}),
+    ...(row.handle ? { owner: { handle: row.handle } } : {})
+  };
+}
+
+export function createDiscoverListing(pool, { hasRealCustomers = false, now = Date.now } = {}) {
+  const counts = new Map();
+  function getCounts(input) {
+    const { productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey } = input;
+    const key = JSON.stringify([productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey]);
+    const at = now();
+    const cached = counts.get(key);
+    if (cached && at < cached.until) return cached.pending;
+    counts.delete(key);
+    const pending = pool.query(countsQuery(input)).then(({ rows: [row] }) => ({
+      totalVisible: row.total_visible,
+      ownerTreeCount: row.owner_count,
+      ...discoverGroupLists(row.groups)
+    })).catch(error => {
+      if (counts.get(key)?.pending === pending) counts.delete(key);
+      throw error;
+    });
+    counts.set(key, { until: at + COUNTS_TTL_MS, pending });
+    if (counts.size > MAX_COUNT_SCOPES) counts.delete(counts.keys().next().value);
+    return pending;
+  }
+  return {
+    invalidateCounts() { counts.clear(); },
+    async list(scope) {
+      const input = { ...scope, hasRealCustomers };
+      try {
+        const pageSql = pageQuery(input);
+        // 주인별 쿼리는 후보 범위가 작아서 같은 계획을 재사용해 첫 쪽 준비 비용을 줄인다.
+        if (input.ownerHandle) pageSql.name = 'lt-discover-owner-' + createHash('sha256').update(pageSql.text).digest('hex').slice(0,32);
+        const { rows } = await pool.query(pageSql);
+        if (!rows[0]?.enabled) {
+          counts.clear();
+          return null;
+        }
+        const page = rows[0].share_id ? rows.slice(0, input.limit) : [];
+        const meta = await getCounts(input);
+        return {
+          ...meta,
+          items: page.map(discoverItem),
+          nextCursor: rows.length > input.limit ? page.at(-1).share_id : null
+        };
+      } catch (error) {
+        if (missingDiscoverTable(error)) {
+          counts.clear();
+          return null;
+        }
+        throw error;
+      }
+    }
+  };
+}

@@ -1,3 +1,8 @@
+import {createAdminRoleService} from '../server/admin-roles.js';
+import {createAdminRoleRepo} from '../server/db/admin-roles-postgres.js';
+import {createDiscoverListing} from '../server/db/discover-postgres.js';
+import {createDiscoverProjectionRepo} from '../server/db/discover-projection-postgres.js';
+import {createWorkspaceService} from '../server/workspace-service.js';
 import {createMyNewsRepo} from '../server/db/my-news-postgres.js';
 import {createMyNewsService} from '../server/my-news-service.js';
 import test from 'node:test';import assert from 'node:assert/strict';
@@ -1043,5 +1048,249 @@ test('PostgreSQL에서 댓글은 작성자·트리 주인·운영자만 지우�
     }
     // 숨김·삭제 어느 쪽도 쓴 사람과 주인의 내 소식에 남지 않는다.
     for(const account of ['owner','bob'])assert.deepEqual((await news.list(account)).lines,[],account);
+  } finally { await pool.end(); }
+});
+
+const discoverSubject = n => 'sub_' + n.toString(16).padStart(20, '0');
+const discoverShare = n => 'discover_' + String(n).padStart(20, '0');
+const discoverTree = ({ id = 'tree', title = '정원 기록', emotion = '설렘', artist = '별빛정원', note = '' } = {}) => {
+  const input = { subject: '무대', title: '첫 순간', note, emotion };
+  let tree = createTree(input);
+  tree = addMoment(tree, { ...input, title: '둘째 순간' }, tree.moments[0].id);
+  tree = addMoment(tree, { ...input, title: '셋째 순간' }, tree.moments[0].id);
+  tree.moments[0].keywords = ['가수:' + artist, '가수:별채널 Official'];
+  tree.moments[1].keywords = ['가수:' + artist];
+  return { ...tree, id, title };
+};
+
+function discoverPgSetup(pool, productId, now = Date.now) {
+  const listing = createDiscoverListing(pool, { hasRealCustomers: true, now });
+  const projection = createDiscoverProjectionRepo(pool, { onCommitted: listing.invalidateCounts });
+  const adminStore = createAdminRoleRepo(pool, { discoverProjection: projection });
+  const admin = createAdminRoleService({ productId, store: adminStore });
+  const handleRepo = createHandleRepo(pool);
+  const workspaceRepo = createWorkspaceRepo(pool);
+  const shareRepo = createShareRepo(pool);
+  const visibilityRepo = createTreeVisibilityRepo(pool);
+  const discoverRepo = createTreeDiscoverRepo(pool);
+  const communityRepo = createCommunityRepo(pool, { hasRealCustomers: true, discoverProjection: projection });
+  const service = createCommunityService({ productId, admin, handleRepo, workspaceRepo, shareRepo,
+    communityRepo, visibilityRepo, now, discoverListing: listing });
+  const shareService = createShareService({ productId, shareRepo, workspaceRepo, visibilityRepo, discoverRepo,
+    discoverProjection: projection, pendingShowSync: createShareShowPendingRepo(pool) });
+  return { listing, projection, adminStore, handleRepo, workspaceRepo, shareRepo, communityRepo, service, shareService };
+}
+
+test('#1876 검색과 가수 칩은 전체 공개 트리를 세고, 같은 날의 최신순과 인기순 커서는 끝까지 이어진다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 3 });
+  const productId = 'discover-' + suffix();
+  let currentTime = Date.parse('2026-12-02T00:00:00Z');
+  const owner = discoverSubject(1), viewer = discoverSubject(99);
+  const early = '2026-10-01T00:00:00Z', late = '2026-11-01T00:00:00Z';
+  const option = { viewerSubjectId: viewer };
+  try {
+    await applySchema(pool);
+    const { projection, communityRepo, service } = discoverPgSetup(pool, productId, () => currentTime);
+    const first = discoverTree({ title: '고요한 오래된무대 %_ Σ', artist: 'ＢＡＮＤ.' });
+    const other = discoverTree({ id: 'other', title: '다른 오래된무대', artist: 'Band', emotion: '기쁨' });
+    const workspaces = [[owner, [first, other]]];
+    const shares = [];
+    const add = (number, subject, tree = first, at = late, extra = {}) => {
+      shares.push({ share_id: discoverShare(number), subject_id: subject, tree_id: tree.id, entry: tree.moments[0].id,
+        at, count: 3, visibility: 'public', discover: true, status: 'active', ...extra });
+    };
+    add(1, owner, first, early);
+    add(2, owner, first, early);
+    add(3, owner, other, early);
+    for (let i = 100; i < 345; i++) {
+      const who = discoverSubject(i);
+      const tree = discoverTree();
+      workspaces.push([who, [tree]]);
+      add(i, who, tree);
+    }
+    const exclusions = {
+      5: { visibility: 'private' }, 6: { discover: false }, 7: { count: 2 },
+      8: { status: 'revoked' }, 9: {}, 10: {}, 11: {}, 12: {}, 13: {}, 14: {}, 15: {}
+    };
+    for (const [n, extra] of Object.entries(exclusions)) {
+      const id = Number(n);
+      const who = id === 14 ? 'unverified-owner' : discoverSubject(id);
+      const tree = discoverTree({ title: '공개 조건 확인 ' + id, artist: '다른가수' });
+      if (id === 7) tree.moments.pop();
+      workspaces.push([who, id === 13 ? [{ ...tree, moments: [] }] : [tree]]);
+      add(id, who, tree, late, extra);
+      if (id === 9) add(90, who, tree, early, { status: 'revoked' });
+    }
+    await pool.query(`INSERT INTO lovetree_workspaces(product_id,subject_id,doc)
+      SELECT $1, subject_id,doc FROM jsonb_to_recordset($2) AS d(subject_id text,doc jsonb)`,
+      [productId, JSON.stringify(workspaces.map(([subject_id,trees])=>({subject_id,doc:{version:1,trees}})))]);
+    const data = JSON.stringify(shares);
+    await pool.query(`INSERT INTO lovetree_shares(product_id,share_id,subject_id,tree_id,entry_moment_id,initial_view,created_at,moment_count,status)
+      SELECT $1, share_id,subject_id,tree_id,entry,'book',at,count,status
+      FROM jsonb_to_recordset($2) AS d(share_id text,subject_id text,tree_id text,entry text,at timestamptz,count int,status text)`,
+      [productId,data]);
+    await pool.query(`INSERT INTO lovetree_tree_visibility(product_id,subject_id,tree_id,visibility)
+      SELECT DISTINCT $1,subject_id,tree_id,visibility FROM jsonb_to_recordset($2) AS d(subject_id text,tree_id text,visibility text)`,[productId,data]);
+    await pool.query(`INSERT INTO lovetree_tree_discover(product_id,subject_id,tree_id,discover)
+      SELECT DISTINCT $1,subject_id,tree_id,discover FROM jsonb_to_recordset($2) AS d(subject_id text,tree_id text,discover boolean)`,[productId,data]);
+    await pool.query(`INSERT INTO lovetree_account_handles(product_id,subject_id,handle,source)
+      VALUES($1,$2,'garden_one','chosen')`,[productId,owner]);
+    await pool.query(`INSERT INTO lovetree_product_roles(product_id,subject_id,role)
+      VALUES($1,$2,'tester'),($1,$3,'ai_customer')`,[productId,discoverSubject(12),discoverSubject(15)]);
+    await pool.query(`INSERT INTO lovetree_community_hidden_shares(product_id,share_id,hidden_by) VALUES($1,$2,$3)`,
+      [productId,discoverShare(90),viewer]);
+    await communityRepo.blockOwner({productId,blockerSubjectId:viewer,blockedSubjectId:discoverSubject(10)});
+    await communityRepo.blockOwner({productId,blockerSubjectId:discoverSubject(11),blockedSubjectId:viewer});
+    // 공동 1위와 0표 모두 날짜가 같은 공유를 여럿 둔다.
+    await pool.query(`INSERT INTO lovetree_community_votes(product_id,target_kind,target_id,subject_id,voted_at)
+      SELECT $1,'tree',share_id,$2,'2026-12-01' FROM unnest($3::text[]) AS share_id`,
+      [productId,viewer,[2,100,101,102].map(discoverShare)]);
+
+    const preview = await projection.backfill({ productId });
+    assert.ok(preview.shares > 240);
+    assert.equal((await service.discover({ ...option, query: '고요한' })).totalVisible, 0, '빈 요약은 기존 240개 조회를 쓴다');
+    await projection.refreshSubject({ productId, subjectId: owner });
+    assert.equal((await service.discover({ ...option, query: '고요한' })).totalVisible, 0, '부분 백필 중에도 기존 조회를 쓴다');
+    const fill = await projection.backfill({ productId, apply: true });
+    assert.equal(fill.indexed + fill.skipped, preview.shares);
+
+    const exact = await service.discover({ ...option, query: '%_ σ', emotion: '설렘', artistGroup: 'band', ownerHandle: 'Garden_One' });
+    assert.deepEqual(exact.items.map(item=>item.shareId),[discoverShare(2)]);
+    assert.equal(exact.totalVisible,1);
+    assert.deepEqual(exact.owner,{handle:'garden_one',treeCount:2,exploreUrl:'#explore?owner=garden_one'});
+    assert.deepEqual(exact.items[0].owner,{handle:'garden_one'});
+    assert.equal(exact.items[0].stats.weeklyFavorites,1);
+    assert.deepEqual(exact.groups,[{value:'ＢＡＮＤ.',count:1}]);
+    assert.deepEqual(exact.groupsAll,exact.groups);
+    assert.equal((await service.discover({...option,ownerHandle:'unknown_handle'})).owner.treeCount,0);
+
+    const chipCounts = await service.discover({ ...option, query:'오래된무대', artistGroup:'없는가수', ownerHandle:'garden_one' });
+    assert.equal(chipCounts.totalVisible,0);
+    assert.equal(chipCounts.owner.treeCount,2);
+    assert.deepEqual(chipCounts.groupsAll,[{value:'Band',count:2}]);
+    const rankingChips = await service.discover({ ...option, query:'오래된무대', sort:'popular' });
+    assert.deepEqual(rankingChips.groupsAll,[{value:'ＢＡＮＤ.',count:2}]);
+
+    for (const sort of ['latest','popular']) {
+      const expected = Array.from({length:245},(_,i)=>discoverShare(i+100)).reverse();
+      if (sort==='latest') expected.push(discoverShare(15),discoverShare(3),discoverShare(2));
+      else {
+        const ranked = [102,101,100,2].map(discoverShare);
+        expected.splice(0,expected.length,...ranked,...expected.filter(id=>!ranked.includes(id)),discoverShare(3));
+      }
+      const seen = [];
+      let cursor = '';
+      do {
+        const page = await service.discover({ ...option, sort, cursor });
+        assert.equal(page.totalVisible,expected.length);
+        assert.ok(page.items.length<=12);
+        seen.push(...page.items.map(item=>item.shareId));
+        assert.ok(seen.length<=expected.length);
+        cursor = page.nextCursor;
+      } while (cursor);
+      assert.deepEqual(seen,expected);
+    }
+
+    const guest = await service.discover({ query:'공개 조건 확인' });
+    assert.deepEqual(guest.items.map(item=>item.shareId),[15,11,10].map(discoverShare));
+    assert.equal(guest.items[0].aiTester,true);
+    assert.deepEqual((await service.discover({...option,query:'공개 조건 확인',sort:'popular'})).items,[]);
+    // 외부 변경이 캐시에 반영되는 상한은 60초. 카드의 공개 판정은 매번 현재 자료를 확인한다.
+    await pool.query('DELETE FROM lovetree_tree_visibility WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3',[productId,owner,first.id]);
+    assert.deepEqual((await service.discover({ ...option, query:'오래된무대', sort:'popular' })).items.map(item=>item.shareId),[discoverShare(3)]);
+    currentTime += 60_000;
+    assert.equal((await service.discover({ ...option, query:'오래된무대', sort:'popular' })).totalVisible,1);
+  } finally { await pool.end(); }
+});
+
+test('#1876 공유와 문서를 갱신하고 실패 시 닫으며 댓글, 주간 표, 역할과 탈퇴를 순위에 반영한다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 4 });
+  const productId='discover-update-'+suffix(), owner=discoverSubject(1), voter=discoverSubject(2), neighbor=discoverSubject(3);
+  let now = Date.now();
+  try {
+    await applySchema(pool);
+    const { service, shareService, projection, listing, workspaceRepo, communityRepo, adminStore } = discoverPgSetup(pool,productId,()=>now);
+    const workspace = createWorkspaceService({ repo: workspaceRepo, productId,
+      onCommit: ({subjectId,changedTreeIds})=>shareService.afterSave(subjectId,changedTreeIds) });
+    const tree = discoverTree({ title:'첫 공개 기록', note:'가'.repeat(159)+'😀' });
+    const second = discoverTree({ title:'또 다른 공개 기록' });
+    const save = (subjectId, nextTree, expectedRevision) => workspace.write({ productId,subjectId }, {
+      state:{version:1,trees:nextTree?[nextTree]:[]},expectedRevision,clientKey:'discover-write-'+expectedRevision
+    });
+    const publish = async (id, selected) => {
+      const entry = { treeId:selected.id, view:'book' };
+      await shareService.setTreeDiscover(id,selected.id,true);
+      const { previewToken } = await shareService.projection(id,entry);
+      return (await shareService.create(id,{...entry,previewToken})).share.id;
+    };
+    await projection.backfill({productId,apply:true});
+    await save(owner,tree,0);
+    await save(neighbor,second,0);
+    await shareService.waitForShowSync();
+    const firstId = await publish(owner,tree);
+    const secondId = await publish(neighbor,second);
+    const read = (query,sort='latest')=>service.discover({query,sort});
+    assert.equal((await read('첫 공개 기록')).items[0].shareId,firstId);
+    // 160자 상한으로 잘린 UTF-16 단위도 기존 JS 검색과 저장 카드의 의미를 보존한다.
+    const split = await read('가'.repeat(79)+'😀');
+    assert.equal(split.items[0].shareId,firstId);
+    assert.equal(split.items[0].summary.length,160);
+    await shareService.setTreeVisibility(owner,tree.id,'private');
+    assert.equal((await read('첫 공개 기록')).totalVisible,0);
+    await shareService.setTreeVisibility(owner,tree.id,'public');
+    await shareService.setTreeDiscover(owner,tree.id,false);
+    assert.equal((await read('첫 공개 기록')).totalVisible,0);
+    await shareService.setTreeDiscover(owner,tree.id,true);
+    assert.equal((await read('첫 공개 기록')).totalVisible,1);
+    await save(owner,{...tree,title:'갱신된 기록'},1);
+    await shareService.waitForShowSync();
+    assert.equal((await read('첫 공개 기록')).totalVisible,0);
+    assert.equal((await read('갱신된 기록')).items[0].shareId,firstId);
+    const failed = createDiscoverProjectionRepo(pool,{
+      project:()=>{ throw new Error('projection failed'); }, onCommitted:listing.invalidateCounts
+    });
+    await assert.rejects(failed.refreshSubject({productId,subjectId:owner}),/projection failed/);
+    assert.equal((await read('갱신된 기록')).totalVisible,0);
+    assert.equal((await workspaceRepo.load({productId,subjectId:owner})).revision,2);
+    await projection.refreshSubject({productId,subjectId:owner});
+
+    await Promise.all([
+      communityRepo.recordVote({productId,targetId:firstId,targetKind:'tree',subjectId:voter}),
+      communityRepo.recordVote({productId,targetId:firstId,targetKind:'tree',subjectId:neighbor})
+    ]);
+    now = (await pool.query('SELECT max(voted_at) AS at FROM lovetree_community_votes WHERE product_id=$1',[productId])).rows[0].at.getTime();
+    const popular = async ()=>(await read('', 'popular')).items;
+    assert.equal((await popular())[0].shareId,firstId);
+    assert.equal((await popular())[0].stats.weeklyFavorites,2);
+    await adminStore.assign({productId,subjectId:voter,role:'ai_customer',grantedBy:neighbor});
+    assert.equal((await popular())[0].stats.weeklyFavorites,1);
+    await adminStore.revoke({productId,subjectId:voter,revokedBy:neighbor});
+    assert.equal((await popular())[0].stats.weeklyFavorites,2);
+    now += 7*24*60*60_000;
+    assert.ok((await popular()).every(item=>item.stats.weeklyFavorites===0));
+    now -= 7*24*60*60_000;
+    const addComment = async (id,subjectId) => communityRepo.createComment({ productId,shareId:firstId,
+      commentId:id,subjectId,clientKey:'discover-comment-'+id,body:'공개 댓글' });
+    const comment = await addComment('tree-comment',voter);
+    assert.equal((await read('')).items[0].lastActivityAt,comment.createdAt);
+    await communityRepo.deleteComment({ productId,commentId:comment.id,subjectId:neighbor,admin:true });
+    assert.equal((await read('')).items[0].shareId,secondId);
+    await addComment('tree-voter-comment',voter);
+    await createAccountRepo(pool,{discoverProjection:projection}).deleteAll({productId,subjectId:voter,subjectHash:subjectHash(voter)});
+    assert.equal((await read('')).items[0].shareId,secondId);
+    assert.equal((await popular())[0].stats.weeklyFavorites,1);
+    await shareService.revoke(owner,firstId);
+    assert.equal((await read('갱신된 기록')).totalVisible,0);
+    const removed = await createAccountRepo(pool,{discoverProjection:projection}).deleteAll({
+      productId,subjectId:neighbor,subjectHash:subjectHash(neighbor)
+    });
+    assert.equal(removed.tables.lovetree_discover_projection,1);
+    assert.deepEqual((await read('')).items,[]);
+    const {rows:[counts]}=await pool.query(`SELECT
+      (SELECT count(*)::int FROM lovetree_discover_projection WHERE product_id=$1) AS cards,
+      (SELECT count(*)::int FROM lovetree_discover_week_rank WHERE product_id=$1) AS ranks`,[productId]);
+    assert.deepEqual(counts,{cards:0,ranks:0});
   } finally { await pool.end(); }
 });
