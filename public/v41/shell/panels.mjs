@@ -166,11 +166,12 @@ export function createPanels(deps) {
   // #425: 더러움은 한 창 두 구역을 모두 본다 — 자세한 추가(폼·연결)와 쉬운 추가(주소를 적고 아직 담지 않음).
   // #453 B: ＋ 순간 추가(쉬운 추가)로 연 창은 자세한 폼의 기준값이 없었다. 탭을 처음 보일 때 기본값을 한 번 채우고
   // 그 상태를 기준값으로 삼아, 아무것도 안 바꿨으면 닫을 때 묻지 않는다.
+  function resetDraftForQuick() { draft.end(); resetToAdd(); }
   function startQuickSession() {
     // #462: ＋ 순간 추가는 늘 새 순간이다. 직전에 '이 순간 수정'으로 연 상태(제목 '순간 수정'·그 순간의 값·
     // 수정 전용 묶음)가 남아, 자세한 추가에서 저장하면 그 순간을 고쳐 버리던 것을 여기서 비운다.
     parentChoice = '';
-    if (!$('write-panel').open || editorMode === 'edit') { draft.end(); resetToAdd(); }
+    if (!$('write-panel').open || editorMode === 'edit') resetDraftForQuick();
     formBaseline = '';
     parentBaseline = parentValue();
   }
@@ -220,7 +221,8 @@ export function createPanels(deps) {
     draft.capture();
   }
   function onWriteTab(tab) {
-    if (tab !== 'detailed' || formBaseline || initializingEditor) return;
+    if (tab !== 'detailed' || formBaseline) return;
+    if (initializingEditor) return;
     const form = $('moment-form');
     if (!form.elements.date.value) { form.elements.date.value = localDateOnly(); $('stage-date-hint').hidden = false; } // #547: 기기의 오늘(UTC 아님); #627: 자동으로 채운 무대 날짜에는 안내를 붙인다
     if (!form.elements.emotion.value) form.elements.emotion.value = '설렘';
