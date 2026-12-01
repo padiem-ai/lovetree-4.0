@@ -16,6 +16,7 @@ export const DEFAULT_BODY_READ_TIMEOUT_MS = 30_000;
 
 const PAYLOAD_TOO_LARGE_MESSAGE = '보내는 기록이 너무 커요. 서버에 저장하지 못했어요. 이 화면을 닫지 말고 현재 기록을 백업해 주세요.';
 const workspacePath = path => path === '/api/workspace';
+const WORKSPACE_TREE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
 function errorBody(error) {
   const { code, message, details } = error;
@@ -210,7 +211,16 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
 
     if (path !== '/api/workspace') throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
     if (method === 'GET') {
-      const document = await service.read(principal);
+      // #1871: 읽기는 세 모양이다 — 전체(기본), 트리 요약(view=summary), 트리 하나(tree=<id>). 전체 읽기는 그대로다.
+      const view = request?.query?.get('view') ?? null;
+      const treeId = request?.query?.get('tree') ?? null;
+      let document;
+      if (view !== null || treeId !== null) {
+        if ((view !== null && (view !== 'summary' || treeId !== null)) || (treeId !== null && !WORKSPACE_TREE_ID.test(treeId)) || !service.readSummary || !service.readTree) {
+          throw new ApiError(400, 'invalid_request', '요청 형식을 알 수 없어요.');
+        }
+        document = view === 'summary' ? await service.readSummary(principal) : await service.readTree(principal, treeId);
+      } else document = await service.read(principal);
       const wanted = new Set(String(request?.query?.get('features') ?? '').split(',').map(value => value.trim()).filter(Boolean));
       // #1815: 보유 저장은 features=delta-writes로 알린다. 요청한 기능만 되돌리고 그 밖은 그대로 둔다.
       return { status: 200, body: { ...document,

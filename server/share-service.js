@@ -9,6 +9,7 @@ import { youtubeIdFrom, youtubeStageThumbUrl } from '../public/v41/youtube-id.mj
 import { ApiError } from './errors.js';
 import { checkVisitSave, saveProjectedMoment } from './visit-save.js';
 import { readStoredDocument } from './workspace-service.js';
+import { storedTreeIds } from './workspace-stored.js';
 import { refreshStageIndex } from './stage-index-refresh.js';
 import { parsePrincipal } from './principal.js';
 import { aiTesterFor } from './admin-roles.js';
@@ -87,8 +88,12 @@ function shelfItem(tree, shareId) {
   };
 }
 
-export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null }) {
+export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, discoverProjection = null }) {
   const refreshStages = subjectId => refreshStageIndex(stageIndex, { productId, subjectId });
+  async function refreshDiscover(subjectId, treeId) {
+    try { await discoverProjection?.refreshSubject({ productId, subjectId, treeId }); }
+    catch { console.warn('[lovetree-discover] 공개 트리 요약 갱신 실패'); }
+  }
   // 2026-11-30: 공개 공유 상세의 주인 표시는 공개 아이디(handle) 하나뿐이다.
   async function ownerFor(subjectId) {
     if (!handleRepo || typeof handleRepo.get !== 'function') return null;
@@ -103,12 +108,12 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
 
   // 저장 응답 전(숨김): 문서에서 사라진 트리의 공유 행(자동·주인 모두)을 즉시 내리고, 그 트리의 소개 행도 지운다.
   // 늦게 반영되면 숨긴 게 잠깐 보일 수 있으므로 저장 응답 전에 전체 대조로 끝낸다.
+  // #1871: 대조에는 트리 id만 필요하다 — 트리 내용은 검증하지 않고 id 목록만 읽는다.
   async function hideStaleShares(subjectId) {
     if (shareRepo.withCurrentWorkspace) {
       await shareRepo.withCurrentWorkspace({ productId, subjectId }, (doc, shares, discover) => {
-        const scan = readStoredDocument(doc);
-        if (!scan) return;
-        const keptIds = [...scan.state.trees, ...scan.quarantined].map(tree => tree?.id).filter(id => typeof id === 'string');
+        const keptIds = storedTreeIds(doc);
+        if (!keptIds) return;
         return Promise.all([
           shares.revokeSharesNotIn({ productId, subjectId, treeIds: keptIds }),
           discover ? discover.deleteNotIn({ productId, subjectId, treeIds: keptIds }) : null
@@ -116,9 +121,8 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       });
     } else {
       const stored = await workspaceRepo.load({ productId, subjectId });
-      const scan = stored ? readStoredDocument(stored.doc) : null;
-      if (!scan) return;
-      const keptIds = [...scan.state.trees, ...scan.quarantined].map(tree => tree?.id).filter(id => typeof id === 'string');
+      const keptIds = stored ? storedTreeIds(stored.doc) : null;
+      if (!keptIds) return;
       await shareRepo.revokeSharesNotIn({ productId, subjectId, treeIds: keptIds });
       if (discoverRepo) await discoverRepo.deleteNotIn({ productId, subjectId, treeIds: keptIds });
     }
@@ -153,6 +157,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
         const scan = stored ? readStoredDocument(stored.doc) : null;
         if (scan) await writeRows(scan, shareRepo);
       }
+      await discoverProjection?.refreshSubject({ productId, subjectId });
       await refreshStages(subjectId);
       if (pendingShowSync) await pendingShowSync.clear({ productId, subjectId });
     } catch {
@@ -277,6 +282,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
         if (visibilityRepo) await visibilityRepo.set({ productId, subjectId, treeId: preview.tree.id, visibility: 'public' });
         await refreshStages(subjectId);
       }
+      await refreshDiscover(subjectId, preview.tree.id);
       return { share: shareSummary(outcome.share), preview: { ...preview, previewToken: input.previewToken } };
     },
     async list(subjectId) {
@@ -304,6 +310,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       if (!existing) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
       if (existing.subjectId !== subjectId) throw new ApiError(403, 'share_forbidden', '다른 계정의 공유는 바꿀 수 없어요.');
       const row = await shareRepo.revoke({ productId, subjectId, shareId });
+      await refreshDiscover(subjectId, existing.treeId);
       await refreshStages(subjectId);
       return shareSummary(row);
     },
@@ -416,6 +423,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       if (visibility !== 'public' && visibility !== 'private') throw new ApiError(400, 'visibility_invalid', '공개 상태 값을 확인해 주세요.');
       await ownTree(subjectId, treeId);
       if (visibilityRepo) await visibilityRepo.set({ productId, subjectId, treeId, visibility });
+      await refreshDiscover(subjectId, treeId);
       await refreshStages(subjectId);
       return { treeId, visibility, discover: (await treeDiscover(subjectId, treeId)).discover };
     },
@@ -435,6 +443,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       if (typeof discover !== 'boolean') throw new ApiError(400, 'discover_invalid', '소개 설정 값을 확인해 주세요.');
       await ownTree(subjectId, treeId);
       if (discoverRepo) await discoverRepo.set({ productId, subjectId, treeId, discover });
+      await refreshDiscover(subjectId, treeId);
       await refreshStages(subjectId);
       return { treeId, discover };
     }

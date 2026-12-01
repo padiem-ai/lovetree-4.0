@@ -44,7 +44,7 @@ const COMMUNITY_ITEM = {
   stats: { hearts: 3, favorites: 1, hearted: false, favored: false, reactions: { heart: 3 }, mine: [] }
 };
 
-function communityHarness({ items = [], defer = false, emptyHidden = true, confirmAnswer = true } = {}) {
+function communityHarness({ items = [], defer = false, emptyHidden = true, confirmAnswer = true, hasOwnTree = () => false, onStartRecord = () => {}, onShareOwn = () => {} } = {}) {
   const saved = {};
   for (const key of ['window', 'document', 'location', 'addEventListener', 'fetch', 'LT41Confirm']) { saved[key] = globalThis[key]; delete globalThis[key]; }
   globalThis.addEventListener = () => {};
@@ -71,7 +71,7 @@ function communityHarness({ items = [], defer = false, emptyHidden = true, confi
   dialog.querySelector = (sel) => get(String(sel).replace(/^#/, ''));
   mountCommunity({
     button: get('community-menu'), dialog,
-    onOpenShare: () => {}, onStartRecord: () => {}, onShareOwn: () => {}, hasOwnTree: () => false,
+    onOpenShare: () => {}, onStartRecord, onShareOwn, hasOwnTree,
     getDateStyle: () => 'dot'
   });
   return {
@@ -333,4 +333,18 @@ test('#1568 공개자 숨기기: 요청 중 중복 클릭을 막고 실패 뒤 �
     await Promise.allSettled([first, second, retry].filter(Boolean));
     h.restore();
   }
+});
+
+test('이슈 457 5번: 공유할 내 트리가 없으면(로그아웃·트리 0개) "내 트리 공유하기"가 "첫 트리 만들기"로 바뀐다',async()=>{
+ for(const hasTree of [false,true]){
+  const calls=[];
+  const h=communityHarness({hasOwnTree:()=>hasTree,onStartRecord:()=>calls.push('record'),onShareOwn:()=>calls.push('share')});
+  try{
+   await h.search();
+   const action=h.get('community-list').children[0].children[1];
+   assert.equal(action.textContent,hasTree?'내 트리 공유하기':'첫 트리 만들기');
+   action.onclick();
+   assert.deepEqual(calls,[hasTree?'share':'record']);
+  }finally{h.restore();}
+ }
 });

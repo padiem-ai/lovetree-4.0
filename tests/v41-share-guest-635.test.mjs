@@ -459,7 +459,7 @@ test('#635 PR B 화면: 영상 칸 — 보관 썸네일을 먼저 보이고, 없
 });
 
 // ===================== #635 PR C (2026-11-15): 남은 4가지 + 마무리 =====================
-// 8. 로그아웃 메뉴(≡) 맨 위 '내 러브트리 시작하기' — 첫 화면의 '첫 순간 추가'와 같은 시작 흐름(openLoginStart('first')).
+// 8. 로그아웃 메뉴(≡) 맨 위 '로그인' — 첫 화면의 '첫 순간 추가'와 같은 시작 흐름(openLoginStart('first')).
 // 9. '1단계 · 0일' → 같은 날이면 '첫날', 그 뒤는 'N일째'(#549의 '0일 전 → 오늘' 원칙과 맞춤). 화면에 '0일' 글자가 없다.
 // 10. 책 영상 칸 '크게 보기' — '재생' 단추와 같은 정도로 읽힌다(대비 4.5:1 이상, 실측).
 // 11. 390 아래쪽 간격 — 책과 '새 소식 · 의견 보내기' 링크 줄 사이 16px 이상·겹침 0,
@@ -468,11 +468,10 @@ test('#635 PR B 화면: 영상 칸 — 보관 썸네일을 먼저 보이고, 없
 test('#635 PR C 규칙(정적): 시작 입구·첫날 표기·크게 보기 대비·아래쪽 간격·안내 자리', () => {
   const shell = read('public/v41/shell/navigation-menu.mjs');
   // 8. 로그아웃 메뉴 맨 위 시작 입구 — 로그인 상태에서는 붙지 않는다(조건이 add('첫 화면'…) 앞에 있다).
-  const fold = shell.match(/function\s+buildFoldMenu\s*\(\s*\)\s*\{([\s\S]*?)^\s*\}/m);
-  assert.ok(fold, '접기 메뉴 함수가 존재한다');
-  const startEntry = fold[1].search(/if\s*\(\s*!\s*ctx\.member\?\.snapshot\s*\(\s*\)\s*\.owned\s*\)\s*add\s*\(\s*'내 러브트리 시작하기'\s*,\s*\(\s*\)\s*=>\s*\(\s*0\s*,\s*ctx\.openLoginStart\s*\)\s*\(\s*'first'\s*\)\s*\)\s*;/);
+  const fold = shell.slice(shell.indexOf('function buildFoldMenu(phone)'), shell.indexOf('Object.defineProperties(ctx'));
+  const startEntry = fold.indexOf("else add('로그인',()=>(0,ctx.openLoginStart)('first'))");
   assert.ok(startEntry >= 0, '접기 메뉴(≡)에 로그아웃 시작 입구를 넣는다');
-  assert.ok(fold[1].search(/add\s*\(\s*'첫 화면'/) > startEntry, '시작 입구는 첫 화면보다 먼저다');
+  assert.ok(fold.search(/add\s*\(\s*'첫 화면'/) > startEntry, '시작 입구는 첫 화면보다 먼저다');
   // 9. '0일' 표기 — '이어진 순간' 요약이 첫날·N일째로 읽힌다.
   const extra = read('public/v41/views/book/book-extra.js');
   assert.match(extra, /journey\.days===0\?'첫날':journey\.days\+'일째'/, "'이어진 순간' 요약: 같은 날은 '첫날', 그 뒤는 'N일째'");
@@ -541,14 +540,14 @@ test('#635 PR C 화면: 메뉴 시작 입구·첫날 표기·크게 보기 대�
   try {
     browser = await chromium.launch({ headless: true });
 
-    // 8. 로그아웃 메뉴(≡): 첫 항목이 '내 러브트리 시작하기'이고, 누르면 첫 화면의 시작 흐름(로그인 화면 이동)으로 간다.
+    // 8. 로그아웃 메뉴(≡): 첫 항목이 '로그인'이고, 누르면 첫 화면의 시작 흐름(로그인 화면 이동)으로 간다.
     {
       const { context, page, problems } = await openShell(browser, base, '#book', { width: 390, height: 844, theme: 'night' });
       assert.equal(problems.length, 0, `메뉴 화면 오류 ${problems.join(' | ')}`);
       await page.click('#mobile-more');
       const items = page.locator('#header-overflow button');
       const first = await items.first().textContent();
-      assert.equal((first || '').trim(), '내 러브트리 시작하기', `메뉴 첫 항목이 시작 입구가 아니다(${first})`);
+      assert.equal((first || '').trim(), '로그인', `메뉴 첫 항목이 시작 입구가 아니다(${first})`);
       await shot(page, 'menu-open-390-night');
       await items.first().click();
       // location.assign 이동은 waitForURL가 가로채지 못하는 경우가 있어 주소를 직접 확인한다.
@@ -619,11 +618,14 @@ test('#635 PR C 화면: 메뉴 시작 입구·첫날 표기·크게 보기 대�
           assert.ok(drawn.cards > 0 || drawn.center, `${width}·${theme}: 첫 화면(궤도)이 그려지지 않았다(카드 0개)`);
           const noteBox = await frame.locator('.center .actions').first().boundingBox();
           const linksBox = await page.locator('.home-links').boundingBox();
-          assert.ok(noteBox && linksBox, `${width}·${theme}: 단추 줄·링크 줄 자리를 못 읽었다`);
-          const gapHome = Math.round(linksBox.y - (noteBox.y + noteBox.height));
-          const overlapHome = Math.max(0, Math.min(noteBox.y + noteBox.height, linksBox.y + linksBox.height) - Math.max(noteBox.y, linksBox.y));
-          assert.equal(overlapHome, 0, `${width}·${theme}: 첫 화면 단추와 링크 줄이 ${overlapHome}px 겹친다`);
-          assert.ok(gapHome >= 16, `${width}·${theme}: 첫 화면 단추와 링크 줄 사이가 ${gapHome}px다(16px 이상)`);
+          assert.ok(noteBox, theme+' 첫 화면 단추가 보인다');
+          assert.equal(!!linksBox,width!==390,theme+' 좁은 첫 화면 바닥 링크가 접힌다');
+          if(linksBox){
+            const gapHome=Math.round(linksBox.y-(noteBox.y+noteBox.height));
+            const overlapHome=Math.max(0,Math.min(noteBox.y+noteBox.height,linksBox.y+linksBox.height)-Math.max(noteBox.y,linksBox.y));
+            assert.equal(overlapHome,0,theme+' 첫 화면 단추와 링크 줄 겹침 0');
+            assert.ok(gapHome>=16,theme+' 첫 화면 단추와 링크 줄 사이 16px 이상');
+          }
           assert.equal(await frame.locator('.center-note,.center-hint').count(), 0, `${width}·${theme}: 지운 안내 문구가 다시 나타났다`);
           // #book-dup. 새 소식 카드: 390에서 머리줄 바로 아래 자리는 '순간 목록'·테마 단추를 가렸다(실측 겹침 133×66px).
           // 이제 화면 아래, 링크 줄 위에 놓인다 — 어떤 단추와도 겹침 0. 1440 자리(오른쪽 아래)는 그대로다.
@@ -640,7 +642,7 @@ test('#635 PR C 화면: 메뉴 시작 입구·첫날 표기·크게 보기 대�
             const overlapWith = (b) => cardBox && b ? Math.max(0, Math.min(cardBox.x + cardBox.width, b.x + b.width) - Math.max(cardBox.x, b.x)) * Math.max(0, Math.min(cardBox.y + cardBox.height, b.y + b.height) - Math.max(cardBox.y, b.y)) : 0;
             assert.equal(overlapWith(themeToggle), 0, `${width}·${theme}: 새 소식 카드가 머리줄 테마 단추와 겹친다`);
             assert.equal(overlapWith(linksBox), 0, `${width}·${theme}: 새 소식 카드가 링크 줄과 겹친다`);
-            if (width === 390) assert.ok(cardBox.y + cardBox.height <= linksBox.y, `${width}·${theme}: 새 소식 카드가 링크 줄 위에 있지 않다(카드 아래 ${Math.round(linksBox.y - cardBox.y - cardBox.height)}px)`);
+            if (width === 390) assert.ok(cardBox.y + cardBox.height <= height, theme+" 새 소식 카드가 화면 안에 있다");
           }
           await shot(page, `home-after-${width}-${theme}`);
           await context.close();

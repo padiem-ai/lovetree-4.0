@@ -197,8 +197,8 @@ test('#1010 숫자 두 줄 — 순간 N / 정리 전 M이 겹치지 않고 각�
   } finally { await browser.close(); }
 });
 
-// #1284 대표 결정(PR #1300): 링크는 숫자판 아래 본문 흐름에 놓는다. 1~2줄(높이 66px 이하)을 허용하며 #535의 카드 9장을 유지한다.
-test('#1010 390 본문 링크 — 넷 모두 보이고 높이 66px 이하이며 ＋ 단추와 겹치지 않는다', { skip: REQUIRE1010 ? false : skip1010, timeout: 180000 }, async () => {
+// #1893: 좁은 화면에서 바닥 링크는 공통 메뉴로 연다.
+test('#1010 390 본문 링크 — 바닥에는 없고 공통 메뉴에 있으며 ＋ 단추와 겹치지 않는다', { skip: REQUIRE1010 ? false : skip1010, timeout: 180000 }, async () => {
   if (skip1010) assert.fail(skip1010);
   const browser = await chromium1010.launch({ headless: true });
   try {
@@ -217,11 +217,12 @@ test('#1010 390 본문 링크 — 넷 모두 보이고 높이 66px 이하이며 
         const overlap = fabVisible && items.some(i => i.visible && i.right > fr.left && i.top < fr.bottom && i.bottom > fr.top);
         return { items, rowH: Math.round(rowRect.height), rowTop: Math.round(rowRect.top), viewportH: innerHeight, fabVisible, fabLeft: fr ? Math.round(fr.left) : null, overlap, rowRight: Math.round(rowRect.right) };
       });
-      const labels = links.items.filter(i => i.visible).map(i => i.label);
-      for (const want of ['새 소식', '의견 보내기', '개인정보 처리방침', '이용약관']) {
-        assert.ok(labels.includes(want), `390 첫 화면 본문에 "${want}" 링크가 있다: ` + JSON.stringify(labels));
-      }
-      assert.ok(links.rowH > 0 && links.rowH <= 66, `링크는 1~2줄로 보이고 높이 66px 이하(${links.rowH}px)`);
+      assert.deepEqual(links.items.filter(item=>item.visible),[]);
+      assert.equal(links.rowH,0);
+      await h.page.locator('#mobile-more').click();
+      const menu=h.page.locator('#header-overflow');
+      for(const name of ['새 소식','공지','의견 보내기','개인정보 처리방침','이용약관'])
+        assert.match(await menu.innerText(),new RegExp(name));
       assert.ok(!links.overlap, '링크 줄이 오른쪽 아래 ＋ 단추와 겹치지 않는다');
       assert.ok(!links.fabVisible, '첫 화면에서는 ＋가 가운데만 남는다(#1084)');
       if (links.fabVisible) assert.ok(links.rowRight <= links.fabLeft, `링크 줄이 ＋ 단추 왼쪽 끝(${links.fabLeft}px)을 넘지 않는다(끝 ${links.rowRight}px)`);

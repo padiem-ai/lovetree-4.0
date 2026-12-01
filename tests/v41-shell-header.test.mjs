@@ -33,7 +33,7 @@ function harness({ owned = false, trees = 0, tree = null, source = 'example', cu
     'account-avatar': fakeEl({ hidden: true }),
     'account-email': fakeEl(),
     'account-popover': fakeEl({ hidden: true }),
-    'account-ops-group': fakeEl(),
+    'account-settings-ops': fakeEl(),
     'account-logout': fakeEl(),
     'account-journal': fakeEl(),
     'server': fakeEl(),
@@ -309,14 +309,14 @@ test('#1134: 401 뒤 상단 단추·계정 메뉴가 같은 로그아웃 상태�
   try {
     h.els['account-popover'].hidden = false;
     h.els['account-logout'].hidden = false;
-    h.els['account-ops-group'].hidden = false;
+    h.els['account-settings-ops'].hidden = false;
     h.header.paintAuthExpired();
     assert.equal(h.els['account-entry'].textContent, '로그인', '상단 단추는 로그인');
     assert.equal(h.els['account-entry'].hidden, false, '로그인 단추는 보인다');
     assert.equal(h.els['account-avatar'].hidden, true, '계정 동그라미는 숨긴다');
     assert.equal(h.els['account-popover'].hidden, true, '계정 메뉴는 닫는다');
     assert.equal(h.els['account-logout'].hidden, true, '로그아웃 항목도 숨긴다');
-    assert.equal(h.els['account-ops-group'].hidden, true, '운영 묶음도 숨긴다');
+    assert.equal(h.els['account-settings-ops'].hidden, true, '운영 묶음도 숨긴다');
   } finally { h.restore(); }
 });
 

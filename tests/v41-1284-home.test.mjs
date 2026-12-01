@@ -224,7 +224,7 @@ test('#1346 첫 화면은 손가락으로 안쪽 문서를 끝까지 스크롤�
    assert.ok(row.after.shellHeight<=row.after.viewport+1,`${label}: 셸 body를 늘리지 않는다 (${row.after.shellHeight}/${row.after.viewport})`);
    assert.equal(row.after.shellScroll,0,`${label}: 셸은 스크롤하지 않는다`);
    assert.equal(row.after.shellBodyScroll,0,`${label}: 셸 body 스크롤도 0이다`);
-   const needed=row.before.actions.bottom>row.before.insideClient+1||row.before.insideHeight>row.before.insideClient+1;
+   const needed=row.before.actions.bottom>row.before.insideClient+1||row.before.insideHeight>row.before.insideClient;
    if(needed){
     assert.ok(row.after.insideScroll>row.before.insideScroll,`${label}: 실제 터치로 안쪽 스크롤이 움직인다 (${row.before.insideScroll}→${row.after.insideScroll})`);
     assert.ok(row.after.insideScroll>=row.after.insideHeight-row.after.insideClient-1,`${label}: 손가락으로 문서 끝까지 간다 (${row.after.insideScroll}/${row.after.insideHeight-row.after.insideClient})`);

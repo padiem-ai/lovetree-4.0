@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readCachedWorkspace, writeCachedWorkspace, clearCachedWorkspace, readLoginSubject, rememberLoginSubject, forgetLoginSubject} from '../public/v41/workspace-cache.mjs';
+import {readCachedWorkspace, writeCachedWorkspace, clearCachedWorkspace, readLoginSubject, rememberLoginSubject, forgetLoginSubject, WORKSPACE_CACHE_MAX_BYTES} from '../public/v41/workspace-cache.mjs';
 import {createMemberSession} from '../public/v41/member-session.mjs';
 import {createTree, addMoment, removeMoment, undoMomentDelete, EMPTY_STATE} from '../public/v41/domain.mjs';
 
@@ -393,4 +393,20 @@ test('A-18 세션의 로그인 시작(act)도 표식을 비운다', async () => 
   assert.equal(readLoginSubject(storage), 'member-A');
   await session.act('login');
   assert.equal(readLoginSubject(storage), null, '로그인 화면으로 보내기 전에 표식을 비운다');
+});
+
+// #1871: 글자 수만으로 한도를 넘는 큰 기록은 다시 문자열로 만들지 않고 보관하지 않는다(옛 저장본은 함께 지운다).
+test('#1871 큰 기록은 글자 수를 알면 문자열로 만들지 않고 보관을 건너뛴다', () => {
+  const values = new Map();
+  const storage = { getItem: key => values.has(key) ? values.get(key) : null, setItem: (key, value) => { values.set(key, String(value)); }, removeItem: key => { values.delete(key); } };
+  const state = { version: 1, trees: [], prefs: {} };
+  assert.equal(writeCachedWorkspace(storage, 'usr_a', state), true);
+  assert.ok(values.has('lovetree.v41.workspace-cache:usr_a'));
+  let stringified = 0;
+  const watched = { version: 1, get trees() { stringified += 1; return []; }, prefs: {} };
+  assert.equal(writeCachedWorkspace(storage, 'usr_a', watched, WORKSPACE_CACHE_MAX_BYTES + 1), false);
+  assert.equal(stringified, 0, '한도를 넘는 것을 알면 본문을 만들지 않는다');
+  assert.equal(values.has('lovetree.v41.workspace-cache:usr_a'), false, '옛 저장본은 지운다');
+  assert.equal(values.get('lovetree.v41.workspace-cache:last'), 'usr_a');
+  assert.equal(writeCachedWorkspace(storage, 'usr_a', state, 100), true, '작은 기록은 그대로 보관한다');
 });

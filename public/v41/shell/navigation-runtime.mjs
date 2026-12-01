@@ -11,9 +11,15 @@ import {createHeader} from "./header.mjs";
 import {createDialogs} from "./dialogs.mjs";
 import {openDialog} from "../dialog-host.mjs";
 import {createLocation} from "./location.mjs";
+import {createCommunityFollows} from "../community-follows.mjs";
 
 export function createNavigationRuntime(ctx){
   let shellLocation, PENDING_NEW, shellDialogs, shellHomeLink, shellHeader, shellScreens;
+  const communityFollows=createCommunityFollows({
+    accountApi:{handle:()=>ctx.accountApi.handle()},
+    getViewer:()=>ctx.member?.snapshot()?.owned?ctx.member.snapshot().subject:ctx.source==='share'?ctx.visitorAccount?.subject:'',
+    requireLogin:host=>ctx.loginPrompt?.requireLogin({force:true,host})
+  });
   function writeLocation(mode,boardState){return shellLocation.writeLocation(mode,boardState);}
 
   function applyBrowserLocation(){return shellLocation.applyBrowserLocation();}
@@ -62,12 +68,21 @@ export function createNavigationRuntime(ctx){
 
   function renderAccount(){return shellHeader.renderAccount();}
 
-  function openAccountMenu(via){return shellHeader.openAccountMenu(via);}
+  function openAccountMenu(via){
+    const avatar=ctx.$('account-avatar');
+    if(!avatar.checkVisibility({checkVisibilityCSS:true})){
+      if(ctx.$('header-overflow').hidden)ctx.$('mobile-more').click();
+      return;
+    }
+    ctx.closeMore();
+    return shellHeader.openAccountMenu(via);
+  }
 
   function loadAccountEmail(){return shellHeader.loadAccountEmail();}
 
   function updateAccountControls(){return shellHeader.updateAccountControls();}
   Object.defineProperties(ctx,{
+    communityFollows:{value:communityFollows},
     writeLocation:{value:writeLocation},
     PENDING_NEW:{get:()=>PENDING_NEW,set:value=>{PENDING_NEW=value;}},
     panel:{value:panel},
@@ -183,6 +198,7 @@ export function createNavigationRuntime(ctx){
       getSource:()=>ctx.source,
       getCurrent:()=>ctx.current,
       getVisitorAccount:()=>ctx.visitorAccount||null,
+      communityFollows:ctx.communityFollows,
       accountApi:ctx.accountApi,
       // #368: 이메일을 불러오거나 지울 때마다 설정 "프로필" 표시도 같이 칠한다.
       onEmailChange:email=>(0,ctx.paintSettingsProfile)(email),

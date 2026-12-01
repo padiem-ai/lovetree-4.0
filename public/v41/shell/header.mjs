@@ -21,12 +21,24 @@ export function createHeader(deps) {
   const narrowNav = () => matchMedia('(max-width:780px)').matches;
   const syncStageInsets = mountStageInsets(document.getElementById?.('stage'));
   let accountEmail = '';
+  let publicOwner=null;
+  let publicFollowButton,publicFollowNotice;
+
+function paintPublicFollow(){
+  const follows=deps.communityFollows;
+  if(!follows||!publicFollowButton)return;
+  if(!publicFollowButton.isConnected||!(publicOwner?.treeCount>0)){follows.detach(publicFollowButton);return;}
+  follows.bind(publicFollowButton,publicOwner.handle,{
+    treeCount:publicOwner.treeCount,label:'팔로우',followingLabel:'팔로우 중',
+    confirmUnfollow:true,notice:publicFollowNotice
+  });
+}
   // #465 4: 동그라미 깜빡임 — 계정 정보를 불러오는 동안 '나'였다가 글자로 바뀐다.
   // 저장본(#408)의 표시 이름과 직전에 그린 글자(localStorage 한 글자, 로그아웃 때 지움)로 먼저 그린다.
    const lastLetter = () => { try { return localStorage.getItem('lt41.avatarLetter') || ''; } catch { return ''; } };
   const rememberLetter = (letter) => { try { if (letter && letter !== '나') localStorage.setItem('lt41.avatarLetter', letter); else localStorage.removeItem('lt41.avatarLetter'); } catch { /* 저장소 접근 불가 */ } };
 
-function renderHeaderLayout({publicReading, visiting, owned, parts, current, tree}) {
+function renderHeaderLayout({publicReading,tree}) {
   const root=document.body;
   root.classList.toggle('lt-header-visitor',publicReading);
   const browse=$('community-menu');
@@ -48,26 +60,74 @@ function renderHeaderLayout({publicReading, visiting, owned, parts, current, tre
     // #1513: 공개 응답에 허용된 제목과 명예회원 표시만 사용한다.
     const name=String(publicTree.title||'트리').trim();
     const intro=root.hasAttribute?.('data-public-ai-tester')?'AI 명예회원의 공개 트리':'공개 트리';
-    label.textContent=intro+" '"+name+"' 감상 중";
+    const title=document.createElement('span');
+    title.textContent=intro+" '"+name+"' 감상 중";
+    label.classList.toggle('has-owner',!!publicOwner);
+    label.replaceChildren(title);
+    if(publicOwner){
+      const row=document.createElement('div');
+      row.className='visitor-owner';
+      const summary=document.createElement('span');
+      const {handle,treeCount,exploreUrl}=publicOwner;
+      summary.className='visitor-owner-summary';
+      summary.textContent='@'+handle+(treeCount===undefined?'':' · 공개 트리 '+treeCount+'개');
+      row.append(summary);
+      if(deps.communityFollows&&treeCount>0){
+        if(!publicFollowButton){
+          publicFollowButton=document.createElement('button');
+          publicFollowButton.type='button';
+          publicFollowButton.className='visitor-owner-follow';
+          publicFollowButton.hidden=true;
+          publicFollowNotice=document.createElement('span');
+          publicFollowNotice.className='visitor-follow-notice';
+        }
+        row.append(publicFollowButton);
+      }
+      if(treeCount>1){
+        const link=document.createElement('a');
+        link.className='visitor-owner-link';
+        link.href=exploreUrl;
+        link.textContent='이 사람의 다른 트리';
+        row.append(link);
+      }else if(treeCount===1){
+        const note=document.createElement('span');
+        note.className='visitor-owner-note';
+        note.textContent='둘러보기에 공개 트리가 한 개뿐이에요.';
+        row.append(note);
+      }
+      label.append(row);
+      if(publicFollowButton?.isConnected)label.append(publicFollowNotice);
+    }
     if(window.LT41?.visitReadOnly){
-      const title=document.createElement('span');
-      title.textContent=label.textContent;
       const social=document.createElement('button');
       social.type='button';
       social.className='community-link';
       social.textContent='댓글·반응';
       social.setAttribute('aria-haspopup','dialog');
       social.onclick=()=>document.dispatchEvent(new Event('lt41-visit-community'));
-      label.replaceChildren(title,social);
+      label.append(social);
     }
-  }else label.textContent='';
+  }else{
+    label.classList.remove('has-owner');
+    label.textContent='';
+  }
+  paintPublicFollow();
+}
+
+function setPublicOwner(owner){
+  if(publicFollowNotice&&owner?.handle!==publicOwner?.handle)publicFollowNotice.textContent='';
+  publicOwner=owner;
+  if(getSource()==='share'){
+    renderHeaderLayout({publicReading:true});
+    syncStageInsets();
+  }
 }
 
 function flowNavigation(){
+  deps.communityFollows?.refreshViewer();
   const owned=!!getMember()?.snapshot().owned;
   const reading=!!window.LT41&&['track61-tree.html','track59-sketchbook.html','track58-pinboard.html','track56-network.html'].includes(getCurrent());
   const publicReading=getSource()==='share';
-  const visiting=publicReading&&window.LT41?.visitReadOnly===true;
   document.body.classList.toggle('share-visitor',publicReading);
   // 대표 결정(2026-11-23) + #1236: 서재·책·보드·지도 화면 탭은 로그인 여부·트리 개수와
   // 무관하게 보인다. #213의 권한별 숨김은 트리 선택·쓰기·공유에만 적용한다.
@@ -100,7 +160,7 @@ function flowNavigation(){
   const shelfToggle=$('shelf-view-toggle');
   if(shelfToggle)shelfToggle.hidden=!shelfViewVisible({current:getCurrent()})||onCommunity||inlineShelfToggle;shelfToggle?.removeAttribute?.('data-lt-pending');
   // #1447: 머리줄 상태별 표시는 renderHeaderLayout 한 곳에서 그린다. 감춘 항목은 자리를 남기지 않는다.
-  renderHeaderLayout({publicReading, visiting, owned, parts, current:getCurrent(), tree:getModel()?.trees?.find(t=>t.id===window.LT41?.tree?.id)});
+  renderHeaderLayout({publicReading,tree:getModel()?.trees?.find(t=>t.id===window.LT41?.tree?.id)});
   // 트리 선택은 뒤쪽 탭 묶음 바로 앞에 있고, 로그인 상태에서만 "트리: <이름> ▾"로 보여 준다.
   // 2026-11-18 13:49 대표 결정: 트리 선택은 모든 페이지에서 똑같이 보인다(서재 포함).
   // 로그아웃이면 "트리 고르기", 브라우저에만 남은 미저장 기록이 있으면 "저장 안 된 기록"이다.
@@ -195,25 +255,23 @@ function openAccountMenu(via='keyboard'){
 // 한 번 시험한 뒤에는 성공해도(이메일 없는 계정) 다시 부르지 않고, 실패했을 때만 다시 시험한다.
  let emailTried=false;
  let aiCustomer=false;
- let isAdmin=false;
- // #540 마무리: 서버가 알려 준 역할로만 입구를 보인다 — AI 고객에게는 '오늘 사용 일지',
- // 관리자에게는 구분선 아래 '운영' 묶음(운영센터, /admin.html). 관리자가 아니면 운영 묶음이 보이지 않는다.
- function applyAccountRoles(){const j=$('account-journal');if(j)j.hidden=!aiCustomer;const opsGroup=$('account-ops-group');if(opsGroup)opsGroup.hidden=!isAdmin;const p=$('account-my-posts');if(p)p.hidden=false;}
-async function loadAccountEmail(){emailTried=true;const answer=await accountApi.account().catch(()=>null);if(!answer?.ok){emailTried=false;return;}if(answer.email)accountEmail=answer.email;aiCustomer=!!answer.aiCustomer;isAdmin=!!answer.admin;applyAccountRoles();renderAccount();}
-function updateAccountControls(){const owned=!!getMember()?.snapshot().owned||getSource()==='share'&&!!deps.getVisitorAccount?.();if(!owned){accountEmail='';emailTried=false;aiCustomer=false;isAdmin=false;}document.querySelectorAll('[data-guest-login]').forEach(x=>x.hidden=owned);$('server').hidden=!owned;$('logout').hidden=!owned;applyAccountRoles();renderAccount();if(owned&&!accountEmail&&!emailTried)void loadAccountEmail();}
+ // #540: 서버에서 확인한 AI 고객에게만 사용 일지 입구가 보인다.
+ function applyAccountRoles(){const j=$('account-journal');if(j)j.hidden=!aiCustomer;}
+async function loadAccountEmail(){emailTried=true;const answer=await accountApi.account().catch(()=>null);if(!answer?.ok){emailTried=false;return;}if(answer.email)accountEmail=answer.email;aiCustomer=!!answer.aiCustomer;applyAccountRoles();renderAccount();}
+function updateAccountControls(){deps.communityFollows?.refreshViewer();paintPublicFollow();const owned=!!getMember()?.snapshot().owned||getSource()==='share'&&!!deps.getVisitorAccount?.();if(!owned){accountEmail='';emailTried=false;aiCustomer=false;}document.querySelectorAll('[data-guest-login]').forEach(x=>x.hidden=owned);$('server').hidden=!owned;$('logout').hidden=!owned;applyAccountRoles();renderAccount();if(owned&&!accountEmail&&!emailTried)void loadAccountEmail();}
  
   // 창 폭이 바뀌면 390의 토글 자리를 다시 정한다(머리줄 ↔ 화면 안 도구 줄).
   if(typeof addEventListener==='function')addEventListener('resize',()=>flowNavigation());
 // #1134: 401 뒤 상단 단추만 로그인으로 바뀌고 계정 메뉴는 그대로 남아 반쯤 로그아웃되던 것을 막는다.
 // authRequired()가 부르는 한 벌 — 계정 메뉴의 이메일·운영·로그아웃을 함께 로그아웃 상태로 맞춘다.
 function paintAuthExpired(){
-  accountEmail='';emailTried=false;aiCustomer=false;isAdmin=false;
+  accountEmail='';emailTried=false;aiCustomer=false;
   renderAccount();
   const pop=$('account-popover');if(pop){pop.hidden=true;pop.dataset.ltOpenedBy='';}
   const avatar=$('account-avatar');if(avatar){avatar.hidden=true;avatar.setAttribute('aria-expanded','false');}
   const logout=$('logout');if(logout)logout.hidden=true;
   const menuLogout=$('account-logout');if(menuLogout)menuLogout.hidden=true;
-  const ops=$('account-ops-group');if(ops)ops.hidden=true;
+  const ops=$('account-settings-ops');if(ops)ops.hidden=true;
   const journal=$('account-journal');if(journal)journal.hidden=true;
   const entry=$('account-entry');if(entry){entry.hidden=false;entry.textContent='로그인';}
 }
@@ -221,6 +279,7 @@ function paintAuthExpired(){
 
   return {
     flowNavigation,
+    setPublicOwner,
     updateNavFade,
     revealCurrentTab,
     closeAccountMenu,
