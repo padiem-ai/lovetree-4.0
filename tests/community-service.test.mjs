@@ -981,6 +981,52 @@ test('moments 2단계: 가수 꼬리표 상위 6개와 구간 값을 함께 준�
  assert.ok(filtered.items.every(i=>i.keywords.includes('가수:가수A')));
 });
 
+test('#1845 공개 순간 owner는 공개 아이디와 기존 공개 조건을 함께 적용한다',async()=>{
+ const ownerId='internal-account-101',otherId='internal-account-102';
+ const handles={[ownerId]:'gardener-4821',[otherId]:'other_fan'};
+ const lookups=[];
+ const handleRepo={
+  subjectForHandle:async({productId,handle})=>{
+   assert.equal(productId,PRODUCT);lookups.push(handle);
+   return Object.keys(handles).find(id=>handles[id]===handle)||null;
+  },
+  handlesFor:async({subjectIds})=>new Map(subjectIds.map(id=>[id,{handle:handles[id]}]))
+ };
+ const make=(title,videoId,artist='가수A')=>({title,moments:[{title,url:SHORTS_URL(videoId),date:'2026-11-01',keywords:['가수:'+artist]}]});
+ let privateId;
+ const d=await tagSetup({
+  accounts:[
+   {subject:ownerId,trees:[make('첫 공개','aaaa1111111'),make('둘째 공개','bbbb2222222','가수B'),make('숨김','cccc3333333'),make('비공개','dddd4444444')]},
+   {subject:otherId,trees:[make('다른 주인','eeee5555555')]}
+  ],
+  isPrivateTree:(p,s,t)=>s===ownerId&&t===privateId,
+  hiddenShareIds:['share'+String(3).padStart(20,'0')],
+  blocks:[['viewer-out',ownerId],[ownerId,'viewer-in']],
+  handleRepo
+ });
+ privateId=d.shareRows[3].treeId;
+ const read=async(params={},account)=>{
+  const result=await call(d.handle,'GET','/api/public/moments',{query:new URLSearchParams(params),account});
+  assert.equal(result.status,200);
+  return result.body;
+ };
+ const titles=result=>result.items.map(item=>item.title).sort();
+ assert.deepEqual(titles(await read()),['다른 주인','둘째 공개','첫 공개']);
+ assert.deepEqual(lookups,[],'owner를 생략하면 공개 아이디 역조회도 생략한다');
+ const scoped=await read({owner:' GARDENER-4821 '});
+ assert.deepEqual(titles(scoped),['둘째 공개','첫 공개']);
+ for(const item of scoped.items)assert.deepEqual(item.owner,{handle:'gardener-4821'});
+ assert.ok(!JSON.stringify(scoped).includes(ownerId));
+ assert.deepEqual(titles(await read({owner:handles[ownerId],tag:'가수:가수A'})),['첫 공개']);
+ assert.deepEqual(titles(await read({owner:handles[ownerId],exclude:'aaaa1111111'})),['둘째 공개']);
+ const empty={items:[],total:0,groups:[]};
+ assert.deepEqual(await read({owner:handles[ownerId],shareId:d.shareRows[4].shareId}),empty);
+ for(const viewer of ['viewer-out','viewer-in',ownerId])assert.deepEqual(await read({owner:handles[ownerId]},viewer),empty);
+ lookups.length=0;
+ for(const owner of ['', 'bad/handle','admin','missing_fan'])assert.deepEqual(await read({owner}),empty);
+ assert.deepEqual(lookups,['missing_fan']);
+});
+
 test('#1356 이 트리만: shareId는 그 공유 트리의 공개 순간만 — 다른 팬·숨김·소개 끈·비공개 트리는 빈 목록',async()=>{
  const d=momentsSetup();
  const alice=await d.save('alice','앨리스 트리',[

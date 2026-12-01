@@ -135,12 +135,13 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
   // 트리당 한 행(auto 우선)만 고른다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 3개 이상만 훑는다
   // (둘러보기 목록과 같은 조건 — 꺼둔 트리의 순간은 다른 팬 보기에도 나오지 않는다).
   // 공개 판정은 공유 읽기 경로(read())와 같게 active+비공개만 본다. 차단은 양방향(isBlocked과 같게)으로 뺀다.
-  async listPublicTagShares({productId,viewerSubjectId=null,limit=400,treeShareId=null}){
+  async listPublicTagShares({productId,viewerSubjectId=null,limit=400,treeShareId=null,ownerSubjectId=null}){
    const {rows}=await pool.query(
     `WITH picked AS (
        SELECT DISTINCT ON (s.subject_id,s.tree_id) s.*
        FROM lovetree_shares s
        WHERE s.product_id=$1 AND s.status='active' AND s.moment_count>=3
+         AND ($5::text IS NULL OR s.subject_id=$5)
          AND EXISTS (
            SELECT 1 FROM lovetree_tree_discover d
            WHERE d.product_id=s.product_id AND d.subject_id=s.subject_id AND d.tree_id=s.tree_id AND d.discover=true
@@ -155,7 +156,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false } = {}){
          WHERE t.product_id=s.product_id AND t.share_id=$4 AND t.subject_id=s.subject_id AND t.tree_id=s.tree_id
        ))
      ORDER BY s.created_at DESC,s.share_id DESC LIMIT $3`,
-    [productId,viewerSubjectId,limit,treeShareId]
+    [productId,viewerSubjectId,limit,treeShareId,ownerSubjectId]
    );
    return rows.map(shareRow);
   },
