@@ -10,7 +10,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { mkdir, stat } from 'node:fs/promises';
+import { setTimeout as settle } from 'node:timers/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flat26, chain10, mixed3x4, lt41Stub } from './helpers/map-shapes.mjs';
@@ -27,6 +28,252 @@ try {
   if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 지도 관계 시험을 건너뜀';
 } catch { skip = 'playwright 패키지가 없어 지도 관계 시험을 건너뜀'; }
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.woff2': 'font/woff2' };
+
+test('#1096 지도에서 옮기기·잇기·끊기·되돌리기: 한 번 저장하고 다시 띄우지 않는다', { skip: skip || !REQUIRE ? skip || 'LT_MAP_RELATIONS_REQUIRE=1 일 때 실행' : false, timeout: 240000 }, async t => {
+  if (skip) assert.fail(skip);
+  const { createTree, addMoment } = await import('../public/v41/domain.mjs');
+  const { serve: serveApp } = await import('./helpers/screen-audit.mjs');
+  const { waitForShownScreen } = await import('./helpers/visible-frame.mjs');
+  const clock = '2026-11-01T00:00:00Z';
+  const details = (title, day, emotion) => ({
+    title, date: '2026-11-' + String(day).padStart(2, '0'), emotion,
+    note: '', url: ''
+  });
+  let tree = createTree({ subject: '지도 시험', ...details('처음 본 무대', 1, '설렘') }, clock);
+  const root = tree.moments[0].id;
+  tree = addMoment(tree, { ...details('공연 영상', 2, '몰입'), relation: '처음이라서' }, root, clock);
+  const from = tree.moments.at(-1).id;
+  tree = addMoment(tree, details('연습실 영상', 3, '기대'), root, clock);
+  const to = tree.moments.at(-1).id;
+  tree = addMoment(tree, details('공연 사진', 4, '몰입'), from, clock);
+  const child = tree.moments.at(-1).id;
+  tree = addMoment(tree, details('연습실 사진', 5, '기대'), to, clock);
+  tree.moments = tree.moments.map((m, i) => ({
+    ...m, keywords: [i === 2 || i === 4 ? '무대:연습' : '무대:공연'],
+    ...(m.id === from ? { x: 81, y: 115, rot: 2 } : {})
+  }));
+  const captures = process.env.LT_MAP_CONNECT_CAPTURES;
+  if (captures) await mkdir(captures, { recursive: true });
+  const cases = captures
+    ? [1440, 390].flatMap(width => ['garden', 'night'].flatMap(theme => ['network', 'tag'].map(view => ({ width, theme, view }))))
+    : [{ width: 1440, theme: 'garden', view: 'network' }, { width: 390, theme: 'night', view: 'tag' }];
+  const server = await serveApp();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const { width, theme, view } of cases) {
+      const mobile = width === 390, tag = `${width}-${theme}-${view}`;
+      await t.test(tag, async () => {
+        const context = await browser.newContext({
+          viewport: { width, height: mobile ? 844 : 900 }, isMobile: mobile, hasTouch: mobile,
+          reducedMotion: 'reduce', locale: 'ko-KR'
+        });
+        try {
+          let revision = 1, saves = 0, stored = structuredClone(tree);
+          const prefs = { theme, boardTheme: theme === 'garden' ? 'paper' : 'night' };
+          await context.route('**/*', route => route.request().url().startsWith(base + '/') ? route.continue() : route.abort());
+          await context.route('**/api/**', route => route.fulfill({ json: { ok: true, items: [] } }));
+          await context.route('**/api/workspace**', route => {
+            const request = route.request();
+            if (request.method() === 'PUT') {
+              stored = request.postDataJSON().state.trees[0];
+              saves++;
+              return route.fulfill({ json: { ok: true, revision: ++revision, subject: 'map-test' } });
+            }
+            return route.fulfill({ json: {
+              ok: true, revision, subject: 'map-test', writeSubjectBound: true, savedAt: clock,
+              state: { version: 1, trees: [stored], prefs }
+            } });
+          });
+          const page = await context.newPage();
+          const errors = [];
+          page.on('pageerror', error => errors.push(error.message));
+          await page.goto(base + '/v41/?account=1#my/network?tree=' + tree.id, { waitUntil: 'load' });
+          await page.waitForFunction(() => window.LT41?.writable === true, null, { timeout: 20000 });
+          await waitForShownScreen(page, { path: 'track56-network' }, 10000);
+          const frame = await (await page.locator('#view').elementHandle()).contentFrame();
+          const at = id => frame.locator('#mapConnect' + id);
+          const activate = locator => mobile ? locator.tap() : locator.click();
+          const stage = frame.locator('#stage');
+          await at('Toggle').waitFor({ state: 'visible' });
+          await frame.evaluate(() => document.fonts.ready);
+          if (view === 'tag') await frame.locator('#viewConc').click();
+          await frame.waitForFunction(expected => document.body.dataset.ltView === expected &&
+            window.__lt?.dots().length === 5 && (expected !== 'tag' || window.__lt.hubs().length === 2), view);
+          const navigations = [];
+          page.on('framenavigated', changed => {
+            if (changed === frame || changed === page.mainFrame() || changed.url().includes('track56-network.html'))
+              navigations.push(changed.url());
+          });
+          const dot = id => frame.evaluate(id => window.__lt.dots().find(d => d.id === id), id);
+          const world = async p => {
+            const box = await stage.boundingBox();
+            return [box.x + p.x, box.y + p.y];
+          };
+          const press = async p => (mobile ? page.touchscreen.tap(...await world(p)) : page.mouse.click(...await world(p)));
+          const drag = async (a, b, cancel = false) => {
+            await page.mouse.move(...await world(a));
+            await page.mouse.down();
+            if (a.x === b.x && a.y === b.y) {
+              await page.mouse.move(...await world({ x: a.x + 24, y: a.y }));
+            }
+            await page.mouse.move(...await world(b), { steps: 8 });
+            if (cancel) await page.keyboard.press('Escape');
+            await page.mouse.up();
+          };
+          const openPair = async (a, b) => {
+            if (mobile) {
+              await press(await dot(a));
+              await at('Pick').tap();
+              await press(await dot(b));
+            } else await drag(await dot(a), await dot(b));
+            await at('Move').waitFor({ state: 'visible' });
+          };
+          const line = async (kind, a, b) => {
+            await frame.waitForFunction(({ kind, a, b }) => window.__lt.edgeSegments().some(({ edge }) =>
+              edge?.kind === kind && ((edge.a === a && edge.b === b) || (edge.a === b && edge.b === a))), { kind, a, b });
+            const point = await frame.evaluate(({ kind, a, b, mobile }) => {
+              const dots = window.__lt.dots();
+              const points = window.__lt.edgeSegments().filter(({ edge }) =>
+                edge?.kind === kind && ((edge.a === a && edge.b === b) || (edge.a === b && edge.b === a)))
+                .map(({ a, b }) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }));
+              const clearance = p => Math.min(...dots.map(d => Math.hypot(p.x - d.x, p.y - d.y) - Math.max(mobile ? 22 : 12, d.r + 6)));
+              return points.filter(p => document.elementFromPoint(p.x, p.y)?.id === 'stage')
+                .sort((p, q) => clearance(q) - clearance(p))[0];
+            }, { kind, a, b, mobile });
+            assert.ok(point, `${tag}: ${kind} 선을 누를 자리가 있다`);
+            await press(point);
+          };
+          const saved = async (action, label, verify) => {
+            const before = saves;
+            const sent = page.waitForResponse(response => response.url().startsWith(base + '/api/workspace') &&
+              response.request().method() === 'PUT', { timeout: 10000 });
+            await Promise.all([sent, activate(at(action))]);
+            await frame.waitForFunction(label => document.getElementById('mapConnectMessage').textContent === label, label);
+            await settle(500);
+            assert.equal(saves, before + 1, `${tag}: ${action} 저장 1회`);
+            assert.deepEqual(navigations, [], `${tag}: 지도 재적재 0회`);
+            verify(stored.moments.find(m => m.id === from), stored.moments.find(m => m.id === to));
+          };
+          const shot = async name => {
+            if (captures) await page.screenshot({ path: path.join(captures, `${tag}-${name}.png`) });
+          };
+          const checkTouchSize = async ids => {
+            if (!mobile) return;
+            const sizes = await frame.evaluate(ids => ids.map(id => {
+              const el = document.getElementById('mapConnect' + id), r = el.getBoundingClientRect();
+              const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
+              return r.width >= 44 && [-21, 21].every(dy => el.contains(document.elementFromPoint(x, y + dy)));
+            }), ids);
+            assert.ok(sizes.every(Boolean), `${tag}: ${ids.join(', ')} 누름 영역 44px 이상`);
+          };
+
+          assert.equal(await at('Toggle').getAttribute('aria-pressed'), 'false');
+          const untouched = saves;
+          const original = await dot(from);
+          const displaced = { x: original.x + 34, y: original.y + 24 };
+          await drag(original, displaced);
+          await frame.waitForFunction(({ from, x }) => window.__lt.dots().find(d => d.id === from)?.x > x + 30, { from, x: original.x });
+          await drag(displaced, original);
+          await settle(500);
+          assert.equal(saves, untouched, `${tag}: 잇기 끔 끌기 저장 0회`);
+          await checkTouchSize(['Toggle']);
+          await activate(at('Toggle'));
+          assert.equal(await at('Toggle').getAttribute('aria-pressed'), 'true');
+
+          await openPair(from, child);
+          assert.equal(await at('Move').isDisabled(), true, `${tag}: 자손 아래 옮기기 차단`);
+          assert.match(await at('Error').textContent(), /자기 자신이나 이어진 다음 순간/);
+          await page.keyboard.press('Escape');
+          await at('Card').waitFor({ state: 'hidden' });
+          if (!mobile) {
+            const blank = await frame.evaluate(() => ({ x: innerWidth * 0.72, y: innerHeight - 50 }));
+            await drag(await dot(from), blank);
+            assert.equal(await at('Card').isVisible(), false, '빈 곳 놓기 취소');
+            await drag(await dot(from), await dot(to), true);
+            assert.equal(await at('Card').isVisible(), false, '끌던 중 Esc 취소');
+          }
+          await openPair(from, from);
+          assert.equal(await at('Move').isDisabled(), true, `${tag}: 자기 자신 아래 옮기기 차단`);
+          assert.equal(await at('Link').isDisabled(), true, `${tag}: 자기 자신과 잇기 차단`);
+          await activate(at('Close'));
+          await settle(500);
+          assert.equal(saves, untouched, `${tag}: 고리·빈 곳·취소 저장 0회`);
+
+          await openPair(from, to);
+          await checkTouchSize(['Move', 'Link', 'Close']);
+          await saved('Link', '관련 연결을 이었어요.', (a, b) => {
+            assert.deepEqual(a.links, [b.id]);
+            assert.deepEqual(b.links, [a.id]);
+            assert.equal(a.parentId, root);
+          });
+          await shot('link');
+
+          await openPair(from, to);
+          await at('Reason').fill('이어서 보고 싶어서');
+          await shot('choice');
+          await saved('Move', '이전 순간을 바꿨어요.', (a, b) => {
+            assert.equal(a.parentId, b.id);
+            assert.equal(a.relation, '이어서 보고 싶어서');
+            assert.deepEqual(a.links, [b.id]);
+            for (const field of ['x', 'y', 'rot']) assert.equal(a[field], tree.moments.find(m => m.id === from)[field]);
+          });
+          await shot('move');
+
+          const beforeParent = saves;
+          await line('parent', from, to);
+          await at('Card').waitFor({ state: 'visible' });
+          assert.match(await at('Error').textContent(), /이전 순간 바꾸기로만/);
+          assert.equal(await at('Unlink').isVisible(), false, `${tag}: 부모 선에 끊기 없음`);
+          await activate(at('Close'));
+          await settle(500);
+          assert.equal(saves, beforeParent, `${tag}: 부모 선 안내 저장 0회`);
+          await line('related', from, to);
+          await at('Unlink').waitFor({ state: 'visible' });
+          await checkTouchSize(['Unlink']);
+          await shot('unlink-choice');
+          await saved('Unlink', '관련 연결을 끊었어요.', (a, b) => {
+            assert.deepEqual(a.links, []);
+            assert.deepEqual(b.links, []);
+            assert.equal(a.parentId, b.id);
+          });
+          await shot('unlink');
+
+          await checkTouchSize(['Undo']);
+          await saved('Undo', '방금 바꾼 연결을 되돌렸어요.', (a, b) => {
+            assert.deepEqual(a.links, [b.id]);
+            assert.deepEqual(b.links, [a.id]);
+            assert.equal(a.parentId, b.id);
+          });
+          assert.equal(await at('Undo').isVisible(), false, `${tag}: 되돌리기는 한 번`);
+
+          const beforeKeyboard = saves;
+          await stage.press('Home');
+          await stage.press('ArrowRight');
+          await stage.press('Space');
+          await at('Pick').waitFor({ state: 'visible' });
+          await at('Pick').press('Enter');
+          await stage.press('ArrowRight');
+          await stage.press('Enter');
+          await at('Move').waitFor({ state: 'visible' });
+          await page.keyboard.press('Escape');
+          assert.equal(await at('Card').isVisible(), false);
+          await frame.locator('#viewGraph').click();
+          assert.equal(await at('Toggle').getAttribute('aria-pressed'), 'false');
+          assert.equal(await at('Toggle').getAttribute('aria-disabled'), 'true');
+          await settle(500);
+          assert.equal(saves, beforeKeyboard, `${tag}: 키보드 취소·시간 순 전환 저장 0회`);
+          assert.deepEqual(navigations, [], `${tag}: 전체 흐름 재적재 0회`);
+          assert.deepEqual(errors, [], `${tag}: 브라우저 오류 없음`);
+        } finally { await context.close(); }
+      });
+    }
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
 async function serve() {
   const server = createServer(async (req, res) => {
     const clean = decodeURIComponent((req.url || '/').split('?')[0]);

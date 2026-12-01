@@ -221,7 +221,18 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
           const l = st ? Math.max(r.left, st.left) : r.left, rr = st ? Math.min(r.right, st.right) : r.right;
           return { left: l, right: rr, top: r.top, bottom: r.bottom, width: Math.max(0, rr - l), height: r.height };
         };
-        const boxes = heroes.map((b) => ({ id: b.id || b.textContent.trim().slice(0, 8), l: Math.round(visRect(b).left), r: Math.round(visRect(b).right), t: Math.round(visRect(b).top), b: Math.round(visRect(b).bottom), h: Math.round(b.getBoundingClientRect().height), oneLine: b.scrollHeight - b.clientHeight <= 1 }));
+        const fitsOneLine = b => {
+          if (b.id !== 'mapConnectToggle') return b.scrollHeight - b.clientHeight <= 1;
+          // 잇기는 투명 누름 영역까지 scrollHeight에 잡혀 글자 자체의 줄 수와 경계를 잰다.
+          const range = document.createRange();
+          range.selectNodeContents(b);
+          const lines = range.getClientRects();
+          if (lines.length !== 1) return false;
+          const line = lines[0], box = b.getBoundingClientRect();
+          return line.top >= box.top && line.bottom <= box.bottom &&
+            line.left >= box.left && line.right <= box.right;
+        };
+        const boxes = heroes.map((b) => ({ id: b.id || b.textContent.trim().slice(0, 8), l: Math.round(visRect(b).left), r: Math.round(visRect(b).right), t: Math.round(visRect(b).top), b: Math.round(visRect(b).bottom), h: Math.round(b.getBoundingClientRect().height), oneLine: fitsOneLine(b) }));
         // 단추끼리 겹침: 단추의 가운데 높이 세 점이 그 단추(또는 그 안 자식)에게 잡히지 않으면 가려진 것이다.
         const overlaps = [];
         for (const b of heroes) {
@@ -241,7 +252,7 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
         const visibleSwitch = boxes.filter((b) => ['viewNet', 'viewConc', 'viewGraph'].includes(b.id));
         return {
           vw: innerWidth, vh: innerHeight, boxes, overlaps, total: allHeroes.length, heights: [...new Set(rowControls.map((b) => Math.round(b.getBoundingClientRect().height)))],
-          oneLineAll: heroes.every((b) => b.scrollHeight - b.clientHeight <= 1),
+          oneLineAll: boxes.every(b => b.oneLine),
           meta: meta && meta.textContent.trim(), metaTop: meta ? rect(meta).t : null,
           pickerTop: vis(picker) ? rect(picker).t : null,
           compact: window.__lt.compact(), edgeMax: Math.max(0, ...window.__lt.edgeLen()),
@@ -278,7 +289,7 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
           })()
         };
       });
-      assert.equal(m.total, 5, `${width}: 위 단추 5개(보기 3·⤢·⋯)`);
+      assert.equal(m.total, 6, `${width}: 위 단추 6개(보기 3·잇기·⤢·⋯)`);
       assert.deepEqual(m.heights, [m.heights[0]], `${width}: 위 단추 높이 모두 같음(${m.heights})`);
       assert.ok(m.oneLineAll, `${width}: 위 단추 글자 줄 수 1`);
       assert.deepEqual(m.overlaps, [], `${width}: 위 단추끼리 겹침 없음(${m.overlaps})`);

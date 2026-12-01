@@ -370,11 +370,6 @@
     scale: 1,
     tx: 0,
     ty: 0,
-    drag: false,
-    lastX: 0,
-    lastY: 0,
-    downX: 0,
-    downY: 0,
     hover: null,
     selected: null,
     cluster: null,
@@ -395,6 +390,7 @@
     pathEdges: new Set(),
     hoverEdge: null
   };
+  let connect = null, mapPointer = null;
   let awaitingFirstMap = true, nodeOnBitmap = false;
   let vw = 0,
     vh = 0,
@@ -556,10 +552,10 @@
   // #517: 머리가 두 줄로 감기는 좁은 폭에서는 머리 아래에 순간 선택 패널·안내 문구가 오게 한다 —
   // 머리의 실제 아래 끝을 --lt-picker-top으로 CSS에 넘겨 패널(top)·안내 문구(top)가 도구 줄과 겹치지 않게 한다.
   function measureInsets() {
-    const box = el => {
+    const box = (el, keepSpace = false) => {
       if (!el) return null;
       const cs = getComputedStyle(el);
-      if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+      if (cs.display === 'none' || (!keepSpace && cs.visibility === 'hidden')) return null;
       const r = el.getBoundingClientRect();
       return r.width > 1 && r.height > 1 ? r : null;
     };
@@ -592,19 +588,27 @@
       placeToast();
 
     // 순간 고르기 줄은 그 자리에 서므로 잰 위·아래를 쓰지 않고, 높이만 더해 '늘 같은' 아래 끝을 쓴다(그 줄이 늦게 붙어도 같다).
-    const picker = box(document.querySelector('.lt-moment-picker'));
+    // 휴대폰에서 잇기 선택이 고르기 줄을 잠시 가려도 지도 위치는 유지한다.
+    const choosing = !$('mapConnectCard').hidden;
+    const picker = box(document.querySelector('.lt-moment-picker'), choosing);
     /* 좁은 화면 상세 시트의 위 끝 — 순간 고르기 줄 아래에서 시작한다(줄과 겹치지 않게). */
     document.documentElement.style.setProperty(
       '--lt-sheet-top',
       (picker ? pickerTop + picker.height + 8 : 190).toFixed(0) + 'px'
     );
     const toolbar = box(document.querySelector('.lt-screen-toolbar'));
+    const hero = box(document.querySelector('.hero p'), choosing);
+    const connectTop = Math.max(toolbar?.bottom || 0, picker ? pickerTop + picker.height : 0,
+      ribbonOnTop ? bottom.bottom : 0, state.mobile ? (hero?.bottom || 0) : 0) + 12;
+    const connectBottom = (bottom && !ribbonOnTop ? vh - bottom.top : 0) + 12;
+    document.documentElement.style.setProperty('--lt-connect-top', connectTop + 'px');
+    document.documentElement.style.setProperty('--lt-connect-bottom', connectBottom + 'px');
     /* #951 ⑤: 상세 판이 실제로 차지하는 오른쪽 영역만큼 지도를 비켜 낸다. */
     const detailEl = vw > 640 ? document.querySelector('#detail.open') : null;
     const detailLeft = detailEl
       ? detailEl.offsetLeft + (detailEl.offsetParent?.getBoundingClientRect().left || 0)
       : null;
-    const tops = ['.topbar', '.hero p'].map(s => box(document.querySelector(s))).filter(Boolean);
+    const tops = [box(document.querySelector('.topbar')), hero].filter(Boolean);
     if (toolbar) tops.push(toolbar);
     if (ribbonOnTop) tops.push(bottom);
     const topInset = Math.max(0, ...tops.map(r => r.bottom), picker ? pickerTop + picker.height + 4 : 0) +
@@ -677,7 +681,7 @@
   function paintTagEmpty() {
     const el = $('tagEmpty');
     if (!el) return;
-    const show = state.view === 'tag' && !!TAGFIT?.empty;
+    const show = state.view === 'tag' && !!TAGFIT?.empty && !connect?.active;
     el.hidden = !show;
     if (show && !el.dataset.wired) {
       el.dataset.wired = '1';
@@ -850,6 +854,10 @@
   };
   function paintHero() {
     const p = document.querySelector('.hero p');
+    if (p && connect?.active) {
+      p.textContent = state.mobile ? '점을 눌러 이을 순간을 골라요' : '점은 끌고, 선은 눌러 연결을 바꿔요';
+      return;
+    }
     // #1285 4번: 시간 순에서는 가운데 줄에서 떨어진 '여기서 시작'을 제목 줄로 옮긴다.
     if (p) p.textContent = state.view === 'time' ? `여기서 시작 · ${HERO_LINES.time}` : (HERO_LINES[state.view] || HERO_LINES.network);
   }
@@ -857,6 +865,8 @@
     v = normView(v);
     if (state.view === v) return;
     state.view = v;
+    connect?.viewChanged();
+    if (mapPointer?.editing) cancelMapPointer();
     storeView(v);
     document.body.dataset.ltView = v;
     state.selected = null;
@@ -1028,6 +1038,7 @@
     toast(`${c.index + 1}묶음 · ${c.name} 묶음을 봅니다.`);
   }
   function selectMoment(n, center = false) {
+    connect?.disable();
     mobilePicker?.select(n.id);
     LTDEMO.select(n.id);
     cancelPlayback(false);
@@ -1351,6 +1362,15 @@
     'keydown',
     e => {
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.lt-lightbox')) return;
+      if (connect?.active) {
+        const canceled = connect.cancel();
+        if (canceled || mapPointer?.editing) {
+          cancelMapPointer();
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
+      }
       if ($('ltViewer')?.classList.contains('open')) {
         e.preventDefault();
         e.stopPropagation();
@@ -1388,16 +1408,16 @@
     hideMoreMenu();
   });
   // #461 누르는 범위는 화면 px로 잰다(배치가 화면 좌표라 확대해도 묶음 점이 옆 순간을 가로채지 않게).
-  function hitTest(sx, sy) {
+  function hitTest(sx, sy, { momentsOnly = false, touch = false } = {}) {
     const w = s2w(sx, sy);
     let best = null,
       bd = Infinity;
     const hubs = state.view === 'tag' ? TAG_CLUSTERS : state.view === 'network' ? CLUSTERS : [];
-    for (const n of [...nodes, ...anchors, ...hubs]) {
+    for (const n of momentsOnly ? nodes : [...nodes, ...anchors, ...hubs]) {
       if (!shouldDrawNode(n)) continue;
       const hub = hubs.includes(n),
         d = Math.hypot(w.x - n.x, w.y - n.y) * state.scale,
-        hit = hub ? 16 : n.kind === 'anchor' ? 18 : Math.max(12, dotRadius(n) + 6);
+        hit = hub ? 16 : n.kind === 'anchor' ? 18 : Math.max(touch ? 22 : 12, dotRadius(n) + 6);
       if (d < hit && d < bd) {
         best = n;
         bd = d;
@@ -1424,6 +1444,7 @@
     return r;
   }
   function shouldDrawNode(n) {
+    if (connect?.active && n.kind === 'moment') return true;
     if (state.view === 'tag' || state.view === 'time')
       return (
         n.kind === 'moment' ||
@@ -1547,7 +1568,17 @@
     return n.level === 2 ? 0.42 : 0.76;
   }
   function bezierGeometry(a, b, e) {
-    return LT56Model.bezierGeometry(w2s(a.x, a.y), w2s(b.x, b.y), e.kind);
+    const g = LT56Model.bezierGeometry(w2s(a.x, a.y), w2s(b.x, b.y), e.kind);
+    if (connect?.active && e.kind === 'related') {
+      // 겹친 부모 선도 따로 누를 수 있도록 관련 선을 옆으로 굽힌다.
+      const dx = g.B.x - g.A.x, dy = g.B.y - g.A.y;
+      const length = Math.hypot(dx, dy);
+      if (length) for (const p of [g.cp1, g.cp2]) {
+        p.x -= 22 * dy / length;
+        p.y += 22 * dx / length;
+      }
+    }
+    return g;
   }
   function pointBezier(g, t) {
     const u = 1 - t;
@@ -1556,7 +1587,7 @@
       y: u * u * u * g.A.y + 3 * u * u * t * g.cp1.y + 3 * u * t * t * g.cp2.y + t * t * t * g.B.y
     };
   }
-  function drawBezier(g, t = 1) {
+  function drawBezier(g, t = 1, edge) {
     ctx.beginPath();
     let p = g.A;
     ctx.moveTo(p.x, p.y);
@@ -1564,7 +1595,7 @@
     for (let i = 1; i <= steps; i++) {
       const q = pointBezier(g, (t * i) / steps);
       ctx.lineTo(q.x, q.y);
-      DRAWN_EDGE_SEGMENTS.push({ a: p, b: q, pad: 2 + ctx.lineWidth / 2 });
+      DRAWN_EDGE_SEGMENTS.push({ a: p, b: q, pad: 2 + ctx.lineWidth / 2, edge });
       p = q;
     }
     ctx.stroke();
@@ -1583,13 +1614,14 @@
       b = byId[e.b];
     if (!a || !b) return;
     if (state.view === 'time') return;
+    const editing = connect?.active;
     if (
-      (state.view === 'tag' || state.view === 'concentric') &&
+      (editing || state.view === 'tag' || state.view === 'concentric') &&
       e.kind !== 'parent' &&
       e.kind !== 'related'
     )
       return;
-    if (state.mobile) {
+    if (state.mobile && !editing) {
       if (state.mode === 'ORIGIN_REVEAL' && !(e.cluster <= 2 || e.kind === 'origin')) return;
       /* #601 묶음 보기(좁은 화면): 묶음 안에서 실제 이어진 선만 그린다 — 묶음에 닿는 다른 선까지
 종이 판의 알파 하한(.95)으로 끄집어내면 지도가 회색보가 되어 이름표를 읽을 수 없다(대비 시험 실측). */ if (
@@ -1615,7 +1647,7 @@
     const A = w2s(a.x, a.y),
       B = w2s(b.x, b.y);
     if (!visible(A, 220) && !visible(B, 220)) return;
-    const rawAlpha = edgeAlpha(e),
+    const rawAlpha = editing ? Math.max(0.7, edgeAlpha(e)) : edgeAlpha(e),
       al = paintAlpha(rawAlpha, 'edge-alpha-min');
     if (state.mobile && al < 0.05) return;
     const selected = edgeSelected(e),
@@ -1647,7 +1679,11 @@
       ctx.shadowColor = baseColor;
       ctx.shadowBlur = 5;
     } else ctx.shadowBlur = 0;
-    drawBezier(bezierGeometry(a, b, e), revealFactor(e));
+    const related = editing && e.kind === 'related';
+    if (editing && connect.edgeId === e.id) ctx.lineWidth += 1.5;
+    if (related) ctx.setLineDash([5, 4]);
+    drawBezier(bezierGeometry(a, b, e), editing ? 1 : revealFactor(e), editing ? e : undefined);
+    if (related) ctx.setLineDash([]);
     if (e.kind === 'parent' && al >= 0.14) {
       /* #366 흐름 방향: 이전 순간→다음 순간. 흐르는 점선 없이 정적 화살표(유휴 rAF 0 유지). */ const g =
           bezierGeometry(a, b, e),
@@ -1666,6 +1702,34 @@
       ctx.restore();
     }
     ctx.shadowBlur = 0;
+  }
+  function drawConnectionGuide() {
+    if (!connect?.active) return;
+    const drag = mapPointer?.preview;
+    const from = byId[drag ? mapPointer.fromId : connect.sourceId];
+    const target = byId[drag ? drag.targetId : connect.targetId];
+    const focused = canvas.matches(':focus-visible') && byId[connect.keyboardId];
+    ctx.save();
+    ctx.strokeStyle = ltVar('--lt-gold');
+    ctx.lineWidth = 2;
+    if (from && drag) {
+      const a = w2s(from.x, from.y);
+      const b = target ? w2s(target.x, target.y) : drag;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    for (const n of new Set([from, target, focused])) {
+      if (!n) continue;
+      const p = w2s(n.x, n.y);
+      ctx.setLineDash(n === from && n !== target ? [3, 3] : []);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, dotRadius(n) + (n.first ? 12 : 4), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
   function drawNode(n) {
     if (!shouldDrawNode(n)) return;
@@ -1883,7 +1947,8 @@
         if (line) lines.push(line.trimStart());
       }
       const w = Math.max(...lines.map(line => ctx.measureText(line).width));
-      out.push({ id: n.id, text, lines, x: p.x, y: p.y, r, w, h: h * lines.length, lineH: h, dir, only, tw: 0, avoidEdges: !!n.first });
+      const avoidEdges = !!n.first || (connect?.active && SMALL && n.kind === 'moment');
+      out.push({ id: n.id, text, lines, x: p.x, y: p.y, r, w, h: h * lines.length, lineH: h, dir, only, tw: 0, avoidEdges });
     };
     for (const n of moments.filter(n => pri(n) <= 1)) {
       const p = w2s(n.x, n.y);
@@ -2065,7 +2130,15 @@
         }
       });
     const b = { x: BOX.x, y: BOX.y, w: BOX.w, h: BOX.h };
-    LAST_LABELS = LT56Model.placeLabels(labelCands(), obstacles, b, { segments: DRAWN_EDGE_SEGMENTS, clamp: true });
+    const ui = $('mapConnectUi');
+    const occupied = [];
+    if (connect && !ui.hidden) {
+      const rect = ui.getBoundingClientRect();
+      occupied.push({ l: rect.left, t: rect.top, r: rect.right, b: rect.bottom });
+    }
+    LAST_LABELS = LT56Model.placeLabels(labelCands(), obstacles, b, {
+      segments: DRAWN_EDGE_SEGMENTS, clamp: true, occupied
+    });
     ctx.font = `600 ${LABEL_PX}px Pretendard,sans-serif`;
     ctx.textAlign = 'left';
     ctx.lineJoin = 'round';
@@ -2203,6 +2276,7 @@
       anchors.forEach(drawNode);
     }
     nodes.forEach(drawNode);
+    drawConnectionGuide();
     drawLabels();
     drawPlaybackOrb();
     ctx.restore();
@@ -2526,24 +2600,70 @@
     }
     return best;
   }
+  function drawnConnectionAt(x, y, distance) {
+    let best = null;
+    for (const { a, b, edge } of DRAWN_EDGE_SEGMENTS) {
+      if (!edge) continue;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const span = dx * dx + dy * dy;
+      if (!span) continue;
+      const t = clamp(((x - a.x) * dx + (y - a.y) * dy) / span, 0, 1);
+      const d = Math.hypot(a.x + t * dx - x, a.y + t * dy - y);
+      if (d < distance) {
+        best = edge;
+        distance = d;
+      }
+    }
+    return best;
+  }
+  function editPointAt(e) {
+    const { clientX: x, clientY: y, pointerType } = e;
+    if (document.elementFromPoint(x, y) !== canvas) return null;
+    return hitTest(x, y, { momentsOnly: true, touch: pointerType === 'touch' });
+  }
+  function cancelMapPointer() {
+    if (!mapPointer) return;
+    const { id } = mapPointer;
+    mapPointer = null;
+    if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    scheduleDraw();
+  }
   canvas.addEventListener('pointerdown', e => {
-    state.drag = true;
-    state.lastX = e.clientX;
-    state.lastY = e.clientY;
-    state.downX = e.clientX;
-    state.downY = e.clientY;
+    if (!e.isPrimary || e.button !== 0 || mapPointer) return;
+    const editing = !!connect?.active;
+    const fromId = editing && !state.mobile && e.pointerType !== 'touch' ? editPointAt(e)?.id : null;
+    mapPointer = {
+      id: e.pointerId, x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY,
+      moved: false, editing, fromId
+    };
     canvas.setPointerCapture(e.pointerId);
     hideEdgeTip();
   });
   canvas.addEventListener('pointermove', e => {
-    if (state.drag) {
-      state.tx += e.clientX - state.lastX;
-      state.ty += e.clientY - state.lastY;
-      state.lastX = e.clientX;
-      state.lastY = e.clientY;
+    if (mapPointer) {
+      if (e.pointerId !== mapPointer.id) return;
+      const { x, y, lastX, lastY, editing, fromId } = mapPointer;
+      mapPointer.moved ||= Math.abs(e.clientX - x) >= 7 || Math.abs(e.clientY - y) >= 7;
+      if (editing && !mapPointer.moved) return;
+      if (fromId) {
+        connect.cancel(false);
+        mapPointer.preview = { x: e.clientX, y: e.clientY, targetId: editPointAt(e)?.id };
+        scheduleDraw();
+        return;
+      }
+      state.tx += e.clientX - lastX;
+      state.ty += e.clientY - lastY;
+      mapPointer.lastX = e.clientX;
+      mapPointer.lastY = e.clientY;
       document.querySelector('.hero').classList.add('dim');
       hideEdgeTip();
       scheduleDraw();
+      return;
+    }
+    if (connect?.active) {
+      const point = editPointAt(e), line = !point && drawnConnectionAt(e.clientX, e.clientY, 9);
+      canvas.classList.toggle('is-point', !!point || !!line);
+      canvas.classList.toggle('is-grab', !point && !line);
       return;
     }
     const h = hitTest(e.clientX, e.clientY);
@@ -2569,10 +2689,27 @@
     scheduleDraw();
   });
   canvas.addEventListener('pointerup', e => {
-    const dx = Math.abs(e.clientX - state.downX),
-      dy = Math.abs(e.clientY - state.downY);
-    state.drag = false;
-    if (dx < 7 && dy < 7) {
+    if (e.pointerId !== mapPointer?.id) return;
+    const gesture = mapPointer;
+    const moved = gesture.moved || Math.abs(e.clientX - gesture.x) >= 7 || Math.abs(e.clientY - gesture.y) >= 7;
+    cancelMapPointer();
+    if (gesture.editing) {
+      if (!connect.active) return;
+      const n = editPointAt(e);
+      if (moved) {
+        if (gesture.fromId && n) connect.openPair(gesture.fromId, n.id);
+        return;
+      }
+      if (n) connect.chooseMoment(n.id);
+      else {
+        const edge = document.elementFromPoint(e.clientX, e.clientY) === canvas &&
+          drawnConnectionAt(e.clientX, e.clientY, e.pointerType === 'touch' ? 14 : 9);
+        if (edge) connect.openEdge(edge);
+        else connect.cancel();
+      }
+      return;
+    }
+    if (!moved) {
       const h = hitTest(e.clientX, e.clientY);
       if (h && TAG_CLUSTERS.includes(h)) selectTagCluster(h);
       else if (h && CLUSTERS.includes(h)) selectCluster(h);
@@ -2597,13 +2734,15 @@
       }
     }
   });
-  canvas.addEventListener('pointercancel', () => {
-    state.drag = false;
-    hideEdgeTip();
-    scheduleDraw();
-  });
+  for (const type of ['pointercancel', 'lostpointercapture'])
+    canvas.addEventListener(type, e => {
+      if (e.pointerId === mapPointer?.id) {
+        cancelMapPointer();
+        hideEdgeTip();
+      }
+    });
   canvas.addEventListener('pointerleave', () => {
-    if (!state.drag) {
+    if (!mapPointer) {
       hideEdgeTip();
       state.hover = null;
       scheduleDraw();
@@ -2666,6 +2805,10 @@
     }
     if (key === 'Enter' || key === ' ') {
       e.preventDefault();
+      if (connect?.active) {
+        if (!e.repeat) connect.chooseMoment(connect.keyboardId || state.selected?.id || list[0].id);
+        return;
+      }
       const n = state.selected;
       if (n && n.kind === 'moment') {
         selectMoment(n, true);
@@ -2675,8 +2818,7 @@
     }
     if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End'].includes(key)) return;
     e.preventDefault();
-    const cur =
-      state.selected?.kind === 'moment' ? list.findIndex(n => n.id === state.selected.id) : -1;
+    const cur = list.findIndex(n => n.id === (connect?.active && connect.keyboardId || state.selected?.id));
     let next;
     if (key === 'Home') next = 0;
     else if (key === 'End') next = list.length - 1;
@@ -2684,7 +2826,11 @@
       const step = key === 'ArrowRight' || key === 'ArrowDown' ? 1 : -1;
       next = cur < 0 ? (step > 0 ? 0 : list.length - 1) : (cur + step + list.length) % list.length;
     }
-    kbHighlight(list[next]);
+    if (connect?.active) {
+      connect.focusMoment(list[next].id);
+      kbPlace(list[next]);
+      scheduleDraw();
+    } else kbHighlight(list[next]);
   });
   canvas.addEventListener(
     'wheel',
@@ -2929,6 +3075,7 @@
     )
       return;
     if (typeof LTDEMO.refresh !== 'function' || !LTDEMO.refresh()) return;
+    connect?.refresh();
     const selId = state.selected?.id || null,
       detailOpen = $('detail').classList.contains('open');
     const view = state.view,
@@ -3069,4 +3216,27 @@
     paintViewButtons();
     scheduleDraw();
   });
+  // 편집할 수 있는 지도에서만 선택 UI를 불러온다.
+  if (window.parent !== window && LTDEMO.source === 'server' && !LTDEMO.readOnly) {
+    import('./network-connect.mjs').then(({ mountMapConnections }) => {
+      connect = mountMapConnections({
+        canvas, model: LTDEMO, getView: () => state.view, redraw: scheduleDraw,
+        onModeChange: () => {
+          cancelMapPointer();
+          hideEdgeTip();
+          state.hover = null;
+          if (connect?.active && $('detail').classList.contains('open')) {
+            const opener = document.activeElement;
+            closeDetail();
+            opener?.focus({ preventScroll: true });
+          }
+          paintTagEmpty();
+          paintHero();
+          scheduleDraw();
+        }
+      });
+      for (const event of ['focus', 'blur'])
+        canvas.addEventListener(event, () => { if (connect.active) scheduleDraw(); });
+    }).catch(error => globalThis.LT41Report?.report(error, '지도 잇기'));
+  }
 })();

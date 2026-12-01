@@ -144,7 +144,22 @@ export function createMemberRuntime(ctx){
     // 계정 응답이 도착하면 프레임을 다시 띄우기 전에 기기 첫 그림 캐시부터 맞춘다.
     mirrorAccountViewPreferences(localStorage,state.prefs);
     // 4.1 기억 보드 저장·트리 편집(#984)·한마디 저장/자동 제목 보정(#1001): 화면이 이미 자기 상태를 들고 있으므로 셸은 모델만 갱신하고 iframe을 다시 그리지 않는다.
-    if(meta?.board||meta?.tree||meta?.moment){const projected=workspaceModel({revision:0,state});ctx.model=projected;if(window.LT41){const tree=projected.trees.find(t=>t.id===window.LT41.tree.id);if(tree){window.LT41.tree=tree;window.LT41.trees=projected.trees;window.LT41.writable=meta.board?true:(ctx.source==='server'&&!!ctx.member?.snapshot().writable);if(meta.moment&&!meta.story){if(selection?.momentId&&tree.moments.some(m=>m.id===selection.momentId))window.LT41.momentId=selection.momentId;try{for(const f of (0,ctx.frames)())f.contentWindow?.postMessage({type:MSG.momentsSaved,treeId:tree.id,momentId:window.LT41.momentId},location.origin);}catch{}}}}return;}const snapshot=session.snapshot(),saved=accountPosition(localStorage,snapshot.subject)||{},active=parseSelectionRoute(location.hash),pending=!initialized&&active.scope!=='owner'?pendingOwnerRoute(sessionStorage):null,route=active.scope==='owner'?active:pending;let requested=selection||(0,ctx.stateSelection)();
+    if(meta?.board||meta?.tree||meta?.moment){
+      const projected=workspaceModel({revision:0,state});
+      ctx.model=projected;
+      const tree=projected.trees.find(t=>t.id===window.LT41?.tree?.id);
+      if(tree){
+        window.LT41.tree=tree;
+        window.LT41.trees=projected.trees;
+        window.LT41.writable=meta.board?true:(ctx.source==='server'&&!!ctx.member?.snapshot().writable);
+        if(meta.moment&&!meta.story){
+          if(!meta.preserveSelection&&selection?.momentId&&tree.moments.some(m=>m.id===selection.momentId))window.LT41.momentId=selection.momentId;
+          try{for(const f of (0,ctx.frames)())f.contentWindow?.postMessage({type:MSG.momentsSaved,treeId:tree.id,momentId:window.LT41.momentId},location.origin);}catch{}
+        }
+      }
+      return;
+    }
+    const snapshot=session.snapshot(),saved=accountPosition(localStorage,snapshot.subject)||{},active=parseSelectionRoute(location.hash),pending=!initialized&&active.scope!=='owner'?pendingOwnerRoute(sessionStorage):null,route=active.scope==='owner'?active:pending;let requested=selection||(0,ctx.stateSelection)();
      if(snapshot.owned)(0,ctx.reflectTheme)(state.prefs?.theme);
      if(!initialized){if(route)requested=route;else if(!selection)requested=saved;
       // #583 '이 순간 열기': 맨 처음 주소(#my/network?tree=…&moment=…)로 열 때도 지도가 그 순간을 가운데 두게 한다 —

@@ -735,7 +735,7 @@ window.LT56Model = (() => {
   // obstacles: [{id, x, y, r}] 그려진 점·묶음 점. 결과: [{id, text, x, y, rect}] — x,y는 왼쪽 정렬 글자 기준선.
   function placeLabels(cands, obstacles, bounds, opts = {}) {
     const g = opts.gap ?? 4, space = opts.space ?? 2;
-    const rects = [], out = [];
+    const rects = [...(opts.occupied || [])], out = [];
     const overlaps = (a, b) => a.l < b.r + space && a.r > b.l - space && a.t < b.b + space && a.b > b.t - space;
     const onDot = (a, o) => {
       const cx = Math.max(a.l, Math.min(o.x, a.r)), cy = Math.max(a.t, Math.min(o.y, a.b));

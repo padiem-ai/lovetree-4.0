@@ -16,7 +16,7 @@ export const DIALOGS = Object.freeze([
 
 // 초점을 가두지는 않지만 셸의 ＋ 단추가 가리는 판(#1817: 390 트리의 순간 판은 트리 아래에서 열린다).
 // 셸은 이 상태도 lt-layer-open으로 받아 ＋ 단추를 숨긴다. 판이 닫히면(hidden) 목록에서 빠진다.
-const LAYER_ONLY = Object.freeze(['#treeDetail:not([hidden])']);
+const LAYER_ONLY = Object.freeze(['#treeDetail:not([hidden])', '#mapConnectUi:not([hidden])']);
 
 const FULL_DIALOGS = {
   book: '#viewer,#branchModal,#archivePanel,#playback,.lt-lightbox',
@@ -174,6 +174,7 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
       status.textContent = `${node.title}. ${node.emotion} · ${node.date}. ${index + 1}/${nodes().length}`;
     };
     canvas.addEventListener('keydown', event => {
+      if (canvas.dataset.ltMapConnecting === 'true') return;
       const list = nodes();
       if (!list.length || !['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'Home', 'End', 'Enter', ' ', 'Spacebar'].includes(event.key)) return;
       event.preventDefault();

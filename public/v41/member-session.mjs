@@ -181,7 +181,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
     else if(action==='reparent')next=reparentMoment(tree,momentId,input.targetId,input.relation);
     else if(action==='delete'){next=removeMoment(tree,momentId);momentId=next.moments.find(m=>m.id===tree.moments.find(m=>m.id===momentId)?.parentId)?.id||next.moments[0].id;}
     else if(action==='undoDelete'){next=undoMomentDelete(tree,input.record);momentId=input.momentId;}
-    else if(action==='link')next=linkMoments(tree,momentId,input.targetId);
+    else if(action==='link')next=linkMoments(tree,momentId,input.targetId,undefined,{reciprocal:input.reciprocal!==false});
     else if(action==='unlink')next=unlinkMoments(tree,momentId,input.targetId);
     else if(action==='deleteTree'){trees=trees.filter(t=>t.id!==tree.id);treeId=trees[0]?.id||null;momentId=trees[0]?.moments[0]?.id||null;}
     else throw Error('지원하지 않는 작업이에요.');

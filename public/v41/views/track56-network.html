@@ -13,7 +13,29 @@
  <main id="mapMain"><canvas id="stage" tabindex="0" aria-label="순간 관계 지도 전체 보기. 방향키로 순간을 옮기고 Enter로 엽니다." aria-describedby="mapKbHint"></canvas><div id="tagEmpty" class="tag-empty" hidden><h3>꼬리표가 아직 없어요</h3><p>꼬리표를 달면 같은 꼬리표의 순간이 묶음으로 보여요.</p><button class="miniBtn accent" id="tagSuggest" type="button">꼬리표 한 번에 제안받기</button></div><div class="paper-noise"></div>
  <p class="sr-only" id="mapKbHint">첫 순간에서 시작해 순간들이 어떻게 이어졌는지 보는 지도입니다. 방향키로 순간을 옮기고 Enter로 그 순간을 열면 첫 순간부터 지나온 길이 밝아집니다. Esc로 선택을 풉니다.</p><div class="hero"><p>첫 순간에서 어떻게 이어졌는지 보는 지도예요</p></div></main> 
  <header class="topbar" hidden><div class="topbar-left"><div class="tree-title"><button class="tree-title-btn" id="treeTitleBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="treeMenuPanel"><span id="treeTitleText">관계 지도</span><span class="tree-title-caret" aria-hidden="true">▾</span></button><div class="tree-menu" id="treeMenuPanel" role="menu" aria-label="다른 트리" hidden></div></div></div><div class="top-actions"><span class="mode-pill sr-only" id="modePill" role="status">전체 보기</span><div class="view-switch" role="group" aria-label="보기 방식 고르기"><button class="pill switch" id="viewNet" aria-pressed="true">이어진 길</button><button class="pill switch" id="viewConc" aria-pressed="false">묶음</button><button class="pill switch" id="viewGraph" aria-pressed="false">시간 순</button></div><button class="pill icon" id="overviewBtn" type="button" aria-label="전체 맞춤">⤢</button><div class="bgDrop" id="netBgDrop"><button class="pill icon" id="netBgBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="netBgMenu" aria-label="더 보기">⋯</button><div class="lt-bg-menu" id="netBgMenu" role="menu" aria-label="더 보기" hidden><button class="lt-bg-item" type="button" role="menuitemradio" data-bg="auto" aria-checked="true">테마 따라가기</button><button class="lt-bg-item" type="button" role="menuitemradio" data-bg="paper" aria-checked="false">종이</button><button class="lt-bg-item" type="button" role="menuitemradio" data-bg="night" aria-checked="false">밤</button><button class="lt-bg-item" type="button" role="menuitem" id="helpBtn">사용법</button></div></div></div><button class="pill icon lt-continue" id="mapPlayBtn" type="button" aria-label="이어 보기 — 첫 순간부터 지나온 길을 재생합니다">▶ 이어 보기</button><button class="map-meta" id="connection-tool" type="button" aria-haspopup="dialog">순간 0 · 이어진 선 0개</button>
+  <button class="pill" id="mapConnectToggle" type="button" aria-pressed="false" hidden disabled>잇기</button>
  </header>
+ <div class="map-connect-ui" id="mapConnectUi" hidden>
+  <section class="map-connect-card" id="mapConnectCard" role="dialog" aria-labelledby="mapConnectTitle" aria-describedby="mapConnectPair mapConnectError" hidden>
+   <div class="map-connect-heading"><h2 id="mapConnectTitle"></h2><button id="mapConnectClose" type="button" aria-label="연결 선택 닫기">×</button></div>
+   <p id="mapConnectPair"></p>
+   <p id="mapConnectError" role="status"></p>
+   <button id="mapConnectPick" type="button">여기에 잇기</button>
+   <label id="mapConnectMoveReason" hidden>옮길 때 연결 이유 (선택)<input type="text" id="mapConnectReason" maxlength="100"></label>
+   <div class="map-connect-actions" id="mapConnectActions" hidden>
+    <button id="mapConnectMove" type="button">이 순간 다음으로 옮기기</button>
+    <button id="mapConnectLink" type="button">관련 연결 잇기</button>
+   </div>
+   <button id="mapConnectUnlink" type="button">연결 끊기</button>
+  </section>
+  <div class="map-connect-notice" id="mapConnectNotice" hidden>
+   <p id="mapConnectMessage" role="status"></p>
+   <button id="mapConnectCancel" type="button" hidden>취소</button>
+   <button id="mapConnectUndo" type="button" hidden>되돌리기</button>
+  </div>
+ </div>
+ <p class="sr-only" id="mapConnectAnnouncement" role="status"></p>
+ <p class="sr-only" id="mapConnectKeyboardHint">방향키로 순간을 고르고 Enter 또는 스페이스로 연결 선택을 엽니다. Esc로 취소합니다.</p>
  
  <aside class="left-rail"><div class="legend"><h3>순간 묶음</h3><div class="legend-row" data-g="1"><i class="swatch"></i>01</div><div class="legend-row" data-g="2"><i class="swatch"></i>02</div><div class="legend-row" data-g="3"><i class="swatch"></i>03</div><div class="legend-row" data-g="4"><i class="swatch"></i>04</div><div class="legend-row" data-g="5"><i class="swatch"></i>05</div><div class="legend-row" data-g="6"><i class="swatch"></i>06</div></div><div class="controls"><h3>탐색 모드</h3><button class="mini origin" id="focusFirst">첫 순간 보기</button><div class="control-row"><button class="mini" id="zoomOut" aria-label="축소 −">−</button><button class="mini" id="zoomIn" aria-label="확대 ＋">＋</button></div><button class="mini" id="resetFocus">전체 맞춤</button></div></aside>
  <aside class="progress-rail" id="progressRail"><div class="progress-label">위에서 아래로</div><div class="progress-line" id="progressLine"><i class="progress-thumb" id="progressThumb"></i></div></aside>
@@ -28,7 +50,7 @@
 <script src="/v41/views/network/network-model.js"></script><script src="/v41/wide-info-panel.js"></script><script type="module" src="/v41/views/network/network-thumb.mjs"></script><script type="module" src="/v41/tag-line.mjs"></script><script src="/v41/views/network/network.js"></script>
 <script type="module" src="/v41/views/tree-title.mjs"></script><script type="module">
 import { mountScreenToolbar } from '/v41/screen-toolbar.mjs';
-mountScreenToolbar({ screen: 'network', titleFrom: document.getElementById('treeTitleText'), meta: true, tools: [document.querySelector('.view-switch'), document.getElementById('overviewBtn'), document.getElementById('netBgDrop'), document.getElementById('mapPlayBtn')] });
+mountScreenToolbar({ screen: 'network', titleFrom: document.getElementById('treeTitleText'), meta: true, tools: [document.querySelector('.view-switch'), document.getElementById('mapConnectToggle'), document.getElementById('overviewBtn'), document.getElementById('netBgDrop'), document.getElementById('mapPlayBtn')] });
 const mapPlay=document.getElementById('mapPlayBtn');if(mapPlay)mapPlay.addEventListener('click',()=>{try{window.__lt&&window.__lt.startPlayback&&window.__lt.startPlayback()}catch{}});
 </script><script type="module">
 import { MSG, isShellMessage } from '/v41/frame-messages.mjs';

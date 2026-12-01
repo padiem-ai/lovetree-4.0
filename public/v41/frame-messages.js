@@ -42,6 +42,8 @@
     journeySave: fromView('lt41-journey-save', 'draft'),
     journeyStep: fromView('lt41-journey-step', 'step'),
     manageTree: fromView('lt41-manage-tree', 'treeId'),
+    mapConnection: fromView('lt41-map-connection', 'requestId, action, treeId, momentId?, targetId?, relation?, undoId?, transitionToken'),
+    mapConnectionResult: fromShell('lt41-map-connection-result', 'requestId, ok, undoId?, error?'),
     mediaMetadata: fromView('lt41-media-metadata', 'momentId, url, mediaMetadata'),
     momentsOpened: fromView('lt41-moments-opened', '없음'),
     momentsSaved: fromShell('lt41-moments-saved', 'treeId, momentId'),
@@ -111,11 +113,11 @@
   ));
   globalThis.LT41_isShellMessage = isShellMessage;
 
-  // 책·보드의 화면 상태 알림에는 발신 문서의 전환 토큰을 함께 보낸다.
+  // 책·보드의 화면 상태 알림과 지도 편집에는 발신 문서의 전환 토큰을 함께 보낸다.
   globalThis.LT41_postViewMessage = message => {
     const view = globalThis.document?.documentElement?.dataset?.v41Screen;
     const claim = globalThis.frameElement?.lt41TransitionToken;
-    if ((view === 'book' || view === 'board') && claim) {
+    if ((view === 'book' || view === 'board' || message.type === messages.mapConnection.name) && claim) {
       const transitionToken = claim(document);
       if (transitionToken === undefined) return false;
       message = {...message, transitionToken};

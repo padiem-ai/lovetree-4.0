@@ -415,3 +415,87 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .detailPlayer{back
  html[data-v41-screen=network] body:not(:has(#detail.open)) .hero p,
  html[data-v41-screen=network] body:not(:has(#detail.open)) .hero .eyebrow{display:none}
 }
+
+html[data-v41-screen=network] body .lt-screen-toolbar #mapConnectToggle{
+ flex:none;min-width:44px;padding-inline:8px;
+ background:var(--lt-glass-strong);border-color:var(--lt-role-border);color:var(--lt-pearl)
+}
+html[data-v41-screen=network] body .lt-screen-toolbar #mapConnectToggle[hidden]{display:none}
+html[data-v41-screen=network] body .lt-screen-toolbar #mapConnectToggle::before{inset:-5px 0;pointer-events:auto}
+html[data-v41-screen=network] body .lt-screen-toolbar #mapConnectToggle[aria-pressed=true]{
+ background:var(--lt-role-accent-bg);border-color:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)
+}
+html[data-v41-screen=network] body .lt-screen-toolbar #mapConnectToggle[aria-disabled=true]{color:var(--lt-muted);cursor:help}
+html[data-v41-screen=network] .app:has(#stage[data-lt-map-connecting=true]) .lt1359-info{visibility:hidden}
+#stage[data-lt-map-connecting=true],.map-connect-ui button{-webkit-tap-highlight-color:transparent}
+
+/* 휴대폰 도구 줄에서 보기 이름과 잇기를 한 줄에 둔다. */
+@media (max-width:430px){
+ html[data-v41-screen=network] body .lt-screen-toolbar:has(#mapConnectToggle:not([hidden])) .lt-toolbar-tree-choice{
+  width:76px;min-width:76px;max-width:76px
+ }
+ html[data-v41-screen=network] body .lt-screen-toolbar:has(#mapConnectToggle:not([hidden])) .lt-toolbar-tree-thumb{display:none}
+ html[data-v41-screen=network] body .lt-screen-toolbar:has(#mapConnectToggle:not([hidden])) .lt-toolbar-tools .view-switch{
+  flex:0 0 180px;width:180px;min-width:180px;margin-inline-end:0
+ }
+ html[data-v41-screen=network] body .lt-screen-toolbar:has(#mapConnectToggle:not([hidden])) .lt-toolbar-tools .view-switch .pill{padding-inline:3px}
+}
+
+.map-connect-ui{
+ --connect-surface:var(--lt-stage-2);--connect-text:var(--lt-pearl);
+ --connect-border:var(--lt-role-border);--connect-accent:var(--lt-role-accent-bg);
+ --connect-accent-ink:var(--lt-role-accent-ink);--connect-input:var(--lt-role-input-bg);
+ position:absolute;z-index:60;inset-block-start:var(--lt-connect-top,64px);inset-inline-end:16px;
+ width:min(320px,calc(100% - 24px));font:14px/1.45 var(--lt-ui);color:var(--connect-text)
+}
+html[data-lt-board-theme=night] .map-connect-ui{
+ --connect-surface:var(--lt-map-panel);--connect-text:var(--lt-map-ui-text);
+ --connect-border:var(--lt-map-ui-border);--connect-accent:var(--lt-map-ui-accent);
+ --connect-accent-ink:var(--lt-map-ui-accent-ink);--connect-input:var(--lt-map-control)
+}
+.map-connect-ui[hidden],.map-connect-ui [hidden]{display:none}
+.map-connect-card,.map-connect-notice{
+ border:1px solid var(--connect-border);border-radius:var(--lt-r-card);
+ background:var(--connect-surface);padding:12px
+}
+.map-connect-card{
+ display:grid;gap:8px;max-height:calc(100dvh - var(--lt-connect-top,64px) - var(--lt-connect-bottom,12px));
+ overflow:auto;overscroll-behavior:contain
+}
+.map-connect-heading,.map-connect-notice{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.map-connect-actions{display:grid;gap:8px}
+.map-connect-card p,.map-connect-notice p,.map-connect-heading h2{margin:0;overflow-wrap:anywhere}
+.map-connect-heading h2{font-size:17px}
+.map-connect-card p:empty{display:none}
+.map-connect-card label{display:grid;gap:4px;font-size:13px}
+.map-connect-ui input,.map-connect-ui button{
+ border:1px solid var(--connect-border);background:var(--connect-input);color:inherit;
+ min-height:44px;padding:0 12px;font:inherit
+}
+.map-connect-ui input{width:100%;border-radius:var(--lt-r-card);font-size:16px}
+.map-connect-ui button{min-width:44px;border-radius:var(--lt-r-pill);font-weight:600}
+.map-connect-heading button{flex:none;padding:0;font-size:20px}
+.map-connect-notice button{flex:none}
+.map-connect-ui :is(button,input):focus-visible{outline:2px solid var(--connect-accent);outline-offset:1px}
+.map-connect-ui button:disabled{background:transparent;cursor:default}
+.map-connect-ui :is(#mapConnectMove,#mapConnectPick,#mapConnectUnlink):enabled{
+ background:var(--connect-accent);border-color:var(--connect-accent);color:var(--connect-accent-ink)
+}
+@media (max-width:640px){
+ .map-connect-ui{
+  inset-inline:12px;margin-inline:auto;width:auto;max-width:360px
+ }
+ .map-connect-ui:has(.map-connect-card:not([hidden])){inset-block-start:auto;inset-block-end:var(--lt-connect-bottom,12px)}
+ .map-connect-actions{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
+ .map-connect-actions button{padding-inline:6px;word-break:keep-all}
+}
+@media (max-width:640px) and (min-height:540px){
+ .map-connect-ui,.map-connect-ui:has(.map-connect-card:not([hidden])){
+  inset-block-start:calc(var(--lt-content-top) + 6px);inset-block-end:auto
+ }
+ .map-connect-card{padding:10px;gap:4px}
+ .map-connect-notice{padding:8px 12px}
+ html[data-v41-screen=network] .app:has(#mapConnectCard:not([hidden])) :is(.lt-moment-picker,.hero){
+  visibility:hidden
+ }
+}
