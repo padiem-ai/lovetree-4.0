@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { diffWorkspaceDelta, createSyncController } from '../public/v41/sync-controller.mjs';
 import { createMemberSession } from '../public/v41/member-session.mjs';
 import { createWorkspaceApi } from '../public/v41/api.mjs';
+import { createApiHandler } from '../server/http.js';
+import { createWorkspaceService } from '../server/workspace-service.js';
+import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
 import { createTree, addMoment, validateState, EMPTY_STATE } from '../public/v41/domain.mjs';
 import { guardWorkspaceState, repairTreeForRead, workspaceSkeletonOk } from '../public/v41/workspace-guard.mjs';
 import { serializeState, diffStateByTree, treeJson } from '../public/v41/state-serial.mjs';
@@ -493,4 +496,83 @@ test('#1871 깨진 트리가 섞인 읽기 응답: 읽을 수 있는 트리로 �
   assert.equal(bodies.length, 1);
   assert.equal(JSON.stringify(bodies[0]).includes(bad.id), false, '저장 요청에 깨진 트리는 없다(서버가 원본을 보관한다)');
   assert.deepEqual((bodies[0].trees?.upsert ?? bodies[0].state.trees).map(tree => tree.id), [good.id]);
+});
+
+// ---- #1871 깨진 트리가 섞인 계정: 화면 쪽에서 저장해도 서버의 깨진 트리 원본이 남는다(실제 서버 핸들러까지 이어 붙인 시험)
+const BROKEN_PRODUCT = 'lovetree-broken-test';
+function bridgeFetch(handle) {
+  return async (url, init = {}) => {
+    const target = new URL(url, 'http://local');
+    const method = init.method || 'GET';
+    // 셸이 첫 읽기에 붙이는 기능 표시를 그대로 붙인다.
+    if (method === 'GET' && target.pathname === '/api/workspace' && !target.search) target.search = '?features=bound-writes,delta-writes';
+    const result = await handle({ method, path: target.pathname, query: target.searchParams, headers: Object.fromEntries(Object.entries(init.headers || {}).map(([key, value]) => [key.toLowerCase(), value])), body: typeof init.body === 'string' ? init.body : '' });
+    return new Response(JSON.stringify(result.body), { status: result.status, headers: { 'content-type': 'application/json' } });
+  };
+}
+async function brokenAccount({ withPatch = true } = {}) {
+  const repo = createMemoryWorkspaceRepo();
+  const service = createWorkspaceService({ repo, productId: BROKEN_PRODUCT });
+  const served = withPatch ? service : { read: service.read.bind(service), write: service.write.bind(service) };
+  const handle = createApiHandler({ authenticate: async () => ({ productId: BROKEN_PRODUCT, subjectId: 'usr_x' }), service: served, productId: BROKEN_PRODUCT });
+  const make = title => { const tree = createTree({ ...baseFields, title }, CLOCK); return addMoment(tree, { ...baseFields, title: `${title} 둘째`, relation: '이어서' }, tree.moments[0].id, CLOCK); };
+  const [a, b, c] = ['가', '나', '다'].map(make);
+  const broken = { ...make('깨짐'), moments: make('깨짐').moments.map((moment, index) => index === 1 ? { ...moment, parentId: null } : moment) };
+  await repo.commit({ productId: BROKEN_PRODUCT, subjectId: 'usr_x', doc: { version: 1, trees: [a, broken, b, c], prefs: { theme: 'garden' } }, expectedRevision: 0, clientKey: 'seed', requestHash: 'seed' });
+  const storedTrees = async () => (await repo.load({ productId: BROKEN_PRODUCT, subjectId: 'usr_x' })).doc.trees;
+  const originalBytes = Buffer.from(JSON.stringify((await storedTrees())[1]), 'utf8');
+  const bytesNow = async () => Buffer.from(JSON.stringify((await storedTrees()).find(tree => tree.id === broken.id)), 'utf8');
+  const api = createWorkspaceApi({ fetchImpl: bridgeFetch(handle) });
+  return { repo, api, a, b, c, broken, originalBytes, bytesNow, storedTrees };
+}
+
+test('#1871 깨진 트리 1개 + 화면에서 다른 트리 수정(PATCH) → 서버의 깨진 트리는 바이트 그대로이고, 고객에게는 안내가 간다', async () => {
+  const h = await brokenAccount();
+  const guards = [];
+  const session = createMemberSession({ api: h.api, onGuard: read => guards.push(read), delay: () => Promise.resolve(), onState: () => {}, draftStorage: null, cacheStorage: null });
+  await session.start();
+  assert.equal(guards.length, 1, '깨진 트리를 뺀 채 열면 안내 신호(onGuard)가 한 번 간다');
+  assert.equal(guards[0].quarantined, 1, '서버가 개수를 알렸다');
+  assert.deepEqual(session.state().trees.map(tree => tree.id), [h.a.id, h.b.id, h.c.id], '화면에는 읽을 수 있는 세 트리만 있다');
+  session.apply('edit', { ...baseFields, title: '고침' }, { treeId: h.b.id, momentId: h.b.moments[0].id });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(session.status().phase, 'synced');
+  assert.equal(Buffer.compare(await h.bytesNow(), h.originalBytes), 0, '깨진 트리 바이트가 그대로다');
+  assert.equal((await h.storedTrees())[1].id, h.broken.id, '제자리에 남는다(부분 검증 PATCH)');
+  // 백업 내보내기는 화면이 가진 상태를 내려받는다 — 열 수 없는 트리는 파일에 들어 있지 않다(서버에는 남아 있다).
+  assert.equal(session.state().trees.some(tree => tree.id === h.broken.id), false);
+});
+
+test('#1871 깨진 트리 1개 + 전체 저장(PUT)으로 돌아가는 화면 → 서버의 깨진 트리는 바이트 그대로 남는다', async () => {
+  const h = await brokenAccount({ withPatch: false });
+  const session = createMemberSession({ api: h.api, delay: () => Promise.resolve(), onState: () => {}, draftStorage: null, cacheStorage: null });
+  await session.start();
+  session.apply('edit', { ...baseFields, title: '고침' }, { treeId: h.a.id, momentId: h.a.moments[0].id });
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(session.status().phase, 'synced', 'PATCH를 모르는 서버(405)에서는 전체 저장으로 돌아가 저장된다');
+  assert.equal(Buffer.compare(await h.bytesNow(), h.originalBytes), 0, '전체 저장 뒤에도 깨진 트리 바이트가 그대로다');
+  assert.equal((await h.storedTrees()).length, 4);
+});
+
+test('#1871 깨진 트리 1개 + 화면의 트리 순서 변경(전체 검증 PATCH) → 서버의 깨진 트리는 바이트 그대로 남는다', async () => {
+  const h = await brokenAccount();
+  let state = null;
+  const real = h.api;
+  const api = {
+    get: () => real.get(), logout: () => real.logout(),
+    patch: (delta, options) => real.patch({ ...delta, expectedSubject: 'usr_x' }, options),
+    put: (body, options) => real.put({ ...body, expectedSubject: 'usr_x' }, options)
+  };
+  const bodies = [];
+  const spy = { ...api, patch: (delta, options) => { bodies.push(delta); return api.patch(delta, options); } };
+  const controller = createSyncController({ getState: () => state, replaceState: next => { state = next; }, api: spy, draftStorage: null, cacheStorage: null, delay: () => Promise.resolve() });
+  await controller.start();
+  assert.deepEqual(state.trees.map(tree => tree.id), [h.a.id, h.b.id, h.c.id]);
+  state = { ...state, trees: [state.trees[2], state.trees[0], state.trees[1]] };
+  controller.markLocalSave();
+  await new Promise(resolve => setTimeout(resolve, 30));
+  assert.equal(controller.status().phase, 'synced');
+  assert.deepEqual(bodies[0].treeOrder, [h.c.id, h.a.id, h.b.id], '순서 변경은 treeOrder로 간다(서버는 전체 검증 경로)');
+  assert.equal(Buffer.compare(await h.bytesNow(), h.originalBytes), 0, '순서 변경 뒤에도 깨진 트리 바이트가 그대로다');
+  assert.deepEqual((await h.storedTrees()).filter(tree => tree.id !== h.broken.id).map(tree => tree.id), [h.c.id, h.a.id, h.b.id]);
 });

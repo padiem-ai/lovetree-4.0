@@ -61,12 +61,14 @@ export function readStoredDocument(doc, now = new Date().toISOString()) {
   return { state: validateState({ version: 1, trees: accepted, prefs: doc.prefs }), quarantined, originals };
 }
 
-// 저장 본문·삭제 뒤 문서에 서버가 보관 중인 격리 트리 원본을 다시 붙인다. 사용자가 같은 id의
-// 새 트리를 만들어 보내면 새 것이 이긴다(원본은 붙이지 않는다).
-function withQuarantinedTrees(doc, quarantined) {
+// 저장 본문·삭제 뒤 문서에 서버가 보관 중인 격리 트리 원본을 다시 붙인다. 읽을 수 없어 빠진 트리와 같은 id의
+// 새 트리를 사용자가 만들어 보내면 새 것이 이긴다(원본은 붙이지 않는다). 같은 id가 두 번 저장된 문서에서
+// 읽히는 트리의 그림자가 된 뒤쪽 사본은 사용자가 바꾼 것이 아니므로 지우지 않고 그대로 보관한다.
+// accepted: 이번에 읽힌 트리 id 모음(readStoredDocument의 originals).
+function withQuarantinedTrees(doc, quarantined, accepted = new Map()) {
   if (!quarantined.length) return doc;
   const ids = new Set(doc.trees.map(tree => tree.id));
-  const keep = quarantined.filter(raw => !(raw && typeof raw.id === 'string' && ids.has(raw.id)));
+  const keep = quarantined.filter(raw => !(raw && typeof raw.id === 'string' && ids.has(raw.id) && !accepted.has(raw.id)));
   return keep.length ? { ...doc, trees: [...doc.trees, ...keep] } : doc;
 }
 
@@ -197,7 +199,7 @@ function mergeWithFullValidation({ stored, upsert, remove, removeIds, treeOrder,
     const original = scan?.originals.get(tree.id);
     return original ? preserveOriginalTree(original, tree) : tree;
   });
-  return { doc: withQuarantinedTrees({ ...validated, trees }, scan?.quarantined ?? []), changedTreeIds, validated };
+  return { doc: withQuarantinedTrees({ ...validated, trees }, scan?.quarantined ?? [], scan?.originals), changedTreeIds, validated };
 }
 
 export function createWorkspaceService({ repo, productId, onCommit = null, onAccess = null, rateLimiter = null }) {
@@ -275,7 +277,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
         const original = scan?.originals.get(tree.id);
         return original ? preserveOriginalTree(original, tree) : tree;
       });
-      const doc = withQuarantinedTrees({ ...validated, trees }, scan?.quarantined ?? []);
+      const doc = withQuarantinedTrees({ ...validated, trees }, scan?.quarantined ?? [], scan?.originals);
       const write = {
         productId: principal.productId,
         subjectId: principal.subjectId,

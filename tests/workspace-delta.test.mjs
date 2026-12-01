@@ -515,3 +515,121 @@ test('#1871 PATCH 순서 변경(전체 검증 경로)은 PUT과 같은 결과이
   }
   assert.equal((await viaPatch.get()).body.revision, 2, '거절된 요청은 저장을 바꾸지 않는다');
 });
+
+// ---------------------------------------------------------------- #1871 깨진(읽을 수 없는) 트리 보존
+// 서버가 읽지 못해 응답에서 뺀 트리는 어떤 저장 경로를 거쳐도 서버 보관 문서에 그대로 남아야 한다(#986).
+// 보존 여부는 바이트 단위로 견준다(저장소에서 다시 읽은 원본을 JSON 바이트로 비교).
+const bytesOf = tree => Buffer.from(JSON.stringify(tree), 'utf8');
+async function brokenDoc({ valid = 3, inboxLast = false } = {}) {
+  const repo = createMemoryWorkspaceRepo();
+  const trees = Array.from({ length: valid }, (_, index) => grownTree(`정상 ${index}`, 1));
+  if (inboxLast) trees[valid - 1] = { ...trees[valid - 1], inbox: true };
+  const broken = deviantTree('읽을 수 없는 트리');
+  await seed(repo, 'usr_a', { version: 1, trees: [trees[0], broken, ...trees.slice(1)] });
+  const originalBytes = bytesOf((await repo.load({ productId: PRODUCT, subjectId: 'usr_a' })).doc.trees[1]);
+  const handle = buildHandle({ repo });
+  const storedBroken = async () => (await repo.load({ productId: PRODUCT, subjectId: 'usr_a' })).doc.trees.find(tree => tree.id === broken.id);
+  return { repo, trees, broken, originalBytes, storedBroken, ...handle };
+}
+
+test('#1871 깨진 트리 보존: 읽기는 뺀 개수만 알리고, 부분 검증 PATCH(다른 트리 수정·삭제·추가)는 원본을 제자리에 그대로 둔다', async () => {
+  const h = await brokenDoc();
+  const read = (await h.get()).body;
+  assert.equal(read.quarantined, 1);
+  assert.deepEqual(read.state.trees.map(tree => tree.id), h.trees.map(tree => tree.id), '깨진 트리는 읽기 응답에 없다');
+  let revision = read.revision;
+  const steps = [
+    ['다른 트리 수정', { trees: { upsert: [editedFirst(h.trees[0])] } }],
+    ['다른 트리 삭제', { trees: { remove: [h.trees[2].id] } }],
+    ['새 트리 추가', { trees: { upsert: [createTree({ ...base, title: '새 트리' }, CLOCK)] } }]
+  ];
+  for (const [index, [name, patch]] of steps.entries()) {
+    const res = await h.patch({ ...patch, expectedRevision: revision, clientKey: `k-step-${index}` });
+    assert.equal(res.status, 200, name);
+    revision = res.body.revision;
+    assert.equal(Buffer.compare(bytesOf(await h.storedBroken()), h.originalBytes), 0, `${name}: 깨진 트리 바이트`);
+  }
+  const stored = (await h.repo.load({ productId: PRODUCT, subjectId: 'usr_a' })).doc.trees;
+  assert.equal(stored[1].id, h.broken.id, '부분 검증 PATCH는 깨진 트리의 자리도 바꾸지 않는다');
+});
+
+test('#1871 깨진 트리 보존: 전체 검증 경로(순서 변경·inbox 중복·트리 수 상한 근처)에서도 원본 바이트가 그대로 남는다', async () => {
+  // (1) 순서 변경 — 서버가 읽은 트리 순서만 바뀌고 깨진 트리 원본은 문서 끝으로 옮겨 붙는다(내용은 같다).
+  const order = await brokenDoc();
+  const [a, b, c] = order.trees;
+  const reordered = await order.patch({ trees: { upsert: [editedFirst(a)] }, treeOrder: [c.id, a.id, b.id], expectedRevision: 1, clientKey: 'k-order' });
+  assert.equal(reordered.status, 200);
+  assert.equal(Buffer.compare(bytesOf(await order.storedBroken()), order.originalBytes), 0, '순서 변경: 깨진 트리 바이트');
+  assert.deepEqual((await order.get()).body.state.trees.map(tree => tree.id), [c.id, a.id, b.id]);
+  assert.equal((await order.get()).body.quarantined, 1);
+
+  // (2) inbox 중복 — 새 inbox 트리가 앞서고 기존 inbox 트리는 거짓으로 정리되는 전체 검증 경로.
+  const inbox = await brokenDoc({ inboxLast: true });
+  const claimed = { ...inbox.trees[0], inbox: true };
+  const claimedRes = await inbox.patch({ trees: { upsert: [claimed] }, expectedRevision: 1, clientKey: 'k-inbox' });
+  assert.equal(claimedRes.status, 200);
+  assert.deepEqual((await inbox.get()).body.state.trees.map(tree => tree.inbox), [true, false, false]);
+  assert.equal(Buffer.compare(bytesOf(await inbox.storedBroken()), inbox.originalBytes), 0, 'inbox 중복: 깨진 트리 바이트');
+
+  // (3) 트리 수 상한 근처 — 읽히는 트리 49개 + 깨진 1개(저장소에는 50개). 하나 더하면 저장소는 51개가 되지만
+  // 읽히는 트리는 50개라 통과하고(전체 검증 경로), 읽히는 트리가 50개를 넘는 합침은 400이다.
+  const cap = await brokenDoc({ valid: 49 });
+  const fiftieth = createTree({ ...base, title: '쉰 번째' }, CLOCK);
+  assert.equal((await cap.patch({ trees: { upsert: [fiftieth] }, expectedRevision: 1, clientKey: 'k-cap-ok' })).status, 200);
+  assert.equal((await cap.get()).body.state.trees.length, 50);
+  assert.equal(Buffer.compare(bytesOf(await cap.storedBroken()), cap.originalBytes), 0, '상한 근처 통과: 깨진 트리 바이트');
+  const over = await cap.patch({ trees: { upsert: [createTree({ ...base, title: '쉰한 번째' }, CLOCK)] }, expectedRevision: 2, clientKey: 'k-cap-over' });
+  assert.equal(over.status, 400);
+  assert.equal(Buffer.compare(bytesOf(await cap.storedBroken()), cap.originalBytes), 0, '상한 초과 거절: 깨진 트리 바이트');
+  assert.equal((await cap.get()).body.revision, 2, '거절된 요청은 저장을 바꾸지 않는다');
+});
+
+test('#1871 깨진 트리 보존: 전체 저장(PUT) — 읽은 그대로 되보내기·다른 트리 수정·트리 삭제·순서 변경 모두 원본 바이트가 남는다', async () => {
+  const h = await brokenDoc();
+  let { revision, state } = (await h.get()).body;
+  const puts = [
+    ['읽은 그대로', state],
+    ['다른 트리 수정', { ...state, trees: state.trees.map((tree, index) => index === 0 ? editedFirst(tree) : tree) }],
+    ['순서 변경', { ...state, trees: [...state.trees].reverse() }],
+    ['트리 삭제', { ...state, trees: state.trees.slice(1) }]
+  ];
+  for (const [index, [name, next]] of puts.entries()) {
+    const res = await h.put({ state: next, expectedRevision: revision, clientKey: `k-put-${index}` });
+    assert.equal(res.status, 200, name);
+    revision = res.body.revision;
+    state = validateState(next);
+    assert.equal(Buffer.compare(bytesOf(await h.storedBroken()), h.originalBytes), 0, `PUT ${name}: 깨진 트리 바이트`);
+    assert.equal((await h.get()).body.quarantined, 1, `PUT ${name}: 여전히 뺀 트리 1개로 알린다`);
+  }
+});
+
+test('#1871 깨진 트리 보존: 같은 id가 두 번 저장된 문서의 뒤쪽 사본도 전체 저장·PATCH(부분·전체 경로)에서 지워지지 않는다', async () => {
+  const first = grownTree('앞 트리', 1), second = grownTree('둘째 트리', 1);
+  const shadow = { ...grownTree('같은 id 뒤쪽', 1), id: first.id };
+  for (const mode of ['put', 'patch-partial', 'patch-full']) {
+    const repo = createMemoryWorkspaceRepo();
+    const h = buildHandle({ repo });
+    await seed(repo, 'usr_a', { version: 1, trees: [first, shadow, second] });
+    const before = bytesOf((await repo.load({ productId: PRODUCT, subjectId: 'usr_a' })).doc.trees[1]);
+    const edited = editedFirst(second);
+    const res = mode === 'put'
+      ? await h.put({ state: { ...(await h.get()).body.state, trees: [first, edited].map(tree => validateState({ version: 1, trees: [tree] }).trees[0]) }, expectedRevision: 1, clientKey: 'k-1' })
+      : await h.patch({ trees: { upsert: [edited] }, ...(mode === 'patch-full' ? { treeOrder: [first.id, second.id] } : {}), expectedRevision: 1, clientKey: 'k-1' });
+    assert.equal(res.status, 200, mode);
+    const stored = (await repo.load({ productId: PRODUCT, subjectId: 'usr_a' })).doc.trees;
+    assert.equal(stored.some(tree => Buffer.compare(bytesOf(tree), before) === 0), true, `${mode}: 뒤쪽 사본 바이트가 남아 있다`);
+    assert.equal((await h.get()).body.quarantined, 1, `${mode}: 계속 뺀 트리 1개로 읽힌다`);
+  }
+});
+
+test('#1871 깨진 트리 보존의 예외 — 고객이 같은 id로 새 트리를 보내면 새 것이 이긴다(부분·전체 경로 모두)', async () => {
+  for (const withOrder of [false, true]) {
+    const h = await brokenDoc();
+    const replacement = { ...grownTree('다시 만든 트리', 0), id: h.broken.id };
+    const res = await h.patch({ trees: { upsert: [replacement] }, ...(withOrder ? { treeOrder: [...h.trees.map(tree => tree.id), h.broken.id] } : {}), expectedRevision: 1, clientKey: 'k-replace' });
+    assert.equal(res.status, 200, String(withOrder));
+    const got = (await h.get()).body;
+    assert.equal(got.quarantined, undefined, '교체되어 더는 빠진 트리가 없다');
+    assert.ok(got.state.trees.some(tree => tree.id === h.broken.id));
+  }
+});
