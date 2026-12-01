@@ -1,4 +1,4 @@
-import {validateState} from './domain.mjs';
+import {validateState, normalizePrefs, MAX_TREES} from './domain.mjs';
 
 // #977: 작업 공간(/api/workspace)에는 도메인 규칙을 어긴 트리가 섞여 있을 수 있다.
 // 트리 하나가 어긋났다고 셸 전체를 못 열면(게다가 안내도 없으면) 화면은 빈 채로 멈춘다.
@@ -53,21 +53,31 @@ export function repairTreeForRead(tree, now) {
   return { tree: out, fields };
 }
 
+// 문서 뼈대(version·trees)가 읽을 수 있는 모양인지만 본다. 트리 내용은 보지 않는다(읽기 응답을 받자마자 하는 확인용).
+export function workspaceSkeletonOk(value){
+  return isObject(value)&&value.version===1&&Array.isArray(value.trees);
+}
+
 // raw는 서버(또는 저장본)가 준 state. 돌려주는 값:
 //   state     — 읽을 수 있는 트리만 담은 검증된 상태(셸·도메인이 쓰는 값)
 //   skipped   — 뺀 트리 [{id, reason}] (화면 안내·콘솔 경고에 쓴다)
 //   repaired  — 기본값으로 고쳐 읽은 트리 [{id, fields}]
+// #1871: 트리마다 한 번만 검증한다. 예전에는 트리를 더할 때마다 앞선 트리까지 다시 검증해 트리 수의 제곱만큼
+// 시간이 들었다(트리 50개 계정에서 한 번에 7초). 같은 id·트리 수 상한·inbox 하나는 트리 사이 규칙이라 따로 본다.
 export function guardWorkspaceState(value, { now = new Date().toISOString() } = {}) {
   const skipped = [], repaired = [];
-  const unreadable = !isObject(value) || value.version !== 1 || !Array.isArray(value.trees)
-    ? '지원하지 않는 러브트리 파일이에요.' : null;
-  let state = { version: 1, trees: [], prefs: isObject(value) ? value.prefs : undefined };
+  const unreadable = !workspaceSkeletonOk(value) ? '지원하지 않는 러브트리 파일이에요.' : null;
+  const prefs = isObject(value) ? value.prefs : undefined;
+  const trees = [], ids = new Set();
+  let inboxSeen = false;
   for (const raw of (unreadable ? [] : value.trees)) {
     const { tree, fields } = repairTreeForRead(raw, now);
-    let next;
+    let checked;
     try {
       // 트리 하나씩만 검증한다 — 한 트리의 문제가 다른 트리까지 막지 않게.
-      next = validateState({ version: 1, trees: [...state.trees, tree], prefs: isObject(value) ? value.prefs : undefined });
+      checked = validateState({ version: 1, trees: [tree], prefs: undefined }).trees[0];
+      if (ids.has(checked.id)) throw new Error('트리 데이터가 올바르지 않아요.');
+      if (trees.length >= MAX_TREES) throw new Error('지원하지 않는 러브트리 파일이에요.');
     } catch (error) {
       skipped.push({
         id: idValid(raw?.id) ? raw.id : null,
@@ -75,8 +85,15 @@ export function guardWorkspaceState(value, { now = new Date().toISOString() } = 
       });
       continue;
     }
-    state = next;
+    ids.add(checked.id);
+    if (checked.inbox) {
+      if (inboxSeen) checked = { ...checked, inbox: false };
+      else inboxSeen = true;
+    }
+    trees.push(checked);
     if (fields.length && idValid(tree?.id)) repaired.push({ id: tree.id, fields });
   }
+  // 읽을 수 있는 트리가 하나도 없으면 설정은 받은 그대로 둔다(뒤의 검증이 정리한다).
+  const state = { version: 1, trees, prefs: trees.length ? normalizePrefs(prefs) : prefs };
   return { state, skipped, repaired, unreadable };
 }
