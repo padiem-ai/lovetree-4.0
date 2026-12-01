@@ -49,21 +49,31 @@ const PRODUCT_ID = 'lovetree-measure-1815';
 const ACCOUNT_SCREEN = 'usr_1815_screen';
 const RAISED_BODY_BYTES = 512 * 1024 * 1024;
 const MOMENT_COUNTS_ENV = process.env.LT_1815_MOMENTS;
+// #1871: "300x1,300x50,1000x10,2000x1"처럼 순간×트리 조합을 하나씩 지정한다(곱집합이 아니다).
+const COMBOS_ENV = process.env.LT_1815_COMBOS;
 const TREE_COUNTS_ENV = process.env.LT_1815_TREES;
-const SCREENS = [
+const ALL_SCREENS = [
   { file: 'track61-tree.html', name: 'tree', label: '트리', ready: '!!document.querySelector(\'#cards [data-kind="moment"]\')' },
   { file: 'track59-sketchbook.html', name: 'book', label: '책', ready: '!!window.__BOOK_USABILITY__' },
   { file: 'track58-pinboard.html', name: 'board', label: '보드', ready: '!!document.querySelector(\'#cardLayer .card\')' },
   { file: 'track56-network.html', name: 'network', label: '지도', ready: '!!(window.__lt && typeof window.__lt.dots === "function" && window.__lt.dots().length > 0)' }
 ];
 
+// #1871: LT_1815_SCREENS=tree,board 처럼 재볼 화면만 고를 수 있다(기본은 넷 모두).
+const SCREEN_FILTER = (process.env.LT_1815_SCREENS || '').split(',').map(name => name.trim()).filter(Boolean);
+const SCREENS = SCREEN_FILTER.length ? ALL_SCREENS.filter(screen => SCREEN_FILTER.includes(screen.name)) : ALL_SCREENS;
 const args = new Set(process.argv.slice(2));
 const NO_SCREENS = args.has('--no-screens');
+// #1871: 화면만 빠르게 다시 잴 때(서버 저장·읽기 측정을 건너뛴다).
+const SCREENS_ONLY = args.has('--screens-only');
 const outArg = process.argv.indexOf('--out');
 const WORST_CASE = args.has('--worst-case');
 // #1870: 최악 모양은 허용 범위 최대 조합(트리 50 × 순간 300) 하나만 잰다.
 const MOMENT_COUNTS = (MOMENT_COUNTS_ENV || (WORST_CASE ? '300' : '300,600,1000,2000')).split(',').map(Number);
 const TREE_COUNTS = (TREE_COUNTS_ENV || (WORST_CASE ? '50' : '1,10,50')).split(',').map(Number);
+const COMBO_PAIRS = COMBOS_ENV
+  ? COMBOS_ENV.split(',').map(pair => pair.trim().split(/x|×/).map(Number)).filter(pair => pair.length === 2 && pair.every(Number.isFinite))
+  : MOMENT_COUNTS.flatMap(moments => TREE_COUNTS.map(trees => [moments, trees]));
 const OUT_PATH = outArg > 0 && process.argv[outArg + 1]
   ? path.resolve(process.argv[outArg + 1])
   : path.join(os.tmpdir(), 'lovetree-1815-measure.json');
@@ -152,17 +162,26 @@ async function main() {
   const stateDir = path.join(tempDir, 'states');
   fs.mkdirSync(stateDir, { recursive: true });
 
+  if (SCREENS_ONLY) {
+    for (const [moments, trees] of COMBO_PAIRS) {
+      report.combos.push(await measureCombo({ moments, trees, patchedDomain, stateDir }));
+    }
+    report.screens = await measureScreens(report.combos, stateDir).catch(error => { report.screenError = error?.message || String(error); return []; });
+    fs.writeFileSync(OUT_PATH, JSON.stringify(report, null, 2));
+    printScreens(report);
+    console.log(`\n[1815] 결과 파일: ${OUT_PATH}`);
+    return;
+  }
+
   // 1) 제품 경로(상한 300 그대로) + 순수 계산
   const realServer = createServerWithService();
   await listen(realServer, PORT);
   try {
-    for (const moments of MOMENT_COUNTS) {
-      for (const trees of TREE_COUNTS) {
-        const combo = await measureCombo({ moments, trees, patchedDomain, stateDir });
-        combo.real = await measureRealPath(combo, realServer, stateDir);
-        report.combos.push(combo);
-        console.log(`[1815] 제품 경로 ${moments}×${trees} — JSON ${mb(combo.jsonBytes)}, PUT ${combo.real.put.status}, PATCH ${combo.real.patch.status}`);
-      }
+    for (const [moments, trees] of COMBO_PAIRS) {
+      const combo = await measureCombo({ moments, trees, patchedDomain, stateDir });
+      combo.real = await measureRealPath(combo, realServer, stateDir);
+      report.combos.push(combo);
+      console.log(`[1815] 제품 경로 ${moments}×${trees} — JSON ${mb(combo.jsonBytes)}, PUT ${combo.real.put.status}, PATCH ${combo.real.patch.status}`);
     }
   } finally {
     await closeServer(realServer);
@@ -512,9 +531,17 @@ async function measureLiftedPath(combo, child, stateDir) {
     storedPatch = await sendJson(`${base}/api/workspace`, 'PATCH', storedBody, putAccount);
   }
 
+  // #1871: 트리 요약(view=summary)과 트리 하나(tree=<id>) 읽기. 저장된 문서에서 바로 읽는다.
+  let summary = null, treeRead = null;
+  if (saved) {
+    summary = await sendJson(`${base}/api/workspace?view=summary&features=bound-writes,delta-writes`, 'GET', null, putAccount);
+    const firstId = JSON.parse(json).trees[0].id;
+    treeRead = await sendJson(`${base}/api/workspace?tree=${encodeURIComponent(firstId)}`, 'GET', null, putAccount);
+  }
+
   combo.putBodyBytes = Buffer.byteLength(putBody, 'utf8');
   combo.patchBodyBytes = Buffer.byteLength(patchBody, 'utf8');
-  combo.lifted = { defaultPut, raisedPut, get, patch, storedPatch };
+  combo.lifted = { defaultPut, raisedPut, get, patch, storedPatch, summary, treeRead };
   combo.flags = {
     putOverBodyLimit: combo.putBodyBytes > WORKSPACE_MAX_BODY_BYTES,
     patchOverBodyLimit: combo.patchBodyBytes > WORKSPACE_MAX_BODY_BYTES,
@@ -756,8 +783,8 @@ function mb(bytes) { return bytes >= 1024 * 1024 ? `${round(bytes / 1024 / 1024,
 
 function printSummary(report) {
   console.log('\n## 조합별 측정\n');
-  console.log('| 순간×트리 | 전체 | JSON | gzip | 도메인(가정) | 공개 투영 | PUT(제품) | PUT(가정) | PATCH(제품) | PATCH(기존 문서) | GET(가정) |');
-  console.log('|---|---:|---:|---:|---:|---:|---|---|---|---|---|');
+  console.log('| 순간×트리 | 전체 | JSON | gzip | 도메인(가정) | 공개 투영 | PUT(제품) | PUT(가정) | PATCH(제품) | PATCH(기존 문서) | GET(가정) | 요약 GET | 트리 GET |');
+  console.log('|---|---:|---:|---:|---:|---:|---|---|---|---|---|---|---|');
   for (const combo of report.combos) {
     const realPut = `${combo.real.put.status} ${combo.real.put.ms}ms`;
     const liftedPut = combo.lifted.raisedPut
@@ -768,8 +795,14 @@ function printSummary(report) {
     const get = combo.lifted.get
       ? `${combo.lifted.get.bytes > WORKSPACE_RESPONSE_LIMIT_BYTES ? '!' : ''}${mb(combo.lifted.get.bytes)} ${combo.lifted.get.ms}ms`
       : '—';
-    console.log(`| ${combo.moments}×${combo.trees} | ${combo.totalMoments} | ${mb(combo.jsonBytes)} | ${mb(combo.gzipBytes)} | ${combo.liftedValidateMs}ms | ${combo.public.projectMs}ms/${mb(combo.public.treeBytes)} | ${realPut} | ${liftedPut} | ${realPatch} | ${storedPatch} | ${get} |`);
+    console.log(`| ${combo.moments}×${combo.trees} | ${combo.totalMoments} | ${mb(combo.jsonBytes)} | ${mb(combo.gzipBytes)} | ${combo.liftedValidateMs}ms | ${combo.public.projectMs}ms/${mb(combo.public.treeBytes)} | ${realPut} | ${liftedPut} | ${realPatch} | ${storedPatch} | ${get} | ${cellOf(combo.lifted.summary)} | ${cellOf(combo.lifted.treeRead)} |`);
   }
+  printScreens(report);
+}
+
+function cellOf(row) { return row ? `${mb(row.bytes)} ${row.ms}ms` : '—'; }
+
+function printScreens(report) {
   if (report.screens.length) {
     console.log('\n## 화면\n');
     console.log('| 순간×트리 | 시작 | 트리 | 책 | 보드 | 지도 | 힙 |');
