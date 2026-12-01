@@ -12,6 +12,7 @@
  --lt-gold:#ffe6a6;--lt-gold-deep:#e6b14c;--lt-gold-ink:#8a6420; /* 금테: 선택·강조·프레임 (ink는 종이 위 글자용) */
  --lt-gold-line:rgba(255,230,166,.45);--lt-gold-glow:rgba(238,190,104,.68);
  --lt-rose:#d88f9c;--lt-rose-ink:#bd5d72;            /* 감정·연결 (ink는 종이 위 글자용) */
+ --lt-rose-text:#a14a5e;             /* 종이 위 상세 머리 글자 (4.5:1 이상) */
  --lt-blue:#7892c9;--lt-violet:#a99ac9;              /* 보드·지도 구분색 */
  --lt-paper:#f5efe2;--lt-ink:#433a34;                /* 허용되는 유일한 밝은 면 = 카드 속 종이 */
  --lt-glass:rgba(10,10,16,.78);--lt-glass-strong:rgba(7,7,12,.9);--lt-line:rgba(255,255,255,.14);--lt-line-paper:rgba(73,61,58,.2);
@@ -196,6 +197,7 @@ html[data-lt-theme=garden]{
  --lt-gold:#98505e;--lt-gold-deep:#98505e;--lt-gold-ink:#8a4b57;
  --lt-gold-line:rgba(152,80,94,.38);--lt-gold-glow:rgba(200,110,121,.32);
  --lt-rose:#c86e79;--lt-rose-ink:#98505e;
+ --lt-rose-text:#98505e;
  --lt-paper:#fffdf8;--lt-ink:#403536;
  --lt-glass:rgba(255,253,248,.92);--lt-glass-strong:rgba(255,253,248,.98);
  --lt-line:rgba(119,91,82,.18);--lt-line-paper:rgba(119,91,82,.3);

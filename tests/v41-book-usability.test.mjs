@@ -220,3 +220,9 @@ test('14. 출처 줄·편집 손잡이: 표시 규칙은 함수가 정한다(#34
   assert.deepEqual(editAffordances({hasTitle: false, hasNote: false}), {title: false, hint: false, guide: true});
 });
 
+
+test('#1759 상세 패널 머리: 출처는 책 보기와 같은 importLabel 함수로 붙고, 패널 머리 글자는 12px 이상', () => {
+  assert.match(EXTRA, /function detailMeta\(m\)\{const source=importLabel\(m\.importedFrom\);/, '상세 머리는 importLabel을 쓴다');
+  assert.match(EXTRA, /\+\(source\?' · '\+t\(source\):''\)\}/, '출처가 없으면 아무것도 붙이지 않는다');
+  assert.match(BOOK_EXTRA_CSS, /html\[data-v41-screen=book\] \.detail-panel \.detail-kicker\{font-size:12px;color:var\(--lt-rose-text\);word-break:keep-all\}/, '패널 머리는 12px 이상, 종이 위 전용 글자색, 한글 단어 중간 줄바꿈 금지');
+});
