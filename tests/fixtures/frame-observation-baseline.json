@@ -94,7 +94,7 @@
       },
       "frame": {
         "padding": {
-          "390": ["0px", "0px", "84px", "0px"],
+          "390": ["0px", "0px", "0px", "0px"],
           "1440": ["0px", "0px", "0px", "0px"]
         },
         "borderWidth": ["0px", "0px", "0px", "0px"],
@@ -118,7 +118,7 @@
         "shelf": {
           "owner": "iframe:html",
           "overflowY": { "390": "visible", "1440": "visible" },
-          "frameDocumentScrollable": { "390": true, "1440": false }
+          "frameDocumentScrollable": { "390": false, "1440": false }
         }
       }
     },
@@ -147,7 +147,7 @@
       },
       "frame": {
         "padding": {
-          "390": ["0px", "0px", "84px", "0px"],
+          "390": ["0px", "0px", "0px", "0px"],
           "1440": ["0px", "0px", "0px", "0px"]
         },
         "borderWidth": ["0px", "0px", "0px", "0px"],
@@ -200,7 +200,7 @@
       },
       "frame": {
         "padding": {
-          "390": ["0px", "0px", "84px", "0px"],
+          "390": ["0px", "0px", "0px", "0px"],
           "1440": ["0px", "0px", "0px", "0px"]
         },
         "borderWidth": ["0px", "0px", "0px", "0px"],
@@ -428,7 +428,7 @@
       },
       "frame": {
         "padding": {
-          "390": ["0px", "0px", "84px", "0px"],
+          "390": ["0px", "0px", "0px", "0px"],
           "1440": ["0px", "0px", "0px", "0px"]
         },
         "borderWidth": ["0px", "0px", "0px", "0px"],

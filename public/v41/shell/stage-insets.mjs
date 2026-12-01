@@ -27,6 +27,14 @@ export function mountStageInsets(stage) {
     root.style.setProperty('--lt-stage-top', stage.getBoundingClientRect().top + 'px');
     root.style.setProperty('--lt-safe-top', ((caption?.getBoundingClientRect().height || 0) + bannerHeight) + 'px');
     root.style.setProperty('--lt-safe-bottom', (reservesLinks ? row.height + parseFloat(win.getComputedStyle(links).bottom) : 0) + 'px');
+
+    // 안전 영역은 셸에서 계산하고, 각 장은 이 값을 자기 스크롤 끝에서 쓴다.
+    const fabEndSpace = '--lt-fab-end-space';
+    const endSpace = win.getComputedStyle(doc.body).getPropertyValue(fabEndSpace).trim();
+    for (const frame of stage.querySelectorAll(':scope > iframe')) {
+      const style = frame.contentDocument?.documentElement?.style;
+      if (style && style.getPropertyValue(fabEndSpace) !== endSpace) style.setProperty(fabEndSpace, endSpace);
+    }
   }
 
   function point(event, frame, child) {
@@ -176,7 +184,8 @@ export function mountStageInsets(stage) {
   }, true);
 
   const observer = new ResizeObserver(sync);
-  for (const el of [header, links, banner]) if (el) observer.observe(el);
+  for (const el of [stage, header, links, banner]) if (el) observer.observe(el);
+  stage.addEventListener('load', sync, true);
   new MutationObserver(sync).observe(doc.body, {attributes:true, attributeFilter:['class','data-fab-lift','hidden'], subtree:true});
   sync();
   return sync;

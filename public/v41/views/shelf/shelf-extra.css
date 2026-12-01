@@ -137,7 +137,7 @@ html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open
 }
 .shelf-open-label{display:none}
 @media(max-width:780px){
-  html[data-v41-screen=shelf] .app{padding-bottom:16px}
+  html[data-v41-screen=shelf] .app{padding-bottom:max(16px,var(--lt-fab-end-space,0px))}
   html[data-v41-screen=shelf] .shelf-controls{--lt-shelf-selection:var(--lt-gold)}
   html[data-v41-screen=shelf][data-lt-theme=garden] .shelf-controls{--lt-shelf-selection:var(--lt-rose-ink)}
   html[data-v41-screen=shelf] .shelf-controls .shelf-filter-inline{

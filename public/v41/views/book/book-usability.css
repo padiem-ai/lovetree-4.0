@@ -380,17 +380,12 @@ html.book-mobile-spread #book-rotate-hint[hidden],#book-rotate-hint[hidden]{disp
 /* #1287: reserve room for the floating add control below long mobile moments. */
 html[data-v41-screen=book][data-book-shape=phone] .mobile-content{padding-bottom:72px}
 
-/* #1897: ＋ 단추 위에 남은 높이에 책을 맞춘다. 쪽 안에서 내용을 굴리고 이동과 안내는 아래에 둔다. */
+/* 마지막 조작부 뒤에 ＋ 자리를 남긴다. 책 표지는 책 묶음 밖으로 14px 나온다. */
 @media(max-width:780px) and (min-height:481px){
  html[data-book-shape=phone][data-v41-screen=book][data-book-add-space] main.stage{
-  height:calc(100dvh - var(--lt-toolbar-height) - 4px);min-height:0;padding-bottom:16px
+  padding-bottom:max(16px,calc(var(--lt-fab-end-space,0px) + 14px))
  }
- html[data-book-shape=phone][data-v41-screen=book][data-book-add-space] :is(.book,.mobile-page){min-height:0}
- html[data-book-shape=phone][data-v41-screen=book][data-book-add-space] .mobile-page{overflow:hidden}
- html[data-book-shape=phone][data-v41-screen=book][data-book-add-space] #mobileContent{
-  min-height:0;height:100%;overflow:auto;overscroll-behavior:contain;padding-bottom:16px
- }
- html[data-book-shape=phone][data-v41-screen=book][data-book-add-space] :is(.why-margin,.nav-pill,.story-tip-host,.branch-tab){flex-shrink:0}
+ html[data-book-shape=phone][data-v41-screen=book][data-book-add-space] #mobileContent{padding-bottom:28px}
 }
 
 /* #1287: a reachable 1-page action remains inside the fullscreen book. */
