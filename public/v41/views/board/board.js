@@ -370,25 +370,27 @@ function placeStacked() {
 function placeAll() {
   placeStacked();
   updateEmptyHint();
+  syncCardNodes();
 }
 // #619-6: 끼워 넣기 — 끄는 동안 자리를 보이기 위해 끌고 있는 카드를 뺀 나머지 카드를 현재 순서로 다시 쌓은 자리다.
 function insertCells(excludeId) {
   const seq = momentOrder.filter(id => id !== excludeId);
   const positions = boardStackPositions(seq);
   const els = cardElsById();
+  const windowed = isWindowed();
+  const byId = windowed ? new Map(moments.map(m => [m.id, m])) : null;
+  const featured = windowed ? featuredForWidth() : '';
   return seq.map((id, i) => {
     const pos = positions.get(id);
     const el = els.get(String(id));
-    return {
-      id,
-      index: i,
-      x: pos.x,
-      y: pos.y,
-      w: el ? el.offsetWidth || 242 : 242,
-      h: el
-        ? el.offsetHeight || reservedHeights.get(id) || BASE_RESERVED_H
-        : reservedHeights.get(id) || BASE_RESERVED_H
-    };
+    const m = windowed ? byId.get(id) : null;
+    const box = windowed
+      ? { w: cardWidthOf(m, featured), h: reservedH(m) }
+      : {
+          w: el ? el.offsetWidth || 242 : 242,
+          h: el ? el.offsetHeight || reservedHeights.get(id) || BASE_RESERVED_H : reservedHeights.get(id) || BASE_RESERVED_H
+        };
+    return { id, index: i, x: pos.x, y: pos.y, w: box.w, h: box.h };
   });
 }
 // 끌고 있는 카드가 어디에 끼어드는지: 남은 카드 가운데 가장 가까운 카드의 앞/뒤로 들어간다.
@@ -527,6 +529,8 @@ function previewShift(dragId, hit) {
   if (sig === previewSig) return;
   previewSig = sig;
   const positions = boardStackPositions(seq);
+  previewPositions = positions;
+  syncCardNodes({ extra: hit.target ? [hit.target] : [] });
   const els = cardElsById();
   for (const id2 of seq) {
     const pos = positions.get(id2);
@@ -544,6 +548,7 @@ function previewShift(dragId, hit) {
 }
 function clearPreviewShift() {
   previewSig = '';
+  previewPositions = null;
   cardLayer.querySelectorAll('.shiftPreview').forEach(el => el.classList.remove('shiftPreview'));
   cardLayer.querySelector('.boardDropPlaceholder')?.remove();
 }
@@ -705,6 +710,14 @@ let replayPath = projectReplayPath();
 
 let mobilePicker = null;
 
+// #1890: 순간이 150개를 넘는 판은 화면 근처 카드만 DOM에 둔다. 그보다 작은 판은 전부 그린다(지금과 같다).
+const BOARD_WINDOW_LIMIT = 150;
+const cardNodes = new Map(); // String(id) → article. cardLayer 안에 있는 카드만 담는다.
+let activeCardRenderer = null; // 마지막으로 그린 카드 모양 — 창이 새 카드를 같은 모양으로 그린다.
+let boardBootHold = true; // 처음 자리가 정해지기 전에는 큰 판의 카드를 그리지 않는다.
+let cinemaFocusId = null;
+let previewPositions = null; // 끌기 미리보기 자리 — 창 밖에서 새로 그리는 카드도 이 자리에 놓는다.
+
 let view = { x: 0, y: 0, z: 0.78 },
   selected = LTDEMO.get(),
   drag = null,
@@ -712,6 +725,8 @@ let view = { x: 0, y: 0, z: 0.78 },
   undoStack = [],
   activeBoardOrderUndo = null,
   cinema = false,
+  activePathIds = new Set(),
+  activePathConns = new Set(),
   addType = 'photo';
 
 const $ = s => document.querySelector(s),
@@ -748,10 +763,10 @@ function dateText(v) {
 // 썸네일이 늦게 와도 같은 열의 카드 top을 다시 잡지 않으므로 모양 바뀜과 자리 밀림이 없다.
 // 자리를 저장한 순간은 그대로 둔다(#395 계약). 예약 높이는 growBoard도 같은 값을 쓰므로 판 크기와도 맞는다.
 function settlePlacedCards() {
-  const els = new Map([...cardLayer.querySelectorAll('.card')].map(el => [el.dataset.id, el]));
+  const windowed = isWindowed();
   const list = moments
-    .filter(m => els.has(m.id))
-    .map(m => ({ id: m.id, x: m.x, y: m.y, h: reservedHeights.get(m.id) || BASE_RESERVED_H }));
+    .filter(m => windowed || cardNodes.has(String(m.id)))
+    .map(m => ({ id: m.id, x: m.x, y: m.y, h: reservedH(m) }));
   // #619-6: 카드 전부가 쌓기 배치라서 저장 자리가 따로 없고, 전부 열 안에서 벌림 대상이다.
   // #1273 8번: 휴대폰에서는 같은 열의 빈 틈을 조금 줄인다(예약 높이 330px 기준은 그대로).
   const narrow = typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
@@ -760,7 +775,8 @@ function settlePlacedCards() {
     const y = moved.get(m.id);
     if (!Number.isFinite(y) || y === m.y) continue;
     m.y = y;
-    els.get(m.id).style.top = y + 'px';
+    const el = cardNodes.get(String(m.id));
+    if (el) el.style.top = y + 'px';
   }
 }
 
@@ -786,6 +802,7 @@ function boardResizeMobile() {
 viewport.addEventListener('scroll', () => {
   if (viewport.classList.contains('board-scroll')) view.y = mobileBoardBaseY - viewport.scrollTop;
   scheduleBoardMoreHint();
+  syncCardNodes();
 }, { passive: true });
 // #1595: 카드가 아래에 남았는지 실제 회전된 경계로 판정한다.
 // 끌기·스크롤 중에는 프레임당 한 번만 읽고, 카드 자리·배율·저장은 건드리지 않는다.
@@ -796,26 +813,33 @@ function scheduleBoardMoreHint() {
     boardMoreHintFrame = 0;
     const hint = $('#board-more-hint');
     if (!hint) return;
+    const windowed = isWindowed();
     // #1599 후속: 선택 줄 때문에 작은 판이 아래로 내려간 경우, 다음 스크롤 한 화면 안의
     // 지연 썸네일만 먼저 요청한다. 멀리 있는 카드까지 한꺼번에 불러오지 않는다.
     if (innerWidth < 700 && viewport.classList.contains('board-scroll')) {
-      const bounds = viewport.getBoundingClientRect();
-      const ahead = bounds.bottom + bounds.height;
-      let started = 0;
-      for (const card of cardLayer.querySelectorAll('.card[data-id]:not(.filteredOut)')) {
-        const rect = card.getBoundingClientRect();
-        if (rect.top > ahead || rect.bottom < bounds.top) continue;
-        for (const img of card.querySelectorAll('.lt-yt-preview img[loading="lazy"]')) {
-          if (img.complete) continue;
-          img.loading = 'eager';
-          if (++started >= 8) break;
+      if (windowed) {
+        warmThumbsNearViewport();
+      } else {
+        const bounds = viewport.getBoundingClientRect();
+        const ahead = bounds.bottom + bounds.height;
+        let started = 0;
+        for (const card of cardLayer.querySelectorAll('.card[data-id]:not(.filteredOut)')) {
+          const rect = card.getBoundingClientRect();
+          if (rect.top > ahead || rect.bottom < bounds.top) continue;
+          for (const img of card.querySelectorAll('.lt-yt-preview img[loading="lazy"]')) {
+            if (img.complete) continue;
+            img.loading = 'eager';
+            if (++started >= 8) break;
+          }
+          if (started >= 8) break;
         }
-        if (started >= 8) break;
       }
     }
     const bottom = viewport.getBoundingClientRect().bottom;
-    const more = innerWidth >= 700 && !cinema && [...cardLayer.querySelectorAll('.card[data-id]:not(.filteredOut)')]
-      .some(card => card.getBoundingClientRect().bottom > bottom + 1);
+    const more = innerWidth >= 700 && !cinema && (windowed
+      ? cardBelowViewportByModel()
+      : [...cardLayer.querySelectorAll('.card[data-id]:not(.filteredOut)')]
+        .some(card => card.getBoundingClientRect().bottom > bottom + 1));
     hint.hidden = !more;
     if (more) {
       const label = mobileBoardScroll() ? '아래에도 순간이 있어요. 스크롤해 보세요.' : '아래에도 순간이 있어요. 빈 판을 끌어 보세요.';
@@ -839,6 +863,10 @@ function fitWideSurfaceBackground() {
   surface.style.right = Math.min(48, worldSize.w - (width + 24 - view.x) / zoom) + 'px';
 }
 function applyView(animated = false) {
+  applyViewLayout(animated);
+  syncCardNodes();
+}
+function applyViewLayout(animated = false) {
   growBoard();
   fitWideSurfaceBackground();
   updateEmptyHint();
@@ -894,13 +922,158 @@ function cardElsById() {
   for (const el of cardLayer.querySelectorAll('[data-id]')) if (!els.has(el.dataset.id)) els.set(el.dataset.id, el);
   return els;
 }
+function isWindowed() {
+  return moments.length > BOARD_WINDOW_LIMIT;
+}
+function reservedH(m) {
+  return reservedHeights.get(m.id) || BASE_RESERVED_H;
+}
+function featuredForWidth() {
+  return innerWidth < 700 ? featuredMomentId() : '';
+}
+// CSS의 카드 폭(휴대폰 160·첫 순간과 가운데 카드 264, 넓은 화면 242·첫 순간 264)과 같은 값이다.
+function cardWidthOf(m, featured) {
+  if (innerWidth < 700) return m.id === featured ? 264 : 160;
+  return m.first ? 264 : 242;
+}
+function cardBoxOf(m, featured) {
+  return { x: m.x, y: m.y, w: cardWidthOf(m, featured), h: reservedH(m) };
+}
+// 큰 판은 그리지 않은 카드의 크기를 읽지 않고 배치 정보(자리·폭·예약 높이)로 잡는다.
 function boardCards() {
+  if (isWindowed()) {
+    const featured = featuredForWidth();
+    return moments.map(m => ({ id: m.id, ...cardBoxOf(m, featured) }));
+  }
   const els = cardElsById();
   return moments.map(m => {
     const el = els.get(String(m.id));
     return { id: m.id, x: m.x, y: m.y, w: el?.offsetWidth || 242, h: el?.offsetHeight || 260 };
   });
 }
+function cardBelowViewportByModel() {
+  const vh = viewport.clientHeight;
+  const state = currentFilterState();
+  return moments.some(m => (m.y + reservedH(m)) * view.z + view.y > vh + 1 && LT58Model.filterVisible(m, state, connections));
+}
+// 휴대폰 판: 다음 한 화면 안의 지연 썸네일만 먼저 요청한다(카드 상자는 배치 정보로 잡는다).
+function warmThumbsNearViewport() {
+  const vh = viewport.clientHeight;
+  let started = 0;
+  for (const m of moments) {
+    const top = m.y * view.z + view.y;
+    if (top > vh * 2 || top + reservedH(m) * view.z < 0) continue;
+    const el = cardNodes.get(String(m.id));
+    if (!el || el.classList.contains('filteredOut')) continue;
+    for (const img of el.querySelectorAll('.lt-yt-preview img[loading="lazy"]')) {
+      if (img.complete) continue;
+      img.loading = 'eager';
+      if (++started >= 8) break;
+    }
+    if (started >= 8) break;
+  }
+}
+function currentFilterState() {
+  return {
+    mediaFilter: $('#mediaFilter')?.value || 'all',
+    keywordFilter: $('#keywordFilter')?.value || 'all',
+    maxOrder: LT58Model.maxCreatedOrder(moments)
+  };
+}
+function paintCardState(el, m, filterState) {
+  el.classList.toggle('selected', m.id === selected);
+  el.classList.toggle('pathMember', activePathIds.has(m.id));
+  el.classList.toggle('filteredOut', !LT58Model.filterVisible(m, filterState, connections));
+  if (cinemaFocusId !== null) {
+    el.classList.toggle('cinemaFocus', String(m.id) === cinemaFocusId);
+    el.classList.toggle('cinemaDim', String(m.id) !== cinemaFocusId);
+  }
+}
+function setCinemaFocus(id) {
+  cinemaFocusId = String(id);
+  for (const [key, el] of cardNodes) {
+    el.classList.toggle('cinemaFocus', key === cinemaFocusId);
+    el.classList.toggle('cinemaDim', key !== cinemaFocusId);
+  }
+}
+function clearCinemaFocus() {
+  cinemaFocusId = null;
+  for (const el of cardNodes.values()) el.classList.remove('cinemaDim', 'cinemaFocus');
+}
+function replaceCardNodes() {
+  cardLayer.innerHTML = '';
+  cardNodes.clear();
+  syncCardNodes();
+}
+// 카드 노드를 '보여야 할 카드'와 맞춘다. 큰 판은 화면 근처(extra는 반드시 포함)만, 작은 판은 전부다.
+// 끌고 있는 카드와 초점을 가진 카드는 창 밖이어도 떼지 않는다. 노드는 순간 순서대로 끼운다(Tab 순서 유지).
+function syncCardNodes({ extra = [] } = {}) {
+  if (!activeCardRenderer) return;
+  const windowed = isWindowed();
+  const hold = windowed && boardBootHold;
+  const win = windowed && !hold ? LT58Model.boardWindowOf(view, viewport.clientWidth, viewport.clientHeight) : null;
+  const extraIds = new Set(extra.map(String));
+  const shownIds = new Set();
+  for (const m of moments) {
+    const id = String(m.id);
+    const on = !windowed || (!hold && (extraIds.has(id) || LT58Model.inBoardWindow({ x: m.x, y: m.y, w: 264, h: reservedH(m) }, win)));
+    if (on) shownIds.add(id);
+  }
+  const keep = new Set();
+  if (drag) keep.add(String(drag.id));
+  const focused = document.activeElement?.closest?.('#cardLayer .card[data-id]');
+  if (focused) keep.add(focused.dataset.id);
+  for (const [id, el] of cardNodes) {
+    if (shownIds.has(id) || keep.has(id)) continue;
+    el.remove();
+    cardNodes.delete(id);
+  }
+  const fresh = moments.filter(m => shownIds.has(String(m.id)) && !cardNodes.has(String(m.id)));
+  const made = new Map();
+  let filterState = null;
+  if (fresh.length) {
+    const featured = featuredForWidth();
+    const tpl = document.createElement('template');
+    tpl.innerHTML = fresh.map(m => activeCardRenderer(m, featured)).join('');
+    for (const el of tpl.content.children) made.set(el.dataset.id, el);
+    filterState = currentFilterState();
+  }
+  let prev = null;
+  for (const m of moments) {
+    const id = String(m.id);
+    let el = cardNodes.get(id);
+    if (!el && made.has(id)) {
+      el = made.get(id);
+      cardNodes.set(id, el);
+      const pos = previewPositions?.get(m.id);
+      if (pos) {
+        el.style.left = pos.x + 'px';
+        el.style.top = pos.y + 'px';
+      }
+      paintCardState(el, m, filterState);
+      // #894: 카드 안의 그림·링크 기본 끌기를 막는다 — 끌기가 보드 밖(셸)으로 새어 나가 '놓으면 담아요' 판이 떴다.
+      el.querySelectorAll('img,a').forEach(x => {
+        x.draggable = false;
+        x.setAttribute('draggable', 'false');
+      });
+      bindCardV11(el);
+      cardLayer.insertBefore(el, prev ? prev.nextSibling : cardLayer.firstChild);
+    }
+    if (el) prev = el;
+  }
+}
+function releaseBoardBootHold() {
+  boardBootHold = false;
+}
+// Tab이 창 밖 카드로 넘어가면 그 카드를 먼저 그린다(다음·이전 순간의 노드를 붙인 뒤 브라우저가 초점을 옮긴다).
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Tab' || boardBootHold || !isWindowed()) return;
+  const card = e.target.closest?.('#cardLayer .card[data-id]');
+  if (!card) return;
+  const at = moments.findIndex(m => String(m.id) === card.dataset.id) + (e.shiftKey ? -1 : 1);
+  if (at >= 0 && at < moments.length) syncCardNodes({ extra: [moments[at].id] });
+}, true);
+addEventListener('resize', () => syncCardNodes());
 // #1321: 카드 묶음 아래 빈 판이 240px 이상일 때만 점선 자리를 보여 준다.
 // 판 높이는 그대로 두고, 자리 표시는 얹기만 한다. 쓰기 가능·넓은 화면·시네마 밖에서만 쓴다.
 function updateEmptyHint() {
@@ -1226,59 +1399,6 @@ function visibleCardCount() {
   return n;
 }
 
-function bindCard(el) {
-  let id = el.dataset.id;
-  el.addEventListener('pointerdown', e => {
-    if (e.target.classList.contains('pin')) return;
-    if (cinema) return;
-    if (!dragGuard()) return;
-    e.stopPropagation();
-    snapshot();
-    let m = moments.find(x => x.id === id),
-      p = screenToWorld(e.clientX, e.clientY);
-    drag = { id, dx: p.x - m.x, dy: p.y - m.y };
-    el.setPointerCapture?.(e.pointerId);
-    selectMoment(id, true);
-  });
-  el.addEventListener('pointermove', e => {
-    if (!drag || drag.id !== id) return;
-    let p = screenToWorld(e.clientX, e.clientY),
-      m = moments.find(x => x.id === id);
-    m.x = Math.max(70, Math.min(1320, p.x - drag.dx));
-    m.y = Math.max(120, Math.min(760, p.y - drag.dy));
-    el.style.left = m.x + 'px';
-    el.style.top = m.y + 'px';
-  });
-  el.addEventListener('pointerup', e => {
-    if (drag?.id === id) {
-      let m = moments.find(x => x.id === id);
-      for (const o of moments) {
-        if (o.id === id) continue;
-        if (Math.abs(o.x - m.x) < 165 && Math.abs(o.y - m.y) < 165) {
-          m.x += 34;
-          m.y += 28;
-          el.style.left = m.x + 'px';
-          el.style.top = m.y + 'px';
-          break;
-        }
-      }
-      drag = null;
-      el.releasePointerCapture?.(e.pointerId);
-    }
-  });
-  el.addEventListener('mouseenter', () => {
-    let v = el.querySelector('video:not(.lt-user-video)');
-    if (v && !cinema) v.play().catch(() => {});
-  });
-  el.addEventListener('mouseleave', () => {
-    let v = el.querySelector('video:not(.lt-user-video)');
-    if (v && !el.classList.contains('cinemaFocus')) {
-      v.pause();
-      v.currentTime = 0;
-    }
-  });
-}
-
 // #1273 9번: 안내 시간은 공통 타이머 한 벌에서 잰다(단추 있음 8초 / 없음 2.2초, 올려 두면 멈춤).
 const toastTimer = window.LTToastTimer.createToastTimer();
 function toast(t) {
@@ -1371,20 +1491,19 @@ placeAll();
 
 function focusMoment(id, caption) {
   let m = moments.find(x => x.id === id),
-    el = cardLayer.querySelector(`[data-id="${id}"]`),
-    cx = m.x + el.offsetWidth / 2,
-    cy = m.y + el.offsetHeight / 2;
+    el = cardNodes.get(String(id)),
+    size = isWindowed() ? cardBoxOf(m, featuredForWidth()) : { w: el.offsetWidth, h: el.offsetHeight },
+    cx = m.x + size.w / 2,
+    cy = m.y + size.h / 2;
   let vw = viewport.clientWidth,
     vh = viewport.clientHeight;
   view.z = Math.min(vw < 700 ? 1.05 : 1.22, 1.25);
   view.x = vw / 2 - cx * view.z;
   view.y = vh / 2 - cy * view.z;
   applyView(true);
-  document.querySelectorAll('.card').forEach(c => {
-    c.classList.toggle('cinemaFocus', c.dataset.id === id);
-    c.classList.toggle('cinemaDim', c.dataset.id !== id);
-  });
-  let v = el.querySelector('video:not(.lt-user-video)');
+  setCinemaFocus(id);
+  el = cardNodes.get(String(id));
+  let v = el?.querySelector('video:not(.lt-user-video)');
   if (v) {
     v.currentTime = 0;
     v.play().catch(() => {});

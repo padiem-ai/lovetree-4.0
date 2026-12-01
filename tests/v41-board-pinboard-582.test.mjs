@@ -561,3 +561,136 @@ test('#1780 공개 보드: 휴대폰에서 카드 아래 빈 띠가 아래 줄�
     }
   } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
 });
+
+// #1890: 순간이 많은 판(150 초과)은 화면 근처 카드만 그린다. 창 밖 순간으로 가면 그 카드를 먼저 그리고,
+// 필터·선택·Tab·끌어 꽂기 저장이 창 밖에서 새로 그린 카드에도 그대로 적용된다.
+test('#1890 큰 판(300순간): 처음엔 화면 근처만 그리고, 창 밖 순간으로 가면 그 카드를 그린다 — Tab·필터·선택·끌어 꽂기 저장', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const tree = starTree(300);
+  const server = await serve({ '/__host-1890.html': hostHTML(tree) });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { context, page, frame, problems } = await openHost(browser, `${base}/__host-1890.html`, { width: 1440, height: 900 });
+    const initial = await frame.evaluate(() => document.querySelectorAll('#cardLayer .card').length);
+    assert.ok(initial > 0 && initial < 150, `처음에는 화면 근처 카드만 그린다(${initial}장 / 300순간)`);
+    const order = await frame.evaluate(() => window.__LT58.moments.map((m) => m.id));
+    assert.equal(order.length, 300, '순간 300개는 모두 판 자료에 있다');
+
+    // Tab: 그린 카드 중 마지막 것의 다음 순간은 아직 그리지 않은 창 밖 카드다. Tab이 가면 그 카드를 먼저 그린다.
+    const lastDrawn = await frame.evaluate(() => {
+      const cards = [...document.querySelectorAll('#cardLayer .card')];
+      const last = cards[cards.length - 1];
+      last.querySelector('[data-order-dir="next"]').focus();
+      return last.dataset.id;
+    });
+    const nextId = order[order.indexOf(lastDrawn) + 1];
+    assert.ok(nextId, '마지막으로 그린 카드 뒤에 순간이 더 있다');
+    assert.equal(await frame.evaluate(id => !!document.querySelector(`#cardLayer .card[data-id="${id}"]`), nextId), false, '다음 순간은 아직 그리지 않았다');
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(150);
+    assert.equal(await frame.evaluate(() => document.activeElement?.closest?.('.card')?.dataset.id || ''), nextId, 'Tab은 창 밖 다음 순간으로 간다');
+
+    // 창 밖의 끝 순간으로 옮기면 그 카드가 그려진다.
+    const far = order[order.length - 1];
+    await frame.evaluate((id) => window.focusBoardMoment(id, false), far);
+    await page.waitForTimeout(900);
+    assert.ok(await frame.evaluate((id) => !!document.querySelector(`#cardLayer .card[data-id="${id}"]`), far), '창 밖 끝 순간이 그려진다');
+    assert.ok((await frame.evaluate(() => document.querySelectorAll('#cardLayer .card').length)) < 150, '그린 카드는 여전히 150장 아래');
+
+    // 필터: 창 밖에서 새로 그린 카드도 필터 판정을 받는다(최근 추가 = 생성 순번 끝 3장).
+    await frame.evaluate(() => {
+      const sel = document.getElementById('mediaFilter');
+      sel.value = 'recent';
+      sel.dispatchEvent(new Event('change'));
+    });
+    await frame.evaluate((id) => window.focusBoardMoment(id, false), order[10]);
+    await page.waitForTimeout(900);
+    const filterCheck = await frame.evaluate(() => {
+      const all = window.__LT58.moments;
+      const max = Math.max(...all.map((m) => m.createdOrder || 0));
+      const cards = [...document.querySelectorAll('#cardLayer .card')];
+      const wrong = cards.filter((el) => {
+        const m = all.find((x) => x.id === el.dataset.id);
+        return el.classList.contains('filteredOut') !== !((m.createdOrder || 0) >= max - 2);
+      });
+      return { drawn: cards.length, wrong: wrong.length, hidden: cards.filter((el) => el.classList.contains('filteredOut')).length };
+    });
+    assert.equal(filterCheck.wrong, 0, `그려진 카드 ${filterCheck.drawn}장 모두 필터 상태가 맞다(창 밖에서 새로 그린 카드 포함)`);
+    assert.ok(filterCheck.hidden > 0 && filterCheck.hidden < filterCheck.drawn, '최근 추가 필터는 그린 카드 일부만 남긴다');
+    await frame.evaluate(() => {
+      const sel = document.getElementById('mediaFilter');
+      sel.value = 'all';
+      sel.dispatchEvent(new Event('change'));
+    });
+
+    // 선택: 보이는 카드를 누르면 상세가 그 순간으로 열린다.
+    const pick = await frame.evaluate(() => {
+      for (const c of document.querySelectorAll('#cardLayer .card')) {
+        const r = c.getBoundingClientRect();
+        if (r.top > 120 && r.bottom < 860 && r.left > 20 && r.right < 1400) return { id: c.dataset.id, x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+      }
+      return null;
+    });
+    assert.ok(pick, '눌 카드가 보인다');
+    const frameBox = await (await frame.frameElement()).boundingBox();
+    await page.mouse.click(frameBox.x + pick.x, frameBox.y + pick.y);
+    await page.waitForTimeout(500);
+    assert.equal(await frame.evaluate(() => document.getElementById('detail').classList.contains('open')), true, '카드를 누르면 상세가 열린다');
+    assert.equal(await frame.evaluate((id) => document.querySelector(`#cardLayer .card[data-id="${id}"]`)?.classList.contains('selected') ?? false, pick.id), true, '고른 카드가 선택 표시를 받는다');
+
+    // 끌어 꽂기: 저장 메시지가 가고 300순간 전부를 보낸다.
+    const from = await frame.evaluate(() => {
+      for (const c of document.querySelectorAll('#cardLayer .card')) {
+        const r = c.getBoundingClientRect();
+        if (r.top > 120 && r.bottom < 860 && r.left > 20 && r.right < 1200) return { id: c.dataset.id, x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+      }
+      return null;
+    });
+    assert.ok(from, '끌 카드가 보인다');
+    const to = await frame.evaluate((id) => {
+      const c = document.querySelector(`#cardLayer .card[data-id="${id}"]`) || document.querySelector('#cardLayer .card');
+      const r = c.getBoundingClientRect();
+      return { x: r.right + 60, y: (r.top + r.bottom) / 2 };
+    }, from.id);
+    await page.mouse.move(frameBox.x + from.x, frameBox.y + from.y);
+    await page.mouse.down();
+    await page.mouse.move(frameBox.x + to.x, frameBox.y + to.y, { steps: 12 });
+    await page.mouse.up();
+    await page.waitForTimeout(1200);
+    assert.equal(await frame.evaluate(() => document.querySelector('[data-board-mode="mine"]').getAttribute('aria-pressed')), 'true', '끌면 내 배치로 바뀐다');
+    assert.ok(await frame.evaluate((id) => !!document.querySelector(`#cardLayer .card[data-id="${id}"]`), from.id), '끌은 카드는 화면에 남는다');
+    const sync = await page.evaluate(() => window.LT41_MESSAGES.filter((m) => m.type === 'lt41-board-sync'));
+    assert.ok(sync.length > 0, '보드 저장 메시지가 간다');
+    assert.equal(sync.at(-1).n, 300, '저장에는 순간 300개가 모두 실린다');
+    assert.equal(problems.length, 0, `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
+    await context.close();
+  } finally { await browser.close(); server.close(); }
+});
+
+test('#1890 큰 판(300순간) 휴대폰: 아래로 스크롤하면 끝 순간이 그려지고 화면 밖은 그리지 않는다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const tree = starTree(300);
+  const server = await serve({ '/__host-1890m.html': hostHTML(tree) });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { context, page, frame, problems } = await openHost(browser, `${base}/__host-1890m.html`, { width: 390, height: 844 });
+    const first = await frame.evaluate(() => document.querySelectorAll('#cardLayer .card').length);
+    assert.ok(first > 0 && first < 150, `휴대폰도 처음에는 화면 근처만 그린다(${first}장)`);
+    const bottomId = await frame.evaluate(() => window.__LT58.moments.reduce((a, b) => (b.y > a.y ? b : a)).id);
+    await frame.evaluate(() => {
+      const vp = document.getElementById('viewport');
+      vp.scrollTop = vp.scrollHeight;
+    });
+    await page.waitForTimeout(700);
+    const scrolled = await frame.evaluate(() => document.getElementById('viewport').scrollTop);
+    assert.ok(scrolled > 0, `아래로 스크롤했다(scrollTop ${scrolled})`);
+    const bottomDrawn = await frame.evaluate(id => !!document.querySelector(`#cardLayer .card[data-id="${id}"]`), bottomId);
+    assert.equal(bottomDrawn, true, '끝까지 내리면 판 맨 아래 순간이 그려진다');
+    const count = await frame.evaluate(() => document.querySelectorAll('#cardLayer .card').length);
+    assert.ok(count > 0 && count < 150, `끝까지 내린 뒤에도 그린 카드는 150장 아래(${count}장)`);
+    assert.equal(problems.length, 0, `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
+    await context.close();
+  } finally { await browser.close(); server.close(); }
+});

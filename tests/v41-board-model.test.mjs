@@ -13,7 +13,7 @@ const EXTRAS = ['board-filters.js', 'board-extras.js', 'board-selection.js', 'bo
   fs.readFileSync(new URL(`../public/v41/views/board/${file}`, import.meta.url), 'utf8')).join('\n');
 
 test('0. 보드 한 벌: 화면이 부르는 함수가 전부 있다', () => {
-  assert.deepEqual(Object.keys(M).sort(), ['ORDER_Y_BASE', 'boardSize', 'cinemaBeats', 'clampView', 'collectPath', 'contentBox', 'dateDescOrder', 'decorationMotion', 'detailButtonState', 'editGuard', 'escapeHTML', 'filterVisible', 'fitBox', 'fitViewBox', 'fitZoom', 'gridColumns', 'gridPosition', 'gridRowTops', 'isOrderY', 'isPinboardSlot', 'maxCreatedOrder', 'nextConnections', 'orderFromSaved', 'orderOfMoments', 'pinboardSpread', 'rememberView', 'savedView', 'settleColumnGaps', 'slotOf', 'stackLayout', 'startView', 'visibleCards']);
+  assert.deepEqual(Object.keys(M).sort(), ['ORDER_Y_BASE', 'boardSize', 'boardWindowOf', 'cinemaBeats', 'clampView', 'collectPath', 'contentBox', 'dateDescOrder', 'decorationMotion', 'detailButtonState', 'editGuard', 'escapeHTML', 'filterVisible', 'fitBox', 'fitViewBox', 'fitZoom', 'gridColumns', 'gridPosition', 'gridRowTops', 'inBoardWindow', 'isOrderY', 'isPinboardSlot', 'maxCreatedOrder', 'nextConnections', 'orderFromSaved', 'orderOfMoments', 'pinboardSpread', 'rememberView', 'savedView', 'settleColumnGaps', 'slotOf', 'stackLayout', 'startView', 'visibleCards']);
   for (const fn of Object.keys(M)) assert.ok(typeof M[fn] === 'function' || fn === 'ORDER_Y_BASE', fn); // #619-6: ORDER_Y_BASE는 순서 상수(함수가 아니다)
 });
 
@@ -235,7 +235,9 @@ test('14. board-extras.js는 필터 판정을 다시 구현하지 않고 한 벌
   assert.doesNotMatch(EXTRAS, /ok\s*=\s*ok\s*&&\s*\(m\.keywords\s*\|\|\s*\[\]\)\.includes\(kf\)/);
   assert.doesNotMatch(EXTRAS, /maxOrder\s*=\s*Math\.max\(\s*\.\.\.\s*moments\.map\(m\s*=>\s*m\.createdOrder/);
   assert.match(EXTRAS, /LT58Model\.filterVisible\(m,\s*state,\s*connections\)/);
-  assert.ok(EXTRAS.includes('LT58Model.maxCreatedOrder(moments)'));
+  // #1890: 필터 상태는 보드 본문의 한 벌(currentFilterState)에서 만들어 창 밖에서 새로 그린 카드도 같은 판정을 받는다.
+  assert.ok(EXTRAS.includes('currentFilterState()'));
+  assert.ok(BOARD.includes('LT58Model.maxCreatedOrder(moments)'));
   // DOM 반영(클래스 토글)은 화면에 그대로 남는다.
   assert.match(EXTRAS, /el\.classList\.toggle\('filteredOut',\s*!ok\)/);
 });
@@ -404,4 +406,35 @@ test('#460 상세 창이 열릴 때 초점은 옮기되 화면(.app)은 굴리�
   assert.match(a11y, /\(focusables\(el\)\[0\] \|\| el\)\.focus\?\.\(\{ preventScroll: true \}\)/);
   // 닫힐 때의 초점 복귀(연 곳 또는 고른 순간 카드)도 화면을 굴리지 않는다.
   assert.match(a11y, /target\.focus\?\.\(\{ preventScroll: true \}\)/);
+});
+
+test('#1890 보이는 창: 2000순간 판에서 화면과 그 둘레 한 화면만 그린다 — 화면 안 카드는 빠짐없이 들어간다', () => {
+  const ids = Array.from({ length: 2000 }, (_, i) => 'm' + i);
+  const slots = M.stackLayout(ids, { cols: 4 });
+  const boxes = ids.map(id => ({ id, x: slots.get(id).col * 300 + 150, y: slots.get(id).y, w: 242, h: 330 }));
+  const view = { x: -400, y: -2600, z: 0.8 };
+  const win = M.boardWindowOf(view, 1440, 900);
+  const inside = boxes.filter(b => M.inBoardWindow(b, win));
+  assert.ok(inside.length > 0 && inside.length < 150, `창 안 카드 ${inside.length}장`);
+  const visibleX0 = -view.x / view.z, visibleX1 = visibleX0 + 1440 / view.z;
+  const visibleY0 = -view.y / view.z, visibleY1 = visibleY0 + 900 / view.z;
+  for (const b of boxes) {
+    const onScreen = b.x < visibleX1 && b.x + b.w > visibleX0 && b.y < visibleY1 && b.y + b.h > visibleY0;
+    if (onScreen) assert.ok(M.inBoardWindow(b, win), `화면 안 카드 ${b.id}가 창에 있다`);
+  }
+  assert.ok(inside.every(b => b.y + b.h > win.y0 - 40 && b.y < win.y1 + 40));
+});
+
+test('#1890 보이는 창: 작은 화면도 사방 600px 여분을 두고, 상자 가장자리 40px 여유를 본다', () => {
+  const win = M.boardWindowOf({ x: 0, y: 0, z: 1 }, 390, 844);
+  assert.equal(win.x0, -600);
+  assert.equal(win.y0, -844);
+  assert.equal(win.x1, 390 + 600);
+  assert.equal(win.y1, 844 + 844);
+  // 왼쪽 가장자리: 오른쪽 끝이 창 왼쪽(-600)에서 40px 여유 밖이면 빠진다.
+  assert.equal(M.inBoardWindow({ x: -883, y: 10, w: 242, h: 330 }, win), false);
+  assert.equal(M.inBoardWindow({ x: -881, y: 10, w: 242, h: 330 }, win), true);
+  // 오른쪽 가장자리(x1 = 990): 왼쪽 끝이 990 + 40 = 1030 이상이면 빠진다.
+  assert.equal(M.inBoardWindow({ x: 1029, y: 10, w: 242, h: 330 }, win), true);
+  assert.equal(M.inBoardWindow({ x: 1031, y: 10, w: 242, h: 330 }, win), false);
 });

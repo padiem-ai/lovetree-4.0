@@ -78,11 +78,7 @@
   }
   function applyFilters() {
     scheduleBoardMoreHint();
-    const state = {
-      mediaFilter: $('#mediaFilter')?.value || 'all',
-      keywordFilter: $('#keywordFilter')?.value || 'all',
-      maxOrder: LT58Model.maxCreatedOrder(moments)
-    };
+    const state = currentFilterState();
     const byId = new Map(moments.map(m => [m.id, m]));
     document.querySelectorAll('.card').forEach(el => {
       const m = byId.get(el.dataset.id);
