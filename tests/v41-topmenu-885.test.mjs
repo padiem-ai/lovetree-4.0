@@ -969,6 +969,16 @@ test('#1802 위쪽 공통 메뉴: 여섯 탭 같은 모양·같은 자리, 지�
       headerCurrent: current.map((b) => b.textContent.trim().slice(0, 12)),
       brandCurrent: brand?.getAttribute('aria-current') || null,
       brand: brand ? shape(brand) : null,
+      // #1802: 로고는 좌우 8px를 덮는 ::after로 누름 영역을 넓힌다 — 보이는 글자가 줄어도 실제로 눌리는 폭을 잰다.
+      brandHit: (() => {
+        if (!brand) return null;
+        const r = brand.getBoundingClientRect();
+        const inside = (x) => { const el = document.elementFromPoint(x, r.top + r.height / 2); return !!el && (el === brand || brand.contains(el)); };
+        // 좌우 8px 띠는 ::after가 덮는다 — 띠 안쪽(-7.5px)에서 실제로 눌리는지 본다.
+        const left = inside(r.left - 7.5) ? r.left - 8 : r.left;
+        const right = inside(r.right + 7.5) ? r.right + 8 : r.right;
+        return { w: Math.round((right - left) * 10) / 10, h: Math.round(r.height * 10) / 10 };
+      })(),
       headerHeight: Math.round(document.querySelector('.app-header').getBoundingClientRect().height)
     };
   }, LABELS);
@@ -1056,6 +1066,8 @@ test('#1802 위쪽 공통 메뉴: 여섯 탭 같은 모양·같은 자리, 지�
             }
             if (width > 780) assert.equal(m.headerCurrent.length, 1, `${label}/${name}: 머리줄의 지금 화면 표시 하나 (${JSON.stringify(m.headerCurrent)})`);
             else assert.equal(m.menuCurrent.length, 1, `${label}/${name}: ☰ 메뉴의 지금 화면 표시 하나 (${JSON.stringify(m.menuCurrent)})`);
+            // #1802 390: 보이는 로고 글자는 LT로 줄어도 실제 누름 영역은 44×44 이상이어야 한다.
+            if (width <= 780 && m.brandHit && name !== 'settings') assert.ok(m.brandHit.w >= 44 && m.brandHit.h >= 44, `${label}/${name}: 로고 누름 영역 44px 이상 (${JSON.stringify(m.brandHit)})`);
           }
           // 표시 방식(글자·테두리·바탕·밑줄·굵기)도 한 가지다 — 화면마다 같은 계산값.
           const style = (m) => { const t = sixOf(m).find((x) => x.current); return t ? JSON.stringify([t.ink, t.bg, t.border, t.borderColor, t.deco, t.weight, t.radius]) : null; };
