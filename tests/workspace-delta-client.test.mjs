@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { diffWorkspaceDelta, createSyncController } from '../public/v41/sync-controller.mjs';
 import { createMemberSession } from '../public/v41/member-session.mjs';
-import { createTree, validateState, EMPTY_STATE } from '../public/v41/domain.mjs';
+import { createTree, addMoment, validateState, EMPTY_STATE } from '../public/v41/domain.mjs';
+import { guardWorkspaceState, repairTreeForRead } from '../public/v41/workspace-guard.mjs';
+import { serializeState, diffStateByTree, treeJson } from '../public/v41/state-serial.mjs';
 
 /**
  * 보유 저장 클라이언트 규칙(#1815 1차) 시험.
@@ -199,4 +201,159 @@ test('#1815 회원 세션: delta-writes를 알린 서버에는 PATCH로, 알리�
     assert.equal(puts.length, 1, '알리지 않으면 PUT으로 간다');
     session.dispose();
   }
+});
+
+// ---------------------------------------------------------------- #1871 클라이언트: 중복 검증 제거
+
+// 예전 구현(트리를 더할 때마다 앞선 트리까지 다시 검증 — 트리 수의 제곱)을 그대로 옮긴 기준이다.
+// 새 가드가 같은 결과(읽은 트리·뺀 트리와 이유·고친 칸)를 내는지 견주는 데만 쓴다.
+function oldGuard(value, now) {
+  const isObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const skipped = [], repaired = [];
+  const unreadable = !isObject(value) || value.version !== 1 || !Array.isArray(value.trees) ? '지원하지 않는 러브트리 파일이에요.' : null;
+  let state = { version: 1, trees: [], prefs: isObject(value) ? value.prefs : undefined };
+  for (const raw of (unreadable ? [] : value.trees)) {
+    const { tree, fields } = repairTreeForRead(raw, now);
+    let next;
+    try { next = validateState({ version: 1, trees: [...state.trees, tree], prefs: isObject(value) ? value.prefs : undefined }); }
+    catch (error) { skipped.push({ id: /^[a-zA-Z0-9_-]{1,80}$/.test(raw?.id) ? raw.id : null, reason: error?.message || '트리 데이터가 올바르지 않아요.' }); continue; }
+    state = next;
+    if (fields.length && /^[a-zA-Z0-9_-]{1,80}$/.test(tree?.id)) repaired.push({ id: tree.id, fields });
+  }
+  return { state, skipped, repaired, unreadable };
+}
+
+test('#1871 가드: 트리마다 한 번만 검증해도 예전 가드와 결과가 같다(같은 id·inbox·어긋난 트리·상한)', () => {
+  const now = '2026-12-01T00:00:00.000Z';
+  const make = title => createTree({ ...baseFields, title }, CLOCK);
+  const good = Array.from({ length: 3 }, (_, i) => make(`트리 ${i}`));
+  const duplicate = { ...make('같은 id'), id: good[0].id };
+  const broken = { ...make('어긋남'), moments: [{ ...make('x').moments[0], parentId: 'nowhere' }, { ...make('y').moments[0], id: 'y1', parentId: 'nowhere' }] };
+  const fixable = { ...make('고쳐 읽기'), updatedAt: '지난주', subject: '' };
+  const inboxA = { ...make('모음 A'), inbox: true }, inboxB = { ...make('모음 B'), inbox: true };
+  const many = Array.from({ length: 52 }, (_, i) => make(`많은 트리 ${i}`));
+  const cases = {
+    '정상': { version: 1, trees: good, prefs: { theme: 'garden' } },
+    '같은 id': { version: 1, trees: [good[0], duplicate, good[1]], prefs: {} },
+    '어긋난 트리 섞임': { version: 1, trees: [good[0], broken, good[1]], prefs: {} },
+    '고쳐 읽기': { version: 1, trees: [fixable, good[0]], prefs: {} },
+    'inbox 둘': { version: 1, trees: [good[0], inboxA, inboxB], prefs: {} },
+    '트리 52개': { version: 1, trees: many, prefs: {} },
+    '읽을 수 있는 트리 없음': { version: 1, trees: [broken], prefs: { theme: '모르는 테마' } },
+    '뼈대 어긋남': { version: 2, trees: [] },
+    '객체 아님': null
+  };
+  for (const [name, input] of Object.entries(cases)) {
+    const wanted = oldGuard(structuredClone(input), now);
+    const got = guardWorkspaceState(structuredClone(input), { now });
+    assert.deepEqual(got.state.trees, wanted.state.trees, `${name}: 트리`);
+    assert.deepEqual(got.skipped, wanted.skipped, `${name}: 뺀 트리`);
+    assert.deepEqual(got.repaired, wanted.repaired, `${name}: 고친 칸`);
+    assert.equal(got.unreadable, wanted.unreadable, `${name}: 읽기 불가`);
+    // 가드를 거친 설정은 뒤의 검증이 정리한 값과 같다.
+    assert.deepEqual(validateState(got.state).prefs, validateState(wanted.state).prefs, `${name}: 설정`);
+  }
+  assert.equal(guardWorkspaceState(cases['트리 52개']).state.trees.length, 50, '상한 50개');
+  assert.deepEqual(guardWorkspaceState(cases['inbox 둘']).state.trees.map(t => t.inbox), [false, true, false]);
+});
+
+test('#1871 가드: 트리 수가 늘어도 검증 횟수가 트리 수에 비례한다(제곱이 아니다)', () => {
+  const trees = Array.from({ length: 50 }, (_, i) => {
+    let tree = createTree({ ...baseFields, title: `트리 ${i}` }, CLOCK);
+    for (let n = 0; n < 40; n += 1) tree = addMoment(tree, { ...baseFields, title: `순간 ${n}`, relation: '이어서' }, tree.moments[0].id, CLOCK);
+    return tree;
+  });
+  const time = count => {
+    const state = { version: 1, trees: trees.slice(0, count), prefs: {} };
+    const started = process.hrtime.bigint();
+    for (let round = 0; round < 3; round += 1) guardWorkspaceState(state);
+    return Number(process.hrtime.bigint() - started);
+  };
+  time(5); // 워밍업
+  const small = time(10), large = time(50);
+  // 트리 5배 → 비례하면 5배 안팎, 제곱이면 25배. 넉넉하게 12배 밑이면 선형이다.
+  assert.ok(large < small * 12, `트리 10개 ${small}ns, 50개 ${large}ns`);
+});
+
+test('#1871 델타·직렬화: 트리별 캐시 방식은 기존 JSON 방식과 같은 결과를 낸다', () => {
+  const base = { version: 1, trees: [createTree({ ...baseFields, title: '가' }, CLOCK), createTree({ ...baseFields, title: '나' }, CLOCK)], prefs: { ...EMPTY_STATE().prefs } };
+  const [first, second] = base.trees;
+  const third = createTree({ ...baseFields, title: '다' }, CLOCK);
+  const nexts = [
+    base,
+    { ...base, trees: [{ ...first, title: '고침' }, second] },
+    { ...base, trees: [...base.trees, third] },
+    { ...base, trees: [first] },
+    { ...base, trees: [second, first] },
+    { ...base, trees: [second, { ...first, title: '고침' }, third], prefs: { ...base.prefs, titleDisplay: 'video' } },
+    { ...base, prefs: { ...base.prefs, theme: 'garden' } }
+  ];
+  for (const next of nexts) {
+    assert.equal(serializeState(next), JSON.stringify(next));
+    assert.deepEqual(diffStateByTree(base, next), diffWorkspaceDelta(structuredClone(base), structuredClone(next)));
+  }
+  assert.equal(diffStateByTree(null, base), null);
+  // 문서 모양이 아닌 값은 기존 방식으로 만든다.
+  const odd = { trees: [first], prefs: {}, version: 1, extra: true };
+  assert.equal(serializeState(odd), JSON.stringify(odd));
+  // 트리 객체가 같으면 문자열을 다시 만들지 않는다 — 같은 결과가 같은 문자열 객체로 이어진다.
+  assert.equal(treeJson(first), treeJson(first));
+});
+
+test('#1871 세션: 읽은 큰 기록에서 한 순간만 고치면 바뀐 트리 하나만 델타로 가고 다른 트리는 그대로다', async () => {
+  const trees = Array.from({ length: 6 }, (_, i) => {
+    let tree = createTree({ ...baseFields, title: `트리 ${i}` }, CLOCK);
+    for (let n = 0; n < 5; n += 1) tree = addMoment(tree, { ...baseFields, title: `순간 ${n}`, relation: '이어서' }, tree.moments[0].id, CLOCK);
+    return tree;
+  });
+  const server = validateState({ version: 1, trees, prefs: {} });
+  const patches = [];
+  const api = {
+    get: async () => ({ ok: true, status: 200, revision: 1, subject: 'usr_x', writeSubjectBound: true, deltaWrites: true, state: structuredClone(server) }),
+    patch: async delta => { patches.push(delta); return { ok: true, status: 200, revision: 1 + patches.length }; },
+    put: async () => { throw new Error('PUT은 쓰지 않는다'); },
+    logout: async () => ({ ok: true })
+  };
+  const session = createMemberSession({ api, delay: () => Promise.resolve(), onState: () => {}, draftStorage: null, cacheStorage: null });
+  await session.start();
+  const target = server.trees[2];
+  session.apply('edit', { ...baseFields, title: '고친 순간', relation: '이어서' }, { treeId: target.id, momentId: target.moments[1].id });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(patches.length, 1);
+  assert.deepEqual(patches[0].trees.upsert.map(t => t.id), [target.id]);
+  assert.deepEqual(patches[0].trees.remove, []);
+  assert.equal(patches[0].treeOrder, undefined);
+  assert.equal(session.state().trees.find(t => t.id === target.id).moments[1].title, '고친 순간');
+  assert.deepEqual(session.state().trees.filter(t => t.id !== target.id), server.trees.filter(t => t.id !== target.id), '다른 트리는 그대로다');
+  // 두 번째 편집도 같은 방식이고, 뒤이은 요청의 기준은 방금 저장한 본문이다.
+  session.apply('edit', { ...baseFields, title: '또 고침', relation: '이어서' }, { treeId: target.id, momentId: target.moments[1].id });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(patches.length, 2);
+  assert.deepEqual(patches[1].trees.upsert.map(t => t.id), [target.id]);
+});
+
+test('#1871 세션: 빠른 추가로 생기는 inbox 트리는 하나뿐이고, 설정만 바꾸면 설정만 보낸다', async () => {
+  const patches = [];
+  const api = {
+    get: async () => ({ ok: true, status: 200, revision: 1, subject: 'usr_x', writeSubjectBound: true, deltaWrites: true, state: { version: 1, trees: [], prefs: {} } }),
+    patch: async delta => { patches.push(delta); return { ok: true, status: 200, revision: 1 + patches.length }; },
+    put: async () => ({ ok: true, status: 200, revision: 1 }),
+    logout: async () => ({ ok: true })
+  };
+  const session = createMemberSession({ api, delay: () => Promise.resolve(), onState: () => {}, draftStorage: null, cacheStorage: null });
+  await session.start();
+  session.apply('quickAdd', { url: 'https://youtu.be/dQw4w9WgXcQ' });
+  session.apply('quickAdd', { url: 'https://youtu.be/9bZkp7q19f0' });
+  const trees = session.state().trees;
+  assert.equal(trees.filter(t => t.inbox).length, 1);
+  assert.equal(trees.length, 1);
+  assert.equal(trees[0].moments.length, 2);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const before = patches.length;
+  session.apply('setPrefs', { titleDisplay: 'video' });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const last = patches.at(-1);
+  assert.ok(patches.length > before);
+  assert.deepEqual(last.trees.upsert, [], '설정만 바꾸면 트리는 보내지 않는다');
+  assert.equal(last.prefs.titleDisplay, 'video');
 });

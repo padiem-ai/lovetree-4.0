@@ -1,4 +1,4 @@
-import {guardWorkspaceState} from './workspace-guard.mjs';
+import {workspaceSkeletonOk} from './workspace-guard.mjs';
 import {isVisitMode} from './visit-mode.mjs';
 export const DEFAULT_REQUEST_TIMEOUT_MS = 8_000;
 
@@ -66,7 +66,8 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
       // 모양뿐 아니라 문서 검증까지 통과해야 서버 기록으로 다룬다.
       // #977: 트리 하나가 어긋났다고 응답 전체를 '서버 없음'으로 버리지 않는다 — 읽을 수 있는
       // 트리는 셸이 열고, 어긋난 트리는 workspace-guard가 빼 둔 뒤 저장 때 그대로 다시 붙인다.
-      const documentOk = (state) => { try { return guardWorkspaceState(state).unreadable === null; } catch { return false; } };
+      // #1871: 트리 내용 검사는 동기화가 읽어 들일 때 한 번만 한다 — 여기서는 문서 뼈대만 본다.
+      const documentOk = (state) => workspaceSkeletonOk(state);
       const shaped = Number.isSafeInteger(payload?.revision) && (!requiresState || documentOk(payload.state));
       if (response.ok && requiresRevision && !shaped) {
         // 정적 프리뷰는 없는 API 경로에 index.html을 200으로 돌려준다. 문서가 아닌 응답을

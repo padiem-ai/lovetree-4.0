@@ -68,7 +68,10 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     signal?.addEventListener('abort', finish, {once:true});
   }),
   schedule = (fn, ms) => setTimeout(fn, ms), cancelSchedule = handle => clearTimeout(handle),
-  onGuard = () => {}, onChange = () => {}, navigate = url => globalThis.location.assign(url)}) {
+  onGuard = () => {}, onChange = () => {}, navigate = url => globalThis.location.assign(url),
+  // #1871: 큰 기록에서 저장 한 번이 문서 전체를 몇 번씩 문자열로 만들고 풀지 않게 한다. 기본값은 기존 방식 그대로다.
+  // serialize: 상태 → 비교용 문자열. diffState: (확인된 상태, 지금 상태) → 델타 — 지정하면 JSON을 풀지 않고 트리 객체끼리 견준다.
+  serialize = state => JSON.stringify(state), diffState = null}) {
   let current = status({phase:'checking'}), listener = () => {};
   let owned = false, revision = null, dirty = false, generation = 0, activeSubject = null;
   let queued = 0, inflight = false, attempt = null, seenRevision = null;
@@ -91,7 +94,10 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   // 보관본 세대는 로컬 편집마다 증가한다. 늦게 끝난 전송은 뒤 편집의 보관본을 덮지 않는다.
   let draftGeneration = 0;
   let draftSessionEpoch = 0;
-  let lastAcknowledgedSerial = null;
+  let lastAcknowledgedSerial = null, lastAcknowledgedState = null;
+  const setAck = (serial, state) => { lastAcknowledgedSerial = serial; lastAcknowledgedState = serial === null ? null : state; };
+  const deltaBetween = (ackSerial, ackState, nextSerial, nextState) => diffState && ackState
+    ? diffState(ackState, nextState) : diffWorkspaceDelta(JSON.parse(ackSerial), JSON.parse(nextSerial));
   let lastHideFailureGeneration = null;
   let draftBackupFailed = false;
   let rateRetryCount = 0, rateTimer = null, rateWaitSeconds = null;
@@ -198,7 +204,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
           !Number.isSafeInteger(draft.expectedRevision) || draft.expectedRevision < 0 ||
           typeof draft.clientKey !== 'string' || !draft.clientKey || draft.clientKey.length > 200) throw new Error('invalid_pending_draft');
       const state = validateState(draft.state);
-      return { key, state, serial: JSON.stringify(state), expectedRevision: draft.expectedRevision, clientKey: draft.clientKey,
+      return { key, state, serial: serialize(state), expectedRevision: draft.expectedRevision, clientKey: draft.clientKey,
         reason: draft.reason === 'hide' ? 'hide' : 'auth', editCount: Number.isSafeInteger(draft.editCount) ? draft.editCount : 0,
         draftGeneration: Number.isSafeInteger(draft.draftGeneration) && draft.draftGeneration >= 0 ? draft.draftGeneration : 0,
         sessionEpoch: Number.isSafeInteger(draft.sessionEpoch) && draft.sessionEpoch >= 0 ? draft.sessionEpoch : 0 };
@@ -287,7 +293,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     // 서버가 확인한 계정을 로그인 표식으로 남긴다 — 다음 접속에서 같은 계정일 때만 저장본을 먼저 그린다.
     rememberLoginSubject(cacheStorage, activeSubject);
     adoptState(result.state, result.quarantined);
-    lastAcknowledgedSerial = result.serverStateSerial === null ? null : JSON.stringify(getState());
+    { const adopted = getState(); setAck(result.serverStateSerial === null ? null : serialize(adopted), adopted); }
     writeCachedWorkspace(cacheStorage, activeSubject, getState());
     if (restorePendingDraft(activeSubject, revision)) return current;
     return emit(status({phase:'synced',actions:actions.logout}));
@@ -295,7 +301,8 @@ export function createSyncController({getState, replaceState, api, draftStorage 
 
   async function push(options = {}) {
     if (closed || !owned || revision === null || inflight || !dirty || current.phase === 'conflict') return current;
-    const serial = JSON.stringify(getState());
+    const stateNow = getState();
+    const serial = serialize(stateNow);
     // 확인된 서버 본문과 같고 미확인 요청도 없으면 새 개정·키를 만들지 않는다.
     if (!attempt && lastAcknowledgedSerial !== null && serial === lastAcknowledgedSerial) {
       dirty = false; editCount = 0;
@@ -314,7 +321,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     let usePatch = false, delta = null;
     if (!deltaUnusable && typeof api.patch === 'function' && lastAcknowledgedSerial !== null) {
       try {
-        delta = diffWorkspaceDelta(JSON.parse(lastAcknowledgedSerial), JSON.parse(sent.serial));
+        delta = deltaBetween(lastAcknowledgedSerial, lastAcknowledgedState, sent.serial, stateNow);
         usePatch = !!delta && (delta.trees.upsert.length > 0 || delta.trees.remove.length > 0 || delta.treeOrder !== null || delta.prefs !== null);
       } catch { delta = null; usePatch = false; }
     }
@@ -337,8 +344,8 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     if (answer.ok) {
       resetRateRetry();
       revision = answer.revision; attempt = null; editCount = 0;
-      lastAcknowledgedSerial = sent.serial;
-      const latestSerial = JSON.stringify(getState());
+      setAck(sent.serial, stateNow);
+      const latestSerial = serialize(getState());
       dirty = latestSerial !== sent.serial;
       if (dirty) {
         // 앞 요청만 성공했다. 숨김 보관본의 뒷편집은 새 서버 개정으로 이어 보내되
@@ -357,7 +364,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     if (answer.status === 401 || answer.code === 'unauthenticated') {
       resetRateRetry();
       // 응답 대기 중 새 편집이 생겼다면 오래된 sent가 아니라 화면의 현재 본문을 보관한다.
-      const serialNow = JSON.stringify(getState());
+      const serialNow = serialize(getState());
       const pending = readPendingDraft(activeSubject);
       const key = pending?.serial === serialNow && pending.expectedRevision === sent.expected
         ? pending.clientKey : serialNow === sent.serial ? sent.key : makeClientKey();
@@ -372,7 +379,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       resetRateRetry();
       // 회원 테마의 충돌만 별도로 해결한다. 콜백 없는 기존 동기화는 그대로 유지한다.
       // 해결 중 추가 편집이 생기면 예전 본문으로 새 편집을 지우지 않는다.
-      if (resolveRevisionConflict && !options.themeRebased && JSON.stringify(getState()) === sent.serial) {
+      if (resolveRevisionConflict && !options.themeRebased && serialize(getState()) === sent.serial) {
         let fixed = null;
         inflight = true;
         try {
@@ -384,13 +391,13 @@ export function createSyncController({getState, replaceState, api, draftStorage 
         finally { inflight = false; }
         if (gen !== generation) return current;
         if (fixed && Number.isSafeInteger(fixed.revision) && fixed.revision >= 0 &&
-            JSON.stringify(getState()) === sent.serial) {
+            serialize(getState()) === sent.serial) {
           fixed.accepted?.();
           revision = fixed.revision; attempt = null; seenRevision = null;
           adoptState(fixed.state, fixed.quarantined);
           writeCachedWorkspace(cacheStorage, activeSubject, getState());
           dirty = fixed.retry === true;
-          lastAcknowledgedSerial = dirty ? null : JSON.stringify(getState());
+          { const adopted = getState(); setAck(dirty ? null : serialize(adopted), adopted); }
           if (dirty) return push({themeRebased:true});
           editCount = 0;
           clearPendingDraft();
@@ -411,7 +418,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     }
     if (answer.status === 429) {
       // 서버가 받지 않은 기록은 대기를 시작하기 전에 현재 편집본으로 기기에 남긴다.
-      const serialNow = JSON.stringify(getState());
+      const serialNow = serialize(getState());
       if (!attempt || attempt.serial !== serialNow || attempt.expected !== revision)
         attempt = {serial:serialNow,expected:revision,key:makeClientKey()};
       const previous = readPendingDraft(activeSubject);
@@ -424,7 +431,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
      // #1870: 거부된 기록이 기기에 남았는지도 함께 알린다. 기기 보관 한도보다 큰 기록은
      // JSON을 다시 풀지 않고(큰 문서에서 화면이 멈추지 않게) 보관하지 못한 것으로 본다.
      if (answer.status === 400 || answer.status === 413) {
-       const serialNow = JSON.stringify(getState());
+       const serialNow = serialize(getState());
        const kept = serialNow.length <= WORKSPACE_CACHE_MAX_BYTES &&
          savePendingDraft({serial:serialNow,expected:revision,key:makeClientKey()});
        draftBackupFailed = !kept;
@@ -450,7 +457,8 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   // 보내지 않는 대신 미전송분을 기기 보관함에 동기로 적는다(#1045) — 다음 접속이 개정을 견줘 이어 보낸다.
   function flushOnHide() {
     if (closed || !owned || revision === null || !dirty || current.phase === 'conflict') return false;
-    const serial = JSON.stringify(getState());
+    const stateNow = getState();
+    const serial = serialize(stateNow);
     if (!inflight && !attempt && lastAcknowledgedSerial !== null && serial === lastAcknowledgedSerial) {
       dirty = false; editCount = 0;
       clearAcknowledgedDraft(serial, draftGeneration);
@@ -480,7 +488,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     let requestBody;
     if (!deltaUnusable && typeof api.patch === 'function' && lastAcknowledgedSerial !== null) {
       let delta = null;
-      try { delta = diffWorkspaceDelta(JSON.parse(lastAcknowledgedSerial), JSON.parse(serial)); } catch {}
+      try { delta = deltaBetween(lastAcknowledgedSerial, lastAcknowledgedState, serial, stateNow); } catch {}
       const hasDelta = !!delta && (delta.trees.upsert.length > 0 || delta.trees.remove.length > 0 || delta.treeOrder !== null || delta.prefs !== null);
       requestBody = hasDelta
         ? {expectedRevision:revision,clientKey:attempt.key,expectedSubject:activeSubject,trees:delta.trees,
@@ -489,8 +497,9 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     } else {
       requestBody = {state:JSON.parse(serial),expectedRevision:revision,clientKey:attempt.key,expectedSubject:activeSubject};
     }
+    if (inflight || ('state' in requestBody && serial.length > 60000)) return false;
     const bytes = new TextEncoder().encode(JSON.stringify(requestBody)).byteLength;
-    if (inflight || bytes > 60000) return false;
+    if (bytes > 60000) return false;
     void push({ keepalive: true });
     return true;
   }
@@ -504,7 +513,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     if (!result.ok || result.revision === revision) return current;
     revision = result.revision; seenRevision = null;
     adoptState(result.state, result.quarantined);
-    lastAcknowledgedSerial = JSON.stringify(getState());
+    { const adopted = getState(); setAck(serialize(adopted), adopted); }
     writeCachedWorkspace(cacheStorage, activeSubject, getState());
     return emit(status({phase:'synced',actions:actions.logout}));
   }
@@ -514,7 +523,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     if (!owned || revision === null) return emit(status({phase:'login',actions:actions.login}));
     if (current.phase === 'conflict') { dirty = true; editCount += 1; return emit(current); }
     if (!inflight && lastAcknowledgedSerial !== null &&
-        JSON.stringify(getState()) === lastAcknowledgedSerial &&
+        serialize(getState()) === lastAcknowledgedSerial &&
         (!attempt || current.phase === 'throttled')) {
       // 마지막 서버 승인 본문으로 돌아왔으면 429 예약도 해제하고 새 PUT를 만들지 않는다.
       if (current.phase === 'throttled') resetRateRetry();
@@ -529,7 +538,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     if (current.phase === 'throttled') {
       dirty = true; editCount += 1; draftGeneration += 1;
       // 429 대기 중 고친 본문은 기존 세대 보호 규칙으로 즉시 보관한다. PUT는 예약 재시도만 보낸다.
-      const serial = JSON.stringify(getState());
+      const serial = serialize(getState());
       if (!attempt || attempt.serial !== serial || attempt.expected !== revision)
         attempt = {serial,expected:revision,key:makeClientKey()};
       const previous = readPendingDraft(activeSubject);
@@ -572,7 +581,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       revision = result.revision; dirty = false; attempt = null; seenRevision = null; editCount = 0;
       clearPendingDraft();
       adoptState(result.state, result.quarantined);
-      lastAcknowledgedSerial = JSON.stringify(getState());
+      { const adopted = getState(); setAck(serialize(adopted), adopted); }
       writeCachedWorkspace(cacheStorage, activeSubject, getState());
       return emit(status({phase:'synced',actions:actions.logout}));
     }
