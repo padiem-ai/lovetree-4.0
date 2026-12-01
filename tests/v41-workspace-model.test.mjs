@@ -83,13 +83,14 @@ test('shelf management uses real metadata and removes unsupported fixed classifi
 });
 
 test('view runtime uses imported text only, keeps every edge, and does not persist',()=>{
-  const input=document();input.state.trees[0].moments[0].title='<b>원문 그대로</b>';
+  const input=document();input.state.trees[0].moments[0].title='<b>원문 그대로</b>';input.state.trees[0].moments[0].importedFrom='bookmark';
   const model=workspaceModel(input), context={tree:model.trees[0],momentId:'root'},sent=[];
   const scope={parent:{LT41:context,postMessage:value=>sent.push(value)},window:{},location:{origin:'https://example.test'},LT41_MSG:MSG};
   vm.runInNewContext(fs.readFileSync(new URL('../public/v41/runtime.js',import.meta.url),'utf8'),scope);
   const data=scope.window.LTDEMO;
   assert.equal(data.moments.length,4);assert.equal(data.edges.length,4);
   assert.equal(data.moments[0].title,'<b>원문 그대로</b>');
+  assert.equal(data.moments[0].importedFrom,'bookmark','책 화면이 가져온 출처를 받는다(#1759)');
   assert.ok(data.moments.every(m=>m.type==='memo'&&m.image===''));
   data.select('c');assert.equal(context.momentId,'c');assert.equal(sent.length,1);
   data.select('missing');assert.equal(context.momentId,'c');
