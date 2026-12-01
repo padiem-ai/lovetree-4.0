@@ -1903,3 +1903,14 @@ html[data-lt-theme=garden] .app-header :is(#theme-toggle,#mobile-more),
 html[data-lt-theme=garden] #community-panel .moments-menu-button{
  color:var(--lt-ink);border-color:var(--lt-rose-ink);background:var(--lt-paper);
 }
+
+/* #1893: 짧은 회원 첫 화면에서는 숫자판 아래 브라우저 띠 여유를 남긴다. */
+@media(max-width:650px) and (max-height:840px) and (orientation:portrait){
+ body.home-screen.home-existing[data-member="in"] #stage>iframe{
+  padding-bottom:max(54px,env(safe-area-inset-bottom));
+ }
+}
+/* 세로로 긴 화면의 회원 알림 카드는 숫자판 아래에 둔다. */
+@media(max-width:780px) and (min-height:841px){
+ body.home-screen.home-existing[data-member="in"] .updates-card:not([hidden]){bottom:calc(10px + env(safe-area-inset-bottom))}
+}
