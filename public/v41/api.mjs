@@ -87,6 +87,8 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
         handleSource: typeof payload?.source === 'string' ? payload.source : null,
         changedAt: typeof payload?.changedAt === 'string' ? payload.changedAt : null,
         revision: Number.isSafeInteger(payload?.revision) ? payload.revision : undefined,
+        // #1871: 서버가 트리 요약으로 답했는지. 요약을 모르는 옛 서버는 전체 문서를 돌려주므로 거짓이다.
+        summary: payload?.summary === true,
         writeSubjectBound: payload?.writeSubjectBound === true,
         deltaWrites: payload?.deltaWrites === true,
         themeMissing: payload?.themeMissing === true,
@@ -120,6 +122,8 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
     removeMedia: (name, subject) => call('/api/media/'+encodeURIComponent(name), {method:'DELETE',headers:{'x-lovetree-subject':subject}}),
     fetchMedia: name => call('/api/media/'+encodeURIComponent(name), {method:'GET'}, {binary:true,requestTimeout:60_000}),
     get: () => call('/api/workspace', { method: 'GET', headers: { accept: 'application/json' } }, { requiresRevision: true, requiresState: true }),
+    // #1871: 개정만 확인하는 가벼운 읽기. 트리 요약(순간 없음)만 받는다.
+    peekRevision: () => call('/api/workspace?view=summary', { method: 'GET', headers: { accept: 'application/json' } }, { requiresRevision: true }),
     // keepalive(창이 닫혀도 요청이 나간다)는 페이지가 숨거나 닫히는 순간의 마지막 저장 몫이다.
     put: (body, options = {}) => call('/api/workspace', {
       method: 'PUT', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify(body)

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { diffWorkspaceDelta, createSyncController } from '../public/v41/sync-controller.mjs';
 import { createMemberSession } from '../public/v41/member-session.mjs';
+import { createWorkspaceApi } from '../public/v41/api.mjs';
 import { createTree, addMoment, validateState, EMPTY_STATE } from '../public/v41/domain.mjs';
 import { guardWorkspaceState, repairTreeForRead } from '../public/v41/workspace-guard.mjs';
 import { serializeState, diffStateByTree, treeJson } from '../public/v41/state-serial.mjs';
@@ -356,4 +357,77 @@ test('#1871 세션: 빠른 추가로 생기는 inbox 트리는 하나뿐이고, 
   assert.ok(patches.length > before);
   assert.deepEqual(last.trees.upsert, [], '설정만 바꾸면 트리는 보내지 않는다');
   assert.equal(last.prefs.titleDisplay, 'video');
+});
+
+test('#1871 조용한 확인: 개정만 요약으로 확인하고, 바뀌었을 때만 전체를 받는다(옛 서버는 전체 읽기로 돌아간다)', async () => {
+  const empty = { version: 1, trees: [], prefs: { ...EMPTY_STATE().prefs } };
+  const calls = [];
+  let serverRevision = 3;
+  let summaryAnswers = true;
+  const api = {
+    get: async () => { calls.push('get'); return { ok: true, status: 200, revision: serverRevision, subject: 'usr_x', writeSubjectBound: true, state: structuredClone(empty) }; },
+    peekRevision: async () => { calls.push('peek'); return summaryAnswers ? { ok: true, status: 200, revision: serverRevision, subject: 'usr_x', summary: true, state: null } : { ok: true, status: 200, revision: serverRevision, subject: 'usr_x', summary: false, state: structuredClone(empty) }; },
+    put: async () => ({ ok: true, status: 200, revision: serverRevision + 1 }),
+    logout: async () => ({ ok: true })
+  };
+  let state = empty;
+  const controller = createSyncController({ getState: () => state, replaceState: next => { state = next; }, api, draftStorage: null, cacheStorage: null, delay: () => Promise.resolve() });
+  await controller.start();
+  calls.length = 0;
+  await controller.check();
+  assert.deepEqual(calls, ['peek'], '개정이 같으면 전체를 받지 않는다');
+  serverRevision = 4;
+  await controller.check();
+  assert.deepEqual(calls, ['peek', 'peek', 'get'], '개정이 바뀌면 전체를 받아 그대로 불러온다');
+  assert.equal(controller.snapshot().revision, 4);
+  calls.length = 0;
+  await controller.check();
+  assert.deepEqual(calls, ['peek'], '다시 같은 개정');
+  // 요약을 모르는 서버: 전체로 되돌아가고, 이 세션에서는 다시 요약을 묻지 않는다.
+  summaryAnswers = false;
+  serverRevision = 5;
+  calls.length = 0;
+  await controller.check();
+  assert.deepEqual(calls, ['peek', 'get']);
+  calls.length = 0;
+  await controller.check();
+  assert.deepEqual(calls, ['get'], '요약을 모르는 서버에는 다시 묻지 않는다');
+});
+
+test('#1871 조용한 확인: 고친 것이 있으면 아무것도 묻지 않고, 요약이 없는 api는 기존 그대로 전체를 받는다', async () => {
+  const empty = { version: 1, trees: [], prefs: { ...EMPTY_STATE().prefs } };
+  const calls = [];
+  const plain = {
+    get: async () => { calls.push('get'); return { ok: true, status: 200, revision: 1, subject: 'usr_x', writeSubjectBound: true, state: structuredClone(empty) }; },
+    put: async () => ({ ok: true, status: 200, revision: 2 }), logout: async () => ({ ok: true })
+  };
+  let state = empty;
+  const controller = createSyncController({ getState: () => state, replaceState: next => { state = next; }, api: plain, draftStorage: null, cacheStorage: null, delay: () => new Promise(() => {}) });
+  await controller.start();
+  calls.length = 0;
+  await controller.check();
+  assert.deepEqual(calls, ['get'], 'peekRevision이 없으면 기존처럼 전체 읽기다');
+  state = { ...empty, prefs: { ...empty.prefs, titleDisplay: 'video' } };
+  controller.markLocalSave();
+  calls.length = 0;
+  await controller.check();
+  assert.deepEqual(calls, [], '고친 것이 있으면 확인하지 않는다');
+});
+
+test('#1871 api: peekRevision은 요약 주소를 GET으로 묻고, 요약 표시와 개정만 읽는다', async () => {
+  const seen = [];
+  const fetchImpl = async (url, init) => { seen.push([url, init.method]); return new Response(JSON.stringify({ revision: 7, savedAt: null, subject: 'usr_x', summary: true, prefs: {}, trees: [] }), { status: 200, headers: { 'content-type': 'application/json' } }); };
+  const api = createWorkspaceApi({ fetchImpl });
+  const peek = await api.peekRevision();
+  assert.deepEqual(seen, [['/api/workspace?view=summary', 'GET']]);
+  assert.equal(peek.ok, true);
+  assert.equal(peek.revision, 7);
+  assert.equal(peek.summary, true);
+  assert.equal(peek.subject, 'usr_x');
+  // 전체 문서로 답하는 옛 서버는 요약이 아니다.
+  const old = createWorkspaceApi({ fetchImpl: async () => new Response(JSON.stringify({ revision: 7, subject: 'usr_x', state: { version: 1, trees: [], prefs: {} } }), { status: 200, headers: { 'content-type': 'application/json' } }) });
+  assert.equal((await old.peekRevision()).summary, false);
+  // 문서가 아닌 응답(정적 호스트 폴백)은 성공으로 읽지 않는다.
+  const html = createWorkspaceApi({ fetchImpl: async () => new Response('<html></html>', { status: 200, headers: { 'content-type': 'text/html' } }) });
+  assert.equal((await html.peekRevision()).ok, false);
 });

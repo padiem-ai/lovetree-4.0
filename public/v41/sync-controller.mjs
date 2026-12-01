@@ -77,6 +77,8 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   let queued = 0, inflight = false, attempt = null, seenRevision = null;
   // #1815: PATCH 거부(405)를 한 번 받으면 이 세션에서는 전체 PUT으로 돌아간다.
   let deltaUnusable = false;
+  // #1871: 개정 확인을 요약으로 하는 길. 서버가 요약으로 답하지 않으면(옛 서버) 이 세션에서는 전체 읽기로 돌아간다.
+  let peekUnusable = false;
   let closed = false;
   const pendingSaveWaits = new Set();
   // #977: 형식이 어긋난 트리는 읽을 때 트리 하나씩 검사해 빼고 연다(#986에서 원본 보존은
@@ -508,7 +510,14 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   // 그대로 받아 온다(띠·확인 없음). 고친 게 있으면 아무것도 하지 않는다 — 충돌 판정은 저장(push) 때 그대로 한다.
   async function check() {
     if (closed || !owned || revision === null || dirty || inflight || current.phase === 'conflict') return current;
-    const gen = generation, result = await api.get();
+    const gen = generation;
+    if (!peekUnusable && typeof api.peekRevision === 'function') {
+      const peek = await api.peekRevision();
+      if (gen !== generation || dirty || inflight) return current;
+      if (peek.ok && peek.summary === true && peek.revision === revision) return current;
+      if (!(peek.ok && peek.summary === true)) peekUnusable = true;
+    }
+    const result = await api.get();
     if (gen !== generation || dirty || inflight) return current;
     if (!result.ok || result.revision === revision) return current;
     revision = result.revision; seenRevision = null;

@@ -81,7 +81,7 @@ export function preserveOriginalTree(original, validatedTree) {
 // 순서·자리는 유지하고 새 트리는 뒤에 붙인다. 돌려주는 값은 { trees, changedTreeIds }이다.
 // 전체를 봐야 하는 경우(합친 트리 수가 상한을 넘거나 inbox가 둘 이상 참이다)는 null을 돌려주고,
 // 부른 쪽이 기존 전체 검증 경로로 처리한다. 지울 id가 문서에 없으면 404다.
-export function mergeStoredPatch({ doc, upsert, remove, now = new Date().toISOString() }) {
+export function mergeStoredPatch({ doc, upsert, remove }) {
   const raws = storedTreesOf(doc) ?? [];
   const baseIds = new Set(raws.map(tree => tree?.id).filter(id => typeof id === 'string'));
   for (const id of remove) {
@@ -100,9 +100,9 @@ export function mergeStoredPatch({ doc, upsert, remove, now = new Date().toISOSt
       if (placed.has(id)) continue;
       placed.add(id);
       const next = upsertById.get(id);
-      let before = null;
-      try { before = validateOneTree(raw, now); } catch { before = null; }
-      if (before && isDeepStrictEqual(before, next)) trees.push(preserveOriginalTree(raw, next));
+      // 저장 원본은 검증된 모양으로 쓰여 있다 — 보낸 트리와 같으면 바뀌지 않은 것이다(보관 트리를 다시 검증하지 않는다).
+      // 다르면 바뀐 것으로 센다. 원본에만 있던 낡은 칸이 검증 뒤 같아지는 드문 경우는 바뀐 트리로 저장해도 내용이 같다.
+      if (isDeepStrictEqual(raw, next)) trees.push(preserveOriginalTree(raw, next));
       else { trees.push(next); changedTreeIds.push(id); }
       continue;
     }

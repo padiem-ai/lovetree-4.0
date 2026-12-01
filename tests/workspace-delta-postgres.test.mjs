@@ -122,3 +122,26 @@ test('#1815 PG PATCH: PATCH 뒤 GET 결과는 PUT 전체 저장과 같은 모양
     assert.deepEqual(read.body.state, validateState({ version: 1, trees: [firstNext, second] }));
   });
 });
+
+test('#1871 PG: 트리 요약·트리 하나 읽기는 전체 읽기와 같은 내용이고, 부분 검증 PATCH 뒤에도 같다', { skip }, async () => {
+  await withRepo(async repo => {
+    const subjectId = `usr_p_${suffix()}`;
+    const { handle, put, patch, get } = buildHandle(repo, subjectId);
+    const root = createTree({ ...base, title: '첫 트리' }, CLOCK);
+    const first = addMoment(root, { ...base, title: '둘째 순간' }, root.moments[0].id, CLOCK);
+    const second = createTree({ ...base, title: '둘째 트리' }, CLOCK);
+    assert.equal((await put({ state: { version: 1, trees: [first, second] }, expectedRevision: 0, clientKey: `k-${suffix()}` })).status, 200);
+    const firstNext = addMoment(first, { ...base, title: '셋째 순간' }, first.moments[0].id, CLOCK);
+    assert.equal((await patch({ trees: { upsert: [firstNext] }, expectedRevision: 1, clientKey: `k-${suffix()}` })).status, 200);
+    const full = (await get()).body;
+    const summary = await handle({ method: 'GET', path: '/api/workspace', headers: {}, query: new URLSearchParams({ view: 'summary' }) });
+    assert.equal(summary.status, 200);
+    assert.equal(summary.body.revision, 2);
+    assert.deepEqual(summary.body.trees.map(tree => [tree.id, tree.momentCount]), full.state.trees.map(tree => [tree.id, tree.moments.length]));
+    const one = await handle({ method: 'GET', path: '/api/workspace', headers: {}, query: new URLSearchParams({ tree: first.id }) });
+    assert.equal(one.status, 200);
+    assert.deepEqual(one.body.tree, full.state.trees.find(tree => tree.id === first.id));
+    const missing = await handle({ method: 'GET', path: '/api/workspace', headers: {}, query: new URLSearchParams({ tree: 'no-such-tree' }) });
+    assert.equal(missing.status, 404);
+  });
+});

@@ -82,6 +82,8 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
      if(document.prefs.theme===body.state.prefs.theme)themeIntent=null;}
    return result;
  },logout:()=>api.logout()};
+ // #1871: 개정만 확인하는 읽기. 계정이 다르면 요약으로 답하지 않은 것으로 돌려 전체 읽기가 계정 불일치를 판정하게 한다.
+ if(typeof api.peekRevision==='function')wrapped.peekRevision=async()=>{const result=await api.peekRevision();if(!active)return {ok:false,status:401};if(result.ok&&subject&&result.subject!==subject)return {ok:false,status:200,summary:false};return result;};
  // 기존 동기화의 일반 기록 충돌은 건드리지 않는다. 한쪽만 기록을 바꿨고 나머지는
  // 테마 차이일 때만 계정 상태를 기준으로 안전하게 다시 쓴다.
  async function resolveThemeConflict({state}){
