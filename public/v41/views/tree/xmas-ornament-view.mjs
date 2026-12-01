@@ -75,6 +75,27 @@ function treeArt(layout) {
       }));
     }
   }
+  // A small bow sits beneath the first-moment star, behind the hanging balls.
+  // Snow on branch tips and berries/cones are behind, never over a moment hit target.
+  for(let tier=0;tier<tiers;tier++) {
+    const y=tip+(bottomY-tip)*(tier+1)/tiers-25;
+    const w=half*(.23+.76*(tier+1)/tiers);
+    for(const side of [-1,1]) {
+      const edge=side*w*.91;
+      art.append(draw('path','lt-xmas-v3-frost',{
+        d:'M'+(edge-side*17)+' '+(y-1)+'Q'+(edge-side*6)+' '+(y-7)+' '+(edge+side*5)+' '+(y-1)
+      }));
+      if(!packed && tier===tiers-2) {
+        art.append(draw('path','lt-xmas-v3-cone',{
+          d:'M'+(edge-side*20)+' '+(y+1)+'q'+(side*7)+' '+(-6)+' '+(side*10)+' '+1+
+            'l'+(-side*5)+' '+12+'q'+(-side*9)+' '+3+' '+(-side*5)+' '+(-13)+'Z'
+        }));
+        art.append(draw('circle','lt-xmas-v3-berry',{
+          cx:edge+side*3,cy:y-5,r:3.4
+        }));
+      }
+    }
+  }
   // Fine branch lines reach every ornament suspension wire.
   const cards=layout.cards.filter(c=>c.kind==='moment');
   for(const card of cards) {
@@ -85,34 +106,52 @@ function treeArt(layout) {
   }
   const firstY=layout.starSize+30;
   const usable=Math.max(130,bottomY-firstY);
-  // Five visible diagonal sweeps imply one continuous spiral around the tree.
-  // Both the wire and bulbs are below the interactive ball layer.
+  // One uninterrupted warm string winds left and right around the tree.
+  // Both the wire and its bulbs stay behind the interactive moment layer.
   const turns=packed?3:5;
+  const wire=[];
+  const bulbs=[];
+  let lastEnd=null;
   for(let tier=0;tier<turns;tier++) {
     const y=firstY+(tier+.33)*usable/turns;
     const radius=half*(.29+.67*(tier+1)/turns);
     const start=-radius*.94,end=radius*.94;
     const x1=-radius*.48,x2=radius*.42;
     const y0=y-17,y1=y+26,y2=y-21,y3=y+12;
-    const d='M'+start+' '+y0+'C'+x1+' '+y1+' '+x2+' '+y2+' '+end+' '+y3;
-    if(!packed)art.append(draw('path','lt-xmas-v3-wire-glow',{d}));
-    art.append(draw('path','lt-xmas-v2-wire',{d}));
-    const bulbs=packed?6:10;
-    for(let j=0;j<bulbs;j++) {
-      const t=j/(bulbs-1),u=1-t;
+    const reverse=tier%2===1;
+    const from=reverse?[end,y3]:[start,y0];
+    const to=reverse?[start,y0]:[end,y3];
+    const control1=reverse?[x2,y2]:[x1,y1];
+    const control2=reverse?[x1,y1]:[x2,y2];
+    if(lastEnd) {
+      wire.push('Q',lastEnd[0],(lastEnd[1]+from[1])/2,
+        from[0],from[1]);
+    } else wire.push('M',from[0],from[1]);
+    wire.push('C',control1[0],control1[1],control2[0],control2[1],to[0],to[1]);
+    lastEnd=to;
+    const bulbCount=packed?6:10;
+    for(let j=0;j<bulbCount;j++) {
+      const t=j/(bulbCount-1),u=1-t;
       const x=u*u*u*start+3*u*u*t*x1+3*u*t*t*x2+t*t*t*end;
       const by=u*u*u*y0+3*u*u*t*y1+3*u*t*t*y2+t*t*t*y3;
       const bulb=draw('circle','lt-xmas-v2-bulb',{
         cx:x.toFixed(2),cy:by.toFixed(2),r:j%3===0?4.1:3.3
       });
       bulb.style.setProperty('--lt-xmas-delay',(-j*.32-tier*.44)+'s');
-      art.append(bulb);
+      bulbs.push(bulb);
     }
   }
-  const gifts=ornamentOf('small-gift');
-  for(const [x,k] of [[-132,0.9],[-81,1.12],[86,1.1],[137,.84]]) {
-    if(layout.gift && Math.abs(x)<100) continue;
-    imageSymbol(art,gifts,x,bottomY+10,(gifts?.size.width||48)*k);
+  const wirePath=wire.join(' ');
+  if(!packed)art.append(draw('path','lt-xmas-v3-wire-glow',{d:wirePath}));
+  art.append(draw('path','lt-xmas-v2-wire',{d:wirePath}));
+  art.append(...bulbs);
+  // When there is a hidden-moment bundle, it is the only present below the tree:
+  // the other decorative presents would suggest extra, non-working buttons.
+  if(!layout.gift) {
+    const gifts=ornamentOf('small-gift');
+    for(const [x,k] of [[-132,.9],[-81,1.12],[86,1.1],[137,.84]]) {
+      imageSymbol(art,gifts,x,bottomY+10,(gifts?.size.width||48)*k);
+    }
   }
   return art;
 }
@@ -151,7 +190,7 @@ function momentTitle(moment) {
   const full=String(moment.mediaMetadata?.title||moment.title||moment.memo||title).trim()||title;
   return {title,full,date:display.date||String(moment.date||'')};
 }
-// Pastel glass baubles match the chosen cozy-room artwork, independent of saved moments.
+// Pastel glass baubles follow the chosen warm Christmas direction without room scenery.
 const COZY_BAUBLE_COLORS=['#ebadb6','#edcf9e','#b6d0bf','#bacde3','#cbb4de','#f2c2a2','#c5d5d0'];
 function momentButton(card,selected) {
   const m=card.moment;
@@ -172,7 +211,7 @@ function momentButton(card,selected) {
     '--h':card.h+'px','--lt-xmas-diameter':(card.visualDiameter||card.diameter)+'px'
   })) node.style.setProperty(key,value);
   node.style.setProperty('--lt-xmas-ball-color',
-    COZY_BAUBLE_COLORS[Math.abs(card.row*7+card.col*11)%COZY_BAUBLE_COLORS.length]);
+    COZY_BAUBLE_COLORS[(card.row*5+card.col*3)%COZY_BAUBLE_COLORS.length]);
   const fixture=make('span',card.isStar?'lt-xmas-star-shell':'lt-xmas-ball-shell');
   const candidates=thumbnailCandidates(m,{autoLoad:window.LTDEMO?.source==='server'});
   if(candidates.length) {
@@ -201,6 +240,9 @@ function momentButton(card,selected) {
     node.append(make('span','lt-xmas-cap'));
   } else {
     node.append(make('span','lt-xmas-star-halo'));
+    const bow=draw('svg','lt-xmas-star-bow',{'aria-hidden':'true',viewBox:'0 0 48 40'});
+    bow.append(draw('use','',{href:ornamentOf('red-ribbon').graphic}));
+    node.append(bow);
   }
   node.append(fixture,make('span','lt-xmas-caption',title.title));
   node.setAttribute('aria-label',[

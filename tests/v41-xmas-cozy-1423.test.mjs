@@ -16,21 +16,21 @@ test('#1423 chosen A: Christmas preview has shape and star choices, never a B/C 
   assert.equal(xmasPreviewAllowed('localhost','?ltxmas=1&xmasStyle=b'),true);
   assert.equal(xmasPreviewAllowed('lovetree-4-0.pages.dev','?ltxmas=1'),false);
 });
-test('#1423 chosen A: scenic layers are CSS-scoped to Christmas and use separate responsive SVGs',()=>{
+test('#1423 chosen A: only a quiet sky and ground glow, no room assets',()=>{
   const css=asset('xmas-ornament.css');
-  const sceneWide=asset('xmas-room-wide.svg');
-  const scenePhone=asset('xmas-room-phone.svg');
-  assert.match(css,/html\[data-lt-tree-shape="xmas"\] \.ts-stage/);
-  assert.match(css,/xmas-room-wide\.svg/);
-  assert.match(css,/xmas-room-phone\.svg/);
-  for(const scene of [sceneWide,scenePhone]){
-    assert.ok(scene.includes('<svg xmlns="http://www.w3.org/2000/svg"'));
-    assert.match(scene,/<\/svg>\s*$/);
-    assert.doesNotMatch(scene,/<script|<foreignObject|href="https?:/);
-  }
   const view=asset('xmas-ornament-view.mjs');
+  assert.match(css,/html\[data-lt-tree-shape="xmas"\] \.ts-stage/);
+  assert.match(css,/--lt-xmas-sky:/);
+  assert.match(css,/--lt-xmas-rug:/);
+  assert.match(css,/radial-gradient\(ellipse/);
+  assert.doesNotMatch(css,/xmas-room-(?:wide|phone)\.svg|background-image:url/);
   assert.match(view,/COZY_BAUBLE_COLORS/);
+  assert.match(view,/red-ribbon/);
+  assert.match(view,/lt-xmas-v3-frost/);
+  assert.match(view,/const wirePath=wire\.join/);
   assert.match(css,/--lt-xmas-ball-color/);
+  assert.match(css,/\.lt-xmas-v2-art \*,/);
+  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
 });
 test('#1423 chosen A: 120 moments keep 60+60 desktop and 45+75 phone at real stage heights',()=>{
   const moments=dataset(120);
