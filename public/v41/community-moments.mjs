@@ -99,7 +99,7 @@ let soundButton=null;
   // #1767: 오른쪽 위 ×는 없앴다 — 트리로 가는 길은 왼쪽 '트리' 단추와 브라우저 뒤로 가기가 이미 맡는다.
   // #1847: 끝나면 다음 순간으로 넘어갈지 같은 순간을 반복할지 고르는 단추. 고른 값은 이 기기에 기억한다(기본 다음).
   const endButton=el('button','moments-end-toggle');endButton.type='button';
-  const paintEndButton=()=>{const label=autoNextEnabled()?'끝나면: 다음':'끝나면: 반복';endButton.textContent=label;endButton.setAttribute('aria-label',label);};
+  const paintEndButton=()=>{const next=autoNextEnabled();const label=next?'끝나면: 다음':'끝나면: 반복';endButton.textContent=label;endButton.setAttribute('aria-label',label);endButton.dataset.compactLabel=next?'끝:다음':'끝:반복';};
   endButton.onclick=()=>{setAutoNext(!autoNextEnabled());paintEndButton();if(current()&&!playableMomentVideoId(current()))stillTimer.start(autoNextEnabled());};
   paintEndButton();
   toolbar.append(endButton,infoButton);

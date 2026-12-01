@@ -34,7 +34,7 @@ function serve(){
  return new Promise((ok,fail)=>{server.once('error',fail);server.listen(PORT,'127.0.0.1',()=>ok(server));});
 }
 async function open(browser,width,theme){
- const context=await browser.newContext({viewport:{width,height:width===390?844:width===844?390:900},reducedMotion:'reduce',hasTouch:width===390,isMobile:width===390});
+ const context=await browser.newContext({viewport:{width,height:width===360?800:width===390?844:width===844?390:900},reducedMotion:'reduce',hasTouch:width<=390,isMobile:width<=390});
  await context.addInitScript(t=>{try{localStorage.setItem('lt41.theme',t)}catch{}},theme);
  await context.route('**/*',route=>{
   const u=new URL(route.request().url());
@@ -299,4 +299,89 @@ test('#1842 viewer hide flows on phone and desktop in both themes',{skip:browser
    }finally{await context.close();}
   }
  }finally{await browser.close();await new Promise(ok=>server.close(ok));}
+});
+
+test('#1863 360·390·844 쇼츠 공통 메뉴와 범위 초기화 배치 계약', {skip:browserUnavailable,timeout:240000},async()=>{
+ const server=await serve();
+ const browser=await chromium.launch({headless:true,args:['--lt-1863-fixed-viewport']});
+ const capture=process.env.LT_1863_CAPTURE||'';
+ const issues=[];
+ const sizes=[[360,800,752],[390,844,796],[844,390,330]];
+ if(capture)mkdirSync(capture,{recursive:true});
+ try{
+  for(const [width,height,baseline] of sizes)for(const theme of ['night','garden']){
+   const {context,page}=await open(browser,width,theme);
+   const key=width+'x'+height+'/'+theme;
+   try{
+    await page.goto('http://127.0.0.1:'+PORT+'/v41/#explore/moments',{waitUntil:'load',timeout:25000});
+    await page.locator('#community-panel[open]').waitFor({state:'visible',timeout:20000});
+    await page.waitForFunction(()=>!!document.querySelector('.moments-stage')?.dataset.ltMomentsId,null,{timeout:15000});
+    for(const scope of ['all','tree']){
+     if(scope==='tree'){
+      await page.locator('.moments-scope-trigger').click();
+      await page.locator('.moments-scope-chip[data-scope="tree"]').click();
+      await page.locator('.moments-tree-picker-option[data-share-id="public-tree-1441"]').click();
+      await page.waitForFunction(()=>document.querySelector('.moments-scope-reset')?.hidden===false,null,{timeout:15000});
+     }
+     await page.waitForFunction(h=>{const e=document.querySelector('.moments-card');return !!e&&Math.round(e.getBoundingClientRect().height)===h&&document.querySelector('.moments-stage')?.dataset.ltMomentsId},baseline,{timeout:15000});
+     const m=await page.evaluate(()=>{
+      const rect=e=>{if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom}};
+      const row=document.querySelector('.community-top-row.is-moments');
+      const buttons=[...row.querySelectorAll('button')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility==='visible'&&!e.closest('.moments-scope-menu')&&!e.hidden).map(e=>{const b=rect(e);return {...b,cls:String(e.className),label:e.getAttribute('aria-label')||e.textContent.trim(),client:e.clientWidth,scroll:e.scrollWidth,hit:e.contains(document.elementFromPoint(b.x+b.w/2,b.y+b.h/2))};});
+      const overlap=(a,b)=>Math.max(0,Math.min(a.right,b.right)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.y,b.y));
+      const overlaps=[];for(let i=0;i<buttons.length;i++)for(let j=i+1;j<buttons.length;j++){const area=overlap(buttons[i],buttons[j]);if(area>0.1)overlaps.push({a:buttons[i].label,b:buttons[j].label,area});}
+      const menu=rect(document.querySelector('.moments-menu-button'));
+      const toolbar=rect(row.querySelector('.moments-toolbar'));
+      const scopeControl=rect(row.querySelector('.moments-scope-control'));
+      const tab=rect(row.querySelector('#community-tab-moments'));
+      return {row:rect(row),card:rect(document.querySelector('.moments-card')),media:rect(document.querySelector('.moments-media')),stage:rect(document.querySelector('.moments-stage')),menu,toolbar,scopeControl,tab,rowClient:row.clientWidth,rowScroll:row.scrollWidth,documentWidth:document.documentElement.scrollWidth,viewport:innerWidth,buttons,overlaps,headerVisibility:getComputedStyle(document.querySelector('.app-header')).visibility};
+     });
+     console.log('#1863',key,scope,JSON.stringify(m));
+     const check=(ok,description)=>{if(!ok)issues.push(key+'/'+scope+' '+description);};
+     check(m.row.h===48,'줄 높이 '+m.row.h+' vs 48');
+     check(m.card.h===baseline,'영상 높이 '+m.card.h+' vs '+baseline);
+     check(m.media.h===(width===844?328:baseline),'영상 내부 높이 '+m.media.h);
+     check(m.rowClient===m.rowScroll,'줄 넘침 '+m.rowClient+'/'+m.rowScroll);
+     check(m.documentWidth===m.viewport,'문서 넘침 '+m.documentWidth+'/'+m.viewport);
+     check(m.overlaps.length===0,'단추 겹침 '+JSON.stringify(m.overlaps));
+     check(m.buttons.every(b=>b.w>=44&&b.h>=44),'44px 미달 '+JSON.stringify(m.buttons.filter(b=>b.w<44||b.h<44)));
+     check(m.buttons.every(b=>b.hit),'누름 영역 가림 '+JSON.stringify(m.buttons.filter(b=>!b.hit)));
+     check(m.buttons.every(b=>b.scroll<=b.client),'단추 글자 잘림 '+JSON.stringify(m.buttons.filter(b=>b.scroll>b.client)));
+     check(m.menu.w>=44&&m.menu.h>=44,'☰ 누름 영역 '+m.menu.w+'x'+m.menu.h);
+     if(width===390){
+      check(m.card.y===48,'390 영상 시작 '+m.card.y);
+      check(m.menu.x===332&&m.menu.w===44&&m.menu.h===44,'390 ☰ '+JSON.stringify(m.menu));
+      check(m.rowClient===374&&m.rowScroll===374,'390 줄 너비 '+m.rowClient+'/'+m.rowScroll);
+      check(m.tab.w===44,'390 탭 폭 '+m.tab.w);
+      check(m.toolbar.w===126.75,'390 기존 도구 그룹 폭 '+m.toolbar.w);
+      if(scope==='tree')check(m.scopeControl.w===88,'390 기존 범위 그룹 폭 '+m.scopeControl.w);
+     }
+     if(capture)await page.screenshot({path:join(capture,width+'x'+height+'-'+theme+'-'+scope+'-closed.jpg'),type:'jpeg',quality:76,animations:'disabled'});
+     const idBefore=await page.locator('.moments-stage').getAttribute('data-lt-moments-id');
+     const button=page.locator('.moments-menu-button');
+     check(await button.isVisible(),'☰ 보이지 않음');
+     if(await button.isVisible()){
+      await button.click({timeout:5000});
+      const menu=page.locator('#header-overflow.is-open');
+      await menu.waitFor({state:'visible',timeout:10000});
+      const bounds=await menu.evaluate(e=>{
+       const b=x=>{const r=x.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom}};
+       const items=[...e.querySelectorAll('[role="menuitem"]')].filter(x=>x.getClientRects().length).map(b);
+       return {menu:b(e),items,viewport:{width:innerWidth,height:innerHeight}};
+      });
+      const inside=e=>e.left>=0&&e.top>=0&&e.right<=bounds.viewport.width&&e.bottom<=bounds.viewport.height;
+      check(inside(bounds.menu),'공통 메뉴 판 화면 밖 '+JSON.stringify(bounds.menu));
+      check(bounds.items.every(inside),'공통 메뉴 항목 화면 밖 '+JSON.stringify(bounds.items.filter(x=>!inside(x))));
+      const current=await menu.locator('[role="menuitem"][aria-current="true"]').allTextContents();
+      check(current.map(s=>s.trim()).join(',')==='둘러보기','현재 화면 표시 '+current.join(','));
+      if(capture)await page.screenshot({path:join(capture,width+'x'+height+'-'+theme+'-'+scope+'-open.jpg'),type:'jpeg',quality:76,animations:'disabled'});
+      await page.keyboard.press('Escape');
+      await menu.waitFor({state:'hidden',timeout:5000});
+      check(await page.locator('.moments-stage').getAttribute('data-lt-moments-id')===idBefore,'Esc 뒤 영상 변경');
+     }
+    }
+   }finally{await context.close();}
+  }
+ }finally{await browser.close();await new Promise(ok=>server.close(ok));}
+ assert.deepEqual(issues,[],issues.join('\n'));
 });

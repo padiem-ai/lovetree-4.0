@@ -577,6 +577,11 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-summary{display:none}
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-scope-reset{flex:0 0 44px}
 }
+/* #1863: 380px 이하에서만 종료 단추 이름을 줄여 범위 초기화 ×와 ☰가 겹치지 않게 한다. */
+@media(max-width:380px){
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-end-toggle{flex:0 0 52px;width:52px;min-width:52px;padding:0 2px;font-size:0}
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-end-toggle::before{content:attr(data-compact-label);font-size:12px}
+}
 #community-panel .community-top-row .moments-menu-button:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink);border-color:var(--lt-role-hover-border)}
 #community-panel .community-top-row.is-moments .moments-toolbar{order:3;margin-left:0}
 #community-panel .community-top-row.is-moments .moments-scope-control{order:2;margin-left:auto}
@@ -627,6 +632,12 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-menu-button{display:inline-flex}
 }
 
+/* #1863: 844px 저높이 가로 화면도 머리줄이 숨으므로 쇼츠 ☰로 같은 메뉴를 연다.
+   기존 메뉴의 top 값은 그대로 두고, 항목은 2열에 배치해 화면 안에 보인다. */
+@media (min-width:781px) and (max-width:1000px) and (max-height:520px) and (orientation:landscape){
+ #community-panel:has(#community-tab-moments[aria-selected="true"]) .community-top-row .moments-menu-button{display:inline-flex}
+ body:has(#community-panel[open] #community-tab-moments[aria-selected="true"]) .app-header #header-overflow.is-open{visibility:visible;pointer-events:auto;grid-template-columns:repeat(2,minmax(0,1fr));width:min(440px,calc(100vw - 32px));min-width:0;box-sizing:border-box}
+}
 /* #1844: 정보 판을 연 휴대폰 화면에서 레일은 70px 폭 한 줄에 44px 단추를 세로로 쌓아 252px 칸을 넘었고,
    넘친 위쪽 단추(소리·마음)는 보이지도 눌리지도 않았다(정보 단추가 돌아오면 그 화면을 방문자가 다시 연다).
    그때만 오른쪽 칸을 두 단추 폭으로 넓히고 단추를 두 줄로 감싼다 — 단추 크기·모양·차례는 그대로다. */
