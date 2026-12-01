@@ -88,8 +88,12 @@ function shelfItem(tree, shareId) {
   };
 }
 
-export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null }) {
+export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = null, discoverRepo = null, communityRepo = null, admin = null, stageIndex = null, pendingShowSync = null, visitCounts = null, productId, makeId = () => randomBytes(18).toString('base64url'), rateLimiter = null, now = () => Date.now(), handleRepo = null, discoverProjection = null }) {
   const refreshStages = subjectId => refreshStageIndex(stageIndex, { productId, subjectId });
+  async function refreshDiscover(subjectId, treeId) {
+    try { await discoverProjection?.refreshSubject({ productId, subjectId, treeId }); }
+    catch { console.warn('[lovetree-discover] 공개 트리 요약 갱신 실패'); }
+  }
   // 2026-11-30: 공개 공유 상세의 주인 표시는 공개 아이디(handle) 하나뿐이다.
   async function ownerFor(subjectId) {
     if (!handleRepo || typeof handleRepo.get !== 'function') return null;
@@ -153,6 +157,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
         const scan = stored ? readStoredDocument(stored.doc) : null;
         if (scan) await writeRows(scan, shareRepo);
       }
+      await discoverProjection?.refreshSubject({ productId, subjectId });
       await refreshStages(subjectId);
       if (pendingShowSync) await pendingShowSync.clear({ productId, subjectId });
     } catch {
@@ -277,6 +282,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
         if (visibilityRepo) await visibilityRepo.set({ productId, subjectId, treeId: preview.tree.id, visibility: 'public' });
         await refreshStages(subjectId);
       }
+      await refreshDiscover(subjectId, preview.tree.id);
       return { share: shareSummary(outcome.share), preview: { ...preview, previewToken: input.previewToken } };
     },
     async list(subjectId) {
@@ -304,6 +310,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       if (!existing) throw new ApiError(404, 'share_not_found', '공유 주소를 찾을 수 없어요.');
       if (existing.subjectId !== subjectId) throw new ApiError(403, 'share_forbidden', '다른 계정의 공유는 바꿀 수 없어요.');
       const row = await shareRepo.revoke({ productId, subjectId, shareId });
+      await refreshDiscover(subjectId, existing.treeId);
       await refreshStages(subjectId);
       return shareSummary(row);
     },
@@ -416,6 +423,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       if (visibility !== 'public' && visibility !== 'private') throw new ApiError(400, 'visibility_invalid', '공개 상태 값을 확인해 주세요.');
       await ownTree(subjectId, treeId);
       if (visibilityRepo) await visibilityRepo.set({ productId, subjectId, treeId, visibility });
+      await refreshDiscover(subjectId, treeId);
       await refreshStages(subjectId);
       return { treeId, visibility, discover: (await treeDiscover(subjectId, treeId)).discover };
     },
@@ -435,6 +443,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       if (typeof discover !== 'boolean') throw new ApiError(400, 'discover_invalid', '소개 설정 값을 확인해 주세요.');
       await ownTree(subjectId, treeId);
       if (discoverRepo) await discoverRepo.set({ productId, subjectId, treeId, discover });
+      await refreshDiscover(subjectId, treeId);
       await refreshStages(subjectId);
       return { treeId, discover };
     }

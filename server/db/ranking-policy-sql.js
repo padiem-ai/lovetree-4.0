@@ -6,9 +6,9 @@ export function hasRealCustomersFromEnv(env = {}) {
 }
 
 // 공개 무대 소유자에게는 기본 정책을, 인기 트리·무대 소유자에게는 운영 플래그를 적용한다.
-export function rankingOwnerSql(hasRealCustomers = false) {
-  const visible = `owner_role.role IS DISTINCT FROM '${ROLE_TESTER}'`;
-  return hasRealCustomers ? `(${visible} AND owner_role.role IS DISTINCT FROM '${ROLE_AI_CUSTOMER}')` : visible;
+export function rankingOwnerSql(hasRealCustomers = false, role = 'owner_role.role') {
+  const visible = `${role} IS DISTINCT FROM '${ROLE_TESTER}'`;
+  return hasRealCustomers ? `(${visible} AND ${role} IS DISTINCT FROM '${ROLE_AI_CUSTOMER}')` : visible;
 }
 
 // 최초 표와 개인 담기 상태는 보존한 채, 같은 제품의 현재 역할로 주간 득표만 거른다.

@@ -25,7 +25,7 @@ function stateAfterDelta(accountState, delta){
  const ordered=Array.isArray(delta.treeOrder)?delta.treeOrder.map(id=>byId.get(id)).filter(Boolean):merged;
  return {version:1,trees:ordered,prefs:normalizePrefs(delta.prefs!==undefined&&delta.prefs!==null?delta.prefs:accountState.prefs)};
 }
-export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=()=>{},navigate=()=>{},delay,makeClientKey=()=>`v41-${newId()}`,schedule,cancelSchedule,draftStorage=sessionDraftStorage(),cacheStorage=sessionCacheStorage(),themeStorage=cacheStorage}){
+export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=()=>{},onQuarantinedCount=()=>{},navigate=()=>{},delay,makeClientKey=()=>`v41-${newId()}`,schedule,cancelSchedule,draftStorage=sessionDraftStorage(),cacheStorage=sessionCacheStorage(),themeStorage=cacheStorage}){
  // #1871: 세션 문서 안에서 이미 검증을 마친 트리 객체. 도메인 함수는 바뀐 트리만 새 객체로 만들므로
  // 바뀌지 않은 트리는 다시 검증하지 않고 그대로 쓴다(저장 한 번에 문서 전체를 다시 검증하던 비용을 없앤다).
  // 세션 문서의 트리는 밖으로 나갈 때 복제되고 제자리에서 바뀌지 않는다.
@@ -63,6 +63,8 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
  const wrapped={get:async()=>{const result=await api.get();if(!active)return {ok:false,status:401};
    if(result.ok){if(subject&&subject!==result.subject){mismatch=true;bound=false;return {ok:false,status:401,code:'account_changed'};}
      subject=result.subject;bound=result.writeSubjectBound===true&&typeof subject==='string'&&!!subject;
+     // #1879: 성공한 서버 읽기의 보관 개수만 화면 표시로 전한다(0개면 기존 표시를 거둔다).
+     onQuarantinedCount(Number.isSafeInteger(result.quarantined)&&result.quarantined>0?result.quarantined:0);
      deltaWrites=result.deltaWrites===true;
      if(deltaWrites&&typeof api.patch==='function')wrapped.patch=wrappedPatch;else delete wrapped.patch;
      themeMissing=result.themeMissing===true||!Object.hasOwn(result.state?.prefs||{},'theme');

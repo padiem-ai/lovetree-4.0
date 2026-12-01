@@ -88,6 +88,39 @@ test('순간 하나의 ♡·댓글 경로는 서버로 넘기고 메서드 밖�
   }
 });
 
+test('#1426 quiet follow handle API passes only scoped methods and keeps credentials upstream',async()=>{
+ const base='https://lovetree.example';
+ const allowed=[
+  ['/api/community/me/follows','GET'],
+  ['/api/community/follows/quiet_123','GET'],
+  ['/api/community/follows/quiet_123','PUT'],
+  ['/api/community/follows/quiet_123','DELETE'],
+  ['/api/community/shares?scope=follow','GET'],
+  ['/api/public/moments?scope=follow','GET']
+ ];
+ for(const [path,method] of allowed){
+  const fetcher=recorder(new Response('{}',{headers:{'content-type':'application/json','cache-control':'no-store'}}));
+  const response=await onRequest(createProxy({fetcher}),base+path,{method,headers:{cookie:'session=fixture'}});
+  assert.equal(response.status,200,method+' '+path);
+  assert.equal(fetcher.calls.length,1);
+  assert.equal(fetcher.calls[0].method,method);
+  assert.equal(fetcher.calls[0].url,UPSTREAM+path);
+  assert.equal(fetcher.calls[0].headers.cookie,'session=fixture');
+ }
+ const denied=[
+  ['/api/community/me/follows','POST',405],
+  ['/api/community/follows/quiet_123','POST',405],
+  ['/api/community/follows/quiet_123/followers','GET',404],
+  ['/api/community/follows/x','PUT',404]
+ ];
+ for(const [path,method,status] of denied){
+  const fetcher=recorder(new Response('{}',{headers:{'content-type':'application/json'}}));
+  const response=await onRequest(createProxy({fetcher}),base+path,{method});
+  assert.equal(response.status,status,path);
+  assert.equal(fetcher.calls.length,0);
+ }
+});
+
 test('#1356 내 순간 경로는 GET만 넘기고 나머지 메서드는 막는다(CTO 허락으로 프록시 한 줄 추가)', async () => {
   const base = 'https://lovetree.example', path = '/api/community/me/moments';
   const fetcher = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
