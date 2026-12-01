@@ -1291,6 +1291,14 @@ test('#1805 짧은 내 책과 공개 책에서 영상 틀을 120px 이상 확보
           const tag = kind + ' ' + width + '×' + height;
           assert.ok(thumb >= 120, tag + ' 영상 틀 ' + thumb + 'px');
           assert.ok(visibleThumb >= 119, tag + ' 화면에 드러난 영상 틀 ' + visibleThumb + 'px');
+          if (kind === 'member' && width === 740) {
+            const gap = await page.evaluate(() => {
+              const view = document.getElementById('view');
+              const edge = view.getBoundingClientRect().left + view.contentWindow.innerWidth;
+              return document.getElementById('mobile-add').getBoundingClientRect().left - edge;
+            });
+            assert.ok(gap >= 12, tag + ' 책 본문 오른쪽과 ＋ 단추 간격 12px 이상');
+          }
           assert.ok(scrollable, tag + ' 책 쪽 안에서 스크롤');
           assert.ok(nav.top >= 0 && nav.bottom <= viewport, tag + ' 프레임 안의 넘기기 줄');
           const outerNav = await frame.locator('.nav-pill').boundingBox();
