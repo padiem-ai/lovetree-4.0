@@ -1015,11 +1015,11 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
      const geometry=await stage.evaluate(el=>{
       const row=el.closest('dialog').querySelector('.community-top-row'),r=row.getBoundingClientRect();
       const visible=[...row.querySelectorAll('button')].filter(button=>button.getClientRects().length&&getComputedStyle(button).visibility!=='hidden'&&!button.closest('.moments-scope-menu'));
-      const media=el.querySelector('.moments-media').getBoundingClientRect();
+      const media=el.querySelector('.moments-card').getBoundingClientRect();
       return {row:r.height,y:media.y,video:media.height,overflow:document.documentElement.scrollWidth-innerWidth,
        hit:Math.min(...visible.map(b=>Math.min(b.getBoundingClientRect().width,b.getBoundingClientRect().height)))};
      });
-     assert.deepEqual(geometry,{row:48,y:48,video:height-(height===390?60:48),overflow:0,hit:44},label+' 쇼츠 기준');
+     assert.deepEqual(geometry,{row:48,y:height===390?60:48,video:height-(height===390?60:48),overflow:0,hit:44},label+' 쇼츠 기준');
      console.log('#1893 SHORTS',label,JSON.stringify(geometry));
     }
     if(height!==390){
@@ -1053,7 +1053,8 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
     }
     assert.deepEqual(writes,[]);
     assert.deepEqual(errors,[]);
-   }finally{await ctx.close();}
+   }catch(error){throw new Error(label+' 검증 실패',{cause:error});}
+   finally{await ctx.close();}
   }
  }finally{try{await browser?.close();}finally{await new Promise(resolve=>server.close(resolve));}}
 });

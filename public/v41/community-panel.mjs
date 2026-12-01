@@ -54,26 +54,32 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const treePanel=dialog.querySelector('#community-tree-panel'),momentsPanel=dialog.querySelector('#community-moments-panel');
  // 트리 목록의 검색·정렬·즐겨찾기와 쇼츠 조작 단추는 같은 탭 줄을 쓴다.
  const toolbarTabs=dialog.querySelector('.community-tabs'),topRow=el('div','community-top-row'),sortLabel=form.querySelector('.community-sort-label');
- toolbarTabs.before(topRow);topRow.append(toolbarTabs,form,sortLabel,momentsMenu);
+ toolbarTabs.before(topRow);
  if(foldMenu&&typeof MutationObserver==='function')new MutationObserver(()=>momentsMenu.setAttribute('aria-expanded',String(foldMenu.hidden===false))).observe(foldMenu,{attributes:true,attributeFilter:['hidden']});
  // #1766: 이모지 돋보기 대신 다른 화면과 같은 선 아이콘을 찾기 칸 앞에 둔다.
  query.placeholder='찾기';query.setAttribute('aria-label','가수·노래·무대 찾기');
- const searchIcon=document.createElementNS('http://www.w3.org/2000/svg','svg');
- searchIcon.setAttribute('class','community-search-icon');searchIcon.setAttribute('viewBox','0 0 24 24');
- searchIcon.setAttribute('aria-hidden','true');
- for(const attrs of [{tag:'circle',cx:'10.5',cy:'10.5',r:'6.5'},{tag:'line',x1:'15.3',y1:'15.3',x2:'21',y2:'21'}]){
-  const part=document.createElementNS('http://www.w3.org/2000/svg',attrs.tag);
-  for(const [k,v] of Object.entries(attrs))if(k!=='tag')part.setAttribute(k,v);
-  searchIcon.append(part);
+ function searchIcon(){
+  const ns='http://www.w3.org/2000/svg',icon=document.createElementNS(ns,'svg');
+  icon.setAttribute('class','community-search-icon');icon.setAttribute('viewBox','0 0 24 24');
+  icon.setAttribute('aria-hidden','true');
+  for(const {tag,...attrs} of [{tag:'circle',cx:'10.5',cy:'10.5',r:'6.5'},{tag:'line',x1:'15.3',y1:'15.3',x2:'21',y2:'21'}]){
+   const part=document.createElementNS(ns,tag);
+   for(const [name,value] of Object.entries(attrs))part.setAttribute(name,value);
+   icon.append(part);
+  }
+  return icon;
  }
  const searchToggle=el('button','community-search-toggle');
  searchToggle.type='button';searchToggle.setAttribute('aria-label','찾기 열기');
  searchToggle.setAttribute('aria-expanded','false');searchToggle.setAttribute('aria-controls',form.id);
- searchToggle.append(searchIcon.cloneNode(true));form.before(searchToggle);
- form.prepend(searchIcon);form.hidden=true;
+ searchToggle.append(searchIcon());form.prepend(searchIcon());form.hidden=true;
  const searchClose=el('button','community-search-close','×');
- searchClose.type='button';searchClose.setAttribute('aria-label','찾기 닫기');
- form.after(searchClose);searchClose.hidden=true;
+ searchClose.type='button';searchClose.setAttribute('aria-label','찾기 닫기');searchClose.hidden=true;
+ const favoritesToggle=el('button','community-favorites-toggle','☆');
+ favoritesToggle.type='button';
+ favoritesToggle.setAttribute('aria-label','즐겨찾기');favoritesToggle.setAttribute('aria-haspopup','dialog');
+ favoritesToggle.setAttribute('aria-controls','community-favorites');favoritesToggle.setAttribute('aria-expanded','false');
+ topRow.append(toolbarTabs,searchToggle,form,searchClose,sortLabel,favoritesToggle,momentsMenu);
  const searchClear=el('button','community-search-clear','⌫');
  searchClear.type='button';searchClear.setAttribute('aria-label','찾기 지우기');
  form.append(searchClear);
@@ -661,12 +667,6 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  });
  form.onsubmit=event=>{event.preventDefault();clearTimeout(searchTimer);hideSuggest();load(false);};more.onclick=()=>load(true);dialog.querySelector('[data-close="community-panel"]').onclick=()=>closeDialog(dialog);
  const favoriteButton=(className,label)=>{const button=el('button',className,label);button.type='button';return button;};
- const favoritesToggle=favoriteButton('community-favorites-toggle','☆');
- favoritesToggle.setAttribute('aria-label','즐겨찾기');
- favoritesToggle.setAttribute('aria-haspopup','dialog');
- favoritesToggle.setAttribute('aria-controls','community-favorites');
- favoritesToggle.setAttribute('aria-expanded','false');
- sortLabel.after(favoritesToggle);
  const favorites=el('dialog','community-favorites');
  favorites.id='community-favorites';favorites.setAttribute('aria-labelledby','community-favorites-title');
  const favoritesHead=el('div','community-favorites-head'),favoritesTitle=el('h2','','즐겨찾기');
@@ -685,7 +685,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const favoritesList=el('div','community-favorites-list'),catalogTools=el('div','community-favorites-catalog');
  catalogTools.append(catalogBack,catalogQuery);
  favorites.append(favoritesHead,favoritesTabs,catalogTools,favoritesList);
- dialog.appendChild(favorites);
+ dialog.append(favorites);
  let favoriteView='artists',favoritesFromMoments=false,favoritesRequest=0,catalogRequest;
  function selectTreeArtist(name){
   selectedArtist=tagKey(selectedArtist)===tagKey(name)?'':name;

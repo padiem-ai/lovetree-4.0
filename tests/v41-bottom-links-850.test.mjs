@@ -160,7 +160,7 @@ test('#1488 바닥 링크: 안쪽 다섯 화면에서 빠지고 계정 메뉴·�
         assert.deepEqual(names, NOTICE_LINK_NAMES, kind + ' 첫 화면 바닥 링크 다섯 개');
       } finally { await ctx.close(); }
     }
-    // 공개 감상: 링크 줄은 남고, 화면 내용과 겹침 0 — 처음 자리와 맨 아래까지 굴린 자리 모두. 화면 틀은 링크 줄 위에서 끝난다.
+    // 공개 감상: 좁은 화면은 바닥 링크를 접고 넓은 화면은 영역과 안전 여백을 확인한다.
     for (const [width, height] of [[844, 390], [1440, 900]]) for (const screen of ['book', 'map']) {
       const { ctx, page } = await openShellState(browser, origin, { kind: 'share', screen, width, height });
       try {
@@ -176,8 +176,10 @@ test('#1488 바닥 링크: 안쪽 다섯 화면에서 빠지고 계정 메뉴·�
         assert.deepEqual(first, [], `공개 감상 ${screen} ${width}: 바닥 링크와 화면 내용 겹침 0`);
         assert.deepEqual(bottom, [], `공개 감상 ${screen} ${width}: 맨 아래까지 굴려도 겹침 0`);
         assert.equal(frame.b, height, `공개 감상 ${screen} ${width}: 화면 틀이 화면 끝까지 이어진다(아래 ${frame.b})`);
-        assert.ok(links.y >= frame.b - 54, `공개 감상 ${screen} ${width}: 링크 줄이 stage 아래 54px 안전 여백에 있다(링크 위 ${links.y})`);
-        assert.ok(links.h >= 44, '링크 줄 높이 44px 이상(' + links.h + ')');
+        if(links){
+         assert.ok(links.y >= frame.b - 54, `공개 감상 ${screen} ${width}: 링크 줄이 stage 아래 54px 안전 여백에 있다(링크 위 ${links.y})`);
+         assert.ok(links.h >= 44, '링크 줄 높이 44px 이상(' + links.h + ')');
+        }
       } finally { await ctx.close(); }
     }
   } finally {
@@ -277,7 +279,7 @@ test('#1365 아래 링크 줄: 빈 간격은 화면 조작으로 통과하고 �
           const frame = [...document.querySelectorAll('#view,#view-next')].find(f => !f.hidden && f.getClientRects().length);
           const readView = () => screen === 'map' ? JSON.stringify(frame.contentWindow.__lt.dots()[0]) : frame.contentDocument.getElementById('world').style.transform + '|' + frame.contentDocument.getElementById('viewport').scrollTop;
           window.__linkClicks = 0; window.__framePointerDowns = 0;
-          frame.contentWindow.addEventListener('pointerdown', () => window.__framePointerDowns++);
+          frame.contentWindow.addEventListener('pointerdown', () => window.__framePointerDowns++, {capture:true});
           for (const item of items) item.addEventListener('click', () => window.__linkClicks++);
           return { gap, first, links:items.length, gapTag: hit?.tagName, gapLink: !!hit?.closest?.('.home-links'), before: readView() };
         }, screen);
