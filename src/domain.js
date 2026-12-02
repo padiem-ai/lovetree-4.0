@@ -694,15 +694,19 @@ export function validateState(value) {
     if (moments.length && moments.filter(m => m.parentId === null).length !== 1) throw new Error('트리의 시작 순간은 하나여야 해요.');
     const byId = new Map(moments.map(m => [m.id, m]));
     for (const moment of moments) for (const link of moment.links) if (!byId.has(link)) throw new Error('연결된 순간이 파일에 없어요.');
+    // #1871: 부모를 따라 올라가는 고리 검사는 순간마다 한 번만 지난다. 뿌리까지 문제없이 닿은 순간은 다시 오르지 않는다
+    // (예전에는 순간마다 뿌리까지 다시 올라가, 한 줄로 길게 이어진 트리에서 순간 수의 제곱만큼 시간이 들었다).
+    const settled = new Set();
     for (const moment of moments) {
       let current = moment;
       const seen = new Set();
-      while (current.parentId !== null) {
+      while (current.parentId !== null && !settled.has(current.id)) {
         if (seen.has(current.id)) throw new Error('순간 연결이 원을 이루고 있어요.');
         seen.add(current.id);
         current = byId.get(current.parentId);
         if (!current) throw new Error('연결된 순간이 파일에 없어요.');
       }
+      for (const id of seen) settled.add(id);
     }
     const coverMomentId = tree.coverMomentId ?? '';
     if (typeof coverMomentId !== 'string' || (coverMomentId && !byId.has(coverMomentId))) throw new Error('표지 순간이 트리에 없어요.');

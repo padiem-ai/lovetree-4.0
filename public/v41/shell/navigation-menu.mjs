@@ -1,5 +1,6 @@
 // 접기 메뉴와 트리 메뉴 연결.
 import { MSG } from "../frame-messages.mjs";
+import {memberPrefs} from "../member-session.mjs";
 import {displayTreeTitle} from "../tree-name.mjs";
 import {headerBadge, cleanupAvailable} from "../inbox-model.mjs";
 import {createTreeMenu} from "./tree-menu.mjs";
@@ -47,7 +48,7 @@ export function createNavigationMenu(ctx){
      avatar.removeAttribute('id');
      const name=document.createElement('span');
      name.className='lt-fold-account-name';
-     name.textContent=ctx.member?.state?.()?.prefs?.displayName?.trim()||$('account-email').textContent||'내 계정';
+     name.textContent=memberPrefs(ctx.member)?.displayName?.trim()||$('account-email').textContent||'내 계정';
      const arrow=document.createElement('span');arrow.textContent='›';arrow.setAttribute('aria-hidden','true');
      entry.append(avatar,name,arrow);
     }else add('로그인',()=>(0,ctx.openLoginStart)('first'));
