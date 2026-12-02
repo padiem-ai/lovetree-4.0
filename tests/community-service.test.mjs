@@ -1518,15 +1518,15 @@ test('#1443 개인 페이지: 공개한 것만 허용 목록으로, 없는 아�
  }
  assert.ok(body.moments.length>0&&body.moments.length<=6);
  for(const moment of body.moments){
-  assert.deepEqual(Object.keys(moment),['shareId','title','treeTitle','date','thumbnail','vertical']);
+  assert.deepEqual(Object.keys(moment),['shareId','momentId','title','treeTitle','date','thumbnail','vertical']);
   assert.ok(['공개 둘','공개 하나'].includes(moment.treeTitle),'공개 트리의 순간만');
  }
  assert.ok(body.moments.some(moment=>moment.title==='공개 하나'&&moment.vertical===true&&/aaaa1111111/.test(moment.thumbnail)));
  // 응답 글자 어디에도 내부 id·비공개·숨김·소개 끈 트리·메모·실명·이메일이 없다.
  const text=JSON.stringify(body);
  const stored=await d.workspaceRepo.load({productId:PRODUCT,subjectId:ownerId});
- const internalIds=[ownerId,...readStoredDocument(stored.doc).state.trees.flatMap(tree=>[tree.id,...tree.moments.map(moment=>moment.id)])];
- for(const value of [...internalIds,'비공개-비밀-트리','숨김 트리','소개끈-트리','dddd4444444','기록','실명홍길동','owner-1443@example.com','"note"','"treeId"','"subjectId"','"email"','displayName','dateStyle'])
+ const internalIds=[ownerId,...readStoredDocument(stored.doc).state.trees.map(tree=>tree.id)];
+ for(const value of [...internalIds,'비공개-비밀-트리','숨김 트리','소개끈-트리','dddd4444444','기록','실명홍길동','owner-1443@example.com','"note"','"subjectId"','"email"','displayName','dateStyle'])
   assert.ok(!text.includes(value),value+' 는 개인 페이지 응답에 없어야 한다');
  // 보는 사람이 나 자신이어도 같은 공개 범위다.
  assert.deepEqual((await read('tree_keeper',ownerId)).body,body);

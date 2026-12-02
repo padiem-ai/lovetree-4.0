@@ -52,6 +52,7 @@ function personMoment(moment,tree,shareId){
  const videoId=youtubeIdFrom(moment.url||'');
  return {
   shareId,
+  momentId:moment.id,
   title:String(moment.title||''),
   treeTitle:String(tree.title||''),
   date:String(moment.date||''),

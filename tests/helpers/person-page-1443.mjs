@@ -25,7 +25,7 @@ function personBody(handle, count) {
     cover: i % 2 ? { thumbnailUrl: '', type: '', vertical: false } : { thumbnailUrl: `https://i.ytimg.com/vi/${VIDEOS[i % 3]}/mqdefault.jpg`, type: 'youtube', vertical: false }
   }));
   const moments = Array.from({ length: Math.min(6, count * 3) }, (_, i) => ({
-    shareId: trees[i % count].shareId, title: '최근 순간 ' + (i + 1), treeTitle: trees[i % count].title, date: '2025-0' + (i + 1) + '-01',
+    shareId: trees[i % count].shareId, momentId: 'm-public-' + (i + 1), title: '최근 순간 ' + (i + 1), treeTitle: trees[i % count].title, date: '2025-0' + (i + 1) + '-01',
     thumbnail: i === 2 ? '' : `https://i.ytimg.com/vi/${VIDEOS[i % 3]}/${i % 2 ? 'oardefault' : 'mqdefault'}.jpg`, vertical: i % 2 === 1
   }));
   return { person: { handle, treeCount: count, lastMomentDate: '2026-11-30' }, trees, moments };
@@ -74,7 +74,7 @@ function pageMetrics(page) {
     const shown = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
     const targets = [...dialog.querySelectorAll('a,button')].filter(shown).map(el => {
       const box = el.getBoundingClientRect();
-      return { name: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 30), width: Math.round(box.width), height: Math.round(box.height), right: Math.round(box.right) };
+      return { name: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 30), width: Math.round(box.width), height: Math.round(box.height), right: Math.round(box.right), node: el };
     });
     const textNodes = [...dialog.querySelectorAll('*')].filter(el => shown(el) && [...el.childNodes].some(node => node.nodeType === 3 && node.textContent.trim()));
     return {
@@ -82,7 +82,7 @@ function pageMetrics(page) {
       docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       dialogOverflow: dialog.scrollWidth - dialog.clientWidth,
       small: targets.filter(target => target.width < 44 || target.height < 44),
-      outside: targets.filter(target => target.right > window.innerWidth),
+      outside: targets.filter(target => target.right > window.innerWidth && !dialog.querySelector('.person-moment-list')?.contains(target.node)),
       tinyText: textNodes.filter(el => parseFloat(getComputedStyle(el).fontSize) < 12).map(el => el.textContent.trim().slice(0, 20)),
       badText: /undefined|null|NaN/.test(dialog.innerText)
     };
@@ -110,6 +110,10 @@ test('#1443 개인 페이지: 공개 트리·최근 순간·단추, 로그아웃
         assert.equal(await dialog.locator('.person-book').count(), 8);
         assert.equal(await dialog.locator('.person-book').first().getAttribute('href'), '#share/' + people.tree_keeper.trees[0].shareId + '/book');
         assert.equal(await dialog.locator('.person-moment').count(), 6);
+        assert.equal(await dialog.locator('.person-moment').first().getAttribute('href'), '#share/' + people.tree_keeper.trees[0].shareId + '/book?moment=m-public-1');
+        if(width<500)assert.equal(await dialog.locator('.person-moment-list').evaluate(node=>Math.round(node.getBoundingClientRect().width)<=window.innerWidth),true);
+        const firstMomentTitle=await dialog.locator('.person-moment').first().innerText();
+        assert.ok(firstMomentTitle.includes('2025년 1월 1일'),'순간 날짜는 2025년 6월 1일이 아니라 입력한 무대 날짜로만');
         assert.equal(await dialog.getByRole('link', { name: '방문하기' }).getAttribute('href'), '#share/' + people.tree_keeper.trees[0].shareId + '/book');
         assert.equal(await dialog.getByRole('button', { name: '팔로우' }).count(), 1);
         assert.equal(await dialog.getByRole('button', { name: '주소 복사' }).count(), 1);
@@ -117,6 +121,9 @@ test('#1443 개인 페이지: 공개 트리·최근 순간·단추, 로그아웃
         const metrics = await pageMetrics(page);
         assert.deepEqual({ open: metrics.open, docOverflow: metrics.docOverflow, dialogOverflow: metrics.dialogOverflow, small: metrics.small, outside: metrics.outside, tinyText: metrics.tinyText, badText: metrics.badText },
           { open: true, docOverflow: 0, dialogOverflow: 0, small: [], outside: [], tinyText: [], badText: false }, `${width}x${height} ${theme}`);
+        if(width<500)await page.evaluate(()=>{const list=document.querySelector('.person-moment-list');list.scrollLeft=list.scrollWidth-list.clientWidth;});
+        if(width<500)assert.equal(await dialog.locator('.person-moment-list').evaluate(node=>node.scrollLeft>0&&node.scrollWidth>node.clientWidth),true,'휴대폰 남은 순간은 가로로 밀어 본다');
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth===document.documentElement.clientWidth),true,'밀기 후에도 가로 넘침 0');
         if (width === 1440) {
           // 로그아웃: 팔로우는 공통 로그인 안내만 띄우고 쓰기 요청을 보내지 않는다.
           await dialog.getByRole('button', { name: '팔로우' }).click();
@@ -165,7 +172,10 @@ test('#1443 키보드로 열고 닫기: 감상 머리·둘러보기 주인 줄�
       assert.equal(await page.evaluate(() => document.activeElement?.id), 'person-title', '열리면 이름 제목으로 초점');
       assert.ok(await caption.isHidden(), '개인 페이지에서는 감상 안내 줄을 접는다');
       await page.keyboard.press('Escape');
-      await page.waitForFunction(hash => location.hash === hash && !document.getElementById('person-page').open, '#share/' + share.id + '/book', { timeout: 15000 });
+      await page.waitForFunction(shareId => {
+       const url=new URL(location.hash, 'https://app.invalid');
+       return url.hash.startsWith('#share/'+shareId+'/book') && !document.getElementById('person-page').open;
+      }, share.id, { timeout: 15000 });
       await ownerLink.waitFor({ timeout: 15000 });
       await ownerLink.focus();
       await page.keyboard.press('Enter');
@@ -173,7 +183,10 @@ test('#1443 키보드로 열고 닫기: 감상 머리·둘러보기 주인 줄�
       await page.keyboard.press('Shift+Tab');
       assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), '돌아가기');
       await page.keyboard.press('Enter');
-      await page.waitForFunction(hash => location.hash === hash && !document.getElementById('person-page').open, '#share/' + share.id + '/book', { timeout: 15000 });
+      await page.waitForFunction(shareId => {
+       const url=new URL(location.hash, 'https://app.invalid');
+       return url.hash.startsWith('#share/'+shareId+'/book') && !document.getElementById('person-page').open;
+      }, share.id, { timeout: 15000 });
       // 둘러보기의 주인 거름 줄도 같은 연결이다.
       await page.evaluate(() => { location.hash = '#explore?owner=tree_keeper'; });
       const exploreLink = page.locator('#community-panel .community-owner-handle');

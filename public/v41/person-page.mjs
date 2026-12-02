@@ -21,7 +21,7 @@ export function personSummary(person,year=new Date().getFullYear()){
 }
 
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
-const shareHash=(shareId,view)=>'#share/'+encodeURIComponent(shareId)+'/'+(['book','board','network'].includes(view)?view:'book');
+const shareHash=(shareId,view,momentId='')=>'#share/'+encodeURIComponent(shareId)+'/'+(['book','board','network'].includes(view)?view:'book')+(typeof momentId==='string'&&momentId?'?moment='+encodeURIComponent(momentId):'');
 
 export function createPersonScreen({$=id=>document.getElementById(id),api=createCommunityApi(),follows=()=>null,notify=()=>{},setHandled=()=>{},flowNavigation=()=>{},endVisit=()=>{},closeCommunity=()=>{}}={}){
  const dialog=$(PERSON_DIALOG_ID);
@@ -99,7 +99,7 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
  }
  function momentItem(moment,view){
   const item=el('li','person-moment-item');
-  const link=el('a','person-moment');link.href=shareHash(moment.shareId,view);
+  const link=el('a','person-moment');link.href=shareHash(moment.shareId,view,moment.momentId);
   const art=el('span','person-moment-art');art.setAttribute('aria-hidden','true');
   const title=String(moment.title||'').trim()||'제목 없는 순간';
   if(moment.thumbnail){
@@ -133,6 +133,15 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
   act.append(actions,notice);
   head.append(avatar,names,act);
 
+  const momentItems=Array.isArray(moments)?moments:[];
+  const momentViewOf=new Map(trees.map(tree=>[tree.shareId,tree.view]));
+  const momentSection=el('section','person-section person-moments');momentSection.setAttribute('aria-labelledby','person-moments-title');
+  const momentTitle=el('h2','person-section-title','최근 공개 순간');momentTitle.id='person-moments-title';
+  const momentList=el('ul','person-moment-list');
+  momentList.setAttribute('aria-label','최근 공개 순간, 휴대폰에서는 옆으로 밀어 보세요');
+  for(const moment of momentItems)momentList.append(momentItem(moment,momentViewOf.get(moment.shareId)));
+  momentSection.append(momentTitle,momentList);
+
   const treeSection=el('section','person-section person-trees');treeSection.setAttribute('aria-labelledby','person-trees-title');
   const treeTitle=el('h2','person-section-title','공개 트리');treeTitle.id='person-trees-title';
   const treeList=el('ul','person-tree-list');
@@ -140,17 +149,8 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
   books.forEach((book,i)=>treeList.append(treeItem(book,trees[i])));
   treeSection.append(treeTitle,treeList);
 
-  const nodes=[head,treeSection];
-  if(moments.length){
-   const viewOf=new Map(trees.map(tree=>[tree.shareId,tree.view]));
-   const momentSection=el('section','person-section person-moments');momentSection.setAttribute('aria-labelledby','person-moments-title');
-   const momentTitle=el('h2','person-section-title','최근 순간');momentTitle.id='person-moments-title';
-   const momentList=el('ul','person-moment-list');
-   for(const moment of moments)momentList.append(momentItem(moment,viewOf.get(moment.shareId)));
-   momentSection.append(momentTitle,momentList);
-   nodes.push(momentSection);
-  }
-  paint(...nodes);
+  // 최근 공개 순간을 공개 트리보다 먼저 둔다 — 많은 표지 때문에 감상할 순간이 아래로 밀리지 않는다.
+  paint(head,...(momentItems.length?[momentSection]:[]),treeSection);
   followButton=follow;
   follows()?.bind(follow,handle,{treeCount:Number(person.treeCount)||0,label:'팔로우',followingLabel:'팔로우 중',confirmUnfollow:true,notice});
  }

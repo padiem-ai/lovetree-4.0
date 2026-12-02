@@ -44,7 +44,10 @@ body.person-screen #stage>iframe,body.person-screen #empty{display:none}
 #person-page :is(.person-book-title,.person-moment-title){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;color:var(--lt-role-text-strong)}
 #person-page :is(.person-book-meta,.person-moment-meta){font-size:12px;line-height:1.5;color:var(--lt-role-text-muted);overflow-wrap:anywhere}
 
-#person-page .person-moment-list{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px 16px}
+/* 최근 공개 순간은 공개 트리 위 가로 한 줄이다 — 넓은 화면 6개, 휴대폰은 옆으로 밀어 보기. */
+#person-page .person-moment-list{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+#person-page .person-moment-art{aspect-ratio:1/1}
+#person-page .person-moment-item{min-width:0}
 #person-page .person-moment{display:grid;gap:6px;align-content:start;min-width:0;min-height:44px;color:inherit}
 #person-page .person-moment:focus-visible{outline:2px solid var(--lt-gold);outline-offset:4px;border-radius:var(--lt-r-card)}
 #person-page .person-moment-art{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2)}
@@ -62,8 +65,12 @@ body.person-screen #stage>iframe,body.person-screen #empty{display:none}
 @media (max-width:520px){
  #person-page .person-head{column-gap:12px}
  #person-page .person-avatar{width:52px;height:52px;font-size:22px}
- #person-page .person-tree-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
- #person-page .person-moment-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px}
+ #person-page .person-tree-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 10px}
+ /* 휴대폰: 순간은 6개를 한 줄에 내리지 않고 가로로 밀어 본다(화면이 넓어지지는 않는다). */
+ #person-page .person-moment-list{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - 20px)/3);gap:10px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;overscroll-behavior-x:contain;scrollbar-width:thin;padding-bottom:6px}
+ #person-page .person-moment-item{scroll-snap-align:start}
+ #person-page :is(.cover-title){left:8px;right:8px;bottom:18px;font-size:13px}
+ #person-page .person-book-title{font-size:13px}
  #person-page .person-actions>:is(button,a){flex:1 1 auto;padding:0 14px}
 }
 

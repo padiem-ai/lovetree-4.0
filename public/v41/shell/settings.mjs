@@ -681,7 +681,10 @@ async function showPublicRoute(route){
  if(visiting){setVisitPrefs(share.prefs);if(!wasVisiting||!readVisitTheme())setVisitTheme(readTheme(localStorage));window.LT41=null;}
  deps.activeShareId=share.shareId||share.id;
  const view=views.includes(route.view)?route.view:share.view;
- const momentId=(visiting&&(savedVisit?.lt58MomentId||savedVisit?.lt41VisitMoment))||share.entryMomentId;
+ // #1443: 개인 페이지 최근 순간에서 왔으면 그 순간으로. 일반 공유 주소니까 방문 상태(순간보다 화면 기록)보다 요청을 우선함. 응답에 없는 순간은 첫 순간으로 돌림.
+ const requestedMoment=new URLSearchParams((requestedHash.split('?')[1]||'')).get('moment')||'';
+ const entryId=requestedMoment&&answer.tree.moments.some(moment=>moment.id===requestedMoment)?requestedMoment:share.entryMomentId;
+ const momentId=(visiting&&(savedVisit?.lt58MomentId||savedVisit?.lt41VisitMoment))||entryId;
  deps.current=screenForView(view)[1];
  load({revision:0,state:{version:1,trees:[answer.tree]},visitShelf:answer.shelf},'share',{treeId:answer.tree.id,momentId});
  // #891: 공유 주소가 특정 순간을 가리키면 보드에서 상세 판을 연다.
