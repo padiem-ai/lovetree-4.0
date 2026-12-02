@@ -70,6 +70,7 @@ import {orderTreeMoments} from './community-moments-order.mjs';
 import {createViewerHide} from './community-viewer-hide.mjs';
 import {mountSameMomentAppeal} from './same-moment-appeal.mjs';
 import {ownerExploreUrl,publicOwnerHandle} from './community-api.mjs';
+import {personHash} from './person-route.mjs';
 import {NO_FOLLOWS} from './community-follows.mjs';
 
 const WIDE_PREVIEW_COUNT=3;
@@ -245,6 +246,8 @@ let soundButton=null;
  card.append(cardTree);
  const ownerMenu=el('div','moments-owner-menu');ownerMenu.hidden=true;
  ownerMenu.id='moments-owner-menu';
+ // #1443: 주인 메뉴 맨 위 — 그 사람의 개인 페이지. 영상 위에 새 단추를 올리지 않고 이미 있는 주인 메뉴에 한 줄만 더한다.
+ const ownerPage=el('a','moments-owner-action moments-owner-page');
  const ownerOnly=el('button','moments-owner-only','이 트리 순간만 보기');ownerOnly.type='button';
  const ownerMoments=el('button','moments-owner-action','이 사람 순간만 보기');ownerMoments.type='button';
  const ownerTrees=el('a','moments-owner-action','이 사람의 다른 트리');
@@ -254,7 +257,7 @@ let soundButton=null;
  const hideMoment=el('button','moments-owner-hide','이 순간 그만 보기');hideMoment.type='button';
  // #1864: 같은 메뉴에 한 줄만 더한다 — 이 기록자의 모든 트리·순간을 이 기기에서 뺀다.
  const hideOwner=el('button','moments-owner-hide','이 기록자 안 보기');hideOwner.type='button';
- ownerMenu.append(ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner);
+ ownerMenu.append(ownerPage,ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner);
  let ownerMenuOpener=null;
  function closeOwnerMenu(restoreFocus=false){
   ownerMenu.hidden=true;
@@ -320,7 +323,7 @@ let soundButton=null;
  const whenOf=(value)=>{try{return when?when(value):String(value||'').slice(0,10);}catch{return '';}};
  const paintCommentsRow=(comment,{isReply=false}={})=>{
   const item=el('article','community-comment'+(isReply?' is-reply':''));const edited=comment.edited?' · 수정됨':'';
-  item.append(commentHead(comment,{lead:comment.aiTester?'AI 명예회원 · ':'',tail:` · ${whenOf(comment.createdAt)}${edited}`}));
+  item.append(commentHead(comment,{lead:comment.aiTester?'AI 명예회원 · ':'',tail:` · ${whenOf(comment.createdAt)}${edited}`,ownerHandle:handleOf(current())}));
   item.append(el('p','',comment.body));
   if(comment.canDelete){
    const remove=el('button','community-link','삭제'),target=current();
@@ -857,7 +860,14 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   }
   cardTree.textContent=displayOwner+' · '+(item.treeTitle||'트리');
   ownerOnly.onclick=()=>{if(!item.shareId)return;closeOwnerMenu();treeTitle=item.treeTitle||'트리';treeOwner=displayOwner;setScopeContext(item.shareId);chooseScope('tree');};
-  ownerMoments.hidden=ownerTrees.hidden=!handle;
+  ownerMoments.hidden=ownerTrees.hidden=ownerPage.hidden=!handle;
+  if(handle){ownerPage.href=personHash(handle);ownerPage.textContent='@'+handle+' 페이지';}else{ownerPage.removeAttribute('href');ownerPage.textContent='';}
+  // 개인 페이지에 갔다가 뒤로 오면 보던 순간·재생 위치로 돌아온다(#1843 '이 사람의 다른 트리'와 같은 기억).
+  ownerPage.onclick=event=>{
+   if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+   resumePlayback={item,seconds:playbackTime};
+   closeOwnerMenu();
+  };
   ownerMoments.disabled=handle===ownerScope;
   if(handle)ownerTrees.href=ownerExploreUrl(handle);else ownerTrees.removeAttribute('href');
   ownerTrees.onclick=event=>{

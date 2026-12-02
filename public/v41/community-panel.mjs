@@ -1,4 +1,5 @@
 import {createCommunityApi,publicOwnerHandle} from './community-api.mjs';
+import {personHash} from './person-route.mjs';
 import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 순간 댓글과 같은 한 벌을 쓴다.
 import {commentThreads,threadNodes} from './community-comment-thread.mjs';
@@ -196,7 +197,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const ownerBar=el('div','community-owner-filter'),ownerLabel=el('strong','community-owner-label'),ownerClear=el('button','community-owner-all','전체 보기');
  ownerClear.type='button';
  ownerBar.append(ownerLabel,ownerClear);treePanel?.querySelector('.community-results')?.before(ownerBar);
- const paintOwner=()=>{ownerBar.hidden=!ownerHandle;ownerLabel.textContent=ownerHandle?'@'+ownerHandle+'의 공개 트리 · '+ownerCount+'개':'';};
+ // #1443: @아이디는 그 사람의 개인 페이지로 간다.
+ const paintOwner=()=>{ownerBar.hidden=!ownerHandle;if(!ownerHandle){ownerLabel.textContent='';return;}const link=el('a','community-owner-handle','@'+ownerHandle);link.href=personHash(ownerHandle);ownerLabel.replaceChildren(link,'의 공개 트리 · '+ownerCount+'개');};
  ownerClear.onclick=()=>{history.pushState(null,'','#explore');ownerHandle='';ownerCount=0;paintOwner();void load(false);};
  paintOwner();
  let publicGroupsAll=[],artistCatalog=null,myArtists=[];
@@ -334,7 +336,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    // 댓글 한 줄(머리줄·본문·수정/삭제) — 답글도 같은 모양이고, '답글' 단추는 부모 댓글에만 붙는다.
    const rowFor=(comment,{isReply=false}={})=>{
     const row=el('article','community-comment'+(isReply?' is-reply':''));
-    const editedNote=comment.edited?' · 수정됨':'',head=commentHead(comment,{tail:` · ${when(comment.createdAt)}${editedNote}`}),body=el('p','',comment.body);
+    const editedNote=comment.edited?' · 수정됨':'',head=commentHead(comment,{tail:` · ${when(comment.createdAt)}${editedNote}`,ownerHandle:publicOwnerHandle(item.owner)}),body=el('p','',comment.body);
     row.append(head,body);
     const tools=el('div','community-comment-tools');
     if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}
@@ -512,7 +514,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(item===visitItem)preview.replaceChildren(head,body);
   else preview.replaceChildren(head,renderCover(item,{loading:'eager'}),body);
   // 순간 목록은 판을 그릴 때 한 번 — 응답이 늦게 와도 다시 그리기(렌더 토큰)로 오래된 표시가 남지 않게 한다.
-  mountMomentList({section:momentSection,host:momentHost,api,shareId:item.shareId,when,countLabel:smallCountLabel,selectedMoments:item===visitItem?item.moments:null,requireLogin});
+  mountMomentList({section:momentSection,host:momentHost,api,shareId:item.shareId,when,countLabel:smallCountLabel,selectedMoments:item===visitItem?item.moments:null,requireLogin,ownerHandle:publicOwnerHandle(item.owner)});
   if(item.cover?.momentId)mountStageVote(item,stageBox);
   comments(item,{host:commentHost,heading:commentHeading,meta});
  }
@@ -521,8 +523,10 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const visit=globalThis.LT41;
   if(!visit?.visitReadOnly||!visit.tree||preview.open)return;
   const {tree,momentId}=visit;
+  // #1443: 감상 머리에 보이는 주인 공개 아이디를 댓글의 주인 표시에도 쓴다.
+  const ownerHandle=publicOwnerHandle({handle:document.body?.dataset?.ltPublicOwner||''});
   const item={shareId:tree.id,title:tree.title,subject:tree.subject,createdAt:tree.createdAt,
-   moments:tree.moments.filter(moment=>moment.id===momentId),stats:{}};
+   moments:tree.moments.filter(moment=>moment.id===momentId),stats:{},...(ownerHandle?{owner:{handle:ownerHandle}}:{})};
   visitItem=item;
   commentStates.clear();
   document.body.append(preview);

@@ -25,7 +25,7 @@ const treeActionPath=(action)=>`/api/community/shares/${SHARE}/${action}`;
 // 묶음은 한국 날짜(KST) 기준 하루 단위다 — 11-21 19시(KST)와 11-22 05시(KST)는 다른 줄이다.
 let clockMs=Date.UTC(2026,10,1);
 const at=(y,m,d,h=0,mi=0)=>Date.UTC(y,m,d,h,mi);
-async function setup({roles={}}={}){
+async function setup({roles={},handleRepo=null}={}){
  clockMs=at(2026,10,21,10); // 2026-11-21 10:00Z = KST 11-21 19:00
  const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
  let tree=createTree({subject:'윤슬',title:'첫 무대',note:'다시 보고 싶은 빛',emotion:'설렘',date:'2026-11-01',url:PHOTO},'2026-11-01T00:00:00.000Z');
@@ -44,7 +44,7 @@ async function setup({roles={}}={}){
  const rateLimiter=createRateLimiter({now:()=>clockMs});
  const momentService=createMomentCommunityService({rateLimiter,communityRepo,shareRepo,workspaceRepo,visibilityRepo,productId:PRODUCT,admin:adminStub,makeId,now:()=>clockMs});
  const treeService=createCommunityService({rateLimiter,communityRepo,shareRepo,workspaceRepo,visibilityRepo,stageVoteRepo:{resolveMoment:async input=>({stageId:'stub',...input})},productId:PRODUCT,admin:adminStub,makeId,now:()=>clockMs});
- const newsService=createMyNewsService({communityRepo,workspaceRepo,productId:PRODUCT,now:()=>clockMs});
+ const newsService=createMyNewsService({communityRepo,workspaceRepo,productId:PRODUCT,now:()=>clockMs,shareRepo,handleRepo});
  const authenticate=async request=>{const subjectId=request.headers?.account;if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
  // 폴백 사슬: 내 소식 → 순간 → 트리 커뮤니티(운영과 같은 조립 — index.js와 같은 순서다).
  const momentHandle=createMomentCommunityHandler({authenticate,service:momentService,productId:PRODUCT,
@@ -412,4 +412,25 @@ test('#1846 PostgreSQL 내 소식 쿼리는 댓글 부모 작성자만 새 답�
   assert.ok(sql.includes("tr.role = 'tester'"));
   assert.deepEqual([args[0],args[1],args[3]],[PRODUCT,'bob','{}']);
  }
+});
+
+test('#1443 남의 트리에서 받은 답글 줄에만 그 트리 주인의 공개 아이디가 붙고, 답글 쓴 사람 정보는 없다',async()=>{
+ const handleRepo={handlesFor:async({subjectIds})=>new Map(subjectIds.map(id=>[id,{handle:{alice:'alice_tree',bob:'bob_fan',carol:'carol_fan'}[id],email:id+'@example.com'}]))};
+ const {handle}=await setup({handleRepo});
+ const path=treeActionPath('comments');
+ const parent=await call(handle,'POST',path,{account:'bob',key:'owner-handle-root',body:{body:'보러 온 팬의 댓글'}});
+ assert.equal(parent.status,201);
+ clockMs+=1000;
+ assert.equal((await call(handle,'POST',path,{account:'carol',key:'owner-handle-reply',body:{body:'받은 답글',parentId:parent.body.comment.id}})).status,201);
+ const bob=(await call(handle,'GET',myNewsPath,{account:'bob'})).body.lines;
+ assert.deepEqual(bob.map(line=>[line.kind,line.owner]),[['reply',{handle:'alice_tree'}]]);
+ const text=JSON.stringify(bob);
+ for(const value of ['carol','bob_fan','@example.com'])assert.ok(!text.includes(value),value+' 는 내 소식에 없어야 한다');
+ // 내 트리에서 받은 답글(주인 alice)에는 주인 아이디를 붙이지 않는다.
+ const own=await call(handle,'POST',path,{account:'alice',key:'owner-handle-own',body:{body:'주인의 댓글'}});
+ clockMs+=1000;
+ await call(handle,'POST',path,{account:'bob',key:'owner-handle-own-reply',body:{body:'주인에게 답장',parentId:own.body.comment.id}});
+ const alice=(await call(handle,'GET',myNewsPath,{account:'alice'})).body.lines;
+ assert.ok(alice.length>0);
+ for(const line of alice)assert.equal(line.owner,undefined);
 });

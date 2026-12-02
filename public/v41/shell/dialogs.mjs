@@ -275,7 +275,7 @@ export function createDialogs(deps) {
   // #876: 같은 영상 안내 창(video-dup-panel)도 잠깐 판이다 — 순간 추가 창 위에 겹쳐 열린다(창은 #876이 만든다).
   const STACK_ALLOWED = new Set(['move-picker', 'account-assets', 'community-preview', 'video-dup-panel', 'community-group-find', 'lt-confirm', CLOSE_CONFIRM_ID]);
   // #933: 둘러보기 창은 자기 닫기 규칙(둘러보기 모듈)을 그대로 쓴다 — 이 틀이 대신 닫지 않는다.
-  const PANEL_SKIP_AUTO_CLOSE = new Set(['community-panel', 'community-preview']);
+  const PANEL_SKIP_AUTO_CLOSE = new Set(['community-panel', 'community-preview', 'person-page']);
   let dialogGuard = false;     // 창 기록을 쌓아 둔 상태
   function modalDialogs() { return [...document.querySelectorAll('dialog[open]')].filter(d => d.matches(':modal')); }
   // #933: 창은 한 장만 — 새 창을 열 때(모달·비모달 모두) 또는 화면을 옮길 때 지금 열려 있는 창을
@@ -319,6 +319,7 @@ export function createDialogs(deps) {
   }
   function close(dialog) {
     if (dialog.id === 'community-panel' && deps.closeCommunity) return deps.closeCommunity(dialog);
+    if (dialog.id === 'person-page' && deps.closePerson) return deps.closePerson(dialog);
     return dialog.close();
   }
   if (view?.history && view?.addEventListener) {

@@ -79,7 +79,7 @@ export function createCommunityFollows({getViewer,accountApi,requireLogin}){
   bindings.set(button,{record,label,followingLabel});
   button.onclick=async()=>{
    if(record.pending||!record.eligible||records.get(handle)!==record)return;
-   const loginHost=button.closest('.moments-owner-menu');
+   const loginHost=button.closest('.moments-owner-menu,[data-login-host]');
    if(!getViewer()){requireLogin(loginHost);return;}
    notice.textContent='';
    record.pending=true;paint(record);

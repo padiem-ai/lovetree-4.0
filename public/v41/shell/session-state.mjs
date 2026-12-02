@@ -5,12 +5,13 @@ import {createCommunityApi} from "../community-api.mjs";
 import {parseSelectionRoute,memberStartupView,ownerSelectionRoute,accountPosition,rememberAccountPosition,resolveAccountPosition,stashPendingOwnerRoute,pendingOwnerRoute,takePendingOwnerRoute} from "../selection-location.mjs";
 import {screens,screenForView,viewForFile,themedViewFor} from "./navigation.mjs";
 import {createCommunityScreen} from "./community-screen.mjs";
+import {createPersonScreen} from "../person-page.mjs";
 import {createStageLoading} from "./stage-loading.mjs";
 import {createAuth} from "./auth.mjs";
 import {setVisitMode} from "../visit-mode.mjs";
 
 export function createSessionState(ctx){
-  let initialRoute, model, current, source, loadGeneration, previousDirty, member, visitorAccount, handledHash, activeShareId, resumeAfterStart, shellStageLoading, shellCommunityScreen, networkOpenMoment, requestNetworkOpen, takeNetworkOpen, boardOpenMoment, requestBoardOpen, takeBoardOpen, shareApi, accountApi, myNewsApi, shellAuth;
+  let initialRoute, model, current, source, loadGeneration, previousDirty, member, visitorAccount, handledHash, activeShareId, resumeAfterStart, shellStageLoading, shellCommunityScreen, shellPersonScreen, networkOpenMoment, requestNetworkOpen, takeNetworkOpen, boardOpenMoment, requestBoardOpen, takeBoardOpen, shareApi, accountApi, myNewsApi, shellAuth;
   function startLogin(intent=''){return shellAuth.startLogin(intent);}
 
   function openLoginStart(intent='first'){return shellAuth.openLoginStart(intent);}
@@ -28,6 +29,7 @@ export function createSessionState(ctx){
     resumeAfterStart:{get:()=>resumeAfterStart,set:value=>{resumeAfterStart=value;}},
     shellStageLoading:{get:()=>shellStageLoading,set:value=>{shellStageLoading=value;}},
     shellCommunityScreen:{get:()=>shellCommunityScreen,set:value=>{shellCommunityScreen=value;}},
+    shellPersonScreen:{get:()=>shellPersonScreen,set:value=>{shellPersonScreen=value;}},
     requestNetworkOpen:{get:()=>requestNetworkOpen,set:value=>{requestNetworkOpen=value;}},
     takeNetworkOpen:{get:()=>takeNetworkOpen,set:value=>{takeNetworkOpen=value;}},
     requestBoardOpen:{get:()=>requestBoardOpen,set:value=>{requestBoardOpen=value;}},
@@ -57,6 +59,21 @@ export function createSessionState(ctx){
       stageLoading:shellStageLoading,
       // #1765: 둘러보기 화면은 감상 화면이 아니다 — 열릴 때 방문 상태를 끝낸다.
       // share로 읽은 트리 데이터는 그대로 두어 둘러보기를 닫으면 뒤로 가기로 감상 화면에 돌아온다.
+      endVisit:()=>{
+        if(window.LT41?.visitReadOnly!==true)return;
+        setVisitMode(false);
+        window.LT41.visitReadOnly=false;
+      }
+    });
+
+    // #1443 개인 페이지(#u/<공개 아이디>) — 둘러보기와 같은 머리줄 아래 화면. 열릴 때 둘러보기 화면과 방문 상태를 닫는다.
+    shellPersonScreen=createPersonScreen({
+      $:ctx.$,
+      follows:()=>ctx.communityFollows,
+      notify:text=>(0,ctx.notify)(text),
+      setHandled:hash=>{handledHash=hash;},
+      flowNavigation:()=>ctx.flowNavigation?.(),
+      closeCommunity:()=>shellCommunityScreen?.close?.(),
       endVisit:()=>{
         if(window.LT41?.visitReadOnly!==true)return;
         setVisitMode(false);

@@ -8,6 +8,7 @@ import {normalizeAccentColor} from '../domain.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
 import {settleHeaderAuth} from './header-initial.mjs';
 import {syncTopMenuCurrent} from './topmenu-current.mjs';
+import {personHash} from '../person-route.mjs';
 
 export function createHeader(deps) {
   const {$} = deps;
@@ -53,7 +54,8 @@ function renderHeaderLayout({publicReading,tree}) {
   if(!label)return;
   const publicTree=tree||window.LT41?.tree;
   // #1765: 둘러보기는 감상 화면이 아니다 — 화면 위에 겹쳐 열려도 '감상 중' 안내 줄을 남기지 않는다.
-  const onCommunityScreen=!!document.body.classList?.contains?.('community-screen');
+  // #1443: 개인 페이지도 감상 화면이 아니다 — 같은 규칙으로 안내 줄을 접는다.
+  const onCommunityScreen=!!document.body.classList?.contains?.('community-screen')||!!document.body.classList?.contains?.('person-screen');
   label.hidden=!publicReading||!publicTree||onCommunityScreen;
   if(!publicReading)root.removeAttribute?.('data-public-ai-tester');
   if(publicReading&&publicTree) {
@@ -70,7 +72,12 @@ function renderHeaderLayout({publicReading,tree}) {
       const summary=document.createElement('span');
       const {handle,treeCount,exploreUrl}=publicOwner;
       summary.className='visitor-owner-summary';
-      summary.textContent='@'+handle+(treeCount===undefined?'':' · 공개 트리 '+treeCount+'개');
+      // #1443: @아이디는 그 사람의 개인 페이지로 간다.
+      const ownerLink=document.createElement('a');
+      ownerLink.className='visitor-owner-handle';
+      ownerLink.href=personHash(handle);
+      ownerLink.textContent='@'+handle;
+      summary.replaceChildren(ownerLink,treeCount===undefined?'':' · 공개 트리 '+treeCount+'개');
       row.append(summary);
       if(deps.communityFollows&&treeCount>0){
         if(!publicFollowButton){
@@ -117,6 +124,8 @@ function renderHeaderLayout({publicReading,tree}) {
 function setPublicOwner(owner){
   if(publicFollowNotice&&owner?.handle!==publicOwner?.handle)publicFollowNotice.textContent='';
   publicOwner=owner;
+  // 감상 화면의 댓글 판이 주인 댓글에 같은 @아이디를 잇도록 남긴다(이미 머리에 보이는 공개 아이디).
+  if(owner?.handle)document.body.dataset.ltPublicOwner=owner.handle;else delete document.body.dataset.ltPublicOwner;
   if(getSource()==='share'){
     renderHeaderLayout({publicReading:true});
     syncStageInsets();
@@ -200,7 +209,8 @@ function flowNavigation(){
   if(phase==='login'||phase==='synced')settleHeaderAuth(!!getMember()?.snapshot()?.owned);
 
   // #1802: 지금 화면 표시는 한 곳(topmenu-current)에서 정한다 — 둘러보기 화면이면 둘러보기 탭 하나만 켠다.
-  syncTopMenuCurrent(document, {current:getCurrent(), explore:document.getElementById?.('community-panel')?.open===true});
+  // #1443: 개인 페이지는 둘러보기에서 이어지는 화면이라 둘러보기 탭을 지금 화면으로 켠다.
+  syncTopMenuCurrent(document, {current:getCurrent(), explore:document.getElementById?.('community-panel')?.open===true||document.getElementById?.('person-page')?.open===true});
   delegate.syncTreeTips();
   revealCurrentTab();
   syncStageInsets();

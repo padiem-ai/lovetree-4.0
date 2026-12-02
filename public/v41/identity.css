@@ -390,8 +390,8 @@ html[data-v41-screen=shelf]:not([data-lt-theme=garden]) .toast{color:var(--lt-pe
 html[data-v41-screen=shelf]:not([data-lt-theme=garden]) body,html[data-v41-screen=shelf]:not([data-lt-theme=garden]) button,html[data-v41-screen=shelf]:not([data-lt-theme=garden]) input{font-family:var(--lt-ui)}
 /* #212 표지 색: 밤은 장미색이 아닌 보드·지도 구분색, 정원은 지금 크림색 책장의 표지 색을 유지한다.
    책장 스크립트는 var(--lt-cover-N)만 넘기고 실제 값은 테마 여기서 정한다. */
-html[data-v41-screen=shelf],html[data-v41-screen=board],html[data-v41-screen=network],#tree-design{--lt-cover-1:var(--lt-group-6);--lt-cover-2:var(--lt-group-3);--lt-cover-3:var(--lt-group-5);--lt-cover-4:var(--lt-group-2)}
-html[data-v41-screen=shelf][data-lt-theme=garden],html[data-v41-screen=board][data-lt-theme=garden],html[data-v41-screen=network][data-lt-theme=garden],html[data-lt-theme=garden] #tree-design{--lt-cover-1:#a84f5d;--lt-cover-2:#627ba2;--lt-cover-3:#8d705e;--lt-cover-4:#6d8979}
+html[data-v41-screen=shelf],html[data-v41-screen=board],html[data-v41-screen=network],#tree-design,#person-page{--lt-cover-1:var(--lt-group-6);--lt-cover-2:var(--lt-group-3);--lt-cover-3:var(--lt-group-5);--lt-cover-4:var(--lt-group-2)}
+html[data-v41-screen=shelf][data-lt-theme=garden],html[data-v41-screen=board][data-lt-theme=garden],html[data-v41-screen=network][data-lt-theme=garden],html[data-lt-theme=garden] #tree-design,html[data-lt-theme=garden] #person-page{--lt-cover-1:#a84f5d;--lt-cover-2:#627ba2;--lt-cover-3:#8d705e;--lt-cover-4:#6d8979}
 /* #256-3 디자인 표지 6종(texture-1..6): 바탕색은 테마 표지 색(--cover)을 도메인 규칙(coverDesignPaletteIndex)으로 고르고,
    여기서는 질감만 얹는다. CSS만 쓰고 외부 이미지·새 hex 없다(밤·정원 모두에서 은은하게 보이는 중성 white/black 덧칠만).
    사진 표지(coverMedia img)가 있으면 이 질감은 보이지 않는다(사진이 우선). 책 정보 관리 창의 미리보기 칩(#tree-design)도 같은 규칙을 쓴다. */
