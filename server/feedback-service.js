@@ -45,6 +45,40 @@ export function maskPersonal(text) {
     .replace(PHONE, '[전화번호]');
 }
 
+// #1917 19번: 오류 기록에는 요청 머리·토큰이 섞여 들어올 수 있다. 무엇이 있었는지는 남기고 값은 가린다.
+const SECRET_KEY = /(cookie|set-cookie|access[_-]?token|refresh[_-]?token|id[_-]?token|token|api[_-]?key|apikey|password|passwd|secret|session[_-]?id|padiem_session)/i;
+export function maskSecrets(text) {
+  let out = String(text ?? '');
+  out = out.replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]{6,}/gi, '$1 [가림]');
+  out = out.replace(/\b(authorization|auth)\s*[:=]\s*(?!Bearer\b)(?!\[가림\])[^\s;,]{1,200}/gi, '$1: [가림]');
+  out = out.replace(/\b(gh[pousr]_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9_-]{10,})\b/g, '[가림]');
+  out = out.replace(/\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{4,}/g, '[가림]');
+  out = out.replace(/([A-Za-z][\w-]*)\s*[:=]\s*("[^"]{0,200}"|'[^']{0,200}'|[^\s;,]{1,200})/g, (match, key) => (
+    SECRET_KEY.test(key) ? key + '=[가림]' : match));
+  return out;
+}
+
+// #1917 19번: 화면이 보내는 최근 오류 기록(메시지·위치·시각, 최근 20건)을 크기 안에서만 저장한다.
+// 상한은 지금 화면이 보내는 크기(report.mjs: 메시지 200자·위치 80자·20건 ≈ 7KB)에 맞춘다.
+const MAX_ERRORS = 20;  // 화면이 보내는 최근 기록 건수와 같다
+const MAX_ERROR_MESSAGE = 200;  // 화면이 보내는 메시지 길이
+const MAX_ERROR_WHERE = 80;  // 화면이 보내는 위치 길이
+const MAX_ERRORS_JSON = 8192;  // 저장하는 기록 전체 크기(글자)
+function sanitizeRecentErrors(input) {
+  if (!Array.isArray(input)) return [];
+  const out = [];
+  for (const entry of input.slice(-MAX_ERRORS)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const message = maskSecrets(maskPersonal(clean(entry.message, MAX_ERROR_MESSAGE)));
+    if (!message) continue;
+    const where = maskSecrets(maskPersonal(clean(entry.where, MAX_ERROR_WHERE)));
+    const at = typeof entry.at === 'string' && isIsoDateTime(entry.at) ? entry.at : '';
+    out.push(at ? {message, where, at} : {message, where});
+  }
+  while (out.length > 1 && JSON.stringify(out).length > MAX_ERRORS_JSON) out.shift();
+  return out;
+}
+
 function jsonBody(request) {
   if (!String(request?.headers?.['content-type'] || '').toLowerCase().startsWith('application/json')) {
     throw new ApiError(415, 'unsupported_media_type', 'JSON 요청만 사용할 수 있어요.');
@@ -87,6 +121,9 @@ function sanitizeContext(input) {
     if (typeof value === 'string') out[key] = value.slice(0, 120);
     else if (typeof value === 'number' || typeof value === 'boolean') out[key] = value;
   }
+  // #1917 19번: '최근 오류 기록 붙이기'를 켜고 보낸 기록을 저장한다(끄면 오지 않으므로 그대로 없음).
+  const recentErrors = sanitizeRecentErrors(source.recentErrors);
+  if (recentErrors.length) out.recentErrors = recentErrors;
   return out;
 }
 

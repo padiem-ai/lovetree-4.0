@@ -723,3 +723,68 @@ test('내 의견 응답에는 운영 메모와 이슈 번호가 없다', async (
   assert.equal(detail.body.feedback.memo, '운영자만 보는 메모');
   assert.equal(detail.body.feedback.issueNumber, '#1917');
 });
+
+// #1917 19번: '최근 오류 기록'을 붙여 보낸 기록이 저장되고 운영센터 상세에 보인다.
+test('붙여 보낸 최근 오류 기록이 저장되고 운영센터에 보인다', async () => {
+  const {call} = setup();
+  const entries = [
+    {message: '책을 넘기지 못했어요', where: 'book.mjs:42', at: '2026-12-02T10:00:00.000Z'},
+    {message: '지도 자료가 비어 있어요', where: 'map.mjs:7', at: '2026-12-02T10:01:00.000Z'}
+  ];
+  const created = await call('POST', '/api/feedback', {
+    account: 'alice', ip: '203.0.113.2',
+    body: {category: 'bug', body: '오류 기록과 함께', context: {screen: '책', recentErrors: entries}}
+  });
+  const detail = await call('GET', '/api/admin/feedback/' + created.body.id, {account: 'admin'});
+  assert.deepEqual(detail.body.feedback.context.recentErrors, entries);
+});
+
+test('최근 오류 기록을 붙이지 않고 보내면 저장되지 않는다', async () => {
+  const {call} = setup();
+  const created = await call('POST', '/api/feedback', {
+    account: 'alice', ip: '203.0.113.3',
+    body: {category: 'bug', body: '기록 없이', context: {screen: '책'}}
+  });
+  const detail = await call('GET', '/api/admin/feedback/' + created.body.id, {account: 'admin'});
+  assert.equal(detail.body.feedback.context.recentErrors, undefined);
+});
+
+test('최근 오류 기록은 개수·길이 상한을 지킨다', async () => {
+  const {call} = setup();
+  const many = Array.from({length: 25}, () => ({
+    message: 'x'.repeat(300),
+    where: 'y'.repeat(120),
+    at: '2026-12-02T10:00:00.000Z'
+  }));
+  const created = await call('POST', '/api/feedback', {
+    account: 'alice', ip: '203.0.113.4',
+    body: {category: 'bug', body: '상한 확인', context: {recentErrors: many}}
+  });
+  const detail = await call('GET', '/api/admin/feedback/' + created.body.id, {account: 'admin'});
+  const saved = detail.body.feedback.context.recentErrors;
+  assert.equal(saved.length, 20, '최근 20건만 남긴다');
+  assert.equal([...saved[0].message].length, 200, '메시지는 200자까지');
+  assert.equal([...saved[0].where].length, 80, '위치는 80자까지');
+});
+
+test('최근 오류 기록에 섞인 토큰·쿠키 값은 저장되지 않는다', async () => {
+  const {call} = setup();
+  const created = await call('POST', '/api/feedback', {
+    account: 'alice', ip: '203.0.113.5',
+    body: {category: 'bug', body: '비밀값', context: {recentErrors: [
+      {message: '요청 실패 Authorization: Bearer abc123def456ghi789', where: 'fetch.mjs:1', at: '2026-12-02T10:00:00.000Z'},
+      {message: 'cookie: padiem_session=deadbeefcafebabe; theme=night', where: 'auth.mjs:2', at: '2026-12-02T10:00:01.000Z'},
+      {message: 'access_token=sk-live-1234567890abcdef', where: 'oauth.mjs:3', at: '2026-12-02T10:00:02.000Z'},
+      {message: '메일 me@example.com 에서 실패', where: 'book.mjs:9', at: '2026-12-02T10:00:03.000Z'}
+    ]}}
+  });
+  const detail = await call('GET', '/api/admin/feedback/' + created.body.id, {account: 'admin'});
+  const saved = detail.body.feedback.context.recentErrors;
+  const text = JSON.stringify(saved);
+  assert.equal(saved.length, 4, '기록 수는 유지한다');
+  assert.equal(text.includes('abc123def456ghi789'), false, '베어러 토큰 값이 남으면 안 된다');
+  assert.equal(text.includes('deadbeefcafebabe'), false, '쿠키 값이 남으면 안 된다');
+  assert.equal(text.includes('sk-live-1234567890abcdef'), false, '토큰 값이 남으면 안 된다');
+  assert.equal(text.includes('me@example.com'), false, '메일 주소가 남으면 안 된다');
+  assert.ok(saved[0].message.includes('Bearer'), '무엇이 있었는지는 남긴다');
+});
