@@ -450,14 +450,14 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    if(block.disabled)return;
    block.disabled=true;
    try{
-    if(!(await askAppConfirm('이 공개자를 숨길까요? 서로의 트리와 댓글이 안 보이고 쓸 수도 없어요. 설정의 「숨긴 기록자」에서 언제든 다시 볼 수 있어요.')))return;
+    if(!(await askAppConfirm('이 공개자를 내 둘러보기 목록에서 숨길까요? 서로의 트리와 댓글이 안 보이고 쓸 수도 없어요. 설정의 「숨긴 기록자」에서 언제든 다시 볼 수 있어요.')))return;
      const answer=await api.block(item.shareId);
      if(!answer.ok){if(answer.code!=='login_required')message(loginMessage(answer));return;}
     items=items.filter(value=>value.shareId!==item.shareId);
     selectedId=items[0]?.shareId||null;
     if(preview.open)closeDialog(preview);
     render();
-    message('이 공개자를 숨겼어요. 설정에서 다시 볼 수 있어요.');
+    message('내 둘러보기 목록에서 숨겼어요. 설정의 「숨긴 기록자」에서 다시 볼 수 있어요.');
     if(!selectedId)(form.hidden?favoritesToggle:query).focus();
    }finally{block.disabled=false;}
   };
