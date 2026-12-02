@@ -7,14 +7,14 @@ import { createTree, addMoment } from '../../public/v41/domain.mjs';
 const EMOTIONS = ['설렘', '위로', '벅참', '그리움', '고마움', '즐거움'];
 
 /** 순간이 여러 개인 가짜 트리들(운영 자료 아님). */
-export function sampleTrees() {
+export function sampleTrees({ chain = false } = {}) {
   const specs = [['모아둔 순간', '가수', 7], ['아일릿 직캠', '아일릿', 4], ['민주 직캠 다시보기', '민주', 2]];
   return specs.map(([title, subject, count], t) => {
     const base = { subject, title, note: '남기고 싶은 마음 ' + title, emotion: EMOTIONS[t % 6], date: '2026-11-2' + (t + 1), url: '' };
     let tree = createTree(base, '2026-11-2' + (t + 1) + 'T00:00:00Z');
     tree.moments[0].keywords = ['가수:' + subject];
     for (let i = 1; i < count; i += 1) {
-      tree = addMoment(tree, { ...base, title: title + ' 순간 ' + i, note: '이어서 남긴 이야기 ' + i, emotion: EMOTIONS[(t + i) % 6], date: '2026-11-' + String(20 - i).padStart(2, '0') }, tree.moments[0].id, '2026-11-2' + (t + 1) + 'T00:00:0' + i + 'Z');
+      tree = addMoment(tree, { ...base, title: title + ' 순간 ' + i, note: '이어서 남긴 이야기 ' + i, emotion: EMOTIONS[(t + i) % 6], date: '2026-11-' + String(20 - i).padStart(2, '0') }, chain ? tree.moments[i - 1].id : tree.moments[0].id, '2026-11-2' + (t + 1) + 'T00:00:0' + i + 'Z');
       tree.moments[i].keywords = ['가수:' + subject];
     }
     tree.id = 'f0000000-0000-4000-8000-00000000000' + (t + 1);
@@ -31,11 +31,11 @@ const COMMUNITY_MOMENTS = ['첫 순간', '다음 순간'].map((id, i) => ({ id, 
 const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 
 /** 로그인한 회원 화면(가짜 자료). origin 은 시험 서버 주소. */
-export async function bootMember(browser, origin, { theme = 'night', width = 1440, height = width === 390 ? 844 : 900 } = {}) {
+export async function bootMember(browser, origin, { theme = 'night', width = 1440, height = width === 390 ? 844 : 900, chain = false } = {}) {
   const mobile = width <= 780;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: mobile, isMobile: mobile, deviceScaleFactor: 1 });
   await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); localStorage.setItem('lt41.updatesSeen', '4.1.99'); } catch {} }, theme);
-  const trees = sampleTrees();
+  const trees = sampleTrees({ chain });
   await ctx.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (url.hostname === 'i.ytimg.com') return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640"><rect width="360" height="640" fill="#526177"/></svg>' });
@@ -149,6 +149,51 @@ export async function scanText(page) {
       }
       rows.push({ sel: item.sel, text: item.text, fs: item.fs, fw: item.fw, ratio: worst ? Math.round(worst.r * 100) / 100 : null, fg: worst ? hex(worst.fg) : '', bg: worst ? hex(worst.bg) : '', covered: item.covered, dialog: item.dialog });
     }
+  }
+  return rows;
+}
+
+/** 문서 하나 안의 누를 수 있는 것들: 보이는 크기와 ::before/::after 로 넓힌 누름 영역(보이는 모양은 그대로). */
+function collectHitsInFrame() {
+  const out = [];
+  const label = (el) => { let s = el.tagName.toLowerCase(); if (el.id) s += '#' + el.id; const c = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.') : ''; return c ? s + '.' + c : s; };
+  const up = (el) => { const list = []; for (let n = el; n; n = n.parentElement || (n.getRootNode && n.getRootNode().host)) list.push(n); return list; };
+  const shown = (el) => up(el).every((n) => { const cs = getComputedStyle(n); return cs.display !== 'none' && cs.visibility !== 'hidden' && !n.hidden; });
+  const walk = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.shadowRoot) walk(el.shadowRoot);
+      if (!el.matches('button,a[href],input:not([type=hidden]),select,textarea,summary,[role=button],[role=tab],[role=menuitem]') || !shown(el)) continue;
+      const q = el.getBoundingClientRect();
+      if (q.width < 1 || q.height < 1 || q.right <= 0 || q.bottom <= 0 || q.left >= innerWidth || q.top >= innerHeight) continue;
+      let h = { l: q.left, t: q.top, r: q.right, b: q.bottom };
+      for (const pseudo of ['::before', '::after']) {
+        const p = getComputedStyle(el, pseudo);
+        if (p.content === 'none' || p.content === 'normal' || p.position !== 'absolute' || p.pointerEvents === 'none') continue;
+        const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
+        const L = num(p.left), T = num(p.top), R = num(p.right), B = num(p.bottom);
+        const l = L === null ? q.left : q.left + L, t = T === null ? q.top : q.top + T, r = R === null ? q.right : q.right - R, b = B === null ? q.bottom : q.bottom - B;
+        if (r > l && b > t) h = { l: Math.min(h.l, l), t: Math.min(h.t, t), r: Math.max(h.r, r), b: Math.max(h.b, b) };
+      }
+      const top = document.elementFromPoint(Math.min(innerWidth - 1, Math.max(0, (q.left + q.right) / 2)), Math.min(innerHeight - 1, Math.max(0, (q.top + q.bottom) / 2)));
+      const covered = !(top && (top === el || el.contains(top) || top.contains(el)));
+      out.push({ sel: label(el), text: (el.getAttribute('aria-label') || el.textContent || el.getAttribute('placeholder') || '').trim().replace(/\s+/g, ' ').slice(0, 24), hitW: Math.round((h.r - h.l) * 10) / 10, hitH: Math.round((h.b - h.t) * 10) / 10, visW: Math.round(q.width * 10) / 10, visH: Math.round(q.height * 10) / 10, covered });
+    }
+  };
+  walk(document);
+  return out;
+}
+
+/** 지금 화면(셸과 보이는 안쪽 프레임)의 누를 수 있는 것들의 누름 영역을 잰다. */
+export async function scanHits(page) {
+  const rows = [];
+  for (const frame of page.frames()) {
+    if (frame.isDetached()) continue;
+    if (frame.parentFrame()) {
+      const holder = await frame.frameElement().catch(() => null);
+      const visible = holder ? await holder.evaluate((el) => !el.hidden && getComputedStyle(el).visibility !== 'hidden' && el.getClientRects().length > 0).catch(() => false) : false;
+      if (!visible) continue;
+    }
+    rows.push(...(await frame.evaluate(collectHitsInFrame).catch(() => [])));
   }
   return rows;
 }
