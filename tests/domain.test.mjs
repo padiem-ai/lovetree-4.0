@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTree, editTree, addMoment, editMoment, parentCandidates, reparentMoment, removeMoment, validateState, validateMomentInput, suggestMomentTitle, importTrees, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, MAX_LINKS, MAX_PATHS, safeUrl, newId, moveMoment, createPath, reorderPath, removePathMoment } from '../src/domain.js';
+import { createTree, editTree, addMoment, editMoment, parentCandidates, reparentMoment, removeMoment, validateState, validateMomentInput, suggestMomentTitle, importTrees, treeLayout, pathTo, stemGroups, linkMoments, unlinkMoments, relatedMoments, MAX_LINKS, MAX_PATHS, MAX_PATH_MOMENTS, safeUrl, newId, moveMoment, createPath, reorderPath, removePathMoment } from '../src/domain.js';
 
 const input = (title = '첫 목소리') => ({ subject: '윤슬', title, note: '오래 기억하고 싶은 마음', emotion: '설렘', date: '2026-10-27', url: '' });
 const stateOf = tree => ({ version: 1, trees: [tree] });
@@ -397,7 +397,7 @@ test('#1428: 같은 트리 참조와 길 한도, 길 중복, 올바른 공개 �
   assert.throws(()=>createPath(tree,{momentIds:[id]},'2026-12-01T00:00:00.000Z',()=> 'p6'),/5개/);
   assert.throws(()=>createPath(base,{momentIds:['다른트리순간']},'2026-12-01T00:00:00.000Z',()=> 'p-other'),/같은 트리/);
   assert.throws(()=>createPath(base,{momentIds:[id,id]},'2026-12-01T00:00:00.000Z',()=> 'p-dup'),/중복/);
-  assert.throws(()=>createPath(base,{momentIds:Array(301).fill(id)},'2026-12-01T00:00:00.000Z',()=> 'p-over'),/순간 수/);
+  assert.throws(()=>createPath(base,{momentIds:Array(MAX_PATH_MOMENTS + 1).fill(id)},'2026-12-01T00:00:00.000Z',()=> 'p-over'),/순간 수/);
   assert.throws(()=>createPath(base,{momentIds:[id],public:'true'},'2026-12-01T00:00:00.000Z',()=> 'p-flag'),/공개 상태/);
   assert.throws(()=>validateState(stateOf({...tree, paths:[...tree.paths,tree.paths[0]]})),/5개/);
   assert.throws(()=>validateState(stateOf({...tree, paths:[tree.paths[0],tree.paths[0]]})),/중복/);
