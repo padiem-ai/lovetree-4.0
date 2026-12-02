@@ -1,9 +1,12 @@
 import { listenOnSafePort } from './helpers/safe-port.mjs';
+import { bootMember, openView, scanText, neededRatio } from './helpers/contrast-scan.mjs';
 // #548 — 화면마다 기준선(부수 글자 12px, 본문·안내·단추 13px)에 못 미치는 글자가 0개인지
 // 실제 크롬으로 잰다. 홈·책·보드·지도는 화면 공통 검사기(#657, tests/v41-screen-audit.test.mjs)가
 // 같은 규칙으로 밤·정원까지 함께 재므로, 여기서는 설정 창·순간 추가 창만 잰다.
 // 잰다의 뜻: 화면에 실제로 그려진 글자의 computed font-size(그림자 DOM·안쪽 프레임 포함,
 // display:none·visibility:hidden·opacity 0인 글자는 읽을 수 없으므로 제외).
+// #1941: 같은 기준선(글자 12px)에 글자 대비(4.5:1, 큰 글자 3:1)를 더해, 밤·정원의 회원 화면(서재·트리 고르기·순간 찾기·서재 미리보기·보드·
+// 둘러보기·설정)을 실제로 그려 재고 '고른 줄 체크·작은 머리글·AI 배지·순간 찾기 이름표·첫 댓글 안내·계정 첫 글자'가 기준을 넘는지 단정한다.
 // 크롬(Playwright chromium)이 없는 곳에서는 건너뛴다 — CI(LT_FONT_FLOOR_REQUIRE=1)에서는 건너뜀을 실패로 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -100,4 +103,104 @@ test('#548 기준선: 설정·순간 추가 창(390·1440)에서 12px 미만 글
     }
   } finally { await browser.close(); server.close(); }
   assert.deepEqual(offenders, [], `기준선 미만 글자 ${offenders.length}건: ` + offenders.slice(0, 6).map(o => `${o.화면} ${o.px}px ${o.text}`).join(' · '));
+});
+
+// ---- #1941: 글자 대비 4.5:1 · 글자 12px (밤·정원 × 1440·390) ----
+const NEEDS = [
+  // [이름, 선택자 조각, 글자 조각(없으면 선택자만), 화면 이름 조각(없으면 어디서든)] — 화면에서 찾지 못하면 시험이 실패한다(헛통과 방지).
+  ['트리 고르기 고른 줄 체크', 'tree-check', ''],
+  ['트리 고르기 고른 줄 표지 글자', 'tree-cover-letter', ''],
+  ['순간 찾기 이름표', 'shelf-find-label', ''],
+  ['둘러보기 작은 머리글', 'eyebrow', '공개 러브트리'],
+  ['둘러보기 카드 AI·순간 수 배지', 'community-cover-badge', ''],
+  ['첫 댓글 안내', 'community-muted', '첫 댓글'],
+  ['계정 첫 글자', 'account-initial', ''],
+  ['순간 감상 AI 명예회원 배지', 'moments-ai', ''],
+  ['서재 미리보기 장 목록 작은 글자', 'small', '', '서재 미리보기'],
+  ['설정 작은 머리글', 'eyebrow', '계정']
+];
+const STATES = {
+  explore: async (page, width) => {
+    const rows = {};
+    if (width <= 780) { await page.locator('#mobile-more').click(); await page.locator('#header-overflow.is-open').waitFor(); await page.waitForTimeout(300); await page.locator('#header-overflow').getByText('둘러보기', { exact: true }).first().click(); } else await page.locator('#community-menu').click();
+    await page.locator('.community-card').first().waitFor({ timeout: 15000 }); await page.waitForTimeout(500);
+    rows['둘러보기 목록'] = await scanText(page);
+    await page.locator('.community-card').first().click(); await page.locator('#community-preview[open]').waitFor({ timeout: 8000 }); await page.waitForTimeout(500);
+    rows['둘러보기 미리보기'] = await scanText(page);
+    if (width > 780) {
+      await page.locator('#community-preview .community-preview-close').click(); await page.waitForTimeout(300);
+      await page.locator('#community-tab-moments').click(); await page.waitForTimeout(1500);
+      rows['둘러보기 순간'] = await scanText(page);
+    }
+    return rows;
+  },
+  settings: async (page) => {
+    await page.waitForSelector('#account-avatar:not([hidden])', { timeout: 20000 });
+    await page.locator('#account-avatar').click(); await page.locator('#account-open-settings').click(); await page.waitForTimeout(600);
+    const rows = { '설정 화면': await scanText(page) };
+    await page.locator('#settings-tab-profile').click(); await page.waitForTimeout(400); rows['설정 프로필'] = await scanText(page);
+    await page.locator('#settings-tab-records').click(); await page.waitForTimeout(400); rows['설정 기록'] = await scanText(page);
+    return rows;
+  },
+  picker: async (page) => { await openView(page, 'track32-bookshelf.html'); await page.frameLocator('iframe#view').locator('button.lt-toolbar-tree-choice').first().click(); await page.waitForTimeout(500); return { '서재 트리 고르기': await scanText(page) }; },
+  search: async (page) => { await openView(page, 'track32-bookshelf.html'); await page.frameLocator('iframe#view').getByRole('button', { name: '내 순간 찾기', exact: true }).click(); await page.waitForTimeout(500); return { '서재 순간 찾기': await scanText(page) }; },
+  reader: async (page) => { await openView(page, 'track32-bookshelf.html'); await page.frameLocator('iframe#view').locator('#shelfRail [data-book-index]').first().click(); await page.waitForTimeout(1200); return { '서재 미리보기': await scanText(page) }; },
+  board: async (page) => { await openView(page, 'track58-pinboard.html'); return { '보드': await scanText(page) }; }
+};
+
+test('#1941 글자 대비·크기 바닥: 밤·정원의 회원 화면(1440·390)에서 12px 미만 0개, 이슈에 적힌 글자는 모두 4.5:1 이상', { skip: REQUIRE ? false : skip, timeout: 900000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const small = [], weak = [], found = new Map();
+  try {
+    for (const theme of ['night', 'garden']) {
+      for (const [width, names] of [[1440, ['explore', 'settings', 'picker', 'search', 'reader', 'board']], [390, ['explore', 'picker']]]) {
+        for (const name of names) {
+          const { ctx, page } = await bootMember(browser, base, { theme, width });
+          try {
+            const result = await STATES[name](page, width);
+            for (const [label, rows] of Object.entries(result)) {
+              for (const row of rows) {
+                if (row.covered || (row.dialog && !/둘러보기|설정/.test(label))) continue;
+                const where = `${theme}-${width}-${label}`;
+                if (row.fs < 12) small.push(`${where} ${row.fs}px ${row.sel} ${row.text}`);
+                const matches = (sel, text, area = '') => row.sel.includes(sel) && row.text.includes(text) && label.includes(area);
+                if (row.ratio !== null && row.ratio < neededRatio(row) && NEEDS.some(([, sel, text, area]) => matches(sel, text, area))) weak.push(`${where} ${row.ratio}:1 ${row.fg}/${row.bg} ${row.sel} ${row.text}`);
+                for (const [needName, sel, text, area] of NEEDS) if (matches(sel, text, area)) found.set(needName, (found.get(needName) || 0) + 1);
+              }
+            }
+          } finally { await ctx.close(); }
+        }
+      }
+    }
+  } finally { await browser.close(); server.close(); }
+  assert.deepEqual(small, [], `12px 미만 글자 ${small.length}건: ` + small.slice(0, 8).join(' · '));
+  assert.deepEqual(weak, [], `대비 미달 ${weak.length}건: ` + weak.slice(0, 8).join(' · '));
+  for (const [needName] of NEEDS) assert.ok((found.get(needName) || 0) >= 2, `화면에서 찾지 못해 잴 수 없다: ${needName}`);
+});
+
+test('#1941 정원: 추가 단추(장미)와 주 단추(진주색)는 같은 색이 아니고, 둘 다 글자 4.5:1 이상이다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const parse = (css) => css.match(/[\d.]+/g).slice(0, 3).map(Number);
+  const lum = (c) => c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  try {
+    for (const theme of ['night', 'garden']) {
+      const { ctx, page } = await bootMember(browser, base, { theme, width: 1440 });
+      try {
+        await page.locator('#write-menu').click();
+        await page.locator('#write-panel[open]').waitFor({ timeout: 10000 });
+        const add = await page.evaluate(() => { const s = getComputedStyle(document.getElementById('write-menu')); return { bg: s.backgroundColor, color: s.color }; });
+        const primary = await page.evaluate(() => { const b = document.querySelector('#write-panel button.primary'); const s = getComputedStyle(b); return { bg: s.backgroundColor, color: s.color, disabled: b.disabled }; });
+        assert.notEqual(add.bg, primary.bg, theme + ': 추가 단추와 주 단추가 같은 색이다 ' + add.bg);
+        assert.ok(ratio(parse(add.color), parse(add.bg)) >= 4.5, theme + ': 추가 단추 글자 대비');
+        assert.ok(ratio(parse(primary.color), parse(primary.bg)) >= 4.5, theme + ': 주 단추 글자 대비');
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); server.close(); }
 });

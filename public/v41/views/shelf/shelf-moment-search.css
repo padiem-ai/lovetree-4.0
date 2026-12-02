@@ -27,7 +27,7 @@ html[data-v41-screen=shelf] .shelf-find-bar {
 }
 html[data-v41-screen=shelf] .shelf-find-label {
   flex: 0 0 auto;
-  color: var(--ink);
+  color: var(--lt-role-text-strong);
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
