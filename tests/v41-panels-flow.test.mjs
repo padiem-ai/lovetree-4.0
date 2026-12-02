@@ -543,3 +543,19 @@ test('#1922 21 제목을 여러 글자 쳐도 같은 주소의 미리보기를 �
     assert.equal(h.calls.markup, afterUrl + 1, '주소가 바뀌면 미리보기를 새로 만든다');
   } finally { h.restore(); }
 });
+
+// #1922 21: 창을 닫았다 같은 주소의 순간을 다시 열면 미리보기를 새로 만들어야 한다(지난 미리보기가 남지 않게).
+test('#1922 21 같은 주소로 창을 닫았다 다시 열면 미리보기를 새로 만든다', () => {
+  const url = 'https://youtu.be/dQw4w9WgXcQ';
+  const tree = { ...TREE, moments: TREE.moments.map((m) => (m.id === 'm1' ? { ...m, url } : m)) };
+  const h = harness({ lt41: { tree, momentId: 'm1' } });
+  try {
+    h.panels.openEditor('edit');
+    const first = h.calls.markup || 0;
+    assert.equal(first, 1, '편집 창을 열면 그 주소의 미리보기를 한 번 만든다');
+    // 창을 닫았다 같은 주소의 순간을 다시 연다.
+    h.elements['write-panel'].open = false;
+    h.panels.openEditor('edit');
+    assert.equal(h.calls.markup, first + 1, '다시 열었는데 지난 미리보기를 그대로 쓴다');
+  } finally { h.restore(); }
+});

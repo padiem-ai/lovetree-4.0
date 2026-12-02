@@ -358,6 +358,8 @@ export function createPanels(deps) {
   }
 
   async function openEditor(requestedMode, parentId = '') {
+    // #1922 21: 창을 닫았다 같은 주소로 다시 열어도 지난 미리보기를 그대로 쓰지 않는다.
+    previewUrl = null;
     if (!getMember()?.snapshot().owned) {
       openLoginStart('new-tree'); return;
     }
