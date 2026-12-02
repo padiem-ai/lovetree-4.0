@@ -84,6 +84,8 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   let peekUnusable = false;
   // #1871: 첫 열기 읽기(view=open)를 모르는 서버(400)면 이 세션에서는 전체 읽기만 쓴다.
   let openUnusable = false;
+  // #1871: 미리보기(트리 요약 + 고른 트리)만 그려 둔 동안 참이다. 이 동안은 서버가 문서를 확인하기 전이라 쓰기·보관·되받기 길을 모두 막는다.
+  let previewing = false;
   let closed = false;
   const pendingSaveWaits = new Set();
   // #977: 형식이 어긋난 트리는 읽을 때 트리 하나씩 검사해 빼고 연다(#986에서 원본 보존은
@@ -282,6 +284,8 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       const opened = await api.open();
       if (gen !== generation) return current;
       if (opened.ok && opened.preview === true) {
+        // 표지를 먼저 세운 뒤 그린다 — 그리기가 부르는 쪽(셸)이 snapshot().preview를 읽는다.
+        previewing = true;
         phase('preview-paint', () => replaceState(opened.state));
         previewed = true;
       } else if ((opened.ok && workspaceSkeletonOk(opened.state)) || opened.status === 401 || opened.code === 'unauthenticated') result = opened;
@@ -292,6 +296,8 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       result = full;
     }
     if (gen !== generation) return current;
+    // 서버가 답했다 — 문서가 오든(아래에서 통째로 바뀐다) 실패하든 미리보기 상태는 여기서 끝난다.
+    previewing = false;
     if (!result.ok) {
       owned = false; revision = null; dirty = false; attempt = null;
       replaceState(EMPTY_STATE());
@@ -594,7 +600,10 @@ export function createSyncController({getState, replaceState, api, draftStorage 
 
   async function act(name) {
     if (closed) return current;
+    // 미리보기 동안에는 로그아웃·로그인 말고는 아무것도 하지 않는다(받아 오기·덮어쓰기·다시 시도 모두 서버 확인 뒤에만 뜻이 있다).
+    if (previewing && name !== 'logout' && name !== 'login') return current;
     if (name === 'login') {
+      previewing = false;
       resetRateRetry();
       // A-18: 새 로그인은 지금 확인된 계정이 없다는 뜻 — 표식을 비우고 로그인 화면으로 보낸다.
       generation++;
@@ -636,7 +645,9 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     if (name === 'logout') {
       resetRateRetry();
       if (dirty || inflight) return emit(status({phase:'rejected',detail:'저장되지 않은 변경이 있어요. 먼저 다시 저장해 주세요.',actions:actions.retry}));
-      const gen = ++generation, answer = await api.logout();
+      const gen = ++generation;
+      previewing = false;
+      const answer = await api.logout();
       if (gen !== generation) return current;
       if (!answer.ok) return emit(status({phase:'rejected',detail:'로그아웃하지 못했어요.',actions:actions.logout}));
       clearCachedWorkspace(cacheStorage, activeSubject);
@@ -650,6 +661,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   function dispose() {
     if (closed) return;
     closed = true;
+    previewing = false;
     generation += 1;
     resetRateRetry();
     queued += 1;
@@ -659,5 +671,5 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     revision = null;
   }
   return {start, act, check, markLocalSave, flushOnHide, dispose, status:() => current,
-    subscribe:fn => {listener=fn}, snapshot:() => ({owned,revision,dirty})};
+    subscribe:fn => {listener=fn}, snapshot:() => ({owned,revision,dirty,preview:previewing})};
 }

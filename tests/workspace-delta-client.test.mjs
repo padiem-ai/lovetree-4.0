@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { diffWorkspaceDelta, createSyncController } from '../public/v41/sync-controller.mjs';
 import { createMemberSession, memberPrefs } from '../public/v41/member-session.mjs';
+import { createPreviewGate, PREVIEW_WAIT_MS } from '../public/v41/shell/preview-gate.mjs';
 import { buildOpenPreview } from '../public/v41/workspace-preview.mjs';
 import { createWorkspaceApi } from '../public/v41/api.mjs';
 import { createApiHandler } from '../server/http.js';
@@ -587,7 +588,9 @@ function bulkClientTree(title, count) {
   for (let i = 1; i < count; i += 1) moments.push({ ...root, id: `${tree.id.slice(0, 20)}-b${i}`, parentId: moments[i - 1].id, relation: '이어서', title: `${title} ${i}`, links: [] });
   return validateState({ version: 1, trees: [{ ...tree, moments }] }).trees[0];
 }
-async function bigAccount({ treeCount = 4, perTree = 600, withOpen = true } = {}) {
+// beforeFull: 전체 문서 읽기(GET /api/workspace)가 서버에 닿기 직전에 불린다. 붙잡아 두거나, 다른 기기의 저장을 끼워 넣거나,
+// { status } 를 돌려 서버 오류를, { reject: true } 를 돌려 연결 끊김을 만든다.
+async function bigAccount({ treeCount = 4, perTree = 600, withOpen = true, beforeFull = null } = {}) {
   const repo = createMemoryWorkspaceRepo();
   const service = createWorkspaceService({ repo, productId: OPEN_PRODUCT });
   const served = withOpen ? service : { read: service.read.bind(service), write: service.write.bind(service), patch: service.patch.bind(service),
@@ -598,8 +601,13 @@ async function bigAccount({ treeCount = 4, perTree = 600, withOpen = true } = {}
   const requests = [];
   const bridge = bridgeFetch(handle);
   // 셸(member-runtime)이 첫 열기 읽기에도 기능 표시를 붙이는 것과 같게 한다.
-  const api = createWorkspaceApi({ fetchImpl: (url, init = {}) => {
+  const api = createWorkspaceApi({ fetchImpl: async (url, init = {}) => {
     requests.push(`${init.method || 'GET'} ${url}`);
+    if (beforeFull && (init.method || 'GET') === 'GET' && url === '/api/workspace') {
+      const verdict = await beforeFull({ repo });
+      if (verdict?.reject) throw new Error('연결이 끊겼어요');
+      if (verdict?.status) return new Response(JSON.stringify({ error: { code: verdict.code || 'unavailable', message: '시험용 오류' } }), { status: verdict.status, headers: { 'content-type': 'application/json' } });
+    }
     return bridge(url.startsWith('/api/workspace?view=open') ? `${url}&features=bound-writes,delta-writes` : url, init);
   } });
   const storedTrees = async () => (await repo.load({ productId: OPEN_PRODUCT, subjectId: 'usr_x' })).doc.trees;
@@ -740,4 +748,145 @@ test('#1871 설정 읽기: 설정만 읽을 때는 문서 전체를 복제하지
   assert.equal(counted.stateCalls, 0, 'prefs()가 있으면 state()를 부르지 않는다');
   assert.deepEqual(memberPrefs({ state: () => ({ prefs: { titleDisplay: 'video' } }) }), { titleDisplay: 'video' }, 'prefs()가 없는 모양은 예전처럼 읽는다');
   assert.equal(memberPrefs(null), undefined);
+});
+
+// ---- #1871 미리보기 상태: 막아 둔 길, 전체 문서가 끝내 오지 않을 때, 미리보기와 어긋날 때, 문
+const APPLY_ACTIONS = ['setPrefs', 'backfillTitles', 'boardSync', 'quickAdd', 'moveMoment', 'treeFromMoments', 'organizeMoments', 'undoOrganize',
+  'new', 'add', 'editTree', 'edit', 'cacheMediaMetadata', 'reparent', 'delete', 'undoDelete', 'link', 'unlink', 'deleteTree'];
+
+test('#1871 미리보기 상태: 쓰기·보관·되받기 길이 모두 막혀 있고 서버·기기에 아무것도 나가지 않는다', async () => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const h = await bigAccount({ beforeFull: () => held });
+  const draft = memStorage(), cache = memStorage(), snaps = [], states = [];
+  let session;
+  session = createMemberSession({ api: h.api, openTreeId: () => h.trees[1].id, afterPreview: async () => {}, delay: () => Promise.resolve(),
+    onState: state => { states.push(state); snaps.push(session.snapshot()); }, draftStorage: draft, cacheStorage: cache });
+  const started = session.start();
+  await until(() => states.length === 1 && h.requests.length === 2, '미리보기 그리기와 전체 읽기 요청');
+  // ① 상태: 셸이 읽는 표지. 그릴 때 이미 preview가 참이다(셸이 ownerVerified를 정하는 근거).
+  assert.equal(snaps[0].preview, true);
+  assert.equal(snaps[0].owned, false);
+  assert.equal(session.snapshot().writable, false);
+  assert.equal(session.status().phase, 'checking');
+  const before = h.requests.length;
+  // ② 모든 쓰기 동작은 던진다(member-session.mjs의 apply 첫 줄: owned·bound·phase 검사).
+  for (const name of APPLY_ACTIONS) {
+    assert.throws(() => session.apply(name, {}, { treeId: h.trees[1].id, momentId: h.trees[1].moments[0].id }), /먼저 내 기록을 불러오고/, name);
+  }
+  // ③ 숨김·닫힘 때의 마지막 저장은 owned가 아니면 아무것도 하지 않는다(sync-controller.mjs flushOnHide).
+  assert.equal(session.flushOnHide(), false);
+  // ④ 받아 오기·덮어쓰기·다시 시도·조용한 확인은 미리보기 동안 아무것도 보내지 않는다(sync-controller.mjs act의 previewing 검사).
+  for (const name of ['pull', 'force', 'retry', 'check']) await session.act(name);
+  assert.equal(h.requests.length, before, '새 요청이 없다');
+  assert.equal(h.requests.some(line => /^(PUT|PATCH) /.test(line)), false, '저장 요청이 없다');
+  assert.equal(draft.length, 0, '숨김 보관이 없다');
+  assert.equal(cache.length, 0, '기기 저장본이 없다');
+  assert.equal(session.status().phase, 'checking');
+  // ⑤ 전체 문서가 와서 확인되면 표지가 내려가고 고칠 수 있다.
+  release();
+  await started;
+  assert.equal(session.snapshot().preview, false);
+  assert.equal(snaps.at(-1).preview, false, '전체 문서를 그릴 때는 이미 거짓이다');
+  assert.equal(session.snapshot().writable, true);
+  assert.equal(Array.from({ length: cache.length }, (_, i) => cache.key(i)).some(key => key.includes('workspace-cache')), true, '확인된 뒤에야 기기 저장본을 쓴다');
+});
+
+test('#1871 미리보기 상태: 로그아웃하면 늦게 온 전체 문서를 적용하지 않고 표지를 내린다', async () => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const h = await bigAccount({ beforeFull: () => held });
+  const cache = memStorage(), states = [];
+  const session = createMemberSession({ api: { ...h.api, logout: async () => ({ ok: true }) }, openTreeId: () => null, afterPreview: async () => {}, delay: () => Promise.resolve(),
+    onState: state => states.push(state), draftStorage: null, cacheStorage: cache, navigate: () => {} });
+  const started = session.start();
+  await until(() => states.length === 1 && h.requests.length === 2, '미리보기 그리기');
+  assert.equal(session.snapshot().preview, true);
+  await session.act('logout');
+  assert.equal(session.snapshot().preview, false);
+  release();
+  await started;
+  assert.equal(states.at(-1).trees.length, 0, '로그아웃한 뒤에는 기록이 비어 있다');
+  assert.equal(states.some(state => state.trees.length && !state.trees.some(tree => tree.previewStub) && state.trees[0].moments.length === 600), false, '전체 문서를 적용하지 않았다');
+  assert.equal(session.snapshot().owned, false);
+  // 늦게 온 응답의 테마 표식(themeStorage)은 문서 저장본이 아니다 — 문서 저장본 키만 본다.
+  assert.equal(Array.from({ length: cache.length }, (_, i) => cache.key(i)).some(key => key.includes('workspace-cache')), false, '기기 저장본이 없다');
+});
+
+test('#1871 미리보기 뒤 전체 문서가 끝내 오지 않으면: 연결 끊김·서버 오류·로그인 만료 모두 기록을 비우고 안내하며 아무것도 저장하지 않는다', async () => {
+  for (const [label, verdict, phase] of [['연결 끊김', { reject: true }, 'offline'], ['서버 오류', { status: 503 }, 'offline'], ['로그인 만료', { status: 401, code: 'unauthenticated' }, 'login']]) {
+    let broken = true;
+    const h = await bigAccount({ beforeFull: () => (broken ? verdict : null) });
+    const cache = memStorage(), draft = memStorage(), states = [];
+    const session = createMemberSession({ api: h.api, openTreeId: () => null, afterPreview: async () => {}, delay: () => Promise.resolve(),
+      onState: state => states.push(state), draftStorage: draft, cacheStorage: cache });
+    await session.start();
+    assert.equal(states[0].trees.some(tree => tree.previewStub), true, label + ': 미리보기는 그려졌다');
+    assert.equal(session.status().phase, phase, label);
+    assert.equal(states.at(-1).trees.length, 0, label + ': 미리보기를 기록처럼 남겨 두지 않고 비운다(기기 저장본으로 먼저 그린 뒤 실패했을 때와 같다)');
+    assert.equal(session.snapshot().preview, false, label);
+    assert.equal(session.snapshot().owned, false, label);
+    assert.throws(() => session.apply('edit', {}, {}), label);
+    assert.equal(h.requests.some(line => /^(PUT|PATCH) /.test(line)), false, label + ': 저장 요청이 없다');
+    assert.equal(cache.length, 0, label + ': 기기 저장본이 없다');
+    assert.equal(draft.length, 0, label);
+    if (phase === 'offline') {
+      // 연결이 돌아오면 다시 시도로 열린다.
+      broken = false;
+      await session.act('retry');
+      assert.equal(session.status().phase, 'synced', label + ': 다시 시도');
+      assert.equal(session.snapshot().writable, true);
+      assert.equal(states.at(-1).trees.every(tree => !tree.previewStub && tree.moments.length === 600), true);
+    }
+  }
+});
+
+test('#1871 미리보기와 전체 문서가 어긋나면(그 사이 다른 기기가 저장): 전체 문서와 그 개정을 따르고 충돌 없이 이어서 저장한다', async () => {
+  const h = await bigAccount({ beforeFull: async ({ repo }) => {
+    // 미리보기를 받은 뒤, 전체 문서를 받기 전에 다른 기기가 둘째 트리 제목을 고쳐 저장한다.
+    const current = await repo.load({ productId: OPEN_PRODUCT, subjectId: 'usr_x' });
+    const doc = structuredClone(current.doc);
+    doc.trees[1].title = '다른 기기에서 고침';
+    await repo.commit({ productId: OPEN_PRODUCT, subjectId: 'usr_x', doc, expectedRevision: current.revision, clientKey: 'other-device', requestHash: 'other-device' });
+  } });
+  const states = [];
+  const session = createMemberSession({ api: h.api, openTreeId: () => h.trees[1].id, afterPreview: async () => {}, delay: () => Promise.resolve(),
+    onState: state => states.push(state), draftStorage: null, cacheStorage: memStorage() });
+  await session.start();
+  assert.equal(states[0].trees[1].title, h.trees[1].title, '미리보기는 옛 제목이다');
+  assert.equal(states.at(-1).trees[1].title, '다른 기기에서 고침', '전체 문서가 이긴다');
+  assert.equal(session.snapshot().revision, 2, '저장 기준 개정은 전체 문서의 것이다');
+  assert.equal(session.status().phase, 'synced');
+  session.apply('edit', { ...baseFields, title: '내가 고침' }, { treeId: h.trees[0].id, momentId: h.trees[0].moments[0].id });
+  await until(() => session.status().phase === 'synced' && h.requests.at(-1) === 'PATCH /api/workspace', '이어서 저장');
+  const stored = await h.repo.load({ productId: OPEN_PRODUCT, subjectId: 'usr_x' });
+  assert.equal(stored.revision, 3, '충돌(409) 없이 다음 개정으로 저장됐다');
+  assert.equal(stored.doc.trees[1].title, '다른 기기에서 고침', '다른 기기의 저장이 지워지지 않았다');
+  assert.equal(stored.doc.trees[0].moments[0].title, '내가 고침');
+});
+
+test('#1871 미리보기 문: 화면이 그려졌다는 신호가 오면 풀리고, 신호가 없어도 4초 상한에 풀리며, 화면이 없으면 기다리지 않는다', async () => {
+  const listeners = new Set();
+  const target = { addEventListener: (name, fn) => listeners.add(fn), removeEventListener: (name, fn) => listeners.delete(fn) };
+  const timers = [];
+  const make = extra => createPreviewGate({ target, eventName: 'lt41-view-ready', setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimer: () => {}, ...extra });
+  assert.equal(PREVIEW_WAIT_MS, 4000);
+  let waiting = make()();
+  assert.equal(listeners.size, 1);
+  assert.equal(timers.at(-1).ms, 4000);
+  [...listeners][0]();
+  assert.equal(await waiting, 'painted');
+  assert.equal(listeners.size, 0, '신호 뒤 듣기를 거둔다');
+  timers.at(-1).fn(); // 늦게 온 타이머는 아무 일도 하지 않는다
+  waiting = make()();
+  timers.at(-1).fn();
+  assert.equal(await waiting, 'timeout');
+  assert.equal(listeners.size, 0, '상한 뒤 듣기를 거둔다');
+  assert.equal(await make({ hasScreen: () => false })(), 'no-screen');
+  assert.equal(listeners.size, 0);
+  // 문이 거절돼도 전체 문서 적용은 이어진다(sync-controller의 afterPreview 처리).
+  const h = await bigAccount();
+  const session = createMemberSession({ api: h.api, openTreeId: () => null, afterPreview: () => Promise.reject(new Error('시험')), delay: () => Promise.resolve(), onState: () => {}, draftStorage: null, cacheStorage: null });
+  await session.start();
+  assert.equal(session.status().phase, 'synced');
 });

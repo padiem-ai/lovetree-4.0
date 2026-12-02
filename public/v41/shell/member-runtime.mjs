@@ -4,6 +4,7 @@ import {settleHomeTitleHint} from "../home-title-state.mjs";
 import {memberLoginUrl,shouldLoadMemberRecords} from "../member-entry.mjs";
 import {workspaceModel} from "../workspace-model.mjs";
 import {phase} from "../perf-phase.mjs";
+import {createPreviewGate} from "./preview-gate.mjs";
 import {createWorkspaceApi, setMemberRefreshStarted} from "../api.mjs";
 import {createMemberSession} from "../member-session.mjs";
 import {clearCachedWorkspace, readCachedWorkspace, readLoginSubject, forgetLoginSubject} from "../workspace-cache.mjs";
@@ -150,21 +151,17 @@ export function createMemberRuntime(ctx){
     if(!['shelf','tree','board'].includes(view))return undefined;
     return route?.treeId||accountPosition(localStorage,readLoginSubject(localStorage))?.treeId||null;
    };
-   // 미리보기 화면이 그려질 때까지만 기다린다(셸의 첫 그림 신호). 화면을 띄우지 않았으면 기다리지 않고,
-   // 신호가 끝내 오지 않아도 4초 뒤에는 전체 문서를 적용한다(보드는 첫 그림까지 1초가 넘게 걸릴 수 있다).
-   const afterPreview=()=>new Promise(resolve=>{
-    if(generation!==ctx.loadGeneration||!window.LT41){resolve();return;}
-    let timer=0;
-    const done=()=>{window.removeEventListener(MSG.viewReady,done);clearTimeout(timer);resolve();};
-    window.addEventListener(MSG.viewReady,done);
-    timer=setTimeout(done,4000);
-   });
+   // 미리보기 화면이 그려질 때까지만 전체 문서 적용을 미룬다(shell/preview-gate.mjs — 4초 상한의 까닭이 거기 있다).
+   const afterPreview=createPreviewGate({target:window,eventName:MSG.viewReady,hasScreen:()=>generation===ctx.loadGeneration&&!!window.LT41});
    let initialized=false,startupNotice='',session,previewMissing=null;
    session=createMemberSession({api,openTreeId,afterPreview,onGuard:read=>(0,ctx.workspaceGuardNotice)(read),onQuarantinedCount:count=>{if(generation===ctx.loadGeneration)ctx.setQuarantinedTreeCount(count);},onState:(state,selection,meta)=>{if(generation!==ctx.loadGeneration)return;try{
     // 계정 응답이 도착하면 프레임을 다시 띄우기 전에 기기 첫 그림 캐시부터 맞춘다.
     mirrorAccountViewPreferences(localStorage,state.prefs);
     // 4.1 기억 보드 저장·트리 편집(#984)·한마디 저장/자동 제목 보정(#1001): 화면이 이미 자기 상태를 들고 있으므로 셸은 모델만 갱신하고 iframe을 다시 그리지 않는다.
-    if(meta?.board||meta?.tree||meta?.moment){const projected=phase('model',()=>workspaceModel({revision:0,state},undefined,{validated:true}));ctx.model=projected;if(window.LT41){const tree=projected.trees.find(t=>t.id===window.LT41.tree.id);if(tree){window.LT41.tree=tree;window.LT41.trees=projected.trees;window.LT41.writable=meta.board?true:(ctx.source==='server'&&!!ctx.member?.snapshot().writable);if(meta.moment&&!meta.story){if(selection?.momentId&&tree.moments.some(m=>m.id===selection.momentId))window.LT41.momentId=selection.momentId;try{for(const f of (0,ctx.frames)())f.contentWindow?.postMessage({type:MSG.momentsSaved,treeId:tree.id,momentId:window.LT41.momentId},location.origin);}catch{}}}}return;}const snapshot=session.snapshot(),saved=accountPosition(localStorage,snapshot.subject)||{},active=parseSelectionRoute(location.hash),pending=!initialized&&active.scope!=='owner'?pendingOwnerRoute(sessionStorage):null,route=active.scope==='owner'?active:pending;let requested=selection||(0,ctx.stateSelection)();
+    if(meta?.board||meta?.tree||meta?.moment){const projected=phase('model',()=>workspaceModel({revision:0,state},undefined,{validated:true}));ctx.model=projected;if(window.LT41){const tree=projected.trees.find(t=>t.id===window.LT41.tree.id);if(tree){window.LT41.tree=tree;window.LT41.trees=projected.trees;window.LT41.writable=meta.board?true:(ctx.source==='server'&&!!ctx.member?.snapshot().writable);if(meta.moment&&!meta.story){if(selection?.momentId&&tree.moments.some(m=>m.id===selection.momentId))window.LT41.momentId=selection.momentId;try{for(const f of (0,ctx.frames)())f.contentWindow?.postMessage({type:MSG.momentsSaved,treeId:tree.id,momentId:window.LT41.momentId},location.origin);}catch{}}}}return;}const snapshot=session.snapshot(),saved=accountPosition(localStorage,snapshot.subject)||{};
+     // #1871: 미리보기는 서버가 주인을 확인하고 내준 기록이다. 확인이 끝나기 전에도 썸네일을 내 기록처럼 그린다(media-preview의 mediaContext).
+     ctx.ownerVerified=snapshot.preview===true;
+     const active=parseSelectionRoute(location.hash),pending=!initialized&&active.scope!=='owner'?pendingOwnerRoute(sessionStorage):null,route=active.scope==='owner'?active:pending;let requested=selection||(0,ctx.stateSelection)();
      if(snapshot.owned)(0,ctx.reflectTheme)(state.prefs?.theme);
      if(!initialized){if(route)requested=route;else if(!selection)requested=saved;
       // #583 '이 순간 열기': 맨 처음 주소(#my/network?tree=…&moment=…)로 열 때도 지도가 그 순간을 가운데 두게 한다 —
@@ -196,7 +193,7 @@ export function createMemberRuntime(ctx){
      if(initialized&&!meta&&!selection&&sameTree&&canRefresh&&ctx.source==='server'){
       ctx.model=projected;
       const tree=projected.trees.find(t=>t.id===context.tree.id);
-      Object.assign(context,{tree,trees:projected.trees,prefs:state.prefs,momentId:position.position.momentId,writable:!!ctx.member?.snapshot().writable});
+      Object.assign(context,{tree,trees:projected.trees,prefs:state.prefs,ownerVerified:ctx.ownerVerified,momentId:position.position.momentId,writable:!!ctx.member?.snapshot().writable});
       document.body.dataset.treeCount=String(projected.trees.length);
       (0,ctx.links)();
       for(const f of (0,ctx.frames)()){try{f.contentWindow?.postMessage({type:MSG.treesSaved,background:true,treeId:tree.id,momentId:context.momentId},location.origin)}catch(error){report(error,'기록 갱신 알림');}}
