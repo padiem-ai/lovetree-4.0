@@ -16,7 +16,7 @@ const jobBody=name=>{
   return tail.slice(0,next?.index??tail.length);
 };
 
-test('CGI 빈자리 판정은 선택된 16개 화면 잡 각각의 runs-on 출력을 제공한다',()=>{
+test('CGI 빈자리 판정은 선택된 화면 잡 각각의 runs-on 출력을 제공한다',()=>{
   const picker=jobBody('runner_picker');
   assert.match(picker,/secrets\.RUNNER_PICKER_TOKEN/);
   assert.match(picker,/needs\.screen-changes\.outputs\.jobs/);

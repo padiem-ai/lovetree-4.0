@@ -2,24 +2,29 @@ import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
-// 세 차례의 완료된 화면 CI 실행에서 측정한 잡별 평균 소요 시간(초).
-// 평균값이 같은 경우 잡 ID를 기준으로 정렬한다. 워크플로 실행 중에는 API로 재계산하지 않는다.
+// 2026-12-02(#1925): 완료된 전체 실행 다섯 차례에서 잰 잡별 평균 소요 시간(초).
+// 긴 잡 셋(공통 소유 검증 A·B, 저장 재적재)을 나눈 뒤의 값이다 — 나눈 잡은 옮긴 단계의 실측 시간을 더해 적었다.
+// CGI 빈자리는 평균이 긴 잡부터 받는다. 평균값이 같으면 잡 ID 순이다. 워크플로 실행 중에는 API로 다시 계산하지 않는다.
+// 가장 긴 잡이 9분(540초)을 넘지 않게 지킨다(tests/ci-pick-runners.test.mjs).
 export const AVG_SECONDS = Object.freeze({
-  'screen-map-a': 953,
-  'screen-common-a': 845,
-  'screen-board': 393,
-  'screen-book': 379,
-  'screen-shell-extra': 346,
-  'screen-home': 345,
-  'screen-book-screen': 288,
-  'screen-board-b': 284,
-  'screen-reload': 270,
-  'screen-map-b': 257,
-  'screen-common-b': 297,
-  'screen-home-followup': 246,
-  'screen-shell': 167,
-  'screen-shelf': 164,
-  'screen-home-1284': 95
+  'screen-common-a': 477,
+  'screen-home': 458,
+  'screen-board': 430,
+  'screen-common-c': 418,
+  'screen-board-b': 411,
+  'screen-common-d': 387,
+  'screen-book': 377,
+  'screen-common-b': 363,
+  'screen-shell-extra': 355,
+  'screen-moments': 352,
+  'screen-book-screen': 334,
+  'screen-shell': 323,
+  'screen-reload': 306,
+  'screen-home-followup': 290,
+  'screen-map-b': 275,
+  'screen-shelf': 250,
+  'screen-map-a': 214,
+  'screen-home-1284': 133
 });
 export const JOBS = Object.freeze(Object.keys(AVG_SECONDS));
 // 글꼴 차이로 화면 넘침 계측이 달랐던 책 시험은 항상 GitHub에서 실행한다.

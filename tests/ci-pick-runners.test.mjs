@@ -24,12 +24,18 @@ const runners = n => [
   { name: 'unrelated-runner', status:'online', busy: false }
 ];
 
-test('잡 목록 및 평균 정렬 기준은 16개 화면 잡이다', () => {
-  assert.equal(JOBS.length, 15);
+test('잡 목록 및 평균 정렬 기준은 18개 화면 잡이다', () => {
+  assert.equal(JOBS.length, 18);
   assert.deepEqual([...activeJobs('all')].sort(), [...JOBS].sort());
   assert.deepEqual(activeJobs('none'), []);
   assert.throws(() => activeJobs('screen-unknown'), /알 수 없는/);
-  assert.ok(AVG_SECONDS['screen-map-a'] > AVG_SECONDS['screen-home']);
+  assert.ok(AVG_SECONDS['screen-common-a'] > AVG_SECONDS['screen-home-1284']);
+});
+test('#1925 가장 긴 화면 잡의 평균은 9분 아래다 — 넘으면 잡을 나누거나 시험을 옮긴다', () => {
+  const longest = Object.entries(AVG_SECONDS).sort((a, b) => b[1] - a[1])[0];
+  assert.ok(longest[1] < 540, longest[0] + ' 평균 ' + longest[1] + '초');
+  for (const job of ['screen-moments', 'screen-common-c', 'screen-common-d'])
+    assert.ok(JOBS.includes(job), job + ' — 나눈 잡도 실행기 배정 목록에 있다');
 });
 test('CGI 0자리이면 모든 화면 잡은 GitHub로 간다', async () => {
   const result=await pickRunners(env, response(runners(0)));
@@ -40,22 +46,22 @@ test('CGI 0자리이면 모든 화면 잡은 GitHub로 간다', async () => {
 test('CGI 2자리면 실제 선택한 잡 중 평균이 긴 순서 2개만 배정한다', async () => {
   const settings = {...env, SCREEN_JOBS:'screen-home,screen-board,screen-map-a,screen-shelf'};
   const result=await pickRunners(settings, response(runners(2)));
-  assert.deepEqual(result.ordered, ['screen-map-a','screen-board','screen-home','screen-shelf']);
-  assert.deepEqual(result.chosen, ['screen-map-a','screen-board']);
+  assert.deepEqual(result.ordered, ['screen-home','screen-board','screen-shelf','screen-map-a']);
+  assert.deepEqual(result.chosen, ['screen-home','screen-board']);
   assert.deepEqual(result.labels['screen-board'], ['self-hosted','Linux','X64','cgi']);
   assert.deepEqual(result.labels['screen-common-a'], ['ubuntu-latest']);
 });
 test('CGI 4자리면 평균 긴 화면 잡 4개만 CGI로 배정한다', async () => {
   const result=await pickRunners(env, response(runners(4)));
-  assert.deepEqual(result.chosen, ['screen-map-a','screen-common-a','screen-board','screen-shell-extra']);
+  assert.deepEqual(result.chosen, ['screen-common-a','screen-home','screen-board','screen-common-c']);
   assert.equal(result.available, 4);
-  assert.equal(result.ordered.length, 15);
+  assert.equal(result.ordered.length, 18);
 });
-test('CGI 빈자리가 16개여도 책 관련 두 잡은 항상 GitHub에서 실행한다', async () => {
+test('CGI 빈자리가 18개여도 책 관련 두 잡은 항상 GitHub에서 실행한다', async () => {
   assert.deepEqual(CGI_EXCLUDED_JOBS, ['screen-book','screen-book-screen']);
-  const result = await pickRunners(env, response(runners(16)));
-  assert.equal(result.available, 16);
-  assert.equal(result.chosen.length, 13);
+  const result = await pickRunners(env, response(runners(18)));
+  assert.equal(result.available, 18);
+  assert.equal(result.chosen.length, 16);
   for(const job of CGI_EXCLUDED_JOBS) {
     assert.equal(result.ordered.includes(job), true, job+' 시험은 빠지지 않는다');
     assert.equal(result.chosen.includes(job), false, job+' CGI 배정 금지');
@@ -106,12 +112,12 @@ test('비어있는 화면 잡 목록에서도 API를 조회하지 않는다',asy
   assert.deepEqual(result.ordered,[]);
   assert.equal(result.chosen.length,0);
 });
-test('출력은 잡별로 16개이고 비밀 문자열을 포함하지 않는다',async()=>{
+test('출력은 잡별로 18개이고 비밀 문자열을 포함하지 않는다',async()=>{
   const result=await pickRunners(env,response(runners(2)));
   const output=githubOutputs(result);
-  assert.match(output,/screen_map_a=\["self-hosted","Linux","X64","cgi"\]/);
-  assert.match(output,/screen_home=\["ubuntu-latest"\]/);
-  assert.equal(output.split('\n').filter(x=>/^screen_.*=/.test(x)).length,15);
+  assert.match(output,/screen_common_a=\["self-hosted","Linux","X64","cgi"\]/);
+  assert.match(output,/screen_shelf=\["ubuntu-latest"\]/);
+  assert.equal(output.split('\n').filter(x=>/^screen_.*=/.test(x)).length,18);
   assert.doesNotMatch(output,/시험용-가짜값/);
   assert.doesNotMatch(githubSummary(result),/시험용-가짜값/);
 });
