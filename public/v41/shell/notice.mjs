@@ -2,6 +2,8 @@
 // 상태 안내('내 기록을 불러왔어요.' 등)는 다음 상태 변화에 다시 올 수 있는 정보지만, 방금 한 행동의
 // 결과 안내는 한 번뿐이다. 그래서 결과 안내는 holdMs 동안 지키고, 그동안 상태 안내는 덮지 않는다.
 // 시계·타이머를 주입해 시험에서 실제로 기다리지 않는다.
+import { paintStateActions } from '../state-notice.mjs';
+
 export const NOTICE_HOLD_MS = 3000;
 export const NOTICE_HIDE_MS = 6500;
 
@@ -38,11 +40,29 @@ export function createNotifier({ $, now = () => Date.now(), holdMs = NOTICE_HOLD
   let holdUntil = 0;
   let timer = null;
   const hide = () => { if (!$('toast')?.hidden) { $('toast').hidden = true; onHide(); } };
+  // #1940: 되돌리기 안내는 읽는 글 위에 뜨지 않고 위쪽 띠(#undo-feedback, 저장 실패 띠와 같은 부품)에 자리를 잡는다.
+  // 마우스나 초점이 안에 있는 동안은 시간을 멈춘다(공통 안내 시간 LTToastTimer). 띠 요소가 없는 환경(시험의 가짜 DOM)은 기존 토스트 길로 간다.
+  let stripTimer = null;
+  const hideStrip = () => { stripTimer?.cancel?.(); const bar = $('undo-feedback'); if (bar && !bar.hidden) bar.hidden = true; };
+  function showStrip(text, action) {
+    const bar = $('undo-feedback'), message = $('undo-message'), host = $('undo-actions');
+    if (!bar || !message || !host || typeof host.replaceChildren !== 'function') return false;
+    message.textContent = text;
+    paintStateActions(host, [{ label: action.label, onClick: () => { hideStrip(); action.run(); } }]);
+    bar.hidden = false;
+    const api = globalThis.LTToastTimer;
+    if (api?.createToastTimer) {
+      stripTimer = stripTimer || api.createToastTimer({ now, setTimer, clearTimer });
+      stripTimer.arm(bar, api.ACTION_TOAST_MS || 8000, hideStrip);
+    }
+    return true;
+  }
   // hold=true는 사용자의 방금 행동에 대한 결과 안내다. holdMs가 지나기 전에는 다른 안내로 덮지 않는다.
   function notify(text, { hold = false, action = null, visitorIntro = false, firstMomentIntro = false } = {}) {
     const at = now();
     if (hold) holdUntil = at + holdMs;
     else if (at < holdUntil) return false;
+    if (action?.placement === 'strip' && showStrip(text, action)) return true;
     // #368: 설정 창이 열려 있으면 창 안 상태 줄에, 아니면 토스트로 보여 준다.
     // #453 C2: 설정과 무관한 지난 안내가 창 안에 남지 않도록, 설정이 열려 있을 때만 그 줄에 쓴다.
     if ($('settings-feedback') && $('account-settings')?.open) $('settings-feedback').textContent = text;

@@ -3,6 +3,8 @@ import {homeTitleDecision} from '../../public/v41/home-title-state.mjs';
 import {homeCenterState} from '../../public/v41/header-state.mjs';
 import {fetchVideoStatus} from '../../public/v41/video-status.mjs';
 import originalCSS from './orbit-source.css?inline';
+import stateNoticeCSS from '../../public/v41/state-notice.css?inline';
+import {failedText,STATE_TEXT,paintStateNotice} from '../../public/v41/state-notice.mjs';
 import {embedUrl} from '../../public/v41/book-usability.mjs';
 import {displayMoment,dateStyleFromFrame} from '../../public/v41/moment-display.mjs';
 import {formatRange} from '../../public/v41/domain.mjs';
@@ -141,6 +143,13 @@ extraCSS+=`@keyframes lt-home-rise{from{opacity:0;transform:translateY(12px)}to{
 .lt-home-pending-orbit{width:42px;height:42px;border-radius:50%;border:1px solid var(--lt-gold-line);display:grid;place-items:center;box-shadow:0 0 28px var(--lt-gold-glow);animation:lt-home-wait-pulse 2.8s ease-in-out infinite}
 .lt-home-pending-orbit:before{content:'';width:8px;height:8px;border-radius:50%;background:var(--lt-gold-deep);box-shadow:0 0 14px var(--lt-gold-glow)}
 .lt-home-pending-label{font-size:12px;letter-spacing:.06em;white-space:nowrap}
+/* #1940: 처음 기록을 읽다 실패했을 때의 안내(상태 부품 .lt-state). 불러오는 중 표시와 같은 자리에서 대신 보인다. */
+.center .lt-home-failed{position:absolute;top:27%;left:50%;transform:translateX(-50%);width:min(340px,calc(100vw - 32px));z-index:3;pointer-events:auto}
+.center .lt-home-failed[hidden]{display:none}
+.center .lt-home-failed .lt-state{width:100%;background:var(--lt-stage)}
+.center .lt-home-failed .lt-state-title{margin:0;font-size:16px;line-height:1.5;font-weight:700;letter-spacing:0;color:var(--lt-pearl);opacity:1}
+.center .lt-home-failed .lt-state-detail{margin:0;font-size:13px;line-height:1.7;letter-spacing:0;color:var(--lt-pearl);opacity:1;max-width:none}
+.center[data-lt-load-failed]>.eyebrow,.center[data-lt-load-failed]>h1,.center[data-lt-load-failed]>p,.center[data-lt-load-failed]>.actions{visibility:hidden}
 .lt-home-pending-retry{font:inherit;font-size:12px;min-height:44px;padding:5px 12px;border:1px solid var(--lt-gold-line);border-radius:999px;background:var(--lt-stage);color:var(--lt-pearl);pointer-events:auto;cursor:pointer}
 @keyframes lt-home-wait-pulse{0%,100%{opacity:.58;transform:scale(.94)}50%{opacity:1;transform:scale(1.06)}}
 @media(prefers-reduced-motion:reduce){.lt-home-pending-orbit{animation:none}}
@@ -291,7 +300,7 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
  extraCSS+=`.lt-recent-fallback{--lt-tone:var(--lt-group-1);position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:6px;width:100%;height:100%;padding:10px;box-sizing:border-box;background:linear-gradient(155deg,color-mix(in srgb,var(--lt-tone) 34%,var(--lt-stage-2)),color-mix(in srgb,var(--lt-tone) 18%,var(--lt-stage)));color:var(--lt-pearl)}.lt-recent-fallback[data-tone="2"]{--lt-tone:var(--lt-group-2)}.lt-recent-fallback[data-tone="3"]{--lt-tone:var(--lt-group-3)}.lt-recent-fallback[data-tone="4"]{--lt-tone:var(--lt-group-4)}.lt-recent-fallback[data-tone="5"]{--lt-tone:var(--lt-group-5)}.lt-recent-fallback[data-tone="6"]{--lt-tone:var(--lt-group-6)}.lt-recent-fallback-letter{font-size:clamp(28px,6vw,44px);font-weight:700;line-height:1}.lt-recent-fallback-title{font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.recent-media[data-recent-state=failed] .recent-video-status[hidden]{display:none}:host([data-lt-theme=garden]) .lt-recent-fallback{color:var(--lt-ink);background:linear-gradient(155deg,color-mix(in srgb,var(--lt-tone) 22%,var(--lt-paper)),color-mix(in srgb,var(--lt-tone) 12%,var(--lt-stage)))}`;
  // #1695: 정상 썸네일은 남기고 작은 재생 불가 표시만 올린다. 후보가 없으면 공용 카드 한 벌로 대체한다.
  extraCSS+=`.recent-video-unavailable-note{display:none;position:absolute;right:10px;bottom:10px;z-index:3;padding:5px 8px;max-width:calc(100% - 20px);border:1px solid var(--lt-gold-line);border-radius:8px;background:color-mix(in srgb,var(--lt-stage) 90%,transparent);color:var(--lt-pearl);font:600 11px/1.3 var(--ui);pointer-events:none}.recent-media[data-recent-playback=unavailable]:not([data-recent-state=failed]) .recent-video-unavailable-note{display:block}.recent-media[data-recent-state=failed] .lt-recent-fallback{padding:0;background:transparent;display:block}.recent-media[data-recent-state=failed] .lt-recent-fallback>.lt-fallback-card{box-sizing:border-box;width:100%;height:100%;min-height:0;border:0;border-radius:0}:host([data-lt-theme=garden]) .recent-video-unavailable-note{background:var(--lt-paper);color:var(--lt-ink)}`;
- performance.mark('m1');shadow.innerHTML=`<style>${originalCSS}${extraCSS}.auth-entry{white-space:nowrap}</style><section class="app" aria-label="${SERVICE} 첫 화면"><div class="topbar"><span class="brand">${SERVICE} · MEMORY ORBIT</span><div class="top-actions"><button class="menuBtn" data-do="index">순간 목록</button>${authHtml}</div></div><div class="world"></div><div class="center-scrim" aria-hidden="true"></div><div class="center" data-lt-keep-clear${titlePending?' data-lt-title-pending':''}>${titlePending?'<div class="lt-home-pending-indicator" role="status" aria-live="polite" hidden><span class="lt-home-pending-orbit" aria-hidden="true"></span><span class="lt-home-pending-label">순간을 불러오는 중</span><button class="lt-home-pending-retry" type="button" data-do="title-retry" hidden>느리게 불러오고 있어요 · 다시 시도</button></div>':''}<div class="eyebrow lt-home-enter" style="--lt-home-order:0">${titlePending?'':titleDemo?'나의 첫 순간':'다시 만나 반가워요'}</div><h1 class="lt-home-enter" style="--lt-home-order:1">${titlePending?'':titleDemo?'좋아하는 순간부터.':'다시, 그 순간으로.'}</h1><p class="lt-home-enter" style="--lt-home-order:2">${titlePending?'':titleDemo?'간직하고 싶은 장면에 마음을 남겨 보세요.<br>지금 떠오르는 순간 하나면 충분해요.':'기억은 아직 여기에서 이어지고 있어요.'}</p>${recentMoment?renderedRecent:''}<div class="actions lt-home-enter"${titlePending?' inert aria-hidden="true"':''} style="--lt-home-order:4"><button class="subtleBtn primary-cta" data-do="${titleDemo?'new':'continue'}">${titlePending?'':titleDemo?NEW_TREE:'이어 보던 순간'}</button><button class="subtleBtn" data-do="${titleDemo?'continue':'new'}">${titlePending?'':titleDemo?'예시 순간 감상':NEW_TREE}</button><button class="subtleBtn" data-do="trees">${titlePending?'':GO_TREES}</button></div></div></section><dialog class="orbit-dialog" aria-label="순간 감상"></dialog>`;
+ performance.mark('m1');shadow.innerHTML=`<style>${originalCSS}${extraCSS}${stateNoticeCSS}.auth-entry{white-space:nowrap}</style><section class="app" aria-label="${SERVICE} 첫 화면"><div class="topbar"><span class="brand">${SERVICE} · MEMORY ORBIT</span><div class="top-actions"><button class="menuBtn" data-do="index">순간 목록</button>${authHtml}</div></div><div class="world"></div><div class="center-scrim" aria-hidden="true"></div><div class="center" data-lt-keep-clear${titlePending?' data-lt-title-pending':''}>${titlePending?'<div class="lt-home-pending-indicator" role="status" aria-live="polite" hidden><span class="lt-home-pending-orbit" aria-hidden="true"></span><span class="lt-home-pending-label">순간을 불러오는 중</span><button class="lt-home-pending-retry" type="button" data-do="title-retry" hidden>느리게 불러오고 있어요 · 다시 시도</button></div>':''}<div class="lt-home-failed" hidden></div><div class="eyebrow lt-home-enter" style="--lt-home-order:0">${titlePending?'':titleDemo?'나의 첫 순간':'다시 만나 반가워요'}</div><h1 class="lt-home-enter" style="--lt-home-order:1">${titlePending?'':titleDemo?'좋아하는 순간부터.':'다시, 그 순간으로.'}</h1><p class="lt-home-enter" style="--lt-home-order:2">${titlePending?'':titleDemo?'간직하고 싶은 장면에 마음을 남겨 보세요.<br>지금 떠오르는 순간 하나면 충분해요.':'기억은 아직 여기에서 이어지고 있어요.'}</p>${recentMoment?renderedRecent:''}<div class="actions lt-home-enter"${titlePending?' inert aria-hidden="true"':''} style="--lt-home-order:4"><button class="subtleBtn primary-cta" data-do="${titleDemo?'new':'continue'}">${titlePending?'':titleDemo?NEW_TREE:'이어 보던 순간'}</button><button class="subtleBtn" data-do="${titleDemo?'continue':'new'}">${titlePending?'':titleDemo?'예시 순간 감상':NEW_TREE}</button><button class="subtleBtn" data-do="trees">${titlePending?'':GO_TREES}</button></div></div></section><dialog class="orbit-dialog" aria-label="순간 감상"></dialog>`;
  const app=shadow.querySelector('.app'),world=shadow.querySelector('.world'),dialog=shadow.querySelector('dialog');
  const centerTitle=shadow.querySelector('.center');
  const pendingIndicator=centerTitle?.querySelector('.lt-home-pending-indicator');
@@ -307,6 +316,21 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   },5000);
   track(()=>{clearTimeout(pendingShowTimer);clearTimeout(pendingSlowTimer)});
  }
+ // #1940 4번: 처음 기록을 읽다 실패하면 셸이 문서에 data-lt-load-failed 를 남긴다. 그때는 '느리게 불러오고 있어요'가 아니라
+ // 무엇이 안 됐는지와 '다시 시도'를 보인다(글·단추는 상태 부품). 시간이 오래 걸리는 것(느림)과 실패를 가른다.
+ const failBox=centerTitle?.querySelector('.lt-home-failed');
+ const paintFailure=()=>{
+  if(!failBox||!centerTitle?.isConnected)return;
+  const state=window.parent.document.documentElement.dataset.ltLoadFailed||'';
+  if(!state){failBox.hidden=true;failBox.replaceChildren();centerTitle.removeAttribute('data-lt-load-failed');return;}
+  centerTitle.setAttribute('data-lt-load-failed',state);
+  clearTimeout(pendingShowTimer);clearTimeout(pendingSlowTimer);
+  if(pendingIndicator)pendingIndicator.hidden=true;
+  const text=failedText('내 기록');
+  paintStateNotice(failBox,{kind:'failed',title:text.title,detail:text.detail,actions:[{label:state==='retrying'?STATE_TEXT.retrying:STATE_TEXT.retry,primary:true,disabled:state==='retrying',onClick:()=>window.parent.document.dispatchEvent(new CustomEvent('lt41:retry-load'))}]});
+  failBox.hidden=false;
+ };
+ {const failObserver=new MutationObserver(paintFailure);failObserver.observe(window.parent.document.documentElement,{attributes:true,attributeFilter:['data-lt-load-failed']});track(()=>failObserver.disconnect());paintFailure();}
 
  const updateTitle=(isMember)=>{
   if(!centerTitle || !centerTitle.isConnected)return;

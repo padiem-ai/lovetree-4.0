@@ -129,12 +129,18 @@ export function createMemberRuntime(ctx){
     if(status.writable)void ctx.offerDiscover?.(newlyReachedTrees(null,(0,ctx.countTreeMoments)()).map(row=>row.treeId));
    }
    else if(status.phase==='login'&&!status.dirty&&document.body.dataset.member==='in')(0,ctx.notify)('로그인이 풀렸어요. 다시 로그인해 주세요.');/* #1175: 로그아웃 상태로 시작할 때(저장 연결 확인 401)는 진입만으로 알림을 띄우지 않는다 — 머리글의 로그인 단추가 이미 길을 알린다. */
-   else if(!status.dirty&&status.phase==='offline')(0,ctx.notify)(status.detail||'내 기록을 불러오지 못했어요.');
+   // #1940 4번: 처음 읽기에 실패하면 화면(빈 화면의 실패 카드·첫 화면의 실패 안내)이 '다시 시도'와 함께 알린다. 이미 열린 화면이 있을 때만 알림 줄로 알린다.
+   else if(!status.dirty&&status.phase==='offline'&&window.LT41&&ctx.current!=='src064-orbit.html')(0,ctx.notify)(status.detail||'내 기록을 불러오지 못했어요.');
+   // #1940: 첫 화면 안(그림자 뿌리 속 안내)이 읽을 수 있게 읽기 실패·다시 시도 중을 문서 표식으로 남긴다.
+   {const root=globalThis.document?.documentElement;if(root){
+    if(!status.dirty&&status.phase==='offline'&&!ctx.member?.snapshot().owned)root.dataset.ltLoadFailed='failed';
+    else if(status.phase==='checking'&&root.dataset.ltLoadFailed)root.dataset.ltLoadFailed='retrying';
+    else delete root.dataset.ltLoadFailed;}}
    (0,ctx.$)('write-menu').textContent=status.phase==='throttled'?'저장 대기':status.dirty?'저장 안 됨' :'＋ 순간 추가';
    // #1487: 로그인 확인을 기다리던 안쪽 화면은 확인이 끝난 이 순간에 빈 상태를 그린다(손님·읽기 실패).
    ctx.settleAuthWait?.();
    // #1109: 내 화면을 먼저 고른 경우 빈 판 안내를 회원 상태 알림이 덮지 않는다.
-   if(ctx.current!=='src064-orbit.html'&&ctx.source!=='share'&&!(0,ctx.$)('empty').hidden&&(!window.LT41||(0,ctx.$)('empty').dataset.emptyGuest==='1'))(0,ctx.paintEmptyForScreen)(ctx.current);
+   if(ctx.current!=='src064-orbit.html'&&ctx.source!=='share'&&!(0,ctx.$)('empty').hidden&&(!window.LT41||(0,ctx.$)('empty').dataset.emptyGuest==='1'||(0,ctx.$)('empty').dataset.emptyFailed==='1'))(0,ctx.paintEmptyForScreen)(ctx.current);
    else{(0,ctx.$)('empty-records').textContent=status.writable?'＋ 첫 트리 만들기':'내 기록 불러오기';(0,ctx.$)('empty-records').classList.toggle('primary',!!status.writable);(0,ctx.$)('empty-sample').classList.toggle('primary',!status.writable);}
    ctx.previousDirty=status.dirty;(0,ctx.renderAccount)();(0,ctx.flowNavigation)();document.body.dataset.member=ctx.member?.snapshot().owned?'in':'out';document.body.dataset.treeCount=String(ctx.model?.trees?.length||0);(0,ctx.applyAdvanced)();
   }
@@ -233,6 +239,7 @@ export function createMemberRuntime(ctx){
     leaveShare:{value:leaveShare}
   });
   return {mount(){
-
+    // #1940: 첫 화면(안쪽 화면)의 '다시 시도'도 같은 읽기 다시 시도를 탄다.
+    document.addEventListener('lt41:retry-load',()=>{void ctx.member?.act('retry');});
   }, memberStatus};
 }

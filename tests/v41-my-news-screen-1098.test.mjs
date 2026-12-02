@@ -27,7 +27,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 function hostHtml() {
   // 실제 창(index.html의 my-news-panel)과 같은 구조를 최소 호스트로 옮겨 그린다 — 셸 전체를 켜지 않고
   // 내 소식 조각만 실제 스타일(shell.css)로 잰다. 서버 응답은 #1159 응답 모양을 그대로 흉내 낸다.
-  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/v41/shell.css"><link rel="stylesheet" href="/v41/identity.css"></head><body style="margin:0">
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/v41/state-notice.css"><link rel="stylesheet" href="/v41/shell.css"><link rel="stylesheet" href="/v41/identity.css"></head><body style="margin:0">
 <div style="height:56px;display:flex;align-items:center;justify-content:flex-end;padding:0 16px;background:#0b0a10">
 <div class="account-slot" style="position:relative;display:inline-block">
 <button type="button" class="account-avatar" id="account-avatar" aria-haspopup="menu" aria-expanded="false">나</button>
@@ -40,7 +40,7 @@ function hostHtml() {
 <dialog id="my-news-panel" data-lt-panel="full" data-lt-return="account-my-news" aria-labelledby="my-news-title"><div class="panel-heading"><div><span class="eyebrow">내 소식</span><h2 id="my-news-title">내 소식</h2></div><button type="button" id="my-news-close" aria-label="내 소식 창 닫기" class="close">×</button></div>
 <p class="panel-note">내 트리·순간에 남겨진 ♡·댓글·담기를 하루별로 모아 최신순으로 보여 줍니다. 창을 열면 지금까지 읽은 것으로 남아요.</p>
 <div id="my-news-list" class="my-news-list"></div>
-<p id="my-news-error" class="panel-note" role="status" hidden></p>
+<div id="my-news-error" class="panel-note" role="status" hidden></div>
 <div class="updates-foot"><button type="button" id="my-news-foot-close">닫기</button></div>
 </dialog>
 <script type="module">
@@ -166,6 +166,19 @@ test('내 소식 화면 — 점(0이면 숨김)·창 열기·읽음 뒤 점 지�
     assert.match(await page.textContent('#my-news-error'), /소식을 불러오지 못했어요/);
     assert.equal(await page.evaluate(() => document.getElementById('my-news-list').textContent.trim()), '', '실패한 목록 내용은 남지 않는다');
     assert.equal(await page.evaluate(() => document.getElementById('account-avatar').classList.contains('has-dot')), true, '읽음 표시가 남지 않았으므로 점은 그대로다');
+    // #1940 22번: 글 한 줄과 '닫기'뿐이던 실패 안내에 '다시 시도'가 있다(44px 이상). 누르면 다시 받아 와 목록이 그려지고 안내는 걷힌다.
+    const retry = page.locator('#my-news-error button');
+    assert.equal(await retry.count(), 1, '다시 시도 단추가 하나 있다');
+    assert.equal((await retry.textContent()).trim(), '다시 시도');
+    const rb = await retry.boundingBox();
+    assert.ok(rb.width >= 44 && rb.height >= 44, `다시 시도 누름 영역 44×44 이상(${Math.round(rb.width)}×${Math.round(rb.height)})`);
+    assert.match(await page.textContent('#my-news-error'), /내 소식을 불러오지 못했어요/, '무엇이 안 됐는지 말한다');
+    const newsCalls = await page.evaluate(() => window.__host.apiLog.news);
+    await page.evaluate(() => { window.__host.newsAnswer = { ok: true, lines: [{ day: '2026-11-22', kind: 'heart', count: 5, treeId: 't1', momentId: 'm1' }], lastReadAt: '2026-11-22T09:00:00.000Z' }; });
+    await retry.click();
+    await page.waitForFunction(() => document.getElementById('my-news-error').hidden === true && document.querySelectorAll('.my-news-label').length === 1, null, { timeout: 10000 });
+    assert.equal(await page.evaluate(() => window.__host.apiLog.news), newsCalls + 1, '다시 시도는 목록을 한 번 더 받는다');
+    assert.ok(await page.evaluate(() => document.getElementById('my-news-panel').open), '창은 그대로 열려 있다');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.getElementById('my-news-panel').open);
   });
@@ -255,7 +268,7 @@ test('방문 쓰기 ①~⑤ — 메모리 저장소와 세 구분된 세션으�
   fallback:createMomentCommunityHandler({authenticate,service:momentService,productId:PRODUCT,
    fallback:createCommunityHandler({authenticate,service:treeService,productId:PRODUCT})})});
 
- const host=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/v41/shell.css"><link rel="stylesheet" href="/v41/community.css"><link rel="stylesheet" href="/v41/identity.css"></head><body>
+ const host=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/v41/state-notice.css"><link rel="stylesheet" href="/v41/shell.css"><link rel="stylesheet" href="/v41/community.css"><link rel="stylesheet" href="/v41/identity.css"></head><body>
  <button id="open-btn" type="button">둘러보기</button><button id="news-open" type="button">내 소식</button>
  <dialog id="community-panel"><header><button data-close="community-panel" type="button">×</button></header><div class="community-tabs"><button type="button" id="community-tab-trees">트리</button><button type="button" id="community-tab-moments">순간</button></div><form id="community-search-form"><label for="community-query">가수·노래·무대 찾기</label><input id="community-query" type="search" maxlength="80" autocomplete="off"><label class="community-sort-label"><span>정렬</span><select id="community-sort"><option value="newest">최신순</option><option value="popular">많이 담긴 순</option></select></label><button type="submit">찾기</button></form><div class="community-group-rail"><div id="community-groups" role="group" tabindex="0"></div></div><p id="community-feedback" role="status"></p><section id="community-list"></section><button id="community-more" type="button" hidden>다음</button><dialog id="community-preview"></dialog></dialog>
  <dialog id="my-news-panel" data-lt-panel="full"><div class="panel-heading"><h2>내 소식</h2><button type="button" id="my-news-close">닫기</button></div><div id="my-news-list" class="my-news-list"></div><p id="my-news-error" role="status" hidden></p></dialog>
@@ -423,4 +436,56 @@ test('#1846 새 답글: 내 소식 점과 목록이 390·1440 밤·정원에서 
    }finally{await ctx.close();}
   }
  }finally{if(browser)await browser.close();await new Promise(done=>server.close(done));}
+});
+
+
+// #1940 22번: 내 소식을 못 불러왔을 때 글 한 줄과 '닫기'뿐이던 것에 '다시 시도'를 준다. 글자 대비는 4.5:1 이상(정원에서 3.46:1이던 것).
+// 실제 셸을 가짜 서버(내 소식 요청만 오류)로 연다. 누르면 같은 요청을 한 번 더 한다.
+test('#1940 22번 내 소식 읽기 실패: 안내와 다시 시도(44px 이상), 글자 대비 4.5:1 이상(1440·390 밤·정원)', { skip: skip || !REQUIRE ? skip || 'LT_MY_NEWS_REQUIRE=1 일 때 실행' : false, timeout: 240000 }, async () => {
+  const { openShellState, CONTRAST_FN } = await import('./helpers/shell-states.mjs');
+  const { serve: serveShell } = await import('./helpers/screen-audit.mjs');
+  const server = await serveShell();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const rows = [];
+  try {
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden'], [1440, 900, 'garden']]) {
+      const fail = { news: 500 };
+      const { ctx, page, errors } = await openShellState(browser, origin, { kind: 'member', screen: 'book', width, height, theme, fail });
+      const label = `${width}×${height} ${theme}`;
+      try {
+        const reads = [];
+        page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === '/api/community/my-news') reads.push(r.method()); });
+        await page.evaluate(() => document.getElementById('account-my-news').click());
+        await page.waitForFunction(() => document.getElementById('my-news-panel')?.open, null, { timeout: 15000 });
+        await page.waitForSelector('#my-news-error .lt-state', { timeout: 10000 });
+        const m = await page.evaluate(() => {
+          const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+          const card = document.querySelector('#my-news-error .lt-state');
+          const button = card.querySelector('button');
+          return { text: card.innerText.replace(/\s+/g, ' '), button: box(button), buttonText: button.textContent.trim(), card: box(card), vw: innerWidth, vh: innerHeight, errorHidden: document.getElementById('my-news-error').hidden };
+        });
+        rows.push({ label, ...m });
+        assert.equal(m.errorHidden, false, label + ': 실패 안내가 보인다');
+        assert.match(m.text, /내 소식을 불러오지 못했어요/, label + ': 무엇이 안 됐는지(' + m.text + ')');
+        assert.equal(m.buttonText, '다시 시도', label + ': 다시 시도 단추');
+        assert.ok(m.button.w >= 44 && m.button.h >= 44, label + ': 누름 영역 44×44 이상(' + Math.round(m.button.w) + '×' + Math.round(m.button.h) + ')');
+        assert.ok(m.card.x >= 0 && m.card.r <= m.vw, label + ': 안내가 화면 폭 안');
+        for (const sel of ['#my-news-error .lt-state-title', '#my-news-error .lt-state-detail', '#my-news-error button']) {
+          const c = await page.evaluate(CONTRAST_FN, sel);
+          assert.ok(c.ratio >= 4.5, label + ': ' + sel + ' 글자 대비 ' + c.ratio + ' (기준 4.5)');
+        }
+        const before = reads.length;
+        await page.locator('#my-news-error button').click();
+        await page.waitForFunction((n) => true, before);
+        await page.waitForTimeout(800);
+        assert.equal(reads.length, before + 1, label + ': 다시 시도는 내 소식을 한 번 더 요청한다');
+        assert.deepEqual(errors, [], label + ': 화면 오류 없음');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    console.log('#1940 22번 내 소식 읽기 실패', JSON.stringify(rows));
+    await browser.close();
+    await new Promise((ok) => server.close(ok));
+  }
 });

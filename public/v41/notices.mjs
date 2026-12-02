@@ -1,3 +1,5 @@
+import { STATE_TEXT, emptyText, failedText, paintStateNotice } from './state-notice.mjs';
+
 const KIND_LABEL = { service: '서비스', maintenance: '점검', terms: '약관', account: '계정', feature: '기능', guide: '안내' };
 const PRIORITY_RANK = { critical: 0, important: 1, info: 2 };
 
@@ -12,6 +14,8 @@ function writeIds(key, ids) {
 
 export function createNotices(ctx) {
   let items = [];
+  // #1940 31번: 목록이 비었을 때와 아직 못 받았을 때·못 받았을 때를 가른다(비었다고 말하면 못 받은 것을 숨긴다).
+  let loadState = 'loading';
   const banner = document.getElementById('notice-banner');
   const bannerText = document.getElementById('notice-banner-text');
   const bannerLink = document.getElementById('notice-banner-link');
@@ -40,6 +44,13 @@ export function createNotices(ctx) {
   function renderList() {
     if (!list) return;
     list.replaceChildren();
+    if (!items.length) {
+      if (loadState === 'failed') paintStateNotice(list, { kind: 'failed', ...failedText('공지'), actions: [{ label: STATE_TEXT.retry, primary: true, onClick: () => { void load(); } }] });
+      else if (loadState === 'ok') paintStateNotice(list, { kind: 'empty', ...emptyText('공지', '새 공지가 올라오면 여기에 모여요.') });
+      else paintStateNotice(list, { kind: 'loading', title: STATE_TEXT.loading });
+      entry?.classList.remove('has-dot');
+      return;
+    }
     for (const item of items) {
       const article = document.createElement('article');
       article.className = 'notice-item';
@@ -122,14 +133,15 @@ export function createNotices(ctx) {
         const data = await response.json();
         items = Array.isArray(data.items) ? data.items : [];
         if (!owned()) for (const item of items) item.seen = seenIds().includes(item.id);
+        loadState = 'ok';
         renderList();
-      }
+      } else { loadState = 'failed'; renderList(); }
       const activeResponse = await fetch('/api/notices/active?channel=banner', { credentials: 'same-origin' });
       if (activeResponse.ok) {
         const data = await activeResponse.json();
         showBanner(chooseBanner(Array.isArray(data.items) ? data.items : []));
       }
-    } catch {}
+    } catch { if (loadState !== 'ok') { loadState = 'failed'; renderList(); } }
   }
 
   function open() {
@@ -150,6 +162,7 @@ export function createNotices(ctx) {
       renderList();
     });
     addEventListener('focus', () => { void load(); });
+    renderList();
     void load();
   } };
 }

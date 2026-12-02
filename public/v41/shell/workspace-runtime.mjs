@@ -8,6 +8,7 @@ import {createTreeTips} from "./tree-tips.mjs";
 import {askAppConfirm} from "../confirm.mjs";
 import {isVisitMode} from "../visit-mode.mjs";
 import {isPersonHash} from "../person-route.mjs";
+import {failedText,STATE_TEXT} from "../state-notice.mjs";
 
 export function createWorkspaceRuntime(ctx){
   let shellConnections, mapMetaText, mountConnectionTool, setConnectionCount, connectionDirty, links, motionPaused, shellTreeTips, anyDialogOpen, tipsFollowDialogs, closeTreeTips, accountMenuOpen, tipsFollowAccountMenu, showTreeTips, syncTreeTips, navBar, narrowNav, onExploreRoute;
@@ -64,21 +65,41 @@ export function createWorkspaceRuntime(ctx){
   // #453 D2: 빈 화면 문구·단추는 계정 상태에 맞춘다. 로그인한 사람에게 '로그인한 계정의 기록을 불러오세요'는 어색하고,
   // 백업 파일 열기는 계정 없이 쓰는 입구라 로그인 상태에서는 숨긴다(로그아웃은 지금 그대로 둔다).
   // 2026-11-17 대표 결정: 트리 0개 계정이 서재·책·보드·지도탭을 열면 그 화면의 빈 상태를 보여 준다.
+  // #1940: 처음 기록을 읽다 실패한 상태(서버에 닿지 못함). 로그인 여부를 모르는 채로 '로그인하면…'을 보이지 않는다.
+  // 다시 시도하는 동안(확인 중)에도 실패 문구를 유지해 로그아웃 문구로 번쩍이지 않게 한다.
+  function loadFailure(){
+    const snap=ctx.member?.snapshot();
+    if(!snap||snap.owned||snap.dirty)return null;
+    if(snap.phase==='offline')return 'failed';
+    if(snap.phase==='checking'&&(0,ctx.$)('empty').dataset.emptyFailed==='1')return 'retrying';
+    return null;
+  }
   function paintEmptyForScreen(file){
     const shareHome=(0,ctx.$)('empty-share-home');if(shareHome)shareHome.hidden=true;
     const empty=(0,ctx.$)('empty');
     const owned=!!ctx.member?.snapshot().owned;
+    const failure=loadFailure();
     const shelf=file==='track32-bookshelf.html';
     if(shelf&&owned)empty.dataset.emptyView='shelf';else delete empty.dataset.emptyView;
-    if(!owned){
-      // 2026-11-23: 로그아웃 탭은 예시 트리 대신 보드와 같은 빈 상태를 보여 준다.
-      const name=({'track32-bookshelf.html':'서재','track61-tree.html':'트리','track59-sketchbook.html':'책','track58-pinboard.html':'보드','track56-network.html':'지도','track60-graph.html':'지도'})[file]||'기록';
+    // 2026-11-23: 로그아웃 탭은 예시 트리 대신 보드와 같은 빈 상태를 보여 준다.
+    const name=({'track32-bookshelf.html':'서재','track61-tree.html':'트리','track59-sketchbook.html':'책','track58-pinboard.html':'보드','track56-network.html':'지도','track60-graph.html':'지도'})[file]||'기록';
+    if(!owned&&failure){
+      // #1940 4번: 읽기에 실패한 것은 로그아웃이 아니다. 로그인하라고 하지 않고 무엇이 안 됐는지와 '다시 시도'를 보인다(상태 부품 글).
+      const text=failedText('내 '+name);
+      delete empty.dataset.emptyGuest;
+      empty.dataset.emptyFailed='1';
+      empty.querySelector('h1').textContent=text.title;
+      empty.querySelector('p').textContent=text.detail;
+      (0,ctx.$)('empty-records').textContent=failure==='retrying'?STATE_TEXT.retrying:STATE_TEXT.retry;
+      (0,ctx.$)('empty-records').disabled=failure==='retrying';
+    }else if(!owned){
+      delete empty.dataset.emptyFailed;(0,ctx.$)('empty-records').disabled=false;
       empty.dataset.emptyGuest='1';
       empty.querySelector('h1').textContent=`로그인하면 내 ${name}${name==='책'?'이':'가'} 보여요`;
       empty.querySelector('p').textContent='로그인한 계정의 기록을 이 화면에서 볼 수 있어요.';
       (0,ctx.$)('empty-records').textContent='로그인';
     }else{
-      delete empty.dataset.emptyGuest;
+      delete empty.dataset.emptyGuest;delete empty.dataset.emptyFailed;(0,ctx.$)('empty-records').disabled=false;
       empty.querySelector('h1').textContent=shelf?'아직 책장이 비어 있어요.':'아직 트리가 없어요.';
       empty.querySelector('p').textContent=shelf?'첫 순간을 담으면 책장에 책이 꽂혀요.':'좋아하는 영상 주소 하나면 시작돼요.';
       (0,ctx.$)('empty-records').textContent=shelf?'＋ 새 트리':'＋ 첫 순간 추가';

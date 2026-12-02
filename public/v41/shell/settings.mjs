@@ -215,7 +215,8 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  paintScreenControls();
  $('account-logout').onclick=()=>{closeAccountMenu();$('logout').click();};
 // #368: 빈 화면의 "내 기록 불러오기" — 로그아웃이면 로그인으로, 읽기 전용이면 설정 "내 데이터"로, 평소엔 순간 추가(새 트리)로.
-$('empty-records').onclick=()=>{if(!deps.member?.snapshot().owned){
+$('empty-records').onclick=()=>{if($('empty').dataset.emptyFailed==='1'){void deps.member?.act('retry');return;}
+  if(!deps.member?.snapshot().owned){
   if($('empty').dataset.emptyGuest==='1'){
    // 2026-11-23: 서재·책·보드·지도에서 로그인해도 같은 화면으로 돌아온다.
    const next='/v41/'+(location.hash||'#home');
