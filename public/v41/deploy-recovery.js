@@ -12,12 +12,23 @@
       const doc = host.document;
       if (!doc.body) { doc.addEventListener('DOMContentLoaded', show, { once: true }); return; }
       if (doc.getElementById('lt-deploy-recovery')) return;
+      // #1940 21번: 검은 화면에 단추만 두지 않고 무슨 일인지(새 버전)와 다음에 할 일(다시 불러오기)을 상태 부품(.lt-state)으로 보인다.
+      // 이 파일은 모듈이 아닌 일반 스크립트라 글을 state-notice.mjs 에서 가져오지 못한다 — 같은 모양·같은 클래스를 쓴다.
+      // 옛 화면(새 배포 전에 열어 둔 탭)에는 부품 CSS 연결이 없으므로 없으면 붙인다.
+      if (!doc.querySelector('link[href$="state-notice.css"]')) {
+        const link = doc.createElement('link'); link.rel = 'stylesheet'; link.href = '/v41/state-notice.css';
+        (doc.head || doc.documentElement).append(link);
+      }
       const box = doc.createElement('div');
       box.id = 'lt-deploy-recovery'; box.setAttribute('role', 'alert');
+      const card = doc.createElement('div'); card.className = 'lt-state'; card.dataset.kind = 'notice';
+      const title = doc.createElement('p'); title.className = 'lt-state-title'; title.textContent = '새 버전이 나왔어요';
+      const detail = doc.createElement('p'); detail.className = 'lt-state-detail'; detail.textContent = '화면을 새로 불러오면 새 모습으로 열려요.';
+      const actions = doc.createElement('div'); actions.className = 'lt-state-actions';
       const button = doc.createElement('button');
-      button.type = 'button'; button.textContent = '새 버전이 있어요 — 다시 불러오기';
+      button.type = 'button'; button.className = 'primary'; button.textContent = '다시 불러오기';
       button.addEventListener('click', () => host.location.reload());
-      box.append(button); doc.body.append(box);
+      actions.append(button); card.append(title, detail, actions); box.append(card); doc.body.append(box);
     };
     const recover = () => {
       if (recovering) return;

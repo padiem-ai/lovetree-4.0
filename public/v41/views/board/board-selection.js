@@ -16,6 +16,10 @@
     document
       .querySelectorAll('.card')
       .forEach(c => c.classList.toggle('selected', c.dataset.id === id));
+    // #1919 51번: 큰 판 전체 보기의 가벼운 판도 고른 순간을 표시한다.
+    document
+      .querySelectorAll('.boardDot')
+      .forEach(c => c.classList.toggle('selected', c.dataset.id === id));
     if (open) {
       let m = moments.find(x => x.id === id);
       const _ti = titleInfo(m);
@@ -65,6 +69,10 @@
     document
       .querySelectorAll('.card')
       .forEach(c => c.classList.toggle('selected', c.dataset.id === id));
+    // #1919 51번: 큰 판 전체 보기의 가벼운 판도 고른 순간을 표시한다.
+    document
+      .querySelectorAll('.boardDot')
+      .forEach(c => c.classList.toggle('selected', c.dataset.id === id));
     if (open) {
       let m = moments.find(x => x.id === id);
       if (!m) return;
@@ -80,6 +88,9 @@
       const _heart = $('#dHeart'),
         _input = $('#dHeartInput'),
         _save = $('#dHeartSave');
+      // #1919 9번: 저장할 수 없는 보드(공유 주소로 연 방문자)에는 마음 적기 칸·'마음 저장'을 내지 않는다 — 적어도 저장되지 않는다.
+      // 남긴 마음이 없으면 그 줄(이름표 포함)을 통째로 접는다.
+      const _canWrite = canEditBoard;
       if (_heart) {
         if (m.memo) {
           _heart.hidden = false;
@@ -90,11 +101,13 @@
           _heart.hidden = true;
           _heart.textContent = '';
           if (_input) {
-            _input.hidden = false;
+            _input.hidden = !_canWrite;
             _input.value = '';
           }
-          if (_save) _save.hidden = false;
+          if (_save) _save.hidden = !_canWrite;
         }
+        const _section = _heart.closest('.section');
+        if (_section) _section.hidden = !m.memo && !_canWrite;
       }
       const _treeName = document.getElementById('treeTitleText')?.textContent || '';
       $('#dBasic').innerHTML =

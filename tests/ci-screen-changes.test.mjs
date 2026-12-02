@@ -63,12 +63,21 @@ test('#1069 화면 잡의 Playwright 버전은 잠금 파일에서 읽는다', (
   const version = lock.packages['node_modules/playwright'].version;
   assert.ok(!/1\.49\.1/.test(workflow), '옛 하드코딩 버전이 남아 있지 않다');
   assert.ok(workflow.includes("hashFiles('package-lock.json')"), '캐시 키가 잠금 파일에서 유도된다');
-  const installs = workflow.match(/playwright@\$\(node -p "require\('\.\/package-lock\.json'\)\.packages\['node_modules\/playwright'\]\.version"\)/g) || [];
+  // #1923·#1925: 설치는 잠금 파일대로(npm ci) 한다 — 잠금 파일을 무시하고 저장소에 묻던 `npm i --no-save --no-package-lock`은 저장소 응답이 멈추면 잡 하나가 몇 분씩 늘었다.
+  const installs = workflow.match(/^ +npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000$/gm) || [];
+  assert.ok(!/npm i --no-save --no-package-lock/.test(workflow), '잠금 파일을 무시하는 설치가 남아 있지 않다');
   // #1413: 셸 화면 잡을 둘로 나누고(3단계) 지도 대비 잡에서 서재·날짜 잡을 떼어 내(4단계) 보드 잡을 둘로 나눠(5단계)
-  // Playwright 설치 구간은 16곳이다.
+  // Playwright 설치 구간은 16곳이다. #1925: 긴 잡 셋을 나눠 화면 잡이 셋 늘고(공통 C·D, 순간 보기),
+  // 따로 설치하던 '첫 화면 휴대폰' 잡은 '첫 화면 후속'에 합쳐 없어졌다 — 화면 잡 17곳 + 배포 검사 1곳.
   // 밤 측정 쪽도 같은 규칙을 지킨다.
-  assert.equal(installs.length, 15, `PR 화면 잡 15곳이 모두 잠금 파일 버전을 쓴다(실측 ${installs.length})`);
+  assert.equal(installs.length, 19, `화면 잡 17곳·배포 검사·겉모습 비교가 모두 잠금 파일대로 설치한다(실측 ${installs.length})`);
   const nightly = readFileSync(new URL('../.github/workflows/nightly-screen-perf.yml', import.meta.url), 'utf8');
+  // 밤 측정과 운영 배포 뒤 검사도 같은 설치를 쓴다(#1923) — 잠금 파일을 무시하는 설치가 남아 있지 않다.
+  const production = readFileSync(new URL('../.github/workflows/production-postdeploy.yml', import.meta.url), 'utf8');
+  for (const [name, text] of [['밤 측정', nightly], ['운영 배포 뒤 검사', production]]) {
+    assert.ok(!/npm i --no-save --no-package-lock/.test(text), name + ': 잠금 파일을 무시하는 설치가 남아 있지 않다');
+    assert.match(text, /^ +npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000$/m, name + ': 잠금 파일대로 설치한다');
+  }
   assert.ok(!/playwright@\d/.test(nightly) && nightly.includes("hashFiles('package-lock.json')"), '밤 측정도 하드코딩 버전 없이 잠금 파일을 쓴다');
   const actual = execFileSync(process.execPath, ['-p', "require('./package-lock.json').packages['node_modules/playwright'].version"], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }).trim();
   assert.equal(actual, version, `실제로 읽힌 버전(${actual})이 잠금 파일(${version})과 같다`);
@@ -145,9 +154,9 @@ test('#1611 aggregate accepts only complete selected results', async () => {
     deploy:changed==='true'?{result:'success',outputs:{previewUrl:'https://candidate.lovetree-4-0.pages.dev',postdeploy:'success'}}:{result:'skipped'},
     ...Object.fromEntries(SELECTABLE_JOBS.map(j => [j,{result:jobs==='all'||jobs.split(',').includes(j)?'success':'skipped'}]))
   });
-  for (const jobs of ['screen-board,screen-common-a,screen-common-b','screen-home,screen-home-1284,screen-common-a,screen-common-b','all']) {
+  for (const jobs of ['screen-board,screen-common-a,screen-common-b,screen-common-c,screen-common-d','screen-home,screen-home-followup,screen-common-a,screen-common-b,screen-common-c,screen-common-d','all']) {
     assert.equal(checkScreenResults(build(jobs)).ok,true);
-    const picked=jobs==='all'?'screen-home-1284':jobs.split(',')[0];
+    const picked=jobs==='all'?'screen-home-followup':jobs.split(',')[0];
     for (const result of ['failure','cancelled','skipped']) {
       const n=build(jobs); n[picked]={result}; assert.equal(checkScreenResults(n).ok,false);
     }
@@ -168,10 +177,13 @@ test('#1413 5단계: 옮긴 시험 위치·보드 둘째 잡 고르기·공통 �
   const moved = {
     'screen-board-b': ['tests/v41-tree-layout-777.test.mjs',
       'tests/v41-932-937-board-legend.test.mjs', 'tests/v41-bottom-links-850.test.mjs', 'tests/v41-orbit-535-float-overlap.test.mjs'],
-    'screen-reload': ['tests/v41-explore-moments-1025.test.mjs', 'tests/v41-1286-moments.test.mjs', 'tests/v41-explore-sort-search-1363.test.mjs'],
+    'screen-reload': ['tests/v41-explore-moments-1025.test.mjs', 'tests/v41-explore-sort-search-1363.test.mjs'],
     'screen-book-screen': ['tests/v41-book-long-note.test.mjs'],
-    'screen-common-b': ['tests/v41-a11y-514-remaining.test.mjs', 'tests/v41-local-date-547.test.mjs',
-      'tests/v41-a11y-views.test.mjs', 'tests/v41-share-guest-635.test.mjs'],
+    'screen-common-b': ['tests/v41-local-date-547.test.mjs', 'tests/v41-a11y-views.test.mjs'],
+    // #1925: 가장 긴 세 잡을 9분 아래로 나누며 옮긴 시험(명령·환경값·시간 상한은 그대로 — tests/ci-screen-common.test.mjs).
+    'screen-moments': ['tests/v41-1286-moments.test.mjs'],
+    'screen-common-c': ['tests/v41-a11y-514-remaining.test.mjs', 'tests/v41-frame-blank-996.test.mjs'],
+    'screen-common-d': ['tests/v41-share-guest-635.test.mjs'],
   };
   for (const [job, files] of Object.entries(moved)) for (const f of files) {
     const owners = Object.entries(jobs).filter(([, set]) => set.has(f)).map(([name]) => name);
@@ -183,7 +195,9 @@ test('#1413 5단계: 옮긴 시험 위치·보드 둘째 잡 고르기·공통 �
   assert.ok(selectJobs(['public/v41/views/board/board.js'], jobs, screen, helpers).split(',').includes('screen-board'));
   assert.ok(selectJobs(['tests/v41-orbit-535-float-overlap.test.mjs'], jobs, screen, helpers).split(',').includes('screen-board-b'));
   assert.equal(selectJobs(['tests/v41-share-guest-635.test.mjs'], jobs, screen, helpers), 'all');
-  assert.ok(selectJobs(['tests/v41-1284-home.test.mjs'], jobs, screen, helpers).split(',').includes('screen-home-1284'));
+  // #1925: 2분짜리 '첫 화면 휴대폰' 잡은 '첫 화면 후속' 잡에 합쳤다.
+  assert.ok(selectJobs(['tests/v41-1284-home.test.mjs'], jobs, screen, helpers).split(',').includes('screen-home-followup'));
+  assert.deepEqual(Object.entries(jobs).filter(([, set]) => set.has('tests/v41-1284-home.test.mjs')).map(([name]) => name), ['screen-home-followup']);
   const workflow = readFileSync(new URL('../.github/workflows/preview-check.yml', import.meta.url), 'utf8');
   const jobBody = (key) => { const s = workflow.indexOf(`\n  ${key}:\n`); const rest = workflow.slice(s + 1); const m = rest.slice(3).search(/\n  [a-z0-9-]+:\n/); return m < 0 ? rest : rest.slice(0, m + 3); };
   const header = (body) => body.slice(0, body.indexOf('\n    steps:'));
@@ -201,12 +215,12 @@ test('#1413 5단계: 옮긴 시험 위치·보드 둘째 잡 고르기·공통 �
   const gate = (j) => ({ result: 'success', outputs: { changed: 'true', jobs: j, preview_required: 'true' } });
   const complete = (j, override) => ({'screen-changes':gate(j),deploy:{result:'success',outputs:{previewUrl:'https://candidate.lovetree-4-0.pages.dev',postdeploy:'success'}},...Object.fromEntries(Object.keys(jobs).map(k=>[k,{result:j==='all'||j.split(',').includes(k)?'success':'skipped'}])),...override});
   assert.equal(checkScreenResults(complete('all', {'screen-board-b':{result:'failure'}})).ok, false);
-  assert.equal(checkScreenResults(complete('screen-board,screen-board-b,screen-common-a,screen-common-b', {'screen-board-b':{result:'skipped'}})).ok, false, '보드를 골랐는데 보드 둘째가 건너뛰면 실패');
-  assert.equal(checkScreenResults(complete('screen-home,screen-common-a,screen-common-b', {'screen-board-b':{result:'skipped'}})).ok, true, '보드를 고르지 않았으면 건너뜀 통과');
-  // 공통 검사기: a/b는 공통 A, c는 공통 B에서 돌되 원래 명령·조합은 유지한다.
+  assert.equal(checkScreenResults(complete('screen-board,screen-board-b,screen-common-a,screen-common-b,screen-common-c,screen-common-d', {'screen-board-b':{result:'skipped'}})).ok, false, '보드를 골랐는데 보드 둘째가 건너뛰면 실패');
+  assert.equal(checkScreenResults(complete('screen-home,screen-common-a,screen-common-b,screen-common-c,screen-common-d', {'screen-board-b':{result:'skipped'}})).ok, true, '보드를 고르지 않았으면 건너뜀 통과');
+  // 공통 검사기: a는 공통 A, b는 공통 D(#1925), c는 공통 B에서 돌되 원래 명령·조합은 유지한다.
   const audit = {};
   for (const s of ['a', 'b', 'c']) {
-    const owner = s === 'c' ? 'screen-common-b' : 'screen-common-a';
+    const owner = { a: 'screen-common-a', b: 'screen-common-d', c: 'screen-common-b' }[s];
     const runs = (jobBody(owner).match(/LT_SCREEN_AUDIT_SHARD=\w .*tests\/v41-screen-audit\.test\.mjs/g) || [])
       .filter(line => line.startsWith('LT_SCREEN_AUDIT_SHARD=' + s + ' '));
     assert.equal(runs.length, 1, `공통 검사기 ${s}는 검사 파일을 한 번 돈다`);
@@ -257,7 +271,7 @@ test('#1611 schedule, visual selection and every original screen command are pre
   assert.equal(visualScenes('none'), '');
   assert.equal(visualScenes('shell'), 'home,shelf,book,board,network,account');
   assert.equal(selectScreens(['docs/notes.md']), 'none');
-  assert.deepEqual(Object.keys(baseline.jobs).sort(),[...SELECTABLE_JOBS].sort(),'새 15개 잡의 누락·추가를 막는다');
+  assert.deepEqual(Object.keys(baseline.jobs).sort(),[...SELECTABLE_JOBS].sort(),'화면 잡 17개의 누락·추가를 막는다');
   const current = screenCommandContract(after,SELECTABLE_JOBS);
   for (const job of SELECTABLE_JOBS)
     assert.deepEqual(current[job],baseline.jobs[job],job+': 재배치 후 시험 파일·명령·timeout·retry 보존');
@@ -270,7 +284,7 @@ test('#1616 dedicated home source picks five owner jobs, A/B/C and only home vis
     await import('../tools/ci/screen-changes.mjs');
   const { TEST_OWNERS } = await import('../tools/ci/screen-owners.mjs');
   const homeJobs = [
-    'screen-board-b','screen-home','screen-home-followup','screen-home-1284','screen-shell',
+    'screen-board-b','screen-home','screen-home-followup','screen-shell',
     'screen-common-a','screen-common-b'
   ];
   for (const source of [

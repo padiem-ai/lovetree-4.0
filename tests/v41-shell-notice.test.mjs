@@ -481,3 +481,78 @@ test('#1583 첫 순간 안내만 구분하고 다른 안내는 기존처럼 표�
   assert.ok(markers.some(x=>x.name==='data-lt-first-moment-intro'&&x.enabled===false));
   assert.equal(h.els.toast.textContent,'담았어요.');
 });
+
+// #1940: 상태 화면 한 부품(state-notice.mjs)의 낱말과 되돌리기 띠 길(notice.mjs)을 가짜 DOM으로 직접 부른다.
+import { eulReul, failedText, emptyText, buildStateNotice, paintStateActions, STATE_TEXT } from '../public/v41/state-notice.mjs';
+
+function fakeDoc() {
+  const make = (tag) => {
+    const node = { tag, className: '', dataset: {}, attrs: {}, children: [], textContent: '', hidden: false, listeners: {},
+      setAttribute(name, value) { this.attrs[name] = String(value); },
+      append(...kids) { this.children.push(...kids); },
+      replaceChildren(...kids) { this.children = [...kids]; },
+      addEventListener(type, fn) { this.listeners[type] = fn; },
+      click() { this.listeners.click?.({ preventDefault() {} }); } };
+    return node;
+  };
+  const doc = { createElement: make };
+  return doc;
+}
+
+test('#1940 상태 부품 낱말: 받침에 맞게 을/를을 붙이고, 실패 글은 무엇이 안 됐는지 말하며 로그인하라고 하지 않는다', () => {
+  assert.equal(eulReul('내 책'), '내 책을');
+  assert.equal(eulReul('내 서재'), '내 서재를');
+  assert.equal(eulReul('공개 트리'), '공개 트리를');
+  assert.equal(failedText('내 소식').title, '내 소식을 불러오지 못했어요');
+  assert.doesNotMatch(failedText('내 책').title + failedText('내 책').detail, /로그인/);
+  assert.equal(emptyText('공지', '새 공지가 올라오면 여기에 모여요.').title, '공지가 아직 없어요');
+  assert.equal(emptyText('책', '').title, '책이 아직 없어요');
+  assert.equal(STATE_TEXT.retry, '다시 시도');
+});
+
+test('#1940 상태 부품 만들기: 제목·설명·단추가 한 틀로 나오고, 단추를 누르면 부른 쪽 동작이 불린다', () => {
+  const doc = fakeDoc();
+  let pressed = 0;
+  const card = buildStateNotice({ kind: 'failed', title: '내 책을 불러오지 못했어요', detail: '잠시 뒤에 다시 시도해 주세요.', actions: [{ label: '다시 시도', primary: true, onClick: () => { pressed++; } }, { label: '닫기' }], doc });
+  assert.equal(card.className, 'lt-state');
+  assert.equal(card.dataset.kind, 'failed');
+  assert.equal(card.attrs.role, 'status');
+  assert.deepEqual(card.children.map((c) => c.className), ['lt-state-title', 'lt-state-detail', 'lt-state-actions']);
+  const buttons = card.children[2].children;
+  assert.deepEqual(buttons.map((b) => b.textContent), ['다시 시도', '닫기']);
+  assert.equal(buttons[0].className, 'primary');
+  assert.equal(buttons[0].attrs.type ?? buttons[0].type, 'button');
+  buttons[0].click();
+  assert.equal(pressed, 1);
+  const bare = buildStateNotice({ kind: 'loading', title: '불러오는 중', doc });
+  assert.deepEqual(bare.children.map((c) => c.className), ['lt-state-title'], '설명·단추가 없으면 그리지 않는다');
+  const host = doc.createElement('div');
+  paintStateActions(host, [{ label: '되돌리기', onClick() {} }], doc);
+  assert.deepEqual(host.children.map((b) => b.textContent), ['되돌리기']);
+});
+
+test('#1940 20번 되돌리기 안내(placement strip)는 위쪽 띠에 글과 단추를 놓고 떠 있는 알림은 쓰지 않으며, 단추를 누르면 띠를 거두고 되돌린다', () => {
+  const doc = fakeDoc();
+  const els = { toast: { textContent: '', hidden: true }, 'settings-feedback': { textContent: '' }, 'account-settings': { open: false },
+    'undo-feedback': Object.assign(doc.createElement('div'), { hidden: true }), 'undo-message': doc.createElement('span'), 'undo-actions': doc.createElement('div') };
+  els['undo-actions'].ownerDocument = doc;
+  const timers = [];
+  const notifier = createNotifier({ $: (id) => els[id], now: () => 1000, setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimer() {} });
+  let undone = 0;
+  assert.equal(notifier.notify('지웠어요.', { hold: true, action: { label: '되돌리기', placement: 'strip', run: () => { undone++; } } }), true);
+  assert.equal(els['undo-feedback'].hidden, false, '띠가 보인다');
+  assert.equal(els['undo-message'].textContent, '지웠어요.');
+  assert.deepEqual(els['undo-actions'].children.map((b) => b.textContent), ['되돌리기']);
+  assert.equal(els.toast.hidden, true, '읽는 글 위에 뜨는 알림은 쓰지 않는다');
+  assert.equal(els.toast.textContent, '');
+  els['undo-actions'].children[0].click();
+  assert.equal(undone, 1, '되돌리기가 불린다');
+  assert.equal(els['undo-feedback'].hidden, true, '누르면 띠가 걷힌다');
+});
+
+test('#1940 되돌리기 띠 요소가 없는 환경에서는 예전처럼 떠 있는 알림에 단추를 달아 준다', () => {
+  const h = harness();
+  assert.equal(h.notifier.notify('지웠어요.', { hold: true, action: { label: '되돌리기', placement: 'strip', run() {} } }), true);
+  assert.equal(h.els.toast.hidden, false);
+  assert.equal(h.els.toast.textContent, '지웠어요.');
+});

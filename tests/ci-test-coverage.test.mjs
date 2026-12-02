@@ -1,11 +1,18 @@
 // B-05: 브라우저를 쓰는 시험이 CI 워크플로에 한 번도 안 나오면 실패한다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browserTestFiles, workflowReferencedTestFiles, missingBrowserTests } from '../tools/ci/test-coverage.mjs';
+import {
+  browserTestFiles, browserTestReasons, workflowReferencedTestFiles, missingBrowserTests,
+  findBrowserTests, localImports, referencedTestFiles,
+  namePatternRuns, skippedTestGaps, testTitles, testEntries, missingSkippedTests, SKIP_EXCEPTIONS,
+  unrunGatedTests, missingGatedTests
+} from '../tools/ci/test-coverage.mjs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 test('브라우저 시험은 모두 워크플로의 어느 단계에서든 실행된다(누락 0)', () => {
   const missing = missingBrowserTests();
-  console.log('COVERAGE', JSON.stringify({ browserFiles: browserTestFiles().length, workflowRefs: workflowReferencedTestFiles().length, missing }));
+  const reasons = browserTestReasons();
+  console.log('COVERAGE', JSON.stringify({ browserFiles: browserTestFiles().length, viaHelper: reasons.filter(r => r.via !== 'direct').length, workflowRefs: workflowReferencedTestFiles().length, missing }));
   assert.deepEqual(missing, [], 'CI에서 한 번도 돌지 않는 브라우저 시험: ' + missing.join(', '));
 });
 
@@ -13,7 +20,214 @@ test('누락 검사는 실제 브라우저 시험을 알아보고 워크플로 �
   const browsers = browserTestFiles();
   assert.ok(browsers.includes('tests/v41-screen-audit.test.mjs'), '알려진 화면 시험 인식');
   assert.ok(browsers.includes('tests/v41-book-fullscreen-833.test.mjs'), 'REQUIRE 없는 브라우저 시험도 인식');
-  assert.ok(!browsers.includes('tests/ci-screen-changes.test.mjs'), '순수 단위 시험은 제외');
+  assert.ok(!browsers.includes('tests/ci-screen-changes.test.mjs'), '순수 단위 시험은 제외(다른 시험 파일을 글로 읽기만 해도 브라우저 시험이 아니다)');
   const refs = workflowReferencedTestFiles();
   assert.ok(refs.includes('tests/v41-screen-audit.test.mjs'), '워크플로에서 경로를 읽는다');
+});
+
+// ---- #1925: 도우미를 거쳐 브라우저를 띄우는 시험 ----
+// 이 파일 자신이 브라우저 시험으로 잡히지 않게, 표시가 되는 낱말은 이어 붙여 만든다.
+const PW = 'play' + 'wright';
+const LAUNCH = 'chromium.' + 'launch';
+const EXECUTABLE = 'chromium.' + 'executablePath';
+const REQUIRE_FLAG = 'LT_BOARD_' + 'REQUIRE';
+const LAUNCHER = "import { chromium } from '" + PW + "';\nexport async function open() { const browser = await " + LAUNCH + "({ headless: true }); return browser; }\n";
+const PLAIN = "export const port = 0;\nexport function serve() { return null; }\n";
+const files = extra => ({
+  'tests/helpers/launcher.mjs': LAUNCHER,
+  'tests/helpers/plain.mjs': PLAIN,
+  ...extra
+});
+const found = map => findBrowserTests(map).map(entry => entry.file + ' <- ' + entry.via);
+
+test('#1925 도우미를 거쳐 브라우저를 띄우는 시험도 브라우저 시험으로 잡는다', () => {
+  const cases = {
+    '이름을 들여옴': "import { open } from './helpers/launcher.mjs';\ntest('x', () => open());\n",
+    '기본값을 들여옴': "import open from './helpers/launcher.mjs';\n",
+    '부작용만 들여옴(도우미가 시험을 등록)': "import './helpers/launcher.mjs';\n",
+    '통째로 들여옴': "import * as launcher from './helpers/launcher.mjs';\n",
+    '실행 중에 들여옴': "const { open } = await import('./helpers/launcher.mjs');\n",
+    '주소로 들여옴': "const mod = await import(new URL('./helpers/launcher.mjs', import.meta.url));\n",
+    '여러 줄로 들여옴': "import {\n  open,\n} from './helpers/launcher.mjs';\n"
+  };
+  for (const [label, source] of Object.entries(cases))
+    assert.deepEqual(found(files({ 'tests/a.test.mjs': source })), ['tests/a.test.mjs <- tests/helpers/launcher.mjs'], label);
+});
+
+test('#1925 도우미가 다른 도우미를 거쳐도, 다시 내보내도 따라간다(돌고 도는 들여오기에도 멈추지 않는다)', () => {
+  const map = files({
+    'tests/a.test.mjs': "import { run } from './helpers/middle.mjs';\n",
+    'tests/b.test.mjs': "import { open } from './helpers/barrel.mjs';\n",
+    'tests/helpers/middle.mjs': "import { serve } from './plain.mjs';\nimport { open } from './deep/inner.mjs';\nexport const run = () => open();\n",
+    'tests/helpers/deep/inner.mjs': "import '../middle.mjs';\nexport { open } from '../launcher.mjs';\n",
+    'tests/helpers/barrel.mjs': "export * from './launcher.mjs';\n"
+  });
+  assert.deepEqual(found(map), ['tests/a.test.mjs <- tests/helpers/launcher.mjs', 'tests/b.test.mjs <- tests/helpers/launcher.mjs']);
+});
+
+test('#1925 도우미가 playwright를 늦게 들여오거나 받은 값으로 실행해도 잡는다', () => {
+  const variants = {
+    'tests/helpers/lazy.mjs': "let chromium;\ntry { ({ chromium } = await import('" + PW + "')); } catch {}\nexport const ok = () => " + EXECUTABLE + "();\n",
+    'tests/helpers/passed.mjs': "export async function run(engine) { const browser = await engine.launch(); await browser.close(); }\n",
+    'tests/helpers/core.mjs': "import { chromium } from '" + PW + "-core';\nexport const c = chromium;\n"
+  };
+  for (const [helper, source] of Object.entries(variants)) {
+    const map = { [helper]: source, 'tests/a.test.mjs': "import * as h from './" + helper.slice('tests/'.length) + "';\n" };
+    assert.deepEqual(found(map), ['tests/a.test.mjs <- ' + helper], helper);
+  }
+});
+
+test('#1925 브라우저를 띄우지 않는 길은 잡지 않는다', () => {
+  const quiet = {
+    '브라우저 없는 도우미만 씀': "import { serve } from './helpers/plain.mjs';\n",
+    '주석에만 적힘': "// import { open } from './helpers/launcher.mjs';\n/* import './helpers/launcher.mjs'; */\n",
+    '글로 읽기만 함': "import { readFileSync } from 'node:fs';\nconst text = readFileSync(new URL('./helpers/launcher.mjs', import.meta.url), 'utf8');\n",
+    'tests 밖의 파일': "import { run } from '../tools/postdeploy/postdeploy.mjs';\n",
+    '없는 파일': "import { nothing } from './helpers/missing.mjs';\n"
+  };
+  for (const [label, source] of Object.entries(quiet))
+    assert.deepEqual(found(files({ 'tests/a.test.mjs': source, 'tools/postdeploy/postdeploy.mjs': LAUNCHER })), [], label);
+  const commented = files({ 'tests/a.test.mjs': "import './helpers/notes.mjs';\n",
+    'tests/helpers/notes.mjs': "// 화면 시험은 import('" + PW + "') 뒤 " + LAUNCH + "()를 부른다.\nexport const none = { launch: null };\n" });
+  assert.deepEqual(found(commented), [], '도우미의 주석 줄은 실행 표시가 아니다');
+  assert.deepEqual(found(files({ 'tests/helpers/launcher.test-data.mjs': LAUNCHER, 'tests/fixtures/a.test.mjs': LAUNCHER })), [],
+    '도우미 자신이나 하위 폴더의 파일은 시험 파일 목록에 넣지 않는다');
+});
+
+test('#1925 시험 파일이 직접 띄우면 전처럼 direct로 잡고, 들여오기 꼴을 빠짐없이 읽는다', () => {
+  assert.deepEqual(findBrowserTests({ 'tests/a.test.mjs': "const { chromium } = await import('" + PW + "');\n" }), [{ file: 'tests/a.test.mjs', via: 'direct' }]);
+  assert.deepEqual(findBrowserTests({ 'tests/a.test.mjs': "const need = process.env." + REQUIRE_FLAG + " === '1';\n" }), [{ file: 'tests/a.test.mjs', via: 'direct' }]);
+  assert.deepEqual(localImports([
+    "import a from './a.mjs';", "import { b } from \"./b.mjs\";", "import './c.mjs';", "export * from './d.mjs';",
+    "export { e } from '../e.mjs';", "const f = await import('./f.mjs');", "import test from 'node:test';", "import { chromium } from '" + PW + "';"
+  ].join('\n')).sort(), ['../e.mjs', './a.mjs', './b.mjs', './c.mjs', './d.mjs', './f.mjs']);
+});
+
+test('#1925 실제 저장소: 브라우저를 띄우는 도우미를 쓰는 시험은 모두 브라우저 시험으로 잡힌다', () => {
+  const reasons = browserTestReasons();
+  const listed = new Set(reasons.map(entry => entry.file));
+  // 알려진 도우미 경유 시험: 도우미가 시험을 등록하고 브라우저를 띄운다.
+  for (const file of ['tests/v41-explore-moments-1025.test.mjs', 'tests/v41-1286-moments.test.mjs'])
+    assert.ok(listed.has(file), file);
+  for (const entry of reasons) assert.ok(entry.via === 'direct' || entry.via.startsWith('tests/'), JSON.stringify(entry));
+});
+
+test('#1925 주석에 적힌 경로는 워크플로가 돌린 것으로 치지 않는다', () => {
+  const workflow = [
+    '      # 예전에는 tests/old-browser.test.mjs 도 여기서 돌았다',
+    '        run: |',
+    '          # node --test tests/commented-out.test.mjs',
+    '          node --test tests/real.test.mjs'
+  ].join('\n');
+  assert.deepEqual(referencedTestFiles({ 'a.yml': workflow }), ['tests/real.test.mjs']);
+});
+
+// ---- #1925: 이름으로 뺀 시험은 다른 단계가 돌려야 한다 ----
+const SUITE = "test('가: 보통 시험', () => {});\ntest('나: 느린 측정', () => {});\ntest(\"다: 느린 측정 둘\", () => {});\n";
+const run = line => '        run: |\n          ' + line + '\n';
+
+test('#1925 이름으로 뺀 시험을 다른 단계(다른 워크플로 포함)가 이름으로 골라 돌리면 빠짐이 아니다', () => {
+  const tests = { 'tests/suite.test.mjs': SUITE, 'tests/other.test.mjs': "test('라: 상관없는 시험', () => {});\n" };
+  const pr = run("node --test --test-concurrency=1 --test-skip-pattern='느린 측정' tests/suite.test.mjs tests/other.test.mjs");
+  const nightly = run("node --test --test-name-pattern='느린 측정' tests/suite.test.mjs");
+  assert.deepEqual(skippedTestGaps({ 'pr.yml': pr, 'nightly.yml': nightly }, tests), []);
+  const { skips, picks } = namePatternRuns({ 'pr.yml': pr, 'nightly.yml': nightly });
+  assert.deepEqual(skips.map(s => s.file + ' ' + s.pattern), ['tests/suite.test.mjs 느린 측정', 'tests/other.test.mjs 느린 측정']);
+  assert.equal(picks.filter(p => p.patterns).length, 1);
+  assert.deepEqual(testTitles(SUITE), ['가: 보통 시험', '나: 느린 측정', '다: 느린 측정 둘']);
+});
+
+test('#1925 이름으로 빼기만 하고 아무 데서도 돌리지 않으면 빠진 시험 이름과 함께 잡는다', () => {
+  const tests = { 'tests/suite.test.mjs': SUITE };
+  const pr = run("node --test --test-skip-pattern='느린 측정' tests/suite.test.mjs");
+  const gaps = skippedTestGaps({ 'pr.yml': pr }, tests);
+  assert.equal(gaps.length, 1);
+  assert.deepEqual(gaps[0].titles, ['나: 느린 측정', '다: 느린 측정 둘']);
+  assert.equal(gaps[0].file, 'tests/suite.test.mjs');
+  // 일부만 고르는 실행은 나머지를 덮지 못한다.
+  const partial = run("node --test --test-name-pattern='^나' tests/suite.test.mjs");
+  assert.deepEqual(skippedTestGaps({ 'pr.yml': pr, 'nightly.yml': partial }, tests)[0].titles, ['다: 느린 측정 둘']);
+  // 고르면서 같은 줄에서 다시 빼는 실행, 주석 처리된 실행은 돌린 것이 아니다.
+  const again = run("node --test --test-name-pattern='측정' --test-skip-pattern='느린' tests/suite.test.mjs");
+  assert.equal(skippedTestGaps({ 'pr.yml': pr, 'nightly.yml': again }, tests).length, 2);
+  const commented = run("# node --test --test-name-pattern='느린 측정' tests/suite.test.mjs");
+  assert.equal(skippedTestGaps({ 'pr.yml': pr, 'nightly.yml': commented }, tests).length, 1);
+  // 다른 단계가 그 파일을 이름 거르기 없이 통째로 돌리면 덮인다.
+  assert.deepEqual(skippedTestGaps({ 'pr.yml': pr, 'nightly.yml': run('node --test tests/suite.test.mjs') }, tests), []);
+});
+
+test('#1925 빼는 이름에 걸리는 시험이 없는 파일은 잡지 않고, 못 고친 것은 이슈 번호를 적어야만 예외가 된다', () => {
+  const tests = { 'tests/suite.test.mjs': SUITE, 'tests/other.test.mjs': "test('라: 상관없는 시험', () => {});\n" };
+  const pr = run("node --test --test-skip-pattern='느린 측정' tests/suite.test.mjs tests/other.test.mjs");
+  const gaps = skippedTestGaps({ 'pr.yml': pr }, tests);
+  assert.deepEqual(gaps.map(g => g.file), ['tests/suite.test.mjs'], '걸리는 시험이 없는 파일에 붙은 이름 빼기는 빠짐이 아니다');
+  const exception = { file: 'tests/suite.test.mjs', pattern: '느린 측정', issue: 1925 };
+  assert.deepEqual(skippedTestGaps({ 'pr.yml': pr }, tests, [exception]), []);
+  assert.equal(skippedTestGaps({ 'pr.yml': pr }, tests, [{ ...exception, issue: undefined }]).length, 1, '이슈 번호 없는 예외는 받지 않는다');
+  // 이름을 만들어 붙이는 시험(제목을 읽지 못함)은 같은 글자의 고르기가 있어야 한다.
+  const dynamic = { ...tests, 'tests/suite.test.mjs': "for (const n of [1, 2]) test(name(n), () => {});\n" };
+  assert.equal(skippedTestGaps({ 'pr.yml': pr }, dynamic).length, 1);
+  assert.deepEqual(skippedTestGaps({ 'pr.yml': pr, 'n.yml': run("node --test --test-name-pattern='느린 측정' tests/suite.test.mjs") }, dynamic), []);
+});
+
+test('#1925 실제 워크플로: 이름으로 뺀 시험은 모두 다른 단계가 돌린다(빠짐 0, 예외 0)', () => {
+  const gaps = missingSkippedTests();
+  assert.deepEqual(gaps, [], '이름으로 빼고 아무 데서도 돌리지 않는 시험: ' + JSON.stringify(gaps));
+  // 못 고쳐 빼 둔 시험은 이슈 번호와 함께 여기에만 있다. 늘리거나 줄일 때 이 단언을 함께 고친다.
+  assert.deepEqual(SKIP_EXCEPTIONS.map(x => x.file + ' ' + x.pattern + ' #' + x.issue), ['tests/v41-book-play-584.test.mjs ^#1632 책장 앞뒤 5회 #1920']);
+});
+
+// ---- #1923의 24번: 이름 무늬 사이로 빠지는 브라우저 시험 ----
+const GATED = [
+  "test('가: 브라우저 시험', { skip: REQUIRE ? false : skip, timeout: 1000 }, async () => {});",
+  "test('나: 브라우저 시험 둘', {",
+  "  skip: REQUIRE ? false : skip,",
+  "  timeout: 1000",
+  "}, async () => {});",
+  "test('다: 순수 계산', () => { const skip = 1; });",
+  "test('라: 브라우저 시험 셋', { skip }, async function () {});"
+].join('\n') + '\n';
+
+test('#1923 시험 선언에서 건너뜀 조건이 붙은 것(브라우저 시험)을 가려 읽는다 — 선택값이 여러 줄이어도', () => {
+  assert.deepEqual(testEntries(GATED), [
+    { title: '가: 브라우저 시험', gated: true }, { title: '나: 브라우저 시험 둘', gated: true },
+    { title: '다: 순수 계산', gated: false }, { title: '라: 브라우저 시험 셋', gated: true }
+  ], '본문 안의 낱말은 조건으로 읽지 않는다');
+});
+
+test('#1923 이름 무늬로만 도는 파일에서 어느 무늬에도 안 걸리는 브라우저 시험을 잡는다', () => {
+  const tests = { 'tests/suite.test.mjs': GATED };
+  const onlyA = run("node --test --test-name-pattern='^가' tests/suite.test.mjs");
+  assert.deepEqual(unrunGatedTests({ 'pr.yml': onlyA }, tests), [{ file: 'tests/suite.test.mjs', titles: ['나: 브라우저 시험 둘', '라: 브라우저 시험 셋'] }],
+    '기본 시험에서 도는 순수 시험(다)은 빠진 것으로 세지 않는다');
+  // 나머지를 '걸리는 것만 빼고 전부'로 돌리면 새 시험이 이름 때문에 다시 빠지지 않는다.
+  const rest = run("node --test --test-skip-pattern='^가' tests/suite.test.mjs");
+  assert.deepEqual(unrunGatedTests({ 'pr.yml': onlyA + rest }, tests), []);
+  // 나머지 실행이 하나를 더 빼면 그것은 다시 빠진 것이고, 이슈 번호가 있는 예외만 봐준다.
+  const restMinus = run("node --test --test-skip-pattern='^가' --test-skip-pattern='^라' tests/suite.test.mjs");
+  assert.deepEqual(unrunGatedTests({ 'pr.yml': onlyA + restMinus }, tests), [{ file: 'tests/suite.test.mjs', titles: ['라: 브라우저 시험 셋'] }]);
+  assert.deepEqual(unrunGatedTests({ 'pr.yml': onlyA + restMinus }, tests, [{ file: 'tests/suite.test.mjs', pattern: '^라', issue: 1920 }]), []);
+  assert.equal(unrunGatedTests({ 'pr.yml': onlyA + restMinus }, tests, [{ file: 'tests/suite.test.mjs', pattern: '^라' }]).length, 1, '이슈 번호 없는 예외는 받지 않는다');
+  // 파일을 통째로 도는 실행이 있으면 빠짐이 없다. 워크플로에 없는 파일은 이 검사의 대상이 아니다(브라우저 시험 누락 검사가 본다).
+  assert.deepEqual(unrunGatedTests({ 'pr.yml': run('node --test tests/suite.test.mjs') }, tests), []);
+  assert.deepEqual(unrunGatedTests({ 'pr.yml': run('node --test tests/other.test.mjs') }, tests), []);
+});
+
+test('#1923 실제 워크플로: 책 시험 11개가 빠져 있던 구멍이 막혔고, 그 단계를 지우면 다시 잡힌다', () => {
+  assert.deepEqual(missingGatedTests(), [], '이름 무늬 사이로 빠진 브라우저 시험이 없다');
+  const workflows = new Map(readdirSync(new URL('../.github/workflows/', import.meta.url)).filter(n => n.endsWith('.yml'))
+    .map(n => [n, readFileSync(new URL('../.github/workflows/' + n, import.meta.url), 'utf8')]));
+  const tests = new Map(readdirSync(new URL('./', import.meta.url)).filter(n => n.endsWith('.test.mjs'))
+    .map(n => ['tests/' + n, readFileSync(new URL('./' + n, import.meta.url), 'utf8')]));
+  const book = 'tests/v41-book-play-584.test.mjs';
+  // 지금: 예외를 빼고 보면 #1920으로 넘긴 한 시험만 남는다.
+  const now = unrunGatedTests(workflows, tests, []);
+  assert.deepEqual(now.map(g => g.file), [book]);
+  assert.equal(now[0].titles.length, 1);
+  assert.match(now[0].titles[0], /^#1632 책장 앞뒤 5회/);
+  // 되살린 단계를 지운 워크플로(고치기 전 모습)에서는 책 시험 11개가 어디에서도 돌지 않는다.
+  const before = new Map([...workflows].map(([name, text]) => [name, text.split('\n').filter(line => !line.includes("--test-skip-pattern='1001'")).join('\n')]));
+  const holes = unrunGatedTests(before, tests, []);
+  // 11개가 어디에서도 안 돌던 것에, 같은 파일에 더한 실제 브라우저 말풍선 시험(#1288, #1923의 25번) 하나가 더해져 12개다.
+  assert.deepEqual(holes.map(g => [g.file, g.titles.length]), [[book, 12]]);
 });

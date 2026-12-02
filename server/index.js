@@ -200,7 +200,7 @@ const shareHandler = createShareHandler({
 // 핸들러가 그대로 맡는다(fallback — 분기는 각 핸들러 안에서).
 const communityHandler = createMyNewsHandler({
  authenticate: guardedAuthenticate,
- service: createMyNewsService({communityRepo, workspaceRepo:repo, productId: LOVETREE_PRODUCT_ID}),
+ service: createMyNewsService({communityRepo, workspaceRepo:repo, productId: LOVETREE_PRODUCT_ID, shareRepo, handleRepo}),
  productId: LOVETREE_PRODUCT_ID,
  fallback: createMomentCommunityHandler({
   authenticate: guardedAuthenticate,
@@ -234,7 +234,9 @@ const feedbackOutbox = createFeedbackOutboxRepo(pool);
 const feedbackOutboxDispatcher = createFeedbackOutboxDispatcher({
   outbox: feedbackOutbox,
   receiverUrl: LOVETREE_FEEDBACK_OUTBOX_URL,
-  secret: LOVETREE_FEEDBACK_OUTBOX_SECRET
+  secret: LOVETREE_FEEDBACK_OUTBOX_SECRET,
+  // #1917 47번: 다섯 번 실패해 포기한 줄은 서버 로그에 남긴다(값은 이미 한 줄·가림 처리된 글자).
+  log: (entry) => console.error('[lovetree-outbox]', entry)
 });
 const feedbackHandler = createFeedbackHandler({
  authenticate: guardedAuthenticate,

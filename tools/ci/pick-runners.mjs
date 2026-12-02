@@ -2,8 +2,10 @@ import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
-// 세 차례의 완료된 화면 CI 실행에서 측정한 잡별 평균 소요 시간(초).
-// 평균값이 같은 경우 잡 ID를 기준으로 정렬한다. 워크플로 실행 중에는 API로 재계산하지 않는다.
+// CGI 빈자리를 어느 잡부터 줄지 정하는 값(초). 값이 큰 잡부터 받고, 같으면 잡 ID 순이다. 워크플로 실행 중에는 API로 다시 계산하지 않는다.
+// #1925: 이 값은 예전 측정 그대로 둔다 — 배정 순서가 바뀌면 CGI에서 돌려 본 적 없는 잡이 CGI로 간다. 실측 평균(MEASURED_SECONDS)으로
+// 순서를 바꿨더니 '첫 화면' 잡이 CGI로 가서 초점 시험이 실패했다(실행 46830579793). 순서를 바꾸려면 그 잡을 CGI에서 먼저 확인한다.
+// 새로 나눈 잡 셋(공통 C·D, 순간 보기)은 맨 뒤에 두고 CGI 배정에서도 뺀다(CGI_EXCLUDED_JOBS).
 export const AVG_SECONDS = Object.freeze({
   'screen-map-a': 953,
   'screen-common-a': 845,
@@ -19,11 +21,35 @@ export const AVG_SECONDS = Object.freeze({
   'screen-home-followup': 246,
   'screen-shell': 167,
   'screen-shelf': 164,
-  'screen-home-1284': 95
+  'screen-common-c': 3,
+  'screen-common-d': 2,
+  'screen-moments': 1
+});
+// 2026-12-02(#1925): 긴 잡 셋을 나눈 뒤 수동 전체 실행 세 차례(46826384556·46827673573·46828901712, GitHub 실행기)에서 잰 잡별 평균(초).
+// 접근성 #514 시험(58초)을 D에서 C로 옮긴 것을 반영했다. 요약 표에 적고, 가장 긴 잡이 9분(540초)을 넘지 않는지 시험이 본다.
+export const MEASURED_SECONDS = Object.freeze({
+  'screen-common-c': 479,
+  'screen-common-a': 478,
+  'screen-home': 469,
+  'screen-board': 454,
+  'screen-board-b': 407,
+  'screen-book': 394,
+  'screen-home-followup': 391,
+  'screen-reload': 377,
+  'screen-shell-extra': 364,
+  'screen-common-b': 350,
+  'screen-book-screen': 350,
+  'screen-common-d': 318,
+  'screen-shell': 306,
+  'screen-moments': 274,
+  'screen-map-b': 266,
+  'screen-shelf': 245,
+  'screen-map-a': 232
 });
 export const JOBS = Object.freeze(Object.keys(AVG_SECONDS));
 // 글꼴 차이로 화면 넘침 계측이 달랐던 책 시험은 항상 GitHub에서 실행한다.
-export const CGI_EXCLUDED_JOBS = Object.freeze(['screen-book', 'screen-book-screen']);
+// #1925: 새로 나눈 잡 셋은 CGI에서 돌려 본 적이 없어 GitHub에서만 돈다. CGI에서 통과를 확인한 뒤에 푼다.
+export const CGI_EXCLUDED_JOBS = Object.freeze(['screen-book', 'screen-book-screen', 'screen-common-c', 'screen-common-d', 'screen-moments']);
 const CGI_EXCLUDED = new Set(CGI_EXCLUDED_JOBS);
 export const CGI_LABELS = Object.freeze(['self-hosted', 'Linux', 'X64', 'cgi']);
 export const HOSTED_LABELS = Object.freeze(['ubuntu-latest']);
@@ -135,7 +161,7 @@ export function githubSummary(plan) {
     '|---|---:|---|'
   ];
   for (const job of plan.ordered) {
-    rows.push(`| ${job} | ${AVG_SECONDS[job]} | ${plan.chosen.includes(job) ? 'CGI' : 'GitHub'} |`);
+    rows.push(`| ${job} | ${MEASURED_SECONDS[job] ?? AVG_SECONDS[job]} | ${plan.chosen.includes(job) ? 'CGI' : 'GitHub'} |`);
   }
   return rows.join('\n') + '\n';
 }

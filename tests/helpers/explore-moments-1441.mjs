@@ -5,11 +5,14 @@ import {createReadStream,existsSync,mkdirSync,statSync} from 'node:fs';
 import {join,resolve,extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createTree} from '../../public/v41/domain.mjs';
+import {listenOnSafePort} from './safe-port.mjs';
 let chromium, browserUnavailable=false;
 try { ({chromium}=await import('playwright')); if(!existsSync(chromium.executablePath()))browserUnavailable='Playwright Chromium이 없어 건너뜀'; } catch { browserUnavailable='Playwright 패키지가 없어 건너뜀'; }
 
 const ROOT=resolve(fileURLToPath(new URL('../..',import.meta.url)));
-const PORT=Number(process.env.LT_TEST_PORT||process.env.LT1499_PORT||4614);
+// 환경값이 없으면 OS가 빈 포트를 준다(막힌 구간을 피한다). PORT는 서버가 실제로 연 포트로 바뀐다.
+const REQUESTED_PORT=Number(process.env.LT_TEST_PORT||process.env.LT1499_PORT||0);
+let PORT=REQUESTED_PORT;
 const SHOTS=process.env.LT_1441_SHOT_DIR||'';
 const ONLY=process.env.LT_1441_CAPTURE_ONLY==='1';
 const format={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'};
@@ -32,7 +35,7 @@ function serve(){
   res.writeHead(200,{'content-type':format[extname(file)]||'application/octet-stream'});
   createReadStream(file).pipe(res);
  });
- return new Promise((ok,fail)=>{server.once('error',fail);server.listen(PORT,'127.0.0.1',()=>ok(server));});
+ return listenOnSafePort(server,'127.0.0.1',{port:REQUESTED_PORT}).then(port=>{PORT=port;return server;});
 }
 async function open(browser,width,theme,{member=false}={}){
  const context=await browser.newContext({viewport:{width,height:width===360?800:width===390?844:width===844?390:900},reducedMotion:'reduce',hasTouch:width<=390,isMobile:width<=390});

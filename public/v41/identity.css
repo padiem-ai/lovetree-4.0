@@ -390,8 +390,8 @@ html[data-v41-screen=shelf]:not([data-lt-theme=garden]) .toast{color:var(--lt-pe
 html[data-v41-screen=shelf]:not([data-lt-theme=garden]) body,html[data-v41-screen=shelf]:not([data-lt-theme=garden]) button,html[data-v41-screen=shelf]:not([data-lt-theme=garden]) input{font-family:var(--lt-ui)}
 /* #212 표지 색: 밤은 장미색이 아닌 보드·지도 구분색, 정원은 지금 크림색 책장의 표지 색을 유지한다.
    책장 스크립트는 var(--lt-cover-N)만 넘기고 실제 값은 테마 여기서 정한다. */
-html[data-v41-screen=shelf],html[data-v41-screen=board],html[data-v41-screen=network],#tree-design{--lt-cover-1:var(--lt-group-6);--lt-cover-2:var(--lt-group-3);--lt-cover-3:var(--lt-group-5);--lt-cover-4:var(--lt-group-2)}
-html[data-v41-screen=shelf][data-lt-theme=garden],html[data-v41-screen=board][data-lt-theme=garden],html[data-v41-screen=network][data-lt-theme=garden],html[data-lt-theme=garden] #tree-design{--lt-cover-1:#a84f5d;--lt-cover-2:#627ba2;--lt-cover-3:#8d705e;--lt-cover-4:#6d8979}
+html[data-v41-screen=shelf],html[data-v41-screen=board],html[data-v41-screen=network],#tree-design,#person-page{--lt-cover-1:var(--lt-group-6);--lt-cover-2:var(--lt-group-3);--lt-cover-3:var(--lt-group-5);--lt-cover-4:var(--lt-group-2)}
+html[data-v41-screen=shelf][data-lt-theme=garden],html[data-v41-screen=board][data-lt-theme=garden],html[data-v41-screen=network][data-lt-theme=garden],html[data-lt-theme=garden] #tree-design,html[data-lt-theme=garden] #person-page{--lt-cover-1:#a84f5d;--lt-cover-2:#627ba2;--lt-cover-3:#8d705e;--lt-cover-4:#6d8979}
 /* #256-3 디자인 표지 6종(texture-1..6): 바탕색은 테마 표지 색(--cover)을 도메인 규칙(coverDesignPaletteIndex)으로 고르고,
    여기서는 질감만 얹는다. CSS만 쓰고 외부 이미지·새 hex 없다(밤·정원 모두에서 은은하게 보이는 중성 white/black 덧칠만).
    사진 표지(coverMedia img)가 있으면 이 질감은 보이지 않는다(사진이 우선). 책 정보 관리 창의 미리보기 칩(#tree-design)도 같은 규칙을 쓴다. */
@@ -543,7 +543,9 @@ html[data-v41-screen=book] .tools .lens-icon{display:block}
 /* 공통 앱 안 확인 창(#1109 창 모양 부품 재사용) — 브라우저 기본 confirm 대신 이 틀을 쓴다. 새 색 없음. */
 dialog.lt-confirm{inset:0;margin:auto;width:min(380px,calc(100vw - 32px));max-width:calc(100vw - 32px);height:fit-content;max-height:calc(100dvh - 88px);padding:24px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);color:var(--lt-pearl);overflow:auto}
 dialog.lt-confirm::backdrop{background:var(--lt-dialog-backdrop,rgba(3,3,7,.85));backdrop-filter:var(--lt-dialog-backdrop-blur,blur(12px))}
+dialog.lt-confirm .lt-confirm-title{margin:0 0 8px;font-size:17px;line-height:1.5;font-weight:700;word-break:keep-all}
 dialog.lt-confirm .lt-confirm-message{margin:0;font-size:15px;line-height:1.6}
+dialog.lt-confirm .lt-confirm-title+.lt-confirm-message{word-break:keep-all}
 dialog.lt-confirm .button-row{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:18px}
 dialog.lt-confirm .button-row button{min-height:44px;padding:10px 18px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:var(--lt-glass-strong);color:var(--lt-pearl);font:inherit;font-size:14px}
 dialog.lt-confirm .button-row .primary{background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary)}
@@ -623,4 +625,3 @@ html[data-lt-theme=garden] .lt-bg-item:hover,html[data-lt-theme=garden] .lt-bg-i
 
 /* #1535: visible even when the entry module cannot mount. */
 #lt-deploy-recovery{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:var(--lt-bg,#000)}
-#lt-deploy-recovery button{min-height:44px;padding:12px 20px;font:inherit;color:inherit;background:var(--lt-panel,transparent);border:1px solid currentColor;border-radius:8px;cursor:pointer}

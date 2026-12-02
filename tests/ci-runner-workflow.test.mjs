@@ -16,7 +16,7 @@ const jobBody=name=>{
   return tail.slice(0,next?.index??tail.length);
 };
 
-test('CGI 빈자리 판정은 선택된 16개 화면 잡 각각의 runs-on 출력을 제공한다',()=>{
+test('CGI 빈자리 판정은 선택된 화면 잡 각각의 runs-on 출력을 제공한다',()=>{
   const picker=jobBody('runner_picker');
   assert.match(picker,/secrets\.RUNNER_PICKER_TOKEN/);
   assert.match(picker,/needs\.screen-changes\.outputs\.jobs/);
@@ -40,8 +40,9 @@ test('실행기·브라우저 준비 변경은 기존 화면 시험 명령과 �
   assert.ok(!workflow.includes('npm_config_cache=$HOME/.npm-lovetree-ci-cache'));
 });
 test('비화면 필수 잡 이름·동시성·알림용 겉모습 잡은 바꾸지 않는다',()=>{
-  assert.match(workflow,/group: preview-check-\$\{\{ github\.event\.pull_request\.number \|\| github\.run_id \}\}/);
-  assert.match(workflow,/cancel-in-progress: true/);
+  // #1925: main push 전용 그룹이 더해졌다. PR 실행의 그룹 이름과 앞 실행 취소는 그대로다.
+  assert.ok(workflow.includes("format('preview-check-{0}', github.event.pull_request.number || github.run_id)"));
+  assert.ok(workflow.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' }}"));
   for(const name of ['screen-changes','deploy','visual','preview'])assert.ok(jobBody(name).length>0);
 });
 

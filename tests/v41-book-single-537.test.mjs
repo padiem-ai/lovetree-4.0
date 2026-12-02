@@ -12,6 +12,7 @@ import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MAX_MOMENTS } from '../public/v41/domain.mjs';
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 const BOOK = read('public/v41/views/book/book.js');
@@ -65,9 +66,8 @@ test('#537 9: 두 장 ↔ 한 장을 바꿔도 보던 순간이 유지된다 —
   assert.equal(M.spreadOfPos(spreads, 1, false), 1, '두 장에서는 위치가 곧 펼침면');
 });
 
-test('#537 함께: 마음 한마디가 비었을 때 안내 글을 내용처럼 그리지 않는다', () => {
-  // 지키려던 것: 마음이 비었을 때 '적어 보세요' 안내를 실제 내용처럼 그리지 않는다.
-});
+// '#537 함께: 마음 한마디가 비었을 때 안내 글을 내용처럼 그리지 않는다'는 본문이 없는 빈 시험이었다(#1923의 25번에서 지움).
+// 지키려던 것: 마음이 비었을 때 '적어 보세요' 안내를 실제 내용처럼 그리지 않는다 — tests/v41-book-readonly-464.test.mjs가 같은 규칙의 소스 단정으로 잡는다.
 
 /* ── 실제 화면(크롬) ───────────────────────────────────────────────────── */
 const ROOT = path.resolve(fileURLToPath(new URL('../public', import.meta.url)));
@@ -1321,5 +1321,228 @@ test('#1805 짧은 내 책과 공개 책에서 영상 틀을 120px 이상 확보
   } finally {
     await browser?.close();
     await new Promise(ok => server.close(ok));
+  }
+});
+
+/* ── #1871: 순간이 많은 공개 책 ──────────────────────────────────────────────
+   시간을 재서 판정하지 않는다(PC마다 다르다). 책 화면이 순간 하나를 그리려고 책 전체를 훑는 일이 다시 생기면
+   LTMedia.describe 부름 수가 순간 수에 비례해 늘므로, 첫 그림과 쪽 넘기기에서 그 부름 수를 센다. */
+const BIG_SHARE = 'share1871bbbbbbbbbbbbbbbb';
+const BIG_TIME = '2026-11-28T00:00:00.000Z';
+function bigPublicTree(count) {
+  const moments = Array.from({ length: count }, (_, i) => ({
+    id: 'b' + i, title: '순간 ' + (i + 1), date: '2026-11-' + String((i % 28) + 1).padStart(2, '0'), emotion: '설렘', note: '메모 ' + (i + 1),
+    parentId: i ? 'b' + Math.floor((i - 1) / 4) : null, relation: i ? '이유 ' + i : '',
+    url: i % 5 === 0 ? '' : i % 5 === 3 ? 'https://example.com/photos/' + i + '.jpg' : 'https://www.youtube.com/watch?v=' + String(1e10 + i).padStart(11, 'A'),
+    mediaMetadata: null, x: null, y: null, rot: 0, color: 'violet', keywords: [], privacy: 'public', createdAt: BIG_TIME, links: []
+  }));
+  const edges = moments.filter((m) => m.parentId).map((m) => ({ id: 'e' + m.id, kind: 'parent', from: m.parentId, to: m.id, reason: m.relation }));
+  return { id: 'tbig', title: '큰 공개 트리', subject: '시험', coverMomentId: '', coverDesign: '', inbox: false, createdAt: BIG_TIME, updatedAt: BIG_TIME, moments, edges };
+}
+
+test('#1871 실제 화면: 순간이 많은 공개 책도 첫 그림·쪽 넘기기·목차 건너뛰기·주소로 열기가 순간 수와 상관없이 같은 일만 한다(1440·390)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 이 시험의 건너뜀이 실패다 — ${skip}`);
+  const count = Math.min(MAX_MOMENTS, 600);
+  const tree = bigPublicTree(count);
+  const entryIndex = Math.floor(count * 0.6);
+  const server = await serve(ROOT);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height, view] of [[1440, 900, 'double'], [390, 844, 'single']]) {
+      const key = `${width}×${height}`;
+      const ctx = await browser.newContext({ viewport: { width, height }, serviceWorkers: 'block' });
+      await ctx.addInitScript(() => {
+        let media;
+        Object.defineProperty(window, 'LTMedia', { configurable: true, get: () => media, set(value) {
+          media = value;
+          if (value && typeof value.describe === 'function' && !value.__counted) {
+            const original = value.describe;
+            value.describe = function (...args) { try { window.top.__describeCalls = (window.top.__describeCalls || 0) + 1; } catch {} return original.apply(this, args); };
+            value.__counted = true;
+          }
+        } });
+      });
+      await ctx.route('**/*', (route) => {
+        const url = new URL(route.request().url());
+        if (url.origin !== base) return route.abort();
+        if (url.pathname === '/api/public/shares/' + BIG_SHARE) {
+          return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, share: { id: BIG_SHARE, view: 'book', entryMomentId: tree.moments[entryIndex].id }, tree }) });
+        }
+        if (url.pathname === '/api/account') return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ ok: false }) });
+        if (url.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [], shares: [] }) });
+        return route.continue();
+      });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', (e) => errors.push(String(e.message || e)));
+      try {
+        await page.goto(`${base}/v41/#share/${BIG_SHARE}/book`, { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => { const f = document.querySelector('#view'); const w = f && !f.hidden ? f.contentWindow : null; return !!w?.__TRACK59__ && f.contentDocument.querySelector('.moment'); }, null, { timeout: 60000 });
+        const frame = page.frames().find((f) => /track59-sketchbook/.test(f.url()));
+        await frame.waitForFunction(() => window.__TRACK59__.getState().machineState === 'IDLE');
+        const total = view === 'double' ? Math.ceil(count / 2) : count;
+        const expectedPage = view === 'double' ? Math.floor(entryIndex / 2) : entryIndex;
+        const state = () => frame.evaluate(() => { const s = window.__TRACK59__.getState(); return { page: s.page, total: s.total, view: s.view, label: document.getElementById('pageLabel').textContent }; });
+        const first = await state();
+        assert.equal(first.view, view, key + ' 보기 모양');
+        assert.equal(first.total, total, key + ' 전체 쪽 수는 순간 수에서 나온다');
+        assert.equal(first.page, expectedPage, key + ' 공유 주소가 가리키는 순간의 쪽으로 열린다');
+        assert.equal(first.label, String(expectedPage + 1).padStart(2, '0') + ' / ' + String(total).padStart(2, '0'), key + ' 쪽 번호 표시');
+        assert.equal(await frame.evaluate((id) => !!document.querySelector('[data-moment="' + id + '"]'), tree.moments[entryIndex].id), true, key + ' 그 순간이 그려져 있다');
+
+        // 날짜 표기 알림: 다른 표기를 알리면 쪽을 다시 그리고 날짜가 바뀐다(뜰 때 셸이 보내는 첫 알림만 같은 표기면 다시 그리지 않는다 — 그 뒤 알림은 모두 그린다).
+        const redraws = (value) => frame.evaluate(async (v) => {
+          const pages = ['leftPage', 'rightPage', 'mobileContent'].map((id) => document.getElementById(id)).filter(Boolean);
+          let changes = 0;
+          const observer = new MutationObserver((records) => { changes += records.length; });
+          for (const node of pages) observer.observe(node, { childList: true, subtree: true });
+          window.dispatchEvent(new MessageEvent('message', { data: { type: 'lt41-date-style', value: v }, origin: location.origin, source: window.parent }));
+          await new Promise((done) => setTimeout(done, 400));
+          observer.disconnect();
+          return changes;
+        }, value);
+        const dateText = () => frame.evaluate(() => document.querySelector('.moment-meta-copy, .moment-title p')?.textContent || '');
+        const dotText = await dateText();
+        assert.ok(await redraws('dash') > 0, key + ' 다른 날짜 표기를 알리면 쪽을 다시 그린다');
+        assert.notEqual(await dateText(), dotText, key + ' 날짜가 새 표기로 바뀐다(' + dotText + ' → ' + await dateText() + ')');
+        assert.ok(await redraws('dot') > 0, key + ' 원래 표기로 돌아가도 다시 그린다');
+        assert.equal(await dateText(), dotText, key + ' 원래 표기로 돌아간다');
+        await frame.waitForFunction(() => window.__TRACK59__.getState().machineState === 'IDLE');
+
+        const callsFirst = await page.evaluate(() => window.__describeCalls || 0);
+        assert.ok(callsFirst <= 8 * count, `${key} 첫 그림까지 describe는 순간 수의 8배 이하(${callsFirst}번 / ${count}순간)`);
+
+        // 쪽 넘기기(단추): 쪽 하나를 그리는 데 책 전체를 다시 훑지 않는다. 첫 번째 넘김은 같은 영상별 목록을 처음 만드는 값(한 번)이 들어 있을 수 있어 재지 않는다.
+        for (const how of ['warm', 'next', 'next', 'prev']) {
+          const before = await state();
+          const callsBefore = await page.evaluate(() => window.__describeCalls || 0);
+          await frame.evaluate((id) => document.getElementById(id).click(), how === 'prev' ? 'prevBtn' : 'nextBtn');
+          await frame.waitForFunction((label) => document.getElementById('pageLabel').textContent !== label && window.__TRACK59__.getState().machineState === 'IDLE', before.label, { timeout: 10000 });
+          const after = await state();
+          assert.equal(after.page, before.page + (how === 'prev' ? -1 : 1), key + ' ' + how + ' 한 쪽');
+          const used = (await page.evaluate(() => window.__describeCalls || 0)) - callsBefore;
+          if (how !== 'warm') assert.ok(used <= 40, `${key} 쪽 넘기기 한 번에 describe ${used}번(순간 ${count}개에 비례하면 안 된다)`);
+        }
+        // 방향키.
+        await frame.evaluate(() => document.getElementById('nextBtn').focus());
+        const beforeKey = await state();
+        await page.keyboard.press('ArrowRight');
+        await frame.waitForFunction((label) => document.getElementById('pageLabel').textContent !== label, beforeKey.label, { timeout: 10000 });
+        assert.equal((await state()).page, beforeKey.page + 1, key + ' 오른쪽 방향키');
+
+        // 목차에서 맨 끝 순간으로 바로 가기.
+        await frame.evaluate(() => window.__TRACK59__.openArchive());
+        const lastId = tree.moments.at(-1).id;
+        // 기본 목차(이어진 순서)는 지금 보는 순간까지만 펼친다 — 아무 순간으로나 가는 '장별 전체' 목차로 바꿔서 끝 순간을 고른다.
+        await frame.evaluate(() => document.getElementById('tocSpreadBtn').click());
+        await frame.waitForFunction((id) => !!document.querySelector('#archivePanel.open #tocSpreads .journey-item[data-focus="' + id + '"]'), lastId, { timeout: 20000 });
+        const items = await frame.evaluate(() => document.querySelectorAll('#tocSpreads .journey-item').length);
+        assert.equal(items, count, key + ' 장별 목차에는 순간이 모두 있다');
+        await frame.evaluate((id) => document.querySelector('#archivePanel .journey-item[data-focus="' + id + '"]').click(), lastId);
+        await frame.waitForFunction(() => !document.getElementById('archivePanel').classList.contains('open') && window.__TRACK59__.getState().machineState === 'IDLE', null, { timeout: 15000 });
+        const end = await state();
+        assert.equal(end.page, total - 1, key + ' 목차에서 끝 순간으로 건너뛴다');
+        assert.equal(end.label, String(total).padStart(2, '0') + ' / ' + String(total).padStart(2, '0'), key + ' 마지막 쪽 번호');
+        assert.equal(await frame.evaluate((id) => !!document.querySelector('[data-moment="' + id + '"]'), lastId), true, key + ' 끝 순간이 그려져 있다');
+        assert.equal(await frame.evaluate(() => document.getElementById('nextBtn').disabled), true, key + ' 끝에서는 다음 단추가 잠긴다');
+
+        // 가로 넘침 0(셸·책 둘 다).
+        const overflow = await page.evaluate(() => {
+          const d = document.querySelector('#view').contentDocument.documentElement;
+          return { shell: document.documentElement.scrollWidth - document.documentElement.clientWidth, book: d.scrollWidth - d.clientWidth };
+        });
+        assert.ok(overflow.shell <= 0 && overflow.book <= 0, key + ' 가로 넘침 0 ' + JSON.stringify(overflow));
+        assert.deepEqual(errors, [], key + ' 페이지 오류 0');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    if (browser) await browser.close();
+    server.close();
+  }
+});
+
+
+// #1940 20번: 순간을 지우면 확인 창에 제목이 있고 쉬운 말로 묻는다. 지운 뒤 '되돌리기' 알림은 읽는 글 위에 뜨지 않고
+// 위쪽 띠(저장 실패 띠와 같은 부품)에 자리를 잡는다 — 글과 겹침 0, 단추 44px 이상, 누르면 순간이 돌아온다. 가짜 서버만 쓴다.
+test('#1940 20번 순간 삭제: 확인 창에 제목, 되돌리기는 읽는 글을 가리지 않는 위쪽 띠(1440·390 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip && REQUIRE) assert.fail(skip);
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await serve(ROOT);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  const rows = [];
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
+      const { ctx, page, errors } = await openShellState(browser, base, { kind: 'member', screen: 'book', width, height, theme, touch: width < 800 });
+      const label = `${width}×${height} ${theme}`;
+      try {
+        const frame = page.frames().find((f) => f.url().includes('track59-sketchbook'));
+        const count = () => page.evaluate(() => window.LT41.tree.moments.length);
+        const before = await count();
+        await frame.locator('text=고치기').first().click();
+        await page.waitForSelector('#write-panel[open]', { timeout: 15000 });
+        await page.locator('#delete-moment').click();
+        await page.waitForSelector('#lt-confirm[open]', { timeout: 15000 });
+        const dialog = await page.evaluate(() => {
+          const d = document.getElementById('lt-confirm');
+          const title = d.querySelector('.lt-confirm-title');
+          const r = d.getBoundingClientRect(), t = title.getBoundingClientRect();
+          return { title: title.textContent.trim(), titleShown: !title.hidden && t.height > 0, labelledby: d.getAttribute('aria-labelledby'), message: d.querySelector('.lt-confirm-message').textContent.trim(), buttons: [...d.querySelectorAll('button')].map((b) => b.textContent.trim()), box: { x: r.left, y: r.top, r: r.right, b: r.bottom }, vw: innerWidth, vh: innerHeight };
+        });
+        assert.equal(dialog.title, '이 순간을 삭제할까요?', label + ': 확인 창 제목');
+        assert.ok(dialog.titleShown, label + ': 제목이 보인다');
+        assert.equal(dialog.labelledby, 'lt-confirm-title', label + ': 창 이름은 제목');
+        assert.doesNotMatch(dialog.message, /자식|해제/, label + ': 어려운 말을 쓰지 않는다(' + dialog.message + ')');
+        assert.deepEqual(dialog.buttons, ['취소', '삭제'], label + ': 단추 이름');
+        assert.ok(dialog.box.x >= 0 && dialog.box.r <= dialog.vw && dialog.box.y >= 0 && dialog.box.b <= dialog.vh, label + ': 확인 창이 화면 안');
+        await page.locator('#lt-confirm-ok').click();
+        await page.waitForSelector('#undo-feedback:not([hidden])', { timeout: 10000 });
+        await page.waitForTimeout(500);
+        const m = await page.evaluate(() => {
+          const strip = document.getElementById('undo-feedback');
+          const toast = document.getElementById('toast');
+          const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+          const frameEl = document.querySelector('#view');
+          const fr = frameEl.getBoundingClientRect();
+          const sb = box(strip);
+          // 읽는 글(책 안의 보이는 글자)과 띠가 겹치는 곳을 센다.
+          const doc = frameEl.contentDocument;
+          const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+          let overlaps = 0;
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            if (!n.textContent.trim()) continue;
+            const cs = doc.defaultView.getComputedStyle(n.parentElement);
+            if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) < 0.05) continue;
+            const range = doc.createRange(); range.selectNodeContents(n);
+            for (const rc of range.getClientRects()) {
+              const w = Math.min(rc.right + fr.left, sb.r) - Math.max(rc.left + fr.left, sb.x), h = Math.min(rc.bottom + fr.top, sb.b) - Math.max(rc.top + fr.top, sb.y);
+              if (w > 1 && h > 1) overlaps++;
+            }
+          }
+          const undo = strip.querySelector('button');
+          return { text: strip.innerText.replace(/\s+/g, ' '), strip: sb, stageTop: box(document.getElementById('stage')).y, toastText: toast && !toast.hidden ? toast.textContent : '', undo: undo ? box(undo) : null, undoText: undo?.textContent.trim(), overlaps, vw: innerWidth };
+        });
+        rows.push({ label, ...m });
+        assert.match(m.text, /지웠어요/, label + ': 지웠다는 말');
+        assert.equal(m.undoText, '되돌리기', label + ': 되돌리기 단추');
+        assert.ok(m.undo.w >= 44 && m.undo.h >= 44, label + ': 되돌리기 누름 영역 44×44 이상(' + Math.round(m.undo.w) + '×' + Math.round(m.undo.h) + ')');
+        assert.ok(m.strip.x >= 0 && m.strip.r <= m.vw + 1, label + ': 띠가 화면 안');
+        assert.ok(m.stageTop >= m.strip.b - 1, label + ': 띠가 자리를 차지해 화면(책)이 그 아래로 내려간다(띠 아래 ' + Math.round(m.strip.b) + ', 책 위 ' + Math.round(m.stageTop) + ')');
+        assert.equal(m.overlaps, 0, label + ': 읽는 글과 겹치지 않는다');
+        assert.doesNotMatch(m.toastText, /지웠어요/, label + ': 떠 있는 알림으로는 따로 알리지 않는다');
+        assert.equal(await count(), before - 1, label + ': 순간이 하나 줄었다');
+        await page.locator('#undo-actions button').click();
+        await page.waitForFunction((n) => window.LT41.tree.moments.length === n, before, { timeout: 15000 });
+        await page.waitForSelector('#undo-feedback[hidden]', { state: 'attached', timeout: 10000 });
+        assert.deepEqual(errors, [], label + ': 화면 오류 없음');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    console.log('#1940 20번 삭제 뒤 되돌리기 띠', JSON.stringify(rows));
+    if (browser) await browser.close().catch(() => {});
+    await new Promise((ok) => server.close(ok));
   }
 });

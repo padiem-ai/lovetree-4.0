@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createNoticeService, createNoticeHandler, parseAudience, isRelativeSitePath, publicNotice, matchesAudience } from '../server/notice-service.js';
 import { parseNoticeArgs } from '../scripts/notice.mjs';
 import { ACCOUNT_USER_TABLES } from '../server/db/account-postgres.js';
+import { createNoticeRepo } from '../server/db/notice-postgres.js';
 import { createMemoryAccountRepo } from '../server/testing/memory-account-repo.js';
 
 const NOW = '2026-11-30T00:00:00.000Z';
@@ -227,4 +228,96 @@ test('공개 한 건 모양은 고정이다', () => {
   assert.deepEqual(item.link, { label: '바꾸기', path: '/v41/#settings/handle' });
   assert.equal(item.seen, true);
   assert.equal(item.publishedAt, PAST);
+});
+
+// #1917 34번: 가입일 조건은 운영이 넘기는 날짜 객체와 글자에 같은 결과를 내야 한다.
+// '이전'은 그 날짜보다 먼저 가입한 사람, '이후'는 그 날짜와 같거나 뒤에 가입한 사람이다
+// (경계 날짜는 '이후'에만 들어간다 — 지금 코드의 엄격한 '<'·경계 제외를 문서 기준으로 맞춘다).
+test('가입일 이전·이후 대상은 날짜 객체와 글자에 같은 결과를 낸다', async () => {
+  const rows = [
+    {id: 'before', audience: 'created_before:2026-11-01'},
+    {id: 'after', audience: 'created_after:2026-11-01'}
+  ];
+  const asDate = {
+    early: new Date('2026-10-31T12:00:00.000Z'),
+    edge: new Date('2026-11-01T00:00:00.000Z'),
+    late: new Date('2026-11-02T12:00:00.000Z')
+  };
+  const asText = {
+    early: '2026-10-31T12:00:00.000Z',
+    edge: '2026-11-01T00:00:00.000Z',
+    late: '2026-11-02T12:00:00.000Z'
+  };
+  const visibleFor = async (createdAtMap, subjectId) => {
+    const service = makeService(makeRepo(rows), {
+      createdAtFor: async ({subjectId: id}) => createdAtMap[id] || null
+    });
+    return (await service.list({productId: 'p', subjectId})).items.map((item) => item.id);
+  };
+  const expected = {early: ['before'], edge: ['after'], late: ['after']};
+  for (const [subjectId, ids] of Object.entries(expected)) {
+    assert.deepEqual(await visibleFor(asDate, subjectId), ids, '날짜 객체: ' + subjectId);
+    assert.deepEqual(await visibleFor(asText, subjectId), ids, '글자: ' + subjectId);
+  }
+});
+
+// #1917 47번: PostgreSQL 공지 저장소의 고치기 칸 이름이 서비스가 보내는 이름(linkLabel·linkPath·
+// startsAt·endsAt)과 달라 네 값을 조용히 버렸다. 화면이 보낸 값이 저장 대상에 올라야 한다.
+test('#1917 47번: 공지 고치기가 링크 이름·주소·시작·종료 값을 저장 대상에 올린다', async () => {
+  const sent = [];
+  const row = {
+    id: 'n1', product_id: 'p', kind: 'guide', priority: 'info', title: '공지', body: '안내 글',
+    link_label: '새 소식', link_path: '/updates', audience: 'all', channels: '["list"]',
+    pinned: false, dismissible: true, starts_at: '2026-12-05T00:00:00.000Z', ends_at: '2026-12-31T00:00:00.000Z',
+    status: 'draft', created_by: 'a', created_at: null, updated_at: null
+  };
+  const pool = { query: async (sql, params) => { sent.push({ sql, params }); return { rows: [row] }; } };
+  const repo = createNoticeRepo(pool);
+  const updated = await repo.patch({
+    productId: 'p', id: 'n1',
+    patch: {
+      linkLabel: '새 소식', linkPath: '/updates',
+      startsAt: '2026-12-05T00:00:00.000Z', endsAt: '2026-12-31T00:00:00.000Z'
+    }
+  });
+  const update = sent.find((entry) => /^UPDATE lovetree_notices/.test(entry.sql.trim()));
+  assert.ok(update, '고치기 SQL 이 나가야 한다(값을 조용히 버리지 않는다)');
+  for (const column of ['link_label', 'link_path', 'starts_at', 'ends_at']) {
+    assert.ok(update.sql.includes(`${column} = $`), column + ' 칸이 저장 대상에 있어야 한다');
+  }
+  assert.deepEqual(update.params.slice(0, 4), ['새 소식', '/updates', '2026-12-05T00:00:00.000Z', '2026-12-31T00:00:00.000Z']);
+  assert.equal(updated.linkLabel, '새 소식');
+  assert.equal(updated.linkPath, '/updates');
+  assert.equal(updated.startsAt, '2026-12-05T00:00:00.000Z');
+  assert.equal(updated.endsAt, '2026-12-31T00:00:00.000Z');
+});
+
+// #1917 47번: 모르는 칸이 오면 조용히 버리지 않고 400 으로 알린다.
+// 화면이 실제로 보내는 칸(linkLabel·linkPath·startsAt·endsAt 포함)은 그대로 통과해야 한다.
+test('#1917 47번: 공지 고치기에 모르는 칸이 오면 400 으로 알리고, 화면이 보내는 칸은 통과한다', async () => {
+  const repo = makeRepo([{ id: 'n1', status: 'draft' }]);
+  const service = makeService(repo);
+  const admin = makeHandler(service, 'admin', 'admin', repo);
+
+  const typo = await admin({
+    method: 'PATCH', path: '/api/admin/notices/n1',
+    body: JSON.stringify({ title: '새 제목', linkLable: '오타' }), query: new URLSearchParams(), headers: {}
+  });
+  assert.equal(typo.status, 400);
+  assert.equal(typo.body.error.code, 'notice_unknown_field');
+
+  const normal = await admin({
+    method: 'PATCH', path: '/api/admin/notices/n1',
+    body: JSON.stringify({
+      title: '새 제목', linkLabel: '새 소식', linkPath: '/updates',
+      startsAt: '2026-12-05T00:00:00.000Z', endsAt: '2026-12-31T00:00:00.000Z'
+    }),
+    query: new URLSearchParams(), headers: {}
+  });
+  assert.equal(normal.status, 200);
+  assert.equal(normal.body.title, '새 제목');
+  assert.equal(normal.body.linkLabel, '새 소식');
+  assert.equal(normal.body.linkPath, '/updates');
+  assert.equal(normal.body.startsAt, '2026-12-05T00:00:00.000Z');
+  assert.equal(normal.body.endsAt, '2026-12-31T00:00:00.000Z');
 });

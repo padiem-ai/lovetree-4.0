@@ -98,7 +98,7 @@ export function createScoutDraft(deps){
 
   function open({url,titleHint=''}={}){
     if(!deps.getMember()?.snapshot().writable||deps.getSource?.()!=='server'){
-      deps.notify?.('내 기록을 편집할 수 있을 때 초안을 열 수 있어요.');return false;
+      deps.notify?.('내 기록을 편집할 수 있을 때 확인하고 담을 수 있어요.');return false;
     }
     const parsed=parseQuickUrl(url,describe);
     if(parsed.status!=='ok'){deps.notify?.('링크 형식을 먼저 확인해 주세요.');return false;}
@@ -172,7 +172,7 @@ export function createScoutDraft(deps){
       }finally{deps.holdPanel?.('scout-panel',false);}
       ++revision;
       deps.requestClose?.('scout-panel');
-      deps.notify?.('초안을 확인한 내용으로 담았어요.');
+      deps.notify?.('확인한 내용으로 담았어요.');
       return true;
     }catch(error){
       fields.error.textContent=error?.message||'저장하지 못했어요. 다시 확인해 주세요.';

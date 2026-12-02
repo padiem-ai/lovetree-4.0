@@ -15,8 +15,13 @@
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
 
+    const heading = document.createElement('h2');
+    heading.className = 'lt-confirm-title';
+    heading.id = 'lt-confirm-title';
+    heading.hidden = true;
     const message = document.createElement('p');
     message.className = 'lt-confirm-message';
+    message.id = 'lt-confirm-message';
     const row = document.createElement('div');
     row.className = 'button-row';
     const cancel = document.createElement('button');
@@ -29,7 +34,7 @@
     ok.className = 'primary';
     ok.textContent = '확인';
     row.append(cancel, ok);
-    dialog.append(message, row);
+    dialog.append(heading, message, row);
     document.body.append(dialog);
 
     const settle = (value) => {
@@ -52,10 +57,19 @@
     return dialog;
   }
 
-  function ask(message) {
+  // options: {title, okLabel, cancelLabel}. 제목이 있으면 창 이름은 제목, 글은 설명이다. 없으면 예전처럼 글이 창 이름이다.
+  function ask(message, options) {
     const el = ensureDialog();
+    const opts = options && typeof options === 'object' ? options : {};
     const text = String(message ?? '').trim();
-    el.setAttribute('aria-label', text);
+    const title = String(opts.title ?? '').trim();
+    const heading = el.querySelector('.lt-confirm-title');
+    heading.textContent = title;
+    heading.hidden = !title;
+    if (title) { el.removeAttribute('aria-label'); el.setAttribute('aria-labelledby', 'lt-confirm-title'); el.setAttribute('aria-describedby', 'lt-confirm-message'); }
+    else { el.removeAttribute('aria-labelledby'); el.removeAttribute('aria-describedby'); el.setAttribute('aria-label', text); }
+    el.querySelector('#lt-confirm-ok').textContent = String(opts.okLabel || '').trim() || '확인';
+    el.querySelector('#lt-confirm-cancel').textContent = String(opts.cancelLabel || '').trim() || '취소';
     el.querySelector('.lt-confirm-message').textContent = text;
     if (pending) { const previous = pending; pending = null; previous(false); }
     return new Promise((resolve) => {

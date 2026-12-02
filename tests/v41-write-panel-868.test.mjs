@@ -92,3 +92,54 @@ test('#868 순간 추가 창 미리보기·연결 이유 숫자 확인', { skip:
     await new Promise((ok) => server.close(ok));
   }
 });
+
+// #1939 27: 휴대폰 순간 고치기 창 아래 줄. 단추 다섯(삭제·되돌리기·취소·저장하기)이 한 줄에 안 들어가 두 줄로 꺾이면
+// '저장하기'만 둘째 줄 왼쪽에 작게 남았다. 한 줄에 들어가면 그대로고, 혼자 둘째 줄로 내려가면 그 줄 폭을 채운다.
+async function openEdit(browser, origin, width, height, theme) {
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+  await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: IMG }));
+  await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+  await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [fixtureTree()], prefs: { theme } }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-18T09:00:00.000Z' }) }));
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e.message || e)));
+  await page.goto(`${origin}/v41/?account=1#my/book`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.LT41?.source === 'server' && !!window.LT41?.trees?.length, null, { timeout: 20000 });
+  await page.frameLocator('#view').locator('.moment-edit').first().click({ timeout: 20000 });
+  await page.waitForFunction(() => document.getElementById('write-panel')?.open === true && !document.getElementById('editor-restore')?.hidden, null, { timeout: 10000 });
+  await page.waitForTimeout(300);
+  return { ctx, page, errors };
+}
+
+test('#1939 27 휴대폰 순간 고치기 창: 단추가 두 줄로 꺾여도 저장하기가 혼자 작게 남지 않는다(390·360 × 밤·정원)', { skip: skip || !REQUIRE ? skip || 'LT_WRITE_PANEL_REQUIRE=1 일 때 실행' : false, timeout: 180000 }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[390, 844], [360, 800]]) for (const theme of ['night', 'garden']) {
+      const tag = `${width}·${theme}`;
+      const { ctx, page, errors } = await openEdit(browser, origin, width, height, theme);
+      const m = await page.evaluate(() => {
+        const bar = document.querySelector('#moment-form>.editor-bottom'), cs = getComputedStyle(bar), br = bar.getBoundingClientRect();
+        const buttons = [...bar.querySelectorAll('button')].filter((b) => b.getClientRects().length).map((b) => { const r = b.getBoundingClientRect(); return { t: (b.innerText || b.getAttribute('aria-label') || '').trim(), primary: b.classList.contains('primary'), x: r.left, y: r.top, w: r.width, h: r.height, r: r.right }; });
+        return { buttons, bar: { x: br.left, w: br.width, r: br.right, padL: parseFloat(cs.paddingLeft), padR: parseFloat(cs.paddingRight) } };
+      });
+      const primary = m.buttons.find((b) => b.primary);
+      assert.ok(primary, tag + ' 저장하기 단추가 있다');
+      assert.ok(m.buttons.length >= 4, tag + ' 되돌리기까지 보이는 고치기 창이다 ' + JSON.stringify(m.buttons.map((b) => b.t)));
+      const sameRow = m.buttons.filter((b) => Math.abs(b.y - primary.y) < 4);
+      const inner = m.bar.w - m.bar.padL - m.bar.padR;
+      if (sameRow.length === 1) assert.ok(primary.w >= inner - 2, `${tag} 저장하기가 혼자 둘째 줄이면 그 줄 폭을 채운다 (${primary.w}px / ${inner}px)`);
+      for (const b of m.buttons) {
+        assert.ok(b.h >= 44, `${tag} ${b.t} 높이 ${b.h}px`);
+        assert.ok(b.x >= m.bar.x - 1 && b.r <= m.bar.r + 1, `${tag} ${b.t} 단추가 창 아래 줄 밖으로 나가지 않는다`);
+      }
+      assert.deepEqual(errors, [], tag + ' 화면 오류 없음');
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

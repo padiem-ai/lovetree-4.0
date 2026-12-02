@@ -68,6 +68,10 @@
     document
       .querySelectorAll('.card')
       .forEach(el => el.classList.toggle('pathMember', activePathIds.has(el.dataset.id)));
+    // #1919 51번: 큰 판 전체 보기의 가벼운 판도 고른 길을 표시한다.
+    document
+      .querySelectorAll('.boardDot')
+      .forEach(el => el.classList.toggle('pathMember', activePathIds.has(el.dataset.id)));
   }
 
   function updateKeywordFilter() {
@@ -84,6 +88,10 @@
       const m = byId.get(el.dataset.id);
       const ok = LT58Model.filterVisible(m, state, connections);
       el.classList.toggle('filteredOut', !ok);
+    });
+    // #1919 51번: 큰 판 전체 보기의 가벼운 판도 같은 필터를 받는다.
+    document.querySelectorAll('.boardDot').forEach(el => {
+      el.classList.toggle('filteredOut', !LT58Model.filterVisible(byId.get(el.dataset.id), state, connections));
     });
   }
   function tagChipText(raw) {

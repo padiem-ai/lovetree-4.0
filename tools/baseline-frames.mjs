@@ -17,7 +17,8 @@ import { isDeepStrictEqual, parseArgs } from 'node:util';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BASELINE = join(ROOT, 'tests', 'fixtures', 'frame-observation-baseline.json');
 const OUTPUT = join(ROOT, 'test-results', 'v41-frame-observation');
-const PORT = 4520;
+// 기본은 0(OS가 빈 포트를 준다) — 이 PC처럼 4526~4625가 막힌 곳에서도 열린다. --port를 주면 4520~4529만 쓸 수 있다.
+const PORT = 0;
 const WIDTHS = ['390', '1440'];
 const THEMES = ['night', 'garden'];
 const TIME_LIMIT_MS = 10 * 60 * 1000;
@@ -48,7 +49,7 @@ export function parseOptions(argv = [], baseline) {
   must(!screen || Object.hasOwn(baseline.screenGroups, screen), `알 수 없는 화면이다: ${screen || '(없음)'}`);
   must(!width || Object.hasOwn(baseline.viewports, width), `알 수 없는 폭이다: ${width || '(없음)'}`);
   const port = values.port === undefined ? PORT : Number(values.port);
-  must(Number.isInteger(port) && port >= 4520 && port <= 4529, `포트는 4520~4529만 쓸 수 있다: ${values.port ?? port}`);
+  must(values.port === undefined || (Number.isInteger(port) && port >= 4520 && port <= 4529), `포트는 4520~4529만 쓸 수 있다: ${values.port ?? port}`);
   const outDir = values.out ? resolve(ROOT, values.out) : OUTPUT;
   const outRelative = relative(ROOT, outDir);
   must(outRelative === '' || (!outRelative.startsWith('..') && !isAbsolute(outRelative)), '결과 위치는 저장소 안에만 쓸 수 있다');
@@ -543,7 +544,7 @@ async function main(argv = process.argv.slice(2)) {
   const oldText = readFileSync(BASELINE, 'utf8');
   const options = parseOptions(argv, JSON.parse(oldText));
   console.log(`선택: ${options.screen || '전체 화면'} · ${options.width || '전체 폭'}`);
-  console.log(`결과 위치: ${rel(options.outDir)} · 포트 ${options.port} · ${options.check ? '비교 모드' : '갱신 모드'}`);
+  console.log(`결과 위치: ${rel(options.outDir)} · 포트 ${options.port || '자동'} · ${options.check ? '비교 모드' : '갱신 모드'}`);
   const dirty = uncommittedChanges();
   if (dirty.length) {
     console.log(

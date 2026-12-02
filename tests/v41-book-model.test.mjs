@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 import { youtubeIdFrom } from '../public/v41/youtube-id.mjs';
 
 globalThis.window = globalThis;
@@ -267,4 +268,114 @@ test('#1759 이어진 순간 날짜 줄은 첫 순간과 출처 사이에 구분
  assert.equal(withoutSource.text,'2026-11-30 · 첫 순간','직접 만든 순간은 표시 없이 그대로다');
  const noFirst=M.journeyDateParts({date:'2026-11-30',importedFrom:'backup'},(v)=>v);
  assert.equal(noFirst.text,'2026-11-30 · 백업에서 가져옴','출처가 맨 앞이 아니면 구분을 둔다');
+});
+
+// ── #1871: 순간이 많은 공개 책의 첫 그림 — 순간 수에 비례해 도는 셈(순간마다 목록 전체를 훑는 일)을 없앤다 ─────────────
+// 시간을 재서 판정하지 않는다(PC마다 다르다). 목록을 훑는 호출 횟수를 센다: 옛 코드는 순간 수만큼(또는 그 곱절) 훑었다.
+const readText = (rel) => fs.readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
+class CountingArray extends Array {
+  static get [Symbol.species]() { return Array; }
+}
+const counted = (items, names) => {
+  const list = CountingArray.from(items);
+  const calls = Object.fromEntries(names.map((name) => [name, 0]));
+  for (const name of names) {
+    Object.defineProperty(list, name, { value(...args) { calls[name]++; return Array.prototype[name].apply(this, args); } });
+  }
+  return { list, calls };
+};
+const bigTree = (count) => {
+  const moments = Array.from({ length: count }, (_, i) => ({
+    id: 'm' + i, title: '순간 ' + i, date: '2026-11-01', emotion: '설렘', note: '메모 ' + i, parentId: i ? 'm' + Math.floor((i - 1) / 4) : null,
+    relation: i ? '이유 ' + i : '', url: i % 3 ? 'https://www.youtube.com/watch?v=' + String(1e10 + i).padStart(11, 'A') : '', keywords: [], links: []
+  }));
+  const edges = moments.filter((m) => m.parentId).map((m) => ({ id: 'e' + m.id, kind: 'parent', from: m.parentId, to: m.id, reason: m.relation }));
+  return { moments, edges };
+};
+
+test('#1871 셸 연결 줄 세기(links)는 순간마다 목록을 다시 훑지 않고, 양 끝이 모두 있는 연결만 센다', async () => {
+  const { createConnections } = await import('../public/v41/shell/connections.mjs');
+  const { moments, edges } = bigTree(3000);
+  const dangling = [{ id: 'x1', kind: 'parent', from: 'm1', to: 'none' }, { id: 'x2', kind: 'related', from: 'ghost', to: 'm2' }];
+  const some = counted(moments, ['some']);
+  const fake = () => ({ textContent: '', open: false, replaceChildren() {}, append() {}, removeAttribute() {}, setAttribute() {}, isConnected: true });
+  const nodes = new Map();
+  const $ = (id) => { if (!nodes.has(id)) nodes.set(id, fake()); return nodes.get(id); };
+  const win = { LT41: { tree: { id: 't', moments: some.list, edges: [...edges, ...dangling] }, momentId: 'm5' } };
+  const api = createConnections({ $, document: { createElement: fake }, window: win, panel() {}, show() {}, writeLocation() {}, connectionSignature: () => 'sig', viewContext() {} });
+  api.links();
+  assert.equal($('connection-tool').textContent, '순간 3000 · 이어진 선 ' + edges.length + '개', '없는 순간을 가리키는 연결은 세지 않는다');
+  assert.equal($('selection-label').textContent, '순간 5');
+  assert.ok(some.calls.some <= 2, 'some 호출이 순간 수에 비례하지 않는다(' + some.calls.some + '번)');
+});
+
+test('#1871 runtime(projectMoments)은 순간마다 연결 전체를 훑지 않고, 다음·갈림길·이유는 전과 같다', () => {
+  const run = (tree) => {
+    const scope = { LT41_MSG: {}, window: {}, document: { querySelectorAll: () => [], getElementById: () => null, addEventListener: () => {} }, parent: { LT41: { source: 'share', tree } }, addEventListener: () => {}, setTimeout, clearTimeout };
+    scope.window = scope;
+    vm.runInNewContext(readText('public/v41/runtime.js'), scope);
+    return scope.window.LTDEMO;
+  };
+  const { moments, edges } = bigTree(3000);
+  // 갈림길: m0은 m1·m2로 이어지고(첫 연결이 다음, 둘째가 갈림길), 관련 연결(related)은 다음으로 세지 않는다.
+  const filter = counted(edges, ['filter']);
+  const demo = run({ id: 't', title: '시험', moments, edges: filter.list });
+  assert.ok(filter.calls.filter <= 2, 'edges.filter가 순간 수에 비례하지 않는다(' + filter.calls.filter + '번)');
+  // 옛 셈(순간마다 연결 전체에서 부모 연결을 골라낸다)과 모든 순간에서 같은 값을 낸다.
+  let branching = 0;
+  for (const m of demo.moments) {
+    const outgoing = edges.filter((e) => e.kind === 'parent' && e.from === m.id);
+    assert.equal(m.next, outgoing[0]?.to || null, m.id + ' 다음');
+    assert.equal(m.branch, outgoing[1]?.to || null, m.id + ' 갈림길');
+    assert.equal(m.whyNext, outgoing.map((e) => e.reason).filter(Boolean).join(' / '), m.id + ' 이유');
+    if (outgoing.length > 1) branching++;
+  }
+  assert.ok(branching > 500, '갈림길이 있는 순간이 많은 시험 자료다(' + branching + '개)');
+  const m0 = demo.moments[0];
+  assert.equal(m0.next, 'm1');
+  assert.equal(m0.branch, 'm2');
+  assert.equal(m0.whyNext, '이유 1 / 이유 2 / 이유 3 / 이유 4', '이유는 이어진 연결의 이유를 연결 배열 순서대로 이어 붙인다');
+  assert.equal(demo.moments.at(-1).next, null);
+  const withRelated = run({ id: 't', title: '시험', moments: moments.slice(0, 3), edges: [{ kind: 'related', from: 'm0', to: 'm1', reason: '관련' }, ...edges.slice(0, 2)] });
+  assert.equal(withRelated.moments[0].next, 'm1');
+  assert.equal(withRelated.moments[0].whyNext, '이유 1 / 이유 2', '관련 연결은 다음·이유에 끼지 않는다');
+  assert.equal(demo.dataVersion, 0);
+});
+
+test('#1871 runtime refresh는 자료 판(dataVersion)을 올려, 같은 영상 판정 같은 파생 값이 새로 만들어지게 한다', () => {
+  const { moments, edges } = bigTree(6);
+  const tree = { id: 't', title: '시험', moments, edges };
+  const scope = { LT41_MSG: {}, window: {}, document: { querySelectorAll: () => [], getElementById: () => null, addEventListener: () => {} }, parent: { LT41: { source: 'share', tree }, addEventListener() {}, removeEventListener() {} }, addEventListener: () => {}, setTimeout, clearTimeout };
+  scope.window = scope;
+  vm.runInNewContext(readText('public/v41/runtime.js'), scope);
+  const demo = scope.window.LTDEMO;
+  assert.equal(demo.dataVersion, 0);
+  assert.equal(demo.refresh(), true);
+  assert.equal(demo.dataVersion, 1);
+  assert.equal(demo.moments.length, 6, '배열은 제자리에서 바뀐다(참조 그대로)');
+});
+
+test('#1871 트리 목록(LTDEMO.library)은 읽을 때 만들고, refreshLibrary 뒤에는 새로 만든다', () => {
+  const { moments } = bigTree(50);
+  const tree = { id: 't', title: '시험', subject: '', moments: moments.map((m) => ({ ...m, mediaMetadata: null })), edges: [] };
+  let described = 0;
+  const scope = {
+    LT41_MSG: {}, LT41_postViewMessage() {}, document: { readyState: 'complete', createElement: () => ({}), head: { append() {} }, querySelector: () => null, getElementById: () => null },
+    location: { pathname: '/v41/views/track59-sketchbook.html' }, addEventListener() {},
+    parent: { LT41: { source: 'share', tree } },
+    LTDEMO: { moments: tree.moments.map((m) => ({ id: m.id, image: '' })) },
+    LTMedia: { describe: (value) => { described++; return { kind: value ? 'link' : 'none', privateFile: false, loadUrl: '' }; }, currentContext: () => ({ source: 'share', owned: false }), autoLoadMedia: () => false }
+  };
+  scope.globalThis = scope;
+  vm.runInNewContext(readText('public/v41/view-navigation.js'), scope);
+  assert.equal(described, 0, '처음 그림 앞에서는 트리 목록을 만들지 않는다');
+  const first = scope.LTDEMO.library;
+  assert.equal(first.length, 1);
+  assert.equal(first[0].moments.length, 50);
+  assert.equal(described, 50, '읽을 때 한 번 만든다');
+  assert.equal(scope.LTDEMO.library, first, '다시 읽어도 같은 값이다');
+  assert.equal(described, 50);
+  scope.LTDEMO.refreshLibrary();
+  assert.notEqual(scope.LTDEMO.library, first, 'refreshLibrary 뒤에는 새로 만든다');
+  assert.equal(described, 100);
 });

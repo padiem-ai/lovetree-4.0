@@ -16,7 +16,7 @@ dialog[data-lt-panel=card]::backdrop{background:rgba(3,3,7,.85);backdrop-filter:
 /* #987: 설정은 큰 화면에서도 같은 폭 비율을 유지하고, 짧은 내용은 세로 가운데에 둔다. */
 @media(min-width:900px){#account-settings{padding-inline:25%;align-content:safe center}#account-settings .settings-layout{grid-template-columns:minmax(128px,18%) minmax(0,1fr)}}
 
-#save-feedback{flex:0 0 auto;position:relative;z-index:31;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 22px;background:rgba(238,190,104,.08);border-bottom:1px solid rgba(255,230,166,.35);font-size:13px;line-height:1.7}#save-feedback[hidden]{display:none}#save-actions{display:flex;gap:6px;flex-wrap:wrap}#save-actions button{min-height:44px;background:transparent;border:1px solid rgba(255,255,255,.3);border-radius:var(--lt-r-pill);padding:7px 12px}#moment-form,#tree-form{margin-top:24px}#tree-form label{display:block;font-size:13px;color:var(--lt-muted);margin:16px 0}#tree-form input,#tree-form select{display:block;width:100%;margin-top:8px;padding:11px 12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.22);border-radius:12px;color:var(--lt-pearl);min-height:44px;line-height:1.6}#tree-form-error{color:#f3a8b6}#moment-form{margin-top:24px}#moment-form label{display:block;font-size:13px;color:var(--lt-muted);margin:16px 0}#moment-form input,#moment-form textarea{display:block;width:100%;margin-top:8px;padding:11px 12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.22);border-radius:12px;color:var(--lt-pearl);min-height:44px;line-height:1.6}#moment-form textarea{resize:vertical}.form-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}#moment-form label[hidden]{display:none}.danger{color:#e5a5af}#form-error,#profile-error{color:#f3a8b6}#moment-management[hidden]{display:none}@media(max-width:780px){.header-actions{gap:6px}.header-actions > button,.account-slot > .login{padding:0 9px;font-size:13px}#record-menu{max-width:46vw}#save-feedback{padding:8px 12px}#save-feedback button{font-size:13px}}
+/* #1940: 띠의 모양(바탕·줄·글·단추)은 state-notice.css 의 .lt-state-strip 한 벌이다. 여기에는 겹침 순서만 둔다. */#save-feedback{z-index:31}#undo-feedback{z-index:27}#moment-form,#tree-form{margin-top:24px}#tree-form label{display:block;font-size:13px;color:var(--lt-muted);margin:16px 0}#tree-form input,#tree-form select{display:block;width:100%;margin-top:8px;padding:11px 12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.22);border-radius:12px;color:var(--lt-pearl);min-height:44px;line-height:1.6}#tree-form-error{color:#f3a8b6}#moment-form{margin-top:24px}#moment-form label{display:block;font-size:13px;color:var(--lt-muted);margin:16px 0}#moment-form input,#moment-form textarea{display:block;width:100%;margin-top:8px;padding:11px 12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.22);border-radius:12px;color:var(--lt-pearl);min-height:44px;line-height:1.6}#moment-form textarea{resize:vertical}.form-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}#moment-form label[hidden]{display:none}.danger{color:#e5a5af}#form-error,#profile-error{color:#f3a8b6}#moment-management[hidden]{display:none}@media(max-width:780px){.header-actions{gap:6px}.header-actions > button,.account-slot > .login{padding:0 9px;font-size:13px}#record-menu{max-width:46vw}#save-feedback{padding:8px 12px}#save-feedback button{font-size:13px}}
 @media(max-width:780px){#moment-form input,#moment-form textarea{font-size:16px}}
 
 #connections button strong{display:block;font-weight:600}.connection-reason{display:block;margin-top:5px;color:var(--muted);font-size:12px;line-height:1.7}#connections button small{min-width:48px}
@@ -149,6 +149,9 @@ html[data-lt-theme=garden] #context-kind{color:var(--lt-rose-ink)}
 .stage-loading-text{margin:0;color:var(--muted);font-size:12px;letter-spacing:.04em}
 .stage-loading-retry{min-height:44px;padding:0 16px;border:1px solid var(--lt-gold-line);border-radius:999px;color:var(--lt-pearl);background:none;font-size:12px;pointer-events:auto}
 .stage-loading-retry[hidden]{display:none}
+/* #1940: 불러오기 실패 — 같은 덮개 자리에서 '불러오는 중' 뼈대 대신 상태 부품(.lt-state)을 보인다. */
+.stage-loading-failed{pointer-events:auto}
+.stage-loading-failed[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){.stage-loading{transition:none}}
 body:not(.home-screen) #stage{padding:10px 14px 14px;background:radial-gradient(circle at 50% 0,var(--lt-stage-2),var(--lt-stage) 55%,#000)}
 body:not(.home-screen) iframe{border-radius:16px;border:1px solid var(--lt-gold-line);box-shadow:0 0 0 1px rgba(255,230,166,.1),0 0 32px rgba(238,190,104,.16),0 24px 60px rgba(0,0,0,.5)}
@@ -584,11 +587,8 @@ html[data-lt-theme=garden] #cleanup-panel input:not([type=checkbox]),html[data-l
 .cleanup-dup{flex:0 0 auto;margin-left:auto;padding:2px 10px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);color:var(--lt-gold);font-size:12px;line-height:1.6;white-space:nowrap}
 .cleanup-dup[hidden]{display:none}
 #cleanup-error{color:var(--lt-rose);font-weight:600}
-#move-feedback{flex:0 0 auto;position:relative;z-index:26;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 22px;background:rgba(238,190,104,.08);border-bottom:1px solid rgba(255,230,166,.35);font-size:13px;line-height:1.7}
-#move-feedback[hidden]{display:none}
-#move-actions{display:flex;gap:6px;flex-wrap:wrap}
-#move-actions button{min-height:44px;background:transparent;border:1px solid rgba(255,255,255,.3);border-radius:var(--lt-r-pill);padding:7px 12px;color:var(--lt-gold)}
-@media(max-width:780px){#move-feedback{padding:8px 12px}}
+#move-feedback{z-index:26}
+#move-actions button{color:var(--lt-gold)}
 /* 이슈 644 1: 순간 상세의 '다른 트리로 옮기기' 목록 — 고르면 바로 옮긴다. */
 #move-picker .move-picker-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 #move-picker .move-picker-list button{min-height:44px;padding:10px 14px;text-align:left;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.22);border-radius:12px;color:var(--lt-pearl);font-size:14px;line-height:1.6}
@@ -847,6 +847,13 @@ body.lt-frame-dialog-open #toast{top:calc(68px + env(safe-area-inset-top));botto
 @media(max-width:780px){body.lt-frame-dialog-open #toast{top:calc(62px + env(safe-area-inset-top))}}
 /* #1109: 390의 꽉 찬 창은 화면 전체를 차지한다 — 짧은 알림이 창 머리·닫기 단추를 덮지 않게 접는다. */
 @media(max-width:520px){body.lt-frame-dialog-open #toast{display:none}}
+/* #1897: 휴대폰 둘러보기 트리 목록의 도구 줄(트리·순간·찾기·정렬·즐겨찾기)은 머리글 아래 20px에서 44px 높이로 놓여 위 알림 자리(머리글 아래 5px)가 덮는다.
+   다른 창이 위에 없을 때만 줄 바로 아래(줄 아랫변 121px + 6px)로 내리고, 로그인했을 때 그 아래에 놓이는 '보는 범위' 줄(127~171px)이 보이면 그 줄 아래(171px + 6px)로 내린다.
+   순간 보기의 위 줄은 화면 맨 위라 이 규칙에 걸리지 않는다. */
+@media(max-width:780px){
+ body:has(#community-panel[open] .community-top-row:not(.is-moments)):not(:has(dialog[open]:not(#community-panel))) #toast{top:calc(127px + env(safe-area-inset-top))}
+ body:has(#community-panel[open] .community-top-row:not(.is-moments)):has(#community-panel .community-tree-scope:not([hidden])):not(:has(dialog[open]:not(#community-panel))) #toast{top:calc(177px + env(safe-area-inset-top))}
+}
 /* 새 소식 창: 바닥 닫기 줄이 스크롤 본문 글자를 덮지 않게 본문 끝에 그 높이만큼 여백. */
 .updates-surface>#eras,.updates-surface>.updates-list{margin-bottom:64px}
 /* 이슈 611: 새 소식 화면. */
@@ -894,6 +901,9 @@ body.lt-frame-dialog-open #toast{top:calc(68px + env(safe-area-inset-top));botto
 .my-news-ai{font-size:12px;color:var(--lt-gold);white-space:nowrap}
 .my-news-empty,.my-news-loading{margin:6px 0 0}
 #my-news-error{color:var(--lt-rose)}
+html[data-lt-theme=garden] #my-news-error{color:var(--lt-rose-text)}
+#my-news-error .lt-state{margin:6px auto 0}
+#my-news-error .lt-state-title,#my-news-error .lt-state-detail{color:var(--lt-pearl)}
 
 /* '러브트리가 걸어온 길'(261116 대표 확정) — 새 소식 창 맨 아래 접이식 구획. 처음엔 접힘.
    토큰만 쓴다(밤·정원 모두 --lt-pearl/--lt-muted/--lt-gold가 테마에서 갈린다). 자료를 못 읽으면 hidden. */
@@ -1204,7 +1214,8 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 @media(max-width:600px){#community-preview{inset:auto 0 0;transform:none;margin:0;width:100%;max-width:100vw;max-height:88dvh;padding-bottom:calc(12px + env(safe-area-inset-bottom));border-radius:var(--lt-r-panel) var(--lt-r-panel) 0 0}#community-preview>.community-cover{aspect-ratio:1.55;max-height:22dvh}#community-preview .community-preview-body{padding:12px 16px 16px;gap:7px}#community-preview .community-preview-body h3{font-size:21px}#community-preview .community-more-panel{min-width:min(360px,calc(100vw - 40px))}}
 @media(prefers-reduced-motion:reduce){#community-panel .community-card{transition:none}}
 /* 2026-11-17 대표 결정: 트리 0개 계정의 서재 빈 상태는 '+ 새 트리' 빈 책과 같은 점선 모양으로 둔다. */
-#empty[data-empty-view=shelf] .empty-tree-art{display:none}
+#empty[data-empty-view=shelf] .empty-tree-art,#empty[data-empty-failed] .empty-tree-art{display:none}
+#empty[data-empty-failed] h1,#empty[data-empty-failed] p{word-break:keep-all}
 #empty[data-empty-view=shelf] #empty-records{display:flex;align-items:center;justify-content:center;width:180px;height:250px;margin:12px auto 0;border:2px dashed var(--lt-line,rgba(255,255,255,.3));border-radius:12px;background:rgba(255,255,255,.05);color:var(--lt-pearl);font-size:16px}
 html[data-lt-theme=garden] #empty[data-empty-view=shelf] #empty-records{background:rgba(73,61,58,.05);border-color:var(--lt-line-paper);color:var(--lt-ink)}
 /* 2026-11-17 대표 지적: 390 빈 상태의 세로 카드 그림이 새 소식 카드·알림에 닿는다 — 그림을 줄이고 위로 올려 단추까지 안전 구역에 둔다. */
@@ -1296,6 +1307,12 @@ html[data-lt-theme=garden] #cleanup-panel .panel-foot button:not(.primary){backg
 #moment-form>.editor-bottom button{min-height:44px;border-radius:var(--lt-r-pill);border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);padding:10px 14px;font-size:14px}
 #moment-form>.editor-bottom button.primary{background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary)}
 #moment-form .editor-bottom-spacer{flex:1 1 auto}
+/* #1939 27: 휴대폰에서 단추가 두 줄로 꺾이면 '저장하기'만 둘째 줄 왼쪽에 작게 남았다. 한 줄에 다 들어가면 그대로(빈 자리는 spacer가 거의 다 가져간다),
+   혼자 둘째 줄로 내려가면 그 줄 폭을 다 채운다. */
+@media(max-width:520px){
+ #moment-form>.editor-bottom .editor-bottom-spacer{flex-grow:1000}
+ #moment-form>.editor-bottom button.primary{flex-grow:1}
+}
 #moment-form>#range-fields{margin:14px 0 0}
 #moment-form>#segment-capture{margin:12px 0 0}
 #moment-form>.edit-continue{display:block;margin:16px 0 0;padding:0 14px 10px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2)}

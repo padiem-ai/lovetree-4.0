@@ -390,6 +390,10 @@ html[data-v41-screen=book][data-book-shape=phone] .mobile-content{padding-bottom
   padding-bottom:max(16px,calc(var(--lt-fab-end-space,0px) + 14px))
  }
  html[data-book-shape=phone][data-v41-screen=book][data-book-add-space] #mobileContent{padding-bottom:28px}
+ /* #1939 17: 떠 있는 ＋(폭 56 + 오른쪽 14)가 처음 한 번 뜨는 안내의 '알겠어요'를 덮었다. 안내 오른쪽 끝을 ＋ 왼쪽에서 8px 띄운다. 스크롤 위치와 상관없이 겹치지 않는다. */
+ html[data-book-shape=phone][data-v41-screen=book][data-book-add-space] .story-tip-host{margin-right:64px}
+ /* 안내가 64px 좁아져 줄이 늘어도 낱말 중간(예: '괜찮아/요.')에서 끊기지 않게 낱말 단위로 줄을 바꾼다. */
+ html[data-book-shape=phone][data-v41-screen=book][data-book-add-space] .story-tip span{word-break:keep-all}
 }
 
 /* #1287: a reachable 1-page action remains inside the fullscreen book. */

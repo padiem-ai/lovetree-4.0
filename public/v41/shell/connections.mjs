@@ -38,7 +38,8 @@ function links(){viewContext();const c=window.LT41;$('connections').replaceChild
  const moment=c.tree.moments.find(m=>m.id===c.momentId);$('selection-label').textContent=moment?.title||'';
  // #601: '이어진 선 N개'는 지도에 실제 그린 연결 선 개수다 — 양 끝 순간이 모두 있는 연결을 센다.
  // (예전에는 선택한 순간에 닿는 선만 세어 대표 계정에서 '이어진 선 0개'로 나왔다.)
- const has=id=>c.tree.moments.some(m=>m.id===id);
+ // #1871: 순간마다 목록을 처음부터 훑지 않고 id 집합 하나로 찾는다(순간 3000개에서 이 한 줄이 1초가 넘게 걸렸다).
+  const ids=new Set(c.tree.moments.map(m=>m.id)),has=id=>ids.has(id);
  const all=c.tree.edges.filter(e=>has(e.from)&&has(e.to));connectionMoments=c.tree.moments.length;setConnectionCount(all.length);
  const edges=c.tree.edges.filter(e=>e.from===c.momentId||e.to===c.momentId);
  if(!edges.length){const p=document.createElement('p');p.textContent='아직 연결된 다른 순간이 없어요.';$('connections').append(p);}

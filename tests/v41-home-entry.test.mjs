@@ -83,6 +83,8 @@ test('#1783 빌드 HTML 전체의 파비콘 경로와 루트 HTTP 200', {timeout
   const {listenOnSafePort} = await import('./helpers/safe-port.mjs');
   const root = path.resolve(fileURLToPath(new URL('../dist/',import.meta.url)));
   if(!existsSync(path.join(root,'v41','index.html'))) {
+    // ci.yml의 '빌드 입구 시험' 단계(빌드 뒤)는 LT_BUILD_ENTRY_REQUIRE=1 — 건너뛰면 실패다(#1923의 25번).
+    if(process.env.LT_BUILD_ENTRY_REQUIRE==='1') assert.fail('빌드 결과(dist/v41/index.html)가 없다 — 이 단계는 npm run build 뒤에 돌아야 한다');
     t.skip('빌드 결과가 없습니다. npm run build 뒤 실행합니다.'); return;
   }
   const htmlFiles=[];
@@ -119,7 +121,14 @@ test('#1783 빌드 HTML 전체의 파비콘 경로와 루트 HTTP 200', {timeout
     ' doc=P();doc.feed(p.read_text(encoding="utf-8"));out[p.relative_to(root).as_posix()]=doc.icons',
     'print(json.dumps(out,ensure_ascii=False))'
   ].join('\n');
-  const scanned=JSON.parse(execFileSync('python',['-c',parser,root],{encoding:'utf8',timeout:20000}));
+  // 실행기에 따라 python 이름이 다르다(윈도·일부 리눅스는 python, 일부 리눅스는 python3) — 되는 것을 쓴다.
+  let scannedText,lastError;
+  for(const command of ['python','python3']) {
+    try { scannedText=execFileSync(command,['-I','-c',parser,root],{encoding:'utf8',timeout:20000}); break; }
+    catch(error) { lastError=error; }
+  }
+  if(scannedText===undefined) throw lastError;
+  const scanned=JSON.parse(scannedText);
   assert.deepEqual(Object.keys(scanned).sort(),htmlFiles,'빌드 HTML 전부 파싱');
   for(const [filename,links] of Object.entries(scanned)) {
     assert.deepEqual(links,[{href:'/favicon.ico',type:'image/x-icon',inHead:true}],

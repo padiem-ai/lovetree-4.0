@@ -98,7 +98,7 @@ function harness({
   globalThis.FormData = FakeFormData;
   // 시험 정비 2차: 확인 창에 어떤 문구가 갔는지 기록한다(트리 삭제 확인 문구 계약).
   globalThis.confirm = (message) => { calls.confirmMessages.push(message); return confirmAnswer; };
-  globalThis.LT41Confirm = {ask: async message => { calls.confirmMessages.push(message); return confirmAnswer; }};
+  globalThis.LT41Confirm = {ask: async (message, options) => { calls.confirmMessages.push(message); (calls.confirmOptions ||= []).push(options); return confirmAnswer; }};
   globalThis.queueMicrotask = (fn) => fn();
   globalThis.document = { createElementNS: (ns, tag) => ({ tagName: String(tag), namespaceURI: String(ns), attrs: {}, children: [], setAttribute(n,v){this.attrs[n]=String(v)}, getAttribute(n){return this.attrs[n]??null}, append(...k){this.children.push(...k)}, querySelector(){return null}, querySelectorAll(){return []} }), 
     querySelectorAll: () => [],
@@ -491,7 +491,11 @@ test('순간 삭제는 취소하면 기록을 바꾸지 않고 확인하면 dele
     const h = harness({confirmAnswer: answer});
     try {
       await h.panels.deleteMoment({treeId: 'tree-1', momentId: 'm1'});
-      assert.match(h.calls.confirmMessages[0], /이 순간을 삭제할까요/);
+      // #1940 20번: 확인 창은 제목('이 순간을 삭제할까요?')과 쉬운 설명으로 나뉜다. '자식 순간'·'해제' 같은 말은 쓰지 않는다.
+      assert.equal(h.calls.confirmOptions[0]?.title, '이 순간을 삭제할까요?');
+      assert.equal(h.calls.confirmOptions[0]?.okLabel, '삭제');
+      assert.match(h.calls.confirmMessages[0], /이 순간 다음에 이어진 순간은 이 순간의 이전 순간에 이어 붙어요/);
+      assert.doesNotMatch(h.calls.confirmMessages[0], /자식|해제/);
       assert.equal(h.calls.apply.some(call => call.mode === 'delete'), answer);
       assert.equal(h.lt41.tree.moments.length, answer ? 1 : 2);
     } finally { h.restore(); }

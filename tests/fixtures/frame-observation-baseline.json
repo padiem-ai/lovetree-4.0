@@ -514,8 +514,8 @@
       },
       "frame": {
         "padding": {
-          "390": ["23px", "0px", "0px", "0px"],
-          "1440": ["23px", "0px", "54px", "0px"]
+          "390": ["50px", "0px", "0px", "0px"],
+          "1440": ["50px", "0px", "54px", "0px"]
         },
         "borderWidth": ["0px", "0px", "0px", "0px"],
         "borderStyle": ["none", "none", "none", "none"],
