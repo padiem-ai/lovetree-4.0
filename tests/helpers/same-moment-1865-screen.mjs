@@ -4,7 +4,7 @@ import {existsSync,mkdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {serve} from './screen-audit.mjs';
-import {sameMomentCopy} from '../../public/v41/same-moment-appeal.mjs';
+import {sameMomentCopy,currentPublicShare} from '../../public/v41/same-moment-appeal.mjs';
 
 const SHARE='s'.repeat(24),TARGET='t'.repeat(24),VIDEO='m001111111a';
 const REQUIRE=process.env.LT_1865_REQUIRE==='1';
@@ -203,5 +203,160 @@ test('#1865 three real surfaces, click-through, zero hidden and captures night/g
   console.log('SAME_MOMENT_SCREEN_MATRIX',JSON.stringify(rows));
   assert.equal(rows.filter(row=>row.width&&row.theme!=='baseline').length,4);
   assert.equal(errors.length,0,'page errors: '+errors.join(' | '));
+ }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});
+
+
+// ---- #1865 후속: 공개 주소 어디서 열어도 한 번만, 겹침 없이, Esc는 목록만 닫는다 ----
+test('#1865 public share is found from every public address and never from own screens',()=>{
+ const id='p'.repeat(24);
+ const win=(hash,pathname='/v41/',state=null)=>{const top={location:{hash,pathname},LT41:state};return {parent:top,location:top.location};};
+ assert.equal(currentPublicShare(win('#share/'+id+'/book')),id);
+ assert.equal(currentPublicShare(win('#visit/'+id+'/tree')),id,'visit addresses carry the share too');
+ assert.equal(currentPublicShare(win('#tree','/v41/',{source:'share',shareId:id})),id,'the tree view rewrites its address to #tree');
+ assert.equal(currentPublicShare(win('#book','/t/'+id)),id);
+ assert.equal(currentPublicShare(win('#my/book?tree=t1','/v41/',{source:'server',shareId:''})),'');
+ assert.equal(currentPublicShare(win('#tree','/v41/',{source:'server',shareId:id})),'','a signed-in own screen never counts as a public share');
+ assert.equal(currentPublicShare(win('#visit/short/book')),'');
+});
+
+const PUB='p'.repeat(24);
+const pubVideo=i=>'smVid00000'+i;
+function publicTree(){
+ const time='2026-12-02T00:00:00.000Z';
+ const moments=[0,1,2].map(i=>({id:'m'+i,title:'순간 '+(i+1),date:'2026-12-0'+(i+1),emotion:'설렘',note:'공개 순간 '+(i+1),
+  parentId:i?'m'+(i-1):null,relation:i?'이어서':'',url:'https://www.youtube.com/shorts/'+pubVideo(i),startSeconds:10,endSeconds:30,
+  mediaMetadata:{title:'시험 세로 영상 '+i,vertical:true},x:null,y:null,rot:0,color:'rose',keywords:[],privacy:'public',createdAt:time,links:[]}));
+ return {id:'t1',title:'별빛 공개 트리',subject:'시험 트리',coverMomentId:'',coverDesign:'',inbox:false,createdAt:time,updatedAt:time,moments,
+  edges:moments.slice(1).map((m,i)=>({id:'e'+(i+1),kind:'parent',from:moments[i].id,to:m.id,reason:'이어서'}))};
+}
+async function shellContext(browser,{width,height,calls,entry='m1',member=false}){
+ const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+ await ctx.addInitScript(()=>{try{localStorage.setItem('lt41.theme','night');localStorage.setItem('lt41.tips.firstTree','1');localStorage.setItem('lt41.tips.bookStory','1');}catch{}});
+ await ctx.route('**/*',route=>{
+  const u=new URL(route.request().url());
+  if(u.hostname==='i.ytimg.com')return route.fulfill({contentType:'image/svg+xml',body:THUMB});
+  if(/youtube(-nocookie)?\.com$/.test(u.hostname))return route.fulfill(u.pathname.endsWith('.js')||u.pathname.includes('iframe_api')?{contentType:'text/javascript',body:''}:{contentType:'text/html; charset=utf-8',body:'<!doctype html><meta charset="utf-8"><body style="margin:0;background:#1d2733"></body>'});
+  if(u.hostname!=='127.0.0.1')return route.abort();
+  if(!u.pathname.startsWith('/api/'))return route.fallback();
+  const same=u.pathname.match(/^\/api\/community\/shares\/[^/]+\/moments\/([^/]+)\/same-moment(\/trees)?$/);
+  if(same){
+   calls.push(same[1]+(same[2]||''));
+   if(same[2])return route.fulfill({json:{ok:true,items:[{shareId:TARGET,title:'별빛을 담은 공개 트리'},{shareId:'u'.repeat(24),title:'바람의 공개 트리'}],hasMore:false}});
+   return route.fulfill({json:{ok:true,peopleCount:same[1]==='m0'?0:3,aiMemberCount:same[1]==='m0'?0:1}});
+  }
+  if(u.pathname==='/api/public/shares/'+PUB)return route.fulfill({json:{ok:true,share:{id:PUB,view:'book',entryMomentId:entry},tree:publicTree()}});
+  if(u.pathname==='/api/public/visits/'+PUB)return route.fulfill({json:{ok:true,visit:{id:PUB,shareId:PUB,owner:{handle:'public_fan'},view:'book',entryMomentId:entry,prefs:{}},tree:publicTree(),shelf:[]}});
+  if(u.pathname==='/api/account')return route.fulfill(member?{json:{ok:true,subject:'viewer-subject',email:'시험계정'}}:{status:401,json:{ok:false,error:{code:'not_logged_in'}}});
+  if(u.pathname==='/api/workspace'&&member)return route.fulfill({json:{revision:1,ok:true,state:{version:1,trees:[publicTree()],prefs:{}},subject:'viewer-subject',writeSubjectBound:true,savedAt:'2026-12-02T00:00:00.000Z'}});
+  return route.fulfill(u.pathname==='/api/workspace'?{status:401,json:{ok:false,error:{code:'not_logged_in'}}}:{json:{ok:true,items:[],shares:[]}});
+ });
+ await ctx.route(/\/t\/[A-Za-z0-9_-]{20,64}$/,route=>route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><html lang="ko"><body><h1>공개 트리 감상</h1></body></html>'}));
+ return ctx;
+}
+async function openShell(page,base,hash,file,ready){
+ await page.goto(base+'/v41/'+hash,{waitUntil:'domcontentloaded'});
+ await page.waitForFunction(f=>{const v=document.querySelector('#view');return window.LT41?.source==='share'&&v&&!v.hidden&&v.contentDocument?.readyState==='complete'&&v.contentWindow?.location?.pathname?.endsWith(f);},file,{timeout:25000});
+ const frame=page.frames().find(f=>f.url().includes(file));
+ if(ready)await frame.waitForFunction(ready,null,{timeout:15000});
+ return frame;
+}
+const COUNT_SHOWN=(selector)=>[...document.querySelectorAll(selector)].filter(b=>!b.hidden&&b.getBoundingClientRect().width>0).length;
+const LINE='나 말고 3명이 이 순간에 반했어요 · AI 명예회원도 담았어요';
+
+test('#1865 public book, tree, board and map show the line once, in every public address, without overlap, and Esc only closes the list',
+ {skip:REQUIRE?false:skip,timeout:240000},async()=>{
+ if(skip)assert.fail(skip);
+ const server=await serve({});
+ const browser=await chromium.launch({headless:true});
+ const base='http://127.0.0.1:'+server.address().port;
+ try{
+  // 1) 휴대폰 크기, 방문 주소(#visit): 책 한 쪽에 한 줄만, 트리 상세에도 나온다.
+  {
+   const calls=[];const ctx=await shellContext(browser,{width:390,height:844,calls});
+   try{
+    const page=await ctx.newPage();
+    const book=await openShell(page,base,'#visit/'+PUB+'/book','track59-sketchbook.html');
+    await book.evaluate(()=>window.__TRACK59__.jumpToMoment('m1'));
+    const slot='.lt-same-moment-book-slot[data-moment-id="m1"] .lt-same-moment-trigger';
+    await book.waitForFunction(selector=>[...document.querySelectorAll(selector)].some(b=>!b.hidden&&b.getBoundingClientRect().width>0),slot,{timeout:15000});
+    assert.equal(await book.evaluate(COUNT_SHOWN,slot),1,'one phone page shows one line, not a stack of copies');
+    assert.equal(await book.evaluate(selector=>document.querySelector(selector).textContent,slot),LINE);
+    await book.evaluate(()=>window.__TRACK59__.jumpToMoment('m2'));await book.evaluate(()=>window.__TRACK59__.jumpToMoment('m1'));
+    await book.waitForFunction(selector=>[...document.querySelectorAll(selector)].some(b=>!b.hidden&&b.getBoundingClientRect().width>0),slot,{timeout:15000});
+    assert.equal(await book.evaluate(COUNT_SHOWN,slot),1,'turning away and back must not add another copy');
+    const tree=await openShell(page,base,'#visit/'+PUB+'/tree','track61-tree.html');
+    await tree.locator('[data-id="m1"]').first().click({force:true});
+    const treeLine=tree.locator('#treeDetail .lt-same-moment-trigger:not([hidden])');
+    await treeLine.waitFor({state:'attached',timeout:15000});
+    assert.equal(await treeLine.textContent(),LINE);
+    assert.ok(calls.includes('m1'),'the count is read for the opened moment');
+   }finally{await ctx.close();}
+  }
+  // 2) 책은 내 화면에서 나오지 않는다: 내 책·내 트리는 줄도 요청도 없다.
+  {
+   const calls=[];const ctx=await shellContext(browser,{width:390,height:844,calls,member:true});
+   try{
+    const page=await ctx.newPage();
+    await page.goto(base+'/v41/?account=1#my/book?tree=t1',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>window.LT41?.source==='server'&&document.querySelector('#view')?.contentDocument?.querySelector('.moment-title'),null,{timeout:25000});
+    const own=page.frames().find(f=>f.url().includes('track59-sketchbook.html'));
+    assert.equal(await own.evaluate(()=>document.querySelectorAll('.lt-same-moment-trigger,.lt-same-moment-book-slot,.lt-same-moment-window-slot').length),0,'own book has no line');
+    assert.deepEqual(calls,[],'own book asks the server nothing');
+   }finally{await ctx.close();}
+  }
+  // 3) 넓은 화면, 공유 주소(#share): 두 쪽 책에서 오른쪽 쪽의 줄이 "이어서" 단추와 겹치지 않고 눌린다.
+  {
+   const calls=[];const ctx=await shellContext(browser,{width:1440,height:900,calls});
+   try{
+    const page=await ctx.newPage();
+    const book=await openShell(page,base,'#share/'+PUB+'/book','track59-sketchbook.html');
+    await book.evaluate(()=>window.__TRACK59__.jumpToMoment('m1'));
+    const slot='.lt-same-moment-book-slot[data-moment-id="m1"] .lt-same-moment-trigger';
+    await book.waitForFunction(selector=>[...document.querySelectorAll(selector)].some(b=>!b.hidden&&b.getBoundingClientRect().width>0),slot,{timeout:15000});
+    const shape=await book.evaluate(selector=>{
+     const line=[...document.querySelectorAll(selector)].find(b=>!b.hidden&&b.getBoundingClientRect().width>0);
+     line.scrollIntoView({block:'nearest'});
+     const a=line.getBoundingClientRect(),pill=document.querySelector('.story-action')?.getBoundingClientRect();
+     const touch=pill?Math.max(0,Math.min(a.right,pill.right)-Math.max(a.left,pill.left))*Math.max(0,Math.min(a.bottom,pill.bottom)-Math.max(a.top,pill.top)):0;
+     const probe=document.elementFromPoint(a.left+a.width/2,a.top+a.height/2),edge=document.elementFromPoint(a.left+6,a.top+a.height/2);
+     return {pill:!!pill,touch,onTop:line.contains(probe),edgeOnTop:line.contains(edge),double:document.documentElement.dataset.bookView};
+    },slot);
+    assert.equal(shape.double,'double');
+    assert.equal(shape.pill,true,'the connection pill is part of this spread');
+    assert.equal(shape.touch,0,'the line and the connection pill never share a spot');
+    assert.equal(shape.onTop&&shape.edgeOnTop,true,'the line is not covered, so a click reaches it');
+    // 4) 보드: 카드 상세 판과 크게 보기 둘 다에 줄이 있고, Esc는 목록만 닫고 크게 보기는 그대로 둔다.
+    const board=await openShell(page,base,'#share/'+PUB+'/board','track58-pinboard.html',()=>typeof window.openViewer==='function'&&!!document.querySelector('#detail.open'));
+    const panel=board.locator('#detail.open .lt-same-moment-trigger:not([hidden])');
+    await panel.waitFor({state:'attached',timeout:15000});
+    assert.equal(await panel.textContent(),LINE,'board card detail shows the line');
+    await board.evaluate(()=>window.openViewer('m1'));
+    const big=board.locator('.lt-lightbox .lt-same-moment-trigger:not([hidden])');
+    await big.waitFor({state:'attached',timeout:15000});
+    await big.click();
+    await board.locator('dialog.lt-same-moment-dialog[open] a.lt-same-moment-tree').first().waitFor({state:'visible',timeout:8000});
+    await page.keyboard.press('Escape');
+    await board.waitForFunction(()=>!document.querySelector('dialog.lt-same-moment-dialog[open]'),null,{timeout:5000});
+    assert.equal(await board.evaluate(()=>!!document.querySelector('.lt-lightbox')),true,'Esc closed only the list');
+    assert.equal(await board.evaluate(()=>document.activeElement?.classList.contains('lt-same-moment-trigger')),true,'focus is back on the line');
+    await page.keyboard.press('Escape');
+    await board.waitForFunction(()=>!document.querySelector('.lt-lightbox'),null,{timeout:5000});
+    // 5) 지도: 상세 판과 크게 보기에 줄이 있고, 같은 Esc 규칙을 따른다.
+    const map=await openShell(page,base,'#share/'+PUB+'/network','track56-network.html',()=>!!window.__lt?.selectMoment&&!!window.__lt?.nodes?.length);
+    await map.evaluate(()=>window.__lt.selectMoment(window.__lt.nodes.find(n=>n.kind==='moment'&&n.id==='m1'),true));
+    const mapPanel=map.locator('#detail.open .lt-same-moment-trigger:not([hidden])');
+    await mapPanel.waitFor({state:'attached',timeout:15000});
+    assert.equal(await mapPanel.textContent(),LINE,'map detail shows the line');
+    await map.locator('#detailOpen').click({force:true});
+    const mapBig=map.locator('#ltViewer.open .lt-same-moment-trigger:not([hidden])');
+    await mapBig.waitFor({state:'attached',timeout:15000});
+    await mapBig.click();
+    await map.locator('dialog.lt-same-moment-dialog[open] a.lt-same-moment-tree').first().waitFor({state:'visible',timeout:8000});
+    await page.keyboard.press('Escape');
+    await map.waitForFunction(()=>!document.querySelector('dialog.lt-same-moment-dialog[open]'),null,{timeout:5000});
+    assert.equal(await map.evaluate(()=>document.querySelector('#ltViewer')?.classList.contains('open')),true,'Esc closed only the list on the map too');
+   }finally{await ctx.close();}
+  }
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
