@@ -16,6 +16,10 @@
     document
       .querySelectorAll('.card')
       .forEach(c => c.classList.toggle('selected', c.dataset.id === id));
+    // #1919 51번: 큰 판 전체 보기의 가벼운 판도 고른 순간을 표시한다.
+    document
+      .querySelectorAll('.boardDot')
+      .forEach(c => c.classList.toggle('selected', c.dataset.id === id));
     if (open) {
       let m = moments.find(x => x.id === id);
       const _ti = titleInfo(m);
@@ -64,6 +68,10 @@
     mobilePicker?.select(id);
     document
       .querySelectorAll('.card')
+      .forEach(c => c.classList.toggle('selected', c.dataset.id === id));
+    // #1919 51번: 큰 판 전체 보기의 가벼운 판도 고른 순간을 표시한다.
+    document
+      .querySelectorAll('.boardDot')
       .forEach(c => c.classList.toggle('selected', c.dataset.id === id));
     if (open) {
       let m = moments.find(x => x.id === id);

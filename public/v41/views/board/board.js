@@ -714,7 +714,12 @@ let mobilePicker = null;
 
 // #1890: 순간이 150개를 넘는 판은 화면 근처 카드만 DOM에 둔다. 그보다 작은 판은 전부 그린다(지금과 같다).
 const BOARD_WINDOW_LIMIT = 150;
+// #1919 51번·#1912: 큰 판에서 한 번에 그리는 카드는 이 수까지다. 전체 보기처럼 배율이 작아 창 안에 이보다 많은 순간이
+// 들어오면 카드를 만들지 않고, 같은 자리·크기의 가벼운 판(그림·글자 없는 카드 모양)을 그린다 — 판 전체는 그대로 보인다.
+const BOARD_DRAW_CAP = BOARD_WINDOW_LIMIT;
 const cardNodes = new Map(); // String(id) → article. cardLayer 안에 있는 카드만 담는다.
+const dotNodes = new Map(); // String(id) → 가벼운 판. #boardDotLayer 안에 있는 것만 담는다.
+let dotStamp = '';
 let activeCardRenderer = null; // 마지막으로 그린 카드 모양 — 창이 새 카드를 같은 모양으로 그린다.
 let boardBootHold = true; // 처음 자리가 정해지기 전에는 큰 판의 카드를 그리지 않는다.
 let cinemaFocusId = null;
@@ -1238,6 +1243,7 @@ function clearCinemaFocus() {
 function replaceCardNodes() {
   cardLayer.innerHTML = '';
   cardNodes.clear();
+  clearDotNodes();
   resetSizeCaches();
   syncCardNodes();
 }
@@ -1259,6 +1265,13 @@ function syncCardNodes({ extra = [] } = {}) {
   if (drag) keep.add(String(drag.id));
   const focused = document.activeElement?.closest?.('#cardLayer .card[data-id]');
   if (focused) keep.add(focused.dataset.id);
+  // #1919 51번·#1912: 창 안 순간이 상한보다 많으면 카드는 꼭 필요한 것(끄는 카드·초점·extra)만 두고 나머지는 가벼운 판으로 그린다.
+  if (windowed && !hold && shownIds.size > BOARD_DRAW_CAP) {
+    const real = new Set([...extraIds].filter(id => shownIds.has(id)));
+    syncDotNodes(shownIds, new Set([...real, ...keep]));
+    shownIds.clear();
+    for (const id of real) shownIds.add(id);
+  } else if (dotNodes.size) clearDotNodes();
   for (const [id, el] of cardNodes) {
     if (shownIds.has(id) || keep.has(id)) continue;
     el.remove();
@@ -1308,6 +1321,84 @@ function syncCardNodes({ extra = [] } = {}) {
       if (w > 0 && h > 0) noteExactSize(m, { w, h }, featured);
     }
   }
+}
+// 가벼운 판: 카드와 같은 자리(x·y)·크기(배치 정보의 카드 상자)에 그림·글자 없이 판 모양만 둔다. 누를 수 없고 읽기 도구에 숨긴다.
+// 선택·필터·고른 길 표시는 카드와 같은 클래스(selected·filteredOut·pathMember)를 받는다.
+// 판(#world)은 아주 작은 배율에서 무대 좌표가 수십만 px라 크롬이 위쪽 일부만 그린다. 그래서 가벼운 판 묶음은 따로 그리는 층으로 두고
+// 좌표를 그린 때의 배율(dotScale)로 줄여 화면 px에 맞춘 뒤 묶음을 1/dotScale로 키운다 — 보이는 자리는 무대 좌표 그대로다.
+// 화면에서 1px보다 작아 사라지지 않게 한 장은 적어도 1px로 둔다.
+let dotScale = 1;
+function boardDotLayer() {
+  let layer = document.getElementById('boardDotLayer');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.id = 'boardDotLayer';
+    layer.className = 'boardDotLayer';
+    layer.setAttribute('aria-hidden', 'true');
+    cardLayer.before(layer);
+  }
+  return layer;
+}
+function clearDotNodes() {
+  for (const el of dotNodes.values()) el.remove();
+  dotNodes.clear();
+  dotStamp = '';
+}
+function dotBox(m, b, at) {
+  const p = at(m), s = dotScale;
+  return { x: Math.round(p.x * s), y: Math.round(p.y * s), w: Math.max(1, Math.round(b.w * s)), h: Math.max(1, Math.round(b.h * s)) };
+}
+function syncDotNodes(ids, skip) {
+  const layer = boardDotLayer();
+  for (const [id, el] of dotNodes) {
+    if (ids.has(id) && !skip.has(id)) continue;
+    el.remove();
+    dotNodes.delete(id);
+  }
+  const boxes = new Map(boardCards().map(c => [String(c.id), c]));
+  const at = m => previewPositions?.get(m.id) || m;
+  // 배율이 그린 때와 많이 달라지면(4분의 1 넘게) 줄인 좌표를 다시 잡는다.
+  const z = Math.max(0.0001, view.z);
+  if (!dotNodes.size || z / dotScale > 1.25 || z / dotScale < 0.8) dotScale = z;
+  layer.style.setProperty('--dot-k', String(1 / dotScale));
+  const stamp = boxesCache?.stamp + '|' + dotScale + '|' + (previewPositions ? previewSig : '');
+  if (stamp !== dotStamp) {
+    dotStamp = stamp;
+    const byId = new Map(moments.map(m => [String(m.id), m]));
+    for (const [id, el] of dotNodes) {
+      const m = byId.get(id);
+      const b = boxes.get(id);
+      if (!m || !b) continue;
+      const d = dotBox(m, b, at);
+      el.style.setProperty('--x', d.x + 'px');
+      el.style.setProperty('--y', d.y + 'px');
+      el.style.setProperty('--w', d.w + 'px');
+      el.style.setProperty('--h', d.h + 'px');
+    }
+  }
+  const html = [];
+  const fresh = [];
+  for (const m of moments) {
+    const id = String(m.id);
+    if (!ids.has(id) || skip.has(id) || dotNodes.has(id)) continue;
+    const b = boxes.get(id);
+    if (!b) continue;
+    const d = dotBox(m, b, at);
+    html.push(`<i class="boardDot" data-id="${esc(id)}" style="--x:${d.x}px;--y:${d.y}px;--w:${d.w}px;--h:${d.h}px"></i>`);
+    fresh.push(m);
+  }
+  if (!html.length) return;
+  const tpl = document.createElement('template');
+  tpl.innerHTML = html.join('');
+  const filterState = currentFilterState();
+  [...tpl.content.children].forEach((el, i) => {
+    const m = fresh[i];
+    dotNodes.set(String(m.id), el);
+    el.classList.toggle('selected', m.id === selected);
+    el.classList.toggle('pathMember', activePathIds.has(m.id));
+    el.classList.toggle('filteredOut', !LT58Model.filterVisible(m, filterState, connections));
+  });
+  layer.append(tpl.content);
 }
 function releaseBoardBootHold() {
   boardBootHold = false;
@@ -1633,7 +1724,8 @@ function dragGuard() {
 function visibleCardCount() {
   const vr = viewport.getBoundingClientRect();
   let n = 0;
-  for (const el of cardLayer.querySelectorAll('.card')) {
+  // #1919 51번: 가벼운 판으로 그린 순간도 보이는 순간이다(전체 보기 뒤 배치를 바꿔도 다시 맞추지 않는다).
+  for (const el of world.querySelectorAll('#cardLayer .card, .boardDot')) {
     const r = el.getBoundingClientRect();
     if (
       r.right > vr.left + 4 &&

@@ -841,3 +841,130 @@ test('#1890 큰 판(300순간·종류 섞음): 창 밖 순간의 계산 자리·
     }
   } finally { await browser.close(); server.close(); }
 });
+
+// #1919 51번·#1912: 150순간을 넘는 판에서 '전체 보기'·이어 보기 끝내기가 창 방식을 풀어 카드를 전부 만들었다(2000순간에서 약 1970장).
+// 창 안 순간이 150장을 넘으면 카드는 만들지 않고 같은 자리·크기의 가벼운 판(.boardDot)을 그린다. 150순간 이하 판은 그대로다.
+const fitAndCount1919 = (frame, act) => frame.evaluate(async (act) => {
+  const added = { cards: 0, dots: 0 };
+  const mo = new MutationObserver((list) => {
+    for (const r of list) for (const node of r.addedNodes) {
+      if (node.nodeType !== 1) continue;
+      if (node.matches('.card')) added.cards++;
+      else if (node.matches('.boardDot')) added.dots++;
+      else if (!node.matches('#boardDotLayer')) added.cards += node.querySelectorAll('.card').length;
+    }
+  });
+  mo.observe(document.getElementById('world'), { childList: true, subtree: true });
+  if (act === 'fit') document.getElementById('resetBtn').click();
+  else { startCinemaV11(0); await new Promise((r) => setTimeout(r, 400)); endCinemaV11(true); }
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  await new Promise((r) => setTimeout(r, 0));
+  mo.disconnect();
+  // 전체 보기는 판을 1초 동안 옮긴다(#world.lt-view-pan) — 다 옮긴 뒤 자리를 잰다.
+  await new Promise((r) => setTimeout(r, 1300));
+  const vr = document.getElementById('viewport').getBoundingClientRect();
+  const ids = new Set();
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const el of document.querySelectorAll('#cardLayer .card[data-id], .boardDot')) {
+    ids.add(el.dataset.id);
+    const r = el.getBoundingClientRect();
+    x0 = Math.min(x0, r.left); y0 = Math.min(y0, r.top); x1 = Math.max(x1, r.right); y1 = Math.max(y1, r.bottom);
+  }
+  return {
+    added, mode: viewMode, z: view.z,
+    cards: document.querySelectorAll('#cardLayer .card').length,
+    dots: document.querySelectorAll('.boardDot').length,
+    shown: ids.size,
+    inside: x0 >= vr.left - 1 && y0 >= vr.top - 1 && x1 <= vr.right + 1 && y1 <= vr.bottom + 1
+  };
+}, act);
+
+test('#1919 51번 150/151 경계: 150순간은 전체 보기에서 지금처럼 카드를 다 그리고, 151순간은 카드를 만들지 않고 가벼운 판으로 판 전체를 보인다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const server = await serve({ '/__host-1919-150.html': hostHTML(starTree(150)), '/__host-1919-151.html': hostHTML(starTree(151)) });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const n of [150, 151]) {
+      const { context, frame, problems } = await openHost(browser, `${base}/__host-1919-${n}.html`, { width: 1440, height: 900 });
+      const fit = await fitAndCount1919(frame, 'fit');
+      assert.equal(fit.mode, 'fit', `${n}: 전체 보기다`);
+      assert.equal(fit.shown, n, `${n}: 순간 ${n}개가 모두 판에 보인다(${fit.shown})`);
+      assert.equal(fit.inside, true, `${n}: 판 전체가 화면 안에 들어온다`);
+      if (n === 150) {
+        assert.equal(fit.cards, 150, '150순간: 카드를 모두 그린다(지금과 같다)');
+        assert.equal(fit.dots, 0, '150순간: 가벼운 판은 쓰지 않는다');
+      } else {
+        assert.equal(fit.added.cards, 0, `151순간: 전체 보기에서 카드를 새로 만들지 않는다(${fit.added.cards}장)`);
+        assert.ok(fit.cards <= 150, `151순간: 판에 남은 카드는 150장 이하다(${fit.cards}장)`);
+        assert.equal(fit.dots, 151, '151순간: 순간마다 가벼운 판 하나');
+      }
+      assert.equal(problems.length, 0, `${n}: 화면 문제 없음 (${problems.join(' | ') || '없음'})`);
+      await context.close();
+    }
+  } finally { await browser.close(); server.close(); }
+});
+
+test('#1919 51번·#1912 전체 보기 때 만든 카드 수 상한: 2000순간 판에서 전체 보기·이어 보기 끝내기가 카드를 150장 넘게 만들지 않는다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const server = await serve({ '/__host-1919-2000.html': hostHTML(starTree(2000)) });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    // 셸 안의 보드 높이(1440×900 창에서 약 690px)와 비슷하게 판 높이를 720px로 둔다 — 2000순간 전체 보기 배율이 약 0.005가 된다.
+    const { context, frame, problems } = await openHost(browser, `${base}/__host-1919-2000.html`, { width: 1440, height: 720 });
+    for (const act of ['fit', 'cinema']) {
+      const r = await fitAndCount1919(frame, act);
+      assert.equal(r.mode, 'fit', `${act}: 끝나면 전체 보기다`);
+      assert.ok(r.added.cards <= 150, `${act}: 한 번에 만든 카드 ${r.added.cards}장 — 150장 이하`);
+      assert.ok(r.cards <= 150, `${act}: 판에 있는 카드 ${r.cards}장 — 150장 이하`);
+      assert.equal(r.shown, 2000, `${act}: 순간 2000개가 모두 판에 보인다(${r.shown})`);
+      assert.equal(r.inside, true, `${act}: 판 전체가 화면 안에 들어온다`);
+    }
+    assert.equal(problems.length, 0, `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
+    await context.close();
+  } finally { await browser.close(); server.close(); }
+});
+
+test('#1919 51번 창 밖 카드 자리 보존: 300순간 판에서 전체 보기를 거쳐 돌아와도 모든 순간의 자리가 그대로이고, 가벼운 판은 카드 자리·크기에 놓인다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const server = await serve({ '/__host-1919-300.html': hostHTML(starTree(300)) });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { context, page, frame, problems } = await openHost(browser, `${base}/__host-1919-300.html`, { width: 1440, height: 900 });
+    const places = () => frame.evaluate(() => Object.fromEntries(moments.map((m) => [m.id, [m.x, m.y]])));
+    const before = await places();
+    const drawnBefore = await frame.evaluate(() => Object.fromEntries([...document.querySelectorAll('#cardLayer .card')].map((el) => [el.dataset.id, [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]])));
+    const fit = await fitAndCount1919(frame, 'fit');
+    assert.equal(fit.dots, 300, '전체 보기에서 300순간이 가벼운 판으로 보인다');
+    assert.deepEqual(await places(), before, '전체 보기는 순간 자리를 바꾸지 않는다');
+    // 가벼운 판은 화면에서 카드가 놓일 자리·크기(무대 좌표 × 배율)와 1.5px 안에서 같다(한 장은 적어도 1px).
+    const dots = await frame.evaluate(() => {
+      const boxes = new Map(boardCards().map((c) => [c.id, c]));
+      const vr = viewport.getBoundingClientRect();
+      return [...document.querySelectorAll('.boardDot')].map((el) => {
+        const m = moments.find((x) => x.id === el.dataset.id), b = boxes.get(el.dataset.id), r = el.getBoundingClientRect();
+        return { id: el.dataset.id, dx: r.left - (vr.left + view.x + m.x * view.z), dy: r.top - (vr.top + view.y + m.y * view.z), dw: r.width - Math.max(1, b.w * view.z), dh: r.height - Math.max(1, b.h * view.z) };
+      });
+    });
+    const off = dots.filter((d) => Math.abs(d.dx) > 1.5 || Math.abs(d.dy) > 1.5 || Math.abs(d.dw) > 1.5 || Math.abs(d.dh) > 1.5);
+    assert.equal(off.length, 0, `가벼운 판은 화면에서 카드 자리·크기와 1.5px 안에서 같다(어긋남 ${JSON.stringify(off.slice(0, 3))})`);
+    for (const id of Object.keys(drawnBefore)) {
+      const d = dots.find((v) => v.id === id);
+      assert.ok(d, `처음 그렸던 ${id}도 가벼운 판으로 남는다`);
+    }
+    // 창 밖에 있던 끝 순간으로 가면 카드가 다시 그려지고, 그 자리는 처음 계산한 자리 그대로다.
+    const far = Object.keys(before).at(-1);
+    await frame.evaluate((id) => window.focusBoardMoment(id, false), far);
+    await page.waitForTimeout(800);
+    const back = await frame.evaluate((id) => { const el = document.querySelector(`#cardLayer .card[data-id="${id}"]`); return { drawn: !!el, x: el?.offsetLeft, y: el?.offsetTop, cards: document.querySelectorAll('#cardLayer .card').length, dots: document.querySelectorAll('.boardDot').length }; }, far);
+    assert.equal(back.drawn, true, '창 밖 끝 순간으로 가면 카드를 그린다');
+    assert.deepEqual([back.x, back.y], before[far], '그 카드는 처음 계산한 자리에 그려진다');
+    assert.equal(back.dots, 0, '가까이 보면 가벼운 판은 걷힌다');
+    assert.ok(back.cards < 150, `가까이 보면 화면 근처 카드만 그린다(${back.cards}장)`);
+    assert.deepEqual(await places(), before, '돌아와도 모든 순간의 자리가 그대로다');
+    assert.equal(problems.length, 0, `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
+    await context.close();
+  } finally { await browser.close(); server.close(); }
+});
