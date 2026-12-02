@@ -801,3 +801,39 @@ test('최근 오류 기록에 섞인 토큰·쿠키 값은 저장되지 않는�
   assert.equal(text.includes('me@example.com'), false, '메일 주소가 남으면 안 된다');
   assert.ok(saved[0].message.includes('Bearer'), '무엇이 있었는지는 남긴다');
 });
+
+// #1917 47번: 보낼 줄이 다섯 번 실패해 포기할 때, 그 사실이 기록 함수로 남아야 한다
+// (무엇이·몇 번·마지막 오류 한 줄). 비밀값은 로그에 나가면 안 된다.
+test('#1917 47번: 보낼 줄이 다섯 번 실패해 포기하면 기록 함수에 남긴다', async () => {
+  let clock = 1_000_000;
+  const outbox = createMemoryFeedbackOutbox({ now: () => clock });
+  await outbox.enqueue({
+    productId: PRODUCT, feedbackId: 77, eventKey: 'new:77', kind: 'new',
+    payload: { event: 'new', feedbackId: 77, body: '보낼 줄 기록 시험' }
+  });
+  const logs = [];
+  const dispatcher = createFeedbackOutboxDispatcher({
+    outbox, receiverUrl: 'https://ops.example.test/inbox', secret: 'fixture-secret',
+    now: () => clock, log: (entry) => logs.push(entry),
+    fetchImpl: async () => { throw new Error('연결 실패 token=abc123 secret=zzz'); }
+  });
+
+  for (let round = 0; round < RETRY_DELAYS_MS.length; round += 1) {
+    await dispatcher.drain();
+    clock += RETRY_DELAYS_MS[Math.min(round, RETRY_DELAYS_MS.length - 1)];
+  }
+
+  const [row] = await outbox.list();
+  assert.equal(row.status, 'failed');
+  assert.equal(row.attempts, RETRY_DELAYS_MS.length);
+
+  const giveUps = logs.filter((entry) => entry && entry.event === 'outbox_give_up');
+  assert.equal(giveUps.length, 1, '포기한 사실이 한 번 기록되어야 한다');
+  const [giveUp] = giveUps;
+  assert.equal(giveUp.kind, 'new');
+  assert.equal(giveUp.feedbackId, 77);
+  assert.equal(giveUp.attempts, RETRY_DELAYS_MS.length);
+  assert.match(String(giveUp.error), /연결 실패/);
+  assert.equal(String(giveUp.error).includes('\n'), false, '마지막 오류는 한 줄로 남긴다');
+  assert.equal(/abc123|zzz/.test(JSON.stringify(giveUp)), false, '비밀값은 남기지 않는다');
+});

@@ -201,7 +201,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
      if(action==='undoOrganize')return {treeId,momentId,exact:result.exact};
      return {treeId,momentId};
    }
-   if(action==='new'){if(trees.length>=MAX_TREES)throw Error('트리는 50개까지 만들 수 있어요.');tree=createTree(input);trees.push(tree);treeId=tree.id;momentId=tree.moments[0].id;}
+   if(action==='new'){if(trees.length>=MAX_TREES)throw Error(`트리는 ${MAX_TREES}개까지 만들 수 있어요.`);tree=createTree(input);trees.push(tree);treeId=tree.id;momentId=tree.moments[0].id;}
    else {if(!tree)throw Error('트리를 선택해 주세요.');let next;
     if(action==='add'){next=addMoment(tree,input,momentId);momentId=next.moments.at(-1).id;}
     else if(action==='editTree')next=editTree(tree,input);
