@@ -144,6 +144,13 @@ const spreads =Array.from({length:Math.ceil(moments.length/2)},(_,i)=>{const toP
     const list = Array.isArray(moments) ? moments : [];
     const safeEdges = Array.isArray(edges) ? edges : [];
     if (!list.length) return { items: [], steps: 0, days: null };
+    // #1871: 칸마다 연결 전체를 훑지 않고, (보내는 순간, 받는 순간)별 첫 부모 연결을 한 번에 모아 둔다(순서는 연결 배열 순서 그대로).
+    const parentEdges = new Map();
+    for (const e of safeEdges) {
+      if (!e || e.kind !== 'parent') continue;
+      const key = e.from + '\0' + e.to;
+      if (!parentEdges.has(key)) parentEdges.set(key, e);
+    }
     let end = list.findIndex((m) => m && m.id === currentId);
     if (end < 0) end = list.length - 1;
     // 지금 보는 순간까지 자른 뒤, #1759 결정대로 간직한 날(createdAt) 순서로 놓는다.
@@ -154,7 +161,7 @@ const spreads =Array.from({length:Math.ceil(moments.length/2)},(_,i)=>{const toP
       .map((entry) => entry.moment);
     const items = slice.map((m, i) => {
       const next = slice[i + 1] || null;
-      const edge = next ? safeEdges.find((e) => e && e.kind === 'parent' && e.from === m.id && e.to === next.id) : null;
+      const edge = next ? parentEdges.get(m.id + '\0' + next.id) || null : null;
       const edgeReason = String(edge?.reason ?? '').trim();
       const whyNext = String(m.whyNext ?? '').trim();
       const reason = edgeReason || (next && m.next === next.id ? whyNext : '');
