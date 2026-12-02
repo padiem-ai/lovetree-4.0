@@ -705,3 +705,124 @@ test('#1321 화면: 390와 공유 보기에는 안내가 없다', { skip: REQUIR
     }
   } finally { await browser.close(); server.close(); }
 });
+
+// #1919 4번: 끌기 좌표가 옛 고정 범위(세로 120~760)에 묶여 셋째 줄부터의 카드가 위로 튀었다.
+// 판의 실제 크기를 따라 손을 따라오고, 놓은 자리(넷째 줄)에 순서가 저장되는지 실제 끌기로 본다.
+test('#1919 4번: 셋째 줄·맨 아래 줄 카드를 끌면 손을 따라오고 놓은 자리에 저장된다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const tree = starTree(16);
+  tree.moments.forEach((m, i) => { m.x = 150; m.y = -10000 + i; });
+  const server = await serve({ '/__host-board-drag-1919.html': hostHTMLWithSaveReplies(tree) });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { context, page, frame, problems } = await openHost(browser, `${base}/__host-board-drag-1919.html`, { width: 1440, height: 900 });
+    await frame.locator('[data-board-mode="mine"]').click();
+    await page.waitForTimeout(400);
+    // 넓은 화면 4칸이라 16장은 네 줄(top 150·516·882·1248)이다. 셋째·넷째 줄이 함께 보이게 판을 옮긴다.
+    const showRows = () => frame.evaluate(() => {
+      const ys = [...new Set(moments.map((m) => m.y))].sort((a, b) => a - b);
+      view.z = 0.6; view.x = 40; view.y = 110 - ys[2] * 0.6;
+      applyView(false);
+      return { ys, rows: ys.map((y) => moments.filter((m) => m.y === y).sort((a, b) => a.x - b.x).map((m) => m.id)) };
+    });
+    const follow = async (id, dx, dy) => {
+      const card = frame.locator(`.card[data-id="${id}"]`);
+      const box = await card.boundingBox();
+      const sx = box.x + box.width / 2, sy = box.y + box.height / 2;
+      await page.mouse.move(sx, sy);
+      await page.mouse.down();
+      const gaps = [];
+      for (let k = 1; k <= 6; k++) {
+        await page.mouse.move(sx + (dx * k) / 6, sy + (dy * k) / 6);
+        await page.waitForTimeout(30);
+        gaps.push(Math.round(Math.abs((await card.boundingBox()).y - (box.y + (dy * k) / 6))));
+      }
+      await page.mouse.up();
+      await page.waitForTimeout(500);
+      return gaps;
+    };
+    let layout = await showRows();
+    assert.equal(layout.rows.length, 4, '16장은 네 줄이다');
+    // 셋째 줄 카드: 끄는 동안 카드가 손과 같은 만큼 움직인다(전: 세로 760에 묶여 약 73px 위로 튐).
+    const third = await follow(layout.rows[2][0], 6, 90);
+    assert.ok(Math.max(...third) <= 2, `셋째 줄 카드가 손을 따라온다(어긋남 ${third.join(',')}px)`);
+    // 맨 아래 줄 카드: 첫 움직임부터 손을 따라온다(전: 약 293px 위로 튐).
+    layout = await showRows();
+    const last = await follow(layout.rows.at(-1)[0], 8, 60);
+    assert.ok(Math.max(...last) <= 2, `맨 아래 줄 카드가 손을 따라온다(어긋남 ${last.join(',')}px)`);
+    // 놓은 자리 저장: 셋째 줄 첫 카드를 넷째 줄 셋째 카드 위에 놓으면 넷째 줄 순서로 저장되고 넷째 줄에 꽂힌다.
+    layout = await showRows();
+    const src = layout.rows[2][0], dst = layout.rows[3][2];
+    const saves = await page.evaluate(() => window.LT41_SAVES.length);
+    const a = await frame.locator(`.card[data-id="${src}"]`).boundingBox();
+    const b = await frame.locator(`.card[data-id="${dst}"]`).boundingBox();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2 + 9, a.y + a.height / 2 + 6);
+    await page.waitForTimeout(150);
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 12 });
+    await page.waitForTimeout(250);
+    const held = await frame.locator(`.card[data-id="${src}"]`).boundingBox();
+    assert.ok(Math.abs(held.y + held.height / 2 - (b.y + b.height / 2)) <= 12, `놓기 직전 카드가 손 아래에 있다(${Math.round(held.y)} / ${Math.round(b.y)})`);
+    await page.mouse.up();
+    await page.waitForFunction((n) => window.LT41_SAVES.length > n, saves, { timeout: 5000 });
+    const saved = M.orderOfMoments(await page.evaluate(() => window.LT41_SAVES.at(-1)));
+    const at = saved.indexOf(src);
+    assert.ok(at >= 12 && at <= 15, `놓은 넷째 줄 순서(12~15)로 저장된다 — ${at}번째`);
+    assert.deepEqual(saved, await frame.evaluate(() => momentOrder.slice()), '저장한 순서와 판 순서가 같다');
+    const placed = await frame.evaluate((id) => { const ys = [...new Set(moments.map((m) => m.y))].sort((p, q) => p - q); return { y: moments.find((m) => m.id === id).y, row4: ys[3] }; }, src);
+    assert.equal(placed.y, placed.row4, '놓은 카드가 넷째 줄에 꽂힌다');
+    assert.equal(problems.length, 0, `화면 오류 없음 (${problems.join(' | ') || '없음'})`);
+    await context.close();
+  } finally { await browser.close(); server.close(); }
+});
+
+// #1919 16번: '처음대로'가 순서 배열을 undefined로 채워(dateDescOrder는 이미 id 배열) 앞으로·뒤로가 아무 일도 하지 않고
+// 끌어 놓기가 어긋났다. 처음대로 뒤에도 앞으로·뒤로·끌어 놓기가 순서대로 저장되는지 본다.
+test('#1919 16번: 처음대로 뒤에도 앞으로·뒤로·끌어 놓기가 순서를 지킨다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const tree = starTree(8);
+  tree.moments.forEach((m, i) => { m.x = 150; m.y = -10000 + i; });
+  const server = await serve({ '/__host-board-reset-1919.html': hostHTMLWithSaveReplies(tree) });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { context, page, frame, problems } = await openHost(browser, `${base}/__host-board-reset-1919.html`, { width: 1440, height: 900 });
+    await frame.locator('#boardResetOrderBtn').click();
+    await frame.locator('#lt-confirm-ok').click();
+    await page.waitForFunction(() => window.LT41_SAVES.length === 1);
+    const dateOrder = M.dateDescOrder(tree.moments);
+    assert.deepEqual(await frame.evaluate(() => momentOrder.slice()), dateOrder, '처음대로 뒤 순서는 날짜순 id 그대로다(빈 값 없음)');
+    await frame.locator('[data-board-mode="mine"]').click();
+    await page.waitForTimeout(300);
+    // 앞으로: 둘째 카드를 첫째로.
+    // 순서 단추는 카드에 올렸을 때 보인다 — 기존 #1072 시험처럼 단추를 직접 누른다.
+    await frame.evaluate((id) => document.querySelector(`.orderBtn[data-order-id="${id}"][data-order-dir="prev"]`).click(), dateOrder[1]);
+    await page.waitForFunction(() => window.LT41_SAVES.length === 2, undefined, { timeout: 5000 });
+    const afterPrev = [dateOrder[1], dateOrder[0], ...dateOrder.slice(2)];
+    assert.deepEqual(M.orderOfMoments(await page.evaluate(() => window.LT41_SAVES[1])), afterPrev, '앞으로가 저장된다');
+    // 뒤로: 셋째 카드를 넷째로.
+    await frame.evaluate((id) => document.querySelector(`.orderBtn[data-order-id="${id}"][data-order-dir="next"]`).click(), afterPrev[2]);
+    await page.waitForFunction(() => window.LT41_SAVES.length === 3, undefined, { timeout: 5000 });
+    const afterNext = [afterPrev[0], afterPrev[1], afterPrev[3], afterPrev[2], ...afterPrev.slice(4)];
+    assert.deepEqual(M.orderOfMoments(await page.evaluate(() => window.LT41_SAVES[2])), afterNext, '뒤로가 저장된다');
+    // 끌어 놓기: 여섯째 카드를 첫째 카드 자리에 놓으면 맨 앞에 끼어든다.
+    const moving = afterNext[5], target = afterNext[0];
+    const a = await frame.locator(`.card[data-id="${moving}"]`).boundingBox();
+    const b = await frame.locator(`.card[data-id="${target}"]`).boundingBox();
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2 + 9, a.y + a.height / 2 + 6);
+    await page.waitForTimeout(150);
+    await page.mouse.move(b.x + 20, b.y + b.height / 2, { steps: 12 });
+    await page.waitForTimeout(250);
+    await page.mouse.up();
+    await page.waitForFunction(() => window.LT41_SAVES.length === 4, undefined, { timeout: 5000 });
+    const dropped = M.orderOfMoments(await page.evaluate(() => window.LT41_SAVES[3]));
+    assert.equal(dropped.indexOf(moving), 0, `끌어 놓은 카드가 놓은 자리(맨 앞)에 저장된다 — ${dropped.join(',')}`);
+    assert.deepEqual([...dropped].sort(), [...dateOrder].sort(), '순간이 빠지거나 겹치지 않는다');
+    assert.equal(problems.length, 0, `화면 오류 없음 (${problems.join(' | ') || '없음'})`);
+    await context.close();
+  } finally { await browser.close(); server.close(); }
+});

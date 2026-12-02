@@ -488,7 +488,9 @@ async function resetBoardOrder() {
   if (!await askConfirm('내 배치를 처음대로 돌릴까요? 날짜순으로 돌아갑니다.')) return;
   const before = captureBoardOrderState();
   const undoSnapshot = snapshot();
-  momentOrder = LT58Model.dateDescOrder(moments).map(m => m.id);
+  // #1919 16번: dateDescOrder는 이미 id 배열을 돌려준다 — 한 번 더 .id를 읽으면 순서가 undefined로 채워져
+  // 앞으로·뒤로가 아무 일도 하지 않고 끌어 놓기 자리가 어긋났다.
+  momentOrder = LT58Model.dateDescOrder(moments);
   hasSavedBoardOrder = false;
   clearSavedBoardOrder = true;
   for (const m of moments) {
