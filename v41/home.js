@@ -254,9 +254,11 @@ shadow.addEventListener('click',event=>{
 shadow.addEventListener('click',event=>{
  const floating=event.target.closest?.('.card');
  if(!floating||event.target.closest?.('[data-lt-title-edit],a[href]'))return;
- const label=floating.querySelector('.caption span')?.textContent||'';
+ // #1951: 카드는 자기 순간(궤도가 카드에 심은 data-id)만 연다. 예전에는 카드 글자에 다른 순간의 제목이 들어 있으면
+ // 그 순간을 먼저 집어('봄 소풍' 카드가 '봄'을 열었다) 제목이 같거나 겹치는 순간에서 다른 순간이 열렸다.
+ const id=floating.dataset.id||'';
  const pool=[...(momentList?.entries||[]),...(ORBIT_EXAMPLE?.moments||[])];
- const moment=pool.find(entry=>entry.id===floating.dataset.id||(entry.title&&label.includes(entry.title)));
+ const moment=id?pool.find(entry=>entry.id===id):null;
  if(!moment)return;
  event.stopPropagation();event.preventDefault();openHomeViewer(moment,floating.querySelector('.surface')||floating);
 },true);
@@ -474,6 +476,9 @@ function refreshCountsFromParent(){
   const media=globalThis.LTMedia?.currentContext?.();
   const nextYoutube={describe:youtube.describe,auto:globalThis.LTMedia?.autoLoadMedia?.(media?.source,media?.owned)===true||youtube.auto};
   const next=homeCardsPlan({mode,loggedIn,context,popular,youtube:nextYoutube});
+  // #1951: 처음 그릴 때(위 cardsPlan)처럼 이 기기에서 '사라진 영상'으로 기록된 순간은 후보에서 뺀다. 빼지 않으면 그 영상이 후보에 있을 때
+  // 저장 알림마다 구성이 달라 보여 첫 화면이 다시 뜬다.
+  next.cards=next.cards.filter(available);
   const anyDialogOpen=[...document.querySelectorAll('dialog')].some(d=>d.open)||[...(document.querySelector('#orbit')?.shadowRoot?.querySelectorAll('dialog')||[])].some(d=>d.open);
   if(cardsPlanKey(next)!==initialCardsPlanKey&&!anyDialogOpen){location.reload();return true;}
  }
@@ -490,7 +495,7 @@ function refreshCountsFromParent(){
   // 처음 그릴 때와 같은 길로 다시 고른다 — 머리글까지 넘겨야 같은 마크업·글자 크기로 그려진다.
   const media=globalThis.LTMedia?.currentContext?.();
   youtube.auto=globalThis.LTMedia?.autoLoadMedia?.(media?.source,media?.owned)===true;
-  const trees=momentListTrees(fresh),entries=momentListEntries({trees:fresh,youtube});
+  const trees=momentListTrees(fresh),entries=momentListEntries({trees:fresh,youtube}).filter(available);
   const picked=homeMomentPick(entries,homeMomentValue,{day:loggedIn?homeDayMoment(fresh):null,trees});
   if(momentList){momentList.trees=trees;momentList.entries=entries;momentList.recent=picked.moment;momentList.recentHeader=picked.header;}
   if(picked.moment){orbit?.recent?.set(picked.moment,picked.header);setHomePortrait(picked.moment);}
