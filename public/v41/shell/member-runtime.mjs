@@ -96,6 +96,8 @@ export function createMemberRuntime(ctx){
    }
    if(status.phase==='login'&&!status.dirty)settleHomeTitleHint(false,0,localStorage);
    if(status.phase==='synced'){
+    // #1845: 로그인 확인이 화면보다 늦게 끝나는 경우가 있다 — 확인됐음을 알려, 로그인 상태에 기대는 화면(둘러보기 순간 판의 기억한 범위)이 그때 맞추게 한다.
+    try{globalThis.dispatchEvent?.(new CustomEvent('lt41:member-synced'));}catch{}
     // #984: 저장이 서버에서 확인되면(직전 미저장→synced) 열린 화면에 표지·이름 다시 그리기를 알린다.
     // 실패(rejected·offline·conflict·login)에서는 알리지 않는다 — 화면은 원래 표지를 그대로 두고 저장 안내 떠가 실패를 알린다.
     if(ctx.previousDirty){try{for(const f of (0,ctx.frames)())f.contentWindow?.postMessage({type:MSG.treesSaved},location.origin);}catch(error){report(error, '저장 알림 보내기');}}

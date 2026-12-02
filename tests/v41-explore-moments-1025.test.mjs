@@ -12,6 +12,8 @@ import { SHARE_COPY_FAILURE } from '../public/v41/share-link.mjs';
 import './helpers/explore-moments-1441.mjs';
 // #1865 runs via the existing CI-covered moments browser entrypoint.
 import './helpers/same-moment-1865-screen.mjs';
+// #1443 개인 페이지 화면 시험도 같은 입구(CI 화면 잡)에서 돈다.
+import './helpers/person-page-1443.mjs';
 
 const REQUIRE = process.env.LT_MOMENTS_1025_REQUIRE === '1';
 let chromium, skip = false;
@@ -1139,7 +1141,11 @@ async function bootScope(browser, { width, height, theme, member, controls = {},
       const found=(controls.publicItems||items).filter(item=>item.shareId===shareId);
       return route.fulfill({status:found.length?200:404,contentType:'application/json',body:JSON.stringify(found.length?{tree:{title:found[0].treeTitle,moments:found}}:{error:'not_found'})});
     }
-    if (u.pathname.startsWith('/api/workspace')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) });
+    if (u.pathname.startsWith('/api/workspace')) {
+      // controls.workspaceDelay: 로그인 확인을 일부러 늦춘다(느린 연결) — 순간 판이 먼저 켜지는 순서를 만든다.
+      const answer = () => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) });
+      return controls.workspaceDelay ? new Promise((resolve) => setTimeout(resolve, controls.workspaceDelay)).then(answer) : answer();
+    }
     if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
     return route.continue();
   });
@@ -1152,6 +1158,24 @@ async function bootScope(browser, { width, height, theme, member, controls = {},
     return { server, ctx, page, calls, controls, base };
   } catch (error) { await ctx.close(); await new Promise((r) => server.close(r)); throw error; }
 }
+
+// #1925: '#1845 순간 보는 범위 기억'이 CI에서 흔들린 원인 — 로그인 확인이 순간 판보다 늦게 끝나면 기억한 '내 순간'이 복원되지 않고
+// 전체 순간으로 남았다(사용자에게도 생긴다). 로그인 응답을 2.5초 늦춰 그 순서를 반드시 만들고, 그래도 기억한 범위로 열리는지 본다.
+test('#1845 로그인 확인이 순간 판보다 늦게 끝나도 기억한 내 순간으로 연다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+ if (skip) assert.fail(skip);
+ const browser = await chromium.launch({ headless: true });
+ try {
+  const h = await bootScope(browser, { width: 1440, height: 900, theme: 'night', member: true, controls: { workspaceDelay: 2500 }, scopeMemory: { scope: 'mine', shareId: '' } });
+  try {
+   // 로그인 확인 전에는 전체 순간이 먼저 그려진다(bootScope가 여기까지 기다린다). 확인이 끝나면 기억한 범위로 바뀌어야 한다.
+   assert.ok(h.calls.public > 0, '로그인 확인 전에는 공개 순간을 먼저 불러온다');
+   await h.page.waitForFunction(() => document.querySelector('#community-moments-panel .moments-title')?.textContent === '내 순간 하나', null, { timeout: 10000 });
+   assert.ok(h.calls.mine > 0, '로그인 확인 뒤 내 순간을 불러온다');
+   assert.match(await h.page.locator('.moments-scope-trigger').textContent(), /내 순간/, '범위 단추도 내 순간이다');
+   assert.equal(await h.page.evaluate(() => JSON.parse(localStorage.getItem('lt41.momentScope')).scope), 'mine', '기억은 그대로다');
+  } finally { await h.ctx.close(); await new Promise(resolve => h.server.close(resolve)); }
+ } finally { await browser.close(); }
+});
 
 test('#1356 scope menu contract: login, back, keyboard, contrast and retry', { skip: REQUIRE ? false : skip, timeout: 600000 }, async () => {
  if(skip)assert.fail(skip);
