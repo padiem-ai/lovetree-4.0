@@ -47,13 +47,18 @@ export function createOpsNotifier({
   let flushing = false;
   let timer = null;
 
+  // #1917 47번: 같은 알림인지는 종류·대상층·대상 번호를 모두 보고 가린다. 번호만 보면 같은 의견에
+  // 달린 '새 답글' 알림이 '새 의견' 알림에 묻히고, 반대로 내용이 달라도 같은 번호면 사라진다.
+  const eventKey = (event) => [event.kind, event.audience, event.sourceId].join('\u0000');
+
   function enqueue(event) {
-    if (queue.has(event.sourceId)) return;
+    const key = eventKey(event);
+    if (queue.has(key)) return;
     if (queue.size >= maxQueue) {
       const oldest = queue.keys().next().value;
       if (oldest !== undefined) queue.delete(oldest);
     }
-    queue.set(event.sourceId, event);
+    queue.set(key, event);
   }
 
   async function deliver(event) {
@@ -86,17 +91,17 @@ export function createOpsNotifier({
     if (!enabled || flushing || queue.size === 0) return;
     flushing = true;
     try {
-      await Promise.all([...queue.values()].map(async (event) => {
-        if (inflight.has(event.sourceId)) return;
-        inflight.add(event.sourceId);
+      await Promise.all([...queue.entries()].map(async ([key, event]) => {
+        if (inflight.has(key)) return;
+        inflight.add(key);
         try {
           const result = await deliver(event);
           if (result.ok) {
-            queue.delete(event.sourceId);
-            sent.add(event.sourceId);
+            queue.delete(key);
+            sent.add(key);
           }
         } finally {
-          inflight.delete(event.sourceId);
+          inflight.delete(key);
         }
       }));
     } finally {
@@ -118,18 +123,19 @@ export function createOpsNotifier({
       if (!OPS_AUDIENCES.includes(audience)) return { sent: false, reason: 'invalid_audience' };
       if (typeof sourceId !== 'string' || !sourceId) return { sent: false, reason: 'invalid_source_id' };
       await flush();
-      if (sent.has(sourceId) || queue.has(sourceId) || inflight.has(sourceId)) return { sent: false, reason: 'duplicate' };
-      inflight.add(sourceId);
+      const key = eventKey({ kind, audience, sourceId });
+      if (sent.has(key) || queue.has(key) || inflight.has(key)) return { sent: false, reason: 'duplicate' };
+      inflight.add(key);
       try {
         const result = await deliver({ kind, audience, title, sourceId });
         if (result.ok) {
-          sent.add(sourceId);
+          sent.add(key);
           return { sent: true, status: result.status };
         }
         enqueue({ kind, audience, title, sourceId });
         return { sent: false, reason: 'failed', status: result.status };
       } finally {
-        inflight.delete(sourceId);
+        inflight.delete(key);
       }
     },
     flush,

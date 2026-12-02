@@ -14,15 +14,19 @@
     if (!root || typeof root.querySelectorAll !== 'function') return;
     root.querySelectorAll('.lt-tip-bubble').forEach(function (bubble) { bubble.hidden = true; });
   }
-  function onPageShow(event) {
+  function onPageShow(event, root) {
     if (event && event.persisted === false) return;
-    hideHoverTips();
+    hideHoverTips(root);
   }
   function mountHoverTipGuard(doc) {
     var root = doc || globalThis.document;
-    if (!root || typeof root.addEventListener !== 'function') return;
-    root.addEventListener('pageshow', onPageShow);
-    if (globalThis.addEventListener) globalThis.addEventListener('focus', hideHoverTips);
+    if (!root || typeof root.querySelectorAll !== 'function') return;
+    // pageshow·focus는 document가 아니라 창(window)으로 온다. 문서에 달면 영원히 불리지 않고(#1923의 25번),
+    // focus 처리기가 이벤트를 문서 자리에 받으면 아무 것도 못 찾아 감추지 못한다 — 창에 달고 문서는 따로 넘긴다.
+    var win = root.defaultView || globalThis;
+    if (typeof win.addEventListener !== 'function') return;
+    win.addEventListener('pageshow', function (event) { onPageShow(event, root); });
+    win.addEventListener('focus', function () { hideHoverTips(root); });
   }
   var api = { isHoverDevice: isHoverDevice, hideHoverTips: hideHoverTips, mountHoverTipGuard: mountHoverTipGuard };
   (globalThis.window || globalThis).LTHoverTip = api;

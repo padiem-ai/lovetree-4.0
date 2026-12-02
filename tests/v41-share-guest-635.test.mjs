@@ -930,10 +930,10 @@ test('방문자 공용 화면: 1440·390 책·보드·지도, 옛 공유 주소,
             if(view==='book'&&width===390&&theme==='night'){
               await visiting.page.locator('#mobile-more').click();
               await visiting.page.getByRole('menuitem',{name:'둘러보기'}).click();
-              await visiting.page.waitForFunction(()=>location.hash.startsWith('#explore')&&document.querySelector('#community-panel')?.open,{timeout:9000}).catch(async()=>{throw Error('둘러보기로 나가지 못함')});
+              await visiting.page.waitForFunction(()=>location.hash.startsWith('#explore')&&document.querySelector('#community-panel')?.open,null, {timeout:9000}).catch(async()=>{throw Error('둘러보기로 나가지 못함')});
               assert.equal(visiting.writes.length,0);
               await visiting.page.locator('.brand').click();
-              await visiting.page.waitForFunction(()=>location.hash==='#home',{timeout:9000}).catch(async()=>{throw Error('로고로 나가지 못함')});
+              await visiting.page.waitForFunction(()=>location.hash==='#home',null, {timeout:9000}).catch(async()=>{throw Error('로고로 나가지 못함')});
             }
           }finally{await visiting.context.close();}
         }
@@ -953,7 +953,7 @@ test('방문자 공용 화면: 1440·390 책·보드·지도, 옛 공유 주소,
     await legacy.context.close();
     const authenticated=await openShell({width:1440,view:'book',authenticatedShare:true});
     try{
-      await authenticated.page.waitForFunction(()=>!document.querySelector('#account-avatar')?.hidden,{timeout:8000});
+      await authenticated.page.waitForFunction(()=>!document.querySelector('#account-avatar')?.hidden,null, {timeout:8000});
       assert.equal(await authenticated.page.locator('#account-entry').isHidden(),true,'로그인한 방문자는 계정 단추를 본다');
       await authenticated.page.locator('#account-avatar').click();
       await authenticated.page.waitForFunction(()=>location.hash.startsWith('#my/home'),null,{timeout:8000});

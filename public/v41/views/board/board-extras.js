@@ -223,19 +223,40 @@ function placeDropPlaceholder(dragId, position) {
   placeholder.style.height = (dragged.offsetHeight || BASE_RESERVED_H) + 'px';
   placeholder.style.setProperty('--rot', dragged.style.getPropertyValue('--rot') || '0deg');
 }
+// #1919 4번: 끄는 카드는 판(무대)의 실제 크기 안에서 손을 따라온다. 옛 고정 범위(세로 120~760, 가로 70~1320)는
+// 셋째 줄부터의 카드를 위로 끌어올리고 넓은 판의 오른쪽 열을 막았다. 무대 안쪽 여백 48px는 .surface와 같은 값이다.
+function dragClampTo(p, el) {
+  const narrow = innerWidth < 700;
+  const w = el.offsetWidth || 242,
+    h = el.offsetHeight || BASE_RESERVED_H;
+  const minX = narrow ? 8 : 70,
+    minY = 120;
+  const maxX = narrow ? Math.max(minX, innerWidth - (el.offsetWidth || 160)) : Math.max(minX, worldSize.w - 48 - w);
+  const maxY = Math.max(minY, worldSize.h - 48 - h);
+  return { x: Math.max(minX, Math.min(maxX, p.x)), y: Math.max(minY, Math.min(maxY, p.y)) };
+}
 function bindCardV11(el) {
   let id = el.dataset.id,
     down = null,
     moved = false,
     dragOrigin = null,
-    dragSnapshot = null;
+    dragSnapshot = null,
+    readTap = null;
   el.addEventListener('pointerdown', e => {
+    readTap = null;
     if (
       e.target.closest('button,input,textarea,select,video') ||
       e.target.classList.contains('pin')
     )
       return;
     if (cinema) return;
+    // #1919 9번: 공유 주소로 연 보드(읽기 전용)의 방문자에게 카드 누름은 '이 순간 보기'다 — 옮길 수 없다는 알림 없이
+    // 상세 판을 연다. 쓸 수 있어야 할 주인 보드가 지금 못 쓰는 경우의 안내(dragGuard)는 그대로 둔다.
+    // 판은 click에서 연다 — 손가락을 뗄 때(pointerup) 열면 휴대폰의 아래 판이 먼저 올라와 뒤따르는 click이 판의 단추를 누른다.
+    if (LTDEMO.readOnly && !canEditBoard) {
+      readTap = { x: e.clientX, y: e.clientY, pointerId: e.pointerId };
+      return;
+    }
     if (typeof dragGuard === 'function' && !dragGuard()) return;
     e.stopPropagation();
     dragOrigin = typeof captureBoardOrderState === 'function' ? captureBoardOrderState() : null;
@@ -271,10 +292,9 @@ function bindCardV11(el) {
     }
     let p = screenToWorld(e.clientX, e.clientY),
       m = moments.find(x => x.id === id);
-    const minX = innerWidth < 700 ? 8 : 70;
-    const maxX = innerWidth < 700 ? Math.max(minX, innerWidth - (el.offsetWidth || 160)) : 1320;
-    m.x = Math.max(minX, Math.min(maxX, p.x - drag.dx));
-    m.y = Math.max(120, Math.min(760, p.y - drag.dy));
+    const at = dragClampTo({ x: p.x - drag.dx, y: p.y - drag.dy }, el);
+    m.x = at.x;
+    m.y = at.y;
     el.style.left = m.x + 'px';
     el.style.top = m.y + 'px';
     // #1245: 끌기가 시작되면 배치 모드를 맞추고, 점선 칸과 카드 이동을 함께 미리 본다.
@@ -287,6 +307,10 @@ function bindCardV11(el) {
     }
   });
   el.addEventListener('pointerup', e => {
+    if (readTap) {
+      readTap.ok = readTap.pointerId === e.pointerId && Math.hypot(e.clientX - readTap.x, e.clientY - readTap.y) <= 6;
+      return;
+    }
     if (drag?.id === id) {
       let m = moments.find(x => x.id === id);
       drag = null;
@@ -321,7 +345,13 @@ function bindCardV11(el) {
       }
     }
   });
+  el.addEventListener('click', () => {
+    const tap = readTap;
+    readTap = null;
+    if (tap?.ok) selectMoment(id, true);
+  });
   el.addEventListener('pointercancel', e => {
+    readTap = null;
     if (drag?.id !== id) return;
     drag = null;
     document.body.classList.remove('board-hint-drag');
