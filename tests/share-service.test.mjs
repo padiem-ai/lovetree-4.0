@@ -26,9 +26,12 @@ const first=createTree({subject:'윤슬',title:'첫 장면',note:'비밀 마음'
 const second=createTree({subject:'다른 대상',title:'다른 트리',note:'절대 공개하지 않음',emotion:'위로',date:'2026-11-01',url:'https://example.com/public'},CLOCK);
 const state={version:1,trees:[first,second]};
 
+// 공개 상한(16MB)과 기본 상한(8MB) 사이에 들도록 순간 수를 정한다 — 상한이 100000으로 올라가
+// MAX_MOMENTS개를 채우면 공개 한도를 넘어 413이 된다.
+const DENSE_MOMENTS=3000;
 function densePublicTree() {
  const tree=createTree({subject:'공개 기록',note:'첫 장면'},CLOCK);
- const ids=Array.from({length:MAX_MOMENTS},(_,index)=>('dense-moment-'+index).padEnd(36,'x'));
+ const ids=Array.from({length:DENSE_MOMENTS},(_,index)=>('dense-moment-'+index).padEnd(36,'x'));
  const common={
   ...tree.moments[0],
   title:'가'.repeat(80),
@@ -78,7 +81,7 @@ test('#1815 긴 순간으로 채운 공개 트리는 중계를 거쳐 읽히고 
   assert.ok(Buffer.byteLength(bytes)>DEFAULT_RESPONSE_LIMIT_BYTES,path+' 기존 상한을 넘는 자료다');
   assert.ok(Buffer.byteLength(bytes)<=PUBLIC_TREE_RESPONSE_LIMIT_BYTES,path+' 공개 상한 안에 있다');
   const {tree:projected}=JSON.parse(bytes);
-  assert.equal(projected.moments.length,MAX_MOMENTS);
+  assert.equal(projected.moments.length,DENSE_MOMENTS);
   assert.equal(projected.moments.at(-1).id,tree.moments.at(-1).id);
  }
 
@@ -88,7 +91,7 @@ test('#1815 긴 순간으로 채운 공개 트리는 중계를 거쳐 읽히고 
  });
  const preview=await proxy({request:previewRequest('https://front.test'),env:{LOVETREE_API_ORIGIN:origin}});
  assert.equal(preview.status,200);
- assert.equal((await preview.json()).preview.tree.moments.length,MAX_MOMENTS);
+ assert.equal((await preview.json()).preview.tree.moments.length,DENSE_MOMENTS);
 
  const longUrl='https://public.example/record/'+'x'.repeat(1900);
  const larger={...tree,moments:tree.moments.map(moment=>({...moment,url:longUrl}))};

@@ -2,6 +2,8 @@
 // 둘러보기는 감상 화면이 아니므로 방문 상태도 끝난다. 브라우저 뒤로 가기로 감상 화면에 돌아오면 줄이 다시 맞게 나온다.
 // 쓰기는 모의 API로만 확인한다(운영 주소에는 쓰지 않는다) — 미리보기의 즐겨찾기 요청이 감상하던 트리가 아니라
 // 누른 카드의 공유 id로 가는지 요청 경로로 잰다.
+// CI(#1961): visit-caption-1765.yml 은 이 시험이 읽는 파일(public/, server/, helpers/visit-world-1929 가 올리는 처리기와 도우미, package*.json)이
+// 바뀐 PR에서만 돈다. 새 보조 파일을 들여오면 그 워크플로의 paths 에도 더한다(tests/ci-test-coverage.test.mjs 가 잡는다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -257,6 +259,26 @@ const socialButton = () => {
   return { text: button.textContent.trim(), x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), hit: !!hit && button.contains(hit), contrast: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), hasDialogPopup: button.getAttribute('aria-haspopup') };
 };
 const openedWindow = page => page.waitForSelector('#community-preview[open] .community-preview-comments .community-comment-host > .community-comment-form textarea', { timeout: 20000 });
+// #1958: '댓글·반응' 단추는 화면에 나온 뒤에도, 창 모듈(community-panel — 늦게 불러온다)이 올라와 'lt41-visit-community'를
+// 듣기 시작해야 눌림이 먹는다. 그 전에 누른 신호는 받는 쪽이 없어 그대로 사라지고 창은 끝내 안 열린다. 바쁜 실행기에서는
+// 책이 먼저 그려지고 단추를 곧바로 눌러 이 길을 밟았고, 20초 시간 초과로만 보였다(창 모듈을 3초 늦추면 같은 모양으로 재현된다).
+// 시험은 단추가 보이는 것이 아니라 듣는 쪽이 붙은 것을 기다린다 — 기다리는 시간을 늘려 덮지 않는다.
+async function visitWindowReady(page, timeout = 20000) {
+  const cdp = await page.context().newCDPSession(page);
+  const deadline = Date.now() + timeout;
+  try {
+    for (;;) {
+      const { result } = await cdp.send('Runtime.evaluate', { expression: 'document', objectGroup: 'visit-window-ready' });
+      const { listeners } = await cdp.send('DOMDebugger.getEventListeners', { objectId: result.objectId });
+      if (listeners.some(item => item.type === 'lt41-visit-community')) return;
+      if (Date.now() > deadline) throw new Error('창 모듈이 ' + timeout + 'ms 안에 \'lt41-visit-community\'를 듣기 시작하지 않음');
+      await page.waitForTimeout(50);
+    }
+  } finally {
+    await cdp.send('Runtime.releaseObjectGroup', { objectGroup: 'visit-window-ready' }).catch(() => {});
+    await cdp.detach().catch(() => {});
+  }
+}
 const treeForm = '#community-preview .community-preview-comments .community-comment-host > .community-comment-form';
 
 test('#1929 1번: 공유 주소(/t/…)로 들어온 감상 화면에서 댓글·반응 단추로 댓글을 쓰고, 로그아웃이면 로그인 안내로 간다', WORLD_TEST, async () => {
@@ -290,6 +312,7 @@ test('#1929 1번: 공유 주소(/t/…)로 들어온 감상 화면에서 댓글�
           }
           await showScreen(page, 'book');
           // 키보드로 열고, 댓글을 쓰고, Esc 로 닫으면 초점이 그 단추로 돌아온다.
+          await visitWindowReady(page);
           await page.focus('#lt-visitor-caption > button');
           await page.keyboard.press('Enter');
           await openedWindow(page);
@@ -315,6 +338,7 @@ test('#1929 1번: 공유 주소(/t/…)로 들어온 감상 화면에서 댓글�
           await out.page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
           await waitBook(out.page);
           await out.page.waitForSelector('#lt-visitor-caption > button', { state: 'visible', timeout: 20000 });
+          await visitWindowReady(out.page);
           await out.page.click('#lt-visitor-caption > button');
           await out.page.waitForSelector('#toast .lt-login-action', { state: 'visible', timeout: 10000 });
           assert.equal(await out.page.evaluate(() => !!document.querySelector('#community-preview[open]')), false, label + ' 로그아웃은 창을 열지 않는다');
@@ -349,6 +373,7 @@ test('#1929 2번: 주인이 내 소식에서 댓글 줄을 누르면 그 순간�
         if (width <= 650) { await page.click('#mobile-more'); await page.click('#header-overflow .lt-my-news-entry'); }
         else { await page.click('#account-avatar'); await page.click('#account-my-news'); }
         await page.waitForSelector('#my-news-list .my-news-line[data-news-comments]', { timeout: 20000 });
+        await visitWindowReady(page);
         await page.click('#my-news-list .my-news-line[data-news-comments]');
         // 내 책 화면이 그 순간으로 열리고, 그 위에 댓글·반응 창이 열려 그 순간의 댓글이 바로 보인다.
         await page.waitForSelector('#community-preview[open] .community-moment-comments .community-comment', { timeout: 20000 });
@@ -394,6 +419,7 @@ test('#1929 3번·7번: 거절 안내는 누른 단추 바로 아래에 보이�
         try {
           await page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
           await waitBook(page);
+          await visitWindowReady(page);
           await page.click('#lt-visitor-caption > button');
           await openedWindow(page);
           await world.ctl.makePrivate();
@@ -430,6 +456,7 @@ test('#1929 3번·7번: 거절 안내는 누른 단추 바로 아래에 보이�
       try {
         await page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
         await waitBook(page);
+        await visitWindowReady(page);
         await page.click('#lt-visitor-caption > button');
         await openedWindow(page);
         await page.click('#community-preview [data-community-action="favorite"]');
@@ -497,6 +524,7 @@ test('#1929 6번: 순간 댓글의 삭제 단추는 트리 댓글처럼 단추 �
         try {
           await page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
           await waitBook(page);
+          await visitWindowReady(page);
           await page.click('#lt-visitor-caption > button');
           await openedWindow(page);
           await page.click('#community-preview .community-moment-comments-toggle');

@@ -18,6 +18,7 @@ import {replyParentComment} from './comment-reply.js';
 import {parseTag, tagKey, isChannelLikeArtist} from '../public/v41/tags.mjs';
 import {isVerticalMoment,youtubeIdFrom,youtubeStageThumbUrl} from '../public/v41/youtube-id.mjs';
 import {safePublicThumbnail} from '../public/v41/public-thumbnail.mjs';
+import {orderTreeMoments} from '../public/v41/community-moments-order.mjs';
 
 export const REACTION_KINDS=PUBLIC_REACTION_KINDS;
 const isReactionKind=value=>typeof value==='string'&&REACTION_KINDS.includes(value);
@@ -488,7 +489,9 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
     const role=admin?await listedRole(share.subjectId,roles):null;
     if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
     const aiTester=isAiTesterRole(role);
-    for(const moment of tree.moments){
+    // #1918 36번: '이 트리 순간만 보기'(shareId)는 화면과 같은 트리 길 순서(orderTreeMoments)로 준다 — 섞으면 묶음마다
+     // 순서가 달라져 화면이 이미 본 순간 사이에 새 순간을 끼워 넣었다. 전체·주인·팔로우 범위는 그대로 무작위다.
+     for(const moment of shareId!==null?orderTreeMoments(tree.moments):tree.moments){
      // 세로 판정값이 없는 옛 순간(isVerticalMoment=false)은 내보내지 않는다 — 화면에서 한 번 판정한 뒤 다시 요청한다.
      if(!isVerticalMoment(moment))continue;
      const videoId=youtubeIdFrom(moment.url||moment.externalUrl||'');
@@ -501,7 +504,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
     }
    }
    // Fisher-Yates — 무작위 순서지만 같은 배열 안에서 중복은 없다. random 은 시험에서 고정할 수 있다.
-   for(let i=found.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[found[i],found[j]]=[found[j],found[i]];}
+   if(shareId===null)for(let i=found.length-1;i>0;i--){const j=Math.floor(random()*(i+1));[found[i],found[j]]=[found[j],found[i]];}
    const groups=[...groupCounts.values()].sort((a,b)=>b.count-a.count||String(a.value).localeCompare(String(b.value),'ko')).slice(0,6);
    return {items:found.slice(0,want),total:found.length,groups};
   },

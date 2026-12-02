@@ -11,6 +11,7 @@ import {createShareService} from '../server/share-service.js';
 import {readStoredDocument} from '../server/workspace-service.js';
 import {ApiError} from '../server/errors.js';
 import {createAdminRoleService} from '../server/admin-roles.js';
+import {orderTreeMoments} from '../public/v41/community-moments-order.mjs';
 
 const PRODUCT='lovetree-test',principal=subjectId=>({productId:PRODUCT,subjectId});
 const CLOCK='2026-11-01T00:00:00.000Z';
@@ -1593,4 +1594,25 @@ test('#1443 2단계 방문: 사람 아이디의 공개 트리를 좁게 읽고 �
   assert.equal(response.status,404,h+' / '+account);
   assert.deepEqual(response.body,{error:{code:'person_not_found',message:'없는 페이지예요.'}});
  }
+});
+// #1918 36번: '이 트리 순간만 보기'는 화면과 같은 트리 길 순서(orderTreeMoments)로 준다. 예전에는 섞어 주어서 세로 영상이 13개 이상이면
+// 화면이 묶음마다 다시 줄 세우다 순간을 건너뛰고 공감이 다른 순간으로 갔다. exclude로 받은 다음 묶음은 그 자리에서 이어진다.
+test('#1918 36번 이 트리만: 13개가 넘는 트리도 트리 길 순서로 주고, exclude로 받은 다음 묶음이 그대로 이어진다',async()=>{
+ const d=momentsSetup();
+ const ids=Array.from({length:30},(_,i)=>'t'+String(i).padStart(2,'0')+'abcdefgh');
+ const saved=await d.save('alice','긴 트리',ids.map((id,i)=>({title:'쇼츠 '+i,url:SHORTS_URL(id),date:'2026-10-'+String(30-i).padStart(2,'0'),keywords:['가수:가수A']})));
+ await d.save('bob','밥 트리',[{title:'밥 쇼츠',url:SHORTS_URL('cccc3333333')}]);
+ for(const row of d.rows)await d.discoverRepo.set({productId:PRODUCT,subjectId:row.subjectId,treeId:row.treeId,discover:true});
+ d.seed();
+ const expected=orderTreeMoments(saved.tree.moments).map(moment=>moment.title);
+ assert.equal(expected.length,30);
+ const seen=[],got=[];
+ for(let page=0;page<5;page++){
+  const body=await momentsCall(d.service,'limit=12&shareId='+saved.shareId+(seen.length?'&exclude='+seen.join(','):''));
+  if(!body.items.length)break;
+  got.push(...body.items.map(item=>item.title));seen.push(...body.items.map(item=>item.videoId));
+ }
+ assert.deepEqual(got,expected,'세 묶음(12·12·6)을 이어 붙이면 트리 길 순서 그대로다');
+ const all=await momentsCall(d.service,'limit=30');
+ assert.equal(all.total,31,'전체 범위는 그대로 모든 공개 세로 순간');
 });

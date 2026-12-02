@@ -94,8 +94,12 @@ export function createShareRepo(pool) {
       const result = await pool.query('SELECT * FROM lovetree_shares WHERE product_id=$1 AND share_id=$2',[productId,shareId]);
       return row(result.rows[0]);
     },
-    async list({productId,subjectId}) {
-      const result = await pool.query('SELECT * FROM lovetree_shares WHERE product_id=$1 AND subject_id=$2 ORDER BY created_at DESC LIMIT 50',[productId,subjectId]);
+    // 기본은 최신 50개(공유 상태 목록용). activeOnly 는 살아 있는 공유 행을 상한 없이 전부 읽는다 —
+    // 저장 뒤 순간 수 갱신이 최신 50개 밖의 공유를 놓치지 않게 한다(#1916 35번).
+    async list({productId,subjectId,activeOnly=false}) {
+      const result = activeOnly
+        ? await pool.query("SELECT * FROM lovetree_shares WHERE product_id=$1 AND subject_id=$2 AND status='active' ORDER BY created_at DESC",[productId,subjectId])
+        : await pool.query('SELECT * FROM lovetree_shares WHERE product_id=$1 AND subject_id=$2 ORDER BY created_at DESC LIMIT 50',[productId,subjectId]);
       return result.rows.map(row);
     },
     // 공유 관리 화면만 50개씩 이어 읽는다. 날짜가 같은 행도 ID로 순서를 고정한다.

@@ -56,8 +56,10 @@ function bubbleIcon(){
  return svg;
 }
 // 구간 재생: 시작·끝 초가 있으면 기존 구간 재생 규칙(start·end)대로 주소에 넣는다.
-const embedSrc=(id,item={},{autoplay=true,resumeAt=null}={})=>{
+const embedSrc=(id,item={},{autoplay=true,resumeAt=null,noFullscreen=false}={})=>{
  const params=[autoplay?'autoplay=1':'autoplay=0','mute=1','playsinline=1','controls=1','rel=0','enablejsapi=1'];
+ // #1935 대표 결정: 짧은 화면의 세로 영상은 우리 '크게 보기'만 쓴다 — 유튜브 재생기 자체의 전체 화면 단추는 처음 부를 때 끈다(fs=0).
+ if(noFullscreen)params.push('fs=0');
  const start=Number(item.startSeconds),end=Number(item.endSeconds);
  const playbackStart=resumeAt===null?start:Math.max(start||0,Math.floor(resumeAt));
  if(Number.isSafeInteger(playbackStart)&&playbackStart>0)params.push('start='+playbackStart);
@@ -97,7 +99,7 @@ export function clearMomentFollowScope(){
  return panel?!panel.dispatchEvent(new CustomEvent(FOLLOW_SCOPE_EVENT,{detail:false,cancelable:true})):false;
 }
 
-export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,api=null,when=null,historyLayers=null,isMember=()=>false,getShareContext=()=>'',onScopeChange=null,onPaint=null,requireLogin=null,canHide=isMember,viewerHide=createViewerHide(),onViewerHideChange=null,getFavoriteArtists=()=>[],openFavoriteArtists=null,communityFollows=null}){
+export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,api=null,when=null,historyLayers=null,isMember=()=>false,getShareContext=()=>'',onScopeChange=null,onPaint=null,requireLogin=null,canHide=isMember,viewerHide=createViewerHide(),onViewerHideChange=null,getFavoriteArtists=()=>[],openFavoriteArtists=null,communityFollows=null,onOpenOwnMoment=null,onStartRecord=null,hasOwnTree=null}){
  const stage=el('div','moments-stage');
  const handleOf=item=>publicOwnerHandle(item?.owner);
  const ownerTextOf=item=>{const handle=handleOf(item);return handle?`@${handle}`:'이름 없는 정원사';};
@@ -112,6 +114,7 @@ export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,a
   const video=playableMomentVideoId(item);
   posterFallback.innerHTML=fallbackCardMarkup(video?item:stillMomentPresentation(item),{variant:'orbit',videoUnavailable:!!video});
   posterFallback.hidden=false;poster.hidden=true;setThumbnailCandidates(poster,[]);
+  paintBands();
  }
  const context=el('section','moments-context');context.id='community-moment-info';context.setAttribute('aria-label','순간 정보');
  const overlay=el('div','moments-overlay');
@@ -131,7 +134,9 @@ let soundButton=null;
   const paintEndButton=()=>{const next=autoNextEnabled();const label=next?'끝나면: 다음':'끝나면: 반복';endButton.textContent=label;endButton.setAttribute('aria-label',label);endButton.dataset.compactLabel=next?'끝:다음':'끝:반복';};
   endButton.onclick=()=>{setAutoNext(!autoNextEnabled());paintEndButton();if(current()&&!playableMomentVideoId(current()))stillTimer.start(autoNextEnabled());};
   paintEndButton();
-  toolbar.append(endButton,infoButton);
+  // #1935 대표 결정: 짧은 화면의 세로 영상에서만 보이는 크게·작게 단추(영상 밖 위쪽 도구 줄). 보이는 글자 대신 선 아이콘, 읽기 이름은 쉬운 말.
+  const sizeButton=el('button','moments-size-toggle');sizeButton.type='button';sizeButton.hidden=true;
+  toolbar.append(endButton,infoButton,sizeButton);
  overlay.append(treeLine,titleLine,tagLine,noteLine);
  const progress=el('div','moments-progress');const progressFill=el('span','moments-progress-fill');
  const playerProgress=el('progress','moments-progress-native');playerProgress.max=100;playerProgress.value=0;playerProgress.setAttribute('aria-label','재생 진행');
@@ -162,7 +167,7 @@ let soundButton=null;
  const nextPreview=previewColumn('next','다음 순간');
  const previewInfo=el('button','moments-preview-info');previewInfo.type='button';previewInfo.setAttribute('aria-controls',context.id);
  nextPreview.heading.append(previewInfo);
- let liked=false,heartButton=null,heartCount=null,commentsCount=null;
+ let liked=false,heartButton=null,heartCount=null,commentsCount=null,commentsButton=null,addButton=null;
  // #1356: 순간 보기 범위. '이 트리만'은 공유 트리 문맥이 있을 때만, '내 순간'은 로그인했을 때만 보인다.
  let scope='all',scopeShareId='',scopeSettled=false,restoringTree=false,artistSettled=false;
  let ownerScope='',followScope=false,ownerFinished=false;
@@ -192,11 +197,18 @@ let soundButton=null;
   if(!answer.ok||current()!==item)return; // 모양이 다른 응답(모의 응답)·넘겨 뒤 늦게 온 응답은 조용히 버린다
   applyStats(answer);
  }
+ // #1918 13번: '내 순간'의 공유 안 한 순간은 공개 공감·댓글을 받을 수 없다 — 눌린 척하지 않고 쉬운 말로 알린다.
+ const unsharedNotice=what=>notify?.(`이 순간은 공유하지 않은 내 순간이라 ${what}을 받을 수 없어요. 트리를 공유하면 받을 수 있어요.`);
  async function toggleHeart(){
-  const item=current();if(!item||!item.shareId||!item.id||!api||typeof api.momentReact!=='function')return setLiked(!liked);
+  const item=current();if(!item)return;
+  if(!item.shareId){unsharedNotice('공감');return;}
+  if(!item.id||!api||typeof api.momentReact!=='function')return setLiked(!liked);
   const enabled=!liked;
   setLiked(enabled); // 낙관적 표시 — 서버가 막으면 되돌린다
    const answer=await api.momentReact(item.shareId,item.id,enabled);
+   // #1918 41번: 누르고 바로 넘기면 늦게 온 응답이 다음 순간의 ♡를 바꿨다. 응답은 그 순간을 보고 있을 때만 화면에 반영한다
+   // (돌아오면 그 순간의 수를 다시 읽는다).
+   if(current()!==item)return;
    if(answer.ok){applyStats(answer);return;}
    setLiked(!enabled); // 막히면 되돌리고 서버 응답 안내를 그대로 보여 준다
    if(answer.code==='login_required')return;
@@ -205,9 +217,10 @@ let soundButton=null;
  }
  const railButtons=[
   {icon:'♡',label:'마음',action:()=>toggleHeart()},
-  {icon:bubbleIcon(),label:'댓글',action:()=>current()&&openComments()},
+  {icon:bubbleIcon(),label:'댓글',action:()=>{const item=current();if(!item)return;if(!item.shareId){unsharedNotice('댓글');return;}openComments();}},
   {icon:'＋',label:'담기',action:()=>current()&&openAddDialog(current())},
-  {icon:treeIcon(),label:'트리',action:()=>current()&&onOpenShare?.({shareId:current().shareId,view:'book'})},
+  // #1918 13번: 공유 안 한 내 순간의 '트리'는 없는 공유 주소 대신 내 트리(그 순간)로 간다.
+  {icon:treeIcon(),label:'트리',action:()=>{const item=current();if(!item)return;if(item.shareId){onOpenShare?.({shareId:item.shareId,view:'book'});return;}if(!onOpenOwnMoment?.(item))notify?.('이 순간은 공유하지 않은 내 순간이에요. 내 트리에서 볼 수 있어요.');}},
   {icon:'↗',label:'공유',action:()=>current()&&copyShare(current())}
  ];
  for(const spec of railButtons){
@@ -219,7 +232,8 @@ let soundButton=null;
   if(spec.action)button.onclick=spec.action;
   else{button.disabled=true;button.title='랭킹과 함께 정해요';button.setAttribute('aria-disabled','true');}
   if(spec.label==='마음'){button.classList?.add?.('is-heart');heartButton=button;setLiked(false);heartCount=el('span','moments-rail-count','');button.append(heartCount);}
-  if(spec.label==='댓글'){commentsCount=el('span','moments-rail-count','');button.append(commentsCount);}
+  if(spec.label==='댓글'){commentsCount=el('span','moments-rail-count','');button.append(commentsCount);commentsButton=button;}
+  if(spec.label==='담기')addButton=button;
   rail.append(button);
  }
   soundButton=el('button','moments-rail-button is-sound');soundButton.type='button';
@@ -287,17 +301,45 @@ let soundButton=null;
  const addDialog=el('div','moments-add-dialog');addDialog.setAttribute('role','dialog');addDialog.setAttribute('aria-modal','true');addDialog.setAttribute('aria-label','어느 트리에 담을까요');addDialog.hidden=true;
  const addTitle=el('h3','moments-add-title','어느 트리에 담을까요');
  const addList=el('div','moments-add-list');
- const addClose=el('button','moments-add-close','×');addClose.type='button';addClose.setAttribute('aria-label','닫기');addClose.onclick=()=>{if(historyLayers)historyLayers.dismiss('moment-add');else addDialog.hidden=true;};
+ // #1918 22번: 댓글·담기 창은 모달로 알리므로(aria-modal) 연 단추에서 창 안으로 초점을 옮기고, Tab은 창 안에서 돌고,
+ // Esc로 닫고, 닫으면 연 단추로 초점을 돌려준다.
+ function modalFocus(box,dismiss){
+  let opener=null;
+  const focusables=()=>[...box.querySelectorAll('button,a[href],textarea,input,select')].filter(node=>!node.disabled&&!node.hidden&&node.getClientRects().length);
+  box.addEventListener('keydown',event=>{
+   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();dismiss();return;}
+   if(event.key!=='Tab')return;
+   const list=focusables();if(!list.length)return;
+   const first=list[0],last=list[list.length-1];
+   if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+   else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+  });
+  return {
+   opened(target){const active=document.activeElement;opener=active&&active!==document.body&&!box.contains(active)?active:opener;(target||focusables()[0])?.focus({preventScroll:true});},
+   // 숨기기 전에 부른다 — 창 안에 초점이 있었을 때만 연 단추(없으면 대신 단추)로 돌려준다.
+   closing(fallback){const inside=box.contains(document.activeElement);const target=opener?.isConnected&&opener.getClientRects().length?opener:fallback;opener=null;return ()=>{if(inside||document.activeElement===document.body)target?.focus({preventScroll:true});};}
+  };
+ }
+ const dismissAdd=()=>{if(historyLayers)historyLayers.dismiss('moment-add');else closeAdd();};
+ const addClose=el('button','moments-add-close','×');addClose.type='button';addClose.setAttribute('aria-label','닫기');addClose.onclick=dismissAdd;
  addDialog.append(addTitle,addClose,addList);panel.append(addDialog);
+ const addModal=modalFocus(addDialog,dismissAdd);
+ function closeAdd(){if(addDialog.hidden)return;const restore=addModal.closing(addButton);addDialog.hidden=true;restore();}
  let pendingAdd=null;
  function openAddDialog(item){
   pendingAdd=item;
   const trees=(globalThis.LT41?.trees||[]).filter(t=>t?.id&&t?.moments?.length);
-   if(!trees.length){if(requireLogin){requireLogin('new-tree');return;}notify?.('로그인한 뒤 내 트리에 담을 수 있어요.');memberLogin?.();return;}
+   if(!trees.length){
+    if(!isMember()){if(requireLogin){requireLogin('new-tree');return;}notify?.('로그인한 뒤 내 트리에 담을 수 있어요.');memberLogin?.();return;}
+    // #1918 14번: 로그인했지만 담을 트리가 없으면 아무 반응이 없었다. 쉬운 말로 알리고 첫 트리를 만드는 길로 잇는다.
+    const none=!hasOwnTree?.();
+    notify?.(none?'아직 순간을 담을 내 트리가 없어요. 첫 트리를 만들면 담을 수 있어요.':'담을 수 있는 내 트리가 아직 없어요. 내 트리에 첫 순간을 남기면 담을 수 있어요.',none&&onStartRecord?{action:{label:'첫 트리 만들기',run:()=>onStartRecord()}}:undefined);
+    return;
+   }
   addList.replaceChildren(...trees.map(tree=>{
    const button=el('button','moments-add-option',tree.title||tree.subject||'트리');button.type='button';
    button.onclick=()=>{
-    addDialog.hidden=true;
+    if(historyLayers)historyLayers.dismiss('moment-add');else closeAdd();
     const result=onAddToTree?.(pendingAdd,tree.id);
     if(result?.ok)notify?.('담았어요 · 트리 보기',{action:{label:'트리 보기',run:()=>onOpenShare?.({shareId:pendingAdd?.shareId,view:'book'})}});
     else notify?.(result?.reason==='login'?'로그인한 뒤 내 트리에 담을 수 있어요.':'담지 못했어요.');
@@ -305,14 +347,26 @@ let soundButton=null;
    };
    return button;
   }));
-  addDialog.hidden=false;historyLayers?.open('moment-add',()=>{addDialog.hidden=true;});
+  const wasHidden=addDialog.hidden;
+  addDialog.hidden=false;historyLayers?.open('moment-add',closeAdd);
+  if(wasHidden)addModal.opened(addList.querySelector('button'));
  }
  // #1098 2단계: 순간 댓글 창 — 읽기·쓰기는 순간 단위 API(서버 #1136). 막히면 서버 응답 안내를 그대로 보여 주고,
  // 로그아웃(401)에는 트리 댓글과 같이 로그인 안내를 곁들인다. AI 명예회원 댓글은 트리 작성자 표시와 같은 방식으로 구분한다.
  const commentsDialog=el('div','moments-comments-dialog');commentsDialog.setAttribute('role','dialog');commentsDialog.setAttribute('aria-modal','true');commentsDialog.setAttribute('aria-label','순간 댓글');commentsDialog.hidden=true;
  const commentsTitle=el('h3','moments-comments-title','댓글');
- const closeComments=()=>{commentsDialog.hidden=true;panel.classList.remove('lt-comments-open');};
- const commentsClose=el('button','moments-add-close','×');commentsClose.type='button';commentsClose.setAttribute('aria-label','닫기');commentsClose.onclick=()=>{if(historyLayers)historyLayers.dismiss('moment-comments');else closeComments();};
+ // #1918 12번: 댓글을 쓰는 동안에는 순간을 넘기지 않는다(키·자동 다음 모두). 창이 열린 동안 끝난 순간은 기억했다가 닫으면 넘긴다.
+ let pendingAdvance=false,commentsTarget=null;
+ const dismissComments=()=>{if(historyLayers)historyLayers.dismiss('moment-comments');else closeComments();};
+ const closeComments=()=>{
+  const wasOpen=!commentsDialog.hidden;
+  const restore=wasOpen?commentsModal.closing(commentsButton):null;
+  commentsDialog.hidden=true;panel.classList.remove('lt-comments-open');
+  if(!wasOpen)return;
+  restore();
+  resumeAfterComments();
+ };
+ const commentsClose=el('button','moments-add-close','×');commentsClose.type='button';commentsClose.setAttribute('aria-label','닫기');commentsClose.onclick=dismissComments;
  const commentsNotice=el('p','moments-comments-notice');commentsNotice.setAttribute('role','status');commentsNotice.hidden=true;
  const commentsList=el('div','moments-comments-list');
  const commentsForm=el('form','community-comment-form');const commentsInput=el('textarea','');const commentsSubmit=el('button','community-mini','댓글 남기기');
@@ -320,6 +374,7 @@ let soundButton=null;
   commentsForm.append(commentsInput,commentsSubmit);commentsInput.addEventListener('focus',()=>requireLogin?.());
   commentsDialog.append(commentsTitle,commentsClose,commentsNotice,commentsList,commentsForm);
  panel.append(commentsDialog);
+ const commentsModal=modalFocus(commentsDialog,dismissComments);
  const whenOf=(value)=>{try{return when?when(value):String(value||'').slice(0,10);}catch{return '';}};
  const paintCommentsRow=(comment,{isReply=false}={})=>{
   const item=el('article','community-comment'+(isReply?' is-reply':''));const edited=comment.edited?' · 수정됨':'';
@@ -349,7 +404,7 @@ let soundButton=null;
   form.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());
   form.onsubmit=async event=>{
    event.preventDefault();submit.disabled=true;
-   const target=current();
+   const target=commentsTarget&&current()===commentsTarget?commentsTarget:null;
    const answer=target?await api.momentComment(target.shareId,target.id,input.value,comment.id):{ok:false,status:0};
    submit.disabled=false;
    if(!answer.ok){if(answer.code==='login_required')return;commentsNotice.textContent=answer.message||'답글을 남기지 못했어요.';commentsNotice.hidden=false;return;}
@@ -366,11 +421,17 @@ let soundButton=null;
  };
  async function openComments(){
   const item=current();if(!item||!item.shareId||!item.id||!api||typeof api.momentComments!=='function')return;
-  commentsDialog.hidden=false;panel.classList.add('lt-comments-open');historyLayers?.open('moment-comments',closeComments);commentsNotice.hidden=true;
+  // 쓰다 만 글은 그 순간에만 남긴다 — 다른 순간의 창을 열면 비운다(남은 글이 다음 순간에 달리던 일).
+  const key=momentFeedKey(item);
+  if(commentsInput.dataset.ltDraftFor!==key){commentsInput.value='';commentsInput.dataset.ltDraftFor=key;}
+  commentsTarget=item;
+  const wasHidden=commentsDialog.hidden;
+  commentsDialog.hidden=false;panel.classList.add('lt-comments-open');if(wasHidden)historyLayers?.open('moment-comments',closeComments);commentsNotice.hidden=true;
+  if(wasHidden)commentsModal.opened(commentsClose);
   commentsTitle.textContent='댓글';
   commentsList.replaceChildren(el('p','community-muted','댓글을 불러오는 중…'));
   const answer=await api.momentComments(item.shareId,item.id);
-  if(current()!==item){if(historyLayers)historyLayers.dismiss('moment-comments');else closeComments();return;} // 넘겨 뒤 늦게 온 응답은 버린다
+  if(current()!==item){dismissComments();return;} // 넘겨 뒤 늦게 온 응답은 버린다
   if(!answer.ok){
    commentsNotice.textContent=(answer&&answer.message)||(answer.status===401?'로그인하면 댓글을 남길 수 있어요.':'댓글을 불러오지 못했어요.');
    commentsNotice.hidden=false;
@@ -383,7 +444,8 @@ let soundButton=null;
  }
  commentsForm.onsubmit=async event=>{
   event.preventDefault();commentsSubmit.disabled=true;
-  const item=current();
+  // 창을 연 그 순간에만 단다(창이 열린 동안 넘어가지 않지만, 바뀌었으면 보내지 않는다).
+  const item=commentsTarget&&current()===commentsTarget?commentsTarget:null;
   const answer=item?await api.momentComment(item.shareId,item.id,commentsInput.value):{ok:false,status:0,message:''};
   commentsSubmit.disabled=false;
    if(!answer.ok){
@@ -417,7 +479,7 @@ let soundButton=null;
  let stillMixer=createStillMomentMixer();
  const stillTimer=createStillMomentTimer({
   paint:({mode,seconds})=>{stillCountdown.hidden=mode==='hidden';stillCountdown.dataset.mode=mode;stillCountdown.textContent=mode==='repeat'?'반복 · 머무는 중':mode==='paused'?`멈춤 · ${seconds}초`:`다음까지 ${seconds}초`;},
-  canRun:()=>!panel.hidden&&panel.closest?.('dialog')?.open&&!document.hidden&&!!current()&&!playableMomentVideoId(current())&&autoNextEnabled(),
+  canRun:()=>!panel.hidden&&panel.closest?.('dialog')?.open&&!document.hidden&&commentsDialog.hidden&&!!current()&&!playableMomentVideoId(current())&&autoNextEnabled(),
   advance:()=>advanceAfterEnd()
  });
  // 입력·밀기·정보 열기는 지금 사진의 자동 넘김을 멈춘다. 영상 제어에는 관여하지 않는다.
@@ -474,6 +536,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  let infoOpen=false;try{infoOpen=localStorage.getItem(INFO_KEY)==='1';}catch{}
  function paintInfo(){
    stage.classList.toggle('moments-info-open',infoOpen);
+   if(typeof paintBands==='function')paintBands();
    for(const button of [infoButton,previewInfo]){
     button.setAttribute('aria-expanded',String(infoOpen));
     button.setAttribute('aria-label',infoOpen?'순간 정보 닫기':'순간 정보 열기');
@@ -485,6 +548,79 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    try{localStorage.setItem(INFO_KEY,infoOpen?'1':'0');}catch{}
    paintInfo();
  };
+ // #1935: 휴대폰 세로 쇼츠는 단추를 영상 위에 올리지 않는다. 카드 상자는 그대로 두고 예전에 영상이 그려지던 9:16 넓이를
+ // 재생기 틀로 쓴 뒤(크기 그대로), 틀 위 빈 띠에 주인 알약을, 아래 빈 띠에 단추 한 줄을 둔다(split).
+ // 위아래 띠를 합쳐도 두 줄이 안 들어가면 알약을 아래 줄 맨 앞에 합친다(joined). 한 줄도 안 들어가는 세로 영상은 아래 '짧은 화면' 규칙
+ // (작게·크게)을 따르고, 그 밖(사진 등)만 예전 배치(tight)를 둔다. 띠 한 줄 = 44px 단추 + 위아래 4px. 자리 계산은 CSS가 같은 값으로 한다.
+ const BAND_PX=52,phoneLayout=globalThis.matchMedia?.('(max-width:780px)');
+ // #1935 대표 결정(짧은 화면): 세로 영상 아래·위 띠에 단추 한 줄(52px)도 들어가지 않으면 평소에는 작게 — 영상을 모자란 만큼만 줄여
+ // 단추 줄(알약을 맨 앞에 합친 한 줄)을 영상 밖 아래에 둔다. 크게 — 영상을 원래 최대 크기로 두고 단추 줄·알약은 숨긴다.
+ // 어느 쪽도 영상 위에 아무것도 올리지 않는다(예전 배치로 가는 길은 없앴다). 바꿀 때 재생기 틀의 크기만 바뀌고 재생기는 다시 부르지 않는다.
+ // 크게는 넘기기·자동 다음 사이에 유지하고, 순간 보기를 나가면(deactivate) 작게로 돌아간다.
+ let bigView=false;
+ function portraitVideo(){const item=current();return !!item&&!!playableMomentVideoId(item)&&media.dataset.orientation!=='landscape';}
+ // 재생기를 처음 부를 때 그 순간이 짧은 화면의 세로 영상인지 본다 — 그때만 유튜브 전체 화면 단추를 끈다.
+ function shortPortrait(item){
+  if(!phoneLayout?.matches||infoOpen||!item||!playableMomentVideoId(item)||item.vertical===false||item.isVertical===false)return false;
+  const width=stage.clientWidth-16,height=stage.clientHeight;
+  return width>0&&height>0&&height-Math.min(height,width*16/9)<BAND_PX-0.5;
+ }
+ const SIZE_ICON={large:['M13 11 20 4','M14 4h6v6','M11 13 4 20','M4 14v6h6'],small:['M20 4l-7 7','M13 5v6h6','M4 20l7-7','M11 19v-6H5']};
+ function paintSizeButton(fit){
+  sizeButton.hidden=!fit;
+  const want=fit==='large'?'small':'large';
+  if(sizeButton.dataset.ltSize===want)return;
+  sizeButton.dataset.ltSize=want;
+  const label=want==='small'?'작게 보기':'크게 보기';
+  const svg=document.createElementNS(SVG_NS,'svg');
+  for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:'22',height:'22',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(key,value);
+  for(const d of SIZE_ICON[want]){const path=document.createElementNS(SVG_NS,'path');path.setAttribute('d',d);svg.append(path);}
+  sizeButton.replaceChildren(svg);
+  sizeButton.setAttribute('aria-label',label);sizeButton.title=label;
+ }
+ sizeButton.onclick=()=>{bigView=!bigView;closeOwnerMenu();paintBands();};
+ // 틀 비율(너비/높이): 세로 영상 9:16, 가로 영상 16:9, 사진은 사진 비율 그대로, 글 카드는 위아래 띠를 뺀 자리 전부.
+ // 어느 경우든 틀은 예전에 그 그림이 카드 안에 그려지던 크기와 같다(카드에 맞춰 넣은 크기).
+ function frameAspect(width,height){
+  const item=current();
+  if(item&&playableMomentVideoId(item))return media.dataset.orientation==='landscape'?16/9:9/16;
+  if(posterFallback.hidden&&!poster.hidden&&poster.naturalWidth>0&&poster.naturalHeight>0)return poster.naturalWidth/poster.naturalHeight;
+  return width/Math.max(1,height-BAND_PX*2);
+ }
+ // 알림(머리글 아래 62px, 두 줄 높이 약 60px)이 위 띠 안에 들지 않으면 영상 밖 아래 줄 자리에 띄운다.
+ const TOAST_BAND_PX=76;
+ function bandMode(){
+  if(!phoneLayout?.matches||infoOpen||stage.hidden)return {mode:'',toast:'',fit:''};
+  const width=stage.clientWidth-16,height=stage.clientHeight;
+  if(width<=0||height<=0)return {mode:'',toast:'',fit:''};
+  const aspect=frameAspect(width,height);
+  stage.style.setProperty('--lt-mf-ar',String(aspect));
+  const spare=height-Math.min(height,width/aspect);
+  // 짧은 화면의 세로 영상: 작게는 합친 한 줄(영상 틀 높이 = 무대 높이 - 52px, 알림은 아래 줄 자리), 크게는 줄 없이 원래 크기(알림은 위쪽 도구 줄 자리).
+  if(spare<BAND_PX-0.5&&portraitVideo())return bigView?{mode:'full',toast:'row',fit:'large'}:{mode:'joined',toast:'bottom',fit:'small'};
+  const mode=spare>=BAND_PX*2-0.5?'split':spare>=BAND_PX-0.5?'joined':'tight';
+  const top=mode==='split'?Math.min(Math.max(BAND_PX,spare/2),spare-BAND_PX):Math.max(0,Math.min(spare/2,spare-BAND_PX));
+  return {mode,toast:mode==='split'||mode==='joined'?(top>=TOAST_BAND_PX?'top':'bottom'):'',fit:''};
+ }
+ function moveKeepingFocus(node,host,first){
+  const inside=node.contains(document.activeElement);
+  if(node.parentNode===host&&(first?host.firstChild===node:true))return;
+  if(first)host.prepend(node);else host.append(node);
+  if(inside)node.focus({preventScroll:true});
+ }
+ function paintBands(){
+  const {mode,toast,fit}=bandMode();
+  if((stage.dataset.ltMomentsBands||'')!==mode)stage.dataset.ltMomentsBands=mode;
+  if((stage.dataset.ltMomentsToast||'')!==toast)stage.dataset.ltMomentsToast=toast;
+  if((stage.dataset.ltMomentsFit||'')!==fit)stage.dataset.ltMomentsFit=fit;
+  paintSizeButton(fit);
+  // 알약은 합친 줄일 때만 단추 줄 맨 앞, 사진·글의 남은 시간은 단추 줄이 영상 밖에 있을 때 그 줄 끝으로 옮긴다.
+  moveKeepingFocus(cardTree,mode==='joined'?rail:card,mode==='joined');
+  moveKeepingFocus(stillCountdown,mode==='split'||mode==='joined'?rail:card,false);
+ }
+ if(typeof ResizeObserver==='function')new ResizeObserver(()=>paintBands()).observe(stage);
+ poster.addEventListener('load',()=>paintBands());
+ phoneLayout?.addEventListener?.('change',()=>paintBands());
  paintInfo();
  function paintSound(){
    if(!soundButton)return;
@@ -754,9 +890,11 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   frame.title=item.title||'공개 세로 순간';
   frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
   frame.referrerpolicy='strict-origin-when-cross-origin';
-  frame.setAttribute('allowfullscreen','');
+  // #1935: 짧은 화면의 세로 영상은 유튜브 전체 화면 단추(fs=0)와 재생기의 전체 화면 허락(두 번 누르기 등)을 처음 부를 때 끈다.
+  const noFullscreen=shortPortrait(item);
+  if(!noFullscreen)frame.setAttribute('allowfullscreen','');
   // 다음 영상은 자동 재생 없이 미리 준비한다.
-  frame.src=embedSrc(videoId,item,{autoplay:!preload,resumeAt});
+  frame.src=embedSrc(videoId,item,{autoplay:!preload,resumeAt,noFullscreen});
   frame._ltResumeTime=resumeAt;
   if(preload)frame.dataset.ltPreloaded='1';
   // #1305: 재생이 막히던 원인 — 'listening'만 보내고 재생 명령을 보내지 않았다.
@@ -815,7 +953,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   }
   const item=current();
   if(!item){sameMomentAppeal.clear();clearFrames();currentFrame=null;delete stage.dataset.ltMomentsId;empty.hidden=false;stage.hidden=true;renderScopeChips();return;}
-  empty.hidden=true;stage.hidden=false;
+  empty.hidden=true;stage.hidden=false;paintBands();
   // 썸네일이 늘 보이게 깔고 iframe은 그 아래에 둔다 — 유튜브가 안 떠도 판이 비지 않는다(#1025 재검수).
   media.classList.remove('is-playing');
   posterFallback.hidden=true;posterFallback.replaceChildren();poster.hidden=false;
@@ -916,7 +1054,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   stage.dataset.ltMomentsId=item.videoId||item.id;
   viewed.add(item);paintPreviews();fillPreviews();
   if(!videoId)stillTimer.start(autoNextEnabled());
-  closeComments(); // 순간을 넘기면 댓글 창을 닫는다 — 다음 순간 것을 다시 열게
+  pendingAdvance=false;closeComments(); // 순간을 넘기면 댓글 창을 닫는다 — 다음 순간 것을 다시 열게
   momentStats.hearts=0;momentStats.comments=0;setLiked(false);paintCounts();
   void loadStats(); // 그 순간의 ♡·댓글 수 — 모양이 다른 응답은 조용히 기본 표시를 유지한다
  }
@@ -987,8 +1125,10 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
      render();return;
     }
     const anchor=current();
+    // #1918 36번: 이미 받은 순간은 다시 줄 세우지 않는다. 예전에는 새 묶음이 올 때마다 목록 전체를 트리 순서로 다시 정렬해
+    // 지금 보는 자리(index)가 다른 순간을 가리켰다(넘기면 건너뛰고 공감이 다른 순간으로 감). 트리 범위는 서버가 트리 순서대로
+    // 묶음을 주고(같은 orderTreeMoments), 화면은 묶음 안에서만 같은 순서로 맞춘 뒤 뒤에 잇는다.
     items=[...items,...available];
-    if(viewingScope==='tree'&&treeMomentOrder.length){const byId=new Map(treeMomentOrder.map((key,pos)=>[key,pos]));const compare=(a,b)=>(byId.get(String(a.id))??Number.MAX_SAFE_INTEGER)-(byId.get(String(b.id))??Number.MAX_SAFE_INTEGER);if(!includeStill)items.sort(compare);else {const videos=items.filter(playableMomentVideoId).sort(compare);items=items.map(item=>playableMomentVideoId(item)?videos.shift():item);}}
     const from=nextAfterLoad;nextAfterLoad=null;
     if(from){
      // #1847: 끝난 순간 다음 것을 더 불러왔으면 그 다음 것으로 넘긴다. 더 없으면 끝난 순간에 그대로 머문다(같은 순간을 다시 틀지 않는다).
@@ -1022,9 +1162,16 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    command(currentFrame,'playVideo');
   }
   // 재생이 끝나면 다음 순간으로 넘긴다. 지금 보는 범위(items) 안에서만 넘어간다.
-  function advanceAfterEnd(){step(1);}
+  // #1918 12번: 댓글 창이 열려 있으면 넘기지 않고 기억했다가 창을 닫을 때 넘긴다.
+  function advanceAfterEnd(){if(!commentsDialog.hidden){pendingAdvance=true;return;}step(1);}
+  // 댓글 창을 닫으면 멈춰 둔 흐름을 다시 잇는다: 그사이 끝난 영상은 다음으로, 사진·글은 남은 시간을 다시 센다.
+  function resumeAfterComments(){
+   const item=current();if(!item)return;
+   if(pendingAdvance){pendingAdvance=false;if(autoNextEnabled())advanceAfterEnd();return;}
+   if(!playableMomentVideoId(item))stillTimer.start(autoNextEnabled());
+  }
   function step(delta){
-   if(ownerFinished)return;
+   if(ownerFinished||!commentsDialog.hidden)return;
    const nextIndex=index+delta;
    if(nextIndex>=items.length){
     // #1847: 다 본 목록의 끝이면 더 불러온 뒤 그 다음 것으로 간다. 같은 순간을 다시 그리면 처음부터 반복돼 보인다.
@@ -1100,6 +1247,8 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  });
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('keydown',event=>{
   if(!panel.closest?.('dialog')?.open||panel.hidden)return;
+  // #1918 12번: 글을 쓰는 칸(댓글·답글·검색)의 ↑↓는 글 안에서 움직인다. 댓글·담기 창이 열린 동안에는 순간을 넘기지 않는다.
+  if(!commentsDialog.hidden||!addDialog.hidden||event.target?.closest?.('textarea,input,select,[contenteditable="true"]'))return;
   if(event.key==='ArrowDown'){event.preventDefault();step(1);}
   if(event.key==='ArrowUp'){event.preventDefault();step(-1);}
  });
@@ -1151,7 +1300,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   else {render();if(items.length||ownerFinished){const paintedToken=token;onPaint?.(() => paintedToken === token && (!stage.hidden||!ownerEnd.hidden));}}
  }
  function deactivate(){
-  panelActive=false;
+  panelActive=false;bigView=false;paintBands();
   stillTimer.stop();nextAfterLoad=null;closeOwnerMenu();
   clearTimeout(unavailableTimer);unavailableTimer=0;
   clearFrames();currentFrame=null;
