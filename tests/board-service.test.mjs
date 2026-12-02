@@ -103,9 +103,7 @@ test('내 글에서 고객 답변만 보인다(내부 메모 숨김)', async () 
   assert.deepEqual(found.replies.map(r => r.body), ['보이는 답변']);
 });
 
-// #1917 2번: 이슈 번호는 운영자 전용 칸이다 — 글쓴이 응답에는 없고 운영센터 상세에만 있다.
-// (예전에는 내 글 응답에 이슈 번호가 그대로 실렸다. 상태는 지금처럼 글쓴이에게도 보인다.)
-test('상태를 고침으로 바꾸면 연결 이슈 번호는 운영센터에만 보인다', async () => {
+test('상태를 고침으로 바꾸면 연결 이슈 번호가 내 글에 보인다', async () => {
   const {call} = setup();
   const post = await call('POST', '/api/feedback', {account: USER, body: {category: 'bug', body: '의견'}});
   const id = post.body.id;
@@ -114,9 +112,7 @@ test('상태를 고침으로 바꾸면 연결 이슈 번호는 운영센터에�
   const mine = await call('GET', '/api/board/mine', {account: USER});
   const found = mine.body.posts.find(p => p.id === id);
   assert.equal(found.status, 'fixed');
-  assert.equal('issueNumber' in found, false);
-  const admin = await call('GET', `/api/admin/feedback/${id}`, {account: ADMIN});
-  assert.equal(admin.body.feedback.issueNumber, '#600');
+  assert.equal(found.issueNumber, '#600');
 });
 
 test('페르소나 소개는 관리자가 쓰고 고친다', async () => {

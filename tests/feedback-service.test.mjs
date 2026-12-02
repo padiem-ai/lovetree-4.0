@@ -698,8 +698,9 @@ test('로그인 의견은 접속 확인과 관계없이 계정 기준이다', as
   })).status, 201);
 });
 
-// #1917 2번: 글쓴이에게 가는 응답에는 운영자 전용 칸(운영 메모·이슈 번호)이 없어야 한다.
-test('내 의견 응답에는 운영 메모와 이슈 번호가 없다', async () => {
+// #1917 2번: 글쓴이에게 가는 응답에는 운영 메모가 없고, 이슈 번호는 고침·닫힘일 때만 있다.
+// 이슈 번호를 고침·닫힘에서 보내는 것은 글쓴이 화면(public/v41/feedback-board.mjs)과 같은 조건이다.
+test('내 의견 응답에는 운영 메모가 없고, 이슈 번호는 고침·닫힘일 때만 있다', async () => {
   const {call} = setup();
   const created = await call('POST', '/api/feedback', {
     account: 'alice', ip: '203.0.113.1',
@@ -712,16 +713,28 @@ test('내 의견 응답에는 운영 메모와 이슈 번호가 없다', async (
   assert.equal(patched.status, 200);
   assert.equal(patched.body.feedback.memo, '운영자만 보는 메모');
 
-  const mine = await call('GET', '/api/board/mine', {account: 'alice'});
-  assert.equal(mine.status, 200);
-  const post = mine.body.posts.find((entry) => entry.id === id);
-  assert.ok(post, '내 의견 목록에 그 글이 있어야 한다');
-  assert.equal('memo' in post, false, '글쓴이 응답에 운영 메모가 없어야 한다');
-  assert.equal('issueNumber' in post, false, '글쓴이 응답에 이슈 번호가 없어야 한다');
+  // 고침·닫힘이 아니면 서버도 이슈 번호를 보내지 않는다(화면이 그때만 그린다).
+  const reviewing = (await call('GET', '/api/board/mine', {account: 'alice'})).body.posts
+    .find((entry) => entry.id === id);
+  assert.ok(reviewing, '내 의견 목록에 그 글이 있어야 한다');
+  assert.equal('memo' in reviewing, false, '운영 메모는 고침·닫힘과 상관없이 없다');
+  assert.equal('authorRole' in reviewing, false, '계정 역할 표시는 운영센터 전용이다');
+  assert.equal('issueNumber' in reviewing, false, '고침·닫힘이 아니면 이슈 번호를 보내지 않는다');
+
+  // 고침·닫힘이면 이슈 번호가 글쓴이에게 간다(운영 메모는 그대로 빠진다).
+  for (const status of ['fixed', 'closed']) {
+    await call('PATCH', '/api/admin/feedback/' + id, {account: 'admin', body: {status}});
+    const mine = (await call('GET', '/api/board/mine', {account: 'alice'})).body.posts
+      .find((entry) => entry.id === id);
+    assert.equal(mine.status, status);
+    assert.equal(mine.issueNumber, '#1917', status + ' 이면 이슈 번호를 보낸다');
+    assert.equal('memo' in mine, false, status + ' 이어도 운영 메모는 없다');
+  }
 
   const detail = await call('GET', '/api/admin/feedback/' + id, {account: 'admin'});
   assert.equal(detail.body.feedback.memo, '운영자만 보는 메모');
   assert.equal(detail.body.feedback.issueNumber, '#1917');
+  assert.ok('authorRole' in detail.body.feedback, '운영센터 응답에는 계정 역할 칸이 있다');
 });
 
 // #1917 19번: '최근 오류 기록'을 붙여 보낸 기록이 저장되고 운영센터 상세에 보인다.

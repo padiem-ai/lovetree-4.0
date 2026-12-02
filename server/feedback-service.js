@@ -131,12 +131,17 @@ function boardRow(row) {
   return {...row, displayTitle: row.title || firstLine(row.body)};
 }
 
-// #1917 2번: 글쓴이에게 가는 응답에는 운영자 전용 칸(운영 메모·이슈 번호)을 넣지 않는다.
-// 운영센터 응답은 boardRow 그대로라 이 칸들이 남는다.
-const OPERATOR_ONLY_FIELDS = Object.freeze(['memo', 'issueNumber']);
+// #1917 2번: 글쓴이에게 가는 응답에서 운영자 전용 칸을 뺀다.
+// - 운영 메모(memo): 언제나 뺀다.
+// - 계정 역할(authorRole): 운영센터 목록이 이름 앞에 'AI 명예회원'을 붙이는 표시용 칸이다.
+// - 이슈 번호(issueNumber): 글쓴이 화면(public/v41/feedback-board.mjs)이 상태가 '고침'·'닫힘'일 때만
+//   '이슈 N'과 새 소식 연결을 보여 준다. 서버도 같은 조건에서만 보낸다.
+const AUTHOR_HIDDEN_FIELDS = Object.freeze(['memo', 'authorRole']);
+const AUTHOR_ISSUE_STATUSES = Object.freeze(['fixed', 'closed']);
 function authorRow(row) {
   const item = boardRow(row);
-  for (const key of OPERATOR_ONLY_FIELDS) delete item[key];
+  for (const key of AUTHOR_HIDDEN_FIELDS) delete item[key];
+  if (!AUTHOR_ISSUE_STATUSES.includes(item.status)) delete item.issueNumber;
   return item;
 }
 
