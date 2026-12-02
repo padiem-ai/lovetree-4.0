@@ -3,6 +3,7 @@ import { MSG } from "../frame-messages.mjs";
 import {settleHomeTitleHint} from "../home-title-state.mjs";
 import {memberLoginUrl,shouldLoadMemberRecords} from "../member-entry.mjs";
 import {workspaceModel} from "../workspace-model.mjs";
+import {phase} from "../perf-phase.mjs";
 import {createWorkspaceApi, setMemberRefreshStarted} from "../api.mjs";
 import {createMemberSession} from "../member-session.mjs";
 import {clearCachedWorkspace, readCachedWorkspace, readLoginSubject, forgetLoginSubject} from "../workspace-cache.mjs";
@@ -152,7 +153,7 @@ export function createMemberRuntime(ctx){
     // 계정 응답이 도착하면 프레임을 다시 띄우기 전에 기기 첫 그림 캐시부터 맞춘다.
     mirrorAccountViewPreferences(localStorage,state.prefs);
     // 4.1 기억 보드 저장·트리 편집(#984)·한마디 저장/자동 제목 보정(#1001): 화면이 이미 자기 상태를 들고 있으므로 셸은 모델만 갱신하고 iframe을 다시 그리지 않는다.
-    if(meta?.board||meta?.tree||meta?.moment){const projected=workspaceModel({revision:0,state},undefined,{validated:true});ctx.model=projected;if(window.LT41){const tree=projected.trees.find(t=>t.id===window.LT41.tree.id);if(tree){window.LT41.tree=tree;window.LT41.trees=projected.trees;window.LT41.writable=meta.board?true:(ctx.source==='server'&&!!ctx.member?.snapshot().writable);if(meta.moment&&!meta.story){if(selection?.momentId&&tree.moments.some(m=>m.id===selection.momentId))window.LT41.momentId=selection.momentId;try{for(const f of (0,ctx.frames)())f.contentWindow?.postMessage({type:MSG.momentsSaved,treeId:tree.id,momentId:window.LT41.momentId},location.origin);}catch{}}}}return;}const snapshot=session.snapshot(),saved=accountPosition(localStorage,snapshot.subject)||{},active=parseSelectionRoute(location.hash),pending=!initialized&&active.scope!=='owner'?pendingOwnerRoute(sessionStorage):null,route=active.scope==='owner'?active:pending;let requested=selection||(0,ctx.stateSelection)();
+    if(meta?.board||meta?.tree||meta?.moment){const projected=phase('model',()=>workspaceModel({revision:0,state},undefined,{validated:true}));ctx.model=projected;if(window.LT41){const tree=projected.trees.find(t=>t.id===window.LT41.tree.id);if(tree){window.LT41.tree=tree;window.LT41.trees=projected.trees;window.LT41.writable=meta.board?true:(ctx.source==='server'&&!!ctx.member?.snapshot().writable);if(meta.moment&&!meta.story){if(selection?.momentId&&tree.moments.some(m=>m.id===selection.momentId))window.LT41.momentId=selection.momentId;try{for(const f of (0,ctx.frames)())f.contentWindow?.postMessage({type:MSG.momentsSaved,treeId:tree.id,momentId:window.LT41.momentId},location.origin);}catch{}}}}return;}const snapshot=session.snapshot(),saved=accountPosition(localStorage,snapshot.subject)||{},active=parseSelectionRoute(location.hash),pending=!initialized&&active.scope!=='owner'?pendingOwnerRoute(sessionStorage):null,route=active.scope==='owner'?active:pending;let requested=selection||(0,ctx.stateSelection)();
      if(snapshot.owned)(0,ctx.reflectTheme)(state.prefs?.theme);
      if(!initialized){if(route)requested=route;else if(!selection)requested=saved;
       // #583 '이 순간 열기': 맨 처음 주소(#my/network?tree=…&moment=…)로 열 때도 지도가 그 순간을 가운데 두게 한다 —
@@ -169,7 +170,7 @@ export function createMemberRuntime(ctx){
      // #1109: 같은 화면·같은 트리의 배경 상태 반영은 프레임을 갈지 않는다.
      // 화면이 이미 자기 상태를 들고 있으므로 모델과 창 안 값만 고치고, 기존 '트리 저장' 메시지로 다시 그리게 한다.
      let resolved;
-     const projected=workspaceModel({revision:0,state},undefined,{validated:true});
+     const projected=phase('model',()=>workspaceModel({revision:0,state},undefined,{validated:true}));
      const position=resolveAccountPosition(projected.trees,requested,saved);
      const context=window.LT41;
      const sameTree=context?.tree?.id&&context.tree.id===position.position.treeId;
@@ -183,7 +184,8 @@ export function createMemberRuntime(ctx){
       for(const f of (0,ctx.frames)()){try{f.contentWindow?.postMessage({type:MSG.treesSaved,background:true,treeId:tree.id,momentId:context.momentId},location.origin)}catch(error){report(error,'기록 갱신 알림');}}
       resolved=position;
      }else{
-      resolved=(0,ctx.load)({revision:0,state,validated:true},'server',requested,saved);initialized=true;
+      // #1871: 위에서 만든 화면 모델을 그대로 넘긴다(같은 기록으로 모델을 두 번 만들지 않는다).
+      resolved=(0,ctx.load)({revision:0,state,validated:true,projected},'server',requested,saved);initialized=true;
      }
      if(window.LT41)window.LT41.prefs=state.prefs;
      // #481: 제목 보기도 같은 이유로 기기 미러를 계정값으로 채운다.
@@ -209,7 +211,7 @@ export function createMemberRuntime(ctx){
    try{
     await session.start();
     if(generation===ctx.loadGeneration&&session.snapshot().owned&&session.snapshot().writable){
-      const patch=legacyViewPreferences(session.state().prefs,localStorage);
+      const patch=legacyViewPreferences(session.prefs(),localStorage);
       if(Object.keys(patch).length)session.apply('setPrefs',patch);
     }
    }catch(error){(0,ctx.openFallbackShell)(error);}
