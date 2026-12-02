@@ -51,9 +51,16 @@
   // #1001 (3): 순간 변환을 한 함수로 — 처음 그림과 모델 전용 갱신(refresh)이 같은 모양을 쓴다.
   function projectMoments(tree, context) {
     const demo = tree.demoData;
+    // #1871: 순간마다 연결 전체를 훑지 않고, 부모 연결을 보낸 순간별로 한 번에 모아 둔다(순서는 연결 배열 순서 그대로).
+    const outgoingByFrom = new Map();
+    if (!demo) for (const e of tree.edges) {
+      if (e.kind !== 'parent') continue;
+      const list = outgoingByFrom.get(e.from);
+      if (list) list.push(e); else outgoingByFrom.set(e.from, [e]);
+    }
     return demo ? demo.moments.map(m => ({...m})) : tree.moments.map(m => {
     const media=window.LTMedia?.describe(m.url||'');
-    const outgoing = tree.edges.filter(e => e.kind === 'parent' && e.from === m.id);
+    const outgoing = outgoingByFrom.get(m.id) || [];
     return {id:m.id,title:m.title,date:m.date,emotion:m.emotion,memo:m.note,mediaMetadata:m.mediaMetadata||null,startSeconds:m.startSeconds,endSeconds:m.endSeconds,
       whyNext:outgoing.map(e=>e.reason).filter(Boolean).join(' / '),
       kind:context.exampleMedia?.[m.id]?.type||(media?.kind==='photo'?'photo':media?.kind==='video'||media?.kind==='youtube'?'video':m.url?'link':'memo'),
@@ -80,7 +87,7 @@
   // #464(2026-11-13): 예시(demoData)도 읽기 전용이다 — 고칠 수 없는 화면이다. 예전에는 source==='share'만
   // 보아 예시 책에 "이 순간에 남기고 싶은 마음을 적어 보세요…"와 "✎ 고치기"가 보였다(CTO 지적).
   const readOnly = context.source === 'share' || context.source === 'example' || !!demo;
-  window.LTDEMO = {title:tree.title,treeId:tree.id,source:context.source,writable:context.source==='server'&&!!context.writable,moments,edges:tree.edges,example:!!demo,readOnly,visitReadOnly:!!context.visitReadOnly,prefs:context.prefs||{titleDisplay:'both'},
+  window.LTDEMO = {dataVersion:0,title:tree.title,treeId:tree.id,source:context.source,writable:context.source==='server'&&!!context.writable,moments,edges:tree.edges,example:!!demo,readOnly,visitReadOnly:!!context.visitReadOnly,prefs:context.prefs||{titleDisplay:'both'},
     get:()=>context.momentId,
     select:(id,boardState={})=>{
       if (!moments.some(moment => moment.id === id)) return;
@@ -89,5 +96,5 @@
     },
     // #1001 (3): 셸이 모델만 갱신한 뒤(lt41-moments-saved) 화면이 부모 LT41.tree에서 순간·연결을 다시 읽는다.
     // moments 배열은 제자리에서 바꿔, 이미 이 배열을 든 화면(book.js SPREADS 재구축 등)이 같은 참조로 새 값을 본다.
-    refresh:()=>{const fresh=parent.LT41?.tree;if(!fresh||fresh.id!==tree.id)return false;const next=projectMoments(fresh,context);moments.length=0;for(const m of next)moments.push(m);window.LTDEMO.edges=fresh.edges;window.LTDEMO.title=fresh.title;window.LTDEMO.writable=parent.LT41?.source==='server'&&!!parent.LT41.writable;window.LTDEMO.readOnly=parent.LT41?.source==='share'||parent.LT41?.source==='example'||!!demo;window.LTDEMO.visitReadOnly=!!parent.LT41?.visitReadOnly;globalThis.LT41_VISIT_READ_ONLY=window.LTDEMO.visitReadOnly;syncVisitStorage();window.LTDEMO.prefs=parent.LT41?.prefs||{titleDisplay:'both'};return true;}};
+    refresh:()=>{const fresh=parent.LT41?.tree;if(!fresh||fresh.id!==tree.id)return false;const next=projectMoments(fresh,context);moments.length=0;for(const m of next)moments.push(m);window.LTDEMO.dataVersion++;window.LTDEMO.edges=fresh.edges;window.LTDEMO.title=fresh.title;window.LTDEMO.writable=parent.LT41?.source==='server'&&!!parent.LT41.writable;window.LTDEMO.readOnly=parent.LT41?.source==='share'||parent.LT41?.source==='example'||!!demo;window.LTDEMO.visitReadOnly=!!parent.LT41?.visitReadOnly;globalThis.LT41_VISIT_READ_ONLY=window.LTDEMO.visitReadOnly;syncVisitStorage();window.LTDEMO.prefs=parent.LT41?.prefs||{titleDisplay:'both'};return true;}};
 })();

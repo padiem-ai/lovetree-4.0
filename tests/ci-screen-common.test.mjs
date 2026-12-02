@@ -13,16 +13,17 @@ const jobs=jobTestFiles(workflow);
 const actual=screenInvocations(workflow,Object.keys(jobs));
 const unique=[...new Set(actual.map(x=>x.file))].sort();
 const signatures=invocationSignatures(actual);
-const common=['screen-common-a','screen-common-b'];
+// #1925: 긴 공통 잡 A·B를 넷(A·B·C·D)으로 나눴다. 공통 소유 시험은 이 네 잡에만 있다.
+const common=['screen-common-a','screen-common-b','screen-common-c','screen-common-d'];
 
-test('#1611 공통 소유 시험 목록은 단일 권한표에서 나오고 두 공통 잡으로만 이동한다',()=>{
+test('#1611 공통 소유 시험 목록은 단일 권한표에서 나오고 공통 잡으로만 이동한다',()=>{
   assert.equal(COMMON_OWNER_TESTS.length,11,'공통 소유 11개 시험 파일');
   assert.deepEqual(COMMON_OWNER_TESTS,
     Object.keys(TEST_OWNERS).filter(file=>TEST_OWNERS[file].includes('common')).sort());
   for(const file of COMMON_OWNER_TESTS){
     const holders=Object.entries(jobs).filter(([,files])=>files.has(file)).map(([name])=>name);
     if(file==='tests/v41-screen-audit.test.mjs')
-      assert.deepEqual(holders,common,'공통 검사기 파일은 A의 a/b, B의 c 묶음에 각 한 번');
+      assert.deepEqual(holders,['screen-common-a','screen-common-b','screen-common-d'],'공통 검사기 파일은 A의 a, B의 c, D의 b 묶음에 각 한 번');
     else
       assert.equal(holders.length,1,file+' 공통 잡 간 파일 중복·누락 없음');
     assert.ok(holders.every(name=>common.includes(name)),file+' 공통 소유는 공통 잡에만 있다');
@@ -45,22 +46,41 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
   };
   assert.deepEqual(actual.filter(entry=>entry.file===addedBoardTest.file),[addedBoardTest]);
   assert.deepEqual(unique,[...prior.uniqueFiles,addedBoardTest.file].sort());
-  assert.equal(actual.length,89,'기존 88회와 새 보드 시험 1회');
+  assert.equal(actual.length,90,'기존 88회와 새 보드 시험 1회, 책 나머지 시험 1회');
   assert.equal(signatures.length,new Set(signatures).size,'동일한 실행 중복 0');
-  assert.deepEqual(signatures,[...prior.signatures,...invocationSignatures([addedBoardTest])].sort(),
+  // #1925: 보드 '그림 지연 도착에도' 시험을 PR 잡에 되살렸다 — 그 단계 두 파일의 명령에서 이름 빼기 인수만 사라진다.
+  const skipOption=" --test-skip-pattern='그림 지연 도착에도'";
+  assert.deepEqual(prior.signatures.filter(s=>s.includes(skipOption)).map(s=>JSON.parse(s).file).sort(),
+    ['tests/v41-board-cursor-detail.test.mjs','tests/v41-board-pinboard-582.test.mjs'],'이름 빼기가 있던 실행은 보드 단계 두 파일뿐');
+  assert.ok(!workflow.includes(skipOption.trim()),'되살린 시험을 다시 이름으로 빼지 않는다');
+  // #1923의 24번(#1925): 이름 무늬 사이로 빠져 어디에서도 돌지 않던 책 시험을 도는 실행 하나를 책 잡에 더했다.
+  // 이 파일이 브라우저 시험으로 잡히지 않게 환경값 이름은 이어 붙여 만든다(tools/ci/test-coverage.mjs의 표시 낱말).
+  const bookFlag='LT_BOOK_584_'+'REQUIRE';
+  const addedBookRest={
+    file:'tests/v41-book-play-584.test.mjs',
+    command:bookFlag+"=1 node --test --test-concurrency=1 --test-skip-pattern='^(584|#800|642|26|792|1030)' --test-skip-pattern='1001' --test-skip-pattern='^#1632 책장 앞뒤 5회'",
+    timeoutMinutes:12,
+    env:{[bookFlag]:"'1'"},
+    retry:[],
+    job:'screen-book'
+  };
+  assert.deepEqual(actual.filter(entry=>entry.file===addedBookRest.file&&entry.command.includes("--test-skip-pattern='1001'")),[addedBookRest]);
+  assert.deepEqual(signatures,[...prior.signatures.map(s=>s.replace(skipOption,'')),...invocationSignatures([addedBoardTest,addedBookRest])].sort(),
     '파일별 실제 node --test 명령 인수·환경 변수·timeout·retry까지 정확히 같아야 한다');
-  assert.equal(Object.keys(jobs).length,15,'새 A/B 잡을 포함한 총 15개');
-  assert.deepEqual(common.filter(x=>!SELECTABLE_JOBS.includes(x)),[],'두 공통 잡 모두 선택 가능');
+  assert.equal(Object.keys(jobs).length,17,'공통 A~D와 순간 보기 잡을 더하고 첫 화면 휴대폰 잡을 합친 총 17개(#1925)');
+  assert.deepEqual(common.filter(x=>!SELECTABLE_JOBS.includes(x)),[],'공통 잡 모두 선택 가능');
 });
 
-test('#1611 화면별 선택 수는 줄이고 공통 A/B만 모든 화면에 따라간다',()=>{
+test('#1611 화면별 선택 수는 줄이고 공통 잡(A~D)만 모든 화면에 따라간다',()=>{
+  // #1925: 공통 잡이 둘 늘어 화면마다 2씩 늘었다. 순간 보기 잡은 둘러보기·설정 소유라 아래 화면에서는 고르지 않는다.
+  // 첫 화면은 '첫 화면 휴대폰' 잡을 '첫 화면 후속'에 합쳐 하나 줄었다(7 + 2 - 1).
   const cases=[
-    ['src/views/orbit.js',7],
-    ['public/v41/views/board/board.js',12],
-    ['public/v41/views/book/book.css',12],
-    ['public/v41/views/shelf/shelf-views.mjs',8],
-    ['public/v41/views/network/network.js',10],
-    ['public/v41/shell.css',15],
+    ['src/views/orbit.js',8],
+    ['public/v41/views/board/board.js',14],
+    ['public/v41/views/book/book.css',14],
+    ['public/v41/views/shelf/shelf-views.mjs',10],
+    ['public/v41/views/network/network.js',12],
+    ['public/v41/shell.css',17],
     ['docs/a.md',0]
   ];
   for(const [file,count] of cases){
@@ -68,7 +88,7 @@ test('#1611 화면별 선택 수는 줄이고 공통 A/B만 모든 화면에 따
     const selected=selection==='all'?[...SELECTABLE_JOBS]:selection==='none'?[]:selection.split(',');
     assert.equal(selected.length,count,file+' 선택 잡 수');
     if(count>0)for(const name of common)assert.ok(selected.includes(name),file+' 공통 잡 누락: '+name);
-    if(count<15&&count>0)for(const job of selected)
+    if(count<17&&count>0)for(const job of selected)
       if(!common.includes(job))
         assert.ok([...jobs[job]].some(f=>TEST_OWNERS[f].some(area=>selectScreens([file]).split(',').includes(area))),
           file+' 원래 화면 소유 잡을 선택한다');
@@ -96,17 +116,20 @@ test('#1611 예약 전체 검사와 네 필수 검사 이름·실행기 분배�
   assert.match(workflow,/workflow_dispatch:/);
   assert.match(body('screen-common-a'),/runs-on: .*needs\.runner_picker\.outputs\.screen_common_a/);
   assert.match(body('screen-common-b'),/runs-on: .*needs\.runner_picker\.outputs\.screen_common_b/);
-  const runsA=body('screen-common-a').match(/LT_SCREEN_AUDIT_SHARD=[abc] .*tests\/v41-screen-audit\.test\.mjs/g)||[];
-  const runsB=body('screen-common-b').match(/LT_SCREEN_AUDIT_SHARD=[abc] .*tests\/v41-screen-audit\.test\.mjs/g)||[];
-  assert.equal(runsA.length,2,'공통 검사 A의 a/b 두 실행 조합');
-  assert.equal(runsB.length,1,'공통 검사 B의 c 한 실행 조합');
-  for(const shard of ['a','b'])
-    assert.ok(runsA.some(line=>line.startsWith('LT_SCREEN_AUDIT_SHARD='+shard+' ')),'A 검사 조합 '+shard);
-  assert.ok(runsB[0].startsWith('LT_SCREEN_AUDIT_SHARD=c '),'B 검사 조합 c');
-  assert.equal((body('screen-common-a').match(/timeout-minutes: 10/g)||[]).length,3,
-    'A 글꼴 준비와 a/b 검사 각각 10분 상한');
-  assert.equal((body('screen-common-b').match(/timeout-minutes: 10/g)||[]).length,2,
-    'B 글꼴 준비와 c 검사 각각 10분 상한');
+  // #1925: 공통 검사 조합은 잡마다 하나씩 돈다 — A는 a, D는 b, B는 c. C에는 공통 검사기가 없다.
+  const auditRuns=name=>body(name).match(/LT_SCREEN_AUDIT_SHARD=[abc] .*tests\/v41-screen-audit\.test\.mjs/g)||[];
+  for(const [name,shard] of [['screen-common-a','a'],['screen-common-d','b'],['screen-common-b','c']]){
+    const runs=auditRuns(name);
+    assert.equal(runs.length,1,name+'의 공통 검사 조합은 하나');
+    assert.ok(runs[0].startsWith('LT_SCREEN_AUDIT_SHARD='+shard+' '),name+' 검사 조합 '+shard);
+    assert.equal((body(name).match(/timeout-minutes: 10/g)||[]).length,2,
+      name+' 글꼴 준비와 '+shard+' 검사 각각 10분 상한');
+    assert.ok(body(name).includes('LT_SCREEN_AUDIT_SCREENS: ${{ needs.screen-changes.outputs.screens }}'),
+      name+' 검사 조합은 고른 화면 목록을 받는다');
+  }
+  assert.equal(auditRuns('screen-common-c').length,0,'C에는 공통 검사기가 없다');
+  for(const key of ['c','d'])
+    assert.match(body('screen-common-'+key),new RegExp('runs-on: .*needs\\.runner_picker\\.outputs\\.screen_common_'+key));
   const deps=body('preview').match(/needs: \[([^\]]+)\]/)?.[1].split(',').map(s=>s.trim());
   assert.ok(deps);
   for(const name of common)assert.ok(deps.includes(name),name+' 필수 집계 의존성');
@@ -115,7 +138,7 @@ test('#1611 예약 전체 검사와 네 필수 검사 이름·실행기 분배�
 });
 
 test('#1611 고른 공통 잡을 건너뛰거나 실패·취소하면 필수 결과 집계는 실패한다',()=>{
-  const selected='screen-common-a,screen-common-b,screen-home';
+  const selected=common.join(',')+',screen-home';
   const needs={
     'screen-changes':{result:'success',outputs:{changed:'true',jobs:selected,preview_required:'true'}},
     deploy:{result:'success',outputs:{previewUrl:'https://candidate.lovetree-4-0.pages.dev',postdeploy:'success'}},
@@ -123,11 +146,19 @@ test('#1611 고른 공통 잡을 건너뛰거나 실패·취소하면 필수 결
   };
   assert.equal(checkScreenResults(needs).ok,true);
   for(const bad of ['skipped','failure','cancelled']){
-    const altered={...needs,'screen-common-a':{result:bad}};
-    assert.equal(checkScreenResults(altered).ok,false,'공통 잡 '+bad);
+    for(const name of common){
+      const altered={...needs,[name]:{result:bad}};
+      assert.equal(checkScreenResults(altered).ok,false,name+' '+bad);
+    }
   }
   const missing={...needs,'screen-changes':{result:'success',outputs:{changed:'true',jobs:'screen-home'}}};
-  assert.equal(checkScreenResults(missing).ok,false,'공통 잡 둘이 빠진 선택을 거부');
+  assert.equal(checkScreenResults(missing).ok,false,'공통 잡이 빠진 선택을 거부');
+  // #1925: 새로 나눈 공통 잡 하나만 빠진 선택도 거부한다.
+  for(const name of common){
+    const partial=common.filter(x=>x!==name).join(',')+',screen-home';
+    const dropped={...needs,'screen-changes':{result:'success',outputs:{changed:'true',jobs:partial,preview_required:'true'}},[name]:{result:'skipped'}};
+    assert.equal(checkScreenResults(dropped).ok,false,name+'가 빠진 선택을 거부');
+  }
 });
 
 test('#1629 실제 화면 잡 이름과 모음 잡 needs·판정의 이름이 정확히 같아야 한다',()=>{
@@ -142,12 +173,12 @@ test('#1629 실제 화면 잡 이름과 모음 잡 needs·판정의 이름이 �
       .filter(id=>id.startsWith('screen-')&&id!=='screen-changes').sort();
     assert.deepEqual(expected,jobIds,'실제 워크플로 잡 이름 = 모음 잡 needs');
     assert.deepEqual(jobIds,[...SELECTABLE_JOBS].sort(),'판정의 선택 가능 잡 = 실제 워크플로 잡');
-    assert.deepEqual(jobIds.filter(id=>id.startsWith('screen-common-')),common,'공통 잡 A/B만 존재한다');
+    assert.deepEqual(jobIds.filter(id=>id.startsWith('screen-common-')),common,'공통 잡은 A~D만 존재한다');
   };
   assertContract(workflow);
   for(const old of ['screen-audit-a','screen-audit-b','screen-audit-c']){
     const changedNeeds=workflow.replace(
-      /(  preview:\n[\s\S]*?    needs: \[[^\]\n]*?)screen-common-a(?=, screen-common-b, deploy\])/m,
+      /(  preview:\n[\s\S]*?    needs: \[[^\]\n]*?)screen-common-a(?=, screen-common-b, screen-common-c, screen-common-d, deploy\])/m,
       (_all,prefix)=>prefix+old
     );
     assert.notEqual(changedNeeds,workflow,'이전 잡 이름으로 needs 변경 시험 준비');

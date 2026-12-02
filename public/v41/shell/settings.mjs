@@ -10,6 +10,7 @@ import {readViewPreference,writeViewPreference} from './view-preference-cache.mj
 import {HOME_CARD_MODES,withImportSource} from '../domain.mjs';
 import {isVisitMode, readVisitTheme, readVisitPrefs, setVisitMode, setVisitPrefs, setVisitTheme} from '../visit-mode.mjs';
 import {createCommunityApi, ownerExploreUrl, publicOwnerHandle} from '../community-api.mjs';
+import {personHash} from '../person-route.mjs';
 // #1864: 설정의 '안 보기로 한 것' 목록.
 import {mountViewerHideSettings} from './viewer-hide-settings.mjs';
 export function createSettings(deps){
@@ -127,6 +128,11 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
    $('my-news-panel')?.close?.();
    location.hash='#share/'+encodeURIComponent(shareId)+'/book';
   }
+ },onOpenOwner:handle=>{
+  // #1443: 답글 줄의 트리 주인 @아이디 → 그 사람의 개인 페이지.
+  const hash=personHash(handle);if(!hash)return;
+  $('my-news-panel')?.close?.();
+  location.hash=hash;
  }});
  $('account-my-news').onclick=()=>{closeAccountMenu();void myNewsMount.open();};
  $('updates-link').onclick=()=>{void updatesMount.openUpdates();};
@@ -675,7 +681,10 @@ async function showPublicRoute(route){
  if(visiting){setVisitPrefs(share.prefs);if(!wasVisiting||!readVisitTheme())setVisitTheme(readTheme(localStorage));window.LT41=null;}
  deps.activeShareId=share.shareId||share.id;
  const view=views.includes(route.view)?route.view:share.view;
- const momentId=(visiting&&(savedVisit?.lt58MomentId||savedVisit?.lt41VisitMoment))||share.entryMomentId;
+ // #1443: 개인 페이지 최근 순간에서 왔으면 그 순간으로. 일반 공유 주소니까 방문 상태(순간보다 화면 기록)보다 요청을 우선함. 응답에 없는 순간은 첫 순간으로 돌림.
+ const requestedMoment=new URLSearchParams((requestedHash.split('?')[1]||'')).get('moment')||'';
+ const entryId=requestedMoment&&answer.tree.moments.some(moment=>moment.id===requestedMoment)?requestedMoment:share.entryMomentId;
+ const momentId=(visiting&&(savedVisit?.lt58MomentId||savedVisit?.lt41VisitMoment))||entryId;
  deps.current=screenForView(view)[1];
  load({revision:0,state:{version:1,trees:[answer.tree]},visitShelf:answer.shelf},'share',{treeId:answer.tree.id,momentId});
  // #891: 공유 주소가 특정 순간을 가리키면 보드에서 상세 판을 연다.

@@ -7,6 +7,7 @@ import {createConnections} from "./connections.mjs";
 import {createTreeTips} from "./tree-tips.mjs";
 import {askAppConfirm} from "../confirm.mjs";
 import {isVisitMode} from "../visit-mode.mjs";
+import {isPersonHash} from "../person-route.mjs";
 
 export function createWorkspaceRuntime(ctx){
   let shellConnections, mapMetaText, mountConnectionTool, setConnectionCount, connectionDirty, links, motionPaused, shellTreeTips, anyDialogOpen, tipsFollowDialogs, closeTreeTips, accountMenuOpen, tipsFollowAccountMenu, showTreeTips, syncTreeTips, navBar, narrowNav, onExploreRoute;
@@ -224,6 +225,7 @@ export function createWorkspaceRuntime(ctx){
 
     narrowNav=()=>matchMedia('(max-width:780px)').matches;
 
-    onExploreRoute=()=>/^#explore(?:\/moments)?(?:\?|$)/.test(location.hash);
+    // #1443: 개인 페이지도 무대 위 화면이라 늦게 온 기록이 주소·화면을 덮지 않게 같은 판정에 넣는다.
+    onExploreRoute=()=>/^#explore(?:\/moments)?(?:\?|$)/.test(location.hash)||isPersonHash(location.hash);
   }};
 }
