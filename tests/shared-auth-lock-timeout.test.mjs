@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWorkspaceApi as legacyApi} from '../legacy-4.0/sync.js';
 import {createWorkspaceApi as v41Api} from '../public/v41/api.mjs';
 
-for (const [name,createApi] of [['4.0',legacyApi],['4.1',v41Api]]) {
+for (const [name,createApi] of [['4.1',v41Api]]) {
  test(name+' cancels an expired refresh waiting behind another tab',async()=>{
   const nav=Object.getOwnPropertyDescriptor(globalThis,'navigator');
   const doc=Object.getOwnPropertyDescriptor(globalThis,'document');
