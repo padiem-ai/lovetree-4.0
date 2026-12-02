@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createProxy, upstreamOrigin, DEFAULT_RESPONSE_LIMIT_BYTES, WORKSPACE_RESPONSE_LIMIT_BYTES } from '../functions/_lib/proxy.js';
 import { DEFAULT_MAX_BODY_BYTES, WORKSPACE_MAX_BODY_BYTES } from '../server/http.js';
+import { PUBLIC_TREE_RESPONSE_LIMIT_BYTES } from '../server/response-limits.js';
 import { createHmac } from 'node:crypto';
 import { verifyProxyProof } from '../server/proxy-proof.js';
 import { parse } from 'acorn';
@@ -411,6 +412,32 @@ test('#1870: /api/workspace GET은 서버 작업공간 한도와 같은 상한�
   const otherResponse = await onRequest(createProxy({ fetcher }), 'https://lovetree.example/api/account');
   assert.equal(otherResponse.status, 502, '다른 경로 GET은 기본 상한(8MiB) 그대로다');
   assert.equal((await otherResponse.json()).error.code, 'upstream_response_too_large');
+});
+
+test('#1815 공개 트리 중계는 16MiB 초과 응답을 끊고 감상 안내를 보낸다', async () => {
+  assert.equal(PUBLIC_TREE_RESPONSE_LIMIT_BYTES, 16 * 1024 * 1024);
+  const routes = [
+    ['/api/public/shares/test-share', 'GET'],
+    ['/api/public/visits/test-share', 'GET'],
+    ['/api/shares/preview', 'POST']
+  ];
+  for (const [path, method] of routes) {
+    let cancelled = false;
+    const fetcher = async () => new Response(new ReadableStream({
+      start(stream) {
+        stream.enqueue(new Uint8Array(PUBLIC_TREE_RESPONSE_LIMIT_BYTES));
+        stream.enqueue(new Uint8Array(1));
+      },
+      cancel() { cancelled = true; }
+    }), { headers: { 'content-type': 'application/json' } });
+    const response = await onRequest(createProxy({ fetcher }), 'https://lovetree.example' + path, { method });
+    assert.equal(response.status, 413);
+    assert.deepEqual(await response.json(), { error: {
+      code: 'public_tree_too_large',
+      message: '공개로 불러올 수 있는 기록 크기를 넘었어요.'
+    } });
+    assert.equal(cancelled, true);
+  }
 });
 
 test('상한을 넘는 본문은 502 로 끊고 읽기를 취소한다', async () => {

@@ -68,7 +68,7 @@ test('담은 순간의 출처는 지금도 읽히는 순간에만 연결한다',
  assert.deepEqual(await api.resolveVisitSource(source),{state:'available',href:'#visit/'+source.shareId+'/tree',momentId:'first'});
  response=Response.json({tree:{moments:[]}});
  assert.equal((await api.resolveVisitSource(source)).state,'unavailable');
- for(const code of [403,404,410,422,429,503]){
+ for(const code of [403,404,410,413,422,429,503]){
    response=Response.json({error:{}},{status:code});
    assert.deepEqual(await api.resolveVisitSource(source),{state:[429,503].includes(code)?'retry':'unavailable',status:code});
  }
