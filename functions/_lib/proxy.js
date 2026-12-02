@@ -36,6 +36,7 @@ const COMMUNITY_REPORT_ITEM = /^\/api\/community\/admin\/reports\/[A-Za-z0-9_-]{
 // #1136·#1155: 순간 하나의 ♡·댓글(서버 moment-community-service). 프록시에 없으면 운영에서 '서버로 넘기지 않아요'로 막힌다(11-22).
 const MOMENT_COMMUNITY = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}(\/reaction|\/comments|\/comments\/[A-Za-z0-9_-]{1,80}\/report)?$/;
 const MOMENT_STAGE = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/stage$/;
+const MOMENT_SAME = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/same-moment(?:\/trees)?$/;
 const STAGE_DETAIL = /^\/api\/community\/stages\/[A-Za-z0-9_-]{1,80}$/;
 const STAGE_VOTE = /^\/api\/community\/stages\/[A-Za-z0-9_-]{1,80}\/vote$/;
 const ADMIN_FEEDBACK_ITEM = /^\/api\/admin\/feedback\/[0-9]{1,20}$/;
@@ -61,7 +62,7 @@ function noticeMethods(path) {
 }
 function communityMethods(path) {
   if(/^\/api\/community\/follows\/[A-Za-z0-9_-]{3,20}$/.test(path))return new Set(['GET','PUT','DELETE']);
-  if(MOMENT_STAGE.test(path)||STAGE_DETAIL.test(path))return new Set(['GET']);
+  if(MOMENT_STAGE.test(path)||MOMENT_SAME.test(path)||STAGE_DETAIL.test(path))return new Set(['GET']);
   const moment=path.match(MOMENT_COMMUNITY);
   if(moment){const tail=moment[1]||'';if(tail==='')return new Set(['GET']);if(tail==='/reaction')return new Set(['PUT','DELETE']);if(tail==='/comments')return new Set(['GET','POST']);return new Set(['POST']);}
   if(STAGE_VOTE.test(path))return new Set(['PUT','DELETE']);

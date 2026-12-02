@@ -26,6 +26,8 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
  };
  return {
   momentStage:(shareId,momentId)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)+'/stage'),
+  sameMoment:(shareId,momentId)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)+'/same-moment'),
+  sameMomentTrees:(shareId,momentId)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)+'/same-moment/trees'),
   popularStages:()=>call('/api/community/stages/popular'),
   stageDetail:(id,{currentShareId,cursor}={})=>{
    const query=new URLSearchParams();

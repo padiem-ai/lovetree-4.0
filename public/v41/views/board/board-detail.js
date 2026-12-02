@@ -56,7 +56,7 @@
 
   /* Wire overwritten handlers and render actual YouTube source. */
   $('#deleteMomentBtn').onclick=()=>{const m=moments.find(x=>x.id===selected);if(!m||LTDEMO.readOnly)return;parent.postMessage({type:globalThis.LT41_MSG.deleteMoment,treeId:LTDEMO.treeId,momentId:m.id},location.origin);};
-  renderCards();updateKeywordFilter();window.LT58Board.composer.formFor(addType);boardStartView();applyPathHighlight();addEventListener('DOMContentLoaded', () => {
+  renderCards();updateKeywordFilter();window.LT58Board.composer.formFor(addType);releaseBoardBootHold();boardStartView();applyPathHighlight();addEventListener('DOMContentLoaded', () => {
     bootDetailPanel();
     globalThis.LT41_viewPainted?.('board', visible => {
       if (!moments.length) return visible('#viewport');
