@@ -1477,6 +1477,8 @@ test('#1449 첫 화면 순간 상세 창 정보·출처·테마·누름 영역�
         const cue=await h.frame.locator('.recent-detail-cue').evaluateAll(els=>els.map(el=>({text:el.textContent,opacity:getComputedStyle(el).opacity}))).catch(()=>[]);
         check(cue.length===1&&cue[0].text.includes('자세히'),`${tag}: 제목 옆 자세히 안내`);
         if(width===390)check(cue[0]?.opacity==='1',`${tag}: 터치에서 자세히 안내 상시 표시`);
+        // #1939 27: 터치(390)에서는 제목 옆 '자세히 ›' 하나만 보인다. 아래 줄의 '자세히 보기 →'까지 함께 보이던 중복을 막는다(글자는 남아 있어 아래 문구 시험은 그대로).
+        if(width===390){const shown=await h.frame.locator('.recent-meta').evaluate(el=>[...el.querySelectorAll('*')].filter(node=>node.children.length===0&&/자세히/.test(node.textContent||'')&&node.getClientRects().length>0).length);check(shown===1,`${tag}: 카드 안 '자세히' 안내는 하나만 보인다(${shown}개)`);}
         const copy=await h.frame.locator('.recent-meta').textContent();
         check(copy.includes('자세히 보기')&&!copy.includes('이어 보기'),`${tag}: 설명 줄 문구는 자세히 보기`);
         await h.frame.locator('.recent-head').click();

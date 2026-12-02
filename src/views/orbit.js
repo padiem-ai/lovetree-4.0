@@ -109,6 +109,8 @@ extraCSS+=`dialog[data-lt-opened-by=mouse] .close:focus-visible,dialog[data-lt-o
 extraCSS+=`.recent-card{pointer-events:auto;position:relative;display:block;width:min(430px,86vw);margin:24px auto 0;padding:0;text-align:left;border:3px solid var(--lt-gold-deep);border-radius:16px;background:rgba(10,9,14,.82);box-shadow:0 24px 60px rgba(0,0,0,.38),0 0 0 1px var(--lt-gold-line),0 0 22px var(--lt-gold-glow);cursor:pointer;overflow:hidden;font:inherit;color:inherit}.recent-media[data-recent-state=loading] .recent-thumb,.recent-media[data-recent-state=loading]::before,.recent-media[data-recent-state=failed] .recent-thumb,.recent-media[data-recent-state=failed]::before{opacity:0}.recent-media[data-recent-video] .recent-thumb,.recent-media[data-recent-video]::before{transition:opacity .2s ease}.recent-media[data-recent-video]+.recent-meta{box-sizing:border-box;height:82px}.recent-media[data-recent-video]+.recent-meta small{line-height:16px}.recent-media[data-recent-state=loading]:after{content:'';position:absolute;inset:0;background:linear-gradient(110deg,transparent 25%,color-mix(in srgb,var(--lt-muted) 12%,transparent) 50%,transparent 75%);background-size:200% 100%;animation:recent-shimmer 1.8s ease-in-out infinite;pointer-events:none}@keyframes recent-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}.recent-media[data-recent-state=loading] .recent-play,.recent-media[data-recent-state=failed] .recent-play,.recent-media[data-recent-playback=unavailable] .recent-play,.recent-video-status{display:none}.recent-media[data-recent-state=failed] .recent-video-status{position:absolute;inset:0;display:grid;place-items:center;padding:16px;text-align:center;font-size:14px;line-height:1.5;color:var(--lt-muted)}@media(prefers-reduced-motion:reduce){.recent-media[data-recent-state=loading]:after{animation:none}.recent-media[data-recent-video] .recent-thumb,.recent-media[data-recent-video]::before{transition:none}}.recent-card:after{content:'';position:absolute;inset:2px;border:1px solid var(--lt-gold-line);border-radius:inherit;pointer-events:none}.recent-card:has(.recent-media:hover){border-color:var(--lt-gold);box-shadow:0 24px 60px color-mix(in srgb,var(--lt-stage) 55%,transparent),0 0 0 1px var(--lt-gold-line),0 0 20px var(--lt-gold-glow);outline:none}.recent-card:has(.recent-media:hover):after{border-color:var(--lt-gold-line)}.recent-open{position:absolute;inset:0;z-index:0;width:100%;height:100%;margin:0;border:0;padding:0;background:transparent;cursor:pointer;font:inherit}.recent-media{position:relative;z-index:1;display:block;width:100%;aspect-ratio:16/9;background:#0b0a10;overflow:hidden}.recent-media.vertical{width:100%;aspect-ratio:16/9;margin:0}.recent-media img{width:100%;height:100%;object-fit:cover;display:block}.recent-media .recent-thumb[hidden],.recent-media:has(.recent-frame) .lt-video-thumb-foreground{display:none}.recent-play{position:absolute;inset:0;width:100%;min-height:44px;min-width:44px;border:0;padding:0;background:transparent;cursor:pointer;display:grid;place-items:center}.recent-play>span{display:grid;place-items:center;min-width:52px;min-height:52px;border-radius:50%;background:#1a1620d9;color:#fff;border:1px solid rgba(255,255,255,.4);font-size:20px;line-height:1}.recent-frame{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}.recent-media.vertical .recent-frame{left:50%;right:auto;width:31.640625%;transform:translateX(-50%)}.recent-meta{position:relative;z-index:1;display:block;padding:10px 14px 12px;pointer-events:none;background:var(--lt-recent-meta-bg,transparent);transition:background-color .18s ease}.recent-meta small{display:block;font-size:12px;letter-spacing:.04em;color:var(--lt-muted)}.recent-meta strong{display:flex;align-items:center;gap:8px;margin:3px 0 2px;font-size:15px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.recent-media--memo{aspect-ratio:auto;display:grid;place-items:center;padding:16px;min-height:96px}.recent-media--slot{aspect-ratio:auto}.recent-memo{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;line-height:1.7;color:#e6ddef;overflow-wrap:anywhere}@media(max-width:650px){.center{width:calc(100vw - 16px);max-width:calc(100vw - 16px)}.recent-card{width:calc(100vw - 32px);margin-top:16px}.recent-media.vertical{width:100%;aspect-ratio:1/1}.recent-media.vertical .recent-frame{width:56.25%}.recent-card.is-playing-mobile{position:fixed;inset:8px;z-index:4000;width:calc(100vw - 16px);max-width:none;height:calc(100dvh - 16px);margin:0;display:flex;flex-direction:column;justify-content:center}.recent-card.is-playing-mobile .recent-media{flex:1 1 auto;min-height:0;max-height:calc(100dvh - 120px);aspect-ratio:auto}.recent-card.is-playing-mobile .recent-frame{height:100%;width:100%;left:0;transform:none}.recent-card.is-playing-mobile .recent-meta{flex:none}.recent-card.is-playing-mobile .recent-play{z-index:2;inset:auto 6px 6px auto;width:52px;height:52px}.recent-card.is-playing-mobile .recent-play>span{min-width:44px;min-height:44px}}`;
 // 261116 PR 2: 머리글 단추(카드 모드 고르기). 눈에 보이는 글자 12px 이상·대비 4.5:1 위, 누름 영역은 :after로 44px를 채운다(menuBtn과 같은 판). 카드 열림(recent-open)과 갈라진다 — 단추 자체가 위에 있어 그쪽이 눌린다.
 /* #1284: 세로 영상 카드가 길어져도 상단 안내가 화면 밖으로 밀리지 않도록 위에서부터 배치한다. */
+// #1939 27: 터치(폭 650 이하·hover 없음)에서는 제목 옆 '자세히 ›'가 늘 보이므로 아래 줄의 '자세히 보기 →'는 감춘다(둘이 겹쳐 보였다). 글자는 남아 있어 읽기 이름·시험은 그대로다.
+extraCSS+=`@media(max-width:650px),(hover:none){.recent-meta .recent-more{display:none}}`;
 extraCSS+=`@media(max-width:650px){:host([data-lt-home-portrait]) .center{top:18px;transform:translateX(-50%)}:host([data-lt-home-portrait]) .center.dim{transform:translateX(-50%) scale(.96)}}`;
 // 세로 터치는 안쪽 문서 스크롤에 넘기고 가로 끌기는 궤도가 계속 받는다.
 extraCSS+=`.app{touch-action:pan-y}`;
@@ -153,6 +155,8 @@ extraCSS+=`@keyframes lt-home-rise{from{opacity:0;transform:translateY(12px)}to{
 @media(prefers-reduced-motion:reduce){.world.lt-hint-ready .card.lt-card-hint:after{animation:none}}
 .world.lt-ribbon .card{left:0;top:0;transform-origin:0 0}
 .world.lt-ribbon .card .lt-lift{transform:none}
+/* #1939 8: 띠 자리가 없을 때. display:none 이면 게으른 그림이 안 불러와 첫 화면 공개가 늦으므로 보이지만 않게 한다(초점·누름도 막는다). */
+.world.lt-ribbon-none .card{visibility:hidden;pointer-events:none}
 @media(max-height:500px){.center{width:min(500px,62vw);top:45%}.center .eyebrow{margin-bottom:6px;font-size:10px}.center h1{font-size:30px}.center>p:not(.center-note){display:none}.center .actions{margin-top:12px}.center .recent-card{width:min(300px,40vw);margin-top:10px}.center .recent-media{aspect-ratio:16/7}.center-scrim{width:min(700px,90vw);height:min(300px,80dvh)}}
 `;
 
@@ -281,7 +285,7 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   // 중첩 상호작용(axe nested-interactive)이 된다. 카드는 평범한 div로 두고, 뒤에 깔린 투명 단추
   // (recent-open)가 카드 전체의 클릭·키보드 열기를 맡는다 — media·meta가 그 위(z-index 1)에 있어
   // ▶ 단추·제목 달기는 그대로 따로 눌린다(마우스 클릭 범위·Enter·Space는 이전과 같다).
-  return `<div class="recent-card mine" data-do="recent"><button type="button" class="recent-open" data-do="recent" aria-label="${esc(head)} 자세히 보기"></button>${media}<span class="recent-meta"><span class="recent-head-row"><button type="button" class="recent-head" data-recent-head aria-haspopup="true" aria-expanded="false" aria-label="첫 화면 카드 고르기: ${recentHeader!==null?esc(recentHeader):'마지막 순간'}">${recentHeader!==null?esc(recentHeader):`마지막 순간${days===null?'':` · ${relativeDayLabel(days)}`}`}<span class="recent-head-arrow" aria-hidden="true"> ▾</span></button><button type="button" class="recent-change" data-recent-change aria-haspopup="true" aria-expanded="false" aria-label="첫 화면 카드 바꾸기">바꾸기</button></span><strong><span class="recent-title-text">${esc(head)}</span><span class="recent-detail-cue" aria-hidden="true">자세히 ›</span></strong><small>${esc(c.subject||'내 트리')} · 자세히 보기 →</small></span></div>`;
+  return `<div class="recent-card mine" data-do="recent"><button type="button" class="recent-open" data-do="recent" aria-label="${esc(head)} 자세히 보기"></button>${media}<span class="recent-meta"><span class="recent-head-row"><button type="button" class="recent-head" data-recent-head aria-haspopup="true" aria-expanded="false" aria-label="첫 화면 카드 고르기: ${recentHeader!==null?esc(recentHeader):'마지막 순간'}">${recentHeader!==null?esc(recentHeader):`마지막 순간${days===null?'':` · ${relativeDayLabel(days)}`}`}<span class="recent-head-arrow" aria-hidden="true"> ▾</span></button><button type="button" class="recent-change" data-recent-change aria-haspopup="true" aria-expanded="false" aria-label="첫 화면 카드 바꾸기">바꾸기</button></span><strong><span class="recent-title-text">${esc(head)}</span><span class="recent-detail-cue" aria-hidden="true">자세히 ›</span></strong><small>${esc(c.subject||'내 트리')}<span class="recent-more"> · 자세히 보기 →</span></small></span></div>`;
  };
  let renderedRecent=recentMoment?recentMarkup(recentMoment):'';
  extraCSS+=`.lt-recent-fallback{--lt-tone:var(--lt-group-1);position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:6px;width:100%;height:100%;padding:10px;box-sizing:border-box;background:linear-gradient(155deg,color-mix(in srgb,var(--lt-tone) 34%,var(--lt-stage-2)),color-mix(in srgb,var(--lt-tone) 18%,var(--lt-stage)));color:var(--lt-pearl)}.lt-recent-fallback[data-tone="2"]{--lt-tone:var(--lt-group-2)}.lt-recent-fallback[data-tone="3"]{--lt-tone:var(--lt-group-3)}.lt-recent-fallback[data-tone="4"]{--lt-tone:var(--lt-group-4)}.lt-recent-fallback[data-tone="5"]{--lt-tone:var(--lt-group-5)}.lt-recent-fallback[data-tone="6"]{--lt-tone:var(--lt-group-6)}.lt-recent-fallback-letter{font-size:clamp(28px,6vw,44px);font-weight:700;line-height:1}.lt-recent-fallback-title{font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.recent-media[data-recent-state=failed] .recent-video-status[hidden]{display:none}:host([data-lt-theme=garden]) .lt-recent-fallback{color:var(--lt-ink);background:linear-gradient(155deg,color-mix(in srgb,var(--lt-tone) 22%,var(--lt-paper)),color-mix(in srgb,var(--lt-tone) 12%,var(--lt-stage)))}`;
@@ -635,7 +639,9 @@ shadow.addEventListener('click',e=>{const play=e.target.closest('[data-recent-pl
  checkRecentVideo(shadow.querySelector('.recent-card'));
 // #1204: per-device first-use hint; failure to access storage must not block cards.
  let hintDismissed=orbitHintSeen(),hintStartedAt=0,hintTimer=0,hintVisible=false,hintSpritePending=false,hintCardIndex=-1;
- let layoutMode='orbit',ribbonAnims=[],ribbonSeek=null;host.dataset.ltLayout=layoutMode;
+ let layoutMode='orbit',ribbonAnims=[],ribbonSeek=null,ribbonNone=false;host.dataset.ltLayout=layoutMode;
+ // #1939 8: 띠 카드가 이 배율보다 작아지는 자리면 띠를 감춘다(폭 약 13px 미만은 점일 뿐이다). 지금 보이는 띠(360×800의 .127)는 그대로다.
+ const RIBBON_MIN_SCALE=.1;
  function selectCardHint(i){
   if(hintDismissed||i<0||!elements[i])return;
   if(hintCardIndex===i&&elements[i].querySelector('.lt-card-tip'))return;
@@ -698,7 +704,7 @@ performance.mark('m2'); const elements=cards.map(c=>{const b=document.createElem
    activateCardHint();
    globalThis.LT41_viewPainted?.('home', visible =>
     visible('.center h1',shadow) && visible('.actions button',shadow) &&
-    (visible('.center[data-lt-empty-owned]',shadow) ||
+    (visible('.center[data-lt-empty-owned]',shadow) || (layoutMode === 'ribbon' && ribbonNone) ||
       ((layoutMode === 'ribbon' || spritesReady || elements.some(el => el.__orbitTf)) && visible('.card, .orbit-canvas',shadow))));
   });
  }
@@ -961,17 +967,25 @@ performance.mark('m2'); const elements=cards.map(c=>{const b=document.createElem
  const setLayoutMode=(next,w,h)=>{
   if(next===layoutMode&&next!=='ribbon')return;
   if(next!==layoutMode&&!hintDismissed){hintCardIndex=-1;hintVisible=false;clearTimeout(hintTimer);world.classList.remove('lt-hint-ready');}
-  for(const a of ribbonAnims)a?.cancel();ribbonAnims=[];ribbonSeek=null;world.classList.remove('lt-ribbon');
+  for(const a of ribbonAnims)a?.cancel();ribbonAnims=[];ribbonSeek=null;ribbonNone=false;world.classList.remove('lt-ribbon','lt-ribbon-none');
   for(const a of floatAnims)a?.cancel();floatAnims.fill(null);
   for(const el of elements){el.style.removeProperty('transform');el.style.removeProperty('z-index');el.style.removeProperty('--lt-orbit-depth');delete el.__orbitTf;delete el.__domSyncAt;el.classList.remove('clash','lt-under-link');const surface=el.querySelector('.surface');surface?.classList.remove('lt-textured');surface?.querySelector('.lt-orbit-texture')?.remove();}
   layoutMode=next;host.dataset.ltLayout=next;
   if(next==='ribbon'){
    stopOrbitLoop();world.classList.remove('lt-canvas');world.classList.add('lt-ribbon');const duration=96000;if(!hintDismissed)selectCardHint(0);
-   elements.slice(0,8).forEach((el,i)=>{
+   // #1939 8: 띠 자리를 먼저 모두 잰다. 가운데 덩어리가 위쪽까지 올라와(세로 영상 최근 카드, 짧은 휴대폰 화면) 자리가 없으면
+   // 예전에는 배율 바닥(.01)이 폭 1~2px 점 줄을 만들었다. 한 장이라도 RIBBON_MIN_SCALE 밑이면 점으로 줄이지 않고 띠를 통째로 감춘다.
+   const plans=elements.slice(0,8).map((el,i)=>{
     el.classList.remove('off');const tilt=-5+(i%4)*3,baseH=el.offsetHeight||172,baseW=el.offsetWidth||132;
     const preferredY=48+(i%2)*8,limit=(safeZone?.t??150)+20,angle=tilt*Math.PI/180,extent=baseH*Math.cos(angle)+Math.max(0,baseW*Math.sin(angle));
     const preferredScale=Math.max(.32,Math.min(i===0?.68:.56+(i%3)*.04,((safeZone?.t??150)-12-preferredY-8)/baseH));
-    const y=Math.max(8,Math.min(preferredY,limit-extent*preferredScale)),scale=Math.min(preferredScale,Math.max(.01,(limit-y)/extent)),from=-baseW*scale-20,to=w+20,slot=(i===0?4:i<=4?i+4:i-4)/8;
+    const y=Math.max(8,Math.min(preferredY,limit-extent*preferredScale));
+    return {el,i,tilt,baseW,y,preferredScale,room:(limit-y)/extent};
+   });
+   ribbonNone=plans.some(p=>Math.min(p.preferredScale,p.room)<RIBBON_MIN_SCALE);
+   world.classList.toggle('lt-ribbon-none',ribbonNone);
+   if(!ribbonNone)plans.forEach(({el,i,tilt,baseW,y,preferredScale,room})=>{
+    const scale=Math.min(preferredScale,room),from=-baseW*scale-20,to=w+20,slot=(i===0?4:i<=4?i+4:i-4)/8;
     const anim=el.animate([{transform:`translate3d(${from}px,${y}px,0) scale(${scale}) rotate(${tilt}deg)`},{transform:`translate3d(${to}px,${y}px,0) scale(${scale}) rotate(${tilt}deg)`}],{duration,iterations:Infinity,easing:'linear',delay:-slot*duration});
     el.__ribbonDuration=duration;el.style.zIndex=String(20-i);ribbonAnims[i]=anim;
    });

@@ -1887,11 +1887,18 @@
       if (n.first && ctx.measureText(text).width > cap) {
         lines.length = 0;
         let line = '';
-        for (const ch of text) {
-          if (line && ctx.measureText(line + ch).width > cap) { lines.push(line.trimEnd()); line = ''; }
-          line += ch;
+        const flush = () => { if (line.trim()) lines.push(line.trim()); line = ''; };
+        // #1939 27: 낱말(띄어쓰기) 단위로 줄을 바꾼다. 낱말 하나가 한 줄보다 길 때만 그 낱말 안에서 자른다('#M / MA2026' 처럼 낱말 가운데서 끊기던 곳).
+        for (const word of text.match(/\S+\s*/g) || [text]) {
+          if (ctx.measureText((line + word).trimEnd()).width <= cap) { line += word; continue; }
+          flush();
+          if (ctx.measureText(word.trimEnd()).width <= cap) { line = word; continue; }
+          for (const ch of word) {
+            if (line && ctx.measureText(line + ch).width > cap) flush();
+            line += ch;
+          }
         }
-        if (line) lines.push(line.trimStart());
+        flush();
       }
       const w = Math.max(...lines.map(line => ctx.measureText(line).width));
       out.push({ id: n.id, text, lines, x: p.x, y: p.y, r, w, h: h * lines.length, lineH: h, dir, only, tw: 0, avoidEdges: !!n.first });

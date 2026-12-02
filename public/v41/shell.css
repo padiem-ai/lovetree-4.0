@@ -1303,6 +1303,12 @@ html[data-lt-theme=garden] #cleanup-panel .panel-foot button:not(.primary){backg
 #moment-form>.editor-bottom button{min-height:44px;border-radius:var(--lt-r-pill);border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);padding:10px 14px;font-size:14px}
 #moment-form>.editor-bottom button.primary{background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary)}
 #moment-form .editor-bottom-spacer{flex:1 1 auto}
+/* #1939 27: 휴대폰에서 단추가 두 줄로 꺾이면 '저장하기'만 둘째 줄 왼쪽에 작게 남았다. 한 줄에 다 들어가면 그대로(빈 자리는 spacer가 거의 다 가져간다),
+   혼자 둘째 줄로 내려가면 그 줄 폭을 다 채운다. */
+@media(max-width:520px){
+ #moment-form>.editor-bottom .editor-bottom-spacer{flex-grow:1000}
+ #moment-form>.editor-bottom button.primary{flex-grow:1}
+}
 #moment-form>#range-fields{margin:14px 0 0}
 #moment-form>#segment-capture{margin:12px 0 0}
 #moment-form>.edit-continue{display:block;margin:16px 0 0;padding:0 14px 10px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2)}
