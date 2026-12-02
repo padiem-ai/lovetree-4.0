@@ -45,6 +45,40 @@ export function maskPersonal(text) {
     .replace(PHONE, '[전화번호]');
 }
 
+// #1917 19번: 오류 기록에는 요청 머리·토큰이 섞여 들어올 수 있다. 무엇이 있었는지는 남기고 값은 가린다.
+const SECRET_KEY = /(cookie|set-cookie|access[_-]?token|refresh[_-]?token|id[_-]?token|token|api[_-]?key|apikey|password|passwd|secret|session[_-]?id|padiem_session)/i;
+export function maskSecrets(text) {
+  let out = String(text ?? '');
+  out = out.replace(/\b(Bearer)\s+[A-Za-z0-9._~+/=-]{6,}/gi, '$1 [가림]');
+  out = out.replace(/\b(authorization|auth)\s*[:=]\s*(?!Bearer\b)(?!\[가림\])[^\s;,]{1,200}/gi, '$1: [가림]');
+  out = out.replace(/\b(gh[pousr]_[A-Za-z0-9]{16,}|sk-[A-Za-z0-9_-]{10,})\b/g, '[가림]');
+  out = out.replace(/\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{4,}/g, '[가림]');
+  out = out.replace(/([A-Za-z][\w-]*)\s*[:=]\s*("[^"]{0,200}"|'[^']{0,200}'|[^\s;,]{1,200})/g, (match, key) => (
+    SECRET_KEY.test(key) ? key + '=[가림]' : match));
+  return out;
+}
+
+// #1917 19번: 화면이 보내는 최근 오류 기록(메시지·위치·시각, 최근 20건)을 크기 안에서만 저장한다.
+// 상한은 지금 화면이 보내는 크기(report.mjs: 메시지 200자·위치 80자·20건 ≈ 7KB)에 맞춘다.
+const MAX_ERRORS = 20;  // 화면이 보내는 최근 기록 건수와 같다
+const MAX_ERROR_MESSAGE = 200;  // 화면이 보내는 메시지 길이
+const MAX_ERROR_WHERE = 80;  // 화면이 보내는 위치 길이
+const MAX_ERRORS_JSON = 8192;  // 저장하는 기록 전체 크기(글자)
+function sanitizeRecentErrors(input) {
+  if (!Array.isArray(input)) return [];
+  const out = [];
+  for (const entry of input.slice(-MAX_ERRORS)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
+    const message = maskSecrets(maskPersonal(clean(entry.message, MAX_ERROR_MESSAGE)));
+    if (!message) continue;
+    const where = maskSecrets(maskPersonal(clean(entry.where, MAX_ERROR_WHERE)));
+    const at = typeof entry.at === 'string' && isIsoDateTime(entry.at) ? entry.at : '';
+    out.push(at ? {message, where, at} : {message, where});
+  }
+  while (out.length > 1 && JSON.stringify(out).length > MAX_ERRORS_JSON) out.shift();
+  return out;
+}
+
 function jsonBody(request) {
   if (!String(request?.headers?.['content-type'] || '').toLowerCase().startsWith('application/json')) {
     throw new ApiError(415, 'unsupported_media_type', 'JSON 요청만 사용할 수 있어요.');
@@ -87,11 +121,28 @@ function sanitizeContext(input) {
     if (typeof value === 'string') out[key] = value.slice(0, 120);
     else if (typeof value === 'number' || typeof value === 'boolean') out[key] = value;
   }
+  // #1917 19번: '최근 오류 기록 붙이기'를 켜고 보낸 기록을 저장한다(끄면 오지 않으므로 그대로 없음).
+  const recentErrors = sanitizeRecentErrors(source.recentErrors);
+  if (recentErrors.length) out.recentErrors = recentErrors;
   return out;
 }
 
 function boardRow(row) {
   return {...row, displayTitle: row.title || firstLine(row.body)};
+}
+
+// #1917 2번: 글쓴이에게 가는 응답에서 운영자 전용 칸을 뺀다.
+// - 운영 메모(memo): 언제나 뺀다.
+// - 계정 역할(authorRole): 운영센터 목록이 이름 앞에 'AI 명예회원'을 붙이는 표시용 칸이다.
+// - 이슈 번호(issueNumber): 글쓴이 화면(public/v41/feedback-board.mjs)이 상태가 '고침'·'닫힘'일 때만
+//   '이슈 N'과 새 소식 연결을 보여 준다. 서버도 같은 조건에서만 보낸다.
+const AUTHOR_HIDDEN_FIELDS = Object.freeze(['memo', 'authorRole']);
+const AUTHOR_ISSUE_STATUSES = Object.freeze(['fixed', 'closed']);
+function authorRow(row) {
+  const item = boardRow(row);
+  for (const key of AUTHOR_HIDDEN_FIELDS) delete item[key];
+  if (!AUTHOR_ISSUE_STATUSES.includes(item.status)) delete item.issueNumber;
+  return item;
 }
 
 // #678 후속: 덧붙임을 고객에게 내려 줄 때의 모양 — 커뮤니티 댓글의 publicComment와 같은 방식
@@ -217,7 +268,7 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
     requirePrincipal(principal);
     if(!await isAiCustomer(principal))throw new ApiError(403,'ai_customer_only','AI 고객만 볼 수 있어요.');
     const row=await feedbackRepo.todayJournal({productId,subjectId:principal.subjectId});
-    return row?boardRow(row):null;
+    return row?authorRow(row):null;
    },
 
    /** 내 글(의견·일지). 의견은 고객용 답글·상태를 함께 본다. */
@@ -226,7 +277,7 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
     const posts=await feedbackRepo.listBySubject({productId,subjectId:principal.subjectId});
     const out=[];
     for(const post of posts){
-     const item=boardRow(post);
+     const item=authorRow(post);
      if(item.kind==='opinion'){
       const replies=await feedbackRepo.listReplies({productId,postId:item.id});
       // #611 4번: 고객이 직접 덧붙인 줄과 운영센터 답글을 구분한다(mine).

@@ -98,7 +98,9 @@ test('#1349 가운데 순간 추가: 390·1440 × 밤·정원 × 로그인·방�
 });
 
 async function serve1514(routes){
- const basePort=Number(process.env.LT_TEST_PORT||4580);
+ // 환경값이 없으면 OS가 빈 포트를 준다(막힌 구간을 피한다). 환경값을 주면 그 번호부터 열 개를 차례로 시도한다.
+ const basePort=Number(process.env.LT_TEST_PORT||0);
+ if(!basePort)return serve(routes,{port:0});
  for(let port=basePort;port<basePort+10;port++){
   try{return await serve(routes,{port})}catch(error){if(error?.code!=='EADDRINUSE')throw error}
  }
@@ -659,11 +661,11 @@ test('#1819 첫 여정 흐름 00~04: 아래 줄은 보이는 내용과 겹치지
         await page.locator('.community-preview-start').click();
         await page.waitForFunction(() => /first-journey\.html/.test(document.querySelector('#view')?.contentWindow?.location?.href || ''), null, { timeout: 15000 });
         await page.waitForFunction(() => !!document.querySelector('#view')?.contentDocument?.getElementById('steps'), null, { timeout: 15000 });
-        await page.waitForTimeout(800);
+        await waitJourneyStep1349(page, 0);
         for (let step = 0; step <= 4; step++) {
           if (step > 0) {
             await page.evaluate(s => document.getElementById('view').contentWindow?.postMessage({ type: 'lt41-journey-goto', step: s }, location.origin), step);
-            await page.waitForTimeout(600);
+            await waitJourneyStep1349(page, step);
           }
           const tag2 = `${tag} 단계${step}`;
           const m = await measure(page);
@@ -681,6 +683,16 @@ test('#1819 첫 여정 흐름 00~04: 아래 줄은 보이는 내용과 겹치지
     }
   } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
 });
+
+// 첫 여정 안쪽 문서에서 단계가 그려지고(body[data-step], 0단계는 이어 쓰기 줄까지) 끝이 있는 전환 애니메이션이 끝날 때까지 기다린다(전: 0.6~0.8초 고정 대기, #1961).
+function waitJourneyStep1349(page, step) {
+  return page.waitForFunction(s => {
+    const doc = document.getElementById('view')?.contentDocument;
+    if (!doc?.body || doc.body.dataset.step !== String(s)) return false;
+    if (s === 0 && (!doc.getElementById('restore') || doc.getElementById('restore').hidden)) return false;
+    return !doc.getAnimations().some(a => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity);
+  }, step, { timeout: 15000 });
+}
 
 async function measureJourneyLayout(page) {
   return page.evaluate(() => {

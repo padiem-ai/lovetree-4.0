@@ -37,11 +37,18 @@ function tree952({ subject, count, youtube = false }) {
   return t;
 }
 
+// 안쪽 문서가 새로 떠서 부팅 표식(__boot952)이 없어질 때까지 기다린다(전: 250ms씩 쉬며 40번 — 같은 10초 한도, #1961).
+const bootMarkerGone952 = (page, timeout = 10000) => page.waitForFunction(() => {
+  try { return (document.querySelector('#view')?.contentWindow?.__boot952 ?? null) === null; } catch { return false; }
+}, null, { timeout }).then(() => true, () => false);
 async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 900, member = false, motion = 'reduce', initStorage = {}, initStorageOnce = false, routes = {}, thumb = THUMB, waitUntil = 'load', initScript = null, port = Number(process.env.LT_TEST_PORT) || 0, touch = false, server: sharedServer = null } = {}) {
   const ownsServer = !sharedServer;
   const server = sharedServer || await serve({}, { port });
   const base = `http://127.0.0.1:${server.address().port}`;
-  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch, isMobile: touch });
+  // #1923의 54번: 아래 어디서든 던지면 부른 쪽은 반환값을 못 받아 닫을 수 없다 — 여기서 맥락·서버를 닫고 다시 던진다.
+  let ctx;
+  try {
+  ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch, isMobile: touch });
   await ctx.addInitScript(({entries,once}) => {
     // #1696: 초기 캐시 한 번만 심는 경우, iframe 재적재가 오래된 값을 다시 쓰지 않는다.
     try { if(once&&localStorage.getItem('lt1696.initial-seeded')==='1') return; } catch {}
@@ -79,12 +86,34 @@ async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 9
   const frame = await handle.asElement().contentFrame();
   assert.ok(frame, '첫 화면 프레임을 찾았다: ' + page.frames().map(f => f.url()).join(' | '));
   return { server, ctx, page, frame, base, ownsServer, errors };
+  } catch (error) {
+    await ctx?.close().catch(() => {});
+    if (ownsServer) await new Promise(resolve => server.close(resolve));
+    throw error;
+  }
 }
 
 async function close952({ server, ctx, ownsServer = true }) {
   await ctx.close();
   if (ownsServer) await new Promise(r => server.close(r));
 }
+
+// #1923의 54번: 도우미가 중간에 던지면 부른 쪽이 반환값을 못 받아 서버·브라우저 맥락을 닫지 못했다(고정 포트였을 때는 다음 시험까지 연쇄로 실패했다).
+// 일부러 잘못된 기다림 값을 줘 도우미가 던지게 하고, 서버 포트가 풀렸는지와 열린 맥락이 없는지 본다.
+test('#1923 54번: 첫 화면 도우미가 중간에 던져도 서버와 브라우저 맥락을 닫는다', {skip: REQUIRE952 ? false : skip952, timeout: 60000}, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({headless: true});
+  try {
+    const probe = await serve({}, {port: 0});
+    const port = probe.address().port;
+    await new Promise(resolve => probe.close(resolve));
+    await assert.rejects(boot952(browser, {port, waitUntil: 'not-a-wait-state'}), /waitUntil|load|domcontentloaded/i);
+    assert.equal(browser.contexts().length, 0, '던진 뒤에 열린 브라우저 맥락이 남지 않는다');
+    const again = await serve({}, {port});
+    assert.equal(again.address().port, port, '서버가 닫혀 같은 포트를 다시 쓸 수 있다');
+    await new Promise(resolve => again.close(resolve));
+  } finally { await browser.close(); }
+});
 
 // 카드의 계산된 스타일 요약(궤도 안쪽에서 잰다).
 const cardStats = (locator) => locator.evaluateAll(es => es.map(e => {
@@ -217,11 +246,7 @@ test('#380 5번 설정의 카드 출처 단추: 저장 키를 쓰고 첫 화면�
       assert.equal(await mineBtn.getAttribute('aria-checked'), 'true', '고른 출처가 곧 표시된다');
       assert.equal(await h.page.evaluate(() => localStorage.getItem('lt41.homeCards')), 'mine', '저장 키 lt41.homeCards는 그대로다');
       // 첫 화면이 메시지를 받아 다시 그렸다 — 부팅 표식이 사라진다.
-      let reloaded = false;
-      for (let i = 0; i < 40 && !reloaded; i++) {
-        await h.page.waitForTimeout(250);
-        try { reloaded = (await h.frame.evaluate(() => window.__boot952 ?? null)) === null; } catch {}
-      }
+      const reloaded = await bootMarkerGone952(h.page);
       assert.ok(reloaded, '첫 화면은 lt41-home-cards를 받아 다시 그린다');
     } finally { await close952(h); }
   } finally { await browser.close(); }
@@ -271,8 +296,7 @@ test('#466 M2 같은 날짜 표기를 몇 번 보내도 첫 화면은 한 번만
       // 값이 실제로 바뀌면(미러를 먼저 쓴 뒤) 한 번만 다시 뜬다.
       await h.page.evaluate(() => localStorage.setItem('lt41.dateStyle', 'dash'));
       await post('dash');
-      let reloaded = false;
-      for (let i = 0; i < 40 && !reloaded; i++) { await h.page.waitForTimeout(250); reloaded = (await marker()) === null; }
+      const reloaded = await bootMarkerGone952(h.page);
       assert.ok(reloaded, '바뀐 값에는 한 번 다시 뜬다');
       await h.frame.evaluate(() => { window.__boot952 = 'v2'; });
       await post('dash'); await h.page.waitForTimeout(700);
@@ -1215,8 +1239,8 @@ test('#1437 delayed member response does not paint guest title, corrects stale h
  const {mkdirSync}=await import('node:fs');
  const {join}=await import('node:path');
  const browser=await chromium952.launch({headless:true});
- const port=Number(process.env.LT_TEST_PORT||4143);
- const server=await serve({},{ port }),base='http://127.0.0.1:'+port;
+ const port=Number(process.env.LT_TEST_PORT||0);
+ const server=await serve({},{ port }),base='http://127.0.0.1:'+server.address().port;
  const tree=tree952({subject:'시험 순간',count:3});
  const testCases=[
   {key:'member',member:true,trees:[tree],hint:false,expected:'다시, 그 순간으로.',neverGuest:true},
@@ -1286,8 +1310,8 @@ test('#1437 delayed member response does not paint guest title, corrects stale h
 test('#1437 pending center is text-free until confirmed response and reserves stable height', {skip:REQUIRE952?false:skip952,timeout:90000},async()=>{
  if(skip952)assert.fail(skip952);
  const browser=await chromium952.launch({headless:true,args:['--disable-gpu']});
- const port=Number(process.env.LT_TEST_PORT||4144);
-  const server=await serve({'/1437-harness.html':'<!doctype html><html><head><script>document.documentElement.dataset.ltAuthPhase="pending";</script></head><body data-member="out" style="margin:0"><iframe src="/v41/home.html" style="border:0;width:100vw;height:100vh"></iframe></body></html>'},{ port }),base='http://127.0.0.1:'+port;
+ const port=Number(process.env.LT_TEST_PORT||0);
+  const server=await serve({'/1437-harness.html':'<!doctype html><html><head><script>document.documentElement.dataset.ltAuthPhase="pending";</script></head><body data-member="out" style="margin:0"><iframe src="/v41/home.html" style="border:0;width:100vw;height:100vh"></iframe></body></html>'},{ port }),base='http://127.0.0.1:'+server.address().port;
  const {mkdirSync}=await import('node:fs');const {join}=await import('node:path');
  const tree=tree952({subject:'시험 순간',count:3});
  try{
@@ -1336,8 +1360,8 @@ test('#1442 title wait 400ms and slow 5s, owned empty has no example cards', {sk
  const {mkdirSync}=await import('node:fs');const {join}=await import('node:path');
  const capture=process.env.LT_HOME_1442_CAPTURE_DIR;
  const harness=(member,phase)=>`<!doctype html><html><head><script>document.documentElement.dataset.ltAuthPhase='${phase}';</script></head><body data-member='${member}' data-tree-count='0' style='margin:0'><iframe src='/v41/home.html' style='width:100vw;height:100vh;border:0'></iframe></body></html>`;
- const port=Number(process.env.LT_TEST_PORT)||4147;
- const server=await serve({'/1442-pending.html':harness('out','pending'),'/1442-empty.html':harness('in','ready'),'/1442-guest.html':harness('out','ready')},{port}),base='http://127.0.0.1:'+port;
+ const port=Number(process.env.LT_TEST_PORT)||0;
+ const server=await serve({'/1442-pending.html':harness('out','pending'),'/1442-empty.html':harness('in','ready'),'/1442-guest.html':harness('out','ready')},{port}),base='http://127.0.0.1:'+server.address().port;
  const browser=await chromium952.launch({headless:true,args:['--disable-gpu']});
  const tree=tree952({subject:'시험 순간',count:3});
  try{
@@ -1355,7 +1379,8 @@ test('#1442 title wait 400ms and slow 5s, owned empty has no example cards', {sk
     const initial=await center(frame);assert.equal(initial.title,'');
     await page.waitForTimeout(650);
     const pending=await center(frame);assert.equal(pending.loading,true);assert.equal(pending.slow,false);assert.equal(pending.motion,'none');assert.equal(pending.title,'');await snap('pending');
-    await page.waitForTimeout(4700);
+    // 신호: 느림 안내(다시 시도 단추)가 나타남. 한도는 전과 같은 4.7초라 안내가 늦게 뜨면 아래 단정이 그대로 실패한다(#1961).
+    await frame.waitForFunction(()=>{const retry=document.querySelector('#orbit')?.shadowRoot?.querySelector('.center .lt-home-pending-indicator .lt-home-pending-retry');return !!retry&&!retry.hidden},null,{timeout:4700}).catch(()=>{});
     const slow=await center(frame);assert.equal(slow.slow,true);assert.equal(slow.title,'');await snap('slow');
     await page.evaluate(t=>{window.LT41={trees:[t]};document.body.dataset.member='in';document.body.dataset.treeCount='1';document.documentElement.dataset.ltAuthPhase='ready';},tree);
     await frame.waitForFunction(()=>document.querySelector('#orbit')?.shadowRoot?.querySelector('.center h1')?.textContent==='다시, 그 순간으로.',null,{timeout:5000});
@@ -1416,7 +1441,9 @@ test('#1449 첫 화면 순간 상세 창 정보·출처·테마·누름 영역�
   const only=process.env.LT_1449_ONLY||'';
   const debug=process.env.LT_1449_DEBUG==='1';
   if(capture)mkdirSync(capture,{recursive:true});
-  const port=Number(process.env.LT_TEST_PORT||4520),base=`http://127.0.0.1:${port}`;
+  const port=Number(process.env.LT_TEST_PORT||0);
+  const server=await serve({}, {port});
+  const base=`http://127.0.0.1:${server.address().port}`;
   const at=i=>'2026-11-'+String(i+1).padStart(2,'0')+'T00:00:00.000Z';
   const scenes=[
     {key:'vertical',label:'세로 영상',url:'https://www.youtube.com/shorts/a1111111111',vertical:true,external:'YouTube에서 보기 ↗'},
@@ -1441,7 +1468,6 @@ test('#1449 첫 화면 순간 상세 창 정보·출처·테마·누름 영역�
   const failures=[],seen=new Set();
   const check=(condition,message)=>{if(!condition&&!seen.has(message)){seen.add(message);failures.push(message);}};
   const step=(tag,name)=>{if(debug)console.log('#1449 STEP',tag,name);};
-  const server=await serve({}, {port});
   const browser=await chromium952.launch({headless:true});
   try{
     for(const width of (only?[390]:[390,844,1440]))for(const theme of (only?[process.env.LT_1449_THEME||'night']:['night','garden']))for(const scene of scenes.filter(s=>s.capture!==false&&(!only||s.key===only))){
@@ -1779,7 +1805,7 @@ test('#1473 알림 띠와 숫자판 겹침 0', {skip: REQUIRE952 ? false : skip9
  try{
  for(const [width,height] of [[390,844],[844,390],[1440,900]])
  for(const theme of ['night','garden']) for(const member of [false,true]){
- const h=await boot952(browser,{width,height,member,initStorage:{'lt41.theme':theme},port:Number(process.env.LT_TEST_PORT)||4564});
+ const h=await boot952(browser,{width,height,member,initStorage:{'lt41.theme':theme},port:Number(process.env.LT_TEST_PORT)||0});
  try{
  await h.frame.waitForFunction(()=>globalThis.__LT_ORBIT_TEST__?.canvasSettled());
  await h.page.evaluate(()=>{const c=document.getElementById('updates-card');c.hidden=false;document.getElementById('updates-card-text').textContent='\uB7EC\uBE0C\uD2B8\uB9AC\uAC00 \uC0C8\uB85C\uC6CC\uC84C\uC5B4\uC694';});
@@ -1832,7 +1858,7 @@ test('#1521 머리줄과 가운데 단추 일치',{skip: REQUIRE952 ? false : sk
  const browser=await chromium952.launch({headless:true});
  try{
  for(const [width,height] of [[390,844],[844,390],[1440,900]])for(const theme of ['night','garden'])for(const member of [false,true]){
- const h=await boot952(browser,{width,height,member,initStorage:{'lt41.theme':theme},port:Number(process.env.LT_TEST_PORT)||4564});
+ const h=await boot952(browser,{width,height,member,initStorage:{'lt41.theme':theme},port:Number(process.env.LT_TEST_PORT)||0});
  try{
  await h.frame.waitForFunction(()=>globalThis.__LT_ORBIT_TEST__?.canvasSettled());
  await h.frame.waitForFunction(()=>document.getElementById('orbit')?.shadowRoot?.querySelector('.center .eyebrow')?.textContent?.trim());
@@ -2040,7 +2066,7 @@ test('#1530 late cold thumbnail recovery keeps video slot size and removes title
    if(await onboardingClose.count()&&await onboardingClose.isVisible())await onboardingClose.click();
    const media=h.frame.locator('.recent-media[data-recent-video]');await media.waitFor({state:'visible'});
    const before=await media.boundingBox();
-   await h.frame.waitForFunction(()=>document.querySelector('#orbit')?.shadowRoot?.querySelector('.recent-media')?.dataset.recentState==='failed',{timeout:15000});
+   await h.frame.waitForFunction(()=>document.querySelector('#orbit')?.shadowRoot?.querySelector('.recent-media')?.dataset.recentState==='failed',null, {timeout:15000});
    assert.equal(await media.locator('.lt-recent-fallback').count(),1,'after all cold attempts fail a title card appears');
    assert.equal(await media.locator('.recent-thumb').evaluate(img=>getComputedStyle(img).opacity),'0');
    const failed=await media.boundingBox();

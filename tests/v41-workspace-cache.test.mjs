@@ -410,3 +410,19 @@ test('#1871 큰 기록은 글자 수를 알면 문자열로 만들지 않고 보
   assert.equal(values.get('lovetree.v41.workspace-cache:last'), 'usr_a');
   assert.equal(writeCachedWorkspace(storage, 'usr_a', state, 100), true, '작은 기록은 그대로 보관한다');
 });
+
+test('#1914 이미 만든 상태 글자를 받으면 다시 만들지 않고, 저장본은 같은 것이 된다', () => {
+  const state = stateOf('서버 순간', '둘째');
+  const plain = fakeStorage(), given = fakeStorage();
+  assert.equal(writeCachedWorkspace(plain, 'member-A', state), true);
+  let stringified = 0;
+  const watched = { version: 1, get trees() { stringified += 1; return state.trees; }, prefs: state.prefs };
+  const json = JSON.stringify(state);
+  assert.equal(writeCachedWorkspace(given, 'member-A', watched, json.length, json), true);
+  assert.equal(stringified, 0, '받은 글자를 그대로 쓴다');
+  assert.equal(given.map.get(entryKey('member-A')), plain.map.get(entryKey('member-A')), '저장본 글자가 같다');
+  assert.deepEqual(readCachedWorkspace(given, 'member-A').state, state);
+  // 한도를 넘는 글자 수는 받은 글자가 있어도 보관하지 않는다.
+  assert.equal(writeCachedWorkspace(given, 'member-A', watched, WORKSPACE_CACHE_MAX_BYTES + 1, json), false);
+  assert.equal(given.map.has(entryKey('member-A')), false);
+});

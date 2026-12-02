@@ -287,7 +287,7 @@ test('#1469 화면·폭·결과 위치·비교 모드 선택을 검증한다', (
   const defaults = parseOptions([], old);
   assert.equal(defaults.screen, null);
   assert.equal(defaults.width, null);
-  assert.equal(defaults.port, 4520);
+  assert.equal(defaults.port, 0, '기본은 OS가 빈 포트를 주는 0이다(막힌 구간을 피한다)');
   assert.equal(defaults.check, false);
   const selected = parseOptions(['--screen', 'home', '--width', '1440', '--out', 'test-results/custom', '--port', '4529', '--check'], old);
   assert.deepEqual(selected.screens, ['home']);
@@ -298,6 +298,7 @@ test('#1469 화면·폭·결과 위치·비교 모드 선택을 검증한다', (
   assert.throws(() => parseOptions(['--screen', 'missing'], old), /알 수 없는 화면/);
   assert.throws(() => parseOptions(['--width', '844'], old), /알 수 없는 폭/);
   assert.throws(() => parseOptions(['--port', '4401'], old), /포트는 4520~4529/);
+  assert.throws(() => parseOptions(['--port', '0'], old), /포트는 4520~4529/, '--port를 주면 4520~4529만 받는다');
   assert.throws(() => parseOptions(['--out', '../outside'], old), /결과 위치는 저장소 안/);
 });
 
