@@ -72,6 +72,13 @@ export function normalizeChannels(value) {
   return result;
 }
 
+// #1917 47번: 고치기에서 받는 칸 목록. 여기에 없는 칸이 오면 조용히 버리지 않고 400 으로 알린다.
+export const NOTICE_FIELDS = Object.freeze([
+  'kind', 'priority', 'title', 'body', 'linkLabel', 'linkPath',
+  'audience', 'channels', 'pinned', 'dismissible', 'startsAt', 'endsAt'
+]);
+const NOTICE_FIELD_SET = new Set(NOTICE_FIELDS);
+
 export function normalizeNotice(input, previous = null, partial = false) {
   if (!input || typeof input !== 'object') throw new ApiError(400, 'notice_invalid', '공지 내용을 확인해 주세요.');
   const merged = previous || {};
@@ -225,6 +232,12 @@ export function createNoticeService({ repo, productId, admin = null, createdAtFo
       const previous = await repo.get({ productId, id });
       if (!previous) throw new ApiError(404, 'notice_not_found', '공지를 찾을 수 없어요.');
       if (previous.status !== 'draft') throw new ApiError(409, 'notice_not_editable', '게시된 공지는 고칠 수 없어요.');
+      if (input && typeof input === 'object') {
+        const unknown = Object.keys(input).filter((key) => !NOTICE_FIELD_SET.has(key));
+        if (unknown.length) {
+          throw new ApiError(400, 'notice_unknown_field', '모르는 항목이 있어요: ' + unknown.join(', '));
+        }
+      }
       const normalized = normalizeNotice(input, previous, true);
       const changed = Object.fromEntries(Object.entries(normalized).filter(([key, value]) => {
         const before = key === 'channels' ? previous.channels : key === 'linkLabel' ? previous.linkLabel : key === 'linkPath' ? previous.linkPath : previous[key];
