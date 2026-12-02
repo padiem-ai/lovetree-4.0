@@ -33,7 +33,8 @@ export function readViewCache(storage,name,{owned=false}={}){
 export function readViewPreference(member,storage,name){
   const owned=member?.snapshot?.().owned===true;
   if(owned){
-    const prefs=member.state?.()?.prefs;
+    // #1871: 설정만 읽을 때는 문서 전체를 복제하지 않는다.
+    const prefs=typeof member.prefs==='function'?member.prefs():member.state?.()?.prefs;
     if(prefs && Object.hasOwn(prefs,name))return normalize(name,prefs[name],true);
   }
   return readViewCache(storage,name,{owned});
