@@ -1535,7 +1535,7 @@ test('#1449 첫 화면 순간 상세 창 정보·출처·테마·누름 영역�
         check(facts.externalVisible===(scene.external!==null),`${tag}: 출처 없음일 때 바깥 보기 단추 숨김`);
         if(scene.external)check(facts.external===scene.external,`${tag}: 출처별 단추 문구 ${scene.external}`);
         check(facts.shell&&facts.close&&facts.close.width>=44&&facts.close.height>=44&&facts.shell.right-facts.close.right<=18&&facts.shell.top-facts.close.top<=18,`${tag}: ×는 창 오른쪽 위 안쪽`);
-        const colors=theme==='night'?{background:'rgba(7, 7, 12, 0.9)',color:'rgb(245, 241, 233)',primary:'rgb(238, 233, 224)'}:{background:'rgba(255, 253, 248, 0.98)',color:'rgb(64, 53, 54)',primary:'rgb(152, 80, 94)'};
+        const colors=theme==='night'?{background:'rgba(7, 7, 12, 0.9)',color:'rgb(245, 241, 233)',primary:'rgb(238, 233, 224)'}:{background:'rgba(255, 253, 248, 0.98)',color:'rgb(64, 53, 54)',primary:'rgb(64, 53, 54)'};
         check(facts.background===colors.background&&facts.color===colors.color&&facts.primary===colors.primary,`${tag}: ${theme} 테마 토큰 색`);
         check(facts.overflow<=1&&facts.docOverflow<=1,`${tag}: 가로 넘침 0`);
         check(facts.small.length===0,`${tag}: 보이는 단추 누름 영역 44px`);
