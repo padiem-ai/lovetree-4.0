@@ -1,0 +1,23 @@
+/* 상태 화면 한 부품 (#1940, state-notice.mjs) — 빔·불러오는 중·불러오기 실패·저장 실패·되돌리기.
+   기준 모양은 저장 실패 띠: 호박색 옅은 바탕·13px 글·누름 영역 44px 이상의 알약 단추.
+   색은 --lt-* 토큰만 쓴다(밤·정원 모두). 우선순위 강제 선언과 인라인 스타일은 쓰지 않는다. */
+
+/* 띠 — 화면 위쪽에 자리를 차지하며 놓인다. 아래 내용 위에 얹히지 않는다(저장 실패·옮긴 뒤·지운 뒤 되돌리기). */
+.lt-state-strip{flex:0 0 auto;position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 22px;background:rgba(238,190,104,.08);border-bottom:1px solid rgba(255,230,166,.35);font-size:13px;line-height:1.7}
+.lt-state-strip[hidden]{display:none}
+@media(max-width:780px){.lt-state-strip{padding:8px 12px}}
+
+/* 카드 — 가운데에 놓이는 상태 화면(빔·불러오는 중·실패). 모양은 띠와 같은 호박색 선을 쓴다. */
+.lt-state{display:grid;justify-items:center;gap:8px;word-break:keep-all;box-sizing:border-box;width:min(420px,100%);max-width:calc(100vw - 32px);margin:0 auto;padding:18px 20px;text-align:center;color:var(--lt-pearl);background:var(--lt-glass,rgba(10,10,16,.78));border:1px solid var(--lt-gold-line,rgba(255,230,166,.45));border-radius:16px}
+.lt-state-title{margin:0;font-size:16px;line-height:1.5;font-weight:700}
+.lt-state-detail{margin:0;font-size:13px;line-height:1.7}
+.lt-state[data-kind=failed]{border-color:var(--lt-rose,#d88f9c)}
+
+/* 단추 줄 — 띠와 카드가 같은 단추(보조 알약, 주 단추는 .primary). */
+.lt-state-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:4px}
+.lt-state-strip .lt-state-actions{justify-content:flex-start;margin-top:0}
+.lt-state-actions button{min-width:44px;min-height:44px;padding:7px 12px;font:inherit;font-size:13px;color:var(--lt-pearl);background:transparent;border:1px solid var(--lt-role-line,rgba(255,255,255,.3));border-radius:var(--lt-r-pill,999px);cursor:pointer}
+.lt-state-actions button:hover:not(:disabled){background:var(--lt-role-hover-bg,rgba(255,230,166,.1))}
+.lt-state-actions button.primary{color:var(--lt-primary-ink,var(--lt-btn-ink,#1a1620));background:var(--lt-primary,#eee9e0);border-color:transparent;font-weight:600}
+.lt-state-actions button:disabled{opacity:.6;cursor:default}
+.lt-state-actions button:focus-visible{outline:2px solid var(--lt-pearl);outline-offset:2px}

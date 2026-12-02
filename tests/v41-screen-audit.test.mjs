@@ -1019,7 +1019,8 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
         .filter((node) => node.textContent.includes('가입하고 7일')).length;
       return { gap: Math.round(a.top - b.bottom), text: note.textContent.trim(), noticeCount: texts };
     });
-    assert.equal(voteGap.text, '가입하고 7일이 지나면 투표할 수 있어요.', '서버 안내 문구를 그대로 담기 단추 옆에 내린다');
+    // #1929 7번: 즐겨찾기 막힘 안내는 '투표'라는 말 없이 그 일의 이름으로 낸다.
+    assert.equal(voteGap.text, '가입하고 7일이 지나면 즐겨찾기를 할 수 있어요.', '막힘 안내를 즐겨찾기 말로 담기 단추 옆에 내린다');
     assert.equal(voteGap.noticeCount, 1, '미리보기 안에 안내 문구는 하나다(상태 줄에 같은 말을 반복하지 않는다)');
     assert.ok(voteGap.gap >= -1 && voteGap.gap <= 12, `안내가 담기 단추 바로 아래 있다(거리 ${voteGap.gap}px ≤ 12px)`);
     // 하은 1회차(261116,#728 후속): 새벽(KST 0~9시, UTC 전날)에 담은 순간의 둘러보기 카드 날짜가

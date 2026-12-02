@@ -21,7 +21,7 @@ import { quickAdd, cacheMomentMediaMetadata, validateState, createTree, addMomen
 import {scoutTagCandidates,getScoutSuggestions,findScoutDuplicate,scoutKeywordsFromText} from '../public/v41/scout-draft.mjs';
 import {mkdir} from 'node:fs/promises';
 import path from 'node:path';
-import { quickTreeLineText, quickTreeAfterText, quickSubmitText, quickSavedTreeText } from '../public/v41/quick-add.mjs';
+import { quickTreeLineText, quickTreeAfterText, quickSubmitText, quickSavedTreeText, QUICK_FIRST_TREE_LINE } from '../public/v41/quick-add.mjs';
 import '../public/v41/youtube-id.mjs'; // #1060: 정본 등록을 vm 시험에도 적용한다.
 import '../public/v41/html-escape.mjs'; // A-15: 글자 막기 정본을 vm 에도 넣는다.
 
@@ -479,7 +479,9 @@ test('#638 두 번째 트리를 고른 상태에서 담으면 그 트리로 저�
 test('#638 트리가 0개면 기본 트리 문구를 보이고 treeId를 보내지 않는다', () => {
   const h = harness638({ trees: [], currentTreeId: '' });
   h.api.openQuick();
-  assert.equal(h.els['quick-tree-line'].textContent, quickTreeLineText(QUICK_INBOX_LABEL));
+  // #1940 26번: 새 회원은 '모아둔 순간'이 무엇인지 모른다 — 처음이라 새로 만들어진다는 문구를 본다.
+  assert.equal(h.els['quick-tree-line'].textContent, QUICK_FIRST_TREE_LINE);
+  assert.ok(QUICK_FIRST_TREE_LINE.includes('새로 만들어'), '새로 만들어진다는 것을 말한다');
   assert.equal(h.els['quick-tree-select'].hidden, true, '트리가 없으면 고를 것도 없다');
   h.els['quick-url'].value = URL_OK;
   h.api.renderPreview();

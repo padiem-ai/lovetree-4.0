@@ -367,5 +367,6 @@ html[data-v41-screen=network] #detailYtLink::after{content:"";position:absolute;
 html[data-v41-screen=book] :is(#detailIndexBtn){position:relative}
 html[data-v41-screen=book] :is(#detailIndexBtn)::after{content:"";position:absolute;inset:-4px 0;pointer-events:auto}
 
-/* #1782: 좁은 보드의 이어 보기 단추는 보이는 폭 36px을 유지하고 좌우 누름만 44px로 넓힌다. */
-@media(max-width:520px){html[data-v41-screen=board] #cinemaBtn::after{content:"";position:absolute;inset:-4px;pointer-events:auto}}
+/* #1782: 좁은 보드의 이어 보기 단추는 보이는 폭 36px을 유지하고 좌우 누름만 44px로 넓힌다.
+   #1939 27: 이 가상 요소가 ▶ 글자도 담으므로(위 #1526) 늘린 상자 가운데에 놓는다. 안 그러면 글자가 상자 왼쪽 위 모서리, 곧 원 밖으로 나간다. */
+@media(max-width:520px){html[data-v41-screen=board] #cinemaBtn::after{content:"";position:absolute;inset:-4px;pointer-events:auto;display:flex;align-items:center;justify-content:center}}

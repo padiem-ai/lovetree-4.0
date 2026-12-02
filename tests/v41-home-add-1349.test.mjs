@@ -449,6 +449,58 @@ test('#1600 넓은 보드·지도 상세 닫기: 움직임 줄이기에서 첫 �
  }finally{await browser.close();await new Promise(r=>server.close(r));}
 });
 
+// #1940 4번 첫 화면: 처음 기록을 읽다 실패하면 5초가 지나도 '느리게 불러오고 있어요'가 아니라 무엇이 안 됐는지와 '다시 시도'를 보인다.
+// 느림(아직 오는 중)과 실패(못 받음)를 가른다. 다시 시도하면 서버 기록으로 열린다. 가짜 서버만 쓴다.
+test('#1940 4번 첫 화면 처음 읽기 실패: 실패 문구와 다시 시도(44px 이상), 5초 뒤에도 "느리게 불러오고 있어요"로 바뀌지 않고, 누르면 기록으로 열린다', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false, timeout: 240000
+}, async () => {
+  if (unavailable) assert.fail(unavailable);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const rows = [];
+  try {
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
+      const fail = { workspace: 500 };
+      const { ctx, page, errors } = await openShellState(browser, base, { kind: 'member', screen: 'home', width, height, theme, fail });
+      const label = `${width}×${height} ${theme}`;
+      try {
+        await page.waitForTimeout(5800); // 옛 '느림' 시계(5초)가 지난 뒤에도 실패로 남아야 한다
+        const frame = page.frameLocator('#view');
+        const m = await page.evaluate(() => {
+          const root = document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.shadowRoot;
+          const box = (el) => { if (!el || el.hidden || !el.getClientRects().length) return null; const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+          const failed = root?.querySelector('.lt-home-failed');
+          const retry = failed?.querySelector('button');
+          const f = document.querySelector('#view').getBoundingClientRect();
+          const off = (b) => b && { x: b.x + f.left, y: b.y + f.top, r: b.r + f.left, b: b.b + f.top, w: b.w, h: b.h };
+          const slow = root?.querySelector('.lt-home-pending-retry');
+          return { failed: !!box(failed), text: failed?.innerText.replace(/\s+/g, ' ') || '', retry: off(box(retry)), retryText: retry?.textContent.trim(), slowShown: !!box(slow), pendingShown: !!box(root?.querySelector('.lt-home-pending-indicator')),
+            slowAnywhere: /느리게 불러오고 있어요/.test((root?.querySelector('.app')?.innerText || '') + (document.getElementById('stage-loading')?.hidden === false ? document.getElementById('stage-loading').innerText : '')), vw: innerWidth, vh: innerHeight };
+        });
+        rows.push({ label, ...m });
+        assert.ok(m.failed, `${label}: 실패 안내가 보인다`);
+        assert.match(m.text, /내 기록을 불러오지 못했어요/, `${label}: 무엇이 안 됐는지(${m.text})`);
+        assert.equal(m.retryText, '다시 시도', `${label}: 다시 시도 단추`);
+        assert.ok(m.retry.w >= 44 && m.retry.h >= 44, `${label}: 누름 영역 44×44 이상(${Math.round(m.retry.w)}×${Math.round(m.retry.h)})`);
+        assert.ok(m.retry.x >= 0 && m.retry.r <= m.vw && m.retry.b <= m.vh, `${label}: 단추가 화면 안에 있다`);
+        assert.equal(m.slowShown, false, `${label}: 실패인데 '느리게 불러오고 있어요 · 다시 시도'를 보이지 않는다`);
+        assert.equal(m.pendingShown, false, `${label}: 불러오는 중 표시를 같이 두지 않는다`);
+        assert.equal(m.slowAnywhere, false, `${label}: 어디에도 '느리게 불러오고 있어요'가 없다`);
+        fail.workspace = 0;
+        await frame.locator('.lt-home-failed button').click();
+        await page.waitForFunction(() => window.LT41?.source === 'server', null, { timeout: 30000 });
+        await page.waitForFunction(() => { const root = document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.shadowRoot; const f = root?.querySelector('.lt-home-failed'); return !f || f.hidden; }, null, { timeout: 20000 });
+        assert.deepEqual(errors, [], `${label}: 화면 오류 없음`);
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    console.log('#1940 4번 첫 화면 읽기 실패', JSON.stringify(rows));
+    await browser.close();
+    await new Promise((ok) => server.close(ok));
+  }
+});
+
 // #1804 · #1803: 첫 순간 추가 흐름의 아래 줄·배치·단추·글자 기준.
 const journeyVideo = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 const journeyDraft = { subject: '음악', step: 1, url: journeyVideo, note: '기억하고 싶은 첫 공연' };

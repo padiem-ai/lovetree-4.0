@@ -7,6 +7,7 @@
 
 import {openDialog} from './dialog-host.mjs';
 import {personHandle,personHash} from './person-route.mjs';
+import {STATE_TEXT,failedText,paintStateNotice} from './state-notice.mjs';
 
 /** 종류 이름표 — 줄 머리에 붙는다('♡ 5'·'댓글 2'·'담기 3'). 모르는 종류는 빈 값(그 줄은 그리지 않는다). */
 export const NEWS_KIND_LABEL = { heart: '♡', comment: '댓글', reply: '새 답글', favorite: '담기' };
@@ -92,6 +93,8 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
       ? ' data-news-tree="' + esc(line.treeId) + '"' +
         (line.momentId ? ' data-news-moment="' + esc(line.momentId) + '"' : '') +
         (line.kind === 'reply' && line.shareId ? ' data-news-share="' + esc(line.shareId) + '"' : '') +
+        // #1929: 내 트리에 달린 댓글 줄은 그 공유 주소를 함께 가져 — 눌렀을 때 그 순간의 댓글을 읽고 지울 창을 연다.
+        (line.kind === 'comment' && line.shareId ? ' data-news-comments="' + esc(line.shareId) + '"' : '') +
         ' tabindex="0"'
       : '';
     return `${dayRow}<li class="my-news-line" role="listitem"${targetAttrs}><span class="my-news-label">${esc(label)}</span>${last}${targetRow}${ownerRow}${aiRow}</li>`;
@@ -100,7 +103,8 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
 }
 
 export const MY_NEWS_PANEL_ID = 'my-news-panel';
-export const MY_NEWS_NOT_READY_TEXT = '소식을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.';
+// #1940 22번: 못 불러왔다는 말만 하지 않고 '다시 시도'를 함께 준다(글·단추는 상태 부품). 가짜 DOM과 화면 읽기 도구는 이 글을 읽는다.
+export const MY_NEWS_NOT_READY_TEXT = '내 소식을 불러오지 못했어요. ' + STATE_TEXT.failedDetail;
 
 /** 셸 배선. fetchNews·fetchCount는 시험에서 갈아 낀다(운영값은 shell.mjs가 community-api의 두 경로를 넘긴다). */
 export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount, getTrees = () => [], onCount = () => {}, getLocalLines = () => [], localUnread = () => 0, onLocalSeen = () => {}, onDiscover = null, onOpenLine = null, onOpenOwner = null, document: doc = globalThis.document } = {}) {
@@ -159,6 +163,7 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
       if (target && typeof onOpenLine === 'function') {
        const args={treeId:target.dataset.newsTree,momentId:target.dataset.newsMoment||''};
        if(target.dataset.newsShare)args.shareId=target.dataset.newsShare;
+       if(target.dataset.newsComments)args.commentsShareId=target.dataset.newsComments;
        onOpenLine(args);
       }
     });
@@ -170,12 +175,14 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
       event.preventDefault();
       const args={treeId:target.dataset.newsTree,momentId:target.dataset.newsMoment||''};
       if(target.dataset.newsShare)args.shareId=target.dataset.newsShare;
+      if(target.dataset.newsComments)args.commentsShareId=target.dataset.newsComments;
       onOpenLine(args);
     });
   }
   // 목록 창 — 성공하면(읽음 표시가 서버에 남았으므로) 점을 바로 지운다. 실패하면 점을 그대로 두고
   // 창 안에 안내 한 줄을 남긴다. 두 길 모두 창은 같은 틀로 열린다(접근성 이름은 창 머리글이 맡는다).
-  async function open() {
+  // 목록을 받아 그린다. 창을 여는 일(showPanel)과 떼어 두어, 실패 안내의 '다시 시도'가 창은 그대로 두고 다시 받을 수 있게 한다(#1940 22번).
+  async function load() {
     const list = $id('my-news-list');
     const error = $id('my-news-error');
     if (error) { error.hidden = true; error.textContent = ''; }
@@ -192,13 +199,25 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
       if (lines === null) {
         // 서버 소식을 못 받아도 소개 줄은 보인다(소개 줄이 없으면 지금처럼 비운다).
         list.innerHTML = local.length ? renderMyNews([], { trees: getTrees() || [], local }) : '';
-        if (error) { error.textContent = MY_NEWS_NOT_READY_TEXT; error.hidden = false; }
+        if (error) {
+          error.textContent = MY_NEWS_NOT_READY_TEXT;
+          error.hidden = false;
+          // 화면에서는 글 한 줄이 아니라 무엇이 안 됐는지와 '다시 시도'를 함께 보인다(가짜 DOM에는 replaceChildren가 없어 위의 글만 남는다).
+          if (typeof error.replaceChildren === 'function') {
+            const message = failedText('내 소식');
+            paintStateNotice(error, { kind: 'failed', title: message.title, detail: message.detail, actions: [{ label: STATE_TEXT.retry, primary: true, onClick: () => { void load(); } }] });
+          }
+        }
       } else {
         list.innerHTML = renderMyNews(lines, { trees: getTrees() || [], local });
         paint(0);
       }
     }
     try { onLocalSeen(); } catch { /* 표시만 못 바꾼다 */ }
+    return lines;
+  }
+  async function open() {
+    const lines = await load();
     if (typeof showPanel === 'function') showPanel(MY_NEWS_PANEL_ID);
     else { const panel = $id(MY_NEWS_PANEL_ID); if (panel) openDialog(panel); }
     return lines;

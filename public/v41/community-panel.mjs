@@ -236,6 +236,16 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const setVoteNote=(note,text)=>{if(!note)return;note.textContent=text;note.hidden=false;};
  // 투표 막힘(가입 7일 미만)은 단추 아래 안내 칸 하나만 내리고 상태 줄은 그대로 둔다(#903) — 다른 실패는 상태 줄로.
  const voteBlocked=answer=>answer?.code==='vote_too_new';
+ // #1929: 거절 안내는 누른 단추 바로 아래 안내 칸에 보인다 — 창 맨 아래 상태 줄에만 두면 위쪽 단추를 눌러도 변화가 안 보인다.
+ // 즐겨찾기가 막힐 때는 '투표'라는 말 없이 그 일의 이름으로 안내한다(서버 문구는 투표로 적혀 있다).
+ const FAVORITE_TOO_NEW_NOTICE='가입하고 7일이 지나면 즐겨찾기를 할 수 있어요.';
+ const rejectNote=(note,answer,favorite=false)=>{const text=favorite&&voteBlocked(answer)?FAVORITE_TOO_NEW_NOTICE:loginMessage(answer);if(note)setVoteNote(note,text);else message(text);};
+ // 댓글 쪽 거절 안내는 그 댓글 줄·쓰기 칸 바로 다음에 놓는다(이미 있으면 글만 바꾼다).
+ const nearNote=(anchor,text)=>{
+  let note=anchor.nextElementSibling?.classList?.contains('community-near-note')?anchor.nextElementSibling:null;
+  if(!note){note=el('p','community-vote-note community-near-note');note.setAttribute('role','status');anchor.after(note);}
+  note.textContent=text;note.hidden=false;
+ };
  // #792 ⑤: 표지 순간이 공개 무대일 때만 '이 무대 담기' 단추를 그 자리에서 붙인다(아니면 상자를 열지 않는다).
  // 안내 칸은 단추 바로 아래에 둔다 — 즐겨찾기·공감 단추는 윗줄에 그대로 선다.
  async function mountStageVote(item,box){
@@ -257,7 +267,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  function statButton(item,kind,label,voteNote){
   if(kind==='reaction')return reactionButtons(item,label,voteNote);
   const active=kind==='favorite'?item.stats.favored:item.stats.hearted,count=kind==='favorite'?item.stats.favorites:item.stats.hearts,b=el('button','community-mini',`${active?'✓ ':''}${smallCountLabel(label,count)}`);b.type='button';b.dataset.communityAction=kind;b.setAttribute('aria-pressed',String(active));
-  b.onclick=async()=>{const answer=await api.favorite(item.shareId,!active);if(!answer.ok){if(answer.code==='login_required')return;const text=loginMessage(answer);if(voteBlocked(answer))setVoteNote(voteNote,text);else message(text);return;}item.stats=answer.stats;render();if(kind==='favorite'&&!active)message('즐겨찾기에 넣었어요. 주인이 공개를 끄면 목록에서 사라져요.');};return b;
+  b.onclick=async()=>{const answer=await api.favorite(item.shareId,!active);if(!answer.ok){if(answer.code==='login_required')return;rejectNote(voteNote,answer,kind==='favorite');return;}item.stats=answer.stats;render();if(kind==='favorite'&&!active)message('즐겨찾기에 넣었어요. 주인이 공개를 끄면 목록에서 사라져요.');};return b;
  }
  // #678 후속·#1098 1단계: 반응은 ♡(공감) 하나를 크게 기본으로 보이고, 길게 누르면 7종 칩이 그 자리에서
  // 펼쳐진다 — 예전 '반응 남기기' 펼침 규칙(host를 칩들로 갈아끼우기)을 그대로 재사용한다. 펼침은
@@ -286,7 +296,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
     // 숫자는 #824 결정 7 규칙(3 미만은 라벨만)을 그대로 따른다.
     const b=el('button','community-mini community-reaction',`${isActive?'✓ ':''}${smallCountLabel(labels[reactionKind]||reactionKind,count)}`);
     b.type='button';b.dataset.reactionKind=reactionKind;b.dataset.communityAction='reaction';b.setAttribute('aria-pressed',String(isActive));
-    b.onclick=async()=>{const answer=await api.react(item.shareId,!isActive,reactionKind);if(!answer.ok){if(answer.code==='login_required')return;const text=loginMessage(answer);if(voteBlocked(answer))setVoteNote(voteNote,text);else message(text);return;}item.stats=answer.stats;render();};
+    b.onclick=async()=>{const answer=await api.react(item.shareId,!isActive,reactionKind);if(!answer.ok){if(answer.code==='login_required')return;rejectNote(voteNote,answer);return;}item.stats=answer.stats;render();};
     out.push(b);
    }
    return out;
@@ -310,7 +320,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   main.addEventListener('keydown',event=>{if((event.key==='Enter'||event.key===' ')&&!event.repeat)startPress();});
   main.addEventListener('keyup',event=>{if(event.key==='Enter'||event.key===' ')cancelPress();});
   // 펼침 직후에 이어지는 click은 펼침의 부산물이니 반응 토글로 이어지지 않게 한 번 삼킨다.
-  main.onclick=async()=>{if(revealed){revealed=false;return;}const answer=await api.react(item.shareId,!heartActive,'heart');if(!answer.ok){if(answer.code==='login_required')return;const text=loginMessage(answer);if(voteBlocked(answer))setVoteNote(voteNote,text);else message(text);return;}item.stats=answer.stats;render();};
+  main.onclick=async()=>{if(revealed){revealed=false;return;}const answer=await api.react(item.shareId,!heartActive,'heart');if(!answer.ok){if(answer.code==='login_required')return;rejectNote(voteNote,answer);return;}item.stats=answer.stats;render();};
   host.append(main);
   return host;
  }
@@ -340,7 +350,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
     row.append(head,body);
     const tools=el('div','community-comment-tools');
     if(comment.canEdit){const edit=el('button','community-link','수정');edit.type='button';edit.onclick=()=>startEdit(row,comment,item);tools.append(edit);}
-    if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else if(result.code!=='login_required')message(loginMessage(result));};tools.append(remove);}
+    if(comment.canDelete){const remove=el('button','community-link','삭제');remove.type='button';remove.onclick=async()=>{const result=await api.removeComment(comment.id,item===visitItem?item:undefined);if(result.ok)await refreshComments(item);else if(result.code!=='login_required')nearNote(tools,loginMessage(result));};tools.append(remove);}
     if(tools.children.length)row.append(tools);
     return row;
    };
@@ -354,7 +364,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
      event.preventDefault();submit.disabled=true;
      const result=await api.comment(item.shareId,input.value,comment.id);
      submit.disabled=false;
-     if(!result.ok){if(result.code==='login_required')return;message(loginMessage(result));return;}
+     if(!result.ok){if(result.code==='login_required')return;nearNote(form,loginMessage(result));return;}
      await refreshComments(item);
     };
     return form;
@@ -364,7 +374,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    rows.append(...threadNodes({threads:shown,rowFor,formFor,requireLogin}));
    if(!list.length)rows.append(el('p','community-muted','첫 댓글을 남겨 보세요.'));
    if(!state.expanded&&threads.length>3){const more=el('button','community-mini','댓글 모두 보기');more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
-   const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','댓글 남기기');input.maxLength=1000;input.required=true;input.placeholder='공개 트리에 남길 말을 적어 주세요.';submit.type='submit';write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){if(result.code==='login_required')return;message(loginMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted','댓글을 남기려면 로그인해 주세요. 입력은 이 화면에 남아 있어요. '),login=el('a','community-link','새 창에서 로그인');login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await refreshComments(item);};host.replaceChildren(rows,write);
+   const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','댓글 남기기');input.maxLength=1000;input.required=true;input.placeholder='공개 트리에 남길 말을 적어 주세요.';submit.type='submit';write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){if(result.code==='login_required')return;nearNote(write,loginMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted','댓글을 남기려면 로그인해 주세요. 입력은 이 화면에 남아 있어요. '),login=el('a','community-link','새 창에서 로그인');login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await refreshComments(item);};host.replaceChildren(rows,write);
   };
   if(Array.isArray(state.list)){draw();return;}
   const pending=state.pending??=api.comments(item.shareId);
@@ -387,7 +397,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const save=el('button','community-mini','저장');save.type='submit';
   const cancel=el('button','community-link','취소');cancel.type='button';
   form.append(input,save,cancel);
-  form.onsubmit=async event=>{event.preventDefault();save.disabled=true;const result=await api.editComment(comment.id,input.value,item===visitItem?item:undefined);save.disabled=false;if(!result.ok){if(result.code!=='login_required')message(loginMessage(result));return;}await refreshComments(item);};
+  form.onsubmit=async event=>{event.preventDefault();save.disabled=true;const result=await api.editComment(comment.id,input.value,item===visitItem?item:undefined);save.disabled=false;if(!result.ok){if(result.code!=='login_required')nearNote(form,loginMessage(result));return;}await refreshComments(item);};
   cancel.onclick=()=>{delete row.dataset.editing;row.replaceChildren();if(head)row.append(head);if(body)row.append(body);if(tools)row.append(tools);};
   row.append(form);
  }
@@ -514,19 +524,23 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(item===visitItem)preview.replaceChildren(head,body);
   else preview.replaceChildren(head,renderCover(item,{loading:'eager'}),body);
   // 순간 목록은 판을 그릴 때 한 번 — 응답이 늦게 와도 다시 그리기(렌더 토큰)로 오래된 표시가 남지 않게 한다.
-  mountMomentList({section:momentSection,host:momentHost,api,shareId:item.shareId,when,countLabel:smallCountLabel,selectedMoments:item===visitItem?item.moments:null,requireLogin,ownerHandle:publicOwnerHandle(item.owner)});
+  mountMomentList({section:momentSection,host:momentHost,api,shareId:item.shareId,when,countLabel:smallCountLabel,selectedMoments:item===visitItem?item.moments:null,requireLogin,ownerHandle:publicOwnerHandle(item.owner),openMomentId:item.openMoment||''});
   if(item.cover?.momentId)mountStageVote(item,stageBox);
   comments(item,{host:commentHost,heading:commentHeading,meta});
  }
  const previewParent=preview.parentNode;
- document.addEventListener?.('lt41-visit-community',async()=>{
+ document.addEventListener?.('lt41-visit-community',async event=>{
   const visit=globalThis.LT41;
-  if(!visit?.visitReadOnly||!visit.tree||preview.open)return;
-  const {tree,momentId}=visit;
+  // #1929: 주인이 내 소식의 댓글 줄에서 여는 길 — 내 트리의 그 순간을, 줄이 가리킨 공유 주소의 댓글·반응으로 연다.
+  const own=event?.detail?.shareId&&visit?.source==='server'&&visit.tree?.id===event.detail.treeId?event.detail:null;
+  // #1929: 공유 주소로 연 감상 화면(#share)에서도 같은 창을 연다. 로그아웃이면 창 대신 공통 로그인 안내로 간다.
+  if(!own&&!(visit?.visitReadOnly||visit?.source==='share')||!visit?.tree||preview.open)return;
+  if(!own&&!visit.visitReadOnly&&!canHide()){requireLogin?.({force:true});return;}
+  const {tree}=visit,momentId=own?own.momentId:visit.momentId;
   // #1443: 감상 머리에 보이는 주인 공개 아이디를 댓글의 주인 표시에도 쓴다.
   const ownerHandle=publicOwnerHandle({handle:document.body?.dataset?.ltPublicOwner||''});
-  const item={shareId:tree.id,title:tree.title,subject:tree.subject,createdAt:tree.createdAt,
-   moments:tree.moments.filter(moment=>moment.id===momentId),stats:{},...(ownerHandle?{owner:{handle:ownerHandle}}:{})};
+  const item={shareId:own?own.shareId:tree.id,title:tree.title,subject:tree.subject,createdAt:tree.createdAt,
+   moments:tree.moments.filter(moment=>moment.id===momentId),stats:{},...(ownerHandle?{owner:{handle:ownerHandle}}:{}),...(own&&momentId?{openMoment:momentId}:{})};
   visitItem=item;
   commentStates.clear();
   document.body.append(preview);
@@ -534,15 +548,17 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const close=el('button','community-link','닫기');
   close.type='button';close.onclick=()=>closeDialog(preview);
   preview.replaceChildren(message,close);
+  // #1929: 닫으면 연 단추로 초점이 돌아간다 — 머리가 다시 그려져 단추가 바뀌었으면 같은 자리 새 단추로(주인 길은 계정 단추로).
+  preview.dataset.ltReturn=own?'account-avatar':'lt-visitor-social';
   openDialog(preview);
   const answer=await api.socialStats(item.shareId);
-  if(!preview.open||visitItem!==item||globalThis.LT41?.tree?.id!==item.shareId)return;
+  if(!preview.open||visitItem!==item||globalThis.LT41?.tree?.id!==tree.id)return;
   if(!answer.ok){message.textContent=loginMessage(answer);return;}
   item.stats=answer.stats;
   renderPreview(item);
  });
  globalThis.window?.addEventListener?.('hashchange',()=>{if(visitItem&&preview.open)closeDialog(preview);});
- function openPreview(item){selectedId=item.shareId;renderPreview(item);if(!preview.open){openDialog(preview);historyLayers.open('tree-preview',()=>closeDialog(preview));}}
+ function openPreview(item){delete preview.dataset.ltReturn;selectedId=item.shareId;renderPreview(item);if(!preview.open){openDialog(preview);historyLayers.open('tree-preview',()=>closeDialog(preview));}}
  function card(item){
   const titleText=displayTreeTitle(item.title),momentText=item.cover?.title||'공개된 순간';
   const weekly=weeklyNote(item),metaText=`${item.cover?.emotion||item.emotions?.[0]||'공개'} · ${when(item.createdAt)} · ${smallCountLabel('공감',item.stats?.hearts||0)}${weekly?` · ${weekly}`:''}`;
@@ -585,7 +601,10 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   if(requestId!==loadId)return;
   loading=false;
   noFollows=!!followed?.ok&&Array.isArray(followed.items)&&!followed.items.length;
-  if(!answer.ok){message(answer.message||'공개 트리를 불러오지 못했어요.');more.hidden=true;more.disabled=false;render();return;}
+  if(!answer.ok){message(answer.message||'공개 트리를 불러오지 못했어요.');more.hidden=true;more.disabled=false;render();
+   // #1940 4번: 대기 덮개가 '불러오는 중'으로 이 실패를 가리지 않게 알린다(셸이 실패와 '다시 시도'를 보인다).
+   if(!append&&currentTab==='trees'&&typeof document.dispatchEvent==='function')document.dispatchEvent(new CustomEvent('lt41:explore-load-failed',{detail:{noun:'공개 트리',retry:()=>{void load(false);}}}));
+   return;}
   treesLoaded=true;items=append?[...items,...answer.items]:answer.items;cursor=answer.nextCursor||'';more.hidden=!cursor;more.disabled=false;
   if(ownerHandle){ownerCount=Number(answer.owner?.treeCount)||0;paintOwner();}
   if(!append){

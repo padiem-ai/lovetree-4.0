@@ -9,7 +9,8 @@
  *   그림 = 저장된 공개 썸네일, 첫 순간이 YouTube 면 i.ytimg.com hqdefault, 아니면 기본 카드 그림.
  * - 계정 이름·아이디·이메일·내부 id(트리·순간 id)는 HTML 어디에도 쓰지 않는다.
  *   직접 올린 사진(/api/media/)은 카드 그림으로 쓰지 않는다(#427 전까지).
- * - 취소·삭제·없는 공유는 '공유가 취소되었어요' 기본 카드(noindex)이고, 사람은 첫 화면으로 보낸다.
+ * - 취소·삭제·없는 공유는 '공유가 취소되었어요' 기본 카드(noindex)이고, 사람은 공유 주소로 보낸다
+ *   (#1929: 앱이 '공유가 취소됐어요' 안내 화면을 보인다 — 첫 화면으로 보내면 이유를 알 수 없다).
  *   서버에 닿지 못했을 때는 중립 기본 카드(noindex)를 주고, 사람은 공유 주소로 보낸다(앱이 상태를 알려 준다).
  */
 import { jsonError, upstreamOrigin, proxyProofHeaders } from './proxy.js';
@@ -218,7 +219,7 @@ export function createTreePreview({ fetcher = (...args) => fetch(...args), timeo
       return respondRedirect(request, appShareUrl(url, shareId, card.view));
     }
     if (canceledShare) {
-      return bot ? canceled() : respondRedirect(request, appHomeUrl(url));
+      return bot ? canceled() : respondRedirect(request, appShareUrl(url, shareId, 'book'));
     }
     // 서버에 닿지 못했거나 예상 밖 응답 — 중립 기본 카드(noindex)를 주고, 사람은 공유 주소로 보낸다.
     const html = cardHtml({

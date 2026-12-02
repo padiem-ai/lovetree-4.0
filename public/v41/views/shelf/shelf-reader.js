@@ -8,6 +8,8 @@ import { mountExpandControls } from '../../yt-expand.mjs';
 
 export function createReader(deps) {
   const { $, $$, state, getBook, showToast, save, renderShelf, getShelfCard } = deps;
+  // #1920 3: 표지 끌기 상태. shelf.js 가 만든 drag 는 이 파일로 넘어오지 않아 끌 때마다 'drag is not defined' 예외로 죽었다 — 쓰는 곳(bindBookDrag)이 직접 가진다.
+  const drag = { active: false, mode: '', startX: 0, startY: 0, moved: false, startProgress: 0 };
   const esc = escapeShelf;
   const leftMarkup = leftPageMarkup, rightMarkup = rightPageMarkup;
   const youtubeId = (url) => youtubeIdOf(url, window.LTMedia && window.LTMedia.describe);

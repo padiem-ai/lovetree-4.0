@@ -1503,6 +1503,8 @@ test('#1449 첫 화면 순간 상세 창 정보·출처·테마·누름 영역�
         const cue=await h.frame.locator('.recent-detail-cue').evaluateAll(els=>els.map(el=>({text:el.textContent,opacity:getComputedStyle(el).opacity}))).catch(()=>[]);
         check(cue.length===1&&cue[0].text.includes('자세히'),`${tag}: 제목 옆 자세히 안내`);
         if(width===390)check(cue[0]?.opacity==='1',`${tag}: 터치에서 자세히 안내 상시 표시`);
+        // #1939 27: 터치(390)에서는 제목 옆 '자세히 ›' 하나만 보인다. 아래 줄의 '자세히 보기 →'까지 함께 보이던 중복을 막는다(글자는 남아 있어 아래 문구 시험은 그대로).
+        if(width===390){const shown=await h.frame.locator('.recent-meta').evaluate(el=>[...el.querySelectorAll('*')].filter(node=>node.children.length===0&&/자세히/.test(node.textContent||'')&&node.getClientRects().length>0).length);check(shown===1,`${tag}: 카드 안 '자세히' 안내는 하나만 보인다(${shown}개)`);}
         const copy=await h.frame.locator('.recent-meta').textContent();
         check(copy.includes('자세히 보기')&&!copy.includes('이어 보기'),`${tag}: 설명 줄 문구는 자세히 보기`);
         await h.frame.locator('.recent-head').click();
@@ -1939,7 +1941,21 @@ test('#1535 deployment chunk recovery is bounded and shared by the home frame', 
         if(mode==='always'){
           const notice=page.locator('#lt-deploy-recovery button');
           await notice.waitFor({state:'visible',timeout:15000});
-          assert.equal(await notice.textContent(),'\uc0c8 \ubc84\uc804\uc774 \uc788\uc5b4\uc694 \u2014 \ub2e4\uc2dc \ubd88\ub7ec\uc624\uae30');
+          // #1940 21번: 검은 화면에 네모 단추 하나만 두지 않는다 — 무슨 일인지(제목)와 할 일(설명·단추)을 상태 부품으로 보인다.
+          assert.equal((await notice.textContent()).trim(),'다시 불러오기');
+          const card=await page.evaluate(()=>{
+            const box=document.getElementById('lt-deploy-recovery'),state=box.querySelector('.lt-state'),button=box.querySelector('button');
+            const rect=el=>{const r=el.getBoundingClientRect();return {x:r.left,y:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height};};
+            const title=box.querySelector('.lt-state-title'),detail=box.querySelector('.lt-state-detail');
+            return {title:title?.textContent.trim(),detail:detail?.textContent.trim(),titleSize:title?parseFloat(getComputedStyle(title).fontSize):0,state:state?rect(state):null,button:rect(button),buttonBg:getComputedStyle(button).backgroundColor,buttonCount:box.querySelectorAll('button').length,vw:innerWidth,vh:innerHeight};
+          });
+          assert.equal(card.title,'새 버전이 나왔어요','제목이 있다');
+          assert.match(card.detail,/새로 불러오면/,'다음에 할 일을 알려 준다');
+          assert.ok(card.titleSize>=16,'제목 글자 16px 이상');
+          assert.equal(card.buttonCount,1,'단추는 하나');
+          assert.ok(card.button.w>=44&&card.button.h>=44,'누름 영역 44×44 이상');
+          assert.notEqual(card.buttonBg,'rgba(0, 0, 0, 0)','주 단추 모양(바탕)이 붙어 있다');
+          assert.ok(card.state&&card.state.x>=0&&card.state.r<=card.vw&&card.state.y>=0&&card.state.b<=card.vh,'안내 카드가 화면 안에 있다');
           assert.equal(await page.evaluate(()=>sessionStorage.getItem('lt41.deployRecovery.v1')),'1');
         }else{
           await page.waitForFunction(()=>performance.getEntriesByType('navigation')[0]?.type==='reload',null,{timeout:15000});
