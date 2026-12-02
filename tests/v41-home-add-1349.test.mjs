@@ -98,7 +98,9 @@ test('#1349 가운데 순간 추가: 390·1440 × 밤·정원 × 로그인·방�
 });
 
 async function serve1514(routes){
- const basePort=Number(process.env.LT_TEST_PORT||4580);
+ // 환경값이 없으면 OS가 빈 포트를 준다(막힌 구간을 피한다). 환경값을 주면 그 번호부터 열 개를 차례로 시도한다.
+ const basePort=Number(process.env.LT_TEST_PORT||0);
+ if(!basePort)return serve(routes,{port:0});
  for(let port=basePort;port<basePort+10;port++){
   try{return await serve(routes,{port})}catch(error){if(error?.code!=='EADDRINUSE')throw error}
  }

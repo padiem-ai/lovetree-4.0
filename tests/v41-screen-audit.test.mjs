@@ -616,7 +616,7 @@ test('#657 화면 공통 검사기: 아홉 화면 둘레·스크롤 주인 관�
   const baseline = JSON.parse(readFileSync(new URL('./fixtures/frame-observation-baseline.json', import.meta.url), 'utf8'));
   const shard = process.env.LT_SCREEN_AUDIT_SHARD || '';
   const outputDir = fileURLToPath(new URL('../test-results/v41-frame-observation/' + (shard || 'all') + '/', import.meta.url));
-  const port = Number(process.env.LT_TEST_PORT || 4401);
+  const port = Number(process.env.LT_TEST_PORT || 0);
   const server = await serve({}, { port });
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
@@ -4128,7 +4128,7 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
       const page = await ctx.newPage();
       try {
         await page.goto(base+'/v41/?account=1#home',{waitUntil:'load'});
-        await page.waitForFunction(()=>window.LT41?.trees?.length===1,{timeout:25000});
+        await page.waitForFunction(()=>window.LT41?.trees?.length===1,null, {timeout:25000});
         const open = async file => {
           await page.evaluate(f=>document.querySelector('[data-view="'+f+'"]')?.click(),file);
           await page.waitForFunction(f=>{
