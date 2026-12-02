@@ -68,6 +68,8 @@ export function createScreens(deps) {
 
   function hideFrames(emptyFile = null) {
     clearViewNavigation(document.defaultView);
+    // #1929: 앞서 시작한 화면 교대는 취소한다 — 두 장을 비운 뒤 늦게 끝난 교대가 빈 장을 앞으로 올려 흰 화면이 남았다.
+    viewToken++;
     if (emptyScreen?.file !== emptyFile) emptyScreen = null;
     for (const f of frames()) {
       f.hidden = true;

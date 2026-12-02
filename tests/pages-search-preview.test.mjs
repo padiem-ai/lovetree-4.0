@@ -103,7 +103,7 @@ test('유튜브 허용 그림만 쓰고 다른 외부·비공개·위험 주소�
   assert.equal(cardImageFor(null), '');
 });
 
-test('취소·삭제·없는 공유는 취소 카드(noindex)이고 사람은 첫 화면으로 간다', async () => {
+test('취소·삭제·없는 공유는 취소 카드(noindex)이고 사람은 앱의 안내 화면(공유 주소)으로 간다', async () => {
   for (const status of [404, 410]) {
     const fetcher = recorder(jsonReply({ error: { code: 'share_not_found' } }, status));
     const bot = await call(`${DEV}/t/${SHARE_ID}`, { ua: 'kakaotalk 10.0', fetcher });
@@ -113,7 +113,8 @@ test('취소·삭제·없는 공유는 취소 카드(noindex)이고 사람은 �
     assert.match(html, new RegExp(`<meta property="og:image" content="${CARD_IMAGE_URL}">`));
     const human = await call(`${PROD}/t/${SHARE_ID}`, { fetcher });
     assert.equal(human.status, 302);
-    assert.equal(human.headers.get('location'), `${PROD}/`);
+    // #1929: 첫 화면으로 보내면 거둔 공유의 이유를 알 수 없다 — 앱이 '공유가 취소됐어요' 안내를 보이도록 공유 주소로 보낸다.
+    assert.equal(human.headers.get('location'), `${PROD}/#share/${SHARE_ID}/book`);
   }
 });
 

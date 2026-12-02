@@ -92,6 +92,8 @@ export function renderMyNews(lines, { trees = [], local = [] } = {}) {
       ? ' data-news-tree="' + esc(line.treeId) + '"' +
         (line.momentId ? ' data-news-moment="' + esc(line.momentId) + '"' : '') +
         (line.kind === 'reply' && line.shareId ? ' data-news-share="' + esc(line.shareId) + '"' : '') +
+        // #1929: 내 트리에 달린 댓글 줄은 그 공유 주소를 함께 가져 — 눌렀을 때 그 순간의 댓글을 읽고 지울 창을 연다.
+        (line.kind === 'comment' && line.shareId ? ' data-news-comments="' + esc(line.shareId) + '"' : '') +
         ' tabindex="0"'
       : '';
     return `${dayRow}<li class="my-news-line" role="listitem"${targetAttrs}><span class="my-news-label">${esc(label)}</span>${last}${targetRow}${ownerRow}${aiRow}</li>`;
@@ -159,6 +161,7 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
       if (target && typeof onOpenLine === 'function') {
        const args={treeId:target.dataset.newsTree,momentId:target.dataset.newsMoment||''};
        if(target.dataset.newsShare)args.shareId=target.dataset.newsShare;
+       if(target.dataset.newsComments)args.commentsShareId=target.dataset.newsComments;
        onOpenLine(args);
       }
     });
@@ -170,6 +173,7 @@ export function mountMyNews({ $ = null, showPanel = null, fetchNews, fetchCount,
       event.preventDefault();
       const args={treeId:target.dataset.newsTree,momentId:target.dataset.newsMoment||''};
       if(target.dataset.newsShare)args.shareId=target.dataset.newsShare;
+      if(target.dataset.newsComments)args.commentsShareId=target.dataset.newsComments;
       onOpenLine(args);
     });
   }
