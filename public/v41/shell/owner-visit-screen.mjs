@@ -5,11 +5,6 @@ import {setVisitMode,setVisitPrefs,setVisitTheme,isVisitMode} from '../visit-mod
 
 export const VISIT_FILES={shelf:'track32-bookshelf.html',tree:'track61-tree.html',book:'track59-sketchbook.html',board:'track58-pinboard.html',network:'track56-network.html'};
 
-export const personVisitView=hash=>{
- const parts=String(hash).split('/');
- return Object.hasOwn(VISIT_FILES,parts[2]||'')?parts[2]:null;
-};
-
 export function captureVisitStorage(storage=globalThis){
  const read=kind=>{try{const source=storage[kind+'Storage'];return Object.fromEntries(Object.keys(source).sort().map(key=>[key,String(source.getItem(key))]));}catch{return {};};};
  return {local:read('local'),session:read('session')};
