@@ -101,8 +101,9 @@ test('#1679 draft and ready PR without changed screens may skip screen jobs', ()
 test('#1679 ready_for_review triggers the same PR-scoped preview workflow', () => {
   const workflow = readFileSync(new URL('../.github/workflows/preview-check.yml', import.meta.url), 'utf8');
   assert.match(workflow, /types:\s*\[[^\]]*opened[^\]]*synchronize[^\]]*reopened[^\]]*ready_for_review[^\]]*\]/);
-  assert.match(workflow, /group:\s*preview-check-\$\{\{\s*github\.event\.pull_request\.number\s*\|\|\s*github\.run_id\s*\}\}/);
-  assert.match(workflow, /cancel-in-progress:\s*true/);
+  // #1925: main push 전용 그룹이 생겨 식이 길어졌다. PR 실행의 그룹(preview-check-<PR 번호>)과 앞 실행 취소는 그대로다.
+  assert.ok(workflow.includes("format('preview-check-{0}', github.event.pull_request.number || github.run_id)"));
+  assert.ok(workflow.includes("  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"));
   assert.match(workflow, /READY_PR:\s*\$\{\{\s*github\.event_name == 'pull_request' && !github\.event\.pull_request\.draft\s*\}\}/);
   assert.doesNotMatch(workflow, /if:\s*always\(\)/, '취소를 막는 always 조건은 남지 않는다');
 });
@@ -169,4 +170,100 @@ test('preview-check if expressions are single complete GitHub expressions', () =
     return isComplete ? [] : [index + 1];
   });
   assert.deepEqual(invalidLines, [], 'if expression must have no text outside one expression');
+});
+
+// #1925: main push도 예약 실행과 같은 '전체' 길을 탄다 — 화면 잡은 모두 돌고 미리보기 배포 검사는 건너뛴다.
+const fullGate = (overrides = {}) => ({
+  result: 'success', outputs: { mode: 'full', changed: 'true', jobs: 'all', preview_required: 'false', ...overrides }
+});
+const fullRun = (gateResult = fullGate(), screenResult = 'success') => {
+  const needs = { 'screen-changes': gateResult, deploy: { result: 'skipped' } };
+  for (const name of SCREENS) needs[name] = { result: screenResult };
+  return needs;
+};
+
+test('#1925 main push 전체 실행: 화면 잡이 모두 성공하고 배포 검사를 건너뛰면 통과한다(예약·수동 실행도 같다)', () => {
+  for (const eventName of ['push', 'schedule', 'workflow_dispatch']) {
+    const r = checkScreenResults(fullRun(), { eventName });
+    assert.equal(r.ok, true, eventName + ' ' + JSON.stringify(r.failures));
+    assert.equal(r.previewNote, '', '전체 실행은 PR용 배포 생략 안내를 남기지 않는다');
+  }
+  assert.equal(checkScreenResults(fullRun()).ok, true, '사건 이름 없이 부르던 옛 호출도 그대로다');
+});
+
+test('#1925 main push 전체 실행: 화면 잡 하나라도 실패·취소·건너뜀·누락이면 실패한다', () => {
+  for (const status of ['failure', 'cancelled', 'skipped']) {
+    for (const name of ['screen-home', 'screen-common-b']) {
+      const needs = fullRun();
+      needs[name] = { result: status };
+      const r = checkScreenResults(needs, { eventName: 'push' });
+      assert.equal(r.ok, false, name + ' ' + status);
+      assert.ok(r.failures.some(line => line.includes(name)), JSON.stringify(r.failures));
+    }
+  }
+  const missing = fullRun();
+  delete missing['screen-board'];
+  assert.equal(checkScreenResults(missing, { eventName: 'push' }).ok, false);
+  assert.equal(checkScreenResults(fullRun(fullGate(), 'skipped'), { eventName: 'push' }).ok, false, '모두 건너뛰고 초록이 되지 않는다');
+});
+
+test('#1925 main push 전체 실행: 전체가 아닌 판정·배포 검사 실행·판정 실패는 거부한다', () => {
+  const ranDeploy = { result: 'success', outputs: { previewUrl: 'https://candidate.lovetree-4-0.pages.dev', postdeploy: 'success' } };
+  const cases = {
+    '일부 잡만 고름': fullRun(fullGate({ jobs: 'screen-home,screen-common-a,screen-common-b' })),
+    '화면 안 바뀜으로 판정': fullRun(fullGate({ changed: 'false', jobs: 'none' }), 'skipped'),
+    '미리보기 필요로 판정': fullRun(fullGate({ preview_required: 'true' })),
+    '배포 검사가 돌았다': { ...fullRun(), deploy: ranDeploy },
+    '배포 검사가 실패했다': { ...fullRun(), deploy: { result: 'failure' } },
+    '판정 잡 실패': fullRun({ ...fullGate(), result: 'failure' }, 'skipped')
+  };
+  for (const [label, needs] of Object.entries(cases)) {
+    for (const eventName of ['push', 'schedule'])
+      assert.equal(checkScreenResults(needs, { eventName }).ok, false, eventName + ': ' + label);
+  }
+});
+
+test('#1925 사건과 판정 방식이 어긋나면 거부한다 — main push가 PR 길로, PR이 전체 길로 판정되지 않는다', () => {
+  // main push인데 PR 길(안 바뀜 → 화면 잡 모두 건너뜀)로 판정되면 아무것도 돌리지 않고 초록이 된다.
+  const prPath = results('skipped', gate('success', 'false'));
+  assert.equal(checkScreenResults(prPath).ok, true, '사건 이름 없이 부르던 옛 호출은 그대로다');
+  assert.equal(checkScreenResults(prPath, { eventName: 'pull_request' }).ok, true, 'PR에서는 맞는 길이다');
+  for (const eventName of ['push', 'schedule', 'workflow_dispatch']) {
+    const r = checkScreenResults(prPath, { eventName });
+    assert.equal(r.ok, false, eventName);
+    assert.ok(r.failures.some(line => line.includes('run mode does not match event')), JSON.stringify(r.failures));
+  }
+  // PR인데 전체 길이면 필수인 미리보기 배포 검사를 건너뛴 채 통과할 수 있다.
+  assert.equal(checkScreenResults(fullRun(), { eventName: 'pull_request' }).ok, false);
+  const ready = results('success', gate('success', 'true'));
+  ready['screen-changes'].outputs.mode = 'pr';
+  assert.equal(checkScreenResults(ready, { eventName: 'pull_request', readyPr: true }).ok, true, 'PR의 보통 길은 그대로 통과한다');
+});
+
+test('#1925 워크플로: main push는 전체 길을 타고, 배포 검사·겉모습 비교는 PR에서만 돌며, 도는 main 실행을 취소하지 않는다', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/preview-check.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const body = name => {
+    const head = new RegExp('^  ' + name + ':\\n', 'm').exec(workflow);
+    assert.ok(head, '잡 없음 ' + name);
+    const tail = workflow.slice(head.index + head[0].length);
+    const next = /^  [\w-]+:\n/m.exec(tail);
+    return tail.slice(0, next?.index ?? tail.length);
+  };
+  const triggers = workflow.slice(workflow.indexOf('\non:\n'), workflow.indexOf('\npermissions:\n'));
+  assert.match(triggers, /\n  push:\n    branches: \[main\]\n/);
+  assert.doesNotMatch(triggers, /paths(-ignore)?:|tags:/, 'main push는 바뀐 파일과 상관없이 전체를 돈다');
+  assert.match(triggers, /cron: "0 2,10,18 \* \* \*"/, '예약 전체 실행은 그대로 둔다');
+  // PR이 아닌 사건은 모두 같은 '전체' 길: 모든 화면 잡, 미리보기 불필요.
+  assert.ok(body('screen-changes').includes([
+    "          if [ '${{ github.event_name }}' != 'pull_request' ]; then",
+    "            echo 'mode=full' >> \"$GITHUB_OUTPUT\"",
+    "            printf '%s\\n' changed=true map_changed=true jobs=all screens=all preview_required=false >> \"$GITHUB_OUTPUT\"",
+    '            exit 0'
+  ].join('\n')), '전체 길 판정은 사건 이름으로만 가른다');
+  assert.match(body('deploy'), /\n    if: \$\{\{ !cancelled\(\) && github\.event_name == 'pull_request' && /, '미리보기 배포 검사는 PR에서만');
+  assert.match(body('visual'), /\n    needs: \[deploy, screen-changes\]\n    if: needs\.deploy\.result == 'success' && /, '겉모습 비교는 배포 검사가 성공했을 때만');
+  assert.ok(body('preview').includes('EVENT_NAME: ${{ github.event_name }}'), '모음 잡이 사건 이름을 판정기에 넘긴다');
+  // 동시성: main push는 전용 그룹에서 묶여 돈다(자세한 단언은 tests/ci-main-alert.test.mjs). 도는 실행을 취소하지 않는다.
+  assert.match(workflow, /\nconcurrency:\n  group: \$\{\{ github\.event_name == 'push' && 'preview-check-main-push' \|\| /);
+  assert.doesNotMatch(workflow, /cancel-in-progress:\s*true/, '진행 중인 실행을 무조건 취소하는 그룹은 없다');
 });
