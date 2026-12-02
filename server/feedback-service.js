@@ -94,6 +94,15 @@ function boardRow(row) {
   return {...row, displayTitle: row.title || firstLine(row.body)};
 }
 
+// #1917 2번: 글쓴이에게 가는 응답에는 운영자 전용 칸(운영 메모·이슈 번호)을 넣지 않는다.
+// 운영센터 응답은 boardRow 그대로라 이 칸들이 남는다.
+const OPERATOR_ONLY_FIELDS = Object.freeze(['memo', 'issueNumber']);
+function authorRow(row) {
+  const item = boardRow(row);
+  for (const key of OPERATOR_ONLY_FIELDS) delete item[key];
+  return item;
+}
+
 // #678 후속: 덧붙임을 고객에게 내려 줄 때의 모양 — 커뮤니티 댓글의 publicComment와 같은 방식
 // (mine·edited·canEdit·canDelete). 답변자 신원(subject)과 고친 시각 값은 고객에게 내리지 않는다
 // (고쳤는지 여부만 알리고, 시각은 운영센터 상세의 응답이 그대로 가진다).
@@ -217,7 +226,7 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
     requirePrincipal(principal);
     if(!await isAiCustomer(principal))throw new ApiError(403,'ai_customer_only','AI 고객만 볼 수 있어요.');
     const row=await feedbackRepo.todayJournal({productId,subjectId:principal.subjectId});
-    return row?boardRow(row):null;
+    return row?authorRow(row):null;
    },
 
    /** 내 글(의견·일지). 의견은 고객용 답글·상태를 함께 본다. */
@@ -226,7 +235,7 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
     const posts=await feedbackRepo.listBySubject({productId,subjectId:principal.subjectId});
     const out=[];
     for(const post of posts){
-     const item=boardRow(post);
+     const item=authorRow(post);
      if(item.kind==='opinion'){
       const replies=await feedbackRepo.listReplies({productId,postId:item.id});
       // #611 4번: 고객이 직접 덧붙인 줄과 운영센터 답글을 구분한다(mine).

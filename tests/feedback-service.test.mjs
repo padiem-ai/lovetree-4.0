@@ -697,3 +697,29 @@ test('로그인 의견은 접속 확인과 관계없이 계정 기준이다', as
     body: {category: 'bug', body: '다른 계정'}
   })).status, 201);
 });
+
+// #1917 2번: 글쓴이에게 가는 응답에는 운영자 전용 칸(운영 메모·이슈 번호)이 없어야 한다.
+test('내 의견 응답에는 운영 메모와 이슈 번호가 없다', async () => {
+  const {call} = setup();
+  const created = await call('POST', '/api/feedback', {
+    account: 'alice', ip: '203.0.113.1',
+    body: {category: 'bug', body: '메모가 붙을 의견'}
+  });
+  const id = created.body.id;
+  const patched = await call('PATCH', '/api/admin/feedback/' + id, {
+    account: 'admin', body: {status: 'reviewing', memo: '운영자만 보는 메모', issueNumber: '#1917'}
+  });
+  assert.equal(patched.status, 200);
+  assert.equal(patched.body.feedback.memo, '운영자만 보는 메모');
+
+  const mine = await call('GET', '/api/board/mine', {account: 'alice'});
+  assert.equal(mine.status, 200);
+  const post = mine.body.posts.find((entry) => entry.id === id);
+  assert.ok(post, '내 의견 목록에 그 글이 있어야 한다');
+  assert.equal('memo' in post, false, '글쓴이 응답에 운영 메모가 없어야 한다');
+  assert.equal('issueNumber' in post, false, '글쓴이 응답에 이슈 번호가 없어야 한다');
+
+  const detail = await call('GET', '/api/admin/feedback/' + id, {account: 'admin'});
+  assert.equal(detail.body.feedback.memo, '운영자만 보는 메모');
+  assert.equal(detail.body.feedback.issueNumber, '#1917');
+});
