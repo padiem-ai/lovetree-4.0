@@ -265,7 +265,10 @@ test('#1870 413 거부: 기기 보관 한도 안이면 남겼다고 알리고, �
   const status=await session.act('retry');
   assert.equal(status.phase,'rejected');
   assert.equal(status.detail,tooLarge1870.message);
-  assert.match(status.note,/이 기기에 남겨 두었어요/);
+  // #1914: 보관소는 이 탭의 임시 저장소다 — 새로고침은 견디지만 탭을 닫으면 사라진다고 사실대로 알린다.
+  assert.match(status.note,/이 탭에 남겨 두었어요/);
+  assert.match(status.note,/탭을 닫으면 사라져요/);
+  assert.doesNotMatch(status.note,/화면을 닫아도/);
   assert.deepEqual(status.actions.map(a=>a.name),['backup']);
   assert.equal(draftStorage.length,1,'거부된 기록을 기기에 보관');
   session.dispose();

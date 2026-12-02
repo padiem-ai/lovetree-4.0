@@ -9,6 +9,7 @@ import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-re
 import { createTree, addMoment, validateState, EMPTY_STATE, MAX_TREES } from '../public/v41/domain.mjs';
 import { guardWorkspaceState, repairTreeForRead, workspaceSkeletonOk } from '../public/v41/workspace-guard.mjs';
 import { serializeState, diffStateByTree, treeJson } from '../public/v41/state-serial.mjs';
+import { readCachedWorkspace } from '../public/v41/workspace-cache.mjs';
 
 /**
  * 보유 저장 클라이언트 규칙(#1815 1차) 시험.
@@ -575,4 +576,387 @@ test('#1871 깨진 트리 1개 + 화면의 트리 순서 변경(전체 검증 PA
   assert.deepEqual(bodies[0].treeOrder, [h.c.id, h.a.id, h.b.id], '순서 변경은 treeOrder로 간다(서버는 전체 검증 경로)');
   assert.equal(Buffer.compare(await h.bytesNow(), h.originalBytes), 0, '순서 변경 뒤에도 깨진 트리 바이트가 그대로다');
   assert.deepEqual((await h.storedTrees()).filter(tree => tree.id !== h.broken.id).map(tree => tree.id), [h.c.id, h.a.id, h.b.id]);
+});
+
+// ---------------------------------------------------------------- #1914 저장 충돌 처리
+// 실제 서버 처리기(server/http.js + workspace-service + 메모리 저장소)에 회원 세션 여러 개를 붙여 본다.
+// 저장은 대기 시간에 기대지 않고 session.act('retry')로 끝까지 밀어 넣는다(저장 대기는 끝나지 않는 약속).
+const PRODUCT_1914 = 'lovetree-1914-test';
+const SUBJECT_1914 = 'usr_1914';
+async function account1914({ prefs = { theme: 'garden' } } = {}) {
+  const repo = createMemoryWorkspaceRepo();
+  const service = createWorkspaceService({ repo, productId: PRODUCT_1914 });
+  const handle = createApiHandler({ authenticate: async () => ({ productId: PRODUCT_1914, subjectId: SUBJECT_1914 }), service, productId: PRODUCT_1914 });
+  const x = createTree({ ...baseFields, title: '엑스' }, CLOCK), y = createTree({ ...baseFields, title: '와이' }, CLOCK);
+  await repo.commit({ productId: PRODUCT_1914, subjectId: SUBJECT_1914, doc: { version: 1, trees: [x, y], prefs }, expectedRevision: 0, clientKey: 'seed', requestHash: 'seed' });
+  const stored = () => repo.load({ productId: PRODUCT_1914, subjectId: SUBJECT_1914 });
+  // 기기 하나: 요청 기록과, 응답을 못 받게 하거나(서버는 처리함) 요청이 닿지 못하게 하는 손잡이를 둔다.
+  function device(name, { draftStorage = null, cacheStorage = null, onState = () => {} } = {}) {
+    const requests = [], hooks = { loseResponse: 0, loseRequest: 0, failSummary: 0, answer429: 0, answer500: 0 };
+    let keys = 0;
+    const fetchImpl = async (url, init = {}) => {
+      const target = new URL(url, 'http://local');
+      const method = init.method || 'GET';
+      const summary = target.searchParams.get('view') === 'summary';
+      if (method === 'GET' && target.pathname === '/api/workspace' && !target.search) target.search = '?features=bound-writes,delta-writes';
+      if (summary && hooks.failSummary > 0) { hooks.failSummary -= 1; requests.push({ method: 'GET', summary, status: 0 }); throw new TypeError('연결 끊김'); }
+      const body = typeof init.body === 'string' ? init.body : '';
+      const sent = method === 'GET' ? null : JSON.parse(body);
+      if (sent && hooks.loseRequest > 0) { hooks.loseRequest -= 1; requests.push({ method, key: sent.clientKey, expected: sent.expectedRevision, body, status: 0, reached: false }); throw new TypeError('연결 끊김'); }
+      if (sent && hooks.answer429 > 0) {
+        hooks.answer429 -= 1; requests.push({ method, key: sent.clientKey, expected: sent.expectedRevision, body, status: 429, reached: false });
+        return new Response(JSON.stringify({ error: { code: 'rate_limited', message: '잠시 뒤 다시 시도해 주세요.', retryAfterSeconds: 2 } }), { status: 429, headers: { 'content-type': 'application/json' } });
+      }
+      if (sent && hooks.answer500 > 0) {
+        hooks.answer500 -= 1; requests.push({ method, key: sent.clientKey, expected: sent.expectedRevision, body, status: 500, reached: false });
+        return new Response(JSON.stringify({ error: { code: 'internal_error', message: '서버에서 처리하지 못했어요.' } }), { status: 500, headers: { 'content-type': 'application/json' } });
+      }
+      const result = await handle({ method, path: target.pathname, query: target.searchParams, headers: Object.fromEntries(Object.entries(init.headers || {}).map(([key, value]) => [key.toLowerCase(), value])), body });
+      if (!sent) requests.push({ method, summary, status: result.status });
+      else requests.push({ method, key: sent.clientKey, expected: sent.expectedRevision, body, status: result.status, reached: true });
+      // 서버는 이미 처리했고, 답만 붙잡아 둔다(답을 기다리는 동안 화면에서 일어나는 일을 보려고).
+      if (sent && hooks.heldAnswer) { const held = hooks.heldAnswer; hooks.heldAnswer = null; held.arrive(); await held.gate; }
+      if (sent && hooks.loseResponse > 0) { hooks.loseResponse -= 1; requests.at(-1).answerLost = true; throw new TypeError('응답 끊김'); }
+      return new Response(JSON.stringify(result.body), { status: result.status, headers: { 'content-type': 'application/json' } });
+    };
+    const session = createMemberSession({ api: createWorkspaceApi({ fetchImpl }), delay: () => new Promise(() => {}), schedule: () => 0, cancelSchedule: () => {},
+      draftStorage, cacheStorage, themeStorage: null, onState, makeClientKey: () => name + '-' + (++keys) });
+    const writes = () => requests.filter(item => item.method !== 'GET');
+    // 다음 저장 요청의 답을 붙잡는다. arrived: 서버가 처리를 마친 때, release(): 붙잡은 답을 놓아 준다.
+    const holdNextAnswer = () => {
+      let release, arrive;
+      const gate = new Promise(resolve => { release = resolve; });
+      const arrived = new Promise(resolve => { arrive = resolve; });
+      hooks.heldAnswer = { gate, arrive };
+      return { arrived, release };
+    };
+    return { session, requests, hooks, writes, holdNextAnswer, save: () => session.act('retry') };
+  }
+  return { repo, x, y, stored, device };
+}
+// 트리마다 순간 제목을 차례로 — 화면과 서버가 같은 기록인지 견주는 모양.
+const shape1914 = trees => trees.map(tree => tree.moments.map(moment => moment.title));
+const add1914 = (device, tree, title) => device.session.apply('add', { ...baseFields, title }, { treeId: tree.id, momentId: tree.moments[0].id });
+
+test('#1914 덮어쓰기: 두 기기가 충돌한 뒤 이 화면 것으로 덮어쓰면 서버·이 화면·다른 기기가 같아진다', async () => {
+  const h = await account1914();
+  const a = h.device('a'), b = h.device('b');
+  await a.session.start(); await b.session.start();
+  add1914(a, h.y, '다른 기기가 와이에 더함'); await a.save();
+  add1914(b, h.x, '이 화면이 엑스에 더함'); await b.save();
+  assert.equal(b.session.status().phase, 'conflict', '서로 다른 트리를 고쳐도 개정이 어긋나면 충돌이다');
+  await b.session.act('force');
+  assert.equal(b.session.status().phase, 'synced');
+  const screen = shape1914(b.session.state().trees);
+  assert.deepEqual(screen, [['엑스', '이 화면이 엑스에 더함'], ['와이']], '이 화면의 기록');
+  assert.deepEqual(shape1914((await h.stored()).doc.trees), screen, '서버는 이 화면과 같다 — 다른 곳에서 바뀐 트리가 서버에만 남지 않는다');
+  assert.equal(b.session.snapshot().revision, (await h.stored()).revision);
+  // 다른 기기가 조용히 확인하면 같은 기록을 받는다.
+  await a.session.act('check');
+  assert.deepEqual(shape1914(a.session.state().trees), screen, '다른 기기도 같은 기록이 된다');
+  // 그 뒤 이 화면에서 다른 트리를 고쳐도 서버와 계속 같다(경고 없이 사라지는 기록이 없다).
+  add1914(b, h.y, '이 화면이 와이에 더함'); await b.save();
+  assert.equal(b.session.status().phase, 'synced');
+  assert.deepEqual(shape1914((await h.stored()).doc.trees), shape1914(b.session.state().trees));
+  a.session.dispose(); b.session.dispose();
+});
+
+test('#1914 덮어쓰기: 두 기기가 같은 트리를 지웠어도 404를 되풀이하지 않고 저장된다', async () => {
+  const h = await account1914();
+  const a = h.device('a'), b = h.device('b');
+  await a.session.start(); await b.session.start();
+  a.session.apply('deleteTree', {}, { treeId: h.y.id }); await a.save();
+  b.session.apply('deleteTree', {}, { treeId: h.y.id }); await b.save();
+  assert.equal(b.session.status().phase, 'conflict');
+  await b.session.act('force');
+  assert.equal(b.session.status().phase, 'synced', '서버에 이미 없는 트리를 또 지우라고 보내지 않는다');
+  assert.equal(b.writes().some(item => item.status === 404), false, '404 없음');
+  add1914(b, h.x, '지운 뒤 더함'); await b.save();
+  assert.equal(b.session.status().phase, 'synced', '그 뒤 저장도 된다');
+  assert.deepEqual(shape1914((await h.stored()).doc.trees), [['엑스', '지운 뒤 더함']]);
+  assert.deepEqual(shape1914(b.session.state().trees), [['엑스', '지운 뒤 더함']]);
+  a.session.dispose(); b.session.dispose();
+});
+
+test('#1914 덮어쓰기: 서버 기록에 테마가 없어 기준을 세울 수 없으면 전체 저장으로 덮어쓴다', async () => {
+  const h = await account1914({ prefs: {} });
+  const b = h.device('b');
+  await b.session.start();
+  // 다른 곳(테마를 모르는 옛 화면)이 먼저 저장했다.
+  const other = createTree({ ...baseFields, title: '다른 곳의 새 트리' }, CLOCK);
+  await h.repo.commit({ productId: PRODUCT_1914, subjectId: SUBJECT_1914, doc: { version: 1, trees: [h.x, h.y, other], prefs: {} }, expectedRevision: 1, clientKey: 'other-device', requestHash: 'other-device' });
+  add1914(b, h.x, '이 화면이 엑스에 더함'); await b.save();
+  assert.equal(b.session.status().phase, 'conflict');
+  await b.session.act('force');
+  assert.equal(b.session.status().phase, 'synced');
+  assert.equal(b.writes().at(-1).method, 'PUT', '기준이 없으면 전체 저장이다');
+  assert.deepEqual(shape1914((await h.stored()).doc.trees), shape1914(b.session.state().trees));
+  assert.deepEqual(shape1914(b.session.state().trees), [['엑스', '이 화면이 엑스에 더함'], ['와이']]);
+  b.session.dispose();
+});
+
+test('#1914 덮어쓰기: 서버에서 읽을 수 없는 트리는 덮어쓴 뒤에도 빈 것으로 덮이거나 지워지지 않고 바이트 그대로 남는다(테마 있음·없음)', async () => {
+  for (const prefs of [{ theme: 'garden' }, {}]) {
+    // 테마가 없는 기록도 읽을 수 없는 트리가 섞이면 서버가 설정을 정리해 돌려주므로 차이 저장 길로 간다.
+    // 전체 저장(PUT) 길에서 서버가 격리한 트리를 지키는 것은 위 #1871 전체 저장 시험이 본다.
+    const label = prefs.theme ? '테마 있음' : '테마 없음';
+    const h = await account1914({ prefs });
+    const make = title => { const tree = createTree({ ...baseFields, title }, CLOCK); return addMoment(tree, { ...baseFields, title: title + ' 둘째', relation: '이어서' }, tree.moments[0].id, CLOCK); };
+    // 뿌리가 둘인 트리 — 서버의 전체 읽기에서 격리되고(quarantined) 화면에는 오지 않는다.
+    const raw = make('깨짐');
+    const broken = { ...raw, moments: raw.moments.map((moment, index) => index === 1 ? { ...moment, parentId: null } : moment) };
+    await h.repo.commit({ productId: PRODUCT_1914, subjectId: SUBJECT_1914, doc: { version: 1, trees: [h.x, broken, h.y], prefs }, expectedRevision: 1, clientKey: 'with-broken', requestHash: 'with-broken' });
+    const brokenBytes = async () => JSON.stringify((await h.stored()).doc.trees.find(tree => tree.id === broken.id) ?? null);
+    const before = await brokenBytes();
+    const a = h.device('a'), b = h.device('b');
+    await a.session.start(); await b.session.start();
+    assert.equal(b.session.state().trees.some(tree => tree.id === broken.id), false, label + ': 화면에는 읽을 수 없는 트리가 없다');
+    add1914(a, h.y, '다른 기기가 와이에 더함'); await a.save();
+    add1914(b, h.x, '이 화면이 엑스에 더함'); await b.save();
+    assert.equal(b.session.status().phase, 'conflict', label);
+    await b.session.act('force');
+    assert.equal(b.session.status().phase, 'synced', label);
+    assert.equal(b.writes().at(-1).method, 'PATCH', label + ': 방금 읽은 서버 기록을 기준으로 차이만 보낸다');
+    assert.equal(await brokenBytes(), before, label + ': 읽을 수 없는 트리는 빈 것으로 덮이거나 지워지지 않고 바이트 그대로다');
+    assert.deepEqual(shape1914((await h.stored()).doc.trees.filter(tree => tree.id !== broken.id)), shape1914(b.session.state().trees), label + ': 나머지는 이 화면과 같다');
+    a.session.dispose(); b.session.dispose();
+  }
+});
+
+test('#1914 응답 끊김: 저장은 됐는데 응답만 못 받은 뒤 이어서 고쳐도 자기 저장과 충돌하지 않는다', async () => {
+  const h = await account1914();
+  const a = h.device('a');
+  await a.session.start();
+  a.hooks.loseResponse = 1;
+  add1914(a, h.x, '첫 편집'); await a.save();
+  assert.equal(a.session.status().phase, 'offline', '응답을 못 받았다');
+  assert.equal((await h.stored()).revision, 2, '서버는 이미 저장했다');
+  add1914(a, h.x, '둘째 편집'); await a.save();
+  assert.equal(a.session.status().phase, 'synced', '기기 하나로 쓰는데 충돌 띠가 뜨지 않는다');
+  const writes = a.writes();
+  assert.deepEqual(writes.map(item => item.status), [200, 200, 200]);
+  assert.equal(writes[1].key, writes[0].key, '답을 못 받은 요청을 같은 키로 먼저 되묻는다');
+  assert.equal(writes[1].body, writes[0].body, '되묻는 본문은 처음 보낸 것과 같다');
+  assert.notEqual(writes[2].key, writes[0].key, '이어서 고친 내용은 새 요청이다');
+  assert.deepEqual(writes.map(item => item.expected), [1, 1, 2]);
+  const saved = await h.stored();
+  assert.equal(saved.revision, 3, '개정은 편집 두 번만큼만 오른다(되묻기는 새 개정을 만들지 않는다)');
+  assert.deepEqual(shape1914(saved.doc.trees), [['엑스', '첫 편집', '둘째 편집'], ['와이']]);
+  assert.deepEqual(shape1914(a.session.state().trees), shape1914(saved.doc.trees));
+  a.session.dispose();
+});
+
+test('#1914 응답 끊김: 요청이 서버에 닿지 못했던 경우에도 앞 편집부터 차례로 저장된다', async () => {
+  const h = await account1914();
+  const a = h.device('a');
+  await a.session.start();
+  a.hooks.loseRequest = 1;
+  add1914(a, h.x, '첫 편집'); await a.save();
+  assert.equal(a.session.status().phase, 'offline');
+  assert.equal((await h.stored()).revision, 1, '서버는 받지 못했다');
+  add1914(a, h.x, '둘째 편집'); await a.save();
+  assert.equal(a.session.status().phase, 'synced');
+  const saved = await h.stored();
+  assert.deepEqual(shape1914(saved.doc.trees), [['엑스', '첫 편집', '둘째 편집'], ['와이']]);
+  assert.deepEqual(shape1914(a.session.state().trees), shape1914(saved.doc.trees));
+  a.session.dispose();
+});
+
+test('#1914 응답 끊김: 답을 못 받은 뒤 고친 것을 되돌려도 서버와 어긋난 채 끝나지 않는다', async () => {
+  const h = await account1914();
+  const a = h.device('a');
+  await a.session.start();
+  a.hooks.loseResponse = 1;
+  const made = add1914(a, h.x, '첫 편집'); await a.save();
+  assert.equal(a.session.status().phase, 'offline');
+  // 방금 더한 순간을 지워 마지막 확인본과 같은 모습으로 돌아간다 — 서버는 이미 첫 편집을 저장했다.
+  a.session.apply('delete', {}, { treeId: h.x.id, momentId: made.momentId }); await a.save();
+  assert.equal(a.session.status().phase, 'synced');
+  const saved = await h.stored();
+  assert.deepEqual(shape1914(saved.doc.trees), [['엑스'], ['와이']], '서버도 되돌린 모습이다');
+  assert.deepEqual(shape1914(a.session.state().trees), shape1914(saved.doc.trees));
+  assert.equal(a.session.snapshot().revision, saved.revision);
+  a.session.dispose();
+});
+
+test('#1914 응답 끊김: 이어서 고친 뒤 탭이 숨거나 저장 대기(429)를 만나도 앞 요청을 같은 키로 먼저 되묻는다', async () => {
+  const h = await account1914();
+  const draftStorage = memStorage();
+  const a = h.device('a', { draftStorage });
+  await a.session.start();
+  a.hooks.loseResponse = 1;
+  add1914(a, h.x, '첫 편집'); await a.save();
+  add1914(a, h.x, '둘째 편집');
+  // 되묻기가 저장 대기(429)를 만난다 — 답을 못 받은 앞 요청을 버리지 않는다.
+  a.hooks.answer429 = 1;
+  await a.save();
+  assert.equal(a.session.status().phase, 'throttled');
+  assert.equal(a.writes().at(-1).key, a.writes()[0].key, '429를 받은 것도 앞 요청의 되묻기다');
+  // 탭이 숨는다 — 지금 화면의 내용은 기기에 남기고, 보내는 것은 여전히 앞 요청부터다.
+  a.session.flushOnHide();
+  assert.equal(draftStorage.length, 1, '지금 화면의 내용을 기기에 남긴다');
+  await a.save();
+  assert.equal(a.session.status().phase, 'synced');
+  const ok = a.writes().filter(item => item.status === 200);
+  assert.equal(ok[1].key, ok[0].key, '성공한 되묻기는 처음과 같은 키다');
+  const saved = await h.stored();
+  assert.equal(saved.revision, 3);
+  assert.deepEqual(shape1914(saved.doc.trees), [['엑스', '첫 편집', '둘째 편집'], ['와이']]);
+  assert.equal(draftStorage.length, 0, '다 저장되면 기기에 남긴 것을 치운다');
+  a.session.dispose();
+});
+
+test('#1914 응답 끊김: 답을 기다리는 중에 고치고 탭이 숨었어도, 그 답이 끝내 오지 않으면 같은 키로 되묻는다', async () => {
+  const h = await account1914();
+  const draftStorage = memStorage();
+  const a = h.device('a', { draftStorage });
+  await a.session.start();
+  a.hooks.loseResponse = 1;
+  const held = a.holdNextAnswer();
+  add1914(a, h.x, '첫 편집');
+  const saving = a.save();
+  await held.arrived;
+  assert.equal((await h.stored()).revision, 2, '서버는 저장했고 답은 아직 오는 중이다');
+  // 답을 기다리는 동안 더 고치고, 탭이 숨는다 — 지금 화면의 내용은 기기에 남긴다.
+  add1914(a, h.x, '둘째 편집');
+  assert.equal(a.session.flushOnHide(), false, '요청이 나가 있는 동안에는 겹쳐 보내지 않는다');
+  assert.equal(draftStorage.length, 1);
+  held.release();
+  await saving;
+  assert.equal(a.session.status().phase, 'offline', '그 답은 끝내 오지 않았다');
+  await a.save();
+  assert.equal(a.session.status().phase, 'synced', '자기 저장과 충돌하지 않는다');
+  const writes = a.writes();
+  assert.deepEqual(writes.map(item => item.status), [200, 200, 200]);
+  assert.equal(writes[1].key, writes[0].key, '답을 못 받은 요청을 같은 키로 되묻는다');
+  assert.equal(writes[1].body, writes[0].body);
+  const saved = await h.stored();
+  assert.equal(saved.revision, 3);
+  assert.deepEqual(shape1914(saved.doc.trees), [['엑스', '첫 편집', '둘째 편집'], ['와이']]);
+  assert.equal(draftStorage.length, 0);
+  a.session.dispose();
+});
+
+test('#1914 응답 끊김: 되묻기까지 서버 오류면 더 붙잡지 않고, 고친 내용을 새 요청으로 보낸다', async () => {
+  const h = await account1914();
+  const a = h.device('a');
+  await a.session.start();
+  // 이 본문은 서버에서 매번 실패한다고 치자(처음 보낼 때도, 되물을 때도 500).
+  a.hooks.answer500 = 2;
+  add1914(a, h.x, '서버가 못 받는 편집'); await a.save();
+  assert.equal(a.session.status().phase, 'rejected');
+  add1914(a, h.x, '고친 편집'); await a.save();
+  assert.equal(a.session.status().phase, 'rejected', '되묻기도 실패했다');
+  assert.equal(a.writes()[1].key, a.writes()[0].key, '한 번은 같은 키로 되묻는다');
+  await a.save();
+  assert.equal(a.session.status().phase, 'synced', '그 뒤에는 지금 화면의 내용을 보낸다');
+  assert.notEqual(a.writes()[2].key, a.writes()[0].key);
+  const saved = await h.stored();
+  assert.deepEqual(shape1914(saved.doc.trees), [['엑스', '서버가 못 받는 편집', '고친 편집'], ['와이']]);
+  assert.deepEqual(shape1914(a.session.state().trees), shape1914(saved.doc.trees));
+  a.session.dispose();
+});
+
+test('#1914 응답 끊김: 저장 대기(429) 중 확인본과 똑같은 모습으로 되돌려도 답을 못 받은 요청을 잊지 않는다', async () => {
+  const h = await account1914();
+  const a = h.device('a');
+  await a.session.start();
+  const original = a.session.state().prefs.titleDisplay;
+  a.hooks.loseResponse = 1;
+  a.session.apply('setPrefs', { titleDisplay: 'video' }); await a.save();
+  assert.equal(a.session.status().phase, 'offline');
+  assert.equal((await h.stored()).doc.prefs.titleDisplay, 'video', '서버는 첫 변경을 이미 저장했다');
+  a.session.apply('setPrefs', { titleDisplay: 'mine' });
+  a.hooks.answer429 = 1;
+  await a.save();
+  assert.equal(a.session.status().phase, 'throttled');
+  // 대기 중에 설정을 처음 값으로 되돌린다 — 화면은 마지막 확인본과 글자까지 같아진다. 서버는 그렇지 않다.
+  a.session.apply('setPrefs', { titleDisplay: original });
+  await a.save();
+  assert.equal(a.session.status().phase, 'synced');
+  const saved = await h.stored();
+  assert.equal(a.session.state().prefs.titleDisplay, original, '화면은 되돌린 값 그대로다');
+  assert.equal(saved.doc.prefs.titleDisplay, original, '서버도 되돌린 값이다 — 답을 못 받은 변경이 서버에만 남지 않는다');
+  assert.equal(a.session.snapshot().revision, saved.revision);
+  a.session.dispose();
+});
+
+test('#1914 충돌 중 숨김: 고친 내용을 기기에 남기고, 다시 열면 충돌 띠와 함께 되살린다(묻지 않고 덮어쓰지 않는다)', async () => {
+  const h = await account1914();
+  const draftStorage = memStorage();
+  const a = h.device('a'), b = h.device('b', { draftStorage });
+  await a.session.start(); await b.session.start();
+  add1914(a, h.y, '다른 기기가 와이에 더함'); await a.save();
+  add1914(b, h.x, '이 화면이 엑스에 더함'); await b.save();
+  assert.equal(b.session.status().phase, 'conflict');
+  assert.match(b.session.status().detail, /이 화면에서 고친 1개는 따로 보관해 둘게요\./);
+  const sentBefore = b.writes().length;
+  assert.equal(b.session.flushOnHide(), false, '충돌 중에는 보내지 않는다');
+  assert.equal(b.writes().length, sentBefore);
+  assert.equal(draftStorage.length, 1, '고친 내용은 기기에 남긴다');
+  b.session.dispose();
+  // 같은 탭을 새로 고친다.
+  const serverBefore = shape1914((await h.stored()).doc.trees);
+  const b2 = h.device('b2', { draftStorage });
+  await b2.session.start();
+  assert.equal(b2.session.status().phase, 'conflict', '다시 열어도 충돌 띠다');
+  assert.ok(b2.session.status().actions.some(item => item.name === 'pull') && b2.session.status().actions.some(item => item.name === 'force'));
+  assert.deepEqual(shape1914(b2.session.state().trees), [['엑스', '이 화면이 엑스에 더함'], ['와이']], '고친 내용이 남아 있다');
+  assert.equal(b2.writes().length, 0, '묻지 않고 보내지 않는다');
+  // 되살린 충돌 상태에서 또 숨었다 열려도 마찬가지다 — 보관본의 개정을 서버 개정으로 바꿔 적으면 여기서 조용히 덮어쓴다.
+  assert.equal(b2.session.flushOnHide(), false);
+  b2.session.dispose();
+  const b3 = h.device('b3', { draftStorage });
+  await b3.session.start();
+  assert.equal(b3.session.status().phase, 'conflict');
+  assert.equal(b3.writes().length, 0);
+  assert.deepEqual(shape1914((await h.stored()).doc.trees), serverBefore, '사용자가 고르기 전에는 서버가 그대로다');
+  // 사용자가 덮어쓰기를 고르면 그때 서버가 이 화면과 같아지고, 기기에 남긴 것은 치운다.
+  await b3.session.act('force');
+  assert.equal(b3.session.status().phase, 'synced');
+  assert.deepEqual(shape1914((await h.stored()).doc.trees), [['엑스', '이 화면이 엑스에 더함'], ['와이']]);
+  assert.equal(draftStorage.length, 0);
+  a.session.dispose(); b3.session.dispose();
+});
+
+test('#1914 저장본: 저장이 성공하면 기기 저장본도 갱신해, 다시 열 때 옛 기록을 먼저 그리지 않는다', async () => {
+  const h = await account1914();
+  const cacheStorage = memStorage();
+  const cachedShape = () => shape1914(readCachedWorkspace(cacheStorage, SUBJECT_1914).state.trees);
+  const a = h.device('a', { cacheStorage });
+  await a.session.start();
+  assert.deepEqual(cachedShape(), [['엑스'], ['와이']]);
+  // 서버가 받지 못한 기록은 저장본에 적지 않는다.
+  a.hooks.loseRequest = 1;
+  add1914(a, h.x, '방금 더한 순간'); await a.save();
+  assert.equal(a.session.status().phase, 'offline');
+  assert.deepEqual(cachedShape(), [['엑스'], ['와이']], '저장본은 서버가 받은 기록까지만 담는다');
+  await a.save();
+  assert.equal(a.session.status().phase, 'synced');
+  assert.deepEqual(cachedShape(), [['엑스', '방금 더한 순간'], ['와이']], '저장이 성공하면 저장본도 새 기록이다');
+  a.session.dispose();
+  // 새로 고침: 서버 응답 전에 먼저 그려지는 것이 방금 저장한 기록이다.
+  const paints = [];
+  const again = h.device('again', { cacheStorage, onState: state => paints.push(shape1914(state.trees)) });
+  await again.session.start();
+  assert.deepEqual(paints[0], [['엑스', '방금 더한 순간'], ['와이']], '첫 그림에 옛 기록이 보이지 않는다');
+  assert.deepEqual(paints.at(-1), [['엑스', '방금 더한 순간'], ['와이']]);
+  again.session.dispose();
+});
+
+test('#1914 조용한 확인: 요약 확인이 한 번 실패해도 다음부터 다시 요약으로 묻는다', async () => {
+  const h = await account1914();
+  const a = h.device('a');
+  await a.session.start();
+  const reads = () => a.requests.filter(item => item.method === 'GET').map(item => item.summary ? '요약' : '전체');
+  a.requests.length = 0;
+  await a.session.act('check');
+  assert.deepEqual(reads(), ['요약']);
+  a.hooks.failSummary = 1; a.requests.length = 0;
+  await a.session.act('check');
+  assert.deepEqual(reads(), ['요약', '전체'], '이번 한 번은 전체를 읽어 확인한다');
+  a.requests.length = 0;
+  await a.session.act('check'); await a.session.act('check');
+  assert.deepEqual(reads(), ['요약', '요약'], '연결이 잠깐 끊긴 것으로 요약 확인을 접지 않는다');
+  a.session.dispose();
 });

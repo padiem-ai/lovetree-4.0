@@ -31,6 +31,15 @@ export async function runTrace(seed,override=null,options={}){
   const pending=[],timers=[],sessions=[];
   const lastSeen={A:new Set(),B:new Set()},editCount={A:0,B:0},successCovered={A:null,B:null};
   const owner=new Map(),markers={A:new Set(),B:new Set()},violations=[],actions=[];
+  // #1914: 요청이 실은 본문이 몇 번째 편집까지 담았는지. 답을 못 받은 앞 요청을 같은 키로 되묻는 요청은
+  // 그때의 본문을 다시 싣는다 — 보낸 시각이 늦다고 그 뒤의 편집까지 승인받았다고 세지 않는다.
+  const coveredByKey=new Map();
+  const coveredEdits=(ref,subject,body)=>{
+    const fresh=serial(body.state)===serial(ref.session.state());
+    const covered=fresh?editCount[subject]:(coveredByKey.get(body.clientKey)??-1);
+    if(fresh||!coveredByKey.has(body.clientKey))coveredByKey.set(body.clientKey,covered);
+    return covered;
+  };
   let currentSubject='A',current=null,requestSerial=0,sessionSerial=0,titleSerial=0,step=0,lastAction=null;
 
   const violation=(rule,detail)=>{if(!violations.some(v=>v.rule===rule))violations.push({rule,step,action:lastAction?{...lastAction}:null,detail});};
@@ -79,7 +88,7 @@ export async function runTrace(seed,override=null,options={}){
     const ref={id:++sessionSerial,subject,active:true,session:null,undos:[]};
     const api={
       get:async()=>({ok:true,revision:accounts[subject].revision,state:clone(accounts[subject].state),subject,writeSubjectBound:true}),
-      put:(body,options)=>new Promise(resolve=>pending.push({id:++requestSerial,ref,subject,body:clone(body),options:clone(options||{}),editCountAtSend:editCount[subject],resolve,step})),
+      put:(body,options)=>new Promise(resolve=>pending.push({id:++requestSerial,ref,subject,body:clone(body),options:clone(options||{}),editCountAtSend:coveredEdits(ref,subject,body),resolve,step})),
       logout:async()=>({ok:true})
     };
     ref.session=createMemberSession({api,delay:ms=>new Promise(resolve=>timers.push({due:clock+ms,resolve})),makeClientKey:()=>`k-${seed}-${requestSerial+1}`,draftStorage:storage,cacheStorage:null,onState:state=>{if(ref.active)observeOwners(subject,state);}});
