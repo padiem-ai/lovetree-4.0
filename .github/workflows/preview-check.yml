@@ -5,15 +5,33 @@ on:
   pull_request:
     # ready_for_review: 초안에서 준비 완료로 바꾸면 화면 시험이 돈다.
     types: [opened, synchronize, reopened, ready_for_review]
+  # #1925: main에 들어간 커밋마다 화면 시험 전체를 돈다(아래 예약 실행과 같은 '전체' 길 — 미리보기 배포 검사와
+  # 겉모습 비교는 건너뛴다. 운영 배포 뒤 검사는 production-postdeploy.yml이 따로 한다).
+  # 필수 검사는 PR마다 통과해도 '최신 main을 받은 상태' 조건이 꺼져 있어, 따로 통과한 PR 둘이 합쳐지면 main이 깨질 수 있다
+  # (#1892의 시험 + #1894의 화면 이동 — 다음 PR들이 실패할 때까지 4시간 동안 몰랐다). 실패하면 맨 아래 main-alert 잡이 이슈를 연다.
+  push:
+    branches: [main]
   schedule:
     - cron: "0 2,10,18 * * *"
   workflow_dispatch:
+    inputs:
+      # main push 때의 알림 길은 PR에서 확인할 수 없어 수동 실행으로 같은 길을 태운다. 수동 실행이 여는 이슈 제목은 [연습]으로 시작한다.
+      main_alert:
+        description: "main 실패 알림 길 확인 — none: 알림 없음(전체 실행만), run: 전체 실행 뒤 알림 길을 탄다, fail: 일부러 실패시켜 이슈가 열리는지 본다(화면 잡은 돌지 않음)"
+        type: choice
+        default: none
+        options:
+          - none
+          - run
+          - fail
 
 permissions:
   contents: read
   checks: read
   pull-requests: read
 
+# PR은 같은 PR의 앞 실행을 취소한다. main push·예약·수동 실행은 PR 번호가 없어 실행마다 그룹이 달라 서로 취소하지 않는다
+# (#1925: 병합이 연달아 와도 커밋마다 결과가 남아야 어느 병합에서 깨졌는지 안다).
 concurrency:
   group: preview-check-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
@@ -77,6 +95,13 @@ jobs:
             echo "readiness_changed=true" >> "$GITHUB_OUTPUT"
             echo '미리보기 준비 확인 변경 — 실제 배포 검사 필요'
           fi
+      # #1925: 수동 실행에서 fail을 고르면 이 잡이 일부러 실패한다. 화면 잡은 돌지 않고(약 1분),
+      # 모음 잡 실패 → main-alert 잡이 [연습] 이슈를 여는 길만 확인한다. PR·main push·예약 실행에서는 돌지 않는다.
+      - name: 알림 연습 — 일부러 실패(수동 실행에서 fail을 골랐을 때만)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.main_alert == 'fail' }}
+        run: |
+          echo "알림 연습: 일부러 실패한다(main이 깨진 것이 아니다)" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 1
 
   # 2026-11-14: 화면 시험이 한 잡에 줄지어 18분 걸리던 것을 잡 여러 개로 나눠 동시에 돌린다.
   # 필수 검사 이름 '미리보기 postdeploy(로그아웃)'은 맨 아래 모음 잡이 그대로 쓴다 — 아래 잡이 하나라도
@@ -2280,4 +2305,34 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs) }}
           READY_PR: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+          # #1925: PR이 아닌 실행(main push·예약·수동)은 반드시 '전체' 길이어야 한다 — 판정기가 사건 이름으로 맞춰 본다.
+          EVENT_NAME: ${{ github.event_name }}
         run: echo "$RESULTS" | node tools/ci/screen-results.mjs
+
+  # #1925: main에 들어간 커밋의 화면 시험이 실패하면 이슈를 연다 — 제목 "[당장] main 화면 시험 실패 — <커밋 7자리>",
+  # 본문에 실패한 잡 이름·실행 주소·그 커밋과 바로 앞 커밋의 PR 번호. 같은 제목의 열린 이슈가 있으면 댓글만 단다.
+  # 다음 main 실행이 통과하면 그 이슈에 '다시 통과' 댓글만 달고 닫지 않는다(판정·문구는 tools/ci/main-alert.mjs).
+  # 필수 검사가 아니다(모음 잡 뒤에 따로 돈다). 실행을 손으로 취소했을 때는 알리지 않는다.
+  # 이슈 쓰기 권한은 이 잡에만 준다 — 워크플로 기본 권한은 읽기 그대로이고 새 비밀값도 쓰지 않는다(기본 토큰).
+  main-alert:
+    name: main 화면 시험 실패 알림
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [preview]
+    if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref_name == 'main') || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) }}
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: tools/ci
+      - name: 실패면 이슈 열기·댓글, 통과면 '다시 통과' 댓글
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ALERT_KIND: ${{ github.event_name == 'push' && 'main' || 'rehearsal' }}
+          ALERT_RESULT: ${{ needs.preview.result }}
+        run: node tools/ci/main-alert.mjs
