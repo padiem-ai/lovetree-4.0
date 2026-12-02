@@ -55,8 +55,7 @@ test('584-3: YouTube ↗와 크게 보기가 카드 아래 한 줄(.media-links)
 
 /* ── (4) 두 장 모드: 책 높이·넘침 줄이기 ─────────────────────────────── */
 /* ── (4) 세로 판정 보강 ──────────────────────────────────────────────── */
-test('584-6: 목차·이어진 순간에도 한 줄 설명이 있고 이름이 바뀌었다', () => {
-});
+// 584-6(목차·이어진 순간의 한 줄 설명과 바뀐 이름)은 빈 시험이었다 — 아래 '584 실행: 머리줄 …이어진 순간' 시험이 실제 화면에서 본다(#1923의 25번).
 
 /* ── 실제 화면(크롬) ─────────────────────────────────────────────────── */
 const ROOT = path.resolve(fileURLToPath(new URL('../public', import.meta.url)));
@@ -1182,6 +1181,30 @@ const touchOrderCss = read('public/v41/views/board/board-extra.css');
   assert.match(touchRule[1], /(?:^|;)\s*position:\s*static\s*;/, '터치에서 날짜 줄을 가리지 않도록 일반 흐름 배치');
   assert.match(touchOrderCss, /@media\s*\(hover:\s*none\)[\s\S]*?\.card\s+\.orderBtn\s*\{[^}]*min-height:\s*44px/, '터치 순서 단추 44px 높이 보장');
   assert.match(read('public/v41/views/book/book-usability.css'), /@media \(hover: none\)/, '책 고치기 단추는 터치에서 늘 보인다');
+});
+
+// #1923의 25번: 바로 위 시험은 hideHoverTips를 직접 불러 통과했다. 실제로는 pageshow·focus가 window로 오는데
+// 감춤 장치가 document에 달려 있고, focus 처리기는 이벤트를 문서 자리에 받아 아무 일도 하지 않았다.
+// 실제 브라우저에서 창으로 이벤트를 보내 남은 말풍선이 감춰지는지 본다.
+test('#1288 실제 브라우저: 되돌아온 화면(pageshow persisted)과 창 초점에서 남은 올림 말풍선을 감춘다', { skip }, async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<!doctype html><html><body><div class="lt-tip-bubble">설명</div></body></html>');
+    await page.addScriptTag({ path: path.join(ROOT, 'v41', 'hover-tip.js') });
+    await page.evaluate(() => window.LTHoverTip.mountHoverTipGuard(document));
+    const after = (fire) => page.evaluate((kind) => {
+      const bubble = document.querySelector('.lt-tip-bubble');
+      bubble.hidden = false;
+      if (kind === 'restored') window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      else if (kind === 'first-load') window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+      else window.dispatchEvent(new Event('focus'));
+      return bubble.hidden;
+    }, fire);
+    assert.equal(await after('restored'), true, '캐시에서 되돌아온 화면(pageshow persisted)에서는 남은 말풍선을 감춘다');
+    assert.equal(await after('focus'), true, '창이 다시 초점을 받으면 남은 말풍선을 감춘다');
+    assert.equal(await after('first-load'), false, '처음 열릴 때의 pageshow에서는 감추지 않는다');
+  } finally { await browser.close(); }
 });
 
 test('#1288 그림만 있는 단추는 접근 이름이 있다(예외는 이유와 함께)', () => {
