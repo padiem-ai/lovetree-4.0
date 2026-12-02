@@ -409,5 +409,20 @@ window.LT58Model = (() => {
   }
 
   // 지우기 허용 판단: 실제 기록(읽기 전용)이면 안내 문구를 함께 준다. (#582: 보드에서 줄을 만들거나 지우지 않으므로 연결 지우기는 지도가 맡는다)
-  return { escapeHTML, gridColumns, dateDescOrder, stackLayout, ORDER_Y_BASE, isOrderY, orderOfMoments, orderFromSaved, pinboardSpread, gridRowTops, gridPosition, slotOf, isPinboardSlot, settleColumnGaps, fitZoom, boardSize, contentBox, fitBox, fitViewBox, clampView, startView, visibleCards, rememberView, savedView, editGuard, collectPath, nextConnections, detailButtonState, cinemaBeats, filterVisible, maxCreatedOrder, decorationMotion };
+  // #1890: 보이는 창. 화면이 덮는 무대 사각형에 한 화면(작은 화면은 600px)씩 더한 범위만 카드를 그린다.
+  // 화면 = 무대 × z + (x, y)다(tree-window.mjs와 같은 식).
+  const WINDOW_MIN_PX = 600;
+  const WINDOW_EDGE_PAD = 40; // 그림자·회전·글자가 상자 밖으로 나가는 여유(무대 px)
+  function boardWindowOf(view, vw, vh) {
+    const k = 1 / Math.max(0.01, Number(view?.z) || 1);
+    const w = Math.max(0, Number(vw) || 0), h = Math.max(0, Number(vh) || 0);
+    const vx0 = -(Number(view?.x) || 0) * k, vy0 = -(Number(view?.y) || 0) * k;
+    const mx = Math.max(w, WINDOW_MIN_PX) * k, my = Math.max(h, WINDOW_MIN_PX) * k;
+    return { x0: vx0 - mx, y0: vy0 - my, x1: vx0 + w * k + mx, y1: vy0 + h * k + my };
+  }
+  function inBoardWindow(box, win) {
+    return box.x + box.w + WINDOW_EDGE_PAD > win.x0 && box.x - WINDOW_EDGE_PAD < win.x1 && box.y + box.h + WINDOW_EDGE_PAD > win.y0 && box.y - WINDOW_EDGE_PAD < win.y1;
+  }
+
+  return { escapeHTML, gridColumns, dateDescOrder, stackLayout, ORDER_Y_BASE, isOrderY, orderOfMoments, orderFromSaved, pinboardSpread, gridRowTops, gridPosition, slotOf, isPinboardSlot, settleColumnGaps, fitZoom, boardSize, contentBox, fitBox, fitViewBox, clampView, startView, visibleCards, rememberView, savedView, editGuard, collectPath, nextConnections, detailButtonState, cinemaBeats, filterVisible, maxCreatedOrder, decorationMotion, boardWindowOf, inBoardWindow };
 })();
