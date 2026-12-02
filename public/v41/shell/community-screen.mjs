@@ -17,6 +17,11 @@ export function createCommunityScreen(deps) {
   if (!dialog || !button) return {isOpen: () => false, openRoute: () => {}, close: () => {}};
   // 화면 상태 — iframe·빈 화면은 화면 뒤에 남지 않게 숨긴다(shell.css의 body.community-screen 규칙).
   const paintPage = on => document.body.classList.toggle('community-screen', on);
+  // #1940 4번: 목록을 못 불러오면 '불러오는 중' 덮개가 그 사실을 가리지 않고 실패와 '다시 시도'를 보인다.
+  document.addEventListener('lt41:explore-load-failed', event => {
+    if (!dialog.open) return;
+    deps.stageLoading?.fail('explore', {noun: event.detail?.noun, onRetry: event.detail?.retry});
+  });
   // #1499: 기존 정렬 선택값과 단추 이름을 맞춘다.
   const paintSortName = () => {
     const select = dialog.querySelector('#community-sort');
