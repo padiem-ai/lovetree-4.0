@@ -1063,11 +1063,12 @@ jobs:
       - name: 둘러보기 순간 보기 시험(건너뜀=실패 — #1025)
         env:
           LT_MOMENTS_1025_REQUIRE: '1'
+          LT_1918_REQUIRE: '1'
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
           npx vite build > /dev/null
-          node --test --test-concurrency=1 tests/v41-explore-moments-1025.test.mjs tests/v41-explore-sort-search-1363.test.mjs
+          node --test --test-concurrency=1 tests/v41-explore-moments-1025.test.mjs tests/v41-explore-sort-search-1363.test.mjs tests/v41-explore-1918.test.mjs
           echo "둘러보기 순간 보기 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
