@@ -2,6 +2,7 @@
 // 판정·문구·추출은 ../quick-add.mjs의 순수 함수가 맡고, 이 파일은 DOM만 만진다(docs/TESTING.md).
 // 저장은 로컬1 계약(member.apply('quickAdd', {url}))을 그대로 부른다 — 화면은 이름만 쓴다.
 import {fetchVideoTitle} from '../video-title.mjs';
+import {isVisitMode} from '../visit-mode.mjs';
 import {suggestMomentTitle} from '../domain.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
 import {extractDropUrl, hasDropPayload, firstImageFile, parseQuickUrl, dropRoute, previewState, previewTag, savedNoticeText, quickTreeLineText, quickTreeAfterText, quickSubmitText, quickSavedTreeText, QUICK_INBOX_LABEL, QUICK_EMPTY_ERROR, QUICK_INVALID_ERROR, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW, QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR} from '../quick-add.mjs';
@@ -38,6 +39,8 @@ export function createQuickAdd(deps) {
 
   // 진입 가드는 기존 openEditor와 같은 문구·같은 순서다(예시 → 로그인, 읽기 전용 → 안내+설정 "내 데이터").
   function ensureWritable() {
+    // #1443 2단계: 방문 읽기 전용 신호 — 끌어다 놓기·붙여넣기 입구도 담지 않는다.
+    if (isVisitMode()) { deps.notify('방문 중에는 순간을 담을 수 없어요.'); return false; }
     const member = deps.getMember();
     if (!member?.snapshot().owned) { deps.openLoginStart('new-tree'); return false; }
     // #453 A: 예시를 둘러보는 중이면 내 기록으로 돌아와 같은 창을 열어 준다.

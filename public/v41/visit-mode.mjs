@@ -14,9 +14,14 @@ function syncVisitStorageGuard(next) {
   }
   if (storageMethods || typeof Storage === 'undefined') return;
   const proto = Storage.prototype;
-  const originals = Object.fromEntries(['setItem','removeItem','clear'].map(name => [name,Object.getOwnPropertyDescriptor(proto,name)]));
+  const originals = Object.fromEntries(['getItem','setItem','removeItem','clear'].map(name => [name,Object.getOwnPropertyDescriptor(proto,name)]));
   const blocked = key => /^(lt41\.|lovetree\.v41\.)/.test(String(key));
   Object.defineProperties(proto, {
+    // #1443 2단계: 방문 중에는 내 기기 설정·작업 공간 저장본을 읽지 않는다(값은 그대로 두고 null로 본다).
+    getItem: {...originals.getItem, value:function(key) {
+      if (!blocked(key)) return originals.getItem.value.apply(this, arguments);
+      return null;
+    }},
     setItem: {...originals.setItem, value:function(key, value) {
       if (!blocked(key)) return originals.setItem.value.apply(this, arguments);
     }},

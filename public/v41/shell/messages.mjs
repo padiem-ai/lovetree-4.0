@@ -15,6 +15,7 @@ import {askAppConfirm} from '../confirm.mjs';
 import {closeDialog} from '../dialog-host.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from '../share-link.mjs';
 import {visitSelectionRoute} from '../selection-location.mjs';
+import {isVisitSelectionRoute} from '../selection-location.mjs';
 
 // 261118 대표 지적 2차 5: 서재 화면이 알려 준 '마지막에 본 트리'(가운데 책의 트리).
 // 서재 화면에서 콕·보드·지도 탭을 누르면 이 트리로 열린다(shell.mjs의 data-view 눌림에서 쓴다).
@@ -60,6 +61,8 @@ export function createMessages(deps) {
   // #644 1: 상세의 옮기기는 트리 목록(셸 cleanup 모듈의 openMove)으로 바로 연다 — 트리가 하나뿐이면
   // 그 모듈이 기존 정리 창('새 트리 만들어 옮기기')을 연다. 셸이 넘겨 주지 않으면 예전 동작(정리 창)으로라도 연다.
   const openMovePicker = deps.openMovePicker || openCleanup;
+  // #1443 2단계: 방문 목록에서 다음 트리를 선택하는 경로도 같은 모듈이 맡는다.
+  const ownerVisitScreen = deps.ownerVisitScreen;
   const sample = deps.sample;
   const applyTheme = deps.applyTheme;
   const paintThemeControls = deps.paintThemeControls;
@@ -149,7 +152,10 @@ export function createMessages(deps) {
     if (data?.type === MSG.navigate) {
       if (visit && data.visitShareId) {
         const item = visit.visitShelf?.find(tree => tree.shareId === data.visitShareId);
-        if (item && getCurrent() === 'track32-bookshelf.html') location.hash = visitSelectionRoute(item.shareId, item.openView);
+        if (item && getCurrent() === 'track32-bookshelf.html') {
+          if (ownerVisitScreen?.isOpen?.()) return ownerVisitScreen.openShare(item.shareId,item.openView);
+          location.hash = visitSelectionRoute(item.shareId, item.openView);
+        }
         return;
       }
       if (visit && data.view === 'track32-bookshelf.html') { show(data.view); return; }

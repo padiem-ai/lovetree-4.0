@@ -433,6 +433,8 @@ import { VIEWS } from './shelf-views.mjs';
         if(typeof addEventListener==='function')addEventListener('resize',function(){requestAnimationFrame(placeDiscoverButtons);});
         if(visiting){
           for(const id of ['shelfNewTree','shelf-view-inline','shelf-open-choice'])$('#'+id)?.setAttribute('hidden','');
+          // 방문 중에는 주인 서재에 없는 '+ 새 트리' 빈 칸을 그리지 않는다(만들기 입구 막기).
+          for(const slot of $$('.shelf-empty-slot'))slot.remove();
         }else{
           bindTreeActions();bindViewSwitch();bindShelfOpenModeSwitch();
         }

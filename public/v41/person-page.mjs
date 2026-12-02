@@ -4,7 +4,7 @@
 // 서재 책 표지(visitShelfBooks·coverStyle), 팔로우 부품, 공개 트리 감상 주소(#share/<id>/<보기>)를 그대로 쓴다.
 import {openDialog} from './dialog-host.mjs';
 import {createCommunityApi} from './community-api.mjs';
-import {parsePersonHash,personShareUrl} from './person-route.mjs';
+import {parsePersonHash,personVisitHash,personShareUrl} from './person-route.mjs';
 import {visitShelfBooks,coverStyle,COVER_PALETTE} from './views/shelf/shelf-model.mjs';
 import {setThumbnailCandidates} from './thumb-fallback.mjs';
 import {displayTreeTitle} from './tree-name.mjs';
@@ -26,7 +26,7 @@ const shareHash=(shareId,view,momentId='')=>'#share/'+encodeURIComponent(shareId
 export function createPersonScreen({$=id=>document.getElementById(id),api=createCommunityApi(),follows=()=>null,notify=()=>{},setHandled=()=>{},flowNavigation=()=>{},endVisit=()=>{},closeCommunity=()=>{}}={}){
  const dialog=$(PERSON_DIALOG_ID);
  if(!dialog)return {isOpen:()=>false,openRoute(){},close(){}};
- let token=0,shown='',cameFromApp=false,opener=null,followButton=null;
+ let token=0,shown='',cameFromApp=false,opener=null,followButton=null,pendingScroll=null;
  const page=el('div','person-page');
  const top=el('div','person-top');
  const back=el('button','person-back','←');back.type='button';back.setAttribute('aria-label','돌아가기');
@@ -125,8 +125,8 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
   const actions=el('div','person-actions');
   const follow=el('button','person-follow');follow.type='button';follow.hidden=true;
   const copy=el('button','person-copy','주소 복사');copy.type='button';
-  const visit=el('a','primary person-visit','방문하기');visit.href=shareHash(trees[0].shareId,trees[0].view);
-  visit.title="첫 공개 트리 '"+displayTreeTitle(trees[0].title||'')+"' 감상";
+  const visit=el('a','primary person-visit','방문하기');visit.href=personVisitHash(handle,'shelf');
+  visit.title='그 사람의 공개 트리 서재를 읽기 전용으로 엽니다.';
   const notice=el('p','person-notice');notice.setAttribute('role','status');
   copy.onclick=()=>{void copyAddress(handle,notice);};
   actions.append(follow,copy,visit);
@@ -165,6 +165,8 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
   if(ok)paintPerson({person:answer.person,trees:answer.trees,moments:Array.isArray(answer.moments)?answer.moments:[]});
   else if(answer?.ok||answer?.status===404)paintMissing();
   else paintError(handle);
+  // #1443 2단계: 사람 아이디 방문에서 돌아오면 들어가기 전 스크롤 자리를 되돌린다.
+  if(pendingScroll!=null){dialog.scrollTop=pendingScroll;pendingScroll=null;}
   focusTitle();
  }
  function open(){
@@ -198,5 +200,6 @@ export function createPersonScreen({$=id=>document.getElementById(id),api=create
   if(opener?.isConnected&&opener.getClientRects?.().length)opener.focus({preventScroll:true});
   opener=null;
  }
- return {isOpen:()=>dialog.open,openRoute,close};
+ function rememberScroll(value){pendingScroll=Number.isFinite(value)?value:null;}
+ return {isOpen:()=>dialog.open,openRoute,close,rememberScroll};
 }

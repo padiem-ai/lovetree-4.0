@@ -12,14 +12,25 @@ export function personHash(handle) {
   return value ? '#u/' + value : '';
 }
 
-// 주소가 개인 페이지면 {handle}(형식이 틀린 아이디는 빈 값 — 화면은 없는 페이지로 그린다), 아니면 null.
-export function parsePersonHash(hash = '') {
-  const match = /^#u\/([^/?#]*)(?:[/?].*)?$/.exec(String(hash));
-  if (!match) return null;
-  let raw = '';
-  try { raw = decodeURIComponent(match[1]); } catch { raw = ''; }
-  return { handle: personHandle(raw) };
+const VISIT_VIEWS = new Set(['shelf', 'tree', 'book', 'board', 'network']);
+
+export function personVisitHash(handle, view = 'shelf') {
+  const owner = personHandle(handle);
+  return owner ? '#u/' + owner + '/' + (VISIT_VIEWS.has(view) ? view : 'shelf') : '';
 }
+
+// 주소를 읽는다. #u/<아이디> = 1단계, #u/<아이디>/<보기> = 2단계 방문 모드.
+// 형식이 틀린 아이디는 빈 값으로 보고 화면이 '없는 페이지'로 그린다. 다른 주소는 null.
+export function parsePersonHash(hash = '') {
+  const match = /^#u\/([^?#]*)(?:\?.*)?$/.exec(String(hash));
+  if (!match) return null;
+  let raw = match[1];
+  try { raw = decodeURIComponent(match[1]); } catch { raw = ''; }
+  const parts = raw.split('/');
+  const view = VISIT_VIEWS.has(parts[1]) ? parts[1] : '';
+  return { handle: personHandle(parts[0]), view, visit: view !== '' };
+}
+export const isPersonVisitHash = hash => parsePersonHash(hash)?.visit === true;
 
 export const isPersonHash = hash => parsePersonHash(hash) !== null;
 

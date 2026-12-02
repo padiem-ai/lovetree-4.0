@@ -13,6 +13,7 @@ import {fetchVideoTitle} from '../video-title.mjs';
 import {loadYouTubeIframeApi, createSegmentCapture} from '../segment-capture.mjs';
 import {askAppConfirm} from '../confirm.mjs';
 import {createMomentDraft} from './moment-draft.mjs';
+import {isVisitMode} from '../visit-mode.mjs';
 
 // #934: 링크 칸에 열 수 없는 주소가 남았을 때의 안내 — 미리보기 경고('링크를 열 수 없어요')와
 // 저장 판정이 같은 뜻을 말하도록 한 문장으로 둔다. 칸을 비우면 링크 없이 저장하는 길을 알려 준다.
@@ -358,6 +359,8 @@ export function createPanels(deps) {
   }
 
   async function openEditor(requestedMode, parentId = '') {
+    // #1443 2단계: 방문 읽기 전용 신호 하나로 모든 편집 시작을 막는다(화면마다 숨기지 않는다).
+    if (isVisitMode()) { notify('방문 중에는 기록을 읽기만 할 수 있어요.'); return; }
     if (!getMember()?.snapshot().owned) {
       openLoginStart('new-tree'); return;
     }

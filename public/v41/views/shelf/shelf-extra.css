@@ -550,3 +550,9 @@ html[data-v41-screen=shelf] .shelf-viewport[data-shelf-view=shelf] .shelf-empty-
   .resume-line .resume-moment { display: block; width: 100%; max-width: 100%; }
   .resume-line .resume-moment[hidden] { display: none; }
 }
+
+/* #1443 2단계: 방문 중에는 주인 서재를 바꾸는 도구(새 트리·보기 전환·책 열기 방식)를 감춘다.
+   grid·flex 표시가 UA [hidden]을 이기므로 화면이 직접 닫는다. */
+html[data-v41-screen=shelf] #shelfNewTree[hidden],
+html[data-v41-screen=shelf] #shelf-view-inline[hidden],
+html[data-v41-screen=shelf] #shelf-open-choice[hidden]{display:none}

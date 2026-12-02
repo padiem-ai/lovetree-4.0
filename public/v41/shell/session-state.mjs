@@ -9,9 +9,10 @@ import {createPersonScreen} from "../person-page.mjs";
 import {createStageLoading} from "./stage-loading.mjs";
 import {createAuth} from "./auth.mjs";
 import {setVisitMode} from "../visit-mode.mjs";
+import {createOwnerVisitScreen} from "./owner-visit-screen.mjs";
 
 export function createSessionState(ctx){
-  let initialRoute, model, current, source, loadGeneration, previousDirty, member, visitorAccount, handledHash, activeShareId, resumeAfterStart, shellStageLoading, shellCommunityScreen, shellPersonScreen, networkOpenMoment, requestNetworkOpen, takeNetworkOpen, boardOpenMoment, requestBoardOpen, takeBoardOpen, shareApi, accountApi, myNewsApi, shellAuth;
+  let initialRoute, model, current, source, loadGeneration, previousDirty, member, visitorAccount, handledHash, activeShareId, resumeAfterStart, shellStageLoading, shellCommunityScreen, shellPersonScreen, shellOwnerVisitScreen, networkOpenMoment, requestNetworkOpen, takeNetworkOpen, boardOpenMoment, requestBoardOpen, takeBoardOpen, shareApi, accountApi, myNewsApi, shellAuth;
   function startLogin(intent=''){return shellAuth.startLogin(intent);}
 
   function openLoginStart(intent='first'){return shellAuth.openLoginStart(intent);}
@@ -30,6 +31,7 @@ export function createSessionState(ctx){
     shellStageLoading:{get:()=>shellStageLoading,set:value=>{shellStageLoading=value;}},
     shellCommunityScreen:{get:()=>shellCommunityScreen,set:value=>{shellCommunityScreen=value;}},
     shellPersonScreen:{get:()=>shellPersonScreen,set:value=>{shellPersonScreen=value;}},
+    shellOwnerVisitScreen:{get:()=>shellOwnerVisitScreen,set:value=>{shellOwnerVisitScreen=value;}},
     requestNetworkOpen:{get:()=>requestNetworkOpen,set:value=>{requestNetworkOpen=value;}},
     takeNetworkOpen:{get:()=>takeNetworkOpen,set:value=>{takeNetworkOpen=value;}},
     requestBoardOpen:{get:()=>requestBoardOpen,set:value=>{requestBoardOpen=value;}},
@@ -47,6 +49,7 @@ export function createSessionState(ctx){
     setVisitMode(initialRoute.kind==='visit');
 
     model=null,current=screenForView(initialRoute.view)[1],source='example',loadGeneration=0,previousDirty=false,member=null,visitorAccount=null,handledHash=null,activeShareId=null,resumeAfterStart=null;
+    shareApi=createShareApi();
 
     // #1092: 둘러보기 화면 — 창 모듈의 showModal 호출을 비모달 화면 열기로 바꾸고, 닫을 때 #explore 주소 기록을 지킨다.
     // #1026: 0.8초 안에 내용이 오지 않으면 무대에 불러오는 중을 띄운다(움직임 끄기 설정은 표시할 때 읽는다).
@@ -81,6 +84,20 @@ export function createSessionState(ctx){
       }
     });
 
+    shellOwnerVisitScreen=createOwnerVisitScreen({
+      $:ctx.$, shareApi,
+      load:(...args)=>(0,ctx.load)(...args),
+      show:(...args)=>(0,ctx.show)(...args),
+      writeLocation:mode=>(0,ctx.writeLocation)(mode),
+      setCurrent:file=>{current=file;},
+      setSource:value=>{source=value;},
+      setActiveShareId:value=>{activeShareId=value;},
+      setHandled:hash=>{handledHash=hash;},
+      personScreen:shellPersonScreen,
+      applyTheme:()=>(0,ctx.applyTheme)(),
+      flowNavigation:ctx.flowNavigation,
+    });
+
     // #583 '이 순간 열기': 주소(#my/network?tree=…&moment=…)로 지도를 특정 순간을 가운데 두고 열 요청이 오면
     // 여기에 한 번 적어 두고, 지도 프레임을 띄울 때(show) 소비해 프레임 주소에 ?open=<순간>을 붙인다.
     // 지도(network.js)는 이 표시가 있을 때만 그 순간을 고른 상태로 가운데에 둔다 — 그냥 지도를 열 때는
@@ -100,8 +117,6 @@ export function createSessionState(ctx){
     takeBoardOpen=()=>{const v=boardOpenMoment;boardOpenMoment=null;return v};
 
     setMemberRefreshStarted(false);
-
-    shareApi=createShareApi();
 
     accountApi=createWorkspaceApi();
 

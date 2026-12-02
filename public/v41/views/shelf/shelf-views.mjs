@@ -46,7 +46,8 @@ function decorate(ctx, grid) {
   var old = rail.querySelectorAll ? rail.querySelectorAll('.shelf-empty-slot') : [];
   for (var i = 0; i < old.length; i += 1) old[i].remove();
   var list = ctx.books(), railWidth = ctx.railWidth();
-  if (list.length > 0 && list.length < 4 && railWidth >= 1200) {
+  var visiting = false; try { visiting = window.LTDEMO?.visitReadOnly === true; } catch (e) {}
+  if (!visiting && list.length > 0 && list.length < 4 && railWidth >= 1200) {
     var row = shelfRowLayout(list.length, railWidth);
     var at = grid ? '' : ' style="--x:' + row.xOf(list.length) + 'px"';
     rail.insertAdjacentHTML('beforeend', '<button type="button" class="shelf-empty-slot"' + at + '><span>＋ 새 트리</span></button>');
