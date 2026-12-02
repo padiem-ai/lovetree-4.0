@@ -984,7 +984,7 @@ html[data-lt-theme=garden] #share-form select,html[data-lt-theme=garden] #share-
 .settings-viewer-hide-list .settings-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
 .settings-viewer-hide-list .settings-label{min-width:0;overflow-wrap:anywhere}
 .settings-viewer-hide-list .settings-choice{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
-#account-settings-viewer-hide :is(.settings-choice button,#settings-viewer-hide-clear){
+#account-settings-viewer-hide :is(.settings-choice button,#settings-viewer-hide-clear),#account-settings-blocked :is(.settings-choice button){
   min-width:88px;min-height:44px;padding:0 10px;font-size:13px;
   border:1px solid var(--lt-role-input-border);border-radius:9px;
   background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);

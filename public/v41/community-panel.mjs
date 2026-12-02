@@ -145,7 +145,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const historyLayers=createExploreLayers();
  let exploreReady;
  const painted = (tab, valid) => { if (tab === currentTab) exploreReady?.(() => tab === currentTab && valid()); };
- const viewerHide=createViewerHide();
+ const viewerHide=createViewerHide(undefined,{api});
  const moments=momentsPanel?mountMoments({communityFollows,canHide,viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,onOpenOwnMoment,onStartRecord,hasOwnTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getFavoriteArtists:()=>myArtists,openFavoriteArtists:()=>openFavorites({catalog:true,fromMoments:true}),getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('lt41:viewer-hide',()=>{viewerHide.refresh();refreshHiddenFeed();});
  function refreshHiddenFeed(){render();moments?.reloadHidden();}
@@ -445,19 +445,19 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const panel=el('div','community-more-panel'),reportForm=el('form','community-report-form'),reportInput=el('input',''),reportButton=el('button','community-link','신고');
   reportInput.maxLength=500;reportInput.required=true;reportInput.placeholder='신고 이유';reportInput.setAttribute('aria-label','신고 이유');reportButton.type='submit';reportForm.append(reportInput,reportButton);
   reportForm.onsubmit=async event=>{event.preventDefault();const answer=await api.report(item.shareId,reportInput.value);if(answer.code==='login_required')return;message(answer.ok?'신고를 접수했어요. 운영 검토 전에는 자동 숨김 처리하지 않아요.':loginMessage(answer));if(answer.ok)reportInput.value='';};
-  const block=el('button','community-link danger','이 공개자의 트리 숨기기');block.type='button';
+  const block=el('button','community-link danger','이 공개자 숨기기');block.type='button';
   block.onclick=async()=>{
    if(block.disabled)return;
    block.disabled=true;
    try{
-    if(!(await askAppConfirm('이 공개자의 트리를 내 둘러보기 목록에서 숨길까요?')))return;
+    if(!(await askAppConfirm('이 공개자를 숨길까요? 서로의 트리와 댓글이 안 보이고 쓸 수도 없어요. 설정의 「숨긴 기록자」에서 언제든 다시 볼 수 있어요.')))return;
      const answer=await api.block(item.shareId);
      if(!answer.ok){if(answer.code!=='login_required')message(loginMessage(answer));return;}
     items=items.filter(value=>value.shareId!==item.shareId);
     selectedId=items[0]?.shareId||null;
     if(preview.open)closeDialog(preview);
     render();
-    message('내 둘러보기 목록에서 숨겼어요.');
+    message('이 공개자를 숨겼어요. 설정에서 다시 볼 수 있어요.');
     if(!selectedId)(form.hidden?favoritesToggle:query).focus();
    }finally{block.disabled=false;}
   };
