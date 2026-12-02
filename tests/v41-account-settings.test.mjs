@@ -377,6 +377,90 @@ test('#1636 설정 선택 줄·스위치·메뉴·중복 제목 (1440·390 × �
   }finally{await browser.close();}
 });
 
+// ---- 이슈 1858: 설정 줄의 짧은 설명 — 넓은 화면은 같은 줄 오른쪽 칸(220~260px), 좁은 화면은 예전처럼 줄 아래 ----
+test('#1858 설정: 짧은 설명은 넓은 화면(1920·2560)에서 같은 줄 오른쪽 칸에, 1440·390에서는 줄 아래에', {
+  skip: skip952 || false, timeout: 240000
+}, async t => {
+  const browser = await chromium952.launch({headless: true});
+  try {
+    for (const [width, theme] of [[1440, 'night'], [1920, 'night'], [1920, 'garden'], [2560, 'night'], [390, 'night']]) {
+      await t.test(width + ' ' + theme, async () => {
+        const {server, ctx, page} = await boot952(browser, {width, theme});
+        try {
+          await openSettings952(page);
+          await page.evaluate(() => document.fonts?.ready);
+          const wide = width >= 1900;
+          let noted = 0;
+          for (const [tab, fold] of [['screen', 'account-settings-screen-more'], ['records', 'account-settings-records-more']]) {
+            await page.locator('#settings-tab-' + tab).click();
+            await page.locator('#' + fold + '>summary').click();
+            await page.waitForTimeout(200);
+            const data = await page.evaluate(tab => {
+              const panel = document.getElementById('account-settings-' + tab);
+              const rect = e => { const b = e.getBoundingClientRect(); return {x: b.x, y: b.y, w: b.width, h: b.height, r: b.right, b: b.bottom}; };
+              const parse = s => { const m = s.match(/rgba?\(([^)]+)\)/); if (!m) return null; const p = m[1].split(/[ ,\/]+/).filter(Boolean).map(Number); return {r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1}; };
+              const over = (a, b) => ({r: a.r * a.a + b.r * (1 - a.a), g: a.g * a.a + b.g * (1 - a.a), b: a.b * a.a + b.b * (1 - a.a), a: 1});
+              const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+              const contrast = el => {
+                const stack = [];
+                for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c && c.a > 0) { stack.push(c); if (c.a >= 1) break; } }
+                let bg = document.documentElement.dataset.ltTheme === 'garden' ? {r: 247, g: 241, b: 232, a: 1} : {r: 11, g: 11, b: 18, a: 1};
+                for (let i = stack.length - 1; i >= 0; i--) bg = over(stack[i], bg);
+                const fg = over(parse(getComputedStyle(el).color), bg);
+                const a = lum(fg), b = lum(bg);
+                return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+              };
+              const items = [...panel.querySelectorAll('.settings-item')].filter(e => { const r = e.querySelector(':scope > .settings-row'); return r.getClientRects().length && r.checkVisibility(); }).map(item => {
+                const row = item.querySelector(':scope > .settings-row');
+                const note = item.querySelector(':scope > .panel-note');
+                const choice = row.querySelector(':scope > .settings-choice');
+                const buttons = [...choice.querySelectorAll(':scope > button')];
+                return {
+                  label: row.querySelector('.settings-label').textContent.trim(), row: rect(row), note: rect(note), choice: rect(choice),
+                  noteText: note.textContent.trim(), noteDescribes: note.id || '', contrast: contrast(note),
+                  buttonX: buttons[0].getBoundingClientRect().x, radios: buttons.filter(b => b.getAttribute('role') === 'radio').length,
+                  tops: buttons.map(b => Math.round(b.getBoundingClientRect().top)), borderTop: getComputedStyle(item).borderTopWidth + '/' + getComputedStyle(row).borderTopWidth
+                };
+              });
+              const plainX = [...panel.querySelectorAll('.settings-row')]
+                .filter(e => e.getClientRects().length && e.checkVisibility() && !e.closest('.settings-item') && !e.closest('.settings-tree-visibility-list') && !e.closest('.settings-viewer-hide-list'))
+                .map(e => e.querySelector(':scope > .settings-choice > button')).filter(Boolean).map(b => b.getBoundingClientRect().x);
+              const dialog = document.getElementById('account-settings');
+              return {items, plainX, overflowX: dialog.scrollWidth - dialog.clientWidth, pageR: panel.getBoundingClientRect().right};
+            }, tab);
+            assert.ok(data.items.length >= 2, tab + ': 설명이 있는 설정 줄을 찾는다(' + data.items.length + ')');
+            assert.ok(data.overflowX <= 1, tab + ' 가로 넘침 없음: ' + data.overflowX);
+            assert.ok(data.plainX.length >= 1, tab + ' 설명 없는 줄 기준선');
+            for (const it of data.items) {
+              const where = width + ' ' + theme + ' ' + tab + ' ' + it.label;
+              noted++;
+              assert.ok(it.note.w > 0 && it.noteText.length > 0, where + ' 설명이 보인다');
+              assert.ok(it.contrast >= 4.5, where + ' 설명 글자 대비 4.5:1 이상: ' + it.contrast.toFixed(2));
+              if (wide) {
+                assert.ok(it.note.x >= it.choice.r - 1, where + ' 설명은 선택 칸 오른쪽에 온다');
+                assert.ok(it.note.w >= 219 && it.note.w <= 260.5, where + ' 설명 칸 폭 220~260px: ' + it.note.w.toFixed(1));
+                assert.ok(Math.abs((it.note.y + it.note.h / 2) - (it.row.y + it.row.h / 2)) <= 2, where + ' 설명이 그 설정과 같은 줄 높이에 있다');
+                assert.ok(data.plainX.every(x => Math.abs(x - it.buttonX) <= 1), where + ' 선택 단추 시작선이 설명 없는 줄과 같다');
+                if (it.radios === 3) assert.ok(Math.max(...it.tops) - Math.min(...it.tops) <= 1, where + ' 선택지 3개가 한 줄이다');
+                assert.ok(it.note.r <= data.pageR + 1, where + ' 설명이 본문 오른쪽 끝 안에 있다');
+              } else {
+                assert.ok(it.note.y >= it.row.b - 1, where + ' 설명은 줄 아래에 온다');
+                assert.ok(Math.abs(it.note.x - it.row.x) <= 1, where + ' 설명은 줄과 같은 왼쪽 선');
+                assert.ok(it.note.w >= it.row.w - 1, where + ' 설명은 줄 폭 전체를 쓴다');
+              }
+            }
+          }
+          assert.equal(noted, 6, '짧은 설명이 있는 줄 여섯 개(움직임·카드 고르기·관계 지도·고급 기능·먼저 보일 탭·처음 열 보기)');
+        } finally {
+          await ctx.close();
+          server.closeAllConnections?.();
+          await new Promise(resolve => server.close(resolve));
+        }
+      });
+    }
+  } finally { await browser.close(); }
+});
+
 test('공개 아이디 칸: 지금 값·변경·409 대체·429 다음 시각과 #settings/handle 바로 열기', { skip: skip952 || undefined }, async () => {
  const browser = await chromium952.launch();
  const { server, ctx, page, base } = await boot952(browser, { width: 390 });
