@@ -45,7 +45,7 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
   }
   paint(rows);section.hidden=false;
   // #1929: 주인이 내 소식의 댓글 줄로 들어오면 그 순간의 댓글 묶음을 바로 펴 둔다(읽으려고 한 번 더 누르지 않게).
-  const target=openMomentId&&[...host.querySelectorAll('.community-moment')].find(node=>node.dataset.momentId===openMomentId);
+  const target=openMomentId?[...host.querySelectorAll('.community-moment')].find(node=>node.dataset.momentId===openMomentId):null;
   const toggle=target?.querySelector('.community-moment-comments-toggle');
   if(toggle){await toggle.onclick?.();target.scrollIntoView?.({block:'nearest'});}
  }

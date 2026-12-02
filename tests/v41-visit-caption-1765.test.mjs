@@ -231,9 +231,10 @@ async function worldPage(browser, world, { who = '', width = 1440, height = 900,
   if (who) await ctx.addCookies([world.cookie(who)]);
   await ctx.route(url => !url.href.startsWith(world.origin) && !url.href.startsWith('data:') && !url.href.startsWith('blob:'), route => route.abort());
   const page = await ctx.newPage();
-  const writes = [];
+  const writes = [], errors = [];
+  page.on('pageerror', error => errors.push(String(error).slice(0, 200)));
   page.on('request', request => { if (request.url().includes('/api/') && request.method() !== 'GET') writes.push(request.method() + ' ' + new URL(request.url()).pathname); });
-  return { ctx, page, writes };
+  return { ctx, page, writes, errors };
 }
 const waitBook = page => page.waitForFunction(() => {
   const frame = document.getElementById('view');
@@ -266,7 +267,7 @@ test('#1929 1번: 공유 주소(/t/…)로 들어온 감상 화면에서 댓글�
       const label = width + '×' + height + ' ' + theme;
       const world = await startVisitWorld();
       try {
-        const { ctx, page } = await worldPage(browser, world, { who: 'visitor', width, height, theme });
+        const { ctx, page, errors } = await worldPage(browser, world, { who: 'visitor', width, height, theme });
         try {
           await page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
           await waitBook(page);
@@ -306,6 +307,7 @@ test('#1929 1번: 공유 주소(/t/…)로 들어온 감상 화면에서 댓글�
           await page.keyboard.press('Escape');
           await page.waitForFunction(() => !document.querySelector('#community-preview')?.open, null, { timeout: 10000 });
           await page.waitForFunction(() => document.activeElement?.id === 'lt-visitor-social', null, { timeout: 5000 });
+          assert.deepEqual(errors, [], label + ' 화면 스크립트 오류 없음');
         } finally { await ctx.close(); }
         // 로그아웃이면 창 대신 공통 로그인 안내가 뜨고 쓰기 요청은 나가지 않는다.
         const out = await worldPage(browser, world, { who: '', width, height, theme });
@@ -339,7 +341,7 @@ test('#1929 2번: 주인이 내 소식에서 댓글 줄을 누르면 그 순간�
     // 로그인한 주인의 화면 테마는 계정 설정이 정하므로 크기만 바꿔 본다(테마 비교는 방문자 길에서 한다).
     for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'night']]) {
       const label = width + '×' + height + ' ' + theme;
-      const { ctx, page } = await worldPage(browser, world, { who: 'owner', width, height, theme });
+      const { ctx, page, errors } = await worldPage(browser, world, { who: 'owner', width, height, theme });
       try {
         await page.goto(world.origin + '/v41/?account=1', { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => window.LT41?.source === 'server' && !!window.LT41?.tree, null, { timeout: 30000 });
@@ -364,6 +366,7 @@ test('#1929 2번: 주인이 내 소식에서 댓글 줄을 누르면 그 순간�
         await page.waitForTimeout(300);
         const focus = await page.evaluate(() => ({ tag: document.activeElement?.tagName, visible: !!document.activeElement?.getClientRects?.().length }));
         assert.ok(focus.tag === 'BUTTON' && focus.visible, label + ' 초점이 보이는 단추로 돌아온다: ' + JSON.stringify(focus));
+        assert.deepEqual(errors, [], label + ' 화면 스크립트 오류 없음');
       } finally { await ctx.close(); }
       // 다음 크기에서 다시 읽도록 댓글을 새로 남긴다.
       await world.ctl.call('POST', '/api/community/shares/' + world.shareId + '/moments/' + momentId + '/comments', { account: 'visitor', body: { body: '주인이 읽어야 할 댓글' } });
@@ -387,7 +390,7 @@ test('#1929 3번·7번: 거절 안내는 누른 단추 바로 아래에 보이�
           return { text: note.textContent.trim(), gap: Math.round(n.top - b.bottom), inside: n.top >= d.top && n.bottom <= d.bottom && n.bottom <= innerHeight, bottomStatus: document.querySelector('#community-preview [data-community-preview-message]')?.textContent || '' };
         }, selector);
         // 3번: 창을 연 채 주인이 나만 보기로 바꾼다 → 위쪽 즐겨찾기·공감·댓글을 눌러도 눌린 자리 아래에 안내가 보인다.
-        const { ctx, page } = await worldPage(browser, world, { who: 'visitor', width, height, theme });
+        const { ctx, page, errors } = await worldPage(browser, world, { who: 'visitor', width, height, theme });
         try {
           await page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
           await waitBook(page);
@@ -413,6 +416,7 @@ test('#1929 3번·7번: 거절 안내는 누른 단추 바로 아래에 보이�
           assert.match(form.cls, /community-near-note/, label + ' 쓰기 칸 바로 다음에 안내한다');
           assert.match(form.text, /나만 보기/);
           assert.equal(form.role, 'status');
+          assert.deepEqual(errors, [], label + ' 화면 스크립트 오류 없음');
         } finally { await ctx.close(); }
       } finally { await world.close(); }
     }
@@ -489,7 +493,7 @@ test('#1929 6번: 순간 댓글의 삭제 단추는 트리 댓글처럼 단추 �
       try {
         await world.ctl.call('POST', '/api/community/shares/' + world.shareId + '/comments', { account: 'visitor', body: { body: '트리에 남긴 댓글' } });
         await world.ctl.call('POST', '/api/community/shares/' + world.shareId + '/moments/' + world.momentIds[0] + '/comments', { account: 'visitor', body: { body: '순간에 남긴 댓글' } });
-        const { ctx, page } = await worldPage(browser, world, { who: 'visitor', width, height, theme });
+        const { ctx, page, errors } = await worldPage(browser, world, { who: 'visitor', width, height, theme });
         try {
           await page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
           await waitBook(page);
@@ -512,6 +516,7 @@ test('#1929 6번: 순간 댓글의 삭제 단추는 트리 댓글처럼 단추 �
           if (width > 390) assert.equal(del(rows.moment).w, del(rows.tree).w, label + ' 순간 댓글의 삭제 단추 너비가 트리 댓글과 같다');
           assert.ok(del(rows.moment).h >= 44, label + ' 누름 영역 44px');
           assert.equal(reply(rows.moment).top, del(rows.moment).top, label + ' 삭제와 답글이 한 줄에 나란하다');
+          assert.deepEqual(errors, [], label + ' 화면 스크립트 오류 없음');
         } finally { await ctx.close(); }
       } finally { await world.close(); }
     }
