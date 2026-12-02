@@ -243,7 +243,9 @@ test('#824·#903: 가입 7일 미만이 담기를 누르면 안내가 단추 바
     assert.equal(fav.attrs['aria-pressed'], 'false', '눌림 표시도 원래대로다');
     assert.equal(calls.some(call => call.startsWith('PUT ') && call.includes('/favorite')), true, '담기 요청은 서버로 나갔다');
     assert.equal(note.hidden, false, '막히면 안내 칸을 단추 바로 다음 줄에 보인다');
-    assert.equal(note.textContent, '가입하고 7일이 지나면 투표할 수 있어요.', '서버 안내 문구를 그대로 단추 옆에 내린다');
+    // #1929 7번: 즐겨찾기를 눌렀는데 '투표'라는 말이 나오지 않게 그 일의 이름으로 안내한다(서버 문구는 그대로 둔다).
+    assert.equal(note.textContent, '가입하고 7일이 지나면 즐겨찾기를 할 수 있어요.', '막힘 안내를 즐겨찾기 말로 단추 옆에 내린다');
+    assert.doesNotMatch(note.textContent, /투표/, '즐겨찾기 안내에 투표라는 말이 없다');
     // 담기에 성공하면 안내는 지워진다(미리보기를 다시 그려 새 안내 칸은 숨은 채로 둔다).
     failFavorite = false;
     fav.onclick();
@@ -252,13 +254,16 @@ test('#824·#903: 가입 7일 미만이 담기를 누르면 안내가 단추 바
     const fav2 = body2.children.find(node => node.className === 'community-preview-actions').children.find(node => node.className === 'community-fav-wrap').children.find(node => node.dataset.communityAction === 'favorite');
     assert.equal(fav2.textContent, '✓ 즐겨찾기 6', '성공한 담기는 하트 상태를 바꾼다');
     assert.equal(noteOf(body2).hidden, true, '담기에 성공하면 안내 칸은 다시 숨는다');
-    // 투표 막힘이 아닌 실패(서버 고장)는 상태 줄로 내린다 — 단추 아래 칸은 숨은 채.
+    // #1929 3번: 투표 막힘이 아닌 실패(서버 고장)도 누른 단추 아래 안내 칸에 보인다 — 맨 아래 상태 줄에만 두면
+    // 위쪽 단추를 눌러도 아무 변화가 없어 보인다(예전에는 상태 줄로만 내렸다).
     failFavorite = 'server';
     const fav3 = body2.children.find(node => node.className === 'community-preview-actions').children.find(node => node.className === 'community-fav-wrap').children.find(node => node.dataset.communityAction === 'favorite');
     fav3.onclick();
     await new Promise((r) => setTimeout(r, 0));
-    assert.equal(h.get('community-feedback').textContent, '요청을 처리하지 못했어요.', '다른 실패는 상태 줄로 내린다');
-    assert.equal(noteOf(h.get('community-preview').children.find(node => node.className === 'community-preview-body')).hidden, true, '다른 실패 때는 단추 아래 칸을 보이지 않는다');
+    const failedNote = noteOf(h.get('community-preview').children.find(node => node.className === 'community-preview-body'));
+    assert.equal(failedNote.hidden, false, '다른 실패도 단추 아래 칸에 보인다');
+    assert.equal(failedNote.textContent, '요청을 처리하지 못했어요.', '다른 실패 안내 글');
+    assert.notEqual(h.get('community-feedback').textContent, '요청을 처리하지 못했어요.', '같은 말을 상태 줄에 되풀이하지 않는다');
     globalThis.fetch = previous;
   } finally { h.restore(); }
 });

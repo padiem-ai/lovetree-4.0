@@ -20,7 +20,7 @@ export function fixtureTree() {
 }
 
 /** 상태 하나를 새 브라우저 맥락에서 연다. kind: member(로그인)·guest(로그아웃)·share(공개 감상 손님). */
-export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree() } = {}) {
+export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree(), fail = {}, emptyAccount = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR', timezoneId: 'Asia/Seoul', hasTouch: touch, isMobile: touch });
   await ctx.addInitScript(([t, ids, notice]) => {
     try {
@@ -38,9 +38,14 @@ export async function openShellState(browser, origin, { kind = 'member', screen 
     const u = new URL(r.request().url());
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     const member = kind === 'member';
+    // #1940: 불러오기 실패 상태 — 가짜 서버가 이 길만 오류로 답한다(fail: {workspace, community, news}에 상태 번호).
+    const failing = (code) => json(code, { ok: false, error: { code: 'server_error' }, message: '시험용 서버 오류' });
+    if (fail.workspace && u.pathname === '/api/workspace') return failing(fail.workspace);
+    if (fail.news && u.pathname.startsWith('/api/community/my-news')) return failing(fail.news);
+    if (fail.community && u.pathname.startsWith('/api/community/') && !u.pathname.startsWith('/api/community/my-news')) return failing(fail.community);
     if (u.pathname === '/api/public/shares/' + SHARE_ID) return json(200, { ok: true, share: { id: SHARE_ID, view: 'book', entryMomentId: tree.moments[0].id }, tree });
     if (u.pathname === '/api/account') return member ? json(200, { ok: true, subject: 'shell-states-member', email: 'member@example.test', ...account }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
-    if (u.pathname === '/api/workspace') return member ? json(200, { revision: 1, state: { version: 1, trees: [tree, ...extraTrees], prefs }, subject: 'shell-states-member', writeSubjectBound: true, savedAt: T }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
+    if (u.pathname === '/api/workspace') return member ? json(200, { revision: 1, state: { version: 1, trees: emptyAccount ? [] : [tree, ...extraTrees], prefs }, subject: 'shell-states-member', writeSubjectBound: true, savedAt: T }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
     if (u.pathname === '/api/community/stats' && stats) return json(200, stats);
     if (u.pathname === '/api/shares' && stats && member) return json(200, { ok: true, shares: [{ treeId: tree.id, status: 'active' }] });
     if (u.pathname.startsWith('/api/youtube/oembed')) return json(200, { title: '시험 영상', author_name: '시험 채널', thumbnail_url: 'https://i.ytimg.com/vi/x/hqdefault.jpg', width: 480, height: 270 });
@@ -53,6 +58,8 @@ export async function openShellState(browser, origin, { kind = 'member', screen 
     if (u.pathname === '/api/notices' && r.request().method() === 'GET') return json(200, { items: notices.items || [], unreadCount: (notices.items || []).filter((item) => !item.seen).length });
     return json(200, { ok: true });
   });
+  // #1940 31번: fail.notices 에 상태 번호를 두면 공지 목록 요청이 오류로 답한다(0으로 되돌리면 정상 응답).
+  await ctx.route('**/api/notices**', (r) => (fail.notices ? r.fulfill({ status: fail.notices, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { code: 'server_error' } }) }) : r.fallback()));
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e).slice(0, 160)));
@@ -62,13 +69,15 @@ export async function openShellState(browser, origin, { kind = 'member', screen 
   else if (screen === 'home') url = origin + '/v41/' + (kind === 'member' ? '?account=1' : '') + '#home';
   else url = origin + '/v41/' + (kind === 'member' ? '?account=1' : '') + '#my/' + route;
   await page.goto(url, { waitUntil: 'load' });
-  if (kind === 'member') await page.waitForFunction(() => window.LT41?.source === 'server', null, { timeout: 30000 });
+  if (kind === 'member' && emptyAccount) await page.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: 30000 });
+  else if (kind === 'member' && !fail.workspace) await page.waitForFunction(() => window.LT41?.source === 'server', null, { timeout: 30000 });
   if (kind === 'share') await page.waitForFunction(() => window.LT41?.source === 'share', null, { timeout: 30000 });
-  if (kind === 'guest' && screen !== 'home') await page.waitForFunction(() => !!document.querySelector('#empty h1') && document.querySelector('#empty').getClientRects().length > 0, null, { timeout: 30000 });
+  if (fail.workspace) await page.waitForTimeout(1500);
+  else if (kind === 'guest' && screen !== 'home') await page.waitForFunction(() => !!document.querySelector('#empty h1') && document.querySelector('#empty').getClientRects().length > 0, null, { timeout: 30000 });
   else await page.waitForFunction((f) => { const v = document.querySelector('#view'); const p = v?.contentWindow?.location?.pathname || ''; return !!v && !v.hidden && v.contentDocument?.readyState === 'complete' && (p.endsWith(f) || (f === 'src064-orbit.html' && p.endsWith('/home.html'))); }, SCREEN_FILES[screen], { timeout: 30000 }).catch(() => {});
   await page.evaluate(() => document.fonts?.ready).catch(() => {});
   await page.waitForTimeout(900);
-  return { ctx, page, errors, tree };
+  return { ctx, page, errors, tree, fail };
 }
 
 export async function openHeaderSettings(page, {menuTimeout} = {}) {
@@ -138,4 +147,21 @@ export const gapBetween = (a, b) => {
   const dx = Math.max(0, Math.max(a.x, b.x) - Math.min(a.r, b.r));
   const dy = Math.max(0, Math.max(a.y, b.y) - Math.min(a.b, b.b));
   return Math.round(Math.hypot(dx, dy) * 10) / 10;
+};
+
+/** 요소 글자색과 실제 바탕(겹친 반투명 바탕을 쌓아 계산)의 대비. page.evaluate(CONTRAST_FN, '선택자'). */
+export const CONTRAST_FN = function (target) {
+  const el = typeof target === 'string' ? document.querySelector(target) : target;
+  if (!el) return null;
+  const parse = (c) => { const m = String(c).match(/[\d.]+/g).map(Number); return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 }; };
+  const lum = ({ r, g, b }) => { const f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const layers = [];
+  for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c.a > 0) layers.push(c); if (c.a >= 1) break; }
+  const root = parse(getComputedStyle(document.documentElement).backgroundColor);
+  let bg = layers.length && layers[layers.length - 1].a >= 1 ? { r: 0, g: 0, b: 0 } : (root.a > 0 ? root : { r: 255, g: 255, b: 255 });
+  for (const l of layers.reverse()) bg = { r: l.r * l.a + bg.r * (1 - l.a), g: l.g * l.a + bg.g * (1 - l.a), b: l.b * l.a + bg.b * (1 - l.a) };
+  const f0 = parse(getComputedStyle(el).color);
+  const fg = { r: f0.r * f0.a + bg.r * (1 - f0.a), g: f0.g * f0.a + bg.g * (1 - f0.a), b: f0.b * f0.a + bg.b * (1 - f0.a) };
+  const a = lum(fg), b = lum(bg);
+  return { ratio: Math.round(((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)) * 100) / 100, size: parseFloat(getComputedStyle(el).fontSize) };
 };

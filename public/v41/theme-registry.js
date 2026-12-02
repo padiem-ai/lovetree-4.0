@@ -8,7 +8,7 @@
   const find = value => themes.find(theme => theme.id === value) || null;
   let cleanupSessionView = null;
   globalThis.LT41_THEME_REGISTRY = Object.freeze({
-    cleanupViews: Object.freeze([{id:'classic',label:'지금 방식'},{id:'cards',label:'새 방식'}].map(Object.freeze)),
+    cleanupViews: Object.freeze([{id:'classic',label:'목록으로 옮기기'},{id:'cards',label:'카드로 옮기기'}].map(Object.freeze)),
     readCleanupView(){if(cleanupSessionView!==null)return cleanupSessionView;try{return localStorage.getItem('lt41.cleanupView')==='cards'?'cards':'classic'}catch{return 'classic'}},
     writeCleanupView(value){cleanupSessionView=value==='cards'?'cards':'classic';try{localStorage.setItem('lt41.cleanupView',cleanupSessionView);return true}catch{return false}},
     themes,

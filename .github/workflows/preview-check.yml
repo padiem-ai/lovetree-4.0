@@ -201,12 +201,15 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      # #1923·#1925: 예전에는 잠금 파일을 무시하는 `npm i`(잠금 파일 끄기 옵션과 playwright 버전 지정)로 깔았다. 이 명령은 의존성마다 npm 저장소에 메타데이터를 묻고
+      # 감사 요청까지 보내, 저장소 응답이 멈추면 한 잡이 2~7분씩 늘었다(오늘 전체 실행 626잡 중 2잡: 브라우저 캐시는 적중했는데 이 한 줄이 6분 33초·2분 12초).
+      # 잠금 파일대로 설치하면(npm ci) 캐시에 있는 꾸러미는 저장소를 묻지 않고, 멈춘 요청도 60초에서 끊어 다시 시도한다. 설치되는 playwright 버전은 잠금 파일 그대로다.
       - name: 브라우저 준비(Playwright Chromium, 캐시)
         id: browser
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           # 모듈은 항상 설치한다(캐시는 브라우저 바이너리에만 걸린다). 캐시가 있어도 모듈이 없으면 실행이 안 된다.
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             # 자체 실행기는 홈 캐시에 다른 버전의 Chromium이 있을 수 있어 폴더 유무로 판단하지 않는다.
             # install은 이 버전 Chromium이 이미 있으면 받지 않고 끝난다. 시스템 라이브러리는 미리 깔아 두었다(sudo 없음).
@@ -387,7 +390,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           # 모듈은 항상 설치한다(캐시는 브라우저 바이너리에만 걸린다). 캐시가 있어도 모듈이 없으면 실행이 안 된다.
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             # 자체 실행기는 홈 캐시에 다른 버전의 Chromium이 있을 수 있어 폴더 유무로 판단하지 않는다.
             # install은 이 버전 Chromium이 이미 있으면 받지 않고 끝난다. 시스템 라이브러리는 미리 깔아 두었다(sudo 없음).
@@ -492,7 +495,7 @@ jobs:
         id: browser
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             # 자체 실행기: 이 버전 Chromium이 있으면 받지 않고 끝난다(시스템 라이브러리는 미리 깔림, sudo 없음).
             if node tools/ci/has-playwright-browser.mjs; then
@@ -572,7 +575,7 @@ jobs:
         id: browser
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             # 자체 실행기: 이 버전 Chromium이 있으면 받지 않고 끝난다(시스템 라이브러리는 미리 깔림, sudo 없음).
             if node tools/ci/has-playwright-browser.mjs; then
@@ -678,7 +681,7 @@ jobs:
         id: browser
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             # 자체 실행기: 이 버전 Chromium이 있으면 받지 않고 끝난다(시스템 라이브러리는 미리 깔림, sudo 없음).
             if node tools/ci/has-playwright-browser.mjs; then
@@ -795,7 +798,7 @@ jobs:
         id: browser
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             # 자체 실행기: 이 버전 Chromium이 있으면 받지 않고 끝난다(시스템 라이브러리는 미리 깔림, sudo 없음).
             if node tools/ci/has-playwright-browser.mjs; then
@@ -900,7 +903,7 @@ jobs:
         id: browser
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             # 자체 실행기: 이 버전 Chromium이 있으면 받지 않고 끝난다(시스템 라이브러리는 미리 깔림, sudo 없음).
             if node tools/ci/has-playwright-browser.mjs; then
@@ -928,6 +931,17 @@ jobs:
           node --test --test-concurrency=1 tests/v41-account-settings.test.mjs tests/v41-header-tabs-mobile.test.mjs tests/v41-shell-notice.test.mjs
           LT_1440_REQUIRE=1 node --test --test-concurrency=1 tests/v41-1440-cleanup-cards.test.mjs
           echo "셸·설정·테마 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+      # #1916: 공개 상태 표시 — 트리 관리 창·서재 공개만과 내 순간 찾기·설정 화면(지도 보기·가운데 순간·공개 목록)과
+      # 새 소식 읽음이 서버가 아는 상태와 같은지 실제 화면에서 잰다(390×844·1440×900, 밤). 건너뜀=실패.
+      - name: 공개 상태 표시 화면 시험(건너뜀=실패 — #1916)
+        env:
+          LT_1916_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-public-state-1916.test.mjs
+          echo "공개 상태 표시 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 새 소식 화면 시험(건너뜀=실패 — #611)
         env:
@@ -1033,7 +1047,7 @@ jobs:
         id: browser
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             # 자체 실행기: 이 버전 Chromium이 있으면 받지 않고 끝난다(시스템 라이브러리는 미리 깔림, sudo 없음).
             if node tools/ci/has-playwright-browser.mjs; then
@@ -1109,7 +1123,7 @@ jobs:
         id: browser
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             # 자체 실행기: 이 버전 Chromium이 있으면 받지 않고 끝난다(시스템 라이브러리는 미리 깔림, sudo 없음).
             if node tools/ci/has-playwright-browser.mjs; then
@@ -1174,7 +1188,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           # 모듈은 항상 설치한다(캐시는 브라우저 바이너리에만 걸린다). 캐시가 있어도 모듈이 없으면 실행이 안 된다.
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             if node tools/ci/has-playwright-browser.mjs; then
               echo "현재 버전 Chromium 재사용"
@@ -1329,7 +1343,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           # 모듈은 항상 설치한다(캐시는 브라우저 바이너리에만 걸린다). 캐시가 있어도 모듈이 없으면 실행이 안 된다.
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             # 자체 실행기: 이 버전 Chromium이 있으면 받지 않고 끝난다(시스템 라이브러리는 미리 깔림, sudo 없음).
             if node tools/ci/has-playwright-browser.mjs; then
@@ -1447,7 +1461,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           # 모듈은 항상 설치한다(캐시는 브라우저 바이너리에만 걸린다). 캐시가 있어도 모듈이 없으면 실행이 안 된다.
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             if node tools/ci/has-playwright-browser.mjs; then
               echo "현재 버전 Chromium 재사용"
@@ -1602,7 +1616,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           # 모듈은 항상 설치한다(캐시는 브라우저 바이너리에만 걸린다). 캐시가 있어도 모듈이 없으면 실행이 안 된다.
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             # 자체 실행기: 이 버전 Chromium이 있으면 받지 않고 끝난다(시스템 라이브러리는 미리 깔림, sudo 없음).
             if node tools/ci/has-playwright-browser.mjs; then
@@ -1747,7 +1761,7 @@ jobs:
         id: browser
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             if node tools/ci/has-playwright-browser.mjs; then
               echo "현재 버전 Chromium 재사용"
@@ -1880,7 +1894,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           # 모듈은 항상 설치한다(캐시는 브라우저 바이너리에만 걸린다). 캐시가 있어도 모듈이 없으면 실행이 안 된다.
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             if node tools/ci/has-playwright-browser.mjs; then
               echo "현재 버전 Chromium 재사용"
@@ -2111,7 +2125,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           # 모듈은 항상 설치한다(캐시는 브라우저 바이너리에만 걸린다). 캐시가 있어도 모듈이 없으면 실행이 안 된다.
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             if node tools/ci/has-playwright-browser.mjs; then
               echo "현재 버전 Chromium 재사용"
@@ -2243,7 +2257,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           # 모듈은 항상 설치한다(캐시는 브라우저 바이너리에만 걸린다). 캐시가 있어도 모듈이 없으면 실행이 안 된다.
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
             if node tools/ci/has-playwright-browser.mjs; then
               echo "현재 버전 Chromium 재사용"
@@ -2382,7 +2396,7 @@ jobs:
         id: browser
         run: |
           # 모듈은 항상 설치한다(캐시는 브라우저 바이너리에만 걸린다). 캐시가 있어도 모듈이 없으면 실행이 안 된다.
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
             echo "캐시된 Chromium 사용"
           else
@@ -2455,8 +2469,7 @@ jobs:
         id: browser
         run: |
           # 모듈은 항상 설치한다(캐시는 브라우저 바이너리에만 걸린다). 캐시가 있어도 모듈이 없으면 실행이 안 된다.
-          PLAYWRIGHT_VERSION=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
-          npm i --no-save --no-package-lock "playwright@$PLAYWRIGHT_VERSION"
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
             echo "캐시된 Chromium 사용"
           else

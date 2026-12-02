@@ -7,7 +7,8 @@ import {
   namePatternRuns, skippedTestGaps, testTitles, testEntries, missingSkippedTests, SKIP_EXCEPTIONS,
   unrunGatedTests, missingGatedTests
 } from '../tools/ci/test-coverage.mjs';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { posix } from 'node:path';
 
 test('브라우저 시험은 모두 워크플로의 어느 단계에서든 실행된다(누락 0)', () => {
   const missing = missingBrowserTests();
@@ -228,5 +229,61 @@ test('#1923 실제 워크플로: 책 시험 11개가 빠져 있던 구멍이 막
   // 되살린 단계를 지운 워크플로(고치기 전 모습)에서는 책 시험 11개가 어디에서도 돌지 않는다.
   const before = new Map([...workflows].map(([name, text]) => [name, text.split('\n').filter(line => !line.includes("--test-skip-pattern='1001'")).join('\n')]));
   const holes = unrunGatedTests(before, tests, []);
-  assert.deepEqual(holes.map(g => [g.file, g.titles.length]), [[book, 11]]);
+  // 11개가 어디에서도 안 돌던 것에, 같은 파일에 더한 실제 브라우저 말풍선 시험(#1288, #1923의 25번) 하나가 더해져 12개다.
+  assert.deepEqual(holes.map(g => [g.file, g.titles.length]), [[book, 12]]);
+});
+
+// ---- #1961: 관련 파일이 바뀔 때만 도는 작은 워크플로 ----
+// paths 로 거른 워크플로는 시험이 읽는 파일이 목록에서 빠지면 그 파일을 바꾼 PR에서 조용히 돌지 않는다.
+// 시험 파일과 그것이 (여러 단계로) 들여오는 파일이 모두 pull_request.paths 에 걸리는지 잰다.
+const PATH_GATED = [
+  ['board-overlay-1365.yml', 'tests/v41-board-overlay-1365.test.mjs'],
+  ['visit-caption-1765.yml', 'tests/v41-visit-caption-1765.test.mjs']
+];
+const pathsOf = text => {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const start = lines.findIndex(line => /^    paths:\s*$/.test(line));
+  const found = [];
+  for (let i = start + 1; start >= 0 && i < lines.length && /^\s+(-|#)/.test(lines[i]); i++) {
+    const match = lines[i].match(/^\s+-\s+'([^']+)'/);
+    if (match) found.push(match[1]);
+  }
+  return found;
+};
+// GitHub 의 경로 무늬: ** 는 폴더 경계를 넘고 * 는 넘지 않는다.
+const globRegex = pattern => new RegExp('^' + pattern.replace(/[.+^$(){}|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*') + '$');
+const covered = (patterns, file) => patterns.some(pattern => globRegex(pattern).test(file));
+const dependencies = (entry, read, seen = new Set([entry])) => {
+  for (const spec of localImports(read(entry))) {
+    const next = posix.normalize(posix.join(posix.dirname(entry), spec));
+    if (seen.has(next)) continue;
+    seen.add(next);
+    if (/\.m?js$/.test(next) && existsSync(new URL('../' + next, import.meta.url))) dependencies(next, read, seen);
+  }
+  return [...seen];
+};
+
+test('#1961 paths 로 거른 작은 워크플로: 시험과 시험이 들여오는 파일이 모두 paths 에 있고 시험을 실제로 돌린다', () => {
+  const read = rel => readFileSync(new URL('../' + rel, import.meta.url), 'utf8');
+  for (const [workflow, testFile] of PATH_GATED) {
+    const text = read('.github/workflows/' + workflow);
+    const patterns = pathsOf(text);
+    assert.ok(patterns.length >= 4, workflow + ': paths 가 비었다');
+    assert.ok(text.includes('node --test') && text.includes(testFile), workflow + ': ' + testFile + ' 를 돌려야 한다');
+    // 화면 시험은 public/ 을 그대로 띄우고(빌드 없음) 브라우저 도구 버전은 package*.json 이 정한다.
+    for (const always of ['public/**', 'package.json', 'package-lock.json'])
+      assert.ok(patterns.includes(always), workflow + ': ' + always + ' 가 paths 에 있어야 한다');
+    const missing = dependencies(testFile, read).filter(file => !covered(patterns, file));
+    assert.deepEqual(missing, [], workflow + ' paths 에서 빠진 시험 파일: ' + missing.join(', '));
+  }
+});
+
+test('#1961 paths 판정은 빠진 보조 파일을 잡고 폴더 경계를 지킨다', () => {
+  const patterns = ['public/**', 'src/*.js', 'tests/v41-board-overlay-1365.test.mjs'];
+  assert.equal(covered(patterns, 'public/v41/identity.css'), true);
+  assert.equal(covered(patterns, 'src/domain.js'), true);
+  assert.equal(covered(patterns, 'src/views/orbit.js'), false, '* 는 폴더를 넘지 않는다');
+  assert.equal(covered(patterns, 'tests/helpers/safe-port.mjs'), false);
+  assert.deepEqual(pathsOf("on:\n  pull_request:\n    paths:\n      - 'a/**'\n      # 주석\n      - 'b.json'\n  workflow_dispatch:\n"), ['a/**', 'b.json']);
+  assert.deepEqual(pathsOf('on:\n  pull_request:\n'), []);
 });

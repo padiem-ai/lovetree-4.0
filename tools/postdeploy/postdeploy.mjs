@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { DEFAULT_EMAILS, ledgerEmail, accountSecretKeys, chooseTestAccount, defaultProfileFor, laneFor, normaliseAccount } from './accounts.mjs';
 import { fillAuthEmailLogin } from './auth-login.mjs';
+import { createGateLogin } from './gate-login.mjs';
 import { chromium } from 'playwright-core';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -486,7 +487,7 @@ async function checkPageLoad(page, target, opts) {
     .waitForFunction(() => {
       const frame = document.querySelector('iframe#view');
       return !!frame && !!frame.contentDocument && frame.contentDocument.readyState !== 'loading';
-    }, { timeout: 20000 })
+    }, null, { timeout: 20000 })
     .catch(() => {});
   const info = await page.evaluate(() => ({
     title: document.title,
@@ -537,7 +538,7 @@ async function openCommunity(page, opts) {
     .waitForFunction(() => {
       const dialog = document.querySelector('#community-panel');
       return !!dialog && dialog.open;
-    }, { timeout: opts.timeout })
+    }, null, { timeout: opts.timeout })
     .then(() => true)
     .catch(() => false);
   if (!opened) return { opened: false };
@@ -865,7 +866,7 @@ async function checkFrameReloads(page, target, opts, stamp) {
       const el = document.getElementById('view');
       const d = el?.contentDocument;
       return !!(d && d.readyState !== 'loading' && d.body && d.body.children.length > 0);
-    }, { timeout: 20000 }).then(() => true).catch(() => false);
+    }, null, { timeout: 20000 }).then(() => true).catch(() => false);
     const startLoads = await page.evaluate(() => window.__ltFrameLoads?.total ?? 0).catch(() => 0);
     await sleep(WATCH_MS);
     const info = await page.evaluate(() => ({
@@ -1247,7 +1248,10 @@ async function checkSignedInActions(page, target, opts, stamp) {
     return { hidden: !!button.hidden, visible: button.getClientRects().length > 0, label: (button.textContent || '').trim() };
   }).catch(() => null);
   // #425: #write-menu는 한 창(#write-panel)을 열고, 기본 탭은 설정값(없으면 쉬운 추가)이다.
-  const editorOpen = () => page.waitForFunction(() => document.getElementById('write-panel')?.open === true, { timeout: 3000 })
+  // #1958: #1944 이전에는 { timeout: 3000 }이 둘째 인자(함수에 넘기는 값) 자리에 있어서 실제 대기는 Playwright 기본 30초였다(측정: 30011ms).
+  // 3초로 줄이면 느린 배포·바쁜 실행기에서 쓰기 창이 늦게 열려도 거짓 실패가 되므로, 실제로 적용되던 30초로 되돌린다.
+  const WRITE_PANEL_WAIT_MS = 30000;
+  const editorOpen = () => page.waitForFunction(() => document.getElementById('write-panel')?.open === true, null, { timeout: WRITE_PANEL_WAIT_MS })
     .then(() => true).catch(() => false);
   const chooserOpen = () => editorOpen();
   // 한 창에서 “자세한 추가” 탭을 누른 뒤 폼이 보이는지(또는 첫 여정으로 보내지는지) 확인한다.
@@ -1255,7 +1259,7 @@ async function checkSignedInActions(page, target, opts, stamp) {
     await page.evaluate(() => document.getElementById('write-tab-detailed')?.click()).catch(() => {});
     const opened = await editorOpen();
     if (opened) return { editor: true };
-    await page.waitForFunction(() => /#journey/.test(location.hash || ''), { timeout: 3000 }).catch(() => {});
+    await page.waitForFunction(() => /#journey/.test(location.hash || ''), null, { timeout: WRITE_PANEL_WAIT_MS }).catch(() => {});
     return { editor: false };
   };
   const closeEditor = async () => {
@@ -1287,8 +1291,8 @@ async function checkSignedInActions(page, target, opts, stamp) {
     record('write-menu-editor', 'auth', chooser && (opened || newTreeFlow) ? 'pass' : 'fail',
       chooser && opened ? `"${button.label}" 클릭 → 고르기 창 → 자세한 추가로 편집기 열림 (${detail.editorTitle || detail.hash})`
         : chooser && newTreeFlow ? `"${button.label}" 클릭 → 고르기 창 → 자세한 추가로 새 트리 흐름 (${detail.hash || 'first-journey'})`
-        : chooser ? `"${button.label}" 클릭 → 한 창은 열렸지만 자세한 추가 탭 뒤 3초 안에 폼·첫 여정이 열리지 않음 (hash=${detail.hash || ''} journey=${detail.journey} 안내="${(detail.feedback || '').slice(0, 60)}")`
-        : `"${button.label}" 클릭 뒤 3초 안에 순간 추가 한 창(#write-panel)이 열리지 않음 (hash=${detail.hash || ''})`,
+        : chooser ? `"${button.label}" 클릭 → 한 창은 열렸지만 자세한 추가 탭 뒤 30초 안에 폼·첫 여정이 열리지 않음 (hash=${detail.hash || ''} journey=${detail.journey} 안내="${(detail.feedback || '').slice(0, 60)}")`
+        : `"${button.label}" 클릭 뒤 30초 안에 순간 추가 한 창(#write-panel)이 열리지 않음 (hash=${detail.hash || ''})`,
       { button, detail });
     await page.screenshot({ path: path.join(opts.out, `${stamp}-write-menu-1440.png`) }).catch(() => {});
     if (opened) await closeEditor();
@@ -1373,42 +1377,9 @@ async function checkSignedInActions(page, target, opts, stamp) {
 
 // 로그인 흐름 자동 검사(2026-11-08 보완 3판, --auth-flows). 각 경로는 빈 프로필의 새 context에서 시작한다.
 // 비밀번호는 .secrets에서 읽어 폼에만 넣고 로그·리포트에 남기지 않는다.
-async function completeGateLogin(page, password, target, timeout) {
-  const deadline = Date.now() + timeout;
-  let lastStep = '';
-  while (Date.now() < deadline) {
-    const url = page.url();
-    if (url.startsWith(target.origin) && !/\/auth\//.test(url)) {
-      if (await sessionLoggedIn(page, 5000).catch(() => false)) return { ok: true, lastStep };
-    }
-    if (/accounts\.google\.com/.test(url)) return { ok: false, reason: 'Google OAuth 화면이 나와 멈춤' };
-    if (/auth\.padiem\.net/.test(url) && (await page.locator('#email').count().catch(() => 0))) {
-      await page.locator('#email').fill(account.email).catch(() => {});
-      await page.locator('#password').fill(password).catch(() => {});
-      await page.locator('form button[type=submit]').first().click({ timeout: 5000 }).catch(() => {});
-      lastStep = 'auth:email';
-      await sleep(2500);
-      continue;
-    }
-    if (/chat\.padiem\.net/.test(url)) {
-      const identifier = page.locator('#passwordLoginIdentifier');
-      if (await identifier.count().catch(() => 0)) {
-        if (!(await identifier.isVisible().catch(() => false))) {
-          await page.locator('#authOpen, [data-auth-open], button:has-text("로그인")').first().click({ timeout: 3000 }).catch(() => {});
-          await sleep(800);
-        }
-        await identifier.fill(account.email).catch(() => {});
-        await page.locator('#passwordLoginPassword').fill(password).catch(() => {});
-        await page.locator('#passwordLoginSubmit').click({ timeout: 5000 }).catch(() => {});
-        lastStep = 'chat:password';
-        await sleep(2500);
-        continue;
-      }
-    }
-    await sleep(1000);
-  }
-  return { ok: false, reason: `로그인 완료 대기 시간 초과 (${page.url().split(/[?#]/)[0]})`, lastStep };
-}
+// 로그인 관문 통과는 gate-login.mjs. 이메일은 부르는 쪽이 계정(accountOf)에서 읽어 다섯째 인자로 넘긴다(#1923의 26번).
+const gateLogin = createGateLogin({ sessionLoggedIn, sleep });
+const completeGateLogin = (page, password, target, timeout, email) => gateLogin(page, { email, password, target, timeout });
 
 const flowVisibleFrame = (page) => page.frames().filter((frame) => frame !== page.mainFrame() && !frame.url().startsWith('about:')).pop();
 const flowState = (page) => page.evaluate(() => ({
@@ -1546,7 +1517,7 @@ async function runAuthFlows(target, opts, stamp) {
     const href = await page.getAttribute('#account-entry', 'href').catch(() => null);
     if (!href) return { ok: false, reason: '로그인 링크(#account-entry)를 찾지 못함' };
     await page.goto(new URL(href, target.href).href, { waitUntil: 'domcontentloaded', timeout: opts.timeout }).catch(() => {});
-    const result = await completeGateLogin(page, secret.value, target, opts.timeout);
+    const result = await completeGateLogin(page, secret.value, target, opts.timeout, account.email);
     await sleep(2000);
     return result;
   };
@@ -1617,7 +1588,7 @@ async function runAuthFlows(target, opts, stamp) {
       const loginUrl = page.url();
       const wentToLogin = new URL(loginUrl).host !== target.host || /\/auth\/login|\/login\?client_id=/.test(loginUrl);
       if (!wentToLogin) return { ok: false, detail: `내 트리 전체 보기 클릭이 로그인으로 이어지지 않음 (${loginUrl})` };
-      const login = await completeGateLogin(page, secret.value, target, opts.timeout);
+      const login = await completeGateLogin(page, secret.value, target, opts.timeout, account.email);
       if (!login.ok) return { ok: false, detail: `로그인 실패: ${login.reason}` };
       await sleep(5000);
       const state = await flowState(page);
@@ -1691,7 +1662,7 @@ async function runAuthFlows(target, opts, stamp) {
       const wentToLogin = new URL(loginUrl).host !== target.host || /\/auth\/login|\/login\?client_id=/.test(loginUrl);
       if (!wentToLogin) return { ok: false, detail: '트리 있는 계정의 내 트리 전체 보기 클릭이 로그인으로 이어지지 않음' };
       if (wentToLogin) {
-        const login2 = await completeGateLogin(page, secret.value, target, opts.timeout);
+        const login2 = await completeGateLogin(page, secret.value, target, opts.timeout, account.email);
         if (!login2.ok) return { ok: false, detail: `로그인 실패: ${login2.reason}` };
       }
       await page.waitForFunction(() => document.body.dataset.member === 'in' && Number(document.body.dataset.treeCount) > 0, null, { timeout: opts.timeout });
@@ -1718,7 +1689,7 @@ async function runAuthFlows(target, opts, stamp) {
       await page.goto(new URL(href, target.href).href, { waitUntil: 'domcontentloaded', timeout: opts.timeout }).catch(() => {});
       const loginUrl = page.url();
       const hasTheme = /lt_theme=garden/.test(loginUrl);
-      const login = await completeGateLogin(page, secret.value, target, opts.timeout);
+      const login = await completeGateLogin(page, secret.value, target, opts.timeout, account.email);
       if (!login.ok) return { ok: false, detail: `로그인 실패: ${login.reason} (로그인 주소 lt_theme=${hasTheme})` };
       await sleep(3000);
       const state = await flowState(page);
@@ -1836,7 +1807,7 @@ async function runAuthFlows(target, opts, stamp) {
         page.locator('#save-actions button', { hasText: '새 창에서 로그인' }).click({ timeout: 5000 })
       ]);
       watchRequests(reloginPage, 'relogin', requests);
-      let again = await completeGateLogin(reloginPage, secret.value, target, opts.timeout);
+      let again = await completeGateLogin(reloginPage, secret.value, target, opts.timeout, account.email);
       await reloginPage.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: opts.timeout }).catch(() => {});
       const member = (await flowState(reloginPage)).member;
       diagnostics.reloginMember = member;
@@ -1944,7 +1915,7 @@ async function cleanupAuthFlows(target, opts, stamp) {
     if (!(await sessionLoggedIn(page, 8000).catch(() => false))) {
       const href = await page.getAttribute('#account-entry', 'href').catch(() => null);
       await page.goto(new URL(href || '/auth/login?next=%2Fv41%2F', target.href).href, { waitUntil: 'domcontentloaded', timeout: opts.timeout }).catch(() => {});
-      await completeGateLogin(page, secret.value, target, opts.timeout);
+      await completeGateLogin(page, secret.value, target, opts.timeout, (await accountOf(opts)).email);
       await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: opts.timeout }).catch(() => {});
       await sleep(2500);
     }
@@ -2338,7 +2309,7 @@ async function writeChecks(page, opts) {
       record('write-comment', 'write', 'warn', '댓글 영역(details)을 열지 못함');
       return;
     }
-    await page.waitForFunction(() => !!document.querySelector('#community-panel .community-comment-form textarea'), { timeout: opts.timeout })
+    await page.waitForFunction(() => !!document.querySelector('#community-panel .community-comment-form textarea'), null, { timeout: opts.timeout })
       .catch(() => {});
     const body = `배포 확인 댓글 ${Date.now()}`;
     const created = await page.evaluate(({ title, body }) => {

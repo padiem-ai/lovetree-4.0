@@ -106,10 +106,14 @@ function renderHeaderLayout({publicReading,tree}) {
       label.append(row);
       if(publicFollowButton?.isConnected)label.append(publicFollowNotice);
     }
-    if(window.LT41?.visitReadOnly){
+    // #1929: 공유 주소로 연 감상 화면(#share)에도 방문 화면(#visit)과 같은 단추를 같은 자리에 둔다.
+    if(window.LT41?.visitReadOnly||window.LT41?.source==='share'){
       const social=document.createElement('button');
       social.type='button';
-      social.className='community-link';
+      // #1929: 옛 '.community-link' 색(강제 지정, 어두운 판 전용)이 정원 판에서 글자를 거의 안 보이게(대비 1.5:1) 했다 —
+      // 이 단추는 줄 안 글자색(#lt-visitor-caption>button)을 그대로 쓴다. id 는 창을 닫을 때 초점을 돌려줄 기준이다.
+      social.className='lt-visitor-social';
+      social.id='lt-visitor-social';
       social.textContent='댓글·반응';
       social.setAttribute('aria-haspopup','dialog');
       social.onclick=()=>document.dispatchEvent(new Event('lt41-visit-community'));
@@ -207,7 +211,9 @@ function flowNavigation(){
   document.body.dataset.fabLift={'track59-sketchbook.html':'book','track58-pinboard.html':'board','track56-network.html':'network','track61-tree.html':'tree','track32-bookshelf.html':'shelf'}[getCurrent()]||'';
   if(entryRoot?.dataset)delete entryRoot.dataset.ltHeaderPending;
   const phase=getMember()?.snapshot()?.phase;
-  if(phase==='login'||phase==='synced')settleHeaderAuth(!!getMember()?.snapshot()?.owned);
+  // #1966: 로그인이 확인된 뒤의 저장 상태(저장 중·저장 안 됨·충돌·거부·오프라인·저장 대기)도 확인이 끝난 상태다.
+  // 새로 고쳐 충돌·거부 상태를 되살리면 'synced'를 거치지 않아 머리줄이 확인 중으로 남고 '저장 안 됨'이 가려졌다.
+  if(phase==='login'||phase==='synced'||(owned&&phase&&phase!=='checking'))settleHeaderAuth(!!getMember()?.snapshot()?.owned);
 
   // #1802: 지금 화면 표시는 한 곳(topmenu-current)에서 정한다 — 둘러보기 화면이면 둘러보기 탭 하나만 켠다.
   // #1443: 개인 페이지는 둘러보기에서 이어지는 화면이라 둘러보기 탭을 지금 화면으로 켠다.

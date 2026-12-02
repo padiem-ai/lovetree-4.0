@@ -123,8 +123,11 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  // #1495: 둘러보기 소개 줄(화면 쪽)도 같은 창·같은 점 숫자로 보인다.
  // #1864: 안 보기로 한 것 목록 — 이 기기 저장 목록을 읽어 그리고, 하나씩 다시 보게 한다.
  const viewerHideSettings=mountViewerHideSettings({$,notify});
- const myNewsMount=mountMyNews({$,showPanel:id=>panel(id),fetchNews:()=>myNewsApi.myNews(),fetchCount:()=>myNewsApi.myNewsUnread(),getTrees:()=>deps.model?.trees||[],onCount:count=>{dotState.news=Number(count)>0;paintAccountDots();},getLocalLines:()=>deps.discoverNewsLines?.()||[],localUnread:()=>deps.unseenDiscoverCount?.()||0,onLocalSeen:()=>deps.markDiscoverNewsSeen?.(),onDiscover:treeId=>deps.introduceTree?.(treeId),onOpenLine:({treeId,momentId,shareId})=>{
-  if(deps.model?.trees?.some(tree=>tree.id===treeId)){choose(treeId,momentId);show('track59-sketchbook.html');return;}
+ const myNewsMount=mountMyNews({$,showPanel:id=>panel(id),fetchNews:()=>myNewsApi.myNews(),fetchCount:()=>myNewsApi.myNewsUnread(),getTrees:()=>deps.model?.trees||[],onCount:count=>{dotState.news=Number(count)>0;paintAccountDots();},getLocalLines:()=>deps.discoverNewsLines?.()||[],localUnread:()=>deps.unseenDiscoverCount?.()||0,onLocalSeen:()=>deps.markDiscoverNewsSeen?.(),onDiscover:treeId=>deps.introduceTree?.(treeId),onOpenLine:({treeId,momentId,shareId,commentsShareId})=>{
+  if(deps.model?.trees?.some(tree=>tree.id===treeId)){choose(treeId,momentId);show('track59-sketchbook.html');
+   // #1929: 댓글 줄은 그 순간을 연 책 위에, 그 순간의 댓글을 읽고 지울 수 있는 댓글·반응 창을 함께 연다(방문 창과 같은 창).
+   if(commentsShareId)document.dispatchEvent(new CustomEvent('lt41-visit-community',{detail:{shareId:commentsShareId,treeId,momentId}}));
+   return;}
   if(shareId && /^[A-Za-z0-9_-]{1,80}$/.test(shareId)){
    $('my-news-panel')?.close?.();
    location.hash='#share/'+encodeURIComponent(shareId)+'/book';
@@ -187,7 +190,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
    b.setAttribute('aria-checked',String(treeId?cur.mode==='tree'&&cur.treeId===treeId:cur.mode===mode&&cur.mode!=='tree'));
    b.onclick=()=>{
     const value=treeId?{mode:'tree',treeId}:{mode};
-    try{writeViewPreference(deps.member,localStorage,'homeMoment',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=memberPrefs(deps.member)}catch{}
+    try{writeViewPreference(deps.member,localStorage,'homeMoment',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=memberPrefs(deps.member)}catch{notify('첫 화면 카드를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');return;}
     paintHomeMomentChoice();
     try{$('view').contentWindow.postMessage({type:MSG.homeMomentSet,value},location.origin)}catch{}
     notify('첫 화면 카드를 바꿨어요.');
@@ -216,7 +219,8 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  paintScreenControls();
  $('account-logout').onclick=()=>{closeAccountMenu();$('logout').click();};
 // #368: 빈 화면의 "내 기록 불러오기" — 로그아웃이면 로그인으로, 읽기 전용이면 설정 "내 데이터"로, 평소엔 순간 추가(새 트리)로.
-$('empty-records').onclick=()=>{if(!deps.member?.snapshot().owned){
+$('empty-records').onclick=()=>{if($('empty').dataset.emptyFailed==='1'){void deps.member?.act('retry');return;}
+  if(!deps.member?.snapshot().owned){
   if($('empty').dataset.emptyGuest==='1'){
    // 2026-11-23: 서재·책·보드·지도에서 로그인해도 같은 화면으로 돌아온다.
    const next='/v41/'+(location.hash||'#home');
@@ -387,13 +391,15 @@ for(const b of document.querySelectorAll('[data-start-place]'))b.onclick=()=>{
 };
 paintStartPlaceControls();
 const NETWORK_VIEW_KEY='lt41.network.view';
-function currentNetworkView(){try{return localStorage.getItem(NETWORK_VIEW_KEY)==='concentric'?'concentric':'network'}catch{return 'network'}}
+// 지도 화면이 쓰는 보기는 이어진 길(network)·묶음(tag)·시간 순(time) 셋이다. 옛 저장값 'concentric'(동심원)은 묶음으로 읽는다(network.js와 같은 규칙).
+const NETWORK_VIEW_NAMES={network:'이어진 길',tag:'묶음',time:'시간 순'};
+function currentNetworkView(){try{const v=localStorage.getItem(NETWORK_VIEW_KEY);return v==='concentric'?'tag':Object.hasOwn(NETWORK_VIEW_NAMES,v)?v:'network'}catch{return 'network'}}
 function paintNetworkViewControls(){const value=currentNetworkView();for(const b of document.querySelectorAll('[data-network-view]'))b.setAttribute('aria-checked',String(b.dataset.networkView===value));}
 function applyNetworkViewToFrame(frame){try{frame.contentWindow?.postMessage({type:MSG.networkView,value:currentNetworkView()},location.origin);}catch{}}
 for(const b of document.querySelectorAll('[data-network-view]'))b.onclick=()=>{
  try{localStorage.setItem(NETWORK_VIEW_KEY,b.dataset.networkView)}catch{}
  paintNetworkViewControls();for(const f of frames())applyNetworkViewToFrame(f);
- notify(b.dataset.networkView==='concentric'?'지도를 묶음 보기로 열어요.':'지도를 이어진 길 보기로 열어요.');
+ notify('지도를 '+(NETWORK_VIEW_NAMES[currentNetworkView()])+' 보기로 열어요.');
 };
 paintNetworkViewControls();
 // 2026-11-16 대표 요청: 쉬운 추가가 처음 고르는 트리 — 지금 보고 있는 트리(기본) 또는 늘 같은 트리.
@@ -434,7 +440,10 @@ for(const b of document.querySelectorAll('[data-share-view]'))b.onclick=()=>{
 };
 // #538: 트리 공개는 트리마다 고른다(전 트리 일괄 변경은 실수 위험이라 하지 않는다 — #830 후속).
 // 각 줄: 트리 이름 | [공개][나만 보기]. 2026-11-30(#1813): 공개 행이 없으면 나만 보기다. 서버 상태를 같은 API로 읽고 쓴다.
+// #1916: 서버에서 읽은 값만 선택으로 보인다. 아직 읽기 전이거나 못 읽은 트리는 어느 쪽도 선택돼 보이지 않는다 —
+// 못 읽은 것을 '나만 보기'로 보이면 공개 트리를 비공개로 믿게 된다.
 const visibilityByTreeId=new Map();
+const visibilityLookupFailed=new Set();
 function escapeTreeName(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function paintTreeVisibilityList(){
  const box=$('settings-tree-visibility-list');if(!box)return;
@@ -442,24 +451,40 @@ function paintTreeVisibilityList(){
  if(!trees.length){box.replaceChildren();const p=document.createElement('p');p.className='panel-note';p.textContent='바꿀 트리가 없어요.';box.append(p);return;}
  box.replaceChildren();
  for(const tree of trees){
-  const visibility=visibilityByTreeId.get(tree.id)||'private';
+  const visibility=visibilityByTreeId.get(tree.id)||'';
+  const failed=visibilityLookupFailed.has(tree.id);
   const row=document.createElement('div');
   row.className='settings-row';
   row.setAttribute('role','group');
   row.setAttribute('aria-label', '트리 공개 '+(tree.title||''));
   row.dataset.treeId=tree.id;
   const count=Array.isArray(tree.moments)?tree.moments.length:0;
-  row.innerHTML='<span class="settings-label">'+escapeTreeName(tree.title||'제목 없는 트리')+' <small>순간 '+count+'개</small></span><div class="settings-choice">'+
-   '<button type="button" role="radio" data-tree-visibility-tree="'+escapeTreeName(tree.id)+'" data-tree-visibility-value="public" aria-checked="'+String(visibility==='public')+'" class="'+(visibility==='public'?'settings-deps.current':'')+'">공개</button>'+
-   '<button type="button" role="radio" data-tree-visibility-tree="'+escapeTreeName(tree.id)+'" data-tree-visibility-value="private" aria-checked="'+String(visibility==='private')+'" class="'+(visibility==='private'?'settings-deps.current':'')+'">나만 보기</button></div>';
+  row.innerHTML='<span class="settings-label">'+escapeTreeName(tree.title||'제목 없는 트리')+' <small>순간 '+count+'개'+(failed?' · 공개 여부를 불러오지 못했어요':'')+'</small></span><div class="settings-choice">'+
+   '<button type="button" role="radio" data-tree-visibility-tree="'+escapeTreeName(tree.id)+'" data-tree-visibility-value="public" aria-checked="'+String(visibility==='public')+'">공개</button>'+
+   '<button type="button" role="radio" data-tree-visibility-tree="'+escapeTreeName(tree.id)+'" data-tree-visibility-value="private" aria-checked="'+String(visibility==='private')+'">나만 보기</button></div>';
   box.append(row);
  }
  for(const b of box.querySelectorAll('[data-tree-visibility-value]'))b.onclick=()=>setTreeVisibility(b.dataset.treeVisibilityTree,b.dataset.treeVisibilityValue);
 }
+// 트리 관리 창(#810): 같은 선택, 같은 값. 창이 열릴 때마다 서버에서 읽고, 바꾸면 이 표시도 함께 바뀐다(#1916 1번).
+// treeManagerRead: 늦게 온 조회 답이 그 사이에 바꾼 값·다른 트리를 덮지 않게 하는 번호.
+let treeManagerRead=0;
+function paintTreeManagerChoice(state,note=''){
+ for(const b of document.querySelectorAll('[data-tree-manager-public]'))b.setAttribute('aria-checked',String(state==='public'));
+ for(const b of document.querySelectorAll('[data-tree-manager-private]'))b.setAttribute('aria-checked',String(state==='private'));
+ const line=$('tree-manager-visibility-note');
+ if(line){line.textContent=note;line.hidden=!note;}
+}
 async function setTreeVisibility(treeId,visibility){
  if(!deps.member?.snapshot().owned){notify('로그인한 뒤 공개 상태를 바꿀 수 있어요.');return;}
  const answer=await shareApi.setTreeVisibility(treeId,visibility).catch(()=>({ok:false}));
- if(answer&&answer.ok!==false){visibilityByTreeId.set(treeId,visibility);paintTreeVisibilityList();notify(visibility==='private'?'이 트리를 나만 보기로 바꿨어요.':'이 트리를 공개로 바꿨어요.');}
+ if(answer&&answer.ok!==false){
+  visibilityByTreeId.set(treeId,visibility);visibilityLookupFailed.delete(treeId);
+  treeManagerRead+=1;
+  paintTreeVisibilityList();
+  if(treeId===window.LT41?.tree?.id)paintTreeManagerChoice(visibility);
+  notify(visibility==='private'?'이 트리를 나만 보기로 바꿨어요.':'이 트리를 공개로 바꿨어요.');
+ }
  else notify('공개 상태를 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.');
 }
 async function loadTreeVisibility(){
@@ -467,19 +492,22 @@ async function loadTreeVisibility(){
  if(!trees.length){paintTreeVisibilityList();return;}
  for(const tree of trees){
   const answer=await shareApi.getTreeVisibility(tree.id).then(a=>(a.ok?a.visibility:null)).catch(()=>null);
-  if(answer==='private'||answer==='public')visibilityByTreeId.set(tree.id,answer);
+  if(answer==='private'||answer==='public'){visibilityByTreeId.set(tree.id,answer);visibilityLookupFailed.delete(tree.id);}
+  else{visibilityByTreeId.delete(tree.id);visibilityLookupFailed.add(tree.id);}
  }
  paintTreeVisibilityList();
 }
 paintTreeVisibilityList();
-// 트리 관리 창(#810): 같은 선택, 같은 값.
 async function paintTreeManagerVisibility(){
  const treeId=window.LT41?.tree?.id;if(!treeId)return;
+ const read=++treeManagerRead;
+ paintTreeManagerChoice('');
  const answer=await shareApi.getTreeVisibility(treeId).then(a=>(a.ok?a.visibility:null)).catch(()=>null);
- if(answer!=='public'&&answer!=='private')return;
- visibilityByTreeId.set(treeId,answer);
- for(const b of document.querySelectorAll('[data-tree-manager-public]')){b.setAttribute('aria-checked',String(answer==='public'));b.classList.toggle('settings-deps.current',answer==='public');}
- for(const b of document.querySelectorAll('[data-tree-manager-private]')){b.setAttribute('aria-checked',String(answer==='private'));b.classList.toggle('settings-deps.current',answer==='private');}
+ if(read!==treeManagerRead||window.LT41?.tree?.id!==treeId)return;
+ if(answer==='public'||answer==='private'){
+  visibilityByTreeId.set(treeId,answer);visibilityLookupFailed.delete(treeId);
+  paintTreeManagerChoice(answer);paintTreeVisibilityList();
+ }else paintTreeManagerChoice('','지금 공개 여부를 불러오지 못했어요. 창을 닫았다가 다시 열어 주세요.');
 }
 for(const b of document.querySelectorAll('[data-tree-manager-public]'))b.onclick=()=>{const id=window.LT41?.tree?.id;if(id)setTreeVisibility(id,'public');};
 for(const b of document.querySelectorAll('[data-tree-manager-private]'))b.onclick=()=>{const id=window.LT41?.tree?.id;if(id)setTreeVisibility(id,'private');};
@@ -491,7 +519,8 @@ if(treeManagerShare)treeManagerShare.onclick=()=>{
   // 닫은 창의 초점 반환이 끝난 뒤 이미 있는 공유 창 진입점을 사용한다.
   setTimeout(()=>$('share-menu')?.click(),0);
 };
-try{$('tree-manager')?.addEventListener('open',paintTreeManagerVisibility);}catch{}
+// <dialog>는 'open' 이벤트를 쏘지 않는다 — 열림 표시(open 속성)가 켜질 때마다 서버 상태를 읽는다(#1916 1번).
+try{const manager=$('tree-manager');if(manager)new MutationObserver(()=>{if(manager.open)void paintTreeManagerVisibility();}).observe(manager,{attributes:true,attributeFilter:['open']});}catch{}
 paintShareControls();
 // 보관 파일 용량 보기 — 보관 파일 창과 같은 값(/api/media)을 같은 형식으로 보여 준다. 새 API 없음.
 async function paintSettingsUsage(){
@@ -646,6 +675,11 @@ $('file').onchange=async()=>{
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{const target=$(b.dataset.close);if(target?.dataset?.ltPanel){shellDialogs.requestClose(b.dataset.close);return;}target.close();});
 function publicProblem(answer){
  shellHeader?.setPublicOwner?.(null);
+ // #1929: 볼 수 없는 공유 화면에서도 로그인한 회원에게는 계정 단추를 보인다(계정 확인은 성공 화면과 같은 한 번).
+ const problemGeneration=deps.loadGeneration;
+ void accountApi.account().then(account=>{
+  if(problemGeneration===deps.loadGeneration&&deps.source==='share')deps.onVisitorAccount?.(account?.ok?account:null);
+ }).catch(()=>{});
  document.body.removeAttribute('data-public-ai-tester');
  deps.source='share';deps.activeShareId=null;deps.model={trees:[]};window.LT41=null;document.body.dataset.recordSource='share';flowNavigation();document.body.classList.remove('home-screen');hideFrames();$('empty').hidden=false;$('empty-sample').hidden=true;$('empty-records').hidden=true;$('empty-file').hidden=true;if(shareHome)shareHome.hidden=false;
  const messages={share_invalid:['공유 주소를 찾을 수 없어요.','주소를 다시 확인해 주세요.'],share_not_found:['공유 주소를 찾을 수 없어요.','주소가 잘못되었거나 존재하지 않아요.'],share_revoked:['공유가 취소됐어요.','소유자가 이 공유 주소를 회수했습니다.'],share_removed:['공유된 트리가 없어졌어요.','트리가 삭제되었거나 더 이상 공개할 수 없어요.'],share_empty:['아직 공개할 순간이 없어요.','소유자가 순간을 남긴 뒤 다시 열어 주세요.'],share_private:['이 공유는 볼 수 없어요.','소유자가 트리를 비공개로 바꿨어요.'],share_forbidden:['이 공유는 볼 수 없어요.','접근 권한을 확인해 주세요.']};

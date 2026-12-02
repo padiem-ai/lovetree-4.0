@@ -35,7 +35,7 @@ async function createHarness(browser,base,width){
    },{theme,treeId:testTree.id});
   try{
    await page.goto(base+'/v41/?account=1#home',{waitUntil:'domcontentloaded'});
-   await page.waitForFunction(()=>!!window.LT41?.trees?.length,{timeout:20000});
+   await page.waitForFunction(()=>!!window.LT41?.trees?.length,null, {timeout:20000});
    await page.waitForFunction(()=>!!document.querySelector('#view')?.contentDocument?.getElementById('orbit')?.shadowRoot?.querySelector('.center .actions'),null,{timeout:15000});
    const view=await page.$('#view:not([hidden])');
    const frame=await view?.contentFrame();

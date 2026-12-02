@@ -414,7 +414,8 @@ window.LT58Model = (() => {
   const WINDOW_MIN_PX = 600;
   const WINDOW_EDGE_PAD = 40; // 그림자·회전·글자가 상자 밖으로 나가는 여유(무대 px)
   function boardWindowOf(view, vw, vh) {
-    const k = 1 / Math.max(0.01, Number(view?.z) || 1);
+    // #1919 51번: 순간 2000개 판의 전체 보기 배율은 약 0.005다. 0.01로 자르면 창이 판보다 작아져 아래쪽 순간이 빠졌다.
+    const k = 1 / Math.max(0.0001, Number(view?.z) || 1);
     const w = Math.max(0, Number(vw) || 0), h = Math.max(0, Number(vh) || 0);
     const vx0 = -(Number(view?.x) || 0) * k, vy0 = -(Number(view?.y) || 0) * k;
     const mx = Math.max(w, WINDOW_MIN_PX) * k, my = Math.max(h, WINDOW_MIN_PX) * k;
