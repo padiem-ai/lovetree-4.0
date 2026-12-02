@@ -1,0 +1,73 @@
+/* #1443 개인 페이지 — 둘러보기처럼 머리줄 아래를 채우는 화면. 색·모서리는 identity.css 토큰만 쓴다. */
+#person-page{padding:0;background:var(--lt-stage);background-image:none;backdrop-filter:none;color:var(--lt-pearl);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+#person-page:not([open]){display:none}
+body.person-screen #stage>iframe,body.person-screen #empty{display:none}
+#person-page .person-page{box-sizing:border-box;width:100%;max-width:960px;margin:0 auto;padding:16px clamp(16px,4vw,40px) 56px}
+#person-page .person-top{display:flex;align-items:center;min-height:44px;margin-bottom:8px}
+#person-page .person-back{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--lt-role-secondary-border);border-radius:50%;background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-size:20px;line-height:1}
+#person-page .person-back:hover{border-color:var(--lt-role-hover-border);background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+
+#person-page .person-head{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:16px;row-gap:16px;align-items:center;padding:8px 0 24px;border-bottom:1px solid var(--lt-line)}
+#person-page .person-avatar{display:grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);font:700 26px/1 var(--lt-ui);text-transform:uppercase}
+#person-page .person-names{display:grid;gap:4px;min-width:0}
+#person-page .person-ai{justify-self:start;font-size:12px;font-weight:700;letter-spacing:.02em;color:var(--lt-gold)}
+#person-page .person-handle{margin:0;font:600 clamp(24px,4vw,34px)/1.2 var(--lt-ui);letter-spacing:-.02em;color:var(--lt-role-text-strong);overflow-wrap:anywhere}
+/* 제목은 화면이 열릴 때 읽기 자리를 옮기려고 초점만 받는다(탭 순서에는 없다). */
+#person-page #person-title:focus{outline:none}
+#person-page .person-summary{margin:0;font-size:14px;line-height:1.6;color:var(--lt-role-text-muted)}
+#person-page .person-act{grid-column:1/-1;display:grid;gap:8px;min-width:0}
+#person-page .person-actions{display:flex;flex-wrap:wrap;gap:8px}
+#person-page .person-actions>:is(button,a){display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:44px;min-height:44px;padding:0 18px;border-radius:var(--lt-r-pill);font-size:14px;white-space:nowrap}
+#person-page .person-actions>[hidden]{display:none}
+#person-page :is(.person-follow,.person-copy,.person-retry){border:1px solid var(--lt-role-secondary-border);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink)}
+#person-page :is(.person-follow,.person-copy,.person-retry):hover{border-color:var(--lt-role-hover-border);background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+#person-page .person-visit{border:0;background:var(--lt-primary);color:var(--lt-primary-ink)}
+#person-page .person-notice{margin:0;font-size:13px;line-height:1.6;color:var(--lt-role-text-muted);overflow-wrap:anywhere}
+#person-page .person-notice:empty{display:none}
+#person-page .lt-login-prompt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;color:var(--lt-role-text-strong)}
+#person-page .lt-login-prompt .toast-action{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink)}
+
+#person-page .person-section{margin:28px 0 0;padding:0;border-top:0}
+#person-page .person-section-title{margin:0 0 14px;font-size:18px;font-weight:600;letter-spacing:-.02em;color:var(--lt-role-text-strong)}
+#person-page :is(.person-tree-list,.person-moment-list){list-style:none;margin:0;padding:0;display:grid;min-width:0}
+#person-page .person-tree-list{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:22px 16px}
+#person-page .person-book{display:grid;gap:6px;align-content:start;min-width:0;min-height:44px;color:inherit}
+#person-page .person-book:focus-visible{outline:2px solid var(--lt-gold);outline-offset:4px;border-radius:var(--lt-r-card)}
+/* 서재 책 표지와 같은 모양 — 색·디자인·사진 표지 판단은 shelf-model.mjs의 결과를 그대로 쓴다. */
+#person-page .book-cover{position:relative;display:block;width:100%;aspect-ratio:2/3;overflow:hidden;border-radius:3px 8px 7px 3px;color:var(--lt-paper);background:var(--cover,var(--lt-cover-1));box-shadow:0 10px 22px rgba(0,0,0,.24),inset 8px 0 0 rgba(0,0,0,.12);transition:transform .18s ease}
+#person-page .book-cover::before{content:"";position:absolute;inset:9px;z-index:3;border:1px solid rgba(255,255,255,.42);pointer-events:none}
+#person-page .book-cover::after{content:"";position:absolute;inset:auto 0 0;height:58%;z-index:1;background:linear-gradient(to top,rgba(0,0,0,.5),transparent);pointer-events:none}
+#person-page .person-book:hover .book-cover{transform:translateY(-3px)}
+#person-page .book-cover-media{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#person-page .cover-title{position:absolute;left:14px;right:12px;bottom:22px;z-index:2;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font:700 15px/1.3 var(--lt-font-display);text-align:center;word-break:keep-all;overflow-wrap:anywhere}
+#person-page .book-cover.has-media::after{content:none}
+#person-page :is(.person-book-title,.person-moment-title){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;color:var(--lt-role-text-strong)}
+#person-page :is(.person-book-meta,.person-moment-meta){font-size:12px;line-height:1.5;color:var(--lt-role-text-muted);overflow-wrap:anywhere}
+
+#person-page .person-moment-list{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px 16px}
+#person-page .person-moment{display:grid;gap:6px;align-content:start;min-width:0;min-height:44px;color:inherit}
+#person-page .person-moment:focus-visible{outline:2px solid var(--lt-gold);outline-offset:4px;border-radius:var(--lt-r-card)}
+#person-page .person-moment-art{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2)}
+#person-page .person-moment-art>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#person-page .person-moment-mark{position:absolute;inset:0;display:grid;place-items:center;font-size:24px;color:var(--lt-role-text-muted)}
+
+#person-page .person-status{margin:48px 0;text-align:center;font-size:14px;color:var(--lt-role-text-muted)}
+#person-page .person-missing{display:grid;justify-items:center;gap:12px;margin:0;padding:56px 0;border-top:0;text-align:center}
+#person-page .person-missing-title{margin:0;font-size:clamp(22px,4vw,30px);font-weight:600;color:var(--lt-role-text-strong)}
+#person-page .person-missing-note{margin:0;font-size:14px;line-height:1.7;color:var(--lt-role-text-muted)}
+#person-page .person-missing>:is(a,button){display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:var(--lt-r-pill);font-size:14px}
+
+@media (max-width:520px){
+ #person-page .person-head{column-gap:12px}
+ #person-page .person-avatar{width:52px;height:52px;font-size:22px}
+ #person-page .person-tree-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}
+ #person-page .person-moment-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px}
+ #person-page .person-actions>:is(button,a){flex:1 1 auto;padding:0 14px}
+}
+
+/* @아이디 입구(#1443) — 이미 보이는 공개 아이디를 개인 페이지 연결로. 누름 영역은 44px 이상. */
+.visitor-owner-handle,#community-panel .community-owner-handle,.comment-owner-link,.my-news-owner{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;pointer-events:auto}
+.visitor-owner-handle,.comment-owner-link{vertical-align:middle;font-weight:600}
+.my-news-owner{padding:0 4px;font-size:13px}
+:is(.visitor-owner-handle,.community-owner-handle,.comment-owner-link,.my-news-owner):hover{color:var(--lt-role-hover-ink)}
+:is(.visitor-owner-handle,.community-owner-handle,.comment-owner-link,.my-news-owner):focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}

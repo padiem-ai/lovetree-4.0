@@ -7,6 +7,7 @@ import {screenForView,viewForFile} from './navigation.mjs';
 import {MSG} from '../frame-messages.mjs';
 import {isCurrentViewMessage} from './view-ready.mjs';
 import {isVisitMode,setVisitMode} from '../visit-mode.mjs';
+import {isPersonHash} from '../person-route.mjs';
 
 export function createLocation(deps) {
   const {$} = deps;
@@ -94,6 +95,8 @@ export function createLocation(deps) {
   }
 
   function writeLocation(mode = 'push', boardState = null) {
+    // #1443: 개인 페이지가 열려 있는 동안에는 뒤에 남은 감상·책 화면의 늦은 알림이 #u/<아이디> 주소를 덮지 않는다.
+    if (isPersonHash(location.hash) && deps.personScreen?.isOpen?.()) return;
     const position = ownerPosition();
     const routePosition = getCurrent() === 'track61-tree.html' ? {...position, detail:treeDetailOpen()} : position;
     const owned = getSource() === 'server' && getMember()?.snapshot().owned && position;
@@ -144,6 +147,9 @@ export function createLocation(deps) {
     if (journeyRoute.action === 'finished') { finishJourney(); return; }
     if (journeyRoute.action === 'leave') { leaveJourney(); return; }
     // #1092: 둘러보기도 화면이다 — 주소(#explore·#explore/moments)로 돌아오면(뒤로·앞으로 가기) 둘러보기 화면을 연다.
+    // #1443: 개인 페이지(#u/<공개 아이디>)도 둘러보기처럼 화면이다 — 공유 감상 상태는 그대로 두어 뒤로 가기로 돌아온다.
+    if (isPersonHash(location.hash)) { deps.communityScreen?.close?.(); deps.personScreen?.openRoute(); return; }
+    deps.personScreen?.close?.();
     if (/^#explore/.test(location.hash)) { deps.communityScreen?.openRoute(); return; }
     deps.communityScreen?.close?.();
     const route = parseSelectionRoute(location.hash);

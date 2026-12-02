@@ -225,6 +225,7 @@ export function createScreens(deps) {
     // #933: 화면을 옮기면 열려 있던 창은 닫는다 — 트리 관리·순간 추가·설정 창이 새 화면 위에 남지 않게.
     closePanels?.();
     if ($('community-panel')?.open) closeDialog($('community-panel'));
+    if ($('person-page')?.open) closeDialog($('person-page'));
     setCurrent(file);
     // 첫 여정 표시: 여정 화면에서만 아래 줄 여백·새 소식 숨김이 붙는다(#1819).
     document.body.classList.toggle('lt-journey', file === 'first-journey.html');
