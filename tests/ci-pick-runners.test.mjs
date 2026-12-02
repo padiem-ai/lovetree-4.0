@@ -83,7 +83,9 @@ test('포크 PR 또는 비PR 실행이면 GitHub를 사용한다', async () => {
   for(const changes of [
     {HEAD_REPO:'another/fork'},
     {GITHUB_EVENT_NAME:'workflow_dispatch'},
-    {GITHUB_EVENT_NAME:'schedule'}
+    {GITHUB_EVENT_NAME:'schedule'},
+    // #1925: main push 전체 실행도 GitHub 실행기에서 돈다.
+    {GITHUB_EVENT_NAME:'push'}
   ]) {
     const result=await pickRunners({...env,...changes},unexpected);
     assert.equal(result.chosen.length,0);
