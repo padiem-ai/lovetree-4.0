@@ -365,19 +365,30 @@ export function journalsSummary(journals, day) {
 
 // ── 사용 일지 탭(#888) — 상태 칩 없이 전체 최신 순. 줄은 고객·날짜·다시 올 점수·제목. 거르기는 고객별 하나. ──
 
+// 일지 글쓴이 종류(#1917 46, 대표 결정 12-03). 기능은 종류로 막지 않고, 운영센터 목록에서만 구분해 보여 준다.
+export const JOURNAL_AUTHOR_KIND_LABEL = Object.freeze({member: '일반 회원', tester: '시험 계정', ai_customer: 'AI 고객', admin: '관리자'});
+export function journalAuthorKind(role) {
+  return role === 'tester' || role === 'ai_customer' || role === 'admin' ? role : 'member';
+}
+
 /** 일지 목록 줄(#888). 운영 날짜·만든 시각 기준 최신 순. 안 읽은 것(상태 received)은 '새 글'로 알린다. */
 export function journalListRows(journals) {
   const list = (Array.isArray(journals) ? journals : []).slice()
     .sort((a, b) => (journalDayOf(b) + String(b?.createdAt || '')).localeCompare(journalDayOf(a) + String(a?.createdAt || '')));
-  return list.map(row => ({
-    id: row?.id ?? '',
-    subjectId: String(row?.subjectId ?? ''),
-    customer: (row?.authorRole === 'ai_customer' ? 'AI 명예회원 ' : '') + (row?.authorName || '고객'),
-    day: journalDayOf(row),
-    score: row?.score ?? null,
-    title: String(row?.displayTitle || '(제목 없음)'),
-    unread: row?.status === 'received'
-  }));
+  return list.map(row => {
+    const authorKind = journalAuthorKind(row?.authorRole);
+    return {
+      id: row?.id ?? '',
+      subjectId: String(row?.subjectId ?? ''),
+      customer: (row?.authorRole === 'ai_customer' ? 'AI 명예회원 ' : '') + (row?.authorName || '고객'),
+      day: journalDayOf(row),
+      score: row?.score ?? null,
+      title: String(row?.displayTitle || '(제목 없음)'),
+      unread: row?.status === 'received',
+      authorKind,
+      authorKindLabel: JOURNAL_AUTHOR_KIND_LABEL[authorKind]
+    };
+  });
 }
 
 /** 일지 탭의 거르기 고객 목록(#888) — 일지를 남긴 고객(이름 가나다 순, 같은 고객은 하나). */

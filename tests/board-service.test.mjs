@@ -29,10 +29,12 @@ function setup() {
   return {feedbackRepo, service, handle, call};
 }
 
-test('AI 고객만 사용 일지를 쓸 수 있다', async () => {
+test('로그인한 모든 계정이 사용 일지를 쓸 수 있다(계정 종류로 막지 않는다 — 로그아웃만 401)', async () => {
   const {call} = setup();
-  const denied = await call('POST', '/api/board', {account: USER, body: {title: '오늘', body: '사용 함'}});
-  assert.equal(denied.status, 403);
+  const member = await call('POST', '/api/board', {account: USER, body: {title: '오늘', body: '사용 함'}});
+  assert.equal(member.status, 201);
+  const admin = await call('POST', '/api/board', {account: ADMIN, body: {title: '관리자 오늘', body: '사용 함'}});
+  assert.equal(admin.status, 201);
   const anon = await call('POST', '/api/board', {body: {title: '오늘', body: '사용 함'}});
   assert.equal(anon.status, 401);
   const ok = await call('POST', '/api/board', {account: AI, body: {title: '오늘 사용', body: '기록을 남겼다', score: 4}});

@@ -58,11 +58,17 @@ export function createMemoryFeedbackRepo() {
         .slice(0, 200)
         .map(row => ({...clone(row), replyCount: replyCount(row.id), authorName: authorName(row.subjectId), authorRole: row.subjectId && personas.has(row.subjectId) ? 'ai_customer' : null}));
     },
-    async listJournals({productId, limit = 300}) {
+    // #1917 46: 실제 저장소와 같은 기준(운영 날짜 → 만든 시각 → 글 번호, 모두 최신 순)으로 쪽을 나눈다. 날짜가 비면 만든 날의 한국 날짜.
+    async listJournals({productId, before = null, limit = 100}) {
+      const seoul = ms => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Seoul'}).format(new Date(ms));
+      const keyOf = row => [row.journalDate || seoul(Date.parse(row.createdAt)), Date.parse(row.createdAt), row.id];
+      const cmp = (a, b) => (a[0] === b[0] ? (a[1] === b[1] ? a[2] - b[2] : a[1] - b[1]) : (a[0] < b[0] ? -1 : 1));
+      const cursor = before ? [before.day, Date.parse(before.createdAt), Number(before.id)] : null;
       return rows
         .filter(row => row.productId === productId && row.kind === 'journal')
-        .sort((a, b) => String(b.journalDate || '').localeCompare(String(a.journalDate || '')) || b.id - a.id)
-        .slice(0, Math.max(1, Math.min(500, Number(limit) || 300)))
+        .filter(row => !cursor || cmp(keyOf(row), cursor) < 0)
+        .sort((a, b) => cmp(keyOf(b), keyOf(a)))
+        .slice(0, Math.max(1, Math.min(500, Number(limit) || 100)))
         .map(row => ({...clone(row), replyCount: replyCount(row.id), authorName: authorName(row.subjectId), authorRole: row.subjectId && personas.has(row.subjectId) ? 'ai_customer' : null}));
     },
     async get({productId, id}) {

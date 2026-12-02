@@ -37,3 +37,53 @@ test('#1917 46 2번(실제 DB): 목록을 세 건씩 이어서 읽으면 일곱 
     await pool.end();
   }
 });
+
+// #1917 46 3번(실제 DB): 일지 목록을 세 건씩 이어서 읽으면 날짜가 빈 일지와 같은 날 일지도 한 번씩 나오고, 한 번에 읽은 순서와 같다.
+test('#1917 46 3번(실제 DB): 일지 목록 쪽 나눔은 날짜가 빈 일지와 같은 날 일지도 빠뜨리거나 두 번 내지 않는다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 2 });
+  const seoulDayOf = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date(iso));
+  try {
+    await applySchema(pool);
+    const repo = createFeedbackRepo(pool);
+    const productId = 'lt-1917-j-' + suffix();
+    const dates = ['2026-11-18', null, '2026-11-18', '2026-11-17', null, '2026-11-18', '2026-11-16'];
+    for (let i = 0; i < dates.length; i += 1) {
+      await repo.create({ productId, subjectId: null, kind: 'journal', category: 'other', title: '일지 ' + i, body: '본문 ' + i, score: 3, journalDate: dates[i], context: {} });
+    }
+    const seen = [];
+    let before = null;
+    for (let page = 0; page < 10; page += 1) {
+      const rows = await repo.listJournals({ productId, before, limit: 3 });
+      seen.push(...rows.map(row => Number(row.id)));
+      if (rows.length < 3) break;
+      const last = rows[rows.length - 1];
+      before = { day: last.journalDate || seoulDayOf(last.createdAt), createdAt: last.createdAt, id: last.id };
+    }
+    const all = (await repo.listJournals({ productId, limit: 100 })).map(row => Number(row.id));
+    assert.equal(seen.length, 7, '일곱 건 모두 보인다');
+    assert.equal(new Set(seen).size, 7, '같은 일지가 두 번 나오지 않는다');
+    assert.deepEqual(seen, all, '쪽으로 나눈 순서가 한 번에 읽은 순서와 같다');
+  } finally {
+    await pool.end();
+  }
+});
+
+test('#1917 46 1번(실제 DB): 일지 목록은 글쓴이의 제품 역할(시험 계정·AI 고객·관리자·없음)을 함께 읽는다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 2 });
+  try {
+    await applySchema(pool);
+    const repo = createFeedbackRepo(pool);
+    const productId = 'lt-1917-r-' + suffix();
+    const testerSubject = 'sub_t_' + suffix();
+    await pool.query('INSERT INTO lovetree_product_roles (product_id, subject_id, role) VALUES ($1, $2, $3)', [productId, testerSubject, 'tester']);
+    await repo.create({ productId, subjectId: testerSubject, kind: 'journal', category: 'other', title: '시험', body: '본문', score: 3, journalDate: '2026-11-18', context: {} });
+    await repo.create({ productId, subjectId: 'sub_plain_' + suffix(), kind: 'journal', category: 'other', title: '일반', body: '본문', score: 3, journalDate: '2026-11-17', context: {} });
+    const rows = await repo.listJournals({ productId });
+    assert.equal(rows.find(row => row.title === '시험').authorRole, 'tester');
+    assert.equal(rows.find(row => row.title === '일반').authorRole, null);
+  } finally {
+    await pool.end();
+  }
+});

@@ -53,22 +53,34 @@ async function read(path, init = {}) {
   }
 }
 
-// 고객 글 읽기 한 길 — 읽을 때마다 상단 메뉴의 새 글 수를 갱신한다.
-// #1917 46: 목록은 한 쪽(100건)만 받으면 그 밖의 글이 목록·숫자에서 빠진다. 다음 쪽 자리(nextCursor)가 없을 때까지 이어서 받는다.
-async function loadFeedback() {
+// #1917 46: 목록은 한 쪽(100건)만 받으면 그 밖의 글·일지가 목록·숫자에서 빠진다. 다음 쪽 자리(nextCursor)가 없을 때까지 이어서 받는다(상한을 두지 않는다).
+async function readAllPages(path, key) {
   const all = [];
   let before = '';
   for (;;) {
-    const res = await read('/api/admin/feedback' + (before ? '?before=' + encodeURIComponent(before) : ''));
-    if (!res.ok || !Array.isArray(res.payload?.feedback)) return res;
-    all.push(...res.payload.feedback);
+    const res = await read(path + (before ? '?before=' + encodeURIComponent(before) : ''));
+    if (!res.ok || !Array.isArray(res.payload?.[key])) return res;
+    all.push(...res.payload[key]);
     const next = res.payload.nextCursor;
     if (!next || next === before) break;
     before = next;
   }
-  feedbackCache = all;
-  head();
-  return {ok: true, status: 200, payload: {feedback: all}};
+  return {ok: true, status: 200, payload: {[key]: all}};
+}
+
+// 고객 글 읽기 한 길 — 읽을 때마다 상단 메뉴의 새 글 수를 갱신한다.
+async function loadFeedback() {
+  const res = await readAllPages('/api/admin/feedback', 'feedback');
+  if (res.ok) {
+    feedbackCache = res.payload.feedback;
+    head();
+  }
+  return res;
+}
+
+// 사용 일지 목록(개요 카드) — 글 목록과 같은 방식으로 끝까지 이어서 받는다(#1917 46).
+function loadJournals() {
+  return readAllPages('/api/admin/journals', 'journals');
 }
 
 const host = document.getElementById('main');
@@ -149,7 +161,7 @@ async function render() {
 async function renderOverview() {
   // #655 2차: 맨 위 전체 숫자는 서버가 집계한다(계정·트리·순간·공개·둘러보기·AI 명예회원).
   // 이 응답이 실패해도 나머지 카드는 그대로 그린다 — 그 줄만 '불러오지 못했어요'.
-  const [feedbackRes, journalsRes, reportsRes, statsRes] = await Promise.all([loadFeedback(), read('/api/admin/journals'), read('/api/community/admin/reports'), read('/api/admin/stats')]);
+  const [feedbackRes, journalsRes, reportsRes, statsRes] = await Promise.all([loadFeedback(), loadJournals(), read('/api/community/admin/reports'), read('/api/admin/stats')]);
   const posts = feedbackRes.ok && Array.isArray(feedbackRes.payload?.feedback) ? feedbackRes.payload.feedback : [];
   // 고치는 일: 고객 글의 연결 이슈 상태만('고치는 일' 탭과 같은 공개 읽기 경로). 하나가 실패해도 나머지 카드는 그린다.
   const numbers = linkedIssueNumbers(posts);
@@ -401,7 +413,7 @@ function renderJournalTab(journals) {
     ? visible.map(row => `<article class="lt-post" data-open="${escapeText(row.id)}" tabindex="0" role="button">
         <div class="lt-post-top">${row.unread ? '<span class="lt-badge" data-unread="1">새 글</span>' : ''}<span class="lt-post-date">${escapeText(row.day || '—')}</span>${row.score == null ? '' : `<span class="lt-badge">다시 올 ${escapeText(row.score)}점</span>`}</div>
         <h3 class="lt-post-title">${escapeText(row.title)}</h3>
-        <div class="lt-post-meta"><span class="lt-post-author">${escapeText(row.customer)}</span></div>
+        <div class="lt-post-meta"><span class="lt-post-author">${escapeText(row.customer)}</span><span class="lt-badge" data-author-kind="${escapeText(row.authorKind)}">${escapeText(row.authorKindLabel)}</span></div>
       </article>`).join('')
     : '<p class="lt-empty">아직 사용 일지가 없습니다.</p>';
   // 거르기는 고객별 하나(#888) — 일지를 남긴 고객만 갈래로 나온다.
