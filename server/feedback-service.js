@@ -127,6 +127,18 @@ function sanitizeContext(input) {
   return out;
 }
 
+// #1917 46: 목록의 다음 쪽 자리. 최신 순(작성 시각, 글 번호)의 마지막 글을 가리킨다. 모양이 다르면 400으로 닫는다.
+function encodeCursor(row){
+  return Buffer.from(JSON.stringify([row.createdAt,String(row.id)]),'utf8').toString('base64url');
+}
+function decodeCursor(raw){
+  if(!raw)return null;
+  let value=null;
+  try{value=JSON.parse(Buffer.from(String(raw),'base64url').toString('utf8'));}catch{value=null;}
+  if(!Array.isArray(value)||value.length!==2||typeof value[0]!=='string'||!Number.isFinite(Date.parse(value[0]))||!/^\d{1,20}$/.test(String(value[1])))
+    throw new ApiError(400,'cursor_invalid','이어서 볼 위치를 알 수 없어요. 목록을 처음부터 다시 불러 주세요.');
+  return {createdAt:value[0],id:String(value[1])};
+}
 function boardRow(row) {
   return {...row, displayTitle: row.title || firstLine(row.body)};
 }
@@ -361,14 +373,19 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
    },
 
    /** 관리자 목록(최신 순). 종류·상태·종류(의견/일지) 거르기. */
-   async list(principal,{kind='',status='',category=''}={}){
+   async listPage(principal,{kind='',status='',category='',before='',limit=100}={}){
     await requireAdmin(principal);
     if(kind&&!isKind(kind))throw new ApiError(400,'kind_invalid','종류 값을 확인해 주세요.');
     if(status&&!isStatus(status))throw new ApiError(400,'status_invalid','상태 값을 확인해 주세요.');
     if(category&&!isCategory(category))throw new ApiError(400,'category_invalid','종류 값을 확인해 주세요.');
-    const rows=await feedbackRepo.list({productId,kind,status,category});
-    return rows.map(boardRow);
+    // #1917 46: 한 쪽씩 읽는다. 다음 쪽이 있으면 nextCursor 를 before 로 넘겨 이어서 읽는다(상한 없음).
+    const cursor=decodeCursor(before);
+    const size=Math.max(1,Math.min(200,Number(limit)||100));
+    const rows=await feedbackRepo.list({productId,kind,status,category,before:cursor,limit:size+1});
+    const page=rows.slice(0,size);
+    return {rows:page.map(boardRow),nextCursor:rows.length>size?encodeCursor(page[page.length-1]):null};
    },
+   async list(principal,opts={}){return (await this.listPage(principal,opts)).rows;},
 
    /** 관리자 상세: 글 + 답글 + 글쓴이 페르소나. */
    async get(principal,id){
@@ -507,7 +524,8 @@ export function createFeedbackHandler({authenticate,service,productId}){
   }
   if(path==='/api/admin/feedback'&&method==='GET'){
    const who=await requiredPrincipal(request);
-   return {status:200,body:{feedback:await service.list(who,{kind:query.get('kind')||'',status:query.get('status')||'',category:query.get('category')||''})},headers:NO_STORE};
+   const page=await service.listPage(who,{kind:query.get('kind')||'',status:query.get('status')||'',category:query.get('category')||'',before:query.get('before')||'',limit:Number(query.get('limit'))||undefined});
+   return {status:200,body:{feedback:page.rows,nextCursor:page.nextCursor},headers:NO_STORE};
   }
   if(path==='/api/admin/journals'&&method==='GET'){
    const who=await requiredPrincipal(request);
