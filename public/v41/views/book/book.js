@@ -209,14 +209,18 @@ function fitPageMedia(el){
  }
 }
 function markOverflowPages(root){const els=(root||document).querySelectorAll('.page-content,.mobile-content');let mobileOverflows=false;els.forEach(el=>{if(!el.classList.contains('mobile-content'))fitPageMedia(el);const over=el.scrollHeight-el.clientHeight>4;el.classList.toggle('lt-overflow',over);if(over&&el.classList.contains('mobile-content')&&el.closest('#mobilePage'))mobileOverflows=true});bookWrap.classList.toggle('lt-page-scroll',mobileOverflows);window.__TRACK59__?.overflowRejudge?.observe(els)}
-function connectionSummary(id){return LT59Model.connectionSummary(id,LTDEMO.moments,LTDEMO.edges)} function updateConnectionSummary(id){$('#whyMargin').innerHTML=`<span>연결 이유 · 실제 연결</span>${esc(connectionSummary(id))}`} function metadataFor(id){return allMoments().find(m=>m.id===id)}function metaWhy(m){const c=customConnections.find(c=>c.targetMomentId===m.id);const source=LTDEMO.moments.find(x=>x.id===m.id);return c?.why||source?.whyNext||'다음 순간에 대한 설명이 없습니다.'}
+function connectionSummary(id){return LT59Model.connectionSummary(id,LTDEMO.moments,LTDEMO.edges)} function updateConnectionSummary(id){$('#whyMargin').innerHTML=`<span>연결 이유 · 실제 연결</span>${esc(connectionSummary(id))}`} function metadataFor(id){const at=stepIndex().get(id);if(at===undefined)return undefined;const step=pageSteps()[at];return {...SPREADS[step.spread][step.side],spread:step.spread,side:step.side}}function metaWhy(m){const c=customConnections.find(c=>c.targetMomentId===m.id);const source=LTDEMO.moments.find(x=>x.id===m.id);return c?.why||source?.whyNext||'다음 순간에 대한 설명이 없습니다.'}
 /* #537: 보기 모드(한 장/두 장)와 화면 모양(휴대폰/넓은 화면)은 따로 정한다 — 폰 폭에서만 휴대폰 모양이다.
    넘기는 단위도 모드를 따른다: 한 장은 순간 하나(1/26 … 26/26), 두 장은 펼침면 하나(1/13 … 13/13).
    그래서 위치(current)의 뜻은 한 장이면 '순간 순번', 두 장이면 '펼침면 순번'이다. 변환은 LT59Model이 맡는다. */
-const pageSteps=()=>LT59Model.pageSteps(SPREADS);
+/* #1871: 쪽 순서(pageSteps)와 '순간 → 자리' 색인은 SPREADS를 다시 만들 때(spreadsVersion이 오를 때)만 새로 만든다.
+   쪽을 그릴 때마다 순간 수만큼 새로 펴던 것을 한 번으로 줄였다. 값은 LT59Model의 pageSteps·spreadOfPos·posOfMoment와 같다. */
+let spreadsVersion=0,stepsMemo=null,stepsMemoVersion=-1,stepIndexMemo=null;
+const pageSteps=()=>{if(stepsMemo&&stepsMemoVersion===spreadsVersion)return stepsMemo;stepsMemo=LT59Model.pageSteps(SPREADS);stepsMemoVersion=spreadsVersion;stepIndexMemo=null;return stepsMemo};
+const stepIndex=()=>{const steps=pageSteps();if(!stepIndexMemo){stepIndexMemo=new Map();steps.forEach((step,i)=>{if(!stepIndexMemo.has(step.id))stepIndexMemo.set(step.id,i)})}return stepIndexMemo};
 const pageCount=()=>single()?pageSteps().length:SPREADS.length;
-const spreadOfPos=pos=>LT59Model.spreadOfPos(SPREADS,pos,single());
-const posOfMoment=id=>LT59Model.posOfMoment(SPREADS,id,single());
+const spreadOfPos=pos=>{if(!single())return pos;const step=pageSteps()[pos];return step?step.spread:0};
+const posOfMoment=id=>{const at=stepIndex().get(id);if(at===undefined)return 0;return single()?at:pageSteps()[at].spread};
 const currentSpread=()=>SPREADS[spreadOfPos(current)];
 const momentAtPos=pos=>{if(!single())return SPREADS[pos]?.left||null;const step=pageSteps()[pos];return step?SPREADS[step.spread]?.[step.side]||null:null};
 const pad2=v=>String(v).padStart(2,'0');
@@ -481,7 +485,7 @@ addEventListener('message',e=>{
  if(e.data.background)LTDEMO.refreshLibrary?.();
  const fm=LTDEMO.moments.find(m=>m.first)||LTDEMO.moments[0]||null;
  const next=fm?LT59Model.buildSpreads(LTDEMO.moments):[];
- SPREADS.length=0;for(const sp of next)SPREADS.push(sp);
+ SPREADS.length=0;for(const sp of next)SPREADS.push(sp);spreadsVersion++;
  let sel=LTDEMO.get();
  if(!LTDEMO.moments.some(m=>m.id===sel)){sel=e.data.momentId||fm?.id||'';if(sel)LTDEMO.select(sel);}
  if(machineState!=='IDLE')return;
