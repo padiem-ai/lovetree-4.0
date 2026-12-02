@@ -228,3 +228,34 @@ test('공개 한 건 모양은 고정이다', () => {
   assert.equal(item.seen, true);
   assert.equal(item.publishedAt, PAST);
 });
+
+// #1917 34번: 가입일 조건은 운영이 넘기는 날짜 객체와 글자에 같은 결과를 내야 한다.
+// '이전'은 그 날짜보다 먼저 가입한 사람, '이후'는 그 날짜와 같거나 뒤에 가입한 사람이다
+// (경계 날짜는 '이후'에만 들어간다 — 지금 코드의 엄격한 '<'·경계 제외를 문서 기준으로 맞춘다).
+test('가입일 이전·이후 대상은 날짜 객체와 글자에 같은 결과를 낸다', async () => {
+  const rows = [
+    {id: 'before', audience: 'created_before:2026-11-01'},
+    {id: 'after', audience: 'created_after:2026-11-01'}
+  ];
+  const asDate = {
+    early: new Date('2026-10-31T12:00:00.000Z'),
+    edge: new Date('2026-11-01T00:00:00.000Z'),
+    late: new Date('2026-11-02T12:00:00.000Z')
+  };
+  const asText = {
+    early: '2026-10-31T12:00:00.000Z',
+    edge: '2026-11-01T00:00:00.000Z',
+    late: '2026-11-02T12:00:00.000Z'
+  };
+  const visibleFor = async (createdAtMap, subjectId) => {
+    const service = makeService(makeRepo(rows), {
+      createdAtFor: async ({subjectId: id}) => createdAtMap[id] || null
+    });
+    return (await service.list({productId: 'p', subjectId})).items.map((item) => item.id);
+  };
+  const expected = {early: ['before'], edge: ['after'], late: ['after']};
+  for (const [subjectId, ids] of Object.entries(expected)) {
+    assert.deepEqual(await visibleFor(asDate, subjectId), ids, '날짜 객체: ' + subjectId);
+    assert.deepEqual(await visibleFor(asText, subjectId), ids, '글자: ' + subjectId);
+  }
+});
