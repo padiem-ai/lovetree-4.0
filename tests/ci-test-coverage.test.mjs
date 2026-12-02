@@ -19,11 +19,11 @@ test('브라우저 시험은 모두 워크플로의 어느 단계에서든 실�
 
 test('누락 검사는 실제 브라우저 시험을 알아보고 워크플로 경로를 읽는다', () => {
   const browsers = browserTestFiles();
-  assert.ok(browsers.includes('tests/v41-screen-audit.test.mjs'), '알려진 화면 시험 인식');
+  assert.ok(browsers.includes('tests/v41-screen-audit-common.test.mjs'), '알려진 화면 시험 인식');
   assert.ok(browsers.includes('tests/v41-book-fullscreen-833.test.mjs'), 'REQUIRE 없는 브라우저 시험도 인식');
   assert.ok(!browsers.includes('tests/ci-screen-changes.test.mjs'), '순수 단위 시험은 제외(다른 시험 파일을 글로 읽기만 해도 브라우저 시험이 아니다)');
   const refs = workflowReferencedTestFiles();
-  assert.ok(refs.includes('tests/v41-screen-audit.test.mjs'), '워크플로에서 경로를 읽는다');
+  assert.ok(refs.includes('tests/v41-screen-audit-common.test.mjs'), '워크플로에서 경로를 읽는다');
 });
 
 // ---- #1925: 도우미를 거쳐 브라우저를 띄우는 시험 ----

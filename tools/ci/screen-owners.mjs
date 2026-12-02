@@ -239,7 +239,31 @@ export const TEST_OWNERS = {
   "tests/v41-quick-gap.test.mjs": [
     "shell"
   ],
-  "tests/v41-screen-audit.test.mjs": [
+  "tests/v41-screen-audit-board.test.mjs": [
+    "common"
+  ],
+  "tests/v41-screen-audit-common.test.mjs": [
+    "common"
+  ],
+  "tests/v41-screen-audit-home.test.mjs": [
+    "common"
+  ],
+  "tests/v41-screen-audit-map-media.test.mjs": [
+    "common"
+  ],
+  "tests/v41-screen-audit-share-window.test.mjs": [
+    "common"
+  ],
+  "tests/v41-screen-audit-shelf-book.test.mjs": [
+    "common"
+  ],
+  "tests/v41-screen-audit-shell-header.test.mjs": [
+    "common"
+  ],
+  "tests/v41-screen-audit-tabs.test.mjs": [
+    "common"
+  ],
+  "tests/v41-screen-audit-touch.test.mjs": [
     "common"
   ],
   "tests/v41-share-guest-635.test.mjs": [
