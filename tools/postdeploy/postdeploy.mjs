@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { DEFAULT_EMAILS, ledgerEmail, accountSecretKeys, chooseTestAccount, defaultProfileFor, laneFor, normaliseAccount } from './accounts.mjs';
 import { fillAuthEmailLogin } from './auth-login.mjs';
+import { createGateLogin } from './gate-login.mjs';
 import { chromium } from 'playwright-core';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -1373,42 +1374,9 @@ async function checkSignedInActions(page, target, opts, stamp) {
 
 // 로그인 흐름 자동 검사(2026-11-08 보완 3판, --auth-flows). 각 경로는 빈 프로필의 새 context에서 시작한다.
 // 비밀번호는 .secrets에서 읽어 폼에만 넣고 로그·리포트에 남기지 않는다.
-async function completeGateLogin(page, password, target, timeout) {
-  const deadline = Date.now() + timeout;
-  let lastStep = '';
-  while (Date.now() < deadline) {
-    const url = page.url();
-    if (url.startsWith(target.origin) && !/\/auth\//.test(url)) {
-      if (await sessionLoggedIn(page, 5000).catch(() => false)) return { ok: true, lastStep };
-    }
-    if (/accounts\.google\.com/.test(url)) return { ok: false, reason: 'Google OAuth 화면이 나와 멈춤' };
-    if (/auth\.padiem\.net/.test(url) && (await page.locator('#email').count().catch(() => 0))) {
-      await page.locator('#email').fill(account.email).catch(() => {});
-      await page.locator('#password').fill(password).catch(() => {});
-      await page.locator('form button[type=submit]').first().click({ timeout: 5000 }).catch(() => {});
-      lastStep = 'auth:email';
-      await sleep(2500);
-      continue;
-    }
-    if (/chat\.padiem\.net/.test(url)) {
-      const identifier = page.locator('#passwordLoginIdentifier');
-      if (await identifier.count().catch(() => 0)) {
-        if (!(await identifier.isVisible().catch(() => false))) {
-          await page.locator('#authOpen, [data-auth-open], button:has-text("로그인")').first().click({ timeout: 3000 }).catch(() => {});
-          await sleep(800);
-        }
-        await identifier.fill(account.email).catch(() => {});
-        await page.locator('#passwordLoginPassword').fill(password).catch(() => {});
-        await page.locator('#passwordLoginSubmit').click({ timeout: 5000 }).catch(() => {});
-        lastStep = 'chat:password';
-        await sleep(2500);
-        continue;
-      }
-    }
-    await sleep(1000);
-  }
-  return { ok: false, reason: `로그인 완료 대기 시간 초과 (${page.url().split(/[?#]/)[0]})`, lastStep };
-}
+// 로그인 관문 통과는 gate-login.mjs. 이메일은 부르는 쪽이 계정(accountOf)에서 읽어 다섯째 인자로 넘긴다(#1923의 26번).
+const gateLogin = createGateLogin({ sessionLoggedIn, sleep });
+const completeGateLogin = (page, password, target, timeout, email) => gateLogin(page, { email, password, target, timeout });
 
 const flowVisibleFrame = (page) => page.frames().filter((frame) => frame !== page.mainFrame() && !frame.url().startsWith('about:')).pop();
 const flowState = (page) => page.evaluate(() => ({
@@ -1546,7 +1514,7 @@ async function runAuthFlows(target, opts, stamp) {
     const href = await page.getAttribute('#account-entry', 'href').catch(() => null);
     if (!href) return { ok: false, reason: '로그인 링크(#account-entry)를 찾지 못함' };
     await page.goto(new URL(href, target.href).href, { waitUntil: 'domcontentloaded', timeout: opts.timeout }).catch(() => {});
-    const result = await completeGateLogin(page, secret.value, target, opts.timeout);
+    const result = await completeGateLogin(page, secret.value, target, opts.timeout, account.email);
     await sleep(2000);
     return result;
   };
@@ -1617,7 +1585,7 @@ async function runAuthFlows(target, opts, stamp) {
       const loginUrl = page.url();
       const wentToLogin = new URL(loginUrl).host !== target.host || /\/auth\/login|\/login\?client_id=/.test(loginUrl);
       if (!wentToLogin) return { ok: false, detail: `내 트리 전체 보기 클릭이 로그인으로 이어지지 않음 (${loginUrl})` };
-      const login = await completeGateLogin(page, secret.value, target, opts.timeout);
+      const login = await completeGateLogin(page, secret.value, target, opts.timeout, account.email);
       if (!login.ok) return { ok: false, detail: `로그인 실패: ${login.reason}` };
       await sleep(5000);
       const state = await flowState(page);
@@ -1691,7 +1659,7 @@ async function runAuthFlows(target, opts, stamp) {
       const wentToLogin = new URL(loginUrl).host !== target.host || /\/auth\/login|\/login\?client_id=/.test(loginUrl);
       if (!wentToLogin) return { ok: false, detail: '트리 있는 계정의 내 트리 전체 보기 클릭이 로그인으로 이어지지 않음' };
       if (wentToLogin) {
-        const login2 = await completeGateLogin(page, secret.value, target, opts.timeout);
+        const login2 = await completeGateLogin(page, secret.value, target, opts.timeout, account.email);
         if (!login2.ok) return { ok: false, detail: `로그인 실패: ${login2.reason}` };
       }
       await page.waitForFunction(() => document.body.dataset.member === 'in' && Number(document.body.dataset.treeCount) > 0, null, { timeout: opts.timeout });
@@ -1718,7 +1686,7 @@ async function runAuthFlows(target, opts, stamp) {
       await page.goto(new URL(href, target.href).href, { waitUntil: 'domcontentloaded', timeout: opts.timeout }).catch(() => {});
       const loginUrl = page.url();
       const hasTheme = /lt_theme=garden/.test(loginUrl);
-      const login = await completeGateLogin(page, secret.value, target, opts.timeout);
+      const login = await completeGateLogin(page, secret.value, target, opts.timeout, account.email);
       if (!login.ok) return { ok: false, detail: `로그인 실패: ${login.reason} (로그인 주소 lt_theme=${hasTheme})` };
       await sleep(3000);
       const state = await flowState(page);
@@ -1836,7 +1804,7 @@ async function runAuthFlows(target, opts, stamp) {
         page.locator('#save-actions button', { hasText: '새 창에서 로그인' }).click({ timeout: 5000 })
       ]);
       watchRequests(reloginPage, 'relogin', requests);
-      let again = await completeGateLogin(reloginPage, secret.value, target, opts.timeout);
+      let again = await completeGateLogin(reloginPage, secret.value, target, opts.timeout, account.email);
       await reloginPage.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: opts.timeout }).catch(() => {});
       const member = (await flowState(reloginPage)).member;
       diagnostics.reloginMember = member;
@@ -1944,7 +1912,7 @@ async function cleanupAuthFlows(target, opts, stamp) {
     if (!(await sessionLoggedIn(page, 8000).catch(() => false))) {
       const href = await page.getAttribute('#account-entry', 'href').catch(() => null);
       await page.goto(new URL(href || '/auth/login?next=%2Fv41%2F', target.href).href, { waitUntil: 'domcontentloaded', timeout: opts.timeout }).catch(() => {});
-      await completeGateLogin(page, secret.value, target, opts.timeout);
+      await completeGateLogin(page, secret.value, target, opts.timeout, (await accountOf(opts)).email);
       await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: opts.timeout }).catch(() => {});
       await sleep(2500);
     }
