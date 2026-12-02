@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 
 const out=process.env.LT_1580_CAPTURE||fileURLToPath(new URL('../.captures-1580',import.meta.url));
 const phase=process.env.LT_1580_PHASE||'before';
-const port=Number(process.env.LT_TEST_PORT||4500);
+const port=Number(process.env.LT_TEST_PORT||0);
 const viewports=[[390,844],[844,390],[1440,900],[2560,1440]];
 const themes=['night','garden'];
 const tiny=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=','base64');

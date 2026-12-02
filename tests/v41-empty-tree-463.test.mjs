@@ -299,7 +299,7 @@ test('#1434 순간 0개 트리는 책 화면 여섯 조건에서 오류 없이 �
         const page=await context.newPage(),errors=[];
         page.on('pageerror',e=>errors.push(e.message));
         await page.goto(origin+'/v41/?account=1',{waitUntil:'load'});
-        await page.waitForFunction(()=>window.LT41?.tree?.moments?.length===0,{timeout:20000});
+        await page.waitForFunction(()=>window.LT41?.tree?.moments?.length===0,null, {timeout:20000});
         await page.locator('[data-view="track59-sketchbook.html"]').first().evaluate(el=>el.click());
         await page.waitForTimeout(900);
         const frame=page.frames().find(f=>f.url().includes('track59-sketchbook'));
