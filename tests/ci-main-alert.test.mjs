@@ -31,7 +31,7 @@ const failIssue = (number, sha, kind = 'main', extra = {}) => ({
 });
 
 // GitHub REST API 대역: 읽기는 준비한 자료로 답하고, 쓰기는 기록만 한다.
-function fakeGitHub({ issues = [], comments = {}, jobs = [], commits = {}, pulls = {}, compare = {}, failing = [] } = {}) {
+function fakeGitHub({ issues = [], comments = {}, jobs = [], commits = {}, pulls = {}, compare = {}, runs = [], recent = [], failing = [] } = {}) {
   const calls = [];
   let nextIssue = 9000;
   const fetcher = async (url, init = {}) => {
@@ -56,8 +56,17 @@ function fakeGitHub({ issues = [], comments = {}, jobs = [], commits = {}, pulls
       return found ? json(found) : { ok: false, status: 404 };
     }
     if (method === 'GET' && path.startsWith('/compare/')) {
-      const status = compare[path.slice('/compare/'.length)];
-      return status ? json({ status }) : { ok: false, status: 404 };
+      const answer = compare[path.slice('/compare/'.length)];
+      if (!answer) return { ok: false, status: 404 };
+      return json(typeof answer === 'string' ? { status: answer, commits: [], total_commits: 0 } : answer);
+    }
+    if (method === 'GET' && /^\/actions\/workflows\/[^/]+\/runs$/.test(path)) {
+      calls[calls.length - 1].query = u.search;
+      return json({ workflow_runs: runs });
+    }
+    if (method === 'GET' && path === '/commits') {
+      calls[calls.length - 1].query = u.search;
+      return json(recent);
     }
     if (method === 'POST' && path === '/issues') return json({ number: nextIssue++ });
     if (method === 'POST' && /^\/issues\/\d+\/comments$/.test(path)) return json({ id: 1 });
@@ -65,6 +74,13 @@ function fakeGitHub({ issues = [], comments = {}, jobs = [], commits = {}, pulls
   };
   return { fetcher, calls, writes: () => calls.filter(c => c.method !== 'GET') };
 }
+const commit = (sha, message) => ({ sha, commit: { message } });
+const run = (id, head_sha, conclusion) => ({ id, head_sha, conclusion, status: conclusion ? 'completed' : 'in_progress', html_url: 'https://github.example.test/test/repo/actions/runs/' + id });
+// C가 마지막으로 통과한 main 실행의 커밋이고, 그 뒤로 A(#1892), B(#1894)가 들어왔다. A는 기다리다 B로 바뀌어 따로 돌지 않았다.
+const sinceC = {
+  runs: [run(777, B, null), run(700, A, 'cancelled'), run(650, C, 'success'), run(600, C, 'failure')],
+  compare: { [C + '...' + B]: { status: 'ahead', total_commits: 2, commits: [commit(A, '화면 시험 보탬 (#1892)'), commit(B, '휴대폰 계정 메뉴 이동 (#1894)\n\n본문')] } }
+};
 const mergedInto = {
   commits: {
     [B]: { commit: { message: '휴대폰 계정 메뉴 이동 (#1894)\n\n본문' }, parents: [{ sha: A }] },
@@ -73,9 +89,9 @@ const mergedInto = {
   pulls: { [B]: [{ number: 1894, merged_at: '2026-12-01T00:00:00Z' }], [A]: [{ number: 1892, merged_at: '2026-11-30T00:00:00Z' }] }
 };
 
-test('실패하면 이슈를 하나 연다 — 제목에 커밋 7자리, 본문에 실패한 잡·실행 주소·두 커밋의 PR 번호', async () => {
+test('실패하면 이슈를 하나 연다 — 제목에 커밋 7자리, 본문에 실패한 잡·실행 주소·마지막 통과 뒤 들어간 PR 목록', async () => {
   const hub = fakeGitHub({
-    ...mergedInto,
+    ...mergedInto, ...sinceC,
     jobs: [job('화면 바뀜 검사', 'success'), job('화면 시험 — 보드', 'failure'), job('화면 시험 — 첫 화면', 'cancelled'),
       job('미리보기 배포 검사(postdeploy)', 'skipped'), job(AGGREGATE_JOB_NAME, 'failure'), job('main 화면 시험 실패 알림', null, 'in_progress')]
   });
@@ -93,8 +109,12 @@ test('실패하면 이슈를 하나 연다 — 제목에 커밋 7자리, 본문�
   assert.ok(!body.includes('- ' + AGGREGATE_JOB_NAME), '다른 실패가 있으면 모음 잡은 뺀다');
   assert.ok(!body.includes('실패 알림 ('), '아직 도는 알림 잡은 적지 않는다');
   assert.ok(body.includes('실행 주소: https://github.example.test/test/repo/actions/runs/777\n'));
-  assert.match(body, /이 커밋: .bbbbbbb. — PR #1894/);
-  assert.match(body, /바로 앞 커밋: .aaaaaaa. — PR #1892/);
+  assert.ok(body.includes('마지막으로 통과한 main 실행(커밋 `ccccccc`, https://github.example.test/test/repo/actions/runs/650) 뒤로 이번 커밋까지 들어간 PR:\n- `aaaaaaa` — PR #1892\n- `bbbbbbb` — PR #1894 ← 이번 실행\n'), body);
+  assert.ok(body.includes('이 가운데 1개(`aaaaaaa`)는 병합이 몰려 따로 돌지 않았다(기다리다 더 새 커밋으로 바뀜).'), '건너뛰어진 커밋을 한 줄로 적는다');
+  const listed = hub.calls.find(c => /\/actions\/workflows\//.test(c.path));
+  assert.equal(listed.path, '/actions/workflows/preview-check.yml/runs');
+  assert.match(listed.query, /branch=main/);
+  assert.match(listed.query, /event=push/, 'main은 main push 실행만 앞선 실행으로 본다');
   assert.ok(body.includes(marker('fail', B)));
   assert.deepEqual(Object.keys(writes[0].body).sort(), ['body', 'title'], '담당자·꼬리표를 붙이지 않는다');
 });
@@ -143,11 +163,15 @@ test('PR 번호는 API가 비면 squash 제목 끝의 번호로 대신하고, �
   assert.deepEqual(prNumbers([{ number: 5, merged_at: null }]), [5]);
   assert.deepEqual(prNumbers([], '제목 (#1906)\n\n본문 (#1)'), [1906]);
   assert.deepEqual(prNumbers([], '번호 없는 제목'), []);
-  const hub = fakeGitHub({ commits: { [B]: { commit: { message: '직접 올린 커밋' }, parents: [] } }, jobs: [job('화면 시험 — 보드', 'failure')] });
+  // 목록의 커밋 제목에 번호가 없으면 그 커밋의 PR을 API로 찾고, 그래도 없으면 없다고 적는다.
+  const hub = fakeGitHub({
+    runs: [run(650, C, 'success')], pulls: { [A]: [{ number: 1892, merged_at: '2026-11-30T00:00:00Z' }] },
+    compare: { [C + '...' + B]: { status: 'ahead', total_commits: 2, commits: [commit(A, '번호 없는 제목'), commit(B, '직접 올린 커밋')] } },
+    jobs: [job('화면 시험 — 보드', 'failure')]
+  });
   await runAlert(env(), hub.fetcher);
   const body = hub.writes()[0].body.body;
-  assert.match(body, /이 커밋: .bbbbbbb. — PR 없음/);
-  assert.match(body, /바로 앞 커밋: 찾지 못함/);
+  assert.ok(body.includes('- `aaaaaaa` — PR #1892\n- `bbbbbbb` — PR 없음(직접 push이거나 찾지 못함) ← 이번 실행'), body);
 });
 
 test('통과하면 앞선 커밋의 열린 실패 이슈에 다시 통과 댓글만 달고 닫지 않는다', async () => {
@@ -242,8 +266,10 @@ test('실행 정보가 모자라면 멈추고, 실패 메시지와 글에는 토
 test('이슈·댓글 글은 한글로만 쓴다(한자 없음)', () => {
   const failed = failedJobs([job('화면 시험 — 보드', 'failure')]);
   const texts = [
-    failureText({ kind: 'main', sha: B, runUrl: 'https://x/runs/1', failed, here: [1894], before: { sha: A, prs: [1892] } }),
-    failureText({ kind: 'rehearsal', sha: B, runUrl: 'https://x/runs/1', failed: [], here: [], before: { sha: '', prs: [] }, repeat: true }),
+    failureText({ kind: 'main', sha: B, runUrl: 'https://x/runs/1', failed, since: { base: { sha: C, url: 'https://x/runs/0' }, entries: [{ sha: A, prs: [1892] }, { sha: B, prs: [] }], more: 3, skipped: [A] } }),
+    failureText({ kind: 'main', sha: B, runUrl: 'https://x/runs/1', failed, since: { base: null, entries: [{ sha: B, prs: [1894] }], more: 0, skipped: [] } }),
+    failureText({ kind: 'main', sha: B, runUrl: 'https://x/runs/1', failed, since: { base: { sha: B, url: '' }, entries: [], more: 0, skipped: [] } }),
+    failureText({ kind: 'rehearsal', sha: B, runUrl: 'https://x/runs/1', failed: [], since: null, repeat: true }),
     passText({ kind: 'main', sha: B, runUrl: 'https://x/runs/1', here: [1894] }),
     passText({ kind: 'rehearsal', sha: B, runUrl: 'https://x/runs/1', here: [] }),
     ...Object.values(TITLE_PREFIX)
@@ -292,4 +318,197 @@ test('일부러 실패하는 연습 단계는 수동 실행에서 fail을 골랐
   assert.equal((changes.match(/exit 1/g) || []).length, 1);
   const inputs = workflow.slice(workflow.indexOf('  workflow_dispatch:\n'), workflow.indexOf('\npermissions:\n'));
   assert.match(inputs, /      main_alert:\n(?:.*\n)*?        type: choice\n        default: none\n        options:\n          - none\n          - run\n          - fail\n/);
+});
+
+// ---- #1925: main 실행은 묶여서 돈다 — 마지막 통과 뒤 들어간 PR 목록과 따로 돌지 않은 커밋 ----
+const D = 'd'.repeat(40), F = 'f'.repeat(40);
+const failedBoard = [job('화면 시험 — 보드', 'failure')];
+const bodyOf = async (setup, extraEnv = {}) => {
+  const hub = fakeGitHub({ jobs: failedBoard, ...setup });
+  const outcome = await runAlert(env(extraEnv), hub.fetcher);
+  assert.equal(outcome.action, 'opened');
+  return { body: hub.writes()[0].body.body, hub };
+};
+const rows = '- `aaaaaaa` — PR #1892\n- `bbbbbbb` — PR #1894 ← 이번 실행';
+const recentFive = [commit(B, '다섯째 (#1894)'), commit(A, '넷째 (#1892)'), commit(C, '셋째 (#1890)'), commit(D, '둘째 (#1889)'), commit(F, '첫째 (#1888)')];
+const fiveRows = ['마지막으로 통과한 main 실행을 찾지 못했다. 최근 커밋 5개:', '- `fffffff` — PR #1888', '- `ddddddd` — PR #1889',
+  '- `ccccccc` — PR #1890', '- `aaaaaaa` — PR #1892', '- `bbbbbbb` — PR #1894 ← 이번 실행'].join('\n');
+
+test('따로 돌아 실패한 커밋은 건너뛴 것으로 적지 않는다(기다리다 취소된 실행만 돌지 않은 것이다)', async () => {
+  const { body } = await bodyOf({ ...sinceC, runs: [run(777, B, null), run(700, A, 'failure'), run(650, C, 'success')] });
+  assert.ok(body.includes(rows), body);
+  assert.ok(!body.includes('따로 돌지 않았다'), body);
+  // 실행 기록이 아예 없는 커밋도 따로 돌지 않은 것이다.
+  const { body: noRun } = await bodyOf({ ...sinceC, runs: [run(777, B, null), run(650, C, 'success')] });
+  assert.ok(noRun.includes('이 가운데 1개(`aaaaaaa`)는 병합이 몰려 따로 돌지 않았다'), noRun);
+});
+
+test('마지막으로 통과한 실행을 찾지 못하면 최근 커밋 다섯 개를 적는다', async () => {
+  const cases = {
+    '실행 기록이 없음': { runs: [] },
+    '통과한 실행이 없음': { runs: [run(777, B, null), run(700, A, 'failure'), run(690, C, 'cancelled')] },
+    '통과한 실행이 이번 커밋의 앞이 아님': { runs: [run(650, D, 'success')], compare: { [D + '...' + B]: 'diverged' } },
+    '이번 실행 자신만 통과로 보임': { runs: [{ ...run(777, B, 'success') }] }
+  };
+  for (const [label, setup] of Object.entries(cases)) {
+    const { body, hub } = await bodyOf({ ...setup, recent: recentFive });
+    assert.ok(body.includes(fiveRows), label + '\n' + body);
+    assert.ok(!body.includes('따로 돌지 않았다'), label);
+    const asked = hub.calls.find(c => c.path === '/commits');
+    assert.match(asked.query, new RegExp('sha=' + B), label);
+    assert.match(asked.query, /per_page=5/, label);
+  }
+});
+
+test('통과한 실행이 이번 커밋의 앞이 아니면 건너뛰고 그 앞의 통과 실행을 기준으로 삼는다', async () => {
+  const { body } = await bodyOf({ ...sinceC, runs: [run(777, B, null), run(660, D, 'success'), run(650, C, 'success')],
+    compare: { ...sinceC.compare, [D + '...' + B]: 'behind' } });
+  assert.ok(body.includes('마지막으로 통과한 main 실행(커밋 `ccccccc`'), body);
+  assert.ok(body.includes(rows), body);
+});
+
+test('실행 목록을 읽지 못하면 최근 커밋으로 대신하고, 그것도 못 읽으면 못 읽었다고 적는다 — 이슈는 연다', async () => {
+  const noRuns = await bodyOf({ recent: recentFive, failing: [/^GET \/actions\/workflows\//] });
+  assert.ok(noRuns.body.includes(fiveRows), noRuns.body);
+  const nothing = await bodyOf({ failing: [/^GET \/actions\/workflows\//, /^GET \/commits$/] });
+  assert.match(nothing.body, /들어간 PR 목록을 읽지 못했다 — 실행 주소에서 확인한다\./);
+  assert.match(nothing.body, /실패한 잡:\n- 화면 시험 — 보드 \(failure\)/);
+});
+
+test('같은 커밋이 앞서 통과했으면 새로 들어간 PR이 없다고 적고, 긴 목록은 최근 30개만 적는다', async () => {
+  const same = await bodyOf({ runs: [run(777, B, null), run(650, B, 'success')], compare: { [B + '...' + B]: 'identical' } });
+  assert.match(same.body, /마지막으로 통과한 main 실행\(커밋 .bbbbbbb., [^)]+\)과 같은 커밋이다\. 그 뒤로 새로 들어간 PR은 없다\./);
+  const many = Array.from({ length: 40 }, (_, i) => commit((i + 10).toString(16).padStart(2, '0').repeat(20), '병합 ' + i + ' (#' + (2000 + i) + ')'));
+  many[39] = commit(B, '마지막 (#2039)');
+  const long = await bodyOf({ runs: [run(777, B, null), run(650, C, 'success')], compare: { [C + '...' + B]: { status: 'ahead', total_commits: 45, commits: many } } });
+  assert.equal((long.body.match(/^- .+ — PR #20\d\d/gm) || []).length, 30, long.body);
+  assert.ok(long.body.includes('PR #2039 ← 이번 실행'));
+  assert.ok(!long.body.includes('PR #2009'), '앞쪽 커밋은 줄인다');
+  assert.ok(long.body.includes('- (더 앞선 커밋 15개는 줄였다)'), long.body);
+  assert.match(long.body, /이 가운데 29개\(/, '목록에 적은 커밋 가운데 따로 돌지 않은 것만 센다');
+});
+
+test('연습은 같은 가지의 수동 실행을 앞선 실행으로 보고, 같은 제목 댓글에도 목록을 적는다', async () => {
+  const { body, hub } = await bodyOf({ ...sinceC }, { ALERT_KIND: 'rehearsal', GITHUB_REF_NAME: 'ai/some-branch' });
+  const listed = hub.calls.find(c => /\/actions\/workflows\//.test(c.path));
+  assert.match(listed.query, /branch=ai%2Fsome-branch/);
+  assert.match(listed.query, /event=workflow_dispatch/);
+  assert.ok(body.includes('마지막으로 통과한 수동 실행(연습)(커밋 `ccccccc`'), body);
+  const repeat = fakeGitHub({ ...sinceC, jobs: failedBoard, issues: [failIssue(42, B)] });
+  await runAlert(env(), repeat.fetcher);
+  assert.ok(repeat.writes()[0].body.body.includes(rows), '다시 실패한 댓글에도 들어간 PR 목록을 적는다');
+});
+
+// ---- #1925: 묶어 돌려도 순서가 뒤바뀌지 않는다 ----
+// GitHub 동시성 그룹(진행 중인 것을 취소하지 않음)의 동작을 그대로 옮긴 것: 도는 실행 하나 + 기다리는 실행 하나,
+// 새 실행이 오면 기다리던 실행은 취소되고 새 실행이 그 자리에 선다.
+function batchModel(pushList, minutesOf) {
+  const order = [], replaced = [];
+  let running = null, pending = null;
+  const finish = () => {
+    const end = running.start + minutesOf(running.sha);
+    order.push({ sha: running.sha, start: running.start, end });
+    running = pending ? { sha: pending.sha, start: end } : null;
+    pending = null;
+  };
+  for (const push of [...pushList].sort((a, b) => a.at - b.at)) {
+    while (running && running.start + minutesOf(running.sha) <= push.at) finish();
+    if (!running) running = { sha: push.sha, start: push.at };
+    else { if (pending) replaced.push(pending.sha); pending = push; }
+  }
+  while (running) finish();
+  return { order, replaced };
+}
+const E = '$' + '{{';
+const GROUP_LINE = "  group: " + E + " github.event_name == 'push' && 'preview-check-main-push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail') && 'preview-check-main-rehearsal') || format('preview-check-{0}', github.event.pull_request.number || github.run_id) }}";
+const CANCEL_LINE = "  cancel-in-progress: " + E + " github.event_name == 'pull_request' }}";
+// 위 두 줄의 식을 그대로 옮긴 계산.
+const groupOf = e => e.event_name === 'push' ? 'preview-check-main-push'
+  : (e.event_name === 'workflow_dispatch' && ['run', 'fail'].includes(e.main_alert)) ? 'preview-check-main-rehearsal'
+  : 'preview-check-' + (e.pr || e.run_id);
+const cancelsRunning = e => e.event_name === 'pull_request';
+
+test('main push 실행은 전용 그룹 하나에서 한 번에 하나만 돌고, PR 실행의 그룹은 전과 같다', () => {
+  assert.ok(workflow.includes('\nconcurrency:\n' + GROUP_LINE + '\n' + CANCEL_LINE + '\n'), '워크플로 동시성 그룹');
+  assert.equal(groupOf({ event_name: 'push', run_id: 1 }), groupOf({ event_name: 'push', run_id: 2 }), 'main push는 실행이 달라도 같은 그룹이다');
+  assert.equal(cancelsRunning({ event_name: 'push' }), false, '도는 main 실행을 취소하지 않는다(기다리는 실행만 가장 새 것으로 바뀐다)');
+  assert.equal(groupOf({ event_name: 'pull_request', pr: 7, run_id: 3 }), 'preview-check-7', 'PR 그룹 이름은 전과 같다');
+  assert.equal(cancelsRunning({ event_name: 'pull_request' }), true, 'PR은 전처럼 앞 실행을 취소한다');
+  assert.notEqual(groupOf({ event_name: 'schedule', run_id: 4 }), groupOf({ event_name: 'schedule', run_id: 5 }), '예약 실행은 서로 무관하다');
+  assert.notEqual(groupOf({ event_name: 'workflow_dispatch', main_alert: 'none', run_id: 6 }), groupOf({ event_name: 'workflow_dispatch', main_alert: 'none', run_id: 7 }));
+  const rehearsal = groupOf({ event_name: 'workflow_dispatch', main_alert: 'fail', run_id: 8 });
+  assert.equal(rehearsal, groupOf({ event_name: 'workflow_dispatch', main_alert: 'run', run_id: 9 }), '연습 실행끼리도 같은 방식으로 묶인다');
+  assert.notEqual(rehearsal, groupOf({ event_name: 'push', run_id: 1 }), '연습은 실제 main 실행과 섞이지 않는다');
+});
+
+test('묶어 돌려도 순서가 뒤바뀌지 않는다 — 겹쳐 돌지 않고, 커밋 순서대로 끝나며, 마지막 커밋은 반드시 돈다', () => {
+  const pushList = [0, 3, 5, 9, 31, 33].map((at, i) => ({ sha: 'c' + (i + 1), at }));
+  const steady = batchModel(pushList, () => 27);
+  assert.deepEqual(steady.order.map(r => r.sha), ['c1', 'c4', 'c6']);
+  assert.deepEqual(steady.replaced, ['c2', 'c3', 'c5'], '기다리다 바뀐 커밋은 따로 돌지 않는다');
+  // 앞 실행이 길고 뒤 실행이 짧아도 끝나는 순서는 커밋 순서다(병합마다 나란히 돌리면 뒤집힐 수 있던 경우).
+  for (const model of [steady, batchModel(pushList, sha => sha === 'c1' ? 40 : 2), batchModel(pushList, sha => sha === 'c1' ? 1 : 30)]) {
+    const shas = model.order.map(r => r.sha);
+    assert.deepEqual(shas, [...shas].sort(), '도는 순서 = 커밋 순서');
+    for (let i = 1; i < model.order.length; i++)
+      assert.ok(model.order[i].start >= model.order[i - 1].end, '앞 실행이 끝난 뒤에 시작한다');
+    assert.equal(shas.at(-1), 'c6', '마지막으로 들어온 커밋은 반드시 돈다');
+    assert.equal(model.order.length + model.replaced.length, pushList.length, '모든 push는 돌거나 더 새 커밋에 묶인다');
+  }
+});
+
+test('묶인 실행의 실패와 그 뒤 통과: 이슈는 돈 커밋으로 열리고, 다음에 돈 커밋의 통과가 그 이슈에 달린다', async () => {
+  // c1 통과 → (c2·c3은 기다리다 바뀜) c4 실패 → (c5는 기다리다 바뀜) c6 통과
+  const sha = n => String(n).repeat(40);
+  const state = { issues: [], comments: {} };
+  const hubFor = extra => {
+    const hub = fakeGitHub({ issues: state.issues, comments: state.comments, jobs: failedBoard, ...extra });
+    const inner = hub.fetcher;
+    hub.fetcher = async (url, init = {}) => {
+      const response = await inner(url, init);
+      const path = new URL(url).pathname.slice('/repos/test/repo'.length);
+      if (init.method === 'POST' && path === '/issues') {
+        const body = JSON.parse(init.body);
+        state.issues.push({ number: 500 + state.issues.length, title: body.title, body: body.body });
+      } else if (init.method === 'POST') {
+        (state.comments[path.split('/')[2]] ||= []).push({ body: JSON.parse(init.body).body });
+      }
+      return response;
+    };
+    return hub;
+  };
+  const range = [2, 3, 4].map(n => commit(sha(n), '병합 ' + n + ' (#' + (100 + n) + ')'));
+  const failed = hubFor({
+    runs: [run(4, sha(4), null), run(3, sha(3), 'cancelled'), run(2, sha(2), 'cancelled'), run(1, sha(1), 'success')],
+    compare: { [sha(1) + '...' + sha(4)]: { status: 'ahead', total_commits: 3, commits: range } }
+  });
+  const opened = await runAlert(env({ GITHUB_SHA: sha(4), GITHUB_RUN_ID: '4' }), failed.fetcher);
+  assert.equal(opened.title, '[당장] main 화면 시험 실패 — 4444444');
+  assert.ok(state.issues[0].body.includes('- `2222222` — PR #102\n- `3333333` — PR #103\n- `4444444` — PR #104 ← 이번 실행'));
+  assert.ok(state.issues[0].body.includes('이 가운데 2개(`2222222`, `3333333`)는 병합이 몰려 따로 돌지 않았다'));
+  const passed = hubFor({ compare: { [sha(4) + '...' + sha(6)]: 'ahead' }, commits: { [sha(6)]: { commit: { message: '병합 6 (#106)' } } } });
+  const outcome = await runAlert(env({ GITHUB_SHA: sha(6), GITHUB_RUN_ID: '6', ALERT_RESULT: 'success' }), passed.fetcher);
+  assert.deepEqual(outcome.issues, [500]);
+  assert.match(state.comments['500'][0].body, /^다시 통과 — 커밋 .6666666. \(PR #106\)/);
+  assert.equal(state.issues.length, 1, '통과는 이슈를 새로 열지도 닫지도 않는다');
+});
+
+test('main push 실행은 화면 잡을 둘씩 짝지어 차례로 돈다 — 그룹마다 잡은 둘까지, PR은 지금처럼 전부 나란히', () => {
+  const screenJobs = [...workflow.matchAll(/^  (screen-[a-z0-9-]+):\n/gm)].map(m => m[1]).filter(id => id !== 'screen-changes');
+  assert.ok(screenJobs.length >= 15);
+  const pairsOf = {};
+  for (const id of screenJobs) {
+    const head = jobBody(id).slice(0, jobBody(id).indexOf('\n    steps:'));
+    const m = /\n    concurrency:\n      group: (.+)\n      cancel-in-progress: false\n/.exec(head + '\n');
+    assert.ok(m, id + ' — 잡 단위 동시성 그룹이 있고 도는 잡을 취소하지 않는다');
+    const expr = /^\$\{\{ format\('preview-check-\{0\}-\{1\}', github\.run_id, \(github\.event_name == 'push' \|\| \(github\.event_name == 'workflow_dispatch' && \(inputs\.main_alert == 'run' \|\| inputs\.main_alert == 'fail'\)\)\) && '(pair-\d+)' \|\| '([a-z0-9-]+)'\) \}\}$/.exec(m[1]);
+    assert.ok(expr, id + ' — 그룹 식: ' + m[1]);
+    assert.equal(expr[2], id, id + ' — PR·예약·보통 수동 실행에서는 잡마다 그룹이 달라 서로 기다리지 않는다');
+    (pairsOf[expr[1]] ||= []).push(id);
+  }
+  for (const [pair, members] of Object.entries(pairsOf))
+    assert.ok(members.length <= 2, pair + ' — 한 그룹에 잡이 셋이면 기다리던 잡이 취소된다: ' + members.join(', '));
+  const sizes = Object.values(pairsOf).map(m => m.length);
+  assert.ok(sizes.filter(n => n === 1).length <= 1, '짝이 없는 잡은 많아야 하나');
+  assert.equal(Object.keys(pairsOf).length, Math.ceil(screenJobs.length / 2), '동시에 쓰는 실행기는 화면 잡 수의 절반');
 });
