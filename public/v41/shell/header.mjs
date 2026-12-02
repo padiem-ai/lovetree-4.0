@@ -106,10 +106,14 @@ function renderHeaderLayout({publicReading,tree}) {
       label.append(row);
       if(publicFollowButton?.isConnected)label.append(publicFollowNotice);
     }
-    if(window.LT41?.visitReadOnly){
+    // #1929: 공유 주소로 연 감상 화면(#share)에도 방문 화면(#visit)과 같은 단추를 같은 자리에 둔다.
+    if(window.LT41?.visitReadOnly||window.LT41?.source==='share'){
       const social=document.createElement('button');
       social.type='button';
-      social.className='community-link';
+      // #1929: 옛 '.community-link' 색(강제 지정, 어두운 판 전용)이 정원 판에서 글자를 거의 안 보이게(대비 1.5:1) 했다 —
+      // 이 단추는 줄 안 글자색(#lt-visitor-caption>button)을 그대로 쓴다. id 는 창을 닫을 때 초점을 돌려줄 기준이다.
+      social.className='lt-visitor-social';
+      social.id='lt-visitor-social';
       social.textContent='댓글·반응';
       social.setAttribute('aria-haspopup','dialog');
       social.onclick=()=>document.dispatchEvent(new Event('lt41-visit-community'));
