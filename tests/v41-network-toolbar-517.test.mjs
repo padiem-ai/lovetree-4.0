@@ -1138,17 +1138,18 @@ test('#1365 map 전체 덮개 초점과 닫기', { skip: REQUIRE ? false : skip,
 
 // #1939 3: 꼬리표 없음 안내 카드는 밤·정원 모두 글자 4.5:1 이상이고, 단추는 44px 이상 알약(첫 화면 주 단추와 같은 값)이다.
 // 예전에는 흰 바탕(92%)을 박아 두어 밤 테마(밝은 제목 글자)에서 제목이 1.01:1로 안 보였고, 단추는 꾸밈 없는 회색 네모(166×25)였다.
-test('#1939 3 꼬리표 없음 안내 카드: 밤·정원 × 1440·390 글자 4.5:1 이상, 단추 44px 알약', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+test('#1939 3 꼬리표 없음 안내 카드: 앱 밤·정원 × 지도 판 밤·종이 × 1440·390 글자 4.5:1 이상, 단추 44px 알약', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   let browser;
   try {
     browser = await chromium.launch({ headless: true });
-    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
-      const tag = `${width}·${theme}`;
+    // 지도 판(밤/종이)은 앱 테마와 따로 고를 수 있다. 앱 밤+종이 판에서 카드가 어두운 덩어리로 얹혀 뒤 지도 선 대비를 깎았다(지도 실제 대비 시험).
+    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) for (const plate of ['night', 'paper']) {
+      const tag = `${width}·앱${theme}·판${plate}`;
       const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
-      await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.removeItem('lt41.boardTheme'); localStorage.setItem('lt41.network.view', 'tag'); } catch {} }, theme);
+      await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t.theme); localStorage.setItem('lt41.boardTheme', t.plate); localStorage.setItem('lt41.network.view', 'tag'); } catch {} }, { theme, plate });
       const page = await context.newPage(), errors = [];
       page.on('pageerror', (e) => errors.push(String(e.message || e)));
       await page.goto(`${base}/map-host-1939.html`, { waitUntil: 'load' });
@@ -1175,8 +1176,9 @@ test('#1939 3 꼬리표 없음 안내 카드: 밤·정원 × 1440·390 글자 4.
         };
         const btn = document.querySelector('#tagSuggest'), r = btn.getBoundingClientRect(), cs = getComputedStyle(btn);
         const card = document.querySelector('#tagEmpty').getBoundingClientRect();
-        return { h3: ratioOf('#tagEmpty h3'), p: ratioOf('#tagEmpty p'), button: ratioOf('#tagSuggest'), btnW: r.width, btnH: r.height, radius: parseFloat(cs.borderTopLeftRadius), card: { l: card.left, r: card.right, t: card.top, b: card.bottom }, vw: innerWidth };
+        return { plate: document.documentElement.getAttribute('data-lt-board-theme'), h3: ratioOf('#tagEmpty h3'), p: ratioOf('#tagEmpty p'), button: ratioOf('#tagSuggest'), btnW: r.width, btnH: r.height, radius: parseFloat(cs.borderTopLeftRadius), card: { l: card.left, r: card.right, t: card.top, b: card.bottom }, vw: innerWidth };
       });
+      assert.equal(m.plate, plate, tag + ' 고른 지도 판이 적용된다');
       assert.ok(m.h3 >= 4.5, `${tag} 제목 ${m.h3}:1 < 4.5`);
       assert.ok(m.p >= 4.5, `${tag} 설명 ${m.p}:1 < 4.5`);
       assert.ok(m.button >= 4.5, `${tag} 단추 글자 ${m.button}:1 < 4.5`);
