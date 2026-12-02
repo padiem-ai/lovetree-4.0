@@ -55,11 +55,9 @@ async function openScreen(browser, base, { width, theme, screen }) {
   await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
   const page = await context.newPage();
   await page.goto(`${base}/v41/${screen.hash}`, { waitUntil: 'load' });
-  let frame = null;
-  for (let i = 0; i < 80 && !frame; i++) {
-    frame = page.frames().find((f) => screen.re.test(f.url()));
-    if (!frame) await page.waitForTimeout(250);
-  }
+  // 신호: 안쪽 화면 프레임이 열림(전: 250ms씩 쉬며 80번 — 같은 20초 한도, #1961). 기다림을 먼저 걸고 나서 찾아 놓치는 틈이 없다.
+  const opened = page.waitForEvent('framenavigated', { predicate: (f) => screen.re.test(f.url()), timeout: 20000 }).catch(() => null);
+  const frame = page.frames().find((f) => screen.re.test(f.url())) || await opened;
   assert.ok(frame, `${screen.name} 안쪽 화면이 열린다`);
   await page.waitForTimeout(1200);
   await frame.evaluate(AXE_SOURCE).catch(() => {});

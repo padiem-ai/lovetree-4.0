@@ -37,6 +37,10 @@ function tree952({ subject, count, youtube = false }) {
   return t;
 }
 
+// 안쪽 문서가 새로 떠서 부팅 표식(__boot952)이 없어질 때까지 기다린다(전: 250ms씩 쉬며 40번 — 같은 10초 한도, #1961).
+const bootMarkerGone952 = (page, timeout = 10000) => page.waitForFunction(() => {
+  try { return (document.querySelector('#view')?.contentWindow?.__boot952 ?? null) === null; } catch { return false; }
+}, null, { timeout }).then(() => true, () => false);
 async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 900, member = false, motion = 'reduce', initStorage = {}, initStorageOnce = false, routes = {}, thumb = THUMB, waitUntil = 'load', initScript = null, port = Number(process.env.LT_TEST_PORT) || 0, touch = false, server: sharedServer = null } = {}) {
   const ownsServer = !sharedServer;
   const server = sharedServer || await serve({}, { port });
@@ -242,11 +246,7 @@ test('#380 5번 설정의 카드 출처 단추: 저장 키를 쓰고 첫 화면�
       assert.equal(await mineBtn.getAttribute('aria-checked'), 'true', '고른 출처가 곧 표시된다');
       assert.equal(await h.page.evaluate(() => localStorage.getItem('lt41.homeCards')), 'mine', '저장 키 lt41.homeCards는 그대로다');
       // 첫 화면이 메시지를 받아 다시 그렸다 — 부팅 표식이 사라진다.
-      let reloaded = false;
-      for (let i = 0; i < 40 && !reloaded; i++) {
-        await h.page.waitForTimeout(250);
-        try { reloaded = (await h.frame.evaluate(() => window.__boot952 ?? null)) === null; } catch {}
-      }
+      const reloaded = await bootMarkerGone952(h.page);
       assert.ok(reloaded, '첫 화면은 lt41-home-cards를 받아 다시 그린다');
     } finally { await close952(h); }
   } finally { await browser.close(); }
@@ -296,8 +296,7 @@ test('#466 M2 같은 날짜 표기를 몇 번 보내도 첫 화면은 한 번만
       // 값이 실제로 바뀌면(미러를 먼저 쓴 뒤) 한 번만 다시 뜬다.
       await h.page.evaluate(() => localStorage.setItem('lt41.dateStyle', 'dash'));
       await post('dash');
-      let reloaded = false;
-      for (let i = 0; i < 40 && !reloaded; i++) { await h.page.waitForTimeout(250); reloaded = (await marker()) === null; }
+      const reloaded = await bootMarkerGone952(h.page);
       assert.ok(reloaded, '바뀐 값에는 한 번 다시 뜬다');
       await h.frame.evaluate(() => { window.__boot952 = 'v2'; });
       await post('dash'); await h.page.waitForTimeout(700);
@@ -1380,7 +1379,8 @@ test('#1442 title wait 400ms and slow 5s, owned empty has no example cards', {sk
     const initial=await center(frame);assert.equal(initial.title,'');
     await page.waitForTimeout(650);
     const pending=await center(frame);assert.equal(pending.loading,true);assert.equal(pending.slow,false);assert.equal(pending.motion,'none');assert.equal(pending.title,'');await snap('pending');
-    await page.waitForTimeout(4700);
+    // 신호: 느림 안내(다시 시도 단추)가 나타남. 한도는 전과 같은 4.7초라 안내가 늦게 뜨면 아래 단정이 그대로 실패한다(#1961).
+    await frame.waitForFunction(()=>{const retry=document.querySelector('#orbit')?.shadowRoot?.querySelector('.center .lt-home-pending-indicator .lt-home-pending-retry');return !!retry&&!retry.hidden},null,{timeout:4700}).catch(()=>{});
     const slow=await center(frame);assert.equal(slow.slow,true);assert.equal(slow.title,'');await snap('slow');
     await page.evaluate(t=>{window.LT41={trees:[t]};document.body.dataset.member='in';document.body.dataset.treeCount='1';document.documentElement.dataset.ltAuthPhase='ready';},tree);
     await frame.waitForFunction(()=>document.querySelector('#orbit')?.shadowRoot?.querySelector('.center h1')?.textContent==='다시, 그 순간으로.',null,{timeout:5000});
