@@ -2,6 +2,7 @@
 // 시험 본문은 이 도구만 호출한다 — 경로 규칙은 여기 한 곳에 둔다.
 // #1925: ① 시험 파일이 직접 브라우저를 띄우지 않고 도우미(tests/helpers/* 등 tests/ 안의 파일)를 거쳐 띄워도 잡는다.
 //        ② 워크플로가 이름으로 뺀 시험(--test-skip-pattern)은 다른 단계가 이름으로 골라(--test-name-pattern) 돌려야 한다.
+//        ③ 이름 무늬로만 도는 파일에서, 브라우저가 있어야 도는 시험이 어느 무늬에도 안 걸려 빠지면 잡는다(#1923의 24번).
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve, dirname, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -124,11 +125,22 @@ function nameRegExp(pattern) {
   const slashed = /^\/(.+)\/([a-z]*)$/.exec(pattern);
   try { return slashed ? new RegExp(slashed[1], slashed[2]) : new RegExp(pattern); } catch { return null; }
 }
+// 시험 선언 줄에서 제목과 '건너뜀 조건이 붙었는지'를 읽는다. 건너뜀 조건(skip)이 붙은 시험은 브라우저가 없으면
+// 기본 시험(npm test)에서 건너뛰므로, 워크플로가 돌리지 않으면 어디에서도 돌지 않는다.
+export function testEntries(source) {
+  const entries = [];
+  const text = String(source);
+  for (const match of text.matchAll(/^\s*(?:test|it)(?:\.[a-z]+)?\(\s*(['"\x60])((?:\\.|(?!\1)[^\\\n])*)\1/gm)) {
+    if (match[2].includes('$' + '{')) continue;
+    // 제목 뒤 선택값은 여러 줄에 걸쳐 적히기도 한다 — 본문(=> 또는 function)이 시작되기 전까지만 본다.
+    const after = text.slice(match.index + match[0].length, match.index + match[0].length + 400);
+    const options = after.split(/=>|\bfunction\b/)[0];
+    entries.push({ title: match[2].replace(/\\(.)/g, (_all, ch) => ch), gated: /\bskip\b/.test(options) });
+  }
+  return entries;
+}
 export function testTitles(source) {
-  const titles = [];
-  for (const match of String(source).matchAll(/^\s*(?:test|it)(?:\.[a-z]+)?\(\s*(['"\x60])((?:\\.|(?!\1)[^\\\n])*)\1/gm))
-    if (!match[2].includes('$' + '{')) titles.push(match[2].replace(/\\(.)/g, (_all, ch) => ch));
-  return titles;
+  return testEntries(source).map(entry => entry.title);
 }
 // 워크플로의 node --test 줄에서 (파일, 뺀 이름)과 (파일, 고른 이름)을 모은다.
 export function namePatternRuns(workflows) {
@@ -174,10 +186,33 @@ export function skippedTestGaps(workflows, tests, exceptions = []) {
   }
   return gaps;
 }
-// 고치지 못해 CI에서 빼 둔 시험은 여기에 이슈 번호와 함께 적는다. 지금은 없다.
-export const SKIP_EXCEPTIONS = Object.freeze([]);
+// 워크플로가 이름 무늬로 골라 도는 파일에서, 건너뜀 조건이 붙은 시험(브라우저 시험) 가운데 어느 실행에도 걸리지 않는 것을 찾는다.
+// 파일을 통째로 도는 실행이 하나라도 있으면(그 실행이 이름으로 빼지 않는 한) 걸린 것으로 본다.
+export function unrunGatedTests(workflows, tests, exceptions = []) {
+  const sources = tests instanceof Map ? tests : new Map(Object.entries(tests));
+  const { picks } = namePatternRuns(workflows);
+  const gaps = [];
+  for (const file of [...new Set(picks.map(run => run.file))].sort()) {
+    if (!sources.has(file)) continue;
+    const runs = picks.filter(run => run.file === file);
+    const excused = title => exceptions.some(x => x.file === file && Number.isInteger(x.issue) && nameRegExp(x.pattern)?.test(title));
+    const covered = title => runs.some(run => !run.skipped.some(p => nameRegExp(p)?.test(title)) &&
+      (run.patterns === null || run.patterns.some(p => nameRegExp(p)?.test(title))));
+    const lost = testEntries(sources.get(file)).filter(entry => entry.gated && !covered(entry.title) && !excused(entry.title)).map(entry => entry.title);
+    if (lost.length) gaps.push({ file, titles: lost });
+  }
+  return gaps;
+}
+// 고치지 못해 CI에서 빼 둔 시험은 여기에 이슈 번호와 함께 적는다(워크플로의 이름 빼기와 한 쌍이다).
+export const SKIP_EXCEPTIONS = Object.freeze([
+  // 지금 main에서 실패한다: 1440·밤에서 책장을 넘길 때 마지막 180도 종이 프레임이 잡히지 않는다. 고쳐지면 지운다.
+  Object.freeze({ file: 'tests/v41-book-play-584.test.mjs', pattern: '^#1632 책장 앞뒤 5회', issue: 1920 })
+]);
 export function missingSkippedTests() {
   return skippedTestGaps(workflowTexts(), testSources(), SKIP_EXCEPTIONS);
+}
+export function missingGatedTests() {
+  return unrunGatedTests(workflowTexts(), testSources(), SKIP_EXCEPTIONS);
 }
 
 export const COVERAGE_ROOT = ROOT;

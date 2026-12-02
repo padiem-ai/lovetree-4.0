@@ -97,6 +97,7 @@
     },
     "screen-home-followup": {
       "tests": [
+        "tests/v41-1284-home.test.mjs",
         "tests/v41-home-1010.test.mjs",
         "tests/v41-media-vertical.test.mjs",
         "tests/v41-quick-add.test.mjs",
@@ -111,24 +112,13 @@
         "          node --test --test-concurrency=1 tests/v41-media-vertical.test.mjs tests/v41-quick-add.test.mjs",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-shell-dialogs.test.mjs",
+        "        timeout-minutes: 8",
+        "        run: node --test --test-concurrency=1 tests/v41-1284-home.test.mjs",
         "        run: |"
       ],
       "timeouts": [
-        "    timeout-minutes: 12"
-      ],
-      "retries": []
-    },
-    "screen-home-1284": {
-      "tests": [
-        "tests/v41-1284-home.test.mjs"
-      ],
-      "commands": [
-        "    timeout-minutes: 8",
-        "        run: |",
-        "        run: node --test --test-concurrency=1 tests/v41-1284-home.test.mjs"
-      ],
-      "timeouts": [
-        "    timeout-minutes: 8"
+        "    timeout-minutes: 12",
+        "        timeout-minutes: 8"
       ],
       "retries": []
     },
@@ -149,6 +139,8 @@
         "          node --test --test-concurrency=1 tests/v41-tree-line-view-row.test.mjs",
         "        run: |",
         "          LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='^(584|#800|642|26|792|1030)' tests/v41-book-play-584.test.mjs",
+        "        run: |",
+        "          LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1 --test-skip-pattern='^(584|#800|642|26|792|1030)' --test-skip-pattern='1001' --test-skip-pattern='^#1632 책장 앞뒤 5회' tests/v41-book-play-584.test.mjs",
         "        run: |",
         "          LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1 tests/v41-book-youtube-lazy-1365.test.mjs",
         "        run: |",

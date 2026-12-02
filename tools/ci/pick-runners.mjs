@@ -3,7 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
 // 2026-12-02(#1925): 완료된 전체 실행 다섯 차례에서 잰 잡별 평균 소요 시간(초).
-// 긴 잡 셋(공통 소유 검증 A·B, 저장 재적재)을 나눈 뒤의 값이다 — 나눈 잡은 옮긴 단계의 실측 시간을 더해 적었다.
+// 긴 잡 셋(공통 소유 검증 A·B, 저장 재적재)을 나누고 2분짜리 '첫 화면 휴대폰' 잡을 '첫 화면 후속'에 합친 뒤의 값이다 —
+// 바뀐 잡은 옮긴 단계의 실측 시간을 더해 적었다.
 // CGI 빈자리는 평균이 긴 잡부터 받는다. 평균값이 같으면 잡 ID 순이다. 워크플로 실행 중에는 API로 다시 계산하지 않는다.
 // 가장 긴 잡이 9분(540초)을 넘지 않게 지킨다(tests/ci-pick-runners.test.mjs).
 export const AVG_SECONDS = Object.freeze({
@@ -13,6 +14,7 @@ export const AVG_SECONDS = Object.freeze({
   'screen-common-c': 418,
   'screen-board-b': 411,
   'screen-common-d': 387,
+  'screen-home-followup': 384,
   'screen-book': 377,
   'screen-common-b': 363,
   'screen-shell-extra': 355,
@@ -20,11 +22,9 @@ export const AVG_SECONDS = Object.freeze({
   'screen-book-screen': 334,
   'screen-shell': 323,
   'screen-reload': 306,
-  'screen-home-followup': 290,
   'screen-map-b': 275,
   'screen-shelf': 250,
-  'screen-map-a': 214,
-  'screen-home-1284': 133
+  'screen-map-a': 214
 });
 export const JOBS = Object.freeze(Object.keys(AVG_SECONDS));
 // 글꼴 차이로 화면 넘침 계측이 달랐던 책 시험은 항상 GitHub에서 실행한다.

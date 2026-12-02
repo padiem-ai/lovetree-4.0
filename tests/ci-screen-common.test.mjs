@@ -46,28 +46,41 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
   };
   assert.deepEqual(actual.filter(entry=>entry.file===addedBoardTest.file),[addedBoardTest]);
   assert.deepEqual(unique,[...prior.uniqueFiles,addedBoardTest.file].sort());
-  assert.equal(actual.length,89,'기존 88회와 새 보드 시험 1회');
+  assert.equal(actual.length,90,'기존 88회와 새 보드 시험 1회, 책 나머지 시험 1회');
   assert.equal(signatures.length,new Set(signatures).size,'동일한 실행 중복 0');
   // #1925: 보드 '그림 지연 도착에도' 시험을 PR 잡에 되살렸다 — 그 단계 두 파일의 명령에서 이름 빼기 인수만 사라진다.
   const skipOption=" --test-skip-pattern='그림 지연 도착에도'";
   assert.deepEqual(prior.signatures.filter(s=>s.includes(skipOption)).map(s=>JSON.parse(s).file).sort(),
     ['tests/v41-board-cursor-detail.test.mjs','tests/v41-board-pinboard-582.test.mjs'],'이름 빼기가 있던 실행은 보드 단계 두 파일뿐');
   assert.ok(!workflow.includes(skipOption.trim()),'되살린 시험을 다시 이름으로 빼지 않는다');
-  assert.deepEqual(signatures,[...prior.signatures.map(s=>s.replace(skipOption,'')),...invocationSignatures([addedBoardTest])].sort(),
+  // #1923의 24번(#1925): 이름 무늬 사이로 빠져 어디에서도 돌지 않던 책 시험을 도는 실행 하나를 책 잡에 더했다.
+  // 이 파일이 브라우저 시험으로 잡히지 않게 환경값 이름은 이어 붙여 만든다(tools/ci/test-coverage.mjs의 표시 낱말).
+  const bookFlag='LT_BOOK_584_'+'REQUIRE';
+  const addedBookRest={
+    file:'tests/v41-book-play-584.test.mjs',
+    command:bookFlag+"=1 node --test --test-concurrency=1 --test-skip-pattern='^(584|#800|642|26|792|1030)' --test-skip-pattern='1001' --test-skip-pattern='^#1632 책장 앞뒤 5회'",
+    timeoutMinutes:12,
+    env:{[bookFlag]:"'1'"},
+    retry:[],
+    job:'screen-book'
+  };
+  assert.deepEqual(actual.filter(entry=>entry.file===addedBookRest.file&&entry.command.includes("--test-skip-pattern='1001'")),[addedBookRest]);
+  assert.deepEqual(signatures,[...prior.signatures.map(s=>s.replace(skipOption,'')),...invocationSignatures([addedBoardTest,addedBookRest])].sort(),
     '파일별 실제 node --test 명령 인수·환경 변수·timeout·retry까지 정확히 같아야 한다');
-  assert.equal(Object.keys(jobs).length,18,'공통 A~D와 순간 보기 잡을 포함한 총 18개(#1925)');
+  assert.equal(Object.keys(jobs).length,17,'공통 A~D와 순간 보기 잡을 더하고 첫 화면 휴대폰 잡을 합친 총 17개(#1925)');
   assert.deepEqual(common.filter(x=>!SELECTABLE_JOBS.includes(x)),[],'공통 잡 모두 선택 가능');
 });
 
 test('#1611 화면별 선택 수는 줄이고 공통 잡(A~D)만 모든 화면에 따라간다',()=>{
   // #1925: 공통 잡이 둘 늘어 화면마다 2씩 늘었다. 순간 보기 잡은 둘러보기·설정 소유라 아래 화면에서는 고르지 않는다.
+  // 첫 화면은 '첫 화면 휴대폰' 잡을 '첫 화면 후속'에 합쳐 하나 줄었다(7 + 2 - 1).
   const cases=[
-    ['src/views/orbit.js',9],
+    ['src/views/orbit.js',8],
     ['public/v41/views/board/board.js',14],
     ['public/v41/views/book/book.css',14],
     ['public/v41/views/shelf/shelf-views.mjs',10],
     ['public/v41/views/network/network.js',12],
-    ['public/v41/shell.css',18],
+    ['public/v41/shell.css',17],
     ['docs/a.md',0]
   ];
   for(const [file,count] of cases){
@@ -75,7 +88,7 @@ test('#1611 화면별 선택 수는 줄이고 공통 잡(A~D)만 모든 화면�
     const selected=selection==='all'?[...SELECTABLE_JOBS]:selection==='none'?[]:selection.split(',');
     assert.equal(selected.length,count,file+' 선택 잡 수');
     if(count>0)for(const name of common)assert.ok(selected.includes(name),file+' 공통 잡 누락: '+name);
-    if(count<18&&count>0)for(const job of selected)
+    if(count<17&&count>0)for(const job of selected)
       if(!common.includes(job))
         assert.ok([...jobs[job]].some(f=>TEST_OWNERS[f].some(area=>selectScreens([file]).split(',').includes(area))),
           file+' 원래 화면 소유 잡을 선택한다');

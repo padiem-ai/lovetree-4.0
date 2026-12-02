@@ -4,8 +4,10 @@ import assert from 'node:assert/strict';
 import {
   browserTestFiles, browserTestReasons, workflowReferencedTestFiles, missingBrowserTests,
   findBrowserTests, localImports, referencedTestFiles,
-  namePatternRuns, skippedTestGaps, testTitles, missingSkippedTests, SKIP_EXCEPTIONS
+  namePatternRuns, skippedTestGaps, testTitles, testEntries, missingSkippedTests, SKIP_EXCEPTIONS,
+  unrunGatedTests, missingGatedTests
 } from '../tools/ci/test-coverage.mjs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 test('브라우저 시험은 모두 워크플로의 어느 단계에서든 실행된다(누락 0)', () => {
   const missing = missingBrowserTests();
@@ -171,5 +173,60 @@ test('#1925 빼는 이름에 걸리는 시험이 없는 파일은 잡지 않고,
 test('#1925 실제 워크플로: 이름으로 뺀 시험은 모두 다른 단계가 돌린다(빠짐 0, 예외 0)', () => {
   const gaps = missingSkippedTests();
   assert.deepEqual(gaps, [], '이름으로 빼고 아무 데서도 돌리지 않는 시험: ' + JSON.stringify(gaps));
-  assert.deepEqual([...SKIP_EXCEPTIONS], [], '못 고쳐 빼 둔 시험이 생기면 이슈 번호와 함께 적고 이 단언을 고친다');
+  // 못 고쳐 빼 둔 시험은 이슈 번호와 함께 여기에만 있다. 늘리거나 줄일 때 이 단언을 함께 고친다.
+  assert.deepEqual(SKIP_EXCEPTIONS.map(x => x.file + ' ' + x.pattern + ' #' + x.issue), ['tests/v41-book-play-584.test.mjs ^#1632 책장 앞뒤 5회 #1920']);
+});
+
+// ---- #1923의 24번: 이름 무늬 사이로 빠지는 브라우저 시험 ----
+const GATED = [
+  "test('가: 브라우저 시험', { skip: REQUIRE ? false : skip, timeout: 1000 }, async () => {});",
+  "test('나: 브라우저 시험 둘', {",
+  "  skip: REQUIRE ? false : skip,",
+  "  timeout: 1000",
+  "}, async () => {});",
+  "test('다: 순수 계산', () => { const skip = 1; });",
+  "test('라: 브라우저 시험 셋', { skip }, async function () {});"
+].join('\n') + '\n';
+
+test('#1923 시험 선언에서 건너뜀 조건이 붙은 것(브라우저 시험)을 가려 읽는다 — 선택값이 여러 줄이어도', () => {
+  assert.deepEqual(testEntries(GATED), [
+    { title: '가: 브라우저 시험', gated: true }, { title: '나: 브라우저 시험 둘', gated: true },
+    { title: '다: 순수 계산', gated: false }, { title: '라: 브라우저 시험 셋', gated: true }
+  ], '본문 안의 낱말은 조건으로 읽지 않는다');
+});
+
+test('#1923 이름 무늬로만 도는 파일에서 어느 무늬에도 안 걸리는 브라우저 시험을 잡는다', () => {
+  const tests = { 'tests/suite.test.mjs': GATED };
+  const onlyA = run("node --test --test-name-pattern='^가' tests/suite.test.mjs");
+  assert.deepEqual(unrunGatedTests({ 'pr.yml': onlyA }, tests), [{ file: 'tests/suite.test.mjs', titles: ['나: 브라우저 시험 둘', '라: 브라우저 시험 셋'] }],
+    '기본 시험에서 도는 순수 시험(다)은 빠진 것으로 세지 않는다');
+  // 나머지를 '걸리는 것만 빼고 전부'로 돌리면 새 시험이 이름 때문에 다시 빠지지 않는다.
+  const rest = run("node --test --test-skip-pattern='^가' tests/suite.test.mjs");
+  assert.deepEqual(unrunGatedTests({ 'pr.yml': onlyA + rest }, tests), []);
+  // 나머지 실행이 하나를 더 빼면 그것은 다시 빠진 것이고, 이슈 번호가 있는 예외만 봐준다.
+  const restMinus = run("node --test --test-skip-pattern='^가' --test-skip-pattern='^라' tests/suite.test.mjs");
+  assert.deepEqual(unrunGatedTests({ 'pr.yml': onlyA + restMinus }, tests), [{ file: 'tests/suite.test.mjs', titles: ['라: 브라우저 시험 셋'] }]);
+  assert.deepEqual(unrunGatedTests({ 'pr.yml': onlyA + restMinus }, tests, [{ file: 'tests/suite.test.mjs', pattern: '^라', issue: 1920 }]), []);
+  assert.equal(unrunGatedTests({ 'pr.yml': onlyA + restMinus }, tests, [{ file: 'tests/suite.test.mjs', pattern: '^라' }]).length, 1, '이슈 번호 없는 예외는 받지 않는다');
+  // 파일을 통째로 도는 실행이 있으면 빠짐이 없다. 워크플로에 없는 파일은 이 검사의 대상이 아니다(브라우저 시험 누락 검사가 본다).
+  assert.deepEqual(unrunGatedTests({ 'pr.yml': run('node --test tests/suite.test.mjs') }, tests), []);
+  assert.deepEqual(unrunGatedTests({ 'pr.yml': run('node --test tests/other.test.mjs') }, tests), []);
+});
+
+test('#1923 실제 워크플로: 책 시험 11개가 빠져 있던 구멍이 막혔고, 그 단계를 지우면 다시 잡힌다', () => {
+  assert.deepEqual(missingGatedTests(), [], '이름 무늬 사이로 빠진 브라우저 시험이 없다');
+  const workflows = new Map(readdirSync(new URL('../.github/workflows/', import.meta.url)).filter(n => n.endsWith('.yml'))
+    .map(n => [n, readFileSync(new URL('../.github/workflows/' + n, import.meta.url), 'utf8')]));
+  const tests = new Map(readdirSync(new URL('./', import.meta.url)).filter(n => n.endsWith('.test.mjs'))
+    .map(n => ['tests/' + n, readFileSync(new URL('./' + n, import.meta.url), 'utf8')]));
+  const book = 'tests/v41-book-play-584.test.mjs';
+  // 지금: 예외를 빼고 보면 #1920으로 넘긴 한 시험만 남는다.
+  const now = unrunGatedTests(workflows, tests, []);
+  assert.deepEqual(now.map(g => g.file), [book]);
+  assert.equal(now[0].titles.length, 1);
+  assert.match(now[0].titles[0], /^#1632 책장 앞뒤 5회/);
+  // 되살린 단계를 지운 워크플로(고치기 전 모습)에서는 책 시험 11개가 어디에서도 돌지 않는다.
+  const before = new Map([...workflows].map(([name, text]) => [name, text.split('\n').filter(line => !line.includes("--test-skip-pattern='1001'")).join('\n')]));
+  const holes = unrunGatedTests(before, tests, []);
+  assert.deepEqual(holes.map(g => [g.file, g.titles.length]), [[book, 11]]);
 });

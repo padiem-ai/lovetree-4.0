@@ -65,7 +65,8 @@ test('#1069 화면 잡의 Playwright 버전은 잠금 파일에서 읽는다', (
   assert.ok(workflow.includes("hashFiles('package-lock.json')"), '캐시 키가 잠금 파일에서 유도된다');
   const installs = workflow.match(/playwright@\$\(node -p "require\('\.\/package-lock\.json'\)\.packages\['node_modules\/playwright'\]\.version"\)/g) || [];
   // #1413: 셸 화면 잡을 둘로 나누고(3단계) 지도 대비 잡에서 서재·날짜 잡을 떼어 내(4단계) 보드 잡을 둘로 나눠(5단계)
-  // Playwright 설치 구간은 16곳이다. #1925: 긴 잡 셋을 나눠 화면 잡이 셋 늘었다(공통 C·D, 순간 보기).
+  // Playwright 설치 구간은 16곳이다. #1925: 긴 잡 셋을 나눠 화면 잡이 셋 늘고(공통 C·D, 순간 보기),
+  // 따로 설치하던 '첫 화면 휴대폰' 잡은 '첫 화면 후속'에 합쳐 없어졌다 — 화면 잡 17곳 + 배포 검사 1곳.
   // 밤 측정 쪽도 같은 규칙을 지킨다.
   assert.equal(installs.length, 18, `PR 화면 잡 18곳이 모두 잠금 파일 버전을 쓴다(실측 ${installs.length})`);
   const nightly = readFileSync(new URL('../.github/workflows/nightly-screen-perf.yml', import.meta.url), 'utf8');
@@ -145,9 +146,9 @@ test('#1611 aggregate accepts only complete selected results', async () => {
     deploy:changed==='true'?{result:'success',outputs:{previewUrl:'https://candidate.lovetree-4-0.pages.dev',postdeploy:'success'}}:{result:'skipped'},
     ...Object.fromEntries(SELECTABLE_JOBS.map(j => [j,{result:jobs==='all'||jobs.split(',').includes(j)?'success':'skipped'}]))
   });
-  for (const jobs of ['screen-board,screen-common-a,screen-common-b,screen-common-c,screen-common-d','screen-home,screen-home-1284,screen-common-a,screen-common-b,screen-common-c,screen-common-d','all']) {
+  for (const jobs of ['screen-board,screen-common-a,screen-common-b,screen-common-c,screen-common-d','screen-home,screen-home-followup,screen-common-a,screen-common-b,screen-common-c,screen-common-d','all']) {
     assert.equal(checkScreenResults(build(jobs)).ok,true);
-    const picked=jobs==='all'?'screen-home-1284':jobs.split(',')[0];
+    const picked=jobs==='all'?'screen-home-followup':jobs.split(',')[0];
     for (const result of ['failure','cancelled','skipped']) {
       const n=build(jobs); n[picked]={result}; assert.equal(checkScreenResults(n).ok,false);
     }
@@ -186,7 +187,9 @@ test('#1413 5단계: 옮긴 시험 위치·보드 둘째 잡 고르기·공통 �
   assert.ok(selectJobs(['public/v41/views/board/board.js'], jobs, screen, helpers).split(',').includes('screen-board'));
   assert.ok(selectJobs(['tests/v41-orbit-535-float-overlap.test.mjs'], jobs, screen, helpers).split(',').includes('screen-board-b'));
   assert.equal(selectJobs(['tests/v41-share-guest-635.test.mjs'], jobs, screen, helpers), 'all');
-  assert.ok(selectJobs(['tests/v41-1284-home.test.mjs'], jobs, screen, helpers).split(',').includes('screen-home-1284'));
+  // #1925: 2분짜리 '첫 화면 휴대폰' 잡은 '첫 화면 후속' 잡에 합쳤다.
+  assert.ok(selectJobs(['tests/v41-1284-home.test.mjs'], jobs, screen, helpers).split(',').includes('screen-home-followup'));
+  assert.deepEqual(Object.entries(jobs).filter(([, set]) => set.has('tests/v41-1284-home.test.mjs')).map(([name]) => name), ['screen-home-followup']);
   const workflow = readFileSync(new URL('../.github/workflows/preview-check.yml', import.meta.url), 'utf8');
   const jobBody = (key) => { const s = workflow.indexOf(`\n  ${key}:\n`); const rest = workflow.slice(s + 1); const m = rest.slice(3).search(/\n  [a-z0-9-]+:\n/); return m < 0 ? rest : rest.slice(0, m + 3); };
   const header = (body) => body.slice(0, body.indexOf('\n    steps:'));
@@ -260,7 +263,7 @@ test('#1611 schedule, visual selection and every original screen command are pre
   assert.equal(visualScenes('none'), '');
   assert.equal(visualScenes('shell'), 'home,shelf,book,board,network,account');
   assert.equal(selectScreens(['docs/notes.md']), 'none');
-  assert.deepEqual(Object.keys(baseline.jobs).sort(),[...SELECTABLE_JOBS].sort(),'화면 잡 18개의 누락·추가를 막는다');
+  assert.deepEqual(Object.keys(baseline.jobs).sort(),[...SELECTABLE_JOBS].sort(),'화면 잡 17개의 누락·추가를 막는다');
   const current = screenCommandContract(after,SELECTABLE_JOBS);
   for (const job of SELECTABLE_JOBS)
     assert.deepEqual(current[job],baseline.jobs[job],job+': 재배치 후 시험 파일·명령·timeout·retry 보존');
@@ -273,7 +276,7 @@ test('#1616 dedicated home source picks five owner jobs, A/B/C and only home vis
     await import('../tools/ci/screen-changes.mjs');
   const { TEST_OWNERS } = await import('../tools/ci/screen-owners.mjs');
   const homeJobs = [
-    'screen-board-b','screen-home','screen-home-followup','screen-home-1284','screen-shell',
+    'screen-board-b','screen-home','screen-home-followup','screen-shell',
     'screen-common-a','screen-common-b'
   ];
   for (const source of [

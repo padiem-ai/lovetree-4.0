@@ -122,7 +122,6 @@ jobs:
       screen_board_b: ${{ steps.pick.outputs.screen_board_b }}
       screen_home: ${{ steps.pick.outputs.screen_home }}
       screen_home_followup: ${{ steps.pick.outputs.screen_home_followup }}
-      screen_home_1284: ${{ steps.pick.outputs.screen_home_1284 }}
       screen_book: ${{ steps.pick.outputs.screen_book }}
       screen_shell: ${{ steps.pick.outputs.screen_shell }}
       screen_shell_extra: ${{ steps.pick.outputs.screen_shell_extra }}
@@ -161,9 +160,9 @@ jobs:
   # 2026-11-14: 화면 시험이 한 잡에 줄지어 18분 걸리던 것을 잡 여러 개로 나눠 동시에 돌린다.
   # 필수 검사 이름 '미리보기 postdeploy(로그아웃)'은 맨 아래 모음 잡이 그대로 쓴다 — 아래 잡이 하나라도
   # 실패·취소되면 모음 잡도 실패한다. 새 화면 시험은 가장 짧은 잡에 단계로 붙인다(각 잡 소요는 요약에 적힌다).
-  # #1925: 화면 잡마다 있는 concurrency는 main push 실행(과 그 연습)에서만 뜻이 있다 — 화면 잡을 둘씩 짝지어(pair-1…8, 평균이 긴 잡끼리)
-  # 같은 실행 안에서 짝의 한 잡이 끝나면 다른 잡이 돈다. 한 실행이 동시에 쓰는 실행기가 15칸에서 8칸으로 줄어 PR 검사가 덜 밀린다
-  # (같은 기록 계산: PR 전체 실행 P90 한꺼번에 41분 → 짝지어 34분, main 실행 벽시계 약 27분). 그룹 이름에 실행 번호가 들어가 다른 실행과는 무관하고,
+  # #1925: 화면 잡마다 있는 concurrency는 main push 실행(과 그 연습)에서만 뜻이 있다 — 화면 잡을 둘씩 짝지어(pair-1…9, 평균이 긴 잡끼리)
+  # 같은 실행 안에서 짝의 한 잡이 끝나면 다른 잡이 돈다. 한 실행이 동시에 쓰는 실행기가 절반(17칸 → 9칸)으로 줄어 PR 검사가 덜 밀린다
+  # (같은 기록 계산: PR 전체 실행 P90 한꺼번에 41분 → 짝지어 34분). 잡을 더하거나 빼면 짝도 같이 맞춘다(짝 묶음 시험이 지킨다). 그룹 이름에 실행 번호가 들어가 다른 실행과는 무관하고,
   # PR·예약·보통 수동 실행은 잡마다 그룹이 달라 지금처럼 전부 나란히 돈다. 한 그룹에는 잡을 둘까지만 둔다(셋이면 기다리던 잡이 취소된다).
   screen-board:
     name: 화면 시험 — 보드
@@ -174,13 +173,12 @@ jobs:
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-board,')) }}
     concurrency:
-      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-3' || 'screen-board') }}
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-2' || 'screen-board') }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           clean: true
       # 같은 CGI 컴퓨터의 자체 실행기 여러 개가 홈의 npm 캐시를 함께 쓰면 동시에 받다가 깨진다
       # (2026-11-24: EINTEGRITY·ENOENT로 시험 전에 실패). 자체 실행기에서는 실행기마다 캐시 폴더를 따로 둔다.
@@ -362,7 +360,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           clean: true
       # 같은 CGI 컴퓨터의 자체 실행기 여러 개가 홈의 npm 캐시를 함께 쓰면 동시에 받다가 깨진다
       # (2026-11-24: EINTEGRITY·ENOENT로 시험 전에 실패). 자체 실행기에서는 실행기마다 캐시 폴더를 따로 둔다.
@@ -436,7 +433,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test tests/v41-orbit-535-float-overlap.test.mjs
           echo "첫 화면 떠 있음·겹침 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       - name: 첫 화면 침범 진단 스크린샷(390 로그아웃)
@@ -465,13 +462,12 @@ jobs:
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-home,')) }}
     concurrency:
-      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-2' || 'screen-home') }}
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-1' || 'screen-home') }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           clean: true
       # 같은 CGI 컴퓨터의 자체 실행기 여러 개가 홈의 npm 캐시를 함께 쓰면 동시에 받다가 깨진다
       # (2026-11-24: EINTEGRITY·ENOENT로 시험 전에 실패). 자체 실행기에서는 실행기마다 캐시 폴더를 따로 둔다.
@@ -546,13 +542,12 @@ jobs:
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-home-followup,')) }}
     concurrency:
-      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-6' || 'screen-home-followup') }}
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-4' || 'screen-home-followup') }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           clean: true
       # 같은 CGI 컴퓨터의 자체 실행기 여러 개가 홈의 npm 캐시를 함께 쓰면 동시에 받다가 깨진다
       # (2026-11-24: EINTEGRITY·ENOENT로 시험 전에 실패). 자체 실행기에서는 실행기마다 캐시 폴더를 따로 둔다.
@@ -612,7 +607,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-media-vertical.test.mjs tests/v41-quick-add.test.mjs
           echo "미디어·담기 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
@@ -630,6 +625,14 @@ jobs:
           start=$(date +%s)
           node --test --test-concurrency=1 tests/v41-shell-dialogs.test.mjs
           echo "의견 보내기 창 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # #1925: 2분짜리 '첫 화면 휴대폰' 잡을 이 잡에 합쳤다 — 잡 하나의 준비(약 26초)와 실행기 한 칸을 아낀다.
+      # 명령·환경값·시간 상한(8분)은 옮기기 전과 같고, 전처럼 빌드한 결과로 돈다(이 잡의 앞 단계가 이미 빌드한다).
+      - name: 첫 화면 휴대폰 12조합 회귀 시험
+        timeout-minutes: 8
+        env:
+          LT_1284_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: node --test --test-concurrency=1 tests/v41-1284-home.test.mjs
 
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
@@ -639,51 +642,6 @@ jobs:
           fi
 
   # #1284: 휴대폰 첫 화면 링크·쇼츠 카드·재생·막힌 동영상 회귀를 별도 검사한다.
-  screen-home-1284:
-    name: 화면 시험 — 첫 화면 휴대폰 #1284
-    runs-on: ${{ fromJSON(needs.runner_picker.outputs.screen_home_1284 || '["ubuntu-latest"]') }}
-    timeout-minutes: 8
-    needs: [screen-changes, runner_picker]
-    if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-home-1284,')) }}
-    concurrency:
-      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-8' || 'screen-home-1284') }}
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
-          clean: true
-      - name: 실행기별 npm 캐시(자체 실행기)
-        if: runner.environment == 'self-hosted'
-        run: echo "npm_config_cache=$HOME/.npm-runner-$RUNNER_NAME" >> "$GITHUB_ENV"
-      - uses: actions/setup-node@v4
-        if: runner.environment == 'self-hosted'
-        with:
-          node-version: 22
-      - uses: actions/setup-node@v4
-        if: runner.environment != 'self-hosted'
-        with:
-          node-version: 22
-          cache: npm
-      - name: 화면 시험 환경 준비
-        run: |
-          npm ci --no-audit --no-fund
-          if [ "$RUNNER_ENVIRONMENT" = "self-hosted" ]; then
-            if node tools/ci/has-playwright-browser.mjs; then
-              echo "현재 버전 Chromium 재사용"
-            else
-              npx playwright install chromium
-            fi
-          else
-            npx playwright install --with-deps chromium
-          fi
-          npm run build
-      - name: 첫 화면 휴대폰 12조합 회귀 시험
-        env:
-          LT_1284_REQUIRE: '1'
-        run: node --test --test-concurrency=1 tests/v41-1284-home.test.mjs
-
   screen-book:
     name: 화면 시험 — 책·감상
     # 책 화면 잡은 글자 줄바꿈·페이지 넘침을 재므로 글꼴이 다른 CGI가 아니라 호스트에서 돈다(2026-11-22 CGI에서 넘침 실측이 달라 실패).
@@ -698,7 +656,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           clean: true
       - name: 실행기별 npm 캐시(자체 실행기)
         if: runner.environment == 'self-hosted'
@@ -759,6 +716,19 @@ jobs:
           # #1080: 1001 계열은 screen-reload 잡으로 옮겼다 — 나머지 19개 시험만 여기서 실행.
           LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='^(584|#800|642|26|792|1030)' tests/v41-book-play-584.test.mjs
           echo "책 재생·두 장 모드 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # #1923의 24번(#1925): 위 단계의 이름 무늬와 '저장 재적재' 잡의 무늬(1001) 어디에도 걸리지 않아 어떤 검사에서도 돌지 않던
+      # 책 시험들을 돈다(재생·크게 보기·도구 줄·말풍선·책장 넘기기). 두 무늬에 걸리는 시험만 빼고 파일의 나머지를 전부 돌리므로
+      # 새 시험이 이름 때문에 다시 빠지지 않는다. 빠짐은 tools/ci/test-coverage.mjs(unrunGatedTests)가 지킨다.
+      # '#1632 책장 앞뒤 5회' 하나는 지금 main에서 실패한다(1440·밤, 마지막 180도 종이 프레임). 기준을 낮추지 않고 #1920에 넘겼다 —
+      # 고쳐지면 아래 셋째 이름 빼기와 도구의 예외(SKIP_EXCEPTIONS)를 함께 지운다.
+      - name: 책 재생·크게 보기·도구 줄 나머지 시험(건너뜀=실패, 이슈 1923)
+        env:
+          LT_BOOK_584_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1 --test-skip-pattern='^(584|#800|642|26|792|1030)' --test-skip-pattern='1001' --test-skip-pattern='^#1632 책장 앞뒤 5회' tests/v41-book-play-584.test.mjs
+          echo "책 나머지 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 책 열 때 YouTube API 늦게 받기 시험(건너뜀=실패 — #1365)
         env:
@@ -797,13 +767,12 @@ jobs:
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-shell,')) }}
     concurrency:
-      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-5' || 'screen-shell') }}
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-7' || 'screen-shell') }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           clean: true
       - name: Runner-specific npm cache (self-hosted)
         if: runner.environment == 'self-hosted'
@@ -870,7 +839,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-dialog-unify-1109.test.mjs
           echo "창 모양 통일 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
@@ -881,7 +850,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-home-card-1077.test.mjs
           echo "로그아웃 첫 화면 카드 가림 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
@@ -903,13 +872,12 @@ jobs:
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-shell-extra,')) }}
     concurrency:
-      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-4' || 'screen-shell-extra') }}
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-6' || 'screen-shell-extra') }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           clean: true
       - name: 실행기별 npm 캐시(자체 실행기)
         if: runner.environment == 'self-hosted'
@@ -991,7 +959,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-logo-home.test.mjs
           echo "로고 복귀·빠른 재전환 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
@@ -1004,7 +972,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-bookmark-import-screen.test.mjs
           echo "북마크에서 가져오기 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
@@ -1017,7 +985,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-write-panel-868.test.mjs tests/v41-quick-gap.test.mjs tests/v41-shelf-new-tree.test.mjs
           echo "쓰기 창·간격·새 트리 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
@@ -1037,13 +1005,12 @@ jobs:
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-reload,')) }}
     concurrency:
-      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-2' || 'screen-reload') }}
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-7' || 'screen-reload') }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           clean: true
       - name: 실행기별 npm 캐시(자체 실행기)
         if: runner.environment == 'self-hosted'
@@ -1113,11 +1080,13 @@ jobs:
     timeout-minutes: 12
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-moments,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-5' || 'screen-moments') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           clean: true
       - name: 실행기별 npm 캐시(자체 실행기)
         if: runner.environment == 'self-hosted'
@@ -1177,13 +1146,12 @@ jobs:
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-map-a,')) }}
     concurrency:
-      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-7' || 'screen-map-a') }}
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-9' || 'screen-map-a') }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
       - name: Runner-specific npm cache (self-hosted)
         if: runner.environment == 'self-hosted'
         run: echo "npm_config_cache=$HOME/.npm-runner-$RUNNER_NAME" >> "$GITHUB_ENV"
@@ -1330,13 +1298,12 @@ jobs:
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-shelf,')) }}
     concurrency:
-      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-7' || 'screen-shelf') }}
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-8' || 'screen-shelf') }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           clean: true
       # 같은 CGI 컴퓨터의 자체 실행기 여러 개가 홈의 npm 캐시를 함께 쓰면 동시에 받다가 깨진다(보드 잡과 같은 식).
       - name: 실행기별 npm 캐시 폴더(자체 실행기)
@@ -1451,13 +1418,12 @@ jobs:
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-map-b,')) }}
     concurrency:
-      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-6' || 'screen-map-b') }}
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-8' || 'screen-map-b') }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
       - name: 실행기별 npm 캐시(자체 실행기)
         if: runner.environment == 'self-hosted'
         run: echo "npm_config_cache=$HOME/.npm-runner-$RUNNER_NAME" >> "$GITHUB_ENV"
@@ -1607,13 +1573,12 @@ jobs:
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-book-screen,')) }}
     concurrency:
-      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-5' || 'screen-book-screen') }}
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-6' || 'screen-book-screen') }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
           clean: true
       - name: 실행기별 npm 캐시(자체 실행기)
         if: runner.environment == 'self-hosted'
@@ -1709,7 +1674,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 --test-name-pattern='^970' tests/v41-tree-rename-tips-571.test.mjs tests/v41-board-yt-overlap-553.test.mjs
           echo "표지·썸네일·관리자 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
@@ -1720,7 +1685,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-book-fullscreen-833.test.mjs tests/v41-tree-tag-small-862.test.mjs
           echo "책 전체화면·작은 꼬리표 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       # #1413 5단계: 책·감상 잡(약 6.7분)에서 옮겼다(맨 뒤 — 이 잡의 앞 단계 조건은 그대로).
@@ -1734,7 +1699,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           echo "감상 화면 흔적 값·어떻게 쓰나요 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
           # #952: 책의 넘침 판정·넘친 페이지 스크롤을 실제 화면에서 잰다(같은 빌드 결과를 쓴다).
           node --test --test-concurrency=1 tests/v41-book-long-note.test.mjs
@@ -1761,7 +1726,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
       - name: Runner-specific npm cache (self-hosted)
         if: runner.environment == 'self-hosted'
         run: echo "npm_config_cache=$HOME/.npm-runner-$RUNNER_NAME" >> "$GITHUB_ENV"
@@ -1887,13 +1851,12 @@ jobs:
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-common-b,')) }}
     concurrency:
-      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-1' || 'screen-common-b') }}
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-5' || 'screen-common-b') }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
       - name: 실행기별 npm 캐시(자체 실행기)
         if: runner.environment == 'self-hosted'
         run: echo "npm_config_cache=$HOME/.npm-runner-$RUNNER_NAME" >> "$GITHUB_ENV"
@@ -2024,7 +1987,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-token-color-886.test.mjs
           echo "색 토큰 계산 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
@@ -2043,7 +2006,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test tests/v41-font-floor-548.test.mjs
           echo "화면 글자 기준선 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       # 대표 요청 2026-11-16: 운영센터 상태 칩 한 모양(높이·한 줄·글자 폭)·이름('이슈 닫힘'/'고객에게: 고침')·
@@ -2056,7 +2019,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test tests/admin-view.test.mjs
           echo "운영센터 상태 칩 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
@@ -2076,7 +2039,7 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 --test-name-pattern='^970' tests/admin-view.test.mjs
           echo "표지·썸네일·관리자 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
@@ -2090,7 +2053,7 @@ jobs:
         if: ${{ !cancelled() && needs.screen-changes.outputs.changed == 'true' }}
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' --test-name-pattern='^#657 후속' tests/v41-screen-audit.test.mjs > /tmp/screen-audit.log 2>&1 & pid=$!
           r=0
           while kill -0 $pid 2>/dev/null; do
@@ -2118,11 +2081,13 @@ jobs:
     timeout-minutes: 20
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-common-c,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-2' || 'screen-common-c') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
       - name: 실행기별 npm 캐시(자체 실행기)
         if: runner.environment == 'self-hosted'
         run: echo "npm_config_cache=$HOME/.npm-runner-$RUNNER_NAME" >> "$GITHUB_ENV"
@@ -2237,11 +2202,13 @@ jobs:
     timeout-minutes: 30
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-common-d,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-3' || 'screen-common-d') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 0
       - name: 실행기별 npm 캐시(자체 실행기)
         if: runner.environment == 'self-hosted'
         run: echo "npm_config_cache=$HOME/.npm-runner-$RUNNER_NAME" >> "$GITHUB_ENV"
@@ -2358,7 +2325,7 @@ jobs:
         if: ${{ !cancelled() && needs.screen-changes.outputs.changed == 'true' }}
         run: |
           start=$(date +%s)
-          npx vite build > /dev/null
+          test -f dist/v41/home.html || npx vite build > /dev/null
           LT_SCREEN_AUDIT_SHARD=b LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' tests/v41-screen-audit.test.mjs > /tmp/screen-audit.log 2>&1 & pid=$!
           r=0
           while kill -0 $pid 2>/dev/null; do
@@ -2621,7 +2588,7 @@ jobs:
     name: 미리보기 postdeploy(로그아웃)
     runs-on: ubuntu-latest
     if: ${{ !cancelled() }}
-    needs: [screen-changes, screen-board, screen-board-b, screen-home, screen-home-followup, screen-home-1284, screen-book, screen-reload, screen-moments, screen-shell, screen-shell-extra, screen-map-a, screen-shelf, screen-map-b, screen-book-screen, screen-common-a, screen-common-b, screen-common-c, screen-common-d, deploy]
+    needs: [screen-changes, screen-board, screen-board-b, screen-home, screen-home-followup, screen-book, screen-reload, screen-moments, screen-shell, screen-shell-extra, screen-map-a, screen-shelf, screen-map-b, screen-book-screen, screen-common-a, screen-common-b, screen-common-c, screen-common-d, deploy]
     steps:
       # The aggregator must read the same merge revision that scheduled its needs.
       - uses: actions/checkout@v4
