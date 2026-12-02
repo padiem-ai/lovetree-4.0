@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { diffWorkspaceDelta, createSyncController } from '../public/v41/sync-controller.mjs';
 import { createMemberSession, memberPrefs } from '../public/v41/member-session.mjs';
 import { createPreviewGate, PREVIEW_WAIT_MS } from '../public/v41/shell/preview-gate.mjs';
+import { createBootRuntime } from '../public/v41/shell/boot-runtime.mjs';
 import { buildOpenPreview } from '../public/v41/workspace-preview.mjs';
 import { createWorkspaceApi } from '../public/v41/api.mjs';
 import { createApiHandler } from '../server/http.js';
@@ -889,4 +890,32 @@ test('#1871 미리보기 문: 화면이 그려졌다는 신호가 오면 풀리�
   const session = createMemberSession({ api: h.api, openTreeId: () => null, afterPreview: () => Promise.reject(new Error('시험')), delay: () => Promise.resolve(), onState: () => {}, draftStorage: null, cacheStorage: null });
   await session.start();
   assert.equal(session.status().phase, 'synced');
+});
+
+test('#1871 미리보기 동안 백업 내려받기와 내 사진·영상 목록은 거절한다(트리 요약만 가진 상태를 기록 전체로 내보내거나, 쓰는 순간을 못 보고 지우지 않게)', () => {
+  const notes = [];
+  let clicks = 0, opened = 0;
+  const makeCtx = member => {
+    const ctx = { member, notify: text => notes.push(text), quarantinedTreeCount: 0, shellDialogs: { rememberOpener() {} }, panel() {}, uploads: { openAssets: () => { opened += 1; } } };
+    createBootRuntime(ctx);
+    return ctx;
+  };
+  const savedDocument = globalThis.document;
+  globalThis.document = { createElement: () => ({ click() { clicks += 1; } }), getElementById: () => null, activeElement: null };
+  try {
+    // 미리보기: 문서를 읽지도 않고(state가 던진다) 거절한다. member-session 표지 snapshot().preview를 그대로 읽는다.
+    const preview = makeCtx({ snapshot: () => ({ preview: true, owned: false }), state: () => { throw new Error('미리보기 문서를 내보내면 안 된다'); } });
+    assert.equal(preview.backup(), false);
+    assert.deepEqual(notes, ['내 기록을 확인하는 중이에요. 잠시 뒤 다시 눌러 주세요.']);
+    assert.equal(clicks, 0);
+    preview.openAssets();
+    assert.equal(notes.at(-1), '로그인한 뒤 내가 올린 사진·영상을 확인할 수 있어요.', '사진·영상 목록은 owned가 아니면 열지 않는다');
+    assert.equal(opened, 0);
+    // 서버 확인 뒤에는 예전처럼 내려받고 목록도 연다.
+    const confirmed = makeCtx({ snapshot: () => ({ preview: false, owned: true }), state: () => ({ version: 1, trees: [] }) });
+    assert.equal(confirmed.backup(), true);
+    assert.equal(clicks, 1);
+    confirmed.openAssets();
+    assert.equal(opened, 1);
+  } finally { globalThis.document = savedDocument; }
 });

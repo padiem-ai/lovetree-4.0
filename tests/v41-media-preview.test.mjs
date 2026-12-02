@@ -32,3 +32,33 @@ test('private aliases fetch on the current official host without rewriting store
  }
  assert.equal(media.privateAssetName('https://lovetree-4-0.pages.dev'+path,'https://preview.test'),null);
 });
+
+// #1871 첫 열기 미리보기: 서버가 주인을 확인하고 내준 기록이다. 확인이 끝나기 전에도 썸네일을 처음부터 그려, 전체 문서가 온 뒤 카드 크기가 바뀌어 자리가 움직이지 않게 한다.
+test('#1871 미리보기: ownerVerified면 확인 전에도 썸네일을 내 기록처럼 그리고, 저장본·로그아웃·공유는 예전 규칙 그대로다', () => {
+  const source = readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8');
+  const load = win => {
+    vm.runInNewContext(source, { LT41_MSG: MSG, window: win, URL, URLSearchParams, LTYouTubeId: globalThis.LTYouTubeId, LTEscapeHtml: globalThis.LTEscapeHtml });
+    return win.LTMedia;
+  };
+  const shell = (LT41, member) => ({ LT41, document: { body: { dataset: { member, recordSource: LT41?.source || '' } } } });
+  const owned = win => load(win).currentContext().owned;
+  // 확인 전(member out)인데 서버가 주인을 확인한 미리보기 → 내 기록이다.
+  assert.equal(owned(shell({ source: 'server', ownerVerified: true }, 'out')), true);
+  // 기기 저장본으로 먼저 그릴 때(표지 없음)와 로그아웃은 예전 규칙: 서버 확인 뒤(member in)에만 내 기록이다.
+  assert.equal(owned(shell({ source: 'server' }, 'out')), false);
+  assert.equal(owned(shell({ source: 'server', ownerVerified: false }, 'out')), false);
+  assert.equal(owned(shell({ source: 'server' }, 'in')), true);
+  // 표지가 있어도 서버 기록이 아니면(공유·예시) 내 기록이 아니다.
+  assert.equal(owned(shell({ source: 'share', ownerVerified: true }, 'out')), false);
+  assert.equal(owned(shell({ source: 'example', ownerVerified: true }, 'out')), false);
+  // 화면 문서(iframe)는 셸의 표지를 읽는다.
+  assert.equal(owned({ parent: shell({ source: 'server', ownerVerified: true }, 'out') }), true);
+  // 그려지는 모양: 미리보기 카드 = 확인 뒤 카드, 둘 다 로그아웃 카드와 다르다(그래서 카드 크기가 바뀌지 않는다).
+  const url = 'https://www.youtube.com/watch?v=abc123DEF45';
+  const draw = win => load(win).markup(url, '제목', null, 'm1', null, { treeId: 't1' });
+  const preview = draw(shell({ source: 'server', ownerVerified: true }, 'out'));
+  const confirmed = draw(shell({ source: 'server' }, 'in'));
+  const guest = draw(shell({ source: 'server' }, 'out'));
+  assert.equal(preview, confirmed);
+  assert.notEqual(preview, guest);
+});

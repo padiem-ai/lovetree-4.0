@@ -22,6 +22,7 @@
  *   --root public   빌드 없이 원본 모듈로 연다(함수 이름이 살아 있어 --profile 과 함께 쓴다)
  *   --profile       CPU 기록을 떠서 파일·함수별 자기 시간을 적는다(시간 판정에는 쓰지 않는다)
  *   --no-warm / --no-transitions / --no-save   해당 측정을 건너뛴다
+ *   --shift         전체 문서 읽기를 붙잡아 미리보기만 그려진 상태와 확인 뒤 상태의 카드 자리·크기를 견준다(첫 열기 읽기가 있는 빌드에서)
  *
  * 포트는 0(자동)이다. 브라우저는 헤드리스 하나만 띄우고 끝나면 닫는다(BROWSER_LEFT 출력).
  */
@@ -488,6 +489,130 @@ function summarizeProfile(profile) {
   return { totalMs: round(total / 1000), files: top(byFile, 25), functions: top(byFunction, 40) };
 }
 
+
+// ---------------------------------------------------------------- 미리보기 → 확인 뒤 자리 차이
+
+// 전체 문서 읽기를 붙잡아 미리보기만 그려진 상태에서 보이는 카드의 자리·크기를 재고, 풀어 준 뒤 다시 잰다.
+// 같은 카드(id)가 두 상태에서 같은 자리·크기여야 전체 문서가 온 뒤 화면이 움직이지 않는다.
+const SHIFT_PROBES = {
+  shelf: '#shelfRail .book-card',
+  tree: '#cards .ts-card[data-id]',
+  board: '#cardLayer .card[data-id]'
+};
+
+function probeCards({ selector, screen }) {
+  const rows = [];
+  for (const card of document.querySelectorAll(selector)) {
+    const rect = card.getBoundingClientRect();
+    if (!rect.width || !rect.height) continue;
+    const id = screen === 'shelf' ? (card.querySelector('[data-book-id]')?.dataset.bookId || '') : (card.dataset.id || '');
+    rows.push({ id, x: rect.left, y: rect.top, w: rect.width, h: rect.height,
+      images: card.querySelectorAll('img').length, loadButtons: /영상 썸네일 불러오기/.test(card.textContent || '') ? 1 : 0 });
+  }
+  return rows;
+}
+
+function probeShell() {
+  const visible = element => !!element && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden';
+  const labels = [...document.querySelectorAll('button')].filter(visible).map(button => (button.textContent || '').trim());
+  const context = window.LT41;
+  return {
+    member: document.body.dataset.member || '',
+    ownerVerified: context?.ownerVerified === true,
+    writable: context?.writable === true,
+    trees: context?.trees?.length ?? null,
+    stubTrees: (context?.trees || []).filter(tree => tree.previewStub).length,
+    chosenMoments: context?.tree?.moments?.length ?? null,
+    writeButtons: labels.filter(text => text.includes('순간 추가')).length,
+    accountButtons: labels.filter(text => text === '나').length
+  };
+}
+
+export function compareCards(preview, final, tolerance = 0.5) {
+  const byId = new Map(final.map(card => [card.id, card]));
+  const seen = new Set();
+  let common = 0, moved = 0, maxPos = 0, maxSize = 0, previewOnly = 0;
+  for (const card of preview) {
+    const other = byId.get(card.id);
+    if (!other) { previewOnly += 1; continue; }
+    seen.add(card.id);
+    common += 1;
+    const pos = Math.max(Math.abs(card.x - other.x), Math.abs(card.y - other.y));
+    const size = Math.max(Math.abs(card.w - other.w), Math.abs(card.h - other.h));
+    maxPos = Math.max(maxPos, pos); maxSize = Math.max(maxSize, size);
+    if (pos > tolerance || size > tolerance) moved += 1;
+  }
+  return { common, moved, previewOnly, finalOnly: final.filter(card => !seen.has(card.id)).length, maxPosPx: round(maxPos, 1), maxSizePx: round(maxSize, 1) };
+}
+
+async function measureShift(browser, { base, shape, screen, viewport, subject, settleMs }) {
+  const context = await browser.newContext({ viewport, reducedMotion: 'reduce', serviceWorkers: 'block', extraHTTPHeaders: { 'x-measure-account': subject } });
+  const out = { shape: shape.key, screen, viewport: viewport.width + 'x' + viewport.height, pageErrors: [] };
+  try {
+    await context.addInitScript(INIT_SCRIPT);
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    await context.route('**/api/workspace*', async route => {
+      const url = new URL(route.request().url());
+      if (route.request().method() === 'GET' && !url.searchParams.has('view') && !url.searchParams.has('tree')) await held;
+      await route.continue();
+    });
+    const page = await context.newPage();
+    page.on('pageerror', error => out.pageErrors.push(String(error?.message || error).slice(0, 200)));
+    await page.goto(base + '/v41/?account=1' + ownerSelectionRoute({ view: screen, treeId: 't0', momentId: 'm0_0' }), { waitUntil: 'commit', timeout: OPEN_TIMEOUT_MS });
+    try {
+      await page.waitForFunction(view => (window.__LT1871__?.ready || []).some(item => item.view === view), screen, { polling: 50, timeout: 20_000 });
+    } catch {
+      // 큰 계정이 아니면(전체 문서가 곧바로 온다) 읽기를 붙잡은 채로는 열리지 않는다 — 미리보기가 없는 모양이다.
+      release();
+      out.error = '미리보기가 그려지지 않았어요(이 계정 모양은 전체 문서로 열린다).';
+      return out;
+    }
+    await page.waitForTimeout(settleMs + 300);
+    const frameOf = () => page.frames().filter(item => item.url().includes(SCREEN_FILE[screen])).at(-1);
+    const probe = () => frameOf().evaluate(probeCards, { selector: SHIFT_PROBES[screen], screen });
+    out.previewShell = await page.evaluate(probeShell);
+    const previewCards = await probe();
+    release();
+    await page.waitForFunction(() => performance.getEntriesByName('lt41:synced').length > 0, null, { polling: 25, timeout: 60_000 });
+    await page.waitForTimeout(1200);
+    out.finalShell = await page.evaluate(probeShell);
+    const finalCards = await probe();
+    Object.assign(out, compareCards(previewCards, finalCards));
+    out.previewCards = previewCards.length;
+    out.finalCards = finalCards.length;
+    out.previewImages = sum(previewCards.map(card => card.images));
+    out.finalImages = sum(finalCards.map(card => card.images));
+    out.previewLoadButtons = sum(previewCards.map(card => card.loadButtons));
+    out.finalLoadButtons = sum(finalCards.map(card => card.loadButtons));
+  } catch (error) {
+    out.error = String(error?.message || error).slice(0, 300);
+  } finally {
+    try { await context.close(); } catch {}
+  }
+  return out;
+}
+
+function printShifts(shifts) {
+  console.log('\n### 미리보기 → 확인 뒤: 보이는 카드의 자리·크기 차이(같은 카드끼리, 0.5px 넘게 다르면 바뀐 것)\n');
+  console.log('| 계정 | 화면 | 크기 | 카드(미리보기/확인 뒤) | 겹친 카드 | 바뀐 카드 | 최대 자리 차이 px | 최대 크기 차이 px | 썸네일 그림(미리보기/확인 뒤) | 불러오기 단추(미리보기/확인 뒤) |');
+  console.log('|---|---|---|---|---:|---:|---:|---:|---|---|');
+  for (const item of shifts) {
+    if (item.error) { console.log('| ' + [item.shape, item.screen, item.viewport, '—', '—', '—', '—', '—', '—', item.error].join(' | ') + ' |'); continue; }
+    console.log('| ' + [item.shape, item.screen, item.viewport, item.previewCards + '/' + item.finalCards, item.common, item.moved, item.maxPosPx, item.maxSizePx,
+      item.previewImages + '/' + item.finalImages, item.previewLoadButtons + '/' + item.finalLoadButtons].join(' | ') + ' |');
+  }
+  const first = shifts.find(item => item.previewShell);
+  if (first) {
+    console.log('\n### 미리보기 동안 셸 상태(첫 표본)\n');
+    console.log('| 시점 | 셸 member | ownerVerified | 쓸 수 있음 | 트리 | 겉만 있는 트리 | 고른 트리 순간 | 순간 추가 단추 | 계정(나) 단추 |');
+    console.log('|---|---|---|---|---:|---:|---:|---:|---:|');
+    for (const [name, shell] of [['미리보기', first.previewShell], ['확인 뒤', first.finalShell]]) {
+      console.log('| ' + [name, shell.member, shell.ownerVerified, shell.writable, shell.trees, shell.stubTrees, shell.chosenMoments, shell.writeButtons, shell.accountButtons].join(' | ') + ' |');
+    }
+  }
+}
+
 // ---------------------------------------------------------------- 본체
 
 function parseShapes(text) {
@@ -627,6 +752,7 @@ async function main() {
     'no-transitions': { type: 'boolean', default: false },
     'no-save': { type: 'boolean', default: false },
     'no-synced': { type: 'boolean', default: false },
+    shift: { type: 'boolean', default: false },
     settle: { type: 'string', default: '400' }
   } });
   const shapes = parseShapes(values.shapes);
@@ -664,6 +790,14 @@ async function main() {
             // 저장 측정이 개정을 올리므로 표본마다 새 계정에 같은 자료를 넣는다.
             const subject = 'usr_1871_' + (serial += 1);
             await server.seed(subject, shape.key);
+            if (values.shift) {
+              const shift = await measureShift(browser, { base: server.base, shape, screen, viewport, subject, settleMs: options.settleMs });
+              shift.run = run + 1;
+              (report.shifts ||= []).push(shift);
+              console.log('[1871] 자리 차이 ' + shape.key + ' ' + screen + ' ' + shift.viewport + ' #' + (run + 1) + ' — ' + (shift.error ? '실패: ' + shift.error : '겹친 카드 ' + shift.common + '개 중 바뀐 것 ' + shift.moved + '개, 최대 ' + shift.maxPosPx + 'px·' + shift.maxSizePx + 'px'));
+              if (values.out) fs.writeFileSync(values.out, JSON.stringify(report, null, 1));
+              continue;
+            }
             const session = await measureSession(browser, {
               base: server.base, shape, screen, viewport, subject, options,
               profiler: values.profile && run === 0
@@ -697,6 +831,12 @@ async function main() {
   report.pageErrors = sum(report.sessions.map(session => session.pageErrors?.length || 0));
   if (values.out) fs.writeFileSync(values.out, JSON.stringify(report, null, 1));
 
+  if (values.shift) {
+    printShifts(report.shifts || []);
+    console.log('\nPAGE_ERRORS=' + sum((report.shifts || []).map(item => item.pageErrors?.length || 0)));
+    console.log('BROWSER_LEFT=' + browserLeft);
+    return;
+  }
   console.log('\n## 계정 모양\n');
   for (const shape of report.shapes) console.log('- ' + shape.key + ': JSON ' + (shape.jsonBytes / 1048576).toFixed(2) + 'MiB, gzip ' + (shape.gzipBytes / 1048576).toFixed(2) + 'MiB');
   printTable('첫 열기(새 기기) — 중앙값 ms', report.cells, cell => cell.cold);
