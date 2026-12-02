@@ -1393,7 +1393,7 @@ test('#1871 실제 화면: 순간이 많은 공개 책도 첫 그림·쪽 넘기
         assert.equal(first.label, String(expectedPage + 1).padStart(2, '0') + ' / ' + String(total).padStart(2, '0'), key + ' 쪽 번호 표시');
         assert.equal(await frame.evaluate((id) => !!document.querySelector('[data-moment="' + id + '"]'), tree.moments[entryIndex].id), true, key + ' 그 순간이 그려져 있다');
 
-        // 날짜 표기 알림: 지금 그린 표기와 같으면 쪽을 다시 그리지 않고, 다르면 다시 그린다(뜰 때 셸이 보내는 첫 알림이 대개 같은 표기다).
+        // 날짜 표기 알림: 다른 표기를 알리면 쪽을 다시 그리고 날짜가 바뀐다(뜰 때 셸이 보내는 첫 알림만 같은 표기면 다시 그리지 않는다 — 그 뒤 알림은 모두 그린다).
         const redraws = (value) => frame.evaluate(async (v) => {
           const pages = ['leftPage', 'rightPage', 'mobileContent'].map((id) => document.getElementById(id)).filter(Boolean);
           let changes = 0;
@@ -1404,9 +1404,12 @@ test('#1871 실제 화면: 순간이 많은 공개 책도 첫 그림·쪽 넘기
           observer.disconnect();
           return changes;
         }, value);
-        assert.equal(await redraws('dot'), 0, key + ' 같은 날짜 표기를 다시 알려도 쪽을 다시 그리지 않는다');
+        const dateText = () => frame.evaluate(() => document.querySelector('.moment-meta-copy, .moment-title p')?.textContent || '');
+        const dotText = await dateText();
         assert.ok(await redraws('dash') > 0, key + ' 다른 날짜 표기를 알리면 쪽을 다시 그린다');
+        assert.notEqual(await dateText(), dotText, key + ' 날짜가 새 표기로 바뀐다(' + dotText + ' → ' + await dateText() + ')');
         assert.ok(await redraws('dot') > 0, key + ' 원래 표기로 돌아가도 다시 그린다');
+        assert.equal(await dateText(), dotText, key + ' 원래 표기로 돌아간다');
         await frame.waitForFunction(() => window.__TRACK59__.getState().machineState === 'IDLE');
 
         const callsFirst = await page.evaluate(() => window.__describeCalls || 0);

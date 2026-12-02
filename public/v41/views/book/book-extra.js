@@ -409,7 +409,7 @@ momentContent=function(m,compact=false){
 };
 /* 8. 가운데 머리 표시는 CSS로 지우고, 4. 오른쪽 빈 페이지 문구·버튼을 여기서 만든다. */
 const originalRenderSpread=renderSpread;
-let renderedDateStyle=null; // #1871: 마지막으로 쪽을 그릴 때 쓴 날짜 표기
+let renderedDateStyle=null,dateStyleMessages=0; // #1871: 마지막으로 쪽을 그릴 때 쓴 날짜 표기, 셸이 보낸 날짜 표기 알림 수
 renderSpread=function(idx,focusId=null,land=true){
  /* #1468: 넘기는 동안에는 book.js가 다시 그리지 않고 false를 돌려준다 — 덧그리기도 하지 않는다(미뤄 둔 요청은 넘김이 끝난 뒤 다시 온다). */
  if(!LTDEMO.moments.length)return false;
@@ -697,7 +697,8 @@ addEventListener('message',e=>{if(e.data?.type!==MSG.titleDisplay||!isShellMessa
 // #368 2차: 설정의 페이지 넘김(종이처럼/부드럽게)이 바뀌면 다음 넘김부터 적용한다. book.js가 노출한
 // setPageTurnMode로만 값을 바꾼다(모르는 값은 book.js 쪽 기본 규칙으로 돌아간다).
 addEventListener('message',e=>{if(e.data?.type!==MSG.pageTurn||!isShellMessage(e))return;if(typeof window.setPageTurnMode==='function')window.setPageTurnMode(e.data.value);});
-addEventListener('message',e=>{if(e.data?.type!==MSG.dateStyle||!isShellMessage(e))return;const nextStyle=e.data.value==='dash'||e.data.value==='long'?e.data.value:'dot';try{document.documentElement.setAttribute('data-lt-date-style',nextStyle)}catch{}/* #1871: 뜰 때 셸이 보내는 첫 날짜 표기는 대개 지금 그린 것과 같다 — 마지막으로 그릴 때 쓴 표기와 같으면 다시 그릴 것이 없다. */if(renderedDateStyle===nextStyle)return;const keepY=window.scrollY;try{renderSpread(current,LTDEMO.get(),false)}catch{}try{window.scrollTo({top:keepY,behavior:'auto'})}catch{}if($b('#detail')?.classList.contains('open')&&selectedMomentId)showDetail(selectedMomentId);});
+addEventListener('message',e=>{if(e.data?.type!==MSG.dateStyle||!isShellMessage(e))return;const nextStyle=e.data.value==='dash'||e.data.value==='long'?e.data.value:'dot';try{document.documentElement.setAttribute('data-lt-date-style',nextStyle)}catch{}/* #1871: 뜰 때 셸이 보내는 첫 알림은 대개 지금 그린 표기와 같다 — 그 첫 알림만, 마지막으로 그릴 때 쓴 표기와 같으면 다시 그리지 않는다(첫 그림 앞의 한 번).
+   1.6초 뒤에 다시 오는 알림과 설정에서 바꾼 알림은 전과 같이 다시 그린다. */if(dateStyleMessages++===0&&renderedDateStyle===nextStyle)return;const keepY=window.scrollY;try{renderSpread(current,LTDEMO.get(),false)}catch{}try{window.scrollTo({top:keepY,behavior:'auto'})}catch{}if($b('#detail')?.classList.contains('open')&&selectedMomentId)showDetail(selectedMomentId);});
 // book-extra는 book.js 뒤에 불러오므로, 첫 렌더 제목을 한 벌 규칙으로 다시 그린다.
 // #379 후속: 재그림은 현재 선택 순간(LTDEMO.get())을 유지해, 펼침면 오른쪽 페이지의 순간을 열면
 // 왼쪽 페이지 순간으로 선택이 돌아가는 문제를 막는다(renderSpread의 land가 기본 true여 focusId 없으면 left.id로 재선택).

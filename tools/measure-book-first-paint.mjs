@@ -25,9 +25,9 @@ const clock = '2026-06-01T00:00:00.000Z';
 const LIMIT = 3000;
 
 function extendMomentLimit(source) {
+  // 옛 코드는 숫자로 못 박혀 있었다(300). 상한을 올린 코드(#1906)는 이미 3000이므로 그대로 둔다.
   const declaration = /^export const MAX_MOMENTS = \d+;$/m;
-  assert.match(source, declaration);
-  return source.replace(declaration, 'export const MAX_MOMENTS = ' + LIMIT + ';');
+  return declaration.test(source) ? source.replace(declaration, 'export const MAX_MOMENTS = ' + LIMIT + ';') : source;
 }
 export async function load(url, context, nextLoad) {
   const result = await nextLoad(url, context);
@@ -417,7 +417,7 @@ async function main() {
   const [domain, http, share, workspace, memoryWorkspace, memoryShare, memoryVisibility] = await Promise.all([
     import(serverDomain), import('../server/http.js'), import('../server/share-service.js'), import('../server/workspace-service.js'),
     import('../server/testing/memory-workspace-repo.js'), import('../server/testing/memory-share-repo.js'), import('../server/testing/memory-tree-visibility-repo.js')]);
-  assert.equal(domain.MAX_MOMENTS, LIMIT);
+  assert.ok(domain.MAX_MOMENTS >= LIMIT, '순간 상한이 ' + LIMIT + '보다 낮다: ' + domain.MAX_MOMENTS);
   const modules = { http, share, workspace, memoryWorkspace, memoryShare, memoryVisibility };
   const responses = new Map();
   for (const count of counts) responses.set(count, await publicResponse(modules, fixture(count, domain.EMOTIONS, !!values.mix)));
