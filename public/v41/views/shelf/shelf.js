@@ -114,6 +114,11 @@ import { VIEWS } from './shelf-views.mjs';
         }).catch(function(){});
        }catch(error){}
       }
+      // 새로 만든 책 객체에 이전 책의 공개 여부(true/false)를 옮긴다. 아직 모르는 책(값 없음)은 그대로 둔다.
+      function keepPublicFlag(fresh,old){
+        if(fresh&&old&&typeof old.public==='boolean')fresh.public=old.public;
+        return fresh;
+      }
       var esc = escapeShelf;
       var youtubeId = function (url) { return youtubeIdOf(url, window.LTMedia && window.LTMedia.describe); };
       function showToast(message) { var toast=$('#toast'); toast.textContent=message; toast.classList.add('show'); clearTimeout(showToast.timer); showToast.timer=setTimeout(function(){toast.classList.remove('show');},2400); }
@@ -471,7 +476,11 @@ if(typeof addEventListener==='function')addEventListener('message',e=>{
   if(e.data.background){
    if(!LTDEMO.refresh?.())return;
    LTDEMO.refreshLibrary();
+   // 공개 여부는 셸 상태가 아니라 서버 공유 목록에서 읽어 책마다 붙여 둔 값(readPublicFlags)이다.
+   // 책 목록을 새로 만들면 그 값이 사라지니, 같은 책에는 그대로 옮겨 붙인다(#1916 18번).
+   var booksBefore=books;
    books=buildShelf(shelfOrder(LTDEMO.library),palette,namer);
+   books.forEach(function(book){keepPublicFlag(book,findBook(booksBefore,book.id));});
    renderShelf();
    var openBook=getBook(state.selectedId);if(openBook&&state.open)setCover(openBook);
    return;
@@ -483,7 +492,7 @@ if(typeof addEventListener==='function')addEventListener('message',e=>{
    var lib=LTDEMO.library.find(function(x){return x.id===t.id;});
    if(at<0||!lib){location.reload();return;}
    lib.title=t.title;lib.subject=t.subject;lib.coverMode=t.coverMode||'';lib.coverDesign=t.coverDesign||'';lib.coverMomentId=t.coverMomentId||'';lib.inbox=t.inbox===true;
-   var freshBook=shelfBook(lib,at,palette,namer);
+   var freshBook=keepPublicFlag(shelfBook(lib,at,palette,namer),books[at]);
    if(JSON.stringify(books[at])===JSON.stringify(freshBook))continue;
    books[at]=freshBook;savedChanged=true;
    if(state.selectedId===t.id)savedOpenChanged=true;

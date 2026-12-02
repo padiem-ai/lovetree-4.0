@@ -146,7 +146,8 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     const touched = changedTreeIds ? new Set(changedTreeIds) : null;
     try {
       const writeRows = async (scan, shares) => {
-        const existing = await shares.list({ productId, subjectId });
+        // 살아 있는 공유 행을 상한 없이 전부 읽는다 — 기본 목록(최신 50개)만 보면 그 밖의 공유는 순간 수가 영영 갱신되지 않는다(#1916 35번).
+        const existing = await shares.list({ productId, subjectId, activeOnly: true });
         const activeTrees = new Set(existing.filter(row => row.status === 'active').map(row => row.treeId));
         for (const tree of scan.state.trees) {
           const treeId = tree.id;

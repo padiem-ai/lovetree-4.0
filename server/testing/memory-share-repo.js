@@ -35,7 +35,8 @@ export function createMemoryShareRepo({now=Date.UTC(2026,10,1)}={}) {
     async load({productId,shareId}){const value=rows.get(key(productId,shareId));return value?clone(value):null;},
     // 시험·집계용 읽기(#655 2차). 제품의 공유 행 전체.
     async allForProduct({productId}){return [...rows.values()].filter(v=>v.productId===productId).map(clone);},
-    async list({productId,subjectId}){return [...rows.values()].filter(v=>v.productId===productId&&v.subjectId===subjectId).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).map(clone);},
+    // activeOnly: 살아 있는 행만(운영 저장소와 같은 약속, #1916 35번). 이 대역은 개수를 자르지 않는다.
+    async list({productId,subjectId,activeOnly=false}){return [...rows.values()].filter(v=>v.productId===productId&&v.subjectId===subjectId&&(!activeOnly||v.status==='active')).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).map(clone);},
     async listPage({productId,subjectId,cursor=null}){
       const after=decodeShareListCursor(cursor);
       const sorted=[...rows.values()].filter(value=>value.productId===productId&&value.subjectId===subjectId)
