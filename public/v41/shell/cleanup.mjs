@@ -480,8 +480,8 @@ export function createCleanup(deps) {
     panel('move-picker');
     return true;
   }
-  // 되돌리기에 쓰는 원래 자리: 원래 트리·원래 부모. 옮기기(moveMoment)는 링크·연결 이유를 비우고
-  // 대상 트리 맨 뒤에 붙이므로, 되돌리기는 원래 트리의 원래 부모 아래로 다시 옮기는 길(moveMoment)뿐이다.
+  // #1922 37: 옮기기도 정리(organizeMoments) 한 길로 간다 — 링크·연결 이유·자식 자리까지 기록(record)에
+  // 남으므로, 되돌리기(undoOrganize)가 원래 트리를 그대로(빈 트리가 지워졌으면 자리까지) 돌려놓는다.
   let moveUndo = null;
   function renderMovePicker(tree, momentId, targets) {
     const host = $('move-picker-list');
@@ -497,15 +497,10 @@ export function createCleanup(deps) {
     $('move-picker-error').textContent = '';
   }
   function moveNow(tree, momentId, target) {
-    const original = tree.moments.find(m => m.id === momentId);
-    moveUndo = { fromTreeId: tree.id, momentId, parentId: original?.parentId ?? null, toTreeId: target.id, targetLabel: target.label };
+    moveUndo = { fromTreeId: tree.id, momentId, toTreeId: target.id, targetLabel: target.label };
     try {
-      if (getTrees().find(t => t.id === target.id)?.moments.length === 0) {
-        const result = getMember().apply('organizeMoments', { mode: 'move', momentIds: [momentId], toTreeIds: [target.id] }, { treeId: tree.id });
-        moveUndo.record = result.record;
-      } else {
-        getMember().apply('moveMoment', { toTreeId: target.id }, { treeId: tree.id, momentId });
-      }
+      const result = getMember().apply('organizeMoments', { mode: 'move', momentIds: [momentId], toTreeIds: [target.id] }, { treeId: tree.id });
+      moveUndo.record = result.record;
     } catch (error) {
       moveUndo = null;
       notify(error?.message || '옮기지 못했어요. 다시 시도해 주세요.');
@@ -518,8 +513,8 @@ export function createCleanup(deps) {
   function showMoveNotice() {
     const undo = moveUndo;
     if (!undo) return;
-    // 원래 트리가 사라졌으면(옮긴 뒤 비어 지워진 트리) 되돌릴 길이 없다 — 안내만 보인다.
-    const canUndo = !!undo.record || getTrees().some(t => t.id === undo.fromTreeId);
+    // 원래 트리가 비어 지워졌어도 기록(record)이 있으면 그 자리로 되살릴 수 있다.
+    const canUndo = !!undo.record;
     const notice = movedNotice({ targetLabel: undo.targetLabel, action: canUndo ? '되돌리기' : '' });
     showNotice(notice.text, notice.action ? [{ label: notice.action, onClick: onUndoMove }] : []);
   }
@@ -527,15 +522,11 @@ export function createCleanup(deps) {
     const undo = moveUndo;
     if (!undo) { hideMoveNotice(); return; }
     const targetStillHas = getTrees().some(t => t.id === undo.toTreeId && t.moments.some(m => m.id === undo.momentId));
-    const fromStillThere = getTrees().some(t => t.id === undo.fromTreeId);
-    if (!undo.record && (!targetStillHas || !fromStillThere)) { hideMoveNotice(); return; }
+    // 옮긴 뒤 그 자리가 사라졌으면(사이에 지워짐) 되돌릴 것이 없다 — 안내만 거둔다.
+    if (!undo.record || !targetStillHas) { hideMoveNotice(); return; }
     try {
-      if (undo.record) {
-        getMember().apply('undoOrganize', { record: undo.record }, { treeId: undo.fromTreeId });
-        choose(undo.fromTreeId, undo.momentId);
-      } else {
-        getMember().apply('moveMoment', { toTreeId: undo.fromTreeId, parentId: undo.parentId || undefined }, { treeId: undo.toTreeId, momentId: undo.momentId }, {moment:true});
-      }
+      getMember().apply('undoOrganize', { record: undo.record }, { treeId: undo.fromTreeId });
+      choose(undo.fromTreeId, undo.momentId);
     } catch (error) {
       notify(error?.message || '되돌리지 못했어요. 다시 시도해 주세요.');
       return;

@@ -5,6 +5,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # #1958: PR 없이도 같은 잡을 같은 이름으로 손으로 돌린다(기준은 main, 머리는 실행한 브랜치).
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -37,7 +39,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     # 저장소 변수가 켜져 있고 같은 저장소 사건일 때만 우분투 잡을 자체 실행기로 옮긴다.
     # 포크 PR과 변수가 꺼진 경우에는 호스트에서 그대로 돈다.
-    runs-on: ${{ fromJSON(((github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) && vars.USE_CGI_RUNNER == '1' && matrix.os == 'ubuntu-latest') && '["self-hosted","Linux","X64","cgi"]' || format('["{0}"]', matrix.os)) }}
+    runs-on: ${{ fromJSON(((github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && vars.USE_CGI_RUNNER == '1' && matrix.os == 'ubuntu-latest') && '["self-hosted","Linux","X64","cgi"]' || format('["{0}"]', matrix.os)) }}
     timeout-minutes: 15
     steps:
       - name: Windows 건너뜀 알림
@@ -82,7 +84,8 @@ jobs:
       - name: 바뀐 파일로 서버 바뀜을 가린다
         id: diff
         run: |
-          if [ "${{ github.event_name }}" = "push" ]; then
+          # #1958: 수동 실행은 PR 정보가 없다 — main push와 같이 '서버 변경 있음'으로 본다.
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
