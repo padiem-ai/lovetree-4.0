@@ -2526,3 +2526,153 @@ test('#1887 휴대폰 순간 목록: 어디서나 닫기 단추가 보이고 눌
     }
   } finally { await browser.close(); }
 });
+// #1887 후속: 꽉 찬 휴대폰 순간 상세 창도 내용을 내려도 닫기 단추가 화면 오른쪽 위에 남아 눌리고, 정원 테마에서는
+// 목록 닫기와 같은 토큰(종이 바탕·글자색)이라 글자 대비가 4.5:1 이상이다. 쇼츠 상세는 영상 위에 단추를 올리지 않고
+// 넓은 화면의 상세 닫기 단추 자리는 그대로다.
+const DETAIL_VARIANTS_1887 = {
+  글만: { title: '글만 있는 순간', url: '' },
+  사진: { title: '사진 순간', url: '', image: 'https://audit.invalid/photo.png' },
+  가로영상: { title: '가로 영상 순간', url: 'https://youtu.be/abc123DEF45' },
+  쇼츠: { title: '쇼츠 순간', url: 'https://www.youtube.com/shorts/abc123DEF46' }
+};
+function detailWorkspace1887() {
+  const at = i => '2026-11-' + String(i + 1).padStart(2, '0') + 'T00:00:00.000Z';
+  const note = '오래 기억하고 싶은 순간이라 길게 적어 둡니다. '.repeat(18);
+  const list = Object.values(DETAIL_VARIANTS_1887);
+  let tree = createTree({ subject: '상세 확인', title: '상세 확인 트리', date: '2026-11-01', emotion: '설렘', note, url: list[0].url }, at(0));
+  tree.moments[0].title = list[0].title;
+  for (let i = 1; i < list.length; i++) {
+    tree = addMoment(tree, { title: list[i].title, note, emotion: '평온', date: '2026-11-0' + (i + 1), url: list[i].url }, tree.moments[0].id, at(i));
+    if (list[i].image) tree.moments[i].image = list[i].image;
+  }
+  return { revision: 1, state: { version: 1, trees: [tree], prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: at(4) };
+}
+const detailThumb1887 = (route, u) => {
+  const shorts = u.pathname.includes('abc123DEF46');
+  const [w, h] = u.hostname === 'i.ytimg.com' ? (shorts ? [180, 320] : [480, 360]) : [800, 600];
+  return route.fulfill({ contentType: 'image/svg+xml', body: `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#1d2a44"/><rect x="10%" y="10%" width="80%" height="80%" fill="#e18b42"/></svg>` });
+};
+test('#1887 휴대폰 순간 상세: 내려도 닫기 단추가 화면 안에서 눌리고 정원 닫기 글자 대비 4.5:1 이상, 쇼츠·넓은 화면은 그대로', { skip: REQUIRE952 ? false : skip952, timeout: 420000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  const workspace = detailWorkspace1887();
+  const routes = { '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }) };
+  const openDetail = async (h, title) => {
+    const frame = await openList1887(h);
+    const found = await frame.evaluate((title) => {
+      const row = [...document.getElementById('orbit').shadowRoot.querySelectorAll('dialog[open] [data-lt-moment-row]')].find(r => r.textContent.includes(title));
+      if (row) row.click();
+      return !!row;
+    }, title);
+    assert.ok(found, `순간 목록에서 '${title}' 행을 찾았다`);
+    await frame.locator('dialog[open] .detail-grid').waitFor({ state: 'visible', timeout: 8000 });
+    await h.page.waitForTimeout(600);
+    return frame;
+  };
+  const scrollTo = (frame, state) => frame.evaluate((state) => {
+    const dialog = document.getElementById('orbit').shadowRoot.querySelector('dialog[open]');
+    const max = dialog.scrollHeight - dialog.clientHeight;
+    dialog.scrollTop = state === 'mid' ? Math.round(max / 2) : state === 'end' ? max : 0;
+    return { scrollTop: Math.round(dialog.scrollTop), max };
+  }, state);
+  const readDetailClose = (frame) => frame.evaluate(() => {
+    const sr = document.getElementById('orbit').shadowRoot;
+    const dialog = sr.querySelector('dialog[open]');
+    const close = dialog.querySelector(':scope > .close');
+    const parse = s => {
+      let m = s.match(/rgba?\(([^)]+)\)/);
+      if (m) { const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
+      m = s.match(/color\(srgb ([^)]+)\)/);
+      if (m) { const p = m[1].split(/[ /]+/).filter(Boolean).map(Number); return { r: p[0] * 255, g: p[1] * 255, b: p[2] * 255, a: p.length > 3 ? p[3] : 1 }; }
+      return { r: 0, g: 0, b: 0, a: 0 };
+    };
+    const over = (top, bot) => {
+      const a = top.a + bot.a * (1 - top.a);
+      if (!a) return { r: 0, g: 0, b: 0, a: 0 };
+      const mix = k => (top[k] * top.a + bot[k] * bot.a * (1 - top.a)) / a;
+      return { r: mix('r'), g: mix('g'), b: mix('b'), a };
+    };
+    const effectiveBg = el => {
+      const layers = [];
+      for (let n = el; n; n = n.parentElement || n.getRootNode().host || null) layers.push(parse(getComputedStyle(n).backgroundColor));
+      let acc = { r: 255, g: 255, b: 255, a: 1 };
+      for (let i = layers.length - 1; i >= 0; i--) acc = over(layers[i], acc);
+      return acc;
+    };
+    const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const box = el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height }; };
+    const cs = getComputedStyle(close), c = box(close), d = box(dialog);
+    const media = dialog.querySelector('.detail-vertical-stage');
+    const m = media ? box(media) : null;
+    const hit = sr.elementFromPoint(c.left + c.w / 2, c.top + c.h / 2);
+    const probe = document.createElement('i');
+    probe.style.color = 'var(--lt-ink)';
+    probe.style.backgroundColor = 'var(--lt-paper)';
+    document.body.append(probe);
+    const token = { ink: getComputedStyle(probe).color, paper: getComputedStyle(probe).backgroundColor };
+    probe.remove();
+    return {
+      close: c, dialog: d, glyph: close.textContent.trim(), position: cs.position, color: cs.color, background: cs.backgroundColor, token,
+      inViewport: c.w > 0 && c.left >= 0 && c.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight,
+      hit: !!(hit && hit.closest('.close') === close),
+      contrast: ratio(parse(cs.color), effectiveBg(close)),
+      overShorts: !!(m && Math.min(c.right, m.right) - Math.max(c.left, m.left) > 0.5 && Math.min(c.bottom, m.bottom) - Math.max(c.top, m.top) > 0.5),
+      viewportWidth: innerWidth
+    };
+  });
+  try {
+    for (const [width, height] of [[390, 844], [390, 740], [360, 800]]) for (const theme of ['night', 'garden']) {
+      const h = await boot952(browser, { member: true, width, height, touch: true, initStorage: { 'lt41.theme': theme }, routes, thumb: detailThumb1887 });
+      try {
+        for (const [name, variant] of Object.entries(DETAIL_VARIANTS_1887)) for (const state of ['top', 'mid', 'end']) {
+          const tail = `${width}×${height}·${theme}·${name}·${state}`;
+          const frame = await openDetail(h, variant.title);
+          const moved = await scrollTo(frame, state);
+          await h.page.waitForTimeout(200);
+          if (state !== 'top') assert.ok(moved.max > 0 && moved.scrollTop > 0, `${tail}: 상세 창이 실제로 스크롤된다 ${JSON.stringify(moved)}`);
+          const m = await readDetailClose(frame);
+          if (name === '쇼츠') {
+            assert.equal(m.overShorts, false, `${tail}: 쇼츠 상세의 닫기 단추는 영상 위에 올라가지 않는다`);
+            assert.equal(m.position, 'absolute', `${tail}: 쇼츠 상세 닫기 단추는 그대로 창 안에 얹힌다`);
+            await frame.evaluate(() => document.getElementById('orbit').shadowRoot.querySelector('dialog[open]')?.close());
+            await h.page.waitForTimeout(200);
+            continue;
+          }
+          assert.equal(m.glyph, '×', `${tail}: 닫기 단추 글자`);
+          assert.ok(m.close.w >= 44 && m.close.h >= 44, `${tail}: 닫기 누름 영역 44px 이상 ${m.close.w}×${m.close.h}`);
+          assert.ok(m.inViewport, `${tail}: 내려도 닫기 단추가 화면 안에 있다 ${JSON.stringify(m.close)}`);
+          assert.ok(m.close.top <= 16 && m.viewportWidth - m.close.right <= 16, `${tail}: 닫기 단추는 화면 오른쪽 위에 있다 ${JSON.stringify(m.close)}`);
+          assert.ok(m.hit, `${tail}: 닫기 단추 자리를 누르면 닫기 단추가 받는다`);
+          assert.ok(m.contrast >= 4.5, `${tail}: ✕ 글자 대비 4.5:1 이상 (${m.contrast.toFixed(2)})`);
+          if (theme === 'garden') {
+            assert.equal(m.color, m.token.ink, `${tail}: 정원 ✕ 글자색은 테마 글자 토큰`);
+            assert.equal(m.background, m.token.paper, `${tail}: 정원 ✕ 바탕은 테마 종이 토큰`);
+          }
+          const stage = await h.page.evaluate(() => { const r = document.querySelector('#stage').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+          await h.page.touchscreen.tap(stage.x + m.close.left + m.close.w / 2, stage.y + m.close.top + m.close.h / 2);
+          await h.page.waitForFunction(() => !document.body.classList.contains('lt-frame-dialog-open'), null, { timeout: 5000 });
+          const after = await h.page.evaluate(() => {
+            const sr = document.getElementById('view').contentDocument.getElementById('orbit').shadowRoot;
+            const s = getComputedStyle(document.querySelector('.app-header'));
+            return { open: !!sr.querySelector('dialog[open]'), visibility: s.visibility, pointer: s.pointerEvents };
+          });
+          assert.deepEqual(after, { open: false, visibility: 'visible', pointer: 'auto' }, `${tail}: 닫기 단추를 누르면 창이 닫히고 위 메뉴가 돌아온다`);
+        }
+        assert.deepEqual(h.errors, [], `${width}×${height}·${theme}: 페이지 오류 없음`);
+      } finally { await close952(h); }
+    }
+    for (const theme of ['night', 'garden']) {
+      const wide = await boot952(browser, { member: true, width: 1440, height: 900, initStorage: { 'lt41.theme': theme }, routes, thumb: detailThumb1887 });
+      try {
+        const m = await readDetailClose(await openDetail(wide, DETAIL_VARIANTS_1887.글만.title));
+        assert.equal(m.position, 'absolute', `1440·${theme}: 상세 닫기 단추는 창 모서리에 얹힌 그대로`);
+        assert.ok(m.close.w === 44 && m.close.h === 44, `1440·${theme}: 상세 닫기 단추 크기 44×44 그대로`);
+        assert.ok(Math.abs((m.close.top - m.dialog.top) - 11) <= 1 && Math.abs((m.dialog.right - m.close.right) - 13) <= 1,
+          `1440·${theme}: 상세 닫기 단추 자리는 창 오른쪽 위 그대로 ${JSON.stringify({ close: m.close, dialog: m.dialog })}`);
+        assert.ok(m.contrast >= 4.5, `1440·${theme}: ✕ 글자 대비 4.5:1 이상 (${m.contrast.toFixed(2)})`);
+        assert.deepEqual(wide.errors, [], `1440·${theme}: 페이지 오류 없음`);
+      } finally { await close952(wide); }
+    }
+  } finally { await browser.close(); }
+});
