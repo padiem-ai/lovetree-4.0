@@ -19,7 +19,7 @@ function fakeDb({blocked=false,existing=false,count=0,publicTree=true}={}){
 test('#1426 PostgreSQL follow insertion serializes, rechecks public trees and caps at 500',async()=>{
  const input={productId:'lt-test',followerSubjectId:'viewer',followeeSubjectId:'owner'};
  const one=fakeDb(),repo=createFollowRepo(one.pool);
- assert.equal(FOLLOW_LIMIT,500);
+ assert.equal(FOLLOW_LIMIT,100000);
  assert.deepEqual(await repo.follow(input),{createdAt:'2026-12-02T00:00:00.000Z'});
  assert.equal(one.calls[0].sql,'BEGIN');
  assert.match(one.calls[1].sql,/pg_advisory_xact_lock/);
@@ -30,10 +30,12 @@ test('#1426 PostgreSQL follow insertion serializes, rechecks public trees and ca
  assert.deepEqual(insert.params,['lt-test','viewer','owner']);
  assert.equal(one.calls.at(-1).sql,'COMMIT');
 
- const max=fakeDb({count:500});
+ const nearLimit=fakeDb({count:FOLLOW_LIMIT-1});
+ assert.deepEqual(await createFollowRepo(nearLimit.pool).follow(input),{createdAt:'2026-12-02T00:00:00.000Z'},'한도 한 명 아래는 이어진다');
+ const max=fakeDb({count:FOLLOW_LIMIT});
  assert.deepEqual(await createFollowRepo(max.pool).follow(input),{limitReached:true});
  assert.equal(max.calls.some(row=>row.sql.includes('INSERT INTO lovetree_community_follows')),false,'cap checked before insertion');
- const repeat=fakeDb({count:500,existing:true});
+ const repeat=fakeDb({count:FOLLOW_LIMIT,existing:true});
  assert.deepEqual(await createFollowRepo(repeat.pool).follow(input),{createdAt:'2026-12-02T00:00:00.000Z'},'existing is idempotent at cap');
  const denied=fakeDb({blocked:true});
  assert.deepEqual(await createFollowRepo(denied.pool).follow(input),{blocked:true});
@@ -85,5 +87,5 @@ test('#1426 private listing and status SQL hide blocked relationships and return
  assert.equal(await repo.isFollowing({productId:'test',followerSubjectId:'viewer',followeeSubjectId:'owner'}),true);
  assert.ok(calls.every(call=>call.sql.includes('lovetree_community_blocks')));
  assert.ok(calls[0].sql.includes('lovetree_account_handles'));
- assert.deepEqual(calls[0].params,['test','viewer',500]);
+ assert.deepEqual(calls[0].params,['test','viewer',FOLLOW_LIMIT]);
 });
