@@ -132,8 +132,8 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
     const names=await rail.locator('button').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label')));
     assert.deepEqual(names.slice(0,6),['소리 켜기','마음','댓글','담기','트리','공유'],key+' 도구 순서');
     const arrows=rail.locator('.moments-step');assert.equal(await arrows.count(),2,key+' 위아래 단추');
-    // #1847: 휴대폰 세로에서도 위·아래 단추를 레일 아래에 보여 준다(영상 밖 여백 쪽). 예전에는 숨겼다.
-    for(let i=0;i<2;i++)assert.equal(await arrows.nth(i).isVisible(),true,key+' 위아래 단추 보임');
+    // #1935(기대값 변경): 휴대폰 세로는 위·아래 단추를 화면에 그리지 않고(밀어서 넘긴다) 낭독기·키보드용으로만 남긴다. PC는 그대로 보인다.
+    for(let i=0;i<2;i++){const box=await rect(arrows.nth(i));assert.equal(width<=780?box.width<=1&&box.height<=1:box.width>=44&&box.height>=44,true,key+' 위아래 단추 '+JSON.stringify(box));}
     await trigger.click();await page.locator('.moments-scope-chip[data-scope="tree"]').click();
     await page.waitForFunction(()=>document.querySelectorAll('.moments-tree-picker-option').length===1,null,{timeout:10000});
     assert.equal(await page.locator('.moments-tree-picker-option').count(),1,key+' 비공개 목록 제외');
@@ -342,13 +342,15 @@ test('#1863 360·390·844 쇼츠 공통 메뉴와 범위 초기화 배치 계약
       const toolbar=rect(row.querySelector('.moments-toolbar'));
       const scopeControl=rect(row.querySelector('.moments-scope-control'));
       const tab=rect(row.querySelector('#community-tab-moments'));
-      return {row:rect(row),card:rect(document.querySelector('.moments-card')),media:rect(document.querySelector('.moments-media')),stage:rect(document.querySelector('.moments-stage')),menu,toolbar,scopeControl,tab,rowClient:row.clientWidth,rowScroll:row.scrollWidth,documentWidth:document.documentElement.scrollWidth,viewport:innerWidth,buttons,overlaps,headerVisibility:getComputedStyle(document.querySelector('.app-header')).visibility};
+      return {row:rect(row),card:rect(document.querySelector('.moments-card')),media:rect(document.querySelector('.moments-media')),orientation:document.querySelector('.moments-media')?.dataset.orientation||'portrait',stage:rect(document.querySelector('.moments-stage')),menu,toolbar,scopeControl,tab,rowClient:row.clientWidth,rowScroll:row.scrollWidth,documentWidth:document.documentElement.scrollWidth,viewport:innerWidth,buttons,overlaps,headerVisibility:getComputedStyle(document.querySelector('.app-header')).visibility};
      });
      console.log('#1863',key,scope,JSON.stringify(m));
      const check=(ok,description)=>{if(!ok)issues.push(key+'/'+scope+' '+description);};
      check(m.row.h===48,'줄 높이 '+m.row.h+' vs 48');
      check(m.card.h===baseline,'영상 높이 '+m.card.h+' vs '+baseline);
-     check(m.media.h===(width===844?328:baseline),'영상 내부 높이 '+m.media.h);
+      // #1935(기대값 변경): 휴대폰 세로의 재생기 틀은 카드(높이 그대로) 안에 그림을 맞춰 넣은 크기다 — 예전에 유튜브가 카드 안에 그리던 넓이와 같다.
+      const fitH=Math.min(m.card.h,m.card.w/(m.orientation==='landscape'?16/9:9/16));
+      check(width===844?m.media.h===328:Math.abs(m.media.h-fitH)<0.1,'영상 내부 높이 '+m.media.h+' vs '+(width===844?328:fitH));
      check(m.rowClient===m.rowScroll,'줄 넘침 '+m.rowClient+'/'+m.rowScroll);
      check(m.documentWidth===m.viewport,'문서 넘침 '+m.documentWidth+'/'+m.viewport);
      check(m.overlaps.length===0,'단추 겹침 '+JSON.stringify(m.overlaps));

@@ -758,3 +758,65 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
   border-radius:var(--lt-r-card) var(--lt-r-card) 0 0;
  }
 }
+
+/* #1935: 휴대폰 세로 쇼츠 — 단추·알약을 영상 위에 올리지 않는다.
+   카드 상자(예전 크기)는 그대로 두고, 그 안에서 예전에 그림이 그려지던 넓이만 재생기 틀(.moments-media)로 쓴다(영상·사진 크기 그대로).
+   틀 비율(--lt-mf-ar)은 화면 JS가 순간마다 정한다: 세로 영상 9:16, 가로 영상 16:9, 사진은 사진 비율, 글 카드는 위아래 띠를 뺀 자리.
+   주인 알약은 위 띠 맨 위, 단추 한 줄(공감·댓글·담기·트리·공유·소리 — 소리는 엄지가 닿기 쉬운 오른쪽 끝)은 화면 맨 아래에 고정해
+   순간을 넘겨도 단추 자리가 바뀌지 않는다. 띠 한 줄 = 52px(44px 단추 + 위아래 4px).
+   모드: 위아래 두 줄이 들어가면 split, 아래 한 줄만 들어가면 알약을 그 줄 맨 앞에 합친 joined,
+   한 줄도 안 들어가면 tight(영상을 줄이지 않고 예전 배치 그대로 — 위·아래 단추만 뺀다). */
+@supports (width:1cqw){
+@media(max-width:780px){
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]){
+  container-type:size;
+  --lt-mf-w:min(100cqw - 16px,100cqh*var(--lt-mf-ar,0.5625));
+  --lt-mf-h:min(100cqh,(100cqw - 16px)/var(--lt-mf-ar,0.5625));
+  --lt-mf-band:calc(100cqh - var(--lt-mf-h));
+  --lt-mf-top:max(0px,min(var(--lt-mf-band)/2,var(--lt-mf-band) - 52px));
+ }
+ #community-moments-panel .moments-stage[data-lt-moments-bands=split]{--lt-mf-top:clamp(52px,var(--lt-mf-band)/2,var(--lt-mf-band) - 52px)}
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-media{inset:auto;top:var(--lt-mf-top);left:calc((100cqw - 16px - var(--lt-mf-w))/2);width:var(--lt-mf-w);height:var(--lt-mf-h)}
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-media[data-orientation=landscape] .moments-frame:not(.moments-next){inset:0;width:100%;height:100%;transform:none}
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-media[data-lt-moment-kind=still] .moments-fallback .lt-fallback-card{padding-top:18px;padding-right:18px;padding-bottom:18px}
+ #community-moments-panel .moments-stage[data-lt-moments-bands=split] .moments-card-tree{top:4px;left:0;max-width:100%}
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-card-tree{border-color:var(--lt-role-input-border);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink)}
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-rail{
+  position:absolute;grid-area:auto;inset:auto;z-index:8;top:calc(100cqh - 48px);left:8px;
+  display:flex;flex-flow:row nowrap;align-items:center;justify-content:space-between;gap:4px;
+  width:calc(100cqw - 16px);height:44px;max-height:none;padding:0;overflow:visible;transform:none;border:0;background:none
+ }
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-rail-button{
+  flex:0 0 auto;flex-direction:row;align-items:center;justify-content:center;gap:4px;
+  width:auto;min-width:44px;height:44px;min-height:44px;padding:0 9px;box-sizing:border-box;
+  border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-pill);
+  background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);text-shadow:none;box-shadow:none;opacity:1
+ }
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-rail-button .moments-rail-label{display:none}
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-rail-svg{width:22px;height:22px;filter:none}
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-rail-icon{font-size:22px;line-height:1;filter:none}
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-rail-count{max-width:4ch;overflow:hidden;color:inherit;font-size:12px;line-height:1;min-height:0}
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-rail-count:empty{display:none}
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-rail-button.is-sound{order:1}
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-rail-button.is-muted{color:var(--lt-rose)}
+ html[data-lt-theme=garden] #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-rail-button.is-muted{color:var(--lt-rose-ink)}
+ /* 합친 줄: 알약은 줄 맨 앞에서 남는 폭을 쓰고(긴 이름은 말줄임), 주인 메뉴는 아래 줄 위로 연다. */
+ #community-moments-panel .moments-stage[data-lt-moments-bands=joined] .moments-rail{gap:2px}
+ #community-moments-panel .moments-stage[data-lt-moments-bands=joined] .moments-rail .moments-card-tree{position:static;order:-2;flex:1 1 0;min-width:44px;max-width:none;margin:0;padding:0 8px}
+ #community-moments-panel .moments-stage[data-lt-moments-bands=joined] .moments-owner-menu{top:auto;bottom:56px}
+ /* 사진·글의 남은 시간은 영상 위 대신 단추 줄 끝(소리 자리)에 둔다. */
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-rail .moments-still-countdown{position:static;order:1;flex:0 1 auto;min-width:0;max-width:none;max-height:44px;overflow:hidden;padding:4px 8px;font-size:12px;line-height:1.15;text-align:center;white-space:normal;word-break:keep-all}
+}
+/* 위 띠가 알림보다 좁은 화면(합친 줄·글 카드)에서는 알림을 화면 아래 단추 줄 자리에 띄운다(영상 밖, 화면 JS가 정한다). 두 줄 알림도 52px 띠 안에 들게 여백을 줄인다. */
+@media(max-width:780px){
+ body:has(#community-panel[open] #community-moments-panel .moments-stage[data-lt-moments-toast=bottom]:not(.moments-info-open)) #toast{top:auto;bottom:calc(env(safe-area-inset-bottom) + 2px);padding:6px 14px;line-height:1.35}
+}
+}
+/* #1935: 휴대폰 세로 쇼츠에서는 위·아래 단추를 화면에서 뺀다(밀어서 넘긴다). 화면 낭독기와 키보드(Tab)로는 그대로 닿고,
+   초점을 받으면 단추 줄 안에 44px로 보인다. 위·아래 화살표 키도 그대로다. 정보 판을 연 화면은 예전 그대로다. */
+@media(max-width:780px){
+ #community-moments-panel .moments-stage:not(.moments-info-open) .moments-rail .moments-step:not(:focus-visible){position:absolute;right:0;bottom:0;width:1px;height:1px;min-width:0;min-height:0;margin:0;padding:0;border:0;overflow:hidden;opacity:0;font-size:1px}
+ #community-moments-panel .moments-stage:not(.moments-info-open) .moments-rail .moments-step[aria-label="이전 순간"]:not(:focus-visible){right:2px}
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-rail .moments-step:not(:focus-visible){top:100%;bottom:auto}
+ #community-moments-panel .moments-stage:is([data-lt-moments-bands=split],[data-lt-moments-bands=joined]) .moments-rail .moments-step:focus-visible{order:2;flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px}
+}

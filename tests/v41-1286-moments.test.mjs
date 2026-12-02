@@ -209,9 +209,11 @@ test('#1340 음소거 강조와 도구의 44픽셀 누름 범위',{skip:REQUIRE?
   const h=await boot(browser,{width,height,theme});
   try{
    const sound=h.page.locator('.moments-rail .is-sound');
-   const before=await sound.evaluate(e=>({color:getComputedStyle(e).color,rose:getComputedStyle(document.documentElement).getPropertyValue('--lt-rose').trim(),w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height}));
+   // #1935(기대값 변경): 휴대폰에서 소리 단추가 영상 아래 종이 바탕으로 나오면서 정원은 장미 글자색(--lt-rose-ink)으로 대비 4.5:1을 맞춘다.
+   const roseVar=width<=780&&theme==='garden'?'--lt-rose-ink':'--lt-rose';
+   const before=await sound.evaluate((e,roseVar)=>({color:getComputedStyle(e).color,rose:getComputedStyle(document.documentElement).getPropertyValue(roseVar).trim(),w:e.getBoundingClientRect().width,h:e.getBoundingClientRect().height}),roseVar);
    assert.ok(before.w>=44&&before.h>=44,'소리 단추 최소 44픽셀');
-   assert.equal(before.color,(()=>{const x=before.rose;return /^#[0-9a-f]{6}$/i.test(x)?'rgb('+[1,3,5].map(i=>parseInt(x.slice(i,i+2),16)).join(', ')+')':x})(),'음소거는 장미색');
+   assert.equal(before.color,(()=>{const x=before.rose;return /^#[0-9a-f]{6}$/i.test(x)?'rgb('+[1,3,5].map(i=>parseInt(x.slice(i,i+2),16)).join(', ')+')':x})(),'음소거는 장미색('+roseVar+')');
    await sound.click();
    const after=await sound.evaluate(e=>getComputedStyle(e).color);
    assert.notEqual(after,before.color,'소리 켜면 강조 해제');
@@ -670,29 +672,50 @@ test('#1847 다 본 묶음의 끝에서 끝나면 다음 묶음의 첫 순간으
   } finally { await browser.close(); }
 });
 
-test('#1847 휴대폰 세로: 레일의 다음·이전 단추가 보이고 누르면 넘어가며, 레일 위에서 밀어도 넘어간다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+// #1935(기대값 변경): 휴대폰 세로에서는 위·아래 단추를 화면에서 뺀다(밀어서 넘긴다). 화면 낭독기와 키보드로는 그대로 닿아야 한다 —
+// 낭독기 목록에 남고(display·aria-hidden 없음), Tab으로 초점을 받으면 44px로 영상 밖에 보이며, Enter와 위·아래 화살표 키로 넘어간다.
+test('#1847·#1935 휴대폰 세로: 위·아래 단추는 화면에서 빠지되 낭독기·키보드로 닿고 넘어가며, 단추 줄 위에서 밀어도 넘어간다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(skip);
   const browser = await chromium.launch({ headless: true });
   try {
     const h = await boot(browser, { width: 390, height: 844, theme: 'night', fake: true });
     try {
       const page = h.page, panel = page.locator('#community-moments-panel');
-      const steps = await page.evaluate(() => [...document.querySelectorAll('#community-moments-panel .moments-rail .moments-step')].map(s => {
-        const r = s.getBoundingClientRect();
-        return { label: s.getAttribute('aria-label'), display: getComputedStyle(s).display, w: r.width, h: r.height, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight };
-      }));
-      assert.equal(steps.length, 2, '레일에 이전·다음 두 단추');
+      const stepBoxes = () => page.evaluate(() => {
+        const f = document.querySelector('#community-moments-panel .moments-frame:not(.moments-next)').getBoundingClientRect();
+        return [...document.querySelectorAll('#community-moments-panel .moments-rail .moments-step')].map(s => {
+          const r = s.getBoundingClientRect(), cs = getComputedStyle(s);
+          return { label: s.getAttribute('aria-label'), display: cs.display, hidden: s.hidden || s.getAttribute('aria-hidden') === 'true', opacity: cs.opacity, w: r.width, h: r.height, focused: document.activeElement === s,
+            inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight,
+            onVideo: r.left < f.right && r.right > f.left && r.top < f.bottom && r.bottom > f.top };
+        });
+      });
+      const steps = await stepBoxes();
+      assert.deepEqual(steps.map(s => s.label), ['이전 순간', '다음 순간'], '레일에 이전·다음 두 단추(읽기 이름)');
       for (const s of steps) {
-        assert.notEqual(s.display, 'none', s.label + ' 보임');
-        assert.ok(s.w >= 44 && s.h >= 44, s.label + ' 누름 크기 44px 이상(' + s.w + '×' + s.h + ')');
-        assert.equal(s.inside, true, s.label + ' 화면 안');
+        assert.notEqual(s.display, 'none', s.label + ' 낭독기 목록에 남는다');
+        assert.equal(s.hidden, false, s.label + ' 숨김 표시 없음');
+        assert.ok(s.opacity === '0' && s.w <= 1 && s.h <= 1, s.label + ' 화면에는 그리지 않는다: ' + JSON.stringify(s));
       }
-      await panel.locator('.moments-step').nth(1).click();
+      await page.keyboard.press('Tab');
+      await panel.locator('.moments-step').nth(1).evaluate(el => el.focus());
+      const shown = (await stepBoxes())[1];
+      assert.equal(shown.focused, true, '다음 단추에 초점');
+      assert.ok(shown.opacity === '1' && shown.w >= 44 && shown.h >= 44 && shown.inside && !shown.onVideo, '초점을 받으면 44px로 영상 밖에 보인다: ' + JSON.stringify(shown));
+      await page.keyboard.press('Enter');
       await waitMoment(page, IDS[0]);
-      assert.equal(await momentId(page), IDS[1], '다음 단추로 다음 순간');
-      await panel.locator('.moments-step').nth(0).click();
+      assert.equal(await momentId(page), IDS[1], '키보드로 누른 다음 단추로 다음 순간');
+      await panel.locator('.moments-step').nth(0).evaluate(el => el.focus());
+      await page.keyboard.press('Enter');
       await waitMoment(page, IDS[1]);
-      assert.equal(await momentId(page), IDS[0], '이전 단추로 이전 순간');
+      assert.equal(await momentId(page), IDS[0], '키보드로 누른 이전 단추로 이전 순간');
+      await page.keyboard.press('ArrowDown');
+      await waitMoment(page, IDS[0]);
+      assert.equal(await momentId(page), IDS[1], '아래 화살표 키로 다음 순간');
+      await page.keyboard.press('ArrowUp');
+      await waitMoment(page, IDS[1]);
+      assert.equal(await momentId(page), IDS[0], '위 화살표 키로 이전 순간');
+      await page.evaluate(() => document.activeElement?.blur());
       const cdp = await h.ctx.newCDPSession(page);
       const rail = await page.locator('#community-moments-panel .moments-rail').boundingBox();
       const start = { x: rail.x + rail.width / 2, y: rail.y + rail.height * 0.5 };
@@ -1328,4 +1351,110 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
   } finally {
     try { await browser?.close(); } finally { await new Promise(resolve => server.close(resolve)); }
   }
+});
+
+
+// #1935: 휴대폰 쇼츠 — 단추 줄(공감·댓글·담기·트리·공유·소리)은 영상 아래 한 줄, 주인 알약은 영상 위 빈 띠, 알림은 영상 밖.
+// 플레이어 크기는 예전 그대로다: 카드 상자는 (폭-32)×(높이-48) 그대로이고, 재생기 틀은 그 카드 안에 그림을 맞춰 넣은 크기와 같다
+// (예전에 유튜브·사진이 카드 안에 그리던 넓이). 글 순간은 영상이 없으므로 카드 폭 그대로 위아래 띠만큼 짧아진다.
+// 360×640 세로 영상은 남는 띠(8.8px)에 단추 줄(52px)이 들어가지 않는다 — 영상을 줄이지 않고 예전 배치(tight)를 둔다(#1935 보고, 결정 대기).
+const PHOTO_1935 = { ...items[0], id: 'photo-1935', videoId: 'lt_photo1935', thumbnail: 'https://i.ytimg.com/vi/photo1935ab/hqdefault.jpg', url: '', startSeconds: null, endSeconds: null };
+const TEXT_1935 = { ...PHOTO_1935, id: 'text-1935', videoId: 'lt_text01935', thumbnail: '' };
+const THUMB_1935 = (route) => route.request().url().includes('photo1935') ? route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="960"><rect width="720" height="960" fill="#2b5d8a"/><circle cx="360" cy="420" r="200" fill="#f3d9a4"/></svg>' }) : THUMB(route);
+const KINDS_1935 = {
+  portrait: { list: items.map(x => ({ ...x, vertical: true })), ratio: 9 / 16 },
+  landscape: { list: items.map(x => ({ ...x, vertical: false })), ratio: 16 / 9 },
+  photo: { list: [PHOTO_1935], ratio: 3 / 4, still: true },
+  text: { list: [TEXT_1935], ratio: 0, still: true },
+};
+const geometry1935 = (page) => page.evaluate(() => {
+  const box = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom }; };
+  const shown = el => { if (!el || !el.getClientRects().length) return false; for (let n = el; n && n.nodeType === 1; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false; } return true; };
+  const area = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.y, b.y));
+  const stage = document.querySelector('#community-moments-panel .moments-stage');
+  const kind = stage.dataset.ltMomentKind;
+  const frame = document.querySelector('#community-moments-panel .moments-frame:not(.moments-next)');
+  const fallback = document.querySelector('#community-moments-panel .moments-fallback:not([hidden])');
+  const poster = document.querySelector('#community-moments-panel .moments-poster');
+  const player = kind === 'video' ? frame : fallback || poster;
+  const p = box(player);
+  const parts = [...document.querySelectorAll('#community-moments-panel .moments-rail button, #community-moments-panel .moments-card-tree, #community-moments-panel .moments-still-countdown, #toast')]
+    .filter(shown).map(el => ({ name: el.id === 'toast' ? '알림' : (el.getAttribute('aria-label') || el.textContent.trim()).slice(0, 16), ...box(el) })).filter(b => b.w > 1 && b.h > 1);
+  return { bands: stage.dataset.ltMomentsBands || '', kind, playing: stage.dataset.ltPlaying, card: box(document.querySelector('#community-moments-panel .moments-card')), player: p,
+    natural: poster && poster.naturalWidth ? poster.naturalWidth / poster.naturalHeight : 0,
+    parts: parts.map(b => ({ ...b, overlap: Math.round(area(b, p)) })), vw: innerWidth, vh: innerHeight };
+});
+test('#1935 휴대폰 쇼츠: 다섯 화면 크기 × 세로·가로 영상·사진·글에서 단추·알약·알림과 플레이어 겹침 0, 플레이어 크기 그대로(재생 전·재생 중)', { skip: REQUIRE ? false : skip, timeout: 600000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  const report = [];
+  try {
+    for (const [width, height] of [[390, 844], [390, 740], [360, 800], [412, 915], [360, 640]]) for (const [kind, spec] of Object.entries(KINDS_1935)) {
+      const key = width + 'x' + height + '·' + kind;
+      const h = await boot(browser, { width, height, theme: 'night', fake: true, list: spec.list, thumb: THUMB_1935, init: spec.still ? () => localStorage.setItem('lt41.momentIncludeStill', '1') : null });
+      try {
+        const page = h.page;
+        if (kind === 'photo') await page.waitForFunction(() => document.querySelector('#community-moments-panel .moments-poster')?.naturalWidth > 0, null, { timeout: 10000 });
+        const states = [['재생 전', await geometry1935(page)]];
+        if (!spec.still) {
+          const frame = await currentPlayer(page);
+          await frame.evaluate(() => window.__state(1));
+          await page.waitForFunction(() => document.querySelector('#community-moments-panel .moments-stage')?.dataset.ltPlaying === '1', null, { timeout: 5000 });
+          states.push(['재생 중', await geometry1935(page)]);
+        }
+        await page.locator('#community-moments-panel .moments-rail-button[aria-label="공유"]').evaluate(el => el.click());
+        await page.locator('#toast:not([hidden])').waitFor({ timeout: 5000 });
+        states.push(['알림', await geometry1935(page)]);
+        for (const [state, g] of states) {
+          const k = key + '·' + state;
+          assert.equal(Math.round(g.card.w), width - 32, k + ' 카드 폭 그대로 ' + JSON.stringify(g.card));
+          assert.equal(Math.round(g.card.h), height - 48, k + ' 카드 높이 그대로 ' + JSON.stringify(g.card));
+          const ratio = kind === 'photo' ? g.natural : spec.ratio;
+          if (ratio) {
+            // 예전에 카드 안에 그려지던 그림 크기(카드에 맞춰 넣은 크기)와 같다.
+            const fitW = Math.min(g.card.w, g.card.h * ratio), fitH = Math.min(g.card.h, g.card.w / ratio);
+            const drawn = g.bands === 'tight' ? { w: Math.min(g.player.w, g.player.h * ratio), h: Math.min(g.player.h, g.player.w / ratio) } : g.player;
+            assert.ok(Math.abs(drawn.w - fitW) < 0.1 && Math.abs(drawn.h - fitH) < 0.1, k + ' 플레이어 크기 그대로: ' + JSON.stringify({ drawn, fitW, fitH, bands: g.bands }));
+          } else {
+            assert.equal(Math.round(g.player.w), width - 32, k + ' 글 카드 폭 그대로');
+          }
+          for (const part of g.parts) {
+            assert.ok(part.w >= 44 || part.name === '알림' || /^(다음|멈춤|반복)/.test(part.name), k + ' 누름 영역 44px 이상: ' + JSON.stringify(part));
+            assert.ok(part.x >= 0 && part.r <= g.vw + 0.5 && part.y >= 0 && part.b <= g.vh + 0.5, k + ' 화면 안: ' + JSON.stringify(part));
+          }
+          const overlap = g.parts.reduce((sum, part) => sum + part.overlap, 0);
+          report.push(k + ' [' + g.bands + '] 플레이어 ' + Math.round(g.player.w * 10) / 10 + '×' + Math.round(g.player.h * 10) / 10 + ' 겹침 ' + overlap);
+          if (width === 360 && height === 640 && kind === 'portrait') {
+            assert.equal(g.bands, 'tight', k + ' 띠가 모자라 예전 배치를 둔다(영상은 줄이지 않는다)');
+            continue;
+          }
+          assert.notEqual(g.bands, 'tight', k + ' 띠 배치');
+          assert.deepEqual(g.parts.filter(part => part.overlap > 0), [], k + ' 단추·알약·알림과 플레이어 겹침 0');
+          const tree = g.parts.find(part => part.name === '트리 주인과 트리 이름');
+          if (g.bands === 'split') assert.ok(tree && tree.b <= g.player.y, k + ' 주인 알약은 영상 위 띠: ' + JSON.stringify(tree));
+          if (g.bands === 'joined') assert.ok(tree && tree.y >= g.player.b, k + ' 합친 줄: 주인 알약은 영상 아래 줄 맨 앞: ' + JSON.stringify(tree));
+          const rail = g.parts.filter(part => part.name !== '트리 주인과 트리 이름' && part.name !== '알림');
+          assert.ok(rail.length >= 5 && rail.every(part => part.y >= g.player.b), k + ' 단추 줄은 영상 아래: ' + JSON.stringify(rail));
+        }
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+    // 정원 테마: 영상 밖으로 나온 단추·알약은 바탕이 바뀐다 — 실제 뒤 바탕 기준 대비 4.5:1 이상.
+    for (const [width, height] of [[390, 844], [390, 740]]) {
+      const h = await boot(browser, { width, height, theme: 'garden', fake: true });
+      try {
+        const looks = await h.page.evaluate(() => {
+          const lum = c => { const m = c.match(/[\d.]+/g).slice(0, 3).map(Number).map(v => v / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2]; };
+          const opaque = c => { const a = (c.match(/[\d.]+/g) || []).map(Number); return a.length === 3 || a[3] > 0.5; };
+          const behind = el => { if (opaque(getComputedStyle(el).backgroundColor)) return getComputedStyle(el).backgroundColor; const r = el.getBoundingClientRect(); for (const n of document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2)) { if (el.contains(n)) continue; if (/^(IFRAME|IMG)$/.test(n.tagName)) return 'media'; if (opaque(getComputedStyle(n).backgroundColor)) return getComputedStyle(n).backgroundColor; } return 'rgb(0, 0, 0)'; };
+          return [...document.querySelectorAll('#community-moments-panel .moments-rail .moments-rail-button, #community-moments-panel .moments-card-tree')].filter(el => el.getBoundingClientRect().width > 1).map(el => {
+            const bg = behind(el), fg = getComputedStyle(el).color;
+            return { name: el.getAttribute('aria-label'), bg, fg, ratio: bg === 'media' ? 0 : (Math.max(lum(fg), lum(bg)) + 0.05) / (Math.min(lum(fg), lum(bg)) + 0.05) };
+          });
+        });
+        assert.ok(looks.length >= 7, width + 'x' + height + ' 정원 단추·알약 수 ' + looks.length);
+        for (const look of looks) assert.ok(look.ratio >= 4.5, width + 'x' + height + ' 정원 대비 4.5:1 이상: ' + JSON.stringify(look));
+        report.push(width + 'x' + height + '·정원 최소 대비 ' + Math.min(...looks.map(l => l.ratio)).toFixed(2));
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+  } finally { await browser.close(); console.log('#1935 ' + report.join('\n#1935 ')); }
 });

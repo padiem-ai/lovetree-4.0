@@ -112,6 +112,7 @@ export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,a
   const video=playableMomentVideoId(item);
   posterFallback.innerHTML=fallbackCardMarkup(video?item:stillMomentPresentation(item),{variant:'orbit',videoUnavailable:!!video});
   posterFallback.hidden=false;poster.hidden=true;setThumbnailCandidates(poster,[]);
+  paintBands();
  }
  const context=el('section','moments-context');context.id='community-moment-info';context.setAttribute('aria-label','순간 정보');
  const overlay=el('div','moments-overlay');
@@ -474,6 +475,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  let infoOpen=false;try{infoOpen=localStorage.getItem(INFO_KEY)==='1';}catch{}
  function paintInfo(){
    stage.classList.toggle('moments-info-open',infoOpen);
+   if(typeof paintBands==='function')paintBands();
    for(const button of [infoButton,previewInfo]){
     button.setAttribute('aria-expanded',String(infoOpen));
     button.setAttribute('aria-label',infoOpen?'순간 정보 닫기':'순간 정보 열기');
@@ -485,6 +487,49 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    try{localStorage.setItem(INFO_KEY,infoOpen?'1':'0');}catch{}
    paintInfo();
  };
+ // #1935: 휴대폰 세로 쇼츠는 단추를 영상 위에 올리지 않는다. 카드 상자는 그대로 두고 예전에 영상이 그려지던 9:16 넓이를
+ // 재생기 틀로 쓴 뒤(크기 그대로), 틀 위 빈 띠에 주인 알약을, 아래 빈 띠에 단추 한 줄을 둔다(split).
+ // 위아래 띠를 합쳐도 두 줄이 안 들어가면 알약을 아래 줄 맨 앞에 합치고(joined), 한 줄도 안 들어가면(tight)
+ // 영상을 줄이지 않고 예전 배치를 그대로 둔다. 띠 한 줄 = 44px 단추 + 위아래 4px. 자리 계산은 CSS가 같은 값으로 한다.
+ const BAND_PX=52,phoneLayout=globalThis.matchMedia?.('(max-width:780px)');
+ // 틀 비율(너비/높이): 세로 영상 9:16, 가로 영상 16:9, 사진은 사진 비율 그대로, 글 카드는 위아래 띠를 뺀 자리 전부.
+ // 어느 경우든 틀은 예전에 그 그림이 카드 안에 그려지던 크기와 같다(카드에 맞춰 넣은 크기).
+ function frameAspect(width,height){
+  const item=current();
+  if(item&&playableMomentVideoId(item))return media.dataset.orientation==='landscape'?16/9:9/16;
+  if(posterFallback.hidden&&!poster.hidden&&poster.naturalWidth>0&&poster.naturalHeight>0)return poster.naturalWidth/poster.naturalHeight;
+  return width/Math.max(1,height-BAND_PX*2);
+ }
+ // 알림(머리글 아래 62px, 두 줄 높이 약 60px)이 위 띠 안에 들지 않으면 영상 밖 아래 줄 자리에 띄운다.
+ const TOAST_BAND_PX=76;
+ function bandMode(){
+  if(!phoneLayout?.matches||infoOpen||stage.hidden)return {mode:'',toast:''};
+  const width=stage.clientWidth-16,height=stage.clientHeight;
+  if(width<=0||height<=0)return {mode:'',toast:''};
+  const aspect=frameAspect(width,height);
+  stage.style.setProperty('--lt-mf-ar',String(aspect));
+  const spare=height-Math.min(height,width/aspect);
+  const mode=spare>=BAND_PX*2-0.5?'split':spare>=BAND_PX-0.5?'joined':'tight';
+  const top=mode==='split'?Math.min(Math.max(BAND_PX,spare/2),spare-BAND_PX):Math.max(0,Math.min(spare/2,spare-BAND_PX));
+  return {mode,toast:mode==='split'||mode==='joined'?(top>=TOAST_BAND_PX?'top':'bottom'):''};
+ }
+ function moveKeepingFocus(node,host,first){
+  const inside=node.contains(document.activeElement);
+  if(node.parentNode===host&&(first?host.firstChild===node:true))return;
+  if(first)host.prepend(node);else host.append(node);
+  if(inside)node.focus({preventScroll:true});
+ }
+ function paintBands(){
+  const {mode,toast}=bandMode();
+  if((stage.dataset.ltMomentsBands||'')!==mode)stage.dataset.ltMomentsBands=mode;
+  if((stage.dataset.ltMomentsToast||'')!==toast)stage.dataset.ltMomentsToast=toast;
+  // 알약은 합친 줄일 때만 단추 줄 맨 앞, 사진·글의 남은 시간은 단추 줄이 영상 밖에 있을 때 그 줄 끝으로 옮긴다.
+  moveKeepingFocus(cardTree,mode==='joined'?rail:card,mode==='joined');
+  moveKeepingFocus(stillCountdown,mode==='split'||mode==='joined'?rail:card,false);
+ }
+ if(typeof ResizeObserver==='function')new ResizeObserver(()=>paintBands()).observe(stage);
+ poster.addEventListener('load',()=>paintBands());
+ phoneLayout?.addEventListener?.('change',()=>paintBands());
  paintInfo();
  function paintSound(){
    if(!soundButton)return;
@@ -815,7 +860,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   }
   const item=current();
   if(!item){sameMomentAppeal.clear();clearFrames();currentFrame=null;delete stage.dataset.ltMomentsId;empty.hidden=false;stage.hidden=true;renderScopeChips();return;}
-  empty.hidden=true;stage.hidden=false;
+  empty.hidden=true;stage.hidden=false;paintBands();
   // 썸네일이 늘 보이게 깔고 iframe은 그 아래에 둔다 — 유튜브가 안 떠도 판이 비지 않는다(#1025 재검수).
   media.classList.remove('is-playing');
   posterFallback.hidden=true;posterFallback.replaceChildren();poster.hidden=false;
