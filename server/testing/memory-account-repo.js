@@ -64,16 +64,16 @@ export function createMemoryAccountRepo({ rows = null, failOn = null } = {}) {
           // #1915 27번: PostgreSQL 은 부모 참조 제약 때문에 남의 답글이 달린 댓글 행을 지우지 못한다. 같은 결과가 나오도록
           // 그런 댓글(id·parentId 가 있는 행)은 글쓴이 연결·본문을 지운 '지워진 댓글' 자리로 남긴다(account-postgres.js 와 같은 규칙).
           let kept = 0;
-          let rows = list;
+          let current = list;
           if (table === COMMENTS_TABLE) {
             const referenced = new Set(list.filter((row) => row.parentId && row.productId === productId && !row.subjects.includes(subjectId)).map((row) => row.parentId));
-            rows = list.map((row) => {
+            current = list.map((row) => {
               if (!(mine(row) && row.id && referenced.has(row.id))) return row;
               kept += 1;
               return { ...row, subjects: [DELETED_COMMENT_SUBJECT], status: 'deleted', body: DELETED_COMMENT_BODY };
             });
           }
-          const keep = rows.filter((row) => !mine(row));
+          const keep = current.filter((row) => !mine(row));
           counts[table] = list.length - keep.length + kept;
           tables.set(table, keep);
         }
