@@ -58,6 +58,13 @@ jobs:
         if: matrix.os != 'windows-latest' || needs.os-changes.outputs.changed == 'true'
       - run: npm run build
         if: matrix.os != 'windows-latest' || needs.os-changes.outputs.changed == 'true'
+      # #1923의 25번: 빌드 입구 시험(#1783)은 dist가 있어야 도는데 위 npm test는 빌드보다 앞이라 늘 건너뛰었다.
+      # 빌드 뒤에 한 번 더 돌고, 빌드 결과가 없어 건너뛰게 되면 실패로 본다(건너뜀=실패).
+      - name: 빌드 입구 시험(빌드 뒤, 건너뜀=실패 — #1783)
+        env:
+          LT_BUILD_ENTRY_REQUIRE: '1'
+        if: matrix.os != 'windows-latest' || needs.os-changes.outputs.changed == 'true'
+        run: node --test tests/v41-home-entry.test.mjs
   server-changes:
     name: 서버 바뀜 검사
     runs-on: ubuntu-latest

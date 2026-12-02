@@ -8,6 +8,7 @@ import { createRobots, createSitemap, collectSitemapShares, CARD_IMAGE_URL, PROD
 import { youtubeIdFrom } from '../public/v41/thumb-fallback.mjs';
 import { onRequest as prodRoot } from '../functions/index.js';
 import { onRequest as v41Root } from '../functions/v41/index.js';
+import { createPersonLink } from '../functions/_lib/person-link.mjs';
 
 const UPSTREAM = 'https://api.lovetree.example';
 const ENV = { LOVETREE_API_ORIGIN: UPSTREAM };
@@ -102,7 +103,7 @@ test('유튜브 허용 그림만 쓰고 다른 외부·비공개·위험 주소�
   assert.equal(cardImageFor(null), '');
 });
 
-test('취소·삭제·없는 공유는 취소 카드(noindex)이고 사람은 첫 화면으로 간다', async () => {
+test('취소·삭제·없는 공유는 취소 카드(noindex)이고 사람은 앱의 안내 화면(공유 주소)으로 간다', async () => {
   for (const status of [404, 410]) {
     const fetcher = recorder(jsonReply({ error: { code: 'share_not_found' } }, status));
     const bot = await call(`${DEV}/t/${SHARE_ID}`, { ua: 'kakaotalk 10.0', fetcher });
@@ -112,7 +113,8 @@ test('취소·삭제·없는 공유는 취소 카드(noindex)이고 사람은 �
     assert.match(html, new RegExp(`<meta property="og:image" content="${CARD_IMAGE_URL}">`));
     const human = await call(`${PROD}/t/${SHARE_ID}`, { fetcher });
     assert.equal(human.status, 302);
-    assert.equal(human.headers.get('location'), `${PROD}/`);
+    // #1929: 첫 화면으로 보내면 거둔 공유의 이유를 알 수 없다 — 앱이 '공유가 취소됐어요' 안내를 보이도록 공유 주소로 보낸다.
+    assert.equal(human.headers.get('location'), `${PROD}/#share/${SHARE_ID}/book`);
   }
 });
 
@@ -309,4 +311,26 @@ test('#1535 v41 shell response is not stored', async () => {
     assert.equal(res.headers.get('cache-control'),'no-store');
     assert.equal(await res.text(),'<html>app</html>');
   }
+});
+
+test('#1443 /u/<공개 아이디>는 사람을 앱 주소 #u/<아이디>로 넘기고, 봇에는 아이디 없는 기본 카드(noindex)만 준다', async () => {
+  const routes = JSON.parse(await readFile(new URL('../public/_routes.json', import.meta.url), 'utf8'));
+  assert.ok(routes.include.includes('/u/*'), '/u/* 가 include 에 있어야 한다');
+  const onRequestPerson = createPersonLink();
+  const human = { 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)' };
+  const go = (url, headers = human, method = 'GET') => onRequestPerson({ request: new Request(url, { method, headers }), env: ENV });
+  const dev = await go(`${DEV}/u/Tree_Keeper`);
+  assert.equal(dev.status, 302);
+  assert.equal(dev.headers.get('location'), `${DEV}/v41/#u/tree_keeper`);
+  assert.equal((await go(`${PROD}/u/gardener-4821`)).headers.get('location'), `${PROD}/#u/gardener-4821`);
+  for (const bad of ['/u/', '/u/ab', '/u/bad%2Fname', '/u/%E0', '/u/a.b']) {
+    assert.equal((await go(`${DEV}${bad}`)).headers.get('location'), `${DEV}/v41/`, bad);
+  }
+  const bot = await go(`${PROD}/u/tree_keeper`, { 'user-agent': 'facebookexternalhit/1.1' });
+  assert.equal(bot.status, 200);
+  const html = await bot.text();
+  assert.match(html, /<meta name="robots" content="noindex">/);
+  assert.match(html, /#u\/tree_keeper/);
+  assert.ok(!/<title>[^<]*tree_keeper/.test(html) && !/og:(?:title|description)" content="[^"]*tree_keeper/.test(html), '카드 제목·설명에 아이디를 적지 않는다');
+  assert.equal((await go(`${DEV}/u/tree_keeper`, human, 'POST')).status, 405);
 });

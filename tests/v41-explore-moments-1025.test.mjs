@@ -12,6 +12,8 @@ import { SHARE_COPY_FAILURE } from '../public/v41/share-link.mjs';
 import './helpers/explore-moments-1441.mjs';
 // #1865 runs via the existing CI-covered moments browser entrypoint.
 import './helpers/same-moment-1865-screen.mjs';
+// #1443 개인 페이지 화면 시험도 같은 입구(CI 화면 잡)에서 돈다.
+import './helpers/person-page-1443.mjs';
 
 const REQUIRE = process.env.LT_MOMENTS_1025_REQUIRE === '1';
 let chromium, skip = false;
@@ -284,19 +286,21 @@ test('#1075 밝은 영상에서도 여섯 조작 단추와 PC 위아래 이동�
    const nodes=await panel.evaluate(el=>{
     const frame=el.querySelector('.moments-frame:not(.moments-next)').getBoundingClientRect();
     const actions=[...el.querySelectorAll('.moments-rail .moments-rail-button'),...el.querySelectorAll('.moments-rail .moments-step'),document.querySelector('.moments-toolbar .is-sound')];
-    return actions.filter(node=>node&&getComputedStyle(node).display!=='none'&&node.getBoundingClientRect().height>0).map(node=>{
+    // #1935: 휴대폰의 위·아래 단추는 화면에 그리지 않는다(낭독기·키보드용 — v41-1286의 #1847·#1935 시험이 따로 본다).
+    return actions.filter(node=>node&&getComputedStyle(node).display!=='none'&&node.getBoundingClientRect().height>1).map(node=>{
      const r=node.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y);
      const overlap=r.left<frame.right&&r.right>frame.left&&r.top<frame.bottom&&r.bottom>frame.top;
      return {label:node.getAttribute('aria-label'),w:r.width,h:r.height,inView:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,hit:node===hit||node.contains(hit),overlap,opacity:getComputedStyle(node).opacity};
     });
    });
-   // #1847: 휴대폰 세로에서도 위·아래 두 단추가 보이므로(레일 아래) 여섯 조작 단추 + 두 단추 = 여덟.
-   assert.equal(nodes.length,8,'외부 조작 단추 수: 여섯 조작 + 위·아래 두 단추');
+   // #1935(기대값 변경): 휴대폰은 여섯 조작 단추를 영상 아래 한 줄에 두고(영상과 겹침 0) 위·아래 단추는 화면에서 뺀다.
+   // PC는 그대로 여섯 조작 + 위·아래 두 단추 = 여덟.
+   assert.equal(nodes.length,width<=780?6:8,'외부 조작 단추 수');
    for(const n of nodes){
     assert.ok(n.w>=44&&n.h>=44,'누름 영역 44px 이상: '+n.label);
     assert.equal(n.inView,true,'화면 밖 잘림 0: '+n.label);
     assert.equal(n.hit,true,'실제 좌표에서 누름 방해 0: '+n.label);
-    assert.equal(n.overlap,width<=780,'유튜브 플레이어 앞 단추 0: '+n.label);
+    assert.equal(n.overlap,false,'유튜브 플레이어 앞 단추 0: '+n.label);
     assert.equal(n.opacity,'1','단추 흐림 0: '+n.label);
    }
    await h.page.evaluate(()=>localStorage.setItem('lt41.headerAuthHint.v1','in'));
@@ -1139,7 +1143,11 @@ async function bootScope(browser, { width, height, theme, member, controls = {},
       const found=(controls.publicItems||items).filter(item=>item.shareId===shareId);
       return route.fulfill({status:found.length?200:404,contentType:'application/json',body:JSON.stringify(found.length?{tree:{title:found[0].treeTitle,moments:found}}:{error:'not_found'})});
     }
-    if (u.pathname.startsWith('/api/workspace')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) });
+    if (u.pathname.startsWith('/api/workspace')) {
+      // controls.workspaceDelay: 로그인 확인을 일부러 늦춘다(느린 연결) — 순간 판이 먼저 켜지는 순서를 만든다.
+      const answer = () => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) });
+      return controls.workspaceDelay ? new Promise((resolve) => setTimeout(resolve, controls.workspaceDelay)).then(answer) : answer();
+    }
     if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
     return route.continue();
   });
@@ -1152,6 +1160,24 @@ async function bootScope(browser, { width, height, theme, member, controls = {},
     return { server, ctx, page, calls, controls, base };
   } catch (error) { await ctx.close(); await new Promise((r) => server.close(r)); throw error; }
 }
+
+// #1925: '#1845 순간 보는 범위 기억'이 CI에서 흔들린 원인 — 로그인 확인이 순간 판보다 늦게 끝나면 기억한 '내 순간'이 복원되지 않고
+// 전체 순간으로 남았다(사용자에게도 생긴다). 로그인 응답을 2.5초 늦춰 그 순서를 반드시 만들고, 그래도 기억한 범위로 열리는지 본다.
+test('#1845 로그인 확인이 순간 판보다 늦게 끝나도 기억한 내 순간으로 연다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+ if (skip) assert.fail(skip);
+ const browser = await chromium.launch({ headless: true });
+ try {
+  const h = await bootScope(browser, { width: 1440, height: 900, theme: 'night', member: true, controls: { workspaceDelay: 2500 }, scopeMemory: { scope: 'mine', shareId: '' } });
+  try {
+   // 로그인 확인 전에는 전체 순간이 먼저 그려진다(bootScope가 여기까지 기다린다). 확인이 끝나면 기억한 범위로 바뀌어야 한다.
+   assert.ok(h.calls.public > 0, '로그인 확인 전에는 공개 순간을 먼저 불러온다');
+   await h.page.waitForFunction(() => document.querySelector('#community-moments-panel .moments-title')?.textContent === '내 순간 하나', null, { timeout: 10000 });
+   assert.ok(h.calls.mine > 0, '로그인 확인 뒤 내 순간을 불러온다');
+   assert.match(await h.page.locator('.moments-scope-trigger').textContent(), /내 순간/, '범위 단추도 내 순간이다');
+   assert.equal(await h.page.evaluate(() => JSON.parse(localStorage.getItem('lt41.momentScope')).scope), 'mine', '기억은 그대로다');
+  } finally { await h.ctx.close(); await new Promise(resolve => h.server.close(resolve)); }
+ } finally { await browser.close(); }
+});
 
 test('#1356 scope menu contract: login, back, keyboard, contrast and retry', { skip: REQUIRE ? false : skip, timeout: 600000 }, async () => {
  if(skip)assert.fail(skip);
@@ -2119,8 +2145,18 @@ test('#1897 휴대폰 둘러보기 트리 목록의 안 보기 되돌리기 알�
         await page.locator('#community-moments-panel .moments-card-tree').click();
         await page.locator('#community-moments-panel .moments-owner-hide', { hasText: action }).click();
         await page.locator('#toast:not([hidden])').waitFor({ timeout: 5000 });
-        const inMoments = await page.evaluate(() => ({ y: document.querySelector('#toast').getBoundingClientRect().top }));
-        assert.equal(Math.round(inMoments.y), 62, `${key}: 순간 보기의 알림 자리(머리글 아래 62px)는 그대로다 — ${JSON.stringify(inMoments)}`);
+        // #1935(기대값 변경): 알림은 영상 밖에 뜬다. 영상 위 띠가 있는 화면은 머리글 아래 62px 그대로,
+        // 위 띠가 없어 알약을 아래 줄에 합친 화면(390×740)은 화면 아래 단추 줄 자리(아래 끝 2px 위)에 뜬다.
+        const inMoments = await page.evaluate(() => {
+          const t = document.querySelector('#toast').getBoundingClientRect();
+          const player = document.querySelector('#community-moments-panel .moments-frame:not(.moments-next)') || document.querySelector('#community-moments-panel .moments-media');
+          const p = player.getBoundingClientRect();
+          const overlap = Math.max(0, Math.min(t.right, p.right) - Math.max(t.left, p.left)) * Math.max(0, Math.min(t.bottom, p.bottom) - Math.max(t.top, p.top));
+          return { y: t.top, b: t.bottom, spot: document.querySelector('#community-moments-panel .moments-stage').dataset.ltMomentsToast || '', overlap };
+        });
+        if (inMoments.spot === 'bottom') assert.equal(Math.round(height - inMoments.b), 2, `${key}: 위 띠가 좁은 화면의 알림은 아래 줄 자리 — ${JSON.stringify(inMoments)}`);
+        else assert.equal(Math.round(inMoments.y), 62, `${key}: 순간 보기의 알림 자리(머리글 아래 62px)는 그대로다 — ${JSON.stringify(inMoments)}`);
+        assert.equal(Math.round(inMoments.overlap), 0, `${key}: 알림이 영상과 겹치지 않는다 — ${JSON.stringify(inMoments)}`);
 
         await page.locator('#community-tab-trees').click();
         await page.locator('#community-panel .community-top-row:not(.is-moments)').waitFor({ timeout: 5000 });

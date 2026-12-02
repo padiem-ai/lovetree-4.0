@@ -10,6 +10,7 @@ import {readViewPreference,writeViewPreference} from './view-preference-cache.mj
 import {HOME_CARD_MODES,withImportSource} from '../domain.mjs';
 import {isVisitMode, readVisitTheme, readVisitPrefs, setVisitMode, setVisitPrefs, setVisitTheme} from '../visit-mode.mjs';
 import {createCommunityApi, ownerExploreUrl, publicOwnerHandle} from '../community-api.mjs';
+import {personHash} from '../person-route.mjs';
 // #1864: 설정의 '안 보기로 한 것' 목록.
 import {mountViewerHideSettings} from './viewer-hide-settings.mjs';
 export function createSettings(deps){
@@ -121,12 +122,20 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  // #1495: 둘러보기 소개 줄(화면 쪽)도 같은 창·같은 점 숫자로 보인다.
  // #1864: 안 보기로 한 것 목록 — 이 기기 저장 목록을 읽어 그리고, 하나씩 다시 보게 한다.
  const viewerHideSettings=mountViewerHideSettings({$,notify});
- const myNewsMount=mountMyNews({$,showPanel:id=>panel(id),fetchNews:()=>myNewsApi.myNews(),fetchCount:()=>myNewsApi.myNewsUnread(),getTrees:()=>deps.model?.trees||[],onCount:count=>{dotState.news=Number(count)>0;paintAccountDots();},getLocalLines:()=>deps.discoverNewsLines?.()||[],localUnread:()=>deps.unseenDiscoverCount?.()||0,onLocalSeen:()=>deps.markDiscoverNewsSeen?.(),onDiscover:treeId=>deps.introduceTree?.(treeId),onOpenLine:({treeId,momentId,shareId})=>{
-  if(deps.model?.trees?.some(tree=>tree.id===treeId)){choose(treeId,momentId);show('track59-sketchbook.html');return;}
+ const myNewsMount=mountMyNews({$,showPanel:id=>panel(id),fetchNews:()=>myNewsApi.myNews(),fetchCount:()=>myNewsApi.myNewsUnread(),getTrees:()=>deps.model?.trees||[],onCount:count=>{dotState.news=Number(count)>0;paintAccountDots();},getLocalLines:()=>deps.discoverNewsLines?.()||[],localUnread:()=>deps.unseenDiscoverCount?.()||0,onLocalSeen:()=>deps.markDiscoverNewsSeen?.(),onDiscover:treeId=>deps.introduceTree?.(treeId),onOpenLine:({treeId,momentId,shareId,commentsShareId})=>{
+  if(deps.model?.trees?.some(tree=>tree.id===treeId)){choose(treeId,momentId);show('track59-sketchbook.html');
+   // #1929: 댓글 줄은 그 순간을 연 책 위에, 그 순간의 댓글을 읽고 지울 수 있는 댓글·반응 창을 함께 연다(방문 창과 같은 창).
+   if(commentsShareId)document.dispatchEvent(new CustomEvent('lt41-visit-community',{detail:{shareId:commentsShareId,treeId,momentId}}));
+   return;}
   if(shareId && /^[A-Za-z0-9_-]{1,80}$/.test(shareId)){
    $('my-news-panel')?.close?.();
    location.hash='#share/'+encodeURIComponent(shareId)+'/book';
   }
+ },onOpenOwner:handle=>{
+  // #1443: 답글 줄의 트리 주인 @아이디 → 그 사람의 개인 페이지.
+  const hash=personHash(handle);if(!hash)return;
+  $('my-news-panel')?.close?.();
+  location.hash=hash;
  }});
  $('account-my-news').onclick=()=>{closeAccountMenu();void myNewsMount.open();};
  $('updates-link').onclick=()=>{void updatesMount.openUpdates();};
@@ -209,7 +218,8 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  paintScreenControls();
  $('account-logout').onclick=()=>{closeAccountMenu();$('logout').click();};
 // #368: 빈 화면의 "내 기록 불러오기" — 로그아웃이면 로그인으로, 읽기 전용이면 설정 "내 데이터"로, 평소엔 순간 추가(새 트리)로.
-$('empty-records').onclick=()=>{if(!deps.member?.snapshot().owned){
+$('empty-records').onclick=()=>{if($('empty').dataset.emptyFailed==='1'){void deps.member?.act('retry');return;}
+  if(!deps.member?.snapshot().owned){
   if($('empty').dataset.emptyGuest==='1'){
    // 2026-11-23: 서재·책·보드·지도에서 로그인해도 같은 화면으로 돌아온다.
    const next='/v41/'+(location.hash||'#home');
@@ -639,6 +649,11 @@ $('file').onchange=async()=>{
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{const target=$(b.dataset.close);if(target?.dataset?.ltPanel){shellDialogs.requestClose(b.dataset.close);return;}target.close();});
 function publicProblem(answer){
  shellHeader?.setPublicOwner?.(null);
+ // #1929: 볼 수 없는 공유 화면에서도 로그인한 회원에게는 계정 단추를 보인다(계정 확인은 성공 화면과 같은 한 번).
+ const problemGeneration=deps.loadGeneration;
+ void accountApi.account().then(account=>{
+  if(problemGeneration===deps.loadGeneration&&deps.source==='share')deps.onVisitorAccount?.(account?.ok?account:null);
+ }).catch(()=>{});
  document.body.removeAttribute('data-public-ai-tester');
  deps.source='share';deps.activeShareId=null;deps.model={trees:[]};window.LT41=null;document.body.dataset.recordSource='share';flowNavigation();document.body.classList.remove('home-screen');hideFrames();$('empty').hidden=false;$('empty-sample').hidden=true;$('empty-records').hidden=true;$('empty-file').hidden=true;if(shareHome)shareHome.hidden=false;
  const messages={share_invalid:['공유 주소를 찾을 수 없어요.','주소를 다시 확인해 주세요.'],share_not_found:['공유 주소를 찾을 수 없어요.','주소가 잘못되었거나 존재하지 않아요.'],share_revoked:['공유가 취소됐어요.','소유자가 이 공유 주소를 회수했습니다.'],share_removed:['공유된 트리가 없어졌어요.','트리가 삭제되었거나 더 이상 공개할 수 없어요.'],share_empty:['아직 공개할 순간이 없어요.','소유자가 순간을 남긴 뒤 다시 열어 주세요.'],share_private:['이 공유는 볼 수 없어요.','소유자가 트리를 비공개로 바꿨어요.'],share_forbidden:['이 공유는 볼 수 없어요.','접근 권한을 확인해 주세요.']};
@@ -675,7 +690,10 @@ async function showPublicRoute(route){
  if(visiting){setVisitPrefs(share.prefs);if(!wasVisiting||!readVisitTheme())setVisitTheme(readTheme(localStorage));window.LT41=null;}
  deps.activeShareId=share.shareId||share.id;
  const view=views.includes(route.view)?route.view:share.view;
- const momentId=(visiting&&(savedVisit?.lt58MomentId||savedVisit?.lt41VisitMoment))||share.entryMomentId;
+ // #1443: 개인 페이지 최근 순간에서 왔으면 그 순간으로. 일반 공유 주소니까 방문 상태(순간보다 화면 기록)보다 요청을 우선함. 응답에 없는 순간은 첫 순간으로 돌림.
+ const requestedMoment=new URLSearchParams((requestedHash.split('?')[1]||'')).get('moment')||'';
+ const entryId=requestedMoment&&answer.tree.moments.some(moment=>moment.id===requestedMoment)?requestedMoment:share.entryMomentId;
+ const momentId=(visiting&&(savedVisit?.lt58MomentId||savedVisit?.lt41VisitMoment))||entryId;
  deps.current=screenForView(view)[1];
  load({revision:0,state:{version:1,trees:[answer.tree]},visitShelf:answer.shelf},'share',{treeId:answer.tree.id,momentId});
  // #891: 공유 주소가 특정 순간을 가리키면 보드에서 상세 판을 연다.

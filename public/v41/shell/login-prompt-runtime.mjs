@@ -16,6 +16,8 @@ export function createLoginPromptRuntime(ctx) {
    notify: (text, options) => (0, ctx.notify)(text, options),
    isMember: () => {
     if (ctx.member?.snapshot()?.owned) return true;
+    // #1929: 공유 감상 머리가 계정 단추로 보여 주는 방문자(계정 확인이 끝난 사람)도 로그인한 사람이다.
+    if (ctx.source === 'share' && ctx.visitorAccount) return true;
     try { return globalThis.localStorage?.getItem(HEADER_AUTH_HINT_KEY) === 'in'; }
     catch { return false; }
    },

@@ -36,7 +36,8 @@ jobs:
           key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install headless browser
         run: |
-          npm i --no-save --no-package-lock playwright@$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          # #1923·#1925: 잠금 파일을 무시하고 저장소에 묻던 설치(npm i)가 저장소 응답이 멈추면 몇 분씩 걸렸다 — 잠금 파일대로 설치한다.
+          npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000
           if ! ls "$HOME/.cache/ms-playwright" 2>/dev/null | grep -q chromium; then
             npx playwright install --with-deps chromium
           fi

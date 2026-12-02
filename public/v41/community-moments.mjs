@@ -56,8 +56,10 @@ function bubbleIcon(){
  return svg;
 }
 // 구간 재생: 시작·끝 초가 있으면 기존 구간 재생 규칙(start·end)대로 주소에 넣는다.
-const embedSrc=(id,item={},{autoplay=true,resumeAt=null}={})=>{
+const embedSrc=(id,item={},{autoplay=true,resumeAt=null,noFullscreen=false}={})=>{
  const params=[autoplay?'autoplay=1':'autoplay=0','mute=1','playsinline=1','controls=1','rel=0','enablejsapi=1'];
+ // #1935 대표 결정: 짧은 화면의 세로 영상은 우리 '크게 보기'만 쓴다 — 유튜브 재생기 자체의 전체 화면 단추는 처음 부를 때 끈다(fs=0).
+ if(noFullscreen)params.push('fs=0');
  const start=Number(item.startSeconds),end=Number(item.endSeconds);
  const playbackStart=resumeAt===null?start:Math.max(start||0,Math.floor(resumeAt));
  if(Number.isSafeInteger(playbackStart)&&playbackStart>0)params.push('start='+playbackStart);
@@ -70,6 +72,7 @@ import {orderTreeMoments} from './community-moments-order.mjs';
 import {createViewerHide} from './community-viewer-hide.mjs';
 import {mountSameMomentAppeal} from './same-moment-appeal.mjs';
 import {ownerExploreUrl,publicOwnerHandle} from './community-api.mjs';
+import {personHash} from './person-route.mjs';
 import {NO_FOLLOWS} from './community-follows.mjs';
 
 const WIDE_PREVIEW_COUNT=3;
@@ -111,6 +114,7 @@ export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,a
   const video=playableMomentVideoId(item);
   posterFallback.innerHTML=fallbackCardMarkup(video?item:stillMomentPresentation(item),{variant:'orbit',videoUnavailable:!!video});
   posterFallback.hidden=false;poster.hidden=true;setThumbnailCandidates(poster,[]);
+  paintBands();
  }
  const context=el('section','moments-context');context.id='community-moment-info';context.setAttribute('aria-label','순간 정보');
  const overlay=el('div','moments-overlay');
@@ -130,7 +134,9 @@ let soundButton=null;
   const paintEndButton=()=>{const next=autoNextEnabled();const label=next?'끝나면: 다음':'끝나면: 반복';endButton.textContent=label;endButton.setAttribute('aria-label',label);endButton.dataset.compactLabel=next?'끝:다음':'끝:반복';};
   endButton.onclick=()=>{setAutoNext(!autoNextEnabled());paintEndButton();if(current()&&!playableMomentVideoId(current()))stillTimer.start(autoNextEnabled());};
   paintEndButton();
-  toolbar.append(endButton,infoButton);
+  // #1935 대표 결정: 짧은 화면의 세로 영상에서만 보이는 크게·작게 단추(영상 밖 위쪽 도구 줄). 보이는 글자 대신 선 아이콘, 읽기 이름은 쉬운 말.
+  const sizeButton=el('button','moments-size-toggle');sizeButton.type='button';sizeButton.hidden=true;
+  toolbar.append(endButton,infoButton,sizeButton);
  overlay.append(treeLine,titleLine,tagLine,noteLine);
  const progress=el('div','moments-progress');const progressFill=el('span','moments-progress-fill');
  const playerProgress=el('progress','moments-progress-native');playerProgress.max=100;playerProgress.value=0;playerProgress.setAttribute('aria-label','재생 진행');
@@ -245,6 +251,8 @@ let soundButton=null;
  card.append(cardTree);
  const ownerMenu=el('div','moments-owner-menu');ownerMenu.hidden=true;
  ownerMenu.id='moments-owner-menu';
+ // #1443: 주인 메뉴 맨 위 — 그 사람의 개인 페이지. 영상 위에 새 단추를 올리지 않고 이미 있는 주인 메뉴에 한 줄만 더한다.
+ const ownerPage=el('a','moments-owner-action moments-owner-page');
  const ownerOnly=el('button','moments-owner-only','이 트리 순간만 보기');ownerOnly.type='button';
  const ownerMoments=el('button','moments-owner-action','이 사람 순간만 보기');ownerMoments.type='button';
  const ownerTrees=el('a','moments-owner-action','이 사람의 다른 트리');
@@ -254,7 +262,7 @@ let soundButton=null;
  const hideMoment=el('button','moments-owner-hide','이 순간 그만 보기');hideMoment.type='button';
  // #1864: 같은 메뉴에 한 줄만 더한다 — 이 기록자의 모든 트리·순간을 이 기기에서 뺀다.
  const hideOwner=el('button','moments-owner-hide','이 기록자 안 보기');hideOwner.type='button';
- ownerMenu.append(ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner);
+ ownerMenu.append(ownerPage,ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner);
  let ownerMenuOpener=null;
  function closeOwnerMenu(restoreFocus=false){
   ownerMenu.hidden=true;
@@ -320,7 +328,7 @@ let soundButton=null;
  const whenOf=(value)=>{try{return when?when(value):String(value||'').slice(0,10);}catch{return '';}};
  const paintCommentsRow=(comment,{isReply=false}={})=>{
   const item=el('article','community-comment'+(isReply?' is-reply':''));const edited=comment.edited?' · 수정됨':'';
-  item.append(commentHead(comment,{lead:comment.aiTester?'AI 명예회원 · ':'',tail:` · ${whenOf(comment.createdAt)}${edited}`}));
+  item.append(commentHead(comment,{lead:comment.aiTester?'AI 명예회원 · ':'',tail:` · ${whenOf(comment.createdAt)}${edited}`,ownerHandle:handleOf(current())}));
   item.append(el('p','',comment.body));
   if(comment.canDelete){
    const remove=el('button','community-link','삭제'),target=current();
@@ -471,6 +479,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  let infoOpen=false;try{infoOpen=localStorage.getItem(INFO_KEY)==='1';}catch{}
  function paintInfo(){
    stage.classList.toggle('moments-info-open',infoOpen);
+   if(typeof paintBands==='function')paintBands();
    for(const button of [infoButton,previewInfo]){
     button.setAttribute('aria-expanded',String(infoOpen));
     button.setAttribute('aria-label',infoOpen?'순간 정보 닫기':'순간 정보 열기');
@@ -482,6 +491,79 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    try{localStorage.setItem(INFO_KEY,infoOpen?'1':'0');}catch{}
    paintInfo();
  };
+ // #1935: 휴대폰 세로 쇼츠는 단추를 영상 위에 올리지 않는다. 카드 상자는 그대로 두고 예전에 영상이 그려지던 9:16 넓이를
+ // 재생기 틀로 쓴 뒤(크기 그대로), 틀 위 빈 띠에 주인 알약을, 아래 빈 띠에 단추 한 줄을 둔다(split).
+ // 위아래 띠를 합쳐도 두 줄이 안 들어가면 알약을 아래 줄 맨 앞에 합친다(joined). 한 줄도 안 들어가는 세로 영상은 아래 '짧은 화면' 규칙
+ // (작게·크게)을 따르고, 그 밖(사진 등)만 예전 배치(tight)를 둔다. 띠 한 줄 = 44px 단추 + 위아래 4px. 자리 계산은 CSS가 같은 값으로 한다.
+ const BAND_PX=52,phoneLayout=globalThis.matchMedia?.('(max-width:780px)');
+ // #1935 대표 결정(짧은 화면): 세로 영상 아래·위 띠에 단추 한 줄(52px)도 들어가지 않으면 평소에는 작게 — 영상을 모자란 만큼만 줄여
+ // 단추 줄(알약을 맨 앞에 합친 한 줄)을 영상 밖 아래에 둔다. 크게 — 영상을 원래 최대 크기로 두고 단추 줄·알약은 숨긴다.
+ // 어느 쪽도 영상 위에 아무것도 올리지 않는다(예전 배치로 가는 길은 없앴다). 바꿀 때 재생기 틀의 크기만 바뀌고 재생기는 다시 부르지 않는다.
+ // 크게는 넘기기·자동 다음 사이에 유지하고, 순간 보기를 나가면(deactivate) 작게로 돌아간다.
+ let bigView=false;
+ function portraitVideo(){const item=current();return !!item&&!!playableMomentVideoId(item)&&media.dataset.orientation!=='landscape';}
+ // 재생기를 처음 부를 때 그 순간이 짧은 화면의 세로 영상인지 본다 — 그때만 유튜브 전체 화면 단추를 끈다.
+ function shortPortrait(item){
+  if(!phoneLayout?.matches||infoOpen||!item||!playableMomentVideoId(item)||item.vertical===false||item.isVertical===false)return false;
+  const width=stage.clientWidth-16,height=stage.clientHeight;
+  return width>0&&height>0&&height-Math.min(height,width*16/9)<BAND_PX-0.5;
+ }
+ const SIZE_ICON={large:['M13 11 20 4','M14 4h6v6','M11 13 4 20','M4 14v6h6'],small:['M20 4l-7 7','M13 5v6h6','M4 20l7-7','M11 19v-6H5']};
+ function paintSizeButton(fit){
+  sizeButton.hidden=!fit;
+  const want=fit==='large'?'small':'large';
+  if(sizeButton.dataset.ltSize===want)return;
+  sizeButton.dataset.ltSize=want;
+  const label=want==='small'?'작게 보기':'크게 보기';
+  const svg=document.createElementNS(SVG_NS,'svg');
+  for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:'22',height:'22',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(key,value);
+  for(const d of SIZE_ICON[want]){const path=document.createElementNS(SVG_NS,'path');path.setAttribute('d',d);svg.append(path);}
+  sizeButton.replaceChildren(svg);
+  sizeButton.setAttribute('aria-label',label);sizeButton.title=label;
+ }
+ sizeButton.onclick=()=>{bigView=!bigView;closeOwnerMenu();paintBands();};
+ // 틀 비율(너비/높이): 세로 영상 9:16, 가로 영상 16:9, 사진은 사진 비율 그대로, 글 카드는 위아래 띠를 뺀 자리 전부.
+ // 어느 경우든 틀은 예전에 그 그림이 카드 안에 그려지던 크기와 같다(카드에 맞춰 넣은 크기).
+ function frameAspect(width,height){
+  const item=current();
+  if(item&&playableMomentVideoId(item))return media.dataset.orientation==='landscape'?16/9:9/16;
+  if(posterFallback.hidden&&!poster.hidden&&poster.naturalWidth>0&&poster.naturalHeight>0)return poster.naturalWidth/poster.naturalHeight;
+  return width/Math.max(1,height-BAND_PX*2);
+ }
+ // 알림(머리글 아래 62px, 두 줄 높이 약 60px)이 위 띠 안에 들지 않으면 영상 밖 아래 줄 자리에 띄운다.
+ const TOAST_BAND_PX=76;
+ function bandMode(){
+  if(!phoneLayout?.matches||infoOpen||stage.hidden)return {mode:'',toast:'',fit:''};
+  const width=stage.clientWidth-16,height=stage.clientHeight;
+  if(width<=0||height<=0)return {mode:'',toast:'',fit:''};
+  const aspect=frameAspect(width,height);
+  stage.style.setProperty('--lt-mf-ar',String(aspect));
+  const spare=height-Math.min(height,width/aspect);
+  // 짧은 화면의 세로 영상: 작게는 합친 한 줄(영상 틀 높이 = 무대 높이 - 52px, 알림은 아래 줄 자리), 크게는 줄 없이 원래 크기(알림은 위쪽 도구 줄 자리).
+  if(spare<BAND_PX-0.5&&portraitVideo())return bigView?{mode:'full',toast:'row',fit:'large'}:{mode:'joined',toast:'bottom',fit:'small'};
+  const mode=spare>=BAND_PX*2-0.5?'split':spare>=BAND_PX-0.5?'joined':'tight';
+  const top=mode==='split'?Math.min(Math.max(BAND_PX,spare/2),spare-BAND_PX):Math.max(0,Math.min(spare/2,spare-BAND_PX));
+  return {mode,toast:mode==='split'||mode==='joined'?(top>=TOAST_BAND_PX?'top':'bottom'):'',fit:''};
+ }
+ function moveKeepingFocus(node,host,first){
+  const inside=node.contains(document.activeElement);
+  if(node.parentNode===host&&(first?host.firstChild===node:true))return;
+  if(first)host.prepend(node);else host.append(node);
+  if(inside)node.focus({preventScroll:true});
+ }
+ function paintBands(){
+  const {mode,toast,fit}=bandMode();
+  if((stage.dataset.ltMomentsBands||'')!==mode)stage.dataset.ltMomentsBands=mode;
+  if((stage.dataset.ltMomentsToast||'')!==toast)stage.dataset.ltMomentsToast=toast;
+  if((stage.dataset.ltMomentsFit||'')!==fit)stage.dataset.ltMomentsFit=fit;
+  paintSizeButton(fit);
+  // 알약은 합친 줄일 때만 단추 줄 맨 앞, 사진·글의 남은 시간은 단추 줄이 영상 밖에 있을 때 그 줄 끝으로 옮긴다.
+  moveKeepingFocus(cardTree,mode==='joined'?rail:card,mode==='joined');
+  moveKeepingFocus(stillCountdown,mode==='split'||mode==='joined'?rail:card,false);
+ }
+ if(typeof ResizeObserver==='function')new ResizeObserver(()=>paintBands()).observe(stage);
+ poster.addEventListener('load',()=>paintBands());
+ phoneLayout?.addEventListener?.('change',()=>paintBands());
  paintInfo();
  function paintSound(){
    if(!soundButton)return;
@@ -751,9 +833,11 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   frame.title=item.title||'공개 세로 순간';
   frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
   frame.referrerpolicy='strict-origin-when-cross-origin';
-  frame.setAttribute('allowfullscreen','');
+  // #1935: 짧은 화면의 세로 영상은 유튜브 전체 화면 단추(fs=0)와 재생기의 전체 화면 허락(두 번 누르기 등)을 처음 부를 때 끈다.
+  const noFullscreen=shortPortrait(item);
+  if(!noFullscreen)frame.setAttribute('allowfullscreen','');
   // 다음 영상은 자동 재생 없이 미리 준비한다.
-  frame.src=embedSrc(videoId,item,{autoplay:!preload,resumeAt});
+  frame.src=embedSrc(videoId,item,{autoplay:!preload,resumeAt,noFullscreen});
   frame._ltResumeTime=resumeAt;
   if(preload)frame.dataset.ltPreloaded='1';
   // #1305: 재생이 막히던 원인 — 'listening'만 보내고 재생 명령을 보내지 않았다.
@@ -812,7 +896,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   }
   const item=current();
   if(!item){sameMomentAppeal.clear();clearFrames();currentFrame=null;delete stage.dataset.ltMomentsId;empty.hidden=false;stage.hidden=true;renderScopeChips();return;}
-  empty.hidden=true;stage.hidden=false;
+  empty.hidden=true;stage.hidden=false;paintBands();
   // 썸네일이 늘 보이게 깔고 iframe은 그 아래에 둔다 — 유튜브가 안 떠도 판이 비지 않는다(#1025 재검수).
   media.classList.remove('is-playing');
   posterFallback.hidden=true;posterFallback.replaceChildren();poster.hidden=false;
@@ -857,7 +941,14 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   }
   cardTree.textContent=displayOwner+' · '+(item.treeTitle||'트리');
   ownerOnly.onclick=()=>{if(!item.shareId)return;closeOwnerMenu();treeTitle=item.treeTitle||'트리';treeOwner=displayOwner;setScopeContext(item.shareId);chooseScope('tree');};
-  ownerMoments.hidden=ownerTrees.hidden=!handle;
+  ownerMoments.hidden=ownerTrees.hidden=ownerPage.hidden=!handle;
+  if(handle){ownerPage.href=personHash(handle);ownerPage.textContent='@'+handle+' 페이지';}else{ownerPage.removeAttribute('href');ownerPage.textContent='';}
+  // 개인 페이지에 갔다가 뒤로 오면 보던 순간·재생 위치로 돌아온다(#1843 '이 사람의 다른 트리'와 같은 기억).
+  ownerPage.onclick=event=>{
+   if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+   resumePlayback={item,seconds:playbackTime};
+   closeOwnerMenu();
+  };
   ownerMoments.disabled=handle===ownerScope;
   if(handle)ownerTrees.href=ownerExploreUrl(handle);else ownerTrees.removeAttribute('href');
   ownerTrees.onclick=event=>{
@@ -1115,6 +1206,16 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   };
  // 플레이어 위에는 어떤 클릭·제스처 층도 두지 않는다.
  // 재생·일시 정지는 유튜브 기본 컨트롤이 전담한다.
+ // #1845: 로그인 확인이 이 판보다 늦게 끝나면(느린 연결) 아래 activate가 기억한 '내 순간'을 건너뛴 채 전체 순간으로 남았다.
+ // 셸이 로그인 확인을 알리면, 범위가 아직 정해지지 않았을 때에만 기억한 범위를 한 번 더 맞춘다.
+ // 주소에 범위가 있거나 공유 화면이거나 사용자가 이미 범위를 골랐으면 건드리지 않는다.
+ const restoreScopeAfterLogin=()=>{
+  if(!panelActive||scopeSettled||!isMember()||String(getShareContext?.()||''))return;
+  let addressScope=false;
+  try{const query=new URLSearchParams((location.hash||'').split('?').slice(1).join('?'));addressScope=query.has('scope')||query.has('share');}catch{}
+  if(!addressScope)applyRemembered();
+ };
+ try{globalThis.addEventListener?.('lt41:member-synced',()=>setTimeout(restoreScopeAfterLogin,0));}catch{}
  function activate(){
   if(panelActive)return;
   panelActive=true;
@@ -1131,7 +1232,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   else {render();if(items.length||ownerFinished){const paintedToken=token;onPaint?.(() => paintedToken === token && (!stage.hidden||!ownerEnd.hidden));}}
  }
  function deactivate(){
-  panelActive=false;
+  panelActive=false;bigView=false;paintBands();
   stillTimer.stop();nextAfterLoad=null;closeOwnerMenu();
   clearTimeout(unavailableTimer);unavailableTimer=0;
   clearFrames();currentFrame=null;

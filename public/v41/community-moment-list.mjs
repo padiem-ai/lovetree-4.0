@@ -21,13 +21,16 @@ const loginHref=()=>{try{return memberLoginUrl(readTheme(typeof globalThis!=='un
 const serverMessage=(answer,fallback)=>answer?.code==='login_required'?'':(answer&&answer.message)||(answer&&answer.status===401?'로그인하면 사용할 수 있어요.':fallback);
 function authNotice(){const notice=el('p','community-auth-notice community-muted','댓글을 남기려면 로그인해 주세요. 입력은 이 화면에 남아 있어요. ');const login=el('a','community-link','새 창에서 로그인');login.href=loginHref();login.target='_blank';login.rel='noopener noreferrer';notice.append(login);return notice;}
 
-export function mountMomentList({section,host,api,shareId,when,countLabel,selectedMoments=null,requireLogin=null}){
+export function mountMomentList({section,host,api,shareId,when,countLabel,selectedMoments=null,requireLogin=null,ownerHandle='',openMomentId=''}){
  if(!section||!host||!api||typeof api.publicShare!=='function'||!shareId)return;
  const token={current:0};
+ // #1443: 주인이 쓴 댓글의 @아이디 연결 — 판을 연 곳이 아는 주인 아이디, 없으면 공개 공유 읽기의 주인 아이디.
+ let shareOwner=ownerHandle;
  async function load(){
   const my=++token.current;
   const answer=selectedMoments?{ok:true,tree:{moments:selectedMoments}}:await api.publicShare(shareId);
   if(my!==token.current||!host.isConnected)return;
+  if(!shareOwner&&answer?.share?.owner?.handle)shareOwner=answer.share.owner.handle;
   const tree=answer&&answer.ok?answer.tree:null;
   const moments=tree&&Array.isArray(tree.moments)?tree.moments.filter(m=>m&&m.id):[];
   if(!moments.length){
@@ -41,6 +44,10 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
    rows.push({moment,stats:stats&&stats.ok?stats:null});
   }
   paint(rows);section.hidden=false;
+  // #1929: 주인이 내 소식의 댓글 줄로 들어오면 그 순간의 댓글 묶음을 바로 펴 둔다(읽으려고 한 번 더 누르지 않게).
+  const target=openMomentId?[...host.querySelectorAll('.community-moment')].find(node=>node.dataset.momentId===openMomentId):null;
+  const toggle=target?.querySelector('.community-moment-comments-toggle');
+  if(toggle){await toggle.onclick?.();target.scrollIntoView?.({block:'nearest'});}
  }
  function paint(rows){
   host.replaceChildren(...rows.map(({moment,stats})=>row(moment,stats)));
@@ -90,9 +97,11 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
   const commentRowFor=(comment,{isReply=false}={})=>{
    const item=el('article','community-comment'+(isReply?' is-reply':''));
    const edited=comment.edited?' · 수정됨':'';
-   item.append(commentHead(comment,{lead:comment.aiTester?'AI 명예회원 · ':'',tail:` · ${when(comment.createdAt)}${edited}`}));
+   item.append(commentHead(comment,{lead:comment.aiTester?'AI 명예회원 · ':'',tail:` · ${when(comment.createdAt)}${edited}`,ownerHandle:shareOwner}));
    item.append(el('p','',comment.body));
    if(comment.canDelete){
+    // #1929: 트리 댓글과 같은 단추 줄(.community-comment-tools) 안에 둔다 — 줄 밖에 두면 삭제만 가로로 늘어난다.
+    const tools=el('div','community-comment-tools');
     const remove=el('button','community-link','삭제');
     remove.type='button';
     remove.onclick=async()=>{
@@ -102,7 +111,8 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
      // 지운 부모라도 서버가 '지워진 댓글이에요' 자리 표시로 돌려준다 — 화면에서 행만 지우지 않고 다시 읽는다(#1846 2단계).
      await reloadComments();
     };
-    item.append(remove);
+    tools.append(remove);
+    item.append(tools);
    }
    return item;
   };

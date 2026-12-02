@@ -616,7 +616,7 @@ test('#657 화면 공통 검사기: 아홉 화면 둘레·스크롤 주인 관�
   const baseline = JSON.parse(readFileSync(new URL('./fixtures/frame-observation-baseline.json', import.meta.url), 'utf8'));
   const shard = process.env.LT_SCREEN_AUDIT_SHARD || '';
   const outputDir = fileURLToPath(new URL('../test-results/v41-frame-observation/' + (shard || 'all') + '/', import.meta.url));
-  const port = Number(process.env.LT_TEST_PORT || 4401);
+  const port = Number(process.env.LT_TEST_PORT || 0);
   const server = await serve({}, { port });
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
@@ -1019,7 +1019,8 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
         .filter((node) => node.textContent.includes('가입하고 7일')).length;
       return { gap: Math.round(a.top - b.bottom), text: note.textContent.trim(), noticeCount: texts };
     });
-    assert.equal(voteGap.text, '가입하고 7일이 지나면 투표할 수 있어요.', '서버 안내 문구를 그대로 담기 단추 옆에 내린다');
+    // #1929 7번: 즐겨찾기 막힘 안내는 '투표'라는 말 없이 그 일의 이름으로 낸다.
+    assert.equal(voteGap.text, '가입하고 7일이 지나면 즐겨찾기를 할 수 있어요.', '막힘 안내를 즐겨찾기 말로 담기 단추 옆에 내린다');
     assert.equal(voteGap.noticeCount, 1, '미리보기 안에 안내 문구는 하나다(상태 줄에 같은 말을 반복하지 않는다)');
     assert.ok(voteGap.gap >= -1 && voteGap.gap <= 12, `안내가 담기 단추 바로 아래 있다(거리 ${voteGap.gap}px ≤ 12px)`);
     // 하은 1회차(261116,#728 후속): 새벽(KST 0~9시, UTC 전날)에 담은 순간의 둘러보기 카드 날짜가
@@ -4128,7 +4129,7 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
       const page = await ctx.newPage();
       try {
         await page.goto(base+'/v41/?account=1#home',{waitUntil:'load'});
-        await page.waitForFunction(()=>window.LT41?.trees?.length===1,{timeout:25000});
+        await page.waitForFunction(()=>window.LT41?.trees?.length===1,null, {timeout:25000});
         const open = async file => {
           await page.evaluate(f=>document.querySelector('[data-view="'+f+'"]')?.click(),file);
           await page.waitForFunction(f=>{

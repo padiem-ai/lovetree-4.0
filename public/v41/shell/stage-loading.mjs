@@ -1,10 +1,14 @@
 // #1026 — 내용이 늦을 때 무대에 '불러오는 중'을 먼저 띄우고, 내용이 오면 한 번에 바꾼다.
 // 빠른 조건(0.8초 안 도착)에서는 표시 자체가 뜨지 않는다. 자리 밀림(CLS)이 없도록 덮개는 Absolutely positioned.
+import { failedText, paintStateNotice, STATE_TEXT } from '../state-notice.mjs';
+
 export function createStageLoading(deps) {
   const $ = deps.$;
   const el = $('stage-loading');
   const text = $('stage-loading-text');
   const retry = $('stage-loading-retry');
+  const failedBox = $('stage-loading-failed');
+  const frame = el?.querySelector?.('.stage-loading-frame');
   let delayTimer = 0, slowTimer = 0, pollTimer = 0;
   let active = false, kind = '';
 
@@ -51,6 +55,7 @@ export function createStageLoading(deps) {
     if (!el) return;
     el.classList.remove('is-on');
     const done = () => {
+      resetFailure();
       el.hidden = true;
       if (text) text.hidden = false;
       if (retry) retry.hidden = true;
@@ -59,10 +64,36 @@ export function createStageLoading(deps) {
     if (deps.isMotionOff?.()) done();
     else setTimeout(done, 200);
   }
+  // 실패 안내를 걷고 불러오는 중 모양으로 되돌린다(ready·cancel·start가 부른다).
+  function resetFailure() {
+    if (failedBox) { failedBox.hidden = true; failedBox.replaceChildren(); }
+    if (frame) frame.hidden = false;
+  }
+  // #1940 4번: 못 불러왔을 때. '불러오는 중'으로 두지 않고 무엇이 안 됐는지와 '다시 시도'를 보인다.
+  // onRetry는 부른 화면이 준 다시 받기 길이다. 누르면 불러오는 중으로 돌아가 그 길을 다시 부른다.
+  function fail(next, { noun = '목록', onRetry = null } = {}) {
+    if (!el || !failedBox) return;
+    clearTimers();
+    kind = next;
+    active = true;
+    const message = failedText(noun);
+    paintStateNotice(failedBox, { kind: 'failed', title: message.title, detail: message.detail, actions: [{
+      label: STATE_TEXT.retry, primary: true,
+      onClick: () => { cancel(); start(next); try { onRetry?.(); } catch { /* 다시 받기 실패는 그 화면이 다시 알린다 */ } }
+    }] });
+    failedBox.hidden = false;
+    if (frame) frame.hidden = true;
+    if (text) text.hidden = true;
+    if (retry) retry.hidden = true;
+    el.hidden = false;
+    if (deps.isMotionOff?.()) el.classList.add('is-still');
+    el.classList.add('is-on');
+  }
   function cancel() {
     clearTimers();
     active = false;
     kind = '';
+    resetFailure();
     if (!el || el.hidden) return;
     el.classList.remove('is-on', 'is-still');
     el.hidden = true;
@@ -82,5 +113,5 @@ export function createStageLoading(deps) {
     pollTimer = setInterval(() => { if (contentReady()) ready(); }, 120);
   }
   if (retry) retry.onclick = () => { try { location.reload(); } catch {} };
-  return { start, ready, cancel };
+  return { start, ready, cancel, fail };
 }

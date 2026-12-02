@@ -7,6 +7,7 @@ import {screenForView,viewForFile} from './navigation.mjs';
 import {MSG} from '../frame-messages.mjs';
 import {isCurrentViewMessage} from './view-ready.mjs';
 import {isVisitMode,setVisitMode} from '../visit-mode.mjs';
+import {isPersonHash} from '../person-route.mjs';
 
 export function createLocation(deps) {
   const {$} = deps;
@@ -94,6 +95,8 @@ export function createLocation(deps) {
   }
 
   function writeLocation(mode = 'push', boardState = null) {
+    // #1443: 개인 페이지가 열려 있는 동안에는 뒤에 남은 감상·책 화면의 늦은 알림이 #u/<아이디> 주소를 덮지 않는다.
+    if (isPersonHash(location.hash) && deps.personScreen?.isOpen?.()) return;
     const position = ownerPosition();
     const routePosition = getCurrent() === 'track61-tree.html' ? {...position, detail:treeDetailOpen()} : position;
     const owned = getSource() === 'server' && getMember()?.snapshot().owned && position;
@@ -102,9 +105,11 @@ export function createLocation(deps) {
     // 나가는 길이 share 주소(#share/<아이디>/home 같은 없는 경로)로 덮이면 그 주소로 다시 들어올 때마다
     // 공유 기록을 새로 읽어 '감상' 안내가 되풀이되고, 로그아웃 상태에서는 공유 상태에서 빠져나오지 못한다.
     const shareView = ['book', 'board', 'network'].includes(viewForFile(getCurrent()));
+    // #1443 최근 순간 링크에서 온 순간 선택은 주소 기록에 유지한다(다시 열림·뒤로 가기도 같은 순간). 만든 선택은 다시 쓴다.
+    const sharedMoment = getSource()==='share'&&shareView&&/^#share/.test(location.hash)&&new URLSearchParams(location.hash.split('?')[1]||'').get('moment') ? '?moment='+encodeURIComponent(position.momentId) : '';
     const visiting = getSource() === 'share' && isVisitMode();
     const visitView = ['shelf', 'tree', 'book', 'board', 'network'].includes(viewForFile(getCurrent()));
-    const hash = visiting && shareId && visitView ? visitSelectionRoute(shareId,viewForFile(getCurrent())) : getSource() === 'share' && shareId && shareView ? `#share/${shareId}/${viewForFile(getCurrent())}` : owned ? ownerSelectionRoute(routePosition) : '#' + viewForFile(getCurrent());
+    const hash = visiting && shareId && visitView ? visitSelectionRoute(shareId,viewForFile(getCurrent())) : getSource() === 'share' && shareId && shareView ? `#share/${shareId}/${viewForFile(getCurrent())}${sharedMoment}` : owned ? ownerSelectionRoute(routePosition) : '#' + viewForFile(getCurrent());
     const screenState = locationState();
     const state = visiting && shareId ? {...screenState, lt41VisitShare:shareId, lt41VisitMoment:position?.momentId} : screenState;
     const detailChanged = !!state?.lt41BoardDetail !== handledBoardDetail;
@@ -134,6 +139,8 @@ export function createLocation(deps) {
     const detailOpen = historyState?.lt58Board ? !!historyState.lt41BoardDetail : parseSelectionRoute(location.hash).view === 'board';
     const panel = historyState?.lt58Panel || '';
     if (location.hash === deps.getHandled() && detailOpen === handledBoardDetail && panel === handledBoardPanel && historyState?.lt41VisitMoment === handledVisitMoment) return;
+    // #1919: 주소·방문 순간은 그대로이고 보드 판 기록(큰 보기·상세 열림)만 바뀐 뒤로·앞으로 가기인지.
+    const sameBoardPlace = !!historyState?.lt58Board && location.hash === deps.getHandled() && historyState?.lt41VisitMoment === handledVisitMoment;
     handledBoardDetail = detailOpen;
     handledBoardPanel = panel;
     handledVisitMoment = historyState?.lt41VisitMoment;
@@ -144,9 +151,18 @@ export function createLocation(deps) {
     if (journeyRoute.action === 'finished') { finishJourney(); return; }
     if (journeyRoute.action === 'leave') { leaveJourney(); return; }
     // #1092: 둘러보기도 화면이다 — 주소(#explore·#explore/moments)로 돌아오면(뒤로·앞으로 가기) 둘러보기 화면을 연다.
+    // #1443: 개인 페이지(#u/<공개 아이디>)도 둘러보기처럼 화면이다 — 공유 감상 상태는 그대로 두어 뒤로 가기로 돌아온다.
+    if (isPersonHash(location.hash)) { deps.communityScreen?.close?.(); deps.personScreen?.openRoute(); return; }
+    deps.personScreen?.close?.();
     if (/^#explore/.test(location.hash)) { deps.communityScreen?.openRoute(); return; }
     deps.communityScreen?.close?.();
     const route = parseSelectionRoute(location.hash);
+    // #1919 덧붙임 2: 공개 보드에서 큰 보기·상세를 닫으면(같은 주소로 뒤로) 보드를 다시 불러오지 않는다 — 내 보드(아래 owner 길)처럼
+    // 판에 기록해 둔 자리·고른 순간·스크롤만 돌려준다. 다시 부르면 들어온 주소의 순간으로 돌아가고 휴대폰은 맨 위로 갔다.
+    if (route.scope === 'public' && sameBoardPlace && route.view === 'board' && getSource() === 'share' && getCurrent() === 'track58-pinboard.html' && getActiveShareId() === route.shareId) {
+      $('view')?.contentWindow?.postMessage({ type: MSG.boardRestore, momentId: historyState.lt58MomentId || window.LT41?.momentId, detailOpen, view: historyState.lt58View, scroll: historyState.lt58Scroll, panel: historyState.lt58Panel, cinemaIndex: historyState.lt58CinemaIndex }, location.origin);
+      return;
+    }
     if (route.scope === 'public') { showPublicRoute(route); return; }
     // #1175: 공유 화면을 본 뒤 남은 share 잔여를 치운다 — 뒤로 가기·주소로 비공유 화면(첫 화면 등)에
     // 돌아왔을 때 share 상태가 남으면 탭 줄이 숨고(서재 단추에 닿지 않음) 화면을 옮길 때마다
