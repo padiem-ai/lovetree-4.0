@@ -9,8 +9,8 @@ import fs from 'node:fs/promises';
 const require1440 = process.env.LT_1440_REQUIRE === '1';
 test('#1440 순간 정리 방식 선택과 조작', {skip: !require1440 ? '전용 브라우저 검사에서 실행' : undefined, timeout:240000}, async t => {
 const {chromium} = await import('playwright');
-const port=Number(process.env.LT_TEST_PORT||process.env.LT1440_PORT||4548);
-const server=await serve({}, {port}), base='http://127.0.0.1:'+port;
+const port=Number(process.env.LT_TEST_PORT||process.env.LT1440_PORT||0);
+const server=await serve({}, {port}), base='http://127.0.0.1:'+server.address().port;
 let browser;
 const out=process.env.LT1440_CAPTURE_DIR;if(out) await fs.mkdir(out,{recursive:true});
 const clock='2026-11-18T00:00:00Z', input=(title)=>({subject:title,title,note:'',emotion:'설렘',date:'2026-11-18',url:''});
@@ -158,8 +158,8 @@ finally{await ctx.close()}
 
 test('#1527 목록으로 옮기기와 카드로 옮기기(설정의 순간 정리 방식)에서 빈 트리에 담고 되돌린다', {skip:!require1440?'전용 브라우저 검사에서 실행':undefined,timeout:120000}, async t=>{
   const {chromium}=await import('playwright');
-  const port=Number(process.env.LT_TEST_PORT||process.env.LT1440_PORT||4548);
-  const server=await serve({}, {port}),base='http://127.0.0.1:'+port;
+  const port=Number(process.env.LT_TEST_PORT||process.env.LT1440_PORT||0);
+  const server=await serve({}, {port}),base='http://127.0.0.1:'+server.address().port;
   const browser=await chromium.launch({headless:true,args:['--disable-gpu']});
   const clock='2026-11-18T00:00:00Z',input=title=>({subject:title,title,note:'',emotion:'설렘',date:'2026-11-18',url:''});
   let source=createTree(input('모아둔 순간'),clock);
