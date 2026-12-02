@@ -1,5 +1,5 @@
 // #1426: relationships stay private. Public handles are resolved only at API boundaries.
-export const FOLLOW_LIMIT=500;
+export const FOLLOW_LIMIT=100000;
 const iso=value=>value instanceof Date?value.toISOString():String(value);
 
 // Follow insertion and blocking must serialize on the same unordered pair.

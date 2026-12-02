@@ -241,7 +241,9 @@ export function mountUpdates({ $, showPanel, fetchJson, fetchEras, storage, onDo
     if (typeof showPanel === 'function') showPanel('updates-panel');
     else { const panel = $('updates-panel'); if (panel) openDialog(panel); }
     if (target) {
-      markSeen(store, target);
+      // 이미 더 새로운 판까지 읽었으면 옛 소식을 열어도 읽음을 뒤로 돌리지 않는다(새 소식 점이 다시 켜지는 것을 막는다).
+      const seenBefore = readSeen(store);
+      if (!seenBefore || compareVersions(target, seenBefore) > 0) markSeen(store, target);
       const seen = readSeen(store);
       const newer = !!latest && compareVersions(latest.version, seen || '') > 0;
       if (typeof onDot === 'function') onDot(newer);

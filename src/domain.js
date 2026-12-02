@@ -26,9 +26,9 @@ export function coverModeOf(tree) {
 }
 export const MAX_MOMENTS = DEFAULT_TREE_MOMENT_LIMIT;
 export const MOMENT_LIMIT_MESSAGE = momentLimitMessage(MAX_MOMENTS);
-export const MAX_TREES = 50;
-export const MAX_LINKS = 20;
-export const MAX_PATHS = 5;
+export const MAX_TREES = 10_000;
+export const MAX_LINKS = 1_000;
+export const MAX_PATHS = 10_000;
 export const MAX_PATH_MOMENTS = MAX_MOMENTS;
 // #327(① 데이터 규칙): 빠른 추가가 순간을 모아 두는 기본 트리. 트리 이름·대상 기본값이다.
 // public/v41/domain.mjs의 같은 상수와 이 값이 같은지 tests/v41-inbox-data.test.mjs가 확인한다.
@@ -216,7 +216,7 @@ export function normalizePath(value, momentIds) {
 }
 export function normalizePaths(value, moments) {
   if (value === undefined) return undefined; // 이전 문서에는 새 필드를 심지 않는다.
-  if (!Array.isArray(value) || value.length > MAX_PATHS) throw new Error('한 트리에 길은 5개까지 담을 수 있어요.');
+  if (!Array.isArray(value) || value.length > MAX_PATHS) throw new Error(`한 트리에 길은 ${MAX_PATHS}개까지 담을 수 있어요.`);
   const ids = moments instanceof Set ? moments : new Set(moments.map(moment => moment.id));
   const seen = new Set();
   return value.map(path => {
@@ -228,7 +228,7 @@ export function normalizePaths(value, moments) {
 }
 export function createPath(tree, input = {}, clock = new Date().toISOString(), makeId = newId) {
   const current = tree.paths || [];
-  if (current.length >= MAX_PATHS) throw new Error('한 트리에 길은 5개까지 담을 수 있어요.');
+  if (current.length >= MAX_PATHS) throw new Error(`한 트리에 길은 ${MAX_PATHS}개까지 담을 수 있어요.`);
   const path = normalizePath({
     id: makeId(), title: input.title ?? '', reflection: input.reflection ?? '',
     momentIds: input.momentIds ?? [], createdAt: clock, updatedAt: clock, public: input.public ?? false
@@ -687,15 +687,19 @@ export function validateState(value) {
     if (moments.length && moments.filter(m => m.parentId === null).length !== 1) throw new Error('트리의 시작 순간은 하나여야 해요.');
     const byId = new Map(moments.map(m => [m.id, m]));
     for (const moment of moments) for (const link of moment.links) if (!byId.has(link)) throw new Error('연결된 순간이 파일에 없어요.');
+    // #1871: 부모를 따라 올라가는 고리 검사는 순간마다 한 번만 지난다. 뿌리까지 문제없이 닿은 순간은 다시 오르지 않는다
+    // (예전에는 순간마다 뿌리까지 다시 올라가, 한 줄로 길게 이어진 트리에서 순간 수의 제곱만큼 시간이 들었다).
+    const settled = new Set();
     for (const moment of moments) {
       let current = moment;
       const seen = new Set();
-      while (current.parentId !== null) {
+      while (current.parentId !== null && !settled.has(current.id)) {
         if (seen.has(current.id)) throw new Error('순간 연결이 원을 이루고 있어요.');
         seen.add(current.id);
         current = byId.get(current.parentId);
         if (!current) throw new Error('연결된 순간이 파일에 없어요.');
       }
+      for (const id of seen) settled.add(id);
     }
     const coverMomentId = tree.coverMomentId ?? '';
     if (typeof coverMomentId !== 'string' || (coverMomentId && !byId.has(coverMomentId))) throw new Error('표지 순간이 트리에 없어요.');

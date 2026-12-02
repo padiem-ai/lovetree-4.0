@@ -15,6 +15,7 @@ import {askAppConfirm} from '../confirm.mjs';
 import {closeDialog} from '../dialog-host.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from '../share-link.mjs';
 import {visitSelectionRoute} from '../selection-location.mjs';
+import {memberPrefs} from '../member-session.mjs';
 
 // 261118 대표 지적 2차 5: 서재 화면이 알려 준 '마지막에 본 트리'(가운데 책의 트리).
 // 서재 화면에서 콕·보드·지도 탭을 누르면 이 트리로 열린다(shell.mjs의 data-view 눌림에서 쓴다).
@@ -248,7 +249,7 @@ export function createMessages(deps) {
         if (data.patch.treeChipOrder) patch.treeChipOrder = data.patch.treeChipOrder;
         if (data.patch.bookDisplay === 'book' || data.patch.bookDisplay === 'list') patch.bookDisplay = data.patch.bookDisplay;
         getMember().apply('setPrefs', patch);
-        if (window.LT41) window.LT41.prefs = getMember().state().prefs;
+        if (window.LT41) window.LT41.prefs = memberPrefs(getMember());
         if (patch.bookDisplay) try { localStorage.setItem('lt41.bookDisplay', patch.bookDisplay); } catch {}
       } catch (error) { notify(error?.message || '순서를 저장하지 못했어요.'); }
       return;
@@ -628,6 +629,15 @@ export function createMessages(deps) {
       try { member.apply('boardSync', {moments: copied.moments}, {treeId, momentId: copied.momentId}); }
       catch { return {ok:false,reason:'save'}; }
       return {ok:true,treeId};
+    },
+    // #1918 13번: '내 순간'의 공유 안 한 순간에서 '트리'는 없는 공유 주소 대신 내 트리의 그 순간(책)으로 간다.
+    onOpenOwnMoment: item => {
+      if (getSource() !== 'server' || !getMember()?.snapshot().owned) return false;
+      const tree = (getModel()?.trees || []).find(t => t.moments?.some(m => m.id === item?.id));
+      if (!tree) return false;
+      closeDialog($('community-panel'));
+      setCurrent('track59-sketchbook.html'); choose(tree.id, item.id); writeLocation();
+      return true;
     },
     notify: (text, options) => notify(text, options),
     memberLogin: () => openSettingsData('new-tree'),

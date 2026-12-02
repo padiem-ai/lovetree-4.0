@@ -332,7 +332,7 @@ body.board-hint-drag .board-empty-hint{border-color:var(--lt-gold-line);color:va
  .card .cardOrder{height:54px}
  .card .orderBtn{min-width:54px;min-height:54px}
 }
-.card .orderBtn{appearance:none;border:1px solid rgba(90,65,103,.35);background:rgba(16,10,25,.72);color:#f7edf8;font-size:11px;line-height:1;padding:7px 10px;border-radius:7px;cursor:pointer;backdrop-filter:blur(8px)}
+.card .orderBtn{appearance:none;border:1px solid rgba(90,65,103,.35);background:rgba(16,10,25,.72);color:#f7edf8;font-size:12px;line-height:1;padding:7px 10px;border-radius:7px;cursor:pointer;backdrop-filter:blur(8px)}
 .card .orderBtn:hover,.card .orderBtn:focus-visible{background:rgba(16,10,25,.92)}
 
 /* #1529: 링크의 표시 높이는 그대로 두고 실제 누름 영역을 확보한다. */

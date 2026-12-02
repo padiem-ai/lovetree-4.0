@@ -159,20 +159,30 @@ test('정리 창: 일을 마치고 닫을 때는 묻지 않는다(적용 뒤 bas
   } finally { h.restore(); }
 });
 
+
 // ── #644 1: 순간 상세의 '다른 트리로 옮기기' — 트리 목록에서 고르면 바로 옮긴다 ──
-// 적용은 기존 member.apply('moveMoment') 한 길이고, 이 하네스는 상태를 실제로 바꾸어
-// 옮김·되돌림이 기록(트리)에 반대되는지까지 본다.
-function moveHarness({ moments = [{ id: 'm1', title: '첫 순간', parentId: null }, { id: 'm2', title: '둘째 순간', parentId: 'm1' }], others = [{ id: 'tree2', title: '다른 트리', moments: [{ id: 'x1', title: '다른 트리 시작', parentId: null }] }] } = {}) {
+// #1922 37: 옮기기는 정리(organizeMoments), 되돌리기는 undoOrganize 한 길이다. 이 하네스는 실제 도메인 함수로
+// 상태를 바꾸어, 옮긴 뒤 트리와 되돌린 뒤 트리를 통째로 비교한다.
+const MOVE_CLOCK = '2026-11-20T09:00:00.000Z';
+function moveMoment(id, parentId, extra = {}) {
+  return { id, parentId, links: [], title: '순간 ' + id, note: '', emotion: '설렘', date: '2026-11-20',
+    relation: parentId ? '이유 ' + id : '', url: '', startSeconds: 0, createdAt: MOVE_CLOCK, ...extra };
+}
+function moveTree(id, title, moments) {
+  return { id, subject: title, title, coverMomentId: '', coverDesign: '', createdAt: MOVE_CLOCK, updatedAt: MOVE_CLOCK, moments };
+}
+function moveHarness({ moments = [moveMoment('m1', null), moveMoment('m2', 'm1', { links: ['m1'], relation: 'm1에서 이어짐' }), moveMoment('m3', 'm2')], others = [{ id: 'tree2', title: '다른 트리', moments: [moveMoment('x1', null)] }] } = {}) {
   const saved = {};
   for (const key of ['window', 'document']) { saved[key] = globalThis[key]; delete globalThis[key]; }
   const els = {};
   const applied = [], chosen = [], notices = [], panels = [];
-  const state = { trees: [
-    { id: 'tree1', title: '윤슬', moments: moments.map(m => ({ ...m })) },
-    ...others.map(t => ({ ...t, moments: (t.moments || []).map(m => ({ ...m })) }))
-  ] };
-  globalThis.window = { LT41: { tree: state.trees[0], momentId: state.trees[0].moments[0].id } };
-  globalThis.document = { createElementNS: (ns, tag) => ({ tagName: String(tag), namespaceURI: String(ns), attrs: {}, children: [], setAttribute(n,v){this.attrs[n]=String(v)}, getAttribute(n){return this.attrs[n]??null}, append(...k){this.children.push(...k)}, querySelector(){return null}, querySelectorAll(){return []} }), 
+  let state = validateState({ version: 1, trees: [
+    moveTree('tree1', '윤슬', moments.map(m => ({ ...m }))),
+    ...others.map(t => moveTree(t.id, t.title, (t.moments || []).map(m => ({ ...m }))))
+  ] });
+  const trees = () => state.trees;
+  globalThis.window = { LT41: { tree: trees()[0], momentId: trees()[0].moments[0].id } };
+  globalThis.document = { createElementNS: (ns, tag) => ({ tagName: String(tag), namespaceURI: String(ns), attrs: {}, children: [], setAttribute(n,v){this.attrs[n]=String(v)}, getAttribute(n){return this.attrs[n]??null}, append(...k){this.children.push(...k)}, querySelector(){return null}, querySelectorAll(){return []} }),
     createElement: (tag) => fakeElement({ tagName: tag.toUpperCase() }),
     getElementById: (id) => (els[id] ||= fakeElement({ id })),
     querySelectorAll: () => [],
@@ -182,30 +192,32 @@ function moveHarness({ moments = [{ id: 'm1', title: '첫 순간', parentId: nul
     snapshot: () => ({ owned: true, writable: true }),
     apply: (action, input, selection, meta) => {
       applied.push([action, input, selection, meta]);
-      if (action === 'moveMoment') {
-        const from = state.trees.find(t => t.id === selection.treeId);
-        const to = state.trees.find(t => t.id === input.toTreeId);
-        const moving = from.moments.find(m => m.id === selection.momentId);
-        from.moments = from.moments.filter(m => m.id !== moving.id);
-        const attach = input.parentId || to.moments.find(m => m.parentId === null)?.id || null;
-        to.moments = [...to.moments, { ...moving, parentId: attach }];
-        if (!from.moments.length) state.trees = state.trees.filter(t => t.id !== from.id);
+      if (action === 'organizeMoments') {
+        const result = organizeMoments(state, { mode: input.mode, fromTreeId: selection.treeId, momentIds: input.momentIds, toTreeIds: input.toTreeIds });
+        state = result.state;
+        return { treeId: result.treeId, momentId: input.momentIds[0], record: result.record, summary: result.summary };
       }
-      return { treeId: input.toTreeId, momentId: selection.momentId };
+      if (action === 'undoOrganize') {
+        const result = undoOrganize(state, input.record);
+        state = result.state;
+        return { treeId: result.treeId, exact: result.exact };
+      }
+      throw new Error('이 화면은 정리 한 길만 써야 한다: ' + action);
     }
   };
   const cleanup = createCleanup({
     $: id => { const el = els[id] ||= fakeElement({ id }); if (id === 'cleanup-target' && !el.selectedOptions) el.selectedOptions = [{ textContent: '' }]; return el; },
     getMember: () => member,
     getSource: () => 'server',
-    getTrees: () => state.trees,
+    getTrees: trees,
     choose: (id, momentId, skipShow) => chosen.push([id, momentId, skipShow]),
     notify: text => notices.push(text),
     panel: id => { panels.push(id); (els[id] ||= fakeElement({ id })).showModal(); },
     treeMomentThumb: () => '', thumbCandidatesOf: () => [], fallbackCardOf: () => null, emotionToneOf: () => 'tone'
   });
   return {
-    els, applied, chosen, notices, panels, cleanup, state,
+    els, applied, chosen, notices, panels, cleanup,
+    get state() { return state; },
     pickerButtons: () => (els['move-picker-list']?.children || []),
     restore() { for (const key of Object.keys(saved)) { if (saved[key] === undefined) delete globalThis[key]; else globalThis[key] = saved[key]; } }
   };
@@ -225,11 +237,17 @@ test('#644 옮기기: 고르면 바로 옮겨지고(대상 트리에 들어가�
   try {
     h.cleanup.openMove({ momentId: 'm2' });
     h.pickerButtons()[0].dispatch('click');
-    assert.deepEqual(h.applied[0], ['moveMoment', { toTreeId: 'tree2' }, { treeId: 'tree1', momentId: 'm2' }, undefined], '기존 moveMoment 한 길(다른 트리는 모델 전용 아님)');
+    assert.equal(h.applied.length, 1, '한 번만 적용한다');
+    assert.equal(h.applied[0][0], 'organizeMoments', '옮기기는 정리 한 길이다');
+    assert.deepEqual(h.applied[0][1], { mode: 'move', momentIds: ['m2'], toTreeIds: ['tree2'] });
+    assert.deepEqual(h.applied[0][2], { treeId: 'tree1' });
     assert.deepEqual(h.chosen, [['tree2', 'm2', undefined]], '옮겨진 트리의 그 순간을 보여 준다');
-    const inTarget = h.state.trees.find(t => t.id === 'tree2').moments.some(m => m.id === 'm2');
-    const outOfFrom = !h.state.trees.find(t => t.id === 'tree1').moments.some(m => m.id === 'm2');
-    assert.equal(inTarget && outOfFrom, true, '대상 트리에 들어가고 원래 트리에서 빠진다');
+    const from = h.state.trees.find(t => t.id === 'tree1');
+    const to = h.state.trees.find(t => t.id === 'tree2');
+    assert.deepEqual(to.moments.map(m => [m.id, m.parentId]), [['x1', null], ['m2', 'x1']], '대상 트리 시작 순간 아래로 들어간다');
+    assert.deepEqual(from.moments.map(m => [m.id, m.parentId]), [['m1', null], ['m3', 'm1']], '원래 트리에서는 빠지고 남은 아이는 살아남은 부모 아래로');
+    assert.deepEqual(to.moments.find(m => m.id === 'm2').links, [], '옮긴 순간의 관련 연결은 비운다(domain 규칙)');
+    assert.equal(to.moments.find(m => m.id === 'm2').relation, '', '연결 이유도 비운다(domain 규칙)');
     assert.match(h.els['move-message'].textContent, /다른 트리로 옮겼어요\./);
     assert.equal(h.els['move-actions'].children[0].textContent, '되돌리기');
   } finally { h.restore(); }
@@ -238,32 +256,58 @@ test('#644 옮기기: 고르면 바로 옮겨지고(대상 트리에 들어가�
 test('#644 되돌리기: 원래 트리의 원래 부모 아래로 돌린다', () => {
   const h = moveHarness();
   try {
+    const before = structuredClone(h.state.trees);
     h.cleanup.openMove({ momentId: 'm2' });
     h.pickerButtons()[0].dispatch('click');
     h.els['move-actions'].children[0].onclick();
-    assert.deepEqual(h.applied[1], ['moveMoment', { toTreeId: 'tree1', parentId: 'm1' }, { treeId: 'tree2', momentId: 'm2' }, { moment: true }], '원래 부모(m1) 아래로, 모델만 갱신');
-    const back = h.state.trees.find(t => t.id === 'tree1').moments.find(m => m.id === 'm2');
-    assert.equal(back.parentId, 'm1', '원래 자리(원래 부모 아래)로 돌아온다');
+    assert.equal(h.applied[1][0], 'undoOrganize', '되돌리기도 기록(undoOrganize) 한 길이다');
+    assert.deepEqual(h.state.trees, before, '옮기기 전 트리 그대로 — 부모·연결 이유·관련 연결·자식 자리까지');
     assert.equal(h.els['move-feedback'].hidden, true, '안내를 거둔다');
-    assert.deepEqual(h.chosen, [['tree2', 'm2', undefined]], '되돌리기는 지금 보기에 머문다(화면 다시 띄우지 않음)');
+    assert.deepEqual(h.chosen, [['tree2', 'm2', undefined], ['tree1', 'm2', undefined]], '되돌린 뒤 원래 자리를 보여 준다');
   } finally { h.restore(); }
 });
 
 test('#644 옮기기: 트리가 하나뿐이면 목록 대신 새 트리 만들어 옮기기(정리 창)를 연다', () => {
-  const h = moveHarness({ moments: [{ id: 'm1', title: '첫 순간', parentId: null }], others: [] });
+  const h = moveHarness({ moments: [moveMoment('m1', null)], others: [] });
   try {
     assert.equal(h.cleanup.openMove({ momentId: 'm1' }), true);
     assert.equal(h.panels.includes('move-picker'), false, '목록은 열지 않는다');
   } finally { h.restore(); }
 });
 
-test('#644 되돌리기: 원래 트리가 사라졌으면(비어 지워졌으면) 되돌리기 없이 안내만 띄운다', () => {
-  const h = moveHarness({ moments: [{ id: 'm1', title: '첫 순간', parentId: null }] });  try {
+test('#644 되돌리기: 원래 트리가 사라졌으면(비어 지워졌으면) 되돌리면 그 자리에 되살아난다', () => {
+  const h = moveHarness({ moments: [moveMoment('m1', null)], others: [{ id: 'tree2', title: '다른 트리', moments: [moveMoment('x1', null)] }] });
+  try {
+    const before = structuredClone(h.state.trees);
     h.cleanup.openMove({ momentId: 'm1' });
     h.pickerButtons()[0].dispatch('click');
     assert.equal(h.state.trees.some(t => t.id === 'tree1'), false, '빈 트리는 지워진다(domain 규칙)');
     assert.match(h.els['move-message'].textContent, /옮겼어요\./);
-    assert.equal(h.els['move-actions'].children.length, 0, '되돌릴 길이 없으면 단추를 놓지 않는다');
+    assert.equal(h.els['move-actions'].children[0].textContent, '되돌리기', '지워진 트리도 기록으로 되살릴 수 있다');
+    h.els['move-actions'].children[0].onclick();
+    assert.deepEqual(h.state.trees.map(t => t.id), ['tree1', 'tree2'], '원래 순서 자리에 되살아난다');
+    assert.deepEqual(h.state.trees, before, '옮기기 전 그대로');
+  } finally { h.restore(); }
+});
+
+// #1922 37: 옮기기를 되돌리면 연결 이유·관련 연결·자식 자리까지 원래대로 돌아온다.
+test('#1922 37 옮기기를 되돌리면 연결 이유·관련 연결·자식 자리가 그대로 돌아온다', () => {
+  const h = moveHarness();
+  try {
+    const before = structuredClone(h.state.trees);
+    h.cleanup.openMove({ momentId: 'm2' });
+    h.pickerButtons()[0].dispatch('click');
+    const moved = h.state.trees.find(t => t.id === 'tree2').moments.find(m => m.id === 'm2');
+    assert.equal(moved.relation, '', '옮기면 연결 이유를 비운다');
+    assert.deepEqual(moved.links, [], '옮기면 관련 연결을 비운다');
+    assert.equal(h.state.trees.find(t => t.id === 'tree1').moments.find(m => m.id === 'm3').parentId, 'm1', '자식은 옮겨진 부모를 잃는다');
+    h.els['move-actions'].children[0].onclick();
+    const restored = h.state.trees.find(t => t.id === 'tree1').moments.find(m => m.id === 'm2');
+    assert.equal(restored.parentId, 'm1', '원래 부모 아래로 돌아온다');
+    assert.equal(restored.relation, 'm1에서 이어짐', '연결 이유가 돌아온다');
+    assert.deepEqual(restored.links, ['m1'], '관련 연결이 돌아온다');
+    assert.equal(h.state.trees.find(t => t.id === 'tree1').moments.find(m => m.id === 'm3').parentId, 'm2', '자식 자리가 돌아온다');
+    assert.deepEqual(h.state.trees, before, '트리 전체가 옮기기 전 그대로다');
   } finally { h.restore(); }
 });
 

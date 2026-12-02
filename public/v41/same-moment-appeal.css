@@ -16,3 +16,7 @@ html[data-lt-theme="garden"] .lt-same-moment-dialog,html[data-lt-theme="light"] 
    count line at its outer edge so the two never share a spot (the left page keeps it at the inner edge). */
 html[data-v41-screen=book][data-book-view=double][data-book-shape=wide] #rightPage .lt-same-moment-book-slot{display:flex;justify-content:flex-end}
 @media(max-width:390px){.lt-same-moment-dialog{padding:12px}.lt-same-moment-trigger{font-size:12px}}
+/* #1918 41번: 목록을 불러오는 중·실패·빈 목록 안내와 다시 시도 단추(새 색 없이 글자색을 따른다). */
+.lt-same-moment-note{margin:0;font-size:14px;line-height:1.6}
+.lt-same-moment-retry{justify-self:start;min-height:44px;padding:0 16px;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;font:inherit;font-size:14px;cursor:pointer}
+.lt-same-moment-retry:focus-visible{outline:3px solid #eea84f;outline-offset:2px}

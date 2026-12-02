@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { diffWorkspaceDelta, createSyncController } from '../public/v41/sync-controller.mjs';
-import { createMemberSession } from '../public/v41/member-session.mjs';
+import { createMemberSession, memberPrefs } from '../public/v41/member-session.mjs';
 import { createWorkspaceApi } from '../public/v41/api.mjs';
 import { createApiHandler } from '../server/http.js';
 import { createWorkspaceService } from '../server/workspace-service.js';
 import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
-import { createTree, addMoment, validateState, EMPTY_STATE } from '../public/v41/domain.mjs';
+import { createTree, addMoment, validateState, EMPTY_STATE, MAX_TREES } from '../public/v41/domain.mjs';
 import { guardWorkspaceState, repairTreeForRead, workspaceSkeletonOk } from '../public/v41/workspace-guard.mjs';
 import { serializeState, diffStateByTree, treeJson } from '../public/v41/state-serial.mjs';
 import { readCachedWorkspace } from '../public/v41/workspace-cache.mjs';
@@ -236,14 +236,14 @@ test('#1871 가드: 트리마다 한 번만 검증해도 예전 가드와 결과
   const broken = { ...make('어긋남'), moments: [{ ...make('x').moments[0], parentId: 'nowhere' }, { ...make('y').moments[0], id: 'y1', parentId: 'nowhere' }] };
   const fixable = { ...make('고쳐 읽기'), updatedAt: '지난주', subject: '' };
   const inboxA = { ...make('모음 A'), inbox: true }, inboxB = { ...make('모음 B'), inbox: true };
-  const many = Array.from({ length: 52 }, (_, i) => make(`많은 트리 ${i}`));
+  const many = Array.from({ length: MAX_TREES + 2 }, (_, i) => make(`많은 트리 ${i}`));
   const cases = {
     '정상': { version: 1, trees: good, prefs: { theme: 'garden' } },
     '같은 id': { version: 1, trees: [good[0], duplicate, good[1]], prefs: {} },
     '어긋난 트리 섞임': { version: 1, trees: [good[0], broken, good[1]], prefs: {} },
     '고쳐 읽기': { version: 1, trees: [fixable, good[0]], prefs: {} },
     'inbox 둘': { version: 1, trees: [good[0], inboxA, inboxB], prefs: {} },
-    '트리 52개': { version: 1, trees: many, prefs: {} },
+    '한도 넘는 트리': { version: 1, trees: many, prefs: {} },
     '읽을 수 있는 트리 없음': { version: 1, trees: [broken], prefs: { theme: '모르는 테마' } },
     '뼈대 어긋남': { version: 2, trees: [] },
     '객체 아님': null
@@ -258,7 +258,7 @@ test('#1871 가드: 트리마다 한 번만 검증해도 예전 가드와 결과
     // 가드를 거친 설정은 뒤의 검증이 정리한 값과 같다.
     assert.deepEqual(validateState(got.state).prefs, validateState(wanted.state).prefs, `${name}: 설정`);
   }
-  assert.equal(guardWorkspaceState(cases['트리 52개']).state.trees.length, 50, '상한 50개');
+  assert.equal(guardWorkspaceState(cases['한도 넘는 트리']).state.trees.length, MAX_TREES, '트리 상한에서 멈춘다');
   assert.deepEqual(guardWorkspaceState(cases['inbox 둘']).state.trees.map(t => t.inbox), [false, true, false]);
 });
 
@@ -576,6 +576,32 @@ test('#1871 깨진 트리 1개 + 화면의 트리 순서 변경(전체 검증 PA
   assert.deepEqual(bodies[0].treeOrder, [h.c.id, h.a.id, h.b.id], '순서 변경은 treeOrder로 간다(서버는 전체 검증 경로)');
   assert.equal(Buffer.compare(await h.bytesNow(), h.originalBytes), 0, '순서 변경 뒤에도 깨진 트리 바이트가 그대로다');
   assert.deepEqual((await h.storedTrees()).filter(tree => tree.id !== h.broken.id).map(tree => tree.id), [h.c.id, h.a.id, h.b.id]);
+});
+
+// ---- #1871 설정만 읽기: 설정을 읽을 때 문서 전체를 복제하지 않는다(실제 서버 핸들러까지 이어 붙인 시험)
+const PREFS_PRODUCT = 'lovetree-prefs-test';
+async function smallAccount() {
+  const repo = createMemoryWorkspaceRepo();
+  const service = createWorkspaceService({ repo, productId: PREFS_PRODUCT });
+  const handle = createApiHandler({ authenticate: async () => ({ productId: PREFS_PRODUCT, subjectId: 'usr_x' }), service, productId: PREFS_PRODUCT });
+  const trees = ['가', '나'].map(title => { const tree = createTree({ ...baseFields, title }, CLOCK); return addMoment(tree, { ...baseFields, title: title + ' 둘째', relation: '이어서' }, tree.moments[0].id, CLOCK); });
+  await repo.commit({ productId: PREFS_PRODUCT, subjectId: 'usr_x', doc: { version: 1, trees, prefs: { theme: 'garden' } }, expectedRevision: 0, clientKey: 'seed', requestHash: 'seed' });
+  return { api: createWorkspaceApi({ fetchImpl: bridgeFetch(handle) }) };
+}
+
+test('#1871 설정 읽기: 설정만 읽을 때는 문서 전체를 복제하지 않는다', async () => {
+  const h = await smallAccount();
+  const session = createMemberSession({ api: h.api, delay: () => Promise.resolve(), onState: () => {}, draftStorage: null, cacheStorage: null });
+  await session.start();
+  assert.deepEqual(session.prefs(), session.state().prefs);
+  const copy = session.prefs();
+  copy.theme = '바뀜';
+  assert.notEqual(session.prefs().theme, '바뀜', '돌려준 설정을 고쳐도 세션 문서는 그대로다');
+  const counted = { stateCalls: 0, state() { this.stateCalls += 1; return { prefs: { titleDisplay: 'mine' } }; }, prefs() { return { titleDisplay: 'mine' }; } };
+  assert.deepEqual(memberPrefs(counted), { titleDisplay: 'mine' });
+  assert.equal(counted.stateCalls, 0, 'prefs()가 있으면 state()를 부르지 않는다');
+  assert.deepEqual(memberPrefs({ state: () => ({ prefs: { titleDisplay: 'video' } }) }), { titleDisplay: 'video' }, 'prefs()가 없는 모양은 예전처럼 읽는다');
+  assert.equal(memberPrefs(null), undefined);
 });
 
 // ---------------------------------------------------------------- #1914 저장 충돌 처리

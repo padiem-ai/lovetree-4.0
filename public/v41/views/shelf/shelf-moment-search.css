@@ -27,7 +27,7 @@ html[data-v41-screen=shelf] .shelf-find-bar {
 }
 html[data-v41-screen=shelf] .shelf-find-label {
   flex: 0 0 auto;
-  color: var(--ink);
+  color: var(--lt-role-text-strong);
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
@@ -164,6 +164,22 @@ html[data-v41-screen=shelf] .shelf-find-meta {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+html[data-v41-screen=shelf] .shelf-find-more {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  margin: 6px 0 0;
+  padding: 0 12px;
+  border: 1px solid var(--lt-role-border);
+  border-radius: var(--lt-r-pill);
+  background: var(--lt-role-bg);
+  color: var(--lt-role-text-strong);
+  font: 600 13px var(--lt-ui);
+  cursor: pointer;
+}
+html[data-v41-screen=shelf] .shelf-find-more[hidden] { display: none; }
+html[data-v41-screen=shelf] .shelf-find-more:focus-visible { outline: 2px solid var(--lt-primary); outline-offset: -3px; }
 html[data-v41-screen=shelf] .shelf-find-empty {
   margin: 0;
   padding: 14px 10px;

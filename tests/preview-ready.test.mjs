@@ -24,15 +24,22 @@ test('#496 404만 오다가 401(응답하는 Functions)이 오면 준비된 것�
 
 test('#496 배포 직후의 503은 준비 완료가 아니라 \'cold\'다 — 예전에는 이걸 ready로 읽어 채점에 들어갔다', async () => {
   // #493 실패 2건(e102493·9a1488a)의 실제 모양: "1번째 시도에서 응답 503" 뒤 채점 → 환경/제품 구분 불가.
-  let calls = 0;
+  // #1958: 실제 시계(60ms 기한)를 쓰면 부하로 첫 호출만 60ms를 넘겨도 시도가 1번에 끝나 흔들렸다 — 가짜 시계로 기한 경계를 고정한다.
+  let calls = 0, clock = 0;
+  const slept = [];
   const ready = await functionsReady('https://preview.example', {
     fetcher: async () => { calls += 1; return { status: 503 }; },
+    now: () => clock,
+    sleep: async (ms) => { slept.push(ms); clock += ms; },
     timeoutMs: 60,
     intervalMs: 10
   });
   assert.equal(ready, 'cold', '503만 오면 아직 안 뜬 것(환경 준비 안 됨)');
   assert.notEqual(ready, 'ready');
   assert.ok(calls > 1, `503을 한 번 보고 포기하지 않고 기한까지 다시 본다(시도 ${calls}번)`);
+  assert.equal(calls, 6, '0·10·20·30·40·50ms에 보고, 기한(60ms)에 닿으면 더 보지 않는다');
+  assert.deepEqual(slept, [10, 10, 10, 10, 10, 10], '시도 사이는 간격(10ms)만큼만 쉰다');
+  assert.equal(clock, 60, '기한에서 멈춘다');
 });
 
 test('#496 502·504도 아직 안 뜬 것으로 본다(엣지가 뒷단을 못 찾는 응답)', async () => {
@@ -52,14 +59,19 @@ test('#496 준비된 응답의 범위: 401·403·200은 ready, 404·502·503·50
 });
 
 test('#496 기한 안에 404만 계속 오면 \'cold\' — 호출자는 그대로 진행하되 환경 문제로 나눈다', async () => {
-  let calls = 0;
+  // #1958: 503 시험과 같은 이유로 가짜 시계를 쓴다(실제 60ms 기한은 부하에서 시도가 1번에 끝나 흔들렸다).
+  let calls = 0, clock = 0;
   const ready = await functionsReady('https://preview.example', {
     fetcher: async () => { calls += 1; return { status: 404 }; },
+    now: () => clock,
+    sleep: async (ms) => { clock += ms; },
     timeoutMs: 60,
     intervalMs: 10
   });
   assert.equal(ready, 'cold');
   assert.ok(calls > 1, '한 번만 보고 포기하지 않는다');
+  assert.equal(calls, 6, '기한(60ms) 안에서 10ms 간격으로 6번 보고 멈춘다');
+  assert.equal(clock, 60, '기한에서 멈춘다');
 });
 
 test('기본 기한은 60초, 간격은 짧게 둔다', () => {
