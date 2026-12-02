@@ -200,7 +200,7 @@ const shareHandler = createShareHandler({
 // 핸들러가 그대로 맡는다(fallback — 분기는 각 핸들러 안에서).
 const communityHandler = createMyNewsHandler({
  authenticate: guardedAuthenticate,
- service: createMyNewsService({communityRepo, workspaceRepo:repo, productId: LOVETREE_PRODUCT_ID}),
+ service: createMyNewsService({communityRepo, workspaceRepo:repo, productId: LOVETREE_PRODUCT_ID, shareRepo, handleRepo}),
  productId: LOVETREE_PRODUCT_ID,
  fallback: createMomentCommunityHandler({
   authenticate: guardedAuthenticate,

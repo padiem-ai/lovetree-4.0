@@ -29,6 +29,8 @@ const TREE_DISCOVER = /^\/api\/trees\/[A-Za-z0-9_-]{1,80}\/discover$/;
 const PUBLIC_SHARE_ITEM = /^\/api\/public\/shares\/[A-Za-z0-9_-]{1,128}$/;
 const VISIT_MOMENT_SAVE = /^\/api\/visits\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/save$/;
 const PUBLIC_VISIT_ITEM = /^\/api\/public\/visits\/[A-Za-z0-9_-]{1,128}$/;
+// #1443 개인 페이지 — 공개 아이디로 읽는 공개 읽기(GET만, 로그인 없이).
+const PUBLIC_PERSON_ITEM = /^\/api\/public\/people\/[A-Za-z0-9_-]{1,64}$/;
 const COMMUNITY_SHARE_ACTION = /^\/api\/community\/shares\/[A-Za-z0-9_-]{1,128}\/(stats|comments|favorite|reaction|report|block)$/;
 const COMMUNITY_COMMENT_ITEM = /^\/api\/community\/comments\/[A-Za-z0-9_-]{1,128}$/;
 const SCOPED_COMMENT_ITEM = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/(?:moments\/[A-Za-z0-9_-]{1,80}\/)?comments\/[A-Za-z0-9_-]{1,80}$/;
@@ -239,8 +241,10 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
   return async function onRequest({ request, env }) {
     const incoming = new URL(request.url);
     const media = incoming.pathname === '/api/media' || MEDIA_ITEM.test(incoming.pathname) || ADMIN_CUSTOMER_MEDIA.test(incoming.pathname);
-    const publicRead = PUBLIC_SHARE_ITEM.test(incoming.pathname) || PUBLIC_VISIT_ITEM.test(incoming.pathname);
-    const publicTreeResponse = publicRead || (incoming.pathname === '/api/shares/preview' && request.method === 'POST');
+    const publicTreeRead = PUBLIC_SHARE_ITEM.test(incoming.pathname) || PUBLIC_VISIT_ITEM.test(incoming.pathname);
+    // #1443: 개인 페이지 읽기는 공개 읽기지만 응답이 작아 트리 응답 상한·안내는 쓰지 않는다.
+    const publicRead = publicTreeRead || PUBLIC_PERSON_ITEM.test(incoming.pathname);
+    const publicTreeResponse = publicTreeRead || (incoming.pathname === '/api/shares/preview' && request.method === 'POST');
     const methods = ALLOWED.get(incoming.pathname)
       || (MEDIA_ITEM.test(incoming.pathname) ? new Set(['GET','DELETE']) : null)
       || (SHARE_ITEM.test(incoming.pathname) ? new Set(['DELETE']) : null)

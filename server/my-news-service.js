@@ -15,7 +15,7 @@ const NO_STORE = {'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x
 // 한 번에 내려주는 소식 줄 상한 — 순간 댓글 목록과 같은 50. 요청 파라미터로 늘리지 않는다.
 const NEWS_LINE_LIMIT = 50;
 
-function publicLine(line) {
+function publicLine(line, owner = null) {
   return {
     id: line.id,
     day: line.day,
@@ -27,11 +27,24 @@ function publicLine(line) {
     count: line.count,
     aiCount: line.aiCount,
     lastAt: line.lastAt,
-    ...((line.kind === 'comment' || line.kind === 'reply') ? {lastBody: line.lastBody} : {})
+    ...((line.kind === 'comment' || line.kind === 'reply') ? {lastBody: line.lastBody} : {}),
+    ...(owner ? {owner} : {})
   };
 }
 
-export function createMyNewsService({communityRepo, workspaceRepo, productId, now = () => Date.now()}) {
+export function createMyNewsService({communityRepo, workspaceRepo, productId, now = () => Date.now(), shareRepo = null, handleRepo = null}) {
+  // #1443: 남의 트리에서 받은 답글 줄에만 그 트리 주인의 공개 아이디를 붙인다(개인 페이지 입구).
+  // 줄은 이미 공개·차단 조건을 통과한 것만 오고, 답글 쓴 사람의 계정 정보는 여전히 내려가지 않는다.
+  async function replyOwners(subjectId, lines) {
+    const shareIds = [...new Set(lines.filter(line => line.kind === 'reply' && line.shareId).map(line => line.shareId))];
+    if (!shareIds.length || typeof shareRepo?.load !== 'function' || typeof handleRepo?.handlesFor !== 'function') return new Map();
+    try {
+      const rows = await Promise.all(shareIds.map(shareId => shareRepo.load({productId, shareId})));
+      const ownerOf = new Map(rows.filter(row => row && row.subjectId !== subjectId).map(row => [row.shareId, row.subjectId]));
+      const handles = await handleRepo.handlesFor({productId, subjectIds: [...new Set(ownerOf.values())]});
+      return new Map([...ownerOf].map(([shareId, owner]) => [shareId, handles.get(owner)?.handle || '']).filter(([, handle]) => handle));
+    } catch { return new Map(); }
+  }
   async function visibleTargets(subjectId) {
     const stored = await workspaceRepo.load({productId, subjectId});
     const trees = stored && readStoredDocument(stored.doc)?.state.trees;
@@ -47,7 +60,8 @@ export function createMyNewsService({communityRepo, workspaceRepo, productId, no
       const at = new Date(now()).toISOString();
       const lastReadAt = await communityRepo.markNewsRead({productId, subjectId, at});
       const lines = await communityRepo.listMyNewsLines({productId, subjectId, limit: NEWS_LINE_LIMIT, targets: await visibleTargets(subjectId)});
-      return {lines: lines.map(publicLine), lastReadAt: lastReadAt ?? at};
+      const owners = await replyOwners(subjectId, lines);
+      return {lines: lines.map(line => publicLine(line, line.kind === 'reply' && owners.has(line.shareId) ? {handle: owners.get(line.shareId)} : null)), lastReadAt: lastReadAt ?? at};
     },
     // 상단 계정 단추의 점 — 목록을 열지 않고도 안 읽은 줄 수를 센다. 읽음 표시는 여기서 하지 않는다.
     async unread(subjectId) {

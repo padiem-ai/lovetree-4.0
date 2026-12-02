@@ -244,3 +244,34 @@ test('#1846 내 소식: 새 답글은 본문을 안전하게 표시하고 계정
  assert.match(html,/&lt;script&gt;알림&lt;\/script&gt;/);
  assert.doesNotMatch(html,/<script>/);
 });
+
+test('#1443 남의 트리 답글 줄에만 그 트리 주인 @아이디 연결이 붙는다(누른 줄 열기와 따로)', () => {
+  const html = renderMyNews([
+    { id: 'r1', day: '2026-11-22', kind: 'reply', targetKind: 'tree', shareId: 's'.repeat(24), treeId: 'other', momentId: '', count: 1, aiCount: 0, lastBody: '답글', owner: { handle: 'alice_tree' } },
+    { id: 'r2', day: '2026-11-22', kind: 'reply', targetKind: 'tree', shareId: 'x'.repeat(24), treeId: 't1', momentId: '', count: 1, aiCount: 0, lastBody: '내 트리 답글' },
+    { id: 'c1', day: '2026-11-22', kind: 'comment', targetKind: 'tree', shareId: 'y'.repeat(24), treeId: 't1', momentId: '', count: 1, aiCount: 0, lastBody: '댓글', owner: { handle: 'not_shown' } },
+    { id: 'r3', day: '2026-11-22', kind: 'reply', targetKind: 'tree', shareId: 'z'.repeat(24), treeId: 'other', momentId: '', count: 1, aiCount: 0, lastBody: '형식', owner: { handle: 'bad"><script>' } }
+  ], { trees: TREES });
+  assert.equal((html.match(/class="my-news-owner"/g) || []).length, 1);
+  assert.match(html, /<a class="my-news-owner" href="#u\/alice_tree" data-news-owner="alice_tree">@alice_tree의 트리<\/a>/);
+  assert.ok(!html.includes('not_shown') && !html.includes('<script>'));
+});
+
+test('#1443 답글 줄의 @아이디를 누르면 줄 열기가 아니라 개인 페이지로 간다', () => {
+  const listeners = {};
+  const list = { innerHTML: '', addEventListener(type, fn) { listeners[type] = fn; } };
+  const opened = [], owners = [];
+  mountMyNews({ $: id => (id === 'my-news-list' ? list : null), fetchNews: async () => null, fetchCount: async () => null,
+    onOpenLine: args => opened.push(args), onOpenOwner: handle => owners.push(handle) });
+  const owner = { dataset: { newsOwner: 'alice_tree' } };
+  const line = { dataset: { newsTree: 'other', newsShare: 's'.repeat(24) } };
+  const target = sel => ({ closest: q => (q === '[data-news-owner]' ? (sel === 'owner' ? owner : null) : q === '[data-news-tree]' ? line : null) });
+  let prevented = 0;
+  listeners.click({ target: target('owner'), preventDefault: () => { prevented += 1; } });
+  listeners.keydown({ key: 'Enter', target: target('owner'), preventDefault: () => { prevented += 1; } });
+  assert.deepEqual(owners, ['alice_tree']);
+  assert.deepEqual(opened, []);
+  assert.equal(prevented, 1, '클릭만 앱 안 이동으로 바꾸고 Enter는 연결의 기본 동작에 맡긴다');
+  listeners.click({ target: target('line'), preventDefault() {} });
+  assert.equal(opened.length, 1);
+});

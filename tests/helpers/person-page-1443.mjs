@@ -1,0 +1,255 @@
+// #1443 1단계 개인 페이지 화면 시험 — 둘러보기 순간 보기 시험 입구(CI 화면 잡)에서 함께 돈다.
+// 공개 범위 자체는 서버 시험(tests/community-service.test.mjs)이 고정한다. 여기서는 화면 결과를 수치로 본다.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { serve } from './screen-audit.mjs';
+import { createTree } from '../../public/v41/domain.mjs';
+
+const REQUIRE = process.env.LT_MOMENTS_1025_REQUIRE === '1';
+let chromium, skip = false;
+try {
+  ({ chromium } = await import('playwright'));
+  if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 개인 페이지 시험을 건너뜀';
+} catch { skip = 'playwright 패키지가 없어 개인 페이지 시험을 건너뜀'; }
+if (REQUIRE && !existsSync(new URL('../../dist/v41/home.html', import.meta.url))) skip = '빌드 결과가 없어 개인 페이지 시험을 건너뜀';
+
+const THUMB = route => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><rect width="480" height="360" fill="#2b4565"/><circle cx="240" cy="160" r="90" fill="#edcfaa"/></svg>' });
+const VIDEOS = ['p001111111a', 'p002222222b', 'p003333333c'];
+const SHARES = VIDEOS.map((_, i) => 'pshare' + String(i).padStart(18, '0'));
+
+function personBody(handle, count) {
+  const trees = Array.from({ length: count }, (_, i) => ({
+    shareId: 'tree' + String(i).padStart(20, '0'), title: '공개 트리 ' + (i + 1), subject: '좋아하는 대상',
+    momentCount: 3 + i, view: ['book', 'board', 'network'][i % 3],
+    cover: i % 2 ? { thumbnailUrl: '', type: '', vertical: false } : { thumbnailUrl: `https://i.ytimg.com/vi/${VIDEOS[i % 3]}/mqdefault.jpg`, type: 'youtube', vertical: false }
+  }));
+  const moments = Array.from({ length: Math.min(6, count * 3) }, (_, i) => ({
+    shareId: trees[i % count].shareId, momentId: 'm-public-' + (i + 1), title: '최근 순간 ' + (i + 1), treeTitle: trees[i % count].title, date: '2025-0' + (i + 1) + '-01',
+    thumbnail: i === 2 ? '' : `https://i.ytimg.com/vi/${VIDEOS[i % 3]}/${i % 2 ? 'oardefault' : 'mqdefault'}.jpg`, vertical: i % 2 === 1
+  }));
+  return { person: { handle, treeCount: count, lastMomentDate: '2026-11-30' }, trees, moments };
+}
+const shortsRows = VIDEOS.map((videoId, i) => ({
+  id: 'pm-' + videoId, videoId, shareId: SHARES[i], owner: { handle: 'gardener-4821' }, treeTitle: '쇼츠 트리 ' + (i + 1),
+  title: '세로 순간 ' + (i + 1), url: 'https://www.youtube.com/shorts/' + videoId, thumbnail: `https://i.ytimg.com/vi/${videoId}/oardefault.jpg`,
+  note: '', emotion: '설렘', date: '2026-11-20', keywords: [], aiTester: false, startSeconds: null, endSeconds: null
+}));
+
+async function openContext(browser, base, { width, height, theme, people = {}, share = null, calls = [] }) {
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width < 500, hasTouch: width < 500 });
+  await ctx.addInitScript(value => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
+  await ctx.route('**/*', route => {
+    const url = new URL(route.request().url()), path = url.pathname, method = route.request().method();
+    const json = (body, status = 200) => route.fulfill({ status, json: body });
+    if (url.origin !== base) return url.hostname === 'i.ytimg.com' ? THUMB(route) : route.abort();
+    if (path.startsWith('/api/')) calls.push(method + ' ' + path);
+    if (path.startsWith('/api/public/people/')) {
+      const body = people[decodeURIComponent(path.split('/').pop()).toLowerCase()];
+      return body ? json(body) : json({ error: { code: 'person_not_found', message: '없는 페이지예요.' } }, 404);
+    }
+    if (path === '/api/account') return json({}, 401);
+    if (share && path === '/api/public/shares/' + share.id) return json({ share: { id: share.id, view: 'book', owner: { handle: share.handle }, entryMomentId: share.tree.moments[0].id }, tree: share.tree });
+    if (path === '/api/community/shares') {
+      const owner = url.searchParams.get('owner');
+      const body = owner && people[owner];
+      const items = body ? body.trees.map(tree => ({ ...tree, owner: { handle: owner }, stats: {}, cover: { ...tree.cover, momentId: 'm' } })) : [];
+      return json({ items: items.slice(0, Number(url.searchParams.get('limit')) || 12), totalVisible: items.length, groups: [], ...(owner ? { owner: { handle: owner, treeCount: items.length, exploreUrl: '#explore?owner=' + owner } } : {}) });
+    }
+    if (path === '/api/public/moments') {
+      const excludes = (url.searchParams.get('exclude') || '').split(',');
+      const rows = shortsRows.filter(row => !excludes.includes(row.videoId));
+      return json({ items: rows, total: rows.length, groups: [] });
+    }
+    if (path.startsWith('/api/')) return json({ items: [], comments: [] });
+    return route.continue();
+  });
+  return ctx;
+}
+
+// 개인 페이지 칸 안의 수치: 가로 넘침, 누를 수 있는 것의 크기, 12px 미만 글자, 화면 글자의 undefined·null·NaN.
+function pageMetrics(page) {
+  return page.evaluate(() => {
+    const dialog = document.getElementById('person-page');
+    const shown = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
+    const targets = [...dialog.querySelectorAll('a,button')].filter(shown).map(el => {
+      const box = el.getBoundingClientRect();
+      return { name: (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 30), width: Math.round(box.width), height: Math.round(box.height), right: Math.round(box.right), node: el };
+    });
+    const textNodes = [...dialog.querySelectorAll('*')].filter(el => shown(el) && [...el.childNodes].some(node => node.nodeType === 3 && node.textContent.trim()));
+    return {
+      open: dialog.open,
+      docOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      dialogOverflow: dialog.scrollWidth - dialog.clientWidth,
+      small: targets.filter(target => target.width < 44 || target.height < 44),
+      outside: targets.filter(target => target.right > window.innerWidth && !dialog.querySelector('.person-moment-list')?.contains(target.node)),
+      tinyText: textNodes.filter(el => parseFloat(getComputedStyle(el).fontSize) < 12).map(el => el.textContent.trim().slice(0, 20)),
+      badText: /undefined|null|NaN/.test(dialog.innerText)
+    };
+  });
+}
+
+test('#1443 개인 페이지: 공개 트리·최근 순간·단추, 로그아웃 팔로우 안내, 없는 페이지 — 누름 44px·가로 넘침 0 (1440·390·360 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const people = { tree_keeper: personBody('tree_keeper', 8) };
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, args: ['--lt-person-1443'] });
+    for (const [width, height] of [[1440, 900], [390, 844], [360, 800]]) for (const theme of ['night', 'garden']) {
+      const calls = [];
+      const ctx = await openContext(browser, base, { width, height, theme, people, calls });
+      try {
+        const page = await ctx.newPage();
+        await page.goto(base + '/v41/#u/tree_keeper', { waitUntil: 'load' });
+        const dialog = page.locator('#person-page');
+        await dialog.locator('#person-title').getByText('@tree_keeper', { exact: true }).waitFor({ timeout: 20000 });
+        await dialog.locator('.person-follow:not([hidden])').waitFor({ timeout: 15000 });
+        assert.match(await dialog.locator('.person-summary').innerText(), /^공개 트리 8개 · 마지막 순간 (?:2026년 )?11월 30일$/);
+        assert.equal(await dialog.locator('.person-book').count(), 8);
+        assert.equal(await dialog.locator('.person-book').first().getAttribute('href'), '#share/' + people.tree_keeper.trees[0].shareId + '/book');
+        assert.equal(await dialog.locator('.person-moment').count(), 6);
+        assert.equal(await dialog.locator('.person-moment').first().getAttribute('href'), '#share/' + people.tree_keeper.trees[0].shareId + '/book?moment=m-public-1');
+        if(width<500)assert.equal(await dialog.locator('.person-moment-list').evaluate(node=>Math.round(node.getBoundingClientRect().width)<=window.innerWidth),true);
+        const firstMomentTitle=await dialog.locator('.person-moment').first().innerText();
+        assert.ok(firstMomentTitle.includes('2025년 1월 1일'),'순간 날짜는 2025년 6월 1일이 아니라 입력한 무대 날짜로만');
+        assert.equal(await dialog.getByRole('link', { name: '방문하기' }).getAttribute('href'), '#share/' + people.tree_keeper.trees[0].shareId + '/book');
+        assert.equal(await dialog.getByRole('button', { name: '팔로우' }).count(), 1);
+        assert.equal(await dialog.getByRole('button', { name: '주소 복사' }).count(), 1);
+        assert.equal(await page.locator('#community-menu').getAttribute('aria-current'), 'true', '둘러보기 탭이 지금 화면');
+        const metrics = await pageMetrics(page);
+        assert.deepEqual({ open: metrics.open, docOverflow: metrics.docOverflow, dialogOverflow: metrics.dialogOverflow, small: metrics.small, outside: metrics.outside, tinyText: metrics.tinyText, badText: metrics.badText },
+          { open: true, docOverflow: 0, dialogOverflow: 0, small: [], outside: [], tinyText: [], badText: false }, `${width}x${height} ${theme}`);
+        if(width<500)await page.evaluate(()=>{const list=document.querySelector('.person-moment-list');list.scrollLeft=list.scrollWidth-list.clientWidth;});
+        if(width<500)assert.equal(await dialog.locator('.person-moment-list').evaluate(node=>node.scrollLeft>0&&node.scrollWidth>node.clientWidth),true,'휴대폰 남은 순간은 가로로 밀어 본다');
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth===document.documentElement.clientWidth),true,'밀기 후에도 가로 넘침 0');
+        if (width === 1440) {
+          // 로그아웃: 팔로우는 공통 로그인 안내만 띄우고 쓰기 요청을 보내지 않는다.
+          await dialog.getByRole('button', { name: '팔로우' }).click();
+          await dialog.locator('.person-act .lt-login-prompt').getByText('로그인하면 이 기능을 사용할 수 있어요.').waitFor({ timeout: 5000 });
+          assert.equal(calls.filter(call => /^(PUT|DELETE) \/api\/community\/follows\//.test(call)).length, 0);
+        }
+        await page.evaluate(() => { location.hash = '#u/missing_fan'; });
+        await dialog.locator('#person-title').getByText('없는 페이지예요', { exact: true }).waitFor({ timeout: 10000 });
+        assert.equal(await dialog.getByRole('link', { name: '둘러보기로 가기' }).getAttribute('href'), '#explore');
+        assert.equal(await dialog.locator('.person-follow,.person-book').count(), 0, '없는 페이지에는 이전 사람의 내용이 남지 않는다');
+        const missing = await pageMetrics(page);
+        assert.deepEqual([missing.docOverflow, missing.dialogOverflow, missing.small, missing.badText], [0, 0, [], false]);
+        const before = calls.length;
+        await page.evaluate(() => { location.hash = '#u/a'; });
+        await dialog.locator('#person-title').getByText('없는 페이지예요', { exact: true }).waitFor();
+        assert.equal(calls.slice(before).filter(call => call.includes('/api/public/people/')).length, 0, '형식이 틀린 아이디는 서버에 묻지 않는다');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    try { await browser?.close(); } finally { await new Promise(resolve => server.close(resolve)); }
+  }
+});
+
+test('#1443 키보드로 열고 닫기: 감상 머리·둘러보기 주인 줄의 @아이디 → 개인 페이지 → Esc·돌아가기', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const tree = createTree({ subject: '공개 트리', title: '키보드 트리', date: '2026-11-20', note: '시험', emotion: '설렘', url: 'https://www.youtube.com/watch?v=' + VIDEOS[0] });
+  const share = { id: 'kshare' + '0'.repeat(18), handle: 'tree_keeper', tree };
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, args: ['--lt-person-1443'] });
+    const ctx = await openContext(browser, base, { width: 1440, height: 900, theme: 'night', people: { tree_keeper: personBody('tree_keeper', 3) }, share });
+    try {
+      const page = await ctx.newPage();
+      const title = page.locator('#person-page #person-title');
+      await page.goto(base + '/v41/#share/' + share.id + '/book', { waitUntil: 'load' });
+      const caption = page.locator('#lt-visitor-caption');
+      const ownerLink = caption.getByRole('link', { name: '@tree_keeper', exact: true });
+      await ownerLink.waitFor({ timeout: 20000 });
+      assert.equal(await ownerLink.getAttribute('href'), '#u/tree_keeper');
+      await ownerLink.focus();
+      await page.keyboard.press('Enter');
+      await title.getByText('@tree_keeper', { exact: true }).waitFor({ timeout: 15000 });
+      assert.equal(new URL(page.url()).hash, '#u/tree_keeper');
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'person-title', '열리면 이름 제목으로 초점');
+      assert.ok(await caption.isHidden(), '개인 페이지에서는 감상 안내 줄을 접는다');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(shareId => {
+       const url=new URL(location.hash, 'https://app.invalid');
+       return url.hash.startsWith('#share/'+shareId+'/book') && !document.getElementById('person-page').open;
+      }, share.id, { timeout: 15000 });
+      await ownerLink.waitFor({ timeout: 15000 });
+      await ownerLink.focus();
+      await page.keyboard.press('Enter');
+      await title.getByText('@tree_keeper', { exact: true }).waitFor({ timeout: 15000 });
+      await page.keyboard.press('Shift+Tab');
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('aria-label')), '돌아가기');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(shareId => {
+       const url=new URL(location.hash, 'https://app.invalid');
+       return url.hash.startsWith('#share/'+shareId+'/book') && !document.getElementById('person-page').open;
+      }, share.id, { timeout: 15000 });
+      // 둘러보기의 주인 거름 줄도 같은 연결이다.
+      await page.evaluate(() => { location.hash = '#explore?owner=tree_keeper'; });
+      const exploreLink = page.locator('#community-panel .community-owner-handle');
+      await exploreLink.waitFor({ timeout: 15000 });
+      await page.locator('#community-panel .community-owner-label').getByText('@tree_keeper의 공개 트리 · 3개', { exact: true }).waitFor({ timeout: 15000 });
+      await exploreLink.focus();
+      await page.keyboard.press('Enter');
+      await title.getByText('@tree_keeper', { exact: true }).waitFor({ timeout: 15000 });
+      assert.equal(await page.locator('#community-panel').evaluate(node => node.open), false, '개인 페이지가 열리면 둘러보기 화면은 닫힌다');
+      await page.keyboard.press('Escape');
+      await exploreLink.waitFor({ timeout: 15000 });
+      assert.equal(new URL(page.url()).hash, '#explore?owner=tree_keeper');
+    } finally { await ctx.close(); }
+  } finally {
+    try { await browser?.close(); } finally { await new Promise(resolve => server.close(resolve)); }
+  }
+});
+
+test('#1443 쇼츠 주인 메뉴 → 개인 페이지 → 뒤로: 보던 순간·재생 위치로, 영상 크기 그대로(390·1440)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, args: ['--lt-person-1443'] });
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      const ctx = await openContext(browser, base, { width, height, theme: 'night', people: { 'gardener-4821': personBody('gardener-4821', 2) } });
+      try {
+        const page = await ctx.newPage();
+        await page.goto(base + '/v41/#explore/moments', { waitUntil: 'load' });
+        const panel = page.locator('#community-moments-panel'), menu = panel.locator('.moments-owner-menu');
+        const current = panel.locator('.moments-frame:not(.moments-next)');
+        const video = panel.locator('.moments-card');
+        const waitMoment = id => page.waitForFunction(value => {
+          const stage = document.querySelector('.moments-stage');
+          return stage && !stage.hidden && stage.dataset.ltMomentsId === value;
+        }, id, { timeout: 15000 });
+        await waitMoment(shortsRows[0].videoId);
+        assert.ok(await current.getAttribute('src'), '들어가면 바로 재생기가 뜬다');
+        await panel.getByRole('button', { name: '다음 순간', exact: true }).click();
+        await waitMoment(shortsRows[1].videoId);
+        await current.evaluate(frame => window.dispatchEvent(new MessageEvent('message', { source: frame.contentWindow, data: { event: 'infoDelivery', info: { currentTime: 18.5, duration: 60 } } })));
+        const baseline = await video.boundingBox();
+        await panel.locator(width === 390 ? '.moments-card-tree' : '.moments-tree-owner').click();
+        const pageLink = menu.getByRole('link', { name: '@gardener-4821 페이지', exact: true });
+        await pageLink.waitFor({ timeout: 15000 });
+        assert.equal(await pageLink.getAttribute('href'), '#u/gardener-4821');
+        assert.deepEqual(await video.boundingBox(), baseline, '주인 메뉴를 열어도 영상 크기와 자리는 그대로');
+        const linkBox = await pageLink.boundingBox();
+        assert.ok(linkBox.height >= 44 && linkBox.width >= 44, '누름 영역 44px');
+        const menuBox = await menu.boundingBox();
+        assert.ok(menuBox.x >= 0 && menuBox.y >= 0 && menuBox.x + menuBox.width <= width && menuBox.y + menuBox.height <= height);
+        await pageLink.click();
+        await page.locator('#person-page #person-title').getByText('@gardener-4821', { exact: true }).waitFor({ timeout: 15000 });
+        assert.equal(await panel.locator('.moments-frame').count(), 0, '개인 페이지로 가면 재생기를 멈추고 거둔다');
+        await page.goBack();
+        await waitMoment(shortsRows[1].videoId);
+        assert.equal(new URL(await current.getAttribute('src')).searchParams.get('start'), '18', '보던 재생 위치로 돌아온다');
+        assert.equal(await page.locator('#person-page').evaluate(node => node.open), false);
+        assert.deepEqual(await video.boundingBox(), baseline, '돌아와도 영상 크기와 자리는 그대로');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    try { await browser?.close(); } finally { await new Promise(resolve => server.close(resolve)); }
+  }
+});

@@ -109,6 +109,7 @@ export function createNavigationRuntime(ctx){
       getHandled:()=>ctx.handledHash,
       setHandled:hash=>{ctx.handledHash=hash;},
       communityScreen:ctx.shellCommunityScreen,
+      personScreen:ctx.shellPersonScreen,
       show:(file,write)=>(0,ctx.show)(file,write),
       choose:(id,momentId,skipShow)=>(0,ctx.choose)(id,momentId,skipShow),
       links:(...args)=>(0,ctx.links)(...args),
@@ -134,7 +135,7 @@ export function createNavigationRuntime(ctx){
       if (event.key !== 'Escape' || (0,ctx.$)('lt-confirm')?.open) return;
       const updates = (0,ctx.$)('updates-panel');
       if (!updates?.open || updates.matches(':modal')) return;
-      if ([...document.querySelectorAll('dialog[open]')].some(d => d !== updates && !(d.id === 'community-panel' && document.body.classList.contains('community-screen')))) return; // 다른 창이 남아 있으면(맨 위 모달 포함) 그 창이 맡는다
+      if ([...document.querySelectorAll('dialog[open]')].some(d => d !== updates && !(d.id === 'community-panel' && document.body.classList.contains('community-screen')) && d.id !== 'person-page')) return; // 다른 창이 남아 있으면(맨 위 모달 포함) 그 창이 맡는다
       event.preventDefault(); shellDialogs.requestClose('updates-panel');
     }, true);
 
@@ -171,6 +172,7 @@ export function createNavigationRuntime(ctx){
       panelBlocked:id=>id==='write-panel'&&(ctx.uploads.busy||ctx.shellQuick.uploads?.busy)?'파일 전송을 마치거나 취소해 주세요.':'',
       openCommunity:dialog=>ctx.shellCommunityScreen?.open?.(dialog),
       closeCommunity:dialog=>ctx.shellCommunityScreen?.close?.(dialog),
+      closePerson:()=>ctx.shellPersonScreen?.close?.(),
       notify:text=>(0,ctx.notify)(text)
     });
 

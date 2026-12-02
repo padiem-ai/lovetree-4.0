@@ -35,6 +35,7 @@ test('프록시 허용 경로 전체가 기대한 핸들러로 간다(빠진 경
   assert.deepEqual(bad, [], '핸들러가 없거나 어긋난 경로: ' + JSON.stringify(bad));
   assert.equal(handlerForPath('/api/public/moments'), 'community', '공개 순간 조회는 커뮤니티 핸들러로');
  assert.equal(handlerForPath('/api/public/visits/' + 'v'.repeat(24)), 'share', '방문 공개 조회는 공유 핸들러로');
+ assert.equal(handlerForPath('/api/public/people/tree_keeper'), 'community', '#1443 개인 페이지 공개 조회는 커뮤니티 핸들러로');
 });
 
 test('#1548 후속 서버 /auth/*는 모든 메서드·하위 경로에서 같은 410을 돌려준다', () => {
