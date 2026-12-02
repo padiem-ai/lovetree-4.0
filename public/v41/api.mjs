@@ -62,9 +62,21 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
       }
       if (response.status === 401 && path.startsWith('/api/') && globalThis.dispatchEvent && typeof Event === 'function') globalThis.dispatchEvent(new Event('lovetree-auth-required'));
       if (binary && response.ok) return {ok:true,status:response.status,blob:await response.blob()};
+      // #1871: 작업공간 읽기는 본문 받기와 JSON 풀기 시간을 구간 기록으로 남긴다.
+      // (이 파일은 책 화면도 불러 쓰므로 구간 기록 모듈을 들이지 않고 여기서 바로 적는다.)
+      const clock = globalThis.performance;
+      const measured = typeof clock?.measure === 'function' && path.startsWith('/api/workspace') && String(init?.method || 'GET').toUpperCase() === 'GET';
+      const bodyStart = measured ? clock.now() : 0;
       const text = await response.text();
+      const parseStart = measured ? clock.now() : 0;
       let payload = null;
       try { payload = text ? JSON.parse(text) : null; } catch { payload = null; }
+      if (measured) {
+        try {
+          clock.measure('lt41:ws-body', { start: bodyStart, end: parseStart });
+          clock.measure('lt41:ws-parse', { start: parseStart, end: clock.now() });
+        } catch { /* 측정 실패는 동작에 영향을 주지 않는다 */ }
+      }
       // 모양뿐 아니라 문서 검증까지 통과해야 서버 기록으로 다룬다.
       // #977: 트리 하나가 어긋났다고 응답 전체를 '서버 없음'으로 버리지 않는다 — 읽을 수 있는
       // 트리는 셸이 열고, 어긋난 트리는 workspace-guard가 빼 둔 뒤 저장 때 그대로 다시 붙인다.
@@ -91,6 +103,11 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
         revision: Number.isSafeInteger(payload?.revision) ? payload.revision : undefined,
         // #1871: 서버가 트리 요약으로 답했는지. 요약을 모르는 옛 서버는 전체 문서를 돌려주므로 거짓이다.
         summary: payload?.summary === true,
+        // #1871: 첫 열기 읽기의 미리보기 본문(트리 요약 목록·고른 트리·설정). 전체 문서로 답하면 없다.
+        open: payload?.open === true,
+        trees: Array.isArray(payload?.trees) ? payload.trees : null,
+        tree: payload?.tree ?? null,
+        prefs: payload?.prefs ?? null,
         writeSubjectBound: payload?.writeSubjectBound === true,
         deltaWrites: payload?.deltaWrites === true,
         themeMissing: payload?.themeMissing === true,
@@ -124,6 +141,9 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
     removeMedia: (name, subject) => call('/api/media/'+encodeURIComponent(name), {method:'DELETE',headers:{'x-lovetree-subject':subject}}),
     fetchMedia: name => call('/api/media/'+encodeURIComponent(name), {method:'GET'}, {binary:true,requestTimeout:60_000}),
     get: () => call('/api/workspace', { method: 'GET', headers: { accept: 'application/json' } }, { requiresRevision: true, requiresState: true }),
+    // #1871: 첫 열기 읽기. 큰 계정은 트리 요약과 고른 트리 하나가 먼저 오고, 그 밖에는 전체 문서가 온다.
+    // 이 읽기를 모르는 옛 서버는 400으로 답한다 — 부른 쪽이 전체 읽기(get)로 돌아간다.
+    open: (treeId = null) => call('/api/workspace?view=open' + (treeId ? '&tree=' + encodeURIComponent(treeId) : ''), { method: 'GET', headers: { accept: 'application/json' } }, { requiresRevision: true }),
     // #1871: 개정만 확인하는 가벼운 읽기. 트리 요약(순간 없음)만 받는다.
     peekRevision: () => call('/api/workspace?view=summary', { method: 'GET', headers: { accept: 'application/json' } }, { requiresRevision: true }),
     // keepalive(창이 닫혀도 요청이 나간다)는 페이지가 숨거나 닫히는 순간의 마지막 저장 몫이다.

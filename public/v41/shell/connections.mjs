@@ -34,11 +34,15 @@ function setConnectionCount(n){
 // 패널 자체는 연결을 만들지 않으므로 보통은 확인 없이 닫힌다(보여 준 것과 저장본이 같기 때문).
 let connectionShown='';
 function connectionDirty(){return $('connection-panel').open&&connectionSignature(window.LT41?.tree,window.LT41?.momentId)!==connectionShown;}
-function links(){viewContext();const c=window.LT41;$('connections').replaceChildren();if(!c){setConnectionCount(0);$('selection-label').textContent='트리를 먼저 불러오세요.';connectionShown='';return;}
+// #1871: 연결 세기에 걸린 시간을 구간 기록으로 남긴다.
+function links(){const clock=globalThis.performance,linksStart=clock?clock.now():0;try{return paintLinks();}finally{try{clock?.measure('lt41:links',{start:linksStart,end:clock.now()});}catch{}}}
+function paintLinks(){viewContext();const c=window.LT41;$('connections').replaceChildren();if(!c){setConnectionCount(0);$('selection-label').textContent='트리를 먼저 불러오세요.';connectionShown='';return;}
  const moment=c.tree.moments.find(m=>m.id===c.momentId);$('selection-label').textContent=moment?.title||'';
  // #601: '이어진 선 N개'는 지도에 실제 그린 연결 선 개수다 — 양 끝 순간이 모두 있는 연결을 센다.
  // (예전에는 선택한 순간에 닿는 선만 세어 대표 계정에서 '이어진 선 0개'로 나왔다.)
- const has=id=>c.tree.moments.some(m=>m.id===id);
+ // #1871: 순간 id를 한 번 모아 두고 견준다(연결마다 순간 목록을 훑으면 순간 수의 제곱이 든다).
+ const momentIds=new Set(c.tree.moments.map(m=>m.id));
+ const has=id=>momentIds.has(id);
  const all=c.tree.edges.filter(e=>has(e.from)&&has(e.to));connectionMoments=c.tree.moments.length;setConnectionCount(all.length);
  const edges=c.tree.edges.filter(e=>e.from===c.momentId||e.to===c.momentId);
  if(!edges.length){const p=document.createElement('p');p.textContent='아직 연결된 다른 순간이 없어요.';$('connections').append(p);}

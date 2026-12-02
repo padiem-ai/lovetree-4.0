@@ -243,3 +243,63 @@ test('#1428: 길 생성·정렬·삭제·저장 검증은 두 도메인 사본�
   assert.deepEqual(server.normalizePaths([{...a4.paths[0],momentIds:[]}],a4.moments),
                    screen.normalizePaths([{...b4.paths[0],momentIds:[]}],b4.moments));
 });
+
+// ---- #1871: 부모를 따라 올라가는 고리 검사를 순간마다 한 번만 지나게 바꿨다. 판정·문구는 예전과 같아야 한다.
+const CYCLE_CLOCK = '2026-11-01T00:00:00.000Z';
+const cycleTree = moments => ({ version: 1, trees: [{ id: 't', subject: '별', title: '별, 나의 순간들', createdAt: CYCLE_CLOCK, updatedAt: CYCLE_CLOCK, moments }] });
+const plainMoment = (id, parentId) => ({ id, parentId, links: [], createdAt: CYCLE_CLOCK, title: '순간', date: '2026-11-01' });
+
+test('#1871 고리 검사: 고리·없는 부모·정상 모양에서 예전 검사와 같은 판정·같은 문구를 낸다(두 벌 모두)', () => {
+  // 예전 검사: 순간마다 뿌리까지 다시 오른다.
+  const legacy = moments => {
+    const byId = new Map(moments.map(moment => [moment.id, moment]));
+    for (const moment of moments) {
+      let current = moment;
+      const seen = new Set();
+      while (current.parentId !== null) {
+        if (seen.has(current.id)) return '순간 연결이 원을 이루고 있어요.';
+        seen.add(current.id);
+        current = byId.get(current.parentId);
+        if (!current) return '연결된 순간이 파일에 없어요.';
+      }
+    }
+    return null;
+  };
+  let seedValue = 20261202;
+  const random = () => (seedValue = (seedValue * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const seenOutcomes = new Set();
+  for (let round = 0; round < 600; round += 1) {
+    const count = 2 + Math.floor(random() * 9);
+    const ids = Array.from({ length: count }, (_, i) => 'm' + i);
+    // 시작 순간은 하나. 나머지의 부모는 아무 순간(자기 자신·뒤 순간 포함)이거나 없는 id다.
+    const moments = ids.map((id, i) => plainMoment(id, i === 0 ? null : random() < 0.08 ? 'ghost' : ids[Math.floor(random() * count)]));
+    const expected = legacy(moments);
+    seenOutcomes.add(expected);
+    for (const [name, domain] of [['서버', server], ['화면', screen]]) {
+      let message = null;
+      try { domain.validateState(cycleTree(moments)); } catch (error) { message = error.message; }
+      assert.equal(message, expected, name + ' ' + JSON.stringify(moments.map(moment => moment.parentId)));
+    }
+  }
+  assert.equal(seenOutcomes.size, 3, '정상·고리·없는 부모가 모두 나왔다');
+});
+
+test('#1871 고리 검사: 한 줄로 길게 이어진 트리도 순간 수에 비례하는 시간에 검증한다(두 벌 모두)', () => {
+  const chain = count => cycleTree(Array.from({ length: count }, (_, i) => plainMoment('m' + i, i ? 'm' + (i - 1) : null)));
+  for (const [name, domain] of [['서버', server], ['화면', screen]]) {
+    const time = count => {
+      const state = chain(count);
+      let best = Infinity;
+      for (let round = 0; round < 7; round += 1) {
+        const started = process.hrtime.bigint();
+        domain.validateState(state);
+        best = Math.min(best, Number(process.hrtime.bigint() - started));
+      }
+      return best;
+    };
+    time(300); // 워밍업
+    const small = time(750), large = time(3000);
+    // 순간 4배 → 비례하면 4배 안팎, 순간마다 뿌리까지 다시 오르면 16배 안팎. 넉넉하게 10배 밑이면 선형이다.
+    assert.ok(large < small * 10, `${name}: 순간 750개 ${small}ns, 3000개 ${large}ns`);
+  }
+});

@@ -700,11 +700,14 @@ window.addEventListener('message', e => {
 function projectReplayPath() {
   const ids = [],
     seen = new Set();
+  // #1871: 다음 순간은 id로 한 번 모아 두고 찾는다(순간마다 목록을 훑으면 순간 수의 제곱이 든다).
+  const byId = new Map();
+  for (const item of LTDEMO.moments) if (!byId.has(item.id)) byId.set(item.id, item);
   let m = LTDEMO.moments[0];
   while (m && !seen.has(m.id)) {
     ids.push(m.id);
     seen.add(m.id);
-    m = LTDEMO.moments.find(x => x.id === m.next);
+    m = byId.get(m.next);
   }
   return ids;
 }
@@ -866,8 +869,16 @@ function fitWideSurfaceBackground() {
   surface.style.right = Math.min(48, worldSize.w - (width + 24 - view.x) / zoom) + 'px';
 }
 function applyView(animated = false) {
+  // #1871: 배치 계산과 카드 그리기 시간을 구간 기록으로 남긴다.
+  const clock = globalThis.performance;
+  const layoutStart = clock ? clock.now() : 0;
   applyViewLayout(animated);
+  const drawStart = clock ? clock.now() : 0;
   syncCardNodes();
+  try {
+    clock?.measure('lt41:layout', { start: layoutStart, end: drawStart });
+    clock?.measure('lt41:draw', { start: drawStart, end: clock.now() });
+  } catch {}
 }
 function applyViewLayout(animated = false) {
   growBoard();
@@ -1017,7 +1028,10 @@ function probeCardSizes(list, featured) {
   wrap.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden;pointer-events:none';
   wrap.append(...tpl.content.children);
   cardLayer.appendChild(wrap);
+  const clock = globalThis.performance;
+  const probeStart = clock ? clock.now() : 0;
   const sizes = [...wrap.children].map(el => ({ id: el.dataset.id, w: el.offsetWidth, h: el.offsetHeight }));
+  try { clock?.measure('lt41:layout', { start: probeStart, end: clock.now() }); } catch {}
   wrap.remove();
   return sizes;
 }

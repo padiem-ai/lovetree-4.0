@@ -51,9 +51,16 @@
   // #1001 (3): 순간 변환을 한 함수로 — 처음 그림과 모델 전용 갱신(refresh)이 같은 모양을 쓴다.
   function projectMoments(tree, context) {
     const demo = tree.demoData;
+    // #1871: 부모 간선을 출발 순간별로 한 번 모아 둔다(순간마다 간선 전체를 훑으면 순간 수의 제곱이 든다). 순서는 간선 순서 그대로다.
+    const outgoingOf = new Map();
+    for (const e of (demo ? [] : tree.edges)) {
+      if (e.kind !== 'parent') continue;
+      const list = outgoingOf.get(e.from);
+      if (list) list.push(e); else outgoingOf.set(e.from, [e]);
+    }
     return demo ? demo.moments.map(m => ({...m})) : tree.moments.map(m => {
     const media=window.LTMedia?.describe(m.url||'');
-    const outgoing = tree.edges.filter(e => e.kind === 'parent' && e.from === m.id);
+    const outgoing = outgoingOf.get(m.id) || [];
     return {id:m.id,title:m.title,date:m.date,emotion:m.emotion,memo:m.note,mediaMetadata:m.mediaMetadata||null,startSeconds:m.startSeconds,endSeconds:m.endSeconds,
       whyNext:outgoing.map(e=>e.reason).filter(Boolean).join(' / '),
       kind:context.exampleMedia?.[m.id]?.type||(media?.kind==='photo'?'photo':media?.kind==='video'||media?.kind==='youtube'?'video':m.url?'link':'memo'),
@@ -63,7 +70,11 @@
       x:m.x,y:m.y,rot:m.rot,pinStyle:m.pinStyle,cardStyle:m.cardStyle,color:m.color,keywords:m.keywords||[],createdAt:m.createdAt,importedFrom:m.importedFrom};
     });
   }
+  // #1871: 화면 모델(순간 변환)에 걸린 시간을 구간 기록으로 남긴다.
+  const clock = globalThis.performance;
+  const modelStart = clock ? clock.now() : 0;
   const moments = projectMoments(tree, context);
+  try { clock?.measure('lt41:view-model', {start: modelStart, end: clock.now()}); } catch {}
   if(context.source==='server')addEventListener('DOMContentLoaded',()=>{for(const label of document.querySelectorAll('#detail .section .label'))if(label.textContent==='감상 예시'){label.textContent='내 기록';label.nextElementSibling.textContent='상단에서 수정·연결을 관리할 수 있어요.';}});
   if(typeof document!=='undefined')addEventListener('DOMContentLoaded',()=>{
     /* #951 ⑤: 지도 상세 판은 화면(network.js)이 사진·영상을 스스로 그린다(#detailPlayer) — 여기서 또 넣으면 두 번 보인다. */

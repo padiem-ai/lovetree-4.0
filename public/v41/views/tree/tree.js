@@ -132,11 +132,14 @@ function draw() {
   state.wood = woodOf(layout, style);
   state.infoOf = new Map(state.wood.map((info) => [info.e.to, info]));
   perf.layoutMs = performance.now() - t0;
+  const drawStart = performance.now();
+  try { performance.measure('lt41:layout', { start: t0, end: drawStart }); } catch { /* 측정 실패는 그리기에 영향을 주지 않는다 */ }
   cardsEl.replaceChildren();
   cardStore.clear();
   drawGround(layout, style);
   setPick(state.pick);
   perf.drawMs = performance.now() - t0;
+  try { performance.measure('lt41:draw', { start: drawStart, end: performance.now() }); } catch {}
   tell();
 }
 

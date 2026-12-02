@@ -519,7 +519,10 @@ if(typeof addEventListener==='function')addEventListener('message',e=>{
 
       mountThumbFallback(document);
       ensureView();view.mount(viewCtx());
+      // #1871: 첫 그리기에 걸린 시간을 구간 기록으로 남긴다.
+      var drawClock=globalThis.performance,drawStart=drawClock?drawClock.now():0;
       renderShelf();renderResumeCard();bind();if(!visiting)readPublicFlags();
+      try{drawClock?.measure('lt41:draw',{start:drawStart,end:drawClock.now()});}catch(error){}
       // #1839 1단계: 서재 위쪽 '내 순간 찾기' 입구. 로그아웃·공유 감상이면 모듈이 스스로 붙지 않는다.
       try{mountShelfMomentSearch({openMoment:openMomentInShelf,getBooks:function(){return books;}});}catch(error){}
       globalThis.LT41_viewPainted?.('shelf', visible => visible('#shelfRail .empty') ||

@@ -3,6 +3,7 @@
 // shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다(원칙 7).
 // 셸은 자기 상태(member·source·window.LT41·업로드)를 읽기 함수로 넘기고, 이 파일은 패널만 만진다.
 import {parentCandidates, coverModeOf, latestMomentId, validateRange, startFromUrl, fillStartFromUrl, formatTimecode} from '../domain.mjs';
+import {memberPrefs} from '../member-session.mjs';
 // #876: 같은 영상 판정(quick-intake 한 벌)과 안내 창 날짜 표기(book-usability 한 벌) — 새 규칙을 만들지 않는다.
 import {findSameVideoInTree, treesWithSameVideo, sameMomentNoun} from '../quick-intake.mjs';
 import {formatDisplayDate} from '../book-usability.mjs';
@@ -85,7 +86,7 @@ export function createPanels(deps) {
     if (mode !== 'edit') return m ? `새 순간 추가 · ${m.title}에서 이어집니다.` : '';
     const treeTitle = displayTreeTitle(String(window.LT41?.tree?.title || window.LT41?.tree?.subject || '') || '트리');
     let dateText = '';
-    try { dateText = formatDisplayDate(m.date, getMember()?.state?.()?.prefs?.dateStyle) || ''; } catch { dateText = ''; }
+    try { dateText = formatDisplayDate(m.date, memberPrefs(getMember())?.dateStyle) || ''; } catch { dateText = ''; }
     return `${treeTitle} · ${dateText || m.date || ''}`.replace(/ · $/, '');
   }
   // #1097: 이전 순간 썸네일 — YouTube는 썸네일, 사진은 그 주소, 그 밖은 빈 칸(색 사각형은 호출 쪽이 그린다).

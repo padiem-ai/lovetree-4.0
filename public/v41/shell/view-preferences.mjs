@@ -7,6 +7,7 @@ import {paintLoginLinks,paintThemeControls,applyTheme as applyThemeFor,toggleThe
 import {normalizeTitleDisplay, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment, normalizeBookDisplay, normalizeShelfView, coverModeOf, normalizeCoverDesign} from "../domain.mjs";
 import {backfillVideoTitles} from "../title-backfill.mjs";
 import {isVisitMode,readVisitPrefs,readVisitTheme,setVisitTheme} from "../visit-mode.mjs";
+import {memberPrefs} from "../member-session.mjs";
 
 export function createViewPreferences(ctx){
   let backfillStarted, backfillAttempted;
@@ -20,7 +21,7 @@ export function createViewPreferences(ctx){
   }
 
   // #347 후속: 계정 제목 보기 설정. 계정 상태(state.prefs.titleDisplay)에 저장하고 화면에 알린다.
-  function currentPrefs(){if(isVisitMode())return readVisitPrefs()||{titleDisplay:'both'};try{return ctx.member?.state?.().prefs||{titleDisplay:'both'}}catch{return {titleDisplay:'both'}}}
+  function currentPrefs(){if(isVisitMode())return readVisitPrefs()||{titleDisplay:'both'};try{return memberPrefs(ctx.member)||{titleDisplay:'both'}}catch{return {titleDisplay:'both'}}}
 
   function titleDisplayValue(){return normalizeTitleDisplay(currentPrefs().titleDisplay)}
 
@@ -36,7 +37,7 @@ export function createViewPreferences(ctx){
    if(isVisitMode())return;
    if(!ctx.member?.snapshot().owned){(0,ctx.notify)('로그인한 뒤 제목 보기를 바꿀 수 있어요.');return;}
    try{ctx.member.apply('setPrefs',{titleDisplay:value});}catch(e){(0,ctx.notify)('제목 보기를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');return;}
-   if(window.LT41)window.LT41.prefs=ctx.member.state().prefs;
+   if(window.LT41)window.LT41.prefs=memberPrefs(ctx.member);
    rememberTitleDisplay(titleDisplayValue());
    paintTitleDisplayControls();
    postTitleDisplay();
@@ -45,7 +46,7 @@ export function createViewPreferences(ctx){
   // #1094: 책/목록 보기 선택. 계정 상태(state.prefs.bookDisplay)에 저장하고 기기 미러(lt41.bookDisplay)에 함께 둔다
   // (날짜 표기·제목 보기와 같은 길). 머리줄 묶음(.view-toggle)과 설정 창의 같은 data-book-display 단추 두 칸을 칠한다.
   // 서재 안의 프레임은 누르는 순간 부모의 prefs와 미러를 함께 읽어, 중간 화면 없이 고른 방식으로 연다.
-  function currentBookDisplay(){if(isVisitMode())return normalizeBookDisplay(readVisitPrefs()?.bookDisplay);try{return normalizeBookDisplay(ctx.member?.state?.().prefs?.bookDisplay)}catch{return readBookDisplay(localStorage)}}
+  function currentBookDisplay(){if(isVisitMode())return normalizeBookDisplay(readVisitPrefs()?.bookDisplay);try{return normalizeBookDisplay(memberPrefs(ctx.member)?.bookDisplay)}catch{return readBookDisplay(localStorage)}}
 
   function rememberBookDisplay(value){writeBookDisplay(localStorage,value)}
 
@@ -56,7 +57,7 @@ export function createViewPreferences(ctx){
    const next=normalizeBookDisplay(value);
    if(!ctx.member?.snapshot().owned){(0,ctx.notify)('로그인한 뒤 보기 방식을 바꿀 수 있어요.');return;}
    try{ctx.member.apply('setPrefs',{bookDisplay:next});}catch(e){(0,ctx.notify)('보기 방식을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');return;}
-   if(window.LT41)window.LT41.prefs=ctx.member.state().prefs;
+   if(window.LT41)window.LT41.prefs=memberPrefs(ctx.member);
    rememberBookDisplay(currentBookDisplay());
    paintBookDisplayControls();
   }
@@ -64,7 +65,7 @@ export function createViewPreferences(ctx){
   // #1093: 서재 진열 방식(선반/회전)도 같은 길로 저장하고, 서재 화면에 바로 알린다.
   // #1366: 값이 없거나 잘못된 값이면 회전이 기본이다. 저장된 'shelf'는 그대로 유지한다.
   const shelfViewOf=value=>value==='shelf'?'shelf':'carousel';
-  function currentShelfView(){if(isVisitMode())return shelfViewOf(readVisitPrefs()?.shelfView);try{return shelfViewOf(ctx.member?.state?.().prefs?.shelfView)}catch{return shelfViewOf(readShelfView(localStorage))}}
+  function currentShelfView(){if(isVisitMode())return shelfViewOf(readVisitPrefs()?.shelfView);try{return shelfViewOf(memberPrefs(ctx.member)?.shelfView)}catch{return shelfViewOf(readShelfView(localStorage))}}
 
   function rememberShelfView(value){writeShelfView(localStorage,value)}
 
@@ -75,7 +76,7 @@ export function createViewPreferences(ctx){
    const next=shelfViewOf(value);
    if(!ctx.member?.snapshot().owned){(0,ctx.notify)('로그인한 뒤 진열 방식을 바꿀 수 있어요.');return;}
    try{ctx.member.apply('setPrefs',{shelfView:next});}catch(e){(0,ctx.notify)('진열 방식을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');return;}
-   if(window.LT41)window.LT41.prefs=ctx.member.state().prefs;
+   if(window.LT41)window.LT41.prefs=memberPrefs(ctx.member);
    rememberShelfView(currentShelfView());
    paintShelfViewControls();
    try{(0,ctx.$)('view').contentWindow.postMessage({type:MSG.shelfView,value:currentShelfView()},location.origin)}catch{}
@@ -86,7 +87,7 @@ export function createViewPreferences(ctx){
   const shelfOpenModeOf=value=>value==='direct'?'direct':'preview';
   function currentShelfOpenMode(){
     const owned=ctx.member?.snapshot?.().owned===true;
-    if(owned){try{return shelfOpenModeOf(ctx.member.state().prefs?.shelfOpenMode)}catch{}}
+    if(owned){try{return shelfOpenModeOf(memberPrefs(ctx.member)?.shelfOpenMode)}catch{}}
     try{return shelfOpenModeOf(localStorage.getItem('lt41.shelfOpenMode'))}catch{return 'preview'}
   }
   function rememberShelfOpenMode(value){try{localStorage.setItem('lt41.shelfOpenMode',shelfOpenModeOf(value))}catch{}}
@@ -101,7 +102,7 @@ export function createViewPreferences(ctx){
     const next=shelfOpenModeOf(value);
     if(ctx.member?.snapshot?.().owned){
       try{ctx.member.apply('setPrefs',{shelfOpenMode:next});}catch{ctx.notify('서재 책 열기 설정을 저장하지 못했어요. 다시 시도해 주세요.');return false;}
-      if(window.LT41)window.LT41.prefs=ctx.member.state().prefs;
+      if(window.LT41)window.LT41.prefs=memberPrefs(ctx.member);
     }
     rememberShelfOpenMode(next);
     paintShelfOpenModeControls();
@@ -120,7 +121,7 @@ export function createViewPreferences(ctx){
     if(isVisitMode())return applyThemeFor(ctx.current,theme===undefined?(readVisitTheme()||readTheme(localStorage)):theme);
     // #1598: 내 기록에서는 계정 선호값(미저장 사용자 선택 포함)을 우선한다.
     const owned=ctx.member?.snapshot?.().owned===true;
-    const accountTheme=owned?ctx.member?.state?.()?.prefs?.theme:null;
+    const accountTheme=owned?memberPrefs(ctx.member)?.theme:null;
     const effective=theme===undefined?memberPreferredTheme({owned,accountTheme,deviceTheme:readTheme(localStorage)}):theme;
     if(owned&&effective!==readTheme(localStorage))writeTheme(localStorage,effective);
     return applyThemeFor(ctx.current,effective);
@@ -148,7 +149,7 @@ export function createViewPreferences(ctx){
     if(ctx.member?.snapshot().owned){
       try{
         ctx.member.apply('setPrefs',{theme});
-        if(window.LT41)window.LT41.prefs=ctx.member.state().prefs;
+        if(window.LT41)window.LT41.prefs=memberPrefs(ctx.member);
       }catch(error){
         (0,ctx.notify)('테마를 계정에 저장하지 못했어요. 다시 시도해 주세요.');
       }
@@ -158,7 +159,7 @@ export function createViewPreferences(ctx){
   function toggleTheme(){
     if(isVisitMode())return setTheme(nextTheme(readVisitTheme()||readTheme(localStorage)));
     const owned=ctx.member?.snapshot?.().owned===true;
-    const current=memberPreferredTheme({owned,accountTheme:owned?ctx.member?.state?.()?.prefs?.theme:null,deviceTheme:readTheme(localStorage)});
+    const current=memberPreferredTheme({owned,accountTheme:owned?memberPrefs(ctx.member)?.theme:null,deviceTheme:readTheme(localStorage)});
     return setTheme(nextTheme(current));
   }
   Object.defineProperties(ctx,{

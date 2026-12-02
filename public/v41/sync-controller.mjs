@@ -1,5 +1,6 @@
 import { EMPTY_STATE, validateState } from './domain.mjs';
-import { guardWorkspaceState } from './workspace-guard.mjs';
+import { guardWorkspaceState, workspaceSkeletonOk } from './workspace-guard.mjs';
+import { phase, phaseMark, phaseNow, phaseEnd } from './perf-phase.mjs';
 import { readCachedWorkspace, readLoginSubject, rememberLoginSubject, forgetLoginSubject, writeCachedWorkspace, clearCachedWorkspace, WORKSPACE_CACHE_MAX_BYTES } from './workspace-cache.mjs';
 
 const LABELS = {
@@ -69,6 +70,8 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   }),
   schedule = (fn, ms) => setTimeout(fn, ms), cancelSchedule = handle => clearTimeout(handle),
   onGuard = () => {}, onChange = () => {}, navigate = url => globalThis.location.assign(url),
+  // #1871: 첫 열기 미리보기를 그린 뒤 그 화면이 보일 때까지 기다리는 자리. 전체 문서 적용이 첫 그림을 막지 않게 한다.
+  afterPreview = async () => {},
   // #1871: 큰 기록에서 저장 한 번이 문서 전체를 몇 번씩 문자열로 만들고 풀지 않게 한다. 기본값은 기존 방식 그대로다.
   // serialize: 상태 → 비교용 문자열. diffState: (확인된 상태, 지금 상태) → 델타 — 지정하면 JSON을 풀지 않고 트리 객체끼리 견준다.
   serialize = state => JSON.stringify(state), diffState = null}) {
@@ -79,16 +82,18 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   let deltaUnusable = false;
   // #1871: 개정 확인을 요약으로 하는 길. 서버가 요약으로 답하지 않으면(옛 서버) 이 세션에서는 전체 읽기로 돌아간다.
   let peekUnusable = false;
+  // #1871: 첫 열기 읽기(view=open)를 모르는 서버(400)면 이 세션에서는 전체 읽기만 쓴다.
+  let openUnusable = false;
   let closed = false;
   const pendingSaveWaits = new Set();
   // #977: 형식이 어긋난 트리는 읽을 때 트리 하나씩 검사해 빼고 연다(#986에서 원본 보존은
   // 서버 몫이 됐다 — 서버가 저장할 때 격리 원본을 다시 붙이고, 응답에는 빠진 개수만 온다).
   const adoptState = (raw, quarantined = 0) => {
-    const read = guardWorkspaceState(raw);
+    const read = phase('guard', () => guardWorkspaceState(raw));
     // 서버가 읽지 못해 빼 둔 트리는 개수만 응답에 온다. 화면에서도 그 개수로 안내한다.
     if (Number.isSafeInteger(quarantined) && quarantined > 0) read.quarantined = quarantined;
     if (read.skipped.length || read.repaired.length || read.quarantined) onGuard(read);
-    replaceState(read.state);
+    phase('adopt', () => replaceState(read.state));
     return read;
   };
   // 이슈 644 3번: 마지막으로 서버에 저장된 뒤 이 화면에서 고친 횟수. 충돌 띠가 "고친 N개"로 알릴 때 쓴다.
@@ -109,7 +114,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     : '다른 곳에서 기록이 바뀌었어요. 이 화면에서 고친 내용은 따로 보관해 둘게요.';
   // 저장본 먼저 그리기는 이 컨트롤러의 첫 start()에서만 한다(재시도가 화면을 옛 기록으로 되돌리지 않게).
   let cachePainted = false;
-  const emit = value => { current = value; onChange(value); listener(value); return value; };
+  const emit = value => { current = value; onChange(value); listener(value); if (value.phase === 'synced') phaseMark('synced'); return value; };
   const actions = { login: [{name:'login',label:'로그인'}], logout: [{name:'logout',label:'로그아웃'}],
     retry: [{name:'retry',label:'다시 시도'}], backup: [{name:'backup',label:'백업 내려받기'}] };
 
@@ -259,15 +264,33 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     const gen = generation;
     resetRateRetry();
     emit(status({phase:'checking'}));
+    let paintedFromCache = false;
     if (!cachePainted) {
       cachePainted = true;
       // A-18: 로그인 표식의 계정과 저장본 계정이 같을 때만 먼저 그린다. 다르거나 모르면 그리지 않고
       // 서버 응답을 기다린다(빈 틀 그대로) — 같은 브라우저를 다른 계정이 쓰면 옛 기록이 잠깐 보였다.
-      const cached = readCachedWorkspace(cacheStorage, readLoginSubject(cacheStorage));
+      const cached = phase('cache-read', () => readCachedWorkspace(cacheStorage, readLoginSubject(cacheStorage)));
       // 저장본은 서버 응답 전 첫 화면용일 뿐이다. phase은 checking 그대로 → 편집 잠금·서버본 우선.
-      if (cached) replaceState(cached.state);
+      if (cached) { phase('cache-paint', () => replaceState(cached.state)); paintedFromCache = true; }
     }
-    const result = await api.get();
+    // #1871 첫 열기: 기기 저장본으로 그리지 못했으면 서버에 '열기' 읽기를 먼저 청한다.
+    //   - 작은 계정은 전체 문서가 그대로 온다 → 아래 일반 읽기와 똑같이 이어 간다(요청 한 번, 예전과 같다).
+    //   - 큰 계정은 트리 요약과 고른 트리 하나가 먼저 온다 → 그것으로 화면을 먼저 그리고(편집은 잠긴 채),
+    //     전체 문서를 받아 평소대로 확인한다. 전체 문서 적용은 미리보기 화면이 그려진 뒤로 미룬다.
+    let result = null, previewed = false;
+    if (!paintedFromCache && !openUnusable && typeof api.open === 'function') {
+      const opened = await api.open();
+      if (gen !== generation) return current;
+      if (opened.ok && opened.preview === true) {
+        phase('preview-paint', () => replaceState(opened.state));
+        previewed = true;
+      } else if ((opened.ok && workspaceSkeletonOk(opened.state)) || opened.status === 401 || opened.code === 'unauthenticated') result = opened;
+      else if (!opened.skipped) openUnusable = true;
+    }
+    if (!result) {
+      const [full] = await Promise.all([api.get(), previewed ? Promise.resolve().then(afterPreview).catch(() => {}) : null]);
+      result = full;
+    }
     if (gen !== generation) return current;
     if (!result.ok) {
       owned = false; revision = null; dirty = false; attempt = null;
@@ -295,14 +318,15 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     // 서버가 확인한 계정을 로그인 표식으로 남긴다 — 다음 접속에서 같은 계정일 때만 저장본을 먼저 그린다.
     rememberLoginSubject(cacheStorage, activeSubject);
     adoptState(result.state, result.quarantined);
-    { const adopted = getState(); setAck(result.serverStateSerial === null ? null : serialize(adopted), adopted); }
-    writeCachedWorkspace(cacheStorage, activeSubject, getState(), serialize(getState()).length);
+    { const adopted = getState(); setAck(result.serverStateSerial === null ? null : phase('serialize', () => serialize(adopted)), adopted); }
+    phase('cache-write', () => writeCachedWorkspace(cacheStorage, activeSubject, getState(), serialize(getState()).length));
     if (restorePendingDraft(activeSubject, revision)) return current;
     return emit(status({phase:'synced',actions:actions.logout}));
   }
 
   async function push(options = {}) {
     if (closed || !owned || revision === null || inflight || !dirty || current.phase === 'conflict') return current;
+    const pushStart = phaseNow();
     const stateNow = getState();
     const serial = serialize(stateNow);
     // 확인된 서버 본문과 같고 미확인 요청도 없으면 새 개정·키를 만들지 않는다.
@@ -327,6 +351,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
         usePatch = !!delta && (delta.trees.upsert.length > 0 || delta.trees.remove.length > 0 || delta.treeOrder !== null || delta.prefs !== null);
       } catch { delta = null; usePatch = false; }
     }
+    phaseEnd('push-prepare', pushStart);
     let answer;
     try {
       answer = usePatch
