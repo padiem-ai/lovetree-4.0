@@ -67,8 +67,11 @@ extraCSS += `
 .index-sticky{display:contents}
 .index-pick-bar{display:none}
 .index-row-title{display:inline}
+.orbit-dialog:has(.index-list){display:flex;flex-direction:column;max-height:88dvh}
+.index-list{box-sizing:border-box;flex:1 1 auto;min-height:0;max-height:none;overflow:auto;grid-template-columns:minmax(0,1fr)}
+.index-list [data-lt-moment-row]{min-width:0}
 @media(max-width:650px){
-.index-list{padding:0 14px 92px;gap:8px;min-width:0}
+.index-list{padding:0 14px 92px;gap:8px;min-width:0;min-inline-size:0;max-inline-size:none;justify-self:stretch}
 .index-sticky{position:sticky;top:0;z-index:6;display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:start;gap:8px;align-self:start;padding:6px 0;background:#151118;box-shadow:0 10px 18px -14px #000000a6}
 :host([data-lt-theme=garden]) .index-sticky{background:var(--lt-paper,#f7f0e8)}
 .orbit-dialog:not(#guidePanel) .index-sticky .close{position:static;grid-column:2;grid-row:1;justify-self:end}
@@ -100,6 +103,25 @@ extraCSS += `
 }
 `;
 extraCSS += '@media(min-width:651px){.detail-grid{padding-left:64px;padding-right:64px}}@media(max-width:650px){.detail-grid{padding-top:60px}.detail-nav{top:6px;transform:none}.detail-nav--prev{left:12px}.detail-nav--next{left:64px;right:auto}.detail-nav-note{top:20px}}';
+extraCSS += `
+.orbit-dialog:has(.index-list){overflow:hidden}
+.orbit-dialog:has(.detail-scroll){display:flex;flex-direction:column;max-height:88dvh;overflow:hidden}
+.detail-head{position:relative;z-index:10;display:flex;align-items:center;gap:8px;flex:0 0 54px;height:54px;box-sizing:border-box;padding:0 64px 0 12px;background:#151118}
+:host([data-lt-theme=garden]) .detail-head{background:var(--lt-paper,#fffdf8)}
+.detail-head .detail-nav{position:static;top:auto;left:auto;right:auto;transform:none;flex:none}
+.detail-head .detail-nav-note{top:50%;left:50%;transform:translate(-50%,-50%)}
+.detail-scroll{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+.detail-scroll .detail-grid{padding-top:0}
+@media(min-width:651px){
+.index-list{padding:0 35px 35px}
+.index-sticky{position:sticky;top:0;z-index:6;display:block;margin:0 -35px;padding:56px 35px 0;background:#151118;box-shadow:0 10px 18px -14px #000000a6}
+:host([data-lt-theme=garden]) .index-sticky{background:var(--lt-paper,#f7f0e8)}
+}
+@media(max-width:650px){
+.detail-head{flex-basis:52px;height:52px}
+.detail-scroll .detail-grid{padding-top:16px}
+.orbit-dialog:not(#guidePanel):has(.detail-scroll){height:100dvh;max-height:100dvh}
+}`;
 // #426: 최근 순간 카드 — 궤도의 금빛 내 카드(.card.mine)와 같은 결(테두리·이중선·금빛 번짐). 390에서는 폭=화면-32px, 세로 썸네일 높이 제한.
 // 261118 대표 지적 1번(이슈 #884): 카드 층 아래 경계를 둔 것이 바닥에 빈 회색 띠를 만들었다 —
 // .world 를 다시 바닥까지 이어 붙이고(링크 줄은 셸이 위에 그리므로 그대로 보인다), 잘림도 거둔다.
@@ -116,9 +138,8 @@ extraCSS+=`.recent-head{position:relative;display:inline-flex;align-items:baseli
 extraCSS+=`.recent-title-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.recent-meta strong,.recent-meta small{pointer-events:auto;cursor:pointer}.recent-head,.recent-change{pointer-events:auto}.recent-open:hover~.recent-meta,.recent-meta:has(strong:hover),.recent-meta:has(small:hover){--lt-recent-meta-bg:var(--lt-role-hover-bg)}.recent-open:focus-visible{outline:0}.recent-open:focus-visible~.recent-meta{--lt-recent-meta-bg:var(--lt-role-hover-bg);box-shadow:inset 0 0 0 2px var(--lt-gold)}.recent-detail-cue{flex:none;margin-left:auto;font-size:12px;font-weight:500;color:var(--lt-muted);opacity:0;transition:opacity .18s ease}.recent-open:hover~.recent-meta .recent-detail-cue,.recent-meta:has(strong:hover) .recent-detail-cue,.recent-open:focus-visible~.recent-meta .recent-detail-cue{opacity:1}@media(max-width:650px),(hover:none){.recent-detail-cue{opacity:1}}@media(prefers-reduced-motion:reduce){.recent-meta,.recent-detail-cue{transition:none}}`;
 // #1109: 정리 창과 같은 닫기 단추·뒤 덮개·390 꽉 찬 창 규칙.
 extraCSS+=`.orbit-dialog:not(#guidePanel)::backdrop{background:rgba(3,3,7,.85);backdrop-filter:blur(12px)}.orbit-dialog:not(#guidePanel) .close{box-sizing:border-box;width:44px;height:44px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px solid #615364;border-radius:50%;background:#ffffff07;font-size:24px;line-height:1;color:inherit;position:absolute;right:12px;top:10px;z-index:7}@media(max-width:520px){.orbit-dialog:not(#guidePanel){width:100vw;max-width:none;height:100dvh;max-height:100dvh;inset:0;margin:0;border:0;border-radius:0}.orbit-dialog:not(#guidePanel) .close{top:8px;right:8px;background:#151118e6}}`;
-// #1887: 꽉 찬 휴대폰 순간 상세 창은 내용을 내려도 닫기 단추가 화면 오른쪽 위에 남는다(처음 자리는 그대로).
-// 세로 영상(쇼츠) 상세는 영상 위에 단추가 올라가지 않도록 손대지 않는다.
-extraCSS+=`@media(max-width:520px){.orbit-dialog:not(#guidePanel):not(:has(.detail-image--vertical))>.close{position:fixed}}`;
+// #1887 후속: 상세 창은 스크롤되지 않는 머리 줄(.detail-head) + 그 아래에서만 스크롤되는 본문(.detail-scroll)으로
+// 나눠 닫기 단추가 처음 자리(오른쪽 위)에 남는다. 쇼츠 영상은 머리 줄 아래에서 크기 그대로 시작해 단추와 겹치지 않는다.
 // #1077: 바닥 링크·새 소식 카드 자리를 지나는 예시 카드는 그 구간만 투명하게(자리와 장수는 유지).
 extraCSS+=`.card.lt-under-link{opacity:0}\n.card .surface .lt-orbit-texture{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:var(--fit,cover);object-position:var(--pos,50% 50%);transform:scale(1.02);pointer-events:none}\n.card.fitContain .surface .lt-orbit-texture{padding:7px;object-fit:contain;transform:scale(.94)}\n.card .surface.lt-textured img{opacity:0;filter:none}.card .surface:not(.lt-textured) img{filter:saturate(var(--sat,.66)) brightness(var(--bright,.86)) var(--lt-orbit-depth,brightness(1))}\n.card.memo .surface{filter:var(--lt-orbit-depth,brightness(1))}\n:host(:not([data-lt-busy])) .card:is(:hover,:focus-visible,.hovered) .surface.lt-textured .lt-orbit-texture{opacity:0}:host(:not([data-lt-busy])) .card:is(:hover,:focus-visible,.hovered) .surface.lt-textured img{opacity:1;filter:saturate(.9) brightness(1.06) var(--lt-orbit-depth,brightness(1))}\n.card::before,.card>.lt-shadow-hover,.card>.lt-shadow-busy{content:"";position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;transition:opacity .18s;z-index:-1}\n.card::before{box-shadow:var(--lt-orbit-shadow);opacity:1}.card>.lt-shadow-hover{box-shadow:0 24px 60px rgba(0,0,0,.4),0 0 0 2px rgba(255,224,158,.75),0 0 26px rgba(238,190,104,.68);opacity:0}.card>.lt-shadow-busy{box-shadow:var(--lt-orbit-busy-shadow);opacity:0}\n.card.mine::before,.card.mine>.lt-shadow-hover,.card.mine>.lt-shadow-busy{inset:-3px}:host(:not([data-lt-busy])) .card:is(:hover,:focus-visible,.hovered)::before,:host([data-lt-busy]) .card::before{opacity:0}:host(:not([data-lt-busy])) .card:is(:hover,:focus-visible,.hovered)>.lt-shadow-hover,:host([data-lt-busy]) .card>.lt-shadow-busy{opacity:1}\n`;
 
@@ -406,7 +427,7 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
  function stepDetail(dir){const order=listRows();const at=order.findIndex(x=>x.key===detailMoment?.key);const next=order[at+dir];if(!next)return;renderDetail(next);dialog.querySelector(dir<0?'[data-do=prev]':'[data-do=next]')?.focus();}
  function focus(c){if(!c)return;if(!c.example){onSelect(c.id);rememberCard(c);}if(!dialog.open)opener=shadow.activeElement;renderDetail(c);}
  function renderDetail(c){
-  if(dialog.open&&dialog.dataset.ltHomeKind==='index'){dialog.dataset.ltHomeKind='detail';const scrollTop=dialog.scrollTop,previousOpener=opener;homeHistory?.open('detail',()=>{index();dialog.dataset.ltHomeKind='index';opener=previousOpener;dialog.scrollTop=scrollTop;requestAnimationFrame(()=>{if(dialog.open&&dialog.dataset.ltHomeKind==='index')dialog.scrollTop=scrollTop})});}
+  if(dialog.open&&dialog.dataset.ltHomeKind==='index'){dialog.dataset.ltHomeKind='detail';const listScroll=dialog.querySelector('.index-list')?.scrollTop||0,previousOpener=opener;homeHistory?.open('detail',()=>{index();dialog.dataset.ltHomeKind='index';opener=previousOpener;const restore=()=>{const list=dialog.querySelector('.index-list');if(list)list.scrollTop=listScroll;};restore();requestAnimationFrame(()=>{if(dialog.open&&dialog.dataset.ltHomeKind==='index')restore()})});}
   detailMoment=c;
   const children=c.example?[all.find(x=>x.id===c.next),all.find(x=>x.id===c.branch)].filter(Boolean):demo?[all.find(x=>x.id===c.next),all.find(x=>x.id===c.branch)].filter(Boolean):poolFor(c).filter(x=>x.treeId===c.treeId&&x.parentId===c.id);
   const link = mediaLinkView(c.url);
@@ -420,7 +441,8 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   const displayed=displayFor(c);
   const detailTags=displayed.tagTexts.length?`<small class="lt-moment-tags">${esc(displayed.tagTexts.join(' · '))}</small>`:'';
   const nav=hasNav?`<button class="detail-nav detail-nav--prev" data-do="prev" aria-label="이전 순간"${atStart?' disabled':''}>←</button><button class="detail-nav detail-nav--next" data-do="next" aria-label="다음 순간"${atEnd?' disabled':''}>→</button>${atStart||atEnd?`<p class="detail-nav-note" role="status">${atStart?'처음 순간':'마지막 순간'}</p>`:''}`:'';
-  dialog.innerHTML=`<button class="close" data-do="close" aria-label="닫기">×</button>${nav}<div class="detail-grid"><div data-lt-thumb-host${vertical&&c.youtubeThumb?` class="detail-vertical-stage"`:''}>${c.image?`<img class="detail-image${vertical?' detail-image--vertical':''}" src="${esc(c.image)}" alt="${esc(head.main||c.title)}"${thumbFallbackAttrs(c,{candidates:c.thumbCandidates||[c.image],writable:!demo&&!c.example,variant:'detail'})} referrerpolicy="no-referrer">`:(!demo&&!c.example&&needsFallbackCard(c,{autoLoad:false})?fallbackCardMarkup(c,{writable:!demo&&!c.example,variant:'detail',dateStyle}):`<div class="detail-paper">${esc(c.note)}</div>`)}</div><div class="detail-copy"><small>${demo||c.example?'감상 예시':esc(c.subject||'내 순간')} · ${esc(c.emotion)}</small>${head.main?`<h2>${esc(head.main)}</h2>`:''}${head.sub?`<span class="videoTitle">▶ ${esc(head.sub)}</span>`:''}<small>${esc(dateOf(c))}${(demo||c.example)&&c.type==='video'?' · 영상 포스터 예시':''}</small>${detailTags}${c.startSeconds!==undefined&&c.startSeconds!==null?`<small class="detail-range">기억할 구간 ${esc(formatRange(c.startSeconds,c.endSeconds))}</small>`:''}${head.memoAsMain?'':`<p>${esc(c.note)}</p>`}${c.relation?`<small>이전 순간에서 이어진 이유</small><p>${esc(c.relation)}</p>`:''}<div class="detail-buttons"><button data-do="book" title="${BOOK_IS_READING}">${READ_BOOK}</button><button data-do="work">${demo||c.example?NEW_TREE:VIEW_TREE}</button>${link ? (link.kind === 'invalid' ? `<span class="media-unrecognized" role="note">${esc(link.text)}</span>` : `<a href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">${esc(link.text)} ↗</a>`) : ''}${homePin&&!demo&&!c.example?`<button data-do="home-pin">${homePin.pinned(c)?'내리기':'첫 화면에 걸기'}</button>`:''}</div>${children.length?`<p>다음으로 이어진 순간</p><div class="detail-buttons">${children.map(x=>`<button data-next="${esc(x.key)}">${esc(mainOf(x))}</button>`).join('')}</div>`:'<p>다음 이야기를 기다리는 순간이에요.</p>'}</div></div>`;
+  const body=`<div class="detail-grid"><div data-lt-thumb-host${vertical&&c.youtubeThumb?` class="detail-vertical-stage"`:''}>${c.image?`<img class="detail-image${vertical?' detail-image--vertical':''}" src="${esc(c.image)}" alt="${esc(head.main||c.title)}"${thumbFallbackAttrs(c,{candidates:c.thumbCandidates||[c.image],writable:!demo&&!c.example,variant:'detail'})} referrerpolicy="no-referrer">`:(!demo&&!c.example&&needsFallbackCard(c,{autoLoad:false})?fallbackCardMarkup(c,{writable:!demo&&!c.example,variant:'detail',dateStyle}):`<div class="detail-paper">${esc(c.note)}</div>`)}</div><div class="detail-copy"><small>${demo||c.example?'감상 예시':esc(c.subject||'내 순간')} · ${esc(c.emotion)}</small>${head.main?`<h2>${esc(head.main)}</h2>`:''}${head.sub?`<span class="videoTitle">▶ ${esc(head.sub)}</span>`:''}<small>${esc(dateOf(c))}${(demo||c.example)&&c.type==='video'?' · 영상 포스터 예시':''}</small>${detailTags}${c.startSeconds!==undefined&&c.startSeconds!==null?`<small class="detail-range">기억할 구간 ${esc(formatRange(c.startSeconds,c.endSeconds))}</small>`:''}${head.memoAsMain?'':`<p>${esc(c.note)}</p>`}${c.relation?`<small>이전 순간에서 이어진 이유</small><p>${esc(c.relation)}</p>`:''}<div class="detail-buttons"><button data-do="book" title="${BOOK_IS_READING}">${READ_BOOK}</button><button data-do="work">${demo||c.example?NEW_TREE:VIEW_TREE}</button>${link ? (link.kind === 'invalid' ? `<span class="media-unrecognized" role="note">${esc(link.text)}</span>` : `<a href="${esc(link.href)}" target="_blank" rel="noopener noreferrer">${esc(link.text)} ↗</a>`) : ''}${homePin&&!demo&&!c.example?`<button data-do="home-pin">${homePin.pinned(c)?'내리기':'첫 화면에 걸기'}</button>`:''}</div>${children.length?`<p>다음으로 이어진 순간</p><div class="detail-buttons">${children.map(x=>`<button data-next="${esc(x.key)}">${esc(mainOf(x))}</button>`).join('')}</div>`:'<p>다음 이야기를 기다리는 순간이에요.</p>'}</div></div>`;
+  dialog.innerHTML=`<div class="detail-head">${nav}<button class="close" data-do="close" aria-label="닫기">×</button></div><div class="detail-scroll">${body}</div>`;
   // #1010: 예시(데모) 카드의 '책 읽기'도 onOpen으로 새지 않게 !demo를 더한다 — openBook이 기존 lt41-example 경로로 예시 기억책을 연다.
   dialog.querySelector('[data-do=book]').onclick=()=>{dialog.close();if(onOpen&&!c.example&&!demo)onOpen(c);else actions.openBook(c.treeId,c.id,demo)};
   dialog.querySelector('[data-do=work]').onclick=()=>{dialog.close();demo?actions.requestMoment('new'):actions.openWorkspace(c.treeId,c.id)};

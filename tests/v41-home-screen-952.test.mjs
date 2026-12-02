@@ -2255,7 +2255,11 @@ function workspace1887(extra = 0) {
 }
 async function openList1887(h) {
   const frame = h.frame;
-  await frame.evaluate(() => document.getElementById('orbit').shadowRoot.querySelector('[data-do=moments],[data-do=index]').click());
+  await frame.evaluate(() => {
+    const trigger = document.getElementById('orbit').shadowRoot.querySelector('[data-do=moments],[data-do=index]');
+    trigger.focus();
+    trigger.click();
+  });
   await frame.locator('dialog[open] .index-list').waitFor({ state: 'visible', timeout: 8000 });
   await h.page.waitForTimeout(250);
   return frame;
@@ -2298,10 +2302,10 @@ test('#1887 휴대폰 순간 목록: 한 줄 칩·두 줄 제목·카드 안 체
         return { text: bar.textContent.trim(), button: box(bar.querySelector('button')), bar: box(bar) };
       })(),
       stickyAfterScroll: (() => {
-        dialog.scrollTop = 700;
+        list.scrollTop = 700;
         const r = h2.getBoundingClientRect(), cr = chipRow ? chipRow.getBoundingClientRect() : null;
-        const after = { top: Math.round(r.top - dialog.getBoundingClientRect().top), chips: cr ? Math.round(cr.top - dialog.getBoundingClientRect().top) : null, scroll: Math.round(dialog.scrollTop) };
-        dialog.scrollTop = 0;
+        const after = { top: Math.round(r.top - dialog.getBoundingClientRect().top), chips: cr ? Math.round(cr.top - dialog.getBoundingClientRect().top) : null, scroll: Math.round(list.scrollTop) };
+        list.scrollTop = 0;
         return after;
       })(),
       lastChip: chips.length ? box(chips[chips.length - 1]) : null,
@@ -2398,10 +2402,10 @@ test('#1887 휴대폰 순간 목록: 어디서나 닫기 단추가 보이고 눌
   const workspace = workspace1887(6);
   const routes = { '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }) };
   const scrollTo = (frame, state) => frame.evaluate((state) => {
-    const dialog = document.getElementById('orbit').shadowRoot.querySelector('dialog[open]');
-    const max = dialog.scrollHeight - dialog.clientHeight;
-    dialog.scrollTop = state === 'mid' ? Math.round(max / 2) : state === 'end' ? max : 0;
-    return { scrollTop: Math.round(dialog.scrollTop), max };
+    const list = document.getElementById('orbit').shadowRoot.querySelector('dialog[open] .index-list');
+    const max = list.scrollHeight - list.clientHeight;
+    list.scrollTop = state === 'mid' ? Math.round(max / 2) : state === 'end' ? max : 0;
+    return { scrollTop: Math.round(list.scrollTop), max };
   }, state);
   const readClose = (frame) => frame.evaluate(() => {
     const sr = document.getElementById('orbit').shadowRoot;
@@ -2462,7 +2466,7 @@ test('#1887 휴대폰 순간 목록: 어디서나 닫기 단추가 보이고 눌
       border: { width: cs.borderTopWidth, style: cs.borderTopStyle, radius: cs.borderTopLeftRadius },
       position: cs.position, color: cs.color, token, overlaps,
       frameHeight: innerHeight, pageHeight: window.parent.innerHeight, dialogHeight: dr.height,
-      scrollMax: dialog.scrollHeight - dialog.clientHeight, scrollTop: dialog.scrollTop
+      scrollMax: list.scrollHeight - list.clientHeight, scrollTop: list.scrollTop
     };
   });
   try {
@@ -2516,11 +2520,21 @@ test('#1887 휴대폰 순간 목록: 어디서나 닫기 단추가 보이고 눌
       try {
         const frame = await openList1887(wide);
         const m = await readClose(frame);
-        assert.equal(m.position, 'absolute', `1440·${theme}: 닫기 단추는 창 모서리에 얹힌 그대로(머리 흐름 안에 들어가지 않는다)`);
+        assert.equal(m.position, 'absolute', `1440·${theme}: 닫기 단추는 처음 자리에서 창 모서리에 얹혀 있다`);
         assert.ok(m.close.w === 44 && m.close.h === 44, `1440·${theme}: 닫기 단추 크기 44×44 그대로`);
         assert.ok(Math.abs((m.close.top - m.dialog.top) - 11) <= 1 && Math.abs((m.dialog.right - m.close.right) - 13) <= 1,
           `1440·${theme}: 닫기 단추 자리는 창 오른쪽 위 그대로 ${JSON.stringify({ close: m.close, dialog: m.dialog })}`);
         assert.ok(m.contrast >= 4.5, `1440·${theme}: ✕ 글자 대비 4.5:1 이상 (${m.contrast.toFixed(2)})`);
+        const moved = await scrollTo(frame, 'end');
+        await wide.page.waitForTimeout(200);
+        assert.ok(moved.max > 0 && moved.scrollTop > 0, `1440·${theme}: 목록 본문이 창 안에서 실제로 스크롤된다 ${JSON.stringify(moved)}`);
+        const after = await readClose(frame);
+        assert.ok(Math.abs(after.close.top - m.close.top) <= 1 && Math.abs(after.close.right - m.close.right) <= 1,
+          `1440·${theme}: 내려도 닫기 단추 상자가 처음 자리에 남는다 ${JSON.stringify({ before: m.close, after: after.close })}`);
+        assert.ok(after.sticky && after.close.top >= after.sticky.top - 1 && after.close.bottom <= after.sticky.bottom + 1,
+          `1440·${theme}: 닫기 단추는 붙는 머리 안에 있다 ${JSON.stringify({ head: after.sticky, close: after.close })}`);
+        assert.ok(after.inViewport && after.hit, `1440·${theme}: 내려도 닫기 단추가 화면 안에서 눌린다`);
+        assert.ok(after.contrast >= 4.5, `1440·${theme}: 내려도 닫기 글자 대비 4.5:1 이상 (${after.contrast.toFixed(2)})`);
         assert.deepEqual(wide.errors, [], `1440·${theme}: 페이지 오류 없음`);
       } finally { await close952(wide); }
     }
@@ -2545,6 +2559,8 @@ function detailWorkspace1887() {
     tree = addMoment(tree, { title: list[i].title, note, emotion: '평온', date: '2026-11-0' + (i + 1), url: list[i].url }, tree.moments[0].id, at(i));
     if (list[i].image) tree.moments[i].image = list[i].image;
   }
+  // 뒤로 가기 복원 시험이 목록을 실제로 내려야 하므로 행을 더 붙인다(상세 종류 시험과 무관한 제목).
+  for (let i = 0; i < 16; i++) tree = addMoment(tree, { title: '이어지는 기억 ' + (i + 1), note: '가볍게 적어 둔 기억입니다.', emotion: '평온', date: '2026-11-' + String((i % 25) + 2).padStart(2, '0'), url: '' }, tree.moments[0].id, at(i + 5));
   return { revision: 1, state: { version: 1, trees: [tree], prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: at(4) };
 }
 const detailThumb1887 = (route, u) => {
@@ -2570,15 +2586,15 @@ test('#1887 휴대폰 순간 상세: 내려도 닫기 단추가 화면 안에서
     return frame;
   };
   const scrollTo = (frame, state) => frame.evaluate((state) => {
-    const dialog = document.getElementById('orbit').shadowRoot.querySelector('dialog[open]');
-    const max = dialog.scrollHeight - dialog.clientHeight;
-    dialog.scrollTop = state === 'mid' ? Math.round(max / 2) : state === 'end' ? max : 0;
-    return { scrollTop: Math.round(dialog.scrollTop), max };
+    const scroll = document.getElementById('orbit').shadowRoot.querySelector('dialog[open] .detail-scroll');
+    const max = scroll.scrollHeight - scroll.clientHeight;
+    scroll.scrollTop = state === 'mid' ? Math.round(max / 2) : state === 'end' ? max : 0;
+    return { scrollTop: Math.round(scroll.scrollTop), max };
   }, state);
   const readDetailClose = (frame) => frame.evaluate(() => {
     const sr = document.getElementById('orbit').shadowRoot;
     const dialog = sr.querySelector('dialog[open]');
-    const close = dialog.querySelector(':scope > .close');
+    const close = dialog.querySelector('.detail-head .close');
     const parse = s => {
       let m = s.match(/rgba?\(([^)]+)\)/);
       if (m) { const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
@@ -2603,8 +2619,16 @@ test('#1887 휴대폰 순간 상세: 내려도 닫기 단추가 화면 안에서
     const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
     const box = el => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, w: r.width, h: r.height }; };
     const cs = getComputedStyle(close), c = box(close), d = box(dialog);
-    const media = dialog.querySelector('.detail-vertical-stage');
-    const m = media ? box(media) : null;
+    const head = box(dialog.querySelector('.detail-head'));
+    const scroll = dialog.querySelector('.detail-scroll');
+    const mediaEl = dialog.querySelector('.detail-vertical-stage') || dialog.querySelector('.detail-image');
+    const m = mediaEl ? box(mediaEl) : null;
+    const s = box(scroll);
+    const visibleMedia = m ? {
+      left: Math.max(m.left, s.left), right: Math.min(m.right, s.right),
+      top: Math.max(m.top, s.top), bottom: Math.min(m.bottom, s.bottom)
+    } : null;
+    const overlap = visibleMedia ? Math.max(0, Math.min(c.right, visibleMedia.right) - Math.max(c.left, visibleMedia.left)) * Math.max(0, Math.min(c.bottom, visibleMedia.bottom) - Math.max(c.top, visibleMedia.top)) : null;
     const hit = sr.elementFromPoint(c.left + c.w / 2, c.top + c.h / 2);
     const probe = document.createElement('i');
     probe.style.color = 'var(--lt-ink)';
@@ -2613,14 +2637,29 @@ test('#1887 휴대폰 순간 상세: 내려도 닫기 단추가 화면 안에서
     const token = { ink: getComputedStyle(probe).color, paper: getComputedStyle(probe).backgroundColor };
     probe.remove();
     return {
-      close: c, dialog: d, glyph: close.textContent.trim(), position: cs.position, color: cs.color, background: cs.backgroundColor, token,
+      close: c, dialog: d, head, media: m, visibleMedia, mediaOverlap: overlap, glyph: close.textContent.trim(), position: cs.position, color: cs.color, background: cs.backgroundColor, token,
       inViewport: c.w > 0 && c.left >= 0 && c.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight,
       hit: !!(hit && hit.closest('.close') === close),
       contrast: ratio(parse(cs.color), effectiveBg(close)),
       overShorts: !!(m && Math.min(c.right, m.right) - Math.max(c.left, m.left) > 0.5 && Math.min(c.bottom, m.bottom) - Math.max(c.top, m.top) > 0.5),
+      scroller: { top: Math.round(scroll.scrollTop), max: scroll.scrollHeight - scroll.clientHeight },
       viewportWidth: innerWidth
     };
   });
+  const closeByTouch = async (h, m, tail) => {
+    const stage = await h.page.evaluate(() => { const r = document.querySelector('#stage').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+    await h.page.touchscreen.tap(stage.x + m.close.left + m.close.w / 2, stage.y + m.close.top + m.close.h / 2);
+    await h.page.waitForFunction(() => !document.body.classList.contains('lt-frame-dialog-open'), null, { timeout: 5000 });
+    await h.page.waitForTimeout(80);
+    const after = await h.page.evaluate(() => {
+      const sr = document.getElementById('view').contentDocument.getElementById('orbit').shadowRoot;
+      const s = getComputedStyle(document.querySelector('.app-header'));
+      return { open: !!sr.querySelector('dialog[open]'), visibility: s.visibility, pointer: s.pointerEvents, focus: sr.activeElement?.getAttribute('data-do') || null };
+    });
+    assert.equal(after.open, false, `${tail}: 닫기 단추를 누르면 창이 닫힌다`);
+    assert.deepEqual({ visibility: after.visibility, pointer: after.pointer }, { visibility: 'visible', pointer: 'auto' }, `${tail}: 닫은 뒤 위 메뉴가 돌아온다`);
+    assert.ok(after.focus === 'moments' || after.focus === 'index', `${tail}: 닫은 뒤 초점이 목록 여는 단추로 돌아온다 (${after.focus})`);
+  };
   try {
     for (const [width, height] of [[390, 844], [390, 740], [360, 800]]) for (const theme of ['night', 'garden']) {
       const h = await boot952(browser, { member: true, width, height, touch: true, initStorage: { 'lt41.theme': theme }, routes, thumb: detailThumb1887 });
@@ -2632,11 +2671,18 @@ test('#1887 휴대폰 순간 상세: 내려도 닫기 단추가 화면 안에서
           await h.page.waitForTimeout(200);
           if (state !== 'top') assert.ok(moved.max > 0 && moved.scrollTop > 0, `${tail}: 상세 창이 실제로 스크롤된다 ${JSON.stringify(moved)}`);
           const m = await readDetailClose(frame);
+          assert.ok(m.close.top >= m.head.top - 1 && m.close.bottom <= m.head.bottom + 1,
+            `${tail}: 닫기 단추는 스크롤되지 않는 머리 안에 있다 ${JSON.stringify({ close: m.close, head: m.head })}`);
+          if (m.media) assert.equal(m.mediaOverlap, 0, `${tail}: 닫기 단추와 영상·사진의 겹침 면적은 0이다 ${JSON.stringify({ close: m.close, media: m.media, overlap: m.mediaOverlap })}`);
           if (name === '쇼츠') {
             assert.equal(m.overShorts, false, `${tail}: 쇼츠 상세의 닫기 단추는 영상 위에 올라가지 않는다`);
-            assert.equal(m.position, 'absolute', `${tail}: 쇼츠 상세 닫기 단추는 그대로 창 안에 얹힌다`);
-            await frame.evaluate(() => document.getElementById('orbit').shadowRoot.querySelector('dialog[open]')?.close());
-            await h.page.waitForTimeout(200);
+            assert.equal(m.position, 'absolute', `${tail}: 쇼츠 상세 닫기 단추는 머리 오른쪽 위에 얹힌다`);
+            assert.ok(m.media && Math.abs(m.media.h - 220) <= 1, `${tail}: 쇼츠 휴대폰 높이는 220px(±1)를 유지한다 ${JSON.stringify(m.media)}`);
+            if (width === 390 && height === 844 && theme === 'night') await closeByTouch(h, m, tail);
+            else {
+              await frame.evaluate(() => document.getElementById('orbit').shadowRoot.querySelector('dialog[open]')?.close());
+              await h.page.waitForTimeout(200);
+            }
             continue;
           }
           assert.equal(m.glyph, '×', `${tail}: 닫기 단추 글자`);
@@ -2649,17 +2695,36 @@ test('#1887 휴대폰 순간 상세: 내려도 닫기 단추가 화면 안에서
             assert.equal(m.color, m.token.ink, `${tail}: 정원 ✕ 글자색은 테마 글자 토큰`);
             assert.equal(m.background, m.token.paper, `${tail}: 정원 ✕ 바탕은 테마 종이 토큰`);
           }
-          const stage = await h.page.evaluate(() => { const r = document.querySelector('#stage').getBoundingClientRect(); return { x: r.left, y: r.top }; });
-          await h.page.touchscreen.tap(stage.x + m.close.left + m.close.w / 2, stage.y + m.close.top + m.close.h / 2);
-          await h.page.waitForFunction(() => !document.body.classList.contains('lt-frame-dialog-open'), null, { timeout: 5000 });
-          const after = await h.page.evaluate(() => {
-            const sr = document.getElementById('view').contentDocument.getElementById('orbit').shadowRoot;
-            const s = getComputedStyle(document.querySelector('.app-header'));
-            return { open: !!sr.querySelector('dialog[open]'), visibility: s.visibility, pointer: s.pointerEvents };
-          });
-          assert.deepEqual(after, { open: false, visibility: 'visible', pointer: 'auto' }, `${tail}: 닫기 단추를 누르면 창이 닫히고 위 메뉴가 돌아온다`);
+          await closeByTouch(h, m, tail);
         }
         assert.deepEqual(h.errors, [], `${width}×${height}·${theme}: 페이지 오류 없음`);
+      } finally { await close952(h); }
+    }
+    for (const [width, height, theme] of [[390, 844, 'night'], [1440, 900, 'garden']]) {
+      const h = await boot952(browser, { member: true, width, height, touch: width < 650, initStorage: { 'lt41.theme': theme }, routes, thumb: detailThumb1887 });
+      try {
+        const frame = await openList1887(h);
+        const before = await frame.evaluate(() => {
+          const list = document.getElementById('orbit').shadowRoot.querySelector('dialog[open] .index-list');
+          list.scrollTop = Math.round((list.scrollHeight - list.clientHeight) / 2);
+          return Math.round(list.scrollTop);
+        });
+        assert.ok(before > 0, `${width}×${height}·${theme}: 복원 시험 전 목록이 실제로 스크롤된다 (${before})`);
+        await frame.evaluate(() => document.getElementById('orbit').shadowRoot.querySelector('dialog[open] [data-lt-moment-row]').click());
+        await frame.locator('dialog[open] .detail-scroll').waitFor({ state: 'visible', timeout: 8000 });
+        assert.equal(await frame.evaluate(() => history.state?.ltHomeOverlay), 'detail', `${width}×${height}·${theme}: 상세 열기가 뒤로 가기 기록을 쌓는다`);
+        await frame.evaluate(() => history.back());
+        await frame.locator('dialog[open] .index-list').waitFor({ state: 'visible', timeout: 8000 });
+        await h.page.waitForTimeout(300);
+        const after = await frame.evaluate(() => ({
+          open: !!document.getElementById('orbit').shadowRoot.querySelector('dialog[open] .detail-scroll'),
+          history: history.state?.ltHomeOverlay,
+          top: Math.round(document.getElementById('orbit').shadowRoot.querySelector('dialog[open] .index-list').scrollTop)
+        }));
+        assert.equal(after.open, false, `${width}×${height}·${theme}: 뒤로 가기는 상세에서 목록으로 돌아온다`);
+        assert.equal(after.history, 'index', `${width}×${height}·${theme}: 뒤로 가기 기록은 목록 상태를 가리킨다`);
+        assert.ok(Math.abs(after.top - before) <= 1, `${width}×${height}·${theme}: 목록 스크롤이 복원된다 (${before}→${after.top})`);
+        assert.deepEqual(h.errors, [], `${width}×${height}·${theme}: 복원 시험 페이지 오류 없음`);
       } finally { await close952(h); }
     }
     for (const theme of ['night', 'garden']) {
@@ -2673,6 +2738,94 @@ test('#1887 휴대폰 순간 상세: 내려도 닫기 단추가 화면 안에서
         assert.ok(m.contrast >= 4.5, `1440·${theme}: ✕ 글자 대비 4.5:1 이상 (${m.contrast.toFixed(2)})`);
         assert.deepEqual(wide.errors, [], `1440·${theme}: 페이지 오류 없음`);
       } finally { await close952(wide); }
+    }
+  } finally { await browser.close(); }
+});
+// #1939 1번: 긴 트리 이름 칩 4개와 총 15개 순간이 한 계정에 있을 때도 한 줄 칩·닫기 단추가 넘치지 않는다.
+const CROWDED_NAMES_1887 = [
+  '서른번째생일파티에서함께만든아주아주긴첫번째트리이름입니다',
+  '여름휴가에서돌아온뒤차곡차곡모아둔두번째기억트리이름입니다',
+  '겨울바다를볼때적어내린세번째트리이름도아주길게지었습니다',
+  '매일아침출근길에떠오른마음을담은네번째트리이름역시깁니다'
+];
+function crowdedWorkspace1887() {
+  const at = i => '2026-11-' + String((i % 28) + 1).padStart(2, '0') + 'T00:00:00.000Z';
+  const names = CROWDED_NAMES_1887;
+  const trees = names.map((name, t) => {
+    let tree = createTree({ subject: '칩 시험 ' + t, title: '첫 순간 ' + t, date: '2026-11-01', emotion: '설렘', note: '기억할 순간', url: '' }, at(t));
+    tree.title = name;
+    for (let i = 0; i < (t < 3 ? 3 : 2); i++) tree = addMoment(tree, {
+      title: '기억하고 싶은 아주 긴 순간 제목 ' + (i + 1), note: '', emotion: '평온',
+      date: '2026-11-' + String((i % 25) + 2).padStart(2, '0'), url: ''
+    }, tree.moments[0].id, at(t + i + 1));
+    return tree;
+  });
+  return { revision: 1, state: { version: 1, trees, prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: at(4) };
+}
+test('#1939 1번: 긴 트리 이름 칩 4개·순간 15개에서 모바일 목록 가로 넘침 0·한 줄 칩 가로 스크롤·닫기 화면 안', { skip: REQUIRE952 ? false : skip952, timeout: 240000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  const workspace = crowdedWorkspace1887();
+  const routes = { '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }) };
+  try {
+    for (const [width, height] of [[390, 844], [360, 800]]) for (const theme of ['night', 'garden']) {
+      const h = await boot952(browser, { member: true, width, height, touch: true, initStorage: { 'lt41.theme': theme }, routes });
+      try {
+        const frame = await openList1887(h);
+        const m = await frame.evaluate(() => {
+          const sr = document.getElementById('orbit').shadowRoot;
+          const dialog = sr.querySelector('dialog[open]');
+          const list = dialog.querySelector('.index-list');
+          const chips = dialog.querySelector('.index-filters');
+          const close = dialog.querySelector('.index-sticky .close');
+          const rect = el => { const r = el.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height }; };
+          const treeChips = [...chips.querySelectorAll('[data-tree-filter]:not([data-tree-filter="all"])')];
+          const chipOverflow = chips.scrollWidth - chips.clientWidth;
+          const chipRows = Math.round(chips.getBoundingClientRect().height / treeChips[0].getBoundingClientRect().height);
+          chips.scrollLeft = chips.scrollWidth;
+          const chipScrollLeft = Math.round(chips.scrollLeft);
+          const max = list.scrollHeight - list.clientHeight;
+          list.scrollTop = max;
+          const c = rect(close), hit = sr.elementFromPoint(c.left + c.w / 2, c.top + c.h / 2);
+          return {
+            trees: treeChips.length,
+            titles: treeChips.map(el => el.textContent),
+            moments: dialog.querySelectorAll('[data-lt-moment-row]').length,
+            docOverflow: document.documentElement.scrollWidth - innerWidth,
+            dialogOverflow: dialog.scrollWidth - dialog.clientWidth,
+            listOverflow: list.scrollWidth - list.clientWidth,
+            chipOverflow, chipRows, chipScrollLeft,
+            close: c,
+            inViewport: c.left >= 0 && c.top >= 0 && c.right <= innerWidth && c.bottom <= innerHeight,
+            hit: !!(hit && hit.closest('.close') === close),
+            scrollTop: Math.round(list.scrollTop), scrollMax: max
+          };
+        });
+        const tail = `${width}×${height}·${theme}`;
+        assert.equal(m.trees, 4, `${tail}: 긴 트리 이름 칩은 4개다`);
+        assert.ok(CROWDED_NAMES_1887.every(name => m.titles.includes(name)), `${tail}: 시험 칩 네 개가 모두 실제 긴 이름이다 ${JSON.stringify(m.titles)}`);
+        assert.equal(m.moments, 15, `${tail}: 시험 계정의 순간은 15개다`);
+        assert.equal(m.docOverflow, 0, `${tail}: 화면 가로 넘침 0`);
+        assert.equal(m.dialogOverflow, 0, `${tail}: 창 가로 넘침 0`);
+        assert.equal(m.listOverflow, 0, `${tail}: 목록 가로 넘침 0`);
+        assert.equal(m.chipRows, 1, `${tail}: 긴 칩 줄은 한 줄이다`);
+        assert.ok(m.chipOverflow > 0 && m.chipScrollLeft > 0, `${tail}: 칩 줄이 실제로 가로로 스크롤된다 ${JSON.stringify({ overflow: m.chipOverflow, left: m.chipScrollLeft })}`);
+        assert.ok(m.scrollMax > 0 && m.scrollTop > 0, `${tail}: 순간 15개 목록이 실제로 아래로 스크롤된다`);
+        assert.ok(m.close.w >= 44 && m.close.h >= 44, `${tail}: 닫기 누름 영역 44×44px 이상`);
+        assert.ok(m.inViewport && m.hit, `${tail}: 목록을 내린 뒤에도 닫기 단추가 화면 안에서 눌린다 ${JSON.stringify(m.close)}`);
+        const stage = await h.page.evaluate(() => { const r = document.querySelector('#stage').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+        await h.page.touchscreen.tap(stage.x + m.close.left + m.close.w / 2, stage.y + m.close.top + m.close.h / 2);
+        await h.page.waitForFunction(() => !document.body.classList.contains('lt-moment-index-open'), null, { timeout: 5000 });
+        const after = await h.page.evaluate(() => {
+          const sr = document.getElementById('view').contentDocument.getElementById('orbit').shadowRoot;
+          const s = getComputedStyle(document.querySelector('.app-header'));
+          return { open: !!sr.querySelector('dialog[open]'), visibility: s.visibility, pointer: s.pointerEvents, focus: sr.activeElement?.getAttribute('data-do') || null };
+        });
+        assert.equal(after.open, false, `${tail}: 닫기 단추를 눌러 실제로 창을 닫는다`);
+        assert.deepEqual({ visibility: after.visibility, pointer: after.pointer }, { visibility: 'visible', pointer: 'auto' }, `${tail}: 닫은 뒤 위 메뉴가 돌아온다`);
+        assert.ok(after.focus === 'moments' || after.focus === 'index', `${tail}: 닫은 뒤 초점이 목록 여는 단추로 돌아온다 (${after.focus})`);
+        assert.deepEqual(h.errors, [], `${tail}: 페이지 오류 없음`);
+      } finally { await close952(h); }
     }
   } finally { await browser.close(); }
 });
