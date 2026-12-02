@@ -321,15 +321,28 @@ function localThumb(m){const src=String(m.image||'');if(src.startsWith('data:ima
 /* #1030: 같은 영상(videoId)은 책 전체에서 하나의 세로 판정을 쓴다.
    주소가 /shorts/인 순간과 watch인 순간이 섞여 있으면 한 쪽만 세로로 잡히고 다른 쪽은 가로 칸이 됐다.
    여기서는 새 판정 없이 이미 있는 LTMedia.verticalVideo 결과만 videoId별로 묶는다(새 판정 함수는 만들지 않는다). */
-function sharedVerticalById(){
+/* #1871: 쪽을 그릴 때마다 책 전체 순간을 훑지 않는다(순간 3000개에서 쪽 하나마다 0.2초). 같은 영상별 순간 목록은 자료가 바뀔 때만
+   (LTDEMO.dataVersion) 한 번 만들고, 세로 판정은 부를 때마다 그 영상의 순간들만 새로 본다 — 실측 결과가 나중에 바뀌어도 그대로 따라간다. */
+let verticalIndex=null,verticalIndexVersion=-1,verticalIndexSize=-1;
+function sharedVerticalIndex(){
+ const moments=LTDEMO.moments||[],version=LTDEMO.dataVersion|0;
+ if(verticalIndex&&verticalIndexVersion===version&&verticalIndexSize===moments.length)return verticalIndex;
  const byId=new Map();
- for(const m of (LTDEMO.moments||[])){
+ for(const m of moments){
   const info=window.LTMedia?.describe?.(m.url||m.externalUrl||'');
   if(info?.kind!=='youtube')continue;
-  const vertical=!!window.LTMedia?.verticalVideo?.(m.url||m.externalUrl||'',m.mediaMetadata);
-  byId.set(info.videoId,(byId.get(info.videoId)||false)||vertical);
+  const list=byId.get(info.videoId);
+  if(list)list.push(m);else byId.set(info.videoId,[m]);
  }
+ verticalIndex=byId;verticalIndexVersion=version;verticalIndexSize=moments.length;
  return byId;
+}
+function sharedVertical(videoId){
+ const list=sharedVerticalIndex().get(videoId);
+ if(!list)return undefined;
+ let any=false;
+ for(const m of list)if(window.LTMedia?.verticalVideo?.(m.url||m.externalUrl||'',m.mediaMetadata))any=true;
+ return any;
 }
 const originalMomentContent=momentContent;
 momentContent=function(m,compact=false){
@@ -345,7 +358,7 @@ momentContent=function(m,compact=false){
    // 제목 글 카드가 된다(회색·빈 상자 금지). 보관 썸네일(data:·/api/media/)이 있으면 그것이 먼저다.
    const thumb=localThumb(safe);
     // #1030: 같은 영상은 펼침면·한 장 보기·넘기는 면 모두에서 같은 판정을 쓴다.
-    const vertical=sharedVerticalById().get(media.videoId)??LTMedia.verticalVideo(safe.url,safe.mediaMetadata);
+    const vertical=sharedVertical(media.videoId)??LTMedia.verticalVideo(safe.url,safe.mediaMetadata);
    const defaultThumb=vertical?LTMedia.youtubeThumbUrl(media.videoId,true):media.loadUrl;
    const candidates=thumbnailCandidates(m,{vertical,autoLoad:true});
    const remoteThumb=candidates[0]||defaultThumb;
@@ -390,10 +403,12 @@ momentContent=function(m,compact=false){
 };
 /* 8. 가운데 머리 표시는 CSS로 지우고, 4. 오른쪽 빈 페이지 문구·버튼을 여기서 만든다. */
 const originalRenderSpread=renderSpread;
+let renderedDateStyle=null; // #1871: 마지막으로 쪽을 그릴 때 쓴 날짜 표기
 renderSpread=function(idx,focusId=null,land=true){
  /* #1468: 넘기는 동안에는 book.js가 다시 그리지 않고 false를 돌려준다 — 덧그리기도 하지 않는다(미뤄 둔 요청은 넘김이 끝난 뒤 다시 온다). */
  if(!LTDEMO.moments.length)return false;
  if(originalRenderSpread(idx,focusId,land)===false)return;
+ renderedDateStyle=ltDateStyle();
  // #584: 주소·정보만으로 세로를 못 정한 YouTube 칸을 썸네일 실측으로 올려 고친다.
  //   공유·예시 화면은 누르기 전 외부 요청 0 규칙(#327)을 유지하기 위해 내 기록일 때만 본다.
  if(window.LTMedia?.upgradeVerticals){const ctx=(typeof LTMedia.currentContext==='function')?LTMedia.currentContext():{source:'',owned:false};if(LTMedia.autoLoadMedia(ctx.source,ctx.owned))LTMedia.upgradeVerticals(document);}
@@ -555,15 +570,18 @@ if(treeTrigger&&treeMenu){
 /* #345: '이어진 순간'(이슈 584에서 '여기까지 온 길'에서 이름을 바꿈) — 처음 순간부터 지금 보는 순간까지의 세로 타임라인.
    칸·단계·일수·감정 색 계산은 LT59Model.journeyTimeline(book-model.js)이 맡고 여기는 그리기만 한다. */
 function journeyMarkup(journey){
+ // #1871: 칸마다 모든 순간과 쪽 순서를 처음부터 훑지 않는다 — 한 번 색인해 둔다(순간 3000개의 목차 열기가 '칸 수 × 순간 수'만큼 걸렸다).
+ const rawById=new Map();for(const m of (LTDEMO.moments||[]))if(!rawById.has(m.id))rawById.set(m.id,m);
+ const posById=new Map();pageSteps().forEach((step,i)=>{if(!posById.has(step.id))posById.set(step.id,single()?i:step.spread)});
  return journey.items.map(item=>{
-  const raw=(LTDEMO.moments||[]).find(x=>x.id===item.id)||item;
+  const raw=rawById.get(item.id)||item;
   const cands=thumbnailCandidates(raw,{autoLoad:true});
   const src=cands[0]||item.thumb;
   const fbAttrs=src?thumbFallbackAttrs(raw,{candidates:cands.length?cands:[src],mode:'thumb-slot'}):'';
   const thumb=src?'<img src="'+t(src)+'"'+fbAttrs+' alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async">':'';
   const dateParts=window.LT59Model.journeyDateParts(item,styledDate);
   const emotion=item.emotion?'<span class="journey-emotion"><span class="emotion-dot" data-tone="'+item.tone+'" aria-hidden="true"></span>'+t(item.emotion)+'</span>':'';
-  return '<button type="button" class="journey-item'+(item.current?' current':'')+'" data-lt-moment-row data-journey="'+item.index+'" data-jump="'+posOfMoment(item.id)+'" data-focus="'+t(item.id)+'">'+
+  return '<button type="button" class="journey-item'+(item.current?' current':'')+'" data-lt-moment-row data-journey="'+item.index+'" data-jump="'+(posById.get(item.id)??0)+'" data-focus="'+t(item.id)+'">'+
    '<span class="journey-thumb" data-tone="'+item.tone+'">'+thumb+'</span>'+
    '<span class="journey-node" aria-hidden="true"></span>'+
    '<span class="journey-text"><span class="journey-date">'+(item.spreadNo?('장 '+item.spreadNo+' · 순간 '+item.momentNo+' · '):'')+t(dateParts.date)+(dateParts.first?' · '+t(dateParts.first):'')+(dateParts.source?'<span class="lt-import-source"> · '+t(dateParts.source)+'</span>':'')+'</span>'+
@@ -670,15 +688,15 @@ mountTips();
 window.__TRACK59__.overflowRejudge=createOverflowRejudge({judge:()=>window.__TRACK59__.rejudgeOverflow(),raf:f=>requestAnimationFrame(f),cancelRaf:id=>cancelAnimationFrame(id),addDocListener:(t,f,o)=>document.addEventListener(t,f,o),addWinListener:(t,f)=>addEventListener(t,f),ResizeObserver:typeof ResizeObserver==='undefined'?null:ResizeObserver,isPageImage:n=>n instanceof HTMLImageElement&&!!n.closest('.page-content,.mobile-content')});
 /* #1468: 제목·날짜 도우미(titleView·date)는 이 이름 공간 하나에 둔다 — 바로 아래 첫 다시 그리기보다 먼저 만들어 그 그리기부터 한 벌 규칙을 쓴다. */
 window.__BOOK_USABILITY__={titleParts,tocTitle,closeDetail,closeJourney,placeDetail,nextMomentOf,paintTitle,openJourney,renderToc,titleView:titleViewFor,date:styledDate,get lensPref(){return lensPref}};
-renderSpread(current,LTDEMO.get(),false);
-syncLensClone();
+// #1871: 여기서 한 번 그리고 아래에서 같은 그림을 또 그리던 것을 아래 한 번으로 줄였다(그 사이에는 이벤트 등록뿐이라 그릴 입력이 같고,
+// 아래 renderSpread가 돋보기 복사본(syncLensClone)까지 다시 만든다). 첫 그림 앞의 쪽 그리기가 한 번 줄어든다.
 
 // #347 후속: 계정 제목 보기 설정이 바뀌면 지금 펼침면·상세를 다시 그린다.
 addEventListener('message',e=>{if(e.data?.type!==MSG.titleDisplay||!isShellMessage(e))return;try{LTDEMO.prefs={...(LTDEMO.prefs||{}),titleDisplay:e.data.value}}catch{}try{renderSpread(current,LTDEMO.get(),false)}catch{}if($b('#detail')?.classList.contains('open')&&selectedMomentId)showDetail(selectedMomentId);});
 // #368 2차: 설정의 페이지 넘김(종이처럼/부드럽게)이 바뀌면 다음 넘김부터 적용한다. book.js가 노출한
 // setPageTurnMode로만 값을 바꾼다(모르는 값은 book.js 쪽 기본 규칙으로 돌아간다).
 addEventListener('message',e=>{if(e.data?.type!==MSG.pageTurn||!isShellMessage(e))return;if(typeof window.setPageTurnMode==='function')window.setPageTurnMode(e.data.value);});
-addEventListener('message',e=>{if(e.data?.type!==MSG.dateStyle||!isShellMessage(e))return;try{document.documentElement.setAttribute('data-lt-date-style',e.data.value==='dash'||e.data.value==='long'?e.data.value:'dot')}catch{}const keepY=window.scrollY;try{renderSpread(current,LTDEMO.get(),false)}catch{}try{window.scrollTo({top:keepY,behavior:'auto'})}catch{}if($b('#detail')?.classList.contains('open')&&selectedMomentId)showDetail(selectedMomentId);});
+addEventListener('message',e=>{if(e.data?.type!==MSG.dateStyle||!isShellMessage(e))return;const nextStyle=e.data.value==='dash'||e.data.value==='long'?e.data.value:'dot';try{document.documentElement.setAttribute('data-lt-date-style',nextStyle)}catch{}/* #1871: 뜰 때 셸이 보내는 첫 날짜 표기는 대개 지금 그린 것과 같다 — 마지막으로 그릴 때 쓴 표기와 같으면 다시 그릴 것이 없다. */if(renderedDateStyle===nextStyle)return;const keepY=window.scrollY;try{renderSpread(current,LTDEMO.get(),false)}catch{}try{window.scrollTo({top:keepY,behavior:'auto'})}catch{}if($b('#detail')?.classList.contains('open')&&selectedMomentId)showDetail(selectedMomentId);});
 // book-extra는 book.js 뒤에 불러오므로, 첫 렌더 제목을 한 벌 규칙으로 다시 그린다.
 // #379 후속: 재그림은 현재 선택 순간(LTDEMO.get())을 유지해, 펼침면 오른쪽 페이지의 순간을 열면
 // 왼쪽 페이지 순간으로 선택이 돌아가는 문제를 막는다(renderSpread의 land가 기본 true여 focusId 없으면 left.id로 재선택).
