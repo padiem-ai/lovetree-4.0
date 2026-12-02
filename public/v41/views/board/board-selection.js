@@ -2,6 +2,14 @@
   const board = (window.LT58Board = window.LT58Board || {});
   const selection = (board.selection = board.selection || {});
 
+  // #1865: a public board also shows the quiet count line in the card detail panel.
+  function mountDetailAppeal(id) {
+    void import('/v41/same-moment-appeal.mjs').then(({ mountSameMomentSlot }) => {
+      const anchor = $('#dBasic')?.closest('.section');
+      if (anchor && selected === id) mountSameMomentSlot({ anchor, momentId: id });
+    }).catch(() => {});
+  }
+
   function selectInitial(id, open = true) {
     selected = id;
     mobilePicker?.select(id);
@@ -43,6 +51,7 @@
           ? ins.map(c => _row(c, 'prev')).join('<br><br>')
           : '아직 다음 순간이 없어요';
       $('#detail').classList.add('open');
+      mountDetailAppeal(id);
       // 상세 창의 판 폭 변화는 아래 ResizeObserver에서 실제 크기로 다시 맞춘다.
     }
   }
@@ -105,6 +114,7 @@
           : '아직 이어진 순간이 없어요';
       hideToast();
       $('#detail').classList.add('open');
+      mountDetailAppeal(id);
       syncBoardPush();
       const _st = LT58Model.detailButtonState(ins, outs);
       const _cin = $('#cinemaFromMoment');
@@ -147,14 +157,10 @@
     if (!m) return;
     const url = originalUrl(m) || m.url || '';
     LTMedia.openLightbox(url, titleMain(m) || '순간', LTMedia.verticalVideo(url, m.mediaMetadata), { head: `${LTLabels.type(m.originalType || m.type)} · ${m.date} · ${m.emotion}`, source: m.source || '', url: originalUrl(m) || '', keywords: m.keywords || [], memo: m.memo || '' });
-    // #1865: only the existing moment lightbox gains the quiet count line.
-    void import('/v41/same-moment-appeal.mjs').then(({mountSameMomentAppeal,currentPublicShare})=>{
-      const overlay=document.querySelector('.lt-lightbox');
-      const shareId=currentPublicShare(window);
-      if(!overlay||!shareId)return;
-      let slot=overlay.querySelector('.lt-same-moment-window-slot');
-      if(!slot){slot=document.createElement('div');slot.className='lt-same-moment-window-slot';overlay.append(slot);}
-      slot.replaceChildren();mountSameMomentAppeal({host:slot,shareId,momentId:m.id});
+    // #1865: the big view shows the quiet count line after its description.
+    void import('/v41/same-moment-appeal.mjs').then(({mountSameMomentSlot})=>{
+      const anchor=document.querySelector('.lt-lightbox .lt-lightbox-meta');
+      if(anchor)mountSameMomentSlot({anchor,momentId:m.id});
     }).catch(()=>{});
   }
 
