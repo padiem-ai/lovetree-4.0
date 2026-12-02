@@ -320,6 +320,10 @@ html[data-v41-screen=book] .why-margin{left:calc(50% + 150px);top:auto;bottom:24
    단추는 bottom 24px + 높이(100자까지 최대 83px)라 위끝이 책 아래에서 최대 107px에 닿는다 — 제목 아래에 8px 이상 여백이 남도록
    content 아래 여백을 116px로 둔다(자리 확보 전 제목은 37px 자리 끝에 박혀 단추와 32px 겹쳤다). 단추 자체 자리·갈림길 탭(#897)·말풍선(#893)은 그대로다. */
 html[data-v41-screen=book] .page-content{padding-bottom:116px}
+/* #1865: the pill holder is 320px wide but only its button is visible; its empty part must not catch clicks meant for the
+   public count line that can sit under it. Only the pill, tip and editor stay clickable. */
+html[data-v41-screen=book] .why-margin{pointer-events:none}
+html[data-v41-screen=book] .why-margin :is(.story-action,.story-tip,.story-editor){pointer-events:auto}
 html[data-v41-screen=book] .why-margin>.story-tip,html[data-v41-screen=book] .why-margin>.story-action-wrap{width:100%;max-width:100%;box-sizing:border-box}
 /* #875: 한마디 안내 말풍선은 책 바깥 아래 여백에 둔다 — 책 안 오른쪽 아래(bottom:24px)에 겹치면
    오른쪽 페이지 아래 글을 가린다(2560·1440 지적). 안내만 host로 옮기고 편집 단추(#800)는 지금 자리에 둔다.

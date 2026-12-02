@@ -570,13 +570,9 @@ function showDetail(moment) {
   setPick(String(moment.id));
   renderDetailText(moment);
   // #1865: read-only public overlap line in the tree's moment detail panel.
-  void import('/v41/same-moment-appeal.mjs').then(({mountSameMomentAppeal,currentPublicShare})=>{
+  void import('/v41/same-moment-appeal.mjs').then(({mountSameMomentSlot})=>{
     if(detailMoment?.id!==moment.id||detail.hidden)return;
-    const shareId=currentPublicShare(window),note=document.getElementById('treeDetailNote');
-    if(!shareId||!note)return;
-    let slot=document.querySelector('#treeDetail .lt-same-moment-window-slot');
-    if(!slot){slot=document.createElement('div');slot.className='lt-same-moment-window-slot';note.after(slot);}
-    slot.replaceChildren();mountSameMomentAppeal({host:slot,shareId,momentId:moment.id});
+    mountSameMomentSlot({anchor:document.getElementById('treeDetailNote'),momentId:moment.id});
   }).catch(()=>{});
   if (mediaChanged) renderDetailMedia(moment);
   if (changed) detailScroll.scrollTop = 0;

@@ -316,6 +316,12 @@ function paintTitle(m){
  return '<div class="moment-title">'+meta+heading+sub+note+tagRow+'</div>'+
   (!m.synthetic&&m.id&&visibleShareId()?'<div class="lt-same-moment-book-slot" data-moment-id="'+t(m.id)+'"></div>':'');
 }
+// The public count slot follows the title as a sibling. Every repaint (two-page and single-page,
+// phone included) replaces that old slot together with its title, so slots never stack up.
+function repaintTitle(old,m){
+ if(old.nextElementSibling?.classList.contains('lt-same-moment-book-slot'))old.nextElementSibling.remove();
+ old.outerHTML=paintTitle(m);
+}
 /* 3. 한 페이지에 다 들어오게 + 1. YouTube는 그 자리에서 재생(누르기 전 외부 요청 0). */
 function localThumb(m){const src=String(m.image||'');if(src.startsWith('data:image/'))return src;if(src.startsWith('/api/media/'))return src;return ''}
 /* #1030: 같은 영상(videoId)은 책 전체에서 하나의 세로 판정을 쓴다.
@@ -401,7 +407,7 @@ renderSpread=function(idx,focusId=null,land=true){
  const one=single()?momentAtPos(current):null;
  if(one){
   const host=narrow()?mobileContent:rightPage;
-  const old=host.querySelector('.moment-title');if(old&&!one.synthetic)old.outerHTML=paintTitle(one);
+  const old=host.querySelector('.moment-title');if(old&&!one.synthetic)repaintTitle(old,one);
   /* 마지막 순간 뒤의 '다음 순간' 안내는 그 순간 글 아래에 이어 붙인다(쪽을 덮지 않는다).
      안내를 쪽 위에 겹쳐 놓으면 그 순간의 카드·단추를 가린다 — 순간 내용 상자 안 끝에 놓는다. */
   const spread=currentSpread();
@@ -418,12 +424,7 @@ renderSpread=function(idx,focusId=null,land=true){
   for(const [host,side] of [[leftPage,'left'],[rightPage,'right']]){
    const m=SPREADS[current][side];if(!m||m.synthetic)continue;
    const old=host.querySelector('.moment-title');
-   if(old){
-    // The public count follows the title as a sibling. Replace that old sibling
-    // with its title so turning pages cannot accumulate duplicate count slots.
-    if(old.nextElementSibling?.classList.contains('lt-same-moment-book-slot'))old.nextElementSibling.remove();
-    old.outerHTML=paintTitle(m);
-   }
+   if(old)repaintTitle(old,m);
   }
   const right=SPREADS[current].right;
   if(right&&right.synthetic){
