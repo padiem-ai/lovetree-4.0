@@ -697,3 +697,107 @@ test('로그인 의견은 접속 확인과 관계없이 계정 기준이다', as
     body: {category: 'bug', body: '다른 계정'}
   })).status, 201);
 });
+
+// #1917 2번: 글쓴이에게 가는 응답에는 운영 메모가 없고, 이슈 번호는 고침·닫힘일 때만 있다.
+// 이슈 번호를 고침·닫힘에서 보내는 것은 글쓴이 화면(public/v41/feedback-board.mjs)과 같은 조건이다.
+test('내 의견 응답에는 운영 메모가 없고, 이슈 번호는 고침·닫힘일 때만 있다', async () => {
+  const {call} = setup();
+  const created = await call('POST', '/api/feedback', {
+    account: 'alice', ip: '203.0.113.1',
+    body: {category: 'bug', body: '메모가 붙을 의견'}
+  });
+  const id = created.body.id;
+  const patched = await call('PATCH', '/api/admin/feedback/' + id, {
+    account: 'admin', body: {status: 'reviewing', memo: '운영자만 보는 메모', issueNumber: '#1917'}
+  });
+  assert.equal(patched.status, 200);
+  assert.equal(patched.body.feedback.memo, '운영자만 보는 메모');
+
+  // 고침·닫힘이 아니면 서버도 이슈 번호를 보내지 않는다(화면이 그때만 그린다).
+  const reviewing = (await call('GET', '/api/board/mine', {account: 'alice'})).body.posts
+    .find((entry) => entry.id === id);
+  assert.ok(reviewing, '내 의견 목록에 그 글이 있어야 한다');
+  assert.equal('memo' in reviewing, false, '운영 메모는 고침·닫힘과 상관없이 없다');
+  assert.equal('authorRole' in reviewing, false, '계정 역할 표시는 운영센터 전용이다');
+  assert.equal('issueNumber' in reviewing, false, '고침·닫힘이 아니면 이슈 번호를 보내지 않는다');
+
+  // 고침·닫힘이면 이슈 번호가 글쓴이에게 간다(운영 메모는 그대로 빠진다).
+  for (const status of ['fixed', 'closed']) {
+    await call('PATCH', '/api/admin/feedback/' + id, {account: 'admin', body: {status}});
+    const mine = (await call('GET', '/api/board/mine', {account: 'alice'})).body.posts
+      .find((entry) => entry.id === id);
+    assert.equal(mine.status, status);
+    assert.equal(mine.issueNumber, '#1917', status + ' 이면 이슈 번호를 보낸다');
+    assert.equal('memo' in mine, false, status + ' 이어도 운영 메모는 없다');
+  }
+
+  const detail = await call('GET', '/api/admin/feedback/' + id, {account: 'admin'});
+  assert.equal(detail.body.feedback.memo, '운영자만 보는 메모');
+  assert.equal(detail.body.feedback.issueNumber, '#1917');
+  assert.ok('authorRole' in detail.body.feedback, '운영센터 응답에는 계정 역할 칸이 있다');
+});
+
+// #1917 19번: '최근 오류 기록'을 붙여 보낸 기록이 저장되고 운영센터 상세에 보인다.
+test('붙여 보낸 최근 오류 기록이 저장되고 운영센터에 보인다', async () => {
+  const {call} = setup();
+  const entries = [
+    {message: '책을 넘기지 못했어요', where: 'book.mjs:42', at: '2026-12-02T10:00:00.000Z'},
+    {message: '지도 자료가 비어 있어요', where: 'map.mjs:7', at: '2026-12-02T10:01:00.000Z'}
+  ];
+  const created = await call('POST', '/api/feedback', {
+    account: 'alice', ip: '203.0.113.2',
+    body: {category: 'bug', body: '오류 기록과 함께', context: {screen: '책', recentErrors: entries}}
+  });
+  const detail = await call('GET', '/api/admin/feedback/' + created.body.id, {account: 'admin'});
+  assert.deepEqual(detail.body.feedback.context.recentErrors, entries);
+});
+
+test('최근 오류 기록을 붙이지 않고 보내면 저장되지 않는다', async () => {
+  const {call} = setup();
+  const created = await call('POST', '/api/feedback', {
+    account: 'alice', ip: '203.0.113.3',
+    body: {category: 'bug', body: '기록 없이', context: {screen: '책'}}
+  });
+  const detail = await call('GET', '/api/admin/feedback/' + created.body.id, {account: 'admin'});
+  assert.equal(detail.body.feedback.context.recentErrors, undefined);
+});
+
+test('최근 오류 기록은 개수·길이 상한을 지킨다', async () => {
+  const {call} = setup();
+  const many = Array.from({length: 25}, () => ({
+    message: 'x'.repeat(300),
+    where: 'y'.repeat(120),
+    at: '2026-12-02T10:00:00.000Z'
+  }));
+  const created = await call('POST', '/api/feedback', {
+    account: 'alice', ip: '203.0.113.4',
+    body: {category: 'bug', body: '상한 확인', context: {recentErrors: many}}
+  });
+  const detail = await call('GET', '/api/admin/feedback/' + created.body.id, {account: 'admin'});
+  const saved = detail.body.feedback.context.recentErrors;
+  assert.equal(saved.length, 20, '최근 20건만 남긴다');
+  assert.equal([...saved[0].message].length, 200, '메시지는 200자까지');
+  assert.equal([...saved[0].where].length, 80, '위치는 80자까지');
+});
+
+test('최근 오류 기록에 섞인 토큰·쿠키 값은 저장되지 않는다', async () => {
+  const {call} = setup();
+  const created = await call('POST', '/api/feedback', {
+    account: 'alice', ip: '203.0.113.5',
+    body: {category: 'bug', body: '비밀값', context: {recentErrors: [
+      {message: '요청 실패 Authorization: Bearer abc123def456ghi789', where: 'fetch.mjs:1', at: '2026-12-02T10:00:00.000Z'},
+      {message: 'cookie: padiem_session=deadbeefcafebabe; theme=night', where: 'auth.mjs:2', at: '2026-12-02T10:00:01.000Z'},
+      {message: 'access_token=sk-live-1234567890abcdef', where: 'oauth.mjs:3', at: '2026-12-02T10:00:02.000Z'},
+      {message: '메일 me@example.com 에서 실패', where: 'book.mjs:9', at: '2026-12-02T10:00:03.000Z'}
+    ]}}
+  });
+  const detail = await call('GET', '/api/admin/feedback/' + created.body.id, {account: 'admin'});
+  const saved = detail.body.feedback.context.recentErrors;
+  const text = JSON.stringify(saved);
+  assert.equal(saved.length, 4, '기록 수는 유지한다');
+  assert.equal(text.includes('abc123def456ghi789'), false, '베어러 토큰 값이 남으면 안 된다');
+  assert.equal(text.includes('deadbeefcafebabe'), false, '쿠키 값이 남으면 안 된다');
+  assert.equal(text.includes('sk-live-1234567890abcdef'), false, '토큰 값이 남으면 안 된다');
+  assert.equal(text.includes('me@example.com'), false, '메일 주소가 남으면 안 된다');
+  assert.ok(saved[0].message.includes('Bearer'), '무엇이 있었는지는 남긴다');
+});
