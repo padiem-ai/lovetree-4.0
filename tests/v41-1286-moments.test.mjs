@@ -494,7 +494,7 @@ window.addEventListener('message',event=>{
  if(d.event==='command'){window.__commands.push({func:d.func,args:d.args||[]});if(d.func==='addEventListener'&&(d.args||[])[0]==='onStateChange')window.__subscribed=true}
 });
 const send=p=>window.parent.postMessage(JSON.stringify(p),'*');
-const info=s=>({playerState:s,currentTime:0,duration:100});
+const info=s=>({playerState:s,currentTime:window.__time||0,duration:100});
 window.__onStateChange=s=>{if(window.__subscribed)send({event:'onStateChange',info:s})};
 window.__infoDelivery=s=>send({event:'infoDelivery',info:info(s)});
 window.__state=s=>{window.__onStateChange(s);window.__infoDelivery(s)};
@@ -1357,7 +1357,8 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
 // #1935: 휴대폰 쇼츠 — 단추 줄(공감·댓글·담기·트리·공유·소리)은 영상 아래 한 줄, 주인 알약은 영상 위 빈 띠, 알림은 영상 밖.
 // 플레이어 크기는 예전 그대로다: 카드 상자는 (폭-32)×(높이-48) 그대로이고, 재생기 틀은 그 카드 안에 그림을 맞춰 넣은 크기와 같다
 // (예전에 유튜브·사진이 카드 안에 그리던 넓이). 글 순간은 영상이 없으므로 카드 폭 그대로 위아래 띠만큼 짧아진다.
-// 360×640 세로 영상은 남는 띠(8.8px)에 단추 줄(52px)이 들어가지 않는다 — 영상을 줄이지 않고 예전 배치(tight)를 둔다(#1935 보고, 결정 대기).
+// #1935 대표 결정(기대값 변경): 세로 영상이 아래·위 띠에 단추 한 줄(52px)도 받지 못하는 짧은 화면(360×640 남는 높이 8.9px, 390×664 0px)은
+// 평소 '작게' — 영상을 모자란 만큼만 줄여(43.1px·52px) 알약을 맨 앞에 합친 한 줄을 영상 밖 아래에 둔다. 예전 배치(tight)로 가는 길은 없다.
 const PHOTO_1935 = { ...items[0], id: 'photo-1935', videoId: 'lt_photo1935', thumbnail: 'https://i.ytimg.com/vi/photo1935ab/hqdefault.jpg', url: '', startSeconds: null, endSeconds: null };
 const TEXT_1935 = { ...PHOTO_1935, id: 'text-1935', videoId: 'lt_text01935', thumbnail: '' };
 const THUMB_1935 = (route) => route.request().url().includes('photo1935') ? route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="960"><rect width="720" height="960" fill="#2b5d8a"/><circle cx="360" cy="420" r="200" fill="#f3d9a4"/></svg>' }) : THUMB(route);
@@ -1380,16 +1381,16 @@ const geometry1935 = (page) => page.evaluate(() => {
   const p = box(player);
   const parts = [...document.querySelectorAll('#community-moments-panel .moments-rail button, #community-moments-panel .moments-card-tree, #community-moments-panel .moments-still-countdown, #toast')]
     .filter(shown).map(el => ({ name: el.id === 'toast' ? '알림' : (el.getAttribute('aria-label') || el.textContent.trim()).slice(0, 16), ...box(el) })).filter(b => b.w > 1 && b.h > 1);
-  return { bands: stage.dataset.ltMomentsBands || '', kind, playing: stage.dataset.ltPlaying, card: box(document.querySelector('#community-moments-panel .moments-card')), player: p,
+  return { bands: stage.dataset.ltMomentsBands || '', fit: stage.dataset.ltMomentsFit || '', kind, playing: stage.dataset.ltPlaying, card: box(document.querySelector('#community-moments-panel .moments-card')), player: p,
     natural: poster && poster.naturalWidth ? poster.naturalWidth / poster.naturalHeight : 0,
     parts: parts.map(b => ({ ...b, overlap: Math.round(area(b, p)) })), vw: innerWidth, vh: innerHeight };
 });
-test('#1935 휴대폰 쇼츠: 다섯 화면 크기 × 세로·가로 영상·사진·글에서 단추·알약·알림과 플레이어 겹침 0, 플레이어 크기 그대로(재생 전·재생 중)', { skip: REQUIRE ? false : skip, timeout: 600000 }, async () => {
+test('#1935 휴대폰 쇼츠: 여섯 화면 크기 × 세로·가로 영상·사진·글에서 단추·알약·알림과 플레이어 겹침 0, 플레이어 크기 그대로(짧은 화면 세로 영상은 작게)(재생 전·재생 중)', { skip: REQUIRE ? false : skip, timeout: 600000 }, async () => {
   if (skip) assert.fail(skip);
   const browser = await chromium.launch({ headless: true });
   const report = [];
   try {
-    for (const [width, height] of [[390, 844], [390, 740], [360, 800], [412, 915], [360, 640]]) for (const [kind, spec] of Object.entries(KINDS_1935)) {
+    for (const [width, height] of [[390, 844], [390, 740], [360, 800], [412, 915], [360, 640], [390, 664]]) for (const [kind, spec] of Object.entries(KINDS_1935)) {
       const key = width + 'x' + height + '·' + kind;
       const h = await boot(browser, { width, height, theme: 'night', fake: true, list: spec.list, thumb: THUMB_1935, init: spec.still ? () => localStorage.setItem('lt41.momentIncludeStill', '1') : null });
       try {
@@ -1410,11 +1411,19 @@ test('#1935 휴대폰 쇼츠: 다섯 화면 크기 × 세로·가로 영상·사
           assert.equal(Math.round(g.card.w), width - 32, k + ' 카드 폭 그대로 ' + JSON.stringify(g.card));
           assert.equal(Math.round(g.card.h), height - 48, k + ' 카드 높이 그대로 ' + JSON.stringify(g.card));
           const ratio = kind === 'photo' ? g.natural : spec.ratio;
+          const short = kind === 'portrait' && ((width === 360 && height === 640) || (width === 390 && height === 664));
+          assert.equal(g.fit, short ? 'small' : '', k + ' 짧은 화면 판정(세로 영상 아래·위 띠 52px 미만)');
           if (ratio) {
             // 예전에 카드 안에 그려지던 그림 크기(카드에 맞춰 넣은 크기)와 같다.
             const fitW = Math.min(g.card.w, g.card.h * ratio), fitH = Math.min(g.card.h, g.card.w / ratio);
-            const drawn = g.bands === 'tight' ? { w: Math.min(g.player.w, g.player.h * ratio), h: Math.min(g.player.h, g.player.w / ratio) } : g.player;
-            assert.ok(Math.abs(drawn.w - fitW) < 0.1 && Math.abs(drawn.h - fitH) < 0.1, k + ' 플레이어 크기 그대로: ' + JSON.stringify({ drawn, fitW, fitH, bands: g.bands }));
+            if (short) {
+              // 작게: 틀 높이 = 카드 높이 - 52px(단추 한 줄). 줄인 양 = 52 - 예전에 남던 높이.
+              const smallH = Math.min(g.card.h - 52, g.card.w / ratio), smallW = smallH * ratio;
+              assert.ok(Math.abs(g.player.w - smallW) < 0.1 && Math.abs(g.player.h - smallH) < 0.1, k + ' 작게: 단추 한 줄만큼만 줄인다: ' + JSON.stringify({ player: g.player, smallW, smallH }));
+              assert.ok(Math.abs((fitH - g.player.h) - (52 - (g.card.h - fitH))) < 0.1, k + ' 줄인 양 = 모자란 양: ' + (fitH - g.player.h));
+            } else {
+              assert.ok(Math.abs(g.player.w - fitW) < 0.1 && Math.abs(g.player.h - fitH) < 0.1, k + ' 플레이어 크기 그대로: ' + JSON.stringify({ player: g.player, fitW, fitH, bands: g.bands }));
+            }
           } else {
             assert.equal(Math.round(g.player.w), width - 32, k + ' 글 카드 폭 그대로');
           }
@@ -1423,12 +1432,8 @@ test('#1935 휴대폰 쇼츠: 다섯 화면 크기 × 세로·가로 영상·사
             assert.ok(part.x >= 0 && part.r <= g.vw + 0.5 && part.y >= 0 && part.b <= g.vh + 0.5, k + ' 화면 안: ' + JSON.stringify(part));
           }
           const overlap = g.parts.reduce((sum, part) => sum + part.overlap, 0);
-          report.push(k + ' [' + g.bands + '] 플레이어 ' + Math.round(g.player.w * 10) / 10 + '×' + Math.round(g.player.h * 10) / 10 + ' 겹침 ' + overlap);
-          if (width === 360 && height === 640 && kind === 'portrait') {
-            assert.equal(g.bands, 'tight', k + ' 띠가 모자라 예전 배치를 둔다(영상은 줄이지 않는다)');
-            continue;
-          }
-          assert.notEqual(g.bands, 'tight', k + ' 띠 배치');
+          report.push(k + ' [' + g.bands + (g.fit ? '·' + g.fit : '') + '] 플레이어 ' + Math.round(g.player.w * 10) / 10 + '×' + Math.round(g.player.h * 10) / 10 + ' 겹침 ' + overlap);
+          assert.notEqual(g.bands, 'tight', k + ' 띠 배치(예전 배치로 가는 길 없음)');
           assert.deepEqual(g.parts.filter(part => part.overlap > 0), [], k + ' 단추·알약·알림과 플레이어 겹침 0');
           const tree = g.parts.find(part => part.name === '트리 주인과 트리 이름');
           if (g.bands === 'split') assert.ok(tree && tree.b <= g.player.y, k + ' 주인 알약은 영상 위 띠: ' + JSON.stringify(tree));
@@ -1457,4 +1462,153 @@ test('#1935 휴대폰 쇼츠: 다섯 화면 크기 × 세로·가로 영상·사
       } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
     }
   } finally { await browser.close(); console.log('#1935 ' + report.join('\n#1935 ')); }
+});
+
+
+// #1935 대표 결정: 짧은 화면의 세로 영상은 위쪽 도구 줄(영상 밖)의 단추 하나로 작게(평소)·크게를 바꾼다.
+// 바꿀 때는 재생기 틀의 크기만 바뀐다 — 같은 재생기(다시 부르지 않음), 재생기 대역의 시간 그대로, 처음으로 감기 명령 없음.
+// 크게는 넘기기·자동 다음 사이에 유지하고, 둘러보기(순간 보기)를 나갔다 오면 작게로 시작한다.
+// 유튜브 재생기 자체의 전체 화면 단추는 처음 부를 때 끈다(fs=0, 전체 화면 허락 없음). 자리가 넉넉한 화면은 그대로다.
+const look1935 = (page) => page.evaluate(() => {
+  const box = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, r: r.right, b: r.bottom }; };
+  const shown = el => { if (!el || !el.getClientRects().length) return false; for (let n = el; n && n.nodeType === 1; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false; } const r = el.getBoundingClientRect(); return r.width > 1 && r.height > 1; };
+  const area = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.y, b.y));
+  const stage = document.querySelector('#community-moments-panel .moments-stage');
+  const frame = document.querySelector('#community-moments-panel .moments-frame:not(.moments-next)');
+  const next = document.querySelector('#community-moments-panel .moments-frame.moments-next');
+  const button = document.querySelector('#community-panel .moments-toolbar .moments-size-toggle');
+  const row = document.querySelector('#community-panel .community-top-row');
+  const player = box(frame);
+  const parts = [...document.querySelectorAll('#community-moments-panel .moments-stage button, #community-moments-panel .moments-card-tree, #toast')].filter(el => shown(el) && !el.closest('.moments-media') && !el.closest('.moments-context') && !el.closest('.moments-owner-menu'))
+    .map(el => ({ name: el.id === 'toast' ? '알림' : (el.getAttribute('aria-label') || el.textContent.trim()).slice(0, 16), ...box(el) }));
+  return {
+    id: stage.dataset.ltMomentsId, fit: stage.dataset.ltMomentsFit || '', bands: stage.dataset.ltMomentsBands || '', playing: stage.dataset.ltPlaying,
+    frameId: frame.id, src: frame.getAttribute('src'), allowFullscreen: frame.hasAttribute('allowfullscreen'), nextSrc: next ? next.getAttribute('src') : '',
+    card: box(document.querySelector('#community-moments-panel .moments-card')), player,
+    railShown: shown(document.querySelector('#community-moments-panel .moments-rail')), pillShown: shown(document.querySelector('#community-moments-panel .moments-card-tree')),
+    button: shown(button) ? { label: button.getAttribute('aria-label'), ...box(button), hit: button.contains(document.elementFromPoint(box(button).x + box(button).w / 2, box(button).y + box(button).h / 2)) } : null,
+    row: box(row), rowClient: row.clientWidth, rowScroll: row.scrollWidth,
+    toast: shown(document.getElementById('toast')) ? box(document.getElementById('toast')) : null,
+    overlaps: parts.map(p => ({ name: p.name, area: Math.round(area(p, player)) })).filter(p => p.area > 0)
+  };
+});
+test('#1935 짧은 화면 세로 영상: 작게·크게 단추 — 재생 끊김 없이 틀만 바뀌고, 넘기기·자동 다음 뒤에도 크게, 다시 들어오면 작게, 유튜브 전체 화면 끔', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  const report = [];
+  try {
+    for (const [width, height] of [[360, 640], [390, 664]]) {
+      const key = width + 'x' + height;
+      const h = await boot(browser, { width, height, theme: 'night', fake: true, list: KINDS_1935.portrait.list });
+      try {
+        const page = h.page;
+        const sizeButton = page.locator('#community-panel .moments-toolbar .moments-size-toggle');
+        let s = await look1935(page);
+        // 작게로 시작한다: 단추는 위쪽 도구 줄 안(영상 밖), 44px 이상, 쉬운 이름.
+        assert.equal(s.fit, 'small', key + ' 작게로 시작: ' + JSON.stringify(s));
+        assert.ok(s.button && s.button.label === '크게 보기' && s.button.w >= 44 && s.button.h >= 44 && s.button.hit, key + ' 크게 보기 단추: ' + JSON.stringify(s.button));
+        assert.ok(s.button.y >= s.row.y && s.button.b <= s.row.b && s.button.b <= s.player.y, key + ' 단추는 위쪽 도구 줄 안, 영상 밖');
+        assert.equal(s.rowClient, s.rowScroll, key + ' 위쪽 도구 줄 넘침 0');
+        // 유튜브 전체 화면 끔: 처음 부를 때의 재생 변수와 허락(지금 것·미리 준비한 다음 것 모두).
+        assert.match(s.src, /[?&]fs=0(&|$)/, key + ' 지금 재생기 fs=0');
+        assert.match(s.nextSrc, /[?&]fs=0(&|$)/, key + ' 다음 재생기 fs=0');
+        assert.equal(s.allowFullscreen, false, key + ' 재생기 전체 화면 허락 없음');
+        const small = s.player, first = s;
+        assert.deepEqual(s.overlaps, [], key + ' 작게: 영상 위에 아무것도 없다');
+        assert.ok(s.railShown && s.pillShown, key + ' 작게: 단추 줄·알약 보임');
+        // 재생을 시작하고, 알림을 띄운 채로 크게로 바꾼다.
+        let frame = await currentPlayer(page);
+        await frame.evaluate(() => { window.__mark = 'same-player'; window.__time = 42; window.__state(1); });
+        await page.waitForFunction(() => document.querySelector('#community-moments-panel .moments-stage')?.dataset.ltPlaying === '1', null, { timeout: 5000 });
+        await page.locator('#community-moments-panel .moments-rail-button[aria-label="공유"]').click();
+        await page.locator('#toast:not([hidden])').waitFor({ timeout: 5000 });
+        s = await look1935(page);
+        assert.deepEqual(s.overlaps, [], key + ' 작게·알림: 영상과 겹침 0 ' + JSON.stringify(s.toast));
+        const sent = await frame.evaluate(() => window.__commands.length);
+        await sizeButton.click();
+        s = await look1935(page);
+        assert.equal(s.fit, 'large', key + ' 크게');
+        assert.equal(s.button.label, '작게 보기', key + ' 작게 보기 단추');
+        // 원래 최대 크기 = 카드에 9:16을 맞춰 넣은 크기(예전에 유튜브가 그리던 크기).
+        const fitH = Math.min(s.card.h, s.card.w * 16 / 9), fitW = fitH * 9 / 16;
+        assert.ok(Math.abs(s.player.h - fitH) < 0.1 && Math.abs(s.player.w - fitW) < 0.1, key + ' 크게: 원래 최대 크기 ' + JSON.stringify({ player: s.player, fitW, fitH }));
+        assert.ok(s.player.h - small.h > 40, key + ' 크게가 작게보다 크다');
+        assert.equal(s.railShown || s.pillShown, false, key + ' 크게: 단추 줄·알약 숨김');
+        assert.ok(s.toast, key + ' 크게: 알림은 그대로 보인다');
+        assert.deepEqual(s.overlaps, [], key + ' 크게·알림: 영상 위에 아무것도 없다 ' + JSON.stringify(s.toast));
+        assert.equal(s.rowClient, s.rowScroll, key + ' 크게: 위쪽 도구 줄 넘침 0');
+        // 재생이 끊기지 않는다: 같은 재생기, 같은 주소, 대역 안의 시간과 표시 그대로, 처음으로 감거나 다시 부르는 명령 없음.
+        assert.equal(s.frameId, first.frameId, key + ' 같은 재생기');
+        assert.equal(s.src, first.src, key + ' 재생기 주소 그대로');
+        let kept = await frame.evaluate(n => ({ mark: window.__mark, time: window.__time, after: window.__commands.slice(n).map(c => c.func) }), sent);
+        assert.equal(kept.mark, 'same-player', key + ' 재생기를 다시 부르지 않았다');
+        assert.equal(kept.time, 42, key + ' 재생기 시간이 처음으로 가지 않았다');
+        assert.deepEqual(kept.after.filter(f => /seekTo|loadVideo|cueVideo|stopVideo|pauseVideo/.test(f)), [], key + ' 멈춤·감기 명령 없음: ' + kept.after.join(','));
+        assert.equal(s.playing, '1', key + ' 재생 중 그대로');
+        await page.locator('#toast').waitFor({ state: 'hidden', timeout: 10000 });
+        report.push(key + ' 작게 ' + small.w.toFixed(1) + '×' + small.h.toFixed(1) + ' → 크게 ' + s.player.w.toFixed(1) + '×' + s.player.h.toFixed(1));
+        // 크게에서 넘기기(키보드 아래)와 자동 다음 뒤에도 크게 그대로, 새 재생기도 fs=0.
+        await page.keyboard.press('ArrowDown');
+        await waitMoment(page, first.id);
+        s = await look1935(page);
+        assert.equal(s.fit, 'large', key + ' 넘긴 뒤에도 크게');
+        assert.match(s.src, /[?&]fs=0(&|$)/, key + ' 넘긴 재생기 fs=0');
+        assert.deepEqual(s.overlaps, [], key + ' 넘긴 뒤 영상 위에 아무것도 없다');
+        frame = await currentPlayer(page);
+        await waitSubscribed(frame);
+        const before = s.id;
+        await frame.evaluate(() => window.__state(0));
+        await waitMoment(page, before);
+        s = await look1935(page);
+        assert.equal(s.fit, 'large', key + ' 자동 다음 뒤에도 크게');
+        // 작게로 돌아가도 재생기는 그대로다.
+        frame = await currentPlayer(page);
+        await frame.evaluate(() => { window.__mark = 'back'; window.__time = 7; });
+        const backId = s.frameId;
+        await sizeButton.click();
+        s = await look1935(page);
+        assert.equal(s.fit, 'small', key + ' 다시 작게');
+        assert.ok(Math.abs(s.player.h - small.h) < 0.1 && Math.abs(s.player.w - small.w) < 0.1, key + ' 작게 크기 그대로');
+        assert.equal(s.frameId, backId, key + ' 작게로 돌아와도 같은 재생기');
+        kept = await frame.evaluate(() => ({ mark: window.__mark, time: window.__time }));
+        assert.deepEqual(kept, { mark: 'back', time: 7 }, key + ' 작게로 돌아와도 재생기 그대로');
+        // 순간 보기를 나갔다 오면(트리 탭) 작게로 시작한다.
+        await sizeButton.click();
+        assert.equal((await look1935(page)).fit, 'large', key + ' 다시 크게');
+        await page.locator('#community-tab-trees').click();
+        await page.locator('#community-panel .community-top-row:not(.is-moments)').waitFor({ timeout: 5000 });
+        await page.locator('#community-tab-moments').click();
+        await waitStage(page);
+        await page.waitForFunction(() => !!document.querySelector('#community-moments-panel .moments-frame:not(.moments-next)'), null, { timeout: 10000 });
+        assert.equal((await look1935(page)).fit, 'small', key + ' 순간 탭으로 다시 오면 작게');
+        // 둘러보기를 닫았다 다시 열어도 작게로 시작한다.
+        await sizeButton.click();
+        assert.equal((await look1935(page)).fit, 'large', key + ' 또 크게');
+        await page.evaluate(() => { location.hash = '#home'; });
+        await page.waitForFunction(() => !document.getElementById('community-panel')?.open, null, { timeout: 10000 });
+        await page.evaluate(() => { location.hash = '#explore/moments'; });
+        await page.locator('#community-panel[open] #community-moments-panel:not([hidden])').waitFor({ state: 'visible', timeout: 15000 });
+        await page.waitForFunction(() => !!document.querySelector('#community-moments-panel .moments-frame:not(.moments-next)'), null, { timeout: 10000 });
+        s = await look1935(page);
+        assert.equal(s.fit, 'small', key + ' 둘러보기를 다시 열면 작게');
+        assert.equal(s.button?.label, '크게 보기', key + ' 다시 열면 크게 보기 단추');
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+    // 자리가 넉넉한 화면(390×740은 아래 한 줄이 들어가는 합친 줄)은 지금 그대로: 단추 없음, 작게·크게 없음, 유튜브 재생 변수 그대로.
+    for (const [width, height] of [[390, 844], [360, 800], [412, 915], [390, 740]]) {
+      const key = width + 'x' + height;
+      const h = await boot(browser, { width, height, theme: 'night', fake: true, list: KINDS_1935.portrait.list });
+      try {
+        const s = await look1935(h.page);
+        assert.equal(s.button, null, key + ' 크게·작게 단추 없음');
+        assert.equal(s.fit, '', key + ' 작게·크게 판정 없음');
+        assert.ok(['split', 'joined'].includes(s.bands), key + ' 띠 배치 그대로 ' + s.bands);
+        assert.doesNotMatch(s.src, /[?&]fs=0/, key + ' 유튜브 재생 변수 그대로');
+        assert.equal(s.allowFullscreen, true, key + ' 전체 화면 허락 그대로');
+        const fitH = Math.min(s.card.h, s.card.w * 16 / 9);
+        assert.ok(Math.abs(s.player.h - fitH) < 0.1, key + ' 영상 크기 그대로 ' + JSON.stringify(s.player));
+        report.push(key + ' 넉넉 [' + s.bands + '] ' + s.player.w.toFixed(1) + '×' + s.player.h.toFixed(1));
+      } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    }
+  } finally { await browser.close(); console.log('#1935-a2 ' + report.join('\n#1935-a2 ')); }
 });
