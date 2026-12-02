@@ -347,7 +347,8 @@ test('방문 쓰기 ①~⑤ — 메모리 저장소와 세 구분된 세션으�
   const line=pa.locator('#my-news-list .my-news-line[data-news-moment]',{hasText:'순간 댓글'}).first();
   assert.match(await line.innerText(),/순간 댓글/,'② 주인 내 소식에 방문자 댓글이 보인다');
   await line.click();
-  assert.deepEqual(await pa.evaluate(()=>window.__opened),{treeId:tree.id,momentId:MOMENT},'② 줄을 누르면 그 순간이 열린다');
+  // #1929: 댓글 줄은 그 공유 주소(commentsShareId)도 함께 넘긴다 — 셸이 그 순간의 댓글을 읽고 지울 창을 연다.
+   assert.deepEqual(await pa.evaluate(()=>window.__opened),{treeId:tree.id,momentId:MOMENT,commentsShareId:SHARE},'② 줄을 누르면 그 순간과 댓글을 볼 공유 주소가 함께 열린다');
 
   await openPreview(pa);
   await pa.waitForFunction(()=>[...document.querySelectorAll('#community-preview .community-comment')].some(node=>node.textContent.includes('방문 댓글')));
