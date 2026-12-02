@@ -1,5 +1,6 @@
 // 기록 선택과 빈 화면, 기록 상태 전환.
 import {workspaceModel} from "../workspace-model.mjs";
+import {phase} from "../perf-phase.mjs";
 import {parseSelectionRoute,memberStartupView,ownerSelectionRoute,accountPosition,rememberAccountPosition,resolveAccountPosition,stashPendingOwnerRoute,pendingOwnerRoute,takePendingOwnerRoute} from "../selection-location.mjs";
 import {accountPresentation,treePickerLabel,treePickerText,treeViewsVisible,writeMenuLabel,headerState,headerPartsFor,readTipsSeen,writeTipsSeen,tipsWanted,unsavedNoticeText,FIRST_TREE_TIPS,homeCenterState,homeStartLoginUrl,readTheme,readLoginIntent,writeTheme,nextTheme,themeButtonLabel,themeButtonAriaLabel,themePressed,appliedTheme,applyThemeAttribute,LOGIN_INTENTS,readPageTurn,writePageTurn,readBookDisplay,writeBookDisplay,bookDisplayVisible,readShelfView,writeShelfView,shelfViewVisible} from "../header-state.mjs";
 import {connectionSignature} from "./panel-dirty.mjs";
@@ -136,12 +137,12 @@ export function createWorkspaceRuntime(ctx){
   // 서버 기록이면 지금 화면을 그대로 두고 안내만 남긴다(모델을 비우면 지도·책 이동까지 막힌다).
   // 파일 고르기·공유는 부른 쪽이 실패를 알 수 있도록 그대로 던진다(기존 동작 유지).
   function projectWorkspace(input){
-   try{return workspaceModel(input,undefined,{validated:input?.validated===true});}
+   try{return phase('model',()=>workspaceModel(input,undefined,{validated:input?.validated===true}));}
    catch(error){console.warn('[LT41] 작업 공간을 읽지 못했어요:',error?.message||String(error));return null;}
   }
 
   function load(input,kind,selection={},fallback={},example=null,silent=false){
-   const projected=kind==='example'?{trees:[example||ctx.exampleTree].filter(Boolean)}:projectWorkspace(input);
+   const projected=kind==='example'?{trees:[example||ctx.exampleTree].filter(Boolean)}:(kind==='server'&&input?.projected)||projectWorkspace(input);
    if(!projected){
     if(kind!=='server')throw new Error('기록을 읽을 수 없어요. 파일 형식을 확인해 주세요.');
     (0,ctx.notify)('기록을 불러오지 못했어요. 화면을 새로고침해 다시 시도해 주세요.',{hold:true});

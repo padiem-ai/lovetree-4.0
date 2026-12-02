@@ -1,5 +1,6 @@
 import { EMPTY_STATE, validateState } from './domain.mjs';
 import { guardWorkspaceState } from './workspace-guard.mjs';
+import { phase, phaseMark, phaseNow, phaseEnd } from './perf-phase.mjs';
 import { readCachedWorkspace, readLoginSubject, rememberLoginSubject, forgetLoginSubject, writeCachedWorkspace, clearCachedWorkspace, WORKSPACE_CACHE_MAX_BYTES } from './workspace-cache.mjs';
 
 const LABELS = {
@@ -84,11 +85,11 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   // #977: 형식이 어긋난 트리는 읽을 때 트리 하나씩 검사해 빼고 연다(#986에서 원본 보존은
   // 서버 몫이 됐다 — 서버가 저장할 때 격리 원본을 다시 붙이고, 응답에는 빠진 개수만 온다).
   const adoptState = (raw, quarantined = 0) => {
-    const read = guardWorkspaceState(raw);
+    const read = phase('guard', () => guardWorkspaceState(raw));
     // 서버가 읽지 못해 빼 둔 트리는 개수만 응답에 온다. 화면에서도 그 개수로 안내한다.
     if (Number.isSafeInteger(quarantined) && quarantined > 0) read.quarantined = quarantined;
     if (read.skipped.length || read.repaired.length || read.quarantined) onGuard(read);
-    replaceState(read.state);
+    phase('adopt', () => replaceState(read.state));
     return read;
   };
   // 이슈 644 3번: 마지막으로 서버에 저장된 뒤 이 화면에서 고친 횟수. 충돌 띠가 "고친 N개"로 알릴 때 쓴다.
@@ -122,7 +123,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     : '다른 곳에서 기록이 바뀌었어요. 이 화면에서 고친 내용은 따로 보관해 둘게요.';
   // 저장본 먼저 그리기는 이 컨트롤러의 첫 start()에서만 한다(재시도가 화면을 옛 기록으로 되돌리지 않게).
   let cachePainted = false;
-  const emit = value => { current = value; onChange(value); listener(value); return value; };
+  const emit = value => { current = value; onChange(value); listener(value); if (value.phase === 'synced') phaseMark('synced'); return value; };
   const actions = { login: [{name:'login',label:'로그인'}], logout: [{name:'logout',label:'로그아웃'}],
     retry: [{name:'retry',label:'다시 시도'}], backup: [{name:'backup',label:'백업 내려받기'}] };
 
@@ -327,9 +328,9 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       cachePainted = true;
       // A-18: 로그인 표식의 계정과 저장본 계정이 같을 때만 먼저 그린다. 다르거나 모르면 그리지 않고
       // 서버 응답을 기다린다(빈 틀 그대로) — 같은 브라우저를 다른 계정이 쓰면 옛 기록이 잠깐 보였다.
-      const cached = readCachedWorkspace(cacheStorage, readLoginSubject(cacheStorage));
+      const cached = phase('cache-read', () => readCachedWorkspace(cacheStorage, readLoginSubject(cacheStorage)));
       // 저장본은 서버 응답 전 첫 화면용일 뿐이다. phase은 checking 그대로 → 편집 잠금·서버본 우선.
-      if (cached) replaceState(cached.state);
+      if (cached) phase('cache-paint', () => replaceState(cached.state));
     }
     const result = await api.get();
     if (gen !== generation) return current;
@@ -359,14 +360,15 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     // 서버가 확인한 계정을 로그인 표식으로 남긴다 — 다음 접속에서 같은 계정일 때만 저장본을 먼저 그린다.
     rememberLoginSubject(cacheStorage, activeSubject);
     adoptState(result.state, result.quarantined);
-    { const adopted = getState(); setAck(result.serverStateSerial === null ? null : serialize(adopted), adopted); }
-    writeCachedWorkspace(cacheStorage, activeSubject, getState(), serialize(getState()).length);
+    { const adopted = getState(); setAck(result.serverStateSerial === null ? null : phase('serialize', () => serialize(adopted)), adopted); }
+    phase('cache-write', () => writeCachedWorkspace(cacheStorage, activeSubject, getState(), serialize(getState()).length));
     if (restorePendingDraft(activeSubject, revision)) return current;
     return emit(status({phase:'synced',actions:actions.logout}));
   }
 
   async function push(options = {}) {
     if (closed || !owned || revision === null || inflight || !dirty || current.phase === 'conflict') return current;
+    const pushStart = phaseNow();
     const stateNow = getState();
     const serial = serialize(stateNow);
     // 확인된 서버 본문과 같고 미확인 요청도 없으면 새 개정·키를 만들지 않는다.
@@ -395,6 +397,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
         usePatch = !!delta && (delta.trees.upsert.length > 0 || delta.trees.remove.length > 0 || delta.treeOrder !== null || delta.prefs !== null);
       } catch { delta = null; usePatch = false; }
     }
+    phaseEnd('push-prepare', pushStart);
     // #1966: 나간 요청의 모양을 기억한다. 답을 못 받은 채 탭이 닫히면 다시 열 때 같은 본문으로 되물어야 한다.
     sent.delta = usePatch ? delta : null; sent.asked = true;
     let answer;

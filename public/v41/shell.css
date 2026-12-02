@@ -1713,6 +1713,12 @@ body.home-screen .updates-card:not([hidden]){
  body.home-screen .updates-card-text,
  body.home-screen .updates-card-actions button:last-child{display:none}
 }
+/* #1951: 휴대폰 세로(폭 520 이하·높이 840 이하)에서 '보기'가 top:76px 로 위쪽 사진 띠에 걸렸다(390×740·360×800).
+   머리줄 가운데 빈 자리(브랜드와 테마·메뉴 단추 사이)로 올린다. 머리줄 안이라 그 아래 프레임의 사진 띠와 겹칠 수 없고,
+   사진 띠 크기는 그대로다. 오른쪽 120px = 메뉴 44 + 테마 44 + 사이·바깥 여백. 높이 38px 은 머리줄(57px) 가운데에 놓인다. */
+@media(max-width:520px) and (max-height:840px){
+  body.home-screen .updates-card:not([hidden]){top:9px;right:120px}
+}
 @media(max-width:520px){
  /* #1761: ＋ 단추와 겹치지 않게 좁은 화면의 간격·여백을 조금 줄이고, 누름 폭은 44px로 지킨다. */
  body.home-screen .home-links{gap:8px}
