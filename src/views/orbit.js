@@ -69,7 +69,7 @@ extraCSS += `
 .index-sticky{display:contents}
 .index-pick-bar{display:none}
 .index-row-title{display:inline}
-.orbit-dialog:has(.index-list){display:flex;flex-direction:column;max-height:88dvh}
+.orbit-dialog[open]:has(.index-list){display:flex;flex-direction:column;max-height:88dvh}
 .index-list{box-sizing:border-box;flex:1 1 auto;min-height:0;max-height:none;overflow:auto;grid-template-columns:minmax(0,1fr)}
 .index-list [data-lt-moment-row]{min-width:0}
 @media(max-width:650px){
@@ -106,8 +106,8 @@ extraCSS += `
 `;
 extraCSS += '@media(min-width:651px){.detail-grid{padding-left:64px;padding-right:64px}}@media(max-width:650px){.detail-grid{padding-top:60px}.detail-nav{top:6px;transform:none}.detail-nav--prev{left:12px}.detail-nav--next{left:64px;right:auto}.detail-nav-note{top:20px}}';
 extraCSS += `
-.orbit-dialog:has(.index-list){overflow:hidden}
-.orbit-dialog:has(.detail-scroll){display:flex;flex-direction:column;max-height:88dvh;overflow:hidden}
+.orbit-dialog[open]:has(.index-list){overflow:hidden}
+.orbit-dialog[open]:has(.detail-scroll){display:flex;flex-direction:column;max-height:88dvh;overflow:hidden}
 .detail-head{position:relative;z-index:10;display:flex;align-items:center;gap:8px;flex:0 0 54px;height:54px;box-sizing:border-box;padding:0 64px 0 12px;background:#151118}
 :host([data-lt-theme=garden]) .detail-head{background:var(--lt-paper,#fffdf8)}
 .detail-head .detail-nav{position:static;top:auto;left:auto;right:auto;transform:none;flex:none}
@@ -122,7 +122,7 @@ extraCSS += `
 @media(max-width:650px){
 .detail-head{flex-basis:52px;height:52px}
 .detail-scroll .detail-grid{padding-top:16px}
-.orbit-dialog:not(#guidePanel):has(.detail-scroll){height:100dvh;max-height:100dvh}
+.orbit-dialog:not(#guidePanel)[open]:has(.detail-scroll){height:100dvh;max-height:100dvh}
 }`;
 // #426: 최근 순간 카드 — 궤도의 금빛 내 카드(.card.mine)와 같은 결(테두리·이중선·금빛 번짐). 390에서는 폭=화면-32px, 세로 썸네일 높이 제한.
 // 261118 대표 지적 1번(이슈 #884): 카드 층 아래 경계를 둔 것이 바닥에 빈 회색 띠를 만들었다 —
