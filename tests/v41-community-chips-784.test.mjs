@@ -1060,3 +1060,51 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
   }
  }finally{try{await browser?.close();}finally{await new Promise(resolve=>server.close(resolve));}}
 });
+
+
+// #1940 4번 둘러보기: 공개 트리 목록을 못 불러오면 4.5초가 지나도 '불러오는 중'으로 두지 않고 무엇이 안 됐는지와 '다시 시도'를 보인다.
+// 다시 시도하면 목록으로 돌아온다. 가짜 서버만 쓴다(둘러보기 쇼츠 화면은 보지 않는다).
+testOrSkip('#1940 4번 둘러보기 목록 읽기 실패: 실패 문구와 다시 시도(44px 이상), 4.5초 뒤에도 "불러오는 중"이 아니고, 누르면 목록으로 돌아온다(1440·390 밤·정원)', async () => {
+  const server = await serve();
+  let browser;
+  const rows = [];
+  try {
+    browser = await chromium.launch({ headless: true });
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    const card = { shareId: SHARE_ID, title: '시험 공개 트리', subject: '음악', summary: '첫 무대를 함께 감상해요', momentCount: 3, createdAt: '2026-11-20T09:30:00.000Z', cover: { title: '첫 순간', type: 'photo', url: '' }, stats: { hearts: 1, favorites: 0, hearted: false, favored: false }, artist: '시험 가수' };
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
+      const fail = { community: 500 };
+      const { ctx, page, errors } = await openShellState(browser, origin, { kind: 'member', screen: 'home', width, height, theme, fail });
+      const label = width + '×' + height + ' ' + theme;
+      try {
+        await page.evaluate(() => document.getElementById('community-menu')?.click());
+        await page.waitForFunction(() => document.getElementById('community-panel')?.open, null, { timeout: 15000 });
+        await page.waitForTimeout(4500);
+        const m = await page.evaluate(() => {
+          const overlay = document.getElementById('stage-loading');
+          const failed = document.getElementById('stage-loading-failed');
+          const box = (el) => { if (!el || el.hidden || !el.getClientRects().length) return null; const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+          const button = failed?.querySelector('button');
+          return { overlayShown: !!box(overlay), text: failed && !failed.hidden ? failed.innerText.replace(/\s+/g, ' ') : '', plainLoading: !!box(document.getElementById('stage-loading-text')), skeleton: !!box(overlay?.querySelector('.stage-loading-frame')), button: box(button), buttonText: button?.textContent.trim(), vw: innerWidth, vh: innerHeight };
+        });
+        rows.push({ label, ...m });
+        assert.ok(m.overlayShown, label + ': 덮개에 실패 안내가 보인다');
+        assert.match(m.text, /공개 트리를 불러오지 못했어요/, label + ': 무엇이 안 됐는지(' + m.text + ')');
+        assert.equal(m.plainLoading, false, label + ": 4.5초 뒤에도 '불러오는 중' 글이 남지 않는다");
+        assert.equal(m.skeleton, false, label + ': 불러오는 중 뼈대(카드 세 장)를 같이 두지 않는다');
+        assert.equal(m.buttonText, '다시 시도', label + ': 다시 시도 단추');
+        assert.ok(m.button.w >= 44 && m.button.h >= 44, label + ': 누름 영역 44×44 이상(' + Math.round(m.button.w) + '×' + Math.round(m.button.h) + ')');
+        assert.ok(m.button.x >= 0 && m.button.r <= m.vw && m.button.b <= m.vh, label + ': 단추가 화면 안에 있다');
+        // 다시 시도: 서버가 돌아오면 목록이 보이고 덮개는 걷힌다.
+        fail.community = 0;
+        await ctx.route('**/api/community/shares?**', (route) => route.fulfill({ json: { items: [card], totalVisible: 1, groups: [{ value: '시험 가수', count: 1 }], groupsAll: [{ value: '시험 가수', count: 1 }] } }));
+        await page.locator('#stage-loading-failed button').click();
+        await page.waitForFunction(() => { const o = document.getElementById('stage-loading'); return o?.hidden === true && !!document.querySelector('#community-list .community-card'); }, null, { timeout: 20000 });
+        assert.deepEqual(errors, [], label + ': 화면 오류 없음');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    console.log('#1940 4번 둘러보기 읽기 실패', JSON.stringify(rows));
+    try { await browser?.close(); } finally { await new Promise((resolve) => server.close(resolve)); }
+  }
+});

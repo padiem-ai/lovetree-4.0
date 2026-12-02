@@ -156,7 +156,7 @@ finally{await ctx.close()}
 
 });
 
-test('#1527 지금 방식과 새 방식에서 빈 트리에 담고 되돌린다', {skip:!require1440?'전용 브라우저 검사에서 실행':undefined,timeout:120000}, async t=>{
+test('#1527 목록으로 옮기기와 카드로 옮기기(설정의 순간 정리 방식)에서 빈 트리에 담고 되돌린다', {skip:!require1440?'전용 브라우저 검사에서 실행':undefined,timeout:120000}, async t=>{
   const {chromium}=await import('playwright');
   const port=Number(process.env.LT_TEST_PORT||process.env.LT1440_PORT||4548);
   const server=await serve({}, {port}),base='http://127.0.0.1:'+port;
