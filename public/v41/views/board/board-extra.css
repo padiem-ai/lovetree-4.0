@@ -399,3 +399,8 @@ html[data-v41-screen=board] .card .lt-fallback-date,
 html[data-v41-screen=board] .card .lt-fallback-notice{color:var(--lt-pearl)}
 html[data-v41-screen=board][data-lt-theme=garden] .card .lt-fallback-date,
 html[data-v41-screen=board][data-lt-theme=garden] .card .lt-fallback-notice{color:var(--lt-ink)}
+/* #1919 51번·#1912: 큰 판 전체 보기의 가벼운 판 — 카드와 같은 자리·크기로 그림·글자 없이 카드 모양만 그린다(누를 수 없다). */
+.boardDotLayer{position:absolute;left:0;top:0;width:0;height:0;overflow:visible;pointer-events:none;z-index:9;transform-origin:0 0;transform:scale(var(--dot-k,1));will-change:transform}
+/* 배율이 아주 작아 카드 한 장이 화면에서 1~2px이므로, 밝은 판·밤 판 어디서나 보이는 가운데 톤으로 채운다(영상 카드의 썸네일 자리와 비슷한 색). */
+.boardDot{position:absolute;left:var(--x);top:var(--y);width:var(--w);height:var(--h);border-radius:1px;background:var(--lt-accent-purple)}
+.boardDot.selected,.boardDot.pathMember{background:var(--lt-gold)}

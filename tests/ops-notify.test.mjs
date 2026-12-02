@@ -147,3 +147,35 @@ test('알림이 실패해도 의견 저장은 성공하고 시험 계정 글은 
   assert.equal(sink.seen.find((item) => item.body.source_id === String(ai.id)).body.audience, 'ai');
   assert.equal(notify.pending.length > 0, true);
 });
+
+// #1917 47번: 중복 판정이 의견 번호(sourceId)만 보면, 같은 의견에 다른 종류의 알림(새 답글)이
+// 중복으로 묻힌다. 같은 번호라도 종류가 다르면 따로 보내야 한다.
+test('#1917 47번: 같은 의견 번호라도 알림 종류가 다르면 따로 보낸다', async (t) => {
+  const sink = await receiver();
+  t.after(() => sink.close());
+  const notify = createOpsNotifier({ url: sink.url, key: KEY });
+  t.after(() => notify.close());
+
+  const created = await notify.notify({ kind: 'feedback_new', audience: 'real', title: '새 의견', sourceId: '5' });
+  assert.equal(created.sent, true);
+  const appended = await notify.notify({ kind: 'feedback_append', audience: 'real', title: '새 답글', sourceId: '5' });
+  assert.equal(appended.sent, true, '종류가 다르면 중복이 아니다');
+  assert.deepEqual(sink.seen.map((item) => item.body.kind), ['feedback_new', 'feedback_append']);
+});
+
+// #1917 47번: 대상 번호가 다르면 같은 제목이어도 서로 다른 알림이다(내용으로 묶지 않는다).
+// 같은 종류·같은 대상·같은 대상층은 지금처럼 한 번만 보낸다.
+test('#1917 47번: 번호가 다르면 같은 제목이어도 따로 보내고, 종류와 대상이 같을 때만 중복으로 본다', async (t) => {
+  const sink = await receiver();
+  t.after(() => sink.close());
+  const notify = createOpsNotifier({ url: sink.url, key: KEY });
+  t.after(() => notify.close());
+
+  assert.equal((await notify.notify({ kind: 'feedback_append', audience: 'real', title: '같은 제목', sourceId: '7' })).sent, true);
+  assert.equal((await notify.notify({ kind: 'feedback_append', audience: 'real', title: '같은 제목', sourceId: '8' })).sent, true);
+  assert.deepEqual(sink.seen.map((item) => item.body.source_id), ['7', '8']);
+
+  const again = await notify.notify({ kind: 'feedback_append', audience: 'real', title: '다른 제목', sourceId: '7' });
+  assert.equal(again.reason, 'duplicate');
+  assert.equal(sink.seen.length, 2);
+});
