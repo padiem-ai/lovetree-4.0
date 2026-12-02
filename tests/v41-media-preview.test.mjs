@@ -62,3 +62,35 @@ test('#1871 미리보기: ownerVerified면 확인 전에도 썸네일을 내 기
   assert.equal(preview, confirmed);
   assert.notEqual(preview, guest);
 });
+
+// #1871: 같은 주소 글자는 한 번만 풀어 돌려 쓴다(순간이 많은 책에서 화면이 순간마다 같은 주소를 여러 번 읽었다). 값은 전과 같아야 한다.
+test('#1871 describe는 같은 주소를 다시 불러도 같은 값을 내고, 돌려받은 값을 고쳐도 다음 값에 번지지 않는다', () => {
+  const scope = { LT41_MSG: MSG, window: {}, location: { origin: 'https://lovetree-4-0.pages.dev' }, URL, URLSearchParams, LTYouTubeId: globalThis.LTYouTubeId, LTEscapeHtml: globalThis.LTEscapeHtml };
+  vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8'), scope);
+  const media = scope.window.LTMedia;
+  const urls = ['https://youtu.be/dQw4w9WgXcQ?t=83', 'https://www.youtube.com/shorts/abcdefghijk', 'https://example.com/a/photo.JPG?x=1', 'https://example.com/clip.mp4',
+    'https://example.com/page', 'https://lovetree-4-0.pages.dev/api/media/12345678-1234-4234-8234-123456789abc.png', '', '  ', 'not a url', 'ftp://example.com/a'];
+  for (const url of urls) {
+    const first = media.describe(url);
+    const second = media.describe(url);
+    assert.deepEqual(second, first, url + ' 같은 값');
+    assert.notEqual(second, first, url + ' 돌려받은 것은 매번 새 객체');
+    first.openUrl = 'https://evil.test/';
+    first.kind = 'x';
+    first.loadUrl = 'https://evil.test/x.png';
+    assert.deepEqual(media.describe(url), second, url + ' 돌려받은 값을 고쳐도 다음 값은 그대로');
+  }
+  assert.equal(media.describe('https://example.com/a/photo.JPG?x=1').kind, 'photo');
+  assert.equal(media.describe('https://lovetree-4-0.pages.dev/api/media/12345678-1234-4234-8234-123456789abc.png').privateFile, true);
+});
+
+test('#1871 YouTube 썸네일 주소는 썸네일 모듈이 늦게 와도 그 뒤에 부른 값에 붙는다(처음 값을 굳히지 않는다)', () => {
+  const scope = { LT41_MSG: MSG, window: {}, URL, URLSearchParams, LTEscapeHtml: globalThis.LTEscapeHtml };
+  vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8'), scope);
+  const media = scope.window.LTMedia;
+  const url = 'https://youtu.be/dQw4w9WgXcQ';
+  assert.equal(media.describe(url).kind, 'youtube');
+  assert.equal(media.describe(url).loadUrl, '', '썸네일 모듈이 오기 전에는 비어 있다');
+  scope.LTYouTubeId = globalThis.LTYouTubeId; // 모듈이 늦게 등록한다
+  assert.match(media.describe(url).loadUrl, /ytimg\.com\/vi\/dQw4w9WgXcQ\//, '등록된 뒤에 부르면 썸네일 주소가 붙는다');
+});

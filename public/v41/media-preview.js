@@ -87,7 +87,19 @@ function youtubeVideoId(parsed) {
  * 입력 링크를 표시용 정보로 바꾼다. 원본은 그대로 두고(`original`), 여는 주소만 계산한다.
  * kind: 'youtube' | 'link' | 'invalid' | 'none'
  */
+// #1871: 같은 주소 글자는 같은 결과다(주소·시각 글자만으로 정해진다). 순간이 많은 트리에서 화면이 순간마다 같은 주소를 여러 번 읽었다 —
+// 글자별로 한 번만 풀고 돌려 쓴다. 돌려받는 값은 읽기만 한다(describe가 복사해서 쓴다).
+const parsedLinks = new Map();
 function parseMomentLink(value = '') {
+  const key = String(value ?? '');
+  const hit = parsedLinks.get(key);
+  if (hit) return hit;
+  const parsed = parseMomentLinkOnce(key);
+  if (parsedLinks.size >= 12000) parsedLinks.clear();
+  parsedLinks.set(key, parsed);
+  return parsed;
+}
+function parseMomentLinkOnce(value = '') {
   const original = String(value ?? '').trim();
   if (!original) return { kind: 'none', original: '', label: '', openUrl: '' };
 
@@ -161,10 +173,20 @@ function youtubeCandidates(videoId, vertical = false, mediaMetadata = null, pref
   return [...new Set(list.filter(Boolean))];
 }
 // Member media is URL-derived. No request is made until an explicit load action.
+// #1871: YouTube가 아닌 주소(사진·영상 파일·일반 링크)의 풀이도 같은 주소 글자면 같은 결과다 — 한 번만 풀고 복사해서 돌려준다.
+// (YouTube는 썸네일 주소를 만드는 모듈이 늦게 올 수 있어 매번 새로 붙인다.)
+const describedPlain = new WeakMap();
 function describe(value=''){
  const link=parseMomentLink(value);
  if(!link.openUrl)return {...link,kind:link.kind==='none'?'none':'invalid'};
  if(link.kind==='youtube')return {...link,loadUrl:youtubeThumbUrl(link.videoId,link.vertical),loadLabel:'영상 썸네일 불러오기'};
+ const known=describedPlain.get(link);
+ if(known)return {...known};
+ const made=describePlain(link);
+ describedPlain.set(link,made);
+ return {...made};
+}
+function describePlain(link){
  const u=new URL(link.openUrl);let path=u.pathname;try{path=decodeURIComponent(path)}catch(e){globalThis.LT41Report?.report(e,'미디어 링크 주소 해석')}
  const kind=/\.(?:png|jpe?g|webp|avif|gif)$/i.test(path)?'photo':/\.(?:mp4|webm|ogv)$/i.test(path)?'video':'link';
  const privateFile=!!privateAssetName(u.href);
