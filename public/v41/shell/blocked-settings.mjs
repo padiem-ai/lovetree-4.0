@@ -44,6 +44,8 @@ export function mountBlockedSettings({$,notify,api=createCommunityApi({})}={}){
   }
  }
  async function load(){
+  // 로그아웃 상태면 요청하지 않는다 — 목록은 회원만 읽는다.
+  if(document.body?.dataset?.member!=='in'){state='login';rows=[];paint();return;}
   state='loading';paint();
   const answer=await api.blocks();
   if(!answer.ok){state=answer.status===401?'login':'fail';rows=[];paint();return;}

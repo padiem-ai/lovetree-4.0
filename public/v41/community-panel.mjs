@@ -19,7 +19,7 @@ import {POPULAR_STAGE_TITLE,POPULAR_STAGE_WEEK_LABEL,publicStageCount,stageVoteL
 // #1025: [순간] 탭 — 공개 세로 순간 숏츠 보기(서버 조회·세로 판정은 기존 한 벌 재사용).
 import {shellViewReady} from './shell/view-ready.mjs';
 import {mountMoments} from './community-moments.mjs';
-import {createViewerHide} from './community-viewer-hide.mjs';
+import {createViewerHide,ensureViewerHideMember} from './community-viewer-hide.mjs';
 import {createExploreLayers} from './community-history.mjs';
 // #1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간의 ♡·댓글 수, ♡ 누르기·댓글 쓰기는 순간 단위 API(서버 #1136).
 import {mountMomentList} from './community-moment-list.mjs';
@@ -145,7 +145,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const historyLayers=createExploreLayers();
  let exploreReady;
  const painted = (tab, valid) => { if (tab === currentTab) exploreReady?.(() => tab === currentTab && valid()); };
- const viewerHide=createViewerHide(undefined,{api});
+ const viewerHide=createViewerHide();
  const moments=momentsPanel?mountMoments({communityFollows,canHide,viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,onOpenOwnMoment,onStartRecord,hasOwnTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getFavoriteArtists:()=>myArtists,openFavoriteArtists:()=>openFavorites({catalog:true,fromMoments:true}),getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('lt41:viewer-hide',()=>{viewerHide.refresh();refreshHiddenFeed();});
  function refreshHiddenFeed(){render();moments?.reloadHidden();}
@@ -445,7 +445,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const panel=el('div','community-more-panel'),reportForm=el('form','community-report-form'),reportInput=el('input',''),reportButton=el('button','community-link','신고');
   reportInput.maxLength=500;reportInput.required=true;reportInput.placeholder='신고 이유';reportInput.setAttribute('aria-label','신고 이유');reportButton.type='submit';reportForm.append(reportInput,reportButton);
   reportForm.onsubmit=async event=>{event.preventDefault();const answer=await api.report(item.shareId,reportInput.value);if(answer.code==='login_required')return;message(answer.ok?'신고를 접수했어요. 운영 검토 전에는 자동 숨김 처리하지 않아요.':loginMessage(answer));if(answer.ok)reportInput.value='';};
-  const block=el('button','community-link danger','이 공개자 숨기기');block.type='button';
+  const block=el('button','community-link danger','이 공개자의 트리 숨기기');block.type='button';
   block.onclick=async()=>{
    if(block.disabled)return;
    block.disabled=true;
@@ -652,6 +652,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const brandOf=()=>typeof document.querySelector==='function'?document.querySelector('.app-header .brand'):null;
   const openPanel=()=>{
    if(dialog.open)return;
+   // #1918 40번: 회원이면 열 때 서버의 그만 보기 목록을 받는다(로그아웃 방문자는 요청하지 않는다).
+   if(document.body?.dataset?.member==='in')ensureViewerHideMember(api);
    const ready = shellViewReady('explore', () => dialog.open && exploreReady === ready);
    exploreReady = ready;
    // #1802: 둘러보기 화면이 지금 화면이다 — 머리줄의 로고 표시(첫 화면)는 내린다.

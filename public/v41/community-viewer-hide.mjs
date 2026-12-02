@@ -65,7 +65,7 @@ function resyncMember(){
  shared.pending=null;
  ensureViewerHideMember(shared.api);
 }
-export function createViewerHide(getStorage=()=>globalThis.localStorage,{api=null}={}){
+export function createViewerHide(getStorage=()=>globalThis.localStorage){
  let trees=[],moments=[],owners=[],revision=0;
  const read=()=>{
   try{
@@ -74,7 +74,6 @@ export function createViewerHide(getStorage=()=>globalThis.localStorage,{api=nul
   }catch{trees=[];moments=[];owners=[];}
  };
  read();
- if(api)ensureViewerHideMember(api);
  const save=()=>{try{getStorage()?.setItem(VIEWER_HIDE_KEY,JSON.stringify({trees,moments,owners}));}catch{}};
  const bucket=kind=>kind==='tree'?trees:kind==='moment'?moments:kind==='owner'?owners:null;
  const write=(kind,next)=>{if(kind==='tree')trees=next;else if(kind==='moment')moments=next;else owners=next;};

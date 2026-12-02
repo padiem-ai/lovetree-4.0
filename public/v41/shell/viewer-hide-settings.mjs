@@ -1,10 +1,12 @@
 // #1864: 설정의 '안 보기로 한 것' 목록 — 무엇을 언제 뺐는지 보여 주고 하나씩 다시 보게 한다.
-import {createViewerHide} from '../community-viewer-hide.mjs';
+import {createViewerHide,ensureViewerHideMember} from '../community-viewer-hide.mjs';
 import {createCommunityApi} from '../community-api.mjs';
 const KIND_LABEL={tree:'트리',moment:'순간',owner:'기록자'};
 const EMPTY_TEXT='아직 안 보기로 한 것이 없어요.';
 export function mountViewerHideSettings({$,notify}={}){
- const store=createViewerHide(undefined,{api:createCommunityApi({})});
+ const api=createCommunityApi({});
+ const store=createViewerHide();
+ if(document.body?.dataset?.member==='in')ensureViewerHideMember(api).then(ok=>{if(ok)paint();});
  const listBox=()=>$('settings-viewer-hide-list');
  const broadcast=()=>{try{window.dispatchEvent(new Event('lt41:viewer-hide'));}catch{}};
  const whenOf=at=>{
