@@ -5,12 +5,14 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { createServer } from 'node:http';
 import { cloudflareCheck, waitForProduction, changedPublicPaths, publishedPaths, compareAssets, ASSETS, REVISION,
-  entryScript, firstScreenRefs, verifyFirstScreenHtml, verifyFirstScreenFiles, SETTLE_SAMPLES } from '../tools/postdeploy/production-gate.mjs';
+  entryScript, firstScreenRefs, verifyFirstScreenHtml, verifyFirstScreenFiles, SETTLE_SAMPLES,
+  publishedIncludesSha, fetchPublishedRevision } from '../tools/postdeploy/production-gate.mjs';
 
 const workflow = readFileSync(new URL('../.github/workflows/production-postdeploy.yml', import.meta.url), 'utf8');
 test('main push rebuilds dist and runs read-only production checks', () => {
   assert.match(workflow, /push:\s*\n\s*branches: \[main\]/);
-  assert.match(workflow, /fetch-depth: 2/);
+  // #1958: 운영이 뒤 커밋으로 넘어갔는지(git merge-base) 보려면 두 커밋의 이력이 다 필요하다.
+  assert.match(workflow, /fetch-depth: 0/);
   assert.match(workflow, /npm ci[\s\S]*npm run build[\s\S]*production-gate\.mjs/);
   assert.match(workflow, /timeout-minutes: 30/);
   assert.match(workflow, /postdeploy\.mjs https:\/\/lovetree-4-0\.pages\.dev\/v41\//);
@@ -345,4 +347,42 @@ test('배포 확인 게이트는 브라우저 설치 뒤 본 검사 바로 앞�
   assert.doesNotMatch(workflow, /production-gate\.mjs[\s\S]*Install headless browser/);
   const between = workflow.slice(workflow.indexOf('production-gate.mjs'), workflow.indexOf('- name: Read-only production smoke test'));
   assert.doesNotMatch(between, /\n\s+- (?:uses|name): (?!Read-only)/, '게이트와 본 검사 사이에 다른 단계가 없다');
+});
+
+// #1958: 병합이 잇따르면 앞 실행이 자기 커밋을 영영 못 봐 헛실패했다 — 운영이 이 커밋을 포함한 뒤 커밋이면 통과.
+test('#1958 운영의 빌드 표시가 이 실행의 커밋을 포함하면 뒤 커밋이어도 통과로 본다', async () => {
+  const sha = 'a'.repeat(40), newer = 'b'.repeat(40), other = 'c'.repeat(40);
+  assert.equal(publishedIncludesSha({ sha, published: sha, runGit: () => { throw new Error('부르면 안 된다'); } }), true, '같은 커밋');
+  assert.equal(publishedIncludesSha({ sha, published: newer, runGit: () => {} }), true, '뒤 커밋(포함)');
+  assert.equal(publishedIncludesSha({ sha, published: other, runGit: () => { const e = new Error('exit 1'); e.status = 1; throw e; } }), false, '포함하지 않는 커밋');
+  assert.equal(publishedIncludesSha({ sha, published: 'not-a-sha', runGit: () => {} }), false, '커밋 꼴이 아니다');
+  const calls = [];
+  publishedIncludesSha({ sha, published: newer, runGit: (cmd, args) => { calls.push([cmd, ...args]); } });
+  assert.deepEqual(calls, [['git', 'merge-base', '--is-ancestor', sha, newer]], 'git merge-base --is-ancestor 로 본다');
+});
+
+test('#1958 운영이 이 커밋을 포함한 뒤 커밋이면 기다리지 않고 다음 검사로 넘어간다', async () => {
+  const sha = 'a'.repeat(40), newer = 'b'.repeat(40);
+  let paused = 0;
+  const fetcher = async url => String(url).includes('api.github.com')
+    ? { ok: true, json: async () => ({ check_runs: [{ id: 1, name: 'Cloudflare Pages', app: { slug: 'cloudflare-workers-and-pages' }, status: 'completed', conclusion: 'success' }] }) }
+    : { ok: true, url: String(url), arrayBuffer: async () => Buffer.from(JSON.stringify({ sha: newer })) };
+  const result = await waitForProduction({
+    repo: 'padiem-ai/lovetree-4.0', sha, token: 'fake', changes: [], deadlineMs: 20_000, intervalMs: 5_000,
+    now: () => 0, pause: async () => { paused += 1; }, runGit: () => {}, fetcher
+  });
+  assert.deepEqual(result, { ahead: true, revision: newer });
+  assert.equal(paused, 0, '기다리지 않고 바로 넘어간다');
+
+  // 포함하지 않는 커밋이면 지금처럼 기다린다(대기 기준은 그대로).
+  const behind = async url => String(url).includes('api.github.com')
+    ? { ok: true, json: async () => ({ check_runs: [{ id: 1, name: 'Cloudflare Pages', app: { slug: 'cloudflare-workers-and-pages' }, status: 'completed', conclusion: 'success' }] }) }
+    : { ok: true, url: String(url), arrayBuffer: async () => Buffer.from(JSON.stringify({ sha: 'c'.repeat(40) })) };
+  let clock = 0;
+  await assert.rejects(waitForProduction({
+    repo: 'padiem-ai/lovetree-4.0', sha, token: 'fake', changes: [], deadlineMs: 20_000, intervalMs: 5_000,
+    now: () => clock, pause: async ms => { clock += ms; },
+    runGit: () => { const e = new Error('exit 1'); e.status = 1; throw e; }, fetcher: behind
+  }), /배포가 아직 바뀌지 않았다/);
+  assert.equal(clock, 20_000);
 });
