@@ -145,7 +145,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const historyLayers=createExploreLayers();
  let exploreReady;
  const painted = (tab, valid) => { if (tab === currentTab) exploreReady?.(() => tab === currentTab && valid()); };
- const viewerHide=createViewerHide();
+ const viewerHide=createViewerHide(undefined,{api});
  const moments=momentsPanel?mountMoments({communityFollows,canHide,viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,onOpenOwnMoment,onStartRecord,hasOwnTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getFavoriteArtists:()=>myArtists,openFavoriteArtists:()=>openFavorites({catalog:true,fromMoments:true}),getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('lt41:viewer-hide',()=>{viewerHide.refresh();refreshHiddenFeed();});
  function refreshHiddenFeed(){render();moments?.reloadHidden();}

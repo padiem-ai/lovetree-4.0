@@ -1,4 +1,5 @@
 import { mountStageInsets } from './stage-insets.mjs';
+import {memberPrefs} from '../member-session.mjs';
 // 셸의 헤더 상태·탭·트리 선택·계정 메뉴 (#231 1-B ②-2).
 // 2026-11-08 리팩터링: 동작·겉모습 변경 0. shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다.
 // 셸은 자기 상태(member·model·source·current)를 읽기 함수로 넘기고, 이 파일은 헤더만 만진다.
@@ -211,7 +212,9 @@ function flowNavigation(){
   document.body.dataset.fabLift={'track59-sketchbook.html':'book','track58-pinboard.html':'board','track56-network.html':'network','track61-tree.html':'tree','track32-bookshelf.html':'shelf'}[getCurrent()]||'';
   if(entryRoot?.dataset)delete entryRoot.dataset.ltHeaderPending;
   const phase=getMember()?.snapshot()?.phase;
-  if(phase==='login'||phase==='synced')settleHeaderAuth(!!getMember()?.snapshot()?.owned);
+  // #1966: 로그인이 확인된 뒤의 저장 상태(저장 중·저장 안 됨·충돌·거부·오프라인·저장 대기)도 확인이 끝난 상태다.
+  // 새로 고쳐 충돌·거부 상태를 되살리면 'synced'를 거치지 않아 머리줄이 확인 중으로 남고 '저장 안 됨'이 가려졌다.
+  if(phase==='login'||phase==='synced'||(owned&&phase&&phase!=='checking'))settleHeaderAuth(!!getMember()?.snapshot()?.owned);
 
   // #1802: 지금 화면 표시는 한 곳(topmenu-current)에서 정한다 — 둘러보기 화면이면 둘러보기 탭 하나만 켠다.
   // #1443: 개인 페이지는 둘러보기에서 이어지는 화면이라 둘러보기 탭을 지금 화면으로 켠다.
@@ -245,7 +248,7 @@ function renderAccount(){
  const owned=!!getMember()?.snapshot().owned||!!visitor;
  if(visitor?.email&&!accountEmail)accountEmail=visitor.email;
  // #368 2차: 동그라미 글자는 표시 이름 첫 글자 → 이메일 첫 글자 → 나, 색은 계정 설정 칸의 고른 색(없으면 기본색).
- const prefs=(()=>{try{return getMember()?.state?.()?.prefs||{}}catch{return {}}})();
+ const prefs=(()=>{try{return memberPrefs(getMember())||{}}catch{return {}}})();
  // #1320: 로그인 확인 중에는 '로그인' 글자를 보여 주지 않는다. 자리는 그대로 두어 옆 단추가 밀리지 않는다.
  const checking=getMember()?.snapshot()?.phase==='checking'&&getSource()!=='share'&&!visitor;
  const rootDataset=globalThis.document?.documentElement?.dataset;
