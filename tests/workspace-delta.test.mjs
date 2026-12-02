@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addMoment, createTree, validateState, EMPTY_STATE } from '../src/domain.js';
+import { addMoment, createTree, validateState, EMPTY_STATE, MAX_MOMENTS } from '../src/domain.js';
 import { createApiHandler } from '../server/http.js';
 import { createWorkspaceService } from '../server/workspace-service.js';
 import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
@@ -55,6 +55,35 @@ test('#1815 PATCH: 트리 하나만 바꾸면 그 트리만 바뀌고 다른 트
   assert.deepEqual(trees.find(t => t.id === first.id), validateState({ version: 1, trees: [firstNext] }).trees[0]);
   assert.deepEqual(trees.find(t => t.id === second.id), validateState({ version: 1, trees: [second] }).trees[0]);
   assert.deepEqual(trees.map(t => t.id), [first.id, second.id], '순서는 그대로다');
+});
+
+test('#1815 순간 상한까지 저장하고, 넘으면 전체 저장과 변경 저장 모두 안내한다', async () => {
+  const { put, patch, get } = buildHandle();
+  const almostFull = grownTree('한도 시험', MAX_MOMENTS - 2);
+  const stateOf = tree => ({ version: 1, trees: [tree] });
+  const initial = await put({ state: stateOf(almostFull), expectedRevision: 0, clientKey: 'limit-below' });
+  assert.equal(initial.status, 200);
+  assert.equal((await get()).body.state.trees[0].moments.length, MAX_MOMENTS - 1);
+
+  const full = editedFirst(almostFull);
+  const filled = await patch({ trees: { upsert: [full] }, expectedRevision: 1, clientKey: 'limit-exact' });
+  assert.equal(filled.status, 200);
+  const copy = { ...full.moments.at(-1), id: 'limit-over' };
+  const over = { ...full, moments: [...full.moments, copy] };
+  const rejected = [
+    await put({ state: stateOf(over), expectedRevision: 2, clientKey: 'limit-over-put' }),
+    await patch({ trees: { upsert: [over] }, expectedRevision: 2, clientKey: 'limit-over-patch' })
+  ];
+  for (const result of rejected) {
+    assert.equal(result.status, 400);
+    assert.deepEqual(result.body.error, {
+      code: 'invalid_document',
+      message: `한 트리에는 ${MAX_MOMENTS}개의 순간까지 담을 수 있어요.`
+    });
+  }
+  const read = await get();
+  assert.equal(read.body.revision, 2);
+  assert.equal(read.body.state.trees[0].moments.length, MAX_MOMENTS);
 });
 
 test('#1815 PATCH: 버전이 어긋난 동시 수정은 PUT과 같은 충돌로 거절된다(409 revision_conflict)', async () => {

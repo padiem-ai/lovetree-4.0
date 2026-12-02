@@ -25,6 +25,13 @@ function chainState() {
 }
 const validate = d => d.validateState;
 
+function withMomentCount(target, count) {
+  const [first] = target.moments;
+  const extra = Array.from({ length: count - 1 }, (_, index) =>
+    moment('limit-' + index, first.id, '추가 순간'));
+  return { ...target, moments: [first, ...extra] };
+}
+
 test('두 벌의 INBOX_SUBJECT와 새 함수들이 같다', () => {
   assert.equal(serverDomain.INBOX_SUBJECT, '모아둔 순간');
   assert.equal(webDomain.INBOX_SUBJECT, serverDomain.INBOX_SUBJECT);
@@ -126,14 +133,19 @@ test('quickAdd: 주소가 없으면 기존 문구로 막는다', () => {
   }
 });
 
-test('quickAdd: 한도를 넘으면 기존 문구로 막는다', () => {
+test('quickAdd: 화면과 서버의 순간 상한과 안내가 같고 마지막 한 자리에 담을 수 있다', () => {
+  assert.equal(webDomain.MAX_MOMENTS, serverDomain.MAX_MOMENTS);
+  assert.ok(serverDomain.MAX_MOMENTS >= 2000);
   for (const d of [serverDomain, webDomain]) {
-    // 순간 300개: inbox 트리를 만들고 addMoment로 채운다
-    let state = d.quickAdd({ version: 1, trees: [] }, { url: URL }, CLOCK).state;
-    let grown = state.trees[0];
-    for (let i = 0; i < 299; i++) grown = d.addMoment(grown, { url: 'https://example.com/' + i }, grown.moments[0].id, CLOCK);
-    state = { version: 1, trees: [grown] };
-    assert.throws(() => d.quickAdd(state, { url: URL }, CLOCK), /한 트리에는 300개의 순간까지 담을 수 있어요./);
+    const { state } = d.quickAdd({ version: 1, trees: [] }, { url: URL }, CLOCK);
+    const almostFull = withMomentCount(state.trees[0], d.MAX_MOMENTS - 1);
+    const filled = d.quickAdd({ ...state, trees: [almostFull] }, { url: URL }, CLOCK).state;
+    assert.equal(filled.trees[0].moments.length, d.MAX_MOMENTS);
+    assert.equal(validate(d)(filled).trees[0].moments.length, d.MAX_MOMENTS);
+    const expected = { message: `한 트리에는 ${d.MAX_MOMENTS}개의 순간까지 담을 수 있어요.` };
+    assert.throws(() => d.quickAdd(filled, { url: URL }, CLOCK), expected);
+    const over = withMomentCount(almostFull, d.MAX_MOMENTS + 1);
+    assert.throws(() => validate(d)({ ...state, trees: [over] }), expected);
     // 트리 50개: inbox가 없는 상태에서 quickAdd
     const many = { version: 1, trees: Array.from({ length: 50 }, (_, i) => tree('t' + i, [moment('m' + i, null, '순간', { seq: 1 })])) };
     assert.throws(() => d.quickAdd(many, { url: URL }, CLOCK), /트리는 50개까지 만들 수 있어요./);
@@ -201,10 +213,11 @@ test('moveMoment: 같은 트리·없는 트리·없는 순간·가득 찬 대상
     assert.throws(() => d.moveMoment(state, '없는트리', 'mb', 't2', null, CLOCK), /트리를 찾을 수 없어요/);
     assert.throws(() => d.moveMoment(state, 't1', '없는순간', 't2', null, CLOCK), /이 순간을 찾을 수 없어요/);
     assert.throws(() => d.moveMoment(state, 't1', 'mb', 't2', '없는순간', CLOCK), /옮겨 붙일 순간을 대상 트리에서 골라 주세요/);
-    let full = state.trees.find(t => t.id === 't2');
-    for (let i = 0; i < 299; i++) full = d.addMoment(full, { url: 'https://example.com/' + i }, full.moments[0].id, CLOCK);
+    const full = withMomentCount(state.trees[1], d.MAX_MOMENTS);
     const fullState = { version: 1, trees: [state.trees[0], full] };
-    assert.throws(() => d.moveMoment(fullState, 't1', 'mb', 't2', null, CLOCK), /한 트리에는 300개의 순간까지 담을 수 있어요/);
+    assert.throws(() => d.moveMoment(fullState, 't1', 'mb', 't2', null, CLOCK), {
+      message: `한 트리에는 ${d.MAX_MOMENTS}개의 순간까지 담을 수 있어요.`
+    });
   }
 });
 
