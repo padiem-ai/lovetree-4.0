@@ -18,6 +18,8 @@ export const DIALOGS = Object.freeze([
 // 셸은 이 상태도 lt-layer-open으로 받아 ＋ 단추를 숨긴다. 판이 닫히면(hidden) 목록에서 빠진다.
 const LAYER_ONLY = Object.freeze(['#treeDetail:not([hidden])']);
 
+// #1865: the list of public trees opens above a big view; the view's own layer rules must not inert it.
+const PUBLIC_LIST = 'dialog.lt-same-moment-dialog';
 const FULL_DIALOGS = {
   book: '#viewer,#branchModal,#archivePanel,#playback,.lt-lightbox',
   network: '#ltViewer,#branchChooser,.lt-lightbox'
@@ -217,7 +219,7 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
     const next = new Set();
     for (let el = root; el && el !== doc.body; el = el.parentElement) {
       for (const sibling of el.parentElement?.children || []) {
-        if (sibling !== el && !sibling.matches('script,style,link,template')) next.add(sibling);
+        if (sibling !== el && !sibling.matches('script,style,link,template,' + PUBLIC_LIST)) next.add(sibling);
       }
     }
     for (const el of covered) if (!next.has(el)) {
@@ -259,7 +261,8 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
   }
 
   const tabHandler = event => {
-    if (event.key !== 'Tab' || !traps.length) return;
+    // #1865: the public tree list is a native modal dialog; the browser keeps Tab inside it.
+    if (event.key !== 'Tab' || !traps.length || doc.querySelector(PUBLIC_LIST + '[open]')) return;
     const current = top();
     const list = focusables(current.el);
     if (!list.length) { event.preventDefault(); return; }

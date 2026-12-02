@@ -11,11 +11,105 @@ import {
 } from '../public/v41/views/tree/tree-layout.mjs';
 import { viewRect, windowOf, stillInside, hits, edgeBox, syncOrdered, EDGE_PAD } from '../public/v41/views/tree/tree-window.mjs';
 import { DATASETS, EMOTIONS, dataset } from '../tests/fixtures/tree-777-data.mjs';
+import { layoutXmasMoments, countXmasCollisions } from '../public/v41/views/tree/xmas-layout.mjs';
+import { arrangeOrnaments, ornamentOverlaps } from '../public/v41/views/tree/xmas-ornament-layout.mjs';
+import { XMAS_ORNAMENTS } from '../public/v41/views/tree/xmas-ornaments.mjs';
+import { xmasPreviewAllowed } from '../public/v41/views/tree/xmas-preview-gate.mjs';
 import { EMOTIONS as APP_EMOTIONS } from '../public/v41/domain.mjs';
 import { testBackNavigation } from './helpers/history-assert.mjs';
 
 const EPS = 1e-6;
 const COUNTS = [10, 40, 120];
+
+test('#1423 크리스마스 층 보기: 10·40·120개 × 두 크기 × 별 2안, 카드 겹침과 최소 누름 영역', () => {
+  for (const count of COUNTS) {
+    const original = dataset(count);
+    for (const narrow of [false, true]) {
+      for (const star of ['first', 'recent']) {
+        const result = layoutXmasMoments(original, { narrow, star });
+        const label = count + ' / ' + (narrow ? '390' : '1440') + ' / ' + star;
+        assert.equal(result.cards.length, count, label);
+        assert.equal(new Set(result.cards.map(card => card.id)).size, count, label);
+        assert.equal(result.hidden, 0, label);
+        assert.equal(countXmasCollisions(result.cards), 0, label);
+        assert.ok(result.cards.every(card => card.w >= 44 && card.h >= 44), label);
+        assert.ok(result.cards.every(card =>
+          card.x >= result.bounds.minX && card.x + card.w <= result.bounds.maxX &&
+          card.y >= result.bounds.minY && card.y + card.h <= result.bounds.maxY
+        ), label + ' bounds');
+        assert.equal(result.topId, star === 'first' ? original[0].id : original[original.length - 1].id, label);
+        const dates = result.cards.map(card => Date.parse(card.moment.date));
+        assert.deepEqual(dates, [...dates].sort((a,b) => star === 'first' ? a-b : b-a), label + ' order');
+      }
+    }
+  }
+});
+
+test('#1423 기본 장식 5종·공 틀·바탕 그림 4장은 자체 제작·무료·권리 정보를 갖고, 운영 주소에 보기 표시를 하지 않는다', () => {
+  assert.equal(XMAS_ORNAMENTS.length, 10);
+  assert.equal(new Set(XMAS_ORNAMENTS.map(item => item.id)).size, 10);
+  const plates = XMAS_ORNAMENTS.filter(item => item.id.startsWith('plate-'));
+  assert.deepEqual(plates.map(item => item.id).sort(),
+    ['plate-phone-garden', 'plate-phone-night', 'plate-wide-garden', 'plate-wide-night']);
+  for (const item of plates) {
+    assert.match(item.graphic, /^\/v41\/views\/tree\/xmas-plate-(?:wide|phone)-(?:night|garden)\.webp$/);
+    assert.equal(item.placement, 'background');
+    assert.match(item.source, /직접 그림/);
+  }
+  for (const item of XMAS_ORNAMENTS) {
+    assert.ok(item.name && (item.graphic.startsWith('/v41/views/tree/xmas-ornaments.svg#') || plates.includes(item)));
+    assert.ok(item.size.width > 0 && item.size.height > 0);
+    assert.ok(['top', 'branch-tip', 'base', 'background'].includes(item.placement));
+    assert.ok(item.source && item.rights.owner && item.rights.usage);
+    assert.deepEqual(item.price, { type: 'free', amount: 0, currency: 'KRW' });
+  }
+  for (const host of ['lovetree.padiem.net', 'lovetree-4-0.pages.dev', 'www.lovetree.padiem.net']) {
+    assert.equal(xmasPreviewAllowed(host, '?ltxmas=1'), false, host);
+  }
+  assert.equal(xmasPreviewAllowed('preview123.lovetree-4-0.pages.dev', '?ltxmas=1'), true);
+  assert.equal(xmasPreviewAllowed('preview123.lovetree-4-0.pages.dev', ''), false);
+  assert.equal(xmasPreviewAllowed('localhost', '?ltxmas=1'), true);
+});
+
+test('#1423 오너먼트 2차: 10·40·120개와 두 테마용 배치에 겹침이 없고 공 누름 크기를 지킨다', () => {
+  for (const count of COUNTS) {
+    const moments = dataset(count);
+    for (const narrow of [false, true]) {
+      const label = count + ' / ' + (narrow ? '390' : '1440');
+      const stageWidth = narrow ? 390 : 1440;
+      const stageHeight = narrow ? 688 : 784;
+      for (const star of ['first', 'recent']) {
+        const layout = arrangeOrnaments(moments,{narrow,stageWidth,stageHeight,star});
+        assert.equal(layout.total,count,label);
+        assert.equal(layout.visible+layout.hidden,count,label);
+        assert.equal(ornamentOverlaps(layout.cards),0,label);
+        assert.equal(layout.cards.filter(c=>c.kind==='moment').length,layout.visible,label);
+        assert.ok(layout.cards.every(c=>c.w>0&&c.h>0&&
+          c.x>=layout.bounds.minX&&c.x+c.w<=layout.bounds.maxX&&
+          c.y>=layout.bounds.minY&&c.y+c.h<=layout.bounds.maxY),label);
+        assert.ok(layout.touchSize*layout.fitScale>=44,label+' touch target');
+        assert.equal(layout.topId,star==='first'?moments[0].id:moments.at(-1).id,label);
+        assert.ok(layout.cards[0].isStar,label);
+        if(count<=40){
+          assert.equal(layout.hidden,0,label);
+          assert.equal(layout.gift,null,label);
+        }else{
+          assert.ok(layout.hidden>0,label+' should bundle small bulbs');
+          assert.equal(layout.gift.count,layout.hidden,label);
+          assert.ok(layout.diameter*layout.fitScale>=40,label+' visual diameter');
+          assert.ok(layout.gift.h*layout.fitScale>=44,label+' gift target');
+          const expanded=arrangeOrnaments(moments,{
+            narrow,stageWidth,stageHeight,star,expanded:true
+          });
+          assert.equal(expanded.hidden,0,label);
+          assert.equal(expanded.cards.filter(c=>c.kind==='moment').length,120,label);
+          assert.ok(expanded.gift.fold,label+' allows folding back');
+          assert.equal(ornamentOverlaps(expanded.cards),0,label+' expanded overlaps');
+        }
+      }
+    }
+  }
+});
 
 // 시안 페이지와 같은 카드 크기 두 벌(넓은 화면·좁은 화면). 뿌리·사진 카드·글 카드·묶음이 서로 다르다.
 const SIZES = {
