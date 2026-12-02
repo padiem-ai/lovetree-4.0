@@ -26,10 +26,16 @@ export function sameMomentCopy(value){
   (Number.isSafeInteger(ai)&&ai>0?' · AI 명예회원도 담았어요':'');
 }
 
+// A public tree is open through #share/<id>/..., #visit/<id>/... or /t/<id>. The tree view
+// rewrites its address to #tree, so the shell also tells every screen which share is open.
+const VISIT_HASH=/^#?visit\/([A-Za-z0-9_-]{20,64})(?:\/|$)/;
 export function currentPublicShare(win=window){
  try{
-  const location=win.parent!==win?win.parent.location:win.location;
-  return stageShareId(location.hash)||location.pathname.match(/^\/t\/([A-Za-z0-9_-]{20,64})(?:\/|$)/)?.[1]||'';
+  const top=win.parent!==win?win.parent:win;
+  const state=top.LT41;
+  if(state?.source==='share'&&ID.test(String(state.shareId||'')))return String(state.shareId);
+  const {hash,pathname}=top.location;
+  return stageShareId(hash)||VISIT_HASH.exec(String(hash||''))?.[1]||pathname.match(/^\/t\/([A-Za-z0-9_-]{20,64})(?:\/|$)/)?.[1]||'';
  }catch{return '';}
 }
 
@@ -50,6 +56,10 @@ export function mountSameMomentAppeal({host,shareId='',momentId='',api=createCom
  button.hidden=true;button.setAttribute('aria-haspopup','dialog');
  host.append(button);
  let serial=0,currentShare='',currentMoment='',dialog=null;
+ const win=doc.defaultView;
+ const onEscape=event=>{if(event.key!=='Escape'||!dialog?.open)return;event.preventDefault();event.stopImmediatePropagation();dialog.close();};
+ const armEscape=()=>win?.addEventListener('keydown',onEscape,true);
+ const disarmEscape=()=>win?.removeEventListener('keydown',onEscape,true);
  function clear(){serial++;button.hidden=true;button.textContent='';if(dialog?.open)dialog.close();}
  async function show(s=shareId,m=momentId){
   const mine=++serial;
@@ -61,6 +71,7 @@ export function mountSameMomentAppeal({host,shareId='',momentId='',api=createCom
   const label=sameMomentCopy(result);
   if(!result?.ok||!label)return;
   button.textContent=label;button.setAttribute('aria-label',label+' · 공개 트리 목록 보기');
+  button.dataset.sameMoment=currentShare+':'+currentMoment;
   button.hidden=false;
  }
  function ensureDialog(){
@@ -74,7 +85,24 @@ export function mountSameMomentAppeal({host,shareId='',momentId='',api=createCom
   top.append(heading,close);
   const list=doc.createElement('div');list.className='lt-same-moment-list';
   dialog.append(top,list);
-  dialog.addEventListener('close',()=>{if(button.isConnected)button.focus({preventScroll:true});});
+  // The screens under this list close themselves on Esc (the big-view lightbox does so before the
+  // browser can close a dialog). While the list is open, Esc is answered here first and only closes the list.
+  // Some screens repaint their page (and so replace this line with a new copy) while the list is open;
+  // focus then goes to the live copy for the same moment instead of being lost.
+  dialog.addEventListener('close',()=>{
+   disarmEscape();
+   const mine=button.isConnected?button:[...doc.querySelectorAll('.lt-same-moment-trigger')].find(b=>b.dataset.sameMoment===currentShare+':'+currentMoment&&!b.hidden&&!b.closest('[inert]')&&b.getClientRects().length);
+   mine?.focus({preventScroll:true});
+  });
+  // The list is a native modal dialog; keep Tab inside it even when it sits in a frame.
+  dialog.addEventListener('keydown',event=>{
+   if(event.key!=='Tab')return;
+   const list=[...dialog.querySelectorAll('a[href],button')].filter(el=>!el.disabled&&el.getClientRects().length);
+   if(!list.length)return;
+   const first=list[0],last=list[list.length-1],active=doc.activeElement;
+   if(event.shiftKey&&active===first){event.preventDefault();last.focus();}
+   else if(!event.shiftKey&&active===last){event.preventDefault();first.focus();}
+  });
   dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
   doc.body.append(dialog);
   return dialog;
@@ -83,7 +111,7 @@ export function mountSameMomentAppeal({host,shareId='',momentId='',api=createCom
   const s=currentShare,m=currentMoment,active=++serial;
   const shell=ensureDialog(),list=shell.querySelector('.lt-same-moment-list');
   list.replaceChildren();
-  if(!shell.open)shell.showModal();
+  if(!shell.open){shell.showModal();armEscape();}
   let answer;try{answer=await api.sameMomentTrees(s,m);}catch{return;}
   if(!shell.open||active!==serial||s!==currentShare||m!==currentMoment||!answer?.ok||!Array.isArray(answer.items))return;
   const nodes=[];
@@ -98,5 +126,22 @@ export function mountSameMomentAppeal({host,shareId='',momentId='',api=createCom
   list.replaceChildren(...nodes);
  });
  void show();
- return {show,clear,destroy(){clear();button.remove();dialog?.remove();}};
+ return {show,clear,destroy(){clear();disarmEscape();button.remove();dialog?.remove();}};
+}
+
+// Every public moment panel (book viewer excepted, it has its own slot) gets the same quiet line
+// right after one anchor. Re-opening for another moment replaces the previous line and its list.
+const slotWidgets=new WeakMap();
+export function mountSameMomentSlot({anchor,momentId,win=window,api}={}){
+ if(!anchor?.isConnected)return null;
+ const doc=anchor.ownerDocument;
+ let slot=anchor.nextElementSibling?.classList.contains('lt-same-moment-window-slot')?anchor.nextElementSibling:null;
+ if(slot){slotWidgets.get(slot)?.destroy();slotWidgets.delete(slot);slot.replaceChildren();}
+ // Only public trees get a slot; own and private screens never gain an element or a request.
+ const shareId=currentPublicShare(win);
+ if(!shareId||!momentId)return null;
+ if(!slot){slot=doc.createElement('div');slot.className='lt-same-moment-window-slot';anchor.after(slot);}
+ const widget=mountSameMomentAppeal({host:slot,shareId,momentId,api:api||createCommunityApi()});
+ slotWidgets.set(slot,widget);
+ return widget;
 }

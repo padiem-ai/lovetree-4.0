@@ -1129,6 +1129,11 @@
     const treeName = document.getElementById('treeTitleText')?.textContent?.trim() || '';
     $('dBasic').innerHTML =
       `<b>${escHtml(n.emotion || '')}</b> · ${escHtml(date)}${n.first ? ' <span class="firstMark" title="첫 순간">●</span>' : ''}${treeName ? ` · ${escHtml(treeName)}` : ''}${tagWords.length ? ` · ${escHtml(tagWords.join(' · '))}` : ''}`;
+    // #1865: the detail panel of a public map shows the same quiet count line.
+    void import('/v41/same-moment-appeal.mjs').then(({ mountSameMomentSlot }) => {
+      const anchor = $('dBasic')?.closest('.section');
+      if (anchor && state.selected?.id === n.id) mountSameMomentSlot({ anchor, momentId: n.id });
+    }).catch(() => {});
     const linked = list => list.map(e => ({ e, m: byId[e.to] || byId[e.a] })).filter(x => x.m);
     const outs = linked(LTDEMO.edges.filter(e => e.kind === 'parent' && e.from === n.id));
     const ins = linked(LTDEMO.edges.filter(e => e.kind === 'parent' && e.to === n.id));
@@ -1174,12 +1179,9 @@
       '<div class="detail-label" style="padding:22px">크게 볼 사진이나 영상이 없어요</div>';
     $('vMeta').textContent = [n.emotion, dateText(n.date), n.note].filter(Boolean).join(' · ');
     // #1865: add the count inside the opened moment viewer, never over the video.
-    void import('/v41/same-moment-appeal.mjs').then(({mountSameMomentAppeal,currentPublicShare})=>{
+    void import('/v41/same-moment-appeal.mjs').then(({mountSameMomentSlot})=>{
       if(serial!==mapViewerSerial)return;
-      const shareId=currentPublicShare(window),meta=$('vMeta');if(!shareId||!meta)return;
-      let slot=$('ltViewer').querySelector('.lt-same-moment-window-slot');
-      if(!slot){slot=document.createElement('div');slot.className='lt-same-moment-window-slot';meta.after(slot);}
-      slot.replaceChildren();mountSameMomentAppeal({host:slot,shareId,momentId:n.id});
+      mountSameMomentSlot({anchor:$('vMeta'),momentId:n.id});
     }).catch(()=>{});
     const v = $('ltViewer');
     if (!v.classList.contains('open')) {
@@ -1358,7 +1360,8 @@
   addEventListener(
     'keydown',
     e => {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.lt-lightbox')) return;
+      // #1865: while the public tree list (dialog) is open, Esc closes only that list.
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.lt-lightbox,dialog.lt-same-moment-dialog[open]')) return;
       if ($('ltViewer')?.classList.contains('open')) {
         e.preventDefault();
         e.stopPropagation();
