@@ -4,6 +4,7 @@ import { diffWorkspaceDelta, createSyncController } from '../public/v41/sync-con
 import { createMemberSession, memberPrefs } from '../public/v41/member-session.mjs';
 import { createPreviewGate, PREVIEW_WAIT_MS } from '../public/v41/shell/preview-gate.mjs';
 import { createBootRuntime } from '../public/v41/shell/boot-runtime.mjs';
+import { shelfBook, bookMeta, COVER_PALETTE } from '../public/v41/views/shelf/shelf-model.mjs';
 import { buildOpenPreview } from '../public/v41/workspace-preview.mjs';
 import { createWorkspaceApi } from '../public/v41/api.mjs';
 import { createApiHandler } from '../server/http.js';
@@ -814,6 +815,26 @@ test('#1871 미리보기 상태: 로그아웃하면 늦게 온 전체 문서를 
   assert.equal(Array.from({ length: cache.length }, (_, i) => cache.key(i)).some(key => key.includes('workspace-cache')), false, '기기 저장본이 없다');
 });
 
+test('#1871 미리보기 상태: 세션을 버리면(백업 파일 열기·다른 기록으로 이동) 늦게 온 전체 문서를 적용하지 않고 표지를 내린다', async () => {
+  let release;
+  const held = new Promise(resolve => { release = resolve; });
+  const h = await bigAccount({ beforeFull: () => held });
+  const cache = memStorage(), states = [];
+  const session = createMemberSession({ api: h.api, openTreeId: () => null, afterPreview: async () => {}, delay: () => Promise.resolve(),
+    onState: state => states.push(state), draftStorage: null, cacheStorage: cache });
+  const started = session.start();
+  await until(() => states.length === 1 && h.requests.length === 2, '미리보기 그리기');
+  assert.equal(session.snapshot().preview, true);
+  session.dispose();
+  assert.equal(session.snapshot().preview, false);
+  release();
+  await started;
+  assert.equal(states.length, 1, '세션을 버린 뒤에는 전체 문서를 화면에 내보내지 않는다');
+  assert.equal(session.snapshot().owned, false);
+  assert.equal(Array.from({ length: cache.length }, (_, i) => cache.key(i)).some(key => key.includes('workspace-cache')), false, '기기 저장본이 없다');
+  assert.equal(h.requests.some(line => /^(PUT|PATCH) /.test(line)), false);
+});
+
 test('#1871 미리보기 뒤 전체 문서가 끝내 오지 않으면: 연결 끊김·서버 오류·로그인 만료 모두 기록을 비우고 안내하며 아무것도 저장하지 않는다', async () => {
   for (const [label, verdict, phase] of [['연결 끊김', { reject: true }, 'offline'], ['서버 오류', { status: 503 }, 'offline'], ['로그인 만료', { status: 401, code: 'unauthenticated' }, 'login']]) {
     let broken = true;
@@ -918,4 +939,22 @@ test('#1871 미리보기 동안 백업 내려받기와 내 사진·영상 목록
     confirmed.openAssets();
     assert.equal(opened, 1);
   } finally { globalThis.document = savedDocument; }
+});
+
+test('#1871 미리보기 서재: 겉만 있는 트리의 책 아래 줄(순간 수·마지막 날짜)이 확인 뒤와 같다', async () => {
+  const h = await bigAccount();
+  // 다른 기기가 둘째·셋째 트리에 더 늦은 날짜의 순간을 남긴 상태로 만든다.
+  const current = await h.repo.load({ productId: OPEN_PRODUCT, subjectId: 'usr_x' });
+  const doc = structuredClone(current.doc);
+  doc.trees[1].moments[3].date = '2026-11-20';
+  doc.trees[2].moments[599].date = '2026-12-02';
+  await h.repo.commit({ productId: OPEN_PRODUCT, subjectId: 'usr_x', doc, expectedRevision: current.revision, clientKey: 'later-dates', requestHash: 'later-dates' });
+  const opened = await h.api.open(h.trees[0].id);
+  const preview = buildOpenPreview({ trees: opened.trees, tree: opened.tree, prefs: opened.prefs });
+  const full = (await h.api.get()).state;
+  const now = new Date(2026, 11, 5);
+  const metaOf = tree => bookMeta(shelfBook(tree, 0, COVER_PALETTE, value => value), now);
+  assert.equal(preview.trees.filter(tree => tree.previewStub).length, 3);
+  full.trees.forEach((tree, at) => assert.equal(metaOf(preview.trees[at]), metaOf(tree), `트리 ${at}`));
+  assert.match(metaOf(preview.trees[2]), /^600개 순간 · 3일 전 추가$/, '마지막 날짜가 큰 쪽(12월 2일)을 센다');
 });

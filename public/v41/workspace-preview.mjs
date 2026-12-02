@@ -23,7 +23,8 @@ function stubTree(summary) {
       inbox: summary.inbox === true, createdAt: summary.createdAt, updatedAt: summary.updatedAt, moments
     }] }).trees[0];
     const count = Number.isSafeInteger(summary.momentCount) && summary.momentCount >= 0 ? summary.momentCount : checked.moments.length;
-    return { ...checked, previewStub: true, momentCount: count };
+    // lastDate: 서재 책 아래 줄(마지막 순간 날짜). 겉만 있는 트리는 순간이 둘뿐이라 서버가 센 값을 그대로 쓴다.
+    return { ...checked, previewStub: true, momentCount: count, lastDate: typeof summary.lastDate === 'string' ? summary.lastDate : '' };
   } catch { return null; }
 }
 

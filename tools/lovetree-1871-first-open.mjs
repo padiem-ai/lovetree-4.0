@@ -21,6 +21,7 @@
  *     --viewports 1440x900,390x844 --runs 5 --out <결과.json>
  *   --root public   빌드 없이 원본 모듈로 연다(함수 이름이 살아 있어 --profile 과 함께 쓴다)
  *   --profile       CPU 기록을 떠서 파일·함수별 자기 시간을 적는다(시간 판정에는 쓰지 않는다)
+ *   --screens home,network,book  미리보기 밖 화면(첫 화면·지도·책)도 열 수 있다(기본은 서재·트리·보드)
  *   --no-warm / --no-transitions / --no-save   해당 측정을 건너뛴다
  *   --shift         전체 문서 읽기를 붙잡아 미리보기만 그려진 상태와 확인 뒤 상태의 카드 자리·크기를 견준다(첫 열기 읽기가 있는 빌드에서)
  *
@@ -45,7 +46,7 @@ import { ownerSelectionRoute } from '../public/v41/selection-location.mjs';
 
 const ROOT = path.resolve(fileURLToPath(new URL('..', import.meta.url)));
 const PRODUCT_ID = 'lovetree-measure-1871';
-const SCREEN_FILE = { shelf: 'track32-bookshelf.html', tree: 'track61-tree.html', board: 'track58-pinboard.html', book: 'track59-sketchbook.html' };
+const SCREEN_FILE = { home: 'src064-orbit.html', shelf: 'track32-bookshelf.html', tree: 'track61-tree.html', board: 'track58-pinboard.html', book: 'track59-sketchbook.html', network: 'track56-network.html' };
 const OPEN_TIMEOUT_MS = 120_000;
 
 // ---------------------------------------------------------------- 시험 자료
@@ -290,7 +291,8 @@ function openedPredicate({ view, treeId, moments, trees, since, needSynced }) {
   const frame = document.querySelector('#view:not([hidden])');
   let doc = null;
   try { doc = frame?.contentDocument; } catch {}
-  if (!doc || doc.documentElement?.dataset?.v41Screen !== view) return null;
+  // 첫 화면(home)은 셸이 안쪽 문서에 화면 이름 속성을 달지 않는다 — 첫 그림 신호(lt41-view-ready)로 판정한다.
+  if (view !== 'home' && (!doc || doc.documentElement?.dataset?.v41Screen !== view)) return null;
   if (view === 'tree' && !doc.querySelector('#cards [data-kind="moment"]')) return null;
   if (view === 'board' && !doc.querySelector('#cardLayer .card')) return null;
   const synced = performance.getEntriesByName('lt41:synced').filter(entry => entry.startTime >= since)[0];

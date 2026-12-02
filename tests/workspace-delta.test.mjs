@@ -769,3 +769,18 @@ test('#1871 첫 열기 읽기: 남의 계정 기록은 보이지 않는다', asy
   assert.equal(JSON.stringify(seen.body).includes(trees[1].id), false);
   assert.equal((await query(mine.handle, { view: 'open', tree: trees[1].id })).body.tree.id, trees[1].id);
 });
+
+test('#1871 요약: 마지막 순간 날짜(lastDate)는 전체 읽기에서 센 값과 같다(서재 책 아래 줄이 미리보기에서 움직이지 않게)', async () => {
+  const repo = createMemoryWorkspaceRepo();
+  const { handle } = buildHandle({ repo });
+  const trees = ['가', '나', '다', '라'].map(title => bulkTree(title, 600));
+  trees[1].moments[5] = { ...trees[1].moments[5], date: '2026-11-09' };
+  trees[2].moments[599] = { ...trees[2].moments[599], date: '2026-12-01' };
+  await seed(repo, 'usr_a', { version: 1, trees });
+  const full = (await handle({ method: 'GET', path: '/api/workspace', headers: {} })).body.state.trees;
+  const summary = (await query(handle, { view: 'summary' })).body.trees;
+  const opened = (await query(handle, { view: 'open', tree: trees[3].id })).body.trees;
+  const lastDateOf = tree => tree.moments.map(moment => moment.date).sort().at(-1);
+  for (const list of [summary, opened]) full.forEach((tree, at) => assert.equal(list[at].lastDate, lastDateOf(tree), `트리 ${at}`));
+  assert.deepEqual(summary.map(tree => tree.lastDate), ['2026-10-27', '2026-11-09', '2026-12-01', '2026-10-27']);
+});

@@ -31,11 +31,19 @@ function summarizeRawTree(raw, now) {
   const coverMomentId = typeof repaired.coverMomentId === 'string' ? repaired.coverMomentId : '';
   const rawCover = coverMomentId ? moments.find(moment => moment?.id === coverMomentId) : null;
   const rawRoot = moments.find(moment => moment?.parentId === null);
+  // 마지막 순간 날짜(서재 책 아래 '며칠 전 추가' 줄). 저장된 순간의 날짜는 도메인 검증을 거쳐 쓰인 값이라 그대로 비교한다.
+  // 미리보기에서도 이 줄을 같은 자리에 그려, 전체 문서가 온 뒤 책 카드 높이가 바뀌지 않게 한다.
+  let lastDate = '';
+  for (const moment of moments) {
+    const date = moment?.date;
+    if (typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date) && date > lastDate) lastDate = date;
+  }
   const summary = {
     id: checked.id, subject: checked.subject, title: checked.title, openView: checked.openView,
     coverMomentId, coverDesign: checked.coverDesign, inbox: checked.inbox,
     createdAt: checked.createdAt, updatedAt: checked.updatedAt,
     momentCount: moments.length,
+    lastDate,
     cover: oneMoment(rawCover, shell),
     root: oneMoment(rawRoot, shell)
   };
