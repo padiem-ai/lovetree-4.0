@@ -239,6 +239,79 @@ test('952 실행: 쉬운 추가 창은 처음에 담기가 막혀 있고, 안내
   } finally { await browser.close(); server.close(); }
 });
 
+// ---- 이슈 1858: 넓은 화면 쉬운 추가 — 빈 미리보기 88px, 입력과 담기 단추를 가깝게, 창은 내용 높이만큼 ----
+// 수치로 판정한다: 빈 미리보기 높이(80~100), 입력 아래~담기 단추 위 거리, 창 폭 720 유지, 창 위쪽 자리 유지, 주소를 넣으면 16:9 제 크기.
+// 휴대폰(390)은 예전과 같아야 한다: 빈 미리보기 120px, 창은 화면 전체.
+test('#1858 넓은 화면 쉬운 추가: 빈 미리보기 낮춤·입력~담기 거리·창 내용 높이, 휴대폰은 그대로', { skip: skip952 || undefined, timeout: 240000 }, async t => {
+  const browser = await chromium952.launch({ headless: true });
+  const IMG = '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><rect width="480" height="360" fill="#3a3a4a"/></svg>';
+  try {
+    for (const [width, height, theme] of [[1440, 900, 'night'], [1440, 900, 'garden'], [1920, 1080, 'night'], [2560, 1440, 'night'], [390, 844, 'night']]) {
+      await t.test(width + 'x' + height + ' ' + theme, async () => {
+        const server = await serve({});
+        const base = 'http://127.0.0.1:' + server.address().port;
+        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        try {
+          await ctx.addInitScript(value => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
+          await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+          await ctx.route('**/api/workspace*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
+          await ctx.route('**://i.ytimg.com/**', route => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: IMG }));
+          const page = await ctx.newPage();
+          await page.goto(base + '/v41/?account=1', { waitUntil: 'load' });
+          await page.waitForTimeout(2500);
+          await page.evaluate(() => document.getElementById('write-menu').click());
+          await page.waitForFunction(() => document.getElementById('write-panel')?.open === true && !!document.getElementById('quick-url')?.getClientRects().length, null, { timeout: 15000 });
+          await page.waitForTimeout(300);
+          const geo = () => page.evaluate(() => {
+            const box = sel => { const el = document.querySelector(sel); if (!el || !el.getClientRects().length) return null; const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, b: r.bottom }; };
+            const entry = document.getElementById('bookmark-import-open')?.closest('p')?.getBoundingClientRect();
+            return { panel: box('#write-panel'), input: box('#write-easy .quick-input-row'), preview: box('#quick-preview'), submit: box('#quick-submit'), entryBottom: entry ? entry.bottom : null, media: document.getElementById('quick-preview')?.dataset.media, overflowX: document.getElementById('write-panel').scrollWidth - document.getElementById('write-panel').clientWidth };
+          });
+          const empty = await geo();
+          const wide = width > 780;
+          assert.equal(empty.overflowX <= 0, true, '가로 넘침 0');
+          if (wide) {
+            assert.ok(Math.abs(empty.panel.w - 720) <= 1, '창 폭 720px 유지: ' + empty.panel.w);
+            assert.ok(empty.preview.h >= 80 && empty.preview.h <= 100, '빈 미리보기 높이 80~100px: ' + empty.preview.h);
+            const gap = empty.submit.y - empty.input.b;
+            assert.ok(gap <= 255, '입력 아래~담기 단추 위 거리가 예전(288px)보다 가깝다: ' + gap);
+            assert.ok(empty.panel.b - empty.entryBottom <= 40, '창이 내용 높이만큼만 차지한다(아래 빈 칸 40px 이하): ' + (empty.panel.b - empty.entryBottom));
+            // 자세한 추가 탭으로 바꿔도 창의 위쪽 자리는 그대로다(입력 칸이 움직이지 않게 위쪽에 맞춘다).
+            await page.locator('#write-tab-detailed').click();
+            await page.waitForTimeout(200);
+            const detailed = await geo();
+            assert.ok(Math.abs(detailed.panel.y - empty.panel.y) <= 1, '탭을 바꿔도 창 위쪽 자리 같음: ' + empty.panel.y + ' → ' + detailed.panel.y);
+            assert.ok(Math.abs(detailed.panel.w - 720) <= 1, '자세한 추가도 폭 720');
+            assert.ok(detailed.panel.h >= empty.panel.h, '자세한 추가 창은 예전처럼 고정 높이(쉬운 추가보다 낮지 않다)');
+            await page.locator('#write-tab-easy').click();
+            await page.waitForTimeout(200);
+          } else {
+            assert.ok(Math.abs(empty.preview.h - 120) <= 0.5, '휴대폰 빈 미리보기 120px 그대로: ' + empty.preview.h);
+            assert.ok(Math.abs(empty.panel.w - width) <= 1 && Math.abs(empty.panel.h - height) <= 1, '휴대폰 창은 화면 전체 그대로');
+          }
+          // 주소를 넣으면 지금처럼 16:9 제 크기, 입력 칸 자리는 그대로.
+          await page.locator('#quick-url').fill('https://www.youtube.com/watch?v=abc12345678');
+          await page.waitForFunction(() => document.querySelector('#quick-preview[data-media="yes"] img')?.complete, null, { timeout: 10000 });
+          await page.waitForTimeout(250);
+          const filled = await geo();
+          assert.equal(filled.media, 'yes');
+          assert.ok(Math.abs(filled.preview.h - filled.preview.w * 9 / 16) <= 8, '주소를 넣으면 16:9 제 크기: ' + filled.preview.h + ' / ' + filled.preview.w);
+          assert.ok(Math.abs(filled.input.y - empty.input.y) <= 1, '주소를 넣어도 입력 칸 자리 그대로');
+          if (wide) {
+            assert.ok(Math.abs(filled.panel.y - empty.panel.y) <= 1, '주소를 넣어도 창 위쪽 자리 그대로(아래로만 자란다)');
+            assert.ok(filled.panel.h > empty.panel.h + 100 || filled.panel.b >= height - 88 - 8, '주소를 넣으면 창이 아래로 자라거나 화면 높이까지 찬다');
+          }
+          const filledGap = filled.submit.y - filled.preview.b;
+          assert.ok(filledGap > 0, '담기 단추는 미리보기 아래');
+        } finally {
+          await ctx.close();
+          await new Promise(ok => server.close(ok));
+        }
+      });
+    }
+  } finally { await browser.close(); }
+});
+
 // ---- 이슈 638 ②: 주소 형태별 영상 ID (media-preview.js를 실제로 실행해 본다) ----
 // #1060: 정본이 등록한 globalThis.LTYouTubeId 를 vm 에도 넣는다.
 const scope = { LT41_MSG: MSG, window: {}, URL, URLSearchParams, LTYouTubeId: globalThis.LTYouTubeId, LTEscapeHtml: globalThis.LTEscapeHtml };
