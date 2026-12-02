@@ -661,8 +661,9 @@ test(`23. 화면: 보드 삭제는 공용 저장과 되돌리기로 원래 순�
   assert.equal(deleted.some(moment => moment.id === 'm2'), false, '고른 순간이 삭제된다');
   assert.equal(deleted.find(moment => moment.id === 'm3').parentId, 'm1', '자식 순간은 이전 순간으로 이어진다');
   assert.equal(deleted.some(moment => (moment.links || []).includes('m2')), false, '남은 관련 연결에서 삭제 순간을 뺀다');
-  assert.equal(await page.locator('#toast .toast-action').textContent(), '되돌리기');
-  await page.click('#toast .toast-action');
+  // #1940 20번: 지운 뒤 되돌리기는 떠 있는 알림이 아니라 위쪽 띠(#undo-feedback)에 있다.
+  assert.equal(await page.locator('#undo-actions button').textContent(), '되돌리기');
+  await page.click('#undo-actions button');
   deadline = Date.now() + 10000;
   while (Date.now() < deadline && puts.length < 2) await page.waitForTimeout(100);
   assert.equal(puts.length, 2, '되돌리기가 복원 저장 요청을 보낸다');
@@ -706,7 +707,7 @@ test('25. 화면: 삭제 뒤 기록이 바뀌면 되돌리기 실패를 보여 �
   await frame.evaluate(() => { document.getElementById('detailMoreBtn').click(); document.getElementById('deleteMomentBtn').click(); });
   await page.waitForSelector('#lt-confirm[open]', { timeout: 10000 });
   await page.click('#lt-confirm-ok');
-  await page.waitForSelector('#toast .toast-action');
+  await page.waitForSelector('#undo-feedback:not([hidden]) #undo-actions button');
   await page.waitForFunction(() => document.getElementById('write-menu')?.textContent !== '저장 안 됨', null, { timeout: 10000 });
   await page.click('#write-menu');
   await page.waitForSelector('#write-panel[open]');
@@ -716,7 +717,7 @@ test('25. 화면: 삭제 뒤 기록이 바뀌면 되돌리기 실패를 보여 �
   while (Date.now() < deadline && !stored().state.trees[0].moments.some(moment => moment.url === 'https://example.com/after-delete')) await page.waitForTimeout(100);
   assert.equal(stored().state.trees[0].moments.some(moment => moment.url === 'https://example.com/after-delete'), true, '삭제 뒤 빠른 추가가 저장된다');
   await page.evaluate(() => document.getElementById('write-panel').close());
-  await page.click('#toast .toast-action');
+  await page.click('#undo-actions button');
   await page.waitForFunction(() => document.getElementById('toast')?.textContent.includes('되돌릴 작업을 찾을 수 없어요'), null, { timeout: 5000 });
   assert.equal(stored().state.trees[0].moments.some(moment => moment.id === 'm2'), false, '실패한 되돌리기가 삭제 상태를 복원하지 않는다');
   assert.equal(stored().state.trees[0].moments.some(moment => moment.url === 'https://example.com/after-delete'), true, '뒤의 추가는 그대로 남는다');

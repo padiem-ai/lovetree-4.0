@@ -886,7 +886,8 @@ export function createPanels(deps) {
       notify('이 순간을 찾을 수 없어요.');
       return;
     }
-    if (!(await askAppConfirm('이 순간을 삭제할까요? 자식 순간은 이전 순간으로 이어지고 관련 연결은 해제됩니다.'))) return;
+    // #1940: 제목 하나와 쉬운 설명. '자식 순간'·'해제' 같은 말은 쓰지 않는다.
+    if (!(await askAppConfirm('이 순간 다음에 이어진 순간은 이 순간의 이전 순간에 이어 붙어요. 이 순간에 걸어 둔 연결은 풀려요.', { title: '이 순간을 삭제할까요?', okLabel: '삭제' }))) return;
     const before = structuredClone(tree);
     try {
       getMember().apply('delete', {}, { treeId: tree.id, momentId });
@@ -898,6 +899,7 @@ export function createPanels(deps) {
         hold: true,
         action: {
           label: '되돌리기',
+          placement: 'strip',
           run: () => {
             try {
               getMember().apply('undoDelete', { treeId: tree.id, momentId, record: { treeId: tree.id, before, after } }, { treeId: tree.id, momentId }, { moment: true });
