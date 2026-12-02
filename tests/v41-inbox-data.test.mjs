@@ -146,9 +146,9 @@ test('quickAdd: 화면과 서버의 순간 상한과 안내가 같고 마지막 
     assert.throws(() => d.quickAdd(filled, { url: URL }, CLOCK), expected);
     const over = withMomentCount(almostFull, d.MAX_MOMENTS + 1);
     assert.throws(() => validate(d)({ ...state, trees: [over] }), expected);
-    // 트리 50개: inbox가 없는 상태에서 quickAdd
-    const many = { version: 1, trees: Array.from({ length: 50 }, (_, i) => tree('t' + i, [moment('m' + i, null, '순간', { seq: 1 })])) };
-    assert.throws(() => d.quickAdd(many, { url: URL }, CLOCK), /트리는 50개까지 만들 수 있어요./);
+    // 트리 한도(10000)에 닿은 상태: inbox가 없는 상태에서 quickAdd
+    const many = { version: 1, trees: Array.from({ length: d.MAX_TREES }, (_, i) => tree('t' + i, [moment('m' + i, null, '순간', { seq: 1 })])) };
+    assert.throws(() => d.quickAdd(many, { url: URL }, CLOCK), new RegExp(`트리는 ${d.MAX_TREES}개까지 만들 수 있어요.`));
   }
 });
 
@@ -267,9 +267,9 @@ test('treeFromMoments: 원래 트리가 비면 지우고, 남은 자식은 가�
     assert.equal(from.moments.find(m => m.id === 'mc').parentId, 'ma', 'c는 옮겨진 b 대신 남은 조상 a 아래로');
     assert.equal(from.moments.find(m => m.id === 'ma').parentId, null, 'a는 시작 순간 유지');
     assert.doesNotThrow(() => validate(d)(result.state));
-    // 트리 50개에서 새 트리 만들기는 막는다
-    const many = { version: 1, trees: Array.from({ length: 50 }, (_, i) => tree('t' + i, [moment('m' + i, null, '순간', { seq: 1 })])) };
-    assert.throws(() => d.treeFromMoments(many, 't0', ['m0'], { subject: '새 책' }, CLOCK), /트리는 50개까지 만들 수 있어요/);
+    // 트리 한도(10000)에 닿은 상태에서 새 트리 만들기는 막힌다
+    const many = { version: 1, trees: Array.from({ length: d.MAX_TREES }, (_, i) => tree('t' + i, [moment('m' + i, null, '순간', { seq: 1 })])) };
+    assert.throws(() => d.treeFromMoments(many, 't0', ['m0'], { subject: '새 책' }, CLOCK), new RegExp(`트리는 ${d.MAX_TREES}개까지 만들 수 있어요`));
   }
 });
 
