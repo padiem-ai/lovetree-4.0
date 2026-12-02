@@ -219,7 +219,8 @@ test('#1365 첫 화면·공유 방문자 32조건: stage는 머리줄 아래 화
             safe: [root.getPropertyValue('--lt-safe-top').trim(), root.getPropertyValue('--lt-safe-bottom').trim()]
           };
         });
-        const expectedTop = screen === 'home' ? 0 : 23;
+        // #1929: 공유 감상 안내 줄은 방문 화면처럼 '댓글·반응' 단추 줄이라 높이가 50px 이다(예전 23px).
+        const expectedTop = screen === 'home' ? 0 : 50;
         const expectedBottom = m.links ? 54 : 0;
         const contrast = await bottomLinkContrast(page);
         assert.deepEqual(errors, [], `${screen}/${width}/${theme} 화면 오류`);
@@ -231,7 +232,7 @@ test('#1365 첫 화면·공유 방문자 32조건: stage는 머리줄 아래 화
         assert.deepEqual(m.padding, [`${expectedTop}px`, '0px', `${expectedBottom}px`, '0px'], `${screen}/${width}/${theme} iframe padding`);
         if (screen !== 'home') {
           assert.equal(m.caption.hidden, false); assert.equal(m.caption.position, 'fixed'); assert.equal(m.caption.pointer, 'none');
-          assert.ok(Math.abs(m.caption.y - m.stage.y) <= .5); assert.equal(m.caption.h, 23);
+          assert.ok(Math.abs(m.caption.y - m.stage.y) <= .5); assert.equal(m.caption.h, 50);
         }
         if (m.links) {
           assert.equal(m.links.pointer, 'none'); assert.ok(m.links.h >= 44);
