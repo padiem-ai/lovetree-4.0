@@ -63,12 +63,14 @@ test('#1069 화면 잡의 Playwright 버전은 잠금 파일에서 읽는다', (
   const version = lock.packages['node_modules/playwright'].version;
   assert.ok(!/1\.49\.1/.test(workflow), '옛 하드코딩 버전이 남아 있지 않다');
   assert.ok(workflow.includes("hashFiles('package-lock.json')"), '캐시 키가 잠금 파일에서 유도된다');
-  const installs = workflow.match(/playwright@\$\(node -p "require\('\.\/package-lock\.json'\)\.packages\['node_modules\/playwright'\]\.version"\)/g) || [];
+  // #1923·#1925: 설치는 잠금 파일대로(npm ci) 한다 — 잠금 파일을 무시하고 저장소에 묻던 `npm i --no-save --no-package-lock`은 저장소 응답이 멈추면 잡 하나가 몇 분씩 늘었다.
+  const installs = workflow.match(/^ +npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000$/gm) || [];
+  assert.ok(!/npm i --no-save --no-package-lock/.test(workflow), '잠금 파일을 무시하는 설치가 남아 있지 않다');
   // #1413: 셸 화면 잡을 둘로 나누고(3단계) 지도 대비 잡에서 서재·날짜 잡을 떼어 내(4단계) 보드 잡을 둘로 나눠(5단계)
   // Playwright 설치 구간은 16곳이다. #1925: 긴 잡 셋을 나눠 화면 잡이 셋 늘고(공통 C·D, 순간 보기),
   // 따로 설치하던 '첫 화면 휴대폰' 잡은 '첫 화면 후속'에 합쳐 없어졌다 — 화면 잡 17곳 + 배포 검사 1곳.
   // 밤 측정 쪽도 같은 규칙을 지킨다.
-  assert.equal(installs.length, 18, `PR 화면 잡 18곳이 모두 잠금 파일 버전을 쓴다(실측 ${installs.length})`);
+  assert.equal(installs.length, 19, `화면 잡 17곳·배포 검사·겉모습 비교가 모두 잠금 파일대로 설치한다(실측 ${installs.length})`);
   const nightly = readFileSync(new URL('../.github/workflows/nightly-screen-perf.yml', import.meta.url), 'utf8');
   assert.ok(!/playwright@\d/.test(nightly) && nightly.includes("hashFiles('package-lock.json')"), '밤 측정도 하드코딩 버전 없이 잠금 파일을 쓴다');
   const actual = execFileSync(process.execPath, ['-p', "require('./package-lock.json').packages['node_modules/playwright'].version"], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }).trim();
