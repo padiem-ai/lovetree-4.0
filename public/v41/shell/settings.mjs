@@ -13,6 +13,7 @@ import {createCommunityApi, ownerExploreUrl, publicOwnerHandle} from '../communi
 import {personHash} from '../person-route.mjs';
 // #1864: 설정의 '안 보기로 한 것' 목록.
 import {mountViewerHideSettings} from './viewer-hide-settings.mjs';
+import {memberPrefs} from '../member-session.mjs';
 export function createSettings(deps){
 const { $, notify, setTitleDisplay, openLoginStart, links, screenForView, choose, panel, show, frames, frameLoaded, hideFrames, closeAccountMenu, openAccountMenu, renderAccount, updateAccountControls, openAssets, openEditor, sample, backup, clear, startMember, leaveMember, pauseMember, openFallbackShell, writeLocation, load, flowNavigation, closePanels, renderTreeMenu, requestBoardOpen, lastShelfTreeId, shellHeader, shellDialogs,  shareApi, accountApi, myNewsApi, readTheme, writeTheme, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment,  readPageTurn, writePageTurn, readShelfView, frameMessage, displayTreeTitle, accountPresentation, createFeedbackDialog, createFeedbackBoard, mountUpdates, mountMyNews, readWriteTab, writeWriteTab, clearCachedWorkspace, forgetLoginSubject, createWorkspaceApi, paintThemeControls, applyTheme, toggleTheme, paintBookDisplayControls, setShelfView } = deps;
 const $on=(id,fn)=>{const el=$(id);if(el)el.onclick=fn;};
@@ -189,7 +190,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
    b.setAttribute('aria-checked',String(treeId?cur.mode==='tree'&&cur.treeId===treeId:cur.mode===mode&&cur.mode!=='tree'));
    b.onclick=()=>{
     const value=treeId?{mode:'tree',treeId}:{mode};
-    try{writeViewPreference(deps.member,localStorage,'homeMoment',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=deps.member.state().prefs}catch{notify('첫 화면 카드를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');return;}
+    try{writeViewPreference(deps.member,localStorage,'homeMoment',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=memberPrefs(deps.member)}catch{notify('첫 화면 카드를 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.');return;}
     paintHomeMomentChoice();
     try{$('view').contentWindow.postMessage({type:MSG.homeMomentSet,value},location.origin)}catch{}
     notify('첫 화면 카드를 바꿨어요.');
@@ -201,7 +202,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  }
  for(const b of document.querySelectorAll('[data-home-cards]'))b.onclick=()=>{
   if(!HOME_CARD_MODES.includes(b.dataset.homeCards))return;
-  try{writeViewPreference(deps.member,localStorage,'homeCards',b.dataset.homeCards);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=deps.member.state().prefs}catch{return;}
+  try{writeViewPreference(deps.member,localStorage,'homeCards',b.dataset.homeCards);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=memberPrefs(deps.member)}catch{return;}
   paintScreenControls();
   try{$('view').contentWindow.postMessage({type:MSG.homeCards,mode:b.dataset.homeCards},location.origin)}catch{}
   notify('첫 화면 카드를 바꿨어요. 첫 화면으로 돌아가면 그대로 보입니다.');
@@ -259,7 +260,7 @@ function focusSettingsSection(section=''){
 }
 // #368: 프로필 묶음 표시. 동그라미 글자는 표시 이름 첫 글자 → 이메일 첫 글자 → 나(#368 2차, header-state 규칙),
 // 색은 고른 색이고 고르지 않으면 지금 기본색이다. 이메일은 가리지 않는다(자기 계정 화면).
-function savedPrefs(){try{return deps.member?.state?.()?.prefs||{}}catch{return {}}}
+function savedPrefs(){try{return memberPrefs(deps.member)||{}}catch{return {}}}
 function paintSettingsProfile(email=shellHeader.currentAccountEmail()){
  const prefs=savedPrefs();
  const view=accountPresentation({owned:!!deps.member?.snapshot().owned,email,name:prefs.displayName});
@@ -380,7 +381,7 @@ for(const b of document.querySelectorAll('[data-date-style]'))b.onclick=()=>{
  notify(b.dataset.dateStyle==='long'?'날짜를 11월 10일로 보여요.':b.dataset.dateStyle==='dash'?'날짜를 2026-11-10으로 보여요.':'날짜를 2026. 11. 10으로 보여요.');
 };
 paintDateStyleControls();
-function currentStartPlace(){try{return normalizeStartPlace(deps.member?.state?.().prefs?.startPlace)}catch{return 'resume'}}
+function currentStartPlace(){try{return normalizeStartPlace(memberPrefs(deps.member)?.startPlace)}catch{return 'resume'}}
 function paintStartPlaceControls(){const value=currentStartPlace();for(const b of document.querySelectorAll('[data-start-place]'))b.setAttribute('aria-checked',String(b.dataset.startPlace===value));}
 for(const b of document.querySelectorAll('[data-start-place]'))b.onclick=()=>{
  if(!deps.member?.snapshot().owned){notify('로그인한 뒤 처음 보여 줄 곳을 바꿀 수 있어요.');return;}
@@ -427,7 +428,7 @@ for(const b of document.querySelectorAll("[data-quick-target]"))b.onclick=()=>{
 };
 $("quick-target-tree")?.addEventListener("change",()=>{try{localStorage.setItem(QUICK_TARGET_TREE_KEY,$("quick-target-tree").value)}catch{};paintQuickTargetControls();notify("쉬운 추가는 이 트리에 담아요.")});
 paintQuickTargetControls();
-function currentShareView(){try{return normalizeShareView(deps.member?.state?.().prefs?.shareView)}catch{return 'book'}}
+function currentShareView(){try{return normalizeShareView(memberPrefs(deps.member)?.shareView)}catch{return 'book'}}
 function paintShareControls(){
  const view=currentShareView();
  for(const b of document.querySelectorAll('[data-share-view]'))b.setAttribute('aria-checked',String(b.dataset.shareView===view));
@@ -558,7 +559,7 @@ function applyBoardThemeToFrame(frame){
 }
 function saveBoardTheme(value){
  if(isVisitMode())return false;
- try{writeViewPreference(deps.member,localStorage,'boardTheme',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=deps.member.state().prefs;}catch{return false;}
+ try{writeViewPreference(deps.member,localStorage,'boardTheme',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=memberPrefs(deps.member);}catch{return false;}
  paintBoardThemeControls();
  for(const f of frames())applyBoardThemeToFrame(f);
  return true;
@@ -589,7 +590,7 @@ window.addEventListener('message',e=>{
   const value=normalizeHomeMoment(e.data.value);
   // 같은 선택을 셸 → 첫 화면 → 셸로 다시 받았을 때 저장하지 않는다(화면 메시지는 유지).
   if(JSON.stringify(value)===JSON.stringify(readViewPreference(deps.member,localStorage,'homeMoment')))return;
-  try{writeViewPreference(deps.member,localStorage,'homeMoment',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=deps.member.state().prefs;}catch{}
+  try{writeViewPreference(deps.member,localStorage,'homeMoment',value);if(deps.member?.snapshot().owned&&window.LT41)window.LT41.prefs=memberPrefs(deps.member);}catch{}
  }
  if(e.data?.type===MSG.boardTheme){
   const next=e.data.value==='night'?'night':'paper';
