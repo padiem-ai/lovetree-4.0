@@ -358,6 +358,8 @@ export function createPanels(deps) {
   }
 
   async function openEditor(requestedMode, parentId = '') {
+    // #1922 21: 창을 닫았다 같은 주소로 다시 열어도 지난 미리보기를 그대로 쓰지 않는다.
+    previewUrl = null;
     if (!getMember()?.snapshot().owned) {
       openLoginStart('new-tree'); return;
     }
@@ -568,13 +570,19 @@ export function createPanels(deps) {
       host.append(open);
     }
   }
+  // #1922 21: 미리보기는 주소가 바뀔 때만 새로 만든다. 제목을 한 글자 칠 때마다 다시 만들면
+  // 그 안에서 틀어 둔 영상이 끊긴다(같은 주소면 같은 미리보기다).
+  let previewUrl = null;
   function updateMediaPreview() {
     resetSegmentCapture();
     const form = $('moment-form'), url = form.elements.url.value, info = LTMedia.describe(url);
     // #462: 주소가 비었을 때의 긴 안내는 칸 이름·파일 고르기와 같은 말이라 비운다(주소를 넣으면 종류·형식만 알린다).
     $('url-media-hint').textContent = info.kind === 'none' ? '' : info.kind === 'invalid' ? '링크 형식을 확인해 주세요.' : info.label;
     // #1097: 영상은 미리보기 본문(compact)만 — 크게 보기·열기는 아래 한 줄(renderMediaActions)로 옮긴다.
-    $('url-media-preview').innerHTML = url ? LTMedia.markup(url, form.elements.title.value, null, '', null, null, {compact: true}) : '';
+    if (url !== previewUrl) {
+      $('url-media-preview').innerHTML = url ? LTMedia.markup(url, form.elements.title.value, null, '', null, null, {compact: true}) : '';
+      previewUrl = url;
+    }
     renderMediaActions(info, url, form.elements.title.value);
     $('editor-photo-clear').hidden = editorMode !== 'edit' || info.kind !== 'photo';
     // #792: 시작·끝 구간 칸은 YouTube 주소일 때만 보인다. 주소에 t=·start=가 있으면 빈 시작 칸을 채운다(이미 적은 값은 그대로).
