@@ -144,6 +144,9 @@ export const TEST_OWNERS = {
     "explore/settings",
     "shelf"
   ],
+  "tests/v41-explore-1918.test.mjs": [
+    "explore/settings"
+  ],
   "tests/v41-explore-sort-search-1363.test.mjs": [
     "explore/settings"
   ],

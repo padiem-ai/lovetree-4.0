@@ -151,3 +151,31 @@ test('#1918 15번(댓글): 댓글 55개는 첫 쪽 50개 뒤에 이전 댓글 �
     await world.close();
   }
 });
+
+test('#1918 3번(화면): 가입 7일 미만 회원이 담으면 담았다는 안내와 순위 안내가 뜬다', { skip: browserSkip, timeout: 180000 }, async () => {
+  const { startVisitWorld } = await import(pathToFileURL(path.join(here, 'helpers', 'visit-world-1929.mjs')).href);
+  const { chromium } = await import('playwright');
+  const world = await startVisitWorld();
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    try {
+      // newbie 계정은 가입 당일이다 — 담기는 저장되고, 순위에는 던진 때 기준으로 세지 않는다는 안내가 뜬다.
+      await ctx.addCookies([{ name: 'lt_fake', value: 'newbie', url: world.origin }]);
+      await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.headerAuthHint.v1', 'in'); } catch {} });
+      const page = await ctx.newPage();
+      const errors = [];
+      page.on('pageerror', error => errors.push(String(error.message)));
+      await page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
+      await page.locator('#lt-visitor-social').waitFor({ state: 'visible', timeout: 30000 });
+      await page.locator('#lt-visitor-social').click();
+      await page.waitForSelector('#community-preview[open]', { timeout: 20000 });
+      await page.locator('#community-preview [data-community-action="favorite"]').first().click();
+      await page.waitForFunction(() => /담았어요\. 가입 7일이 지나면 순위에도 들어가요\./.test(document.body?.innerText || ''), null, { timeout: 15000 });
+      assert.deepEqual(errors, [], '화면 스크립트 오류가 없다');
+    } finally { await ctx.close(); }
+  } finally {
+    await browser.close();
+    await world.close();
+  }
+});
