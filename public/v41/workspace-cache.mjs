@@ -43,10 +43,15 @@ export function readCachedWorkspace(storage, subject = null) {
 
 // knownChars: 호출한 쪽이 이미 아는 본문 글자 수(상태를 문자열로 만든 길이). 글자 수만으로 한도를 넘으면 큰 기록을 다시
 // 문자열로 만들고 바이트로 세지 않고 곧바로 '너무 큼'으로 처리한다(UTF-8 바이트 수는 글자 수 이상이다).
-export function writeCachedWorkspace(storage, subject, state, knownChars = null) {
+// knownStateJson: 호출한 쪽이 이미 만들어 둔 상태의 JSON 글자(JSON.stringify(state)와 같은 것). 주면 상태를 다시
+// 문자열로 만들지 않는다 — 저장이 성공할 때마다 적으므로(#1914) 문서 전체를 한 번 더 만드는 일을 피한다.
+export function writeCachedWorkspace(storage, subject, state, knownChars = null, knownStateJson = null) {
   if (!storage || !subjectValid(subject)) return false;
   const tooLong = Number.isSafeInteger(knownChars) && knownChars > MAX_BYTES;
-  const json = tooLong ? '' : JSON.stringify({ version: 1, subject, state });
+  const json = tooLong ? ''
+    : typeof knownStateJson === 'string' && knownStateJson
+      ? '{"version":1,"subject":' + JSON.stringify(subject) + ',"state":' + knownStateJson + '}'
+      : JSON.stringify({ version: 1, subject, state });
   try {
     if (tooLong || new TextEncoder().encode(json).length > MAX_BYTES) {
       // 너무 크면 저장하지 않는다. 옛 저장본이 남으면 계정 표시가 어긋나므로 함께 지운다.

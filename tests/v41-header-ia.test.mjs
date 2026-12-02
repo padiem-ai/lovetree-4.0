@@ -259,14 +259,15 @@ const PREFS644 = { titleDisplay: 'both', displayName: '', accentColor: '', dateS
 const doc644 = (trees) => ({ version: 1, trees, prefs: PREFS644 });
 const tree644 = (subject, title) => createTree({ subject, title, note: '기록', emotion: '설렘', date: '2026-11-15', url: '' }, '2026-11-15T00:00:00.000Z');
 
-async function serve644() {
+// subject: 기기 보관(쓰던 내용·저장본)은 영문·숫자 계정 식별자에만 묶인다. 보관을 보는 시험은 그런 식별자를 넘긴다.
+async function serve644({ subject = '시험계정' } = {}) {
   const state = { revision: 1, doc: doc644([tree644('시험', '시험 트리')]) };
   const puts = [];
   const ctrl = { putDelayMs: 0 };
   const server = createHttpServer644(async (req, res) => {
     const path = decodeURIComponent((req.url || '/').split('?')[0]);
     const send = (code, body) => { res.writeHead(code, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(body)); };
-    if (req.method === 'GET' && path === '/api/workspace') return send(200, { revision: state.revision, state: state.doc, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-15T09:00:00.000Z' });
+    if (req.method === 'GET' && path === '/api/workspace') return send(200, { revision: state.revision, state: state.doc, subject, writeSubjectBound: true, savedAt: '2026-11-15T09:00:00.000Z' });
     if (req.method === 'PUT' && path === '/api/workspace') {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
@@ -1023,6 +1024,134 @@ test('#1870 큰 계정 413 안내: 실패와 기기 보관 여부를 함께 보�
           assert.ok(box.feedback.right <= box.vw + 0.5, `${label}: 안내 띠가 화면 안`);
           ctrl.putMode = '';
         } finally { await context.close(); }
+      }
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+});
+
+// #1914: 충돌 띠가 뜬 탭을 새로 고쳐도 이 화면에서 고친 내용과 띠가 남는다. 띠는 "따로 보관해 둘게요"라고 알리는데
+// 숨김 보관을 건너뛰어, 새로 고치면 고친 내용 없이 서버 기록만 열렸다. 묻지 않고 서버에 보내지도 않는다.
+test('#1914 화면(1440): 충돌 띠가 뜬 탭을 새로 고쳐도 띠와 고친 내용이 남고, 묻지 않고 덮어쓰지 않는다', { skip: REQUIRE_644 ? false : skip644, timeout: 300000 }, async () => {
+  if (skip644) assert.fail(skip644);
+  const { server, state, puts } = await serve644({ subject: 'usr_1914' });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await pwChromium644.launch({ headless: true });
+  try {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const p1 = await context.newPage();
+    const p2 = await context.newPage();
+    await p1.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
+    await waitSynced644(p1);
+    await p2.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
+    await waitSynced644(p2);
+    await quickAdd644(p1, 'https://example.com/1914-other.jpg');
+    assert.ok(await until644(() => state.revision === 2), '다른 탭이 먼저 저장했다');
+    // p2는 확인 없이 고친다 — 저장 번호가 어긋나 충돌 띠가 뜬다.
+    await quickAdd644(p2, 'https://example.com/1914-mine.jpg');
+    await p2.keyboard.press('Escape');
+    const waitBanner = () => p2.waitForFunction(() => {
+      const box = document.getElementById('save-feedback');
+      return box && !box.hidden && document.getElementById('save-message')?.textContent.includes('다른 곳에서 기록이 바뀌었어요');
+    }, null, { timeout: 20000 });
+    await waitBanner();
+    const sentBefore = puts.length;
+    await p2.reload({ waitUntil: 'load' });
+    await waitBanner();
+    const after = await p2.evaluate(() => ({
+      message: document.getElementById('save-message')?.textContent || '',
+      urls: (window.LT41?.trees || []).flatMap(t => t.moments.map(m => m.url)),
+      buttons: [...document.querySelectorAll('#save-actions button')].filter(b => b.offsetParent || b.getClientRects().length).map(b => b.textContent)
+    }));
+    assert.match(after.message, /다른 곳에서 기록이 바뀌었어요\. 이 화면에서 고친 1개는 따로 보관해 둘게요\./, '새로 고친 뒤에도 같은 띠다');
+    assert.ok(after.urls.includes('https://example.com/1914-mine.jpg'), '새로 고쳐도 이 화면에서 고친 순간이 남는다');
+    assert.ok(after.buttons.includes('최신 기록 불러오기'), '고를 수 있는 단추가 그대로 있다');
+    assert.equal(puts.length, sentBefore, '새로 고친 것만으로는 서버에 보내지 않는다');
+    assert.equal(state.revision, 2, '서버 저장 번호는 그대로다');
+    assert.ok(!JSON.stringify(state.doc).includes('1914-mine.jpg'), '사용자가 고르기 전에는 서버 기록을 덮어쓰지 않는다');
+    await shot644(p2, '1914-conflict-after-reload-1440-night');
+    await context.close();
+  } finally { await browser.close(); server.close(); }
+});
+
+// #1914: 서버가 저장을 받지 않았을 때(400·413) 붙는 보관 안내는 실제 보관소(이 탭의 임시 저장소)와 같은 말이어야 한다.
+// "화면을 닫아도 이어서"라고 했지만 탭을 닫으면 사라진다 — 새로고침은 견디고 탭을 닫으면 사라진다고 알린다.
+// 두 화면 크기 × 밤·정원, 수치로 판정하고, 새로 고친 뒤 실제로 이어서 저장되는지도 본다.
+test('#1914 작은 계정 413 안내: 이 탭에 남겼고 탭을 닫으면 사라진다고 알린다 · 새로 고쳐도 이어서 저장 · 단추 44px·겹침 0', { skip: REQUIRE_644 ? false : skip644, timeout: 300000 }, async () => {
+  if (skip644) assert.fail(skip644);
+  const { server, state, ctrl } = await serve644({ subject: 'usr_1914' });
+  ctrl.putMessage = '보내는 기록이 너무 커요. 서버에 저장하지 못했어요. 이 화면을 닫지 말고 현재 기록을 백업해 주세요.';
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await pwChromium644.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      for (const theme of ['night', 'garden']) {
+        const label = `${width}x${height} ${theme}`;
+        const url = `https://example.com/1914-${width}-${theme}.jpg`;
+        // 계정 기록에 테마가 남아 있으면 그것이 이긴다 — 조합마다 테마 없는 새 기록으로 시작해야 고른 테마로 그려진다.
+        state.doc = doc644([tree644('시험', '시험 트리')]); state.revision = 1;
+        const context = await browser.newContext({ viewport: { width, height } });
+        try {
+          await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+          const page = await context.newPage();
+          await page.goto(`${origin}/v41/?account=1#home`, { waitUntil: 'load' });
+          await waitSynced644(page);
+          await page.waitForFunction(() => document.body.classList.contains('lt-fab-ok'), null, { timeout: 20000 });
+          assert.equal(await page.evaluate(() => document.documentElement.dataset.ltTheme || 'night'), theme, `${label}: 고른 테마로 그려진다`);
+          ctrl.putMode = '413';
+          await quickAdd644(page, url);
+          await page.waitForFunction(() => !document.getElementById('save-feedback')?.hidden, null, { timeout: 20000 });
+          await page.evaluate(() => document.getElementById('write-panel')?.close());
+          await page.waitForFunction(() => !document.getElementById('write-panel')?.open, null, { timeout: 5000 });
+          const box = await page.evaluate(() => {
+            const rect = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height }; };
+            const message = document.getElementById('save-message');
+            const range = document.createRange();
+            range.selectNodeContents(message);
+            return {
+              text: document.getElementById('save-feedback').textContent,
+              message: message.textContent,
+              textLines: [...range.getClientRects()].map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })),
+              feedback: rect(document.getElementById('save-feedback')),
+              buttons: [...document.querySelectorAll('#save-actions button')].map((b) => ({ label: b.textContent.trim(), ...rect(b) })),
+              vw: document.documentElement.clientWidth, vh: innerHeight
+            };
+          });
+          await shot644(page, `1914-413-kept-${width}-${theme}`);
+          assert.match(box.message, /너무 커요/, `${label}: 무엇이 실패했는지`);
+          assert.match(box.message, /이 탭에 남겨 두었어요/, `${label}: 어디에 남겼는지`);
+          assert.match(box.message, /새로고침해도 이어서 저장할 수 있지만, 탭을 닫으면 사라져요/, `${label}: 언제까지 남는지`);
+          assert.doesNotMatch(box.message, /화면을 닫아도/, `${label}: 닫아도 남는다고 하지 않는다`);
+          assert.doesNotMatch(box.text, /undefined|null|NaN/, `${label}: 빈 값 글자 없음`);
+          assert.deepEqual(box.buttons.map((b) => b.label), ['백업 내려받기'], `${label}: 백업 단추만`);
+          for (const b of box.buttons) {
+            assert.ok(b.height >= 44 && b.width >= 44, `${label}: 단추 44px 이상 — ${b.width}x${b.height}`);
+            assert.ok(b.left >= 0 && b.right <= box.vw + 0.5 && b.top >= 0 && b.bottom <= box.vh, `${label}: 단추가 화면 안 — ${JSON.stringify(b)}`);
+            for (const line of box.textLines) {
+              const overlap = Math.max(0, Math.min(b.right, line.right) - Math.max(b.left, line.left)) * Math.max(0, Math.min(b.bottom, line.bottom) - Math.max(b.top, line.top));
+              assert.equal(overlap, 0, `${label}: 안내 글과 단추 겹침 0 — ${JSON.stringify({ b, line })}`);
+            }
+          }
+          assert.ok(box.textLines.length > 0, `${label}: 안내 글이 보인다`);
+          assert.ok(box.textLines.every((line) => line.left >= 0 && line.right <= box.vw + 0.5), `${label}: 안내 글이 가로로 잘리지 않음 — ${JSON.stringify(box.textLines)}`);
+          assert.ok(box.feedback.right <= box.vw + 0.5, `${label}: 안내 띠가 화면 안`);
+          // 안내대로 되는지 ①: 서버가 여전히 받지 않는 동안 새로 고쳐도 쓰던 순간과 같은 안내가 남는다.
+          await page.reload({ waitUntil: 'load' });
+          await page.waitForFunction((wanted) => (window.LT41?.trees || []).some(t => t.moments.some(m => m.url === wanted)), url, { timeout: 20000 });
+          await page.waitForFunction(() => {
+            const shown = document.getElementById('save-feedback');
+            return shown && !shown.hidden && document.getElementById('save-message')?.textContent.includes('이 탭에 남겨 두었어요');
+          }, null, { timeout: 20000 });
+          assert.ok(!JSON.stringify(state.doc).includes(url), `${label}: 서버는 아직 받지 않았다`);
+          // 안내대로 되는지 ②: 서버가 다시 받기 시작한 뒤 이 탭을 열면, 남겨 둔 순간이 이어서 저장되고 안내가 걷힌다.
+          ctrl.putMode = '';
+          await page.reload({ waitUntil: 'load' });
+          assert.ok(await until644(() => JSON.stringify(state.doc).includes(url)), `${label}: 새로 고친 뒤 이어서 저장된다`);
+          await page.waitForFunction((wanted) => document.getElementById('save-feedback')?.hidden === true
+            && (window.LT41?.trees || []).some(t => t.moments.some(m => m.url === wanted)), url, { timeout: 20000 });
+        } finally { ctrl.putMode = ''; await context.close(); }
       }
     }
   } finally {
