@@ -14,6 +14,7 @@ on:
       - 'src/*.js'
       - 'functions/_lib/**'
       - 'tests/v41-visit-caption-1765.test.mjs'
+      - 'tests/v41-explore-1918.test.mjs'
       - 'tests/helpers/screen-audit.mjs'
       - 'tests/helpers/safe-port.mjs'
       - 'tests/helpers/visit-world-1929.mjs'
@@ -44,3 +45,8 @@ jobs:
         env:
           LT_1765_REQUIRE: '1'
         run: node --test --test-concurrency=1 tests/v41-visit-caption-1765.test.mjs
+      # #1918: 둘러보기 감상·댓글 창 시험(5번 바로 열기, 1967 단추 신호, 댓글 이어 받기). 건너뜀은 실패로 본다.
+      - name: Run explore 1918 browser tests
+        env:
+          LT_1918_REQUIRE: '1'
+        run: node --test --test-concurrency=1 tests/v41-explore-1918.test.mjs
