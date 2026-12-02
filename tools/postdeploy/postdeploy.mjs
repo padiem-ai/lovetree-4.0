@@ -487,7 +487,7 @@ async function checkPageLoad(page, target, opts) {
     .waitForFunction(() => {
       const frame = document.querySelector('iframe#view');
       return !!frame && !!frame.contentDocument && frame.contentDocument.readyState !== 'loading';
-    }, { timeout: 20000 })
+    }, null, { timeout: 20000 })
     .catch(() => {});
   const info = await page.evaluate(() => ({
     title: document.title,
@@ -538,7 +538,7 @@ async function openCommunity(page, opts) {
     .waitForFunction(() => {
       const dialog = document.querySelector('#community-panel');
       return !!dialog && dialog.open;
-    }, { timeout: opts.timeout })
+    }, null, { timeout: opts.timeout })
     .then(() => true)
     .catch(() => false);
   if (!opened) return { opened: false };
@@ -866,7 +866,7 @@ async function checkFrameReloads(page, target, opts, stamp) {
       const el = document.getElementById('view');
       const d = el?.contentDocument;
       return !!(d && d.readyState !== 'loading' && d.body && d.body.children.length > 0);
-    }, { timeout: 20000 }).then(() => true).catch(() => false);
+    }, null, { timeout: 20000 }).then(() => true).catch(() => false);
     const startLoads = await page.evaluate(() => window.__ltFrameLoads?.total ?? 0).catch(() => 0);
     await sleep(WATCH_MS);
     const info = await page.evaluate(() => ({
@@ -1248,7 +1248,7 @@ async function checkSignedInActions(page, target, opts, stamp) {
     return { hidden: !!button.hidden, visible: button.getClientRects().length > 0, label: (button.textContent || '').trim() };
   }).catch(() => null);
   // #425: #write-menu는 한 창(#write-panel)을 열고, 기본 탭은 설정값(없으면 쉬운 추가)이다.
-  const editorOpen = () => page.waitForFunction(() => document.getElementById('write-panel')?.open === true, { timeout: 3000 })
+  const editorOpen = () => page.waitForFunction(() => document.getElementById('write-panel')?.open === true, null, { timeout: 3000 })
     .then(() => true).catch(() => false);
   const chooserOpen = () => editorOpen();
   // 한 창에서 “자세한 추가” 탭을 누른 뒤 폼이 보이는지(또는 첫 여정으로 보내지는지) 확인한다.
@@ -1256,7 +1256,7 @@ async function checkSignedInActions(page, target, opts, stamp) {
     await page.evaluate(() => document.getElementById('write-tab-detailed')?.click()).catch(() => {});
     const opened = await editorOpen();
     if (opened) return { editor: true };
-    await page.waitForFunction(() => /#journey/.test(location.hash || ''), { timeout: 3000 }).catch(() => {});
+    await page.waitForFunction(() => /#journey/.test(location.hash || ''), null, { timeout: 3000 }).catch(() => {});
     return { editor: false };
   };
   const closeEditor = async () => {
@@ -2306,7 +2306,7 @@ async function writeChecks(page, opts) {
       record('write-comment', 'write', 'warn', '댓글 영역(details)을 열지 못함');
       return;
     }
-    await page.waitForFunction(() => !!document.querySelector('#community-panel .community-comment-form textarea'), { timeout: opts.timeout })
+    await page.waitForFunction(() => !!document.querySelector('#community-panel .community-comment-form textarea'), null, { timeout: opts.timeout })
       .catch(() => {});
     const body = `배포 확인 댓글 ${Date.now()}`;
     const created = await page.evaluate(({ title, body }) => {

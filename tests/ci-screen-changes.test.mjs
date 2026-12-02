@@ -72,6 +72,12 @@ test('#1069 화면 잡의 Playwright 버전은 잠금 파일에서 읽는다', (
   // 밤 측정 쪽도 같은 규칙을 지킨다.
   assert.equal(installs.length, 19, `화면 잡 17곳·배포 검사·겉모습 비교가 모두 잠금 파일대로 설치한다(실측 ${installs.length})`);
   const nightly = readFileSync(new URL('../.github/workflows/nightly-screen-perf.yml', import.meta.url), 'utf8');
+  // 밤 측정과 운영 배포 뒤 검사도 같은 설치를 쓴다(#1923) — 잠금 파일을 무시하는 설치가 남아 있지 않다.
+  const production = readFileSync(new URL('../.github/workflows/production-postdeploy.yml', import.meta.url), 'utf8');
+  for (const [name, text] of [['밤 측정', nightly], ['운영 배포 뒤 검사', production]]) {
+    assert.ok(!/npm i --no-save --no-package-lock/.test(text), name + ': 잠금 파일을 무시하는 설치가 남아 있지 않다');
+    assert.match(text, /^ +npm ci --prefer-offline --no-audit --no-fund --fetch-timeout=60000$/m, name + ': 잠금 파일대로 설치한다');
+  }
   assert.ok(!/playwright@\d/.test(nightly) && nightly.includes("hashFiles('package-lock.json')"), '밤 측정도 하드코딩 버전 없이 잠금 파일을 쓴다');
   const actual = execFileSync(process.execPath, ['-p', "require('./package-lock.json').packages['node_modules/playwright'].version"], { cwd: new URL('..', import.meta.url), encoding: 'utf8' }).trim();
   assert.equal(actual, version, `실제로 읽힌 버전(${actual})이 잠금 파일(${version})과 같다`);
