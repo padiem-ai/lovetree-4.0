@@ -38,6 +38,8 @@ function serve(){
  return listenOnSafePort(server,'127.0.0.1',{port:REQUESTED_PORT}).then(port=>{PORT=port;return server;});
 }
 async function open(browser,width,theme,{member=false}={}){
+  // #1918 40번: 회원의 그만 보기 목록은 서버가 원본이다 — 이 시험 서버도 쓰기를 기억해 새로고침 뒤 같은 목록을 준다.
+  const serverHides=new Map();
  const context=await browser.newContext({viewport:{width,height:width===360?800:width===390?844:width===844?390:900},reducedMotion:'reduce',hasTouch:width<=390,isMobile:width<=390});
  await context.addInitScript(({theme,member})=>{try{localStorage.setItem('lt41.theme',theme);if(member)localStorage.setItem('lt41.tips.firstTree','1');}catch{}},{theme,member});
  await context.route('**/*',route=>{
@@ -46,6 +48,15 @@ async function open(browser,width,theme,{member=false}={}){
   if(u.hostname==='i.ytimg.com')return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640"><rect width="360" height="640" fill="#526177"/></svg>'});
   if(u.origin!=='http://127.0.0.1:'+PORT)return route.abort();
   if(member&&u.pathname==='/api/workspace')return reply(route,{revision:1,state:{version:1,trees:[createTree({subject:'시험 기록',title:'내 트리',date:'2026-11-20'})]},subject:'test-1842',writeSubjectBound:true});
+   if(member&&u.pathname.startsWith('/api/community/me/viewer-hides')){
+    const method=route.request().method(),parts=u.pathname.split('/').filter(Boolean);
+    if(method==='GET')return reply(route,{ok:true,items:[...serverHides.values()]});
+    if(method==='DELETE'&&parts.length===4){serverHides.clear();return reply(route,{ok:true});}
+    const key=parts[4]+'/'+decodeURIComponent(parts[5]||'');
+    if(method==='PUT'){const body=route.request().postDataJSON()||{};serverHides.set(key,{kind:parts[4],id:decodeURIComponent(parts[5]||''),title:body.title||'',at:body.at||Date.now()});return reply(route,{ok:true});}
+    if(method==='DELETE'){serverHides.delete(key);return reply(route,{ok:true});}
+    return reply(route,{ok:true});
+   }
   if(u.pathname==='/api/public/moments'){
    const share=u.searchParams.get('shareId');
    const exclude=new Set((u.searchParams.get('exclude')||'').split(','));

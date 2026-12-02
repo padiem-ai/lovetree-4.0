@@ -555,8 +555,9 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    // 해제는 자유 — 즐겨찾기 행만 지고, 표는 남는다.
    async favorite(subjectId,shareId,enabled){
     await activeShare(shareId,subjectId);await rate(subjectId,'favorite',40);
+    let counted=null;
     if(enabled){
-     const counted=await countsForRanking(subjectId);
+     counted=await countsForRanking(subjectId);
      await communityRepo.setFavorite({productId,shareId,subjectId,enabled:true});
      await communityRepo.recordVote({productId,targetKind:'tree',targetId:shareId,subjectId,counted});
    }else{
@@ -565,7 +566,8 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    const stats=await communityRepo.stats({productId,shareId,viewerSubjectId:subjectId});
    const voted=await communityRepo.hasVoted({productId,targetKind:'tree',targetId:shareId,subjectId});
    const weeklyFavorites=(await communityRepo.weeklyVoteCounts({productId,targetKind:'tree',...votingWeek()}))[shareId]||0;
-   return {...projectPublicStats(stats),voted,weeklyFavorites};
+   // counted: 이번 담기가 순위·이번 주 수에 세지는지(해제 때는 null). 화면이 가입 7일 안내를 고르는 데 쓴다.
+   return {...projectPublicStats(stats),voted,weeklyFavorites,counted};
   },
   async favorites(subjectId){return communityRepo.listFavorites({productId,subjectId});},
   async react(subjectId,shareId,enabled,kind='heart'){
