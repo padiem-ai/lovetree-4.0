@@ -8,12 +8,14 @@ on:
     types: [opened, edited, synchronize, reopened]
   push:
     branches: [main]
+  # #1958: PR 없이 손으로 돌려도 같은 검사를 한다(기준 main, 머리는 실행한 브랜치).
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   hygiene:
     name: PR 제목·본문·커밋 메시지에 도구 이름·꼬리말·한자가 없다
-    if: github.event_name == 'pull_request'
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

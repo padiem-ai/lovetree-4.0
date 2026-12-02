@@ -70,7 +70,11 @@
       x:m.x,y:m.y,rot:m.rot,pinStyle:m.pinStyle,cardStyle:m.cardStyle,color:m.color,keywords:m.keywords||[],createdAt:m.createdAt,importedFrom:m.importedFrom};
     });
   }
+  // #1871: 화면 모델(순간 변환)에 걸린 시간을 구간 기록으로 남긴다.
+  const clock = globalThis.performance;
+  const modelStart = clock ? clock.now() : 0;
   const moments = projectMoments(tree, context);
+  try { clock?.measure('lt41:view-model', {start: modelStart, end: clock.now()}); } catch {}
   if(context.source==='server')addEventListener('DOMContentLoaded',()=>{for(const label of document.querySelectorAll('#detail .section .label'))if(label.textContent==='감상 예시'){label.textContent='내 기록';label.nextElementSibling.textContent='상단에서 수정·연결을 관리할 수 있어요.';}});
   if(typeof document!=='undefined')addEventListener('DOMContentLoaded',()=>{
     /* #951 ⑤: 지도 상세 판은 화면(network.js)이 사진·영상을 스스로 그린다(#detailPlayer) — 여기서 또 넣으면 두 번 보인다. */
