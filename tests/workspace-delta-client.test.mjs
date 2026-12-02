@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { diffWorkspaceDelta, createSyncController } from '../public/v41/sync-controller.mjs';
 import { createMemberSession, memberPrefs } from '../public/v41/member-session.mjs';
-import { buildOpenPreview } from '../public/v41/workspace-preview.mjs';
 import { createWorkspaceApi } from '../public/v41/api.mjs';
 import { createApiHandler } from '../server/http.js';
 import { createWorkspaceService } from '../server/workspace-service.js';
@@ -578,157 +577,19 @@ test('#1871 깨진 트리 1개 + 화면의 트리 순서 변경(전체 검증 PA
   assert.deepEqual((await h.storedTrees()).filter(tree => tree.id !== h.broken.id).map(tree => tree.id), [h.c.id, h.a.id, h.b.id]);
 });
 
-// ---- #1871 첫 열기: 큰 계정은 '트리 요약 + 고른 트리 하나'로 먼저 그리고, 전체 문서를 확인한 뒤에 고칠 수 있다(실제 서버 핸들러까지 이어 붙인 시험)
-const OPEN_PRODUCT = 'lovetree-open-test';
-function bulkClientTree(title, count) {
-  const tree = createTree({ ...baseFields, title }, CLOCK);
-  const root = tree.moments[0];
-  const moments = [root];
-  for (let i = 1; i < count; i += 1) moments.push({ ...root, id: `${tree.id.slice(0, 20)}-b${i}`, parentId: moments[i - 1].id, relation: '이어서', title: `${title} ${i}`, links: [] });
-  return validateState({ version: 1, trees: [{ ...tree, moments }] }).trees[0];
-}
-async function bigAccount({ treeCount = 4, perTree = 600, withOpen = true } = {}) {
+// ---- #1871 설정만 읽기: 설정을 읽을 때 문서 전체를 복제하지 않는다(실제 서버 핸들러까지 이어 붙인 시험)
+const PREFS_PRODUCT = 'lovetree-prefs-test';
+async function smallAccount() {
   const repo = createMemoryWorkspaceRepo();
-  const service = createWorkspaceService({ repo, productId: OPEN_PRODUCT });
-  const served = withOpen ? service : { read: service.read.bind(service), write: service.write.bind(service), patch: service.patch.bind(service),
-    readSummary: service.readSummary.bind(service), readTree: service.readTree.bind(service) };
-  const handle = createApiHandler({ authenticate: async () => ({ productId: OPEN_PRODUCT, subjectId: 'usr_x' }), service: served, productId: OPEN_PRODUCT });
-  const trees = Array.from({ length: treeCount }, (_, i) => bulkClientTree(`트리 ${i + 1}`, perTree));
-  await repo.commit({ productId: OPEN_PRODUCT, subjectId: 'usr_x', doc: { version: 1, trees, prefs: { theme: 'garden' } }, expectedRevision: 0, clientKey: 'seed', requestHash: 'seed' });
-  const requests = [];
-  const bridge = bridgeFetch(handle);
-  // 셸(member-runtime)이 첫 열기 읽기에도 기능 표시를 붙이는 것과 같게 한다.
-  const api = createWorkspaceApi({ fetchImpl: (url, init = {}) => {
-    requests.push(`${init.method || 'GET'} ${url}`);
-    return bridge(url.startsWith('/api/workspace?view=open') ? `${url}&features=bound-writes,delta-writes` : url, init);
-  } });
-  const storedTrees = async () => (await repo.load({ productId: OPEN_PRODUCT, subjectId: 'usr_x' })).doc.trees;
-  return { repo, api, trees, requests, storedTrees };
+  const service = createWorkspaceService({ repo, productId: PREFS_PRODUCT });
+  const handle = createApiHandler({ authenticate: async () => ({ productId: PREFS_PRODUCT, subjectId: 'usr_x' }), service, productId: PREFS_PRODUCT });
+  const trees = ['가', '나'].map(title => { const tree = createTree({ ...baseFields, title }, CLOCK); return addMoment(tree, { ...baseFields, title: title + ' 둘째', relation: '이어서' }, tree.moments[0].id, CLOCK); });
+  await repo.commit({ productId: PREFS_PRODUCT, subjectId: 'usr_x', doc: { version: 1, trees, prefs: { theme: 'garden' } }, expectedRevision: 0, clientKey: 'seed', requestHash: 'seed' });
+  return { api: createWorkspaceApi({ fetchImpl: bridgeFetch(handle) }) };
 }
-async function until(check, label) {
-  for (let i = 0; i < 400; i += 1) { if (check()) return; await new Promise(resolve => setTimeout(resolve, 5)); }
-  assert.fail(`기다리던 일이 일어나지 않았어요: ${label}`);
-}
-
-test('#1871 첫 열기 미리보기: 트리 요약과 고른 트리로 보기 전용 상태를 만든다', async () => {
-  const h = await bigAccount();
-  const opened = await h.api.open(h.trees[2].id);
-  assert.deepEqual(h.requests, [`GET /api/workspace?view=open&tree=${h.trees[2].id}`]);
-  assert.equal(opened.ok, true);
-  assert.equal(opened.open, true);
-  assert.equal(opened.summary, true);
-  assert.equal(opened.state, null, '전체 문서는 오지 않는다');
-  const preview = buildOpenPreview({ trees: opened.trees, tree: opened.tree, prefs: opened.prefs });
-  assert.deepEqual(preview.trees.map(tree => tree.id), h.trees.map(tree => tree.id), '트리 순서는 요약 순서 그대로다');
-  const full = preview.trees[2];
-  assert.equal(full.previewStub, undefined);
-  assert.deepEqual(full, guardWorkspaceState({ version: 1, trees: [h.trees[2]] }).state.trees[0], '고른 트리는 전체 읽기와 같은 가드를 거친 온전한 트리다');
-  for (const stub of preview.trees.filter(tree => tree.id !== full.id)) {
-    assert.equal(stub.previewStub, true);
-    assert.equal(stub.momentCount, 600, '실제 순간 수를 달아 둔다');
-    assert.ok(stub.moments.length >= 1 && stub.moments.length <= 2, '겉만 있는 트리는 표지·시작 순간만 담는다');
-    assert.equal(stub.moments.filter(moment => moment.parentId === null).length, 1);
-  }
-  // 화면 모델과 도메인이 읽을 수 있는 모양이다.
-  validateState({ version: 1, trees: preview.trees.map(({ previewStub, momentCount, ...tree }) => tree), prefs: preview.prefs });
-  // 믿을 수 없는 응답은 그리지 않는다.
-  assert.equal(buildOpenPreview({ trees: opened.trees.filter(tree => tree.id !== opened.tree.id), tree: opened.tree, prefs: opened.prefs }), null, '요약에 없는 트리');
-  assert.equal(buildOpenPreview({ trees: null, tree: opened.tree }), null);
-  assert.equal(buildOpenPreview({ trees: opened.trees, tree: null }), null);
-  assert.equal(buildOpenPreview({ trees: opened.trees, tree: { ...opened.tree, moments: 'broken' }, prefs: opened.prefs }), null);
-  assert.equal(buildOpenPreview(), null);
-  // inbox는 미리보기에서도 하나만 참이다.
-  const twoInbox = buildOpenPreview({ trees: opened.trees.map(tree => ({ ...tree, inbox: true })), tree: { ...opened.tree, inbox: true }, prefs: opened.prefs });
-  assert.deepEqual(twoInbox.trees.map(tree => tree.inbox), [true, false, false, false]);
-});
-
-test('#1871 첫 열기(세션): 미리보기로 먼저 그리고, 전체 문서가 확인된 뒤에야 고칠 수 있다. 겉만 있는 트리는 서버·기기 저장본으로 나가지 않는다', async () => {
-  const h = await bigAccount();
-  const cache = memStorage();
-  const states = [];
-  let release, gateAsked = 0;
-  const gate = new Promise(resolve => { release = resolve; });
-  const session = createMemberSession({ api: h.api, openTreeId: () => h.trees[2].id, afterPreview: () => { gateAsked += 1; return gate; },
-    delay: () => Promise.resolve(), onState: state => states.push(state), draftStorage: null, cacheStorage: cache });
-  const started = session.start();
-  await until(() => states.length === 1 && h.requests.length === 2, '미리보기 그리기와 전체 읽기 요청');
-  await new Promise(resolve => setTimeout(resolve, 40));
-  // ① 미리보기만 그려진 상태: 전체 문서 응답이 와 있어도 화면이 그려졌다는 신호 전에는 적용하지 않는다.
-  assert.deepEqual(h.requests, [`GET /api/workspace?view=open&tree=${h.trees[2].id}`, 'GET /api/workspace']);
-  assert.equal(states.length, 1);
-  assert.equal(gateAsked, 1);
-  assert.deepEqual(states[0].trees.map(tree => tree.previewStub === true), [true, true, false, true]);
-  assert.equal(states[0].trees[2].moments.length, 600);
-  assert.equal(session.snapshot().owned, false);
-  assert.equal(session.snapshot().writable, false);
-  assert.equal(session.status().phase, 'checking');
-  assert.throws(() => session.apply('edit', { ...baseFields, title: '고침' }, { treeId: h.trees[2].id, momentId: h.trees[2].moments[0].id }), '서버 확인 전에는 고칠 수 없다');
-  assert.equal(session.flushOnHide(), false);
-  const cached = () => Object.fromEntries(Array.from({ length: cache.length }, (_, i) => [cache.key(i), cache.getItem(cache.key(i))]));
-  assert.equal(Object.keys(cached()).some(key => key.includes('workspace-cache')), false, '미리보기는 기기 저장본으로 남기지 않는다');
-  assert.equal(JSON.stringify(cached()).includes('previewStub'), false);
-  // ② 화면이 그려진 뒤 전체 문서를 적용한다.
-  release();
-  await started;
-  assert.equal(states.length, 2);
-  assert.equal(states[1].trees.some(tree => tree.previewStub), false);
-  assert.deepEqual(states[1].trees.map(tree => tree.moments.length), [600, 600, 600, 600]);
-  assert.equal(session.status().phase, 'synced');
-  assert.equal(session.snapshot().owned, true);
-  assert.equal(session.snapshot().writable, true);
-  assert.equal(Object.keys(cached()).some(key => key.includes('workspace-cache')), true, '전체 문서를 확인한 뒤에 기기 저장본을 쓴다');
-  assert.equal(JSON.stringify(cached()).includes('previewStub'), false, '기기 저장본에는 전체 문서만 들어간다');
-  // ③ 고치면 바뀐 트리 하나만 가고, 서버의 다른 트리는 바이트 그대로다.
-  const before = await h.storedTrees();
-  session.apply('edit', { ...baseFields, title: '고침' }, { treeId: h.trees[2].id, momentId: h.trees[2].moments[0].id });
-  await until(() => session.status().phase === 'synced' && h.requests.at(-1) === 'PATCH /api/workspace', '바뀐 트리 저장');
-  const stored = await h.storedTrees();
-  assert.deepEqual(stored.map(tree => tree.moments.length), [600, 600, 600, 600]);
-  assert.equal(JSON.stringify(stored).includes('previewStub'), false);
-  for (const at of [0, 1, 3]) assert.equal(JSON.stringify(stored[at]), JSON.stringify(before[at]), '고치지 않은 트리는 그대로다');
-  assert.equal(stored[2].moments[0].title, '고침');
-});
-
-test('#1871 첫 열기(세션): 작은 계정은 요청 한 번, 미리보기를 쓰지 않는 화면·옛 서버·기기 저장본·로그아웃은 예전 길 그대로다', async () => {
-  const open = options => createMemberSession({ delay: () => Promise.resolve(), onState: () => {}, draftStorage: null, cacheStorage: null, ...options });
-  // 작은 계정: 열기 읽기가 전체 문서로 답한다 — 요청 한 번, 전체 읽기로 연 것과 같은 상태다.
-  const small = await bigAccount({ treeCount: 2, perTree: 5 });
-  const a = open({ api: small.api, openTreeId: () => null, afterPreview: () => assert.fail('미리보기가 없으면 기다리지 않는다') });
-  await a.start();
-  assert.deepEqual(small.requests, ['GET /api/workspace?view=open']);
-  assert.equal(a.status().phase, 'synced');
-  assert.equal(a.snapshot().writable, true);
-  const classic = open({ api: small.api });
-  await classic.start();
-  assert.deepEqual(small.requests.slice(1), ['GET /api/workspace'], '미리보기를 쓰지 않는 화면(openTreeId 없음)은 전체 읽기 한 번이다');
-  assert.deepEqual(a.state(), classic.state());
-  // 옛 서버(첫 열기 읽기를 모른다): 400 → 전체 읽기로 돌아가 그대로 열린다.
-  const old = await bigAccount({ withOpen: false });
-  const b = open({ api: old.api, openTreeId: () => old.trees[1].id });
-  await b.start();
-  assert.deepEqual(old.requests, [`GET /api/workspace?view=open&tree=${old.trees[1].id}`, 'GET /api/workspace']);
-  assert.equal(b.status().phase, 'synced');
-  assert.equal(b.state().trees.some(tree => tree.previewStub), false);
-  // 기기 저장본으로 이미 그렸으면 열기 읽기를 쓰지 않는다.
-  const cache = memStorage();
-  const first = open({ api: small.api, cacheStorage: cache });
-  await first.start();
-  small.requests.length = 0;
-  const painted = [];
-  const second = open({ api: small.api, cacheStorage: cache, openTreeId: () => null, onState: state => painted.push(state) });
-  await second.start();
-  assert.deepEqual(small.requests, ['GET /api/workspace'], '저장본으로 그린 뒤에는 전체 읽기만 한다');
-  assert.equal(painted.length, 2, '저장본 한 번, 서버본 한 번');
-  // 로그아웃(401): 한 번만 묻고 로그인 안내로 간다.
-  const asked = [];
-  const guest = open({ api: { open: async () => { asked.push('open'); return { ok: false, status: 401, code: 'unauthenticated' }; }, get: async () => { asked.push('get'); return { ok: false, status: 401 }; }, put: async () => ({ ok: false, status: 401 }), logout: async () => ({ ok: true }) }, openTreeId: () => null });
-  await guest.start();
-  assert.deepEqual(asked, ['open']);
-  assert.equal(guest.status().phase, 'login');
-});
 
 test('#1871 설정 읽기: 설정만 읽을 때는 문서 전체를 복제하지 않는다', async () => {
-  const h = await bigAccount({ treeCount: 2, perTree: 5 });
+  const h = await smallAccount();
   const session = createMemberSession({ api: h.api, delay: () => Promise.resolve(), onState: () => {}, draftStorage: null, cacheStorage: null });
   await session.start();
   assert.deepEqual(session.prefs(), session.state().prefs);

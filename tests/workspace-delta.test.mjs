@@ -5,7 +5,6 @@ import { createApiHandler } from '../server/http.js';
 import { createWorkspaceService } from '../server/workspace-service.js';
 import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
 import { ApiError } from '../server/errors.js';
-import { OPEN_PREVIEW_MIN_OTHER_MOMENTS, openPreviewOf } from '../server/workspace-summary.js';
 
 /**
  * PATCH 보유 저장(트리 단위 델타, #1815 1차)의 메모리 시험.
@@ -662,110 +661,4 @@ test('#1871 깨진 트리 보존의 예외 — 고객이 같은 id로 새 트리
     assert.equal(got.quarantined, undefined, '교체되어 더는 빠진 트리가 없다');
     assert.ok(got.state.trees.some(tree => tree.id === h.broken.id));
   }
-});
-
-// ---- #1871 첫 열기 읽기(view=open): 큰 계정은 트리 요약 + 고른 트리 하나를 먼저 주고, 그 밖에는 전체 읽기와 같다
-
-// 순간이 많은 트리를 빠르게 만든다(한 줄로 이어진 모양). 저장 문서에 바로 심어 쓴다.
-function bulkTree(title, count) {
-  const tree = createTree({ ...base, title }, CLOCK);
-  const root = tree.moments[0];
-  const moments = [root];
-  for (let i = 1; i < count; i += 1) moments.push({ ...root, id: `${tree.id.slice(0, 20)}-b${i}`, parentId: moments[i - 1].id, relation: '이어서', title: `${title} ${i}`, links: [] });
-  return validateState({ version: 1, trees: [{ ...tree, moments }] }).trees[0];
-}
-const OPEN_FEATURES = 'bound-writes,delta-writes';
-
-test('#1871 첫 열기 읽기: 다른 트리의 순간이 많은 계정은 트리 요약과 고른 트리 하나만 먼저 준다', async () => {
-  const repo = createMemoryWorkspaceRepo();
-  const { handle, get } = buildHandle({ repo });
-  const trees = ['가', '나', '다', '라'].map(title => bulkTree(title, 600));
-  await seed(repo, 'usr_a', { version: 1, trees, prefs: { theme: 'garden' } });
-  const full = (await handle({ method: 'GET', path: '/api/workspace', headers: {}, query: new URLSearchParams({ features: OPEN_FEATURES }) })).body;
-  const res = await query(handle, { view: 'open', tree: trees[2].id, features: OPEN_FEATURES });
-  assert.equal(res.status, 200);
-  assert.deepEqual(Object.keys(res.body).sort(), ['deltaWrites', 'open', 'prefs', 'revision', 'savedAt', 'subject', 'summary', 'tree', 'trees', 'writeSubjectBound']);
-  assert.equal(res.body.summary, true);
-  assert.equal(res.body.open, true);
-  assert.equal(res.body.revision, full.revision);
-  assert.equal(res.body.subject, 'usr_a');
-  assert.deepEqual(res.body.prefs, full.state.prefs, '설정은 전체 읽기와 같은 값이다');
-  assert.deepEqual(res.body.trees, (await query(handle, { view: 'summary' })).body.trees, '요약은 요약 읽기와 같다');
-  assert.equal(res.body.trees.every(tree => !Object.hasOwn(tree, 'moments')), true, '다른 트리의 순간 목록은 오지 않는다');
-  assert.deepEqual(res.body.tree, full.state.trees[2], '고른 트리는 전체 읽기의 그 트리와 같다');
-  assert.ok(JSON.stringify(res.body).length < JSON.stringify(full).length / 2, '전체 문서보다 훨씬 작다');
-  // 고른 트리가 없거나 문서에 없는 id면 첫 트리를 준다.
-  assert.equal((await query(handle, { view: 'open' })).body.tree.id, trees[0].id);
-  assert.equal((await query(handle, { view: 'open', tree: 'nope' })).body.tree.id, trees[0].id);
-  // 읽기는 저장 문서를 바꾸지 않는다.
-  assert.deepEqual((await get()).body, (await handle({ method: 'GET', path: '/api/workspace', headers: {} })).body);
-  assert.equal((await repo.load({ productId: PRODUCT, subjectId: 'usr_a' })).revision, 1);
-});
-
-test('#1871 첫 열기 읽기: 작은 계정·한 트리에 몰린 계정·경계값은 전체 읽기와 같은 본문이다(요청 한 번)', async () => {
-  const fullOf = async handle => (await handle({ method: 'GET', path: '/api/workspace', headers: {}, query: new URLSearchParams({ features: OPEN_FEATURES }) })).body;
-  // 기록이 없는 계정
-  const empty = buildHandle();
-  assert.deepEqual((await query(empty.handle, { view: 'open', features: OPEN_FEATURES })).body, await fullOf(empty.handle));
-  // 작은 계정
-  const small = buildHandle();
-  await small.put({ state: { version: 1, trees: [grownTree('첫 트리', 3), grownTree('둘째 트리', 2)] }, expectedRevision: 0, clientKey: 'k-1' });
-  const smallOpen = await query(small.handle, { view: 'open', features: OPEN_FEATURES });
-  assert.equal(smallOpen.status, 200);
-  assert.deepEqual(smallOpen.body, await fullOf(small.handle));
-  assert.equal(Object.hasOwn(smallOpen.body, 'summary'), false);
-  // 순간이 한 트리에 몰린 계정: 그 트리를 고르면 다른 트리의 순간이 적다 → 전체 문서. 작은 트리를 고르면 미리보기.
-  const repo = createMemoryWorkspaceRepo();
-  const lone = buildHandle({ repo });
-  const big = bulkTree('큰 트리', OPEN_PREVIEW_MIN_OTHER_MOMENTS + 100), tiny = grownTree('작은 트리', 1);
-  await seed(repo, 'usr_a', { version: 1, trees: [big, tiny] });
-  assert.deepEqual((await query(lone.handle, { view: 'open', tree: big.id, features: OPEN_FEATURES })).body, await fullOf(lone.handle));
-  assert.equal((await query(lone.handle, { view: 'open', tree: tiny.id })).body.open, true);
-  // 경계: 고른 트리 밖의 순간이 정확히 기준이면 전체, 하나 넘으면 미리보기다.
-  const half = OPEN_PREVIEW_MIN_OTHER_MOMENTS / 2;
-  const edge = { version: 1, trees: [grownTree('고른 트리', 1), bulkTree('나', half), bulkTree('다', half)] };
-  assert.equal(openPreviewOf(edge, edge.trees[0].id), null);
-  const over = { version: 1, trees: [edge.trees[0], edge.trees[1], bulkTree('다', half + 1)] };
-  assert.equal(openPreviewOf(over, over.trees[0].id).tree.id, over.trees[0].id);
-});
-
-test('#1871 첫 열기 읽기: 고른 트리를 읽을 수 없으면 전체 읽기로 답하고, 계약 밖 질의는 400이다', async () => {
-  const repo = createMemoryWorkspaceRepo();
-  const { handle } = buildHandle({ repo });
-  const bad = deviantTree('둘째 줄기 트리');
-  const others = ['가', '나', '다', '라'].map(title => bulkTree(title, 600));
-  await seed(repo, 'usr_a', { version: 1, trees: [bad, ...others] });
-  const fallback = await query(handle, { view: 'open', tree: bad.id });
-  assert.equal(fallback.status, 200);
-  assert.equal(Object.hasOwn(fallback.body, 'tree'), false, '읽을 수 없는 트리는 미리보기로 주지 않는다');
-  assert.equal(fallback.body.quarantined, 1, '전체 읽기가 뺀 개수를 알린다');
-  assert.deepEqual(fallback.body.state.trees.map(tree => tree.id), others.map(tree => tree.id));
-  assert.equal(JSON.stringify(fallback.body).includes('둘째 줄기'), false);
-  // 읽을 수 있는 트리를 고르면 미리보기가 온다. 요약에는 읽을 수 없는 트리도 겉 정보로 남는다(열 때 판정한다).
-  const ok = await query(handle, { view: 'open', tree: others[1].id });
-  assert.equal(ok.body.open, true);
-  assert.equal(ok.body.tree.id, others[1].id);
-  for (const params of [{ view: 'open', tree: '../etc' }, { view: 'open', tree: 'a'.repeat(81) }, { view: 'opened' }, { view: 'summary', tree: others[0].id }]) {
-    const res = await query(handle, params);
-    assert.equal(res.status, 400, JSON.stringify(params));
-    assert.equal(res.body.error.code, 'invalid_request');
-  }
-  // 첫 열기 읽기를 모르는 서비스(옛 모양)에는 400으로 답한다 — 화면은 전체 읽기로 돌아간다.
-  const service = createWorkspaceService({ repo, productId: PRODUCT });
-  const old = createApiHandler({ authenticate: async () => ({ productId: PRODUCT, subjectId: 'usr_a' }), productId: PRODUCT,
-    service: { read: service.read.bind(service), readSummary: service.readSummary.bind(service), readTree: service.readTree.bind(service) } });
-  assert.equal((await query(old, { view: 'open' })).status, 400);
-  assert.equal((await query(old, { view: 'summary' })).status, 200);
-});
-
-test('#1871 첫 열기 읽기: 남의 계정 기록은 보이지 않는다', async () => {
-  const repo = createMemoryWorkspaceRepo();
-  const mine = buildHandle({ repo, subjectId: 'usr_a' }), other = buildHandle({ repo, subjectId: 'usr_b' });
-  const trees = ['가', '나', '다', '라'].map(title => bulkTree(title, 600));
-  await seed(repo, 'usr_a', { version: 1, trees });
-  const seen = await query(other.handle, { view: 'open', tree: trees[1].id });
-  assert.equal(seen.status, 200);
-  assert.deepEqual(seen.body.state.trees, [], '다른 계정에는 빈 기록이다');
-  assert.equal(JSON.stringify(seen.body).includes(trees[1].id), false);
-  assert.equal((await query(mine.handle, { view: 'open', tree: trees[1].id })).body.tree.id, trees[1].id);
 });
