@@ -466,6 +466,7 @@
     },
     "screen-common-c": {
       "tests": [
+        "tests/v41-a11y-514-remaining.test.mjs",
         "tests/v41-frame-blank-996.test.mjs"
       ],
       "commands": [
@@ -475,6 +476,9 @@
         "        timeout-minutes: 10",
         "        run: |",
         "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then",
+        "        timeout-minutes: 25",
+        "        run: |",
+        "          node --test tests/v41-a11y-514-remaining.test.mjs",
         "        timeout-minutes: 12",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-frame-blank-996.test.mjs",
@@ -484,6 +488,7 @@
         "    timeout-minutes: 20",
         "        timeout-minutes: 8",
         "        timeout-minutes: 10",
+        "        timeout-minutes: 25",
         "        timeout-minutes: 12"
       ],
       "retries": [
@@ -492,7 +497,6 @@
     },
     "screen-common-d": {
       "tests": [
-        "tests/v41-a11y-514-remaining.test.mjs",
         "tests/v41-screen-audit.test.mjs",
         "tests/v41-share-guest-635.test.mjs"
       ],
@@ -505,9 +509,6 @@
         "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then",
         "        timeout-minutes: 25",
         "        run: |",
-        "          node --test tests/v41-a11y-514-remaining.test.mjs",
-        "        timeout-minutes: 25",
-        "        run: |",
         "          node --test --test-concurrency=1 tests/v41-share-guest-635.test.mjs",
         "        timeout-minutes: 10",
         "        run: |",
@@ -518,7 +519,6 @@
         "    timeout-minutes: 30",
         "        timeout-minutes: 8",
         "        timeout-minutes: 10",
-        "        timeout-minutes: 25",
         "        timeout-minutes: 25",
         "        timeout-minutes: 10"
       ],

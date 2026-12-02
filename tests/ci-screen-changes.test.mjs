@@ -174,8 +174,8 @@ test('#1413 5단계: 옮긴 시험 위치·보드 둘째 잡 고르기·공통 �
     'screen-common-b': ['tests/v41-local-date-547.test.mjs', 'tests/v41-a11y-views.test.mjs'],
     // #1925: 가장 긴 세 잡을 9분 아래로 나누며 옮긴 시험(명령·환경값·시간 상한은 그대로 — tests/ci-screen-common.test.mjs).
     'screen-moments': ['tests/v41-1286-moments.test.mjs'],
-    'screen-common-c': ['tests/v41-frame-blank-996.test.mjs'],
-    'screen-common-d': ['tests/v41-a11y-514-remaining.test.mjs', 'tests/v41-share-guest-635.test.mjs'],
+    'screen-common-c': ['tests/v41-a11y-514-remaining.test.mjs', 'tests/v41-frame-blank-996.test.mjs'],
+    'screen-common-d': ['tests/v41-share-guest-635.test.mjs'],
   };
   for (const [job, files] of Object.entries(moved)) for (const f of files) {
     const owners = Object.entries(jobs).filter(([, set]) => set.has(f)).map(([name]) => name);
