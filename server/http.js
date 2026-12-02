@@ -1,6 +1,7 @@
 import { logServerError } from './error-log.js';
 import { MAX_MEDIA_BYTES } from './private-media.js';
 import { ApiError } from './errors.js';
+import { WORKSPACE_RESPONSE_LIMIT_BYTES } from './response-limits.js';
 import { ROLE_ADMIN } from './admin-roles.js';
 import { parsePrincipal } from './principal.js';
 import { OPS_INGEST_PATH } from './proxy-proof.js';
@@ -11,7 +12,7 @@ export const DEFAULT_MAX_BODY_BYTES = 4 * 1024 * 1024;
 // 순간마다 연결 20, 긴 메모·꼬리표·보드 자리)의 측정값 79,951,321바이트에 2배 이상 여유를 둔 값이다.
 // 측정은 tools/lovetree-1815-measure.mjs --worst-case 로 다시 낼 수 있다.
 // 사진·영상, 그 밖의 API 경로는 지금처럼 DEFAULT_MAX_BODY_BYTES(또는 자기 한도)를 쓴다.
-export const WORKSPACE_MAX_BODY_BYTES = 160 * 1024 * 1024;
+export const WORKSPACE_MAX_BODY_BYTES = WORKSPACE_RESPONSE_LIMIT_BYTES;
 export const DEFAULT_BODY_READ_TIMEOUT_MS = 30_000;
 
 const PAYLOAD_TOO_LARGE_MESSAGE = '보내는 기록이 너무 커요. 서버에 저장하지 못했어요. 이 화면을 닫지 말고 현재 기록을 백업해 주세요.';
@@ -334,7 +335,7 @@ export function createNodeHandler(requestHandler, {
     if (typeof result.afterResponse === 'function') {
       res.once('finish', () => { afterResponseQueue.enqueue(result.afterResponse); });
     }
-    res.end(result.binary ?? JSON.stringify(result.body));
+    res.end(result.binary ?? result.serializedJson ?? JSON.stringify(result.body));
     // 응답은 이미 나갔다 — 뒤처리는 요청을 막지 않는다.
     if (typeof afterResponse === 'function') void Promise.resolve().then(afterResponse).catch(() => {});
   }

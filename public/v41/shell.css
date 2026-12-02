@@ -531,6 +531,18 @@ html[data-lt-theme=garden] #moment-form input,html[data-lt-theme=garden] #moment
 /* 하은 2회차 손질 ①(261116): 실패 문구 아래에 숨을 벌린다 — 고정 단추의 그림자(10px)가 문구 아래를 덮지 않게. */
 .quick-tagline .lt-tagline-error{margin-bottom:16px}
 @media(max-width:780px){.quick-preview{height:120px}}
+/* #1858: 넓은 화면(781px 이상)의 쉬운 추가. 주소를 넣기 전의 빈 미리보기는 88px로 낮추고, 미리보기 위·초안 단추 위 간격을 12px에서 8px로 줄여
+   입력과 담기 단추를 가깝게 둔다. 주소를 넣으면 지금처럼 16:9(영상)나 120px(링크)로 제 크기를 쓴다. 휴대폰(780px 이하)은 위의 120px 규칙 그대로다. */
+@media(min-width:781px){
+  .quick-preview[data-state=empty]{height:88px}
+  .quick-preview{margin-top:8px}
+  #write-panel #write-easy .quick-scout-entry{margin-top:8px}
+}
+/* 쉬운 추가 탭은 창이 내용 높이만큼만 차지한다(창 아래 빈 칸 줄이기). 창의 위쪽 자리는 지금(고정 높이 창을 세로 가운데에 둔 자리)과 같아
+   입력 칸이 움직이지 않고, 주소를 넣어 미리보기가 뜨면 창이 아래로 자란다. 자세한 추가 탭과 휴대폰은 지금 그대로다. */
+@media(min-width:781px) and (min-height:501px){
+  #write-panel[open]:has(#write-easy:not([hidden])){height:fit-content;margin-block:calc((100dvh - min(980px,100dvh - 88px)) / 2) auto}
+}
 #drop-veil{position:fixed;inset:0;z-index:28;display:grid;place-items:center;background:rgba(4,4,7,.62);backdrop-filter:blur(3px);pointer-events:none}
 #drop-veil[hidden]{display:none}
 #drop-veil p{margin:0;padding:16px 22px;border:1px dashed var(--lt-gold-line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);color:var(--lt-gold);font-size:15px;letter-spacing:.02em;box-shadow:0 10px 40px #0007;text-align:center}
@@ -1857,6 +1869,22 @@ html[data-lt-theme=garden] #mobile-more.has-updates-dot::after{background:var(--
   #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice{
     grid-column:1;
   }
+}
+
+/* #1858: 설정 줄과 바로 뒤의 짧은 설명을 .settings-item 한 칸으로 묶는다.
+   좁은 폭(1900px 미만)에서는 이 칸이 상자를 만들지 않아(display:contents) 줄과 설명이 예전과 똑같이 위아래로 놓인다.
+   .settings-row:first-of-type 이 '부모의 첫 div'를 기준으로 윗선을 지우므로, 묶인 줄은 묶음 칸이 부모의 첫 div일 때만 윗선이 없다. */
+.settings-item{display:contents}
+.settings-item>.settings-row:first-of-type{border-top:1px solid var(--lt-line)}
+.settings-item:first-of-type>.settings-row:first-of-type{border-top:0}
+/* 창 안 폭이 충분한 넓은 화면(1900px 이상: 설정 본문 폭 약 750px 이상)에서는 짧은 설명을 같은 줄 오른쪽 칸(약 220~260px)에 둔다.
+   줄 칸은 이름 칸(168px)+선택 칸이 단추 셋(360px)이 한 줄에 들어가는 538px 아래로 줄지 않고, 선택 칸의 시작선은 설명이 없는 줄과 같다.
+   윗선은 줄 대신 묶음 칸이 그어 설명 칸 위까지 이어진다. */
+@media(min-width:1900px){
+  .settings-item{display:grid;grid-template-columns:minmax(538px,1fr) minmax(200px,260px);column-gap:10px;align-items:center;border-top:1px solid var(--lt-line)}
+  .settings-item:first-of-type{border-top:0}
+  .settings-item>.settings-row:first-of-type{border-top:0}
+  .settings-item>.panel-note{margin:0;line-height:1.6}
 }
 
 .notice-banner{position:fixed;left:0;right:0;top:var(--lt-stage-top,65px);z-index:6;display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 14px;border-bottom:1px solid var(--lt-gold-line);background:var(--lt-stage);color:var(--lt-pearl);font-size:13px;line-height:1.5}

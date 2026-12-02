@@ -7,6 +7,7 @@ import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
 import { isPrivateMediaUrl, projectPublicStats, projectPublicTree, projectPublicVisitPrefs } from './public-projection.js';
 import { youtubeIdFrom, youtubeStageThumbUrl } from '../public/v41/youtube-id.mjs';
 import { ApiError } from './errors.js';
+import { PUBLIC_TREE_RESPONSE_LIMIT_BYTES, PUBLIC_TREE_SIZE_ERROR } from './response-limits.js';
 import { checkVisitSave, saveProjectedMoment } from './visit-save.js';
 import { readStoredDocument } from './workspace-service.js';
 import { storedTreeIds } from './workspace-stored.js';
@@ -29,11 +30,18 @@ function jsonBody(request) {
   try { return JSON.parse(typeof request.body === 'string' ? request.body : String(request.body || '')); }
   catch { throw new ApiError(400, 'invalid_json', '공유 요청 형식을 읽을 수 없어요.'); }
 }
-function visitResponse(request, body) {
-  const etag = '"' + createHash('sha256').update(JSON.stringify(body)).digest('base64url') + '"';
+function publicTreeResponse(body, visitRequest) {
+  const serializedJson = JSON.stringify(body);
+  if (Buffer.byteLength(serializedJson, 'utf8') > PUBLIC_TREE_RESPONSE_LIMIT_BYTES) {
+    const { status, code, message } = PUBLIC_TREE_SIZE_ERROR;
+    throw new ApiError(status, code, message);
+  }
+  if (!visitRequest) return { status: 200, body, serializedJson, headers: NO_STORE };
+
+  const etag = '"' + createHash('sha256').update(serializedJson).digest('base64url') + '"';
   const headers = { ...VISIT_NO_STORE, etag };
-  if (request?.headers?.['if-none-match'] === etag) return { status: 304, body: undefined, headers };
-  return { status: 200, body, headers };
+  if (visitRequest.headers?.['if-none-match'] === etag) return { status: 304, body: undefined, headers };
+  return { status: 200, body, serializedJson, headers };
 }
 function cleanView(value) { return VIEWS.has(value) ? value : 'book'; }
 // #1067: 이미 검증한 주인 문서 사본으로 트리 공개 사본을 만든다(요청 안에서만 재사용).
@@ -472,9 +480,9 @@ export function createShareHandler({ authenticate, service, workspace, productId
         }
       }
       const [, kind, shareId] = publicRead;
-      if (kind === 'shares') return { status: 200, body: await service.read(shareId, visitor), headers: NO_STORE };
+      if (kind === 'shares') return publicTreeResponse(await service.read(shareId, visitor));
       const { body, afterResponse } = await service.readVisit(shareId, visitor);
-      return { ...visitResponse(request, body), ...(afterResponse ? { afterResponse } : {}) };
+      return { ...publicTreeResponse(body, request), ...(afterResponse ? { afterResponse } : {}) };
     }
     const subjectId = await owner(request);
     const clientIp = trustedClientIp(request, proxyProofTrusted(request));
@@ -486,7 +494,7 @@ export function createShareHandler({ authenticate, service, workspace, productId
     }
     if (path === '/api/shares/preview') {
       if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
-      return { status: 200, body: { preview: await service.projection(subjectId, jsonBody(request), {clientIp}) }, headers: NO_STORE };
+      return publicTreeResponse({ preview: await service.projection(subjectId, jsonBody(request), {clientIp}) });
     }
     if (path === '/api/shares') {
       if (method === 'GET') return { status: 200, body: await service.listPage(subjectId, request?.query?.get('cursor') ?? null), headers: NO_STORE };

@@ -28,7 +28,7 @@ const testMaxBody = 128 * 1024 * 1024;
 const screenTimeoutMs = 20_000;
 
 function extendMomentLimit(source) {
-  const declaration = /^export const MAX_MOMENTS = \d+;$/m;
+  const declaration = /^export const MAX_MOMENTS = (?:DEFAULT_TREE_MOMENT_LIMIT|[0-9_]+);$/m;
   assert.match(source, declaration);
   return source.replace(declaration, 'export const MAX_MOMENTS = 2000;');
 }

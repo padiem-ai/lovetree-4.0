@@ -14,6 +14,11 @@
  * 라우팅과 로컬 앞원진 검증(`LOVETREE_DEV_FRONT_PORT`)은 PR #69에서 더했다.
  * #1247: 옛 로그인 사슬 검증 스크립트는 걷어냈다 — 이 프록시의 계약은 시험 파일이 그대로 지킨다.
  */
+import {
+  DEFAULT_RESPONSE_LIMIT_BYTES, PUBLIC_TREE_RESPONSE_LIMIT_BYTES,
+  WORKSPACE_RESPONSE_LIMIT_BYTES, PUBLIC_TREE_SIZE_ERROR
+} from '../../server/response-limits.js';
+
 // 경로마다 브라우저가 실제로 쓰는 메서드만 넘긴다. 그 밖은 COM2까지 내려보내지 않는다.
 const MEDIA_ITEM = /^\/api\/media\/[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}\.(?:png|jpg|gif|webp|mp4|webm)$/;
 const SHARE_ITEM = /^\/api\/shares\/[A-Za-z0-9_-]{1,128}$/;
@@ -119,15 +124,8 @@ const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 const REQUEST_HEADERS = ['cookie', 'content-type', 'accept', 'accept-language', 'authorization', 'origin', 'idempotency-key', 'x-lovetree-subject', 'x-lovetree-upload-id', 'if-none-match'];
 const RESPONSE_HEADERS = ['content-type', 'location', 'cache-control', 'x-content-type-options', 'www-authenticate', 'content-security-policy', 'etag', 'retry-after'];
 
-// 응답 본문 상한. 일반 경로는 서버의 일반 본문 상한(`server/http.js` DEFAULT_MAX_BODY_BYTES = 4MiB,
-// `LOVETREE_MAX_BODY_BYTES`로 조정)보다 넉넉해야 정상 기록이 프록시에서 잘리지 않는다.
-// 두 값의 관계는 `tests/pages-proxy.test.mjs`가 실제 상수를 import 해 견준다.
-export const DEFAULT_RESPONSE_LIMIT_BYTES = 8 * 1024 * 1024;
-// #1870: 기본 8MiB는 그대로 두고, /api/workspace GET 읽기 응답에만 160MiB까지 받는다.
-// 서버가 작업공간 저장 요청을 받는 한도(`server/http.js` WORKSPACE_MAX_BODY_BYTES)와 같은 값이어야
-// 저장된 문서를 그대로 읽어 올 수 있다. 다른 경로나 같은 경로의 다른 메서드는 DEFAULT_RESPONSE_LIMIT_BYTES를 쓴다.
-// 관계는 `tests/pages-proxy.test.mjs`가 실제 상수를 import 해 견준다.
-export const WORKSPACE_RESPONSE_LIMIT_BYTES = 160 * 1024 * 1024;
+// 기존 도구와 시험이 쓰는 상수 이름은 같은 기준을 다시 내보낸다.
+export { DEFAULT_RESPONSE_LIMIT_BYTES, WORKSPACE_RESPONSE_LIMIT_BYTES };
 
 export function upstreamOrigin(env) {
   const raw = typeof env?.LOVETREE_API_ORIGIN === 'string' ? env.LOVETREE_API_ORIGIN.trim() : '';
@@ -242,6 +240,7 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
     const incoming = new URL(request.url);
     const media = incoming.pathname === '/api/media' || MEDIA_ITEM.test(incoming.pathname) || ADMIN_CUSTOMER_MEDIA.test(incoming.pathname);
     const publicRead = PUBLIC_SHARE_ITEM.test(incoming.pathname) || PUBLIC_VISIT_ITEM.test(incoming.pathname);
+    const publicTreeResponse = publicRead || (incoming.pathname === '/api/shares/preview' && request.method === 'POST');
     const methods = ALLOWED.get(incoming.pathname)
       || (MEDIA_ITEM.test(incoming.pathname) ? new Set(['GET','DELETE']) : null)
       || (SHARE_ITEM.test(incoming.pathname) ? new Set(['DELETE']) : null)
@@ -335,8 +334,9 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
           : '서버 응답 형식이 예상과 달라요.');
       }
 
-      // #1815: /api/workspace GET만 16MiB, 나머지는 기본 8MiB. 호출 쪽이 상한을 직접 주면 그 값을 쓴다.
-      const responseLimit = maxResponseBytes ?? ((incoming.pathname === '/api/workspace' && request.method === 'GET') ? WORKSPACE_RESPONSE_LIMIT_BYTES : DEFAULT_RESPONSE_LIMIT_BYTES);
+      const workspaceRead = incoming.pathname === '/api/workspace' && request.method === 'GET';
+      const responseLimit = maxResponseBytes ?? (publicTreeResponse ? PUBLIC_TREE_RESPONSE_LIMIT_BYTES
+        : workspaceRead ? WORKSPACE_RESPONSE_LIMIT_BYTES : DEFAULT_RESPONSE_LIMIT_BYTES);
       const body = await readWithDeadline(upstream, { limit: responseLimit, timedOut, cancel });
       if (body === null) return jsonError(504, 'upstream_timeout', '서버 응답이 제때 오지 않았어요.');
 
@@ -353,7 +353,13 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
       return new Response(empty ? null : body, { status: upstream.status, headers: out });
     } catch (error) {
       if (expired) return jsonError(504, 'upstream_timeout', '서버 응답이 제때 오지 않았어요.');
-      if (error instanceof UpstreamTooLarge) return jsonError(502, 'upstream_response_too_large', '서버 응답이 너무 커 중계를 멈췄어요.');
+      if (error instanceof UpstreamTooLarge) {
+        if (publicTreeResponse) {
+          const { status, code, message } = PUBLIC_TREE_SIZE_ERROR;
+          return jsonError(status, code, message);
+        }
+        return jsonError(502, 'upstream_response_too_large', '서버 응답이 너무 커 중계를 멈췄어요.');
+      }
       return jsonError(502, 'upstream_unreachable', '서버에 닿지 못했어요.');
     } finally {
       clearTimeout(timer);
