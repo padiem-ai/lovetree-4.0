@@ -31,6 +31,8 @@ export function exceptionReason(check, report) {
   if (id === 'console/console-errors') {
     const errors = report.console?.errors || [];
     if (!errors.length) return '';
+    // #1923의 44번: 잡히지 않은 예외(페이지 오류)는 503과 무관한 제품 신호다 — 콘솔 줄이 전부 503이어도 예외로 넘기지 않는다.
+    if ((report.console?.pageErrors || []).length) return '';
     // 콘솔 오류가 전부 미리보기 503이면 예외, 하나라도 아니면 실제 오류로 본다.
     return errors.every((line) => API_503(line)) ? '콘솔 오류가 모두 미리보기 503' : '';
   }
@@ -69,12 +71,12 @@ export function classify(report, { readiness = 'unknown' } = {}) {
   const consoleFailure = unexplained.find((check) => check.area === 'console' && check.id === 'console-errors');
   const pageErrors = report?.console?.pageErrors || [];
 
-  // 환경 문제로 넘길 수 있는 실패: 허용 목록 503 예외 + '콘솔 오류가 전부 미리보기 503'인 경우.
+  // 환경 문제로 넘길 수 있는 실패: 허용 목록 503 예외 + '콘솔 오류가 전부 미리보기 503'이고 페이지 오류가 없는 경우.
   const envFailures = [];
   const productFailures = [];
   for (const check of unexplained) {
     const isConsole = check.area === 'console' && check.id === 'console-errors';
-    if (isConsole && consoleErrors.length > 0 && consoleProduct.length === 0) {
+    if (isConsole && pageErrors.length === 0 && consoleErrors.length > 0 && consoleProduct.length === 0) {
       envFailures.push({ check, reason: '콘솔 오류가 모두 미리보기 API 503' });
       continue;
     }

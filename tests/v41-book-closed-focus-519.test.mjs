@@ -225,6 +225,10 @@ test('#1712 후속 재생기 영역과 상세 판의 원본 링크도 단추와 
       tree.title = '초점 책';
       for (let j = 1; j < 5; j++) tree = addMoment(tree, { subject: '초점 점검', title: `두 번째 ${j}`, date: '2026-11-26', emotion: '설렘', note: '시험 기록', url: 'https://www.youtube.com/watch?v=v0000000001' }, tree.moments[0].id, `2026-11-26T00:00:0${j}Z`);
       await ctx.route('**/i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"></svg>' }));
+      // #1925: 이 시험만 실제 유튜브 응답 시간에 기대고 있었다 — 유튜브를 막거나 4초 늦추면 '재생기 영역으로 Tab이 가지 못함'으로 반드시 실패한다
+      // (CI에서 흔들린 원인). 아래 #1785 시험처럼 재생기를 시험용 대역으로 바꿔 바깥 네트워크에 기대지 않게 한다. 초점·테두리 판정은 그대로다.
+      await ctx.route('https://www.youtube.com/iframe_api', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: PLAYER_STUB }));
+      await ctx.route('https://www.youtube.com/embed/**', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: PLAYER_FRAME }));
       await ctx.route('**/api/**', (r) => {
         if (/\/api\/workspace/.test(r.request().url())) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree], prefs: { theme } }, subject: 'focus-1712', writeSubjectBound: true }) });
         return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [] }) });

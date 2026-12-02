@@ -1115,6 +1115,16 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   };
  // 플레이어 위에는 어떤 클릭·제스처 층도 두지 않는다.
  // 재생·일시 정지는 유튜브 기본 컨트롤이 전담한다.
+ // #1845: 로그인 확인이 이 판보다 늦게 끝나면(느린 연결) 아래 activate가 기억한 '내 순간'을 건너뛴 채 전체 순간으로 남았다.
+ // 셸이 로그인 확인을 알리면, 범위가 아직 정해지지 않았을 때에만 기억한 범위를 한 번 더 맞춘다.
+ // 주소에 범위가 있거나 공유 화면이거나 사용자가 이미 범위를 골랐으면 건드리지 않는다.
+ const restoreScopeAfterLogin=()=>{
+  if(!panelActive||scopeSettled||!isMember()||String(getShareContext?.()||''))return;
+  let addressScope=false;
+  try{const query=new URLSearchParams((location.hash||'').split('?').slice(1).join('?'));addressScope=query.has('scope')||query.has('share');}catch{}
+  if(!addressScope)applyRemembered();
+ };
+ try{globalThis.addEventListener?.('lt41:member-synced',()=>setTimeout(restoreScopeAfterLogin,0));}catch{}
  function activate(){
   if(panelActive)return;
   panelActive=true;

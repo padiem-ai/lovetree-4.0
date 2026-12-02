@@ -121,3 +121,42 @@ test('#496 준비 상태 문구가 요약에 그대로 남는다(무엇을 근�
   const ready = summaryMarkdown(report, classify(report, { readiness: 'ready' }));
   assert.match(ready, /준비 상태: ready — Functions가 응답했다/);
 });
+
+// #1923의 44번: 콘솔 오류 줄이 전부 미리보기 API 503이면, 잡히지 않은 예외(페이지 오류)가 있어도 통과로 나오던 것.
+const API_503_LINE = (path) => `Failed to load resource: the server responded with a status of 503 () [https://x.pages.dev${path}]`;
+function pageErrorReport({ pageErrors, errors = [API_503_LINE('/api/account'), API_503_LINE('/api/community/shares')] }) {
+  return {
+    meta: { target: 'https://x.pages.dev/v41/' },
+    login: { loggedIn: false },
+    checks: [
+      { id: 'page-load', area: 'page', status: 'pass', detail: 'ok', data: null },
+      { id: 'console-errors', area: 'console', status: 'fail', detail: `콘솔 ${errors.length}건 / 페이지 오류 ${pageErrors.length}건`, data: null }
+    ],
+    console: { errors, pageErrors, warnings: [] }
+  };
+}
+
+test('#1923 콘솔 오류가 전부 미리보기 503이어도 잡히지 않은 예외가 있으면 제품 결함이다(준비 상태와 무관)', () => {
+  const report = pageErrorReport({ pageErrors: ["TypeError: Cannot read properties of undefined (reading 'moments')"] });
+  for (const readiness of ['ready', 'unknown', 'cold']) {
+    const result = classify(report, { readiness });
+    assert.equal(result.verdict, 'product', readiness + ' — 페이지 오류를 503 예외로 넘기지 않는다');
+    assert.equal(EXIT[result.verdict], 2);
+    assert.deepEqual(result.realFailures.map((check) => check.id), ['console-errors']);
+    assert.equal(result.exceptions.length, 0, '예외 목록에 들어가지 않는다');
+    assert.equal(result.envFailures.length, 0, '환경 문제로도 넘어가지 않는다');
+    assert.match(summaryMarkdown(report, result), /페이지 오류 1 /);
+  }
+});
+
+test('#1923 페이지 오류가 없고 콘솔 오류가 전부 미리보기 503이면 전처럼 제품 결함이 아니다', () => {
+  const report = pageErrorReport({ pageErrors: [] });
+  for (const readiness of ['ready', 'unknown', 'cold']) {
+    const result = classify(report, { readiness });
+    assert.notEqual(result.verdict, 'product', readiness);
+    assert.equal(result.realFailures.length, 0);
+  }
+  // 503이 아닌 콘솔 오류가 하나라도 섞이면 페이지 오류가 없어도 제품 결함이다(기존 동작).
+  const mixed = pageErrorReport({ pageErrors: [], errors: [API_503_LINE('/api/account'), 'Uncaught (in promise) Error: boom'] });
+  assert.equal(classify(mixed, { readiness: 'ready' }).verdict, 'product');
+});
