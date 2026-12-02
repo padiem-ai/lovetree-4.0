@@ -24,9 +24,7 @@
       await sleep(i === 0 ? 1500 : 1100);
     }
     $('#cinemaCaption').classList.remove('show');
-    document.querySelectorAll('.card').forEach(c => {
-      c.classList.remove('cinemaDim', 'cinemaFocus');
-    });
+    clearCinemaFocus();
     fitAll(true);
     await sleep(900);
     document.body.classList.add('boardBloom');
@@ -45,7 +43,7 @@
       v.pause();
       v.currentTime = 0;
     });
-    document.querySelectorAll('.card').forEach(c => c.classList.remove('cinemaDim', 'cinemaFocus'));
+    clearCinemaFocus();
     headerInitial(false);
     fitAll(true);
   }
@@ -77,7 +75,7 @@
     return beats.filter(b => !['connection', 'why', 'branch'].includes(b.type));
   }
   function resetCinemaVisuals() {
-    document.querySelectorAll('.card').forEach(c => c.classList.remove('cinemaDim', 'cinemaFocus'));
+    clearCinemaFocus();
     threadLayer.querySelectorAll('.threadGroup').forEach(g => {
       g.classList.remove('selectedPath');
       /* #662: hotTip 요소는 판 화면에서 빠져 있다 — 없으면 건너뛰고 종료 뒤 정리가 이어지게 한다(종료 단추를 누르면 항상 터졌다). */ g.querySelector(
@@ -112,7 +110,7 @@
       $('#cinemaCaption').classList.add('show');
       cinemaV11.focused = beat.id;
     } else if (beat.type === 'bloom') {
-      document.querySelectorAll('.card').forEach(c => c.classList.remove('cinemaDim', 'cinemaFocus'));
+      clearCinemaFocus();
       fitAll(true);
       document.body.classList.add('boardBloom', 'lt-bloom-glow');
       cinemaV11.focused = beat.id;

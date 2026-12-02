@@ -16,8 +16,8 @@
   }
 
   function renderInitialCards() {
-    cardLayer.innerHTML = moments.map(cardHTMLInitial).join('');
-    cardLayer.querySelectorAll('.card').forEach(el => bindCard(el));
+    activeCardRenderer = cardHTMLInitial;
+    replaceCardNodes();
     settlePlacedCards();
     if (typeof updateEmptyHint === 'function') updateEmptyHint();
     if (selected) window.LT58Board.selection.selectInitial(selected, false);
@@ -39,15 +39,9 @@
   }
 
   function renderCardList(cardRenderer) {
-    const featured = featuredMomentId();
-    cardLayer.innerHTML = moments.map(m => cardRenderer(m, featured)).join('');
+    activeCardRenderer = cardRenderer;
+    replaceCardNodes();
     mobilePicker?.refresh?.();
-    cardLayer.querySelectorAll('.card').forEach(el => bindCardV11(el));
-    // #894: 카드 안의 그림·링크 기본 끌기를 막는다 — 끌기가 보드 밖(셸)으로 새어 나가 '놓으면 담아요' 판이 떴다.
-    cardLayer.querySelectorAll('.card img,.card a').forEach(x => {
-      x.draggable = false;
-      x.setAttribute('draggable', 'false');
-    });
     if (typeof updateEmptyHint === 'function') updateEmptyHint();
     if (selected) selectMoment(selected, false);
     applyFilters();
