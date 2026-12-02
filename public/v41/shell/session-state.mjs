@@ -11,7 +11,7 @@ import {createAuth} from "./auth.mjs";
 import {setVisitMode} from "../visit-mode.mjs";
 
 export function createSessionState(ctx){
-  let initialRoute, model, current, source, loadGeneration, previousDirty, member, visitorAccount, handledHash, activeShareId, resumeAfterStart, shellStageLoading, shellCommunityScreen, shellPersonScreen, networkOpenMoment, requestNetworkOpen, takeNetworkOpen, boardOpenMoment, requestBoardOpen, takeBoardOpen, shareApi, accountApi, myNewsApi, shellAuth;
+  let initialRoute, model, current, source, loadGeneration, previousDirty, ownerVerified, member, visitorAccount, handledHash, activeShareId, resumeAfterStart, shellStageLoading, shellCommunityScreen, shellPersonScreen, networkOpenMoment, requestNetworkOpen, takeNetworkOpen, boardOpenMoment, requestBoardOpen, takeBoardOpen, shareApi, accountApi, myNewsApi, shellAuth;
   function startLogin(intent=''){return shellAuth.startLogin(intent);}
 
   function openLoginStart(intent='first'){return shellAuth.openLoginStart(intent);}
@@ -22,6 +22,8 @@ export function createSessionState(ctx){
     source:{get:()=>source,set:value=>{source=value;}},
     loadGeneration:{get:()=>loadGeneration,set:value=>{loadGeneration=value;}},
     previousDirty:{get:()=>previousDirty,set:value=>{previousDirty=value;}},
+    // #1871: 지금 그린 기록이 서버가 주인을 확인하고 내준 미리보기인지(media-preview의 mediaContext가 읽는다).
+    ownerVerified:{get:()=>ownerVerified,set:value=>{ownerVerified=value;}},
     member:{get:()=>member,set:value=>{member=value;}},
     visitorAccount:{get:()=>visitorAccount,set:value=>{visitorAccount=value;}},
     handledHash:{get:()=>handledHash,set:value=>{handledHash=value;}},
