@@ -286,19 +286,21 @@ test('#1075 밝은 영상에서도 여섯 조작 단추와 PC 위아래 이동�
    const nodes=await panel.evaluate(el=>{
     const frame=el.querySelector('.moments-frame:not(.moments-next)').getBoundingClientRect();
     const actions=[...el.querySelectorAll('.moments-rail .moments-rail-button'),...el.querySelectorAll('.moments-rail .moments-step'),document.querySelector('.moments-toolbar .is-sound')];
-    return actions.filter(node=>node&&getComputedStyle(node).display!=='none'&&node.getBoundingClientRect().height>0).map(node=>{
+    // #1935: 휴대폰의 위·아래 단추는 화면에 그리지 않는다(낭독기·키보드용 — v41-1286의 #1847·#1935 시험이 따로 본다).
+    return actions.filter(node=>node&&getComputedStyle(node).display!=='none'&&node.getBoundingClientRect().height>1).map(node=>{
      const r=node.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y);
      const overlap=r.left<frame.right&&r.right>frame.left&&r.top<frame.bottom&&r.bottom>frame.top;
      return {label:node.getAttribute('aria-label'),w:r.width,h:r.height,inView:r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight,hit:node===hit||node.contains(hit),overlap,opacity:getComputedStyle(node).opacity};
     });
    });
-   // #1847: 휴대폰 세로에서도 위·아래 두 단추가 보이므로(레일 아래) 여섯 조작 단추 + 두 단추 = 여덟.
-   assert.equal(nodes.length,8,'외부 조작 단추 수: 여섯 조작 + 위·아래 두 단추');
+   // #1935(기대값 변경): 휴대폰은 여섯 조작 단추를 영상 아래 한 줄에 두고(영상과 겹침 0) 위·아래 단추는 화면에서 뺀다.
+   // PC는 그대로 여섯 조작 + 위·아래 두 단추 = 여덟.
+   assert.equal(nodes.length,width<=780?6:8,'외부 조작 단추 수');
    for(const n of nodes){
     assert.ok(n.w>=44&&n.h>=44,'누름 영역 44px 이상: '+n.label);
     assert.equal(n.inView,true,'화면 밖 잘림 0: '+n.label);
     assert.equal(n.hit,true,'실제 좌표에서 누름 방해 0: '+n.label);
-    assert.equal(n.overlap,width<=780,'유튜브 플레이어 앞 단추 0: '+n.label);
+    assert.equal(n.overlap,false,'유튜브 플레이어 앞 단추 0: '+n.label);
     assert.equal(n.opacity,'1','단추 흐림 0: '+n.label);
    }
    await h.page.evaluate(()=>localStorage.setItem('lt41.headerAuthHint.v1','in'));
@@ -2143,8 +2145,18 @@ test('#1897 휴대폰 둘러보기 트리 목록의 안 보기 되돌리기 알�
         await page.locator('#community-moments-panel .moments-card-tree').click();
         await page.locator('#community-moments-panel .moments-owner-hide', { hasText: action }).click();
         await page.locator('#toast:not([hidden])').waitFor({ timeout: 5000 });
-        const inMoments = await page.evaluate(() => ({ y: document.querySelector('#toast').getBoundingClientRect().top }));
-        assert.equal(Math.round(inMoments.y), 62, `${key}: 순간 보기의 알림 자리(머리글 아래 62px)는 그대로다 — ${JSON.stringify(inMoments)}`);
+        // #1935(기대값 변경): 알림은 영상 밖에 뜬다. 영상 위 띠가 있는 화면은 머리글 아래 62px 그대로,
+        // 위 띠가 없어 알약을 아래 줄에 합친 화면(390×740)은 화면 아래 단추 줄 자리(아래 끝 2px 위)에 뜬다.
+        const inMoments = await page.evaluate(() => {
+          const t = document.querySelector('#toast').getBoundingClientRect();
+          const player = document.querySelector('#community-moments-panel .moments-frame:not(.moments-next)') || document.querySelector('#community-moments-panel .moments-media');
+          const p = player.getBoundingClientRect();
+          const overlap = Math.max(0, Math.min(t.right, p.right) - Math.max(t.left, p.left)) * Math.max(0, Math.min(t.bottom, p.bottom) - Math.max(t.top, p.top));
+          return { y: t.top, b: t.bottom, spot: document.querySelector('#community-moments-panel .moments-stage').dataset.ltMomentsToast || '', overlap };
+        });
+        if (inMoments.spot === 'bottom') assert.equal(Math.round(height - inMoments.b), 2, `${key}: 위 띠가 좁은 화면의 알림은 아래 줄 자리 — ${JSON.stringify(inMoments)}`);
+        else assert.equal(Math.round(inMoments.y), 62, `${key}: 순간 보기의 알림 자리(머리글 아래 62px)는 그대로다 — ${JSON.stringify(inMoments)}`);
+        assert.equal(Math.round(inMoments.overlap), 0, `${key}: 알림이 영상과 겹치지 않는다 — ${JSON.stringify(inMoments)}`);
 
         await page.locator('#community-tab-trees').click();
         await page.locator('#community-panel .community-top-row:not(.is-moments)').waitFor({ timeout: 5000 });
