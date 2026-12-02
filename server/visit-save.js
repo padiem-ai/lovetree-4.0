@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { addMoment, latestMomentId, MAX_MOMENTS } from '../src/domain.js';
+import { addMoment, latestMomentId, MAX_MOMENTS, MOMENT_LIMIT_MESSAGE } from '../src/domain.js';
 import { stageKeyForMoment } from '../src/stage-key.js';
 import { ApiError } from './errors.js';
 
@@ -53,7 +53,7 @@ export async function saveProjectedMoment({ workspace, repo, principal, shareId,
     if (duplicate) throw new ApiError(409, 'moment_already_present', '이 트리에 같은 순간이 이미 있어요.', { momentId: duplicate.id });
   }
   if (target.moments.length >= MAX_MOMENTS)
-    throw new ApiError(422, 'tree_full', `한 트리에는 ${MAX_MOMENTS}개의 순간까지 담을 수 있어요.`);
+    throw new ApiError(422, 'tree_full', MOMENT_LIMIT_MESSAGE);
   const { title, date, note, emotion, url, mediaMetadata, startSeconds, endSeconds, keywords } = source;
   const next = addMoment(target, { title, date, note, emotion, url, mediaMetadata: url ? mediaMetadata : undefined,
     startSeconds, endSeconds }, latestMomentId(target), new Date(now()).toISOString());

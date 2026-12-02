@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createTree,editTree,addMoment,createPath,validateState as validateServerState,normalizePrefs} from '../src/domain.js';
+import {createTree,editTree,addMoment,createPath,validateState as validateServerState,normalizePrefs,MAX_MOMENTS} from '../src/domain.js';
 import {validateState as validateBrowserState} from '../public/v41/domain.mjs';
 import {createWorkspaceService} from '../server/workspace-service.js';
 import {createMemoryWorkspaceRepo} from '../server/testing/memory-workspace-repo.js';
@@ -15,12 +15,36 @@ import {PUBLIC_TREE_FIELDS,PUBLIC_PATH_FIELDS,PUBLIC_MOMENT_FIELDS,PUBLIC_MEDIA_
 import {createMemberSession} from '../public/v41/member-session.mjs';
 import {safePublicThumbnail} from '../public/v41/public-thumbnail.mjs';
 import {ApiError} from '../server/errors.js';
+import {createServer} from 'node:http';
+import {createNodeHandler} from '../server/http.js';
+import {DEFAULT_RESPONSE_LIMIT_BYTES,PUBLIC_TREE_RESPONSE_LIMIT_BYTES} from '../server/response-limits.js';
+import {listenOnSafePort} from './helpers/safe-port.mjs';
 
 const PRODUCT='lovetree-test',CLOCK='2026-11-01T00:00:00.000Z';
 const principal=subjectId=>({productId:PRODUCT,subjectId});
 const first=createTree({subject:'윤슬',title:'첫 장면',note:'비밀 마음',emotion:'설렘',date:'2026-11-01',url:'https://front.test/api/media/123e4567-e89b-42d3-a456-426614174000.jpg'},CLOCK);
 const second=createTree({subject:'다른 대상',title:'다른 트리',note:'절대 공개하지 않음',emotion:'위로',date:'2026-11-01',url:'https://example.com/public'},CLOCK);
 const state={version:1,trees:[first,second]};
+
+function densePublicTree() {
+ const tree=createTree({subject:'공개 기록',note:'첫 장면'},CLOCK);
+ const ids=Array.from({length:MAX_MOMENTS},(_,index)=>('dense-moment-'+index).padEnd(36,'x'));
+ const common={
+  ...tree.moments[0],
+  title:'가'.repeat(80),
+  note:'나'.repeat(500),
+  keywords:Array.from({length:20},(_,index)=>'다'.repeat(22)+String(index).padStart(2,'0'))
+ };
+ const relation='라'.repeat(100);
+ const moments=ids.map((id,index)=>({
+  ...common,
+  id,
+  parentId:index===0?null:ids[0],
+  relation:index===0?'':relation,
+  links:Array.from({length:20},(_,offset)=>ids[(index+offset+1)%ids.length])
+ }));
+ return {...tree,coverMomentId:ids[0],moments};
+}
 
 async function setup(documentState=state,admin=null,{visibilityRepo=null,discoverRepo=null,communityRepo=null,rateLimiter=null,now=()=>Date.now(),handleRepo=null}={}){
  const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
@@ -31,6 +55,53 @@ async function setup(documentState=state,admin=null,{visibilityRepo=null,discove
  return {workspace,workspaceRepo,shareRepo,visibilityRepo,discoverRepo,communityRepo,service,handle:createShareHandler({authenticate,service,productId:PRODUCT})};
 }
 const request=(handle,method,path,body,account)=>handle({method,path,headers:{...(body?{'content-type':'application/json'}:{}),...(account?{account}:{})},body:body?JSON.stringify(body):''});
+
+test('#1815 긴 순간으로 채운 공개 트리는 중계를 거쳐 읽히고 바이트 상한 초과는 서버에서 알린다',async t=>{
+ const tree=densePublicTree(),subjectId='alice',owner=principal(subjectId);
+ const {handle,shareRepo,workspace}=await setup({version:1,trees:[tree]});
+ const shareId='large-public-test'.padEnd(24,'x');
+ await shareRepo.create({productId:PRODUCT,subjectId,shareId,treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book'});
+
+ const handler=createNodeHandler(handle),server=createServer(handler);
+ t.after(async()=>{
+  await new Promise(resolve=>server.close(resolve));
+  await handler.closeAfterResponse();
+ });
+ await listenOnSafePort(server,'127.0.0.1');
+ const origin='http://127.0.0.1:'+server.address().port;
+ const proxy=createProxy();
+ const paths=['shares','visits'].map(kind=>'/api/public/'+kind+'/'+shareId);
+ for(const path of paths){
+  const response=await proxy({request:new Request('https://front.test'+path),env:{LOVETREE_API_ORIGIN:origin}});
+  assert.equal(response.status,200,path);
+  const bytes=await response.text();
+  assert.ok(Buffer.byteLength(bytes)>DEFAULT_RESPONSE_LIMIT_BYTES,path+' 기존 상한을 넘는 자료다');
+  assert.ok(Buffer.byteLength(bytes)<=PUBLIC_TREE_RESPONSE_LIMIT_BYTES,path+' 공개 상한 안에 있다');
+  const {tree:projected}=JSON.parse(bytes);
+  assert.equal(projected.moments.length,MAX_MOMENTS);
+  assert.equal(projected.moments.at(-1).id,tree.moments.at(-1).id);
+ }
+
+ const previewRequest=host=>new Request(host+'/api/shares/preview',{
+  method:'POST',headers:{'content-type':'application/json'},
+  body:JSON.stringify({treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book'})
+ });
+ const preview=await proxy({request:previewRequest('https://front.test'),env:{LOVETREE_API_ORIGIN:origin}});
+ assert.equal(preview.status,200);
+ assert.equal((await preview.json()).preview.tree.moments.length,MAX_MOMENTS);
+
+ const longUrl='https://public.example/record/'+'x'.repeat(1900);
+ const larger={...tree,moments:tree.moments.map(moment=>({...moment,url:longUrl}))};
+ await workspace.write(owner,{state:{version:1,trees:[larger]},expectedRevision:1,clientKey:'large-public-read'});
+ for(const url of [...paths.map(path=>origin+path),previewRequest(origin)]){
+  const response=await fetch(url);
+  assert.equal(response.status,413);
+  assert.match(response.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(await response.json(),{error:{
+   code:'public_tree_too_large',message:'공개로 불러올 수 있는 기록 크기를 넘었어요.'
+  }});
+ }
+});
 
 test('preview is non-mutating and explicit create exposes one projected tree only',async()=>{
  const {handle,workspaceRepo}=await setup(),input={treeId:first.id,entryMomentId:first.moments[0].id,view:'board'};

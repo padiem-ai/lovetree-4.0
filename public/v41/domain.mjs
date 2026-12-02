@@ -1,7 +1,7 @@
 // #547: '오늘' 날짜는 기기의 지역 날짜로 만든다(UTC 날짜였을 때 새벽 순간이 하루 전으로 찍혔다).
 import { localDateOnly } from './local-date.mjs';
 import { isAutoTitle, autoTitleFor } from './auto-title.mjs';
-import { DEFAULT_TREE_OPEN_VIEW, normalizeTreeOpenView } from './tree-open-view.mjs';
+import { DEFAULT_TREE_MOMENT_LIMIT, DEFAULT_TREE_OPEN_VIEW, momentLimitMessage, normalizeTreeOpenView } from './tree-open-view.mjs';
 import './theme-registry.js';
 
 // #792: 순간 구간의 순수 계산(서버 사본 src/moment-range.js와 같은 규칙 — tests/moment-range-792.test.mjs가 대조).
@@ -167,11 +167,12 @@ export function coverModeOf(tree) {
   if (normalizeCoverDesign(tree?.coverDesign)) return 'design';
   return tree?.coverMomentId ? 'moment' : 'basic';
 }
-export const MAX_MOMENTS = 300;
+export const MAX_MOMENTS = DEFAULT_TREE_MOMENT_LIMIT;
+export const MOMENT_LIMIT_MESSAGE = momentLimitMessage(MAX_MOMENTS);
 export const MAX_TREES = 50;
 export const MAX_LINKS = 20;
 export const MAX_PATHS = 5;
-export const MAX_PATH_MOMENTS = MAX_MOMENTS; // #1815 측정 전에는 기존 순간 300개 보호 한도와 같다.
+export const MAX_PATH_MOMENTS = MAX_MOMENTS;
 // #327(① 데이터 규칙): 빠른 추가가 순간을 모아 두는 기본 트리. 트리 이름·대상 기본값이다.
 // src/domain.js(서버가 쓰는 같은 규칙)의 상수와 같은지 tests/v41-inbox-data.test.mjs가 확인한다.
 export const INBOX_SUBJECT = '모아둔 순간';
@@ -564,7 +565,7 @@ export function editTree(tree, input, clock = new Date().toISOString()) {
   return next;
 }
 export function addMoment(tree, input, parentId, clock = new Date().toISOString()) {
-  if (tree.moments.length >= MAX_MOMENTS) throw new Error(`한 트리에는 ${MAX_MOMENTS}개의 순간까지 담을 수 있어요.`);
+  if (tree.moments.length >= MAX_MOMENTS) throw new Error(MOMENT_LIMIT_MESSAGE);
   const empty = tree.moments.length === 0;
   if (!empty && !tree.moments.some(m => m.id === parentId)) throw new Error('이어질 순간을 먼저 선택해 주세요.');
   const moment = { ...validateMomentInput(input), id: newId(), parentId: empty ? null : parentId, links: [], createdAt: clock };
@@ -741,7 +742,7 @@ export function moveMoment(state, fromTreeId, momentId, toTreeId, parentId, cloc
   if (!from || !target) throw new Error('트리를 찾을 수 없어요.');
   const moving = from.moments.find(m => m.id === momentId);
   if (!moving) throw new Error('이 순간을 찾을 수 없어요.');
-  if (target.moments.length >= MAX_MOMENTS) throw new Error(`한 트리에는 ${MAX_MOMENTS}개의 순간까지 담을 수 있어요.`);
+  if (target.moments.length >= MAX_MOMENTS) throw new Error(MOMENT_LIMIT_MESSAGE);
   let attachTo = parentId ?? null;
   if (!attachTo) attachTo = target.moments.find(m => m.parentId === null)?.id || null;
   if ((target.moments.length || attachTo) && !target.moments.some(m => m.id === attachTo)) throw new Error('옮겨 붙일 순간을 대상 트리에서 골라 주세요.');
@@ -875,7 +876,7 @@ export function organizeMoments(state, { mode = '', fromTreeId = '', momentIds =
         done.push({ treeId: toTreeId, momentId: copy.id, sourceId: source.id });
       }
       if (!copies.length) continue;
-      if (target.moments.length + copies.length > MAX_MOMENTS) throw new Error(`한 트리에는 ${MAX_MOMENTS}개의 순간까지 담을 수 있어요.`);
+      if (target.moments.length + copies.length > MAX_MOMENTS) throw new Error(MOMENT_LIMIT_MESSAGE);
       trees = trees.map(tree => tree.id === toTreeId ? { ...tree, updatedAt: clock, moments: [...tree.moments, ...copies] } : tree);
     }
     next = { version: 1, trees, prefs: normalizePrefs(state.prefs) };
@@ -1008,7 +1009,8 @@ export function validateState(value) {
   let inboxSeen = false;
   const trees = value.trees.map(tree => {
     if (!tree || typeof tree !== 'object') throw new Error('트리 데이터가 올바르지 않아요.');
-    if (!idValid(tree.id) || treeIds.has(tree.id) || !Array.isArray(tree.moments) || tree.moments.length > MAX_MOMENTS || !time(tree.createdAt) || !time(tree.updatedAt)) throw new Error('트리 데이터가 올바르지 않아요.');
+    if (!idValid(tree.id) || treeIds.has(tree.id) || !Array.isArray(tree.moments) || !time(tree.createdAt) || !time(tree.updatedAt)) throw new Error('트리 데이터가 올바르지 않아요.');
+    if (tree.moments.length > MAX_MOMENTS) throw new Error(MOMENT_LIMIT_MESSAGE);
     treeIds.add(tree.id);
     const ids = new Set();
     const moments = tree.moments.map(m => {

@@ -29,7 +29,7 @@ export function createShareApi({fetchImpl=(...args)=>fetch(...args)}={}) {
       if (!source || typeof source.shareId !== 'string' || !/^[A-Za-z0-9_-]{20,64}$/.test(source.shareId) ||
           typeof source.momentId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(source.momentId)) return {state:'unavailable'};
       const read = await call('/api/public/shares/'+source.shareId);
-      if (!read.ok) return {state:[403,404,410,422].includes(read.status)?'unavailable':'retry',status:read.status};
+      if (!read.ok) return {state:[403,404,410,413,422].includes(read.status)?'unavailable':'retry',status:read.status};
       if (!read.tree?.moments?.some(moment=>moment.id===source.momentId)) return {state:'unavailable'};
       return {state:'available',href:'#visit/'+source.shareId+'/tree',momentId:source.momentId};
     },
