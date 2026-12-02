@@ -69,7 +69,7 @@ export async function checkThemeSaveRace() {
         if(mode==='remote'){
           state={...state,prefs:{...state.prefs,theme:'garden'}};revision++;
           await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
-          await page.waitForFunction(()=>window.LT41?.prefs?.theme==='garden',{timeout:10000});
+          await page.waitForFunction(()=>window.LT41?.prefs?.theme==='garden',null, {timeout:10000});
         }else{
           await page.locator('#theme-toggle').click();
           await page.waitForFunction(()=>document.documentElement.dataset.ltTheme==='garden');

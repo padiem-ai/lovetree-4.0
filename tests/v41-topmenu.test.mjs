@@ -28,10 +28,9 @@ test('로고가 첫 화면으로 간다 — 링크·키보드(#home 해시)', ()
 // 단추 폭·⌄ 자리·판 배경·탭 순서·둘러보기 자리는 tests/v41-topmenu-885.test.mjs가
 // 1440·390 실제 화면에서 숫자로 잰다.
 
-test('지금 보는 보기는 눌린 상태(aria-current)로 표시된다', () => {
-  // show()가 data-view 버튼에 aria-current를 넣는 동작은 tests/v41-shell-screens.test.mjs가
-  // createScreens로 직접 부러 본다. 눌린 탭의 색(밑줄·채우지 않음)은 885 실행 시험이 잰다.
-});
+// '지금 보는 보기는 눌린 상태(aria-current)로 표시된다'는 본문이 없는 빈 시험이었다(#1923의 25번에서 지움).
+// show()가 data-view 버튼에 aria-current를 넣는 동작은 tests/v41-shell-screens.test.mjs가
+// createScreens로 직접 불러 본다. 눌린 탭의 색(밑줄·채우지 않음)은 885 실행 시험이 잰다.
 
 // '트리 ▾ 이동'·'서재 전체 보기' 셸 배선 글자 시험(4 단정)은 지웠다(이슈 952) —
 // 트리 고르기·행선지 동작은 tests/v41-shell-screens.test.mjs가 createScreens로,
