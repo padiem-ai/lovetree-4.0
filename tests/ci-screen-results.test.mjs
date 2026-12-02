@@ -101,8 +101,9 @@ test('#1679 draft and ready PR without changed screens may skip screen jobs', ()
 test('#1679 ready_for_review triggers the same PR-scoped preview workflow', () => {
   const workflow = readFileSync(new URL('../.github/workflows/preview-check.yml', import.meta.url), 'utf8');
   assert.match(workflow, /types:\s*\[[^\]]*opened[^\]]*synchronize[^\]]*reopened[^\]]*ready_for_review[^\]]*\]/);
-  assert.match(workflow, /group:\s*preview-check-\$\{\{\s*github\.event\.pull_request\.number\s*\|\|\s*github\.run_id\s*\}\}/);
-  assert.match(workflow, /cancel-in-progress:\s*true/);
+  // #1925: main push 전용 그룹이 생겨 식이 길어졌다. PR 실행의 그룹(preview-check-<PR 번호>)과 앞 실행 취소는 그대로다.
+  assert.ok(workflow.includes("format('preview-check-{0}', github.event.pull_request.number || github.run_id)"));
+  assert.ok(workflow.includes("  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"));
   assert.match(workflow, /READY_PR:\s*\$\{\{\s*github\.event_name == 'pull_request' && !github\.event\.pull_request\.draft\s*\}\}/);
   assert.doesNotMatch(workflow, /if:\s*always\(\)/, '취소를 막는 always 조건은 남지 않는다');
 });
@@ -239,7 +240,7 @@ test('#1925 사건과 판정 방식이 어긋나면 거부한다 — main push�
   assert.equal(checkScreenResults(ready, { eventName: 'pull_request', readyPr: true }).ok, true, 'PR의 보통 길은 그대로 통과한다');
 });
 
-test('#1925 워크플로: main push는 전체 길을 타고, 배포 검사·겉모습 비교는 PR에서만 돌며, main 실행끼리 취소하지 않는다', () => {
+test('#1925 워크플로: main push는 전체 길을 타고, 배포 검사·겉모습 비교는 PR에서만 돌며, 도는 main 실행을 취소하지 않는다', () => {
   const workflow = readFileSync(new URL('../.github/workflows/preview-check.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const body = name => {
     const head = new RegExp('^  ' + name + ':\\n', 'm').exec(workflow);
@@ -262,10 +263,7 @@ test('#1925 워크플로: main push는 전체 길을 타고, 배포 검사·겉�
   assert.match(body('deploy'), /\n    if: \$\{\{ !cancelled\(\) && github\.event_name == 'pull_request' && /, '미리보기 배포 검사는 PR에서만');
   assert.match(body('visual'), /\n    needs: \[deploy, screen-changes\]\n    if: needs\.deploy\.result == 'success' && /, '겉모습 비교는 배포 검사가 성공했을 때만');
   assert.ok(body('preview').includes('EVENT_NAME: ${{ github.event_name }}'), '모음 잡이 사건 이름을 판정기에 넘긴다');
-  // main push에는 PR 번호가 없어 실행 번호가 그룹이 된다 — 실행마다 달라 연달아 온 병합이 서로 취소하지 않는다.
-  const group = /\nconcurrency:\n  group: (.+)\n  cancel-in-progress: true\n/.exec(workflow)?.[1];
-  assert.equal(group, 'preview-check-${{ github.event.pull_request.number || github.run_id }}');
-  const evaluate = event => 'preview-check-' + (event.pull_request?.number || event.run_id);
-  assert.notEqual(evaluate({ run_id: 101 }), evaluate({ run_id: 102 }), 'main push 두 번은 그룹이 다르다');
-  assert.equal(evaluate({ pull_request: { number: 7 }, run_id: 103 }), evaluate({ pull_request: { number: 7 }, run_id: 104 }), '같은 PR은 앞 실행을 취소한다');
+  // 동시성: main push는 전용 그룹에서 묶여 돈다(자세한 단언은 tests/ci-main-alert.test.mjs). 도는 실행을 취소하지 않는다.
+  assert.match(workflow, /\nconcurrency:\n  group: \$\{\{ github\.event_name == 'push' && 'preview-check-main-push' \|\| /);
+  assert.doesNotMatch(workflow, /cancel-in-progress:\s*true/, '진행 중인 실행을 무조건 취소하는 그룹은 없다');
 });

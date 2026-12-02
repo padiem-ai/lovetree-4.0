@@ -5,8 +5,8 @@ on:
   pull_request:
     # ready_for_review: 초안에서 준비 완료로 바꾸면 화면 시험이 돈다.
     types: [opened, synchronize, reopened, ready_for_review]
-  # #1925: main에 들어간 커밋마다 화면 시험 전체를 돈다(아래 예약 실행과 같은 '전체' 길 — 미리보기 배포 검사와
-  # 겉모습 비교는 건너뛴다. 운영 배포 뒤 검사는 production-postdeploy.yml이 따로 한다).
+  # #1925: main에 들어간 커밋의 화면 시험 전체를 돈다(아래 예약 실행과 같은 '전체' 길 — 미리보기 배포 검사와
+  # 겉모습 비교는 건너뛴다. 운영 배포 뒤 검사는 production-postdeploy.yml이 따로 한다). 병합이 몰리면 묶어서 돈다(아래 concurrency).
   # 필수 검사는 PR마다 통과해도 '최신 main을 받은 상태' 조건이 꺼져 있어, 따로 통과한 PR 둘이 합쳐지면 main이 깨질 수 있다
   # (#1892의 시험 + #1894의 화면 이동 — 다음 PR들이 실패할 때까지 4시간 동안 몰랐다). 실패하면 맨 아래 main-alert 잡이 이슈를 연다.
   push:
@@ -30,11 +30,14 @@ permissions:
   checks: read
   pull-requests: read
 
-# PR은 같은 PR의 앞 실행을 취소한다. main push·예약·수동 실행은 PR 번호가 없어 실행마다 그룹이 달라 서로 취소하지 않는다
-# (#1925: 병합이 연달아 와도 커밋마다 결과가 남아야 어느 병합에서 깨졌는지 안다).
+# PR은 지금처럼 같은 PR의 앞 실행을 취소한다(그룹 preview-check-<PR 번호>). 예약·보통 수동 실행은 실행마다 그룹이 달라 서로 무관하다.
+# #1925: main push 실행은 전용 그룹 하나를 쓴다 — 한 번에 하나만 돌고, 도는 동안 온 push는 마지막 것 하나만 기다렸다가 돈다
+# (취소하지 않는 그룹에서 기다리는 실행은 가장 새 것으로 바뀐다). 병합마다 전체를 돌리면 호스트 실행기 20칸이 모자라
+# PR 검사가 줄을 선다(같은 57.5시간 기록 계산: PR 전체 실행 P90 27분 → 62분). 묶어 돌리면 실패 이슈에 '마지막 통과 뒤 들어간 PR 목록'이 적힌다.
+# 알림 길 확인용 수동 실행(main_alert=run·fail)은 같은 방식의 연습 그룹을 따로 쓴다 — 실제 main 실행과 섞이지 않는다.
 concurrency:
-  group: preview-check-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'push' && 'preview-check-main-push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail') && 'preview-check-main-rehearsal') || format('preview-check-{0}', github.event.pull_request.number || github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # 이슈 947 뒤 사줄: 서버·문서만 바뀐 PR에서도 화면 잡이 6~8분씩 돈다. 맨 앞 작은 잡이 바뀐 파일로
@@ -155,6 +158,10 @@ jobs:
   # 2026-11-14: 화면 시험이 한 잡에 줄지어 18분 걸리던 것을 잡 여러 개로 나눠 동시에 돌린다.
   # 필수 검사 이름 '미리보기 postdeploy(로그아웃)'은 맨 아래 모음 잡이 그대로 쓴다 — 아래 잡이 하나라도
   # 실패·취소되면 모음 잡도 실패한다. 새 화면 시험은 가장 짧은 잡에 단계로 붙인다(각 잡 소요는 요약에 적힌다).
+  # #1925: 화면 잡마다 있는 concurrency는 main push 실행(과 그 연습)에서만 뜻이 있다 — 화면 잡을 둘씩 짝지어(pair-1…8, 평균이 긴 잡끼리)
+  # 같은 실행 안에서 짝의 한 잡이 끝나면 다른 잡이 돈다. 한 실행이 동시에 쓰는 실행기가 15칸에서 8칸으로 줄어 PR 검사가 덜 밀린다
+  # (같은 기록 계산: PR 전체 실행 P90 한꺼번에 41분 → 짝지어 34분, main 실행 벽시계 약 27분). 그룹 이름에 실행 번호가 들어가 다른 실행과는 무관하고,
+  # PR·예약·보통 수동 실행은 잡마다 그룹이 달라 지금처럼 전부 나란히 돈다. 한 그룹에는 잡을 둘까지만 둔다(셋이면 기다리던 잡이 취소된다).
   screen-board:
     name: 화면 시험 — 보드
     # 2026-11-22: 호스트 실행기 대기를 줄이려 같은 저장소 PR이고 저장소 변수가 켜져 있으면 CGI 자체 실행기에서 돈다.
@@ -163,6 +170,9 @@ jobs:
     timeout-minutes: 25
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-board,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-3' || 'screen-board') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -340,6 +350,9 @@ jobs:
     timeout-minutes: 25
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-board-b,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-3' || 'screen-board-b') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -446,6 +459,9 @@ jobs:
     timeout-minutes: 12
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-home,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-2' || 'screen-home') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -524,6 +540,9 @@ jobs:
     timeout-minutes: 12
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-home-followup,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-6' || 'screen-home-followup') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -621,6 +640,9 @@ jobs:
     timeout-minutes: 8
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-home-1284,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-8' || 'screen-home-1284') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -664,6 +686,9 @@ jobs:
     timeout-minutes: 12
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-book,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-4' || 'screen-book') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -766,6 +791,9 @@ jobs:
     timeout-minutes: 12
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-shell,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-5' || 'screen-shell') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -869,6 +897,9 @@ jobs:
     timeout-minutes: 12
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-shell-extra,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-4' || 'screen-shell-extra') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1000,6 +1031,9 @@ jobs:
     timeout-minutes: 12
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-reload,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-2' || 'screen-reload') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1072,6 +1106,9 @@ jobs:
     timeout-minutes: 25
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-map-a,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-7' || 'screen-map-a') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1222,6 +1259,9 @@ jobs:
     timeout-minutes: 12
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-shelf,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-7' || 'screen-shelf') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1340,6 +1380,9 @@ jobs:
     timeout-minutes: 25
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-map-b,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-6' || 'screen-map-b') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1493,6 +1536,9 @@ jobs:
     timeout-minutes: 25
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-book-screen,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-5' || 'screen-book-screen') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1636,6 +1682,9 @@ jobs:
     timeout-minutes: 40
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-common-a,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-1' || 'screen-common-a') }}
+      cancel-in-progress: false
     env:
       LT_SCREEN_AUDIT_SCREENS: ${{ needs.screen-changes.outputs.screens }}
     steps:
@@ -1801,6 +1850,9 @@ jobs:
     timeout-minutes: 55
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-common-b,')) }}
+    concurrency:
+      group: ${{ format('preview-check-{0}-{1}', github.run_id, (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && (inputs.main_alert == 'run' || inputs.main_alert == 'fail'))) && 'pair-1' || 'screen-common-b') }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
         with:
@@ -2310,7 +2362,8 @@ jobs:
         run: echo "$RESULTS" | node tools/ci/screen-results.mjs
 
   # #1925: main에 들어간 커밋의 화면 시험이 실패하면 이슈를 연다 — 제목 "[당장] main 화면 시험 실패 — <커밋 7자리>",
-  # 본문에 실패한 잡 이름·실행 주소·그 커밋과 바로 앞 커밋의 PR 번호. 같은 제목의 열린 이슈가 있으면 댓글만 단다.
+  # 본문에 실패한 잡 이름·실행 주소·마지막으로 통과한 main 실행 뒤로 이번 커밋까지 들어간 PR 목록(못 찾으면 최근 다섯 개)과
+  # 그 가운데 병합이 몰려 따로 돌지 않은 커밋. 같은 제목의 열린 이슈가 있으면 댓글만 단다.
   # 다음 main 실행이 통과하면 그 이슈에 '다시 통과' 댓글만 달고 닫지 않는다(판정·문구는 tools/ci/main-alert.mjs).
   # 필수 검사가 아니다(모음 잡 뒤에 따로 돈다). 실행을 손으로 취소했을 때는 알리지 않는다.
   # 이슈 쓰기 권한은 이 잡에만 준다 — 워크플로 기본 권한은 읽기 그대로이고 새 비밀값도 쓰지 않는다(기본 토큰).
