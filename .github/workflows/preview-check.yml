@@ -932,6 +932,17 @@ jobs:
           LT_1440_REQUIRE=1 node --test --test-concurrency=1 tests/v41-1440-cleanup-cards.test.mjs
           echo "셸·설정·테마 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #1916: 공개 상태 표시 — 트리 관리 창·서재 공개만과 내 순간 찾기·설정 화면(지도 보기·가운데 순간·공개 목록)과
+      # 새 소식 읽음이 서버가 아는 상태와 같은지 실제 화면에서 잰다(390×844·1440×900, 밤). 건너뜀=실패.
+      - name: 공개 상태 표시 화면 시험(건너뜀=실패 — #1916)
+        env:
+          LT_1916_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-public-state-1916.test.mjs
+          echo "공개 상태 표시 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       - name: 새 소식 화면 시험(건너뜀=실패 — #611)
         env:
           LT_UPDATES_611_REQUIRE: '1'

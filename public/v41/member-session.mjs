@@ -1,6 +1,7 @@
 import {createSyncController} from './sync-controller.mjs';
 import {guardWorkspaceState} from './workspace-guard.mjs';
 import {serializeState,diffStateByTree} from './state-serial.mjs';
+import {phase} from './perf-phase.mjs';
 import {readTheme,THEME_KEY} from './header-state.mjs';
 import {EMPTY_STATE,validateState,normalizePrefs,createTree,editTree,addMoment,editMoment,reparentMoment,removeMoment,undoMomentDelete,linkMoments,unlinkMoments,cacheMomentMediaMetadata,quickAdd,moveMoment,treeFromMoments,organizeMoments,undoOrganize,MAX_TREES,newId,updatePrefs} from './domain.mjs';
 // Reuses 4.0 persistence, retries and revision conflicts; demo/file records cannot enter this session.
@@ -24,6 +25,12 @@ function stateAfterDelta(accountState, delta){
  const byId=new Map(merged.map(tree=>[tree.id,tree]));
  const ordered=Array.isArray(delta.treeOrder)?delta.treeOrder.map(id=>byId.get(id)).filter(Boolean):merged;
  return {version:1,trees:ordered,prefs:normalizePrefs(delta.prefs!==undefined&&delta.prefs!==null?delta.prefs:accountState.prefs)};
+}
+// #1871: 설정만 읽을 때는 문서 전체를 복제하지 않는다(트리 50개 계정에서 설정 한 번 읽는 데 0.1초가 넘게 들었다).
+// prefs()가 없는 세션 모양은 예전처럼 state()로 읽는다.
+export function memberPrefs(member){
+ if(!member)return undefined;
+ return typeof member.prefs==='function'?member.prefs():member.state?.().prefs;
 }
 export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=()=>{},onQuarantinedCount=()=>{},navigate=()=>{},delay,makeClientKey=()=>`v41-${newId()}`,schedule,cancelSchedule,draftStorage=sessionDraftStorage(),cacheStorage=sessionCacheStorage(),themeStorage=cacheStorage}){
  // #1871: 세션 문서 안에서 이미 검증을 마친 트리 객체. 도메인 함수는 바뀐 트리만 새 객체로 만들므로
@@ -49,6 +56,8 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
   return {version:1,trees:value.trees,prefs:normalizePrefs(value.prefs)};
  }
  let document=EMPTY_STATE(),subject=null,bound=false,active=true,mismatch=false,themeMissing=false,migrateTheme=false;
+ // 화면에 넘기는 세션 문서 사본. 걸린 시간은 구간 기록(clone)으로 남긴다.
+ const snapshotDocument=()=>phase('clone',()=>structuredClone(document));
  let accountState=null,accountThemeMissing=false,themeIntent=null,firstThemeSave=false,deltaWrites=false;
  // #1815 보유 저장: 서버가 delta-writes를 알렸을 때만 patch를 단다. 알리지 않으면 속성이 없어
  // 동기화가 PATCH를 시도하지 않고 기존처럼 바로 PUT을 부른다(동기 호출 순서 유지).
@@ -119,7 +128,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
      try{themeStorage?.setItem(THEME_KEY,next.prefs.theme);}catch{}
    }};
  }
- const sync=createSyncController({resolveRevisionConflict:resolveThemeConflict,serialize:serializeState,diffState:diffStateByTree,getState:()=>document,replaceState:s=>{if(!active)return;document=adoptValidated(s);onState(structuredClone(document));},onGuard,api:wrapped,draftStorage,cacheStorage,delay,makeClientKey,schedule,cancelSchedule,navigate:url=>navigate(url.startsWith('/auth/login')?'/auth/login?next=/v41/':url),onChange:s=>{if(active)onStatus({...s,writable:sync.snapshot().owned&&bound&&!mismatch,dirty:sync.snapshot().dirty});}});
+ const sync=createSyncController({resolveRevisionConflict:resolveThemeConflict,serialize:serializeState,diffState:diffStateByTree,getState:()=>document,replaceState:s=>{if(!active)return;document=adoptValidated(s);onState(snapshotDocument());},onGuard,api:wrapped,draftStorage,cacheStorage,delay,makeClientKey,schedule,cancelSchedule,navigate:url=>navigate(url.startsWith('/auth/login')?'/auth/login?next=/v41/':url),onChange:s=>{if(active)onStatus({...s,writable:sync.snapshot().owned&&bound&&!mismatch,dirty:sync.snapshot().dirty});}});
  // 이슈 644 3번: 탭을 다시 보거나 창으로 돌아오면 최신 기록을 확인한다. 이 화면에서 고친 게 없을 때만
  // 조용히 최신 기록을 불러온다(띠 없음) — 확인 자체는 sync 컨트롤러의 check()가 판정한다. 4초에 한 번 넘지 않게 쉰다.
  let lastQuietCheck = 0;
@@ -147,7 +156,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
      if(Object.hasOwn(input,'theme'))themeIntent=firstThemeSave?'migration':'user';
      document=validateReusing(updatePrefs(document,input));
      // #1001 (d): 설정 값은 이미 각 설정 메시지로 화면에 전달된다 — 화면을 다시 띄우지 않는다.
-     onState(structuredClone(document),undefined,{tree:true});
+     onState(snapshotDocument(),undefined,{tree:true});
      sync.markLocalSave();
      return {prefs:document.prefs};
    }
@@ -163,7 +172,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
      if(!changed)return {changed:false};
      document=validateReusing({...next,prefs:next.prefs});
      // #1001 (b)①: 자동 제목 보정은 같은 트리 안 내용 변경 — 모델만 갱신해 쉬운 추가 직후 이중 재적재를 막는다.
-     onState(structuredClone(document),undefined,{moment:true});
+     onState(snapshotDocument(),undefined,{moment:true});
      sync.markLocalSave();
      return {changed:true};
    }
@@ -180,7 +189,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
       document=next;
       const chosen=next.trees.find(t=>t.id===treeId);
       momentId=chosen?.moments.some(m=>m.id===momentId)?momentId:(chosen?.moments.find(m=>m.parentId===null)?.id||momentId);
-      onState(structuredClone(document),{treeId,momentId},{board:true});
+      onState(snapshotDocument(),{treeId,momentId},{board:true});
       sync.markLocalSave();
       return {treeId,momentId};
     }
@@ -196,7 +205,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
      document=validateReusing(result.state);
      treeId=result.treeId;
      momentId=result.momentId??document.trees.find(t=>t.id===result.treeId)?.moments.find(m=>m.parentId===null)?.id??null;
-     onState(structuredClone(document),{treeId,momentId},metaHint);sync.markLocalSave();
+     onState(snapshotDocument(),{treeId,momentId},metaHint);sync.markLocalSave();
      if(action==='organizeMoments')return {treeId,momentId,record:result.record,summary:result.summary};
      if(action==='undoOrganize')return {treeId,momentId,exact:result.exact};
      return {treeId,momentId};
@@ -223,8 +232,8 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    // #1001 (3): 같은 트리 안 순간 변경(고치기·삭제·이전 순간 바꾸기·연결·해제)도 모델 전용 — 책·지도가
    // lt41-moments-saved 알림을 받아 지금 펼침면·선택·열린 판을 그대로 다시 그린다(재적재 0). 트리 삭제·옮기기·새 트리는 그대로 재적재.
    const modelOnly=metaHint??(action==='editTree'?{tree:true}:(action==='edit'||action==='delete'||action==='reparent'||action==='link'||action==='unlink'||action==='cacheMediaMetadata'?{moment:true}:undefined));
-   onState(structuredClone(document),{treeId,momentId},modelOnly);sync.markLocalSave();return {treeId,momentId};
+   onState(snapshotDocument(),{treeId,momentId},modelOnly);sync.markLocalSave();return {treeId,momentId};
  }
  async function start(){await sync.start();if(active&&migrateTheme&&bound&&sync.status().phase==='synced'&&!sync.snapshot().dirty){migrateTheme=false;firstThemeSave=true;try{apply('setPrefs',{theme:document.prefs.theme});}finally{firstThemeSave=false;}}return sync.status();}
- return {start,apply,act:name=>sync.act(name),flushOnHide:onHide,snapshot:()=>({...sync.snapshot(),subject,writable:sync.snapshot().owned&&bound&&!mismatch,phase:sync.status().phase}),state:()=>structuredClone(document),dispose:()=>{active=false;bound=false;sync.dispose();globalThis.document?.removeEventListener?.('visibilitychange',onVisible);globalThis.removeEventListener?.('pagehide',onHide);globalThis.removeEventListener?.('focus',quietCheck);},status:()=>sync.status()};
+ return {start,apply,act:name=>sync.act(name),flushOnHide:onHide,snapshot:()=>({...sync.snapshot(),subject,writable:sync.snapshot().owned&&bound&&!mismatch,phase:sync.status().phase}),state:()=>phase('state-clone',()=>structuredClone(document)),prefs:()=>structuredClone(document.prefs),dispose:()=>{active=false;bound=false;sync.dispose();globalThis.document?.removeEventListener?.('visibilitychange',onVisible);globalThis.removeEventListener?.('pagehide',onHide);globalThis.removeEventListener?.('focus',quietCheck);},status:()=>sync.status()};
 }

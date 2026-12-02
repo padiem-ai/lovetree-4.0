@@ -1,4 +1,5 @@
 import { mountStageInsets } from './stage-insets.mjs';
+import {memberPrefs} from '../member-session.mjs';
 // 셸의 헤더 상태·탭·트리 선택·계정 메뉴 (#231 1-B ②-2).
 // 2026-11-08 리팩터링: 동작·겉모습 변경 0. shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다.
 // 셸은 자기 상태(member·model·source·current)를 읽기 함수로 넘기고, 이 파일은 헤더만 만진다.
@@ -246,7 +247,7 @@ function renderAccount(){
  const owned=!!getMember()?.snapshot().owned||!!visitor;
  if(visitor?.email&&!accountEmail)accountEmail=visitor.email;
  // #368 2차: 동그라미 글자는 표시 이름 첫 글자 → 이메일 첫 글자 → 나, 색은 계정 설정 칸의 고른 색(없으면 기본색).
- const prefs=(()=>{try{return getMember()?.state?.()?.prefs||{}}catch{return {}}})();
+ const prefs=(()=>{try{return memberPrefs(getMember())||{}}catch{return {}}})();
  // #1320: 로그인 확인 중에는 '로그인' 글자를 보여 주지 않는다. 자리는 그대로 두어 옆 단추가 밀리지 않는다.
  const checking=getMember()?.snapshot()?.phase==='checking'&&getSource()!=='share'&&!visitor;
  const rootDataset=globalThis.document?.documentElement?.dataset;
