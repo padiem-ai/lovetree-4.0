@@ -192,8 +192,9 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
         return {
           status: 200,
           body: {
-            ok: true, authenticated: true, admin: role !== null, role,
-            capabilities: { admin_entry: role !== null, product_roles_read: role !== null },
+            // #1917 46: 운영센터 입구·역할 읽기는 관리자에게만 연다. 시험 계정(tester)·AI 고객은 역할이 있어도 admin 이 아니다.
+            ok: true, authenticated: true, admin: role === ROLE_ADMIN, role,
+            capabilities: { admin_entry: role === ROLE_ADMIN, product_roles_read: role === ROLE_ADMIN },
             checkedAt: new Date().toISOString()
           },
           headers: { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' }
