@@ -100,9 +100,7 @@ let defaultPinStyle = 'pearl',
   defaultCardStyle = 'photo',
   lastAddedId = null,
   lastParentId = null,
-  pathOnly = false,
-  activePathIds = new Set(),
-  activePathConns = new Set();
+  pathOnly = false;
 
 // #619-6: 꾸밈 카드 스타일(필름의 검은 테두리 등)은 예시 보드에서만 돌아가며 붙인다.
 // 서버 기록은 사람이 고른 스타일이 없으면 기본(photo)으로 둔다 — 마지막 열에 검은 테두리 카드가 섞이던 원인.
@@ -544,11 +542,12 @@ $('#dHeartSave').onclick = () => {
 }; /* #905: 자동 저장 성공은 알리지 않는다 — 마음이 카드에 바로 보인다. */
 function focusBoardMoment(id, open = true) {
   let m = moments.find(x => x.id === id),
-    el = cardLayer.querySelector(`[data-id="${id}"]`);
-  if (!m || !el) return;
+    el = cardNodes.get(String(id));
+  if (!m || (!el && !isWindowed())) return;
   const previousState = { lt58View: { ...view }, lt58Scroll: { left: viewport.scrollLeft, top: viewport.scrollTop } };
-  let cx = m.x + el.offsetWidth / 2,
-    cy = m.y + el.offsetHeight / 2,
+  const size = isWindowed() ? windowedCardBox(m) : { w: el.offsetWidth, h: el.offsetHeight };
+  let cx = m.x + size.w / 2,
+    cy = m.y + size.h / 2,
     vw = viewport.clientWidth,
     vh = viewport.clientHeight;
   /* #267: 좁은 판에서는 위의 탐색 판(선택·책 열기) 아래부터 카드가 보이게 한다 — 고정 156px는 판이 현재 위치(99~179)보다 위라 카드 머리가 판에 덮였다. */
@@ -580,9 +579,9 @@ function addMomentV11(m, parent) {
   lastParentId = parent;
   renderCards();
   updateKeywordFilter();
-  let el = cardLayer.querySelector(`[data-id="${m.id}"]`);
-  el.classList.add('landing');
-  setTimeout(() => el.classList.remove('landing'), 1000);
+  const el = cardNodes.get(String(m.id));
+  el?.classList.add('landing');
+  setTimeout(() => el?.classList.remove('landing'), 1000);
   selectMoment(m.id, true);
   if (boardSaveEnabled()) {
     if (parent)
