@@ -169,8 +169,8 @@ body.lt-bloom-glow .threadGlow{opacity:.82}
 /* #1249: 휴대폰 판은 실제 세로 스크롤 범위 안에 모든 카드를 둔다. */
 #boardScrollSpace{display:contents}
 #viewport.board-scroll{overflow-x:hidden;overflow-y:auto;touch-action:pan-y;overscroll-behavior-y:contain;scrollbar-width:thin}
-/* #1919: 떠 있는 ＋ 자리(--lt-fab-end-space)는 판 스크롤 칸 밖의 아래 띠로 둔다. 여백을 스크롤 안에 두면 카드가 ＋ 밑으로 흘러 뒤로 단추가 가렸다. */
-#viewport.board-scroll{bottom:var(--lt-fab-end-space,0px)}
+/* #1919: 판 스크롤 칸은 화면 끝까지 가고(#1488), 떠 있는 ＋ 자리(--lt-fab-end-space)는 칸 안쪽 끝 여백으로 둔다 — 맨 아래까지 내리면 마지막 카드가 ＋ 위에 놓인다. */
+#viewport.board-scroll{padding-block-end:var(--lt-fab-end-space,0px)}
 #viewport.board-scroll #boardScrollSpace{display:block;position:relative;width:100%;overflow:clip;margin-block-end:0}
 #viewport.board-scroll:not(.board-scroll-editing) .card{touch-action:pan-y}
 /* #1595: 판 아래에 남은 순간이 있을 때만 기존 빈 조작 공간에서 이동 방법을 알린다. */

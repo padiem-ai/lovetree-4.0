@@ -64,6 +64,9 @@ export const TEST_OWNERS = {
     "board",
     "map"
   ],
+  "tests/v41-board-mobile-plus.test.mjs": [
+    "board"
+  ],
   "tests/v41-board-order-619.test.mjs": [
     "board"
   ],

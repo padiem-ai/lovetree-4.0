@@ -1484,9 +1484,11 @@ function boardSafeArea(expectDetail = false) {
       let r = lp.getBoundingClientRect();
       if (r.width && r.right - vr.left < vw / 2) left = Math.max(16, r.right - vr.left + 12);
     }
-    if (dt && (expectDetail || dt.classList.contains('open')) && !parseFloat(viewport.style.marginRight)) right = dt.offsetWidth + 32;
+    const detailSide = !!dt && (expectDetail || dt.classList.contains('open'));
+    if (detailSide && !parseFloat(viewport.style.marginRight)) right = dt.offsetWidth + 32;
     // #1919: 넓은 화면의 '내 트리 한눈에' 판은 오른쪽 칸을 차지한다. 보이는 칸을 판 왼쪽까지로 줄여 카드가 그 밑에 놓이지 않게 한다.
-    right = Math.max(right, infoPanelReserve());
+    // 상세 창이 열려 있으면 그 창이 오른쪽 칸을 쓰므로 판 자리는 빼지 않는다(상세의 꼬리표 줄이 판에 가려지지 않게, #657).
+    else if (!detailSide) right = Math.max(right, infoPanelReserve());
   } else {
     /* #267: 좁은 판에서는 위에 순간 탐색 판(선택·책 열기)이, 오른쪽 아래에 시네마 단추가 카드 위에 뜬다 —
   처음 맞춤이 카드를 그 밑에 두도록 위·아래 자리를 비켜 둔다(판이 없으면 지금처럼 12px만 남긴다). */

@@ -337,7 +337,7 @@ jobs:
           node --test --test-concurrency=1 tests/v41-board-unused-1722.test.mjs
           echo "보드 남은 코드 정리 동작 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
-      # #1919: 휴대폰 보드에서 떠 있는 ＋가 카드 단추를 가리지 않는다(스크롤 전 구간 겹침 0). 건너뜀=실패.
+      # #1919: 보드를 맨 아래까지 내리면 떠 있는 ＋가 카드 단추를 가리지 않는다(내용 끝 겹침 0, #1488 설계). 건너뜀=실패.
       - name: 보드 휴대폰 ＋ 겹침 시험(건너뜀=실패 — #1919)
         env:
           LT_BOARD_PLUS_REQUIRE: '1'
