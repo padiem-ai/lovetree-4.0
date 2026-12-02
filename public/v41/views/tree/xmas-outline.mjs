@@ -19,8 +19,8 @@ export function xmasPlateGeometry(narrow, scale = 1) {
   const gift = { x: (g.x - plate.axis) * unit, y: g.y * unit, w: g.w * unit, h: g.h * unit };
   return {
     kind, scale, unit, outline, star, gift,
-    // 공은 별 아래 리본 매듭보다 아래에 건다.
-    crown: Math.max(star.bottom + 4, plate.bow * unit),
+    // 공은 별 아래 리본의 꼬리 끝보다 아래에 건다(리본을 가리지 않는다).
+    crown: Math.max(star.bottom + 4, plate.bowTail * unit),
     top: outline[0].y, bottom: outline.at(-1).y,
     maxHalf: Math.max(...outline.map(a => a.half)),
     plate: {

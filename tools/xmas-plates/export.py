@@ -82,7 +82,7 @@ def main(src, webp_dir, module_path):
                 entry = dict(width=im.size[0], height=im.size[1], unit=round(unit, 6), axis=meta['axis'] + ox,
                              star=dict(cx=st['cx'] + ox, cy=st['cy'] + oy, r=st['ro'], inner=round(st['ri'] / st['ro'], 4), photo=round(st['photo_scale'], 4)),
                              gift=dict(x=round(g['x'] + ox, 1), y=round(g['y'] + oy, 1), w=round(g['w'], 1), h=round(g['h'], 1)),
-                             bow=meta['bow'] + oy,
+                             bow=meta['bow'] + oy, bowTail=round(meta['bow_tail'] + oy, 1),
                              outline=pts, bulbs=[[round(x + ox, 1), round(y + oy, 1)] for (x, y) in meta['bulbs'][::4]], files={}, colors={})
             else:
                 # 밤·정원은 같은 나무다: 윤곽은 둘 중 좁은 쪽으로 맞춘다
@@ -94,7 +94,7 @@ def main(src, webp_dir, module_path):
     body = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
     body = body.replace('},"phone"', '},\n  "phone"').replace('{"wide"', '{\n  "wide"')
     text = ('// #1423 바탕 그림 자료. tools/xmas-plates/export.py 가 그림에서 재서 만든다(손으로 고치지 않는다).\n'
-            '// 좌표는 그림 픽셀. unit 을 곱하면 화면 배치 단위가 된다. outline 은 [세로, 가운데에서 가장자리까지 폭], bow 는 리본 매듭 높이.\n'
+            '// 좌표는 그림 픽셀. unit 을 곱하면 화면 배치 단위가 된다. outline 은 [세로, 가운데에서 가장자리까지 폭], bow 는 리본 매듭 높이, bowTail 은 리본 꼬리 끝 높이.\n'
             'export const XMAS_PLATES = Object.freeze(' + body + ');\n')
     with open(module_path, 'w', encoding='utf-8', newline='\n') as fp:
         fp.write(text)

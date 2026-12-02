@@ -33,6 +33,11 @@ def vignette(c, strength=0.3, cx=0.5, cy=0.52):
     c.img *= (1 - strength * d * d * 2.2)[..., None].clip(0.35, 1)
 
 
+def bow_tail(y, h, tails=1.0):
+    """별 아래 리본의 꼬리가 끝나는 높이(props.paint_bow 의 꼬리 끝과 같은 식)."""
+    return round(y + 1.95 * h * tails, 1)
+
+
 def paint_tree_garden(c, f, plan=True, blossoms=0.6, bows=6):
     """정원 나무: 눈 대신 흰 꽃과 크림 리본을 단다."""
     if plan:
@@ -316,7 +321,7 @@ def wide_night(ss=1.0, seed=5):
     for (gx, gy, gr, ga) in ((110, 640, 520, 0.10), (1770, 560, 460, 0.08), (960, 600, 760, 0.07)):
         c.dab(gx, gy, gr, col(255, 170, 90), alpha=ga, mode='screen', gauss=True)
     vignette(c, 0.34)
-    meta = dict(kind='wide-night', size=[W, H], axis=ax, top=TOP, bottom=BOTTOM, half=HW, power=0.8, star=star, bow=196,
+    meta = dict(kind='wide-night', size=[W, H], axis=ax, top=TOP, bottom=BOTTOM, half=HW, power=0.8, star=star, bow=196, bow_tail=bow_tail(196, 38),
                 gift=gifts['bundle'], bulbs=[[round(x, 1), round(y, 1)] for (x, y, r) in f.bulbs])
     return c, f, meta
 
@@ -426,7 +431,7 @@ def phone_night(ss=1.0, seed=6):
     for (gx, gy, gr, ga) in ((150, 760, 560, 0.10), (540, 1000, 900, 0.06)):
         c.dab(gx, gy, gr, col(255, 170, 90), alpha=ga, mode='screen', gauss=True)
     vignette(c, 0.30)
-    meta = dict(kind='phone-night', size=[W, H], axis=ax, top=TOP, bottom=BOTTOM, half=HW, power=0.5, star=star, bow=290,
+    meta = dict(kind='phone-night', size=[W, H], axis=ax, top=TOP, bottom=BOTTOM, half=HW, power=0.5, star=star, bow=290, bow_tail=bow_tail(290, 54),
                 gift=gifts['bundle'], bulbs=[[round(x, 1), round(y, 1)] for (x, y, r) in f.bulbs])
     return c, f, meta
 
@@ -487,7 +492,7 @@ def wide_garden(ss=1.0, seed=7):
         G.lavender(c, 380 + i * 18 + rng.uniform(-6, 6), 1092, rng.uniform(80, 130), seed=50 + i, lean=rng.uniform(-0.12, 0.12))
     G.grass(c, LX, 520, 1010, H + 10, n=420, seed=8, long=40)
     G.grass(c, 1420, RX, 1010, H + 10, n=420, seed=9, long=40)
-    meta = dict(kind='wide-garden', size=[W, H], axis=ax, top=TOP, bottom=BOTTOM, half=HW, power=0.8, star=star, bow=196,
+    meta = dict(kind='wide-garden', size=[W, H], axis=ax, top=TOP, bottom=BOTTOM, half=HW, power=0.8, star=star, bow=196, bow_tail=bow_tail(196, 38),
                 gift=gifts['bundle'], bulbs=[[round(x, 1), round(y, 1)] for (x, y, r) in f.bulbs])
     return c, f, meta
 
@@ -532,7 +537,7 @@ def phone_garden(ss=1.0, seed=8):
         G.lavender(c, 800 + i * 21 + rng.uniform(-6, 6), B + 15, rng.uniform(170, 280), seed=20 + i, lean=rng.uniform(-0.12, 0.12))
     G.grass(c, L, 420, 1880, B + 10, n=260, seed=8, long=50)
     G.grass(c, 700, R, 1900, B + 10, n=260, seed=9, long=50)
-    meta = dict(kind='phone-garden', size=[W, H], axis=ax, top=TOP, bottom=BOTTOM, half=HW, power=0.5, star=star, bow=290,
+    meta = dict(kind='phone-garden', size=[W, H], axis=ax, top=TOP, bottom=BOTTOM, half=HW, power=0.5, star=star, bow=290, bow_tail=bow_tail(290, 54),
                 gift=gifts['bundle'], bulbs=[[round(x, 1), round(y, 1)] for (x, y, r) in f.bulbs])
     return c, f, meta
 

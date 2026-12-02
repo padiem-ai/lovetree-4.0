@@ -35,6 +35,8 @@ test('#1423 바탕 그림 자료: 그림 네 장이 있고 400KB 이하이며 �
     assert.ok(g.x >= 0 && g.x + g.w <= plate.width && g.y + g.h <= plate.height, kind + ' 선물 자리');
     assert.ok(g.y > plate.outline.at(-1)[0], kind + ' 선물은 나무 아래에');
     assert.ok(plate.bulbs.length >= 20, kind + ' 전구 자리');
+    // 리본 꼬리 끝은 매듭보다 아래, 나무 위쪽 삼분의 일 안에 있다.
+    assert.ok(plate.bowTail > plate.bow && plate.bowTail < plate.outline[0][0] + (plate.outline.at(-1)[0] - plate.outline[0][0]) / 3, kind + ' 리본 꼬리 끝');
     assert.match(xmasStarPhotoPolygon(kind === 'phone'), /^polygon\((?:[\d.]+% [\d.]+%,?){10}\)$/);
   }
 });
@@ -68,7 +70,8 @@ test('#1423 실제 나무 윤곽: 공 중심 전부 안쪽·돌출 최대 지름
             label+' quarter-diameter '+card.id+' '+protrusion+' / '+diameter/4);
           // 위아래로도 나무 안: 중심은 윤곽 안, 아래로 나가는 폭도 지름의 사분의 일까지.
           assert.ok(cy>=outline.tip&&cy+diameter/2-outline.bottomY<=diameter/4+1e-7,label+' 아래 돌출 '+card.id);
-          assert.ok(card.y>=geometry.crown-3.5,label+' 별 아래 리본을 덮지 않는다 '+card.id);
+          // 공(누름 상자 포함)은 리본 꼬리 끝보다 아래에 있다.
+          assert.ok(card.y>=XMAS_PLATES[layout.plate.kind].bowTail*geometry.unit-1e-7,label+' 별 아래 리본과 꼬리를 덮지 않는다 '+card.id);
           checked++;
         }
         assert.ok(layout.fitScale*layout.touchSize>=44,label+' 44px target');

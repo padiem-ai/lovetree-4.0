@@ -55,7 +55,8 @@ function fitScaleFor(geometry, edge, stageWidth, stageHeight) {
 // 줄을 나무 높이에 고르게 펴고, 줄마다 윤곽 안에 들어가는 공 수를 센다.
 function planRows(geometry, count, size, wobble) {
   const { diameter, touch, gapX, gapY } = size;
-  const first = geometry.crown + touch / 2;
+  // 맨 윗줄: 흩어도 누름 상자가 리본 꼬리 끝 위로 올라가지 않는다.
+  const first = geometry.crown + touch / 2 + wobble;
   // 맨 아랫줄: 아래로 나가는 폭도 지름의 사분의 일까지(흩는 폭만큼 더 올린다).
   const last = geometry.bottom - diameter / 4 - wobble;
   if (last < first) return { fits: count === 0, ys: [], caps: [], capacity: 0 };
