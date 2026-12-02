@@ -1446,6 +1446,14 @@ function updateEmptyHint() {
   emptyHint.style.width = Math.max(520, right - left) + 'px';
   emptyHint.style.height = Math.min(free, 320) + 'px';
 }
+// #1919: wide-info-panel.css의 판 자리(오른쪽 여백 clamp(22px,3vw,76px) + 너비 clamp(250px,21vw,350px)) + 간격 24px.
+// 넓은 화면(1200 이상)에서 짧은 보드(판이 뜨는 자리, lt1359-sparse)에만 잡는다.
+function infoPanelReserve() {
+  const w = innerWidth;
+  if (w < 1200 || !document.documentElement.classList.contains('lt1359-sparse')) return 0;
+  const clamp = (lo, v, hi) => Math.min(hi, Math.max(lo, v));
+  return Math.round(clamp(250, w * 0.21, 350) + clamp(22, w * 0.03, 76) + 24);
+}
 // 보이는 칸: 왼쪽 도구 창·오른쪽 상세 창(열려 있거나 곧 열릴 때)을 뺀 자리. 좁은 화면(760 미만)은 두 창이 아래에서 올라오므로 빼지 않는다.
 function boardSafeArea(expectDetail = false) {
   let vw = viewport.clientWidth,
@@ -1463,6 +1471,8 @@ function boardSafeArea(expectDetail = false) {
       if (r.width && r.right - vr.left < vw / 2) left = Math.max(16, r.right - vr.left + 12);
     }
     if (dt && (expectDetail || dt.classList.contains('open')) && !parseFloat(viewport.style.marginRight)) right = dt.offsetWidth + 32;
+    // #1919: 넓은 화면의 '내 트리 한눈에' 판은 오른쪽 칸을 차지한다. 보이는 칸을 판 왼쪽까지로 줄여 카드가 그 밑에 놓이지 않게 한다.
+    right = Math.max(right, infoPanelReserve());
   } else {
     /* #267: 좁은 판에서는 위에 순간 탐색 판(선택·책 열기)이, 오른쪽 아래에 시네마 단추가 카드 위에 뜬다 —
   처음 맞춤이 카드를 그 밑에 두도록 위·아래 자리를 비켜 둔다(판이 없으면 지금처럼 12px만 남긴다). */
@@ -1530,11 +1540,13 @@ function noteUserView() {
 // 기억하면 드러난 뒤 resize가 맞춤(55%)을 다시 적용해 처음 80%·기억한 자리가 무시됐다 → 처음 자리 대기로 둔다.
 // #1249: 휴대폰 일반 진입은 첫 카드부터 100% 크기로 실제 스크롤한다.
 // 명시적으로 선택한 순간으로 진입할 때는 그 카드로 이동하되 모든 카드에 닿을 수 있다.
-function wideBoardHorizontal(cards, viewportWidth, zoom) {
+// #1919: reserve는 오른쪽에 판(내 트리 한눈에)이 차지하는 폭이다. 그 왼쪽 칸 가운데에 카드를 맞춘다.
+function wideBoardHorizontal(cards, viewportWidth, zoom, reserve = 0) {
   const box = LT58Model.contentBox(cards, 0);
   if (!box || innerWidth < 1200) return null;
-  const z = Math.min(zoom, (viewportWidth - 48) / box.w);
-  return { z, x: (viewportWidth - box.w * z) / 2 - box.x * z };
+  const usable = viewportWidth - reserve;
+  const z = Math.min(zoom, (usable - 48) / box.w);
+  return { z, x: (usable - box.w * z) / 2 - box.x * z };
 }
 // #1433: 판(.boardWorld)은 첫 자리(배율·위치·넓은 화면 판 여백)를 정한 뒤에 보인다(board.css).
 // 정하기 전 모습이 먼저 그려졌다가 판 여백(left)이 바뀌면 판 전체가 밀린 것으로 잡힌다.
@@ -1603,7 +1615,7 @@ function boardStartViewInner() {
   viewMode = v.mode === 'user' ? 'user' : 'start';
   if (v.mode === 'user') userView = saved;
   else if (innerWidth >= 1200 && !(moments.length > 8 && $('#detail').classList.contains('open'))) {
-    const horizontal = wideBoardHorizontal(cards, vw, v.z);
+    const horizontal = wideBoardHorizontal(cards, vw, v.z, infoPanelReserve());
     if (horizontal) Object.assign(v, horizontal);
   }
   Object.assign(view, { x: v.x, y: v.y, z: v.z });
