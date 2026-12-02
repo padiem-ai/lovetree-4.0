@@ -2,6 +2,8 @@
 // 둘러보기는 감상 화면이 아니므로 방문 상태도 끝난다. 브라우저 뒤로 가기로 감상 화면에 돌아오면 줄이 다시 맞게 나온다.
 // 쓰기는 모의 API로만 확인한다(운영 주소에는 쓰지 않는다) — 미리보기의 즐겨찾기 요청이 감상하던 트리가 아니라
 // 누른 카드의 공유 id로 가는지 요청 경로로 잰다.
+// CI(#1961): visit-caption-1765.yml 은 이 시험이 읽는 파일(public/, server/, helpers/visit-world-1929 가 올리는 처리기와 도우미, package*.json)이
+// 바뀐 PR에서만 돈다. 새 보조 파일을 들여오면 그 워크플로의 paths 에도 더한다(tests/ci-test-coverage.test.mjs 가 잡는다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';

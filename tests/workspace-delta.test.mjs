@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addMoment, createTree, validateState, EMPTY_STATE, MAX_MOMENTS } from '../src/domain.js';
+import { addMoment, createTree, validateState, EMPTY_STATE, MAX_MOMENTS, MAX_TREES } from '../src/domain.js';
 import { createApiHandler } from '../server/http.js';
 import { createWorkspaceService } from '../server/workspace-service.js';
 import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
@@ -59,7 +59,8 @@ test('#1815 PATCH: 트리 하나만 바꾸면 그 트리만 바뀌고 다른 트
 
 test('#1815 순간 상한까지 저장하고, 넘으면 전체 저장과 변경 저장 모두 안내한다', async () => {
   const { put, patch, get } = buildHandle();
-  const almostFull = grownTree('한도 시험', MAX_MOMENTS - 2);
+  // 순간 한도가 100000이라 addMoment를 한 개씩 돌리면 O(n²)로 느려진다 — 같은 모양의 순간을 바로 만들어 둔다.
+  const almostFull = fullTree('한도 시험', MAX_MOMENTS - 1);
   const stateOf = tree => ({ version: 1, trees: [tree] });
   const initial = await put({ state: stateOf(almostFull), expectedRevision: 0, clientKey: 'limit-below' });
   assert.equal(initial.status, 200);
@@ -253,6 +254,13 @@ function deviantTree(title = '어긋난 트리') {
   const grown = addMoment(tree, { ...base, title: '둘째 줄기', relation: '이유' }, tree.moments[0].id, CLOCK);
   return { ...grown, moments: grown.moments.map(m => m.id === grown.moments[1].id ? { ...m, parentId: null } : m) };
 }
+function fullTree(title, count) {
+  const seed = grownTree(title, 1);
+  const template = seed.moments.at(-1);
+  const moments = Array.from({ length: count - seed.moments.length }, (_, index) => ({ ...template, id: `full-${index}` }));
+  return { ...seed, moments: [...seed.moments, ...moments] };
+}
+
 function grownTree(title, extra = 2) {
   let tree = createTree({ ...base, title }, CLOCK);
   for (let i = 0; i < extra; i += 1) tree = addMoment(tree, { ...base, title: `${title} 순간 ${i + 1}`, relation: '이어서' }, tree.moments[0].id, CLOCK);
@@ -410,9 +418,9 @@ test('#1871 부분 검증 PATCH: inbox는 여러 트리에 걸쳐 하나만 참�
 
 test('#1871 부분 검증 PATCH: 트리 수 상한을 넘는 합침은 400이고 저장은 바뀌지 않는다', async () => {
   const { put, patch, get } = buildHandle();
-  const trees = Array.from({ length: 50 }, (_, index) => createTree({ ...base, title: `트리 ${index}` }, CLOCK));
+  const trees = Array.from({ length: MAX_TREES }, (_, index) => createTree({ ...base, title: `트리 ${index}` }, CLOCK));
   await put({ state: { version: 1, trees }, expectedRevision: 0, clientKey: 'k-1' });
-  const over = await patch({ trees: { upsert: [createTree({ ...base, title: '쉰한 번째' }, CLOCK)] }, expectedRevision: 1, clientKey: 'k-2' });
+  const over = await patch({ trees: { upsert: [createTree({ ...base, title: '한도 넘김' }, CLOCK)] }, expectedRevision: 1, clientKey: 'k-2' });
   assert.equal(over.status, 400);
   assert.equal(over.body.error.code, 'invalid_document');
   assert.equal((await get()).body.revision, 1);
@@ -514,19 +522,19 @@ test('#1871 부분 검증 PATCH: 트리끼리 id가 겹치면 — 같은 id 업�
   assert.equal((await owner.get()).body.quarantined, undefined);
 });
 
-test('#1871 부분 검증 PATCH: 트리 49개에 새 트리 1개는 50개로 통과하고 쉰한 번째는 거절된다', async () => {
+test('#1871 부분 검증 PATCH: 트리 한도 한 개 아래에 새 트리 1개는 통과하고 한도를 넘기는 하나는 거절된다', async () => {
   const { put, patch, get } = buildHandle();
-  const trees = Array.from({ length: 49 }, (_, index) => createTree({ ...base, title: `트리 ${index}` }, CLOCK));
+  const trees = Array.from({ length: MAX_TREES - 1 }, (_, index) => createTree({ ...base, title: `트리 ${index}` }, CLOCK));
   await put({ state: { version: 1, trees }, expectedRevision: 0, clientKey: 'k-1' });
-  const fiftieth = createTree({ ...base, title: '쉰 번째' }, CLOCK);
-  assert.equal((await patch({ trees: { upsert: [fiftieth] }, expectedRevision: 1, clientKey: 'k-2' })).status, 200);
-  assert.equal((await get()).body.state.trees.length, 50);
-  const over = await patch({ trees: { upsert: [createTree({ ...base, title: '쉰한 번째' }, CLOCK)] }, expectedRevision: 2, clientKey: 'k-3' });
+  const last = createTree({ ...base, title: '마지막 한 칸' }, CLOCK);
+  assert.equal((await patch({ trees: { upsert: [last] }, expectedRevision: 1, clientKey: 'k-2' })).status, 200);
+  assert.equal((await get()).body.state.trees.length, MAX_TREES);
+  const over = await patch({ trees: { upsert: [createTree({ ...base, title: '한도 넘김' }, CLOCK)] }, expectedRevision: 2, clientKey: 'k-3' });
   assert.equal(over.status, 400);
-  // 하나를 지우면서 새 트리를 넣는 합침은 50개를 넘지 않아 통과한다.
-  const swap = await patch({ trees: { upsert: [createTree({ ...base, title: '바꿔 들어옴' }, CLOCK)], remove: [fiftieth.id] }, expectedRevision: 2, clientKey: 'k-4' });
+  // 하나를 지우면서 새 트리를 넣는 합침은 한도를 넘지 않아 통과한다.
+  const swap = await patch({ trees: { upsert: [createTree({ ...base, title: '바꿔 들어옴' }, CLOCK)], remove: [last.id] }, expectedRevision: 2, clientKey: 'k-4' });
   assert.equal(swap.status, 200);
-  assert.equal((await get()).body.state.trees.length, 50);
+  assert.equal((await get()).body.state.trees.length, MAX_TREES);
 });
 
 test('#1871 PATCH 순서 변경(전체 검증 경로)은 PUT과 같은 결과이고, 어긋난 순서는 400이다', async () => {
@@ -600,14 +608,14 @@ test('#1871 깨진 트리 보존: 전체 검증 경로(순서 변경·inbox 중�
   assert.deepEqual((await inbox.get()).body.state.trees.map(tree => tree.inbox), [true, false, false]);
   assert.equal(Buffer.compare(bytesOf(await inbox.storedBroken()), inbox.originalBytes), 0, 'inbox 중복: 깨진 트리 바이트');
 
-  // (3) 트리 수 상한 근처 — 읽히는 트리 49개 + 깨진 1개(저장소에는 50개). 하나 더하면 저장소는 51개가 되지만
-  // 읽히는 트리는 50개라 통과하고(전체 검증 경로), 읽히는 트리가 50개를 넘는 합침은 400이다.
-  const cap = await brokenDoc({ valid: 49 });
-  const fiftieth = createTree({ ...base, title: '쉰 번째' }, CLOCK);
-  assert.equal((await cap.patch({ trees: { upsert: [fiftieth] }, expectedRevision: 1, clientKey: 'k-cap-ok' })).status, 200);
-  assert.equal((await cap.get()).body.state.trees.length, 50);
+  // (3) 트리 수 상한 근처 — 읽히는 트리 (한도-1)개 + 깨진 1개. 하나 더하면 저장소는 한도를 넘지만
+  // 읽히는 트리는 한도라 통과하고(전체 검증 경로), 읽히는 트리가 한도를 넘는 합침은 400이다.
+  const cap = await brokenDoc({ valid: MAX_TREES - 1 });
+  const lastAllowed = createTree({ ...base, title: '한도 마지막' }, CLOCK);
+  assert.equal((await cap.patch({ trees: { upsert: [lastAllowed] }, expectedRevision: 1, clientKey: 'k-cap-ok' })).status, 200);
+  assert.equal((await cap.get()).body.state.trees.length, MAX_TREES);
   assert.equal(Buffer.compare(bytesOf(await cap.storedBroken()), cap.originalBytes), 0, '상한 근처 통과: 깨진 트리 바이트');
-  const over = await cap.patch({ trees: { upsert: [createTree({ ...base, title: '쉰한 번째' }, CLOCK)] }, expectedRevision: 2, clientKey: 'k-cap-over' });
+  const over = await cap.patch({ trees: { upsert: [createTree({ ...base, title: '한도 넘김' }, CLOCK)] }, expectedRevision: 2, clientKey: 'k-cap-over' });
   assert.equal(over.status, 400);
   assert.equal(Buffer.compare(bytesOf(await cap.storedBroken()), cap.originalBytes), 0, '상한 초과 거절: 깨진 트리 바이트');
   assert.equal((await cap.get()).body.revision, 2, '거절된 요청은 저장을 바꾸지 않는다');

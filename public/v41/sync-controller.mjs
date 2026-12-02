@@ -101,6 +101,17 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   const setAck = (serial, state) => { lastAcknowledgedSerial = serial; lastAcknowledgedState = serial === null ? null : state; };
   const deltaBetween = (ackSerial, ackState, nextSerial, nextState) => diffState && ackState
     ? diffState(ackState, nextState) : diffWorkspaceDelta(JSON.parse(ackSerial), JSON.parse(nextSerial));
+  // #1914(28): 덮어쓰기의 기준 본문. 화면이 읽을 때와 같은 가드를 거쳐야 바뀌지 않은 트리가 같은 글자로 견줘진다.
+  // 화면이 읽지 못하는 트리는 기준에 없으므로 덮어쓰기가 건드리지 않는다(서버 원본 그대로).
+  const overwriteBaseOf = raw => {
+    try { const read = guardWorkspaceState(raw); return read.unreadable ? null : read.state; }
+    catch { return null; }
+  };
+  // #1914(29): 보낸 뒤 답을 받지 못한 요청(uncertain)은 서버가 저장했는지 알 수 없다. 그 요청과 본문이 달라졌어도
+  // 버리고 새 키로 보내면 서버에 이미 저장된 자기 요청과 개정이 어긋나 혼자서 충돌한다. 같은 개정을 기준으로 한
+  // 미확인 요청이 남아 있는 동안에는 그것을 지켰다가 같은 키·같은 본문으로 먼저 되묻는다.
+  const holdsUnanswered = serial => !!attempt && attempt.uncertain === true && attempt.expected === revision && attempt.serial !== serial;
+  const newAttempt = (serial, state, expected = revision) => ({serial, state, expected, key:makeClientKey()});
   let lastHideFailureGeneration = null;
   let draftBackupFailed = false;
   let rateRetryCount = 0, rateTimer = null, rateWaitSeconds = null;
@@ -235,7 +246,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     dirty = true;
     editCount = draft.editCount;
     draftGeneration = Math.max(draftGeneration, draft.draftGeneration);
-    attempt = { serial: draft.serial, expected: draft.expectedRevision, key: draft.clientKey };
+    attempt = { serial: draft.serial, state: draft.state, expected: draft.expectedRevision, key: draft.clientKey };
     // #1045: 창을 닫을 때 기기에 적어 둔 분은 같은 개정이면 곧바로 이어 보낸다.
     // 서버가 이미 앞서면 일반 저장 충돌과 같은 띠·선택지를 보여 준다(자동 덮어쓰기 없음).
     if (draft.reason === 'hide') {
@@ -316,16 +327,20 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     }
     inflight = true;
     const gen = generation;
-    if (!attempt || attempt.serial !== serial || attempt.expected !== revision)
-      attempt = {serial, expected:revision, key:makeClientKey()};
+    // #1914(29): 답을 못 받은 앞 요청이 있으면 그것부터 같은 키로 되묻는다. 서버가 이미 저장했다면 복제 회신으로
+    // 개정만 맞춰 받고, 못 받았다면 이번에 저장된다. 그 뒤 이어서 고친 내용을 새 요청으로 보낸다(아래 성공 갈래).
+    const asking = holdsUnanswered(serial);
+    if (!asking && (!attempt || attempt.serial !== serial || attempt.expected !== revision))
+      attempt = newAttempt(serial, stateNow);
     const sent = attempt;
+    const sentState = sent.state ?? (sent.serial === serial ? stateNow : JSON.parse(sent.serial));
     const sentGeneration = draftGeneration;
     emit(status({phase:'syncing'}));
     // #1815 보유 저장: 서버 승인 본문을 기준으로 한 델타를 보낸다. 기준 본문이 없으면 전체 PUT이다.
     let usePatch = false, delta = null;
     if (!deltaUnusable && typeof api.patch === 'function' && lastAcknowledgedSerial !== null) {
       try {
-        delta = deltaBetween(lastAcknowledgedSerial, lastAcknowledgedState, sent.serial, stateNow);
+        delta = deltaBetween(lastAcknowledgedSerial, lastAcknowledgedState, sent.serial, sentState);
         usePatch = !!delta && (delta.trees.upsert.length > 0 || delta.trees.remove.length > 0 || delta.treeOrder !== null || delta.prefs !== null);
       } catch { delta = null; usePatch = false; }
     }
@@ -341,6 +356,16 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     catch { answer = {ok:false,status:0}; }
     inflight = false;
     if (gen !== generation) return current;
+    // #1914(29): 답이 오지 않았거나(연결 끊김·시간 초과) 중간에서 난 오류(5xx)면 이 요청이 저장됐는지 알 수 없다.
+    // 표시해 두고 다음에 같은 키로 되묻는다. 서버가 본문을 받아 판정한 답(400·404·409·413 등)이면 표시를 거둔다.
+    // 401·408·429는 이번 전송이 처리되지 않았다는 뜻일 뿐, 먼저 보낸 것이 저장됐는지는 여전히 모른다.
+    // 되묻기까지 서버 오류(5xx)로 돌아오면 더 붙잡지 않는다 — 그 본문 자체가 서버에서 매번 실패하는 경우,
+    // 고친 내용을 영영 보내지 못하게 된다. 답이 아예 없는 동안(0)에는 계속 지킨다.
+    if (!answer.ok) {
+      if (answer.status === 0) sent.uncertain = true;
+      else if (answer.status >= 500) sent.uncertain = !asking;
+      else if (![401, 408, 429].includes(answer.status)) sent.uncertain = false;
+    }
     // PATCH를 모르는 서버(405)는 같은 번호·키로 전체 PUT으로 한 번 다시 보낸다.
     if (!answer.ok && answer.status === 405 && usePatch) {
       deltaUnusable = true;
@@ -349,7 +374,9 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     if (answer.ok) {
       resetRateRetry();
       revision = answer.revision; attempt = null; editCount = 0;
-      setAck(sent.serial, stateNow);
+      setAck(sent.serial, sentState);
+      // #1914(50): 서버가 받은 기록을 이 기기 저장본에도 적는다. 읽을 때만 적으면 새로고침 직후 옛 기록이 먼저 그려진다.
+      writeCachedWorkspace(cacheStorage, activeSubject, sentState, sent.serial.length, sent.serial);
       const latestSerial = serialize(getState());
       dirty = latestSerial !== sent.serial;
       if (dirty) {
@@ -357,7 +384,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
         // 그 응답까지 보관본을 유지한다(먼저 온 성공 응답은 뒤 내용을 지우지 못한다).
         const pending = readPendingDraft(activeSubject);
         if (pending?.reason === 'hide') {
-          attempt = {serial:latestSerial,expected:revision,key:makeClientKey()};
+          attempt = newAttempt(latestSerial, getState());
           if (!savePendingDraft(attempt, 'hide')) draftBackupFailed = true;
         }
         return push();
@@ -424,10 +451,12 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     if (answer.status === 429) {
       // 서버가 받지 않은 기록은 대기를 시작하기 전에 현재 편집본으로 기기에 남긴다.
       const serialNow = serialize(getState());
-      if (!attempt || attempt.serial !== serialNow || attempt.expected !== revision)
-        attempt = {serial:serialNow,expected:revision,key:makeClientKey()};
+      let keep = attempt;
+      if (holdsUnanswered(serialNow)) keep = newAttempt(serialNow, getState());
+      else if (!attempt || attempt.serial !== serialNow || attempt.expected !== revision)
+        keep = attempt = newAttempt(serialNow, getState());
       const previous = readPendingDraft(activeSubject);
-      draftBackupFailed = !savePendingDraft(attempt, previous?.reason === 'hide' ? 'hide' : 'auth');
+      draftBackupFailed = !savePendingDraft(keep, previous?.reason === 'hide' ? 'hide' : 'auth');
       return scheduleRateRetry(answer);
     }
      if (answer.status === 409 && answer.code === 'client_key_conflict') attempt = null;
@@ -443,7 +472,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
        return emit(status({
          phase:'rejected', detail:answer.message || LABELS.rejected, actions:actions.backup,
          note: kept
-           ? '쓰던 내용은 이 기기에 남겨 두었어요. 화면을 닫아도 다음에 이어서 저장할 수 있어요.'
+           ? '쓰던 내용은 이 탭에 남겨 두었어요. 새로고침해도 이어서 저장할 수 있지만, 탭을 닫으면 사라져요.'
            : '쓰던 내용은 이 기기에도 보관하지 못했어요. 화면을 닫기 전에 백업을 내려받아 주세요.'
        }));
      }
@@ -461,19 +490,35 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   // 답을 받아 상태를 맞춘다. keepalive 몸통 한도(64KB)를 넘는 큰 기록이나 요청이 이미 나간 중이면
   // 보내지 않는 대신 미전송분을 기기 보관함에 동기로 적는다(#1045) — 다음 접속이 개정을 견줘 이어 보낸다.
   function flushOnHide() {
-    if (closed || !owned || revision === null || !dirty || current.phase === 'conflict') return false;
+    if (closed || !owned || revision === null || !dirty) return false;
     const stateNow = getState();
     const serial = serialize(stateNow);
+    if (current.phase === 'conflict') {
+      // #1914(30): 충돌 중에도 이 화면에서 고친 내용은 기기에 남긴다 — 띠가 "따로 보관해 둘게요"라고 알리는데
+      // 숨김 보관을 건너뛰어, 탭이 숨었다 다시 열리면 고친 내용이 사라졌다. 보내지는 않는다(덮어쓸지는 사용자가 고른다).
+      // 보관본의 개정은 충돌한 요청이 기준 삼았던 옛 개정 그대로 둔다. 지금 서버 개정을 적으면 다시 열 때
+      // 충돌 없이 이어 보내져 다른 곳의 기록을 묻지 않고 덮어쓴다.
+      if (!attempt) return false;
+      const kept = attempt.serial === serial ? attempt : newAttempt(serial, stateNow, attempt.expected);
+      draftBackupFailed = !savePendingDraft(kept, 'hide');
+      if (!draftBackupFailed) lastHideFailureGeneration = null;
+      return false;
+    }
     if (!inflight && !attempt && lastAcknowledgedSerial !== null && serial === lastAcknowledgedSerial) {
       dirty = false; editCount = 0;
       clearAcknowledgedDraft(serial, draftGeneration);
       draftBackupFailed = false;
       return false;
     }
-    if (!attempt || attempt.serial !== serial || attempt.expected !== revision)
-      attempt = {serial, expected:revision, key:makeClientKey()};
+    // 답을 못 받은 앞 요청(#1914 29)은 버리지 않는다 — 보관본만 지금 본문으로 새 키를 달아 남긴다.
+    // 아직 답을 기다리는 중인 요청도 마찬가지다. 여기서 새 요청으로 갈아 두면, 그 답이 끝내 오지 않았을 때
+    // 무엇을 되물어야 하는지 잊는다.
+    const unanswered = holdsUnanswered(serial) || (inflight && !!attempt && attempt.serial !== serial && attempt.expected === revision);
+    if (!unanswered && (!attempt || attempt.serial !== serial || attempt.expected !== revision))
+      attempt = newAttempt(serial, stateNow);
+    const kept = unanswered ? newAttempt(serial, stateNow) : attempt;
     // 숨기기 전에 먼저 동기 보관한다. 작은 keepalive도 네트워크가 끊기면 도달하지 않는다.
-    const saved = savePendingDraft(attempt, 'hide');
+    const saved = savePendingDraft(kept, 'hide');
     const previousFailure = draftBackupFailed;
     draftBackupFailed = !saved;
     if (saved) lastHideFailureGeneration = null;
@@ -490,19 +535,21 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     }
     // keepalive는 글자 수가 아니라 실제 요청 본문의 UTF-8 바이트로 판단한다.
     // 64KiB 한도에 헤더·부가 필드를 위한 여유를 둔다. 보유 저장은 델타 본문으로 잰다.
+    // 크기는 실제로 먼저 나갈 요청으로 잰다(답을 못 받은 앞 요청이 있으면 push가 그것부터 되묻는다).
+    const going = attempt, goingState = going.state ?? stateNow;
     let requestBody;
     if (!deltaUnusable && typeof api.patch === 'function' && lastAcknowledgedSerial !== null) {
       let delta = null;
-      try { delta = deltaBetween(lastAcknowledgedSerial, lastAcknowledgedState, serial, stateNow); } catch {}
+      try { delta = deltaBetween(lastAcknowledgedSerial, lastAcknowledgedState, going.serial, goingState); } catch {}
       const hasDelta = !!delta && (delta.trees.upsert.length > 0 || delta.trees.remove.length > 0 || delta.treeOrder !== null || delta.prefs !== null);
       requestBody = hasDelta
-        ? {expectedRevision:revision,clientKey:attempt.key,expectedSubject:activeSubject,trees:delta.trees,
+        ? {expectedRevision:revision,clientKey:going.key,expectedSubject:activeSubject,trees:delta.trees,
             ...(delta.treeOrder !== null ? {treeOrder:delta.treeOrder} : {}), ...(delta.prefs !== null ? {prefs:delta.prefs} : {})}
-        : {state:JSON.parse(serial),expectedRevision:revision,clientKey:attempt.key,expectedSubject:activeSubject};
+        : {state:JSON.parse(going.serial),expectedRevision:revision,clientKey:going.key,expectedSubject:activeSubject};
     } else {
-      requestBody = {state:JSON.parse(serial),expectedRevision:revision,clientKey:attempt.key,expectedSubject:activeSubject};
+      requestBody = {state:JSON.parse(going.serial),expectedRevision:revision,clientKey:going.key,expectedSubject:activeSubject};
     }
-    if (inflight || ('state' in requestBody && serial.length > 60000)) return false;
+    if (inflight || ('state' in requestBody && going.serial.length > 60000)) return false;
     const bytes = new TextEncoder().encode(JSON.stringify(requestBody)).byteLength;
     if (bytes > 60000) return false;
     void push({ keepalive: true });
@@ -518,7 +565,10 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       const peek = await api.peekRevision();
       if (gen !== generation || dirty || inflight) return current;
       if (peek.ok && peek.summary === true && peek.revision === revision) return current;
-      if (!(peek.ok && peek.summary === true)) peekUnusable = true;
+      // #1914(50): 요약을 모르는 서버로 확인됐을 때만 이 세션에서 요약을 그만 묻는다. 연결이 잠깐 끊기거나 서버가
+      // 잠깐 답하지 못한 실패(0·408·429·5xx)까지 그렇게 보면, 그 뒤로는 확인할 때마다 문서 전체를 받는다.
+      const briefFailure = !peek.ok && (peek.status === 0 || peek.status === 408 || peek.status === 429 || peek.status >= 500);
+      if (!(peek.ok && peek.summary === true) && !briefFailure) peekUnusable = true;
     }
     const result = await api.get();
     if (gen !== generation || dirty || inflight) return current;
@@ -536,7 +586,8 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     if (current.phase === 'conflict') { dirty = true; editCount += 1; return emit(current); }
     if (!inflight && lastAcknowledgedSerial !== null &&
         serialize(getState()) === lastAcknowledgedSerial &&
-        (!attempt || current.phase === 'throttled')) {
+        // #1914(29): 답을 못 받은 요청이 남아 있으면 서버가 그것을 저장했을 수 있다 — 같다고 단정하지 않고 되묻는 길로 보낸다.
+        (!attempt || (current.phase === 'throttled' && attempt.uncertain !== true))) {
       // 마지막 서버 승인 본문으로 돌아왔으면 429 예약도 해제하고 새 PUT를 만들지 않는다.
       if (current.phase === 'throttled') resetRateRetry();
       attempt = null;
@@ -551,10 +602,12 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       dirty = true; editCount += 1; draftGeneration += 1;
       // 429 대기 중 고친 본문은 기존 세대 보호 규칙으로 즉시 보관한다. PUT는 예약 재시도만 보낸다.
       const serial = serialize(getState());
-      if (!attempt || attempt.serial !== serial || attempt.expected !== revision)
-        attempt = {serial,expected:revision,key:makeClientKey()};
+      let keep = attempt;
+      if (holdsUnanswered(serial)) keep = newAttempt(serial, getState());
+      else if (!attempt || attempt.serial !== serial || attempt.expected !== revision)
+        keep = attempt = newAttempt(serial, getState());
       const previous = readPendingDraft(activeSubject);
-      draftBackupFailed = !savePendingDraft(attempt, previous?.reason === 'hide' ? 'hide' : 'auth');
+      draftBackupFailed = !savePendingDraft(keep, previous?.reason === 'hide' ? 'hide' : 'auth');
       return showRateStatus();
     }
     dirty = true; editCount += 1; draftGeneration += 1; const gen = generation, ticket = ++queued;
@@ -608,6 +661,11 @@ export function createSyncController({getState, replaceState, api, draftStorage 
           actions:[{name:'pull',label:'최신 기록 불러오기'},{name:'force',label:'이 화면 것으로 덮어쓰기'}]}));
       }
       revision = result.revision; attempt = null; editCount = 0;
+      // #1914(28): 덮어쓰기는 방금 읽은 서버 기록을 기준으로 삼는다. 충돌 전의 옛 확인본과 견주면 이 화면에서 고친
+      // 트리만 올라가 다른 곳에서 바뀐 트리가 서버에 남고(화면과 서버가 어긋난 채 '동기화됨'), 서버에서 이미 지워진
+      // 트리를 또 지우라고 보내 404가 되풀이됐다. 기준을 세울 수 없으면 확인본을 비워 전체 저장으로 보낸다.
+      { const base = result.serverStateSerial === null ? null : overwriteBaseOf(result.state);
+        setAck(base ? serialize(base) : null, base); }
       emit(status({phase:'rejected'}));
       return push();
     }
