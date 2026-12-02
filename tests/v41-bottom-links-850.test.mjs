@@ -730,3 +730,57 @@ test('공지 띠 닫기·링크 단추는 짧은 가로 화면에서 보기 단�
     }
   } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
 });
+
+
+// #1940 31번: 공지가 비었을 때 빈 안내가 있고, 못 받았을 때는 비었다고 하지 않고 실패와 '다시 시도'를 보인다.
+test('#1940 31번 공지 창: 빈 안내·읽기 실패 안내와 다시 시도(44px 이상), 글자 대비 4.5:1 이상(1440·390 밤·정원)', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 300000 }, async () => {
+  const { openShellState, CONTRAST_FN } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const rows = [];
+  try {
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
+      const open = async (options) => {
+        const opened = await openShellState(browser, origin, { kind: 'member', screen: 'book', width, height, theme, ...options });
+        await opened.page.evaluate(() => document.getElementById('notices-link').click());
+        await opened.page.waitForFunction(() => document.getElementById('notices-panel')?.open, null, { timeout: 15000 });
+        return opened;
+      };
+      const label = `${width}×${height} ${theme}`;
+      // 비었을 때
+      const empty = await open({ notices: { items: [], active: [] } });
+      try {
+        await empty.page.waitForSelector('#notices-list .lt-state[data-kind=empty]', { timeout: 10000 });
+        const m = await empty.page.evaluate(() => { const list = document.getElementById('notices-list'); const r = list.getBoundingClientRect(); return { text: list.innerText.replace(/\s+/g, ' '), h: r.height, w: r.width }; });
+        rows.push({ label, empty: m });
+        assert.match(m.text, /공지가 아직 없어요/, label + ': 빈 안내 제목(' + m.text + ')');
+        assert.match(m.text, /새 공지가 올라오면/, label + ': 앞으로 어떻게 되는지');
+        assert.ok(m.h >= 60, label + ': 빈 안내가 자리를 차지한다(높이 ' + Math.round(m.h) + ')');
+        for (const sel of ['#notices-list .lt-state-title', '#notices-list .lt-state-detail']) {
+          const c = await empty.page.evaluate(CONTRAST_FN, sel);
+          assert.ok(c.ratio >= 4.5, label + ': ' + sel + ' 글자 대비 ' + c.ratio);
+        }
+        assert.deepEqual(empty.errors, [], label + ': 화면 오류 없음');
+      } finally { await empty.ctx.close(); }
+      // 못 받았을 때
+      const failed = await open({ fail: { notices: 500 } });
+      try {
+        await failed.page.waitForSelector('#notices-list .lt-state[data-kind=failed]', { timeout: 10000 });
+        const m = await failed.page.evaluate(() => { const list = document.getElementById('notices-list'); const b = list.querySelector('button').getBoundingClientRect(); return { text: list.innerText.replace(/\s+/g, ' '), button: list.querySelector('button').textContent.trim(), w: b.width, h: b.height }; });
+        rows.push({ label, failed: m });
+        assert.match(m.text, /공지를 불러오지 못했어요/, label + ': 실패 안내(' + m.text + ')');
+        assert.doesNotMatch(m.text, /공지가 아직 없어요/, label + ': 못 받은 것을 비었다고 하지 않는다');
+        assert.equal(m.button, '다시 시도', label + ': 다시 시도 단추');
+        assert.ok(m.w >= 44 && m.h >= 44, label + ': 누름 영역 44×44 이상');
+        failed.fail.notices = 0;
+        await failed.page.locator('#notices-list button').click();
+        await failed.page.waitForSelector('#notices-list .lt-state[data-kind=empty]', { timeout: 10000 });
+      } finally { await failed.ctx.close(); }
+    }
+  } finally {
+    console.log('#1940 31번 공지 빈 화면·실패', JSON.stringify(rows));
+    await browser.close();
+    await new Promise((ok) => server.close(ok));
+  }
+});

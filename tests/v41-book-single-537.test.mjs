@@ -1463,3 +1463,87 @@ test('#1871 실제 화면: 순간이 많은 공개 책도 첫 그림·쪽 넘기
     server.close();
   }
 });
+
+
+// #1940 20번: 순간을 지우면 확인 창에 제목이 있고 쉬운 말로 묻는다. 지운 뒤 '되돌리기' 알림은 읽는 글 위에 뜨지 않고
+// 위쪽 띠(저장 실패 띠와 같은 부품)에 자리를 잡는다 — 글과 겹침 0, 단추 44px 이상, 누르면 순간이 돌아온다. 가짜 서버만 쓴다.
+test('#1940 20번 순간 삭제: 확인 창에 제목, 되돌리기는 읽는 글을 가리지 않는 위쪽 띠(1440·390 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip && REQUIRE) assert.fail(skip);
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await serve(ROOT);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  const rows = [];
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
+      const { ctx, page, errors } = await openShellState(browser, base, { kind: 'member', screen: 'book', width, height, theme, touch: width < 800 });
+      const label = `${width}×${height} ${theme}`;
+      try {
+        const frame = page.frames().find((f) => f.url().includes('track59-sketchbook'));
+        const count = () => page.evaluate(() => window.LT41.tree.moments.length);
+        const before = await count();
+        await frame.locator('text=고치기').first().click();
+        await page.waitForSelector('#write-panel[open]', { timeout: 15000 });
+        await page.locator('#delete-moment').click();
+        await page.waitForSelector('#lt-confirm[open]', { timeout: 15000 });
+        const dialog = await page.evaluate(() => {
+          const d = document.getElementById('lt-confirm');
+          const title = d.querySelector('.lt-confirm-title');
+          const r = d.getBoundingClientRect(), t = title.getBoundingClientRect();
+          return { title: title.textContent.trim(), titleShown: !title.hidden && t.height > 0, labelledby: d.getAttribute('aria-labelledby'), message: d.querySelector('.lt-confirm-message').textContent.trim(), buttons: [...d.querySelectorAll('button')].map((b) => b.textContent.trim()), box: { x: r.left, y: r.top, r: r.right, b: r.bottom }, vw: innerWidth, vh: innerHeight };
+        });
+        assert.equal(dialog.title, '이 순간을 삭제할까요?', label + ': 확인 창 제목');
+        assert.ok(dialog.titleShown, label + ': 제목이 보인다');
+        assert.equal(dialog.labelledby, 'lt-confirm-title', label + ': 창 이름은 제목');
+        assert.doesNotMatch(dialog.message, /자식|해제/, label + ': 어려운 말을 쓰지 않는다(' + dialog.message + ')');
+        assert.deepEqual(dialog.buttons, ['취소', '삭제'], label + ': 단추 이름');
+        assert.ok(dialog.box.x >= 0 && dialog.box.r <= dialog.vw && dialog.box.y >= 0 && dialog.box.b <= dialog.vh, label + ': 확인 창이 화면 안');
+        await page.locator('#lt-confirm-ok').click();
+        await page.waitForSelector('#undo-feedback:not([hidden])', { timeout: 10000 });
+        await page.waitForTimeout(500);
+        const m = await page.evaluate(() => {
+          const strip = document.getElementById('undo-feedback');
+          const toast = document.getElementById('toast');
+          const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+          const frameEl = document.querySelector('#view');
+          const fr = frameEl.getBoundingClientRect();
+          const sb = box(strip);
+          // 읽는 글(책 안의 보이는 글자)과 띠가 겹치는 곳을 센다.
+          const doc = frameEl.contentDocument;
+          const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+          let overlaps = 0;
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+            if (!n.textContent.trim()) continue;
+            const cs = doc.defaultView.getComputedStyle(n.parentElement);
+            if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) < 0.05) continue;
+            const range = doc.createRange(); range.selectNodeContents(n);
+            for (const rc of range.getClientRects()) {
+              const w = Math.min(rc.right + fr.left, sb.r) - Math.max(rc.left + fr.left, sb.x), h = Math.min(rc.bottom + fr.top, sb.b) - Math.max(rc.top + fr.top, sb.y);
+              if (w > 1 && h > 1) overlaps++;
+            }
+          }
+          const undo = strip.querySelector('button');
+          return { text: strip.innerText.replace(/\s+/g, ' '), strip: sb, stageTop: box(document.getElementById('stage')).y, toastText: toast && !toast.hidden ? toast.textContent : '', undo: undo ? box(undo) : null, undoText: undo?.textContent.trim(), overlaps, vw: innerWidth };
+        });
+        rows.push({ label, ...m });
+        assert.match(m.text, /지웠어요/, label + ': 지웠다는 말');
+        assert.equal(m.undoText, '되돌리기', label + ': 되돌리기 단추');
+        assert.ok(m.undo.w >= 44 && m.undo.h >= 44, label + ': 되돌리기 누름 영역 44×44 이상(' + Math.round(m.undo.w) + '×' + Math.round(m.undo.h) + ')');
+        assert.ok(m.strip.x >= 0 && m.strip.r <= m.vw + 1, label + ': 띠가 화면 안');
+        assert.ok(m.stageTop >= m.strip.b - 1, label + ': 띠가 자리를 차지해 화면(책)이 그 아래로 내려간다(띠 아래 ' + Math.round(m.strip.b) + ', 책 위 ' + Math.round(m.stageTop) + ')');
+        assert.equal(m.overlaps, 0, label + ': 읽는 글과 겹치지 않는다');
+        assert.doesNotMatch(m.toastText, /지웠어요/, label + ': 떠 있는 알림으로는 따로 알리지 않는다');
+        assert.equal(await count(), before - 1, label + ': 순간이 하나 줄었다');
+        await page.locator('#undo-actions button').click();
+        await page.waitForFunction((n) => window.LT41.tree.moments.length === n, before, { timeout: 15000 });
+        await page.waitForSelector('#undo-feedback[hidden]', { state: 'attached', timeout: 10000 });
+        assert.deepEqual(errors, [], label + ': 화면 오류 없음');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    console.log('#1940 20번 삭제 뒤 되돌리기 띠', JSON.stringify(rows));
+    if (browser) await browser.close().catch(() => {});
+    await new Promise((ok) => server.close(ok));
+  }
+});

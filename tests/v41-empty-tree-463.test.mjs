@@ -195,6 +195,93 @@ test('#1488 낮은 화면의 빈 상태: 로그인 단추가 화면 안·알림�
   }
 });
 
+// #1940 4번: 처음 기록을 읽다 실패하면(서버 오류) '로그인하면 내 책이 보여요'가 아니라 무엇이 안 됐는지와 '다시 시도'를 보인다.
+// 로그인한 회원에게 로그인하라고 하지 않는다. 다시 시도하면 서버 기록으로 열린다. 가짜 서버만 쓴다.
+test('#1940 4번 처음 읽기 실패: 로그인 안내 대신 실패 문구와 다시 시도 단추, 누르면 내 기록으로 열린다', { skip: skip970 || !REQUIRE970 ? skip970 || 'LT_970_REQUIRE=1 일 때 실행' : false, timeout: 240000 }, async () => {
+  const { openShellState, BOX_FN, CONTRAST_FN } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium970.launch({ headless: true });
+  const rows = [];
+  try {
+    for (const [screen, width, height, theme] of [['book', 1440, 900, 'night'], ['book', 390, 844, 'garden'], ['shelf', 1440, 900, 'garden'], ['board', 390, 844, 'night']]) {
+      const fail = { workspace: 500 };
+      const { ctx, page, errors } = await openShellState(browser, origin, { kind: 'member', screen, width, height, theme, fail });
+      const label = `${screen} ${width}×${height} ${theme}`;
+      try {
+        const m = await page.evaluate((boxSrc) => {
+          const box = new Function('return ' + boxSrc)();
+          const empty = document.getElementById('empty');
+          const buttons = [...empty.querySelectorAll('button')].filter((b) => box(b)).map((b) => ({ t: b.textContent.trim(), b: box(b), primary: b.classList.contains('primary') }));
+          return { visible: !!box('#empty'), h1: empty.querySelector('h1').textContent.trim(), p: empty.querySelector('p').textContent.trim(), buttons, vw: innerWidth, vh: innerHeight, art: !!box('#empty .empty-tree-art') };
+        }, BOX_FN.toString());
+        rows.push({ label, ...m });
+        assert.ok(m.visible, `${label}: 실패 안내가 보인다`);
+        assert.match(m.h1, /불러오지 못했어요/, `${label}: 무엇이 안 됐는지 말한다(${m.h1})`);
+        assert.doesNotMatch(m.h1 + m.p, /로그인/, `${label}: 로그인한 회원에게 로그인하라고 하지 않는다`);
+        assert.deepEqual(m.buttons.map((b) => b.t), ['다시 시도'], `${label}: 단추는 '다시 시도' 하나`);
+        const retry = m.buttons[0];
+        assert.ok(retry.primary, `${label}: '다시 시도'가 주 단추`);
+        assert.ok(retry.b.w >= 44 && retry.b.h >= 44, `${label}: 누름 영역 44×44 이상(${retry.b.w}×${retry.b.h})`);
+        assert.ok(retry.b.x >= 0 && retry.b.r <= m.vw && retry.b.b <= m.vh, `${label}: 단추가 화면 안에 있다`);
+        assert.equal(m.art, false, `${label}: 비어 있다는 그림은 실패 화면에 쓰지 않는다`);
+        // 글자 대비 4.5:1 이상(제목은 큰 글자 3:1) — 정원에서 흐려지지 않는다.
+        for (const [sel, min] of [['#empty h1', 3], ['#empty p', 4.5], ['#empty-records', 4.5]]) {
+          const c = await page.evaluate(CONTRAST_FN, sel);
+          assert.ok(c.ratio >= min, `${label}: ${sel} 글자 대비 ${c.ratio} (기준 ${min})`);
+        }
+        // 다시 시도: 서버가 돌아오면 내 기록으로 열린다.
+        fail.workspace = 0;
+        await page.click('#empty-records');
+        await page.waitForFunction(() => window.LT41?.source === 'server' && document.getElementById('empty')?.hidden === true, null, { timeout: 30000 });
+        assert.deepEqual(errors, [], `${label}: 화면 오류 없음`);
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    console.log('#1940 4번 읽기 실패 책·서재·보드', JSON.stringify(rows));
+    await browser.close();
+    await new Promise((ok) => server.close(ok));
+  }
+});
+
+// #1940 26번: 뜻 모를 말. 트리가 하나도 없는 새 회원은 '모아둔 순간'이 무엇인지 모른다 — 처음이라 새로 만들어진다고 말해 준다.
+// 담기 창의 '초안으로 보기'는 '확인하고 담기'로, 설정의 '지금 방식/새 방식'은 무엇이 다른지 보이는 이름으로 바꿨다.
+test('#1940 26번 쉬운 말: 새 회원의 담기 줄은 새로 만들어진다고 말하고, 초안·지금 방식·새 방식을 쓰지 않는다', { skip: skip970 || !REQUIRE970 ? skip970 || 'LT_970_REQUIRE=1 일 때 실행' : false, timeout: 240000 }, async () => {
+  const { openShellState } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium970.launch({ headless: true });
+  const rows = [];
+  try {
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
+      const { ctx, page, errors } = await openShellState(browser, origin, { kind: 'member', screen: 'book', width, height, theme, emptyAccount: true });
+      const label = `${width}×${height} ${theme}`;
+      try {
+        await page.evaluate(() => (document.getElementById('write-menu') || document.getElementById('mobile-add')).click());
+        await page.waitForSelector('#write-panel[open]', { timeout: 15000 });
+        await page.waitForTimeout(400);
+        const m = await page.evaluate(() => ({
+          line: document.getElementById('quick-tree-line')?.textContent.trim(), scout: document.getElementById('quick-scout')?.textContent.trim(),
+          panelText: document.getElementById('write-panel').innerText.replace(/\s+/g, ' '),
+          cleanup: [...document.querySelectorAll('#settings-cleanup-choices button')].map((b) => b.textContent.trim())
+        }));
+        rows.push({ label, ...m });
+        assert.match(m.line, /새로 만들어/, label + ': 트리가 없으면 새로 만들어진다고 말한다(' + m.line + ')');
+        assert.equal(m.scout, '확인하고 담기', label + ': 담기 전 확인 단추 이름');
+        assert.doesNotMatch(m.panelText, /초안/, label + ': 담기 창에 어려운 말(초안)이 없다');
+        assert.equal(m.cleanup.length, 2, label + ': 정리 방식은 둘');
+        for (const name of m.cleanup) assert.doesNotMatch(name, /지금|새 방식/, label + ': 때를 가리키는 이름이 아니다(' + name + ')');
+        assert.deepEqual(m.cleanup, ['목록으로 옮기기', '카드로 옮기기'], label + ': 정리 방식 이름');
+        assert.deepEqual(errors, [], label + ': 화면 오류 없음');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    console.log('#1940 26번 쉬운 말', JSON.stringify(rows));
+    await browser.close();
+    await new Promise((ok) => server.close(ok));
+  }
+});
+
 
 test('#1434 순간 0개 트리는 책 화면 여섯 조건에서 오류 없이 안내한다', {skip: skip970 || !REQUIRE970 ? skip970 || 'LT_970_REQUIRE=1 일 때 실행' : false, timeout: 180000}, async () => {
   if (skip970) assert.fail(skip970);
