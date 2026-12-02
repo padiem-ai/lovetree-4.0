@@ -584,6 +584,13 @@ export function editMoment(tree, id, input, clock = new Date().toISOString()) {
       else if (boardLayoutOf(input)[key]) edited[key] = boardLayoutOf(input)[key];
     }
     if (next.url !== m.url && !next.mediaMetadata) delete edited.mediaMetadata;
+    // #1922 6: 시작·끝을 비우고 저장하면 저장된 구간을 지운다(비운 값을 옛 값으로 되돌리지 않는다).
+    for (const key of ['startSeconds', 'endSeconds']) {
+      if (!Object.hasOwn(input, key)) continue;
+      if (input[key] === '' || input[key] === null || input[key] === undefined) {
+        if (!Object.hasOwn(next, key)) delete edited[key];
+      }
+    }
     return edited;
   }) };
 }
