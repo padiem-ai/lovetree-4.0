@@ -603,7 +603,7 @@ async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=
    }
    trees.push(tree);
   }
-  await workspace.write(principal(account.subject),{state:{version:1,trees},expectedRevision:0,clientKey:'seed'});
+  await workspace.write(principal(account.subject),{state:{version:1,trees,...(account.prefs?{prefs:account.prefs}:{})},expectedRevision:0,clientKey:'seed'});
   for(const tree of trees){
    const shareId='share'+String(++n).padStart(20,'0');
    rows.push(await shareRepo.create({productId:PRODUCT,shareId,subjectId:account.subject,treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:tree.moments.length}));
@@ -1476,4 +1476,76 @@ test('숨긴 공유는 트리 커뮤니티 읽기·쓰기 경로에서 404를 �
  const after=communityRepo.inspect();
  for(const key of ['comments','reactions','favorites','reports','blocks'])
   assert.deepEqual(after[key],before[key],key+' 기존 행 보존');
+});
+
+test('#1443 개인 페이지: 공개한 것만 허용 목록으로, 없는 아이디·공개 0개·차단 양쪽·옛 아이디·시험 계정은 같은 404',async()=>{
+ const ownerId='internal-owner-1443',quietId='internal-quiet-1443',aiId='internal-ai-1443',testerId='internal-tester-1443';
+ const handles={[ownerId]:'tree_keeper',[quietId]:'quiet_fan',[aiId]:'ai_friend',[testerId]:'tester_fan'};
+ const handleRepo={
+  subjectForHandle:async({productId,handle})=>{assert.equal(productId,PRODUCT);return Object.keys(handles).find(id=>handles[id]===handle)||null;},
+  // 저장소가 다른 칸을 함께 돌려줘도 공개 아이디만 쓴다.
+  handlesFor:async({subjectIds})=>new Map(subjectIds.filter(id=>handles[id]).map(id=>[id,{handle:handles[id],email:'owner-1443@example.com',displayName:'실명홍길동'}]))
+ };
+ const make=(title,videoId,extra={})=>({title,moments:[{title,url:videoId?SHORTS_URL(videoId):'',date:'2026-10-0'+(extra.day||1),keywords:['가수:가수A'],...(extra.thumb?{mediaMetadata:{thumbnail:extra.thumb}}:{})}]});
+ let privateId='',offId='';
+ const d=await tagSetup({
+  accounts:[
+   {subject:ownerId,prefs:{displayName:'실명홍길동',dateStyle:'dot'},trees:[make('공개 하나','aaaa1111111',{day:2}),make('공개 둘','',{day:3,thumb:'https://i.ytimg.com/vi/bbbb2222222/hqdefault.jpg'}),make('숨김 트리','cccc3333333'),make('비공개-비밀-트리','dddd4444444'),make('소개끈-트리','eeee5555555')]},
+   {subject:quietId,trees:[make('조용한 비공개','ffff6666666')]},
+   {subject:aiId,trees:[make('명예회원 트리','gggg7777777')]},
+   {subject:testerId,trees:[make('시험 계정 트리','hhhh8888888')]}
+  ],
+  isPrivateTree:(p,s,t)=>t===privateId||s===quietId,
+  hiddenShareIds:['share'+String(3).padStart(20,'0')],
+  blocks:[['viewer-blocker',ownerId],[ownerId,'viewer-blocked']],
+  aiSubjects:[aiId],testerSubjects:[testerId],
+  handleRepo
+ });
+ privateId=d.shareRows[3].treeId;offId=d.shareRows[4].treeId;
+ await d.discoverRepo.set({productId:PRODUCT,subjectId:ownerId,treeId:offId,discover:false});
+ const read=(handle,account)=>call(d.handle,'GET','/api/public/people/'+handle,{account});
+ const guest=await read('tree_keeper');
+ assert.equal(guest.status,200,'로그아웃 상태에서도 읽는다');
+ assert.match(guest.headers['cache-control'],/no-store/);
+ const body=guest.body;
+ assert.deepEqual(Object.keys(body),['person','trees','moments']);
+ assert.deepEqual(body.person,{handle:'tree_keeper',treeCount:2,lastMomentDate:'2026-11-01'});
+ assert.deepEqual(body.trees.map(tree=>tree.title).sort(),['공개 둘','공개 하나']);
+ for(const tree of body.trees){
+  assert.deepEqual(Object.keys(tree),['shareId','title','subject','momentCount','view','cover']);
+  assert.deepEqual(Object.keys(tree.cover),['thumbnailUrl','type','vertical']);
+  assert.equal(tree.momentCount,3);
+ }
+ assert.ok(body.moments.length>0&&body.moments.length<=6);
+ for(const moment of body.moments){
+  assert.deepEqual(Object.keys(moment),['shareId','title','treeTitle','date','thumbnail','vertical']);
+  assert.ok(['공개 둘','공개 하나'].includes(moment.treeTitle),'공개 트리의 순간만');
+ }
+ assert.ok(body.moments.some(moment=>moment.title==='공개 하나'&&moment.vertical===true&&/aaaa1111111/.test(moment.thumbnail)));
+ // 응답 글자 어디에도 내부 id·비공개·숨김·소개 끈 트리·메모·실명·이메일이 없다.
+ const text=JSON.stringify(body);
+ const stored=await d.workspaceRepo.load({productId:PRODUCT,subjectId:ownerId});
+ const internalIds=[ownerId,...readStoredDocument(stored.doc).state.trees.flatMap(tree=>[tree.id,...tree.moments.map(moment=>moment.id)])];
+ for(const value of [...internalIds,'비공개-비밀-트리','숨김 트리','소개끈-트리','dddd4444444','기록','실명홍길동','owner-1443@example.com','"note"','"treeId"','"subjectId"','"email"','displayName','dateStyle'])
+  assert.ok(!text.includes(value),value+' 는 개인 페이지 응답에 없어야 한다');
+ // 보는 사람이 나 자신이어도 같은 공개 범위다.
+ assert.deepEqual((await read('tree_keeper',ownerId)).body,body);
+ // AI 명예회원은 같은 모양에 표시 한 비트.
+ const ai=await read('ai_friend');
+ assert.equal(ai.status,200);
+ assert.equal(ai.body.person.aiTester,true);
+ // 없는 페이지는 모두 같은 몸통·머리말이다(차단 사실을 드러내지 않는다).
+ const missing=await read('missing_fan');
+ assert.equal(missing.status,404);
+ assert.deepEqual(missing.body,{error:{code:'person_not_found',message:'없는 페이지예요.'}});
+ const cases=[['quiet_fan'],['tester_fan'],['tree_keeper','viewer-blocker'],['tree_keeper','viewer-blocked'],['ab'],['admin'],['%E0'],['TREE_KEEPER%2Fx']];
+ for(const [handle,account] of cases){
+  const answer=await read(handle,account);
+  assert.deepEqual({status:answer.status,body:answer.body,headers:answer.headers},{status:404,body:missing.body,headers:missing.headers},handle+' '+(account||'guest'));
+ }
+ assert.equal((await read('TREE_KEEPER')).status,200,'대문자도 같은 아이디');
+ // 아이디를 바꾸면 옛 주소는 없는 페이지다.
+ handles[ownerId]='new_keeper';
+ assert.deepEqual((await read('tree_keeper')).body,missing.body);
+ assert.equal((await read('new_keeper')).status,200);
 });
