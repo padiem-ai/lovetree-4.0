@@ -1,0 +1,158 @@
+// #1929 시험 도우미 — 진짜 서버 처리기(공유·커뮤니티·내 소식·저장)를 메모리 저장소에 올려 놓고
+// 빌드한 화면(dist 또는 public)을 같은 주소에서 내준다. 로그인은 가짜 쿠키 하나(lt_fake=<이름>)로 나눈다.
+// 운영 주소·운영 DB는 건드리지 않는다. 이 파일은 시험 전용이다.
+import { createServer } from 'node:http';
+import { createReadStream, existsSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createTree, addMoment } from '../../src/domain.js';
+import { createWorkspaceService } from '../../server/workspace-service.js';
+import { createMemoryWorkspaceRepo } from '../../server/testing/memory-workspace-repo.js';
+import { createMemoryShareRepo } from '../../server/testing/memory-share-repo.js';
+import { createMemoryCommunityRepo } from '../../server/testing/memory-community-repo.js';
+import { createMemoryTreeVisibilityRepo } from '../../server/testing/memory-tree-visibility-repo.js';
+import { createMemoryAccountRepo } from '../../server/testing/memory-account-repo.js';
+import { createShareHandler, createShareService } from '../../server/share-service.js';
+import { createCommunityHandler, createCommunityService } from '../../server/community-service.js';
+import { createMomentCommunityHandler, createMomentCommunityService } from '../../server/moment-community-service.js';
+import { createMyNewsHandler, createMyNewsService } from '../../server/my-news-service.js';
+import { createAccountService } from '../../server/account-service.js';
+import { createApiHandler, createNodeHandler } from '../../server/http.js';
+import { handlerForPath } from '../../server/route-handler.mjs';
+import { createRateLimiter } from '../../server/rate-limit.js';
+import { ApiError } from '../../server/errors.js';
+import { createTreePreview } from '../../functions/_lib/tree-preview.mjs';
+import { listenOnSafePort } from './safe-port.mjs';
+import { distOrPublic } from './screen-audit.mjs';
+
+const REPO = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const PRODUCT = 'lovetree-test';
+const DAY = 24 * 60 * 60 * 1000;
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
+export const WORLD_ACCOUNTS = Object.freeze({
+  owner: { handle: 'owner-garden', signupDaysAgo: 90, email: 'owner@example.test' },
+  visitor: { handle: 'visitor-pearl', signupDaysAgo: 30, email: 'visitor@example.test' },
+  newbie: { handle: 'newbie-leaf', signupDaysAgo: 0, email: 'newbie@example.test' },
+  third: { handle: 'third-moon', signupDaysAgo: 30, email: 'third@example.test' }
+});
+
+// dist(빌드 결과)가 있으면 그것을, 없으면 public 을 낸다 — 다른 화면 시험(screen-audit)과 같은 판정이다.
+export function builtRoot() { return distOrPublic(); }
+
+export async function startVisitWorld({ root = builtRoot() } = {}) {
+  let clock = Date.now();
+  const nowMs = () => clock;
+  const workspaceRepo = createMemoryWorkspaceRepo();
+  const shareRepo = createMemoryShareRepo();
+  const visibilityRepo = createMemoryTreeVisibilityRepo();
+  const accountRepo = createMemoryAccountRepo();
+  const handles = new Map(Object.entries(WORLD_ACCOUNTS).map(([name, row]) => [name, { handle: row.handle, source: 'auto', changedAt: null }]));
+  const handleRepo = {
+    get: async ({ subjectId }) => handles.get(subjectId) || null,
+    handlesFor: async ({ subjectIds }) => new Map(subjectIds.filter(id => handles.has(id)).map(id => [id, handles.get(id)]))
+  };
+  const handleService = { get: async subjectId => handles.get(subjectId) || null, chooseHandle: async () => { throw new ApiError(503, 'handle_unavailable', '이 시험에서는 바꾸지 않아요.'); } };
+  const roleFor = async () => null;
+  const admin = { roleFor, rolesFor: async ({ subjectIds }) => new Map(subjectIds.map(id => [id, null])) };
+  const communityRepo = createMemoryCommunityRepo({ now: () => new Date(nowMs()).toISOString(), roleFor, isPrivateTree: visibilityRepo.isPrivate });
+  const rateLimiter = createRateLimiter({ now: nowMs });
+  let idCounter = 0;
+  const makeId = () => String(++idCounter).padStart(24, 'w');
+
+  const shareService = createShareService({ shareRepo, workspaceRepo, visibilityRepo, communityRepo, productId: PRODUCT, admin, makeId, rateLimiter, now: nowMs, handleRepo });
+  const workspace = createWorkspaceService({ repo: workspaceRepo, productId: PRODUCT, onCommit: ({ subjectId, changedTreeIds }) => shareService.afterSave(subjectId, changedTreeIds), rateLimiter });
+  const accountService = createAccountService({ repo: accountRepo, productId: PRODUCT, admin });
+  for (const [name, row] of Object.entries(WORLD_ACCOUNTS)) {
+    await accountRepo.upsertEmail({ productId: PRODUCT, subjectId: name, email: row.email, at: new Date(nowMs() - row.signupDaysAgo * DAY).toISOString() });
+  }
+
+  const authenticate = async request => {
+    const match = /(?:^|;\s*)lt_fake=([a-z]+)/.exec(String(request.headers?.cookie || ''));
+    const subjectId = match && WORLD_ACCOUNTS[match[1]] ? match[1] : '';
+    if (!subjectId) throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.');
+    return { productId: PRODUCT, subjectId, email: WORLD_ACCOUNTS[subjectId].email };
+  };
+  const storageHandler = createApiHandler({ authenticate, service: workspace, productId: PRODUCT, admin, account: accountService, handleService, allowedOrigins: [] });
+  const shareHandler = createShareHandler({ authenticate, service: shareService, workspace, productId: PRODUCT, visitProxyTrusted: () => true, proxyProofTrusted: () => true });
+  const momentService = createMomentCommunityService({ rateLimiter, communityRepo, shareRepo, workspaceRepo, visibilityRepo, productId: PRODUCT, admin, makeId, now: nowMs });
+  const treeService = createCommunityService({
+    rateLimiter, communityRepo, shareRepo, workspaceRepo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, now: nowMs,
+    stageVoteRepo: { resolveMoment: async input => ({ stageId: 'stub', ...input }) },
+    signupAtFor: ({ productId, subjectId }) => accountRepo.accountCreatedAt({ productId, subjectId })
+  });
+  const newsService = createMyNewsService({ communityRepo, workspaceRepo, productId: PRODUCT, now: nowMs, shareRepo, handleRepo });
+  const communityHandler = createMyNewsHandler({
+    authenticate, service: newsService, productId: PRODUCT,
+    fallback: createMomentCommunityHandler({ authenticate, service: momentService, productId: PRODUCT, fallback: createCommunityHandler({ authenticate, service: treeService, productId: PRODUCT }) })
+  });
+  const handlers = {
+    auth: async () => ({ status: 401, body: { error: { code: 'unauthenticated', message: '로그인이 필요해요.' } } }),
+    share: request => shareHandler(request),
+    community: request => communityHandler(request),
+    storage: request => storageHandler(request)
+  };
+  const requestHandler = async request => {
+    const kind = handlerForPath(request.path);
+    const handler = handlers[kind];
+    if (!handler) return { status: 404, body: { error: { code: 'not_found', message: '시험 서버가 이 길을 열지 않았어요.' } } };
+    return handler(request);
+  };
+  const apiNode = createNodeHandler(requestHandler);
+
+  let origin = '';
+  const preview = createTreePreview({ fetcher: (url, init) => fetch(url, init) });
+  const server = createServer(async (req, res) => {
+    const clean = decodeURIComponent((req.url || '/').split('?')[0]);
+    if (clean.startsWith('/api/') || clean.startsWith('/auth/')) return apiNode(req, res);
+    if (clean.startsWith('/t/')) {
+      const response = await preview({ request: new Request(origin + req.url, { headers: { 'user-agent': String(req.headers['user-agent'] || '') } }), env: { LOVETREE_API_ORIGIN: origin } });
+      res.writeHead(response.status, Object.fromEntries(response.headers));
+      res.end(Buffer.from(await response.arrayBuffer()));
+      return;
+    }
+    for (const file of [path.join(root, clean), path.join(root, clean, 'index.html')]) {
+      if (path.relative(root, file).startsWith('..')) continue;
+      try {
+        if (!(await stat(file)).isFile()) continue;
+        res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
+        createReadStream(file).pipe(res);
+        return;
+      } catch { /* 다음 후보 */ }
+    }
+    res.writeHead(404); res.end('not found');
+  });
+  await listenOnSafePort(server, '127.0.0.1');
+  origin = 'http://127.0.0.1:' + server.address().port;
+
+  // 주인의 공개 트리 하나(순간 4개) — 공유 주소와 나만 보기·거두기는 아래 ctl 로 바꾼다.
+  const stamp = '2026-11-20T00:00:00.000Z';
+  let tree = createTree({ subject: '윤슬', title: '밤의 무대 기록', note: '첫 순간의 글', emotion: '설렘', date: '2026-11-01' }, stamp);
+  tree = addMoment(tree, { type: 'note', note: '둘째 순간의 글', title: '둘째 순간' }, tree.moments[0].id, stamp);
+  tree = addMoment(tree, { type: 'note', note: '셋째 순간의 글', title: '셋째 순간' }, tree.moments[1].id, stamp);
+  tree = addMoment(tree, { type: 'note', note: '넷째 순간의 글', title: '넷째 순간' }, tree.moments[2].id, stamp);
+  await workspace.write({ productId: PRODUCT, subjectId: 'owner' }, { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-1929' });
+  const shareId = 'share1929'.padEnd(24, 'x');
+  const share = await shareRepo.create({ productId: PRODUCT, shareId, subjectId: 'owner', treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount: tree.moments.length });
+  await visibilityRepo.set({ productId: PRODUCT, subjectId: 'owner', treeId: tree.id, visibility: 'public' });
+  communityRepo.seedShares([share]);
+
+  let keyCounter = 0;
+  const call = (method, pathname, { account = '', body = null, query = '' } = {}) => requestHandler({
+    method, path: pathname, query: new URLSearchParams(query), body: body ? JSON.stringify(body) : '',
+    headers: { ...(account ? { cookie: 'lt_fake=' + account } : {}), ...(body ? { 'content-type': 'application/json', 'idempotency-key': 'world-key-' + String(++keyCounter).padStart(6, '0') } : {}) }
+  });
+  return {
+    origin, root, shareId, treeId: tree.id, momentIds: tree.moments.map(moment => moment.id), tree,
+    cookie: name => ({ name: 'lt_fake', value: name, url: origin }),
+    // 주인이 하는 일을 서버 처리기에 그대로 넣는다.
+    ctl: {
+      call,
+      async makePrivate() { await visibilityRepo.set({ productId: PRODUCT, subjectId: 'owner', treeId: tree.id, visibility: 'private' }); },
+      async makePublic() { await visibilityRepo.set({ productId: PRODUCT, subjectId: 'owner', treeId: tree.id, visibility: 'public' }); },
+      async revokeShare() { return call('DELETE', '/api/shares/' + shareId, { account: 'owner' }); },
+      advance(ms) { clock += ms; }
+    },
+    async close() { await new Promise(resolve => server.close(resolve)); await apiNode.closeAfterResponse?.(); }
+  };
+}
