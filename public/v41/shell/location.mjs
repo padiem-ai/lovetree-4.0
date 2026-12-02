@@ -142,6 +142,8 @@ export function createLocation(deps) {
     const detailOpen = historyState?.lt58Board ? !!historyState.lt41BoardDetail : parseSelectionRoute(location.hash).view === 'board';
     const panel = historyState?.lt58Panel || '';
     if (location.hash === deps.getHandled() && detailOpen === handledBoardDetail && panel === handledBoardPanel && historyState?.lt41VisitMoment === handledVisitMoment) return;
+    // #1919: 주소·방문 순간은 그대로이고 보드 판 기록(큰 보기·상세 열림)만 바뀐 뒤로·앞으로 가기인지.
+    const sameBoardPlace = !!historyState?.lt58Board && location.hash === deps.getHandled() && historyState?.lt41VisitMoment === handledVisitMoment;
     handledBoardDetail = detailOpen;
     handledBoardPanel = panel;
     handledVisitMoment = historyState?.lt41VisitMoment;
@@ -166,6 +168,12 @@ export function createLocation(deps) {
     if (/^#explore/.test(location.hash)) { deps.communityScreen?.openRoute(); return; }
     deps.communityScreen?.close?.();
     const route = parseSelectionRoute(location.hash);
+    // #1919 덧붙임 2: 공개 보드에서 큰 보기·상세를 닫으면(같은 주소로 뒤로) 보드를 다시 불러오지 않는다 — 내 보드(아래 owner 길)처럼
+    // 판에 기록해 둔 자리·고른 순간·스크롤만 돌려준다. 다시 부르면 들어온 주소의 순간으로 돌아가고 휴대폰은 맨 위로 갔다.
+    if (route.scope === 'public' && sameBoardPlace && route.view === 'board' && getSource() === 'share' && getCurrent() === 'track58-pinboard.html' && getActiveShareId() === route.shareId) {
+      $('view')?.contentWindow?.postMessage({ type: MSG.boardRestore, momentId: historyState.lt58MomentId || window.LT41?.momentId, detailOpen, view: historyState.lt58View, scroll: historyState.lt58Scroll, panel: historyState.lt58Panel, cinemaIndex: historyState.lt58CinemaIndex }, location.origin);
+      return;
+    }
     if (route.scope === 'public') { showPublicRoute(route); return; }
     // #1175: 공유 화면을 본 뒤 남은 share 잔여를 치운다 — 뒤로 가기·주소로 비공유 화면(첫 화면 등)에
     // 돌아왔을 때 share 상태가 남으면 탭 줄이 숨고(서재 단추에 닿지 않음) 화면을 옮길 때마다

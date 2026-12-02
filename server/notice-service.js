@@ -127,14 +127,28 @@ export function publicNotice(row, receipt = null) {
   };
 }
 
+// #1917 34번: 가입일은 저장소에 따라 Date 객체(PostgreSQL)로도, 글자(메모리 대역·시험)로도 들어온다.
+// 두 모양을 같은 'YYYY-MM-DD' 글자로 맞춰 비교해야 운영과 시험이 같은 대상에게 보낸다. Date 를
+// 그냥 String() 하면 'Wed Dec 02 …'가 되어 글자 비교가 뒤집혔다.
+// 경계 날짜는 '이후'에 들어간다 — '이전'은 그 날짜보다 먼저 가입한 사람만 받는다.
+function joinDate(value) {
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.toISOString().slice(0, 10) : '';
+  if (typeof value === 'string' || typeof value === 'number') {
+    const text = String(value).slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : '';
+  }
+  return '';
+}
+
 export function matchesAudience(tokens, context) {
+  const joined = joinDate(context?.createdAt);
   for (const token of tokens) {
     if (token.type === 'all') continue;
     if (!context.subjectId) return false;
     if (token.type === 'members') continue;
     if (token.type === 'role' && context.role !== token.value) return false;
-    if (token.type === 'created_before' && !(context.createdAt && String(context.createdAt).slice(0, 10) < token.value)) return false;
-    if (token.type === 'created_after' && !(context.createdAt && String(context.createdAt).slice(0, 10) > token.value)) return false;
+    if (token.type === 'created_before' && !(joined && joined < token.value)) return false;
+    if (token.type === 'created_after' && !(joined && joined >= token.value)) return false;
     if (token.type === 'handle_source' && context.handleSource !== token.value) return false;
   }
   return true;

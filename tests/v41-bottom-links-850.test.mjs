@@ -219,7 +219,8 @@ test('#1365 첫 화면·공유 방문자 32조건: stage는 머리줄 아래 화
             safe: [root.getPropertyValue('--lt-safe-top').trim(), root.getPropertyValue('--lt-safe-bottom').trim()]
           };
         });
-        const expectedTop = screen === 'home' ? 0 : 23;
+        // #1929: 공유 감상 안내 줄은 방문 화면처럼 '댓글·반응' 단추 줄이라 높이가 50px 이다(예전 23px).
+        const expectedTop = screen === 'home' ? 0 : 50;
         const expectedBottom = m.links ? 54 : 0;
         const contrast = await bottomLinkContrast(page);
         assert.deepEqual(errors, [], `${screen}/${width}/${theme} 화면 오류`);
@@ -231,7 +232,7 @@ test('#1365 첫 화면·공유 방문자 32조건: stage는 머리줄 아래 화
         assert.deepEqual(m.padding, [`${expectedTop}px`, '0px', `${expectedBottom}px`, '0px'], `${screen}/${width}/${theme} iframe padding`);
         if (screen !== 'home') {
           assert.equal(m.caption.hidden, false); assert.equal(m.caption.position, 'fixed'); assert.equal(m.caption.pointer, 'none');
-          assert.ok(Math.abs(m.caption.y - m.stage.y) <= .5); assert.equal(m.caption.h, 23);
+          assert.ok(Math.abs(m.caption.y - m.stage.y) <= .5); assert.equal(m.caption.h, 50);
         }
         if (m.links) {
           assert.equal(m.links.pointer, 'none'); assert.ok(m.links.h >= 44);
@@ -463,6 +464,28 @@ test('#1488 휴대폰 ＋ 단추: 다섯 화면에 보이고 목록 끝을 가�
           assert.ok(lane.gap >= 12, label + ' 이동 줄과 ＋ 가로 간격 12px 이상 ' + JSON.stringify(lane));
           assert.ok(lane.overflow <= 1, '이동 줄 가로 넘침 없음');
           assert.ok(lane.buttons.every(b => b.w >= 44 && b.h >= 44), '이동 줄 단추 누름 44px 이상');
+          // #1939 17: 처음 한 번 뜨는 안내('알겠어요')의 오른쪽 끝이 떠 있는 ＋ 왼쪽에서 8px 이상 떨어져 있다 — 스크롤 위치와 상관없이 겹치지 않는다.
+          // (예전: 안내 오른쪽 끝이 ＋ 안쪽으로 들어가 390에서 594px², 360에서 1386px²가 맨 위에서 가려졌다.)
+          const tipGeo = await page.evaluate(() => {
+            const view = document.getElementById('view'), doc = view.contentDocument, fr = view.getBoundingClientRect();
+            const tip = doc.querySelector('.story-tip'), button = doc.querySelector('[data-story-tip-dismiss]'), fab = document.getElementById('mobile-add');
+            if (!tip || !button || !fab) return null;
+            const t = tip.getBoundingClientRect(), b = button.getBoundingClientRect(), f = fab.getBoundingClientRect();
+            // 안내 글의 마지막 줄 폭 — 한 글자('요.')만 둘째·셋째 줄에 홀로 남지 않는다.
+            const sp = tip.querySelector('span');
+            let lastLine = null;
+            if (sp) {
+              const rg = doc.createRange(); rg.selectNodeContents(sp);
+              const rects = [...rg.getClientRects()].filter(r => r.width > 0);
+              const bottom = Math.max(...rects.map(r => r.top));
+              lastLine = rects.filter(r => Math.abs(r.top - bottom) < 4).reduce((s, r) => s + r.width, 0);
+            }
+            return { tipRight: fr.left + t.right, buttonRight: fr.left + b.right, buttonW: b.width, buttonH: b.height, fabLeft: f.left, lastLine };
+          });
+          assert.ok(tipGeo, label + ' 처음 안내와 ＋ 가 모두 있다');
+          assert.ok(tipGeo.buttonW >= 44 && tipGeo.buttonH >= 44, label + ' 알겠어요 누름 44px 이상 ' + JSON.stringify(tipGeo));
+          assert.ok(tipGeo.lastLine === null || tipGeo.lastLine >= 30, label + ' 안내 글 마지막 줄에 한 글자만 홀로 남지 않는다 ' + JSON.stringify(tipGeo));
+          assert.ok(tipGeo.tipRight <= tipGeo.fabLeft - 8, label + ' 안내 오른쪽 끝이 ＋ 왼쪽에서 8px 이상 떨어져 있다 ' + JSON.stringify(tipGeo));
         }
 
         await page.evaluate(kind => {
@@ -706,4 +729,58 @@ test('공지 띠 닫기·링크 단추는 짧은 가로 화면에서 보기 단�
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});
+
+
+// #1940 31번: 공지가 비었을 때 빈 안내가 있고, 못 받았을 때는 비었다고 하지 않고 실패와 '다시 시도'를 보인다.
+test('#1940 31번 공지 창: 빈 안내·읽기 실패 안내와 다시 시도(44px 이상), 글자 대비 4.5:1 이상(1440·390 밤·정원)', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 300000 }, async () => {
+  const { openShellState, CONTRAST_FN } = await import('./helpers/shell-states.mjs');
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const rows = [];
+  try {
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
+      const open = async (options) => {
+        const opened = await openShellState(browser, origin, { kind: 'member', screen: 'book', width, height, theme, ...options });
+        await opened.page.evaluate(() => document.getElementById('notices-link').click());
+        await opened.page.waitForFunction(() => document.getElementById('notices-panel')?.open, null, { timeout: 15000 });
+        return opened;
+      };
+      const label = `${width}×${height} ${theme}`;
+      // 비었을 때
+      const empty = await open({ notices: { items: [], active: [] } });
+      try {
+        await empty.page.waitForSelector('#notices-list .lt-state[data-kind=empty]', { timeout: 10000 });
+        const m = await empty.page.evaluate(() => { const list = document.getElementById('notices-list'); const r = list.getBoundingClientRect(); return { text: list.innerText.replace(/\s+/g, ' '), h: r.height, w: r.width }; });
+        rows.push({ label, empty: m });
+        assert.match(m.text, /공지가 아직 없어요/, label + ': 빈 안내 제목(' + m.text + ')');
+        assert.match(m.text, /새 공지가 올라오면/, label + ': 앞으로 어떻게 되는지');
+        assert.ok(m.h >= 60, label + ': 빈 안내가 자리를 차지한다(높이 ' + Math.round(m.h) + ')');
+        for (const sel of ['#notices-list .lt-state-title', '#notices-list .lt-state-detail']) {
+          const c = await empty.page.evaluate(CONTRAST_FN, sel);
+          assert.ok(c.ratio >= 4.5, label + ': ' + sel + ' 글자 대비 ' + c.ratio);
+        }
+        assert.deepEqual(empty.errors, [], label + ': 화면 오류 없음');
+      } finally { await empty.ctx.close(); }
+      // 못 받았을 때
+      const failed = await open({ fail: { notices: 500 } });
+      try {
+        await failed.page.waitForSelector('#notices-list .lt-state[data-kind=failed]', { timeout: 10000 });
+        const m = await failed.page.evaluate(() => { const list = document.getElementById('notices-list'); const b = list.querySelector('button').getBoundingClientRect(); return { text: list.innerText.replace(/\s+/g, ' '), button: list.querySelector('button').textContent.trim(), w: b.width, h: b.height }; });
+        rows.push({ label, failed: m });
+        assert.match(m.text, /공지를 불러오지 못했어요/, label + ': 실패 안내(' + m.text + ')');
+        assert.doesNotMatch(m.text, /공지가 아직 없어요/, label + ': 못 받은 것을 비었다고 하지 않는다');
+        assert.equal(m.button, '다시 시도', label + ': 다시 시도 단추');
+        assert.ok(m.w >= 44 && m.h >= 44, label + ': 누름 영역 44×44 이상');
+        failed.fail.notices = 0;
+        await failed.page.locator('#notices-list button').click();
+        await failed.page.waitForSelector('#notices-list .lt-state[data-kind=empty]', { timeout: 10000 });
+      } finally { await failed.ctx.close(); }
+    }
+  } finally {
+    console.log('#1940 31번 공지 빈 화면·실패', JSON.stringify(rows));
+    await browser.close();
+    await new Promise((ok) => server.close(ok));
+  }
 });

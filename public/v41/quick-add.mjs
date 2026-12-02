@@ -20,6 +20,8 @@ export const DROP_READONLY_NOTICE = '서버 편집 연결이 아직 준비되지
 // #638(고른 트리 우선): 담기 창의 트리 한 줄·단추·담은 안내는 고른 트리 이름을 따른다.
 // 트리가 0개일 때는 기본 트리('모아둔 순간')가 새로 만들어지므로 QUICK_INBOX_LABEL을 쓴다.
 export function quickTreeLineText(name) { return `${name}에 담겨요`; }
+// #1940 26번: 트리가 하나도 없는 새 회원은 '모아둔 순간'이 무엇인지 모른다 — 새로 만들어진다는 것을 말해 준다.
+export const QUICK_FIRST_TREE_LINE = '처음이라 ‘모아둔 순간’이라는 트리를 새로 만들어 담아요';
 // 이슈 671: '그 순간 다음에 담기'로 열렸을 때의 트리 한 줄 — 어디에 담기는지 순간 제목까지 알려 준다.
 // 하은 2회차 손질 ③(261116): '두 번째 트리 트리에 담겨요'처럼 이름이 '트리'로 끝나면 겹쳤다 — 이름을 그대로 쓴다.
 export function quickTreeAfterText(momentTitle, name) { return `${momentTitle} 다음에 ${name}에 담겨요`; }

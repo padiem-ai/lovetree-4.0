@@ -277,6 +277,45 @@ test('조작 버튼 히트박스는 44x44 이상이다(렌더링 ::after 터치 
    await context.close();
  });
 
+// #1939 27: 좁은 보드(520px 이하)의 이어 보기 단추는 36px 원이고 ▶ 는 ::after 가 그린다. 누름 영역을 넓히는 ::after(inset -4px)가 글자를 상자 왼쪽 위에 붙여 ▶ 가 원 밖으로 나갔다.
+// ▶ 자리를 '글자를 지운 그림과 지우지 않은 그림의 차이'로 재어, 원 안(가운데 ±2px)인지 본다.
+test('#1939 27 휴대폰(390·430) 보드 이어 보기 단추: ▶ 가 36px 원 안 가운데에 있다(밤·정원)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  const browser = await chromium.launch();
+  const server = await serve({ '/host.html': hostHTML(starTree(8)) });
+  t.after(async () => { await browser.close(); server.close(); });
+  // 360 에서는 도구 줄이 '더 보기' 메뉴로 접혀 이 원 단추가 줄에 나오지 않는다(상자 0×0) — 원이 보이는 폭만 잰다.
+  for (const width of [390, 430]) for (const theme of ['night', 'garden']) {
+    const { context, page, frame, problems } = await openHost(browser, `http://127.0.0.1:${server.address().port}/host.html`, { width, height: 844 });
+    try {
+      await frame.evaluate((th) => { if (th === 'garden') document.documentElement.setAttribute('data-lt-theme', 'garden'); else document.documentElement.removeAttribute('data-lt-theme'); }, theme);
+      await page.waitForTimeout(300);
+      const tag = `${width}·${theme}`;
+      const box = await frame.evaluate(() => { const el = document.querySelector('#cinemaBtn'); const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+      assert.ok(box.w >= 30 && box.w <= 44 && Math.abs(box.w - box.h) <= 1, tag + ' 이어 보기는 작은 원 단추다 ' + JSON.stringify(box));
+      const margin = 10, clip = { x: box.x - margin, y: box.y - margin, width: box.w + 2 * margin, height: box.h + 2 * margin };
+      const withGlyph = await page.screenshot({ clip });
+      await frame.addStyleTag({ content: '#cinemaBtn::after{color:transparent !important}' });
+      const withoutGlyph = await page.screenshot({ clip });
+      const diff = await page.evaluate(async ([a, b]) => {
+        const load = async (b64) => { const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0); return x.getImageData(0, 0, c.width, c.height); };
+        const p = await load(a), q = await load(b);
+        let n = 0, sx = 0, sy = 0, minX = 1e9, maxX = -1, minY = 1e9, maxY = -1;
+        for (let y = 0; y < p.height; y++) for (let x = 0; x < p.width; x++) {
+          const i = (y * p.width + x) * 4;
+          if (Math.abs(p.data[i] - q.data[i]) + Math.abs(p.data[i + 1] - q.data[i + 1]) + Math.abs(p.data[i + 2] - q.data[i + 2]) > 60) { n++; sx += x; sy += y; minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
+        }
+        return { n, cx: n ? sx / n : null, cy: n ? sy / n : null, minX, maxX, minY, maxY, w: p.width, h: p.height };
+      }, [withGlyph.toString('base64'), withoutGlyph.toString('base64')]);
+      assert.ok(diff.n >= 20, tag + ' ▶ 글자가 그려져 있다(바뀐 픽셀 ' + diff.n + ')');
+      // ▶ 는 오른쪽을 가리키는 삼각형이라 무게중심이 상자 가운데보다 왼쪽에 놓인다 — 글자 상자(경계) 가운데로 비교한다.
+      const dx = (diff.minX + diff.maxX) / 2 - diff.w / 2, dy = (diff.minY + diff.maxY) / 2 - diff.h / 2;
+      assert.ok(Math.abs(dx) <= 2 && Math.abs(dy) <= 2, tag + ' ▶ 가 원 가운데에서 어긋남 dx ' + dx.toFixed(1) + ' dy ' + dy.toFixed(1) + ' ' + JSON.stringify(diff));
+      assert.ok(diff.minX >= margin && diff.maxX <= margin + box.w && diff.minY >= margin && diff.maxY <= margin + box.h, tag + ' ▶ 가 원 밖으로 나간다 ' + JSON.stringify(diff));
+      assert.deepEqual(problems, [], tag + ' 화면 오류 없음');
+    } finally { await context.close(); }
+  }
+});
+
 // #1026 묶음 C: 썸네일이 늦게 도착해도 카드 자리를 다시 잡지 않는다(보통 조건 CLS 0.01 이하).
 test('#1026 동작: 그림 지연 도착에도 카드 top 변화 0, 보드 CLS 0.01 이하', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);

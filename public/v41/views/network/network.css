@@ -28,9 +28,20 @@ button{font:inherit;color:inherit;cursor:pointer}
 .top-actions .view-switch{margin-right:0}
 .top-actions > #overviewBtn{margin-left:0}
 .bgDrop{position:relative}
-.tag-empty{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);z-index:20;width:min(360px,calc(100vw - 40px));text-align:center;padding:22px;border-radius:20px;border:1px solid rgba(76,68,86,.14);background:rgba(255,255,255,.92);box-shadow:0 16px 44px rgba(69,56,76,.12)}
-.tag-empty h3{margin:0 0 8px;font-size:16px}
-.tag-empty p{margin:0 0 14px;font-size:13px;line-height:1.6;color:rgba(47,43,52,.6)}
+/* #1939 3: 꼬리표 없음 안내 카드. 예전에는 흰 바탕을 박아 두어 밤 판에서 제목(밝은 글자)이 1.01:1로 안 보였다.
+   지도의 다른 안내판처럼 앱 테마가 아니라 '지도 판'을 따른다 — 종이 판은 종이 바탕+잉크 글자, 밤 판은 아래 밤 판 토큰(--lt-map-*).
+   앱 밤에 종이 판을 고른 경우에도 어두운 덩어리가 밝은 종이 위에 얹히지 않는다. 단추는 44px 알약이고 판의 강조색을 쓴다. */
+.tag-empty{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);z-index:20;width:min(360px,calc(100vw - 40px));text-align:center;padding:22px;border-radius:var(--lt-r-panel,22px);border:1px solid var(--lt-line-paper,rgba(76,68,86,.14));background:var(--lt-paper,#fffdf8);color:var(--lt-ink,#403536);box-shadow:0 16px 44px rgba(69,56,76,.12)}
+.tag-empty h3{margin:0 0 8px;font-size:16px;color:var(--lt-ink,#403536)}
+.tag-empty p{margin:0 0 14px;font-size:13px;line-height:1.6;color:var(--lt-map-paper-muted,#65566e)}
+.tag-empty button{box-sizing:border-box;min-height:44px;padding:0 20px;border:1px solid var(--lt-ink,#403536);border-radius:var(--lt-r-pill,999px);background:var(--lt-ink,#403536);color:var(--lt-paper,#fffdf8);font:600 14px/1 var(--lt-ui,inherit);cursor:pointer}
+html[data-lt-theme=garden] .tag-empty button{border-color:var(--lt-primary);background:var(--lt-primary);color:var(--lt-primary-ink)}
+.tag-empty button:hover,.tag-empty button:focus-visible{filter:brightness(.94)}
+.tag-empty button:focus-visible{outline:2px solid var(--lt-gold,currentColor);outline-offset:2px}
+html[data-v41-screen=network][data-lt-board-theme=night] .tag-empty{border-color:var(--lt-map-ui-border);background:var(--lt-map-panel);color:var(--lt-map-ui-text);box-shadow:0 14px 40px rgba(0,0,0,.28)}
+html[data-v41-screen=network][data-lt-board-theme=night] .tag-empty h3{color:var(--lt-map-ui-text)}
+html[data-v41-screen=network][data-lt-board-theme=night] .tag-empty p{color:var(--lt-map-ui-muted)}
+html[data-v41-screen=network][data-lt-board-theme=night] .tag-empty button{border-color:var(--lt-map-ui-accent);background:var(--lt-map-ui-accent);color:var(--lt-map-ui-accent-ink)}
 .tag-empty[hidden]{display:none}
 body[data-lt-view=time] .legend{display:none}
 body[data-lt-view=time] .left-rail{bottom:auto}

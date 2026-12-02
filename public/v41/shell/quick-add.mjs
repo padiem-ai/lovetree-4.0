@@ -5,7 +5,7 @@ import {fetchVideoTitle} from '../video-title.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {suggestMomentTitle} from '../domain.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
-import {extractDropUrl, hasDropPayload, firstImageFile, parseQuickUrl, dropRoute, previewState, previewTag, savedNoticeText, quickTreeLineText, quickTreeAfterText, quickSubmitText, quickSavedTreeText, QUICK_INBOX_LABEL, QUICK_EMPTY_ERROR, QUICK_INVALID_ERROR, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW, QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR} from '../quick-add.mjs';
+import {extractDropUrl, hasDropPayload, firstImageFile, parseQuickUrl, dropRoute, previewState, previewTag, savedNoticeText, quickTreeLineText, QUICK_FIRST_TREE_LINE, quickTreeAfterText, quickSubmitText, quickSavedTreeText, QUICK_INBOX_LABEL, QUICK_EMPTY_ERROR, QUICK_INVALID_ERROR, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW, QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR} from '../quick-add.mjs';
 // #876: 같은 영상 판정(quick-intake 한 벌)과 안내 창 날짜 표기(book-usability 한 벌) — 새 규칙을 만들지 않는다.
 import {findSameVideoInTree, treesWithSameVideo, sameMomentNoun} from '../quick-intake.mjs';
 import {formatDisplayDate} from '../book-usability.mjs';
@@ -218,7 +218,7 @@ export function createQuickAdd(deps) {
     // 이슈 671: '그 순간 다음에 담기' 목적지가 있으면 어디에 담기는지 함께 알려 준다.
     // 목적지 순간이 지금 고른 트리에 없으면(고르기를 바꿈) 목적지를 지운다.
     if (quickTarget && quickTarget.treeId !== quickTreeId) quickTarget = null;
-    if (line) line.textContent = quickTarget ? quickTreeAfterText(quickTarget.title, name) : quickTreeLineText(name);
+    if (line) line.textContent = quickTarget ? quickTreeAfterText(quickTarget.title, name) : (choices.length ? quickTreeLineText(name) : QUICK_FIRST_TREE_LINE);
     const submit = $('quick-submit');
     if (submit) submit.textContent = quickSubmitText(name);
     const select = $('quick-tree-select');
@@ -584,7 +584,7 @@ export function createQuickAdd(deps) {
       scout.open({url:parsed.value,titleHint:titleCache.get(parsed.videoId)||''});
     }catch(error){
       scoutLoader=null;
-      $('quick-error').textContent='초안을 열지 못했어요. 다시 시도해 주세요.';
+      $('quick-error').textContent='확인 창을 열지 못했어요. 다시 시도해 주세요.';
     }
   }
   if($('quick-scout'))$('quick-scout').onclick=()=>{void openScoutFromQuick();};
