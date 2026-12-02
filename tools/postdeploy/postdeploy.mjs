@@ -1248,7 +1248,10 @@ async function checkSignedInActions(page, target, opts, stamp) {
     return { hidden: !!button.hidden, visible: button.getClientRects().length > 0, label: (button.textContent || '').trim() };
   }).catch(() => null);
   // #425: #write-menu는 한 창(#write-panel)을 열고, 기본 탭은 설정값(없으면 쉬운 추가)이다.
-  const editorOpen = () => page.waitForFunction(() => document.getElementById('write-panel')?.open === true, null, { timeout: 3000 })
+  // #1958: #1944 이전에는 { timeout: 3000 }이 둘째 인자(함수에 넘기는 값) 자리에 있어서 실제 대기는 Playwright 기본 30초였다(측정: 30011ms).
+  // 3초로 줄이면 느린 배포·바쁜 실행기에서 쓰기 창이 늦게 열려도 거짓 실패가 되므로, 실제로 적용되던 30초로 되돌린다.
+  const WRITE_PANEL_WAIT_MS = 30000;
+  const editorOpen = () => page.waitForFunction(() => document.getElementById('write-panel')?.open === true, null, { timeout: WRITE_PANEL_WAIT_MS })
     .then(() => true).catch(() => false);
   const chooserOpen = () => editorOpen();
   // 한 창에서 “자세한 추가” 탭을 누른 뒤 폼이 보이는지(또는 첫 여정으로 보내지는지) 확인한다.
@@ -1256,7 +1259,7 @@ async function checkSignedInActions(page, target, opts, stamp) {
     await page.evaluate(() => document.getElementById('write-tab-detailed')?.click()).catch(() => {});
     const opened = await editorOpen();
     if (opened) return { editor: true };
-    await page.waitForFunction(() => /#journey/.test(location.hash || ''), null, { timeout: 3000 }).catch(() => {});
+    await page.waitForFunction(() => /#journey/.test(location.hash || ''), null, { timeout: WRITE_PANEL_WAIT_MS }).catch(() => {});
     return { editor: false };
   };
   const closeEditor = async () => {
@@ -1288,8 +1291,8 @@ async function checkSignedInActions(page, target, opts, stamp) {
     record('write-menu-editor', 'auth', chooser && (opened || newTreeFlow) ? 'pass' : 'fail',
       chooser && opened ? `"${button.label}" 클릭 → 고르기 창 → 자세한 추가로 편집기 열림 (${detail.editorTitle || detail.hash})`
         : chooser && newTreeFlow ? `"${button.label}" 클릭 → 고르기 창 → 자세한 추가로 새 트리 흐름 (${detail.hash || 'first-journey'})`
-        : chooser ? `"${button.label}" 클릭 → 한 창은 열렸지만 자세한 추가 탭 뒤 3초 안에 폼·첫 여정이 열리지 않음 (hash=${detail.hash || ''} journey=${detail.journey} 안내="${(detail.feedback || '').slice(0, 60)}")`
-        : `"${button.label}" 클릭 뒤 3초 안에 순간 추가 한 창(#write-panel)이 열리지 않음 (hash=${detail.hash || ''})`,
+        : chooser ? `"${button.label}" 클릭 → 한 창은 열렸지만 자세한 추가 탭 뒤 30초 안에 폼·첫 여정이 열리지 않음 (hash=${detail.hash || ''} journey=${detail.journey} 안내="${(detail.feedback || '').slice(0, 60)}")`
+        : `"${button.label}" 클릭 뒤 30초 안에 순간 추가 한 창(#write-panel)이 열리지 않음 (hash=${detail.hash || ''})`,
       { button, detail });
     await page.screenshot({ path: path.join(opts.out, `${stamp}-write-menu-1440.png`) }).catch(() => {});
     if (opened) await closeEditor();
