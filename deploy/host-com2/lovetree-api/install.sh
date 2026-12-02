@@ -71,6 +71,10 @@ fi
 if [[ -f "$source_root/public/v41/tree-open-view.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/tree-open-view.mjs" "$app/public/v41/tree-open-view.mjs"
 fi
+# '이 트리 순간만 보기'의 순서를 화면과 같은 트리 길 순서로 준다(#1918). 이전 소스로 되돌릴 때는 이 모듈이 없다.
+if [[ -f "$source_root/public/v41/community-moments-order.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/community-moments-order.mjs" "$app/public/v41/community-moments-order.mjs"
+fi
 install -m 0644 "$source_root/public/v41/youtube-id.mjs" "$app/public/v41/youtube-id.mjs"
 if [[ -f "$source_root/public/v41/youtube-id.js" ]]; then
   install -m 0644 "$source_root/public/v41/youtube-id.js" "$app/public/v41/youtube-id.js"
