@@ -51,6 +51,29 @@ export async function cloudflareCheck(fetcher, repo, sha, token) {
     .sort((a, b) => (b.id || 0) - (a.id || 0))[0] || null;
 }
 
+// #1958: 운영이 이 실행의 커밋을 **이미 포함한** 뒤 커밋으로 넘어갔는지 본다(병합이 잇따르면 앞 실행이
+// 자기 커밋을 영영 못 봐 헛실패했다). 같은 커밋이거나 뒤 커밋이면 true, 포함하지 않으면 false.
+export function publishedIncludesSha({ sha, published, runGit = execFileSync } = {}) {
+  if (!/^[a-f0-9]{40}$/.test(String(sha)) || !/^[a-f0-9]{40}$/.test(String(published))) return false;
+  if (sha === published) return true;
+  try {
+    runGit('git', ['merge-base', '--is-ancestor', sha, published], { stdio: 'ignore' });
+    return true;
+  } catch (error) {
+    // 1 = 뒤 커밋이 아니다(포함하지 않는다). 그 밖의 오류(얕은 복제 등)도 '모른다'로 보고 기다린다.
+    return false;
+  }
+}
+
+// 운영이 지금 내보이는 빌드 표시(build-revision.json)의 커밋.
+export async function fetchPublishedRevision(fetcher, origin = PRODUCTION, now = Date.now()) {
+  const url = new URL(`/${REVISION}`, origin);
+  url.searchParams.set('lt-deploy-check', String(now));
+  const res = await fetcher(url, { headers: { 'cache-control': 'no-cache' }, redirect: 'follow' });
+  if (!res.ok) return null;
+  try { return String(JSON.parse(Buffer.from(await res.arrayBuffer()).toString('utf8')).sha || ''); } catch { return null; }
+}
+
 export async function compareAssets(fetcher, root, origin = PRODUCTION, now = Date.now(), { changed = [], revision } = {}) {
   const dist = resolve(root, 'dist');
   const { stat } = await import('node:fs/promises');
@@ -161,7 +184,7 @@ export async function verifyFirstScreenFiles(fetcher, root, origin = PRODUCTION)
   console.log(`FIRST SCREEN FILES OK: ${refs.size}`);
 }
 
-export async function waitForProduction({ fetcher = fetch, repo, sha, token, root = process.cwd(), base, changes, origin = PRODUCTION, deadlineMs = 20 * 60_000, intervalMs = 15_000, settleSamples = SETTLE_SAMPLES, now = () => Date.now(), pause = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
+export async function waitForProduction({ fetcher = fetch, repo, sha, token, root = process.cwd(), base, changes, origin = PRODUCTION, deadlineMs = 20 * 60_000, intervalMs = 15_000, settleSamples = SETTLE_SAMPLES, now = () => Date.now(), pause = ms => new Promise(resolve => setTimeout(resolve, ms)), runGit = execFileSync }) {
   if (!/^[0-9a-f]{40}$/.test(sha) || !/^[\w.-]+\/[\w.-]+$/.test(repo) || !token) throw new Error('repo, full SHA and GITHUB_TOKEN required');
   const previous = changes ? null : (base || execFileSync('git', ['rev-parse', `${sha}^`], { cwd: root, encoding: 'utf8' }).trim());
   const changed = changes ?? changedPublicPaths(previous, sha);
@@ -177,6 +200,15 @@ export async function waitForProduction({ fetcher = fetch, repo, sha, token, roo
       throw new Error(`Cloudflare Pages check concluded ${check.conclusion}`);
     }
     if (check?.status === 'completed' && check.conclusion === 'success') {
+      // #1958: 운영이 이 커밋을 포함한 뒤 커밋으로 이미 넘어갔으면, 바이트 비교 대신 통과로 보고
+      // 뒤 단계(운영 읽기 검사)를 이어서 하게 한다. 대기 시간·기준은 그대로다.
+      try {
+        const published = await fetchPublishedRevision(fetcher, origin, now());
+        if (published && published !== sha && publishedIncludesSha({ sha, published, runGit })) {
+          console.log(`PRODUCTION AHEAD: published ${published.slice(0, 7)} already includes ${sha.slice(0, 7)}`);
+          return { ahead: true, revision: published };
+        }
+      } catch {}
       try {
         // 1) 캐시를 피한 주소로 게시 바이트·빌드 표시, 2) 브라우저가 받는 주소의 첫 화면 바이트.
         await compareAssets(fetcher, root, origin, now(), { changed, revision: sha });
