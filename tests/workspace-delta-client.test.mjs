@@ -695,6 +695,34 @@ test('#1914 덮어쓰기: 서버 기록에 테마가 없어 기준을 세울 수
   b.session.dispose();
 });
 
+test('#1914 덮어쓰기: 서버에서 읽을 수 없는 트리는 덮어쓴 뒤에도 빈 것으로 덮이거나 지워지지 않고 바이트 그대로 남는다(테마 있음·없음)', async () => {
+  for (const prefs of [{ theme: 'garden' }, {}]) {
+    // 테마가 없는 기록도 읽을 수 없는 트리가 섞이면 서버가 설정을 정리해 돌려주므로 차이 저장 길로 간다.
+    // 전체 저장(PUT) 길에서 서버가 격리한 트리를 지키는 것은 위 #1871 전체 저장 시험이 본다.
+    const label = prefs.theme ? '테마 있음' : '테마 없음';
+    const h = await account1914({ prefs });
+    const make = title => { const tree = createTree({ ...baseFields, title }, CLOCK); return addMoment(tree, { ...baseFields, title: title + ' 둘째', relation: '이어서' }, tree.moments[0].id, CLOCK); };
+    // 뿌리가 둘인 트리 — 서버의 전체 읽기에서 격리되고(quarantined) 화면에는 오지 않는다.
+    const raw = make('깨짐');
+    const broken = { ...raw, moments: raw.moments.map((moment, index) => index === 1 ? { ...moment, parentId: null } : moment) };
+    await h.repo.commit({ productId: PRODUCT_1914, subjectId: SUBJECT_1914, doc: { version: 1, trees: [h.x, broken, h.y], prefs }, expectedRevision: 1, clientKey: 'with-broken', requestHash: 'with-broken' });
+    const brokenBytes = async () => JSON.stringify((await h.stored()).doc.trees.find(tree => tree.id === broken.id) ?? null);
+    const before = await brokenBytes();
+    const a = h.device('a'), b = h.device('b');
+    await a.session.start(); await b.session.start();
+    assert.equal(b.session.state().trees.some(tree => tree.id === broken.id), false, label + ': 화면에는 읽을 수 없는 트리가 없다');
+    add1914(a, h.y, '다른 기기가 와이에 더함'); await a.save();
+    add1914(b, h.x, '이 화면이 엑스에 더함'); await b.save();
+    assert.equal(b.session.status().phase, 'conflict', label);
+    await b.session.act('force');
+    assert.equal(b.session.status().phase, 'synced', label);
+    assert.equal(b.writes().at(-1).method, 'PATCH', label + ': 방금 읽은 서버 기록을 기준으로 차이만 보낸다');
+    assert.equal(await brokenBytes(), before, label + ': 읽을 수 없는 트리는 빈 것으로 덮이거나 지워지지 않고 바이트 그대로다');
+    assert.deepEqual(shape1914((await h.stored()).doc.trees.filter(tree => tree.id !== broken.id)), shape1914(b.session.state().trees), label + ': 나머지는 이 화면과 같다');
+    a.session.dispose(); b.session.dispose();
+  }
+});
+
 test('#1914 응답 끊김: 저장은 됐는데 응답만 못 받은 뒤 이어서 고쳐도 자기 저장과 충돌하지 않는다', async () => {
   const h = await account1914();
   const a = h.device('a');
