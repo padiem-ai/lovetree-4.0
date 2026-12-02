@@ -28,9 +28,14 @@ button{font:inherit;color:inherit;cursor:pointer}
 .top-actions .view-switch{margin-right:0}
 .top-actions > #overviewBtn{margin-left:0}
 .bgDrop{position:relative}
-.tag-empty{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);z-index:20;width:min(360px,calc(100vw - 40px));text-align:center;padding:22px;border-radius:20px;border:1px solid rgba(76,68,86,.14);background:rgba(255,255,255,.92);box-shadow:0 16px 44px rgba(69,56,76,.12)}
-.tag-empty h3{margin:0 0 8px;font-size:16px}
-.tag-empty p{margin:0 0 14px;font-size:13px;line-height:1.6;color:rgba(47,43,52,.6)}
+/* #1939 3: 꼬리표 없음 안내 카드. 예전에는 흰 바탕을 박아 두어 밤 테마(밝은 제목 글자)에서 제목이 1.01:1로 안 보였다.
+   바탕·글자·선·단추를 모두 테마 토큰으로 푼다 — 밤은 어두운 유리 + 진주 글자, 정원은 종이 + 잉크 글자. 단추는 첫 화면 주 단추(알약 44px)와 같은 값이다. */
+.tag-empty{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);z-index:20;width:min(360px,calc(100vw - 40px));text-align:center;padding:22px;border-radius:var(--lt-r-panel,22px);border:1px solid var(--lt-line,rgba(76,68,86,.14));background:var(--lt-glass-strong,rgba(255,255,255,.92));color:var(--lt-role-text-strong,#26242d);box-shadow:0 16px 44px rgba(0,0,0,.28)}
+.tag-empty h3{margin:0 0 8px;font-size:16px;color:var(--lt-role-text-strong,#26242d)}
+.tag-empty p{margin:0 0 14px;font-size:13px;line-height:1.6;color:var(--lt-role-text-muted,rgba(47,43,52,.6))}
+.tag-empty button{box-sizing:border-box;min-height:44px;padding:0 20px;border:1px solid var(--lt-primary,#26242d);border-radius:var(--lt-r-pill,999px);background:var(--lt-primary,#26242d);color:var(--lt-primary-ink,#fff);font:600 14px/1 var(--lt-ui,inherit);cursor:pointer}
+.tag-empty button:hover,.tag-empty button:focus-visible{filter:brightness(.94)}
+.tag-empty button:focus-visible{outline:2px solid var(--lt-gold,currentColor);outline-offset:2px}
 .tag-empty[hidden]{display:none}
 body[data-lt-view=time] .legend{display:none}
 body[data-lt-view=time] .left-rail{bottom:auto}
