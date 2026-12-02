@@ -881,7 +881,7 @@ test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어�
     const selectedParent=JSON.parse(firstOption)[1];
     await page.locator('#scout-connect').selectOption(firstOption);
     await page.locator('#scout-save').click();
-    await page.waitForFunction(()=>!document.getElementById('scout-panel')?.open,{timeout:8000});
+    await page.waitForFunction(()=>!document.getElementById('scout-panel')?.open,null, {timeout:8000});
     await page.waitForFunction(()=>window.LT41?.trees?.some(t=>t.moments.some(m=>m.title==='내가 고친 순간 제목')),null,{timeout:12000});
     const record=await page.evaluate((treeId)=>{
       const tree=window.LT41.trees.find(t=>t.id===treeId);

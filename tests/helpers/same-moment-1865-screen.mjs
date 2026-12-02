@@ -187,7 +187,7 @@ test('#1865 three real surfaces, click-through, zero hidden and captures night/g
    await page.goto(base+'/same-moment-board-host.html#share/'+SHARE+'/board');
    const boardFrame=page.frames().find(f=>/track58-pinboard/.test(f.url()));
    assert.ok(boardFrame);
-   await boardFrame.waitForFunction(()=>typeof window.openViewer==='function',{timeout:10000});
+   await boardFrame.waitForFunction(()=>typeof window.openViewer==='function',null, {timeout:10000});
    await boardFrame.evaluate(()=>window.openViewer('m0'));
    await page.frameLocator('#boardFrame').locator('.lt-lightbox .lt-same-moment-trigger:not([hidden])').waitFor({state:'visible',timeout:10000});
    rows.push({screen:'board-moment-window',visible:true});
