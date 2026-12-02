@@ -2,7 +2,7 @@
 import { appendFileSync } from 'node:fs';
 import { SELECTABLE_JOBS } from './screen-changes.mjs';
 
-export function checkScreenResults(needs = {}, { readyPr = false } = {}) {
+export function checkScreenResults(needs = {}, { readyPr = false, eventName = '' } = {}) {
   const gate = needs['screen-changes'];
   const changed = gate?.outputs?.changed;
   const jobs = gate?.outputs?.jobs;
@@ -13,8 +13,15 @@ export function checkScreenResults(needs = {}, { readyPr = false } = {}) {
   let previewNote = '';
   const selected = jobs === 'all' ? SELECTABLE_JOBS : jobs === 'none' ? [] : (jobs || '').split(',').filter(Boolean);
   if (gate?.result !== 'success') failures.push('screen-changes failed');
-  if (gate?.outputs?.mode === 'full') {
-    if (deploy?.result !== 'skipped' || jobs !== 'all') failures.push('invalid scheduled full run');
+  // #1925: PR이 아닌 실행(main push·예약·수동)은 '전체' 길만 탄다 — 전체가 아닌 판정이 섞이면 화면 잡을 건너뛰고도
+  // 초록이 될 수 있으므로 막는다. 거꾸로 PR 실행이 '전체' 길(배포 검사 건너뜀 허용)로 판정되는 것도 막는다.
+  const full = gate?.outputs?.mode === 'full';
+  if (eventName && (eventName !== 'pull_request') !== full)
+    failures.push('run mode does not match event (' + eventName + ': ' + (gate?.outputs?.mode || 'none') + ')');
+  if (full) {
+    // 전체 실행: 화면 잡은 모두 돌고, 미리보기 배포 검사는 건너뛴다(운영 배포 뒤 검사가 따로 있다).
+    if (deploy?.result !== 'skipped' || jobs !== 'all' || changed !== 'true' || previewRequired !== 'false')
+      failures.push('invalid full run (main push·schedule·dispatch)');
   } else if (previewRequired === 'false') {
     if (deploy?.result !== 'skipped') failures.push('postdeploy should be skipped for non-deployment changes');
     else previewNote = '미리보기 로그아웃 검사·겉모습 비교 건너뜀 — 배포 산출물 변경 없음(시험·문서·CI 검사 도구 등)';
@@ -61,7 +68,8 @@ if (process.argv[1] && process.argv[1].endsWith('screen-results.mjs')) {
   let text = '';
   process.stdin.on('data', (chunk) => { text += chunk; });
   process.stdin.on('end', () => {
-    const { ok, failures, lines, previewNote } = checkScreenResults(JSON.parse(text), {readyPr: process.env.READY_PR === 'true'});
+    const { ok, failures, lines, previewNote } = checkScreenResults(JSON.parse(text),
+      {readyPr: process.env.READY_PR === 'true', eventName: process.env.EVENT_NAME || ''});
     for (const line of lines) console.log(line);
     if (previewNote) {
       console.log(previewNote);
