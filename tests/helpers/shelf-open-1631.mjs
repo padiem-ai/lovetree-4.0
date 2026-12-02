@@ -378,6 +378,50 @@ test('#1631 서재 미리보기·바로 펼치기 선택과 복원', {
     });
   }
 
+  // #1939 2: 휴대폰(520px 이하) 서재 미리보기. 예전에는 한 칸짜리 격자의 1fr 이 안쪽 긴 글의 최소 폭까지 늘어 칸이 566px가 되고(390 화면),
+  // 책 묶음이 오른쪽으로 치우쳐 '책 열기'가 화면 밖(오른쪽 끝 426px)이었다. 글자 9~10px, 뒤로 단추 16px 높이였다.
+  // 또 표지를 끌면 'drag is not defined' 예외로 죽었다(#1920 3번) — 끌어서 책이 열리고 화면 오류가 없어야 한다.
+  if(!process.env.LT_SHELF_OPEN_FILTER||process.env.LT_SHELF_OPEN_FILTER==='1939')for(const width of [390,360])for(const theme of ['night','garden'])await t.test('#1939 2 휴대폰 서재 미리보기 '+width+' '+theme,async()=>{
+    const tag=width+'·'+theme;
+    const {ctx,page,errors}=await makeContext('preview',width,theme);
+    try{
+      await page.evaluate(id=>{window.LT41.momentId=id;},trees[0].moments[1].id);
+      await activate(page,'mouse');
+      await page.frameLocator('#view').locator('#readerScreen.active').waitFor({state:'visible',timeout:10000});
+      await previewSettled(page);
+      const frame=page.frames().find(f=>/track32-bookshelf/.test(f.url()));
+      const m=await frame.evaluate(()=>{
+        const rect=el=>{if(!el)return null;const r=el.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height,r:r.right};};
+        const font=el=>el?parseFloat(getComputedStyle(el).fontSize):0;
+        const q=s=>document.querySelector(s),screen=q('#readerScreen');
+        const small=[...screen.querySelectorAll('*')].filter(el=>el.children.length===0&&(el.textContent||'').trim()&&el.getClientRects().length&&el.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})&&parseFloat(getComputedStyle(el).fontSize)<12).map(el=>(el.id?'#'+el.id:el.tagName.toLowerCase()+'.'+String(el.className).split(' ')[0])+' '+parseFloat(getComputedStyle(el).fontSize)+'px');
+        const buttons=['#backToShelf','#prevPage','#nextPage','#openBookButton'].map(s=>({s,rect:rect(q(s)),font:font(q(s))}));
+        const ruleLabel=rect(q('.info-rule strong')),ruleFont=font(q('.info-rule strong'));
+        return {vw:innerWidth,scrollW:screen.scrollWidth,clientW:screen.clientWidth,stage:rect(q('.reader-stage')),buttons,small,ruleLabel,ruleFont};
+      });
+      assert.ok(m.scrollW<=m.clientW+1,tag+' 미리보기가 가로로 넘치지 않는다 (scrollWidth '+m.scrollW+' > '+m.clientW+')');
+      assert.ok(m.stage.x>=0&&m.stage.r<=m.vw+0.5,tag+' 책 무대가 화면 폭 안에 있다 '+JSON.stringify(m.stage));
+      for(const b of m.buttons){
+        assert.ok(b.rect,tag+' '+b.s+' 단추가 보인다');
+        assert.ok(b.rect.x>=0&&b.rect.r<=m.vw+0.5,tag+' '+b.s+' 단추가 화면 안에 있다 '+JSON.stringify(b.rect));
+        assert.ok(b.rect.w>=44&&b.rect.h>=44,tag+' '+b.s+' 누름 영역 44px 이상 ('+Math.round(b.rect.w)+'×'+Math.round(b.rect.h)+')');
+        assert.ok(b.font>=12,tag+' '+b.s+' 글자 12px 이상 ('+b.font+'px)');
+      }
+      assert.deepEqual(m.small,[],tag+' 12px 미만 글자가 없다');
+      // 글자를 12px 로 키운 뒤 '책 속의 트리' 라벨이 낱말 중간에서 둘째 줄로 꺾이지 않는다(한 줄 높이)
+      assert.ok(m.ruleLabel&&m.ruleLabel.h<=m.ruleFont*1.8,tag+" '책 속의 트리' 라벨은 한 줄이다 ("+JSON.stringify(m.ruleLabel)+')');
+      // 표지 끌기 — 오른쪽으로 끌면 책이 열린다
+      const cover=await frame.locator('.book-cover-face').boundingBox();
+      assert.ok(cover,tag+' 표지가 보인다');
+      const cx=cover.x+cover.width/2,cy=cover.y+cover.height/2;
+      await page.mouse.move(cx,cy);await page.mouse.down();
+      for(let i=1;i<=8;i++)await page.mouse.move(cx+i*30,cy,{steps:2});
+      await page.mouse.up();
+      // 끌어서 열린 책은 책 화면으로 넘어간다 — 책 누름('책 열기')과 같은 도착 확인을 쓴다.
+      await bookReady(page,trees[0].moments[1].id);
+      assert.deepEqual(errors,[],tag+' 화면 오류 없음(표지 끌기 예외 포함)');
+    }finally{await ctx.close();}
+  });
   if(!process.env.LT_SHELF_OPEN_FILTER||process.env.LT_SHELF_OPEN_FILTER==='keyboard')await t.test('서재 열기 라디오 화살표·Enter·Space와 누름 범위',async()=>{
     for(const width of [390,1440]){
       const {ctx,page,state,errors}=await makeContext('preview',width,'night');

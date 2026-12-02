@@ -463,6 +463,28 @@ test('#1488 휴대폰 ＋ 단추: 다섯 화면에 보이고 목록 끝을 가�
           assert.ok(lane.gap >= 12, label + ' 이동 줄과 ＋ 가로 간격 12px 이상 ' + JSON.stringify(lane));
           assert.ok(lane.overflow <= 1, '이동 줄 가로 넘침 없음');
           assert.ok(lane.buttons.every(b => b.w >= 44 && b.h >= 44), '이동 줄 단추 누름 44px 이상');
+          // #1939 17: 처음 한 번 뜨는 안내('알겠어요')의 오른쪽 끝이 떠 있는 ＋ 왼쪽에서 8px 이상 떨어져 있다 — 스크롤 위치와 상관없이 겹치지 않는다.
+          // (예전: 안내 오른쪽 끝이 ＋ 안쪽으로 들어가 390에서 594px², 360에서 1386px²가 맨 위에서 가려졌다.)
+          const tipGeo = await page.evaluate(() => {
+            const view = document.getElementById('view'), doc = view.contentDocument, fr = view.getBoundingClientRect();
+            const tip = doc.querySelector('.story-tip'), button = doc.querySelector('[data-story-tip-dismiss]'), fab = document.getElementById('mobile-add');
+            if (!tip || !button || !fab) return null;
+            const t = tip.getBoundingClientRect(), b = button.getBoundingClientRect(), f = fab.getBoundingClientRect();
+            // 안내 글의 마지막 줄 폭 — 한 글자('요.')만 둘째·셋째 줄에 홀로 남지 않는다.
+            const sp = tip.querySelector('span');
+            let lastLine = null;
+            if (sp) {
+              const rg = doc.createRange(); rg.selectNodeContents(sp);
+              const rects = [...rg.getClientRects()].filter(r => r.width > 0);
+              const bottom = Math.max(...rects.map(r => r.top));
+              lastLine = rects.filter(r => Math.abs(r.top - bottom) < 4).reduce((s, r) => s + r.width, 0);
+            }
+            return { tipRight: fr.left + t.right, buttonRight: fr.left + b.right, buttonW: b.width, buttonH: b.height, fabLeft: f.left, lastLine };
+          });
+          assert.ok(tipGeo, label + ' 처음 안내와 ＋ 가 모두 있다');
+          assert.ok(tipGeo.buttonW >= 44 && tipGeo.buttonH >= 44, label + ' 알겠어요 누름 44px 이상 ' + JSON.stringify(tipGeo));
+          assert.ok(tipGeo.lastLine === null || tipGeo.lastLine >= 30, label + ' 안내 글 마지막 줄에 한 글자만 홀로 남지 않는다 ' + JSON.stringify(tipGeo));
+          assert.ok(tipGeo.tipRight <= tipGeo.fabLeft - 8, label + ' 안내 오른쪽 끝이 ＋ 왼쪽에서 8px 이상 떨어져 있다 ' + JSON.stringify(tipGeo));
         }
 
         await page.evaluate(kind => {

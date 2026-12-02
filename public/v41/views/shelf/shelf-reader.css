@@ -175,3 +175,28 @@
       .reader-info { padding: 18px; border-radius: 20px; }
       .reader-info h2 { font-size: 27px; }
     }
+
+    /* #1939 2: 휴대폰(520px 이하) 서재 미리보기. 위 700px 규칙은 책만 줄였을 뿐 칸 폭을 그대로 두어,
+       - 한 칸짜리 격자의 1fr 이 안쪽 긴 글(nowrap 목록·안내)의 최소 폭까지 늘어 칸이 화면보다 넓어졌고(390에서 566px),
+       - 책 묶음(760px×.58)이 오른쪽으로 치우쳐 '책 열기'가 화면 밖(오른쪽 끝 426px)이었다.
+       글자는 12px 이상, 누르는 단추는 44px 이상으로 맞춘다. 520px 넘는 화면은 바뀌지 않는다. */
+    @media (max-width: 520px) {
+      .reader-layout { grid-template-columns: minmax(0,1fr); }
+      .reader-head { margin: 0 0 8px; }
+      .back-button { min-height: 44px; padding: 0; font-size: 12px; }
+      .reader-label { font-size: 12px; }
+      .reader-stage-top { left: 16px; right: 16px; font-size: 12px; letter-spacing: .04em; }
+      .book-3d-wrap { left: 50%; transform: translate(-50%,-50%) scale(.5); }
+      .reader-hint { bottom: 62px; width: max-content; max-width: calc(100% - 20px); font-size: 12px; white-space: normal; text-align: center; }
+      .reader-controls { bottom: 12px; }
+      .reader-control { min-width: 44px; height: 44px; }
+      .reader-control.wide { padding: 0 14px; font-size: 12px; }
+      .page-counter { min-width: 64px; font-size: 12px; }
+      .reader-info > p, .info-rule, .chapter-heading span, .reader-info-foot { font-size: 12px; }
+      .info-rule strong { flex: none; white-space: nowrap; }      .chapter-item { grid-template-columns: 36px minmax(0,1fr) 24px; }
+      .chapter-item strong { font-size: 13px; }
+      .chapter-item small, .chapter-item .num { font-size: 12px; }
+    }
+    @media (max-width: 340px) {
+      .book-3d-wrap { transform: translate(-50%,-50%) scale(.42); }
+    }

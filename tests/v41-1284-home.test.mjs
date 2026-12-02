@@ -103,6 +103,16 @@ test('#1284 home layout and playback (1440/390, two themes, three media types)',
     if(width===390){assert.equal(overlap,0,'숫자판과 링크 겹침 0');if(before.outer.fab)assert.equal(bounds(before.outer.links,before.outer.fab),0,'휴대폰 + 단추와 링크 겹침 0');const linkReadability=await page.locator('.home-links .feedback-link:visible').evaluateAll(els=>els.map(el=>({font:parseFloat(getComputedStyle(el).fontSize),width:el.clientWidth,content:el.scrollWidth})));for(const label of linkReadability){assert.ok(label.font>=13,'하단 링크 13px 이상');assert.ok(label.content<=label.width+1,'하단 링크 글자 잘림 0');}}
     assert.ok(before.outer.scroll<=before.outer.width+1,'가로 넘침 0');
     if(width===390){
+     // #1939 8: 위쪽 사진 띠 카드가 폭 1~2px 점으로 줄지 않는다. 세로(쇼츠) 최근 카드는 가운데 덩어리가 맨 위(top 18px)까지 올라와
+     // 띠 자리가 없으므로 띠를 감춘다(그리는 카드 0장). 가로 영상 최근 카드는 띠가 그대로 보인다. 예전에는 배율 바닥 .01 이 폭 1.3~1.9px 점 줄을 만들었다.
+     const strip=await frame.locator('#orbit').evaluate(el=>{
+      const widths=[...el.shadowRoot.querySelectorAll('.card')].filter(card=>{const style=getComputedStyle(card);return style.display!=='none'&&style.visibility!=='hidden';}).map(card=>card.getBoundingClientRect().width);
+      return {painted:widths.length,min:widths.length?Math.min(...widths):null};
+     });
+     assert.ok(strip.min===null||strip.min>=20,'띠 카드는 폭 20px 미만 점이 아니다: '+scene.type+' '+theme+' 최소 '+strip.min+'px('+strip.painted+'장)');
+     if(scene.vertical)assert.equal(strip.painted,0,'세로 영상 최근 카드: 띠 자리가 없으면 띠를 감춘다('+scene.type+' '+theme+')');
+    }
+    if(width===390){
      // 가로 영상 카드는 양쪽 여백을 뺀 폭. 세로(쇼츠) 카드는 휴대폰 첫 화면에서 230px로 좁힌다(orbit.js 세로 규칙, 아래 4:5 시험과 짝).
      const cardWidth=scene.vertical?Math.min(230,before.outer.width-32):before.outer.width-32;
      assert.equal(before.inside.card.width,cardWidth,scene.vertical?'세로 카드 폭은 휴대폰 첫 화면에서 230px':'최근 카드 폭은 화면에서 양쪽 여백을 뺀 값');

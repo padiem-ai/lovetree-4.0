@@ -93,6 +93,20 @@ const mapHost1574HTML = (n) => {
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>지도 시험</title></head><body data-member="in" data-record-source="server"><script>window.LT41={source:'server',writable:true,tree:${JSON.stringify(tree)},trees:[],exampleMedia:${JSON.stringify(media)},momentId:'m01'};location.hash='#network';</script><iframe src="/v41/views/track56-network.html" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>`;
 };
 const EXTRA_ROUTES = { '/map-host-3.html': mapHostHTML(3), '/map-host-8.html': mapHostHTML(8), '/map-host-thumb.html': mapHostThumbHTML(), '/map-host-member-3.html': mapHostMemberHTML(3), '/map-host-member-8.html': mapHostMemberHTML(8), '/map-host-member-2g.html': mapHostMember2GHTML(), '/map-host-1574-26.html': mapHost1574HTML(26), '/map-host-1574-60.html': mapHost1574HTML(60), '/map-host-1574-150.html': mapHost1574HTML(150), '/map-host-1574-300.html': mapHost1574HTML(300) };
+// #1939 27: 첫 순간 제목이 길고 낱말 사이에 띄어쓰기가 있는 지도(시작 이름표 줄바꿈 시험). 꼬리표가 없어 묶음 보기는 '꼬리표 없음' 안내 카드가 된다(#1939 3).
+const LABEL_1939_TITLE = "It's Me Dance Break @MelonOfficial #MMA2026 #멜론뮤직어워드 #ILLIT #아일릿";
+const mapHost1939HTML = () => {
+  const titles = [LABEL_1939_TITLE, 'Ditto 직캠', 'OMG 앵콜', 'Hype Boy 연습실', 'Attention 무대', 'Cookie 직캠', 'ETA 뮤비', 'Get Up 무대'];
+  const ids = titles.map((_, i) => `m${i + 1}`);
+  const tree = {
+    id: 't1', title: '뉴진스 순간', subject: '뉴진스', owned: true,
+    moments: ids.map((id, i) => ({ id, title: titles[i], date: `2026-11-${String(10 + i).padStart(2, '0')}`, emotion: '설렘', note: i === 0 ? LABEL_1939_TITLE : '공연', url: '', parentId: i ? ids[i - 1] : null })),
+    edges: ids.slice(1).map((id, i) => ({ kind: 'parent', from: ids[i], to: id, reason: '이 다음 장면이 궁금해서' }))
+  };
+  const media = Object.fromEntries(ids.map((id) => [id, { image: PHOTO, type: 'photo' }]));
+  return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>지도 호스트</title></head><body data-member="in" data-record-source="server"><script>window.LT41={source:'server',writable:true,tree:${JSON.stringify(tree)},trees:[${JSON.stringify(tree)}],exampleMedia:${JSON.stringify(media)},momentId:'m1'};</script><iframe src="/v41/views/track56-network.html" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe></body></html>`;
+};
+EXTRA_ROUTES['/map-host-1939.html'] = mapHost1939HTML();
 async function serve() {
   const server = createServer(async (req, res) => {
     const clean = decodeURIComponent((req.url || '/').split('?')[0]);
@@ -1120,4 +1134,108 @@ test('#1640 기존 26·60 지도 시간순·부채꼴 화면 좌표와 기본 �
 test('#1365 map 전체 덮개 초점과 닫기', { skip: REQUIRE ? false : skip, timeout: 300000 }, async t => {
   if (skip) assert.fail(skip);
   await testFullOverlays(t, await overlayFixture(t, chromium, 'map'), mapOverlays);
+});
+
+// #1939 3: 꼬리표 없음 안내 카드는 밤·정원 모두 글자 4.5:1 이상이고, 단추는 44px 이상 알약(첫 화면 주 단추와 같은 값)이다.
+// 예전에는 흰 바탕(92%)을 박아 두어 밤 테마(밝은 제목 글자)에서 제목이 1.01:1로 안 보였고, 단추는 꾸밈 없는 회색 네모(166×25)였다.
+test('#1939 3 꼬리표 없음 안내 카드: 앱 밤·정원 × 지도 판 밤·종이 × 1440·390 글자 4.5:1 이상, 단추 44px 알약', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    // 지도 판(밤/종이)은 앱 테마와 따로 고를 수 있다. 앱 밤+종이 판에서 카드가 어두운 덩어리로 얹혀 뒤 지도 선 대비를 깎았다(지도 실제 대비 시험).
+    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) for (const plate of ['night', 'paper']) {
+      const tag = `${width}·앱${theme}·판${plate}`;
+      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t.theme); localStorage.setItem('lt41.boardTheme', t.plate); localStorage.setItem('lt41.network.view', 'tag'); } catch {} }, { theme, plate });
+      const page = await context.newPage(), errors = [];
+      page.on('pageerror', (e) => errors.push(String(e.message || e)));
+      await page.goto(`${base}/map-host-1939.html`, { waitUntil: 'load' });
+      let frame = null;
+      for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find((f) => /track56-network/.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+      assert.ok(frame, tag + ' 지도 프레임이 열린다');
+      await frame.waitForFunction(() => (window.__lt?.dots?.()?.length || 0) > 0, null, { timeout: 20000 });
+      // 글꼴 늦게 도착·묶음 보기 전환이 끝난 뒤의 값을 잰다. 시작이 묶음이 아니면 단추로 바꾼다.
+      const shown = async () => frame.evaluate(() => { const el = document.querySelector('#tagEmpty'); return !!el && !el.hidden; });
+      if (!(await shown())) { const sw = frame.locator('#viewConc'); if (await sw.isVisible()) await sw.click(); else { await frame.locator('.lt-screen-toolbar .lt-toolbar-more').click(); await sw.click(); } }
+      await frame.waitForFunction(() => { const el = document.querySelector('#tagEmpty'); return !!el && !el.hidden; }, null, { timeout: 10000 });
+      await page.waitForTimeout(400);
+      const m = await frame.evaluate(() => {
+        const parse = (s) => { const r = /rgba?\(([^)]+)\)/.exec(s || ''); if (!r) return null; const p = r[1].split(/[,\s/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+        const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+        const ratioOf = (sel) => {
+          const el = document.querySelector(sel); const chain = []; for (let n = el; n; n = n.parentElement) chain.push(n);
+          const stack = []; let base = { r: 255, g: 255, b: 255, a: 1 };
+          for (const n of chain) { const c = parse(getComputedStyle(n).backgroundColor); if (c && c.a > 0) { stack.push(c); if (c.a >= 0.99) break; } }
+          if (stack.length && stack[stack.length - 1].a >= 0.99) base = stack.pop();
+          for (let i = stack.length - 1; i >= 0; i--) { const t = stack[i]; base = { r: t.r * t.a + base.r * (1 - t.a), g: t.g * t.a + base.g * (1 - t.a), b: t.b * t.a + base.b * (1 - t.a), a: 1 }; }
+          const f0 = parse(getComputedStyle(el).color); const fg = { r: f0.r * f0.a + base.r * (1 - f0.a), g: f0.g * f0.a + base.g * (1 - f0.a), b: f0.b * f0.a + base.b * (1 - f0.a) };
+          const a = lum(fg), b = lum(base); return Math.round((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) * 100) / 100;
+        };
+        const btn = document.querySelector('#tagSuggest'), r = btn.getBoundingClientRect(), cs = getComputedStyle(btn);
+        const card = document.querySelector('#tagEmpty').getBoundingClientRect();
+        return { plate: document.documentElement.getAttribute('data-lt-board-theme'), h3: ratioOf('#tagEmpty h3'), p: ratioOf('#tagEmpty p'), button: ratioOf('#tagSuggest'), btnW: r.width, btnH: r.height, radius: parseFloat(cs.borderTopLeftRadius), card: { l: card.left, r: card.right, t: card.top, b: card.bottom }, vw: innerWidth };
+      });
+      assert.equal(m.plate, plate, tag + ' 고른 지도 판이 적용된다');
+      assert.ok(m.h3 >= 4.5, `${tag} 제목 ${m.h3}:1 < 4.5`);
+      assert.ok(m.p >= 4.5, `${tag} 설명 ${m.p}:1 < 4.5`);
+      assert.ok(m.button >= 4.5, `${tag} 단추 글자 ${m.button}:1 < 4.5`);
+      assert.ok(m.btnH >= 44, `${tag} 단추 높이 ${m.btnH}px < 44`);
+      assert.ok(m.radius >= m.btnH / 2 - 0.5, `${tag} 단추는 알약이다(모서리 ${m.radius}px, 높이 ${m.btnH}px)`);
+      assert.ok(m.card.l >= 0 && m.card.r <= m.vw, `${tag} 카드가 화면 안에 있다 ${JSON.stringify(m.card)}`);
+      assert.deepEqual(errors, [], tag + ' 페이지 오류');
+      await context.close();
+    }
+  } finally {
+    await browser?.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+// #1939 27: 지도 '여기서 시작' 이름표가 길어 줄을 바꿀 때 낱말 가운데서 끊지 않는다. 예전에는 글자 하나씩 채워 가다 넘치면 끊어
+// '#MMA2026'이 '#M' / 'MA2026'으로 갈라졌다. 캔버스에 그려진 글자(fillText)의 낱말이 모두 제목의 낱말과 같은지 본다.
+test('#1939 27 지도 시작 이름표는 낱말 가운데서 줄을 바꾸지 않는다(390·360·1440)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    const allowed = new Set([...LABEL_1939_TITLE.split(/\s+/), '여기서', '시작', '·']);
+    for (const [width, height] of [[390, 844], [360, 780], [1440, 900]]) {
+      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      await context.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.removeItem('lt41.boardTheme'); localStorage.setItem('lt41.network.view', 'network'); } catch {} });
+      await context.addInitScript(() => {
+        window.__drawn = new Set();
+        const original = CanvasRenderingContext2D.prototype.fillText;
+        CanvasRenderingContext2D.prototype.fillText = function (text) { try { if (this.canvas && this.canvas.id === 'stage') window.__drawn.add(String(text)); } catch {} return original.apply(this, arguments); };
+      });
+      const page = await context.newPage(), errors = [];
+      page.on('pageerror', (e) => errors.push(String(e.message || e)));
+      await page.goto(`${base}/map-host-1939.html`, { waitUntil: 'load' });
+      let frame = null;
+      for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find((f) => /track56-network/.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+      assert.ok(frame, `${width}: 지도 프레임이 열린다`);
+      await frame.waitForFunction(() => (window.__lt?.dots?.()?.length || 0) > 0, null, { timeout: 20000 });
+      await frame.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(800);
+      const drawn = await frame.evaluate(() => [...(window.__drawn || [])]);
+      // 첫 순간의 이름표 줄: '여기서 시작'이나 제목 낱말이 들어 있는 줄
+      const lines = drawn.filter((line) => /여기서 시작|MelonOfficial|MMA2026|ILLIT|아일릿|멜론뮤직어워드|Dance/.test(line));
+      assert.ok(lines.length > 0, `${width}: 시작 이름표가 그려진다 ${JSON.stringify(drawn.slice(0, 12))}`);
+      for (const line of lines) for (const token of line.split(/\s+/).filter(Boolean)) {
+        assert.ok(allowed.has(token), `${width}: 낱말이 중간에서 끊겼다 "${token}" ← "${line}"`);
+      }
+      // 제목 낱말이 하나도 빠지지 않고 이름표에 나온다
+      const seen = new Set(lines.flatMap((line) => line.split(/\s+/).filter(Boolean)));
+      for (const word of LABEL_1939_TITLE.split(/\s+/)) assert.ok(seen.has(word), `${width}: 제목 낱말 "${word}"이 이름표에 그대로 있다`);
+      assert.deepEqual(errors, [], `${width}: 페이지 오류`);
+      await context.close();
+    }
+  } finally {
+    await browser?.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
