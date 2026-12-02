@@ -16,6 +16,7 @@ import {closeDialog} from '../dialog-host.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from '../share-link.mjs';
 import {visitSelectionRoute} from '../selection-location.mjs';
 import {isVisitSelectionRoute} from '../selection-location.mjs';
+import {memberPrefs} from '../member-session.mjs';
 
 // 261118 대표 지적 2차 5: 서재 화면이 알려 준 '마지막에 본 트리'(가운데 책의 트리).
 // 서재 화면에서 콕·보드·지도 탭을 누르면 이 트리로 열린다(shell.mjs의 data-view 눌림에서 쓴다).
@@ -254,7 +255,7 @@ export function createMessages(deps) {
         if (data.patch.treeChipOrder) patch.treeChipOrder = data.patch.treeChipOrder;
         if (data.patch.bookDisplay === 'book' || data.patch.bookDisplay === 'list') patch.bookDisplay = data.patch.bookDisplay;
         getMember().apply('setPrefs', patch);
-        if (window.LT41) window.LT41.prefs = getMember().state().prefs;
+        if (window.LT41) window.LT41.prefs = memberPrefs(getMember());
         if (patch.bookDisplay) try { localStorage.setItem('lt41.bookDisplay', patch.bookDisplay); } catch {}
       } catch (error) { notify(error?.message || '순서를 저장하지 못했어요.'); }
       return;

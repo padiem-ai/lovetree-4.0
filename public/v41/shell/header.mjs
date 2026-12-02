@@ -1,4 +1,5 @@
 import { mountStageInsets } from './stage-insets.mjs';
+import {memberPrefs} from '../member-session.mjs';
 // 셸의 헤더 상태·탭·트리 선택·계정 메뉴 (#231 1-B ②-2).
 // 2026-11-08 리팩터링: 동작·겉모습 변경 0. shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다.
 // 셸은 자기 상태(member·model·source·current)를 읽기 함수로 넘기고, 이 파일은 헤더만 만진다.
@@ -246,7 +247,7 @@ function renderAccount(){
  const owned=!!getMember()?.snapshot().owned||!!visitor;
  if(visitor?.email&&!accountEmail)accountEmail=visitor.email;
  // #368 2차: 동그라미 글자는 표시 이름 첫 글자 → 이메일 첫 글자 → 나, 색은 계정 설정 칸의 고른 색(없으면 기본색).
- const prefs=(()=>{try{return getMember()?.state?.()?.prefs||{}}catch{return {}}})();
+ const prefs=(()=>{try{return memberPrefs(getMember())||{}}catch{return {}}})();
  // #1320: 로그인 확인 중에는 '로그인' 글자를 보여 주지 않는다. 자리는 그대로 두어 옆 단추가 밀리지 않는다.
  const checking=getMember()?.snapshot()?.phase==='checking'&&getSource()!=='share'&&!visitor;
  const rootDataset=globalThis.document?.documentElement?.dataset;
@@ -270,18 +271,17 @@ function openAccountMenu(via='keyboard'){
 // #368 보완 1·2: 이메일을 메뉴를 열 때가 아니라 로그인 직후 불러와 동그라미·라벨이 처음부터 이메일을 쓰게 한다.
 // 한 번 시험한 뒤에는 성공해도(이메일 없는 계정) 다시 부르지 않고, 실패했을 때만 다시 시험한다.
  let emailTried=false;
- let aiCustomer=false;
- // #540: 서버에서 확인한 AI 고객에게만 사용 일지 입구가 보인다.
- function applyAccountRoles(){const j=$('account-journal');if(j)j.hidden=!aiCustomer;}
-async function loadAccountEmail(){emailTried=true;const answer=await accountApi.account().catch(()=>null);if(!answer?.ok){emailTried=false;return;}if(answer.email)accountEmail=answer.email;aiCustomer=!!answer.aiCustomer;applyAccountRoles();renderAccount();}
-function updateAccountControls(){deps.communityFollows?.refreshViewer();paintPublicFollow();const owned=!!getMember()?.snapshot().owned||getSource()==='share'&&!!deps.getVisitorAccount?.();if(!owned){accountEmail='';emailTried=false;aiCustomer=false;}document.querySelectorAll('[data-guest-login]').forEach(x=>x.hidden=owned);$('server').hidden=!owned;$('logout').hidden=!owned;applyAccountRoles();renderAccount();if(owned&&!accountEmail&&!emailTried)void loadAccountEmail();}
+  // #1917 46(대표 결정 12-03): 로그인한 모든 계정에 사용 일지 입구가 보인다 — 계정 종류로 막지 않는다.
+ function applyAccountRoles(){const j=$('account-journal');if(j)j.hidden=!getMember()?.snapshot().owned;}
+async function loadAccountEmail(){emailTried=true;const answer=await accountApi.account().catch(()=>null);if(!answer?.ok){emailTried=false;return;}if(answer.email)accountEmail=answer.email;applyAccountRoles();renderAccount();}
+function updateAccountControls(){deps.communityFollows?.refreshViewer();paintPublicFollow();const owned=!!getMember()?.snapshot().owned||getSource()==='share'&&!!deps.getVisitorAccount?.();if(!owned){accountEmail='';emailTried=false;}document.querySelectorAll('[data-guest-login]').forEach(x=>x.hidden=owned);$('server').hidden=!owned;$('logout').hidden=!owned;applyAccountRoles();renderAccount();if(owned&&!accountEmail&&!emailTried)void loadAccountEmail();}
  
   // 창 폭이 바뀌면 390의 토글 자리를 다시 정한다(머리줄 ↔ 화면 안 도구 줄).
   if(typeof addEventListener==='function')addEventListener('resize',()=>flowNavigation());
 // #1134: 401 뒤 상단 단추만 로그인으로 바뀌고 계정 메뉴는 그대로 남아 반쯤 로그아웃되던 것을 막는다.
 // authRequired()가 부르는 한 벌 — 계정 메뉴의 이메일·운영·로그아웃을 함께 로그아웃 상태로 맞춘다.
 function paintAuthExpired(){
-  accountEmail='';emailTried=false;aiCustomer=false;
+  accountEmail='';emailTried=false;
   renderAccount();
   const pop=$('account-popover');if(pop){pop.hidden=true;pop.dataset.ltOpenedBy='';}
   const avatar=$('account-avatar');if(avatar){avatar.hidden=true;avatar.setAttribute('aria-expanded','false');}

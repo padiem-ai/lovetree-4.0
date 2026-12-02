@@ -198,7 +198,7 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
           check(buttons[0]?.radius>=22&&buttons[1]?.radius>=22,key+' 빈 기록 둥근 단추 모양 '+JSON.stringify(buttons));
           // #1487 결정(2026-11-27): 빈 기록 첫 화면도 가운데 '첫 순간 추가'와 함께 넓은 화면은 머리줄 추가, 휴대폰은 + 단추를 보인다(#942의 가운데 한 곳만을 바꿈).
           check(head.visible===(width===1440)&&fab.visible===(width===390)&&!top?.visible,key+' 빈 기록 쓰기 입구: 가운데 + 넓은 화면 머리줄 또는 휴대폰 + 단추 '+JSON.stringify({head:head.visible,fab:fab.visible,top:!!top?.visible}));
-          check(buttons.every(b=>b.border==='1px'&&b.radius>=22&&pairContrast(b.ink,b.bg)>=4.5),key+' 빈 기록 단추 글자 대비 4.5:1 이상 및 테두리 '+JSON.stringify(buttons));
+          check(buttons.every(b=>b.border==='1px'&&b.radius>=22&&pairContrast(b.ink,b.bg==='rgba(0, 0, 0, 0)'?stageBg:b.bg)>=4.5),key+' 빈 기록 단추 글자 대비 4.5:1 이상 및 테두리 '+JSON.stringify(buttons));
           if(groups.length===2){const a=groups[0],b=groups[1],gap=Math.abs(a.y-b.y)<2?b.x-a.x-a.w:b.y-a.y-a.h;check(gap>=Math.max(width===1440?16:14,15),key+' 빈 기록 단추 간격 '+gap);}
 
           const emptyView=await page.evaluate(()=>{const root=document.getElementById('view')?.contentDocument?.getElementById('orbit')?.shadowRoot;return {cards:root?.querySelectorAll('.card').length,headline:root?.querySelector('.center h1')?.textContent}});
@@ -235,12 +235,15 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
           check(head.font===top.font&&head.radius===top.radius,key+' 두 추가 단추 글자 크기·모서리 '+JSON.stringify({head:[head.font,head.radius],top:[top.font,top.radius]}));
         }
         check(JSON.stringify(buttons.map(b=>b.text))===JSON.stringify(member?['순간 목록','둘러보기','서재']:['＋ 첫 순간 추가','둘러보기','어떻게 쓰나요']),key+' 가운데 순서');
-        const light=theme==='night'?'rgb(238, 233, 224)':'rgb(255, 253, 248)';
-        check(member?buttons[0]?.bg===light:buttons[0]?.bg===rose,key+' 첫 단추의 기존 색 '+JSON.stringify(buttons[0]));
-        check(member?(buttons[2]?.bg===light&&buttons[2].border!=='0px'):(buttons[2]?.bg==='rgba(0, 0, 0, 0)'&&buttons[2].borderColor==='rgba(0, 0, 0, 0)'&&pairContrast(buttons[2].ink,stageBg)>=4.5),key+' 셋째 밝은 단추 '+JSON.stringify(buttons[2]));
+        // #1951: 강조(장미 채움)는 순간 추가 하나뿐이고, 가운데 보조 단추(순간 목록·둘러보기·서재)는 채움 없는 같은 모양 한 벌이다.
+        // 예전(#942·#1350)에는 순간 목록·서재가 진주색 채움이고 둘러보기만 테두리라 강조가 셋이었다.
+        const outline=b=>b.bg==='rgba(0, 0, 0, 0)'&&b.border==='1px'&&b.borderStyle==='solid'&&b.radius>=22&&pairContrast(b.ink,stageBg)>=4.5;
+        check(member?outline(buttons[0]):buttons[0]?.bg===rose,key+' 첫 단추 '+JSON.stringify(buttons[0]));
+        check(member?outline(buttons[2]):(buttons[2]?.bg==='rgba(0, 0, 0, 0)'&&buttons[2].borderColor==='rgba(0, 0, 0, 0)'&&pairContrast(buttons[2].ink,stageBg)>=4.5),key+' 셋째 단추 '+JSON.stringify(buttons[2]));
         const explore=buttons[1];
         check(explore.bg==='rgba(0, 0, 0, 0)'&&explore.border==='1px'&&explore.borderStyle==='solid'&&explore.radius>=22&&explore.icon&&explore.ink!==rose,key+' 둘러보기 투명·테두리·선 나침반 '+JSON.stringify(explore));
-        check(!buttons[0].icon&&!buttons[2].icon&&explore.bg!==buttons[0].bg&&(member?explore.bg!==buttons[2].bg:explore.borderColor!==buttons[2].borderColor),key+' 둘러보기만 다른 모양');
+        const sameLook=(a,b)=>a.bg===b.bg&&a.borderColor===b.borderColor&&a.ink===b.ink;
+        check(!buttons[0].icon&&!buttons[2].icon&&(member?(sameLook(explore,buttons[0])&&sameLook(explore,buttons[2])):(explore.bg!==buttons[0].bg&&explore.borderColor!==buttons[2].borderColor)),key+' 나침반 그림은 둘러보기에만 있고, 로그인 가운데 보조 단추는 모양이 같다');
         // #1350: 둘러보기 글자 대비는 기존 접근성 기준(4.5:1)을 지킨다.
         const ec=pairContrast(explore.ink,stageBg);
         check(ec>=4.5,key+' 둘러보기 글자 대비 '+JSON.stringify({ink:explore.ink,stage:stageBg,contrast:Math.round(ec*100)/100}));
@@ -4269,4 +4272,257 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// 이슈 1951: 첫 화면 네 가지를 그려진 화면에서 수치로 잰다(소스 글자 검사 없음 — 동작·치수만).
+// 이름을 '#657 후속'으로 시작해 shard c 가 돈다 — shard a 가 600초 제한에 59초 남기고 541초에 끝나(2026-12-02 실측) 더 얹지 않았다.
+// ① 강조 단추는 하나(순간 추가·장미)뿐이고, 가운데 보조 단추(순간 목록·둘러보기·서재)는 같은 모양 한 벌이다(#1897 3번·#1942 24번).
+// ② 휴대폰 세로 화면(390×740·360×800 등)에서 새 소식 '보기' 단추가 위쪽 사진 띠에 걸치지 않는다. 사진 띠는 그대로다(#1939).
+// ③ 떠 있는 궤도 카드는 제목이 같거나 겹치는 순간이 있어도 자기 순간을 연다(#1922 39번).
+// ④ 이 기기에서 '사라진 영상'으로 기록된 영상이 카드 후보에 있어도 저장 알림마다 첫 화면이 다시 뜨지 않는다(#1922 39번).
+const ROSE1951 = { night: 'rgb(180, 87, 107)', garden: 'rgb(152, 80, 94)' };
+const GONE_ID1951 = 'GoneVid0001';
+const day1951 = n => '2026-11-' + String(n).padStart(2, '0') + 'T10:00:00.000Z';
+// 내 순간(사진 카드). 사진은 이 서버의 같은 출처 경로라 카드가 되고, 경로 끝 표시(?m=)로 카드와 순간을 짝짓는다.
+const moment1951 = (id, title, n, extra = {}) => ({ id, parentId: null, title, note: id + ' 순간의 한마디', emotion: '설렘', date: day1951(n).slice(0, 10), links: [], relation: '', url: '', createdAt: day1951(n), mediaMetadata: { thumbnail: '/favicon.svg?m=' + id }, ...extra });
+const chain1951 = list => list.map((m, i) => ({ ...m, parentId: list[i + 1]?.id ?? null }));
+const treeOf1951 = (moments, id = 't1951') => ({ id, subject: '시험 트리', title: '시험 트리', openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: day1951(1), updatedAt: day1951(28), moments: chain1951(moments) });
+// 제목이 같거나(같은 제목) 다른 제목을 품은('봄' ⊂ '봄 소풍' ⊂ '다시 봄') 사진 순간 여덟 장.
+const OVERLAP_MOMENTS1951 = () => [
+  moment1951('m-spring', '봄', 28), moment1951('m-picnic', '봄 소풍', 27), moment1951('m-same-a', '같은 제목', 26), moment1951('m-same-b', '같은 제목', 25),
+  moment1951('m-sea', '여름 바다', 24), moment1951('m-road', '가을 길', 23), moment1951('m-night', '겨울 밤', 22), moment1951('m-again', '다시 봄', 21)
+];
+const THUMB1951 = route => route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="100%" height="100%" fill="#a54165"/></svg>' });
+
+async function boot1951(browser, { width, height, theme = 'night', member = true, trees = [], updates = false, gone = [], motion = false } = {}) {
+  const server = await serve({}, { port: Number(process.env.LT_TEST_PORT) || 0 });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: motion ? 'no-preference' : 'reduce' });
+  try {
+  await ctx.addInitScript(({ t, gone: goneIds }) => {
+    try {
+      localStorage.setItem('lt41.theme', t);
+      localStorage.setItem('lt41.video-consent', '1');
+      if (goneIds.length) localStorage.setItem('lt41.video-status.v1', JSON.stringify(Object.fromEntries(goneIds.map(id => [id, { s: 'gone', at: Date.now() }]))));
+    } catch {}
+  }, { t: theme, gone });
+  const workspace = { revision: 1, state: { version: 1, trees, prefs: {} }, subject: '시험 계정', writeSubjectBound: true, savedAt: day1951(28) };
+  await ctx.route('**/*', route => {
+    const u = new URL(route.request().url());
+    if (u.origin !== base) return u.hostname === 'i.ytimg.com' ? THUMB1951(route) : route.abort();
+    const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (u.pathname === '/api/workspace') return member ? json(200, workspace) : json(401, { ok: false, error: { code: 'not_logged_in' } });
+    if (u.pathname === '/api/account') return member ? json(200, { ok: true, subject: '시험 계정', email: 'test@example.test' }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
+    if (u.pathname === '/api/community/stats') return json(200, { trees: 123, moments: 456 });
+    if (u.pathname === '/v41/updates.json') return json(200, updates ? [{ version: '99.0.0', date: '2026-11-28', items: [{ kind: 'fix', text: '화면 시험용 새 소식' }] }] : []);
+    if (u.pathname.startsWith('/api/')) return json(200, { ok: true, items: [] });
+    return route.continue();
+  });
+  const page = await ctx.newPage();
+  await page.goto(base + '/v41/' + (member ? '?account=1' : ''), { waitUntil: 'domcontentloaded' });
+  const hasMoments = member && trees.some(t => t.moments?.length);
+  // 기록이 0개인 로그인 화면은 숫자 줄이 없다. 나머지는 공개 집계 숫자까지 그려진 뒤에 잰다.
+  const withCounts = !member || hasMoments;
+  const emptyAccount = member && !hasMoments;
+  await page.waitForFunction(({ member: signedIn, hasMoments: withMoments, updates: withUpdates, withCounts: needCounts, emptyAccount: noRecords }) => {
+    const f = document.getElementById('view'), root = f?.contentDocument?.getElementById('orbit')?.shadowRoot;
+    if (!root?.querySelector('.center .actions')) return false;
+    // 기록이 0개인 계정은 셸 기록(LT41)이 비어 있어 source 로는 로그인을 알 수 없다 — 몸통 표시와 '첫 순간 추가' 단추로 본다.
+    if (noRecords ? document.body.dataset.member !== 'in' || !root.querySelector('.center .actions [data-do=new]') : signedIn && window.LT41?.source !== 'server') return false;
+    if (withMoments && !(root.querySelector('.recent-card') && root.querySelector('.center .actions[data-inline]'))) return false;
+    if (!signedIn && document.body.dataset.member !== 'out') return false;
+    if (withUpdates && document.getElementById('updates-card')?.hidden) return false;
+    return !needCounts || !!root.querySelector('.home-count:not([hidden]) .home-count-line:not(:empty)');
+  }, { member, hasMoments, updates, withCounts, emptyAccount }, { timeout: 25000 });
+  await page.evaluate(async () => { const d = document.getElementById('view').contentDocument; await document.fonts.ready; await d.fonts.ready; });
+  if (await page.locator('#tree-tips').count()) await page.locator('#tree-tips').evaluate(el => el.remove());
+  return { server, ctx, page, frame: page.frameLocator('#view') };
+  } catch (error) {
+    await close1951({ server, ctx });
+    throw error;
+  }
+}
+async function close1951({ server, ctx }) {
+  await ctx.close();
+  await new Promise(r => server.close(r));
+}
+const withBrowser1951 = async work => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try { await work(browser); } finally { await browser.close(); }
+};
+const opts1951 = (timeout = 240000) => ({ skip: REQUIRE ? false : skip, timeout });
+
+// ① 강조 단추 수와 보조 단추 모양.
+test('#657 후속 261202: #1951 1 강조 단추는 하나(주 단추)이고 가운데 보조 단추는 모양이 같다(로그인·로그아웃·기록 0개 × 1440·390·360 × 밤·정원)', opts1951(300000), async () => {
+  await withBrowser1951(async browser => {
+    for (const state of ['member', 'guest', 'empty']) for (const [width, height] of [[1440, 900], [390, 844], [360, 800]]) for (const theme of ['night', 'garden']) {
+      if (state === 'empty' && width === 1440) continue;
+      const tag = [state, width, theme].join('-');
+      const h = await boot1951(browser, { width, height, theme, member: state !== 'guest', trees: state === 'member' ? [treeOf1951(OVERLAP_MOMENTS1951())] : [] }).catch(error => { error.message = tag + ': ' + error.message; throw error; });
+      try {
+        const buttons = await h.frame.locator('#orbit').evaluate(el => {
+          const alpha = css => { const m = /rgba?\(([^)]+)\)/.exec(css || ''); if (!m) return 0; const p = m[1].split(/[ ,/]+/).filter(Boolean); return p[3] === undefined ? 1 : Number(p[3]); };
+          return [...el.shadowRoot.querySelectorAll('.center .home-add-top, .center .actions button.subtleBtn')]
+            .filter(b => !b.hidden && b.checkVisibility())
+            .map(b => {
+              const s = getComputedStyle(b), r = b.getBoundingClientRect();
+              return { text: b.textContent.trim(), key: b.dataset.do || '', primary: b.classList.contains('primary-cta'), filled: alpha(s.backgroundColor) >= .5, bg: s.backgroundColor, border: [s.borderTopWidth, s.borderTopStyle, s.borderTopColor].join(' '), radius: s.borderTopLeftRadius, ink: s.color, font: s.fontSize + '/' + s.fontWeight, height: r.height };
+            });
+        });
+        const expectKeys = { member: ['', 'moments', 'community', 'trees'], guest: ['start', 'community', 'guide'], empty: ['new', 'example'] }[state];
+        assert.deepEqual(buttons.map(b => b.key).sort(), [...expectKeys].sort(), tag + ' 가운데 단추 구성 ' + JSON.stringify(buttons.map(b => b.text)));
+        const filled = buttons.filter(b => b.filled);
+        assert.equal(filled.length, 1, tag + ' 채움(강조) 단추는 하나: ' + JSON.stringify(filled.map(b => b.text)));
+        assert.equal(buttons.filter(b => b.primary).length, 1, tag + ' 주 단추 표시(primary-cta)는 하나');
+        assert.equal(filled[0].primary, true, tag + ' 채움 단추가 주 단추다');
+        assert.equal(filled[0].bg, ROSE1951[theme], tag + ' 주 단추는 장미색');
+        assert.equal(filled[0].text, state === 'member' ? '＋ 순간 추가' : state === 'guest' ? '＋ 첫 순간 추가' : '첫 순간 추가', tag + ' 주 단추 이름');
+        // 보조 단추(주 단추·글 링크 '어떻게 쓰나요' 빼고)는 채움 없는 같은 모양 한 벌이다.
+        const secondary = buttons.filter(b => !b.primary && b.key !== 'guide');
+        assert.ok(secondary.length >= (state === 'member' ? 3 : 1), tag + ' 보조 단추 수 ' + secondary.length);
+        const look = b => JSON.stringify([b.bg, b.border, b.radius, b.ink, b.font, b.height]);
+        for (const b of secondary) {
+          assert.equal(b.filled, false, tag + ' 보조 단추는 채우지 않는다: ' + b.text);
+          assert.equal(look(b), look(secondary[0]), tag + ' 보조 단추 모양이 같다: ' + b.text + ' ≠ ' + secondary[0].text + ' ' + look(b) + ' / ' + look(secondary[0]));
+        }
+        assert.ok(secondary.every(b => b.height >= 44), tag + ' 보조 단추 높이 44 이상');
+        if (state === 'guest') {
+          const guide = buttons.find(b => b.key === 'guide');
+          assert.equal(guide.filled, false, tag + " '어떻게 쓰나요'는 글 링크라 채우지 않는다");
+        }
+      } finally { await close1951(h); }
+    }
+  });
+});
+
+// ② 새 소식 '보기'와 위쪽 사진 띠.
+const NEWS_SIZES1951 = [[390, 844], [390, 740], [360, 800], [412, 915], [360, 640]];
+test("#657 후속 261202: #1951 2 새 소식 '보기'가 위쪽 사진 띠와 겹치지 않는다(390×844·390×740·360×800·412×915·360×640, 로그인·로그아웃, 움직임 켬)", opts1951(300000), async () => {
+  await withBrowser1951(async browser => {
+    for (const member of [true, false]) for (const [width, height] of NEWS_SIZES1951) {
+      const tag = (member ? '로그인 ' : '로그아웃 ') + width + '×' + height;
+      const h = await boot1951(browser, { width, height, member, trees: member ? [treeOf1951(OVERLAP_MOMENTS1951())] : [], updates: true, motion: true });
+      try {
+        const sample = () => h.page.evaluate(() => {
+          const f = document.getElementById('view'), fr = f.getBoundingClientRect(), root = f.contentDocument.getElementById('orbit').shadowRoot;
+          const box = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+          const shift = r => ({ l: r.l + fr.left, t: r.t + fr.top, r: r.r + fr.left, b: r.b + fr.top });
+          const view = document.getElementById('updates-view');
+          const strip = [...root.querySelectorAll('.card')].filter(c => {
+            const s = getComputedStyle(c);
+            return s.display !== 'none' && s.visibility !== 'hidden' && Number(s.opacity) > .01 && !c.classList.contains('off');
+          }).map(c => shift(box(c)));
+          const others = [
+            ...[...document.querySelectorAll('.app-header a, .app-header button')].filter(e => e.getBoundingClientRect().width > 0).map(e => ({ name: 'header ' + (e.id || e.textContent.trim().slice(0, 8)), ...box(e) })),
+            ...[...root.querySelectorAll('.home-count, .center .actions button, .center .home-add-top')].filter(e => e.getBoundingClientRect().width > 0).map(e => ({ name: 'frame ' + (e.className || e.dataset.do || e.tagName).toString().slice(0, 20), ...shift(box(e)) }))
+          ];
+          return { view: box(view), shown: !document.getElementById('updates-card').hidden && view.checkVisibility(), strip, others, viewport: { w: innerWidth, h: innerHeight } };
+        });
+        const overlap = (a, b) => Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t)) * Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l));
+        let maxStrip = 0, seen = 0, stripFirst = null;
+        for (let i = 0; i < 4; i++) {
+          const s = await sample();
+          assert.equal(s.shown, true, tag + " '보기' 단추가 보인다");
+          assert.ok(s.view.l >= 0 && s.view.t >= 0 && s.view.r <= s.viewport.w && s.view.b <= s.viewport.h, tag + " '보기'가 화면 안에 있다 " + JSON.stringify(s.view));
+          for (const c of s.strip) maxStrip = Math.max(maxStrip, overlap(c, s.view));
+          seen = Math.max(seen, s.strip.length);
+          for (const o of s.others) assert.equal(overlap(o, s.view), 0, tag + " '보기'가 " + o.name + '와 겹친다');
+          stripFirst ??= s.strip;
+          await h.page.waitForTimeout(450);
+        }
+        assert.equal(maxStrip, 0, tag + " '보기'와 사진 띠 겹침 넓이 0(보이는 띠 카드 최대 " + seen + '장)');
+        // 사진 띠는 '보기' 때문에 줄이지 않는다 — 새 소식 카드를 숨겨도 띠 카드 수·자리가 그대로다(움직임 끈 같은 화면에서 비교).
+        await h.page.emulateMedia({ reducedMotion: 'reduce' });
+        await h.page.waitForTimeout(300);
+        const withNotice = await sample();
+        await h.page.evaluate(() => { document.getElementById('updates-card').hidden = true; });
+        await h.page.waitForTimeout(300);
+        const without = await sample();
+        assert.equal(withNotice.strip.length, without.strip.length, tag + " '보기' 때문에 사진 띠 카드 수가 달라지지 않는다");
+        withNotice.strip.forEach((c, i) => {
+          for (const k of ['l', 't', 'r', 'b']) assert.ok(Math.abs(c[k] - without.strip[i][k]) <= .5, tag + ' 사진 띠 카드 ' + i + ' ' + k + ' 가 달라졌다');
+        });
+      } finally { await close1951(h); }
+    }
+  });
+});
+
+// ③ 카드가 자기 순간을 연다.
+test('#657 후속 261202: #1951 3 떠 있는 카드는 제목이 같거나 겹치는 순간이 있어도 자기 순간을 연다(1440)', opts1951(240000), async () => {
+  await withBrowser1951(async browser => {
+    const h = await boot1951(browser, { width: 1440, height: 900, trees: [treeOf1951(OVERLAP_MOMENTS1951())] });
+    try {
+      const cards = await h.frame.locator('#orbit').evaluate(el => [...el.shadowRoot.querySelectorAll('.card.mine')].map((c, i) => ({ i, label: c.querySelector('.caption span')?.textContent || '', moment: /[?&]m=([^&"]+)/.exec(c.querySelector('img')?.getAttribute('src') || '')?.[1] || '' })));
+      assert.equal(cards.length, 8, '내 카드 여덟 장이 떠 있다: ' + JSON.stringify(cards));
+      const frameBox = await h.page.locator('#view').boundingBox();
+      const opened = [];
+      let real = 0;
+      for (const card of cards) {
+        const point = await h.frame.locator('#orbit').evaluate((el, i) => {
+          const root = el.shadowRoot, node = [...root.querySelectorAll('.card.mine')][i], r = node.querySelector('.surface').getBoundingClientRect();
+          for (let a = 1; a <= 7; a++) for (let b = 1; b <= 7; b++) {
+            const x = r.left + r.width * a / 8, y = r.top + r.height * b / 8;
+            if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+            if (root.elementsFromPoint(x, y).find(e => e.closest?.('.card'))?.closest('.card') === node) return { x, y };
+          }
+          return null;
+        }, card.i);
+        // 떠 있는 카드는 돌고 있어 화면 밖에 있는 것도 있다. 화면 안에서 맨 위에 보이면 실제 마우스로, 아니면 같은 카드 표면에 클릭을 보낸다.
+        if (point) {
+          real++;
+          await h.page.mouse.click(frameBox.x + point.x, frameBox.y + point.y);
+        } else {
+          await h.frame.locator('#orbit').evaluate((el, i) => [...el.shadowRoot.querySelectorAll('.card.mine')][i].querySelector('.surface').click(), card.i);
+        }
+        await h.frame.locator('#mediaViewerHome.open').waitFor({ timeout: 5000 });
+        const shown = await h.frame.locator('#mediaViewerHome').evaluate(el => ({ title: el.querySelector('#mediaTitleHome')?.textContent || '', body: el.querySelector('#mediaBodyHome')?.textContent || '' }));
+        opened.push({ card: card.moment, label: card.label, ...shown });
+        assert.equal(shown.body, card.moment + ' 순간의 한마디', '카드 "' + card.label + '"(' + card.moment + ')가 다른 순간을 열었다: ' + JSON.stringify(shown));
+        assert.equal(shown.title, card.label, '창 제목이 카드 제목과 같다: ' + card.moment);
+        await h.frame.locator('#mediaCloseHome').click();
+        await h.frame.locator('#mediaViewerHome.open').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+      }
+      assert.ok(real >= 2, '실제 마우스로 누른 카드가 둘 이상이다: ' + real);
+      const names = new Set(opened.map(o => o.label));
+      assert.ok(names.has('봄') && names.has('봄 소풍') && names.has('다시 봄') && opened.filter(o => o.label === '같은 제목').length === 2, '겹치는 제목 카드를 모두 눌러 보았다: ' + JSON.stringify(opened.map(o => o.card)));
+    } finally { await close1951(h); }
+  });
+});
+
+// ④ 저장해도 다시 뜨지 않는다.
+test("#657 후속 261202: #1951 4 '사라진 영상'이 카드 후보에 있어도 저장 알림마다 첫 화면이 다시 뜨지 않고, 정말 달라질 때만 한 번 다시 뜬다(1440)", opts1951(240000), async () => {
+  await withBrowser1951(async browser => {
+    const newest = moment1951('m-gone', '사라진 영상 순간', 29, { url: 'https://www.youtube.com/watch?v=' + GONE_ID1951, mediaMetadata: undefined });
+    const moments = [newest, ...OVERLAP_MOMENTS1951().slice(0, 4)];
+    const h = await boot1951(browser, { width: 1440, height: 900, trees: [treeOf1951(moments)], gone: [GONE_ID1951] });
+    try {
+      const labels = await h.frame.locator('#orbit').evaluate(el => [...el.shadowRoot.querySelectorAll('.card.mine .caption span')].map(e => e.textContent));
+      assert.ok(labels.length >= 3 && !labels.some(t => t.includes('사라진 영상')), '처음 그린 카드에는 사라진 영상이 없다: ' + JSON.stringify(labels));
+      const recent = () => h.frame.locator('#orbit').evaluate(el => el.shadowRoot.querySelector('.recent-card')?.textContent || '');
+      assert.ok(!(await recent()).includes('사라진 영상'), '가운데 최근 순간 카드는 사라진 영상이 아니다');
+      await h.page.evaluate(() => {
+        const f = document.getElementById('view');
+        window.__lt1951loads = 0;
+        f.addEventListener('load', () => { window.__lt1951loads++; });
+        f.contentWindow.__lt1951mark = 'same-document';
+      });
+      for (let n = 1; n <= 3; n++) {
+        await h.page.evaluate(() => document.getElementById('view').contentWindow.postMessage({ type: 'lt41-trees-saved' }, location.origin));
+        await h.page.waitForTimeout(1500);
+        const state = await h.page.evaluate(() => ({ loads: window.__lt1951loads, mark: document.getElementById('view').contentWindow.__lt1951mark }));
+        assert.deepEqual(state, { loads: 0, mark: 'same-document' }, '저장 알림 ' + n + '번째에 첫 화면이 다시 뜨지 않는다');
+      }
+      assert.ok(!(await recent()).includes('사라진 영상'), '저장 알림 뒤에도 가운데 최근 순간 카드는 사라진 영상이 아니다');
+      // 대조: 카드 구성이 정말 달라지면(사진 순간이 늘면) 기록이 늦게 온 경우처럼 한 번은 다시 뜬다 — 다시 뜨기를 아예 막지 않았다.
+      await h.page.evaluate(({ extra }) => {
+        const trees = window.LT41.trees.map(t => ({ ...t, moments: [...t.moments, extra] }));
+        window.LT41.trees = trees;
+        document.getElementById('view').contentWindow.postMessage({ type: 'lt41-trees-saved' }, location.origin);
+      }, { extra: { ...moment1951('m-added', '새로 저장한 순간', 30), parentId: 'm-spring' } });
+      await h.page.waitForFunction(() => window.__lt1951loads >= 1, null, { timeout: 8000 });
+      assert.equal(await h.page.evaluate(() => window.__lt1951loads), 1, '카드 구성이 달라지면 정확히 한 번 다시 뜬다');
+    } finally { await close1951(h); }
+  });
 });

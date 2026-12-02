@@ -62,9 +62,21 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
       }
       if (response.status === 401 && path.startsWith('/api/') && globalThis.dispatchEvent && typeof Event === 'function') globalThis.dispatchEvent(new Event('lovetree-auth-required'));
       if (binary && response.ok) return {ok:true,status:response.status,blob:await response.blob()};
+      // #1871: 작업공간 읽기는 본문 받기와 JSON 풀기 시간을 구간 기록으로 남긴다.
+      // (이 파일은 책 화면도 불러 쓰므로 구간 기록 모듈을 들이지 않고 여기서 바로 적는다.)
+      const clock = globalThis.performance;
+      const measured = typeof clock?.measure === 'function' && path.startsWith('/api/workspace') && String(init?.method || 'GET').toUpperCase() === 'GET';
+      const bodyStart = measured ? clock.now() : 0;
       const text = await response.text();
+      const parseStart = measured ? clock.now() : 0;
       let payload = null;
       try { payload = text ? JSON.parse(text) : null; } catch { payload = null; }
+      if (measured) {
+        try {
+          clock.measure('lt41:ws-body', { start: bodyStart, end: parseStart });
+          clock.measure('lt41:ws-parse', { start: parseStart, end: clock.now() });
+        } catch { /* 측정 실패는 동작에 영향을 주지 않는다 */ }
+      }
       // 모양뿐 아니라 문서 검증까지 통과해야 서버 기록으로 다룬다.
       // #977: 트리 하나가 어긋났다고 응답 전체를 '서버 없음'으로 버리지 않는다 — 읽을 수 있는
       // 트리는 셸이 열고, 어긋난 트리는 workspace-guard가 빼 둔 뒤 저장 때 그대로 다시 붙인다.

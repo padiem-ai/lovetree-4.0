@@ -3,6 +3,7 @@
 // shell.mjs에서 조건·조회 방식·인자 형태를 바꾸지 않고 그대로 옮겼다(원칙 7).
 // 셸은 자기 상태(member·source·window.LT41·업로드)를 읽기 함수로 넘기고, 이 파일은 패널만 만진다.
 import {parentCandidates, coverModeOf, latestMomentId, validateRange, startFromUrl, fillStartFromUrl, formatTimecode} from '../domain.mjs';
+import {memberPrefs} from '../member-session.mjs';
 // #876: 같은 영상 판정(quick-intake 한 벌)과 안내 창 날짜 표기(book-usability 한 벌) — 새 규칙을 만들지 않는다.
 import {findSameVideoInTree, treesWithSameVideo, sameMomentNoun} from '../quick-intake.mjs';
 import {formatDisplayDate} from '../book-usability.mjs';
@@ -86,7 +87,7 @@ export function createPanels(deps) {
     if (mode !== 'edit') return m ? `새 순간 추가 · ${m.title}에서 이어집니다.` : '';
     const treeTitle = displayTreeTitle(String(window.LT41?.tree?.title || window.LT41?.tree?.subject || '') || '트리');
     let dateText = '';
-    try { dateText = formatDisplayDate(m.date, getMember()?.state?.()?.prefs?.dateStyle) || ''; } catch { dateText = ''; }
+    try { dateText = formatDisplayDate(m.date, memberPrefs(getMember())?.dateStyle) || ''; } catch { dateText = ''; }
     return `${treeTitle} · ${dateText || m.date || ''}`.replace(/ · $/, '');
   }
   // #1097: 이전 순간 썸네일 — YouTube는 썸네일, 사진은 그 주소, 그 밖은 빈 칸(색 사각형은 호출 쪽이 그린다).
@@ -361,6 +362,8 @@ export function createPanels(deps) {
   async function openEditor(requestedMode, parentId = '') {
     // #1443 2단계: 방문 읽기 전용 신호 하나로 모든 편집 시작을 막는다(화면마다 숨기지 않는다).
     if (isVisitMode()) { notify('방문 중에는 기록을 읽기만 할 수 있어요.'); return; }
+    // #1922 21: 창을 닫았다 같은 주소로 다시 열어도 지난 미리보기를 그대로 쓰지 않는다.
+    previewUrl = null;
     if (!getMember()?.snapshot().owned) {
       openLoginStart('new-tree'); return;
     }
@@ -571,13 +574,19 @@ export function createPanels(deps) {
       host.append(open);
     }
   }
+  // #1922 21: 미리보기는 주소가 바뀔 때만 새로 만든다. 제목을 한 글자 칠 때마다 다시 만들면
+  // 그 안에서 틀어 둔 영상이 끊긴다(같은 주소면 같은 미리보기다).
+  let previewUrl = null;
   function updateMediaPreview() {
     resetSegmentCapture();
     const form = $('moment-form'), url = form.elements.url.value, info = LTMedia.describe(url);
     // #462: 주소가 비었을 때의 긴 안내는 칸 이름·파일 고르기와 같은 말이라 비운다(주소를 넣으면 종류·형식만 알린다).
     $('url-media-hint').textContent = info.kind === 'none' ? '' : info.kind === 'invalid' ? '링크 형식을 확인해 주세요.' : info.label;
     // #1097: 영상은 미리보기 본문(compact)만 — 크게 보기·열기는 아래 한 줄(renderMediaActions)로 옮긴다.
-    $('url-media-preview').innerHTML = url ? LTMedia.markup(url, form.elements.title.value, null, '', null, null, {compact: true}) : '';
+    if (url !== previewUrl) {
+      $('url-media-preview').innerHTML = url ? LTMedia.markup(url, form.elements.title.value, null, '', null, null, {compact: true}) : '';
+      previewUrl = url;
+    }
     renderMediaActions(info, url, form.elements.title.value);
     $('editor-photo-clear').hidden = editorMode !== 'edit' || info.kind !== 'photo';
     // #792: 시작·끝 구간 칸은 YouTube 주소일 때만 보인다. 주소에 t=·start=가 있으면 빈 시작 칸을 채운다(이미 적은 값은 그대로).
