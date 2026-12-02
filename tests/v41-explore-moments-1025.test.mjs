@@ -12,6 +12,8 @@ import { SHARE_COPY_FAILURE } from '../public/v41/share-link.mjs';
 import './helpers/explore-moments-1441.mjs';
 // #1865 runs via the existing CI-covered moments browser entrypoint.
 import './helpers/same-moment-1865-screen.mjs';
+// #1443 개인 페이지 화면 시험도 같은 입구(CI 화면 잡)에서 돈다.
+import './helpers/person-page-1443.mjs';
 
 const REQUIRE = process.env.LT_MOMENTS_1025_REQUIRE === '1';
 let chromium, skip = false;

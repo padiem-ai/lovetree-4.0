@@ -10,6 +10,7 @@ import {readViewPreference,writeViewPreference} from './view-preference-cache.mj
 import {HOME_CARD_MODES,withImportSource} from '../domain.mjs';
 import {isVisitMode, readVisitTheme, readVisitPrefs, setVisitMode, setVisitPrefs, setVisitTheme} from '../visit-mode.mjs';
 import {createCommunityApi, ownerExploreUrl, publicOwnerHandle} from '../community-api.mjs';
+import {personHash} from '../person-route.mjs';
 // #1864: 설정의 '안 보기로 한 것' 목록.
 import {mountViewerHideSettings} from './viewer-hide-settings.mjs';
 export function createSettings(deps){
@@ -127,6 +128,11 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
    $('my-news-panel')?.close?.();
    location.hash='#share/'+encodeURIComponent(shareId)+'/book';
   }
+ },onOpenOwner:handle=>{
+  // #1443: 답글 줄의 트리 주인 @아이디 → 그 사람의 개인 페이지.
+  const hash=personHash(handle);if(!hash)return;
+  $('my-news-panel')?.close?.();
+  location.hash=hash;
  }});
  $('account-my-news').onclick=()=>{closeAccountMenu();void myNewsMount.open();};
  $('updates-link').onclick=()=>{void updatesMount.openUpdates();};

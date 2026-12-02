@@ -340,3 +340,45 @@ test('#1842 inaccessible or corrupt storage does not break the feed',()=>{
  corrupted.clear();
  assert.equal(corrupted.count(),0);
 });
+
+test('#1443 주인이 쓴 댓글만 이미 공개된 주인 @아이디를 개인 페이지로 잇는다', async () => {
+  const fakeDocument = { createElement(tag) {
+    return { tagName: tag, className: '', attrs: {}, children: [], textContent: '', href: '',
+      setAttribute(k, v) { this.attrs[k] = v; },
+      append(...items) { this.children.push(...items.filter(item => item !== '')); } };
+  } };
+  globalThis.document = fakeDocument;
+  try {
+    const {commentHead} = await import('../public/v41/community-comment-head.mjs');
+    const owner = commentHead({authorLabel: '기록한 사람', isOwner: true}, {lead: 'AI 명예회원 · ', tail: ' · 오늘', ownerHandle: ' Tree_Keeper '});
+    const link = owner.children[1];
+    assert.equal(owner.children[0], 'AI 명예회원 · ');
+    assert.equal(link.tagName, 'a');
+    assert.equal(link.className, 'comment-owner-link');
+    assert.equal(link.href, '#u/tree_keeper');
+    assert.equal(link.textContent, '@tree_keeper');
+    assert.equal(owner.children[3].textContent, '주인');
+    for (const [comment, handle] of [[{authorLabel: '기록한 사람', isOwner: false}, 'tree_keeper'], [{authorLabel: '나', isOwner: true}, 'tree_keeper'], [{authorLabel: '기록한 사람', isOwner: true}, 'bad/handle']]) {
+      const head = commentHead(comment, {ownerHandle: handle});
+      assert.ok(!head.children.some(child => child?.tagName === 'a'), JSON.stringify(comment) + ' ' + handle);
+      assert.equal(head.children[0], comment.authorLabel);
+    }
+  } finally {
+    delete globalThis.document;
+  }
+});
+
+test('#1443 개인 페이지 주소 한 벌: #u/<아이디>, 공유 /u/<아이디>, 형식이 틀리면 빈 아이디', async () => {
+  const {personHandle, personHash, parsePersonHash, isPersonHash, personShareUrl} = await import('../public/v41/person-route.mjs');
+  assert.equal(personHandle(' Tree_Keeper '), 'tree_keeper');
+  assert.equal(personHandle('gardener-4821'), 'gardener-4821');
+  for (const bad of ['ab', 'a'.repeat(21), 'bad/handle', '_lead', 'han-dle', '', null]) assert.equal(personHandle(bad), '', String(bad));
+  assert.equal(personHash('Tree_Keeper'), '#u/tree_keeper');
+  assert.deepEqual(parsePersonHash('#u/tree_keeper'), {handle: 'tree_keeper'});
+  assert.deepEqual(parsePersonHash('#u/TREE_KEEPER'), {handle: 'tree_keeper'});
+  assert.deepEqual(parsePersonHash('#u/bad.name'), {handle: ''});
+  assert.deepEqual(parsePersonHash('#u/%E0'), {handle: ''});
+  assert.deepEqual(parsePersonHash('#u/tree_keeper/book'), {handle: 'tree_keeper'}, '2단계 보기 자리를 남긴다');
+  for (const hash of ['#explore', '#share/abc/book', '#my/home', '#user/x', '']) assert.equal(isPersonHash(hash), false, hash);
+  assert.equal(personShareUrl('Tree_Keeper', 'https://lovetree-4-0.pages.dev'), 'https://lovetree-4-0.pages.dev/u/tree_keeper');
+});
