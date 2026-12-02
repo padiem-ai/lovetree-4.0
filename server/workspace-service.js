@@ -5,7 +5,7 @@ import { DEFAULT_TREE_OPEN_VIEW } from '../public/v41/tree-open-view.mjs';
 import { rateRequest, REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { ApiError } from './errors.js';
 import { repairTreeValues, preserveOriginalTree, mergeStoredPatch, normalizedPrefsOf, readStoredTree } from './workspace-stored.js';
-import { summarizeStoredDocument, summaryPrefsOf, openPreviewOf } from './workspace-summary.js';
+import { summarizeStoredDocument, summaryPrefsOf } from './workspace-summary.js';
 
 const CLIENT_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const LEGACY_PREF_KEYS = new Set(['theme', 'titleDisplay', 'displayName', 'accentColor', 'dateStyle', 'startPlace', 'shareView', 'shareDiscover', 'treeChipOrder', 'bookDisplay', 'shelfView', 'shelfOpenMode', 'homeMoment', 'homeCards', 'boardTheme']);
@@ -213,40 +213,20 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
     try { await onCommit({ subjectId, doc, changedTreeIds }); }
     catch { console.error('[lovetree-workspace] 저장 뒤 공유 동기화 실패'); }
   }
-  // 전체 읽기 본문. 읽기(read)와 첫 열기 읽기(readOpen)가 같은 본문을 쓴다.
-  function fullBodyOf(principal, stored) {
-    // subject는 검증된 주체 식별자만 되돌린다. 이 기기에 남은 미전송 기록이
-    // 어느 계정의 것인지 다음 로그인에 가려 읽기 위한 최소 정보다.
-    if (!stored) return { revision: 0, savedAt: null, state: EMPTY_STATE(), subject: principal.subjectId, themeMissing: true };
-    const scan = readStoredDocument(stored.doc);
-    if (!scan) throw new ApiError(500, 'stored_document_invalid', '보관된 기록을 읽을 수 없어요.');
-    const body = { revision: stored.revision, savedAt: stored.savedAt, state: scan.state, subject: principal.subjectId, ...(!Object.hasOwn(stored.doc.prefs || {}, 'theme') ? { themeMissing: true } : {}) };
-    // 빠진(격리된) 트리는 개수만 알린다 — 원본 내용은 응답에 보내지 않는다.
-    if (scan.quarantined.length) body.quarantined = scan.quarantined.length;
-    return body;
-  }
   return {
     async read(principal) {
       // #1163: 조회 요청이 들어오면 실패 표식이 있는 보임 동기화를 응답 뒤에 다시 시도한다 — 응답을 기다리지 않는다.
       if (onAccess) { try { onAccess({ subjectId: principal.subjectId }); } catch {} }
       const stored = await repo.load({ productId: principal.productId, subjectId: principal.subjectId });
-      return fullBodyOf(principal, stored);
-    },
-
-    // #1871: 첫 열기 읽기. 고른 트리 밖의 순간이 많은 계정은 트리 요약과 고른 트리 하나로 먼저 답한다 —
-    // { revision, savedAt, subject, summary: true, open: true, prefs, trees: [요약], tree, skipped?, themeMissing? }
-    // 화면은 이것으로 먼저 그리고 전체 문서(read)를 이어서 받는다. 그 밖의 계정은 전체 읽기와 같은 본문으로 답한다.
-    async readOpen(principal, treeId = null) {
-      if (onAccess) { try { onAccess({ subjectId: principal.subjectId }); } catch {} }
-      const stored = await repo.load({ productId: principal.productId, subjectId: principal.subjectId });
-      const preview = stored ? openPreviewOf(stored.doc, treeId) : null;
-      if (!preview) return fullBodyOf(principal, stored);
-      return {
-        revision: stored.revision, savedAt: stored.savedAt, subject: principal.subjectId, summary: true, open: true,
-        prefs: summaryPrefsOf(stored.doc), trees: preview.trees, tree: preview.tree,
-        ...(preview.skipped ? { skipped: preview.skipped } : {}),
-        ...(!Object.hasOwn(stored.doc.prefs || {}, 'theme') ? { themeMissing: true } : {})
-      };
+      // subject는 검증된 주체 식별자만 되돌린다. 이 기기에 남은 미전송 기록이
+      // 어느 계정의 것인지 다음 로그인에 가려 읽기 위한 최소 정보다.
+      if (!stored) return { revision: 0, savedAt: null, state: EMPTY_STATE(), subject: principal.subjectId, themeMissing: true };
+      const scan = readStoredDocument(stored.doc);
+      if (!scan) throw new ApiError(500, 'stored_document_invalid', '보관된 기록을 읽을 수 없어요.');
+      const body = { revision: stored.revision, savedAt: stored.savedAt, state: scan.state, subject: principal.subjectId, ...(!Object.hasOwn(stored.doc.prefs || {}, 'theme') ? { themeMissing: true } : {}) };
+      // 빠진(격리된) 트리는 개수만 알린다 — 원본 내용은 응답에 보내지 않는다.
+      if (scan.quarantined.length) body.quarantined = scan.quarantined.length;
+      return body;
     },
 
     // #1871: 트리 요약만 읽는다 — 순간 전체를 검증하지 않아 큰 계정도 첫 열기가 빠르다.

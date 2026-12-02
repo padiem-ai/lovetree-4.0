@@ -139,28 +139,9 @@ export function createMemberRuntime(ctx){
   }
 
   async function startMember(){setMemberRefreshStarted(true);if(!(await (0,ctx.leaveMember)()))return;setVisitMode(false);ctx.backfillStarted=false;ctx.backfillAttempted.clear();const startup=parseSelectionRoute(location.hash);if(startup.scope==='owner')stashPendingOwnerRoute(sessionStorage,location.hash);++ctx.loadGeneration;const generation=ctx.loadGeneration;(0,ctx.clear)(true);ctx.setQuarantinedTreeCount(0);
-   const api=createWorkspaceApi({fetchImpl:(url,init)=>fetch(init?.method==='GET'&&url==='/api/workspace'?'/api/workspace?features=bound-writes,delta-writes':init?.method==='GET'&&url.startsWith('/api/workspace?view=open')?url+'&features=bound-writes,delta-writes':url,init)});
-   // #1871 첫 열기 미리보기: 주소가 서재·트리·보드를 가리킬 때만 쓴다. 첫 화면은 여러 트리의 순간을 함께 쓰고
-   // 지도는 기록이 바뀌면 화면을 다시 띄우므로 지금처럼 전체 문서를 기다린다. 돌려주는 값: 미리보기를 쓰지 않으면 undefined,
-   // 쓰면 먼저 받을 트리 id(주소 → 이 기기에 남은 마지막 위치 순, 없으면 null — 서버가 첫 트리를 고른다).
-   const openTreeId=()=>{
-    const active=parseSelectionRoute(location.hash);
-    const route=active.scope==='owner'?active:pendingOwnerRoute(sessionStorage);
-    const view=route?route.view:(active.scope==='screen'&&active.explicit?active.view:null);
-    if(!['shelf','tree','board'].includes(view))return undefined;
-    return route?.treeId||accountPosition(localStorage,readLoginSubject(localStorage))?.treeId||null;
-   };
-   // 미리보기 화면이 그려질 때까지만 기다린다(셸의 첫 그림 신호). 화면을 띄우지 않았으면 기다리지 않고,
-   // 신호가 끝내 오지 않아도 4초 뒤에는 전체 문서를 적용한다(보드는 첫 그림까지 1초가 넘게 걸릴 수 있다).
-   const afterPreview=()=>new Promise(resolve=>{
-    if(generation!==ctx.loadGeneration||!window.LT41){resolve();return;}
-    let timer=0;
-    const done=()=>{window.removeEventListener(MSG.viewReady,done);clearTimeout(timer);resolve();};
-    window.addEventListener(MSG.viewReady,done);
-    timer=setTimeout(done,4000);
-   });
-   let initialized=false,startupNotice='',session,previewMissing=null;
-   session=createMemberSession({api,openTreeId,afterPreview,onGuard:read=>(0,ctx.workspaceGuardNotice)(read),onQuarantinedCount:count=>{if(generation===ctx.loadGeneration)ctx.setQuarantinedTreeCount(count);},onState:(state,selection,meta)=>{if(generation!==ctx.loadGeneration)return;try{
+   const api=createWorkspaceApi({fetchImpl:(url,init)=>fetch(init?.method==='GET'&&url==='/api/workspace'?'/api/workspace?features=bound-writes,delta-writes':url,init)});
+   let initialized=false,startupNotice='',session;
+   session=createMemberSession({api,onGuard:read=>(0,ctx.workspaceGuardNotice)(read),onQuarantinedCount:count=>{if(generation===ctx.loadGeneration)ctx.setQuarantinedTreeCount(count);},onState:(state,selection,meta)=>{if(generation!==ctx.loadGeneration)return;try{
     // 계정 응답이 도착하면 프레임을 다시 띄우기 전에 기기 첫 그림 캐시부터 맞춘다.
     mirrorAccountViewPreferences(localStorage,state.prefs);
     // 4.1 기억 보드 저장·트리 편집(#984)·한마디 저장/자동 제목 보정(#1001): 화면이 이미 자기 상태를 들고 있으므로 셸은 모델만 갱신하고 iframe을 다시 그리지 않는다.
@@ -182,14 +163,7 @@ export function createMemberRuntime(ctx){
      // 화면이 이미 자기 상태를 들고 있으므로 모델과 창 안 값만 고치고, 기존 '트리 저장' 메시지로 다시 그리게 한다.
      let resolved;
      const projected=phase('model',()=>workspaceModel({revision:0,state},undefined,{validated:true}));
-     let position=resolveAccountPosition(projected.trees,requested,saved);
-     // #1871 첫 열기 미리보기: 순간이 다 실린 트리만 연다. 주소가 가리킨 트리가 없어 겉만 있는 트리(previewStub)가 골라지면
-     // 서버가 먼저 준 트리로 바꾼다. 주소의 트리·순간을 찾지 못했다는 안내는 전체 문서가 온 뒤에 한다.
-     if(!initialized&&projected.trees.some(t=>t.previewStub)){
-      previewMissing={treeMissing:position.treeMissing,momentMissing:position.momentMissing};
-      const real=projected.trees.find(t=>!t.previewStub);
-      if(real&&projected.trees.find(t=>t.id===position.position.treeId)?.previewStub){requested={...requested,treeId:real.id,momentId:null};position=resolveAccountPosition(projected.trees,requested,saved);}
-     }
+     const position=resolveAccountPosition(projected.trees,requested,saved);
      const context=window.LT41;
      const sameTree=context?.tree?.id&&context.tree.id===position.position.treeId;
      const canRefresh=['src064-orbit.html','track59-sketchbook.html','track58-pinboard.html','track32-bookshelf.html','track61-tree.html'].includes(ctx.current);
@@ -218,7 +192,7 @@ export function createMemberRuntime(ctx){
      if(!isVisitMode())(0,ctx.rememberShelfOpenMode)(state.prefs?.shelfOpenMode);
      (0,ctx.paintShelfOpenModeControls)();
      if(!ctx.backfillStarted&&snapshot.owned){ctx.backfillStarted=true;void (0,ctx.runTitleBackfill)(state,session);}
-     if(snapshot.owned&&resolved.position.treeId){if(viewForFile(ctx.current)!=='home'&&!(0,ctx.onExploreRoute)())(0,ctx.writeLocation)('replace');takePendingOwnerRoute(sessionStorage);const missing=previewMissing||resolved;previewMissing=null;if(route?.scope==='owner'&&missing.treeMissing)startupNotice='이 주소의 기록을 현재 계정에서 찾을 수 없어 최근 위치를 열었어요.';else if(route?.scope==='owner'&&missing.momentMissing)startupNotice='이 주소의 순간을 찾을 수 없어 트리의 시작 순간을 열었어요.';}
+     if(snapshot.owned&&resolved.position.treeId){if(viewForFile(ctx.current)!=='home'&&!(0,ctx.onExploreRoute)())(0,ctx.writeLocation)('replace');takePendingOwnerRoute(sessionStorage);if(route?.scope==='owner'&&resolved.treeMissing)startupNotice='이 주소의 기록을 현재 계정에서 찾을 수 없어 최근 위치를 열었어요.';else if(route?.scope==='owner'&&resolved.momentMissing)startupNotice='이 주소의 순간을 찾을 수 없어 트리의 시작 순간을 열었어요.';}
    }catch(error){(0,ctx.openFallbackShell)(error);}},onStatus:status=>{if(generation===ctx.loadGeneration)memberStatus(status);},
    navigate:url=>{
     if(url.startsWith('/auth/login')&&parseSelectionRoute(location.hash).scope==='owner')stashPendingOwnerRoute(sessionStorage,location.hash);

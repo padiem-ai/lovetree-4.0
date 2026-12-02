@@ -1,8 +1,7 @@
 import {createSyncController} from './sync-controller.mjs';
-import {guardWorkspaceState,workspaceSkeletonOk} from './workspace-guard.mjs';
+import {guardWorkspaceState} from './workspace-guard.mjs';
 import {serializeState,diffStateByTree} from './state-serial.mjs';
 import {phase} from './perf-phase.mjs';
-import {buildOpenPreview} from './workspace-preview.mjs';
 import {readTheme,THEME_KEY} from './header-state.mjs';
 import {EMPTY_STATE,validateState,normalizePrefs,createTree,editTree,addMoment,editMoment,reparentMoment,removeMoment,undoMomentDelete,linkMoments,unlinkMoments,cacheMomentMediaMetadata,quickAdd,moveMoment,treeFromMoments,organizeMoments,undoOrganize,MAX_TREES,newId,updatePrefs} from './domain.mjs';
 // Reuses 4.0 persistence, retries and revision conflicts; demo/file records cannot enter this session.
@@ -33,7 +32,7 @@ export function memberPrefs(member){
  if(!member)return undefined;
  return typeof member.prefs==='function'?member.prefs():member.state?.().prefs;
 }
-export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=()=>{},onQuarantinedCount=()=>{},navigate=()=>{},openTreeId=()=>undefined,afterPreview=async()=>{},delay,makeClientKey=()=>`v41-${newId()}`,schedule,cancelSchedule,draftStorage=sessionDraftStorage(),cacheStorage=sessionCacheStorage(),themeStorage=cacheStorage}){
+export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=()=>{},onQuarantinedCount=()=>{},navigate=()=>{},delay,makeClientKey=()=>`v41-${newId()}`,schedule,cancelSchedule,draftStorage=sessionDraftStorage(),cacheStorage=sessionCacheStorage(),themeStorage=cacheStorage}){
  // #1871: 세션 문서 안에서 이미 검증을 마친 트리 객체. 도메인 함수는 바뀐 트리만 새 객체로 만들므로
  // 바뀌지 않은 트리는 다시 검증하지 않고 그대로 쓴다(저장 한 번에 문서 전체를 다시 검증하던 비용을 없앤다).
  // 세션 문서의 트리는 밖으로 나갈 때 복제되고 제자리에서 바뀌지 않는다.
@@ -70,8 +69,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
      if(document.prefs.theme===accountState.prefs.theme)themeIntent=null;}
    return result;
  };
- // 전체 문서 읽기 응답을 세션에 반영한다(일반 읽기와 첫 열기 읽기가 같이 쓴다).
- const acceptRead=result=>{
+ const wrapped={get:async()=>{const result=await api.get();if(!active)return {ok:false,status:401};
    if(result.ok){if(subject&&subject!==result.subject){mismatch=true;bound=false;return {ok:false,status:401,code:'account_changed'};}
      subject=result.subject;bound=result.writeSubjectBound===true&&typeof subject==='string'&&!!subject;
      // #1879: 성공한 서버 읽기의 보관 개수만 화면 표시로 전한다(0개면 기존 표시를 거둔다).
@@ -87,8 +85,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
        try{migrateTheme=result.themeMissing===true&&themeStorage?.getItem(THEME_KEY)!=null;}catch{}
        result.state={...result.state,prefs:{...result.state.prefs,theme:readTheme(themeStorage)}};
      }else if(!themeMissing){try{themeStorage?.setItem(THEME_KEY,accountState.prefs.theme);}catch{}}
-   }return result;};
- const wrapped={get:async()=>{const result=await api.get();if(!active)return {ok:false,status:401};return acceptRead(result);},
+   }return result;},
  put:async(body,options)=>{
    if(!active||!bound||mismatch||!subject)return {ok:false,status:401};
    const result=await api.put({...body,expectedSubject:subject},options);
@@ -96,23 +93,6 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
      if(document.prefs.theme===body.state.prefs.theme)themeIntent=null;}
    return result;
  },logout:()=>api.logout()};
- // #1871: 첫 열기 읽기. 전체 문서가 오면 일반 읽기와 똑같이 다루고, 미리보기(트리 요약 + 고른 트리)가 오면
- // 보기 전용 상태로 만들어 돌려준다. openTreeId()가 undefined이면 이 화면은 미리보기를 쓰지 않는다(전체 읽기로 간다).
- if(typeof api.open==='function')wrapped.open=async()=>{
-   let wanted;try{wanted=openTreeId();}catch{wanted=undefined;}
-   if(wanted===undefined)return {ok:false,status:0,skipped:true};
-   const result=await api.open(wanted);
-   if(!active)return {ok:false,status:401};
-   if(!result.ok)return result;
-   if(result.state)return workspaceSkeletonOk(result.state)?acceptRead(result):{ok:false,status:0,skipped:true};
-   // 계정이 바뀌었는지는 전체 읽기가 판정한다. 미리보기는 그리지 않는다.
-   if(subject&&subject!==result.subject)return {ok:false,status:0,skipped:true};
-   const state=result.summary===true&&result.open===true?buildOpenPreview({trees:result.trees,tree:result.tree,prefs:result.prefs}):null;
-   if(!state)return {ok:false,status:0,skipped:true};
-   // 계정에 테마가 아직 없으면 전체 읽기와 같이 이 기기의 테마로 그린다(미리보기와 본문의 테마가 다르지 않게).
-   if(result.themeMissing===true){try{state.prefs={...state.prefs,theme:readTheme(themeStorage)};}catch{}}
-   return {ok:true,preview:true,state};
- };
  // #1871: 개정만 확인하는 읽기. 계정이 다르면 요약으로 답하지 않은 것으로 돌려 전체 읽기가 계정 불일치를 판정하게 한다.
  if(typeof api.peekRevision==='function')wrapped.peekRevision=async()=>{const result=await api.peekRevision();if(!active)return {ok:false,status:401};if(result.ok&&subject&&result.subject!==subject)return {ok:false,status:200,summary:false};return result;};
  // 기존 동기화의 일반 기록 충돌은 건드리지 않는다. 한쪽만 기록을 바꿨고 나머지는
@@ -148,7 +128,7 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
      try{themeStorage?.setItem(THEME_KEY,next.prefs.theme);}catch{}
    }};
  }
- const sync=createSyncController({resolveRevisionConflict:resolveThemeConflict,serialize:serializeState,diffState:diffStateByTree,afterPreview,getState:()=>document,replaceState:s=>{if(!active)return;document=adoptValidated(s);onState(snapshotDocument());},onGuard,api:wrapped,draftStorage,cacheStorage,delay,makeClientKey,schedule,cancelSchedule,navigate:url=>navigate(url.startsWith('/auth/login')?'/auth/login?next=/v41/':url),onChange:s=>{if(active)onStatus({...s,writable:sync.snapshot().owned&&bound&&!mismatch,dirty:sync.snapshot().dirty});}});
+ const sync=createSyncController({resolveRevisionConflict:resolveThemeConflict,serialize:serializeState,diffState:diffStateByTree,getState:()=>document,replaceState:s=>{if(!active)return;document=adoptValidated(s);onState(snapshotDocument());},onGuard,api:wrapped,draftStorage,cacheStorage,delay,makeClientKey,schedule,cancelSchedule,navigate:url=>navigate(url.startsWith('/auth/login')?'/auth/login?next=/v41/':url),onChange:s=>{if(active)onStatus({...s,writable:sync.snapshot().owned&&bound&&!mismatch,dirty:sync.snapshot().dirty});}});
  // 이슈 644 3번: 탭을 다시 보거나 창으로 돌아오면 최신 기록을 확인한다. 이 화면에서 고친 게 없을 때만
  // 조용히 최신 기록을 불러온다(띠 없음) — 확인 자체는 sync 컨트롤러의 check()가 판정한다. 4초에 한 번 넘지 않게 쉰다.
  let lastQuietCheck = 0;

@@ -76,10 +76,7 @@ export function shelfBook(tree, index, palette, namer) {
     coverMedia: choice.coverMedia,
     coverCandidates,
     design: choice.design,
-    // #1871: 첫 열기 미리보기의 겉만 있는 트리는 순간이 표지·시작 둘뿐이다. 마지막 날짜는 전체 기록이 온 뒤에 적고,
-    // 순간 수는 서버가 알려 준 실제 개수를 쓴다.
-    lastDate: tree.previewStub ? '' : lastMomentDate(tree),
-    ...(tree.previewStub && Number.isSafeInteger(tree.momentCount) ? { momentCount: tree.momentCount } : {}),
+    lastDate: lastMomentDate(tree),
     description: tree.subject ? '좋아하는 대상 · ' + tree.subject : '좋아하는 대상을 기록한 책입니다.',
     tags: [tree.subject || '좋아하는 대상'],
     chapters: tree.moments.map((m) => {
