@@ -336,7 +336,8 @@ test('#1929 2번: 주인이 내 소식에서 댓글 줄을 누르면 그 순간�
     // 제3자는 지울 수 없고 작성자·주인은 지울 수 있다(서버 처리기).
     const third = await world.ctl.call('DELETE', '/api/community/shares/' + world.shareId + '/moments/' + momentId + '/comments/' + commentId, { account: 'third' });
     assert.ok([403, 404].includes(third.status), '제3자 삭제는 거절된다: ' + third.status);
-    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
+    // 로그인한 주인의 화면 테마는 계정 설정이 정하므로 크기만 바꿔 본다(테마 비교는 방문자 길에서 한다).
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'night']]) {
       const label = width + '×' + height + ' ' + theme;
       const { ctx, page } = await worldPage(browser, world, { who: 'owner', width, height, theme });
       try {

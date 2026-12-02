@@ -40,7 +40,7 @@ export const WORLD_ACCOUNTS = Object.freeze({
 // dist(빌드 결과)가 있으면 그것을, 없으면 public 을 낸다 — 다른 화면 시험(screen-audit)과 같은 판정이다.
 export function builtRoot() { return distOrPublic(); }
 
-export async function startVisitWorld({ root = builtRoot() } = {}) {
+export async function startVisitWorld({ root = builtRoot(), createPreview = createTreePreview } = {}) {
   let clock = Date.now();
   const nowMs = () => clock;
   const workspaceRepo = createMemoryWorkspaceRepo();
@@ -101,7 +101,7 @@ export async function startVisitWorld({ root = builtRoot() } = {}) {
   const apiNode = createNodeHandler(requestHandler);
 
   let origin = '';
-  const preview = createTreePreview({ fetcher: (url, init) => fetch(url, init) });
+  const preview = createPreview({ fetcher: (url, init) => fetch(url, init) });
   const server = createServer(async (req, res) => {
     const clean = decodeURIComponent((req.url || '/').split('?')[0]);
     if (clean.startsWith('/api/') || clean.startsWith('/auth/')) return apiNode(req, res);
