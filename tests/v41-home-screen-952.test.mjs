@@ -2231,3 +2231,298 @@ test('#1844 방문자가 둘러보기에서 서재·트리·보드·책·지도�
     }
   } finally { await browser.close(); }
 });
+// #1887: 휴대폰 순간 목록 — 고르기를 눌러도 가로로 넘치지 않고, 칩은 한 줄, 제목은 두 줄,
+// 위 빈 띠 없이 제목·칩 줄이 위에 붙는다. 고르기 확인은 카드 안 작은 원형 체크, 동작은 아래 띠.
+// 넓은 화면(1440)은 고치기 전 수치 그대로다.
+// 순간 목록 시험용 가짜 작업공간 — extra 만큼 순간을 더 붙여 목록이 길게 스크롤되게 한다.
+function workspace1887(extra = 0) {
+  const at = i => '2026-11-' + String((i % 28) + 1).padStart(2, '0') + 'T00:00:00.000Z';
+  const LONG = '무대에서본그순간을정말오래기억하고싶어서적어두는아주긴제목입니다정말깁니다';
+  const trees = [];
+  for (let t = 0; t < 4; t++) {
+    let tree = createTree({ subject: '순간 목록 ' + t, title: t === 0 ? '아이유와 함께한 계절들' : '트리 ' + t, date: '2026-11-01', emotion: '설렘', note: 'n', url: '' }, at(0));
+    tree.moments[0].title = LONG;
+    tree.moments[0].image = 'https://i.ytimg.com/vi/m001111111a/oardefault.jpg';
+    tree.moments[0].youtubeThumb = true;
+    tree = addMoment(tree, { title: '짧은 제목', note: '', emotion: '평온', date: '2026-11-02', url: '' }, tree.moments[0].id, at(1));
+    tree.moments[1].image = 'https://i.ytimg.com/vi/m001111111a/oardefault.jpg';
+    tree.moments[1].youtubeThumb = true;
+    tree = addMoment(tree, { title: '#태그 #태그 #태그 #태그 #태그 #태그가 붙은 긴 제목입니다', note: '', emotion: '그리움', date: '2026-11-03', url: '' }, tree.moments[0].id, at(2));
+    for (let i = 0; i < extra; i++) tree = addMoment(tree, { title: '이어지는 순간 ' + (i + 1), note: '', emotion: '평온', date: '2026-11-' + String((i % 20) + 4).padStart(2, '0'), url: '' }, tree.moments[0].id, at(i + 3));
+    trees.push(tree);
+  }
+  return { revision: 1, state: { version: 1, trees, prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: at(4) };
+}
+async function openList1887(h) {
+  const frame = h.frame;
+  await frame.evaluate(() => document.getElementById('orbit').shadowRoot.querySelector('[data-do=moments],[data-do=index]').click());
+  await frame.locator('dialog[open] .index-list').waitFor({ state: 'visible', timeout: 8000 });
+  await h.page.waitForTimeout(250);
+  return frame;
+}
+test('#1887 휴대폰 순간 목록: 한 줄 칩·두 줄 제목·카드 안 체크·붙는 머리, 넓은 화면은 그대로', { skip: REQUIRE952 ? false : skip952, timeout: 300000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  const workspace = workspace1887();
+  const openList = openList1887;
+  const read = (frame) => frame.evaluate(() => {
+    const sr = document.getElementById('orbit').shadowRoot;
+    const dialog = sr.querySelector('dialog[open]');
+    const list = dialog.querySelector('.index-list');
+    const chipRow = list.querySelector('.index-filters');
+    const chips = [...list.querySelectorAll('.indexFilter')];
+    const titles = [...list.querySelectorAll('.index-row-title')];
+    const box = el => { const r = el.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }; };
+    const dialogBox = dialog.getBoundingClientRect(), h2 = list.querySelector('h2');
+    const pickButton = list.querySelector('.indexPick');
+    return {
+      docOverflow: Math.round(document.documentElement.scrollWidth - innerWidth),
+      dialogOverflow: dialog.scrollWidth - dialog.clientWidth,
+      listOverflow: list.scrollWidth - list.clientWidth,
+      dialogWidth: Math.round(dialogBox.width),
+      dialogBottom: Math.round(dialogBox.bottom),
+      paddingLeft: Math.round(parseFloat(getComputedStyle(list).paddingLeft)),
+      gapAboveTitle: Math.round(h2.getBoundingClientRect().top - dialogBox.top),
+      chipRows: chipRow && chips.length ? Math.round(chipRow.getBoundingClientRect().height / chips[0].getBoundingClientRect().height) : 0,
+      chipHeight: chips.length ? Math.round(chips[0].getBoundingClientRect().height) : 0,
+      chipScroll: chipRow ? { scrollW: chipRow.scrollWidth, clientW: chipRow.clientWidth } : null,
+      titleHeights: titles.map(t => Math.round(t.getBoundingClientRect().height)),
+      titleFont: titles.length ? parseFloat(getComputedStyle(titles[0]).fontSize) : 0,
+      titleClamp: titles.length ? getComputedStyle(titles[0]).webkitLineClamp : '',
+      pick: pickButton ? box(pickButton) : null,
+      pickOffsetInRow: pickButton ? box(pickButton).x - box(pickButton.closest('.index-row-line')).x : null,
+      moveOneVisible: (() => { const b = list.querySelector('.indexMoveOne'); return b ? b.getBoundingClientRect().width > 0 : false; })(),
+      pickBar: (() => {
+        const bar = dialog.querySelector('.index-pick-bar');
+        if (!bar || !bar.getBoundingClientRect().width) return null;
+        return { text: bar.textContent.trim(), button: box(bar.querySelector('button')), bar: box(bar) };
+      })(),
+      stickyAfterScroll: (() => {
+        dialog.scrollTop = 700;
+        const r = h2.getBoundingClientRect(), cr = chipRow ? chipRow.getBoundingClientRect() : null;
+        const after = { top: Math.round(r.top - dialog.getBoundingClientRect().top), chips: cr ? Math.round(cr.top - dialog.getBoundingClientRect().top) : null, scroll: Math.round(dialog.scrollTop) };
+        dialog.scrollTop = 0;
+        return after;
+      })(),
+      lastChip: chips.length ? box(chips[chips.length - 1]) : null,
+      chipRowBox: chipRow ? box(chipRow) : null
+    };
+  });
+  try {
+    for (const [width, height] of [[390, 844], [360, 800]]) for (const theme of ['night', 'garden']) {
+      const h = await boot952(browser, { member: true, width, height, touch: true, initStorage: { 'lt41.theme': theme }, routes: {
+        '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) })
+      } });
+      try {
+        const frame = await openList(h);
+        const all = await read(frame);
+        const shellState = await h.page.evaluate(() => ({
+          active: document.body.classList.contains('lt-moment-index-open'),
+          headerVisibility: getComputedStyle(document.querySelector('.app-header')).visibility,
+          frameTop: document.querySelector('#stage').getBoundingClientRect().top
+        }));
+        assert.equal(shellState.active, true, '휴대폰 순간 목록이 열린 상태를 셸에 알린다');
+        assert.equal(shellState.headerVisibility, 'hidden', '목록 뒤의 셸 머리줄은 가려짐 검사에 남지 않는다');
+        assert.ok(Math.abs(shellState.frameTop) <= 1, '휴대폰 순간 목록 창은 화면 맨 위에서 시작한다');
+        const tail = `${width}·${theme}`;
+        assert.equal(all.docOverflow, 0, `${tail}: 화면 가로 넘침 0`);
+        assert.equal(all.dialogOverflow, 0, `${tail}: 목록 창 가로 넘침 0`);
+        assert.equal(all.listOverflow, 0, `${tail}: 목록 가로 넘침 0`);
+        assert.equal(all.chipRows, 1, `${tail}: 칩은 한 줄 — 실측 ${JSON.stringify(all.chipScroll)}`);
+        assert.ok(all.chipHeight >= 44, `${tail}: 칩 높이 44px 이상 (${all.chipHeight})`);
+        assert.ok(all.chipScroll.scrollW > all.chipScroll.clientW, `${tail}: 칩 줄은 가로로 넘긴다 ${JSON.stringify(all.chipScroll)}`);
+        assert.ok(all.gapAboveTitle <= 24, `${tail}: 위 빈 띠 없이 제목이 창 위에 붙는다 (${all.gapAboveTitle})`);
+        assert.equal(all.titleClamp, '2', `${tail}: 제목은 두 줄까지`);
+        const single = all.titleFont * 1.45;
+        assert.ok(Math.max(...all.titleHeights) <= single * 2 + 3, `${tail}: 어떤 제목도 두 줄을 넘지 않는다 ${JSON.stringify(all.titleHeights)}`);
+        assert.ok(all.stickyAfterScroll.scroll > 0, `${tail}: 목록 창이 실제로 스크롤된다`);
+        assert.ok(all.stickyAfterScroll.top <= 24 && all.stickyAfterScroll.chips !== null && all.stickyAfterScroll.chips <= 140,
+          `${tail}: 스크롤해도 제목 줄·칩 줄이 위에 붙어 있다 ${JSON.stringify(all.stickyAfterScroll)}`);
+        await frame.evaluate(() => { const sr = document.getElementById('orbit').shadowRoot; const chips = [...sr.querySelectorAll('dialog[open] .indexFilter')]; chips[chips.length - 1].click(); });
+        await h.page.waitForTimeout(350);
+        const moved = await read(frame);
+        assert.ok(moved.lastChip.x >= moved.chipRowBox.x - 1 && moved.lastChip.x + moved.lastChip.w <= moved.chipRowBox.x + moved.chipRowBox.w + 1,
+          `${tail}: 고른 칩이 칩 줄 안에 보인다 ${JSON.stringify({ last: moved.lastChip, row: moved.chipRowBox })}`);
+        await frame.evaluate(() => { const sr = document.getElementById('orbit').shadowRoot; sr.querySelector('dialog[open] [data-pick-toggle]').click(); });
+        await h.page.waitForTimeout(300);
+        await frame.evaluate(() => { const sr = document.getElementById('orbit').shadowRoot; const b = sr.querySelectorAll('dialog[open] [data-pick]'); b[0].click(); b[1].click(); });
+        await h.page.waitForTimeout(350);
+        const picking = await read(frame);
+        assert.equal(picking.docOverflow, 0, `${tail}: 고르기에서도 화면 가로 넘침 0`);
+        assert.equal(picking.dialogOverflow, 0, `${tail}: 고르기에서도 목록 창 가로 넘침 0`);
+        assert.ok(picking.pick && picking.pick.w >= 44 && picking.pick.h >= 44, `${tail}: 체크 누름 영역 44px 이상 ${JSON.stringify(picking.pick)}`);
+        assert.ok(picking.pickOffsetInRow >= 0 && picking.pickOffsetInRow < 8, `${tail}: 체크는 카드 안 왼쪽에 있다(따로 열을 만들지 않는다) ${picking.pickOffsetInRow}`);
+        assert.equal(picking.moveOneVisible, false, `${tail}: 행마다 붙던 옮기기는 아래 띠로 옮긴다`);
+        assert.ok(picking.pickBar, `${tail}: 고르면 아래 띠가 뜬다`);
+        assert.match(picking.pickBar.text, /2개 선택/, `${tail}: 고른 수가 띠에 보인다 — ${picking.pickBar.text}`);
+        assert.ok(picking.pickBar.button.h >= 44 && picking.pickBar.button.w >= 44, `${tail}: 띠 단추 44px 이상 ${JSON.stringify(picking.pickBar)}`);
+        assert.ok(Math.abs(picking.pickBar.bar.y + picking.pickBar.bar.h - picking.dialogBottom) <= 1,
+          `${tail}: 띠는 목록 창 아래에 붙어 있다 ${JSON.stringify({ bar: picking.pickBar.bar, bottom: picking.dialogBottom })}`);
+        await frame.locator('.index-pick-bar button').click();
+        await frame.locator('.index-move-menu [data-move-to]').first().waitFor({ state: 'visible', timeout: 5000 });
+        assert.ok(await frame.locator('.index-move-menu [data-move-to]').count() >= 1, `${tail}: 띠의 옮기기가 옮길 트리 메뉴를 연다`);
+        await frame.evaluate(() => document.getElementById('orbit').shadowRoot.querySelector('dialog[open]')?.close());
+        await h.page.waitForFunction(() => !document.body.classList.contains('lt-moment-index-open'));
+        const restoredHeader = await h.page.evaluate(() => getComputedStyle(document.querySelector('.app-header')).visibility);
+        assert.equal(restoredHeader, 'visible', `${tail}: 순간 목록을 닫으면 셸 머리줄이 돌아온다`);
+        assert.deepEqual(h.errors, [], `${tail}: 페이지 오류 없음`);
+      } finally { await close952(h); }
+    }
+    const wide = await boot952(browser, { member: true, width: 1440, height: 900, routes: {
+      '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) })
+    } });
+    try {
+      const frame = await openList(wide);
+      const plain = await read(frame);
+      assert.equal(plain.dialogWidth, 900, '1440: 창 폭 900 그대로');
+      assert.equal(plain.paddingLeft, 35, '1440: 목록 여백 35px 그대로');
+      assert.equal(plain.chipScroll.scrollW, plain.chipScroll.clientW, `1440: 칩은 지금처럼 접히지 않고 줄로 감긴다 ${JSON.stringify(plain.chipScroll)}`);
+      assert.equal(plain.gapAboveTitle, 65, `1440: 제목 위 여백 그대로 (${plain.gapAboveTitle})`);
+      assert.ok(plain.titleHeights.every(h => h <= plain.titleFont * 1.45 + 3), '1440: 제목을 자르지 않는다');
+      await frame.evaluate(() => { const sr = document.getElementById('orbit').shadowRoot; sr.querySelector('dialog[open] [data-pick-toggle]').click(); });
+      await wide.page.waitForTimeout(300);
+      const widePick = await read(frame);
+      assert.equal(widePick.moveOneVisible, true, '1440: 고르기에서 행마다 옮기기 단추가 그대로 있다');
+      assert.equal(widePick.pickBar, null, '1440: 아래 띠는 뜨지 않는다');
+      assert.equal(widePick.pick.w, 44, '1440: 체크 칸 폭 44 그대로');
+      assert.deepEqual(wide.errors, [], '1440: 페이지 오류 없음');
+    } finally { await close952(wide); }
+  } finally { await browser.close(); }
+});
+// #1887: 휴대폰 순간 목록을 아래로 내려도 닫기 단추(✕)는 붙는 머리 안에서 오른쪽 위에 보이고 눌린다.
+// 정원 테마의 ✕도 밤 테마처럼 테두리 단추이고 글자 대비는 4.5:1 이상(색은 테마 토큰). 목록이 화면을 덮는 동안
+// 창 아래에 빈 띠가 없다(짧은 화면의 숫자판 아래 여유가 남지 않는다). 넓은 화면의 ✕ 자리는 그대로다.
+test('#1887 휴대폰 순간 목록: 어디서나 닫기 단추가 보이고 눌리며 정원 닫기 글자 대비 4.5:1 이상, 넓은 화면은 그대로', { skip: REQUIRE952 ? false : skip952, timeout: 300000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  const workspace = workspace1887(6);
+  const routes = { '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }) };
+  const scrollTo = (frame, state) => frame.evaluate((state) => {
+    const dialog = document.getElementById('orbit').shadowRoot.querySelector('dialog[open]');
+    const max = dialog.scrollHeight - dialog.clientHeight;
+    dialog.scrollTop = state === 'mid' ? Math.round(max / 2) : state === 'end' ? max : 0;
+    return { scrollTop: Math.round(dialog.scrollTop), max };
+  }, state);
+  const readClose = (frame) => frame.evaluate(() => {
+    const sr = document.getElementById('orbit').shadowRoot;
+    const dialog = sr.querySelector('dialog[open]');
+    const list = dialog.querySelector('.index-list');
+    const close = dialog.querySelector('.close');
+    const parse = s => {
+      let m = s.match(/rgba?\(([^)]+)\)/);
+      if (m) { const p = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
+      m = s.match(/color\(srgb ([^)]+)\)/);
+      if (m) { const p = m[1].split(/[ /]+/).filter(Boolean).map(Number); return { r: p[0] * 255, g: p[1] * 255, b: p[2] * 255, a: p.length > 3 ? p[3] : 1 }; }
+      return { r: 0, g: 0, b: 0, a: 0 };
+    };
+    const over = (top, bot) => {
+      const a = top.a + bot.a * (1 - top.a);
+      if (!a) return { r: 0, g: 0, b: 0, a: 0 };
+      const mix = k => (top[k] * top.a + bot[k] * bot.a * (1 - top.a)) / a;
+      return { r: mix('r'), g: mix('g'), b: mix('b'), a };
+    };
+    const effectiveBg = el => {
+      const layers = [];
+      for (let n = el; n; n = n.parentElement || n.getRootNode().host || null) layers.push(parse(getComputedStyle(n).backgroundColor));
+      let acc = { r: 255, g: 255, b: 255, a: 1 };
+      for (let i = layers.length - 1; i >= 0; i--) acc = over(layers[i], acc);
+      return acc;
+    };
+    const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+    const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    const rect = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height, left: r.left, right: r.right, top: r.top, bottom: r.bottom }; };
+    const cs = getComputedStyle(close), cr = close.getBoundingClientRect(), dr = dialog.getBoundingClientRect();
+    const h2 = list.querySelector('h2'), toggle = list.querySelector('.indexPickToggle'), sticky = close.closest('.index-sticky');
+    const titleNode = [...h2.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+    const range = document.createRange();
+    range.selectNodeContents(titleNode);
+    const titleRects = [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0);
+    const hit = sr.elementFromPoint(cr.left + cr.width / 2, cr.top + cr.height / 2);
+    const probe = document.createElement('i');
+    probe.style.color = 'var(--lt-ink)';
+    probe.style.backgroundColor = 'var(--lt-paper)';
+    document.body.append(probe);
+    const token = { ink: getComputedStyle(probe).color, paper: getComputedStyle(probe).backgroundColor };
+    probe.remove();
+    const parts = [['제목', ...titleRects.map(r => rect({ getBoundingClientRect: () => r }))], ['고르기', rect(toggle)], ['닫기', rect(close)]];
+    const overlaps = [];
+    for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
+      for (const a of parts[i].slice(1)) for (const b of parts[j].slice(1)) {
+        if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5) overlaps.push(parts[i][0] + '×' + parts[j][0]);
+      }
+    }
+    const bg = effectiveBg(close);
+    return {
+      close: rect(close), dialog: rect(dialog), sticky: sticky ? rect(sticky) : null,
+      inViewport: cr.width > 0 && cr.left >= 0 && cr.top >= 0 && cr.right <= innerWidth && cr.bottom <= innerHeight,
+      hit: !!(hit && hit.closest('.close')),
+      glyph: close.textContent.trim(),
+      contrast: ratio(parse(cs.color), bg),
+      bgVsHead: ratio(bg, effectiveBg(close.parentElement)),
+      border: { width: cs.borderTopWidth, style: cs.borderTopStyle, radius: cs.borderTopLeftRadius },
+      position: cs.position, color: cs.color, token, overlaps,
+      frameHeight: innerHeight, pageHeight: window.parent.innerHeight, dialogHeight: dr.height,
+      scrollMax: dialog.scrollHeight - dialog.clientHeight, scrollTop: dialog.scrollTop
+    };
+  });
+  try {
+    for (const [width, height] of [[390, 844], [390, 740], [360, 800]]) for (const theme of ['night', 'garden']) {
+      const h = await boot952(browser, { member: true, width, height, touch: true, initStorage: { 'lt41.theme': theme }, routes });
+      try {
+        for (const state of ['top', 'mid', 'end', 'pick-top', 'pick-end']) {
+          const tail = `${width}×${height}·${theme}·${state}`;
+          const frame = await openList1887(h);
+          if (state.startsWith('pick')) {
+            await frame.evaluate(() => { document.getElementById('orbit').shadowRoot.querySelector('dialog[open] [data-pick-toggle]').click(); });
+            await h.page.waitForTimeout(250);
+            await frame.evaluate(() => { const b = document.getElementById('orbit').shadowRoot.querySelectorAll('dialog[open] [data-pick]'); b[0].click(); b[1].click(); });
+            await h.page.waitForTimeout(300);
+          }
+          const moved = await scrollTo(frame, state.endsWith('end') ? 'end' : state === 'mid' ? 'mid' : 'top');
+          await h.page.waitForTimeout(200);
+          if (state !== 'top' && state !== 'pick-top') assert.ok(moved.max > 0 && moved.scrollTop > 0, `${tail}: 목록이 실제로 스크롤된다 ${JSON.stringify(moved)}`);
+          const m = await readClose(frame);
+          assert.equal(m.glyph, '×', `${tail}: 닫기 단추 글자`);
+          assert.ok(m.close.w >= 44 && m.close.h >= 44, `${tail}: 닫기 누름 영역 44px 이상 ${m.close.w}×${m.close.h}`);
+          assert.ok(m.inViewport, `${tail}: 스크롤 뒤에도 닫기 단추가 화면 안에 있다 ${JSON.stringify(m.close)}`);
+          assert.ok(m.hit, `${tail}: 닫기 단추 자리를 누르면 닫기 단추가 받는다`);
+          assert.ok(m.sticky && m.close.top >= m.sticky.top - 1 && m.close.bottom <= m.sticky.bottom + 1 && m.sticky.top <= 24,
+            `${tail}: 닫기 단추는 위에 붙는 머리 안에 있다 ${JSON.stringify({ close: m.close, sticky: m.sticky })}`);
+          assert.ok(m.close.right <= m.sticky.right + 1 && m.sticky.right - m.close.right <= 16, `${tail}: 닫기 단추는 머리 오른쪽 끝에 있다`);
+          assert.deepEqual(m.overlaps, [], `${tail}: 제목·고르기·닫기 단추가 겹치지 않는다`);
+          assert.ok(m.contrast >= 4.5, `${tail}: ✕ 글자 대비 4.5:1 이상 (${m.contrast.toFixed(2)})`);
+          assert.equal(m.border.width, '1px', `${tail}: 닫기는 테두리 단추`);
+          assert.equal(m.border.radius, '50%', `${tail}: 닫기는 동그란 단추`);
+          assert.ok(m.bgVsHead < 1.3, `${tail}: 닫기 단추는 머리 바탕과 같은 바탕의 테두리 단추다(어두운 채움 원이 아니다) (${m.bgVsHead.toFixed(2)})`);
+          if (theme === 'garden') assert.equal(m.color, m.token.ink, `${tail}: 정원 ✕ 글자색은 테마 글자 토큰`);
+          assert.ok(Math.abs(m.frameHeight - m.pageHeight) <= 1 && Math.abs(m.dialogHeight - m.pageHeight) <= 1,
+            `${tail}: 목록이 화면 높이를 다 채워 아래 빈 띠가 없다 ${JSON.stringify({ frame: m.frameHeight, page: m.pageHeight, dialog: m.dialogHeight })}`);
+          const stage = await h.page.evaluate(() => { const r = document.querySelector('#stage').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+          await h.page.touchscreen.tap(stage.x + m.close.x + m.close.w / 2, stage.y + m.close.y + m.close.h / 2);
+          await h.page.waitForFunction(() => !document.body.classList.contains('lt-moment-index-open'), null, { timeout: 5000 });
+          const after = await h.page.evaluate(() => {
+            const sr = document.getElementById('view').contentDocument.getElementById('orbit').shadowRoot;
+            const header = document.querySelector('.app-header'), r = header.getBoundingClientRect(), s = getComputedStyle(header);
+            return { open: !!sr.querySelector('dialog[open]'), visibility: s.visibility, pointer: s.pointerEvents, inView: r.height > 0 && r.top >= 0 && r.bottom <= innerHeight };
+          });
+          assert.equal(after.open, false, `${tail}: 닫기 단추를 누르면 창이 닫힌다`);
+          assert.deepEqual({ v: after.visibility, p: after.pointer, i: after.inView }, { v: 'visible', p: 'auto', i: true }, `${tail}: 닫은 뒤 뒤쪽 위 메뉴가 돌아와 눌린다`);
+        }
+        assert.deepEqual(h.errors, [], `${width}×${height}·${theme}: 페이지 오류 없음`);
+      } finally { await close952(h); }
+    }
+    for (const theme of ['night', 'garden']) {
+      const wide = await boot952(browser, { member: true, width: 1440, height: 900, initStorage: { 'lt41.theme': theme }, routes });
+      try {
+        const frame = await openList1887(wide);
+        const m = await readClose(frame);
+        assert.equal(m.position, 'absolute', `1440·${theme}: 닫기 단추는 창 모서리에 얹힌 그대로(머리 흐름 안에 들어가지 않는다)`);
+        assert.ok(m.close.w === 44 && m.close.h === 44, `1440·${theme}: 닫기 단추 크기 44×44 그대로`);
+        assert.ok(Math.abs((m.close.top - m.dialog.top) - 11) <= 1 && Math.abs((m.dialog.right - m.close.right) - 13) <= 1,
+          `1440·${theme}: 닫기 단추 자리는 창 오른쪽 위 그대로 ${JSON.stringify({ close: m.close, dialog: m.dialog })}`);
+        assert.ok(m.contrast >= 4.5, `1440·${theme}: ✕ 글자 대비 4.5:1 이상 (${m.contrast.toFixed(2)})`);
+        assert.deepEqual(wide.errors, [], `1440·${theme}: 페이지 오류 없음`);
+      } finally { await close952(wide); }
+    }
+  } finally { await browser.close(); }
+});

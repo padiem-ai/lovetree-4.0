@@ -61,6 +61,44 @@ extraCSS += `
 .detail-vertical-stage .detail-image--vertical{position:relative;display:block;width:calc(390px*9/16);max-width:100%;height:390px;aspect-ratio:9/16;margin:0}
 @media(max-width:650px){.detail-vertical-stage .detail-image--vertical{width:calc(220px*9/16);height:220px}}
 `;
+// #1887: 휴대폰 순간 목록 — 위 빈 띠를 없애고 제목·칩 줄을 위에 붙인다. 칩은 한 줄 가로 스크롤,
+// 제목은 두 줄까지(넘치면 말줄임), 고르기는 카드 안 작은 원형 체크와 아래 띠로 옮긴다. 넓은 화면은 손대지 않는다.
+extraCSS += `
+.index-sticky{display:contents}
+.index-pick-bar{display:none}
+.index-row-title{display:inline}
+@media(max-width:650px){
+.index-list{padding:0 14px 92px;gap:8px;min-width:0}
+.index-sticky{position:sticky;top:0;z-index:6;display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:start;gap:8px;align-self:start;padding:6px 0;background:#151118;box-shadow:0 10px 18px -14px #000000a6}
+:host([data-lt-theme=garden]) .index-sticky{background:var(--lt-paper,#f7f0e8)}
+.orbit-dialog:not(#guidePanel) .index-sticky .close{position:static;grid-column:2;grid-row:1;justify-self:end}
+:host([data-lt-theme=garden]) .orbit-dialog:not(#guidePanel) .index-sticky .close{background:var(--lt-paper,#f7f0e8);border-color:color-mix(in srgb,var(--lt-ink,#403536) 34%,transparent);color:var(--lt-ink,#403536)}
+.index-sticky>h2{grid-column:1;grid-row:1}
+.index-sticky>.index-filters{grid-column:1/-1;grid-row:2}
+.index-list h2{display:flex;align-items:center;gap:8px;min-height:44px;margin:0;padding:0 0 4px;font-size:20px;line-height:1.3;overflow-wrap:anywhere}
+.index-list .index-filters{display:flex;flex-wrap:nowrap;gap:8px;margin:0;overflow-x:auto;overscroll-behavior-inline:contain;scrollbar-width:none;min-width:0}
+.index-list .index-filters::-webkit-scrollbar{display:none}
+.index-list .indexFilter{flex:0 0 auto;min-height:44px}
+.index-row-line{position:relative;display:block;min-width:0}
+.index-row-line>[data-lt-moment-row]{width:100%;min-width:0;display:flex;gap:10px;align-items:center;padding:10px 12px}
+.index-list.is-picking [data-lt-moment-row]{padding-left:54px}
+.index-row-line>[data-lt-moment-row]>.index-row-thumb{width:44px;height:44px;flex:0 0 44px}
+.index-row-body{flex:1 1 auto;min-width:0;display:block}
+.index-row-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.index-row-body>small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.index-list .indexPick{position:absolute;left:0;top:0;z-index:4;display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;border:0;border-radius:50%;background:transparent;box-shadow:none;color:transparent;font-size:0}
+.index-list .indexPick:before{content:'';width:22px;height:22px;box-sizing:border-box;border:2px solid color-mix(in srgb,currentColor 55%,transparent);border-radius:50%;background:color-mix(in srgb,#05040a 42%,transparent);display:grid;place-items:center;font-size:14px;line-height:1;color:currentColor}
+.index-list .indexPick[aria-pressed="true"]{background:transparent;border:0}
+.index-list .indexPick[aria-pressed="true"]:before{content:'✓';border-color:currentColor;background:color-mix(in srgb,currentColor 26%,transparent)}
+.indexMoveOne,.index-head-tools .indexMovePicked{display:none}
+.index-pick-bar{position:fixed;left:0;right:0;bottom:0;z-index:8;display:flex;align-items:center;gap:10px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));border-top:1px solid color-mix(in srgb,currentColor 22%,transparent);background:#151118;color:inherit}
+:host([data-lt-theme=garden]) .index-pick-bar{background:var(--lt-paper,#f7f0e8)}
+.index-pick-bar span{flex:1 1 auto;font-size:14px;color:inherit}
+.index-pick-bar button{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 34%,transparent);background:color-mix(in srgb,currentColor 10%,transparent);color:inherit;font:inherit;font-size:14px;cursor:pointer}
+.index-pick-bar button.primary{border-color:var(--lt-primary,#e8b8c9);background:var(--lt-primary,#3a2c40);color:var(--lt-primary-ink,#fff)}
+.index-pick-bar button:disabled{opacity:.5}
+}
+`;
 extraCSS += '@media(min-width:651px){.detail-grid{padding-left:64px;padding-right:64px}}@media(max-width:650px){.detail-grid{padding-top:60px}.detail-nav{top:6px;transform:none}.detail-nav--prev{left:12px}.detail-nav--next{left:64px;right:auto}.detail-nav-note{top:20px}}';
 // #426: 최근 순간 카드 — 궤도의 금빛 내 카드(.card.mine)와 같은 결(테두리·이중선·금빛 번짐). 390에서는 폭=화면-32px, 세로 썸네일 높이 제한.
 // 261118 대표 지적 1번(이슈 #884): 카드 층 아래 경계를 둔 것이 바닥에 빈 회색 띠를 만들었다 —
@@ -436,7 +474,7 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
    if(!head&&!demo&&!c.example){
     inner=`<button data-next="${esc(c.key)}" data-lt-moment-row class="index-row-card">${thumb}<span class="index-row-body">${fallbackCardMarkup(c,{writable:!demo&&!c.example,variant:'row',dateStyle})}${listFilter==='all'?treeTag(c):''}</span></button>`;
    }else{
-    inner=`<button data-next="${esc(c.key)}" data-lt-moment-row>${thumb}<span class="index-row-body">${head?esc(head):''}<small class="lt-row-unavailable" data-lt-row-unavailable hidden>${VIDEO_UNAVAILABLE_TEXT}</small><small>${listFilter==='all'&&c.treeLabel?treeTag(c)+' · ':''}${esc(dateOf(c))} · ${esc(c.emotion)}</small></span></button>`;
+    inner=`<button data-next="${esc(c.key)}" data-lt-moment-row>${thumb}<span class="index-row-body">${head?`<span class="index-row-title">${esc(head)}</span>`:''}<small class="lt-row-unavailable" data-lt-row-unavailable hidden>${VIDEO_UNAVAILABLE_TEXT}</small><small>${listFilter==='all'&&c.treeLabel?treeTag(c)+' · ':''}${esc(dateOf(c))} · ${esc(c.emotion)}</small></span></button>`;
    }
    // 고르기 모드(2026-11-17): 행 왼쪽 고르기 칸 + 행별 '옮기기' 단추(키보드 길). 예시 카드는 옮기지 못한다.
    if(picking&&canMoveMoments()&&!c.example){
@@ -447,6 +485,8 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   };
   // 옮기기 머리 도구(고르기 전환·고른 것 옮기기)와 안내 줄(옮긴 뒤 되돌리기).
   const headTools=canMoveMoments()&&rows.length?`<span class="index-head-tools"><button type="button" class="indexPickToggle" data-pick-toggle="1" aria-pressed="${picking?'true':'false'}">${picking?'고르기 끝':'고르기'}</button>${picking&&pickedKeys.size?`<button type="button" class="indexMovePicked" data-move-picked="1">옮기기(${pickedKeys.size})</button>`:''}</span>`:'';
+  // #1887: 휴대폰 고르기 띠 — 고른 수와 옮기기를 창 아래에 붙인다(넓은 화면은 CSS가 숨긴다). 동작은 기존 것 그대로.
+  const pickBar=picking&&canMoveMoments()?`<div class="index-pick-bar" role="group" aria-label="고른 순간"><span>${pickedKeys.size}개 선택</span><button type="button" data-move-picked="1"${pickedKeys.size?'':' disabled'}>옮기기</button></div>`:'';
   const noticeMarkup=(indexNotice&&canMoveMoments())?`<div class="index-move-feedback" role="status"><span>${esc(indexNotice.text)}</span>${indexNotice.undo&&indexNotice.undo.pairs&&indexNotice.undo.pairs.length?`<button type="button" class="index-move-undo" data-move-undo="1">되돌리기</button>`:''}</div>`:'';
   // 옮기기 메뉴: 대상 트리 목록(출발 트리는 뺀다) — 행별 '옮기기'·길게 누르기·고른 것 옮기기가 같은 메뉴를 연다.
   const moveMenu=()=>{
@@ -458,7 +498,11 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
    if(!targets.length||!rowsFor.length)return `<div class="index-move-menu" role="menu"><p class="index-empty">옮길 다른 트리가 없어요.</p><button type="button" class="indexMoveCancel" data-move-cancel="1">그만두기</button></div>`;
    return `<div class="index-move-menu" role="menu" aria-label="${esc(what)} 옮길 트리"><p class="indexTagTitle">${esc(what)} 옮길 트리</p>${targets.map(t=>`<button type="button" class="indexMoveTarget" data-move-to="${esc(t.id)}" data-move-label="${esc(t.label)}">${chipDots(t)}${esc(t.label)}</button>`).join('')}<button type="button" class="indexMoveCancel" data-move-cancel="1">그만두기</button></div>`;
   };
-  dialog.innerHTML=`<button class="close" data-do="close" aria-label="닫기">×</button><div class="index-list"><h2>${esc(heading)} · ${rows.length}${headTools}</h2>${noticeMarkup}${filterMarkup}${tagRowMarkup()}${rows.length?rows.map(rowOf).join(''):`<p class="index-empty">${listFilter==='all'?'아직 순간이 없어요.':'이 트리에 아직 순간이 없어요.'}</p>`}${moveMenu()}</div>`;
+  dialog.innerHTML=`<div class="index-list${picking?' is-picking':''}"><div class="index-sticky"><button class="close" data-do="close" aria-label="닫기">×</button><h2>${esc(heading)} · ${rows.length}${headTools}</h2>${filterMarkup}</div>${noticeMarkup}${tagRowMarkup()}${rows.length?rows.map(rowOf).join(''):`<p class="index-empty">${listFilter==='all'?'아직 순간이 없어요.':'이 트리에 아직 순간이 없어요.'}</p>`}${moveMenu()}${pickBar}</div>`;
+  // #1887: 좁은 화면에서 고른 칩이 한 줄 스크롤 밖에 있으면 가운데로 데려온다.
+  {const activeChip=dialog.querySelector('.indexFilter.active'),chipRow=activeChip&&activeChip.closest('.index-filters');
+   if(chipRow&&chipRow.scrollWidth>chipRow.clientWidth+1){const chipRect=activeChip.getBoundingClientRect(),rowRect=chipRow.getBoundingClientRect();
+    if(chipRect.left<rowRect.left||chipRect.right>rowRect.right)activeChip.scrollIntoView({block:'nearest',inline:'center'});}}
   dialog.querySelectorAll('[data-tree-filter]').forEach(b=>b.onclick=()=>{listFilter=b.dataset.treeFilter||'all';tagSelected.clear();tagExpanded.clear();moveMenuFor=null;index();});
   // — 옮기기 배선(2026-11-17) —
   dialog.querySelectorAll('[data-pick-toggle]').forEach(b=>b.onclick=()=>{picking=!picking;if(!picking)pickedKeys.clear();moveMenuFor=null;index();});
