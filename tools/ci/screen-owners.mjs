@@ -24,6 +24,11 @@ export const TEST_OWNERS = {
   "tests/v41-932-937-board-legend.test.mjs": [
     "board"
   ],
+  "tests/v41-public-state-1916.test.mjs": [
+    "shell",
+    "shelf",
+    "explore/settings"
+  ],
   "tests/v41-970-cleanup-fab.test.mjs": [
     "shell"
   ],
