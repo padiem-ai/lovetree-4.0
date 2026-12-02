@@ -107,13 +107,27 @@ export function mountSameMomentAppeal({host,shareId='',momentId='',api=createCom
   doc.body.append(dialog);
   return dialog;
  }
- button.addEventListener('click',async()=>{
+ // #1918 41번: 목록 요청이 실패하면 빈 창만 남았다. 불러오는 중·실패(다시 시도)·빈 목록을 글로 알린다.
+ const note=(text,retry=false)=>{
+  const p=doc.createElement('p');p.className='lt-same-moment-note';p.setAttribute('role','status');p.textContent=text;
+  if(!retry)return [p];
+  const again=doc.createElement('button');again.type='button';again.className='lt-same-moment-retry';again.textContent='다시 시도';
+  again.addEventListener('click',()=>void loadTrees());
+  return [p,again];
+ };
+ async function loadTrees(){
   const s=currentShare,m=currentMoment,active=++serial;
   const shell=ensureDialog(),list=shell.querySelector('.lt-same-moment-list');
-  list.replaceChildren();
+  const hadFocus=list.contains(doc.activeElement);
+  list.replaceChildren(...note('목록을 불러오는 중이에요.'));
   if(!shell.open){shell.showModal();armEscape();}
-  let answer;try{answer=await api.sameMomentTrees(s,m);}catch{return;}
-  if(!shell.open||active!==serial||s!==currentShare||m!==currentMoment||!answer?.ok||!Array.isArray(answer.items))return;
+  let answer;try{answer=await api.sameMomentTrees(s,m);}catch{answer=null;}
+  if(!shell.open||active!==serial||s!==currentShare||m!==currentMoment)return;
+  if(!answer?.ok||!Array.isArray(answer.items)){
+   list.replaceChildren(...note('목록을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.',true));
+   if(hadFocus)list.querySelector('button')?.focus({preventScroll:true});
+   return;
+  }
   const nodes=[];
   for(const item of answer.items){
    if(!ID.test(String(item?.shareId||'')))continue;
@@ -123,8 +137,9 @@ export function mountSameMomentAppeal({host,shareId='',momentId='',api=createCom
    link.setAttribute('aria-label',link.textContent+' · 공개 트리 감상');
    nodes.push(link);
   }
-  list.replaceChildren(...nodes);
- });
+  list.replaceChildren(...(nodes.length?nodes:note('지금은 볼 수 있는 공개 트리가 없어요.')));
+ }
+ button.addEventListener('click',()=>void loadTrees());
  void show();
  return {show,clear,destroy(){clear();disarmEscape();button.remove();dialog?.remove();}};
 }

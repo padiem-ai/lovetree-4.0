@@ -630,6 +630,15 @@ export function createMessages(deps) {
       catch { return {ok:false,reason:'save'}; }
       return {ok:true,treeId};
     },
+    // #1918 13번: '내 순간'의 공유 안 한 순간에서 '트리'는 없는 공유 주소 대신 내 트리의 그 순간(책)으로 간다.
+    onOpenOwnMoment: item => {
+      if (getSource() !== 'server' || !getMember()?.snapshot().owned) return false;
+      const tree = (getModel()?.trees || []).find(t => t.moments?.some(m => m.id === item?.id));
+      if (!tree) return false;
+      closeDialog($('community-panel'));
+      setCurrent('track59-sketchbook.html'); choose(tree.id, item.id); writeLocation();
+      return true;
+    },
     notify: (text, options) => notify(text, options),
     memberLogin: () => openSettingsData('new-tree'),
     // 이슈 457 5번: 공유할 내 트리가 있어야 "내 트리 공유하기" — 로그아웃·트리 0개는 "첫 트리 만들기"로 바뀐다.

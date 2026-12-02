@@ -113,6 +113,8 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   const holdsUnanswered = serial => !!attempt && attempt.uncertain === true && attempt.expected === revision && attempt.serial !== serial;
   const newAttempt = (serial, state, expected = revision) => ({serial, state, expected, key:makeClientKey()});
   let lastHideFailureGeneration = null;
+  // #1966: 다시 연 탭이 답을 못 받은 요청을 되묻는 중이면 그 기록. 답이 오기 전에는 서버가 받았는지 모른다.
+  let reasking = null;
   let draftBackupFailed = false;
   let rateRetryCount = 0, rateTimer = null, rateWaitSeconds = null;
   // 이슈 644 3번: 충돌 띠 문구는 쉬운 말 한 벌만 쓴다 — 고친 개수가 있으면 개수를, 없으면 내용만 말한다.
@@ -176,7 +178,11 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     } catch { /* session storage may be unavailable */ }
   }
 
-  function savePendingDraft(sent, reason = 'auth', savedGeneration = draftGeneration) {
+  // #1966: 답을 못 받은 요청(키·기준 개정·실제로 보낸 본문)을 보관본에 함께 적는다. 다시 열 때 그것부터 같은 키로 되묻는다.
+  // 보관본에서 읽어 되묻는 중인 기록(clientKey가 있는 모양)은 그대로 다시 적는다.
+  const unansweredRecord = held => typeof held?.clientKey === 'string' ? held : !held?.asked ? null
+    : {clientKey:held.key, expectedRevision:held.expected, ...(held.delta ? {delta:held.delta} : {state:JSON.parse(held.serial)})};
+  function savePendingDraft(sent, reason = 'auth', savedGeneration = draftGeneration, unanswered = null) {
     const key = pendingDraftKey(activeSubject);
     if (!draftStorage || !key) return false;
     // 숨김으로 이미 쓴 최신 세대는 앞 요청의 늦은 401로 교체하지 않는다.
@@ -188,14 +194,20 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     if (previous && previous.draftGeneration === savedGeneration &&
         previous.serial === sent.serial && previous.expectedRevision === sent.expected &&
         (previous.reason === 'hide' || reason !== 'hide')) return true;
+    const record = {
+      version: 1, subject: activeSubject, expectedRevision: sent.expected,
+      clientKey: sent.key, state: JSON.parse(sent.serial), reason, editCount,
+      draftGeneration: savedGeneration, sessionEpoch: draftSessionEpoch
+    };
+    const asked = unansweredRecord(unanswered);
     try {
-      draftStorage.setItem(key, JSON.stringify({
-        version: 1, subject: activeSubject, expectedRevision: sent.expected,
-        clientKey: sent.key, state: JSON.parse(sent.serial), reason, editCount,
-        draftGeneration: savedGeneration, sessionEpoch: draftSessionEpoch
-      }));
+      draftStorage.setItem(key, JSON.stringify(asked ? {...record, unanswered:asked} : record));
       return true;
-    } catch { return false; }
+    } catch {
+      // 되물을 요청까지 적지 못하면 고친 내용만이라도 남긴다(다시 열 때는 지금처럼 충돌로 묻는다).
+      if (!asked) return false;
+      try { draftStorage.setItem(key, JSON.stringify(record)); return true; } catch { return false; }
+    }
   }
 
   function clearAcknowledgedDraft(serial, sentGeneration) {
@@ -218,7 +230,14 @@ export function createSyncController({getState, replaceState, api, draftStorage 
           !Number.isSafeInteger(draft.expectedRevision) || draft.expectedRevision < 0 ||
           typeof draft.clientKey !== 'string' || !draft.clientKey || draft.clientKey.length > 200) throw new Error('invalid_pending_draft');
       const state = validateState(draft.state);
-      return { key, state, serial: serialize(state), expectedRevision: draft.expectedRevision, clientKey: draft.clientKey,
+      const asked = draft.unanswered;
+      const unanswered = asked && typeof asked === 'object' && typeof asked.clientKey === 'string' && asked.clientKey &&
+        asked.clientKey.length <= 200 && Number.isSafeInteger(asked.expectedRevision) && asked.expectedRevision >= 0 &&
+        (asked.delta ? Array.isArray(asked.delta.trees?.upsert) && Array.isArray(asked.delta.trees?.remove)
+          : !!asked.state && typeof asked.state === 'object')
+        ? {clientKey:asked.clientKey, expectedRevision:asked.expectedRevision, delta:asked.delta || null, state:asked.delta ? null : asked.state}
+        : null;
+      return { key, state, serial: serialize(state), expectedRevision: draft.expectedRevision, clientKey: draft.clientKey, unanswered,
         reason: draft.reason === 'hide' ? 'hide' : 'auth', editCount: Number.isSafeInteger(draft.editCount) ? draft.editCount : 0,
         draftGeneration: Number.isSafeInteger(draft.draftGeneration) && draft.draftGeneration >= 0 ? draft.draftGeneration : 0,
         sessionEpoch: Number.isSafeInteger(draft.sessionEpoch) && draft.sessionEpoch >= 0 ? draft.sessionEpoch : 0 };
@@ -255,6 +274,10 @@ export function createSyncController({getState, replaceState, api, draftStorage 
         void push();
         return true;
       }
+      if (draft.unanswered) {
+        void askUnansweredAgain(draft.unanswered, serverRevision);
+        return true;
+      }
       return emit(status({phase:'conflict',detail:conflictDetail(),changes:editCount,
         actions:[{name:'pull',label:'최신 기록 불러오기'},{name:'force',label:'이 화면 것으로 덮어쓰기'}]}));
     }
@@ -264,6 +287,36 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     seenRevision = serverRevision;
     return emit(status({phase:'conflict',detail:'로그인 전에 저장하지 못한 내용을 복원했어요. 서버 기록을 확인한 뒤 선택해 주세요.',changes:editCount,
       actions:[{name:'pull',label:'최신 기록 불러오기'},{name:'force',label:'복원한 내용으로 덮어쓰기'}]}));
+  }
+
+  // #1966: 답을 못 받은 요청이 남은 채 탭이 닫혔다가 다시 열렸다. 서버 개정이 앞선 것은 그 요청이 저장됐기 때문일 수 있다.
+  // 충돌로 단정하기 전에 같은 키·같은 본문으로 먼저 되묻는다. 서버가 이미 받은 요청이고 그 뒤로 바뀐 것이 없으면
+  // 고친 내용을 지금 개정 위에서 이어 보낸다. 서버가 받지 않았거나(409) 그 뒤에 다른 곳이 바꿨거나 답을 받지 못하면
+  // 지금처럼 충돌 띠로 묻는다. 되묻는 동안은 저장 중이다(보관본의 기준 개정은 답이 올 때까지 옮기지 않는다).
+  async function askUnansweredAgain(asked, serverRevision) {
+    const gen = generation;
+    let answer = null;
+    inflight = true; reasking = asked;
+    emit(status({phase:'syncing'}));
+    try {
+      if (asked.delta) {
+        if (typeof api.patch === 'function') answer = await api.patch({expectedRevision:asked.expectedRevision,clientKey:asked.clientKey,
+          trees:asked.delta.trees, ...(asked.delta.treeOrder != null ? {treeOrder:asked.delta.treeOrder} : {}),
+          ...(asked.delta.prefs != null ? {prefs:asked.delta.prefs} : {})});
+      } else answer = await api.put({state:asked.state,expectedRevision:asked.expectedRevision,clientKey:asked.clientKey});
+    } catch { answer = null; }
+    finally { inflight = false; reasking = null; }
+    if (gen !== generation) return current;
+    if (answer?.ok && answer.revision === serverRevision) {
+      // 서버의 지금 기록이 그 요청이다. 고친 내용(되묻는 동안 고친 것까지)을 지금 개정 위에서 보낸다.
+      seenRevision = null;
+      attempt = newAttempt(serialize(getState()), getState(), serverRevision);
+      savePendingDraft(attempt, 'hide');
+      void push();
+      return current;
+    }
+    return emit(status({phase:'conflict',detail:conflictDetail(),changes:editCount,
+      actions:[{name:'pull',label:'최신 기록 불러오기'},{name:'force',label:'이 화면 것으로 덮어쓰기'}]}));
   }
 
   async function start() {
@@ -345,6 +398,8 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       } catch { delta = null; usePatch = false; }
     }
     phaseEnd('push-prepare', pushStart);
+    // #1966: 나간 요청의 모양을 기억한다. 답을 못 받은 채 탭이 닫히면 다시 열 때 같은 본문으로 되물어야 한다.
+    sent.delta = usePatch ? delta : null; sent.asked = true;
     let answer;
     try {
       answer = usePatch
@@ -456,7 +511,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       else if (!attempt || attempt.serial !== serialNow || attempt.expected !== revision)
         keep = attempt = newAttempt(serialNow, getState());
       const previous = readPendingDraft(activeSubject);
-      draftBackupFailed = !savePendingDraft(keep, previous?.reason === 'hide' ? 'hide' : 'auth');
+      draftBackupFailed = !savePendingDraft(keep, previous?.reason === 'hide' ? 'hide' : 'auth', draftGeneration, keep !== attempt ? attempt : null);
       return scheduleRateRetry(answer);
     }
      if (answer.status === 409 && answer.code === 'client_key_conflict') attempt = null;
@@ -493,6 +548,13 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     if (closed || !owned || revision === null || !dirty) return false;
     const stateNow = getState();
     const serial = serialize(stateNow);
+    if (reasking && attempt) {
+      // #1966: 되묻는 중에 숨으면 기준 개정을 옮기지 않고 되물을 요청과 함께 보관만 한다(충돌 중 보관과 같은 규칙).
+      const kept = attempt.serial === serial ? attempt : newAttempt(serial, stateNow, attempt.expected);
+      draftBackupFailed = !savePendingDraft(kept, 'hide', draftGeneration, reasking);
+      if (!draftBackupFailed) lastHideFailureGeneration = null;
+      return false;
+    }
     if (current.phase === 'conflict') {
       // #1914(30): 충돌 중에도 이 화면에서 고친 내용은 기기에 남긴다 — 띠가 "따로 보관해 둘게요"라고 알리는데
       // 숨김 보관을 건너뛰어, 탭이 숨었다 다시 열리면 고친 내용이 사라졌다. 보내지는 않는다(덮어쓸지는 사용자가 고른다).
@@ -518,7 +580,8 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       attempt = newAttempt(serial, stateNow);
     const kept = unanswered ? newAttempt(serial, stateNow) : attempt;
     // 숨기기 전에 먼저 동기 보관한다. 작은 keepalive도 네트워크가 끊기면 도달하지 않는다.
-    const saved = savePendingDraft(kept, 'hide');
+    // #1966: 답을 못 받은 앞 요청도 함께 적는다 — 되묻기 전에 탭이 닫히면 다시 열 때 그것부터 되묻는다.
+    const saved = savePendingDraft(kept, 'hide', draftGeneration, unanswered ? attempt : null);
     const previousFailure = draftBackupFailed;
     draftBackupFailed = !saved;
     if (saved) lastHideFailureGeneration = null;
@@ -607,7 +670,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       else if (!attempt || attempt.serial !== serial || attempt.expected !== revision)
         keep = attempt = newAttempt(serial, getState());
       const previous = readPendingDraft(activeSubject);
-      draftBackupFailed = !savePendingDraft(keep, previous?.reason === 'hide' ? 'hide' : 'auth');
+      draftBackupFailed = !savePendingDraft(keep, previous?.reason === 'hide' ? 'hide' : 'auth', draftGeneration, keep !== attempt ? attempt : null);
       return showRateStatus();
     }
     dirty = true; editCount += 1; draftGeneration += 1; const gen = generation, ticket = ++queued;

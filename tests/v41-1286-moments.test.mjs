@@ -1465,6 +1465,235 @@ test('#1935 휴대폰 쇼츠: 여섯 화면 크기 × 세로·가로 영상·사
 });
 
 
+// ── #1918 쇼츠 동작(12·13·14·22·36·41). 재생기는 시험 대역(FAKE_PLAYER), 서버는 모의 응답만 쓴다. ──
+const item1918 = (n, extra = {}) => ({ ...items[n % items.length], id: 'moment-1918-' + n, videoId: 'k' + String(n).padStart(10, '0'), shareId: 'share1918' + String(n).padStart(12, '0'), title: '순간 ' + n, thumbnail: 'https://i.ytimg.com/vi/k' + String(n).padStart(10, '0') + '/oardefault.jpg', vertical: true, startSeconds: null, endSeconds: null, ...extra });
+const LIST_1918 = Array.from({ length: 12 }, (_, i) => item1918(i + 1));
+async function boot1918(browser, { width = 390, height = 844, list = LIST_1918, member = false, trees = null, viaHome = false, scope = null, my = null, tree = null, reactDelay = 0, sameMoment = null } = {}) {
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
+  await ctx.addInitScript(scope => { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.momentInfoOpen', '0'); if (scope) localStorage.setItem('lt41.momentScope', JSON.stringify(scope)); }, scope);
+  const calls = { react: [], comments: [] };
+  const ownTrees = trees || [createTree({ subject: '시험 기록', title: '내 트리', date: '2026-11-20' })];
+  await ctx.route('**/*', async (route) => {
+    const u = new URL(route.request().url()), method = route.request().method();
+    if (u.origin !== base) {
+      if (/(^|\.)youtube-nocookie\.com$/.test(u.hostname)) return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: FAKE_PLAYER });
+      return u.hostname === 'i.ytimg.com' ? THUMB(route) : route.abort();
+    }
+    if (member && u.pathname === '/api/workspace') return route.fulfill({ json: { revision: ownTrees.length ? 1 : 0, state: { version: 1, trees: ownTrees }, subject: 'test-1918', writeSubjectBound: true } });
+    if (u.pathname === '/api/community/me/moments') return route.fulfill({ json: { items: my || [], total: (my || []).length, groups: [] } });
+    if (u.pathname === '/api/public/moments') {
+      const exclude = new Set(String(u.searchParams.get('exclude') || '').split(',').filter(Boolean));
+      const rest = list.filter(i => !exclude.has(i.videoId) && !exclude.has(i.id));
+      const page = rest.slice(0, Number(u.searchParams.get('limit') || 12));
+      return route.fulfill({ json: { items: page, total: rest.length, groups: [] } });
+    }
+    if (tree && u.pathname === '/api/public/shares/' + tree.shareId) return route.fulfill({ json: { ok: true, tree: { title: tree.title, subject: tree.title, moments: tree.moments } } });
+    const m = u.pathname.match(/^\/api\/community\/shares\/([^/]+)\/moments\/([^/]+)(\/.*)?$/);
+    if (m) {
+      const tail = m[3] || '';
+      if (tail === '/reaction') { calls.react.push(decodeURIComponent(m[2])); if (reactDelay) await new Promise(r => setTimeout(r, reactDelay)); return route.fulfill({ json: { hearts: 7, aiHearts: 0, comments: 0, hearted: method === 'PUT' } }).catch(() => {}); }
+      if (tail === '/comments') { if (method === 'POST') calls.comments.push(decodeURIComponent(m[2])); return route.fulfill(method === 'POST' ? { status: 201, json: { comment: { id: 'c-' + calls.comments.length, authorLabel: '나', body: 'x', createdAt: '2026-11-20T00:00:00.000Z' } } } : { json: { comments: [] } }); }
+      if (tail === '/same-moment') return route.fulfill({ json: sameMoment ? { peopleCount: 2, aiMemberCount: 0 } : { peopleCount: 0 } });
+      if (tail === '/same-moment/trees') return sameMoment?.fail?.() ? route.fulfill({ status: 500, json: { error: { code: 'server_error', message: '잠시 뒤 다시 시도해 주세요.' } } }) : route.fulfill({ json: { items: [{ shareId: 'same1918' + 'x'.repeat(16), title: '같은 순간 트리' }] } });
+      if (!tail) return route.fulfill({ json: { hearts: 0, aiHearts: 0, comments: 0, hearted: false } });
+    }
+    if (u.pathname.startsWith('/api/')) return route.fulfill({ json: { ok: true, items: [] } });
+    return route.continue();
+  });
+  const page = await ctx.newPage();
+  try {
+    if (viaHome) {
+      // 트리가 없는 회원은 첫 화면으로 연 뒤 둘러보기로 들어간다(실제 첫 사용 길).
+      await page.goto(base + '/v41/?account=1', { waitUntil: 'load' });
+      await page.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: 20000 });
+      await page.evaluate(() => { location.hash = '#explore/moments'; });
+    } else await page.goto(base + '/v41/' + (member ? '?account=1' : '') + '#explore/moments', { waitUntil: 'load' });
+    if (member) await page.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: 20000 });
+    await page.locator('#community-panel[open] #community-moments-panel:not([hidden])').waitFor({ state: 'visible', timeout: 20000 });
+    await waitStage(page);
+    return { server, ctx, page, calls };
+  } catch (error) { await ctx.close(); await new Promise(r => server.close(r)); throw error; }
+}
+const rail1918 = (page, label) => page.evaluate(l => document.querySelector('#community-moments-panel .moments-rail-button[aria-label="' + l + '"]').click(), label);
+const toastText = (page) => page.evaluate(() => { const t = document.querySelector('#toast'); return t && !t.hidden ? t.textContent.trim() : ''; });
+const commentsOpen = (page) => page.evaluate(() => !document.querySelector('#community-moments-panel .moments-comments-dialog').hidden);
+
+test('#1918 12번 댓글을 쓰는 중에는 ↑↓와 끝 신호로 넘어가지 않고, 창을 닫으면 이어 가며, 쓰다 만 글은 다른 순간 창에 남지 않는다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const h = await boot1918(browser);
+    try {
+      const page = h.page, first = await momentId(page);
+      const frame = await currentPlayer(page);
+      await waitSubscribed(frame);
+      await rail1918(page, '댓글');
+      const box = page.locator('#community-moments-panel .moments-comments-dialog textarea');
+      await box.fill('이 순간에 쓰는 글');
+      await box.press('ArrowDown');
+      await box.press('ArrowUp');
+      await page.keyboard.press('ArrowDown');
+      await page.waitForTimeout(400);
+      assert.equal(await momentId(page), first, '입력 칸의 ↑↓는 순간을 넘기지 않는다');
+      assert.equal(await commentsOpen(page), true, '창이 그대로 열려 있다');
+      assert.equal(await box.inputValue(), '이 순간에 쓰는 글', '쓰던 글이 그대로');
+      await frame.evaluate(() => window.__state(0));
+      await page.waitForTimeout(800);
+      assert.equal(await momentId(page), first, '쓰는 동안 영상이 끝나도 자동으로 넘기지 않는다');
+      assert.equal(await commentsOpen(page), true, '끝나도 창은 닫히지 않는다');
+      await page.locator('#community-moments-panel .moments-comments-dialog .moments-add-close').click();
+      await waitMoment(page, first);
+      assert.equal(await momentId(page), LIST_1918[1].videoId, '창을 닫으면 끝난 순간 다음으로 이어 간다');
+      await rail1918(page, '댓글');
+      assert.equal(await box.inputValue(), '', '쓰다 만 글은 다른 순간의 창에 남지 않는다');
+      assert.deepEqual(h.calls.comments, [], '다른 순간에 댓글을 보내지 않았다');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+test('#1918 13번 내 순간의 공유 안 한 순간: 공감은 눌린 척하지 않고 안내, 댓글도 안내, 트리는 내 트리의 그 순간(책)으로 간다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const mine = createTree({ subject: '시험 기록', title: '내 트리', date: '2026-11-20' });
+    const own = item1918(51, { shareId: null, id: mine.moments[0].id });
+    const h = await boot1918(browser, { member: true, trees: [mine], my: [own], scope: { scope: 'mine', shareId: '' } });
+    try {
+      const page = h.page;
+      await page.waitForFunction(() => (document.querySelector('.moments-scope-trigger')?.textContent || '').includes('내 순간'), null, { timeout: 15000 });
+      await page.waitForFunction(id => document.querySelector('#community-moments-panel .moments-stage')?.dataset.ltMomentsId === id, own.videoId, { timeout: 15000 });
+      await rail1918(page, '마음');
+      await page.waitForTimeout(300);
+      assert.equal(await page.locator('#community-moments-panel .moments-rail-button.is-heart').getAttribute('aria-pressed'), 'false', '공감은 눌린 척하지 않는다');
+      assert.deepEqual(h.calls.react, [], '공감 요청 0');
+      assert.match(await toastText(page), /공유하지 않은 내 순간이라 공감을 받을 수 없어요/, '공감 안내');
+      await rail1918(page, '댓글');
+      await page.waitForTimeout(300);
+      assert.equal(await commentsOpen(page), false, '빈 댓글 창을 열지 않는다');
+      assert.match(await toastText(page), /공유하지 않은 내 순간이라 댓글을 받을 수 없어요/, '댓글 안내');
+      await rail1918(page, '트리');
+      await page.waitForFunction(() => location.hash.startsWith('#my/book'), null, { timeout: 10000 });
+      const where = await page.evaluate(() => ({ hash: location.hash, open: !!document.querySelector('#community-panel')?.open }));
+      assert.ok(where.hash.includes('moment=' + encodeURIComponent(own.id)) || where.hash.includes('moment=' + own.id), '내 트리의 그 순간으로 간다: ' + where.hash);
+      assert.ok(!where.hash.includes('share/null'), '없는 공유 주소로 가지 않는다');
+      assert.equal(where.open, false, '둘러보기 창을 닫는다');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+test('#1918 14번 트리가 없는 회원의 담기: 아무 반응 없음 대신 안내를 띄우고 첫 트리 만들기로 잇는다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const h = await boot1918(browser, { member: true, trees: [], viaHome: true });
+    try {
+      const page = h.page;
+      await rail1918(page, '담기');
+      await page.waitForFunction(() => /아직 순간을 담을 내 트리가 없어요/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 5000 });
+      assert.equal(await page.locator('#community-moments-panel .moments-add-dialog').isHidden(), true, '빈 담기 창을 열지 않는다');
+      const action = page.locator('#toast').getByRole('button', { name: '첫 트리 만들기' });
+      await action.click();
+      await page.waitForFunction(() => document.body.classList.contains('lt-journey'), null, { timeout: 10000 });
+      assert.equal(await page.evaluate(() => !!document.querySelector('#community-panel')?.open), false, '첫 트리 만들기 화면으로 간다(둘러보기 닫힘)');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+test('#1918 22번 댓글·담기 창: 열면 창 안으로 초점, Tab은 창 안에서 돌고, Esc로 닫으면 연 단추로 초점이 돌아온다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const h = await boot1918(browser, { member: true });
+    try {
+      const page = h.page;
+      for (const [label, dialog] of [['댓글', '.moments-comments-dialog'], ['담기', '.moments-add-dialog']]) {
+        const sel = '#community-moments-panel ' + dialog;
+        await page.keyboard.press('Tab');
+        await page.locator('#community-moments-panel .moments-rail-button[aria-label="' + label + '"]').focus();
+        await page.keyboard.press('Enter');
+        await page.locator(sel + ':not([hidden])').waitFor({ timeout: 5000 });
+        await page.waitForFunction(s => document.querySelector(s).contains(document.activeElement), sel, { timeout: 5000 });
+        for (let i = 0; i < 8; i++) {
+          await page.keyboard.press(i % 3 === 2 ? 'Shift+Tab' : 'Tab');
+          assert.equal(await page.evaluate(s => document.querySelector(s).contains(document.activeElement), sel), true, label + ' 창: Tab이 창 밖으로 나가지 않는다(' + i + ')');
+        }
+        await page.keyboard.press('Escape');
+        await page.locator(sel).waitFor({ state: 'hidden', timeout: 5000 });
+        await page.waitForFunction(l => document.activeElement?.getAttribute('aria-label') === l, label, { timeout: 5000 });
+        assert.equal(await page.evaluate(() => !!document.querySelector('#community-panel')?.open), true, label + ' 창의 Esc는 그 창만 닫는다');
+      }
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+test('#1918 36번 이 트리 순간만 보기: 세로 영상 30개 트리에서 건너뛰지 않고 모두 한 번씩 보이며 공감은 보이는 순간으로 간다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const shareId = 'tree1918' + 'y'.repeat(16);
+    const long = Array.from({ length: 30 }, (_, i) => item1918(100 + i, { shareId, date: '2026-10-' + String(1 + i).padStart(2, '0') }));
+    // 예전 서버처럼 묶음 순서가 트리 순서와 다르게 온다(서버 순서는 community-service 시험이 따로 본다).
+    const scrambled = [...long].sort((a, b) => ((Number(a.videoId.slice(1)) * 7919) % 31) - ((Number(b.videoId.slice(1)) * 7919) % 31));
+    const tree = { shareId, title: '긴 트리', moments: long.map(x => ({ id: x.id, parentId: null, date: x.date, title: x.title, url: x.url, vertical: true })) };
+    const h = await boot1918(browser, { member: true, list: scrambled, tree, scope: { scope: 'tree', shareId } });
+    try {
+      const page = h.page, seen = [await momentId(page)];
+      let hearted = false;
+      for (let i = 0; i < 40 && seen.length < 31; i++) {
+        const before = await momentId(page);
+        if (seen.length === 15 && !hearted) {
+          hearted = true;
+          await rail1918(page, '마음');
+          await page.waitForTimeout(300);
+          const shownId = long.find(x => x.videoId === before)?.id;
+          assert.equal(h.calls.react.at(-1), shownId, '공감은 지금 보이는 순간으로 간다');
+        }
+        await page.keyboard.press('ArrowDown');
+        try { await waitMoment(page, before); } catch { break; }
+        seen.push(await momentId(page));
+      }
+      assert.equal(new Set(seen).size, seen.length, '같은 순간을 두 번 보이지 않는다: ' + seen.join(','));
+      assert.equal(seen.length, 30, '30개를 건너뛰지 않고 모두 본다: ' + seen.length);
+      assert.ok(hearted, '묶음을 넘긴 뒤 공감을 눌러 봤다');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
+test('#1918 41번 공감을 누르고 바로 넘기면 늦은 응답은 다음 순간에 반영되지 않고, 같은 순간 목록 실패는 안내와 다시 시도를 보인다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const h = await boot1918(browser, { member: true, reactDelay: 1500 });
+    try {
+      const page = h.page, a = await momentId(page);
+      await rail1918(page, '마음');
+      await page.keyboard.press('ArrowDown');
+      await waitMoment(page, a);
+      await page.waitForTimeout(2200);
+      assert.deepEqual(h.calls.react, [LIST_1918[0].id], '공감 요청은 앞 순간 것 하나');
+      const heart = await page.evaluate(() => { const b = document.querySelector('#community-moments-panel .moments-rail-button.is-heart'); return { pressed: b.getAttribute('aria-pressed'), count: b.querySelector('.moments-rail-count')?.textContent || '' }; });
+      assert.deepEqual(heart, { pressed: 'false', count: '' }, '늦게 온 앞 순간의 응답이 지금 순간의 ♡를 바꾸지 않는다');
+    } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
+    let failing = true;
+    const w = await boot1918(browser, { width: 1440, height: 900, sameMoment: { fail: () => failing } });
+    try {
+      const page = w.page;
+      await page.locator('#community-moments-panel .lt-same-moment-trigger:not([hidden])').waitFor({ timeout: 10000 });
+      await page.locator('#community-moments-panel .lt-same-moment-trigger').click();
+      const list = page.locator('dialog.lt-same-moment-dialog[open] .lt-same-moment-list');
+      await list.getByText('목록을 불러오지 못했어요').waitFor({ timeout: 5000 });
+      const retry = list.getByRole('button', { name: '다시 시도' });
+      assert.ok((await retry.boundingBox()).height >= 44, '다시 시도 누름 44px 이상');
+      failing = false;
+      await retry.click();
+      await list.locator('a.lt-same-moment-tree').waitFor({ timeout: 5000 });
+      assert.equal(await list.locator('a.lt-same-moment-tree').count(), 1, '다시 시도하면 목록이 보인다');
+    } finally { await w.ctx.close(); await new Promise(r => w.server.close(r)); }
+  } finally { await browser.close(); }
+});
+
 // #1935 대표 결정: 짧은 화면의 세로 영상은 위쪽 도구 줄(영상 밖)의 단추 하나로 작게(평소)·크게를 바꾼다.
 // 바꿀 때는 재생기 틀의 크기만 바뀐다 — 같은 재생기(다시 부르지 않음), 재생기 대역의 시간 그대로, 처음으로 감기 명령 없음.
 // 크게는 넘기기·자동 다음 사이에 유지하고, 둘러보기(순간 보기)를 나갔다 오면 작게로 시작한다.
