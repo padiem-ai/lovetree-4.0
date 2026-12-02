@@ -167,7 +167,9 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-moments-panel .moments-title{font-size:15px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
  #community-moments-panel .moments-note{display:-webkit-box;max-width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:left;font:inherit;font-size:12px;line-height:1.45;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;pointer-events:auto;cursor:pointer}
  #community-moments-panel .moments-note[aria-expanded="true"]{display:block;max-height:40dvh;overflow-y:auto}
- #community-moments-panel .moments-tags{font-size:11px}
+ #community-moments-panel .moments-tags{font-size:12px}
+ /* #1941 19번: 정보 판의 트리 주인·트리 이름은 누름 영역을 44px 높이로 키운다. 판 높이는 그대로라 영상 칸은 줄지 않는다. */
+ #community-moments-panel .moments-context :is(.moments-tree-owner,.moments-tree-name){min-height:44px;min-width:44px;display:inline-flex;align-items:center}
  #community-moments-panel .moments-progress{height:3px;z-index:8;bottom:env(safe-area-inset-bottom)}
 }
 
