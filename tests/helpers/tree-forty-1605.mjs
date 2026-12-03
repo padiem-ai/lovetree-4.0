@@ -37,6 +37,7 @@ async function setup(browser,base,{width=390,height=844,theme='garden',count=40}
  }
  return{page,ctx,select};
 }
+// #1903(대표 결정 2026-12-03): 31개부터는 뿌리 대신 최근 순간 쪽에서 연다. 카드가 누를 수 있는 크기라는 #1605 기준은 그대로다.
 test('#1605 40개 첫 보기: 누를 수 있는 카드 크기이고 전체 맞춤은 전체 단추로만', {skip:missing},async t=>{
  const server=await serve({}, {port});
  const browser=await chromium.launch({headless:true});
@@ -53,7 +54,7 @@ test('#1605 40개 첫 보기: 누를 수 있는 카드 크기이고 전체 맞�
      const small=cards.filter(e=>{const r=e.getBoundingClientRect();return r.width<44||r.height<44}).length;
      return{mode:view.state.mode,scale:view.state.scale,cards:cards.length,small};
     });
-    if(count>=40){assert.equal(first.mode,'root');assert.ok(first.scale>=1);assert.equal(first.small,0)}
+    if(count>30){assert.equal(first.mode,'recent');assert.equal(first.small,0)}
     else assert.equal(first.mode,'fit');
     await f.locator('#goFit').click();
     await page.waitForTimeout(50);

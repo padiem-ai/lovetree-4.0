@@ -1,7 +1,7 @@
 import { EMPTY_STATE, validateState } from './domain.mjs';
 import { guardWorkspaceState, workspaceSkeletonOk } from './workspace-guard.mjs';
 import { phase, phaseMark, phaseNow, phaseEnd } from './perf-phase.mjs';
-import { readCachedWorkspace, readLoginSubject, rememberLoginSubject, forgetLoginSubject, writeCachedWorkspace, clearCachedWorkspace, WORKSPACE_CACHE_MAX_BYTES } from './workspace-cache.mjs';
+import { readCachedWorkspace, hasCachedWorkspace, classifySubject, readLoginSubject, rememberLoginSubject, forgetLoginSubject, writeCachedWorkspace, clearCachedWorkspace, WORKSPACE_CACHE_MAX_BYTES } from './workspace-cache.mjs';
 
 const LABELS = {
   checking: '서버 확인 중', login: '저장하려면 로그인해 주세요',
@@ -350,7 +350,22 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       cachePainted = true;
       // A-18: 로그인 표식의 계정과 저장본 계정이 같을 때만 먼저 그린다. 다르거나 모르면 그리지 않고
       // 서버 응답을 기다린다(빈 틀 그대로) — 같은 브라우저를 다른 계정이 쓰면 옛 기록이 잠깐 보였다.
-      const cached = phase('cache-read', () => readCachedWorkspace(cacheStorage, readLoginSubject(cacheStorage)));
+      // #2001: 표식은 지난번 계정일 뿐이다. 다른 창에서 다른 계정으로 로그인했거나 로그인이 풀렸어도 표식은 남아 있어
+      // 서버 답 전에 지난 계정의 기록이 보였다. 저장본은 "지금 세션이 그 계정이다"가 확인된 뒤에만 그린다.
+      // 저장본이 있을 때만 계정 식별만 답하는 가벼운 요청 하나를 먼저 보내고, 저장본을 푸는 동안 요청이 가게 먼저 보낸다.
+      const marker = readLoginSubject(cacheStorage);
+      const ask = marker && typeof api.subject === 'function' && hasCachedWorkspace(cacheStorage, marker)
+        ? Promise.resolve().then(() => api.subject()).catch(() => null) : null;
+      let cached = phase('cache-read', () => readCachedWorkspace(cacheStorage, marker));
+      if (cached && ask) {
+        const waitStart = phaseNow();
+        const answer = await ask;
+        phaseEnd('subject-wait', waitStart);
+        if (gen !== generation) return current;
+        const kind = classifySubject(answer, marker);
+        // 확인하지 못했을 때(unknown)만 지금처럼 그린다. 다른 계정·로그인 풀림은 그리지 않는다(저장본은 그대로 둔다).
+        if (kind === 'other' || kind === 'out') cached = null;
+      }
       // 저장본은 서버 응답 전 첫 화면용일 뿐이다. phase은 checking 그대로 → 편집 잠금·서버본 우선.
       if (cached) { phase('cache-paint', () => replaceState(cached.state)); paintedFromCache = true; }
     }

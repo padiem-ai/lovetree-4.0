@@ -6,6 +6,7 @@ import { loginUrlWithTheme, themeTone } from '../header-state.mjs';
 // #1072 A-16: 의견 보내기의 '함께 보낼 정보'에 실릴 최근 오류 기록은 report.mjs 한 곳에서 가져온다.
 import {reportEntries} from '../report.mjs';
 import {askAppConfirm} from '../confirm.mjs';
+import {applyUploadGate, uploadsEnabled} from '../private-upload.mjs';
 import {readViewPreference,writeViewPreference} from './view-preference-cache.mjs';
 import {HOME_CARD_MODES,withImportSource} from '../domain.mjs';
 import {isVisitMode, readVisitTheme, readVisitPrefs, setVisitMode, setVisitPrefs, setVisitTheme} from '../visit-mode.mjs';
@@ -28,8 +29,12 @@ function advancedKey(){try{return 'lt41.advanced.'+(deps.member?.snapshot().subj
 function readAdvanced(){try{return localStorage.getItem(advancedKey())==='1'}catch{return false}}
 function applyAdvanced(){const on=readAdvanced();document.body.classList.toggle('lt-advanced',on);const sw=$('settings-advanced');if(sw){sw.setAttribute('aria-checked',String(on));sw.textContent=on?'켬':'끔';}try{$('view').contentWindow.postMessage({type:MSG.advanced,value:on},location.origin)}catch{}}
 // #368: 설정 "내 데이터"의 내 보관 파일 열기. 창 위에 보관 파일 창이 열리고 닫으면 이 버튼으로 초점이 돌아온다.
-$('settings-assets-open').onclick=()=>openAssets($('settings-assets-open'));
+// #2022: 파일 올리기를 막으면 보관 파일을 여는 두 입구와 권리 안내·용량 표시를 치운다.
+applyUploadGate(document);
+ if(uploadsEnabled()){
+ $('settings-assets-open').onclick=()=>openAssets($('settings-assets-open'));
  $('editor-assets-open').onclick=()=>openAssets($('editor-assets-open'));
+ }
  for(const b of document.querySelectorAll('[data-set-theme]'))b.onclick=()=>deps.setTheme(b.dataset.setTheme);
 const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=()=>{toggleTheme();};
  // 고급 기능 보기 스위치는 설정 '화면' 탭의 '더 보기(고급)' 안에 있다(2026-11-16 계정 메뉴에서 옮김). 저장 키(lt41.advanced.<subject>)는 그대로다.
@@ -534,7 +539,7 @@ try{const manager=$('tree-manager');if(manager)new MutationObserver(()=>{if(mana
 paintShareControls();
 // 보관 파일 용량 보기 — 보관 파일 창과 같은 값(/api/media)을 같은 형식으로 보여 준다. 새 API 없음.
 async function paintSettingsUsage(){
- const el=$('settings-usage');if(!el)return;
+ const el=$('settings-usage');if(!el||!uploadsEnabled())return;
  el.hidden=false;el.textContent='보관 파일 사용량을 불러오고 있어요…';
  const answer=await accountApi.listMedia().catch(()=>null);
  if(!$('settings-usage'))return;

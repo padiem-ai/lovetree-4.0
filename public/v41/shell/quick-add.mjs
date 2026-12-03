@@ -6,6 +6,7 @@ import {isVisitMode} from '../visit-mode.mjs';
 import {suggestMomentTitle} from '../domain.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
 import {extractDropUrl, hasDropPayload, firstImageFile, parseQuickUrl, dropRoute, previewState, previewTag, savedNoticeText, quickTreeLineText, QUICK_FIRST_TREE_LINE, quickTreeAfterText, quickSubmitText, quickSavedTreeText, QUICK_INBOX_LABEL, QUICK_EMPTY_ERROR, QUICK_INVALID_ERROR, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW, QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR} from '../quick-add.mjs';
+import {uploadsEnabled} from '../private-upload.mjs';
 // #876: 같은 영상 판정(quick-intake 한 벌)과 안내 창 날짜 표기(book-usability 한 벌) — 새 규칙을 만들지 않는다.
 import {findSameVideoInTree, treesWithSameVideo, sameMomentNoun} from '../quick-intake.mjs';
 import {formatDisplayDate} from '../book-usability.mjs';
@@ -517,13 +518,13 @@ export function createQuickAdd(deps) {
       if (innerDrag || !hasDropPayload(event.dataTransfer)) return;
       event.preventDefault();
       veilDepth += 1;
-      showVeil(routeFor(!!firstImageFile(event.dataTransfer)).veil);
+      showVeil(routeFor(uploadsEnabled() && !!firstImageFile(event.dataTransfer)).veil);
     });
     target.addEventListener('dragover', event => {
       if (innerDrag || !hasDropPayload(event.dataTransfer)) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
-      if ($('drop-veil').hidden) showVeil(routeFor(!!firstImageFile(event.dataTransfer)).veil);
+      if ($('drop-veil').hidden) showVeil(routeFor(uploadsEnabled() && !!firstImageFile(event.dataTransfer)).veil);
     });
     target.addEventListener('dragleave', () => {
       veilDepth = Math.max(0, veilDepth - 1);
@@ -562,6 +563,8 @@ export function createQuickAdd(deps) {
     if (route.kind === 'login') { deps.notify(DROP_LOGIN_NOTICE); return; }
     if (route.kind === 'readonly') { deps.notify(DROP_READONLY_NOTICE); return; }
     if (route.kind === 'photo') {
+      // #2022: 파일 올리기를 막으면 끌어다 놓은 사진도 받지 않는다(링크 받기는 그대로).
+      if (!uploadsEnabled()) return;
       // #425 2번: 올린 사진은 자세한 추가에서만 받는다 — 쉬운 추가 탭이 열려 있어도 자세한 추가로 옮긴다.
       deps.openEditor?.('add');
       feedFiles($('moment-form')?.querySelector?.('[data-media-file]'), image);

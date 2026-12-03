@@ -134,6 +134,11 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
   const menu = bar.querySelector('.lt-toolbar-menu') || document.createElement('div');
   menu.className = 'lt-toolbar-menu';
   menu.hidden = true;
+  // #2047: 보드는 첫 그림 전에 HTML의 짧은 스크립트가 단추를 미리 접어 둔다. 여기서 원래 자리로 되돌리면 아래 reflow가 같은 작업 안에서 다시 접는다(그려지지 않는다).
+  bar.dataset.ltMounted = '1';
+  const preFolded = [...group.children, ...menu.children].filter((el) => el.dataset?.ltSlot !== undefined)
+    .sort((a, b) => Number(a.dataset.ltSlot) - Number(b.dataset.ltSlot));
+  if (preFolded.some((el) => el.parentElement === menu)) group.prepend(...preFolded);
   if (!initialBar) {
     const left = document.createElement('div');
     left.className = 'lt-toolbar-left';

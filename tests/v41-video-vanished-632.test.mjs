@@ -31,6 +31,35 @@ function fakeStorage(initial = {}) {
   };
 }
 
+test('#1871 상태 표: 저장 글자가 같으면 다시 풀지 않고, 바뀌면 새로 풀며, 쓰기는 읽은 표를 건드리지 않는다(푸는 횟수를 센다)', () => {
+  const store = fakeStorage();
+  const ids = Array.from({ length: 300 }, (_, i) => 'vid' + String(i).padStart(8, '0'));
+  const now = Date.now();
+  for (const id of ids) writeVideoStatusCache(store, id, 'gone', now);
+  const realParse = JSON.parse;
+  let parses = 0;
+  JSON.parse = (...args) => { parses += 1; return realParse(...args); };
+  try {
+    for (let i = 0; i < 3000; i++) assert.equal(readVideoStatusCache(store, ids[i % ids.length], now), 'gone');
+    assert.ok(parses <= 1, '순간 3,000번 물어도 상태 표는 한 번만 푼다 — ' + parses + '번');
+    assert.equal(readVideoStatusCache(store, 'nothere0000', now), null);
+    // 다른 기록이 저장 글자를 바꾸면(다른 탭·같은 탭의 쓰기) 다음 읽기에서 새 표를 쓴다.
+    const before = parses;
+    writeVideoStatusCache(store, 'vidNEW00001', 'ok', now);
+    assert.equal(readVideoStatusCache(store, 'vidNEW00001', now), 'ok');
+    assert.ok(parses > before, '저장 글자가 바뀌면 다시 푼다');
+    assert.equal(readVideoStatusCache(store, ids[0], now), 'gone', '이전 값도 그대로 있다');
+  } finally { JSON.parse = realParse; }
+  // 저장소마다 따로 기억한다(한 저장소의 표가 다른 저장소에 새지 않는다).
+  const other = fakeStorage();
+  assert.equal(readVideoStatusCache(other, ids[0], now), null);
+  // 망가진 글자는 비어 있는 표로 읽고, 그 상태에서도 쓰기는 새 표를 저장한다.
+  const broken = fakeStorage({ [VIDEO_STATUS_CACHE_KEY]: '{not json' });
+  assert.equal(readVideoStatusCache(broken, ids[0], now), null);
+  assert.equal(writeVideoStatusCache(broken, ids[0], 'gone', now), true);
+  assert.equal(readVideoStatusCache(broken, ids[0], now), 'gone');
+});
+
 test('#666 분류: 200=정상, 404·400=없는 영상, 403=비공개, 401=임베드 금지, 5xx·응답 없음=unknown — 실측 응답 표', () => {
   // 실측(2026-11-15): 정상 200 / 삭제 404 / 비공개 403 / 임베드 금지 401 / 없는 id 400 — #666부터 서버가 유튜브 코드를 그대로 넘긴다.
   const rows = [

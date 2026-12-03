@@ -28,7 +28,7 @@
 <link rel="stylesheet" href="/v41/screen-toolbar.css"><link rel="stylesheet" href="/v41/views/tree/tree.css"><link rel="stylesheet" href="/v41/identity.css">
 </head><body>
 <div class="lt-screen-toolbar" role="region" aria-label="화면 도구"><div class="lt-toolbar-left"><button class="lt-toolbar-tree-choice" type="button" disabled aria-label="트리 고르기" title="트리 고르기" aria-haspopup="dialog" aria-pressed="true"><span class="lt-toolbar-tree-thumb" aria-hidden="true"></span><span class="lt-toolbar-tree-name"></span><span class="lt-toolbar-tree-caret" aria-hidden="true">▾</span></button><span class="lt-toolbar-title" hidden>트리</span></div><div class="lt-toolbar-tools">
-<button id="goRoot" type="button">뿌리로</button><button id="goFit" type="button">전체</button><button id="zoomOut" type="button" aria-label="축소">−</button><button id="zoomIn" type="button" aria-label="확대">＋</button>
+<button id="goRoot" type="button">뿌리로</button><button id="goFit" type="button">전체 보기</button><button id="zoomOut" type="button" aria-label="축소">−</button><button id="zoomIn" type="button" aria-label="확대">＋</button>
 </div></div><script>/* #1433: 첫 그림 전에 도구 줄을 마지막 모양으로 맞춘다. 남의 트리·예시는 트리 이름 표로 바꾸고(screen-toolbar.mjs가 같은 판정으로 이어받는다). */(function(){var bar=document.currentScript.previousElementSibling,own=false;try{var c=window.parent.LT41;own=!!(c&&c.source==='server'&&c.writable===true&&c.tree&&!c.tree.demoData)}catch(e){}var choice=bar.querySelector('.lt-toolbar-tree-choice');if(!own&&choice){var label=document.createElement('span');label.className='lt-toolbar-tree-choice lt-toolbar-tree-label';label.innerHTML='<span class="lt-toolbar-tree-name"></span>';choice.replaceWith(label)}})()</script>
 <div class="ts-workspace">
 <div class="ts-layout">

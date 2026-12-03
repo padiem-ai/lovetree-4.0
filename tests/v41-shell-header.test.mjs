@@ -298,6 +298,25 @@ test('#465 4: 저장본·직전 글자가 없으면 지금처럼 나였다가 �
   assert.equal(h.store.has('lt41.avatarLetter'), false, '로그인 알약으로 돌아가면 직전 글자를 지운다');
 });
 
+// #2001: 직전 글자(lt41.avatarLetter)는 어느 계정의 글자인지(lt41.avatarLetterOf)와 함께 남는다. 같은 기기에 다른 계정이 들어오면
+// 이름·이메일이 아직 없을 때 지난 계정의 글자가 '나' 대신 보였다.
+test('#2001 직전 동그라미 글자는 계정에 묶인다 — 다른 계정에는 쓰지 않고 같은 계정에만 쓴다', () => {
+  const seed = h => { h.store.set('lt41.avatarLetter', 'A'); h.store.set('lt41.avatarLetterOf', 'sA'); };
+  const other = harness({ owned: true, subject: 'sB' });
+  seed(other);
+  other.header.renderAccount();
+  assert.equal(other.els['account-avatar'].textContent, '나', '다른 계정(sB)에는 지난 계정(sA)의 글자를 쓰지 않는다');
+  assert.equal(other.store.has('lt41.avatarLetterOf'), false, '나는 직전 글자로 남기지 않는다');
+  const same = harness({ owned: true, subject: 'sA' });
+  seed(same);
+  same.header.renderAccount();
+  assert.equal(same.els['account-avatar'].textContent, 'A', '같은 계정(sA)에는 직전 글자를 그대로 쓴다');
+  const legacy = harness({ owned: true, subject: 'sA' });
+  legacy.store.set('lt41.avatarLetter', 'A');
+  legacy.header.renderAccount();
+  assert.equal(legacy.els['account-avatar'].textContent, '나', '어느 계정의 글자인지 모르는 옛 값은 쓰지 않는다');
+});
+
 test('#465 4: 저장본 표시 이름이 있으면 이메일과 무관하게 표시 이름 첫 글자를 유지한다', async () => {
   const h = harness({ owned: true, cachedName: '윤슬지기', accountApi: { account: async () => ({ ok: true, confirmKind: 'email', email: 'kate@example.test' }) } });
   await h.header.loadAccountEmail();
