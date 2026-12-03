@@ -296,3 +296,92 @@ test('#2017 시험 보기 스위치 실행: 꺼져 있으면 ☰ 메뉴에 줄 0
     await closeAll(() => browser.close(), () => closeServer(server));
   }
 });
+
+// #1443: 흔적 없는 첫 그림. 기기에 로그인 흔적(lt41.headerAuthHint.v1)이 없어도 로그인 표식 쿠키가 있으면 회원 배치로 그려
+// 회원으로 확정될 때 '순간 추가'가 나타나며 머리줄이 134px 밀리지 않는다(처음 로그인한 뒤·손님으로 둘러본 뒤 로그인한 때·기기 저장을 비운 뒤).
+// 표식도 흔적도 없는 손님은 로그인 단추가 첫 그림부터 보인다. 기준은 첫 머리줄 시험(#1026)과 같다 — 첫 그림 뒤 8px 넘는 이동 0.
+// 로그인 표식 쿠키(__Host-…, Secure)는 http 시험 주소에 심을 수 없어, 문서가 읽는 쿠키 글에 표식이 있는 것처럼 보이게 한다.
+test('#1443 흔적 없는 첫 그림: 로그인 표식이 있는 회원은 내 화면 머리줄이 8px 넘게 움직이지 않고, 표식도 흔적도 없는 손님은 로그인 단추가 첫 그림부터 보인다', { skip: skip952 || undefined, timeout: 240000 }, async () => {
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium952.launch();
+  const workspace = { revision: 1, state: { version: 1, trees: [tree952(1)], prefs: {} }, subject: 'qa-nohint', writeSubjectBound: true, savedAt: '2026-11-23T00:00:00.000Z' };
+  const cases = [
+    { who: '회원', hash: '#my/shelf', width: 1440, theme: 'night', stored: '' },
+    { who: '회원', hash: '#my/map', width: 1440, theme: 'garden', stored: '' },
+    { who: '회원', hash: '#home', width: 1440, theme: 'night', stored: '' },
+    // 손님으로 둘러본 흔적(out)이 남은 채 로그인한 첫 화면
+    { who: '회원', hash: '#my/book', width: 1440, theme: 'night', stored: 'out' },
+    { who: '회원', hash: '#my/shelf', width: 390, theme: 'garden', stored: '' },
+    { who: '손님', hash: '#my/shelf', width: 1440, theme: 'night', stored: '' },
+    { who: '손님', hash: '#home', width: 1440, theme: 'garden', stored: '' }
+  ];
+  try {
+    for (const { who, hash, width, theme, stored } of cases) {
+      const member = who === '회원';
+      const key = [who, hash, width, theme, stored ? '흔적 ' + stored : '흔적 없음'].join(' ');
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      try {
+        if (member) await ctx.addInitScript(() => {
+          const own = Object.getOwnPropertyDescriptor(Document.prototype, 'cookie');
+          Object.defineProperty(document, 'cookie', { configurable: true, get() { const value = own.get.call(document); return (value ? value + '; ' : '') + '__Host-lovetree-shared=1'; }, set(value) { own.set.call(document, value); } });
+        });
+        await ctx.addInitScript(([themeName, hint]) => {
+          try { localStorage.setItem('lt41.theme', themeName); if (hint) localStorage.setItem('lt41.headerAuthHint.v1', hint); } catch {}
+          window.__headerFrames = [];
+          const names = ['.brand', '.main-nav', '.tree-frame', '.tree-slot', '#tree-views', '#community-menu', '.header-actions', '#theme-toggle', '.account-slot', '#account-entry', '#account-avatar', '#record-menu', '#write-menu', '#mobile-more'];
+          const shown = (selector) => {
+            const el = document.querySelector(selector);
+            if (!el || el.hidden) return false;
+            const style = getComputedStyle(el), box = el.getBoundingClientRect();
+            return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) > 0.05 && box.width > 0 && box.height > 0;
+          };
+          const snap = () => {
+            if (!document.querySelector('.app-header')) return;
+            const rects = Object.fromEntries(names.map((selector) => { const box = document.querySelector(selector)?.getBoundingClientRect(); return [selector, box && box.width > 0 && box.height > 0 ? [box.x, box.y, box.width, box.height] : null]; }));
+            window.__headerFrames.push({ t: performance.now(), rects, login: shown('#account-entry'), avatar: shown('#account-avatar'), write: shown('#write-menu'), more: shown('#mobile-more'), phase: document.documentElement.dataset.ltAuthPhase || '', hint: document.documentElement.dataset.ltAuthHint || '' });
+          };
+          const timer = setInterval(snap, 50);
+          window.__stopHeaderFrames = () => { clearInterval(timer); snap(); };
+        }, [theme, stored]);
+        await ctx.route('**/api/**', async (route) => {
+          const path = new URL(route.request().url()).pathname;
+          if (path === '/api/workspace') {
+            await new Promise((ok) => setTimeout(ok, 180));
+            return member ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }) : route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthorized"}' });
+          }
+          if (path === '/api/account') return member ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, email: 'qa@example.invalid', subject: workspace.subject }) }) : route.fulfill({ status: 401, contentType: 'application/json', body: '{"ok":false,"error":{"code":"not_logged_in"}}' });
+          return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
+        });
+        const page = await ctx.newPage();
+        await page.goto(base + '/v41/' + hash, { waitUntil: 'domcontentloaded' });
+        await page.waitForTimeout(2800);
+        const result = await page.evaluate(() => { window.__stopHeaderFrames(); return { fcp: performance.getEntriesByName('first-contentful-paint')[0]?.startTime, frames: window.__headerFrames }; });
+        assert.ok(result.fcp > 0, key + ' 최초 콘텐츠 그림 확인');
+        const frames = result.frames.filter((frame) => frame.t >= result.fcp), first = frames[0], last = frames.at(-1), moves = {};
+        assert.ok(first && last, key + ' 첫 그림 뒤 머리줄을 쟀다');
+        for (const frame of frames) for (const [name, rect] of Object.entries(frame.rects)) {
+          const end = last.rects[name];
+          if (!rect || !end) continue;
+          moves[name] = Math.max(moves[name] || 0, Math.max(...rect.map((value, index) => Math.abs(value - end[index]))));
+        }
+        assert.deepEqual(Object.entries(moves).filter(([, value]) => value > 8), [], key + ' 첫 그림 이후 8px 초과 이동 없음');
+        assert.equal(last.phase, 'ready', key + " 머리줄 '확인 중'이 풀린다");
+        if (member) {
+          assert.equal(last.hint, 'in', key + ' 회원으로 확정');
+          assert.equal(frames.some((frame) => frame.login), false, key + " 회원에게 '로그인'이 잠깐도 보이지 않는다");
+          if (width >= 1000) assert.ok(last.avatar && last.write, key + " 확정 뒤 계정 동그라미와 '순간 추가'가 보인다");
+          else assert.equal(last.more, true, key + ' 좁은 머리줄은 ☰ 가 보인다');
+        } else {
+          assert.equal(last.hint, 'out', key + ' 손님으로 확정');
+          assert.equal(first.login, true, key + ' 로그인 단추가 첫 그림부터 보인다');
+          assert.equal(frames.every((frame) => frame.login), true, key + ' 로그인 단추가 확인하는 동안에도 가려지지 않는다');
+          assert.equal(frames.some((frame) => frame.write || frame.avatar), false, key + " 손님에게 '순간 추가'·계정 동그라미가 보이지 않는다");
+        }
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await closeAll(() => browser.close(), () => closeServer(server));
+  }
+});
