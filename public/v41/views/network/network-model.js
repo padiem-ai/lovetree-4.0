@@ -539,12 +539,13 @@ window.LT56Model = (() => {
   // graph-model.mjs의 허브·1차 소속 규칙을 캔버스 한 벌로 옮긴 것 — 종류 우선순위 무대>노래>멤버>가수,
   // 허브 종류는 가수·노래·무대·멤버만(활동기·감정·종류 없는 옛 꼬리표는 허브가 아니다), 표기 차이는
   // tags.mjs tagKey와 같은 기준으로 하나로 센다(NFKC 소문자·따옴표·마침표·공백 정리).
+  // #1924 55번: 클래식 스크립트라 tags.mjs를 부르지 못해 옮겨 적은 사본이다 — 밑줄까지 지우던 차이를 없앴다(시험이 대조한다).
   const TAG_KIND_LABEL = { stage: '무대', song: '노래', member: '멤버', artist: '가수' };
   const TAG_PREFIX_TO_ID = { '무대:': 'stage', '노래:': 'song', '멤버:': 'member', '가수:': 'artist', '활동기:': 'era', '감정:': 'emotion' };
   const TAG_HUB_KINDS = ['stage', 'song', 'member', 'artist'];
   const TAG_PRIMARY_ORDER = ['stage', 'song', 'member', 'artist'];
   function tagKeyOf(text) {
-    return String(text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().normalize('NFKC').toLowerCase().replace(/['’"“”._]/g, '').replace(/\s+/g, ' ').trim();
+    return String(text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().normalize('NFKC').toLowerCase().replace(/['’"“”.]/g, '').replace(/\s+/g, ' ').trim();
   }
   function parseTagOf(raw) {
     const s = String(raw ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -723,9 +724,21 @@ window.LT56Model = (() => {
     const rowLimit = Math.min(n, Math.ceil(n / maxCols) + 8);
     let layoutBox = { ...box };
     let chosen = bestFor(layoutBox, Math.min(n, 8)) || bestFor(layoutBox, rowLimit);
-    while (!chosen) {
+    // #1924 60번: 높이만 늘리면 줄 사이가 최대(180px)에 닿은 뒤로는 같은 배치만 되풀이된다 — 순간이 많아
+    // 가로 간격이 시작 점 둘레보다 좁으면 끝나지 않았다(휴대폰 폭 약 800개부터 화면이 멈춤).
+    // 줄 사이가 다 벌어져도 못 맞추면 더 늘리지 않고, 가로 간격이 시작 점 둘레를 넘는 줄 수로 한 번에 배치한다.
+    const rowGapFull = (area, rows) => rows <= 1 || Math.max(20, area.h - 2 * Math.max(8, Math.min(inset, area.h * 0.18))) / (rows - 1) >= 180;
+    while (!chosen && !rowGapFull(layoutBox, rowLimit)) {
       layoutBox = { x: layoutBox.x, y: layoutBox.y, w: layoutBox.w, h: layoutBox.h * 1.25 };
       chosen = bestFor(layoutBox, rowLimit);
+    }
+    if (!chosen) {
+      const rows = Math.max(rowLimit, Math.min(n, Math.ceil(n / (Math.floor(span / (2 * firstR + clearance)) + 1))));
+      layoutBox = { x: layoutBox.x, y: layoutBox.y, w: layoutBox.w, h: Math.max(layoutBox.h, 180 * (rows - 1) + 2 * Math.max(8, inset) + 1) };
+      const plan = planFor(rows, layoutBox), nearest = nearestPairs(plan);
+      let dotR = maxR;
+      while (dotR > 2 && !fits(nearest, dotR)) dotR -= 0.25;
+      chosen = { ...plan, dotR };
     }
     return { ...empty, box: layoutBox, y: layoutBox.y + layoutBox.h / 2, ...chosen };
   }

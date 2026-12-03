@@ -92,6 +92,42 @@ test('실행(390): 머리줄은 접어 한 줄로 남고, 더보기 메뉴에 �
   } finally { await browser.close(); server.close(); }
 });
 
+// #1942 32번: 넓은 화면(1440)에서는 머리줄 탭(둘러보기·서재·트리·보드·책·지도)이 보이므로 ☰ 메뉴가 같은 탭을 또 보이지 않는다(탭 6개 + 공지였다).
+// 로그인·로그아웃 둘 다 잰다. 390은 위 시험이 그대로 지킨다(메뉴에 화면이 모두 있다).
+test('#1942 32번 1440: ☰ 메뉴는 머리줄에 보이는 탭을 다시 보이지 않는다(로그인·로그아웃)', { skip: skip952 || undefined, timeout: 120000 }, async () => {
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium952.launch();
+  try {
+    for (const member of [true, false]) {
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      try {
+        await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+        await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+        if (member) await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree952(1)] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-18T00:00:00.000Z' }) }));
+        const page = await ctx.newPage();
+        await page.goto(`${base}/v41/${member ? '?account=1' : ''}`, { waitUntil: 'load' });
+        if (member) {
+          await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+          await page.waitForFunction(() => !document.getElementById('account-avatar')?.hidden, null, { timeout: 10000 });
+        }
+        await page.waitForTimeout(500);
+        const label = member ? '로그인' : '로그아웃';
+        const header = await page.evaluate(() => [document.getElementById('community-menu'), ...document.querySelectorAll('#tree-views button[data-view]')]
+          .filter((b) => { if (!b || b.hidden) return false; const r = b.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && (hit === b || b.contains(hit)); })
+          .map((b) => b.textContent.trim()));
+        assert.ok(header.length >= 5 && header.includes('둘러보기'), `${label} 1440: 머리줄 탭이 실제로 보인다(${header.join(',')})`);
+        await page.click('#mobile-more');
+        await page.waitForFunction(() => !document.getElementById('header-overflow')?.hidden, null, { timeout: 5000 });
+        const items = await page.evaluate(() => [...document.querySelectorAll('#header-overflow [role=menuitem]')].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim()));
+        assert.deepEqual(items.filter((t) => header.includes(t)), [], `${label} 1440: ☰ 메뉴에 머리줄 탭과 같은 항목 0개(메뉴 ${items.join(',')})`);
+        assert.ok(items.includes('공지'), `${label} 1440: 머리줄에 없는 공지는 ☰ 메뉴에 남는다`);
+        assert.ok(items.includes('첫 화면'), `${label} 1440: 로고뿐인 첫 화면은 ☰ 메뉴에 남는다`);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); server.close(); }
+});
+
 // #1029: 트리 이름 길이가 바뀌어도 단추 폭과 옆 탭(좁은 화면에서는 계정 단추) x가 그대로인지 수치로 잡는다.
 function tree1029(title) {
   const t = createTree({ subject: '제목', title, note: '', emotion: '기쁨', date: '2026-11-18', url: '' }, '2026-11-18T00:00:00Z');

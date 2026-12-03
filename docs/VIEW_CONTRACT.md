@@ -1,5 +1,7 @@
 # 화면 연결 계약 (제안)
 
+> 4.0 화면 기록이다. 4.0 화면 코드는 쓰지 않는 채로 `legacy-4.0/`에 보관한다(#1676) — 이 문서의 `src/main.js`는 `legacy-4.0/main.js`, `src/views/contract.js`·`src/views/registry.js`·`book.js`·`shelf.js`는 `legacy-4.0/views/`에 있다. `src/views/lifecycle.js`·`orbit.js`·`memory.js`는 그대로 `src/views/`에 있다. `docs/EXTENSION_ROADMAP.md`는 저장소에 없다(#1924 60번).
+
 `#65`(구조 확장) 첫 조각. `#66` `docs/EXTENSION_ROADMAP.md`의 "B. 화면 연결 기반"을 실제 코드로 옮기기 전에, 기존 구현을 비교하고 최소 계약만 정한다. 이 문서는 구현 상태를 함께 적는다 — 제안과 구현을 섞지 않는다.
 
 ## 1. 리모네에서 확인한 공통 연결

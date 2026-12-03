@@ -148,3 +148,26 @@ test('#1871 공유된 트리를 PATCH로 지우면 응답 시점에 이미 회�
   await h.waitForShowSync();
   assert.equal(h.queries.revokeSharesNotIn, 1, '회수 대조는 한 번이다');
 });
+
+// #1924 60번: 저장 뒤 숨김 정리(공유 행 회수·소개 행 정리)는 한 트랜잭션 연결에서 질의를 하나씩 보낸다.
+// 앞 질의가 끝나기 전에 같은 연결에 다음 질의를 던지면(동시 질의) 앞이 실패해도 뒤가 이미 나가 있고, pg 9에서 없어질 사용법이다.
+test('#1924 60번 저장 뒤 숨김 정리는 한 연결에 질의를 동시에 던지지 않는다', async () => {
+  const { createShareRepo } = await import('../server/db/shares-postgres.js');
+  const doc = { version: 1, trees: [treeWithMoments(3)] };
+  const seen = { inFlight: 0, maxInFlight: 0, sql: [] };
+  const query = sql => {
+    seen.sql.push(String(sql).trim().split(/\s+/).slice(0, 3).join(' '));
+    seen.inFlight += 1; seen.maxInFlight = Math.max(seen.maxInFlight, seen.inFlight);
+    return new Promise(resolve => setTimeout(() => {
+      seen.inFlight -= 1;
+      resolve(/FROM lovetree_workspaces/.test(sql) ? { rows: [{ doc }], rowCount: 1 } : { rows: [], rowCount: 0 });
+    }, 2));
+  };
+  const client = { query, release() {} };
+  const shareService = createShareService({ shareRepo: createShareRepo({ connect: async () => client, query }), workspaceRepo: { load: async () => ({ doc, revision: 1 }) }, productId: PRODUCT });
+  await shareService.afterSave('alice');
+  await shareService.waitForShowSync();
+  assert.ok(seen.sql.some(sql => sql.startsWith('UPDATE lovetree_shares')), '공유 행 회수 질의가 나간다');
+  assert.ok(seen.sql.some(sql => sql.startsWith('DELETE FROM lovetree_tree_discover')), '소개 행 정리 질의가 나간다');
+  assert.equal(seen.maxInFlight, 1, '한 연결에서 동시에 진행 중인 질의는 하나뿐이다');
+});
