@@ -378,6 +378,74 @@ test('#1026 동작: 그림 지연 도착에도 카드 top 변화 0, 보드 CLS 0
   } finally { await browser.close(); server.close(); }
 });
 
+// #1026 느린 조건: CI 실행기에서는 첫 그림이 board.css만 붙은 채 나갈 때가 있었다(#1938·#1926 실패 기록).
+// 그때 도구 줄이 137px 덩어리로, 이어 보기가 오른쪽 아래(board.css의 떠 있는 단추 자리)에 그려졌다가
+// 뒤 스타일시트가 붙으며 줄 안으로 들어가 보드 CLS가 0.15였다. 이 시험은 그 첫 그림을 그대로 만든다:
+// CPU를 4배 느리게 하고, board.css 뒤의 스타일시트를 모두 첫 그림을 막지 않는 늦은 스타일시트로 바꾼다.
+test('#1026 느린 조건: 뒤 스타일시트가 첫 그림 뒤에 붙어도 보드 CLS 0.01 이하(1440·390, 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const { chromium: browserChromium } = await import('playwright');
+  const tree = starTree(8);
+  const pageHtml = read('views/track58-pinboard.html');
+  const late = [];
+  const lateHtml = pageHtml.replace(/<link rel="stylesheet" href="([^"]+)">/g, (link, href) => {
+    if (href.endsWith('/views/board/board.css')) return link;
+    late.push(href);
+    return `<link rel="stylesheet" href="${href}?late" media="print" onload="this.media='all'">`;
+  });
+  assert.ok(late.includes('/v41/screen-toolbar.css'), '도구 줄 스타일시트를 늦게 붙이는 조건이 만들어진다');
+  assert.ok(lateHtml.includes('href="/v41/views/board/board.css"'), '첫 스타일시트(board.css)는 그대로 첫 그림을 막는다');
+  const server = await serve({ '/__host-1026s.html': hostHTML(tree), '/v41/views/track58-pinboard.html': lateHtml });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await browserChromium.launch();
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      for (const theme of ['night', 'garden']) {
+        const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        try {
+          await context.addInitScript((themeId) => {
+            try { localStorage.setItem('lt41.theme', themeId); } catch {}
+            window.__shift1026s = [];
+            try {
+              const rect = (r) => [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)];
+              new PerformanceObserver((list) => {
+                for (const e of list.getEntries()) if (!e.hadRecentInput) {
+                  window.__shift1026s.push({ v: +e.value.toFixed(6), t: Math.round(e.startTime), src: (e.sources || []).map((s) => ({
+                    node: s.node ? (s.node.nodeName + (s.node.id ? '#' + s.node.id : '') + (typeof s.node.className === 'string' && s.node.className.trim() ? '.' + s.node.className.trim().split(/\s+/)[0] : '')) : '?',
+                    from: rect(s.previousRect), to: rect(s.currentRect)
+                  })) });
+                }
+              }).observe({ type: 'layout-shift', buffered: true });
+            } catch {}
+          }, theme);
+          await context.route('**/*?late', async (route) => { await new Promise((ok) => setTimeout(ok, 150)); await route.continue(); });
+          await context.route('**/i.ytimg.com/**', async (route) => {
+            await new Promise((ok) => setTimeout(ok, 500));
+            await route.fulfill({ contentType: 'image/svg+xml', body: YT_THUMB_SVG });
+          });
+          const page = await context.newPage();
+          const cdp = await context.newCDPSession(page);
+          await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+          await page.goto(`${base}/__host-1026s.html`, { waitUntil: 'domcontentloaded' });
+          let frame = null;
+          for (let i = 0; i < 160 && !frame; i++) {
+            frame = page.frames().find((f) => f !== page.mainFrame() && /views\/track58-pinboard/.test(f.url()));
+            if (!frame) await page.waitForTimeout(100);
+          }
+          assert.ok(frame, `${width} ${theme}: 보드 프레임이 열린다`);
+          await frame.waitForSelector('#cardLayer .card', { timeout: 30000 });
+          await frame.waitForFunction(() => [...document.styleSheets].every((sheet) => sheet.media.mediaText !== 'print'), null, { timeout: 30000 });
+          await page.waitForTimeout(1600);
+          const shifts = await frame.evaluate(() => window.__shift1026s || []);
+          const cls = shifts.reduce((sum, item) => sum + item.v, 0);
+          t.diagnostic(JSON.stringify({ width, theme, cls: +cls.toFixed(6), entries: shifts.filter((e) => e.v >= 0.001) }));
+          assert.ok(cls <= 0.01, `${width} ${theme}: 느린 조건 보드 CLS ${cls.toFixed(6)}가 0.01을 넘었다 — ${JSON.stringify(shifts.filter((e) => e.v >= 0.001).slice(0, 2))}`);
+        } finally { await context.close(); }
+      }
+    }
+  } finally { await browser.close(); server.close(); }
+});
+
 
 test('#1249 390에서 모든 카드가 판 안에 있음: 밝은·밤, 스크롤로 5장 모두 접근', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
   const tree = starTree(5);
