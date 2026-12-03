@@ -77,7 +77,6 @@ const mediaImage = (moment, currentOrigin) => {
   return privateMedia?.kind === 'photo' ? privateMedia.href : '';
 };
 const noteOf = moment => text(moment?.note) || text(moment?.memo) || text(moment?.whyNext) || text(moment?.title);
-const recent = (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt);
 
 // #1530: a cold signed-in page can have member records before the media context
 // is ready. Source alone must not turn an owned YouTube moment into a text card.
@@ -117,9 +116,11 @@ export function cardOf(treeId, moment, currentOrigin, youtube = null) {
   };
 }
 
-export function homeMomentCards(context, limit = HOME_ORBIT_LIMIT, currentOrigin = globalThis.location?.origin, youtube = null) {
+// 카드 후보가 될 수 있는 순간(트리 안 순서대로, 같은 순간은 첫 것만)을 최근 순으로 늘어놓는다. 아직 판정(cardOf)은 하지 않는다.
+// 최근 순서는 카드의 createdAt(= stamp를 날짜 글자로 쓴 값)을 다시 읽은 값과 같은 stamp로 정한다. 같으면 트리·순간 순서를 지킨다(안정 정렬).
+function recentMoments(context) {
   const trees = Array.isArray(context?.trees) ? context.trees : (context?.tree ? [context.tree] : []);
-  const photos = [], memos = [], seen = new Set();
+  const list = [], seen = new Set();
   for (const tree of trees) {
     const treeId = text(tree?.id);
     if (!treeId || !Array.isArray(tree.moments)) continue;
@@ -129,11 +130,23 @@ export function homeMomentCards(context, limit = HOME_ORBIT_LIMIT, currentOrigin
       const key = `${treeId}/${id}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const card = cardOf(treeId, moment, currentOrigin, youtube);
-      (card.image ? photos : memos).push(card);
+      list.push({ treeId, moment, at: stamp(moment) });
     }
   }
-  photos.sort(recent);
-  memos.sort(recent);
-  return { photos: photos.slice(0, limit), memos: memos.slice(0, limit) };
+  return list.sort((a, b) => b.at - a.at);
+}
+
+// 사진·영상 카드는 최근 순으로 limit장, 글 카드는 최근 순으로 최대 textLimit장(기본은 limit장).
+// #1871: 예전에는 모든 순간을 cardOf로 판정한 뒤 정렬해 잘랐다(순간 15,000개에서 약 0.4초). 최근 순서를 먼저 정하고 필요한 만큼만 판정한다 —
+// 결과(어떤 카드가 어떤 순서로 나오는지)는 같다. fillOnly는 글 카드를 사진·영상 카드가 limit장에 못 미칠 때 빈자리를 채우는 데만 쓸 때다:
+// 사진·영상 카드가 limit장 차면 글 카드는 쓰이지 않으므로 더 찾지 않는다(첫 화면 궤도 구성이 이렇게 쓴다).
+export function homeMomentCards(context, limit = HOME_ORBIT_LIMIT, currentOrigin = globalThis.location?.origin, youtube = null, { textLimit = limit, fillOnly = false } = {}) {
+  const photos = [], memos = [];
+  for (const { treeId, moment } of recentMoments(context)) {
+    if (photos.length >= limit && (fillOnly || memos.length >= textLimit)) break;
+    const card = cardOf(treeId, moment, currentOrigin, youtube);
+    if (card.image) { if (photos.length < limit) photos.push(card); }
+    else if (memos.length < textLimit) memos.push(card);
+  }
+  return { photos: photos.slice(0, limit), memos: memos.slice(0, Math.min(limit, textLimit)) };
 }

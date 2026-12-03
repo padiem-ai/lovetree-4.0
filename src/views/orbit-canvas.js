@@ -40,6 +40,24 @@ function cardTip(ctx,el,x,y){
  font(ctx,css);ctx.textAlign='center';ctx.fillText(tip.textContent||'',left+w/2,top+h/2,w-4);ctx.textAlign='start';
 }
 function posValue(str,space){return str?.endsWith('%')?space*parseFloat(str)/100:parseFloat(str)||0;}
+// 알파가 0이 아닌 낱알의 바깥 상자(left·top·right·bottom, right·bottom 은 마지막 낱알 + 1). 낱알이 없으면 left=width, top=height, right=0, bottom=0.
+// #1871: 예전에는 낱알마다 캔버스의 width·height 속성(DOM 읽기)을 세 번씩 읽는 이중 반복이라 카드 한 장에 수십 ms가 들었다.
+// 지역 값과 32비트 읽기로 바꾸고, 위·아래 끝 줄을 먼저 찾은 뒤 줄마다 이미 찾은 왼쪽·오른쪽 안쪽만 훑는다. 결과는 같다.
+const LITTLE_ENDIAN=new Uint8Array(new Uint32Array([1]).buffer)[0]===1;
+export function alphaBounds(data,width,height){
+ const px=new Uint32Array(data.buffer,data.byteOffset,width*height),shift=LITTLE_ENDIAN?24:0;
+ let top=-1;
+ for(let y=0;y<height&&top<0;y++){const end=(y+1)*width;for(let i=y*width;i<end;i++)if((px[i]>>>shift&255)!==0){top=y;break;}}
+ if(top<0)return {left:width,top:height,right:0,bottom:0};
+ let bottom=top+1;
+ for(let y=height-1;y>top;y--){const end=(y+1)*width;let found=false;for(let i=y*width;i<end;i++)if((px[i]>>>shift&255)!==0){found=true;break;}if(found){bottom=y+1;break;}}
+ let left=width,right=0;
+ for(let y=top;y<bottom;y++){const base=y*width;
+  for(let x=0;x<left;x++)if((px[base+x]>>>shift&255)!==0){left=x;break;}
+  for(let x=width-1;x>=right;x--)if((px[base+x]>>>shift&255)!==0){right=x+1;break;}
+ }
+ return {left,top,right,bottom};
+}
 export async function paintCardBitmap(el,dpr,hover=false,offset={x:0,y:0}){
  const w=el.offsetWidth,h=el.offsetHeight;if(!w||!h)return null;
  const css=getComputedStyle(el),surface=el.querySelector('.surface'),sc=getComputedStyle(surface);
@@ -115,13 +133,14 @@ export async function paintCardBitmap(el,dpr,hover=false,offset={x:0,y:0}){
  // CSS의 깊이 필터는 그림과 테두리와 그림자를 합친 카드 전체에 한 번만 적용한다.
  const composed=new OffscreenCanvas(canvas.width,canvas.height),rasterCtx=composed.getContext('2d');
  rasterCtx.filter='brightness('+brightness+') blur('+(cssBlur*dpr)+'px)';rasterCtx.drawImage(canvas,0,0);
- let left=0,top=0,right=canvas.width,bottom=canvas.height,image,alpha=null;
+ const boardW=canvas.width,boardH=canvas.height;
+ let left=0,top=0,right=boardW,bottom=boardH,image,alpha=null;
  // Scan once, preserving every nonzero alpha pixel including the full shadow.
- try{const data=rasterCtx.getImageData(0,0,canvas.width,canvas.height).data;alpha=data[(Math.floor(canvas.height/2)*canvas.width+Math.floor(canvas.width/2))*4+3];left=canvas.width;top=canvas.height;right=0;bottom=0;
-  for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++)if(data[(y*canvas.width+x)*4+3]){if(x<left)left=x;if(x>=right)right=x+1;if(y<top)top=y;if(y>=bottom)bottom=y+1;}
+ try{const data=rasterCtx.getImageData(0,0,boardW,boardH).data;alpha=data[(Math.floor(boardH/2)*boardW+Math.floor(boardW/2))*4+3];
+  ({left,top,right,bottom}=alphaBounds(data,boardW,boardH));
   if(right<=left||bottom<=top)throw Error('empty sprite');
   image=await createImageBitmap(composed,left,top,right-left,bottom-top,{premultiplyAlpha:"premultiply",colorSpaceConversion:"none"});
- }catch{left=top=0;right=canvas.width;bottom=canvas.height;image=await createImageBitmap(composed,{premultiplyAlpha:"premultiply",colorSpaceConversion:"none"});}
+ }catch{left=top=0;right=boardW;bottom=boardH;image=await createImageBitmap(composed,{premultiplyAlpha:"premultiply",colorSpaceConversion:"none"});}
  const guard=img||surface,guardScale=img?(el.classList.contains('fitContain')?.94:1.02):1;
  return {image,w,h,pad:PAD,offset,drawX:left/dpr-w/2-PAD,drawY:top/dpr-h/2-PAD,drawW:(right-left)/dpr,drawH:(bottom-top)/dpr,guardW:guard.offsetWidth||w,guardH:guard.offsetHeight||h,guardScale,cssBlur,bakedBlur:cssBlur*dpr,alpha,baseAlpha,brightness,borderColor:css.borderTopColor,borderWidth:border,rimColor:rim.borderTopColor,rimWidth,shadowRaster:!!raster};
 }
