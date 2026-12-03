@@ -1,4 +1,5 @@
 import { openHeaderSettings } from './helpers/shell-states.mjs';
+import { clickToolbarTreeChoice } from './helpers/tree-picker-pr3.mjs';
 import { closeAll, closeServer } from './helpers/close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -977,6 +978,131 @@ test('팔로우 목록: 로그아웃 상태에서는 칸이 보이지 않는다'
     assert.notEqual(await guest.getAttribute('#account-settings-follows', 'hidden'), null, '로그아웃이면 팔로우 칸은 숨김 상태다');
     assert.equal(await guest.locator('#settings-follows-list [data-follow-handle]').count(), 0, '팔로우 줄을 읽지 않는다');
   } finally { await browser.close(); server.close(); }
+});
+// #2022: 저작권 정리가 끝날 때까지 파일 올리기를 막는다 — 설정 화면에 올리기 입구가 하나도 없어야 한다.
+test('#2022 기본(꺼짐)에서는 설정에 파일 올리기 입구가 없다(390·1440, 밤·정원)', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  try {
+    for (const [width, theme] of [[390, 'night'], [1440, 'night'], [390, 'garden'], [1440, 'garden']]) {
+      const { server, ctx, page } = await boot952(browser, { width, theme });
+      try {
+        await openSettings952(page);
+        const seen = await page.evaluate(() => {
+          const shown = el => !!el && !el.hidden && el.offsetParent !== null;
+          return {
+            settingsAssets: shown(document.getElementById('settings-assets-open')),
+            editorAssets: shown(document.getElementById('editor-assets-open')),
+            uploadButton: shown(document.querySelector('#account-assets [data-assets-upload]')),
+            fileInputs: [...document.querySelectorAll('input[type=file]')].filter(shown).length,
+            text: document.body.innerText
+          };
+        });
+        assert.equal(seen.settingsAssets, false, theme + '/' + width + ': 설정에 내가 올린 사진·영상 입구가 없다');
+        assert.equal(seen.editorAssets, false, theme + '/' + width + ': 편집기에 보관 파일 고르기 입구가 없다');
+        assert.equal(seen.uploadButton, false, theme + '/' + width + ': 보관 파일 창의 올리기 단추가 없다');
+        assert.equal(seen.fileInputs, 0, theme + '/' + width + ': 보이는 파일 고르기 칸이 0개다');
+        for (const word of ['올리', '업로드']) assert.equal(seen.text.includes(word), false, theme + '/' + width + ': 올리기 안내 문구가 없다(' + word + ')');
+      } finally { await ctx.close().catch(() => {}); await server.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
+// #2022: 트리 관리 표지에서 '사진 올려서 만들기'가 사라져도 남은 표지 방법(첫 순간·순간에서·디자인)은 그대로 보인다.
+test('#2022 기본(꺼짐)에서는 트리 관리 표지에 사진 올리기가 없고 남은 방법은 보인다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  const { server, ctx, page } = await boot952(browser, { width: 1440, theme: 'night' });
+  try {
+    const seen = await page.evaluate(() => {
+      const label = value => document.querySelector('#tree-cover-method input[name="coverMode"][value="' + value + '"]')?.closest('label');
+      const up = document.getElementById('tree-cover-upload');
+      return {
+        upload: !!up && up.hidden === true,
+        uploadLegend: !!up && getComputedStyle(up).display !== 'none',
+        photo: !!label('photo')?.hidden,
+        basic: !!label('basic')?.hidden,
+        moment: !!label('moment')?.hidden,
+        design: !!label('design')?.hidden
+      };
+    });
+    assert.equal(seen.upload, true, '사진 올려서 만들기 칸이 숨는다');
+    assert.equal(seen.uploadLegend, false, '사진 올려서 만들기 안내도 보이지 않는다');
+    assert.equal(seen.photo, true, '표지 방법의 사진 선택지가 숨는다');
+    assert.equal(seen.basic, false, '첫 순간(기본)은 남는다');
+    assert.equal(seen.moment, false, '순간에서 남는다');
+    assert.equal(seen.design, false, '디자인 남는다');
+    const text = await page.evaluate(() => document.body.innerText);
+    assert.equal(text.includes('올리'), false, '올리기 안내 문구가 화면에 없다');
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
+// #2022: 기본(꺼짐)에서 계정 탈퇴의 '지워지는 것' 목록에는 '비공개 업로드 파일'이 보이지 않는다(390·1440).
+test('#2022 기본(꺼짐)에서는 계정 탈퇴의 지워지는 것 목록에 비공개 업로드 파일이 없다(390·1440)', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  try {
+    for (const width of [390, 1440]) {
+      const { server, ctx, page } = await boot952(browser, { width });
+      try {
+        await openSettings952(page);
+        // 계정 탈퇴는 '계정' 탭의 '더 보기' 안에 있다. 기존 시험과 같은 순서로 연다.
+        await page.click('#settings-tab-account');
+        await page.click('#account-settings-more > summary');
+        await page.click('#account-settings-delete > summary');
+        const list = page.locator('#account-settings-delete section ul').first();
+        await list.waitFor({ state: 'visible', timeout: 5000 });
+        const text = await list.innerText();
+        assert.ok(text.includes('내 트리와 순간'), width + ': 지워지는 것 목록은 그대로 보인다');
+        assert.equal(text.includes('비공개 업로드'), false, width + ': 비공개 업로드 파일이 보이지 않는다');
+      } finally { await ctx.close().catch(() => {}); await server.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
+// #2022: 기본(꺼짐)에서 사진 표지 트리를 열면 '사진 올려서 만들기' 칸은 펼쳐지지 않고, 표지는 그대로 남아 저장돼도 바뀌지 않는다.
+function photoCoverTree952() {
+  let t = createTree({ subject: '사진', title: '사진 표지 트리', note: '', emotion: '설렘', date: '2026-11-18', url: '' }, '2026-11-18T00:00:00Z');
+  t = addMoment(t, { title: '사진 순간', note: '', emotion: '설렘', date: '2026-11-18', url: 'https://front.test/api/media/123e4567-e89b-42d3-a456-426614174000.jpg' }, t.moments[0].id, '2026-11-18T00:01:00Z');
+  return { ...t, coverMomentId: t.moments[1].id, coverMode: 'photo' };
+}
+test('#2022 기본(꺼짐)에서 사진 표지 트리를 열면 올리기 칸은 펼쳐지지 않고 표지 저장값은 그대로다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  const server = await serve({});
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  try {
+    const tree = photoCoverTree952();
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+    await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+    await ctx.route('**/api/workspace*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
+    const page = await ctx.newPage();
+    await page.goto(base + '/v41/?account=1', { waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await clickToolbarTreeChoice(page);
+    await page.locator('[data-tree-action="manage"]').click();
+    await page.locator('#tree-manager[open]').waitFor({ timeout: 10000 });
+    const seen = await page.evaluate(() => {
+      const shown = el => !!el && !el.hidden && el.offsetParent !== null;
+      const photoLabel = document.querySelector('#tree-cover-method input[name="coverMode"][value="photo"]')?.closest('label');
+      return {
+        uploadShown: shown(document.getElementById('tree-cover-upload')),
+        photoOptionShown: shown(photoLabel),
+        photoNoteShown: shown(document.getElementById('tree-photo-cover')),
+        mode: document.getElementById('tree-form').elements.coverMode.value,
+        cover: document.getElementById('tree-cover').value,
+        text: document.getElementById('tree-manager').innerText
+      };
+    });
+    assert.equal(seen.uploadShown, false, '사진 올려서 만들기 칸이 펼쳐지지 않는다');
+    assert.equal(seen.photoOptionShown, false, '표지 방법의 사진 선택지가 보이지 않는다');
+    assert.equal(seen.photoNoteShown, true, '지금 쓰는 사진 표지 안내는 남는다');
+    assert.equal(seen.mode, 'photo', '표지 방법 저장값은 사진 그대로');
+    assert.equal(seen.cover, tree.coverMomentId, '사진 순간이 그대로 골라져 있다');
+    assert.equal(seen.text.includes('올리'), false, '트리 관리 창에 올리기 문구가 없다');
+    await page.locator('#tree-form button[type="submit"]').click();
+    await page.waitForFunction(() => document.getElementById('tree-manager')?.open === false, null, { timeout: 10000 });
+    const after = await page.evaluate(() => ({ mode: window.LT41?.tree?.coverMode, cover: window.LT41?.tree?.coverMomentId }));
+    assert.equal(after.mode, 'photo', '저장해도 사진 표지는 그대로');
+    assert.equal(after.cover, tree.coverMomentId, '저장해도 표지 순간은 그대로');
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await server.close(); }
 });
 
 // #2028: 첫 저장이 나가 있는 동안 바꾼 설정은, 그 저장이 실패해도 끝난 뒤 한 번 더 보내 마지막 PUT에 모두 실린다.

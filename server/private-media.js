@@ -69,7 +69,11 @@ export function createPrivateMediaStore({directory,quotaBytes=100*1024*1024,maxI
   async remove(p,name){const match=MEDIA_ITEM.exec('/api/media/'+name);if(!match)throw missing();return serial(p,async dir=>{const path=join(dir,match[1]+'.asset');let m;try{m=await metadata(path);}catch(e){if(e.code==='ENOENT')throw missing();throw e;}if(m.ext!==match[2])throw missing();await unlink(path);return {deleted:true};});}
  };
 }
-export function createMediaHandler({authenticate,productId,store,publicOrigin,additionalPublicOrigins=[]}) {
+// #2022: 저작권 정리가 끝날 때까지 새 파일 올리기를 막는다(대표 결정 2026-12-03). 기본은 막힘이다.
+// 설정 값 하나(LOVETREE_UPLOADS_ENABLED=1)로만 다시 연다 — 서버를 다시 띄우면 값이 바뀌고,
+// 운영 설정은 건드리지 않아도 기본값이 막힘이라 운영도 그대로 막힌다.
+export const UPLOAD_DISABLED = {status:403,code:'upload_disabled',message:"지금은 파일 올리기를 열지 않았어요."};
+export function createMediaHandler({authenticate,productId,store,publicOrigin,additionalPublicOrigins=[],uploadsEnabled=false}) {
  const origins=new Set();
  try{
   if(!Array.isArray(additionalPublicOrigins))throw Error('invalid origins');
@@ -94,6 +98,8 @@ export function createMediaHandler({authenticate,productId,store,publicOrigin,ad
    let body;
    if(collection&&method==='GET')body=await store.list(principal);
    if(collection&&method==='POST'){
+    // 새 업로드는 설정이 켜져 있을 때만 받는다. 목록·내려받기·지우기는 그대로 둔다.
+    if(uploadsEnabled!==true)throw failure(UPLOAD_DISABLED.status,UPLOAD_DISABLED.code,UPLOAD_DISABLED.message);
     if(request.bodyTooLarge)throw failure(413,'media_size',"사진은 4MiB, 영상은 8MiB 이하만 올릴 수 있어요.");
     body=await store.put(principal,{id:request.headers?.['x-lovetree-upload-id'],mime:String(request.headers?.['content-type']||'').split(';')[0].toLowerCase(),bytes:request.rawBody||Buffer.alloc(0),label:request.headers?.['x-lovetree-file-name']});
     body={...body,url:mediaAssetUrl(body.name,request.headers.origin)};

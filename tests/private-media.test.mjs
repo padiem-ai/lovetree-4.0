@@ -76,7 +76,7 @@ test('a damaged asset is skipped: listing returns the rest and records the skipp
 });
 test('HTTP boundary authenticates, binds subject and origin; unknown route/method closed; unavailable is honest',async t=>{
  const {store}=await setup(t),authenticate=async r=>r.headers?.user==='A'?A:r.headers?.user==='B'?B:null;
- const handle=createMediaHandler({authenticate,productId:A.productId,store,publicOrigin:'https://front.test'});
+ const handle=createMediaHandler({authenticate,productId:A.productId,store,publicOrigin:'https://front.test',uploadsEnabled:true});
  const request={method:'POST',path:'/api/media',headers:{user:'A',origin:'https://front.test','content-type':'image/png','x-lovetree-subject':A.subjectId,'x-lovetree-upload-id':randomUUID()},rawBody:png};
  assert.equal((await handle({...request,headers:{}})).status,401);
  assert.equal((await handle({...request,headers:{...request.headers,origin:'https://evil.test'}})).status,403);
@@ -91,7 +91,7 @@ test('HTTP boundary authenticates, binds subject and origin; unknown route/metho
  const get=await handle({method:'GET',path,headers:{user:'A'}});assert.equal(get.headers['cache-control'],'private, no-store');assert.deepEqual(get.binary,png);
 });
 test('real Node binary adapter + Pages proxy preserve upload/get/delete and cookie identity',async t=>{
- const {store}=await setup(t),handle=createMediaHandler({authenticate:async r=>r.headers.cookie==='test=A'?A:r.headers.cookie==='test=B'?B:null,productId:A.productId,store,publicOrigin:'https://front.test'});
+ const {store}=await setup(t),handle=createMediaHandler({authenticate:async r=>r.headers.cookie==='test=A'?A:r.headers.cookie==='test=B'?B:null,productId:A.productId,store,publicOrigin:'https://front.test',uploadsEnabled:true});
  const server=createServer(createNodeHandler(handle));await listenOnSafePort(server, '127.0.0.1');t.after(()=>new Promise(r=>server.close(r)));
  const env={LOVETREE_API_ORIGIN:'http://127.0.0.1:'+server.address().port},proxy=createProxy();
  const request=(path,init={})=>proxy({request:new Request('https://front.test'+path,{...init,headers:{cookie:'test=A',origin:'https://front.test',...init.headers}}),env});
@@ -119,7 +119,7 @@ test('browser API keeps binary bytes and upload id, including cancellation',asyn
 
 test('explicit frontend alias uploads share canonical storage; unlisted or malformed origins stay closed',async t=>{
  const {store}=await setup(t),primary='https://lovetree-4-0.pages.dev',alias='https://lovetree.padiem.net';
- const authenticate=async()=>A,handle=createMediaHandler({authenticate,productId:A.productId,store,publicOrigin:primary,additionalPublicOrigins:[alias]});
+ const authenticate=async()=>A,handle=createMediaHandler({authenticate,productId:A.productId,store,publicOrigin:primary,additionalPublicOrigins:[alias],uploadsEnabled:true});
  const post=origin=>({method:'POST',path:'/api/media',headers:{origin,'content-type':'image/png','x-lovetree-subject':A.subjectId,'x-lovetree-upload-id':randomUUID()},rawBody:png});
  for(const origin of [primary,alias]){
   const result=await handle(post(origin));assert.equal(result.status,200);assert.equal(new URL(result.body.url).origin,origin);
@@ -132,9 +132,23 @@ test('explicit frontend alias uploads share canonical storage; unlisted or malfo
  assert.equal((await invalid(post(primary))).status,503);
  assert.equal((await store.list(A)).items.length,2);
 });
+test('#2022 업로드 설정이 꺼져 있으면(기본) 새 파일을 받지 않고 목록은 그대로 둔다',async t=>{
+ const {store}=await setup(t),handle=createMediaHandler({authenticate:async()=>A,productId:A.productId,store,publicOrigin:'https://front.test'});
+ const post={method:'POST',path:'/api/media',headers:{origin:'https://front.test','content-type':'image/png','x-lovetree-subject':A.subjectId,'x-lovetree-upload-id':randomUUID()},rawBody:png};
+ const blocked=await handle(post);
+ assert.equal(blocked.status,403,'기본값은 막힘이다');
+ assert.equal(blocked.body.error.code,'upload_disabled');
+ assert.ok(blocked.body.error.message.length>0,'사람이 읽을 안내가 함께 온다');
+ assert.equal((await store.list(A)).items.length,0,'막힌 업로드는 아무것도 남기지 않는다');
+ assert.equal((await handle({method:'GET',path:'/api/media',headers:{}})).status,200,'목록 보기는 그대로다');
+ // 설정을 켜면 같은 요청이 지금처럼 저장된다(나중에 다시 열 길을 남긴다).
+ const enabled=createMediaHandler({authenticate:async()=>A,productId:A.productId,store,publicOrigin:'https://front.test',uploadsEnabled:true});
+ assert.equal((await enabled(post)).status,200);
+ assert.equal((await store.list(A)).items.length,1);
+});
 test('#1549 미디어 올리기 쓰기 경로: 출처·주인 머리말 거부와 파일 형식 오류',async t=>{
  const {store}=await setup(t);
- const handle=createMediaHandler({authenticate:async r=>r.headers?.user==='A'?A:null,productId:A.productId,store,publicOrigin:'https://front.test'});
+ const handle=createMediaHandler({authenticate:async r=>r.headers?.user==='A'?A:null,productId:A.productId,store,publicOrigin:'https://front.test',uploadsEnabled:true});
  const base={method:'POST',path:'/api/media',headers:{user:'A',origin:'https://front.test','content-type':'image/png','x-lovetree-subject':A.subjectId,'x-lovetree-upload-id':randomUUID()},rawBody:png};
  const noOrigin=await handle({...base,headers:{...base.headers,origin:undefined}});
  assert.equal(noOrigin.status,403);assert.equal(noOrigin.body.error.code,'media_origin');
