@@ -244,7 +244,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
         ? {clientKey:asked.clientKey, expectedRevision:asked.expectedRevision, delta:asked.delta || null, state:asked.delta ? null : asked.state}
         : null;
       return { key, state, serial: serialize(state), expectedRevision: draft.expectedRevision, clientKey: draft.clientKey, unanswered,
-        reason: draft.reason === 'hide' ? 'hide' : 'auth', editCount: Number.isSafeInteger(draft.editCount) ? draft.editCount : 0,
+        reason: draft.reason === 'hide' ? 'hide' : draft.reason === 'failed' ? 'failed' : 'auth', editCount: Number.isSafeInteger(draft.editCount) ? draft.editCount : 0,
         draftGeneration: Number.isSafeInteger(draft.draftGeneration) && draft.draftGeneration >= 0 ? draft.draftGeneration : 0,
         sessionEpoch: Number.isSafeInteger(draft.sessionEpoch) && draft.sessionEpoch >= 0 ? draft.sessionEpoch : 0 };
     } catch {
@@ -287,11 +287,13 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       return emit(status({phase:'conflict',detail:conflictDetail(),changes:editCount,
         actions:[{name:'pull',label:'최신 기록 불러오기'},{name:'force',label:'이 화면 것으로 덮어쓰기'}]}));
     }
+    // 복원 문구는 실제로 있었던 일에 맞춘다: 로그인 만료로 남긴 내용만 "로그인 전"이라고 말한다.
+    const beforeLogin = draft.reason !== 'failed';
     if (draft.expectedRevision === serverRevision) {
-      return emit(status({phase:'rejected',detail:'로그인 전에 저장하지 못한 내용을 복원했어요. 다시 저장해 주세요.',actions:actions.retry}));
+      return emit(status({phase:'rejected',detail:beforeLogin ? '로그인 전에 저장하지 못한 내용을 복원했어요. 다시 저장해 주세요.' : '저장하지 못한 내용을 되살렸어요. 다시 저장해 주세요.',actions:actions.retry}));
     }
     seenRevision = serverRevision;
-    return emit(status({phase:'conflict',detail:'로그인 전에 저장하지 못한 내용을 복원했어요. 서버 기록을 확인한 뒤 선택해 주세요.',changes:editCount,
+    return emit(status({phase:'conflict',detail:beforeLogin ? '로그인 전에 저장하지 못한 내용을 복원했어요. 서버 기록을 확인한 뒤 선택해 주세요.' : '저장하지 못한 내용을 되살렸어요. 서버 기록을 확인한 뒤 선택해 주세요.',changes:editCount,
       actions:[{name:'pull',label:'최신 기록 불러오기'},{name:'force',label:'복원한 내용으로 덮어쓰기'}]}));
   }
 
@@ -486,9 +488,12 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       const kept = savePendingDraft({serial:serialNow,expected:sent.expected,key});
       draftBackupFailed = !kept;
       owned = false; revision = null; attempt = null;
-      return emit(status({phase:'login',detail:kept
-        ? '로그인이 만료되어 서버에 저장하지 못했어요.'
-        : '로그인이 만료되었고 기기 보관에도 실패했어요. 이 화면을 닫지 말고 기록을 백업해 주세요.',actions:actions.login}));
+      // 기기 보관이 실제로 됐을 때만 "새로고침하면 복원"이라고 한다. 보관에 실패하면 백업을 함께 권한다.
+      return emit(status({phase:'login',
+        detail:kept
+          ? '로그인이 만료되어 서버에 저장하지 못했어요. 새 창에서 로그인한 뒤 이 탭을 새로고침하면 입력을 복원합니다.'
+          : '로그인이 만료되어 서버에 저장하지 못했어요. 이 기기에도 잠시 담아 두지 못했어요. 이 화면을 닫지 말고 백업을 내려받아 주세요.',
+        actions:kept ? actions.login : [...actions.login, ...actions.backup]}));
     }
     if (answer.status === 409 && answer.code === 'revision_conflict') {
       resetRateRetry();
@@ -539,7 +544,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       else if (!attempt || attempt.serial !== serialNow || attempt.expected !== revision)
         keep = attempt = newAttempt(serialNow, getState());
       const previous = readPendingDraft(activeSubject);
-      draftBackupFailed = !savePendingDraft(keep, previous?.reason === 'hide' ? 'hide' : 'auth', draftGeneration, keep !== attempt ? attempt : null);
+      draftBackupFailed = !savePendingDraft(keep, previous?.reason === 'hide' ? 'hide' : 'failed', draftGeneration, keep !== attempt ? attempt : null);
       return scheduleRateRetry(answer);
     }
      if (answer.status === 409 && answer.code === 'client_key_conflict') attempt = null;
@@ -550,7 +555,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
      if (answer.status === 400 || answer.status === 413) {
        const serialNow = serialize(getState());
        const kept = serialNow.length <= WORKSPACE_CACHE_MAX_BYTES &&
-         savePendingDraft({serial:serialNow,expected:revision,key:makeClientKey()});
+         savePendingDraft({serial:serialNow,expected:revision,key:makeClientKey()},'failed');
        draftBackupFailed = !kept;
        return emit(status({
          phase:'rejected', detail:answer.message || LABELS.rejected, actions:actions.backup,
@@ -698,7 +703,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       else if (!attempt || attempt.serial !== serial || attempt.expected !== revision)
         keep = attempt = newAttempt(serial, getState());
       const previous = readPendingDraft(activeSubject);
-      draftBackupFailed = !savePendingDraft(keep, previous?.reason === 'hide' ? 'hide' : 'auth', draftGeneration, keep !== attempt ? attempt : null);
+      draftBackupFailed = !savePendingDraft(keep, previous?.reason === 'hide' ? 'hide' : 'failed', draftGeneration, keep !== attempt ? attempt : null);
       return showRateStatus();
     }
     dirty = true; editCount += 1; draftGeneration += 1; const gen = generation, ticket = ++queued;
