@@ -208,6 +208,9 @@ function flowNavigation(){
   $('write-menu').title=getSource()==='server'?(reading?'선택한 순간에서 이어지는 새 순간을 기록합니다.':'새 트리의 첫 순간을 기록합니다.'):'로그인한 계정에 내 트리를 만듭니다. 예시에는 저장하지 않아요.';
   // #458: 모바일 떠 있는 ＋ 단추는 로그인한 내 기록(서버·쓰기 가능)에서만 뜬다. 공유·예시 화면·로그아웃·읽기 전용에서는 숨긴다.
   document.body.classList.toggle('lt-fab-ok',!$('write-menu').hidden&&getSource()==='server'&&owned);
+  // #1871: ＋ 단추의 자리(--lt-fab-end-space)는 단추와 따로 정한다. 첫 열기 미리보기(서버가 주인을 확인하고 내준 기록, 쓰기는 잠김)
+  // 동안에는 단추를 띄우지 않지만 자리는 미리 비워, 전체 문서가 와서 단추가 뜰 때 책의 높이·이동 줄이 밀리지 않게 한다.
+  document.body.classList.toggle('lt-fab-space',document.body.classList.contains('lt-fab-ok')||(getSource()==='server'&&getMember()?.snapshot()?.preview===true));
   /* 이슈 458: 화면마다 아래쪽에 이미 있는 단추·탭 높이가 다르므로 화면별로 단추를 얼마나 올릴지 셸 CSS가 쓴다. */
   document.body.dataset.fabLift={'track59-sketchbook.html':'book','track58-pinboard.html':'board','track56-network.html':'network','track61-tree.html':'tree','track32-bookshelf.html':'shelf'}[getCurrent()]||'';
   if(entryRoot?.dataset)delete entryRoot.dataset.ltHeaderPending;

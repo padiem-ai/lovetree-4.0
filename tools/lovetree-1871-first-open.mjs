@@ -37,6 +37,8 @@ import { stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { performance as nodePerformance } from 'node:perf_hooks';
 
 import { validateState } from '../src/domain.js';
 import { createWorkspaceService } from '../server/workspace-service.js';
@@ -115,11 +117,31 @@ async function resolveStatic(root, clean) {
 
 // 일꾼 스레드: 제품 API만 돌린다. 본 스레드는 화면 파일을 주고 /api/workspace 를 이쪽으로 넘긴다.
 async function runApiWorker() {
-  const repo = createMemoryWorkspaceRepo();
+  // 서버 쪽 시간: 요청마다 저장소 읽기(load), 그 밖의 처리(검증·요약, app−load), 본문 글자로 만들기(json)를
+  // Server-Timing 머리로 돌려준다. 화면은 Resource Timing의 serverTiming으로 읽는다(같은 출처). 동작은 바꾸지 않는다.
+  const timing = new AsyncLocalStorage();
+  const memoryRepo = createMemoryWorkspaceRepo();
+  const repo = { ...memoryRepo, async load(...args) {
+    const started = nodePerformance.now();
+    try { return await memoryRepo.load(...args); } finally { const slot = timing.getStore(); if (slot) slot.load += nodePerformance.now() - started; }
+  } };
   const service = createWorkspaceService({ repo, productId: PRODUCT_ID });
   const subjectOf = request => String(request?.headers?.['x-measure-account'] || 'usr_1871_default');
   const authenticate = async request => ({ productId: PRODUCT_ID, subjectId: subjectOf(request) });
-  const api = createNodeHandler(createApiHandler({ authenticate, service, productId: PRODUCT_ID }));
+  const handler = createApiHandler({ authenticate, service, productId: PRODUCT_ID });
+  const timedHandler = request => timing.run({ load: 0 }, async () => {
+    const started = nodePerformance.now();
+    const result = await handler(request);
+    const app = nodePerformance.now() - started;
+    if (request?.path !== '/api/workspace' || request?.method !== 'GET' || !result?.body || result.binary || result.serializedJson) return result;
+    const jsonStarted = nodePerformance.now();
+    const serializedJson = JSON.stringify(result.body);
+    const json = nodePerformance.now() - jsonStarted;
+    const load = timing.getStore().load;
+    const header = ['load;dur=' + load.toFixed(1), 'work;dur=' + (app - load).toFixed(1), 'json;dur=' + json.toFixed(1)].join(', ');
+    return { ...result, serializedJson, headers: { ...(result.headers || {}), 'server-timing': header } };
+  });
+  const api = createNodeHandler(timedHandler);
   const server = createServer((request, response) => { api(request, response).catch(() => { try { response.destroy(); } catch {} }); });
   await new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
   const shapes = new Map();
@@ -256,7 +278,8 @@ function collectInPage() {
   const resources = performance.getEntriesByType('resource');
   const workspace = resources.filter(entry => new URL(entry.name).pathname === '/api/workspace').map(entry => ({
     query: new URL(entry.name).search, start: entry.startTime, requestStart: entry.requestStart, responseStart: entry.responseStart,
-    end: entry.responseEnd, bytes: entry.decodedBodySize, wire: entry.encodedBodySize
+    end: entry.responseEnd, bytes: entry.decodedBodySize, wire: entry.encodedBodySize,
+    server: Object.fromEntries((entry.serverTiming || []).map(item => [item.name, item.duration]))
   }));
   const scripts = resources.filter(entry => /\.(?:m?js|css|html)(?:\?|$)/.test(entry.name));
   const view = document.querySelector('#view:not([hidden])');
@@ -326,7 +349,9 @@ function summarizeOpen(raw, opened, since = 0) {
     }
   }
   const workspace = raw.workspace.filter(item => item.start >= since - 0.5);
-  const requestOf = item => item ? ({ kind: item.query.includes('view=open') ? 'open' : 'full', startMs: round(item.start - since), waitMs: round(item.responseStart - item.requestStart), bodyMs: round(item.end - item.responseStart), totalMs: round(item.end - item.start), bytes: item.bytes }) : null;
+  const serverMsOf = item => item?.server && Object.keys(item.server).length ? round(sum(Object.values(item.server))) : null;
+  const requestOf = item => item ? ({ kind: item.query.includes('view=open') ? 'open' : 'full', startMs: round(item.start - since), waitMs: round(item.responseStart - item.requestStart), bodyMs: round(item.end - item.responseStart), totalMs: round(item.end - item.start), bytes: item.bytes,
+    serverMs: serverMsOf(item), server: item.server || null }) : null;
   const usable = Math.max(opened.readyAt, opened.syncedAt ?? 0) - since;
   const long = raw.long.filter(inWindow);
   return {
@@ -499,7 +524,8 @@ function summarizeProfile(profile) {
 const SHIFT_PROBES = {
   shelf: '#shelfRail .book-card',
   tree: '#cards .ts-card[data-id]',
-  board: '#cardLayer .card[data-id]'
+  board: '#cardLayer .card[data-id]',
+  book: '.moment[data-moment]'
 };
 
 function probeCards({ selector, screen }) {
@@ -507,7 +533,7 @@ function probeCards({ selector, screen }) {
   for (const card of document.querySelectorAll(selector)) {
     const rect = card.getBoundingClientRect();
     if (!rect.width || !rect.height) continue;
-    const id = screen === 'shelf' ? (card.querySelector('[data-book-id]')?.dataset.bookId || '') : (card.dataset.id || '');
+    const id = screen === 'shelf' ? (card.querySelector('[data-book-id]')?.dataset.bookId || '') : screen === 'book' ? (card.dataset.moment || '') : (card.dataset.id || '');
     rows.push({ id, x: rect.left, y: rect.top, w: rect.width, h: rect.height,
       images: card.querySelectorAll('img').length, loadButtons: /영상 썸네일 불러오기/.test(card.textContent || '') ? 1 : 0 });
   }
@@ -654,6 +680,8 @@ export function aggregate(sessions) {
       firstFetchKind: good[0].firstFetch?.kind ?? null,
       firstFetchMs: round(median(good.map(row => row.firstFetch?.totalMs ?? null))),
       firstFetchWaitMs: round(median(good.map(row => row.firstFetch?.waitMs ?? null))),
+      firstFetchServerMs: round(median(good.map(row => row.firstFetch?.serverMs ?? null))),
+      firstFetchServer: ['load', 'work', 'json'].map(name => round(median(good.map(row => row.firstFetch?.server?.[name] ?? null)))),
       firstFetchBytes: round(median(good.map(row => row.firstFetch?.bytes ?? null)), 0),
       laterFetchMs: round(median(good.map(row => row.laterFetch?.totalMs ?? null))),
       laterFetchBytes: round(median(good.map(row => row.laterFetch?.bytes ?? null)), 0),
@@ -702,6 +730,7 @@ const PHASE_COLUMNS = [
   ['셸 시작', row => row.shellStartMs],
   ['받기', row => row.firstFetchMs],
   ['(서버 대기)', row => row.firstFetchWaitMs],
+  ['(서버 처리: 읽기/검증·요약/글자로)', row => row.firstFetchServerMs === null || row.firstFetchServerMs === undefined ? null : row.firstFetchServerMs + ' (' + (row.firstFetchServer || []).map(value => value ?? '—').join('/') + ')'],
   ['크기', row => mib(row.firstFetchBytes)],
   ['풀기', row => beforePaint(row, ['ws-parse'])],
   ['검증', row => beforePaint(row, ['guard'])],

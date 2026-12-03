@@ -147,14 +147,16 @@ export function createMemberRuntime(ctx){
 
   async function startMember(){setMemberRefreshStarted(true);if(!(await (0,ctx.leaveMember)()))return;setVisitMode(false);ctx.backfillStarted=false;ctx.backfillAttempted.clear();const startup=parseSelectionRoute(location.hash);if(startup.scope==='owner')stashPendingOwnerRoute(sessionStorage,location.hash);++ctx.loadGeneration;const generation=ctx.loadGeneration;(0,ctx.clear)(true);ctx.setQuarantinedTreeCount(0);
    const api=createWorkspaceApi({fetchImpl:(url,init)=>fetch(init?.method==='GET'&&url==='/api/workspace'?'/api/workspace?features=bound-writes,delta-writes':init?.method==='GET'&&url.startsWith('/api/workspace?view=open')?url+'&features=bound-writes,delta-writes':url,init)});
-   // #1871 첫 열기 미리보기: 주소가 서재·트리·보드를 가리킬 때만 쓴다. 첫 화면은 여러 트리의 순간을 함께 쓰고
-   // 지도는 기록이 바뀌면 화면을 다시 띄우므로 지금처럼 전체 문서를 기다린다. 돌려주는 값: 미리보기를 쓰지 않으면 undefined,
+   // #1871 첫 열기 미리보기: 주소가 서재·트리·보드·책을 가리킬 때만 쓴다. 첫 화면은 여러 트리의 순간을 함께 쓰고
+   // 지도는 기록이 바뀌면 화면을 다시 띄우므로 지금처럼 전체 문서를 기다린다. 책은 고른 트리 하나를 그리고 다른 트리는
+   // 트리 메뉴·'다른 트리 보기'의 이름·표지·순간 수만 쓰며, 전체 문서가 오면 화면을 다시 띄우지 않고 제자리에서 다시 그린다(canRefresh).
+   // 돌려주는 값: 미리보기를 쓰지 않으면 undefined,
    // 쓰면 먼저 받을 트리 id(주소 → 이 기기에 남은 마지막 위치 순, 없으면 null — 서버가 첫 트리를 고른다).
    const openTreeId=()=>{
     const active=parseSelectionRoute(location.hash);
     const route=active.scope==='owner'?active:pendingOwnerRoute(sessionStorage);
     const view=route?route.view:(active.scope==='screen'&&active.explicit?active.view:null);
-    if(!['shelf','tree','board'].includes(view))return undefined;
+    if(!['shelf','tree','board','book'].includes(view))return undefined;
     return route?.treeId||accountPosition(localStorage,readLoginSubject(localStorage))?.treeId||null;
    };
    // 미리보기 화면이 그려질 때까지만 전체 문서 적용을 미룬다(shell/preview-gate.mjs — 4초 상한의 까닭이 거기 있다).
