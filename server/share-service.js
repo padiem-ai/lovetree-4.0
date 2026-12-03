@@ -16,6 +16,7 @@ import { parsePrincipal } from './principal.js';
 import { aiTesterFor } from './admin-roles.js';
 import { isHiddenShare } from './hidden-share.js';
 import { rateRequest, REQUEST_RATE_LIMITS, retryAfterHeaders, trustedClientIp } from './rate-limit.js';
+import { hasPersonaSessionCookie } from './persona-key.js';
 
 const SHARE_ID = /^[A-Za-z0-9_-]{20,64}$/;
 const RECORD_ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -506,7 +507,8 @@ export function createShareHandler({ authenticate, service, workspace, productId
       let visitor = {};
       if (visitProxyTrusted(request)) {
         const cookie = String(request.headers?.cookie || '');
-        const hasCredential = /(?:^|;\s*)__Host-lovetree-access=/.test(cookie) || !!request.headers?.authorization;
+        // #2010: 키 세션으로 들어온 AI 고객도 로그인한 방문자다.
+        const hasCredential = /(?:^|;\s*)__Host-lovetree-access=/.test(cookie) || hasPersonaSessionCookie(cookie) || !!request.headers?.authorization;
         visitor = { trusted: true, clientIp: trustedClientIp(request, true), authKnown: !hasCredential };
         if (hasCredential) {
           try { visitor.subjectId = await owner(request); visitor.authKnown = true; } catch { /* 확인되지 않은 로그인은 세지 않는다. */ }

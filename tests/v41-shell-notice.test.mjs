@@ -273,7 +273,12 @@ test('#952: 늦은 새 소식·회원 응답에서도 부팅 완료 안내는 �
           }), false, name + ': 기록이 있으면 완료 안내가 없다');
         } else {
           await page.waitForFunction(() => document.body.dataset.member === 'out' && document.getElementById('account-avatar').hidden, null, { timeout: 10000 });
-          if (status === 503) assert.equal(await page.evaluate(() => window.__bootNotices.some(t => t.includes('확인하지 못했어요'))), true, name);
+          // #1942(#1940 남은 것): 읽기 실패는 첫 화면의 실패 카드 하나로 알린다 — 알림 줄에 같은 말을 또 띄우지 않는다(기대값 바꿈: 예전에는 알림 줄을 기대했다).
+          if (status === 503) {
+            await page.waitForFunction(() => { const f = document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.shadowRoot?.querySelector('.lt-home-failed'); return !!f && !f.hidden && /불러오지 못했어요/.test(f.textContent); }, null, { timeout: 20000 });
+            await page.waitForTimeout(1500);
+            assert.equal(await page.evaluate(() => window.__bootNotices.some(t => /확인하지 못했어요|불러오지 못했어요/.test(t))), false, name + ': 실패 카드와 같은 말을 알림 줄에 또 띄우지 않는다 ' + JSON.stringify(await page.evaluate(() => window.__bootNotices)));
+          }
         }
         const notices = await page.evaluate(() => window.__bootNotices);
         const count = notices.filter(text => ['내 기록을 불러왔어요.', '반가워요. 첫 순간을 남겨 보세요.'].includes(text)).length;
@@ -409,7 +414,7 @@ test('1320 실행: 로그인·로그아웃 × 390·1440 × 첫 화면·둘러보
         assert.equal(seen, true, '기록 0개 새 계정은 첫 순간 안내가 한 번 뜬다');
       } finally { await ctx.close(); }
     }
-    // 오프라인 저장 실패 안내는 그대로 뜬다.
+    // #1942(#1940 남은 것): 읽기 실패(503)는 첫 화면 실패 카드 하나로 알린다 — 알림 줄에는 같은 말이 뜨지 않는다(기대값 바꿈).
     {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
       await ctx.addInitScript(() => {
@@ -421,7 +426,9 @@ test('1320 실행: 로그인·로그아웃 × 390·1440 × 첫 화면·둘러보
       const page = await ctx.newPage();
       try {
         await page.goto(`${base}/v41/?account=1#home`, { waitUntil: 'load' });
-        await page.waitForFunction(() => (window.__offlineNotices || []).some(text => /확인하지 못했어요|불러오지 못했어요/.test(text)), null, { timeout: 20000 });
+        await page.waitForFunction(() => { const f = document.querySelector('#view')?.contentDocument?.querySelector('#orbit')?.shadowRoot?.querySelector('.lt-home-failed'); return !!f && !f.hidden && /불러오지 못했어요/.test(f.textContent); }, null, { timeout: 20000 });
+        await page.waitForTimeout(1500);
+        assert.deepEqual((await page.evaluate(() => window.__offlineNotices || [])).filter(text => /확인하지 못했어요|불러오지 못했어요/.test(text)), [], '실패 카드와 같은 말을 알림 줄에 또 띄우지 않는다');
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); server.close(); }
