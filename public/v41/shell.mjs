@@ -15,6 +15,7 @@ import {createDiscoverRuntime} from "./shell/discover-runtime.mjs";
 import {createMemberRuntime} from "./shell/member-runtime.mjs";
 import {createSettingsRuntime} from "./shell/settings-runtime.mjs";
 import {createBootRuntime} from "./shell/boot-runtime.mjs";
+import {createDeploySwitch} from "./shell/deploy-switch.mjs";
 
 const ctx=Object.create(null);
 // 모든 함수와 공유 상태를 먼저 연결한다(기존 함수 선언 호이스팅과 같은 순서).
@@ -34,6 +35,7 @@ const modules=[
   createDiscoverRuntime(ctx),
   createMemberRuntime(ctx),
   createSettingsRuntime(ctx),
+  createDeploySwitch(ctx),
   createBootRuntime(ctx)
 ];
 // 실제 DOM 및 세션 초기화는 기존 문서 실행 순서 그대로 진행한다.
