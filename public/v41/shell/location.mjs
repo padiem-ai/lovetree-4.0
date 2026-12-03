@@ -1,7 +1,7 @@
 // 셸 주소 처리 (#231 1-B 후속).
 // 2026-11-08 리팩터링: 동작·주소 형식 변경 0. shell.mjs에서 조건·조회 방식을 바꾸지 않고 그대로 옮겼다.
 // 지금 화면·선택을 주소(#view, #tree/…, #share/…, #journey/NN)로 읽고 쓰는 일만 맡는다.
-import {ownerSelectionRoute,accountPosition,rememberAccountPosition,resolveAccountPosition,parseSelectionRoute,isVisitSelectionRoute,visitSelectionRoute} from '../selection-location.mjs';
+import {ownerSelectionRoute,accountPosition,rememberAccountPosition,resolveAccountPosition,parseSelectionRoute,isPublicSelectionRoute,visitSelectionRoute} from '../selection-location.mjs';
 import {journeyRouteDecision} from '../first-journey.mjs';
 import {screenForView,viewForFile} from './navigation.mjs';
 import {MSG} from '../frame-messages.mjs';
@@ -138,7 +138,10 @@ export function createLocation(deps) {
 
   function applyBrowserLocation() {
     const historyState = globalThis.history?.state;
-    if (isVisitMode() && !isVisitSelectionRoute(location.hash) && !isPersonVisitHash(location.hash)) setVisitMode(false);
+    // #1443 3단계: 공유 주소(#share/…)도 방문 화면으로 열리므로, 방문 중 공유 주소를 따라가도 방문 상태(기기 저장 막기)를 잠시도 끄지 않는다.
+    if (isVisitMode() && !isPublicSelectionRoute(location.hash) && !isPersonVisitHash(location.hash)) setVisitMode(false);
+    // #1443 3단계: 방문(공개 감상) 밖 주소로 오면 '공개된 트리를 감상하는 화면이에요…' 안내를 바로 거둔다(약 8초 남던 것).
+    if (!isPublicSelectionRoute(location.hash) && !isPersonVisitHash(location.hash)) deps.dismissVisitorIntro?.();
     const detailOpen = historyState?.lt58Board ? !!historyState.lt41BoardDetail : parseSelectionRoute(location.hash).view === 'board';
     const panel = historyState?.lt58Panel || '';
     if (location.hash === deps.getHandled() && detailOpen === handledBoardDetail && panel === handledBoardPanel && historyState?.lt41VisitMoment === handledVisitMoment) return;

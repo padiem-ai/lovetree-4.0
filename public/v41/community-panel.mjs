@@ -33,14 +33,14 @@ const hashNow=()=>typeof location!=='undefined'?(location.hash||''):'';
 // #1356: 공유 트리 화면에서 들어온 경우 그 트리 아이디를 기억해 '이 트리만' 칩을 보여 준다.
 // 모듈을 읽는 시점에는 대화 상자가 없을 수도 있으므로 문자열만 기억하고, 대화 상자는 부른 뒤에만 본다.
 let rememberedShareId='';
-const rememberShare=()=>{const match=/^#share\/([^/]+)\//.exec(hashNow());if(match)rememberedShareId=decodeURIComponent(match[1]);};
+const rememberShare=()=>{const match=/^#(?:share|visit)\/([^/?]+)/.exec(hashNow());if(match)rememberedShareId=decodeURIComponent(match[1]);};
 rememberShare();
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('hashchange',rememberShare);
 const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||'',moment:query.get('moment')||'',explicit:query.has('scope')||query.has('share'),artist:query.get('artist')||'',explicitArtist:query.has('artist')};};
 // #1843: 트리 둘러보기의 공개 주인 조건은 주소를 기준으로 한다.
 const ownerHash=()=>{const match=/^#explore(?:\?(.*))?$/.exec(hashNow());return match?String(new URLSearchParams(match[1]||'').get('owner')||'').trim().toLowerCase():'';};
 const followHash=()=>/^#explore\?/.test(hashNow())&&new URLSearchParams(hashNow().split('?')[1]).get('scope')==='follow';
-export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,onAddToTree,onOpenOwnMoment=null,notify,memberLogin,isMember=()=>false,requireLogin=null,writeMember=null,communityFollows=null}){
+export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,onAddToTree,onOpenOwnMoment=null,onVisitTree=null,visitSave=null,notify,memberLogin,isMember=()=>false,requireLogin=null,writeMember=null,communityFollows=null}){
  let visitItem=null;
  const canHide=writeMember||isMember;
  const api=createCommunityApi({requireLogin,isMember:canHide}),form=dialog.querySelector('#community-search-form'),query=dialog.querySelector('#community-query'),list=dialog.querySelector('#community-list'),feedback=dialog.querySelector('#community-feedback'),more=dialog.querySelector('#community-more'),preview=dialog.querySelector('#community-preview'),sortSelect=dialog.querySelector('#community-sort');
@@ -276,8 +276,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  };
  // #792 ⑤: 표지 순간이 공개 무대일 때만 '이 무대 담기' 단추를 그 자리에서 붙인다(아니면 상자를 열지 않는다).
  // 안내 칸은 단추 바로 아래에 둔다 — 즐겨찾기·공감 단추는 윗줄에 그대로 선다.
- async function mountStageVote(item,box){
-  const stage=await readStage({api,shareId:item.shareId,momentId:item.cover?.momentId});
+ async function mountStageVote(item,box,momentId=item.cover?.momentId){
+  const stage=await readStage({api,shareId:item.shareId,momentId});
   if(!stage||!box.isConnected)return;
   const note=el('p','community-stage-note');note.setAttribute('role','status');note.hidden=true;
   const button=el('button','community-mini community-stage-vote',stageVoteLabel(stage.voted));
@@ -484,10 +484,11 @@ if(Array.isArray(state.list)){draw();return;}
   cover.append(badges);
   return cover;
  }
- function moreMenu(item){
+ function moreMenu(item,lead=null){
   const details=el('details','community-more-menu'),summary=el('summary','community-more-button','⋯');
   // #1098 1단계: 댓글은 판 아래 바로 꺼냈고 ··· 메뉴에는 신고·차단만 남긴다.
-  summary.setAttribute('aria-label','신고, 차단 메뉴');
+  // #1443 3단계(11-27 결정 7): ♡와 뜻이 겹치는 즐겨찾기는 ⋯ 맨 위로 옮겼다.
+  summary.setAttribute('aria-label',lead?'즐겨찾기, 신고, 차단 메뉴':'신고, 차단 메뉴');
   const panel=el('div','community-more-panel'),reportForm=el('form','community-report-form'),reportInput=el('input',''),reportButton=el('button','community-link','신고');
   reportInput.maxLength=500;reportInput.required=true;reportInput.placeholder='신고 이유';reportInput.setAttribute('aria-label','신고 이유');reportButton.type='submit';reportForm.append(reportInput,reportButton);
   reportForm.onsubmit=async event=>{event.preventDefault();const answer=await api.report(item.shareId,reportInput.value);if(answer.code==='login_required')return;message(answer.ok?'신고를 접수했어요. 운영 검토 전에는 자동 숨김 처리하지 않아요.':loginMessage(answer));if(answer.ok)reportInput.value='';};
@@ -507,6 +508,9 @@ if(Array.isArray(state.list)){draw();return;}
     if(!selectedId)(form.hidden?favoritesToggle:query).focus();
    }finally{block.disabled=false;}
   };
+  if(lead)panel.append(lead);
+  // #1443 3단계: ⋯ 판은 ♡ 줄 아래로 떠서 열린다 — Esc는 창보다 판을 먼저 닫고 ⋯로 초점을 돌린다(바깥 누름은 아래 창 규칙).
+  details.addEventListener('keydown',event=>{if(event.key!=='Escape'||!details.open)return;event.preventDefault();event.stopPropagation();details.open=false;summary.focus();});
   panel.append(reportForm,block);
   const handle=publicOwnerHandle(item.owner);
   if(handle){
@@ -515,7 +519,7 @@ if(Array.isArray(state.list)){draw();return;}
    hideOwner.onclick=()=>{
     if(!canHide()){requireLogin?.({force:true,host:panel});return;}
     const undo=viewerHide.hide('owner',handle,{title:handle});if(!undo)return;
-    historyLayers.dismiss('tree-preview');refreshHiddenFeed();
+    if(item===visitItem)closeDialog(preview);else historyLayers.dismiss('tree-preview');refreshHiddenFeed();
     notify?.('이 기록자를 안 보기로 했어요 ·',{hold:true,action:{label:'되돌리기',run:()=>{if(undo())refreshHiddenFeed();}}});
    };
    details.ontoggle=()=>{
@@ -529,10 +533,66 @@ if(Array.isArray(state.list)){draw();return;}
   details.append(summary,panel);
   return details;
  }
+ // #1443 3단계(11-27 결정 9) 서버 담기 — 방문 화면에서 보고 있는 순간을 내 트리에 새 순간으로 담는다.
+ // 담을 트리 목록·저장 번호는 누를 때만 서버에서 읽고, 복사는 서버가 공개 데이터를 다시 읽어 한다(기기 저장 0).
+ function visitSaveControl(item,box){
+  const momentId=item.moments?.[0]?.id||'';
+  if(!momentId||!visitSave)return null;
+  const button=el('button','community-mini community-visit-save','내 트리에 담기');
+  button.type='button';button.dataset.communityAction='visit-save';
+  button.setAttribute('aria-expanded','false');box.id='community-visit-save-box';button.setAttribute('aria-controls',box.id);
+  const note=el('p','community-vote-note community-save-note');note.setAttribute('role','status');note.hidden=true;
+  let target=null;
+  const say=(text,extra=null)=>{note.textContent=text;note.hidden=!text;if(extra)note.append(' ',extra);};
+  const close=()=>{box.hidden=true;box.replaceChildren();button.setAttribute('aria-expanded','false');};
+  async function save(tree,allowDuplicate=false,retried=false){
+   const answer=await visitSave.save({shareId:item.shareId,momentId,treeId:tree.id,revision:target.revision,subject:target.subject,allowDuplicate});
+   if(!box.isConnected)return;
+   if(answer?.ok){
+    if(Number.isSafeInteger(answer.revision))target.revision=answer.revision;
+    box.replaceChildren(note);say('담았어요. 내 트리 「'+tree.title+'」에 새 순간으로 들어갔어요.');return;
+   }
+   if(answer?.code==='moment_already_present'){
+    // #1439 '이미 있음' 알림: 같은 순간이 이미 있으면 묻고, 원할 때만 한 번 더 담는다.
+    const again=el('button','community-link','그래도 담기');again.type='button';
+    again.onclick=()=>{again.disabled=true;void save(tree,true);};
+    say('「'+tree.title+'」에 같은 순간이 이미 있어요.',again);return;
+   }
+   if(answer?.code==='revision_conflict'&&!retried){
+    // 다른 곳에서 먼저 저장했으면 저장 번호만 새로 읽고 한 번 더 보낸다.
+    const fresh=await visitSave.targets();
+    if(fresh?.ok){target={...target,revision:fresh.revision};return save(tree,allowDuplicate,true);}
+   }
+   if(answer?.status===401){requireLogin?.({force:true,host:box});return;}
+   say(answer?.message||'담지 못했어요. 잠시 뒤 다시 시도해 주세요.');
+  }
+  button.onclick=async()=>{
+   if(!box.hidden){close();return;}
+   if(!canHide()){requireLogin?.({force:true,host:box});box.hidden=false;return;}
+   box.hidden=false;button.setAttribute('aria-expanded','true');
+   box.replaceChildren(note);say('내 트리를 불러오는 중이에요.');
+   const answer=await visitSave.targets();
+   if(box.hidden||!box.isConnected)return;
+   if(!answer?.ok){if(answer?.status===401){note.hidden=true;requireLogin?.({force:true,host:box});return;}say(answer?.message||'내 트리를 불러오지 못했어요.');return;}
+   target=answer;
+   if(!answer.trees.length){say('아직 순간을 담을 내 트리가 없어요. 첫 트리를 만들면 담을 수 있어요.');return;}
+   const title=el('p','community-save-title','어느 트리에 담을까요');
+   const list=el('div','community-save-list');list.setAttribute('role','group');list.setAttribute('aria-label','담을 내 트리');
+   list.append(...answer.trees.map(tree=>{
+    const choice=el('button','community-mini community-save-choice',tree.title);choice.type='button';
+    choice.onclick=async()=>{for(const node of list.querySelectorAll('button'))node.disabled=true;say('담는 중이에요.');await save(tree);for(const node of list.querySelectorAll('button'))node.disabled=false;};
+    return choice;
+   }));
+   note.hidden=true;box.replaceChildren(title,list,note);
+   list.querySelector('button')?.focus({preventScroll:true});
+  };
+  return button;
+ }
  function renderPreview(item){
   if(!item){preview.replaceChildren();return;}
-  const head=el('div','community-preview-head'),eyebrow=el('p','community-preview-kicker','공개 순간 미리보기'),close=el('button','community-preview-close','×');
-  close.type='button';close.setAttribute('aria-label','미리보기 닫기');close.onclick=()=>item===visitItem?closeDialog(preview):historyLayers.dismiss('tree-preview');head.append(eyebrow,close);
+  // #1443 3단계: 옛 '공개 순간 미리보기' 창은 방문 화면 안 '댓글·반응' 창이 되었다(창만 띄운 단독 페이지는 '공개 트리').
+  const head=el('div','community-preview-head'),eyebrow=el('p','community-preview-kicker',item===visitItem?'댓글·반응':'공개 트리'),close=el('button','community-preview-close','×');
+  close.type='button';close.setAttribute('aria-label',item===visitItem?'댓글·반응 닫기':'미리보기 닫기');close.onclick=()=>item===visitItem?closeDialog(preview):historyLayers.dismiss('tree-preview');head.append(eyebrow,close);
   const body=el('div','community-preview-body'),title=el('h3','',displayTreeTitle(item.title));title.id='community-preview-title';
   const subject=el('p','community-preview-subject',item.subject||''),moment=el('p','community-preview-moment-title',item.cover?.title||'공개된 순간');
   const summary=item.summary?el('p','community-preview-summary',item.summary):null;
@@ -541,10 +601,14 @@ if(Array.isArray(state.list)){draw();return;}
   // #903 후속(2026-11-22): 안내 칸은 담기 단추 바로 아래 전용 칸(세로 묶음)으로 미리 둔다(hidden).
   // 반응 칩이 펼쳐져 묶음이 여러 줄이 되어도, 안내가 떠도 ♡와 단추 줄이 갈라지지 않고 안내가 항상 담기 단추 바로 다음 줄에 온다(#1130 검사기 실패 111px).
   const voteNote=el('p','community-vote-note');voteNote.setAttribute('role','status');voteNote.hidden=true;
-  const favWrap=el('div','community-fav-wrap');favWrap.append(statButton(item,'favorite','즐겨찾기',voteNote),voteNote);
-  // #792 ⑤: 담기 단추 자리. 무대가 확인되기 전에는 비어 있고(자리도 차지하지 않는다), 확인되면 그 자리에서 열린다.
+  // #1443 3단계(11-27 결정 7): 겉에는 ♡ 하나, 즐겨찾기는 ⋯ 안 맨 위. 즐겨찾기 거절 안내는 그 단추 바로 아래(#1929 3번)에 둔다.
+  const favNote=el('p','community-vote-note');favNote.setAttribute('role','status');favNote.hidden=true;
+  const favWrap=el('div','community-fav-wrap');favWrap.append(statButton(item,'favorite','즐겨찾기',favNote),favNote);
+  // #792 ⑤: 무대 한 표 단추 자리. 무대가 확인되기 전에는 비어 있고(자리도 차지하지 않는다), 확인되면 그 자리에서 열린다.
   const stageBox=el('div','community-stage-box');stageBox.hidden=true;
-  actions.append(favWrap,statButton(item,'reaction','공감',voteNote),stageBox);
+  const saveBox=el('div','community-save-box');saveBox.hidden=true;
+  const saveButton=item.visiting?visitSaveControl(item,saveBox):null;
+  actions.append(statButton(item,'reaction','공감',voteNote),stageBox,...(saveButton?[saveButton]:[]),moreMenu(item,favWrap));
   const open=el('button','community-preview-open','대표 순간부터 감상');open.type='button';open.onclick=()=>{
     historyLayers.suspend('tree-preview',()=>{if(!dialog.open)openPanel();selectedId=item.shareId;renderPreview(item);if(!preview.open)openDialog(preview);});
     onOpenShare(item);
@@ -564,17 +628,21 @@ if(Array.isArray(state.list)){draw();return;}
   const momentSection=el('section','community-moment-list');momentSection.setAttribute('aria-label','순간 목록');momentSection.hidden=true;
   const momentHeading=el('h4','community-menu-title','순간 목록'),momentHost=el('div','community-moment-host');
   momentSection.append(momentHeading,momentHost);
-  body.append(title,subject,moment);if(summary)body.append(summary);body.append(meta,actions,commentSection,momentSection);
-  if(item!==visitItem)body.append(choices,startHelp,moreMenu(item));
+  body.append(title,subject,moment);if(summary)body.append(summary);body.append(meta,actions,voteNote,saveBox,commentSection,momentSection);
+  if(item!==visitItem)body.append(choices,startHelp);
   body.append(status);
   if(item===visitItem)preview.replaceChildren(head,body);
   else preview.replaceChildren(head,renderCover(item,{loading:'eager'}),body);
   // 순간 목록은 판을 그릴 때 한 번 — 응답이 늦게 와도 다시 그리기(렌더 토큰)로 오래된 표시가 남지 않게 한다.
   mountMomentList({section:momentSection,host:momentHost,api,shareId:item.shareId,when,countLabel:smallCountLabel,selectedMoments:item===visitItem?item.moments:null,requireLogin,ownerHandle:publicOwnerHandle(item.owner),openMomentId:item.openMoment||''});
-  if(item.cover?.momentId)mountStageVote(item,stageBox);
+  // 방문 화면에서는 지금 보고 있는 순간이 무대인지 본다(카드에서는 표지 순간).
+  const stageMoment=item.cover?.momentId||(item===visitItem?item.moments?.[0]?.id:'');
+  if(stageMoment)mountStageVote(item,stageBox,stageMoment);
   comments(item,{host:commentHost,heading:commentHeading,meta});
  }
  const previewParent=preview.parentNode;
+ // #1443 3단계: 떠서 열린 ⋯ 판은 판 바깥(창 안 다른 곳)을 누르면 닫힌다 — 아래 댓글 칸을 가린 채 남지 않는다.
+ preview.addEventListener('pointerdown',event=>{const open=preview.querySelector('.community-more-menu[open]');if(open&&!open.contains(event.target))open.open=false;});
  // #1967: 단추를 창 모듈이 붙기 전에 눌렀으면 모아 둔 한 번을 여기서 연다(microtask — 아래 리스너가 붙은 뒤).
  globalThis.LT41_COMMUNITY_READY=true;
  if(globalThis.LT41_COMMUNITY_QUEUED){globalThis.LT41_COMMUNITY_QUEUED=false;queueMicrotask(()=>document.dispatchEvent(new Event('lt41-visit-community')));}
@@ -588,7 +656,7 @@ if(Array.isArray(state.list)){draw();return;}
   const {tree}=visit,momentId=own?own.momentId:visit.momentId;
   // #1443: 감상 머리에 보이는 주인 공개 아이디를 댓글의 주인 표시에도 쓴다.
   const ownerHandle=publicOwnerHandle({handle:document.body?.dataset?.ltPublicOwner||''});
-  const item={shareId:own?own.shareId:tree.id,title:tree.title,subject:tree.subject,createdAt:tree.createdAt,
+  const item={shareId:own?own.shareId:tree.id,title:tree.title,subject:tree.subject,createdAt:tree.createdAt,visiting:!own&&visit.visitReadOnly===true,
    moments:tree.moments.filter(moment=>moment.id===momentId),stats:{},...(ownerHandle?{owner:{handle:ownerHandle}}:{}),...(own&&momentId?{openMoment:momentId}:{})};
   visitItem=item;
   commentStates.clear();
@@ -603,7 +671,7 @@ if(Array.isArray(state.list)){draw();return;}
   const answer=await api.socialStats(item.shareId);
   if(!preview.open||visitItem!==item||globalThis.LT41?.tree?.id!==tree.id)return;
   if(!answer.ok){message.textContent=loginMessage(answer);return;}
-  item.stats=answer.stats;
+  item.stats=answer.stats||{};
   renderPreview(item);
  });
  globalThis.window?.addEventListener?.('hashchange',()=>{if(visitItem&&preview.open)closeDialog(preview);});
@@ -619,11 +687,19 @@ if(Array.isArray(state.list)){draw();return;}
   if(owner)article.append(el('small','community-card-owner','AI 명예회원 '+owner));
   article.append(el('p','community-card-moment',momentText));
   article.append(el('p','community-card-meta',metaText));
-  article.onclick=()=>openPreview(item);return article;
+  // #1443 3단계: 트리 카드는 옛 미리보기 창 대신 방문하기로 들어간다(셸이 방문 길을 넘겨 줄 때). 창만 띄운 단독 페이지는 창을 연다.
+  article.onclick=()=>{if(onVisitTree)onVisitTree(item);else openPreview(item);};return article;
+ }
+ // #1443 3단계: 숫자가 바뀌어 창을 다시 그려도 ⋯(즐겨찾기 자리)는 열린 채, 초점은 누른 단추 자리에 둔다.
+ function repaintPreview(target,focusedAction){
+  const moreOpen=!!preview.querySelector('.community-more-menu[open]');
+  renderPreview(target);
+  if(moreOpen)preview.querySelector('.community-more-menu')?.setAttribute('open','');
+  if(focusedAction)preview.querySelector(`[data-community-action="${focusedAction}"]`)?.focus();
  }
  function render(){
-  if(visitItem&&preview.open){renderPreview(visitItem);return;}
   const focusedAction=preview.open?document.activeElement?.dataset.communityAction:'';
+  if(visitItem&&preview.open){repaintPreview(visitItem,focusedAction);return;}
   // #1864: 숨긴 트리·기록자 모두 빠진다 — 검색·링크로 들어와 찾은 것은 그대로 보인다.
   const shown=query.value.trim()?items:items.filter(item=>!viewerHide.hidesTree(item.shareId)&&!viewerHide.hidesOwner(item.owner?.handle));
   list.replaceChildren(...shown.map(card));
@@ -637,7 +713,7 @@ if(Array.isArray(state.list)){draw();return;}
    empty.append(text);if(!treeFollowing)empty.append(share);list.append(empty);
   }
   if (!loading) painted('trees', () => !loading && !!list.firstElementChild);
-  if(preview.open&&selectedId){const selected=items.find(item=>item.shareId===selectedId);if(selected){renderPreview(selected);if(focusedAction)preview.querySelector(`[data-community-action="${focusedAction}"]`)?.focus();}}
+  if(preview.open&&selectedId){const selected=items.find(item=>item.shareId===selectedId);if(selected)repaintPreview(selected,focusedAction);}
  }
  async function load(append=false,settleStages=null){
   if(append&&loading)return;

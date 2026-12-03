@@ -326,6 +326,8 @@ test('방문 쓰기 ①~⑤ — 메모리 저장소와 세 구분된 세션으�
   await pb.locator('#community-preview .community-comment-form textarea').fill('방문 댓글');
   await pb.locator('#community-preview .community-comment-form button[type=submit]').click();
   await pb.waitForFunction(()=>document.querySelector('#community-preview .community-comment')?.textContent.includes('방문 댓글'));
+  // #1443 3단계(11-27 결정 7): 즐겨찾기는 ♡ 줄의 ⋯ 안 맨 위다.
+  await pb.locator('#community-preview .community-more-button').click();
   await pb.locator('#community-preview [data-community-action=favorite]').click();
   await pb.locator('#community-preview .community-heart-main').click();
   await pb.evaluate(async ([shareId,momentId])=>{

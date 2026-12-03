@@ -317,6 +317,7 @@ test('#379 인기 카드를 누르면 #share/ 공유 화면으로 간다', { ski
       routes: {
         '^/api/community/shares': r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [share] }) }),
         '^/api/public/shares/share-pop-00000001': r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, tree: { id: 't-pub', title: '공개 트리', moments: [{ id: 'm-pub', title: '공개 순간', date: '2026-11-01', mediaMetadata: { thumbnail: '/media/p.jpg' } }] } }) }),
+        '^/api/public/visits/share-pop-00000001': r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, visit: { shareId: 'share-pop-00000001', view: 'book', entryMomentId: 'm-pub', prefs: {} }, tree: { id: 't-pub', title: '공개 트리', moments: [{ id: 'm-pub', title: '공개 순간', date: '2026-11-01', mediaMetadata: { thumbnail: '/media/p.jpg' } }] }, shelf: [] }) }),
       },
     });
     try {
@@ -324,8 +325,9 @@ test('#379 인기 카드를 누르면 #share/ 공유 화면으로 간다', { ski
       const card = h.frame.locator('.card').filter({ hasText: '공개 순간' }).first();
       await card.waitFor({ state: 'visible', timeout: 15000 });
       await card.locator('.surface').evaluate(e => e.click());
-      await h.page.waitForFunction(() => location.hash.startsWith('#share/'), null, { timeout: 5000 });
-      assert.equal(await h.page.evaluate(() => location.hash), '#share/share-pop-00000001/book', '공개 카드는 공유 화면으로 이동한다');
+      // #1443 3단계: 공유 주소는 들어오는 길로만 — 같은 기록 칸에서 방문 화면 주소(#visit/…)로 바뀌어 열린다.
+      await h.page.waitForFunction(() => location.hash.startsWith('#visit/'), null, { timeout: 5000 });
+      assert.equal(await h.page.evaluate(() => location.hash), '#visit/share-pop-00000001/book', '공개 카드는 그 트리의 방문 화면으로 이동한다');
     } finally { await close952(h); }
   } finally { await browser.close(); }
 });

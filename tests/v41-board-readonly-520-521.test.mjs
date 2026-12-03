@@ -146,6 +146,8 @@ async function openShareBoard1919(browser, base, { width, height, touch }) {
     if (!u.pathname.startsWith('/api/')) return route.fallback();
     if (/\/same-moment$/.test(u.pathname)) return route.fulfill({ json: { ok: true, peopleCount: 3, aiMemberCount: 1 } });
     if (u.pathname === '/api/public/shares/' + SHARE_1919) return route.fulfill({ json: { ok: true, share: { id: SHARE_1919, view: 'board', entryMomentId: 'm0' }, tree: shareTree1919() } });
+    // #1443 3단계: 공유 주소(#share/…)는 방문 화면 구조로 열려 방문 읽기(/api/public/visits/…)를 쓴다 — 같은 자료를 방문 모양으로 준다.
+    if (u.pathname === '/api/public/visits/' + SHARE_1919) return route.fulfill({ json: { ok: true, visit: { shareId: SHARE_1919, view: 'board', entryMomentId: 'm0', prefs: {} }, tree: shareTree1919(), shelf: [] } });
     if (u.pathname === '/api/account' || u.pathname === '/api/workspace') return route.fulfill({ status: 401, json: { ok: false, error: { code: 'not_logged_in' } } });
     return route.fulfill({ json: { ok: true, items: [], shares: [] } });
   });

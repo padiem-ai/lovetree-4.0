@@ -1370,6 +1370,10 @@ test('#1871 실제 화면: 순간이 많은 공개 책도 첫 그림·쪽 넘기
         if (url.pathname === '/api/public/shares/' + BIG_SHARE) {
           return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, share: { id: BIG_SHARE, view: 'book', entryMomentId: tree.moments[entryIndex].id }, tree }) });
         }
+        // #1443 3단계: 공유 주소(#share/…)는 방문 화면 구조로 열려 방문 읽기(/api/public/visits/…)를 쓴다 — 같은 자료를 방문 모양으로 준다.
+        if (url.pathname === '/api/public/visits/' + BIG_SHARE) {
+          return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, visit: { shareId: BIG_SHARE, view: 'book', entryMomentId: tree.moments[entryIndex].id, prefs: {} }, tree, shelf: [] }) });
+        }
         if (url.pathname === '/api/account') return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ ok: false }) });
         if (url.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [], shares: [] }) });
         return route.continue();

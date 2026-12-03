@@ -89,10 +89,15 @@ test('#792 ⑤ 화면 규칙: 3 미만은 숫자를 숨기고, 담은 상태는 
   assert.equal(stageCountLabel('이번 주 담은 사람', 2), '이번 주 담은 사람');
   assert.equal(stageCountLabel('이번 주 담은 사람', 5), '이번 주 담은 사람 5');
   assert.equal(stageVoteLabel(false), STAGE_VOTE_LABEL);
-  assert.equal(stageVoteLabel(true), '✓ 이 무대 담기');
+  // #1443 3단계(11-27 결정 8): 내 트리에 담기(복사)와 헷갈리지 않게 '이 무대에 한 표'.
+  assert.equal(STAGE_VOTE_LABEL, '이 무대에 한 표');
+  assert.equal(stageVoteLabel(true), '✓ 이 무대에 한 표');
   assert.equal(stageVoteNotice({ code: 'vote_too_new' }), VOTE_TOO_NEW_NOTICE);
   assert.equal(stageVoteNotice({ code: 'rate_limited', message: '잠시 뒤 다시 시도해 주세요.' }), '잠시 뒤 다시 시도해 주세요.');
   assert.equal(stageShareId('#share/' + 'r'.repeat(24) + '/book'), 'r'.repeat(24));
+  // 공유 주소는 방문 화면 주소로 바뀌어 열린다 — 방문 주소에서도 같은 공유 번호를 읽는다.
+  assert.equal(stageShareId('#visit/' + 'r'.repeat(24) + '/book'), 'r'.repeat(24));
+  assert.equal(stageShareId('#visit/' + 'r'.repeat(24) + '?moment=m1'), 'r'.repeat(24));
   assert.equal(stageShareId('#my/board?tree=t1'), '');
   assert.equal(stageMomentTitle({ title: '  Super Shy  ' }), 'Super Shy');
   assert.equal(stageMomentTitle({}), '공개 무대');

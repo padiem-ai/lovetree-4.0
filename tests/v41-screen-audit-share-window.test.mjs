@@ -121,3 +121,62 @@ test('#987 공유 창 폭·단추·대비와 설정 정렬·동그라미·배치
   } finally {await browser.close();await new Promise(r=>server.close(r));}
   assert.deepEqual(failures,[]);
 });
+
+// #1942 9번(CTO 확정 나안): 값을 고르는 곳(설정 칩·트리 고르기·트리 관리 표지·공개)의 고른 것은 '진주 채움 알약' 한 벌이다
+// — 바탕 --lt-primary·글자 --lt-primary-ink·알약 모서리. 설정은 네모 9px, 트리 고르기는 금색 채움 모서리 10, 표지는 금테였다.
+test('#1942 9번 값 고르기의 고른 것은 진주 채움 알약(설정·트리 고르기·트리 관리, 1440·390 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve(), base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const failures = [], check = (ok, why) => { if (!ok) failures.push(why); };
+  const input = (i) => ({ subject: '값 고르기', title: '값 고르기 순간 ' + (i + 1), date: '2026-11-0' + (i + 1), emotion: '설렘', note: '가짜 화면 검사 기록입니다.', url: '' });
+  let first = createTree(input(0));
+  for (let i = 1; i < 3; i++) first = addMoment(first, input(i), first.moments[0].id);
+  const trees = [first, createTree({ ...input(0), subject: '둘째', title: '둘째 트리' })];
+  const workspace = { revision: 1, state: { version: 1, trees, prefs: {} }, subject: 'pick-audit-fake', writeSubjectBound: true, savedAt: '2026-11-20T00:00:00.000Z' };
+  const LOOK = (sel) => { const e = document.querySelector(sel); if (!e) return null; const s = getComputedStyle(e), r = e.getBoundingClientRect(); const span = e.querySelector('span'); const lines = span ? Math.round(span.getBoundingClientRect().height / parseFloat(getComputedStyle(span).lineHeight)) : 1; return { bg: s.backgroundColor, color: s.color, border: s.borderTopColor, radius: parseFloat(s.borderTopLeftRadius), h: Math.round(r.height), lines }; };
+  try {
+    for (const theme of ['night', 'garden']) for (const [width, height] of [[1440, 900], [390, 844]]) {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      try {
+        await ctx.addInitScript((t) => localStorage.setItem('lt41.theme', t), theme);
+        await ctx.route('**/*', (route) => {
+          const u = new URL(route.request().url());
+          if (u.origin !== base) return route.abort();
+          if (u.pathname === '/api/workspace') return route.fulfill({ status: 200, json: workspace });
+          if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, json: { ok: true, items: [] } });
+          return route.continue();
+        });
+        const page = await ctx.newPage();
+        await page.goto(base + '/v41/?account=1#shelf');
+        await page.waitForFunction(() => window.LT41?.trees?.length === 2 && !document.querySelector('#account-avatar')?.hidden);
+        const key = width + ' ' + theme;
+        const want = await page.evaluate(() => { const p = document.createElement('i'); p.style.cssText = 'position:absolute;background:var(--lt-primary);color:var(--lt-primary-ink)'; document.body.append(p); const s = getComputedStyle(p), out = { bg: s.backgroundColor, color: s.color }; p.remove(); return out; });
+        const pill = (look, name) => {
+          check(!!look, key + ' ' + name + ' 찾음');
+          if (!look) return;
+          check(look.bg === want.bg && look.color === want.color, key + ' ' + name + ' 진주 채움 ' + JSON.stringify({ look, want }));
+          check(look.radius >= look.h / 2, key + ' ' + name + ' 알약 모서리 ' + look.radius + '/' + look.h);
+        };
+        await openHeaderSettings(page);
+        await page.locator('#account-settings[open]').waitFor();
+        pill(await page.evaluate(LOOK, '#account-settings-screen .settings-choice button[aria-checked="true"]'), '설정 고른 칩');
+        const idle = await page.evaluate(LOOK, '#account-settings-screen .settings-choice button[aria-checked="false"]');
+        check(!!idle && idle.radius >= idle.h / 2 && idle.bg !== want.bg, key + ' 설정 쉬는 칩은 같은 알약·채움 없음 ' + JSON.stringify(idle));
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.getElementById('account-settings')?.open);
+        await clickToolbarTreeChoice(page);
+        await page.locator('#tree-popover .tree-item[aria-checked="true"]').waitFor();
+        pill(await page.evaluate(LOOK, '#tree-popover .tree-item[aria-checked="true"]'), '트리 고르기 지금 트리');
+        await page.locator('#tree-popover [data-tree-action="manage"]').first().click();
+        await page.locator('#tree-manager[open]').waitFor();
+        const cover = await page.evaluate(LOOK, '#tree-cover-method .cover-method-option:has(input:checked)');
+        pill(cover, '트리 관리 표지 고른 칩');
+        if (width === 1440 && cover) check(cover.lines === 1, key + ' 표지 칩 글자 한 줄(' + cover.lines + '줄)');
+        const vis = await page.evaluate(() => [...document.querySelectorAll('#tree-manager .tree-visibility .settings-choice button')].map((b) => { const s = getComputedStyle(b); return parseFloat(s.borderTopLeftRadius) >= b.getBoundingClientRect().height / 2; }));
+        check(vis.length === 2 && vis.every(Boolean), key + ' 트리 관리 공개 칩 알약 ' + JSON.stringify(vis));
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise((r) => server.close(r)); }
+  assert.deepEqual(failures, []);
+});

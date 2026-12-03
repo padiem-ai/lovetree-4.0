@@ -55,7 +55,15 @@ const shortsRows = VIDEOS.map((videoId, i) => ({
   note: '', emotion: '설렘', date: '2026-11-20', keywords: [], aiTester: false, startSeconds: null, endSeconds: null
 }));
 
-async function openContext(browser, base, { width, height, theme, people = {}, share = null, visit = null, calls = [] }) {
+// #1443 3단계: 둘러보기에서 들어가는 방문 화면 응답 — 트리 아이디는 공유 아이디, 순간 아이디는 쇼츠 줄과 같다.
+function shortsVisitBody(row, view = 'book') {
+  const tree = createTree({ subject: '쇼츠 주인', date: '2026-11-20', note: '', emotion: '설렘', url: row.url });
+  tree.id = row.shareId; tree.title = row.treeTitle;
+  tree.moments[0] = { ...tree.moments[0], id: row.id, title: row.title };
+  return { visit: { shareId: row.shareId, view, entryMomentId: row.id, prefs: {}, owner: { handle: 'gardener-4821' } }, tree, shelf: [] };
+}
+
+async function openContext(browser, base, { width, height, theme, people = {}, share = null, visit = null, visits = {}, calls = [] }) {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width < 500, hasTouch: width < 500 });
   await ctx.addInitScript(value => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
   await ctx.route('**/*', route => {
@@ -64,6 +72,7 @@ async function openContext(browser, base, { width, height, theme, people = {}, s
     if (url.origin !== base) return url.hostname === 'i.ytimg.com' ? THUMB(route) : route.abort();
     if (path.startsWith('/api/')) calls.push(method + ' ' + path);
     if (visit && path === '/api/public/people/' + visit.handle + '/visit') return json(visit.body);
+    if (path.startsWith('/api/public/visits/') && visits[decodeURIComponent(path.split('/').pop())]) return json(visits[decodeURIComponent(path.split('/').pop())]);
     if (visit && visit.second && path === '/api/public/visits/' + visit.second.visit.shareId) return json(visit.second);
     if (visit && path === '/api/public/visits/' + visit.body.visit.shareId) return json(visit.body);
     if (path.startsWith('/api/public/people/')) {
@@ -72,6 +81,8 @@ async function openContext(browser, base, { width, height, theme, people = {}, s
     }
     if (path === '/api/account') return json({}, 401);
     if (share && path === '/api/public/shares/' + share.id) return json({ share: { id: share.id, view: 'book', owner: { handle: share.handle }, entryMomentId: share.tree.moments[0].id }, tree: share.tree });
+    // #1443 3단계: 공유 주소(#share/…)는 방문 화면 구조로 열려 방문 읽기를 쓴다.
+    if (share && path === '/api/public/visits/' + share.id) return json({ visit: { shareId: share.id, view: 'book', owner: { handle: share.handle }, entryMomentId: share.tree.moments[0].id, prefs: {} }, tree: { ...share.tree, id: share.id }, shelf: [] });
     if (path === '/api/community/shares') {
       const owner = url.searchParams.get('owner');
       const body = owner && people[owner];
@@ -134,6 +145,13 @@ test('#1443 개인 페이지: 공개 트리·최근 순간·단추, 로그아웃
         assert.equal(await dialog.locator('.person-moment').count(), 6);
         assert.equal(await dialog.locator('.person-moment').first().getAttribute('href'), '#share/' + people.tree_keeper.trees[0].shareId + '/book?moment=m-public-1');
         if(width<500)assert.equal(await dialog.locator('.person-moment-list').evaluate(node=>Math.round(node.getBoundingClientRect().width)<=window.innerWidth),true);
+        // #1443 1단계 결과 결정(12-02): 휴대폰은 최근 공개 순간이 공개 트리보다 위, 표지는 한 줄에 세 권.
+        if(width<500){
+          const order=await dialog.evaluate(node=>{const tops=[...node.querySelectorAll('.person-book')].map(book=>Math.round(book.getBoundingClientRect().top));
+           return {firstRow:tops.filter(top=>top===tops[0]).length,momentsFirst:node.querySelector('.person-moments').getBoundingClientRect().top<node.querySelector('.person-trees').getBoundingClientRect().top};});
+          assert.equal(order.firstRow,3,width+' 표지는 한 줄에 세 권');
+          assert.equal(order.momentsFirst,true,width+' 최근 공개 순간이 공개 트리 위');
+        }
         const firstMomentTitle=await dialog.locator('.person-moment').first().innerText();
         assert.ok(firstMomentTitle.includes('2025년 1월 1일'),'순간 날짜는 2025년 6월 1일이 아니라 입력한 무대 날짜로만');
         assert.equal(await dialog.getByRole('link', { name: '방문하기' }).getAttribute('href'), '#u/tree_keeper/shelf');
@@ -196,7 +214,8 @@ test('#1443 키보드로 열고 닫기: 감상 머리·둘러보기 주인 줄�
       await page.keyboard.press('Escape');
       await page.waitForFunction(shareId => {
        const url=new URL(location.hash, 'https://app.invalid');
-       return url.hash.startsWith('#share/'+shareId+'/book') && !document.getElementById('person-page').open;
+       // #1443 3단계: 공유 주소는 방문 화면 주소(#visit/…)로 바뀌어 열린다 — 돌아오는 자리도 그 방문 화면이다.
+       return url.hash.startsWith('#visit/'+shareId+'/book') && !document.getElementById('person-page').open;
       }, share.id, { timeout: 15000 });
       await ownerLink.waitFor({ timeout: 15000 });
       await ownerLink.focus();
@@ -207,7 +226,8 @@ test('#1443 키보드로 열고 닫기: 감상 머리·둘러보기 주인 줄�
       await page.keyboard.press('Enter');
       await page.waitForFunction(shareId => {
        const url=new URL(location.hash, 'https://app.invalid');
-       return url.hash.startsWith('#share/'+shareId+'/book') && !document.getElementById('person-page').open;
+       // #1443 3단계: 공유 주소는 방문 화면 주소(#visit/…)로 바뀌어 열린다 — 돌아오는 자리도 그 방문 화면이다.
+       return url.hash.startsWith('#visit/'+shareId+'/book') && !document.getElementById('person-page').open;
       }, share.id, { timeout: 15000 });
       // 둘러보기의 주인 거름 줄도 같은 연결이다.
       await page.evaluate(() => { location.hash = '#explore?owner=tree_keeper'; });
@@ -269,6 +289,84 @@ test('#1443 쇼츠 주인 메뉴 → 개인 페이지 → 뒤로: 보던 순간�
         assert.equal(new URL(await current.getAttribute('src')).searchParams.get('start'), '18', '보던 재생 위치로 돌아온다');
         assert.equal(await page.locator('#person-page').evaluate(node => node.open), false);
         assert.deepEqual(await video.boundingBox(), baseline, '돌아와도 영상 크기와 자리는 그대로');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    try { await browser?.close(); } finally { await new Promise(resolve => server.close(resolve)); }
+  }
+});
+
+test('#1443 3단계 입구: 트리 카드·쇼츠 주인 메뉴·트리 단추는 옛 미리보기 창 대신 방문하기로 — 뒤로 오면 보던 순간·재생 위치, 영상 크기 그대로(390·1440)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const people = { 'gardener-4821': personBody('gardener-4821', 2) };
+  const card = people['gardener-4821'].trees[0];
+  // 카드의 공유 보기(book)와 주인이 정한 첫 보기(tree)를 다르게 둔다 — 카드는 주인의 첫 보기로 연다(11-27 결정 6).
+  const cardTree = createTree({ subject: '카드 주인', date: '2026-11-20', note: '카드 트리', emotion: '설렘', url: '' });
+  cardTree.id = card.shareId; cardTree.title = card.title;
+  const visits = {
+    [card.shareId]: { visit: { shareId: card.shareId, view: 'tree', entryMomentId: cardTree.moments[0].id, prefs: {}, owner: { handle: 'gardener-4821' } }, tree: cardTree, shelf: [] },
+    [shortsRows[1].shareId]: shortsVisitBody(shortsRows[1])
+  };
+  const inVisit = (page, id, view, momentId = '') => page.waitForFunction(([id, view, momentId]) => {
+    const frame = document.getElementById('view');
+    return location.hash === '#visit/' + id + '/' + view && window.LT41?.visitReadOnly === true && window.LT41?.tree?.id === id
+      && (!momentId || window.LT41?.momentId === momentId) && !!frame && !frame.hidden && /track61-tree\.html/.test(frame.contentWindow?.location?.pathname || '');
+  }, [id, view, momentId], { timeout: 20000 });
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, args: ['--lt-person-1443'] });
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      const ctx = await openContext(browser, base, { width, height, theme: 'night', people, visits });
+      try {
+        const page = await ctx.newPage();
+        // ① 트리 카드 → 방문하기(주인이 정한 첫 보기). 옛 미리보기 창은 열리지 않는다.
+        await page.goto(base + '/v41/#explore?owner=gardener-4821', { waitUntil: 'load' });
+        await page.locator('#community-list .community-card[data-share-id="' + card.shareId + '"]').click();
+        await inVisit(page, card.shareId, 'tree');
+        assert.equal(await page.evaluate(() => document.getElementById('community-preview')?.open === true), false, width + ' 카드에서 옛 미리보기 창이 열리지 않는다');
+        assert.equal(await page.evaluate(() => document.body.innerText.includes('공개 순간 미리보기')), false, width + " 옛 '공개 순간 미리보기' 이름이 화면에 없다");
+        await page.goBack();
+        await page.waitForFunction(() => location.hash === '#explore?owner=gardener-4821' && document.getElementById('community-panel')?.open === true && window.LT41?.visitReadOnly !== true, null, { timeout: 15000 });
+
+        // ② 쇼츠: 보던 순간·재생 위치를 지키며 주인 메뉴 맨 위 '이 트리 방문하기' → 트리 보기(그 순간까지 길 켜짐).
+        await page.goto(base + '/v41/#explore/moments', { waitUntil: 'load' });
+        const panel = page.locator('#community-moments-panel'), menu = panel.locator('.moments-owner-menu');
+        const current = panel.locator('.moments-frame:not(.moments-next)'), video = panel.locator('.moments-card');
+        const waitMoment = id => page.waitForFunction(value => { const stage = document.querySelector('.moments-stage'); return stage && !stage.hidden && stage.dataset.ltMomentsId === value; }, id, { timeout: 15000 });
+        await waitMoment(shortsRows[0].videoId);
+        assert.ok(await current.getAttribute('src'), width + ' 들어가면 바로 재생기가 뜬다');
+        await panel.getByRole('button', { name: '다음 순간', exact: true }).click();
+        await waitMoment(shortsRows[1].videoId);
+        const seek = () => current.evaluate(frame => window.dispatchEvent(new MessageEvent('message', { source: frame.contentWindow, data: { event: 'infoDelivery', info: { currentTime: 18.5, duration: 60 } } })));
+        await seek();
+        const baseline = await video.boundingBox();
+        await panel.locator(width === 390 ? '.moments-card-tree' : '.moments-tree-owner').click();
+        const visitLink = menu.getByRole('link', { name: '이 트리 방문하기', exact: true });
+        await visitLink.waitFor({ timeout: 15000 });
+        assert.equal(await visitLink.getAttribute('href'), '#visit/' + shortsRows[1].shareId + '/tree?moment=' + shortsRows[1].id);
+        // 로그아웃이면 메뉴 맨 위에 공통 로그인 안내가 붙는다 — 메뉴 항목 가운데 첫째가 방문하기다.
+        assert.equal(await menu.locator('.moments-owner-action').first().textContent(), '이 트리 방문하기', width + ' 주인 메뉴 항목 맨 위');
+        const linkBox = await visitLink.boundingBox();
+        assert.ok(linkBox.height >= 44 && linkBox.width >= 44, width + ' 누름 영역 44px');
+        assert.deepEqual(await video.boundingBox(), baseline, width + ' 메뉴를 열어도 영상 크기와 자리는 그대로');
+        await visitLink.click();
+        await inVisit(page, shortsRows[1].shareId, 'tree', shortsRows[1].id);
+        assert.equal(await panel.locator('.moments-frame').count(), 0, width + ' 방문으로 가면 쇼츠 재생기를 거둔다');
+        await page.goBack();
+        await waitMoment(shortsRows[1].videoId);
+        assert.equal(new URL(await current.getAttribute('src')).searchParams.get('start'), '18', width + ' 보던 재생 위치로 돌아온다');
+        assert.deepEqual(await video.boundingBox(), baseline, width + ' 돌아와도 영상 크기와 자리는 그대로');
+
+        // ③ 오른쪽 '트리' 단추도 같은 방문(트리 보기·그 순간)으로 가고, 돌아오면 같은 자리다.
+        await seek();
+        await panel.getByRole('button', { name: '트리', exact: true }).click();
+        await inVisit(page, shortsRows[1].shareId, 'tree', shortsRows[1].id);
+        await page.goBack();
+        await waitMoment(shortsRows[1].videoId);
+        assert.equal(new URL(await current.getAttribute('src')).searchParams.get('start'), '18', width + " '트리' 단추에서 돌아와도 재생 위치 그대로");
+        assert.deepEqual(await video.boundingBox(), baseline, width + " '트리' 단추에서 돌아와도 영상 크기 그대로");
       } finally { await ctx.close(); }
     }
   } finally {

@@ -170,6 +170,8 @@ test('#1918 3번(화면): 가입 7일 미만 회원이 담으면 담았다는 �
       await page.locator('#lt-visitor-social').waitFor({ state: 'visible', timeout: 30000 });
       await page.locator('#lt-visitor-social').click();
       await page.waitForSelector('#community-preview[open]', { timeout: 20000 });
+      // #1443 3단계(11-27 결정 7): 즐겨찾기는 ♡ 줄의 ⋯ 안 맨 위다.
+      await page.locator('#community-preview .community-more-button').click();
       await page.locator('#community-preview [data-community-action="favorite"]').first().click();
       await page.waitForFunction(() => /담았어요\. 가입 7일이 지나면 순위에도 들어가요\./.test(document.body?.innerText || ''), null, { timeout: 15000 });
       assert.deepEqual(errors, [], '화면 스크립트 오류가 없다');
