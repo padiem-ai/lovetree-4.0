@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 // #1839 1단계 — 서재 위쪽 '내 순간 찾기' 화면 시험.
 // 390×844·1440×900 × 밤·정원에서 찾기 → 결과 카드 → 눌러서 그 순간이 책으로 열림 → 뒤로 가기로 결과 복귀.
 // 입구·카드 44px 이상, 겹침 0, 화면 안. 순간 900여 개에서 입력마다 걸린 시간을 재어 기록한다.
@@ -179,8 +180,7 @@ test('#1839 1단계 내 순간 찾기 — 서재 입구·결과 카드·책으�
     }
     console.log('#1839 찾기 걸린 시간: ' + times.join(' · '));
   } finally {
-    await browser.close();
-    await new Promise((done) => server.close(done));
+    await closeAll(() => browser.close(), () => closeServer(server));
   }
 });
 
@@ -209,7 +209,6 @@ test('#1839 1단계 로그아웃이면 내 순간 찾기 입구가 없다', { sk
       assert.equal(await page.locator('#shelfMomentSearch').count(), 0, '셸에도 입구 없음');
     } finally { await ctx.close(); }
   } finally {
-    await browser.close();
-    await new Promise((done) => server.close(done));
+    await closeAll(() => browser.close(), () => closeServer(server));
   }
 });

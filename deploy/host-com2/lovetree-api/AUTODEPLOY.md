@@ -109,7 +109,7 @@ sudo -u postgres psql -d lovetree -Atc "SELECT column_name FROM information_sche
 sudo -u postgres psql -d lovetree -Atc "SELECT tableowner FROM pg_tables WHERE tablename='lovetree_account_emails';"
 
 # 6) accept-migrations 1회(위의 사람 확인이 선행 조건) — result=installed와 설치 SHA를 본다.
-AUTODEPLOY_ACCEPT_MIGRATIONS=1 /usr/local/sbin/lovetree-api-autodeploy run
+AUTODEPLOY_ACCEPT_MIGRATIONS=<target_sha> /usr/local/sbin/lovetree-api-autodeploy run
 /usr/local/sbin/lovetree-api-autodeploy status
 ```
 
@@ -119,13 +119,14 @@ AUTODEPLOY_ACCEPT_MIGRATIONS=1 /usr/local/sbin/lovetree-api-autodeploy run
 ## migration 보류를 푸는 법
 
 `needs_manual_migration`은 DB 변경을 자동 적용하지 않았다는 뜻이다.
-사람이 migration을 적용한 것을 확인한 뒤 **한 번만** 다음을 실행한다.
+사람이 이 SHA의 migration을 적용한 것을 확인한 뒤 **한 번만** 다음을 실행한다. `<target_sha>`는 `NEEDS_MANUAL_MIGRATION` 줄의 `sha=`(또는 `status`의 `target_sha`) 40자다.
+허용 값은 **그 SHA 하나에만 묶인다.** 실행 때 main이 더 새 커밋으로 바뀌었으면 `ACCEPT_MISMATCH`로 멈추고 설치하지 않는다(새 커밋의 migration은 확인하지 않았으므로). `1`처럼 SHA가 없는 값은 거부된다(2026-12-03부터).
 
 ```bash
-AUTODEPLOY_ACCEPT_MIGRATIONS=1 /usr/local/sbin/lovetree-api-autodeploy run
+AUTODEPLOY_ACCEPT_MIGRATIONS=<target_sha> /usr/local/sbin/lovetree-api-autodeploy run
 ```
 
-`--accept-migrations` 인자로도 같다. 이 실행은 확인(migration 적용)을 대신하지 않는다 — 사람의 확인이 선행 조건이다.
+`--accept-migrations=<target_sha>` 인자로도 같다. 이 실행은 확인(migration 적용)을 대신하지 않는다 — 사람의 확인이 선행 조건이다.
 
 ## 되돌림
 
