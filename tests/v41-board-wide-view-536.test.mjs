@@ -580,3 +580,41 @@ for (const appTheme of ['night', 'garden']) {
     } finally { await browser.close(); server.close(); }
   });
 }
+
+// #1919 1(2차): 저장된 보기로 열어도 모든 카드가 보이는 칸 안에 있다(패널 밑·화면 밖으로 가지 않는다). 저장된 보기 값은 그대로다.
+for (const appTheme of ['night', 'garden']) {
+  test(`#1919 1440×900 ${appTheme}: 저장된 보기로 열어도 모든 카드가 보이는 칸 안에 있다`, {skip: REQUIRE ? false : skip, timeout: 180000}, async () => {
+    if (skip) assert.fail(String(skip));
+    const tree = chainTree(5);
+    const saved = {cx: 768, cy: 450, z: 1, t: 1};
+    const server = await serve();
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const browser = await chromium.launch({headless: true});
+    try {
+      const page = await browser.newPage({viewport: {width: 1440, height: 900}, reducedMotion: 'reduce', deviceScaleFactor: 1});
+      try {
+        await page.route('**/*', route => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+        await page.addInitScript(({tree, theme, saved}) => {
+          localStorage.setItem('lt41.theme', theme);
+          localStorage.setItem('lt41.boardTheme', 'night');
+          localStorage.setItem('lt41.boardView', JSON.stringify({[tree.id]: saved}));
+          window.LT41 = {tree, source: 'server', writable: true, momentId: tree.moments[0].id, prefs: {titleDisplay: 'both'}};
+        }, {tree, theme: appTheme, saved});
+        await page.goto(base + '/v41/views/track58-pinboard.html', {waitUntil: 'domcontentloaded'});
+        await page.waitForFunction(() => document.querySelectorAll('#cardLayer .card').length === 5 && !!document.querySelector('.lt1359-info'), null, {timeout: 20000});
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(1200);
+        const geo = await page.evaluate(() => {
+          const box = el => { const b = el.getBoundingClientRect(); return {l: b.left, t: b.top, r: b.right, b: b.bottom}; };
+          const panel = box(document.querySelector('.lt1359-info'));
+          const cards = [...document.querySelectorAll('#cardLayer .card[data-id]')].map(c => { const b = box(c); return {id: c.dataset.id, l: Math.round(b.l), t: Math.round(b.t), r: Math.round(b.r), b: Math.round(b.b)}; });
+          return {panelL: Math.round(panel.l), vw: innerWidth, vh: innerHeight, cards, stored: localStorage.getItem('lt41.boardView')};
+        });
+        assert.equal(geo.cards.length, 5, '카드 5장이 모두 그려졌다');
+        const outside = geo.cards.filter(c => c.l < 0 || c.t < 0 || c.r > geo.vw || c.b > geo.vh || c.r > geo.panelL);
+        assert.deepEqual(outside, [], `저장된 보기로 열면 카드가 화면 밖이나 판(왼쪽 끝 ${geo.panelL}px) 밑에 있다`);
+        assert.equal(geo.stored, JSON.stringify({[tree.id]: saved}), '저장된 보기 값은 사용자가 다시 옮기기 전까지 바뀌지 않는다');
+      } finally { await page.close(); }
+    } finally { await browser.close(); server.close(); }
+  });
+}

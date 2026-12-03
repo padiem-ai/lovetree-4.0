@@ -183,6 +183,17 @@ test('1772 실행: 단추로 넘기면 400ms 안에 새 장 번호(folio)가 바
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       const { ctx, frame } = await openBook(browser, width, height);
       try {
+        // 넘김 시간만 재도록 넘김 직전까지 준비(글꼴·그림·첫 배치의 전환)를 끝내 둔다.
+        // 준비가 돌고 있으면 넘김의 프레임이 밀려 400ms 기준을 넘기도 한다(#1961).
+        await frame.evaluate(async () => {
+          const settle = (async () => {
+            await document.fonts.ready;
+            await Promise.all([...document.querySelectorAll('img')].map(img => img.complete ? null : new Promise(done => { img.addEventListener('load', done, { once: true }); img.addEventListener('error', done, { once: true }); })));
+            await Promise.allSettled(document.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a => a.finished));
+            await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+          })();
+          await Promise.race([settle, new Promise(done => setTimeout(done, 3000))]);
+        });
         const before = await frame.evaluate(() => ({ label: document.getElementById('pageLabel').textContent, folio: [...document.querySelectorAll('.folio')].map(el => el.textContent).join('|') }));
         await frame.evaluate(() => {
           const label = document.getElementById('pageLabel'), rec = window.__flip1772 = { before: label.textContent, ms: null };

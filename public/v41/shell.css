@@ -732,6 +732,7 @@ body:has(#header-overflow.is-open,#account-popover:not([hidden])) .updates-card{
  body.lt-fab-ok.lt-sheet-open #mobile-add{display:none}
  body.lt-fab-ok.lt-layer-open #mobile-add{display:none}
  body.lt-fab-ok.lt-fab-over-media #mobile-add{visibility:hidden}
+ body.lt-fab-ok.lt-fab-over-control #mobile-add{visibility:hidden}
  /* 화면마다 아래쪽에 이미 있는 단추·탭 위로 올린다. bottom을 바꾸지 않고 transform만 쓰므로 전환 CLS가 생기지 않는다. */
  /* ＋ 높이 56px, 화면 끝에서 12px, 내용과 16px를 스크롤 끝에서 확보한다. */
  /* #1871: 자리는 단추가 뜰 때(lt-fab-ok)와 첫 열기 미리보기로 내 기록을 그리는 동안(lt-fab-space) 같다 — 전체 문서가 와서 단추가 떠도 화면이 밀리지 않는다. */
