@@ -74,8 +74,10 @@ const displayFor = (m) => displayMoment(MOMENT_OF.get(m?.id) || m || {}, { dateS
 const rawDateOf = (m) => displayFor(m).rawDate;
 const dayOf = (m) => displayFor(m).date;
 const byTime = (a, b) => rawDateOf(b).localeCompare(rawDateOf(a)) || String(b.id).localeCompare(String(a.id));
-const momentById = (id) => GRAPH.moments.find((m) => m.id === id) || null;
-const hubById = (key) => GRAPH.hubs.find((h) => h.id === key) || null;
+/* #1921 53: 꼬리표를 저장하면 model.graph가 새로 만든 그래프로 바뀐다 — 처음 그래프(GRAPH)를 찾으면 새 순간에 자리가
+   매겨지지 않아 모든 점이 무대 가운데로 몰렸다. 지금 그리는 그래프에서 찾는다. */
+const momentById = (id) => model.graph.moments.find((m) => m.id === id) || null;
+const hubById = (key) => model.graph.hubs.find((h) => h.id === key) || null;
 const titleOf = (m) => displayFor(m).title || String(MOMENT_OF.get(m?.id)?.subject || m?.id || '');
 const memoOf = (m) => String(MOMENT_OF.get(m?.id)?.note ?? MOMENT_OF.get(m?.id)?.whyNext ?? '') || '메모 없음';
 const emotionOf = (m) => String(MOMENT_OF.get(m?.id)?.emotion || '');
