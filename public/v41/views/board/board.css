@@ -17,6 +17,19 @@ html[data-v41-screen=board]{
 :where(html[data-v41-screen=board]) .lt-toolbar-tools button{box-sizing:border-box;height:36px;min-height:36px;line-height:34px;padding:0 12px;font-size:13px;white-space:nowrap}
 /* 이 파일의 떠 있는 단추 규칙(html[data-v41-screen=board] .cinemaBtn)보다는 무겁고, screen-toolbar.css의 줄 안 단추 규칙보다는 가볍다. */
 :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools .cinemaBtn{position:relative;inset:auto;flex:none;box-sizing:border-box;width:auto;height:36px;min-height:36px;line-height:34px;padding:0 10px;font-size:13px;font-weight:600;letter-spacing:normal;box-shadow:none}
+/* #2047: 글자 폭으로 크기가 정해지던 줄 안 단추 셋의 폭을 첫 스타일시트에서 잡는다. UI 글꼴(Pretendard Variable)은 identity.css가
+   @import로 불러 첫 그림 뒤에 도착할 수 있다(font-display:swap). 그 전에는 대체 글꼴로 그려져 글자가 넓고(리눅스에서 한글 네 자에 9px),
+   글꼴이 바뀌는 순간 단추가 좁아지며 왼쪽 단추들이 밀렸다(판 전환 단추 18px). 값은 UI 글꼴로 그린 마지막 폭 그대로라
+   다 그려진 모양은 바뀌지 않는다. 메뉴 안으로 접힌 단추와 좁은 화면의 ▶ 한 칸(36px)은 그대로다.
+   무게는 screen-toolbar.css의 줄 안 이어 보기 규칙(width:auto)보다 무겁고, 600px 이하 ▶ 한 칸 규칙보다는 가볍거나 같아 뒤 규칙이 이긴다.
+   다른 화면(서재·책·트리·지도)의 같은 규칙은 screen-toolbar.css 끝에 있다. */
+@media(min-width:701px){
+  :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools>#fitBtn{width:74.22px}
+  :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools>#undoBtn{width:70.95px}
+}
+@media(min-width:601px){
+  :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools>#cinemaBtn{width:84.91px}
+}
 @media(max-width:600px){
   :where(html[data-v41-screen=board]) .lt-screen-toolbar{gap:8px;padding:0 10px}
   :where(html[data-v41-screen=board]) .lt-toolbar-left{gap:4px}

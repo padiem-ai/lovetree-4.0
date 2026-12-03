@@ -159,6 +159,92 @@ test('#1489 도구 줄: 다섯 화면 위끝 차 0px·누름 44px 이상·긴 �
   }
 });
 
+// #2047: UI 글꼴이 첫 그림 뒤에 와도 도구 줄 안 단추의 폭·자리가 그대로다(서재·트리·책·지도. 보드는 v41-board-pinboard-582 가 본다).
+// 글꼴 파일 응답을 붙잡아 '대체 글꼴로 그려진 때'를 만들고, 풀어 준 뒤 글꼴이 다 온 때와 견준다. 가짜 기록·응답 대체만 쓴다.
+// 트리의 '전체' 단추는 글자를 바꾸는 작업(#1903)에서 폭을 잡으므로, 여기서는 그 오른쪽 단추의 자리와 나머지 단추의 폭만 본다.
+test('#2047 도구 줄: 글꼴이 늦게 와도 서재·트리·책·지도의 줄 안 단추 폭·자리가 그대로다(1440 밤·정원, 390 정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve({}, {port:Number(process.env.LT_SESSION_PORT || 0)});
+  const browser = await chromium.launch({ headless: true });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  let tree = createTree({ subject: '봄날의 기억', title: '봄날의 기억', date: '2026-11-01', emotion: '설렘', note: '시험 기록', url: 'https://youtu.be/dQw4w9WgXcQ' }, '2026-11-01T00:00:00.000Z');
+  for (let i = 1; i < 4; i++) tree = addMoment(tree, { title: '순간 ' + i, note: '메모', emotion: '기쁨', date: '2026-11-0' + (i + 1), url: 'https://youtu.be/dQw4w9WgXcQ' }, tree.moments[0].id, '2026-11-0' + (i + 1) + 'T00:00:00.000Z');
+  const workspace = { revision: 1, state: { version: 1, trees: [tree], prefs: {} }, subject: 'qa-fake', writeSubjectBound: true, savedAt: '2026-11-23T00:00:00.000Z' };
+  const views = { shelf: 'track32-bookshelf', tree: 'track61-tree', book: 'track59-sketchbook', network: 'track56-network' };
+  // [줄 바로 아래 자식 고르개, 자리(x)도 보는가]
+  const targets = {
+    shelf: [['#shelf-view-inline', true], ['#shelfNewTree', true]],
+    tree: [['#goRoot', false], ['#zoomOut', true], ['#zoomIn', true]],
+    book: [['#book-display-inline', true], ['#book-view-toggle', true], ['#lensBtn', true], ['#playAllBtn', true]],
+    network: [['.view-switch', true], ['#mapPlayBtn', true]]
+  };
+  try {
+    for (const [width, theme] of [[1440, 'night'], [1440, 'garden'], [390, 'garden']]) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      let releaseFonts = () => {};
+      let fontsHeld = Promise.resolve();
+      try {
+        await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.discoverAsked', JSON.stringify(['x'])); } catch {} }, theme);
+        await ctx.route('**/api/**', async (route) => {
+          const p = new URL(route.request().url()).pathname;
+          if (p === '/api/workspace') return route.fulfill({ status: 200, json: route.request().method() === 'PUT' ? { ok: true, revision: 2 } : workspace });
+          if (p === '/api/account') return route.fulfill({ status: 200, json: { ok: true, email: 'qa@example.invalid', subject: workspace.subject } });
+          if (/\/discover$/.test(p)) return route.fulfill({ status: 200, json: { ok: true, discover: true } });
+          return route.fulfill({ status: 200, json: { ok: true, items: [] } });
+        });
+        await ctx.route('**/*.woff2', async (route) => { await fontsHeld; await route.continue().catch(() => {}); });
+        const page = await ctx.newPage();
+        for (const screen of Object.keys(targets)) {
+          const tag = width + '·' + theme + '·' + screen;
+          releaseFonts();
+          fontsHeld = new Promise((ok) => { releaseFonts = ok; });
+          await page.goto(base + '/v41/?account=1#my/' + screen, { waitUntil: 'domcontentloaded' });
+          await page.waitForSelector('iframe#view', { timeout: 15000 });
+          await page.waitForFunction(v => document.querySelector('#view')?.contentWindow?.location.href.includes(v), views[screen], { timeout: 15000 });
+          const frame = await (await page.$('#view')).contentFrame();
+          await frame.waitForSelector('.lt-toolbar-tree-choice', { state: 'visible', timeout: 15000 });
+          const measure = () => frame.evaluate((list) => {
+            const out = {};
+            for (const [selector] of list) {
+              const el = document.querySelector('.lt-screen-toolbar .lt-toolbar-tools>' + selector);
+              if (!el) continue;
+              const r = el.getBoundingClientRect();
+              if (!r.width || !r.height || getComputedStyle(el).visibility === 'hidden') continue;
+              out[selector] = { x: Math.round(r.x * 10) / 10, w: Math.round(r.width * 10) / 10 };
+            }
+            return { out, uiFont: [...document.fonts].some((face) => /Pretendard/.test(face.family) && face.status === 'loaded') };
+          }, targets[screen]);
+          // 도구 줄이 다 차려질 때까지 기다린다 — 0.3초 간격으로 세 번 이어 같은 값이면 자리 잡은 것으로 본다.
+          let first = await measure(), steady = 0;
+          for (let i = 0; i < 40 && steady < 2; i++) {
+            await page.waitForTimeout(300);
+            const next = await measure();
+            steady = Object.keys(next.out).length && JSON.stringify(next.out) === JSON.stringify(first.out) ? steady + 1 : 0;
+            first = next;
+          }
+          assert.ok(steady >= 2 && Object.keys(first.out).length > 0, tag + ' 줄 안 단추가 자리를 잡았다 — ' + JSON.stringify(first.out));
+          assert.equal(first.uiFont, false, tag + ' 시험 조건 — 이때는 UI 글꼴이 아직 오지 않아 대체 글꼴로 그려져 있다');
+          releaseFonts();
+          await frame.waitForFunction(() => [...document.fonts].some((face) => /Pretendard/.test(face.family) && face.status === 'loaded'), null, { timeout: 30000 });
+          await frame.evaluate(() => document.fonts.ready);
+          await page.waitForTimeout(500);
+          const last = await measure();
+          for (const [selector, withX] of targets[screen]) {
+            const a = first.out[selector], b = last.out[selector];
+            assert.equal(!!a, !!b, tag + ' ' + selector + ' 는 글꼴이 오기 전과 뒤에 똑같이 줄 안에 있다(또는 똑같이 없다)');
+            if (!a) continue;
+            assert.ok(Math.abs(a.w - b.w) <= 0.5, tag + ' ' + selector + ' 폭이 글꼴 전후로 같다 — ' + a.w + ' → ' + b.w);
+            if (withX) assert.ok(Math.abs(a.x - b.x) <= 0.5, tag + ' ' + selector + ' 자리가 글꼴 전후로 같다 — ' + a.x + ' → ' + b.x);
+          }
+        }
+      } finally { releaseFonts(); await ctx.close(); }
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
 
 // #1084: 로그인 첫 화면의 세로 쇼츠는 미디어 칸 양쪽에 원본 썸네일의 회색 여백을 남기면 안 된다.
 // 화면 전체 PNG의 실제 픽셀도 검사한다. 화면 크기와 대기 시간은 공통 시험 기준을 그대로 쓴다.
