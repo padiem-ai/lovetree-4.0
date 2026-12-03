@@ -704,6 +704,8 @@ async function showPublicRoute(route){
   return;
  }
  if(location.hash!==requestedHash)return;
+ // #1443 2단계: 방문 중에는 기기 저장(lt41.theme)을 읽지 못하므로, 방문자 테마는 저장 차단을 켜기 전에 읽어 둔다.
+ const visitorTheme=readTheme(localStorage);
  setVisitMode(visiting);
  if(visiting&&!route.shareId){publicProblem({code:'share_invalid'});return;}
  const generation=++deps.loadGeneration;
@@ -721,7 +723,7 @@ async function showPublicRoute(route){
  const exploreUrl=handle?ownerExploreUrl(handle):'';
  shellHeader?.setPublicOwner?.(handle?{handle,exploreUrl}:null);
  document.body.toggleAttribute('data-public-ai-tester',meta.aiTester===true);
- if(visiting){setVisitPrefs(share.prefs);if(!wasVisiting||!readVisitTheme())setVisitTheme(readTheme(localStorage));window.LT41=null;}
+ if(visiting){setVisitPrefs(share.prefs);if(!wasVisiting||!readVisitTheme())setVisitTheme(visitorTheme);window.LT41=null;}
  deps.activeShareId=share.shareId||share.id;
  const view=views.includes(route.view)?route.view:share.view;
  // #1443: 개인 페이지 최근 순간에서 왔으면 그 순간으로. 일반 공유 주소니까 방문 상태(순간보다 화면 기록)보다 요청을 우선함. 응답에 없는 순간은 첫 순간으로 돌림.

@@ -22,6 +22,7 @@ export function createShareApi({fetchImpl=(...args)=>fetch(...args)}={}) {
     revoke:id=>call('/api/shares/'+encodeURIComponent(id),{method:'DELETE'}),
     read:id=>call('/api/public/shares/'+encodeURIComponent(id)),
     readVisit:id=>call('/api/public/visits/'+encodeURIComponent(id)),
+    readOwnerVisit:handle=>call('/api/public/people/'+encodeURIComponent(String(handle||'').trim().toLowerCase())+'/visit'),
     saveVisitMoment:(shareId,momentId,input,key)=>call(`/api/visits/${encodeURIComponent(shareId)}/moments/${encodeURIComponent(momentId)}/save`,{
       method:'POST',headers:{accept:'application/json','content-type':'application/json',...(typeof key==='string'?{'idempotency-key':key}:{})},body:JSON.stringify(input)
     }),

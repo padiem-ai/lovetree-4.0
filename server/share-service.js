@@ -349,7 +349,8 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       const shelfShareIds = new Map([[row.treeId, row.shareId]]);
       if ((await treeDiscover(row.subjectId, row.treeId)).discover) {
         const summaries = communityRepo?.listDiscoverableSummaries
-          ? await communityRepo.listDiscoverableSummaries({ productId, viewerSubjectId: null, limit: 240 })
+          // #1443 2단계: 주인 후보만 좁게 읽는다(전체 둘러보기 240개후 거르기 금지). 방문자는 로그인 시차단 양방향도 적용.
+          ? await communityRepo.listDiscoverableSummaries({ productId, viewerSubjectId: visitor.subjectId || null, ownerSubjectId: row.subjectId, limit: 24 })
           : null;
         // An entry that is not in the discovery listing keeps a one-tree shelf.
         const introduced = summaries
@@ -386,7 +387,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       const stats = communityRepo?.stats
         ? await communityRepo.stats({ productId, shareId: row.shareId, viewerSubjectId: null })
         : {};
-      const visits = visitCounts ? await visitCounts.count(shareId, row) : 0;
+      // #1443 2단계: 집계는 그대로 두되 방문 수는 공개 응답·방문자 화면에서 뺀다.
       const afterResponse = visitCounts?.prepare(row, visitor);
       const owner = await ownerFor(row.subjectId);
       return { afterResponse, body: {
@@ -404,7 +405,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
         },
         tree,
         shelf,
-        stats: { ...projectPublicStats(stats), visits }
+        stats: projectPublicStats(stats)
       }};
     },
     // === 저장 성공 뒤 공유 동기화(#538, B-12 2단계 #1163) ===

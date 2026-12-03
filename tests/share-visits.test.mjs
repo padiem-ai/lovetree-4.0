@@ -112,16 +112,16 @@ function createBlockingVisitPool(max = 10) {
 test('익명 방문과 날짜 경계 중복, 만료 정리 뒤 누적값 유지',async()=>{
   const f=await fixture();
   const first=await f.get({});
-  assert.equal(first.status,200); assert.equal(first.body.stats.visits,0);
+  assert.equal(first.status,200); assert.equal('visits' in first.body.stats,false,'방문 수는 공개 응답에서 뺀다');
   assert.equal(await f.repo.count(scope),0);
   await first.afterResponse();
   assert.equal(await f.repo.count(scope),1);
-  assert.equal(typeof first.body.stats.visits,'number');
+  assert.equal('visits' in first.body.stats,false);
   assert.equal(JSON.stringify(first.body).includes(visitor.clientIp),false);
   const owner=await f.get({cookie:'__Host-lovetree-access=fixture'});
-  assert.equal(owner.body.stats.visits,1);
+  assert.equal('visits' in (owner.body.stats||{}),false);
   assert.equal(owner.afterResponse,undefined);
-  assert.notEqual(owner.headers.etag,first.headers.etag);
+  assert.equal(owner.headers.etag,first.headers.etag,'방문 수를 빼면 주인과 방문자의 공개 응답이 같다');
   f.advance(10*60*1000);
   const cached=await f.get({'if-none-match':owner.headers.etag});
   assert.equal(cached.status,304); assert.equal(cached.headers.etag,owner.headers.etag);
@@ -133,15 +133,14 @@ test('익명 방문과 날짜 경계 중복, 만료 정리 뒤 누적값 유지'
   const next=await f.get({'if-none-match':owner.headers.etag});
   assert.equal(next.status,304); assert.equal(next.headers.etag,owner.headers.etag);
   await next.afterResponse();
+  assert.equal(await f.repo.count(scope),2,'집계는 응답 뒤에 그대로 센다(공개 응답에만 안 보인다)');
   const updated=await f.get({'if-none-match':owner.headers.etag});
-  assert.equal(updated.status,200); assert.equal(updated.body.stats.visits,2);
-  assert.notEqual(updated.headers.etag,owner.headers.etag);
-  await updated.afterResponse();
+  assert.equal(updated.status,304); assert.equal(updated.headers.etag,owner.headers.etag,'공개 응답은 방문 수로 바뀌지 않는다');
 });
 
 test('주인·숨김·비공개·취소 공유 제외',async()=>{
   const f=await fixture();
-  assert.equal((await f.get({cookie:'__Host-lovetree-access=fixture'})).body.stats.visits,0);
+  assert.equal('visits' in (await f.get({cookie:'__Host-lovetree-access=fixture'})).body.stats,false);
   f.hide(true); assert.equal((await f.get({})).status,404); assert.equal(await f.repo.count(scope),0);
   f.hide(false); f.privatize(true); assert.equal((await f.get({})).status,403); assert.equal(await f.repo.count(scope),0);
   f.privatize(false); await f.shareRepo.revoke({...scope,subjectId});
@@ -150,7 +149,7 @@ test('주인·숨김·비공개·취소 공유 제외',async()=>{
 
 test('집계 저장 실패에도 방문 읽기 성공',async()=>{
   const f=await fixture({record:async()=>{throw Error('시험 실패')},count:async()=>{throw Error('시험 실패')}});
-  const response=await f.get({}); assert.equal(response.status,200); assert.equal(response.body.stats.visits,0);
+  const response=await f.get({}); assert.equal(response.status,200); assert.equal('visits' in response.body.stats,false);
   await response.afterResponse(); // 집계 실패도 응답 뒤에 흡수한다.
 });
 
@@ -176,7 +175,7 @@ test('300밀리초 방문 집계는 실제 HTTP 응답 완료를 막지 않는�
   const response=await fetch('http://127.0.0.1:'+server.address().port+'/api/public/visits/'+shareId,{headers:{'x-lovetree-client-ip':visitor.clientIp}});
   const body=await response.json(), elapsed=performance.now()-at;
   await begin;
-  assert.equal(response.status,200);assert.equal(body.stats.visits,0);
+  assert.equal(response.status,200);assert.equal('visits' in body.stats,false);
   assert.equal(await repo.count(scope),0,'응답 본문이 집계 완료보다 앞서야 한다');
   t.diagnostic('응답 '+Math.round(elapsed)+'밀리초 / 집계 지연 300밀리초');
   await done;
@@ -187,7 +186,7 @@ test('같은 공유의 동시 50개 방문과 중복 방문을 정확히 센다'
   const f=await fixture();
   const visitors=Array.from({length:50},(_,i)=>({'x-lovetree-client-ip':'192.0.2.'+(i+1)}));
   const replies=await Promise.all(visitors.flatMap(headers=>[f.get(headers),f.get(headers)]));
-  assert.ok(replies.every(r=>r.status===200&&r.body.stats.visits===0));
+  assert.ok(replies.every(r=>r.status===200&&!('visits' in r.body.stats)));
   await Promise.all(replies.map(r=>r.afterResponse()));
   assert.equal(await f.repo.count(scope),50);
   f.advance(VISIT_WINDOW_MS);
@@ -239,14 +238,14 @@ test('서재 공개 여부 일괄 확인과 응답 뒤 집계의 질의 수 상�
   const response=await service.readVisit(shareId,visitor);
   assert.equal(response.body.shelf.length,24);
   assert.ok(!response.body.shelf.some(item=>[shares[1].shareId,shares[2].shareId].includes(item.shareId)));
-  assert.equal(response.body.stats.visits,7);
-  assert.equal(calls.length,11);
+  assert.equal('visits' in response.body.stats,false);
+  assert.equal(calls.length,10);
   assert.equal(calls.filter(n=>n==='공개 여부 단건').length,1);
   assert.equal(calls.filter(n=>n==='공개 여부 일괄').length,1);
   await response.afterResponse();
-  assert.equal(calls.length,15);
-  assert.deepEqual(calls.slice(11),['BEGIN','방문자 잠금','원자적 집계','COMMIT']);
-  t.diagnostic('서재 24권 응답 11회, 뒤처리 4회, 합계 15회');
+  assert.equal(calls.length,14);
+  assert.deepEqual(calls.slice(10),['BEGIN','방문자 잠금','원자적 집계','COMMIT']);
+  t.diagnostic('서재 24권 응답 10회, 뒤처리 4회, 합계 14회');
 });
 
 test('느린 방문 뒤처리는 실행 2개·대기 4개로 제한하고 다른 DB 요청을 막지 않는다', async t=>{

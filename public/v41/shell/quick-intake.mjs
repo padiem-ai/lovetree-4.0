@@ -4,6 +4,7 @@
 import {
   QUICK_INVALID_ERROR, QUICK_SAVED_TEXT, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, extractDropUrl, parseQuickUrl,
 } from '../quick-add.mjs';
+import {isVisitMode} from '../visit-mode.mjs';
 import {
   INTAKE_LOGIN_RETRY_TEXT, INTAKE_STEP_LOGIN, INTAKE_STEP_NOTICE, INTAKE_STEP_SKIP, INTAKE_STEP_WAIT,
   classifyIntake, createLoginAttemptSlot, createPendingSlot, findSameVideoInTree, intakeStep, loginAttempted,
@@ -47,6 +48,8 @@ export function createQuickIntake(deps) {
   }
 
   function intakeSave(url, via, options = {}) {
+    // #1443 2단계: 방문 중에는 담기(붙여넣기·공유 시트)를 보내지 않는다 — 읽기 전용 신호 하나.
+    if (isVisitMode()) { notify('방문 중에는 순간을 담을 수 없어요.'); return; }
     const step = intakeStep(sessionState(), { attempted: loginAttempted(attempts.read(), url) });
     if (step === INTAKE_STEP_SKIP) return;                                // 공유 감상: 담지 않는다
     if (step === INTAKE_STEP_WAIT) {                                       // 아직 모름: 로그인도 담기도 미룬다
