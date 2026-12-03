@@ -422,6 +422,88 @@ test('#1631 서재 미리보기·바로 펼치기 선택과 복원', {
       assert.deepEqual(errors,[],tag+' 화면 오류 없음(표지 끌기 예외 포함)');
     }finally{await ctx.close();}
   });
+
+  // #1920 3 · #1946: 첫 열기 미리보기(트리 요약 + 고른 트리, 편집 잠금) 동안 서재 미리보기에서 표지를 끌어도 책이 열리고 오류가 없으며,
+  // 저장 요청은 0이다. 전체 문서가 와서 쓸 수 있게 된 뒤에는 같은 끌기가 보통 길(쓰기 가능한 내 기록)로 책을 연다.
+  if(!process.env.LT_SHELF_OPEN_FILTER||process.env.LT_SHELF_OPEN_FILTER==='1920')for(const width of [390,1440])for(const theme of ['night','garden'])await t.test('#1920 3 첫 열기 미리보기 중 표지 끌기 '+width+' '+theme,async()=>{
+    const tag=width+'·'+theme;
+    const {createWorkspaceService}=await import('../../server/workspace-service.js');
+    const {createMemoryWorkspaceRepo}=await import('../../server/testing/memory-workspace-repo.js');
+    const {validateState}=await import('../../src/domain.js');
+    const at='2026-11-01T00:00:00.000Z';
+    const bigTree=(id,count)=>({id,subject:'시험 대상 '+id,title:'시험 트리 '+id,openView:'book',coverMomentId:'',coverDesign:'',inbox:false,createdAt:at,updatedAt:at,
+      moments:Array.from({length:count},(_,i)=>({id:'m'+id+'_'+i,parentId:i?'m'+id+'_'+(i-1):null,relation:i?'이어서':'',title:'시험 순간 '+(i+1),note:'',emotion:'설렘',date:'2026-11-0'+(1+(i%9)),url:'',links:[],createdAt:at}))});
+    // 고른 트리(t0) 밖의 순간이 1,500개를 넘어 서버가 첫 열기를 미리보기로 답한다.
+    const principal={productId:'lt-shelf-1920',subjectId:'audit-1631'};
+    const service=createWorkspaceService({repo:createMemoryWorkspaceRepo(),productId:principal.productId});
+    await service.write(principal,{state:validateState({version:1,trees:[bigTree('t0',3),bigTree('t1',1600)],prefs:{theme,shelfView:'shelf',shelfOpenMode:'preview'}}),expectedRevision:0,clientKey:'seed-shelf-1920'});
+    let release=()=>{};const held=new Promise(resolve=>{release=resolve;});
+    const writes=[],errors=[];
+    const ctx=await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce',locale:'ko-KR',timezoneId:'Asia/Seoul'});
+    try{
+      await ctx.addInitScript(theme=>{localStorage.setItem('lt41.theme',theme);localStorage.setItem('lt41.shelfView','shelf');localStorage.setItem('lt41.shelfOpenMode','preview');localStorage.setItem('lt41.tips.firstTree','1');},theme);
+      await ctx.route('**://i.ytimg.com/**',r=>r.fulfill({status:200,contentType:'image/png',body:png}));
+      await ctx.route('**/api/**',async r=>{
+        const url=new URL(r.request().url()),method=r.request().method();
+        const json=data=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)});
+        if(url.pathname==='/api/account')return json({ok:true,subject:principal.subjectId,email:'audit@example.test'});
+        if(url.pathname!=='/api/workspace')return json({ok:true,items:[],shares:[]});
+        if(method==='GET'){
+          const view=url.searchParams.get('view'),tree=url.searchParams.get('tree');
+          let body;
+          if(view==='open')body=await service.readOpen(principal,tree);
+          else if(view==='summary')body=await service.readSummary(principal);
+          else if(tree)body=await service.readTree(principal,tree);
+          else{await held;body=await service.read(principal);}
+          return json({...body,writeSubjectBound:true});
+        }
+        writes.push(method);
+        return json({ok:true,revision:2,savedAt:at});
+      });
+      const page=await ctx.newPage();
+      page.on('pageerror',e=>errors.push(String(e)));
+      await page.goto(origin+'/v41/?account=1#my/shelf',{waitUntil:'commit'});
+      await page.waitForFunction(()=>(window.LT41?.trees||[]).some(tree=>tree.previewStub)
+        &&!!document.querySelector('#view')?.contentDocument?.querySelector('#shelfRail button[data-book-id="t0"]'),null,{timeout:30000});
+      assert.equal(await page.evaluate(()=>window.LT41?.writable===true),false,tag+' 미리보기는 쓰기 잠금이다');
+      await page.frameLocator('#view').locator('#shelfRail button[data-book-id="t0"]').click();
+      await page.frameLocator('#view').locator('#readerScreen.active').waitFor({state:'visible',timeout:10000});
+      await previewSettled(page);
+      const frame=page.frames().find(f=>/track32-bookshelf/.test(f.url()));
+      const dragCover=async()=>{
+        const cover=await frame.locator('.book-cover-face').boundingBox();
+        assert.ok(cover,tag+' 표지가 보인다');
+        const cx=cover.x+cover.width/2,cy=cover.y+cover.height/2;
+        await page.mouse.move(cx,cy);await page.mouse.down();
+        for(let i=1;i<=8;i++)await page.mouse.move(cx+i*30,cy,{steps:2});
+        await page.mouse.up();
+        // 미리보기 동안 셸은 회원 주소(#my/…)를 쓰지 않는다 — 보이는 화면이 책인지로 판정한다.
+        await page.waitForFunction(()=>{
+          const f=[...document.querySelectorAll('#view, #view-next')].find(x=>!x.hidden&&x.getClientRects().length>0);
+          try{return /book/.test(location.hash)&&f?.contentWindow?.location.pathname.endsWith('/track59-sketchbook.html')&&!!f.contentDocument?.querySelector('#pageLabel');}catch{return false;}
+        },null,{timeout:20000}).catch(async error=>{
+          const diagnostic=await page.evaluate(()=>{
+            const f=document.querySelector('#view'),d=f?.contentDocument;
+            return {hash:location.hash,path:f?.contentWindow?.location.pathname,hidden:f?.hidden,writable:window.LT41?.writable,stubs:(window.LT41?.trees||[]).filter(t=>t.previewStub).length,
+              reader:d?.querySelector('#readerScreen')?.className,book3d:d?.querySelector('#book3d')?.className,progress:d?.querySelector('#book3d')?.style.getPropertyValue('--open-progress'),
+              next:document.querySelector('#view-next')?.contentWindow?.location.pathname,nextHidden:document.querySelector('#view-next')?.hidden,loading:document.querySelector('#stage-loading')?.hidden===false};
+          }).catch(e=>({diagnosticError:String(e)}));
+          console.error('SHELF_1920_DRAG',JSON.stringify({tag,diagnostic,errors,writes}));
+          throw error;
+        });
+      };
+      await dragCover();
+      await page.waitForTimeout(600);
+      assert.equal(await page.evaluate(()=>(window.LT41?.trees||[]).some(tree=>tree.previewStub)),true,tag+' 끄는 동안 아직 미리보기였다(전체 읽기를 붙잡음)');
+      assert.deepEqual(writes,[],tag+' 미리보기 중 표지 끌기로 저장 요청이 나가지 않는다');
+      release();
+      await page.waitForFunction(()=>window.LT41?.writable===true&&!(window.LT41.trees||[]).some(tree=>tree.previewStub),null,{timeout:30000});
+      await page.waitForFunction(()=>location.hash.startsWith('#my/book'),null,{timeout:10000});
+      await page.waitForTimeout(800);
+      assert.deepEqual(writes,[],tag+' 미리보기 동안 막힌 쓰기가 전체 문서가 온 뒤 뒤늦게 나가지 않는다');
+      assert.deepEqual(errors,[],tag+' 화면 오류 없음(표지 끌기 예외 포함)');
+    }finally{release();await ctx.close();}
+  });
   if(!process.env.LT_SHELF_OPEN_FILTER||process.env.LT_SHELF_OPEN_FILTER==='keyboard')await t.test('서재 열기 라디오 화살표·Enter·Space와 누름 범위',async()=>{
     for(const width of [390,1440]){
       const {ctx,page,state,errors}=await makeContext('preview',width,'night');

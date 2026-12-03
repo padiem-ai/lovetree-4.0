@@ -350,7 +350,7 @@ $('handle-form')?.addEventListener('submit',async event=>{
 // (프레임 문서 속성 + lt41-page-turn 메시지)이다.
 function currentPageTurn(){return readPageTurn(localStorage);}
 function applyPageTurnToFrame(frame){
- const message=frameMessage('pageTurn',currentPageTurn()==='on');
+ const message=frameMessage('pageTurn',currentPageTurn());
  try{frame.contentDocument?.documentElement?.setAttribute('data-lt-page-turn',currentPageTurn());}catch{}
  sendToFrame(frame,message);
 }
