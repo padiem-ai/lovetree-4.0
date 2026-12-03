@@ -36,7 +36,7 @@ let rememberedShareId='';
 const rememberShare=()=>{const match=/^#(?:share|visit)\/([^/?]+)/.exec(hashNow());if(match)rememberedShareId=decodeURIComponent(match[1]);};
 rememberShare();
 if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('hashchange',rememberShare);
-const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||'',explicit:query.has('scope')||query.has('share'),artist:query.get('artist')||'',explicitArtist:query.has('artist')};};
+const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||'',moment:query.get('moment')||'',explicit:query.has('scope')||query.has('share'),artist:query.get('artist')||'',explicitArtist:query.has('artist')};};
 // #1843: 트리 둘러보기의 공개 주인 조건은 주소를 기준으로 한다.
 const ownerHash=()=>{const match=/^#explore(?:\?(.*))?$/.exec(hashNow());return match?String(new URLSearchParams(match[1]||'').get('owner')||'').trim().toLowerCase():'';};
 const followHash=()=>/^#explore\?/.test(hashNow())&&new URLSearchParams(hashNow().split('?')[1]).get('scope')==='follow';
@@ -150,7 +150,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('lt41:viewer-hide',()=>{viewerHide.refresh();refreshHiddenFeed();});
  function refreshHiddenFeed(){render();moments?.reloadHidden();}
  // 주소(#)의 가수·범위를 먼저 적용한다. 주소에 없는 것은 이 기기에 기억한 값으로 연다(#1845 2번).
- const applyMomentsAddress=scope=>{if(!scope)return;if(scope.explicitArtist)moments?.applyArtist?.(scope.artist);else moments?.applyRememberedArtist?.();if(scope.explicit)moments?.applyScope(scope.scope,scope.share);else moments?.applyRemembered?.();};
+ const applyMomentsAddress=scope=>{if(!scope)return;if(scope.explicitArtist)moments?.applyArtist?.(scope.artist);else moments?.applyRememberedArtist?.();if(scope.explicit)moments?.applyScope(scope.scope,scope.share,scope.moment);else moments?.applyRemembered?.();};
  let currentTab='trees',hashGuard=false;
  const writeHash=value=>{
   if(typeof history==='undefined'||typeof history.pushState!=='function'||typeof history.replaceState!=='function')return;
@@ -222,7 +222,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  narrowRow?.addEventListener?.('change',fitTopRow);
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('resize',fitTopRow);
  paintTreeScope();
- const ownerBar=el('div','community-owner-filter'),ownerLabel=el('strong','community-owner-label'),ownerClear=el('button','community-owner-all','전체 보기');
+ const ownerBar=el('div','community-owner-filter'),ownerLabel=el('strong','community-owner-label'),ownerClear=el('button','community-owner-all','전체');
  ownerClear.type='button';
  ownerBar.append(ownerLabel,ownerClear);treePanel?.querySelector('.community-results')?.before(ownerBar);
  // #1443: @아이디는 그 사람의 개인 페이지로 간다.
@@ -514,13 +514,13 @@ if(Array.isArray(state.list)){draw();return;}
   panel.append(reportForm,block);
   const handle=publicOwnerHandle(item.owner);
   if(handle){
-   const hideOwner=el('button','community-link','이 기록자 안 보기');
+   const hideOwner=el('button','community-link','이 사람 안 보기');
    hideOwner.type='button';hideOwner.hidden=!canHide();
    hideOwner.onclick=()=>{
     if(!canHide()){requireLogin?.({force:true,host:panel});return;}
     const undo=viewerHide.hide('owner',handle,{title:handle});if(!undo)return;
     if(item===visitItem)closeDialog(preview);else historyLayers.dismiss('tree-preview');refreshHiddenFeed();
-    notify?.('이 기록자를 안 보기로 했어요 ·',{hold:true,action:{label:'되돌리기',run:()=>{if(undo())refreshHiddenFeed();}}});
+    notify?.('이 사람을 안 보기로 했어요 ·',{hold:true,action:{label:'되돌리기',run:()=>{if(undo())refreshHiddenFeed();}}});
    };
    details.ontoggle=()=>{
     if(!details.open)return;

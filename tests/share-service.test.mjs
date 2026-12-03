@@ -129,7 +129,7 @@ test('preview is non-mutating and explicit create exposes one projected tree onl
  assert.equal(publicRead.status,200);assert.equal(publicRead.headers['cache-control'],'no-store, max-age=0');
  assert.equal(publicRead.body.tree.id,made.body.share.id,'공개 트리 손잡이는 내부 트리 id가 아니라 공유 id다');
  assert.deepEqual(Object.keys(publicRead.body.share).sort(),['entryMomentId','id','view']);
- assert.deepEqual(Object.keys(publicRead.body.tree).sort(),PUBLIC_TREE_FIELDS.filter(key=>!['coverMode','paths'].includes(key)).sort());
+ assert.deepEqual(Object.keys(publicRead.body.tree).sort(),PUBLIC_TREE_FIELDS.filter(key=>!['coverMode','coverScene','paths'].includes(key)).sort());
  assert.equal(JSON.stringify(publicRead.body).includes(first.id),false,'주인 내부 트리 id는 응답에 없다');
  assert.equal('treeId' in publicRead.body.share,false,'공유 요약에 내부 treeId가 없다');
  assert.equal(publicRead.body.tree.moments[0].url,'');
@@ -214,7 +214,7 @@ test('공개 투영은 허용 목록 밖 필드를 버리고 내부 트리 id를
  moment.mediaMetadata={title:'영상 제목',channel:'영상 채널',source:'private.example',thumbnail:'https://front.test/api/media/private-thumb.jpg',vertical:true,width:1080,height:1920,futureMediaField:'future-media-value'};
  const projected=projectSharedTreeFromScan({state:{trees:[source]}},source.id,'public-share-id');
  assert.equal(projected.tree.id,'public-share-id');
- assert.deepEqual(Object.keys(projected.tree).sort(),PUBLIC_TREE_FIELDS.filter(key=>!['coverMode','paths'].includes(key)).sort());
+ assert.deepEqual(Object.keys(projected.tree).sort(),PUBLIC_TREE_FIELDS.filter(key=>!['coverMode','coverScene','paths'].includes(key)).sort());
  assert.deepEqual(Object.keys(projected.tree.moments[0]).sort(),['createdAt','date','emotion','id','keywords','links','mediaMetadata','note','parentId','relation','title','url']);
  assert.deepEqual(Object.keys(projected.tree.moments[0].mediaMetadata).sort(),['channel','height','title','vertical','width']);
  assert.deepEqual(projected.tree.moments[0].links,[]);

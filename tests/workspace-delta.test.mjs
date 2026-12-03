@@ -962,6 +962,8 @@ async function storedReadResponses() {
 }
 
 // 바꾸기 전 main(beb9d4b1)에서 뽑은 값이다. 응답 본문을 일부러 바꾸는 변경이면 LT_1871_PRINT_DIGESTS=1로 새 값을 뽑아 까닭과 함께 바꾼다.
+// #2017: 방문 읽기 a·mid·x는 서재 책 줄(shelf[])에 영상 표지 줄(videoCover)이 더해져 새 값이다. 기존 표지 줄(cover)은 그대로이고,
+// 화면은 시험 보기(cover-thumb)가 켜졌을 때만 videoCover 를 읽는다(공유 읽기·워크스페이스 읽기는 그대로).
 const STORED_READ_DIGESTS = {
   '전체 읽기': { status: 200, sha: '18d3f439d77898f9137f3fba569dccde24281789310ef76fe97d0ee21f1f8824' },
   '첫 열기(작은 계정, 전체 본문)': { status: 200, sha: '18d3f439d77898f9137f3fba569dccde24281789310ef76fe97d0ee21f1f8824' },
@@ -969,11 +971,11 @@ const STORED_READ_DIGESTS = {
   '전체 읽기(큰 계정)': { status: 200, sha: '967df8480dcb76f73d33980cb29d0734e5574367599ae88dc91b0190cb85a252' },
   '읽을 수 없는 문서': { status: 500, sha: 'c58750bc7321e16bdcde2f9d2967bc189c1ab2a9c7e0bfb6e85eb7d682531dd5' },
   '공유 읽기 a': { status: 200, sha: '7f40de2e6f1df93a73f482995623ca45a22cbcd77fd2437a896313c88e9a6902' },
-  '방문 읽기 a': { status: 200, sha: '182e4deb60c237f3c4363cb4e429b219f225f4d6853005adb9b0b9ba569ab08c' },
+  '방문 읽기 a': { status: 200, sha: '2b7b806427ac5330cd619fdc85f4e6e28a46b778614d9ab8d0eafba176b9ac29' },
   '공유 읽기 mid': { status: 200, sha: '4878694b13d8174de33bc72e01c99c18aac55e4aa07cc7e22144b228615b5e33' },
-  '방문 읽기 mid': { status: 200, sha: '3841b24645eca89103232b2dfa944b6a4d104f37d09e7b3f6dd6a85c2112860c' },
+  '방문 읽기 mid': { status: 200, sha: 'cf68b615c2cdb4d2fde9a4ae45a1911dc2ebd41b2cdea5a535bca142d4f33cef' },
   '공유 읽기 x': { status: 200, sha: 'e78789a8aa2ec9e9479bc3bc447da4f4617150a38100bfe02537db1f2a9ae340' },
-  '방문 읽기 x': { status: 200, sha: 'b3a74236e93b539957ac5faa6776b06f12b846235ea00d2e4a71d8fa04b11cbd' },
+  '방문 읽기 x': { status: 200, sha: '6e11ff25a89652b5e5a79f6abd2de6fada1c2f76a8fd40722ce9a3756bba2ff4' },
   '공유 읽기 y': { status: 410, sha: '478f5623d5fab80a1733c66280164437eec3c9160f703f4a977670f6ae3a0af4' },
   '방문 읽기 y': { status: 410, sha: '478f5623d5fab80a1733c66280164437eec3c9160f703f4a977670f6ae3a0af4' },
   '공유 읽기 w': { status: 410, sha: '478f5623d5fab80a1733c66280164437eec3c9160f703f4a977670f6ae3a0af4' },

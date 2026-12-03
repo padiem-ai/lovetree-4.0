@@ -2,6 +2,7 @@
 // 데이터는 서버의 공개 방문 읽기만, 편집은 window.LT41.visitReadOnly 신호 하나로 막는다.
 import {visitSelectionRoute} from '../selection-location.mjs';
 import {setVisitMode,setVisitPrefs,setVisitTheme,isVisitMode} from '../visit-mode.mjs';
+import {playVisitDoor} from '../visit-mood.mjs';
 
 export const VISIT_FILES={shelf:'track32-bookshelf.html',tree:'track61-tree.html',book:'track59-sketchbook.html',board:'track58-pinboard.html',network:'track56-network.html'};
 
@@ -36,6 +37,7 @@ export function createOwnerVisitScreen({$,shareApi,load,show,writeLocation,setCu
  function hideBand(){document.body.classList.remove('owner-visit-screen');if(band)band.hidden=true;}
  async function leave(){
   token+=1;
+  playVisitDoor('exit');
   const next=fromApp?entryHash:'#u/'+handle;
   // 방문 중 보기를 옮기며 쌓인 기록과 방문으로 들어온 기록 한 칸을 되돌려 들어오기 전 화면으로 간다.
   const back=fromApp?entryHistoryLength-history.length-1:0;
@@ -89,7 +91,7 @@ export function createOwnerVisitScreen({$,shareApi,load,show,writeLocation,setCu
    return openShare(currentShareId,view);
   }
   handle=owner;
-  if(!active){entryHash=!initial?location.hash:'#u/'+owner;fromApp=!initial;entryScroll=fromApp?$('person-page')?.scrollTop??null:null;entryHistoryLength=history.length;active=true;snapshot=captureVisitStorage();}
+  if(!active){playVisitDoor('enter');entryHash=!initial?location.hash:'#u/'+owner;fromApp=!initial;entryScroll=fromApp?$('person-page')?.scrollTop??null:null;entryHistoryLength=history.length;active=true;snapshot=captureVisitStorage();}
   const my=++token,hash=location.hash;
   paintBand();
   const answer=await shareApi.readOwnerVisit(owner);

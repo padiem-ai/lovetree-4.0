@@ -249,6 +249,7 @@ export function createWritingRuntime(ctx){
     // 첫 여정 연결은 shell/journey.mjs, 공유·둘러보기·lt41-* 수신은 shell/messages.mjs가 맡는다(#231 1-B③-3).
     shellJourney=(0,ctx.lazyPanel)(()=>import('./journey.mjs').then(m=>m.createJourney({
       $:ctx.$,
+      deployTakeOver:()=>!!ctx.deploySwitch?.takeOver(),
       closePanels:()=>ctx.shellDialogs.closePanels(),
       syncTips:()=>(0,ctx.syncTreeTips)(),
       getCurrent:()=>ctx.current,

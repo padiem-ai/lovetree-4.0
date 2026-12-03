@@ -446,7 +446,7 @@ test('#1109 회원 기록 확인 중과 읽기 실패에도 빈 화면 탐색을
     if(state==='delayed'||state==='offline'){
      assert.equal(new URL(page.url()).hash,'#shelf','먼저 고른 서재 주소 유지');
      // #1940 4번: 읽기 실패는 로그아웃이 아니다 — 로그인하라고 하지 않고 실패와 '다시 시도'를 보인다.
-     assert.equal(await page.locator('#empty h1').textContent(),state==='offline'?'내 서재를 불러오지 못했어요':'아직 책장이 비어 있어요.');
+     assert.equal(await page.locator('#empty h1').textContent(),state==='offline'?'내 서재를 불러오지 못했어요':'아직 서재가 비어 있어요.');
      assert.equal(await page.locator('#empty-records').textContent(),state==='offline'?'다시 시도':'＋ 새 트리');
     }
     if(state==='offline')assert.equal(await page.locator('#account-avatar').isHidden(),true,'읽기 실패를 로그인 성공으로 보지 않는다');

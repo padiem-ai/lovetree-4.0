@@ -866,6 +866,18 @@ jobs:
           node --test --test-concurrency=1 tests/v41-home-card-1077.test.mjs
           echo "로그아웃 첫 화면 카드 가림 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #1907: 배포가 바뀌는 순간 열려 있는 화면의 복구 — 옛 판·새 판 전환을 흉내 내는 시험 서버로 옛 셸에 새 안쪽 화면이
+      # 붙지 않는지, 쓰던 내용을 기기에 담았다가 다시 연 뒤 되살리는지 본다. 빌드 결과(dist)로 돈다. 건너뜀=실패.
+      - name: 배포 전환 화면 시험(건너뜀=실패 — #1907)
+        env:
+          LT_DEPLOY_1907_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-shell-deploy-switch.test.mjs
+          echo "배포 전환 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
 
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}

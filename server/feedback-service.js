@@ -186,7 +186,7 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
   const rate=(key,limit,message)=>limiter.rate(key,limit,message);
   async function roleOf(principal){return principal&&admin?await admin.roleFor(principal):null;}
   async function notifyAudience(principal){if(!opsNotify)return null;try{return audienceForRole(await roleOf(principal));}catch{return null;}}
-  function notifySaved(kind,title,sourceId,audience){if(opsNotify&&audience)void opsNotify.notify({kind,audience,title,sourceId}).catch(()=>{});}
+  function notifySaved(kind,sourceId,audience){if(opsNotify&&audience)void opsNotify.notify({kind,audience,sourceId}).catch(()=>{});}
   async function isAdmin(principal){return await roleOf(principal)===ROLE_ADMIN;}
   async function requireAdmin(principal){if(!await isAdmin(principal))throw new ApiError(403,'admin_forbidden','관리자만 볼 수 있어요.');}
   async function isAiCustomer(principal){return await roleOf(principal)===ROLE_AI_CUSTOMER;}
@@ -261,7 +261,7 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
       client=>feedbackRepo.create({productId,subjectId,kind:'opinion',category,title:firstLine(masked),body:masked,context:sanitizeContext(context)},client),
       saved=>outboxEvent('new',{feedbackId:saved.id,body:masked,status:saved.status,isAiCustomer:isAi,accountSubjectId:subjectId,accountName,category,title:saved.title,createdAt:saved.createdAt})
     );
-    notifySaved('feedback_new',row.title||firstLine(masked),String(row.id),audience);
+    notifySaved('feedback_new','fb-'+row.id,audience);
     // #1273 6번: 보낸 직후 '내 의견' 목록에 같은 글을 바로 넣을 수 있게 저장된 값을 함께 돌려준다.
     return {id:row.id,status:row.status,createdAt:row.createdAt,kind:row.kind,category:row.category,title:row.title,body:row.body};
    },
@@ -282,11 +282,11 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
     const today=await feedbackRepo.todayJournal({productId,subjectId:principal.subjectId});
     if(today){
      const row=await feedbackRepo.update({productId,id:today.id,title:text,body:masked,score:value});
-     notifySaved('feedback_append',row.title||text,String(row.id),audience);
+     notifySaved('feedback_append','fb-'+row.id,audience);
      return {id:row.id,status:row.status,updated:true,createdAt:row.createdAt};
     }
     const row=await feedbackRepo.create({productId,subjectId:principal.subjectId,kind:'journal',category:'other',title:text,body:masked,score:value,journalDate:seoulDate(now())});
-    notifySaved('feedback_new',row.title||text,String(row.id),audience);
+    notifySaved('feedback_new','fb-'+row.id,audience);
     return {id:row.id,status:row.status,updated:false,createdAt:row.createdAt};
    },
 
@@ -344,7 +344,7 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
      outboxEvent('append',{feedbackId:post.id,body:reply.body,status,append:reply.body,isAiCustomer:isAi,accountSubjectId:principal.subjectId,accountName,createdAt:reply.createdAt,eventKey:'reply:'+reply.id}),
      status!==post.status?outboxEvent('status',{feedbackId:post.id,body:post.body,status,isAiCustomer:isAi,accountSubjectId:principal.subjectId,accountName,createdAt:reply.createdAt}):null
     ]);
-    notifySaved('feedback_append',post.title||firstLine(post.body),String(result.reply.id),audience);
+    notifySaved('feedback_append','fb-'+result.reply.id,audience);
     return {id:result.reply.id,postId:post.id,status:result.status,createdAt:result.reply.createdAt};
    },
 
