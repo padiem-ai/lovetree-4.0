@@ -134,3 +134,50 @@ AUTODEPLOY_ACCEPT_MIGRATIONS=<target_sha> /usr/local/sbin/lovetree-api-autodeplo
 - 수동: `state.json`의 `installed_sha`를 이전 SHA로 되돌리고(또는 그대로 두고) `install.sh --apply`로 설치하거나,
   `/var/lib/lovetree-api-autodeploy/backups/`의 tar를 풀고 `npm ci --omit=dev` 후 재기동한다.
 - 백업은 최근 5개만 남는다. 수동 백업(`/opt/padiem/lovetree-api/backups/`)은 지우지 않는다.
+
+## 매일 DB 덤프
+
+운영 서버에 매일 04:00 KST에 DB를 읽기만 하는 덤프(`pg_dump -Fc`)를 뜬다. 파일은 `lovetree-<UTC 시각>.dump` 이름으로 `/opt/padiem/lovetree-api/backups/daily/`에 쌓이고, 바깥 보관은 이 폴더의 새 파일을 읽는다.
+
+정리: 새 덤프가 최종 이름으로 바뀐 뒤에만 지운다. 대상은 이름이 정확히 `lovetree-YYYYMMDDTHHMMSSZ.dump`인 파일뿐이고, 이름순으로 가장 새 30개만 남긴다. 남길 개수는 `LOVETREE_BACKUP_KEEP`으로 바꿀 수 있고, 숫자가 아니거나 7보다 작으면 30으로 본다. `.partial` 파일, 다른 이름의 파일, 다른 폴더는 지우지 않는다. 덤프가 실패하면 아무것도 지우지 않는다.
+
+파일 세 개(저장소 원본 → 운영 설치 위치)
+- `db-daily-backup.sh` → `/usr/local/sbin/lovetree-db-daily-backup` (실행 권한 0755)
+- `lovetree-db-daily-backup.service` → `/etc/systemd/system/`
+- `lovetree-db-daily-backup.timer` → `/etc/systemd/system/`
+
+설치(운영 서버에서 한 번, 관리자 권한. 저장소를 받은 폴더에서 실행한다)
+
+```bash
+install -m 0755 deploy/host-com2/lovetree-api/db-daily-backup.sh /usr/local/sbin/lovetree-db-daily-backup
+install -m 0644 deploy/host-com2/lovetree-api/lovetree-db-daily-backup.service /etc/systemd/system/
+install -m 0644 deploy/host-com2/lovetree-api/lovetree-db-daily-backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now lovetree-db-daily-backup.timer
+```
+
+확인(타이머 상태와 폴더의 새 파일)
+
+```bash
+systemctl list-timers lovetree-db-daily-backup.timer --no-pager
+systemctl status lovetree-db-daily-backup.service --no-pager
+ls -l /opt/padiem/lovetree-api/backups/daily/ | tail -n 5
+journalctl -u lovetree-db-daily-backup.service -n 20 --no-pager
+```
+
+정상이면 로그에 `LOVETREE_DB_BACKUP=OK file=lovetree-….dump`가 남는다. 덤프 뒤에 정리가 돌았으면 `LOVETREE_DB_BACKUP_PRUNED=<지운 개수> kept=<남긴 개수>`가 함께 남는다.
+
+되살리기(시험 DB에 풀어 보는 순서. 운영 DB `lovetree`에는 풀지 않는다)
+
+```bash
+F=/opt/padiem/lovetree-api/backups/daily/lovetree-<UTC 시각>.dump
+pg_restore --list "$F" > /dev/null
+runuser -u postgres -- createdb lovetree_restore_check
+runuser -u postgres -- pg_restore --no-owner -d lovetree_restore_check "$F"
+runuser -u postgres -- psql -d lovetree_restore_check -c "select count(*) from information_schema.tables where table_schema = 'public';"
+runuser -u postgres -- dropdb lovetree_restore_check
+```
+
+시험 DB 확인이 끝나면 `dropdb`로 지운다. 운영 DB를 되살려야 하는 일은 이 절차가 아니라 CTO 지시를 따른다.
+
+끄는 법: `systemctl disable --now lovetree-db-daily-backup.timer`. 끄면 새 덤프가 멈춘다. 이미 있는 덤프는 자동으로 지우지 않는다.
