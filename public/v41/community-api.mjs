@@ -46,7 +46,8 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   socialStats:id=>call('/api/community/shares/'+encodeURIComponent(id)+'/stats'),
   favorite:(id,enabled)=>call('/api/community/shares/'+encodeURIComponent(id)+'/favorite',{method:enabled?'PUT':'DELETE'}),
   react:(id,enabled,kind)=>kind?call('/api/community/shares/'+encodeURIComponent(id)+'/reaction'+(enabled?'':'?kind='+encodeURIComponent(kind)),{method:enabled?'PUT':'DELETE',body:enabled?JSON.stringify({kind}):undefined}):call('/api/community/shares/'+encodeURIComponent(id)+'/reaction',{method:enabled?'PUT':'DELETE'}),
-  comments:id=>call('/api/community/shares/'+encodeURIComponent(id)+'/comments'),
+  // #1918 15번: 댓글은 최신 50개씩 — before 는 받은 마지막 쪽의 nextBefore 시각이다.
+  comments:(id,before='')=>call('/api/community/shares/'+encodeURIComponent(id)+'/comments'+(before?'?before='+encodeURIComponent(before):'')),
   // #1846 2단계: parentId가 있으면 그 댓글의 답글이다(한 단계 — 서버가 부모를 확인한다).
   comment:(id,body,parentId)=>call('/api/community/shares/'+encodeURIComponent(id)+'/comments',{method:'POST',headers:{'idempotency-key':key('comment')},body:JSON.stringify(parentId?{body,parentId}:{body})}),
   removeComment:(id,scope)=>call(commentPath(id,scope),{method:'DELETE'}),

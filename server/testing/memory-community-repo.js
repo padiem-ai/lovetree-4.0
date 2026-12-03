@@ -151,10 +151,13 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   async setReaction({productId,shareId,subjectId,enabled,kind='heart'}){const value=key(productId,shareId,subjectId,kind);if(enabled){reactionSet.add(value);reactionTimes.set(value,now());}else{reactionSet.delete(value);reactionTimes.delete(value);}},
   async isBlocked({productId,blockerSubjectId,blockedSubjectId}){return blocks.has(key(productId,blockerSubjectId,blockedSubjectId))||blocks.has(key(productId,blockedSubjectId,blockerSubjectId));},
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
-  async listComments({productId,shareId,limit}){
+  async listComments({productId,shareId,limit,before=null,beforeId=null}){
+   // 쪽 경계와 정렬은 같은 비교(코드 단위)를 쓴다 — PostgreSQL 의 (created_at, comment_id) 행 비교와 같은 뜻.
+   const cmpText=(x,y)=>{const a=String(x),b=String(y);return a<b?-1:a>b?1:0;};
    const rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment');
    const parents=rows.filter(v=>!v.parentId&&(v.status==='visible'||(v.status==='deleted'&&rows.some(r=>r.parentId===v.id&&r.status==='visible'))))
-    .sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).slice(0,limit);
+    .filter(v=>!before||String(v.createdAt)<String(before)||(String(v.createdAt)===String(before)&&String(v.id)<String(beforeId||'')))
+    .sort((a,b)=>cmpText(b.createdAt,a.createdAt)||cmpText(b.id,a.id)).slice(0,limit);
    const ids=new Set(parents.map(v=>v.id));
    return [...parents,...rows.filter(v=>v.parentId&&ids.has(v.parentId)&&v.status==='visible')].map(copy);
   },

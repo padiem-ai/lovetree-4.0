@@ -279,7 +279,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    );
    return !!(rows[0]?.blocked);
   },
-  async listComments({productId,shareId,limit=50}){
+  async listComments({productId,shareId,limit=50,before=null,beforeId=null}){
    // 트리 단위 댓글만 — 순간 댓글(대상 칸 'moment')은 moment-community-postgres.js listMomentComments 가 맡는다.
    // #1846 2단계: 일반 댓글(부모 없음)은 지금처럼 최신순으로 고르되, 지워진 부모라도 답글이 남아 있으면
    // 자리 표시로 함께 준다. 답글은 고른 부모들의 것만 오래된 순으로 붙이고, 부모 없는 답글은 내보내지 않는다.
@@ -289,8 +289,9 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
         AND (c.status='visible' OR (c.status='deleted' AND EXISTS(
           SELECT 1 FROM lovetree_community_comments r
            WHERE r.product_id=c.product_id AND r.parent_id=c.comment_id AND r.status='visible')))
-      ORDER BY c.created_at DESC LIMIT $3`,
-    [productId,shareId,limit]
+        AND ($4::timestamptz IS NULL OR (c.created_at, c.comment_id) < ($4::timestamptz, $5::text))
+      ORDER BY c.created_at DESC, c.comment_id DESC LIMIT $3`,
+    [productId,shareId,limit,before,beforeId]
    );
    const ids=parents.map(row=>row.comment_id);
    if(!ids.length)return [];

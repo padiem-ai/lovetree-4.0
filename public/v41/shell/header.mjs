@@ -116,7 +116,8 @@ function renderHeaderLayout({publicReading,tree}) {
       social.id='lt-visitor-social';
       social.textContent='댓글·반응';
       social.setAttribute('aria-haspopup','dialog');
-      social.onclick=()=>document.dispatchEvent(new Event('lt41-visit-community'));
+      // #1967: 창 모듈(community-panel)이 아직 붙지 않았으면 누른 것을 모아 두었다가, 붙을 때 한 번 연다. 신호를 버리지 않는다.
+      social.onclick=()=>{if(globalThis.LT41_COMMUNITY_READY)document.dispatchEvent(new Event('lt41-visit-community'));else globalThis.LT41_COMMUNITY_QUEUED=true;};
       label.append(social);
     }
   }else{

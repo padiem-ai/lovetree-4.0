@@ -70,6 +70,7 @@ const embedSrc=(id,item={},{autoplay=true,resumeAt=null,noFullscreen=false}={})=
 
 import {orderTreeMoments} from './community-moments-order.mjs';
 import {createViewerHide} from './community-viewer-hide.mjs';
+import {collectPages} from './community-paging.mjs';
 import {mountSameMomentAppeal} from './same-moment-appeal.mjs';
 import {ownerExploreUrl,publicOwnerHandle} from './community-api.mjs';
 import {personHash} from './person-route.mjs';
@@ -771,7 +772,8 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  async function openTreePicker(){
   treePicker.hidden=false;treePickerOptions.replaceChildren(el('p','community-muted','공개 트리를 불러오는 중이에요.'));
   treePickerSearch.value='';
-  const answer=await api.discover({limit:50,sort:'newest'});
+  // #1918 15번: 트리 고르기는 서버가 한 번에 24개만 주므로 다음 쪽을 이어 받는다(예전에는 최신 24개 안에서만 찾았다).
+  const answer=await collectPages(cursor=>api.discover({limit:24,sort:'newest',cursor}));
   if(treePicker.hidden)return;
   publicTreeChoices=(answer.ok&&Array.isArray(answer.items)?answer.items:[]).filter(safeTree);
   paintTreeChoices();

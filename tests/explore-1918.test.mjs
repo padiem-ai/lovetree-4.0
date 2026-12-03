@@ -227,3 +227,41 @@ test('#1918 40번(화면): 회원 목록은 개수 상한 없이 모두 보인�
  assert.equal(store.count(),600);
  assert.equal(store.entries().length,600);
 });
+
+// 15번(댓글): 댓글은 최신 50개씩 나눠 준다. 다음 묶음은 nextBefore 시각으로 이어 받고, 겹치는 댓글은 없다.
+test('#1918 15번: 댓글 60개는 50개와 이전 묶음 10개로 나눠 받고, 모두 한 번씩만 나온다', async () => {
+  let tick = Date.parse(CLOCK);
+  const clock = () => (tick += 1000); // 서비스 시계(밀리초)
+  const repoClock = () => new Date(clock()).toISOString(); // 저장소 시계(ISO 문자열 — 실제 저장소와 같다)
+  const workspaceRepo = createMemoryWorkspaceRepo();
+  const workspace = createWorkspaceService({ repo: workspaceRepo, productId: PRODUCT });
+  const tree = createTree({ subject: '윤슬', title: '첫 무대', note: '다시', emotion: '설렘', date: '2026-11-01', url: PHOTO }, CLOCK);
+  await workspace.write(principal('alice'), { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-c' });
+  const shareRepo = createMemoryShareRepo();
+  let share = await shareRepo.create({ productId: PRODUCT, shareId: SHARE, subjectId: 'alice', treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount: 3 });
+  share = await shareRepo.setDiscoverable({ productId: PRODUCT, subjectId: 'alice', shareId: share.shareId, discoverable: true });
+  const communityRepo = createMemoryCommunityRepo({ now: repoClock });
+  communityRepo.seedShares([share]);
+  let id = 0;
+  const service = createCommunityService({ communityRepo, shareRepo, workspaceRepo, productId: PRODUCT, admin: { roleFor: async () => null }, makeId: () => String(++id).padStart(24, 'c'), now: clock, handleRepo });
+  const authenticate = async request => { const subjectId = request.headers?.account; if (!subjectId) throw new ApiError(401, 'unauthenticated', 'login'); return principal(subjectId); };
+  const handle = createCommunityHandler({ authenticate, service, productId: PRODUCT });
+  for (let i = 0; i < 60; i++) {
+    // 한 사람이 분당 20개까지라 작성자를 셋으로 나눈다
+    const made = await call(handle, 'POST', `/api/community/shares/${SHARE}/comments`, { account: 'bob' + (i % 3), key: 'k-page-' + String(i).padStart(4, '0'), body: { body: '댓글 ' + i } });
+    assert.equal(made.status, 201, '댓글 ' + i);
+  }
+  const first = await call(handle, 'GET', `/api/community/shares/${SHARE}/comments`, { account: 'bob' });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.comments.length, 50, '첫 쪽은 최신 50개');
+  assert.ok(first.body.nextBefore, '더 있으면 다음 시각을 준다');
+  const second = await call(handle, 'GET', `/api/community/shares/${SHARE}/comments`, { account: 'bob', query: 'before=' + encodeURIComponent(first.body.nextBefore) });
+  assert.equal(second.status, 200);
+  assert.equal(second.body.comments.length, 10, '나머지 10개');
+  assert.equal(second.body.nextBefore, null, '끝이면 다음 시각이 없다');
+  const seen = [...first.body.comments, ...second.body.comments].map(row => row.id);
+  assert.equal(new Set(seen).size, 60, '겹치지 않고 모두 나온다');
+  const bogus = await call(handle, 'GET', `/api/community/shares/${SHARE}/comments`, { account: 'bob', query: 'before=not-a-date' });
+  assert.equal(bogus.status, 200, '잘못된 시각은 처음 쪽으로 본다(오류로 닫지 않는다)');
+  assert.equal(bogus.body.comments.length, 50);
+});
