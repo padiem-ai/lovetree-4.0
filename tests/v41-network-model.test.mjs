@@ -476,3 +476,16 @@ process.stdout.write(JSON.stringify(out));`;
     assertDensePoints(fits[i], box, { name: `${name}/${n}/time`, count: n });
   }
 });
+
+// #1924 55번: 지도(꼬리표 묶음)는 클래식 스크립트라 tags.mjs를 부를 수 없어 열쇠 규칙을 옮겨 적었다 — 그 사본이
+// 밑줄(_)까지 지워 '카리_나'와 '카리나'를 한 묶음으로 셌다(순간 목록 걸러 보기·꼬리표 정리·graph-model은 다른 칸).
+// 같은 값 쌍을 tags.mjs tagKey와 지도 묶음에 함께 넣어 결과가 같은지 본다.
+test('#1924 55번 지도 꼬리표 묶음은 tags.mjs tagKey와 같은 열쇠로 센다', async () => {
+  const { tagKey } = await import('../public/v41/tags.mjs');
+  const pairs = [['Super Shy', 'super shy.'], ['카리_나', '카리나'], ['ＳＵＰＥＲ', 'super'], ['“민지”', '민지'], ['a  b', 'a b'], ['under_score', 'under score'], ['x.y', 'xy'], ['_', 'a']];
+  for (const [a, b] of pairs) {
+    const moments = [{ id: 'a', keywords: ['멤버:' + a] }, { id: 'b', keywords: ['멤버:' + b] }];
+    const together = M.tagGroups(moments).hubs.length === 1;
+    assert.equal(together, !!tagKey(a) && tagKey(a) === tagKey(b), `'${a}'·'${b}': 지도 묶음과 꼬리표 열쇠가 같다`);
+  }
+});
