@@ -86,6 +86,8 @@ function communityMethods(path) {
 }
 const ALLOWED = new Map([
   ['/api/account', new Set(['GET'])],
+  // #2001: 저장본을 그리기 전에 지금 세션의 계정 식별자만 묻는 가벼운 읽기(GET만).
+  ['/api/subject', new Set(['GET'])],
   ['/api/account/handle', new Set(['GET', 'PUT'])],
   ['/api/account/delete', new Set(['POST'])],
   ['/api/media', new Set(['GET', 'POST'])],

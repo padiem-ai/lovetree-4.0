@@ -727,7 +727,8 @@ test('#1871 첫 열기(세션): 작은 계정은 요청 한 번, 미리보기를
   const painted = [];
   const second = open({ api: small.api, cacheStorage: cache, openTreeId: () => null, onState: state => painted.push(state) });
   await second.start();
-  assert.deepEqual(small.requests, ['GET /api/workspace'], '저장본으로 그린 뒤에는 전체 읽기만 한다');
+  // #2001: 저장본을 그리기 전에 "지금 세션이 그 계정이다"를 확인하는 요청이 한 번 앞선다(진짜 서버 길로 /api/subject 가 usr_x 를 답한다).
+  assert.deepEqual(small.requests, ['GET /api/subject', 'GET /api/workspace'], '저장본으로 그리기 전에 계정 확인 한 번, 그 뒤에는 전체 읽기만 한다');
   assert.equal(painted.length, 2, '저장본 한 번, 서버본 한 번');
   // 로그아웃(401): 한 번만 묻고 로그인 안내로 간다.
   const asked = [];

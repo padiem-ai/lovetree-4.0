@@ -37,8 +37,10 @@ function paintPublicFollow(){
 }
   // #465 4: 동그라미 깜빡임 — 계정 정보를 불러오는 동안 '나'였다가 글자로 바뀐다.
   // 저장본(#408)의 표시 이름과 직전에 그린 글자(localStorage 한 글자, 로그아웃 때 지움)로 먼저 그린다.
-   const lastLetter = () => { try { return localStorage.getItem('lt41.avatarLetter') || ''; } catch { return ''; } };
-  const rememberLetter = (letter) => { try { if (letter && letter !== '나') localStorage.setItem('lt41.avatarLetter', letter); else localStorage.removeItem('lt41.avatarLetter'); } catch { /* 저장소 접근 불가 */ } };
+  // #2001: 직전 글자는 계정에 묶어 둔다(lt41.avatarLetterOf = 계정 식별자) — 같은 기기에 다른 계정이 들어왔을 때 지난 계정의 글자가
+  // '나' 대신 보이지 않게 한다. 계정을 모르거나 다르면 쓰지 않는다.
+  const lastLetter = (subject) => { try { return subject && localStorage.getItem('lt41.avatarLetterOf') === subject ? (localStorage.getItem('lt41.avatarLetter') || '') : ''; } catch { return ''; } };
+  const rememberLetter = (letter, subject) => { try { if (letter && letter !== '나' && subject) { localStorage.setItem('lt41.avatarLetter', letter); localStorage.setItem('lt41.avatarLetterOf', subject); } else { localStorage.removeItem('lt41.avatarLetter'); localStorage.removeItem('lt41.avatarLetterOf'); } } catch { /* 저장소 접근 불가 */ } };
 
 function renderHeaderLayout({publicReading,tree}) {
   const root=document.body;
@@ -259,11 +261,11 @@ function renderAccount(){
  const view=accountPresentation({owned,email:accountEmail,name:prefs.displayName||deps.getCachedName?.()||''});
  const accent=owned?normalizeAccentColor(prefs.accentColor):'';
  const login=$('account-entry'),avatar=$('account-avatar');
- if(view.mode==='login'){login.hidden=false;login.textContent='로그인';login.removeAttribute('aria-label');avatar.hidden=true;avatar.textContent='';avatar.removeAttribute('data-accent');const init=$('account-initial');if(init){init.textContent='';init.removeAttribute('data-accent');}const mail=$('account-email');if(mail){mail.textContent='';mail.removeAttribute('title');}closeAccountMenu();try{localStorage.removeItem('lt41.avatarLetter')}catch{}}
- else{const shown=view.initial==='나'?(lastLetter()||view.initial):view.initial;
+ if(view.mode==='login'){login.hidden=false;login.textContent='로그인';login.removeAttribute('aria-label');avatar.hidden=true;avatar.textContent='';avatar.removeAttribute('data-accent');const init=$('account-initial');if(init){init.textContent='';init.removeAttribute('data-accent');}const mail=$('account-email');if(mail){mail.textContent='';mail.removeAttribute('title');}closeAccountMenu();rememberLetter('');}
+ else{const letterOf=(()=>{try{return getMember()?.snapshot()?.subject||null}catch{return null}})();const shown=view.initial==='나'?(lastLetter(letterOf)||view.initial):view.initial;
  login.hidden=true;avatar.hidden=false;avatar.textContent=shown;avatar.setAttribute('aria-label',view.ariaLabel);avatar.title=deps.getAccountTip?.()||'내 계정';avatar.dataset.accent=accent;
  const init=$('account-initial');if(init){init.textContent=shown;init.dataset.accent=accent;}
- const mailEl=$('account-email');mailEl.textContent=view.label;mailEl.title=view.title;mailEl.setAttribute('aria-label',view.title);rememberLetter(shown);}
+ const mailEl=$('account-email');mailEl.textContent=view.label;mailEl.title=view.title;mailEl.setAttribute('aria-label',view.title);rememberLetter(shown,letterOf);}
   // #368: 설정 "프로필" 묶음도 같은 이메일 값을 쓴다(셸이 넘긴 콜백).
   deps.onEmailChange?.(accountEmail);}
 function openAccountMenu(via='keyboard'){

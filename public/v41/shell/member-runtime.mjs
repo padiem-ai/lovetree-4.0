@@ -7,7 +7,7 @@ import {phase} from "../perf-phase.mjs";
 import {createPreviewGate} from "./preview-gate.mjs";
 import {createWorkspaceApi, setMemberRefreshStarted} from "../api.mjs";
 import {createMemberSession} from "../member-session.mjs";
-import {clearCachedWorkspace, readCachedWorkspace, readLoginSubject, forgetLoginSubject} from "../workspace-cache.mjs";
+import {clearCachedWorkspace, readCachedWorkspace, readLoginSubject, forgetLoginSubject, classifySubject} from "../workspace-cache.mjs";
 import {parseSelectionRoute,memberStartupView,ownerSelectionRoute,accountPosition,rememberAccountPosition,resolveAccountPosition,stashPendingOwnerRoute,pendingOwnerRoute,takePendingOwnerRoute} from "../selection-location.mjs";
 import {accountPresentation,treePickerLabel,treePickerText,treeViewsVisible,writeMenuLabel,headerState,headerPartsFor,readTipsSeen,writeTipsSeen,tipsWanted,unsavedNoticeText,FIRST_TREE_TIPS,homeCenterState,homeStartLoginUrl,readTheme,readLoginIntent,writeTheme,nextTheme,themeButtonLabel,themeButtonAriaLabel,themePressed,appliedTheme,applyThemeAttribute,LOGIN_INTENTS,readPageTurn,writePageTurn,readBookDisplay,writeBookDisplay,bookDisplayVisible,readShelfView,writeShelfView,shelfViewVisible} from "../header-state.mjs";
 import {parseJourneyRoute,journeyRouteDecision} from "../first-journey.mjs";
@@ -178,7 +178,9 @@ export function createMemberRuntime(ctx){
     const route=active.scope==='owner'?active:pendingOwnerRoute(sessionStorage);
     const view=route?route.view:(active.scope==='screen'&&active.explicit?active.view:null);
     if(!['shelf','tree','board','book'].includes(view))return undefined;
-    return route?.treeId||accountPosition(localStorage,readLoginSubject(localStorage))?.treeId||null;
+    // #2001: 표식 계정의 마지막 위치는 지금 세션이 그 계정으로 확인되지 않았을 때(다른 계정·로그인 풀림) 쓰지 않는다.
+    const marker=readLoginSubject(localStorage),kind=classifySubject(session?.identity?.(),marker);
+    return route?.treeId||(kind==='other'||kind==='out'?null:accountPosition(localStorage,marker)?.treeId)||null;
    };
    // 미리보기 화면이 그려질 때까지만 전체 문서 적용을 미룬다(shell/preview-gate.mjs — 4초 상한의 까닭이 거기 있다).
    const afterPreview=createPreviewGate({target:window,eventName:MSG.viewReady,hasScreen:()=>generation===ctx.loadGeneration&&!!window.LT41});
