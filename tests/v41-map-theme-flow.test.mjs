@@ -408,6 +408,30 @@ test('지도 테마 변경 완료와 추가 프레임의 단일 그리기', { sk
   }
 });
 
+// #1942 28번: 지도 아래 도구 묶음(첫 순간 보기·−·＋·묶음·전체 맞춤) 단추는 위 도구 줄 알약과 같은 모서리다(네모 12px였다). 1440·390 밤.
+test('#1942 28번 지도 아래 도구 묶음 단추는 알약 모서리(1440·390 밤)', { skip: REQUIRE ? false : skip, timeout: 60000 }, async () => {
+  if (skip) assert.fail('필수 지도 화면 시험을 실행할 브라우저가 없다');
+  const server = await serve(), base = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const width of [1440, 390]) {
+      const live = await openMap(browser, base, { width, appTheme: 'night' });
+      try {
+        const m = await live.frame.evaluate(() => [...document.querySelectorAll('#mobileRibbon > button')]
+          .filter(b => b.getClientRects().length && getComputedStyle(b).display !== 'none')
+          .map(b => ({ text: b.textContent.trim(), h: Math.round(b.getBoundingClientRect().height), r: parseFloat(getComputedStyle(b).borderTopLeftRadius) })));
+        assert.ok(m.length >= 3, width + ': 아래 도구 묶음 단추가 보인다(' + m.length + '개)');
+        for (const b of m) assert.ok(b.r >= b.h / 2, width + ": '" + b.text + "' 모서리 " + b.r + 'px가 높이 ' + b.h + 'px의 절반 이상(알약)');
+        assert.deepEqual(live.errors, [], width + ': 지도 화면 오류 0');
+      } finally { await live.context.close(); }
+    }
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 // #1919 2: 넓은 화면(1440×900) 지도에서 ⋯ 메뉴가 '내 트리 한눈에' 판의 제목을 가리지 않는다. 메뉴는 제목 아래에 열리고 항목은 그대로다.
 const mapHostPage = (tree) => '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>지도 호스트</title></head><body data-member="in" data-record-source="server"><script>window.LT41={source:"server",writable:true,owned:true,tree:' + JSON.stringify(tree) + ',trees:[' + JSON.stringify(tree) + '],exampleMedia:{},momentId:"m1"};</script><iframe src="/v41/views/track56-network.html" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>';
 async function serveMapHost(tree) {
