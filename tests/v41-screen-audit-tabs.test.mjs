@@ -509,15 +509,40 @@ test('#657 후속 261202: #1951 3 떠 있는 카드는 제목이 같거나 겹�
       const cards = await h.frame.locator('#orbit').evaluate(el => [...el.shadowRoot.querySelectorAll('.card.mine')].map((c, i) => ({ i, label: c.querySelector('.caption span')?.textContent || '', moment: /[?&]m=([^&"]+)/.exec(c.querySelector('img')?.getAttribute('src') || '')?.[1] || '' })));
       assert.equal(cards.length, 8, '내 카드 여덟 장이 떠 있다: ' + JSON.stringify(cards));
       const frameBox = await h.page.locator('#view').boundingBox();
+      // 카드 창을 열고 닫는 동안 궤도 그림이 다시 그려지며 카드가 크게 움직인다 — 그 사이에 누르면 재 두었던 자리에서 옆 카드가 눌린다(#1951).
+      // 누르기 전에 카드 자리를 두 번(100ms 간격) 재어 같아질 때까지 기다린다(최대 8초).
+      // 궤도가 캔버스에 그려지는 동안에는 제품의 시험 갈고리(canvasSettled)로 그림이 끝났는지도 함께 본다.
+      const orbitSnap = () => h.frame.locator('#orbit').evaluate(el => ({
+        canvas: !!el.ownerDocument.querySelector('.world.lt-canvas'),
+        settled: !!el.ownerDocument.defaultView.__LT_ORBIT_TEST__?.canvasSettled(),
+        rects: [...el.shadowRoot.querySelectorAll('.card.mine')].map(c => { const r = c.querySelector('.surface').getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; })
+      }));
+      const sameRects = (a, b) => a.length === b.length && a.every((r, i) => ['l', 't', 'w', 'h'].every(k => Math.abs(r[k] - b[i][k]) <= .5));
+      const waitOrbitSettled = async () => {
+        let prev = await orbitSnap();
+        const until = Date.now() + 8000;
+        while (Date.now() < until) {
+          await h.page.waitForTimeout(100);
+          const next = await orbitSnap();
+          if (sameRects(prev.rects, next.rects) && (next.settled || !next.canvas)) return;
+          prev = next;
+        }
+      };
       const opened = [];
       let real = 0;
       for (const card of cards) {
+        await waitOrbitSettled();
         const point = await h.frame.locator('#orbit').evaluate((el, i) => {
           const root = el.shadowRoot, node = [...root.querySelectorAll('.card.mine')][i], r = node.querySelector('.surface').getBoundingClientRect();
+          // 궤도가 캔버스에 그려지는 동안에는 카드가 캔버스 밑에 있어(pointer-events도 없다) elementsFromPoint 로 카드를 찾을 수 없다 — 그때는 그 순간 잰 자리에서 위에 겹친 다른 카드가 없는 점을 고른다.
+          const onCanvas = !!el.ownerDocument.querySelector('.world.lt-canvas');
+          const above = onCanvas ? [...root.querySelectorAll('.card.mine')].filter(c => c !== node && Number(c.style.zIndex) >= Number(node.style.zIndex)) : [];
+          const free = (x, y) => !above.some(c => { const o = c.querySelector('.surface').getBoundingClientRect(); return x >= o.left && x <= o.right && y >= o.top && y <= o.bottom; });
           for (let a = 1; a <= 7; a++) for (let b = 1; b <= 7; b++) {
             const x = r.left + r.width * a / 8, y = r.top + r.height * b / 8;
             if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
-            if (root.elementsFromPoint(x, y).find(e => e.closest?.('.card'))?.closest('.card') === node) return { x, y };
+            // 그 자리에서 정말 이 카드가 맨 위에 있어야 한다 — 가운데 최근 순간 카드처럼 카드 위에 얹힌 요소가 있으면 그 요소가 눌린다.
+            if (onCanvas ? free(x, y) : root.elementsFromPoint(x, y)[0]?.closest?.('.card') === node) return { x, y };
           }
           return null;
         }, card.i);
