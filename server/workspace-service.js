@@ -57,8 +57,17 @@ export function readStoredDocument(doc, now = new Date().toISOString()) {
     accepted.push(single);
     originals.set(single.id, raw);
   }
-  // 트리별 검증을 통과한 목록은 전체 검사도 통과한다 — 마지막 검사는 inbox 정리를 위한 것이다.
-  return { state: validateState({ version: 1, trees: accepted, prefs: doc.prefs }), quarantined, originals };
+  // #1871: 문서 전체를 한 번 더 검증하지 않는다. 트리마다 검증을 통과했고 같은 id·트리 상한은 위에서 걸렀으므로
+  // 다시 검증해도 트리는 그대로이고, 남는 일은 문서 단위 정리 둘뿐이다 — inbox는 앞선 트리 하나만 참(validateState와 같은 규칙),
+  // 설정은 normalizePrefs. 예전(전체 다시 검증)과 결과가 글자까지 같은지는 tests/workspace-delta.test.mjs가 고정한다.
+  let inboxSeen = false;
+  const trees = accepted.map(tree => {
+    if (!tree.inbox) return tree;
+    if (inboxSeen) return { ...tree, inbox: false };
+    inboxSeen = true;
+    return tree;
+  });
+  return { state: { version: 1, trees, prefs: normalizePrefs(doc.prefs) }, quarantined, originals };
 }
 
 // 저장 본문·삭제 뒤 문서에 서버가 보관 중인 격리 트리 원본을 다시 붙인다. 읽을 수 없어 빠진 트리와 같은 id의

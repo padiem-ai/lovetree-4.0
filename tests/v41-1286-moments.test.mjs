@@ -1845,3 +1845,80 @@ test('#1935 짧은 화면 세로 영상: 작게·크게 단추 — 재생 끊김
     }
   } finally { await browser.close(); console.log('#1935-a2 ' + report.join('\n#1935-a2 ')); }
 });
+
+// #1963: #1950의 휴대폰 쇼츠 띠 배치(주인 알약 위 띠·단추 아래 줄)를 화면 JS가 첫 그림 뒤에 정해, 390에서 영상 판이 y 48→100→128로
+// 두 번 내려갔다(CLS 0.34, 매일 밤 첫 머리줄 시험의 '둘러보기 순간 390 손님' 칸). 첫 그림부터 마지막 자리에 있고 영상 크기는 그대로인지 본다.
+test('#1963 쇼츠 390 손님·회원: 첫 그림 뒤 영상 판 이동 0, 영상 크기 그대로(밤·정원, 느림 포함)', { skip: REQUIRE ? false : skip, timeout: 400000 }, async (t) => {
+  if (skip) assert.fail(skip);
+  const tree = createTree({ subject: '일상', title: '첫 순간', date: '2026-11-20', emotion: '기쁨', note: '시험 데이터', url: '' }, '2026-11-20T00:00:00.000Z');
+  const workspace = { revision: 1, state: { version: 1, trees: [tree], prefs: {} }, subject: '시험계정-1963s', writeSubjectBound: true, savedAt: '2026-11-23T00:00:00.000Z' };
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const cases = [];
+  for (const theme of ['night', 'garden']) for (const member of [false, true]) cases.push({ theme, member, slow: false });
+  for (const member of [false, true]) cases.push({ theme: 'night', member, slow: true });
+  try {
+    for (const { theme, member, slow } of cases) {
+      const key = `390 ${theme} ${member ? '회원' : '손님'}${slow ? ' 느림(CPU 4배·로그인 응답 450ms)' : ''}`;
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+      try {
+        await ctx.addInitScript((themeId) => {
+          try { localStorage.setItem('lt41.theme', themeId); } catch {}
+          window.__media1963 = []; window.__shift1963s = [];
+          try {
+            new PerformanceObserver((list) => {
+              for (const e of list.getEntries()) if (!e.hadRecentInput) window.__shift1963s.push({ v: e.value, nodes: (e.sources || []).map((s) => (s.node && typeof s.node.className === 'string' ? s.node.className.split(' ')[0] : '?') + ' ' + Math.round(s.previousRect.y) + '→' + Math.round(s.currentRect.y)) });
+            }).observe({ type: 'layout-shift', buffered: true });
+          } catch {}
+          const sample = () => {
+            const media = document.querySelector('#community-moments-panel .moments-media');
+            const r = media && media.getBoundingClientRect();
+            if (r && r.width > 0 && r.height > 0) {
+              const box = [Math.round(r.x * 10) / 10, Math.round(r.y * 10) / 10, Math.round(r.width * 10) / 10, Math.round(r.height * 10) / 10];
+              const last = window.__media1963[window.__media1963.length - 1];
+              if (!last || last.join() !== box.join()) window.__media1963.push(box);
+            }
+            if (performance.now() < 9000) requestAnimationFrame(sample);
+          };
+          requestAnimationFrame(sample);
+        }, theme);
+        await ctx.route('**/*', async (route) => {
+          const u = new URL(route.request().url());
+          if (u.origin !== base) return u.hostname === 'i.ytimg.com' ? THUMB(route) : route.abort();
+          if (u.pathname === '/api/workspace') {
+            await new Promise((ok) => setTimeout(ok, slow ? 450 : 180));
+            return member ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }) : route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthorized"}' });
+          }
+          if (u.pathname === '/api/account') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, email: 'qa@example.invalid', subject: workspace.subject }) });
+          if (u.pathname === '/api/public/moments') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items, total: items.length, groups: GROUPS }) });
+          if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
+          return route.continue();
+        });
+        const page = await ctx.newPage();
+        if (slow) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
+        await page.goto(`${base}/v41/${member ? '?account=1' : ''}#explore/moments`, { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => !!document.querySelector('#community-moments-panel .moments-stage')?.dataset.ltMomentsId, null, { timeout: 30000 });
+        if (member) await page.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: 30000 });
+        await page.waitForTimeout(slow ? 2500 : 1200);
+        const state = await page.evaluate(() => {
+          const stage = document.querySelector('#community-moments-panel .moments-stage');
+          return { boxes: window.__media1963, shifts: window.__shift1963s, stageWidth: stage.clientWidth, bands: stage.dataset.ltMomentsBands || '' };
+        });
+        const first = state.boxes[0], last = state.boxes.at(-1);
+        const moved = Math.max(...first.map((v, i) => Math.abs(v - last[i])));
+        const cls = state.shifts.reduce((sum, e) => sum + e.v, 0);
+        const mediaShifts = state.shifts.filter((e) => e.nodes.some((n) => n.startsWith('moments-media')));
+        t.diagnostic(JSON.stringify({ key, first, last, moved, cls: +cls.toFixed(6), bands: state.bands }));
+        assert.ok(moved <= 0.5, `${key}: 첫 그림 뒤 영상 판이 ${moved}px 움직였다 — ${JSON.stringify(state.boxes)}`);
+        assert.equal(mediaShifts.length, 0, `${key}: 영상 판 레이아웃 이동이 없다 — ${JSON.stringify(mediaShifts)}`);
+        assert.ok(cls <= 0.01, `${key}: 쇼츠 CLS ${cls.toFixed(6)}가 0.01을 넘었다 — ${JSON.stringify(state.shifts)}`);
+        assert.ok(Math.abs(last[2] - (state.stageWidth - 16)) <= 1, `${key}: 영상 판 폭은 카드 폭 그대로(${state.stageWidth - 16}px) — ${last[2]}`);
+        assert.ok(Math.abs(last[3] - last[2] * 16 / 9) <= 1, `${key}: 세로 영상은 9:16 크기 그대로 — ${last[2]}x${last[3]}`);
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

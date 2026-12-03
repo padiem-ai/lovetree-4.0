@@ -527,14 +527,14 @@ function fakeIdentity({ failRemoveTimes = 0, listFails = false } = {}) {
   return state;
 }
 
-function buildWithIdentity(fake) {
+function buildWithIdentity(fake, { authenticate = null } = {}) {
   const repo = createMemoryAccountRepo();
   seedAll(repo);
   let deleteAllCalls = 0;
   const original = repo.deleteAll.bind(repo);
   repo.deleteAll = async (...args) => { deleteAllCalls += 1; return original(...args); };
   const verified = { productId: PRODUCT, subjectId: USER };
-  const rawAuth = async () => verified;
+  const rawAuth = authenticate || (async () => verified);
   const account = createAccountService({ repo, productId: PRODUCT, now: () => new Date(CLOCK) });
   const guard = createDeletedAccountGuard({ authenticate: rawAuth, account, productId: PRODUCT });
   const workflow = createSharedAccountDeletionWorkflow({
@@ -617,7 +617,7 @@ test('#1977 연결 상태를 확인하지 못하면 GET /api/account는 503이�
 //   이미 파기된 계정도 새 잠금으로 complete 를 다시 부르면 같은 성공으로 답한다(#7648). abort 는 잠금을 푼다.
 // 실제 운영 Identity·Auth에는 요청하지 않는다.
 const TIMEOUT = () => new DOMException('The operation was aborted due to timeout', 'TimeoutError');
-function fakeCommonAccount({ completeFailures = [] } = {}) {
+function fakeCommonAccount({ completeFailures = [], removeFailures = 0 } = {}) {
   const state = {
     links: [{ product_id: PRODUCT, product_user_id: 'usr_lovetree', state: 'active' }],
     identitySubject: 'active',
@@ -634,6 +634,7 @@ function fakeCommonAccount({ completeFailures = [] } = {}) {
       return Response.json({ ok: true, links: state.identitySubject === 'active' ? state.links : [] });
     }
     if (path.endsWith('/remove_product_link')) {
+      if (removeFailures > 0) { removeFailures -= 1; return Response.json({ ok: false }, { status: 503 }); }
       if (state.identitySubject === 'deleted') {
         return Response.json({ ok: true, removed: false, remaining_links: 0, common_account_deleted: true, revoked_sessions: 0, already_deleted: true });
       }
@@ -761,3 +762,70 @@ test('#1977-2 다른 제품 연결이 남아 있으면 다시 눌러도 공통 �
   assert.equal(again.body.commonAccountDeleted, false);
   assert.equal(fake.links.some(link => link.product_id === 'other-service'), true);
 });
+
+// #1977: 탈퇴가 연결 해제(#1986 상태)나 최종 파기(#2009 상태)에서 멈춘 뒤 세션이 끝나 다시 로그인한 경우.
+// 가짜 Auth 세션: Auth 준비(prepare)가 이 계정의 세션을 모두 끊는다. 다시 로그인은 로그인 매핑이 남아 있고 잠금이 없을 때만 된다.
+// 다시 로그인한 새 세션으로도 작업공간은 탈퇴 기록 때문에 401 이고, GET /api/account 는 남은 단계를 알려 주며,
+// 같은 확인으로 남은 단계만 끝낼 수 있어야 한다. (서버는 고치지 않았다 — 이 동작을 지킨다. 화면 쪽은 tests/v41-account-settings.test.mjs.)
+function withSessions(fake) {
+  const sessions = new Set();
+  let next = 0;
+  const fetchCommon = fake.fetch;
+  fake.fetch = async (url, init) => {
+    if (new URL(url).pathname === '/internal/account-delete/prepare') sessions.clear();
+    return fetchCommon(url, init);
+  };
+  return {
+    login() {
+      if (fake.authAccount !== 'active' || fake.authLock) return null;
+      const id = 'sess_' + (++next);
+      sessions.add(id);
+      return id;
+    },
+    authenticate: async (request) => {
+      const id = String(request?.headers?.cookie ?? '').replace(/^session=/, '');
+      if (!sessions.has(id)) throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.');
+      return { productId: PRODUCT, subjectId: USER };
+    }
+  };
+}
+const as = (session, request) => ({ ...request, headers: { ...(request.headers || {}), cookie: 'session=' + session } });
+
+for (const [mode, label, options, pendingKey] of [
+  ['unlink', '연결 해제 실패(#1986 상태)', { removeFailures: 1 }, 'pendingUnlink'],
+  ['final', '최종 파기 실패(#2009 상태)', { completeFailures: ['error'] }, 'pendingFinal']
+]) {
+  test('#1977 ' + label + ' 뒤 세션이 끝나 다시 로그인해도 남은 단계를 알려 주고 같은 확인으로 그 단계만 끝낸다', async () => {
+    const fake = fakeCommonAccount(options);
+    const auth = withSessions(fake);
+    const { repo, handle, deleteAllCalls } = buildWithIdentity(fake, { authenticate: auth.authenticate });
+    const first = auth.login();
+    assert.ok(first, '처음 로그인');
+    const failed = await handle(as(first, { method: 'POST', path: '/api/account/delete', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({ confirm: PHRASE }) }));
+    assert.equal(failed.status, 503);
+    assert.equal(failed.body.error.code, mode === 'unlink' ? 'shared_account_unavailable' : 'shared_account_final_pending');
+    // Auth 준비가 세션을 끊었다 — 옛 세션은 더 쓸 수 없다(15분 뒤 새로 고침도 안 된다).
+    assert.equal((await handle(as(first, { method: 'GET', path: '/api/account', headers: {} }))).status, 401);
+    // 실패 뒤 잠금이 풀려 로그인 매핑으로 다시 로그인된다.
+    const again = auth.login();
+    assert.ok(again, '다시 로그인된다');
+    const workspace = await handle(as(again, { method: 'GET', path: '/api/workspace', headers: {} }));
+    assert.equal(workspace.status, 401);
+    assert.equal(workspace.body.error.code, 'account_deleted', '화면이 이 코드를 보고 남은 단계를 묻는다');
+    const account = await handle(as(again, { method: 'GET', path: '/api/account', headers: {} }));
+    assert.equal(account.status, 200);
+    assert.equal(account.body[pendingKey], true);
+    assert.equal(account.body.confirmKind, 'phrase');
+    assert.equal(JSON.stringify(account.body).includes(USER), false, '응답에 subject 값이 실렸다');
+    fake.calls.length = 0;
+    const finished = await handle(as(again, { method: 'POST', path: '/api/account/delete', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({ confirm: PHRASE }) }));
+    assert.equal(finished.status, 200);
+    assert.equal(finished.body.alreadyDeleted, true);
+    assert.equal(finished.body.commonAccountDeleted, true);
+    assert.deepEqual(fake.calls, mode === 'unlink' ? [LIST, AUTH_PREPARE, REMOVE, AUTH_COMPLETE] : [LIST, AUTH_PREPARE, AUTH_COMPLETE], '이미 끝난 단계는 다시 하지 않는다');
+    assert.equal(deleteAllCalls(), 1, '자료 삭제는 한 번만 한다');
+    assert.equal(repo.rowCount('lovetree_workspaces', USER), 0);
+    assert.equal(fake.authAccount, 'deleted');
+    assert.equal(auth.login(), null, '끝나면 다시 로그인할 수 없다');
+  });
+}
