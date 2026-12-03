@@ -43,6 +43,8 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   isFollowing:handle=>call('/api/community/follows/'+encodeURIComponent(handle)),
   myFavorites:()=>call('/api/community/me/favorites'),
   myFollows:()=>call('/api/community/me/follows'),
+  // #1865 3단계: 내 트리의 공개 주소(로그인 전용). 내 화면의 같은 순간 공감 줄이 이 주소로 묻는다.
+  myPublicTrees:()=>call('/api/community/me/public-trees'),
   socialStats:id=>call('/api/community/shares/'+encodeURIComponent(id)+'/stats'),
   favorite:(id,enabled)=>call('/api/community/shares/'+encodeURIComponent(id)+'/favorite',{method:enabled?'PUT':'DELETE'}),
   react:(id,enabled,kind)=>kind?call('/api/community/shares/'+encodeURIComponent(id)+'/reaction'+(enabled?'':'?kind='+encodeURIComponent(kind)),{method:enabled?'PUT':'DELETE',body:enabled?JSON.stringify({kind}):undefined}):call('/api/community/shares/'+encodeURIComponent(id)+'/reaction',{method:enabled?'PUT':'DELETE'}),

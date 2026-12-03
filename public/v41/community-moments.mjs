@@ -71,7 +71,7 @@ const embedSrc=(id,item={},{autoplay=true,resumeAt=null,noFullscreen=false}={})=
 import {orderTreeMoments} from './community-moments-order.mjs';
 import {createViewerHide} from './community-viewer-hide.mjs';
 import {collectPages} from './community-paging.mjs';
-import {mountSameMomentAppeal} from './same-moment-appeal.mjs';
+import {mountSameMomentAppeal,myPublicShares} from './same-moment-appeal.mjs';
 import {ownerExploreUrl,publicOwnerHandle} from './community-api.mjs';
 import {personHash} from './person-route.mjs';
 import {visitEntryRoute} from './selection-location.mjs';
@@ -500,6 +500,19 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  },{root:panel.closest?.('dialog')||null,threshold:[0,0.5,0.51,1]}):null;
  observer?.observe(card);
  const current=()=>items[index]||null;
+ // #1865 3단계: '내 순간'은 공개 트리에 있는 순간만 같은 줄을 묻는다. 공유 주소만 남은 나만 보기·비공개 트리의
+ // 순간은 줄도 숫자 요청도 없다(공개 주소 목록은 탭에서 한 번만 읽는다).
+ let appealTurn=0;
+ function showSameMoment(item){
+  const turn=++appealTurn;
+  if((followScope?'follow':ownerScope?'owner':scope)!=='mine'){void sameMomentAppeal.show(item.shareId,item.id);return;}
+  sameMomentAppeal.clear();
+  if(!item.shareId)return;
+  void myPublicShares(globalThis.window,api||undefined).then(trees=>{
+   if(turn!==appealTurn||current()!==item||![...trees.values()].includes(String(item.shareId)))return;
+   void sameMomentAppeal.show(item.shareId,item.id);
+  },()=>{});
+ }
  function previewCard(item){
   const title=item.title||'제목 없는 순간',treeTitle=item.treeTitle||'트리';
   const button=el('button','moments-preview-card');button.type='button';button.dataset.momentKey=momentFeedKey(item);
@@ -588,7 +601,10 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  // 어느 경우든 틀은 예전에 그 그림이 카드 안에 그려지던 크기와 같다(카드에 맞춰 넣은 크기).
  function frameAspect(width,height){
   const item=current();
-  if(item&&playableMomentVideoId(item))return media.dataset.orientation==='landscape'?16/9:9/16;
+  // #1963: 아직 순간을 받기 전(첫 그림)에는 쇼츠의 기본인 세로 영상 9:16 틀로 자리를 잡는다(CSS 기본값과 같다).
+  // 글 카드 비율로 먼저 그리면 순간이 오는 순간 영상 판이 한 번 더 내려가 CLS가 0.34까지 났다.
+  if(!item)return 9/16;
+  if(playableMomentVideoId(item))return media.dataset.orientation==='landscape'?16/9:9/16;
   if(posterFallback.hidden&&!poster.hidden&&poster.naturalWidth>0&&poster.naturalHeight>0)return poster.naturalWidth/poster.naturalHeight;
   return width/Math.max(1,height-BAND_PX*2);
  }
@@ -1041,7 +1057,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   noteLine.textContent=item.note||'';
   noteLine.setAttribute('aria-expanded','false');noteLine.setAttribute('aria-label','설명 펼치기');
   noteLine.hidden=!item.note;
-  void sameMomentAppeal.show(item.shareId,item.id);
+  showSameMoment(item);
   renderScopeChips();
   // 지금 것 + 다음 것만 iframe — 다음 것은 autoplay=0, mute=1로 준비한다.
   clearFrames();
@@ -1309,6 +1325,8 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   }
   if(scope!=='tree')scopeShareId=sharedContext||scopeShareId;
   renderScopeChips();
+  // #1963: 순간을 받기 전에도 띠 배치를 먼저 정해 첫 그림부터 영상 판을 마지막 자리에 둔다.
+  paintBands();
   if(!items.length&&!loading&&!ownerFinished)void load();
   else {render();if(items.length||ownerFinished){const paintedToken=token;onPaint?.(() => paintedToken === token && (!stage.hidden||!ownerEnd.hidden));}}
  }

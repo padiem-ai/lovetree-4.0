@@ -18,6 +18,9 @@ import {visitSelectionRoute,visitEntryRoute} from '../selection-location.mjs';
 import {isVisitSelectionRoute} from '../selection-location.mjs';
 import {memberPrefs} from '../member-session.mjs';
 
+// #1865 3단계: 공유·공개 상태가 바뀌면 내 화면이 기억한 '내 공개 트리 주소'를 지워 다음 화면이 새로 묻게 한다.
+const forgetOwnPublicTrees=()=>void import('../same-moment-appeal.mjs').then(m=>m.forgetMyPublicShares(window)).catch(()=>{});
+
 // 261118 대표 지적 2차 5: 서재 화면이 알려 준 '마지막에 본 트리'(가운데 책의 트리).
 // 서재 화면에서 콕·보드·지도 탭을 누르면 이 트리로 열린다(shell.mjs의 data-view 눌림에서 쓴다).
 let shelfTreeId = '';
@@ -424,6 +427,7 @@ export function createMessages(deps) {
           revoke.disabled = true;
           const answer = await shareApi.revoke(item.id);
           if (!answer.ok) { $('share-feedback').textContent = shareFailure(answer); revoke.disabled = false; return; }
+          forgetOwnPublicTrees();
           $('share-feedback').textContent = '공유를 취소했어요. 새 요청은 즉시 차단됩니다.';
           if ($('share-url').dataset.shareId === item.id) { $('share-created').hidden = true; }
           // 이어 불러온 오래된 주소도 화면에 남기고 '지난 주소'로 이동시킨다.
@@ -545,6 +549,7 @@ export function createMessages(deps) {
     $('share-feedback').textContent = '공유 주소를 만들고 있어요.';
     const answer = await shareApi.create({...payload, previewToken: sharePreviewToken});
     if (!answer.ok) { $('share-feedback').textContent = shareFailure(answer); button.disabled = false; return; }
+    forgetOwnPublicTrees();
     const url = shareUrlFor(answer.share.id, answer.share.view);
     $('share-url').value = url;
     $('share-url').dataset.shareId = answer.share.id;
@@ -608,6 +613,7 @@ export function createMessages(deps) {
     const treeId = window.LT41?.tree?.id;
     if (!treeId) { $('share-feedback').textContent = '공개 상태를 바꿀 트리를 먼저 열어 주세요.'; return; }
     const answer = await shareApi.setTreeVisibility(treeId, next);
+    if (answer.ok) forgetOwnPublicTrees();
     $('share-feedback').textContent = answer.ok
       ? (next === 'private' ? '이 트리를 나만 보기로 바꿨어요.' : '이 트리를 공개로 바꿨어요.')
       : (answer.message || '공개 상태를 바꾸지 못했어요.');

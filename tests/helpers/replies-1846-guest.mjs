@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
@@ -59,5 +60,5 @@ test('#1846 2단계 로그아웃 — 답글도 보통 댓글과 같은 안내, �
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,'가로 넘침 0');
    if(CAPTURE)await page.screenshot({path:CAPTURE+'/390-night-logout-reply.png',animations:'disabled'});
   }finally{await ctx.close();}
- }finally{await browser.close();await new Promise(done=>server.close(done));}
+ }finally{await closeAll(()=>browser.close(),()=>closeServer(server));}
 });

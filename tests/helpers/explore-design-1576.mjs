@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
@@ -111,7 +112,6 @@ test('#1576 둘러보기 목록·미리보기·순간 아이콘 크기', {skip:u
   if(output)await writeFile(join(output,'measurements.json'),JSON.stringify(records,null,2));
   if(!measureOnly)assert.deepEqual(problems,[],problems.join('\n'));
  }finally{
-  await browser.close();
-  await new Promise(ok=>server.close(ok));
+  await closeAll(()=>browser.close(),()=>closeServer(server));
  }
 });
