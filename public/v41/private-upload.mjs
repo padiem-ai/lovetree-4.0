@@ -47,7 +47,7 @@ export function mountPrivateUpload({form,assets,getSubject,getState,onChange,onU
     try{await onUploaded(url);}catch(error){status.textContent=error?.message||'표지 만들기를 마치지 못했어요. 내가 올린 사진·영상에서 다시 고를 수 있어요.';}
     return;
    }
-   form.elements.url.value=result.media.url;onChange();status.textContent='첨부 파일을 보관했어요. 아래 저장하기를 눌러 순간에 연결해 주세요.';fileInput.value='';file=null;id=null;setName('');
+   form.elements.url.value=result.media.url;onChange();status.textContent='첨부 파일을 보관했어요. 아래 저장을 눌러 순간에 연결해 주세요.';fileInput.value='';file=null;id=null;setName('');
   }finally{controller=null;setBusy(false);}
  }
  // 파일을 고르는 즉시 검증하고 올린다. 따로 '파일 올리기'를 누르지 않는다.
