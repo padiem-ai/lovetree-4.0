@@ -917,6 +917,96 @@ test('#1977·#2033 탈퇴가 다 끝난 계정에는 안내 한 줄만, 그냥 �
   } finally { await browser.close(); }
 });
 
+// #2001: 같은 기기에 지난 계정(A)의 저장본과 로그인 표식이 남은 채 서버가 다른 계정(B)으로 답하거나 로그인이 풀려 있으면,
+// 서버가 작업공간을 답하기 전에 A 의 트리 제목·가수 이름이 첫 화면·서재·트리·보드·책에 먼저 그려졌다. 저장본은 "지금 세션이 그 계정이다"가
+// 확인된 뒤에만 그린다 — 같은 계정이면 확인 직후, 확인 요청이 실패하면 지금처럼 그린다. 서버 응답은 가짜다(작업공간 응답을 붙잡아 전·후를 본다).
+test('#2001 지난 계정 A 의 저장본은 다른 계정(B)·손님 화면에 서버 답 전·후 모두 보이지 않고, 같은 계정이면 확인 직후 보인다', { skip: skip952 || undefined, timeout: 290000 }, async () => {
+  const secret = tag => {
+    let tree = createTree({ subject: tag + '가수비밀', title: tag + '계정비밀트리', note: '', emotion: '설렘', date: '2026-11-18', url: '' }, '2026-11-18T00:00:00Z');
+    tree = addMoment(tree, { title: tag + '계정비밀순간', note: tag + '계정비밀메모', emotion: '설렘', date: '2026-11-18', url: '' }, tree.moments[0].id, '2026-11-18T00:01:00Z');
+    return { version: 1, trees: [tree], prefs: { displayName: '' } };
+  };
+  const workspaceBody = tag => JSON.stringify({ revision: 1, savedAt: '2026-11-18T00:02:00Z', state: secret(tag), subject: 'acct_' + tag.toLowerCase(), writeSubjectBound: true });
+  const MARK = /A계정비밀|A가수비밀/g;
+  // 모든 프레임(열린 그림자 뿌리 포함)의 글자와 셸이 든 트리 제목에서 A 의 내용을 센다.
+  const countA = async page => {
+    let n = 0;
+    for (const frame of page.frames()) {
+      try { n += await frame.evaluate(source => { const re = new RegExp(source, 'g'); const parts = [document.body?.innerText || '']; const walk = root => { for (const el of root.querySelectorAll('*')) if (el.shadowRoot) { parts.push(el.shadowRoot.textContent || ''); walk(el.shadowRoot); } }; walk(document); return (parts.join('\n').match(re) || []).length; }, MARK.source); } catch { /* 이동 중인 프레임 */ }
+    }
+    n += await page.evaluate(source => ((window.LT41?.trees || []).map(t => t.title + ' ' + t.subject).join(' ').match(new RegExp(source, 'g')) || []).length, MARK.source).catch(() => 0);
+    return n;
+  };
+  const browser = await chromium952.launch({ headless: true });
+  const server = await serve({});
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    let mode = 'A', subjectMode = 'answer', gate = null, release = () => {}, asked = 0;
+    await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+    await ctx.route('**/auth/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
+    await ctx.route('**/api/subject', route => {
+      asked += 1;
+      if (subjectMode === 'abort') return route.abort();
+      if (mode === 'guest') return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unauthenticated' } }) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ subject: 'acct_' + mode.toLowerCase() }) });
+    });
+    let workspaceUrls = [];
+    await ctx.route('**/api/workspace*', async route => {
+      if (route.request().method() !== 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 2, savedAt: '2026-11-18T00:03:00Z' }) });
+      workspaceUrls.push(route.request().url());
+      if (gate) await gate;
+      if (mode === 'guest') return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unauthenticated' } }) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: workspaceBody(mode) });
+    });
+    const page = await ctx.newPage();
+    // A 로 써서 저장본과 로그인 표식을 남긴다(앱이 직접 남긴 것을 그대로 가져다 쓴다).
+    await page.goto(base + '/v41/?account=1#home', { waitUntil: 'load' });
+    await page.waitForFunction(() => (window.LT41?.trees || []).some(t => t.title.startsWith('A')), null, { timeout: 20000 });
+    await page.waitForFunction(() => !!localStorage.getItem('lovetree.v41.workspace-cache:acct_a'), null, { timeout: 10000 });
+    const snapshot = await page.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); o[k] = localStorage.getItem(k); } return o; });
+    assert.equal(snapshot['lovetree.v41.login-subject'], 'acct_a', 'A 의 로그인 표식이 남았다');
+    // A 가 마지막으로 보던 위치(트리 id)도 기기에 남아 있다 — 다른 계정이 확인되면 이 id 로 안쪽 화면을 열지 않는다.
+    const aTreeId = await page.evaluate(() => window.LT41.trees[0].id);
+    snapshot['lovetree.v41.account-positions.v1'] = JSON.stringify({ version: 1, entries: [{ subject: 'acct_a', treeId: aTreeId, momentId: '', view: 'tree' }] });
+    const reopen = async (hash, who, subject = 'answer') => {
+      await page.goto(base + '/v41/__none__', { waitUntil: 'load' });
+      await page.evaluate(values => { localStorage.clear(); sessionStorage.clear(); for (const [k, v] of Object.entries(values)) localStorage.setItem(k, v); }, snapshot);
+      mode = who; subjectMode = subject; asked = 0; workspaceUrls = [];
+      gate = new Promise(resolve => { release = resolve; });
+      await page.goto(base + '/v41/?account=1' + hash, { waitUntil: 'load' });
+    };
+    for (const hash of ['#home', '#my/shelf', '#my/tree', '#my/board', '#my/book']) {
+      // 같은 계정: 확인 직후 저장본이 서버 답 전에 보인다(이 시험이 저장본을 알아볼 수 있다는 증거).
+      await reopen(hash, 'A');
+      await page.waitForFunction(() => (window.LT41?.trees || []).some(t => t.title.startsWith('A')), null, { timeout: 10000 });
+      assert.ok(asked >= 1, hash + ' 같은 계정: 계정 확인 요청을 보냈다');
+      assert.ok(await countA(page) > 0, hash + ' 같은 계정: 서버 답 전에 A 저장본이 보인다');
+      release();
+      // 확인 요청이 실패하면 지금처럼 저장본이 보인다.
+      await reopen(hash, 'A', 'abort');
+      await page.waitForFunction(() => (window.LT41?.trees || []).some(t => t.title.startsWith('A')), null, { timeout: 10000 });
+      release();
+      // 다른 계정·손님: 서버 답 전에도, 온 뒤에도 A 의 내용 0개.
+      for (const who of ['B', 'guest']) {
+        await reopen(hash, who);
+        await page.waitForTimeout(1800);
+        assert.ok(asked >= 1, hash + ' ' + who + ': 계정 확인 요청을 보냈다');
+        assert.equal(await countA(page), 0, hash + ' ' + who + ': 서버 답 전 A 의 내용 0개');
+        assert.deepEqual(workspaceUrls.filter(url => url.includes(aTreeId)), [], hash + ' ' + who + ': A 의 트리 id 로 안쪽 화면을 열지 않는다');
+        release();
+        if (who === 'B') await page.waitForFunction(() => (window.LT41?.trees || []).some(t => t.title.startsWith('B')), null, { timeout: 15000 });
+        else await page.waitForFunction(() => document.body.dataset.member === 'out', null, { timeout: 15000 });
+        await page.waitForTimeout(800);
+        assert.equal(await countA(page), 0, hash + ' ' + who + ': 서버 답 뒤 A 의 내용 0개');
+        if (who === 'B') assert.ok(await page.evaluate(() => !!localStorage.getItem('lovetree.v41.workspace-cache:acct_a')), hash + ' B: A 의 저장본은 없애지 않는다');
+      }
+    }
+    await ctx.close();
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
+});
+
+
 // #1426: 설정의 '팔로우한 사람' 목록 — 숨긴 기록자 목록(#1972)의 반대 짝. 줄마다 @아이디와 '팔로우 끊기',
 // 누르면 확인 없이 바로 빠지고 되돌리기 알림 한 번으로 다시 잇는다. 로그아웃이면 칸이 보이지 않는다.
 const FOLLOW_PATH = '**/api/community/follows/**';
