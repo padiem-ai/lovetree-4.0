@@ -1,0 +1,155 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { applySchema, createPool } from '../server/db/postgres.js';
+import { createCommunityRepo } from '../server/db/community-postgres.js';
+import { createMomentCommunityRepo } from '../server/db/moment-community-postgres.js';
+import { ACCOUNT_USER_TABLES, DELETED_COMMENT_BODY, DELETED_COMMENT_SUBJECT, createAccountRepo } from '../server/db/account-postgres.js';
+import { subjectHash } from '../server/account-service.js';
+import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
+
+// #1915 27번 — 실제 PostgreSQL(실제 schema.sql, 부모 참조 제약 포함)에서 '남의 답글이 달린 댓글을 쓴 사람'의 탈퇴.
+// 메모리 대역에는 참조 제약이 없어 이 경우가 시험을 지나쳐 왔다. 이 파일은 tests/*-postgres.test.mjs 묶음으로 CI 의
+// 'PostgreSQL 저장·로그인 상태 검증'에서 돈다(연결 문자열이 없으면 건너뛴다).
+const DATABASE_URL = process.env.LOVETREE_TEST_DATABASE_URL ?? '';
+const skip = DATABASE_URL ? false : 'isolated PostgreSQL unavailable';
+const suffix = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+const COMMENTS = 'lovetree_community_comments';
+
+async function fixture() {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 4 });
+  await applySchema(pool);
+  const tag = suffix();
+  const productId = 'lt-' + tag;
+  const who = { leaver: 'leaver-' + tag, replier: 'replier-' + tag, bystander: 'bystander-' + tag };
+  const shareId = ('s' + tag).padEnd(24, 'x').slice(0, 24);
+  const community = createMomentCommunityRepo(createCommunityRepo(pool), pool);
+  await pool.query(
+    "INSERT INTO lovetree_shares(product_id,share_id,subject_id,tree_id,entry_moment_id,initial_view,discoverable,moment_count) VALUES($1,$2,$3,'tree','moment','book',true,3)",
+    [productId, shareId, who.bystander]
+  );
+  const say = (id, subjectId, parentId = null, momentId = '') => {
+    const input = { productId, commentId: id, shareId, subjectId, body: id + ' ' + subjectId, clientKey: 'key-' + id, parentId };
+    return momentId ? community.createMomentComment({ ...input, momentId }) : community.createComment(input);
+  };
+  // 트리 댓글
+  await say('t-replied', who.leaver);                          // 남의 답글이 둘 달렸다
+  await say('t-reply-1', who.replier, 't-replied');
+  await say('t-reply-2', who.bystander, 't-replied');
+  await say('t-alone', who.leaver);                            // 답글 없음
+  await say('t-self', who.leaver);                             // 자기 답글만 있다
+  await say('t-self-reply', who.leaver, 't-self');
+  await say('t-other', who.replier);                           // 남의 댓글
+  await say('t-on-other', who.leaver, 't-other');              // 탈퇴하는 사람이 남의 댓글에 단 답글
+  await say('t-hidden', who.leaver);                           // 숨겨진 댓글 — 지워진 답글만 달려 있다
+  await say('t-hidden-reply', who.replier, 't-hidden');
+  await pool.query("UPDATE " + COMMENTS + " SET status='hidden' WHERE product_id=$1 AND comment_id='t-hidden'", [productId]);
+  await pool.query("UPDATE " + COMMENTS + " SET status='deleted' WHERE product_id=$1 AND comment_id='t-hidden-reply'", [productId]);
+  // 순간 댓글
+  await say('m-replied', who.leaver, null, 'm1');
+  await say('m-reply', who.replier, 'm-replied', 'm1');
+  await say('m-alone', who.leaver, null, 'm1');
+  // 그 밖의 계정 자료
+  const accounts = createAccountRepo(pool);
+  await community.setFavorite({ productId, shareId, subjectId: who.leaver, enabled: true });
+  await community.setReaction({ productId, shareId, subjectId: who.leaver, enabled: true });
+  await accounts.upsertEmail({ productId, subjectId: who.leaver, email: who.leaver + '@example.invalid' });
+  await pool.query("INSERT INTO lovetree_workspaces(product_id,subject_id,doc) VALUES($1,$2,'{\"version\":1,\"trees\":[]}'::jsonb)", [productId, who.leaver]);
+  const leave = (subjectId) => accounts.deleteAll({ productId, subjectId, subjectHash: subjectHash(subjectId) });
+  const commentRows = async () => new Map((await pool.query(
+    'SELECT comment_id, subject_id, body, status, parent_id, client_key FROM ' + COMMENTS + ' WHERE product_id = $1', [productId]
+  )).rows.map((row) => [row.comment_id, row]));
+  // 문서가 지운다고 한 표마다, 이 사람의 자료가 몇 줄 남았는지 센다(ACCOUNT_USER_TABLES 의 조건을 그대로 쓴다).
+  const remaining = async (subjectId) => {
+    const counts = {};
+    for (const entry of ACCOUNT_USER_TABLES) {
+      const exists = (await pool.query('SELECT to_regclass($1) AS name', [entry.table])).rows[0].name;
+      if (!exists) continue;
+      counts[entry.table] = (await pool.query(
+        'SELECT count(*)::int AS n FROM ' + entry.table + ' WHERE product_id = $1 AND (' + entry.where + ')', [productId, subjectId]
+      )).rows[0].n;
+    }
+    return counts;
+  };
+  return { pool, productId, shareId, who, community, accounts, leave, commentRows, remaining };
+}
+
+test('#1915 27번: 답글이 달린 댓글의 주인은 실제 PostgreSQL 에서도 탈퇴하고, 남의 답글은 지워진 댓글 자리 아래에 남는다', { skip }, async () => {
+  const { pool, productId, shareId, who, community, leave, commentRows, remaining } = await fixture();
+  try {
+    // 재현(대조): 고치기 전의 삭제문. 답글이 부모를 가리키는 참조 제약에 삭제 규칙이 없어 23503 으로 막힌다.
+    const probe = await pool.connect();
+    try {
+      await probe.query('BEGIN');
+      await assert.rejects(
+        probe.query('DELETE FROM ' + COMMENTS + ' WHERE product_id = $1 AND subject_id = $2', [productId, who.leaver]),
+        (error) => error.code === '23503'
+      );
+    } finally { await probe.query('ROLLBACK').catch(() => {}); probe.release(); }
+
+    const before = await remaining(who.leaver);
+    for (const table of [COMMENTS, 'lovetree_community_favorites', 'lovetree_community_reactions', 'lovetree_account_emails', 'lovetree_workspaces']) {
+      assert.ok(before[table] > 0, table + ' 에 시험 자료가 없어 확인이 헛돌 수 있다');
+    }
+
+    const outcome = await leave(who.leaver);
+    assert.equal(outcome.deleted, true);
+
+    // 탈퇴 뒤 문서가 지운다고 한 표마다 이 사람의 자료가 0이다.
+    const after = await remaining(who.leaver);
+    for (const [table, count] of Object.entries(after)) assert.equal(count, 0, table + ' 에 탈퇴자의 자료가 남았다');
+    assert.equal((await pool.query('SELECT 1 FROM lovetree_account_deletions WHERE product_id=$1 AND subject_hash=$2', [productId, subjectHash(who.leaver)])).rowCount, 1);
+
+    const rows = await commentRows();
+    // 남의 답글이 달린 댓글 셋(남은 답글이 지워진 것뿐인 숨김 댓글 포함)만 지워진 댓글 자리로 남고, 나머지 탈퇴자의 댓글은 지워진다.
+    for (const id of ['t-replied', 't-hidden', 'm-replied']) {
+      const place = rows.get(id);
+      assert.ok(place, id + ' 자리가 없어졌다');
+      assert.equal(place.subject_id, DELETED_COMMENT_SUBJECT, id);
+      assert.equal(place.status, 'deleted', id);
+      assert.equal(place.body, DELETED_COMMENT_BODY, id);
+      assert.equal(place.parent_id, null, id);
+      assert.equal(place.client_key, id, id);
+    }
+    for (const id of ['t-alone', 't-self', 't-self-reply', 't-on-other', 'm-alone']) assert.equal(rows.has(id), false, id + ' 는 탈퇴자의 자료라 지워져야 한다');
+    for (const [id, parent, owner] of [['t-reply-1', 't-replied', who.replier], ['t-reply-2', 't-replied', who.bystander], ['t-hidden-reply', 't-hidden', who.replier], ['m-reply', 'm-replied', who.replier]]) {
+      assert.equal(rows.get(id)?.parent_id, parent, id + ' 의 부모');
+      assert.equal(rows.get(id)?.subject_id, owner, id + ' 의 주인');
+      assert.equal(rows.get(id)?.body, id + ' ' + owner, id + ' 의 본문은 그대로여야 한다');
+    }
+    assert.equal(rows.get('t-other')?.subject_id, who.replier);
+    for (const row of rows.values()) {
+      assert.ok(!row.body.includes(who.leaver) && !row.subject_id.includes(who.leaver) && !row.client_key.includes(who.leaver), row.comment_id + ' 에 탈퇴자 흔적이 남았다');
+    }
+
+    // 읽는 쪽: 지워진 부모는 자리 표시로, 보이는 답글은 그 아래에 그대로 나온다. 지워진 답글뿐인 부모는 나오지 않는다.
+    const tree = await community.listComments({ productId, shareId });
+    const shape = (list) => list.map((row) => [row.id, row.status, row.parentId]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+    assert.deepEqual(shape(tree), [
+      ['t-other', 'visible', ''], ['t-replied', 'deleted', ''], ['t-reply-1', 'visible', 't-replied'], ['t-reply-2', 'visible', 't-replied']
+    ]);
+    assert.ok(!tree.some((row) => row.id === 't-hidden'));
+    const moment = await community.listMomentComments({ productId, shareId, momentId: 'm1' });
+    assert.deepEqual(shape(moment), [['m-replied', 'deleted', ''], ['m-reply', 'visible', 'm-replied']]);
+    assert.equal((await community.stats({ productId, shareId, viewerSubjectId: who.bystander })).comments, 3, '보이는 댓글 수에 지워진 댓글 자리는 들어가지 않는다');
+
+    // 같은 계정으로 다시 불러도 멈추지 않고, 다른 사람의 자료는 건드리지 않는다.
+    await leave(who.leaver);
+    assert.equal((await commentRows()).size, rows.size);
+    assert.equal((await remaining(who.bystander))[COMMENTS], 1);
+  } finally { await pool.end(); }
+});
+
+test('#1915 27번: 답글을 쓴 사람이 이어서 탈퇴해도 멈추지 않고, 지워진 자리 아래 다른 사람의 답글은 남는다', { skip }, async () => {
+  const { pool, productId, shareId, who, community, leave, commentRows, remaining } = await fixture();
+  try {
+    await leave(who.leaver);
+    await leave(who.replier);
+    for (const [table, count] of Object.entries(await remaining(who.replier))) assert.equal(count, 0, table + ' 에 탈퇴자의 자료가 남았다');
+    const rows = await commentRows();
+    for (const id of ['t-reply-1', 't-other', 't-hidden-reply', 'm-reply']) assert.equal(rows.has(id), false, id);
+    assert.equal(rows.get('t-reply-2')?.parent_id, 't-replied', '남은 사람의 답글은 그대로다');
+    assert.deepEqual((await community.listComments({ productId, shareId })).map((row) => row.id), ['t-replied', 't-reply-2']);
+    assert.deepEqual(await community.listMomentComments({ productId, shareId, momentId: 'm1' }), [], '답글이 모두 사라진 자리는 목록에 나오지 않는다');
+  } finally { await pool.end(); }
+});

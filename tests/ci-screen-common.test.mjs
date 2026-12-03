@@ -17,7 +17,7 @@ const signatures=invocationSignatures(actual);
 const common=['screen-common-a','screen-common-b','screen-common-c','screen-common-d'];
 
 test('#1611 공통 소유 시험 목록은 단일 권한표에서 나오고 공통 잡으로만 이동한다',()=>{
-  assert.equal(COMMON_OWNER_TESTS.length,19,'공통 소유 19개 시험 파일(화면 감사를 주제별 9개로 나눠 8개가 늘었다)');
+  assert.equal(COMMON_OWNER_TESTS.length,20,'공통 소유 20개 시험 파일(화면 감사를 주제별 9개로 나눠 8개가 늘었고, #1917 46 운영센터 화면 시험 포함)');
   assert.deepEqual(COMMON_OWNER_TESTS,
     Object.keys(TEST_OWNERS).filter(file=>TEST_OWNERS[file].includes('common')).sort());
   for(const file of COMMON_OWNER_TESTS){
@@ -54,10 +54,33 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
     retry:[],
     job:'screen-shell-extra'
   };
+  // #1919: 보드 ＋ 내용 끝 겹침 시험 한 파일을 보드 잡에 더했다. 환경값 이름은 이어 붙여 만든다(이 파일이 브라우저 시험으로 잡히지 않게).
+  const boardPlusFlag='LT_BOARD_PLUS_'+'REQUIRE';
+  const addedBoardPlus={
+    file:'tests/v41-board-mobile-plus.test.mjs',
+    command:'node --test --test-concurrency=1',
+    timeoutMinutes:25,
+    env:{[boardPlusFlag]:"'1'"},
+    retry:[],
+    job:'screen-board'
+  };
+  // #1917 46: 운영센터 권한·실패 알림·이어서 읽기 화면 시험 한 파일을 공통 잡 B에 더했다(관리자 칩 시험 단계 바로 뒤).
+  // 환경값 이름은 이어 붙여 만든다(이 파일이 브라우저 시험으로 잡히지 않게 — #1916과 같은 방식).
+  const opsFlag='LT_1917_'+'REQUIRE';
+  const addedOpsScreen={
+    file:'tests/v41-ops-1917-46.test.mjs',
+    command:'node --test',
+    timeoutMinutes:6,
+    env:{[opsFlag]:"'1'"},
+    retry:[],
+    job:'screen-common-b'
+  };
   assert.deepEqual(actual.filter(entry=>entry.file===addedBoardTest.file),[addedBoardTest]);
+  assert.deepEqual(actual.filter(entry=>entry.file===addedBoardPlus.file),[addedBoardPlus]);
   assert.deepEqual(actual.filter(entry=>entry.file===addedPublicState.file),[addedPublicState]);
-  assert.deepEqual(unique,[...prior.uniqueFiles,addedBoardTest.file,addedPublicState.file].sort());
-  assert.equal(actual.length,103,'화면 감사를 주제별 파일로 나눠 실행이 늘었다(파일 묶음 a 5, 공통 b/c 각 1, 묶음 b2·c2 각 2 와 공개 상태 표시 시험 1회)');
+  assert.deepEqual(actual.filter(entry=>entry.file===addedOpsScreen.file),[addedOpsScreen]);
+  assert.deepEqual(unique,[...prior.uniqueFiles,addedBoardTest.file,addedPublicState.file,addedOpsScreen.file,addedBoardPlus.file].sort());
+  assert.equal(actual.length,105,'화면 감사를 주제별 파일로 나눠 실행이 늘었다(파일 묶음 a 5, 공통 b/c 각 1, 묶음 b2·c2 각 2 와 공개 상태 표시 시험 1회), 운영센터 화면 시험 1회, 보드 ＋ 시험 1회');
   assert.equal(signatures.length,new Set(signatures).size,'동일한 실행 중복 0');
   // #1925: 보드 '그림 지연 도착에도' 시험을 PR 잡에 되살렸다 — 그 단계 두 파일의 명령에서 이름 빼기 인수만 사라진다.
   const skipOption=" --test-skip-pattern='그림 지연 도착에도'";
@@ -76,7 +99,7 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
     job:'screen-book'
   };
   assert.deepEqual(actual.filter(entry=>entry.file===addedBookRest.file&&entry.command.includes("--test-skip-pattern='1001'")),[addedBookRest]);
-  assert.deepEqual(signatures,[...prior.signatures.map(s=>s.replace(skipOption,'')),...invocationSignatures([addedBoardTest,addedBookRest,addedPublicState])].sort(),
+  assert.deepEqual(signatures,[...prior.signatures.map(s=>s.replace(skipOption,'')),...invocationSignatures([addedBoardTest,addedBookRest,addedPublicState,addedOpsScreen,addedBoardPlus])].sort(),
     '파일별 실제 node --test 명령 인수·환경 변수·timeout·retry까지 정확히 같아야 한다');
   assert.equal(Object.keys(jobs).length,17,'공통 A~D와 순간 보기 잡을 더하고 첫 화면 휴대폰 잡을 합친 총 17개(#1925)');
   assert.deepEqual(common.filter(x=>!SELECTABLE_JOBS.includes(x)),[],'공통 잡 모두 선택 가능');

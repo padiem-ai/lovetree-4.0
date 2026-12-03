@@ -24,6 +24,9 @@ export const TEST_OWNERS = {
   "tests/v41-932-937-board-legend.test.mjs": [
     "board"
   ],
+  "tests/v41-ops-1917-46.test.mjs": [
+    "common"
+  ],
   "tests/v41-public-state-1916.test.mjs": [
     "shell",
     "shelf",
@@ -63,6 +66,9 @@ export const TEST_OWNERS = {
   "tests/v41-board-map-tree-title.test.mjs": [
     "board",
     "map"
+  ],
+  "tests/v41-board-mobile-plus.test.mjs": [
+    "board"
   ],
   "tests/v41-board-order-619.test.mjs": [
     "board"
