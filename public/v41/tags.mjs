@@ -378,7 +378,7 @@ function titleRest(t) {
 // 제목에서 가수 후보를 모은다.
 function findArtists(t) {
   // A lone uppercase word is ambiguous: it may be a song title, not an artist.
-  if (/^[A-Z][A-Z0-9&'??]+$/.test(t.trim())) return [];
+  if (/^[A-Z][A-Z0-9&'’-]+$/.test(t.trim())) return [];
   const rest = titleRest(t);
   const out = [];
   const seen = new Set();
@@ -461,7 +461,7 @@ function findSong(t) {
   }
   // An unquoted performance clip can place one song word after a confirmed
   // artist alias, before its broadcast stage label.
-  const stageCaps = t.match(/\([^()]*[??-??[^()]*\)\s+([A-Z][A-Z0-9&'??]+)(?:\s+\([^()]*\))?\s*@/);
+  const stageCaps = t.match(/\([^()]*[가-힣][^()]*\)\s+([A-Z][A-Z0-9&'’-]+)(?:\s+\([^()]*\))?\s*@/);
   if (stageCaps && findStage(t)) return stageCaps[1];
   // 4) '가수 (한글 별칭) 한글 곡명'처럼 꼬리 표시가 없어도, 앞에 가수 자리가 있고 끝에 한글 실행이
   //    남으면 그것은 곡명이다. 직캠 문맥에서는 곡명으로 단정하지 않는다.

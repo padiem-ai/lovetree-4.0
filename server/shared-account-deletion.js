@@ -81,7 +81,7 @@ export function createTrustedAccountDeleteHandler({ account, productId, secret, 
 }
 
 function unavailable() {
-  return new ApiError(503, 'shared_account_unavailable', '공통 계정 연결을 처리할 수 없습니다. 데이터 삭제는 다시 시도할 수 있습니다.');
+  return new ApiError(503, 'shared_account_unavailable', '공통 로그인 계정 연결을 지금 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
 }
 
 function originOnly(value) {
@@ -138,20 +138,23 @@ export function createSharedAccountDeletionWorkflow({
     return signedPost(identityOrigin + path, path, payload, identityRpcSecret);
   }
 
+  // Identity에 묻는 이 사람의 활성 연결. 모양이 틀리면 없는 것으로 치지 않고 막는다.
+  async function activeLinks(subjectId) {
+    const result = await authority('list_active_product_links_for_subject', { canonical_subject_id: subjectId });
+    if (Object.keys(result).sort().join(',') !== 'links,ok' || !Array.isArray(result.links)) throw unavailable();
+    for (const link of result.links) {
+      if (!link || Object.keys(link).sort().join(',') !== 'product_id,product_user_id,state' ||
+          typeof link.product_id !== 'string' || typeof link.product_user_id !== 'string' || link.state !== 'active') throw unavailable();
+    }
+    return result.links;
+  }
+
   return {
     async prepare(verified, { alreadyDeleted }) {
       const subjectId = verified?.subjectId;
       if (!SUBJECT_RE.test(subjectId ?? '')) throw unavailable();
-      let result;
-      try {
-        result = await authority('list_active_product_links_for_subject', { canonical_subject_id: subjectId });
-      } catch { throw unavailable(); }
-      if (Object.keys(result).sort().join(',') !== 'links,ok' || !Array.isArray(result.links)) throw unavailable();
-      const links = result.links;
-      for (const link of links) {
-        if (!link || Object.keys(link).sort().join(',') !== 'product_id,product_user_id,state' ||
-            typeof link.product_id !== 'string' || typeof link.product_user_id !== 'string' || link.state !== 'active') throw unavailable();
-      }
+      let links;
+      try { links = await activeLinks(subjectId); } catch { throw unavailable(); }
       const productLinks = links.filter(link => link.product_id === productId);
       if (productLinks.length === 0 && alreadyDeleted) return { subjectId, alreadyUnlinked: true };
       if (productLinks.length !== 1) throw unavailable();
@@ -161,6 +164,16 @@ export function createSharedAccountDeletionWorkflow({
         lastLink: links.length === 1,
         alreadyUnlinked: false
       };
+    },
+
+    // #1977: 자료는 지워졌지만 이 제품 연결이 아직 남아 있으면 true. 설정 창을 다시 열 때 '이어서 하기'를 정한다.
+    async pendingUnlink(verified) {
+      const subjectId = verified?.subjectId;
+      if (!SUBJECT_RE.test(subjectId ?? '')) throw unavailable();
+      let links;
+      try { links = await activeLinks(subjectId); }
+      catch { throw new ApiError(503, 'account_state_unavailable', '탈퇴 연결 상태를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.'); }
+      return links.some(link => link.product_id === productId);
     },
 
     async complete(_verified, plan) {

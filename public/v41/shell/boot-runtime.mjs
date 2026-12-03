@@ -9,6 +9,8 @@ import {isPersonHash,isPersonVisitHash,parsePersonHash} from "../person-route.mj
 
 export function createBootRuntime(ctx){
   function backup(){
+   // #1871: 첫 열기 미리보기 동안 화면이 가진 것은 트리 요약과 고른 트리뿐이다. 그것을 내 기록 전체인 양 내려받게 하지 않는다.
+   if(ctx.member?.snapshot?.().preview===true){(0,ctx.notify)('내 기록을 확인하는 중이에요. 잠시 뒤 다시 눌러 주세요.');return false;}
    const data=ctx.member?.state();
    if(!data){(0,ctx.notify)('백업할 내 기록이 없어요.');return false;}
    const a=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
