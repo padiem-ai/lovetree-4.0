@@ -50,8 +50,15 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
     await page4.waitForFunction(() => !!document.getElementById('community-panel')?.open, null, { timeout: 8000 }).catch(() => {});
     await page4.waitForFunction(() => !!document.querySelector('.community-card'), null, { timeout: 8000 });
     await take(page4, '둘러보기');
-    // #784: 반응 단추는 격자 카드에 없고, 카드를 열어야 미리보기에서 보인다.
+    // #784: 반응 단추는 격자 카드에 없다. #1443 3단계: 카드는 옛 미리보기 창 대신 방문하기로 들어가고,
+    // ♡·즐겨찾기·댓글은 방문 화면 '댓글·반응' 창에 있다(같은 부품·같은 규칙).
+    const visitTree = { id: COMMUNITY_CARDS[0].shareId, title: COMMUNITY_CARDS[0].title, subject: COMMUNITY_CARDS[0].subject, openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: '2026-11-15T09:00:00.000Z', updatedAt: '2026-11-15T09:00:00.000Z',
+      moments: [{ id: 'v657-1', parentId: null, title: '첫 순간', note: '', emotion: '설렘', date: '2026-11-15', relation: '', url: '', links: [], createdAt: '2026-11-15T09:00:00.000Z' }] };
+    await ctx4.route('**/api/public/visits/*', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, visit: { shareId: visitTree.id, view: 'book', entryMomentId: 'v657-1', prefs: {} }, tree: visitTree, shelf: [] }) }));
+    await ctx4.route('**/api/community/shares/*/stats', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, stats: COMMUNITY_CARDS[0].stats }) }));
     await page4.locator('.community-card').first().click();
+    await page4.waitForFunction(() => location.hash.startsWith('#visit/') && window.LT41?.visitReadOnly === true, null, { timeout: 15000 });
+    await page4.locator('#lt-visitor-social').click();
     // #1098 1단계(2026-11-22 대표 승인): '반응 남기기' 접힘을 ♡ 하나로 바꿨다 — 기준을 느슨하게 하지 않고 두 규칙을 모두 검사한다.
     // ① 기본 줄에는 ♡([data-reaction-kind="heart"]) 하나만 보이고 다른 반응 칩은 0개다.
     await page4.waitForFunction(() => {
@@ -68,7 +75,7 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
         others: kinds.filter((kind) => kind !== 'heart').length
       };
     });
-    assert.equal(reactions.previewOpen, true, '카드를 누르면 둘러보기 미리보기가 열린다');
+    assert.equal(reactions.previewOpen, true, '방문 화면에서 댓글·반응 창이 열린다');
     assert.equal(reactions.hearts, 1, '기본 줄에는 ♡(공감) 단추 하나만 보인다');
     assert.equal(reactions.others, 0, '기본 줄에 다른 반응 칩은 0개다');
     // ② 길게 누르면(0.45초 규칙) 나머지 여섯 종이 그 자리에서 펼쳐진다.
@@ -83,7 +90,8 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
     // 단추와 안내의 세로 거리를 1440·390에서 모두 12px 이하로 잰다(눈이 아니라 수치로).
     await ctx4.route('**/api/community/shares/*/favorite', (r) => r.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: { code: 'vote_too_new', message: '가입하고 7일이 지나면 투표할 수 있어요.' } }) }));
     await page4.evaluate(() => localStorage.setItem('lt41.headerAuthHint.v1', 'in'));
-    await page4.evaluate(() => document.querySelector('#community-preview [data-community-action="favorite"]')?.click());
+    // 즐겨찾기는 ⋯ 안 맨 위다(11-27 결정 7) — ⋯를 연 채 누른다.
+    await page4.evaluate(() => { const more = document.querySelector('#community-preview .community-more-menu'); if (more) more.open = true; document.querySelector('#community-preview [data-community-action="favorite"]')?.click(); });
     await page4.waitForFunction(() => {
       const note = document.querySelector('#community-preview .community-vote-note');
       return Boolean(note && !note.hidden && note.textContent.trim());
@@ -101,6 +109,10 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
     assert.equal(voteGap.text, '가입하고 7일이 지나면 즐겨찾기를 할 수 있어요.', '막힘 안내를 즐겨찾기 말로 담기 단추 옆에 내린다');
     assert.equal(voteGap.noticeCount, 1, '미리보기 안에 안내 문구는 하나다(상태 줄에 같은 말을 반복하지 않는다)');
     assert.ok(voteGap.gap >= -1 && voteGap.gap <= 12, `안내가 담기 단추 바로 아래 있다(거리 ${voteGap.gap}px ≤ 12px)`);
+    // #1443 3단계: 방문 화면 검사를 마치면 둘러보기로 돌아간다 — 아래 의견 창·새 소식 검사는 방문 밖 화면에서 한다(방문 중 쓰기는 막힌다).
+    await page4.keyboard.press('Escape');
+    for (let step = 0; step < 4 && !/^#explore/.test(await page4.evaluate(() => location.hash)); step += 1) { await page4.goBack(); await page4.waitForTimeout(300); }
+    await page4.waitForFunction(() => /^#explore/.test(location.hash) && window.LT41?.visitReadOnly !== true, null, { timeout: 8000 });
     // 하은 1회차(261116,#728 후속): 새벽(KST 0~9시, UTC 전날)에 담은 순간의 둘러보기 카드 날짜가
     // UTC 절단('2026. 11. 15')으로 나왔다 — Asia/Seoul 시간대 문맥에서 한국 날짜로 보이는지 수치로 단정한다.
     const ctxDate = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', timezoneId: 'Asia/Seoul' });

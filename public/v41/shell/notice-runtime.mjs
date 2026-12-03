@@ -55,6 +55,7 @@ export function createNoticeRuntime(ctx){
     syncedNoticeKeys:{get:()=>syncedNoticeKeys,set:value=>{syncedNoticeKeys=value;}},
     shellNotice:{get:()=>shellNotice,set:value=>{shellNotice=value;}},
     hideToast:{value:hideToast},
+    dismissVisitorIntro:{value:()=>shellNotice?.dismissVisitorIntro?.()||false},
     notify:{value:notify},
     workspaceGuardNotice:{value:workspaceGuardNotice},
     quarantinedTreeCount:{get:()=>quarantinedTreeCount},

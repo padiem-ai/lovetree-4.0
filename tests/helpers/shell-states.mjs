@@ -44,6 +44,8 @@ export async function openShellState(browser, origin, { kind = 'member', screen 
     if (fail.news && u.pathname.startsWith('/api/community/my-news')) return failing(fail.news);
     if (fail.community && u.pathname.startsWith('/api/community/') && !u.pathname.startsWith('/api/community/my-news')) return failing(fail.community);
     if (u.pathname === '/api/public/shares/' + SHARE_ID) return json(200, { ok: true, share: { id: SHARE_ID, view: 'book', entryMomentId: tree.moments[0].id }, tree });
+    // #1443 3단계: 공유 주소(#share/…)는 방문 화면 구조로 열려 방문 읽기(/api/public/visits/…)를 쓴다 — 같은 자료를 방문 모양으로 준다.
+    if (u.pathname === '/api/public/visits/' + SHARE_ID) return json(200, { ok: true, visit: { shareId: SHARE_ID, view: 'book', entryMomentId: tree.moments[0].id, prefs: {} }, tree, shelf: [] });
     if (u.pathname === '/api/account') return member ? json(200, { ok: true, subject: 'shell-states-member', email: 'member@example.test', ...account }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
     if (u.pathname === '/api/workspace') return member ? json(200, { revision: 1, state: { version: 1, trees: emptyAccount ? [] : [tree, ...extraTrees], prefs }, subject: 'shell-states-member', writeSubjectBound: true, savedAt: T }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
     if (u.pathname === '/api/community/stats' && stats) return json(200, stats);

@@ -24,6 +24,8 @@ export function createNavigationMenu(ctx){
 
   function buildFoldMenu(phone){
    moreMenu.replaceChildren();
+   // #1942 32번(CTO 확정): 넓은 화면의 ☰ 메뉴는 머리줄에 없는 항목만 남으므로 한 줄씩 세로로 두고 판 폭을 항목에 맞춘다(빈칸 없음).
+   moreMenu.classList.toggle('lt-fold-compact',!phone);
    const {$}=ctx;
    const owned=!$('account-avatar').hidden;
    const group=(name,style='')=>{
