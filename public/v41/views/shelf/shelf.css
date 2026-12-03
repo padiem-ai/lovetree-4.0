@@ -49,6 +49,8 @@
     button:focus-visible, input:focus-visible { outline: 3px solid rgba(217,120,137,.4); outline-offset: 2px; }
     .hidden { display: none; }
     .app { min-height: 100vh; padding: 14px 18px 28px; }
+    /* #2047: 서재는 셸 안에서만 열려 위쪽 띠(.topbar)를 늘 걷는다. view-navigation.js가 문서를 다 읽은 뒤 같은 규칙을 넣던 탓에 첫 그림에는 띠가 있다가 사라져 본문이 위로 움직였다. */
+    html[data-v41-screen=shelf] .app > .topbar { display: none; }
 
     .topbar {
       position: relative;
