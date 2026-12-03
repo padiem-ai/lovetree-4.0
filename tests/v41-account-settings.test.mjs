@@ -786,3 +786,66 @@ test('#1977-2 최종 파기만 남은 탈퇴는 같은 창에서도, 설정을 �
     await page.waitForFunction(() => (document.getElementById('toast')?.textContent || '').includes('공통 로그인 계정과 인증 세션을 폐기했습니다'), null, { timeout: 5000 });
   } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });
+
+// #1426: 설정의 '팔로우한 사람' 목록 — 숨긴 기록자 목록(#1972)의 반대 짝. 줄마다 @아이디와 '팔로우 끊기',
+// 누르면 확인 없이 바로 빠지고 되돌리기 알림 한 번으로 다시 잇는다. 로그아웃이면 칸이 보이지 않는다.
+const FOLLOW_PATH = '**/api/community/follows/**';
+test('팔로우 목록: 줄마다 @아이디와 팔로우 끊기, 누르면 바로 빠지고 되돌리기로 다시 잇는다(390 밤)', { skip: skip952 || undefined, timeout: 120000 }, async () => {
+  const browser = await chromium952.launch();
+  const { server, ctx, page } = await boot952(browser, { width: 390, theme: 'night' });
+  const calls = [];
+  try {
+    await ctx.route('**/api/community/me/follows', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [
+      { handle: 'fan_123', createdAt: '2026-12-02T00:00:00.000Z' }, { handle: 'garden_two', createdAt: '2026-12-01T00:00:00.000Z' }
+    ] }) }));
+    await ctx.route(FOLLOW_PATH, route => {
+      const request = route.request();
+      const handle = decodeURIComponent(new URL(request.url()).pathname.split('/').pop());
+      calls.push(request.method() + ' ' + handle);
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(request.method() === 'PUT' ? { following: true, createdAt: '2026-12-03T00:00:00.000Z' } : { following: false }) });
+    });
+    await openSettings952(page);
+    await page.click('#settings-tab-records');
+    await page.waitForSelector('[data-follow-handle="fan_123"]', { state: 'visible', timeout: 10000 });
+    assert.equal(await page.locator('[data-follow-handle="fan_123"] .settings-label').textContent(), '@fan_123', '줄마다 공개 아이디(@아이디)를 보인다');
+    assert.equal(await page.locator('[data-follow-handle]').count(), 2, '팔로우한 두 사람이 모두 보인다');
+    await page.getByRole('button', { name: '@fan_123 팔로우 끊기' }).click();
+    await page.waitForSelector('[data-follow-handle="fan_123"]', { state: 'detached', timeout: 10000 });
+    assert.deepEqual(calls, ['DELETE fan_123'], '확인 창 없이 바로 끊는다');
+    assert.equal(await page.locator('[data-follow-handle]').count(), 1, '끊은 줄만 빠진다');
+    // 설정 창이 열려 있으면 토스트가 숨으므로, 되돌리기는 목록 맨 위 한 줄에 뜬다.
+    const undoButton = page.getByRole('button', { name: '@fan_123 팔로우 되돌리기' });
+    await undoButton.waitFor({ state: 'visible', timeout: 10000 });
+    assert.equal(await page.locator('[data-follow-undo]').count(), 1, '끊은 뒤 되돌리기 줄이 한 번 뜬다');
+    await undoButton.click();
+    await page.waitForSelector('[data-follow-handle="fan_123"]', { state: 'visible', timeout: 10000 });
+    assert.deepEqual(calls, ['DELETE fan_123', 'PUT fan_123'], '되돌리기는 다시 팔로우한다');
+  } finally { await ctx.close(); await browser.close(); server.close(); }
+});
+
+test('팔로우 목록: 팔로우가 없으면 한 줄만 보인다(1440 밤)', { skip: skip952 || undefined, timeout: 120000 }, async () => {
+  const browser = await chromium952.launch();
+  const { server, ctx, page } = await boot952(browser, { width: 1440, theme: 'night' });
+  try {
+    await ctx.route('**/api/community/me/follows', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }));
+    await openSettings952(page);
+    await page.click('#settings-tab-records');
+    await page.waitForSelector('#settings-follows-list .panel-note', { state: 'visible', timeout: 10000 });
+    assert.equal(await page.locator('#settings-follows-list .panel-note').textContent(), '팔로우한 사람이 없어요');
+    assert.equal(await page.locator('[data-follow-handle]').count(), 0, '줄이 없다');
+  } finally { await ctx.close(); await browser.close(); server.close(); }
+});
+
+test('팔로우 목록: 로그아웃 상태에서는 칸이 보이지 않는다', { skip: skip952 || undefined, timeout: 120000 }, async () => {
+  const browser = await chromium952.launch();
+  const server = await serve({});
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const guest = await browser.newPage();
+  try {
+    await guest.route('**/api/**', route => route.fulfill({ status: 401, json: { error: { code: 'unauthenticated' } } }));
+    await guest.goto(base + '/v41/');
+    await guest.waitForFunction(() => document.body.dataset.member === 'out');
+    assert.notEqual(await guest.getAttribute('#account-settings-follows', 'hidden'), null, '로그아웃이면 팔로우 칸은 숨김 상태다');
+    assert.equal(await guest.locator('#settings-follows-list [data-follow-handle]').count(), 0, '팔로우 줄을 읽지 않는다');
+  } finally { await browser.close(); server.close(); }
+});

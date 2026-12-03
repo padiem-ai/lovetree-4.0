@@ -182,3 +182,34 @@ test('#1919 390×844 밤: 카드의 뒤로 단추가 ＋ 밑에 들어가면 ＋
     } finally { await context.close(); }
   } finally { await browser.close(); server.close(); }
 });
+
+// #1426 2차: 휴대폰(390×844, 터치) 보드 — 아래 카드의 핀이 위 카드의 '앞으로·뒤로' 단추를 덮지 않는다.
+// 단추 격자 점마다 맨 위 요소를 찍어 핀(또는 핀 고리)이면 실패한다. 핀을 되돌리면 이 시험이 실패한다.
+test('#1426 390×844 터치: 아래 카드의 핀이 위 카드의 앞으로·뒤로 단추를 덮지 않는다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(String(skip));
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { context, frame } = await openPhoneBoard(browser, base, makeTree(5));
+    try {
+      const cov = await frame.evaluate(() => {
+        const btns = [...document.querySelectorAll('#cardLayer .card[data-id] .orderBtn')].filter(b => b.getClientRects().length);
+        let blocked = 0, total = 0; const which = [];
+        for (const b of btns) {
+          b.scrollIntoView({ block: 'center' });
+          const r = b.getBoundingClientRect(); let n = 0;
+          for (let i = 1; i <= 7; i++) for (let j = 1; j <= 5; j++) {
+            const el = document.elementFromPoint(r.left + r.width * i / 8, r.top + r.height * j / 6); total++;
+            if (el && el.closest('.pin')) n++;
+          }
+          if (n) which.push(b.closest('.card').dataset.id + ':' + b.dataset.orderDir + '=' + n);
+          blocked += n;
+        }
+        return { buttons: btns.length, blocked, total, which };
+      });
+      assert.ok(cov.buttons > 0, '앞으로·뒤로 단추가 보인다(휴대폰은 늘 보인다)');
+      assert.equal(cov.blocked, 0, '핀이 단추를 덮는 점 ' + cov.blocked + '/' + cov.total + ' — ' + cov.which.join(', '));
+    } finally { await context.close(); }
+  } finally { await browser.close(); server.close(); }
+});
