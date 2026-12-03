@@ -7,7 +7,7 @@ const seoulDay = (value) => new Date(new Date(value).getTime() + KST_OFFSET_MS).
 const newsLineId = (event) => [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
 
 export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,now=()=>new Date().toISOString()}={}){
- const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),audits=[],votes=new Map();
+ const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),audits=[],votes=new Map(),viewerHides=new Map();
  // #1098 3단계: 소식은 '언제 남겨졌는지'가 필요하다 — 담기·반응 묶음은 칸만 있으므로 남긴 시각을 곁에 둔다
  // (기존 묶음의 성질은 그대로 — 해제하면 칸과 시각을 함께 없앤다).
  const favoriteTimes=new Map(),reactionTimes=new Map(),momentReactionTimes=new Map(),newsReads=new Map();
@@ -122,13 +122,14 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   },
   async setFavorite({productId,shareId,subjectId,enabled}){const value=key(productId,shareId,subjectId);if(enabled){favorites.add(value);favoriteTimes.set(value,now());}else{favorites.delete(value);favoriteTimes.delete(value);}},
   // 투표 기록(#824) — append-only 메모리 모형. 이미 있으면 새 표로 세지 않는다(1인 1표 영구).
-  async recordVote({productId,targetKind,targetId,subjectId,votedAt:at}){const value=key(productId,targetKind,targetId,subjectId);if(votes.has(value))return {recorded:false};votes.set(value,{productId,targetKind,targetId,subjectId,votedAt:at||now()});return {recorded:true};},
+  async recordVote({productId,targetKind,targetId,subjectId,votedAt:at,counted=true}){const value=key(productId,targetKind,targetId,subjectId);if(votes.has(value))return {recorded:false};votes.set(value,{productId,targetKind,targetId,subjectId,votedAt:at||now(),counted:counted!==false});return {recorded:true};},
   async hasVoted({productId,targetKind,targetId,subjectId}){return votes.has(key(productId,targetKind,targetId,subjectId));},
   async weeklyVoteCounts({productId,targetKind,since,until=null}){
    const counts={},start=new Date(since).getTime(),end=until===null?Infinity:new Date(until).getTime();
    for(const row of votes.values()){
     const at=new Date(row.votedAt).getTime();
     if(row.productId!==productId || row.targetKind!==targetKind || !(at>=start && at<end))continue;
+    if(row.counted===false)continue; // #1918 3번: 가입 7일 미만에서 던진 표는 이번 주 수에 세지 않는다
     if(hasRealCustomers && roleFor && await roleFor({productId,subjectId:row.subjectId})===ROLE_AI_CUSTOMER)continue;
     counts[row.targetId]=(counts[row.targetId]||0)+1;
    }
@@ -173,6 +174,12 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   },
   async createReport(input){const existing=[...reports.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey);if(existing)return copy(existing);const row={id:input.reportId,shareId:input.shareId,reporterSubjectId:input.subjectId,subjectId:input.subjectId,reason:input.reason,clientKey:input.clientKey,productId:input.productId,commentId:input.commentId??null,status:'open',createdAt:now(),resolvedAt:null,hidden:false};reports.set(key(input.productId,input.reportId),row);return copy(row);},
   async blockOwner({productId,blockerSubjectId,blockedSubjectId}){blocks.add(key(productId,blockerSubjectId,blockedSubjectId));await onBlock?.(productId,blockerSubjectId,blockedSubjectId);},
+  async unblockOwner({productId,blockerSubjectId,blockedSubjectId}){blocks.delete(key(productId,blockerSubjectId,blockedSubjectId));},
+  async listBlockedSubjects({productId,blockerSubjectId}){return [...blocks].map(v=>v.split('\0')).filter(([p,b])=>p===productId&&b===blockerSubjectId).map(([,,blocked])=>blocked);},
+  async listViewerHides({productId,subjectId}){return [...viewerHides.values()].filter(v=>v.productId===productId&&v.subjectId===subjectId).sort((a,b)=>b.at-a.at).map(v=>({kind:v.kind,id:v.itemId,title:v.title,at:v.at}));},
+  async upsertViewerHide({productId,subjectId,kind,itemId,title,hiddenAt}){viewerHides.set(key(productId,subjectId,kind,itemId),{productId,subjectId,kind,itemId,title,at:new Date(hiddenAt).getTime()});},
+  async deleteViewerHide({productId,subjectId,kind,itemId}){viewerHides.delete(key(productId,subjectId,kind,itemId));},
+  async clearViewerHides({productId,subjectId}){for(const [k,v] of viewerHides)if(v.productId===productId&&v.subjectId===subjectId)viewerHides.delete(k);},
   async listReports({productId,limit}){return [...reports.values()].filter(v=>v.productId===productId).slice(0,limit).map(row=>({...copy(row),hidden:row.commentId?(comments.get(key(productId,row.commentId))?.status==='hidden'):hiddenShares.has(key(productId,row.shareId))}));},
   async moderateReport({productId,reportId,status,visibility,actorSubjectId}){const row=reports.get(key(productId,reportId));if(!row)return null;row.status=status;row.resolvedAt=now();audits.push({productId,reportId,action:status,actorSubjectId});const hiddenKey=key(productId,row.shareId),wasHidden=hiddenShares.has(hiddenKey);if(visibility==='hidden')hiddenShares.add(hiddenKey);else hiddenShares.delete(hiddenKey);if(wasHidden!==(visibility==='hidden'))audits.push({productId,reportId,action:visibility==='hidden'?'hide_share':'restore_share',actorSubjectId});row.hidden=visibility==='hidden';return copy(row);},
   // ===== #1098 2단계 — 순간 단위 ♡·댓글(러브버드 규칙) =====

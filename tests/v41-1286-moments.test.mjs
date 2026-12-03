@@ -41,7 +41,7 @@ async function step(page, panel, width, delta) {
   }
 }
 
-async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, init = null, fake = false, list = null, paged = false, tree = null, member = false }) {
+async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, init = null, fake = false, list = null, paged = false, tree = null, member = false, serverHides = null }) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
@@ -58,6 +58,8 @@ async function boot(browser, { width, height, theme, thumb = THUMB, moment = nul
       return u.hostname === 'i.ytimg.com' ? thumb(route) : route.abort();
     }
     if (member && u.pathname === '/api/workspace') return route.fulfill({json:{revision:1,state:{version:1,trees:[createTree({subject:'시험 기록',title:'내 트리',date:'2026-11-20'})]},subject:'test-1864',writeSubjectBound:true}});
+    // #1918 40번: 회원의 그만 보기 목록은 서버가 원본이다(기기 저장값은 회원에게 읽지 않는다).
+    if (member && u.pathname === '/api/community/me/viewer-hides' && route.request().method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: serverHides || [] }) });
     if (u.pathname === '/api/public/moments') {
       const exclude = new Set(String(u.searchParams.get('exclude') || '').split(',').filter(Boolean));
       const tag = u.searchParams.get('tag') || '';
@@ -1149,6 +1151,7 @@ test('#1864 기록자 안 보기: 쇼츠에서 그 기록자가 빠지고 카드
     for (const [width, height] of [[390, 844], [1440, 900]]) {
       const h = await boot(browser, {
         width, height, theme: 'night', list, member: true,
+        serverHides: [{ kind: 'owner', id: 'other_garden', at: 1 }],
         init: () => localStorage.setItem('lt41.viewerHide', JSON.stringify({ trees: [], moments: [], owners: [{ id: 'other_garden', at: 1 }] }))
       });
       try {
@@ -1159,14 +1162,15 @@ test('#1864 기록자 안 보기: 쇼츠에서 그 기록자가 빠지고 카드
         const hideOwner = menu.getByRole('button', { name: '이 기록자 안 보기' });
         assert.equal(await hideOwner.count(), 1, '트리 그만 보기와 같은 메뉴에 한 줄');
         assert.equal(await hideOwner.isVisible(), true, '그 줄이 보인다');
+        const serverWrites = [];
+        h.page.on('request', req => { if (req.method() === 'PUT' && /\/api\/community\/me\/viewer-hides\/owner\//.test(req.url())) serverWrites.push(req.url()); });
         await hideOwner.click();
         await h.page.waitForFunction(() => {
           const empty = document.querySelector('#community-moments-panel .moments-empty');
           return !!empty && !empty.hidden;
         }, null, { timeout: 10000 });
-        const saved = await h.page.evaluate(() => JSON.parse(localStorage.getItem('lt41.viewerHide')));
-        assert.equal(saved.owners.some((row) => row.id === 'wind_garden'), true, '한 저장 키의 기록자 목록에 남는다');
-        assert.equal(Array.isArray(saved.trees) && Array.isArray(saved.moments), true, '트리·순간 목록도 같은 키에 있다');
+        await h.page.waitForTimeout(200);
+        assert.equal(serverWrites.some(url => url.endsWith('/owner/wind_garden')), true, '회원의 기록자 숨김은 서버 목록에 저장된다(#1918 40번)');
         assert.match(await h.page.locator('#community-moments-panel .moments-empty').textContent(), /숨긴 트리·순간/);
       } finally { await h.ctx.close(); await new Promise((r) => h.server.close(r)); }
     }

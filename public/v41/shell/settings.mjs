@@ -13,6 +13,7 @@ import {createCommunityApi, ownerExploreUrl, publicOwnerHandle} from '../communi
 import {personHash} from '../person-route.mjs';
 // #1864: 설정의 '안 보기로 한 것' 목록.
 import {mountViewerHideSettings} from './viewer-hide-settings.mjs';
+import {mountBlockedSettings} from './blocked-settings.mjs';
 import {memberPrefs} from '../member-session.mjs';
 export function createSettings(deps){
 const { $, notify, setTitleDisplay, openLoginStart, links, screenForView, choose, panel, show, frames, frameLoaded, hideFrames, closeAccountMenu, openAccountMenu, renderAccount, updateAccountControls, openAssets, openEditor, sample, backup, clear, startMember, leaveMember, pauseMember, openFallbackShell, writeLocation, load, flowNavigation, closePanels, renderTreeMenu, requestBoardOpen, lastShelfTreeId, shellHeader, shellDialogs,  shareApi, accountApi, myNewsApi, readTheme, writeTheme, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment,  readPageTurn, writePageTurn, readShelfView, frameMessage, displayTreeTitle, accountPresentation, createFeedbackDialog, createFeedbackBoard, mountUpdates, mountMyNews, readWriteTab, writeWriteTab, clearCachedWorkspace, forgetLoginSubject, createWorkspaceApi, paintThemeControls, applyTheme, toggleTheme, paintBookDisplayControls, setShelfView } = deps;
@@ -123,6 +124,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  // #1495: 둘러보기 소개 줄(화면 쪽)도 같은 창·같은 점 숫자로 보인다.
  // #1864: 안 보기로 한 것 목록 — 이 기기 저장 목록을 읽어 그리고, 하나씩 다시 보게 한다.
  const viewerHideSettings=mountViewerHideSettings({$,notify});
+  mountBlockedSettings({$,notify});
  const myNewsMount=mountMyNews({$,showPanel:id=>panel(id),fetchNews:()=>myNewsApi.myNews(),fetchCount:()=>myNewsApi.myNewsUnread(),getTrees:()=>deps.model?.trees||[],onCount:count=>{dotState.news=Number(count)>0;paintAccountDots();},getLocalLines:()=>deps.discoverNewsLines?.()||[],localUnread:()=>deps.unseenDiscoverCount?.()||0,onLocalSeen:()=>deps.markDiscoverNewsSeen?.(),onDiscover:treeId=>deps.introduceTree?.(treeId),onOpenLine:({treeId,momentId,shareId,commentsShareId})=>{
   if(deps.model?.trees?.some(tree=>tree.id===treeId)){choose(treeId,momentId);show('track59-sketchbook.html');
    // #1929: 댓글 줄은 그 순간을 연 책 위에, 그 순간의 댓글을 읽고 지울 수 있는 댓글·반응 창을 함께 연다(방문 창과 같은 창).
@@ -609,7 +611,7 @@ async function openAccountSettings({section=''}={}){
  if($('settings-feedback'))$('settings-feedback').textContent='';
  clearTimeout(backupFeedbackTimer);
  if($('settings-backup-feedback')){$('settings-backup-feedback').hidden=true;$('settings-backup-feedback').textContent='';}
- $('account-confirm').value='';$('account-delete').disabled=true;$('account-confirm-hint').textContent='';
+ $('account-confirm').value='';$('account-delete').disabled=true;$('account-delete').textContent='계정 탈퇴 실행';$('account-confirm-hint').textContent='';
  // 로그아웃·공유·예시 상태에서는 설정 입구가 없다(기존 규칙). 여기서도 열지 않는다.
  if(!deps.member?.snapshot().owned){notify('로그인한 뒤 설정을 열 수 있어요.');return;}
  paintSettingsProfile();
@@ -629,7 +631,13 @@ async function openAccountSettings({section=''}={}){
  const byEmail=answer.confirmKind==='email';
  accountExpected=byEmail?{kind:'email',value:String(answer.email||'').trim().toLowerCase()}:{kind:'phrase',value:ACCOUNT_DELETE_PHRASE};
  $('account-confirm-label').textContent=byEmail?'계정 이메일':'확인 문구';
- $('account-confirm-hint').textContent=byEmail?'계정 이메일을 입력하세요. 일치할 때만 버튼이 열려요.':"확인을 위해 '탈퇴합니다'를 입력하세요. 그대로 일치할 때만 버튼이 열려요.";
+ // #1977: 연결 해제가 실패해 탈퇴가 끝나지 않은 채 닫았던 창이다. 지워진 자료는 그대로 두고 남은 연결만 끊는다.
+ const pending=answer.pendingUnlink===true;
+ $('account-delete').textContent=pending?'탈퇴 이어서 하기':'계정 탈퇴 실행';
+ if(pending)$('account-delete-status').textContent='탈퇴가 끝나지 않았어요. 이어서 할까요?';
+ $('account-confirm-hint').textContent=pending
+  ?(byEmail?'탈퇴가 끝나지 않았어요. 계정 이메일을 입력하면 남은 연결을 끊고 탈퇴를 마쳐요.':"탈퇴가 끝나지 않았어요. '탈퇴합니다'를 입력하면 남은 연결을 끊고 탈퇴를 마쳐요.")
+  :(byEmail?'계정 이메일을 입력하세요. 일치할 때만 버튼이 열려요.':"확인을 위해 '탈퇴합니다'를 입력하세요. 그대로 일치할 때만 버튼이 열려요.");
 }
 $('account-confirm').oninput=()=>{$('account-delete').disabled=!accountConfirmMatches();};
 $('account-form').onsubmit=async event=>{

@@ -1,9 +1,12 @@
 // #1864: 설정의 '안 보기로 한 것' 목록 — 무엇을 언제 뺐는지 보여 주고 하나씩 다시 보게 한다.
-import {createViewerHide} from '../community-viewer-hide.mjs';
+import {createViewerHide,ensureViewerHideMember} from '../community-viewer-hide.mjs';
+import {createCommunityApi} from '../community-api.mjs';
 const KIND_LABEL={tree:'트리',moment:'순간',owner:'기록자'};
 const EMPTY_TEXT='아직 안 보기로 한 것이 없어요.';
 export function mountViewerHideSettings({$,notify}={}){
- const store=createViewerHide();
+ const api=createCommunityApi({});
+ const store=createViewerHide(undefined,{api});
+ if(document.body?.dataset?.member==='in')ensureViewerHideMember(api).then(ok=>{if(ok)paint();});
  const listBox=()=>$('settings-viewer-hide-list');
  const broadcast=()=>{try{window.dispatchEvent(new Event('lt41:viewer-hide'));}catch{}};
  const whenOf=at=>{
@@ -47,5 +50,9 @@ export function mountViewerHideSettings({$,notify}={}){
   store.clear();paint();broadcast();notify?.('모두 다시 보게 했어요.');
  };
  paint();
- return {paint:()=>{store.refresh();paint();},broadcast};
+ return {paint:()=>{
+  store.refresh();paint();
+  // #1918 40번: 설정을 열 때 회원이면 서버 목록을 받아 다시 그린다(로그인 상태가 늦게 정해져도 빈 목록으로 남지 않게).
+  if(document.body?.dataset?.member==='in')ensureViewerHideMember(api).then(ok=>{if(ok)paint();});
+ },broadcast};
 }

@@ -117,6 +117,8 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
         aiCustomer: payload?.aiCustomer === true,
         admin: payload?.admin === true,
         deleted: payload?.deleted === true,
+        // #1977: 탈퇴 기록은 있지만 공통 로그인 연결이 남아 이어서 끝낼 탈퇴인지(설정 창이 '이어서 하기'를 보인다).
+        pendingUnlink: payload?.pendingUnlink === true,
         commonAccountDeleted: payload?.commonAccountDeleted === true,
         savedAt: payload?.savedAt ?? null,
         // #986: 서버가 읽지 못해 빼 둔 트리는 개수만 응답에 온다(원본 내용은 보내지 않는다).

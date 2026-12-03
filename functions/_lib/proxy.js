@@ -64,6 +64,11 @@ function noticeMethods(path) {
 }
 function communityMethods(path) {
   if(/^\/api\/community\/follows\/[A-Za-z0-9_-]{3,20}$/.test(path))return new Set(['GET','PUT','DELETE']);
+  // #1918 10번·40번: 숨긴 공개자 목록과 풀기, 회원의 그만 보기 목록(읽기·쓰기·지우기).
+  if(path==='/api/community/me/blocks')return new Set(['GET']);
+  if(/^\/api\/community\/me\/blocks\/[^/]{1,64}$/.test(path))return new Set(['DELETE']);
+  if(path==='/api/community/me/viewer-hides')return new Set(['GET','DELETE']);
+  if(/^\/api\/community\/me\/viewer-hides\/(?:tree|moment|owner)\/[^/]{1,300}$/.test(path))return new Set(['PUT','DELETE']);
   if(MOMENT_STAGE.test(path)||MOMENT_SAME.test(path)||STAGE_DETAIL.test(path))return new Set(['GET']);
   const moment=path.match(MOMENT_COMMUNITY);
   if(moment){const tail=moment[1]||'';if(tail==='')return new Set(['GET']);if(tail==='/reaction')return new Set(['PUT','DELETE']);if(tail==='/comments')return new Set(['GET','POST']);return new Set(['POST']);}
@@ -72,7 +77,9 @@ function communityMethods(path) {
   if(action==='stats')return new Set(['GET']);
   if(action==='comments')return new Set(['GET','POST']);
   if(action==='favorite'||action==='reaction')return new Set(['PUT','DELETE']);
-  if(action==='report'||action==='block')return new Set(['POST']);
+  if(action==='report')return new Set(['POST']);
+  // #1918 10번: 차단 풀기는 DELETE(같은 공유 주소), 차단은 POST.
+  if(action==='block')return new Set(['POST','DELETE']);
   if(COMMUNITY_COMMENT_ITEM.test(path)||SCOPED_COMMENT_ITEM.test(path))return new Set(['DELETE','PATCH']);
   if(COMMUNITY_REPORT_ITEM.test(path))return new Set(['PATCH']);
   return null;
@@ -123,7 +130,8 @@ const ALLOWED = new Map([
   ['/auth/logout', new Set(['POST'])]
 ]);
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
-const REQUEST_HEADERS = ['cookie', 'content-type', 'accept', 'accept-language', 'authorization', 'origin', 'idempotency-key', 'x-lovetree-subject', 'x-lovetree-upload-id', 'if-none-match'];
+// #1922 11: 올린 파일 이름(x-lovetree-file-name)도 서버까지 넘긴다 — 화면은 예전부터 보내고 있었다.
+const REQUEST_HEADERS = ['cookie', 'content-type', 'accept', 'accept-language', 'authorization', 'origin', 'idempotency-key', 'x-lovetree-subject', 'x-lovetree-upload-id', 'x-lovetree-file-name', 'if-none-match'];
 const RESPONSE_HEADERS = ['content-type', 'location', 'cache-control', 'x-content-type-options', 'www-authenticate', 'content-security-policy', 'etag', 'retry-after'];
 
 // 기존 도구와 시험이 쓰는 상수 이름은 같은 기준을 다시 내보낸다.

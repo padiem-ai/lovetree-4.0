@@ -499,3 +499,110 @@ test('failed last-link unlink aborts the Auth lock and keeps the common link ret
   ]);
   assert.deepEqual(calls[3].payload, calls[1].payload);
 });
+
+// #1977: 연결 해제가 실패한 뒤 설정 창을 닫았다 열면 탈퇴를 이어서 끝낼 수 있어야 한다.
+// 실제 요청 경로(index.js와 같은 조립: 옛 세션 가드 + 탈퇴 전용 인증)로 잰다. 연결 해제 쪽 Identity는 가짜 응답이다.
+function fakeIdentity({ failRemoveTimes = 0, listFails = false } = {}) {
+  const state = {
+    links: [
+      { product_id: PRODUCT, product_user_id: 'usr_lovetree', state: 'active' },
+      { product_id: 'other-service', product_user_id: 'usr_other', state: 'active' }
+    ],
+    failRemoveTimes, listFails, removeCalls: 0
+  };
+  state.fetch = async (url) => {
+    const path = new URL(url).pathname;
+    if (path.endsWith('/list_active_product_links_for_subject')) {
+      if (state.listFails) return Response.json({ ok: false }, { status: 503 });
+      return Response.json({ ok: true, links: state.links.filter(link => link.state === 'active') });
+    }
+    if (path.endsWith('/remove_product_link')) {
+      state.removeCalls += 1;
+      if (state.failRemoveTimes > 0) { state.failRemoveTimes -= 1; return Response.json({ ok: false }, { status: 503 }); }
+      state.links = state.links.filter(link => link.product_id !== PRODUCT);
+      return Response.json({ ok: true, removed: true, common_account_deleted: false, already_deleted: false, remaining_links: state.links.length, revoked_sessions: 0 });
+    }
+    throw new Error('unexpected identity call: ' + path);
+  };
+  return state;
+}
+
+function buildWithIdentity(fake) {
+  const repo = createMemoryAccountRepo();
+  seedAll(repo);
+  let deleteAllCalls = 0;
+  const original = repo.deleteAll.bind(repo);
+  repo.deleteAll = async (...args) => { deleteAllCalls += 1; return original(...args); };
+  const verified = { productId: PRODUCT, subjectId: USER };
+  const rawAuth = async () => verified;
+  const account = createAccountService({ repo, productId: PRODUCT, now: () => new Date(CLOCK) });
+  const guard = createDeletedAccountGuard({ authenticate: rawAuth, account, productId: PRODUCT });
+  const workflow = createSharedAccountDeletionWorkflow({
+    productId: PRODUCT,
+    identityRpcUrl: 'https://identity.example',
+    identityRpcSecret: IDENTITY_SECRET,
+    accountDeleteRpcSecret: RPC_SECRET,
+    now: () => Math.floor(Date.parse(CLOCK) / 1000),
+    fetcher: fake.fetch
+  });
+  const handle = createApiHandler({
+    authenticate: guard,
+    accountDeleteAuthenticate: rawAuth,
+    accountDeleteWorkflow: workflow,
+    service: createWorkspaceService({ repo: createMemoryWorkspaceRepo(), productId: PRODUCT }),
+    productId: PRODUCT, account, allowedOrigins: [ORIGIN]
+  });
+  return { repo, handle, deleteAllCalls: () => deleteAllCalls };
+}
+
+test('#1977 연결 해제가 실패한 뒤 설정을 다시 열면 GET /api/account가 이어서 할 탈퇴를 알려 준다', async () => {
+  const fake = fakeIdentity({ failRemoveTimes: 1 });
+  const { handle } = buildWithIdentity(fake);
+  const first = await post(handle, { confirm: PHRASE });
+  assert.equal(first.status, 503);
+  assert.equal(first.body.error.code, 'shared_account_unavailable');
+  // 닫았다 다시 연 설정 창은 GET을 한 번 더 부른다. 탈퇴 기록이 있어도 연결이 남았으면 401이 아니다.
+  const reopened = await getAccount(handle);
+  assert.equal(reopened.status, 200, '연결이 남아 있으면 옛 세션 가드가 막지 않는다');
+  assert.equal(reopened.body.pendingUnlink, true);
+  assert.equal(reopened.body.deleted, true);
+  assert.equal(reopened.body.confirmKind, 'phrase');
+  assert.equal(JSON.stringify(reopened.body).includes(USER), false, '응답에 subject 값이 실렸다');
+});
+
+test('#1977 이어서 하기: 끝난 자료 삭제는 다시 하지 않고 연결 해제 단계부터 다시 한다', async () => {
+  const fake = fakeIdentity({ failRemoveTimes: 1 });
+  const { handle, deleteAllCalls } = buildWithIdentity(fake);
+  assert.equal((await post(handle, { confirm: PHRASE })).status, 503);
+  assert.equal(deleteAllCalls(), 1);
+  const retry = await post(handle, { confirm: PHRASE });
+  assert.equal(retry.status, 200);
+  assert.equal(retry.body.alreadyDeleted, true, '자료는 이미 지워졌다고 알려 준다');
+  assert.equal(deleteAllCalls(), 1, '자료 삭제는 한 번만 한다');
+  assert.equal(fake.removeCalls, 2, '연결 해제는 실패한 단계부터 다시 시도한다');
+  assert.equal(fake.links.some(link => link.product_id === PRODUCT), false, '이 제품 연결이 풀렸다');
+  assert.equal(fake.links.some(link => link.product_id === 'other-service'), true, '다른 서비스 연결은 그대로다');
+  // 끝나고 나면 다시 열어도 이어서 할 것이 없으므로 옛 세션은 401이다.
+  const done = await getAccount(handle);
+  assert.equal(done.status, 401);
+  assert.equal(done.body.error.code, 'account_deleted');
+});
+
+test('#1977 연결까지 모두 풀린 탈퇴는 GET /api/account가 401이다', async () => {
+  const fake = fakeIdentity();
+  const { handle } = buildWithIdentity(fake);
+  assert.equal((await post(handle, { confirm: PHRASE })).status, 200);
+  const after = await getAccount(handle);
+  assert.equal(after.status, 401);
+  assert.equal(after.body.error.code, 'account_deleted');
+});
+
+test('#1977 연결 상태를 확인하지 못하면 GET /api/account는 503이다(없는 것으로 치지 않는다)', async () => {
+  const fake = fakeIdentity({ failRemoveTimes: 1 });
+  const { handle } = buildWithIdentity(fake);
+  assert.equal((await post(handle, { confirm: PHRASE })).status, 503);
+  fake.listFails = true;
+  const unknown = await getAccount(handle);
+  assert.equal(unknown.status, 503);
+  assert.equal(unknown.body.error.code, 'account_state_unavailable');
+});

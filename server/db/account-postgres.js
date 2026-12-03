@@ -14,6 +14,8 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_community_comments', where: 'subject_id = $2' },
   { table: 'lovetree_community_reports', where: 'reporter_subject_id = $2' },
   { table: 'lovetree_community_blocks', where: 'blocker_subject_id = $2 OR blocked_subject_id = $2' },
+  // #1918 40번: 회원의 그만 보기 목록(서버 저장) — 계정 키가 있으므로 탈퇴 때 함께 지운다.
+  { table: 'lovetree_viewer_hides', where: 'subject_id = $2' },
   // #1426: remove both followers and followees before their public handles and shares.
   { table: 'lovetree_community_follows', where: 'follower_subject_id = $2 OR followee_subject_id = $2' },
   {
@@ -52,6 +54,30 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
 // 사용자 키가 없어 탈퇴 경로가 지우지 않는 표. schema.sql의 사용자 키 검사에서 제외하는 근거다.
 // lovetree_login_states: state 해시와 만료 시각만 있고 계정과 연결되지 않는다(로그인 1회용).
 export const ACCOUNT_PRESERVED_TABLES = Object.freeze(['lovetree_login_states', 'lovetree_account_deletions', 'lovetree_account_delete_rpc_requests', 'lovetree_notice_audit']);
+
+// #1915(코드 리뷰 27): 남의 답글이 달린 댓글은 행을 지울 수 없다. 답글 행이 부모를 가리키는 참조 제약
+// (lovetree_community_comments_parent_fkey)에 삭제 규칙이 없어 DELETE 가 PostgreSQL 오류 23503 으로 막히고,
+// 탈퇴 전체가 되돌아가 그 사람은 영영 탈퇴하지 못했다. 그런 댓글만 글쓴이 연결·본문·요청 키를 지운 '지워진 댓글'
+// 자리 한 줄로 남긴다(status='deleted'). 화면은 지워진 부모를 이미 '지워진 댓글이에요.' 자리 표시로 그리고
+// 그 아래 답글을 그대로 보인다. 답글 행은 답글을 쓴 사람의 것이라 지우지 않는다.
+export const DELETED_COMMENT_SUBJECT = 'deleted-account';
+export const DELETED_COMMENT_BODY = '삭제된 댓글';
+const COMMENTS_TABLE = 'lovetree_community_comments';
+
+async function keepRepliedCommentsAsPlaceholders(client, { productId, subjectId }) {
+  const result = await client.query(
+    `UPDATE ${COMMENTS_TABLE} c
+        SET subject_id = $3, body = $4, client_key = c.comment_id, status = 'deleted',
+            updated_at = now(), edited_at = NULL
+      WHERE c.product_id = $1 AND c.subject_id = $2
+        AND EXISTS (
+          SELECT 1 FROM ${COMMENTS_TABLE} r
+           WHERE r.product_id = c.product_id AND r.parent_id = c.comment_id AND r.subject_id <> $2
+        )`,
+    [productId, subjectId, DELETED_COMMENT_SUBJECT, DELETED_COMMENT_BODY]
+  );
+  return result.rowCount;
+}
 
 // 탈퇴가 처리되는 동안 해당 계정의 진행 중인 무대 담기와 정리 순서를 맞춘다.
 export async function lockStageVoterAccount(client, { productId, subjectId }, { exclusive = false } = {}) {
@@ -127,11 +153,13 @@ export function createAccountRepo(pool, { discoverProjection = null } = {}) {
             tables[entry.table] = 0;
             continue;
           }
+          // 남의 답글이 달린 댓글은 지우기 전에 자리로 바꿔 둔다(위 설명). 세는 수는 두 가지를 더한 처리 행 수다.
+          const kept = entry.table === COMMENTS_TABLE ? await keepRepliedCommentsAsPlaceholders(client, { productId, subjectId }) : 0;
           const result = await client.query(
             `DELETE FROM ${entry.table} WHERE product_id = $1 AND (${entry.where})`,
             [productId, subjectId]
           );
-          tables[entry.table] = result.rowCount;
+          tables[entry.table] = result.rowCount + kept;
         }
         await order?.refreshActivity(commented);
         await order?.refreshRanks(voted);

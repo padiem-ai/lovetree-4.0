@@ -21,11 +21,18 @@
 - 러브트리는 이메일을 저장하지 않고 공유 access 토큰도 `sub`·`account_id`·`sid`만 싣는다.
   그래서 기본 배포의 화면은 “확인을 위해 ‘탈퇴합니다’를 입력하세요”를 보여 주고 같은 문구를
   받아 대조한다. 이메일을 싣는 배포에서는 서버·화면이 자동으로 이메일 확인 방식으로 바뀐다.
-- 실행 순서: 출처 검사 → 본문 확인 → 확인 값 일치 → 관리자 차단 → 활성 제품 연결 조회 →
-  한 트랜잭션의 명시 삭제 12표 + 탈퇴 기록 1행 → 커밋 → 미디어 정리 → Auth 세션 사전 폐기 →
+- 실행 순서: 출처 검사 → 본문 읽기 → 활성 제품 연결 조회 → 확인 값 일치(자료를 이미 지운 재시도는 아래 '중간에 실패한 탈퇴의 재시도') →
+  관리자 차단 → 한 트랜잭션의 명시 삭제 30표 + 탈퇴 기록 1행 → 커밋 → 미디어 정리 → Auth 세션 사전 폐기 →
   Control Plane에서 러브트리 연결 해제 → 마지막 연결이면 Auth 계정 최종 파기 → 세션 쿠키 삭제.
   Auth 사전 단계는 5분 잠금·세션 폐기만 하며, Control Plane은 마지막 연결 해제 때 Auth 준비
   식별자를 요구한다. 연결 해제가 성공한 뒤 계정 매핑과 해시·시각 탈퇴 기록을 확정한다. 연결 해제가 실패하면 Auth 잠금을 해제해 다시 로그인·재시도할 수 있다.
+- **중간에 실패한 탈퇴의 재시도(#1915 32번).** 자료 삭제가 커밋된 뒤 파일 정리나 연결 해제가 실패하면 응답은 503이고
+  자료는 이미 지워진 상태다(안내 글: "러브트리 기록은 이미 지웠어요 … 같은 단추를 눌러 다시 시도해 주세요").
+  같은 요청을 다시 보내면 탈퇴 기록(해시)이 있으므로 **이미 지운 자료는 건너뛰고** 파일 정리·연결 해제만 이어서 한다.
+  이때 확인 값은 다시 대조하지 않는다(빈 값만 거부) — 첫 시도의 확인으로 자료가 지워지면서 이메일 행도 함께 지워져,
+  처음과 같은 이메일 확인을 더는 만들 수 없기 때문이다(예전에는 다시 시도하면 고정 문구와 견주어 "아무것도 지워지지
+  않았습니다"로 막혔다). 자료를 지우기 전의 첫 시도는 위 확인 값이 그대로 엄격하다. 연결 조회(prepare)에서 실패하면
+  아직 아무것도 지우지 않았으므로 확인 값도 첫 시도처럼 대조한다. 확인 값이 틀리면 글자 수가 같아도 400이다(바이트 길이로 비교).
 - 관리자 차단: `lovetree_product_roles`에 `admin` 행이 있는 계정은 403
   `account_delete_admin_blocked`. 역할 판정은 요청마다 신원에 견주어 다시 확인한다(기존 `admin-roles.js`).
   공통 전체 탈퇴 요청은 Chat에서만 제공하며 Chat 중앙 관리자 이메일·`platform_admin_roles`도 차단한다.
@@ -58,24 +65,44 @@ Chat의 서비스별 탈퇴는 Chat 제품 링크만 제거하고 다른 활성 
 
 ## 2. 사용자 데이터 테이블 전수 (schema.sql 2026-11-03)
 
-총 14개 표 중 사용자 키를 가진 살아있는 표는 12개다. 12개 전부 탈퇴 경로가 지운다.
+2026-12-02 기준 사용자 키를 가진 표는 30개다(코드의 `ACCOUNT_USER_TABLES`). 30개 전부 탈퇴 경로가 지운다.
+처음 문서(11-03)는 12표였고 그 뒤 늘어난 표는 아래 표에 모두 적었다. 목록에서 빠진 표가 생기면
+`tests/account-deletion.test.mjs`의 스키마 누락 검사가 실패한다.
 
-### 2.1 사용자 키로 지우는 표 (12)
+### 2.1 사용자 키로 지우는 표 (30)
 
 | 테이블 | 키 | 지우는 방식 |
 |---|---|---|
 | lovetree_community_favorites | subject_id | 명시 삭제 |
+| lovetree_stage_saves | subject_id | 명시 삭제(무대 담기) |
+| lovetree_community_votes | subject_id | 명시 삭제(표를 던진 사람의 키 — 탈퇴하면 표도 사라진다) |
 | lovetree_community_reactions | subject_id | 명시 삭제 |
-| lovetree_community_comments | subject_id | 명시 삭제(상태 값과 무관하게 행 삭제) |
+| lovetree_community_comments | subject_id | 명시 삭제(상태 값과 무관하게 행 삭제). **단 남의 답글이 달린 댓글은 2.3의 '지워진 댓글' 자리 한 줄만 남긴다** |
 | lovetree_community_reports | reporter_subject_id | 명시 삭제 |
 | lovetree_community_blocks | blocker_subject_id / blocked_subject_id | 양쪽 키 모두 명시 삭제 |
+| lovetree_community_follows | follower_subject_id / followee_subject_id | 양쪽 키 모두 명시 삭제 |
 | lovetree_community_hidden_shares | hidden_by / share_id→소유자 | 내가 숨긴 행 + 내 공유가 숨겨진 행 |
 | lovetree_community_moderation_audit | actor_subject_id | 내가 처리한 감사 행 |
+| lovetree_community_my_news_reads | subject_id | 명시 삭제(내 소식 읽음 시각) |
+| lovetree_notice_receipts | subject_id | 명시 삭제(공지 확인 기록) |
+| lovetree_feedback_replies | author_subject_id / post_id→내 의견 | 내가 쓴 답 + 내 의견에 달린 답 |
+| lovetree_feedback_outbox | feedback_id→내 의견 | 내 의견의 보내기 줄 |
+| lovetree_stage_moments | subject_id | 명시 삭제 |
+| lovetree_share_previews | subject_id | 명시 삭제(공유를 만들기 전 미리보기 토큰) |
+| lovetree_discover_projection | subject_id | 명시 삭제(둘러보기 카드 — 투영이 꺼진 배포에서는 건너뜀) |
 | lovetree_shares | subject_id | 명시 삭제 |
+| lovetree_tree_visibility | subject_id | 명시 삭제 |
+| lovetree_tree_discover | subject_id | 명시 삭제 |
+| lovetree_share_show_pending | subject_id | 명시 삭제(보임 동기화 실패 표식) |
 | lovetree_request_claims | subject_id | 명시 삭제(재전송 방지 클레임) |
+| lovetree_account_emails | subject_id | 명시 삭제(저장된 이메일·가입일) |
+| lovetree_account_handles | subject_id | 명시 삭제(공개 아이디) |
 | lovetree_workspaces | subject_id | 명시 삭제(문서 본문) |
+| lovetree_feedback | subject_id | 명시 삭제 |
+| lovetree_ai_personas | subject_id | 명시 삭제 |
 | lovetree_product_roles | subject_id | 명시 삭제(관리자는 애초에 거부) |
 | lovetree_product_role_audit | subject_id / actor_subject_id | 대상·행위자 양쪽 |
+| lovetree_admin_customer_views | customer_subject_id | 명시 삭제(운영센터 고객 열람 기록) |
 
 ### 2.2 지우지 않는 표
 
@@ -83,12 +110,32 @@ Chat의 서비스별 탈퇴는 Chat 제품 링크만 제거하고 다른 활성 
 |---|---|
 | lovetree_login_states | state 해시와 만료 시각만 있고 계정과 연결되지 않는다(로그인 1회용). |
 | lovetree_account_deletions | 탈퇴 기록 자체. 이 행이 옛 세션을 거부하는 근거다. |
+| lovetree_account_delete_rpc_requests | 서명된 내부 탈퇴 요청의 재생 방지 번호와 만료 시각뿐이다. 계정 식별자를 저장하지 않는다. |
+| lovetree_notice_audit | 공지 운영 기록. 행위자는 해시로만 남고 이용자 계정과 연결되지 않는다. |
 
 ### 2.3 마지막에 남기는 행
 
 | 대상 | 방식 |
 |---|---|
 | lovetree_account_deletions | 같은 트랜잭션에서 `INSERT … ON CONFLICT DO UPDATE` 1행(시각 + SHA-256 해시) |
+| lovetree_community_comments (남의 답글이 달린 탈퇴자의 댓글) | 아래 '답글이 달린 댓글' 규칙의 '지워진 댓글' 자리 1행씩 |
+
+### 2.4 답글이 달린 댓글 (#1915 27번)
+
+답글 행은 부모 댓글 행을 가리키는 참조 제약(`lovetree_community_comments_parent_fkey`)을 가지고, 삭제 규칙이 없다.
+그래서 **다른 사람이 답글을 단 댓글의 행은 지울 수 없다**(PostgreSQL 오류 23503 — 전에는 이 오류로 탈퇴 전체가 되돌아가
+그 사람은 영영 탈퇴하지 못했다). 메모리 대역에는 참조 제약이 없어 시험이 통과해 왔다. 규칙은 다음과 같다.
+
+- 탈퇴자의 댓글 가운데 **탈퇴자가 아닌 사람의 답글 행이 가리키는 것**(그 답글의 상태가 보임·삭제·숨김 어느 쪽이든)은,
+  행을 지우는 대신 같은 문장 묶음 안에서 글쓴이 연결(`subject_id` → `deleted-account`), 본문(→ `삭제된 댓글`),
+  요청 키(→ 댓글 id), 수정 시각을 지우고 상태를 `deleted`로 바꿔 '지워진 댓글' 자리 한 줄로 남긴다. 만든 시각·어느 트리/순간의
+  댓글인지는 자리를 찾아 가기 위해 남는다. 이 한 줄에는 탈퇴자를 알아볼 수 있는 값이 없다.
+- 그 밖의 탈퇴자 댓글은 전과 같이 상태와 무관하게 행을 지운다(자기 댓글에 자기가 단 답글, 남의 댓글에 단 탈퇴자의 답글 포함).
+- **다른 사람의 답글은 그 사람의 것이라 지우지 않는다.** 화면은 `status='deleted'` 부모를 "지워진 댓글이에요." 자리 표시로
+  그리고 그 아래 답글을 그대로 보인다(`public/v41/community-comment-thread.mjs`, 새 화면 코드 없음). 목록은 보이는 답글이 하나도
+  없는 지워진 부모를 내보내지 않는다. 지워진 자리에는 새 답글을 달 수 없다(부모는 '보임'이어야 한다).
+- 화면의 댓글 수는 '보임' 댓글만 센다. 지워진 자리는 세지 않는다.
+- DB 구조(삭제 규칙)는 바꾸지 않았다 — migration 없음. 코드가 삭제 순서·방법으로 푼다.
 
 ## 3. 세션 무효화
 
@@ -116,7 +163,7 @@ revision을 1 올려 저장한다. 기존 저장과 같은 revision CAS·클레�
 
 ## 6. 시험
 
-`tests/account-deletion.test.mjs` — 16건:
+`tests/account-deletion.test.mjs` — 17건:
 
 - (a) 정상 탈퇴: 12표 전부에서 그 사용자 행 0, 다른 사용자 행은 그대로, 탈퇴 기록 1행, 파일 정리 1회 호출
 - (b) 확인 값 불일치 → 400, 아무것도 지워지지 않음
@@ -132,7 +179,17 @@ revision을 1 올려 저장한다. 기존 저장과 같은 revision CAS·클레�
 - (k) 다른 서비스 연결이 남으면 유지하고 마지막 연결은 Auth 사전 폐기→Control Plane 해제→Auth 최종 파기 순서로 처리
 - (l) Control Plane 해제 실패 시 Auth 잠금을 해제하고 공통 계정을 보존해 재시도 가능
 
-실행: `npm test` (node --test tests/*.test.mjs).
+#1915에서 더한 시험:
+
+- `tests/account-delete-1915.test.mjs`(메모리 대역·단위, 11건): 답글이 달린 댓글의 주인이 탈퇴하면 문서의 모든 표에서 그 사람의 자료가 0이고
+  남의 답글은 남으며 부모를 잃은 행이 없다 · 화면이 지워진 자리 아래에 답글을 그린다 · 저장소가 댓글을 지우기 전에 자리로 바꾼다 ·
+  연결 해제(prepare·remove_product_link)·파일 정리가 실패한 뒤 같은 확인 값으로 다시 시도하면 이미 지운 것은 건너뛰고 끝까지 간다 ·
+  처음 시도의 확인은 그대로 엄격하다 · 틀린 확인 값은 글자 수가 같아도 400이다.
+- `tests/account-delete-1915-postgres.test.mjs`(실제 PostgreSQL, CI '저장·로그인 상태 검증' 묶음): 실제 schema.sql로 같은 경우를 돌린다.
+  고치기 전의 삭제문이 23503으로 막히는 것을 먼저 보이고(대조), 탈퇴가 끝나는지·표마다 자료가 0인지·남의 답글과 목록·보이는 댓글 수가
+  맞는지·답글을 쓴 사람이 이어서 탈퇴해도 멈추지 않는지 본다.
+
+실행: `npm test` (node --test tests/*.test.mjs). PostgreSQL 시험은 `LOVETREE_TEST_DATABASE_URL`(loopback·`lovetree_test_` DB)이 있을 때만 돈다.
 
 ## 7. 운영 반영 때 컴2에서 할 일
 

@@ -522,11 +522,20 @@ test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { 
     for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
       const { server, ctx, page } = await boot952(browser, { width, theme });
       try {
-        await page.evaluate(() => localStorage.setItem('lt41.viewerHide', JSON.stringify({
-          trees: ['share-old'],
-          moments: [{ id: 'moment-new', title: 'Super Shy 무대', at: Date.parse('2026-11-28T10:00:00+09:00') }],
-          owners: [{ id: 'wind_garden', title: 'wind_garden', at: Date.parse('2026-11-30T21:10:00+09:00') }]
-        })));
+        // #1918 40번: 회원의 그만 보기 목록은 서버가 원본이다 — 시험 서버가 목록을 들고 지우기를 기록한다.
+        const serverItems = new Map([
+          ['tree/share-old', { kind: 'tree', id: 'share-old', title: '', at: 0 }],
+          ['moment/moment-new', { kind: 'moment', id: 'moment-new', title: 'Super Shy 무대', at: Date.parse('2026-11-28T10:00:00+09:00') }],
+          ['owner/wind_garden', { kind: 'owner', id: 'wind_garden', title: 'wind_garden', at: Date.parse('2026-11-30T21:10:00+09:00') }]
+        ]);
+        const serverWrites = [];
+        await ctx.route('**/api/community/me/viewer-hides**', async (route) => {
+          const request = route.request(), parts = new URL(request.url()).pathname.split('/').filter(Boolean);
+          if (request.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [...serverItems.values()] }) });
+          if (request.method() === 'DELETE' && parts.length === 4) { serverWrites.push('all'); serverItems.clear(); }
+          else if (request.method() === 'DELETE') { const key = parts[4] + '/' + decodeURIComponent(parts[5] || ''); serverWrites.push(key); serverItems.delete(key); }
+          return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+        });
         await page.reload({ waitUntil: 'load' });
         await page.waitForFunction(() => !document.getElementById('account-avatar')?.hidden, null, { timeout: 20000 });
         await openSettings952(page);
@@ -573,16 +582,12 @@ test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { 
         // 하나씩 다시 보기 — 옛 트리 줄만 뺀다.
         await page.locator('#settings-viewer-hide-list .settings-row').nth(2).locator('button').click();
         await page.waitForFunction(() => document.querySelectorAll('#settings-viewer-hide-list .settings-row').length === 2, null, { timeout: 5000 });
-        const afterOne = await page.evaluate(() => JSON.parse(localStorage.getItem('lt41.viewerHide')));
-        assert.deepEqual(afterOne.trees, [], '그 한 줄만 빠진다');
-        assert.equal(afterOne.moments.length, 1);
-        assert.equal(afterOne.owners.length, 1);
+        assert.deepEqual(serverWrites, ['tree/share-old'], '그 한 줄만 서버 목록에서 지운다');
         // 모두 다시 보기
         await page.click('#settings-viewer-hide-clear');
         await page.waitForFunction(() => document.querySelectorAll('#settings-viewer-hide-list .settings-row').length === 0, null, { timeout: 5000 });
         assert.match(await page.locator('#settings-viewer-hide-list').textContent(), /아직 안 보기로 한 것이 없어요/);
-        const cleared = await page.evaluate(() => JSON.parse(localStorage.getItem('lt41.viewerHide')));
-        assert.deepEqual(cleared, { trees: [], moments: [], owners: [] }, '한 저장 키만 비운다');
+        assert.deepEqual(serverWrites, ['tree/share-old', 'all'], '모두 다시 보기는 서버 목록을 비운다');
       } finally {
         await ctx.close();
         await new Promise(ok => server.close(ok));
@@ -591,4 +596,55 @@ test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { 
   } finally {
     await browser.close();
   }
+});
+
+// #1977: 연결 해제가 실패해 탈퇴가 끝나지 않은 채 설정 창을 닫았다 다시 열면, 이어서 끝낼 단추와 안내가 보여야 한다.
+// 서버 응답은 가짜다. 응답 모양은 tests/account-deletion.test.mjs 의 #1977 시험이 서버 쪽에서 고정한다.
+test('#1977 탈퇴가 연결 해제에서 멈춘 뒤 설정을 다시 열면 "탈퇴 이어서 하기"로 끝낼 수 있다', { skip: skip952 || undefined, timeout: 180000 }, async () => {
+  const browser = await chromium952.launch({ headless: true });
+  const { server, ctx, page } = await boot952(browser);
+  try {
+    let stage = 'before';
+    let deletes = 0;
+    const accountBody = pending => JSON.stringify({ ok: true, confirmKind: 'phrase', aiCustomer: false, admin: false, deleted: pending, ...(pending ? { pendingUnlink: true } : {}) });
+    await page.route('**/api/account', async route => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      await route.fulfill({ status: 200, contentType: 'application/json', body: accountBody(stage === 'after') });
+    });
+    await page.route('**/api/account/delete', async route => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      deletes += 1;
+      if (deletes === 1) {
+        stage = 'after';
+        return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'shared_account_unavailable', message: '공통 계정 연결을 처리할 수 없습니다. 데이터 삭제는 다시 시도할 수 있습니다.' } }) });
+      }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, deleted: true, commonAccountDeleted: true }) });
+    });
+    await openSettings952(page);
+    await page.click('#settings-tab-account');
+    await page.click('#account-settings-more > summary');
+    await page.click('#account-settings-delete > summary');
+    await page.fill('#account-confirm', '탈퇴합니다');
+    await page.waitForFunction(() => !document.getElementById('account-delete')?.disabled);
+    await page.evaluate(() => document.getElementById('account-form').requestSubmit());
+    await page.waitForSelector('#lt-confirm[open]');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('account-delete')?.disabled === false && document.getElementById('account-delete-status')?.textContent.includes('처리할 수 없'), null, { timeout: 10000 });
+    // 설정 창을 닫았다가 다시 연다.
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('account-settings')?.open, null, { timeout: 5000 });
+    await openSettings952(page);
+    await page.click('#settings-tab-account');
+    await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
+    await page.waitForFunction(() => document.getElementById('account-delete-status')?.textContent.includes('탈퇴가 끝나지 않았어요'), null, { timeout: 8000 });
+    assert.equal((await page.textContent('#account-delete')).trim(), '탈퇴 이어서 하기', '단추 이름이 이어서 하기로 바뀐다');
+    assert.equal(await page.evaluate(() => document.getElementById('account-confirm-hint').textContent.includes('계정 정보를 확인하지')), false, '계정 정보를 못 읽었다는 안내가 없어야 한다');
+    await page.fill('#account-confirm', '탈퇴합니다');
+    await page.waitForFunction(() => !document.getElementById('account-delete')?.disabled, null, { timeout: 5000 });
+    await page.evaluate(() => document.getElementById('account-form').requestSubmit());
+    await page.waitForSelector('#lt-confirm[open]');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !document.getElementById('account-settings')?.open, null, { timeout: 10000 });
+    assert.equal(deletes, 2, '같은 단계부터 한 번 더 보낸다');
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });

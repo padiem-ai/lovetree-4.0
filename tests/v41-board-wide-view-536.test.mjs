@@ -507,3 +507,38 @@ test('#1430 wide garden summary panel is visible with readable text', {skip: REQ
     }
   }finally{await browser.close();server.close();}
 });
+
+// #1919 1: 1440×900 밤 — '내 트리 한눈에' 판(.lt1359-info)이 보드 카드를 덮지 않는다(보이는 부분의 겹침 넓이 0).
+// 판은 그대로 두고, 카드가 놓이는 보이는 칸을 판 왼쪽까지로 줄인다(board.js boardSafeArea).
+test('#1919 1440×900 밤: 내 트리 한눈에 판이 보드 카드를 덮지 않는다(겹침 0)', {skip: REQUIRE ? false : skip, timeout: 180000}, async () => {
+  if (skip) assert.fail(String(skip));
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({headless:true});
+  try {
+    const page = await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce',deviceScaleFactor:1});
+    try {
+      await page.route('**/*', route => (route.request().url().startsWith(base) ? route.continue() : route.abort()));
+      await page.addInitScript(({tree}) => {
+        localStorage.setItem('lt41.theme','night');
+        localStorage.setItem('lt41.boardTheme','night');
+        window.LT41={tree,source:'example',writable:false,momentId:tree.moments[0].id,prefs:{titleDisplay:'both'}};
+      }, {tree: chainTree(5)});
+      await page.goto(base + '/v41/views/track58-pinboard.html', {waitUntil:'domcontentloaded'});
+      await page.waitForFunction(() => document.querySelectorAll('#cardLayer .card').length === 5 && !!document.querySelector('.lt1359-info'), null, {timeout: 20000});
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(1200);
+      const geo = await page.evaluate(() => {
+        const box = el => { const b = el.getBoundingClientRect(); return {l: b.left, t: b.top, r: b.right, b: b.bottom}; };
+        const area = (a, b, c) => Math.max(0, Math.min(a.r, b.r, c.r) - Math.max(a.l, b.l, c.l)) * Math.max(0, Math.min(a.b, b.b, c.b) - Math.max(a.t, b.t, c.t));
+        const panel = document.querySelector('.lt1359-info');
+        const view = box(document.getElementById('viewport'));
+        const cards = [...document.querySelectorAll('#cardLayer .card')].map(c => ({id: c.dataset.id, area: Math.round(area(box(panel), box(c), view))}));
+        return {shown: getComputedStyle(panel).display !== 'none', cards, overlaps: cards.filter(c => c.area > 0)};
+      });
+      assert.ok(geo.shown, '넓은 화면에서 내 트리 한눈에 판이 보인다');
+      assert.equal(geo.cards.length, 5, '카드 5장이 모두 그려졌다');
+      assert.deepEqual(geo.overlaps, [], '판과 겹치는 보드 카드가 없다(겹침 넓이 0)');
+    } finally { await page.close(); }
+  } finally { await browser.close(); server.close(); }
+});
