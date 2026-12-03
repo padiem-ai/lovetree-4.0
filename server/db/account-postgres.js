@@ -45,6 +45,10 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_workspaces', where: 'subject_id = $2' },
   { table: 'lovetree_feedback', where: 'subject_id = $2' },
   { table: 'lovetree_ai_personas', where: 'subject_id = $2' },
+  // #2010: AI 고객 페르소나 키의 세션·로그인 기록·키도 계정 기록이므로 탈퇴 때 함께 지운다(세션 먼저).
+  { table: 'lovetree_persona_sessions', where: 'subject_id = $2' },
+  { table: 'lovetree_persona_key_logins', where: 'subject_id = $2' },
+  { table: 'lovetree_persona_keys', where: 'subject_id = $2' },
   { table: 'lovetree_product_roles', where: 'subject_id = $2' },
   { table: 'lovetree_product_role_audit', where: 'subject_id = $2 OR actor_subject_id = $2' },
   // #1063: 운영센터 고객 열람 기록도 탈퇴하는 고객의 행을 함께 없앤다(90일 보관 대상과 별개).

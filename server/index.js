@@ -39,7 +39,6 @@ import { createFeedbackService, createFeedbackHandler } from './feedback-service
 import { createOpsNotifier } from './ops-notify.js';
 import { createYoutubeOembedHandler } from './youtube-oembed.js';
 import { createSharedAccessAuth } from './padiem-access-auth.mjs';
-import { ApiError } from './errors.js';
 import { createAccountRepo } from './db/account-postgres.js';
 import { createHandleRepo } from './db/handles-postgres.js';
 import { createHandleService } from './handles.js';
@@ -55,6 +54,8 @@ import { createRateLimiter } from './rate-limit.js';
 import { createRateLimitRepo } from './db/rate-limit-postgres.js';
 import { createNoticeRepo } from './db/notice-postgres.js';
 import { createNoticeService, createNoticeHandler } from './notice-service.js';
+import { createPersonaKeyRepo } from './db/persona-keys-postgres.js';
+import { createPersonaKeyService, createPersonaKeyHandler, createPersonaSessionAuth, withPersonaGuard } from './persona-key.js';
 
 const {
   LOVETREE_DATABASE_URL = '',
@@ -76,8 +77,8 @@ if (!LOVETREE_DATABASE_URL) throw new Error('LOVETREE_DATABASE_URL가 필요합�
 
 // #7944(대표 결정 11-24): 옛 로그인 경로(lovetree-auth-caller·lovetree-authority-caller)를 걷어 냈다.
 // 로그인·세션은 공용 로그인(auth.padiem.net)과 Pages 콜백(functions/_lib/shared-auth.mjs)만 쓴다.
-// 공용 접근 쿠키가 없는 요청은 옛 경로로 넘기지 않고 로그인 필요로 닫는다.
-const noLegacySession = async () => { throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.'); };
+// 공용 접근 쿠키가 없는 요청은 옛 경로로 넘기지 않는다. 그 자리는 AI 고객 페르소나 키 세션(#2010)만 받고,
+// 키 세션 쿠키도 없으면 예전처럼 로그인 필요로 닫는다(createPersonaSessionAuth).
 const maxBodyBytes = Number(LOVETREE_MAX_BODY_BYTES || 0) || undefined;
 const pool = await createPool(LOVETREE_DATABASE_URL);
 // 2026-11-30 공개 아이디(핸들) — 공유·커뮤니티 서비스가 공개 응답에 owner.handle 로 쓴다.
@@ -138,7 +139,10 @@ const service = createWorkspaceService({
   onAccess: ({ subjectId }) => shareService.retryPendingVisibleSync(subjectId).catch(() => {}),
   rateLimiter
 });
-const authenticate = createSharedAccessAuth({ enabled: true, legacy: noLegacySession });
+// #2010: AI 고객 페르소나 키. 키 세션은 일반 회원과 같은 인증 사슬을 지나고, 막는 셋(비밀번호 바꾸기·탈퇴·결제)은
+// withPersonaGuard 한 곳에서 닫는다 — 탈퇴 전용 인증(accountDeleteAuthenticate)도 같은 함수라 함께 막힌다.
+const personaKeys = createPersonaKeyService({ repo: createPersonaKeyRepo(pool), admin, productId: LOVETREE_PRODUCT_ID });
+const authenticate = withPersonaGuard(createSharedAccessAuth({ enabled: true, legacy: createPersonaSessionAuth({ service: personaKeys, productId: LOVETREE_PRODUCT_ID }) }));
 // 계정 탈퇴 (2026-11-03). 파일 저장소는 미디어 경로와 같은 인스턴스를 쓴다 — 삭제가 같은 폴더를 정리한다.
 const mediaStore = process.env.LOVETREE_MEDIA_DIR ? createPrivateMediaStore({ directory: process.env.LOVETREE_MEDIA_DIR }) : null;
 const accountRepo = createAccountRepo(pool, { discoverProjection });
@@ -186,6 +190,13 @@ const storageHandler = createApiHandler({
   handleService,
   allowedOrigins: publicOrigins,
   proxyProofTrusted
+});
+const personaKeyHandler = createPersonaKeyHandler({
+  authenticate: guardedAuthenticate,
+  service: personaKeys,
+  admin,
+  productId: LOVETREE_PRODUCT_ID,
+  clientIpTrusted: proxyProofTrusted
 });
 const shareHandler = createShareHandler({
   visitProxyTrusted: proxyProofTrusted,
@@ -285,6 +296,7 @@ const mediaHandler = createMediaHandler({
 const handlers = {
   trusted: (request) => request.path === '/internal/account/delete' ? trustedAccountDelete(request) : trustedAccountEmail(request),
   auth: () => retiredLogin(),
+  personaKey: (request) => personaKeyHandler(request),
   media: (request) => mediaHandler(request),
   share: (request) => shareHandler(request),
   community: (request) => communityHandler(request),
