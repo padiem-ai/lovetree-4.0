@@ -639,7 +639,7 @@ async function coverThumbRun(t, on) {
         const m = await cardOf(video.id).evaluate((card) => {
           const cover = card.querySelector('.book-cover:not(.book-cover-reflection)'), img = cover.querySelector('.book-cover-media'), mirror = card.querySelector('.book-reflect .book-cover-media'), reflect = card.querySelector('.book-reflect');
           const a = cover.getBoundingClientRect(), b = img.getBoundingClientRect(), r = reflect.getBoundingClientRect();
-          return { src: img.getAttribute('src'), mirror: mirror?.getAttribute('src'), fit: getComputedStyle(img).objectFit, fills: Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1, ratio: r.height / a.height, below: r.top >= a.bottom - 1, meta: [...card.querySelectorAll('.book-card-meta > span')].map((s) => s.textContent.trim()), metaTop: card.querySelector('.book-card-meta').getBoundingClientRect().top, reflectBottom: r.bottom };
+          return { src: img.getAttribute('src'), mirror: mirror?.getAttribute('src'), fit: getComputedStyle(img).objectFit, fills: Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1, ratio: r.height / a.height, below: r.top >= a.bottom - 1, meta: [card.querySelector('.book-card-meta-title').textContent.trim(), card.querySelector('.book-card-meta-date .meta-full').textContent.trim()], short: (() => { const d = card.querySelector('.book-card-meta-date'), s = d.querySelector('.meta-short'); return { shown: !!s.getClientRects().length, text: s.textContent.trim(), fits: d.scrollWidth <= d.clientWidth + 1, full: !!d.querySelector('.meta-full').getClientRects().length && d.querySelector('.meta-full').getBoundingClientRect().width > 2 }; })(), metaTop: card.querySelector('.book-card-meta').getBoundingClientRect().top, reflectBottom: r.bottom };
         });
         assert.match(m.src, /\/vi\/AAAAAAAAAAA\/mqdefault\.jpg$/, tag + ' 자동 표지는 첫 영상 순간의 작은 썸네일 — ' + m.src);
         assert.equal(m.mirror, m.src, tag + ' 반사는 같은 그림 주소');
@@ -651,6 +651,13 @@ async function coverThumbRun(t, on) {
         assert.ok(m.metaTop >= m.reflectBottom - 1, tag + ' 글자 줄은 반사 아래');
         assert.equal(m.meta[0], '영상 표지 시험', tag + ' 첫 줄은 제목');
         assert.match(m.meta[1], /^3개 순간 · .+ 추가$/, tag + ' 둘째 줄은 순간 수와 날짜 — ' + m.meta[1]);
+        // 휴대폰(520px 이하)은 짧은 글로 바꿔 잘리지 않게, 넓은 화면은 긴 글 그대로.
+        if (width <= 520) {
+          assert.equal(m.short.shown, true, tag + ' 휴대폰은 짧은 글');
+          assert.match(m.short.text, /^3개 · .+$/, tag + ' 짧은 글 — ' + m.short.text);
+          assert.equal(m.short.full, false, tag + ' 휴대폰에서 긴 글은 보이지 않는다(화면 읽기용으로만 남음)');
+        } else assert.equal(m.short.shown, false, tag + ' 넓은 화면은 긴 글');
+        assert.equal(m.short.fits, true, tag + ' 둘째 줄이 칸 안에 들어간다(잘림 없음)');
         assert.equal(await cardOf(plain.id).locator('.book-cover-media').count(), 0, tag + ' 영상 없는 책은 색 표지(반사도 색)');
         const counts = thumbs.reduce((acc, p) => (acc[p] = (acc[p] || 0) + 1, acc), {});
         assert.ok(Object.values(counts).every((n) => n === 1), tag + ' 같은 그림은 한 번만 받는다(반사 때문에 생기는 요청 0건) ' + JSON.stringify(counts));

@@ -373,10 +373,13 @@ test('#1540 첫 화면 상세·지도·트리·그래프가 제목 표시 설정
     const child=await page.locator('#screen').elementHandle();
     const current=await child.asElement().contentFrame();
     await current.evaluate(value=>{try{localStorage.setItem('lt41.titleDisplay',value)}catch{}},setting);
+    // #2049: 첫 화면은 제목 표시가 바뀌면 문서를 다시 연다(v41/home.js). 보내기 전에 지금 문서에 표지를 세우고,
+    // 표지가 없는 새 문서가 다 열린 뒤에 잰다 — 다시 여는 응답이 늦으면 옛 문서에서 재다가 '실행 문맥이 사라짐'으로 떨어졌다(#2024).
+    if(name==='home')await current.evaluate(()=>{window.__titleBefore=true;});
     if(name==='home')await current.evaluate(value=>postMessage({type:'lt41-title-display',value},location.origin),setting);
     else await page.evaluate(value=>document.getElementById('screen').contentWindow.postMessage({type:'lt41-title-display',value},location.origin),setting);
     if(name==='home'){
-     await current.waitForFunction(()=>!window.__titleMarker||window.__titleMarker!==location.href,null,{timeout:15000}).catch(()=>{});
+     await page.waitForFunction(()=>{const w=document.getElementById('screen')?.contentWindow;try{return !!w&&!w.__titleBefore&&w.document.readyState==='complete';}catch{return false;}},null,{timeout:15000});
      live=await child.asElement().contentFrame();
      await live.waitForFunction(()=>!!document.getElementById('orbit')?.shadowRoot?.querySelector('.recent-open'),null,{timeout:15000});
      await live.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));

@@ -5,6 +5,8 @@
 /* 띠 — 화면 위쪽에 자리를 차지하며 놓인다. 아래 내용 위에 얹히지 않는다(저장 실패·옮긴 뒤·지운 뒤 되돌리기). */
 .lt-state-strip{flex:0 0 auto;position:relative;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:10px 22px;background:rgba(238,190,104,.08);border-bottom:1px solid rgba(255,230,166,.35);font-size:13px;line-height:1.7}
 .lt-state-strip[hidden]{display:none}
+/* #1907: 창 안 맨 위에 놓이는 새 버전 안내 띠 — 창 제목과 붙지 않게 아래를 띄우고 카드처럼 둘레를 두른다. */
+.lt-state-strip.lt-deploy-note{margin:0 0 12px;border:1px solid var(--lt-gold-line,rgba(255,230,166,.45));border-radius:var(--lt-r-card,16px)}
 @media(max-width:780px){.lt-state-strip{padding:8px 12px}}
 
 /* 카드 — 가운데에 놓이는 상태 화면(빔·불러오는 중·실패). 모양은 띠와 같은 호박색 선을 쓴다. */

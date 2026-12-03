@@ -169,6 +169,12 @@ export function addedLabel(lastDate, now = new Date()) {
   return (then.getMonth() + 1) + '월 ' + then.getDate() + '일 추가';
 }
 
+// #2017 시험 보기: 휴대폰(520px 이하) 선반 칸에서 둘째 줄이 잘리지 않게 쓰는 짧은 글 — '3개 · 오늘'.
+export const bookMetaShort = (book, now) => {
+  const label = addedLabel(book.lastDate, now).replace(/ 추가$/, '');
+  return (book.momentCount ?? book.chapters.length) + '개' + (label ? ' · ' + label : '');
+};
+
 export const bookMeta = (book, now) => {
   const label = addedLabel(book.lastDate, now);
   return (book.momentCount ?? book.chapters.length) + '개 순간' + (label ? ' · ' + label : '');

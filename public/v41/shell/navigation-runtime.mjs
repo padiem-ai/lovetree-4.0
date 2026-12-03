@@ -239,6 +239,8 @@ export function createNavigationRuntime(ctx){
       writeLocation,
       links:(...args)=>(0,ctx.links)(...args),
       onFrameReveal:()=>ctx.syncFrameSheet?.(),
+      // #1907: 안쪽 화면을 새로 열기 직전에 새 판인지 묻는다(새 판이면 다시 연다).
+      deployTakeOver:()=>!!ctx.deploySwitch?.takeOver(),
       onFrameReady:frame=>{
         const d=frame.contentDocument;if(!d)return;
         // #1495: 서재 카드의 '둘러보기에 보임'은 셸이 아는 소개 값을 읽는다 — 서재가 뜨면 내 트리들의 값을 한 번 확인한다.

@@ -57,10 +57,9 @@ test('설정 저장 안내: 로그인하면 계정에, 로그아웃하면 기기
     await ctx.route('**/api/workspace*', async route => {
       const request = route.request();
       if (request.method() !== 'PUT') return route.fallback();
-      const { baseRevision, state } = request.postDataJSON();
-      await route.fulfill({ json: {
-        revision: baseRevision + 1, state, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z'
-      } });
+      // 실제 서버의 PUT 응답 모양(server/workspace-service.js)과 같게: 요청의 expectedRevision 다음 번호와 저장 시각만 준다(#2049).
+      const { expectedRevision } = request.postDataJSON();
+      await route.fulfill({ json: { revision: expectedRevision + 1, savedAt: '2026-11-16T09:00:00.000Z' } });
     });
     await openSettings952(page);
     const note = await page.locator('#settings-screen-note:visible').textContent();
@@ -585,7 +584,7 @@ test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { 
         await page.waitForSelector('#settings-viewer-hide-list .settings-row', { timeout: 10000 });
         const rows = await page.locator('#settings-viewer-hide-list .settings-row').allTextContents();
         assert.equal(rows.length, 3, width + ': 세 줄');
-        assert.match(rows[0], /기록자 · wind_garden \(@wind_garden\)/);
+        assert.match(rows[0], /이 사람 · wind_garden \(@wind_garden\)/);
         assert.match(rows[0], /11월 30일에 뺐어요/);
         assert.match(rows[1], /순간 · Super Shy 무대/);
         assert.match(rows[2], /트리 · \(제목 없음\)/, '제목을 저장하지 않던 옛 줄도 안전하게 보인다');
@@ -998,7 +997,7 @@ test('#2028 설정 셋을 연달아 바꿀 때 첫 저장이 늦게 실패해도
         await firstHeld;
         return route.fulfill({ status: 503, json: { error: { code: 'server_error', message: '잠시 뒤 다시 시도해 주세요.' } } });
       }
-      return route.fulfill({ json: { revision: body.expectedRevision + 1, state: body.state, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-12-03T09:00:00.000Z' } });
+      return route.fulfill({ json: { revision: body.expectedRevision + 1, savedAt: '2026-12-03T09:00:00.000Z' } });
     });
     await openSettings952(page);
     const firstSent = page.waitForRequest(request => request.method() === 'PUT' && new URL(request.url()).pathname === '/api/workspace');
