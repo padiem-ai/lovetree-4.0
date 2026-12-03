@@ -222,7 +222,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  narrowRow?.addEventListener?.('change',fitTopRow);
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('resize',fitTopRow);
  paintTreeScope();
- const ownerBar=el('div','community-owner-filter'),ownerLabel=el('strong','community-owner-label'),ownerClear=el('button','community-owner-all','전체 보기');
+ const ownerBar=el('div','community-owner-filter'),ownerLabel=el('strong','community-owner-label'),ownerClear=el('button','community-owner-all','전체');
  ownerClear.type='button';
  ownerBar.append(ownerLabel,ownerClear);treePanel?.querySelector('.community-results')?.before(ownerBar);
  // #1443: @아이디는 그 사람의 개인 페이지로 간다.
@@ -514,13 +514,13 @@ if(Array.isArray(state.list)){draw();return;}
   panel.append(reportForm,block);
   const handle=publicOwnerHandle(item.owner);
   if(handle){
-   const hideOwner=el('button','community-link','이 기록자 안 보기');
+   const hideOwner=el('button','community-link','이 사람 안 보기');
    hideOwner.type='button';hideOwner.hidden=!canHide();
    hideOwner.onclick=()=>{
     if(!canHide()){requireLogin?.({force:true,host:panel});return;}
     const undo=viewerHide.hide('owner',handle,{title:handle});if(!undo)return;
     if(item===visitItem)closeDialog(preview);else historyLayers.dismiss('tree-preview');refreshHiddenFeed();
-    notify?.('이 기록자를 안 보기로 했어요 ·',{hold:true,action:{label:'되돌리기',run:()=>{if(undo())refreshHiddenFeed();}}});
+    notify?.('이 사람을 안 보기로 했어요 ·',{hold:true,action:{label:'되돌리기',run:()=>{if(undo())refreshHiddenFeed();}}});
    };
    details.ontoggle=()=>{
     if(!details.open)return;

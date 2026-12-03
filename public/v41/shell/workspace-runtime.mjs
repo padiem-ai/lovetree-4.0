@@ -46,7 +46,7 @@ export function createWorkspaceRuntime(ctx){
     return document.documentElement.dataset.ltAuthPhase==='pending';
   }
   // 261118 대표 결정: 트리 0개 계정이 주소(#my/shelf 등)로 바로 들어와도 그 화면의 빈 상태(#817)를 보여 준다 —
-  // 탭을 눌러 열 때와 같은 문구('아직 책장이 비어 있어요.' 등)로 시작한다. 빈 상태에서는 불러올 화면이 없으므로 덮개도 걷는다(#1487).
+  // 탭을 눌러 열 때와 같은 문구('아직 서재가 비어 있어요.' 등)로 시작한다. 빈 상태에서는 불러올 화면이 없으므로 덮개도 걷는다(#1487).
   function paintEmptyNow(){ctx.shellStageLoading.cancel();paintEmptyForScreen(ctx.current);(0,ctx.$)('empty').hidden=false;links();}
   let authWait=0;
   function waitAuthThenEmpty(){
@@ -102,8 +102,8 @@ export function createWorkspaceRuntime(ctx){
       (0,ctx.$)('empty-records').textContent='로그인';
     }else{
       delete empty.dataset.emptyGuest;delete empty.dataset.emptyFailed;(0,ctx.$)('empty-records').disabled=false;
-      empty.querySelector('h1').textContent=shelf?'아직 책장이 비어 있어요.':'아직 트리가 없어요.';
-      empty.querySelector('p').textContent=shelf?'첫 순간을 담으면 책장에 책이 꽂혀요.':'좋아하는 영상 주소 하나면 시작돼요.';
+      empty.querySelector('h1').textContent=shelf?'아직 서재가 비어 있어요.':'아직 트리가 없어요.';
+      empty.querySelector('p').textContent=shelf?'첫 순간을 담으면 서재에 책이 꽂혀요.':'좋아하는 영상 주소 하나면 시작돼요.';
       (0,ctx.$)('empty-records').textContent=shelf?'＋ 새 트리':'＋ 첫 순간 추가';
       if(!shelf)empty.dataset.emptyAdd='1';
     }

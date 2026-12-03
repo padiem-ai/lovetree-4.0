@@ -73,6 +73,8 @@ export function createBootRuntime(ctx){
     }
 
     addEventListener('beforeunload',e=>{
+     // #1907: 새 판으로 다시 불러오기는 쓰던 내용을 기기에 담은 뒤에만 나간다 — 나가기 확인을 띄우지 않는다.
+     if(globalThis.LT41DeployRecovery?.leaving?.())return;
      if(ctx.member?.snapshot().dirty||(0,ctx.formDirty)()||(0,ctx.treeDirty)()){e.preventDefault();e.returnValue='';}
     });
 

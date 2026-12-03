@@ -2012,3 +2012,24 @@ html[data-lt-theme=garden] #community-panel .moments-menu-button{
 body.owner-visit-screen #stage>iframe{top:44px;height:calc(100% - 44px)}
 body.owner-visit-screen #lt-visitor-caption{display:none}
 @media(max-width:520px){#owner-visit-band{padding:0 8px;gap:6px}#owner-visit-band .owner-visit-caption{line-height:1.4}}
+
+/* #2017 시제품: 표지 고르기 창. 셸 가운데 창 틀(data-lt-panel=center)을 쓰고 폭만 넓힌다. 색·모서리는 --lt-* 토큰만 쓴다. */
+#cover-picker{width:min(720px,calc(100vw - 32px));max-width:calc(100vw - 32px);padding:18px 20px 16px;overflow:auto}
+#cover-picker .cover-picker-note{margin:4px 0 12px;color:var(--lt-muted);font-size:13px}
+#cover-picker .cover-picker-body{display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px;align-items:start}
+#cover-picker .cover-picker-book{position:relative;display:block;width:120px;height:180px;overflow:hidden;border-radius:3px 7px 6px 3px;background:var(--lt-cover-1,var(--lt-stage-2))}
+#cover-picker .cover-picker-book img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%}
+#cover-picker .cover-picker-label{margin:0 0 6px;font-size:13px}
+#cover-picker .cover-picker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px;max-height:min(320px,40dvh);overflow:auto;margin-bottom:12px}
+#cover-picker .cover-picker-scenes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#cover-picker :is(.cover-picker-moment,.cover-picker-scene){display:grid;gap:4px;min-height:44px;padding:4px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:transparent;color:inherit;font-size:12px;text-align:left;cursor:pointer}
+#cover-picker :is(.cover-picker-moment,.cover-picker-scene) img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:var(--lt-r-card);background:var(--lt-stage-2)}
+#cover-picker :is(.cover-picker-moment,.cover-picker-scene) span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#cover-picker :is(.cover-picker-moment[aria-pressed=true],.cover-picker-scene[aria-checked=true]){border:2px solid var(--lt-gold)}
+#cover-picker :is(.cover-picker-moment,.cover-picker-scene):disabled{cursor:default;opacity:.6}
+#cover-picker .cover-picker-empty{margin:0;color:var(--lt-muted);font-size:13px}
+#cover-picker .cover-picker-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+#cover-picker .cover-picker-actions button{min-height:44px;padding:0 16px;border-radius:var(--lt-r-pill)}
+#cover-picker .cover-picker-actions button:not(.primary){border:1px solid var(--lt-line);background:transparent;color:inherit}
+#cover-picker .cover-picker-actions button:disabled{opacity:.55}
+@media(max-width:520px){#cover-picker .cover-picker-body{grid-template-columns:minmax(0,1fr)}#cover-picker .cover-picker-preview{display:none}#cover-picker .cover-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#cover-picker .cover-picker-scenes{grid-template-columns:repeat(2,minmax(0,1fr))}}

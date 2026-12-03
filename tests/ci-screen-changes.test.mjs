@@ -7,6 +7,12 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { screenTestFiles, helperFiles, classify, requiresPreview } from '../tools/ci/screen-changes.mjs';
+import { selectJobs as pickJobs, selectScreens as pickScreens, mapChanged as mapPicked, jobTestFiles as jobTests2025,
+  dependentScreenTests, dependentJobs, screenTestDependencies, loadedFiles, SELECTABLE_JOBS as ALL_JOBS } from '../tools/ci/screen-changes.mjs';
+import { checkScreenResults as aggregate } from '../tools/ci/screen-results.mjs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 test('배포 산출물 변경과 화면 시험 선택을 따로 판정한다', () => {
   for (const file of ['tests/ci-screen-changes.test.mjs', 'tests/v41-screen-audit.test.mjs', 'docs/HANDOFF.md',
@@ -31,8 +37,24 @@ test('화면 시험 목록은 워크플로의 화면 잡 구간에서 뽑는다'
 });
 
 test('#1611 unowned tests run all rather than silently skip', async () => {
-  const { selectJobs } = await import('../tools/ci/screen-changes.mjs');
-  assert.equal(selectJobs(['tests/shared-auth-pages.test.mjs','tests/v41-community.test.mjs','tests/v41-share-api.test.mjs','tests/v41-share-readonly.test.mjs']),'all');
+  const { selectJobs, jobTestFiles } = await import('../tools/ci/screen-changes.mjs');
+  // 화면 잡이 돌리는데 소유표에 없는 시험이 하나라도 있으면 전부 돌린다(조용히 빠지지 않는다) — 그대로다.
+  const jobs = jobTestFiles();
+  const unowned = 'tests/v41-share-api.test.mjs';
+  const withUnowned = { ...jobs, 'screen-board': new Set([...jobs['screen-board'], unowned]) };
+  assert.equal(selectJobs(['public/v41/views/board/board.js'], withUnowned), 'all', '소유 없는 시험이 든 잡이 있으면 전부');
+  assert.equal(selectJobs([unowned], withUnowned), 'all', '화면 잡이 돌리는 소유 없는 시험이 바뀌어도 전부');
+  assert.equal(selectJobs(['tests/unknown.test.mjs']), 'all', '있지도 않은(모르는) 시험 파일은 전부');
+  // #2025: 아래 넷은 서버 시험이다 — 워크플로의 화면 잡 구간에 없고(Check 잡이 돌린다), 어느 화면 시험도 불러 쓰지 않는다.
+  // 그래서 이 파일들만 바뀐 PR 은 화면 잡을 일으키지 않는다(전에는 '전부'였다). 모르는 파일이 섞이면 여전히 전부다.
+  const serverTests = ['tests/shared-auth-pages.test.mjs','tests/v41-community.test.mjs','tests/v41-share-api.test.mjs','tests/v41-share-readonly.test.mjs'];
+  for (const file of serverTests) {
+    assert.ok(!screen.has(file), file + ': 화면 잡이 돌리지 않는다');
+    assert.deepEqual(dependentScreenTests(file), [], file + ': 불러 쓰는 화면 시험이 없다');
+  }
+  assert.equal(selectJobs(serverTests), 'none');
+  assert.equal(selectJobs([...serverTests, 'tests/unknown.test.mjs']), 'all');
+  assert.equal(selectJobs([...serverTests, 'functions/index.js']), 'all');
 });
 
 test('화면 시험 파일·helpers를 건드린 PR은 판정 참 — 화면 잡이 돈다', () => {
@@ -86,9 +108,16 @@ test('#1069 화면 잡의 Playwright 버전은 잠금 파일에서 읽는다', (
 // #1070: 서버·함수·일반 도구만 바뀐 PR은 화면 잡 13개를 돌지 않는다. 화면 잡이 쓰는 도구는 여전히 화면.
 test('#1611 shared server, API, build, tools, workflow and unknown paths run all', async () => {
   const { selectScreens,selectJobs } = await import('../tools/ci/screen-changes.mjs');
-  for(const f of ['server/http.js','functions/index.js','src/server/community-service.js','tools/random-helper.mjs','tools/postdeploy/postdeploy.mjs','tools/visual-baseline/visual-baseline.mjs','tools/v41-modulepreload.mjs','public/v41/shell.css','package-lock.json','vite.config.js','.github/workflows/ci.yml','tests/unknown.test.mjs']) {
+  for(const f of ['functions/index.js','src/server/community-service.js','tools/random-helper.mjs','tools/postdeploy/postdeploy.mjs','tools/visual-baseline/visual-baseline.mjs','tools/v41-modulepreload.mjs','public/v41/shell.css','package-lock.json','vite.config.js','.github/workflows/ci.yml','tests/unknown.test.mjs','server/does-not-exist.js']) {
     assert.equal(selectScreens([f]),'all',f); assert.equal(selectJobs([f]),'all',f);
   }
+  // #2025: server/http.js 는 이 목록에서 뺐다. 서버 파일은 그 파일을 실제로 불러 쓰는 화면 시험이 든 잡만 고른다(+ 공통 잡).
+  // 근거는 import 관계다 — tests/v41-book-long-note.test.mjs 가 server/http.js 의 처리기를 메모리 저장소 위에 올려 쓴다.
+  assert.ok(dependentScreenTests('server/http.js').includes('tests/v41-book-long-note.test.mjs'));
+  assert.equal(selectScreens(['server/http.js']), 'all', '공통 잡 안의 화면 검사기 범위는 좁히지 않는다(전과 같다)');
+  const httpJobs = selectJobs(['server/http.js']).split(',');
+  assert.ok(httpJobs.includes('screen-book-screen'), '불러 쓰는 시험이 든 잡은 돈다');
+  assert.ok(!httpJobs.includes('screen-board') && !httpJobs.includes('screen-home'), '불러 쓰지 않는 잡은 돌지 않는다');
   assert.equal(selectJobs([]),'all');
   assert.equal(selectJobs(['docs/a.md','README.md']),'none');
 });
@@ -475,4 +504,218 @@ test('#1642 every tracked public/v41 source selects one or more screen jobs', as
     assert.ok(jobs.length > 0 && jobs.every(x => SELECTABLE_JOBS.includes(x)),
       file+': selected an unknown or empty job');
   }
+});
+
+// ---- #2025: 고르기를 좁힘 — 문서·서버·시험 쪽만 바꾼 PR 은 필요한 잡만 ----
+const COMMON_JOBS = ALL_JOBS.filter(job => job.startsWith('screen-common-'));
+const picked = files => { const s = pickJobs(files); return s === 'all' ? 'all' : s === 'none' ? 'none' : s.split(','); };
+
+test('#2025 경우별 표: 바뀐 파일 묶음 → 골라지는 화면 잡', () => {
+  // 기대값: 'all' 전부 · 'none' 0개 · { has, lacks } 는 일부(공통 잡 넷은 늘 함께).
+  const cases = [
+    // 문서만: 화면 잡 0개.
+    ['문서만 — AGENTS.md', ['AGENTS.md'], 'none'],
+    ['문서만 — docs 와 README', ['README.md', 'docs/HANDOFF.md', 'docs/PRODUCT.md'], 'none'],
+    ['문서만 — 다른 폴더의 md', ['deploy/host-com2/lovetree-api/AUTODEPLOY.md', 'tools/postdeploy/README.md'], 'none'],
+    // 예외: 화면 시험이 실제로 읽는 문서(tests/v41-auth-skin.test.mjs 가 docs/design/auth-skin 의 시안을 연다).
+    ['문서 예외 — 화면 시험이 읽는 시안', ['docs/design/auth-skin/login-night.html'], { has: ['screen-shell'], lacks: ['screen-board', 'screen-home', 'screen-map-a'] }],
+    ['문서 예외 — 그 폴더의 README', ['docs/design/auth-skin/README.md'], { has: ['screen-shell'], lacks: ['screen-board'] }],
+    ['문서 아님 — 앱 소스 폴더 안의 md', ['public/fonts/README.md'], 'all'],
+    // 서버만: 그 파일을 실제로 불러 쓰는 화면 시험이 든 잡만.
+    ['서버만 — 화면 시험이 안 쓰는 파일', ['server/index.js', 'server/db/schema.sql', 'server/db/migrations/viewer-hides-261203.sql'], 'none'],
+    ['서버만 — 화면 시험이 불러 쓰는 처리기', ['server/http.js'], { has: ['screen-book-screen', 'screen-reload'], lacks: ['screen-board', 'screen-home', 'screen-shell'] }],
+    ['서버만 — 커뮤니티 서비스', ['server/community-service.js'], { has: ['screen-shell-extra', 'screen-map-a', 'screen-reload'], lacks: ['screen-board', 'screen-book'] }],
+    ['서버만 — 저장 서비스', ['server/workspace-service.js'], { has: ['screen-shell-extra', 'screen-map-a', 'screen-shelf', 'screen-book-screen', 'screen-reload'], lacks: ['screen-board', 'screen-home'] }],
+    ['서버 + 서버 시험', ['server/index.js', 'tests/account-deletion.test.mjs', 'tests/migrations-postgres.test.mjs'], 'none'],
+    // 화면 잡이 돌리지 않는 시험(Check 잡이 돌린다).
+    ['단위 시험만', ['tests/workspace-delta-client.test.mjs', 'tests/ci-screen-changes.test.mjs'], 'none'],
+    // 시험 도우미만: 그 도우미를 불러 쓰는 시험이 든 잡만.
+    ['도우미만 — 지도 대비 도우미', ['tests/helpers/map-contrast.mjs'], { has: ['screen-map-a', 'screen-map-b'], lacks: ['screen-board', 'screen-home', 'screen-shell'] }],
+    ['도우미만 — 경로를 조각으로 이어 부르는 도우미', ['tests/helpers/visit-world-1929.mjs'], { has: ['screen-reload'], lacks: ['screen-board', 'screen-home'] }],
+    ['도우미만 — 모든 잡이 쓰는 도우미', ['tests/helpers/screen-audit.mjs'], 'all'],
+    ['도우미만 — 화면 잡이 안 돌리는 시험만 쓰는 도우미', ['tests/helpers/timing-ratio.mjs'], 'none'],
+    // 이 도우미는 package.json 의 시험 명령(--import)만 쓴다 — 어느 시험 파일에도 이름이 없어 쓰임을 알 수 없으므로 전부다.
+    // (이 시험 파일에 이름을 그대로 적으면 '시험이 짚은 파일'이 되므로 이어 붙여 적는다.)
+    ['도우미만 — 쓰임을 시험에서 찾을 수 없는 도우미', ['tests/helpers/no-' + 'browser.mjs'], 'all'],
+    // 섞임.
+    ['섞임 — 문서·서버·서버 시험·도우미', ['docs/HANDOFF.md', 'server/index.js', 'tests/account-deletion.test.mjs', 'tests/helpers/timing-ratio.mjs'], 'none'],
+    ['섞임 — 도우미와 서버 파일', ['tests/helpers/map-contrast.mjs', 'server/http.js'], { has: ['screen-map-a', 'screen-map-b', 'screen-book-screen', 'screen-reload'], lacks: ['screen-board', 'screen-home'] }],
+    ['섞임 — 문서와 공용 셸', ['AGENTS.md', 'public/v41/shell.css'], 'all'],
+    ['섞임 — 서버와 규칙에 없는 폴더', ['server/index.js', 'functions/_lib/proxy.js'], 'all'],
+    // 모르는 파일·없는 파일·규칙에 없는 파일: 하나라도 있으면 전부.
+    ['모름 — 없는 시험 파일', ['tests/unknown.test.mjs'], 'all'],
+    ['모름 — 없는 서버 파일', ['server/does-not-exist.js'], 'all'],
+    ['모름 — 없는 도우미', ['tests/helpers/does-not-exist.mjs'], 'all'],
+    ['모름 — 없는 시험 자료', ['tests/fixtures/does-not-exist.json'], 'all'],
+    ['모름 — 새 폴더의 파일', ['brand/new-file.txt'], 'all'],
+    ['규칙 밖 — 배포 스크립트', ['deploy/host-com2/lovetree-api/install.sh'], 'all'],
+    ['규칙 밖 — 일반 도구', ['tools/random-helper.mjs'], 'all'],
+    ['규칙 밖 — 함수', ['functions/index.js'], 'all'],
+    ['규칙 밖 — 참고 원본', ['reference/originals/track58-pinboard.html'], 'all'],
+    ['모름이 섞임 — 문서와 새 파일', ['docs/HANDOFF.md', 'brand/new-file.txt'], 'all'],
+    // CI 파일: 좁히는 규칙보다 먼저 전부.
+    ['CI — 워크플로', ['.github/workflows/ci.yml'], 'all'],
+    ['CI — 고르는 도구', ['tools/ci/screen-owners.mjs'], 'all'],
+    ['CI — 기준 파일', ['tools/ci/screen-commands.baseline.json'], 'all'],
+    ['CI — package.json', ['package.json'], 'all'],
+    ['CI — 잠금 파일', ['package-lock.json'], 'all'],
+    ['CI 가 섞임 — 문서와 워크플로', ['AGENTS.md', '.github/workflows/ci.yml'], 'all'],
+    ['CI 가 섞임 — 문서와 tools/ci 의 md', ['docs/HANDOFF.md', 'tools/ci/README.md'], 'all'],
+    ['CI 가 섞임 — 서버 시험과 잠금 파일', ['tests/account-deletion.test.mjs', 'package-lock.json'], 'all'],
+    ['CI — .github 안의 md', ['.github/PULL_REQUEST_TEMPLATE.md'], 'all']
+  ];
+  for (const [label, files, expected] of cases) {
+    const actual = picked(files);
+    if (typeof expected === 'string') { assert.equal(actual, expected, label + ' → ' + JSON.stringify(actual)); continue; }
+    assert.ok(Array.isArray(actual), label + ': 일부만 골라야 한다(실제 ' + actual + ')');
+    for (const job of expected.has) assert.ok(actual.includes(job), label + ': ' + job + ' 가 빠졌다 — ' + actual.join(','));
+    for (const job of expected.lacks) assert.ok(!actual.includes(job), label + ': ' + job + ' 는 돌 까닭이 없다 — ' + actual.join(','));
+    for (const job of COMMON_JOBS) assert.ok(actual.includes(job), label + ': 공통 잡 ' + job + ' 는 늘 함께 돈다');
+    assert.ok(actual.length < ALL_JOBS.length, label + ': 전부보다 적다');
+  }
+  // 화면 파일은 지금 규칙 그대로다: 문서·서버·서버 시험이 섞여도 화면 파일만 바뀐 때와 같은 잡을 고른다.
+  const board = ['public/v41/views/board/board.js'];
+  assert.deepEqual(picked([...board, 'docs/HANDOFF.md', 'server/index.js', 'tests/account-deletion.test.mjs']), picked(board));
+  assert.equal(pickScreens([...board, 'docs/HANDOFF.md', 'server/index.js']), 'board');
+  // 영역은 없어도 고른 잡이 있으면 '화면 바뀜'이다. 지도 시험이 쓰는 도우미가 바뀌면 지도 바뀜이다.
+  assert.equal(classify(['server/http.js']).changed, true);
+  assert.equal(classify(['server/index.js']).changed, false);
+  assert.equal(pickScreens(['tests/helpers/map-contrast.mjs']), 'all');
+  assert.equal(mapPicked(['tests/helpers/map-contrast.mjs']), true);
+  assert.equal(mapPicked(['server/http.js']), false);
+  assert.equal(mapPicked(['AGENTS.md']), false);
+});
+
+test('#2025 불러 쓰는 관계는 import 와 경로 글자를 따라가 구한다(손으로 적지 않는다)', () => {
+  const jobs = jobTests2025();
+  // 정적 import.
+  assert.ok(dependentScreenTests('tests/helpers/map-contrast.mjs').includes('tests/v41-map-contrast.test.mjs'));
+  // 경로를 조각으로 이어 부르는 동적 import(import(pathToFileURL(path.join(here, 'helpers', '….mjs')))).
+  assert.ok(dependentScreenTests('tests/helpers/visit-world-1929.mjs').includes('tests/v41-explore-1918.test.mjs'));
+  // 도우미가 올리는 진짜 서버 처리기까지 따라간다.
+  assert.ok(dependentScreenTests('server/share-service.js').includes('tests/v41-explore-1918.test.mjs'));
+  assert.ok(dependentJobs('server/share-service.js', jobs).includes('screen-reload'));
+  // 폴더를 가리키는 글자('docs/design/auth-skin')는 그 폴더 아래 전부를 읽는 것으로 친다.
+  const authSkin = loadedFiles(['tests/v41-auth-skin.test.mjs']);
+  assert.ok(authSkin.dirs.has('docs/design/auth-skin'));
+  assert.deepEqual(dependentJobs('docs/design/auth-skin/signup-garden.html', jobs), ['screen-shell']);
+  // 주석에만 적힌 경로(docs/TESTING.md)는 읽는 것이 아니다.
+  assert.deepEqual(dependentScreenTests('docs/TESTING.md'), []);
+  // 화면 잡이 돌리는 시험 가운데 서버 파일을 불러 쓰는 것이 실제로 있다 — '서버만 바뀌면 화면 잡 0개'로 뭉뚱그리면 안 되는 근거.
+  const serverUsers = [...screenTestDependencies(jobs)].filter(([, deps]) => [...deps.files].some(file => file.startsWith('server/'))).map(([file]) => file);
+  for (const file of ['tests/v41-book-long-note.test.mjs', 'tests/v41-community-chips-784.test.mjs', 'tests/v41-my-news-screen-1098.test.mjs', 'tests/v41-explore-1918.test.mjs'])
+    assert.ok(serverUsers.includes(file), file + ' 는 서버 파일을 불러 쓴다');
+  assert.ok(serverUsers.length < screenTestFiles().length / 4, '대부분의 화면 시험은 서버 파일을 불러 쓰지 않는다(브라우저 가짜 응답)');
+});
+
+test('#2025 좁혀도 바뀐 파일을 불러 쓰는 잡은 빠지지 않는다 — 모든 화면 시험의 실제 의존 관계로 확인', () => {
+  const jobs = jobTests2025();
+  const holders = test => Object.entries(jobs).filter(([, files]) => files.has(test)).map(([job]) => job);
+  const narrowable = file => file.startsWith('tests/') || file.startsWith('server/') || file.startsWith('docs/') || /\.md$/i.test(file);
+  const selection = new Map();
+  let checked = 0, narrowed = 0;
+  for (const [test, deps] of screenTestDependencies(jobs)) {
+    for (const file of deps.files) {
+      if (!narrowable(file)) continue;
+      if (!selection.has(file)) selection.set(file, picked([file]));
+      const actual = selection.get(file);
+      assert.notEqual(actual, 'none', file + ' 를 ' + test + ' 가 불러 쓰는데 화면 잡이 0개다');
+      checked += 1;
+      if (actual === 'all') continue;
+      narrowed += 1;
+      for (const job of holders(test)) assert.ok(actual.includes(job), file + ' 가 바뀌면 ' + test + ' 가 든 ' + job + ' 가 돌아야 한다');
+      for (const job of COMMON_JOBS) assert.ok(actual.includes(job), file + ': 공통 잡 ' + job);
+    }
+  }
+  assert.ok(checked > 300 && narrowed > 100, '실제 관계를 충분히 확인했다(확인 ' + checked + ', 좁혀진 것 ' + narrowed + ')');
+});
+
+test('#2025 화면 잡이 0개여도 필수 검사(모음 잡)는 통과로 끝나고, 고른 잡은 빠짐없이 성공해야 한다', () => {
+  const needs = (jobs, { previewRequired, deploy }) => ({
+    'screen-changes': { result: 'success', outputs: { changed: String(jobs !== 'none'), jobs, preview_required: String(previewRequired), mode: 'pr' } },
+    deploy,
+    ...Object.fromEntries(ALL_JOBS.map(job => [job, { result: jobs === 'all' || jobs.split(',').includes(job) ? 'success' : 'skipped' }]))
+  });
+  const deployed = { result: 'success', outputs: { previewUrl: 'https://candidate.lovetree-4-0.pages.dev', postdeploy: 'success' } };
+  const pr = { readyPr: true, eventName: 'pull_request' };
+  // 문서만: 화면 잡 0개, 배포 검사도 없다.
+  assert.equal(pickJobs(['AGENTS.md']), 'none');
+  assert.equal(requiresPreview(['AGENTS.md']), false);
+  assert.equal(aggregate(needs('none', { previewRequired: false, deploy: { result: 'skipped' } }), pr).ok, true);
+  // 서버만(화면 시험이 안 쓰는 파일): 화면 잡 0개, 미리보기 배포 검사는 돈다.
+  assert.equal(pickJobs(['server/index.js']), 'none');
+  assert.equal(requiresPreview(['server/index.js']), true);
+  assert.equal(aggregate(needs('none', { previewRequired: true, deploy: deployed }), pr).ok, true);
+  assert.equal(aggregate(needs('none', { previewRequired: true, deploy: { result: 'failure' } }), pr).ok, false, '배포 검사가 실패하면 실패');
+  // 좁혀 고른 잡: 고른 잡이 모두 성공해야 통과다. 하나라도 실패·건너뜀이면 실패다.
+  const jobs = pickJobs(['server/http.js']);
+  assert.equal(aggregate(needs(jobs, { previewRequired: true, deploy: deployed }), pr).ok, true);
+  for (const result of ['failure', 'cancelled', 'skipped']) {
+    const broken = needs(jobs, { previewRequired: true, deploy: deployed });
+    broken['screen-book-screen'] = { result };
+    assert.equal(aggregate(broken, pr).ok, false, 'screen-book-screen ' + result);
+  }
+  // 공통 잡이 빠진 고르기는 모음 잡이 받지 않는다(계약 그대로).
+  assert.equal(aggregate(needs('screen-book-screen', { previewRequired: true, deploy: deployed }), pr).ok, false);
+  // main push·예약·수동 실행은 여전히 전부만 받는다.
+  const full = needs('all', { previewRequired: false, deploy: { result: 'skipped' } });
+  full['screen-changes'].outputs.mode = 'full';
+  assert.equal(aggregate(full, { eventName: 'push' }).ok, true);
+  const narrowedPush = needs(jobs, { previewRequired: false, deploy: { result: 'skipped' } });
+  narrowedPush['screen-changes'].outputs.mode = 'full';
+  assert.equal(aggregate(narrowedPush, { eventName: 'push' }).ok, false, 'main push 에서 좁혀진 고르기는 실패');
+});
+
+test('#2025 판정 명령: PR 은 좁혀 고르고, full(지워진 파일·main)은 전부, 초안은 0개', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lt-screen-pick-'));
+  const run = (files, mode) => {
+    const list = join(dir, 'changed-' + mode + '-' + files.length + '-' + files[0].replace(/[^a-z0-9]/gi, '_') + '.txt');
+    writeFileSync(list, files.join('\0'));
+    const out = execFileSync(process.execPath, [fileURLToPath(new URL('../tools/ci/screen-changes.mjs', import.meta.url)), list, mode], { encoding: 'utf8', env: { ...process.env, GITHUB_OUTPUT: '' } });
+    return JSON.parse(out.trim().split('\n').at(-1));
+  };
+  assert.deepEqual((({ changed, jobs, screens, previewRequired }) => ({ changed, jobs, screens, previewRequired }))(run(['AGENTS.md'], 'auto')), { changed: false, jobs: 'none', screens: 'none', previewRequired: false });
+  assert.deepEqual((({ changed, jobs, screens, previewRequired }) => ({ changed, jobs, screens, previewRequired }))(run(['server/index.js'], 'auto')), { changed: false, jobs: 'none', screens: 'none', previewRequired: true });
+  const narrowed = run(['server/http.js'], 'auto');
+  assert.equal(narrowed.changed, true);
+  assert.equal(narrowed.jobs, pickJobs(['server/http.js']));
+  assert.equal(narrowed.screens, 'all', '잡이 도는데 검사기 범위가 none 이면 공통 잡의 검사기가 실패한다');
+  assert.equal(run(['AGENTS.md'], 'full').jobs, 'all', '지워진 파일이 있거나 main 실행이면 전부');
+  assert.equal(run(['server/index.js'], 'full').jobs, 'all');
+  assert.equal(run(['public/v41/shell.css'], 'draft').jobs, 'none', '초안은 지금처럼 화면 시험을 건너뛴다');
+});
+
+test('#2025 잡을 하나라도 고르면 화면 검사기 범위(screens)는 검사기가 받는 값이다 — none 을 내지 않는다', () => {
+  // 공통 잡은 screens 를 LT_SCREEN_AUDIT_SCREENS 로 받아 화면 공통 검사기(tests/v41-screen-audit-common.test.mjs)에 넘긴다.
+  // 검사기는 'all' 이나 영역 이름만 받고, 그 밖의 값('none' 포함)이면 실패한다. 받는 값은 검사기 파일에서 그대로 읽는다.
+  const audit = readFileSync(new URL('./v41-screen-audit-common.test.mjs', import.meta.url), 'utf8');
+  const accepted = audit.match(/\[([^\]]*)\]\.includes\(x\)\), 'invalid audit areas'\)/);
+  assert.ok(accepted, '검사기가 받는 영역 목록을 찾는다');
+  const areas = [...accepted[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+  assert.ok(areas.length >= 5, '영역 목록: ' + areas.join(','));
+  const groups = audit.slice(audit.indexOf('const groups = {'), audit.indexOf('const keys = requested'));
+  for (const area of areas) assert.ok(new RegExp("[\\s{,]'?" + area.replace('/', '\\/') + "'?: \\[").test(groups), area + ': 검사기의 화면 묶음에도 있다');
+  const valid = value => value === 'all' || (value !== '' && value.split(',').every(x => areas.includes(x)));
+  assert.equal(valid('none'), false);
+
+  const jobs = jobTests2025();
+  const files = new Set(['public/v41/views/board/board.js', 'public/v41/shell.css', 'AGENTS.md', 'docs/design/auth-skin/README.md', 'server/index.js']);
+  for (const [test, deps] of screenTestDependencies(jobs)) { files.add(test); for (const file of deps.files) files.add(file); }
+  let narrowed = 0;
+  for (const file of files) {
+    const picked = pickJobs([file], jobs), screens = pickScreens([file], jobs);
+    if (picked === 'none') { assert.equal(screens, 'none', file); continue; }
+    assert.ok(valid(screens), file + ': 잡 ' + picked + ' 이 도는데 screens=' + screens + ' — 검사기가 받지 못한다');
+    if (picked !== 'all') narrowed += 1;
+  }
+  assert.ok(narrowed > 50, '좁혀 고른 경우를 실제로 확인했다: ' + narrowed);
+  // 불러 쓰는 관계로 고른 때에는 잡만 좁히고 검사기 범위는 좁히지 않는다.
+  for (const file of ['server/http.js', 'server/workspace-service.js', 'tests/helpers/map-contrast.mjs', 'tests/helpers/screen-audit-657-shelf.mjs', 'docs/design/auth-skin/README.md']) {
+    assert.notEqual(pickJobs([file], jobs), 'none', file);
+    assert.equal(pickScreens([file], jobs), 'all', file);
+  }
+  assert.equal(pickScreens(['public/v41/views/board/board.js', 'server/http.js'], jobs), 'all', '화면 파일과 섞여도 검사기 범위는 전부');
+  assert.equal(pickScreens(['public/v41/views/board/board.js', 'server/index.js', 'AGENTS.md'], jobs), 'board', '화면 잡과 무관한 파일이 섞이면 지금 규칙 그대로');
+  assert.equal(classify(['server/http.js']).screens, 'all');
+  assert.equal(classify(['server/index.js']).screens, 'none');
 });

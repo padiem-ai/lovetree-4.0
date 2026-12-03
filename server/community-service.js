@@ -1,3 +1,4 @@
+import {audienceForRole} from './ops-notify.js';
 import { logServerError } from './error-log.js';
 import {randomUUID} from 'node:crypto';
 import {ApiError} from './errors.js';
@@ -115,7 +116,7 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // 본문·작성자·권한을 내보내지 않는다(답글은 그 아래에 그대로 보인다).
 function publicComment(row,viewer,canModerate=false,ownerId=null){const removed=row.status==='deleted';const mine=!removed&&!!viewer&&row.subjectId===viewer;const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람'};}
 
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null,opsNotify=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -208,7 +209,9 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
  }
  const {activeShare,publicMoment}=createSocialAccess({shareRepo,communityRepo,workspaceRepo,visibilityRepo,productId});
  // 운영자 판정 — 역할 조회는 필요한 경우에만 한다.
- const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor({productId,subjectId})==='admin';
+ // 신고 저장 뒤 운영 알림(#2039). 신고한 사람의 종류로 대상층을 정하고, 뒤에서 보낸다.
+const notifyReportSaved=(subjectId,reportId)=>{if(!opsNotify||!reportId)return;void (async()=>{const audience=audienceForRole(admin?await admin.roleFor({productId,subjectId}):null);if(audience)await opsNotify.notify({kind:'report',audience,sourceId:'rp-'+reportId});})().catch(()=>{});};
+const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor({productId,subjectId})==='admin';
  async function commentTarget(commentId,viewer,scope) {
   if(!ITEM_ID.test(commentId))throw new ApiError(404,'comment_not_found','댓글을 찾을 수 없어요.');
   const comment=await communityRepo.getComment({productId,commentId});
@@ -656,7 +659,7 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    if(!row)throw new ApiError(403,'comment_forbidden','이 댓글을 지울 수 없어요.');
    return {deleted:true};
   },
-  async report(subjectId,shareId,reason,key){await activeShare(shareId);await rate(subjectId,'report',6);const raw=typeof reason==='string'?reason.trim():'';if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const text=clean(reason,500);if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const row=await communityRepo.createReport({productId,reportId:makeId(),shareId,subjectId,reason:text,clientKey:key});return {id:row.id,status:row.status,createdAt:row.createdAt};},
+  async report(subjectId,shareId,reason,key){await activeShare(shareId);await rate(subjectId,'report',6);const raw=typeof reason==='string'?reason.trim():'';if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const text=clean(reason,500);if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const row=await communityRepo.createReport({productId,reportId:makeId(),shareId,subjectId,reason:text,clientKey:key});notifyReportSaved(subjectId,row.id);return {id:row.id,status:row.status,createdAt:row.createdAt};},
   async block(subjectId,shareId){const share=await activeShare(shareId);if(share.subjectId===subjectId)throw new ApiError(400,'cannot_block_self','내 공개 트리는 차단할 수 없어요.');await communityRepo.blockOwner({productId,blockerSubjectId:subjectId,blockedSubjectId:share.subjectId});return {blocked:true};},
   // #1918 10번: 차단은 되돌릴 수 있다. 풀면 차단 기록만 지운다(끊긴 팔로우는 되살리지 않는다).
   async unblock(subjectId,shareId){const share=await activeShare(shareId);await communityRepo.unblockOwner({productId,blockerSubjectId:subjectId,blockedSubjectId:share.subjectId});return {blocked:false};},

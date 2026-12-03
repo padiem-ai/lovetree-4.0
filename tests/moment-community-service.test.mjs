@@ -9,6 +9,8 @@ import {createMemoryTreeVisibilityRepo} from '../server/testing/memory-tree-visi
 import {createMomentCommunityHandler,createMomentCommunityService} from '../server/moment-community-service.js';
 import {createCommunityHandler,createCommunityService} from '../server/community-service.js';
 import {ApiError} from '../server/errors.js';
+import {createOpsNotifier} from '../server/ops-notify.js';
+import {ROLE_TESTER} from '../server/admin-roles.js';
 
 const PRODUCT='lovetree-test',principal=subjectId=>({productId:PRODUCT,subjectId});
 const CLOCK='2026-11-01T00:00:00.000Z';
@@ -325,4 +327,23 @@ test('#1924 42번 순간 ♡·댓글 읽기는 공유한 트리만 검증하고 
  assert.equal(otherReads,0,'공유하지 않은 다른 트리는 검증하지 않는다');
  // 공유된 트리에 없는 순간(다른 트리의 순간)은 전과 같이 404다.
  await assert.rejects(service.stats({shareId:SHARE,momentId:other.moments[0].id}),error=>error.status===404);
+});
+
+// 순간 댓글 신고 저장 뒤 운영 알림(#2039): 신고 번호로 보내고, 시험 계정이 한 신고는 보내지 않는다.
+test('순간 댓글 신고는 저장 뒤 rp- 번호로 알리고, 시험 계정 신고는 알리지 않는다',async()=>{
+ const sent=[];
+ const fetchImpl=async(_url,init)=>{sent.push(JSON.parse(init.body));return {status:202};};
+ const notify=createOpsNotifier({url:'https://ops.example.test/api/ops/notify-event',key:'fake-key-for-test',fetchImpl,setTimer:()=>({unref(){}}),clearTimer:()=>{}});
+ const {tree,communityRepo,shareRepo,workspaceRepo,visibilityRepo,handle}=await setup({roles:{tester:ROLE_TESTER}});
+ const own=tree.moments[0].id;
+ const made=await call(handle,'POST',commentPath(own),{account:'bob',key:'report-note-0001',body:{body:'신고될 댓글'}});
+ assert.equal(made.status,201);
+ let n=0;
+ const service=createMomentCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo,productId:PRODUCT,
+  admin:{roleFor:async({subjectId})=>subjectId==='tester'?ROLE_TESTER:null},makeId:()=>'rep-'+(++n),now:()=>Date.UTC(2026,10,1),opsNotify:notify});
+ await service.reportComment('carol',SHARE,own,made.body.comment.id,'신고 사유 본문','report-key-0001');
+ await service.reportComment('tester',SHARE,own,made.body.comment.id,'시험 신고','report-key-0002');
+ await new Promise(resolve=>setTimeout(resolve,20));
+ assert.deepEqual(sent.map(body=>[body.kind,body.audience,body.source_id,body.title]),[['feedback_new','real','rp-rep-1','[신고] 새 신고 1건']]);
+ assert.equal(JSON.stringify(sent).includes('신고 사유 본문'),false);
 });

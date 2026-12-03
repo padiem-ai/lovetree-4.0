@@ -662,7 +662,7 @@ export function createPanels(deps) {
     $('tree-cover-title').value = '';
     treeBaseline = new URLSearchParams(new FormData($('tree-form'))).toString();
     coverSavePending = true;
-    if (coverUploadStatus()) coverUploadStatus().textContent = '새 사진 순간을 표지로 만들었어요. 창 아래 저장하기를 누르지 않아도 저장됐어요.';
+    if (coverUploadStatus()) coverUploadStatus().textContent = '새 사진 순간을 표지로 만들었어요. 창 아래 저장을 누르지 않아도 저장됐어요.';
     notify('새 사진 순간을 표지로 만들었어요.');
   }
   const coverUploads = mountPrivateUpload({
@@ -942,9 +942,30 @@ export function createPanels(deps) {
     });
   }
 
+  // #1907: 새 판으로 다시 열기 전에 쓰기 창 입력을 기기에 담는다. 쓰던 입력이 없으면 null, 담지 못했으면 false,
+  // 담았으면 다시 열 자리(트리·순간·모드·이어 붙일 순간·탭)를 돌려준다.
+  function keepEditorForReload() {
+    if (!$('write-panel').open) return null;
+    const kept = draft.keep();
+    if (kept === null && !formDirty()) return null;
+    if (kept !== true) return false;
+    const c = window.LT41;
+    return {treeId: c?.tree?.id || '', momentId: c?.momentId || '', mode: editorMode, parentId: editorMode === 'add' ? parentChoice : '', tab: dwrite.tab?.() || ''};
+  }
+  // #1907: 새 판으로 다시 연 뒤 쓰기 창을 같은 자리로 다시 열고, 담아 둔 입력을 묻지 않고 되살린다. 되살렸으면 참.
+  async function reopenEditorAfterReload(info, note = '') {
+    if (!['add', 'edit'].includes(info?.mode)) return false;
+    await openEditor(info.mode, info.mode === 'add' ? info.parentId || '' : '');
+    if (!$('write-panel').open) return false;
+    if (info.mode !== 'edit' && ['easy', 'detailed'].includes(info.tab)) dwrite.show(info.tab);
+    return draft.resumeSaved(note);
+  }
+
   return {
     setEditorMode,
     openEditor,
+    keepEditorForReload,
+    reopenEditorAfterReload,
     deleteMoment,
     focusTitleInput,
     openTreeManager,

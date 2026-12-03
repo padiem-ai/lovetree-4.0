@@ -90,6 +90,8 @@ export function createJourney(deps) {
     deps.closePanels?.();
     if ($('community-panel').open) closeDialog($('community-panel'));
     const start = routed ? parseJourneyRoute(journeyRouteHash(step))?.step || 0 : 0;
+    // #1907 a: 새 판이 나온 뒤에는 옛 셸에 새 여정 화면을 붙이지 않는다 — 여정 주소만 적고 새 판으로 다시 연다.
+    if (deps.deployTakeOver?.()) { writeJourneyLocation(start, routed ? 'replace' : 'push'); return; }
     setCurrent('first-journey.html');
     journeySaved = false; journeyStep = start; journeyRouteOpened = routed;
     document.body.classList.remove('home-screen');

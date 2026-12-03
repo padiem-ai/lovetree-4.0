@@ -42,6 +42,13 @@ export const ACCESS_LOG_RETENTION_TARGETS = Object.freeze([
     timestamp: 'viewed_at',
     key: Object.freeze(['id']),
     order: 'viewed_at, id'
+  }),
+  // #2010: AI 고객 페르소나 키 로그인 기록(언제·어느 키·어느 계정·성공/실패). 키 원문·IP 원문은 없다.
+  Object.freeze({
+    table: 'lovetree_persona_key_logins',
+    timestamp: 'logged_at',
+    key: Object.freeze(['id']),
+    order: 'logged_at, id'
   })
 ]);
 

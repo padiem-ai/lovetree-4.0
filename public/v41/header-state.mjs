@@ -345,7 +345,7 @@ export function shelfViewLabel(value) {
   return normalizeShelfView(value) === SHELF_VIEW_CAROUSEL ? '회전' : '선반';
 }
 export function shelfViewAriaLabel(value) {
-  return normalizeShelfView(value) === SHELF_VIEW_CAROUSEL ? '회전 책장 보기' : '선반 보기';
+  return normalizeShelfView(value) === SHELF_VIEW_CAROUSEL ? '회전 서재 보기' : '선반 보기';
 }
 export function shelfViewPressed(value) {
   return normalizeShelfView(value) === SHELF_VIEW_CAROUSEL;

@@ -362,7 +362,7 @@ test('책/목록 보기는 기본 책, 미러 저장·반환, 서재·책에서�
   assert.equal(shelfViewLabel('shelf'), '선반');
   assert.equal(shelfViewLabel('carousel'), '회전');
   assert.equal(shelfViewAriaLabel('shelf'), '선반 보기');
-  assert.equal(shelfViewAriaLabel('carousel'), '회전 책장 보기');
+  assert.equal(shelfViewAriaLabel('carousel'), '회전 서재 보기');
   assert.equal(shelfViewPressed('shelf'), false);
   assert.equal(shelfViewPressed('carousel'), true);
 });
