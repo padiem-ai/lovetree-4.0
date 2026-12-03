@@ -125,7 +125,9 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
 
     let verified;
     const deleteEndpoint = path === '/api/account/delete' && method === 'POST';
-    const authForRequest = deleteEndpoint && typeof accountDeleteAuthenticate === 'function'
+    // #1977: 설정 창을 다시 열 때의 GET은 탈퇴 기록이 있어도 읽어야 '이어서 하기'를 알려 줄 수 있다. 옛 세션 가드 대신 아래에서 판정한다.
+    const accountReadEndpoint = path === '/api/account' && method === 'GET' && !!accountDeleteWorkflow;
+    const authForRequest = (deleteEndpoint || accountReadEndpoint) && typeof accountDeleteAuthenticate === 'function'
       ? accountDeleteAuthenticate
       : authenticate;
     try { verified = await authForRequest(request ?? {}); }
@@ -151,6 +153,12 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
       if (!account) throw new ApiError(503, 'account_unavailable', '계정 설정을 아직 켜지 않았어요.');
       if (path === '/api/account') {
         if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+        if (await account.isDeleted(verified)) {
+          // 자료가 지워진 계정: 이 제품 연결이 남아 있으면 이어서 끝낼 탈퇴다(#1977). 연결까지 풀렸으면 옛 세션은 막는다.
+          const pending = accountDeleteWorkflow ? await accountDeleteWorkflow.pendingUnlink(verified) : false;
+          if (!pending) throw new ApiError(401, 'account_deleted', '탈퇴한 계정이라 이 서비스에 접근할 수 없어요.');
+          return { status: 200, body: { ...(await account.describe(verified)), pendingUnlink: true }, headers: ACCOUNT_NO_STORE };
+        }
         return { status: 200, body: await account.describe(verified), headers: ACCOUNT_NO_STORE };
       }
       if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
