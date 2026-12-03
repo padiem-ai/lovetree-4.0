@@ -379,8 +379,9 @@ html[data-v41-screen=book] :is(#detailIndexBtn)::after{content:"";position:absol
    글꼴이 바뀌는 순간 단추가 좁아지면 그 왼쪽 단추들이 함께 밀린다. 값은 UI 글꼴로 그린 마지막 폭이라 다 그려진 모양은 그대로다.
    줄 바로 아래 자식일 때만 건다 — ⋯ 메뉴 안으로 접히거나 다른 자리로 옮겨진 단추(좁은 화면의 책 이어 보기)는 그대로다.
    무게를 :where()로 낮춰, 화면이 폭을 따로 정한 규칙(크리스마스 트리의 44px 칸 등)이 그대로 이긴다.
-   트리의 '전체' 단추는 여기서 잡지 않는다 — 글자를 바꾸는 작업(#1903)이 따로 있어, 바뀐 글자의 폭으로 그쪽에서 잡는다. */
+   트리의 '전체 보기'(#1903에서 '전체'에서 바뀐 글자)도 같은 방식으로 잡는다. */
 :where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#goRoot){width:59.72px}
+:where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#goFit){width:74.22px}
 :where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#zoomOut){width:33.22px}
 :where(html[data-v41-screen=tree]) .lt-toolbar-tools>:where(#zoomIn){width:38.19px}
 :where(html[data-v41-screen=shelf]) .lt-toolbar-tools>:where(#shelfNewTree){width:93.9px}
