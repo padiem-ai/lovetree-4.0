@@ -7,7 +7,7 @@ import {createMemoryWorkspaceRepo} from '../server/testing/memory-workspace-repo
 import {createMemoryShareRepo} from '../server/testing/memory-share-repo.js';
 import {createMemoryTreeDiscoverRepo} from '../server/testing/memory-tree-discover-repo.js';
 import {createMemoryCommunityRepo} from '../server/testing/memory-community-repo.js';
-import {createShareHandler,createShareService,projectSharedTree,projectSharedTreeFromScan} from '../server/share-service.js';
+import {createShareHandler,createShareService,projectSharedTree,projectSharedTreeFromScan,projectSharedTreeOnly} from '../server/share-service.js';
 import {createRateLimiter} from '../server/rate-limit.js';
 import {createProxy} from '../functions/_lib/proxy.js';
 import {createTreePreview} from '../functions/_lib/tree-preview.mjs';
@@ -917,4 +917,35 @@ test('#1428: 작업공간 길 검증과 공개 투영은 나만 보기·길 동�
    assert.equal(denied.status,403,'나만 보기 트리의 길은 공개 주소에서 차단');
    assert.equal(JSON.stringify(denied.body).includes('공유 길'),false);
  }
+});
+
+// #1924 57번: 메모리 대역의 공유 목록은 운영 저장소(shares-postgres.js)와 같이 기본 목록을 최신 50개에서 자른다.
+// 살아 있는 행만 읽는 activeOnly는 운영과 같이 자르지 않는다(#1916 35번).
+test('#1924 57번 메모리 공유 목록은 운영 저장소와 같이 기본 50개, activeOnly는 전부',async()=>{
+ const repo=createMemoryShareRepo();
+ for(let i=0;i<55;i+=1)await repo.create({productId:'p',subjectId:'owner',shareId:'s'+String(i).padStart(23,'0'),treeId:'t'+i,entryMomentId:'m',view:'book'});
+ const listed=await repo.list({productId:'p',subjectId:'owner'});
+ assert.equal(listed.length,50,'기본 목록은 최신 50개');
+ assert.equal(listed[0].shareId,'s'+String(54).padStart(23,'0'),'최신 것부터');
+ assert.equal((await repo.list({productId:'p',subjectId:'owner',activeOnly:true})).length,55,'살아 있는 행은 상한 없이 전부');
+});
+
+// #1924 42번: 트리 하나만 읽는 공개 사본(순간 ♡·댓글 요청)은 문서 전체를 읽는 공개 사본과 같은 결과다 — 동작을 고정한다.
+test('#1924 42번 트리 하나만 읽는 공개 사본은 전체 읽기와 같은 결과·같은 오류다',()=>{
+ const clock='2026-11-01T00:00:00.000Z';
+ let first=createTree({subject:'윤슬',title:'첫 무대',note:'기록',emotion:'설렘',date:'2026-11-01',url:''},clock);
+ first=addMoment(first,{type:'note',note:'이어지는 순간'},first.moments[0].id,clock);
+ const second=createTree({subject:'다른기록',title:'둘째',note:'기록',emotion:'위로',date:'2026-11-02',url:''},clock);
+ const broken={...createTree({subject:'깨진',title:'읽을 수 없음',note:'',emotion:'설렘',date:'2026-11-03',url:''},clock),moments:'깨짐'};
+ // 같은 id의 앞 사본은 읽을 수 없고 뒤 사본은 읽힌다(전체 읽기는 뒤 사본을 쓴다).
+ const shadowId=second.id;
+ const doc={version:1,trees:[first,{...second,moments:'깨짐'},second,broken],prefs:{}};
+ for(const id of [first.id,shadowId]){
+  assert.deepEqual(projectSharedTreeOnly(doc,id,'pub'),projectSharedTree(doc,id,'pub'),id+' 같은 공개 사본');
+ }
+ for(const id of [broken.id,'없는트리']){
+  assert.throws(()=>projectSharedTree(doc,id),error=>error.status===410);
+  assert.throws(()=>projectSharedTreeOnly(doc,id),error=>error.status===410,id+' 같은 410');
+ }
+ assert.throws(()=>projectSharedTreeOnly({version:2,trees:[]},first.id),error=>error.status===500,'문서 뼈대가 어긋나면 같은 500');
 });

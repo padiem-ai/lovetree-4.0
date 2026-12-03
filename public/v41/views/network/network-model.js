@@ -723,9 +723,21 @@ window.LT56Model = (() => {
     const rowLimit = Math.min(n, Math.ceil(n / maxCols) + 8);
     let layoutBox = { ...box };
     let chosen = bestFor(layoutBox, Math.min(n, 8)) || bestFor(layoutBox, rowLimit);
-    while (!chosen) {
+    // #1924 60번: 높이만 늘리면 줄 사이가 최대(180px)에 닿은 뒤로는 같은 배치만 되풀이된다 — 순간이 많아
+    // 가로 간격이 시작 점 둘레보다 좁으면 끝나지 않았다(휴대폰 폭 약 800개부터 화면이 멈춤).
+    // 줄 사이가 다 벌어져도 못 맞추면 더 늘리지 않고, 가로 간격이 시작 점 둘레를 넘는 줄 수로 한 번에 배치한다.
+    const rowGapFull = (area, rows) => rows <= 1 || Math.max(20, area.h - 2 * Math.max(8, Math.min(inset, area.h * 0.18))) / (rows - 1) >= 180;
+    while (!chosen && !rowGapFull(layoutBox, rowLimit)) {
       layoutBox = { x: layoutBox.x, y: layoutBox.y, w: layoutBox.w, h: layoutBox.h * 1.25 };
       chosen = bestFor(layoutBox, rowLimit);
+    }
+    if (!chosen) {
+      const rows = Math.max(rowLimit, Math.min(n, Math.ceil(n / (Math.floor(span / (2 * firstR + clearance)) + 1))));
+      layoutBox = { x: layoutBox.x, y: layoutBox.y, w: layoutBox.w, h: Math.max(layoutBox.h, 180 * (rows - 1) + 2 * Math.max(8, inset) + 1) };
+      const plan = planFor(rows, layoutBox), nearest = nearestPairs(plan);
+      let dotR = maxR;
+      while (dotR > 2 && !fits(nearest, dotR)) dotR -= 0.25;
+      chosen = { ...plan, dotR };
     }
     return { ...empty, box: layoutBox, y: layoutBox.y + layoutBox.h / 2, ...chosen };
   }
