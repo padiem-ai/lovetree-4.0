@@ -120,6 +120,8 @@ export function createNavigationRuntime(ctx){
       // #1175: share 잔여(source·공유 아이디·공유 기록)를 치우고 예시 기록을 다시 싣는다 — 로그아웃 상태에서
       // 공유 화면 밖으로 나가는 길(로고·뒤로 가기)이 share 주소 재진입에 묶히지 않게 하고, 남은 '감상' 안내도 거둔다.
       leaveShare:view=>(0,ctx.leaveShare)(view),
+      // #1443 3단계: 방문 밖 주소(내 화면·둘러보기·개인 페이지)로 오면 감상 안내를 바로 거둔다.
+      dismissVisitorIntro:()=>(0,ctx.dismissVisitorIntro)?.(),
       requestNetworkOpen:ctx.requestNetworkOpen,
       requestBoardOpen:ctx.requestBoardOpen,
       journey:ctx.shellJourney,
