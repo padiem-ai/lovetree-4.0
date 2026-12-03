@@ -16,16 +16,19 @@ test('보내는 값: 정규화되고, 모르는 값은 기본으로 떨어진다
   assert.deepEqual(frameMessage('dateStyle', '엉뚱한값'), { type: 'lt41-date-style', value: 'dot' }, '모르는 날짜 표기는 점 표기');
   assert.deepEqual(frameMessage('titleDisplay', 'video'), { type: 'lt41-title-display', value: 'video' });
   assert.deepEqual(frameMessage('titleDisplay', undefined), { type: 'lt41-title-display', value: 'both' }, '모르는 제목 보기는 둘 다');
-  assert.deepEqual(frameMessage('pageTurn', true), { type: 'lt41-page-turn', value: 'true' });
-  assert.deepEqual(frameMessage('pageTurn', false), { type: 'lt41-page-turn', value: 'false' });
+  // #1920 5: 페이지 넘김은 셸 저장값(paper·smooth)을 그대로 보낸다 — 책(setPageTurnMode)은 'smooth'만 부드럽게로 읽는다.
+  // 예전 시험은 'true'/'false'를 고정했는데, 책은 그 값을 늘 종이로 읽어 '부드럽게'가 책에 닿지 않았다.
+  assert.deepEqual(frameMessage('pageTurn', 'smooth'), { type: 'lt41-page-turn', value: 'smooth' });
+  assert.deepEqual(frameMessage('pageTurn', 'paper'), { type: 'lt41-page-turn', value: 'paper' });
+  for (const bad of [undefined, null, '', true, 'on', 'SMOOTH']) assert.equal(frameMessage('pageTurn', bad).value, 'paper', '모르는 넘김 값은 종이처럼: ' + String(bad));
   assert.throws(() => frameMessage('없는종류', 1));
 });
 
 test('보내는 시점: 프레임이 뜰 때 페이지 넘김 1 + 날짜 표기 1, 1.6초 뒤 날짜 표기 1 (그 외 없음)', () => {
-  const ready = frameReadyMessages({ dateStyle: 'dash', pageTurn: true });
+  const ready = frameReadyMessages({ dateStyle: 'dash', pageTurn: 'smooth' });
   // 뜰 때: 페이지 넘김 → 날짜 표기 순서 그대로.
   assert.deepEqual(ready.first.map((m) => m.type), [FRAME_MESSAGE_TYPES.pageTurn, FRAME_MESSAGE_TYPES.dateStyle]);
-  assert.deepEqual(ready.first.map((m) => m.value), ['true', 'dash']);
+  assert.deepEqual(ready.first.map((m) => m.value), ['smooth', 'dash'], '셸이 저장한 넘김 값(부드럽게)이 그대로 간다');
   // 1.6초 뒤: 날짜 표기 한 번(같은 값).
   assert.deepEqual(ready.repeats.map((m) => m.type), [FRAME_MESSAGE_TYPES.dateStyle]);
   assert.deepEqual(ready.repeats.map((m) => m.value), ['dash']);
@@ -52,7 +55,7 @@ test('받는 쪽: 다시 띄우기가 필요한 화면은 첫 화면·책장뿐�
   }
   // 페이지 넘김은 어느 화면에서도 다시 띄우지 않는다.
   for (const screen of ['home', 'shelf', 'book', 'board', 'network']) {
-    assert.equal(shouldReloadOnFrameMessage(screen, frameMessage('pageTurn', true), { rendered: 'dot', mirror: 'dot' }), false);
+    assert.equal(shouldReloadOnFrameMessage(screen, frameMessage('pageTurn', 'smooth'), { rendered: 'dot', mirror: 'dot' }), false);
   }
 });
 
