@@ -78,3 +78,43 @@ test('초안 ready_for_review에서는 draft 표시가 true여도 화면 검사�
     /if \[ '\$\{\{ github\.event\.pull_request\.draft \}\}' = 'true' \] && \[ '\$\{\{ github\.event\.action \}\}' != 'ready_for_review' \]; then/);
   assert.match(workflow,/types: \[opened, synchronize, reopened, ready_for_review\]/);
 });
+
+// ---- 2026-12-03: ci.yml 의 check 잡도 자체 실행기가 살아 있고 비어 있을 때만 그쪽으로 간다 ----
+const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+const ciJob = name => {
+  const head = new RegExp('^  ' + name + ':\\n', 'm').exec(ci);
+  assert.ok(head, 'ci.yml 에 잡이 있다 ' + name);
+  const tail = ci.slice(head.index + head[0].length);
+  const next = /^  [\w-]+:\n/m.exec(tail);
+  return tail.slice(0, next?.index ?? tail.length);
+};
+const envLine = (text, key) => (text.match(new RegExp('^\\s+' + key + ': .*$', 'm')) || [''])[0].trim();
+
+test('check 잡 앞에 실행기 고르는 잡이 있고, 화면 잡 배정과 같은 토큰·같은 조회 입력을 쓴다', () => {
+  const picker = ciJob('check-runner');
+  const screen = jobBody('runner_picker');
+  assert.match(picker, /\n    runs-on: ubuntu-latest\n/, '고르는 잡은 늘 GitHub 실행기에서 돈다');
+  assert.match(picker, /id: pick\n\s+continue-on-error: true\n/, '고르는 단계가 실패해도 잡은 막히지 않는다');
+  assert.match(picker, /run: node tools\/ci\/pick-runners\.mjs check\n/);
+  assert.match(picker, /sparse-checkout: tools\/ci/);
+  assert.match(picker, /labels: \$\{\{ steps\.pick\.outputs\.labels \}\}/);
+  for (const key of ['USE_CGI_RUNNER', 'GITHUB_EVENT_NAME', 'GITHUB_REPOSITORY', 'HEAD_REPO', 'RUNNER_PICKER_TOKEN']) {
+    assert.ok(envLine(picker, key), key + ' 를 넘긴다');
+    assert.equal(envLine(picker, key), envLine(screen, key), key + ': 화면 잡 배정과 같다');
+  }
+  assert.match(picker, /secrets\.RUNNER_PICKER_TOKEN/);
+  assert.deepEqual([...new Set([...ci.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map(m => m[1]))], ['RUNNER_PICKER_TOKEN'], '새 비밀값을 요구하지 않는다');
+});
+test('check 잡은 고른 실행기만 쓰고, 고르기가 실패해도 돌며, 필수 검사 이름은 그대로다', () => {
+  const check = ciJob('check');
+  assert.match(check, /^    needs: \[os-changes, check-runner\]\n/);
+  assert.ok(check.includes("    if: ${{ !cancelled() && needs.os-changes.result == 'success' }}\n"), '고르는 잡이 실패해도 돌고, 운영체제 판정이 실패하면 전처럼 돌지 않는다');
+  assert.ok(check.includes("    runs-on: ${{ fromJSON(matrix.os == 'ubuntu-latest' && needs.check-runner.outputs.labels || format('[\"{0}\"]', matrix.os)) }}\n"),
+    '우분투만 고른 값을 쓰고(비면 ubuntu-latest), Windows 는 windows-latest 그대로');
+  assert.match(check, /\n    strategy:\n      matrix:\n        os: \[ubuntu-latest, windows-latest\]\n/);
+  assert.doesNotMatch(check, /\n    name:/, '잡 이름을 정하지 않는다 — 검사 이름은 "check (행렬 값)" 그대로다');
+  assert.ok(!/self-hosted|USE_CGI_RUNNER|vars\./.test(check), 'check 잡은 변수를 직접 보고 자체 실행기로 가지 않는다');
+  assert.ok(!/self-hosted/.test(ciJob('check-runner').replace(/#.*$/gm, '')), '고르는 잡도 이름을 하드코딩하지 않는다');
+  assert.ok(ci.includes('  check:\n'), '잡 id check 는 그대로다');
+  assert.deepEqual([...ci.slice(ci.indexOf('\njobs:\n')).matchAll(/^  ([\w-]+):\n/gm)].map(m => m[1]).slice(0, 3), ['os-changes', 'check-runner', 'check']);
+});

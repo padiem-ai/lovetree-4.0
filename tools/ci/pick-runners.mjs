@@ -117,23 +117,33 @@ async function fetchFreeRunners(repo, token, fetcher) {
   throw new Error('실행기 목록 전체 조회 실패');
 }
 
+// 자체 실행기를 쓸 수 없는 까닭(쓸 수 있으면 빈 글자). 화면 잡 배정과 check 잡 배정이 같이 쓴다.
+// 변수가 꺼졌거나, 고른 사건이 아니거나, 같은 저장소 PR 이 아니거나(포크 PR), 조회 토큰이 없으면 GitHub 실행기다.
+function cgiBlocked(env, events) {
+  if (env.USE_CGI_RUNNER !== '1') return 'CGI 선택 꺼짐';
+  if (!events.includes(env.GITHUB_EVENT_NAME) ||
+    !REPOSITORY.test(env.GITHUB_REPOSITORY || '') ||
+    (env.GITHUB_EVENT_NAME === 'pull_request' && env.HEAD_REPO !== env.GITHUB_REPOSITORY)) return '같은 저장소 PR 아님';
+  if (!env.RUNNER_PICKER_TOKEN) return '조회 토큰 없음';
+  return '';
+}
+// 온라인이면서 비어 있는 자체 실행기 수. 조회가 실패하거나 온전히 끝나지 않으면 null(= 전부 GitHub 실행기).
+async function freeOrNull(env, fetcher) {
+  try { return await fetchFreeRunners(env.GITHUB_REPOSITORY, env.RUNNER_PICKER_TOKEN, fetcher); }
+  catch { return null; }
+}
+
+// 화면 잡은 같은 저장소 PR 에서만 자체 실행기를 쓴다(#1925: main push 전체 실행은 GitHub 실행기).
+const SCREEN_EVENTS = Object.freeze(['pull_request']);
+
 export async function pickRunners(env = process.env, fetcher = fetch) {
   const selection = env.SCREEN_JOBS || 'none';
-  let reason = 'github', free = 0;
-  if (env.SCREEN_CHANGED !== 'true' || selection === 'none') reason = '화면 잡 없음';
-  else if (env.USE_CGI_RUNNER !== '1') reason = 'CGI 선택 꺼짐';
-  else if (env.GITHUB_EVENT_NAME !== 'pull_request' ||
-    !REPOSITORY.test(env.GITHUB_REPOSITORY || '') ||
-    env.HEAD_REPO !== env.GITHUB_REPOSITORY) reason = '같은 저장소 PR 아님';
-  else if (!env.RUNNER_PICKER_TOKEN) reason = '조회 토큰 없음';
-  else {
-    try {
-      free = await fetchFreeRunners(env.GITHUB_REPOSITORY, env.RUNNER_PICKER_TOKEN, fetcher);
-      reason = free ? 'CGI 빈자리 배정' : 'CGI 빈자리 없음';
-    } catch {
-      free = 0;
-      reason = '실행기 조회 실패';
-    }
+  let free = 0;
+  let reason = env.SCREEN_CHANGED !== 'true' || selection === 'none' ? '화면 잡 없음' : cgiBlocked(env, SCREEN_EVENTS);
+  if (!reason) {
+    const counted = await freeOrNull(env, fetcher);
+    if (counted === null) reason = '실행기 조회 실패';
+    else { free = counted; reason = free ? 'CGI 빈자리 배정' : 'CGI 빈자리 없음'; }
   }
   let plan;
   try { plan = assignRunners(selection, free); }
@@ -142,6 +152,44 @@ export async function pickRunners(env = process.env, fetcher = fetch) {
     reason = '화면 잡 목록 오류';
   }
   return { ...plan, reason, available: free };
+}
+
+// ---- check 잡(ci.yml)의 우분투 실행기 고르기 ----
+// 2026-12-03: 자체 실행기 넷이 모두 꺼졌는데 check 잡은 변수만 보고 자체 실행기로 가서 줄에서 한 시간 가까이 기다렸다.
+// 이제 화면 잡 배정과 같은 조회로 온라인이면서 비어 있는 자체 실행기를 세고, 넉넉할 때만 그쪽으로 보낸다.
+// 사건은 전과 같다: 같은 저장소 PR·main push·수동 실행. 포크 PR 과 그 밖의 사건은 GitHub 실행기다.
+const CHECK_EVENTS = Object.freeze(['pull_request', 'push', 'workflow_dispatch']);
+// check 는 빈자리가 이만큼 있을 때만 자체 실행기를 쓴다(자리 하나는 화면 잡 몫으로 남긴다).
+// 두 배정은 서로를 모른 채 따로 세므로 잠금은 없다 — 같은 자리를 겹쳐 잡으면 그 잡은 자체 실행기가 빌 때까지 기다린다.
+export const CHECK_MIN_FREE = 2;
+
+export async function pickCheckRunner(env = process.env, fetcher = fetch) {
+  let free = 0;
+  let reason = cgiBlocked(env, CHECK_EVENTS);
+  if (!reason) {
+    const counted = await freeOrNull(env, fetcher);
+    if (counted === null) reason = '실행기 조회 실패';
+    else {
+      free = counted;
+      reason = free >= CHECK_MIN_FREE ? 'CGI 빈자리 배정'
+        : free ? 'CGI 빈자리 ' + free + '자리 — 화면 잡 몫으로 남김' : 'CGI 빈자리 없음';
+    }
+  }
+  return { reason, available: free, labels: [...(reason === 'CGI 빈자리 배정' ? CGI_LABELS : HOSTED_LABELS)] };
+}
+
+export function checkOutputs(plan) {
+  return ['labels=' + JSON.stringify(plan.labels), 'available=' + plan.available, 'reason=' + plan.reason].join('\n') + '\n';
+}
+
+export function checkSummary(plan) {
+  return [
+    '## check (ubuntu-latest) 실행기 고르기',
+    '',
+    '- 판정: ' + plan.reason,
+    '- 비어 있는 CGI 실행기: ' + plan.available + ' (check 는 ' + CHECK_MIN_FREE + '자리 이상일 때만 쓴다)',
+    '- 실행기: ' + (plan.labels.includes('cgi') ? 'CGI 자체 실행기' : 'GitHub(ubuntu-latest)')
+  ].join('\n') + '\n';
 }
 
 export function githubOutputs(plan) {
@@ -170,7 +218,14 @@ export function githubSummary(plan) {
   return rows.join('\n') + '\n';
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+const isMain = Boolean(process.argv[1]) && fileURLToPath(import.meta.url) === resolve(process.argv[1]);
+if (isMain && process.argv[2] === 'check') {
+  const plan = await pickCheckRunner();
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, checkOutputs(plan));
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, checkSummary(plan));
+  // 토큰·API 응답·Authorization 헤더는 출력하지 않는다.
+  console.log('check 실행기 판정: ' + plan.reason + ', CGI ' + plan.available + '자리 → ' + plan.labels.join(','));
+} else if (isMain) {
   const plan = await pickRunners();
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, githubOutputs(plan));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, githubSummary(plan));
