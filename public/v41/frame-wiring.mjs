@@ -24,7 +24,9 @@ export const FRAME_MESSAGE_TYPES = Object.freeze({
 export function frameMessage(kind, rawValue) {
   if (kind === 'dateStyle') return { type: FRAME_MESSAGE_TYPES.dateStyle, value: normalizeDateStyle(rawValue) };
   if (kind === 'titleDisplay') return { type: FRAME_MESSAGE_TYPES.titleDisplay, value: normalizeTitleDisplay(rawValue) };
-  if (kind === 'pageTurn') return { type: FRAME_MESSAGE_TYPES.pageTurn, value: rawValue ? 'true' : 'false' };
+  // #1920 5: 페이지 넘김은 저장값(paper·smooth) 그대로 보낸다. 책(book.js setPageTurnMode)은 'smooth'만 부드럽게로 읽는다.
+  // 예전에는 'true'/'false'를 보내고 셸이 저장값을 'on'과 견줘 늘 'false'였다 — 부드럽게를 골라도 책이 뜰 때마다 종이로 돌아갔다.
+  if (kind === 'pageTurn') return { type: FRAME_MESSAGE_TYPES.pageTurn, value: rawValue === 'smooth' ? 'smooth' : 'paper' };
   if (kind === 'boardTheme') return { type: FRAME_MESSAGE_TYPES.boardTheme, value: rawValue === 'night' ? 'night' : 'paper' };
   throw new Error(`알 수 없는 메시지 종류: ${kind}`);
 }
@@ -34,7 +36,7 @@ export function frameMessage(kind, rawValue) {
  * 목록을 여기 적어 두면 "무엇을 뜰 때마다 보내는가"가 값으로 시험된다(문자열 매칭이 아니라).
  */
 export function frameReadyMessages({ dateStyle, pageTurn } = {}) {
-  const first = [frameMessage('pageTurn', pageTurn === true), frameMessage('dateStyle', dateStyle)];
+  const first = [frameMessage('pageTurn', pageTurn), frameMessage('dateStyle', dateStyle)];
   const repeats = [frameMessage('dateStyle', dateStyle)]; // setTimeout 1600ms
   return { first, repeats };
 }

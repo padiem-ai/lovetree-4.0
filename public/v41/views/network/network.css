@@ -83,6 +83,7 @@ body[data-lt-view=time] .left-rail{bottom:auto}
 .mobile-ribbon::-webkit-scrollbar{display:none}
 /* #1942 28번: 아래 도구 묶음 단추도 위 도구 줄(.pill)과 같은 알약 모서리를 쓴다(네모 단추 12px였다). */
 .mobile-ribbon button{flex:0 0 auto;white-space:nowrap;height:44px;padding:0 12px;border-radius:var(--lt-r-pill,999px);border:0;background:transparent;font-size:13px;color:rgba(47,43,52,.56)}
+.mobile-ribbon button[hidden]{display:none}
 .mobile-ribbon button.active{background:#302c35;color:#fff}
 .mobile-ribbon button.origin{background:linear-gradient(135deg,rgba(228,93,141,.12),rgba(139,105,232,.12));color:#403847;font-weight:700}
 /* 상세 판이 열리면 단추 줄은 판 왼쪽 밖에서만 논다 — 판에 가리지 않는다(넓은 화면 460px·짧은 가로 440px). */
