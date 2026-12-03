@@ -41,7 +41,7 @@ html[data-lt-theme=garden] #context-kind{color:var(--lt-rose-ink)}
 #manage-tree{flex:0 0 auto;min-height:44px;padding:8px 13px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,230,166,.07);color:var(--lt-pearl);font-size:12px}#manage-tree[hidden]{display:none}
 @media(max-width:780px){}
 
-.emotion-field{display:flex;flex-direction:column;gap:8px}.emotion-label{font-size:13px;color:var(--lt-muted)}.emotion-chips{display:flex;flex-wrap:wrap;gap:6px}.emotion-chips button{min-height:28px;padding:2px 12px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--lt-pearl);font-size:12px}.emotion-chips button:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}.emotion-chips button[aria-checked="true"]{background:var(--lt-gold);border-color:var(--lt-gold);color:#171310;font-weight:700}
+.emotion-field{display:flex;flex-direction:column;gap:8px}.emotion-label{font-size:13px;color:var(--lt-muted)}.emotion-chips{display:flex;flex-wrap:wrap;gap:6px}.emotion-chips button{min-height:28px;padding:2px 12px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--lt-pearl);font-size:12px}.emotion-chips button:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}.emotion-chips button[aria-checked="true"]{background:var(--lt-gold);border-color:var(--lt-gold);color:var(--lt-on-gold);font-weight:700}
 #parent-current{margin:0;color:var(--lt-pearl);font-weight:600}@media(max-width:780px){#tree-form input,#tree-form select{font-size:16px}}
 
 /* Explicit sharing keeps the established dark rose panels and 44px controls. */
@@ -416,8 +416,8 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
 .settings-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .settings-actions :is(button,#settings-ops-open){min-height:44px;padding:10px 14px;border:1px solid rgba(255,255,255,.18);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04)}
 #settings-ops-open{display:inline-flex;align-items:center}
-/* 설정 창 맨 아래 처리방침·약관 링크: 하단 작은 링크와 같은 글자·색, 누름 영역 44px. */
-.settings-policy .policy-link{min-height:44px;display:inline-flex;align-items:center;font-size:14px}
+/* 설정 창 맨 아래 처리방침·약관 링크: 하단 작은 링크와 같은 글자 크기, 누름 영역 44px. #1982: 하단 링크의 불투명도 .75 가 섞여 정원 3.33:1이었다 — 불투명하게 두고 흐린 글자 역할색을 쓴다. */
+.settings-policy .policy-link{min-height:44px;display:inline-flex;align-items:center;font-size:14px;opacity:1;color:var(--lt-role-text-muted)}
 .settings-group details{margin-top:14px}
 .settings-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--lt-line)}
 .settings-row:first-of-type{border-top:0}
