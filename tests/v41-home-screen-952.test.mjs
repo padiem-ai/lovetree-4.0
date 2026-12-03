@@ -15,6 +15,7 @@ import { existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 import { SHARE_COPY_FAILURE } from '../public/v41/share-link.mjs';
+import { closeAll, closeServer } from './helpers/close-all.mjs';
 
 const REQUIRE952 = process.env.LT_HOME_952_REQUIRE === '1';
 let chromium952 = null;
@@ -2870,4 +2871,160 @@ test('#1939 1번: 긴 트리 이름 칩 4개·순간 15개에서 모바일 목�
       } finally { await close952(h); }
     }
   } finally { await browser.close(); }
+});
+
+// ---- #2014 시제품: 넓은 화면(1440 이상) 첫 화면 왼쪽의 '오늘 다른 팬들이 반한 순간' 열 ----
+// 공개 순간 API·같은 순간 공감 API만 쓴다. 가짜 공개 순간 6개: 공감은 2번 5명·4번 2명, 나머지 0명.
+const FLOW_ITEMS = Array.from({ length: 6 }, (_, i) => ({
+  id: 'flow-m' + i, videoId: 'flowvid0000' + i, shareId: 'flowshare' + String(i).padStart(14, '0'), vertical: true,
+  treeTitle: '팬 트리 ' + (i + 1), title: '공개 순간 ' + (i + 1), url: 'https://www.youtube.com/shorts/flowvid0000' + i,
+  thumbnail: 'https://i.ytimg.com/vi/flowvid0000' + i + '/oardefault.jpg', note: '', emotion: '설렘',
+  date: '2026-11-' + String(10 + i).padStart(2, '0'), keywords: [], startSeconds: 5, endSeconds: 20, owner: { handle: 'fan' + i },
+}));
+const FLOW_COUNTS = { 'flow-m1': 5, 'flow-m3': 2 };
+const FLOW_FIRST = { ...FLOW_ITEMS[1], id: 'flow-x', videoId: 'flowvidx0000', title: '같은 트리의 앞 순간' };
+const json2014 = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+function flowRoutes2014(seen, { block = false, hides = null } = {}) {
+  return {
+    '^/v41/home-flow': r => { seen.push('module ' + new URL(r.request().url()).pathname); return block ? r.abort() : r.continue(); },
+    '^/api/public/moments': (r, u) => {
+      seen.push('moments ' + u.search);
+      const share = u.searchParams.get('shareId');
+      return json2014(r, share ? { items: [FLOW_FIRST, FLOW_ITEMS[1]].filter(item => item.shareId === share), total: 2, groups: [] } : { items: FLOW_ITEMS, total: FLOW_ITEMS.length, groups: [] });
+    },
+    '/same-moment$': (r, u) => { const id = decodeURIComponent(u.pathname.split('/').at(-2)); seen.push('count ' + id); return json2014(r, { peopleCount: FLOW_COUNTS[id] || 0, aiMemberCount: 0, matchingMomentCount: 0, representatives: [] }); },
+    '^/api/public/shares/': r => json2014(r, { tree: { id: 't-flow', title: '팬 트리 2', moments: [{ ...FLOW_FIRST, parentId: null }, { ...FLOW_ITEMS[1], parentId: 'flow-x' }] } }),
+    ...(hides ? { '^/api/community/me/viewer-hides': r => { seen.push('hides'); return json2014(r, { items: hides }); } } : {}),
+  };
+}
+const flowReady2014 = frame => frame.waitForFunction(() => Number(document.querySelector('.home-flow')?.dataset.ltFlowCards) > 0, null, { timeout: 20000 });
+const flowState2014 = frame => frame.evaluate(() => {
+  const host = document.querySelector('.home-flow'), root = host?.shadowRoot;
+  const center = document.querySelector('#orbit')?.shadowRoot?.querySelector('.center');
+  const box = el => { if (!el) return null; const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(v => Math.round(v * 10) / 10); };
+  const track = root?.querySelector('.flow-track'), clone = root?.querySelector('.flow-clone'), windowBox = root?.querySelector('.flow-window');
+  const cards = root ? [...root.querySelectorAll('.flow-list:not(.flow-clone) .home-flow-card')] : [];
+  return {
+    host: host ? { box: box(host), display: getComputedStyle(host).display } : null,
+    center: box(center), centerParts: center ? [...center.children].map(box) : [],
+    cards: cards.map(a => ({ title: a.querySelector('.flow-name')?.textContent || '', count: a.querySelector('.flow-count')?.textContent || '', href: a.getAttribute('href') })),
+    images: cards.map(a => { const img = a.querySelector('img'); return [img?.getAttribute('loading'), Number(img?.getAttribute('width')) > 0, Number(img?.getAttribute('height')) > 0].join(); }),
+    track: track ? { name: getComputedStyle(track).animationName, state: getComputedStyle(track).animationPlayState } : null,
+    cloneDisplay: clone ? getComputedStyle(clone).display : null,
+    windowOverflow: windowBox ? getComputedStyle(windowBox).overflowY : null,
+    frames: document.querySelectorAll('iframe').length + (root ? root.querySelectorAll('iframe').length : 0),
+    videos: document.querySelectorAll('video,audio').length + (root ? root.querySelectorAll('video,audio').length : 0),
+    text: root ? root.textContent : '',
+  };
+});
+const closeBoot2014 = h => closeAll(() => h.ctx.close(), () => closeServer(h.server));
+
+test('#2014 넓은 화면 왼쪽 열: 1440·1920에서 공감 많은 순으로 흐르고, 가운데 열 자리는 그대로이며, 누르면 둘러보기의 그 순간으로 간다', { skip: REQUIRE952 ? false : skip952, timeout: 300000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1440, 900], [1920, 1080]]) {
+      // 기준: 열 모듈을 막은 같은 화면의 가운데 열.
+      const blocked = [];
+      const base = await boot952(browser, { width, height, motion: 'no-preference', routes: flowRoutes2014(blocked, { block: true }) });
+      let before;
+      try {
+        await base.page.waitForTimeout(2500);
+        before = await flowState2014(base.frame);
+        assert.equal(before.host, null, `${width}: 모듈을 막으면 열이 없다`);
+      } finally { await closeBoot2014(base); }
+
+      const seen = [];
+      const h = await boot952(browser, { width, height, motion: 'no-preference', routes: flowRoutes2014(seen) });
+      try {
+        await flowReady2014(h.frame);
+        const s = await flowState2014(h.frame);
+        assert.deepEqual(s.cards.map(c => c.title), ['공개 순간 2', '공개 순간 4', '공개 순간 6', '공개 순간 5', '공개 순간 3', '공개 순간 1'], `${width}: 공감 많은 순(5명·2명) 다음에 최신 날짜 순`);
+        assert.deepEqual(s.cards.map(c => c.count), ['5명이 반했어요', '2명이 반했어요', '', '', '', ''], `${width}: 0명이면 숫자 줄이 없다`);
+        assert.equal(s.cards[0].href, '#explore/moments?scope=tree&share=flowshare00000000000001&moment=flow-m1', `${width}: 카드 주소`);
+        assert.ok(s.text.includes('오늘 다른 팬들이 반한 순간'), `${width}: 열 제목`);
+        assert.equal(s.frames, 0, `${width}: iframe을 만들지 않는다`);
+        assert.equal(s.videos, 0, `${width}: 영상·소리 요소가 없다`);
+        assert.deepEqual([...new Set(s.images)], ['lazy,true,true'], `${width}: 썸네일은 lazy이고 크기를 지정한다`);
+        assert.deepEqual(s.center, before.center, `${width}: 가운데 열 자리·크기가 열이 없을 때와 같다`);
+        assert.deepEqual(s.centerParts, before.centerParts, `${width}: 가운데 열 안 요소의 자리·크기가 같다`);
+        assert.ok(s.host.box[0] >= 0 && s.host.box[0] + s.host.box[2] <= s.center[0], `${width}: 열은 가운데 열 왼쪽 빈자리 안에 있다 — ${JSON.stringify(s.host.box)} / ${JSON.stringify(s.center)}`);
+        assert.deepEqual(s.track, { name: 'home-flow-up', state: 'running' }, `${width}: CSS 애니메이션으로 흐른다`);
+        assert.deepEqual(seen.filter(x => x.startsWith('count')).length, 6, `${width}: 공감 숫자는 카드 수만큼만 묻는다`);
+        if (width === 1440) {
+          await h.frame.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+          assert.equal((await flowState2014(h.frame)).track.state, 'paused', '탭이 가려지면 멈춘다');
+          await h.frame.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
+          assert.equal((await flowState2014(h.frame)).track.state, 'running', '탭이 다시 보이면 흐른다');
+          await h.frame.locator('.home-flow .flow-window').hover();
+          assert.equal((await flowState2014(h.frame)).track.state, 'paused', '마우스를 올리면 멈춘다');
+          await h.page.mouse.move(width - 40, height - 200);
+          assert.equal((await flowState2014(h.frame)).track.state, 'running', '마우스가 나가면 다시 흐른다');
+          await h.frame.locator('.home-flow .flow-list:not(.flow-clone) .home-flow-card').first().focus();
+          assert.equal((await flowState2014(h.frame)).track.state, 'paused', '키보드 초점이 들어오면 멈춘다');
+          await h.frame.locator('.home-flow .flow-list:not(.flow-clone) .home-flow-card').first().evaluate(el => el.click());
+          await h.page.waitForFunction(() => location.hash.startsWith('#explore/moments'), null, { timeout: 5000 });
+          assert.equal(await h.page.evaluate(() => location.hash), '#explore/moments?scope=tree&share=flowshare00000000000001&moment=flow-m1', '누르면 둘러보기 순간 주소로 간다');
+          await h.page.waitForFunction(() => document.querySelector('#community-moments-panel .moments-stage')?.dataset.ltMomentsId === 'flowvid00001', null, { timeout: 20000 });
+        }
+        assert.deepEqual(h.errors, [], `${width}: 페이지 오류 없음`);
+      } finally { await closeBoot2014(h); }
+    }
+  } finally { await closeAll(() => browser.close()); }
+});
+
+test('#2014 1440 미만(1280·390)에는 열이 없고 이 열 때문에 나가는 요청이 0건이다', { skip: REQUIRE952 ? false : skip952, timeout: 180000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1280, 900], [390, 844]]) {
+      const seen = [];
+      const h = await boot952(browser, { width, height, motion: 'no-preference', routes: flowRoutes2014(seen) });
+      try {
+        await h.page.waitForTimeout(3500);
+        const s = await flowState2014(h.frame);
+        assert.equal(s.host, null, `${width}: 열이 없다`);
+        assert.deepEqual(seen, [], `${width}: 열 모듈·공개 순간·공감 요청이 없다`);
+      } finally { await closeBoot2014(h); }
+    }
+  } finally { await closeAll(() => browser.close()); }
+});
+
+test('#2014 동작 줄이기에서는 흐르지 않는 목록이고, 손님이 이 기기에서 숨긴 트리는 나오지 않는다', { skip: REQUIRE952 ? false : skip952, timeout: 180000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    const seen = [];
+    const h = await boot952(browser, { width: 1440, height: 900, motion: 'reduce', routes: flowRoutes2014(seen),
+      initStorage: { 'lt41.viewerHide': JSON.stringify({ trees: [{ id: FLOW_ITEMS[3].shareId }], moments: [], owners: [] }) } });
+    try {
+      await flowReady2014(h.frame);
+      const s = await flowState2014(h.frame);
+      assert.equal(s.track.name, 'none', '동작 줄이기에서는 애니메이션이 없다');
+      assert.equal(s.cloneDisplay, 'none', '이어 붙인 둘째 목록은 보이지 않는다');
+      assert.equal(s.windowOverflow, 'auto', '멈춘 목록은 직접 굴려 볼 수 있다');
+      assert.deepEqual(s.cards.map(c => c.title), ['공개 순간 2', '공개 순간 6', '공개 순간 5', '공개 순간 3', '공개 순간 1'], '숨긴 트리(4번)의 순간은 빠진다');
+      assert.ok(!seen.includes('count flow-m3'), '숨긴 순간의 공감은 묻지 않는다');
+    } finally { await closeBoot2014(h); }
+  } finally { await closeAll(() => browser.close()); }
+});
+
+test('#2014 회원: 서버에 둔 숨김(트리·순간·기록자)을 빼고, 내 비공개 기록은 열에 나오지 않는다', { skip: REQUIRE952 ? false : skip952, timeout: 180000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    const seen = [];
+    const hides = [{ kind: 'tree', id: FLOW_ITEMS[2].shareId }, { kind: 'owner', id: 'fan4' }, { kind: 'moment', id: 'flow-m0' }];
+    const h = await boot952(browser, { width: 1440, height: 900, member: true, motion: 'no-preference', routes: flowRoutes2014(seen, { hides }) });
+    try {
+      await flowReady2014(h.frame);
+      const s = await flowState2014(h.frame);
+      assert.deepEqual(s.cards.map(c => c.title), ['공개 순간 2', '공개 순간 4', '공개 순간 6'], '숨긴 트리(3번)·기록자(5번)·순간(1번)은 빠진다');
+      // 회원의 작업공간(시험 순간 N, 공유하지 않은 나만 보기 기록)은 공개 순간 API에 없으므로 열에도 없다.
+      assert.ok(!/시험 순간/.test(s.text), '내 비공개 기록의 제목이 열에 없다 — ' + s.text);
+      assert.ok(seen.includes('hides'), '회원은 서버 숨김 목록을 먼저 받는다');
+      assert.deepEqual(seen.filter(x => !/^(module|moments|count|hides)/.test(x)), [], '열은 공개 순간·공감·숨김 목록만 부른다');
+      assert.deepEqual(seen.filter(x => x.startsWith('moments')), ['moments ?limit=30'], '공개 순간 API를 한 번만 부른다');
+    } finally { await closeBoot2014(h); }
+  } finally { await closeAll(() => browser.close()); }
 });

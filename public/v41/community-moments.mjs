@@ -836,12 +836,25 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   void load();
   if(syncHash)onScopeChange?.(scope,scopeShareId,artistOfTag(activeTag));
  }
- function applyScope(value,shareId=''){
+ // #2014: 주소에 순간(moment)이 있으면 그 트리의 순간 보기를 그 순간 자리에서 연다(첫 화면의 '반한 순간' 카드가 쓴다).
+ // 첫 묶음에 그 순간이 없으면 지금처럼 트리의 첫 순간에서 연다.
+ let startMomentId='';
+ function jumpToStartMoment(){
+  if(!startMomentId||scope!=='tree')return false;
+  const at=items.findIndex(item=>String(item?.id)===startMomentId);
+  if(at<0)return false;
+  startMomentId='';
+  if(at===index)return false;
+  index=at;return true;
+ }
+ function applyScope(value,shareId='',momentId=''){
   const wanted=['all','tree','mine'].includes(value)?value:'all';
   const changed=scopeShareId!==shareId;
   setScopeContext(wanted==='tree'?shareId:'');
   scopeSettled=true;
+  startMomentId=wanted==='tree'?String(momentId||''):'';
   if(wanted!==scope||wanted==='tree'&&(changed||restoringTree)){chooseScope(wanted,{syncHash:false,remember:false});}
+  else if(jumpToStartMoment())render();
  }
  // #1845: 주소에 범위가 없을 때 기억한 범위로 연다. 기억이 없으면 전체 순간. 로그인 전의 '내 순간'은 전체로 열고 기억은 지우지 않는다.
  function applyRemembered(){
@@ -1164,6 +1177,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
      return;
     }
     if(!current())index=0;
+    jumpToStartMoment();
     render();
    }catch{
     if(id===token&&!current()){empty.hidden=false;empty.textContent=viewingScope==='mine'?'내 순간을 불러오지 못했어요.':viewingScope==='tree'?'이 트리의 순간을 불러오지 못했어요.':'공개 세로 순간을 불러오지 못했어요.';emptyRetry.hidden=false;stage.hidden=true;}

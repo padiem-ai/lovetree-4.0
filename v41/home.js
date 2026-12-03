@@ -5,7 +5,8 @@ import { MSG, isShellMessage } from '../public/v41/frame-messages.mjs';
 import {mountOrbit,ORBIT_EXAMPLE} from '../src/views/orbit.js';
 import {homeCardsPlan,readHomeCardsMode} from './home-cards.js';
 import {HOME_ORBIT_LIMIT, ltDateStyle, dateStyleOf, shouldReloadForDateStyle, shouldAutoLoadHomeYoutube} from './home-moments.js';
-import {fetchPopularCards} from './home-popular.js';
+import {fetchPopularCards} from './home-popular.js'
+import {createCommunityApi} from '../public/v41/community-api.mjs';
 import {createHomeActions} from './home-actions.js';
 import {homePresentation} from './home-presentation.js';
 import {readHomeTitleHint} from '../public/v41/home-title-state.mjs';
@@ -682,6 +683,21 @@ const labels=new MutationObserver(()=>{const b=dialog.querySelector('[data-do=bo
 labels.observe(dialog,{childList:true,subtree:true});
 addEventListener('pagehide',()=>labels.disconnect(),{once:true});
 addEventListener('pagehide',()=>orbit(),{once:true});
+
+// #2014 시제품: 넓은 화면(1440 이상)에서만 '오늘 다른 팬들이 반한 순간' 열을 둔다. 첫 그림 뒤 한가한 때 모듈을 불러오고,
+// 그보다 좁은 화면·휴대폰은 모듈도 자료도 요청하지 않는다(요청 0건). 창을 넓혀 1440 이상이 되면 그때 한 번 불러온다.
+// 모듈은 번들 밖 파일(/v41/home-flow.mjs)이다 — 번들 안 동적 불러오기는 묶음을 다시 나눠 좁은 화면 요청을 늘린다.
+const wideHome=globalThis.matchMedia?.('(min-width:1440px)');
+let homeFlowStarted=false;
+function startHomeFlow(){
+ if(homeFlowStarted||!wideHome?.matches)return;
+ homeFlowStarted=true;
+ const flowModule='/v41/home-flow.mjs';
+ const run=()=>import(/* @vite-ignore */flowModule).then(flow=>flow.mountHomeFlow({api:createCommunityApi()})).catch(()=>{homeFlowStarted=false;});
+ if(typeof requestIdleCallback==='function')requestIdleCallback(run,{timeout:2500});else setTimeout(run,600);
+}
+if(document.readyState==='complete')startHomeFlow();else addEventListener('load',startHomeFlow,{once:true});
+wideHome?.addEventListener?.('change',startHomeFlow);
 
 // #1535: only a successfully mounted home clears the one-shot recovery marker.
 window.LT41DeployRecovery?.ready();

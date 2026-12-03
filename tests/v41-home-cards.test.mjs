@@ -7,6 +7,7 @@ import {
 } from '../v41/home-cards.js';
 import {homeMomentCards, HOME_TEXT_LIMIT} from '../v41/home-moments.js';
 import {fetchPopularCards} from '../v41/home-popular.js';
+import {pickFlowCandidates, orderFlowItems, flowCountText, flowHref, HOME_FLOW_CARD_LIMIT} from '../public/v41/home-flow-order.mjs';
 
 // 2026-11-08 첫 화면 카드 출처: 예시/인기/내 것만/섞어서, 선명한 예시, 금빛 내 카드.
 
@@ -253,4 +254,30 @@ test('#1437 pending home title hint preserves confirmed member without account d
   assert.equal(readHomeTitleHint(blocked),false);
   assert.doesNotThrow(()=>settleHomeTitleHint(true,3,blocked));
   assert.doesNotThrow(()=>settleHomeTitleHint(false,0,blocked));
+});
+
+// #2014 시제품: 첫 화면 '오늘 다른 팬들이 반한 순간' 열의 순서·문구·주소.
+const flowItem = (n, extra = {}) => ({ id: 'm' + n, shareId: 'share-' + n, title: '순간 ' + n, thumbnail: 'https://i.ytimg.com/vi/v' + n + '/oardefault.jpg', date: '2026-11-' + String(n).padStart(2, '0'), ...extra });
+
+test('#2014 후보: 숨긴 것·썸네일이나 제목이 없는 것·중복을 빼고 최신 날짜 순으로 상한까지 고른다', () => {
+  const items = [flowItem(1), flowItem(3), flowItem(2), flowItem(3), flowItem(4, { thumbnail: '' }), flowItem(5, { title: ' ' }), flowItem(6), null];
+  const picked = pickFlowCandidates(items, { hidden: item => item.id === 'm6' });
+  assert.deepEqual(picked.map(item => item.id), ['m3', 'm2', 'm1']);
+  assert.equal(pickFlowCandidates(Array.from({ length: 40 }, (_, i) => flowItem(i + 1))).length, HOME_FLOW_CARD_LIMIT);
+  assert.deepEqual(pickFlowCandidates(null), []);
+});
+
+test('#2014 순서: 같은 순간 공감이 많은 순간 먼저, 같거나 없으면 최신 날짜 먼저', () => {
+  const items = [flowItem(1), flowItem(2), flowItem(3), flowItem(4)];
+  const counts = new Map([['share-1/m1', 4], ['share-3/m3', 4], ['share-2/m2', 9]]);
+  assert.deepEqual(orderFlowItems(items, counts).map(row => row.item.id + ':' + row.people), ['m2:9', 'm3:4', 'm1:4', 'm4:0']);
+  assert.deepEqual(orderFlowItems(items).map(row => row.item.id), ['m4', 'm3', 'm2', 'm1'], '공감 숫자가 없으면 최신순');
+  assert.deepEqual(orderFlowItems(items, new Map([['share-1/m1', -3], ['share-2/m2', 'x']])).map(row => row.people), [0, 0, 0, 0], '틀린 숫자는 0명');
+});
+
+test('#2014 문구와 주소: 0명이면 숫자 줄이 없고, 주소는 둘러보기 순간의 그 트리·그 순간이다', () => {
+  assert.equal(flowCountText(7), '7명이 반했어요');
+  assert.equal(flowCountText(0), '');
+  assert.equal(flowCountText(undefined), '');
+  assert.equal(flowHref({ id: 'm 1', shareId: 'share/1' }), '#explore/moments?scope=tree&share=share%2F1&moment=m%201');
 });
