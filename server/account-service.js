@@ -10,8 +10,14 @@ export function subjectHash(subjectId) {
   return createHash('sha256').update(String(subjectId), 'utf8').digest('hex');
 }
 
-const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length
-  && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+// 글자 수가 아니라 바이트 수로 견준다. 한글은 한 글자가 3바이트라, 글자 수만 같으면 timingSafeEqual 이 RangeError 를 던져
+// 틀린 확인 값이 400 이 아니라 500 이 되었다(예: '탈퇴합니다'와 같은 5글자 영문).
+const same = (a, b) => {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  return left.length === right.length && timingSafeEqual(left, right);
+};
 
 // 이메일은 앞뒤 공백과 대소문자 차이만 인정한다. 고정 문구는 정확히 일치해야 한다.
 function normalize(kind, value) {
@@ -60,11 +66,15 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
       : { kind: 'phrase', value: DELETE_CONFIRMATION_PHRASE };
   }
 
-  async function deleteLocalData(principal) {
-    const hash = subjectHash(principal.subjectId);
-    let alreadyDeleted;
-    try { alreadyDeleted = await repo.isDeleted({ productId, subjectHash: hash }); }
+  // 탈퇴 기록(해시)이 이미 있는지 읽는다. 읽지 못하면 아무것도 건드리지 않고 503 이다.
+  async function readDeleted(principal) {
+    try { return await repo.isDeleted({ productId, subjectHash: subjectHash(principal.subjectId) }); }
     catch (error) { logServerError(error, 'account-delete'); throw new ApiError(503, 'account_delete_failed', '탈퇴 상태를 확인하지 못했습니다. 다시 시도해 주세요.'); }
+  }
+
+  async function deleteLocalData(principal, knownDeleted = null) {
+    const hash = subjectHash(principal.subjectId);
+    const alreadyDeleted = knownDeleted === null ? await readDeleted(principal) : knownDeleted;
     let outcome = null;
     if (!alreadyDeleted) {
       try {
@@ -111,17 +121,28 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
 
     async deleteAccount(verified, { confirm } = {}) {
       const principal = await principalEmail(verified);
-      const expected = confirmation(principal);
-      const typed = normalize(expected.kind, confirm);
-      if (!typed || (typeof confirm === 'string' && confirm.length > MAX_CONFIRM_LENGTH) || !same(typed, expected.value)) {
-        throw new ApiError(400, 'account_delete_confirm_mismatch', expected.kind === 'email'
-          ? '입력한 이메일이 계정 이메일과 일치하지 않습니다. 아무것도 지워지지 않았습니다.'
-          : "확인을 위해 '탈퇴합니다'를 정확히 입력해야 합니다. 아무것도 지워지지 않았습니다.");
+      // #1915 32번: 자료를 이미 지운 계정의 재시도(연결 해제·파일 정리만 남음)는 확인 값을 다시 대조하지 않는다.
+      // 첫 시도의 확인으로 자료는 이미 지워졌고, 그때 이메일 행도 함께 지워져 지금은 처음과 같은 이메일 확인을
+      // 만들 수 없다. 다시 대조하면 이메일을 정확히 쳐도 고정 문구와 비교해 막혀 영영 끝낼 수 없었다.
+      // 값을 한 번 입력해야 한다는 것(빈 값 거부)만 그대로 둔다. 처음 시도의 확인은 아래에서 그대로 엄격하다.
+      const resumed = await readDeleted(principal);
+      if (resumed) {
+        if (typeof confirm !== 'string' || !confirm.trim() || confirm.length > MAX_CONFIRM_LENGTH) {
+          throw new ApiError(400, 'account_delete_confirm_mismatch', '탈퇴를 마저 끝내려면 처음에 입력한 확인 값을 다시 입력해 주세요.');
+        }
+      } else {
+        const expected = confirmation(principal);
+        const typed = normalize(expected.kind, confirm);
+        if (!typed || (typeof confirm === 'string' && confirm.length > MAX_CONFIRM_LENGTH) || !same(typed, expected.value)) {
+          throw new ApiError(400, 'account_delete_confirm_mismatch', expected.kind === 'email'
+            ? '입력한 이메일이 계정 이메일과 일치하지 않습니다. 아무것도 지워지지 않았습니다.'
+            : "확인을 위해 '탈퇴합니다'를 정확히 입력해야 합니다. 아무것도 지워지지 않았습니다.");
+        }
       }
       if (admin && await admin.roleFor(principal) === 'admin') {
         throw new ApiError(403, 'account_delete_admin_blocked', '관리자 권한이 있는 계정은 이 화면에서 탈퇴할 수 없습니다.');
       }
-      return deleteLocalData(principal);
+      return deleteLocalData(principal, resumed);
     },
 
     async deleteTrustedSubject({ canonicalSubjectId, requestedProductId }) {

@@ -2037,6 +2037,19 @@ jobs:
           node --test tests/admin-view.test.mjs
           echo "운영센터 상태 칩 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #1917 46: 운영센터 권한 안내·답글·상태 바꾸기 실패 알림·고객 글 이어서 읽기(건너뜀=실패).
+      # 서버 경계 시험(ops-1917-46 시험 파일)은 npm test 에서 돈다. 여기는 화면 쪽만 본다.
+      - name: 공통 소유 — 운영센터 권한·실패 알림·이어서 읽기 시험(건너뜀=실패 — 이슈 1917)
+        timeout-minutes: 6
+        env:
+          LT_1917_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test tests/v41-ops-1917-46.test.mjs
+          echo "운영센터 권한·알림 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       # 이슈 657: 화면 공통 검사기 — 이슈마다 따로 짜 온 겹침·가려짐·가로 넘침·잘림·흔적 값·작은 글자 검사를
       # 주요 화면(첫 화면·책·보드·지도·둘러보기·의견 창·어떻게 쓰나요) 한 번에 잰다(390·1440 × 밤·정원).
       # 548과 같은 요령: 가장 짧은 화면 시험 잡에 단계로 붙인다. 첫 화면·책이 vite 번들이라 먼저 build 한다.

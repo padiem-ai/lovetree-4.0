@@ -1,9 +1,12 @@
 import { listenOnSafePort } from './helpers/safe-port.mjs';
+import { bootMember, openView, scanText, neededRatio, scanHits } from './helpers/contrast-scan.mjs';
 // #548 — 화면마다 기준선(부수 글자 12px, 본문·안내·단추 13px)에 못 미치는 글자가 0개인지
 // 실제 크롬으로 잰다. 홈·책·보드·지도는 화면 공통 검사기(#657, tests/v41-screen-audit.test.mjs)가
 // 같은 규칙으로 밤·정원까지 함께 재므로, 여기서는 설정 창·순간 추가 창만 잰다.
 // 잰다의 뜻: 화면에 실제로 그려진 글자의 computed font-size(그림자 DOM·안쪽 프레임 포함,
 // display:none·visibility:hidden·opacity 0인 글자는 읽을 수 없으므로 제외).
+// #1941: 같은 기준선(글자 12px)에 글자 대비(4.5:1, 큰 글자 3:1)를 더해, 밤·정원의 회원 화면(서재·트리 고르기·순간 찾기·서재 미리보기·보드·
+// 둘러보기·설정)을 실제로 그려 재고 '고른 줄 체크·작은 머리글·AI 배지·순간 찾기 이름표·첫 댓글 안내·계정 첫 글자'가 기준을 넘는지 단정한다.
 // 크롬(Playwright chromium)이 없는 곳에서는 건너뛴다 — CI(LT_FONT_FLOOR_REQUIRE=1)에서는 건너뜀을 실패로 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -100,4 +103,224 @@ test('#548 기준선: 설정·순간 추가 창(390·1440)에서 12px 미만 글
     }
   } finally { await browser.close(); server.close(); }
   assert.deepEqual(offenders, [], `기준선 미만 글자 ${offenders.length}건: ` + offenders.slice(0, 6).map(o => `${o.화면} ${o.px}px ${o.text}`).join(' · '));
+});
+
+// ---- #1941: 글자 대비 4.5:1 · 글자 12px (밤·정원 × 1440·390) ----
+const NEEDS = [
+  // [이름, 선택자 조각, 글자 조각(없으면 선택자만), 화면 이름 조각(없으면 어디서든)] — 화면에서 찾지 못하면 시험이 실패한다(헛통과 방지).
+  ['트리 고르기 고른 줄 체크', 'tree-check', ''],
+  ['트리 고르기 고른 줄 표지 글자', 'tree-cover-letter', ''],
+  ['순간 찾기 이름표', 'shelf-find-label', ''],
+  ['둘러보기 작은 머리글', 'eyebrow', '공개 러브트리'],
+  ['둘러보기 카드 AI·순간 수 배지', 'community-cover-badge', ''],
+  ['첫 댓글 안내', 'community-muted', '첫 댓글'],
+  ['계정 첫 글자', 'account-initial', ''],
+  ['순간 감상 AI 명예회원 배지', 'moments-ai', ''],
+  ['서재 미리보기 장 목록 작은 글자', 'small', '', '서재 미리보기'],
+  ['설정 작은 머리글', 'eyebrow', '계정']
+];
+const STATES = {
+  explore: async (page, width) => {
+    const rows = {};
+    if (width <= 780) { await page.locator('#mobile-more').click(); await page.locator('#header-overflow.is-open').waitFor(); await page.waitForTimeout(300); await page.locator('#header-overflow').getByText('둘러보기', { exact: true }).first().click(); } else await page.locator('#community-menu').click();
+    await page.locator('.community-card').first().waitFor({ timeout: 15000 }); await page.waitForTimeout(500);
+    rows['둘러보기 목록'] = await scanText(page);
+    await page.locator('.community-card').first().click(); await page.locator('#community-preview[open]').waitFor({ timeout: 8000 }); await page.waitForTimeout(500);
+    rows['둘러보기 미리보기'] = await scanText(page);
+    if (width > 780) {
+      await page.locator('#community-preview .community-preview-close').click(); await page.waitForTimeout(300);
+      await page.locator('#community-tab-moments').click(); await page.waitForTimeout(1500);
+      rows['둘러보기 순간'] = await scanText(page);
+    }
+    return rows;
+  },
+  settings: async (page) => {
+    await page.waitForSelector('#account-avatar:not([hidden])', { timeout: 20000 });
+    await page.locator('#account-avatar').click(); await page.locator('#account-open-settings').click(); await page.waitForTimeout(600);
+    const rows = { '설정 화면': await scanText(page) };
+    await page.locator('#settings-tab-profile').click(); await page.waitForTimeout(400); rows['설정 프로필'] = await scanText(page);
+    await page.locator('#settings-tab-records').click(); await page.waitForTimeout(400); rows['설정 기록'] = await scanText(page);
+    return rows;
+  },
+  picker: async (page) => { await openView(page, 'track32-bookshelf.html'); await page.frameLocator('iframe#view').locator('button.lt-toolbar-tree-choice').first().click(); await page.waitForTimeout(500); return { '서재 트리 고르기': await scanText(page) }; },
+  search: async (page) => { await openView(page, 'track32-bookshelf.html'); await page.frameLocator('iframe#view').getByRole('button', { name: '내 순간 찾기', exact: true }).click(); await page.waitForTimeout(500); return { '서재 순간 찾기': await scanText(page) }; },
+  reader: async (page) => { await openView(page, 'track32-bookshelf.html'); await page.frameLocator('iframe#view').locator('#shelfRail [data-book-index]').first().click(); await page.waitForTimeout(1200); return { '서재 미리보기': await scanText(page) }; },
+  board: async (page) => { await openView(page, 'track58-pinboard.html'); return { '보드': await scanText(page) }; }
+};
+
+test('#1941 글자 대비·크기 바닥: 밤·정원의 회원 화면(1440·390)에서 12px 미만 0개, 이슈에 적힌 글자는 모두 4.5:1 이상', { skip: REQUIRE ? false : skip, timeout: 900000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const small = [], weak = [], found = new Map();
+  try {
+    for (const theme of ['night', 'garden']) {
+      for (const [width, names] of [[1440, ['explore', 'settings', 'picker', 'search', 'reader', 'board']], [390, ['explore', 'picker']]]) {
+        for (const name of names) {
+          const { ctx, page } = await bootMember(browser, base, { theme, width });
+          try {
+            const result = await STATES[name](page, width);
+            for (const [label, rows] of Object.entries(result)) {
+              for (const row of rows) {
+                if (row.covered || (row.dialog && !/둘러보기|설정/.test(label))) continue;
+                const where = `${theme}-${width}-${label}`;
+                if (row.fs < 12) small.push(`${where} ${row.fs}px ${row.sel} ${row.text}`);
+                const matches = (sel, text, area = '') => row.sel.includes(sel) && row.text.includes(text) && label.includes(area);
+                if (row.ratio !== null && row.ratio < neededRatio(row) && NEEDS.some(([, sel, text, area]) => matches(sel, text, area))) weak.push(`${where} ${row.ratio}:1 ${row.fg}/${row.bg} ${row.sel} ${row.text}`);
+                for (const [needName, sel, text, area] of NEEDS) if (matches(sel, text, area)) found.set(needName, (found.get(needName) || 0) + 1);
+              }
+            }
+          } finally { await ctx.close(); }
+        }
+      }
+    }
+  } finally { await browser.close(); server.close(); }
+  assert.deepEqual(small, [], `12px 미만 글자 ${small.length}건: ` + small.slice(0, 8).join(' · '));
+  assert.deepEqual(weak, [], `대비 미달 ${weak.length}건: ` + weak.slice(0, 8).join(' · '));
+  for (const [needName] of NEEDS) assert.ok((found.get(needName) || 0) >= 2, `화면에서 찾지 못해 잴 수 없다: ${needName}`);
+});
+
+test('#1941 정원: 추가 단추(장미)와 주 단추(진주색)는 같은 색이 아니고, 둘 다 글자 4.5:1 이상이다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const parse = (css) => css.match(/[\d.]+/g).slice(0, 3).map(Number);
+  const lum = (c) => c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  try {
+    for (const theme of ['night', 'garden']) {
+      const { ctx, page } = await bootMember(browser, base, { theme, width: 1440 });
+      try {
+        await page.locator('#write-menu').click();
+        await page.locator('#write-panel[open]').waitFor({ timeout: 10000 });
+        const add = await page.evaluate(() => { const s = getComputedStyle(document.getElementById('write-menu')); return { bg: s.backgroundColor, color: s.color }; });
+        const primary = await page.evaluate(() => { const b = document.querySelector('#write-panel button.primary'); const s = getComputedStyle(b); return { bg: s.backgroundColor, color: s.color, disabled: b.disabled }; });
+        assert.notEqual(add.bg, primary.bg, theme + ': 추가 단추와 주 단추가 같은 색이다 ' + add.bg);
+        assert.ok(ratio(parse(add.color), parse(add.bg)) >= 4.5, theme + ': 추가 단추 글자 대비');
+        assert.ok(ratio(parse(primary.color), parse(primary.bg)) >= 4.5, theme + ': 주 단추 글자 대비');
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); server.close(); }
+});
+
+// ---- #1941 19번: 휴대폰(390×844) 누름 영역 44×44px ----
+// 보이는 크기를 키우거나 ::before/::after 로 넓힌 누름 영역을 합쳐 잰다. 화면에서 못 찾으면 실패한다(헛통과 방지).
+const SHELF = 'track32-bookshelf.html';
+const bigEnough = (rows, pick, name) => {
+  const found = rows.filter((row) => !row.covered && pick(row));
+  assert.ok(found.length >= 1, `화면에서 찾지 못했다: ${name}`);
+  return found.filter((row) => row.hitW < 44 || row.hitH < 44).map((row) => `${name} ${row.hitW}×${row.hitH} (보이는 ${row.visW}×${row.visH}) ${row.text}`);
+};
+
+test('#1941 휴대폰 누름 영역 44×44px: 꼬리표 정리·감상 정보 판·아이디 입력·정리 창 체크 칸·선반 회전·트리 카드 둘레', { skip: REQUIRE ? false : skip, timeout: 600000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const short = [];
+  try {
+    // 꼬리표 정리: 이름 바꾸기·합치기, 이름 바꾸는 줄의 입력·바꾸기·취소
+    let session = await bootMember(browser, base, { width: 390 });
+    try {
+      await openView(session.page, SHELF);
+      await session.page.frameLocator('iframe#view').locator('button.lt-toolbar-tree-choice').first().click();
+      await session.page.waitForTimeout(400);
+      await session.page.locator('[data-tree-action="tags"]').first().click();
+      await session.page.waitForSelector('.tag-manage-row', { timeout: 10000 });
+      let rows = await scanHits(session.page);
+      short.push(...bigEnough(rows, (r) => r.text === '이름 바꾸기', '꼬리표 정리 이름 바꾸기'), ...bigEnough(rows, (r) => r.text === '합치기', '꼬리표 정리 합치기'));
+      await session.page.getByRole('button', { name: '이름 바꾸기' }).first().click();
+      await session.page.waitForTimeout(300);
+      rows = await scanHits(session.page);
+      short.push(...bigEnough(rows, (r) => r.sel.startsWith('input') && r.text === '새 꼬리표 이름', '꼬리표 이름 입력'), ...bigEnough(rows, (r) => r.text === '바꾸기', '꼬리표 바꾸기'), ...bigEnough(rows, (r) => r.text === '취소', '꼬리표 취소'));
+    } finally { await session.ctx.close(); }
+
+    // 서재 도구 줄 '선반|회전': 두 칸이 각각 44px 이상이고, 도구 줄은 한 줄(48px)을 넘지 않는다.
+    session = await bootMember(browser, base, { width: 390 });
+    try {
+      await openView(session.page, SHELF);
+      const rows = await scanHits(session.page);
+      short.push(...bigEnough(rows, (r) => r.text === '선반', '서재 선반'), ...bigEnough(rows, (r) => r.text === '회전', '서재 회전'));
+      const barHeight = await session.page.frames().find((f) => f.url().includes('track32')).evaluate(() => document.querySelector('.lt-screen-toolbar').getBoundingClientRect().height);
+      assert.ok(barHeight <= 48.5, `도구 줄이 두 줄로 밀렸다 ${barHeight}px`);
+    } finally { await session.ctx.close(); }
+
+    // 정리 창 체크 칸: 눌리는 칸이 줄 전체이고, 눌러서 실제로 체크된다.
+    session = await bootMember(browser, base, { width: 390 });
+    try {
+      await openView(session.page, SHELF);
+      await session.page.frames().find((f) => f.url().includes('track32')).evaluate(() => parent.postMessage({ type: 'lt41-cleanup' }, location.origin));
+      await session.page.locator('#cleanup-panel[open] label.cleanup-moment').first().waitFor({ timeout: 10000 });
+      const rows = await scanHits(session.page);
+      short.push(...bigEnough(rows, (r) => r.sel.startsWith('input') && r.sel === 'input', '정리 창 체크 칸'));
+      await session.page.locator('label.cleanup-moment').first().click();
+      assert.equal(await session.page.locator('.cleanup-moment input').first().isChecked(), true, '줄을 누르면 체크된다');
+    } finally { await session.ctx.close(); }
+
+    // 설정 프로필: 표시 이름·공개 아이디 입력
+    session = await bootMember(browser, base, { width: 390 });
+    try {
+      await session.page.waitForTimeout(1500);
+      await session.page.locator('#mobile-more').click();
+      await session.page.locator('#header-overflow.is-open').waitFor();
+      await session.page.waitForTimeout(300);
+      await session.page.locator('#header-overflow .lt-fold-account').first().click();
+      await session.page.locator('#settings-tab-profile').click();
+      await session.page.waitForTimeout(400);
+      const rows = await scanHits(session.page);
+      short.push(...bigEnough(rows, (r) => r.sel === 'input#profile-name', '표시 이름 입력'), ...bigEnough(rows, (r) => r.sel === 'input#settings-handle-input', '공개 아이디 입력'));
+    } finally { await session.ctx.close(); }
+
+    // 순간 감상 정보 판: 트리 주인·트리 이름. 영상 칸은 줄지 않는다(키운 단추를 걷어도 같은 칸 크기).
+    session = await bootMember(browser, base, { width: 390 });
+    try {
+      const page = session.page;
+      await page.waitForTimeout(1500);
+      await page.locator('#mobile-more').click();
+      await page.locator('#header-overflow.is-open').waitFor();
+      await page.waitForTimeout(300);
+      await page.locator('#header-overflow').getByText('둘러보기', { exact: true }).first().click();
+      await page.locator('#community-tab-moments').click();
+      await page.waitForTimeout(2000);
+      await page.locator('button.moments-info-button').first().click();
+      await page.locator('#community-moments-panel .moments-context .moments-tree-owner').first().waitFor({ timeout: 8000 });
+      const rows = await scanHits(page);
+      short.push(...bigEnough(rows, (r) => r.sel.includes('moments-tree-owner'), '감상 정보 판 트리 주인'), ...bigEnough(rows, (r) => r.sel.includes('moments-tree-name'), '감상 정보 판 트리 이름'));
+      const media = () => page.evaluate(() => { const r = document.querySelector('#community-moments-panel .moments-media').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); });
+      const keep = await media();
+      await page.addStyleTag({ content: '#community-moments-panel .moments-context :is(.moments-tree-owner,.moments-tree-name){min-height:0!important}' });
+      await page.waitForTimeout(300);
+      assert.deepEqual(await media(), keep, '키운 단추가 영상 칸을 줄였다');
+    } finally { await session.ctx.close(); }
+
+    // 트리 카드: 상세가 열려 33×22px 로 작아진 카드의 둘레(44×44 안)를 눌러도 그 카드가 골라진다.
+    session = await bootMember(browser, base, { width: 390, chain: true });
+    try {
+      const page = session.page;
+      await openView(page, 'track61-tree.html');
+      await page.waitForTimeout(500);
+      const frame = page.frames().find((f) => f.url().includes('track61-tree'));
+      await page.frameLocator('iframe#view').locator('[data-kind="moment"]').first().click({ force: true });
+      await page.waitForTimeout(800);
+      const cards = () => frame.evaluate(() => [...document.querySelectorAll('.ts-card[data-kind="moment"]')].map((el) => { const r = el.getBoundingClientRect(); return { id: el.dataset.id, x: r.x, y: r.y, w: r.width, h: r.height }; }));
+      const holder = await (await page.locator('iframe#view').elementHandle()).boundingBox();
+      const picked = () => frame.evaluate(() => document.querySelector('.ts-card.is-pick')?.dataset.id || '');
+      const smalls = (await cards()).filter((c) => c.w < 44 || c.h < 44);
+      assert.ok(smalls.length >= 3, `작은 카드가 있어야 잴 수 있다(${smalls.length}개)`);
+      for (const target of smalls.slice(1, 3)) {
+        for (const [dx, dy] of [[-21, -21], [21, -21], [-21, 21], [21, 21], [0, 21], [0, -21]]) {
+          const other = (await cards()).find((c) => c.id !== target.id);
+          await page.mouse.click(holder.x + other.x + other.w / 2, holder.y + other.y + other.h / 2);
+          await page.waitForTimeout(220);
+          const now = (await cards()).find((c) => c.id === target.id);
+          await page.mouse.click(holder.x + now.x + now.w / 2 + dx, holder.y + now.y + now.h / 2 + dy);
+          await page.waitForTimeout(260);
+          if ((await picked()) !== target.id) short.push(`트리 카드 ${Math.round(now.w)}×${Math.round(now.h)} 둘레 (${dx},${dy})를 눌러도 골라지지 않는다`);
+        }
+      }
+    } finally { await session.ctx.close(); }
+  } finally { await browser.close(); server.close(); }
+  assert.deepEqual(short, [], `44px 미만 누름 영역 ${short.length}건: ` + short.slice(0, 8).join(' · '));
 });

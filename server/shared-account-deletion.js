@@ -81,7 +81,7 @@ export function createTrustedAccountDeleteHandler({ account, productId, secret, 
 }
 
 function unavailable() {
-  return new ApiError(503, 'shared_account_unavailable', '공통 계정 연결을 처리할 수 없습니다. 데이터 삭제는 다시 시도할 수 있습니다.');
+  return new ApiError(503, 'shared_account_unavailable', '공통 로그인 계정 연결을 지금 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.');
 }
 
 function originOnly(value) {

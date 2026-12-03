@@ -206,7 +206,11 @@ function mediaContext() {
     // 기록 상태 데이터 속성은 셸 문서에 있다. 화면 문서(iframe)는 셸 것을 읽는다.
     const body = (shell && shell.document && shell.document.body) || (typeof document !== 'undefined' && document.body) || null;
     const source = (shell && shell.LT41 && typeof shell.LT41.source === 'string' && shell.LT41.source) || (body && body.dataset.recordSource) || '';
-    const owned = source === 'server' && !!(body && body.dataset.member === 'in');
+    // #1871: 첫 열기 미리보기는 서버가 주인을 확인하고 내준 기록이다(셸이 ownerVerified 표지를 단다). 확인이 끝나기 전에도
+    // 내 기록처럼 썸네일을 처음부터 그려, 전체 문서가 온 뒤 카드 크기가 바뀌어 자리가 움직이지 않게 한다.
+    // 기기 저장본으로 먼저 그릴 때는 이 표지가 없어 예전 규칙(서버 확인 뒤에만)이 그대로다.
+    const verified = !!(shell && shell.LT41 && shell.LT41.ownerVerified === true);
+    const owned = source === 'server' && (verified || !!(body && body.dataset.member === 'in'));
     return { source, owned };
   } catch { return { source: '', owned: false }; }
 }
