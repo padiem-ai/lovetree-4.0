@@ -606,3 +606,158 @@ test('#1977 연결 상태를 확인하지 못하면 GET /api/account는 503이�
   assert.equal(unknown.status, 503);
   assert.equal(unknown.body.error.code, 'account_state_unavailable');
 });
+
+// #1977 두 번째 항목: 이 제품의 마지막 연결을 끊은 뒤 공통 계정 최종 파기(Auth /internal/account-delete/complete)가 실패하면.
+// 가짜 공통 계정 — Identity(제품 연결·공통 계정)와 Auth(로그인 매핑·5분 잠금)를 한 곳에서 흉내 낸다. 응답은 정본 코드
+// (skerishKang/ai-revenue-lab: packages/padiem-control-plane/identity_authority_durable.py remove_product_link·
+// list_active_product_links_for_subject, apps/padiem-auth/worker.mjs·state.mjs account-delete)의 답과 같은 모양이다.
+// - Identity: 마지막 연결 해제가 공통 계정을 파기한다. 파기된 계정의 연결 목록은 비어 있고, 다시 해제를 부르면 '이미 없음'
+//   (removed:false, already_deleted:true, common_account_deleted:true)으로 답한다.
+// - Auth: prepare 가 잠금(operation_id)을 걸고, complete 는 그 잠금이 있을 때만 로그인 매핑을 지운다(없으면 409).
+//   이미 파기된 계정도 새 잠금으로 complete 를 다시 부르면 같은 성공으로 답한다(#7648). abort 는 잠금을 푼다.
+// 실제 운영 Identity·Auth에는 요청하지 않는다.
+const TIMEOUT = () => new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+function fakeCommonAccount({ completeFailures = [] } = {}) {
+  const state = {
+    links: [{ product_id: PRODUCT, product_user_id: 'usr_lovetree', state: 'active' }],
+    identitySubject: 'active',
+    authAccount: 'active',
+    authLock: null,
+    calls: []
+  };
+  const failures = [...completeFailures];
+  state.fetch = async (url, init) => {
+    const path = new URL(url).pathname;
+    const payload = JSON.parse(Buffer.from(init.body).toString('utf8'));
+    state.calls.push(path);
+    if (path.endsWith('/list_active_product_links_for_subject')) {
+      return Response.json({ ok: true, links: state.identitySubject === 'active' ? state.links : [] });
+    }
+    if (path.endsWith('/remove_product_link')) {
+      if (state.identitySubject === 'deleted') {
+        return Response.json({ ok: true, removed: false, remaining_links: 0, common_account_deleted: true, revoked_sessions: 0, already_deleted: true });
+      }
+      const before = state.links.length;
+      state.links = state.links.filter(link => link.product_id !== PRODUCT);
+      if (state.links.length === 0 && payload.account_deletion_operation_id === null) return Response.json({ ok: false }, { status: 409 });
+      const last = state.links.length === 0;
+      if (last) state.identitySubject = 'deleted';
+      return Response.json({ ok: true, removed: state.links.length < before, remaining_links: state.links.length, common_account_deleted: last, revoked_sessions: 1, already_deleted: false });
+    }
+    if (path === '/internal/account-delete/prepare') {
+      if (state.authLock && state.authLock !== payload.operation_id) return Response.json({ error: 'account_deletion_busy' }, { status: 409 });
+      state.authLock = payload.operation_id;
+      return Response.json({ ok: true, prepared: true, revoked_sessions: state.authAccount === 'active' ? 1 : 0 });
+    }
+    if (path === '/internal/account-delete/complete') {
+      const failure = failures.shift() ?? null;
+      if (failure === 'error') return Response.json({ error: 'account_deletion_unavailable' }, { status: 503 });
+      if (failure === 'timeout') throw TIMEOUT();
+      if (state.authLock !== payload.operation_id) return Response.json({ error: 'account_deletion_lock_missing' }, { status: 409 });
+      state.authAccount = 'deleted';
+      state.authLock = null;
+      if (failure === 'timeout-after-done') throw TIMEOUT();
+      return Response.json({ ok: true, deleted: true });
+    }
+    if (path === '/internal/account-delete/abort') {
+      if (state.authLock !== payload.operation_id) return Response.json({ error: 'account_deletion_lock_missing' }, { status: 409 });
+      state.authLock = null;
+      return Response.json({ ok: true, aborted: true });
+    }
+    throw new Error('unexpected common-account call: ' + path);
+  };
+  return state;
+}
+
+const LIST = '/internal/rpc/list_active_product_links_for_subject';
+const REMOVE = '/internal/rpc/remove_product_link';
+const AUTH_PREPARE = '/internal/account-delete/prepare';
+const AUTH_COMPLETE = '/internal/account-delete/complete';
+const AUTH_ABORT = '/internal/account-delete/abort';
+
+for (const [mode, label] of [['error', '오류(503)'], ['timeout', '시간 초과'], ['timeout-after-done', '시간 초과(Auth 는 이미 파기)']]) {
+  test('#1977-2 마지막 연결을 끊은 뒤 최종 파기가 ' + label + '로 실패하면 자료 삭제·연결 해제는 다시 하지 않고 마지막 정리만 다시 한다', async () => {
+    const fake = fakeCommonAccount({ completeFailures: [mode] });
+    const { repo, handle, deleteAllCalls } = buildWithIdentity(fake);
+    const first = await post(handle, { confirm: PHRASE });
+    assert.equal(first.status, 503);
+    assert.equal(first.body.error.code, 'shared_account_final_pending');
+    assert.match(first.body.error.message, /탈퇴가 거의 끝났어요/);
+    assert.match(first.body.error.message, /마지막 정리를 다시 해 주세요/);
+    assert.deepEqual(fake.calls, [LIST, AUTH_PREPARE, REMOVE, AUTH_COMPLETE, AUTH_ABORT]);
+    // 남는 것: 러브트리 자료·연결·Identity 공통 계정은 지워졌다. Auth 로그인 매핑은 실패 모양에 따라 남거나 이미 지워졌다.
+    assert.equal(repo.rowCount('lovetree_workspaces', USER), 0);
+    assert.equal(fake.links.length, 0);
+    assert.equal(fake.identitySubject, 'deleted');
+    assert.equal(fake.authAccount, mode === 'timeout-after-done' ? 'deleted' : 'active');
+    assert.equal(fake.authLock, null, '실패 뒤 Auth 잠금은 풀려 있어 다시 시도가 바로 새 잠금을 건다');
+    // 옛 세션은 그대로 러브트리 API에서 막힌다.
+    const workspace = await handle({ method: 'GET', path: '/api/workspace', headers: {} });
+    assert.equal(workspace.status, 401);
+    assert.equal(workspace.body.error.code, 'account_deleted');
+    // 설정 창을 다시 열면 '마지막 정리'가 남았다고 알려 준다(#1986 의 이어서 하기와 같은 방식).
+    const reopened = await getAccount(handle);
+    assert.equal(reopened.status, 200);
+    assert.equal(reopened.body.pendingFinal, true);
+    assert.equal(reopened.body.pendingUnlink, undefined);
+    assert.equal(reopened.body.deleted, true);
+    assert.equal(reopened.body.confirmKind, 'phrase');
+    assert.equal(JSON.stringify(reopened.body).includes(USER), false, '응답에 subject 값이 실렸다');
+    // 같은 확인으로 다시 누르면 Auth 최종 파기만 새 잠금으로 다시 한다.
+    fake.calls.length = 0;
+    const retry = await post(handle, { confirm: PHRASE });
+    assert.equal(retry.status, 200);
+    assert.equal(retry.body.alreadyDeleted, true);
+    assert.equal(retry.body.commonAccountDeleted, true);
+    assert.deepEqual(fake.calls, [LIST, AUTH_PREPARE, AUTH_COMPLETE], '연결 해제를 다시 부르지 않는다');
+    assert.equal(deleteAllCalls(), 1, '자료 삭제는 한 번만 한다');
+    assert.equal(fake.authAccount, 'deleted', 'Auth 로그인 매핑까지 지워졌다');
+    assert.equal(fake.authLock, null);
+  });
+}
+
+test('#1977-2 마지막 정리를 다시 해도 실패하면 503 으로 남고, 그다음 시도에서 끝낸다', async () => {
+  const fake = fakeCommonAccount({ completeFailures: ['error', 'timeout'] });
+  const { handle, deleteAllCalls } = buildWithIdentity(fake);
+  assert.equal((await post(handle, { confirm: PHRASE })).status, 503);
+  fake.calls.length = 0;
+  const again = await post(handle, { confirm: PHRASE });
+  assert.equal(again.status, 503);
+  assert.equal(again.body.error.code, 'shared_account_final_pending');
+  assert.deepEqual(fake.calls, [LIST, AUTH_PREPARE, AUTH_COMPLETE, AUTH_ABORT]);
+  assert.equal(fake.authLock, null);
+  assert.equal((await getAccount(handle)).body.pendingFinal, true);
+  const done = await post(handle, { confirm: PHRASE });
+  assert.equal(done.status, 200);
+  assert.equal(done.body.commonAccountDeleted, true);
+  assert.equal(fake.authAccount, 'deleted');
+  assert.equal(deleteAllCalls(), 1);
+});
+
+test('#1977-2 Identity 가 공통 계정이 이미 없다(already_deleted)고 답하면 성공으로 보고 최종 파기를 마친다', async () => {
+  const fake = fakeCommonAccount();
+  // 연결 목록을 읽은 뒤 해제 전에 다른 쪽(전체 탈퇴)이 공통 계정을 먼저 파기한 경우.
+  const listed = fake.fetch;
+  fake.fetch = async (url, init) => {
+    const response = await listed(url, init);
+    if (new URL(url).pathname.endsWith('/list_active_product_links_for_subject')) fake.identitySubject = 'deleted';
+    return response;
+  };
+  const { handle } = buildWithIdentity(fake);
+  const response = await post(handle, { confirm: PHRASE });
+  assert.equal(response.status, 200);
+  assert.equal(response.body.commonAccountDeleted, true);
+  assert.deepEqual(fake.calls, [LIST, AUTH_PREPARE, REMOVE, AUTH_COMPLETE]);
+  assert.equal(fake.authAccount, 'deleted');
+});
+
+test('#1977-2 다른 제품 연결이 남아 있으면 다시 눌러도 공통 계정은 지우지 않는다', async () => {
+  const fake = fakeIdentity();
+  const { handle } = buildWithIdentity(fake);
+  assert.equal((await post(handle, { confirm: PHRASE })).status, 200);
+  // fakeIdentity 는 Auth 호출을 받지 않는다(받으면 실패). 다시 눌러도 Auth 최종 파기를 부르지 않아야 200 이다.
+  const again = await post(handle, { confirm: PHRASE });
+  assert.equal(again.status, 200);
+  assert.equal(again.body.commonAccountDeleted, false);
+  assert.equal(fake.links.some(link => link.product_id === 'other-service'), true);
+});

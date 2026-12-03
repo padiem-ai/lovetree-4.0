@@ -29,7 +29,7 @@ export function createWorkspaceRuntime(ctx){
   // #380 5번: '정리하기' 입구는 트리 ▾ 드롭다운 한 곳에서만 그린다(renderTreeMenu). 헤더 단추는 없앴다.
   function viewContext(){}
 
-  function choose(id,momentId,skipShow=false){const tree=ctx.model.trees.find(t=>t.id===id),visiting=ctx.source==='share'&&isVisitMode();if(skipShow&&tree&&window.LT41?.tree?.id===tree.id){window.LT41.momentId=tree.moments.find(m=>m.id===momentId)?.id||tree.moments.find(m=>m.parentId===null)?.id||tree.moments[0]?.id;window.LT41.prefs=(0,ctx.currentPrefs)();window.LT41.writable=ctx.source==='server'&&!!ctx.member?.snapshot().writable&&!visiting;window.LT41.readOnly=visiting;window.LT41.visitReadOnly=visiting;return;}window.LT41=tree?{tree,trees:ctx.model.trees,source:ctx.source,momentId:tree.moments.find(m=>m.id===momentId)?.id||tree.moments.find(m=>m.parentId===null)?.id||tree.moments[0]?.id,prefs:(0,ctx.currentPrefs)(),writable:ctx.source==='server'&&!!ctx.member?.snapshot().writable&&!visiting,readOnly:visiting,visitReadOnly:visiting,shareId:ctx.source==='share'?String(ctx.activeShareId||''):'',...(visiting?{visitShelf:ctx.model.visitShelf}:{})}:null;
+  function choose(id,momentId,skipShow=false){const tree=ctx.model.trees.find(t=>t.id===id),visiting=ctx.source==='share'&&isVisitMode();if(skipShow&&tree&&window.LT41?.tree?.id===tree.id){window.LT41.momentId=tree.moments.find(m=>m.id===momentId)?.id||tree.moments.find(m=>m.parentId===null)?.id||tree.moments[0]?.id;window.LT41.prefs=(0,ctx.currentPrefs)();window.LT41.ownerVerified=ctx.ownerVerified===true;window.LT41.writable=ctx.source==='server'&&!!ctx.member?.snapshot().writable&&!visiting;window.LT41.readOnly=visiting;window.LT41.visitReadOnly=visiting;return;}window.LT41=tree?{tree,trees:ctx.model.trees,source:ctx.source,ownerVerified:ctx.ownerVerified===true,momentId:tree.moments.find(m=>m.id===momentId)?.id||tree.moments.find(m=>m.parentId===null)?.id||tree.moments[0]?.id,prefs:(0,ctx.currentPrefs)(),writable:ctx.source==='server'&&!!ctx.member?.snapshot().writable&&!visiting,readOnly:visiting,visitReadOnly:visiting,shareId:ctx.source==='share'?String(ctx.activeShareId||''):'',...(visiting?{visitShelf:ctx.model.visitShelf}:{})}:null;
     if(!skipShow&&(tree||ctx.current==='src064-orbit.html'))show(ctx.current,false,id||'');
    else if(!skipShow||!tree){(0,ctx.flowNavigation)();document.body.classList.remove('home-screen');hideFrames();
     // #1487: 로그인 확인 중에는 손님 안내('로그인하면 내 … 보여요')를 그리지 않고 첫 화면처럼 '불러오는 중'을 보인다.
@@ -82,6 +82,7 @@ export function createWorkspaceRuntime(ctx){
     const failure=loadFailure();
     const shelf=file==='track32-bookshelf.html';
     if(shelf&&owned)empty.dataset.emptyView='shelf';else delete empty.dataset.emptyView;
+    delete empty.dataset.emptyAdd;
     // 2026-11-23: 로그아웃 탭은 예시 트리 대신 보드와 같은 빈 상태를 보여 준다.
     const name=({'track32-bookshelf.html':'서재','track61-tree.html':'트리','track59-sketchbook.html':'책','track58-pinboard.html':'보드','track56-network.html':'지도','track60-graph.html':'지도'})[file]||'기록';
     if(!owned&&failure){
@@ -104,6 +105,7 @@ export function createWorkspaceRuntime(ctx){
       empty.querySelector('h1').textContent=shelf?'아직 책장이 비어 있어요.':'아직 트리가 없어요.';
       empty.querySelector('p').textContent=shelf?'첫 순간을 담으면 책장에 책이 꽂혀요.':'좋아하는 영상 주소 하나면 시작돼요.';
       (0,ctx.$)('empty-records').textContent=shelf?'＋ 새 트리':'＋ 첫 순간 추가';
+      if(!shelf)empty.dataset.emptyAdd='1';
     }
     (0,ctx.$)('empty-records').hidden=false;(0,ctx.$)('empty-records').classList.add('primary');
     (0,ctx.$)('empty-sample').hidden=true;(0,ctx.$)('empty-file').hidden=true;
@@ -116,6 +118,7 @@ export function createWorkspaceRuntime(ctx){
     const owned=!!ctx.member?.snapshot().owned;
     delete (0,ctx.$)('empty').dataset.emptyView;
     delete (0,ctx.$)('empty').dataset.emptyGuest;
+    delete (0,ctx.$)('empty').dataset.emptyAdd;
     (0,ctx.$)('empty').querySelector('h1').textContent=owned?'아직 트리가 없어요.':'다시 펼칠 순간을 기다리고 있어요.';
    // #463(2026-11-13): 트리 0개(로그인)는 처음 온 사람용 한 줄로. 예전 문구는 다시 온 사람용이었고
    // ("예시를 둘러보거나..."), 떠 있는 카드가 예시라는 것도 모호했다.

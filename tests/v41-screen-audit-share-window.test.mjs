@@ -82,6 +82,8 @@ test('#987 공유 창 폭·단추·대비와 설정 정렬·동그라미·배치
         await page.locator('#share-panel [data-close]').click();
         await openHeaderSettings(page);
         await page.locator('#account-settings[open]').waitFor();
+        // #1942 15번: 넓은 화면에서 탭을 바꿔도 창 자리가 같다 — 첫 탭 단추의 세로 자리를 탭마다 잰다(195 → 약 400으로 옮겨 갔다).
+        const tabTops=[];
         for(const tab of ['records','profile','account','screen']){
           await page.locator('#settings-tab-'+tab).click();
           await page.locator('#account-settings-'+tab+':not([hidden])').waitFor();
@@ -90,9 +92,10 @@ test('#987 공유 창 폭·단추·대비와 설정 정렬·동그라미·배치
             const $=s=>document.querySelector(s),r=e=>e.getBoundingClientRect(), panel=$('#account-settings'), p=r(panel), layout=r($('.settings-layout')), title=r(panel.querySelector('.panel-heading')), page=r($('#account-settings-'+tab));
             const rows=[...document.querySelectorAll('#settings-tree-visibility-list .settings-row')].map(e=>{const a=e.querySelector('[data-tree-visibility-value="public"]'),b=e.querySelector('[data-tree-visibility-value="private"]');return [r(a).x,r(b).x]});
             const circles=[...document.querySelectorAll('#profile-color button')].map(e=>({w:r(e).width,h:r(e).height,y:r(e).y}));
-            return {layoutWidth:layout.width,widthRatio:layout.width/p.width,topGap:title.top-p.top,bottomGap:p.bottom-layout.bottom,centerRatio:(title.top+layout.bottom-2*p.top)/(2*p.height),overflow:panel.scrollWidth-panel.clientWidth,rows,circles,pageWidth:page.width};
+            return {layoutWidth:layout.width,widthRatio:layout.width/p.width,topGap:title.top-p.top,bottomGap:p.bottom-layout.bottom,centerRatio:(title.top+layout.bottom-2*p.top)/(2*p.height),overflow:panel.scrollWidth-panel.clientWidth,rows,circles,pageWidth:page.width,firstTabTop:r($('#settings-tab-screen')).top-p.top,surfaceTop:r(panel.querySelector('.account-settings-surface')).top-p.top};
           },tab);
           console.log('#987 settings',tab,width,theme,JSON.stringify(m));
+          tabTops.push({tab,first:Math.round(m.firstTabTop),surface:Math.round(m.surfaceTop)});
           await snap('settings-'+tab,'#account-settings');
           check(m.overflow<=1,'설정 가로 넘침 '+tab+' '+width+' '+theme);
           if(tab==='records'){
@@ -108,6 +111,10 @@ test('#987 공유 창 폭·단추·대비와 설정 정렬·동그라미·배치
             const prev=layoutRatios.get(theme+tab);
             check(Math.abs(prev.widthRatio-m.widthRatio)<=0.03&&Math.abs(prev.centerRatio-m.centerRatio)<=0.05&&Math.abs(m.topGap-m.bottomGap)<=50,'설정 큰 화면 비율 '+tab+' '+theme);
           }
+        }
+        if(width>=900){
+          const spread=k=>Math.max(...tabTops.map(t=>t[k]))-Math.min(...tabTops.map(t=>t[k]));
+          check(tabTops.length===4&&spread('first')<=1&&spread('surface')<=1,'#1942 15번 설정 탭마다 창 자리 같음 '+width+' '+theme+' '+JSON.stringify(tabTops));
         }
       } finally {await ctx.close();}
     }

@@ -10,7 +10,7 @@ import { ApiError } from './errors.js';
 import { PUBLIC_TREE_RESPONSE_LIMIT_BYTES, PUBLIC_TREE_SIZE_ERROR } from './response-limits.js';
 import { checkVisitSave, saveProjectedMoment } from './visit-save.js';
 import { readStoredDocument } from './workspace-service.js';
-import { storedTreeIds } from './workspace-stored.js';
+import { readStoredTree, storedTreeIds } from './workspace-stored.js';
 import { refreshStageIndex } from './stage-index-refresh.js';
 import { parsePrincipal } from './principal.js';
 import { aiTesterFor } from './admin-roles.js';
@@ -61,6 +61,14 @@ export function projectSharedTreeFromScan(scan, treeId, publicId = '') {
 }
 export function projectSharedTree(document, treeId, publicId = '') {
   return projectSharedTreeFromScan(readStoredDocument(document), treeId, publicId);
+}
+// #1924 42번: 트리 하나만 쓰는 공개 읽기(순간 ♡·댓글 요청마다)는 문서 전체가 아니라 그 트리만 검증한다.
+// 같은 보정 규칙(readStoredTree)이다. 그 트리를 바로 읽지 못하면(없음·읽을 수 없음·문서 뼈대 어긋남) 드문 길이므로
+// 같은 id의 뒤쪽 사본까지 보는 전체 읽기로 넘겨 응답(410·500)을 전과 똑같이 둔다.
+export function projectSharedTreeOnly(document, treeId, publicId = '') {
+  const found = readStoredTree(document, treeId);
+  if (found.status !== 'ok') return projectSharedTree(document, treeId, publicId);
+  return projectSharedTreeFromScan({ state: { trees: [found.tree] } }, treeId, publicId);
 }
 function selectEntry(tree, value) {
   if (typeof value === 'string' && RECORD_ID.test(value) && tree.moments.some(moment => moment.id === value)) return value;
@@ -119,13 +127,13 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
   // #1871: 대조에는 트리 id만 필요하다 — 트리 내용은 검증하지 않고 id 목록만 읽는다.
   async function hideStaleShares(subjectId) {
     if (shareRepo.withCurrentWorkspace) {
-      await shareRepo.withCurrentWorkspace({ productId, subjectId }, (doc, shares, discover) => {
+      await shareRepo.withCurrentWorkspace({ productId, subjectId }, async (doc, shares, discover) => {
         const keptIds = storedTreeIds(doc);
         if (!keptIds) return;
-        return Promise.all([
-          shares.revokeSharesNotIn({ productId, subjectId, treeIds: keptIds }),
-          discover ? discover.deleteNotIn({ productId, subjectId, treeIds: keptIds }) : null
-        ]);
+        // #1924 60번: 한 트랜잭션 연결에 질의 둘을 동시에 던지지 않는다(pg 9에서 없어질 사용법이고,
+        // 앞 질의가 실패해도 뒤 질의가 이미 나가 있다) — 아래 트랜잭션 밖 길과 같은 순서로 차례로 보낸다.
+        await shares.revokeSharesNotIn({ productId, subjectId, treeIds: keptIds });
+        if (discover) await discover.deleteNotIn({ productId, subjectId, treeIds: keptIds });
       });
     } else {
       const stored = await workspaceRepo.load({ productId, subjectId });
@@ -245,10 +253,12 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
   async function sharedTree(row) {
     const stored = await workspaceRepo.load({ productId, subjectId: row.subjectId });
     if (!stored) throw new ApiError(410, 'share_removed', '공유된 트리가 삭제되었거나 더 이상 존재하지 않아요.');
-    const { tree, omittedPrivateMedia } = projectSharedTree(stored.doc, row.treeId, row.shareId);
+    // #1924 42번: 검증한 주인 문서(scan)를 돌려줘 방문 읽기의 서재 후보가 문서를 트리마다 다시 검증하지 않게 한다.
+    const scan = readStoredDocument(stored.doc);
+    const { tree, omittedPrivateMedia } = projectSharedTreeFromScan(scan, row.treeId, row.shareId);
     if (!tree.moments.length) throw new ApiError(422, 'share_empty', '공유할 순간이 아직 없어요.');
     const aiTester = await aiTesterFor({ admin, productId, subjectId: row.subjectId }) === true;
-    return { tree, omittedPrivateMedia, aiTester, stored };
+    return { tree, omittedPrivateMedia, aiTester, stored, scan };
   }
   async function ownTree(subjectId, treeId) {
     if (!TREE_ID.test(treeId || '')) throw new ApiError(404, 'tree_not_found', '트리를 찾을 수 없어요.');
@@ -344,7 +354,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     },
     async readVisit(shareId, visitor = {}) {
       const row = await publicShareRow(shareId, visitor);
-      const { tree, omittedPrivateMedia, aiTester, stored } = await sharedTree(row);
+      const { tree, omittedPrivateMedia, aiTester, stored, scan } = await sharedTree(row);
       const shelf = [shelfItem(tree, row.shareId)];
       const shelfShareIds = new Map([[row.treeId, row.shareId]]);
       if ((await treeDiscover(row.subjectId, row.treeId)).discover) {
@@ -377,7 +387,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
           if (!summaries && await isHiddenShare(communityRepo, { ...candidate, productId })) continue;
           if (publicIds ? !publicIds.has(candidate.treeId) : await treeVisibility(candidate.subjectId, candidate.treeId) !== 'public') continue;
           let projected;
-          try { projected = projectSharedTree(stored.doc, candidate.treeId, candidate.shareId); }
+          try { projected = projectSharedTreeFromScan(scan, candidate.treeId, candidate.shareId); }
           catch { continue; }
           if (!projected.tree.moments.length) continue;
           shelf.push(shelfItem(projected.tree, candidate.shareId));
