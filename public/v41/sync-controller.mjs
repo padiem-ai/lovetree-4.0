@@ -9,8 +9,9 @@ const LABELS = {
   offline: '서버 연결을 확인할 수 없어요', conflict: '서버 기록이 먼저 바뀌었어요',
   throttled: '저장 대기', rejected: '서버가 이 저장을 받지 않았어요'
 };
-function status({ phase, detail = null, actions = [], changes = 0, note = null }) {
-  return { phase, label: LABELS[phase], detail, actions, changes, note };
+function status({ phase, detail = null, actions = [], changes = 0, note = null, code = null }) {
+  // code 는 셸이 따로 갈 길을 정해야 하는 경우에만 싣는다(#1977: 탈퇴가 끝나지 않은 계정의 401 account_deleted).
+  return { phase, label: LABELS[phase], detail, actions, changes, note, ...(code ? { code } : {}) };
 }
 
 const PENDING_DRAFT_PREFIX = 'lovetree.v41.pending-write:';
@@ -383,7 +384,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
         // 인증이 없으면 저장본과 로그인 표식도 남기지 않는다(공용 컴퓨터).
         clearCachedWorkspace(cacheStorage);
         forgetLoginSubject(cacheStorage);
-        return emit(status({phase:'login',actions:actions.login}));
+        return emit(status({phase:'login',actions:actions.login,code:result.code==='account_deleted'?'account_deleted':null}));
       }
       return emit(status({phase:'offline',detail:'서버를 확인하지 못했어요. 다시 시도해 주세요.',actions:[...actions.retry,...actions.login]}));
     }
