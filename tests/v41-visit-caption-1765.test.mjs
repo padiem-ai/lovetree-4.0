@@ -837,3 +837,76 @@ test('#2015 스위치 켜짐(?try=visit-mood): 가장자리 테두리와 문패 
     }
   } finally { await browser.close(); }
 });
+
+// #1443: 공유·방문 주소로 바로 들어온 손님의 첫 그림. 방문 머리줄에는 '순간 추가'가 없으므로 첫 그림부터 머리줄 '확인 중'을 걸어
+// 그 단추가 보였다 사라지지 않게 하고(8px 넘는 이동 없음 — 기준은 첫 머리줄 시험 #1026 과 같다), 계정 확인이 끝나면 '확인 중'을 풀어
+// 로그아웃 손님에게 로그인 단추를 보인다. '확인 중'만 걸고 풀지 않으면 로그인 단추가 끝내 보이지 않는다.
+test('#1443 공유·방문 주소 첫 그림: 머리줄 이동 8px 이하, 확인이 끝나면 로그아웃 손님에게 로그인 단추가 3초 안에 보인다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  const cases = [];
+  for (const [width, height, theme] of [[1440, 900, 'garden'], [390, 844, 'night']]) {
+    for (const hash of ['#share/' + VISIT_ID + '/home', '#share/' + VISIT_ID + '/book', '#visit/' + VISIT_ID + '/book', '#share/none1443zzzzzzzzzzzzzzz/book']) cases.push({ width, height, theme, hash, signedIn: false });
+  }
+  // 로그인한 방문자: 로그인 흔적이 없는 처음과, 흔적이 있어 '순간 추가' 칸을 미리 잡던 경우(?account=1) 둘 다.
+  cases.push({ width: 1440, height: 900, theme: 'night', hash: '#share/' + VISIT_ID + '/book', signedIn: true });
+  cases.push({ width: 1440, height: 900, theme: 'night', hash: '#share/' + VISIT_ID + '/home', signedIn: true, query: '?account=1' });
+  try {
+    for (const { width, height, theme, hash, signedIn, query = '' } of cases) {
+      const h = await boot(browser, width, height, { theme, signedIn });
+      const key = query + hash + ' ' + width + ' ' + theme + (signedIn ? ' 로그인' : ' 로그아웃');
+      try {
+        await h.ctx.addInitScript(() => {
+          window.__headerFrames = [];
+          const names = ['.brand', '.main-nav', '.tree-frame', '.tree-slot', '#tree-views', '#community-menu', '.header-actions', '#theme-toggle', '.account-slot', '#account-entry', '#account-avatar', '#record-menu', '#write-menu', '#mobile-more'];
+          const shown = (selector) => {
+            const el = document.querySelector(selector);
+            if (!el || el.hidden) return false;
+            const style = getComputedStyle(el), box = el.getBoundingClientRect();
+            return style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity) > 0.05 && box.width > 0 && box.height > 0;
+          };
+          const snap = () => {
+            if (!document.querySelector('.app-header')) return;
+            const rects = Object.fromEntries(names.map((selector) => { const box = document.querySelector(selector)?.getBoundingClientRect(); return [selector, box && box.width > 0 && box.height > 0 ? [box.x, box.y, box.width, box.height] : null]; }));
+            window.__headerFrames.push({ t: performance.now(), rects, login: shown('#account-entry'), avatar: shown('#account-avatar'), write: shown('#write-menu'), more: shown('#mobile-more') });
+          };
+          const timer = setInterval(snap, 50);
+          window.__stopHeaderFrames = () => { clearInterval(timer); snap(); };
+        });
+        await h.page.goto(h.base + '/v41/' + query + hash, { waitUntil: 'domcontentloaded' });
+        await h.page.waitForTimeout(3000);
+        const result = await h.page.evaluate(() => {
+          window.__stopHeaderFrames();
+          return { fcp: performance.getEntriesByName('first-contentful-paint')[0]?.startTime, frames: window.__headerFrames, phase: document.documentElement.dataset.ltAuthPhase, hash: location.hash };
+        });
+        assert.ok(result.fcp > 0, key + ' 최초 콘텐츠 그림 확인');
+        assert.match(result.hash, /^#visit\//, key + ' 방문 화면 주소로 열린다');
+        const frames = result.frames.filter(frame => frame.t >= result.fcp), last = frames.at(-1), moves = {};
+        assert.ok(last, key + ' 첫 그림 뒤 머리줄을 쟀다');
+        for (const frame of frames) for (const [name, rect] of Object.entries(frame.rects)) {
+          const end = last.rects[name];
+          if (!rect || !end) continue;
+          moves[name] = Math.max(moves[name] || 0, Math.max(...rect.map((value, index) => Math.abs(value - end[index]))));
+        }
+        assert.deepEqual(Object.entries(moves).filter(([, value]) => value > 8), [], key + ' 첫 그림 이후 8px 초과 이동 없음');
+        assert.equal(frames.some(frame => frame.write), false, key + " 방문 머리줄에 없는 '순간 추가'가 잠깐도 보이지 않는다");
+        assert.equal(result.phase, 'ready', key + " 계정 확인이 끝나면 머리줄 '확인 중'이 풀린다");
+        if (width >= 1000) {
+          // 넓은 머리줄에는 계정 자리가 있다 — 로그아웃 손님은 로그인 단추, 로그인한 방문자는 계정 동그라미.
+          const first = frames.find(frame => (signedIn ? frame.avatar : frame.login));
+          assert.ok(first && first.t <= 3000, key + (signedIn ? ' 계정 동그라미' : ' 로그인 단추') + '가 3초 안에 보인다');
+          // 로그아웃 손님의 로그인 단추는 방문 읽기·계정 확인을 기다리지 않고 첫 그림부터 보인다.
+          if (!signedIn) assert.equal(frames[0].login, true, key + ' 로그인 단추가 첫 그림부터 보인다');
+          assert.equal(signedIn ? last.avatar : last.login, true, key + ' 끝까지 보인다');
+          assert.equal(signedIn ? last.login : last.avatar, false, key + ' 다른 쪽 계정 표시는 보이지 않는다');
+        } else {
+          // 좁은 머리줄은 계정 자리를 ☰ 안에 둔다 — ☰ 가 보이면 된다.
+          assert.equal(last.more, true, key + ' ☰ 단추가 보인다');
+        }
+      } finally {
+        await h.ctx.close();
+        await new Promise((ok) => h.server.close(ok));
+      }
+    }
+  } finally { await browser.close(); }
+});

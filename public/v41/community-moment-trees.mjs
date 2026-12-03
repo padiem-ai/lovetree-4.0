@@ -1,0 +1,105 @@
+import {parseTag,tagKey,isChannelLikeArtist} from './tags.mjs';
+import {playableMomentVideoId} from './community-moments-media.mjs';
+import {visitEntryRoute} from './selection-location.mjs';
+import {safeYoutubeThumb,youtubeIdFrom,youtubeStageThumbUrl} from './youtube-id.mjs';
+import {setThumbnailCandidates} from './thumb-fallback.mjs';
+
+export const MOMENT_TREE_COUNT=4;
+const CONNECTION_LABEL={video:'같은 영상',artist:'같은 가수',popular:'인기 트리'};
+
+// 둘러보기 목록 표지(community-panel renderCover)와 같은 순서다 — 가로는 띠 없는 mqdefault 먼저, 세로는 oardefault 먼저.
+export function videoThumbnailCandidates(videoId,{vertical=false,raw=''}={}){
+ const list=[];
+ const add=url=>{if(url&&!list.includes(url))list.push(url);};
+ if(videoId&&!vertical){add(youtubeStageThumbUrl(videoId,'mqdefault'));add(youtubeStageThumbUrl(videoId,'maxresdefault'));}
+ if(videoId&&vertical)add(youtubeStageThumbUrl(videoId,'oardefault'));
+ add(raw);
+ if(videoId)for(const stage of ['mqdefault','maxresdefault','hqdefault'])add(youtubeStageThumbUrl(videoId,stage));
+ return list;
+}
+// 같은 영상 트리의 응답에는 표지가 없다. 이어진 까닭이 그 영상이므로 지금 보는 영상의 썸네일을 쓴다.
+// 가수·인기 트리는 서버가 공개 카드에 담은 표지만 쓴다. 그림 주소가 없으면 빈 칸을 만들지 않고 고르지 않는다.
+export function treeThumbnails(tree,moment){
+ if(tree?.connection==='video'){
+  const videoId=playableMomentVideoId(moment);
+  if(!videoId)return {candidates:[],vertical:true};
+  const vertical=moment?.vertical!==false;
+  return {candidates:videoThumbnailCandidates(videoId,{vertical}),vertical};
+ }
+ const cover=tree?.cover||{};
+ const raw=safeYoutubeThumb(cover.thumbnailUrl||'',{allowThumbnail:true})||'';
+ const videoId=youtubeIdFrom(cover.url||'')||youtubeIdFrom(raw);
+ const vertical=cover.vertical===true;
+ return {candidates:videoThumbnailCandidates(videoId,{vertical,raw}),vertical};
+}
+export function momentArtist(moment){
+ for(const raw of Array.isArray(moment?.keywords)?moment.keywords:[]){
+  const tag=parseTag(raw);
+  if(tag?.kindId==='artist'&&!isChannelLikeArtist(tag.value))return {key:tagKey(tag.value),value:tag.value};
+ }
+ return null;
+}
+// 같은 영상 → 같은 가수 → 인기 공개 트리 순서. 현재 트리·비공개·발견에서 내린 트리·중복은 뺀다.
+export function relatedPublicTrees({moment,popular=[],matching=[],sameArtist=[]}){
+ const currentShareId=typeof moment?.shareId==='string'?moment.shareId:'';
+ const publicItems=trees=>(Array.isArray(trees)?trees:[]).filter(tree=>tree&&typeof tree.shareId==='string'&&tree.shareId&&tree.shareId!==currentShareId&&tree.isPublic!==false&&tree.public!==false&&tree.visibility!=='private'&&tree.discoverable!==false&&tree.status!=='revoked');
+ const known=new Map();
+ for(const tree of [...publicItems(sameArtist),...publicItems(popular)])if(!known.has(tree.shareId))known.set(tree.shareId,tree);
+ const result=new Map();
+ const add=(tree,connection)=>{
+  if(result.has(tree.shareId))return;
+  const merged={...known.get(tree.shareId),...tree,connection};
+  const {candidates,vertical}=treeThumbnails(merged,moment);
+  if(candidates.length)result.set(tree.shareId,{...merged,thumbnails:candidates,vertical});
+ };
+ for(const tree of publicItems(matching))add(tree,'video');
+ for(const tree of publicItems(sameArtist))add(tree,'artist');
+ for(const tree of publicItems(popular))add(tree,'popular');
+ return [...result.values()].slice(0,MOMENT_TREE_COUNT);
+}
+export function createMomentTrees({api,column,onOpenShare,isWide,viewerHide}){
+ const requests=new Map();
+ let paintTurn=0;
+ // 실패한 응답은 남기지 않아 다음 순간에서 다시 읽는다. 성공한 응답은 한 번만 쓴다.
+ function once(key,load){
+  if(!requests.has(key))requests.set(key,Promise.resolve().then(load).then(answer=>{
+   if(answer?.ok&&Array.isArray(answer.items))return answer.items;
+   requests.delete(key);return [];
+  }).catch(()=>{requests.delete(key);return [];}));
+  return requests.get(key);
+ }
+ const popularTrees=()=>once('popular',()=>api.discover({limit:24,sort:'popular'}));
+ const artistTrees=artist=>artist?once('artist:'+artist.key,()=>api.discover({artist:artist.value,limit:8,sort:'popular'})):Promise.resolve([]);
+ const sameVideoTrees=item=>item?.id?once('same:'+item.shareId+':'+item.id,()=>api.sameMomentTrees(item.shareId,String(item.id))):Promise.resolve([]);
+ const list=column.querySelector('.moments-preview-list');
+ function treeCard(item){
+  const link=document.createElement('a');link.className='moments-preview-card moments-preview-link';link.href=visitEntryRoute(item.shareId);link.dataset.shareId=item.shareId;
+  const title=item.title||item.subject||'공개 트리';
+  const count=Number(item.momentCount)>0?Number(item.momentCount):0;
+  const meta=[CONNECTION_LABEL[item.connection],count?'순간 '+count+'개':''].filter(Boolean).join(' · ');
+  link.setAttribute('aria-label',title+', '+(meta?meta+', ':'')+'트리 방문하기');
+  const art=document.createElement('span');art.className='moments-preview-art';art.setAttribute('aria-hidden','true');
+  const img=document.createElement('img');img.className='is-loading';img.alt='';img.loading='eager';img.decoding='async';img.referrerPolicy='no-referrer';
+  setThumbnailCandidates(img,item.thumbnails,{video:true,vertical:item.vertical,onResult:({status})=>{if(status==='ok')img.classList.add('is-ready');else img.hidden=true;}});
+  art.append(img);
+  const copy=document.createElement('span');copy.className='moments-preview-copy';
+  const name=document.createElement('span');name.className='moments-preview-title';name.textContent=title;
+  const note=document.createElement('small');note.className='moments-preview-count';note.textContent=meta;
+  copy.append(name,note);link.append(art,copy);
+  link.onclick=event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();onOpenShare?.({shareId:item.shareId});};
+  return link;
+ }
+ function paint(item){
+  const turn=++paintTurn;
+  if(!isWide.matches||!item?.shareId||viewerHide?.hidesTree?.(item)){list.replaceChildren();return;}
+  Promise.all([sameVideoTrees(item),artistTrees(momentArtist(item)),popularTrees()]).then(([matching,sameArtist,popular])=>{
+   if(turn!==paintTurn||!isWide.matches)return;
+   const visible=trees=>trees.filter(tree=>!viewerHide?.hidesTree?.(tree));
+   const trees=relatedPublicTrees({moment:item,popular:visible(popular),sameArtist:visible(sameArtist),matching:visible(matching)});
+   if(trees.length){list.replaceChildren(...trees.map(treeCard));return;}
+   const empty=document.createElement('p');empty.className='moments-preview-empty';empty.textContent='이어진 공개 트리가 아직 없어요.';
+   list.replaceChildren(empty);
+  });
+ }
+ return{paint,reset(){++paintTurn;list.replaceChildren();}};
+}

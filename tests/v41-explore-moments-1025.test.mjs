@@ -1720,6 +1720,40 @@ test('#1858 넓은 순간의 양옆 미리보기와 목록의 열 수를 실제 
      assert.equal(await next.isVisible(),false);
      assert.equal(await next.locator('img').count(),0,'좁은 화면은 미리보기 그림도 요청하지 않는다');
      if(sizesByWidth.has(width))assert.deepEqual([Math.round(before.video.w),Math.round(before.video.h)],sizesByWidth.get(width));
+    }else if(width>=1440){
+     // #1858: 1440 이상은 왼쪽에 이어진 공개 트리, 오른쪽에 다음 네 장. 두 칸은 영상의 윗선·높이에 맞는다.
+     const side=width>=2560?300:width>=1920?280:240;
+     assert.equal(await previous.isVisible(),true);
+     assert.equal(await next.isVisible(),true);
+     assert.equal((await previous.locator('h2').textContent()).trim(),'이 장면을 모은 트리');
+     assert.deepEqual(await previewKeys(next),IDS.slice(1,5));
+     assert.ok(before.left.x>=0&&before.left.w===side&&before.right.w===side&&before.right.right<=width);
+     assert.ok(before.left.right<before.info.x&&before.right.x>before.actions.right);
+     assert.ok(before.left.right<before.video.x&&before.right.x>before.video.right);
+     assert.deepEqual([before.left.y,before.left.h,before.right.y,before.right.h],[before.video.y,before.video.h,before.video.y,before.video.h],'양옆 칸은 영상 높이·윗선에 맞는다');
+     assert.equal(await panel.locator('.moments-preview iframe,.moments-preview video').count(),0);
+     assert.equal(await panel.locator('.moments-frame').count(),2,'기존 현재 재생기와 다음 준비 재생기만 사용한다');
+     for(const button of await next.locator('.moments-preview-card').all()){
+      const box=await button.boundingBox();
+      assert.ok(box.width>=44&&box.height>=44,'미리보기 단추 누름 영역');
+     }
+     const third=next.locator('.moments-preview-card').nth(2);
+     await third.focus();
+     await page.keyboard.press('Enter');
+     await waitFor(IDS[3]);
+     await up.click();
+     await waitFor(IDS[2]);
+     const info=next.locator('.moments-preview-info');
+     await info.click();
+     assert.equal(await info.getAttribute('aria-expanded'),'true');
+     assert.equal(await previous.isVisible(),false);
+     assert.equal(await next.isVisible(),true);
+     const open=await geometry();
+     assert.deepEqual({video:open.video,top:open.top,actions:open.actions},{video:before.video,top:before.top,actions:before.actions});
+     assert.ok(open.info.w>0&&open.info.right<open.right.x&&open.right.x>open.video.right);
+     assert.equal(open.overflow,0);
+     await info.click();
+     assert.equal(await previous.isVisible(),true);
     }else{
      assert.equal(await previous.isVisible(),true);
      assert.equal(await next.isVisible(),true);
@@ -1795,7 +1829,8 @@ test('#1858 미리보기 묶음을 가져와도 재생기는 유지되고 보는
   }));
   const photo={...items[10],id:'photo-1858',videoId:'lt_1858still',url:'',shareId,keywords:[tag]};
   const mineItems=items.slice(-4).map(item=>({...item,title:'내 기록 '+item.title,keywords:[tag]}));
-  const {ctx,page,server}=await bootScope(browser,{width:1440,height:900,theme:'night',member:true,
+  // #1858: 이전 칸이 '본 순간 기록'이고 다음이 세 장인 것은 1360~1439 의 작은 상자다. 1440 이상의 양옆 칸은 v41-1286-moments 시험이 본다.
+  const {ctx,page,server}=await bootScope(browser,{width:1360,height:900,theme:'night',member:true,
    controls:{publicItems:[...rows,photo],mineItems,serverHides:[{kind:'moment',id:rows[4].id},{kind:'tree',id:rows[5].shareId}]}});
   try{
    const requests=[];
