@@ -488,7 +488,7 @@ function restoreBoardState(state) {
   }
   if (state.lt58View) {
     Object.assign(view, state.lt58View);
-    applyView(false);
+    applyView(false, { reposition: true });
   }
   requestAnimationFrame(() => {
     viewport.scrollLeft = state.lt58Scroll?.left || 0;
@@ -593,7 +593,7 @@ function focusBoardMoment(id, open = true) {
   view.z = Math.min(vw < 700 ? 1.0 : 1.06, 1.15);
   view.x = vw / 2 - cx * view.z;
   view.y = vw < 700 ? topOffset - m.y * view.z : vh / 2 - cy * view.z;
-  applyView(open);
+  applyView(open, { reposition: true });
   noteUserView();
   if (!open) LTDEMO.select(id, previousState);
   selectMoment(id, open);
@@ -658,7 +658,7 @@ $('#boardFirstMoment').onclick = () => {
 window.LT58Board.cards.renderExtended();
 updateKeywordFilter();
 window.LT58Board.composer.formExtended(addType);
-fitAll(false);
+fitAll(false, { reposition: false });
 applyPathHighlight();
 window.__LT58V11 = {
   youtubeId,

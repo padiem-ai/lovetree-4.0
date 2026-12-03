@@ -222,7 +222,7 @@ function writeBoardMode(mode) {
   }
 }
 let boardMode = readBoardMode();
-function setBoardMode(mode, { save = true, replace = true, animate = false } = {}) {
+function setBoardMode(mode, { save = true, replace = true, animate = false, reposition = false } = {}) {
   if (mode !== 'date' && mode !== 'mine') return;
   boardMode = mode;
   if (save) writeBoardMode(mode);
@@ -234,7 +234,7 @@ function setBoardMode(mode, { save = true, replace = true, animate = false } = {
     placeAll();
     settlePlacedCards();
   }
-  applyView(false);
+  applyView(false, { reposition });
   // #619-4: 배치를 바꾼 뒤 화면에 카드가 하나도 없으면 자동으로 전체 맞춤한다(전환 직후 빈 화면 방지).
   if (replace && !visibleCardCount()) fitAll(false);
 }
@@ -875,11 +875,11 @@ function fitWideSurfaceBackground() {
   surface.style.left = Math.min(48, (-24 - view.x) / zoom) + 'px';
   surface.style.right = Math.min(48, worldSize.w - (width + 24 - view.x) / zoom) + 'px';
 }
-function applyView(animated = false) {
+function applyView(animated = false, { reposition = false } = {}) {
   // #1871: 배치 계산과 카드 그리기 시간을 구간 기록으로 남긴다.
   const clock = globalThis.performance;
   const layoutStart = clock ? clock.now() : 0;
-  applyViewLayout(animated);
+  applyViewLayout(animated, { reposition });
   const drawStart = clock ? clock.now() : 0;
   syncCardNodes();
   try {
@@ -887,7 +887,10 @@ function applyView(animated = false) {
     clock?.measure('lt41:draw', { start: drawStart, end: clock.now() });
   } catch {}
 }
-function applyViewLayout(animated = false) {
+function applyViewLayout(animated = false, { reposition = false } = {}) {
+  // #2049: 늦은 배치는 스크롤 사건보다 먼저 올 수 있다. 기존 세로 판의 실제 위치를 먼저 읽는다.
+  const keepScroll = !reposition && viewport.classList.contains('board-scroll');
+  const previousScrollTop = viewport.scrollTop;
   growBoard();
   fitWideSurfaceBackground();
   updateEmptyHint();
@@ -905,7 +908,7 @@ function applyViewLayout(animated = false) {
       space.style.height = Math.max(viewport.clientHeight, Math.ceil(mobileBoardBaseY + bounds.bottom * view.z + (viewport.clientHeight - safe.y - safe.h) + 24)) + 'px';
       world.classList.remove('lt-view-pan');
       world.style.transform = `translate(${view.x}px,${mobileBoardBaseY}px) scale(${view.z})`;
-      viewport.scrollTop = Math.max(0, mobileBoardBaseY - view.y);
+      viewport.scrollTop = keepScroll ? previousScrollTop : Math.max(0, mobileBoardBaseY - view.y);
       view.y = mobileBoardBaseY - viewport.scrollTop;
       $('#zoomLabel').textContent = Math.round(view.z * 100) + '%';
       return;
@@ -1584,24 +1587,24 @@ function scheduleBoardStartView(ms) {
     boardStartView();
   }, ms);
 }
-function boardStartView() {
+function boardStartView({ reposition = false } = {}) {
   try {
-    boardStartViewInner();
+    boardStartViewInner({ reposition });
   } finally {
     if (!boardStartPending) markBoardViewReady();
   }
 }
-function boardStartViewInner() {
+function boardStartViewInner({ reposition = false } = {}) {
   if (innerWidth < 700) {
     const bounds = mobileBoardBounds();
     viewMode = 'start';
     const openId = new URLSearchParams(location.search).get('open');
-    if (openId && typeof focusBoardMoment === 'function') focusBoardMoment(openId, false);
+    if (openId && typeof focusBoardMoment === 'function' && (reposition || !viewport.classList.contains('board-scroll') || viewport.scrollTop === 0)) focusBoardMoment(openId, false);
     else if (bounds) {
       view.z = 1;
       view.x = viewport.clientWidth / 2 - (bounds.left + bounds.right) / 2;
       view.y = boardSafeArea().y - bounds.top;
-      applyView(false);
+      applyView(false, { reposition });
     } else fitAll(false);
     return;
   }
@@ -1612,7 +1615,7 @@ function boardStartViewInner() {
       view.z = Math.min(0.8, safe.w / Math.max(1, bounds.right - bounds.left));
       view.x = safe.x + (safe.w - (bounds.right - bounds.left) * view.z) / 2 - bounds.left * view.z;
       view.y = safe.y - bounds.top * view.z;
-      applyView(false);
+      applyView(false, { reposition });
       return;
     }
   }
@@ -1674,14 +1677,14 @@ if (typeof ResizeObserver === 'function') {
 // 전체 보기: 순간이 있는 곳 전부를 보이는 칸에 맞춘다(최대 0.92배). 순간이 없으면 무대 전체.
 // #856의 '제목 자리 함께 재기'는 판 제목이 무대 밖 머리글로 나가면서(#891 CTO) 필요 없어졌다 —
 // 제목은 판(#viewport) 바깥에 있고 판은 제목 아래끝 + 16px부터 시작하므로 카드가 제목에 닿거나 잘릴 수 없다.
-function fitAll(animated = true) {
+function fitAll(animated = true, { reposition = true } = {}) {
   let vw = viewport.clientWidth,
     vh = viewport.clientHeight,
     cards = boardCards();
   if ((innerWidth < 700 || shortBoard()) && cards.length) {
-    boardStartView();
+    boardStartView({ reposition });
     viewMode = 'fit';
-    applyView(animated);
+    applyView(animated, { reposition });
     return;
   }
   if (!cards.length) {
@@ -1706,7 +1709,7 @@ function fitAll(animated = true) {
 function boardResize() {
   if (innerWidth < 700 || cinema) return;
   placeAll();
-  if (viewMode === 'fit') fitAll(false);
+  if (viewMode === 'fit') fitAll(false, { reposition: false });
   else boardStartView();
 }
 // 확대·축소 단추는 화면 가운데를 기준으로 한다(예전에는 무대 왼쪽 위 기준이라 보던 곳이 밀려났다).
@@ -1718,7 +1721,7 @@ function zoomAtCenter(nz) {
   view.z = nz;
   view.x = vw / 2 - cx * nz;
   view.y = vh / 2 - cy * nz;
-  applyView();
+  applyView(false, { reposition: true });
   noteUserView();
 }
 
@@ -2058,7 +2061,7 @@ for (const b of document.querySelectorAll('[data-board-mode]')) {
   b.setAttribute('aria-pressed', b.dataset.boardMode === boardMode ? 'true' : 'false');
   b.onclick = () => {
     if (b.dataset.boardMode === boardMode) return;
-    setBoardMode(b.dataset.boardMode);
+    setBoardMode(b.dataset.boardMode, { reposition: true });
     noteUserView();
     toast(
       b.dataset.boardMode === 'mine'
@@ -2115,7 +2118,7 @@ function syncBoardPush() {
   placeAll();
   // 8장 이하는 판과 모든 카드를 한눈에 맞추고, 많은 카드에서는 읽을 수 있는
   // 기본 배율을 지킨다. 40장 전체 맞춤은 카드가 49px로 줄어드는 회귀를 만든다.
-  if (viewMode === 'fit' || (open && innerWidth >= 760 && moments.length <= 8 && viewMode !== 'user')) fitAll(false);
+  if (viewMode === 'fit' || (open && innerWidth >= 760 && moments.length <= 8 && viewMode !== 'user')) fitAll(false, { reposition: false });
   else boardStartView();
 }
 
