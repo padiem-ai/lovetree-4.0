@@ -2013,7 +2013,7 @@ body.owner-visit-screen #stage>iframe{top:44px;height:calc(100% - 44px)}
 body.owner-visit-screen #lt-visitor-caption{display:none}
 @media(max-width:520px){#owner-visit-band{padding:0 8px;gap:6px}#owner-visit-band .owner-visit-caption{line-height:1.4}}
 
-/* #2015 방문 분위기 시제품 — 가장자리 빛 테두리·문을 지나는 전환·문패 띠. 색은 방문한 트리 표지 색 토큰(--lt-cover-N)만 쓰고
+/* #2015 방문 분위기 시제품(숨김 스위치 ?try=visit-mood 가 켜진 브라우저에서만 아래 표시·요소가 생긴다) — 가장자리 빛 테두리·문을 지나는 전환·문패 띠. 색은 방문한 트리 표지 색 토큰(--lt-cover-N)만 쓰고
    테마는 보는 사람 것이다. 두 층은 누름을 통과시키고, 영상 '크게 보기'(브라우저 전체 화면, 맨 위 층)보다 아래에 있다. */
 body[data-lt-visit-tint="1"]{--lt-visit-tint:var(--lt-cover-1)}
 body[data-lt-visit-tint="2"]{--lt-visit-tint:var(--lt-cover-2)}
@@ -2022,6 +2022,7 @@ body[data-lt-visit-tint="4"]{--lt-visit-tint:var(--lt-cover-4)}
 #lt-visit-edge,#lt-visit-door{position:fixed;inset:0;pointer-events:none}
 #lt-visit-edge{z-index:40;opacity:0;transition:opacity .35s ease;box-shadow:inset 0 0 0 3px color-mix(in srgb,var(--lt-visit-tint) 80%,transparent),inset 0 0 44px 6px color-mix(in srgb,var(--lt-visit-tint) 55%,transparent)}
 body.lt-visit-mood #lt-visit-edge{opacity:1}
+html:not([data-lt-theme=garden]) body.lt-visit-mood-bold #lt-visit-edge{box-shadow:inset 0 0 0 3px color-mix(in oklch,var(--lt-visit-tint) 66%,white),inset 0 0 56px 10px color-mix(in srgb,color-mix(in oklch,var(--lt-visit-tint) 78%,white) 62%,transparent)}
 #lt-visit-door{z-index:41;opacity:0;background:radial-gradient(ellipse at 50% 45%,transparent 28%,color-mix(in srgb,var(--lt-visit-tint) 88%,transparent) 100%)}
 @media (prefers-reduced-motion:reduce){#lt-visit-door{display:none}#lt-visit-edge{transition:none}}
 body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;column-gap:10px;row-gap:0;min-height:50px;border-bottom:1px solid color-mix(in srgb,var(--lt-visit-tint) 65%,transparent)}

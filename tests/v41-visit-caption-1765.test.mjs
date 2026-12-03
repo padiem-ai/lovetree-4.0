@@ -195,18 +195,17 @@ test('#1897 공개 책 제목 한 곳, 휴대폰은 두 줄까지', { skip: REQU
   if (skip) assert.fail(skip);
   const browser = await chromium.launch({ headless: true });
   const title = '공연이 끝난 뒤에도 오래 남았던 노래와 무대 아래에서 함께 보낸 늦은 밤의 기억';
-  // #2015 시제품: 방문 화면의 감상 띠는 문패 띠다 — 트리 이름은 문패의 이름 자리에서 두 줄까지 보인다.
   try {
     for (const [width, height, theme, owner] of [[390, 740, 'night'], [360, 800, 'garden', { handle: 'test_garden' }]]) {
       const h = await boot(browser, width, height, { tree: { ...visitTree, title }, theme, owner });
       try {
         await h.page.goto(h.base + '/v41/#visit/' + VISIT_ID + '/book', { waitUntil: 'domcontentloaded' });
-        await h.page.locator('#lt-visitor-caption .lt-plate-words > strong').waitFor();
+        await h.page.locator('#lt-visitor-caption > span').waitFor();
         if (owner) await h.page.locator('#lt-visitor-caption .visitor-owner-summary').waitFor();
         const frame = h.page.frameLocator('#view');
         await frame.locator('.lt-toolbar-tree-choice').waitFor({ state: 'attached' });
         assert.equal(await frame.locator('.lt-toolbar-tree-choice:visible').count(), 0, '감상 도구 줄의 복제 제목은 보이지 않는다');
-        const caption = await h.page.locator('#lt-visitor-caption .lt-plate-words > strong').evaluate(el => {
+        const caption = await h.page.locator('#lt-visitor-caption > span').evaluate(el => {
           const style = getComputedStyle(el);
           const box = el.getBoundingClientRect();
           const row = el.parentElement.getBoundingClientRect();
@@ -726,46 +725,111 @@ test('#1443 3단계: 공유 주소는 방문 화면으로 열고 공개한 것�
 });
 
 
-// #2015 방문 분위기 시제품 — 가장자리 빛 테두리(누름 통과)·문패 띠·나가기, 움직임 줄이기면 문 전환 없음. 시제품 확인용(대표 확인 전).
-test('#2015 시제품: 방문 중 가장자리 테두리와 문패 띠, 움직임 줄이기면 전환 없음, 나가기는 들어오기 전 화면으로', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+// #2015 방문 분위기 시제품은 숨김 스위치(?try=visit-mood, try-flags.mjs) 뒤에 있다(대표 결정 2026-12-03).
+// 꺼짐(기본): 방문 화면의 모양과 요청이 스위치가 없던 때와 같다 — 테두리·전환 요소 0개, 감상 띠는 지금 띠 그대로.
+// 켜짐: 가장자리 빛 테두리(누름 통과)·문패 띠·나가기, 움직임 줄이기면 문 전환 없음. 스위치는 읽기만 한다(방문 중 기기 저장 0).
+const MOOD_NODES_2015 = '#lt-visit-edge,#lt-visit-door,.lt-visit-plate,.lt-visit-exit,.lt-plate-cover,.lt-plate-words';
+// 둘러보기 카드를 눌러 방문 화면(책)이 다 그려질 때까지 나가는 자료 요청(같은 출처 /api/ 와 바깥 주소, 겹침 없이). 시제품은 켜도 꺼도 여기에 아무것도 더하지 않는다.
+// 방문 흐름 자체가 바뀌어 이 목록이 달라지면(시제품과 무관) 목록을 고친다.
+const visitRequests2015 = (width) => [
+  'GET /api/account',
+  'GET /api/community/shares/' + CARD_ID + '/moments/m1/same-moment',
+  // 넓은 화면의 책은 두 쪽을 함께 펴서 둘째 순간의 '같은 순간' 수도 읽는다.
+  ...(width >= 1000 ? ['GET /api/community/shares/' + CARD_ID + '/moments/m2/same-moment'] : []),
+  'GET /api/public/visits/' + CARD_ID
+];
+async function visitByCard2015(h, { motion, tryNames = '' }) {
+  await h.ctx.addInitScript(() => {
+    window.__ltDoor = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) { if (this.id === 'lt-visit-door' || this.id === 'stage') window.__ltDoor.push(this.id); return animate.apply(this, args); };
+  });
+  await h.page.emulateMedia({ reducedMotion: motion });
+  const requests = [];
+  h.page.on('request', (request) => {
+    const u = new URL(request.url());
+    if (u.origin !== h.base || u.pathname.startsWith('/api/')) requests.push(request.method() + ' ' + (u.origin === h.base ? '' : u.origin) + u.pathname + u.search);
+  });
+  await h.page.goto(h.base + '/v41/' + (tryNames ? '?try=' + tryNames : '') + '#explore', { waitUntil: 'domcontentloaded' });
+  await h.page.locator('#community-list .community-card').first().waitFor({ timeout: 25000 });
+  // 뒤따르는 읽기가 잦아들 때까지(0.7초 동안 새 요청 없음) 기다린 뒤부터 센다.
+  const quiet = async () => { for (let seen = -1, round = 0; round < 12 && seen !== requests.length; round += 1) { seen = requests.length; await h.page.waitForTimeout(700); } };
+  await quiet();
+  const before = await h.page.evaluate(() => ({ search: location.search, tryRaw: localStorage.getItem('lt41.try') }));
+  const from = requests.length;
+  await h.page.locator('#community-list .community-card').first().click();
+  await h.page.waitForFunction(id => location.hash.startsWith('#visit/' + id + '/') && window.LT41?.visitReadOnly === true
+    && document.querySelector('#lt-visitor-caption:not([hidden]) #lt-visitor-social'), CARD_ID, { timeout: 25000 });
+  await quiet();
+  return { before, requests: [...new Set(requests.slice(from))].sort() };
+}
+
+test('#2015 스위치 꺼짐(기본): 방문 화면은 지금 그대로 — 테두리·전환 요소 0개, 감상 띠와 요청이 같다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
   if (skip) assert.fail(skip);
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const [width, height, motion] of [[1440, 900, 'no-preference'], [390, 844, 'reduce']]) {
+    // 'visit-mood-bold' 만 켠 것도 꺼짐이다 — 또렷한 테두리 안은 'visit-mood' 와 함께일 때만 뜻이 있다.
+    for (const [width, height, tryNames] of [[1440, 900, ''], [390, 844, 'visit-mood-bold']]) {
       const h = await boot(browser, width, height, { signedIn: true });
-      const key = width + ' ' + motion;
+      const key = width + (tryNames ? ' ' + tryNames : '');
       try {
-        await h.ctx.addInitScript(() => {
-          window.__ltDoor = 0;
-          const animate = Element.prototype.animate;
-          Element.prototype.animate = function (...args) { if (this.id === 'lt-visit-door') window.__ltDoor += 1; return animate.apply(this, args); };
-        });
-        await h.page.emulateMedia({ reducedMotion: motion });
-        await h.page.goto(h.base + '/v41/#explore', { waitUntil: 'domcontentloaded' });
-        await h.page.locator('#community-list .community-card').first().waitFor({ timeout: 25000 });
-        await h.page.locator('#community-list .community-card').first().click();
-        await h.page.waitForFunction(id => location.hash.startsWith('#visit/' + id + '/') && document.body.classList.contains('lt-visit-mood')
-          && document.querySelector('#lt-visitor-caption .lt-visit-exit'), CARD_ID, { timeout: 25000 });
-        await h.page.waitForTimeout(500);
+        const run = await visitByCard2015(h, { motion: 'no-preference', tryNames });
+        const state = await h.page.evaluate((nodes) => {
+          const caption = document.getElementById('lt-visitor-caption');
+          return { mood: document.querySelectorAll(nodes).length, door: window.__ltDoor, bodyClass: document.body.className, tint: document.body.dataset.ltVisitTint ?? null,
+            captionClass: caption.className, caption: caption.innerHTML };
+        }, MOOD_NODES_2015);
+        assert.equal(state.mood, 0, key + ' 테두리·전환·문패 요소는 하나도 없다');
+        assert.deepEqual(state.door, [], key + ' 움직임을 허용해도 문 전환이 없다');
+        assert.doesNotMatch(state.bodyClass, /lt-visit-mood/, key + ' body 에 시제품 표시가 없다');
+        assert.equal(state.tint, null, key + ' 표지 색 번호를 붙이지 않는다');
+        assert.equal(state.captionClass, '', key + ' 감상 띠에 문패 표시가 없다');
+        assert.equal(state.caption, '<span>공개 트리 \'다른 공개 트리\' 감상 중</span><button type="button" class="lt-visitor-social" id="lt-visitor-social" aria-haspopup="dialog">댓글·반응</button>', key + ' 감상 띠는 지금 띠 그대로다');
+        assert.deepEqual(run.requests, visitRequests2015(width), key + ' 방문에 들어갈 때 나가는 요청이 그대로다');
+      } finally {
+        await h.ctx.close();
+        await new Promise((ok) => h.server.close(ok));
+      }
+    }
+  } finally { await browser.close(); }
+});
+
+test('#2015 스위치 켜짐(?try=visit-mood): 가장자리 테두리와 문패 띠, 움직임 줄이기면 전환 없음, 스위치는 읽기만, 나가기는 들어오기 전 화면으로', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height, motion, tryNames] of [[1440, 900, 'no-preference', 'visit-mood'], [390, 844, 'reduce', 'visit-mood'], [1440, 900, 'reduce', 'visit-mood,visit-mood-bold']]) {
+      const h = await boot(browser, width, height, { signedIn: true });
+      const key = width + ' ' + motion + ' ' + tryNames;
+      const stored = JSON.stringify(tryNames.split(','));
+      try {
+        const run = await visitByCard2015(h, { motion, tryNames });
+        assert.equal(run.before.search, '', key + ' 읽은 뒤 주소에서 try 인자를 뺀다');
+        assert.equal(run.before.tryRaw, stored, key + ' 켠 이름을 이 브라우저에 기억한다');
+        await h.page.waitForFunction(() => document.body.classList.contains('lt-visit-mood') && document.querySelector('#lt-visitor-caption .lt-visit-exit'), null, { timeout: 15000 });
         const state = await h.page.evaluate(() => {
           const edge = document.getElementById('lt-visit-edge'), plate = document.querySelector('#lt-visitor-caption .lt-plate-words');
           const exit = document.querySelector('#lt-visitor-caption .lt-visit-exit').getBoundingClientRect();
           return { door: window.__ltDoor, edgePointer: getComputedStyle(edge).pointerEvents, edgeOpacity: getComputedStyle(edge).opacity,
-            tint: document.body.dataset.ltVisitTint, plate: plate.innerText.replace(/\s+/g, ' '), exit: [exit.width, exit.height],
-            exitHref: document.querySelector('#lt-visitor-caption .lt-visit-exit').getAttribute('href'), storage: localStorage.getItem('lt41.theme') };
+            tint: document.body.dataset.ltVisitTint, bold: document.body.classList.contains('lt-visit-mood-bold'), plate: plate.innerText.replace(/\s+/g, ' '), exit: [exit.width, exit.height],
+            exitHref: document.querySelector('#lt-visitor-caption .lt-visit-exit').getAttribute('href'), theme: localStorage.getItem('lt41.theme'), tryRaw: localStorage.getItem('lt41.try') };
         });
-        assert.equal(state.door, motion === 'reduce' ? 0 : 1, key + ' 문 전환은 움직임 줄이기에서만 없다');
+        assert.deepEqual(state.door, motion === 'reduce' ? [] : ['lt-visit-door', 'stage'], key + ' 문 전환은 한 번, 움직임 줄이기에서는 없다');
         assert.equal(state.edgePointer, 'none', key + ' 테두리는 누름을 통과시킨다');
         assert.equal(state.edgeOpacity, '1', key + ' 방문 중 테두리가 보인다');
         assert.match(state.tint, /^[1-4]$/, key + ' 표지 색 번호');
+        assert.equal(state.bold, tryNames.includes('visit-mood-bold'), key + ' 또렷한 테두리 안은 따로 켤 때만(기본은 지금 안)');
         assert.match(state.plate, /한 팬의 러브트리 방문 중/, key + ' 문패 이름(11-27 결정 1)');
         assert.match(state.plate, /다른 공개 트리/, key + ' 트리 이름');
         assert.match(state.plate, /순간 2개/, key + ' 순간 수');
         assert.ok(state.exit[0] >= 44 && state.exit[1] >= 44, key + ' 나가기 누름 44px');
         assert.equal(state.exitHref, '#explore', key + ' 나가기는 들어오기 전 화면');
-        assert.equal(state.storage, null, key + ' 방문 중 기기 저장 읽기 0');
+        assert.equal(state.theme, null, key + ' 방문 중 기기 저장 읽기 0');
+        assert.equal(state.tryRaw, null, key + ' 방문 중에는 스위치 값도 읽히지 않는다(들어오기 전에 읽어 둔 값만 쓴다)');
+        assert.deepEqual(run.requests, visitRequests2015(width), key + ' 켜도 방문에 들어갈 때 나가는 요청이 늘지 않는다');
         await h.page.click('#lt-visitor-caption .lt-visit-exit');
         await h.page.waitForFunction(() => location.hash.startsWith('#explore') && !document.body.classList.contains('lt-visit-mood') && window.LT41?.visitReadOnly !== true, null, { timeout: 15000 });
+        assert.equal(await h.page.evaluate(() => localStorage.getItem('lt41.try')), stored, key + ' 방문을 다녀와도 스위치 값이 그대로다(읽기만 한다)');
       } finally {
         await h.ctx.close();
         await new Promise((ok) => h.server.close(ok));

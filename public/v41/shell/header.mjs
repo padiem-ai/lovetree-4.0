@@ -11,7 +11,7 @@ import {settleHeaderAuth} from './header-initial.mjs';
 import {syncTopMenuCurrent} from './topmenu-current.mjs';
 import {personHash} from '../person-route.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
-import {paintVisitMood,playVisitDoor} from '../visit-mood.mjs';
+import {paintVisitMood,playVisitDoor,visitMoodOn,visitReturnHash} from '../visit-mood.mjs';
 
 export function createHeader(deps) {
   const {$} = deps;
@@ -66,9 +66,10 @@ function renderHeaderLayout({publicReading,tree}) {
     const name=String(publicTree.title||'트리').trim();
     const aiTester=!!root.hasAttribute?.('data-public-ai-tester');
     const intro=aiTester?'AI 명예회원의 공개 트리':'공개 트리';
-    const plate=isVisitMode();
+    // #2015: 문패 띠는 시제품 스위치(?try=visit-mood)가 켜진 방문에서만. 꺼져 있으면 아래 else 의 지금 띠 그대로다.
+    const plate=visitMoodOn()&&isVisitMode();
     label.classList.toggle('has-owner',!!publicOwner);
-    label.classList.toggle('lt-visit-plate',plate);
+    if(visitMoodOn())label.classList.toggle('lt-visit-plate',plate);
     if(plate){
       // #2015 문패 띠(시제품): 표지 작은 그림 · '한 팬의 러브트리 방문 중'(11-27 결정 1) · 트리 이름 · 순간 수 · 나가기.
       // 띠는 머리줄 아래 고정 자리(position:fixed)라 처음 그릴 때부터 자리가 정해져 아래 화면을 밀지 않는다.
@@ -148,17 +149,16 @@ function renderHeaderLayout({publicReading,tree}) {
     if(plate){
       // #2015: 나가기 — 들어오기 전 화면(없으면 둘러보기)으로. 뒤로 빠지는 전환과 함께 곧바로 옮긴다.
       const exit=document.createElement('a');
-      const back=()=>String(globalThis.LT41_VISIT_RETURN||'#explore');
-      exit.className='lt-visit-exit';exit.textContent='나가기';exit.setAttribute('aria-label','방문 나가기');exit.href=back();
-      exit.onclick=event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();playVisitDoor('exit');location.hash=back();};
+      exit.className='lt-visit-exit';exit.textContent='나가기';exit.setAttribute('aria-label','방문 나가기');exit.href=visitReturnHash();
+      exit.onclick=event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();playVisitDoor('exit');location.hash=visitReturnHash();};
       label.append(exit);
     }
   }else{
     label.classList.remove('has-owner');
-    label.classList.remove('lt-visit-plate');
+    if(visitMoodOn())label.classList.remove('lt-visit-plate');
     label.textContent='';
   }
-  // #2015: 방문 중에는 가장자리를 방문한 트리의 표지 색으로 물들인다(둘러보기·개인 페이지에서는 끈다).
+  // #2015: 방문 중에는 가장자리를 방문한 트리의 표지 색으로 물들인다(둘러보기·개인 페이지에서는 끈다). 스위치가 꺼져 있으면 아무 일도 하지 않는다.
   paintVisitMood({active:!!publicReading&&!!publicTree&&isVisitMode()&&!onCommunityScreen,tree:publicTree,shelf:window.LT41?.visitShelf});
   paintPublicFollow();
 }
