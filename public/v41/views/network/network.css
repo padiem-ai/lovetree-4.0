@@ -28,6 +28,9 @@ button{font:inherit;color:inherit;cursor:pointer}
 .top-actions .view-switch{margin-right:0}
 .top-actions > #overviewBtn{margin-left:0}
 .bgDrop{position:relative}
+/* #1919 2: 넓은 화면 지도에서 ⋯ 메뉴가 '내 트리 한눈에' 판의 제목을 가리지 않도록, 판이 떠 있을 때(lt1359-sparse)에는 판 제목 아래에 연다.
+   판 제목은 wide-info-panel.css가 top:134px·안쪽 여백 22px로 놓아 화면 y 157~178px에 있다. .bgDrop은 화면 y 12px이라 메뉴 top은 174px(화면 y 186px). 메뉴 내용·동작은 그대로다. */
+@media (min-width:1200px){html[data-v41-screen=network].lt1359-sparse .bgDrop .lt-bg-menu{top:174px}}
 /* #1939 3: 꼬리표 없음 안내 카드. 예전에는 흰 바탕을 박아 두어 밤 판에서 제목(밝은 글자)이 1.01:1로 안 보였다.
    지도의 다른 안내판처럼 앱 테마가 아니라 '지도 판'을 따른다 — 종이 판은 종이 바탕+잉크 글자, 밤 판은 아래 밤 판 토큰(--lt-map-*).
    앱 밤에 종이 판을 고른 경우에도 어두운 덩어리가 밝은 종이 위에 얹히지 않는다. 단추는 44px 알약이고 판의 강조색을 쓴다. */

@@ -1285,6 +1285,15 @@ jobs:
           start=$(date +%s)
           node --test --test-concurrency=1 tests/v41-community-chips-784.test.mjs tests/v41-header-ia.test.mjs
           echo "둘러보기 칩·머리줄 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # #1985: 저장 상태 화면 시험(머리줄 단추와 저장 띠, 로그인 안내 글, 복원 문구). 건너뜀=실패.
+      - name: 저장 상태 화면 시험(건너뜀=실패 — #1985)
+        env:
+          LT_SAVE_1985_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/save-state-1985.test.mjs
+          echo "저장 상태 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       # 지도는 추후 개발(11-22 대표 결정): 지도 파일이 안 바뀐 PR에서는 이 단계를 건너뛴다.
       # #1413 4단계: 같은 잡에 있던 서재·날짜 시험은 '화면 시험 — 서재·날짜' 잡으로 옮겼다. 5단계: 둘러보기 칩·머리줄
       # 시험은 위 단계로 되돌아왔다(지도 바뀜과 무관하게 돈다). 이 단계에는 지도 대비·부채꼴 시험만 있다.

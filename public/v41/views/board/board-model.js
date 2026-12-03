@@ -245,6 +245,28 @@ window.LT58Model = (() => {
     return { z: view.z, x: settleAxis(view.x, view.z, box.x, box.w, safe.x, safe.w), y: settleAxis(view.y, view.z, box.y, box.h, safe.y, safe.h) };
   }
 
+  // #1919 1: 순간 묶음이 보이는 칸 밖(오른쪽 '내 트리 한눈에' 판 밑·왼쪽 도구 밑)에 걸리면 가로로만 민다.
+  // 오른쪽에 걸린 순간을 먼저 보이게 하고, 칸보다 넓은 묶음은 전부 들 수 없으니 왼쪽 가장자리는 화면 밖으로 나가도 된다.
+  // 판 덮기 범위(판 왼쪽 끝은 화면 왼쪽 밖, 판 오른쪽 끝은 화면 오른쪽 밖)를 넘지 않는다. 판이 화면보다 좁으면 가운데 자리를 그대로 둔다.
+  function keepCardsInArea(view, cards, safe, board, screen) {
+    let lo = Infinity, hi = -Infinity;
+    for (const c of cards || []) {
+      if (!Number.isFinite(c?.x) || !Number.isFinite(c?.y)) continue;
+      const a = c.x * view.z + view.x;
+      lo = Math.min(lo, a);
+      hi = Math.max(hi, a + (c.w || 242) * view.z);
+    }
+    if (!Number.isFinite(lo)) return view;
+    const left = safe.x, right = safe.x + safe.w;
+    let want = 0;
+    if (hi > right) want = right - hi;
+    else if (lo < left) want = left - lo;
+    if (!want) return view;
+    const minX = screen.x + screen.w - (board.x + board.w) * view.z;
+    const maxX = screen.x - board.x * view.z;
+    if (minX > maxX) return view;
+    return { ...view, x: Math.min(maxX, Math.max(minX, view.x + want)) };
+  }
   // 처음 보이는 자리. viewport={w,h}, safe=왼쪽 도구·오른쪽 상세 창을 뺀 보이는 칸,
   // cards=[{id,x,y,w,h}], focusId=마지막으로 보던 순간(없으면 firstId → 첫 카드).
   // 다 들어와도 읽을 수 있으면(0.8배 이상) 한눈에, 아니면 0.8배로 그 순간 근처를 보여 준다.
@@ -258,8 +280,12 @@ window.LT58Model = (() => {
     // 판이 한쪽으로 쏠렸다. 순간이 하나도 안 보이는 자리는 버린다(예전 규칙).
     if (saved) {
       const raw = { z: saved.z, x: viewport.w / 2 - saved.cx * saved.z, y: viewport.h / 2 - saved.cy * saved.z };
-      if (!cards.length || visibleCards(raw, { x: 0, y: 0, w: viewport.w, h: viewport.h }, cards) > 0) {
-        return { ...coverView(raw, boardRect(box, world), { x: 0, y: 0, w: viewport.w, h: viewport.h }), mode: 'user' };
+      const screen = { x: 0, y: 0, w: viewport.w, h: viewport.h };
+      if (!cards.length || visibleCards(raw, screen, cards) > 0) {
+        const board = boardRect(box, world);
+        // #1919 1: 기억한 자리로 열 때도 순간이 보이는 칸(safe) 밖, 오른쪽 '내 트리 한눈에' 판 밑에 가지 않게 가로로 옮긴다.
+        // 저장값(cx·cy·z)은 그대로 두고 이 보기의 자리만 고친다. 판 덮기 범위를 넘지 않는 만큼만 민다.
+        return { ...keepCardsInArea(coverView(raw, board, screen), cards, safe || screen, board, screen), mode: 'user' };
       }
     }
     if (!box) {

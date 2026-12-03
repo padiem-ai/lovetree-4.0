@@ -4,6 +4,9 @@ export const TEST_OWNERS = {
   "tests/admin-view.test.mjs": [
     "common"
   ],
+  "tests/save-state-1985.test.mjs": [
+    "shell"
+  ],
   "tests/updates-card-611-followup.test.mjs": [
     "explore/settings",
     "book"
