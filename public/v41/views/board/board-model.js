@@ -249,7 +249,7 @@ window.LT58Model = (() => {
   // cards=[{id,x,y,w,h}], focusId=마지막으로 보던 순간(없으면 firstId → 첫 카드).
   // 다 들어와도 읽을 수 있으면(0.8배 이상) 한눈에, 아니면 0.8배로 그 순간 근처를 보여 준다.
   // saved=기억한 자리({cx,cy,z}) — 같은 판 규칙(덮거나 가운데)을 거쳐 연다(#536).
-  function startView({ viewport, safe, cards, focusId = null, firstId = null, world = boardSize(cards), saved = null, title = null }) {
+  function startView({ viewport, safe, cards, focusId = null, firstId = null, world = boardSize(cards), saved = null, title = null, fitSaved = false }) {
     const box = contentBox(cards);
     // #856: '한눈' 맞춤도 판 제목 자리를 함께 재는다 — 제목은 무대 왼편(88px)에 붙어 있어 순간 카드만
     // 재면 화면 왼쪽 밖으로 밀려 잘렸다. 기억한 자리(user)는 사용자가 고른 자리라 그대로 둔다.
@@ -261,9 +261,10 @@ window.LT58Model = (() => {
       const screen = { x: 0, y: 0, w: viewport.w, h: viewport.h };
       if (!cards.length || visibleCards(raw, screen, cards) > 0) {
         const board = boardRect(box, world);
-        const area = safe || screen;
+        if (!fitSaved) return { ...coverView(raw, board, screen), mode: 'user' };
         // #1919 1(2차): 저장한 배율·자리(cx·cy·z)는 그대로 두고 그릴 때만 고친다. 카드 묶음이 보이는 칸(패널 제외)에 다 들지 않으면
-        // 이 보기에서만 배율을 낮춰 묶음 전체가 칸 안에 들게 한다(저장 배율보다 크게 하지 않는다). 사용자가 옮기면 그때부터 사용자 값이다.
+        // 이 보기에서만 배율을 낮춰 묶음 전체가 칸 안에 들게 한다(저장 배율보다 크게 하지 않는다). fitSaved는 저장된 보기로 처음 열 때만 켜진다.
+        const area = safe || screen;
         const cardBox = contentBox(cards, 0);
         let v = coverView(raw, board, screen);
         if (cardBox && (cardBox.w * v.z > area.w || cardBox.h * v.z > area.h)) v = coverView(fitBox(cardBox, area, saved.z), board, screen);
