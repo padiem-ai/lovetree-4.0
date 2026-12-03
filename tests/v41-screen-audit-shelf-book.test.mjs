@@ -76,6 +76,25 @@ test('#972 서재·책 상세·둘러보기·새 소식 화면 치수', { skip: 
           await page.waitForFunction(() => typeof document.querySelector('#community-menu')?.onclick === 'function');
           await page.evaluate(() => document.getElementById('community-menu').click());
           await page.waitForSelector('#community-panel[open] .community-favorites-toggle');
+          // 테마·글꼴·패널 배치가 끝난 뒤에 잼다 — 자리를 잡는 동안 재면 정렬이 1px 넘게 어긋난다(#1961).
+          // 자리를 두 번 재어(프레임 두 번 간격) 같아질 때까지 기다린다(최대 3초).
+          await page.evaluate(async () => {
+            const rects = () => [...document.querySelectorAll('.community-top-row,#community-popular-stages,#community-panel .panel-heading,.community-results,.community-tabs button,.community-search-toggle,.community-sort-trigger,.community-favorites-toggle')]
+              .map(el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(v => Math.round(v * 10) / 10); });
+            const same = (a, b) => a.length === b.length && a.every((r, i) => r.every((v, k) => Math.abs(v - b[i][k]) <= .5));
+            const settle = (async () => {
+              await document.fonts.ready;
+              await Promise.allSettled(document.getAnimations().filter(a => Number.isFinite(a.effect?.getComputedTiming().endTime)).map(a => a.finished));
+              let prev = rects();
+              for (let n = 0; n < 20; n++) {
+                await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+                const next = rects();
+                if (same(prev, next)) return;
+                prev = next;
+              }
+            })();
+            await Promise.race([settle, new Promise(done => setTimeout(done, 3000))]);
+          });
           const discover=await page.evaluate(screenWidth=>{
             const rect=sel=>document.querySelector(sel).getBoundingClientRect();
             const row=rect('.community-top-row'),popular=rect('#community-popular-stages');
