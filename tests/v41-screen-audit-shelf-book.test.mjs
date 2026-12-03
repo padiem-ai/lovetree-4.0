@@ -436,3 +436,32 @@ test('#2081 방문 서재 첫 그림의 자리 유지', { skip: REQUIRE ? false 
     }
   } finally {await closeAll(()=>browser?.close(),()=>closeServer(server));}
 });
+
+
+// #2081: 공개 트리 수를 알 수 없는 응답에서도 읽기 전용 서재는 열린다.
+test('#2081 공개 소유자 수 없는 응답의 방문 서재', {skip:REQUIRE?false:skip,timeout:60000}, async()=>{
+  if(skip)assert.fail(skip);
+  const {closeAll,closeServer}=await import('./helpers/close-all.mjs');
+  const server=await serve();
+  let browser;
+  try{
+    browser=await chromium.launch({headless:true});
+    const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+    try{
+      const tree=createTree({subject:'공개 시험',title:'공개 시험',note:'공개 순간',emotion:'기쁨',date:'2026-11-22',url:''},'2026-11-22T00:00:00.000Z');
+      const shareId='visit-fixture-0000000001';
+      await ctx.route('**/api/**',async route=>{
+        const url=new URL(route.request().url());
+        if(url.pathname.startsWith('/api/public/visits/'))return route.fulfill({json:{ok:true,visit:{shareId,view:'shelf',entryMomentId:tree.moments[0].id,prefs:{shelfView:'shelf'},owner:{handle:'fixture_owner'}},tree,shelf:[{shareId,title:tree.title}]}});
+        if(/workspace|account|session|\/me$/.test(url.pathname))return route.fulfill({status:401,json:{ok:false}});
+        return route.fulfill({json:{ok:true,items:[],shares:[],groups:[]}});
+      });
+      const page=await ctx.newPage();
+      await page.goto('http://127.0.0.1:'+server.address().port+'/v41/#visit/'+shareId+'/shelf',{waitUntil:'domcontentloaded'});
+      await page.waitForFunction(()=>window.LT41?.source==='share',null,{timeout:15000});
+      const frame=page.frameLocator('#view');
+      await frame.locator('.book-card').first().waitFor({state:'visible'});
+      assert.equal(await frame.locator('#shelfNewTree').isVisible(),false);
+    }finally{await ctx.close();}
+  }finally{await closeAll(()=>browser?.close(),()=>closeServer(server));}
+});

@@ -800,7 +800,7 @@ async function openPublicRoute(route){
    const result=await publicOwnerApi.discover({owner:handle,limit:1}).catch(()=>null);
    if(generation!==deps.loadGeneration||location.hash!==requestedHash)return;
    const count=result?.owner?.treeCount;
-   if(result?.ok&&result.owner.handle===handle&&Number.isSafeInteger(count)&&count>=0)publicOwner={handle,treeCount:count,exploreUrl};
+   if(result?.ok&&result.owner?.handle===handle&&Number.isSafeInteger(count)&&count>=0)publicOwner={handle,treeCount:count,exploreUrl};
  }
  shellHeader?.setPublicOwner?.(publicOwner);
  document.body.toggleAttribute('data-public-ai-tester',meta.aiTester===true);
