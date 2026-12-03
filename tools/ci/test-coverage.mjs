@@ -204,10 +204,8 @@ export function unrunGatedTests(workflows, tests, exceptions = []) {
   return gaps;
 }
 // 고치지 못해 CI에서 빼 둔 시험은 여기에 이슈 번호와 함께 적는다(워크플로의 이름 빼기와 한 쌍이다).
-export const SKIP_EXCEPTIONS = Object.freeze([
-  // 지금 main에서 실패한다: 1440·밤에서 책장을 넘길 때 마지막 180도 종이 프레임이 잡히지 않는다. 고쳐지면 지운다.
-  Object.freeze({ file: 'tests/v41-book-play-584.test.mjs', pattern: '^#1632 책장 앞뒤 5회', issue: 1920 })
-]);
+// #1920: '#1632 책장 앞뒤 5회'를 되살려 지금은 빼 둔 시험이 없다.
+export const SKIP_EXCEPTIONS = Object.freeze([]);
 export function missingSkippedTests() {
   return skippedTestGaps(workflowTexts(), testSources(), SKIP_EXCEPTIONS);
 }

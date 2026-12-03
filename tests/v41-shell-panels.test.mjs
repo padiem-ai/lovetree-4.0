@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 // #231 1-B③-2: 옮긴 순간 패널·편집기·책 정보 함수를 직접 불러 결과를 본다(최소 가짜 DOM).
 // 소스 글자만 보는 시험을 대신하려고 폼 기준값·저장 인자·모드 전환을 실제 값으로 확인한다.
 import { createPanels } from '../public/v41/shell/panels.mjs';
+import { mountPrivateUpload } from '../public/v41/private-upload.mjs';
+// #2022: 기본은 꺼짐이다. 이 파일의 표지 올리기 시험은 올리기를 켰을 때의 동작을 본다.
+globalThis.LT41_UPLOADS_ENABLED = true;
 import { fakeRadioGroup } from './helpers/fake-dom.mjs';
 
 function fakeElement(extra = {}) {
@@ -470,4 +473,20 @@ for (const mode of ['design','moment']) for(const fail of [false,true]) test(`#1
     assert.equal(h.els['tree-manager'].open,fail,'성공하면 닫힘, 실패하면 창 유지');
     if(fail)assert.match(h.els['tree-form-error'].textContent,/서버 저장 실패/);
   }finally{h.restore();}
+});
+
+// #2022: 기본(꺼짐)에서는 편집기·표지 어디에도 파일 고르기 입구를 만들지 않는다.
+test('#2022 기본(꺼짐)에서는 미디어 자리를 비우고 숨긴다 — 올리기 입구 0개', () => {
+  const previous = globalThis.LT41_UPLOADS_ENABLED;
+  globalThis.LT41_UPLOADS_ENABLED = undefined;
+  try {
+    const slot = fakeElement({ innerHTML: '옛 입구' });
+    const form = fakeElement({ querySelector: sel => sel === '[data-media-slot]' ? slot : null });
+    const handle = mountPrivateUpload({ form, assets: null, getSubject: () => 'subject', getState: () => null, onChange: () => {} });
+    assert.deepEqual(slot.children, [], '미디어 자리를 비운다');
+    assert.equal(slot.hidden, true, '미디어 자리를 숨긴다');
+    assert.equal(handle.busy, false);
+    handle.openAssets();
+    handle.reset();
+  } finally { globalThis.LT41_UPLOADS_ENABLED = previous; }
 });

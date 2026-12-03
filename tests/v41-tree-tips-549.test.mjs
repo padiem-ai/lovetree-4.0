@@ -360,6 +360,8 @@ test('#845 3단계 잠깐 판은 위에 겹친다 — 순간 추가 위에 내 �
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e.message || e)));
+    // #2022: 기본은 올리기 꺼짐이다. 이 시험은 보관 파일 고르기 입구가 있던 때의 겹침 규칙을 본다.
+    await page.addInitScript(() => { globalThis.LT41_UPLOADS_ENABLED = true; });
     await openWithFirstTree(page);
     await page.click('#write-menu');
     await page.waitForFunction(() => document.getElementById('write-panel').open, null, { timeout: 10000 });

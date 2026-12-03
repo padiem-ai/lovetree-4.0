@@ -14,7 +14,7 @@ import { createCommunityService, createCommunityHandler } from '../server/commun
 import { ApiError } from '../server/errors.js';
 
 const EXPECTED = new Map([
-  ['/api/account', 'storage'], ['/api/account/handle', 'storage'], ['/api/account/delete', 'storage'], ['/api/media', 'media'],
+  ['/api/account', 'storage'], ['/api/subject', 'storage'], ['/api/account/handle', 'storage'], ['/api/account/delete', 'storage'], ['/api/media', 'media'],
   ['/api/workspace', 'storage'], ['/api/shares', 'share'], ['/api/shares/preview', 'share'],
   ['/api/community/shares', 'community'], ['/api/community/stats', 'community'],
   ['/api/community/me/favorites', 'community'], ['/api/community/me/follows', 'community'], ['/api/community/me/moments', 'community'], ['/api/community/me/public-trees', 'community'], ['/api/community/admin/reports', 'community'],

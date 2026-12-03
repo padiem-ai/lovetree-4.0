@@ -192,3 +192,25 @@ test('#937 범례 — 묶음 4면 줄 4개', { skip: skip || !REQUIRE ? skip || 
   4: ['무대:뮤직뱅크'], 5: ['무대:뮤직뱅크'],
   6: ['가수:아일릿'], 7: ['가수:아일릿'],
 }), 4));
+
+// #2022: 파일 올리기를 막는 동안 보드 '새 순간'에 사진·영상(로컬 파일) 유형과 파일 칸이 없다.
+// 링크·YouTube 유형은 그대로 있다.
+test('#2022 기본(꺼짐)에서는 보드 새 순간에 사진·영상 유형과 파일 칸이 없다', { skip: skip || undefined }, async () => {
+  await withShell(chainTree(3), async ({ page }) => {
+    for (const [w, h] of [[390, 844], [1440, 900]]) {
+      await page.setViewportSize({ width: w, height: h });
+      const frame = await openBoard(page, `${page.url().split('#')[0]}#my/board`);
+      const seen = await frame.evaluate(() => {
+        const grid = document.getElementById('typeGrid');
+        const on = sel => { const el = grid?.querySelector(sel); return !!el && el.hidden !== true; };
+        const files = [...document.querySelectorAll('#formArea input[type=file]')].filter(el => el.hidden !== true).length;
+        return { photo: on('[data-type="photo"]'), video: on('[data-type="video"]'), link: on('[data-type="link"]'), youtube: on('[data-type="youtube"]'), files };
+      });
+      assert.equal(seen.photo, false, w + ': 사진(로컬 파일) 유형이 없다');
+      assert.equal(seen.video, false, w + ': 영상(로컬 파일) 유형이 없다');
+      assert.equal(seen.files, 0, w + ': 파일 고르기 칸이 없다');
+      assert.equal(seen.link, true, w + ': 링크 유형은 그대로 있다');
+      assert.equal(seen.youtube, true, w + ': YouTube 유형은 그대로 있다');
+    }
+  });
+});

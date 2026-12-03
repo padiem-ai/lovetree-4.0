@@ -6,6 +6,7 @@ import {createNotifier, syncedNoticeText, NOTICE_HIDE_MS} from "./notice.mjs";
 import {LOGIN_NOTICE_PARAM, LOGIN_NOTICE_TEXT, LOGIN_NOTICE_BUTTON, loginNoticeFrom} from "./login-notice.mjs";
 import {unreadableTreeBackupNotice} from "./notice-runtime.mjs";
 import {isPersonHash,isPersonVisitHash,parsePersonHash} from "../person-route.mjs";
+import {uploadsEnabled} from "../private-upload.mjs";
 
 export function createBootRuntime(ctx){
   function backup(){
@@ -21,7 +22,7 @@ export function createBootRuntime(ctx){
    return true;
   }
 
-  function openAssets(opener=document.activeElement){if(!ctx.member?.snapshot().owned){(0,ctx.notify)('로그인한 뒤 내가 올린 사진·영상을 확인할 수 있어요.');return;}ctx.shellDialogs.rememberOpener(opener);(0,ctx.panel)('account-assets');ctx.uploads.openAssets();}
+  function openAssets(opener=document.activeElement){if(!uploadsEnabled())return;if(!ctx.member?.snapshot().owned){(0,ctx.notify)('로그인한 뒤 내가 올린 사진·영상을 확인할 수 있어요.');return;}ctx.shellDialogs.rememberOpener(opener);(0,ctx.panel)('account-assets');ctx.uploads.openAssets();}
 
   function usePrivateAsset(){
    if(ctx.source!=='server'||!ctx.member?.snapshot().owned){(0,ctx.openLoginStart)('new-tree');return false;}
