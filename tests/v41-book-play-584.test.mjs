@@ -1717,3 +1717,152 @@ test('#1632 책장 앞뒤 5회·마지막 종이 프레임·움직임 줄이기(
     }
   }finally{await browser.close()}
 });
+
+// #1920 17: 책 재생은 순간에 저장한 구간(시작·끝)을 쓴다. 주소에 t= 가 없어도 저장한 시작부터 돌고, 끝이 있으면 끝에서 멈춘다.
+// '처음부터 보기'는 구간 재생기가 떠 있는 채로 누르는 단추라, 지금 재생기를 처음부터 도는 재생기로 바꿔야 한다(예전에는 무동작).
+test('#1920 17 책 재생: 저장한 구간 시작·끝을 쓰고, 처음부터 보기로 바꾼다(1440·390 × 밤·정원)', {
+  skip: skip || !REQUIRE ? skip || 'LT_BOOK_584_REQUIRE=1 일 때 실행' : false, timeout: 240000
+}, async () => {
+  if (skip) assert.fail(skip);
+  const ranged = () => {
+    const tree = tree26();
+    tree.moments = tree.moments.slice(0, 4);
+    // 주소에는 시작 시각이 없다(t= 없음). 구간만 순간에 저장돼 있다.
+    tree.moments[0].startSeconds = 42;
+    tree.moments[0].endSeconds = 68;
+    return tree;
+  };
+  const startOnly = () => {
+    const tree = ranged();
+    delete tree.moments[0].endSeconds;
+    return tree;
+  };
+  const query = (src) => { try { return Object.fromEntries(new URL(src).searchParams); } catch { return {}; } };
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+      const tag = width + '/' + theme;
+      const {ctx, frame, errors} = await openBook(browser, width, height, [], ranged(), theme);
+      try {
+        const card = frame.locator('.clipping.moment[data-moment="m01"]').first();
+        const play = card.locator('.media-links button.media-play-btn');
+        assert.equal((await play.textContent()).trim(), '▶ 재생 · 시작 0:42', tag + ' 단추가 저장한 시작을 알린다');
+        await play.click();
+        const frameSrc = () => card.locator('iframe.yt-frame').getAttribute('src');
+        await card.locator('iframe.yt-frame').waitFor({ state: 'attached', timeout: 10000 });
+        const first = query(await frameSrc());
+        assert.equal(first.start, '42', tag + ' 저장한 시작(42초)부터 재생한다 — ' + JSON.stringify(first));
+        assert.equal(first.end, '68', tag + ' 저장한 끝(68초)에서 멈춘다 — ' + JSON.stringify(first));
+        const fromStart = card.locator('[data-yt-from-start]');
+        assert.equal(await fromStart.count(), 1, tag + ' 처음부터 보기 단추');
+        await fromStart.click();
+        await frame.waitForFunction(() => {
+          const f = document.querySelector('.clipping.moment[data-moment="m01"] iframe.yt-frame');
+          try { return !!f && new URL(f.src).searchParams.get('start') !== '42'; } catch { return false; }
+        }, null, { timeout: 10000 });
+        const again = query(await frameSrc());
+        assert.ok(!again.start || again.start === '0', tag + ' 처음부터 보기는 0초부터 — ' + JSON.stringify(again));
+        assert.equal(again.end, undefined, tag + ' 처음부터 보기는 끝 없이 — ' + JSON.stringify(again));
+        assert.equal(await frame.locator('iframe.yt-frame').count(), 1, tag + ' 재생기는 하나뿐이다');
+        assert.equal(await fromStart.count(), 0, tag + ' 처음부터 보기 단추는 쓰고 나면 걷힌다');
+        assert.deepEqual(errors, [], tag + ' 화면 오류 없음');
+      } finally { await ctx.close(); }
+      const only = await openBook(browser, width, height, [], startOnly(), theme);
+      try {
+        const card = only.frame.locator('.clipping.moment[data-moment="m01"]').first();
+        await card.locator('.media-links button.media-play-btn').click();
+        await card.locator('iframe.yt-frame').waitFor({ state: 'attached', timeout: 10000 });
+        const src = await card.locator('iframe.yt-frame').getAttribute('src');
+        assert.equal(query(src).start, '42', tag + ' 끝 없이 시작만 저장해도 그 시작부터 — ' + src);
+        assert.deepEqual(only.errors, [], tag + ' 화면 오류 없음(시작만)');
+      } finally { await only.ctx.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
+// #1920 5: 설정의 '페이지 넘김'이 책에 닿는다. 셸이 책이 뜰 때마다 보내는 값과 설정 단추가 보내는 값 둘 다를 실제 셸에서 본다.
+// 예전에는 셸이 저장값을 'on'과 견줘 늘 'false'를 보내, 부드럽게를 골라도 책이 뜰 때마다 종이 넘김으로 돌아갔다.
+test('#1920 5 페이지 넘김 설정이 책에 닿는다(1440·390 × 밤·정원)', {
+  skip: skip || !REQUIRE ? skip || 'LT_BOOK_584_REQUIRE=1 일 때 실행' : false, timeout: 240000
+}, async () => {
+  if (skip) assert.fail(skip);
+  const { createTree: makeTree, addMoment: growTree } = await import('../public/v41/domain.mjs');
+  const { serve: serveApp } = await import('./helpers/screen-audit.mjs');
+  const { openHeaderSettings } = await import('./helpers/shell-states.mjs');
+  const { ownerSelectionRoute } = await import('../public/v41/selection-location.mjs');
+  let tree = makeTree({subject:'넘김',title:'넘김 시험',note:'',emotion:'설렘',date:'2026-11-01',url:''},'2026-11-01T00:00:00Z');
+  for (let i = 2; i <= 6; i++) tree = growTree(tree, {title:'넘김 순간 ' + i,note:'',emotion:'설렘',date:'2026-11-0' + i,url:''}, tree.moments.at(-1).id, '2026-11-0' + i + 'T00:00:00Z');
+  tree.openView = 'book';
+  const app = await serveApp();
+  const origin = 'http://127.0.0.1:' + app.address().port;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+      const tag = width + '/' + theme;
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'no-preference' });
+      try {
+        await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.pageTurn', 'smooth'); localStorage.setItem('lt41.tips.firstTree', '1'); } catch {} }, theme);
+        await ctx.route('**/api/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+        await ctx.route('**/api/account', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, subject: '시험계정' }) }));
+        await ctx.route('**/api/workspace**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree], prefs: { theme } }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-15T09:00:00.000Z' }) }));
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(String(e.message || e)));
+        await page.goto(origin + '/v41/?account=1' + ownerSelectionRoute({ view: 'book', treeId: tree.id, momentId: tree.moments[0].id }), { waitUntil: 'load' });
+        await waitForShownScreen(page, { path: 'track59-sketchbook' }, 15000);
+        const bookFrame = () => page.frames().filter(f => /track59-sketchbook/.test(f.url())).at(-1);
+        await page.waitForFunction(() => {
+          const f = [...document.querySelectorAll('#view, #view-next')].find(x => !x.hidden && x.getClientRects().length > 0);
+          try { return !!f?.contentWindow?.__TRACK59__?.getState && !!f.contentDocument.getElementById('nextBtn'); } catch { return false; }
+        }, null, { timeout: 15000 });
+        // 셸은 책이 뜰 때 넘김 값을 보내고 1.6초 뒤 날짜 표기를 한 번 더 보낸다 — 그 뒤에 넘긴다.
+        await page.waitForTimeout(1900);
+        // 넘김 하나의 모양: 부드럽게는 종이(#flipSheet)에 reduced(교차 페이드)가 붙고, 종이처럼은 붙지 않고 rotateY로 돈다.
+        const turnKind = async () => {
+          const frame = bookFrame();
+          const kind = await frame.evaluate(async () => {
+            const sheet = document.getElementById('flipSheet'), before = window.__TRACK59__.getState().page;
+            const next = document.getElementById('nextBtn');
+            if (next.disabled) document.getElementById('prevBtn').click(); else next.click();
+            let seen = '';
+            for (let i = 0; i < 60 && !seen; i++) {
+              if (sheet.classList.contains('active')) seen = sheet.classList.contains('reduced') ? 'smooth' : 'paper';
+              else await new Promise(requestAnimationFrame);
+            }
+            for (let i = 0; i < 120; i++) {
+              const s = window.__TRACK59__.getState();
+              if (s.page !== before && s.machineState === 'IDLE' && !s.queued) break;
+              await new Promise(requestAnimationFrame);
+            }
+            return seen;
+          });
+          return kind;
+        };
+        assert.equal(await turnKind(), 'smooth', tag + ' 부드럽게로 저장해 둔 채 책을 열면 부드럽게 넘긴다(책이 뜰 때 셸이 보낸 값)');
+        // 설정 창에서 종이처럼으로 바꾸면 열린 책이 다음 넘김부터 종이 넘김이다.
+        for (const [value, expected] of [['paper', 'paper'], ['smooth', 'smooth']]) {
+          await openHeaderSettings(page);
+          await page.locator('#account-settings[open]').waitFor({ state: 'visible', timeout: 10000 });
+          const choice = page.locator('[data-page-turn="' + value + '"]');
+          // 페이지 넘김 줄이 든 설정 묶음(탭)을 먼저 고른다.
+          const panelId = await choice.evaluate(el => el.closest('[role="tabpanel"]')?.id || '');
+          if (panelId) await page.locator('#account-settings [role="tab"][aria-controls="' + panelId + '"]').click();
+          // 화면 묶음의 '더 보기' 접힘 안에 있다 — 닫혀 있으면 펼친다.
+          const fold = page.locator('#account-settings-screen-more');
+          if (await fold.count() && !(await fold.evaluate(d => d.open))) await fold.locator(':scope > summary').click();
+          await choice.scrollIntoViewIfNeeded();
+          await choice.click();
+          assert.equal(await choice.getAttribute('aria-checked'), 'true', tag + ' 설정 단추 ' + value);
+          await page.keyboard.press('Escape');
+          await page.locator('#account-settings').evaluate(d => new Promise(resolve => { if (!d.open) resolve(); else d.addEventListener('close', () => resolve(), { once: true }); }));
+          await page.waitForTimeout(200);
+          assert.equal(await turnKind(), expected, tag + ' 설정을 ' + value + '로 바꾼 뒤 넘김');
+        }
+        assert.deepEqual(errors, [], tag + ' 화면 오류 없음');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await browser.close();
+    await new Promise(resolve => app.close(resolve));
+  }
+});
