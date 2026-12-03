@@ -922,6 +922,7 @@ function applyViewLayout(animated = false) {
    사용자가 옮기거나 확대한 자리는 트리별로 기억해 같은 트리로 돌아오면 그대로 연다(컴퓨터만, 휴대폰은 지금처럼 고른 순간). */
 let viewMode = 'start',
   userView = null,
+  userMoved = false,
   viewSaveTimer = 0,
   worldSize = { w: 2400, h: 2200 };
 // 순간이 기본 무대 밖(아래 줄)까지 놓이면 판을 늘린다. DOM을 읽지 않는 가벼운 계산이라 화면을 옮길 때마다 불러도 된다.
@@ -1548,6 +1549,7 @@ function noteUserView() {
   let vw = viewport.clientWidth,
     vh = viewport.clientHeight;
   userView = { cx: (vw / 2 - view.x) / view.z, cy: (vh / 2 - view.y) / view.z, z: view.z };
+  userMoved = true;
   viewMode = 'user';
   clearTimeout(viewSaveTimer);
   viewSaveTimer = setTimeout(() => writeBoardView(userView), 400);
@@ -1618,7 +1620,8 @@ function boardStartViewInner() {
     world: worldSize,
     focusId: LTDEMO.get?.(),
     firstId: moments.find(m => m.first)?.id,
-    saved
+    saved,
+    fitSaved: !userMoved
   });
   // #987: 날짜순 첫 화면은 첫 줄과 핀이 제목 아래에서 시작한다. 직접 옮긴 판은 유지한다.
   if (
@@ -2031,6 +2034,7 @@ $('#openMoment').onclick = () => openViewer(selected);
 // 전체 보기는 '처음으로' 돌아가는 단추이기도 하다: 기억한 자리를 지운다(다음에 열면 읽을 수 있는 처음 자리).
 function fitAllByUser() {
   userView = null;
+  userMoved = false;
   clearTimeout(viewSaveTimer);
   writeBoardView(null);
   fitAll(true);

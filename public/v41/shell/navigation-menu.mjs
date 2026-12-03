@@ -59,21 +59,32 @@ export function createNavigationMenu(ctx){
    // #380 2번: 접기 메뉴도 맨 위 메뉴와 같은 구조 — 첫 화면(로고)·둘러보기 · 서재·책·보드·지도 · 순간 추가.
    // 261117 대표 확정: 서재가 탭 줄 [서재][책][보드][지도]의 첫 자리 — 접기 메뉴도 같은 순서를 미러한다.
    // #458: 지금 보고 있는 화면 항목에 aria-current를 남긴다(메뉴를 열 때마다 다시 만들어 지금 상태를 반영한다).
+   // #1942 32번: 넓은 화면에서 머리줄 탭이 실제로 보이면(창에 덮이지 않고 탭 줄 안에 보이면) ☰ 메뉴에 같은 탭을 또 두지 않는다.
+   // 휴대폰, 탭 줄이 창에 덮였을 때, 탭 줄에서 밀려 안 보이는 탭은 지금처럼 메뉴에 둔다. 로고뿐인 '첫 화면'은 그대로 둔다.
+   const inHeader=tab=>{
+    if(phone||!tab||tab.hidden)return false;
+    const r=tab.getBoundingClientRect();
+    if(r.width<1||r.height<1)return false;
+    const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+    return !!hit&&(hit===tab||tab.contains(hit));
+   };
+   const viewTab=file=>ctx.$('tree-views').querySelector('[data-view="'+file+'"]');
    add('첫 화면',()=>document.querySelector('.brand').click(),!explore&&ctx.current==='src064-orbit.html');
-   const discoverItem=add('둘러보기',()=>$('community-menu').click(),explore,true);
-   // #1285 11번: 390에서는 접힌 메뉴 안에서도 둘러보기를 테두리·나침반으로 구분한다.
-   discoverItem.classList.add('lt-discover-item');
-   const compass=ctx.$('community-menu')?.querySelector('.header-compass');
-   if(compass)discoverItem.prepend(compass.cloneNode(true));
+   if(!inHeader($('community-menu'))){
+    const discoverItem=add('둘러보기',()=>$('community-menu').click(),explore,true);
+    // #1285 11번: 390에서는 접힌 메뉴 안에서도 둘러보기를 테두리·나침반으로 구분한다.
+    discoverItem.classList.add('lt-discover-item');
+    const compass=ctx.$('community-menu')?.querySelector('.header-compass');
+    if(compass)discoverItem.prepend(compass.cloneNode(true));
+   }
    // 2026-11-23: 모바일 접기 메뉴도 머리줄 탭과 같은 동작 — 로그아웃이면 해당 빈 화면을 연다.
    // 일반 공유와 방문 서재의 구분은 머리줄 탭의 표시·이동 규칙을 그대로 쓴다.
-   const shelfTab=ctx.$('tree-views').querySelector('[data-view="track32-bookshelf.html"]');
-   if(shelfTab && !shelfTab.hidden)add('서재',()=>shelfTab.click(),!explore&&ctx.current==='track32-bookshelf.html',true);
-   // 2026-11-17 대표 결정: 트리 0개여도 네 화면이 모두 열리므로 접기 메뉴에서도 책·보드·지도를 늘 둔다.
-   add('트리',()=>(0,ctx.show)('track61-tree.html',true,'',true),!explore&&ctx.current==='track61-tree.html',true);
-   add('보드',()=>(0,ctx.show)('track58-pinboard.html',true,'',true),!explore&&ctx.current==='track58-pinboard.html',true);
-   add('책',()=>(0,ctx.show)('track59-sketchbook.html',true,'',true),!explore&&ctx.current==='track59-sketchbook.html',true);
-   add('지도',()=>(0,ctx.show)('track56-network.html',true,'',true),!explore&&ctx.current==='track56-network.html',true);
+   const shelfTab=viewTab('track32-bookshelf.html');
+   if(shelfTab && !shelfTab.hidden && !inHeader(shelfTab))add('서재',()=>shelfTab.click(),!explore&&ctx.current==='track32-bookshelf.html',true);
+   // 2026-11-17 대표 결정: 트리 0개여도 네 화면이 모두 열리므로 접기 메뉴에서도 책·보드·지도를 늘 둔다(머리줄에 보이는 탭은 위 #1942 규칙대로 뺀다).
+   for(const [label,file] of [['트리','track61-tree.html'],['보드','track58-pinboard.html'],['책','track59-sketchbook.html'],['지도','track56-network.html']]){
+    if(!inHeader(viewTab(file)))add(label,()=>(0,ctx.show)(file,true,'',true),!explore&&ctx.current===file,true);
+   }
     if(phone&&ctx.source!=='share')add('＋ 순간 추가',()=>{
      if(!owned){ctx.loginPrompt.requireLogin();return;}
      $('write-menu').click();

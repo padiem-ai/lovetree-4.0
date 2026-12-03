@@ -732,6 +732,7 @@ body:has(#header-overflow.is-open,#account-popover:not([hidden])) .updates-card{
  body.lt-fab-ok.lt-sheet-open #mobile-add{display:none}
  body.lt-fab-ok.lt-layer-open #mobile-add{display:none}
  body.lt-fab-ok.lt-fab-over-media #mobile-add{visibility:hidden}
+ body.lt-fab-ok.lt-fab-over-control #mobile-add{visibility:hidden}
  /* 화면마다 아래쪽에 이미 있는 단추·탭 위로 올린다. bottom을 바꾸지 않고 transform만 쓰므로 전환 CLS가 생기지 않는다. */
  /* ＋ 높이 56px, 화면 끝에서 12px, 내용과 16px를 스크롤 끝에서 확보한다. */
  body.lt-fab-ok:is([data-fab-lift="book"],[data-fab-lift="board"],[data-fab-lift="shelf"]){
@@ -1224,6 +1225,8 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 /* 2026-11-17 대표 결정: 트리 0개 계정의 서재 빈 상태는 '+ 새 트리' 빈 책과 같은 점선 모양으로 둔다. */
 #empty[data-empty-view=shelf] .empty-tree-art,#empty[data-empty-failed] .empty-tree-art{display:none}
 #empty[data-empty-failed] h1,#empty[data-empty-failed] p{word-break:keep-all}
+/* #1942 16번: 빈 트리·보드·책·지도의 '＋ 첫 순간 추가'는 첫 화면 빈 계정의 '첫 순간 추가'와 같은 순간 추가 장미색·글자 14px을 쓴다(#1246 같은 동작은 같은 장미색). */
+#empty[data-empty-add] #empty-records{background:var(--lt-cta-rose);color:var(--lt-cta-white);font-size:14px}
 #empty[data-empty-view=shelf] #empty-records{display:flex;align-items:center;justify-content:center;width:180px;height:250px;margin:12px auto 0;border:2px dashed var(--lt-line,rgba(255,255,255,.3));border-radius:12px;background:rgba(255,255,255,.05);color:var(--lt-pearl);font-size:16px}
 html[data-lt-theme=garden] #empty[data-empty-view=shelf] #empty-records{background:rgba(73,61,58,.05);border-color:var(--lt-line-paper);color:var(--lt-ink)}
 /* 2026-11-17 대표 지적: 390 빈 상태의 세로 카드 그림이 새 소식 카드·알림에 닿는다 — 그림을 줄이고 위로 올려 단추까지 안전 구역에 둔다. */
@@ -1749,6 +1752,9 @@ body.home-screen .updates-card:not([hidden]){
 @media(min-width:900px){
   .account-settings-surface,.updates-surface{box-sizing:border-box;padding:24px;background:var(--lt-stage-2);border:1px solid var(--lt-line);border-radius:var(--lt-r-card);box-shadow:0 12px 30px #0002}
   .account-settings-surface{margin-inline:-24px}
+  /* #1942 15번: 탭을 바꿔도 창 자리·크기가 같다 — 내용이 짧은 탭도 창 높이를 다 쓰고(탭 목록이 위아래로 옮겨 가지 않음), 긴 탭은 지금처럼 창이 굴린다. */
+  .account-settings-surface{min-height:100%;display:flex;flex-direction:column}
+  .account-settings-surface>.settings-layout{flex:1 0 auto}
   .updates-surface{max-width:1010px;margin-inline:auto}
 }
 .account-popover{max-height:calc(100dvh - 88px - env(safe-area-inset-bottom,0px));overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;align-content:start;grid-auto-rows:max-content}
