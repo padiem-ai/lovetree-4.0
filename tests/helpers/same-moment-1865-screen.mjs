@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,mkdirSync} from 'node:fs';
@@ -203,7 +204,7 @@ test('#1865 three real surfaces, click-through, zero hidden and captures night/g
   console.log('SAME_MOMENT_SCREEN_MATRIX',JSON.stringify(rows));
   assert.equal(rows.filter(row=>row.width&&row.theme!=='baseline').length,4);
   assert.equal(errors.length,0,'page errors: '+errors.join(' | '));
- }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+ }finally{await closeAll(()=>browser.close(),()=>closeServer(server));}
 });
 
 
@@ -358,5 +359,5 @@ test('#1865 public book, tree, board and map show the line once, in every public
     assert.equal(await map.evaluate(()=>document.querySelector('#ltViewer')?.classList.contains('open')),true,'Esc closed only the list on the map too');
    }finally{await ctx.close();}
   }
- }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+ }finally{await closeAll(()=>browser.close(),()=>closeServer(server));}
 });

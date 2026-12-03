@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -105,7 +106,7 @@ test('#1515 가로 순간 영상과 조작 줄·반응 막대가 겹치지 않�
     }
    }finally{await context.close();}
   }
- }finally{await browser.close();await new Promise(ok=>server.close(ok));}
+ }finally{await closeAll(()=>browser.close(),()=>closeServer(server));}
  assert.deepEqual(failures,[]);
 });
 
@@ -243,7 +244,7 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
     console.log('#1441',key,'PASSED',JSON.stringify({tabs:treeRect,rail:names}));
    }finally{await context.close();}
   }
- }finally{await browser.close();await new Promise(ok=>server.close(ok));}
+ }finally{await closeAll(()=>browser.close(),()=>closeServer(server));}
 });
 
 
@@ -320,7 +321,7 @@ test('#1842 viewer hide flows on phone and desktop in both themes',{skip:browser
     console.log('#1842',width,theme,'PASS');
    }finally{await context.close();}
   }
- }finally{await browser.close();await new Promise(ok=>server.close(ok));}
+ }finally{await closeAll(()=>browser.close(),()=>closeServer(server));}
 });
 
 test('#1863 360·390·844 쇼츠 공통 메뉴와 범위 초기화 배치 계약', {skip:browserUnavailable,timeout:240000},async()=>{
@@ -406,6 +407,6 @@ test('#1863 360·390·844 쇼츠 공통 메뉴와 범위 초기화 배치 계약
     }
    }finally{await context.close();}
   }
- }finally{await browser.close();await new Promise(ok=>server.close(ok));}
+ }finally{await closeAll(()=>browser.close(),()=>closeServer(server));}
  assert.deepEqual(issues,[],issues.join('\n'));
 });

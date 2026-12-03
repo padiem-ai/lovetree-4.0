@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 // #1605: 기존 기준·기다림값을 변경하지 않는 새 브라우저 회귀 시험.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,7 +40,7 @@ async function setup(browser,base,{width=390,height=844,theme='garden',count=40}
 test('#1605 40개 첫 보기: 누를 수 있는 카드 크기이고 전체 맞춤은 전체 단추로만', {skip:missing},async t=>{
  const server=await serve({}, {port});
  const browser=await chromium.launch({headless:true});
- t.after(async()=>{await browser.close();await new Promise(r=>server.close(r))});
+ t.after(async()=>{await closeAll(()=>browser.close(),()=>closeServer(server))});
  const base='http://127.0.0.1:'+server.address().port;
  for(const count of [5,40,120]){
   await t.test(String(count),async()=>{

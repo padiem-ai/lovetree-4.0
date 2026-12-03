@@ -15,8 +15,9 @@
 #   /usr/local/sbin/lovetree-api-autodeploy status
 #   /usr/local/sbin/lovetree-api-autodeploy run
 #   LOVETREE_DEPLOY_LOCK_HELD=0 ...   # 일반 run
-#   AUTODEPLOY_ACCEPT_MIGRATIONS=1 /usr/local/sbin/lovetree-api-autodeploy run
-#     ↑ 사람이 migration 적용을 확인한 뒤 1회만. 기본값은 0(금지).
+#   AUTODEPLOY_ACCEPT_MIGRATIONS=<NEEDS_MANUAL_MIGRATION 줄의 40자 SHA> /usr/local/sbin/lovetree-api-autodeploy run
+#     ↑ 사람이 그 SHA의 migration 적용을 확인한 뒤 1회만. 허용은 SHA 하나에 묶인다: 실행 때의 main이 그 SHA와
+#       다르면(확인하지 않은 migration이 더 들어왔으면) 설치하지 않고 다시 멈춘다. 1 같은 값은 거부한다. 기본값은 빈 값(금지).
 set -euo pipefail
 # 서비스 사용자(lovetree-api)가 설치 트리를 읽을 수 있도록 022로 돈다.
 # 상태 파일은 0600, 백업 tar도 0600으로 따로 닫는다.
@@ -45,16 +46,23 @@ node_bin=${AUTODEPLOY_NODE:-/usr/local/bin/node}
 npm_bin=${AUTODEPLOY_NPM:-npm}
 systemctl_bin=${AUTODEPLOY_SYSTEMCTL:-systemctl}
 install_sh=${AUTODEPLOY_INSTALL_SH:-}
-accept_migrations=${AUTODEPLOY_ACCEPT_MIGRATIONS:-0}
+accept_migrations=${AUTODEPLOY_ACCEPT_MIGRATIONS:-}
 
 command=${1:-run}
 shift || true
 for arg in "$@"; do
   case "$arg" in
-    --accept-migrations) accept_migrations=1 ;;
+    --accept-migrations=*) accept_migrations=${arg#--accept-migrations=} ;;
+    --accept-migrations) log "AUTODEPLOY=FAIL stage=accept_needs_sha hint=--accept-migrations=<NEEDS_MANUAL_MIGRATION의 sha>"; exit 2 ;;
     *) log "AUTODEPLOY=FAIL stage=invalid_argument arg=$arg"; exit 2 ;;
   esac
 done
+
+# 허용 표시는 SHA 하나에 묶는다. 1 같은 값은 어느 SHA인지 알 수 없으므로 거부한다.
+if [[ -n "$accept_migrations" && ! "$accept_migrations" =~ ^[0-9a-f]{40}$ ]]; then
+  log "AUTODEPLOY=FAIL stage=accept_invalid reason=sha_required"
+  exit 2
+fi
 
 # .env에서 출처 확인 공유 값을 읽는다(없으면 빈 값). 값은 출력하지 않는다.
 proxy_proof() {
@@ -156,18 +164,25 @@ fi
 
 mapfile -t changed < <(git -C "$repo" diff --name-only "$installed" "$target")
 
-# ── DB 변경은 자동 설치 금지. 사람이 migration을 적용한 뒤 --accept-migrations로 1회 연다.
+# ── DB 변경은 자동 설치 금지. 사람이 이 SHA의 migration을 적용한 뒤, 같은 SHA를 적어 1회만 연다.
 has_migration=0
 for file in "${changed[@]}"; do
   case "$file" in
     server/db/migrations/*|server/db/schema.sql) has_migration=1 ;;
   esac
 done
-if (( has_migration )) && (( accept_migrations == 0 )); then
+if (( has_migration )) && [[ "$accept_migrations" != "$target" ]]; then
   state_write last_checked_at="$(now)" checked_sha="$target" target_sha="$target" \
     installed_sha="$installed" result=needs_manual_migration failed_stage=manual_migration_required
   log "AUTODEPLOY=NEEDS_MANUAL_MIGRATION sha=$target from=$installed files=$(printf '%s,' "${changed[@]}" | tr -d '\n')"
+  if [[ -n "$accept_migrations" ]]; then
+    log "AUTODEPLOY=ACCEPT_MISMATCH accepted=$accept_migrations target=$target 허용한 SHA가 지금 main과 다르다. 새로 들어온 migration은 확인하지 않았으므로 설치하지 않는다."
+  fi
+  log "AUTODEPLOY=GUIDE 사람이 이 SHA($target)의 migration 적용을 확인한 뒤 한 번만 실행: AUTODEPLOY_ACCEPT_MIGRATIONS=$target /usr/local/sbin/lovetree-api-autodeploy run (main이 더 새 커밋으로 바뀌면 이 값은 쓸 수 없다)"
   exit 0
+fi
+if (( has_migration )); then
+  log "AUTODEPLOY=STEP migration_accepted sha=$target"
 fi
 
 # ── API 설치와 무관한 변경(프런트만 등)은 상태만 갱신한다.

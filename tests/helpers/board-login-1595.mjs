@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 import assert from 'node:assert/strict';
 import {serve} from './screen-audit.mjs';
 import {createTree,addMoment} from '../../src/domain.js';
@@ -131,5 +132,5 @@ async function run(w,h,theme,n){
 try{
  for(const [w,h] of [[390,844],[844,390],[1440,900],[2560,1440]])for(const theme of ['night','garden'])for(const n of [5,30])await run(w,h,theme,n);
  return {rows,logos,errors};
-}finally{await browser.close();await new Promise(r=>server.close(r))}
+}finally{await closeAll(()=>browser.close(),()=>closeServer(server))}
 }
