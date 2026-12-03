@@ -116,3 +116,180 @@ test('orderedTrees: 저장한 순서를 앞에 두고 없는 트리는 기존 �
   assert.deepEqual(orderedTrees(trees, ['b', 'b', 'b']).map(t => t.id), ['b', 'a', 'c'], '같은 id가 여러 번 저장돼도 한 번만 쓴다');
   assert.deepEqual(orderedTrees(null, ['a']), [], '목록이 없으면 빈 값을 돌려준다');
 });
+
+// ---------------------------------------------------------------------------------------------
+// #1871 첫 화면 후보 판정: 순간이 많아도 같은 카드가 같은 순서로 나오고, 같은 계산을 순간 수만큼만(또는 필요한 만큼만) 한다.
+// 시간을 재지 않고 계산 횟수를 센다(시간 시험은 흔들린다). 예전 방식은 아래 old* 함수에 그대로 옮겨 두고 새 결과와 글자까지 견준다.
+import { cardOf, homeMomentCards, HOME_ORBIT_LIMIT, HOME_TEXT_LIMIT, HOME_PHOTO_MIN } from '../v41/home-moments.js';
+import { homeCardsPlan } from '../v41/home-cards.js';
+import { pickerLabel, isInboxTree } from '../public/v41/inbox-model.mjs';
+
+const ORIGIN = 'https://lovetree.test';
+const textOf = value => (typeof value === 'string' ? value.trim() : '');
+
+function oldHomeMomentCards(context, limit, youtube) {
+  const trees = Array.isArray(context?.trees) ? context.trees : (context?.tree ? [context.tree] : []);
+  const photos = [], memos = [], seen = new Set();
+  for (const treeItem of trees) {
+    const treeId = textOf(treeItem?.id);
+    if (!treeId || !Array.isArray(treeItem.moments)) continue;
+    for (const item of treeItem.moments) {
+      const id = textOf(item?.id);
+      if (!id || !textOf(item?.title)) continue;
+      const key = treeId + '/' + id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const card = cardOf(treeId, item, ORIGIN, youtube);
+      (card.image ? photos : memos).push(card);
+    }
+  }
+  const recent = (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt);
+  photos.sort(recent);
+  memos.sort(recent);
+  return { photos: photos.slice(0, limit), memos: memos.slice(0, limit) };
+}
+
+function oldMomentListEntries({ trees, youtube }) {
+  const entries = [];
+  for (const treeItem of trees) {
+    const treeId = textOf(treeItem?.id);
+    if (!treeId || !Array.isArray(treeItem.moments)) continue;
+    const label = pickerLabel(treeItem);
+    for (const item of treeItem.moments) {
+      const id = textOf(item?.id);
+      if (!id) continue;
+      const nextReasons = treeItem.moments.filter(next => next.parentId === id).map(next => textOf(next?.relation)).filter(Boolean);
+      entries.push({
+        ...cardOf(treeId, item, ORIGIN, youtube),
+        note: textOf(item?.note), relation: textOf(item?.relation),
+        whyNext: nextReasons.join(' / ') || textOf(item?.whyNext),
+        treeLabel: label, inbox: isInboxTree(treeItem), subject: label
+      });
+    }
+  }
+  return entries.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+}
+
+function oldPlan(mode, context, youtube, limit) {
+  const { photos, memos } = oldHomeMomentCards(context, limit, youtube);
+  if (mode === 'mine') {
+    const cards = [...photos, ...memos.slice(0, HOME_TEXT_LIMIT)].slice(0, limit);
+    return { kind: cards.length ? 'mine' : 'mine-empty', cards, examples: 0 };
+  }
+  if (photos.length < HOME_PHOTO_MIN) return { kind: 'mix-empty', cards: [], examples: limit };
+  const cards = [...photos, ...memos.slice(0, HOME_TEXT_LIMIT)].slice(0, limit);
+  return { kind: 'mix', cards, examples: Math.max(0, limit - cards.length) };
+}
+
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+// 같은 시각이 많이 겹치고(안정 정렬 확인), 같은 id·빈 제목·빈 시각·읽을 수 없는 시각·사진·영상 링크·글만 있는 순간이 섞인 계정.
+function mixedAccount(seed, { trees = 4, perTree = 30 } = {}) {
+  const random = seeded(seed), pick = list => list[Math.floor(random() * list.length)];
+  const stamps = ['2026-11-01T00:00:00Z', '2026-11-02T00:00:00Z', '2026-11-03T00:00:00Z', '2026-11-04T10:00:00Z', '', 'not a date'];
+  const list = [];
+  for (let t = 0; t < trees; t += 1) {
+    const moments = [];
+    for (let i = 0; i < perTree; i += 1) {
+      const kind = pick(['photo', 'photo', 'youtube', 'youtube', 'memo', 'memo', 'bare']);
+      const id = random() < 0.08 && moments.length ? moments[0].id : 'm' + t + '_' + i;
+      const item = {
+        id: random() < 0.05 ? ' ' + id + ' ' : id,
+        title: random() < 0.06 ? '' : '순간 ' + t + '_' + i,
+        note: random() < 0.5 ? '메모 ' + i : '',
+        createdAt: pick(stamps), parentId: i && random() < 0.7 ? 'm' + t + '_' + Math.floor(random() * i) : null,
+        relation: random() < 0.6 ? '이유 ' + Math.floor(random() * 5) : ''
+      };
+      if (random() < 0.3) item.updatedAt = pick(stamps);
+      if (kind === 'photo') item.mediaMetadata = { thumbnail: '/media/' + t + '_' + i + '.jpg' };
+      if (kind === 'youtube') item.url = 'https://www.youtube.com/watch?v=' + ('v' + t + 'x' + i + 'abcdefghijk').slice(0, 11);
+      moments.push(item);
+    }
+    list.push({ id: 't' + t, title: 't' + t + ' 트리', inbox: t === 1, moments });
+  }
+  return { trees: list };
+}
+
+const youtubeKinds = {
+  자동: { auto: true, describe: url => { const found = /v=([\w-]{11})/.exec(url || ''); return found ? { kind: 'youtube', loadUrl: 'https://i.ytimg.com/vi/' + found[1] + '/hqdefault.jpg' } : null; } },
+  끔: { auto: false, describe: () => null },
+  없음: null
+};
+
+test('#1871 첫 화면 카드 후보: 필요한 만큼만 판정해도 예전 방식과 같은 카드가 같은 순서로 나온다', () => {
+  let seen = 0;
+  for (let seed = 1; seed <= 24; seed += 1) {
+    const context = mixedAccount(seed, { trees: 1 + (seed % 4), perTree: 12 + seed * 3 });
+    for (const [name, youtube] of Object.entries(youtubeKinds)) {
+      for (const limit of [3, 5, HOME_ORBIT_LIMIT]) {
+        const label = '계정 ' + seed + ' · 영상 ' + name + ' · ' + limit + '장';
+        const before = oldHomeMomentCards(context, limit, youtube);
+        assert.deepEqual(homeMomentCards(context, limit, ORIGIN, youtube), before, label + ': 후보 목록');
+        for (const mode of ['mine', 'mix']) {
+          const plan = homeCardsPlan({ mode, loggedIn: true, context, youtube, limit, origin: ORIGIN });
+          const old = oldPlan(mode, context, youtube, limit);
+          assert.deepEqual({ kind: plan.kind, cards: plan.cards, examples: plan.examples }, old, label + ' · ' + mode + ': 궤도 구성');
+        }
+        seen += before.photos.length + before.memos.length;
+      }
+    }
+  }
+  assert.ok(seen > 1000, '시험 자료가 비어 있지 않다(' + seen + ')');
+});
+
+test('#1871 첫 화면 카드 후보: 사진·영상 카드가 한도만큼 차면 나머지 순간은 판정하지 않는다(판정 횟수를 센다)', () => {
+  const moments = Array.from({ length: 2000 }, (_, i) => ({
+    id: 'p' + i, title: '순간 ' + i, createdAt: new Date(Date.UTC(2026, 0, 1) + i * 60000).toISOString(),
+    url: 'https://www.youtube.com/watch?v=' + String(i).padStart(11, 'a')
+  }));
+  const context = { trees: [{ id: 't1', title: '큰 트리', moments }] };
+  let calls = 0;
+  const youtube = { auto: true, describe: url => { calls += 1; const found = /v=([\w-]{11})/.exec(url || ''); return found ? { kind: 'youtube', loadUrl: 'https://i.ytimg.com/vi/' + found[1] + '/hqdefault.jpg' } : null; } };
+  const plan = homeCardsPlan({ mode: 'mix', loggedIn: true, context, youtube, origin: ORIGIN });
+  assert.equal(plan.cards.length, HOME_ORBIT_LIMIT);
+  assert.deepEqual(plan.cards.map(card => card.id), moments.slice(-HOME_ORBIT_LIMIT).reverse().map(item => item.id), '가장 최근 40장이 최근 순으로 나온다');
+  assert.ok(calls <= HOME_ORBIT_LIMIT, '영상 풀이는 카드 한 장에 한 번이고 한도에서 멈춘다 — ' + calls + '번');
+  calls = 0;
+  oldHomeMomentCards(context, HOME_ORBIT_LIMIT, youtube);
+  assert.equal(calls, 2000, '예전 방식은 순간마다 풀었다(센 값이 맞는지 확인)');
+});
+
+test('#1871 첫 화면 카드 후보: 사진·영상이 한도에 못 미치면 최근 글 카드로 빈자리를 채운다(글 카드는 최대 HOME_TEXT_LIMIT장)', () => {
+  const moments = [
+    ...Array.from({ length: 4 }, (_, i) => ({ id: 'p' + i, title: '사진 ' + i, createdAt: '2026-11-0' + (i + 1) + 'T00:00:00Z', mediaMetadata: { thumbnail: '/media/p' + i + '.jpg' } })),
+    ...Array.from({ length: 6 }, (_, i) => ({ id: 'n' + i, title: '글 ' + i, createdAt: '2026-11-1' + i + 'T00:00:00Z' }))
+  ];
+  const plan = homeCardsPlan({ mode: 'mine', loggedIn: true, context: { trees: [{ id: 't1', moments }] }, origin: ORIGIN });
+  assert.deepEqual(plan.cards.map(card => card.id), ['p3', 'p2', 'p1', 'p0', 'n5', 'n4']);
+});
+
+test('#1871 순간 목록: 순간 수가 많아도 이어진 이유를 모으려고 트리를 순간마다 다시 훑지 않는다(읽는 횟수를 센다)', () => {
+  const count = 2000;
+  let reads = 0;
+  const moments = Array.from({ length: count }, (_, i) => {
+    const item = { id: 'm' + i, title: '순간 ' + i, relation: i ? '이유 ' + (i % 7) : '', createdAt: new Date(Date.UTC(2026, 0, 1) + (i % 300) * 60000).toISOString() };
+    const parent = i ? 'm' + (i >> 1) : null;
+    Object.defineProperty(item, 'parentId', { enumerable: true, get() { reads += 1; return parent; } });
+    return item;
+  });
+  const trees = [{ id: 't1', title: '큰 트리', moments }];
+  const entries = momentListEntries({ trees, origin: ORIGIN });
+  assert.equal(entries.length, count);
+  assert.ok(reads <= 3 * count, '부모 id 읽기는 순간당 몇 번뿐이다 — ' + reads + '번(예전 방식은 ' + count * count + '번 이상)');
+  const before = oldMomentListEntries({ trees, youtube: null });
+  assert.equal(JSON.stringify(entries), JSON.stringify(before), '예전 방식과 글자까지 같은 목록(키 순서 포함)');
+});
+
+test('#1871 순간 목록: 여러 트리·같은 시각·같은 id·빈 시각이 섞여도 예전 방식과 같은 항목이 같은 순서로 나온다', () => {
+  for (let seed = 1; seed <= 24; seed += 1) {
+    const context = mixedAccount(seed, { trees: 1 + (seed % 4), perTree: 12 + seed * 3 });
+    for (const [name, youtube] of Object.entries(youtubeKinds)) {
+      const entries = momentListEntries({ trees: context.trees, origin: ORIGIN, youtube });
+      const before = oldMomentListEntries({ trees: context.trees, youtube });
+      assert.equal(JSON.stringify(entries), JSON.stringify(before), '계정 ' + seed + ' · 영상 ' + name);
+    }
+  }
+});

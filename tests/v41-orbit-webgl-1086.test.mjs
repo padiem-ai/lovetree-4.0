@@ -1,7 +1,7 @@
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cardPose,hitProjective,sortPaintOrder} from '../src/views/orbit-canvas.js';
+import {cardPose,hitProjective,sortPaintOrder,alphaBounds} from '../src/views/orbit-canvas.js';
 import {orbitMatrix} from '../src/views/orbit-webgl.js';
 const M=(a,b)=>a.map(row=>b[0].map((_,j)=>row.reduce((sum,v,k)=>sum+v*b[k][j],0)));
 const T=(x,y,z=0)=>[[1,0,0,x],[0,1,0,y],[0,0,1,z],[0,0,0,1]];
@@ -33,6 +33,29 @@ test('#1086 쌓임 순서는 z-index와 DOM 순서를 매번 따른다',()=>{
  assert.deepEqual(order,Array.from({length:28},(_,i)=>i).sort((a,b)=>z[a]-z[b]||a-b));
  z[2]=3000;sortPaintOrder(order,z);assert.equal(order.at(-1),2);
  z[2]=0;sortPaintOrder(order,z);assert.equal(order[0],0);assert.equal(order[1],2);
+});
+
+// #1871: 카드 그림의 알파 바깥 상자 — 낱알마다 캔버스 속성을 읽던 이중 반복을 빠르게 바꿨다. 결과는 예전 반복과 같아야 한다.
+function naiveBounds(data,width,height){let left=width,top=height,right=0,bottom=0;
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++)if(data[(y*width+x)*4+3]){if(x<left)left=x;if(x>=right)right=x+1;if(y<top)top=y;if(y>=bottom)bottom=y+1;}
+ return {left,top,right,bottom};}
+test('#1871 알파 바깥 상자: 예전 낱알 반복과 같은 상자를 돌려준다(빈 그림·한 낱알·꽉 찬 그림·색만 있는 낱알·바이트 어긋남 포함)',()=>{
+ let seed=12345;const random=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;};
+ const make=(w,h,fill,offset=0)=>{const buffer=new ArrayBuffer(offset+w*h*4),data=new Uint8ClampedArray(buffer,offset,w*h*4);fill(data,w,h);return data;};
+ const cases=[
+  ['빈 그림',7,5,()=>{}],['한 낱알(왼쪽 위)',9,6,(d)=>{d[3]=1;}],['한 낱알(오른쪽 아래)',9,6,(d,w,h)=>{d[(w*h-1)*4+3]=255;}],
+  ['꽉 찬 그림',8,8,(d)=>{for(let i=3;i<d.length;i+=4)d[i]=255;}],['한 줄',13,1,(d)=>{d[6*4+3]=9;}],['한 칸 너비',1,11,(d)=>{d[4*4+3]=9;}],
+  ['색만 있고 알파 0',10,10,(d)=>{for(let i=0;i<d.length;i+=4){d[i]=255;d[i+1]=200;d[i+2]=7;}}],
+  ['알파 1(가장 옅은 낱알)',12,9,(d)=>{d[(3*12+5)*4+3]=1;d[(7*12+2)*4+3]=1;}]
+ ];
+ for(let n=0;n<60;n++){const w=1+Math.floor(random()*45),h=1+Math.floor(random()*45),density=random()<.3?0.02:random()<.5?0.3:0.9;
+  cases.push(['무작위 '+n+' ('+w+'x'+h+')',w,h,(d)=>{for(let i=0;i<w*h;i++)if(random()<density){d[i*4]=Math.floor(random()*256);d[i*4+3]=1+Math.floor(random()*255);}}]);}
+ // 가운데만 채워진 큰 판(카드 그림자처럼 가장자리가 비어 있다).
+ cases.push(['가운데 상자 300x200',300,200,(d,w)=>{for(let y=40;y<150;y++)for(let x=70;x<260;x++)d[(y*w+x)*4+3]=200;}]);
+ for(const [name,w,h,fill] of cases)for(const offset of [0,8]){
+  const data=make(w,h,fill,offset);
+  assert.deepEqual(alphaBounds(data,w,h),naiveBounds(data,w,h),name+' · 시작 어긋남 '+offset);
+ }
 });
 
 const {createServer}=await import('node:http');
