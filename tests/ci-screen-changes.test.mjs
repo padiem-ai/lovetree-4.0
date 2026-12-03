@@ -25,7 +25,7 @@ const helpers = new Set(helperFiles(tests));
 const screen = new Set(tests);
 
 test('화면 시험 목록은 워크플로의 화면 잡 구간에서 뽑는다', () => {
-  assert.ok(tests.includes('tests/v41-screen-audit.test.mjs'), '화면 공통 검사기가 목록에 있다');
+  assert.ok(tests.includes('tests/v41-screen-audit-common.test.mjs'), '화면 공통 검사기가 목록에 있다');
   assert.ok(!tests.includes('tests/v41-share-api.test.mjs'), '화면 잡이 실행하지 않는 API 시험은 목록에 없다');
   assert.ok(helpers.has('tests/helpers/screen-audit.mjs'), '화면 시험 파일이 import하는 helpers도 목록에 있다');
 });
@@ -221,21 +221,21 @@ test('#1413 5단계: 옮긴 시험 위치·보드 둘째 잡 고르기·공통 �
   const audit = {};
   for (const s of ['a', 'b', 'c']) {
     const owner = { a: 'screen-common-a', b: 'screen-common-d', c: 'screen-common-b' }[s];
-    const runs = (jobBody(owner).match(/LT_SCREEN_AUDIT_SHARD=\w .*tests\/v41-screen-audit\.test\.mjs/g) || [])
+    const runs = (jobBody(owner).match(/LT_SCREEN_AUDIT_SHARD=\w .*tests\/v41-screen-audit-common\.test\.mjs/g) || [])
       .filter(line => line.startsWith('LT_SCREEN_AUDIT_SHARD=' + s + ' '));
     assert.equal(runs.length, 1, `공통 검사기 ${s}는 검사 파일을 한 번 돈다`);
     assert.ok(runs[0].startsWith(`LT_SCREEN_AUDIT_SHARD=${s} `), `공통 검사기 ${s}는 자기 조합을 고른다`);
     audit[s] = runs[0];
   }
-  // a는 '#657 후속'만 빼고 전부(새 시험도 a), b는 #657 두 시험만, c는 #657 두 시험과 '#657 후속'. 셋을 합치면 파일 전부다.
-  assert.equal((audit.a.match(/--test-(name|skip)-pattern='[^']*'/g) || []).join(' '), "--test-skip-pattern='^#657 후속'", 'a는 #657 후속만 뺀다');
+  // #1961: 파일을 주제별로 나눠 a는 거르지 않고, b는 #657 두 시험만, c는 #657 두 시험만 돈다(후속은 탭 파일로 옮겼다).
+  assert.equal((audit.a.match(/--test-(name|skip)-pattern='[^']*'/g) || []).join(' '), '', 'a는 거르지 않고 파일 묶음을 돈다');
   assert.equal((audit.b.match(/--test-(name|skip)-pattern='[^']*'/g) || []).join(' '), "--test-name-pattern='^#657 화면 공통 검사기'", 'b는 #657 두 시험만 돈다');
   assert.equal((audit.c.match(/--test-(name|skip)-pattern='[^']*'/g) || []).join(' '), "--test-name-pattern='^#657 화면 공통 검사기' --test-name-pattern='^#657 후속'", 'c는 #657 두 시험과 #657 후속을 돈다');
-  const auditSrc = readFileSync(new URL('./v41-screen-audit.test.mjs', import.meta.url), 'utf8');
+  const auditSrc = readFileSync(new URL('./v41-screen-audit-common.test.mjs', import.meta.url), 'utf8');
   const auditNames = [...auditSrc.matchAll(/^test\('([^']+)'/gm)].map((m) => m[1]);
   const shardTests = auditNames.filter((n) => /^#657 화면 공통 검사기/.test(n));
   assert.equal(shardTests.length, 2, '#657 거르기에 걸리는 시험은 조합을 나눠 도는 두 시험뿐이다');
-  const followTests = auditNames.filter((n) => /^#657 후속/.test(n));
+  const followTests = [...readFileSync(new URL('./v41-screen-audit-tabs.test.mjs', import.meta.url), 'utf8').matchAll(/^test\('([^']+)'/gm)].map((m) => m[1]).filter((n) => /^#657 후속/.test(n));
   assert.ok(followTests.length >= 1 && followTests.every((n) => !/^#657 화면 공통 검사기/.test(n)), 'c로 넘긴 #657 후속 시험이 있고 두 거르기는 겹치지 않는다');
   assert.ok(auditSrc.includes('process.env.LT_SCREEN_AUDIT_SHARD'), '두 시험은 shard 환경값으로 조합을 고른다');
   // 겉모습 비교(알림용): deploy 하나만 기다리고, before·after 캡처를 한 단계에서 동시에 찍은 뒤 둘 다 기다린다.
