@@ -407,3 +407,70 @@ test('지도 테마 변경 완료와 추가 프레임의 단일 그리기', { sk
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+// #1919 2: 넓은 화면(1440×900) 지도에서 ⋯ 메뉴가 '내 트리 한눈에' 판의 제목을 가리지 않는다. 메뉴는 제목 아래에 열리고 항목은 그대로다.
+const mapHostPage = (tree) => '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>지도 호스트</title></head><body data-member="in" data-record-source="server"><script>window.LT41={source:"server",writable:true,owned:true,tree:' + JSON.stringify(tree) + ',trees:[' + JSON.stringify(tree) + '],exampleMedia:{},momentId:"m1"};</script><iframe src="/v41/views/track56-network.html" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>';
+async function serveMapHost(tree) {
+  const server = createServer(async (req, res) => {
+    const clean = decodeURIComponent((req.url || '/').split('?')[0]);
+    if (clean === '/__map-host.html') { res.writeHead(200, { 'content-type': MIME['.html'] }); res.end(mapHostPage(tree)); return; }
+    for (const file of [path.join(ROOT, clean), path.join(ROOT, clean, 'index.html')]) {
+      if (path.relative(ROOT, file).startsWith('..')) continue;
+      try {
+        if (!(await stat(file)).isFile()) continue;
+        res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream' });
+        createReadStream(file).pipe(res); return;
+      } catch {}
+    }
+    res.writeHead(404); res.end('not found');
+  });
+  await listenOnSafePort(server, '127.0.0.1');
+  return server;
+}
+for (const appTheme of ['night', 'garden']) {
+  test(`#1919 1440×900 ${appTheme}: 지도 ⋯ 메뉴가 내 트리 한눈에 판 제목을 가리지 않는다`, { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+    if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+    const ids = ['m1', 'm2', 'm3'];
+    const titles = ['Super Shy 무대', 'Ditto 직캠', 'OMG 앵콜'];
+    const tree = { id: 't1', title: '뉴진스 순간', subject: '뉴진스', owned: true,
+      moments: ids.map((id, i) => ({ id, title: titles[i], date: '2026-11-' + String(10 + i).padStart(2, '0'), emotion: '설렘', note: '공연', url: '', parentId: i ? ids[i - 1] : null })),
+      edges: ids.slice(1).map((id, i) => ({ kind: 'parent', from: ids[i], to: id, reason: '이 다음 장면이 궁금해서' })) };
+    const server = await serveMapHost(tree);
+    const base = 'http://127.0.0.1:' + server.address().port;
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      try {
+        await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.momentInfoOpen', '0'); } catch {} }, appTheme);
+        const page = await context.newPage();
+        await page.goto(base + '/__map-host.html', { waitUntil: 'load' });
+        let frame = null;
+        for (let i = 0; i < 80 && !frame; i++) { frame = page.frames().find(f => /track56-network/.test(f.url())); if (!frame) await page.waitForTimeout(250); }
+        assert.ok(frame, '지도 프레임이 열린다');
+        await frame.waitForFunction(() => (window.__lt?.dots?.()?.length || 0) > 0, null, { timeout: 20000 });
+        await page.waitForTimeout(800);
+        await frame.click('#netBgBtn');
+        await frame.waitForSelector('#netBgMenu:not([hidden])', { timeout: 5000 });
+        const g = await frame.evaluate(() => {
+          const R = el => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
+          const ov = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+          const menu = R(document.getElementById('netBgMenu'));
+          const heading = document.querySelector('.lt1359-info h2');
+          return {
+            panelHeading: !!heading,
+            heading: heading ? R(heading) : null,
+            menu,
+            menuCoversHeading: heading ? ov(menu, R(heading)) : null,
+            menuCoversTitle: ov(menu, R(document.getElementById('treeTitleBtn'))),
+            items: [...document.querySelectorAll('#netBgMenu .lt-bg-item')].map(b => b.textContent.trim())
+          };
+        });
+        assert.equal(g.panelHeading, true, '넓은 화면에서 내 트리 한눈에 판 제목이 보인다');
+        assert.equal(g.menuCoversHeading, false, `⋯ 메뉴가 판 제목(y ${Math.round(g.heading?.t)}~${Math.round(g.heading?.b)})을 가리지 않는다(메뉴 y ${Math.round(g.menu.t)}~${Math.round(g.menu.b)})`);
+        assert.ok(g.menu.t >= g.heading.b, '메뉴는 판 제목 아래에서 열린다');
+        assert.equal(g.menuCoversTitle, false, '메뉴가 지도 제목 단추를 가리지 않는다');
+        assert.deepEqual(g.items, ['테마 따라가기', '종이', '밤', '사용법'], '메뉴 항목과 순서는 그대로다');
+      } finally { await context.close(); }
+    } finally { await browser.close(); server.close(); }
+  });
+}
