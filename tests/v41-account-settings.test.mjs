@@ -729,6 +729,8 @@ test('#1977-2 최종 파기만 남은 탈퇴는 같은 창에서도, 설정을 �
       await page.waitForFunction(() => !document.getElementById('account-delete')?.disabled, null, { timeout: 5000 });
       await page.evaluate(() => document.getElementById('account-form').requestSubmit());
       await page.waitForSelector('#lt-confirm[open]');
+      // #1922 48: 위험한 확인은 처음 초점이 취소다. 확인 단추로 초점을 옮긴 뒤 Enter 로 보낸다.
+      await page.evaluate(() => document.getElementById('lt-confirm-ok').focus());
       await page.keyboard.press('Enter');
     };
     const openDelete = async () => {
