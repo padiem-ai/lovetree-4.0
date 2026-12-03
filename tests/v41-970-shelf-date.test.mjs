@@ -536,13 +536,15 @@ test('#1497 서재: 최근 순간 크게 보기 위에 ＋ 단추·알림이 뜨
 import { } from "./helpers/shelf-moment-search-1839.mjs";
 
 
-// #2017 시제품: 서재 책 표지를 대표 순간의 영상 썸네일로, 표지 고르기(⋯ → 표지 바꾸기).
-// 지키는 것: 썸네일이 늦게 와도 색 표지 자리에 그대로 겹쳐 그려 자리 이동(CLS)이 0.01 이하, 제목·순간 수 띠 대비 4.5:1 이상,
-// 영상이 없는 책은 색 표지 그대로, ⋯ '표지 바꾸기'로 고른 순간·장면이 트리 문서(coverMomentId·coverMode·coverScene)로 저장되고 표지가 바뀐다.
-test('#2017 서재 영상 표지: 썸네일이 늦게 와도 자리 이동 0.01 이하, ⋯ 표지 바꾸기로 순간·장면 저장(390·1440 × 밤·정원)', { timeout: 300000 }, async (t) => {
+// #2017 시험 보기(?try=cover-thumb): 서재 책 표지를 대표 순간의 영상 썸네일로, 아래에 같은 표지의 반사, 표지 고르기(⋯ → 표지 바꾸기).
+// 켜짐에서 지키는 것: 썸네일이 늦게 와도 자리 이동(CLS) 0.01 이하, 표지 상자 안 글자·단추 요소 0개, 반사 때문에 생기는 그림 요청 0건(같은 주소는 한 번만),
+// 갈색 막대 0개, 제목은 반사 아래 한 줄(두 번 나오지 않음), ⋯ '표지 바꾸기'로 고른 순간·장면이 트리 문서(coverMomentId·coverMode·coverScene)로 저장되고 표지가 바뀐다.
+// 꺼짐에서 지키는 것: 지금 main 그대로 — 썸네일 표지·반사·표지 바꾸기 입구(서재 ⋯ 메뉴·책 순간 ⋯) 0개, 표지 그림 요청 0건, 표지 위 제목·갈색 막대는 그대로.
+async function coverThumbRun(t, on) {
   if (skip) { if (REQUIRE) assert.fail('화면 시험을 건너뛸 수 없습니다: ' + skip); t.skip(skip); return; }
   const { mkdirSync } = await import('node:fs');
   const path = await import('node:path');
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
   const SHOTS = process.env.LT_2017_SHOTS || '';
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
   const at = '2026-12-01T00:00:00.000Z';
@@ -557,12 +559,12 @@ test('#2017 서재 영상 표지: 썸네일이 늦게 와도 자리 이동 0.01 
   const browser = await chromium.launch({ headless: true });
   try {
     for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
-      const tag = width + '·' + theme;
+      const tag = (on ? '켜짐 ' : '꺼짐 ') + width + '·' + theme;
       let state = { version: 1, trees: [video, plain], prefs: { theme, shelfView: 'shelf' } }, revision = 1;
       const writes = [], thumbs = [];
       const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
       try {
-        await ctx.addInitScript((theme) => { try { localStorage.setItem('lt41.theme', theme); localStorage.setItem('lt41.shelfView', 'shelf'); localStorage.setItem('lt41.tips.firstTree', '1'); } catch {} }, theme);
+        await ctx.addInitScript(([theme, on]) => { try { localStorage.setItem('lt41.theme', theme); localStorage.setItem('lt41.shelfView', 'shelf'); localStorage.setItem('lt41.tips.firstTree', '1'); if (on) localStorage.setItem('lt41.try', '["cover-thumb"]'); } catch {} }, [theme, on]);
         // 화면 안 자리 이동을 모든 문서에서 모은다(입력 직후의 이동은 빼는 CLS 규칙 그대로).
         await ctx.addInitScript(() => {
           window.__cls = 0;
@@ -592,48 +594,76 @@ test('#2017 서재 영상 표지: 썸네일이 늦게 와도 자리 이동 0.01 
         }, null, { timeout: 20000 });
         const frame = page.frames().find((f) => /track32-bookshelf/.test(f.url()));
         const cardOf = (id) => frame.locator('#shelfRail .book-card:has([data-book-id="' + id + '"])');
-        // 썸네일이 오기 전: 영상 책은 색 표지 위에 띠(제목·순간 수)가 이미 있고, 자리를 잡은 뒤의 이동만 센다.
         await frame.evaluate(() => { window.__cls = 0; });
-        await frame.waitForFunction(() => [...document.querySelectorAll('#shelfRail .book-cover-media')].every((img) => img.complete && img.naturalWidth > 0), null, { timeout: 15000 });
-        await frame.waitForTimeout(300);
-        const cls = await frame.evaluate(() => window.__cls);
-        assert.ok(cls <= 0.01, tag + ' 썸네일을 바꿔 낄 때 자리 이동 ' + cls.toFixed(4) + ' (0.01 이하)');
-        const m = await cardOf(video.id).evaluate((card) => {
-          const cover = card.querySelector('.book-cover'), img = card.querySelector('.book-cover-media'), band = card.querySelector('.cover-video-band');
-          // 계산된 색은 rgb() 또는 color(srgb …)로 나온다 — 그라데이션은 맨 아래(첫) 색을 본다.
-          const rgb = (s) => {
-            const a = String(s).match(/rgba?\(([^)]+)\)/), b = String(s).match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/);
-            const ia = a ? a.index : Infinity, ib = b ? b.index : Infinity;
-            if (ia === Infinity && ib === Infinity) return null;
-            return ia < ib ? a[1].split(/[ ,]+/).map((v) => parseFloat(v)) : [b[1], b[2], b[3]].map((v) => parseFloat(v) * 255);
+        await frame.waitForFunction(() => [...document.querySelectorAll('#shelfRail .book-cover-media')].every((img) => img.complete), null, { timeout: 15000 });
+        await frame.waitForTimeout(700);
+        const shape = await frame.evaluate(() => {
+          const covers = [...document.querySelectorAll('#shelfRail .book-cover:not(.book-cover-reflection)')];
+          const shown = (el) => !!el.getClientRects().length && getComputedStyle(el).display !== 'none' && getComputedStyle(el).opacity !== '0';
+          return {
+            flag: document.documentElement.hasAttribute('data-lt-try-cover-thumb'),
+            covers: covers.length,
+            videoCovers: document.querySelectorAll('#shelfRail .book-cover.is-video-cover:not(.book-cover-reflection)').length,
+            reflections: document.querySelectorAll('#shelfRail .book-reflect').length,
+            inCover: covers.reduce((n, c) => n + c.querySelectorAll('span,strong,b,p,h1,h2,h3,button,a,svg').length + (c.textContent.trim() ? 1 : 0), 0),
+            coverTitles: document.querySelectorAll('#shelfRail .cover-title, #shelfRail .cover-name-band').length,
+            bars: [...document.querySelectorAll('.shelf-base')].filter(shown).length + [...document.querySelectorAll('#shelfRail .book-card')].filter((c) => { const a = getComputedStyle(c, '::after'); return a.content !== 'none' && a.display !== 'none' && parseFloat(a.height) > 0; }).length,
+            names: [...document.querySelectorAll('#shelfRail .book-card')].map((c) => [...c.querySelectorAll('*')].filter((e) => e.children.length === 0 && e.textContent.includes('영상 표지 시험')).length).filter(Boolean),
+            cls: window.__cls
           };
-          const lum = ([r, g, b]) => { const c = [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
-          const fg = rgb(getComputedStyle(band).color), bg = rgb(getComputedStyle(band).backgroundImage);
-          const ratio = fg && bg ? (Math.max(lum(fg), lum(bg)) + 0.05) / (Math.min(lum(fg), lum(bg)) + 0.05) : 0;
-          const a = cover.getBoundingClientRect(), b = img.getBoundingClientRect();
-          return { src: img.getAttribute('src'), fit: getComputedStyle(img).objectFit, fills: Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1, band: band?.textContent || '', ratio, coverH: a.height, coverW: a.width };
+        });
+        assert.ok(shape.cls <= 0.01, tag + ' 자리 이동 ' + shape.cls.toFixed(4) + ' (0.01 이하)');
+        assert.deepEqual(errors, [], tag + ' 화면 오류 없음');
+        if (!on) {
+          assert.deepEqual({ flag: shape.flag, videoCovers: shape.videoCovers, reflections: shape.reflections }, { flag: false, videoCovers: 0, reflections: 0 }, tag + ' 썸네일 표지·반사 0개');
+          assert.equal(shape.coverTitles, 2, tag + ' 색 표지 위 제목은 main 그대로');
+          assert.ok(!thumbs.some((p) => /\/(mqdefault|mq[123])\.jpg$/.test(p)), tag + ' 표지 그림 요청 0건 ' + JSON.stringify(thumbs));
+          // 서재 ⋯ 는 main 처럼 트리 관리 창을 곧바로 연다(표지 바꾸기 메뉴 없음).
+          await cardOf(video.id).evaluate((card) => card.classList.add('show-manage'));
+          await cardOf(video.id).locator('[data-manage-id]').click();
+          await page.locator('#tree-manager[open]').waitFor({ state: 'visible', timeout: 10000 });
+          assert.equal(await frame.locator('#bookManageMenu').count(), 0, tag + ' 표지 바꾸기 메뉴 0개');
+          assert.equal(await page.locator('#cover-picker').count(), 0, tag + ' 표지 고르기 창 0개');
+        // 책 안 입구(보고 있는 영상 순간 ⋯ '이 순간을 표지로')도 스위치를 따른다.
+        await page.goto(origin + '/v41/?account=1#my/book?tree=' + video.id + '&moment=' + video.moments[1].id, { waitUntil: 'load' });
+        await page.waitForFunction(() => { const f = [...document.querySelectorAll('#view, #view-next')].find((x) => !x.hidden && x.getClientRects().length); try { return !!f?.contentDocument?.querySelector('.moment-meta'); } catch { return false; } }, null, { timeout: 20000 });
+        const bookMore = await page.evaluate(() => { const f = [...document.querySelectorAll('#view, #view-next')].find((x) => !x.hidden && x.getClientRects().length); return f.contentDocument.querySelectorAll('[data-moment-more]').length; });
+          assert.equal(bookMore, 0, tag + ' 책 순간 ⋯ 입구 0개');
+          continue;
+        }
+        assert.deepEqual({ flag: shape.flag, covers: shape.covers, reflections: shape.reflections }, { flag: true, covers: 2, reflections: 2 }, tag + ' 표지마다 반사 하나');
+        assert.equal(shape.inCover, 0, tag + ' 표지 상자 안 글자·단추 요소 0개');
+        assert.equal(shape.coverTitles, 0, tag + ' 표지 위 제목·띠 0개');
+        assert.equal(shape.bars, 0, tag + ' 갈색 막대 0개');
+        assert.deepEqual(shape.names, [1], tag + ' 제목은 반사 아래 한 번만');
+        const m = await cardOf(video.id).evaluate((card) => {
+          const cover = card.querySelector('.book-cover:not(.book-cover-reflection)'), img = cover.querySelector('.book-cover-media'), mirror = card.querySelector('.book-reflect .book-cover-media'), reflect = card.querySelector('.book-reflect');
+          const a = cover.getBoundingClientRect(), b = img.getBoundingClientRect(), r = reflect.getBoundingClientRect();
+          return { src: img.getAttribute('src'), mirror: mirror?.getAttribute('src'), fit: getComputedStyle(img).objectFit, fills: Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1, ratio: r.height / a.height, below: r.top >= a.bottom - 1, meta: [...card.querySelectorAll('.book-card-meta > span')].map((s) => s.textContent.trim()), metaTop: card.querySelector('.book-card-meta').getBoundingClientRect().top, reflectBottom: r.bottom };
         });
         assert.match(m.src, /\/vi\/AAAAAAAAAAA\/mqdefault\.jpg$/, tag + ' 자동 표지는 첫 영상 순간의 작은 썸네일 — ' + m.src);
+        assert.equal(m.mirror, m.src, tag + ' 반사는 같은 그림 주소');
         assert.equal(m.fit, 'cover', tag + ' 가운데를 잘라 채운다');
         assert.equal(m.fills, true, tag + ' 썸네일이 표지 틀을 꽉 채운다');
-        assert.match(m.band, /영상 표지 시험/, tag + ' 띠에 제목');
-        assert.match(m.band, /3개 순간/, tag + ' 띠에 순간 수');
-        assert.ok(m.ratio >= 4.5, tag + ' 띠 글자 대비 ' + m.ratio.toFixed(2) + ' (4.5 이상)');
-        assert.equal(await cardOf(plain.id).locator('.book-cover-media').count(), 0, tag + ' 영상 없는 책은 색 표지 그대로');
-        // 표지 그림은 작은 썸네일(320×180)만 쓴다(최근 순간 줄·이어 보기 띠의 그림은 이 시험의 대상이 아니다).
+        assert.equal(m.below, true, tag + ' 반사는 표지 아래');
+        const want = width === 390 ? 0.25 : 1 / 3;
+        assert.ok(Math.abs(m.ratio - want) < 0.03, tag + ' 반사 높이 비율 ' + m.ratio.toFixed(3) + ' (기대 ' + want.toFixed(3) + ')');
+        assert.ok(m.metaTop >= m.reflectBottom - 1, tag + ' 글자 줄은 반사 아래');
+        assert.equal(m.meta[0], '영상 표지 시험', tag + ' 첫 줄은 제목');
+        assert.match(m.meta[1], /^3개 순간 · .+ 추가$/, tag + ' 둘째 줄은 순간 수와 날짜 — ' + m.meta[1]);
+        assert.equal(await cardOf(plain.id).locator('.book-cover-media').count(), 0, tag + ' 영상 없는 책은 색 표지(반사도 색)');
+        const counts = thumbs.reduce((acc, p) => (acc[p] = (acc[p] || 0) + 1, acc), {});
+        assert.ok(Object.values(counts).every((n) => n === 1), tag + ' 같은 그림은 한 번만 받는다(반사 때문에 생기는 요청 0건) ' + JSON.stringify(counts));
         const coverSrcs = await frame.evaluate(() => [...document.querySelectorAll('#shelfRail .book-cover-media')].map((img) => img.getAttribute('src')));
         assert.ok(coverSrcs.length > 0 && coverSrcs.every((src) => /\/(mqdefault|mq[123])\.jpg$/.test(src)), tag + ' 표지 썸네일은 작은 크기만 ' + JSON.stringify(coverSrcs));
-        assert.ok(thumbs.includes('/vi/AAAAAAAAAAA/mqdefault.jpg'), tag + ' 표지 썸네일 요청');
         if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'shelf-after-' + width + '-' + theme + '.png') });
-        // ⋯ → 표지 바꾸기 → 둘째 무대 → 장면 2
+        // ⋯ → 표지 바꾸기 → 둘째 무대 → 장면 2. 휴대폰의 길게 누르기와 같은 표시(show-manage)로 ⋯ 를 꺼내 누른다.
         const manage = cardOf(video.id).locator('[data-manage-id]');
-        // 휴대폰의 길게 누르기와 같은 표시(show-manage)로 ⋯ 를 꺼내 누른다.
         await cardOf(video.id).evaluate((card) => card.classList.add('show-manage'));
         await manage.waitFor({ state: 'visible', timeout: 5000 });
         await frame.waitForTimeout(250);
         await manage.click();
         await frame.locator('#bookManageMenu').waitFor({ state: 'visible', timeout: 5000 });
-        if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'shelf-menu-' + width + '-' + theme + '.png') });
         await frame.locator('#bookManageMenu [data-cover-pick]').click();
         const dialog = page.locator('#cover-picker');
         await dialog.waitFor({ state: 'visible', timeout: 10000 });
@@ -643,17 +673,21 @@ test('#2017 서재 영상 표지: 썸네일이 늦게 와도 자리 이동 0.01 
         await dialog.locator('[data-cover-scene="2"]').click();
         await page.waitForFunction(() => window.LT41.trees.some((t) => t.coverScene === 2), null, { timeout: 10000 });
         if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'picker-' + width + '-' + theme + '.png') });
-        await page.waitForFunction(() => true, null, { timeout: 100 });
         for (let i = 0; i < 50 && !writes.some((w) => w.includes('"coverScene":2')); i += 1) await page.waitForTimeout(200);
         assert.ok(writes.some((w) => w.includes('"coverScene":2') && w.includes('"coverMomentId":"' + second + '"')), tag + ' 고른 순간·장면이 저장 요청에 실린다');
         await dialog.locator('.cover-picker-actions [data-cover-close]').click();
         await frame.waitForFunction((id) => /\/vi\/BBBBBBBBBBB\/mq2\.jpg$/.test(document.querySelector('#shelfRail .book-card:has([data-book-id="' + id + '"]) .book-cover-media')?.getAttribute('src') || ''), video.id, { timeout: 10000 });
-        if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'shelf-picked-' + width + '-' + theme + '.png') });
-        assert.deepEqual(errors, [], tag + ' 화면 오류 없음');
+        assert.deepEqual(errors, [], tag + ' 화면 오류 없음(표지 바꾼 뒤)');
+        // 책 안 입구(보고 있는 영상 순간 ⋯ '이 순간을 표지로')도 스위치를 따른다.
+        await page.goto(origin + '/v41/?account=1#my/book?tree=' + video.id + '&moment=' + video.moments[1].id, { waitUntil: 'load' });
+        await page.waitForFunction(() => { const f = [...document.querySelectorAll('#view, #view-next')].find((x) => !x.hidden && x.getClientRects().length); try { return !!f?.contentDocument?.querySelector('.moment-meta'); } catch { return false; } }, null, { timeout: 20000 });
+        const bookMore = await page.evaluate(() => { const f = [...document.querySelectorAll('#view, #view-next')].find((x) => !x.hidden && x.getClientRects().length); return f.contentDocument.querySelectorAll('[data-moment-more]').length; });
+        assert.ok(bookMore >= 1, tag + ' 책 순간 ⋯ 입구가 있다');
       } finally { await ctx.close(); }
     }
   } finally {
-    await browser.close();
-    server.close();
+    await closeAll(() => browser.close(), () => closeServer(server));
   }
-});
+}
+test('#2017 시험 보기 켜짐: 썸네일 표지·반사(새 요청 0)·글자·막대 0, 자리 이동 0.01 이하, ⋯ 표지 바꾸기로 순간·장면 저장(390·1440 × 밤·정원)', { timeout: 300000 }, (t) => coverThumbRun(t, true));
+test('#2017 시험 보기 꺼짐: 서재는 main 그대로 — 썸네일 표지·반사·표지 바꾸기 입구 0, 표지 그림 요청 0(390·1440 × 밤·정원)', { timeout: 300000 }, (t) => coverThumbRun(t, false));

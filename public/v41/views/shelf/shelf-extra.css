@@ -557,22 +557,43 @@ html[data-v41-screen=shelf] #shelfNewTree[hidden],
 html[data-v41-screen=shelf] #shelf-view-inline[hidden],
 html[data-v41-screen=shelf] #shelf-open-choice[hidden]{display:none}
 
-/* #2017 시제품: 영상 썸네일 표지. 썸네일(320×180)의 가운데를 잘라 세로 표지를 채운다(책 틀·크기·자리는 그대로).
-   썸네일이 오기 전·못 받으면 지금 표지 색(--cover = --lt-cover-N)이 그대로 보이고, 그림은 같은 자리에 겹쳐 그려져 자리 이동이 없다.
-   제목·순간 수는 아래쪽 어두운 띠 위에 둔다. 띠는 표지 색을 검정 쪽으로 깊게 섞은 그라데이션이라 밤·정원 모두 4.5:1 이상이다. */
-html[data-v41-screen=shelf] .book-card .book-cover.is-video-cover .book-cover-media{
-  -webkit-mask-image:none;mask-image:none;object-fit:cover;object-position:50% 50%
+/* ── #2017 시험 보기(?try=cover-thumb) — 이 브라우저에서 스위치를 켰을 때만(html[data-lt-try-cover-thumb]) 적용한다. 꺼져 있으면 아래 규칙은 하나도 맞지 않는다.
+   1) 표지는 그림(영상 썸네일·사진) 또는 색만 둔다. 표지 위에 글자·띠·단추를 올리지 않는다(#1632 원칙).
+   2) 선반의 갈색 막대를 뺀다(선반·회전 모두).
+   3) 책 아래에 같은 표지가 젖은 바닥에 비치듯 뒤집혀 비친다. 같은 그림 주소를 다시 쓰는 요소라 새 요청이 없고, CSS(뒤집기·가림막)로만 만든다.
+      높이는 표지의 3분의 1(휴대폰 4분의 1), 밤은 또렷하게(0.35에서 시작), 정원은 옅게(0.15). 움직임 없음.
+   4) 글자는 반사 아래 두 줄: 제목 한 줄(넘치면 말줄임), '3개 순간 · 오늘 추가'. */
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card .book-cover.is-video-cover .book-cover-media{-webkit-mask-image:none;mask-image:none;object-fit:cover;object-position:50% 50%}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-base{display:none}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport .book-card.is-try-cover::after{display:none}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf]{--try-reflect-alpha:.35;--try-reflect-ratio:2/1}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf][data-lt-theme=garden]{--try-reflect-alpha:.15}
+@media(max-width:520px){html[data-lt-try-cover-thumb][data-v41-screen=shelf]{--try-reflect-ratio:8/3}}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-reflect{
+  position:relative;display:block;flex:0 0 auto;width:140px;margin-top:3px;aspect-ratio:var(--try-reflect-ratio);overflow:hidden;pointer-events:none;
+  -webkit-mask-image:linear-gradient(to bottom,rgb(0 0 0 / var(--try-reflect-alpha)),transparent);mask-image:linear-gradient(to bottom,rgb(0 0 0 / var(--try-reflect-alpha)),transparent)
 }
-html[data-v41-screen=shelf] .book-cover.is-video-cover::before{border-color:color-mix(in srgb,var(--lt-cover-ink) 40%,transparent)}
-html[data-v41-screen=shelf] .cover-name-band.cover-video-band{
-  display:grid;gap:2px;padding:28px 9px 10px;text-align:left;white-space:normal;
-  background:linear-gradient(to top,color-mix(in srgb,var(--cover) 30%,black) 0%,color-mix(in srgb,var(--cover) 30%,black) 46%,color-mix(in srgb,var(--cover) 30%,transparent) 100%);
-  color:var(--lt-cover-ink)
+@media(max-width:700px){html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-reflect{width:103px}}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport[data-shelf-view=shelf] .book-card.is-try-cover .book-reflect{width:100%}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport .book-card.is-try-cover .book-reflect > .book-cover.book-cover-reflection{
+  position:absolute;left:0;top:0;width:100%;height:auto;aspect-ratio:2/3;margin:0;
+  transform:scaleY(-1);transform-origin:50% 50%;transition:none;box-shadow:none;filter:none
 }
-html[data-v41-screen=shelf] .cover-video-title{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;font:700 13px/1.25 var(--lt-ui)}
-html[data-v41-screen=shelf] .cover-video-count{font:600 12px/1.3 var(--lt-ui);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta{width:100%;margin-top:6px;padding:0;box-sizing:border-box;text-align:center}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta-title{font-size:13px}
+/* ⋯ 는 표지 위가 아니라 글자 줄 오른쪽 끝에 뜬다(넓은 화면은 마우스를 올릴 때, 휴대폰은 길게 누를 때만 보인다). */
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover > .book-manage{top:auto;bottom:-4px;right:-10px}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover > .book-discover-inline{
+  position:absolute;left:50%;bottom:44px;transform:translateX(-50%);min-height:28px;padding:2px 10px;border:1px solid var(--lt-role-line);border-radius:var(--lt-r-pill);
+  background:var(--lt-role-bg);color:var(--lt-role-text-strong);font:600 12px/1.2 var(--lt-ui);white-space:nowrap;cursor:pointer
+}
+/* 반사만큼 회전 보기 레일을 늘린다(책 틀 크기·가로 자리는 그대로, 책 아래 영역만 늘어난다). */
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-rail{height:450px}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-screen:has(.hero.strip-mode) .shelf-viewport[data-shelf-view=carousel] .shelf-rail{height:390px}
+@media(max-width:700px){html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-screen:has(.hero.strip-mode) .shelf-viewport[data-shelf-view=carousel] .shelf-rail{height:330px}}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport[data-shelf-view=shelf] .shelf-rail{height:auto}
 
-/* #2017 시제품: 서재 책 ⋯ 메뉴(표지 바꾸기 · 트리 관리). 화면 위에 떠서 레일의 끌기·누르기와 겹치지 않는다. */
-html[data-v41-screen=shelf] .book-manage-menu{position:fixed;left:var(--menu-x,0px);top:var(--menu-y,0px);z-index:60;display:grid;min-width:168px;padding:6px;border:1px solid var(--lt-role-line);border-radius:var(--lt-r-card);background:var(--lt-role-bg);box-shadow:0 12px 28px rgba(0,0,0,.28)}
-html[data-v41-screen=shelf] .book-manage-menu button{min-height:44px;padding:0 12px;border:0;border-radius:var(--lt-r-card);background:transparent;color:var(--lt-role-text-strong);font:600 13px/1.2 var(--lt-ui);text-align:left;cursor:pointer}
-html[data-v41-screen=shelf] .book-manage-menu button:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+/* #2017 시험 보기: 서재 책 ⋯ 메뉴(표지 바꾸기 · 트리 관리). 화면 위에 떠서 레일의 끌기·누르기와 겹치지 않는다. */
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-manage-menu{position:fixed;left:var(--menu-x,0px);top:var(--menu-y,0px);z-index:60;display:grid;min-width:168px;padding:6px;border:1px solid var(--lt-role-line);border-radius:var(--lt-r-card);background:var(--lt-role-bg);box-shadow:0 12px 28px rgba(0,0,0,.28)}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-manage-menu button{min-height:44px;padding:0 12px;border:0;border-radius:var(--lt-r-card);background:transparent;color:var(--lt-role-text-strong);font:600 13px/1.2 var(--lt-ui);text-align:left;cursor:pointer}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-manage-menu button:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}

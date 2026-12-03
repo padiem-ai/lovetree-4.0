@@ -41,7 +41,7 @@ export function createReader(deps) {
 
   function setCover(book) {
         var cover=$('#bookCoverFace');
-        // #2017 시제품: 영상 썸네일 표지는 그림을 어둡게 누르지 않고, 제목은 아래쪽 어두운 띠 위에 둔다(서재 책 표지와 같은 모양).
+        // #2017 시험 보기: 영상 썸네일 표지(coverVideo는 스위치가 켜졌을 때만 참)는 그림을 어둡게 누르지 않고 글자를 올리지 않는다.
         cover.classList.toggle('is-video-cover',!!book.coverVideo);
         cover.style.setProperty('--cover',book.color);
         cover.style.setProperty('--cover-accent',book.accent);

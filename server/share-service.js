@@ -80,10 +80,22 @@ function shareSummary(row) {
 function publicShareSummary(row) {
   return { id: row.shareId, entryMomentId: row.entryMomentId, view: row.view };
 }
-// #2017: 방문·공개 서재 책 표지. 공개 사본(올린 파일 주소는 비운다)에서 고른 표지 순간이 영상이면 그 영상의 작은 썸네일
+function shelfCover(tree) {
+  const cover = tree.moments.find(moment => moment.id === tree.coverMomentId) || tree.moments[0];
+  if (!cover) return null;
+  const videoId = youtubeIdFrom(cover.url);
+  return {
+    momentId: cover.id,
+    title: cover.title,
+    url: cover.url,
+    type: videoId ? 'youtube' : cover.url ? 'link' : '',
+    thumbnailUrl: safePublicThumbnail(cover.mediaMetadata?.thumbnail) || (videoId ? youtubeStageThumbUrl(videoId, 'mqdefault') : '')
+  };
+}
+// #2017(시험 보기 cover-thumb에서만 화면이 쓴다): 방문·공개 서재 책의 영상 표지 줄. 공개 사본(올린 파일 주소는 비운다)에서 고른 표지 순간이 영상이면 그 영상의 작은 썸네일
 // (장면을 골랐으면 그 장면)을, 아니면 첫 공개 영상 순간의 썸네일을 쓴다 — 비공개 순간이 표지여도 그 그림은 나가지 않는다.
 // 영상 순간이 하나도 없으면 지금처럼 표지 순간(없으면 첫 순간)의 공개 썸네일을 쓴다.
-export function shelfCover(tree) {
+export function videoShelfCover(tree) {
   const chosen = tree.moments.find(moment => moment.id === tree.coverMomentId);
   const chosenVideo = coverModeOf(tree) === 'moment' && chosen && youtubeIdFrom(chosen.url) ? chosen : null;
   const video = chosenVideo || tree.moments.find(moment => youtubeIdFrom(moment.url));
@@ -107,7 +119,9 @@ function shelfItem(tree, shareId) {
     momentCount: tree.moments.length,
     updatedAt: tree.updatedAt,
     openView: normalizeTreeOpenView(tree.openView),
-    cover: shelfCover(tree)
+    cover: shelfCover(tree),
+    // #2017: 시험 보기 스위치가 켜진 화면만 읽는다(꺼진 화면은 cover 를 그대로 쓴다).
+    videoCover: videoShelfCover(tree)
   };
 }
 

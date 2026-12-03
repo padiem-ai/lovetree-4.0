@@ -14,6 +14,7 @@ import { coverFallbackAttrs, mountThumbFallback } from '../../thumb-fallback.mjs
 import { createReader } from './shelf-reader.js';
 import { mountShelfMomentSearch } from './shelf-moment-search.js';
 import { VIEWS } from './shelf-views.mjs';
+import { tryOn } from '../../try-flags.mjs';
 
 {
   {
@@ -30,8 +31,12 @@ import { VIEWS } from './shelf-views.mjs';
       var palette = COVER_PALETTE;
       var visiting = LTDEMO.visitReadOnly === true;
       var visitShelf = visiting ? parent.LT41?.visitShelf : null;
-      var books = buildShelf(shelfOrder(LTDEMO.library), palette, namer);
-      if (visitShelf?.length) books = visitShelfBooks(visitShelf, LTDEMO.library, palette, namer);
+      // #2017 시험 보기(?try=cover-thumb): 켜진 브라우저에서만 영상 썸네일 표지·반사·표지 바꾸기를 보인다. 꺼져 있으면 지금 main 그대로.
+      var coverTry = tryOn('cover-thumb', window);
+      var shelfOpts = { video: coverTry };
+      if (coverTry) document.documentElement.setAttribute('data-lt-try-cover-thumb', '');
+      var books = buildShelf(shelfOrder(LTDEMO.library), palette, namer, shelfOpts);
+      if (visitShelf?.length) books = visitShelfBooks(visitShelf, LTDEMO.library, palette, namer, shelfOpts);
       var initialFilter='all';if(!visiting)try{var asked=localStorage.getItem('lt41.shelfFilter');if(asked==='public'||asked==='all')initialFilter=asked;localStorage.removeItem('lt41.shelfFilter');}catch{}
       var state = { filter:initialFilter, query:'', selectedId:null, shelfIndex:0, shelfOffset:0, shelfList:[], chapterIndex:0, open:false, openProgress:0, pageTurning:false };
       var drag = { active:false, mode:'', startX:0, startY:0, moved:false, startProgress:0 };
@@ -161,8 +166,21 @@ import { VIEWS } from './shelf-views.mjs';
           // 단추 안에 단추를 둘 수 없어, 키보드·화면 읽기용 단추는 그 자리에 투명하게 겹치고 누름은 통과시킨다.
           var discoverMark=discovered?'<span class="book-discover-mark" data-discover-share="'+esc(book.id)+'" aria-hidden="true"><span class="mark-full">둘러보기에 보임</span><span class="mark-short"><svg class="mark-eye" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>공개</span></span>':'';
           var discoverBadge=discovered?'<button type="button" class="book-discover" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 둘러보기에 보임, 공유 판 열기"></button>':'';
+          // #2017 시험 보기: 표지는 그림(또는 색)만 — 글자·띠·단추를 올리지 않는다(#1632 원칙). 아래에 같은 표지가 젖은 바닥에 비치듯
+          // 뒤집혀 사라지고(같은 그림 주소라 새 요청 0건), 그 아래에 제목 한 줄과 '3개 순간 · 오늘 추가' 한 줄을 둔다.
+          if(coverTry){
+            var coverCls=coverClasses(book)+(book.coverVideo?' is-video-cover':''),designAttr=book.design?' data-cover-design="'+esc(book.design)+'"':'';
+            var coverImg=book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'';
+            var reflectImg=book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'';
+            return '<article class="book-card is-try-cover" data-book-index="'+index+'"><button type="button" data-book-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 책 열기">'+
+              '<div class="book-cover'+coverCls+'"'+designAttr+'>'+coverImg+'</div>'+
+              '<span class="book-reflect" aria-hidden="true"><span class="book-cover book-cover-reflection'+coverCls+'"'+designAttr+'>'+reflectImg+'</span></span>'+
+              '<span class="book-card-meta"><span class="book-card-meta-title">'+esc(book.name)+'</span><span class="book-card-meta-date">'+esc(bookMeta(book))+'</span></span></button>'+
+              (visiting?'':'<button type="button" class="book-manage" data-manage-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 메뉴">⋯</button>')+
+              (discovered?'<button type="button" class="book-discover-inline" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 둘러보기에 보임, 공유 판 열기">둘러보기에 보임</button>':'')+'</article>';
+          }
           return '<article class="book-card" data-book-index="'+index+'"><button type="button" data-book-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 책 열기">'+
-            '<div class="book-cover'+coverClasses(book)+(book.coverVideo?' is-video-cover':'')+'"'+(book.design?' data-cover-design="'+esc(book.design)+'"':'')+'>'+(book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'')+'<span class="cover-symbol"><span>'+esc(book.symbol)+'</span></span>'+(book.coverVideo?'<span class="cover-name-band cover-video-band"><span class="cover-video-title">'+esc(book.name)+'</span><span class="cover-video-count">'+esc(metaParts[0])+'</span></span>':book.coverMedia?'<span class="cover-name-band">'+esc(book.name)+'</span>':'<strong class="cover-title">'+esc(book.name)+'</strong>')+discoverMark+'</div>'+
+            '<div class="book-cover'+coverClasses(book)+'"'+(book.design?' data-cover-design="'+esc(book.design)+'"':'')+'>'+(book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'<span class="cover-symbol"><span>'+esc(book.symbol)+'</span></span>'+(book.coverMedia?'<span class="cover-name-band">'+esc(book.name)+'</span>':'<strong class="cover-title">'+esc(book.name)+'</strong>')+discoverMark+'</div>'+
             '<span class="book-card-meta"><span class="book-card-meta-title">'+esc(metaLine1)+'</span><span class="book-card-meta-date">'+esc(metaLine2)+'</span></span></button>'+(visiting?'':'<button type="button" class="book-manage" data-manage-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 고치기">⋯</button>')+discoverBadge+'</article>';
         }).join(''):'<div class="empty"><strong>찾는 책이 없어요.</strong><span>트리 이름·좋아하는 대상·순간 제목으로 검색해 보세요.</span></div>');
         // #1285 빈 칸 자리와 배치는 보기 모듈이 맡는다(#1376 1단계).
@@ -378,7 +396,7 @@ import { VIEWS } from './shelf-views.mjs';
       document.addEventListener('pointerdown',function(event){var menu=document.getElementById('bookManageMenu');if(menu&&!menu.contains(event.target)&&!event.target.closest('[data-manage-id]'))closeBookMenu();},true);
       // 261118 대표 지적 3: '+ 새 트리' 입구는 오른쪽 단추(#shelfNewTree) 하나다. 트리 고치기·만들기는 셸의 흐름으로 넘긴다.
       function bindTreeActions(){
-        $('#shelfRail').addEventListener('click',function(event){var railManage=event.target.closest('[data-manage-id]');if(railManage){if(document.getElementById('bookManageMenu'))closeBookMenu();else openBookMenu(railManage);}var share=event.target.closest('[data-discover-share]');if(share){event.stopPropagation();try{parent.postMessage({type:MSG.openShare,treeId:share.dataset.discoverShare},location.origin);}catch{}}});
+        $('#shelfRail').addEventListener('click',function(event){var railManage=event.target.closest('[data-manage-id]');if(railManage){if(!coverTry)openManageTree(railManage.dataset.manageId);else if(document.getElementById('bookManageMenu'))closeBookMenu();else openBookMenu(railManage);}var share=event.target.closest('[data-discover-share]');if(share){event.stopPropagation();try{parent.postMessage({type:MSG.openShare,treeId:share.dataset.discoverShare},location.origin);}catch{}}});
         $('#shelfNewTree').addEventListener('click',openNewTree);
       }
       // 보기 전환(회전·선반): 저장과 전환은 셸이 맡긴다.
@@ -504,7 +522,7 @@ if(typeof addEventListener==='function')addEventListener('message',e=>{
    // 공개 여부는 셸 상태가 아니라 서버 공유 목록에서 읽어 책마다 붙여 둔 값(readPublicFlags)이다.
    // 책 목록을 새로 만들면 그 값이 사라지니, 같은 책에는 그대로 옮겨 붙인다(#1916 18번).
    var booksBefore=books;
-   books=buildShelf(shelfOrder(LTDEMO.library),palette,namer);
+   books=buildShelf(shelfOrder(LTDEMO.library),palette,namer,shelfOpts);
    books.forEach(function(book){keepPublicFlag(book,findBook(booksBefore,book.id));});
    renderShelf();
    var openBook=getBook(state.selectedId);if(openBook&&state.open)setCover(openBook);
@@ -517,7 +535,7 @@ if(typeof addEventListener==='function')addEventListener('message',e=>{
    var lib=LTDEMO.library.find(function(x){return x.id===t.id;});
    if(at<0||!lib){location.reload();return;}
    lib.title=t.title;lib.subject=t.subject;lib.coverMode=t.coverMode||'';lib.coverDesign=t.coverDesign||'';lib.coverMomentId=t.coverMomentId||'';lib.coverScene=t.coverScene||0;lib.inbox=t.inbox===true;
-   var freshBook=keepPublicFlag(shelfBook(lib,at,palette,namer),books[at]);
+   var freshBook=keepPublicFlag(shelfBook(lib,at,palette,namer,shelfOpts),books[at]);
    if(JSON.stringify(books[at])===JSON.stringify(freshBook))continue;
    books[at]=freshBook;savedChanged=true;
    if(state.selectedId===t.id)savedOpenChanged=true;

@@ -752,36 +752,41 @@ test('#1839 내 순간 찾기 규칙 — 네 곳을 찾고, 띄어쓰기·대소
 
 
 // ── #2017 시제품: 책 표지를 대표 순간 영상 썸네일로 ──
-test('#2017 영상 표지 규칙: 표지 순간(장면) > 첫 영상 순간, 사진·디자인 표지는 그대로, 영상이 없으면 색 표지', async () => {
+test('#2017 영상 표지 규칙(시험 보기 켜짐): 표지 순간(장면) > 첫 영상 순간, 사진·디자인 표지는 그대로, 영상이 없으면 색 표지 — 꺼짐은 main 규칙 그대로', async () => {
   const { coverChoice, shelfBook, COVER_PALETTE: palette } = await import('../public/v41/views/shelf/shelf-model.mjs');
   const at = '2026-12-03T00:00:00.000Z';
   const m = (id, url, extra = {}) => ({ id, parentId: id === 'a' ? null : 'a', title: id, note: '', emotion: '설렘', date: '2026-12-03', url, links: [], createdAt: at, ...extra });
   const base = { id: 't1', subject: '대상', title: '시험 트리', openView: 'book', coverDesign: '', inbox: false, createdAt: at, updatedAt: at };
   const moments = [m('a', ''), m('b', 'https://www.youtube.com/watch?v=AAAAAAAAAAA'), m('c', 'https://youtu.be/BBBBBBBBBBB')];
   // 자동(기본): 첫 순간이 영상이 아니면 첫 영상 순간의 작은 썸네일.
-  const auto = coverChoice({ ...base, coverMomentId: '', moments }, 0, palette);
+  const on = { video: true };
+  const auto = coverChoice({ ...base, coverMomentId: '', moments }, 0, palette, on);
   assert.equal(auto.coverMedia, 'https://i.ytimg.com/vi/AAAAAAAAAAA/mqdefault.jpg');
+  // 스위치가 꺼져 있으면(기본) 지금 main 규칙: 첫 순간이 글이면 색 표지.
+  assert.equal(coverChoice({ ...base, coverMomentId: '', moments }, 0, palette).coverMedia, '');
+  assert.equal(coverChoice({ ...base, coverMode: 'moment', coverMomentId: 'c', coverScene: 2, moments }, 0, palette).coverMedia, '');
+  assert.equal(shelfBook({ ...base, coverMomentId: '', moments }, 0, palette).coverVideo, false);
   // 고른 표지 순간 + 장면 2.
   const chosen = { ...base, coverMode: 'moment', coverMomentId: 'c', coverScene: 2, moments };
-  assert.equal(coverChoice(chosen, 0, palette).coverMedia, 'https://i.ytimg.com/vi/BBBBBBBBBBB/mq2.jpg');
-  const book = shelfBook(chosen, 0, palette);
+  assert.equal(coverChoice(chosen, 0, palette, on).coverMedia, 'https://i.ytimg.com/vi/BBBBBBBBBBB/mq2.jpg');
+  const book = shelfBook(chosen, 0, palette, undefined, on);
   assert.equal(book.coverVideo, true);
   assert.equal(book.coverMomentId, 'c');
   assert.deepEqual(book.coverCandidates, ['https://i.ytimg.com/vi/BBBBBBBBBBB/mq2.jpg', 'https://i.ytimg.com/vi/BBBBBBBBBBB/mqdefault.jpg'], '고른 장면 → 기본 썸네일 순으로 시도한다');
   // 디자인 표지는 영상 썸네일로 덮지 않는다.
-  assert.equal(coverChoice({ ...base, coverMode: 'design', coverDesign: 'texture-2', coverMomentId: '', moments }, 0, palette).coverMedia, '');
+  assert.equal(coverChoice({ ...base, coverMode: 'design', coverDesign: 'texture-2', coverMomentId: '', moments }, 0, palette, on).coverMedia, '');
   // 사진(보관 썸네일)이 있는 표지 순간은 지금처럼 그 그림.
   const photo = [m('a', '', { type: 'photo', image: '/api/media/abc' }), ...moments.slice(1)];
-  assert.equal(coverChoice({ ...base, coverMode: 'moment', coverMomentId: 'a', moments: photo }, 0, palette).coverMedia, '/api/media/abc');
+  assert.equal(coverChoice({ ...base, coverMode: 'moment', coverMomentId: 'a', moments: photo }, 0, palette, on).coverMedia, '/api/media/abc');
   // 영상 순간이 없으면 색 표지(--lt-cover-N).
-  const none = coverChoice({ ...base, coverMomentId: '', moments: [m('a', '')] }, 1, palette);
+  const none = coverChoice({ ...base, coverMomentId: '', moments: [m('a', '')] }, 1, palette, on);
   assert.equal(none.coverMedia, '');
   assert.equal(none.color, 'var(--lt-cover-2)');
 });
 
 test('#2017 비공개 순간 썸네일이 공개 서재 표지에 나오지 않는다(올린 파일 순간이 표지면 첫 공개 영상 순간으로 대신)', async () => {
-  const { projectSharedTree, shelfCover } = await import('../server/share-service.js');
-  const { shelfBook, COVER_PALETTE: palette } = await import('../public/v41/views/shelf/shelf-model.mjs');
+  const { projectSharedTree, videoShelfCover: shelfCover } = await import('../server/share-service.js');
+  const { shelfBook, visitShelfBooks, COVER_PALETTE: palette } = await import('../public/v41/views/shelf/shelf-model.mjs');
   const at = '2026-12-03T00:00:00.000Z';
   const tree = { id: 't1', subject: '대상', title: '공개 트리', openView: 'book', coverMode: 'moment', coverMomentId: 'p', coverScene: 3, coverDesign: '', inbox: false, createdAt: at, updatedAt: at,
     moments: [
@@ -795,8 +800,12 @@ test('#2017 비공개 순간 썸네일이 공개 서재 표지에 나오지 않�
   assert.equal(cover.momentId, 'q');
   assert.ok(!JSON.stringify(cover).includes('/api/media/'), '비공개 파일 주소가 표지 줄에 없다');
   // 방문 중인 책(공개 사본으로 화면이 그리는 표지)
-  const book = shelfBook(shared, 0, palette);
+  const book = shelfBook(shared, 0, palette, undefined, { video: true });
   assert.equal(book.coverMedia, 'https://i.ytimg.com/vi/CCCCCCCCCCC/mqdefault.jpg');
+  // 방문 서재의 다른 책: 켜짐이면 영상 표지 줄(videoCover), 꺼짐이면 main 의 표지 줄(cover) 그대로.
+  const item = { shareId: 's2', title: '다른 책', subject: '대상', momentCount: 2, cover: { thumbnailUrl: 'https://i.ytimg.com/vi/CCCCCCCCCCC/hqdefault.jpg', type: 'youtube' }, videoCover: cover };
+  assert.equal(visitShelfBooks([item], [], palette, undefined, { video: true })[0].coverMedia, cover.thumbnailUrl);
+  assert.equal(visitShelfBooks([item], [], palette)[0].coverMedia, 'https://i.ytimg.com/vi/CCCCCCCCCCC/hqdefault.jpg');
   assert.ok(!JSON.stringify(book.coverCandidates).includes('/api/media/'));
   // 고른 표지 순간이 공개 영상이면 장면까지 그대로 보인다.
   const visible = shelfCover(projectSharedTree({ version: 1, trees: [{ ...tree, coverMomentId: 'q' }], prefs: {} }, 't1', 'share1').tree);

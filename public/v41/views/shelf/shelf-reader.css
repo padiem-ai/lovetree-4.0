@@ -201,7 +201,7 @@
       .book-3d-wrap { transform: translate(-50%,-50%) scale(.42); }
     }
 
-/* #2017 시제품: 펼치기 전 책 표지(서재 미리보기)의 영상 썸네일 표지 — 가운데를 잘라 채우고, 제목은 아래 어두운 띠 위. */
-/* 영상 썸네일 공용 규칙(.lt-video-thumb, #1805)은 16:9를 그대로 두고 남는 곳을 흐리게 채운다 — 책 표지는 #2017 결정대로 가운데를 잘라 채운다. */
+/* #2017 시험 보기(cover-thumb): 펼치기 전 책 표지의 영상 썸네일 — 가운데를 잘라 채우고 그림 위에 글자를 올리지 않는다(제목은 옆 판에 있다).
+   영상 썸네일 공용 규칙(.lt-video-thumb, #1805)은 16:9를 그대로 두고 남는 곳을 흐리게 채운다 — 책 표지만 가운데를 잘라 채운다. */
 .book-cover-face.is-video-cover .book-cover-media{filter:none;opacity:1;object-fit:cover;object-position:50% 50%}
-.book-cover-face.is-video-cover .cover-title{left:0;right:0;bottom:0;max-height:none;padding:44px 22px 20px;background:linear-gradient(to top,color-mix(in srgb,var(--cover) 30%,black) 0%,color-mix(in srgb,var(--cover) 30%,black) 45%,color-mix(in srgb,var(--cover) 30%,transparent) 100%);color:var(--lt-cover-ink,white)}
+.book-cover-face.is-video-cover .cover-title{display:none}

@@ -61,7 +61,8 @@ export function coverVideoFor(tree) {
   return null;
 }
 
-export function coverChoice(tree, index, palette) {
+// opts.video: 시험 보기 스위치(cover-thumb)가 켜졌을 때만 영상 표지 규칙을 쓴다. 꺼져 있으면 지금 main 규칙 그대로.
+export function coverChoice(tree, index, palette, opts = {}) {
   const color = palette[index % palette.length];
   // #380 5번: 표지 방법 하나만 따른다. 디자인을 고르면 사진 표지는 쓰지 않고(지우지도 않는다),
   // 순간·사진을 고르면 디자인 표지를 쓰지 않는다. 옛 저장본은 coverModeOf가 지금 규칙으로 읽는다.
@@ -77,6 +78,7 @@ export function coverChoice(tree, index, palette) {
   const cover = coverMomentFor(tree);
   const coverMedia = cover ? cover.image || '' : '';
   // 사진(올린 그림·보관 썸네일)은 지금처럼 그 그림이다. 유튜브에서 받아 둔 썸네일(youtubeThumb)은 아래 영상 표지 규칙으로 간다.
+  if (!opts.video) return coverMedia ? { color, accent: color, coverMedia, design: '' } : { color, accent: color, coverMedia: '', design: '' };
   if (coverMedia && !cover.youtubeThumb) return { color, accent: color, coverMedia, design: '' };
   // #2017: 표지 순간(없으면 첫 영상 순간)의 영상 썸네일(장면 포함). 그것도 없으면 지금처럼 색 표지다.
   const video = coverVideoFor(tree);
@@ -85,8 +87,8 @@ export function coverChoice(tree, index, palette) {
   return { color, accent: color, coverMedia: '', design: '' };
 }
 
-export function shelfBook(tree, index, palette, namer) {
-  const choice = coverChoice(tree, index, palette);
+export function shelfBook(tree, index, palette, namer, opts = {}) {
+  const choice = coverChoice(tree, index, palette, opts);
   const chosenCover = choice.coverMedia && !choice.coverVideo ? coverMomentFor(tree) : null;
   // #2017: 영상 표지는 고른 장면 → 기본 썸네일 순으로 시도하고, 둘 다 못 받으면 색 표지로 내려간다(썸네일 대체 규칙).
   const coverCandidates = choice.coverVideo
@@ -129,18 +131,20 @@ export function shelfBook(tree, index, palette, namer) {
   };
 }
 
-export const buildShelf = (library, palette, namer) => library.map((tree, index) => shelfBook(tree, index, palette, namer));
+export const buildShelf = (library, palette, namer, opts = {}) => library.map((tree, index) => shelfBook(tree, index, palette, namer, opts));
 
-export function visitShelfBooks(items, library, palette, namer) {
+export function visitShelfBooks(items, library, palette, namer, opts = {}) {
   return items.map((item, index) => {
     const tree = library.find(entry => entry.id === item.shareId);
     const book = shelfBook(tree || {
       id:item.shareId, title:item.title, subject:item.subject, moments:[]
-    }, index, palette, namer);
-    const thumbnail = item.cover?.thumbnailUrl;
+    }, index, palette, namer, opts);
+    // #2017: 스위치가 켜졌을 때만 서버가 따로 준 영상 표지 줄(videoCover)을 쓴다. 꺼져 있으면 지금처럼 cover 그대로.
+    const video = opts.video && item.videoCover?.thumbnailUrl ? item.videoCover : null;
+    const thumbnail = video ? video.thumbnailUrl : item.cover?.thumbnailUrl;
     return {
       ...book, public:true, momentCount:item.momentCount,
-      ...(!tree && thumbnail ? {coverMedia:thumbnail, coverCandidates:[thumbnail], coverVideo:item.cover?.type==='youtube'} : {})
+      ...(!tree && thumbnail ? {coverMedia:thumbnail, coverCandidates:[thumbnail], ...(video ? {coverVideo:true} : {})} : {})
     };
   });
 }
