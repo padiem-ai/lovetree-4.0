@@ -28,9 +28,14 @@ test('#1846 2단계 로그아웃 — 답글도 보통 댓글과 같은 안내, �
    await ctx.addInitScript(()=>localStorage.setItem('lt41.theme','night'));
    const state=replyState();
    await installReplyRoutes(ctx,base,state);
+   // 로그아웃 손님: 계정 확인은 401(방문 화면은 계정 확인 결과로 로그인한 사람을 안다).
+   await ctx.route('**/api/account',route=>route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({ok:false,error:{code:'not_logged_in'}})}));
    const page=await ctx.newPage();
    await page.goto(base+'/v41/#explore',{waitUntil:'domcontentloaded'});
+   // #1443 3단계: 트리 카드는 방문하기로 들어가고, 트리 댓글은 방문 화면의 '댓글·반응' 창에 있다(로그아웃 손님도 읽는다).
    await page.locator('.community-card').first().click();
+   await page.waitForFunction(()=>location.hash.startsWith('#visit/')&&window.LT41?.visitReadOnly===true,null,{timeout:20000});
+   await page.locator('#lt-visitor-social').click();
    const root='#community-preview .community-comment-host';
    const list=root+' .community-comments';
    await page.locator(list+' .community-comment').first().waitFor();

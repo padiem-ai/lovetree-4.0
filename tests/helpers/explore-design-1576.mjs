@@ -76,31 +76,15 @@ test('#1576 둘러보기 목록·미리보기·순간 아이콘 크기', {skip:u
     if(!measureOnly&&(!scrollAfter.reached||scrollAfter.lastBottom>scrollAfter.panelBottom+2))
      problems.push(key+' 목록 스크롤 미도달 '+JSON.stringify(scrollAfter));
     await panel.evaluate(e=>e.scrollTop=0);
+    // #1443 3단계: 트리 카드는 옛 미리보기 창 대신 방문하기로 들어간다 — 방문 화면이 열리고, 뒤로 가기 한 번에 둘러보기로 돌아온다.
     await page.locator('.community-card').first().click();
-    await page.locator('#community-preview[open]').waitFor({timeout:7000});
-    const previewBefore=await page.locator('#community-preview').evaluate(e=>({
-     y:e.getBoundingClientRect().y,height:e.getBoundingClientRect().height,
-     scrollY:e.scrollTop,max:e.scrollHeight-e.clientHeight
-    }));
-    await page.locator('#community-preview').evaluate(e=>e.scrollTop=e.scrollHeight);
-    await page.waitForTimeout(80);
-    const previewAfter=await page.evaluate(()=>{
-     const e=document.querySelector('#community-preview');
-     const p=e.getBoundingClientRect(),close=e.querySelector('.community-preview-close').getBoundingClientRect(),
-      act=e.querySelector('.community-preview-open').getBoundingClientRect();
-     const points=[[8,16],[innerWidth-8,16],[Math.round(innerWidth/2),8]];
-     return {scrollY:e.scrollTop,max:e.scrollHeight-e.clientHeight,
-      previewBottom:p.bottom,closeVisible:close.y>=p.y-1&&close.bottom<=p.bottom+1,
-      actionVisible:act.y>=p.y-1&&act.bottom<=p.bottom+1,
-      blocked:points.map(([x,y])=>document.elementFromPoint(x,y)?.closest('dialog')?.id||'')};
-    });
+    const visitOpened=await page.waitForFunction(()=>location.hash.startsWith('#visit/'),null,{timeout:7000}).then(()=>true).catch(()=>false);
+    const entry=await page.evaluate(()=>({hash:location.hash,previewOpen:document.querySelector('#community-preview')?.open===true}));
     if(output)await page.screenshot({path:join(output,key+'-f-tree-open.png'),animations:'disabled'});
-    if(!measureOnly&&(!previewAfter.closeVisible||!previewAfter.actionVisible||
-      previewAfter.previewBottom>height+2||previewAfter.blocked.some(x=>x!=='community-preview')))
-     problems.push(key+' 미리보기 접근성 미달 '+JSON.stringify(previewAfter));
-    await page.locator('.community-preview-close').click();
-    const focus=await page.evaluate(()=>({open:document.querySelector('#community-preview').open,
-     active:document.activeElement?.tagName||''}));
+    if(!measureOnly&&(!visitOpened||entry.previewOpen))problems.push(key+' 트리 카드가 방문하기로 가지 않음 '+JSON.stringify(entry));
+    await page.goBack();
+    const returned=await page.waitForFunction(()=>/^#explore/.test(location.hash)&&document.getElementById('community-panel')?.open===true,null,{timeout:10000}).then(()=>true).catch(()=>false);
+    if(!measureOnly&&!returned)problems.push(key+' 방문에서 뒤로 가기로 둘러보기에 돌아오지 않음');
     await page.locator('#community-tab-moments').click();
     await page.locator('.moments-stage[data-lt-moments-id]').waitFor({timeout:16000});
     const rail=await page.evaluate(()=>{
@@ -118,12 +102,10 @@ test('#1576 둘러보기 목록·미리보기·순간 아이콘 크기', {skip:u
     if(output)await page.screenshot({path:join(output,key+'-e-moments.png'),animations:'disabled'});
     if(!measureOnly&&(rail.below44>0||rail.below12>0))problems.push(key+' 아이콘 미달 '+JSON.stringify(rail));
     records.push({key,width,height,theme,account,scroll:{before:scrollBefore,after:scrollAfter},
-      preview:{before:previewBefore,after:previewAfter,focus},rail});
+      entry:{visitOpened,returned,...entry},rail});
     console.log('MEASURE',JSON.stringify({key,scroll:scrollAfter.scrollY+'/'+scrollAfter.max,
       lastVisible:scrollAfter.lastBottom<=scrollAfter.panelBottom+2,
-      preview:previewAfter.scrollY+'/'+previewAfter.max,
-      closeVisible:previewAfter.closeVisible,actionVisible:previewAfter.actionVisible,
-      blocked:previewAfter.blocked,smallHit:rail.below44,smallText:rail.below12}));
+      visitOpened,returned,smallHit:rail.below44,smallText:rail.below12}));
    }finally{await ctx.close();}
   }
   if(output)await writeFile(join(output,'measurements.json'),JSON.stringify(records,null,2));

@@ -43,6 +43,14 @@ export async function bootMember(browser, origin, { theme = 'night', width = 144
     if (url.pathname === '/api/workspace') return json(route, { revision: 1, state: { version: 1, trees, prefs: { theme } }, subject: 'fixture-contrast', writeSubjectBound: true, savedAt: '2026-11-28T00:00:00.000Z' });
     if (url.pathname === '/api/community/shares') return json(route, { ok: true, items: COMMUNITY_CARDS, totalVisible: COMMUNITY_CARDS.length, groups: [], groupsAll: [], nextCursor: '' });
     if (url.pathname === '/api/public/moments') return json(route, { items: COMMUNITY_MOMENTS, total: COMMUNITY_MOMENTS.length, groups: [] });
+    // #1443 3단계: 둘러보기 카드는 방문하기로 들어간다 — 카드의 트리를 방문 읽기로 준다(트리 아이디 = 공유 아이디).
+    const visitCard = url.pathname.startsWith('/api/public/visits/') && COMMUNITY_CARDS.find((card) => url.pathname.endsWith('/' + card.shareId));
+    if (visitCard) {
+      const tree = createTree({ subject: visitCard.subject, note: visitCard.summary, emotion: '설렘', date: '2026-11-20', url: '' }, '2026-11-20T00:00:00Z');
+      tree.id = visitCard.shareId; tree.title = visitCard.title;
+      return json(route, { ok: true, visit: { shareId: visitCard.shareId, view: 'book', entryMomentId: tree.moments[0].id, owner: visitCard.owner, prefs: {} }, tree, shelf: [] });
+    }
+    if (/^\/api\/community\/shares\/[^/]+\/stats$/.test(url.pathname)) return json(route, { ok: true, stats: COMMUNITY_CARDS[0].stats });
     if (url.pathname.startsWith('/api/')) return json(route, { ok: true, items: [], shares: [], trees: [] });
     return route.continue();
   });

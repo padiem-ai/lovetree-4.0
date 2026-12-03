@@ -37,7 +37,15 @@ test('#1846 2단계 답글 — 트리·판 순간·쇼츠 댓글 창에서 열�
     const errors=[];page.on('pageerror',error=>{if(!/localStorage/.test(error.message))errors.push(error.message);});
     const tag=width+'/'+theme;
     const shot=async name=>{if(CAPTURE)await page.screenshot({path:CAPTURE+'/'+width+'-'+theme+'-'+name+'.png',animations:'disabled'});};
-    const openCard=async()=>{await page.locator('.community-card').first().click();};
+    // #1443 3단계: 트리 카드는 방문하기로 들어가고, 트리 댓글·판 순간 댓글은 방문 화면의 '댓글·반응' 창에 있다.
+    const openCard=async()=>{
+     if(!/^#visit\//.test(await page.evaluate(()=>location.hash))){
+      await page.locator('.community-card').first().click();
+      await page.waitForFunction(()=>location.hash.startsWith('#visit/')&&window.LT41?.visitReadOnly===true,null,{timeout:20000});
+     }
+     await page.locator('#lt-visitor-social').click();
+     await page.locator('#community-preview[open]').waitFor();
+    };
 
     // ① 트리 댓글
     await page.goto(base+'/v41/?account=1#explore',{waitUntil:'domcontentloaded'});
