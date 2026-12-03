@@ -12,6 +12,8 @@ import { createViewerHide, ensureViewerHideMember } from './community-viewer-hid
 import { HOME_FLOW_MIN_WIDTH, HOME_FLOW_FEED_LIMIT, HOME_FLOW_CARD_LIMIT, pickFlowCandidates, orderFlowItems, flowCountText, flowHref, flowPreviewAllowed } from './home-flow-order.mjs';
 
 const TITLE = '오늘 다른 팬들이 반한 순간';
+// PR 미리보기에서 예시 자료로 보일 때만 제목 아래에 적는다(자리를 처음부터 잡아 둔다 — 나중에 끼우면 열 안쪽이 밀린다).
+const PREVIEW_NOTE = '미리보기용 예시 자료예요';
 // 가운데 열 폭은 432px(반은 216px)이다. 열은 그 왼쪽 빈자리 한가운데에 둔다.
 // 쌓임 순서 12: 궤도 사진(.world 3)·가운데 흐림막(10)보다 위, 가운데 열(22)·위 줄(70)·크게 보기(82)보다 아래다.
 const CSS = `
@@ -121,7 +123,13 @@ export function mountHomeFlow({ win = window, doc = document, api } = {}) {
   const track = doc.createElement('div');
   track.className = 'flow-track';
   windowBox.append(track);
-  box.append(title, windowBox);
+  // PR 미리보기 전용: 주소에 ltflow=1 이 있으면 API를 부르지 않고 예시 자료를 놓는다(운영 주소에서는 무시한다).
+  const where = parentLocation(win);
+  const example = flowPreviewAllowed(where.hostname, where.search);
+  const note = doc.createElement('p');
+  note.className = 'flow-note';
+  note.textContent = PREVIEW_NOTE;
+  box.append(title, ...(example ? [note] : []), windowBox);
   root.append(style, box);
   doc.body.append(host);
 
@@ -141,20 +149,16 @@ export function mountHomeFlow({ win = window, doc = document, api } = {}) {
     viewerHide.refresh?.();
     const candidates = pickFlowCandidates(answer.items, { hidden: item => viewerHide.hidesMoment(item, 'all'), limit: HOME_FLOW_CARD_LIMIT });
     if (!candidates.length) return null;
-    return { rows: orderFlowItems(candidates, await readCounts(api, candidates)), note: '' };
+    return orderFlowItems(candidates, await readCounts(api, candidates));
   };
-  // PR 미리보기 전용: 주소에 ltflow=1 이 있으면 API를 부르지 않고 예시 자료를 놓는다(운영 주소에서는 무시한다).
   const loadExample = async () => {
     const sample = await import('./home-flow-preview.mjs');
-    return { rows: orderFlowItems(sample.PREVIEW_FLOW_ITEMS, new Map(sample.PREVIEW_FLOW_COUNTS)), note: sample.PREVIEW_FLOW_NOTE };
+    return orderFlowItems(sample.PREVIEW_FLOW_ITEMS, new Map(sample.PREVIEW_FLOW_COUNTS));
   };
 
   const ready = (async () => {
-    const where = parentLocation(win);
-    const loaded = await (flowPreviewAllowed(where.hostname, where.search) ? loadExample() : loadRows());
-    if (!loaded) { host.hidden = true; return 0; }
-    const { rows, note } = loaded;
-    if (note) { const line = doc.createElement('p'); line.className = 'flow-note'; line.textContent = note; title.after(line); }
+    const rows = await (example ? loadExample() : loadRows());
+    if (!rows) { host.hidden = true; return 0; }
     const list = clone => { const ul = doc.createElement('ul'); ul.className = 'flow-list' + (clone ? ' flow-clone' : ''); ul.append(...rows.map(row => cardNode(doc, row, { clone, onOpen }))); return ul; };
     // 카드가 셋 이상일 때만 흐른다(목록을 한 벌 더 이어 끊김 없이 돈다). 그보다 적으면 멈춘 목록이다.
     const flowing = rows.length >= 3;
