@@ -262,6 +262,7 @@
     },
     "screen-map-a": {
       "tests": [
+        "tests/save-state-1985.test.mjs",
         "tests/v41-community-chips-784.test.mjs",
         "tests/v41-header-ia.test.mjs",
         "tests/v41-map-contrast.test.mjs",
@@ -275,6 +276,8 @@
         "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-community-chips-784.test.mjs tests/v41-header-ia.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/save-state-1985.test.mjs",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-map-contrast.test.mjs > /tmp/map-contrast.log 2>&1 & p1=$!",
         "          LT_MAP_FAN_REQUIRE=1 node --test --test-concurrency=1 tests/v41-map-fan-open.test.mjs > /tmp/map-fan.log 2>&1 & p2=$!",

@@ -978,6 +978,8 @@ test('#1870 큰 계정 413 안내: 실패와 기기 보관 여부를 함께 보�
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       for (const theme of ['night', 'garden']) {
         const label = `${width}x${height} ${theme}`;
+        // 반복마다 가짜 서버 기록의 테마를 이번 반복의 테마로 맞춘다(#1985: 앞 반복의 테마가 서버에 남아 정원이 밤으로 그려지지 않게).
+        state.doc = { ...doc644(trees), prefs: { ...doc644(trees).prefs, theme } };
         const context = await browser.newContext({ viewport: { width, height } });
         try {
           await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
@@ -1005,6 +1007,8 @@ test('#1870 큰 계정 413 안내: 실패와 기기 보관 여부를 함께 보�
               vw: document.documentElement.clientWidth, vh: innerHeight
             };
           });
+          // 반복마다 고른 테마로 그려져야 한다(#1985: 이전 반복의 테마가 가짜 서버에 남아 정원이 밤으로 그려지던 일). 서버 기록이 다 들어온 뒤의 값으로 본다.
+          assert.equal(await page.evaluate(() => document.documentElement.dataset.ltTheme || 'night'), theme, `${label}: 고른 테마로 그려진다`);
           await shot644(page, `1870-413-${width}-${theme}`);
           assert.match(box.message, /너무 커요/, `${label}: 무엇이 실패했는지`);
           assert.match(box.message, /서버에 저장하지 못했어요/, `${label}: 서버 저장 실패`);
