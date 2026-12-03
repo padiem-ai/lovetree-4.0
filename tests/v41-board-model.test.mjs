@@ -381,7 +381,9 @@ test('#460 화면은 처음 자리·전체 보기·기억을 이 계산으로 �
   // #490: 숨은 프레임(폭 0)에서 한 맞춤은 '전체 보기'가 아니다 — 드러난 뒤 resize가 처음 자리(또는 기억한 자리)를 다시 계산한다.
   assert.match(BOARD, /function\s+boardResize\(\)\s*\{\s*if\s*\(innerWidth\s*<\s*700\s*\|\|\s*cinema\)\s*return;?\s*placeAll\(\);?\s*if\s*\(viewMode\s*===\s*'fit'\)\s*fitAll\(false\);?\s*else\s+boardStartView\(\);?\s*\}/, "boardResize: 저장 자리 없는 카드 재꽂기 포함")
   assert.match(DETAIL, /boardStartView\(\);applyPathHighlight\(\)/);
-  assert.match(EXTRAS, /setTimeout\(boardStartView,\s*40\)/);
+  // #2047: 40ms 뒤 다시 계산은 board.js의 예약 함수를 거친다 — 예약이 남아 있는 동안에는 판을 보이지 않는다.
+  assert.match(EXTRAS, /scheduleBoardStartView\(40\)/);
+  assert.match(BOARD, /function\s+scheduleBoardStartView\(ms\)\s*\{[\s\S]*?setTimeout\(\(\)\s*=>\s*\{[\s\S]*?boardStartView\(\);[\s\S]*?\},\s*ms\)/);
   assert.match(EXTRAS, /addEventListener\('resize',\s*boardResize\)/);
   // 저장소는 try로 감싼다(사생활 창·차단에서도 화면은 뜬다).
   assert.match(BOARD, /function\s+readBoardView\(\)\s*\{[\s\S]*?try\s*\{/);

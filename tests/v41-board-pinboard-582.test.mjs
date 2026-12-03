@@ -446,6 +446,89 @@ test('#1026 느린 조건: 뒤 스타일시트가 첫 그림 뒤에 붙어도 �
   } finally { await browser.close(); server.close(); }
 });
 
+// #2047: 글꼴과 예약된 다시 계산이 늦게 와도 머리줄과 판이 그대로다(위 #1026 느린 조건의 기준값·기다림은 그대로 둔다).
+//  (1) UI 글꼴(Pretendard Variable)은 뒤 스타일시트(identity.css)가 @import로 불러 첫 그림 뒤에 도착할 수 있다. 그 전에는 대체 글꼴로 그려져
+//      글자가 넓다(리눅스에서 한글 네 자에 9px). 글자 폭으로 크기가 정해지던 줄 안 단추(전체 보기·이어 보기)가 글꼴이 바뀌는 순간 좁아져
+//      판 전환 단추가 18px 밀렸다. 글꼴 파일을 늦춰 그 순간을 만들고, 대체 글꼴일 때와 글꼴이 다 온 뒤의 폭·자리가 같은지 본다.
+//  (2) 판(.boardWorld)은 시작 자리 계산이 모두 끝난 뒤에 보인다. 보인 뒤에 다시 계산하면 카드가 움직이고 넓은 화면의 판 여백(left)이 다시 써져
+//      판 전체가 밀린 것으로 잡혔다(자체 실행기 1440 정원 CLS 0.0116). 시작 자리 적용은 배율 표시(#zoomLabel)를 다시 쓰므로 그 횟수로 센다.
+test('#2047 글꼴이 늦게 와도 보드 머리줄 단추 폭·자리가 그대로이고, 판은 시작 자리 계산이 끝난 뒤에만 보인다(1440, 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const { chromium: browserChromium } = await import('playwright');
+  const tree = starTree(8);
+  const lateHtml = read('views/track58-pinboard.html').replace(/<link rel="stylesheet" href="([^"]+)">/g, (link, href) =>
+    href.endsWith('/views/board/board.css') ? link : `<link rel="stylesheet" href="${href}?late" media="print" onload="this.media='all'">`);
+  const server = await serve({ '/__host-2047.html': hostHTML(tree), '/v41/views/track58-pinboard.html': lateHtml });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await browserChromium.launch();
+  try {
+    for (const theme of ['night', 'garden']) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      let releaseFonts = () => {};
+      const fontsHeld = new Promise((ok) => { releaseFonts = ok; });
+      try {
+        await context.addInitScript((themeId) => {
+          try { localStorage.setItem('lt41.theme', themeId); } catch {}
+          if (!/track58-pinboard/.test(location.pathname)) return;
+          const log = window.__lt2047 = { readyAt: null, applied: [] };
+          let rootWatched = false;
+          // 문서가 만들어지는 중이라 요소가 생기는 대로 감시를 붙인다(판 보임 표시는 html, 시작 자리 적용은 #zoomLabel).
+          const watch = setInterval(() => {
+            const root = document.documentElement, label = document.getElementById('zoomLabel');
+            if (root && !rootWatched) {
+              rootWatched = true;
+              new MutationObserver(() => { if (log.readyAt === null && root.dataset.ltBoardView === 'ready') log.readyAt = performance.now(); })
+                .observe(root, { attributes: true, attributeFilter: ['data-lt-board-view'] });
+            }
+            if (!label) return;
+            clearInterval(watch);
+            new MutationObserver(() => log.applied.push(performance.now())).observe(label, { childList: true, characterData: true, subtree: true });
+          }, 0);
+        }, theme);
+        await context.route('**/*?late', async (route) => { await new Promise((ok) => setTimeout(ok, 150)); await route.continue(); });
+        // 글꼴 파일은 첫 측정이 끝날 때까지 붙잡아 둔다(느린 실행기에서도 '대체 글꼴로 그려진 때'가 반드시 생긴다).
+        await context.route('**/*.woff2', async (route) => { await fontsHeld; await route.continue().catch(() => {}); });
+        await context.route('**/i.ytimg.com/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: YT_THUMB_SVG }));
+        const page = await context.newPage();
+        const cdp = await context.newCDPSession(page);
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+        await page.goto(`${base}/__host-2047.html`, { waitUntil: 'domcontentloaded' });
+        let frame = null;
+        for (let i = 0; i < 160 && !frame; i++) {
+          frame = page.frames().find((f) => f !== page.mainFrame() && /views\/track58-pinboard/.test(f.url()));
+          if (!frame) await page.waitForTimeout(100);
+        }
+        assert.ok(frame, `${theme}: 보드 프레임이 열린다`);
+        await frame.waitForSelector('#cardLayer .card', { timeout: 30000 });
+        await frame.waitForFunction(() => [...document.styleSheets].every((sheet) => sheet.media.mediaText !== 'print') && document.documentElement.dataset.ltBoardView === 'ready', null, { timeout: 30000 });
+        const header = () => frame.evaluate(() => {
+          const box = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { x: Math.round(r.x * 10) / 10, w: Math.round(r.width * 10) / 10 }; };
+          return {
+            uiFont: [...document.fonts].some((face) => /Pretendard/.test(face.family) && face.status === 'loaded'),
+            fit: box('#fitBtn'), cinema: box('#cinemaBtn'), mode: box('.boardModeSwitch'), background: box('#boardBgBtn')
+          };
+        });
+        const first = await header();
+        assert.equal(first.uiFont, false, `${theme}: 시험 조건 — 이때는 UI 글꼴이 아직 오지 않아 대체 글꼴로 그려져 있다`);
+        releaseFonts();
+        await frame.waitForFunction(() => [...document.fonts].some((face) => /Pretendard/.test(face.family) && face.status === 'loaded'), null, { timeout: 30000 });
+        await frame.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(400);
+        const last = await header();
+        assert.equal(last.uiFont, true, `${theme}: 시험 조건 — 글꼴이 다 왔다`);
+        for (const name of ['fit', 'cinema', 'mode', 'background']) {
+          assert.ok(Math.abs(first[name].w - last[name].w) <= 0.5 && Math.abs(first[name].x - last[name].x) <= 0.5,
+            `${theme}: 머리줄 ${name} 단추는 글꼴이 오기 전과 뒤의 폭·자리가 같다 — ${JSON.stringify(first[name])} → ${JSON.stringify(last[name])}`);
+        }
+        const plate = await frame.evaluate(() => ({ readyAt: window.__lt2047.readyAt, applied: window.__lt2047.applied }));
+        assert.ok(plate.readyAt !== null && plate.applied.length > 0, `${theme}: 시작 자리가 적용되고 판이 보였다 — ${JSON.stringify(plate)}`);
+        const afterShown = plate.applied.filter((at) => at > plate.readyAt + 1);
+        assert.equal(afterShown.length, 0, `${theme}: 판이 보인 뒤에는 시작 자리를 다시 쓰지 않는다 — 보인 때 ${Math.round(plate.readyAt)}ms, 그 뒤 적용 ${afterShown.map((at) => Math.round(at)).join(', ')}ms`);
+      } finally { releaseFonts(); await context.close(); }
+    }
+  } finally { await browser.close(); server.close(); }
+});
+
 
 test('#1249 390에서 모든 카드가 판 안에 있음: 밝은·밤, 스크롤로 5장 모두 접근', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
   const tree = starTree(5);
@@ -1034,5 +1117,74 @@ test('#1919 51번 창 밖 카드 자리 보존: 300순간 판에서 전체 보�
     assert.deepEqual(await places(), before, '돌아와도 모든 순간의 자리가 그대로다');
     assert.equal(problems.length, 0, `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
     await context.close();
+  } finally { await browser.close(); server.close(); }
+});
+
+// #2047(2차): 휴대폰 보드의 도구 줄 — 도구 줄 모듈(screen-toolbar.mjs)이 판 스크립트보다 늦게 돌아도 머리줄이 접힌 모양으로 이미 그려져 있다.
+// 예전에는 모듈이 돈 뒤에야 '처음대로'가 배치 묶음 안으로 들어가고(88→158px) 배경·전체 보기·되돌리기가 '…' 메뉴로 접히며 이어 보기가 44px 움직였다.
+// 모듈 응답을 붙잡아 '모듈이 돌기 전'과 '돈 뒤'의 줄을 견준다(스타일시트·글꼴은 정상). 보이는 단추의 자리·폭, '…' 단추, 메뉴 안 단추가 같아야 하고, 단추가 사라지지 않는다.
+test('#2047 휴대폰 보드: 도구 줄 모듈이 늦게 돌아도 머리줄이 처음부터 접힌 모양이다(360~700)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const { chromium: browserChromium } = await import('playwright');
+  const tree = starTree(8);
+  const server = await serve({ '/__host-2047b.html': hostHTML(tree) });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await browserChromium.launch();
+  const snapshot = () => {
+    const bar = document.querySelector('.lt-screen-toolbar');
+    const visible = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+    const box = (selector) => {
+      const el = bar.querySelector(selector);
+      if (!el || !visible(el)) return null;
+      const r = el.getBoundingClientRect();
+      return { x: Math.round(r.x * 10) / 10, w: Math.round(r.width * 10) / 10 };
+    };
+    const menu = bar.querySelector('.lt-toolbar-menu');
+    return {
+      mounted: bar.dataset.ltMounted === '1',
+      fontsLoaded: [...document.fonts].every((face) => face.status !== 'loading'),
+      boxes: { mode: box('.boardModeSwitch'), background: box('#boardBgBtn'), fit: box('#fitBtn'), undo: box('#undoBtn'), cinema: box('#cinemaBtn'), more: box('.lt-toolbar-more') },
+      modeButtons: bar.querySelector('.boardModeSwitch') ? bar.querySelector('.boardModeSwitch').children.length : 0,
+      menu: [...menu.children].map((el) => el.id || el.className.split(' ')[0]).sort().join(','),
+      kept: ['boardBgDrop', 'boardModeSwitch', 'fitBtn', 'undoBtn', 'cinemaBtn', 'mobileTools'].map((id) => id === 'boardModeSwitch' ? !!bar.querySelector('.boardModeSwitch') : !!document.getElementById(id))
+    };
+  };
+  try {
+    for (const width of [360, 390, 430, 480, 520, 600, 700]) {
+      const context = await browser.newContext({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
+      try {
+        await context.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+        let released = false;
+        await context.route('**/v41/screen-toolbar.mjs', async (route) => { await new Promise((ok) => setTimeout(ok, 2500)); released = true; await route.continue(); });
+        await context.route('**/i.ytimg.com/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: YT_THUMB_SVG }));
+        const page = await context.newPage();
+        await page.goto(`${base}/__host-2047b.html`, { waitUntil: 'domcontentloaded' });
+        let frame = null;
+        for (let i = 0; i < 160 && !frame; i++) {
+          frame = page.frames().find((f) => f !== page.mainFrame() && /views\/track58-pinboard/.test(f.url()));
+          if (!frame) await page.waitForTimeout(100);
+        }
+        assert.ok(frame, `${width}: 보드 프레임이 열린다`);
+        await frame.waitForSelector('#cardLayer .card', { timeout: 30000 });
+        await frame.waitForFunction(() => [...document.fonts].every((face) => face.status !== 'loading'), null, { timeout: 30000 });
+        await page.waitForTimeout(300);
+        const before = await frame.evaluate(snapshot);
+        assert.equal(released, false, `${width}: 시험 조건 — 이때는 도구 줄 모듈을 아직 받지 못했다`);
+        for (let i = 0; i < 100 && !released; i++) await page.waitForTimeout(100);
+        assert.equal(released, true, `${width}: 도구 줄 모듈이 풀렸다`);
+        await page.waitForTimeout(1800);
+        const after = await frame.evaluate(snapshot);
+        assert.equal(after.mounted, true, `${width}: 도구 줄 모듈이 줄을 이어받았다(HTML의 미리 접기는 거기서 멈춘다)`);
+        assert.deepEqual(after.kept, [true, true, true, true, true, true], `${width}: 모듈이 돈 뒤에도 도구 줄 단추가 하나도 사라지지 않는다 — ${JSON.stringify(after.kept)}`);
+        assert.deepEqual(before.kept, after.kept, `${width}: 모듈이 돌기 전에도 단추가 그대로 있다`);
+        assert.equal(before.menu, after.menu, `${width}: '…' 메뉴 안 단추가 모듈 전후로 같다 — [${before.menu}] → [${after.menu}]`);
+        assert.equal(before.modeButtons, after.modeButtons, `${width}: 배치 묶음 단추 수가 같다(처음대로는 처음부터 묶음 안) — ${before.modeButtons} → ${after.modeButtons}`);
+        for (const name of Object.keys(after.boxes)) {
+          const a = before.boxes[name], b = after.boxes[name];
+          assert.equal(!!a, !!b, `${width}: ${name} 단추가 모듈 전후로 똑같이 보인다(또는 똑같이 접혀 있다) — ${JSON.stringify(a)} → ${JSON.stringify(b)}`);
+          if (a) assert.ok(Math.abs(a.x - b.x) <= 0.5 && Math.abs(a.w - b.w) <= 0.5, `${width}: ${name} 단추의 자리·폭이 모듈 전후로 같다 — ${JSON.stringify(a)} → ${JSON.stringify(b)}`);
+        }
+      } finally { await context.close(); }
+    }
   } finally { await browser.close(); server.close(); }
 });
