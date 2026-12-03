@@ -151,6 +151,9 @@ test('970 실행: 빈 화면(순간 0개) — 안내·단추가 화면 안에, �
       await page.click('#empty-records');
       await waitForShownScreen(page, {path: 'first-journey\\.html'}, 10000);
       assert.equal(await page.evaluate(() => document.getElementById('empty').hidden), true, `${width}: 첫 여정이 열리면 빈 안내는 숨는다`);
+      // #1922 31: 빈 화면에서 연 첫 여정의 안쪽 단추가 눌린다 — 프레임이 inert 인 채 남아 클릭이 닿지 않았다.
+      assert.equal(await page.evaluate(() => document.getElementById('view').hasAttribute('inert')), false, `${width}: 첫 여정 프레임이 inert 로 남았다`);
+      await page.frameLocator('iframe#view').locator('#close').click({ timeout: 5000 });
       await ctx.close();
     }
   } finally { await browser.close(); await new Promise((ok) => server.close(ok)); }

@@ -97,6 +97,7 @@ export function createJourney(deps) {
     $('empty').hidden = true;
     const frame = $('view');
     frame.hidden = false;
+    deps.unguardFrame?.(frame);
     frame.title = '러브트리 · 첫 여정';
     const query = new URLSearchParams();
     if (subject) query.set('subject', subject);

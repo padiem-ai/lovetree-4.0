@@ -303,5 +303,6 @@ export function createScreens(deps) {
     onFrameReady(frame);
   }
 
-  return {frames, hideFrames, revealFrame, showInFrame, show, frameLoaded, viewScreens: screens, currentFile: getCurrent};
+  // #1922 31: 첫 여정처럼 #view 장을 직접 쓰는 화면이 보이게 될 때 초점 가드를 푼다(hideFrames 가 건 inert 를 남기지 않게).
+  return {frames, hideFrames, revealFrame, unguardFrame: frame => setFrameFocusGuard(frame, false), showInFrame, show, frameLoaded, viewScreens: screens, currentFile: getCurrent};
 }
