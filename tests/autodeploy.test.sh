@@ -3,7 +3,7 @@
 # 운영 DB·서비스에는 접속하지 않는다. CI의 ubuntu 잡에서 실행된다.
 #
 # 시나리오: 같은 SHA 건너뜀 / 프런트만 변경 건너뜀 / migration 변경 보류 /
-#           --accept-migrations 1회 허용 / 정상 설치 / 확인 실패 시 되돌림 / 되돌린 SHA 재시도 금지
+#           --accept-migrations=SHA 1회 허용(다른 SHA면 보류, 1 같은 값은 거부) / 정상 설치 / 확인 실패 시 되돌림 / 되돌린 SHA 재시도 금지
 set -euo pipefail
 
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
@@ -141,7 +141,7 @@ install_calls() {
   fi
 }
 
-run_autodeploy() {
+run_autodeploy_raw() {
   env PATH="$bin:$PATH" \
     AUTODEPLOY_APP="$app" \
     AUTODEPLOY_STATE_DIR="$state" \
@@ -157,10 +157,10 @@ run_autodeploy() {
     FAKE_INSTALL_LOG="$root/install.log" \
     FAKE_APP="$app" \
     FAKE_HTTP_CODE="${FAKE_HTTP_CODE:-200}" \
-    "$@" bash "$script" run > "$root/run.log" 2>&1 || {
-      cat "$root/run.log" >&2
-      fail "run_exit_nonzero"
-    }
+    "$@" bash "$script" run > "$root/run.log" 2>&1
+}
+run_autodeploy() {
+  run_autodeploy_raw "$@" || { cat "$root/run.log" >&2; fail "run_exit_nonzero"; }
 }
 
 # 1) 같은 SHA → 설치 없음
@@ -187,15 +187,35 @@ printf -- '-- migrate\n' > "$seed/server/db/migrations/261104-x.sql"
 C=$(push_commit c)
 run_autodeploy
 grep -q 'AUTODEPLOY=NEEDS_MANUAL_MIGRATION' "$root/run.log" || { cat "$root/run.log"; fail migration_log; }
+grep -q "AUTODEPLOY_ACCEPT_MIGRATIONS=$C " "$root/run.log" || { cat "$root/run.log"; fail migration_guide_sha; }
 assert_eq "$B" "$(field installed_sha)" migration_installed
 assert_eq "needs_manual_migration" "$(field result)" migration_result
 assert_eq "manual_migration_required" "$(field failed_stage)" migration_stage
 assert_eq "0" "$(install_calls)" migration_install_calls
 pass migration_guard
 
+# 3a) 사람이 C를 확인했는데 그 사이 main이 C2(migration 추가)로 바뀌었다 → 허용은 C에만 묶여 설치하지 않는다
+mkdir -p "$seed/server/db/migrations"
+printf -- '-- migrate 2\n' > "$seed/server/db/migrations/261105-y.sql"
+C2=$(push_commit c2)
+run_autodeploy AUTODEPLOY_ACCEPT_MIGRATIONS=$C
+grep -q 'AUTODEPLOY=ACCEPT_MISMATCH' "$root/run.log" || { cat "$root/run.log"; fail accept_mismatch_log; }
+grep -q 'AUTODEPLOY=NEEDS_MANUAL_MIGRATION' "$root/run.log" || { cat "$root/run.log"; fail accept_mismatch_needs; }
+assert_eq "$B" "$(field installed_sha)" mismatch_installed
+assert_eq "0" "$(install_calls)" mismatch_install_calls
+pass accept_bound_to_sha
+
+# 3a-2) SHA 없는 1은 거부한다(종료 코드가 0이 아니고, 설치와 상태 변경이 없다)
+if run_autodeploy_raw AUTODEPLOY_ACCEPT_MIGRATIONS=1; then fail bare_accept_not_rejected; fi
+grep -q 'AUTODEPLOY=FAIL stage=accept_invalid' "$root/run.log" || { cat "$root/run.log"; fail accept_invalid_log; }
+assert_eq "0" "$(install_calls)" bare_accept_install_calls
+assert_eq "$B" "$(field installed_sha)" bare_accept_installed
+pass bare_accept_rejected
+
 # 3b) 사람이 적용을 확인한 1회(--accept-migrations) → 설치 진행
-run_autodeploy AUTODEPLOY_ACCEPT_MIGRATIONS=1
-assert_eq "$C" "$(field installed_sha)" accept_installed
+run_autodeploy AUTODEPLOY_ACCEPT_MIGRATIONS=$C2
+grep -q 'AUTODEPLOY=STEP migration_accepted' "$root/run.log" || { cat "$root/run.log"; fail accept_step_log; }
+assert_eq "$C2" "$(field installed_sha)" accept_installed
 assert_eq "installed" "$(field result)" accept_result
 assert_eq "1" "$(install_calls)" accept_install_calls
 assert_eq "v1" "$(cat "$app/INSTALLED")" accept_app_version
