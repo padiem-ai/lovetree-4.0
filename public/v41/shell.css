@@ -956,7 +956,7 @@ html[data-lt-theme=garden] #my-news-error{color:var(--lt-rose-text)}
 @media(min-width:480px){#feedback-context-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:900px){#feedback-context-fields{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* 보내기·취소는 창 오른쪽 아래, 보내기가 맨 오른쪽. */
-#feedback-panel .button-row{align-items:center}
+#feedback-panel .button-row{justify-content:flex-end;align-items:center}
 #feedback-panel .button-row .primary{background:var(--lt-primary);color:var(--lt-primary-ink);border-color:transparent}
 #feedback-panel .button-row .primary:focus-visible{outline:2px solid var(--lt-gold);outline-offset:3px;border-radius:var(--lt-r-pill)}
 /* 보낸 뒤: 체크 표시와 함께 분명하게, 닫기는 보내기와 같은 주 단추. */
