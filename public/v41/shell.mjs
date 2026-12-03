@@ -15,6 +15,10 @@ import {createDiscoverRuntime} from "./shell/discover-runtime.mjs";
 import {createMemberRuntime} from "./shell/member-runtime.mjs";
 import {createSettingsRuntime} from "./shell/settings-runtime.mjs";
 import {createBootRuntime} from "./shell/boot-runtime.mjs";
+import {applyTryFromUrl} from "./try-flags.mjs";
+
+// #2017: 시험 보기 스위치(?try=이름)는 다른 모듈이 주소를 읽기 전에 한 번 읽어 기억하고 주소에서 뺀다.
+applyTryFromUrl(window);
 
 const ctx=Object.create(null);
 // 모든 함수와 공유 상태를 먼저 연결한다(기존 함수 선언 호이스팅과 같은 순서).
