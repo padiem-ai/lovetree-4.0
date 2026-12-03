@@ -786,3 +786,59 @@ test('#1977-2 최종 파기만 남은 탈퇴는 같은 창에서도, 설정을 �
     await page.waitForFunction(() => (document.getElementById('toast')?.textContent || '').includes('공통 로그인 계정과 인증 세션을 폐기했습니다'), null, { timeout: 5000 });
   } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });
+
+// #2022: 저작권 정리가 끝날 때까지 파일 올리기를 막는다 — 설정 화면에 올리기 입구가 하나도 없어야 한다.
+test('#2022 기본(꺼짐)에서는 설정에 파일 올리기 입구가 없다(390·1440, 밤·정원)', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  try {
+    for (const [width, theme] of [[390, 'night'], [1440, 'night'], [390, 'garden'], [1440, 'garden']]) {
+      const { server, ctx, page } = await boot952(browser, { width, theme });
+      try {
+        await openSettings952(page);
+        const seen = await page.evaluate(() => {
+          const shown = el => !!el && !el.hidden && el.offsetParent !== null;
+          return {
+            settingsAssets: shown(document.getElementById('settings-assets-open')),
+            editorAssets: shown(document.getElementById('editor-assets-open')),
+            uploadButton: shown(document.querySelector('#account-assets [data-assets-upload]')),
+            fileInputs: [...document.querySelectorAll('input[type=file]')].filter(shown).length,
+            text: document.body.innerText
+          };
+        });
+        assert.equal(seen.settingsAssets, false, theme + '/' + width + ': 설정에 내가 올린 사진·영상 입구가 없다');
+        assert.equal(seen.editorAssets, false, theme + '/' + width + ': 편집기에 보관 파일 고르기 입구가 없다');
+        assert.equal(seen.uploadButton, false, theme + '/' + width + ': 보관 파일 창의 올리기 단추가 없다');
+        assert.equal(seen.fileInputs, 0, theme + '/' + width + ': 보이는 파일 고르기 칸이 0개다');
+        for (const word of ['올리', '업로드']) assert.equal(seen.text.includes(word), false, theme + '/' + width + ': 올리기 안내 문구가 없다(' + word + ')');
+      } finally { await ctx.close().catch(() => {}); await server.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
+// #2022: 트리 관리 표지에서 '사진 올려서 만들기'가 사라져도 남은 표지 방법(첫 순간·순간에서·디자인)은 그대로 보인다.
+test('#2022 기본(꺼짐)에서는 트리 관리 표지에 사진 올리기가 없고 남은 방법은 보인다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  const { server, ctx, page } = await boot952(browser, { width: 1440, theme: 'night' });
+  try {
+    const seen = await page.evaluate(() => {
+      const label = value => document.querySelector('#tree-cover-method input[name="coverMode"][value="' + value + '"]')?.closest('label');
+      const up = document.getElementById('tree-cover-upload');
+      return {
+        upload: !!up && up.hidden === true,
+        uploadLegend: !!up && getComputedStyle(up).display !== 'none',
+        photo: !!label('photo')?.hidden,
+        basic: !!label('basic')?.hidden,
+        moment: !!label('moment')?.hidden,
+        design: !!label('design')?.hidden
+      };
+    });
+    assert.equal(seen.upload, true, '사진 올려서 만들기 칸이 숨는다');
+    assert.equal(seen.uploadLegend, false, '사진 올려서 만들기 안내도 보이지 않는다');
+    assert.equal(seen.photo, true, '표지 방법의 사진 선택지가 숨는다');
+    assert.equal(seen.basic, false, '첫 순간(기본)은 남는다');
+    assert.equal(seen.moment, false, '순간에서 남는다');
+    assert.equal(seen.design, false, '디자인 남는다');
+    const text = await page.evaluate(() => document.body.innerText);
+    assert.equal(text.includes('올리'), false, '올리기 안내 문구가 화면에 없다');
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});

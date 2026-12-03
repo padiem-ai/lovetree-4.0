@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 // #327 ② 빠른 추가: 연결은 createQuickAdd를 fake DOM으로 직접 불러 본다(docs/TESTING.md).
 // 판정·문구·추출 계산은 tests/v41-quick-add.test.mjs가 함수 호출로 고정한다.
 import { createQuickAdd } from '../public/v41/shell/quick-add.mjs';
+// #2022: 기본은 꺼짐이다. 이 파일의 끌어다 놓기 시험은 올리기를 켰을 때의 동작을 본다.
+globalThis.LT41_UPLOADS_ENABLED = true;
 import {
   QUICK_SAVED_TEXT, QUICK_EMPTY_ERROR, QUICK_INVALID_ERROR, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE, DROP_VEIL_TEXT,
   QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW, QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR,
@@ -602,4 +604,23 @@ test('하은2회차 손질 ②: 떠 있는 안내에서도 꼬리표 실패는 �
     chipClick('가수:ILLIT');
     assert.equal(h.els['quick-saved-text'].textContent, '꼬리표를 붙이지 못했어요', '떠 있는 안내도 성공이라 말하지 않는다');
   } finally { h.restore(); }
+});
+
+// #2022: 올리기가 꺼져 있으면(기본) 끌어다 놓은 사진은 아무것도 열지 않고 받지도 않는다.
+// 주소(링크) 끌어다 놓기는 그대로다.
+test('#2022 기본(꺼짐)에서는 끌어다 놓은 사진을 받지 않는다 — 파일 입구 0개, 링크는 그대로', () => {
+  const previous = globalThis.LT41_UPLOADS_ENABLED;
+  globalThis.LT41_UPLOADS_ENABLED = undefined;
+  try {
+    const image = { type: 'image/png' };
+    const h = harness();
+    try {
+      h.docListeners.drop({ dataTransfer: { types: ['Files'], files: [image], getData: () => '' }, preventDefault() {} });
+      assert.deepEqual(h.calls.openEditor, [], '사진을 놓아도 편집기를 열지 않는다');
+      assert.deepEqual(h.calls.attach, [], '사진을 편집기 파일 칸에 넣지 않는다');
+      assert.equal(h.els['drop-veil'].hidden, true, '올리기 안내 판도 띄우지 않는다');
+      h.docListeners.drop({ dataTransfer: { types: ['text/uri-list'], getData: t => t === 'text/uri-list' ? URL_OK : '' }, preventDefault() {} });
+      assert.equal(h.calls.apply.length + h.calls.openEditor.length > 0, true, '링크 끌어다 놓기는 그대로 받는다');
+    } finally { h.restore(); }
+  } finally { globalThis.LT41_UPLOADS_ENABLED = previous; }
 });

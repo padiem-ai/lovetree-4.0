@@ -277,6 +277,8 @@ const youtubeOembedHandler = createYoutubeOembedHandler({ authenticate: guardedA
 const mediaHandler = createMediaHandler({
  authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,
  store: mediaStore,
+ // #2022: 기본 꺼짐. 운영 설정을 건드리지 않아도 새 업로드는 막힌다.
+ uploadsEnabled: process.env.LOVETREE_UPLOADS_ENABLED === '1',
  publicOrigin: process.env.LOVETREE_PUBLIC_ORIGIN,
  additionalPublicOrigins: (process.env.LOVETREE_ADDITIONAL_PUBLIC_ORIGINS || '').split(',').map(x=>x.trim()).filter(Boolean)
 });

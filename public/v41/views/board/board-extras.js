@@ -2,6 +2,11 @@ window.addEventListener('resize', boardResize);
 
 window.LT58Board.cards.renderInitial();
 window.LT58Board.composer.formInitial(addType);
+/* #2022: 파일 올리기를 막는 동안에는 로컬 파일을 고르는 유형(사진·영상)을 새 순간 창에서 치운다. */
+if (window.LT41_UPLOADS_ENABLED !== true) {
+  for (const b of document.querySelectorAll('#typeGrid [data-type="photo"],#typeGrid [data-type="video"]')) b.hidden = true;
+  document.querySelector('#typeGrid [data-type="link"]')?.click();
+}
 setTimeout(boardStartView, 40);
 
 window.__LT58 = {
