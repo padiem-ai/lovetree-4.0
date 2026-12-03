@@ -4,6 +4,8 @@ import { diffWorkspaceDelta, createSyncController } from '../public/v41/sync-con
 import { createMemberSession, memberPrefs } from '../public/v41/member-session.mjs';
 import { createPreviewGate, PREVIEW_WAIT_MS } from '../public/v41/shell/preview-gate.mjs';
 import { createBootRuntime } from '../public/v41/shell/boot-runtime.mjs';
+// #2022: 기본은 올리기 꺼짐이다. 이 파일의 보관 파일 시험은 올리기를 켰을 때의 동작을 본다.
+globalThis.LT41_UPLOADS_ENABLED = true;
 import { shelfBook, bookMeta, COVER_PALETTE } from '../public/v41/views/shelf/shelf-model.mjs';
 import { buildOpenPreview } from '../public/v41/workspace-preview.mjs';
 import { createWorkspaceApi } from '../public/v41/api.mjs';
