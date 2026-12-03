@@ -21,9 +21,10 @@ export const AVG_SECONDS = Object.freeze({
   'screen-home-followup': 246,
   'screen-shell': 167,
   'screen-shelf': 164,
+  // #1961: 공통 C는 CGI에서 통과했다(실행 47024824818) — 값은 실측 평균이다.
+  'screen-common-c': 479,
   // #1961: CGI에서 확인 중인 잡은 빈자리 첫 자리를 받도록 값을 크게 둔다(통과하면 실측 평균으로 내린다).
-  'screen-common-c': 1000,
-  'screen-common-d': 2,
+  'screen-common-d': 1000,
   'screen-moments': 1
 });
 // 2026-12-02(#1925): 긴 잡 셋을 나눈 뒤 수동 전체 실행 세 차례(46826384556·46827673573·46828901712, GitHub 실행기)에서 잰 잡별 평균(초).
@@ -50,8 +51,8 @@ export const MEASURED_SECONDS = Object.freeze({
 export const JOBS = Object.freeze(Object.keys(AVG_SECONDS));
 // 글꼴 차이로 화면 넘침 계측이 달랐던 책 시험은 항상 GitHub에서 실행한다.
 // #1925: 새로 나눈 잡 셋은 CGI에서 돌려 본 적이 없어 GitHub에서만 돈다. CGI에서 통과를 확인한 뒤에 푼다.
-// #1961: 공통 C는 CGI에서 확인하려고 뺐다. 공통 D·순간 보기는 아직 CGI에서 돌려 본 적이 없다.
-export const CGI_EXCLUDED_JOBS = Object.freeze(['screen-book', 'screen-book-screen', 'screen-common-d', 'screen-moments']);
+// #1961: 공통 C는 CGI에서 통과해 뺐고, 공통 D는 CGI에서 확인하려고 뺐다. 순간 보기는 아직 CGI에서 돌려 본 적이 없다.
+export const CGI_EXCLUDED_JOBS = Object.freeze(['screen-book', 'screen-book-screen', 'screen-moments']);
 const CGI_EXCLUDED = new Set(CGI_EXCLUDED_JOBS);
 export const CGI_LABELS = Object.freeze(['self-hosted', 'Linux', 'X64', 'cgi']);
 export const HOSTED_LABELS = Object.freeze(['ubuntu-latest']);

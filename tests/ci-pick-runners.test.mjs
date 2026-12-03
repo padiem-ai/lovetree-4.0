@@ -40,11 +40,11 @@ test('#1925 가장 긴 화면 잡의 평균은 9분 아래다 — 넘으면 잡�
 });
 test('#1925 CGI 배정 순서는 전과 같고, 새로 나눈 잡은 CGI로 가지 않는다', async () => {
   // 순서를 실측 평균으로 바꿨더니 CGI에서 돌려 본 적 없는 '첫 화면' 잡이 CGI로 가서 실패했다 — 순서는 전 그대로다.
-  // #1961: CGI에서 확인 중인 공통 C만 첫 자리를 받고, 나머지 잡의 순서는 전과 같다.
+  // #1961: CGI에서 확인 중인 잡(공통 D)만 첫 자리를 받고, CGI에서 통과한 공통 C는 실측 평균 자리에 든다. 나머지 잡의 순서는 전과 같다.
   const all = await pickRunners(env, response(runners(4)));
-  assert.deepEqual(all.chosen, ['screen-common-c', 'screen-map-a', 'screen-common-a', 'screen-board']);
+  assert.deepEqual(all.chosen, ['screen-common-d', 'screen-map-a', 'screen-common-a', 'screen-common-c']);
   const many = await pickRunners(env, response(runners(17)));
-  for (const job of ['screen-moments', 'screen-common-d']) {
+  for (const job of ['screen-moments']) {
     assert.equal(many.chosen.includes(job), false, job + ' CGI 배정 금지');
     assert.deepEqual(many.labels[job], ['ubuntu-latest']);
   }
@@ -65,7 +65,7 @@ test('CGI 2자리면 실제 선택한 잡 중 평균이 긴 순서 2개만 배�
 });
 test('CGI 4자리면 평균 긴 화면 잡 4개만 CGI로 배정한다', async () => {
   const result=await pickRunners(env, response(runners(4)));
-  assert.deepEqual(result.chosen, ['screen-common-c','screen-map-a','screen-common-a','screen-board']);
+  assert.deepEqual(result.chosen, ['screen-common-d','screen-map-a','screen-common-a','screen-common-c']);
   assert.equal(result.available, 4);
   assert.equal(result.ordered.length, 17);
 });
@@ -73,7 +73,7 @@ test('CGI 빈자리가 17개여도 책 관련 두 잡은 항상 GitHub에서 실
   assert.deepEqual(CGI_EXCLUDED_JOBS.slice(0, 2), ['screen-book','screen-book-screen']);
   const result = await pickRunners(env, response(runners(17)));
   assert.equal(result.available, 17);
-  assert.equal(result.chosen.length, 13);
+  assert.equal(result.chosen.length, 14);
   for(const job of CGI_EXCLUDED_JOBS) {
     assert.equal(result.ordered.includes(job), true, job+' 시험은 빠지지 않는다');
     assert.equal(result.chosen.includes(job), false, job+' CGI 배정 금지');
