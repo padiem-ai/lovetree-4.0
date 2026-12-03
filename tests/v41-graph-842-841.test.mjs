@@ -280,3 +280,48 @@ test('1689 실행: 360·390 밤·정원에서는 상세를 열어도 안내와 �
  assert.equal(states.length,6,'폭 3가지 × 테마 2가지');
  assert.deepEqual(problems,[],'안내 겹침·잘림·가로 넘침이 없어야 한다: '+problems.join(' | '));
 });
+
+
+// #1921 53: 꼬리표를 저장한 뒤 그래프가 새 묶음으로 다시 그려질 때 점이 무대 가운데 한 자리로 몰리지 않는다.
+// 그래프 화면 한 장을 셸 없이 연다(셸의 LT41 문맥을 같은 모양으로 심고, 셸의 저장 답 메시지를 같은 모양으로 보낸다).
+test('#1921 53: 꼬리표 저장 뒤 그래프 점이 제 묶음 고리에 남는다(가운데 몰림 0)', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+  assert.ok(chromium && !skip, '브라우저 준비 실패: ' + (skip || '알 수 없음'));
+  let tree = createTree({ subject: '그래프 저장 시험', title: '그래프 저장 시험', note: '', emotion: '설렘', date: '2026-11-01', url: '' }, '2026-11-01T00:00:00Z');
+  const add = (title, date, i) => { tree = addMoment(tree, { title, note: '', emotion: '설렘', date, url: '' }, tree.moments[0].id, `2026-11-01T00:00:0${i}Z`); };
+  add('두 번째 무대', '2026-11-02', 1); add('세 번째 노래', '2026-11-03', 2); add('네 번째 노래', '2026-11-04', 3); add('꼬리표 없는 순간', '2026-11-05', 4);
+  tree.moments[0].keywords = ['가수:BTS']; tree.moments[1].keywords = ['가수:BTS'];
+  tree.moments[2].keywords = ['노래:봄날']; tree.moments[3].keywords = ['노래:봄날'];
+  const lonely = tree.moments[4].id;
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      try {
+        await ctx.addInitScript(({ tree, theme }) => { try { localStorage.setItem('lt41.theme', theme); } catch {} window.LT41 = { tree, source: 'server' }; }, { tree, theme });
+        const page = await ctx.newPage(), errors = [];
+        page.on('pageerror', e => errors.push(String(e.message || e)));
+        await page.goto(`${origin}/v41/views/graph/track60-graph.html`, { waitUntil: 'load' });
+        await page.waitForFunction(n => document.querySelectorAll('#gsvg g[data-moment]').length === n, 5, { timeout: 15000 });
+        const dots = () => page.evaluate(() => [...document.querySelectorAll('#gsvg g[data-moment]')].map(g => {
+          const c = g.querySelector('circle');
+          return { id: g.dataset.moment, x: Number(c.getAttribute('cx')), y: Number(c.getAttribute('cy')) };
+        }));
+        const rings = () => page.evaluate(() => document.querySelectorAll('#gsvg .g-ring').length);
+        assert.equal(await rings(), 2, '처음 묶음 2개');
+        await page.evaluate(id => window.postMessage({ type: window.LT41_MSG.tagsSaved, ok: true, momentId: id, keywords: ['가수:BTS'] }, location.origin), lonely);
+        await page.waitForFunction(id => { const g = document.querySelector(`#gsvg g[data-moment="${id}"]`); return !!g; }, lonely, { timeout: 5000 });
+        await page.waitForTimeout(200);
+        const after = await dots();
+        let same = 0;
+        for (let i = 0; i < after.length; i++) for (let j = i + 1; j < after.length; j++) if (Math.hypot(after[i].x - after[j].x, after[i].y - after[j].y) < 2) same++;
+        console.log('GRAPH_1921_SAVE', width, theme, JSON.stringify(after.map(d => [Math.round(d.x), Math.round(d.y)])));
+        assert.equal(after.length, 5, `${width} ${theme}: 점 5개`);
+        assert.equal(same, 0, `${width} ${theme}: 저장 뒤 같은 자리에 겹친 점 ${same}쌍(가운데 몰림)`);
+        assert.equal(await rings(), 2, `${width} ${theme}: 저장 뒤 묶음 2개`);
+        assert.deepEqual(errors, []);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+});

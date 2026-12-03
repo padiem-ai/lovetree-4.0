@@ -776,8 +776,7 @@
       (!state.selected && !state.cluster)
     )
       fitMapView();
-    else if (state.mode === 'CLUSTER_PATH_OVERVIEW' && state.cluster)
-      centerOn(state.cluster, clusterZoom());
+    else if (state.mode === 'CLUSTER_PATH_OVERVIEW' && state.cluster) centerCluster(state.cluster);
     else if (state.selected) centerOn(state.selected, state.scale);
     if (state.selected && $('detail').classList.contains('open'))
       requestAnimationFrame(() => measureTitleToggle(state.selected));
@@ -831,6 +830,25 @@
       layoutNetwork();
       restoreNetworkPoints();
     }
+  }
+  /* #1921 7: 묶음 하나로 옮긴다. 부채꼴·한 판 모음 배치에는 묶음 자리(허브)가 없어 묶음 점을 화면 밖(-9999)에 치워 둔다 —
+  그 자리로 옮기면 빈 화면이 됐다. 그때는 그 묶음 순간들이 차지한 범위의 가운데로 옮기고 범위가 상자에 들어오게 확대한다. */
+  function centerCluster(c) {
+    if (NETFIT?.hubs?.[c.index] && !NETFIT.fan && !NETFIT.compact) return centerOn(c, clusterZoom());
+    const members = nodes.filter(n => n.kind === 'moment' && n.cluster === c.index);
+    if (!members.length) return fitMapView();
+    const xs = members.map(n => n.x),
+      ys = members.map(n => n.y);
+    const x0 = Math.min(...xs),
+      x1 = Math.max(...xs),
+      y0 = Math.min(...ys),
+      y1 = Math.max(...ys);
+    const pad = 48;
+    const scale =
+      x1 - x0 < 1 && y1 - y0 < 1
+        ? 1.6
+        : Math.max(1, Math.min(3, Math.min(BOX.w / (x1 - x0 + pad), BOX.h / (y1 - y0 + pad))));
+    centerOn({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, scale);
   }
   // 묶음 하나를 상자에 꽉 차게 보는 확대(1~3배).
   function clusterZoom() {
@@ -954,7 +972,7 @@
     setMode('CLUSTER_PATH_OVERVIEW');
     $('detail').classList.remove('open');
     hideBranchChooser();
-    centerOn(c, clusterZoom());
+    centerCluster(c);
     showRouteStatus(
       groupLabel(c.index),
       state.revealEdges.size
@@ -1152,9 +1170,10 @@
       const anchor = $('dBasic')?.closest('.section');
       if (anchor && state.selected?.id === n.id) mountSameMomentSlot({ anchor, momentId: n.id });
     }).catch(() => {});
-    const linked = list => list.map(e => ({ e, m: byId[e.to] || byId[e.a] })).filter(x => x.m);
-    const outs = linked(LTDEMO.edges.filter(e => e.kind === 'parent' && e.from === n.id));
-    const ins = linked(LTDEMO.edges.filter(e => e.kind === 'parent' && e.to === n.id));
+    /* #1921 8: 나가는 연결은 받는 쪽(to), 들어오는 연결은 보내는 쪽(from)이 이어진 순간이다 — 가지 끝에서 자기 자신을 보이지 않는다. */
+    const linked = (list, end) => list.map(e => ({ e, m: byId[e[end]] })).filter(x => x.m && x.m.id !== n.id);
+    const outs = linked(LTDEMO.edges.filter(e => e.kind === 'parent' && e.from === n.id), 'to');
+    const ins = linked(LTDEMO.edges.filter(e => e.kind === 'parent' && e.to === n.id), 'from');
     const row = x =>
       `<button type="button" class="connCard" data-id="${escHtml(x.m.id)}"><span class="connName">${escHtml(autoTitleOf(x.m).clean)}</span>${x.e.reason && x.e.reason !== '관련 순간' ? `<span class="connWhy">${escHtml(x.e.reason)}</span>` : ''}</button>`;
     const pick = outs.length ? outs : ins;
@@ -1980,7 +1999,17 @@
       !(state.mode === 'OVERVIEW' || rawAlpha >= THUMB_MIN_AL)
     )
       return 0;
-    if (!thumbs.has(n.id) && thumbs.size >= DOT_THUMB_MAX) return 0;
+    /* #1921 53: 60장은 한 화면에 함께 그리는 수다 — 이번 그림에 쓰지 않은 썸네일을 비워 새로 보이는 순간에 자리를 내준다
+    (예전에는 처음 60장을 끝까지 들고 있어, 확대·이동해 새로 보인 순간에는 썸네일이 붙지 않았다). */
+    thumbsInFrame.add(n.id);
+    if (!thumbs.has(n.id) && thumbs.size >= DOT_THUMB_MAX) {
+      const spare = [...thumbs.keys()].find(id => !thumbsInFrame.has(id));
+      if (spare == null) {
+        thumbsInFrame.delete(n.id);
+        return 0;
+      }
+      thumbs.delete(spare);
+    }
     const timeDots = state.view === 'time' || (state.view === 'tag' && TAGFIT?.empty);
     const timeFit = state.view === 'time' ? TIMEFIT : TAGFIT;
     if (timeDots && (timeFit?.rows > 1 || state.scale < 0.9)) return 0;
@@ -1988,6 +2017,7 @@
     return entry?.ok && (entry.video || entry.img?.naturalWidth) ? Math.max(9, r + 4) : 0;
   }
   const thumbs = new Map();
+  const thumbsInFrame = new Set(); // 이번 그림에서 썸네일 자리를 쓴 순간(draw가 그림마다 비운다)
   // 썸네일 한 벌(LTThumbFallback)은 모듈이라 지도 첫 그림 뒤에 도착한다 — 도착 신호에서 죽은 요청을 지우고 한 번 다시 그린다.
   if (!globalThis.LTThumbFallback)
     addEventListener(
@@ -2220,6 +2250,7 @@
     if (!vw || !vh) return;
     if (awaitingFirstMap) nodeOnBitmap = false;
     THUMB_RECTS = [];
+    thumbsInFrame.clear();
     DRAWN_EDGE_SEGMENTS = [];
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2562,7 +2593,31 @@
     }
     return best;
   }
+  /* #1921 53: 두 손가락 확대 — 누른 손가락을 따로 기억해 둘째 손가락이 닿으면 끌기 대신 두 손가락 사이 거리 비율로
+  확대·축소(zoomAt, 배율 한계 그대로)하고 가운데 점을 따라 옮긴다. 두 손가락을 쓴 동안은 떼어도 순간을 고르지 않는다. */
+  const touchPts = new Map();
+  let pinch = null;
+  const pinchOf = () => {
+    const [a, b] = [...touchPts.values()];
+    return { d: Math.hypot(b.x - a.x, b.y - a.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+  const endPointer = e => {
+    touchPts.delete(e.pointerId);
+    if (touchPts.size < 2) pinch = null;
+  };
   canvas.addEventListener('pointerdown', e => {
+    if (e.isPrimary) touchPts.clear(); // 새 동작의 첫 손가락 — 놓친 떼기가 남긴 점을 지운다.
+    touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touchPts.size === 1) state.pinched = false;
+    if (touchPts.size === 2) {
+      pinch = pinchOf();
+      state.pinched = true;
+      state.drag = false;
+      canvas.setPointerCapture(e.pointerId);
+      hideEdgeTip();
+      return;
+    }
+    if (touchPts.size > 2) return;
     state.drag = true;
     state.lastX = e.clientX;
     state.lastY = e.clientY;
@@ -2572,6 +2627,18 @@
     hideEdgeTip();
   });
   canvas.addEventListener('pointermove', e => {
+    if (touchPts.has(e.pointerId)) touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && touchPts.size >= 2) {
+      const now = pinchOf();
+      if (pinch.d > 0 && now.d > 0) zoomAt(now.d / pinch.d, now.x, now.y);
+      state.tx += now.x - pinch.x;
+      state.ty += now.y - pinch.y;
+      pinch = now;
+      document.querySelector('.hero').classList.add('dim');
+      scheduleDraw();
+      return;
+    }
+    if (state.pinched) return;
     if (state.drag) {
       state.tx += e.clientX - state.lastX;
       state.ty += e.clientY - state.lastY;
@@ -2605,9 +2672,11 @@
     scheduleDraw();
   });
   canvas.addEventListener('pointerup', e => {
+    endPointer(e);
     const dx = Math.abs(e.clientX - state.downX),
       dy = Math.abs(e.clientY - state.downY);
     state.drag = false;
+    if (state.pinched) return;
     if (dx < 7 && dy < 7) {
       const h = hitTest(e.clientX, e.clientY);
       if (h && TAG_CLUSTERS.includes(h)) selectTagCluster(h);
@@ -2633,7 +2702,8 @@
       }
     }
   });
-  canvas.addEventListener('pointercancel', () => {
+  canvas.addEventListener('pointercancel', e => {
+    endPointer(e);
     state.drag = false;
     hideEdgeTip();
     scheduleDraw();
