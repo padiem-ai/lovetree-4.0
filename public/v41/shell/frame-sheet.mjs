@@ -33,7 +33,25 @@ export function createFrameSheet(ctx){
           });
         }
       }
+      // #1919 2(2차): 휴대폰 보드 카드의 '앞으로·뒤로' 단추 위에 ＋가 떠 오면 ＋가 비켜 단추를 누를 수 있게 한다(영상 위와 같은 길).
+      let control = false;
+      if (screen === 'board' && body.classList.contains('lt-fab-ok') && matchMedia('(max-width:780px)').matches) {
+        const fab = document.getElementById('mobile-add').getBoundingClientRect();
+        const frameBox = frame.getBoundingClientRect();
+        const frameStyle = getComputedStyle(frame);
+        const ox = frameBox.left + frame.clientLeft + parseFloat(frameStyle.paddingLeft);
+        const oy = frameBox.top + frame.clientTop + parseFloat(frameStyle.paddingTop);
+        const fabBox = { left: fab.left - ox, right: fab.right - ox, top: fab.top - oy, bottom: fab.bottom - oy };
+        const vpEl = child.getElementById('viewport');
+        const vpBox = vpEl ? vpEl.getBoundingClientRect() : null;
+        const hitBox = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        control = [...child.querySelectorAll('#cardLayer .card .orderBtn')].some(el => {
+          const box = el.getBoundingClientRect();
+          return box.width > 0 && box.height > 0 && (!vpBox || hitBox(box, vpBox)) && hitBox(box, fabBox);
+        });
+      }
       body.classList.toggle('lt-fab-over-media', overlap);
+      body.classList.toggle('lt-fab-over-control', control);
     });
   }
   function watchFrameSheet(frame){
