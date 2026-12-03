@@ -2878,13 +2878,13 @@ test('#1939 1번: 긴 트리 이름 칩 4개·순간 15개에서 모바일 목�
 // ---- #2014 시제품: 넓은 화면(1440 이상) 첫 화면 왼쪽의 '오늘 다른 팬들이 반한 순간' 열 ----
 // 공개 순간 API·같은 순간 공감 API만 쓴다. 가짜 공개 순간 6개: 공감은 2번 5명·4번 2명, 나머지 0명.
 const FLOW_ITEMS = Array.from({ length: 6 }, (_, i) => ({
-  id: 'flow-m' + i, videoId: 'flowvid0000' + i, shareId: 'flowshare' + String(i).padStart(14, '0'), vertical: true,
-  treeTitle: '팬 트리 ' + (i + 1), title: '공개 순간 ' + (i + 1), url: 'https://www.youtube.com/shorts/flowvid0000' + i,
-  thumbnail: 'https://i.ytimg.com/vi/flowvid0000' + i + '/oardefault.jpg', note: '', emotion: '설렘',
+  id: 'flow-m' + i, videoId: 'flowvid000' + i, shareId: 'flowshare' + String(i).padStart(14, '0'), vertical: true,
+  treeTitle: '팬 트리 ' + (i + 1), title: '공개 순간 ' + (i + 1), url: 'https://www.youtube.com/shorts/flowvid000' + i,
+  thumbnail: 'https://i.ytimg.com/vi/flowvid000' + i + '/oardefault.jpg', note: '', emotion: '설렘',
   date: '2026-11-' + String(10 + i).padStart(2, '0'), keywords: [], startSeconds: 5, endSeconds: 20, owner: { handle: 'fan' + i },
 }));
 const FLOW_COUNTS = { 'flow-m1': 5, 'flow-m3': 2 };
-const FLOW_FIRST = { ...FLOW_ITEMS[1], id: 'flow-x', videoId: 'flowvidx0000', title: '같은 트리의 앞 순간' };
+const FLOW_FIRST = { ...FLOW_ITEMS[1], id: 'flow-x', videoId: 'flowvidx000', title: '같은 트리의 앞 순간' };
 const json2014 = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 function flowRoutes2014(seen, { block = false, hides = null } = {}) {
   return {
@@ -2911,15 +2911,38 @@ const flowState2014 = frame => frame.evaluate(() => {
     center: box(center), centerParts: center ? [...center.children].map(box) : [],
     cards: cards.map(a => ({ title: a.querySelector('.flow-name')?.textContent || '', count: a.querySelector('.flow-count')?.textContent || '', href: a.getAttribute('href') })),
     images: cards.map(a => { const img = a.querySelector('img'); return [img?.getAttribute('loading'), Number(img?.getAttribute('width')) > 0, Number(img?.getAttribute('height')) > 0].join(); }),
+    thumbs: cards.map(a => { const img = a.querySelector('img'); return [String(img?.currentSrc || '').split('/').pop(), img?.hidden, img?.classList.contains('is-tall'), img ? getComputedStyle(img).objectPosition : ''].join('|'); }),
     track: track ? { name: getComputedStyle(track).animationName, state: getComputedStyle(track).animationPlayState } : null,
     cloneDisplay: clone ? getComputedStyle(clone).display : null,
     windowOverflow: windowBox ? getComputedStyle(windowBox).overflowY : null,
     frames: document.querySelectorAll('iframe').length + (root ? root.querySelectorAll('iframe').length : 0),
     videos: document.querySelectorAll('video,audio').length + (root ? root.querySelectorAll('video,audio').length : 0),
     text: root ? root.textContent : '',
+    geo: root && cards.length ? (() => {
+      const w = windowBox.getBoundingClientRect(), thumb = root.querySelector('.flow-thumb').getBoundingClientRect();
+      const rows = [...root.querySelectorAll('.flow-list:not(.flow-clone) li')].map(li => li.getBoundingClientRect());
+      const shown = [...root.querySelectorAll('.home-flow-card')].filter(a => a.getClientRects().length).map(a => a.getBoundingClientRect());
+      const pitch = rows.length > 1 ? rows[1].top - rows[0].top : 0, flow = root.querySelector('.flow');
+      return {
+        ratio: Math.round(thumb.width / thumb.height * 100) / 100, thumbWidth: Math.round(thumb.width),
+        nameHeight: Math.round(root.querySelector('.flow-name').getBoundingClientRect().height), countHeight: Math.round(root.querySelector('.flow-count')?.getBoundingClientRect().height || 0),
+        perScreen: pitch ? Math.round(w.height / pitch * 100) / 100 : 0,
+        visibleAny: shown.filter(b => b.bottom > w.top && b.top < w.bottom).length, visibleFull: shown.filter(b => b.top >= w.top - 0.5 && b.bottom <= w.bottom + 0.5).length,
+        duration: getComputedStyle(track).animationDuration,
+        box: [getComputedStyle(flow).borderTopWidth, getComputedStyle(flow).backgroundColor, getComputedStyle(flow).backgroundImage].join('|'),
+        hostBg: getComputedStyle(host).backgroundColor, bodyBg: getComputedStyle(document.body).backgroundColor,
+        hostBorder: getComputedStyle(host).borderTopWidth, masked: (getComputedStyle(host).maskImage || getComputedStyle(host).webkitMaskImage || 'none') !== 'none',
+      };
+    })() : null,
   };
 });
 const closeBoot2014 = h => closeAll(() => h.ctx.close(), () => closeServer(h.server));
+// 시험 보기 스위치(#2017): 열은 이 브라우저에서 home-flow 를 켰을 때만 뜬다.
+const TRY2014 = { 'lt41.try': JSON.stringify(['home-flow']) };
+// 실제 공개 순간처럼 쇼츠의 세로 썸네일(oardefault)을 준다. 2번 순간(flowvid0001)은 세로 썸네일이 없어(404) hqdefault 로 물러난다.
+const TALL2014 = '<svg xmlns="http://www.w3.org/2000/svg" width="90" height="160"><rect width="90" height="160" fill="#556"/></svg>';
+const flowThumb2014 = (route, u) => /\/flowvid0001\/oardefault/.test(u.pathname) ? route.fulfill({ status: 404, contentType: 'text/plain', body: '' })
+  : /oardefault/.test(u.pathname) ? route.fulfill({ status: 200, contentType: 'image/svg+xml', body: TALL2014 }) : THUMB(route);
 
 test('#2014 넓은 화면 왼쪽 열: 1440·1920에서 공감 많은 순으로 흐르고, 가운데 열 자리는 그대로이며, 누르면 둘러보기의 그 순간으로 간다', { skip: REQUIRE952 ? false : skip952, timeout: 300000 }, async () => {
   if (skip952) assert.fail(skip952);
@@ -2928,7 +2951,7 @@ test('#2014 넓은 화면 왼쪽 열: 1440·1920에서 공감 많은 순으로 �
     for (const [width, height] of [[1440, 900], [1920, 1080]]) {
       // 기준: 열 모듈을 막은 같은 화면의 가운데 열.
       const blocked = [];
-      const base = await boot952(browser, { width, height, motion: 'no-preference', routes: flowRoutes2014(blocked, { block: true }) });
+      const base = await boot952(browser, { width, height, motion: 'no-preference', initStorage: TRY2014, routes: flowRoutes2014(blocked, { block: true }) });
       let before;
       try {
         await base.page.waitForTimeout(2500);
@@ -2937,7 +2960,7 @@ test('#2014 넓은 화면 왼쪽 열: 1440·1920에서 공감 많은 순으로 �
       } finally { await closeBoot2014(base); }
 
       const seen = [];
-      const h = await boot952(browser, { width, height, motion: 'no-preference', routes: flowRoutes2014(seen) });
+      const h = await boot952(browser, { width, height, motion: 'no-preference', initStorage: TRY2014, routes: flowRoutes2014(seen), thumb: flowThumb2014 });
       try {
         await flowReady2014(h.frame);
         const s = await flowState2014(h.frame);
@@ -2952,6 +2975,22 @@ test('#2014 넓은 화면 왼쪽 열: 1440·1920에서 공감 많은 순으로 �
         assert.deepEqual(s.centerParts, before.centerParts, `${width}: 가운데 열 안 요소의 자리·크기가 같다`);
         assert.ok(s.host.box[0] >= 0 && s.host.box[0] + s.host.box[2] <= s.center[0], `${width}: 열은 가운데 열 왼쪽 빈자리 안에 있다 — ${JSON.stringify(s.host.box)} / ${JSON.stringify(s.center)}`);
         assert.deepEqual(s.track, { name: 'home-flow-up', state: 'running' }, `${width}: CSS 애니메이션으로 흐른다`);
+        // 카드: 16:9 그림 + 제목 한 줄 + 숫자 한 줄, 한 화면에 네 장 이상.
+        assert.ok(Math.abs(s.geo.ratio - 16 / 9) < 0.02, `${width}: 카드 그림은 16:9 다 — ${s.geo.ratio}`);
+        assert.ok(s.geo.nameHeight <= 20 && s.geo.countHeight <= 19, `${width}: 제목 한 줄, 숫자 한 줄 — ${s.geo.nameHeight}/${s.geo.countHeight}`);
+        assert.ok(s.geo.perScreen >= 4 && s.geo.visibleAny >= 4, `${width}: 한 화면에 네 장 이상 보인다 — ${JSON.stringify(s.geo)}`);
+        // 상자·테두리가 없고, 열 자리에는 첫 화면 바탕색을 깔아 열 뒤 궤도 사진이 비치지 않는다(양옆은 흐리게 푼다).
+        assert.equal(s.geo.box, '0px|rgba(0, 0, 0, 0)|none', `${width}: 열 상자에 테두리·바탕이 없다`);
+        assert.equal(s.geo.hostBorder, '0px', `${width}: 열에 테두리가 없다`);
+        assert.equal(s.geo.hostBg, s.geo.bodyBg, `${width}: 열 자리의 바탕은 첫 화면 바탕색 그대로다`);
+        assert.ok(!/rgba\(0, 0, 0, 0\)|transparent/.test(s.geo.hostBg) && s.geo.masked, `${width}: 열 뒤가 비치지 않고 양옆은 흐리게 풀린다 — ${s.geo.hostBg}`);
+        // 속도: 카드 한 장이 지나가는 데 9초(8~10초).
+        assert.equal(s.geo.duration, '54s', `${width}: 카드 6장 × 9초`);
+        // 썸네일: 공개 순간이 주는 세로 썸네일은 위쪽을 남겨 자르고, 없으면(404) 둘러보기처럼 hqdefault 로 물러나 정가운데로 자른다.
+        await h.frame.waitForFunction(() => { const imgs = [...document.querySelector('.home-flow').shadowRoot.querySelectorAll('.flow-list:not(.flow-clone) img')]; return /hqdefault/.test(imgs[0].currentSrc) && imgs[0].complete && imgs[0].naturalWidth > 0 && imgs[1].classList.contains('is-tall'); }, null, { timeout: 15000 });
+        const shown = (await flowState2014(h.frame)).thumbs;
+        assert.equal(shown[0], 'hqdefault.jpg|false|false|50% 50%', `${width}: 세로 썸네일이 없으면 hqdefault 로 물러난다`);
+        assert.equal(shown[1], 'oardefault.jpg|false|true|50% 18%', `${width}: 세로 썸네일은 위쪽을 남겨 자른다`);
         assert.deepEqual(seen.filter(x => x.startsWith('count')).length, 6, `${width}: 공감 숫자는 카드 수만큼만 묻는다`);
         if (width === 1440) {
           await h.frame.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
@@ -2967,7 +3006,7 @@ test('#2014 넓은 화면 왼쪽 열: 1440·1920에서 공감 많은 순으로 �
           await h.frame.locator('.home-flow .flow-list:not(.flow-clone) .home-flow-card').first().evaluate(el => el.click());
           await h.page.waitForFunction(() => location.hash.startsWith('#explore/moments'), null, { timeout: 5000 });
           assert.equal(await h.page.evaluate(() => location.hash), '#explore/moments?scope=tree&share=flowshare00000000000001&moment=flow-m1', '누르면 둘러보기 순간 주소로 간다');
-          await h.page.waitForFunction(() => document.querySelector('#community-moments-panel .moments-stage')?.dataset.ltMomentsId === 'flowvid00001', null, { timeout: 20000 });
+          await h.page.waitForFunction(() => document.querySelector('#community-moments-panel .moments-stage')?.dataset.ltMomentsId === 'flowvid0001', null, { timeout: 20000 });
         }
         assert.deepEqual(h.errors, [], `${width}: 페이지 오류 없음`);
       } finally { await closeBoot2014(h); }
@@ -2981,7 +3020,7 @@ test('#2014 1440 미만(1280·390)에는 열이 없고 이 열 때문에 나가�
   try {
     for (const [width, height] of [[1280, 900], [390, 844]]) {
       const seen = [];
-      const h = await boot952(browser, { width, height, motion: 'no-preference', routes: flowRoutes2014(seen) });
+      const h = await boot952(browser, { width, height, motion: 'no-preference', initStorage: TRY2014, routes: flowRoutes2014(seen) });
       try {
         await h.page.waitForTimeout(3500);
         const s = await flowState2014(h.frame);
@@ -2998,13 +3037,14 @@ test('#2014 동작 줄이기에서는 흐르지 않는 목록이고, 손님이 �
   try {
     const seen = [];
     const h = await boot952(browser, { width: 1440, height: 900, motion: 'reduce', routes: flowRoutes2014(seen),
-      initStorage: { 'lt41.viewerHide': JSON.stringify({ trees: [{ id: FLOW_ITEMS[3].shareId }], moments: [], owners: [] }) } });
+      initStorage: { ...TRY2014, 'lt41.viewerHide': JSON.stringify({ trees: [{ id: FLOW_ITEMS[3].shareId }], moments: [], owners: [] }) } });
     try {
       await flowReady2014(h.frame);
       const s = await flowState2014(h.frame);
       assert.equal(s.track.name, 'none', '동작 줄이기에서는 애니메이션이 없다');
       assert.equal(s.cloneDisplay, 'none', '이어 붙인 둘째 목록은 보이지 않는다');
       assert.equal(s.windowOverflow, 'auto', '멈춘 목록은 직접 굴려 볼 수 있다');
+      assert.ok(s.geo.visibleFull >= 4, '1440×900 멈춘 목록에서 카드 네 장이 온전히 보인다 — ' + JSON.stringify(s.geo));
       assert.deepEqual(s.cards.map(c => c.title), ['공개 순간 2', '공개 순간 6', '공개 순간 5', '공개 순간 3', '공개 순간 1'], '숨긴 트리(4번)의 순간은 빠진다');
       assert.ok(!seen.includes('count flow-m3'), '숨긴 순간의 공감은 묻지 않는다');
     } finally { await closeBoot2014(h); }
@@ -3017,7 +3057,7 @@ test('#2014 회원: 서버에 둔 숨김(트리·순간·기록자)을 빼고, �
   try {
     const seen = [];
     const hides = [{ kind: 'tree', id: FLOW_ITEMS[2].shareId }, { kind: 'owner', id: 'fan4' }, { kind: 'moment', id: 'flow-m0' }];
-    const h = await boot952(browser, { width: 1440, height: 900, member: true, motion: 'no-preference', routes: flowRoutes2014(seen, { hides }) });
+    const h = await boot952(browser, { width: 1440, height: 900, member: true, motion: 'no-preference', initStorage: TRY2014, routes: flowRoutes2014(seen, { hides }) });
     try {
       await flowReady2014(h.frame);
       const s = await flowState2014(h.frame);
@@ -3031,7 +3071,7 @@ test('#2014 회원: 서버에 둔 숨김(트리·순간·기록자)을 빼고, �
   } finally { await closeAll(() => browser.close()); }
 });
 
-test('#2014 미리보기 예시: 공개 순간 API가 503이면 열이 숨고, 주소에 ltflow=1 을 붙이면 API 없이 예시 자료로 보인다', { skip: REQUIRE952 ? false : skip952, timeout: 240000 }, async () => {
+test('#2014 미리보기 예시와 스위치: 공개 순간 API가 503이면 열이 숨고, ltflow=1 이면 API 없이 예시로 보이며, 스위치가 꺼져 있으면 열도 요청도 없다', { skip: REQUIRE952 ? false : skip952, timeout: 240000 }, async () => {
   if (skip952) assert.fail(skip952);
   const browser = await chromium952.launch({ headless: true });
   try {
@@ -3042,7 +3082,7 @@ test('#2014 미리보기 예시: 공개 순간 API가 503이면 열이 숨고, �
     };
     {
       const seen = [];
-      const h = await boot952(browser, { width: 1440, height: 900, motion: 'no-preference', routes: unavailable(seen) });
+      const h = await boot952(browser, { width: 1440, height: 900, motion: 'no-preference', initStorage: TRY2014, routes: unavailable(seen) });
       try {
         await h.frame.waitForFunction(() => document.querySelector('.home-flow')?.hidden === true, null, { timeout: 20000 });
         const off = await flowState2014(h.frame);
@@ -3063,8 +3103,25 @@ test('#2014 미리보기 예시: 공개 순간 API가 503이면 열이 숨고, �
       } finally { await closeBoot2014(h); }
     }
     {
+      // 스위치가 꺼진 브라우저: 1440 이어도 열·요청이 없다. 주소에 ?try=home-flow 를 붙여 열면 셸이 기억하고 열이 뜬다.
       const seen = [];
-      const h = await boot952(browser, { width: 1280, height: 900, motion: 'no-preference', routes: unavailable(seen) });
+      const h = await boot952(browser, { width: 1440, height: 900, motion: 'no-preference', routes: unavailable(seen) });
+      try {
+        await h.page.waitForTimeout(3500);
+        assert.equal((await flowState2014(h.frame)).host, null, '스위치가 꺼져 있으면 1440 에서도 열이 없다');
+        assert.deepEqual(seen, [], '스위치가 꺼져 있으면 열 모듈·공개 순간·공감 요청이 없다');
+        await h.page.goto(h.base + '/v41/?try=home-flow&ltflow=1#home', { waitUntil: 'load' });
+        const handle = await h.page.waitForFunction(() => [...document.querySelectorAll('#view,#view-next')].find(f => { try { return Number(f.contentDocument?.querySelector('.home-flow')?.dataset.ltFlowCards) > 0; } catch { return false; } }) || null, null, { timeout: 20000 });
+        const on = await flowState2014(await handle.asElement().contentFrame());
+        assert.equal(on.cards.length, 8, '주소로 스위치를 켜면 예시 열이 뜬다');
+        assert.ok(Math.abs(on.geo.ratio - 16 / 9) < 0.02 && on.geo.perScreen >= 4, '예시도 16:9 이고 한 화면에 네 장 이상이다 — ' + JSON.stringify(on.geo));
+        assert.deepEqual(await h.page.evaluate(() => [new URLSearchParams(location.search).has('try'), new URLSearchParams(location.search).get('ltflow'), localStorage.getItem('lt41.try')]), [false, '1', '["home-flow"]'], '셸이 try 만 주소에서 빼고 기억한다');
+        assert.deepEqual(h.errors, [], '페이지 오류 없음');
+      } finally { await closeBoot2014(h); }
+    }
+    {
+      const seen = [];
+      const h = await boot952(browser, { width: 1280, height: 900, motion: 'no-preference', initStorage: TRY2014, routes: unavailable(seen) });
       try {
         await flagged(h);
         await h.page.waitForTimeout(3500);
