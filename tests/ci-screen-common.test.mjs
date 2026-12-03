@@ -125,7 +125,7 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
   const bookFlag='LT_BOOK_584_'+'REQUIRE';
   const addedBookRest={
     file:'tests/v41-book-play-584.test.mjs',
-    command:bookFlag+"=1 node --test --test-concurrency=1 --test-skip-pattern='^(584|#800|642|26|792|1030)' --test-skip-pattern='1001' --test-skip-pattern='^#1632 책장 앞뒤 5회'",
+    command:bookFlag+"=1 node --test --test-concurrency=1 --test-skip-pattern='^(584|#800|642|26|792|1030)' --test-skip-pattern='1001'",
     timeoutMinutes:12,
     env:{[bookFlag]:"'1'"},
     retry:[],
