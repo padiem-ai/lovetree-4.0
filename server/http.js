@@ -174,10 +174,18 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
       }
       const deletion = await account.deleteAccount(verified, { confirm: accountBody?.confirm });
       if (accountDeleteWorkflow) {
+        // #1915 32번: 여기부터의 실패는 자료를 이미 지운 뒤다. 같은 단추를 다시 누르면 이미 지운 것은 건너뛰고 이어서 끝낸다.
         if (deletion.mediaCleaned === false) {
-          throw new ApiError(503, 'account_delete_media_failed', '미디어 파일 정리를 완료하지 못했습니다. 다시 로그인해 시도해 주세요.');
+          throw new ApiError(503, 'account_delete_media_failed', '올린 사진·영상 파일을 다 지우지 못했어요. 기록은 이미 지웠어요. 잠시 뒤 같은 단추를 눌러 다시 시도해 주세요.');
         }
-        const linkage = await accountDeleteWorkflow.complete(verified, unlinkPlan);
+        let linkage;
+        try { linkage = await accountDeleteWorkflow.complete(verified, unlinkPlan); }
+        catch (error) {
+          if (error instanceof ApiError && error.code === 'shared_account_unavailable') {
+            throw new ApiError(error.status, error.code, '러브트리 기록은 이미 지웠어요. 공통 로그인 계정 연결을 끊는 마지막 단계가 아직 안 됐어요. 잠시 뒤 같은 단추를 눌러 다시 시도해 주세요.');
+          }
+          throw error;
+        }
         return { status: 200, body: { ...deletion, ...linkage }, headers: ACCOUNT_NO_STORE };
       }
       return { status: 200, body: deletion, headers: ACCOUNT_NO_STORE };
@@ -221,15 +229,18 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
 
     if (path !== '/api/workspace') throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
     if (method === 'GET') {
-      // #1871: 읽기는 세 모양이다 — 전체(기본), 트리 요약(view=summary), 트리 하나(tree=<id>). 전체 읽기는 그대로다.
+      // #1871: 읽기는 네 모양이다 — 전체(기본), 트리 요약(view=summary), 트리 하나(tree=<id>),
+      // 첫 열기(view=open, tree=<id>는 골라 둔 트리가 있을 때만). 전체 읽기는 그대로다.
       const view = request?.query?.get('view') ?? null;
       const treeId = request?.query?.get('tree') ?? null;
       let document;
       if (view !== null || treeId !== null) {
-        if ((view !== null && (view !== 'summary' || treeId !== null)) || (treeId !== null && !WORKSPACE_TREE_ID.test(treeId)) || !service.readSummary || !service.readTree) {
+        const open = view === 'open';
+        if ((view !== null && view !== 'summary' && !open) || (view === 'summary' && treeId !== null) || (treeId !== null && !WORKSPACE_TREE_ID.test(treeId)) || !service.readSummary || !service.readTree || (open && !service.readOpen)) {
           throw new ApiError(400, 'invalid_request', '요청 형식을 알 수 없어요.');
         }
-        document = view === 'summary' ? await service.readSummary(principal) : await service.readTree(principal, treeId);
+        document = open ? await service.readOpen(principal, treeId)
+          : view === 'summary' ? await service.readSummary(principal) : await service.readTree(principal, treeId);
       } else document = await service.read(principal);
       const wanted = new Set(String(request?.query?.get('features') ?? '').split(',').map(value => value.trim()).filter(Boolean));
       // #1815: 보유 저장은 features=delta-writes로 알린다. 요청한 기능만 되돌리고 그 밖은 그대로 둔다.

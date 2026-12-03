@@ -1,4 +1,7 @@
+import { DELETED_COMMENT_BODY, DELETED_COMMENT_SUBJECT } from '../db/account-postgres.js';
+
 /** 계정 탈퇴 저장소 계약을 그대로 닮은 테스트 전용 메모리 모형. */
+const COMMENTS_TABLE = 'lovetree_community_comments';
 
 export function createMemoryAccountRepo({ rows = null, failOn = null } = {}) {
   // rows: Map<table, Array<{productId, subjects: string[]}>> — 사용자 키가 여러 개인 표도 subjects로 표현한다.
@@ -56,9 +59,22 @@ export function createMemoryAccountRepo({ rows = null, failOn = null } = {}) {
       try {
         if (fail) throw new Error(fail);
         const counts = {};
+        const mine = (row) => row.productId === productId && row.subjects.includes(subjectId);
         for (const [table, list] of tables) {
-          const keep = list.filter((row) => !(row.productId === productId && row.subjects.includes(subjectId)));
-          counts[table] = list.length - keep.length;
+          // #1915 27번: PostgreSQL 은 부모 참조 제약 때문에 남의 답글이 달린 댓글 행을 지우지 못한다. 같은 결과가 나오도록
+          // 그런 댓글(id·parentId 가 있는 행)은 글쓴이 연결·본문을 지운 '지워진 댓글' 자리로 남긴다(account-postgres.js 와 같은 규칙).
+          let kept = 0;
+          let current = list;
+          if (table === COMMENTS_TABLE) {
+            const referenced = new Set(list.filter((row) => row.parentId && row.productId === productId && !row.subjects.includes(subjectId)).map((row) => row.parentId));
+            current = list.map((row) => {
+              if (!(mine(row) && row.id && referenced.has(row.id))) return row;
+              kept += 1;
+              return { ...row, subjects: [DELETED_COMMENT_SUBJECT], status: 'deleted', body: DELETED_COMMENT_BODY };
+            });
+          }
+          const keep = current.filter((row) => !mine(row));
+          counts[table] = list.length - keep.length + kept;
           tables.set(table, keep);
         }
         // 이메일도 사용자 키 표로 함께 지운다(ACCOUNT_USER_TABLES와 동일 계약).

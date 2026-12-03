@@ -59,10 +59,13 @@ button.lt-tag-chip:hover{border-color:var(--lt-gold-deep)}
 .tag-manage-chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:var(--lt-r-pill);background:var(--lt-gold);color:var(--lt-stage);font-size:12px;max-width:100%;overflow-wrap:anywhere}
 .tag-manage-count{font-size:12px;color:var(--lt-muted)}
 .tag-manage-actions{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
-.tag-manage-actions button{min-height:28px;padding:3px 10px;border-radius:9px;border:1px solid var(--lt-line);background:transparent;color:var(--lt-pearl);font-size:13px;font-family:inherit;cursor:pointer}
+.tag-manage-actions button{min-height:28px;padding:3px 10px;border-radius:9px;border:1px solid var(--lt-line);background:transparent;color:var(--lt-pearl);font-size:13px;font-family:inherit;cursor:pointer;position:relative}
+/* #1941 19번: 보이는 크기(28px)는 그대로 두고 누름 영역만 44×44px 까지 넓힌다(줄 사이 9px 안쪽·옆 단추와 6px 사이를 넘지 않는다). */
+.tag-manage-actions button::after,.tag-manage-edit button::after{content:'';position:absolute;inset-block:min(0px,calc((100% - 44px) / 2));inset-inline:min(0px,max(-2px,calc((100% - 44px) / 2)))}
+.tag-manage-edit button{position:relative}
 .tag-manage-actions button:hover{border-color:var(--lt-gold-deep);color:var(--lt-gold)}
 .tag-manage-edit{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%}
-.tag-manage-edit input,.tag-manage-edit select{min-height:28px;padding:3px 8px;border-radius:9px;border:1px solid var(--lt-line);background:var(--lt-glass-strong);color:var(--lt-pearl);font-size:13px;font-family:inherit}
+.tag-manage-edit input,.tag-manage-edit select{min-height:44px;padding:3px 8px;border-radius:9px;border:1px solid var(--lt-line);background:var(--lt-glass-strong);color:var(--lt-pearl);font-size:13px;font-family:inherit}
 .tag-manage-edit input{flex:1 1 140px;min-width:120px}
 .tag-suggest-moment{padding:9px 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-glass)}
 .tag-suggest-moment b{display:block;font-size:13px;margin-bottom:5px;overflow-wrap:anywhere}
