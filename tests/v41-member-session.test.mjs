@@ -554,3 +554,82 @@ test('#1652 2번: 종료 후 도착한 저장 응답은 보관본과 상태를 �
   await saving;
   assert.equal(draftStorage.length,0,'닫힌 세션의 늦은 응답은 보관본을 새로 만들지 않는다');
 });
+
+// ---- #2028: 저장이 나가 있는 동안 바꾼 값은 그 저장이 끝난 뒤 한 번 더 보낸다 ----
+// 첫 PUT 응답은 시험이 직접 늦게 돌려준다(느린 기계 흉내). 900ms 묶음 대기는 풀리지 않게 둔다 —
+// 나가 있는 동안 생긴 변경의 예약 저장이 '날아가는 중'이라 건너뛰어진 것과 같은 상태다.
+const settle2028=async()=>{for(let i=0;i<8;i++)await new Promise(resolve=>setImmediate(resolve));};
+const prefs2028=body=>body.state.prefs;
+function slowPut2028(){const replies=[];return {replies,put:()=>new Promise(resolve=>replies.push(resolve))};}
+for(const first of [{ok:false,status:503,code:'storage_unavailable'},{ok:false,status:0,code:'timeout'},{ok:false,status:404,code:'not_found'}]){
+ test('#2028 첫 저장이 '+first.status+'로 끝나도 그사이 바꾼 설정까지 마지막 PUT에 실린다',async()=>{
+  const slow=slowPut2028();
+  const {session,writes}=setup({put:slow.put});
+  await session.start();
+  session.apply('setPrefs',{theme:'garden'});
+  void session.act('retry');
+  assert.equal(writes.length,1,'첫 PUT가 나갔다');
+  session.apply('setPrefs',{homeCards:'mine'});
+  session.apply('setPrefs',{boardTheme:'paper'});
+  slow.replies.shift()(first);await settle2028();
+  // 답을 확인하지 못한 요청(0·5xx)은 같은 키로 먼저 되묻고, 그 답 뒤에 최신 본문을 보낸다(#1914 29).
+  while(slow.replies.length){slow.replies.shift()({ok:true,revision:writes.length});await settle2028();}
+  const last=prefs2028(writes.at(-1));
+  assert.equal(last.theme,'garden');
+  assert.equal(last.homeCards,'mine');
+  assert.equal(last.boardTheme,'paper','나가 있는 동안 바꾼 값까지 실린다');
+  assert.equal(session.snapshot().dirty,false);
+  assert.equal(session.status().phase,'synced');
+  // 요청 수: 분명한 실패(404)는 첫 요청 + 최신 1건, 답을 확인하지 못한 실패(0·5xx)는 같은 키 되묻기 1건이 그 사이에 든다.
+  const uncertain=first.status!==404;
+  assert.equal(writes.length,uncertain?3:2,'요청 수');
+  if(uncertain)assert.deepEqual(writes[1],writes[0],'확인하지 못한 첫 요청은 같은 키·같은 본문으로 되묻는다');
+  else assert.notEqual(writes[1].clientKey,writes[0].clientKey);
+  session.dispose();
+ });
+}
+
+test('#2028 서버가 계속 실패해도 변경 한 묶음에 더 보내는 요청은 1건이고, 마지막 값은 남아 다시 시도로 간다',async()=>{
+ const {session,writes}=setup({put:()=>({ok:false,status:503,code:'server_error'})});
+ await session.start();
+ session.apply('setPrefs',{theme:'garden'});
+ const saving=session.act('retry');
+ session.apply('setPrefs',{boardTheme:'paper'});
+ await saving;await settle2028();
+ assert.equal(writes.length,2,'처음 1건 + 끝난 뒤 한 번 더 1건');
+ assert.equal(session.snapshot().dirty,true,'보내지 못한 마지막 값은 남는다');
+ assert.equal(session.status().phase,'rejected');
+ await session.act('retry');
+ assert.equal(prefs2028(writes.at(-1)).boardTheme,'paper','다시 시도는 마지막 값을 보낸다');
+ assert.equal(writes.length,3);
+ session.dispose();
+});
+
+test('#2028 나가 있는 동안 바꿨다가 보낸 값으로 되돌리면 실패 뒤에도 다시 보내지 않는다',async()=>{
+ const slow=slowPut2028();
+ const {session,writes}=setup({put:slow.put});
+ await session.start();
+ session.apply('setPrefs',{theme:'garden',boardTheme:'paper'});
+ void session.act('retry');
+ session.apply('setPrefs',{boardTheme:'night'});
+ session.apply('setPrefs',{boardTheme:'paper'});
+ slow.replies.shift()({ok:false,status:404,code:'not_found'});await settle2028();
+ assert.equal(writes.length,1,'보낸 본문과 같으면 다시 보내지 않는다');
+ assert.equal(session.status().phase,'rejected');
+ session.dispose();
+});
+
+test('#2028 성공 응답 뒤에도 그사이 바꾼 값을 이어 보낸다(기존 동작 지킴)',async()=>{
+ const slow=slowPut2028();
+ const {session,writes}=setup({put:slow.put});
+ await session.start();
+ session.apply('setPrefs',{theme:'garden'});
+ void session.act('retry');
+ session.apply('setPrefs',{boardTheme:'paper'});
+ slow.replies.shift()({ok:true,revision:1});await settle2028();
+ assert.equal(writes.length,2);
+ assert.equal(prefs2028(writes[1]).boardTheme,'paper');
+ slow.replies.shift()({ok:true,revision:2});await settle2028();
+ assert.equal(session.status().phase,'synced');
+ session.dispose();
+});
