@@ -39,8 +39,9 @@ async function installApi(ctx, { trees, shares = [], visibility = {}, lookupFail
     const request = route.request();
     if (request.method() === 'PUT' && server.putStatus) return route.fulfill({ status: server.putStatus, ...JSON_HEAD, body: '{"ok":false,"error":{"code":"revision_conflict"}}' });
     if (request.method() === 'PUT') {
-      const { baseRevision, state } = request.postDataJSON();
-      return route.fulfill({ status: 200, ...JSON_HEAD, body: JSON.stringify({ revision: baseRevision + 1, state, subject: 'fixture-1916', writeSubjectBound: true, savedAt: '2026-11-20T09:00:00.000Z' }) });
+      // 실제 서버의 PUT 응답 모양(server/workspace-service.js)과 같게: 요청의 expectedRevision 다음 번호와 저장 시각만 준다(#2049).
+      const { expectedRevision } = request.postDataJSON();
+      return route.fulfill({ status: 200, ...JSON_HEAD, body: JSON.stringify({ revision: expectedRevision + 1, savedAt: '2026-11-20T09:00:00.000Z' }) });
     }
     return route.fulfill({ status: 200, ...JSON_HEAD, body: WORKSPACE(trees, bound) });
   });

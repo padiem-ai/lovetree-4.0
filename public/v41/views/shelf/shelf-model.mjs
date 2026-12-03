@@ -1,9 +1,9 @@
 // 내 트리(책장 화면)의 순수 계산 (#231 후속, 2026-11-09).
 // views/shelf/shelf.js 안에 있던 계산을 화면(DOM) 없이 시험할 수 있게 그대로 옮겼다.
 // 조건·문구·계산식 변경 0.
-import { normalizeCoverDesign, coverDesignPaletteIndex, coverModeOf } from '../../domain.mjs';
+import { normalizeCoverDesign, coverDesignPaletteIndex, coverModeOf, normalizeCoverScene } from '../../domain.mjs';
 import { thumbnailCandidates, thumbFallbackAttrs, fallbackCardMarkup } from '../../thumb-fallback.mjs';
-import { youtubeIdFrom } from '../../youtube-id.mjs';
+import { youtubeIdFrom, youtubeStageThumbUrl } from '../../youtube-id.mjs';
 
 // A-15: 글자 막기 정본(html-escape.mjs) 한 벌 — 쓰던 이름은 그대로 다시 내보낸다.
 import { escapeHtml } from '../../html-escape.mjs';
@@ -36,7 +36,33 @@ export function coverMomentFor(tree) {
   return cover && (cover.type === 'photo' || cover.youtubeThumb) && cover.image ? cover : null;
 }
 
-export function coverChoice(tree, index, palette) {
+// #2017: 영상 표지. 사진·보관 썸네일이 있는 표지(위 coverMomentFor)가 없을 때 쓴다.
+//  - 표지 순간(방법 '순간에서'의 coverMomentId)이 영상이면 그 영상, 아니면 트리 순서의 첫 영상 순간(자동 표지).
+//  - 그림은 작은 썸네일(320×180)이다. 장면(coverScene 1~3)을 골랐으면 그 장면, 아니면 기본 썸네일.
+//  - 공개 쪽(방문·공개 서재)은 서버가 공개 사본(올린 파일 주소는 비움)을 주므로, 비공개 순간이 표지면 그 순간에서 영상을
+//    찾지 못하고 자동으로 첫 공개 영상 순간을 쓴다. 장면은 고른 순간이 그대로 그려질 때만 쓴다.
+const videoIdOf = (moment) => youtubeIdFrom(moment?.url || moment?.externalUrl || '', { allowThumbnail: false });
+export function coverSceneThumb(videoId, scene = 0) {
+  const n = normalizeCoverScene(scene);
+  return youtubeStageThumbUrl(videoId, n ? 'mq' + n : 'mqdefault');
+}
+export function coverVideoFor(tree) {
+  if (!tree || coverModeOf(tree) === 'design') return null;
+  const moments = Array.isArray(tree.moments) ? tree.moments : [];
+  if (coverModeOf(tree) === 'moment') {
+    const chosen = moments.find((moment) => moment.id === tree.coverMomentId);
+    const id = videoIdOf(chosen);
+    if (id) return { moment: chosen, videoId: id, scene: normalizeCoverScene(tree.coverScene), chosen: true };
+  }
+  for (const moment of moments) {
+    const id = videoIdOf(moment);
+    if (id) return { moment, videoId: id, scene: 0, chosen: false };
+  }
+  return null;
+}
+
+// opts.video: 시험 보기 스위치(cover-thumb)가 켜졌을 때만 영상 표지 규칙을 쓴다. 꺼져 있으면 지금 main 규칙 그대로.
+export function coverChoice(tree, index, palette, opts = {}) {
   const color = palette[index % palette.length];
   // #380 5번: 표지 방법 하나만 따른다. 디자인을 고르면 사진 표지는 쓰지 않고(지우지도 않는다),
   // 순간·사진을 고르면 디자인 표지를 쓰지 않는다. 옛 저장본은 coverModeOf가 지금 규칙으로 읽는다.
@@ -51,14 +77,23 @@ export function coverChoice(tree, index, palette) {
   // 첫 순간(기본)은 첫 순간에 사진/썸네일이 있으면 쓰고 없으면 색 표지다. 저장해 둔 표지 순간·디자인은 지우지 않는다.
   const cover = coverMomentFor(tree);
   const coverMedia = cover ? cover.image || '' : '';
+  // 사진(올린 그림·보관 썸네일)은 지금처럼 그 그림이다. 유튜브에서 받아 둔 썸네일(youtubeThumb)은 아래 영상 표지 규칙으로 간다.
+  if (!opts.video) return coverMedia ? { color, accent: color, coverMedia, design: '' } : { color, accent: color, coverMedia: '', design: '' };
+  if (coverMedia && !cover.youtubeThumb) return { color, accent: color, coverMedia, design: '' };
+  // #2017: 표지 순간(없으면 첫 영상 순간)의 영상 썸네일(장면 포함). 그것도 없으면 지금처럼 색 표지다.
+  const video = coverVideoFor(tree);
+  if (video) return { color, accent: color, coverMedia: coverSceneThumb(video.videoId, video.scene), design: '', coverVideo: video };
   if (coverMedia) return { color, accent: color, coverMedia, design: '' };
   return { color, accent: color, coverMedia: '', design: '' };
 }
 
-export function shelfBook(tree, index, palette, namer) {
-  const choice = coverChoice(tree, index, palette);
-  const chosenCover = choice.coverMedia ? coverMomentFor(tree) : null;
-  const coverCandidates = chosenCover
+export function shelfBook(tree, index, palette, namer, opts = {}) {
+  const choice = coverChoice(tree, index, palette, opts);
+  const chosenCover = choice.coverMedia && !choice.coverVideo ? coverMomentFor(tree) : null;
+  // #2017: 영상 표지는 고른 장면 → 기본 썸네일 순으로 시도하고, 둘 다 못 받으면 색 표지로 내려간다(썸네일 대체 규칙).
+  const coverCandidates = choice.coverVideo
+    ? [...new Set([choice.coverMedia, coverSceneThumb(choice.coverVideo.videoId, 0)])]
+    : chosenCover
     ? (() => { const list = thumbnailCandidates(chosenCover, { autoLoad: true }); return list.length ? list : [choice.coverMedia]; })()
     : (choice.coverMedia ? [choice.coverMedia] : []);
   return {
@@ -75,6 +110,9 @@ export function shelfBook(tree, index, palette, namer) {
     symbol: '✦',
     coverMedia: choice.coverMedia,
     coverCandidates,
+    // #2017: 영상 썸네일 표지(가운데를 잘라 채우고 아래 어두운 띠에 제목·순간 수를 둔다).
+    coverVideo: !!choice.coverVideo,
+    coverMomentId: choice.coverVideo ? choice.coverVideo.moment.id : (chosenCover ? chosenCover.id : ''),
     design: choice.design,
     // #1871: 첫 열기 미리보기의 겉만 있는 트리는 순간이 표지·시작 둘뿐이다. 마지막 날짜와 순간 수는 서버가 센 값(lastDate·momentCount)을
     // 그대로 쓴다 — 그래야 책 아래 줄이 전체 기록이 온 뒤에도 같은 모양이다.
@@ -93,18 +131,20 @@ export function shelfBook(tree, index, palette, namer) {
   };
 }
 
-export const buildShelf = (library, palette, namer) => library.map((tree, index) => shelfBook(tree, index, palette, namer));
+export const buildShelf = (library, palette, namer, opts = {}) => library.map((tree, index) => shelfBook(tree, index, palette, namer, opts));
 
-export function visitShelfBooks(items, library, palette, namer) {
+export function visitShelfBooks(items, library, palette, namer, opts = {}) {
   return items.map((item, index) => {
     const tree = library.find(entry => entry.id === item.shareId);
     const book = shelfBook(tree || {
       id:item.shareId, title:item.title, subject:item.subject, moments:[]
-    }, index, palette, namer);
-    const thumbnail = item.cover?.thumbnailUrl;
+    }, index, palette, namer, opts);
+    // #2017: 스위치가 켜졌을 때만 서버가 따로 준 영상 표지 줄(videoCover)을 쓴다. 꺼져 있으면 지금처럼 cover 그대로.
+    const video = opts.video && item.videoCover?.thumbnailUrl ? item.videoCover : null;
+    const thumbnail = video ? video.thumbnailUrl : item.cover?.thumbnailUrl;
     return {
       ...book, public:true, momentCount:item.momentCount,
-      ...(!tree && thumbnail ? {coverMedia:thumbnail, coverCandidates:[thumbnail]} : {})
+      ...(!tree && thumbnail ? {coverMedia:thumbnail, coverCandidates:[thumbnail], ...(video ? {coverVideo:true} : {})} : {})
     };
   });
 }
@@ -128,6 +168,12 @@ export function addedLabel(lastDate, now = new Date()) {
   if (days <= 7) return days + '일 전 추가';
   return (then.getMonth() + 1) + '월 ' + then.getDate() + '일 추가';
 }
+
+// #2017 시험 보기: 휴대폰(520px 이하) 선반 칸에서 둘째 줄이 잘리지 않게 쓰는 짧은 글 — '3개 · 오늘'.
+export const bookMetaShort = (book, now) => {
+  const label = addedLabel(book.lastDate, now).replace(/ 추가$/, '');
+  return (book.momentCount ?? book.chapters.length) + '개' + (label ? ' · ' + label : '');
+};
 
 export const bookMeta = (book, now) => {
   const label = addedLabel(book.lastDate, now);

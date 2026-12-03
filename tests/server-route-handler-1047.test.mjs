@@ -25,6 +25,7 @@ const EXPECTED = new Map([
   ['/api/admin/journals', 'feedback'], ['/api/admin/stats', 'storage'],
   ['/api/youtube/oembed', 'youtube'], ['/api/notices', 'notice'], ['/api/notices/active', 'notice'], ['/api/admin/notices', 'notice'], ['/api/admin/session', 'storage'], ['/api/admin/roles', 'storage'],
   ['/api/admin/customers', 'adminCustomers'], ['/api/admin/customers/views', 'adminCustomers'],
+  ['/api/auth/persona-key', 'personaKey'],
   ['/auth/login', 'auth'], ['/auth/callback', 'auth'], ['/auth/logout', 'auth']
 ]);
 

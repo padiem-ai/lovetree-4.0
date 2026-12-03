@@ -20,6 +20,7 @@ function stubTree(summary) {
     const checked = validateState({ version: 1, prefs: undefined, trees: [{
       id: summary.id, subject: summary.subject, title: summary.title, openView: summary.openView,
       coverMomentId, coverDesign: summary.coverDesign, ...(summary.coverMode ? { coverMode: summary.coverMode } : {}),
+      ...(summary.coverScene ? { coverScene: summary.coverScene } : {}),
       inbox: summary.inbox === true, createdAt: summary.createdAt, updatedAt: summary.updatedAt, moments
     }] }).trees[0];
     const count = Number.isSafeInteger(summary.momentCount) && summary.momentCount >= 0 ? summary.momentCount : checked.moments.length;

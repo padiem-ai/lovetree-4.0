@@ -2,11 +2,18 @@ import { defineConfig } from 'vite';
 import { resolveBuildRevision } from './tools/postdeploy/build-revision.mjs';
 
 function productionRevision() {
+  let sha = 'unknown';
   return {
     name: 'v41-public-revision',
     apply: 'build',
+    buildStart() { sha = resolveBuildRevision(); },
+    // #1907: 배포 복구 스크립트를 싣는 문서(셸·첫 화면)에 자기 판 번호를 적는다. 열어 둔 화면이
+    // build-revision.json 과 견줘 새 배포를 알아챈다. 같은 빌드가 만든 번호라 두 값은 언제나 같이 바뀐다.
+    transformIndexHtml(html) {
+      const tag = '<script src="/v41/deploy-recovery.js"></script>';
+      return html.includes(tag) ? html.replace(tag, `<meta name="lt-build-revision" content="${sha}">${tag}`) : html;
+    },
     generateBundle() {
-      const sha = resolveBuildRevision();
       this.emitFile({ type: 'asset', fileName: 'v41/build-revision.json', source: JSON.stringify({ sha }) + '\n' });
     }
   };
