@@ -802,6 +802,19 @@ test('#1865 actual same-moment GET and tree-card GET pass proxy; methods outside
  assert.equal(missing.calls.length,0);
 });
 
+test('#1865 내 공개 트리 주소 GET은 프록시가 넘기고, 다른 방법은 막는다',async()=>{
+ const path='https://lovetree.example/api/community/me/public-trees';
+ const fetcher=recorder(new Response('{}',{headers:{'content-type':'application/json'}}));
+ assert.equal((await onRequest(createProxy({fetcher}),path,{method:'GET'})).status,200);
+ assert.equal(fetcher.calls.length,1);
+ assert.equal(fetcher.calls[0].method,'GET');
+ for(const method of ['POST','PUT','DELETE']){
+  const denied=recorder(new Response('{}',{headers:{'content-type':'application/json'}}));
+  assert.equal((await onRequest(createProxy({fetcher:denied}),path,{method})).status,405);
+  assert.equal(denied.calls.length,0);
+ }
+});
+
 test('서버 요청 출처 확인: 프록시가 공유 머리말을 업스트림에 붙인다', async () => {
   const fetcher = recorder(new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } }));
   const proxy = createProxy({ fetcher });
