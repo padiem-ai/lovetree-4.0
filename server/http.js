@@ -213,15 +213,18 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
 
     if (path !== '/api/workspace') throw new ApiError(404, 'not_found', '요청을 찾을 수 없어요.');
     if (method === 'GET') {
-      // #1871: 읽기는 세 모양이다 — 전체(기본), 트리 요약(view=summary), 트리 하나(tree=<id>). 전체 읽기는 그대로다.
+      // #1871: 읽기는 네 모양이다 — 전체(기본), 트리 요약(view=summary), 트리 하나(tree=<id>),
+      // 첫 열기(view=open, tree=<id>는 골라 둔 트리가 있을 때만). 전체 읽기는 그대로다.
       const view = request?.query?.get('view') ?? null;
       const treeId = request?.query?.get('tree') ?? null;
       let document;
       if (view !== null || treeId !== null) {
-        if ((view !== null && (view !== 'summary' || treeId !== null)) || (treeId !== null && !WORKSPACE_TREE_ID.test(treeId)) || !service.readSummary || !service.readTree) {
+        const open = view === 'open';
+        if ((view !== null && view !== 'summary' && !open) || (view === 'summary' && treeId !== null) || (treeId !== null && !WORKSPACE_TREE_ID.test(treeId)) || !service.readSummary || !service.readTree || (open && !service.readOpen)) {
           throw new ApiError(400, 'invalid_request', '요청 형식을 알 수 없어요.');
         }
-        document = view === 'summary' ? await service.readSummary(principal) : await service.readTree(principal, treeId);
+        document = open ? await service.readOpen(principal, treeId)
+          : view === 'summary' ? await service.readSummary(principal) : await service.readTree(principal, treeId);
       } else document = await service.read(principal);
       const wanted = new Set(String(request?.query?.get('features') ?? '').split(',').map(value => value.trim()).filter(Boolean));
       // #1815: 보유 저장은 features=delta-writes로 알린다. 요청한 기능만 되돌리고 그 밖은 그대로 둔다.
