@@ -1,6 +1,6 @@
 import {ApiError} from './errors.js';
 import {loadPublicShare} from './public-share-access.js';
-import {projectSharedTree} from './share-service.js';
+import {projectSharedTreeOnly} from './share-service.js';
 
 export function createSocialAccess({shareRepo, communityRepo, visibilityRepo, workspaceRepo, productId}) {
   async function activeShare(shareId, viewer, blockedCode = 'community_blocked') {
@@ -16,7 +16,8 @@ export function createSocialAccess({shareRepo, communityRepo, visibilityRepo, wo
     const missing = () => new ApiError(404, 'moment_not_found', '공개 순간을 찾을 수 없어요.');
     if (!stored) throw missing();
     let tree;
-    try { tree = projectSharedTree(stored.doc, share.treeId).tree; }
+    // #1924 42번: 순간 요청마다 문서 전체를 검증하지 않고 공유된 트리 하나만 읽는다.
+    try { tree = projectSharedTreeOnly(stored.doc, share.treeId).tree; }
     catch (error) { if (error instanceof ApiError && error.status === 410) throw missing(); throw error; }
     const moment = tree.moments.find(item => item.id === momentId);
     if (!moment) throw missing();

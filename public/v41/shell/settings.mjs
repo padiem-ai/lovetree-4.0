@@ -606,6 +606,8 @@ function openAccountData(intent='first'){
  if(!deps.member?.snapshot().owned){openLoginStart(intent);return;}
  void openAccountSettings({section:'data'});
 }
+// #1977 두 번째 항목: 공통 계정 마지막 정리만 남은 탈퇴의 단추 이름(설정을 다시 열 때·같은 창에서 실패했을 때 같은 이름).
+const ACCOUNT_FINAL_BUTTON='마지막 정리 다시 하기';
 async function openAccountSettings({section=''}={}){
  if(isVisitMode())return;
  accountExpected=null;$('account-delete-status').textContent='';
@@ -634,10 +636,14 @@ async function openAccountSettings({section=''}={}){
  accountExpected=byEmail?{kind:'email',value:String(answer.email||'').trim().toLowerCase()}:{kind:'phrase',value:ACCOUNT_DELETE_PHRASE};
  $('account-confirm-label').textContent=byEmail?'계정 이메일':'확인 문구';
  // #1977: 연결 해제가 실패해 탈퇴가 끝나지 않은 채 닫았던 창이다. 지워진 자료는 그대로 두고 남은 연결만 끊는다.
- const pending=answer.pendingUnlink===true;
- $('account-delete').textContent=pending?'탈퇴 이어서 하기':'계정 탈퇴 실행';
- if(pending)$('account-delete-status').textContent='탈퇴가 끝나지 않았어요. 이어서 할까요?';
- $('account-confirm-hint').textContent=pending
+ // #1977 두 번째 항목: 연결까지 끊은 뒤 공통 계정 마지막 정리만 실패한 창이다. 그 정리만 다시 한다.
+ const pending=answer.pendingUnlink===true,finalOnly=!pending&&answer.pendingFinal===true;
+ $('account-delete').textContent=finalOnly?ACCOUNT_FINAL_BUTTON:pending?'탈퇴 이어서 하기':'계정 탈퇴 실행';
+ if(finalOnly)$('account-delete-status').textContent='탈퇴가 거의 끝났어요. 마지막 정리를 다시 해 주세요.';
+ else if(pending)$('account-delete-status').textContent='탈퇴가 끝나지 않았어요. 이어서 할까요?';
+ $('account-confirm-hint').textContent=finalOnly
+  ?(byEmail?'러브트리 기록과 연결은 이미 지웠어요. 계정 이메일을 입력하면 공통 로그인 계정의 마지막 정리를 다시 해요.':"러브트리 기록과 연결은 이미 지웠어요. '탈퇴합니다'를 입력하면 공통 로그인 계정의 마지막 정리를 다시 해요.")
+  :pending
   ?(byEmail?'탈퇴가 끝나지 않았어요. 계정 이메일을 입력하면 남은 연결을 끊고 탈퇴를 마쳐요.':"탈퇴가 끝나지 않았어요. '탈퇴합니다'를 입력하면 남은 연결을 끊고 탈퇴를 마쳐요.")
   :(byEmail?'계정 이메일을 입력하세요. 일치할 때만 버튼이 열려요.':"확인을 위해 '탈퇴합니다'를 입력하세요. 그대로 일치할 때만 버튼이 열려요.");
 }
@@ -653,6 +659,8 @@ $('account-form').onsubmit=async event=>{
  const answer=await accountApi.deleteAccount(value);
  if(!answer.ok){
   $('account-delete-status').textContent=answer.message||'탈퇴하지 못했어요. 다시 시도해 주세요.';
+  // #1977 두 번째 항목: 마지막 정리만 남았으면 같은 단추가 그 정리만 다시 한다는 것을 이름으로 알린다.
+  if(answer.code==='shared_account_final_pending')button.textContent=ACCOUNT_FINAL_BUTTON;
   button.disabled=false;
   return;
  }

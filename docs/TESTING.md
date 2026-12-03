@@ -18,11 +18,12 @@
 | `tests/v41-journey-flow.test.mjs` | `createJourney` 하네스(가짜 history/location/iframe) |
 | `tests/v41-panels-flow.test.mjs` | `createPanels` 하네스(편집기 폼·업로드·모드 표) |
 | `tests/v41-view-a11y-flow.test.mjs` | `applyViewAccessibility` 하네스(가짜 문서 + keydown 실제 전송) |
-| `tests/v41-home-view-menu-flow.test.mjs` | `createViewMenu` 하네스(가짜 shadowRoot·문서·저장소, 메뉴 열기/키보드/선택) |
 | `tests/helpers/fake-dom.mjs` `fakeBrowser()` | 가짜 `location`·`history`(push/replace/go) + `popstate`·`hashchange` 실제 발생 |
 | `tests/v41-shell-dialogs.test.mjs` · `v41-shell-location.test.mjs` | Tab 순환·Esc·포커스 복귀·주소 처리 |
 
 ## 글자 검사 최종 분류 (2026-11-09 7차, 101건 / 22파일)
+
+> 이 절부터 '소스 글자 검사 줄이기 1차' 앞까지는 2026-11-09~11 당시의 기록이다(건수·합계도 그때 값). 그 뒤 화면을 정리하며 없어진 파일이 있다 — 보기 메뉴(`public/v41/home-view-menu.mjs`, 그 시험 `tests/v41-home-view-menu-flow.test.mjs`)는 2026-11-12 #380에서 설정으로 옮기며 지웠고, 책등 목차 시험(`tests/v41-shelf-spines.test.mjs`)은 2026-11-18 #839에서 책등 줄과 함께 지웠다. `auth-entry` 시험은 2026-12-03 #1975에서 4.0 보관 코드만 보던 시험과 함께 정리했다. 지금 있는 시험은 `tests/` 목록이 기준이다(#1924 60번).
 
 기준: `assert.match(<소스 변수>, /…/)` 로 **파일 글자를 보는 줄**의 수. 7차까지 47건을 함수 시험으로 바꿨다(148 → 101).
 

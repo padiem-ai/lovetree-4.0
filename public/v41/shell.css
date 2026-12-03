@@ -735,7 +735,8 @@ body:has(#header-overflow.is-open,#account-popover:not([hidden])) .updates-card{
  body.lt-fab-ok.lt-fab-over-control #mobile-add{visibility:hidden}
  /* 화면마다 아래쪽에 이미 있는 단추·탭 위로 올린다. bottom을 바꾸지 않고 transform만 쓰므로 전환 CLS가 생기지 않는다. */
  /* ＋ 높이 56px, 화면 끝에서 12px, 내용과 16px를 스크롤 끝에서 확보한다. */
- body.lt-fab-ok:is([data-fab-lift="book"],[data-fab-lift="board"],[data-fab-lift="shelf"]){
+ /* #1871: 자리는 단추가 뜰 때(lt-fab-ok)와 첫 열기 미리보기로 내 기록을 그리는 동안(lt-fab-space) 같다 — 전체 문서가 와서 단추가 떠도 화면이 밀리지 않는다. */
+ body:is(.lt-fab-ok,.lt-fab-space):is([data-fab-lift="book"],[data-fab-lift="board"],[data-fab-lift="shelf"]){
   --lt-fab-end-space:calc(84px + env(safe-area-inset-bottom));
  }
  /* #1488 2번: 트리 화면에도 ＋ 단추를 둔다(다섯 화면 같게) — 아래 상태 줄 위 12px. */
@@ -746,12 +747,12 @@ body:has(#header-overflow.is-open,#account-popover:not([hidden])) .updates-card{
   body.lt-fab-ok[data-fab-lift="shelf"] #mobile-add{--fab-lift:-12px}
  }
  @media(max-height:749px){
-  body.lt-fab-ok[data-fab-lift="shelf"]{--lt-fab-end-space:calc(96px + env(safe-area-inset-bottom))}
+  body:is(.lt-fab-ok,.lt-fab-space)[data-fab-lift="shelf"]{--lt-fab-end-space:calc(96px + env(safe-area-inset-bottom))}
  }
  /* 짧은 가로 책은 영상 높이를 지키도록 오른쪽에 단추 자리를 둔다. */
  @media(max-height:480px) and (orientation:landscape){
-  body.lt-fab-ok[data-fab-lift="book"]{--lt-fab-end-space:0px}
-  body.lt-fab-ok[data-fab-lift="book"]:not(.lt-kbd,.lt-book-lightbox-open){--lt-stage-fab-side:86px}
+  body:is(.lt-fab-ok,.lt-fab-space)[data-fab-lift="book"]{--lt-fab-end-space:0px}
+  body:is(.lt-fab-ok,.lt-fab-space)[data-fab-lift="book"]:not(.lt-kbd,.lt-book-lightbox-open){--lt-stage-fab-side:86px}
  }
  /* 이슈 666: 알림 줄(#toast)은 아래에 붙은 것들(링크 줄 10~37px·＋ 단추 12~68px) 위로 올라가므로
     오른쪽을 비켜 설 필요가 없다(자리는 셸이 --lt-toast-bottom으로 잰다). */
