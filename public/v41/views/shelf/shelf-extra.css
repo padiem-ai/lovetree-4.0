@@ -215,6 +215,7 @@ html[data-v41-screen=shelf] .shelf-viewport[data-shelf-view=shelf] .book-card-me
 html[data-v41-screen=shelf] .book-card-meta-title,html[data-v41-screen=shelf] .book-card-meta-date{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html[data-v41-screen=shelf] .book-card-meta-title{color:var(--lt-ink);font-size:13px;font-weight:700}
 html[data-v41-screen=shelf] .book-card-meta-date:empty{display:none}
+html[data-v41-screen=shelf] .book-card-meta-date{color:var(--lt-muted-stage)}
 html[data-v41-screen=shelf] .shelf-viewport[data-shelf-view=shelf] .book-card-meta strong{font-size:clamp(11px,1.1vw,14px)}
 html[data-v41-screen=shelf] .shelf-viewport[data-shelf-view=shelf] .cover-title{font-size:clamp(10px,1.05vw,14px)}
 @media(max-width:700px){
@@ -261,8 +262,7 @@ html[data-v41-screen=shelf] .hero.strip-mode .hero-copy { display: none; }
 }
 .resume-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 /* #1273 8번: 표지 그림이 없을 때 빈 칸 대신 이름 첫 글자를 쓴다(기존 색 토큰만 쓴다). */
-.resume-thumb-mark { position: absolute; inset: 0; display: grid; place-items: center; color: var(--lt-pearl); font-size: 22px; font-weight: 700; }
-html[data-v41-screen=shelf][data-lt-theme=garden] .resume-thumb-mark { color: var(--lt-ink); }
+.resume-thumb-mark { position: absolute; inset: 0; display: grid; place-items: center; color: var(--lt-cover-ink); font-size: 22px; font-weight: 700; }
 .resume-line { display: flex; align-items: baseline; gap: 8px; flex: 1 1 auto; min-width: 0; }
 .resume-line strong {
   max-width: 42%;

@@ -107,18 +107,19 @@ const NIGHT_BLOCK = blockAt(':root{\n --lt-bottom-links-space');
 const GARDEN_BLOCK = blockAt('html[data-lt-theme=garden]{\n color-scheme:light;');
 const declared = (block, name) => { const m = block.match(new RegExp('(?:^|[;{\\s])' + name + ':([^;]+);')); return m ? m[1].trim() : null; };
 function splitArgs(text) { const out = []; let depth = 0, cur = ''; for (const ch of text) { if (ch === '(') depth += 1; if (ch === ')') depth -= 1; if (ch === ',' && depth === 0) { out.push(cur.trim()); cur = ''; } else cur += ch; } out.push(cur.trim()); return out; }
-function colorOf(value, theme) {
+function colorOf(value, theme, lookup = tokenValue) {
   const text = value.trim();
+  if (text === 'black') return { r: 0, g: 0, b: 0, a: 1 };
   let m = text.match(/^#([0-9a-f]{6})$/i);
   if (m) { const n = Number.parseInt(m[1], 16); return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255, a: 1 }; }
   m = text.match(/^rgba?\(([^)]+)\)$/);
   if (m) { const p = m[1].split(',').map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; }
   m = text.match(/^var\((--[a-z0-9-]+)\)$/);
-  if (m) return colorOf(tokenValue(m[1], theme), theme);
+  if (m) return colorOf(lookup(m[1], theme), theme, lookup);
   m = text.match(/^color-mix\(in srgb,(.+)\)$/);
   if (m) {
     const [one, two] = splitArgs(m[1]);
-    const part = (piece) => { const hit = piece.match(/^(.*?)(?:\s+([\d.]+)%)?$/); return { color: hit[1].trim() === 'transparent' ? { r: 0, g: 0, b: 0, a: 0 } : colorOf(hit[1], theme), percent: hit[2] === undefined ? null : Number(hit[2]) }; };
+    const part = (piece) => { const hit = piece.match(/^(.*?)(?:\s+([\d.]+)%)?$/); return { color: hit[1].trim() === 'transparent' ? { r: 0, g: 0, b: 0, a: 0 } : colorOf(hit[1], theme, lookup), percent: hit[2] === undefined ? null : Number(hit[2]) }; };
     const a = part(one), b = part(two);
     const pa = a.percent ?? (b.percent === null ? 50 : 100 - b.percent), pb = b.percent ?? (100 - pa);
     const alpha = (pa * a.color.a + pb * b.color.a) / 100;
@@ -195,4 +196,79 @@ test('#1941 23번: 정원의 추가 단추(장미)와 주 단추(진주색)는 �
   assert.deepEqual([primaryColor.r, primaryColor.g, primaryColor.b], [pearl.r, pearl.g, pearl.b], '정원 --lt-primary 값은 --lt-pearl 과 같다(기존 시험이 읽을 수 있게 16진수로 적는다)');
   // 고치기 전에는 둘 다 #98505e 였다(같은 색).
   assert.equal(rgbContrast(fixed('#98505e'), fixed('#98505e')), 1);
+});
+
+// ---- #1982: 표지 색 위 글자·금색 채움 위 글자·무대 위 흐린 글자·약관 링크·순간 목록 줄 아래 글 ----
+// 표지 색(--lt-cover-N)은 identity.css 의 묶음 선택자 한 줄씩에 있다. 그 줄에서 값을 읽어 var()·color-mix()를 풀어 --lt-cover-ink 와의 대비를 단정한다.
+const networkCss = read('public/v41/views/network/network.css').replace(/\r\n/g, '\n');
+const lineAt = (text, marker) => { const start = text.indexOf(marker); assert.ok(start >= 0, marker + ' 가 있어야 한다'); return text.slice(start, text.indexOf('}', start)); };
+// 줄을 못 찾으면(표지 색 줄이 없어지면) 시험 안에서 단정이 실패하도록 시험 안에서 읽는다.
+const coverLines = () => ({
+  night: lineAt(identityLf, 'html[data-v41-screen=shelf],html[data-v41-screen=board],html[data-v41-screen=network],#tree-design,#person-page{'),
+  garden: lineAt(identityLf, 'html[data-v41-screen=shelf][data-lt-theme=garden],html[data-v41-screen=board][data-lt-theme=garden]'),
+  network: lineAt(identityLf, 'html[data-v41-screen=network][data-lt-board-theme=night]{--lt-cover-1'),
+  map: lineAt(networkCss, 'html[data-v41-screen=network][data-lt-board-theme=night]{')
+});
+const inLine = (text, name) => { const m = text.match(new RegExp(name + ':([^;}]+)')); assert.ok(m, name + ' 이 선언돼 있어야 한다'); return m[1].trim(); };
+const coverColors = (line, lookup) => [1, 2, 3, 4].map((n) => colorOf(inLine(line, '--lt-cover-' + n), 'night', lookup));
+
+test('#1982 표지 색 위 글자(--lt-cover-ink): 밤·정원의 표지 색 네 가지 모두 5:1 이상, 지도 밤 판(파스텔)은 어두운 글자로 4.5:1 이상', () => {
+  const { night: COVER_NIGHT, garden: COVER_GARDEN, network: COVER_NETWORK_NIGHT, map: MAP_NIGHT } = coverLines();
+  const nightLookup = (name) => tokenValue(name, 'night');
+  const ink = colorOf(inLine(COVER_NIGHT, '--lt-cover-ink'), 'night');
+  coverColors(COVER_NIGHT, nightLookup).forEach((cover, i) => assert.ok(rgbContrast(ink, cover) >= 5, '밤 표지 ' + (i + 1) + ' = ' + rgbContrast(ink, cover).toFixed(2) + ':1'));
+  // 정원은 같은 묶음의 --lt-cover-ink(밝은 글자)를 그대로 쓰고 표지 색만 정원 값이다.
+  coverColors(COVER_GARDEN, nightLookup).forEach((cover, i) => assert.ok(rgbContrast(ink, cover) >= 5, '정원 표지 ' + (i + 1) + ' = ' + rgbContrast(ink, cover).toFixed(2) + ':1'));
+  // 같은 표지 색을 쓰는 다른 곳: 개인 페이지(#person-page) 표지 글자는 --lt-paper 이고, 표지 색은 무대와도 구분돼야 한다(글자 아닌 면 3:1).
+  for (const [theme, line] of [['night', COVER_NIGHT], ['garden', COVER_GARDEN]]) {
+    const paper = tokenColor('--lt-paper', theme), stage = tokenColor('--lt-stage', theme);
+    coverColors(line, nightLookup).forEach((cover, i) => {
+      assert.ok(rgbContrast(paper, cover) >= 4.5, theme + ' 개인 페이지 표지 ' + (i + 1) + ' 종이색 글자 = ' + rgbContrast(paper, cover).toFixed(2) + ':1');
+      assert.ok(rgbContrast(cover, stage) >= 3, theme + ' 표지 ' + (i + 1) + ' 면 대 무대 = ' + rgbContrast(cover, stage).toFixed(2) + ':1');
+    });
+  }
+  // 지도의 밤 판: 구분색이 밝은 파스텔(--lt-map-group-N)이라 표지 칸 글자는 어두운 --lt-map-bg-top.
+  const mapLookup = (name) => { const own = MAP_NIGHT.match(new RegExp(name + ':([^;]+);')); return own ? own[1].trim() : tokenValue(name, 'night'); };
+  const mapInk = colorOf(inLine(COVER_NETWORK_NIGHT, '--lt-cover-ink'), 'night', mapLookup);
+  coverColors(COVER_NETWORK_NIGHT, mapLookup).forEach((cover, i) => assert.ok(rgbContrast(mapInk, cover) >= 4.5, '지도 밤 판 표지 ' + (i + 1) + ' = ' + rgbContrast(mapInk, cover).toFixed(2) + ':1'));
+});
+
+test('#1982 금색 채움(감정 칩 고른 칸)·무대 위 흐린 글자·약관 링크·순간 목록 줄 아래 글 토큰은 놓이는 면 위에서 4.5:1 이상', () => {
+  const rows = [];
+  for (const theme of ['night', 'garden']) {
+    rows.push([theme + ' --lt-on-gold on --lt-gold', tokenColor('--lt-on-gold', theme), tokenColor('--lt-gold', theme)]);
+    // 서재 책 카드 아래 글: 무대 가장 어두운 쪽·빛 번짐(2026-12-03 실측 바탕 #37373b·#3b393c, 정원 쟁반 #e1d9d1)·무대.
+    const faces = theme === 'night' ? [['무대', tokenColor('--lt-stage', theme)], ['빛 번짐', fixed('#3b393c')], ['빛 번짐 둘째', fixed('#37373b')]] : [['무대', tokenColor('--lt-stage', theme)], ['쟁반', fixed('#e1d9d1')]];
+    for (const [face, bg] of faces) rows.push([theme + ' --lt-muted-stage on ' + face, tokenColor('--lt-muted-stage', theme), bg]);
+    // 설정 약관 링크: 불투명(opacity 1)으로 --lt-role-text-muted — 설정 판(정원 #fbf8f1, 밤 유리 판 위 무대).
+    rows.push([theme + ' 약관 링크 --lt-role-text-muted on 설정 판', tokenColor('--lt-role-text-muted', theme), theme === 'night' ? over(tokenColor('--lt-glass-strong', theme), tokenColor('--lt-stage', theme)) : fixed('#fbf8f1')]);
+  }
+  // 순간 목록 줄 아래 글은 정원에서만 바꾼다(밤은 어두운 줄 위 연보라 #b9a4be 그대로 7:1).
+  rows.push(['정원 순간 목록 줄 아래 글 --lt-muted-paper on 줄 바탕(종이)', tokenColor('--lt-muted-paper', 'garden'), tokenColor('--lt-paper', 'garden')]);
+  for (const [label, fg, bg] of rows) {
+    const ratio = rgbContrast(over(fg, bg), bg);
+    assert.ok(ratio >= 4.5, label + ' = ' + ratio.toFixed(2) + ':1');
+  }
+  assert.ok(rgbContrast(fixed('#b9a4be'), fixed('#221b27')) >= 4.5, '밤 순간 목록 줄 아래 글(그대로)');
+});
+
+test('#1982 고치기 전 색 짝은 기준 미달이었다(수정 근거)', () => {
+  const old = [
+    ['정원 감정 칩 고른 칸 #171310 on --lt-gold', '#171310', '#98505e'],
+    ['정원 순간 목록 줄 아래 글 #b9a4be on 종이', '#b9a4be', '#fffdf8'],
+    ['밤 표지 1 위 흰 글자', '#fff9ef', '#6b86c2'],
+    ['밤 표지 2 위 흰 글자', '#fff9ef', '#5a9aa6'],
+    ['밤 표지 3 위 흰 글자', '#fff9ef', '#6f9a7a'],
+    ['밤 표지 4 위 흰 글자', '#fff9ef', '#8f7fc0'],
+    ['정원 표지 2 위 흰 글자', '#fff9ef', '#627ba2'],
+    ['정원 표지 3 위 흰 글자', '#fff9ef', '#8d705e'],
+    ['정원 표지 4 위 흰 글자', '#fff9ef', '#6d8979'],
+    ['정원 표지 칸 글자(잉크) on 표지 1', '#403536', '#a84f5d'],
+    ['밤 표지 칸 글자(진주색) on 표지 1', '#f5f1e9', '#6b86c2'],
+    ['지도 밤 판 표지 칸 글자(진주색) on 파스텔', '#f5f1e9', '#a2bbee'],
+    ['밤 책 카드 아래 글 --lt-muted on 빛 번짐', '#9b98a6', '#3b393c'],
+    ['정원 책 카드 아래 날짜 --lt-muted on 쟁반', '#6f605a', '#e1d9d1'],
+    ['정원 약관 링크(불투명도 .75 가 섞인 값) on 설정 판', '#928680', '#fbf8f1']
+  ];
+  for (const [label, fg, bg] of old) assert.ok(rgbContrast(fixed(fg), fixed(bg)) < 4.5, label + ' 은(는) 기준 미달이어야 수정 근거가 된다');
 });
