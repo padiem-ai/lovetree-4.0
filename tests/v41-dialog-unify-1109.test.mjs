@@ -530,3 +530,56 @@ test('#1231 로그아웃 서재·책·보드·지도 빈 상태와 화면별 로
 
 // #1608: 새 소식 머리줄 차단과 기존 전체 창을 함께 시험한다.
 import './helpers/updates-cover-1608.mjs';
+
+// #1942 10번(CTO 확정 나안): 짧은 일은 가운데 창, 긴 목록은 넓은 판 두 벌. 창 맨 아래 단추 줄은 오른쪽으로 모으고
+// 주 단추를 맨 오른쪽에 둔다(트리 관리·사용 일지는 '저장'이 왼쪽 아래였다). 닫기는 창 오른쪽 위 44×44 동그라미.
+test('#1942 10번 가운데 창의 주 단추는 오른쪽 아래·닫기는 오른쪽 위 44 동그라미(1440·390)', { skip: skip || undefined, timeout: 180000 }, async (t) => {
+  if (skip) { t.skip(skip); return; }
+  const tree = sampleTree();
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    await withShell(tree, { width, height, theme: 'night' }, async ({ page }) => {
+      const facts = (id) => page.evaluate((id) => {
+        const d = document.getElementById(id), r = d.getBoundingClientRect();
+        const row = [...d.querySelectorAll('.button-row')].filter((x) => x.getClientRects().length).pop();
+        const btns = row ? [...row.querySelectorAll('button')].filter((b) => b.getClientRects().length) : [];
+        const primary = btns.find((b) => b.classList.contains('primary') || b.type === 'submit');
+        const rr = row?.getBoundingClientRect(), pr = primary?.getBoundingClientRect();
+        const close = d.querySelector(':scope .close'), cr = close?.getBoundingClientRect();
+        return { order: btns.map((b) => b.textContent.trim()), last: !!primary && btns.at(-1) === primary, gap: pr ? Math.round(rr.right - pr.right) : null,
+          close: close ? { w: Math.round(cr.width), h: Math.round(cr.height), radius: getComputedStyle(close).borderTopLeftRadius, right: Math.round(r.right - cr.right), top: Math.round(cr.top - r.top) } : null };
+      }, id);
+      const label = (id) => width + ' ' + id;
+      const expectFoot = (f, id, primary) => {
+        assert.equal(f.last, true, label(id) + ': 주 단추 ' + primary + '가 맨 오른쪽 ' + JSON.stringify(f.order));
+        assert.ok(f.gap !== null && f.gap <= 1, label(id) + ': 주 단추가 줄 오른쪽 끝(' + f.gap + 'px)');
+      };
+      const expectClose = (f, id) => {
+        assert.ok(f.close && f.close.w === 44 && f.close.h === 44 && f.close.radius === '50%', label(id) + ': 닫기 44×44 동그라미 ' + JSON.stringify(f.close));
+        assert.ok(f.close.right <= 32 && f.close.top <= 48, label(id) + ': 닫기는 창 오른쪽 위 ' + JSON.stringify(f.close));
+      };
+      await clickToolbarTreeChoice(page);
+      await page.locator('[data-tree-action="manage"]').click();
+      await page.waitForSelector('#tree-manager[open]');
+      const mgr = await facts('tree-manager');
+      expectFoot(mgr, 'tree-manager', '저장'); expectClose(mgr, 'tree-manager');
+      await page.evaluate(() => document.getElementById('tree-manager').close());
+      for (const [id, primary] of [['journal-panel', '저장'], ['video-dup-panel', '그래도 넣기']]) {
+        await page.evaluate((id) => document.getElementById(id).showModal(), id);
+        const f = await facts(id);
+        expectFoot(f, id, primary); expectClose(f, id);
+        await page.evaluate((id) => document.getElementById(id).close(), id);
+      }
+      await page.evaluate(() => document.getElementById('account-feedback').click());
+      await page.waitForSelector('#feedback-panel[open]');
+      const fb = await facts('feedback-panel');
+      expectFoot(fb, 'feedback-panel', '보내기'); expectClose(fb, 'feedback-panel');
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.getElementById('feedback-panel')?.open);
+      // 확인 창은 '취소'가 닫기 몫이라 × 가 없다 — 주 단추 자리만 같다.
+      await page.evaluate(() => { globalThis.LT41Confirm.ask('시험 확인 창'); });
+      await page.waitForSelector('#lt-confirm[open]');
+      expectFoot(await facts('lt-confirm'), 'lt-confirm', '확인');
+      await page.keyboard.press('Escape');
+    });
+  }
+});

@@ -426,6 +426,16 @@ test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변
         if (width === 390) { await page.locator('#mobile-more').click(); await page.locator('#header-overflow button.lt-discover-item').click(); } else await page.locator('#community-menu').click();
         const explore = await page.evaluate(new Function('selectors', 'return (' + roleFn + ')(selectors);'), ['#community-tab-trees', '#community-tab-moments']);
         assertOutlinePair(assert, pairs, label + '·둘러보기', explore.vars, explore.looks['#community-tab-trees'], explore.looks['#community-tab-moments']);
+        // #1942 9번(CTO 확정 나안): [순간]을 골라도 같은 '금테 한 줄'·같은 크기다(순간 보기만 금색 채움 88×48이었다).
+        const tabSize = () => page.evaluate(() => ['community-tab-trees', 'community-tab-moments'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
+        const treesSize = await tabSize();
+        await page.locator('#community-tab-moments').click();
+        await page.waitForFunction(() => document.getElementById('community-tab-moments')?.getAttribute('aria-selected') === 'true', null, { timeout: 10000 });
+        await page.waitForTimeout(400);
+        const moments = await page.evaluate(new Function('selectors', 'return (' + roleFn + ')(selectors);'), ['#community-tab-moments', '#community-tab-trees']);
+        assertOutlinePair(assert, pairs, label + '·둘러보기 순간', moments.vars, moments.looks['#community-tab-moments'], moments.looks['#community-tab-trees']);
+        const momentsSize = await tabSize();
+        assert.deepEqual(momentsSize, treesSize, label + ': 둘러보기 탭 크기는 두 보기에서 같다 ' + JSON.stringify({ treesSize, momentsSize }));
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); server.close(); }
