@@ -410,3 +410,28 @@ test('뒤처리 시간 상한과 종료 정리는 실행·대기를 비운다', 
   assert.ok(started.every(signal => signal.aborted));
   t.diagnostic('시간 상한 1회, 초과 버림 1개, 종료 후 실행 0개·대기 0개');
 });
+
+// #1924 42번: 방문 읽기는 주인 문서를 한 번만 검증한다 — 전에는 서재 후보 트리마다 문서 전체를 다시 검증했다(24권이면 25번).
+test('#1924 42번 서재 24권 방문 읽기도 주인 문서 검증은 한 번이다',async()=>{
+  const { readStoredDocument } = await import('../server/workspace-service.js');
+  const clock=new Date(start).toISOString(), trees=Array.from({length:26},(_,i)=>createTree({
+    subject:'시험 '+i,title:'시험 트리 '+i,note:'',emotion:'설렘',date:'2026-11-27',url:''
+  },clock));
+  // 문서의 트리마다 순간 목록을 읽은 횟수를 센다(검증이 트리를 읽는 횟수).
+  let reads=0;
+  const counted=trees.map(tree=>{const {moments,...rest}=tree;const copy={...rest};Object.defineProperty(copy,'moments',{enumerable:true,get(){reads+=1;return moments;}});return copy;});
+  const doc={version:1,trees:counted,prefs:{}};
+  readStoredDocument(doc);
+  const once=reads;reads=0;
+  assert.ok(once>0,'검증은 트리의 순간 목록을 읽는다');
+  const shares=trees.map((tree,i)=>({productId,subjectId,shareId:i===0?shareId:'s'+String(i).padStart(23,'0'),treeId:tree.id,entryMomentId:tree.moments[0].id,status:'active',view:'book'}));
+  const service=createShareService({productId,
+    shareRepo:{load:async()=>shares[0]},
+    workspaceRepo:{load:async()=>({doc,revision:1})},
+    visibilityRepo:{get:async()=>({visibility:'public'}),publicTreeIds:async({treeIds})=>new Set(treeIds)},
+    discoverRepo:{get:async()=>({discover:true})},
+    communityRepo:{isHiddenShare:async()=>false,listDiscoverableSummaries:async()=>shares.map(share=>({share})),stats:async()=>({})}});
+  const response=await service.readVisit(shareId,visitor);
+  assert.equal(response.body.shelf.length,24,'서재 24권');
+  assert.equal(reads,once,`주인 문서 검증 1번(순간 목록 읽기 ${reads}회, 한 번 검증은 ${once}회)`);
+});

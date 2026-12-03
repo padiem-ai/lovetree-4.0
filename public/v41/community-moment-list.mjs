@@ -13,6 +13,8 @@ import {commentThreads,threadNodes} from './community-comment-thread.mjs';
 import {readTheme} from './header-state.mjs';
 
 const IMPORT_LABELS={bookmark:'북마크에서 가져옴',backup:'백업에서 가져옴'};
+// #1924 42번: 순간 ♡·댓글 수를 한꺼번에 묻는 요청 수(브라우저의 같은 출처 동시 연결 6개보다 작게).
+const MOMENT_STATS_AT_ONCE=4;
 const importLabel=value=>IMPORT_LABELS[value]||'';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
 
@@ -37,12 +39,19 @@ export function mountMomentList({section,host,api,shareId,when,countLabel,select
    if(answer&&answer.ok===false&&answer.message){host.replaceChildren(el('p','community-muted',answer.message));section.hidden=false;}
    return; // 모양이 다른 응답(모의 응답 등)은 조용히 숨긴다
   }
-  const rows=[];
-  for(const moment of moments){
-   const stats=typeof api.momentStats==='function'?await api.momentStats(shareId,moment.id):null;
-   if(my!==token.current||!host.isConnected)return;
-   rows.push({moment,stats:stats&&stats.ok?stats:null});
-  }
+  // #1924 42번: 순간 수만큼 하나씩 차례로 기다리지 않는다 — 몇 개씩 함께 받고, 목록 순서는 그대로 둔다.
+  // 판이 바뀌었거나(다시 읽기) 화면에서 빠졌으면 남은 순간은 더 묻지 않는다.
+  const rows=new Array(moments.length);let next=0;
+  const fetchNext=async()=>{
+   while(next<moments.length){
+    if(my!==token.current||!host.isConnected)return;
+    const index=next++,moment=moments[index];
+    const stats=typeof api.momentStats==='function'?await api.momentStats(shareId,moment.id):null;
+    rows[index]={moment,stats:stats&&stats.ok?stats:null};
+   }
+  };
+  await Promise.all(Array.from({length:Math.min(MOMENT_STATS_AT_ONCE,moments.length)},fetchNext));
+  if(my!==token.current||!host.isConnected)return;
   paint(rows);section.hidden=false;
   // #1929: 주인이 내 소식의 댓글 줄로 들어오면 그 순간의 댓글 묶음을 바로 펴 둔다(읽으려고 한 번 더 누르지 않게).
   const target=openMomentId?[...host.querySelectorAll('.community-moment')].find(node=>node.dataset.momentId===openMomentId):null;

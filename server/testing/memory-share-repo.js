@@ -1,5 +1,8 @@
 import { SHARE_LIST_PAGE_SIZE, decodeShareListCursor, encodeShareListCursor } from '../share-list-pagination.js';
 
+// 운영 저장소의 기본 목록 상한(shares-postgres.js list의 LIMIT 50)과 같은 값.
+const SHARE_LIST_DEFAULT_LIMIT=50;
+
 export function createMemoryShareRepo({now=Date.UTC(2026,10,1)}={}) {
   const rows=new Map(),previews=new Map();let tick=0;const key=(p,id)=>p+'\0'+id,stamp=()=>new Date(now+(++tick)*1000).toISOString();
   const clone=value=>structuredClone(value);
@@ -35,8 +38,9 @@ export function createMemoryShareRepo({now=Date.UTC(2026,10,1)}={}) {
     async load({productId,shareId}){const value=rows.get(key(productId,shareId));return value?clone(value):null;},
     // 시험·집계용 읽기(#655 2차). 제품의 공유 행 전체.
     async allForProduct({productId}){return [...rows.values()].filter(v=>v.productId===productId).map(clone);},
-    // activeOnly: 살아 있는 행만(운영 저장소와 같은 약속, #1916 35번). 이 대역은 개수를 자르지 않는다.
-    async list({productId,subjectId,activeOnly=false}){return [...rows.values()].filter(v=>v.productId===productId&&v.subjectId===subjectId&&(!activeOnly||v.status==='active')).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).map(clone);},
+    // activeOnly: 살아 있는 행만(운영 저장소와 같은 약속, #1916 35번).
+    // #1924 57번: 운영 저장소(shares-postgres.js)와 같이 기본 목록은 최신 50개에서 자르고, activeOnly는 자르지 않는다.
+    async list({productId,subjectId,activeOnly=false}){const found=[...rows.values()].filter(v=>v.productId===productId&&v.subjectId===subjectId&&(!activeOnly||v.status==='active')).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));return (activeOnly?found:found.slice(0,SHARE_LIST_DEFAULT_LIMIT)).map(clone);},
     async listPage({productId,subjectId,cursor=null}){
       const after=decodeShareListCursor(cursor);
       const sorted=[...rows.values()].filter(value=>value.productId===productId&&value.subjectId===subjectId)
