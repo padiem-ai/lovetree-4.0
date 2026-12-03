@@ -215,6 +215,8 @@ html[data-lt-auth-phase=pending] .app-header #write-menu,
 html[data-lt-auth-phase=pending] .app-header #share-menu{display:none}
 html[data-lt-auth-phase=pending] .app-header #account-entry{visibility:hidden;pointer-events:none}
 html[data-lt-auth-phase=pending][data-lt-auth-hint=out] .app-header #account-entry{visibility:visible;pointer-events:auto}
+/* #1443: 공유·방문 주소는 로그인 흔적이 없으면 손님으로 보고 '로그인'을 첫 그림부터 보이고 누를 수 있게 한다. */
+html[data-lt-auth-phase=pending][data-lt-visit-head]:not([data-lt-auth-hint=in]) .app-header #account-entry{visibility:visible;pointer-events:auto}
 html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header #account-entry{display:none}
 html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header #account-avatar[hidden]{display:flex;visibility:visible;pointer-events:none}
 /* #1433: 머리줄 트리 고르기는 확인 중에도 펼치지 않는다(#1421로 도구 줄로 옮김). 펼쳤다 접으면 둘러보기·화면 탭이 밀린다. */
@@ -1550,6 +1552,9 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
   display:grid;grid-template-columns:44px 122px 80px 44px;column-gap:var(--lt-head-items)
  }
  html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header #mobile-more{grid-column:4;grid-row:1}
+ /* #1443: 공유·방문 주소의 방문 머리줄에는 '순간 추가'가 없다 — 로그인 흔적이 있어도 확인 중에 그 칸(122px)을 미리 잡지 않는다.
+    잡으면 확인이 끝날 때 칸이 사라지며 머리줄이 134px 밀린다. 확정된 뒤의 방문 머리줄과 같은 배치(가로 한 줄)를 쓴다. */
+ html[data-lt-auth-phase=pending][data-lt-auth-hint=in][data-lt-visit-head] .app-header .header-actions{display:flex;gap:var(--lt-head-items)}
 }
 
 /* #1447·#1488 7번: 좁은 화면의 공개 감상 머리줄은 로고 바로 뒤에 둘러보기를 보인다. 보기 탭은 내 트리 390과 같이 머리줄에 두지 않고
