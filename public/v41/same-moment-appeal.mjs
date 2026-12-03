@@ -39,6 +39,50 @@ export function currentPublicShare(win=window){
  }catch{return '';}
 }
 
+// #1865 3단계(대표 결정 2026-12-03): 내 트리 화면은 주소에 공개 번호가 없다. 로그인한 주인의 공개 트리
+// 주소를 트리 단위로 한 번 물어(탭 하나에 60초 기억), 지금 연 트리가 공개 트리일 때만 그 주소로 같은 줄을 묻는다.
+// 나만 보기·비공개 트리는 줄도 숫자 요청도 없다. 기억은 셸 창에 둔다 — 책·보드·지도 화면을 바꿔도 다시 묻지 않는다.
+const MY_TREES_KEY='__lt41MyPublicTrees';
+let myTreesPending=null,myTreesTurn=0;
+function shellWindow(win){try{return win.parent&&win.parent!==win?win.parent:win;}catch{return win;}}
+export function ownTreeId(win=globalThis.window){
+ try{
+  const shell=shellWindow(win),state=shell?.LT41;
+  if(state?.source!=='server')return '';
+  // Only a signed-in owner session of the real shell asks; a page without the shell never does.
+  if(shell.__lt41LoginPrompt?.isMember?.()!==true)return '';
+  const id=String(state.tree?.id||'');
+  return MOMENT.test(id)?id:'';
+ }catch{return '';}
+}
+export function forgetMyPublicShares(win=globalThis.window){
+ myTreesPending=null;myTreesTurn++;
+ try{delete shellWindow(win)[MY_TREES_KEY];}catch{}
+}
+export function myPublicShares(win=globalThis.window,api=createCommunityApi()){
+ const top=shellWindow(win);
+ let saved=null;try{saved=top?.[MY_TREES_KEY];}catch{}
+ if(saved&&saved.until>Date.now()&&Array.isArray(saved.trees))return Promise.resolve(new Map(saved.trees));
+ if(myTreesPending)return myTreesPending;
+ const turn=myTreesTurn;
+ const pending=Promise.resolve().then(()=>typeof api?.myPublicTrees==='function'?api.myPublicTrees():null).catch(()=>null).then(answer=>{
+  if(myTreesPending===pending)myTreesPending=null;
+  if(!answer?.ok||!Array.isArray(answer.trees))return new Map();
+  const trees=answer.trees.map(tree=>[String(tree?.treeId||''),String(tree?.shareId||'')]).filter(([treeId,shareId])=>MOMENT.test(treeId)&&ID.test(shareId));
+  if(turn===myTreesTurn)try{top[MY_TREES_KEY]={until:Date.now()+TTL_MS,trees};}catch{}
+  return new Map(trees);
+ });
+ myTreesPending=pending;
+ return pending;
+}
+export async function ownPublicShare(win=globalThis.window,api){
+ const treeId=ownTreeId(win);
+ if(!treeId)return '';
+ const trees=await myPublicShares(win,api||undefined);
+ // The owner may have switched trees while the list was read.
+ return ownTreeId(win)===treeId?trees.get(treeId)||'':'';
+}
+
 function styleOnce(doc){
  // DOM-only unit harnesses have no <head>; the live browser always does.
  if(!doc.head?.append)return;
@@ -146,17 +190,24 @@ export function mountSameMomentAppeal({host,shareId='',momentId='',api=createCom
 
 // Every public moment panel (book viewer excepted, it has its own slot) gets the same quiet line
 // right after one anchor. Re-opening for another moment replaces the previous line and its list.
-const slotWidgets=new WeakMap();
+const slotWidgets=new WeakMap(),slotTurns=new WeakMap();
 export function mountSameMomentSlot({anchor,momentId,win=window,api}={}){
  if(!anchor?.isConnected)return null;
  const doc=anchor.ownerDocument;
  let slot=anchor.nextElementSibling?.classList.contains('lt-same-moment-window-slot')?anchor.nextElementSibling:null;
  if(slot){slotWidgets.get(slot)?.destroy();slotWidgets.delete(slot);slot.replaceChildren();}
- // Only public trees get a slot; own and private screens never gain an element or a request.
+ const turn=(slotTurns.get(anchor)||0)+1;slotTurns.set(anchor,turn);
+ const attach=shareId=>{
+  if(!shareId||!momentId||!anchor.isConnected||slotTurns.get(anchor)!==turn)return null;
+  if(!slot?.isConnected){slot=doc.createElement('div');slot.className='lt-same-moment-window-slot';anchor.after(slot);}
+  const widget=mountSameMomentAppeal({host:slot,shareId,momentId,api:api||createCommunityApi()});
+  slotWidgets.set(slot,widget);
+  return widget;
+ };
+ // Public trees get a slot at once. An own tree gets one only after its public address is known;
+ // a private (나만 보기) tree never gains an element or a count request.
  const shareId=currentPublicShare(win);
- if(!shareId||!momentId)return null;
- if(!slot){slot=doc.createElement('div');slot.className='lt-same-moment-window-slot';anchor.after(slot);}
- const widget=mountSameMomentAppeal({host:slot,shareId,momentId,api:api||createCommunityApi()});
- slotWidgets.set(slot,widget);
- return widget;
+ if(shareId)return attach(shareId);
+ if(momentId&&ownTreeId(win))void ownPublicShare(win,api).then(attach,()=>null);
+ return null;
 }

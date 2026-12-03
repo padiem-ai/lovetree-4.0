@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 // #1598: member theme choice survives delayed/failed writes and rapid screen changes.
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
@@ -126,7 +127,6 @@ export async function checkThemeSaveRace() {
     }
     return reports;
   }finally{
-    await browser.close();
-    await new Promise(resolve=>server.close(resolve));
+    await closeAll(()=>browser.close(),()=>closeServer(server));
   }
 }

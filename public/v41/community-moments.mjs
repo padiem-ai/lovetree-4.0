@@ -71,7 +71,7 @@ const embedSrc=(id,item={},{autoplay=true,resumeAt=null,noFullscreen=false}={})=
 import {orderTreeMoments} from './community-moments-order.mjs';
 import {createViewerHide} from './community-viewer-hide.mjs';
 import {collectPages} from './community-paging.mjs';
-import {mountSameMomentAppeal} from './same-moment-appeal.mjs';
+import {mountSameMomentAppeal,myPublicShares} from './same-moment-appeal.mjs';
 import {ownerExploreUrl,publicOwnerHandle} from './community-api.mjs';
 import {personHash} from './person-route.mjs';
 import {NO_FOLLOWS} from './community-follows.mjs';
@@ -496,6 +496,19 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  },{root:panel.closest?.('dialog')||null,threshold:[0,0.5,0.51,1]}):null;
  observer?.observe(card);
  const current=()=>items[index]||null;
+ // #1865 3단계: '내 순간'은 공개 트리에 있는 순간만 같은 줄을 묻는다. 공유 주소만 남은 나만 보기·비공개 트리의
+ // 순간은 줄도 숫자 요청도 없다(공개 주소 목록은 탭에서 한 번만 읽는다).
+ let appealTurn=0;
+ function showSameMoment(item){
+  const turn=++appealTurn;
+  if((followScope?'follow':ownerScope?'owner':scope)!=='mine'){void sameMomentAppeal.show(item.shareId,item.id);return;}
+  sameMomentAppeal.clear();
+  if(!item.shareId)return;
+  void myPublicShares(globalThis.window,api||undefined).then(trees=>{
+   if(turn!==appealTurn||current()!==item||![...trees.values()].includes(String(item.shareId)))return;
+   void sameMomentAppeal.show(item.shareId,item.id);
+  },()=>{});
+ }
  function previewCard(item){
   const title=item.title||'제목 없는 순간',treeTitle=item.treeTitle||'트리';
   const button=el('button','moments-preview-card');button.type='button';button.dataset.momentKey=momentFeedKey(item);
@@ -1030,7 +1043,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   noteLine.textContent=item.note||'';
   noteLine.setAttribute('aria-expanded','false');noteLine.setAttribute('aria-label','설명 펼치기');
   noteLine.hidden=!item.note;
-  void sameMomentAppeal.show(item.shareId,item.id);
+  showSameMoment(item);
   renderScopeChips();
   // 지금 것 + 다음 것만 iframe — 다음 것은 autoplay=0, mute=1로 준비한다.
   clearFrames();

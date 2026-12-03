@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
@@ -69,7 +70,7 @@ test('#1581 설정 선택 표시와 가로 계정 메뉴의 마지막 단추', {
     assert.ok(surface.border>=1&&surface.radius>0&&surface.background!=='rgba(0, 0, 0, 0)',JSON.stringify(surface));
    }finally{await ctx.close();}
   }
- }finally{await browser.close();await new Promise(r=>server.close(r));}
+ }finally{await closeAll(()=>browser.close(),()=>closeServer(server));}
 });
 
 test('#1581 공개 허용 정보와 없는 공유의 첫 화면 입구', {skip,timeout:90000},async()=>{
@@ -92,5 +93,5 @@ test('#1581 공개 허용 정보와 없는 공유의 첫 화면 입구', {skip,t
     assert.equal(await page.locator('#empty-share-home').isVisible(),false);
    }finally{await ctx.close();}
   }
- }finally{await browser.close();await new Promise(r=>server.close(r));}
+ }finally{await closeAll(()=>browser.close(),()=>closeServer(server));}
 });

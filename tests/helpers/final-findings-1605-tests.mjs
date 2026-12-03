@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 // #1605: 안쪽 다섯 화면은 새 소식 띠 없이 기존 무대·스크롤을 유지한다.
 // 읽지 않은 표시는 기존 새 소식 읽음 키로 계정·휴대폰 메뉴에 함께 적용한다.
 import test from 'node:test';
@@ -49,7 +50,7 @@ function ratio(a,b){const values=[luminance(a),luminance(b)].sort((x,y)=>y-x);re
 test('#1605 새 소식은 첫 화면에만 띠, 안쪽 다섯 화면은 머리줄 읽지 않은 점과 무대 유지',{skip},async t=>{
  const server=await serve({}, {port}),base='http://127.0.0.1:'+server.address().port;
  const browser=await chromium.launch({headless:true});
- t.after(async()=>{await browser.close();await new Promise(ok=>server.close(ok))});
+ t.after(async()=>{await closeAll(()=>browser.close(),()=>closeServer(server))});
  for(const [width,height] of [[390,844],[1440,900]])for(const theme of ['night','garden']){
   await t.test(width+' '+theme,async()=>{
    for(const [file,screen] of SCREENS){
