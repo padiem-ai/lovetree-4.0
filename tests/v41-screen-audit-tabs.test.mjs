@@ -518,14 +518,18 @@ test('#657 후속 261202: #1951 3 떠 있는 카드는 제목이 같거나 겹�
         rects: [...el.shadowRoot.querySelectorAll('.card.mine')].map(c => { const r = c.querySelector('.surface').getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; })
       }));
       const sameRects = (a, b) => a.length === b.length && a.every((r, i) => ['l', 't', 'w', 'h'].every(k => Math.abs(r[k] - b[i][k]) <= .5));
+      // 카드가 멈춘 뒤에 잰다. 프레임 두 번 간격으로 재어 같으면 그 자리에서 끝내고, 눌러서 그림이 바뀐
+      // 뒤처럼 자리가 달라졌을 때만 다시 기다린다. 기다림은 한 번에 묶는다(#1961: 카드마다 8초씩 기다려
+      // 시험 시간이 늘었다) — 오래 걸려도 전체 3초까지만 기다리고, 그 뒤에는 그 순간 잰 자리를 쓴다.
+      const nextFrames = () => h.frame.locator('#orbit').evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
       const waitOrbitSettled = async () => {
-        let prev = await orbitSnap();
-        const until = Date.now() + 8000;
+        let snap = await orbitSnap();
+        const until = Date.now() + 3000;
         while (Date.now() < until) {
-          await h.page.waitForTimeout(100);
+          await nextFrames();
           const next = await orbitSnap();
-          if (sameRects(prev.rects, next.rects) && (next.settled || !next.canvas)) return;
-          prev = next;
+          if (sameRects(snap.rects, next.rects) && (next.settled || !next.canvas)) return;
+          snap = next;
         }
       };
       const opened = [];
