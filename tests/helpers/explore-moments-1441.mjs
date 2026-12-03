@@ -280,7 +280,7 @@ test('#1842 viewer hide flows on phone and desktop in both themes',{skip:browser
     const buttons=hideMenu.locator('.moments-owner-hide');
     // #1864: 공개 아이디가 있는 트리에는 '이 사람 안 보기' 줄이 하나 더 붙는다(같은 메뉴).
     assert.equal(await buttons.count(),3);
-    assert.deepEqual(await buttons.allTextContents(),['\uC774 \uD2B8\uB9AC \uADF8\uB9CC \uBCF4\uAE30','\uC774 \uC21C\uAC04 \uADF8\uB9CC \uBCF4\uAE30','\uC774 \uAE30\uB85D\uC790 \uC548 \uBCF4\uAE30']);
+    assert.deepEqual(await buttons.allTextContents(),['\uC774 \uD2B8\uB9AC \uADF8\uB9CC \uBCF4\uAE30','\uC774 \uC21C\uAC04 \uADF8\uB9CC \uBCF4\uAE30','\uC774 \uC0AC\uB78C \uC548 \uBCF4\uAE30']);
     for(const b of await buttons.all()){
      const box=await rect(b);assert.ok(box.width>=44&&box.height>=44);
      assert.equal(await b.evaluate(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),true);
