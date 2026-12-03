@@ -10,7 +10,10 @@ export const uploadsEnabled = () => globalThis.LT41_UPLOADS_ENABLED === true;
 // 꺼져 있으면 올리기 입구를 화면에서 치운다 — '막혔다'는 안내는 넣지 않는다.
 // 빈 자리나 홀로 남는 제목이 생기지 않도록, 올리기만을 위해 있던 요소를 통째로 숨긴다.
 export function applyUploadGate(doc = document) {
- if (uploadsEnabled()) return;
+ const on = uploadsEnabled();
+ // 올리기가 있을 때만 맞는 낱말(설정 '지워지는 것'의 '비공개 업로드 파일')은 data-upload-only 로 표시한다.
+ for (const node of doc.querySelectorAll('[data-upload-only]')) node.hidden = !on;
+ if (on) return;
  const hide = node => { if (node) node.hidden = true; };
  for (const id of ['editor-assets-open', 'settings-assets-open', 'tree-cover-upload']) hide(doc.getElementById(id));
  for (const node of doc.querySelectorAll('.media-note-small')) hide(node);

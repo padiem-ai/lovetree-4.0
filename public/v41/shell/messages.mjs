@@ -12,6 +12,7 @@ import {thumbnailCandidates} from '../thumb-fallback.mjs';
 // #1072 A-16: 화면 공용 오류 기록 — 저장·보드·미디어 경로에서 조용히 넘기던 빈 catch를 여기서 기록한다.
 import {report} from '../report.mjs';
 import {askAppConfirm} from '../confirm.mjs';
+import {uploadsEnabled} from '../private-upload.mjs';
 import {closeDialog} from '../dialog-host.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from '../share-link.mjs';
 import {visitSelectionRoute} from '../selection-location.mjs';
@@ -529,7 +530,7 @@ export function createMessages(deps) {
     if (!answer.ok) { $('share-feedback').textContent = shareFailure(answer); return; }
     sharePreviewKey = JSON.stringify(payload);
     sharePreviewToken = answer.preview.previewToken;
-    $('share-preview-summary').textContent = `“${displayTreeTitle(answer.preview.tree.title)}”의 ${answer.preview.tree.moments.length}개 순간을 공개합니다.${answer.preview.omittedPrivateMedia ? ' 비공개 업로드 ' + answer.preview.omittedPrivateMedia + '개는 제외됩니다.' : ''}`;
+    $('share-preview-summary').textContent = `“${displayTreeTitle(answer.preview.tree.title)}”의 ${answer.preview.tree.moments.length}개 순간을 공개합니다.${answer.preview.omittedPrivateMedia && uploadsEnabled() ? ' 비공개 업로드 ' + answer.preview.omittedPrivateMedia + '개는 제외됩니다.' : ''}`;
     $('share-preview-moments').replaceChildren();
     for (const moment of answer.preview.tree.moments) {
       const li = document.createElement('li');

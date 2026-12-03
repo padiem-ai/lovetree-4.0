@@ -26,7 +26,8 @@ for(const failure of [false,true]) test(`#1700 실제 트리 관리: 사진 표�
   const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   const errors=[],writes=[],uploads=[];
   let state={version:1,trees:[createTree({subject:'사진 표지 점검',title:'사진 표지 점검',note:'',emotion:'설렘',date:'2026-11-29',url:''},'2026-11-29T00:00:00Z')],prefs:{theme:'night'}},revision=1;
-  await ctx.addInitScript(()=>{localStorage.setItem('lt41.theme','night');localStorage.setItem('lt41.tips.firstTree','1');});
+  // #2022: 기본은 올리기 꺼짐이다. 이 시험은 사진 표지를 올려 만드는 길을 보므로 켬 플래그를 준다.
+  await ctx.addInitScript(()=>{localStorage.setItem('lt41.theme','night');localStorage.setItem('lt41.tips.firstTree','1');globalThis.LT41_UPLOADS_ENABLED=true;});
   // Playwright는 나중에 등록한 route가 먼저 처리되므로 기본 응답을 가장 먼저 둔다.
   await ctx.route('**/api/**',route=>route.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
   await ctx.route('**/api/workspace**',route=>{

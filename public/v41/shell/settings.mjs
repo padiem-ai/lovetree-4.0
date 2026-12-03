@@ -536,7 +536,7 @@ try{const manager=$('tree-manager');if(manager)new MutationObserver(()=>{if(mana
 paintShareControls();
 // 보관 파일 용량 보기 — 보관 파일 창과 같은 값(/api/media)을 같은 형식으로 보여 준다. 새 API 없음.
 async function paintSettingsUsage(){
- const el=$('settings-usage');if(!el)return;
+ const el=$('settings-usage');if(!el||!uploadsEnabled())return;
  el.hidden=false;el.textContent='보관 파일 사용량을 불러오고 있어요…';
  const answer=await accountApi.listMedia().catch(()=>null);
  if(!$('settings-usage'))return;
