@@ -175,7 +175,8 @@ test('#1925 실제 워크플로: 이름으로 뺀 시험은 모두 다른 단계
   const gaps = missingSkippedTests();
   assert.deepEqual(gaps, [], '이름으로 빼고 아무 데서도 돌리지 않는 시험: ' + JSON.stringify(gaps));
   // 못 고쳐 빼 둔 시험은 이슈 번호와 함께 여기에만 있다. 늘리거나 줄일 때 이 단언을 함께 고친다.
-  assert.deepEqual(SKIP_EXCEPTIONS.map(x => x.file + ' ' + x.pattern + ' #' + x.issue), ['tests/v41-book-play-584.test.mjs ^#1632 책장 앞뒤 5회 #1920']);
+  // #1920: '#1632 책장 앞뒤 5회'를 되살려 지금은 빼 둔 시험이 없다.
+  assert.deepEqual(SKIP_EXCEPTIONS.map(x => x.file + ' ' + x.pattern + ' #' + x.issue), []);
 });
 
 // ---- #1923의 24번: 이름 무늬 사이로 빠지는 브라우저 시험 ----
@@ -221,11 +222,9 @@ test('#1923 실제 워크플로: 책 시험 11개가 빠져 있던 구멍이 막
   const tests = new Map(readdirSync(new URL('./', import.meta.url)).filter(n => n.endsWith('.test.mjs'))
     .map(n => ['tests/' + n, readFileSync(new URL('./' + n, import.meta.url), 'utf8')]));
   const book = 'tests/v41-book-play-584.test.mjs';
-  // 지금: 예외를 빼고 보면 #1920으로 넘긴 한 시험만 남는다.
+  // 지금: 예외 없이도 빠진 시험이 없다(#1920에서 '#1632 책장 앞뒤 5회'를 되살렸다).
   const now = unrunGatedTests(workflows, tests, []);
-  assert.deepEqual(now.map(g => g.file), [book]);
-  assert.equal(now[0].titles.length, 1);
-  assert.match(now[0].titles[0], /^#1632 책장 앞뒤 5회/);
+  assert.deepEqual(now, []);
   // 되살린 단계를 지운 워크플로(고치기 전 모습)에서는 책 시험 11개가 어디에서도 돌지 않는다.
   const before = new Map([...workflows].map(([name, text]) => [name, text.split('\n').filter(line => !line.includes("--test-skip-pattern='1001'")).join('\n')]));
   const holes = unrunGatedTests(before, tests, []);

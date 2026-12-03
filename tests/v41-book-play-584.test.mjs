@@ -1667,23 +1667,36 @@ test('#1632 책장 앞뒤 5회·마지막 종이 프레임·움직임 줄이기(
   try{
     for(const [width,height] of [[1440,900],[390,844]]) for(const theme of ['night','garden']){
       const tag=width+'/'+theme;
-      const {ctx,frame,errors}=await openBook(browser,width,height,[],tree26(),theme);
+      const {ctx,page,frame,errors}=await openBook(browser,width,height,[],tree26(),theme);
       try{
         const state=()=>frame.evaluate(()=>window.__TRACK59__.getState());
         async function turn(direction,trace=false){
           const before=(await state()).page,goal=before+(direction==='next'?1:-1);
           if(trace){
-            const samples=await frame.evaluate(async dir=>{
+            // #1920: 마지막 180도 종이 프레임은 끌어서 넘길 때 지킨다. 단추·키보드는 #1772 결정대로 같은 프레임에서 확정한다
+            // (장 번호를 400ms 안에 바꾸려고) — 그래서 넓은 화면은 모서리를 끌어 넘기며 프레임을 모은다.
+            const drag=width===1440;
+            const sampling=frame.evaluate(async ({dir,drag})=>{
               const sheet=document.getElementById('flipSheet'),frames=[];
-              document.getElementById(dir==='next'?'nextBtn':'prevBtn').click();
-              for(let i=0;i<100;i++){
+              if(!drag)document.getElementById(dir==='next'?'nextBtn':'prevBtn').click();
+              let seen=false;
+              for(let i=0;i<400;i++){
                 await new Promise(requestAnimationFrame);
                 const active=sheet.classList.contains('active'),phase=window.__TRACK59__.getState().machineState;
-                if(active) frames.push(sheet.style.transform);
-                if(phase==='IDLE' && frames.length)break;
+                if(active){frames.push(sheet.style.transform);seen=true;}
+                if(phase==='IDLE' && seen)break;
               }
               return frames;
-            },direction);
+            },{dir:direction,drag});
+            if(drag){
+              const edge=await frame.locator(direction==='next'?'#nextEdge':'#prevEdge').boundingBox();
+              assert.ok(edge,tag+' 넘김 모서리');
+              const x=edge.x+edge.width/2,y=edge.y+edge.height/2,sign=direction==='next'?-1:1;
+              await page.mouse.move(x,y);await page.mouse.down();
+              for(let s=1;s<=12;s++)await page.mouse.move(x+sign*s*45,y,{steps:2});
+              await page.mouse.up();
+            }
+            const samples=await sampling;
             if(width===1440){
               assert.ok(samples.length>=3,tag+' 종이 회전 중간 프레임');
               const finalAngle=direction==='next'?'rotateY(-180deg)':'rotateY(180deg)';
