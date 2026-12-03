@@ -306,3 +306,23 @@ test('숨긴 공유는 순간 커뮤니티 읽기·쓰기·신고를 닫는다',
  for(const key of ['comments','momentReactions','reports'])
   assert.deepEqual(after[key],before[key],key+' 기존 행 보존');
 });
+
+// #1924 42번: 순간 ♡·댓글 요청은 공유된 트리 하나만 검증한다 — 전에는 요청마다 주인 문서 전체(다른 트리까지)를 검증했다.
+test('#1924 42번 순간 ♡·댓글 읽기는 공유한 트리만 검증하고 다른 트리는 읽지 않는다',async()=>{
+ const {tree,other,workspaceRepo,service}=await setup();
+ const stored=await workspaceRepo.load(principal('alice'));
+ let otherReads=0;
+ const watched={...stored,doc:{...stored.doc,trees:stored.doc.trees.map(item=>{
+  if(item.id!==other.id)return item;
+  const {moments,...rest}=item;const copy={...rest};
+  Object.defineProperty(copy,'moments',{enumerable:true,get(){otherReads+=1;return moments;}});
+  return copy;
+ })}};
+ const load=workspaceRepo.load;
+ workspaceRepo.load=async input=>input.subjectId==='alice'?watched:load.call(workspaceRepo,input);
+ const stats=await service.stats({shareId:SHARE,momentId:tree.moments[0].id});
+ assert.equal(stats.hearts,0,'순간 수는 그대로 읽힌다');
+ assert.equal(otherReads,0,'공유하지 않은 다른 트리는 검증하지 않는다');
+ // 공유된 트리에 없는 순간(다른 트리의 순간)은 전과 같이 404다.
+ await assert.rejects(service.stats({shareId:SHARE,momentId:other.moments[0].id}),error=>error.status===404);
+});

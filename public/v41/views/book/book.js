@@ -60,8 +60,11 @@ let mobileDoubleActive=false;
 let mobileSpreadHistory=false;
 function single(){return phoneSession()?!mobileDoubleActive:(viewChoice??defaultView())==='single'}
 // 내 기록을 셸에서 읽을 때만 떠 있는 ＋ 단추의 자리를 확보한다.
+// #1871: 첫 열기 미리보기(서버가 주인을 확인하고 내준 기록, ownerVerified)는 아직 쓰기 잠금이지만 자리는 미리 비운다 —
+// 전체 문서가 와서 ＋ 단추가 뜰 때 이동 줄·책 높이가 밀리지 않게(셸의 lt-fab-space와 같은 기준).
 function syncBookAddSpace(){
- document.documentElement.toggleAttribute('data-book-add-space',parent!==window&&LTDEMO.writable&&!LTDEMO.readOnly);
+ let ownerPreview=false;try{ownerPreview=parent!==window&&parent.LT41?.ownerVerified===true&&parent.LT41?.source==='server';}catch{}
+ document.documentElement.toggleAttribute('data-book-add-space',parent!==window&&(LTDEMO.writable||ownerPreview)&&!LTDEMO.readOnly);
 }
 function applyViewAttr(){
  syncBookAddSpace();

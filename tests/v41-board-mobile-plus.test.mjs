@@ -122,3 +122,63 @@ test('#1919 1440×900 밤: 판을 맨 아래까지 내려도 추가 단추가 �
     assert.deepEqual(errors, [], '페이지 오류가 없다');
   } finally { await browser.close(); server.close(); }
 });
+
+// #1919 2(2차): 휴대폰 보드 — 카드의 '뒤로' 단추 위로 떠 오는 ＋가 그 단추를 가리면 ＋가 비켜 단추를 누를 수 있다.
+async function openPhoneBoard(browser, base, tree) {
+  const state = { version: 1, trees: [tree], prefs: { theme: 'night' } };
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', locale: 'ko-KR' });
+  await context.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.tips.firstTree', '1'); } catch {} });
+  await context.route('**/*', route => {
+    const u = new URL(route.request().url());
+    if (u.hostname === 'i.ytimg.com') return route.fulfill({ contentType: 'image/svg+xml', body: SVG });
+    if (u.origin !== base) return route.abort();
+    if (u.pathname === '/api/workspace') return route.fulfill({ status: 200, json: { revision: 1, state, subject: 'fixture-account', writeSubjectBound: true, savedAt: '2026-11-28T00:00:00Z' } });
+    if (u.pathname.startsWith('/api/') || u.pathname.startsWith('/auth/')) return route.fulfill({ status: 200, json: { ok: true, items: [], groups: [], shares: [], assets: [], visibility: 'public', discover: false } });
+    return route.continue();
+  });
+  const page = await context.newPage();
+  try {
+    await page.goto(base + '/v41/?account=1#my/board?tree=' + encodeURIComponent(tree.id), { waitUntil: 'load' });
+    await page.waitForFunction(() => window.LT41?.writable === true, null, { timeout: 20000 });
+    await page.waitForFunction(() => {
+      const f = document.getElementById('view'); const d = f?.contentDocument;
+      return !!f && !f.hidden && d?.documentElement?.dataset.v41Screen === 'board' && d.querySelectorAll('#cardLayer .card[data-id]').length === 5;
+    }, null, { timeout: 25000 });
+    await page.waitForTimeout(1200);
+    const frame = await (await page.locator('#view').elementHandle()).contentFrame();
+    return { context, page, frame };
+  } catch (e) { await context.close(); throw e; }
+}
+
+test('#1919 390×844 밤: 카드의 뒤로 단추가 ＋ 밑에 들어가면 ＋가 비켜 뒤로를 누를 수 있다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(String(skip));
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { context, page, frame } = await openPhoneBoard(browser, base, makeTree(5));
+    try {
+      const max = await frame.evaluate(() => { const vp = document.getElementById('viewport'); return vp.scrollHeight - vp.clientHeight; });
+      assert.ok(max > 0, '카드가 화면보다 길어 스크롤된다');
+      let overlapSteps = 0;
+      const blocked = [];
+      for (let y = 0; y <= max; y += 24) {
+        await frame.evaluate(v => { document.getElementById('viewport').scrollTop = v; }, y);
+        await page.waitForTimeout(120);
+        const probe = await frame.evaluate(() => [...document.querySelectorAll('#cardLayer .card .orderBtn[data-order-dir="next"]')]
+          .map(b => { const q = b.getBoundingClientRect(); return { id: b.dataset.orderId, l: q.left, t: q.top, r: q.right, b: q.bottom, w: q.width }; }).filter(q => q.w > 0));
+        const fr = await page.locator('#view').boundingBox();
+        const fab = await page.evaluate(() => { const q = document.getElementById('mobile-add').getBoundingClientRect(); return { l: q.left, t: q.top, r: q.right, b: q.bottom }; });
+        for (const q of probe) {
+          const L = q.l + fr.x, T = q.t + fr.y, R = q.r + fr.x, B = q.b + fr.y;
+          if (!(L < fab.r && R > fab.l && T < fab.b && B > fab.t)) continue;
+          overlapSteps++;
+          const hit = await page.evaluate(([x, y]) => { const el = document.elementFromPoint(x, y); return el ? (el.id || el.tagName) : ''; }, [(L + R) / 2, (T + B) / 2]);
+          if (hit === 'mobile-add') blocked.push({ y, id: q.id, hit });
+        }
+      }
+      assert.ok(overlapSteps > 0, '스크롤 가운데 뒤로 단추가 ＋ 밑에 든 자리가 있다(시험이 실제로 겹침을 본다)');
+      assert.deepEqual(blocked, [], `뒤로 단추 가운데 점이 ＋에 가려져 누를 수 없다: ${JSON.stringify(blocked.slice(0, 3))}`);
+    } finally { await context.close(); }
+  } finally { await browser.close(); server.close(); }
+});

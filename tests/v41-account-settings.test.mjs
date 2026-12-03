@@ -699,3 +699,90 @@ test('#1982 390 폭: 탈퇴 이어 하기 안내 글은 낱말 가운데서 줄�
     }
   } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });
+
+// #1977 두 번째 항목: 마지막 연결을 끊은 뒤 공통 계정 최종 파기만 실패한 탈퇴. 같은 창에서 다시 누를 때와 설정을 닫았다 다시 열 때
+// 모두 '마지막 정리 다시 하기'로 끝낼 수 있어야 한다. 390 폭에서 안내 글이 낱말 가운데서 줄이 바뀌지 않는지도 잰다(#1982 방식).
+// 서버 응답은 가짜다. 응답 모양은 tests/account-deletion.test.mjs 의 #1977-2 시험이 서버 쪽에서 고정한다.
+test('#1977-2 최종 파기만 남은 탈퇴는 같은 창에서도, 설정을 다시 열어도 "마지막 정리 다시 하기"로 끝낼 수 있다', { skip: skip952 || undefined, timeout: 180000 }, async () => {
+  const browser = await chromium952.launch({ headless: true });
+  const { server, ctx, page } = await boot952(browser, { width: 390 });
+  try {
+    let stage = 'before';
+    const posts = [];
+    const finalMessage = '탈퇴가 거의 끝났어요. 러브트리 기록과 연결은 지웠고, 공통 로그인 계정의 마지막 정리만 남았어요. 잠시 뒤 같은 단추를 눌러 마지막 정리를 다시 해 주세요.';
+    await page.route('**/api/account', async route => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      const pending = stage !== 'before';
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, confirmKind: 'phrase', aiCustomer: false, admin: false, deleted: pending, ...(pending ? { pendingFinal: true } : {}) }) });
+    });
+    await page.route('**/api/account/delete', async route => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      posts.push(route.request().postDataJSON().confirm);
+      if (posts.length <= 2) {
+        stage = 'final';
+        return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'shared_account_final_pending', message: finalMessage } }) });
+      }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, deleted: true, alreadyDeleted: true, commonAccountDeleted: true }) });
+    });
+    const submit = async () => {
+      await page.fill('#account-confirm', '탈퇴합니다');
+      await page.waitForFunction(() => !document.getElementById('account-delete')?.disabled, null, { timeout: 5000 });
+      await page.evaluate(() => document.getElementById('account-form').requestSubmit());
+      await page.waitForSelector('#lt-confirm[open]');
+      // #1922 48: 위험한 확인은 처음 초점이 취소다. 확인 단추로 초점을 옮긴 뒤 Enter 로 보낸다.
+      await page.evaluate(() => document.getElementById('lt-confirm-ok').focus());
+      await page.keyboard.press('Enter');
+    };
+    const openDelete = async () => {
+      await openSettings952(page);
+      await page.click('#settings-tab-account');
+      await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
+    };
+    await openDelete();
+    await page.waitForFunction(() => (document.getElementById('account-confirm-hint')?.textContent || '').includes('탈퇴합니다'), null, { timeout: 8000 });
+    // ① 처음 누름: 연결까지 끊은 뒤 최종 파기에서 실패한다. 같은 창의 단추가 '마지막 정리 다시 하기'가 된다.
+    await submit();
+    await page.waitForFunction(() => document.getElementById('account-delete')?.disabled === false && document.getElementById('account-delete-status')?.textContent.includes('탈퇴가 거의 끝났어요'), null, { timeout: 10000 });
+    assert.equal((await page.textContent('#account-delete')).trim(), '마지막 정리 다시 하기', '같은 창의 단추 이름');
+    // ② 같은 창에서 다시 눌러도 또 실패하면 그대로 다시 누를 수 있다.
+    await submit();
+    for (let i = 0; posts.length < 2 && i < 100; i += 1) await page.waitForTimeout(100);
+    assert.equal(posts.length, 2, '같은 창에서 한 번 더 보냈다');
+    await page.waitForFunction(() => document.getElementById('account-delete')?.disabled === false && document.getElementById('account-delete-status')?.textContent.includes('탈퇴가 거의 끝났어요'), null, { timeout: 10000 });
+    assert.equal((await page.textContent('#account-delete')).trim(), '마지막 정리 다시 하기');
+    // ③ 설정 창을 닫았다가 다시 연다: 서버가 마지막 정리만 남았다고 알려 주면 같은 단추와 쉬운 안내가 보인다.
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.getElementById('account-settings')?.open, null, { timeout: 5000 });
+    await openDelete();
+    await page.waitForFunction(() => document.getElementById('account-delete-status')?.textContent === '탈퇴가 거의 끝났어요. 마지막 정리를 다시 해 주세요.', null, { timeout: 8000 });
+    assert.equal((await page.textContent('#account-delete')).trim(), '마지막 정리 다시 하기', '다시 연 창의 단추 이름');
+    const hint = await page.textContent('#account-confirm-hint');
+    assert.match(hint, /러브트리 기록과 연결은 이미 지웠어요/);
+    assert.match(hint, /마지막 정리를 다시 해요/);
+    assert.equal(hint.includes('계정 정보를 확인하지'), false, '계정 정보를 못 읽었다는 안내가 없어야 한다');
+    for (const id of ['account-confirm-hint', 'account-delete-status']) {
+      const breaks = await page.evaluate((elementId) => {
+        const el = document.getElementById(elementId);
+        const node = [...el.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+        const text = node.textContent;
+        const topOf = i => { const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + 1); const q = r.getClientRects(); return q.length ? Math.round(q[0].top) : null; };
+        const out = [];
+        let prev = null;
+        for (let i = 0; i < text.length; i += 1) {
+          if (/\s/.test(text[i])) continue;
+          const top = topOf(i);
+          if (top === null) continue;
+          if (prev !== null && top !== prev && !/\s/.test(text[i - 1])) out.push(text.slice(Math.max(0, i - 4), i) + '|' + text.slice(i, i + 4));
+          prev = top;
+        }
+        return out;
+      }, id);
+      assert.deepEqual(breaks, [], id + ' 가 낱말 가운데서 줄이 바뀌었다: ' + breaks.join(' · '));
+    }
+    // ④ 다시 연 창에서 같은 확인으로 마치면 창이 닫히고, 공통 계정까지 폐기했다고 알린다.
+    await submit();
+    await page.waitForFunction(() => !document.getElementById('account-settings')?.open, null, { timeout: 10000 });
+    assert.deepEqual(posts, ['탈퇴합니다', '탈퇴합니다', '탈퇴합니다'], '같은 확인 값으로 세 번 보냈다');
+    await page.waitForFunction(() => (document.getElementById('toast')?.textContent || '').includes('공통 로그인 계정과 인증 세션을 폐기했습니다'), null, { timeout: 5000 });
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
