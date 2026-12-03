@@ -197,6 +197,16 @@ test('#1541 계정 탈퇴는 앱 확인 창의 Esc 취소·Enter 확인을 따�
     assert.equal(await page.evaluate(() => document.getElementById('account-settings').open), true);
     await page.evaluate(() => document.getElementById('account-form').requestSubmit());
     await page.waitForSelector('#lt-confirm[open]');
+    // #1922 48: 위험한 확인(탈퇴)은 처음 초점이 취소라, Enter는 탈퇴를 보내지 않고 취소한다.
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'lt-confirm-cancel');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !document.getElementById('lt-confirm')?.open);
+    assert.equal(deletes, 0, 'Enter(초점: 취소)은 탈퇴를 보내지 않는다');
+    assert.equal(await page.evaluate(() => document.getElementById('account-settings').open), true);
+    // 초점을 확인 단추로 옮긴 뒤 Enter는 확인한다.
+    await page.evaluate(() => document.getElementById('account-form').requestSubmit());
+    await page.waitForSelector('#lt-confirm[open]');
+    await page.evaluate(() => document.getElementById('lt-confirm-ok').focus());
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => !document.getElementById('account-settings').open);
     assert.equal(deletes, 1);
@@ -628,6 +638,7 @@ test('#1977 탈퇴가 연결 해제에서 멈춘 뒤 설정을 다시 열면 "�
     await page.waitForFunction(() => !document.getElementById('account-delete')?.disabled);
     await page.evaluate(() => document.getElementById('account-form').requestSubmit());
     await page.waitForSelector('#lt-confirm[open]');
+    await page.evaluate(() => document.getElementById('lt-confirm-ok').focus());
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => document.getElementById('account-delete')?.disabled === false && document.getElementById('account-delete-status')?.textContent.includes('처리할 수 없'), null, { timeout: 10000 });
     // 설정 창을 닫았다가 다시 연다.
@@ -643,6 +654,7 @@ test('#1977 탈퇴가 연결 해제에서 멈춘 뒤 설정을 다시 열면 "�
     await page.waitForFunction(() => !document.getElementById('account-delete')?.disabled, null, { timeout: 5000 });
     await page.evaluate(() => document.getElementById('account-form').requestSubmit());
     await page.waitForSelector('#lt-confirm[open]');
+    await page.evaluate(() => document.getElementById('lt-confirm-ok').focus());
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => !document.getElementById('account-settings')?.open, null, { timeout: 10000 });
     assert.equal(deletes, 2, '같은 단계부터 한 번 더 보낸다');

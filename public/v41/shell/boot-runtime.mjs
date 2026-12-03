@@ -56,7 +56,9 @@ export function createBootRuntime(ctx){
      }else if(isPersonHash(location.hash))ctx.shellPersonScreen?.openRoute({initial:true});
      // #1844: 둘러보기 주소로 바로 들어온 방문자는 예시도 내 기록도 받지 않아 머리줄 인증 확인(dataset.ltAuthPhase)이
      // 'pending'에 머물렀다. 다음 화면 전환이 그 확인을 기다리며 '불러오는 중'에서 멈췄다. 확인할 세션이 없으면 지금 손님으로 확정한다.
-     if(!shouldLoadMemberRecords(location.search,document.cookie,location.hash)&&!ctx.shellIntake.pending())settleHeaderAuth(false);
+     // #1963: 확정하기 전에 머리줄을 손님 모양(쓰기 메뉴 숨김 등)으로 먼저 그린다. 확정이 먼저 나가면 대기 중 숨김이 풀린 쓰기 메뉴가
+     // 한두 그림 동안 보였다가 사라져 머리줄 단추 묶음이 134px 넓어졌다 줄었다(첫 머리줄 시험의 8px 초과 이동).
+     if(!shouldLoadMemberRecords(location.search,document.cookie,location.hash)&&!ctx.shellIntake.pending()){(0,ctx.flowNavigation)?.();settleHeaderAuth(false);}
     }
     else if(shouldLoadMemberRecords(location.search,document.cookie,location.hash)||ctx.shellIntake.pending()){
      // #1026 E: 기존 사용자는 예시를 받지 않는다. 주소가 정해지는 즉시 빈 틀을 세우고,
