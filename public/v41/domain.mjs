@@ -157,6 +157,13 @@ export const COVER_MODES = ['basic', 'moment', 'design', 'photo'];
 export function normalizeCoverMode(value) {
   return COVER_MODES.includes(value) ? value : '';
 }
+// #2017: 표지 장면 — 표지 순간 영상에서 어느 장면 썸네일을 쓸지. 0(빈 값)은 기본 썸네일, 1~3은 유튜브가 주는 장면 썸네일이다.
+// 트리 문서 안의 칸이다(서버 표 변경 없음). 모르는 값은 0으로 되돌리고, 0이면 문서에 칸을 남기지 않는다.
+export const COVER_SCENES = [0, 1, 2, 3];
+export function normalizeCoverScene(value) {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= 3 ? n : 0;
+}
 // 표지 방법 판정 한 곳: 저장된 방법이 있으면 그것, 없으면 지금 규칙(사진 표지 > 디자인 표지 > 기본 표지).
 // 책장(shelf-model coverChoice)·책 제목 ▾·마지막 장·트리 관리 창이 모두 이 함수를 쓴다.
 export function coverModeOf(tree) {
@@ -555,11 +562,14 @@ export function editTree(tree, input, clock = new Date().toISOString()) {
   // #380 5번: 표지 방법(basic·moment·design·photo)은 따로 저장한다. 고른 방법 하나만 표지가 되고,
   // 고르지 않은 곳의 저장값은 지우지 않는다(되돌리면 그대로 다시 보인다).
   const coverMode = normalizeCoverMode(input.coverMode);
+  // #2017: 장면은 넘겨준 때만 바꾼다(트리 관리 창처럼 장면을 모르는 고치기는 저장해 둔 장면을 그대로 둔다).
+  const coverScene = input.coverScene === undefined ? normalizeCoverScene(tree.coverScene) : normalizeCoverScene(input.coverScene);
   const openView = normalizeTreeOpenView(input.openView === undefined ? tree.openView : input.openView);
   if (tree.openView === openView && tree.title === title && tree.subject === subject &&
       (tree.coverMomentId || '') === coverMomentId && (tree.coverDesign || '') === coverDesign &&
-      (tree.coverMode || '') === coverMode) return tree;
+      (tree.coverMode || '') === coverMode && normalizeCoverScene(tree.coverScene) === coverScene) return tree;
   const next = { ...tree, title, subject, openView, coverMomentId, coverDesign, updatedAt: clock };
+  if (coverScene) next.coverScene = coverScene; else delete next.coverScene;
   // 방법을 고르지 않은 옛 저장본에는 빈 값을 새로 심지 않는다(모양을 그대로 둔다).
   if (coverMode) next.coverMode = coverMode; else delete next.coverMode;
   return next;
@@ -1069,6 +1079,8 @@ export function validateState(value) {
     if (inbox) inboxSeen = true;
     const out = { id: tree.id, subject: requireText(tree.subject, '대상', 60), title: requireText(tree.title, '트리 제목', 100), openView: normalizeTreeOpenView(tree.openView), coverMomentId, coverDesign, inbox, createdAt: tree.createdAt, updatedAt: tree.updatedAt, moments };
     if (coverMode) out.coverMode = coverMode;
+    const coverScene = normalizeCoverScene(tree.coverScene);
+    if (coverScene) out.coverScene = coverScene;
     if (tree.paths !== undefined) out.paths = normalizePaths(tree.paths, new Set(moments.map(moment => moment.id)));
     return out;
   });

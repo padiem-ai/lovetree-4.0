@@ -2,6 +2,7 @@ import { MSG, isShellMessage, postViewMessage } from '/v41/frame-messages.mjs';
 // 2026-11-08 책 사용성 1~9 화면 보조. 데이터·저장 계약은 그대로 두고 표시만 바꾼다.
 import {displayTitle,withoutAutoTitle,titleParts,tocTitle,mediaSourceText,editAffordances,embedUrl,connectionLine,readLens,writeLens,detailPlacement,nextMomentMessage,NEXT_PAGE_COPY,NEXT_PAGE_ACTION,treeTitleText,isPrimaryButton,createOverflowRejudge,titleView,formatDisplayDate} from '/v41/book-usability.mjs';
 import {formatRange,formatTimecode,rangeFields,youtubeRangeEmbedUrl} from '/v41/domain.mjs';
+import {tryOn} from '/v41/try-flags.mjs';
 import {coverChoice,COVER_PALETTE} from '/v41/views/shelf/shelf-model.mjs';
 import {coverMomentFor} from '/v41/views/shelf/shelf-model.mjs';
 import {thumbnailCandidates,thumbFallbackAttrs,coverFallbackAttrs,fallbackCardMarkup,mountThumbFallback,VIDEO_UNAVAILABLE_TEXT} from '/v41/thumb-fallback.mjs';
@@ -231,6 +232,20 @@ function mountBookPlayback(host, frame, videoId, watch, vertical = false) {
  stage.append(frame);
  monitorBookYoutubeFrame(frame,stage,videoId,watch);
 }
+const coverTry=tryOn('cover-thumb',window);
+function closeMomentMenu(){document.getElementById('momentMoreMenu')?.remove()}
+function openMomentMenu(button){
+ closeMomentMenu();
+ const r=button.getBoundingClientRect(),menu=document.createElement('div');
+ menu.id='momentMoreMenu';menu.className='moment-more-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label','이 순간 메뉴');
+ menu.innerHTML='<button type="button" role="menuitem" data-cover-this="'+t(button.dataset.momentMore)+'">이 순간을 표지로</button>';
+ document.body.append(menu);
+ const x=Math.max(8,Math.min(innerWidth-menu.offsetWidth-8,r.right-menu.offsetWidth));let y=r.bottom+6;
+ if(y+menu.offsetHeight>innerHeight-8)y=Math.max(8,r.top-menu.offsetHeight-6);
+ menu.style.setProperty('--menu-x',x+'px');menu.style.setProperty('--menu-y',y+'px');
+ menu.addEventListener('keydown',ev=>{if(ev.key==='Escape'){ev.preventDefault();ev.stopPropagation();closeMomentMenu();button.focus()}});
+ menu.querySelector('button')?.focus();
+}
 function playInline(yt,media){
  const start=Number(yt.dataset.ytStart||0),end=Number(yt.dataset.ytEnd||0);
  const url=(end>start)?(youtubeRangeEmbedUrl(yt.dataset.ytPlay,start,end)+'&autoplay=1'):embedUrl(yt.dataset.ytPlay,start);
@@ -250,6 +265,7 @@ function playInline(yt,media){
 document.addEventListener('pointerdown',e=>{
  if(!isPrimaryButton(e))return;
  if(e.target.closest&&e.target.closest('[data-lt-title-edit]'))return;
+ if(e.target.closest?.('[data-moment-more],#momentMoreMenu')){e.stopPropagation();return}
  const play=e.target.closest?.('button.media-play-btn[data-yt-play],[data-yt-from-start]');
  if(!play||play.closest('.clipping')?.querySelector('.yt-play .lt-fallback-card'))return;
  // 누르는 동안에는 책 제스처로 전달하지 않고, 재생은 단추의 click에서 시작한다.
@@ -271,6 +287,12 @@ document.addEventListener('click',e=>{
   mountBookPlayback(host,frame,videoId,ytOpenUrl(videoId),vertical);
   return;
  }
+ // #2017 시제품: 순간 ⋯ 메뉴. 메뉴 단추를 누르면 셸의 표지 고르기 창이 그 순간을 표지로 고른 채 열린다.
+ const momentMore=e.target.closest?.('[data-moment-more]');
+ if(momentMore){e.preventDefault();e.stopPropagation();openMomentMenu(momentMore);return}
+ const coverPick=e.target.closest?.('[data-cover-this]');
+ if(coverPick){e.preventDefault();e.stopPropagation();closeMomentMenu();let treeId='';try{treeId=parent.LT41?.tree?.id||''}catch{}if(treeId)postViewMessage({type:MSG.coverPick,treeId,momentId:coverPick.dataset.coverThis});return}
+ if(!e.target.closest?.('#momentMoreMenu'))closeMomentMenu();
  const noteMore=e.target.closest&&e.target.closest('[data-note-more]');
  if(noteMore){e.preventDefault();e.stopPropagation();const wrap=noteMore.closest('.moment-note-wrap');if(wrap){const open=wrap.classList.toggle('is-open');noteMore.textContent=open?'접기':'더 보기';noteMore.setAttribute('aria-expanded',String(open));}return}
  if(e.target.closest&&e.target.closest('[data-lt-title-edit]'))return;
@@ -324,7 +346,9 @@ function paintTitle(m){
  const range=formatRange(m.startSeconds,m.endSeconds);
  const metaText=[date,range,m.emotion,importLabel(m.importedFrom)].filter(value=>String(value||'').trim()).map(t).join(' · ');
  const edit=LTDEMO.writable&&!m.synthetic?'<button type="button" class="moment-edit" data-title-edit="'+t(m.id)+'"><span aria-hidden="true">✎</span> 고치기</button>':'';
- const meta='<div class="moment-meta"><span class="moment-meta-copy">'+metaText+'</span>'+edit+'</div>';
+ // #2017 시험 보기(?try=cover-thumb)에서만: 보고 있는 쪽(순간)의 ⋯ 메뉴 — '이 순간을 표지로'. 내 트리(쓸 수 있는 기록)의 영상 순간에만 둔다.
+ const more=coverTry&&LTDEMO.writable&&!m.synthetic&&/youtu/i.test(String(m.url||''))?'<button type="button" class="moment-more" data-moment-more="'+t(m.id)+'" aria-label="이 순간 메뉴" aria-haspopup="menu">⋯</button>':'';
+ const meta='<div class="moment-meta"><span class="moment-meta-copy">'+metaText+'</span>'+edit+more+'</div>';
  /* #635: 유튜브 제목이 사용자 제목과 같으면(앞뒤 공백·대소문자 무시) '▶ 제목' 줄은 두 번 보이지 않게 감춘다. */
  const sub=parts.media&&parts.media.trim().toLowerCase()!==String(parts.main||'').trim().toLowerCase()?'<p class="video-title">▶ '+t(parts.media)+'</p>':'';
  const heading=parts.main?(hands.title

@@ -1,4 +1,4 @@
-import { MAX_MOMENTS, MAX_TREES, normalizePrefs, validateState } from '../src/domain.js';
+import { MAX_MOMENTS, MAX_TREES, normalizeCoverScene, normalizePrefs, validateState } from '../src/domain.js';
 import { repairTreeValues, storedTreesOf, readStoredTree } from './workspace-stored.js';
 
 // #1871: 트리 요약 읽기. 순간 전체를 검증하지 않고 트리 겉 정보(이름·표지·개수·갱신 시각)와
@@ -48,6 +48,9 @@ function summarizeRawTree(raw, now) {
     root: oneMoment(rawRoot, shell)
   };
   if (checked.coverMode) summary.coverMode = checked.coverMode;
+  // #2017: 표지 장면도 미리보기 표지가 전체 문서와 같게 그리도록 함께 내려 준다.
+  const coverScene = normalizeCoverScene(repaired.coverScene);
+  if (coverScene) summary.coverScene = coverScene;
   return summary;
 }
 

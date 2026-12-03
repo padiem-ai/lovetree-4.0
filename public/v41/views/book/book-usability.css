@@ -402,3 +402,9 @@ html.book-mobile-spread #mobile-spread-exit{position:absolute;right:12px;top:12p
 /* #1287: the visible common toolbar is mounted outside the hidden legacy topbar. */
 @media(max-width:600px){html[data-v41-screen=book] .why-margin{margin-top:14px}}
 @media(max-width:600px){html[data-book-shape=phone][data-v41-screen=book] .why-margin{margin-top:14px}}
+
+/* #2017 시제품: 순간 ⋯ 단추와 메뉴(이 순간을 표지로). 고치기 손잡이와 같은 44px 누름 면적. */
+html[data-v41-screen=book] .moment-more{pointer-events:auto;position:relative;flex:0 0 auto;min-width:44px;min-height:44px;padding:0 4px;border:0;background:transparent;color:inherit;font:700 16px/1 var(--lt-ui);cursor:pointer}
+html[data-v41-screen=book] .moment-more-menu{position:fixed;left:var(--menu-x,0px);top:var(--menu-y,0px);z-index:80;display:grid;min-width:168px;padding:6px;border:1px solid var(--lt-role-line);border-radius:var(--lt-r-card);background:var(--lt-role-bg);box-shadow:0 12px 28px rgba(0,0,0,.28)}
+html[data-v41-screen=book] .moment-more-menu button{min-height:44px;padding:0 12px;border:0;border-radius:var(--lt-r-card);background:transparent;color:var(--lt-role-text-strong);font:600 13px/1.2 var(--lt-ui);text-align:left;cursor:pointer}
+html[data-v41-screen=book] .moment-more-menu button:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
