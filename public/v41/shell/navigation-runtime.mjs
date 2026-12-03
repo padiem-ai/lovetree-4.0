@@ -252,7 +252,7 @@ export function createNavigationRuntime(ctx){
         // #481 T6: 무엇을 뜰 때마다 보내는지는 frameReadyMessages가 정한다(보내는 시점을 실행 시험으로 고정한다).
         // 무엇을 뜰 때마다 보내는지는 frameReadyMessages가 정하고, 여기서는 그것을 순서대로 보낸다
         // (보내는 시점·값·순서를 실행 시험이 같은 함수로 확인한다).
-        const ready=frameReadyMessages({dateStyle:(0,ctx.currentDateStyle)(),pageTurn:(0,ctx.currentPageTurn)()==='on'});
+        const ready=frameReadyMessages({dateStyle:(0,ctx.currentDateStyle)(),pageTurn:(0,ctx.currentPageTurn)()});
         (0,ctx.applyPageTurnToFrame)(frame);(0,ctx.applyDateStyleToFrame)(frame);(0,ctx.applyBoardThemeToFrame)(frame);
         // #478: 고급 기능 보기 값도 새로 열린 화면에 알린다. applyAdvanced는 지금 화면(#view)에만 보내므로
         // 화면을 옮긴 뒤 열린 프레임은 단순 모드로 남았다(보드 도구가 숨는 결함).
