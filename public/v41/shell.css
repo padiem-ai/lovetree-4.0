@@ -2033,3 +2033,28 @@ body.owner-visit-screen #lt-visitor-caption{display:none}
 #cover-picker .cover-picker-actions button:not(.primary){border:1px solid var(--lt-line);background:transparent;color:inherit}
 #cover-picker .cover-picker-actions button:disabled{opacity:.55}
 @media(max-width:520px){#cover-picker .cover-picker-body{grid-template-columns:minmax(0,1fr)}#cover-picker .cover-picker-preview{display:none}#cover-picker .cover-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#cover-picker .cover-picker-scenes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* #2015 방문 분위기 시제품(숨김 스위치 ?try=visit-mood 가 켜진 브라우저에서만 아래 표시·요소가 생긴다) — 가장자리 빛 테두리·문을 지나는 전환·문패 띠. 색은 방문한 트리 표지 색 토큰(--lt-cover-N)만 쓰고
+   테마는 보는 사람 것이다. 두 층은 누름을 통과시키고, 영상 '크게 보기'(브라우저 전체 화면, 맨 위 층)보다 아래에 있다. */
+body[data-lt-visit-tint="1"]{--lt-visit-tint:var(--lt-cover-1)}
+body[data-lt-visit-tint="2"]{--lt-visit-tint:var(--lt-cover-2)}
+body[data-lt-visit-tint="3"]{--lt-visit-tint:var(--lt-cover-3)}
+body[data-lt-visit-tint="4"]{--lt-visit-tint:var(--lt-cover-4)}
+#lt-visit-edge,#lt-visit-door{position:fixed;inset:0;pointer-events:none}
+#lt-visit-edge{z-index:40;opacity:0;transition:opacity .35s ease;box-shadow:inset 0 0 0 3px color-mix(in srgb,var(--lt-visit-tint) 80%,transparent),inset 0 0 44px 6px color-mix(in srgb,var(--lt-visit-tint) 55%,transparent)}
+body.lt-visit-mood #lt-visit-edge{opacity:1}
+html:not([data-lt-theme=garden]) body.lt-visit-mood-bold #lt-visit-edge{box-shadow:inset 0 0 0 3px color-mix(in oklch,var(--lt-visit-tint) 66%,white),inset 0 0 56px 10px color-mix(in srgb,color-mix(in oklch,var(--lt-visit-tint) 78%,white) 62%,transparent)}
+#lt-visit-door{z-index:41;opacity:0;background:radial-gradient(ellipse at 50% 45%,transparent 28%,color-mix(in srgb,var(--lt-visit-tint) 88%,transparent) 100%)}
+@media (prefers-reduced-motion:reduce){#lt-visit-door{display:none}#lt-visit-edge{transition:none}}
+body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;column-gap:10px;row-gap:0;min-height:50px;border-bottom:1px solid color-mix(in srgb,var(--lt-visit-tint) 65%,transparent)}
+#lt-visitor-caption.lt-visit-plate>.lt-plate-cover{grid-row:1;grid-column:1;position:relative;display:grid;place-items:center;width:28px;height:38px;overflow:hidden;border-radius:3px 6px 6px 3px;background:var(--lt-visit-tint);color:var(--lt-cover-ink);font:700 14px/1 var(--lt-ui);box-shadow:inset 3px 0 0 var(--lt-line)}
+#lt-visitor-caption.lt-visit-plate>.lt-plate-cover>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#lt-visitor-caption.lt-visit-plate>.lt-plate-words{grid-row:1;grid-column:2;display:grid;min-width:0;line-height:1.3;white-space:nowrap}
+#lt-visitor-caption.lt-visit-plate>.lt-plate-words>*{overflow:hidden;text-overflow:ellipsis}
+#lt-visitor-caption.lt-visit-plate>.lt-plate-words>small{font-size:12px;color:var(--lt-role-text-muted)}
+#lt-visitor-caption.lt-visit-plate>.lt-plate-words>strong{font-size:14px;font-weight:700;line-height:1.35;color:var(--lt-role-text-strong);white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all;overflow-wrap:anywhere}
+#lt-visitor-caption.lt-visit-plate>button{grid-row:1;grid-column:3}
+#lt-visitor-caption.lt-visit-plate>.lt-visit-exit{grid-row:1;grid-column:4;pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 14px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-weight:600;text-decoration:none}
+#lt-visitor-caption.lt-visit-plate>.lt-visit-exit:hover{border-color:var(--lt-role-hover-border);background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+#lt-visitor-caption.lt-visit-plate>.lt-visit-exit:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
+#lt-visitor-caption.lt-visit-plate>.visitor-owner,#lt-visitor-caption.lt-visit-plate>.visitor-follow-notice{grid-column:1/-1}
