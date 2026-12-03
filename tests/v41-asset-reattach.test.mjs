@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {mountPrivateUpload} from '../public/v41/private-upload.mjs';
+// #2022: 기본은 꺼짐이다. 이 파일은 올리기를 켰을 때의 동작을 본다(켤 때만 도는 시험).
+globalThis.LT41_UPLOADS_ENABLED = true;
 
 const read = name => readFileSync(new URL('../public/v41/' + name, import.meta.url), 'utf8');
 const html = read('index.html');

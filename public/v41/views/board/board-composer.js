@@ -2,7 +2,10 @@
   const board = (window.LT58Board = window.LT58Board || {});
   const composer = (board.composer = board.composer || {});
 
+  // #2022: 파일 올리기를 막는 동안에는 로컬 파일을 고르는 유형(사진·영상) 자리에 링크 칸을 둔다.
+  const uploadsOn = () => window.LT41_UPLOADS_ENABLED === true;
   function formInitial(type) {
+    if (!uploadsOn() && (type === 'photo' || type === 'video')) type = 'link';
     let a = $('#formArea');
     if (type === 'photo')
       a.innerHTML =
@@ -108,6 +111,7 @@
 
   function formFor(type) {
     let area = $('#formArea');
+    if (!uploadsOn() && (type === 'photo' || type === 'video')) type = 'link';
     if (type === 'photo') area.innerHTML = '<input class="field" id="mediaFile" type="file" accept="image/*" aria-label="그림 파일 고르기"><div class="netNote">로컬 이미지는 브라우저 안에서 미리 보고 카드에 꽂습니다.</div>';
     else if (type === 'video') area.innerHTML = `<div class="label">영상 소스</div><div class="videoSourceChoice"><label><input type="radio" name="addVideoSource" value="local" checked> 로컬 영상</label><label><input type="radio" name="addVideoSource" value="youtube"> YouTube 링크</label></div><div class="videoSourcePanel" id="addVideoLocal"><input class="field" id="mediaFile" type="file" accept="video/*" aria-label="영상 파일 고르기"><div class="netNote">선택/hover 시 muted preview.</div></div><div class="videoSourcePanel" id="addVideoYoutube" hidden><input class="field" id="videoUrlField" placeholder="https://youtube.com/watch?v=..." value="${composer.realYtTest}" aria-label="YouTube 링크 주소"><div class="netNote">실제 YouTube 썸네일을 먼저 불러오고 실패할 때만 오프라인 미리보기로 전환합니다.</div></div>`;
     else if (type === 'link') area.innerHTML = '<input class="field" id="urlField" placeholder="https://..." value="https://lovetree.example/memory" aria-label="링크 주소"><div class="netNote">Prototype metadata parser · 실제 crawler 아님.</div>';

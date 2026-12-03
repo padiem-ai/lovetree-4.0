@@ -468,6 +468,9 @@ let renderedDateStyle=null,dateStyleMessages=0; // #1871: 마지막으로 쪽을
 renderSpread=function(idx,focusId=null,land=true){
  /* #1468: 넘기는 동안에는 book.js가 다시 그리지 않고 false를 돌려준다 — 덧그리기도 하지 않는다(미뤄 둔 요청은 넘김이 끝난 뒤 다시 온다). */
  if(!LTDEMO.moments.length)return false;
+ // #1920(#1930): 마지막 순간(오른쪽 쪽이 빈 쪽)의 상세는 오른쪽 쪽 안에 그려진다. 같은 쪽을 다시 그리면(셸이 뜬 뒤 1.6초에 다시 보내는 날짜 표기 알림 등)
+ // 그 상세가 '다음 순간' 안내로 덮여 사라졌다 — 다시 그린 뒤 같은 상세를 같은 자리에 다시 놓는다(옆 판 상세는 쪽 밖이라 그대로 남는다).
+ const keepPageDetail=!land&&idx===current&&!!rightPage.querySelector('.page-detail')&&!!selectedMomentId;
  if(originalRenderSpread(idx,focusId,land)===false)return;
  renderedDateStyle=ltDateStyle();
  // #584: 주소·정보만으로 세로를 못 정한 YouTube 칸을 썸네일 실측으로 올려 고친다.
@@ -503,6 +506,7 @@ renderSpread=function(idx,focusId=null,land=true){
    rightPage.innerHTML=LTDEMO.readOnly?'':'<div class="next-page"><div><b>'+t(NEXT_PAGE_COPY)+'</b></div><button type="button" data-next-moment="'+t(SPREADS[current].left.id)+'">'+t(NEXT_PAGE_ACTION)+'</button>'+otherTreesBlock()+'</div>';
   }
  }
+ if(keepPageDetail&&!single()&&currentSpread()?.right?.synthetic){const card=cardFor(selectedMomentId);if(card&&metadataFor(selectedMomentId))placeDetail(selectedMomentId,card);}
  paintLensButton();
  mountBookAppeals();
 };

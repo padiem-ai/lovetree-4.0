@@ -134,6 +134,13 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
     catch (error) { if (error instanceof ApiError) throw error; throw new ApiError(503, 'auth_unavailable', '로그인 연결에 문제를 만났어요.'); }
     const principal = parsePrincipal(verified, productId);
 
+    // #2001: 화면이 기기 저장본을 그리기 전에 "지금 세션이 어느 계정인지"만 묻는다. 계정 식별자 하나만 답하고
+    // 이름·이메일·기록은 싣지 않는다. 위 인증(탈퇴 기록 대조 포함)이 이미 끝난 뒤라 이 길은 DB 를 더 읽지 않는다.
+    if (path === '/api/subject') {
+      if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+      return { status: 200, body: { subject: principal.subjectId }, headers: ACCOUNT_NO_STORE };
+    }
+
     // 공개 아이디 — 로그인한 자기 것만 읽고 바꾼다(#1768).
     if (path === '/api/account/handle') {
       if (!handleService) throw new ApiError(503, 'handle_unavailable', '공개 아이디를 아직 켜지 않았어요.');

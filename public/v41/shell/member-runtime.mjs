@@ -7,7 +7,7 @@ import {phase} from "../perf-phase.mjs";
 import {createPreviewGate} from "./preview-gate.mjs";
 import {createWorkspaceApi, setMemberRefreshStarted} from "../api.mjs";
 import {createMemberSession} from "../member-session.mjs";
-import {clearCachedWorkspace, readCachedWorkspace, readLoginSubject, forgetLoginSubject} from "../workspace-cache.mjs";
+import {clearCachedWorkspace, readCachedWorkspace, readLoginSubject, forgetLoginSubject, classifySubject} from "../workspace-cache.mjs";
 import {parseSelectionRoute,memberStartupView,ownerSelectionRoute,accountPosition,rememberAccountPosition,resolveAccountPosition,stashPendingOwnerRoute,pendingOwnerRoute,takePendingOwnerRoute} from "../selection-location.mjs";
 import {accountPresentation,treePickerLabel,treePickerText,treeViewsVisible,writeMenuLabel,headerState,headerPartsFor,readTipsSeen,writeTipsSeen,tipsWanted,unsavedNoticeText,FIRST_TREE_TIPS,homeCenterState,homeStartLoginUrl,readTheme,readLoginIntent,writeTheme,nextTheme,themeButtonLabel,themeButtonAriaLabel,themePressed,appliedTheme,applyThemeAttribute,LOGIN_INTENTS,readPageTurn,writePageTurn,readBookDisplay,writeBookDisplay,bookDisplayVisible,readShelfView,writeShelfView,shelfViewVisible} from "../header-state.mjs";
 import {parseJourneyRoute,journeyRouteDecision} from "../first-journey.mjs";
@@ -28,14 +28,17 @@ export function createMemberRuntime(ctx){
    if(withdrawalAskedFor===generation)return;
    withdrawalAskedFor=generation;
    const answer=await ctx.accountApi?.account().catch(()=>null);
-   if(generation!==ctx.loadGeneration||ctx.member?.snapshot().owned||!answer?.ok)return;
-   const unlink=answer.pendingUnlink===true,finalOnly=!unlink&&answer.pendingFinal===true;
-   if(!unlink&&!finalOnly)return;
-   const text=finalOnly?'탈퇴가 거의 끝났어요. 마지막 정리를 다시 해 주세요.':'탈퇴가 끝나지 않았어요. 이어서 할까요?';
+   if(generation!==ctx.loadGeneration||ctx.member?.snapshot().owned||!answer)return;
+   // #2033: 남은 단계가 없는 탈퇴(다 끝남 — 다른 제품 연결만 남아 공통 계정이 유지된 사람)는 이 물음에도 서버가 401 account_deleted 로 답한다.
+   // 왜 들어가지지 않는지 알 수 있게 안내 한 줄만 띄운다(단추 없음). 그냥 로그아웃한 손님은 작업공간 읽기 코드가 달라 여기까지 오지 않는다.
+   const finished=!answer.ok&&answer.status===401&&answer.code==='account_deleted';
+   const unlink=answer.ok&&answer.pendingUnlink===true,finalOnly=answer.ok&&!unlink&&answer.pendingFinal===true;
+   if(!finished&&!unlink&&!finalOnly)return;
+   const text=finished?'탈퇴한 계정이에요. 러브트리 기록은 지워졌어요.':finalOnly?'탈퇴가 거의 끝났어요. 마지막 정리를 다시 해 주세요.':'탈퇴가 끝나지 않았어요. 이어서 할까요?';
    const label=finalOnly?'마지막 정리 다시 하기':'탈퇴 이어서 하기';
    ctx.noticeQueue.request('withdrawalResume',{
     show:()=>{
-     (0,ctx.notify)(text,{hold:true,action:{label,run:()=>void ctx.shellSettings?.openAccountSettings({section:'withdraw'})}});
+     (0,ctx.notify)(text,finished?{hold:true}:{hold:true,action:{label,run:()=>void ctx.shellSettings?.openAccountSettings({section:'withdraw'})}});
      setTimeout(()=>ctx.noticeQueue.release('withdrawalResume'),NOTICE_HIDE_MS+50);
     },
     hide:ctx.hideToast
@@ -179,7 +182,9 @@ export function createMemberRuntime(ctx){
     const route=active.scope==='owner'?active:pendingOwnerRoute(sessionStorage);
     const view=route?route.view:(active.scope==='screen'&&active.explicit?active.view:null);
     if(!['shelf','tree','board','book'].includes(view))return undefined;
-    return route?.treeId||accountPosition(localStorage,readLoginSubject(localStorage))?.treeId||null;
+    // #2001: 표식 계정의 마지막 위치는 지금 세션이 그 계정으로 확인되지 않았을 때(다른 계정·로그인 풀림) 쓰지 않는다.
+    const marker=readLoginSubject(localStorage),kind=classifySubject(session?.identity?.(),marker);
+    return route?.treeId||(kind==='other'||kind==='out'?null:accountPosition(localStorage,marker)?.treeId)||null;
    };
    // 미리보기 화면이 그려질 때까지만 전체 문서 적용을 미룬다(shell/preview-gate.mjs — 4초 상한의 까닭이 거기 있다).
    const afterPreview=createPreviewGate({target:window,eventName:MSG.viewReady,hasScreen:()=>generation===ctx.loadGeneration&&!!window.LT41});

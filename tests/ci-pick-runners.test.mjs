@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { assignRunners, activeJobs, freeCGIRunners, pickRunners,
+import { readFileSync } from 'node:fs';
+import { assignRunners, activeJobs, freeCGIRunners, pickRunners, pickCheckRunner, checkOutputs, checkSummary, CHECK_MIN_FREE,
   githubOutputs, githubSummary, AVG_SECONDS, MEASURED_SECONDS, JOBS, CGI_EXCLUDED_JOBS } from '../tools/ci/pick-runners.mjs';
 
 const env = {
@@ -135,4 +136,97 @@ test('출력은 잡별로 17개이고 비밀 문자열을 포함하지 않는다
   assert.equal(output.split('\n').filter(x=>/^screen_.*=/.test(x)).length,17);
   assert.doesNotMatch(output,/시험용-가짜값/);
   assert.doesNotMatch(githubSummary(result),/시험용-가짜값/);
+});
+
+// ---- 2026-12-03: check 잡(ci.yml)의 우분투 실행기 고르기 ----
+// 자체 실행기가 모두 꺼졌는데 check 잡이 변수만 보고 자체 실행기로 가서 한 시간 가까이 줄을 섰다.
+// check 는 push·수동 실행에서도 자체 실행기를 쓸 수 있다(전과 같다). 화면 잡은 같은 저장소 PR 에서만이다.
+const checkEnv = { USE_CGI_RUNNER: '1', GITHUB_EVENT_NAME: 'pull_request', GITHUB_REPOSITORY: 'padiem-ai/lovetree-4.0',
+  HEAD_REPO: 'padiem-ai/lovetree-4.0', RUNNER_PICKER_TOKEN: '시험용-가짜값' };
+const HOSTED = ['ubuntu-latest'], CGI = ['self-hosted', 'Linux', 'X64', 'cgi'];
+const noCall = async () => { throw new Error('API를 불러서는 안 됩니다'); };
+const countingFetcher = (runnerList, urls = []) => async (url) => { urls.push(url); return { ok: true, json: async () => ({ total_count: runnerList.length, runners: runnerList }) }; };
+
+test('check 실행기: 변수가 1 이 아니면 조회 없이 GitHub 실행기다', async () => {
+  for (const USE_CGI_RUNNER of ['0', '', undefined, 'true', '2']) {
+    const plan = await pickCheckRunner({ ...checkEnv, USE_CGI_RUNNER }, noCall);
+    assert.deepEqual(plan.labels, HOSTED, String(USE_CGI_RUNNER));
+    assert.match(plan.reason, /꺼짐/);
+  }
+});
+test('check 실행기: 토큰이 없으면 조회 없이 GitHub 실행기다', async () => {
+  for (const RUNNER_PICKER_TOKEN of ['', undefined]) {
+    const plan = await pickCheckRunner({ ...checkEnv, RUNNER_PICKER_TOKEN }, noCall);
+    assert.deepEqual(plan.labels, HOSTED);
+    assert.match(plan.reason, /토큰/);
+  }
+});
+test('check 실행기: 포크 PR 과 고르지 않은 사건은 조회 없이 GitHub 실행기다', async () => {
+  for (const changes of [{ HEAD_REPO: 'another/fork' }, { HEAD_REPO: '' }, { GITHUB_EVENT_NAME: 'schedule' }, { GITHUB_EVENT_NAME: 'pull_request_target' }, { GITHUB_EVENT_NAME: 'workflow_run' }, { GITHUB_REPOSITORY: 'not a repository' }]) {
+    const plan = await pickCheckRunner({ ...checkEnv, ...changes }, noCall);
+    assert.deepEqual(plan.labels, HOSTED, JSON.stringify(changes));
+    assert.match(plan.reason, /같은 저장소 PR 아님/);
+  }
+});
+test('check 실행기: 같은 저장소 PR·main push·수동 실행은 빈자리가 있으면 자체 실행기다', async () => {
+  for (const changes of [{}, { GITHUB_EVENT_NAME: 'push', HEAD_REPO: '' }, { GITHUB_EVENT_NAME: 'workflow_dispatch', HEAD_REPO: '' }]) {
+    const plan = await pickCheckRunner({ ...checkEnv, ...changes }, response(runners(4)));
+    assert.deepEqual(plan.labels, CGI, JSON.stringify(changes));
+    assert.equal(plan.available, 4);
+    assert.equal(plan.reason, 'CGI 빈자리 배정');
+  }
+});
+test('check 실행기: 빈자리가 0 이면 GitHub, 1 이면 화면 잡 몫으로 남겨 GitHub, ' + CHECK_MIN_FREE + ' 이상이면 자체 실행기다', async () => {
+  assert.equal(CHECK_MIN_FREE, 2, '자리 하나는 화면 잡 몫이다');
+  const zero = await pickCheckRunner(checkEnv, response(runners(0)));
+  assert.deepEqual(zero.labels, HOSTED); assert.equal(zero.available, 0); assert.match(zero.reason, /빈자리 없음/);
+  const one = await pickCheckRunner(checkEnv, response(runners(1)));
+  assert.deepEqual(one.labels, HOSTED); assert.equal(one.available, 1); assert.match(one.reason, /화면 잡 몫/);
+  const two = await pickCheckRunner(checkEnv, response(runners(2)));
+  assert.deepEqual(two.labels, CGI); assert.equal(two.available, 2);
+});
+test('check 실행기: 자체 실행기가 모두 꺼져 있거나 바쁘면 빈자리로 세지 않고 GitHub 실행기다(2026-12-03)', async () => {
+  const allOffline = ['CGI-LOVETREE-CI1', 'CGI-LOVETREE-CI2', 'CGI-LOVETREE-CI3', 'CGI-LOVETREE-CI4'].map(name => ({ name, status: 'offline', busy: false }));
+  const allBusy = allOffline.map(r => ({ ...r, status: 'online', busy: true }));
+  const offlineBusy = allOffline.map(r => ({ ...r, busy: true }));
+  const others = [{ name: 'unrelated-runner', status: 'online', busy: false }];
+  for (const [label, list] of [['모두 꺼짐', allOffline], ['모두 바쁨', allBusy], ['꺼짐이면서 바쁨', offlineBusy], ['다른 실행기만 온라인', others], ['목록이 비어 있음', []]]) {
+    const plan = await pickCheckRunner(checkEnv, response(list));
+    assert.deepEqual(plan.labels, HOSTED, label);
+    assert.equal(plan.available, 0, label);
+  }
+});
+test('check 실행기: 조회가 실패하거나 온전히 끝나지 않으면 GitHub 실행기다', async () => {
+  const pages = Array.from({ length: 100 }, (_, i) => ({ name: 'CGI-LOVETREE-CI' + i, status: 'online', busy: false }));
+  const neverEnds = async () => ({ ok: true, json: async () => ({ total_count: 100000, runners: pages }) });
+  for (const [label, fetcher] of [['응답 오류', async () => ({ ok: false, json: async () => ({}) })], ['예외', async () => { throw Error('API 오류'); }],
+    ['본문 이상', async () => ({ ok: true, json: async () => ({ other: [] }) })], ['본문 없음', async () => ({ ok: true, json: async () => null })],
+    ['끝나지 않는 쪽 매기기', neverEnds]]) {
+    const plan = await pickCheckRunner(checkEnv, fetcher);
+    assert.deepEqual(plan.labels, HOSTED, label);
+    assert.equal(plan.available, 0, label);
+    assert.match(plan.reason, /조회 실패/, label);
+  }
+});
+test('check 실행기: 화면 잡 배정과 같은 조회·같은 계산을 쓴다(두 벌 아님)', async () => {
+  const fixture = runners(3);
+  const screenUrls = [], checkUrls = [];
+  const screen = await pickRunners(env, countingFetcher(fixture, screenUrls));
+  const check = await pickCheckRunner(checkEnv, countingFetcher(fixture, checkUrls));
+  assert.deepEqual(checkUrls, screenUrls, '같은 주소를 같은 쪽 매기기로 조회한다');
+  assert.equal(check.available, screen.available, '빈자리 수가 같다');
+  const source = readFileSync(new URL('../tools/ci/pick-runners.mjs', import.meta.url), 'utf8');
+  assert.equal((source.match(/function freeCGIRunners/g) || []).length, 1);
+  assert.equal((source.match(/async function fetchFreeRunners/g) || []).length, 1);
+  assert.equal((source.match(/function cgiBlocked/g) || []).length, 1);
+});
+test('check 실행기: 출력은 한 줄짜리 실행기 이름 목록이고 비밀 문자열을 담지 않는다', async () => {
+  for (const [list, expected] of [[runners(4), CGI], [runners(0), HOSTED]]) {
+    const plan = await pickCheckRunner(checkEnv, response(list));
+    const output = checkOutputs(plan);
+    const labels = output.split('\n').find(line => line.startsWith('labels='));
+    assert.deepEqual(JSON.parse(labels.slice('labels='.length)), expected);
+    assert.equal(output.split('\n').filter(line => line.startsWith('labels=')).length, 1);
+    assert.doesNotMatch(output + checkSummary(plan), /시험용-가짜값/);
+  }
 });

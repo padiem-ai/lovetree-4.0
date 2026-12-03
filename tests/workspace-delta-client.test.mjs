@@ -4,6 +4,8 @@ import { diffWorkspaceDelta, createSyncController } from '../public/v41/sync-con
 import { createMemberSession, memberPrefs } from '../public/v41/member-session.mjs';
 import { createPreviewGate, PREVIEW_WAIT_MS } from '../public/v41/shell/preview-gate.mjs';
 import { createBootRuntime } from '../public/v41/shell/boot-runtime.mjs';
+// #2022: 기본은 올리기 꺼짐이다. 이 파일의 보관 파일 시험은 올리기를 켰을 때의 동작을 본다.
+globalThis.LT41_UPLOADS_ENABLED = true;
 import { shelfBook, bookMeta, COVER_PALETTE } from '../public/v41/views/shelf/shelf-model.mjs';
 import { buildOpenPreview } from '../public/v41/workspace-preview.mjs';
 import { createWorkspaceApi } from '../public/v41/api.mjs';
@@ -738,7 +740,8 @@ test('#1871 첫 열기(세션): 작은 계정은 요청 한 번, 미리보기를
   const painted = [];
   const second = open({ api: small.api, cacheStorage: cache, openTreeId: () => null, onState: state => painted.push(state) });
   await second.start();
-  assert.deepEqual(small.requests, ['GET /api/workspace'], '저장본으로 그린 뒤에는 전체 읽기만 한다');
+  // #2001: 저장본을 그리기 전에 "지금 세션이 그 계정이다"를 확인하는 요청이 한 번 앞선다(진짜 서버 길로 /api/subject 가 usr_x 를 답한다).
+  assert.deepEqual(small.requests, ['GET /api/subject', 'GET /api/workspace'], '저장본으로 그리기 전에 계정 확인 한 번, 그 뒤에는 전체 읽기만 한다');
   assert.equal(painted.length, 2, '저장본 한 번, 서버본 한 번');
   // 로그아웃(401): 한 번만 묻고 로그인 안내로 간다.
   const asked = [];

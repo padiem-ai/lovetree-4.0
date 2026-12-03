@@ -2,7 +2,7 @@ import { listenOnSafePort } from './helpers/safe-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { createOpsNotifier, audienceForRole, OPS_NOTIFY_KEY_HEADER, OPS_SITE } from '../server/ops-notify.js';
+import { createOpsNotifier, audienceForRole, OPS_NOTIFY_KEY_HEADER, OPS_NOTIFY_USER_AGENT, OPS_SITE } from '../server/ops-notify.js';
 import { createFeedbackService } from '../server/feedback-service.js';
 import { createCommunityService } from '../server/community-service.js';
 import { createMemoryFeedbackRepo } from '../server/testing/memory-feedback-repo.js';
@@ -96,7 +96,9 @@ test('시험 1: 새 의견은 POST 로 다섯 칸 본문과 헤더 두 개만 �
   const { url, init } = calls[0];
   assert.equal(url, FAKE_URL, '쿼리 문자열을 붙이지 않는다');
   assert.equal(init.method, 'POST');
-  assert.deepEqual(Object.keys(init.headers).map((name) => name.toLowerCase()).sort(), ['content-type', OPS_NOTIFY_KEY_HEADER.toLowerCase()].sort());
+  assert.deepEqual(Object.keys(init.headers).map((name) => name.toLowerCase()).sort(), ['content-type', 'user-agent', OPS_NOTIFY_KEY_HEADER.toLowerCase()].sort());
+  assert.equal(init.headers['user-agent'], 'padiem-lovetree-ops/1.0');
+  assert.equal(OPS_NOTIFY_USER_AGENT, 'padiem-lovetree-ops/1.0');
   assert.equal(init.headers['content-type'], 'application/json');
   assert.equal(init.headers[OPS_NOTIFY_KEY_HEADER], KEY);
   assert.deepEqual(JSON.parse(init.body), { site: OPS_SITE, kind: 'feedback_new', audience: 'real', title: '새 의견 1건', source_id: 'fb-12' });
@@ -113,6 +115,7 @@ test('시험 1(실제 수신 경로): 받는 쪽 요청에 우리가 붙인 헤�
   assert.equal(got.url, '/api/ops/notify-event');
   assert.equal(got.headers[OPS_NOTIFY_KEY_HEADER.toLowerCase()], KEY);
   assert.equal(got.headers['content-type'], 'application/json');
+  assert.equal(got.headers['user-agent'], 'padiem-lovetree-ops/1.0');
   for (const name of ['cookie', 'authorization', 'origin']) assert.equal(got.headers[name], undefined, name);
   assert.deepEqual(Object.keys(JSON.parse(got.body)).sort(), BODY_KEYS);
   assert.equal(JSON.parse(got.body).title, '의견에 덧붙임 1건');

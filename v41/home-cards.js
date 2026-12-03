@@ -49,7 +49,8 @@ export function homeCardsPlan({mode, loggedIn = false, context = null, popular =
       note: short ? '아직 공개된 순간이 적어요' : '',
     };
   }
-  const {photos, memos} = homeMomentCards(context, limit, origin, youtube);
+  // #1871: 글 카드는 사진·영상 카드가 limit장에 못 미칠 때 빈자리를 채우는 최대 HOME_TEXT_LIMIT장만 쓰므로 그만큼만 찾는다(결과는 같다).
+  const {photos, memos} = homeMomentCards(context, limit, origin, youtube, {textLimit: HOME_TEXT_LIMIT, fillOnly: true});
   if (effective === 'mine') {
     const cards = [...photos, ...memos.slice(0, HOME_TEXT_LIMIT)].slice(0, limit);
     return {

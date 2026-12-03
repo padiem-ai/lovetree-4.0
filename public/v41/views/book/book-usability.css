@@ -409,3 +409,9 @@ html[data-v41-screen=book] .moment-more{pointer-events:auto;position:relative;fl
 html[data-v41-screen=book] .moment-more-menu{position:fixed;left:var(--menu-x,0px);top:var(--menu-y,0px);z-index:80;display:grid;min-width:168px;padding:6px;border:1px solid var(--lt-role-line);border-radius:var(--lt-r-card);background:var(--lt-role-bg);box-shadow:0 12px 28px rgba(0,0,0,.28)}
 html[data-v41-screen=book] .moment-more-menu button{min-height:44px;padding:0 12px;border:0;border-radius:var(--lt-r-card);background:transparent;color:var(--lt-role-text-strong);font:600 13px/1.2 var(--lt-ui);text-align:left;cursor:pointer}
 html[data-v41-screen=book] .moment-more-menu button:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+
+/* #1920(#1930): 오른쪽 쪽 내용이 쪽보다 길어 스크롤이 생기면(영상 카드 + 긴 설명), 쪽 맨 위에서는 내용이 '→ 이어서' 단추 자리까지 내려와
+   설명 마지막 줄을 가렸다(#910의 아래 여백 116px는 스크롤 안에 있어 맨 위에서는 소용없다). 넘치는 오른쪽 쪽은 스크롤 영역 자체를
+   단추 위에서 끝낸다(단추는 bottom 24px + 최대 83px = 107px). 넘치지 않는 쪽의 자리·여백은 그대로이고, 넘침 판정은 같은 값으로 남는다
+   (스크롤 영역 -108px, 아래 여백 -104px). */
+html[data-v41-screen=book][data-book-shape=wide] #rightPage.lt-overflow{bottom:108px;padding-bottom:12px}

@@ -1,4 +1,5 @@
 import { openHeaderSettings } from './helpers/shell-states.mjs';
+import { clickToolbarTreeChoice } from './helpers/tree-picker-pr3.mjs';
 import { closeAll, closeServer } from './helpers/close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -212,6 +213,37 @@ test('#1541 계정 탈퇴는 앱 확인 창의 Esc 취소·Enter 확인을 따�
     assert.equal(deletes, 1);
     assert.deepEqual(nativeDialogs, []);
   } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
+// #2033: 1440 에서 '확인을 위해 확인 문구를 입력하세요' 글 끝에 입력칸이 간격 없이 붙어 있었다(390 은 아랫줄이지만 간격 0).
+// 입력칸은 글 아랫줄, 글과 같은 왼쪽 선에서 시작하고, 글과의 간격은 설정 줄이 위아래로 쌓일 때의 row-gap 과 같다 — 실제 그려진 자리로 잰다.
+test('#2033 계정 탈퇴 확인 문구 입력칸은 안내 글 아랫줄에 설정 줄과 같은 간격으로 놓인다(1440·390)', { skip: skip952 || undefined, timeout: 120000 }, async () => {
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    for (const width of [1440, 390]) {
+      const { server, ctx, page } = await boot952(browser, { width });
+      try {
+        await openSettings952(page);
+        await page.click('#settings-tab-account');
+        await page.click('#account-settings-more > summary');
+        await page.click('#account-settings-delete > summary');
+        await page.locator('#account-confirm').scrollIntoViewIfNeeded();
+        const m = await page.evaluate(() => {
+          const input = document.getElementById('account-confirm'), label = input.closest('label');
+          const range = document.createRange(); range.setStart(label, 0); range.setEndBefore(input);
+          const rects = [...range.getClientRects()].filter(r => r.width > 0);
+          const ir = input.getBoundingClientRect();
+          // 설정 줄(화면 탭의 선택 줄)의 row-gap — 다른 탭에 있어 보이지 않아도 계산된 값은 같다.
+          const row = document.querySelector('#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row)');
+          return { textLeft: Math.min(...rects.map(r => r.left)), textRight: Math.max(...rects.map(r => r.right)), textBottom: Math.max(...rects.map(r => r.bottom)), inputLeft: ir.left, inputTop: ir.top, rowGap: parseFloat(getComputedStyle(row).rowGap) };
+        });
+        const gap = m.inputTop - m.textBottom;
+        assert.ok(gap > 0, width + ': 입력칸이 글 아랫줄에 있다(글 아래 끝 ' + m.textBottom.toFixed(1) + ' · 입력칸 위 ' + m.inputTop.toFixed(1) + ')');
+        assert.ok(Math.abs(gap - m.rowGap) <= 1, width + ': 글과 입력칸 사이 ' + gap.toFixed(1) + 'px = 설정 줄 row-gap ' + m.rowGap + 'px');
+        assert.ok(Math.abs(m.inputLeft - m.textLeft) <= 1, width + ': 입력칸이 글과 같은 왼쪽 선에서 시작한다(' + m.inputLeft.toFixed(1) + ' · ' + m.textLeft.toFixed(1) + ')');
+      } finally { await closeAll(() => ctx.close(), () => closeServer(server)); }
+    }
+  } finally { await closeAll(() => browser.close()); }
 });
 
 test('설정 창 실행: 개인정보 묶음의 정책 링크는 새 창이고 로그아웃 단추가 있다', { skip: skip952 || undefined }, async () => {
@@ -850,7 +882,8 @@ test('#1977 다시 로그인해 새로 열어도 알림의 단추로 "탈퇴 이
   } finally { await browser.close(); }
 });
 
-test('#1977 탈퇴가 다 끝난 계정이나 그냥 로그아웃한 손님에게는 이어서 하기 알림을 띄우지 않는다', { skip: skip952 || undefined, timeout: 180000 }, async () => {
+// #2033: 다 끝난 탈퇴 계정으로 다시 로그인하면 이어서 하기 단추 대신 안내 한 줄(단추 없음)만 뜬다. 그냥 로그아웃한 손님에게는 아무 안내도 없다.
+test('#1977·#2033 탈퇴가 다 끝난 계정에는 안내 한 줄만, 그냥 로그아웃한 손님에게는 아무 안내도 띄우지 않는다', { skip: skip952 || undefined, timeout: 180000 }, async () => {
   const browser = await chromium952.launch({ headless: true });
   try {
     for (const workspaceCode of ['account_deleted', 'unauthenticated']) {
@@ -866,7 +899,16 @@ test('#1977 탈퇴가 다 끝난 계정이나 그냥 로그아웃한 손님에�
         const page = await ctx.newPage();
         await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
         await page.waitForFunction(() => document.body.dataset.member === 'out', null, { timeout: 15000 });
-        await page.waitForTimeout(1500);
+        const doneText = '탈퇴한 계정이에요. 러브트리 기록은 지워졌어요.';
+        if (workspaceCode === 'account_deleted') {
+          await page.waitForFunction(text => (document.getElementById('toast')?.textContent || '').includes(text), doneText, { timeout: 8000 });
+          const toast = await page.evaluate(() => { const t = document.getElementById('toast'), r = t.getBoundingClientRect(), cs = getComputedStyle(t); return { shown: !t.hidden && r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.5, inView: r.top >= 0 && r.bottom <= innerHeight }; });
+          assert.deepEqual(toast, { shown: true, inView: true }, workspaceCode + ': 다 끝난 탈퇴 안내 한 줄이 화면에 보인다');
+        } else {
+          await page.waitForTimeout(1500);
+          assert.equal((await page.textContent('#toast') || '').includes(doneText), false, workspaceCode + ': 그냥 로그아웃한 손님에게는 탈퇴 안내가 없다');
+          assert.equal((await page.textContent('#toast') || '').includes('탈퇴'), false, workspaceCode + ': 탈퇴 말이 들어간 안내가 없다');
+        }
         assert.equal(await page.locator('#toast .toast-action').count(), 0, workspaceCode + ': 이어서 하기 단추가 없다');
         // api 는 401 에서 로그인 새로 고침 뒤 같은 요청을 한 번 더 보낸다(기존 동작). 물었는지만 잰다.
         assert.equal(accountReads > 0, workspaceCode === 'account_deleted', workspaceCode + ': 남은 단계는 탈퇴 기록(account_deleted)이 있을 때만 묻는다');
@@ -874,6 +916,96 @@ test('#1977 탈퇴가 다 끝난 계정이나 그냥 로그아웃한 손님에�
     }
   } finally { await browser.close(); }
 });
+
+// #2001: 같은 기기에 지난 계정(A)의 저장본과 로그인 표식이 남은 채 서버가 다른 계정(B)으로 답하거나 로그인이 풀려 있으면,
+// 서버가 작업공간을 답하기 전에 A 의 트리 제목·가수 이름이 첫 화면·서재·트리·보드·책에 먼저 그려졌다. 저장본은 "지금 세션이 그 계정이다"가
+// 확인된 뒤에만 그린다 — 같은 계정이면 확인 직후, 확인 요청이 실패하면 지금처럼 그린다. 서버 응답은 가짜다(작업공간 응답을 붙잡아 전·후를 본다).
+test('#2001 지난 계정 A 의 저장본은 다른 계정(B)·손님 화면에 서버 답 전·후 모두 보이지 않고, 같은 계정이면 확인 직후 보인다', { skip: skip952 || undefined, timeout: 290000 }, async () => {
+  const secret = tag => {
+    let tree = createTree({ subject: tag + '가수비밀', title: tag + '계정비밀트리', note: '', emotion: '설렘', date: '2026-11-18', url: '' }, '2026-11-18T00:00:00Z');
+    tree = addMoment(tree, { title: tag + '계정비밀순간', note: tag + '계정비밀메모', emotion: '설렘', date: '2026-11-18', url: '' }, tree.moments[0].id, '2026-11-18T00:01:00Z');
+    return { version: 1, trees: [tree], prefs: { displayName: '' } };
+  };
+  const workspaceBody = tag => JSON.stringify({ revision: 1, savedAt: '2026-11-18T00:02:00Z', state: secret(tag), subject: 'acct_' + tag.toLowerCase(), writeSubjectBound: true });
+  const MARK = /A계정비밀|A가수비밀/g;
+  // 모든 프레임(열린 그림자 뿌리 포함)의 글자와 셸이 든 트리 제목에서 A 의 내용을 센다.
+  const countA = async page => {
+    let n = 0;
+    for (const frame of page.frames()) {
+      try { n += await frame.evaluate(source => { const re = new RegExp(source, 'g'); const parts = [document.body?.innerText || '']; const walk = root => { for (const el of root.querySelectorAll('*')) if (el.shadowRoot) { parts.push(el.shadowRoot.textContent || ''); walk(el.shadowRoot); } }; walk(document); return (parts.join('\n').match(re) || []).length; }, MARK.source); } catch { /* 이동 중인 프레임 */ }
+    }
+    n += await page.evaluate(source => ((window.LT41?.trees || []).map(t => t.title + ' ' + t.subject).join(' ').match(new RegExp(source, 'g')) || []).length, MARK.source).catch(() => 0);
+    return n;
+  };
+  const browser = await chromium952.launch({ headless: true });
+  const server = await serve({});
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    let mode = 'A', subjectMode = 'answer', gate = null, release = () => {}, asked = 0;
+    await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+    await ctx.route('**/auth/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }));
+    await ctx.route('**/api/subject', route => {
+      asked += 1;
+      if (subjectMode === 'abort') return route.abort();
+      if (mode === 'guest') return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unauthenticated' } }) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ subject: 'acct_' + mode.toLowerCase() }) });
+    });
+    let workspaceUrls = [];
+    await ctx.route('**/api/workspace*', async route => {
+      if (route.request().method() !== 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 2, savedAt: '2026-11-18T00:03:00Z' }) });
+      workspaceUrls.push(route.request().url());
+      if (gate) await gate;
+      if (mode === 'guest') return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'unauthenticated' } }) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: workspaceBody(mode) });
+    });
+    const page = await ctx.newPage();
+    // A 로 써서 저장본과 로그인 표식을 남긴다(앱이 직접 남긴 것을 그대로 가져다 쓴다).
+    await page.goto(base + '/v41/?account=1#home', { waitUntil: 'load' });
+    await page.waitForFunction(() => (window.LT41?.trees || []).some(t => t.title.startsWith('A')), null, { timeout: 20000 });
+    await page.waitForFunction(() => !!localStorage.getItem('lovetree.v41.workspace-cache:acct_a'), null, { timeout: 10000 });
+    const snapshot = await page.evaluate(() => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); o[k] = localStorage.getItem(k); } return o; });
+    assert.equal(snapshot['lovetree.v41.login-subject'], 'acct_a', 'A 의 로그인 표식이 남았다');
+    // A 가 마지막으로 보던 위치(트리 id)도 기기에 남아 있다 — 다른 계정이 확인되면 이 id 로 안쪽 화면을 열지 않는다.
+    const aTreeId = await page.evaluate(() => window.LT41.trees[0].id);
+    snapshot['lovetree.v41.account-positions.v1'] = JSON.stringify({ version: 1, entries: [{ subject: 'acct_a', treeId: aTreeId, momentId: '', view: 'tree' }] });
+    const reopen = async (hash, who, subject = 'answer') => {
+      await page.goto(base + '/v41/__none__', { waitUntil: 'load' });
+      await page.evaluate(values => { localStorage.clear(); sessionStorage.clear(); for (const [k, v] of Object.entries(values)) localStorage.setItem(k, v); }, snapshot);
+      mode = who; subjectMode = subject; asked = 0; workspaceUrls = [];
+      gate = new Promise(resolve => { release = resolve; });
+      await page.goto(base + '/v41/?account=1' + hash, { waitUntil: 'load' });
+    };
+    for (const hash of ['#home', '#my/shelf', '#my/tree', '#my/board', '#my/book']) {
+      // 같은 계정: 확인 직후 저장본이 서버 답 전에 보인다(이 시험이 저장본을 알아볼 수 있다는 증거).
+      await reopen(hash, 'A');
+      await page.waitForFunction(() => (window.LT41?.trees || []).some(t => t.title.startsWith('A')), null, { timeout: 10000 });
+      assert.ok(asked >= 1, hash + ' 같은 계정: 계정 확인 요청을 보냈다');
+      assert.ok(await countA(page) > 0, hash + ' 같은 계정: 서버 답 전에 A 저장본이 보인다');
+      release();
+      // 확인 요청이 실패하면 지금처럼 저장본이 보인다.
+      await reopen(hash, 'A', 'abort');
+      await page.waitForFunction(() => (window.LT41?.trees || []).some(t => t.title.startsWith('A')), null, { timeout: 10000 });
+      release();
+      // 다른 계정·손님: 서버 답 전에도, 온 뒤에도 A 의 내용 0개.
+      for (const who of ['B', 'guest']) {
+        await reopen(hash, who);
+        await page.waitForTimeout(1800);
+        assert.ok(asked >= 1, hash + ' ' + who + ': 계정 확인 요청을 보냈다');
+        assert.equal(await countA(page), 0, hash + ' ' + who + ': 서버 답 전 A 의 내용 0개');
+        assert.deepEqual(workspaceUrls.filter(url => url.includes(aTreeId)), [], hash + ' ' + who + ': A 의 트리 id 로 안쪽 화면을 열지 않는다');
+        release();
+        if (who === 'B') await page.waitForFunction(() => (window.LT41?.trees || []).some(t => t.title.startsWith('B')), null, { timeout: 15000 });
+        else await page.waitForFunction(() => document.body.dataset.member === 'out', null, { timeout: 15000 });
+        await page.waitForTimeout(800);
+        assert.equal(await countA(page), 0, hash + ' ' + who + ': 서버 답 뒤 A 의 내용 0개');
+        if (who === 'B') assert.ok(await page.evaluate(() => !!localStorage.getItem('lovetree.v41.workspace-cache:acct_a')), hash + ' B: A 의 저장본은 없애지 않는다');
+      }
+    }
+    await ctx.close();
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
+});
+
 
 // #1426: 설정의 '팔로우한 사람' 목록 — 숨긴 기록자 목록(#1972)의 반대 짝. 줄마다 @아이디와 '팔로우 끊기',
 // 누르면 확인 없이 바로 빠지고 되돌리기 알림 한 번으로 다시 잇는다. 로그아웃이면 칸이 보이지 않는다.
@@ -936,6 +1068,131 @@ test('팔로우 목록: 로그아웃 상태에서는 칸이 보이지 않는다'
     assert.notEqual(await guest.getAttribute('#account-settings-follows', 'hidden'), null, '로그아웃이면 팔로우 칸은 숨김 상태다');
     assert.equal(await guest.locator('#settings-follows-list [data-follow-handle]').count(), 0, '팔로우 줄을 읽지 않는다');
   } finally { await browser.close(); server.close(); }
+});
+// #2022: 저작권 정리가 끝날 때까지 파일 올리기를 막는다 — 설정 화면에 올리기 입구가 하나도 없어야 한다.
+test('#2022 기본(꺼짐)에서는 설정에 파일 올리기 입구가 없다(390·1440, 밤·정원)', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  try {
+    for (const [width, theme] of [[390, 'night'], [1440, 'night'], [390, 'garden'], [1440, 'garden']]) {
+      const { server, ctx, page } = await boot952(browser, { width, theme });
+      try {
+        await openSettings952(page);
+        const seen = await page.evaluate(() => {
+          const shown = el => !!el && !el.hidden && el.offsetParent !== null;
+          return {
+            settingsAssets: shown(document.getElementById('settings-assets-open')),
+            editorAssets: shown(document.getElementById('editor-assets-open')),
+            uploadButton: shown(document.querySelector('#account-assets [data-assets-upload]')),
+            fileInputs: [...document.querySelectorAll('input[type=file]')].filter(shown).length,
+            text: document.body.innerText
+          };
+        });
+        assert.equal(seen.settingsAssets, false, theme + '/' + width + ': 설정에 내가 올린 사진·영상 입구가 없다');
+        assert.equal(seen.editorAssets, false, theme + '/' + width + ': 편집기에 보관 파일 고르기 입구가 없다');
+        assert.equal(seen.uploadButton, false, theme + '/' + width + ': 보관 파일 창의 올리기 단추가 없다');
+        assert.equal(seen.fileInputs, 0, theme + '/' + width + ': 보이는 파일 고르기 칸이 0개다');
+        for (const word of ['올리', '업로드']) assert.equal(seen.text.includes(word), false, theme + '/' + width + ': 올리기 안내 문구가 없다(' + word + ')');
+      } finally { await ctx.close().catch(() => {}); await server.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
+// #2022: 트리 관리 표지에서 '사진 올려서 만들기'가 사라져도 남은 표지 방법(첫 순간·순간에서·디자인)은 그대로 보인다.
+test('#2022 기본(꺼짐)에서는 트리 관리 표지에 사진 올리기가 없고 남은 방법은 보인다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  const { server, ctx, page } = await boot952(browser, { width: 1440, theme: 'night' });
+  try {
+    const seen = await page.evaluate(() => {
+      const label = value => document.querySelector('#tree-cover-method input[name="coverMode"][value="' + value + '"]')?.closest('label');
+      const up = document.getElementById('tree-cover-upload');
+      return {
+        upload: !!up && up.hidden === true,
+        uploadLegend: !!up && getComputedStyle(up).display !== 'none',
+        photo: !!label('photo')?.hidden,
+        basic: !!label('basic')?.hidden,
+        moment: !!label('moment')?.hidden,
+        design: !!label('design')?.hidden
+      };
+    });
+    assert.equal(seen.upload, true, '사진 올려서 만들기 칸이 숨는다');
+    assert.equal(seen.uploadLegend, false, '사진 올려서 만들기 안내도 보이지 않는다');
+    assert.equal(seen.photo, true, '표지 방법의 사진 선택지가 숨는다');
+    assert.equal(seen.basic, false, '첫 순간(기본)은 남는다');
+    assert.equal(seen.moment, false, '순간에서 남는다');
+    assert.equal(seen.design, false, '디자인 남는다');
+    const text = await page.evaluate(() => document.body.innerText);
+    assert.equal(text.includes('올리'), false, '올리기 안내 문구가 화면에 없다');
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
+// #2022: 기본(꺼짐)에서 계정 탈퇴의 '지워지는 것' 목록에는 '비공개 업로드 파일'이 보이지 않는다(390·1440).
+test('#2022 기본(꺼짐)에서는 계정 탈퇴의 지워지는 것 목록에 비공개 업로드 파일이 없다(390·1440)', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  try {
+    for (const width of [390, 1440]) {
+      const { server, ctx, page } = await boot952(browser, { width });
+      try {
+        await openSettings952(page);
+        // 계정 탈퇴는 '계정' 탭의 '더 보기' 안에 있다. 기존 시험과 같은 순서로 연다.
+        await page.click('#settings-tab-account');
+        await page.click('#account-settings-more > summary');
+        await page.click('#account-settings-delete > summary');
+        const list = page.locator('#account-settings-delete section ul').first();
+        await list.waitFor({ state: 'visible', timeout: 5000 });
+        const text = await list.innerText();
+        assert.ok(text.includes('내 트리와 순간'), width + ': 지워지는 것 목록은 그대로 보인다');
+        assert.equal(text.includes('비공개 업로드'), false, width + ': 비공개 업로드 파일이 보이지 않는다');
+      } finally { await ctx.close().catch(() => {}); await server.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
+// #2022: 기본(꺼짐)에서 사진 표지 트리를 열면 '사진 올려서 만들기' 칸은 펼쳐지지 않고, 표지는 그대로 남아 저장돼도 바뀌지 않는다.
+function photoCoverTree952() {
+  let t = createTree({ subject: '사진', title: '사진 표지 트리', note: '', emotion: '설렘', date: '2026-11-18', url: '' }, '2026-11-18T00:00:00Z');
+  t = addMoment(t, { title: '사진 순간', note: '', emotion: '설렘', date: '2026-11-18', url: 'https://front.test/api/media/123e4567-e89b-42d3-a456-426614174000.jpg' }, t.moments[0].id, '2026-11-18T00:01:00Z');
+  return { ...t, coverMomentId: t.moments[1].id, coverMode: 'photo' };
+}
+test('#2022 기본(꺼짐)에서 사진 표지 트리를 열면 올리기 칸은 펼쳐지지 않고 표지 저장값은 그대로다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  const server = await serve({});
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  try {
+    const tree = photoCoverTree952();
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+    await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+    await ctx.route('**/api/workspace*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
+    const page = await ctx.newPage();
+    await page.goto(base + '/v41/?account=1', { waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await clickToolbarTreeChoice(page);
+    await page.locator('[data-tree-action="manage"]').click();
+    await page.locator('#tree-manager[open]').waitFor({ timeout: 10000 });
+    const seen = await page.evaluate(() => {
+      const shown = el => !!el && !el.hidden && el.offsetParent !== null;
+      const photoLabel = document.querySelector('#tree-cover-method input[name="coverMode"][value="photo"]')?.closest('label');
+      return {
+        uploadShown: shown(document.getElementById('tree-cover-upload')),
+        photoOptionShown: shown(photoLabel),
+        photoNoteShown: shown(document.getElementById('tree-photo-cover')),
+        mode: document.getElementById('tree-form').elements.coverMode.value,
+        cover: document.getElementById('tree-cover').value,
+        text: document.getElementById('tree-manager').innerText
+      };
+    });
+    assert.equal(seen.uploadShown, false, '사진 올려서 만들기 칸이 펼쳐지지 않는다');
+    assert.equal(seen.photoOptionShown, false, '표지 방법의 사진 선택지가 보이지 않는다');
+    assert.equal(seen.photoNoteShown, true, '지금 쓰는 사진 표지 안내는 남는다');
+    assert.equal(seen.mode, 'photo', '표지 방법 저장값은 사진 그대로');
+    assert.equal(seen.cover, tree.coverMomentId, '사진 순간이 그대로 골라져 있다');
+    assert.equal(seen.text.includes('올리'), false, '트리 관리 창에 올리기 문구가 없다');
+    await page.locator('#tree-form button[type="submit"]').click();
+    await page.waitForFunction(() => document.getElementById('tree-manager')?.open === false, null, { timeout: 10000 });
+    const after = await page.evaluate(() => ({ mode: window.LT41?.tree?.coverMode, cover: window.LT41?.tree?.coverMomentId }));
+    assert.equal(after.mode, 'photo', '저장해도 사진 표지는 그대로');
+    assert.equal(after.cover, tree.coverMomentId, '저장해도 표지 순간은 그대로');
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await server.close(); }
 });
 
 // #2028: 첫 저장이 나가 있는 동안 바꾼 설정은, 그 저장이 실패해도 끝난 뒤 한 번 더 보내 마지막 PUT에 모두 실린다.

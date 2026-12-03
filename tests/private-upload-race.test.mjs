@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mountPrivateUpload} from '../public/v41/private-upload.mjs';
+// #2022: 기본은 꺼짐이다. 이 파일은 올리기를 켰을 때의 동작을 본다(켤 때만 도는 시험).
+globalThis.LT41_UPLOADS_ENABLED = true;
 
 test('only the latest simultaneous media list response is rendered', async () => {
  const oldDocument=globalThis.document,oldFetch=globalThis.fetch,oldWindow=globalThis.window,oldLocation=globalThis.location;
