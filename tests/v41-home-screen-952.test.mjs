@@ -2975,21 +2975,24 @@ test('#2014 넓은 화면 왼쪽 열: 1440·1920에서 공감 많은 순으로 �
         assert.deepEqual(s.centerParts, before.centerParts, `${width}: 가운데 열 안 요소의 자리·크기가 같다`);
         assert.ok(s.host.box[0] >= 0 && s.host.box[0] + s.host.box[2] <= s.center[0], `${width}: 열은 가운데 열 왼쪽 빈자리 안에 있다 — ${JSON.stringify(s.host.box)} / ${JSON.stringify(s.center)}`);
         assert.deepEqual(s.track, { name: 'home-flow-up', state: 'running' }, `${width}: CSS 애니메이션으로 흐른다`);
-        // 카드: 16:9 그림 + 제목 한 줄 + 숫자 한 줄, 한 화면에 네 장 이상.
-        assert.ok(Math.abs(s.geo.ratio - 16 / 9) < 0.02, `${width}: 카드 그림은 16:9 다 — ${s.geo.ratio}`);
+        // 카드: 세로 4:5 그림 + 제목 한 줄 + 숫자 한 줄. 한 화면에 온전히 두 장 이상, 걸친 것까지 서너 장.
+        assert.ok(Math.abs(s.geo.ratio - 4 / 5) < 0.02, `${width}: 카드 그림은 세로 4:5 다 — ${s.geo.ratio}`);
         assert.ok(s.geo.nameHeight <= 20 && s.geo.countHeight <= 19, `${width}: 제목 한 줄, 숫자 한 줄 — ${s.geo.nameHeight}/${s.geo.countHeight}`);
-        assert.ok(s.geo.perScreen >= 4 && s.geo.visibleAny >= 4, `${width}: 한 화면에 네 장 이상 보인다 — ${JSON.stringify(s.geo)}`);
+        assert.ok(s.geo.perScreen >= 3 && s.geo.visibleFull >= 2 && s.geo.visibleAny >= 3, `${width}: 한 화면에 온전히 두 장 이상, 걸친 것까지 세 장 이상 — ${JSON.stringify(s.geo)}`);
+        if (width === 1440) assert.ok(s.geo.visibleAny <= 4, `1440×900 에서는 걸친 것까지 서너 장이다 — ${s.geo.visibleAny}`);
+        assert.ok(s.geo.thumbWidth <= s.host.box[2] - 56, `${width}: 카드는 열 폭 안에 있다 — ${s.geo.thumbWidth}/${s.host.box[2]}`);
         // 상자·테두리가 없고, 열 자리에는 첫 화면 바탕색을 깔아 열 뒤 궤도 사진이 비치지 않는다(양옆은 흐리게 푼다).
         assert.equal(s.geo.box, '0px|rgba(0, 0, 0, 0)|none', `${width}: 열 상자에 테두리·바탕이 없다`);
         assert.equal(s.geo.hostBorder, '0px', `${width}: 열에 테두리가 없다`);
         assert.equal(s.geo.hostBg, s.geo.bodyBg, `${width}: 열 자리의 바탕은 첫 화면 바탕색 그대로다`);
         assert.ok(!/rgba\(0, 0, 0, 0\)|transparent/.test(s.geo.hostBg) && s.geo.masked, `${width}: 열 뒤가 비치지 않고 양옆은 흐리게 풀린다 — ${s.geo.hostBg}`);
-        // 속도: 카드 한 장이 지나가는 데 9초(8~10초).
-        assert.equal(s.geo.duration, '54s', `${width}: 카드 6장 × 9초`);
-        // 썸네일: 공개 순간이 주는 세로 썸네일은 위쪽을 남겨 자르고, 없으면(404) 둘러보기처럼 hqdefault 로 물러나 정가운데로 자른다.
-        await h.frame.waitForFunction(() => { const imgs = [...document.querySelector('.home-flow').shadowRoot.querySelectorAll('.flow-list:not(.flow-clone) img')]; return /hqdefault/.test(imgs[0].currentSrc) && imgs[0].complete && imgs[0].naturalWidth > 0 && imgs[1].classList.contains('is-tall'); }, null, { timeout: 15000 });
+        // 속도: 카드 한 장이 지나가는 데 10초(9~11초).
+        assert.equal(s.geo.duration, '60s', `${width}: 카드 6장 × 10초`);
+        // 썸네일: 공개 순간이 주는 세로 썸네일은 위쪽을 남겨 채우고, 없으면(404) 가로 그림(mqdefault)으로 물러나 가운데를 중심으로 채운다. 찌그러뜨리지 않는다.
+        await h.frame.waitForFunction(() => { const imgs = [...document.querySelector('.home-flow').shadowRoot.querySelectorAll('.flow-list:not(.flow-clone) img')]; return /mqdefault/.test(imgs[0].currentSrc) && imgs[0].complete && imgs[0].naturalWidth > 0 && imgs[1].classList.contains('is-tall'); }, null, { timeout: 15000 });
         const shown = (await flowState2014(h.frame)).thumbs;
-        assert.equal(shown[0], 'hqdefault.jpg|false|false|50% 50%', `${width}: 세로 썸네일이 없으면 hqdefault 로 물러난다`);
+        assert.equal(shown[0], 'mqdefault.jpg|false|false|50% 50%', `${width}: 세로 썸네일이 없으면 가로 그림으로 물러나 가운데를 중심으로 채운다`);
+        assert.equal(await h.frame.evaluate(() => getComputedStyle(document.querySelector('.home-flow').shadowRoot.querySelector('.flow-thumb img')).objectFit), 'cover', `${width}: 그림은 찌그러뜨리지 않고 채운다`);
         assert.equal(shown[1], 'oardefault.jpg|false|true|50% 18%', `${width}: 세로 썸네일은 위쪽을 남겨 자른다`);
         assert.deepEqual(seen.filter(x => x.startsWith('count')).length, 6, `${width}: 공감 숫자는 카드 수만큼만 묻는다`);
         if (width === 1440) {
@@ -3044,7 +3047,7 @@ test('#2014 동작 줄이기에서는 흐르지 않는 목록이고, 손님이 �
       assert.equal(s.track.name, 'none', '동작 줄이기에서는 애니메이션이 없다');
       assert.equal(s.cloneDisplay, 'none', '이어 붙인 둘째 목록은 보이지 않는다');
       assert.equal(s.windowOverflow, 'auto', '멈춘 목록은 직접 굴려 볼 수 있다');
-      assert.ok(s.geo.visibleFull >= 4, '1440×900 멈춘 목록에서 카드 네 장이 온전히 보인다 — ' + JSON.stringify(s.geo));
+      assert.ok(s.geo.visibleFull >= 2, '1440×900 멈춘 목록에서 카드 두 장 이상이 온전히 보인다 — ' + JSON.stringify(s.geo));
       assert.deepEqual(s.cards.map(c => c.title), ['공개 순간 2', '공개 순간 6', '공개 순간 5', '공개 순간 3', '공개 순간 1'], '숨긴 트리(4번)의 순간은 빠진다');
       assert.ok(!seen.includes('count flow-m3'), '숨긴 순간의 공감은 묻지 않는다');
     } finally { await closeBoot2014(h); }
@@ -3114,7 +3117,7 @@ test('#2014 미리보기 예시와 스위치: 공개 순간 API가 503이면 열
         const handle = await h.page.waitForFunction(() => [...document.querySelectorAll('#view,#view-next')].find(f => { try { return Number(f.contentDocument?.querySelector('.home-flow')?.dataset.ltFlowCards) > 0; } catch { return false; } }) || null, null, { timeout: 20000 });
         const on = await flowState2014(await handle.asElement().contentFrame());
         assert.equal(on.cards.length, 8, '주소로 스위치를 켜면 예시 열이 뜬다');
-        assert.ok(Math.abs(on.geo.ratio - 16 / 9) < 0.02 && on.geo.perScreen >= 4, '예시도 16:9 이고 한 화면에 네 장 이상이다 — ' + JSON.stringify(on.geo));
+        assert.ok(Math.abs(on.geo.ratio - 4 / 5) < 0.02 && on.geo.perScreen >= 3 && on.geo.visibleFull >= 2, '예시도 세로 4:5 이고 한 화면에 온전히 두 장 이상이다 — ' + JSON.stringify(on.geo));
         assert.deepEqual(await h.page.evaluate(() => [new URLSearchParams(location.search).has('try'), new URLSearchParams(location.search).get('ltflow'), localStorage.getItem('lt41.try')]), [false, '1', '["home-flow"]'], '셸이 try 만 주소에서 빼고 기억한다');
         assert.deepEqual(h.errors, [], '페이지 오류 없음');
       } finally { await closeBoot2014(h); }

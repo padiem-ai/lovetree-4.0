@@ -294,6 +294,7 @@ test('#2014 미리보기 예시: 주소에 ltflow=1 을 붙인 PR 미리보기·
   assert.equal(flowPreviewAllowed('proto-2014-home-flow.lovetree-4-0.pages.dev', '?ltflow=0'), false);
   const sample = await import('../public/v41/home-flow-preview.mjs');
   assert.equal(pickFlowCandidates(sample.PREVIEW_FLOW_ITEMS).length, sample.PREVIEW_FLOW_ITEMS.length, '예시 순간은 모두 카드로 쓸 수 있다');
+  assert.equal(new Set(sample.PREVIEW_FLOW_ITEMS.map(item => item.thumbnail)).size, 8, '예시 그림 8장은 서로 다르다');
   for (const item of sample.PREVIEW_FLOW_ITEMS) assert.ok(exists2014(new URL('../public' + item.thumbnail, import.meta.url)), '예시 사진이 저장소에 있다: ' + item.thumbnail);
   const people = orderFlowItems(sample.PREVIEW_FLOW_ITEMS, new Map(sample.PREVIEW_FLOW_COUNTS)).map(row => row.people);
   assert.deepEqual(people, [...people].sort((a, b) => b - a), '예시도 공감 많은 순으로 놓인다');

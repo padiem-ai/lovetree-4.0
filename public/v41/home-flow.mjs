@@ -14,36 +14,37 @@ import { HOME_FLOW_MIN_WIDTH, HOME_FLOW_FEED_LIMIT, HOME_FLOW_CARD_LIMIT, pickFl
 const TITLE = '오늘 다른 팬들이 반한 순간';
 // PR 미리보기에서 예시 자료로 보일 때만 제목 아래에 적는다(자리를 처음부터 잡아 둔다 — 나중에 끼우면 열 안쪽이 밀린다).
 const PREVIEW_NOTE = '미리보기용 예시 자료예요';
-// 카드 한 장이 지나가는 데 걸리는 시간(초). 카드가 작아져 같은 속도면 빨라 보이므로 장당 시간으로 맞춘다.
-const SECONDS_PER_CARD = 9;
+// 카드 한 장이 지나가는 데 걸리는 시간(초). 카드 크기가 바뀌면 같은 속도도 달라 보이므로 장당 시간으로 맞춘다.
+const SECONDS_PER_CARD = 10;
 // 가운데 열 폭은 432px(반은 216px)이다. 열은 그 왼쪽 빈자리 한가운데에 둔다.
 // 쌓임 순서 12: 궤도 사진(.world 3)·가운데 흐림막(10)보다 위, 가운데 열(22)·위 줄(70)·크게 보기(82)보다 아래다.
-// 카드 폭은 화면 높이에 맞춘다(26.5vh) — 16:9 그림 + 제목 한 줄 + 숫자 한 줄인 카드가 한 화면에 네 장 넘게 보이게.
+// 카드는 세로 4:5 다 — 공개 순간의 썸네일이 쇼츠의 세로 그림이기 때문이다. 카드 폭은 화면 높이에 맞춰(18.5vh) 열 폭 안에서 잡는다:
+// 그림 + 제목 한 줄 + 숫자 한 줄인 카드가 한 화면에 세 장 남짓(온전히 두 장 이상) 보인다. 열 폭은 그대로다.
 // 상자·테두리는 없다. 열 자리에는 첫 화면 바탕색(body 의 바탕색을 물려받는다)을 그대로 깔아 열 뒤 궤도 사진이 비쳐 보이지 않게 하고,
 // 양옆은 흐리게 풀어 사진이 잘린 듯 보이지 않게 한다. 궤도 사진은 캔버스에 그려져서 궤도 쪽을 바꾸지 않고는 열 자리만 비키게 할 수 없다.
 const CSS = `
-:host{--flow-w:clamp(160px,min(17vw,26.5vh),272px);--flow-pad:28px;position:fixed;z-index:12;top:0;bottom:0;left:calc((50vw - 216px - var(--flow-w) - 2*var(--flow-pad))/2);width:calc(var(--flow-w) + 2*var(--flow-pad));box-sizing:border-box;padding:0 var(--flow-pad);display:block;contain:layout paint style;font-family:var(--lt-ui,system-ui,sans-serif);color:var(--lt-pearl,#f4eee5);background-color:inherit;-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--flow-pad),#000 calc(100% - var(--flow-pad)),transparent);mask-image:linear-gradient(90deg,transparent,#000 var(--flow-pad),#000 calc(100% - var(--flow-pad)),transparent)}
+:host{--flow-w:clamp(160px,min(17vw,26.5vh),272px);--flow-card:clamp(128px,18.5vh,var(--flow-w));--flow-pad:28px;position:fixed;z-index:12;top:0;bottom:0;left:calc((50vw - 216px - var(--flow-w) - 2*var(--flow-pad))/2);width:calc(var(--flow-w) + 2*var(--flow-pad));box-sizing:border-box;padding:0 var(--flow-pad);display:block;contain:layout paint style;font-family:var(--lt-ui,system-ui,sans-serif);color:var(--lt-pearl,#f4eee5);background-color:inherit;-webkit-mask-image:linear-gradient(90deg,transparent,#000 var(--flow-pad),#000 calc(100% - var(--flow-pad)),transparent);mask-image:linear-gradient(90deg,transparent,#000 var(--flow-pad),#000 calc(100% - var(--flow-pad)),transparent)}
 /* 공개 순간이 없거나 못 받았으면 열을 통째로 숨긴다 — 빈 자리가 궤도 사진을 가리지 않게. */
 :host([hidden]){display:none}
 @media(max-width:${HOME_FLOW_MIN_WIDTH - 0.02}px){:host{display:none}}
-.flow{box-sizing:border-box;display:flex;flex-direction:column;height:100%;margin:0;padding:16px 0 0}
-.flow-title{flex:none;margin:0 2px 8px;font-size:13px;font-weight:700;letter-spacing:.02em;line-height:1.4;color:var(--lt-gold,#ffd98a)}
-.flow-note{flex:none;margin:-6px 2px 8px;font-size:11px;line-height:1.4;opacity:.72}
+.flow{box-sizing:border-box;display:flex;flex-direction:column;width:var(--flow-card);height:100%;margin:0 auto;padding:16px 0 0}
+.flow-title{flex:none;margin:0 2px 8px;font-size:13px;font-weight:700;letter-spacing:.02em;line-height:1.4;white-space:nowrap;color:var(--lt-gold,#ffd98a)}
+.flow-note{flex:none;margin:-6px 2px 8px;font-size:11px;line-height:1.4;white-space:nowrap;opacity:.72}
 /* 창은 카드 그림자가 잘리지 않게 양옆으로 16px 넓히고, 위·아래는 흐리게 풀어 카드가 떠올랐다 사라지게 한다. */
 .flow-window{flex:1 1 auto;min-height:0;box-sizing:border-box;margin:0 -16px;padding:10px 16px 0;overflow:hidden;-webkit-mask-image:linear-gradient(180deg,transparent,#000 26px,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(180deg,transparent,#000 26px,#000 calc(100% - 40px),transparent)}
 .flow-track{display:block}
 .flow-list{display:grid;gap:14px;margin:0;padding:0 0 14px;list-style:none}
 .home-flow-card{display:block;border-radius:12px;color:inherit;text-decoration:none;outline-offset:2px}
 .home-flow-card:focus-visible{outline:2px solid var(--lt-gold,#ffd98a)}
-.flow-thumb{display:block;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:linear-gradient(160deg,rgba(120,96,160,.35),rgba(184,92,122,.28));box-shadow:0 4px 14px rgba(0,0,0,.2)}
-/* 가로 썸네일은 정가운데로 자른다(4:3 썸네일의 위아래 검은 띠가 잘려 나간다). 세로 썸네일(쇼츠)은 얼굴이 있는 위쪽을 남긴다. */
+.flow-thumb{display:block;aspect-ratio:4/5;border-radius:12px;overflow:hidden;background:linear-gradient(160deg,rgba(120,96,160,.35),rgba(184,92,122,.28));box-shadow:0 4px 14px rgba(0,0,0,.2)}
+/* 그림은 늘이거나 찌그러뜨리지 않고 채운다(cover). 세로 썸네일(쇼츠)은 얼굴이 있는 위쪽을 남기고, 가로 그림(세로 썸네일이 없어 물러난 경우)은 가운데를 중심으로 채운다. */
 .flow-thumb img{display:block;width:100%;height:100%;object-fit:cover}
 .flow-thumb img.is-tall{object-position:50% 18%}
 .flow-name{display:block;margin:6px 2px 0;font-size:13px;font-weight:600;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .flow-count{display:block;margin:1px 2px 0;font-size:12px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--lt-gold,#ffd98a)}
 .home-flow-card:hover .flow-name{text-decoration:underline}
 @keyframes home-flow-up{from{transform:translateY(0)}to{transform:translateY(-50%)}}
-.flow.is-flowing .flow-track{animation:home-flow-up var(--flow-time,108s) linear infinite;will-change:transform}
+.flow.is-flowing .flow-track{animation:home-flow-up var(--flow-time,120s) linear infinite;will-change:transform}
 .flow.is-flowing .flow-window:hover .flow-track,.flow.is-flowing:focus-within .flow-track,:host([data-paused]) .flow-track{animation-play-state:paused}
 @media(prefers-reduced-motion:reduce){
  .flow.is-flowing .flow-track{animation:none;will-change:auto}
@@ -83,12 +84,13 @@ async function readCounts(api, items) {
   return counts;
 }
 
-// 썸네일 후보: 공개 순간이 준 주소 → 유튜브 hqdefault → mqdefault (둘러보기 순간과 같은 순서).
+// 썸네일 후보: 공개 순간이 준 주소 → 유튜브 mqdefault → hqdefault.
+// 가로로 물러날 때 mqdefault 를 먼저 쓴다 — hqdefault(4:3)는 위아래 검은 띠가 있어 세로 카드에서 띠가 보인다.
 // 공개 순간의 썸네일은 쇼츠의 세로 그림(oardefault)인데 그 그림이 없는 영상이 있다.
 function thumbCandidates(item, thumbUrl) {
   const id = typeof item.videoId === 'string' ? item.videoId : '';
   const stage = name => (id && typeof thumbUrl === 'function' ? thumbUrl(id, name) : '');
-  return [...new Set([item.thumbnail, stage('hqdefault'), stage('mqdefault')].filter(Boolean))];
+  return [...new Set([item.thumbnail, stage('mqdefault'), stage('hqdefault')].filter(Boolean))];
 }
 
 function cardNode(doc, { item, people }, { clone = false, onOpen, thumbUrl }) {
@@ -106,7 +108,7 @@ function cardNode(doc, { item, people }, { clone = false, onOpen, thumbUrl }) {
   img.loading = 'lazy';
   img.decoding = 'async';
   img.referrerPolicy = 'no-referrer';
-  img.width = 320; img.height = 180;
+  img.width = 240; img.height = 300;
   const candidates = thumbCandidates(item, thumbUrl);
   const next = () => { const src = candidates.shift(); if (src) img.src = src; else img.hidden = true; };
   img.addEventListener('error', next);
@@ -186,7 +188,7 @@ export function mountHomeFlow({ win = window, doc = document, api, thumbUrl } = 
     // 카드가 셋 이상일 때만 흐른다(목록을 한 벌 더 이어 끊김 없이 돈다). 그보다 적으면 멈춘 목록이다.
     const flowing = rows.length >= 3;
     track.replaceChildren(list(false), ...(flowing ? [list(true)] : []));
-    // 읽고 누를 수 있게 천천히 흐른다 — 카드 한 장이 지나가는 데 9초.
+    // 읽고 누를 수 있게 천천히 흐른다 — 카드 한 장이 지나가는 데 10초.
     box.style.setProperty('--flow-time', rows.length * SECONDS_PER_CARD + 's');
     box.classList.toggle('is-flowing', flowing);
     host.dataset.ltFlowCards = String(rows.length);
