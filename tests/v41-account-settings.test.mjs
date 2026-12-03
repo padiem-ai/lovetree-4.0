@@ -1063,6 +1063,7 @@ test('#2022 기본(꺼짐)에서 사진 표지 트리를 열면 올리기 칸은
     assert.equal(after.mode, 'photo', '저장해도 사진 표지는 그대로');
     assert.equal(after.cover, tree.coverMomentId, '저장해도 표지 순간은 그대로');
   } finally { await ctx.close().catch(() => {}); await browser.close(); await server.close(); }
+});
 
 // #2028: 첫 저장이 나가 있는 동안 바꾼 설정은, 그 저장이 실패해도 끝난 뒤 한 번 더 보내 마지막 PUT에 모두 실린다.
 // 첫 PUT 답을 붙잡아 느린 기계를 흉내 낸다. 마지막 변경의 900ms 예약 저장이 '날아가는 중'이라 건너뛰어질 때까지 둔 뒤 503으로 놓아 준다.
