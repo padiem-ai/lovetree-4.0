@@ -539,12 +539,13 @@ window.LT56Model = (() => {
   // graph-model.mjs의 허브·1차 소속 규칙을 캔버스 한 벌로 옮긴 것 — 종류 우선순위 무대>노래>멤버>가수,
   // 허브 종류는 가수·노래·무대·멤버만(활동기·감정·종류 없는 옛 꼬리표는 허브가 아니다), 표기 차이는
   // tags.mjs tagKey와 같은 기준으로 하나로 센다(NFKC 소문자·따옴표·마침표·공백 정리).
+  // #1924 55번: 클래식 스크립트라 tags.mjs를 부르지 못해 옮겨 적은 사본이다 — 밑줄까지 지우던 차이를 없앴다(시험이 대조한다).
   const TAG_KIND_LABEL = { stage: '무대', song: '노래', member: '멤버', artist: '가수' };
   const TAG_PREFIX_TO_ID = { '무대:': 'stage', '노래:': 'song', '멤버:': 'member', '가수:': 'artist', '활동기:': 'era', '감정:': 'emotion' };
   const TAG_HUB_KINDS = ['stage', 'song', 'member', 'artist'];
   const TAG_PRIMARY_ORDER = ['stage', 'song', 'member', 'artist'];
   function tagKeyOf(text) {
-    return String(text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().normalize('NFKC').toLowerCase().replace(/['’"“”._]/g, '').replace(/\s+/g, ' ').trim();
+    return String(text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().normalize('NFKC').toLowerCase().replace(/['’"“”.]/g, '').replace(/\s+/g, ' ').trim();
   }
   function parseTagOf(raw) {
     const s = String(raw ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
