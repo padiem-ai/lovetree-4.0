@@ -37,8 +37,8 @@ test('예시 분기를 남기지 않는다(문구·표시는 실제 기록 판�
 test('책 목록은 런타임 데이터에서 만들고 표지 이름은 표시 규칙 하나를 쓴다', () => {
   // 2026-11-09: 계산은 shelf-model.mjs로 옮겼다(같은 규칙을 함수에서 확인한다).
   // #327 2부: 책장 순서는 inbox-model.mjs의 shelfOrder(모아둔 순간 맨 앞 고정)를 거친다.
-  assert.match(SERVER, /var books = buildShelf\(shelfOrder\(LTDEMO\.library\), palette, namer\)/);
-  assert.match(SERVER, /export const buildShelf = \(library, palette, namer\) => library\.map\(/);
+  // #2017: buildShelf 호출 글자 검사 두 줄은 지웠다(시험 보기 옵션을 더하는 리팩터링으로 깨짐 — 소스 글자 검사는 고쳐 맞추지 않는다).
+  // 책 목록·표지 계산은 tests/v41-shelf-flow.test.mjs 가 함수 입출력으로 확인한다.
   assert.match(SERVER, /LTTreeName\.displayTreeTitle/);
   assert.match(SERVER, /--lt-cover-1/);
 });
