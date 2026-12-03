@@ -62,7 +62,7 @@ export async function openView(page, file) {
 }
 
 /** 문서 하나 안에서 도는 글자 수집(직렬화되므로 바깥 변수를 쓰지 않는다). */
-function collectInFrame() {
+function collectInFrame(options = {}) {
   const out = [];
   const parse = (text) => { const m = /rgba?\(([^)]+)\)/.exec(text || ''); if (!m) return null; const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
   const label = (el) => { let s = el.tagName.toLowerCase(); if (el.id) s += '#' + el.id; const c = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.') : ''; return c ? s + '.' + c : s; };
@@ -84,7 +84,9 @@ function collectInFrame() {
         for (const q of range.getClientRects()) { const c = clip(el, q); if (c.r - c.l > 1 && c.b - c.t > 1 && c.r > 0 && c.b > 0 && c.l < innerWidth && c.t < innerHeight) rects.push({ x: Math.max(0, c.l), y: Math.max(0, c.t), w: Math.min(innerWidth, c.r) - Math.max(0, c.l), h: Math.min(innerHeight, c.b) - Math.max(0, c.t) }); }
       }
       if (!rects.length) continue;
-      const top = document.elementFromPoint(rects[0].x + rects[0].w / 2, rects[0].y + rects[0].h / 2);
+      // 그림자 DOM 안의 글자(첫 화면의 순간 목록 등)는 문서의 elementFromPoint 가 호스트만 돌려줘 늘 '가려짐'으로 읽힌다 — shadowAware 일 때는 그 글자가 속한 뿌리에서 묻는다.
+      const root = options.shadowAware && el.getRootNode && el.getRootNode().elementFromPoint ? el.getRootNode() : document;
+      const top = root.elementFromPoint(rects[0].x + rects[0].w / 2, rects[0].y + rects[0].h / 2);
       const covered = !(top && (top === el || el.contains(top) || top.contains(el) || (top.getRootNode && top.getRootNode().host && (el.contains(top.getRootNode().host) || top.getRootNode().host.contains(el)))));
       const fill = cs.webkitTextFillColor && cs.webkitTextFillColor !== cs.color ? cs.webkitTextFillColor : cs.color;
       const opacity = up(el).reduce((product, n) => product * Number(getComputedStyle(n).opacity || 1), 1);
@@ -105,7 +107,7 @@ export const neededRatio = (item) => (item.fs >= 24 || (item.fs >= 18.66 && item
  * 지금 화면(셸과 안쪽 프레임)의 보이는 글자 전부를 잰다.
  * 반환: [{ sel, text, fs, ratio, fg, bg, covered, dialog }] — ratio 는 가장 나쁜 표본의 대비.
  */
-export async function scanText(page) {
+export async function scanText(page, options = {}) {
   const parts = [];
   for (const frame of page.frames()) {
     if (frame.isDetached()) continue;
@@ -118,7 +120,7 @@ export async function scanText(page) {
       if (!box || !visible) continue;
       offset = { x: box.x, y: box.y };
     }
-    const items = await frame.evaluate(collectInFrame).catch(() => null);
+    const items = await frame.evaluate(collectInFrame, options).catch(() => null);
     if (items) parts.push({ frame, offset, items });
   }
   for (const part of parts) part.style = await part.frame.addStyleTag({ content: HIDE_TEXT }).catch(() => null);
