@@ -50,6 +50,8 @@
       : stage === 'sddefault' ? 'sddefault.jpg'
       : stage === 'oardefault' ? 'oardefault.jpg'
       : stage === 'mqdefault' ? 'mqdefault.jpg'
+      // #2017: 장면 썸네일(320×180). 유튜브가 영상 앞·가운데·뒤에서 뽑아 둔 세 장이다.
+      : stage === 'mq1' ? 'mq1.jpg' : stage === 'mq2' ? 'mq2.jpg' : stage === 'mq3' ? 'mq3.jpg'
       : 'hqdefault.jpg';
     return `https://i.ytimg.com/vi/${id}/${file}`;
   }

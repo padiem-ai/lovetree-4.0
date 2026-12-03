@@ -41,6 +41,8 @@ export function createReader(deps) {
 
   function setCover(book) {
         var cover=$('#bookCoverFace');
+        // #2017 시제품: 영상 썸네일 표지는 그림을 어둡게 누르지 않고, 제목은 아래쪽 어두운 띠 위에 둔다(서재 책 표지와 같은 모양).
+        cover.classList.toggle('is-video-cover',!!book.coverVideo);
         cover.style.setProperty('--cover',book.color);
         cover.style.setProperty('--cover-accent',book.accent);
         // --tilt 기본값(0deg)과 같은 대입은 뺀다(#886) — 표지 면의 자세는 --cover-angle만 쓴다.

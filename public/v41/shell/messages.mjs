@@ -287,6 +287,14 @@ export function createMessages(deps) {
       }
     }
     // #810: 서재 ⋯ — 그 트리로 고른 뒤 기존 트리 관리 창을 연다(새 창 만들지 않음). 없는 트리는 무시한다.
+    // #2017: 표지 고르기. 내 트리(서버 기록·내 계정)에서만 연다 — 방문·공유·예시에서는 받지 않는다. 창은 처음 열 때 불러온다.
+    if (data?.type === MSG.coverPick && getSource() === 'server' && getMember()?.snapshot().owned && getModel()?.trees.some(t => t.id === data.treeId)) {
+      void import('./cover-picker.mjs').then(picker => picker.openCoverPicker({
+        treeId: data.treeId, momentId: typeof data.momentId === 'string' ? data.momentId : '',
+        getModel, getMember, notify
+      })).catch(error => globalThis.LT41Report?.report?.(error, '표지 고르기 창'));
+      return;
+    }
     if (data?.type === MSG.manageTree && getSource() === 'server' && getModel()?.trees.some(t => t.id === data.treeId)) {
       // #984: 이미 고른 트리라면 화면을 다시 띄우지 않는다 — 서재가 깜빡이며 프레임이 바뀌면 저장 직후 표지·이름 알림이 유실된다.
       if (window.LT41?.tree?.id !== data.treeId) choose(data.treeId);

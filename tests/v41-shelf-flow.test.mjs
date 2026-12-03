@@ -749,3 +749,75 @@ test('#1839 내 순간 찾기 규칙 — 네 곳을 찾고, 띄어쓰기·대소
   assert.deepEqual(mySearchTrees({ source: 'example', trees }), []);
   assert.deepEqual(mySearchTrees({ source: 'server', visitReadOnly: true, trees }), []);
 });
+
+
+// ── #2017 시제품: 책 표지를 대표 순간 영상 썸네일로 ──
+test('#2017 영상 표지 규칙: 표지 순간(장면) > 첫 영상 순간, 사진·디자인 표지는 그대로, 영상이 없으면 색 표지', async () => {
+  const { coverChoice, shelfBook, COVER_PALETTE: palette } = await import('../public/v41/views/shelf/shelf-model.mjs');
+  const at = '2026-12-03T00:00:00.000Z';
+  const m = (id, url, extra = {}) => ({ id, parentId: id === 'a' ? null : 'a', title: id, note: '', emotion: '설렘', date: '2026-12-03', url, links: [], createdAt: at, ...extra });
+  const base = { id: 't1', subject: '대상', title: '시험 트리', openView: 'book', coverDesign: '', inbox: false, createdAt: at, updatedAt: at };
+  const moments = [m('a', ''), m('b', 'https://www.youtube.com/watch?v=AAAAAAAAAAA'), m('c', 'https://youtu.be/BBBBBBBBBBB')];
+  // 자동(기본): 첫 순간이 영상이 아니면 첫 영상 순간의 작은 썸네일.
+  const auto = coverChoice({ ...base, coverMomentId: '', moments }, 0, palette);
+  assert.equal(auto.coverMedia, 'https://i.ytimg.com/vi/AAAAAAAAAAA/mqdefault.jpg');
+  // 고른 표지 순간 + 장면 2.
+  const chosen = { ...base, coverMode: 'moment', coverMomentId: 'c', coverScene: 2, moments };
+  assert.equal(coverChoice(chosen, 0, palette).coverMedia, 'https://i.ytimg.com/vi/BBBBBBBBBBB/mq2.jpg');
+  const book = shelfBook(chosen, 0, palette);
+  assert.equal(book.coverVideo, true);
+  assert.equal(book.coverMomentId, 'c');
+  assert.deepEqual(book.coverCandidates, ['https://i.ytimg.com/vi/BBBBBBBBBBB/mq2.jpg', 'https://i.ytimg.com/vi/BBBBBBBBBBB/mqdefault.jpg'], '고른 장면 → 기본 썸네일 순으로 시도한다');
+  // 디자인 표지는 영상 썸네일로 덮지 않는다.
+  assert.equal(coverChoice({ ...base, coverMode: 'design', coverDesign: 'texture-2', coverMomentId: '', moments }, 0, palette).coverMedia, '');
+  // 사진(보관 썸네일)이 있는 표지 순간은 지금처럼 그 그림.
+  const photo = [m('a', '', { type: 'photo', image: '/api/media/abc' }), ...moments.slice(1)];
+  assert.equal(coverChoice({ ...base, coverMode: 'moment', coverMomentId: 'a', moments: photo }, 0, palette).coverMedia, '/api/media/abc');
+  // 영상 순간이 없으면 색 표지(--lt-cover-N).
+  const none = coverChoice({ ...base, coverMomentId: '', moments: [m('a', '')] }, 1, palette);
+  assert.equal(none.coverMedia, '');
+  assert.equal(none.color, 'var(--lt-cover-2)');
+});
+
+test('#2017 비공개 순간 썸네일이 공개 서재 표지에 나오지 않는다(올린 파일 순간이 표지면 첫 공개 영상 순간으로 대신)', async () => {
+  const { projectSharedTree, shelfCover } = await import('../server/share-service.js');
+  const { shelfBook, COVER_PALETTE: palette } = await import('../public/v41/views/shelf/shelf-model.mjs');
+  const at = '2026-12-03T00:00:00.000Z';
+  const tree = { id: 't1', subject: '대상', title: '공개 트리', openView: 'book', coverMode: 'moment', coverMomentId: 'p', coverScene: 3, coverDesign: '', inbox: false, createdAt: at, updatedAt: at,
+    moments: [
+      { id: 'p', parentId: null, title: '나만 본 영상', note: '', emotion: '설렘', date: '2026-12-03', url: 'https://front.test/api/media/123e4567-e89b-42d3-a456-426614174000.mp4', mediaMetadata: { thumbnail: 'https://front.test/api/media/private-thumb.jpg' }, links: [], createdAt: at },
+      { id: 'q', parentId: 'p', title: '공개 영상', note: '', emotion: '설렘', date: '2026-12-03', url: 'https://www.youtube.com/watch?v=CCCCCCCCCCC', links: [], createdAt: at }
+    ] };
+  const { tree: shared } = projectSharedTree({ version: 1, trees: [tree], prefs: {} }, 't1', 'share1');
+  // 방문 서재의 다른 책(서버가 만든 표지 줄)
+  const cover = shelfCover(shared);
+  assert.equal(cover.thumbnailUrl, 'https://i.ytimg.com/vi/CCCCCCCCCCC/mqdefault.jpg', '비공개 표지 대신 첫 공개 영상 순간의 기본 썸네일(장면 번호는 쓰지 않는다)');
+  assert.equal(cover.momentId, 'q');
+  assert.ok(!JSON.stringify(cover).includes('/api/media/'), '비공개 파일 주소가 표지 줄에 없다');
+  // 방문 중인 책(공개 사본으로 화면이 그리는 표지)
+  const book = shelfBook(shared, 0, palette);
+  assert.equal(book.coverMedia, 'https://i.ytimg.com/vi/CCCCCCCCCCC/mqdefault.jpg');
+  assert.ok(!JSON.stringify(book.coverCandidates).includes('/api/media/'));
+  // 고른 표지 순간이 공개 영상이면 장면까지 그대로 보인다.
+  const visible = shelfCover(projectSharedTree({ version: 1, trees: [{ ...tree, coverMomentId: 'q' }], prefs: {} }, 't1', 'share1').tree);
+  assert.equal(visible.thumbnailUrl, 'https://i.ytimg.com/vi/CCCCCCCCCCC/mq3.jpg');
+});
+
+test('#2017 표지 바꾸기 저장: 표지 순간·장면은 트리 문서 칸이고 화면·서버 검증이 같게 지킨다', async () => {
+  const client = await import('../public/v41/domain.mjs');
+  const server = await import('../src/domain.js');
+  for (const [name, d] of [['화면', client], ['서버', server]]) {
+    let tree = d.createTree({ subject: '대상', title: '표지 시험', note: '', emotion: '설렘', date: '2026-12-03', url: 'https://www.youtube.com/watch?v=DDDDDDDDDDD' }, '2026-12-03T00:00:00.000Z');
+    const id = tree.moments[0].id;
+    tree = d.editTree(tree, { title: tree.title, subject: tree.subject, coverMomentId: id, coverDesign: '', coverMode: 'moment', coverScene: 2 });
+    assert.equal(tree.coverScene, 2, name + ': 장면 저장');
+    assert.equal(d.validateState({ version: 1, trees: [tree] }).trees[0].coverScene, 2, name + ': 검증을 지나도 남는다');
+    // 장면을 모르는 고치기(트리 관리 창)는 저장한 장면을 그대로 둔다.
+    tree = d.editTree(tree, { title: '이름만 바꿈', subject: tree.subject, coverMomentId: id, coverDesign: '', coverMode: 'moment' });
+    assert.equal(tree.coverScene, 2, name + ': 장면 유지');
+    // '처음대로'는 자동 표지로, 장면 칸은 문서에서 빠진다.
+    tree = d.editTree(tree, { title: tree.title, subject: tree.subject, coverMomentId: id, coverDesign: '', coverMode: 'basic', coverScene: 0 });
+    assert.equal(Object.hasOwn(tree, 'coverScene'), false, name + ': 처음대로는 장면 칸 없음');
+    for (const bad of [4, -1, '2', 1.5, null]) assert.equal(d.normalizeCoverScene(bad), bad === '2' ? 2 : 0, name + ': 장면 값 ' + String(bad));
+  }
+});
