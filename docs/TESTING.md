@@ -97,7 +97,7 @@
 
 ## 화면 판 모양 기준선 다시 뽑기 (#1469)
 
-`tests/v41-screen-audit.test.mjs`의 `#657 화면 공통 검사기: 아홉 화면 둘레·스크롤 주인 관측 기반선(390·1440 × 밤·정원)` 시험이 아홉 화면의 판 모양(여백·테두리·모서리·그림자·배경·무대 높이·스크롤 주인)을 `tests/fixtures/frame-observation-baseline.json`과 정확히 비교한다. **화면을 의도적으로 바꿔 그 값이 달라졌을 때만** 다시 뽑는다.
+화면 감사 시험은 화면·주제별 9개 파일 `tests/v41-screen-audit-<주제>.test.mjs`로 나뉘어 있다(#1961 — 주제: home·share-window·common·shell-header·shelf-book·tabs·board·map-media·touch). 공통 도우미는 `tests/helpers/screen-audit-fixtures.mjs`, 17 상태 단계는 `tests/helpers/screen-audit-657-*.mjs`에 있다. 그중 `tests/v41-screen-audit-common.test.mjs`의 `#657 화면 공통 검사기: 아홉 화면 둘레·스크롤 주인 관측 기반선(390·1440 × 밤·정원)` 시험이 아홉 화면의 판 모양(여백·테두리·모서리·그림자·배경·무대 높이·스크롤 주인)을 `tests/fixtures/frame-observation-baseline.json`과 정확히 비교한다. **화면을 의도적으로 바꿔 그 값이 달라졌을 때만** 다시 뽑는다.
 
 ```
 npm run baseline:frames
