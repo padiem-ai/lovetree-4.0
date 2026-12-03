@@ -553,7 +553,7 @@ test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { 
         await page.waitForSelector('#settings-viewer-hide-list .settings-row', { timeout: 10000 });
         const rows = await page.locator('#settings-viewer-hide-list .settings-row').allTextContents();
         assert.equal(rows.length, 3, width + ': 세 줄');
-        assert.match(rows[0], /기록자 · wind_garden \(@wind_garden\)/);
+        assert.match(rows[0], /이 사람 · wind_garden \(@wind_garden\)/);
         assert.match(rows[0], /11월 30일에 뺐어요/);
         assert.match(rows[1], /순간 · Super Shy 무대/);
         assert.match(rows[2], /트리 · \(제목 없음\)/, '제목을 저장하지 않던 옛 줄도 안전하게 보인다');
