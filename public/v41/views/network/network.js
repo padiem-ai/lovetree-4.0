@@ -461,6 +461,7 @@
     r.appendChild(zp);
     const addFit = () => {
       const b = document.createElement('button');
+      b.className = 'ribbon-fit';
       b.textContent = '전체 맞춤';
       b.onclick = () => {
         fitMapView();
@@ -540,6 +541,22 @@
       }
     }
     syncRibbon();
+    syncRibbonFit();
+  }
+  // #1942 28번(CTO 확정 가안): 위 도구 줄의 ⤢(전체 맞춤)가 줄에 보이는 넓은 화면에서는 아래 묶음의 '전체 맞춤'을 숨겨 한 곳에만 둔다.
+  // 휴대폰처럼 ⤢가 줄에서 빠져 '…' 메뉴로 접히거나 없으면 아래 단추를 그대로 둔다. 도구 줄이 다시 배치될 때마다 다시 본다.
+  let ribbonFitWatch = null;
+  function syncRibbonFit() {
+    const fit = $('mobileRibbon')?.querySelector('.ribbon-fit');
+    const top = $('overviewBtn');
+    const bar = document.querySelector('.lt-screen-toolbar');
+    if (bar && !ribbonFitWatch) {
+      ribbonFitWatch = new MutationObserver(() => syncRibbonFit());
+      ribbonFitWatch.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+    }
+    if (!fit) return;
+    const shown = !!top && !top.closest('.lt-toolbar-menu') && (typeof top.checkVisibility === 'function' ? top.checkVisibility({ checkVisibilityCSS: true }) : top.getClientRects().length > 0);
+    if (fit.hidden !== shown) fit.hidden = shown;
   }
   function syncRibbon() {
     document
@@ -742,6 +759,7 @@
     vh = innerHeight;
     // 셸에서 아직 숨긴 프레임은 보이는 크기를 받은 뒤 배치한다.
     if (!vw || !vh) return;
+    syncRibbonFit();
     nodeOnBitmap = false; // 너비·높이를 다시 대입하면 같은 크기여도 canvas가 비워진다.
     canvas.width = Math.round(vw * dpr);
     canvas.height = Math.round(vh * dpr);
