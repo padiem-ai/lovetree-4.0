@@ -12,6 +12,7 @@ import {isVisitMode, readVisitTheme, readVisitPrefs, setVisitMode, setVisitPrefs
 import {createCommunityApi, ownerExploreUrl, publicOwnerHandle} from '../community-api.mjs';
 import {personHash} from '../person-route.mjs';
 import {visitEntryRoute} from '../selection-location.mjs';
+import {playVisitDoor} from '../visit-mood.mjs';
 // #1864: 설정의 '안 보기로 한 것' 목록.
 import {mountViewerHideSettings} from './viewer-hide-settings.mjs';
 import {mountBlockedSettings} from './blocked-settings.mjs';
@@ -740,6 +741,8 @@ async function showPublicRoute(route){
  // #1443 2단계: 방문 중에는 기기 저장(lt41.theme)을 읽지 못하므로, 방문자 테마는 저장 차단을 켜기 전에 읽어 둔다.
  const visitorTheme=readTheme(localStorage);
  setVisitMode(visiting);
+ // #2015: 방문 길이 시작되는 순간 문을 지나는 전환(약 0.5초)을 시작한다 — 읽기·그리기와 겹쳐 돌아 방문 화면을 늦추지 않는다.
+ if(visiting&&!wasVisiting)playVisitDoor('enter');
  if(visiting&&!route.shareId){publicProblem({code:'share_invalid'});return;}
  const generation=++deps.loadGeneration;
  document.body.removeAttribute('data-public-ai-tester');

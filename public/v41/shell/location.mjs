@@ -138,6 +138,10 @@ export function createLocation(deps) {
 
   function applyBrowserLocation() {
     const historyState = globalThis.history?.state;
+    // #2015: 방문 밖에서 방문으로 들어오면 들어오기 전 주소를 기억한다 — 문패 띠의 '나가기'가 그 화면으로 돌아간다.
+    const previousHash = deps.getHandled();
+    const visitHash = hash => isPublicSelectionRoute(hash) || isPersonVisitHash(hash);
+    if (visitHash(location.hash) && previousHash && !visitHash(previousHash)) globalThis.LT41_VISIT_RETURN = previousHash;
     // #1443 3단계: 공유 주소(#share/…)도 방문 화면으로 열리므로, 방문 중 공유 주소를 따라가도 방문 상태(기기 저장 막기)를 잠시도 끄지 않는다.
     if (isVisitMode() && !isPublicSelectionRoute(location.hash) && !isPersonVisitHash(location.hash)) setVisitMode(false);
     // #1443 3단계: 방문(공개 감상) 밖 주소로 오면 '공개된 트리를 감상하는 화면이에요…' 안내를 바로 거둔다(약 8초 남던 것).

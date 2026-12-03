@@ -195,17 +195,18 @@ test('#1897 공개 책 제목 한 곳, 휴대폰은 두 줄까지', { skip: REQU
   if (skip) assert.fail(skip);
   const browser = await chromium.launch({ headless: true });
   const title = '공연이 끝난 뒤에도 오래 남았던 노래와 무대 아래에서 함께 보낸 늦은 밤의 기억';
+  // #2015 시제품: 방문 화면의 감상 띠는 문패 띠다 — 트리 이름은 문패의 이름 자리에서 두 줄까지 보인다.
   try {
     for (const [width, height, theme, owner] of [[390, 740, 'night'], [360, 800, 'garden', { handle: 'test_garden' }]]) {
       const h = await boot(browser, width, height, { tree: { ...visitTree, title }, theme, owner });
       try {
         await h.page.goto(h.base + '/v41/#visit/' + VISIT_ID + '/book', { waitUntil: 'domcontentloaded' });
-        await h.page.locator('#lt-visitor-caption > span').waitFor();
+        await h.page.locator('#lt-visitor-caption .lt-plate-words > strong').waitFor();
         if (owner) await h.page.locator('#lt-visitor-caption .visitor-owner-summary').waitFor();
         const frame = h.page.frameLocator('#view');
         await frame.locator('.lt-toolbar-tree-choice').waitFor({ state: 'attached' });
         assert.equal(await frame.locator('.lt-toolbar-tree-choice:visible').count(), 0, '감상 도구 줄의 복제 제목은 보이지 않는다');
-        const caption = await h.page.locator('#lt-visitor-caption > span').evaluate(el => {
+        const caption = await h.page.locator('#lt-visitor-caption .lt-plate-words > strong').evaluate(el => {
           const style = getComputedStyle(el);
           const box = el.getBoundingClientRect();
           const row = el.parentElement.getBoundingClientRect();
@@ -720,6 +721,55 @@ test('#1443 3단계: 공유 주소는 방문 화면으로 열고 공개한 것�
           assert.equal(toast.visit, false, label + ' 방문 상태도 끝났다');
         } finally { await again.ctx.close(); }
       } finally { await world.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
+
+// #2015 방문 분위기 시제품 — 가장자리 빛 테두리(누름 통과)·문패 띠·나가기, 움직임 줄이기면 문 전환 없음. 시제품 확인용(대표 확인 전).
+test('#2015 시제품: 방문 중 가장자리 테두리와 문패 띠, 움직임 줄이기면 전환 없음, 나가기는 들어오기 전 화면으로', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height, motion] of [[1440, 900, 'no-preference'], [390, 844, 'reduce']]) {
+      const h = await boot(browser, width, height, { signedIn: true });
+      const key = width + ' ' + motion;
+      try {
+        await h.ctx.addInitScript(() => {
+          window.__ltDoor = 0;
+          const animate = Element.prototype.animate;
+          Element.prototype.animate = function (...args) { if (this.id === 'lt-visit-door') window.__ltDoor += 1; return animate.apply(this, args); };
+        });
+        await h.page.emulateMedia({ reducedMotion: motion });
+        await h.page.goto(h.base + '/v41/#explore', { waitUntil: 'domcontentloaded' });
+        await h.page.locator('#community-list .community-card').first().waitFor({ timeout: 25000 });
+        await h.page.locator('#community-list .community-card').first().click();
+        await h.page.waitForFunction(id => location.hash.startsWith('#visit/' + id + '/') && document.body.classList.contains('lt-visit-mood')
+          && document.querySelector('#lt-visitor-caption .lt-visit-exit'), CARD_ID, { timeout: 25000 });
+        await h.page.waitForTimeout(500);
+        const state = await h.page.evaluate(() => {
+          const edge = document.getElementById('lt-visit-edge'), plate = document.querySelector('#lt-visitor-caption .lt-plate-words');
+          const exit = document.querySelector('#lt-visitor-caption .lt-visit-exit').getBoundingClientRect();
+          return { door: window.__ltDoor, edgePointer: getComputedStyle(edge).pointerEvents, edgeOpacity: getComputedStyle(edge).opacity,
+            tint: document.body.dataset.ltVisitTint, plate: plate.innerText.replace(/\s+/g, ' '), exit: [exit.width, exit.height],
+            exitHref: document.querySelector('#lt-visitor-caption .lt-visit-exit').getAttribute('href'), storage: localStorage.getItem('lt41.theme') };
+        });
+        assert.equal(state.door, motion === 'reduce' ? 0 : 1, key + ' 문 전환은 움직임 줄이기에서만 없다');
+        assert.equal(state.edgePointer, 'none', key + ' 테두리는 누름을 통과시킨다');
+        assert.equal(state.edgeOpacity, '1', key + ' 방문 중 테두리가 보인다');
+        assert.match(state.tint, /^[1-4]$/, key + ' 표지 색 번호');
+        assert.match(state.plate, /한 팬의 러브트리 방문 중/, key + ' 문패 이름(11-27 결정 1)');
+        assert.match(state.plate, /다른 공개 트리/, key + ' 트리 이름');
+        assert.match(state.plate, /순간 2개/, key + ' 순간 수');
+        assert.ok(state.exit[0] >= 44 && state.exit[1] >= 44, key + ' 나가기 누름 44px');
+        assert.equal(state.exitHref, '#explore', key + ' 나가기는 들어오기 전 화면');
+        assert.equal(state.storage, null, key + ' 방문 중 기기 저장 읽기 0');
+        await h.page.click('#lt-visitor-caption .lt-visit-exit');
+        await h.page.waitForFunction(() => location.hash.startsWith('#explore') && !document.body.classList.contains('lt-visit-mood') && window.LT41?.visitReadOnly !== true, null, { timeout: 15000 });
+      } finally {
+        await h.ctx.close();
+        await new Promise((ok) => h.server.close(ok));
+      }
     }
   } finally { await browser.close(); }
 });

@@ -10,6 +10,8 @@ import {displayTreeTitle} from '../tree-name.mjs';
 import {settleHeaderAuth} from './header-initial.mjs';
 import {syncTopMenuCurrent} from './topmenu-current.mjs';
 import {personHash} from '../person-route.mjs';
+import {isVisitMode} from '../visit-mode.mjs';
+import {paintVisitMood,playVisitDoor} from '../visit-mood.mjs';
 
 export function createHeader(deps) {
   const {$} = deps;
@@ -62,11 +64,34 @@ function renderHeaderLayout({publicReading,tree}) {
   if(publicReading&&publicTree) {
     // #1513: 공개 응답에 허용된 제목과 명예회원 표시만 사용한다.
     const name=String(publicTree.title||'트리').trim();
-    const intro=root.hasAttribute?.('data-public-ai-tester')?'AI 명예회원의 공개 트리':'공개 트리';
-    const title=document.createElement('span');
-    title.textContent=intro+" '"+name+"' 감상 중";
+    const aiTester=!!root.hasAttribute?.('data-public-ai-tester');
+    const intro=aiTester?'AI 명예회원의 공개 트리':'공개 트리';
+    const plate=isVisitMode();
     label.classList.toggle('has-owner',!!publicOwner);
-    label.replaceChildren(title);
+    label.classList.toggle('lt-visit-plate',plate);
+    if(plate){
+      // #2015 문패 띠(시제품): 표지 작은 그림 · '한 팬의 러브트리 방문 중'(11-27 결정 1) · 트리 이름 · 순간 수 · 나가기.
+      // 띠는 머리줄 아래 고정 자리(position:fixed)라 처음 그릴 때부터 자리가 정해져 아래 화면을 밀지 않는다.
+      const cover=document.createElement('span');
+      cover.className='lt-plate-cover';cover.setAttribute('aria-hidden','true');
+      cover.textContent=Array.from(name)[0]||'';
+      const thumb=String(window.LT41?.visitShelf?.find?.(item=>item?.shareId===publicTree.id)?.cover?.thumbnailUrl||'');
+      if(/^https:\/\//.test(thumb)){
+        const img=document.createElement('img');img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';
+        img.onerror=()=>img.remove();img.src=thumb;cover.append(img);
+      }
+      const words=document.createElement('div');
+      words.className='lt-plate-words';
+      const kicker=document.createElement('small');kicker.textContent=(aiTester?'AI 명예회원 · ':'')+'한 팬의 러브트리 방문 중';
+      const strong=document.createElement('strong');strong.textContent=name;
+      const count=document.createElement('small');count.textContent=intro+' · 순간 '+(Array.isArray(publicTree.moments)?publicTree.moments.length:0)+'개';
+      words.append(kicker,strong,count);
+      label.replaceChildren(cover,words);
+    }else{
+      const title=document.createElement('span');
+      title.textContent=intro+" '"+name+"' 감상 중";
+      label.replaceChildren(title);
+    }
     if(publicOwner){
       const row=document.createElement('div');
       row.className='visitor-owner';
@@ -120,10 +145,21 @@ function renderHeaderLayout({publicReading,tree}) {
       social.onclick=()=>{if(globalThis.LT41_COMMUNITY_READY)document.dispatchEvent(new Event('lt41-visit-community'));else globalThis.LT41_COMMUNITY_QUEUED=true;};
       label.append(social);
     }
+    if(plate){
+      // #2015: 나가기 — 들어오기 전 화면(없으면 둘러보기)으로. 뒤로 빠지는 전환과 함께 곧바로 옮긴다.
+      const exit=document.createElement('a');
+      const back=()=>String(globalThis.LT41_VISIT_RETURN||'#explore');
+      exit.className='lt-visit-exit';exit.textContent='나가기';exit.setAttribute('aria-label','방문 나가기');exit.href=back();
+      exit.onclick=event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();playVisitDoor('exit');location.hash=back();};
+      label.append(exit);
+    }
   }else{
     label.classList.remove('has-owner');
+    label.classList.remove('lt-visit-plate');
     label.textContent='';
   }
+  // #2015: 방문 중에는 가장자리를 방문한 트리의 표지 색으로 물들인다(둘러보기·개인 페이지에서는 끈다).
+  paintVisitMood({active:!!publicReading&&!!publicTree&&isVisitMode()&&!onCommunityScreen,tree:publicTree,shelf:window.LT41?.visitShelf});
   paintPublicFollow();
 }
 
