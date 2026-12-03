@@ -140,7 +140,7 @@ function pageQuery(input) {
     WHERE (r.product_id,r.share_id)=(s.product_id,s.share_id) AND r.week_start=$3),0)`;
   const text = `WITH ${ctes.join(',\n')}
     SELECT ready.enabled, s.*, h.handle, owner_role.role, ${popular ? 's.order_votes' : latestVotes} AS votes,
-      ${treeSummaryStatsSql}, s.artist_names
+      ${treeSummaryStatsSql}
     FROM ready LEFT JOIN page s ON ready.enabled
     LEFT JOIN lovetree_account_handles h ON (h.product_id,h.subject_id)=(s.product_id,s.subject_id)
     LEFT JOIN lovetree_product_roles owner_role ON (owner_role.product_id,owner_role.subject_id)=(s.product_id,s.subject_id)
@@ -186,11 +186,9 @@ function missingDiscoverTable(error) {
 }
 
 function discoverItem(row) {
-  const artistNames = Object.entries(row.artist_names || {});
   return {
     shareId: row.share_id,
     ...JSON.parse(row.card_json),
-    artistNames,
     createdAt: row.created_at.toISOString(),
     lastActivityAt: row.activity_at.toISOString(),
     stats: projectPublicStats({
