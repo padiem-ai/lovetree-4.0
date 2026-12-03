@@ -103,6 +103,11 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
         revision: Number.isSafeInteger(payload?.revision) ? payload.revision : undefined,
         // #1871: 서버가 트리 요약으로 답했는지. 요약을 모르는 옛 서버는 전체 문서를 돌려주므로 거짓이다.
         summary: payload?.summary === true,
+        // #1871: 첫 열기 읽기의 미리보기 본문(트리 요약 목록·고른 트리·설정). 전체 문서로 답하면 없다.
+        open: payload?.open === true,
+        trees: Array.isArray(payload?.trees) ? payload.trees : null,
+        tree: payload?.tree ?? null,
+        prefs: payload?.prefs ?? null,
         writeSubjectBound: payload?.writeSubjectBound === true,
         deltaWrites: payload?.deltaWrites === true,
         themeMissing: payload?.themeMissing === true,
@@ -112,6 +117,8 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
         aiCustomer: payload?.aiCustomer === true,
         admin: payload?.admin === true,
         deleted: payload?.deleted === true,
+        // #1977: 탈퇴 기록은 있지만 공통 로그인 연결이 남아 이어서 끝낼 탈퇴인지(설정 창이 '이어서 하기'를 보인다).
+        pendingUnlink: payload?.pendingUnlink === true,
         commonAccountDeleted: payload?.commonAccountDeleted === true,
         savedAt: payload?.savedAt ?? null,
         // #986: 서버가 읽지 못해 빼 둔 트리는 개수만 응답에 온다(원본 내용은 보내지 않는다).
@@ -136,6 +143,9 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
     removeMedia: (name, subject) => call('/api/media/'+encodeURIComponent(name), {method:'DELETE',headers:{'x-lovetree-subject':subject}}),
     fetchMedia: name => call('/api/media/'+encodeURIComponent(name), {method:'GET'}, {binary:true,requestTimeout:60_000}),
     get: () => call('/api/workspace', { method: 'GET', headers: { accept: 'application/json' } }, { requiresRevision: true, requiresState: true }),
+    // #1871: 첫 열기 읽기. 큰 계정은 트리 요약과 고른 트리 하나가 먼저 오고, 그 밖에는 전체 문서가 온다.
+    // 이 읽기를 모르는 옛 서버는 400으로 답한다 — 부른 쪽이 전체 읽기(get)로 돌아간다.
+    open: (treeId = null) => call('/api/workspace?view=open' + (treeId ? '&tree=' + encodeURIComponent(treeId) : ''), { method: 'GET', headers: { accept: 'application/json' } }, { requiresRevision: true }),
     // #1871: 개정만 확인하는 가벼운 읽기. 트리 요약(순간 없음)만 받는다.
     peekRevision: () => call('/api/workspace?view=summary', { method: 'GET', headers: { accept: 'application/json' } }, { requiresRevision: true }),
     // keepalive(창이 닫혀도 요청이 나간다)는 페이지가 숨거나 닫히는 순간의 마지막 저장 몫이다.
