@@ -45,6 +45,9 @@ export async function installReplyRoutes(ctx,base,state){
   if(byId&&method==='DELETE'){for(const list of Object.values(state.comments))remove(list,byId[1]);return json(route,200,{deleted:true});}
   if(path==='/api/public/moments')return json(route,200,{items:SHORTS_ITEMS,total:SHORTS_ITEMS.length,groups:[]});
   if(path.startsWith('/api/public/shares/'))return json(route,200,{tree:MOMENT_LIST_TREE});
+  // #1443 3단계: 트리 카드는 방문하기로 들어간다 — 방문 읽기(트리 아이디 = 공유 아이디). 판 순간은 방문 화면 창에 고른 순간 하나로 보인다.
+  if(path===`/api/public/visits/${SHARE_ID}`)return json(route,200,{visit:{shareId:SHARE_ID,view:'book',entryMomentId:MOMENT_LIST_ID,prefs:{}},shelf:[],tree:{...MOMENT_LIST_TREE,openView:'book',coverMomentId:'',coverDesign:'',inbox:false,createdAt:'2026-11-20T00:00:00.000Z',updatedAt:'2026-11-20T00:00:00.000Z',
+   moments:MOMENT_LIST_TREE.moments.map(moment=>({parentId:null,note:'',emotion:'설렘',relation:'',url:'',links:[],createdAt:'2026-11-20T00:00:00.000Z',...moment}))}});
   const moment=path.match(/^\/api\/community\/shares\/[^/]+\/moments\/([^/]+)\/comments(?:\/([^/]+))?$/);
   if(moment){
    const list=state.comments[moment[1]];

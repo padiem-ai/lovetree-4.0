@@ -74,6 +74,7 @@ import {collectPages} from './community-paging.mjs';
 import {mountSameMomentAppeal,myPublicShares} from './same-moment-appeal.mjs';
 import {ownerExploreUrl,publicOwnerHandle} from './community-api.mjs';
 import {personHash} from './person-route.mjs';
+import {visitEntryRoute} from './selection-location.mjs';
 import {NO_FOLLOWS} from './community-follows.mjs';
 
 const WIDE_PREVIEW_COUNT=3;
@@ -221,7 +222,8 @@ let soundButton=null;
   {icon:bubbleIcon(),label:'댓글',action:()=>{const item=current();if(!item)return;if(!item.shareId){unsharedNotice('댓글');return;}openComments();}},
   {icon:'＋',label:'담기',action:()=>current()&&openAddDialog(current())},
   // #1918 13번: 공유 안 한 내 순간의 '트리'는 없는 공유 주소 대신 내 트리(그 순간)로 간다.
-  {icon:treeIcon(),label:'트리',action:()=>{const item=current();if(!item)return;if(item.shareId){onOpenShare?.({shareId:item.shareId,view:'book'});return;}if(!onOpenOwnMoment?.(item))notify?.('이 순간은 공유하지 않은 내 순간이에요. 내 트리에서 볼 수 있어요.');}},
+  // #1443 3단계(11-27 결정 6): 순간에서 들어가는 방문은 트리 보기 — 그 순간까지 길이 켜진다. 돌아오면 보던 순간·재생 위치로.
+  {icon:treeIcon(),label:'트리',action:()=>{const item=current();if(!item)return;if(item.shareId){resumePlayback={item,seconds:playbackTime};onOpenShare?.({shareId:item.shareId,view:'tree',momentId:item.id});return;}if(!onOpenOwnMoment?.(item))notify?.('이 순간은 공유하지 않은 내 순간이에요. 내 트리에서 볼 수 있어요.');}},
   {icon:'↗',label:'공유',action:()=>current()&&copyShare(current())}
  ];
  for(const spec of railButtons){
@@ -263,6 +265,8 @@ let soundButton=null;
  ownerMenu.id='moments-owner-menu';
  // #1443: 주인 메뉴 맨 위 — 그 사람의 개인 페이지. 영상 위에 새 단추를 올리지 않고 이미 있는 주인 메뉴에 한 줄만 더한다.
  const ownerPage=el('a','moments-owner-action moments-owner-page');
+ // #1443 3단계: 트리 이름·주인 아이디로 연 메뉴 맨 위 — 옛 미리보기 창 대신 이 트리를 방문한다(트리 보기, 이 순간까지 길 켜짐).
+ const ownerVisit=el('a','moments-owner-action moments-owner-visit','이 트리 방문하기');
  const ownerOnly=el('button','moments-owner-only','이 트리 순간만 보기');ownerOnly.type='button';
  const ownerMoments=el('button','moments-owner-action','이 사람 순간만 보기');ownerMoments.type='button';
  const ownerTrees=el('a','moments-owner-action','이 사람의 다른 트리');
@@ -272,7 +276,7 @@ let soundButton=null;
  const hideMoment=el('button','moments-owner-hide','이 순간 그만 보기');hideMoment.type='button';
  // #1864: 같은 메뉴에 한 줄만 더한다 — 이 기록자의 모든 트리·순간을 이 기기에서 뺀다.
  const hideOwner=el('button','moments-owner-hide','이 사람 안 보기');hideOwner.type='button';
- ownerMenu.append(ownerPage,ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner);
+ ownerMenu.append(ownerVisit,ownerPage,ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner);
  let ownerMenuOpener=null;
  function closeOwnerMenu(restoreFocus=false){
   ownerMenu.hidden=true;
@@ -1016,6 +1020,13 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   }
   cardTree.textContent=displayOwner+' · '+(item.treeTitle||'트리');
   ownerOnly.onclick=()=>{if(!item.shareId)return;closeOwnerMenu();treeTitle=item.treeTitle||'트리';treeOwner=displayOwner;setScopeContext(item.shareId);chooseScope('tree');};
+  ownerVisit.hidden=!item.shareId;
+  if(item.shareId)ownerVisit.href=visitEntryRoute(item.shareId,{view:'tree',momentId:item.id});else ownerVisit.removeAttribute('href');
+  ownerVisit.onclick=event=>{
+   if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+   resumePlayback={item,seconds:playbackTime};
+   closeOwnerMenu();
+  };
   ownerMoments.hidden=ownerTrees.hidden=ownerPage.hidden=!handle;
   if(handle){ownerPage.href=personHash(handle);ownerPage.textContent='@'+handle+' 페이지';}else{ownerPage.removeAttribute('href');ownerPage.textContent='';}
   // 개인 페이지에 갔다가 뒤로 오면 보던 순간·재생 위치로 돌아온다(#1843 '이 사람의 다른 트리'와 같은 기억).

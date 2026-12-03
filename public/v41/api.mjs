@@ -5,14 +5,22 @@ export const DEFAULT_REQUEST_TIMEOUT_MS = 8_000;
 export function guardVisitWrite(path, init = {}) {
   const method = String(init.method || 'GET').toUpperCase();
   if (['GET', 'HEAD', 'OPTIONS'].includes(method) || (!isVisitMode() && globalThis.LT41_VISIT_READ_ONLY !== true)) return null;
-  const social = /^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/(?:moments\/([A-Za-z0-9_-]{1,80})\/)?(reaction|favorite|comments)(?:\/([A-Za-z0-9_-]{1,80}))?(\?kind=[a-z]+)?$/.exec(path);
-  if (social && globalThis.LT41?.visitReadOnly && globalThis.LT41.tree?.id === social[1]
-      && /^(?:#visit\/[A-Za-z0-9_-]{20,64}\/|#u\/)/.test(globalThis.location?.hash||'')) {
+  const social = /^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/(?:moments\/([A-Za-z0-9_-]{1,80})\/)?(reaction|favorite|comments|report|block)(?:\/([A-Za-z0-9_-]{1,80}))?(\?kind=[a-z]+)?$/.exec(path);
+  // 안쪽 화면(책의 무대 한 표)은 같은 출처의 셸 창이 방문 상태와 주소를 가진다.
+  let host = globalThis;
+  try { if (globalThis.parent && globalThis.parent !== globalThis && globalThis.parent.LT41) host = globalThis.parent; } catch { /* 다른 출처면 자기 창 */ }
+  const visiting = !!host.LT41?.visitReadOnly && /^(?:#visit\/[A-Za-z0-9_-]{20,64}\/|#u\/)/.test(host.location?.hash||'');
+  if (social && visiting && host.LT41.tree?.id === social[1]) {
     const [, , moment, action, comment, query] = social;
     if (action === 'comments' && !query && (comment ? ['PATCH','DELETE'].includes(method) : method === 'POST')) return null;
     if (action === 'reaction' && !comment && ['PUT','DELETE'].includes(method) && (!query || method === 'DELETE')) return null;
     if (action === 'favorite' && !moment && !comment && !query && ['PUT','DELETE'].includes(method)) return null;
+    // #1443 3단계: 옛 미리보기 창의 ⋯(신고·이 공개자 숨기기)가 방문 화면 창으로 왔다 — 방문한 그 트리에만, 방문자 자신의 행동으로.
+    if (['report','block'].includes(action) && !moment && !comment && !query && method === 'POST') return null;
   }
+  // 무대 한 표(11-27 결정 8)와 '이 기록자 안 보기'는 방문자 자신의 표·목록이다. 방문한 트리의 기록은 바꾸지 않는다.
+  if (visiting && ['PUT','DELETE'].includes(method)
+      && (/^\/api\/community\/stages\/[A-Za-z0-9_-]{1,128}\/vote$/.test(path) || /^\/api\/community\/me\/viewer-hides\/(?:tree|moment|owner)\/[^/?#]{1,256}$/.test(path))) return null;
   if (method === 'POST' && /^\/api\/visits\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/save$/.test(path)) return null;
   if (['PUT','DELETE'].includes(method)&&/^\/api\/community\/follows\/[A-Za-z0-9_-]{3,20}$/.test(path)
       &&globalThis.LT41?.visitReadOnly&&/^(?:#visit\/[A-Za-z0-9_-]{20,64}\/|#u\/)/.test(globalThis.location?.hash||'')) return null;

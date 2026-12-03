@@ -95,7 +95,16 @@ test('방문에서 선택한 트리의 소셜 요청만 네트워크로 보낸�
  const base='/api/community/shares/'+id;
  assert.deepEqual(calls,[['POST',base+'/comments'],['PUT',base+'/reaction'],['PUT',base+'/favorite'],
   ['POST',base+'/moments/m1/comments'],['DELETE',base+'/moments/m1/reaction'],['DELETE',base+'/moments/m1/comments/c1']]);
- for(const result of [await api.favorite(other,true),await api.removeComment('c1'),await api.block(id),await api.report(id,'사유'),await api.voteStage('stage',true)])
+ for(const result of [await api.favorite(other,true),await api.removeComment('c1'),await api.block(other),await api.report(other,'사유')])
   assert.equal(result.code,'visit_read_only');
  assert.equal(calls.length,6);
+ // #1443 3단계: 옛 미리보기 창의 ⋯(신고·이 공개자 숨기기)와 '이 무대에 한 표'(11-27 결정 8)가 방문 화면 창으로 왔다.
+ // 방문한 그 트리에만, 방문자 자신의 행동으로 보낸다 — 다른 트리로 가는 것은 위에서 그대로 막힌다.
+ for(const result of [await api.block(id),await api.report(id,'사유'),await api.voteStage('stage',true)])
+  assert.equal(result.ok,true);
+ assert.deepEqual(calls.slice(6),[['POST',base+'/block'],['POST',base+'/report'],['PUT','/api/community/stages/stage/vote']]);
+ // 방문 주소가 아니면(방문 끝) 무대 한 표도 다시 막힌다.
+ globalThis.location={hash:'#explore'};
+ assert.equal((await api.voteStage('stage',true)).code,'visit_read_only');
+ assert.equal(calls.length,9);
 });
