@@ -1159,7 +1159,7 @@ test('#1864 기록자 안 보기: 쇼츠에서 그 기록자가 빠지고 카드
         await h.page.locator(width <= 780 ? '.moments-card-tree' : '.moments-tree-owner').click();
         const menu = h.page.locator('#community-moments-panel .moments-owner-menu');
         await menu.waitFor({ state: 'visible', timeout: 5000 });
-        const hideOwner = menu.getByRole('button', { name: '이 기록자 안 보기' });
+        const hideOwner = menu.getByRole('button', { name: '이 사람 안 보기' });
         assert.equal(await hideOwner.count(), 1, '트리 그만 보기와 같은 메뉴에 한 줄');
         assert.equal(await hideOwner.isVisible(), true, '그 줄이 보인다');
         const serverWrites = [];
@@ -1272,7 +1272,7 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
         await waitMoment(rows[1]);
         await openOwner();
         await ownerMenu.getByRole('button',{name:'팔로우 끊기',exact:true}).waitFor();
-        const entry = ownerMenu.getByRole('button',{name:'이 기록자 안 보기',exact:true});
+        const entry = ownerMenu.getByRole('button',{name:'이 사람 안 보기',exact:true});
         const button = await entry.boundingBox();
         assert.ok(button && button.width>=44 && button.height>=44, '기록자 안 보기의 누름 영역');
         await shot('01-owner-menu');
@@ -1302,7 +1302,7 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
         await openHeaderSettings(page,{menuTimeout:5000});
         await page.locator('#settings-tab-records').click();
         const settings = page.locator('#settings-viewer-hide-list');
-        const ownerRow = settings.getByRole('group',{name:/기록자 · .*@wind_garden/});
+        const ownerRow = settings.getByRole('group',{name:/이 사람 · .*@wind_garden/});
         const momentRow = settings.getByRole('group',{name:/순간 · 세로 순간 1/});
         await ownerRow.waitFor({timeout:10000});
         await momentRow.waitFor({timeout:10000});
@@ -1329,7 +1329,7 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
         await page.locator('#community-tab-trees').click();
         await listCount(2);
         await openTreeMenu();
-        await page.locator('#community-preview').getByRole('button',{name:'이 기록자 안 보기',exact:true}).click();
+        await page.locator('#community-preview').getByRole('button',{name:'이 사람 안 보기',exact:true}).click();
         await listCount(1);
         assert.equal(await treeCard(0).count(),0,'둘러보기 미리보기에서도 기록자를 뺄 수 있다');
         await page.locator('#community-tab-moments').click();
@@ -1348,7 +1348,7 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
         await openTreeMenu();
         const preview = page.locator('#community-preview');
         await preview.locator('.community-more-panel .lt-login-prompt').getByRole('link',{name:'로그인',exact:true}).waitFor({timeout:10000});
-        assert.equal(await preview.getByRole('button',{name:'이 기록자 안 보기',exact:true}).count(),0);
+        assert.equal(await preview.getByRole('button',{name:'이 사람 안 보기',exact:true}).count(),0);
         assert.equal(await page.evaluate(()=>localStorage.getItem('lt41.viewerHide')),null);
       });
     }

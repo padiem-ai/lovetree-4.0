@@ -2149,7 +2149,7 @@ test('#1897 휴대폰 둘러보기 트리 목록의 안 보기 되돌리기 알�
   if (skip) assert.fail(skip);
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const [width, height] of [[390, 844], [390, 740], [360, 800]]) for (const theme of ['night', 'garden']) for (const action of ['이 기록자 안 보기', '이 순간 그만 보기']) {
+    for (const [width, height] of [[390, 844], [390, 740], [360, 800]]) for (const theme of ['night', 'garden']) for (const action of ['이 사람 안 보기', '이 순간 그만 보기']) {
       const key = `${width}x${height}·${theme}·${action}`;
       const h = await bootScope(browser, { width, height, theme, member: true });
       try {

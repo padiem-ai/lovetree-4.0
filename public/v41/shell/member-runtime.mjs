@@ -150,8 +150,9 @@ export function createMemberRuntime(ctx){
     if(status.writable)void ctx.offerDiscover?.(newlyReachedTrees(null,(0,ctx.countTreeMoments)()).map(row=>row.treeId));
    }
    else if(status.phase==='login'&&!status.dirty&&document.body.dataset.member==='in')(0,ctx.notify)('로그인이 풀렸어요. 다시 로그인해 주세요.');/* #1175: 로그아웃 상태로 시작할 때(저장 연결 확인 401)는 진입만으로 알림을 띄우지 않는다 — 머리글의 로그인 단추가 이미 길을 알린다. */
-   // 읽기 실패 알림 줄은 그대로 둔다(기존 계약 #952·#1320). #1940 4번: 화면(빈 화면의 실패 카드·첫 화면의 실패 안내)이 '다시 시도'와 함께 계속 알린다.
-   else if(!status.dirty&&status.phase==='offline')(0,ctx.notify)(status.detail||'내 기록을 불러오지 못했어요.');
+   // #1942(#1940 남은 것): 읽기 실패는 화면의 실패 카드(빈 화면 카드·첫 화면 실패 안내, '다시 시도' 포함) 하나로 알린다 —
+   // 같은 말을 알림 줄에 또 띄우지 않는다. 이 기기에 기록이 있어(owned) 실패 카드가 뜨지 않을 때만 알림 줄로 알린다.
+   else if(!status.dirty&&status.phase==='offline'&&ctx.member?.snapshot().owned)(0,ctx.notify)(status.detail||'내 기록을 불러오지 못했어요.');
    // #1940: 첫 화면 안(그림자 뿌리 속 안내)이 읽을 수 있게 읽기 실패·다시 시도 중을 문서 표식으로 남긴다.
    {const root=globalThis.document?.documentElement;if(root){
     if(!status.dirty&&status.phase==='offline'&&!ctx.member?.snapshot().owned)root.dataset.ltLoadFailed='failed';
