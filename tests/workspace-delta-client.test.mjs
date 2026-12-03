@@ -232,6 +232,16 @@ function oldGuard(value, now) {
   }
   return { state, skipped, repaired, unreadable };
 }
+// #2049: 상한(MAX_TREES)을 넘는 문서에서 예전 가드가 내는 결과. 예전 가드를 그대로 돌리면 트리마다 앞선 트리까지 다시 검증해
+// (#1964로 상한이 10,000이 된 뒤) 트리 1만 개의 제곱 — 이 시험 하나에 3~4분이 들었다. 그 경우 예전 가드의 결과는 정해져 있다:
+// 서로 다른 정상 트리는 상한까지 모두 읽고, 그 뒤 트리는 상한을 넘었다는 같은 이유로 뺀다. 같은 값을 검증 두 번으로 만든다.
+function oldGuardPastCap(value) {
+  const state = validateState({ version: 1, trees: value.trees.slice(0, MAX_TREES), prefs: value.prefs });
+  let reason = null;
+  try { validateState({ version: 1, trees: value.trees.slice(0, MAX_TREES + 1), prefs: value.prefs }); }
+  catch (error) { reason = error?.message || '트리 데이터가 올바르지 않아요.'; }
+  return { state, skipped: value.trees.slice(MAX_TREES).map(tree => ({ id: tree.id, reason })), repaired: [], unreadable: null };
+}
 
 test('#1871 가드: 트리마다 한 번만 검증해도 예전 가드와 결과가 같다(같은 id·inbox·어긋난 트리·상한)', () => {
   const now = '2026-12-01T00:00:00.000Z';
@@ -254,7 +264,8 @@ test('#1871 가드: 트리마다 한 번만 검증해도 예전 가드와 결과
     '객체 아님': null
   };
   for (const [name, input] of Object.entries(cases)) {
-    const wanted = oldGuard(structuredClone(input), now);
+    // 상한을 넘는 경우는 예전 가드의 결과를 바로 만든다(같은 값임을 예전 가드로 한 번 확인했다 — PR #2049 본문).
+    const wanted = name === '한도 넘는 트리' ? oldGuardPastCap(structuredClone(input)) : oldGuard(structuredClone(input), now);
     const got = guardWorkspaceState(structuredClone(input), { now });
     assert.deepEqual(got.state.trees, wanted.state.trees, `${name}: 트리`);
     assert.deepEqual(got.skipped, wanted.skipped, `${name}: 뺀 트리`);
