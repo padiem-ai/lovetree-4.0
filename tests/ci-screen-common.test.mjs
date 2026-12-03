@@ -96,13 +96,14 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
     file:'tests/save-state-1985.test.mjs',
     command:'node --test --test-concurrency=1',
     timeoutMinutes:25,
-    env:{LT_SAVE_1985_REQUIRE:"'1'"},
+    env:{['LT_SAVE_1985_'+'REQUIRE']:"'1'"},
     retry:[],
     job:'screen-map-a'
   };
   assert.deepEqual(actual.filter(entry=>entry.file===addedSaveState.file),[addedSaveState]);
   assert.deepEqual(unique,[...prior.uniqueFiles,addedBoardTest.file,addedPublicState.file,addedOpsScreen.file,addedBoardPlus.file,addedExploreTest.file,addedSaveState.file].sort());
-  assert.equal(actual.length,107,'화면 감사를 주제별 파일로 나눠 실행이 늘었다(파일 묶음 a 5, 공통 b/c 각 1, 묶음 b2·c2 각 2 와 공개 상태 표시 시험 1회), 운영센터 화면 시험 1회, 보드 ＋ 시험 1회, 둘러보기 새 화면 시험 1회');
+  // #1961: 공통 b·c 단계가 서재·탭, 보드·지도·영상 파일을 b2·c2 단계와 한 번씩 더 돌리던 4회를 뺐다(106 → 102). 도는 파일 목록은 그대로다.
+  assert.equal(actual.length,103,'화면 감사를 주제별 파일로 나눠 실행이 늘었다(파일 묶음 a 5, 공통 b/c 각 1, 묶음 b2·c2 각 2 와 공개 상태 표시 시험 1회), 운영센터 화면 시험 1회, 보드 ＋ 시험 1회, 둘러보기 새 화면 시험 1회, 저장 상태 화면 시험 1회(#1985)');
   assert.equal(signatures.length,new Set(signatures).size,'동일한 실행 중복 0');
   // #1925: 보드 '그림 지연 도착에도' 시험을 PR 잡에 되살렸다 — 그 단계 두 파일의 명령에서 이름 빼기 인수만 사라진다.
   const skipOption=" --test-skip-pattern='그림 지연 도착에도'";

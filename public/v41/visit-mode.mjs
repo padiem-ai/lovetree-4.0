@@ -14,9 +14,14 @@ function syncVisitStorageGuard(next) {
   }
   if (storageMethods || typeof Storage === 'undefined') return;
   const proto = Storage.prototype;
-  const originals = Object.fromEntries(['setItem','removeItem','clear'].map(name => [name,Object.getOwnPropertyDescriptor(proto,name)]));
+  const originals = Object.fromEntries(['getItem','setItem','removeItem','clear'].map(name => [name,Object.getOwnPropertyDescriptor(proto,name)]));
   const blocked = key => /^(lt41\.|lovetree\.v41\.)/.test(String(key));
   Object.defineProperties(proto, {
+    // #1443 2단계: 방문 중에는 내 기기 설정·작업 공간 저장본을 읽지 않는다(값은 그대로 두고 null로 본다).
+    getItem: {...originals.getItem, value:function(key) {
+      if (!blocked(key)) return originals.getItem.value.apply(this, arguments);
+      return null;
+    }},
     setItem: {...originals.setItem, value:function(key, value) {
       if (!blocked(key)) return originals.setItem.value.apply(this, arguments);
     }},
@@ -33,12 +38,24 @@ export function isVisitMode() {
   return active;
 }
 
+// #1443 2단계: 방문을 시작하는 순간의 방문자 기기 테마. 저장 읽기 차단이 켜진 뒤에는 읽을 수 없다.
+function visitorThemeNow() {
+  try {
+    return globalThis.localStorage?.getItem('lt41.theme') === 'garden' ? 'garden' : 'night';
+  } catch {
+    return 'night';
+  }
+}
+
 export function setVisitMode(value) {
   const next = !!value;
+  const starting = next && !active;
   if (active !== next) {
     sessionTheme = null;
     sessionPrefs = null;
   }
+  // 공유 주소 방문은 방문자 테마를 쓴다(main 동작 유지). 차단을 켜기 전에 한 번 기억한다.
+  if (starting) sessionTheme = visitorThemeNow();
   active = next;
   globalThis.LT41_VISIT_READ_ONLY = active;
   syncVisitStorageGuard(active);

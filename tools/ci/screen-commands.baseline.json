@@ -467,7 +467,7 @@
         "          node --test --test-concurrency=1 --test-name-pattern='^970' tests/admin-view.test.mjs",
         "        timeout-minutes: 10",
         "        run: |",
-        "          (LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' --test-name-pattern='^#657 후속' tests/v41-screen-audit-common.test.mjs; LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test tests/v41-screen-audit-board.test.mjs tests/v41-screen-audit-map-media.test.mjs) > /tmp/screen-audit.log 2>&1 & pid=$!",
+        "          (LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' --test-name-pattern='^#657 후속' tests/v41-screen-audit-common.test.mjs) > /tmp/screen-audit.log 2>&1 & pid=$!",
         "        timeout-minutes: 10",
         "        run: |",
         "          LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test tests/v41-screen-audit-board.test.mjs tests/v41-screen-audit-map-media.test.mjs > /tmp/screen-audit-files.log 2>&1 & pid=$!"
@@ -541,7 +541,7 @@
         "          node --test --test-concurrency=1 tests/v41-share-guest-635.test.mjs",
         "        timeout-minutes: 10",
         "        run: |",
-        "          (LT_SCREEN_AUDIT_SHARD=b LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' tests/v41-screen-audit-common.test.mjs; LT_SCREEN_AUDIT_SHARD=b LT_SCREEN_AUDIT_REQUIRE=1 node --test tests/v41-screen-audit-shelf-book.test.mjs tests/v41-screen-audit-tabs.test.mjs) > /tmp/screen-audit.log 2>&1 & pid=$!",
+        "          (LT_SCREEN_AUDIT_SHARD=b LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' tests/v41-screen-audit-common.test.mjs) > /tmp/screen-audit.log 2>&1 & pid=$!",
         "        timeout-minutes: 10",
         "        run: |",
         "          LT_SCREEN_AUDIT_SHARD=b LT_SCREEN_AUDIT_REQUIRE=1 node --test tests/v41-screen-audit-shelf-book.test.mjs tests/v41-screen-audit-tabs.test.mjs > /tmp/screen-audit-files.log 2>&1 & pid=$!",

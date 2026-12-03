@@ -133,7 +133,10 @@ const NEEDS = [
   ['트리 도구 줄 표지 칸 글자', 'lt-toolbar-tree-thumb', '', '트리 화면'],
   ['책 도구 줄 표지 칸 글자', 'lt-toolbar-tree-thumb', '', '책 화면'],
   ['순간 목록 줄 아래 글', 'small', ' · ', '순간 목록'],
-  ['순간 고치기 창 감정 칩 고른 칸', 'button', '위로', '순간 고치기']
+  ['순간 고치기 창 감정 칩 고른 칸', 'button', '위로', '순간 고치기'],
+  // #1982: 서재 미리보기 안내 줄(정원 휴대폰 3.79:1 이던 것)과 책 화면 갈림길 아이콘(정원 1.56~1.73:1 이던 것). 아이콘은 그래픽이라 3:1 이상이면 되지만 여기서는 글자 기준으로도 넘는다.
+  ['서재 미리보기 안내 줄', 'span', '각 장에서 같은 트리의', '서재 미리보기'],
+  ['책 화면 갈림길 아이콘', 'span', '⑂', '책 화면']
 ];
 const STATES = {
   explore: async (page, width) => {
@@ -196,7 +199,7 @@ test('#1941 글자 대비·크기 바닥: 밤·정원의 회원 화면(1440·390
   const small = [], weak = [], found = new Map();
   try {
     for (const theme of ['night', 'garden']) {
-      for (const [width, names] of [[1440, ['explore', 'settings', 'picker', 'search', 'reader', 'board', 'shelf', 'tree', 'book', 'network', 'homeList', 'write']], [390, ['explore', 'picker', 'shelf', 'tree', 'book', 'network']]]) {
+      for (const [width, names] of [[1440, ['explore', 'settings', 'picker', 'search', 'reader', 'board', 'shelf', 'tree', 'book', 'network', 'homeList', 'write']], [390, ['explore', 'picker', 'shelf', 'tree', 'book', 'network', 'reader']]]) {
         for (const name of names) {
           const { ctx, page } = await bootMember(browser, base, { theme, width });
           try {

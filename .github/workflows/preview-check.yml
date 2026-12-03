@@ -2102,7 +2102,9 @@ jobs:
       # B-04: 책 전체화면·작은 꼬리표 시험 연결(건너뜀=실패).
 
 
-      - name: 화면 시험 파일 묶음 c — 공통·보드·지도·영상(건너뜀=실패 — #657·#1080)
+      # #1961: 보드·지도·영상 파일은 아래 c2 단계에서 한 번만 돈다(전에는 이 단계와 c2에서 두 번 돌았다).
+      # 단계 셸이 bash -e 라 공통 검사기가 실패하면 같은 줄 뒤 명령은 돌지 않으므로 파일 묶음은 따로 둔다.
+      - name: 화면 시험 파일 묶음 c — 공통 검사기 조합 c(건너뜀=실패 — #657·#1080)
         timeout-minutes: 10
         env:
           LT_SCREEN_AUDIT_SCREENS: ${{ needs.screen-changes.outputs.screens }}
@@ -2110,7 +2112,7 @@ jobs:
         run: |
           start=$(date +%s)
           test -f dist/v41/home.html || npx vite build > /dev/null
-          (LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' --test-name-pattern='^#657 후속' tests/v41-screen-audit-common.test.mjs; LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test tests/v41-screen-audit-board.test.mjs tests/v41-screen-audit-map-media.test.mjs) > /tmp/screen-audit.log 2>&1 & pid=$!
+          (LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' --test-name-pattern='^#657 후속' tests/v41-screen-audit-common.test.mjs) > /tmp/screen-audit.log 2>&1 & pid=$!
           r=0
           while kill -0 $pid 2>/dev/null; do
             sleep 30
@@ -2400,7 +2402,9 @@ jobs:
           echo "감상 화면 흔적 값·어떻게 쓰나요 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
           # #952: 책의 넘침 판정·넘친 페이지 스크롤을 실제 화면에서 잰다(같은 빌드 결과를 쓴다).
           echo "책 넘침 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
-      - name: 화면 시험 파일 묶음 b — 공통·서재·탭(건너뜀=실패 — #657·#1080)
+      # #1961: 서재·탭 파일은 아래 b2 단계에서 한 번만 돈다(전에는 이 단계와 b2에서 두 번 돌았다).
+      # 단계 셸이 bash -e 라 공통 검사기가 실패하면 같은 줄 뒤 명령은 돌지 않으므로 파일 묶음은 따로 둔다.
+      - name: 화면 시험 파일 묶음 b — 공통 검사기 조합 b(건너뜀=실패 — #657·#1080)
         timeout-minutes: 10
         env:
           LT_SCREEN_AUDIT_SCREENS: ${{ needs.screen-changes.outputs.screens }}
@@ -2408,7 +2412,7 @@ jobs:
         run: |
           start=$(date +%s)
           test -f dist/v41/home.html || npx vite build > /dev/null
-          (LT_SCREEN_AUDIT_SHARD=b LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' tests/v41-screen-audit-common.test.mjs; LT_SCREEN_AUDIT_SHARD=b LT_SCREEN_AUDIT_REQUIRE=1 node --test tests/v41-screen-audit-shelf-book.test.mjs tests/v41-screen-audit-tabs.test.mjs) > /tmp/screen-audit.log 2>&1 & pid=$!
+          (LT_SCREEN_AUDIT_SHARD=b LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' tests/v41-screen-audit-common.test.mjs) > /tmp/screen-audit.log 2>&1 & pid=$!
           r=0
           while kill -0 $pid 2>/dev/null; do
             sleep 30

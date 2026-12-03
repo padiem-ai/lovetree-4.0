@@ -342,11 +342,11 @@ test('방문 읽기는 허용 목록과 서재 범위를 지키고 ETag 재검�
  assert.equal(response.headers['cache-control'],'private, no-cache');
  assert.match(response.headers.etag,/^"[A-Za-z0-9_-]+"$/);
  assert.deepEqual(Object.keys(response.body).sort(),['shelf','stats','tree','visit']);
- assert.deepEqual(Object.keys(response.body.stats).sort(),['comments','favored','favorites','hearted','hearts','mine','reactions','visits']);
+ assert.deepEqual(Object.keys(response.body.stats).sort(),['comments','favored','favorites','hearted','hearts','mine','reactions']);
  assert.deepEqual(Object.keys(response.body.visit).sort(),['aiTester','entryMomentId','momentCount','omittedPrivateMedia','ownerLabel','prefs','shareId','updatedAt','view']);
  assert.equal(response.body.tree.id,shares[0].shareId);
  assert.equal(response.body.visit.ownerLabel,'');
- assert.deepEqual(response.body.visit.prefs,{dateStyle:'long',titleDisplay:'mine',bookDisplay:'list',shelfView:'shelf',treeChipOrder:[shares[1].shareId,shares[0].shareId]});
+ assert.deepEqual(response.body.visit.prefs,{theme:'garden',dateStyle:'long',titleDisplay:'mine',bookDisplay:'list',shelfView:'shelf',treeChipOrder:[shares[1].shareId,shares[0].shareId]});
  assert.deepEqual(Object.keys(response.body.visit.prefs).sort(),[...PUBLIC_VISIT_PREFS].sort());
  assert.deepEqual(response.body.shelf.map(item=>item.shareId),[shares[0].shareId,shares[1].shareId]);
  const body=JSON.stringify(response.body);
@@ -738,7 +738,7 @@ test('#1443 public read states agree for shares and visits: hidden 404, private 
  }
 });
 
-test('#1443 visit pref projector exposes exactly five normalized settings and mapped public IDs',()=>{
+test('#1443 visit pref projector exposes the public owner theme and five normalized settings with mapped public IDs',()=>{
  const origin={
   dateStyle:'long',titleDisplay:'video',bookDisplay:'list',shelfView:'shelf',
   treeChipOrder:['tree-private','tree-visible','tree-visible','tree-unlisted'],
@@ -746,10 +746,11 @@ test('#1443 visit pref projector exposes exactly five normalized settings and ma
   futureField:'future-sensitive-value',ownerEmail:'owner@example.invalid'
  };
  const projected=projectPublicVisitPrefs(origin,new Map([['tree-visible','public-share-1']]));
- assert.deepEqual(Object.keys(projected).sort(),['dateStyle','titleDisplay','bookDisplay','shelfView','treeChipOrder'].sort());
+ assert.deepEqual(Object.keys(projected).sort(),['theme','dateStyle','titleDisplay','bookDisplay','shelfView','treeChipOrder'].sort());
+ assert.equal(projected.theme,'garden');
  assert.deepEqual(projected.treeChipOrder,['public-share-1']);
  assert.equal(projected.titleDisplay,'video');
- for(const leaked of ['future-sensitive-value','tree-private','tree-visible','tree-unlisted','private-owner','garden','owner@example.invalid']){
+ for(const leaked of ['future-sensitive-value','tree-private','tree-visible','tree-unlisted','private-owner','owner@example.invalid']){
   assert.equal(JSON.stringify(projected).includes(leaked),false,leaked);
  }
  const defaults=projectPublicVisitPrefs(undefined,new Map());

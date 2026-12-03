@@ -110,6 +110,7 @@ export function createNavigationRuntime(ctx){
       setHandled:hash=>{ctx.handledHash=hash;},
       communityScreen:ctx.shellCommunityScreen,
       personScreen:ctx.shellPersonScreen,
+      ownerVisitScreen:ctx.shellOwnerVisitScreen,
       show:(file,write)=>(0,ctx.show)(file,write),
       choose:(id,momentId,skipShow)=>(0,ctx.choose)(id,momentId,skipShow),
       links:(...args)=>(0,ctx.links)(...args),

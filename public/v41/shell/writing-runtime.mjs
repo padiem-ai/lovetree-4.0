@@ -10,10 +10,13 @@ import {createMessages, lastShelfTreeId} from "./messages.mjs";
 import {createTagSave} from "./tag-save.mjs";
 import {paintLoginLinks,paintThemeControls,applyTheme as applyThemeFor,toggleTheme as toggleThemeFor} from "./theme.mjs";
 import {thumbnailCandidates, coverFallbackAttrs, fallbackCardData, emotionToneOf, mountThumbFallback, ADD_TITLE_LABEL, VIDEO_UNAVAILABLE_TEXT} from "../thumb-fallback.mjs";
+import {isVisitMode} from "../visit-mode.mjs";
 
 export function createWritingRuntime(ctx){
   let shellWrite, shellVideoDup, uploads, shellPanels, shellTags, shellTagManager, shellQuick, shellIntake, shellCleanup, shellJourney, shellMessages, shellBookmarkImport, bookmarkEmptyEntry;
   function openEditor(mode,parentId=''){
+    // #1443 2단계: 방문 읽기 전용 신호 하나에서 편집 입구를 막는다(기본 트리 고르기 같은 곁동작도 하지 않는다).
+    if(isVisitMode()){ (0,ctx.notify)('방문 중에는 기록을 읽기만 할 수 있어요.'); return; }
     // 2026-11-16 대표 요청: 자세한 추가도 쉬운 추가와 같은 기본 트리를 쓴다 — 늘 같은 트리를 골랐고
     // 지금 트리와 다르면 그 트리를 고른 뒤 연다(에디터 안내 줄이 그 트리를 가리킨다). 목적지 순간이
     // 함께 오면(그 순간 다음에 담기) 사용자가 고른 목적지가 우선이라 그대로 둔다.
@@ -186,7 +189,7 @@ export function createWritingRuntime(ctx){
     // 보일지 말지는 빈 화면을 그리는 곳(workspace-runtime paintEmptyForScreen)이 정한다.
     bookmarkEmptyEntry=mountEmptyBookmarkEntry({$:ctx.$,onOpen:()=>shellBookmarkImport.open()});
 
-    (0,ctx.$)('write-menu').onclick=()=>{if(ctx.source!=='server'&&ctx.member?.snapshot().owned){void (0,ctx.resumeMember)('write');return;}if(ctx.member?.snapshot().dirty){(0,ctx.explainSaveState)();return;}const tree=window.LT41?.tree;const target=ctx.current==='track58-pinboard.html'&&tree&&window.LT41.momentId?{treeId:tree.id,parentId:window.LT41.momentId}:{};shellQuick.openWrite(target);};
+    (0,ctx.$)('write-menu').onclick=()=>{if(isVisitMode()){(0,ctx.notify)('방문 중에는 기록을 읽기만 할 수 있어요.');return;}if(ctx.source!=='server'&&ctx.member?.snapshot().owned){void (0,ctx.resumeMember)('write');return;}if(ctx.member?.snapshot().dirty){(0,ctx.explainSaveState)();return;}const tree=window.LT41?.tree;const target=ctx.current==='track58-pinboard.html'&&tree&&window.LT41.momentId?{treeId:tree.id,parentId:window.LT41.momentId}:{};shellQuick.openWrite(target);};
 
     // #458: 모바일 떠 있는 ＋ 단추 — 헤더의 ＋ 순간 추가와 같은 길(같은 창)을 연다. 단추는 body.lt-fab-ok일 때만 보인다.
     (0,ctx.$)('mobile-add').addEventListener('click',()=>(0,ctx.$)('write-menu').click());
@@ -289,6 +292,7 @@ export function createWritingRuntime(ctx){
       choose:(id,momentId)=>(0,ctx.choose)(id,momentId),
       openTreeManager:()=>shellPanels.openTreeManager(),
       openTagManager:opts=>shellTagManager.open(opts),
+      ownerVisitScreen:ctx.shellOwnerVisitScreen,
       openEditor:(mode,parentId)=>openEditor(mode,parentId),
       deleteMoment:options=>shellPanels.deleteMoment(options),
       openNewTree:()=>openEditor('new'),

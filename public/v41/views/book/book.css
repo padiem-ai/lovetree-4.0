@@ -223,7 +223,7 @@ html:not([data-lt-theme=garden]) .viewer-media{background:var(--lt-stage)}
 .choice b{display:block;font:16px var(--book-serif);margin-bottom:6px}
 .choice small{color:#ae989c;line-height:1.5}
 /* 갈림길 — 짧은 탭(긴 제목은 툴팁으로만)과 고르는 창(머리 고정·닫기 세 가지·카드 정보). */
-.branch-tab .branch-icon{font-size:14px;margin-right:4px;vertical-align:-1px;color:var(--lt-gold,#e7c27a)}
+.branch-tab .branch-icon{font-size:14px;margin-right:4px;vertical-align:-1px;color:var(--lt-on-plum,#ffe6a6)}
 .branch-card{display:flex;flex-direction:column;max-height:min(82vh,720px);padding:0;overflow:hidden}
 .branch-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px 12px;border-bottom:1px solid rgba(255,255,255,.1);background:#261b21}
 .branch-head h2{font:500 18px/1.45 var(--book-serif);margin:0;overflow-wrap:anywhere}

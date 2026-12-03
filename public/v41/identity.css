@@ -33,6 +33,7 @@
   --lt-muted-paper:#6f605a;                                        /* 종이(--lt-paper) 위 흐린 글자 — 밤의 종이 창에서도 같은 값(5:1 이상) */
    --lt-muted-stage:#a9a6b5;                                        /* #1982: 무대 위 작은 흐린 글자 — 서재 책 카드 아래 이름·날짜(빛 번짐 위에서도 4.5:1 이상) */
    --lt-on-gold:#171310;                                            /* #1982: 금색 채움(--lt-gold) 위 글자 — 감정 칩 고른 칸 */
+   --lt-on-plum:#ffe6a6;                                            /* #1982: 고정된 짙은 자줏빛 바탕(책 갈림길 단추) 위 금색 글자 — 밤·정원 같은 값 */
  --lt-r-pill:999px;--lt-r-panel:22px;--lt-r-card:14px;--lt-track:.2em;
  /* 보드 실·핀, 지도 그룹색: 원본 네온/인포그래픽 6색을 첫 화면 색상으로 옮긴 값. JS가 읽는다. */
  --lt-thread-rose:#d88f9c;--lt-thread-violet:#a99ac9;--lt-thread-cyan:#7892c9;--lt-thread-amber:#e6b14c;

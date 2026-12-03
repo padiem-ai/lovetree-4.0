@@ -114,7 +114,7 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // 본문·작성자·권한을 내보내지 않는다(답글은 그 아래에 그대로 보인다).
 function publicComment(row,viewer,canModerate=false,ownerId=null){const removed=row.status==='deleted';const mine=!removed&&!!viewer&&row.subjectId===viewer;const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람'};}
 
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -725,6 +725,20 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   if(cards.some(card=>card.aiTester===true))person.aiTester=true;
   return {person,trees,moments:candidates.slice(0,PERSON_MOMENT_LIMIT).map(entry=>entry.item)};
  };
+ // #1443 2단계: 공개 아이디 하나의 공개 방문은 먼저 이 사람의 공개·차단 규칙으로 찾아 읽는다.
+ // optional readVisit는 운영 share-service와의 순환 import를 피하려고 index에서 주입한다.
+ service.readOwnerVisit=async function readOwnerVisit({handle:requested='',viewer={}}={}){
+  const handle=normalizeHandle(requested);
+  if(!isPublicOwnerHandle(handle))throw personNotFound();
+  const subjectId=await resolvePublicOwner(handle);
+  const viewerSubjectId=typeof viewer.subjectId==='string'?viewer.subjectId:null;
+  if(!subjectId||(viewerSubjectId&&await communityRepo.isBlocked({productId,blockerSubjectId:viewerSubjectId,blockedSubjectId:subjectId})))throw personNotFound();
+  const found=await service.discover({ownerHandle:handle,viewerSubjectId,limit:24});
+  const first=found.items?.[0];
+  if(!first||typeof readVisit!=='function')throw personNotFound();
+  const answer=await readVisit({shareId:first.shareId,visitor:viewer});
+  return {answer,handle,shareId:first.shareId};
+ };
  return service;
 }
 
@@ -776,6 +790,18 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
     :method==='PUT'?await service.followHandle(who.subjectId,handle)
     :await service.unfollowHandle(who.subjectId,handle);
    return {status:200,body,headers:NO_STORE};
+  }
+  // #1443 2단계 방문하기 — 사람 아이디로 공개 트리의 방문 데이터를 읽는다.
+  const ownerVisit=path.match(/^\/api\/public\/people\/([^/]+)\/visit$/);
+  if(ownerVisit&&method==='GET'){
+   const who=await principal(request,false);
+   await rateRequest(rateLimiter,{productId,scope:'owner-visit-read',subjectId:who?.subjectId??null,
+    clientIp:trustedClientIp(request,clientIpTrusted),
+    accountWindows:REQUEST_RATE_LIMITS.visitRead.account,ipWindows:REQUEST_RATE_LIMITS.visitRead.ip});
+   let handle='';
+   try{handle=decodeURIComponent(ownerVisit[1]);}catch{handle='';}
+   const result=await service.readOwnerVisit({handle,viewer:who?.subjectId?{subjectId:who.subjectId}: {}});
+   return {status:200,body:result.answer.body,headers:NO_STORE};
   }
   // #1443 개인 페이지 — 로그인 없이 읽는다. 로그인했으면 차단 관계를 양쪽으로 적용한다. 없는 페이지는 모두 같은 404다.
   const person=path.match(/^\/api\/public\/people\/([^/]+)$/);
