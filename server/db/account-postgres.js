@@ -14,6 +14,8 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_community_comments', where: 'subject_id = $2' },
   { table: 'lovetree_community_reports', where: 'reporter_subject_id = $2' },
   { table: 'lovetree_community_blocks', where: 'blocker_subject_id = $2 OR blocked_subject_id = $2' },
+  // #1918 40번: 회원의 그만 보기 목록(서버 저장) — 계정 키가 있으므로 탈퇴 때 함께 지운다.
+  { table: 'lovetree_viewer_hides', where: 'subject_id = $2' },
   // #1426: remove both followers and followees before their public handles and shares.
   { table: 'lovetree_community_follows', where: 'follower_subject_id = $2 OR followee_subject_id = $2' },
   {
