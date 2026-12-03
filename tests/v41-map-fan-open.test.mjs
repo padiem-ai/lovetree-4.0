@@ -11,7 +11,7 @@ import { createReadStream, existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { flat26, lt41Stub } from './helpers/map-shapes.mjs';
+import { flat26, chain10, mixed3x4, lt41Stub } from './helpers/map-shapes.mjs';
 import { testBackNavigation } from './helpers/history-assert.mjs';
 import { createTree, EMOTIONS, validateState } from '../public/v41/domain.mjs';
 import { ownerSelectionRoute } from '../public/v41/selection-location.mjs';
@@ -483,6 +483,171 @@ test('#1298 지도 영상 크게 보기 뒤로 가기: 창 닫힘·iframe 0·상
         assert.equal(after.iframes, 0, '뒤로 가기 뒤 iframe 0');
         assert.equal(after.detail, true, '상세 판은 그대로 열려 있다');
         console.log('MAP_BACK', width, JSON.stringify(after));
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+});
+
+
+// #1921 지도 코드 리뷰 7·8·53 — 묶음 단추·가지 끝 이어진 순간·두 손가락 확대·썸네일 60장 뒤.
+// 지도 한 장을 셸 없이 연다(모양·폭·테마·터치를 고른다). 영상 썸네일 주소는 같은 작은 그림으로 답한다.
+const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+async function openShape(browser, base, { shape, width, theme, query = '', touch = false }) {
+  const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce', locale: 'ko-KR', hasTouch: touch });
+  await ctx.route('**://i.ytimg.com/**', r => r.fulfill({ status: 200, contentType: 'image/png', body: PNG1 }));
+  await ctx.addInitScript(({ stub, theme }) => {
+    try { localStorage.setItem('lt41.theme', theme); localStorage.setItem('lt41.boardTheme', theme); localStorage.removeItem('lt41.network.view'); } catch {}
+    window.LT41 = stub;
+  }, { stub: lt41Stub(shape, 'm01'), theme });
+  const page = await ctx.newPage(), errors = [];
+  page.on('pageerror', e => errors.push(String(e.message || e)));
+  await page.goto(`${base}/v41/views/track56-network.html${query}`, { waitUntil: 'load' });
+  await page.waitForFunction(() => window.__lt?.dots?.().length > 0, null, { timeout: 20000 });
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(400);
+  return { ctx, page, errors };
+}
+// 순간이 적은 사슬(첫 n개만) — 지도가 묶음 칸 없이 한 판에 모아 그리는(compact) 모양.
+function chainOf(n) {
+  const s = chain10(), keep = new Set(s.demo.slice(0, n).map(m => m.id));
+  return { name: `chain${n}`, demo: s.demo.slice(0, n), moments: s.moments.slice(0, n), edges: s.edges.filter(e => keep.has(e.from) && keep.has(e.to)) };
+}
+// 영상 주소가 있는 순간 n개(셋씩 갈라지는 나무) — 썸네일 후보가 순간마다 하나씩 있다.
+function videoTree(n) {
+  const id = i => `v${String(i + 1).padStart(3, '0')}`;
+  const demo = [], moments = [], edges = [];
+  for (let i = 0; i < n; i++) {
+    const url = `https://www.youtube.com/watch?v=${('k' + String(i).padStart(10, '0'))}`;
+    const date = `2026.${String(1 + (i % 12)).padStart(2, '0')}.${String(1 + (i % 27)).padStart(2, '0')}`;
+    const parentId = i ? id(Math.floor((i - 1) / 3)) : null;
+    demo.push({ id: id(i), title: `영상 순간 ${i + 1}`, date, emotion: EMOTIONS[i % EMOTIONS.length], memo: '', first: i === 0, url });
+    moments.push({ id: id(i), title: `영상 순간 ${i + 1}`, date, emotion: EMOTIONS[i % EMOTIONS.length], note: '', url, parentId });
+    if (i) edges.push({ kind: 'parent', from: parentId, to: id(i), reason: '이어서 찾아봄' });
+  }
+  return { name: `video${n}`, demo, moments, edges };
+}
+const inBoxCount = page => page.evaluate(() => {
+  const b = window.__lt.box(), d = window.__lt.dots();
+  return { inside: d.filter(p => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h).length, total: d.length };
+});
+const COMBOS = [[390, 'night'], [390, 'garden'], [1440, 'night'], [1440, 'garden']];
+
+test('#1921 7: 지도 아래 묶음 단추를 누르면 그 묶음의 순간이 화면 안에 보인다(빈 화면 0)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, theme] of COMBOS) for (const shape of [chainOf(4), flat26(), chain10()]) {
+      const { ctx, page, errors } = await openShape(browser, base, { shape, width, theme });
+      try {
+        const chips = await page.locator('#mobileRibbon button[data-i]').count();
+        assert.ok(chips >= 1, `${shape.name} ${width} ${theme}: 묶음 단추가 있다`);
+        // 묶음 칸 없이 한 판에 모은 지도(chain4)·한 고리로 펼친 부채꼴(flat26)·묶음 칸 지도(chain10) 모두
+        // 묶음 단추를 누르면 그 묶음의 순간이 모두 지도 상자 안에 보인다.
+        for (let i = 0; i < chips; i++) {
+          await page.evaluate(k => document.querySelectorAll('#mobileRibbon button[data-i]')[k].click(), i);
+          await page.waitForTimeout(250);
+          const c = await inBoxCount(page);
+          const m = await page.evaluate(() => {
+            const lt = window.__lt, b = lt.box(), want = new Set(lt.nodes.filter(n => n.kind === 'moment' && n.cluster === lt.state.mobileCluster).map(n => n.id));
+            const shown = lt.dots().filter(d => want.has(d.id));
+            return { want: want.size, shown: shown.length, inside: shown.filter(p => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h).length };
+          });
+          assert.ok(c.inside > 0, `${shape.name} ${width} ${theme}: ${i + 1}묶음을 누른 뒤 화면 안 점 ${c.inside}/${c.total}`);
+          assert.ok(m.want > 0 && m.shown > 0 && m.inside === m.shown, `${shape.name} ${width} ${theme}: ${i + 1}묶음 순간 ${m.want}개 중 그린 ${m.shown}개, 상자 안 ${m.inside}개`);
+        }
+        console.log('MAP_1921_CLUSTER', shape.name, width, theme, 'chips', chips);
+        assert.deepEqual(errors, []);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+});
+
+test('#1921 8: 가지 끝 순간 상세의 이어진 순간은 앞 순간이고 자기 자신이 아니다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, theme] of COMBOS) for (const [shape, open, want] of [[chain10(), 'm10', ['m09']], [chain10(), 'm05', ['m06']], [mixed3x4(), 'm13', ['m12']]]) {
+      const { ctx, page, errors } = await openShape(browser, base, { shape, width, theme, query: `?open=${open}` });
+      try {
+        await page.waitForSelector('#detail.open', { timeout: 10000 });
+        const ids = await page.evaluate(() => [...document.querySelectorAll('#dConn .connCard')].map(b => b.dataset.id));
+        assert.ok(!ids.includes(open), `${shape.name} ${open} ${width} ${theme}: 이어진 순간에 자기 자신(${ids.join(',')})`);
+        assert.deepEqual(ids, want, `${shape.name} ${open} ${width} ${theme}: 이어진 순간`);
+        assert.deepEqual(errors, []);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+});
+
+test('#1921 53: 지도는 두 손가락으로 벌리면 커지고 오므리면 작아진다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, theme] of COMBOS) {
+      const { ctx, page, errors } = await openShape(browser, base, { shape: chain10(), width, theme, touch: true });
+      try {
+        const cdp = await ctx.newCDPSession(page);
+        const b = await page.evaluate(() => window.__lt.box());
+        const cx = Math.round(b.x + b.w / 2), cy = Math.round(b.y + b.h / 2);
+        const touch = async (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+        const pinch = async (from, to) => {
+          await touch('touchStart', [[cx - from, cy], [cx + from, cy]]);
+          for (let k = 1; k <= 8; k++) { const d = from + (to - from) * k / 8; await touch('touchMove', [[cx - d, cy], [cx + d, cy]]); }
+          await touch('touchEnd', []);
+          await page.waitForTimeout(200);
+          return page.evaluate(() => window.__lt.state.scale);
+        };
+        const s0 = await page.evaluate(() => window.__lt.state.scale);
+        const s1 = await pinch(30, 90);
+        assert.ok(s1 > s0 * 1.5, `${width} ${theme}: 벌린 뒤 배율 ${s0} → ${s1}`);
+        const s2 = await pinch(90, 45);
+        assert.ok(s2 < s1 * 0.8, `${width} ${theme}: 오므린 뒤 배율 ${s1} → ${s2}`);
+        // 두 손가락 확대는 누르기가 아니다 — 확대 뒤 상세 판이 열리지 않는다.
+        assert.equal(await page.locator('#detail.open').count(), 0, `${width} ${theme}: 두 손가락 확대가 순간을 골랐다`);
+        console.log('MAP_1921_PINCH', width, theme, s0, s1, s2);
+        assert.deepEqual(errors, []);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+});
+
+test('#1921 53: 썸네일을 60장 읽은 뒤에도 새로 고른 순간에 썸네일이 붙는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, theme] of COMBOS) {
+      const { ctx, page, errors } = await openShape(browser, base, { shape: videoTree(90), width, theme });
+      try {
+        // 화면에 한 번에 그리는 썸네일은 60장을 넘지 않는다(그대로 지키는 약속).
+        await page.waitForTimeout(800);
+        const first = await page.evaluate(() => window.__lt.dots().filter(d => d.thumb).length);
+        assert.ok(first <= 60, `${width} ${theme}: 한 번에 썸네일 ${first}장(60장 이하)`);
+        // 썸네일을 60장 넘게 부른 뒤(배율을 바꿔 가며 지도 곳곳을 본다), 아직 썸네일이 없던 순간을 골라 가운데에 둔다.
+        await page.evaluate(async () => {
+          const lt = window.__lt, ms = lt.nodes.filter(n => n.kind === 'moment');
+          for (let i = 0; i < ms.length; i += 6) { lt.selectMoment(ms[i], true); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); }
+        });
+        await page.waitForTimeout(400);
+        const target = await page.evaluate(() => {
+          const shown = new Map(window.__lt.dots().map(d => [d.id, d.thumb]));
+          return window.__lt.nodes.filter(n => n.kind === 'moment' && shown.get(n.id) !== true).map(n => n.id).pop();
+        });
+        assert.ok(target, `${width} ${theme}: 썸네일이 없는 순간을 찾지 못했다`);
+        await page.evaluate(id => window.__lt.selectMoment(window.__lt.nodes.find(n => n.id === id), true), target);
+        const ok = await page.waitForFunction(id => window.__lt.dots().find(d => d.id === id)?.thumb === true, target, { timeout: 6000 }).then(() => true, () => false);
+        const now = await page.evaluate(() => window.__lt.dots().filter(d => d.thumb).length);
+        console.log('MAP_1921_THUMB', width, theme, 'first', first, 'target', target, ok, 'now', now);
+        assert.ok(ok, `${width} ${theme}: 새로 고른 ${target}에 썸네일이 붙지 않았다`);
+        assert.ok(now <= 60, `${width} ${theme}: 한 번에 썸네일 ${now}장(60장 이하)`);
+        assert.deepEqual(errors, []);
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); await new Promise(r => server.close(r)); }
