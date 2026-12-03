@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 import assert from 'node:assert/strict';
 import { serve } from './screen-audit.mjs';
 
@@ -36,8 +37,7 @@ export async function overlayFixture(t, chromium, screen) {
   const browser = await chromium.launch({ headless: true });
   const server = await serve({ '/map-overlay-fixture.html': mapFixture });
   t.after(async () => {
-    await browser.close();
-    await new Promise(resolve => server.close(resolve));
+    await closeAll(() => browser.close(), () => closeServer(server));
   });
   return async (width, theme) => {
     const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });

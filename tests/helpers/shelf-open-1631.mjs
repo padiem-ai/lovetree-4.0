@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 import { openHeaderSettings } from './shell-states.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -32,8 +33,7 @@ test('#1631 서재 미리보기·바로 펼치기 선택과 복원', {
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
   t.after(async () => {
-    await browser.close();
-    await new Promise(resolve => server.close(resolve));
+    await closeAll(() => browser.close(), () => closeServer(server));
   });
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 

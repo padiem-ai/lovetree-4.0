@@ -482,6 +482,8 @@ async function setTreeVisibility(treeId,visibility){
  const answer=await shareApi.setTreeVisibility(treeId,visibility).catch(()=>({ok:false}));
  if(answer&&answer.ok!==false){
   visibilityByTreeId.set(treeId,visibility);visibilityLookupFailed.delete(treeId);
+  // #1865 3단계: 내 화면이 기억한 공개 트리 주소를 지워 다음 화면이 새로 묻게 한다.
+  void import('../same-moment-appeal.mjs').then(m=>m.forgetMyPublicShares(window)).catch(()=>{});
   treeManagerRead+=1;
   paintTreeVisibilityList();
   if(treeId===window.LT41?.tree?.id)paintTreeManagerChoice(visibility);

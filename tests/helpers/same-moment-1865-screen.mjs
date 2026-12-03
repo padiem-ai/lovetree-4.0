@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync,mkdirSync} from 'node:fs';
@@ -203,7 +204,7 @@ test('#1865 three real surfaces, click-through, zero hidden and captures night/g
   console.log('SAME_MOMENT_SCREEN_MATRIX',JSON.stringify(rows));
   assert.equal(rows.filter(row=>row.width&&row.theme!=='baseline').length,4);
   assert.equal(errors.length,0,'page errors: '+errors.join(' | '));
- }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+ }finally{await closeAll(()=>browser.close(),()=>closeServer(server));}
 });
 
 
@@ -230,7 +231,7 @@ function publicTree(){
  return {id:'t1',title:'별빛 공개 트리',subject:'시험 트리',coverMomentId:'',coverDesign:'',inbox:false,createdAt:time,updatedAt:time,moments,
   edges:moments.slice(1).map((m,i)=>({id:'e'+(i+1),kind:'parent',from:moments[i].id,to:m.id,reason:'이어서'}))};
 }
-async function shellContext(browser,{width,height,calls,entry='m1',member=false}){
+async function shellContext(browser,{width,height,calls,entry='m1',member=false,mine=null,address=null,ownTree=publicTree,myMoments=null}){
  const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
  await ctx.addInitScript(()=>{try{localStorage.setItem('lt41.theme','night');localStorage.setItem('lt41.tips.firstTree','1');localStorage.setItem('lt41.tips.bookStory','1');}catch{}});
  await ctx.route('**/*',route=>{
@@ -248,7 +249,10 @@ async function shellContext(browser,{width,height,calls,entry='m1',member=false}
   if(u.pathname==='/api/public/shares/'+PUB)return route.fulfill({json:{ok:true,share:{id:PUB,view:'book',entryMomentId:entry},tree:publicTree()}});
   if(u.pathname==='/api/public/visits/'+PUB)return route.fulfill({json:{ok:true,visit:{id:PUB,shareId:PUB,owner:{handle:'public_fan'},view:'book',entryMomentId:entry,prefs:{}},tree:publicTree(),shelf:[]}});
   if(u.pathname==='/api/account')return route.fulfill(member?{json:{ok:true,subject:'viewer-subject',email:'시험계정'}}:{status:401,json:{ok:false,error:{code:'not_logged_in'}}});
-  if(u.pathname==='/api/workspace'&&member)return route.fulfill({json:{revision:1,ok:true,state:{version:1,trees:[publicTree()],prefs:{}},subject:'viewer-subject',writeSubjectBound:true,savedAt:'2026-12-02T00:00:00.000Z'}});
+  if(u.pathname==='/api/workspace'&&member)return route.fulfill({json:{revision:1,ok:true,state:{version:1,trees:[ownTree()],prefs:{}},subject:'viewer-subject',writeSubjectBound:true,savedAt:'2026-12-02T00:00:00.000Z'}});
+  // #1865 3단계: 내 트리의 공개 주소(로그인한 본인만). mine이 비면 나만 보기·비공개 트리다.
+  if(u.pathname==='/api/community/me/public-trees'){address?.push(u.pathname);return route.fulfill(member?{json:{trees:mine||[]}}:{status:401,json:{ok:false,error:{code:'unauthenticated'}}});}
+  if(u.pathname==='/api/community/me/moments'&&member)return route.fulfill({json:{items:myMoments||[],total:(myMoments||[]).length,groups:[]}});
   return route.fulfill(u.pathname==='/api/workspace'?{status:401,json:{ok:false,error:{code:'not_logged_in'}}}:{json:{ok:true,items:[],shares:[]}});
  });
  await ctx.route(/\/t\/[A-Za-z0-9_-]{20,64}$/,route=>route.fulfill({contentType:'text/html; charset=utf-8',body:'<!doctype html><html lang="ko"><body><h1>공개 트리 감상</h1></body></html>'}));
@@ -293,16 +297,29 @@ test('#1865 public book, tree, board and map show the line once, in every public
     assert.ok(calls.includes('m1'),'the count is read for the opened moment');
    }finally{await ctx.close();}
   }
-  // 2) 책은 내 화면에서 나오지 않는다: 내 책·내 트리는 줄도 요청도 없다.
-  {
-   const calls=[];const ctx=await shellContext(browser,{width:390,height:844,calls,member:true});
+  // 2) 내 책(#1865 3단계, 대표 결정 2026-12-03): 나만 보기·비공개 트리는 지금처럼 줄도 요청도 없다.
+  //    공개 트리의 내 순간은 남의 공개 트리와 같은 줄이 나오고, 연 순간 하나에 요청 하나다.
+  for(const mine of [[],[{treeId:'t1',shareId:PUB,url:'/t/'+PUB}]]){
+   const calls=[],address=[];const ctx=await shellContext(browser,{width:390,height:844,calls,member:true,mine,address});
    try{
     const page=await ctx.newPage();
     await page.goto(base+'/v41/?account=1#my/book?tree=t1',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.LT41?.source==='server'&&document.querySelector('#view')?.contentDocument?.querySelector('.moment-title'),null,{timeout:25000});
     const own=page.frames().find(f=>f.url().includes('track59-sketchbook.html'));
-    assert.equal(await own.evaluate(()=>document.querySelectorAll('.lt-same-moment-trigger,.lt-same-moment-book-slot,.lt-same-moment-window-slot').length),0,'own book has no line');
-    assert.deepEqual(calls,[],'own book asks the server nothing');
+    if(!mine.length){
+     await page.waitForTimeout(800);
+     assert.equal(await own.evaluate(()=>document.querySelectorAll('.lt-same-moment-trigger,.lt-same-moment-book-slot,.lt-same-moment-window-slot').length),0,'own book has no line');
+     assert.deepEqual(calls,[],'own book asks the server nothing');
+     continue;
+    }
+    await own.evaluate(()=>window.__TRACK59__.jumpToMoment('m1'));
+    const slot='.lt-same-moment-book-slot[data-moment-id="m1"] .lt-same-moment-trigger';
+    await own.waitForFunction(selector=>[...document.querySelectorAll(selector)].some(b=>!b.hidden&&b.getBoundingClientRect().width>0),slot,{timeout:15000});
+    assert.equal(await own.evaluate(COUNT_SHOWN,slot),1,'own public book shows the line once');
+    assert.equal(await own.evaluate(selector=>document.querySelector(selector).textContent,slot),LINE);
+    assert.deepEqual(calls.filter(id=>id==='m1'),['m1'],'one request for the opened moment');
+    assert.equal(calls.includes('m2'),false,'a moment that is not open is never asked');
+    assert.equal(address.length,1,'the public address is read once');
    }finally{await ctx.close();}
   }
   // 3) 넓은 화면, 공유 주소(#share): 두 쪽 책에서 오른쪽 쪽의 줄이 "이어서" 단추와 겹치지 않고 눌린다.
@@ -356,6 +373,158 @@ test('#1865 public book, tree, board and map show the line once, in every public
     await page.keyboard.press('Escape');
     await map.waitForFunction(()=>!document.querySelector('dialog.lt-same-moment-dialog[open]'),null,{timeout:5000});
     assert.equal(await map.evaluate(()=>document.querySelector('#ltViewer')?.classList.contains('open')),true,'Esc closed only the list on the map too');
+   }finally{await ctx.close();}
+  }
+ }finally{await closeAll(()=>browser.close(),()=>closeServer(server));}
+});
+
+// ---- #1865 3단계(대표 결정 2026-12-03): 내 공개 트리의 내 순간에도 같은 줄 ----
+test('#1865 own screens use the public address only for a public tree, read once per tab',async()=>{
+ const {ownTreeId,ownPublicShare,forgetMyPublicShares}=await import('../../public/v41/same-moment-appeal.mjs');
+ const top={location:{hash:'#my/book?tree=t1',pathname:'/v41/'},LT41:{source:'server',tree:{id:'t1'}},__lt41LoginPrompt:{isMember:()=>false}};top.parent=top;
+ const frame={parent:top,location:top.location};
+ assert.equal(ownTreeId(frame),'','without a signed-in owner session nothing is asked');
+ delete top.__lt41LoginPrompt;
+ assert.equal(ownTreeId(frame),'','a page without the shell never asks');
+ top.__lt41LoginPrompt={isMember:()=>true};
+ let asked=0;
+ const api={myPublicTrees:async()=>{asked++;return {ok:true,trees:[{treeId:'t1',shareId:PUB,url:'/t/'+PUB},{treeId:'bad id',shareId:'short'}]};}};
+ forgetMyPublicShares(frame);
+ assert.equal(ownTreeId(frame),'t1');
+ assert.equal(await ownPublicShare(frame,api),PUB);
+ assert.equal(await ownPublicShare(frame,api),PUB);
+ assert.equal(asked,1,'the address list is read once per tab, not once per moment');
+ top.LT41={source:'server',tree:{id:'t2'}};
+ assert.equal(await ownPublicShare(frame,api),'','a private (나만 보기) tree has no public address');
+ assert.equal(asked,1);
+ top.LT41={source:'share',shareId:PUB,tree:{id:'t1'}};
+ assert.equal(ownTreeId(frame),'','a public tree screen is not an own screen');
+ assert.equal(await ownPublicShare(frame,api),'');
+ top.LT41={source:'server',tree:{id:'t1'}};
+ forgetMyPublicShares(frame);
+ assert.equal(await ownPublicShare(frame,{myPublicTrees:async()=>({ok:false,status:401})}),'');
+ assert.equal(await ownPublicShare(frame,api),PUB,'a failed read is not remembered');
+ assert.equal(asked,2);
+ forgetMyPublicShares(frame);
+});
+
+function bigOwnTree(){
+ const time='2026-12-02T00:00:00.000Z';
+ const moments=Array.from({length:300},(_,i)=>({id:'m'+i,title:'순간 '+(i+1),date:'2026-12-02',emotion:'설렘',note:'큰 트리 '+(i+1),
+  parentId:i?'m'+(i-1):null,relation:'',url:'https://www.youtube.com/shorts/bigVid'+String(i).padStart(5,'0'),startSeconds:10,endSeconds:30,
+  mediaMetadata:{title:'큰 트리 영상 '+i,vertical:true},x:null,y:null,rot:0,color:'rose',keywords:[],createdAt:time,links:[]}));
+ return {id:'t1',title:'별빛 공개 트리',subject:'시험 트리',coverMomentId:'',coverDesign:'',inbox:false,createdAt:time,updatedAt:time,moments,
+  edges:moments.slice(1).map((m,i)=>({id:'e'+(i+1),kind:'parent',from:moments[i].id,to:m.id,reason:''}))};
+}
+async function openOwn(page,base,hash,file,ready,first=false){
+ if(first)await page.goto(base+'/v41/?account=1'+hash,{waitUntil:'domcontentloaded'});
+ else await page.evaluate(h=>{location.hash=h;},hash);
+ await page.waitForFunction(f=>{const v=document.querySelector('#view');return window.LT41?.source==='server'&&v&&!v.hidden&&v.contentDocument?.readyState==='complete'&&v.contentWindow?.location?.pathname?.endsWith(f);},file,{timeout:25000});
+ const frame=page.frames().find(f=>f.url().includes(file));
+ if(ready)await frame.waitForFunction(ready,null,{timeout:15000});
+ return frame;
+}
+const OWN_ANY='.lt-same-moment-trigger,.lt-same-moment-book-slot,.lt-same-moment-window-slot';
+const shortsItem=(i,shareId)=>({id:'m'+i,videoId:pubVideo(i),shareId,treeTitle:'별빛 공개 트리',title:'순간 '+(i+1),
+ url:'https://www.youtube.com/shorts/'+pubVideo(i),thumbnail:'https://i.ytimg.com/vi/'+pubVideo(i)+'/hqdefault.jpg',
+ note:'',emotion:'설렘',date:'2026-12-0'+(i+1),keywords:[],startSeconds:10,endSeconds:30,aiTester:false});
+
+test('#1865 own public tree: tree, board and map details and my shorts show the line; private trees ask nothing; a 300-moment board asks only the opened moment',
+ {skip:REQUIRE?false:skip,timeout:240000},async()=>{
+ if(skip)assert.fail(skip);
+ const server=await serve({});
+ const browser=await chromium.launch({headless:true});
+ const base='http://127.0.0.1:'+server.address().port;
+ const MINE=[{treeId:'t1',shareId:PUB,url:'/t/'+PUB}];
+ try{
+  // 1) 공개 트리: 트리 → 보드 → 지도를 한 탭에서 차례로 연다. 공개 주소는 한 번만 묻는다.
+  {
+   const calls=[],address=[];const ctx=await shellContext(browser,{width:1440,height:900,calls,member:true,mine:MINE,address});
+   try{
+    const page=await ctx.newPage();
+    const tree=await openOwn(page,base,'#my/tree?tree=t1','track61-tree.html',null,true);
+    await tree.locator('[data-id="m1"]').first().click({force:true});
+    const treeLine=tree.locator('#treeDetail .lt-same-moment-trigger:not([hidden])');
+    await treeLine.waitFor({state:'attached',timeout:15000});
+    assert.equal(await treeLine.textContent(),LINE,'own tree detail');
+    const board=await openOwn(page,base,'#my/board?tree=t1&moment=m1','track58-pinboard.html',()=>typeof window.selectMoment==='function'&&typeof window.openViewer==='function');
+    await board.evaluate(()=>window.selectMoment('m1'));
+    const boardLine=board.locator('#detail.open .lt-same-moment-trigger:not([hidden])');
+    await boardLine.waitFor({state:'attached',timeout:15000});
+    assert.equal(await boardLine.textContent(),LINE,'own board detail');
+    await board.evaluate(()=>window.openViewer('m1'));
+    await board.locator('.lt-lightbox .lt-same-moment-trigger:not([hidden])').waitFor({state:'attached',timeout:15000});
+    await page.keyboard.press('Escape');
+    const map=await openOwn(page,base,'#my/network?tree=t1','track56-network.html',()=>!!window.__lt?.selectMoment&&!!window.__lt?.nodes?.length);
+    await map.evaluate(()=>window.__lt.selectMoment(window.__lt.nodes.find(n=>n.kind==='moment'&&n.id==='m1'),true));
+    const mapLine=map.locator('#detail.open .lt-same-moment-trigger:not([hidden])');
+    await mapLine.waitFor({state:'attached',timeout:15000});
+    assert.equal(await mapLine.textContent(),LINE,'own map detail');
+    assert.equal(address.length,1,'one address read for the whole tab');
+    assert.equal(calls.includes('m2'),false,'a moment that was never opened is never asked');
+    assert.ok(calls.every(id=>/^m[01]$/.test(id)),'only opened moments are asked: '+calls.join(','));
+   }finally{await ctx.close();}
+  }
+  // 2) 나만 보기·비공개 트리: 트리·보드·지도 어디서 순간을 열어도 줄도 요청도 0건.
+  {
+   const calls=[];const ctx=await shellContext(browser,{width:1440,height:900,calls,member:true,mine:[]});
+   try{
+    const page=await ctx.newPage();
+    const tree=await openOwn(page,base,'#my/tree?tree=t1','track61-tree.html',null,true);
+    await tree.locator('[data-id="m1"]').first().click({force:true});
+    await tree.locator('#treeDetail:not([hidden])').waitFor({state:'visible',timeout:15000});
+    await page.waitForTimeout(600);
+    assert.equal(await tree.evaluate(s=>document.querySelectorAll(s).length,OWN_ANY),0,'private tree detail has no line');
+    const board=await openOwn(page,base,'#my/board?tree=t1&moment=m1','track58-pinboard.html',()=>typeof window.selectMoment==='function'&&typeof window.openViewer==='function');
+    await board.evaluate(()=>{window.selectMoment('m1');window.openViewer('m1');});
+    await board.locator('.lt-lightbox').waitFor({state:'attached',timeout:15000});
+    await page.waitForTimeout(600);
+    assert.equal(await board.evaluate(s=>document.querySelectorAll(s).length,OWN_ANY),0,'private board has no line');
+    await page.keyboard.press('Escape');
+    const map=await openOwn(page,base,'#my/network?tree=t1','track56-network.html',()=>!!window.__lt?.selectMoment&&!!window.__lt?.nodes?.length);
+    await map.evaluate(()=>window.__lt.selectMoment(window.__lt.nodes.find(n=>n.kind==='moment'&&n.id==='m1'),true));
+    await map.locator('#detail.open').waitFor({state:'attached',timeout:15000});
+    await page.waitForTimeout(600);
+    assert.equal(await map.evaluate(s=>document.querySelectorAll(s).length,OWN_ANY),0,'private map has no line');
+    assert.deepEqual(calls,[],'private trees ask the server nothing');
+   }finally{await ctx.close();}
+  }
+  // 3) 순간 300개 공개 보드: 보이지 않는 카드까지 한꺼번에 묻지 않는다 — 연 순간 하나에 요청 하나.
+  {
+   const calls=[],address=[];const ctx=await shellContext(browser,{width:1440,height:900,calls,member:true,mine:MINE,address,ownTree:bigOwnTree});
+   try{
+    const page=await ctx.newPage();
+    const board=await openOwn(page,base,'#my/board?tree=t1&moment=m250','track58-pinboard.html',()=>typeof window.selectMoment==='function',true);
+    await board.evaluate(()=>window.selectMoment('m250'));
+    await board.locator('#detail.open .lt-same-moment-trigger:not([hidden])').waitFor({state:'attached',timeout:15000});
+    await page.waitForTimeout(800);
+    assert.ok(calls.includes('m250'),'the opened card is asked');
+    assert.ok(calls.length<=2,'300 moments, only the opened card(s) are asked: '+calls.length);
+    assert.equal(address.length,1);
+   }finally{await ctx.close();}
+  }
+  // 4) 쇼츠 '내 순간': 공개 트리 순간은 정보 칸에 줄, 공유만 남은 나만 보기 트리 순간은 줄도 요청도 없다.
+  {
+   const calls=[],address=[];
+   const myMoments=[shortsItem(1,PUB),shortsItem(2,'q'.repeat(24))];
+   const ctx=await shellContext(browser,{width:1440,height:900,calls,member:true,mine:MINE,address,myMoments});
+   try{
+    await ctx.addInitScript(()=>{try{localStorage.setItem('lt41.momentScope',JSON.stringify({scope:'mine',shareId:''}));localStorage.setItem('lt41.momentInfoOpen','1');}catch{}});
+    const page=await ctx.newPage();
+    await page.goto(base+'/v41/?account=1#explore/moments',{waitUntil:'domcontentloaded'});
+    // 무대 표시는 영상 id다(순간 id가 아니다).
+    await page.locator('#community-moments-panel .moments-stage[data-lt-moments-id="'+pubVideo(1)+'"]').waitFor({state:'attached',timeout:25000});
+    const line=page.locator('#community-moments-panel .moments-context .lt-same-moment-trigger:not([hidden])');
+    await line.waitFor({state:'attached',timeout:15000});
+    assert.equal(await line.textContent(),LINE,'my public moment shows the line in the info column');
+    assert.equal(await page.locator('.moments-card .lt-same-moment-trigger').count(),0,'never on the video');
+    await page.locator('#community-moments-panel .moments-step[aria-label="다음 순간"]').first().click();
+    await page.locator('#community-moments-panel .moments-stage[data-lt-moments-id="'+pubVideo(2)+'"]').waitFor({state:'attached',timeout:15000});
+    await page.waitForTimeout(800);
+    assert.equal(await page.locator('#community-moments-panel .moments-context .lt-same-moment-trigger:not([hidden])').count(),0,'a private tree moment shows no line');
+    assert.equal(calls.includes('m2'),false,'a private tree moment is never asked');
+    assert.deepEqual(calls.filter(id=>id==='m1'),['m1']);
+    assert.equal(address.length,1);
    }finally{await ctx.close();}
   }
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}

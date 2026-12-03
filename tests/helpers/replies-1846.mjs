@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
@@ -109,5 +110,5 @@ test('#1846 2단계 답글 — 트리·판 순간·쇼츠 댓글 창에서 열�
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth),0,tag+' 가로 넘침 0');
    }finally{await ctx.close();}
   }
- }finally{await browser.close();await new Promise(done=>server.close(done));}
+ }finally{await closeAll(()=>browser.close(),()=>closeServer(server));}
 });

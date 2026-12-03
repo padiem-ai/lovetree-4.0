@@ -10,6 +10,7 @@ import {HANDLE_PATTERN,RESERVED_HANDLES,normalizeHandle} from './handles.js';
 import {refreshStageIndex} from './stage-index-refresh.js';
 import {sameMomentResult,sameMomentTrees} from './same-moment-service.js';
 import {createSocialAccess} from './social-access.js';
+import {isHiddenShare} from './hidden-share.js';
 import {FOLLOW_LIMIT} from './db/follows-postgres.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
 import {buildDiscoverSummary,discoverGroupLists} from './discover-card.js';
@@ -252,6 +253,28 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   },
   async sameMomentTrees({viewerSubjectId,shareId,momentId}){
    return sameMomentTrees(sameMomentRepo,{productId,viewerSubjectId,shareId,momentId});
+  },
+  // #1865 3단계(대표 결정 2026-12-03): 로그인한 주인이 자기 트리의 공개 주소를 읽는다. 내 화면은 이 주소로
+  // 같은 순간 공감 숫자를 묻는다. 공개 트리(공유가 살아 있고 공개 상태이며 운영 숨김이 아닌 트리)만 준다.
+  // 응답은 내 트리 id와 공개 주소뿐이다 — 제목·순간·다른 계정·나만 보기 트리는 넣지 않는다.
+  async myPublicTrees(subjectId){
+   const newest=new Map();
+   for(const row of await shareRepo.list({productId,subjectId,activeOnly:true})){
+    if(row?.subjectId!==subjectId||row.status!=='active'||!SHARE_ID.test(String(row.shareId||''))||!ITEM_ID.test(String(row.treeId||'')))continue;
+    const seen=newest.get(row.treeId);
+    if(!seen||String(row.createdAt||'')>String(seen.createdAt||''))newest.set(row.treeId,row);
+   }
+   if(!newest.size)return {trees:[]};
+   const publicIds=typeof visibilityRepo?.publicTreeIds==='function'
+    ?await visibilityRepo.publicTreeIds({productId,subjectId,treeIds:[...newest.keys()]}):null;
+   const trees=[];
+   for(const [treeId,row] of newest){
+    const open=publicIds?publicIds.has(treeId)
+     :!visibilityRepo||(await visibilityRepo.get({productId,subjectId,treeId})).visibility==='public';
+    if(!open||await isHiddenShare(communityRepo,{productId,shareId:row.shareId,subjectId,treeId}))continue;
+    trees.push({treeId,shareId:row.shareId,url:'/t/'+row.shareId});
+   }
+   return {trees};
   },
   async stageDetail({viewerSubjectId,stageId,currentShareId,afterShareId}){
    if((currentShareId&&!SHARE_ID.test(currentShareId))||(afterShareId&&!SHARE_ID.test(afterShareId))){
@@ -820,6 +843,8 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner'),followOnly:query.get('scope')==='follow'}),headers:NO_STORE};}
   if(path==='/api/community/stats'&&method==='GET'){return {status:200,body:await service.discoverTotals(),headers:{...NO_STORE,'cache-control':'public, max-age=60'}};}
   if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||'',followOnly:query.get('scope')==='follow'}),headers:NO_STORE};}
+  // #1865 3단계: 내 트리의 공개 주소 — 로그인 전용, 본인 것만(요청 인자로 다른 계정을 고르지 못한다).
+  if(path==='/api/community/me/public-trees'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.myPublicTrees(who.subjectId),headers:NO_STORE};}
   // #1356 2단계 '내 순간': 로그인 전용. 본인 작업공간의 세로 순간만 준다(타인 지정 인자는 무시).
   if(path==='/api/community/me/moments'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.myMoments(who.subjectId,{limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean)}),headers:NO_STORE};}
   if(path==='/api/community/me/blocks'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.blockedOwners(who.subjectId),headers:NO_STORE};}
