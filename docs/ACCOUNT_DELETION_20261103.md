@@ -33,6 +33,17 @@
   처음과 같은 이메일 확인을 더는 만들 수 없기 때문이다(예전에는 다시 시도하면 고정 문구와 견주어 "아무것도 지워지지
   않았습니다"로 막혔다). 자료를 지우기 전의 첫 시도는 위 확인 값이 그대로 엄격하다. 연결 조회(prepare)에서 실패하면
   아직 아무것도 지우지 않았으므로 확인 값도 첫 시도처럼 대조한다. 확인 값이 틀리면 글자 수가 같아도 400이다(바이트 길이로 비교).
+- **공통 계정 마지막 정리만 남은 탈퇴(#1977 두 번째 항목).** 마지막 연결 해제(Control Plane이 공통 계정을 파기)는 됐는데 Auth 최종 파기
+  (`/internal/account-delete/complete`)가 오류·시간 초과로 실패하면, Auth 잠금을 풀고 503 `shared_account_final_pending`
+  ("탈퇴가 거의 끝났어요 … 마지막 정리를 다시 해 주세요")으로 답한다. 이때 러브트리 자료·연결·Control Plane 공통 계정은 이미 없고
+  Auth 로그인 매핑만 남는다. 같은 단추를 다시 누르면 탈퇴 기록이 있고 남은 제품 연결이 **하나도 없으므로** 자료 삭제·연결 해제는
+  건너뛰고 Auth 최종 파기만 새 잠금으로 다시 한다(prepare → complete). Auth는 새 잠금으로 다시 부르는 최종 처리를 받고, 이미 파기된
+  계정이면 아무것도 더 지우지 않고 같은 성공으로 답한다(padiem-auth `finalizeAccountDeletion`, #7648 — Chat도 같은 재시도를 쓴다, #7604).
+  다른 제품 연결이 남아 있으면 공통 계정은 지우지 않는다(끝난 탈퇴로 본다). 설정 창을 다시 열면 `GET /api/account`가
+  `pendingFinal: true`를 알려 주고 화면은 '마지막 정리 다시 하기'를 보인다. Control Plane이 해제 요청에 '이미 없음'
+  (`removed:false, already_deleted:true, common_account_deleted:true`)으로 답해도 성공으로 보고 Auth 최종 파기로 넘어간다.
+  러브트리는 Auth 최종 파기가 끝났는지 읽을 수 없으므로, 다 끝난 뒤에도 옛 access 토큰(최대 15분)으로 설정을 열면 같은 안내가 보이며
+  눌러도 Auth가 같은 성공으로 답할 뿐 더 지워지는 것은 없다.
 - 관리자 차단: `lovetree_product_roles`에 `admin` 행이 있는 계정은 403
   `account_delete_admin_blocked`. 역할 판정은 요청마다 신원에 견주어 다시 확인한다(기존 `admin-roles.js`).
   공통 전체 탈퇴 요청은 Chat에서만 제공하며 Chat 중앙 관리자 이메일·`platform_admin_roles`도 차단한다.
@@ -178,6 +189,8 @@ revision을 1 올려 저장한다. 기존 저장과 같은 revision CAS·클레�
 - (j) 서명된 내부 삭제는 러브트리 자료만 지우고 중복·재생 요청을 거부
 - (k) 다른 서비스 연결이 남으면 유지하고 마지막 연결은 Auth 사전 폐기→Control Plane 해제→Auth 최종 파기 순서로 처리
 - (l) Control Plane 해제 실패 시 Auth 잠금을 해제하고 공통 계정을 보존해 재시도 가능
+- (m) 마지막 연결 해제 뒤 Auth 최종 파기가 실패(오류·시간 초과)하면 다시 시도는 자료 삭제·연결 해제 없이 Auth 최종 파기만 새 잠금으로 다시 하고,
+  설정 창을 다시 열면 `pendingFinal`을 알린다(#1977 두 번째 항목)
 
 #1915에서 더한 시험:
 

@@ -154,10 +154,12 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
       if (path === '/api/account') {
         if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
         if (await account.isDeleted(verified)) {
-          // 자료가 지워진 계정: 이 제품 연결이 남아 있으면 이어서 끝낼 탈퇴다(#1977). 연결까지 풀렸으면 옛 세션은 막는다.
-          const pending = accountDeleteWorkflow ? await accountDeleteWorkflow.pendingUnlink(verified) : false;
-          if (!pending) throw new ApiError(401, 'account_deleted', '탈퇴한 계정이라 이 서비스에 접근할 수 없어요.');
-          return { status: 200, body: { ...(await account.describe(verified)), pendingUnlink: true }, headers: ACCOUNT_NO_STORE };
+          // 자료가 지워진 계정: 이 제품 연결이 남아 있으면 이어서 끝낼 탈퇴다(#1977). 연결이 하나도 남지 않았으면
+          // 공통 계정 마지막 정리만 남았을 수 있다(#1977 두 번째 항목). 다른 제품 연결만 남았으면 끝난 탈퇴라 옛 세션은 막는다.
+          const step = accountDeleteWorkflow ? await accountDeleteWorkflow.resumeStep(verified) : null;
+          if (!step) throw new ApiError(401, 'account_deleted', '탈퇴한 계정이라 이 서비스에 접근할 수 없어요.');
+          const resume = step === 'unlink' ? { pendingUnlink: true } : { pendingFinal: true };
+          return { status: 200, body: { ...(await account.describe(verified)), ...resume }, headers: ACCOUNT_NO_STORE };
         }
         return { status: 200, body: await account.describe(verified), headers: ACCOUNT_NO_STORE };
       }
