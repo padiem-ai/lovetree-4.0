@@ -97,6 +97,11 @@ if [[ -f "$source_root/tools/relink-opinion-author.mjs" ]]; then
   install -d -m 0755 "$app/tools"
   install -m 0644 "$source_root/tools/relink-opinion-author.mjs" "$app/tools/relink-opinion-author.mjs"
 fi
+# #2010: AI 고객 페르소나 키 발급·끊기 운영 도구(키 원문은 화면에 찍지 않고 지정한 파일에만 쓴다).
+if [[ -f "$source_root/tools/persona-key.mjs" ]]; then
+  install -d -m 0755 "$app/tools"
+  install -m 0644 "$source_root/tools/persona-key.mjs" "$app/tools/persona-key.mjs"
+fi
 install -m 0644 "$source_root/package.json" "$app/package.json"
 install -m 0644 "$source_root/package-lock.json" "$app/package-lock.json"
 install -m 0644 "$here/check_config.mjs" "$app/check_config.mjs"
@@ -111,6 +116,7 @@ chmod a+r "$app/check_config.mjs" "$app/preflight_imports.mjs" "$app/package.jso
 if [[ -f "$app/tools/env-file.mjs" ]]; then chmod a+r "$app/tools/env-file.mjs"; fi
 if [[ -f "$app/tools/ops-reply.mjs" ]]; then chmod a+r "$app/tools/ops-reply.mjs"; fi
 if [[ -f "$app/tools/relink-opinion-author.mjs" ]]; then chmod a+r "$app/tools/relink-opinion-author.mjs"; fi
+if [[ -f "$app/tools/persona-key.mjs" ]]; then chmod a+r "$app/tools/persona-key.mjs"; fi
 # 사전점검: server/index.js의 import 그래프가 실제 파일로 해석되는지 확인한다.
 # 누락된 파일(src/domain.js 등)이 있으면 ESM 로더가 ERR_MODULE_NOT_FOUND를 낸다.
 # 이 시점에 설치를 중단해야 systemd가 재시작 루프에 빠지지 않는다(2026-10-28 재발 방지).

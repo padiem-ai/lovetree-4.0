@@ -152,6 +152,12 @@ test('D3: 결과가 있어도 미리보기는 닫혀 있고, 카드를 누를 �
   } finally { loading.restore(); }
 });
 
+// #1443 3단계(11-27 결정 7): 즐겨찾기는 ♡ 줄의 ⋯ 안 맨 위로 옮겼다 — 단추와 바로 아래 안내 칸 묶음(community-fav-wrap)은 그대로다.
+const favWrapOf = (body) => body.children.find(node => node.className === 'community-preview-actions')
+  .children.find(node => node.className === 'community-more-menu')
+  .children.find(node => node.className === 'community-more-panel')
+  .children.find(node => node.className === 'community-fav-wrap');
+
 // #824 결정 7·1·2(2026-11-18): 3 미만 숫자 숨김 · 이번 주 담은 수 · '많이 담긴 순' 정렬.
 test('#824: 3 미만 숫자는 라벨만 남기고, 3부터 숫자가 보인다', async () => {
   const small = communityHarness({ items: [{ ...COMMUNITY_ITEM, stats: { ...COMMUNITY_ITEM.stats, favorites: 0, hearts: 2, weeklyFavorites: 2 } }] });
@@ -163,7 +169,7 @@ test('#824: 3 미만 숫자는 라벨만 남기고, 3부터 숫자가 보인다'
     assert.doesNotMatch(meta, /이번 주/, '이번 주 2명도 숨긴다');
     card.onclick();
     const body = small.get('community-preview').children.find(node => node.className === 'community-preview-body');
-    const fav = body.children.find(node => node.className === 'community-preview-actions').children.find(node => node.className === 'community-fav-wrap').children[0].textContent;
+    const fav = favWrapOf(body).children[0].textContent;
     assert.equal(fav, '즐겨찾기', '즐겨찾기 0은 라벨만 남긴다');
     const previewMeta = body.children.find(node => node.className === 'community-preview-meta').textContent;
     assert.doesNotMatch(previewMeta, /공감 2/);
@@ -177,7 +183,7 @@ test('#824: 3 미만 숫자는 라벨만 남기고, 3부터 숫자가 보인다'
     assert.match(meta, /이번 주 5명/, '이번 주 담은 수는 3 이상일 때 따라온다');
     card.onclick();
     const body = big.get('community-preview').children.find(node => node.className === 'community-preview-body');
-    const fav = body.children.find(node => node.className === 'community-preview-actions').children.find(node => node.className === 'community-fav-wrap').children[0].textContent;
+    const fav = favWrapOf(body).children[0].textContent;
     assert.equal(fav, '즐겨찾기 3', '즐겨찾기 3은 숫자를 보여 준다');
   } finally { big.restore(); }
 });
@@ -223,13 +229,12 @@ test('#824·#903: 가입 7일 미만이 담기를 누르면 안내가 단추 바
     const card = h.get('community-list').children.find(node => node.dataset.shareId === 's1');
     card.onclick();
     const body = h.get('community-preview').children.find(node => node.className === 'community-preview-body');
-    const fav = body.children.find(node => node.className === 'community-preview-actions').children.find(node => node.className === 'community-fav-wrap').children.find(node => node.dataset.communityAction === 'favorite');
+    const fav = favWrapOf(body).children.find(node => node.dataset.communityAction === 'favorite');
     assert.equal(fav.textContent, '즐겨찾기 5', '누르기 전에는 담지 않은 상태다');
     // #903: 안내 칸은 담기 단추 묶음 안에서 담기 단추 바로 다음 자리다 — 막히기 전에는 숨어 있다.
     // (#903 후속 2026-11-22: 반응 칩이 펼쳐져도 안내가 담기 단추 바로 다음 줄에 오게, 담기 단추 전용 아래칸(community-fav-wrap)으로 옮겼다.)
     const noteOf = (nowBody) => {
-      const nowActions = nowBody.children.find(node => node.className === 'community-preview-actions');
-      const nowFavWrap = nowActions.children.find(node => node.className === 'community-fav-wrap');
+      const nowFavWrap = favWrapOf(nowBody);
       const nowFav = nowFavWrap.children.find(node => node.dataset.communityAction === 'favorite');
       return nowFavWrap.children[nowFavWrap.children.indexOf(nowFav) + 1];
     };
@@ -251,13 +256,13 @@ test('#824·#903: 가입 7일 미만이 담기를 누르면 안내가 단추 바
     fav.onclick();
     await new Promise((r) => setTimeout(r, 0));
     const body2 = h.get('community-preview').children.find(node => node.className === 'community-preview-body');
-    const fav2 = body2.children.find(node => node.className === 'community-preview-actions').children.find(node => node.className === 'community-fav-wrap').children.find(node => node.dataset.communityAction === 'favorite');
+    const fav2 = favWrapOf(body2).children.find(node => node.dataset.communityAction === 'favorite');
     assert.equal(fav2.textContent, '✓ 즐겨찾기 6', '성공한 담기는 하트 상태를 바꾼다');
     assert.equal(noteOf(body2).hidden, true, '담기에 성공하면 안내 칸은 다시 숨는다');
     // #1929 3번: 투표 막힘이 아닌 실패(서버 고장)도 누른 단추 아래 안내 칸에 보인다 — 맨 아래 상태 줄에만 두면
     // 위쪽 단추를 눌러도 아무 변화가 없어 보인다(예전에는 상태 줄로만 내렸다).
     failFavorite = 'server';
-    const fav3 = body2.children.find(node => node.className === 'community-preview-actions').children.find(node => node.className === 'community-fav-wrap').children.find(node => node.dataset.communityAction === 'favorite');
+    const fav3 = favWrapOf(body2).children.find(node => node.dataset.communityAction === 'favorite');
     fav3.onclick();
     await new Promise((r) => setTimeout(r, 0));
     const failedNote = noteOf(h.get('community-preview').children.find(node => node.className === 'community-preview-body'));

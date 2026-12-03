@@ -1,18 +1,38 @@
 import {workspaceSkeletonOk} from './workspace-guard.mjs';
 import {isVisitMode} from './visit-mode.mjs';
 export const DEFAULT_REQUEST_TIMEOUT_MS = 8_000;
+// #2001: 계정 확인 요청의 시간 제한. 이 안에 답이 없으면 확인하지 못한 것으로 보고 지금처럼 표식 계정의 저장본을 그린다.
+export const SUBJECT_TIMEOUT_MS = 1_500;
+// 화면 모듈이 뜨기 전에 index.html 의 작은 스크립트가 미리 보낸 계정 확인 요청의 답(window.__lt41EarlySubject). 한 번만, 15초 안에 쓴다.
+const EARLY_SUBJECT_MAX_AGE_MS = 15_000;
+function takeEarlySubject() {
+  try {
+    const early = globalThis.__lt41EarlySubject;
+    delete globalThis.__lt41EarlySubject;
+    if (!early || typeof early.done?.then !== 'function' || !(Date.now() - early.at <= EARLY_SUBJECT_MAX_AGE_MS)) return null;
+    return early.done;
+  } catch { return null; }
+}
 
 export function guardVisitWrite(path, init = {}) {
   const method = String(init.method || 'GET').toUpperCase();
   if (['GET', 'HEAD', 'OPTIONS'].includes(method) || (!isVisitMode() && globalThis.LT41_VISIT_READ_ONLY !== true)) return null;
-  const social = /^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/(?:moments\/([A-Za-z0-9_-]{1,80})\/)?(reaction|favorite|comments)(?:\/([A-Za-z0-9_-]{1,80}))?(\?kind=[a-z]+)?$/.exec(path);
-  if (social && globalThis.LT41?.visitReadOnly && globalThis.LT41.tree?.id === social[1]
-      && /^(?:#visit\/[A-Za-z0-9_-]{20,64}\/|#u\/)/.test(globalThis.location?.hash||'')) {
+  const social = /^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/(?:moments\/([A-Za-z0-9_-]{1,80})\/)?(reaction|favorite|comments|report|block)(?:\/([A-Za-z0-9_-]{1,80}))?(\?kind=[a-z]+)?$/.exec(path);
+  // 안쪽 화면(책의 무대 한 표)은 같은 출처의 셸 창이 방문 상태와 주소를 가진다.
+  let host = globalThis;
+  try { if (globalThis.parent && globalThis.parent !== globalThis && globalThis.parent.LT41) host = globalThis.parent; } catch { /* 다른 출처면 자기 창 */ }
+  const visiting = !!host.LT41?.visitReadOnly && /^(?:#visit\/[A-Za-z0-9_-]{20,64}\/|#u\/)/.test(host.location?.hash||'');
+  if (social && visiting && host.LT41.tree?.id === social[1]) {
     const [, , moment, action, comment, query] = social;
     if (action === 'comments' && !query && (comment ? ['PATCH','DELETE'].includes(method) : method === 'POST')) return null;
     if (action === 'reaction' && !comment && ['PUT','DELETE'].includes(method) && (!query || method === 'DELETE')) return null;
     if (action === 'favorite' && !moment && !comment && !query && ['PUT','DELETE'].includes(method)) return null;
+    // #1443 3단계: 옛 미리보기 창의 ⋯(신고·이 공개자 숨기기)가 방문 화면 창으로 왔다 — 방문한 그 트리에만, 방문자 자신의 행동으로.
+    if (['report','block'].includes(action) && !moment && !comment && !query && method === 'POST') return null;
   }
+  // 무대 한 표(11-27 결정 8)와 '이 기록자 안 보기'는 방문자 자신의 표·목록이다. 방문한 트리의 기록은 바꾸지 않는다.
+  if (visiting && ['PUT','DELETE'].includes(method)
+      && (/^\/api\/community\/stages\/[A-Za-z0-9_-]{1,128}\/vote$/.test(path) || /^\/api\/community\/me\/viewer-hides\/(?:tree|moment|owner)\/[^/?#]{1,256}$/.test(path))) return null;
   if (method === 'POST' && /^\/api\/visits\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/save$/.test(path)) return null;
   if (['PUT','DELETE'].includes(method)&&/^\/api\/community\/follows\/[A-Za-z0-9_-]{3,20}$/.test(path)
       &&globalThis.LT41?.visitReadOnly&&/^(?:#visit\/[A-Za-z0-9_-]{20,64}\/|#u\/)/.test(globalThis.location?.hash||'')) return null;
@@ -160,6 +180,13 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
     }, { requiresRevision: true, keepalive: options?.keepalive === true }),
     logout: () => call('/auth/logout', { method: 'POST', headers: { accept: 'application/json' } }),
     account: () => call('/api/account', { method: 'GET', headers: { accept: 'application/json' } }),
+    // #2001: 저장본을 그리기 전에 "지금 세션이 어느 계정인지"만 묻는다(작업공간을 읽지 않는다). 시간 제한은 부르는 쪽이 정한다.
+    subject: async (requestTimeout = SUBJECT_TIMEOUT_MS) => {
+      // 미리 보낸 요청의 답이 있으면 그것을 쓴다. 401 만 로그인 갱신 길을 거치는 보통 요청으로 한 번 더 묻는다(접근 쿠키가 만료됐어도 갱신하면 살아난다).
+      const early = takeEarlySubject();
+      if (early) { const answer = await early.catch(() => null); if (answer && answer.status !== 401) return answer; }
+      return call('/api/subject', { method: 'GET', headers: { accept: 'application/json' } }, { requestTimeout });
+    },
     handle: () => call('/api/account/handle', { method: 'GET', headers: { accept: 'application/json' } }),
     setHandle: value => call('/api/account/handle', {
       method: 'PUT', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ handle: value })

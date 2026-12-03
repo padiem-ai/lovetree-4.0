@@ -4,6 +4,8 @@ import { diffWorkspaceDelta, createSyncController } from '../public/v41/sync-con
 import { createMemberSession, memberPrefs } from '../public/v41/member-session.mjs';
 import { createPreviewGate, PREVIEW_WAIT_MS } from '../public/v41/shell/preview-gate.mjs';
 import { createBootRuntime } from '../public/v41/shell/boot-runtime.mjs';
+// #2022: 기본은 올리기 꺼짐이다. 이 파일의 보관 파일 시험은 올리기를 켰을 때의 동작을 본다.
+globalThis.LT41_UPLOADS_ENABLED = true;
 import { shelfBook, bookMeta, COVER_PALETTE } from '../public/v41/views/shelf/shelf-model.mjs';
 import { buildOpenPreview } from '../public/v41/workspace-preview.mjs';
 import { createWorkspaceApi } from '../public/v41/api.mjs';
@@ -232,6 +234,16 @@ function oldGuard(value, now) {
   }
   return { state, skipped, repaired, unreadable };
 }
+// #2049: 상한(MAX_TREES)을 넘는 문서에서 예전 가드가 내는 결과. 예전 가드를 그대로 돌리면 트리마다 앞선 트리까지 다시 검증해
+// (#1964로 상한이 10,000이 된 뒤) 트리 1만 개의 제곱 — 이 시험 하나에 3~4분이 들었다. 그 경우 예전 가드의 결과는 정해져 있다:
+// 서로 다른 정상 트리는 상한까지 모두 읽고, 그 뒤 트리는 상한을 넘었다는 같은 이유로 뺀다. 같은 값을 검증 두 번으로 만든다.
+function oldGuardPastCap(value) {
+  const state = validateState({ version: 1, trees: value.trees.slice(0, MAX_TREES), prefs: value.prefs });
+  let reason = null;
+  try { validateState({ version: 1, trees: value.trees.slice(0, MAX_TREES + 1), prefs: value.prefs }); }
+  catch (error) { reason = error?.message || '트리 데이터가 올바르지 않아요.'; }
+  return { state, skipped: value.trees.slice(MAX_TREES).map(tree => ({ id: tree.id, reason })), repaired: [], unreadable: null };
+}
 
 test('#1871 가드: 트리마다 한 번만 검증해도 예전 가드와 결과가 같다(같은 id·inbox·어긋난 트리·상한)', () => {
   const now = '2026-12-01T00:00:00.000Z';
@@ -254,7 +266,8 @@ test('#1871 가드: 트리마다 한 번만 검증해도 예전 가드와 결과
     '객체 아님': null
   };
   for (const [name, input] of Object.entries(cases)) {
-    const wanted = oldGuard(structuredClone(input), now);
+    // 상한을 넘는 경우는 예전 가드의 결과를 바로 만든다(같은 값임을 예전 가드로 한 번 확인했다 — PR #2049 본문).
+    const wanted = name === '한도 넘는 트리' ? oldGuardPastCap(structuredClone(input)) : oldGuard(structuredClone(input), now);
     const got = guardWorkspaceState(structuredClone(input), { now });
     assert.deepEqual(got.state.trees, wanted.state.trees, `${name}: 트리`);
     assert.deepEqual(got.skipped, wanted.skipped, `${name}: 뺀 트리`);
@@ -727,7 +740,8 @@ test('#1871 첫 열기(세션): 작은 계정은 요청 한 번, 미리보기를
   const painted = [];
   const second = open({ api: small.api, cacheStorage: cache, openTreeId: () => null, onState: state => painted.push(state) });
   await second.start();
-  assert.deepEqual(small.requests, ['GET /api/workspace'], '저장본으로 그린 뒤에는 전체 읽기만 한다');
+  // #2001: 저장본을 그리기 전에 "지금 세션이 그 계정이다"를 확인하는 요청이 한 번 앞선다(진짜 서버 길로 /api/subject 가 usr_x 를 답한다).
+  assert.deepEqual(small.requests, ['GET /api/subject', 'GET /api/workspace'], '저장본으로 그리기 전에 계정 확인 한 번, 그 뒤에는 전체 읽기만 한다');
   assert.equal(painted.length, 2, '저장본 한 번, 서버본 한 번');
   // 로그아웃(401): 한 번만 묻고 로그인 안내로 간다.
   const asked = [];
@@ -1204,7 +1218,9 @@ test('#1914 응답 끊김: 답을 기다리는 중에 고치고 탭이 숨었어
   assert.equal(draftStorage.length, 1);
   held.release();
   await saving;
-  assert.equal(a.session.status().phase, 'offline', '그 답은 끝내 오지 않았다');
+  assert.equal(a.writes()[0].answerLost, true, '그 답은 끝내 오지 않았다');
+  // #2028: 답을 기다리는 동안 고친 내용이 있으면 그 요청이 끝난 뒤 한 번 더 보낸다 — 답을 못 받은 요청이라 같은 키로 먼저 되묻고, 이어서 고친 내용을 보낸다.
+  assert.equal(a.session.status().phase, 'synced', '다시 시도를 누르지 않아도 되묻고 이어 보낸다');
   await a.save();
   assert.equal(a.session.status().phase, 'synced', '자기 저장과 충돌하지 않는다');
   const writes = a.writes();
@@ -1227,11 +1243,14 @@ test('#1914 응답 끊김: 되묻기까지 서버 오류면 더 붙잡지 않고
   add1914(a, h.x, '서버가 못 받는 편집'); await a.save();
   assert.equal(a.session.status().phase, 'rejected');
   add1914(a, h.x, '고친 편집'); await a.save();
-  assert.equal(a.session.status().phase, 'rejected', '되묻기도 실패했다');
+  assert.equal(a.writes()[1].status, 500, '되묻기도 실패했다');
   assert.equal(a.writes()[1].key, a.writes()[0].key, '한 번은 같은 키로 되묻는다');
+  // #2028: 되묻느라 싣지 못한 고친 내용은 그 되묻기가 끝난 뒤 한 번 더 보낸다(다시 시도를 기다리지 않는다).
+  assert.equal(a.session.status().phase, 'synced', '되묻기가 실패하면 고친 내용을 새 요청으로 곧바로 한 번 보낸다');
   await a.save();
   assert.equal(a.session.status().phase, 'synced', '그 뒤에는 지금 화면의 내용을 보낸다');
   assert.notEqual(a.writes()[2].key, a.writes()[0].key);
+  assert.equal(a.writes().length, 3, '같은 본문을 다시 보내지 않는다');
   const saved = await h.stored();
   assert.deepEqual(shape1914(saved.doc.trees), [['엑스', '서버가 못 받는 편집', '고친 편집'], ['와이']]);
   assert.deepEqual(shape1914(a.session.state().trees), shape1914(saved.doc.trees));

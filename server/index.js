@@ -39,7 +39,6 @@ import { createFeedbackService, createFeedbackHandler } from './feedback-service
 import { createOpsNotifier } from './ops-notify.js';
 import { createYoutubeOembedHandler } from './youtube-oembed.js';
 import { createSharedAccessAuth } from './padiem-access-auth.mjs';
-import { ApiError } from './errors.js';
 import { createAccountRepo } from './db/account-postgres.js';
 import { createHandleRepo } from './db/handles-postgres.js';
 import { createHandleService } from './handles.js';
@@ -55,6 +54,8 @@ import { createRateLimiter } from './rate-limit.js';
 import { createRateLimitRepo } from './db/rate-limit-postgres.js';
 import { createNoticeRepo } from './db/notice-postgres.js';
 import { createNoticeService, createNoticeHandler } from './notice-service.js';
+import { createPersonaKeyRepo } from './db/persona-keys-postgres.js';
+import { createPersonaKeyService, createPersonaKeyHandler, createPersonaSessionAuth, withPersonaGuard } from './persona-key.js';
 
 const {
   LOVETREE_DATABASE_URL = '',
@@ -76,8 +77,8 @@ if (!LOVETREE_DATABASE_URL) throw new Error('LOVETREE_DATABASE_URL가 필요합�
 
 // #7944(대표 결정 11-24): 옛 로그인 경로(lovetree-auth-caller·lovetree-authority-caller)를 걷어 냈다.
 // 로그인·세션은 공용 로그인(auth.padiem.net)과 Pages 콜백(functions/_lib/shared-auth.mjs)만 쓴다.
-// 공용 접근 쿠키가 없는 요청은 옛 경로로 넘기지 않고 로그인 필요로 닫는다.
-const noLegacySession = async () => { throw new ApiError(401, 'unauthenticated', '로그인이 필요해요.'); };
+// 공용 접근 쿠키가 없는 요청은 옛 경로로 넘기지 않는다. 그 자리는 AI 고객 페르소나 키 세션(#2010)만 받고,
+// 키 세션 쿠키도 없으면 예전처럼 로그인 필요로 닫는다(createPersonaSessionAuth).
 const maxBodyBytes = Number(LOVETREE_MAX_BODY_BYTES || 0) || undefined;
 const pool = await createPool(LOVETREE_DATABASE_URL);
 // 2026-11-30 공개 아이디(핸들) — 공유·커뮤니티 서비스가 공개 응답에 owner.handle 로 쓴다.
@@ -138,7 +139,10 @@ const service = createWorkspaceService({
   onAccess: ({ subjectId }) => shareService.retryPendingVisibleSync(subjectId).catch(() => {}),
   rateLimiter
 });
-const authenticate = createSharedAccessAuth({ enabled: true, legacy: noLegacySession });
+// #2010: AI 고객 페르소나 키. 키 세션은 일반 회원과 같은 인증 사슬을 지나고, 막는 셋(비밀번호 바꾸기·탈퇴·결제)은
+// withPersonaGuard 한 곳에서 닫는다 — 탈퇴 전용 인증(accountDeleteAuthenticate)도 같은 함수라 함께 막힌다.
+const personaKeys = createPersonaKeyService({ repo: createPersonaKeyRepo(pool), admin, productId: LOVETREE_PRODUCT_ID });
+const authenticate = withPersonaGuard(createSharedAccessAuth({ enabled: true, legacy: createPersonaSessionAuth({ service: personaKeys, productId: LOVETREE_PRODUCT_ID }) }));
 // 계정 탈퇴 (2026-11-03). 파일 저장소는 미디어 경로와 같은 인스턴스를 쓴다 — 삭제가 같은 폴더를 정리한다.
 const mediaStore = process.env.LOVETREE_MEDIA_DIR ? createPrivateMediaStore({ directory: process.env.LOVETREE_MEDIA_DIR }) : null;
 const accountRepo = createAccountRepo(pool, { discoverProjection });
@@ -187,6 +191,13 @@ const storageHandler = createApiHandler({
   allowedOrigins: publicOrigins,
   proxyProofTrusted
 });
+const personaKeyHandler = createPersonaKeyHandler({
+  authenticate: guardedAuthenticate,
+  service: personaKeys,
+  admin,
+  productId: LOVETREE_PRODUCT_ID,
+  clientIpTrusted: proxyProofTrusted
+});
 const shareHandler = createShareHandler({
   visitProxyTrusted: proxyProofTrusted,
   proxyProofTrusted,
@@ -198,6 +209,8 @@ const shareHandler = createShareHandler({
 // #1098 2·3단계 — 순간 단위 ♡·댓글과 내 소식. 반응·댓글·신고 저장소에 순간 메서드·내 소식 메서드를 덧붙인 한 벌을
 // 세 서비스가 같이 쓰고, 내 소식 경로는 새 핸들러가, 순간 경로는 moment 핸들러가, 나머지 커뮤니티 경로는 기존
 // 핸들러가 그대로 맡는다(fallback — 분기는 각 핸들러 안에서).
+// 운영 알림 송신기 한 벌(#2039): 신고(커뮤니티)와 의견(피드백)이 함께 쓴다.
+const opsNotify = createOpsNotifier();
 const communityHandler = createMyNewsHandler({
  authenticate: guardedAuthenticate,
  service: createMyNewsService({communityRepo, workspaceRepo:repo, productId: LOVETREE_PRODUCT_ID, shareRepo, handleRepo}),
@@ -207,7 +220,7 @@ const communityHandler = createMyNewsHandler({
   service: createMomentCommunityService({
    rateLimiter, communityRepo,
    shareRepo, workspaceRepo: repo, visibilityRepo,
-   productId: LOVETREE_PRODUCT_ID, admin
+   productId: LOVETREE_PRODUCT_ID, admin, opsNotify
   }),
   productId: LOVETREE_PRODUCT_ID,
   fallback: createCommunityHandler({
@@ -217,7 +230,7 @@ const communityHandler = createMyNewsHandler({
     rateLimiter, communityRepo, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
     sameMomentRepo: createSameMomentRepo(pool),
     shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
-    productId: LOVETREE_PRODUCT_ID, admin, handleRepo, followRepo,
+    productId: LOVETREE_PRODUCT_ID, admin, handleRepo, followRepo, opsNotify,
     // 방문 모드(#1443 2단계) — 기존 공개 방문 읽기를 재사용하되 이 서비스의 주인 공개·차단 규칙을 먼저 적용.
     readVisit: input => shareService.readVisit(input.shareId, input.visitor),
     // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.
@@ -229,7 +242,6 @@ const communityHandler = createMyNewsHandler({
 });
 // 고객 의견 창구 (#540). 로그인·로그아웃 모두 받는다 — 그래서 인증 경계는 guardedAuthenticate를 그대로 쓰되,
 // 핸들러가 401을 '로그아웃'으로 받아들인다.
-const opsNotify = createOpsNotifier();
 const feedbackRepo = createFeedbackRepo(pool);
 const adminCustomersRepoForNames = createAdminCustomersRepo(pool);
 const feedbackOutbox = createFeedbackOutboxRepo(pool);
@@ -277,6 +289,8 @@ const youtubeOembedHandler = createYoutubeOembedHandler({ authenticate: guardedA
 const mediaHandler = createMediaHandler({
  authenticate: guardedAuthenticate, productId: LOVETREE_PRODUCT_ID,
  store: mediaStore,
+ // #2022: 기본 꺼짐. 운영 설정을 건드리지 않아도 새 업로드는 막힌다.
+ uploadsEnabled: process.env.LOVETREE_UPLOADS_ENABLED === '1',
  publicOrigin: process.env.LOVETREE_PUBLIC_ORIGIN,
  additionalPublicOrigins: (process.env.LOVETREE_ADDITIONAL_PUBLIC_ORIGINS || '').split(',').map(x=>x.trim()).filter(Boolean)
 });
@@ -285,6 +299,7 @@ const mediaHandler = createMediaHandler({
 const handlers = {
   trusted: (request) => request.path === '/internal/account/delete' ? trustedAccountDelete(request) : trustedAccountEmail(request),
   auth: () => retiredLogin(),
+  personaKey: (request) => personaKeyHandler(request),
   media: (request) => mediaHandler(request),
   share: (request) => shareHandler(request),
   community: (request) => communityHandler(request),

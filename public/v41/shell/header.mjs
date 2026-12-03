@@ -10,6 +10,8 @@ import {displayTreeTitle} from '../tree-name.mjs';
 import {settleHeaderAuth} from './header-initial.mjs';
 import {syncTopMenuCurrent} from './topmenu-current.mjs';
 import {personHash} from '../person-route.mjs';
+import {isVisitMode} from '../visit-mode.mjs';
+import {paintVisitMood,playVisitDoor,visitMoodOn,visitReturnHash} from '../visit-mood.mjs';
 
 export function createHeader(deps) {
   const {$} = deps;
@@ -37,8 +39,10 @@ function paintPublicFollow(){
 }
   // #465 4: 동그라미 깜빡임 — 계정 정보를 불러오는 동안 '나'였다가 글자로 바뀐다.
   // 저장본(#408)의 표시 이름과 직전에 그린 글자(localStorage 한 글자, 로그아웃 때 지움)로 먼저 그린다.
-   const lastLetter = () => { try { return localStorage.getItem('lt41.avatarLetter') || ''; } catch { return ''; } };
-  const rememberLetter = (letter) => { try { if (letter && letter !== '나') localStorage.setItem('lt41.avatarLetter', letter); else localStorage.removeItem('lt41.avatarLetter'); } catch { /* 저장소 접근 불가 */ } };
+  // #2001: 직전 글자는 계정에 묶어 둔다(lt41.avatarLetterOf = 계정 식별자) — 같은 기기에 다른 계정이 들어왔을 때 지난 계정의 글자가
+  // '나' 대신 보이지 않게 한다. 계정을 모르거나 다르면 쓰지 않는다.
+  const lastLetter = (subject) => { try { return subject && localStorage.getItem('lt41.avatarLetterOf') === subject ? (localStorage.getItem('lt41.avatarLetter') || '') : ''; } catch { return ''; } };
+  const rememberLetter = (letter, subject) => { try { if (letter && letter !== '나' && subject) { localStorage.setItem('lt41.avatarLetter', letter); localStorage.setItem('lt41.avatarLetterOf', subject); } else { localStorage.removeItem('lt41.avatarLetter'); localStorage.removeItem('lt41.avatarLetterOf'); } } catch { /* 저장소 접근 불가 */ } };
 
 function renderHeaderLayout({publicReading,tree}) {
   const root=document.body;
@@ -62,11 +66,35 @@ function renderHeaderLayout({publicReading,tree}) {
   if(publicReading&&publicTree) {
     // #1513: 공개 응답에 허용된 제목과 명예회원 표시만 사용한다.
     const name=String(publicTree.title||'트리').trim();
-    const intro=root.hasAttribute?.('data-public-ai-tester')?'AI 명예회원의 공개 트리':'공개 트리';
-    const title=document.createElement('span');
-    title.textContent=intro+" '"+name+"' 감상 중";
+    const aiTester=!!root.hasAttribute?.('data-public-ai-tester');
+    const intro=aiTester?'AI 명예회원의 공개 트리':'공개 트리';
+    // #2015: 문패 띠는 시제품 스위치(?try=visit-mood)가 켜진 방문에서만. 꺼져 있으면 아래 else 의 지금 띠 그대로다.
+    const plate=visitMoodOn()&&isVisitMode();
     label.classList.toggle('has-owner',!!publicOwner);
-    label.replaceChildren(title);
+    if(visitMoodOn())label.classList.toggle('lt-visit-plate',plate);
+    if(plate){
+      // #2015 문패 띠(시제품): 표지 작은 그림 · '한 팬의 러브트리 방문 중'(11-27 결정 1) · 트리 이름 · 순간 수 · 나가기.
+      // 띠는 머리줄 아래 고정 자리(position:fixed)라 처음 그릴 때부터 자리가 정해져 아래 화면을 밀지 않는다.
+      const cover=document.createElement('span');
+      cover.className='lt-plate-cover';cover.setAttribute('aria-hidden','true');
+      cover.textContent=Array.from(name)[0]||'';
+      const thumb=String(window.LT41?.visitShelf?.find?.(item=>item?.shareId===publicTree.id)?.cover?.thumbnailUrl||'');
+      if(/^https:\/\//.test(thumb)){
+        const img=document.createElement('img');img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';
+        img.onerror=()=>img.remove();img.src=thumb;cover.append(img);
+      }
+      const words=document.createElement('div');
+      words.className='lt-plate-words';
+      const kicker=document.createElement('small');kicker.textContent=(aiTester?'AI 명예회원 · ':'')+'한 팬의 러브트리 방문 중';
+      const strong=document.createElement('strong');strong.textContent=name;
+      const count=document.createElement('small');count.textContent=intro+' · 순간 '+(Array.isArray(publicTree.moments)?publicTree.moments.length:0)+'개';
+      words.append(kicker,strong,count);
+      label.replaceChildren(cover,words);
+    }else{
+      const title=document.createElement('span');
+      title.textContent=intro+" '"+name+"' 감상 중";
+      label.replaceChildren(title);
+    }
     if(publicOwner){
       const row=document.createElement('div');
       row.className='visitor-owner';
@@ -120,10 +148,20 @@ function renderHeaderLayout({publicReading,tree}) {
       social.onclick=()=>{if(globalThis.LT41_COMMUNITY_READY)document.dispatchEvent(new Event('lt41-visit-community'));else globalThis.LT41_COMMUNITY_QUEUED=true;};
       label.append(social);
     }
+    if(plate){
+      // #2015: 나가기 — 들어오기 전 화면(없으면 둘러보기)으로. 뒤로 빠지는 전환과 함께 곧바로 옮긴다.
+      const exit=document.createElement('a');
+      exit.className='lt-visit-exit';exit.textContent='나가기';exit.setAttribute('aria-label','방문 나가기');exit.href=visitReturnHash();
+      exit.onclick=event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();playVisitDoor('exit');location.hash=visitReturnHash();};
+      label.append(exit);
+    }
   }else{
     label.classList.remove('has-owner');
+    if(visitMoodOn())label.classList.remove('lt-visit-plate');
     label.textContent='';
   }
+  // #2015: 방문 중에는 가장자리를 방문한 트리의 표지 색으로 물들인다(둘러보기·개인 페이지에서는 끈다). 스위치가 꺼져 있으면 아무 일도 하지 않는다.
+  paintVisitMood({active:!!publicReading&&!!publicTree&&isVisitMode()&&!onCommunityScreen,tree:publicTree,shelf:window.LT41?.visitShelf});
   paintPublicFollow();
 }
 
@@ -259,11 +297,11 @@ function renderAccount(){
  const view=accountPresentation({owned,email:accountEmail,name:prefs.displayName||deps.getCachedName?.()||''});
  const accent=owned?normalizeAccentColor(prefs.accentColor):'';
  const login=$('account-entry'),avatar=$('account-avatar');
- if(view.mode==='login'){login.hidden=false;login.textContent='로그인';login.removeAttribute('aria-label');avatar.hidden=true;avatar.textContent='';avatar.removeAttribute('data-accent');const init=$('account-initial');if(init){init.textContent='';init.removeAttribute('data-accent');}const mail=$('account-email');if(mail){mail.textContent='';mail.removeAttribute('title');}closeAccountMenu();try{localStorage.removeItem('lt41.avatarLetter')}catch{}}
- else{const shown=view.initial==='나'?(lastLetter()||view.initial):view.initial;
+ if(view.mode==='login'){login.hidden=false;login.textContent='로그인';login.removeAttribute('aria-label');avatar.hidden=true;avatar.textContent='';avatar.removeAttribute('data-accent');const init=$('account-initial');if(init){init.textContent='';init.removeAttribute('data-accent');}const mail=$('account-email');if(mail){mail.textContent='';mail.removeAttribute('title');}closeAccountMenu();rememberLetter('');}
+ else{const letterOf=(()=>{try{return getMember()?.snapshot()?.subject||null}catch{return null}})();const shown=view.initial==='나'?(lastLetter(letterOf)||view.initial):view.initial;
  login.hidden=true;avatar.hidden=false;avatar.textContent=shown;avatar.setAttribute('aria-label',view.ariaLabel);avatar.title=deps.getAccountTip?.()||'내 계정';avatar.dataset.accent=accent;
  const init=$('account-initial');if(init){init.textContent=shown;init.dataset.accent=accent;}
- const mailEl=$('account-email');mailEl.textContent=view.label;mailEl.title=view.title;mailEl.setAttribute('aria-label',view.title);rememberLetter(shown);}
+ const mailEl=$('account-email');mailEl.textContent=view.label;mailEl.title=view.title;mailEl.setAttribute('aria-label',view.title);rememberLetter(shown,letterOf);}
   // #368: 설정 "프로필" 묶음도 같은 이메일 값을 쓴다(셸이 넘긴 콜백).
   deps.onEmailChange?.(accountEmail);}
 function openAccountMenu(via='keyboard'){

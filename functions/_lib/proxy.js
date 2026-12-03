@@ -86,6 +86,8 @@ function communityMethods(path) {
 }
 const ALLOWED = new Map([
   ['/api/account', new Set(['GET'])],
+  // #2001: 저장본을 그리기 전에 지금 세션의 계정 식별자만 묻는 가벼운 읽기(GET만).
+  ['/api/subject', new Set(['GET'])],
   ['/api/account/handle', new Set(['GET', 'PUT'])],
   ['/api/account/delete', new Set(['POST'])],
   ['/api/media', new Set(['GET', 'POST'])],
@@ -127,6 +129,8 @@ const ALLOWED = new Map([
   // 운영센터 고객 정보(261116 대표 결정) — 목록·자세히 판·열람 기록·사진 내려받기(읽기만).
   ['/api/admin/customers', new Set(['GET'])],
   ['/api/admin/customers/views', new Set(['GET'])],
+  // #2010: AI 고객 페르소나 키 로그인 — POST만 넘긴다. 운영자 발급·목록·끊기 경로는 운영센터 화면이 생길 때까지 넘기지 않는다.
+  ['/api/auth/persona-key', new Set(['POST'])],
   ['/auth/login', new Set(['GET'])],
   ['/auth/callback', new Set(['GET', 'POST'])],
   ['/auth/logout', new Set(['POST'])]

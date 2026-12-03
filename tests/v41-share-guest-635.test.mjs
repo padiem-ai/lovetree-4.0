@@ -88,6 +88,9 @@ const homeHostHTML = `<!doctype html><html lang="ko"><head><meta charset="utf-8"
 
 const CAPTURE_DIR = process.env.LT_SHARE635_CAPTURE_DIR || path.join(tmpdir(), 'lt-share635-captures');
 const shot = (page, name) => { mkdirSync(CAPTURE_DIR, { recursive: true }); return page.screenshot({ path: path.join(CAPTURE_DIR, name + '.png'), fullPage: false }); };
+// #1443 3단계(11-27 결정 2): 공유 주소(#share/…)는 들어오는 길로만 — 방문 화면 구조로 열려 방문 읽기(/api/public/visits/…)를 쓴다.
+// 시험 서버는 공유 응답과 같은 자료(트리·시작 순간·보기)를 방문 모양으로 감싸 준다.
+const asVisit = (body) => ({ ok: true, visit: { shareId: body.share.id, view: body.share.view || 'book', entryMomentId: body.share.entryMomentId, prefs: {}, ...(body.share.owner ? { owner: body.share.owner } : {}), aiTester: body.aiTester === true, omittedPrivateMedia: body.omittedPrivateMedia || 0 }, tree: body.tree, shelf: [] });
 
 async function openBook(browser, url, { width = 1440, height = 900, theme = 'night', route = null } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
@@ -765,7 +768,7 @@ test('#792 ⑤ 화면: 공유 책 순간 상세에서 순간 열기·이 무대 
           panelScroll: document.querySelector('#detailSide').scrollHeight - document.querySelector('#detailSide').clientHeight
         };
       });
-      for (const [label, box] of [['순간 열기', measured.viewer], ['이 무대 담기', measured.stage]]) {
+      for (const [label, box] of [['순간 열기', measured.viewer], ['이 무대에 한 표', measured.stage]]) {
         assert.ok(box.h >= 44, `${width}: ${label} 단추 높이 44 이상(${box.h})`);
         assert.ok(box.top >= 0 && box.bottom >= 0 && box.left >= 0 && box.right >= 0,
           `${width}: ${label} 단추가 창 안에 온전히 있다(잘림 0px — ${JSON.stringify(box)})`);
@@ -808,6 +811,7 @@ test('방문자 공용 화면: 1440·390 책·보드·지도, 옛 공유 주소,
         if(u.pathname==='/api/public/shares/'+shareId) return route.fulfill({status:200,json:{
           ok:true,share:{id:shareId,view:'book',entryMomentId:'m1'},tree:fixtureTree
         }});
+        if(u.pathname==='/api/public/visits/'+shareId) return route.fulfill({status:200,json:asVisit({share:{id:shareId,view:'book',entryMomentId:'m1'},tree:fixtureTree})});
         if(u.pathname==='/api/workspace') return route.fulfill({status:200,json:{
           revision:1,state:{version:1,trees:[fixtureTree],prefs:{}},subject:'fixture-visitor-owner',writeSubjectBound:true,savedAt:'2026-11-23T00:00:00.000Z'
         }});
@@ -1165,7 +1169,18 @@ test('#1443 방문 주소는 로그아웃·로그인 방문자의 기록과 저�
         assert.equal(visitRequests.some(r=>r.path==='/api/workspace'),false,label+' 방문 중 내 기록 읽기 0회');
         assert.equal(visitRequests.filter(r=>r.path==='/auth/refresh').length,0,label+' 방문 중 인증 갱신 요청 0회');
         if(authenticated)await shot(page,'1443-visit-authenticated-book-garden');
-        // 종료 경계의 값을 기록한다. 옛 공유 화면은 종료 뒤 일반 헤더의 아바타 표식을 다시 정할 수 있다.
+        // #1443 3단계(11-27 결정 2): 옛 공유 주소(#share/…)로 들어와도 같은 방문 화면 구조로 열리고 방문 읽기를 쓴다 — 저장값은 그대로다.
+        const shareMarker=requests.length;
+        await page.evaluate(({shareId})=>{location.hash=`#share/${shareId}/book`},{shareId});
+        await page.waitForFunction(({shareId,filename})=>{
+          const frame=document.querySelector('#view');
+          return location.hash===`#visit/${shareId}/book`&&window.LT41?.source==='share'&&window.LT41?.visitReadOnly===true
+            &&globalThis.LT41_VISIT_READ_ONLY===true&&frame?.contentWindow?.LTDEMO?.visitReadOnly===true&&frame.contentWindow?.location?.pathname?.endsWith(filename);
+        },{shareId,filename:screens.book},{timeout:15000});
+        assert.ok(requests.slice(shareMarker).some(r=>r.path===`/api/public/visits/${shareId}`),label+' 옛 공유 주소도 방문 읽기 경로를 쓴다');
+        assert.equal(requests.slice(shareMarker).some(r=>r.path===`/api/public/shares/${shareId}`),false,label+' 옛 공유 읽기 경로는 쓰지 않는다');
+        assert.deepEqual(await snapshot(page),before,label+' 옛 공유 주소로 들어와도 두 저장소 값 동일');
+        // 종료 경계의 값을 기록한다. 방문 밖 화면(둘러보기)으로 나가 방문을 끝낸다.
         await page.evaluate(()=>{
           const atEnd=()=>{
             if(globalThis.LT41_VISIT_READ_ONLY)return;
@@ -1175,19 +1190,12 @@ test('#1443 방문 주소는 로그아웃·로그인 방문자의 기록과 저�
           };
           window.addEventListener('lt41-visit-storage-mode',atEnd);
         });
-        const shareMarker=requests.length;
-        await page.evaluate(({shareId})=>{location.hash=`#share/${shareId}/book`},{shareId});
-        await page.waitForFunction(({shareId,filename})=>{
-          const frame=document.querySelector('#view');
-          return location.hash===`#share/${shareId}/book`&&window.LT41?.source==='share'&&window.LT41?.visitReadOnly===false
-            &&globalThis.LT41_VISIT_READ_ONLY===false&&frame?.contentWindow?.LTDEMO?.readOnly===true
-            &&frame?.contentWindow?.LTDEMO?.visitReadOnly===false&&frame.contentWindow?.location?.pathname?.endsWith(filename);
-        },{shareId,filename:screens.book},{timeout:15000});
-        assert.ok(requests.slice(shareMarker).some(r=>r.path===`/api/public/shares/${shareId}`),label+' 옛 공유 주소는 기존 읽기 경로 사용');
+        await page.evaluate(()=>{location.hash='#explore'});
+        await page.waitForFunction(()=>location.hash==='#explore'&&globalThis.LT41_VISIT_READ_ONLY===false&&document.getElementById('community-panel')?.open===true,null,{timeout:15000});
         assert.deepEqual(await page.evaluate(()=>window.__visitEndSnapshot),before,label+' 방문 종료 경계에서 두 저장소 값 동일');
         assert.equal(await methodsRestored(page),true,label+' 방문 종료 셸 원래 저장 함수와 속성 복귀');
         const shareFrame=await (await page.locator('#view').elementHandle()).contentFrame();
-        assert.equal(await methodsRestored(shareFrame),true,label+' 방문 종료 새 프레임 원래 저장 함수');
+        assert.equal(await methodsRestored(shareFrame),true,label+' 방문 종료 뒤 남은 프레임도 원래 저장 함수');
         assert.equal(await page.evaluate(()=>window.__visitFrameMethods.every(({proto,original})=>Object.keys(original).every(name=>{
           const now=Object.getOwnPropertyDescriptor(proto,name),old=original[name];
           return now.value===old.value&&now.writable===old.writable&&now.enumerable===old.enumerable&&now.configurable===old.configurable;
@@ -1205,7 +1213,7 @@ test('#1443 방문 주소는 로그아웃·로그인 방문자의 기록과 저�
           }),true,label+' 방문 종료 뒤 저장·제거 복귀');
         }
         assert.deepEqual(errors,[],label+' 화면 스크립트 오류 없음');
-        console.log(label+': 저장 요청 0·저장값 동일·옛 공유 주소 유지 확인');
+        console.log(label+': 저장 요청 0·저장값 동일·옛 공유 주소도 방문 화면 확인');
       } finally {
         await context.close();
       }
@@ -1237,6 +1245,7 @@ test('#1259 방문자 책 첫 안내가 제목과 크게 보기 영상 조작부
       return r.abort();
      }
      if(u.pathname==='/api/public/shares/'+shareId)return r.fulfill({json:{ok:true,share:{id:shareId,view:'book',entryMomentId:'m1'},tree:fixture,aiTester:true}});
+     if(u.pathname==='/api/public/visits/'+shareId)return r.fulfill({json:asVisit({share:{id:shareId,view:'book',entryMomentId:'m1'},tree:fixture,aiTester:true})});
      if(u.pathname==='/api/account')return r.fulfill({status:401,json:{ok:false,error:{code:'not_logged_in'}}});
      if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:true,items:[],shares:[]}});
      return r.continue();
@@ -1321,6 +1330,7 @@ test('#1259 방문자 보드 유튜브 표지는 자동 표시하고 외부 사�
      }
      if(u.pathname.startsWith('/api/')&&!['GET','HEAD','OPTIONS'].includes(r.request().method()))writes.push(u.pathname);
      if(u.pathname==='/api/public/shares/'+shareId)return r.fulfill({json:{ok:true,share:{id:shareId,view:'board',entryMomentId:'m1'},tree:fixture}});
+     if(u.pathname==='/api/public/visits/'+shareId)return r.fulfill({json:asVisit({share:{id:shareId,view:'board',entryMomentId:'m1'},tree:fixture})});
      if(u.pathname==='/api/account')return r.fulfill({status:401,json:{ok:false,error:{code:'not_logged_in'}}});
      if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:true,items:[],shares:[]}});
      return r.continue();
@@ -1384,6 +1394,7 @@ test('#1259 방문자 지도 시작 제목과 실제 연결선 교차 0', {skip:
       return r.abort();
      }
      if(u.pathname==='/api/public/shares/'+shareId)return r.fulfill({json:{ok:true,share:{id:shareId,view:'network',entryMomentId:'m1'},tree:fixture}});
+     if(u.pathname==='/api/public/visits/'+shareId)return r.fulfill({json:asVisit({share:{id:shareId,view:'network',entryMomentId:'m1'},tree:fixture})});
      if(u.pathname==='/api/account')return r.fulfill({status:401,json:{ok:false,error:{code:'not_logged_in'}}});
      if(u.pathname.startsWith('/api/'))return r.fulfill({json:{ok:true,items:[],shares:[]}});
      return r.continue();

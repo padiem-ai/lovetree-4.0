@@ -9,7 +9,7 @@ dialog[data-lt-panel=full]{inset:var(--lt-panel-top,66px) 0 0 0;width:auto;max-w
 dialog[data-lt-panel=center]{inset:0;margin:auto;width:min(460px,calc(100vw - 32px));max-width:calc(100vw - 32px);height:fit-content;max-height:calc(100dvh - 88px);border:1px solid var(--line);border-radius:var(--lt-r-card);box-shadow:0 18px 60px #0009}
 /* #1089: 순간 정리·순간 잇기 창도 '순간 목록' 창과 같은 가운데 카드 틀 — 최대 폭·높이·흐린 뒤·닫기 위치를 맞춘다. */
 dialog[data-lt-panel=card]{inset:0;margin:auto;width:min(900px,94vw);max-width:calc(100vw - 16px);height:fit-content;max-height:88dvh;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card);box-shadow:0 18px 60px #0009;overflow:auto}
-dialog[data-lt-panel=card]::backdrop{background:rgba(3,3,7,.85);backdrop-filter:blur(12px)}.panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.eyebrow{font-size:12px;letter-spacing:var(--lt-track);font-weight:700;color:var(--lt-rose-label)}h2{font-size:23px;font-weight:500;letter-spacing:-.045em;margin:8px 0}h3{font-size:14px;font-weight:600;margin:0 0 10px}.close{width:44px;height:44px;flex-shrink:0;background:#ffffff07;border:1px solid var(--line);border-radius:50%;font-size:24px}.panel-note,dialog p{font-size:13px;line-height:1.8;color:var(--muted)}section{padding:24px 0;border-top:1px solid var(--line);margin-top:22px}.button-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.button-row button,.share-item-actions button{min-height:44px;border-radius:var(--lt-r-pill);border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);padding:10px 14px}dialog select{min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.04);padding:10px 12px}.button-row .primary{background:var(--lt-primary);color:var(--lt-primary-ink)}dialog select{width:100%;color:inherit}details{border-top:1px solid var(--line);padding-top:20px}summary{min-height:44px;cursor:pointer;font-size:13px;align-content:center}.file-label{display:block;font-size:12px;color:var(--muted)}input[type=file]{display:block;width:100%;margin-top:8px;min-height:44px;font-size:12px}#connections{display:grid;gap:10px;margin-top:24px}#connections button{display:flex;gap:14px;align-items:center;text-align:left;min-height:64px;padding:12px 14px;background:#ffffff05;border:1px solid var(--line);border-radius:var(--lt-r-card);line-height:1.6}#connections button small{font-size:11px;color:var(--rose);min-width:28px}#connections button span{min-width:0;overflow-wrap:anywhere}#connections button:hover{border-color:var(--lt-gold-line)}#selection-label{font-size:16px;color:var(--lt-pearl);overflow-wrap:anywhere}#toast{position:fixed;bottom:max(22px,var(--lt-toast-bottom,0px),env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:12px 18px;max-width:calc(100% - 28px);width:max-content;border:1px solid rgba(255,230,166,.35);border-radius:var(--lt-r-card);color:var(--lt-pearl);background:rgba(7,7,12,.94);box-shadow:0 8px 40px #0005;font-size:13px;z-index:24}#toast[hidden]{display:none}@media(max-width:520px){dialog[data-lt-panel=card]{width:100vw;max-width:none;height:100dvh;max-height:100dvh;border:0;border-radius:0}}
+dialog[data-lt-panel=card]::backdrop{background:rgba(3,3,7,.85);backdrop-filter:blur(12px)}.panel-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.eyebrow{font-size:12px;letter-spacing:var(--lt-track);font-weight:700;color:var(--lt-rose-label)}h2{font-size:23px;font-weight:500;letter-spacing:-.045em;margin:8px 0}h3{font-size:14px;font-weight:600;margin:0 0 10px}.close{width:44px;height:44px;flex-shrink:0;background:#ffffff07;border:1px solid var(--line);border-radius:50%;font-size:24px}.panel-note,dialog p{font-size:13px;line-height:1.8;color:var(--muted)}section{padding:24px 0;border-top:1px solid var(--line);margin-top:22px}.button-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}/* #1942 10번(CTO 확정 나안): 창 맨 아래 단추 줄은 오른쪽으로 모으고 주 단추를 맨 오른쪽에 둔다 — 모든 창이 이 규칙 하나를 쓴다. */dialog>.button-row:last-child,dialog form>.button-row:last-child{justify-content:flex-end}.button-row button,.share-item-actions button{min-height:44px;border-radius:var(--lt-r-pill);border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);padding:10px 14px}dialog select{min-height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.04);padding:10px 12px}.button-row .primary{background:var(--lt-primary);color:var(--lt-primary-ink)}dialog select{width:100%;color:inherit}details{border-top:1px solid var(--line);padding-top:20px}summary{min-height:44px;cursor:pointer;font-size:13px;align-content:center}.file-label{display:block;font-size:12px;color:var(--muted)}input[type=file]{display:block;width:100%;margin-top:8px;min-height:44px;font-size:12px}#connections{display:grid;gap:10px;margin-top:24px}#connections button{display:flex;gap:14px;align-items:center;text-align:left;min-height:64px;padding:12px 14px;background:#ffffff05;border:1px solid var(--line);border-radius:var(--lt-r-card);line-height:1.6}#connections button small{font-size:11px;color:var(--rose);min-width:28px}#connections button span{min-width:0;overflow-wrap:anywhere}#connections button:hover{border-color:var(--lt-gold-line)}#selection-label{font-size:16px;color:var(--lt-pearl);overflow-wrap:anywhere}#toast{position:fixed;bottom:max(22px,var(--lt-toast-bottom,0px),env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);padding:12px 18px;max-width:calc(100% - 28px);width:max-content;border:1px solid rgba(255,230,166,.35);border-radius:var(--lt-r-card);color:var(--lt-pearl);background:rgba(7,7,12,.94);box-shadow:0 8px 40px #0005;font-size:13px;z-index:24}#toast[hidden]{display:none}@media(max-width:520px){dialog[data-lt-panel=card]{width:100vw;max-width:none;height:100dvh;max-height:100dvh;border:0;border-radius:0}}
 @media(max-width:1020px){.app-header{gap:12px;padding:12px 16px}nav button{padding:0 11px}.header-actions{gap:8px}.header-actions > button,.account-slot > button,.account-slot > .login{padding:8px 11px;font-size:13px}}@media(max-width:780px){.app-header{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;padding:6px 12px 0}.brand{grid-column:1;grid-row:1}.header-actions{grid-column:2;grid-row:1;justify-self:end}.brand>span{font-size:12px}.header-actions > button,.account-slot > button,.account-slot > .login{font-size:13px;padding:0 10px;letter-spacing:.02em}nav{grid-column:1/-1;grid-row:2;overflow-x:auto;scrollbar-width:none;gap:0;padding:2px 0 7px;min-width:0}nav::-webkit-scrollbar{display:none}nav button{flex:1;min-height:44px;padding:0 12px;font-size:12px}dialog{padding:22px 18px}h2{font-size:21px}}@media(max-width:360px){.header-actions{gap:0}.brand small{margin-left:4px}.brand{gap:5px}.header-actions > button,.account-slot > button,.account-slot > .login{padding:0 6px}nav button{padding:0 10px}}/* Reduced-motion preference must override every component scroll-behavior rule. */@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 
 /* Feedback color must remain legible against dialog text and theme overrides. */
@@ -353,10 +353,10 @@ body.home-screen.lt-viewer-open .tree-tips{display:none}
    한 줄에 네 칸을 같은 폭으로 두고, 좁은 화면에서만 두 줄로 접는다(가로 넘침 0). */
 #tree-cover-method{border:0;padding:0;margin:16px 0 0;display:flex;flex-wrap:wrap;gap:8px;min-width:0}
 #tree-cover-method legend{font-size:13px;color:var(--lt-muted);padding:0}
-#tree-cover-method .cover-method-option{position:relative;flex:1 1 0%;min-width:0;margin:0;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 10px;border:1px solid rgba(255,255,255,.22);border-radius:var(--lt-r-pill);font-size:14px;line-height:1.3;text-align:center;cursor:pointer;overflow-wrap:anywhere}
+/* #1942 9번: 표지 칩은 값을 고르는 칩이라 설정 칩과 같은 13px로 두고, 낱말 가운데서 끊지 않는다(넓은 화면 한 줄). */
+#tree-cover-method .cover-method-option{position:relative;flex:1 1 0%;min-width:0;margin:0;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 6px;border:1px solid rgba(255,255,255,.22);border-radius:var(--lt-r-pill);font-size:13px;line-height:1.3;text-align:center;cursor:pointer;word-break:keep-all;overflow-wrap:anywhere}
 #tree-cover-method .cover-method-option input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 #tree-cover-method .cover-method-option span{position:relative}
-#tree-cover-method .cover-method-option:has(input:checked){border-color:var(--lt-gold);background:rgba(255,230,166,.1)}
 #tree-cover-method .cover-method-option:has(input:focus-visible){outline:2px solid var(--lt-gold);outline-offset:2px}
 /* 이슈 368: 설정 창의 묶음(프로필·화면·순간 추가·내 데이터·계정) — 각 묶음은 이름 + 내용 한 칸. */
 .settings-group{padding:16px 0 0}
@@ -420,6 +420,8 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
 .settings-policy .policy-link{min-height:44px;display:inline-flex;align-items:center;font-size:14px;opacity:1;color:var(--lt-role-text-muted)}
 /* #1982: 탈퇴 안내 글은 낱말 가운데서 줄바꿈하지 않는다(390 폭에서 "끊고 탈|퇴를"처럼 끊기던 것). */
 #account-confirm-hint,#account-delete-status{word-break:keep-all}
+/* #2033: 1440 에서 확인 문구 입력칸이 안내 글 끝에 붙어 있었다. 입력칸을 아랫줄로 내리고, 설정 줄이 위아래로 쌓일 때(row-gap)와 같은 6px만 띄운다. */
+#account-confirm{display:block;margin-top:6px}
 .settings-group details{margin-top:14px}
 .settings-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--lt-line)}
 .settings-row:first-of-type{border-top:0}
@@ -427,8 +429,10 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
 #account-settings-handle .settings-handle-current{font-size:13px;color:var(--lt-gold);overflow-wrap:anywhere}
 .settings-handle-suggestions button{min-height:44px;overflow-wrap:anywhere}
 .settings-choice{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
-.settings-choice button{min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--lt-line);border-radius:9px;background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
-.settings-choice button[aria-checked="true"],.settings-choice button[aria-pressed="true"]{background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary)}
+.settings-choice button{min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
+/* #1942 9번(CTO 확정 나안): 값을 고르는 곳(설정·트리 관리 표지·공개·트리 고르기)의 고른 것은 '진주 채움 알약' 한 규칙이다.
+   화면을 옮기는 탭은 '금테 한 줄'(머리줄 탭·둘러보기 탭) — 두 벌만 쓴다. */
+.settings-choice button[aria-checked="true"],.settings-choice button[aria-pressed="true"],#tree-cover-method .cover-method-option:has(input:checked),.lt-toolbar-picker .tree-item[aria-checked=true],.lt-toolbar-picker[data-lt-opened-by=mouse] .tree-item[aria-checked=true]:focus-visible:not(:hover){background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary);border-radius:var(--lt-r-pill)}
 /* 이슈 465 2: 움직임 켬/끔 스위치(role=switch) — 상태 글자가 보이는 한 칸. */
 .settings-choice button[role=switch]{min-width:76px;justify-content:center}
 
@@ -688,6 +692,9 @@ nav .tree-frame{scroll-snap-align:center}
 #mobile-more{display:flex;width:44px;min-width:44px;padding-inline:0;justify-content:center}
 .lt-fold-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;column-gap:4px}
 .lt-fold-group+.lt-fold-group{border-top:1px solid var(--lt-line)}
+/* #1942 32번: 넓은 화면의 ☰ 메뉴(.lt-fold-compact)는 남은 항목을 한 줄씩 세로로 두고 판 폭을 가장 긴 항목에 맞춘다. */
+.app-header>#header-overflow.is-open.lt-fold-compact{width:max-content;max-width:calc(100vw - 32px)}
+#header-overflow.lt-fold-compact .lt-fold-group{grid-template-columns:none}
 .lt-fold-news{grid-template-columns:repeat(3,minmax(0,1fr))}
 .lt-fold-footer{grid-template-columns:minmax(0,1.3fr) repeat(2,minmax(0,1fr))}
 #header-overflow .lt-fold-account{display:flex;align-items:center;gap:10px;font-weight:600}
@@ -1007,7 +1014,7 @@ html[data-lt-theme=garden] #share-form select,html[data-lt-theme=garden] #share-
 .settings-tree-visibility-list .settings-choice{flex-wrap:nowrap}
 .settings-tree-visibility-list .settings-choice button{width:72px;min-width:72px;min-height:44px;padding-inline:6px}
 
-.settings-choice .settings-current{display:inline-flex;align-items:center;min-height:34px;padding:0 12px;border:1px solid var(--lt-primary);border-radius:9px;background:var(--lt-primary);color:var(--lt-primary-ink);font-size:13px}
+.settings-choice .settings-current{display:inline-flex;align-items:center;min-height:34px;padding:0 12px;border:1px solid var(--lt-primary);border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink);font-size:13px}
 .settings-choice button[aria-disabled="true"]{opacity:.6}
 
 /* 2차: AI 고객 사용 일지·내 의견 (이슈 540). */
@@ -1189,6 +1196,14 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-preview .community-more-button{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink);font-size:22px;list-style:none;cursor:pointer}
 #community-preview .community-more-button::-webkit-details-marker{display:none}
 #community-preview .community-more-panel{display:grid;gap:12px;min-width:min(380px,calc(100vw - 48px));margin-top:8px;padding:14px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-card);background:var(--lt-paper);color:var(--lt-ink)}
+/* #1443 3단계(11-27 결정 7·9): ⋯는 ♡ 줄 오른쪽 끝에 두고, 판은 그 아래로 떠서 열린다(열어도 줄이 흔들리지 않는다).
+   담을 내 트리 고르기는 줄 바로 아래 칸이다. 색·모서리는 기존 창 토큰을 그대로 쓴다. */
+#community-preview .community-preview-actions>.community-more-menu{margin-left:auto}
+#community-preview .community-preview-actions>.community-more-menu>.community-more-panel{position:absolute;right:0;top:100%;z-index:3;min-width:min(320px,calc(100vw - 48px))}
+#community-preview .community-save-box{display:grid;gap:8px}
+#community-preview .community-save-box[hidden]{display:none}
+#community-preview .community-save-title{margin:0;color:var(--lt-ink);font-size:14px;font-weight:600}
+#community-preview .community-save-list{display:flex;flex-wrap:wrap;gap:8px}
 #community-preview .community-menu-title{margin:0;color:var(--lt-ink);font-size:15px}
 /* #1098 2단계: 판의 순간 목록 — 판 위쪽(트리 숫자)과 섞지 않게, 이 목록의 순간 카드만 그 순간의 ♡·댓글 수를 보인다. */
 #community-preview .community-moment-list{display:grid;gap:8px}
@@ -1274,7 +1289,7 @@ html[data-lt-theme=garden] #moment-form .segment-loop,html[data-lt-theme=garden]
    정리 창 닫기 확인이 브라우저 기본 confirm() 대신 이 모양을 쓴다. 색은 --lt-* 토큰만. */
 dialog.lt-close-confirm{inset:0;margin:auto;width:min(380px,calc(100vw - 32px));max-width:calc(100vw - 32px);height:fit-content;max-height:calc(100dvh - 88px);padding:24px;border:1px solid var(--line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);box-shadow:0 18px 60px #0009;overflow:auto}
 dialog.lt-close-confirm h2{font-size:19px;font-weight:600;letter-spacing:-.03em;margin:0 0 6px;line-height:1.5}
-dialog.lt-close-confirm .button-row{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-top:18px}
+dialog.lt-close-confirm .button-row{margin-top:18px}
 dialog.lt-close-confirm .button-row button{min-height:44px;border-radius:var(--lt-r-pill);border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.04);padding:10px 18px;font-size:14px}
 dialog.lt-close-confirm .button-row .primary{background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary)}
 html[data-lt-theme=garden] dialog.lt-close-confirm{border-color:var(--lt-line-paper)}
@@ -1452,12 +1467,10 @@ body>.tree-popover.lt-toolbar-picker[hidden]{display:none}
 .lt-toolbar-picker .tree-item .tree-count,.lt-toolbar-picker .tree-item .tree-check{flex:none}
 .lt-toolbar-picker .tree-foot{flex:0 0 auto;overflow:auto;max-height:32dvh}
 .lt-toolbar-picker .tree-item{color:var(--lt-role-text-strong);background:var(--lt-role-bg)}
-.lt-toolbar-picker .tree-item[aria-checked=true]{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
 .lt-toolbar-picker .tree-item[aria-checked=true] .tree-name,.lt-toolbar-picker .tree-item[aria-checked=true] .tree-count{color:inherit}
 /* #1941: 고른 줄은 채운 바탕(추가색)이라 체크·표지 글자도 고른 줄 글자색을 따른다(밤 1.59·1.73, 정원 1.00·2.05였다). */
 .lt-toolbar-picker .tree-item[aria-checked=true] .tree-check,.lt-toolbar-picker .tree-item[aria-checked=true] .tree-cover-letter{color:inherit}
-/* #1495: 마우스로 연 목록의 초점 바탕 없애기(.tree-popover[data-lt-opened-by=mouse])가 지금 트리 강조까지 없애지 않게 한다 — 셸을 아직 누르지 않은 채 안쪽 화면에서 열면 첫 초점이 focus-visible이 된다. */
-.lt-toolbar-picker[data-lt-opened-by=mouse] .tree-item[aria-checked=true]:focus-visible:not(:hover){background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
+/* #1495: 마우스로 연 목록의 초점 바탕 없애기(.tree-popover[data-lt-opened-by=mouse])가 지금 트리 강조까지 없애지 않게 하는 규칙은 위 #1942 진주 채움 공통 규칙에 들어 있다. */
 .lt-toolbar-picker .tree-item:is(:hover,:focus-visible),.lt-toolbar-picker .tree-foot button:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
 .lt-toolbar-picker .tree-foot button{color:var(--lt-role-text-strong)}
 .lt-toolbar-picker .tree-search input{color:var(--lt-role-text-strong);background:var(--lt-role-bg);border-color:var(--lt-role-border)}
@@ -2001,3 +2014,49 @@ html[data-lt-theme=garden] #community-panel .moments-menu-button{
 body.owner-visit-screen #stage>iframe{top:44px;height:calc(100% - 44px)}
 body.owner-visit-screen #lt-visitor-caption{display:none}
 @media(max-width:520px){#owner-visit-band{padding:0 8px;gap:6px}#owner-visit-band .owner-visit-caption{line-height:1.4}}
+
+/* #2017 시제품: 표지 고르기 창. 셸 가운데 창 틀(data-lt-panel=center)을 쓰고 폭만 넓힌다. 색·모서리는 --lt-* 토큰만 쓴다. */
+#cover-picker{width:min(720px,calc(100vw - 32px));max-width:calc(100vw - 32px);padding:18px 20px 16px;overflow:auto}
+#cover-picker .cover-picker-note{margin:4px 0 12px;color:var(--lt-muted);font-size:13px}
+#cover-picker .cover-picker-body{display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px;align-items:start}
+#cover-picker .cover-picker-book{position:relative;display:block;width:120px;height:180px;overflow:hidden;border-radius:3px 7px 6px 3px;background:var(--lt-cover-1,var(--lt-stage-2))}
+#cover-picker .cover-picker-book img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%}
+#cover-picker .cover-picker-label{margin:0 0 6px;font-size:13px}
+#cover-picker .cover-picker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px;max-height:min(320px,40dvh);overflow:auto;margin-bottom:12px}
+#cover-picker .cover-picker-scenes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#cover-picker :is(.cover-picker-moment,.cover-picker-scene){display:grid;gap:4px;min-height:44px;padding:4px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:transparent;color:inherit;font-size:12px;text-align:left;cursor:pointer}
+#cover-picker :is(.cover-picker-moment,.cover-picker-scene) img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:var(--lt-r-card);background:var(--lt-stage-2)}
+#cover-picker :is(.cover-picker-moment,.cover-picker-scene) span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#cover-picker :is(.cover-picker-moment[aria-pressed=true],.cover-picker-scene[aria-checked=true]){border:2px solid var(--lt-gold)}
+#cover-picker :is(.cover-picker-moment,.cover-picker-scene):disabled{cursor:default;opacity:.6}
+#cover-picker .cover-picker-empty{margin:0;color:var(--lt-muted);font-size:13px}
+#cover-picker .cover-picker-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+#cover-picker .cover-picker-actions button{min-height:44px;padding:0 16px;border-radius:var(--lt-r-pill)}
+#cover-picker .cover-picker-actions button:not(.primary){border:1px solid var(--lt-line);background:transparent;color:inherit}
+#cover-picker .cover-picker-actions button:disabled{opacity:.55}
+@media(max-width:520px){#cover-picker .cover-picker-body{grid-template-columns:minmax(0,1fr)}#cover-picker .cover-picker-preview{display:none}#cover-picker .cover-picker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#cover-picker .cover-picker-scenes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* #2015 방문 분위기 시제품(숨김 스위치 ?try=visit-mood 가 켜진 브라우저에서만 아래 표시·요소가 생긴다) — 가장자리 빛 테두리·문을 지나는 전환·문패 띠. 색은 방문한 트리 표지 색 토큰(--lt-cover-N)만 쓰고
+   테마는 보는 사람 것이다. 두 층은 누름을 통과시키고, 영상 '크게 보기'(브라우저 전체 화면, 맨 위 층)보다 아래에 있다. */
+body[data-lt-visit-tint="1"]{--lt-visit-tint:var(--lt-cover-1)}
+body[data-lt-visit-tint="2"]{--lt-visit-tint:var(--lt-cover-2)}
+body[data-lt-visit-tint="3"]{--lt-visit-tint:var(--lt-cover-3)}
+body[data-lt-visit-tint="4"]{--lt-visit-tint:var(--lt-cover-4)}
+#lt-visit-edge,#lt-visit-door{position:fixed;inset:0;pointer-events:none}
+#lt-visit-edge{z-index:40;opacity:0;transition:opacity .35s ease;box-shadow:inset 0 0 0 3px color-mix(in srgb,var(--lt-visit-tint) 80%,transparent),inset 0 0 44px 6px color-mix(in srgb,var(--lt-visit-tint) 55%,transparent)}
+body.lt-visit-mood #lt-visit-edge{opacity:1}
+html:not([data-lt-theme=garden]) body.lt-visit-mood-bold #lt-visit-edge{box-shadow:inset 0 0 0 3px color-mix(in oklch,var(--lt-visit-tint) 66%,white),inset 0 0 56px 10px color-mix(in srgb,color-mix(in oklch,var(--lt-visit-tint) 78%,white) 62%,transparent)}
+#lt-visit-door{z-index:41;opacity:0;background:radial-gradient(ellipse at 50% 45%,transparent 28%,color-mix(in srgb,var(--lt-visit-tint) 88%,transparent) 100%)}
+@media (prefers-reduced-motion:reduce){#lt-visit-door{display:none}#lt-visit-edge{transition:none}}
+body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;column-gap:10px;row-gap:0;min-height:50px;border-bottom:1px solid color-mix(in srgb,var(--lt-visit-tint) 65%,transparent)}
+#lt-visitor-caption.lt-visit-plate>.lt-plate-cover{grid-row:1;grid-column:1;position:relative;display:grid;place-items:center;width:28px;height:38px;overflow:hidden;border-radius:3px 6px 6px 3px;background:var(--lt-visit-tint);color:var(--lt-cover-ink);font:700 14px/1 var(--lt-ui);box-shadow:inset 3px 0 0 var(--lt-line)}
+#lt-visitor-caption.lt-visit-plate>.lt-plate-cover>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#lt-visitor-caption.lt-visit-plate>.lt-plate-words{grid-row:1;grid-column:2;display:grid;min-width:0;line-height:1.3;white-space:nowrap}
+#lt-visitor-caption.lt-visit-plate>.lt-plate-words>*{overflow:hidden;text-overflow:ellipsis}
+#lt-visitor-caption.lt-visit-plate>.lt-plate-words>small{font-size:12px;color:var(--lt-role-text-muted)}
+#lt-visitor-caption.lt-visit-plate>.lt-plate-words>strong{font-size:14px;font-weight:700;line-height:1.35;color:var(--lt-role-text-strong);white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all;overflow-wrap:anywhere}
+#lt-visitor-caption.lt-visit-plate>button{grid-row:1;grid-column:3}
+#lt-visitor-caption.lt-visit-plate>.lt-visit-exit{grid-row:1;grid-column:4;pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 14px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font-weight:600;text-decoration:none}
+#lt-visitor-caption.lt-visit-plate>.lt-visit-exit:hover{border-color:var(--lt-role-hover-border);background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+#lt-visitor-caption.lt-visit-plate>.lt-visit-exit:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
+#lt-visitor-caption.lt-visit-plate>.visitor-owner,#lt-visitor-caption.lt-visit-plate>.visitor-follow-notice{grid-column:1/-1}

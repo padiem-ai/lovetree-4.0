@@ -22,26 +22,35 @@ export function momentListEntries({ trees = [], origin = globalThis.location?.or
     const treeId = text(tree?.id);
     if (!treeId || !Array.isArray(tree.moments)) continue;
     const label = pickerLabel(tree);
+    const inbox = isInboxTree(tree);
+    // #1871: 순간마다 트리 전체를 훑어 '다음 순간들이 적은 이어진 이유'를 모으던 것을, 부모 id별로 한 번에 모은다(순서는 트리 안 순서 그대로).
+    const reasonsByParent = new Map();
+    for (const next of tree.moments) {
+      const reason = text(next?.relation);
+      if (!reason) continue;
+      const list = reasonsByParent.get(next.parentId);
+      if (list) list.push(reason); else reasonsByParent.set(next.parentId, [reason]);
+    }
     for (const moment of tree.moments) {
       const id = text(moment?.id);
       if (!id) continue;
       // 카드 한 벌(cardOf)을 재사용해 썸네일·종류를 정한다. 마음 한마디는 제목으로 대체하지 않는다(#394 3번).
-      const nextReasons = tree.moments
-        .filter(next => next.parentId === id)
-        .map(next => text(next?.relation))
-        .filter(Boolean);
+      const nextReasons = reasonsByParent.get(id) || [];
       entries.push({
         ...cardOf(treeId, moment, origin, youtube),
         note: text(moment?.note),
         relation: text(moment?.relation),
         whyNext: nextReasons.join(' / ') || text(moment?.whyNext),
         treeLabel: label,
-        inbox: isInboxTree(tree),
+        inbox,
         subject: label
       });
     }
   }
-  return entries.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  // 정렬 키(날짜 글자 → 시각)는 순간마다 한 번만 읽는다. 같으면 기존 순서를 지킨다(안정 정렬).
+  const keyed = entries.map(entry => ({ entry, at: Date.parse(entry.createdAt) }));
+  keyed.sort((a, b) => b.at - a.at);
+  return keyed.map(item => item.entry);
 }
 
 /** 트리별로 걸기. 'all'(또는 빈 값)이면 전체. */

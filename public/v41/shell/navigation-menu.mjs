@@ -4,6 +4,7 @@ import {memberPrefs} from "../member-session.mjs";
 import {displayTreeTitle} from "../tree-name.mjs";
 import {headerBadge, cleanupAvailable} from "../inbox-model.mjs";
 import {createTreeMenu} from "./tree-menu.mjs";
+import {readTry, clearTry} from "../try-flags.mjs";
 import {normalizeTitleDisplay, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment, normalizeBookDisplay, normalizeShelfView, coverModeOf, normalizeCoverDesign} from "../domain.mjs";
 import {thumbnailCandidates, coverFallbackAttrs, fallbackCardData, emotionToneOf, mountThumbFallback, ADD_TITLE_LABEL, VIDEO_UNAVAILABLE_TEXT} from "../thumb-fallback.mjs";
 
@@ -23,6 +24,8 @@ export function createNavigationMenu(ctx){
 
   function buildFoldMenu(phone){
    moreMenu.replaceChildren();
+   // #1942 32번(CTO 확정): 넓은 화면의 ☰ 메뉴는 머리줄에 없는 항목만 남으므로 한 줄씩 세로로 두고 판 폭을 항목에 맞춘다(빈칸 없음).
+   moreMenu.classList.toggle('lt-fold-compact',!phone);
    const {$}=ctx;
    const owned=!$('account-avatar').hidden;
    const group=(name,style='')=>{
@@ -118,6 +121,11 @@ export function createNavigationMenu(ctx){
      const a=link.cloneNode(true);a.setAttribute('role','menuitem');a.onclick=()=>closeMore(true);section.append(a);
     }
      if(owned)add('로그아웃',()=>$('account-logout').click());
+    }
+    // #2017: 시험 보기 스위치가 하나라도 켜져 있으면 맨 아래 한 줄. 누르면 모두 끄고 다시 불러온다. 꺼져 있으면 이 줄은 없다.
+    if(readTry(window).length){
+     section=group('시험 보기','lt-fold-try');
+     add('시험 보기 켜짐 · 끄기',()=>{clearTry(window);location.reload();}).classList.add('lt-try-off');
     }
    }
   Object.defineProperties(ctx,{

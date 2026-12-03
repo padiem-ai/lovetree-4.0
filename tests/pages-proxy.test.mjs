@@ -166,7 +166,7 @@ test('#611 4번: 내 의견 덧붙이기 경로는 서버로 넘기고, 딴 글 
 });
 
 test('허용한 경로만 업스트림으로 넘기고 나머지는 404 JSON 이다', async () => {
-  const allowed = [['/api/account', 'GET'], ['/api/account/delete', 'POST'], ['/api/workspace', 'GET'], ['/api/admin/session', 'GET'], ['/api/admin/roles', 'GET'], ['/api/admin/feedback', 'GET'], ['/api/admin/journals', 'GET'], ['/api/admin/stats', 'GET'], ['/api/admin/customers', 'GET'], ['/api/admin/customers/views', 'GET'], ['/api/notices', 'GET'], ['/api/notices/active', 'GET'], ['/api/admin/notices', 'GET'], ['/api/youtube/oembed', 'GET'], ['/auth/login', 'GET'], ['/auth/callback', 'GET'], ['/auth/logout', 'POST']];
+  const allowed = [['/api/account', 'GET'], ['/api/subject', 'GET'], ['/api/account/delete', 'POST'], ['/api/workspace', 'GET'], ['/api/admin/session', 'GET'], ['/api/admin/roles', 'GET'], ['/api/admin/feedback', 'GET'], ['/api/admin/journals', 'GET'], ['/api/admin/stats', 'GET'], ['/api/admin/customers', 'GET'], ['/api/admin/customers/views', 'GET'], ['/api/notices', 'GET'], ['/api/notices/active', 'GET'], ['/api/admin/notices', 'GET'], ['/api/youtube/oembed', 'GET'], ['/auth/login', 'GET'], ['/auth/callback', 'GET'], ['/auth/logout', 'POST']];
   for (const [path, method] of allowed) {
     const fetcher = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
     const response = await onRequest(createProxy({ fetcher }), `https://lovetree.example${path}`, { method });
@@ -185,7 +185,7 @@ test('허용한 경로만 업스트림으로 넘기고 나머지는 404 JSON 이
 });
 
 test('경로가 허용해도 메서드가 밖이면 내려보내지 않고 405 JSON 이다', async () => {
-  for (const [path, method] of [['/api/account', 'POST'], ['/api/account/delete', 'GET'], ['/api/account/delete', 'DELETE'], ['/auth/logout', 'GET'], ['/auth/login', 'POST'], ['/api/workspace', 'DELETE'], ['/api/workspace', 'POST'], ['/api/admin/roles', 'POST'], ['/api/admin/session', 'PUT'], ['/api/admin/stats', 'POST'], ['/api/notices', 'POST'], ['/api/notices/active', 'POST'], ['/api/admin/notices', 'PUT'], ['/api/notices/n1/seen', 'GET'], ['/api/admin/notices/n1', 'POST'], ['/api/youtube/oembed', 'POST']]) {
+  for (const [path, method] of [['/api/account', 'POST'], ['/api/subject', 'POST'], ['/api/subject', 'DELETE'], ['/api/account/delete', 'GET'], ['/api/account/delete', 'DELETE'], ['/auth/logout', 'GET'], ['/auth/login', 'POST'], ['/api/workspace', 'DELETE'], ['/api/workspace', 'POST'], ['/api/admin/roles', 'POST'], ['/api/admin/session', 'PUT'], ['/api/admin/stats', 'POST'], ['/api/notices', 'POST'], ['/api/notices/active', 'POST'], ['/api/admin/notices', 'PUT'], ['/api/notices/n1/seen', 'GET'], ['/api/admin/notices/n1', 'POST'], ['/api/youtube/oembed', 'POST']]) {
     const fetcher = recorder(new Response('{}', { headers: { 'content-type': 'application/json' } }));
     const response = await onRequest(createProxy({ fetcher }), `https://lovetree.example${path}`, { method });
     assert.equal(response.status, 405, `${method} ${path}`);
@@ -918,5 +918,40 @@ test('#1443 개인 페이지 공개 읽기는 GET만 넘기고 브라우저가 �
     const response = await onRequest(createProxy({ fetcher }), base + path, { method });
     assert.equal(response.status, status, method + ' ' + path);
     assert.equal(fetcher.calls.length, 0);
+  }
+});
+
+// #2010 ⑥: AI 고객 페르소나 키 로그인 경로는 POST 만 넘긴다. 서버가 준 세션 쿠키는 그대로 지나가고,
+// 운영자 발급·목록·끊기 경로는 (운영센터 화면이 생길 때까지) 넘기지 않는다.
+test('#2010 페르소나 키 로그인 경로는 POST 만 통과시키고 운영자 키 경로는 넘기지 않는다', async () => {
+  const path = '/api/auth/persona-key';
+  const reply = () => {
+    const headers = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store, max-age=0' });
+    headers.append('set-cookie', '__Host-lovetree-persona=session-value; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax');
+    headers.append('set-cookie', '__Host-lovetree-shared=1; Path=/; Max-Age=2592000; Secure; SameSite=Lax');
+    return new Response('{"ok":true}', { headers });
+  };
+  const fetcher = recorder(reply());
+  const body = '{"key":"fixture-key-value"}';
+  const response = await onRequest(createProxy({ fetcher }), 'https://lovetree.example' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+  assert.equal(response.status, 200);
+  assert.equal(fetcher.calls.length, 1);
+  assert.equal(fetcher.calls[0].url, UPSTREAM + path);
+  assert.equal(fetcher.calls[0].method, 'POST');
+  assert.equal(fetcher.calls[0].body, body, '본문은 그대로 넘긴다');
+  assert.deepEqual(response.headers.getSetCookie().map((line) => line.split('=')[0]), ['__Host-lovetree-persona', '__Host-lovetree-shared'], '세션 쿠키가 그대로 지나간다');
+  for (const method of ['GET', 'PUT', 'PATCH', 'DELETE', 'HEAD']) {
+    const blocked = recorder(reply());
+    const refused = await onRequest(createProxy({ fetcher: blocked }), 'https://lovetree.example' + path, { method });
+    assert.equal(refused.status, 405, method);
+    assert.equal(blocked.calls.length, 0, method + ': 서버까지 내려보내지 않는다');
+    assert.equal(refused.headers.getSetCookie().length, 0);
+  }
+  for (const [adminPath, method] of [['/api/admin/persona-keys', 'GET'], ['/api/admin/persona-keys', 'POST'], ['/api/admin/persona-keys/pk_0123456789abcdef/revoke', 'POST'], ['/api/auth/persona-key/extra', 'POST'], ['/api/auth', 'POST']]) {
+    const blocked = recorder(reply());
+    const refused = await onRequest(createProxy({ fetcher: blocked }), 'https://lovetree.example' + adminPath, { method, ...(method === 'POST' ? { body: '{}', headers: { 'content-type': 'application/json' } } : {}) });
+    assert.equal(refused.status, 404, method + ' ' + adminPath);
+    assert.equal((await refused.json()).error.code, 'not_proxied');
+    assert.equal(blocked.calls.length, 0);
   }
 });

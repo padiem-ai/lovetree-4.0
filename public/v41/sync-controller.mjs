@@ -1,7 +1,7 @@
 import { EMPTY_STATE, validateState } from './domain.mjs';
 import { guardWorkspaceState, workspaceSkeletonOk } from './workspace-guard.mjs';
 import { phase, phaseMark, phaseNow, phaseEnd } from './perf-phase.mjs';
-import { readCachedWorkspace, readLoginSubject, rememberLoginSubject, forgetLoginSubject, writeCachedWorkspace, clearCachedWorkspace, WORKSPACE_CACHE_MAX_BYTES } from './workspace-cache.mjs';
+import { readCachedWorkspace, hasCachedWorkspace, classifySubject, readLoginSubject, rememberLoginSubject, forgetLoginSubject, writeCachedWorkspace, clearCachedWorkspace, WORKSPACE_CACHE_MAX_BYTES } from './workspace-cache.mjs';
 
 const LABELS = {
   checking: '서버 확인 중', login: '저장하려면 로그인해 주세요',
@@ -120,6 +120,18 @@ export function createSyncController({getState, replaceState, api, draftStorage 
   const holdsUnanswered = serial => !!attempt && attempt.uncertain === true && attempt.expected === revision && attempt.serial !== serial;
   const newAttempt = (serial, state, expected = revision) => ({serial, state, expected, key:makeClientKey()});
   let lastHideFailureGeneration = null;
+  // #2028: 실패·답을 확인하지 못한 저장 뒤에 한 번 더 보낸 편집 묶음(draftGeneration). 묶음마다 한 번만 더 보낸다.
+  let followUpGeneration = null;
+  // 요청이 나가 있는 동안 고친 내용(되묻느라 싣지 못한 최신 본문 포함)은 그 요청이 끝난 뒤 '더러움'을 다시 본다.
+  // 성공하면 아래 성공 갈래가 이어 보낸다. 실패하거나 답을 확인하지 못해도 고친 묶음마다 한 번은 더 보낸다 —
+  // 예전에는 그 예약 저장이 '날아가는 중'이라 건너뛰어진 뒤 다시 잡히지 않아, 다음 편집이나 다시 시도 전까지 서버에 가지 않았다.
+  // 서버가 계속 실패할 때 요청이 꼬리를 물지 않게 묶음마다 한 번이고, 보낸 본문과 같아졌으면 보내지 않는다.
+  function sendAgainAfterFailure(sent) {
+    if (closed || !owned || revision === null || !dirty || followUpGeneration === draftGeneration) return false;
+    if (serialize(getState()) === sent.serial) return false;
+    followUpGeneration = draftGeneration;
+    return true;
+  }
   // #1966: 다시 연 탭이 답을 못 받은 요청을 되묻는 중이면 그 기록. 답이 오기 전에는 서버가 받았는지 모른다.
   let reasking = null;
   let draftBackupFailed = false;
@@ -338,7 +350,22 @@ export function createSyncController({getState, replaceState, api, draftStorage 
       cachePainted = true;
       // A-18: 로그인 표식의 계정과 저장본 계정이 같을 때만 먼저 그린다. 다르거나 모르면 그리지 않고
       // 서버 응답을 기다린다(빈 틀 그대로) — 같은 브라우저를 다른 계정이 쓰면 옛 기록이 잠깐 보였다.
-      const cached = phase('cache-read', () => readCachedWorkspace(cacheStorage, readLoginSubject(cacheStorage)));
+      // #2001: 표식은 지난번 계정일 뿐이다. 다른 창에서 다른 계정으로 로그인했거나 로그인이 풀렸어도 표식은 남아 있어
+      // 서버 답 전에 지난 계정의 기록이 보였다. 저장본은 "지금 세션이 그 계정이다"가 확인된 뒤에만 그린다.
+      // 저장본이 있을 때만 계정 식별만 답하는 가벼운 요청 하나를 먼저 보내고, 저장본을 푸는 동안 요청이 가게 먼저 보낸다.
+      const marker = readLoginSubject(cacheStorage);
+      const ask = marker && typeof api.subject === 'function' && hasCachedWorkspace(cacheStorage, marker)
+        ? Promise.resolve().then(() => api.subject()).catch(() => null) : null;
+      let cached = phase('cache-read', () => readCachedWorkspace(cacheStorage, marker));
+      if (cached && ask) {
+        const waitStart = phaseNow();
+        const answer = await ask;
+        phaseEnd('subject-wait', waitStart);
+        if (gen !== generation) return current;
+        const kind = classifySubject(answer, marker);
+        // 확인하지 못했을 때(unknown)만 지금처럼 그린다. 다른 계정·로그인 풀림은 그리지 않는다(저장본은 그대로 둔다).
+        if (kind === 'other' || kind === 'out') cached = null;
+      }
       // 저장본은 서버 응답 전 첫 화면용일 뿐이다. phase은 checking 그대로 → 편집 잠금·서버본 우선.
       if (cached) { phase('cache-paint', () => replaceState(cached.state)); paintedFromCache = true; }
     }
@@ -565,6 +592,7 @@ export function createSyncController({getState, replaceState, api, draftStorage 
            : '쓰던 내용은 이 기기에도 보관하지 못했어요. 화면을 닫기 전에 백업을 내려받아 주세요.'
        }));
      }
+     if (sendAgainAfterFailure(sent)) return push();
      return emit(status({phase:answer.status === 0 ? 'offline' : 'rejected',
        detail:draftBackupFailed
          ? '서버 저장과 기기 보관 모두 실패했어요. 이 화면을 닫지 말고 백업해 주세요.'

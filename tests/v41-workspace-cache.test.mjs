@@ -1,4 +1,7 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {SUBJECT_TIMEOUT_MS} from '../public/v41/api.mjs';
 import assert from 'node:assert/strict';
 import {readCachedWorkspace, writeCachedWorkspace, clearCachedWorkspace, readLoginSubject, rememberLoginSubject, forgetLoginSubject, WORKSPACE_CACHE_MAX_BYTES} from '../public/v41/workspace-cache.mjs';
 import {createMemberSession} from '../public/v41/member-session.mjs';
@@ -87,11 +90,13 @@ test('#400 저장소가 없거나 던져도 흐름은 멈추지 않는다', () =
 
 // ---- 세션 통합 ----
 
-function sessionWith({storage, get, onState = () => {}, put, logout, draftStorage}) {
+function sessionWith({storage, get, onState = () => {}, put, logout, draftStorage, subject}) {
   const api = {
     get: get ?? (async () => ({ok: true, revision: 1, state: stateOf('서버 기록'), subject: 'member-A', writeSubjectBound: true})),
     put: put ?? (async () => ({ok: true, revision: 2})),
     logout: logout ?? (async () => ({ok: true})),
+    // #2001: 계정 확인 요청. 주지 않으면 api 에 이 요청이 없는 것과 같다(예전 시험 환경 그대로).
+    ...(subject ? {subject} : {}),
   };
   const session = createMemberSession({api, cacheStorage: storage, onState, delay: () => new Promise(() => {}), makeClientKey: (() => { let i = 0; return () => `key-${++i}`; })(), draftStorage});
   return {session, api};
@@ -425,4 +430,174 @@ test('#1914 이미 만든 상태 글자를 받으면 다시 만들지 않고, �
   // 한도를 넘는 글자 수는 받은 글자가 있어도 보관하지 않는다.
   assert.equal(writeCachedWorkspace(given, 'member-A', watched, WORKSPACE_CACHE_MAX_BYTES + 1, json), false);
   assert.equal(given.map.has(entryKey('member-A')), false);
+});
+
+
+// ---- #2001 저장본은 "지금 세션이 그 계정이다"가 확인된 뒤에만 그린다 ----
+// 같은 기기에서 표식(지난 계정)과 서버가 답하는 계정이 다를 수 있다(다른 창에서 다른 계정으로 로그인했거나 로그인이 풀린 경우).
+// 서버가 작업공간을 답하기 전에 계정 식별만 답하는 가벼운 요청 하나를 먼저 보내고, 같을 때만 저장본을 바로 그린다.
+const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return {promise, resolve}; };
+const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+
+test('#2001 같은 계정이 확인되면 서버가 작업공간을 답하기 전에 저장본을 바로 그린다', async () => {
+  const storage = fakeStorage();
+  const cached = stateOf('A 저장본');
+  seedCache(storage, 'member-A', cached);
+  const who = deferred(), workspace = deferred();
+  const events = [];
+  const {session} = sessionWith({storage, subject: () => who.promise, get: () => workspace.promise, onState: s => events.push(s)});
+  const starting = session.start();
+  await flush();
+  assert.equal(events.length, 0, '계정이 확인되기 전에는 저장본을 그리지 않는다');
+  who.resolve({ok: true, status: 200, subject: 'member-A'});
+  await flush();
+  assert.equal(events.length, 1, '확인 직후 저장본이 그려진다');
+  assert.deepEqual(events[0], cached);
+  assert.equal(session.snapshot().phase, 'checking');
+  assert.equal(session.snapshot().writable, false, '저장본을 보는 동안 편집은 잠긴 채다');
+  workspace.resolve({ok: true, revision: 3, state: stateOf('A 서버본'), subject: 'member-A', writeSubjectBound: true});
+  await starting;
+  assert.equal(session.state().trees[0].moments[0].title, 'A 서버본');
+});
+
+test('#2001 다른 계정(B)이 확인되면 A 저장본을 서버 답 전·후 모두 그리지 않고, A 저장본은 그대로 둔다', async () => {
+  const storage = fakeStorage();
+  seedCache(storage, 'member-A', stateOf('A 저장본 순간'));
+  const who = deferred(), workspace = deferred();
+  const events = [];
+  const {session} = sessionWith({storage, subject: () => who.promise, get: () => workspace.promise, onState: s => events.push(s)});
+  const starting = session.start();
+  who.resolve({ok: true, status: 200, subject: 'member-B'});
+  await flush();
+  assert.equal(events.length, 0, '서버 답 전: A 의 기록을 그리지 않는다');
+  assert.equal(session.snapshot().phase, 'checking');
+  workspace.resolve({ok: true, revision: 1, state: stateOf('B 서버본 순간'), subject: 'member-B', writeSubjectBound: true});
+  await starting;
+  assert.equal(events.length, 1, '서버 답 뒤: B 의 기록 한 번만 그린다');
+  assert.equal(JSON.stringify(events), JSON.stringify([session.state()]));
+  assert.equal(JSON.stringify(events).includes('A 저장본 순간'), false, 'A 의 내용이 한 번도 나오지 않는다');
+  assert.ok(readCachedWorkspace(storage, 'member-A'), 'A 의 저장본은 계정별로 묶어 둔 채 없애지 않는다');
+  assert.equal(readCachedWorkspace(storage, 'member-A').state.trees[0].moments[0].title, 'A 저장본 순간');
+  assert.equal(readLoginSubject(storage), 'member-B', '확인된 새 계정이 표식으로 남는다');
+  assert.equal(readCachedWorkspace(storage, 'member-B').state.trees[0].moments[0].title, 'B 서버본 순간');
+});
+
+test('#2001 로그인이 풀려 있으면(401) 저장본을 그리지 않는다', async () => {
+  const storage = fakeStorage();
+  seedCache(storage, 'member-A', stateOf('A 저장본 순간'));
+  const workspace = deferred();
+  const events = [];
+  const {session} = sessionWith({storage, subject: async () => ({ok: false, status: 401, code: 'unauthenticated'}), get: () => workspace.promise, onState: s => events.push(s)});
+  const starting = session.start();
+  await flush();
+  assert.equal(events.length, 0, '손님으로 돌아온 경우 서버 답 전에 A 의 기록을 그리지 않는다');
+  workspace.resolve({ok: false, status: 401, code: 'unauthenticated'});
+  await starting;
+  assert.equal(session.snapshot().phase, 'login');
+  assert.equal(JSON.stringify(events).includes('A 저장본 순간'), false);
+});
+
+test('#2001 계정 확인 요청이 실패하면(끊김·시간 초과·서버 오류·식별자 없는 답·던짐) 지금처럼 저장본을 그린다', async () => {
+  for (const [label, answer] of [
+    ['끊김', async () => ({ok: false, status: 0, code: 'network'})],
+    ['시간 초과', async () => ({ok: false, status: 0, code: 'timeout'})],
+    ['서버 오류', async () => ({ok: false, status: 503, code: 'auth_unavailable'})],
+    ['옛 서버(경로 없음)', async () => ({ok: false, status: 404, code: 'not_found'})],
+    ['식별자 없는 답', async () => ({ok: true, status: 200, subject: null})],
+    ['던짐', async () => { throw new Error('boom'); }]
+  ]) {
+    const storage = fakeStorage();
+    const cached = stateOf('A 저장본');
+    seedCache(storage, 'member-A', cached);
+    const events = [];
+    const {session} = sessionWith({storage, subject: answer, get: () => new Promise(() => {}), onState: s => events.push(s)});
+    void session.start();
+    await flush();
+    assert.equal(events.length, 1, label + ': 확인할 길이 없으면 저장본을 그린다');
+    assert.deepEqual(events[0], cached, label);
+  }
+});
+
+test('#2001 저장본이 없거나 표식이 없으면 계정 확인 요청을 보내지 않는다', async () => {
+  for (const seed of [s => rememberLoginSubject(s, 'member-A'), s => writeCachedWorkspace(s, 'member-A', stateOf('A'))]) {
+    const storage = fakeStorage();
+    seed(storage);
+    let asked = 0;
+    const {session} = sessionWith({storage, subject: async () => { asked += 1; return {ok: true, subject: 'member-A'}; }});
+    await session.start();
+    assert.equal(asked, 0);
+  }
+});
+
+test('#2001 못 보낸 기록은 계정별로 묶여 B 에게 읽히지 않고, A 가 다시 들어오면 서버로 간다', async () => {
+  const storage = fakeStorage(), draftStore = new Map();
+  const draftStorage = {getItem: k => (draftStore.has(k) ? draftStore.get(k) : null), setItem: (k, v) => { draftStore.set(k, String(v)); }, removeItem: k => { draftStore.delete(k); }};
+  seedCache(storage, 'member-A', stateOf('A 저장본'));
+  // A 가 쓴 뒤 로그인이 풀려 서버에 못 보낸 기록이 기기에 남는다.
+  const aSession = sessionWith({storage, draftStorage, subject: async () => ({ok: true, subject: 'member-A'}),
+    get: async () => ({ok: true, revision: 1, state: stateOf('A 저장본'), subject: 'member-A', writeSubjectBound: true}),
+    put: async () => ({ok: false, status: 401, code: 'unauthenticated'})}).session;
+  await aSession.start();
+  aSession.apply('new', fields);
+  const unsent = aSession.state();
+  await aSession.act('retry');
+  assert.equal(aSession.snapshot().phase, 'login');
+  const pendingKey = [...draftStore.keys()].find(k => k.endsWith(':member-A'));
+  assert.ok(pendingKey, 'A 의 못 보낸 기록이 기기에 남았다');
+  // 같은 기기에 B 가 들어온다 — 표식은 A, 서버는 B.
+  const bEvents = [];
+  const bPuts = [];
+  const bSession = sessionWith({storage, draftStorage, subject: async () => ({ok: true, subject: 'member-B'}),
+    get: async () => ({ok: true, revision: 1, state: stateOf('B 서버본'), subject: 'member-B', writeSubjectBound: true}),
+    put: async body => { bPuts.push(body); return {ok: true, revision: 2}; }, onState: s => bEvents.push(s)}).session;
+  await bSession.start();
+  assert.equal(JSON.stringify(bEvents).includes('A 저장본'), false, 'B 화면에 A 의 저장본이 없다');
+  assert.equal(bSession.snapshot().dirty, false, 'A 의 못 보낸 기록을 B 에게 올리지 않는다');
+  assert.deepEqual(bPuts, []);
+  assert.ok(draftStore.get(pendingKey), 'A 의 못 보낸 기록은 없애지 않는다');
+  // A 가 다시 들어온다 — 이어서 서버로 보낸다.
+  const aPuts = [];
+  const again = sessionWith({storage, draftStorage, subject: async () => ({ok: true, subject: 'member-A'}),
+    get: async () => ({ok: true, revision: 1, state: stateOf('A 서버본'), subject: 'member-A', writeSubjectBound: true}),
+    put: async body => { aPuts.push(body); return {ok: true, revision: 2}; }}).session;
+  await again.start();
+  assert.deepEqual(again.state(), unsent, 'A 의 못 보낸 기록이 되살아난다');
+  await again.act('retry');
+  assert.equal(aPuts.length, 1, 'A 의 못 보낸 기록이 서버로 간다');
+  assert.equal(draftStore.get(pendingKey) ?? null, null);
+});
+
+
+// #2001: index.html 맨 위의 작은 스크립트는 화면 모듈이 뜨기 전에 계정 확인 요청을 미리 보낸다(저장본과 로그인 표식이 있을 때만).
+// 키 글자는 workspace-cache.mjs 와, 시간 제한은 api.mjs 와 같아야 한다 — 실제 스크립트를 가짜 저장소·가짜 fetch 위에서 돌려 맞춘다.
+test('#2001 index.html 의 미리 보내기 스크립트: 저장본·표식이 있을 때만 /api/subject 를 한 번 보내고 답을 남긴다', async () => {
+  const html = readFileSync(new URL('../public/v41/index.html', import.meta.url), 'utf8');
+  const script = html.match(/<script>\/\* #2001:[\s\S]*?<\/script>/)?.[0].replace(/^<script>/, '').replace(/<\/script>$/, '');
+  assert.ok(script, 'index.html 에 #2001 미리 보내기 스크립트가 있다');
+  assert.ok(html.indexOf('/* #2001:') < html.indexOf('type="module"'), '화면 모듈 스크립트보다 먼저 실행된다');
+  assert.match(script, new RegExp('},' + SUBJECT_TIMEOUT_MS + '\\)'), '시간 제한이 api.mjs 의 SUBJECT_TIMEOUT_MS 와 같다');
+  // 스크립트는 따로 만든 실행 영역(vm)에서 돌아 객체의 원형이 다르다 — 값만 견주도록 JSON 으로 옮긴다.
+  const plainOf = value => JSON.parse(JSON.stringify(value));
+  const run = async ({seed, answer}) => {
+    const storage = fakeStorage();
+    seed(storage);
+    const asked = [];
+    const sandbox = {localStorage: storage, AbortController, setTimeout, clearTimeout, Date,
+      fetch: async (url, init) => { asked.push([url, init?.credentials]); return answer(); }};
+    sandbox.window = sandbox;
+    vm.runInNewContext(script, sandbox);
+    return {asked, early: sandbox.__lt41EarlySubject};
+  };
+  const both = s => { writeCachedWorkspace(s, 'member-A', stateOf('A')); rememberLoginSubject(s, 'member-A'); };
+  const sent = await run({seed: both, answer: async () => new Response(JSON.stringify({subject: 'member-A'}), {status: 200})});
+  assert.deepEqual(plainOf(sent.asked), [['/api/subject', 'same-origin']]);
+  assert.deepEqual(plainOf(await sent.early.done), {ok: true, status: 200, subject: 'member-A'});
+  const gone = await run({seed: both, answer: async () => new Response(JSON.stringify({error: {code: 'unauthenticated'}}), {status: 401})});
+  assert.deepEqual(plainOf(await gone.early.done), {ok: false, status: 401, subject: null});
+  const down = await run({seed: both, answer: async () => { throw new TypeError('offline'); }});
+  assert.deepEqual(plainOf(await down.early.done), {ok: false, status: 0, code: 'network', subject: null});
+  const plain = await run({seed: both, answer: async () => new Response('<html></html>', {status: 200})});
+  assert.deepEqual(plainOf(await plain.early.done), {ok: true, status: 200, subject: null}, '식별자가 없는 답은 식별자 없음으로 남긴다');
+  assert.equal((await run({seed: s => rememberLoginSubject(s, 'member-A'), answer: async () => new Response('{}')})).asked.length, 0, '저장본이 없으면 보내지 않는다');
+  assert.equal((await run({seed: s => writeCachedWorkspace(s, 'member-A', stateOf('A')), answer: async () => new Response('{}')})).asked.length, 0, '표식이 없으면 보내지 않는다');
 });

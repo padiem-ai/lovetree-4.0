@@ -114,6 +114,9 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    if(result.themeMissing===true){try{state.prefs={...state.prefs,theme:readTheme(themeStorage)};}catch{}}
    return {ok:true,preview:true,state};
  };
+ // #2001: 저장본을 그리기 전의 계정 확인. 답은 identity()로 남겨 셸이 첫 열기 위치를 정할 때도 같은 규칙을 쓴다.
+ let identity=null;
+ if(typeof api.subject==='function')wrapped.subject=async()=>{const result=await api.subject();if(!active)return {ok:false,status:401};identity=result;return result;};
  // #1871: 개정만 확인하는 읽기. 계정이 다르면 요약으로 답하지 않은 것으로 돌려 전체 읽기가 계정 불일치를 판정하게 한다.
  if(typeof api.peekRevision==='function')wrapped.peekRevision=async()=>{const result=await api.peekRevision();if(!active)return {ok:false,status:401};if(result.ok&&subject&&result.subject!==subject)return {ok:false,status:200,summary:false};return result;};
  // 기존 동기화의 일반 기록 충돌은 건드리지 않는다. 한쪽만 기록을 바꿨고 나머지는
@@ -258,5 +261,5 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    onState(snapshotDocument(),{treeId,momentId},modelOnly);sync.markLocalSave();return {treeId,momentId};
  }
  async function start(){await sync.start();if(active&&migrateTheme&&bound&&sync.status().phase==='synced'&&!sync.snapshot().dirty){migrateTheme=false;firstThemeSave=true;try{apply('setPrefs',{theme:document.prefs.theme});}finally{firstThemeSave=false;}}return sync.status();}
- return {start,apply,act:name=>sync.act(name),flushOnHide:onHide,snapshot:()=>({...sync.snapshot(),subject,writable:sync.snapshot().owned&&bound&&!mismatch,phase:sync.status().phase}),state:()=>phase('state-clone',()=>structuredClone(document)),prefs:()=>structuredClone(document.prefs),dispose:()=>{active=false;bound=false;sync.dispose();globalThis.document?.removeEventListener?.('visibilitychange',onVisible);globalThis.removeEventListener?.('pagehide',onHide);globalThis.removeEventListener?.('focus',quietCheck);},status:()=>sync.status()};
+ return {start,apply,identity:()=>identity,act:name=>sync.act(name),flushOnHide:onHide,snapshot:()=>({...sync.snapshot(),subject,writable:sync.snapshot().owned&&bound&&!mismatch,phase:sync.status().phase}),state:()=>phase('state-clone',()=>structuredClone(document)),prefs:()=>structuredClone(document.prefs),dispose:()=>{active=false;bound=false;sync.dispose();globalThis.document?.removeEventListener?.('visibilitychange',onVisible);globalThis.removeEventListener?.('pagehide',onHide);globalThis.removeEventListener?.('focus',quietCheck);},status:()=>sync.status()};
 }

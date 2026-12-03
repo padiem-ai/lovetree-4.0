@@ -14,6 +14,23 @@ export const WORKSPACE_CACHE_MAX_BYTES = 1024 * 1024;
 const MAX_BYTES = WORKSPACE_CACHE_MAX_BYTES;
 const subjectValid = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value);
 
+// #2001: 저장본이 있는지만 본다(문서를 풀지 않는다). 없으면 계정 확인 요청도 보내지 않는다.
+export function hasCachedWorkspace(storage, subject = null) {
+  if (!storage || !subjectValid(subject)) return false;
+  try { return !!storage.getItem(KEY_PREFIX + subject); } catch { return false; }
+}
+
+// #2001: 계정 확인 요청(GET /api/subject)의 답을 저장본 쪽에서 쓰는 네 갈래로 가른다.
+//   same    — 지금 세션이 표식의 계정이다. 저장본을 바로 그린다.
+//   other   — 지금 세션이 다른 계정이다. 저장본을 그리지 않는다. 저장본과 서버에 못 보낸 기록은 그 계정 몫으로 그대로 둔다.
+//   out     — 로그인이 풀려 있다(401). 저장본을 그리지 않는다.
+//   unknown — 확인하지 못했다(끊김·시간 초과·서버 오류·계정 식별자가 없는 답). 확인할 길이 없으므로 지금처럼 표식 계정의 저장본을 그린다.
+export function classifySubject(answer, marker) {
+  if (answer?.ok === true && subjectValid(answer.subject)) return answer.subject === marker ? 'same' : 'other';
+  if (answer?.status === 401) return 'out';
+  return 'unknown';
+}
+
 export function readCachedWorkspace(storage, subject = null) {
   if (!storage) return null;
   // A-18: 로그인 표식의 계정을 알고 그 계정의 저장본일 때만 읽는다. 표식을 모르면 읽지 않는다.

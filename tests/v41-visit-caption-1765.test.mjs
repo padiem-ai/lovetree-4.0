@@ -40,7 +40,7 @@ const exploreCard = {
   createdAt: TIME, lastActivityAt: TIME, stats
 };
 
-async function boot(browser, width, height, { tree = visitTree, theme = 'night', owner } = {}) {
+async function boot(browser, width, height, { tree = visitTree, theme = 'night', owner, signedIn = false } = {}) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
@@ -56,6 +56,13 @@ async function boot(browser, width, height, { tree = visitTree, theme = 'night',
     if (u.pathname === '/api/public/visits/' + VISIT_ID) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, visit: { shareId: VISIT_ID, view: 'book', entryMomentId: 'm1', prefs: {}, owner }, tree }) });
     }
+    // #1443 3단계: 둘러보기 카드는 방문하기로 들어간다 — 카드의 트리도 방문 읽기로 연다(트리 아이디 = 공유 아이디).
+    if (u.pathname === '/api/public/visits/' + CARD_ID) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, visit: { shareId: CARD_ID, view: 'book', entryMomentId: 'm1', prefs: {} }, tree: { ...visitTree, id: CARD_ID, title: '다른 공개 트리' }, shelf: [] }) });
+    }
+    if (u.pathname.startsWith('/api/community/shares/' + CARD_ID) && route.request().method() === 'GET') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(u.pathname.endsWith('/stats') ? { ok: true, stats } : { ok: true, comments: [], items: [] }) });
+    }
     if (u.pathname === '/api/public/shares/' + VISIT_ID) {
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, share: { id: VISIT_ID, view: 'book', entryMomentId: 'm1' }, tree }) });
     }
@@ -68,6 +75,10 @@ async function boot(browser, width, height, { tree = visitTree, theme = 'night',
       return route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: { code: 'vote_too_new', message: '가입하고 7일이 지나면 투표할 수 있어요.' } }) });
     }
     if (u.pathname === '/api/community/shares/' + VISIT_ID + '/favorite') writes.push(u.pathname + '#wrong-tree');
+    // 로그인한 방문자: 방문 화면은 계정 확인 결과로 로그인한 사람을 안다(방문 중에는 기기 저장의 로그인 표시를 읽지 않는다).
+    if (signedIn && u.pathname === '/api/account') {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, handle: 'visitor_1765' }) });
+    }
     if (u.pathname === '/api/account' || u.pathname === '/api/workspace' || u.pathname.startsWith('/auth/')) {
       return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ ok: false, error: { code: 'not_logged_in' } }) });
     }
@@ -85,7 +96,7 @@ test('#1765 둘러보기로 나오면 감상 중 안내 줄이 사라지고 방�
   const browser = await chromium.launch({ headless: true });
   try {
     for (const [width, height] of [[1440, 900], [390, 844]]) {
-      const h = await boot(browser, width, height);
+      const h = await boot(browser, width, height, { signedIn: true });
       const key = `${width}x${height}`;
       try {
         await h.page.goto(`${h.base}/v41/#visit/${VISIT_ID}/book`, { waitUntil: 'domcontentloaded' });
@@ -131,9 +142,15 @@ test('#1765 둘러보기로 나오면 감상 중 안내 줄이 사라지고 방�
         assert.equal(after.visitReadOnly, false, key + ' 둘러보기로 나오면 방문 상태가 끝난다');
         assert.match(after.hash, /^#explore/, key + ' 주소는 둘러보기');
 
-        // 쓰기 경로: 누른 카드의 미리보기 즐겨찾기가 감상하던 트리(VISIT_ID)가 아니라 카드의 공유 id로 간다.
+        // 쓰기 경로: 누른 카드는 그 트리의 방문 화면으로 간다(#1443 3단계). 방문 화면 '댓글·반응' 창의 ⋯ 안 즐겨찾기 요청이
+        // 감상하던 트리(VISIT_ID)가 아니라 카드의 공유 id로 간다.
         await h.page.locator('#community-list .community-card').first().click();
-        await h.page.waitForFunction(() => document.querySelector('#community-preview')?.open === true, null, { timeout: 10000 });
+        await h.page.waitForFunction((id) => location.hash.startsWith('#visit/' + id + '/') && window.LT41?.visitReadOnly === true
+          && window.LT41?.tree?.id === id && document.querySelector('#lt-visitor-caption > button'), CARD_ID, { timeout: 25000 });
+        assert.equal(await h.page.evaluate(() => document.querySelector('#community-preview')?.open === true), false, key + ' 옛 미리보기 창은 열리지 않는다');
+        await visitWindowReady(h.page);
+        await h.page.click('#lt-visitor-caption > button');
+        await h.page.locator('#community-preview[open] .community-more-button').click();
         const favorite = h.page.locator('#community-preview [data-community-action="favorite"]');
         await favorite.waitFor({ state: 'visible', timeout: 10000 });
         await favorite.click();
@@ -142,7 +159,7 @@ test('#1765 둘러보기로 나오면 감상 중 안내 줄이 사라지고 방�
         assert.ok(h.writes.some((path) => path.includes(CARD_ID)), key + ' 즐겨찾기 요청은 누른 카드로 간다: ' + JSON.stringify(h.writes));
         assert.equal(h.writes.some((path) => path.includes(VISIT_ID) || path.endsWith('#wrong-tree')), false,
           key + ' 감상하던 트리로는 쓰기 요청이 가지 않는다: ' + JSON.stringify(h.writes));
-        // 미리보기를 닫아 다음 검사에 영향이 없게 한다.
+        // 창을 닫아 다음 검사에 영향이 없게 한다.
         await h.page.locator('#community-preview .community-preview-close').click();
         await h.page.waitForFunction(() => document.querySelector('#community-preview')?.open !== true, null, { timeout: 10000 });
 
@@ -295,8 +312,9 @@ test('#1929 1번: 공유 주소(/t/…)로 들어온 감상 화면에서 댓글�
           await waitBook(page);
           await page.waitForSelector('#lt-visitor-caption > button', { state: 'visible', timeout: 20000 });
           const state = await page.evaluate(() => ({ hash: location.hash, visitReadOnly: window.LT41?.visitReadOnly, source: window.LT41?.source }));
-          assert.match(state.hash, /^#share\//, label + ' 공유 주소는 감상 화면(#share)으로 열린다');
-          assert.equal(state.visitReadOnly, false, label + ' 방문 화면(#visit)이 아니다');
+          // #1443 3단계(11-27 결정 2): 공유 주소는 들어오는 길로만 — 방문 화면 구조(#visit/…)로 열린다.
+          assert.equal(state.hash, '#visit/' + world.shareId + '/book', label + ' 공유 주소는 방문 화면(#visit)으로 열린다');
+          assert.equal(state.visitReadOnly, true, label + ' 방문 화면의 읽기 전용 신호가 켜진다');
           // 책·트리·보드·지도 어느 보기에서도 같은 자리에 같은 단추가 보인다(누름 영역 44px·글자 대비 4.5:1·가려지지 않음).
           let first = null;
           for (const name of ['book', 'tree', 'board', 'map']) {
@@ -332,7 +350,7 @@ test('#1929 1번: 공유 주소(/t/…)로 들어온 감상 화면에서 댓글�
           await page.waitForFunction(() => document.activeElement?.id === 'lt-visitor-social', null, { timeout: 5000 });
           assert.deepEqual(errors, [], label + ' 화면 스크립트 오류 없음');
         } finally { await ctx.close(); }
-        // 로그아웃이면 창 대신 공통 로그인 안내가 뜨고 쓰기 요청은 나가지 않는다.
+        // 로그아웃 손님은 방문 화면에서 댓글을 읽을 수 있고(11-27 결정 4), 쓰려 하면 공통 로그인 안내가 뜨고 쓰기 요청은 나가지 않는다.
         const out = await worldPage(browser, world, { who: '', width, height, theme });
         try {
           await out.page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
@@ -340,9 +358,11 @@ test('#1929 1번: 공유 주소(/t/…)로 들어온 감상 화면에서 댓글�
           await out.page.waitForSelector('#lt-visitor-caption > button', { state: 'visible', timeout: 20000 });
           await visitWindowReady(out.page);
           await out.page.click('#lt-visitor-caption > button');
-          await out.page.waitForSelector('#toast .lt-login-action', { state: 'visible', timeout: 10000 });
-          assert.equal(await out.page.evaluate(() => !!document.querySelector('#community-preview[open]')), false, label + ' 로그아웃은 창을 열지 않는다');
-          assert.match(await out.page.locator('#toast').innerText(), /로그인하면 이 기능을 사용할 수 있어요\./);
+          await openedWindow(out.page);
+          assert.equal(await out.page.locator('#community-preview .community-comment').first().innerText().then(text => text.includes('공유 주소로 들어와 남긴 댓글')), true, label + ' 손님도 댓글을 읽는다');
+          await out.page.focus(treeForm + ' textarea');
+          await out.page.waitForSelector('#community-preview .lt-login-prompt, #toast .lt-login-action', { state: 'visible', timeout: 10000 });
+          assert.match(await out.page.evaluate(() => (document.querySelector('#community-preview .lt-login-prompt') || document.querySelector('#toast')).innerText), /로그인하면 이 기능을 사용할 수 있어요\./);
           assert.deepEqual(out.writes, [], label + ' 쓰기 요청 0건');
         } finally { await out.ctx.close(); }
       } finally { await world.close(); }
@@ -423,6 +443,8 @@ test('#1929 3번·7번: 거절 안내는 누른 단추 바로 아래에 보이�
           await page.click('#lt-visitor-caption > button');
           await openedWindow(page);
           await world.ctl.makePrivate();
+          // #1443 3단계(11-27 결정 7): 즐겨찾기는 ⋯ 안 맨 위다.
+          await page.click('#community-preview .community-more-button');
           await page.click('#community-preview [data-community-action="favorite"]');
           await page.waitForSelector('#community-preview .community-vote-note:not([hidden])', { timeout: 10000 });
           let near = await noteBelow(page, '#community-preview [data-community-action="favorite"]');
@@ -490,7 +512,7 @@ test('#1929 4번·5번: 볼 수 없는 공유 화면 머리에는 로그인한 �
         await page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => document.querySelector('#empty h1')?.textContent === '공유가 취소됐어요.', null, { timeout: 20000 });
         const head = await headerOf(page);
-        assert.match(head.hash, /^#share\//, '첫 화면으로 보내지 않고 공유 주소에 머문다');
+        assert.match(head.hash, /^#visit\//, '첫 화면으로 보내지 않고 방문 주소(공유 주소에서 바뀐)에 머문다');
         assert.equal(head.home, false);
         assert.equal(await page.locator('#empty p').first().innerText(), '소유자가 이 공유 주소를 회수했습니다.');
         if (who) { await page.waitForSelector('#account-avatar:not([hidden])', { timeout: 10000 }); }
@@ -565,6 +587,253 @@ test('#1929 8번: 방문 화면에서 주소를 #my/shelf 로 바꿔도 빈 흰 
         assert.equal(view.blank, 0, name + ' 보이는 빈 프레임이 없다');
         assert.ok(view.shelf || view.empty, name + ' 서재 또는 안내가 보인다: ' + JSON.stringify(view));
       } finally { await ctx.close(); await world.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
+
+// ───────────────────────────────────────────────────────────────────────────
+// #1443 3단계 — 공유 주소 방문자 보기 합치기, 방문 화면 안 댓글·마음·담기 자리(11-27 결정 2·4·7·8·9), 감상 안내 거두기.
+// 진짜 서버 처리기 위에서 본다: 공개한 것만 내려오는지(주인의 나만 보기 트리·이메일·방문 수 없음), 방문 중 기기 저장 읽기·쓰기 0,
+// 서버 담기가 내 트리에 새 순간을 만드는지('이미 있음' 포함), 방문을 나가 내 화면으로 가면 감상 안내가 바로 걷히는지.
+// ───────────────────────────────────────────────────────────────────────────
+const PRIVATE_MARK = 'PRIVATE-1443-나만보기';
+async function seed1443(world) {
+  const { createTree } = await import('../src/domain.js');
+  // 주인의 나만 보기 트리 하나 — 방문 응답 어디에도 나오면 안 된다.
+  const owner = await world.ctl.call('GET', '/api/workspace', { account: 'owner' });
+  const hidden = createTree({ subject: PRIVATE_MARK, note: PRIVATE_MARK + ' 메모', emotion: '설렘', date: '2026-11-02' }, '2026-11-21T00:00:00.000Z');
+  hidden.title = PRIVATE_MARK;
+  const saved = await world.ctl.call('PUT', '/api/workspace', { account: 'owner', body: { state: { ...owner.body.state, trees: [...owner.body.state.trees, hidden] }, expectedRevision: owner.body.revision, clientKey: 'seed-1443-owner', expectedSubject: 'owner' } });
+  assert.equal(saved.status, 200, '주인 나만 보기 트리 저장');
+  assert.equal((await world.ctl.call('PUT', '/api/trees/' + hidden.id + '/visibility', { account: 'owner', body: { visibility: 'private' } })).status, 200);
+  // 방문자의 내 트리 하나 — 서버 담기 대상.
+  const mine = createTree({ subject: '내 기록', note: '내 첫 순간', emotion: '설렘', date: '2026-11-03' }, '2026-11-21T00:00:00.000Z');
+  mine.title = '방문자의 내 트리';
+  const own = await world.ctl.call('PUT', '/api/workspace', { account: 'visitor', body: { state: { version: 1, trees: [mine] }, expectedRevision: 0, clientKey: 'seed-1443-visitor', expectedSubject: 'visitor' } });
+  assert.equal(own.status, 200, '방문자 내 트리 저장');
+  return { hiddenId: hidden.id, mineId: mine.id };
+}
+// 기기 저장값(lt41.*·lovetree.v41.*)을 저장소 함수(getItem)를 거치지 않고 그대로 읽는다 — 방문 중 막힌 읽기와 상관없이 실제 값.
+const deviceStore = () => Object.fromEntries(Object.keys(localStorage).filter(key => /^(lt41\.|lovetree\.v41\.)/.test(key)).sort().map(key => [key, localStorage[key]]));
+
+test('#1443 3단계: 공유 주소는 방문 화면으로 열고 공개한 것만 받는다 — 방문 중 저장 0·기기 저장 그대로, ♡ 하나+⋯ 안 즐겨찾기, 서버 담기, 나가면 감상 안내를 바로 거둔다', WORLD_TEST, async () => {
+  const { startVisitWorld } = await import('./helpers/visit-world-1929.mjs');
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height, theme] of [[1440, 900, 'night'], [390, 844, 'garden']]) {
+      const label = width + '×' + height + ' ' + theme;
+      const world = await startVisitWorld();
+      try {
+        const { hiddenId, mineId } = await seed1443(world);
+        const { ctx, page, writes, errors } = await worldPage(browser, world, { who: 'visitor', width, height, theme });
+        try {
+          await ctx.addInitScript(() => { window.__ltDeviceBefore = JSON.stringify(Object.fromEntries(Object.keys(localStorage).filter(key => /^(lt41\.|lovetree\.v41\.)/.test(key)).sort().map(key => [key, localStorage[key]]))); });
+          const publicBodies = [];
+          page.on('response', response => { if (/\/api\/public\//.test(response.url())) publicBodies.push(response.text().catch(() => '')); });
+          await page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
+          await waitBook(page);
+          await page.waitForSelector('#lt-visitor-caption > button', { state: 'visible', timeout: 20000 });
+          const state = await page.evaluate(() => ({ hash: location.hash, visitReadOnly: window.LT41?.visitReadOnly, treeId: window.LT41?.tree?.id, theme: localStorage.getItem('lt41.theme') }));
+          assert.equal(state.hash, '#visit/' + world.shareId + '/book', label + ' 공유 주소(/t/…)는 방문 화면 주소로 열린다');
+          assert.equal(state.visitReadOnly, true, label + ' 읽기 전용 신호 하나가 켜진다');
+          assert.equal(state.treeId, world.shareId, label + ' 트리 아이디는 공유 아이디다(주인 내부 아이디가 아니다)');
+          assert.equal(state.theme, null, label + ' 방문 중에는 기기 저장을 읽지 않는다');
+          const bodies = (await Promise.all(publicBodies)).join('\n');
+          assert.ok(bodies.includes(world.shareId), label + ' 공개 응답을 받았다');
+          for (const secret of [PRIVATE_MARK, hiddenId, world.treeId, '@example.test', '"visits"', 'visitCount'])
+            assert.equal(bodies.includes(secret), false, label + ' 공개 응답에 없어야 할 값: ' + secret);
+
+          // 방문 화면 안 '댓글·반응' 창 — ♡ 하나가 겉에, 즐겨찾기는 ⋯ 안 맨 위, '내 트리에 담기'가 같은 줄.
+          await visitWindowReady(page);
+          await page.click('#lt-visitor-caption > button');
+          await openedWindow(page);
+          const layout = await page.evaluate(() => {
+            // 닫힌 ⋯(details) 안은 그려지지 않는다 — 크기 상자가 아니라 보임 여부(checkVisibility)로 본다.
+            const dialog = document.querySelector('#community-preview'), shown = node => !!node && node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+            const row = dialog.querySelector('.community-preview-actions');
+            return {
+              kicker: dialog.querySelector('.community-preview-kicker')?.textContent,
+              oldName: dialog.innerText.includes('공개 순간 미리보기'),
+              hearts: [...row.querySelectorAll('.community-heart-main')].filter(shown).length,
+              favoriteShown: shown(dialog.querySelector('[data-community-action="favorite"]')),
+              save: shown(row.querySelector('.community-visit-save')),
+              more: shown(row.querySelector('.community-more-button')),
+              bad: /undefined|null|NaN/.test(dialog.innerText)
+            };
+          });
+          assert.equal(layout.kicker, '댓글·반응', label + ' 창 이름');
+          assert.equal(layout.oldName, false, label + " 옛 '공개 순간 미리보기' 이름이 없다");
+          assert.equal(layout.hearts, 1, label + ' 겉에는 ♡ 하나');
+          assert.equal(layout.favoriteShown, false, label + ' 즐겨찾기는 겉에 없다');
+          assert.equal(layout.save, true, label + " '내 트리에 담기'가 같은 줄에 있다");
+          assert.equal(layout.more, true, label + ' ⋯ 단추가 있다');
+          assert.equal(layout.bad, false, label + ' 화면 글자에 undefined·null·NaN 없음');
+          await page.click('#community-preview .community-more-button');
+          const more = await page.evaluate(() => {
+            const panel = document.querySelector('#community-preview .community-more-panel'), first = panel.querySelector('button,input,a');
+            const box = panel.getBoundingClientRect(), fav = panel.querySelector('[data-community-action="favorite"]').getBoundingClientRect();
+            return { first: first?.dataset.communityAction, left: Math.round(box.left), right: Math.round(box.right), favW: Math.round(fav.width), favH: Math.round(fav.height) };
+          });
+          assert.equal(more.first, 'favorite', label + ' ⋯ 안 맨 위는 즐겨찾기');
+          assert.ok(more.left >= 0 && more.right <= width, label + ' ⋯ 판이 화면 안에 있다 ' + JSON.stringify(more));
+          assert.ok(more.favW >= 44 && more.favH >= 44, label + ' 즐겨찾기 누름 영역 44px');
+          await page.click('#community-preview [data-community-action="favorite"]');
+          await page.waitForFunction(() => document.querySelector('#community-preview [data-community-action="favorite"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 10000 });
+          assert.equal(await page.evaluate(() => !!document.querySelector('#community-preview .community-more-menu[open]')), true, label + ' 즐겨찾기 뒤에도 ⋯는 열린 채');
+          const stats = await world.ctl.call('GET', '/api/community/shares/' + world.shareId + '/stats', { account: 'visitor' });
+          assert.equal(stats.body.stats.favored, true, label + ' 즐겨찾기가 서버에 들어갔다');
+
+          // 서버 담기: 내 트리를 골라 담고, 다시 담으면 '이미 있음'을 묻는다.
+          await page.click('#community-preview .community-visit-save');
+          const choice = page.locator('#community-preview .community-save-choice', { hasText: '방문자의 내 트리' });
+          await choice.waitFor({ timeout: 10000 });
+          await choice.click();
+          await page.waitForFunction(() => /담았어요/.test(document.querySelector('#community-preview .community-save-note')?.textContent || ''), null, { timeout: 10000 });
+          const mine = await world.ctl.call('GET', '/api/workspace', { account: 'visitor' });
+          const copied = mine.body.state.trees.find(tree => tree.id === mineId).moments.filter(moment => moment.visitSource?.shareId === world.shareId);
+          assert.equal(copied.length, 1, label + ' 내 트리에 새 순간 하나');
+          await page.click('#community-preview .community-visit-save');
+          await page.click('#community-preview .community-visit-save');
+          await choice.waitFor({ timeout: 10000 });
+          await choice.click();
+          await page.waitForFunction(() => /이미 있어요/.test(document.querySelector('#community-preview .community-save-note')?.textContent || ''), null, { timeout: 10000 });
+          assert.equal(await page.locator('#community-preview .community-save-note button', { hasText: '그래도 담기' }).count(), 1, label + " '이미 있음'에는 '그래도 담기'를 함께 준다");
+          const ownWrites = writes.filter(line => !/\/(favorite|save)$/.test(line));
+          assert.deepEqual(ownWrites, [], label + ' 방문 중 내 기록 저장(작업 공간) 호출 0: ' + JSON.stringify(writes));
+          assert.ok(writes.some(line => line === 'POST /api/visits/' + world.shareId + '/moments/' + world.momentIds[0] + '/save'), label + ' 담기는 서버 담기 길 하나로 간다');
+          const device = await page.evaluate(deviceStore);
+          assert.deepEqual(device, JSON.parse(await page.evaluate(() => window.__ltDeviceBefore)), label + ' 방문 전·후 기기 저장값이 같다');
+          assert.deepEqual(errors, [], label + ' 화면 스크립트 오류 없음');
+        } finally { await ctx.close(); }
+
+        // 감상 안내는 방문을 나가 내 화면(#my/shelf)으로 가면 바로 걷힌다(전에는 약 8초 남았다).
+        const again = await worldPage(browser, world, { who: 'visitor', width, height, theme });
+        try {
+          await again.page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
+          await waitBook(again.page);
+          await again.page.waitForFunction(() => { const toast = document.getElementById('toast'); return toast && !toast.hidden && toast.hasAttribute('data-visitor-intro') && /공개된 트리를 감상하는 화면이에요/.test(toast.textContent); }, null, { timeout: 15000 });
+          await again.page.evaluate(() => { location.hash = '#my/shelf'; });
+          await again.page.waitForTimeout(1500);
+          const toast = await again.page.evaluate(() => { const node = document.getElementById('toast'); return { shown: !!node && !node.hidden, intro: !!node?.hasAttribute('data-visitor-intro'), text: node?.textContent || '', visit: window.LT41?.visitReadOnly === true }; });
+          assert.equal(toast.shown && /공개된 트리를 감상하는 화면이에요/.test(toast.text), false, label + ' 내 화면으로 오면 1.5초 안에 감상 안내가 걷힌다 ' + JSON.stringify(toast));
+          assert.equal(toast.visit, false, label + ' 방문 상태도 끝났다');
+        } finally { await again.ctx.close(); }
+      } finally { await world.close(); }
+    }
+  } finally { await browser.close(); }
+});
+
+
+// #2015 방문 분위기 시제품은 숨김 스위치(?try=visit-mood, try-flags.mjs) 뒤에 있다(대표 결정 2026-12-03).
+// 꺼짐(기본): 방문 화면의 모양과 요청이 스위치가 없던 때와 같다 — 테두리·전환 요소 0개, 감상 띠는 지금 띠 그대로.
+// 켜짐: 가장자리 빛 테두리(누름 통과)·문패 띠·나가기, 움직임 줄이기면 문 전환 없음. 스위치는 읽기만 한다(방문 중 기기 저장 0).
+const MOOD_NODES_2015 = '#lt-visit-edge,#lt-visit-door,.lt-visit-plate,.lt-visit-exit,.lt-plate-cover,.lt-plate-words';
+// 둘러보기 카드를 눌러 방문 화면(책)이 다 그려질 때까지 나가는 자료 요청(같은 출처 /api/ 와 바깥 주소, 겹침 없이). 시제품은 켜도 꺼도 여기에 아무것도 더하지 않는다.
+// 방문 흐름 자체가 바뀌어 이 목록이 달라지면(시제품과 무관) 목록을 고친다.
+const visitRequests2015 = (width) => [
+  'GET /api/account',
+  'GET /api/community/shares/' + CARD_ID + '/moments/m1/same-moment',
+  // 넓은 화면의 책은 두 쪽을 함께 펴서 둘째 순간의 '같은 순간' 수도 읽는다.
+  ...(width >= 1000 ? ['GET /api/community/shares/' + CARD_ID + '/moments/m2/same-moment'] : []),
+  'GET /api/public/visits/' + CARD_ID
+];
+async function visitByCard2015(h, { motion, tryNames = '' }) {
+  await h.ctx.addInitScript(() => {
+    window.__ltDoor = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) { if (this.id === 'lt-visit-door' || this.id === 'stage') window.__ltDoor.push(this.id); return animate.apply(this, args); };
+  });
+  await h.page.emulateMedia({ reducedMotion: motion });
+  const requests = [];
+  h.page.on('request', (request) => {
+    const u = new URL(request.url());
+    if (u.origin !== h.base || u.pathname.startsWith('/api/')) requests.push(request.method() + ' ' + (u.origin === h.base ? '' : u.origin) + u.pathname + u.search);
+  });
+  await h.page.goto(h.base + '/v41/' + (tryNames ? '?try=' + tryNames : '') + '#explore', { waitUntil: 'domcontentloaded' });
+  await h.page.locator('#community-list .community-card').first().waitFor({ timeout: 25000 });
+  // 뒤따르는 읽기가 잦아들 때까지(0.7초 동안 새 요청 없음) 기다린 뒤부터 센다.
+  const quiet = async () => { for (let seen = -1, round = 0; round < 12 && seen !== requests.length; round += 1) { seen = requests.length; await h.page.waitForTimeout(700); } };
+  await quiet();
+  const before = await h.page.evaluate(() => ({ search: location.search, tryRaw: localStorage.getItem('lt41.try') }));
+  const from = requests.length;
+  await h.page.locator('#community-list .community-card').first().click();
+  await h.page.waitForFunction(id => location.hash.startsWith('#visit/' + id + '/') && window.LT41?.visitReadOnly === true
+    && document.querySelector('#lt-visitor-caption:not([hidden]) #lt-visitor-social'), CARD_ID, { timeout: 25000 });
+  await quiet();
+  return { before, requests: [...new Set(requests.slice(from))].sort() };
+}
+
+test('#2015 스위치 꺼짐(기본): 방문 화면은 지금 그대로 — 테두리·전환 요소 0개, 감상 띠와 요청이 같다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    // 'visit-mood-bold' 만 켠 것도 꺼짐이다 — 또렷한 테두리 안은 'visit-mood' 와 함께일 때만 뜻이 있다.
+    for (const [width, height, tryNames] of [[1440, 900, ''], [390, 844, 'visit-mood-bold']]) {
+      const h = await boot(browser, width, height, { signedIn: true });
+      const key = width + (tryNames ? ' ' + tryNames : '');
+      try {
+        const run = await visitByCard2015(h, { motion: 'no-preference', tryNames });
+        const state = await h.page.evaluate((nodes) => {
+          const caption = document.getElementById('lt-visitor-caption');
+          return { mood: document.querySelectorAll(nodes).length, door: window.__ltDoor, bodyClass: document.body.className, tint: document.body.dataset.ltVisitTint ?? null,
+            captionClass: caption.className, caption: caption.innerHTML };
+        }, MOOD_NODES_2015);
+        assert.equal(state.mood, 0, key + ' 테두리·전환·문패 요소는 하나도 없다');
+        assert.deepEqual(state.door, [], key + ' 움직임을 허용해도 문 전환이 없다');
+        assert.doesNotMatch(state.bodyClass, /lt-visit-mood/, key + ' body 에 시제품 표시가 없다');
+        assert.equal(state.tint, null, key + ' 표지 색 번호를 붙이지 않는다');
+        assert.equal(state.captionClass, '', key + ' 감상 띠에 문패 표시가 없다');
+        assert.equal(state.caption, '<span>공개 트리 \'다른 공개 트리\' 감상 중</span><button type="button" class="lt-visitor-social" id="lt-visitor-social" aria-haspopup="dialog">댓글·반응</button>', key + ' 감상 띠는 지금 띠 그대로다');
+        assert.deepEqual(run.requests, visitRequests2015(width), key + ' 방문에 들어갈 때 나가는 요청이 그대로다');
+      } finally {
+        await h.ctx.close();
+        await new Promise((ok) => h.server.close(ok));
+      }
+    }
+  } finally { await browser.close(); }
+});
+
+test('#2015 스위치 켜짐(?try=visit-mood): 가장자리 테두리와 문패 띠, 움직임 줄이기면 전환 없음, 스위치는 읽기만, 나가기는 들어오기 전 화면으로', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height, motion, tryNames] of [[1440, 900, 'no-preference', 'visit-mood'], [390, 844, 'reduce', 'visit-mood'], [1440, 900, 'reduce', 'visit-mood,visit-mood-bold']]) {
+      const h = await boot(browser, width, height, { signedIn: true });
+      const key = width + ' ' + motion + ' ' + tryNames;
+      const stored = JSON.stringify(tryNames.split(','));
+      try {
+        const run = await visitByCard2015(h, { motion, tryNames });
+        assert.equal(run.before.search, '', key + ' 읽은 뒤 주소에서 try 인자를 뺀다');
+        assert.equal(run.before.tryRaw, stored, key + ' 켠 이름을 이 브라우저에 기억한다');
+        await h.page.waitForFunction(() => document.body.classList.contains('lt-visit-mood') && document.querySelector('#lt-visitor-caption .lt-visit-exit'), null, { timeout: 15000 });
+        const state = await h.page.evaluate(() => {
+          const edge = document.getElementById('lt-visit-edge'), plate = document.querySelector('#lt-visitor-caption .lt-plate-words');
+          const exit = document.querySelector('#lt-visitor-caption .lt-visit-exit').getBoundingClientRect();
+          return { door: window.__ltDoor, edgePointer: getComputedStyle(edge).pointerEvents, edgeOpacity: getComputedStyle(edge).opacity,
+            tint: document.body.dataset.ltVisitTint, bold: document.body.classList.contains('lt-visit-mood-bold'), plate: plate.innerText.replace(/\s+/g, ' '), exit: [exit.width, exit.height],
+            exitHref: document.querySelector('#lt-visitor-caption .lt-visit-exit').getAttribute('href'), theme: localStorage.getItem('lt41.theme'), tryRaw: localStorage.getItem('lt41.try') };
+        });
+        assert.deepEqual(state.door, motion === 'reduce' ? [] : ['lt-visit-door', 'stage'], key + ' 문 전환은 한 번, 움직임 줄이기에서는 없다');
+        assert.equal(state.edgePointer, 'none', key + ' 테두리는 누름을 통과시킨다');
+        assert.equal(state.edgeOpacity, '1', key + ' 방문 중 테두리가 보인다');
+        assert.match(state.tint, /^[1-4]$/, key + ' 표지 색 번호');
+        assert.equal(state.bold, tryNames.includes('visit-mood-bold'), key + ' 또렷한 테두리 안은 따로 켤 때만(기본은 지금 안)');
+        assert.match(state.plate, /한 팬의 러브트리 방문 중/, key + ' 문패 이름(11-27 결정 1)');
+        assert.match(state.plate, /다른 공개 트리/, key + ' 트리 이름');
+        assert.match(state.plate, /순간 2개/, key + ' 순간 수');
+        assert.ok(state.exit[0] >= 44 && state.exit[1] >= 44, key + ' 나가기 누름 44px');
+        assert.equal(state.exitHref, '#explore', key + ' 나가기는 들어오기 전 화면');
+        assert.equal(state.theme, null, key + ' 방문 중 기기 저장 읽기 0');
+        assert.equal(state.tryRaw, null, key + ' 방문 중에는 스위치 값도 읽히지 않는다(들어오기 전에 읽어 둔 값만 쓴다)');
+        assert.deepEqual(run.requests, visitRequests2015(width), key + ' 켜도 방문에 들어갈 때 나가는 요청이 늘지 않는다');
+        await h.page.click('#lt-visitor-caption .lt-visit-exit');
+        await h.page.waitForFunction(() => location.hash.startsWith('#explore') && !document.body.classList.contains('lt-visit-mood') && window.LT41?.visitReadOnly !== true, null, { timeout: 15000 });
+        assert.equal(await h.page.evaluate(() => localStorage.getItem('lt41.try')), stored, key + ' 방문을 다녀와도 스위치 값이 그대로다(읽기만 한다)');
+      } finally {
+        await h.ctx.close();
+        await new Promise((ok) => h.server.close(ok));
+      }
     }
   } finally { await browser.close(); }
 });

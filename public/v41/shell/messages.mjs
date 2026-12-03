@@ -12,9 +12,10 @@ import {thumbnailCandidates} from '../thumb-fallback.mjs';
 // #1072 A-16: 화면 공용 오류 기록 — 저장·보드·미디어 경로에서 조용히 넘기던 빈 catch를 여기서 기록한다.
 import {report} from '../report.mjs';
 import {askAppConfirm} from '../confirm.mjs';
+import {uploadsEnabled} from '../private-upload.mjs';
 import {closeDialog} from '../dialog-host.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from '../share-link.mjs';
-import {visitSelectionRoute} from '../selection-location.mjs';
+import {visitSelectionRoute,visitEntryRoute} from '../selection-location.mjs';
 import {isVisitSelectionRoute} from '../selection-location.mjs';
 import {memberPrefs} from '../member-session.mjs';
 
@@ -287,6 +288,14 @@ export function createMessages(deps) {
       }
     }
     // #810: 서재 ⋯ — 그 트리로 고른 뒤 기존 트리 관리 창을 연다(새 창 만들지 않음). 없는 트리는 무시한다.
+    // #2017: 표지 고르기. 내 트리(서버 기록·내 계정)에서만 연다 — 방문·공유·예시에서는 받지 않는다. 창은 처음 열 때 불러온다.
+    if (data?.type === MSG.coverPick && getSource() === 'server' && getMember()?.snapshot().owned && getModel()?.trees.some(t => t.id === data.treeId)) {
+      void import('./cover-picker.mjs').then(picker => picker.openCoverPicker({
+        treeId: data.treeId, momentId: typeof data.momentId === 'string' ? data.momentId : '',
+        getModel, getMember, notify
+      })).catch(error => globalThis.LT41Report?.report?.(error, '표지 고르기 창'));
+      return;
+    }
     if (data?.type === MSG.manageTree && getSource() === 'server' && getModel()?.trees.some(t => t.id === data.treeId)) {
       // #984: 이미 고른 트리라면 화면을 다시 띄우지 않는다 — 서재가 깜빡이며 프레임이 바뀌면 저장 직후 표지·이름 알림이 유실된다.
       if (window.LT41?.tree?.id !== data.treeId) choose(data.treeId);
@@ -529,7 +538,7 @@ export function createMessages(deps) {
     if (!answer.ok) { $('share-feedback').textContent = shareFailure(answer); return; }
     sharePreviewKey = JSON.stringify(payload);
     sharePreviewToken = answer.preview.previewToken;
-    $('share-preview-summary').textContent = `“${displayTreeTitle(answer.preview.tree.title)}”의 ${answer.preview.tree.moments.length}개 순간을 공개합니다.${answer.preview.omittedPrivateMedia ? ' 비공개 업로드 ' + answer.preview.omittedPrivateMedia + '개는 제외됩니다.' : ''}`;
+    $('share-preview-summary').textContent = `“${displayTreeTitle(answer.preview.tree.title)}”의 ${answer.preview.tree.moments.length}개 순간을 공개합니다.${answer.preview.omittedPrivateMedia && uploadsEnabled() ? ' 비공개 업로드 ' + answer.preview.omittedPrivateMedia + '개는 제외됩니다.' : ''}`;
     $('share-preview-moments').replaceChildren();
     for (const moment of answer.preview.tree.moments) {
       const li = document.createElement('li');
@@ -630,7 +639,24 @@ export function createMessages(deps) {
     dialog: $('community-panel'),
     // #480 L13: 둘러보기 카드·댓글의 날짜도 계정 설정 한 벌을 따른다.
     getDateStyle: () => getDateStyle(),
-    onOpenShare: item => { closeDialog($('community-panel')); location.hash = `#share/${item.shareId}/${item.view || 'book'}`; },
+    // #1443 3단계: 둘러보기에서 다른 사람의 트리로 가는 길은 모두 방문 화면(#visit/…)이다. 순간에서 가면 그 순간을 골라 연다.
+    onOpenShare: item => { closeDialog($('community-panel')); location.hash = visitEntryRoute(item.shareId, {view: item.view || 'book', momentId: item.momentId || ''}); },
+    // 트리 카드는 옛 미리보기 창 대신 방문하기 — 첫 보기는 주인이 정한 보기(11-27 결정 6)라 보기를 적지 않는다.
+    onVisitTree: item => { closeDialog($('community-panel')); location.hash = visitEntryRoute(item.shareId); },
+    // #1443 3단계(11-27 결정 9) 서버 담기: 담기를 누를 때만 내 트리 요약(이름·저장 번호)을 서버에서 읽고,
+    // 복사는 서버가 공개 데이터를 다시 읽어 한다. 기기 저장은 읽지도 쓰지도 않는다.
+    visitSave: {
+      targets: async () => {
+        const answer = await shareApi.readSaveTargets();
+        if (!answer.ok) return answer;
+        const trees = (Array.isArray(answer.trees) ? answer.trees : []).filter(tree => tree && typeof tree.id === 'string')
+          .map(tree => ({id: tree.id, title: displayTreeTitle(tree.title || tree.subject || '트리')}));
+        return {ok: true, revision: answer.revision, subject: answer.subject, trees};
+      },
+      save: ({shareId, momentId, treeId, revision, subject, allowDuplicate = false}) => shareApi.saveVisitMoment(shareId, momentId,
+        {treeId, expectedSubject: subject, expectedRevision: revision, ...(allowDuplicate ? {allowDuplicate: true} : {})},
+        'visit-save-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10))
+    },
     // #1025 2단계: [내 트리에 담기] — 고른 트리에 순간을 새로 복사한다(원본 공개 트리는 건드리지 않는다).
     onAddToTree: (item, treeId) => {
       const member = getMember();

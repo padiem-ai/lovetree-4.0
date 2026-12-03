@@ -432,6 +432,34 @@ test('#1942 28번 지도 아래 도구 묶음 단추는 알약 모서리(1440·3
   }
 });
 
+// #1942 28번(CTO 확정 가안): '전체 맞춤'은 한 곳 — 위 도구 줄의 ⤢가 보이는 넓은 화면(1440)에서는 아래 묶음의 '전체 맞춤'을 숨기고,
+// ⤢가 줄에서 빠지는 휴대폰(390)에서는 아래 단추를 둔다(1440에서 위·아래 두 곳이었다).
+test('#1942 28번 지도 전체 맞춤은 한 곳(1440 위 ⤢만·390 아래 단추만)', { skip: REQUIRE ? false : skip, timeout: 60000 }, async () => {
+  if (skip) assert.fail('필수 지도 화면 시험을 실행할 브라우저가 없다');
+  const server = await serve(), base = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, top, bottom] of [[1440, true, false], [390, false, true]]) {
+      const live = await openMap(browser, base, { width, appTheme: 'night' });
+      try {
+        await live.frame.waitForTimeout(300);
+        const m = await live.frame.evaluate(() => {
+          const vis = (b) => !!b && b.getClientRects().length > 0 && getComputedStyle(b).visibility !== 'hidden';
+          const top = document.getElementById('overviewBtn');
+          return { top: vis(top) && !top.closest('.lt-toolbar-menu'), bottom: [...document.querySelectorAll('#mobileRibbon > button')].filter(vis).map((b) => b.textContent.trim()) };
+        });
+        assert.equal(m.top, top, width + ': 위 ⤢ ' + (top ? '보임' : '줄에 없음'));
+        assert.equal(m.bottom.includes('전체 맞춤'), bottom, width + ': 아래 전체 맞춤 ' + (bottom ? '보임' : '숨김') + ' ' + JSON.stringify(m.bottom));
+        assert.ok(m.top !== m.bottom.includes('전체 맞춤'), width + ': 전체 맞춤은 정확히 한 곳');
+      } finally { await live.context.close(); }
+    }
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 // #1919 2: 넓은 화면(1440×900) 지도에서 ⋯ 메뉴가 '내 트리 한눈에' 판의 제목을 가리지 않는다. 메뉴는 제목 아래에 열리고 항목은 그대로다.
 const mapHostPage = (tree) => '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>지도 호스트</title></head><body data-member="in" data-record-source="server"><script>window.LT41={source:"server",writable:true,owned:true,tree:' + JSON.stringify(tree) + ',trees:[' + JSON.stringify(tree) + '],exampleMedia:{},momentId:"m1"};</script><iframe src="/v41/views/track56-network.html" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>';
 async function serveMapHost(tree) {

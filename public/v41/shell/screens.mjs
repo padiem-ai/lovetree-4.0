@@ -29,7 +29,8 @@ export function createScreens(deps) {
     syncTips,
     takeBoardOpen,
     onFrameReady,
-    onFrameReveal
+    onFrameReveal,
+    deployTakeOver = () => false
   } = deps;
 
   // 2026-11-08 #211 화면 전환 깜빡임: 새 화면은 보이지 않는 두 번째 iframe에서 먼저 다 그린다.
@@ -283,6 +284,8 @@ export function createScreens(deps) {
     if (file === 'track58-pinboard.html' && openBoardMoment) url.searchParams.set('open', openBoardMoment);
     // #1525: 보드의 ?open= 방식으로 트리 상세 열림을 새 프레임에 전달한다.
     if (file === 'track61-tree.html' && globalThis.history?.state?.lt41TreeDetail && window.LT41?.momentId) url.searchParams.set('open', window.LT41.momentId);
+    // #1907 a: 새 판이 나온 뒤에는 옛 셸에 새 안쪽 화면을 붙이지 않는다 — 가려던 주소만 적고 새 판으로 다시 연다.
+    if (deployTakeOver()) { if (write) writeLocation(); return; }
     showInFrame(url.href, '러브트리 · ' + screenTitle(file));
     if (write) writeLocation();
     links();

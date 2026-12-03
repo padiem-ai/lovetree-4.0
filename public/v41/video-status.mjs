@@ -35,15 +35,24 @@ export function classifyOembedStatus(httpStatus) {
   return 'held';
 }
 
+// #1871: 같은 저장 글자는 같은 상태 표다. 순간마다 '사라진 영상인가'를 물을 때(첫 화면 후보 걸러 내기) 저장 글자 전체를 매번 다시 풀지 않고,
+// 저장소별로 마지막에 푼 글자와 표를 기억해 글자가 같으면 그 표를 돌려 쓴다. 돌려받은 표는 읽기만 한다(쓰기는 새 표를 만들어 저장한다).
+const parsedMaps = new WeakMap();
 function readMap(storage) {
   if (!storage || typeof storage.getItem !== 'function') return null;
   let raw = '';
   try { raw = storage.getItem(VIDEO_STATUS_CACHE_KEY) || ''; } catch { return null; }
   if (!raw) return {};
+  const owner = typeof storage === 'object' || typeof storage === 'function' ? storage : null;
+  const known = owner ? parsedMaps.get(owner) : undefined;
+  if (known && known.raw === raw) return known.map;
+  let map = {};
   try {
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  } catch { return {}; }
+    map = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch { map = {}; }
+  if (owner) parsedMaps.set(owner, { raw, map });
+  return map;
 }
 
 /** 이 기기에 기억한 상태. 없거나 하루가 지났거나 모양이 틀리면 null(다시 묻는다). */

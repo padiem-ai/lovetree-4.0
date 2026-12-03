@@ -144,10 +144,17 @@ const STATES = {
     if (width <= 780) { await page.locator('#mobile-more').click(); await page.locator('#header-overflow.is-open').waitFor(); await page.waitForTimeout(300); await page.locator('#header-overflow').getByText('둘러보기', { exact: true }).first().click(); } else await page.locator('#community-menu').click();
     await page.locator('.community-card').first().waitFor({ timeout: 15000 }); await page.waitForTimeout(500);
     rows['둘러보기 목록'] = await scanText(page);
-    await page.locator('.community-card').first().click(); await page.locator('#community-preview[open]').waitFor({ timeout: 8000 }); await page.waitForTimeout(500);
-    rows['둘러보기 미리보기'] = await scanText(page);
+    // #1443 3단계: 트리 카드는 방문하기로 들어간다 — 옛 미리보기 창의 내용(♡·댓글·⋯)은 방문 화면 '댓글·반응' 창에서 잰다.
+    await page.locator('.community-card').first().click();
+    await page.waitForFunction(() => location.hash.startsWith('#visit/') && window.LT41?.visitReadOnly === true, null, { timeout: 15000 });
+    await page.locator('#lt-visitor-social').click(); await page.locator('#community-preview[open]').waitFor({ timeout: 8000 }); await page.waitForTimeout(500);
+    // 창 안 글자만 잰다(창 뒤 책 화면은 '책 화면' 상태가 잰다 — 순간 목록 상태와 같은 방식).
+    rows['둘러보기 방문 댓글·반응'] = (await scanText(page)).filter((row) => row.dialog);
     if (width > 780) {
       await page.locator('#community-preview .community-preview-close').click(); await page.waitForTimeout(300);
+      // ×로 닫은 창의 '뒤로 = 창 닫기' 기록 칸이 남으므로(셸 창 공통 규칙) 둘러보기에 닿을 때까지 뒤로 간다.
+      for (let step = 0; step < 4 && !(await page.evaluate(() => document.getElementById('community-panel')?.open === true)); step += 1) { await page.goBack(); await page.waitForTimeout(400); }
+      await page.waitForFunction(() => document.getElementById('community-panel')?.open === true, null, { timeout: 15000 });
       await page.locator('#community-tab-moments').click(); await page.waitForTimeout(1500);
       rows['둘러보기 순간'] = await scanText(page);
     }

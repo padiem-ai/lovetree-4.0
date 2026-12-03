@@ -6,6 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPanels } from '../public/v41/shell/panels.mjs';
 import { fakeEl, fakeRadioGroup } from './helpers/fake-dom.mjs';
+// #2022: 기본은 올리기 꺼짐이다. 이 파일은 표지·보관 파일 입구가 있던 때의 동작을 본다.
+globalThis.LT41_UPLOADS_ENABLED = true;
 
 const TREE = {
   id: 'tree-1',

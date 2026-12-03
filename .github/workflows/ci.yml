@@ -32,14 +32,44 @@ jobs:
           if [ "${{ github.event_name }}" != "pull_request" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           git diff --name-only '${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}' > /tmp/os-files.txt || { echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0; }
           node tools/ci/os-changes.mjs /tmp/os-files.txt
+  # 2026-12-03: 자체 실행기 넷이 모두 꺼졌는데 check 잡이 저장소 변수만 보고 자체 실행기로 가서, 열린 PR 과 main 의
+  # check (ubuntu-latest) 가 한 시간 가까이 줄에서 기다렸다. 이제 화면 잡 배정(preview-check.yml runner_picker)과 같은 토큰·같은
+  # 조회로 온라인이면서 비어 있는 자체 실행기를 세어, 넉넉할 때만 그쪽으로 보낸다. 판정은 tools/ci/pick-runners.mjs(check)가 한다.
+  # 변수가 꺼졌거나, 포크 PR 이거나, 토큰이 없거나, 조회가 실패하거나, 빈자리가 모자라면 GitHub 실행기(ubuntu-latest)다.
+  check-runner:
+    name: check 실행기 고르기
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      labels: ${{ steps.pick.outputs.labels }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: tools/ci
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 실행기 고르기
+        id: pick
+        continue-on-error: true
+        env:
+          USE_CGI_RUNNER: ${{ vars.USE_CGI_RUNNER || '0' }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name || '' }}
+          RUNNER_PICKER_TOKEN: ${{ secrets.RUNNER_PICKER_TOKEN }}
+        run: node tools/ci/pick-runners.mjs check
+  # 필수 검사 이름은 잡 이름(check)과 행렬 값으로 정해진다 — "check (ubuntu-latest)", "check (windows-latest)" 그대로다.
   check:
-    needs: os-changes
+    needs: [os-changes, check-runner]
+    # 실행기 고르기가 실패해도 check 는 돈다(아래 runs-on 이 ubuntu-latest 로 돌아간다). os-changes 가 실패하면 전처럼 돌지 않는다.
+    if: ${{ !cancelled() && needs.os-changes.result == 'success' }}
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
-    # 저장소 변수가 켜져 있고 같은 저장소 사건일 때만 우분투 잡을 자체 실행기로 옮긴다.
-    # 포크 PR과 변수가 꺼진 경우에는 호스트에서 그대로 돈다.
-    runs-on: ${{ fromJSON(((github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && vars.USE_CGI_RUNNER == '1' && matrix.os == 'ubuntu-latest') && '["self-hosted","Linux","X64","cgi"]' || format('["{0}"]', matrix.os)) }}
+    # 우분투 잡만 고른 실행기를 쓴다. 고른 값이 비어 있으면 ubuntu-latest, Windows 는 그대로 windows-latest.
+    runs-on: ${{ fromJSON(matrix.os == 'ubuntu-latest' && needs.check-runner.outputs.labels || format('["{0}"]', matrix.os)) }}
     timeout-minutes: 15
     steps:
       - name: Windows 건너뜀 알림
@@ -213,3 +243,5 @@ jobs:
           node-version: 22
       - name: autodeploy.sh 판정·되돌림 시험
         run: bash tests/autodeploy.test.sh
+      - name: db-daily-backup.sh 오래된 덤프 정리 시험
+        run: bash tests/db-daily-backup.test.sh

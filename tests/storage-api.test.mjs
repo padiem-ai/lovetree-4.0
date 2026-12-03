@@ -916,3 +916,72 @@ test('#1649 보강 4b: shelfOpenMode 추가 전 요청도 동일 키로 재전�
   assert.equal(changed.status,409,'실제로 달라진 새 설정 값은 같은 키로 재전송 거부');
   assert.equal(changed.body.error.code,'client_key_conflict');
 });
+
+
+// #2001: 화면이 기기 저장본을 그리기 전에 "지금 세션이 어느 계정인지"만 묻는 가벼운 읽기.
+test('#2001 GET /api/subject 는 계정 식별자 하나만 답하고, 작업공간·DB 를 읽지 않는다', async () => {
+  const repo = createMemoryWorkspaceRepo();
+  const calls = [];
+  for (const name of Object.keys(repo)) if (typeof repo[name] === 'function') { const original = repo[name].bind(repo); repo[name] = (...args) => { calls.push(name); return original(...args); }; }
+  const { handle } = buildHandle({ repo, principal: { productId: PRODUCT, subjectId: 'usr_a', email: 'a@example.test' } });
+  const answer = await handle({ method: 'GET', path: '/api/subject', headers: {} });
+  assert.equal(answer.status, 200);
+  assert.deepEqual(answer.body, { subject: 'usr_a' }, '식별자 하나뿐이고 이름·이메일·기록이 없다');
+  assert.equal(answer.headers['cache-control'], 'private, no-store');
+  assert.deepEqual(calls, [], '보관소를 읽지 않는다');
+  const other = buildHandle({ principal: { productId: PRODUCT, subjectId: 'usr_b' } });
+  assert.deepEqual((await other.handle({ method: 'GET', path: '/api/subject', headers: {} })).body, { subject: 'usr_b' });
+});
+
+test('#2001 /api/subject: 로그인이 없으면 401, 인증 연결 문제는 503, GET 말고는 405', async () => {
+  const none = await buildHandle({ mode: 'none' }).handle({ method: 'GET', path: '/api/subject', headers: {} });
+  assert.equal(none.status, 401);
+  assert.equal(none.body.error.code, 'unauthenticated');
+  assert.equal(JSON.stringify(none.body).includes('subject'), false, '로그인이 없으면 식별자를 싣지 않는다');
+  assert.equal((await buildHandle({ mode: 'unconfigured' }).handle({ method: 'GET', path: '/api/subject', headers: {} })).status, 503);
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+    const answer = await buildHandle().handle({ method, path: '/api/subject', headers: {}, body: '{}' });
+    assert.equal(answer.status, 405, method);
+  }
+});
+
+test('#2001 api.subject(): 계정 식별자를 읽고, 끊김·시간 초과는 확인 못 한 것으로 돌려준다', async () => {
+  const seen = [];
+  const ok = createWorkspaceApi({ fetchImpl: async (url, init) => { seen.push([url, init?.method]); return Response.json({ subject: 'usr_a' }); } });
+  const answer = await ok.subject();
+  assert.deepEqual(seen, [['/api/subject', 'GET']]);
+  assert.equal(answer.ok, true);
+  assert.equal(answer.subject, 'usr_a');
+  const down = await createWorkspaceApi({ fetchImpl: async () => { throw new TypeError('offline'); } }).subject();
+  assert.deepEqual([down.ok, down.status, down.code], [false, 0, 'network']);
+  const slow = await createWorkspaceApi({ fetchImpl: (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))) }).subject(20);
+  assert.deepEqual([slow.ok, slow.status, slow.code], [false, 0, 'timeout']);
+  const gone = await createWorkspaceApi({ fetchImpl: async () => Response.json({ error: { code: 'unauthenticated' } }, { status: 401 }) }).subject();
+  assert.deepEqual([gone.ok, gone.status, gone.subject], [false, 401, null]);
+});
+
+
+// #2001: 화면 모듈이 뜨기 전에 index.html 의 작은 스크립트가 미리 보낸 계정 확인 요청의 답을 쓴다 — 첫 그림이 확인 요청의 왕복만큼 늦어지지 않게 한다.
+test('#2001 api.subject(): 미리 보낸 요청의 답을 쓰고(한 번만, 15초 안에), 401 이면 보통 요청으로 다시 묻는다', async () => {
+  const calls = [];
+  const api = createWorkspaceApi({ fetchImpl: async url => { calls.push(url); return Response.json({ subject: 'usr_fetch' }); } });
+  try {
+    globalThis.__lt41EarlySubject = { at: Date.now(), done: Promise.resolve({ ok: true, status: 200, subject: 'usr_early', code: null }) };
+    assert.equal((await api.subject()).subject, 'usr_early', '미리 보낸 답을 쓴다');
+    assert.deepEqual(calls, [], '다시 묻지 않는다');
+    assert.equal(globalThis.__lt41EarlySubject, undefined, '한 번만 쓴다');
+    assert.equal((await api.subject()).subject, 'usr_fetch', '두 번째는 보통 요청');
+    assert.deepEqual(calls, ['/api/subject']);
+    calls.length = 0;
+    globalThis.__lt41EarlySubject = { at: Date.now(), done: Promise.resolve({ ok: false, status: 401, subject: null }) };
+    assert.equal((await api.subject()).subject, 'usr_fetch', '401 은 로그인 갱신을 거치는 보통 요청으로 다시 묻는다');
+    assert.deepEqual(calls, ['/api/subject']);
+    calls.length = 0;
+    globalThis.__lt41EarlySubject = { at: Date.now(), done: Promise.resolve({ ok: false, status: 0, code: 'network', subject: null }) };
+    const down = await api.subject();
+    assert.deepEqual([down.ok, down.status, down.code], [false, 0, 'network'], '끊김은 확인 못 한 것으로 그대로 돌려준다');
+    assert.deepEqual(calls, [], '끊김이면 다시 묻지 않는다');
+    globalThis.__lt41EarlySubject = { at: Date.now() - 16_000, done: Promise.resolve({ ok: true, status: 200, subject: 'usr_old' }) };
+    assert.equal((await api.subject()).subject, 'usr_fetch', '15초가 지난 답은 쓰지 않는다');
+  } finally { delete globalThis.__lt41EarlySubject; }
+});

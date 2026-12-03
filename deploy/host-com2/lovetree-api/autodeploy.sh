@@ -190,7 +190,7 @@ has_api=0
 for file in "${changed[@]}"; do
   case "$file" in
     server/*|src/domain.js|src/moment-range.js|src/stage-key.js|public/v41/tags.mjs|public/v41/theme-registry.js|public/v41/tree-open-view.mjs|public/v41/community-moments-order.mjs|public/v41/public-thumbnail.mjs|public/v41/youtube-id.mjs|public/v41/youtube-id.js|package.json|package-lock.json|\
-    tools/admin-role.mjs|tools/env-file.mjs|tools/ops-reply.mjs|tools/relink-opinion-author.mjs|\
+    tools/admin-role.mjs|tools/env-file.mjs|tools/ops-reply.mjs|tools/relink-opinion-author.mjs|tools/persona-key.mjs|\
     deploy/host-com2/lovetree-api/install.sh|\
     deploy/host-com2/lovetree-api/check_config.mjs|\
     deploy/host-com2/lovetree-api/preflight_imports.mjs) has_api=1 ;;

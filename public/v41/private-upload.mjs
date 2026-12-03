@@ -3,6 +3,26 @@ import {createWorkspaceApi} from './api.mjs';
 import {formatDisplayDate} from './book-usability.mjs';
 import {mediaAssetUrl} from './youtube-id.mjs'; // A-11: 올린 사진 주소도 정본 한 벌에서 만든다.
 import {askAppConfirm} from './confirm.mjs';
+// #2022: 저작권 정리가 끝날 때까지 파일 올리기를 막는다(대표 결정 2026-12-03). 기본은 꺼짐이고,
+// 화면 시험이 켜서 확인할 때만 `window.LT41_UPLOADS_ENABLED=true` 로 연다. 서버는 같은 뜻의
+// 설정(LOVETREE_UPLOADS_ENABLED, 기본 꺼짐)으로 새 업로드를 거부한다.
+export const uploadsEnabled = () => globalThis.LT41_UPLOADS_ENABLED === true;
+// 꺼져 있으면 올리기 입구를 화면에서 치운다 — '막혔다'는 안내는 넣지 않는다.
+// 빈 자리나 홀로 남는 제목이 생기지 않도록, 올리기만을 위해 있던 요소를 통째로 숨긴다.
+export function applyUploadGate(doc = document) {
+ const on = uploadsEnabled();
+ // 올리기가 있을 때만 맞는 낱말(설정 '지워지는 것'의 '비공개 업로드 파일')은 data-upload-only 로 표시한다.
+ for (const node of doc.querySelectorAll('[data-upload-only]')) node.hidden = !on;
+ if (on) return;
+ const hide = node => { if (node) node.hidden = true; };
+ for (const id of ['editor-assets-open', 'settings-assets-open', 'tree-cover-upload']) hide(doc.getElementById(id));
+ for (const node of doc.querySelectorAll('.media-note-small')) hide(node);
+ // 표지 방법에서 '사진'이 빠지면 남은 방법 중 기본(첫 순간)을 고른다.
+ const photo = doc.querySelector('#tree-cover-method input[name="coverMode"][value="photo"]');
+ if (photo) { hide(photo.closest('label')); if (photo.checked) { const basic = doc.querySelector('#tree-cover-method input[name="coverMode"][value="basic"]'); if (basic) basic.checked = true; } }
+ // 보관 파일 창의 올리기 단추·용량 표시.
+ for (const node of doc.querySelectorAll('#account-assets [data-assets-upload],#account-assets [data-assets-file],#account-assets [data-usage],#account-assets [data-usage-bar]')) hide(node);
+}
 const TYPES=new Set(['image/png','image/jpeg','image/gif','image/webp','video/mp4','video/webm']);
 const SIZE_PROBLEM='PNG·JPEG·GIF·WebP(약 4.2MB), MP4·WebM(약 8.4MB)만 올릴 수 있어요.';
 // 2026-11-08 순간 추가·수정 패널: 링크와 사진을 한 묶음으로 두고, 파일은 선택하면 바로 올린다.
@@ -12,6 +32,7 @@ const SIZE_PROBLEM='PNG·JPEG·GIF·WebP(약 4.2MB), MP4·WebM(약 8.4MB)만 올
 // fileLabel: imagesOnly 인스턴스의 파일 라벨(기본 '표지 사진' — 기존 호출은 그대로다).
 export function mountPrivateUpload({form,assets,getSubject,getState,onChange,onUseAsset,onUploaded,imagesOnly=false,fileLabel='표지 사진'}){
  const api=createWorkspaceApi(),slot=form.querySelector('[data-media-slot]');
+ if(!uploadsEnabled()){if(slot){if(typeof slot.replaceChildren==='function')slot.replaceChildren();else slot.innerHTML='';slot.hidden=true;}return {openAssets(){},reset(){},get busy(){return false;}};}
  const slotMarkup=imagesOnly
   ?`<span class="file-pick"><button type="button" class="file-pick-button" data-file-open>파일 고르기</button><span class="file-pick-name" data-file-name>${fileLabel} · 고른 파일 없음</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-media-file hidden></span><p role="status" data-upload-status></p><button type="button" data-stop class="stop-upload" hidden>전송 취소</button><p class="panel-note">내 계정에만 보관합니다. 사진 약 4.2MB, 계정당 약 105MB·200개까지.</p>`
   :`<span class="file-pick"><button type="button" class="file-pick-button" data-file-open>파일 고르기</button><span class="file-pick-name" data-file-name>사진·영상</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm" data-media-file hidden></span><p role="status" data-upload-status></p><button type="button" data-stop class="stop-upload" hidden>전송 취소</button><p class="panel-note media-limit-note">사진 4MB, 영상 8MB까지 · 사진은 나만 볼 수 있어요</p>`;
@@ -47,7 +68,7 @@ export function mountPrivateUpload({form,assets,getSubject,getState,onChange,onU
     try{await onUploaded(url);}catch(error){status.textContent=error?.message||'표지 만들기를 마치지 못했어요. 내가 올린 사진·영상에서 다시 고를 수 있어요.';}
     return;
    }
-   form.elements.url.value=result.media.url;onChange();status.textContent='첨부 파일을 보관했어요. 아래 저장하기를 눌러 순간에 연결해 주세요.';fileInput.value='';file=null;id=null;setName('');
+   form.elements.url.value=result.media.url;onChange();status.textContent='첨부 파일을 보관했어요. 아래 저장을 눌러 순간에 연결해 주세요.';fileInput.value='';file=null;id=null;setName('');
   }finally{controller=null;setBusy(false);}
  }
  // 파일을 고르는 즉시 검증하고 올린다. 따로 '파일 올리기'를 누르지 않는다.

@@ -373,10 +373,13 @@ test('#1540 첫 화면 상세·지도·트리·그래프가 제목 표시 설정
     const child=await page.locator('#screen').elementHandle();
     const current=await child.asElement().contentFrame();
     await current.evaluate(value=>{try{localStorage.setItem('lt41.titleDisplay',value)}catch{}},setting);
+    // #2049: 첫 화면은 제목 표시가 바뀌면 문서를 다시 연다(v41/home.js). 보내기 전에 지금 문서에 표지를 세우고,
+    // 표지가 없는 새 문서가 다 열린 뒤에 잰다 — 다시 여는 응답이 늦으면 옛 문서에서 재다가 '실행 문맥이 사라짐'으로 떨어졌다(#2024).
+    if(name==='home')await current.evaluate(()=>{window.__titleBefore=true;});
     if(name==='home')await current.evaluate(value=>postMessage({type:'lt41-title-display',value},location.origin),setting);
     else await page.evaluate(value=>document.getElementById('screen').contentWindow.postMessage({type:'lt41-title-display',value},location.origin),setting);
     if(name==='home'){
-     await current.waitForFunction(()=>!window.__titleMarker||window.__titleMarker!==location.href,null,{timeout:15000}).catch(()=>{});
+     await page.waitForFunction(()=>{const w=document.getElementById('screen')?.contentWindow;try{return !!w&&!w.__titleBefore&&w.document.readyState==='complete';}catch{return false;}},null,{timeout:15000});
      live=await child.asElement().contentFrame();
      await live.waitForFunction(()=>!!document.getElementById('orbit')?.shadowRoot?.querySelector('.recent-open'),null,{timeout:15000});
      await live.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
@@ -505,6 +508,14 @@ test('#1940 4번 첫 화면 처음 읽기 실패: 실패 문구와 다시 시도
 const journeyVideo = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 const journeyDraft = { subject: '음악', step: 1, url: journeyVideo, note: '기억하고 싶은 첫 공연' };
 
+// #1443 3단계: 둘러보기 카드는 방문하기로 가고, 옛 미리보기 창의 '내 기록 새로 시작'은 방문에서 할 수 있는 일이 아니라 없어졌다.
+// 첫 여정은 '새 트리' 길(서재 ＋ 새 트리 등 안쪽 화면이 보내는 lt41-new-tree 메시지)로 연다 — 같은 openFirstJourney 를 탄다.
+async function openNewTreeJourney(page) {
+  await page.waitForFunction(() => document.getElementById('view')?.contentDocument?.readyState === 'complete', null, { timeout: 15000 });
+  const frame = await (await page.locator('#view').elementHandle()).contentFrame();
+  await frame.evaluate(() => parent.postMessage({ type: 'lt41-new-tree' }, location.origin));
+}
+
 async function openFirstJourneyFixture(browser, base, { width, height, theme, resume = false }) {
   const share = { ok: true, items: [{ shareId: 'journey-test-share-0001', title: '시험 공개 트리', subject: '음악', summary: '요약', createdAt: '2026-11-20T00:00:00Z', momentCount: 3, cover: { title: '첫 순간', type: 'photo', url: '' }, stats: { hearts: 0, favorites: 0, hearted: false, favored: false, reactions: {}, mine: [] } }], totalVisible: 1, groups: [], groupsAll: [], nextCursor: '' };
   const { ctx: context, page } = await openShellState(browser, base, { kind: 'member', screen: 'home', width, height, theme });
@@ -515,9 +526,7 @@ async function openFirstJourneyFixture(browser, base, { width, height, theme, re
     }
     await context.route('**/api/community/shares**', r => r.fulfill({ status: 200, json: share }));
     await context.route('**/api/youtube/oembed**', r => r.fulfill({ status: 200, json: { title: '좋아하는 첫 무대', authorName: '시험 채널' } }));
-    await page.evaluate(() => document.getElementById('community-menu')?.click());
-    await page.locator('.community-card').first().click();
-    await page.locator('.community-preview-start').click();
+    await openNewTreeJourney(page);
     await page.waitForFunction(() => document.querySelector('#view')?.contentDocument?.body?.dataset.step === '0');
     const frame = page.frameLocator('#view');
     if (resume) await frame.locator('#restore').waitFor({ state: 'visible' });
@@ -655,10 +664,7 @@ test('#1819 첫 여정 흐름 00~04: 아래 줄은 보이는 내용과 겹치지
         await context.route('**/api/youtube/oembed**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '좋아하는 첫 무대', authorName: '시험 채널' }) }));
         // 작성 중이던 초안을 남겨 두면 이어 쓰기 줄이 나타난다.
         await page.evaluate(k => localStorage.setItem(k, JSON.stringify({ subject: '음악' })), DRAFT_KEY);
-        await page.evaluate(() => document.getElementById('community-menu')?.click());
-        await page.locator('.community-card').first().waitFor({ timeout: 15000 });
-        await page.locator('.community-card').first().click();
-        await page.locator('.community-preview-start').click();
+        await openNewTreeJourney(page);
         await page.waitForFunction(() => /first-journey\.html/.test(document.querySelector('#view')?.contentWindow?.location?.href || ''), null, { timeout: 15000 });
         await page.waitForFunction(() => !!document.querySelector('#view')?.contentDocument?.getElementById('steps'), null, { timeout: 15000 });
         await waitJourneyStep1349(page, 0);

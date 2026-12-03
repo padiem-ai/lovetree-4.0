@@ -22,7 +22,7 @@
   그래서 기본 배포의 화면은 “확인을 위해 ‘탈퇴합니다’를 입력하세요”를 보여 주고 같은 문구를
   받아 대조한다. 이메일을 싣는 배포에서는 서버·화면이 자동으로 이메일 확인 방식으로 바뀐다.
 - 실행 순서: 출처 검사 → 본문 읽기 → 활성 제품 연결 조회 → 확인 값 일치(자료를 이미 지운 재시도는 아래 '중간에 실패한 탈퇴의 재시도') →
-  관리자 차단 → 한 트랜잭션의 명시 삭제 30표 + 탈퇴 기록 1행 → 커밋 → 미디어 정리 → Auth 세션 사전 폐기 →
+  관리자 차단 → 한 트랜잭션의 명시 삭제 34표 + 탈퇴 기록 1행 → 커밋 → 미디어 정리 → Auth 세션 사전 폐기 →
   Control Plane에서 러브트리 연결 해제 → 마지막 연결이면 Auth 계정 최종 파기 → 세션 쿠키 삭제.
   Auth 사전 단계는 5분 잠금·세션 폐기만 하며, Control Plane은 마지막 연결 해제 때 Auth 준비
   식별자를 요구한다. 연결 해제가 성공한 뒤 계정 매핑과 해시·시각 탈퇴 기록을 확정한다. 연결 해제가 실패하면 Auth 잠금을 해제해 다시 로그인·재시도할 수 있다.
@@ -80,11 +80,11 @@ Chat의 서비스별 탈퇴는 Chat 제품 링크만 제거하고 다른 활성 
 
 ## 2. 사용자 데이터 테이블 전수 (schema.sql 2026-11-03)
 
-2026-12-02 기준 사용자 키를 가진 표는 30개다(코드의 `ACCOUNT_USER_TABLES`). 30개 전부 탈퇴 경로가 지운다.
+2026-12-03 기준 사용자 키를 가진 표는 34개다(코드의 `ACCOUNT_USER_TABLES`). 34개 전부 탈퇴 경로가 지운다.
 처음 문서(11-03)는 12표였고 그 뒤 늘어난 표는 아래 표에 모두 적었다. 목록에서 빠진 표가 생기면
 `tests/account-deletion.test.mjs`의 스키마 누락 검사가 실패한다.
 
-### 2.1 사용자 키로 지우는 표 (30)
+### 2.1 사용자 키로 지우는 표 (34)
 
 | 테이블 | 키 | 지우는 방식 |
 |---|---|---|
@@ -95,6 +95,7 @@ Chat의 서비스별 탈퇴는 Chat 제품 링크만 제거하고 다른 활성 
 | lovetree_community_comments | subject_id | 명시 삭제(상태 값과 무관하게 행 삭제). **단 남의 답글이 달린 댓글은 2.3의 '지워진 댓글' 자리 한 줄만 남긴다** |
 | lovetree_community_reports | reporter_subject_id | 명시 삭제 |
 | lovetree_community_blocks | blocker_subject_id / blocked_subject_id | 양쪽 키 모두 명시 삭제 |
+| lovetree_viewer_hides | subject_id | 명시 삭제(회원의 그만 보기 목록) |
 | lovetree_community_follows | follower_subject_id / followee_subject_id | 양쪽 키 모두 명시 삭제 |
 | lovetree_community_hidden_shares | hidden_by / share_id→소유자 | 내가 숨긴 행 + 내 공유가 숨겨진 행 |
 | lovetree_community_moderation_audit | actor_subject_id | 내가 처리한 감사 행 |
@@ -115,6 +116,9 @@ Chat의 서비스별 탈퇴는 Chat 제품 링크만 제거하고 다른 활성 
 | lovetree_workspaces | subject_id | 명시 삭제(문서 본문) |
 | lovetree_feedback | subject_id | 명시 삭제 |
 | lovetree_ai_personas | subject_id | 명시 삭제 |
+| lovetree_persona_sessions | subject_id | 명시 삭제(AI 고객 페르소나 키로 받은 세션, #2010) |
+| lovetree_persona_key_logins | subject_id | 명시 삭제(키 로그인 기록 — 계정이 적힌 행) |
+| lovetree_persona_keys | subject_id | 명시 삭제(키 해시·앞 글자. 원문은 애초에 저장하지 않는다) |
 | lovetree_product_roles | subject_id | 명시 삭제(관리자는 애초에 거부) |
 | lovetree_product_role_audit | subject_id / actor_subject_id | 대상·행위자 양쪽 |
 | lovetree_admin_customer_views | customer_subject_id | 명시 삭제(운영센터 고객 열람 기록) |
@@ -180,7 +184,7 @@ revision을 1 올려 저장한다. 기존 저장과 같은 revision CAS·클레�
 
 `tests/account-deletion.test.mjs` — 21건(2026-12-03 기준. 처음 17건에서 늘었다):
 
-- (a) 정상 탈퇴: 삭제 목록(`ACCOUNT_USER_TABLES`, 지금 30표) 전부에서 그 사용자 행 0, 다른 사용자 행은 그대로, 탈퇴 기록 1행, 파일 정리 1회 호출
+- (a) 정상 탈퇴: 삭제 목록(`ACCOUNT_USER_TABLES`, 지금 34표) 전부에서 그 사용자 행 0, 다른 사용자 행은 그대로, 탈퇴 기록 1행, 파일 정리 1회 호출
 - (b) 확인 값 불일치 → 400, 아무것도 지워지지 않음
 - (c) 로그인 없음 → 401, 다른 출처 Origin → 403(출처 검사), 둘 다 아무것도 지우지 않음
 - (d) 중간 실패 → 503 + 전체 롤백(스냅샷 동일), 파일 정리 호출 없음

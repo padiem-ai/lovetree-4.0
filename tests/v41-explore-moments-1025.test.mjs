@@ -657,28 +657,21 @@ test('#1294 둘러보기 트리·순간 탭과 미리보기·그룹 찾기 뒤�
    await back();
    assert.equal((await navState()).hash,'#explore/moments',width+' 트리 → 순간 복원');
    await back();assert.deepEqual(await navState(),home,width+' 이전 트리 복원');
-   await page.locator('#community-list .community-card').first().click();
-   assert.equal(await page.locator('#community-preview').evaluate(el=>el.open),true,width+' 미리보기 열기');
-   await back();
-   assert.equal(await page.locator('#community-preview').evaluate(el=>el.open),false,width+' 미리보기 복귀');
-   assert.deepEqual(await navState(),home,width+' 미리보기 후 화면');
     // 그룹 찾기 칩이 없어졌으므로 상단 검색 확장에 기록이 쌓이지 않는지 확인한다.
     await expectNoHistoryGrowth(page,async()=>page.locator('.community-search-toggle').click(),width+' 찾기 확장');
     assert.equal(await page.locator('#community-query').evaluate(el=>document.activeElement===el),true,width+' 찾기 입력 초점');
     await page.locator('.community-search-close').click();
     assert.deepEqual(await navState(),home,width+' 찾기 확장 후 화면');
-   // 감상 화면 이동은 별도 URL이며 뒤로 가기 한 번에 둘러보기 미리보기를 복원한다.
+   // #1443 3단계: 트리 카드는 옛 미리보기 창 대신 방문하기 — 방문 화면은 별도 주소이고 뒤로 가기 한 번에 둘러보기로 돌아온다.
    const sharedTree=exploreTree(1);
-   await page.route('**/api/public/shares/*',async route=>{if(width===1440)await new Promise(resolve=>setTimeout(resolve,700));await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,share:{id:EXPLORE_CARD(0).shareId,view:'book',entryMomentId:sharedTree.moments[0].id},tree:sharedTree})});});
+   await page.route('**/api/public/visits/*',async route=>{if(width===1440)await new Promise(resolve=>setTimeout(resolve,700));await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,visit:{shareId:EXPLORE_CARD(0).shareId,view:'book',entryMomentId:sharedTree.moments[0].id,prefs:{}},tree:sharedTree,shelf:[]})});});
    await page.locator('#community-list .community-card').first().click();
-   await page.locator('.community-preview-open').click();
-   await page.waitForFunction(()=>location.hash.startsWith('#share/'),null,{timeout:15000});
+   await page.waitForFunction(()=>location.hash.startsWith('#visit/'),null,{timeout:15000});
+   assert.equal(await page.locator('#community-preview').evaluate(el=>el.open),false,width+' 옛 미리보기 창은 열리지 않는다');
    if(width===390)await page.waitForFunction(()=>document.body.dataset.recordSource==='share'&&document.getElementById('empty')?.hidden,null,{timeout:15000});
    await back();
-   assert.equal((await navState()).hash,'#explore',width+' 공유 감상에서 뒤로 가기 주소');
-   assert.equal(await page.locator('#community-panel').evaluate(el=>el.open),true,width+' 공유 감상에서 둘러보기 복귀');
-   await page.waitForFunction(()=>document.getElementById('community-preview')?.open===true,null,{timeout:5000});
-   assert.equal(await page.locator('#community-preview').evaluate(el=>el.open),true,width+' 공유 감상에서 미리보기 상태 복원');
+   assert.equal((await navState()).hash,'#explore',width+' 방문 화면에서 뒤로 가기 주소');
+   assert.equal(await page.locator('#community-panel').evaluate(el=>el.open),true,width+' 방문 화면에서 둘러보기 복귀');
 
    console.log('#1294 TREES',width,'OK');
   }finally{await cdp?.detach();await h.ctx.close();await new Promise(ok=>h.server.close(ok));}
@@ -1154,6 +1147,12 @@ async function bootScope(browser, { width, height, theme, member, controls = {},
       const shareId=decodeURIComponent(u.pathname.split('/').at(-1));
       const found=(controls.publicItems||items).filter(item=>item.shareId===shareId);
       return route.fulfill({status:found.length?200:404,contentType:'application/json',body:JSON.stringify(found.length?{tree:{title:found[0].treeTitle,moments:found}}:{error:'not_found'})});
+    }
+    // #1443 3단계: 공유 주소(#share/…)는 방문 화면 구조로 열려 방문 읽기를 쓴다 — 같은 자료를 방문 모양으로 준다.
+    if (u.pathname.startsWith('/api/public/visits/')) {
+      const shareId=decodeURIComponent(u.pathname.split('/').at(-1));
+      const found=(controls.publicItems||items).filter(item=>item.shareId===shareId);
+      return route.fulfill({status:found.length?200:404,contentType:'application/json',body:JSON.stringify(found.length?{visit:{shareId,view:'book',entryMomentId:found[0].id,prefs:{}},tree:{id:shareId,title:found[0].treeTitle,moments:found},shelf:[]}:{error:'not_found'})});
     }
     if (u.pathname.startsWith('/api/workspace')) {
       // controls.workspaceDelay: 로그인 확인을 일부러 늦춘다(느린 연결) — 순간 판이 먼저 켜지는 순서를 만든다.
@@ -1889,6 +1888,12 @@ test('#1843 공개 감상 주인 소개와 쇼츠 주인 메뉴에서 재생 위
       if(!share)return json({},404);
       return json({share:{id:share.id,view:'book',owner:share.owner,entryMomentId:share.tree.moments[0].id},tree:share.tree});
      }
+     // #1443 3단계: 공유 주소(#share/…)는 방문 화면 구조로 열려 방문 읽기를 쓴다 — 같은 자료를 방문 모양으로 준다.
+     if(path.startsWith('/api/public/visits/')){
+      const share=shares.find(row=>path.endsWith('/'+row.id));
+      if(!share)return json({},404);
+      return json({visit:{shareId:share.id,view:'book',owner:share.owner,entryMomentId:share.tree.moments[0].id,prefs:{}},tree:share.tree,shelf:[]});
+     }
      if(path==='/api/community/shares'){
       const requested=url.searchParams.get('owner');
       const matching=cards.filter(card=>!requested||card.owner.handle===requested);
@@ -2021,6 +2026,12 @@ test('#1426 주인 단추와 둘러보기 팔로우 범위의 로그인·공개 
      if(!item)return json({},404);
      return json({share:{id:item.shareId,view:'book',owner:item.owner,entryMomentId:item.tree.moments[0].id},tree:item.tree});
     }
+    // #1443 3단계: 공유 주소(#share/…)는 방문 화면 구조로 열려 방문 읽기를 쓴다 — 같은 자료를 방문 모양으로 준다.
+    if(path.startsWith('/api/public/visits/')){
+     const item=fixtures.find(row=>path.endsWith('/'+row.shareId));
+     if(!item)return json({},404);
+     return json({visit:{shareId:item.shareId,view:'book',owner:item.owner,entryMomentId:item.tree.moments[0].id,prefs:{}},tree:item.tree,shelf:[]});
+    }
     if(path==='/api/community/shares'){
      const owner=url.searchParams.get('owner'),scoped=url.searchParams.get('scope')==='follow';
      const matching=fixtures.slice(0,2).filter(row=>(!owner||row.owner.handle===owner)&&(!scoped||followed.has(row.owner.handle)));
@@ -2149,7 +2160,7 @@ test('#1897 휴대폰 둘러보기 트리 목록의 안 보기 되돌리기 알�
   if (skip) assert.fail(skip);
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const [width, height] of [[390, 844], [390, 740], [360, 800]]) for (const theme of ['night', 'garden']) for (const action of ['이 기록자 안 보기', '이 순간 그만 보기']) {
+    for (const [width, height] of [[390, 844], [390, 740], [360, 800]]) for (const theme of ['night', 'garden']) for (const action of ['이 사람 안 보기', '이 순간 그만 보기']) {
       const key = `${width}x${height}·${theme}·${action}`;
       const h = await bootScope(browser, { width, height, theme, member: true });
       try {

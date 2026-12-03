@@ -1159,7 +1159,7 @@ test('#1864 기록자 안 보기: 쇼츠에서 그 기록자가 빠지고 카드
         await h.page.locator(width <= 780 ? '.moments-card-tree' : '.moments-tree-owner').click();
         const menu = h.page.locator('#community-moments-panel .moments-owner-menu');
         await menu.waitFor({ state: 'visible', timeout: 5000 });
-        const hideOwner = menu.getByRole('button', { name: '이 기록자 안 보기' });
+        const hideOwner = menu.getByRole('button', { name: '이 사람 안 보기' });
         assert.equal(await hideOwner.count(), 1, '트리 그만 보기와 같은 메뉴에 한 줄');
         assert.equal(await hideOwner.isVisible(), true, '그 줄이 보인다');
         const serverWrites = [];
@@ -1197,8 +1197,11 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
   }));
   const followed = owners.slice(0, 2);
   const memberTree = createTree({ subject: '내 기록', title: '시험 트리', date: '2026-11-20' });
+  // 회원의 '안 보기' 목록은 서버가 기억한다(실제 서버처럼) — 방문 화면에서 나온 뒤 다시 읽어도 남는다.
+  let memberHides = [];
 
   async function open(width, height, theme, member, run) {
+    memberHides = [];
     const ctx = await browser.newContext({viewport:{width,height},reducedMotion:'reduce',hasTouch:width===390,isMobile:width===390});
     try {
       await ctx.addInitScript(value => {localStorage.setItem('lt41.theme',value);localStorage.setItem('lt41.tips.firstTree','1');},theme);
@@ -1213,6 +1216,14 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
         if (path === '/api/account') return member ? json({subject:'test-hide-member'}) : json({},401);
         if (path === '/api/account/handle') return member ? json({handle:'local_viewer'}) : json({},401);
         if (path === '/api/community/me/follows') return json({items:followed.map(handle => ({handle}))});
+        if (member && path === '/api/community/me/viewer-hides' && route.request().method() === 'GET') return json({items:memberHides});
+        const hideMatch = member && path.match(/^\/api\/community\/me\/viewer-hides\/(tree|moment|owner)\/([^/]+)$/);
+        if (hideMatch) {
+          const [, kind, raw] = hideMatch, id = decodeURIComponent(raw);
+          memberHides = memberHides.filter(row => !(row.kind === kind && row.id === id));
+          if (route.request().method() === 'PUT') memberHides.push({kind, id, ...(route.request().postDataJSON() || {})});
+          return json({ok:true});
+        }
         if (path.startsWith('/api/community/follows/')) return json({following:followed.includes(path.split('/').at(-1))});
         const scope = url.searchParams.get('scope');
         const owner = url.searchParams.get('owner');
@@ -1226,6 +1237,15 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
           const matching = shares.filter(allowed);
           return json({items:matching,totalVisible:matching.length,groups:[],groupsAll:[],...(owner ? {owner:{handle:owner,treeCount:matching.length}} : {})});
         }
+        // #1443 3단계: 트리 카드는 방문하기로 들어간다 — 방문 읽기(트리 아이디 = 공유 아이디)와 방문 화면 창의 숫자.
+        if (path.startsWith('/api/public/visits/')) {
+          const share = shares.find(row => path.endsWith('/' + row.shareId));
+          if (!share) return json({}, 404);
+          const tree = createTree({ subject: share.title, date: '2026-11-20', note: '공개 순간', emotion: '설렘' });
+          tree.id = share.shareId; tree.title = share.title;
+          return json({visit:{shareId:share.shareId,view:'book',entryMomentId:tree.moments[0].id,owner:share.owner,prefs:{}},tree,shelf:[]});
+        }
+        if (/^\/api\/community\/shares\/[^/]+\/stats$/.test(path)) return json({stats:{favorites:0,hearts:0,comments:0,favored:false,hearted:false,reactions:{},mine:[]}});
         if (path.startsWith('/api/')) return json({items:[],comments:[]});
         return route.continue();
       });
@@ -1251,9 +1271,12 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
       };
       const listCount = count => page.waitForFunction(n => document.querySelectorAll('#community-list .community-card').length === n,count,{timeout:15000});
       const treeCard = index => page.locator('.community-card[data-share-id="'+shares[index].shareId+'"]');
+      // #1443 3단계: 트리 카드는 옛 미리보기 창 대신 방문하기 — ⋯(신고·숨기기·기록자 안 보기)는 방문 화면 '댓글·반응' 창에 있다.
       const openTreeMenu = async () => {
         await treeCard(0).click();
-        await page.locator('#community-preview .community-more-button').click();
+        await page.waitForFunction(id => location.hash.startsWith('#visit/' + id + '/') && window.LT41?.visitReadOnly === true, shares[0].shareId, {timeout:20000});
+        await page.locator('#lt-visitor-social').click();
+        await page.locator('#community-preview[open] .community-more-button').click();
       };
       const shot = label => capture && page.screenshot({path:join(capture,width+'x'+height+'-'+theme+'-'+label+'.png'),animations:'disabled'});
       await waitMoment(rows[0]);
@@ -1272,7 +1295,7 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
         await waitMoment(rows[1]);
         await openOwner();
         await ownerMenu.getByRole('button',{name:'팔로우 끊기',exact:true}).waitFor();
-        const entry = ownerMenu.getByRole('button',{name:'이 기록자 안 보기',exact:true});
+        const entry = ownerMenu.getByRole('button',{name:'이 사람 안 보기',exact:true});
         const button = await entry.boundingBox();
         assert.ok(button && button.width>=44 && button.height>=44, '기록자 안 보기의 누름 영역');
         await shot('01-owner-menu');
@@ -1302,7 +1325,7 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
         await openHeaderSettings(page,{menuTimeout:5000});
         await page.locator('#settings-tab-records').click();
         const settings = page.locator('#settings-viewer-hide-list');
-        const ownerRow = settings.getByRole('group',{name:/기록자 · .*@wind_garden/});
+        const ownerRow = settings.getByRole('group',{name:/이 사람 · .*@wind_garden/});
         const momentRow = settings.getByRole('group',{name:/순간 · 세로 순간 1/});
         await ownerRow.waitFor({timeout:10000});
         await momentRow.waitFor({timeout:10000});
@@ -1329,9 +1352,17 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
         await page.locator('#community-tab-trees').click();
         await listCount(2);
         await openTreeMenu();
-        await page.locator('#community-preview').getByRole('button',{name:'이 기록자 안 보기',exact:true}).click();
+        await page.locator('#community-preview').getByRole('button',{name:'이 사람 안 보기',exact:true}).click();
+        // 뒤로 가기로 보던 둘러보기(팔로우 범위 그대로)에 돌아간다. 창을 ⋯ 안 단추로 닫으면 창을 열 때 쌓인 '뒤로 = 창 닫기'
+        // 기록 칸이 남으므로(셸 창 공통 규칙, #1765 시험과 같다) 둘러보기 주소에 닿을 때까지 되짚는다(최대 4칸).
+        let backToExplore = false;
+        for (let step = 0; step < 4 && !backToExplore; step += 1) {
+          await page.goBack();
+          backToExplore = await page.waitForFunction(() => location.hash.startsWith('#explore') && document.getElementById('community-panel')?.open === true && window.LT41?.visitReadOnly !== true, null, {timeout:5000}).then(() => true).catch(() => false);
+        }
+        assert.equal(backToExplore, true, '방문 화면에서 뒤로 가기로 보던 둘러보기에 돌아온다');
         await listCount(1);
-        assert.equal(await treeCard(0).count(),0,'둘러보기 미리보기에서도 기록자를 뺄 수 있다');
+        assert.equal(await treeCard(0).count(),0,'방문 화면 댓글·반응 창의 ⋯에서도 기록자를 뺄 수 있다');
         await page.locator('#community-tab-moments').click();
         await waitMoment(rows[2]);
         console.log('#1864',width,height,theme,'통과');
@@ -1348,7 +1379,7 @@ test('#1864 둘러보기와 쇼츠의 기록자 안 보기, 팔로우 범위와 
         await openTreeMenu();
         const preview = page.locator('#community-preview');
         await preview.locator('.community-more-panel .lt-login-prompt').getByRole('link',{name:'로그인',exact:true}).waitFor({timeout:10000});
-        assert.equal(await preview.getByRole('button',{name:'이 기록자 안 보기',exact:true}).count(),0);
+        assert.equal(await preview.getByRole('button',{name:'이 사람 안 보기',exact:true}).count(),0);
         assert.equal(await page.evaluate(()=>localStorage.getItem('lt41.viewerHide')),null);
       });
     }

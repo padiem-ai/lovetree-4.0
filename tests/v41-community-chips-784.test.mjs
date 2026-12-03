@@ -354,27 +354,28 @@ testOrSkip('#792 ⑤ 화면: 인기 무대 줄(3표 미만 제외)과 미리보�
     assert.ok(row.belowForm >= -1, `윗줄 검색칸 아래에 있다(${row.belowForm}px)`);
     assert.ok(row.overflow <= 1, `가로 넘침 0: ${row.overflow}`);
 
-    // 미리보기: 표지 순간이 공개 무대면 '이 무대 담기'가 즐겨찾기 옆에 선다.
+    // 창: 표지 순간이 공개 무대면 '이 무대에 한 표'(#1443 3단계, 11-27 결정 8)가 ♡ 옆 같은 줄에 선다(즐겨찾기는 ⋯ 안, 결정 7).
     await page.locator('.community-card').first().click();
     await page.waitForSelector('#community-preview[open]');
     await page.waitForSelector('#community-preview .community-stage-vote', { timeout: 5000 });
     const measure = () => page.evaluate(() => {
       const button = document.querySelector('#community-preview .community-stage-vote');
-      const favorite = document.querySelector('#community-preview [data-community-action="favorite"]');
+      const heart = document.querySelector('#community-preview .community-heart-main');
       const box = (node) => node.getBoundingClientRect();
+      const middle = (node) => box(node).top + box(node).height / 2;
       return {
         text: button.textContent.trim(),
         pressed: button.getAttribute('aria-pressed'),
         height: Math.round(box(button).height),
-        rowDelta: Math.round(box(button).top - box(favorite).top),
+        rowDelta: Math.round(middle(button) - middle(heart)),
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       };
     });
     const desktop = await measure();
-    assert.equal(desktop.text, '이 무대 담기');
+    assert.equal(desktop.text, '이 무대에 한 표');
     assert.equal(desktop.pressed, 'false');
-    assert.ok(desktop.height >= 44, `담기 단추 높이 44 이상: ${desktop.height}`);
-    assert.ok(Math.abs(desktop.rowDelta) <= 4, `즐겨찾기와 같은 줄에 있다(차이 ${desktop.rowDelta}px)`);
+    assert.ok(desktop.height >= 44, `한 표 단추 높이 44 이상: ${desktop.height}`);
+    assert.ok(Math.abs(desktop.rowDelta) <= 4, `♡와 같은 줄에 있다(가운데 차이 ${desktop.rowDelta}px)`);
 
     await page.locator('#community-preview .community-stage-vote').click();
     await page.waitForFunction(() => {
@@ -474,6 +475,7 @@ testOrSkip('#1098 1단계: 판 아래에 최근 댓글 3개·댓글 모두 보�
         firstBody: host.querySelector('.community-comment p')?.textContent || '',
         hasMore: [...host.querySelectorAll('button')].some((b) => b.textContent.includes('댓글 모두 보기')),
         menuLabel: preview.querySelector('.community-more-menu summary')?.getAttribute('aria-label') || '',
+        menuFirst: panel?.querySelector('button,input,a')?.dataset.communityAction || '',
         menuHasReport: Boolean(panel?.querySelector('.community-report-form')),
         menuHasComment: Boolean(panel?.querySelector('.community-comment, .community-comment-host')),
         heartCount: preview.querySelector('[data-reaction-kind="heart"]')?.textContent.trim() || '',
@@ -487,7 +489,9 @@ testOrSkip('#1098 1단계: 판 아래에 최근 댓글 3개·댓글 모두 보�
     assert.match(state.metaText, /댓글 5/, '겉에 댓글 수가 보인다');
     assert.equal(state.heading, '댓글 5', '댓글 줄 머리글에도 수가 있다');
     assert.equal(state.heartCount, '7', '♡ 단추에 반응 전체 수가 보인다(공감 5+좋아요 1+사랑 1)');
-    assert.equal(state.menuLabel, '신고, 차단 메뉴', '⋯ 메뉴는 신고·차단만');
+    // #1443 3단계(11-27 결정 7): ♡와 뜻이 겹치는 즐겨찾기는 ⋯ 맨 위로 왔다 — 댓글은 여전히 ⋯ 밖(판 아래)이다.
+    assert.equal(state.menuLabel, '즐겨찾기, 신고, 차단 메뉴', '⋯ 메뉴는 즐겨찾기·신고·차단');
+    assert.equal(state.menuFirst, 'favorite', '⋯ 맨 위는 즐겨찾기');
     assert.equal(state.menuHasReport, true, '⋯ 안에 신고가 남는다');
     assert.equal(state.menuHasComment, false, '⋯ 안에는 댓글이 없다');
     assert.ok(state.overflow <= 1, `1440 가로 넉침 0: ${state.overflow}`);
@@ -553,14 +557,15 @@ testOrSkip('#1098 1단계: ♡는 크게 하나 — 빠르게 누르면 공감 �
         pressed: heart?.getAttribute('aria-pressed') || '',
         label: heart?.getAttribute('aria-label') || '',
         height: heart ? Math.round(heart.getBoundingClientRect().height) : 0,
-        favHeight: (() => { const fav = document.querySelector('#community-preview [data-community-action="favorite"]'); return fav ? Math.round(fav.getBoundingClientRect().height) : 0; })(),
+        // 즐겨찾기는 ⋯ 안이다(#1443 3단계) — 잠깐 열어 크기를 잰다.
+        favHeight: (() => { const more = document.querySelector('#community-preview .community-more-menu'); more.open = true; const fav = document.querySelector('#community-preview [data-community-action="favorite"]'); const h = fav ? Math.round(fav.getBoundingClientRect().height) : 0; more.open = false; return h; })(),
       };
     });
     assert.equal(before.chips, 1, '기본에는 ♡ 하나만 선다');
     assert.equal(before.pressed, 'false');
     assert.equal(before.label, '공감 · 반응 7', '♡ 단추 이름에 반응 전체 수가 들어간다');
     assert.ok(before.height >= 44, `누르는 자리 44px 이상: ${before.height}`);
-    assert.ok(before.height > before.favHeight, `♡가 즐겨찾기보다 크다: ♡ ${before.height} > 즐겨찾기 ${before.favHeight}`);
+    assert.ok(before.favHeight >= 44 && before.height > before.favHeight, `♡가 즐겨찾기보다 크다: ♡ ${before.height} > 즐겨찾기 ${before.favHeight}`);
     // 빠르게 누르면 공감(heart) 토글 한 번.
     await page.locator('#community-preview [data-reaction-kind="heart"]').click();
     await page.waitForFunction(() => document.querySelector('#community-preview [data-reaction-kind="heart"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 3000 });
@@ -811,7 +816,8 @@ testOrSkip('#1781 화면: 로그아웃 쓰기 입구는 요청 0건으로 같은
     await page.waitForSelector('#community-panel[open]');
     await page.locator('.community-card').first().click();
     await page.waitForSelector('#community-preview[open]');
-    await page.waitForSelector('#community-preview [data-community-action="favorite"]');
+    // #1443 3단계(11-27 결정 7): 즐겨찾기는 ⋯ 안이다 — 창이 그려진 것은 ⋯ 단추로 본다.
+    await page.waitForSelector('#community-preview .community-more-button');
 
     const state = () => page.evaluate(() => {
       const action = document.querySelector('.toast-action.lt-login-action');
@@ -839,6 +845,9 @@ testOrSkip('#1781 화면: 로그아웃 쓰기 입구는 요청 0건으로 같은
       return seen;
     };
 
+    // #1443 3단계(11-27 결정 7): 즐겨찾기는 ⋯ 안 맨 위다.
+    const openMore = async () => { if (!(await page.evaluate(() => !!document.querySelector('#community-preview .community-more-menu[open]')))) await page.locator('#community-preview .community-more-button').click(); };
+    await openMore();
     await page.locator('#community-preview [data-community-action="favorite"]').click();
     const desktop = await checkPrompt('즐겨찾기');
     assert.ok(desktop.height >= 44, `1440 로그인 단추 44px 이상: ${desktop.height}`);
@@ -856,7 +865,7 @@ testOrSkip('#1781 화면: 로그아웃 쓰기 입구는 요청 0건으로 같은
     }
 
     await page.locator('#community-preview .community-stage-vote').click();
-    await checkPrompt('이 무대 담기');
+    await checkPrompt('이 무대에 한 표');
 
     await page.locator('#community-preview .community-comment-form textarea').focus();
     await checkPrompt('댓글 입력 칸');
@@ -867,6 +876,7 @@ testOrSkip('#1781 화면: 로그아웃 쓰기 입구는 요청 0건으로 같은
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForTimeout(200);
+    await openMore();
     await page.locator('#community-preview [data-community-action="favorite"]').click();
     const mobile = await checkPrompt('즐겨찾기 390');
     assert.ok(mobile.height >= 44, `390 로그인 단추 44px 이상: ${mobile.height}`);
@@ -1051,7 +1061,8 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
      const saved=page.locator('#community-favorites');
      await saved.locator('.community-favorites-tabs').getByRole('button',{name:'트리',exact:true}).click();
      await saved.getByRole('button',{name:displayTreeTitle(tree.title),exact:true}).click();
-     await page.waitForFunction(id=>location.hash==='#share/'+id+'/book',SHARE_ID);
+     // #1443 3단계: 둘러보기에서 다른 사람의 트리로 가는 길은 방문 화면 주소다.
+     await page.waitForFunction(id=>location.hash==='#visit/'+id+'/book',SHARE_ID);
     }
     assert.deepEqual(writes,[]);
     assert.deepEqual(errors,[]);

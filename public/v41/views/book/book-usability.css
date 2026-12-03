@@ -170,7 +170,8 @@ html[data-book-shape=phone][data-v41-screen=book] .detail-panel{left:8px;right:8
    4.5:1을 넘긴다. 감정 점 색만 --lt-group-1..6 토큰을 쓴다(장식). */
 /* 책 글자 다듬기(261116) ②: 날짜도 본문 글자와 같은 크기로 — 넓은 화면 17px(좁은 폭 15px는 reader-layout.css가 덮는다). */
 html[data-v41-screen=book] .moment-heading{pointer-events:auto;display:flex;align-items:baseline;gap:8px;min-width:0}
-html[data-v41-screen=book] .moment-title-button{pointer-events:auto;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0;padding:0;border:0;background:none;color:var(--lt-ink);font:500 20px/1.32 var(--lt-reading);text-align:left;word-break:keep-all;cursor:text}
+/* #1942(#1943 33번·#1939): 띄어쓰기 없는 긴 낱말도 칸 안에서 줄을 바꿔 두 줄 말줄임에 들어간다(오른쪽 끝에서 잘렸다). 한글 낱말은 그대로 낱말 단위다. */
+html[data-v41-screen=book] .moment-title-button{pointer-events:auto;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0;padding:0;border:0;background:none;color:var(--lt-ink);font:500 20px/1.32 var(--lt-reading);text-align:left;word-break:keep-all;overflow-wrap:anywhere;cursor:text}
 html[data-v41-screen=book] .moment-title-button:hover{text-decoration:underline;text-decoration-color:var(--lt-gold-line);text-underline-offset:4px}
 /* 책 글자 다듬기(261116) ③: 잘린 제목은 누르면 펼침·다시 누르면 접힘 — 고치기는 ✎ 단추로 그대로다. */
 html[data-v41-screen=book] .moment-title-button.title-open{-webkit-line-clamp:unset;overflow:visible}
@@ -402,3 +403,15 @@ html.book-mobile-spread #mobile-spread-exit{position:absolute;right:12px;top:12p
 /* #1287: the visible common toolbar is mounted outside the hidden legacy topbar. */
 @media(max-width:600px){html[data-v41-screen=book] .why-margin{margin-top:14px}}
 @media(max-width:600px){html[data-book-shape=phone][data-v41-screen=book] .why-margin{margin-top:14px}}
+
+/* #2017 시제품: 순간 ⋯ 단추와 메뉴(이 순간을 표지로). 고치기 손잡이와 같은 44px 누름 면적. */
+html[data-v41-screen=book] .moment-more{pointer-events:auto;position:relative;flex:0 0 auto;min-width:44px;min-height:44px;padding:0 4px;border:0;background:transparent;color:inherit;font:700 16px/1 var(--lt-ui);cursor:pointer}
+html[data-v41-screen=book] .moment-more-menu{position:fixed;left:var(--menu-x,0px);top:var(--menu-y,0px);z-index:80;display:grid;min-width:168px;padding:6px;border:1px solid var(--lt-role-line);border-radius:var(--lt-r-card);background:var(--lt-role-bg);box-shadow:0 12px 28px rgba(0,0,0,.28)}
+html[data-v41-screen=book] .moment-more-menu button{min-height:44px;padding:0 12px;border:0;border-radius:var(--lt-r-card);background:transparent;color:var(--lt-role-text-strong);font:600 13px/1.2 var(--lt-ui);text-align:left;cursor:pointer}
+html[data-v41-screen=book] .moment-more-menu button:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+
+/* #1920(#1930): 오른쪽 쪽 내용이 쪽보다 길어 스크롤이 생기면(영상 카드 + 긴 설명), 쪽 맨 위에서는 내용이 '→ 이어서' 단추 자리까지 내려와
+   설명 마지막 줄을 가렸다(#910의 아래 여백 116px는 스크롤 안에 있어 맨 위에서는 소용없다). 넘치는 오른쪽 쪽은 스크롤 영역 자체를
+   단추 위에서 끝낸다(단추는 bottom 24px + 최대 83px = 107px). 넘치지 않는 쪽의 자리·여백은 그대로이고, 넘침 판정은 같은 값으로 남는다
+   (스크롤 영역 -108px, 아래 여백 -104px). */
+html[data-v41-screen=book][data-book-shape=wide] #rightPage.lt-overflow{bottom:108px;padding-bottom:12px}
