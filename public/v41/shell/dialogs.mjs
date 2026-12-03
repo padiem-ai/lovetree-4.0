@@ -127,7 +127,8 @@ export function createDialogs(deps) {
     yes.type = 'button'; yes.id = 'lt-close-confirm-yes'; yes.className = 'primary'; yes.textContent = '예';
     const no = document.createElement('button');
     no.type = 'button'; no.id = 'lt-close-confirm-no'; no.textContent = '아니요';
-    row.append(yes, no);
+    // #1942 10번: 주 단추(예)를 맨 오른쪽에 둔다 — 창 아래 단추 줄 공통 규칙과 같은 순서.
+    row.append(no, yes);
     el.append(title, row);
     document.body.append(el);
     // 예: 확인 틀을 닫고 원래 창을 실제로 닫는다(초점 복귀는 공통 'close' 규칙이 맡는다).

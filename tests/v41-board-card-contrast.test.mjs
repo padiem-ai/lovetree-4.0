@@ -64,6 +64,10 @@ async function openBoard(browser, base, { plate, appTheme, viewport = { width: 1
     if (u.pathname==='/api/public/shares/board-text-visitor-fixture') return route.fulfill({
       status:200,json:{ok:true,share:{id:'board-text-visitor-fixture',view:'board',entryMomentId:'s1'},tree:BOARD_TEXT_SHARE_TREE}
     });
+    // #1443 3단계: 공유 주소(#share/…)는 방문 화면 구조로 열려 방문 읽기(/api/public/visits/…)를 쓴다 — 같은 자료를 방문 모양으로 준다.
+    if (u.pathname==='/api/public/visits/board-text-visitor-fixture') return route.fulfill({
+      status:200,json:{ok:true,visit:{shareId:'board-text-visitor-fixture',view:'board',entryMomentId:'s1',prefs:{}},tree:BOARD_TEXT_SHARE_TREE,shelf:[]}
+    });
     if (u.pathname==='/api/account') return route.fulfill({status:401,json:{ok:false,error:{code:'not_logged_in'}}});
     return route.fulfill({status:200,json:{ok:true,items:[],shares:[]}});
   });

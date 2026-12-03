@@ -1206,7 +1206,9 @@ test('#1914 응답 끊김: 답을 기다리는 중에 고치고 탭이 숨었어
   assert.equal(draftStorage.length, 1);
   held.release();
   await saving;
-  assert.equal(a.session.status().phase, 'offline', '그 답은 끝내 오지 않았다');
+  assert.equal(a.writes()[0].answerLost, true, '그 답은 끝내 오지 않았다');
+  // #2028: 답을 기다리는 동안 고친 내용이 있으면 그 요청이 끝난 뒤 한 번 더 보낸다 — 답을 못 받은 요청이라 같은 키로 먼저 되묻고, 이어서 고친 내용을 보낸다.
+  assert.equal(a.session.status().phase, 'synced', '다시 시도를 누르지 않아도 되묻고 이어 보낸다');
   await a.save();
   assert.equal(a.session.status().phase, 'synced', '자기 저장과 충돌하지 않는다');
   const writes = a.writes();
@@ -1229,11 +1231,14 @@ test('#1914 응답 끊김: 되묻기까지 서버 오류면 더 붙잡지 않고
   add1914(a, h.x, '서버가 못 받는 편집'); await a.save();
   assert.equal(a.session.status().phase, 'rejected');
   add1914(a, h.x, '고친 편집'); await a.save();
-  assert.equal(a.session.status().phase, 'rejected', '되묻기도 실패했다');
+  assert.equal(a.writes()[1].status, 500, '되묻기도 실패했다');
   assert.equal(a.writes()[1].key, a.writes()[0].key, '한 번은 같은 키로 되묻는다');
+  // #2028: 되묻느라 싣지 못한 고친 내용은 그 되묻기가 끝난 뒤 한 번 더 보낸다(다시 시도를 기다리지 않는다).
+  assert.equal(a.session.status().phase, 'synced', '되묻기가 실패하면 고친 내용을 새 요청으로 곧바로 한 번 보낸다');
   await a.save();
   assert.equal(a.session.status().phase, 'synced', '그 뒤에는 지금 화면의 내용을 보낸다');
   assert.notEqual(a.writes()[2].key, a.writes()[0].key);
+  assert.equal(a.writes().length, 3, '같은 본문을 다시 보내지 않는다');
   const saved = await h.stored();
   assert.deepEqual(shape1914(saved.doc.trees), [['엑스', '서버가 못 받는 편집', '고친 편집'], ['와이']]);
   assert.deepEqual(shape1914(a.session.state().trees), shape1914(saved.doc.trees));

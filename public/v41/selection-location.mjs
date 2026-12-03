@@ -30,8 +30,9 @@ export function parseSelectionRoute(hash = '') {
   }
   if (path.startsWith('visit/')) {
     const parts = path.split('/');
-    const requested = VIEW_ALIASES.get(parts[2]) || parts[2] || 'book';
-    const view = VISIT_VIEWS.has(requested) ? requested : 'book';
+    // #1443 3단계(11-27 결정 6): 보기가 없는 #visit/<id>는 주인이 정한 첫 보기(openView)로 연다 — 빈 값을 넘긴다.
+    const requested = VIEW_ALIASES.get(parts[2]) || parts[2] || '';
+    const view = VISIT_VIEWS.has(requested) ? requested : requested ? 'book' : '';
     return {scope:'public', kind:'visit', shareId:safe(parts[1]), view, explicit:true};
   }
   return {scope:'screen', view:viewName(path), treeId:null, momentId:null, explicit:VIEWS.has(VIEW_ALIASES.get(path) || path)};
@@ -59,6 +60,15 @@ export function ownerSelectionRoute({view='home', treeId, momentId, detail=false
 export function visitSelectionRoute(shareId, view) {
   const screen = viewName(view);
   return `#visit/${encodeURIComponent(shareId)}/${screen === 'network' ? 'map' : VISIT_VIEWS.has(screen) ? screen : 'book'}`;
+}
+
+// #1443 3단계: 방문 화면으로 들어가는 주소 한 벌. 보기를 비우면 주인이 정한 첫 보기, 순간을 주면 그 순간을 골라 연다.
+export function visitEntryRoute(shareId, {view = '', momentId = ''} = {}) {
+  const id = safe(shareId);
+  if (!id) return '';
+  const screen = VIEW_ALIASES.get(view) || view;
+  const moment = safe(momentId);
+  return `#visit/${encodeURIComponent(id)}${VISIT_VIEWS.has(screen) ? '/' + (screen === 'network' ? 'map' : screen) : ''}${moment ? '?moment=' + encodeURIComponent(moment) : ''}`;
 }
 
 export const isOwnerSelectionRoute = hash => parseSelectionRoute(hash).scope === 'owner';
