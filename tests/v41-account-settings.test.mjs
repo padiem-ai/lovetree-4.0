@@ -522,11 +522,20 @@ test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { 
     for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
       const { server, ctx, page } = await boot952(browser, { width, theme });
       try {
-        await page.evaluate(() => localStorage.setItem('lt41.viewerHide', JSON.stringify({
-          trees: ['share-old'],
-          moments: [{ id: 'moment-new', title: 'Super Shy 무대', at: Date.parse('2026-11-28T10:00:00+09:00') }],
-          owners: [{ id: 'wind_garden', title: 'wind_garden', at: Date.parse('2026-11-30T21:10:00+09:00') }]
-        })));
+        // #1918 40번: 회원의 그만 보기 목록은 서버가 원본이다 — 시험 서버가 목록을 들고 지우기를 기록한다.
+        const serverItems = new Map([
+          ['tree/share-old', { kind: 'tree', id: 'share-old', title: '', at: 0 }],
+          ['moment/moment-new', { kind: 'moment', id: 'moment-new', title: 'Super Shy 무대', at: Date.parse('2026-11-28T10:00:00+09:00') }],
+          ['owner/wind_garden', { kind: 'owner', id: 'wind_garden', title: 'wind_garden', at: Date.parse('2026-11-30T21:10:00+09:00') }]
+        ]);
+        const serverWrites = [];
+        await ctx.route('**/api/community/me/viewer-hides**', async (route) => {
+          const request = route.request(), parts = new URL(request.url()).pathname.split('/').filter(Boolean);
+          if (request.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [...serverItems.values()] }) });
+          if (request.method() === 'DELETE' && parts.length === 4) { serverWrites.push('all'); serverItems.clear(); }
+          else if (request.method() === 'DELETE') { const key = parts[4] + '/' + decodeURIComponent(parts[5] || ''); serverWrites.push(key); serverItems.delete(key); }
+          return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+        });
         await page.reload({ waitUntil: 'load' });
         await page.waitForFunction(() => !document.getElementById('account-avatar')?.hidden, null, { timeout: 20000 });
         await openSettings952(page);
@@ -573,16 +582,12 @@ test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { 
         // 하나씩 다시 보기 — 옛 트리 줄만 뺀다.
         await page.locator('#settings-viewer-hide-list .settings-row').nth(2).locator('button').click();
         await page.waitForFunction(() => document.querySelectorAll('#settings-viewer-hide-list .settings-row').length === 2, null, { timeout: 5000 });
-        const afterOne = await page.evaluate(() => JSON.parse(localStorage.getItem('lt41.viewerHide')));
-        assert.deepEqual(afterOne.trees, [], '그 한 줄만 빠진다');
-        assert.equal(afterOne.moments.length, 1);
-        assert.equal(afterOne.owners.length, 1);
+        assert.deepEqual(serverWrites, ['tree/share-old'], '그 한 줄만 서버 목록에서 지운다');
         // 모두 다시 보기
         await page.click('#settings-viewer-hide-clear');
         await page.waitForFunction(() => document.querySelectorAll('#settings-viewer-hide-list .settings-row').length === 0, null, { timeout: 5000 });
         assert.match(await page.locator('#settings-viewer-hide-list').textContent(), /아직 안 보기로 한 것이 없어요/);
-        const cleared = await page.evaluate(() => JSON.parse(localStorage.getItem('lt41.viewerHide')));
-        assert.deepEqual(cleared, { trees: [], moments: [], owners: [] }, '한 저장 키만 비운다');
+        assert.deepEqual(serverWrites, ['tree/share-old', 'all'], '모두 다시 보기는 서버 목록을 비운다');
       } finally {
         await ctx.close();
         await new Promise(ok => server.close(ok));

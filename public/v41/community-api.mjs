@@ -78,6 +78,14 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   editComment:(id,body,scope)=>call(commentPath(id,scope),{method:'PATCH',body:JSON.stringify({body})}),
   report:(id,reason)=>call('/api/community/shares/'+encodeURIComponent(id)+'/report',{method:'POST',headers:{'idempotency-key':key('report')},body:JSON.stringify({reason})}),
   block:id=>call('/api/community/shares/'+encodeURIComponent(id)+'/block',{method:'POST'}),
+  // #1918 10번: 숨긴 공개자 목록과 풀기(공개 아이디로 찾는다).
+  blocks:()=>call('/api/community/me/blocks'),
+  unblockOwner:handle=>call('/api/community/me/blocks/'+encodeURIComponent(handle),{method:'DELETE'}),
+  // #1918 40번: 회원의 그만 보기 목록(서버 저장).
+  viewerHides:()=>call('/api/community/me/viewer-hides'),
+  setViewerHide:(kind,id,{title='',at}={})=>call('/api/community/me/viewer-hides/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify({title,at})}),
+  removeViewerHide:(kind,id)=>call('/api/community/me/viewer-hides/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),{method:'DELETE'}),
+  clearViewerHides:()=>call('/api/community/me/viewer-hides',{method:'DELETE'}),
   // #1098 3단계 내 소식 — #1159에서 만든 두 읽기 경로만 쓴다(새 서버 경로 없음). 목록을 열면 서버가 읽음 표시를 남긴다.
   myNews:()=>guardVisitWrite('/api/community/my-news',{method:'POST'}) || call('/api/community/my-news'),
   myNewsUnread:()=>call('/api/community/my-news/unread-count')

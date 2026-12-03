@@ -49,7 +49,7 @@ async function refreshRanks(client, productId, shareIds) {
     `INSERT INTO lovetree_discover_week_rank
        (product_id,share_id,week_start,votes,votes_without_ai,activity_at,created_at)
      SELECT p.product_id,p.share_id,date_trunc('week',v.voted_at + interval '9 hours','UTC') - interval '9 hours',
-       count(*)::int,count(*) FILTER (WHERE ${countedVoterSql(true)})::int,p.activity_at,p.created_at
+       count(*) FILTER (WHERE v.counted)::int,count(*) FILTER (WHERE v.counted AND ${countedVoterSql(true)})::int,p.activity_at,p.created_at
      FROM lovetree_discover_projection p
      JOIN lovetree_community_votes v ON v.product_id=p.product_id AND v.target_kind='tree' AND v.target_id=p.share_id
      WHERE p.product_id=$1 AND p.share_id=ANY($2::text[])
