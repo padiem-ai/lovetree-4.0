@@ -82,6 +82,7 @@ export function createWorkspaceRuntime(ctx){
     const failure=loadFailure();
     const shelf=file==='track32-bookshelf.html';
     if(shelf&&owned)empty.dataset.emptyView='shelf';else delete empty.dataset.emptyView;
+    delete empty.dataset.emptyAdd;
     // 2026-11-23: 로그아웃 탭은 예시 트리 대신 보드와 같은 빈 상태를 보여 준다.
     const name=({'track32-bookshelf.html':'서재','track61-tree.html':'트리','track59-sketchbook.html':'책','track58-pinboard.html':'보드','track56-network.html':'지도','track60-graph.html':'지도'})[file]||'기록';
     if(!owned&&failure){
@@ -104,6 +105,7 @@ export function createWorkspaceRuntime(ctx){
       empty.querySelector('h1').textContent=shelf?'아직 책장이 비어 있어요.':'아직 트리가 없어요.';
       empty.querySelector('p').textContent=shelf?'첫 순간을 담으면 책장에 책이 꽂혀요.':'좋아하는 영상 주소 하나면 시작돼요.';
       (0,ctx.$)('empty-records').textContent=shelf?'＋ 새 트리':'＋ 첫 순간 추가';
+      if(!shelf)empty.dataset.emptyAdd='1';
     }
     (0,ctx.$)('empty-records').hidden=false;(0,ctx.$)('empty-records').classList.add('primary');
     (0,ctx.$)('empty-sample').hidden=true;(0,ctx.$)('empty-file').hidden=true;
@@ -116,6 +118,7 @@ export function createWorkspaceRuntime(ctx){
     const owned=!!ctx.member?.snapshot().owned;
     delete (0,ctx.$)('empty').dataset.emptyView;
     delete (0,ctx.$)('empty').dataset.emptyGuest;
+    delete (0,ctx.$)('empty').dataset.emptyAdd;
     (0,ctx.$)('empty').querySelector('h1').textContent=owned?'아직 트리가 없어요.':'다시 펼칠 순간을 기다리고 있어요.';
    // #463(2026-11-13): 트리 0개(로그인)는 처음 온 사람용 한 줄로. 예전 문구는 다시 온 사람용이었고
    // ("예시를 둘러보거나..."), 떠 있는 카드가 예시라는 것도 모호했다.
