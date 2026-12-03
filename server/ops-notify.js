@@ -8,6 +8,8 @@ export const OPS_NOTIFY_URL_ENV = 'LOVETREE_OPS_NOTIFY_URL';
 export const OPS_NOTIFY_KEY_ENV = 'LOVETREE_OPS_NOTIFY_KEY';
 export const OPS_NOTIFY_REPORT_KIND_ENV = 'LOVETREE_OPS_NOTIFY_REPORT_KIND';
 export const OPS_NOTIFY_KEY_HEADER = 'X-Padiem-Ops-Notify-Key';
+// Chat 알림 공개 주소 앞의 Cloudflare 가 라이브러리 기본 User-Agent 를 막을 수 있어(1010) 이름 있는 값을 붙인다.
+export const OPS_NOTIFY_USER_AGENT = 'padiem-lovetree-ops/1.0';
 export const OPS_SITE = 'lovetree';
 export const OPS_AUDIENCES = Object.freeze(['real', 'ai']);
 export const OPS_BODY_MAX_BYTES = 4096;
@@ -93,7 +95,7 @@ export function createOpsNotifier({
     try {
       const response = await fetchImpl(url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', [OPS_NOTIFY_KEY_HEADER]: key },
+        headers: { 'content-type': 'application/json', 'user-agent': OPS_NOTIFY_USER_AGENT, [OPS_NOTIFY_KEY_HEADER]: key },
         body,
         signal: controller.signal
       });
