@@ -1,0 +1,8 @@
+[Unit]
+Description=LoveTree DB daily dump (read-only pg_dump)
+After=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/lovetree-db-daily-backup
+Nice=10
