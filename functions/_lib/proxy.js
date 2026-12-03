@@ -129,6 +129,8 @@ const ALLOWED = new Map([
   // 운영센터 고객 정보(261116 대표 결정) — 목록·자세히 판·열람 기록·사진 내려받기(읽기만).
   ['/api/admin/customers', new Set(['GET'])],
   ['/api/admin/customers/views', new Set(['GET'])],
+  // #2010: AI 고객 페르소나 키 로그인 — POST만 넘긴다. 운영자 발급·목록·끊기 경로는 운영센터 화면이 생길 때까지 넘기지 않는다.
+  ['/api/auth/persona-key', new Set(['POST'])],
   ['/auth/login', new Set(['GET'])],
   ['/auth/callback', new Set(['GET', 'POST'])],
   ['/auth/logout', new Set(['POST'])]

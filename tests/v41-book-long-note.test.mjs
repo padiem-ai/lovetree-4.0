@@ -450,3 +450,49 @@ test('#1871 책 첫 열기 미리보기: 미리보기 동안 쓰기가 나가지
     await preview.close();
   }
 });
+
+// #1942(#1943 33번·#1939 남은 것): 띄어쓰기 없는 긴 제목(80자)이 책 제목 칸 오른쪽 끝에서 잘리지 않는다 —
+// 칸 안에서 줄을 바꿔 두 줄 말줄임에 들어간다(오른쪽 끝에서 'xxxx'가 잘렸다). 1440·390과 낮은 화면 360×640·500×700.
+test('#1942 책 제목: 띄어쓰기 없는 긴 낱말도 칸 안에서 줄을 바꾼다(1440·390·360×640·500×700)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 화면 시험 건너뜀이 실패다 — ${skip}`);
+  const { serve: serveSite } = await import('./helpers/screen-audit.mjs');
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
+  const LONG_EN = 'VeryLongUnbrokenTitle_' + 'x'.repeat(58);
+  const LONG_KO = '아주아주 긴 제목이 들어오면 화면이 어떻게 되는지 보려고 일부러 길게 적은 순간 제목입니다 SuperLongEnglishWordWithout'.slice(0, 80);
+  const tree = createTree({ subject: '긴 글', title: LONG_EN, note: '짧은 메모', emotion: '설렘', date: '2026-10-07', url: '' }, '2026-10-07T00:00:00.000Z');
+  tree.moments.push({ ...tree.moments[0], id: 'm-long-2', parentId: tree.moments[0].id, title: LONG_KO, date: '2026-10-06' });
+  const workspace = { revision: 1, subject: '긴글시험', writeSubjectBound: true, savedAt: '2026-11-15T09:00:00.000Z', state: { version: 1, prefs: {}, trees: [tree] } };
+  const server = await serveSite(), base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const rows = [];
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844], [360, 640], [500, 700]]) {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      try {
+        await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+        await ctx.route('**/*', (route) => {
+          const u = new URL(route.request().url());
+          if (u.origin !== base) return route.abort();
+          if (u.pathname === '/api/workspace') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) });
+          if (u.pathname.startsWith('/api/') || u.pathname.startsWith('/auth/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
+          return route.continue();
+        });
+        const page = await ctx.newPage();
+        await page.goto(base + '/v41/?account=1#book', { waitUntil: 'load' });
+        await waitForShownScreen(page, { path: 'track59-sketchbook' }, 20000);
+        const frame = page.frames().find((f) => /track59-sketchbook/.test(f.url()));
+        await frame.locator('.moment-title-button').first().waitFor({ state: 'visible', timeout: 15000 });
+        await page.waitForTimeout(600);
+        const m = await frame.evaluate(() => [...document.querySelectorAll('.moment-title-button')].filter((b) => b.getClientRects().length).map((b) => {
+          const r = b.getBoundingClientRect(), card = b.closest('.moment, article, section, .page') || b.parentElement, c = card.getBoundingClientRect();
+          return { text: b.textContent.trim().slice(0, 24), sw: b.scrollWidth, cw: b.clientWidth, right: Math.round(r.right), cardRight: Math.round(c.right) };
+        }));
+        rows.push({ size: width + 'x' + height, m });
+      } finally { await ctx.close(); }
+    }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
+  for (const row of rows) {
+    assert.ok(row.m.length >= 1, row.size + ': 제목 칸이 보인다');
+    for (const b of row.m) assert.ok(b.sw <= b.cw + 1 && b.right <= b.cardRight + 1, row.size + ': 제목 "' + b.text + '"이 칸 오른쪽 끝에서 잘리지 않는다 ' + JSON.stringify(b));
+  }
+});

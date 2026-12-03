@@ -920,3 +920,38 @@ test('#1443 개인 페이지 공개 읽기는 GET만 넘기고 브라우저가 �
     assert.equal(fetcher.calls.length, 0);
   }
 });
+
+// #2010 ⑥: AI 고객 페르소나 키 로그인 경로는 POST 만 넘긴다. 서버가 준 세션 쿠키는 그대로 지나가고,
+// 운영자 발급·목록·끊기 경로는 (운영센터 화면이 생길 때까지) 넘기지 않는다.
+test('#2010 페르소나 키 로그인 경로는 POST 만 통과시키고 운영자 키 경로는 넘기지 않는다', async () => {
+  const path = '/api/auth/persona-key';
+  const reply = () => {
+    const headers = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store, max-age=0' });
+    headers.append('set-cookie', '__Host-lovetree-persona=session-value; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax');
+    headers.append('set-cookie', '__Host-lovetree-shared=1; Path=/; Max-Age=2592000; Secure; SameSite=Lax');
+    return new Response('{"ok":true}', { headers });
+  };
+  const fetcher = recorder(reply());
+  const body = '{"key":"fixture-key-value"}';
+  const response = await onRequest(createProxy({ fetcher }), 'https://lovetree.example' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+  assert.equal(response.status, 200);
+  assert.equal(fetcher.calls.length, 1);
+  assert.equal(fetcher.calls[0].url, UPSTREAM + path);
+  assert.equal(fetcher.calls[0].method, 'POST');
+  assert.equal(fetcher.calls[0].body, body, '본문은 그대로 넘긴다');
+  assert.deepEqual(response.headers.getSetCookie().map((line) => line.split('=')[0]), ['__Host-lovetree-persona', '__Host-lovetree-shared'], '세션 쿠키가 그대로 지나간다');
+  for (const method of ['GET', 'PUT', 'PATCH', 'DELETE', 'HEAD']) {
+    const blocked = recorder(reply());
+    const refused = await onRequest(createProxy({ fetcher: blocked }), 'https://lovetree.example' + path, { method });
+    assert.equal(refused.status, 405, method);
+    assert.equal(blocked.calls.length, 0, method + ': 서버까지 내려보내지 않는다');
+    assert.equal(refused.headers.getSetCookie().length, 0);
+  }
+  for (const [adminPath, method] of [['/api/admin/persona-keys', 'GET'], ['/api/admin/persona-keys', 'POST'], ['/api/admin/persona-keys/pk_0123456789abcdef/revoke', 'POST'], ['/api/auth/persona-key/extra', 'POST'], ['/api/auth', 'POST']]) {
+    const blocked = recorder(reply());
+    const refused = await onRequest(createProxy({ fetcher: blocked }), 'https://lovetree.example' + adminPath, { method, ...(method === 'POST' ? { body: '{}', headers: { 'content-type': 'application/json' } } : {}) });
+    assert.equal(refused.status, 404, method + ' ' + adminPath);
+    assert.equal((await refused.json()).error.code, 'not_proxied');
+    assert.equal(blocked.calls.length, 0);
+  }
+});

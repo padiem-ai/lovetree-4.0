@@ -660,7 +660,7 @@ export function createPanels(deps) {
     $('tree-cover-title').value = '';
     treeBaseline = new URLSearchParams(new FormData($('tree-form'))).toString();
     coverSavePending = true;
-    if (coverUploadStatus()) coverUploadStatus().textContent = '새 사진 순간을 표지로 만들었어요. 창 아래 저장하기를 누르지 않아도 저장됐어요.';
+    if (coverUploadStatus()) coverUploadStatus().textContent = '새 사진 순간을 표지로 만들었어요. 창 아래 저장을 누르지 않아도 저장됐어요.';
     notify('새 사진 순간을 표지로 만들었어요.');
   }
   const coverUploads = mountPrivateUpload({

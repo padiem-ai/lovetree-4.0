@@ -240,7 +240,7 @@ test('#657 후속 261117: 트리 0개 계정의 탭 5개와 화면별 빈 상태
         const unselectedColors = [...new Set(tabs.buttons.filter((b) => !b.current).map((b) => b.color))];
         assert.equal(unselectedColors.length, 1, `${width}/${theme}: 고르지 않은 탭 글자색 RGB 같음 — ${JSON.stringify(tabs.buttons)}`);
         for (const [view, heading, action] of [
-          ['track32-bookshelf.html', '아직 책장이 비어 있어요.', '＋ 새 트리'],
+          ['track32-bookshelf.html', '아직 서재가 비어 있어요.', '＋ 새 트리'],
           ['track61-tree.html', '아직 트리가 없어요.', '＋ 첫 순간 추가'],
           ['track59-sketchbook.html', '아직 트리가 없어요.', '＋ 첫 순간 추가'],
           ['track58-pinboard.html', '아직 트리가 없어요.', '＋ 첫 순간 추가'],
