@@ -214,6 +214,37 @@ test('#1541 계정 탈퇴는 앱 확인 창의 Esc 취소·Enter 확인을 따�
   } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });
 
+// #2033: 1440 에서 '확인을 위해 확인 문구를 입력하세요' 글 끝에 입력칸이 간격 없이 붙어 있었다(390 은 아랫줄이지만 간격 0).
+// 입력칸은 글 아랫줄, 글과 같은 왼쪽 선에서 시작하고, 글과의 간격은 설정 줄이 위아래로 쌓일 때의 row-gap 과 같다 — 실제 그려진 자리로 잰다.
+test('#2033 계정 탈퇴 확인 문구 입력칸은 안내 글 아랫줄에 설정 줄과 같은 간격으로 놓인다(1440·390)', { skip: skip952 || undefined, timeout: 120000 }, async () => {
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    for (const width of [1440, 390]) {
+      const { server, ctx, page } = await boot952(browser, { width });
+      try {
+        await openSettings952(page);
+        await page.click('#settings-tab-account');
+        await page.click('#account-settings-more > summary');
+        await page.click('#account-settings-delete > summary');
+        await page.locator('#account-confirm').scrollIntoViewIfNeeded();
+        const m = await page.evaluate(() => {
+          const input = document.getElementById('account-confirm'), label = input.closest('label');
+          const range = document.createRange(); range.setStart(label, 0); range.setEndBefore(input);
+          const rects = [...range.getClientRects()].filter(r => r.width > 0);
+          const ir = input.getBoundingClientRect();
+          // 설정 줄(화면 탭의 선택 줄)의 row-gap — 다른 탭에 있어 보이지 않아도 계산된 값은 같다.
+          const row = document.querySelector('#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row)');
+          return { textLeft: Math.min(...rects.map(r => r.left)), textRight: Math.max(...rects.map(r => r.right)), textBottom: Math.max(...rects.map(r => r.bottom)), inputLeft: ir.left, inputTop: ir.top, rowGap: parseFloat(getComputedStyle(row).rowGap) };
+        });
+        const gap = m.inputTop - m.textBottom;
+        assert.ok(gap > 0, width + ': 입력칸이 글 아랫줄에 있다(글 아래 끝 ' + m.textBottom.toFixed(1) + ' · 입력칸 위 ' + m.inputTop.toFixed(1) + ')');
+        assert.ok(Math.abs(gap - m.rowGap) <= 1, width + ': 글과 입력칸 사이 ' + gap.toFixed(1) + 'px = 설정 줄 row-gap ' + m.rowGap + 'px');
+        assert.ok(Math.abs(m.inputLeft - m.textLeft) <= 1, width + ': 입력칸이 글과 같은 왼쪽 선에서 시작한다(' + m.inputLeft.toFixed(1) + ' · ' + m.textLeft.toFixed(1) + ')');
+      } finally { await closeAll(() => ctx.close(), () => closeServer(server)); }
+    }
+  } finally { await closeAll(() => browser.close()); }
+});
+
 test('설정 창 실행: 개인정보 묶음의 정책 링크는 새 창이고 로그아웃 단추가 있다', { skip: skip952 || undefined }, async () => {
   const browser = await chromium952.launch();
   const { server, ctx, page } = await boot952(browser);
@@ -850,7 +881,8 @@ test('#1977 다시 로그인해 새로 열어도 알림의 단추로 "탈퇴 이
   } finally { await browser.close(); }
 });
 
-test('#1977 탈퇴가 다 끝난 계정이나 그냥 로그아웃한 손님에게는 이어서 하기 알림을 띄우지 않는다', { skip: skip952 || undefined, timeout: 180000 }, async () => {
+// #2033: 다 끝난 탈퇴 계정으로 다시 로그인하면 이어서 하기 단추 대신 안내 한 줄(단추 없음)만 뜬다. 그냥 로그아웃한 손님에게는 아무 안내도 없다.
+test('#1977·#2033 탈퇴가 다 끝난 계정에는 안내 한 줄만, 그냥 로그아웃한 손님에게는 아무 안내도 띄우지 않는다', { skip: skip952 || undefined, timeout: 180000 }, async () => {
   const browser = await chromium952.launch({ headless: true });
   try {
     for (const workspaceCode of ['account_deleted', 'unauthenticated']) {
@@ -866,7 +898,16 @@ test('#1977 탈퇴가 다 끝난 계정이나 그냥 로그아웃한 손님에�
         const page = await ctx.newPage();
         await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
         await page.waitForFunction(() => document.body.dataset.member === 'out', null, { timeout: 15000 });
-        await page.waitForTimeout(1500);
+        const doneText = '탈퇴한 계정이에요. 러브트리 기록은 지워졌어요.';
+        if (workspaceCode === 'account_deleted') {
+          await page.waitForFunction(text => (document.getElementById('toast')?.textContent || '').includes(text), doneText, { timeout: 8000 });
+          const toast = await page.evaluate(() => { const t = document.getElementById('toast'), r = t.getBoundingClientRect(), cs = getComputedStyle(t); return { shown: !t.hidden && r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.5, inView: r.top >= 0 && r.bottom <= innerHeight }; });
+          assert.deepEqual(toast, { shown: true, inView: true }, workspaceCode + ': 다 끝난 탈퇴 안내 한 줄이 화면에 보인다');
+        } else {
+          await page.waitForTimeout(1500);
+          assert.equal((await page.textContent('#toast') || '').includes(doneText), false, workspaceCode + ': 그냥 로그아웃한 손님에게는 탈퇴 안내가 없다');
+          assert.equal((await page.textContent('#toast') || '').includes('탈퇴'), false, workspaceCode + ': 탈퇴 말이 들어간 안내가 없다');
+        }
         assert.equal(await page.locator('#toast .toast-action').count(), 0, workspaceCode + ': 이어서 하기 단추가 없다');
         // api 는 401 에서 로그인 새로 고침 뒤 같은 요청을 한 번 더 보낸다(기존 동작). 물었는지만 잰다.
         assert.equal(accountReads > 0, workspaceCode === 'account_deleted', workspaceCode + ': 남은 단계는 탈퇴 기록(account_deleted)이 있을 때만 묻는다');
