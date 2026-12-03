@@ -26,6 +26,8 @@ async function context(browser,base,width,height,theme,owned){
   if(u.pathname==='/api/workspace')return owned?send(200,{revision:1,state:{version:1,trees:[tree],prefs:{theme}},subject:'fixture-account',writeSubjectBound:true,savedAt:clock}):denied();
   if(u.pathname==='/api/account')return owned?send(200,{ok:true,confirmKind:'phrase'}):denied();
   if(u.pathname.startsWith('/api/public/shares/'))return u.pathname.endsWith(id)?send(200,{share:{id,entryMomentId:shared.moments[0].id,view:'book'},tree:shared,aiTester:true,omittedPrivateMedia:0}):send(404,{error:{code:'share_not_found'}});
+  // #1443 3단계: 공유 주소(#share/…)는 방문 화면 구조로 열려 방문 읽기(/api/public/visits/…)를 쓴다 — 같은 자료를 방문 모양으로 준다.
+  if(u.pathname.startsWith('/api/public/visits/'))return u.pathname.endsWith(id)?send(200,{visit:{shareId:id,entryMomentId:shared.moments[0].id,view:'book',prefs:{},aiTester:true,omittedPrivateMedia:0},tree:shared,shelf:[]}):send(404,{error:{code:'share_not_found'}});
   return send(200,{ok:true,items:[],shares:[],groups:[],assets:[],visibility:'public',discover:false});
  });
  return ctx;

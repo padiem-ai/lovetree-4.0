@@ -14,7 +14,7 @@ import {report} from '../report.mjs';
 import {askAppConfirm} from '../confirm.mjs';
 import {closeDialog} from '../dialog-host.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from '../share-link.mjs';
-import {visitSelectionRoute} from '../selection-location.mjs';
+import {visitSelectionRoute,visitEntryRoute} from '../selection-location.mjs';
 import {isVisitSelectionRoute} from '../selection-location.mjs';
 import {memberPrefs} from '../member-session.mjs';
 
@@ -630,7 +630,24 @@ export function createMessages(deps) {
     dialog: $('community-panel'),
     // #480 L13: 둘러보기 카드·댓글의 날짜도 계정 설정 한 벌을 따른다.
     getDateStyle: () => getDateStyle(),
-    onOpenShare: item => { closeDialog($('community-panel')); location.hash = `#share/${item.shareId}/${item.view || 'book'}`; },
+    // #1443 3단계: 둘러보기에서 다른 사람의 트리로 가는 길은 모두 방문 화면(#visit/…)이다. 순간에서 가면 그 순간을 골라 연다.
+    onOpenShare: item => { closeDialog($('community-panel')); location.hash = visitEntryRoute(item.shareId, {view: item.view || 'book', momentId: item.momentId || ''}); },
+    // 트리 카드는 옛 미리보기 창 대신 방문하기 — 첫 보기는 주인이 정한 보기(11-27 결정 6)라 보기를 적지 않는다.
+    onVisitTree: item => { closeDialog($('community-panel')); location.hash = visitEntryRoute(item.shareId); },
+    // #1443 3단계(11-27 결정 9) 서버 담기: 담기를 누를 때만 내 트리 요약(이름·저장 번호)을 서버에서 읽고,
+    // 복사는 서버가 공개 데이터를 다시 읽어 한다. 기기 저장은 읽지도 쓰지도 않는다.
+    visitSave: {
+      targets: async () => {
+        const answer = await shareApi.readSaveTargets();
+        if (!answer.ok) return answer;
+        const trees = (Array.isArray(answer.trees) ? answer.trees : []).filter(tree => tree && typeof tree.id === 'string')
+          .map(tree => ({id: tree.id, title: displayTreeTitle(tree.title || tree.subject || '트리')}));
+        return {ok: true, revision: answer.revision, subject: answer.subject, trees};
+      },
+      save: ({shareId, momentId, treeId, revision, subject, allowDuplicate = false}) => shareApi.saveVisitMoment(shareId, momentId,
+        {treeId, expectedSubject: subject, expectedRevision: revision, ...(allowDuplicate ? {allowDuplicate: true} : {})},
+        'visit-save-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10))
+    },
     // #1025 2단계: [내 트리에 담기] — 고른 트리에 순간을 새로 복사한다(원본 공개 트리는 건드리지 않는다).
     onAddToTree: (item, treeId) => {
       const member = getMember();

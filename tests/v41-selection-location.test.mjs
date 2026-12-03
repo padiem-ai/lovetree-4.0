@@ -4,7 +4,7 @@ import {
   parseSelectionRoute, memberStartupView, ownerSelectionRoute, accountPosition,
   rememberAccountPosition, resolveAccountPosition,
   stashPendingOwnerRoute, pendingOwnerRoute, takePendingOwnerRoute, selectionStorageKeys,
-  isPublicSelectionRoute, isVisitSelectionRoute, visitSelectionRoute
+  isPublicSelectionRoute, isVisitSelectionRoute, visitSelectionRoute, visitEntryRoute
 } from '../public/v41/selection-location.mjs';
 import {shouldLoadMemberRecords} from '../public/v41/member-entry.mjs';
 
@@ -62,7 +62,14 @@ test('visit routes reuse share validation and keep a safe public view',()=>{
       scope:'public',kind:'visit',shareId:'public-token',view,explicit:true
     });
   }
-  assert.equal(parseSelectionRoute('#visit/public-token').view,'book');
+  // #1443 3단계(11-27 결정 6): 보기가 없는 방문 주소는 주인이 정한 첫 보기로 연다 — 빈 값을 넘긴다.
+  assert.equal(parseSelectionRoute('#visit/public-token').view,'');
+  assert.equal(parseSelectionRoute('#visit/public-token?moment=m1').view,'');
+  assert.equal(visitEntryRoute('public-token'),'#visit/public-token');
+  assert.equal(visitEntryRoute('public-token',{view:'tree',momentId:'m 1'}),'#visit/public-token/tree?moment=m%201');
+  assert.equal(visitEntryRoute('public-token',{view:'network'}),'#visit/public-token/map');
+  assert.equal(visitEntryRoute('public-token',{view:'home'}),'#visit/public-token');
+  assert.equal(visitEntryRoute(''),'');
   assert.equal(parseSelectionRoute('#visit/public-token/map').view,'network');
   assert.equal(visitSelectionRoute('public-token','network'),'#visit/public-token/map');
   for (const view of ['unknown','home','graph']) {

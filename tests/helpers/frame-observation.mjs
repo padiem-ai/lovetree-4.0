@@ -38,6 +38,8 @@ export function observationRoutes(tree) {
     if (u.pathname === '/api/workspace') return route.fulfill({ status: 200, json: workspace });
     if (u.pathname === '/api/account') return route.fulfill({ status: 200, json: { ok: true, email: 'audit@example.invalid', subject: workspace.subject } });
     if (u.pathname === '/api/public/shares/' + shareId) return route.fulfill({ status: 200, json: publicShare });
+    // #1443 3단계: 공유 주소(#share/…)는 방문 화면 구조로 열려 방문 읽기(/api/public/visits/…)를 쓴다 — 같은 자료를 방문 모양으로 준다.
+    if (u.pathname === '/api/public/visits/' + shareId) return route.fulfill({ status: 200, json: { ok: true, visit: { shareId, view: 'book', entryMomentId: tree.moments[0].id, prefs: {} }, tree, shelf: [] } });
     if (u.pathname.startsWith('/api/community/shares')) return route.fulfill({ status: 200, json: { ok: true, items: cards, totalVisible: 3, nextCursor: '', groups: [], groupsAll: [] } });
     if (u.pathname === '/api/community/stats') return route.fulfill({ status: 200, json: { trees: 17, moments: 1234 } });
     return route.fulfill({ status: 200, json: { ok: true, items: [] } });

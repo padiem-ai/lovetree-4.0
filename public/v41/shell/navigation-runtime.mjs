@@ -120,6 +120,8 @@ export function createNavigationRuntime(ctx){
       // #1175: share 잔여(source·공유 아이디·공유 기록)를 치우고 예시 기록을 다시 싣는다 — 로그아웃 상태에서
       // 공유 화면 밖으로 나가는 길(로고·뒤로 가기)이 share 주소 재진입에 묶히지 않게 하고, 남은 '감상' 안내도 거둔다.
       leaveShare:view=>(0,ctx.leaveShare)(view),
+      // #1443 3단계: 방문 밖 주소(내 화면·둘러보기·개인 페이지)로 오면 감상 안내를 바로 거둔다.
+      dismissVisitorIntro:()=>(0,ctx.dismissVisitorIntro)?.(),
       requestNetworkOpen:ctx.requestNetworkOpen,
       requestBoardOpen:ctx.requestBoardOpen,
       journey:ctx.shellJourney,
@@ -252,7 +254,7 @@ export function createNavigationRuntime(ctx){
         // #481 T6: 무엇을 뜰 때마다 보내는지는 frameReadyMessages가 정한다(보내는 시점을 실행 시험으로 고정한다).
         // 무엇을 뜰 때마다 보내는지는 frameReadyMessages가 정하고, 여기서는 그것을 순서대로 보낸다
         // (보내는 시점·값·순서를 실행 시험이 같은 함수로 확인한다).
-        const ready=frameReadyMessages({dateStyle:(0,ctx.currentDateStyle)(),pageTurn:(0,ctx.currentPageTurn)()==='on'});
+        const ready=frameReadyMessages({dateStyle:(0,ctx.currentDateStyle)(),pageTurn:(0,ctx.currentPageTurn)()});
         (0,ctx.applyPageTurnToFrame)(frame);(0,ctx.applyDateStyleToFrame)(frame);(0,ctx.applyBoardThemeToFrame)(frame);
         // #478: 고급 기능 보기 값도 새로 열린 화면에 알린다. applyAdvanced는 지금 화면(#view)에만 보내므로
         // 화면을 옮긴 뒤 열린 프레임은 단순 모드로 남았다(보드 도구가 숨는 결함).

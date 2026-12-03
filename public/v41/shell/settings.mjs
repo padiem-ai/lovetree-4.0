@@ -11,9 +11,12 @@ import {HOME_CARD_MODES,withImportSource} from '../domain.mjs';
 import {isVisitMode, readVisitTheme, readVisitPrefs, setVisitMode, setVisitPrefs, setVisitTheme} from '../visit-mode.mjs';
 import {createCommunityApi, ownerExploreUrl, publicOwnerHandle} from '../community-api.mjs';
 import {personHash} from '../person-route.mjs';
+import {visitEntryRoute} from '../selection-location.mjs';
 // #1864: 설정의 '안 보기로 한 것' 목록.
 import {mountViewerHideSettings} from './viewer-hide-settings.mjs';
 import {mountBlockedSettings} from './blocked-settings.mjs';
+// #1426: 팔로우한 사람 목록 — 숨긴 기록자의 반대 짝.
+import {mountFollowSettings} from './follow-settings.mjs';
 import {memberPrefs} from '../member-session.mjs';
 export function createSettings(deps){
 const { $, notify, setTitleDisplay, openLoginStart, links, screenForView, choose, panel, show, frames, frameLoaded, hideFrames, closeAccountMenu, openAccountMenu, renderAccount, updateAccountControls, openAssets, openEditor, sample, backup, clear, startMember, leaveMember, pauseMember, openFallbackShell, writeLocation, load, flowNavigation, closePanels, renderTreeMenu, requestBoardOpen, lastShelfTreeId, shellHeader, shellDialogs,  shareApi, accountApi, myNewsApi, readTheme, writeTheme, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment,  readPageTurn, writePageTurn, readShelfView, frameMessage, displayTreeTitle, accountPresentation, createFeedbackDialog, createFeedbackBoard, mountUpdates, mountMyNews, readWriteTab, writeWriteTab, clearCachedWorkspace, forgetLoginSubject, createWorkspaceApi, paintThemeControls, applyTheme, toggleTheme, paintBookDisplayControls, setShelfView } = deps;
@@ -125,6 +128,7 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  // #1864: 안 보기로 한 것 목록 — 이 기기 저장 목록을 읽어 그리고, 하나씩 다시 보게 한다.
  const viewerHideSettings=mountViewerHideSettings({$,notify});
   mountBlockedSettings({$,notify});
+  const followSettings=mountFollowSettings({$,notify});
  const myNewsMount=mountMyNews({$,showPanel:id=>panel(id),fetchNews:()=>myNewsApi.myNews(),fetchCount:()=>myNewsApi.myNewsUnread(),getTrees:()=>deps.model?.trees||[],onCount:count=>{dotState.news=Number(count)>0;paintAccountDots();},getLocalLines:()=>deps.discoverNewsLines?.()||[],localUnread:()=>deps.unseenDiscoverCount?.()||0,onLocalSeen:()=>deps.markDiscoverNewsSeen?.(),onDiscover:treeId=>deps.introduceTree?.(treeId),onOpenLine:({treeId,momentId,shareId,commentsShareId})=>{
   if(deps.model?.trees?.some(tree=>tree.id===treeId)){choose(treeId,momentId);show('track59-sketchbook.html');
    // #1929: 댓글 줄은 그 순간을 연 책 위에, 그 순간의 댓글을 읽고 지울 수 있는 댓글·반응 창을 함께 연다(방문 창과 같은 창).
@@ -350,7 +354,7 @@ $('handle-form')?.addEventListener('submit',async event=>{
 // (프레임 문서 속성 + lt41-page-turn 메시지)이다.
 function currentPageTurn(){return readPageTurn(localStorage);}
 function applyPageTurnToFrame(frame){
- const message=frameMessage('pageTurn',currentPageTurn()==='on');
+ const message=frameMessage('pageTurn',currentPageTurn());
  try{frame.contentDocument?.documentElement?.setAttribute('data-lt-page-turn',currentPageTurn());}catch{}
  sendToFrame(frame,message);
 }
@@ -627,6 +631,7 @@ async function openAccountSettings({section=''}={}){
  fillProfileForm();
  paintDateStyleControls();paintBookDisplayControls();paintSettingsShelfView();paintStartPlaceControls();paintNetworkViewControls();paintShareControls();paintQuickTargetControls();
  viewerHideSettings.paint();
+ followSettings.reload();
  void paintSettingsUsage();void loadTreeVisibility();
  }
  if(section==='handle')void loadHandle();
@@ -715,6 +720,14 @@ function publicProblem(answer){
  const [title,detail]=messages[answer.code]||['공유 기록을 불러오지 못했어요.',answer.code==='timeout'?'서버 응답 시간이 초과됐어요. 다시 시도해 주세요.':'잠시 뒤 다시 시도해 주세요.'];$('empty').querySelector('h1').textContent=title;$('empty').querySelector('p').textContent=detail;links();
 }
 async function showPublicRoute(route){
+ // #1443 3단계(11-27 결정 2): 공유 주소(#share/…, /t/…)는 들어오는 길로만 쓴다 — 같은 기록 칸에서 방문 화면 주소(#visit/…)로 바꿔 연다.
+ // 공유 링크는 링크에 적힌 보기로 연다(결정 6). 순간을 가리킨 링크(?moment=)도 그대로 넘긴다.
+ if(route.kind!=='visit'&&route.shareId){
+  const linkView=['tree','book','board','network'].includes(route.view)?route.view:'';
+  const linkMoment=new URLSearchParams(location.hash.split('?')[1]||'').get('moment')||'';
+  const visitHash=visitEntryRoute(route.shareId,{view:linkView,momentId:linkMoment});
+  if(visitHash){history.replaceState(history.state,'',visitHash);deps.handledHash=visitHash;route={...route,kind:'visit',view:linkView};}
+ }
  const requestedHash=location.hash;
  const visiting=route.kind==='visit',wasVisiting=isVisitMode();
  const savedVisit=history.state?.lt41VisitShare===route.shareId?history.state:null;
@@ -738,6 +751,8 @@ async function showPublicRoute(route){
  $('empty').querySelector('p').textContent='소유자가 공개한 트리 한 개만 확인합니다.';
  $('empty-sample').hidden=true;$('empty-records').hidden=true;$('empty-file').hidden=true;if(shareHome)shareHome.hidden=true;$('view').hidden=true;$('empty').hidden=false;
  const answer=await (visiting?shareApi.readVisit(route.shareId):shareApi.read(route.shareId||''));if(generation!==deps.loadGeneration||location.hash!==requestedHash)return;if(!answer.ok){publicProblem(answer);return;}
+ // 성공 응답이어도 방문·공유 정보와 트리가 없으면 그리지 않고 안내 화면으로 간다(빈 화면·스크립트 오류로 멈추지 않게).
+ if(!(visiting?answer.visit:answer.share)||!Array.isArray(answer.tree?.moments)){publicProblem({code:'share_invalid'});return;}
  const share=visiting?answer.visit:answer.share,meta=visiting?answer.visit:answer;
  const handle=publicOwnerHandle(share.owner);
  const exploreUrl=handle?ownerExploreUrl(handle):'';

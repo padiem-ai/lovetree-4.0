@@ -229,8 +229,9 @@ test('#1923 실제 워크플로: 책 시험 11개가 빠져 있던 구멍이 막
   // 되살린 단계를 지운 워크플로(고치기 전 모습)에서는 책 시험 11개가 어디에서도 돌지 않는다.
   const before = new Map([...workflows].map(([name, text]) => [name, text.split('\n').filter(line => !line.includes("--test-skip-pattern='1001'")).join('\n')]));
   const holes = unrunGatedTests(before, tests, []);
-  // 11개가 어디에서도 안 돌던 것에, 같은 파일에 더한 실제 브라우저 말풍선 시험(#1288, #1923의 25번) 하나가 더해져 12개다.
-  assert.deepEqual(holes.map(g => [g.file, g.titles.length]), [[book, 12]]);
+  // 11개가 어디에서도 안 돌던 것에, 같은 파일에 더한 실제 브라우저 말풍선 시험(#1288, #1923의 25번) 하나와
+  // #1920 5·17 시험 둘(페이지 넘김 설정, 저장한 구간 재생)이 더해져 14개다 — 셋 다 이 단계에서만 돈다.
+  assert.deepEqual(holes.map(g => [g.file, g.titles.length]), [[book, 14]]);
 });
 
 // ---- #1961: 관련 파일이 바뀔 때만 도는 작은 워크플로 ----

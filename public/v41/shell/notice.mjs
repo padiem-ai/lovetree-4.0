@@ -76,6 +76,16 @@ export function createNotifier({ $, now = () => Date.now(), holdMs = NOTICE_HOLD
     timer = setTimer(hide, hideMs);
     return true;
   }
+  // #1443 3단계: 방문(공개 감상) 안내는 방문을 나가 내 화면으로 가면 바로 거둔다 — 저절로 사라질 때까지 내 화면 위에 남기지 않는다.
+  // 다른 안내(저장·담기 결과 등)는 건드리지 않는다.
+  function dismissVisitorIntro() {
+    const toast = $('toast');
+    if (!toast || toast.hidden || !toast.hasAttribute?.('data-visitor-intro')) return false;
+    clearTimer(timer);
+    toast.removeAttribute('data-visitor-intro');
+    hide();
+    return true;
+  }
   // #1076: 같은 열쇠의 안내는 세션(셸 인스턴스)에서 한 번만. 화면 이동·다시 띄우기로 다시 오는
   // 'synced' 상태에 같은 안내가 반복되지 않게 셸이 이 경로를 쓴다.
   const onceShown = new Set();
@@ -85,7 +95,7 @@ export function createNotifier({ $, now = () => Date.now(), holdMs = NOTICE_HOLD
     if (shown) onceShown.add(key);
     return shown;
   }
-  return { notify, notifyOnce, holdUntil: () => holdUntil, onceShown: () => onceShown.size };
+  return { notify, notifyOnce, dismissVisitorIntro, holdUntil: () => holdUntil, onceShown: () => onceShown.size };
 }
 
 // 단추가 붙는 안내(자동 공개)는 문장과 단추를 한 줄로 그린다. 시험의 가짜 DOM처럼

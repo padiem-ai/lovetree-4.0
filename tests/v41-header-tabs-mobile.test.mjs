@@ -123,6 +123,9 @@ test('#1942 32번 1440: ☰ 메뉴는 머리줄에 보이는 탭을 다시 보�
         assert.deepEqual(items.filter((t) => header.includes(t)), [], `${label} 1440: ☰ 메뉴에 머리줄 탭과 같은 항목 0개(메뉴 ${items.join(',')})`);
         assert.ok(items.includes('공지'), `${label} 1440: 머리줄에 없는 공지는 ☰ 메뉴에 남는다`);
         assert.ok(items.includes('첫 화면'), `${label} 1440: 로고뿐인 첫 화면은 ☰ 메뉴에 남는다`);
+        // #1942 32번 덧붙임(CTO 확정): 판 폭을 남은 항목에 맞춘다 — 항목이 판 안쪽 폭을 다 채우고 빈 칸이 없다(360 판에 169 항목 둘이었다).
+        const fit = await page.evaluate(() => { const m = document.getElementById('header-overflow'), cs = getComputedStyle(m); const inner = m.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); return { inner: Math.round(inner), items: [...m.querySelectorAll('[role=menuitem]')].filter((b) => b.getClientRects().length).map((b) => Math.round(b.getBoundingClientRect().width)) }; });
+        assert.ok(fit.items.length >= 2 && fit.items.every((w) => w >= fit.inner - 1), `${label} 1440: ☰ 판에 빈 칸 없음 ${JSON.stringify(fit)}`);
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); server.close(); }
