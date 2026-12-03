@@ -2,7 +2,7 @@ window.addEventListener('resize', boardResize);
 
 window.LT58Board.cards.renderInitial();
 window.LT58Board.composer.formInitial(addType);
-setTimeout(boardStartView, 40);
+scheduleBoardStartView(40);
 
 window.__LT58 = {
   moments,
