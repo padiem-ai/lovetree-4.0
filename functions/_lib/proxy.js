@@ -99,6 +99,8 @@ const ALLOWED = new Map([
   ['/api/community/me/favorites', new Set(['GET'])],
   ['/api/community/me/follows', new Set(['GET'])],
   ['/api/community/me/moments', new Set(['GET'])],
+  // #1865 3단계: 내 트리의 공개 주소(로그인 전용 읽기).
+  ['/api/community/me/public-trees', new Set(['GET'])],
   // #1098 3단계 '내 소식' — 로그인한 사람의 목록(열면 읽음 표시)·안 읽은 수(읽기만).
   ['/api/community/my-news', new Set(['GET'])],
   ['/api/community/my-news/unread-count', new Set(['GET'])],

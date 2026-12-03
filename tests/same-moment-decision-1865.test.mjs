@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sameMomentResult,sameMomentTrees} from '../server/same-moment-service.js';
-import {createCommunityHandler} from '../server/community-service.js';
+import {createCommunityHandler,createCommunityService} from '../server/community-service.js';
 import {createRateLimiter} from '../server/rate-limit.js';
 import {ApiError} from '../server/errors.js';
 
@@ -82,4 +82,70 @@ test('#1865 public GET and private tree list use the existing authentication and
  for(let i=2;i<30;i++)assert.equal((await request(path)).status,200);
  assert.equal((await request(path+'/trees')).status,429,'both endpoints share the original read quota');
  assert.equal(seen.length,30);
+});
+
+// ---- #1865 3단계: 내 공개 트리의 공개 주소(로그인한 본인만) ----
+const MINE='a'.repeat(24),MINE_OLD='b'.repeat(24),PRIVATE='c'.repeat(24),HIDDEN='d'.repeat(24),GONE='e'.repeat(24),OTHER='f'.repeat(24);
+function myTreesService(){
+ const asked={list:[],visibility:[],hidden:[]};
+ const shares=[
+  {shareId:MINE,subjectId:'owner',treeId:'tree-public',status:'active',createdAt:'2026-12-02T00:00:00.000Z',entryMomentId:'m0',view:'book',momentCount:5},
+  {shareId:MINE_OLD,subjectId:'owner',treeId:'tree-public',status:'active',createdAt:'2026-11-02T00:00:00.000Z',entryMomentId:'m0',view:'book',momentCount:5},
+  {shareId:PRIVATE,subjectId:'owner',treeId:'tree-private',status:'active',createdAt:'2026-12-01T00:00:00.000Z'},
+  {shareId:HIDDEN,subjectId:'owner',treeId:'tree-hidden',status:'active',createdAt:'2026-12-01T00:00:00.000Z'},
+  {shareId:GONE,subjectId:'owner',treeId:'tree-revoked',status:'revoked',createdAt:'2026-12-01T00:00:00.000Z'},
+  {shareId:OTHER,subjectId:'someone-else',treeId:'tree-public',status:'active',createdAt:'2026-12-03T00:00:00.000Z'}
+ ];
+ const service=createCommunityService({productId:'test',workspaceRepo:{},
+  shareRepo:{list:async input=>{asked.list.push(input);return shares.filter(row=>row.subjectId===input.subjectId||input.subjectId==='owner'&&row.subjectId==='someone-else');}},
+  visibilityRepo:{publicTreeIds:async input=>{asked.visibility.push(input);return new Set(['tree-public','tree-hidden','tree-revoked']);},get:async()=>({visibility:'private'})},
+  communityRepo:{isHiddenShare:async input=>{asked.hidden.push(input.shareId);return input.treeId==='tree-hidden';}}});
+ return {service,asked};
+}
+
+test('#1865 내 공개 트리 주소: 공개 트리만, 내 트리 id와 공개 주소만 준다',async()=>{
+ const {service,asked}=myTreesService();
+ const out=await service.myPublicTrees('owner');
+ assert.deepEqual(out,{trees:[{treeId:'tree-public',shareId:MINE,url:'/t/'+MINE}]});
+ assert.deepEqual(asked.list,[{productId:'test',subjectId:'owner',activeOnly:true}],'reads only the signed-in owner, every active share');
+ assert.deepEqual(asked.visibility.map(v=>v.subjectId),['owner']);
+ const body=JSON.stringify(out);
+ for(const hidden of ['owner','someone-else',OTHER,PRIVATE,HIDDEN,GONE,MINE_OLD,'tree-private','tree-hidden','tree-revoked','entryMomentId','momentCount','subjectId','title'])
+  assert.equal(body.includes(hidden),false,hidden+' must not leak');
+ assert.ok(out.trees.every(tree=>Object.keys(tree).sort().join(',')==='shareId,treeId,url'));
+ const none=createCommunityService({productId:'test',workspaceRepo:{},shareRepo:{list:async()=>[]},visibilityRepo:{publicTreeIds:async()=>new Set()},communityRepo:{}});
+ assert.deepEqual(await none.myPublicTrees('owner'),{trees:[]},'only private trees: nothing to ask');
+});
+
+test('#1865 내 공개 트리 주소 API: 로그아웃 401, 로그인한 본인만, 남의 id 인자는 무시',async()=>{
+ const seen=[];
+ const service={myPublicTrees:async subjectId=>{seen.push(subjectId);return {trees:[{treeId:'tree-public',shareId:MINE,url:'/t/'+MINE}]};}};
+ const handler=signedIn=>createCommunityHandler({service,productId:'test',
+  authenticate:async()=>{if(!signedIn)throw new ApiError(401,'unauthenticated','guest');return {subjectId:'owner',productId:'test'};}});
+ const path='/api/community/me/public-trees';
+ const guest=await handler(false)({path,method:'GET',query:new URLSearchParams(),headers:{}});
+ assert.equal(guest.status,401);
+ assert.deepEqual(seen,[],'a guest never reaches the service');
+ const mine=await handler(true)({path,method:'GET',query:new URLSearchParams('subjectId=someone-else&treeId=x'),headers:{}});
+ assert.equal(mine.status,200);
+ assert.equal(mine.headers['cache-control'],'no-store, max-age=0');
+ assert.deepEqual(mine.body,{trees:[{treeId:'tree-public',shareId:MINE,url:'/t/'+MINE}]});
+ assert.deepEqual(seen,['owner'],'the subject comes from the login, not from the request');
+ assert.equal((await handler(true)({path,method:'POST',query:new URLSearchParams(),headers:{}})).status,404);
+});
+
+test('#1865 내 공개 트리 주소: 메모리 저장소로 공개·나만 보기·회수·남의 트리를 가른다',async()=>{
+ const {createMemoryShareRepo}=await import('../server/testing/memory-share-repo.js');
+ const {createMemoryTreeVisibilityRepo}=await import('../server/testing/memory-tree-visibility-repo.js');
+ const shareRepo=createMemoryShareRepo(),visibilityRepo=createMemoryTreeVisibilityRepo(),productId='test';
+ const share=(subjectId,treeId,shareId)=>shareRepo.create({productId,subjectId,treeId,shareId,entryMomentId:'m0',view:'book',momentCount:3});
+ await share('owner','open',MINE_OLD);await share('owner','open',MINE);
+ await share('owner','only-me',PRIVATE);await share('owner','pulled',GONE);await share('someone-else','open',OTHER);
+ for(const [subjectId,treeId] of [['owner','open'],['owner','pulled'],['someone-else','open']])await visibilityRepo.set({productId,subjectId,treeId,visibility:'public'});
+ await shareRepo.revoke({productId,subjectId:'owner',shareId:GONE});
+ const service=createCommunityService({productId,shareRepo,visibilityRepo,workspaceRepo:{},communityRepo:{isHiddenShare:async()=>false}});
+ assert.deepEqual(await service.myPublicTrees('owner'),{trees:[{treeId:'open',shareId:MINE,url:'/t/'+MINE}]},'newest live share of a public tree only');
+ assert.deepEqual(await service.myPublicTrees('someone-else'),{trees:[{treeId:'open',shareId:OTHER,url:'/t/'+OTHER}]},'each account sees only its own tree');
+ await visibilityRepo.set({productId,subjectId:'owner',treeId:'open',visibility:'private'});
+ assert.deepEqual(await service.myPublicTrees('owner'),{trees:[]},'switching to 나만 보기 removes the address at once');
 });

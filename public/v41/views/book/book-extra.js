@@ -8,7 +8,7 @@ import {thumbnailCandidates,thumbFallbackAttrs,coverFallbackAttrs,fallbackCardMa
 import {mountExpandControls,ytOpenUrl} from '/v41/yt-expand.mjs';
 import {monitorBookYoutubeFrame} from '/v41/views/book/book-youtube-availability.mjs';
 import {createCommunityApi} from '/v41/community-api.mjs';
-import {mountSameMomentAppeal,currentPublicShare} from '/v41/same-moment-appeal.mjs';
+import {mountSameMomentAppeal,currentPublicShare,ownTreeId,ownPublicShare} from '/v41/same-moment-appeal.mjs';
 // #792 4단계 ⑤: 공유 책의 순간 상세에서도 같은 규칙으로 '이 무대 담기' 단추를 붙인다.
 import {stageShareId,stageVoteLabel,stageVoteNotice,readStage,toggleStage} from '/v41/community-stages.mjs';
 mountThumbFallback(document);
@@ -18,7 +18,9 @@ const importLabel=value=>IMPORT_LABELS[value]||'';
 const loginGate=()=>{try{return window.parent!==window?window.parent.__lt41LoginPrompt||null:window.__lt41LoginPrompt||null}catch{return null}};
 const communityApi=()=>createCommunityApi({requireLogin:()=>loginGate()?.requireLogin?.(),isMember:()=>loginGate()?.isMember?.()??true});
 const sameMomentApi=communityApi();
-const visibleShareId=()=>currentPublicShare(window);
+// #1865 3단계: 내 책은 그 트리가 공개 트리일 때만 공개 주소로 같은 줄을 붙인다(나만 보기는 줄·요청 0건).
+let ownBookShare={treeId:'',shareId:''};
+const visibleShareId=()=>currentPublicShare(window)||(ownBookShare.shareId&&ownBookShare.treeId===ownTreeId(window)?ownBookShare.shareId:'');
 function mountBookAppeals(){
  const shareId=visibleShareId();if(!shareId)return;
  for(const host of document.querySelectorAll('.lt-same-moment-book-slot')){
@@ -27,6 +29,27 @@ function mountBookAppeals(){
   mountSameMomentAppeal({host,shareId,momentId:host.dataset.momentId,api:sameMomentApi});
  }
 }
+// 공개 주소를 늦게 알게 되면 이미 그린 쪽은 다시 그리지 않고(재생·고치기 중인 쪽을 건드리지 않는다) 제목 옆 자리만 더한다.
+function addOwnBookSlots(){
+ const one=single()?momentAtPos(current):null;
+ const pairs=one?[[narrow()?mobileContent:rightPage,one]]:[[leftPage,SPREADS[current]?.left],[rightPage,SPREADS[current]?.right]];
+ for(const [host,m] of pairs){
+  if(!host||!m||m.synthetic||!m.id)continue;
+  const title=host.querySelector('.moment-title');
+  if(!title||title.nextElementSibling?.classList.contains('lt-same-moment-book-slot'))continue;
+  const slot=document.createElement('div');slot.className='lt-same-moment-book-slot';slot.dataset.momentId=m.id;
+  title.after(slot);
+ }
+ mountBookAppeals();
+ const open=document.querySelector('#viewer.open')&&typeof lastMoment!=='undefined'?lastMoment:null;
+ if(open)window.LTSameMomentBookViewer(open);
+}
+const ownBookTree=ownTreeId(window);
+if(ownBookTree&&!currentPublicShare(window))void ownPublicShare(window,sameMomentApi).then(shareId=>{
+ if(!shareId||ownTreeId(window)!==ownBookTree)return;
+ ownBookShare={treeId:ownBookTree,shareId};
+ try{addOwnBookSlots();}catch{}
+}).catch(()=>{});
 window.LTSameMomentBookViewer=moment=>{
  const holder=document.querySelector('#viewerText');if(!holder)return;
  let host=document.querySelector('#viewer .lt-same-moment-viewer-slot');
