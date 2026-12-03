@@ -40,6 +40,7 @@ function cardFields(tree, share) {
     summary: clean(cover.note, 160),
     emotions: [...new Set(tree.moments.map(moment => moment.emotion).filter(Boolean))],
     momentCount: tree.moments.length,
+    artistNames: [],
     entryMomentId: share.entryMomentId,
     view: share.view,
     cover: {
@@ -69,6 +70,7 @@ export function buildDiscoverSummary(scan, share) {
     }
   }
   const searchTermsText = searchTerms.filter(Boolean).join(' ');
+  card.artistNames = [...artistNames.values()].map(name => [name, name]);
   const searchText = (card.title + ' ' + card.subject + ' ' + card.summary + ' ' + searchTermsText).toLocaleLowerCase('ko-KR');
   return { card, searchTermsText, searchText, artistNames };
 }

@@ -69,6 +69,7 @@ const embedSrc=(id,item={},{autoplay=true,resumeAt=null,noFullscreen=false}={})=
 };
 
 import {orderTreeMoments} from './community-moments-order.mjs';
+import {createMomentTrees} from './community-moment-trees.mjs';
 import {createViewerHide} from './community-viewer-hide.mjs';
 import {collectPages} from './community-paging.mjs';
 import {mountSameMomentAppeal,myPublicShares} from './same-moment-appeal.mjs';
@@ -77,7 +78,8 @@ import {personHash} from './person-route.mjs';
 import {visitEntryRoute} from './selection-location.mjs';
 import {NO_FOLLOWS} from './community-follows.mjs';
 
-const WIDE_PREVIEW_COUNT=3;
+const widePreviews=globalThis.matchMedia?.('(min-width:1440px)');
+ let WIDE_PREVIEW_COUNT=widePreviews?.matches?4:3;
 const momentThumbnails=(item,videoId=playableMomentVideoId(item))=>{
  const {thumbnail}=videoId?item:stillMomentPresentation(item);
  return [...new Set([thumbnail,videoId&&youtubeStageThumbUrl(videoId,'hqdefault'),videoId&&youtubeStageThumbUrl(videoId,'mqdefault')].filter(Boolean))];
@@ -156,17 +158,19 @@ let soundButton=null;
  nav.append(up,down);
  rail.append(up,down);
  stage.append(context,card,rail);
- const widePreviews=globalThis.matchMedia?.('(min-width:1360px)');
  function previewColumn(side,label){
   const column=el('section','moments-preview moments-preview-'+side);
+  column.hidden=true;
   column.setAttribute('aria-label',label);
-  const heading=el('div','moments-preview-heading');heading.append(el('h2','',label));
+  const heading=el('div','moments-preview-heading');heading.append(el('h2','',label),el('small','moments-preview-note',side==='previous'?'함께 보는 공개 트리':'지금 흐름의 다음 네 순간'));
   const list=el('div','moments-preview-list');
   column.append(heading,list);stage.append(column);
-  return {heading,list};
+  return {column,heading,list};
  }
- const previousPreview=previewColumn('previous','이전 순간');
+ const previousPreview=previewColumn('previous','이 장면을 모은 트리');
  const nextPreview=previewColumn('next','다음 순간');
+ const momentTrees=createMomentTrees({api,column:previousPreview.column,onOpenShare:item=>{resumePlayback={item:current(),seconds:playbackTime};onOpenShare?.({shareId:item.shareId});},isWide:widePreviews,viewerHide});
+ widePreviews?.addEventListener?.('change',()=>{WIDE_PREVIEW_COUNT=widePreviews.matches?4:3;});
  const previewInfo=el('button','moments-preview-info');previewInfo.type='button';previewInfo.setAttribute('aria-controls',context.id);
  nextPreview.heading.append(previewInfo);
  let liked=false,heartButton=null,heartCount=null,commentsCount=null,commentsButton=null,addButton=null;
@@ -478,7 +482,6 @@ let soundButton=null;
 
  let items=[],index=0,loading=false,token=0,frames=[],seen=new Set(),unmuted=false,wantSound=false,touchY=null,activeTag='';
  let panelActive=false,playbackTime=null,resumePlayback=null,ownerReturnFeed=null;
- const viewed=new Set();
  let previewHasMore=false;
  let includeStill=readIncludeStill();
  let stillMixer=createStillMomentMixer();
@@ -516,6 +519,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  function previewCard(item){
   const title=item.title||'제목 없는 순간',treeTitle=item.treeTitle||'트리';
   const button=el('button','moments-preview-card');button.type='button';button.dataset.momentKey=momentFeedKey(item);
+  if(widePreviews?.matches)button.setAttribute('aria-label',`${title}, ${treeTitle}, 이 순간 보기`);
   const art=el('span','moments-preview-art');art.setAttribute('aria-hidden','true');
   const img=el('img');img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';
   const candidates=momentThumbnails(item);
@@ -530,26 +534,26 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  }
  function paintPreviewList(list,rows,emptyText,fallback){
   const active=list.contains(document.activeElement)?document.activeElement:null;
+  const activeKey=active?.dataset?.momentKey;
   const previous=new Map([...list.children].map(node=>[node.dataset.momentKey,node]));
   const buttons=rows.map(item=>previous.get(momentFeedKey(item))||previewCard(item));
   if(buttons.length&&buttons.length===list.children.length&&buttons.every((button,i)=>button===list.children[i]))return;
   list.replaceChildren(...(buttons.length?buttons:emptyText?[el('p','moments-preview-empty',emptyText)]:[]));
-  if(active)(buttons.find(button=>button===active)||buttons[0]||fallback).focus({preventScroll:true});
+  if(active)(buttons.find(button=>button.dataset.momentKey===activeKey)||buttons[0]||fallback).focus({preventScroll:true});
  }
  function paintPreviews(){
   if(!widePreviews?.matches||!current())return;
-  const previous=items.slice(0,index).filter(item=>viewed.has(item)).slice(-WIDE_PREVIEW_COUNT).reverse();
-  paintPreviewList(previousPreview.list,previous,'아직 이전 순간이 없어요.',up);
+  nextPreview.column.hidden=false;
   paintPreviewList(nextPreview.list,items.slice(index+1,index+1+WIDE_PREVIEW_COUNT),previewHasMore?'':'다음 순간이 없어요.',down);
  }
  function resetPreviews(){
-  viewed.clear();previewHasMore=false;
-  previousPreview.list.replaceChildren();nextPreview.list.replaceChildren();
+  previewHasMore=false;momentTrees.reset();
+  previousPreview.column.hidden=true;nextPreview.column.hidden=true;previousPreview.list.replaceChildren();nextPreview.list.replaceChildren();
  }
  function fillPreviews(){
   if(widePreviews?.matches&&previewHasMore&&current()&&!ownerFinished&&!stage.hidden&&!panel.hidden&&panel.closest?.('dialog')?.open&&items.length-index<=WIDE_PREVIEW_COUNT)void load({forPreview:true});
  }
- widePreviews?.addEventListener?.('change',()=>{paintPreviews();fillPreviews();});
+ widePreviews?.addEventListener?.('change',()=>{paintPreviews();momentTrees.paint(current());fillPreviews();});
  const INFO_KEY='lt41.momentInfoOpen';
  let infoOpen=false;try{infoOpen=localStorage.getItem(INFO_KEY)==='1';}catch{}
  function paintInfo(){
@@ -723,7 +727,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
     seen=saved.seen;
     stillMixer=saved.mixer;
     ({treeMomentOrder,treeMomentTotal,previewHasMore}=saved);
-    for(const item of saved.viewed)viewed.add(item);
+    resumePlayback=saved.playback;
     resumePlayback=saved.playback;
     if(current()){render();return true;}
    }
@@ -1057,7 +1061,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   };
   ownerMoments.onclick=()=>{
    if(!ownerScope){
-    ownerReturnFeed={scope,following:followScope,shareId:scopeShareId,tag:activeTag,includeStill,items,seen:new Set(seen),mixer:stillMixer,treeMomentOrder,treeMomentTotal,viewed:new Set(viewed),previewHasMore,playback:{item,seconds:playbackTime}};
+    ownerReturnFeed={scope,following:followScope,shareId:scopeShareId,tag:activeTag,includeStill,items,seen:new Set(seen),mixer:stillMixer,treeMomentOrder,treeMomentTotal,previewHasMore,playback:{item,seconds:playbackTime}};
     stillMixer=createStillMomentMixer();
    }
    closeOwnerMenu();
@@ -1094,7 +1098,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   currentFrame=now;
   stage.dataset.ltMomentsCount=String(frames.length);
   stage.dataset.ltMomentsId=item.videoId||item.id;
-  viewed.add(item);paintPreviews();fillPreviews();
+  paintPreviews();momentTrees.paint(current());fillPreviews();
   if(!videoId)stillTimer.start(autoNextEnabled());
   pendingAdvance=false;closeComments(); // 순간을 넘기면 댓글 창을 닫는다 — 다음 순간 것을 다시 열게
   momentStats.hearts=0;momentStats.comments=0;setLiked(false);paintCounts();

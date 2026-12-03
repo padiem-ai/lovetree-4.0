@@ -10,6 +10,7 @@ import { openHeaderSettings } from './helpers/shell-states.mjs';
 import { waitForShownScreen } from './helpers/visible-frame.mjs';
 import { inspectYoutubeIframe, countYoutubeAutoplay } from './helpers/youtube-embed-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
+import { relatedPublicTrees } from '../public/v41/community-moment-trees.mjs';
 
 const REQUIRE = process.env.LT_MOMENTS_1025_REQUIRE === '1';
 let chromium, skip = false;
@@ -33,6 +34,23 @@ const items = IDS.map((id, i) => ({
 }));
 const GROUPS = [{value:'아이유',count:8},{value:'다른가수',count:4}];
 
+test('#1858 왼쪽 트리는 같은 영상, 같은 가수, 나머지 공개 트리 순서로 중복 없이 고른다',()=>{
+ const moment=items[1];
+ const trees=[
+  {shareId:'popular-a',title:'같은 가수',artistTags:['아이유'],momentCount:6},
+  {shareId:'popular-b',title:'인기 트리',artistTags:['다른가수'],momentCount:9},
+  {shareId:'popular-c',title:'비공개 트리',artistTags:['아이유'],visibility:'private'},
+  {shareId:'popular-d',title:'발견에서 내린 트리',artistTags:['아이유'],discoverable:false}
+ ];
+ const matching=[{shareId:'matching-first',title:'같은 영상 트리'},{shareId:'popular-b',title:'중복 트리'},{shareId:items[1].shareId,title:'지금 트리'},{shareId:'matching-private',title:'비공개 같은 영상',isPublic:false},trees[1]];
+ const picked=relatedPublicTrees({moment,popular:trees,matching});
+ assert.deepEqual(picked.map(tree=>tree.shareId),['matching-first','popular-b','popular-a']);
+ assert.deepEqual(picked.map(tree=>tree.connection),['video','video','artist']);
+ assert.equal(picked.filter(tree=>tree.shareId===moment.shareId).length,0);
+ assert.equal(new Set(picked.map(tree=>tree.shareId)).size,picked.length);
+ assert.ok(picked.every(tree=>tree.title!=='비공개 트리'&&tree.title!=='비공개 같은 영상'&&tree.title!=='발견에서 내린 트리'));
+});
+
 async function step(page, panel, width, delta) {
   if (width <= 780) {
     await panel.evaluate(el => el.querySelector('.moments-context').dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true })));
@@ -41,11 +59,18 @@ async function step(page, panel, width, delta) {
   }
 }
 
-async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, init = null, fake = false, list = null, paged = false, tree = null, member = false, serverHides = null }) {
+async function boot(browser, { width, height, theme, thumb = THUMB, moment = null, init = null, fake = false, list = null, paged = false, tree = null, member = false, serverHides = null, delayTrees = false }) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: width <= 780, isMobile: width <= 780 });
   await ctx.addInitScript(t => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+  const sideCalls = [];
+  const clearCalls = () => { sideCalls.length = 0; };
+  const popularTrees = [
+   ...items.slice(4, 8).map((source, i) => ({shareId:'public-side-'+i,title:'연결 공개 트리 '+i,subject:source.keywords[0].slice(3),subjectName:source.keywords[0].slice(3),artistTags:[source.keywords[0].slice(3)],momentCount:4+i,cover:{thumbnailUrl:source.thumbnail,type:'youtube',vertical:true},isPublic:true,discoverable:true})),
+   {shareId:'private-side',title:'나만 보기 트리',subject:'아이유',artistTags:['아이유'],momentCount:99,cover:{thumbnailUrl:items[0].thumbnail},visibility:'private'},
+   {shareId:'private-matching',title:'나만 보기 같은 영상',subject:'아이유',artistTags:['아이유'],isPublic:false}
+  ];
   await ctx.addInitScript(()=>localStorage.setItem('lt41.myArtists',JSON.stringify(['아이유','다른가수'])));
   if (init) await ctx.addInitScript(init);
   // #1098 2단계: 그 순간의 ♡·댓글 모의 응답 — moment 값을 넣지 않으면 숫자 0·안 눌림(기존 시험과 같은 기본).
@@ -60,6 +85,15 @@ async function boot(browser, { width, height, theme, thumb = THUMB, moment = nul
     if (member && u.pathname === '/api/workspace') return route.fulfill({json:{revision:1,state:{version:1,trees:[createTree({subject:'시험 기록',title:'내 트리',date:'2026-11-20'})]},subject:'test-1864',writeSubjectBound:true}});
     // #1918 40번: 회원의 그만 보기 목록은 서버가 원본이다(기기 저장값은 회원에게 읽지 않는다).
     if (member && u.pathname === '/api/community/me/viewer-hides' && route.request().method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: serverHides || [] }) });
+    if (u.pathname === '/api/community/shares') {
+     if (delayTrees) return new Promise(resolve=>setTimeout(()=>route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok:true,items:popularTrees.filter(tree=>tree.isPublic && tree.discoverable && tree.visibility!=='private'), totalVisible:popularTrees.length, groups:[], groupsAll:[], nextCursor:'' }) }),750));
+     sideCalls.push('discover');
+     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok:true,items:popularTrees.filter(tree=>tree.isPublic && tree.discoverable && tree.visibility!=='private'), totalVisible:popularTrees.length, groups:[], groupsAll:[], nextCursor:'' }) });
+    }
+    if (/\/same-moment\/trees$/.test(u.pathname)) {
+     sideCalls.push('matching');
+     return route.fulfill({json:{items:[{shareId:'public-same',title:'같은 장면 공개 트리',isPublic:true},{shareId:'private-matching',title:'비공개 같은 장면',isPublic:false}]}});
+    }
     if (u.pathname === '/api/public/moments') {
       const exclude = new Set(String(u.searchParams.get('exclude') || '').split(',').filter(Boolean));
       const tag = u.searchParams.get('tag') || '';
@@ -102,13 +136,103 @@ async function boot(browser, { width, height, theme, thumb = THUMB, moment = nul
     if(member)await page.waitForFunction(()=>window.LT41?.source==='server',null,{timeout:20000});
     await page.locator('#community-panel[open] #community-moments-panel:not([hidden])').waitFor({ state: 'visible', timeout: 20000 });
     await page.waitForFunction(() => !!document.querySelector('#community-moments-panel .moments-stage')?.dataset.ltMomentsId, null, { timeout: 15000 });
-    return { server, ctx, page, base };
+    if (width >= 1440 && !delayTrees) await page.locator('.moments-preview-previous .moments-preview-tree').first().waitFor({state:'visible',timeout:15000});
+    return { server, ctx, page, base, sideCalls, clearCalls };
   } catch (error) {
     await ctx.close();
     await new Promise(r => server.close(r));
     throw error;
   }
 }
+
+
+test('#1858 넓은 화면 양옆 공개 트리·다음 순간, 영상 불변과 기존 이전·다음 조작',{skip:REQUIRE?false:skip,timeout:300000},async()=>{
+ if(skip)assert.fail(skip);
+ const browser=await chromium.launch({headless:true});
+ try{for(const [width,height] of [[1440,900],[1920,1080],[2560,1440]])for(const theme of ['night','garden']){
+  const h=await boot(browser,{width,height,theme});
+  try{
+   const page=h.page,stage=page.locator('.moments-stage'),key=width+' '+theme;
+   await page.waitForFunction(()=>document.querySelector('.moments-preview-next .lt-video-thumb-image')?.naturalWidth>0);
+   const geometry=await page.evaluate(()=>{
+    const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};};
+    return {stage:rect('.moments-stage'),media:rect('.moments-card'),left:rect('.moments-preview-previous'),right:rect('.moments-preview-next')};
+   });
+   const expectedWidth = {'1440':402.75,'1920':420,'2560':420}[width];
+   assert.equal(geometry.media.width,expectedWidth,key+' 영상은 기존 세로 틀');
+   assert.equal(geometry.media.y,179,key+' 영상 시작 위치');
+   assert.equal(geometry.media.height,Math.min(height-184,740),key+' 영상 높이');
+   assert.equal(geometry.left.height,geometry.media.height,key+' 왼쪽 칸은 영상 높이');
+   assert.equal(geometry.right.height,geometry.media.height,key+' 오른쪽 칸은 영상 높이');
+   assert.ok(geometry.right.x+geometry.right.width<=width,'오른쪽 칸이 화면에서 잘리지 않는다');
+   assert.ok(geometry.left.x>=0,'왼쪽 칸이 화면에서 잘리지 않는다');
+   await page.waitForFunction(()=>document.querySelectorAll('.moments-preview-previous img,.moments-preview-next img').length>=8);
+   const sides=await page.evaluate(()=>{
+    const seen=new Set();
+    const cards=[...document.querySelectorAll('.moments-preview-previous .moments-preview-tree')].map(a=>({label:a.textContent,href:a.getAttribute('href'),id:a.dataset.shareId}));
+    const next=[...document.querySelectorAll('.moments-preview-next .moments-preview-card')].map(a=>({key:a.dataset.momentKey,minFont:Math.min(...[...a.querySelectorAll('*')].filter(e=>[...e.childNodes].some(n=>n.nodeType===3&&n.textContent.trim())).map(e=>parseFloat(getComputedStyle(e).fontSize)))}));
+    for(const c of cards)if(seen.has(c.id))seen.add('duplicate');else seen.add(c.id);
+    return {cards,next,ids:[...seen],nextSrc:[...document.querySelectorAll('.moments-preview-next img')].map(e=>({complete:e.complete,width:e.naturalWidth,loaded:e.classList.contains('lt-video-thumb-image')})),overflow:document.documentElement.scrollWidth>innerWidth};
+   });
+   assert.equal(sides.cards.length,4,key+' 왼쪽 공개 트리 카드');
+   assert.equal(sides.cards[0].id,'public-same',key+' 같은 영상 공개 트리 먼저');
+   assert.equal(sides.ids.includes('duplicate'),false,key+' 같은 트리 중복 0');
+   assert.ok(sides.cards.every(c=>!/비공개|나만 보기|지금 보는 공개 정원/.test(c.label)),key+' 비공개·현재 트리 없음');
+   assert.ok(sides.cards.every(c=>c.href.startsWith('#visit/')),key+' 공개 방문 길');
+   assert.equal(sides.next.length,4,key+' 다음 네 장');
+   assert.deepEqual(sides.next.map(c=>c.key),IDS.slice(1,5),key+' 다음 순서는 원래 다음 네 장');
+   assert.ok(sides.next.every(c=>c.minFont>=12),key+' 글자 12px 이상');
+   await page.waitForFunction(()=>[...document.querySelectorAll('.moments-preview-next .lt-video-thumb-image')].length===4);
+   assert.equal(sides.overflow,false,key+' 가로 넘침 없음');
+   await page.locator('.moments-preview-next .moments-preview-card').first().click();
+   assert.equal(await momentId(page),IDS[1],key+' 큰 다음 카드를 눌러 기존 다음 순간으로 간다');
+   assert.equal(await page.locator('.moments-preview-next .moments-preview-card').count(),4,key+' 다음 순간 다시 네 장');
+   await page.locator('.moments-step[aria-label="이전 순간"]').click();
+   assert.equal(await momentId(page),IDS[0],key+' ▲는 이전 순간');
+   await page.keyboard.press('ArrowDown');assert.equal(await momentId(page),IDS[1],key+' 아래 키 다음');
+   await page.keyboard.press('ArrowUp');assert.equal(await momentId(page),IDS[0],key+' 위 키 이전');
+   assert.ok(h.sideCalls.filter(call=>call==='discover').length<=1,key+' 공개 목록 재요청 없음');
+   await page.locator('.moments-preview-previous .moments-preview-tree').first().click();
+   await page.waitForFunction(id=>location.hash.startsWith('#visit/'+id),'public-same');
+   await page.locator('#community-panel').waitFor({state:'hidden'});
+  }finally{await h.ctx.close();await new Promise(r=>h.server.close(r));}
+ }}finally{await browser.close();}
+});
+
+test('#1858 좁은 화면은 양옆 칸과 새 요청이 없고 영상은 그대로다',{skip:REQUIRE?false:skip,timeout:300000},async()=>{
+ if(skip)assert.fail(skip);
+ const browser=await chromium.launch({headless:true});
+ try{for(const [width,height] of [[1360,900],[1280,900],[390,844],[844,390]])for(const theme of ['night','garden']){
+  const h=await boot(browser,{width,height,theme});
+  try{
+   assert.equal(await h.page.locator('.moments-preview:visible').count(),0,width+' '+theme+' 양옆 칸 숨김');
+   assert.equal(h.sideCalls.filter(call=>call==='discover').length,0,width+' '+theme+' 새 공개 트리 목록 요청 없음');
+   assert.equal(h.sideCalls.filter(call=>call==='matching').length,0,width+' '+theme+' 같은 트리 요청 없음');
+   assert.equal(await h.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,width+' '+theme+' 가로 넘침 0');
+   await h.page.locator('.moments-rail .moments-rail-button.is-sound').click();
+  }finally{await h.ctx.close();await new Promise(r=>h.server.close(r));}
+ }}finally{await browser.close();}
+});
+
+test('#1858 공개 트리 응답이 늦거나 비어 있어도 영상·다음 흐름과 초점이 먼저 산다',{skip:REQUIRE?false:skip,timeout:240000},async()=>{
+ if(skip)assert.fail(skip);
+ const browser=await chromium.launch({headless:true});
+ try{
+  const h=await boot(browser,{width:1920,height:1080,theme:'night',delayTrees:true});
+  try{
+   await h.page.locator('.moments-preview-next .moments-preview-card').first().waitFor();
+   assert.equal(await h.page.locator('.moments-preview-previous .moments-preview-tree').count(),0,'공개 트리 요청이 늦어도 영상·다음 순간이 먼저 준비된다');
+   assert.equal(await momentId(h.page),IDS[0]);
+   await h.page.locator('.moments-preview-previous .moments-preview-tree').first().waitFor();
+   assert.equal(await momentId(h.page),IDS[0]);
+   assert.equal(await h.page.locator('.moments-preview-next .moments-preview-card').count(),4);
+   await h.page.locator('.moments-preview-next .moments-preview-card').nth(2).focus();
+   await h.page.keyboard.press('Tab');
+   const expected=await h.page.evaluate(()=>document.activeElement?.getAttribute('aria-label'));
+   assert.ok(expected,'양옆 카드는 읽기 이름을 가진다');
+  }finally{await h.ctx.close();await new Promise(r=>h.server.close(r));}
+ }finally{await browser.close();}
+});
 
 
 const CAPTURE=process.env.LT_1286_CAPTURE||'';

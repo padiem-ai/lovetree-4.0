@@ -238,7 +238,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   const summary=buildDiscoverSummary(scan,share);
   if(!summary)return null;
   const stats=statsOverride||await communityRepo.stats({productId,shareId:share.shareId,viewerSubjectId});
-  const card={shareId:share.shareId,...summary.card,createdAt:share.createdAt,lastActivityAt:lastActivityAt||share.createdAt,stats:projectPublicStats(stats)};
+  const card={shareId:share.shareId,...summary.card,artistNames:[...summary.artistNames.values()].map(name=>[name,name]),createdAt:share.createdAt,lastActivityAt:lastActivityAt||share.createdAt,stats:projectPublicStats(stats)};
   if(aiTesterLookup&&await aiTesterLookup(share.subjectId))card.aiTester=true;
   const owner=ownerOf(share.subjectId,handleCache);if(owner)card.owner=owner;
   Object.defineProperty(card,'searchText',{value:summary.searchTermsText});

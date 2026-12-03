@@ -1,5 +1,27 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {createCommunityApi} from '../public/v41/community-api.mjs';
 import {createProxy} from '../functions/_lib/proxy.js';
+import {buildDiscoverSummary} from '../server/discover-card.js';
+import {createDiscoverListing} from '../server/db/discover-postgres.js';
+
+test('#1858 공개 트리 카드에는 이미 공개한 가수 이름만 직렬화한다', async () => {
+ const tree = {id:'tree',title:'가수 기록',subject:'ILLIT',moments:[{id:'moment',title:'공개 순간',note:'',keywords:['가수:ILLIT'],url:'https://www.youtube.com/watch?v=aaaaaaaaaaa',mediaMetadata:{}}]};
+ const summary = buildDiscoverSummary({state:{trees:[tree]}}, {treeId:'tree',entryMomentId:'moment',view:'book'});
+ assert.ok(summary);
+ assert.deepEqual(summary.card.artistNames, [['ILLIT','ILLIT']]);
+ assert.equal(JSON.stringify(summary.card).includes('내부-아이디'),false);
+ const queries = [];
+ const pool = {query: async ({text, values}) => {
+  queries.push({text,values});
+  if (text.includes('total_visible')) return {rows:[{total_visible:0,owner_count:0,groups:[]}]};
+  if (text.includes('FROM lovetree_discover_projection')) return {rows:[{enabled:true,share_id:'public-share',card_json:JSON.stringify(summary.card),artist_names:{ILLIT:'ILLIT'},created_at:new Date('2026-12-03T00:00:00Z'),activity_at:new Date('2026-12-03T00:00:00Z'),role:null,handle:'fan_public'}]};
+  return {rows:[]};
+ }};
+ const listing = createDiscoverListing(pool);
+ const page = await listing.list({productId:'test',limit:1,query:'',artistKey:'',followOnly:false,sort:'latest',weekSince:'2026-11-30',ownerHandle:'',viewerSubjectId:null,cursor:''});
+ assert.deepEqual(page.items[0].artistNames,[['ILLIT','ILLIT']]);
+ assert.equal(Object.hasOwn(page.items[0],'subject_id'),false);
+});
+
 test('community client uses fixed same-origin routes and idempotency headers',async()=>{
  const calls=[],fetchImpl=async(url,init={})=>{calls.push({url,init});return new Response(JSON.stringify(url.includes('/comments')?{comments:[]}:{items:[],stats:{},report:{}}),{headers:{'content-type':'application/json'}});},api=createCommunityApi({fetchImpl});
  await api.discover({q:'윤슬',artist:'ILLIT',owner:'fan_123',limit:12});await api.favorite('s'.repeat(24),true);await api.react('s'.repeat(24),false);await api.comments('s'.repeat(24));await api.comment('s'.repeat(24),'hello');await api.report('s'.repeat(24),'check');await api.block('s'.repeat(24));
