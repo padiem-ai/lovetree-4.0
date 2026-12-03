@@ -349,7 +349,7 @@ test('#822 처음 온 팬 안내: 트리가 없는 내 계정의 빈 서재·첫
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const [width, height] of SIZES) for (const theme of THEMES) for (const [hash, heading] of [['shelf', '아직 책장이 비어 있어요.'], ['book', '아직 트리가 없어요.']]) {
+    for (const [width, height] of SIZES) for (const theme of THEMES) for (const [hash, heading] of [['shelf', '아직 서재가 비어 있어요.'], ['book', '아직 트리가 없어요.']]) {
       const label = `${width}/${theme}/${hash}`;
       const { ctx, page, errors } = await openContext(browser, { width, height, theme, trees: [] });
       const shot = async (name) => { if (SHOT) { mkdirSync(SHOT, { recursive: true }); await page.screenshot({ path: path.join(SHOT, `822-${name}-${hash}-${width}-${theme}.png`) }); } };

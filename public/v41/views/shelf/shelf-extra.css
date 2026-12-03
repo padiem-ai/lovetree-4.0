@@ -597,3 +597,12 @@ html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport[data-shelf-
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-manage-menu{position:fixed;left:var(--menu-x,0px);top:var(--menu-y,0px);z-index:60;display:grid;min-width:168px;padding:6px;border:1px solid var(--lt-role-line);border-radius:var(--lt-r-card);background:var(--lt-role-bg);box-shadow:0 12px 28px rgba(0,0,0,.28)}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-manage-menu button{min-height:44px;padding:0 12px;border:0;border-radius:var(--lt-r-card);background:transparent;color:var(--lt-role-text-strong);font:600 13px/1.2 var(--lt-ui);text-align:left;cursor:pointer}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-manage-menu button:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+
+/* #2017 시험 보기: 둘째 줄('3개 순간 · 오늘 추가')은 넓은 화면에서 그대로, 휴대폰(520px 이하)에서는 칸이 좁아 잘리므로
+   글자 사이를 조금 좁히고 그래도 모자라면 짧은 글('3개 · 오늘')로 바꾼다. 화면 읽기는 늘 긴 글을 읽는다. 제목 줄 말줄임은 그대로. */
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta-date .meta-short{display:none}
+@media(max-width:520px){
+  html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta-date{letter-spacing:-.02em;text-overflow:clip}
+  html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta-date .meta-full{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta-date .meta-short{display:inline}
+}

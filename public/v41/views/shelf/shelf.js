@@ -3,7 +3,7 @@ import { MSG, isShellMessage } from '../../frame-messages.mjs';
 // 계산(표지 색·이름·정보 줄·검색·카드 배치·페이지)은 shelf-model.mjs로 옮기고 여기서는 화면만 다룬다.
 // 조건·문구·id·순서 변경 0. #291(궤도)와 같이 모듈로 불러 쓴다.
 import {
-  COVER_PALETTE, bookMeta, buildShelf,
+  COVER_PALETTE, bookMeta, bookMetaShort, buildShelf,
   escapeShelf, filterShelf, findBook, lastMomentDate as lastMomentDateOf,
   recentChapters, resolveShelfIndex, resumeCard, resumeName, shelfBook, shelfRowLayout,
   treeTitleOf, visitShelfBooks, youtubeId as youtubeIdOf
@@ -175,7 +175,7 @@ import { tryOn } from '../../try-flags.mjs';
             return '<article class="book-card is-try-cover" data-book-index="'+index+'"><button type="button" data-book-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 책 열기">'+
               '<div class="book-cover'+coverCls+'"'+designAttr+'>'+coverImg+'</div>'+
               '<span class="book-reflect" aria-hidden="true"><span class="book-cover book-cover-reflection'+coverCls+'"'+designAttr+'>'+reflectImg+'</span></span>'+
-              '<span class="book-card-meta"><span class="book-card-meta-title">'+esc(book.name)+'</span><span class="book-card-meta-date">'+esc(bookMeta(book))+'</span></span></button>'+
+              '<span class="book-card-meta"><span class="book-card-meta-title">'+esc(book.name)+'</span><span class="book-card-meta-date"><span class="meta-full">'+esc(bookMeta(book))+'</span><span class="meta-short" aria-hidden="true">'+esc(bookMetaShort(book))+'</span></span></span></button>'+
               (visiting?'':'<button type="button" class="book-manage" data-manage-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 메뉴">⋯</button>')+
               (discovered?'<button type="button" class="book-discover-inline" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 둘러보기에 보임, 공유 판 열기">둘러보기에 보임</button>':'')+'</article>';
           }

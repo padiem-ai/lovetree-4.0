@@ -17,9 +17,12 @@ import {createSettingsRuntime} from "./shell/settings-runtime.mjs";
 import {createBootRuntime} from "./shell/boot-runtime.mjs";
 import {createDeploySwitch} from "./shell/deploy-switch.mjs";
 import {applyTryFromUrl} from "./try-flags.mjs";
+import {readVisitMoodSwitch} from "./visit-mood.mjs";
 
 // #2017: 시험 보기 스위치(?try=이름)는 다른 모듈이 주소를 읽기 전에 한 번 읽어 기억하고 주소에서 뺀다.
 applyTryFromUrl(window);
+// #2015: 방문 분위기 시제품 스위치(visit-mood)는 방문(내 기기 저장 읽기 막힘)이 시작되기 전인 지금 한 번 읽어 둔다. 읽기만 한다.
+readVisitMoodSwitch(window);
 
 const ctx=Object.create(null);
 // 모든 함수와 공유 상태를 먼저 연결한다(기존 함수 선언 호이스팅과 같은 순서).
