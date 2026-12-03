@@ -416,9 +416,25 @@ stage.addEventListener('wheel', (e) => {
   const box = stage.getBoundingClientRect();
   zoomAt(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX - box.left, e.clientY - box.top);
 }, { passive: false });
+// #1941 19번: 휴대폰에서 상세가 열리면 트리가 작아져 카드가 33×22px 까지 줄어든다. 보이는 크기와 배치는 그대로 두고,
+// 작은 카드의 둘레를 눌러도 가장 가까운 카드가 눌리게 해 누름 영역을 44×44px 까지 넓힌다(이미 44px 이상인 카드는 그대로).
+const TAP_TARGET = 44;
+function cardNearPoint(x, y) {
+  let best = null, bestDistance = Infinity;
+  for (const card of stage.querySelectorAll('[data-id]')) {
+    const r = card.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    const padX = Math.max(0, (TAP_TARGET - r.width) / 2), padY = Math.max(0, (TAP_TARGET - r.height) / 2);
+    if (padX === 0 && padY === 0) continue;
+    if (x < r.left - padX || x > r.right + padX || y < r.top - padY || y > r.bottom + padY) continue;
+    const distance = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
+    if (distance < bestDistance) { best = card; bestDistance = distance; }
+  }
+  return best;
+}
 stage.addEventListener('click', (e) => {
   if (suppressClick) { e.preventDefault(); e.stopPropagation(); return; }
-  const node = e.target.closest('[data-id]');
+  const node = e.target.closest('[data-id]') || (e.detail > 0 ? cardNearPoint(e.clientX, e.clientY) : null);
   if (!node) return;
   if (node.dataset.kind === 'moment') {
     const moment = findMoment(node.dataset.id);

@@ -8,6 +8,7 @@
         "tests/v41-board-cursor-detail.test.mjs",
         "tests/v41-board-date-edit-608.test.mjs",
         "tests/v41-board-map-tree-title.test.mjs",
+        "tests/v41-board-mobile-plus.test.mjs",
         "tests/v41-board-order-619.test.mjs",
         "tests/v41-board-pinboard-582.test.mjs",
         "tests/v41-board-pinboard2-601.test.mjs",
@@ -43,6 +44,8 @@
         "          node --test --test-concurrency=1 tests/v41-board-date-edit-608.test.mjs",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-board-unused-1722.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-board-mobile-plus.test.mjs",
         "        run: |"
       ],
       "timeouts": [
@@ -417,6 +420,7 @@
         "tests/v41-a11y-views.test.mjs",
         "tests/v41-font-floor-548.test.mjs",
         "tests/v41-local-date-547.test.mjs",
+        "tests/v41-ops-1917-46.test.mjs",
         "tests/v41-screen-audit.test.mjs",
         "tests/v41-theme-ab.test.mjs",
         "tests/v41-token-color-886.test.mjs"
@@ -446,6 +450,9 @@
         "        timeout-minutes: 6",
         "        run: |",
         "          node --test tests/admin-view.test.mjs",
+        "        timeout-minutes: 6",
+        "        run: |",
+        "          node --test tests/v41-ops-1917-46.test.mjs",
         "        timeout-minutes: 25",
         "        run: |",
         "          node --test --test-concurrency=1 --test-name-pattern='^970' tests/admin-view.test.mjs",
@@ -461,6 +468,7 @@
         "        timeout-minutes: 25",
         "        timeout-minutes: 12",
         "        timeout-minutes: 12",
+        "        timeout-minutes: 6",
         "        timeout-minutes: 6",
         "        timeout-minutes: 6",
         "        timeout-minutes: 25",

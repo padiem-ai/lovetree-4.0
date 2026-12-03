@@ -74,13 +74,15 @@ export function createFeedbackRepo(pool) {
       return feedbackRow(rows[0]);
     },
 
-    async list({ productId, kind = '', status = '', category = '', limit = 100 }) {
+    async list({ productId, kind = '', status = '', category = '', before = null, limit = 100 }) {
       const where = ['f.product_id = $1'];
       const params = [productId];
       if (kind) { params.push(kind); where.push(`f.kind = $${params.length}`); }
       if (status) { params.push(status); where.push(`f.status = $${params.length}`); }
       if (category) { params.push(category); where.push(`f.category = $${params.length}`); }
-      const size = Math.max(1, Math.min(200, Number(limit) || 100));
+      // #1917 46: 이어서 읽기 자리(작성 시각·글 번호)보다 뒤(더 오래된) 글만. 시각은 밀리초로 맞춰 비교한다.
+      if (before) { params.push(before.createdAt, before.id); where.push('(date_trunc(' + "'milliseconds'" + ', f.created_at), f.id) < ($' + (params.length - 1) + '::timestamptz, $' + params.length + '::bigint)'); }
+      const size = Math.max(1, Math.min(500, Number(limit) || 100));
       params.push(size);
       const { rows } = await pool.query(
         `SELECT f.*,
@@ -89,7 +91,7 @@ export function createFeedbackRepo(pool) {
           (SELECT r.role FROM lovetree_product_roles r WHERE r.product_id = f.product_id AND r.subject_id = f.subject_id) AS author_role
          FROM lovetree_feedback f
          WHERE ${where.join(' AND ')}
-         ORDER BY f.created_at DESC, f.id DESC LIMIT $${params.length}`,
+         ORDER BY date_trunc('milliseconds', f.created_at) DESC, f.id DESC LIMIT $${params.length}`,
         params
       );
       return rows.map(feedbackRow);
@@ -106,18 +108,27 @@ export function createFeedbackRepo(pool) {
       return rows.map(feedbackRow);
     },
 
-    async listJournals({ productId, limit = 300 }) {
-      const size = Math.max(1, Math.min(500, Number(limit) || 300));
+    // #1917 46: 일지 목록 쪽 나눔. 운영 날짜(없으면 만든 날의 한국 날짜)·만든 시각·글 번호 순으로 읽고, 자리(before) 뒤의 일지만 가져온다.
+    async listJournals({ productId, before = null, limit = 100 }) {
+      const size = Math.max(1, Math.min(500, Number(limit) || 100));
+      const day = "COALESCE(f.journal_date, (f.created_at AT TIME ZONE 'Asia/Seoul')::date)";
+      const params = [productId];
+      let keyset = '';
+      if (before) {
+        params.push(before.day, before.createdAt, before.id);
+        keyset = ` AND (${day}, date_trunc('milliseconds', f.created_at), f.id) < ($${params.length - 2}::date, $${params.length - 1}::timestamptz, $${params.length}::bigint)`;
+      }
+      params.push(size);
       const { rows } = await pool.query(
         `SELECT f.*,
           (SELECT count(*)::int FROM lovetree_feedback_replies r WHERE r.product_id = f.product_id AND r.post_id = f.id) AS reply_count,
           (SELECT p.name FROM lovetree_ai_personas p WHERE p.product_id = f.product_id AND p.subject_id = f.subject_id) AS author_name,
           (SELECT r.role FROM lovetree_product_roles r WHERE r.product_id = f.product_id AND r.subject_id = f.subject_id) AS author_role
          FROM lovetree_feedback f
-         WHERE f.product_id = $1 AND f.kind = 'journal'
-         ORDER BY f.journal_date DESC, f.created_at DESC, f.id DESC
-         LIMIT $2`,
-        [productId, size]
+         WHERE f.product_id = $1 AND f.kind = 'journal'${keyset}
+         ORDER BY ${day} DESC, date_trunc('milliseconds', f.created_at) DESC, f.id DESC
+         LIMIT $${params.length}`,
+        params
       );
       return rows.map(feedbackRow);
     },

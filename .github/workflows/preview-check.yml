@@ -337,6 +337,16 @@ jobs:
           node --test --test-concurrency=1 tests/v41-board-unused-1722.test.mjs
           echo "보드 남은 코드 정리 동작 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #1919: 보드를 맨 아래까지 내리면 떠 있는 ＋가 카드 단추를 가리지 않는다(내용 끝 겹침 0, #1488 설계). 건너뜀=실패.
+      - name: 보드 휴대폰 ＋ 겹침 시험(건너뜀=실패 — #1919)
+        env:
+          LT_BOARD_PLUS_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-board-mobile-plus.test.mjs
+          echo "보드 휴대폰 ＋ 겹침 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
 
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
@@ -2046,6 +2056,19 @@ jobs:
           test -f dist/v41/home.html || npx vite build > /dev/null
           node --test tests/admin-view.test.mjs
           echo "운영센터 상태 칩 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+      # #1917 46: 운영센터 권한 안내·답글·상태 바꾸기 실패 알림·고객 글 이어서 읽기(건너뜀=실패).
+      # 서버 경계 시험(ops-1917-46 시험 파일)은 npm test 에서 돈다. 여기는 화면 쪽만 본다.
+      - name: 공통 소유 — 운영센터 권한·실패 알림·이어서 읽기 시험(건너뜀=실패 — 이슈 1917)
+        timeout-minutes: 6
+        env:
+          LT_1917_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test tests/v41-ops-1917-46.test.mjs
+          echo "운영센터 권한·알림 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       # 이슈 657: 화면 공통 검사기 — 이슈마다 따로 짜 온 겹침·가려짐·가로 넘침·잘림·흔적 값·작은 글자 검사를
       # 주요 화면(첫 화면·책·보드·지도·둘러보기·의견 창·어떻게 쓰나요) 한 번에 잰다(390·1440 × 밤·정원).

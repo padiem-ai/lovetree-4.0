@@ -7,6 +7,22 @@ html[data-v41-screen=board]{
   --lt-toolbar-height:52px;
   --lt-board-frame-top:calc(var(--lt-toolbar-top) + var(--lt-toolbar-height) + 8px)
 }
+/* #1026 묶음 D: 도구 줄 상자와 이어 보기 자리도 첫 스타일시트에서 잡는다. 느린 실행기에서는 뒤 스타일시트(screen-toolbar.css 등)가
+   붙기 전에 첫 그림이 나가, 도구 줄이 137px 덩어리로 그려지고 이어 보기가 오른쪽 아래(이 파일의 떠 있는 단추 자리)에 있다가
+   줄 안으로 옮겨 갔다(CI 보드 CLS 0.15). 값은 screen-toolbar.css와 같다. 겹치는 속성은 그 파일과 같은 무게 이하라
+   그 파일이 붙은 뒤에는 그 파일 값이 그대로 이긴다(마지막 모양은 바뀌지 않는다). */
+:where(html[data-v41-screen=board]) .lt-screen-toolbar{box-sizing:border-box;position:absolute;left:0;right:0;top:var(--lt-toolbar-top);z-index:69;display:flex;align-items:center;gap:12px;height:var(--lt-toolbar-height);padding:0 var(--lt-toolbar-pad,24px)}
+:where(html[data-v41-screen=board]) .lt-toolbar-left{display:flex;align-items:center;gap:10px;flex:0 1 auto;min-width:0}
+:where(html[data-v41-screen=board]) .lt-toolbar-tools{flex:1 1 auto;display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0;min-height:44px;overflow:hidden}
+:where(html[data-v41-screen=board]) .lt-toolbar-tools button{box-sizing:border-box;height:36px;min-height:36px;line-height:34px;padding:0 12px;font-size:13px;white-space:nowrap}
+/* 이 파일의 떠 있는 단추 규칙(html[data-v41-screen=board] .cinemaBtn)보다는 무겁고, screen-toolbar.css의 줄 안 단추 규칙보다는 가볍다. */
+:where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools .cinemaBtn{position:relative;inset:auto;flex:none;box-sizing:border-box;width:auto;height:36px;min-height:36px;line-height:34px;padding:0 10px;font-size:13px;font-weight:600;letter-spacing:normal;box-shadow:none}
+@media(max-width:600px){
+  :where(html[data-v41-screen=board]) .lt-screen-toolbar{gap:8px;padding:0 10px}
+  :where(html[data-v41-screen=board]) .lt-toolbar-left{gap:4px}
+  :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools #cinemaBtn{width:36px;min-width:36px;padding:0}
+  :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools #cinemaBtn .lt-cinema-label{display:none}
+}
 @media(min-width:701px){
   html[data-v41-screen=board] .themeBadge,
   html[data-v41-screen=board] .detail,
@@ -169,7 +185,9 @@ body.lt-bloom-glow .threadGlow{opacity:.82}
 /* #1249: 휴대폰 판은 실제 세로 스크롤 범위 안에 모든 카드를 둔다. */
 #boardScrollSpace{display:contents}
 #viewport.board-scroll{overflow-x:hidden;overflow-y:auto;touch-action:pan-y;overscroll-behavior-y:contain;scrollbar-width:thin}
-#viewport.board-scroll #boardScrollSpace{display:block;position:relative;width:100%;overflow:clip;margin-block-end:var(--lt-fab-end-space,0px)}
+/* #1919: 판 스크롤 칸은 화면 끝까지 가고(#1488), 떠 있는 ＋ 자리(--lt-fab-end-space)는 칸 안쪽 끝 여백으로 둔다 — 맨 아래까지 내리면 마지막 카드가 ＋ 위에 놓인다. */
+#viewport.board-scroll{padding-block-end:var(--lt-fab-end-space,0px)}
+#viewport.board-scroll #boardScrollSpace{display:block;position:relative;width:100%;overflow:clip;margin-block-end:0}
 #viewport.board-scroll:not(.board-scroll-editing) .card{touch-action:pan-y}
 /* #1595: 판 아래에 남은 순간이 있을 때만 기존 빈 조작 공간에서 이동 방법을 알린다. */
 #board-more-hint{position:absolute;left:0;right:0;bottom:18px;text-align:center;line-height:20px;font:13px/20px var(--lt-ui);color:var(--lt-muted);pointer-events:none}

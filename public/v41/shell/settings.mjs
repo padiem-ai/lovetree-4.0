@@ -611,7 +611,7 @@ async function openAccountSettings({section=''}={}){
  if($('settings-feedback'))$('settings-feedback').textContent='';
  clearTimeout(backupFeedbackTimer);
  if($('settings-backup-feedback')){$('settings-backup-feedback').hidden=true;$('settings-backup-feedback').textContent='';}
- $('account-confirm').value='';$('account-delete').disabled=true;$('account-confirm-hint').textContent='';
+ $('account-confirm').value='';$('account-delete').disabled=true;$('account-delete').textContent='계정 탈퇴 실행';$('account-confirm-hint').textContent='';
  // 로그아웃·공유·예시 상태에서는 설정 입구가 없다(기존 규칙). 여기서도 열지 않는다.
  if(!deps.member?.snapshot().owned){notify('로그인한 뒤 설정을 열 수 있어요.');return;}
  paintSettingsProfile();
@@ -631,7 +631,13 @@ async function openAccountSettings({section=''}={}){
  const byEmail=answer.confirmKind==='email';
  accountExpected=byEmail?{kind:'email',value:String(answer.email||'').trim().toLowerCase()}:{kind:'phrase',value:ACCOUNT_DELETE_PHRASE};
  $('account-confirm-label').textContent=byEmail?'계정 이메일':'확인 문구';
- $('account-confirm-hint').textContent=byEmail?'계정 이메일을 입력하세요. 일치할 때만 버튼이 열려요.':"확인을 위해 '탈퇴합니다'를 입력하세요. 그대로 일치할 때만 버튼이 열려요.";
+ // #1977: 연결 해제가 실패해 탈퇴가 끝나지 않은 채 닫았던 창이다. 지워진 자료는 그대로 두고 남은 연결만 끊는다.
+ const pending=answer.pendingUnlink===true;
+ $('account-delete').textContent=pending?'탈퇴 이어서 하기':'계정 탈퇴 실행';
+ if(pending)$('account-delete-status').textContent='탈퇴가 끝나지 않았어요. 이어서 할까요?';
+ $('account-confirm-hint').textContent=pending
+  ?(byEmail?'탈퇴가 끝나지 않았어요. 계정 이메일을 입력하면 남은 연결을 끊고 탈퇴를 마쳐요.':"탈퇴가 끝나지 않았어요. '탈퇴합니다'를 입력하면 남은 연결을 끊고 탈퇴를 마쳐요.")
+  :(byEmail?'계정 이메일을 입력하세요. 일치할 때만 버튼이 열려요.':"확인을 위해 '탈퇴합니다'를 입력하세요. 그대로 일치할 때만 버튼이 열려요.");
 }
 $('account-confirm').oninput=()=>{$('account-delete').disabled=!accountConfirmMatches();};
 $('account-form').onsubmit=async event=>{

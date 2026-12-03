@@ -12,6 +12,7 @@ import {OPS_INGEST_PATH} from './proxy-proof.js';
  * 1차: 로그인·로그아웃 모두 의견을 받는다(개인정보 가림, 로그아웃 10분 3회).
  * 2차: AI 고객은 '오늘 사용 일지'를 게시판 글쓰기로 쓴다(하루 한 건, 다시 쓰면 고치기).
  *      관리자 화면은 게시판 — 목록·상세·답글(고객 답변/내부 메모)·페르소나.
+ *  #1917 46(대표 결정 12-03): 사용 일지 쓰기·오늘 일지 읽기는 로그인한 모든 계정에 열린다(계정 종류로 막지 않는다).
  */
 export const FEEDBACK_CATEGORIES = Object.freeze(['bug', 'inconvenient', 'feature', 'other']);
 export const FEEDBACK_STATUSES = Object.freeze(['received', 'reviewing', 'fixed', 'later', 'closed']);
@@ -127,6 +128,31 @@ function sanitizeContext(input) {
   return out;
 }
 
+// #1917 46: 목록의 다음 쪽 자리. 최신 순(작성 시각, 글 번호)의 마지막 글을 가리킨다. 모양이 다르면 400으로 닫는다.
+function encodeCursor(row){
+  return Buffer.from(JSON.stringify([row.createdAt,String(row.id)]),'utf8').toString('base64url');
+}
+function decodeCursor(raw){
+  if(!raw)return null;
+  let value=null;
+  try{value=JSON.parse(Buffer.from(String(raw),'base64url').toString('utf8'));}catch{value=null;}
+  if(!Array.isArray(value)||value.length!==2||typeof value[0]!=='string'||!Number.isFinite(Date.parse(value[0]))||!/^\d{1,20}$/.test(String(value[1])))
+    throw new ApiError(400,'cursor_invalid','이어서 볼 위치를 알 수 없어요. 목록을 처음부터 다시 불러 주세요.');
+  return {createdAt:value[0],id:String(value[1])};
+}
+// #1917 46(일지 목록): 일지는 운영 날짜(없으면 만든 날의 한국 날짜)·만든 시각·글 번호 순이라 자리도 셋으로 잡는다.
+function encodeJournalCursor(row){
+  const day=row.journalDate||seoulDate(Date.parse(row.createdAt));
+  return Buffer.from(JSON.stringify([day,row.createdAt,String(row.id)]),'utf8').toString('base64url');
+}
+function decodeJournalCursor(raw){
+  if(!raw)return null;
+  let value=null;
+  try{value=JSON.parse(Buffer.from(String(raw),'base64url').toString('utf8'));}catch{value=null;}
+  if(!Array.isArray(value)||value.length!==3||!/^\d{4}-\d{2}-\d{2}$/.test(String(value[0]))||typeof value[1]!=='string'||!Number.isFinite(Date.parse(value[1]))||!/^\d{1,20}$/.test(String(value[2])))
+    throw new ApiError(400,'cursor_invalid','이어서 볼 위치를 알 수 없어요. 목록을 처음부터 다시 불러 주세요.');
+  return {day:value[0],createdAt:value[1],id:String(value[2])};
+}
 function boardRow(row) {
   return {...row, displayTitle: row.title || firstLine(row.body)};
 }
@@ -240,10 +266,9 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
     return {id:row.id,status:row.status,createdAt:row.createdAt,kind:row.kind,category:row.category,title:row.title,body:row.body};
    },
 
-   /** 2차: AI 고객 '오늘 사용 일지'(게시판 글쓰기). 하루 한 건, 다시 쓰면 고친다. */
+   /** 2차: 사용 일지(게시판 글쓰기). 로그인한 모든 계정이 쓴다. 하루 한 건, 다시 쓰면 고친다. */
    async createJournal({principal,title,body,score}={}){
     requirePrincipal(principal);
-    if(!await isAiCustomer(principal))throw new ApiError(403,'ai_customer_only','AI 고객만 사용 일지를 쓸 수 있어요.');
     const text=clean(title,MAX_TITLE);
     if(!text)throw new ApiError(400,'title_required','제목을 입력해 주세요.');
     const content=clean(body,MAX_JOURNAL_BODY);
@@ -252,21 +277,22 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
     if(score!==undefined&&score!==null&&score!==''){value=Number(score);if(!Number.isInteger(value)||value<1||value>5)throw new ApiError(400,'score_invalid','다시 올 점수는 1~5로 골라 주세요.');}
     rate('journal:'+principal.subjectId,20,'잠시 뒤 다시 시도해 주세요.');
     const masked=maskPersonal(content);
+    // 알림 대상은 글쓴이 종류를 따른다(의견과 같다): 시험 계정은 알리지 않고, 나머지는 같은 규칙으로 알린다.
+    const audience=await notifyAudience(principal);
     const today=await feedbackRepo.todayJournal({productId,subjectId:principal.subjectId});
     if(today){
      const row=await feedbackRepo.update({productId,id:today.id,title:text,body:masked,score:value});
-     notifySaved('feedback_append',row.title||text,String(row.id),audienceForRole(ROLE_AI_CUSTOMER));
+     notifySaved('feedback_append',row.title||text,String(row.id),audience);
      return {id:row.id,status:row.status,updated:true,createdAt:row.createdAt};
     }
     const row=await feedbackRepo.create({productId,subjectId:principal.subjectId,kind:'journal',category:'other',title:text,body:masked,score:value,journalDate:seoulDate(now())});
-    notifySaved('feedback_new',row.title||text,String(row.id),audienceForRole(ROLE_AI_CUSTOMER));
+    notifySaved('feedback_new',row.title||text,String(row.id),audience);
     return {id:row.id,status:row.status,updated:false,createdAt:row.createdAt};
    },
 
-   /** 내 일지(오늘). AI 고객이 고치려고 읽는다. */
+   /** 내 일지(오늘). 로그인한 모든 계정이 고치려고 읽는다(#1917 46). */
    async myJournal({principal}={}){
     requirePrincipal(principal);
-    if(!await isAiCustomer(principal))throw new ApiError(403,'ai_customer_only','AI 고객만 볼 수 있어요.');
     const row=await feedbackRepo.todayJournal({productId,subjectId:principal.subjectId});
     return row?authorRow(row):null;
    },
@@ -361,14 +387,19 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
    },
 
    /** 관리자 목록(최신 순). 종류·상태·종류(의견/일지) 거르기. */
-   async list(principal,{kind='',status='',category=''}={}){
+   async listPage(principal,{kind='',status='',category='',before='',limit=100}={}){
     await requireAdmin(principal);
     if(kind&&!isKind(kind))throw new ApiError(400,'kind_invalid','종류 값을 확인해 주세요.');
     if(status&&!isStatus(status))throw new ApiError(400,'status_invalid','상태 값을 확인해 주세요.');
     if(category&&!isCategory(category))throw new ApiError(400,'category_invalid','종류 값을 확인해 주세요.');
-    const rows=await feedbackRepo.list({productId,kind,status,category});
-    return rows.map(boardRow);
+    // #1917 46: 한 쪽씩 읽는다. 다음 쪽이 있으면 nextCursor 를 before 로 넘겨 이어서 읽는다(상한 없음).
+    const cursor=decodeCursor(before);
+    const size=Math.max(1,Math.min(200,Number(limit)||100));
+    const rows=await feedbackRepo.list({productId,kind,status,category,before:cursor,limit:size+1});
+    const page=rows.slice(0,size);
+    return {rows:page.map(boardRow),nextCursor:rows.length>size?encodeCursor(page[page.length-1]):null};
    },
+   async list(principal,opts={}){return (await this.listPage(principal,opts)).rows;},
 
    /** 관리자 상세: 글 + 답글 + 글쓴이 페르소나. */
    async get(principal,id){
@@ -426,11 +457,14 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
     return boardRow(row);
    },
 
-   /** 관리자: 사용 일지 탭(#596) — 일지만 날짜 내림차순으로 읽는다. 상태·본문은 여기서 바꾸지 않는다. */
-   async adminJournals(principal,{limit=300}={}){
+   /** 관리자: 사용 일지(#596) — 일지만 운영 날짜 최신 순으로 한 쪽씩 읽는다(#1917 46: 상한 없이 다음 쪽 자리로 이어 읽는다). 상태·본문은 여기서 바꾸지 않는다. */
+   async adminJournals(principal,{before='',limit=100}={}){
     await requireAdmin(principal);
-    const rows=await feedbackRepo.listJournals({productId,limit});
-    return rows.map(boardRow);
+    const cursor=decodeJournalCursor(before);
+    const size=Math.max(1,Math.min(200,Number(limit)||100));
+    const rows=await feedbackRepo.listJournals({productId,before:cursor,limit:size+1});
+    const page=rows.slice(0,size);
+    return {rows:page.map(boardRow),nextCursor:rows.length>size?encodeJournalCursor(page[page.length-1]):null};
    },
 
    /** 관리자: 글쓴이(AI 고객) 페르소나 소개. */
@@ -507,11 +541,13 @@ export function createFeedbackHandler({authenticate,service,productId}){
   }
   if(path==='/api/admin/feedback'&&method==='GET'){
    const who=await requiredPrincipal(request);
-   return {status:200,body:{feedback:await service.list(who,{kind:query.get('kind')||'',status:query.get('status')||'',category:query.get('category')||''})},headers:NO_STORE};
+   const page=await service.listPage(who,{kind:query.get('kind')||'',status:query.get('status')||'',category:query.get('category')||'',before:query.get('before')||'',limit:Number(query.get('limit'))||undefined});
+   return {status:200,body:{feedback:page.rows,nextCursor:page.nextCursor},headers:NO_STORE};
   }
   if(path==='/api/admin/journals'&&method==='GET'){
    const who=await requiredPrincipal(request);
-   return {status:200,body:{journals:await service.adminJournals(who,{limit:Number(query.get('limit'))||300})},headers:NO_STORE};
+   const page=await service.adminJournals(who,{before:query.get('before')||'',limit:Number(query.get('limit'))||undefined});
+   return {status:200,body:{journals:page.rows,nextCursor:page.nextCursor},headers:NO_STORE};
   }
   const item=path.match(/^\/api\/admin\/feedback\/([^/]+)$/);
   if(item&&method==='GET'){

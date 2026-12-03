@@ -180,7 +180,8 @@ async function freshViewerHide(){return import('../public/v41/community-viewer-h
 test('#1918 40번(화면): 로그아웃 방문자는 기기에 저장하고 상한 500을 지킨다',async()=>{
  const {createViewerHide,VIEWER_HIDE_KEY,VIEWER_HIDE_LIMIT}=await freshViewerHide();
  const storage=memoryStorage();
- const store=createViewerHide(()=>storage);
+ const guest={viewerHides:async()=>({ok:false,status:401,code:'unauthenticated'})};
+ const store=createViewerHide(()=>storage,{api:guest});
  await new Promise(resolve=>setTimeout(resolve,0));
  store.hide('tree','t-1',{title:'첫'});
  assert.equal(store.hidesTree('t-1'),true);
@@ -201,7 +202,7 @@ test('#1918 40번(화면): 회원이면 서버 목록이 원본이고, 기기 �
   removeViewerHide:async(kind,id)=>{calls.push(['remove',kind,id]);return {ok:true};},
   clearViewerHides:async()=>{calls.push(['clear']);return {ok:true};}
  };
- const store=createViewerHide(()=>storage);
+ const store=createViewerHide(()=>storage,{api:remote});
  assert.equal(await ensureViewerHideMember(remote),true);
  assert.equal(store.isMemberList(),true);
  assert.equal(store.hidesTree('t-1'),true,'서버 목록이 보인다');
@@ -221,7 +222,7 @@ test('#1918 40번(화면): 회원 목록은 개수 상한 없이 모두 보인�
  const {createViewerHide,ensureViewerHideMember}=await freshViewerHide();
  const items=Array.from({length:600},(_,i)=>({kind:'tree',id:'t'+i,at:i}));
  const remote={viewerHides:async()=>({ok:true,items}),setViewerHide:async()=>({ok:true}),removeViewerHide:async()=>({ok:true}),clearViewerHides:async()=>({ok:true})};
- const store=createViewerHide(()=>memoryStorage());
+ const store=createViewerHide(()=>memoryStorage(),{api:remote});
  await ensureViewerHideMember(remote);
  assert.equal(store.count(),600);
  assert.equal(store.entries().length,600);
