@@ -46,7 +46,8 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   socialStats:id=>call('/api/community/shares/'+encodeURIComponent(id)+'/stats'),
   favorite:(id,enabled)=>call('/api/community/shares/'+encodeURIComponent(id)+'/favorite',{method:enabled?'PUT':'DELETE'}),
   react:(id,enabled,kind)=>kind?call('/api/community/shares/'+encodeURIComponent(id)+'/reaction'+(enabled?'':'?kind='+encodeURIComponent(kind)),{method:enabled?'PUT':'DELETE',body:enabled?JSON.stringify({kind}):undefined}):call('/api/community/shares/'+encodeURIComponent(id)+'/reaction',{method:enabled?'PUT':'DELETE'}),
-  comments:id=>call('/api/community/shares/'+encodeURIComponent(id)+'/comments'),
+  // #1918 15번: 댓글은 최신 50개씩 — before 는 받은 마지막 쪽의 nextBefore 시각이다.
+  comments:(id,before='')=>call('/api/community/shares/'+encodeURIComponent(id)+'/comments'+(before?'?before='+encodeURIComponent(before):'')),
   // #1846 2단계: parentId가 있으면 그 댓글의 답글이다(한 단계 — 서버가 부모를 확인한다).
   comment:(id,body,parentId)=>call('/api/community/shares/'+encodeURIComponent(id)+'/comments',{method:'POST',headers:{'idempotency-key':key('comment')},body:JSON.stringify(parentId?{body,parentId}:{body})}),
   removeComment:(id,scope)=>call(commentPath(id,scope),{method:'DELETE'}),
@@ -78,6 +79,14 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   editComment:(id,body,scope)=>call(commentPath(id,scope),{method:'PATCH',body:JSON.stringify({body})}),
   report:(id,reason)=>call('/api/community/shares/'+encodeURIComponent(id)+'/report',{method:'POST',headers:{'idempotency-key':key('report')},body:JSON.stringify({reason})}),
   block:id=>call('/api/community/shares/'+encodeURIComponent(id)+'/block',{method:'POST'}),
+  // #1918 10번: 숨긴 공개자 목록과 풀기(공개 아이디로 찾는다).
+  blocks:()=>call('/api/community/me/blocks'),
+  unblockOwner:handle=>call('/api/community/me/blocks/'+encodeURIComponent(handle),{method:'DELETE'}),
+  // #1918 40번: 회원의 그만 보기 목록(서버 저장).
+  viewerHides:()=>call('/api/community/me/viewer-hides'),
+  setViewerHide:(kind,id,{title='',at}={})=>call('/api/community/me/viewer-hides/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify({title,at})}),
+  removeViewerHide:(kind,id)=>call('/api/community/me/viewer-hides/'+encodeURIComponent(kind)+'/'+encodeURIComponent(id),{method:'DELETE'}),
+  clearViewerHides:()=>call('/api/community/me/viewer-hides',{method:'DELETE'}),
   // #1098 3단계 내 소식 — #1159에서 만든 두 읽기 경로만 쓴다(새 서버 경로 없음). 목록을 열면 서버가 읽음 표시를 남긴다.
   myNews:()=>guardVisitWrite('/api/community/my-news',{method:'POST'}) || call('/api/community/my-news'),
   myNewsUnread:()=>call('/api/community/my-news/unread-count')

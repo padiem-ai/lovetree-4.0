@@ -63,7 +63,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const weekSelect=weekSince?`,
       (SELECT count(*)::int FROM lovetree_community_votes v
        WHERE v.product_id=s.product_id AND v.target_kind='tree' AND v.target_id=s.share_id
-         AND v.voted_at >= $5 AND ($6::timestamptz IS NULL OR v.voted_at < $6) AND ${countedVoter}) AS week_votes`:'';
+         AND v.counted AND v.voted_at >= $5 AND ($6::timestamptz IS NULL OR v.voted_at < $6) AND ${countedVoter}) AS week_votes`:'';
    const baseOrder="COALESCE((SELECT max(created_at) FROM lovetree_community_comments WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' AND status='visible'), s.created_at) DESC, s.created_at DESC, s.share_id DESC";
    const orderSql=(sort==='popular'&&weekSince)?`week_votes DESC, ${baseOrder}`:baseOrder;
    const rankOwners = sort === 'popular';
@@ -229,16 +229,17 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   // 투표 기록(#824 대표 결정). append-only — 이미 표가 있으면 아무것도 하지 않고 '이미 있다'로 돌려 준다
   // (1인 1표 영구: 해제·재담기를 반복해도 새 표로 세지 않는다). 대상 종류는 'tree'(공개 트리 카드)와
   // 'stage'(무대 영상 — #792 4단계와 함께) 둘 다 받는다.
-  async recordVote({productId,targetKind,targetId,subjectId}){
-   const record=async (client,order)=>{
-    const {rowCount}=await client.query(
-     `INSERT INTO lovetree_community_votes(product_id,target_kind,target_id,subject_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING`,
-     [productId,targetKind,targetId,subjectId]
-    );
-    if(rowCount===1)await order?.refreshRanks([targetId]);
-    return {recorded:rowCount===1};
-   };
-   return targetKind==='tree' ? orderedWrite(productId,record) : record(pool,null);
+  async recordVote({productId,targetKind,targetId,subjectId,counted=true}){
+    // counted=false는 가입 7일이 안 된 때 던진 담기 표다(#1918 3번) — 표는 남지만 순위·이번 주 수에서 뺀다.
+    const record=async (client,order)=>{
+     const {rowCount}=await client.query(
+      `INSERT INTO lovetree_community_votes(product_id,target_kind,target_id,subject_id,counted) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
+      [productId,targetKind,targetId,subjectId,counted!==false]
+     );
+     if(rowCount===1)await order?.refreshRanks([targetId]);
+     return {recorded:rowCount===1};
+    };
+    return targetKind==='tree' ? orderedWrite(productId,record) : record(pool,null);
   },
   async hasVoted({productId,targetKind,targetId,subjectId}){
    const {rows}=await pool.query(
@@ -252,7 +253,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    const {rows}=await pool.query(
     `SELECT v.target_id, count(*)::int AS n FROM lovetree_community_votes v
       WHERE v.product_id=$1 AND v.target_kind=$2 AND v.voted_at >= $3
-        AND ($4::timestamptz IS NULL OR v.voted_at < $4) AND ${countedVoter}
+        AND v.counted AND ($4::timestamptz IS NULL OR v.voted_at < $4) AND ${countedVoter}
       GROUP BY v.target_id`,
     [productId,targetKind,since,until]
    );
@@ -278,7 +279,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    );
    return !!(rows[0]?.blocked);
   },
-  async listComments({productId,shareId,limit=50}){
+  async listComments({productId,shareId,limit=50,before=null,beforeId=null}){
    // 트리 단위 댓글만 — 순간 댓글(대상 칸 'moment')은 moment-community-postgres.js listMomentComments 가 맡는다.
    // #1846 2단계: 일반 댓글(부모 없음)은 지금처럼 최신순으로 고르되, 지워진 부모라도 답글이 남아 있으면
    // 자리 표시로 함께 준다. 답글은 고른 부모들의 것만 오래된 순으로 붙이고, 부모 없는 답글은 내보내지 않는다.
@@ -288,8 +289,9 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
         AND (c.status='visible' OR (c.status='deleted' AND EXISTS(
           SELECT 1 FROM lovetree_community_comments r
            WHERE r.product_id=c.product_id AND r.parent_id=c.comment_id AND r.status='visible')))
-      ORDER BY c.created_at DESC LIMIT $3`,
-    [productId,shareId,limit]
+        AND ($4::timestamptz IS NULL OR (c.created_at, c.comment_id) < ($4::timestamptz, $5::text))
+      ORDER BY c.created_at DESC, c.comment_id DESC LIMIT $3`,
+    [productId,shareId,limit,before,beforeId]
    );
    const ids=parents.map(row=>row.comment_id);
    if(!ids.length)return [];
@@ -362,6 +364,30 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    }catch(error){await client.query('ROLLBACK').catch(()=>{});throw error;}
    finally{client.release();}
    projection?.invalidateCounts();
+  },
+  // #1918 10번: 차단 풀기 — 차단 기록만 지운다. 끊긴 팔로우는 되살리지 않는다.
+  async unblockOwner({productId,blockerSubjectId,blockedSubjectId}){
+   await pool.query(`DELETE FROM lovetree_community_blocks WHERE product_id=$1 AND blocker_subject_id=$2 AND blocked_subject_id=$3`,[productId,blockerSubjectId,blockedSubjectId]);
+   projection?.invalidateCounts();
+  },
+  async listBlockedSubjects({productId,blockerSubjectId}){
+   const {rows}=await pool.query(`SELECT blocked_subject_id FROM lovetree_community_blocks WHERE product_id=$1 AND blocker_subject_id=$2 ORDER BY created_at DESC`,[productId,blockerSubjectId]);
+   return rows.map(row=>row.blocked_subject_id);
+  },
+  // #1918 40번: 회원의 그만 보기 목록(서버 저장). 개수 상한을 두지 않는다.
+  async listViewerHides({productId,subjectId}){
+   const {rows}=await pool.query(`SELECT kind,item_id,title,hidden_at FROM lovetree_viewer_hides WHERE product_id=$1 AND subject_id=$2 ORDER BY hidden_at DESC`,[productId,subjectId]);
+   return rows.map(row=>({kind:row.kind,id:row.item_id,title:row.title||'',at:new Date(row.hidden_at).getTime()}));
+  },
+  async upsertViewerHide({productId,subjectId,kind,itemId,title,hiddenAt}){
+   await pool.query(`INSERT INTO lovetree_viewer_hides(product_id,subject_id,kind,item_id,title,hidden_at) VALUES($1,$2,$3,$4,$5,$6)
+     ON CONFLICT(product_id,subject_id,kind,item_id) DO UPDATE SET title=EXCLUDED.title, hidden_at=EXCLUDED.hidden_at`,[productId,subjectId,kind,itemId,title,hiddenAt]);
+  },
+  async deleteViewerHide({productId,subjectId,kind,itemId}){
+   await pool.query(`DELETE FROM lovetree_viewer_hides WHERE product_id=$1 AND subject_id=$2 AND kind=$3 AND item_id=$4`,[productId,subjectId,kind,itemId]);
+  },
+  async clearViewerHides({productId,subjectId}){
+   await pool.query(`DELETE FROM lovetree_viewer_hides WHERE product_id=$1 AND subject_id=$2`,[productId,subjectId]);
   },
   async listReports({productId,limit=100}){
    // 순간 댓글 신고(comment_id 있음)는 트리 숨김이 아니라 그 댓글의 숨김 상태를 숨김 여부로 내려준다(#1098 2단계).

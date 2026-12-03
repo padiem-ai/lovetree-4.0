@@ -183,6 +183,8 @@ CREATE TABLE IF NOT EXISTS lovetree_community_votes (
   target_id text NOT NULL,
   subject_id text NOT NULL,
   voted_at timestamptz NOT NULL DEFAULT now(),
+  -- #1918 3번: 던진 때 가입 7일이 지났는지. false면 표는 남고 순위·이번 주 수에서만 뺀다(기존 표는 true).
+  counted boolean NOT NULL DEFAULT true,
   PRIMARY KEY (product_id, target_kind, target_id, subject_id)
 );
 CREATE INDEX IF NOT EXISTS lovetree_community_votes_week_idx
@@ -816,4 +818,15 @@ CREATE INDEX IF NOT EXISTS lovetree_discover_real_popular_idx
 -- 백필 도중에는 기존 조회를 쓴다. 완료 표시는 공개 카드가 0개인 제품에서도 유지한다.
 CREATE TABLE IF NOT EXISTS lovetree_discover_ready (
   product_id text PRIMARY KEY
+);
+
+-- #1918 40번: 회원의 '그만 보기' 목록(서버 저장). 행 하나 = 항목 하나(트리·순간·기록자). 개수 상한은 두지 않는다.
+CREATE TABLE IF NOT EXISTS lovetree_viewer_hides (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('tree','moment','owner')),
+  item_id text NOT NULL CHECK (length(item_id) BETWEEN 1 AND 256),
+  title text NOT NULL DEFAULT '' CHECK (length(title) <= 120),
+  hidden_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (product_id, subject_id, kind, item_id)
 );

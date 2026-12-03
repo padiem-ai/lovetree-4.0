@@ -522,11 +522,20 @@ test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { 
     for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
       const { server, ctx, page } = await boot952(browser, { width, theme });
       try {
-        await page.evaluate(() => localStorage.setItem('lt41.viewerHide', JSON.stringify({
-          trees: ['share-old'],
-          moments: [{ id: 'moment-new', title: 'Super Shy 무대', at: Date.parse('2026-11-28T10:00:00+09:00') }],
-          owners: [{ id: 'wind_garden', title: 'wind_garden', at: Date.parse('2026-11-30T21:10:00+09:00') }]
-        })));
+        // #1918 40번: 회원의 그만 보기 목록은 서버가 원본이다 — 시험 서버가 목록을 들고 지우기를 기록한다.
+        const serverItems = new Map([
+          ['tree/share-old', { kind: 'tree', id: 'share-old', title: '', at: 0 }],
+          ['moment/moment-new', { kind: 'moment', id: 'moment-new', title: 'Super Shy 무대', at: Date.parse('2026-11-28T10:00:00+09:00') }],
+          ['owner/wind_garden', { kind: 'owner', id: 'wind_garden', title: 'wind_garden', at: Date.parse('2026-11-30T21:10:00+09:00') }]
+        ]);
+        const serverWrites = [];
+        await ctx.route('**/api/community/me/viewer-hides**', async (route) => {
+          const request = route.request(), parts = new URL(request.url()).pathname.split('/').filter(Boolean);
+          if (request.method() === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [...serverItems.values()] }) });
+          if (request.method() === 'DELETE' && parts.length === 4) { serverWrites.push('all'); serverItems.clear(); }
+          else if (request.method() === 'DELETE') { const key = parts[4] + '/' + decodeURIComponent(parts[5] || ''); serverWrites.push(key); serverItems.delete(key); }
+          return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+        });
         await page.reload({ waitUntil: 'load' });
         await page.waitForFunction(() => !document.getElementById('account-avatar')?.hidden, null, { timeout: 20000 });
         await openSettings952(page);
@@ -573,16 +582,12 @@ test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { 
         // 하나씩 다시 보기 — 옛 트리 줄만 뺀다.
         await page.locator('#settings-viewer-hide-list .settings-row').nth(2).locator('button').click();
         await page.waitForFunction(() => document.querySelectorAll('#settings-viewer-hide-list .settings-row').length === 2, null, { timeout: 5000 });
-        const afterOne = await page.evaluate(() => JSON.parse(localStorage.getItem('lt41.viewerHide')));
-        assert.deepEqual(afterOne.trees, [], '그 한 줄만 빠진다');
-        assert.equal(afterOne.moments.length, 1);
-        assert.equal(afterOne.owners.length, 1);
+        assert.deepEqual(serverWrites, ['tree/share-old'], '그 한 줄만 서버 목록에서 지운다');
         // 모두 다시 보기
         await page.click('#settings-viewer-hide-clear');
         await page.waitForFunction(() => document.querySelectorAll('#settings-viewer-hide-list .settings-row').length === 0, null, { timeout: 5000 });
         assert.match(await page.locator('#settings-viewer-hide-list').textContent(), /아직 안 보기로 한 것이 없어요/);
-        const cleared = await page.evaluate(() => JSON.parse(localStorage.getItem('lt41.viewerHide')));
-        assert.deepEqual(cleared, { trees: [], moments: [], owners: [] }, '한 저장 키만 비운다');
+        assert.deepEqual(serverWrites, ['tree/share-old', 'all'], '모두 다시 보기는 서버 목록을 비운다');
       } finally {
         await ctx.close();
         await new Promise(ok => server.close(ok));
@@ -641,5 +646,44 @@ test('#1977 탈퇴가 연결 해제에서 멈춘 뒤 설정을 다시 열면 "�
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => !document.getElementById('account-settings')?.open, null, { timeout: 10000 });
     assert.equal(deletes, 2, '같은 단계부터 한 번 더 보낸다');
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
+// #1982: 탈퇴가 연결 해제에서 멈춘 자리의 안내 두 줄(#account-confirm-hint 글 · #account-delete-status 글)이 390 폭에서 낱말 가운데서 줄이 바뀌지 않는다(#1977 흠).
+// 글줄마다 글자 위치를 재어, 띄어쓰기가 아닌 자리에서 줄이 바뀌면 실패한다.
+test('#1982 390 폭: 탈퇴 이어 하기 안내 글은 낱말 가운데서 줄이 바뀌지 않는다', { skip: skip952 || undefined, timeout: 180000 }, async () => {
+  const browser = await chromium952.launch({ headless: true });
+  const { server, ctx, page } = await boot952(browser, { width: 390 });
+  try {
+    await page.route('**/api/account', async route => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, confirmKind: 'phrase', aiCustomer: false, admin: false, deleted: false, pendingUnlink: true }) });
+    });
+    await openSettings952(page);
+    await page.click('#settings-tab-account');
+    await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
+    await page.waitForFunction(() => document.getElementById('account-delete-status')?.textContent.includes('탈퇴가 끝나지 않았어요'), null, { timeout: 8000 });
+    await page.waitForFunction(() => document.getElementById('account-confirm-hint')?.textContent.includes('탈퇴가 끝나지 않았어요'), null, { timeout: 8000 });
+    for (const id of ['account-confirm-hint', 'account-delete-status']) {
+      const result = await page.evaluate((elementId) => {
+        const el = document.getElementById(elementId);
+        const node = [...el.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+        const text = node.textContent;
+        const topOf = i => { const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + 1); const q = r.getClientRects(); return q.length ? Math.round(q[0].top) : null; };
+        const lines = new Set();
+        const breaks = [];
+        let prev = null;
+        for (let i = 0; i < text.length; i += 1) {
+          if (/\s/.test(text[i])) continue;
+          const top = topOf(i);
+          if (top === null) continue;
+          lines.add(top);
+          if (prev !== null && top !== prev && !/\s/.test(text[i - 1])) breaks.push(text.slice(Math.max(0, i - 4), i) + '|' + text.slice(i, i + 4));
+          prev = top;
+        }
+        return { lines: lines.size, breaks };
+      }, id);
+      assert.deepEqual(result.breaks, [], id + ' 가 낱말 가운데서 줄이 바뀌었다(' + result.lines + '줄): ' + result.breaks.join(' · '));
+    }
   } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });

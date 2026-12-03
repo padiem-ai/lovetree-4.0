@@ -235,6 +235,7 @@ button.lt-toolbar-tree-choice[aria-pressed=true] .lt-toolbar-tree-caret{color:in
 .lt-toolbar-tree-choice{width:max-content;max-width:min(560px,calc(100vw - 200px));min-width:0;flex:0 1 auto}
 .lt-toolbar-tree-name{flex:0 1 auto;max-width:100%}
 .lt-toolbar-tree-thumb{border-radius:var(--lt-r-card);background:var(--lt-cover-1);flex-basis:30px}
+.lt-toolbar-tree-thumb:not([data-cover-design]){color:var(--lt-cover-ink,inherit)}
 .lt-toolbar-tree-thumb[data-cover-design="texture-1"]{background:linear-gradient(180deg,var(--lt-stage-2),var(--lt-gold-line))}
 .lt-toolbar-tree-thumb[data-cover-design="texture-2"]{background:linear-gradient(90deg,var(--lt-stage-2),var(--lt-gold-line))}
 .lt-toolbar-tree-thumb[data-cover-design="texture-3"]{background:repeating-linear-gradient(0deg,var(--lt-line) 0 1px,transparent 1px 7px),var(--lt-paper)}

@@ -374,11 +374,11 @@ test('#1443 개인 페이지 주소 한 벌: #u/<아이디>, 공유 /u/<아이�
   assert.equal(personHandle('gardener-4821'), 'gardener-4821');
   for (const bad of ['ab', 'a'.repeat(21), 'bad/handle', '_lead', 'han-dle', '', null]) assert.equal(personHandle(bad), '', String(bad));
   assert.equal(personHash('Tree_Keeper'), '#u/tree_keeper');
-  assert.deepEqual(parsePersonHash('#u/tree_keeper'), {handle: 'tree_keeper'});
-  assert.deepEqual(parsePersonHash('#u/TREE_KEEPER'), {handle: 'tree_keeper'});
-  assert.deepEqual(parsePersonHash('#u/bad.name'), {handle: ''});
-  assert.deepEqual(parsePersonHash('#u/%E0'), {handle: ''});
-  assert.deepEqual(parsePersonHash('#u/tree_keeper/book'), {handle: 'tree_keeper'}, '2단계 보기 자리를 남긴다');
+  assert.deepEqual(parsePersonHash('#u/tree_keeper'), {handle: 'tree_keeper', view: '', visit: false});
+  assert.deepEqual(parsePersonHash('#u/TREE_KEEPER'), {handle: 'tree_keeper', view: '', visit: false});
+  assert.deepEqual(parsePersonHash('#u/bad.name'), {handle: '', view: '', visit: false});
+  assert.deepEqual(parsePersonHash('#u/%E0'), {handle: '', view: '', visit: false});
+  assert.deepEqual(parsePersonHash('#u/tree_keeper/book'), {handle: 'tree_keeper', view: 'book', visit: true}, '2단계: 보기 book을 방문 모드로 읽는다');
   for (const hash of ['#explore', '#share/abc/book', '#my/home', '#user/x', '']) assert.equal(isPersonHash(hash), false, hash);
   assert.equal(personShareUrl('Tree_Keeper', 'https://lovetree-4-0.pages.dev'), 'https://lovetree-4-0.pages.dev/u/tree_keeper');
 });

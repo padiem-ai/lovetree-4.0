@@ -446,25 +446,14 @@ test('#1929 3번·7번: 거절 안내는 누른 단추 바로 아래에 보이�
         } finally { await ctx.close(); }
       } finally { await world.close(); }
     }
-    // 7번: 가입한 지 7일이 안 된 새 회원 — 서버 규칙은 그대로(403 vote_too_new), 안내 글만 즐겨찾기 말로.
+    // 7번(#1918 3번, 2026-12-02 CTO 결정): 가입한 지 7일이 안 된 새 회원도 담기는 저장된다.
+    // 표는 남고, '많이 담긴 순'·'이번 주 N명'에는 던진 때 기준으로 세지 않는다.
     const world = await startVisitWorld();
     try {
-      const refused = await world.ctl.call('PUT', '/api/community/shares/' + world.shareId + '/favorite', { account: 'newbie', body: {} });
-      assert.equal(refused.status, 403);
-      assert.equal(refused.body.error.code, 'vote_too_new');
-      const { ctx, page } = await worldPage(browser, world, { who: 'newbie' });
-      try {
-        await page.goto(world.origin + '/t/' + world.shareId, { waitUntil: 'domcontentloaded' });
-        await waitBook(page);
-        await visitWindowReady(page);
-        await page.click('#lt-visitor-caption > button');
-        await openedWindow(page);
-        await page.click('#community-preview [data-community-action="favorite"]');
-        await page.waitForSelector('#community-preview .community-vote-note:not([hidden])', { timeout: 10000 });
-        const text = await page.locator('#community-preview .community-vote-note:not([hidden])').first().innerText();
-        assert.equal(text.trim(), '가입하고 7일이 지나면 즐겨찾기를 할 수 있어요.');
-        assert.equal(/투표/.test(await page.locator('#community-preview').innerText()), false, '창 안 어디에도 투표라는 말이 없다');
-      } finally { await ctx.close(); }
+      const saved = await world.ctl.call('PUT', '/api/community/shares/' + world.shareId + '/favorite', { account: 'newbie', body: {} });
+      assert.equal(saved.status, 200);
+      assert.equal(saved.body.stats.voted, true);
+      assert.equal(saved.body.stats.weeklyFavorites, 0);
     } finally { await world.close(); }
   } finally { await browser.close(); }
 });

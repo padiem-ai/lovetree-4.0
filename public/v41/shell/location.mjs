@@ -7,7 +7,7 @@ import {screenForView,viewForFile} from './navigation.mjs';
 import {MSG} from '../frame-messages.mjs';
 import {isCurrentViewMessage} from './view-ready.mjs';
 import {isVisitMode,setVisitMode} from '../visit-mode.mjs';
-import {isPersonHash} from '../person-route.mjs';
+import {isPersonHash,isPersonVisitHash,parsePersonHash} from '../person-route.mjs';
 
 export function createLocation(deps) {
   const {$} = deps;
@@ -109,7 +109,10 @@ export function createLocation(deps) {
     const sharedMoment = getSource()==='share'&&shareView&&/^#share/.test(location.hash)&&new URLSearchParams(location.hash.split('?')[1]||'').get('moment') ? '?moment='+encodeURIComponent(position.momentId) : '';
     const visiting = getSource() === 'share' && isVisitMode();
     const visitView = ['shelf', 'tree', 'book', 'board', 'network'].includes(viewForFile(getCurrent()));
-    const hash = visiting && shareId && visitView ? visitSelectionRoute(shareId,viewForFile(getCurrent())) : getSource() === 'share' && shareId && shareView ? `#share/${shareId}/${viewForFile(getCurrent())}${sharedMoment}` : owned ? ownerSelectionRoute(routePosition) : '#' + viewForFile(getCurrent());
+    // #1443 2단계: 사람 아이디로 들어온 방문은 주소도 #u/<아이디>/<보기>로 남긴다(새로고침·공유해도 같은 방문).
+    const ownerVisit = isVisitMode() && deps.ownerVisitScreen?.isOpen?.() && visitView;
+    const ownerVisitHandle = ownerVisit ? deps.ownerVisitScreen.current?.().handle || '' : '';
+    const hash = ownerVisit && ownerVisitHandle ? '#u/' + encodeURIComponent(ownerVisitHandle) + '/' + viewForFile(getCurrent()) : visiting && shareId && visitView ? visitSelectionRoute(shareId,viewForFile(getCurrent())) : getSource() === 'share' && shareId && shareView ? `#share/${shareId}/${viewForFile(getCurrent())}${sharedMoment}` : owned ? ownerSelectionRoute(routePosition) : '#' + viewForFile(getCurrent());
     const screenState = locationState();
     const state = visiting && shareId ? {...screenState, lt41VisitShare:shareId, lt41VisitMoment:position?.momentId} : screenState;
     const detailChanged = !!state?.lt41BoardDetail !== handledBoardDetail;
@@ -135,7 +138,7 @@ export function createLocation(deps) {
 
   function applyBrowserLocation() {
     const historyState = globalThis.history?.state;
-    if (isVisitMode() && !isVisitSelectionRoute(location.hash)) setVisitMode(false);
+    if (isVisitMode() && !isVisitSelectionRoute(location.hash) && !isPersonVisitHash(location.hash)) setVisitMode(false);
     const detailOpen = historyState?.lt58Board ? !!historyState.lt41BoardDetail : parseSelectionRoute(location.hash).view === 'board';
     const panel = historyState?.lt58Panel || '';
     if (location.hash === deps.getHandled() && detailOpen === handledBoardDetail && panel === handledBoardPanel && historyState?.lt41VisitMoment === handledVisitMoment) return;
@@ -151,8 +154,16 @@ export function createLocation(deps) {
     if (journeyRoute.action === 'finished') { finishJourney(); return; }
     if (journeyRoute.action === 'leave') { leaveJourney(); return; }
     // #1092: 둘러보기도 화면이다 — 주소(#explore·#explore/moments)로 돌아오면(뒤로·앞으로 가기) 둘러보기 화면을 연다.
+    // #1443 2단계: 사람 아이디 기준 방문은 공개 #visit 화면을 열고, 그 뒤의 일반 화면 이동은 기존 공유 주소를 쓴다.
+    if (isPersonVisitHash(location.hash)) {
+      // 개인 페이지는 방문 화면이 열릴 때(show) 닫는다 — 먼저 닫으면 스크롤 자리를 읽지 못해 돌아올 때 잃는다.
+      deps.communityScreen?.close?.();
+      deps.ownerVisitScreen?.openRoute({handle:parsePersonHash(location.hash).handle,view:parsePersonHash(location.hash).view||'shelf'});
+      return;
+    }
     // #1443: 개인 페이지(#u/<공개 아이디>)도 둘러보기처럼 화면이다 — 공유 감상 상태는 그대로 두어 뒤로 가기로 돌아온다.
-    if (isPersonHash(location.hash)) { deps.communityScreen?.close?.(); deps.personScreen?.openRoute(); return; }
+    if (isPersonHash(location.hash)) { deps.communityScreen?.close?.(); deps.ownerVisitScreen?.finish?.(); deps.personScreen?.openRoute(); return; }
+    deps.ownerVisitScreen?.finish?.();
     deps.personScreen?.close?.();
     if (/^#explore/.test(location.hash)) { deps.communityScreen?.openRoute(); return; }
     deps.communityScreen?.close?.();

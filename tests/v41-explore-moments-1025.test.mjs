@@ -1118,9 +1118,21 @@ async function bootScope(browser, { width, height, theme, member, controls = {},
   const calls = { public: 0, mine: 0, lastShare: '' };
   const mineItems = controls.mineItems || [{ ...items[0], id: 'mine-1', videoId: 'mine11111111', title: '내 순간 하나', keywords: [] }];
   const workspace = { revision: 1, state: { version: 1, trees: [{ id: 'tree1', subject: '주인', title: '내 트리', moments: [], edges: [] }], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-25T00:00:00.000Z' };
+  const serverHides = new Map((controls.serverHides || []).map(row => [row.kind + '/' + row.id, { kind: row.kind, id: row.id, title: '', at: 1 }]));
   await ctx.route('**/*', (route) => {
     const u = new URL(route.request().url());
     if (u.origin !== base) return u.hostname === 'i.ytimg.com' ? THUMB(route) : route.abort();
+    // #1918 40번: 회원의 그만 보기 목록은 서버가 원본이다 — 시험 서버가 기록해 둔 목록을 준다.
+    if (member && u.pathname.startsWith('/api/community/me/viewer-hides')) {
+      const method = route.request().method();
+      const parts = u.pathname.split('/').filter(Boolean);
+      if (method === 'GET') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [...serverHides.values()] }) });
+      if (method === 'DELETE' && parts.length === 4) { serverHides.clear(); return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); }
+      const key = parts[4] + '/' + decodeURIComponent(parts[5] || '');
+      if (method === 'PUT') { const body = route.request().postDataJSON() || {}; serverHides.set(key, { kind: parts[4], id: decodeURIComponent(parts[5] || ''), title: body.title || '', at: body.at || Date.now() }); }
+      if (method === 'DELETE') serverHides.delete(key);
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
+    }
     if (u.pathname === '/api/public/moments') {
       calls.public += 1;
       calls.lastShare = u.searchParams.get('shareId') || '';
@@ -1785,9 +1797,8 @@ test('#1858 미리보기 묶음을 가져와도 재생기는 유지되고 보는
   const photo={...items[10],id:'photo-1858',videoId:'lt_1858still',url:'',shareId,keywords:[tag]};
   const mineItems=items.slice(-4).map(item=>({...item,title:'내 기록 '+item.title,keywords:[tag]}));
   const {ctx,page,server}=await bootScope(browser,{width:1440,height:900,theme:'night',member:true,
-   controls:{publicItems:[...rows,photo],mineItems}});
+   controls:{publicItems:[...rows,photo],mineItems,serverHides:[{kind:'moment',id:rows[4].id},{kind:'tree',id:rows[5].shareId}]}});
   try{
-   await ctx.addInitScript(({hiddenMoment,hiddenTree})=>localStorage.setItem('lt41.viewerHide',JSON.stringify({moments:[hiddenMoment],trees:[hiddenTree]})),{hiddenMoment:rows[4].id,hiddenTree:rows[5].shareId});
    const requests=[];
    await ctx.route('**/api/public/moments?*',route=>{
     const q=new URL(route.request().url()).searchParams;

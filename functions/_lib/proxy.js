@@ -30,7 +30,7 @@ const PUBLIC_SHARE_ITEM = /^\/api\/public\/shares\/[A-Za-z0-9_-]{1,128}$/;
 const VISIT_MOMENT_SAVE = /^\/api\/visits\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/save$/;
 const PUBLIC_VISIT_ITEM = /^\/api\/public\/visits\/[A-Za-z0-9_-]{1,128}$/;
 // #1443 개인 페이지 — 공개 아이디로 읽는 공개 읽기(GET만, 로그인 없이).
-const PUBLIC_PERSON_ITEM = /^\/api\/public\/people\/[A-Za-z0-9_-]{1,64}$/;
+const PUBLIC_PERSON_ITEM = /^\/api\/public\/people\/[A-Za-z0-9_-]{1,64}(?:\/visit)?$/;
 const COMMUNITY_SHARE_ACTION = /^\/api\/community\/shares\/[A-Za-z0-9_-]{1,128}\/(stats|comments|favorite|reaction|report|block)$/;
 const COMMUNITY_COMMENT_ITEM = /^\/api\/community\/comments\/[A-Za-z0-9_-]{1,128}$/;
 const SCOPED_COMMENT_ITEM = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/(?:moments\/[A-Za-z0-9_-]{1,80}\/)?comments\/[A-Za-z0-9_-]{1,80}$/;
@@ -64,6 +64,11 @@ function noticeMethods(path) {
 }
 function communityMethods(path) {
   if(/^\/api\/community\/follows\/[A-Za-z0-9_-]{3,20}$/.test(path))return new Set(['GET','PUT','DELETE']);
+  // #1918 10번·40번: 숨긴 공개자 목록과 풀기, 회원의 그만 보기 목록(읽기·쓰기·지우기).
+  if(path==='/api/community/me/blocks')return new Set(['GET']);
+  if(/^\/api\/community\/me\/blocks\/[^/]{1,64}$/.test(path))return new Set(['DELETE']);
+  if(path==='/api/community/me/viewer-hides')return new Set(['GET','DELETE']);
+  if(/^\/api\/community\/me\/viewer-hides\/(?:tree|moment|owner)\/[^/]{1,300}$/.test(path))return new Set(['PUT','DELETE']);
   if(MOMENT_STAGE.test(path)||MOMENT_SAME.test(path)||STAGE_DETAIL.test(path))return new Set(['GET']);
   const moment=path.match(MOMENT_COMMUNITY);
   if(moment){const tail=moment[1]||'';if(tail==='')return new Set(['GET']);if(tail==='/reaction')return new Set(['PUT','DELETE']);if(tail==='/comments')return new Set(['GET','POST']);return new Set(['POST']);}
@@ -72,7 +77,9 @@ function communityMethods(path) {
   if(action==='stats')return new Set(['GET']);
   if(action==='comments')return new Set(['GET','POST']);
   if(action==='favorite'||action==='reaction')return new Set(['PUT','DELETE']);
-  if(action==='report'||action==='block')return new Set(['POST']);
+  if(action==='report')return new Set(['POST']);
+  // #1918 10번: 차단 풀기는 DELETE(같은 공유 주소), 차단은 POST.
+  if(action==='block')return new Set(['POST','DELETE']);
   if(COMMUNITY_COMMENT_ITEM.test(path)||SCOPED_COMMENT_ITEM.test(path))return new Set(['DELETE','PATCH']);
   if(COMMUNITY_REPORT_ITEM.test(path))return new Set(['PATCH']);
   return null;

@@ -17,12 +17,12 @@ const signatures=invocationSignatures(actual);
 const common=['screen-common-a','screen-common-b','screen-common-c','screen-common-d'];
 
 test('#1611 공통 소유 시험 목록은 단일 권한표에서 나오고 공통 잡으로만 이동한다',()=>{
-  assert.equal(COMMON_OWNER_TESTS.length,12,'공통 소유 12개 시험 파일(#1917 46 운영센터 화면 시험 포함)');
+  assert.equal(COMMON_OWNER_TESTS.length,20,'공통 소유 20개 시험 파일(화면 감사를 주제별 9개로 나눠 8개가 늘었고, #1917 46 운영센터 화면 시험 포함)');
   assert.deepEqual(COMMON_OWNER_TESTS,
     Object.keys(TEST_OWNERS).filter(file=>TEST_OWNERS[file].includes('common')).sort());
   for(const file of COMMON_OWNER_TESTS){
     const holders=Object.entries(jobs).filter(([,files])=>files.has(file)).map(([name])=>name);
-    if(file==='tests/v41-screen-audit.test.mjs')
+    if(file==='tests/v41-screen-audit-common.test.mjs')
       assert.deepEqual(holders,['screen-common-a','screen-common-b','screen-common-d'],'공통 검사기 파일은 A의 a, B의 c, D의 b 묶음에 각 한 번');
     else
       assert.equal(holders.length,1,file+' 공통 잡 간 파일 중복·누락 없음');
@@ -79,8 +79,21 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
   assert.deepEqual(actual.filter(entry=>entry.file===addedBoardPlus.file),[addedBoardPlus]);
   assert.deepEqual(actual.filter(entry=>entry.file===addedPublicState.file),[addedPublicState]);
   assert.deepEqual(actual.filter(entry=>entry.file===addedOpsScreen.file),[addedOpsScreen]);
-  assert.deepEqual(unique,[...prior.uniqueFiles,addedBoardTest.file,addedPublicState.file,addedOpsScreen.file,addedBoardPlus.file].sort());
-  assert.equal(actual.length,93,'기존 88회와 새 보드 시험 1회, 책 나머지 시험 1회, 공개 상태 표시 시험 1회, 운영센터 화면 시험 1회, 보드 ＋ 시험 1회');
+  const exploreFlag='LT_1918_'+'REQUIRE';
+  const addedExploreTest={
+    file:'tests/v41-explore-1918.test.mjs',
+    command:'node --test --test-concurrency=1',
+    timeoutMinutes:12,
+    env:{[exploreFlag]:"'1'"},
+    retry:[],
+    job:'screen-reload'
+  };
+  assert.deepEqual(actual.filter(entry=>entry.file===addedBoardTest.file),[addedBoardTest]);
+  assert.deepEqual(actual.filter(entry=>entry.file===addedPublicState.file),[addedPublicState]);
+  assert.deepEqual(actual.filter(entry=>entry.file===addedExploreTest.file),[addedExploreTest]);
+  assert.deepEqual(unique,[...prior.uniqueFiles,addedBoardTest.file,addedPublicState.file,addedOpsScreen.file,addedBoardPlus.file,addedExploreTest.file].sort());
+  // #1961: 공통 b·c 단계가 서재·탭, 보드·지도·영상 파일을 b2·c2 단계와 한 번씩 더 돌리던 4회를 뺐다(106 → 102). 도는 파일 목록은 그대로다.
+  assert.equal(actual.length,102,'화면 감사를 주제별 파일로 나눠 실행이 늘었다(파일 묶음 a 5, 공통 b/c 각 1, 묶음 b2·c2 각 2 와 공개 상태 표시 시험 1회), 운영센터 화면 시험 1회, 보드 ＋ 시험 1회, 둘러보기 새 화면 시험 1회');
   assert.equal(signatures.length,new Set(signatures).size,'동일한 실행 중복 0');
   // #1925: 보드 '그림 지연 도착에도' 시험을 PR 잡에 되살렸다 — 그 단계 두 파일의 명령에서 이름 빼기 인수만 사라진다.
   const skipOption=" --test-skip-pattern='그림 지연 도착에도'";
@@ -99,7 +112,7 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
     job:'screen-book'
   };
   assert.deepEqual(actual.filter(entry=>entry.file===addedBookRest.file&&entry.command.includes("--test-skip-pattern='1001'")),[addedBookRest]);
-  assert.deepEqual(signatures,[...prior.signatures.map(s=>s.replace(skipOption,'')),...invocationSignatures([addedBoardTest,addedBookRest,addedPublicState,addedOpsScreen,addedBoardPlus])].sort(),
+  assert.deepEqual(signatures,[...prior.signatures.map(s=>s.replace(skipOption,'')),...invocationSignatures([addedBoardTest,addedBookRest,addedPublicState,addedOpsScreen,addedBoardPlus,addedExploreTest])].sort(),
     '파일별 실제 node --test 명령 인수·환경 변수·timeout·retry까지 정확히 같아야 한다');
   assert.equal(Object.keys(jobs).length,17,'공통 A~D와 순간 보기 잡을 더하고 첫 화면 휴대폰 잡을 합친 총 17개(#1925)');
   assert.deepEqual(common.filter(x=>!SELECTABLE_JOBS.includes(x)),[],'공통 잡 모두 선택 가능');
@@ -151,13 +164,14 @@ test('#1611 예약 전체 검사와 네 필수 검사 이름·실행기 분배�
   assert.match(body('screen-common-a'),/runs-on: .*needs\.runner_picker\.outputs\.screen_common_a/);
   assert.match(body('screen-common-b'),/runs-on: .*needs\.runner_picker\.outputs\.screen_common_b/);
   // #1925: 공통 검사 조합은 잡마다 하나씩 돈다 — A는 a, D는 b, B는 c. C에는 공통 검사기가 없다.
-  const auditRuns=name=>body(name).match(/LT_SCREEN_AUDIT_SHARD=[abc] .*tests\/v41-screen-audit\.test\.mjs/g)||[];
+  const auditRuns=name=>body(name).match(/LT_SCREEN_AUDIT_SHARD=[abc] .*tests\/v41-screen-audit-common\.test\.mjs/g)||[];
   for(const [name,shard] of [['screen-common-a','a'],['screen-common-d','b'],['screen-common-b','c']]){
     const runs=auditRuns(name);
     assert.equal(runs.length,1,name+'의 공통 검사 조합은 하나');
     assert.ok(runs[0].startsWith('LT_SCREEN_AUDIT_SHARD='+shard+' '),name+' 검사 조합 '+shard);
-    assert.equal((body(name).match(/timeout-minutes: 10/g)||[]).length,2,
-      name+' 글꼴 준비와 '+shard+' 검사 각각 10분 상한');
+    // #1961: 파일 묶음 단계를 더한 잡(B·D)은 단계가 하나 늘어 10분 상한이 셋이다.
+    assert.equal((body(name).match(/timeout-minutes: 10/g)||[]).length,{ 'screen-common-a':2, 'screen-common-b':3, 'screen-common-d':3 }[name],
+      name+' 글꼴 준비·'+shard+' 검사·파일 묶음 단계의 10분 상한');
     assert.ok(body(name).includes('LT_SCREEN_AUDIT_SCREENS: ${{ needs.screen-changes.outputs.screens }}'),
       name+' 검사 조합은 고른 화면 목록을 받는다');
   }

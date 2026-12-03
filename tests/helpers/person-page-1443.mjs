@@ -30,13 +30,32 @@ function personBody(handle, count) {
   }));
   return { person: { handle, treeCount: count, lastMomentDate: '2026-11-30' }, trees, moments };
 }
+function ownerVisitBody(handle) {
+  const tree = createTree({ subject: '방문 주인', title: '방문 트리', date: '2026-11-20', note: '방문 시험', emotion: '설렘', url: 'https://www.youtube.com/watch?v=' + VIDEOS[0] });
+  const second = createTree({ subject: '방문 주인', title: '두 번째 방문 트리', date: '2026-11-21', note: '두 번째', emotion: '설렘', url: 'https://www.youtube.com/watch?v=' + VIDEOS[1] });
+  second.title = '두 번째 방문 트리';
+  const shareId = 'vshare' + '0'.repeat(18), secondShare = 'vshare' + '1'.repeat(18);
+  const shelf = [
+    { shareId, title: tree.title, openView: 'tree', momentCount: tree.moments.length, owner: { handle }, cover: { thumbnailUrl: '', type: '', vertical: false } },
+    { shareId: secondShare, title: second.title, openView: 'book', momentCount: second.moments.length, owner: { handle }, cover: { thumbnailUrl: '', type: '', vertical: false } }
+  ];
+  return { handle, body: {
+    visit: { shareId, view: 'shelf', ownerHandle: handle, entryMomentId: tree.moments[0].id,
+      prefs: { theme: 'garden', dateStyle: 'dot', titleDisplay: 'both', bookDisplay: 'auto', shelfView: 'shelf', treeChipOrder: [] } },
+    tree, shelf
+  }, second: {
+    visit: { shareId: secondShare, view: 'book', ownerHandle: handle, entryMomentId: second.moments[0].id,
+      prefs: { theme: 'garden', dateStyle: 'dot', titleDisplay: 'both', bookDisplay: 'auto', shelfView: 'shelf', treeChipOrder: [] } },
+    tree: second, shelf
+  } };
+}
 const shortsRows = VIDEOS.map((videoId, i) => ({
   id: 'pm-' + videoId, videoId, shareId: SHARES[i], owner: { handle: 'gardener-4821' }, treeTitle: '쇼츠 트리 ' + (i + 1),
   title: '세로 순간 ' + (i + 1), url: 'https://www.youtube.com/shorts/' + videoId, thumbnail: `https://i.ytimg.com/vi/${videoId}/oardefault.jpg`,
   note: '', emotion: '설렘', date: '2026-11-20', keywords: [], aiTester: false, startSeconds: null, endSeconds: null
 }));
 
-async function openContext(browser, base, { width, height, theme, people = {}, share = null, calls = [] }) {
+async function openContext(browser, base, { width, height, theme, people = {}, share = null, visit = null, calls = [] }) {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', isMobile: width < 500, hasTouch: width < 500 });
   await ctx.addInitScript(value => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
   await ctx.route('**/*', route => {
@@ -44,6 +63,9 @@ async function openContext(browser, base, { width, height, theme, people = {}, s
     const json = (body, status = 200) => route.fulfill({ status, json: body });
     if (url.origin !== base) return url.hostname === 'i.ytimg.com' ? THUMB(route) : route.abort();
     if (path.startsWith('/api/')) calls.push(method + ' ' + path);
+    if (visit && path === '/api/public/people/' + visit.handle + '/visit') return json(visit.body);
+    if (visit && visit.second && path === '/api/public/visits/' + visit.second.visit.shareId) return json(visit.second);
+    if (visit && path === '/api/public/visits/' + visit.body.visit.shareId) return json(visit.body);
     if (path.startsWith('/api/public/people/')) {
       const body = people[decodeURIComponent(path.split('/').pop()).toLowerCase()];
       return body ? json(body) : json({ error: { code: 'person_not_found', message: '없는 페이지예요.' } }, 404);
@@ -114,7 +136,7 @@ test('#1443 개인 페이지: 공개 트리·최근 순간·단추, 로그아웃
         if(width<500)assert.equal(await dialog.locator('.person-moment-list').evaluate(node=>Math.round(node.getBoundingClientRect().width)<=window.innerWidth),true);
         const firstMomentTitle=await dialog.locator('.person-moment').first().innerText();
         assert.ok(firstMomentTitle.includes('2025년 1월 1일'),'순간 날짜는 2025년 6월 1일이 아니라 입력한 무대 날짜로만');
-        assert.equal(await dialog.getByRole('link', { name: '방문하기' }).getAttribute('href'), '#share/' + people.tree_keeper.trees[0].shareId + '/book');
+        assert.equal(await dialog.getByRole('link', { name: '방문하기' }).getAttribute('href'), '#u/tree_keeper/shelf');
         assert.equal(await dialog.getByRole('button', { name: '팔로우' }).count(), 1);
         assert.equal(await dialog.getByRole('button', { name: '주소 복사' }).count(), 1);
         assert.equal(await page.locator('#community-menu').getAttribute('aria-current'), 'true', '둘러보기 탭이 지금 화면');
@@ -249,6 +271,121 @@ test('#1443 쇼츠 주인 메뉴 → 개인 페이지 → 뒤로: 보던 순간�
         assert.deepEqual(await video.boundingBox(), baseline, '돌아와도 영상 크기와 자리는 그대로');
       } finally { await ctx.close(); }
     }
+  } finally {
+    try { await browser?.close(); } finally { await new Promise(resolve => server.close(resolve)); }
+  }
+});
+
+test('#1443 2단계 방문: #u/<아이디>/shelf 띠·주소·주인 테마, 저장 0·기기 저장 그대로, 고치기 입구 막힘, 나가기 뒤 화면·스크롤·내 테마', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const visit = ownerVisitBody('owner_fan');
+  const calls = [];
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true, args: ['--lt-person-1443'] });
+    const ctx = await openContext(browser, base, { width: 390, height: 844, theme: 'night', people: { owner_fan: personBody('owner_fan', 8) }, visit, calls });
+    try {
+      const page = await ctx.newPage();
+      await page.goto(base + '/v41/#u/owner_fan', { waitUntil: 'load' });
+      await page.locator('#person-page #person-title').getByText('@owner_fan', { exact: true }).waitFor({ timeout: 20000 });
+      const before = await page.evaluate(() => {
+        localStorage.setItem('lt41.visit.probe', 'keep');
+        const out = {};
+        for (const key of Object.keys(localStorage).filter(k => /^(lt41\.|lovetree\.v41\.)/.test(k)).sort()) out[key] = localStorage.getItem(key);
+        return out;
+      });
+      await page.evaluate(() => { const dialog = document.getElementById('person-page'); dialog.scrollTop = Math.min(80, Math.max(0, dialog.scrollHeight - dialog.clientHeight)); });
+      const personScroll = await page.evaluate(() => document.getElementById('person-page').scrollTop);
+
+      await page.locator('.person-visit').click();
+      const band = page.locator('#owner-visit-band');
+      await band.waitFor({ state: 'visible', timeout: 20000 });
+      await page.waitForFunction(() => location.hash === '#u/owner_fan/shelf', null, { timeout: 20000 });
+      assert.equal(await band.getAttribute('role'), 'region');
+      assert.equal(await band.getAttribute('aria-label'), '방문하기 상태');
+      assert.match(await band.innerText(), /@owner_fan의 러브트리 방문 중/);
+      assert.equal(await page.evaluate(() => window.LT41_VISIT_READ_ONLY), true, '읽기 전용 신호 하나가 켜진다');
+      assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-lt-theme')), 'garden', '주인이 고른 테마로 보인다');
+      assert.equal(await page.evaluate(() => localStorage.getItem('lt41.visit.probe')), null, '방문 중에는 기기 저장을 읽지 않는다');
+      assert.equal(await page.locator('#write-menu').isVisible(), false, '방문 중에는 순간 추가 입구가 보이지 않는다');
+      await page.waitForFunction(() => document.querySelector('#view')?.contentWindow?.LTDEMO, null, { timeout: 20000 });
+      assert.equal(await page.evaluate(() => document.querySelector('#view').contentWindow.LTDEMO.visitReadOnly), true, '안쪽 화면도 같은 읽기 전용 신호를 받는다');
+
+      for (const [view, file] of [['tree', 'track61'], ['book', 'track59'], ['board', 'track58'], ['network', 'track56']]) {
+        await page.evaluate(value => { location.hash = '#u/owner_fan/' + value; }, view);
+        await page.waitForFunction(([expected, name]) => location.hash === '#u/owner_fan/' + expected && document.querySelector('#view')?.contentWindow?.location?.href?.includes(name), [view, file], { timeout: 20000 });
+        assert.equal(await band.isVisible(), true, '보기를 옮겨도 띠가 남는다');
+        assert.equal(await page.evaluate(() => document.querySelector('#view').contentWindow.LTDEMO.visitReadOnly), true, view + '도 읽기 전용 신호를 받는다');
+        assert.equal(await page.evaluate(() => window.LT41_VISIT_READ_ONLY), true, view + '에서도 읽기 전용');
+      }
+
+      const add = page.locator('#mobile-add');
+      if (await add.isVisible()) {
+        await add.click();
+        await page.waitForFunction(() => /방문 중에는/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 10000 });
+        assert.equal(await page.locator('#write-panel').evaluate(node => node.open), false, '고치기 창은 열리지 않는다');
+      }
+
+      // 붙여넣기 담기도 방문 중에는 막고 저장 요청을 보내지 않는다.
+      await page.evaluate(() => {
+        const event = new Event('paste', { bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'clipboardData', { value: { getData: type => type === 'text/plain' ? 'https://www.youtube.com/watch?v=p003333333c' : '' } });
+        document.dispatchEvent(event);
+      });
+      await page.waitForFunction(() => /방문 중에는/.test(document.getElementById('toast')?.textContent || ''), null, { timeout: 10000 });
+
+      // 서재에서 다른 공개 트리를 고르면 그 트리로 옮겨 가고 띠·주소는 그대로 방문 화면이다.
+      await page.evaluate(() => { location.hash = '#u/owner_fan/shelf'; });
+      await page.waitForFunction(() => location.hash === '#u/owner_fan/shelf' && document.querySelector('#view')?.contentWindow?.location?.href?.includes('track32'), null, { timeout: 20000 });
+      assert.equal(await page.evaluate(() => document.querySelector('#view').contentDocument.getElementById('shelfNewTree').hidden), true, '방문 중에는 주인 서재의 새 트리 입구가 닫힌다');
+      assert.equal(await page.evaluate(() => document.querySelectorAll('#view').length >= 1 && document.querySelector('#view').contentDocument.querySelectorAll('.shelf-empty-slot').length), 0, '빈 칸 새 트리 자리도 없다');
+      await page.evaluate(() => { location.hash = '#u/owner_fan/board'; });
+      await page.waitForFunction(() => document.querySelector('#view')?.contentWindow?.location?.href?.includes('track58'), null, { timeout: 20000 });
+      assert.equal(await page.evaluate(() => document.querySelector('#view').contentWindow.LTDEMO.writable), false, '보드도 방문 중에는 쓰기 불가');
+      await page.evaluate(() => { location.hash = '#u/owner_fan/shelf'; });
+      await page.waitForFunction(() => location.hash === '#u/owner_fan/shelf' && document.querySelector('#view')?.contentWindow?.location?.href?.includes('track32'), null, { timeout: 20000 });
+      const frame = page.frameLocator('#view');
+      const secondBook = frame.locator('.book-card').nth(1);
+      await secondBook.locator('button[data-book-id]').click();
+      await page.waitForFunction(() => window.LT41?.tree?.title === '두 번째 방문 트리', null, { timeout: 20000 });
+      assert.equal(await band.isVisible(), true, '다른 트리를 골라도 띠가 남는다');
+      assert.equal(await page.evaluate(() => document.querySelector('#view').contentWindow.LTDEMO.visitReadOnly), true);
+      const stillHash = await page.evaluate(() => location.hash);
+      assert.match(stillHash, /^#u\/owner_fan\/(shelf|tree|book|board|network)$/, '다른 트리를 골라도 방문 주소를 지킨다');
+
+      await page.locator('#owner-visit-exit').focus();
+      assert.equal(await page.evaluate(() => document.activeElement?.id), 'owner-visit-exit', '띠의 나가기 단추는 키보드로 닿는다');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => document.getElementById('person-page')?.open === true && !document.body.classList.contains('owner-visit-screen'), null, { timeout: 20000 });
+      await page.locator('#person-page #person-title').getByText('@owner_fan', { exact: true }).waitFor({ timeout: 20000 });
+      assert.equal(new URL(page.url()).hash, '#u/owner_fan', '나가면 들어오기 전 개인 페이지로 돌아온다');
+      assert.equal(await page.evaluate(() => window.LT41_VISIT_READ_ONLY), false);
+      assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-lt-theme')), null, '나가면 내 테마로 돌아온다');
+      const after = await page.evaluate(() => {
+        const out = {};
+        for (const key of Object.keys(localStorage).filter(k => /^(lt41\.|lovetree\.v41\.)/.test(k)).sort()) out[key] = localStorage.getItem(key);
+        return out;
+      });
+      assert.deepEqual(after, before, '방문 전·후 기기 저장 값이 같다');
+      const scrollAfter = await page.evaluate(() => document.getElementById('person-page').scrollTop);
+      assert.ok(Math.abs(scrollAfter - personScroll) <= 1, '나가면 들어오기 전 스크롤 자리로 돌아온다');
+      assert.deepEqual(calls.filter(call => /^(PUT|POST|PATCH|DELETE) \/api\//.test(call)), [], '방문 중 저장 호출 0');
+
+      await page.goto(base + '/v41/#u/owner_fan/tree', { waitUntil: 'load' });
+      await band.waitFor({ state: 'visible', timeout: 20000 });
+      assert.equal(new URL(page.url()).hash, '#u/owner_fan/tree', '주소로 바로 들어가도 같은 방문 화면');
+      await page.reload({ waitUntil: 'load' });
+      await band.waitFor({ state: 'visible', timeout: 20000 });
+      assert.equal(new URL(page.url()).hash, '#u/owner_fan/tree', '새로고침해도 같은 방문 주소');
+      assert.equal(await page.locator('#person-page').evaluate(node => node.open), false);
+
+      await page.goto(base + '/v41/#u/missing_owner/shelf', { waitUntil: 'load' });
+      await page.locator('#empty').waitFor({ state: 'visible', timeout: 20000 });
+      assert.match(await page.locator('#empty h1').innerText(), /없는 페이지예요/);
+      assert.equal(await band.isVisible(), false, '없는 아이디는 방문 띠도 남기지 않는다');
+    } finally { await ctx.close(); }
   } finally {
     try { await browser?.close(); } finally { await new Promise(resolve => server.close(resolve)); }
   }

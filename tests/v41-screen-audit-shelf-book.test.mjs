@@ -1,0 +1,292 @@
+// 서재·책·목록 겹침과 도구 줄 계산값
+// #1961: v41-screen-audit.test.mjs 를 주제별로 나눈 파일이다 — 시험 본문·단정·기준값은 그대로다.
+
+import { test, assert, existsSync, mkdirSync, readFileSync, writeFileSync, join, fileURLToPath, serve, auditPage, failuresOf, roleStyleFn, assertRolePair, assertOutlinePair, createTree, addMoment, observeFrameMatrix, observationTree, observationRoutes, EventEmitter, listenOnSafePort, openHeaderSettings, clickToolbarTreeChoice, treeChoiceExpanded, treeChoiceFocused, chromium, skip, REQUIRE, SCREEN_AUDIT_CAPTURE_DIR, screenAuditCapture, relL, pairContrast, KNOWN, MINE_POSTS, COMMUNITY_CARDS, knownHit, THUMB, VIDEO_TITLE, tree, shareHost, homeHost, graphHost, raiseToast, lowerToast, firstTree, twoMomentTree, fiveMomentTree, graphTree, thumbTree, frameOf, frameUrls, readyFrame, headerEdges, fakeServer } from './helpers/screen-audit-fixtures.mjs';
+
+
+// #972: 눈검사에서 찾은 다섯 가지를 화면의 실제 위치와 크기로 검사한다.
+test('#972 서재·책 상세·둘러보기·새 소식 화면 치수', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(`화면 시험을 건너뛸 수 없다: ${skip}`);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch();
+  try {
+    for (const theme of ['night', 'garden']) for (const [width, height] of [[390, 844], [1440, 900], [2560, 1440]]) {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      try {
+        await ctx.addInitScript((value) => localStorage.setItem('lt41.theme', value), theme);
+        // #1366: 이 시험은 선반 그리드의 치수를 지킨다. 회전 기본 변경과 무관하게 선반으로 고정한다.
+        await ctx.addInitScript(() => localStorage.setItem('lt41.shelfView', 'shelf'));
+        const groups = ['BTS', 'Hearts2Hearts', 'RIIZE'].map(value => ({ value, count: 2 }));
+        await ctx.route('**/api/community/**', route => {
+          const body = route.request().url().includes('/shares')
+            ? { items: [], nextCursor: null, totalVisible: 0, groups, groupsAll: groups }
+            : { items: [] };
+          return route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) });
+        });
+        const page = await ctx.newPage();
+        await page.goto(`${base}/v41/#shelf`);
+        await page.waitForFunction(() => document.querySelector('#view')?.contentDocument?.querySelector('.book-card')?.getBoundingClientRect().width > 0);
+        const shelf = await page.frameLocator('#view').locator('.shelf-screen').evaluate(async el => {
+          // 레일 크기 재계산과 책의 이동 효과가 끝난 실제 배치에서 측정한다.
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          await Promise.allSettled(el.getAnimations({ subtree: true })
+            .filter(a => Number.isFinite(a.effect.getComputedTiming().endTime))
+            .map(a => a.finished));
+          const rect = sel => el.querySelector(sel).getBoundingClientRect();
+          const s = rect('.shelf-viewport'), c = rect('.shelf-controls'), h = rect('.resume-strip');
+          const card = rect('.book-card'), cover = rect('.book-cover'), rail = rect('.shelf-rail'), base = rect('.shelf-base');
+          const bar = document.querySelector('.lt-screen-toolbar')?.getBoundingClientRect();
+          return { count: el.querySelectorAll('.book-card').length, upper: c.top - h.bottom, lower: s.top - c.bottom,
+            barGap: bar ? Math.round(h.top - bar.bottom) : null,
+            innerGap: cover.top - s.top,
+            cardToBase: base.top - card.bottom, firstLeft: card.left - rail.left,
+            arrows: [...el.querySelectorAll('.shelf-arrow')].filter(n => !n.hidden).length,
+            overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+        });
+        assert.equal(shelf.count, 1);
+        assert.ok(shelf.upper >= 0 && shelf.upper <= 48, `${theme}/${width}: 펼쳐 보기 아래 여백 ${shelf.upper}px`);
+        assert.ok(shelf.lower >= 0 && shelf.lower <= 24, `${theme}/${width}: 검색 아래 여백 ${shelf.lower}px`);
+        assert.ok(shelf.barGap !== null && shelf.barGap >= 0 && shelf.barGap <= 24, `${theme}/${width}: 이어 보기 띠는 도구 줄 아래에 붙는다(${shelf.barGap}px)`);
+        assert.ok(shelf.innerGap >= 0 && shelf.innerGap <= 65, `${theme}/${width}: 책장 안 표지 위 여백 ${shelf.innerGap}px`);
+        assert.ok(shelf.cardToBase >= -1 && shelf.cardToBase <= 8, `${theme}/${width}: 책과 선반 사이 ${shelf.cardToBase}px`);
+        assert.ok(Math.abs(shelf.firstLeft) <= 4, `${theme}/${width}: 첫 책 왼쪽 오차 ${shelf.firstLeft}px`);
+        assert.equal(shelf.arrows, 0, `${theme}/${width}: 한 권이면 화살표 숨김`);
+        assert.ok(shelf.overflow <= 1, `${theme}/${width}: 서재 가로 넘침 ${shelf.overflow}px`);
+
+        await page.goto(`${base}/v41/#book`);
+        await page.waitForFunction(() => document.querySelector('#view')?.contentWindow?.__TRACK59__?.pageSteps?.().length > 0);
+        const frame = page.frames().find(f => f.url().includes('track59-sketchbook'));
+        await frame.waitForSelector('.moment[data-moment]');
+        await frame.evaluate(() => {
+          const card = [...document.querySelectorAll('.moment[data-moment]')].find(el => el.getBoundingClientRect().width > 0);
+          showDetail(card.dataset.moment);
+        });
+        await frame.waitForSelector('#detailSide:not([hidden])');
+        const meta = await frame.locator('#detailSide').evaluate(el => ({
+          lines: [...el.querySelectorAll('.detail-kicker')].map(n => n.textContent.trim()),
+          close: el.querySelector('[data-detail-close]').getBoundingClientRect().height
+        }));
+        assert.equal(meta.lines.length, 1, `${theme}/${width}: 상세 메타 줄 수`);
+        assert.match(meta.lines[0], /사진 · 2026\. 01\. 01 · 끌림/);
+        assert.ok(meta.close > 0, '상세 닫기 단추가 남는다');
+
+        if (width === 390 || width === 2560) {
+          await page.goto(`${base}/v41/#shelf`);
+          await page.waitForFunction(() => typeof document.querySelector('#community-menu')?.onclick === 'function');
+          await page.evaluate(() => document.getElementById('community-menu').click());
+          await page.waitForSelector('#community-panel[open] .community-favorites-toggle');
+          const discover=await page.evaluate(screenWidth=>{
+            const rect=sel=>document.querySelector(sel).getBoundingClientRect();
+            const row=rect('.community-top-row'),popular=rect('#community-popular-stages');
+            const head=rect('#community-panel .panel-heading'),list=rect('.community-results');
+            const controls=[...document.querySelectorAll('.community-tabs button,.community-search-toggle,.community-sort-trigger,.community-favorites-toggle')].map(el=>el.getBoundingClientRect());
+            const alignment=document.querySelector('#community-popular-stages').hidden?0:
+              Math.max(...(screenWidth===390?[row,list]:[row,head,list]).flatMap(r=>[Math.abs(popular.left-r.left),Math.abs(popular.width-r.width)]));
+            return {clip:Math.max(0,...controls.map(r=>r.right-innerWidth)),overlap:Math.max(0,...controls.slice(1).map((r,i)=>controls[i].right-r.left)),
+              height:Math.min(...controls.map(r=>r.height)),alignment,rail:!!document.querySelector('.community-group-rail')};
+          },width);
+          assert.equal(discover.clip,0);
+          assert.equal(discover.overlap,0);
+          assert.ok(discover.height>=44);
+          assert.equal(discover.rail,false);
+          assert.ok(discover.alignment<=1,theme+'/'+width+': 인기 무대 제목·도구·목록 정렬');
+        }
+
+        if (width !== 390) {
+          await page.goto(`${base}/v41/#shelf`);
+          await page.waitForFunction(() => typeof document.querySelector('#updates-link')?.onclick === 'function');
+          await page.evaluate(() => document.querySelector('#updates-link').click());
+          await page.waitForSelector('#updates-panel[open] .updates-version');
+          const updates = await page.evaluate(() => {
+            const head = document.querySelector('#updates-panel .panel-heading').getBoundingClientRect();
+            const cards = [...document.querySelectorAll('#updates-panel .updates-version')].map(el => el.getBoundingClientRect());
+            return { count: cards.length, maxWidth: Math.max(...cards.map(r => r.width)),
+              alignment: Math.max(...cards.map(r => Math.abs(r.left - head.left))) };
+          });
+          assert.ok(updates.count > 0);
+          assert.ok(updates.maxWidth <= 960 && updates.maxWidth >= 900, `${theme}/${width}: 새 소식 카드 폭 ${updates.maxWidth}px`);
+          assert.ok(updates.alignment <= 1, `${theme}/${width}: 새 소식 제목과 카드 정렬`);
+        }
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
+
+// #1094 후속: 390 서재 목록 첫 화면(스크롤 전)에서 화면에 붙은 아래 링크 줄이
+// '책 속의 트리' 상자 위에 포개지지 않는다(겹침 넓이 0, 상자는 끝까지 보인다).
+test('#1094 390 목록 첫 화면 아래 링크 × 책 속의 트리 겹침 0', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const input = (title, date) => ({ subject: '겹침 시험', title, note: '화면 확인용 가짜 기록', emotion: '설렘', date, url: '' });
+  let tree = createTree(input('겹침 시험 책', '2026-11-22'), '2026-11-22T00:00:00.000Z');
+  tree = addMoment(tree, input('둘째 순간', '2026-11-21'), tree.moments[0].id, '2026-11-21T00:00:00.000Z');
+  const workspace = { revision: 1, state: { version: 1, trees: [tree], prefs: { bookDisplay: 'list' } }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: '2026-11-22T00:00:00.000Z' };
+  try {
+    for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 900 }, reducedMotion: 'reduce' });
+      try {
+        await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.updatesCardDay', 'audit'); } catch {} }, theme);
+        await ctx.route('**/*', (route) => {
+          const u = new URL(route.request().url());
+          if (u.origin !== base) return u.hostname === 'i.ytimg.com' || u.hostname === 'audit.invalid' ? THUMB(route) : route.abort();
+          if (u.pathname === '/api/workspace') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) });
+          if (u.pathname === '/api/account') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, email: 'audit@example.invalid', subject: 'visual-audit-fake' }) });
+          if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
+          return route.continue();
+        });
+        const page = await ctx.newPage();
+        await page.goto(base + '/v41/?account=1', { waitUntil: 'domcontentloaded' });
+        await page.goto(base + '/v41/?account=1#my/shelf', { waitUntil: 'load' });
+        await page.waitForFunction(() => window.LT41?.trees?.length === 1 && !document.querySelector('#account-avatar')?.hidden, null, { timeout: 20000 });
+        await page.waitForTimeout(1200);
+        const frame = page.frames().find((f) => /track32-bookshelf/.test(f.url()));
+        assert.ok(frame, '책장 화면이 열린다');
+        await frame.waitForSelector('.book-card', { timeout: 10000 });
+        await frame.evaluate(() => localStorage.setItem('lt41.bookDisplay', 'list'));
+        await frame.locator('.book-card').first().click();
+        await frame.waitForFunction(() => document.querySelector('#readerScreen')?.classList.contains('active'));
+        await frame.locator('.info-rule').waitFor();
+        await page.waitForTimeout(700);
+        const m = await page.evaluate(() => {
+          const f = document.getElementById('view'), fr = f.getBoundingClientRect(), d = f.contentDocument;
+          const links = document.querySelector('.home-links'), ls = getComputedStyle(links), lr = links.getBoundingClientRect();
+          const linksShown = ls.display !== 'none' && ls.visibility !== 'hidden' && lr.width > 0 && lr.height > 0;
+          const box = d.querySelector('.info-rule'), br = box.getBoundingClientRect();
+          const screen = d.querySelector('#readerScreen'), sr = screen.getBoundingClientRect();
+          const clip = { left: Math.max(fr.left, fr.left + sr.left), right: Math.min(fr.right, fr.left + sr.right), top: Math.max(fr.top, fr.top + sr.top), bottom: Math.min(fr.bottom, fr.top + sr.bottom) };
+          const shown = { left: Math.max(fr.left + br.left, clip.left), right: Math.min(fr.left + br.right, clip.right), top: Math.max(fr.top + br.top, clip.top), bottom: Math.min(fr.top + br.bottom, clip.bottom) };
+          const overlap = linksShown
+            ? Math.max(0, Math.min(lr.right, shown.right) - Math.max(lr.left, shown.left)) * Math.max(0, Math.min(lr.bottom, shown.bottom) - Math.max(lr.top, shown.top))
+            : 0;
+          return {
+            text: box.textContent.trim(), scrollTop: screen.scrollTop, linksDisplay: ls.display,
+            box: { x: Math.round(fr.left + br.left), y: Math.round(fr.top + br.top), width: Math.round(br.width), height: Math.round(br.height) },
+            visible: { width: Math.round(Math.max(0, shown.right - shown.left)), height: Math.round(Math.max(0, shown.bottom - shown.top)), bottom: Math.round(shown.bottom) },
+            viewportHeight: innerHeight, overlap: Math.round(overlap)
+          };
+        });
+        console.log('#1094 list', theme, JSON.stringify(m));
+        assert.match(m.text, /책 속의 트리/, theme + ': ' + m.text);
+        assert.equal(m.scrollTop, 0, theme + ': 스크롤 전 첫 화면에서 잰다');
+        assert.equal(m.overlap, 0, theme + ': 아래 링크 × 책 속의 트리 겹침 넓이 0 — ' + JSON.stringify(m));
+        assert.equal(m.visible.width, m.box.width, theme + ': 트리 상자 가로가 잘리지 않는다 — ' + JSON.stringify(m));
+        assert.equal(m.visible.height, m.box.height, theme + ': 트리 상자 세로가 잘리지 않는다 — ' + JSON.stringify(m));
+        assert.ok(m.visible.bottom <= m.viewportHeight, theme + ': 트리 상자가 화면 안에 있다 — ' + JSON.stringify(m));
+        assert.equal(m.linksDisplay, 'none', theme + ': 390 서재에서는 바닥 링크 줄이 내용 위에 뜨지 않는다 — ' + JSON.stringify(m));
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise((r) => server.close(r)); }
+});
+
+
+// #1093: 40권 선반에서 화면에 붙은 바닥 링크가 어떤 책도 덮지 않는다(겹침 넓이 0).
+test('#1093 선반 40권 아래 링크와 책 겹침 0', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const trees = Array.from({ length: 40 }, (_, i) => createTree({ subject: '겹침 시험', title: '책 ' + i, note: '가짜 기록', emotion: '설렘', date: '2026-11-22', url: '' }, '2026-11-22T00:00:00.000Z'));
+  try {
+    for (const width of [1440, 390]) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      try {
+        await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [] }) }));
+        await ctx.route('**/api/community/shares**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [], groups: [] }) }));
+        await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees, prefs: { shelfView: 'shelf' } }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: '2026-11-22T00:00:00.000Z' }) }));
+        const page = await ctx.newPage();
+        await page.goto(base + '/v41/?account=1#my/shelf', { waitUntil: 'load' });
+        await page.waitForFunction(() => window.LT41?.trees?.length === 40, null, { timeout: 20000 });
+        const frame = await (await page.locator('#view').elementHandle()).contentFrame();
+        await frame.waitForSelector('.book-card', { timeout: 10000 });
+        await page.waitForTimeout(500);
+        const m = await page.evaluate(() => {
+          const links = document.querySelector('.home-links');
+          const ls = getComputedStyle(links);
+          const f = document.getElementById('view'), fr = f.getBoundingClientRect(), d = f.contentDocument;
+          const lr = links.getBoundingClientRect();
+          let overlap = 0, cards = 0;
+          for (const card of d.querySelectorAll('#shelfRail .book-card')) {
+            const r = card.getBoundingClientRect();
+            if (r.width < 1 || r.height < 1) continue;
+            cards++;
+            if (ls.display !== 'none' && lr.width > 0 && lr.height > 0) {
+              overlap += Math.max(0, Math.min(lr.right, fr.left + r.right) - Math.max(lr.left, fr.left + r.left))
+                * Math.max(0, Math.min(lr.bottom, fr.top + r.bottom) - Math.max(lr.top, fr.top + r.top));
+            }
+          }
+          return { cards, linksDisplay: ls.display, overlap: Math.round(overlap), view: d.getElementById('shelfViewport')?.dataset.shelfView };
+        });
+        console.log('#1093 links', width, JSON.stringify(m));
+        assert.equal(m.view, 'shelf', width + ': 선반 보기다');
+        assert.equal(m.cards, 40, width + ': 책 40권이 모두 그려진다');
+        assert.equal(m.overlap, 0, width + ': 바닥 링크와 책 겹침 넓이 0 — ' + JSON.stringify(m));
+        assert.equal(m.linksDisplay, 'none', width + ': 서재에서 바닥 링크 줄이 내용 위에 뜨지 않는다');
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise((r) => server.close(r)); }
+});
+
+test('#1091: 서재·책·보드 화면 도구 줄의 계산값이 같고 390 머리줄은 한 줄이다', { skip: !!skip, timeout: 180000 }, async () => {
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const files = { book: 'track59-sketchbook.html', board: 'track58-pinboard.html', shelf: 'track32-bookshelf.html' };
+  const content = { book: '.stage', board: '.boardFrame', shelf: '.shelf-screen' };
+  try {
+    const measure = async (screen, width, theme) => {
+      const ctx = await browser.newContext({ viewport: { width, height: 900 } });
+      await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+      const page = await ctx.newPage();
+      await page.goto(`${base}/v41/views/${files[screen]}`, { waitUntil: 'load' });
+      await page.waitForSelector('.lt-screen-toolbar', { timeout: 15000 });
+      const value = await page.evaluate((name) => {
+        const bar = document.querySelector('.lt-screen-toolbar');
+        // 제목 선택과 새 트리는 고유 단추이므로 공통 도구 단추의 기본 규격을 별도로 실측한다.
+        const button = document.createElement('button');
+        bar.querySelector('.lt-toolbar-tools').append(button);
+        const barStyle = getComputedStyle(bar);
+        const buttonStyle = getComputedStyle(button);
+        const body = document.querySelector(name === 'book' ? '.stage' : name === 'board' ? '.boardFrame' : '.shelf-screen');
+        return {
+          height: barStyle.height,
+          background: barStyle.backgroundColor,
+          buttonHeight: buttonStyle.height,
+          fontSize: buttonStyle.fontSize,
+          shelfBack: !!document.getElementById('shelfBackBtn'),
+          covered: !!body && bar.getBoundingClientRect().bottom > body.getBoundingClientRect().top
+        };
+      }, screen);
+      await ctx.close();
+      return value;
+    };
+    for (const [width, theme] of [[1440, 'night'], [1440, 'garden'], [390, 'night'], [390, 'garden']]) {
+      const values = {};
+      for (const screen of ['book', 'board', 'shelf']) values[screen] = await measure(screen, width, theme);
+      assert.deepEqual({ ...values.book, shelfBack: undefined }, { ...values.board, shelfBack: undefined }, `${width}·${theme}에서 책·보드 줄 계산값이 다르다`);
+      assert.deepEqual({ ...values.book, shelfBack: undefined }, { ...values.shelf, shelfBack: undefined }, `${width}·${theme}에서 책·서재 줄 계산값이 다르다`);
+      for (const [screen, value] of Object.entries(values)) {
+        assert.equal(value.height, width === 390 ? '48px' : '52px');
+        assert.equal(value.buttonHeight, '36px');
+        assert.equal(value.shelfBack, false, '공통 줄에 중복 서재 단추 없음');
+        assert.equal(value.covered, false, '화면 본문이 도구 줄에 가려졌다');
+      }
+    }
+    // #1093: 390에서 셸 머리줄이 두 줄로 접히지 않고 62px 한 줄이다.
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const page = await ctx.newPage();
+    await page.goto(base + '/v41/', { waitUntil: 'load' });
+    const headerHeight = await page.evaluate(() => getComputedStyle(document.querySelector('.app-header')).height);
+    await ctx.close();
+    assert.ok(parseFloat(headerHeight) <= 62, '390 머리줄이 한 줄(62px 이하)이 아니다: ' + headerHeight);
+  } finally {
+    await browser.close();
+    await new Promise((ok) => server.close(ok));
+  }
+});

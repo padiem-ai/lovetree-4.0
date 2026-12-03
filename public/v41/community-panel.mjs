@@ -19,7 +19,7 @@ import {POPULAR_STAGE_TITLE,POPULAR_STAGE_WEEK_LABEL,publicStageCount,stageVoteL
 // #1025: [순간] 탭 — 공개 세로 순간 숏츠 보기(서버 조회·세로 판정은 기존 한 벌 재사용).
 import {shellViewReady} from './shell/view-ready.mjs';
 import {mountMoments} from './community-moments.mjs';
-import {createViewerHide} from './community-viewer-hide.mjs';
+import {createViewerHide,ensureViewerHideMember} from './community-viewer-hide.mjs';
 import {createExploreLayers} from './community-history.mjs';
 // #1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간의 ♡·댓글 수, ♡ 누르기·댓글 쓰기는 순간 단위 API(서버 #1136).
 import {mountMomentList} from './community-moment-list.mjs';
@@ -145,7 +145,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  const historyLayers=createExploreLayers();
  let exploreReady;
  const painted = (tab, valid) => { if (tab === currentTab) exploreReady?.(() => tab === currentTab && valid()); };
- const viewerHide=createViewerHide();
+ const viewerHide=createViewerHide(undefined,{api});
  const moments=momentsPanel?mountMoments({communityFollows,canHide,viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,onOpenOwnMoment,onStartRecord,hasOwnTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getFavoriteArtists:()=>myArtists,openFavoriteArtists:()=>openFavorites({catalog:true,fromMoments:true}),getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('lt41:viewer-hide',()=>{viewerHide.refresh();refreshHiddenFeed();});
  function refreshHiddenFeed(){render();moments?.reloadHidden();}
@@ -295,7 +295,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  function statButton(item,kind,label,voteNote){
   if(kind==='reaction')return reactionButtons(item,label,voteNote);
   const active=kind==='favorite'?item.stats.favored:item.stats.hearted,count=kind==='favorite'?item.stats.favorites:item.stats.hearts,b=el('button','community-mini',`${active?'✓ ':''}${smallCountLabel(label,count)}`);b.type='button';b.dataset.communityAction=kind;b.setAttribute('aria-pressed',String(active));
-  b.onclick=async()=>{const answer=await api.favorite(item.shareId,!active);if(!answer.ok){if(answer.code==='login_required')return;rejectNote(voteNote,answer,kind==='favorite');return;}item.stats=answer.stats;render();if(kind==='favorite'&&!active)message('즐겨찾기에 넣었어요. 주인이 공개를 끄면 목록에서 사라져요.');};return b;
+  b.onclick=async()=>{const answer=await api.favorite(item.shareId,!active);if(!answer.ok){if(answer.code==='login_required')return;rejectNote(voteNote,answer,kind==='favorite');return;}item.stats=answer.stats;render();if(kind==='favorite'&&!active)message(answer.stats?.counted===false?'담았어요. 가입 7일이 지나면 순위에도 들어가요.':'즐겨찾기에 넣었어요. 주인이 공개를 끄면 목록에서 사라져요.');};return b;
  }
  // #678 후속·#1098 1단계: 반응은 ♡(공감) 하나를 크게 기본으로 보이고, 길게 누르면 7종 칩이 그 자리에서
  // 펼쳐진다 — 예전 '반응 남기기' 펼침 규칙(host를 칩들로 갈아끼우기)을 그대로 재사용한다. 펼침은
@@ -369,7 +369,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   commentStates.set(item.shareId,state);
   const draw=()=>{
    const list=Array.isArray(state.list)?state.list:[];
-   if(heading)heading.textContent=smallCountLabel('댓글',list.length);
+   // #1918 15번: 제목 수는 서버가 센 전체 수를 쓴다(목록은 최신 50개씩 나눠 받는다).
+if(heading)heading.textContent=smallCountLabel('댓글',Math.max(list.length,Number(item.stats?.comments)||0));
    if(meta&&item.stats)meta.textContent=previewMetaText(item);
    // 댓글 한 줄(머리줄·본문·수정/삭제) — 답글도 같은 모양이고, '답글' 단추는 부모 댓글에만 붙는다.
    const rowFor=(comment,{isReply=false}={})=>{
@@ -402,9 +403,25 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    rows.append(...threadNodes({threads:shown,rowFor,formFor,requireLogin}));
    if(!list.length)rows.append(el('p','community-muted','첫 댓글을 남겨 보세요.'));
    if(!state.expanded&&threads.length>3){const more=el('button','community-mini','댓글 모두 보기');more.type='button';more.onclick=()=>{state.expanded=true;draw();};rows.append(more);}
+// #1918 15번: 서버가 더 있다고 하면 이전 댓글을 이어 받는 단추를 둔다(상한으로 막지 않는다).
+if(state.nextBefore){const older=el('button','community-mini',state.moreBusy?'댓글을 더 불러오는 중이에요':'이전 댓글 더 보기');older.type='button';older.disabled=!!state.moreBusy;older.onclick=()=>loadOlder();rows.append(older);}
    const write=el('form','community-comment-form'),input=el('textarea',''),submit=el('button','community-mini','댓글 남기기');input.maxLength=1000;input.required=true;input.placeholder='공개 트리에 남길 말을 적어 주세요.';submit.type='submit';write.append(input,submit);input.addEventListener('focus',()=>requireLogin?.());write.onsubmit=async event=>{event.preventDefault();submit.disabled=true;const result=await api.comment(item.shareId,input.value);submit.disabled=false;if(!result.ok){if(result.code==='login_required')return;nearNote(write,loginMessage(result));if(result.status===401){write.querySelector('.community-auth-notice')?.remove();const notice=el('p','community-auth-notice community-muted','댓글을 남기려면 로그인해 주세요. 입력은 이 화면에 남아 있어요. '),login=el('a','community-link','새 창에서 로그인');login.href=memberLoginUrl(readTheme(globalThis.localStorage));login.target='_blank';login.rel='noopener noreferrer';login.style.textDecoration='underline';notice.append(login);write.append(notice);}return;}await refreshComments(item);};host.replaceChildren(rows,write);
   };
-  if(Array.isArray(state.list)){draw();return;}
+  // 이전 댓글 묶음을 이어 받는다(받은 것과 겹치는 댓글은 한 번만 보인다).
+const loadOlder=async()=>{
+ if(state.moreBusy||!state.nextBefore||!Array.isArray(state.list))return;
+ state.moreBusy=true;draw();
+ const answer=await api.comments(item.shareId,state.nextBefore);
+ state.moreBusy=false;
+ if(!host.isConnected||commentStates.get(item.shareId)!==state)return;
+ if(!answer.ok){message('댓글을 더 불러오지 못했어요. 잠시 뒤 다시 해 주세요.');draw();return;}
+ const seen=new Set(state.list.map(comment=>comment.id));
+ state.list=[...state.list,...(Array.isArray(answer.comments)?answer.comments:[]).filter(comment=>!seen.has(comment.id))];
+ state.nextBefore=answer.nextBefore||null;
+ if(item.stats)item.stats.comments=Math.max(item.stats.comments||0,state.list.length);
+ draw();
+};
+if(Array.isArray(state.list)){draw();return;}
   const pending=state.pending??=api.comments(item.shareId);
   host.replaceChildren(el('p','community-muted','댓글을 불러오는 중이에요.'));
   const answer=await pending;
@@ -413,6 +430,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   state.pending=null;
   if(!answer.ok){host.replaceChildren(el('p','community-muted',answer.message||'댓글을 불러오지 못했어요.'));return;}
   state.list=Array.isArray(answer.comments)?answer.comments:[];
+  state.nextBefore=answer.nextBefore||null;
   // 목록을 다 받았으면(50개 미만이면 그게 정확한 수) 겉에 보이는 댓글 수(stats)도 한 벌로 맞춘다.
   if(item.stats)item.stats.comments=state.list.length<50?state.list.length:Math.max(item.stats.comments||0,state.list.length);
   draw();
@@ -478,14 +496,14 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    if(block.disabled)return;
    block.disabled=true;
    try{
-    if(!(await askAppConfirm('이 공개자의 트리를 내 둘러보기 목록에서 숨길까요?')))return;
+    if(!(await askAppConfirm('이 공개자를 내 둘러보기 목록에서 숨길까요? 서로의 트리와 댓글이 안 보이고 쓸 수도 없어요. 설정의 「숨긴 기록자」에서 언제든 다시 볼 수 있어요.')))return;
      const answer=await api.block(item.shareId);
      if(!answer.ok){if(answer.code!=='login_required')message(loginMessage(answer));return;}
     items=items.filter(value=>value.shareId!==item.shareId);
     selectedId=items[0]?.shareId||null;
     if(preview.open)closeDialog(preview);
     render();
-    message('내 둘러보기 목록에서 숨겼어요.');
+    message('내 둘러보기 목록에서 숨겼어요. 설정의 「숨긴 기록자」에서 다시 볼 수 있어요.');
     if(!selectedId)(form.hidden?favoritesToggle:query).focus();
    }finally{block.disabled=false;}
   };
@@ -557,6 +575,9 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   comments(item,{host:commentHost,heading:commentHeading,meta});
  }
  const previewParent=preview.parentNode;
+ // #1967: 단추를 창 모듈이 붙기 전에 눌렀으면 모아 둔 한 번을 여기서 연다(microtask — 아래 리스너가 붙은 뒤).
+ globalThis.LT41_COMMUNITY_READY=true;
+ if(globalThis.LT41_COMMUNITY_QUEUED){globalThis.LT41_COMMUNITY_QUEUED=false;queueMicrotask(()=>document.dispatchEvent(new Event('lt41-visit-community')));}
  document.addEventListener?.('lt41-visit-community',async event=>{
   const visit=globalThis.LT41;
   // #1929: 주인이 내 소식의 댓글 줄에서 여는 길 — 내 트리의 그 순간을, 줄이 가리킨 공유 주소의 댓글·반응으로 연다.
@@ -681,6 +702,8 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   const brandOf=()=>typeof document.querySelector==='function'?document.querySelector('.app-header .brand'):null;
   const openPanel=()=>{
    if(dialog.open)return;
+   // #1918 40번: 회원이면 열 때 서버의 그만 보기 목록을 받는다(로그아웃 방문자는 요청하지 않는다).
+   if(document.body?.dataset?.member==='in')ensureViewerHideMember(api);
    const ready = shellViewReady('explore', () => dialog.open && exploreReady === ready);
    exploreReady = ready;
    // #1802: 둘러보기 화면이 지금 화면이다 — 머리줄의 로고 표시(첫 화면)는 내린다.

@@ -7,7 +7,7 @@ export const PUBLIC_MOMENT_FIELDS = Object.freeze(['id', 'parentId', 'title', 'n
 export const PUBLIC_PATH_FIELDS = Object.freeze(['id', 'title', 'reflection', 'momentIds', 'createdAt', 'updatedAt']);
 export const PUBLIC_MEDIA_FIELDS = Object.freeze(['title', 'channel', 'source', 'thumbnail', 'vertical', 'width', 'height']);
 
-export const PUBLIC_VISIT_PREFS = Object.freeze(['dateStyle', 'titleDisplay', 'bookDisplay', 'shelfView', 'treeChipOrder']);
+export const PUBLIC_VISIT_PREFS = Object.freeze(['theme', 'dateStyle', 'titleDisplay', 'bookDisplay', 'shelfView', 'treeChipOrder']);
 
 export function projectPublicVisitPrefs(value, shelfShareIds) {
   const prefs = normalizePrefs(value);

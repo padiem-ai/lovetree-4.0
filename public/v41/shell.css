@@ -41,7 +41,7 @@ html[data-lt-theme=garden] #context-kind{color:var(--lt-rose-ink)}
 #manage-tree{flex:0 0 auto;min-height:44px;padding:8px 13px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,230,166,.07);color:var(--lt-pearl);font-size:12px}#manage-tree[hidden]{display:none}
 @media(max-width:780px){}
 
-.emotion-field{display:flex;flex-direction:column;gap:8px}.emotion-label{font-size:13px;color:var(--lt-muted)}.emotion-chips{display:flex;flex-wrap:wrap;gap:6px}.emotion-chips button{min-height:28px;padding:2px 12px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--lt-pearl);font-size:12px}.emotion-chips button:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}.emotion-chips button[aria-checked="true"]{background:var(--lt-gold);border-color:var(--lt-gold);color:#171310;font-weight:700}
+.emotion-field{display:flex;flex-direction:column;gap:8px}.emotion-label{font-size:13px;color:var(--lt-muted)}.emotion-chips{display:flex;flex-wrap:wrap;gap:6px}.emotion-chips button{min-height:28px;padding:2px 12px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--lt-pearl);font-size:12px}.emotion-chips button:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}.emotion-chips button[aria-checked="true"]{background:var(--lt-gold);border-color:var(--lt-gold);color:var(--lt-on-gold);font-weight:700}
 #parent-current{margin:0;color:var(--lt-pearl);font-weight:600}@media(max-width:780px){#tree-form input,#tree-form select{font-size:16px}}
 
 /* Explicit sharing keeps the established dark rose panels and 44px controls. */
@@ -416,8 +416,10 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
 .settings-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .settings-actions :is(button,#settings-ops-open){min-height:44px;padding:10px 14px;border:1px solid rgba(255,255,255,.18);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04)}
 #settings-ops-open{display:inline-flex;align-items:center}
-/* 설정 창 맨 아래 처리방침·약관 링크: 하단 작은 링크와 같은 글자·색, 누름 영역 44px. */
-.settings-policy .policy-link{min-height:44px;display:inline-flex;align-items:center;font-size:14px}
+/* 설정 창 맨 아래 처리방침·약관 링크: 하단 작은 링크와 같은 글자 크기, 누름 영역 44px. #1982: 하단 링크의 불투명도 .75 가 섞여 정원 3.33:1이었다 — 불투명하게 두고 흐린 글자 역할색을 쓴다. */
+.settings-policy .policy-link{min-height:44px;display:inline-flex;align-items:center;font-size:14px;opacity:1;color:var(--lt-role-text-muted)}
+/* #1982: 탈퇴 안내 글은 낱말 가운데서 줄바꿈하지 않는다(390 폭에서 "끊고 탈|퇴를"처럼 끊기던 것). */
+#account-confirm-hint,#account-delete-status{word-break:keep-all}
 .settings-group details{margin-top:14px}
 .settings-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--lt-line)}
 .settings-row:first-of-type{border-top:0}
@@ -990,7 +992,7 @@ html[data-lt-theme=garden] #share-form select,html[data-lt-theme=garden] #share-
 .settings-viewer-hide-list .settings-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
 .settings-viewer-hide-list .settings-label{min-width:0;overflow-wrap:anywhere}
 .settings-viewer-hide-list .settings-choice{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
-#account-settings-viewer-hide :is(.settings-choice button,#settings-viewer-hide-clear){
+#account-settings-viewer-hide :is(.settings-choice button,#settings-viewer-hide-clear),#account-settings-blocked :is(.settings-choice button){
   min-width:88px;min-height:44px;padding:0 10px;font-size:13px;
   border:1px solid var(--lt-role-input-border);border-radius:9px;
   background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);
@@ -1982,3 +1984,13 @@ html[data-lt-theme=garden] #community-panel .moments-menu-button{
 /* #1887: 휴대폰 순간 목록이 열릴 때만 창을 화면 맨 위에 붙이고, 뒤쪽 머리줄은 잠시 숨긴다. 목록을 닫으면 원래대로 돌아간다.
    짧은 회원 첫 화면의 숫자판 아래 여유(#1893)도 목록이 화면을 덮는 동안은 두지 않는다 — 두면 창 아래에 빈 띠가 남는다. */
 @media(max-width:650px){body.lt-moment-index-open .app-header{visibility:hidden;pointer-events:none}body.lt-moment-index-open #stage{position:fixed;inset:0;width:100%;height:100dvh;min-height:0;z-index:80}body.home-screen.home-existing[data-member="in"].lt-moment-index-open #stage{--lt-home-count-inset:0px}}
+
+/* #1443 2단계 방문하기 모드 — 머리줄 아래 44px 읽기 전용 방문 띠(영상/트리 위에는 올리지 않는다). */
+#owner-visit-band{position:fixed;top:var(--lt-stage-top,65px);left:0;right:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;background:var(--lt-role-bg);border-bottom:1px solid var(--lt-line);color:var(--lt-role-text-strong);z-index:4;font-size:12px}
+#owner-visit-band[hidden]{display:none}
+#owner-visit-band .owner-visit-caption{flex:1;min-width:0;overflow-wrap:anywhere}
+#owner-visit-band :is(a,button){display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:44px;min-width:44px;padding:0 12px;flex:none}
+#owner-visit-band button{border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink)}
+body.owner-visit-screen #stage>iframe{top:44px;height:calc(100% - 44px)}
+body.owner-visit-screen #lt-visitor-caption{display:none}
+@media(max-width:520px){#owner-visit-band{padding:0 8px;gap:6px}#owner-visit-band .owner-visit-caption{line-height:1.4}}

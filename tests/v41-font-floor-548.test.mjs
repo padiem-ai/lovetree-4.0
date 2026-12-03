@@ -117,7 +117,26 @@ const NEEDS = [
   ['계정 첫 글자', 'account-initial', ''],
   ['순간 감상 AI 명예회원 배지', 'moments-ai', ''],
   ['서재 미리보기 장 목록 작은 글자', 'small', '', '서재 미리보기'],
-  ['설정 작은 머리글', 'eyebrow', '계정']
+  ['설정 작은 머리글', 'eyebrow', '계정'],
+  // #1982: 이슈 밖에서 본 대비 미달(약관 링크·번호 원·표지 칸 글자·책 표지 제목·책 카드 아래 글)과 #1941 11번에 남았던 것(순간 목록 줄 아래 글·감정 칩 고른 칸).
+  // 화면 이름은 그 화면에서만 맞도록 겹치지 않게 지었다(팝업 뒤 어둠막 아래 표본이 섞이지 않게).
+  ['설정 약관 링크', 'policy-link', '', '설정 계정'],
+  ['서재 미리보기 번호 원', 'span.num', '', '서재 미리보기'],
+  ['서재 도구 줄 표지 칸 글자', 'lt-toolbar-tree-thumb', '', '서재 책장'],
+  ['서재 이어 보기 표지 글자', 'resume-thumb-mark', '', '서재 책장'],
+  ['서재 책 표지 제목', 'cover-title', '', '서재 책장'],
+  ['서재 책 카드 아래 이름', 'book-card-meta-title', '', '서재 책장'],
+  ['서재 책 카드 아래 날짜', 'book-card-meta-date', '', '서재 책장'],
+  ['보드 도구 줄 표지 칸 글자', 'lt-toolbar-tree-thumb', '', '보드'],
+  ['보드 카드 아래 감정·날짜 줄', 'cardMeta', '', '보드'],
+  ['지도 도구 줄 표지 칸 글자', 'lt-toolbar-tree-thumb', '', '지도 화면'],
+  ['트리 도구 줄 표지 칸 글자', 'lt-toolbar-tree-thumb', '', '트리 화면'],
+  ['책 도구 줄 표지 칸 글자', 'lt-toolbar-tree-thumb', '', '책 화면'],
+  ['순간 목록 줄 아래 글', 'small', ' · ', '순간 목록'],
+  ['순간 고치기 창 감정 칩 고른 칸', 'button', '위로', '순간 고치기'],
+  // #1982: 서재 미리보기 안내 줄(정원 휴대폰 3.79:1 이던 것)과 책 화면 갈림길 아이콘(정원 1.56~1.73:1 이던 것). 아이콘은 그래픽이라 3:1 이상이면 되지만 여기서는 글자 기준으로도 넘는다.
+  ['서재 미리보기 안내 줄', 'span', '각 장에서 같은 트리의', '서재 미리보기'],
+  ['책 화면 갈림길 아이콘', 'span', '⑂', '책 화면']
 ];
 const STATES = {
   explore: async (page, width) => {
@@ -140,12 +159,36 @@ const STATES = {
     const rows = { '설정 화면': await scanText(page) };
     await page.locator('#settings-tab-profile').click(); await page.waitForTimeout(400); rows['설정 프로필'] = await scanText(page);
     await page.locator('#settings-tab-records').click(); await page.waitForTimeout(400); rows['설정 기록'] = await scanText(page);
+    await page.locator('#settings-tab-account').click(); await page.waitForTimeout(400); rows['설정 계정'] = await scanText(page);
     return rows;
   },
   picker: async (page) => { await openView(page, 'track32-bookshelf.html'); await page.frameLocator('iframe#view').locator('button.lt-toolbar-tree-choice').first().click(); await page.waitForTimeout(500); return { '서재 트리 고르기': await scanText(page) }; },
   search: async (page) => { await openView(page, 'track32-bookshelf.html'); await page.frameLocator('iframe#view').getByRole('button', { name: '내 순간 찾기', exact: true }).click(); await page.waitForTimeout(500); return { '서재 순간 찾기': await scanText(page) }; },
   reader: async (page) => { await openView(page, 'track32-bookshelf.html'); await page.frameLocator('iframe#view').locator('#shelfRail [data-book-index]').first().click(); await page.waitForTimeout(1200); return { '서재 미리보기': await scanText(page) }; },
-  board: async (page) => { await openView(page, 'track58-pinboard.html'); return { '보드': await scanText(page) }; }
+  board: async (page) => { await openView(page, 'track58-pinboard.html'); return { '보드': await scanText(page) }; },
+  shelf: async (page) => { await openView(page, 'track32-bookshelf.html'); return { '서재 책장': await scanText(page) }; },
+  tree: async (page) => { await openView(page, 'track61-tree.html'); return { '트리 화면': await scanText(page) }; },
+  book: async (page) => { await openView(page, 'track59-sketchbook.html'); return { '책 화면': await scanText(page) }; },
+  network: async (page) => { await openView(page, 'track56-network.html'); return { '지도 화면': await scanText(page) }; },
+  // 첫 화면의 순간 목록(그림자 DOM 안 창): 창 안의 글자만 잰다 — 뒤의 카드 이름표(9px)와 머리줄은 어둠막 뒤라 이 시험 몫이 아니다.
+  homeList: async (page) => {
+    const frame = page.frameLocator('iframe#view');
+    const button = frame.locator('#orbit [data-do="moments"]').first();
+    await button.waitFor({ state: 'visible', timeout: 20000 });
+    await button.click();
+    await frame.locator('#orbit .index-list').first().waitFor({ state: 'visible', timeout: 10000 });
+    await page.waitForTimeout(800);
+    return { '순간 목록': (await scanText(page, { shadowAware: true })).filter((row) => row.dialog) };
+  },
+  // 순간 고치기 창(감정 칩): 서재 화면에서 첫 트리의 둘째 순간을 고치는 메시지를 보낸다.
+  write: async (page) => {
+    await openView(page, 'track32-bookshelf.html');
+    const ids = await page.evaluate(() => { const tree = window.LT41.trees[0]; return { treeId: tree.id, momentId: tree.moments[1].id }; });
+    await page.frames().find((frame) => frame.url().includes('track32')).evaluate((value) => parent.postMessage({ type: 'lt41-write', mode: 'edit', treeId: value.treeId, momentId: value.momentId }, location.origin), ids);
+    await page.locator('#write-panel[open]').waitFor({ timeout: 10000 });
+    await page.waitForTimeout(700);
+    return { '순간 고치기 창': (await scanText(page)).filter((row) => row.dialog) };
+  }
 };
 
 test('#1941 글자 대비·크기 바닥: 밤·정원의 회원 화면(1440·390)에서 12px 미만 0개, 이슈에 적힌 글자는 모두 4.5:1 이상', { skip: REQUIRE ? false : skip, timeout: 900000 }, async () => {
@@ -156,14 +199,14 @@ test('#1941 글자 대비·크기 바닥: 밤·정원의 회원 화면(1440·390
   const small = [], weak = [], found = new Map();
   try {
     for (const theme of ['night', 'garden']) {
-      for (const [width, names] of [[1440, ['explore', 'settings', 'picker', 'search', 'reader', 'board']], [390, ['explore', 'picker']]]) {
+      for (const [width, names] of [[1440, ['explore', 'settings', 'picker', 'search', 'reader', 'board', 'shelf', 'tree', 'book', 'network', 'homeList', 'write']], [390, ['explore', 'picker', 'shelf', 'tree', 'book', 'network', 'reader']]]) {
         for (const name of names) {
           const { ctx, page } = await bootMember(browser, base, { theme, width });
           try {
             const result = await STATES[name](page, width);
             for (const [label, rows] of Object.entries(result)) {
               for (const row of rows) {
-                if (row.covered || (row.dialog && !/둘러보기|설정/.test(label))) continue;
+                if (row.covered || (row.dialog && !/둘러보기|설정|순간 목록|순간 고치기/.test(label))) continue;
                 const where = `${theme}-${width}-${label}`;
                 if (row.fs < 12) small.push(`${where} ${row.fs}px ${row.sel} ${row.text}`);
                 const matches = (sel, text, area = '') => row.sel.includes(sel) && row.text.includes(text) && label.includes(area);

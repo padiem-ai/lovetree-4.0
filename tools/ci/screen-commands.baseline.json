@@ -224,6 +224,7 @@
     "screen-reload": {
       "tests": [
         "tests/v41-book-play-584.test.mjs",
+        "tests/v41-explore-1918.test.mjs",
         "tests/v41-explore-moments-1025.test.mjs",
         "tests/v41-explore-sort-search-1363.test.mjs"
       ],
@@ -234,6 +235,8 @@
         "          node --test --test-concurrency=1 --test-name-pattern='1001' tests/v41-book-play-584.test.mjs",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-explore-moments-1025.test.mjs tests/v41-explore-sort-search-1363.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-explore-1918.test.mjs",
         "        run: |"
       ],
       "timeouts": [
@@ -388,7 +391,11 @@
     },
     "screen-common-a": {
       "tests": [
-        "tests/v41-screen-audit.test.mjs"
+        "tests/v41-screen-audit-common.test.mjs",
+        "tests/v41-screen-audit-home.test.mjs",
+        "tests/v41-screen-audit-share-window.test.mjs",
+        "tests/v41-screen-audit-shell-header.test.mjs",
+        "tests/v41-screen-audit-touch.test.mjs"
       ],
       "commands": [
         "    timeout-minutes: 40",
@@ -398,7 +405,7 @@
         "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then",
         "        timeout-minutes: 10",
         "        run: |",
-        "          LT_SCREEN_AUDIT_SHARD=a LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-skip-pattern='^#657 후속' tests/v41-screen-audit.test.mjs > /tmp/screen-audit.log 2>&1 & pid=$!",
+        "          (LT_SCREEN_AUDIT_SHARD=a LT_SCREEN_AUDIT_REQUIRE=1 node --test tests/v41-screen-audit-common.test.mjs tests/v41-screen-audit-home.test.mjs tests/v41-screen-audit-share-window.test.mjs tests/v41-screen-audit-shell-header.test.mjs tests/v41-screen-audit-touch.test.mjs) > /tmp/screen-audit.log 2>&1 & pid=$!",
         "        run: |"
       ],
       "timeouts": [
@@ -418,7 +425,9 @@
         "tests/v41-font-floor-548.test.mjs",
         "tests/v41-local-date-547.test.mjs",
         "tests/v41-ops-1917-46.test.mjs",
-        "tests/v41-screen-audit.test.mjs",
+        "tests/v41-screen-audit-board.test.mjs",
+        "tests/v41-screen-audit-common.test.mjs",
+        "tests/v41-screen-audit-map-media.test.mjs",
         "tests/v41-theme-ab.test.mjs",
         "tests/v41-token-color-886.test.mjs"
       ],
@@ -455,7 +464,10 @@
         "          node --test --test-concurrency=1 --test-name-pattern='^970' tests/admin-view.test.mjs",
         "        timeout-minutes: 10",
         "        run: |",
-        "          LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' --test-name-pattern='^#657 후속' tests/v41-screen-audit.test.mjs > /tmp/screen-audit.log 2>&1 & pid=$!"
+        "          (LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' --test-name-pattern='^#657 후속' tests/v41-screen-audit-common.test.mjs) > /tmp/screen-audit.log 2>&1 & pid=$!",
+        "        timeout-minutes: 10",
+        "        run: |",
+        "          LT_SCREEN_AUDIT_SHARD=c LT_SCREEN_AUDIT_REQUIRE=1 node --test tests/v41-screen-audit-board.test.mjs tests/v41-screen-audit-map-media.test.mjs > /tmp/screen-audit-files.log 2>&1 & pid=$!"
       ],
       "timeouts": [
         "    timeout-minutes: 55",
@@ -469,6 +481,7 @@
         "        timeout-minutes: 6",
         "        timeout-minutes: 6",
         "        timeout-minutes: 25",
+        "        timeout-minutes: 10",
         "        timeout-minutes: 10"
       ],
       "retries": [
@@ -508,7 +521,9 @@
     },
     "screen-common-d": {
       "tests": [
-        "tests/v41-screen-audit.test.mjs",
+        "tests/v41-screen-audit-common.test.mjs",
+        "tests/v41-screen-audit-shelf-book.test.mjs",
+        "tests/v41-screen-audit-tabs.test.mjs",
         "tests/v41-share-guest-635.test.mjs"
       ],
       "commands": [
@@ -523,7 +538,10 @@
         "          node --test --test-concurrency=1 tests/v41-share-guest-635.test.mjs",
         "        timeout-minutes: 10",
         "        run: |",
-        "          LT_SCREEN_AUDIT_SHARD=b LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' tests/v41-screen-audit.test.mjs > /tmp/screen-audit.log 2>&1 & pid=$!",
+        "          (LT_SCREEN_AUDIT_SHARD=b LT_SCREEN_AUDIT_REQUIRE=1 node --test --test-name-pattern='^#657 화면 공통 검사기' tests/v41-screen-audit-common.test.mjs) > /tmp/screen-audit.log 2>&1 & pid=$!",
+        "        timeout-minutes: 10",
+        "        run: |",
+        "          LT_SCREEN_AUDIT_SHARD=b LT_SCREEN_AUDIT_REQUIRE=1 node --test tests/v41-screen-audit-shelf-book.test.mjs tests/v41-screen-audit-tabs.test.mjs > /tmp/screen-audit-files.log 2>&1 & pid=$!",
         "        run: |"
       ],
       "timeouts": [
@@ -531,6 +549,7 @@
         "        timeout-minutes: 8",
         "        timeout-minutes: 10",
         "        timeout-minutes: 25",
+        "        timeout-minutes: 10",
         "        timeout-minutes: 10"
       ],
       "retries": [

@@ -1,0 +1,433 @@
+// 도구 줄·세로 영상·선택 탭 대비
+// #1961: v41-screen-audit.test.mjs 를 주제별로 나눈 파일이다 — 시험 본문·단정·기준값은 그대로다.
+
+import { test, assert, existsSync, mkdirSync, readFileSync, writeFileSync, join, fileURLToPath, serve, auditPage, failuresOf, roleStyleFn, assertRolePair, assertOutlinePair, createTree, addMoment, observeFrameMatrix, observationTree, observationRoutes, EventEmitter, listenOnSafePort, openHeaderSettings, clickToolbarTreeChoice, treeChoiceExpanded, treeChoiceFocused, chromium, skip, REQUIRE, SCREEN_AUDIT_CAPTURE_DIR, screenAuditCapture, relL, pairContrast, KNOWN, MINE_POSTS, COMMUNITY_CARDS, knownHit, THUMB, VIDEO_TITLE, tree, shareHost, homeHost, graphHost, raiseToast, lowerToast, firstTree, twoMomentTree, fiveMomentTree, graphTree, thumbTree, frameOf, frameUrls, readyFrame, headerEdges, fakeServer } from './helpers/screen-audit-fixtures.mjs';
+
+
+// #1489(#1452·#1497 1번): 도구 줄 — 다섯 화면 위끝 같음(트리만 4px 위였다), 단추 누름 영역 44px 이상, 긴 트리 이름이 칸 밖으로 넘치지 않음,
+// 고른 트리 고르기의 올림 테두리. 서재·트리·보드·책·지도 × 390·1440 × 밤·정원, 가짜 기록·응답 대체만 쓴다.
+test('#1489 도구 줄: 다섯 화면 위끝 차 0px·누름 44px 이상·긴 이름 칸 안·고른 상태 올림 테두리', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve({}, {port:Number(process.env.LT_SESSION_PORT || 0)});
+  const browser = await chromium.launch({ headless: true });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const LONG = '아주아주아주 길어서 도구 줄 칸과 목록 칸에 다 들어가지 않는 러브트리 이름 시험 열두 글자 더 더 더';
+  const make = (title) => {
+    let tree = createTree({ subject: title, title, date: '2026-11-01', emotion: '설렘', note: '시험 기록', url: 'https://youtu.be/dQw4w9WgXcQ' }, '2026-11-01T00:00:00.000Z');
+    for (let i = 1; i < 4; i++) tree = addMoment(tree, { title: '순간 ' + i, note: '메모', emotion: '기쁨', date: '2026-11-0' + (i + 1), url: 'https://youtu.be/dQw4w9WgXcQ' }, tree.moments[0].id, '2026-11-0' + (i + 1) + 'T00:00:00.000Z');
+    return tree;
+  };
+  const workspace = { revision: 1, state: { version: 1, trees: [make(LONG), make('봄날의 기억'), make('짧은 이름')], prefs: {} }, subject: 'qa-fake', writeSubjectBound: true, savedAt: '2026-11-23T00:00:00.000Z' };
+  try {
+    for (const width of [1440, 844, 390]) for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.discoverAsked', JSON.stringify(['x'])); } catch {} }, theme);
+      await ctx.route('**/api/**', async (route) => {
+        const p = new URL(route.request().url()).pathname;
+        if (p === '/api/workspace') return route.fulfill({ status: 200, json: route.request().method() === 'PUT' ? { ok: true, revision: 2 } : workspace });
+        if (p === '/api/account') return route.fulfill({ status: 200, json: { ok: true, email: 'qa@example.invalid', subject: workspace.subject } });
+        if (/\/discover$/.test(p)) return route.fulfill({ status: 200, json: { ok: true, discover: true } });
+        return route.fulfill({ status: 200, json: { ok: true, items: [] } });
+      });
+      const page = await ctx.newPage();
+      const tops = {};
+      let pressedSeen = 0;
+      for (const screen of ['shelf', 'tree', 'board', 'book', 'network']) {
+        const tag = width + '·' + theme + '·' + screen;
+        await page.goto(base + '/v41/?account=1#my/' + screen, { waitUntil: 'load' });
+        await page.waitForSelector('iframe#view', { timeout: 15000 });
+        await page.waitForTimeout(2500);
+        const views={shelf:'track32-bookshelf',tree:'track61-tree',board:'track58-pinboard',book:'track59-sketchbook',network:'track56-network'};
+        await page.waitForFunction(v=>document.querySelector('#view')?.contentWindow?.location.href.includes(v),views[screen],{timeout:15000});
+        const frame = await (await page.$('#view')).contentFrame();
+        await frame.waitForSelector('.lt-toolbar-tree-choice',{state:'visible',timeout:15000});
+        const offset = (await page.locator('iframe#view').boundingBox()).y;
+        const value = await frame.evaluate(() => {
+          const bar = document.querySelector('.lt-screen-toolbar');
+          const barRect = bar.getBoundingClientRect();
+          const buttons = [...bar.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(b).visibility !== 'hidden'; });
+          const hit = buttons.map((b) => {
+            const r = b.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            const on = (y) => { const e = document.elementFromPoint(cx, y); return !!e && (e === b || b.contains(e)); };
+            let up = 0, down = 0;
+            for (let d = 1; d <= 30 && on(cy - d); d++) up = d;
+            for (let d = 1; d <= 30 && on(cy + d); d++) down = d;
+            return { name: (b.id || b.className || b.tagName) + ':' + (b.textContent || '').trim().slice(0, 6), px: up + down + 1 };
+          });
+          const choice = bar.querySelector('.lt-toolbar-tree-choice');
+          const name = bar.querySelector('.lt-toolbar-tree-name');
+          const cr = choice && choice.getBoundingClientRect();
+          return { top: barRect.top, hit, choiceRight: cr && cr.right, barRight: barRect.right, nameText: name ? name.textContent : '',
+            pressed: choice && choice.getAttribute('aria-pressed'), overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+        });
+        // #1526: 공통 선택 표시와 실제 간격을 검증한다.
+        const styles = await frame.evaluate(() => {
+          const bar = document.querySelector('.lt-screen-toolbar');
+          const more = bar.querySelector('.lt-toolbar-more');
+          if (more && !more.hidden) more.click();
+          const groupSelector = '.view-toggle,.shelf-view-inline,.boardModeSwitch,.view-switch';
+          const visible = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+          const read = e => {
+            const c = getComputedStyle(e), r = e.getBoundingClientRect();
+            let bg = e;
+            while (bg && getComputedStyle(bg).backgroundColor === 'rgba(0, 0, 0, 0)') bg = bg.parentElement;
+            const background = bg ? getComputedStyle(bg).backgroundColor : getComputedStyle(document.documentElement).backgroundColor;
+            return { color:c.color, background:c.backgroundColor, effectiveBg:background, border:c.borderTopColor, borderWidth:c.borderTopWidth, height:r.height, x:r.x, right:r.right, group:e.matches(groupSelector) };
+          };
+          const selected = [...bar.querySelectorAll(groupSelector)].filter(visible).flatMap(g=>[...g.querySelectorAll('button:is([aria-pressed=true],[aria-checked=true])')].filter(visible).map(read));
+          const chip = bar.querySelector('button.lt-toolbar-tree-choice[aria-pressed=true]');
+          const items = [...bar.querySelector('.lt-toolbar-tools').children].filter(visible).map(read).sort((a,b)=>a.x-b.x);
+          const reset = bar.querySelector('#boardResetOrderBtn');
+          return {selected,chip:chip && read(chip),items,reset:reset && !reset.hidden ? {group:reset.parentElement.matches('.boardModeSwitch'),border:getComputedStyle(reset).borderLeftColor} : null};
+        });
+        const accent = theme === 'garden' ? 'rgb(152, 80, 94)' : 'rgb(255, 230, 166)';
+        for (const selected of styles.selected) {
+          assert.equal(selected.background,'rgba(0, 0, 0, 0)',tag+' 선택 채움');
+          assert.equal(selected.color,accent,tag+' 선택 글자');
+          assert.equal(selected.border,accent,tag+' 선택 테두리');
+          assert.equal(selected.borderWidth,'1px',tag+' 테두리 두께');
+          assert.equal(selected.height,36,tag+' 선택 높이');
+          assert.ok(pairContrast(selected.color,selected.effectiveBg)>=4.5,tag+' 글자 대비');
+          assert.ok(pairContrast(selected.border,selected.effectiveBg)>=3,tag+' 테두리 대비');
+        }
+        if (styles.chip && theme === 'night') {
+          assert.equal(styles.chip.color,accent,tag+' 밤 트리 글자');
+          assert.equal(styles.chip.border,accent,tag+' 밤 트리 테두리');
+          assert.ok(pairContrast(styles.chip.color,styles.chip.background)>=4.5,tag+' 트리 글자 대비');
+          assert.ok(pairContrast(styles.chip.border,styles.chip.background)>=3,tag+' 트리 테두리 대비');
+        }
+        if (styles.chip && theme === 'garden') assert.equal(styles.chip.background,accent,tag+' 정원 트리 채움');
+        for (let i=1;i<styles.items.length;i++) {
+          const a=styles.items[i-1], b=styles.items[i];
+          assert.ok(Math.abs(b.x-a.right-(a.group||b.group?16:8))<=0.6,tag+' 도구 간격 '+(b.x-a.right));
+        }
+        if(styles.reset) assert.ok(styles.reset.group,tag+' 처음대로 묶음');
+        await frame.evaluate(()=>{const menu=document.querySelector('.lt-toolbar-menu');if(menu&&!menu.hidden) document.querySelector('.lt-toolbar-more').click()});
+        tops[screen] = value.top + offset;
+        assert.ok(value.hit.length > 0, tag + ': 도구 줄 단추가 없다');
+        for (const h of value.hit) assert.ok(h.px >= 44, tag + ' 누름 영역 ' + h.px + 'px < 44px: ' + h.name);
+        assert.ok(value.choiceRight <= value.barRight + 0.5, tag + ' 트리 고르기가 도구 줄 밖으로 넘친다');
+        assert.ok(value.choiceRight - 0 <= (width === 390 ? 260 : 450), tag + ' 긴 이름이 트리 고르기 칸을 넓힌다: 오른쪽 끝 ' + value.choiceRight);
+        assert.equal(value.overflowX, 0, tag + ' 가로 넘침');
+        // 고른 상태(aria-pressed=true)의 올림 테두리 — 마우스를 올리면 테두리 색이 바뀐다.
+        if (value.pressed === 'true' && await frame.locator('button.lt-toolbar-tree-choice').isEnabled()) {
+          const pick = frame.locator('button.lt-toolbar-tree-choice');
+          await page.mouse.move(2, 400);
+          await page.waitForTimeout(300);
+          const idle = await pick.evaluate((b) => getComputedStyle(b).boxShadow);
+          await pick.hover();
+          await page.waitForTimeout(300);
+          const over = await pick.evaluate((b) => { const s = getComputedStyle(b); const probe = document.createElement('i'); probe.style.borderColor = 'var(--lt-role-hover-border)'; probe.style.borderStyle = 'solid'; document.body.append(probe); const want = getComputedStyle(probe).borderColor; probe.remove(); return { border: s.borderColor, shadow: s.boxShadow, want }; });
+          assert.equal(idle, 'none', tag + ' 올리지 않았는데 고리가 있다: ' + idle);
+          assert.ok(over.shadow !== 'none' && over.shadow.includes(over.want), tag + ' 고른 트리 고르기에 마우스를 올려도 올림 테두리(고리)가 안 보인다: ' + over.shadow);
+          await page.mouse.move(2,400);
+          await page.keyboard.press('Tab');
+          await pick.focus();
+          const focus=await pick.evaluate(async b=>{await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const c=getComputedStyle(b);return {visible:b.matches(':focus-visible'),width:c.outlineWidth,style:c.outlineStyle,color:c.outlineColor,border:c.borderColor}});
+          assert.ok(focus.visible && parseFloat(focus.width)>=2 && focus.style!=='none' && focus.color!==focus.border,tag+' 키보드 초점 구분 '+JSON.stringify(focus));
+          pressedSeen++;
+        }
+      }
+      const list = Object.values(tops);
+      assert.equal(Math.max(...list) - Math.min(...list), 0, width + '·' + theme + ' 다섯 화면 도구 줄 위끝이 다르다: ' + JSON.stringify(tops));
+      assert.ok(pressedSeen > 0, width + '·' + theme + ' 고른 상태 트리 고르기를 한 번도 못 봤다');
+      // 서재: 트리 고르기 목록 — 긴 이름은 줄임표, 순간 수·✓는 목록 칸 안에 보인다.
+      await page.goto(base + '/v41/?account=1#my/shelf', { waitUntil: 'load' });
+      await page.waitForSelector('iframe#view', { timeout: 15000 });
+      await page.waitForTimeout(2500);
+      await clickToolbarTreeChoice(page);
+      await page.waitForSelector('.tree-popover.lt-toolbar-picker:not([hidden]) .tree-item[data-tree-id]', { timeout: 10000 });
+      const picker = await page.evaluate(() => {
+        const pop = document.querySelector('.tree-popover.lt-toolbar-picker'); const pr = pop.getBoundingClientRect();
+        return [...pop.querySelectorAll('.tree-item[data-tree-id]')].map((item) => {
+          const ir = item.getBoundingClientRect(); const count = item.querySelector('.tree-count').getBoundingClientRect(); const check = item.querySelector('.tree-check');
+          const cr = check && check.getBoundingClientRect();
+          return { itemOut: ir.right - pr.right, countIn: count.width > 0 && count.left >= pr.left && count.right <= pr.right + 0.5, checkIn: !cr || (cr.right <= pr.right + 0.5), ellipsis: getComputedStyle(item.querySelector('.tree-name')).textOverflow };
+        });
+      });
+      assert.ok(picker.length >= 3, width + '·' + theme + ' 목록에 트리가 ' + picker.length + '개뿐');
+      for (const row of picker) {
+        assert.ok(row.itemOut <= 0.5, width + '·' + theme + ' 목록 줄이 칸 밖으로 ' + row.itemOut + 'px 넘친다');
+        assert.ok(row.countIn && row.checkIn, width + '·' + theme + ' 순간 수·✓가 목록 칸 안에 안 보인다');
+        assert.equal(row.ellipsis, 'ellipsis');
+      }
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+
+// #1084: 로그인 첫 화면의 세로 쇼츠는 미디어 칸 양쪽에 원본 썸네일의 회색 여백을 남기면 안 된다.
+// 화면 전체 PNG의 실제 픽셀도 검사한다. 화면 크기와 대기 시간은 공통 시험 기준을 그대로 쓴다.
+test('#1084 세로 영상 첫 화면의 미디어 칸에는 회색 여백이 없다(정원·밤, 390·1440, 재생 전후)', {skip: REQUIRE ? false : skip, timeout: 90000}, async () => {
+  if (skip) assert.fail(skip);
+  const input = {subject: '세로 영상 확인', title: '첫 사진', date: '2026-11-20', emotion: '기쁨', note: '기록', url: ''};
+  let tree = createTree(input, '2026-11-20T10:00:00.000Z');
+  tree = addMoment(tree, {...input, title: '세로 쇼츠 마지막 순간', date: '2026-11-23', url: 'https://www.youtube.com/shorts/9NXOCr-T8LU'}, tree.moments[0].id, '2026-11-23T10:00:00.000Z');
+  const workspace = {revision: 1, state: {version: 1, trees: [tree], prefs: {displayName: '시험 계정'}}, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: '2026-11-23T10:00:00.000Z'};
+  // 회청색으로 레터박싱된 가로 썸네일: 가운데에만 세로 영상이 있는 실제 실패 조건.
+  const thumb = '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#a24e75"/><stop offset=".5" stop-color="#edb24d"/><stop offset="1" stop-color="#783e83"/></linearGradient></defs><rect width="480" height="360" fill="#465267"/><rect x="138.75" width="202.5" height="360" fill="url(#g)"/><circle cx="240" cy="130" r="53" fill="#e4f5ed"/><path d="M170 320 L240 195 L310 320" fill="#e14b60"/></svg>';
+  const server = await serve(), base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({headless: true});
+  try {
+    for (const theme of ['garden', 'night']) for (const width of [1440, 390]) {
+      const ctx = await browser.newContext({viewport: {width, height: width === 390 ? 844 : 900}, reducedMotion: 'reduce', deviceScaleFactor: 1});
+      try {
+        await ctx.addInitScript(t => {
+          localStorage.setItem('lt41.theme', t);
+          localStorage.setItem('lt41.tips.firstTree', '1');
+          localStorage.setItem('lt41.home.cards', 'mine');
+        }, theme);
+        await ctx.route('**/*', r => {
+          const url = new URL(r.request().url());
+          if (url.hostname === 'i.ytimg.com') return url.pathname.endsWith('/hqdefault.jpg')
+            ? r.fulfill({status: 200, contentType: 'image/svg+xml', body: thumb}) : r.abort();
+          if (url.origin !== base) return r.abort();
+          if (url.pathname === '/api/workspace') return r.fulfill({status: 200, json: workspace});
+          if (url.pathname === '/api/community/stats') return r.fulfill({status: 200, json: {trees: 8, moments: 21}});
+          if (url.pathname.startsWith('/api/')) return r.fulfill({status: 200, json: {ok: true, items: []}});
+          return r.continue();
+        });
+        const page = await ctx.newPage();
+        await page.goto(base + '/v41/?account=1#home', {waitUntil: 'load'});
+        await page.waitForFunction(() => window.LT41?.trees?.length === 1, null, {timeout: 15000});
+        const media = page.frameLocator('#view').locator('.recent-media.vertical');
+        await media.locator('.recent-thumb').waitFor({state: 'visible', timeout: 15000});
+        await page.waitForFunction(() => {
+          const m = document.querySelector('#view')?.contentDocument?.getElementById('orbit')?.shadowRoot?.querySelector('.recent-media.vertical');
+          return m?.dataset.recentState === 'ready' && m.querySelector('img')?.naturalWidth > 0;
+        }, null, {timeout: 15000});
+        const geometry = await page.evaluate(() => {
+          const m = document.querySelector('#view').contentDocument.getElementById('orbit').shadowRoot.querySelector('.recent-media.vertical');
+          const layer = m.querySelector('.lt-video-thumb-backdrop');
+          const pre = getComputedStyle(layer), r = m.getBoundingClientRect(), b = layer.getBoundingClientRect();
+          return {media: [r.width, r.height], background: {width:b.width,height:b.height,fit:pre.objectFit,hidden:layer.getAttribute('aria-hidden')}};
+        });
+        assert.equal(geometry.background.fit,'cover','세로 썸네일 배경이 있다');
+        assert.equal(geometry.background.hidden,'true','흐림 층은 장식이다');
+        assert.ok(geometry.background.width >= geometry.media[0] && geometry.background.height >= geometry.media[1], '흐림 층이 미디어 칸 전체를 덮는다: ' + JSON.stringify(geometry));
+        for (const playing of [false, true]) {
+          if (playing) {
+            await media.locator('[data-recent-play]').click();
+            // 첫 화면의 재생 단추는 카드 위에 전체 미디어 뷰어를 연다.
+            await media.locator('.recent-frame').waitFor({state: 'attached', timeout: 10000});
+            assert.equal(await page.frameLocator('#view').locator('#mediaViewerHome').getAttribute('aria-hidden'), 'true', '재생 뷰어가 열린다');
+          }
+          if (process.env.LT_1084_CAPTURE_DIR) await page.screenshot({path: join(process.env.LT_1084_CAPTURE_DIR, `${playing ? 'playing' : 'after'}-${width}-${theme}.png`), animations: 'disabled'});
+          const snap = await media.screenshot({animations: 'disabled'});
+          const pixels = await page.evaluate(async data => {
+            const bmp = await createImageBitmap(await (await fetch('data:image/png;base64,' + data)).blob());
+            const canvas = new OffscreenCanvas(bmp.width, bmp.height), cx = canvas.getContext('2d');
+            cx.drawImage(bmp, 0, 0);
+            const rgba = cx.getImageData(0, 0, bmp.width, bmp.height).data;
+            let gray = 0; const samples = [];
+            for (let y = Math.floor(bmp.height * .4); y < Math.ceil(bmp.height * .6); y++) {
+              for (let x = 5; x < bmp.width - 5; x++) {
+                const i = (y * bmp.width + x) * 4;
+                const [r,g,b] = [rgba[i], rgba[i+1], rgba[i+2]];
+                // 재현 썸네일의 회청색 띠 (#465267) 및 흐림·혼합된 회청색.
+                if (b > r + 5 && g > r + 2 && b > g + 4) {
+                  gray++; if (samples.length < 3) samples.push({x,y,r,g,b});
+                }
+              }
+            }
+            return {gray, samples};
+          }, snap.toString('base64'));
+          console.log('#1084', width, theme, playing ? '재생' : '재생 전', JSON.stringify({geometry, pixels}));
+          assert.equal(pixels.gray, 0, width + ' ' + theme + ' ' + (playing ? '재생' : '재생 전') + ': 미디어 칸의 회청색 픽셀 0 (현재 ' + pixels.gray + ', ' + JSON.stringify(pixels.samples) + ')');
+        }
+        // 공용 책·보드 렌더러도 가로 썸네일의 회색 여백을 다시 노출하지 않는다.
+        if (theme === 'night' && width === 1440) {
+          await page.keyboard.press('Escape');
+          await media.locator('.recent-frame').waitFor({state:'detached', timeout: 3000});
+
+          // 순간 목록과 궤도 카드 상세도 같은 썸네일을 사용한다.
+          await page.evaluate(() => {
+            const root = document.querySelector('#view').contentDocument.getElementById('orbit').shadowRoot;
+            root.querySelector('[data-do=moments]').click();
+          });
+          for (const slot of ['moment-list', 'orbit-detail']) {
+            if (slot === 'orbit-detail') {
+              await page.evaluate(() => {
+                const root = document.querySelector('#view').contentDocument.getElementById('orbit').shadowRoot;
+                root.querySelector('.orbit-dialog[open] [data-next]').click();
+              });
+            }
+            const locator = page.frameLocator('#view').locator(slot === 'moment-list'
+              ? '.orbit-dialog[open] .index-row-thumb.is-vertical'
+              : '.orbit-dialog[open] .detail-vertical-stage');
+            await locator.waitFor({state: 'visible', timeout: 15000});
+            await locator.locator('.lt-video-thumb-backdrop').waitFor({state:'attached'});
+            if (process.env.LT_1084_CAPTURE_DIR) await page.screenshot({path: join(process.env.LT_1084_CAPTURE_DIR, `${slot}-after-${width}-${theme}.png`), animations: 'disabled'});
+            const info = await locator.evaluate(el => {
+              const layer = el.querySelector('.lt-video-thumb-backdrop');
+              return {fit:layer&&getComputedStyle(layer).objectFit, hidden:layer?.getAttribute('aria-hidden')};
+            });
+            assert.deepEqual(info,{fit:'cover',hidden:'true'},slot + ': 장식 배경 사용');
+            const png = await locator.screenshot({animations: 'disabled'});
+            const count = await page.evaluate(async b64 => {
+              const blob = await (await fetch('data:image/png;base64,' + b64)).blob();
+              const bmp = await createImageBitmap(blob), cv = new OffscreenCanvas(bmp.width, bmp.height), cx = cv.getContext('2d');
+              cx.drawImage(bmp, 0, 0);
+              const pix = cx.getImageData(0, 0, bmp.width, bmp.height).data; let gray = 0;
+              for(let y=Math.floor(bmp.height*.4);y<Math.ceil(bmp.height*.6);y++)
+                for(let x=5;x<bmp.width-5;x++){const i=(y*bmp.width+x)*4, r=pix[i],g=pix[i+1],b=pix[i+2];if(b>r+5&&g>r+2&&b>g+4)gray++}
+              return gray;
+            }, png.toString('base64'));
+            console.log('#1084 공용', slot, JSON.stringify({...info, gray: count}));
+            assert.equal(count, 0, slot + ': 미디어 칸 회청색 픽셀 0');
+          }
+          await page.evaluate(() => {
+            const root = document.querySelector('#view').contentDocument.getElementById('orbit').shadowRoot;
+            root.querySelector('.orbit-dialog[open] [data-do=close]').click();
+          });
+          for (const slot of ['book', 'board']) {
+            await page.evaluate(({id, slot}) => { location.hash = 'my/' + slot + '?tree=' + id; }, {id: tree.id, slot});
+            const screenshotSelector = slot === 'book' ? '#rightPage .yt-play.is-remote-vertical' : '.lt-media[data-lt-vertical="1"] .lt-yt-preview';
+            const locator = page.frameLocator('#view').locator(screenshotSelector);
+            // 기존 15초 준비 상한 안에서 요소 표시와 이미지 로딩을 함께 확인한다.
+            const readyDeadline = Date.now() + 15000;
+            await locator.waitFor({state: 'visible', timeout: 15000});
+            const ready = await page.waitForFunction(selector => {
+              // 판정할 때 iframe 안의 현재 요소를 다시 찾아 오래된 DOM 참조를 피한다.
+              const frame = document.getElementById('view'), doc = frame?.contentDocument;
+              const el = doc?.querySelector(selector);
+              const layer = el?.querySelector('.lt-video-thumb-backdrop');
+              const pic = el?.querySelector('img');
+              const css = layer ? doc.defaultView.getComputedStyle(layer) : null;
+              if (!el?.getClientRects().length || !(pic?.naturalWidth > 0) || css?.objectFit !== 'cover') return false;
+              window.__lt1084Tracked = {node: el, frame: frame.contentWindow, document: doc, href: frame.contentWindow.location.href};
+              const r = el.getBoundingClientRect();
+              return {image: pic.currentSrc || '', loaded: true, fit: css.objectFit, width: r.width, height: r.height};
+            }, screenshotSelector, {timeout: Math.max(1, readyDeadline - Date.now())});
+            const info = await ready.jsonValue();
+            if (process.env.LT_1084_CAPTURE_DIR) await page.screenshot({path: join(process.env.LT_1084_CAPTURE_DIR, `${slot}-after-${width}-${theme}.png`), animations: 'disabled'});
+            assert.ok(info.loaded && info.image && info.fit==='cover', slot + ': 세로 썸네일 배경이 이미지로 채워진다');
+            // #1084: 화면 이동 후 보드 미디어가 다시 그려질 수 있다.
+            // 요소가 스크린샷 도중 분리될 때만 현재 iframe에서 다시 찾아 촬영한다.
+            // Playwright 기본 30초 상한을 모든 시도에 합쳐서 적용한다. 고정 대기는 없다.
+            const screenshotDeadline = Date.now() + 30000;
+            let png;
+            for (let attempt = 0; attempt < 3; attempt++) {
+              try {
+                const remaining = Math.max(1, screenshotDeadline - Date.now());
+                png = await page.frameLocator('#view').locator(screenshotSelector).screenshot({animations: 'disabled', timeout: remaining});
+                break;
+              } catch (error) {
+                if (/Element is not attached to the DOM/.test(String(error.message)) && attempt < 2 && Date.now() < screenshotDeadline) {
+                  console.log('#1084 요소 재탐색', JSON.stringify({slot, width, theme, nextAttempt: attempt + 2}));
+                  continue;
+                }
+              const diagnostic = await page.evaluate(slot => {
+                const before = window.__lt1084Tracked;
+                const frame = document.getElementById('view');
+                const doc = frame?.contentDocument;
+                const selector = slot === 'book' ? '#rightPage .yt-play.is-remote-vertical' : '.lt-media[data-lt-vertical="1"] .lt-yt-preview';
+                const matches = doc ? [...doc.querySelectorAll(selector)] : [];
+                const node = before?.node;
+                const now = matches.find(el => el.getClientRects().length > 0) || matches[0];
+                return {
+                  hash: location.hash,
+                  frameUrl: frame?.contentWindow?.location?.href || null,
+                  priorFrameUrl: before?.href || null,
+                  previousConnected: node?.isConnected ?? null,
+                  previousInDocument: doc?.contains(node) ?? null,
+                  previousOwnerIsCurrentDocument: before?.document === doc,
+                  previousFrameIsCurrent: before?.frame === frame?.contentWindow,
+                  previousIsCurrentMatch: matches.includes(node),
+                  matchCount: matches.length,
+                  matchedConnected: now?.isConnected ?? null,
+                  matchedVisible: now ? now.getClientRects().length > 0 : null,
+                  matchedTag: now?.tagName || null,
+                  matchedClass: now?.className || null,
+                  shellDocumentLoaded: document.readyState,
+                  frameDocumentLoaded: doc?.readyState || null
+                };
+              }, slot).catch(e => ({diagnosticError: String(e)}));
+                console.error('#1084 DOM_AT_FAILURE ' + JSON.stringify({slot, width, theme, message: String(error.message).slice(0, 350), ...diagnostic}));
+                throw error;
+              }
+            }
+            const count = await page.evaluate(async b64 => {
+              const blob = await (await fetch('data:image/png;base64,' + b64)).blob();
+              const bmp = await createImageBitmap(blob), cv = new OffscreenCanvas(bmp.width, bmp.height), cx = cv.getContext('2d');
+              cx.drawImage(bmp, 0, 0);
+              const pix = cx.getImageData(0, 0, bmp.width, bmp.height).data; let gray = 0;
+              for(let y=Math.floor(bmp.height*.4);y<Math.ceil(bmp.height*.6);y++)
+                for(let x=5;x<bmp.width-5;x++){const i=(y*bmp.width+x)*4, r=pix[i],g=pix[i+1],b=pix[i+2];if(b>r+5&&g>r+2&&b>g+4)gray++}
+              return gray;
+            }, png.toString('base64'));
+            console.log('#1084 공용', slot, JSON.stringify({...info, gray:count}));
+            assert.equal(count, 0, slot + ': 미디어 칸 회청색 픽셀 0');
+          }
+        }
+        await page.close();
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+});
+
+
+
+test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변수·글자 대비 4.5:1(390·1440 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const mk = (i) => ({ subject: '화면 확인', title: '순간 ' + i, note: '기록', emotion: '설렘', date: '2026-11-01', url: '' });
+  let data = createTree(mk(1), '2026-11-01T00:00:00.000Z');
+  for (let i = 2; i <= 4; i++) data = addMoment(data, mk(i), data.moments[0].id, '2026-11-01T00:00:00.000Z');
+  const workspace = { revision: 1, state: { version: 1, trees: [data], prefs: {} }, subject: '화면확인', writeSubjectBound: true, savedAt: '2026-11-25T00:00:00.000Z' };
+  const screens = [
+    ['서재', '#shelf', 'track32-bookshelf', '#shelf-view-inline button[aria-checked="true"]', '#shelf-view-inline button[aria-checked="false"]'],
+    ['책', '#book', 'track59-sketchbook', '#book-view-toggle button[aria-pressed="true"]', '#book-view-toggle button[aria-pressed="false"]'],
+    ['보드', '#board', 'track58-pinboard', '.boardModeSwitch .modeSwitchBtn[aria-pressed="true"]', '.boardModeSwitch .modeSwitchBtn:not([aria-pressed="true"])'],
+    ['지도', '#network', 'track56-network', '.lt-screen-toolbar .view-switch .pill[aria-pressed="true"]', '.lt-screen-toolbar .view-switch']
+  ];
+  const roleFn = roleStyleFn.toString();
+  const pairs = [];
+  try {
+    for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
+      await ctx.addInitScript(({ theme, id }) => {
+        localStorage.setItem('lt41.theme', theme);
+        try { } catch {}
+      }, { theme, id: data.id });
+      await ctx.route('**/*', (route) => {
+        const u = new URL(route.request().url());
+        if (u.origin !== base) return route.abort();
+        if (u.pathname === '/api/workspace') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) });
+        if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
+        if (/youtube|ytimg|googlevideo/.test(u.host)) return route.abort();
+        return route.continue();
+      });
+      try {
+        const page = await ctx.newPage();
+        await page.goto(base + '/v41/?account=1#home', { waitUntil: 'load' });
+        await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+        const label = `${width}·${theme}`;
+        if (width === 390) {
+          const shellLook = await page.evaluate(new Function('selectors', 'return (' + roleFn + ')(selectors);'), ['.tree-frame .tree-views>button[aria-current="true"]', '.tree-frame .tree-views>button[aria-current="false"]']);
+          assertOutlinePair(assert, pairs, label + '·머리줄 탭', shellLook.vars, shellLook.looks['.tree-frame .tree-views>button[aria-current="true"]'], shellLook.looks['.tree-frame .tree-views>button[aria-current="false"]'], '--lt-role-line');
+        }
+        for (const [name, hash, file, selected, idle] of screens) {
+          await page.evaluate((h) => { location.hash = h; }, hash);
+          await page.waitForFunction((f) => [...document.querySelectorAll('#stage iframe')].some((el) => !el.hidden && el.contentWindow?.location?.href.includes(f)), file, { timeout: 20000 });
+          const frame = await (await page.$('#view:not([hidden])')).contentFrame();
+          const look = await frame.evaluate(new Function('selectors', 'return (' + roleFn + ')(selectors);'), [selected, idle]);
+          assertOutlinePair(assert, pairs, label + '·' + name, look.vars, look.looks[selected], look.looks[idle], '--lt-role-line');
+        }
+        await page.evaluate(() => document.getElementById('share-panel').showModal());
+        const share = await page.evaluate(new Function('selectors', 'return (' + roleFn + ')(selectors);'), ['#share-steps li[data-state="current"]', '#share-steps li[data-state="todo"]']);
+        assertRolePair(assert, pairs, label + '·공유 감상', share.vars, share.looks['#share-steps li[data-state="current"]'], share.looks['#share-steps li[data-state="todo"]'], '--lt-role-line');
+        await page.evaluate(() => document.getElementById('share-panel').close());
+        if (width === 390) { await page.locator('#mobile-more').click(); await page.locator('#header-overflow button.lt-discover-item').click(); } else await page.locator('#community-menu').click();
+        const explore = await page.evaluate(new Function('selectors', 'return (' + roleFn + ')(selectors);'), ['#community-tab-trees', '#community-tab-moments']);
+        assertOutlinePair(assert, pairs, label + '·둘러보기', explore.vars, explore.looks['#community-tab-trees'], explore.looks['#community-tab-moments']);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); server.close(); }
+  assert.ok(pairs.length >= 24, `역할 색 검사 24쌓 — 실제 ${pairs.length}`);
+});

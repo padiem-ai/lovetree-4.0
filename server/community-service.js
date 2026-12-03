@@ -32,6 +32,14 @@ const TAG_MOMENT_LIMIT=30;
 // #1025 1단계 '순간' 보기 — 한 번에 내려주는 세로 순간 상한(요청으로 늘리지 않는다).
 const MOMENT_FEED_LIMIT=30;
 const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
+// #1918 40번: 그만 보기 항목의 종류와 아이디 검사 — 기록자 아이디는 소문자, 나머지는 있는 그대로(길이만 본다).
+const VIEWER_HIDE_KINDS=new Set(['tree','moment','owner']);
+function viewerHideKey(kind,value){
+  if(!VIEWER_HIDE_KINDS.has(kind))throw new ApiError(400,'invalid_hide_kind','숨길 종류가 올바르지 않아요.');
+  const key=kind==='owner'?String(value??'').trim().toLowerCase():String(value??'').trim();
+  if(!key||key.length>(kind==='owner'?64:256))throw new ApiError(400,'invalid_hide_id','숨길 항목을 알 수 없어요.');
+  return key;
+}
 // #1443 1단계 개인 페이지 — 트리 목록은 둘러보기 주인 목록(#1873)을 쪽 단위로 이어 읽고, 최근 순간은 6개만 준다.
 const PERSON_TREE_PAGES=5,PERSON_MOMENT_LIMIT=6;
 const PERSON_VIEWS=new Set(['book','board','network']);
@@ -106,7 +114,7 @@ function clientKey(request){const value=String(request?.headers?.['idempotency-k
 // 본문·작성자·권한을 내보내지 않는다(답글은 그 아래에 그대로 보인다).
 function publicComment(row,viewer,canModerate=false,ownerId=null){const removed=row.status==='deleted';const mine=!removed&&!!viewer&&row.subjectId===viewer;const isOwner=!removed&&!!ownerId&&row.subjectId===ownerId;const edited=!removed&&!!(row.editedAt||(row.updatedAt&&row.createdAt&&String(row.updatedAt)>String(row.createdAt)));return {id:row.id,parentId:row.parentId||'',deleted:removed,body:removed?'':row.body,createdAt:row.createdAt,updatedAt:row.updatedAt,edited,mine,canDelete:removed?false:mine||canModerate,canEdit:removed?false:mine,isOwner,authorLabel:removed?'':mine?'나':'기록한 사람'};}
 
-export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null}){
+export function createCommunityService({communityRepo,shareRepo,workspaceRepo,visibilityRepo=null,productId,admin=null,stageIndex=null,stageVoteRepo=null,sameMomentRepo=null,now=()=>Date.now(),makeId=()=>randomUUID(),signupAtFor=null,random=Math.random,validateDocument=readStoredDocument,rateLimiter=null,handleRepo=null,discoverListing=null,followRepo=null,readVisit=null}){
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
@@ -190,6 +198,9 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   return age >= 7*24*60*60*1000;
  }
  const tooNew=()=>new ApiError(403,'vote_too_new','가입하고 7일이 지나면 투표할 수 있어요.');
+  // #1918 3번: 담기 표가 '많이 담긴 순'·'이번 주 N명'에 세지는지 — 던진 때의 가입 경과로 정한다.
+  // 가입 연결이 없는 조립(기존 시험)은 센다. 무대 투표의 7일 게이트(publicStage 쪽)와는 별개다.
+  const countsForRanking=async subjectId=>!signupAtFor||await oldEnoughToVote(subjectId);
  function publicStage(result){
   if(!result)throw new ApiError(404,'stage_not_found','공개 무대를 찾을 수 없어요.');
   return result;
@@ -537,24 +548,26 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    return {items:found.slice(0,want),total:found.length,groups};
   },
   // 담기 = 트리 투표(#824 대표 결정). 켤 때만 두 일을 한다:
-  // ① 가입 7일 게이트 — 가입일(첫 로그인 시각)이 7일 미만이면 막는다(403 vote_too_new).
-  //    가입일을 못 읽으면(행 없음·미연결) 보수적으로 신규와 같이 막는다 — 뚫리는 쪽으로 잘못 나가지 않게.
-  //    signupAtFor 가 아예 연결되지 않은 조립(기존 시험)에서는 게이트가 꺼진다 — 운영 조립(index.js)은 항상 연결한다.
-  // ② 즐겨찾기 행 + 투표 표 기록 — 표는 append-only(1인 1표 영구, 재담기도 새 표 아님).
-  // 해제는 자유 — 즐겨찾기 행만 지고, 표는 남는다.
-  async favorite(subjectId,shareId,enabled){
-   await activeShare(shareId,subjectId);await rate(subjectId,'favorite',40);
-   if(enabled){
-    if(signupAtFor && !await oldEnoughToVote(subjectId))throw tooNew();
-    await communityRepo.setFavorite({productId,shareId,subjectId,enabled:true});
-    await communityRepo.recordVote({productId,targetKind:'tree',targetId:shareId,subjectId});
+   // ① 즐겨찾기 행 + 투표 표 기록 — 표는 append-only(1인 1표 영구, 재담기도 새 표 아님).
+   // ② #1918 3번(2026-12-02 CTO 결정): 가입 첫날부터 담기는 저장한다. 가입 7일이 안 된 때 던진 표는
+   //    counted=false로 남아 '많이 담긴 순'·'이번 주 N명'에 세지 않는다(던진 때 기준 — 7일이 지나도 그대로).
+   //    가입일을 못 읽으면(행 없음·미연결) 보수적으로 세지 않는다. signupAtFor 가 아예 연결되지 않은 조립은 센다.
+   // 해제는 자유 — 즐겨찾기 행만 지고, 표는 남는다.
+   async favorite(subjectId,shareId,enabled){
+    await activeShare(shareId,subjectId);await rate(subjectId,'favorite',40);
+    let counted=null;
+    if(enabled){
+     counted=await countsForRanking(subjectId);
+     await communityRepo.setFavorite({productId,shareId,subjectId,enabled:true});
+     await communityRepo.recordVote({productId,targetKind:'tree',targetId:shareId,subjectId,counted});
    }else{
     await communityRepo.setFavorite({productId,shareId,subjectId,enabled:false});
    }
    const stats=await communityRepo.stats({productId,shareId,viewerSubjectId:subjectId});
    const voted=await communityRepo.hasVoted({productId,targetKind:'tree',targetId:shareId,subjectId});
    const weeklyFavorites=(await communityRepo.weeklyVoteCounts({productId,targetKind:'tree',...votingWeek()}))[shareId]||0;
-   return {...projectPublicStats(stats),voted,weeklyFavorites};
+   // counted: 이번 담기가 순위·이번 주 수에 세지는지(해제 때는 null). 화면이 가입 7일 안내를 고르는 데 쓴다.
+   return {...projectPublicStats(stats),voted,weeklyFavorites,counted};
   },
   async favorites(subjectId){return communityRepo.listFavorites({productId,subjectId});},
   async react(subjectId,shareId,enabled,kind='heart'){
@@ -572,11 +585,21 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
    return projectPublicStats(await communityRepo.stats({productId,shareId,viewerSubjectId}));
   },
   async comments(shareId,viewerSubjectId){
+   return (await service.commentsPage(shareId,viewerSubjectId)).comments;
+  },
+  // #1918 15번: 댓글은 최신 50개씩 나눠 준다. nextBefore 를 주면 그 시각보다 오래된 댓글을 '이전 댓글 더 보기'로 이어 받는다.
+  async commentsPage(shareId,viewerSubjectId,{before=''}={}){
    const share=await activeShare(shareId,viewerSubjectId);
    // 삭제 단추는 작성자 말고도 그 트리의 주인과 운영자에게 보인다.
    const canModerate=!!viewerSubjectId&&(share.subjectId===viewerSubjectId||await isAdminSubject(viewerSubjectId));
-   const rows=await communityRepo.listComments({productId,shareId,limit:50});
-   return rows.map(row=>publicComment(row,viewerSubjectId,canModerate,share.subjectId));
+   // 쪽 경계는 (작성 시각, 댓글 번호) 짝이다 — 같은 시각의 댓글이 쪽 사이에서 빠지지 않게 한다.
+   const [at='',cid=''] = typeof before==='string' ? before.split('|') : [];
+   const cursorAt=at&&Number.isFinite(Date.parse(at))?new Date(at).toISOString():null;
+   const cursorId=cursorAt&&/^[A-Za-z0-9_-]{1,80}$/.test(cid)?cid:null;
+   const rows=await communityRepo.listComments({productId,shareId,limit:50,before:cursorId?cursorAt:null,beforeId:cursorId});
+   const parents=rows.filter(row=>!row.parentId);
+   const oldest=parents.at(-1)||null;
+   return {comments:rows.map(row=>publicComment(row,viewerSubjectId,canModerate,share.subjectId)),nextBefore:parents.length>=50&&oldest?`${oldest.createdAt}|${oldest.id}`:null};
   },
   async comment(subjectId,shareId,body,key,parentId=null){
    const share=await activeShare(shareId,subjectId,'comment_blocked');
@@ -612,6 +635,33 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   },
   async report(subjectId,shareId,reason,key){await activeShare(shareId);await rate(subjectId,'report',6);const raw=typeof reason==='string'?reason.trim():'';if(raw.length>500)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const text=clean(reason,500);if(!text)throw new ApiError(400,'report_reason_required','신고 이유를 입력해 주세요.');const row=await communityRepo.createReport({productId,reportId:makeId(),shareId,subjectId,reason:text,clientKey:key});return {id:row.id,status:row.status,createdAt:row.createdAt};},
   async block(subjectId,shareId){const share=await activeShare(shareId);if(share.subjectId===subjectId)throw new ApiError(400,'cannot_block_self','내 공개 트리는 차단할 수 없어요.');await communityRepo.blockOwner({productId,blockerSubjectId:subjectId,blockedSubjectId:share.subjectId});return {blocked:true};},
+  // #1918 10번: 차단은 되돌릴 수 있다. 풀면 차단 기록만 지운다(끊긴 팔로우는 되살리지 않는다).
+  async unblock(subjectId,shareId){const share=await activeShare(shareId);await communityRepo.unblockOwner({productId,blockerSubjectId:subjectId,blockedSubjectId:share.subjectId});return {blocked:false};},
+  // 내가 숨긴 공개자 목록 — 응답에는 공개 아이디(handle)만 넣는다(내부 계정 id는 내리지 않는다, #1788).
+  async blockedOwners(subjectId){
+   const subjectIds=await communityRepo.listBlockedSubjects({productId,blockerSubjectId:subjectId});
+   const found=handleRepo?.handlesFor?await handleRepo.handlesFor({productId,subjectIds}):new Map();
+   const items=subjectIds.map(id=>(found instanceof Map?found.get(id):found?.[id])?.handle||'').filter(Boolean).map(handle=>({handle}));
+   return {items};
+  },
+  async unblockHandle(subjectId,handle){
+   const target=await resolvePublicOwner(handle);
+   if(!target)throw new ApiError(404,'owner_not_found','그 기록자를 찾을 수 없어요.');
+   await communityRepo.unblockOwner({productId,blockerSubjectId:subjectId,blockedSubjectId:target});
+   return {blocked:false};
+  },
+  // #1918 40번: 회원의 '그만 보기' 목록은 서버에 둔다(기기가 바뀌어도 같다). 개수로 조용히 버리지 않는다.
+  async viewerHides(subjectId){return {items:await communityRepo.listViewerHides({productId,subjectId})};},
+  async setViewerHide(subjectId,kind,itemId,{title='',at=null}={}){
+   const key=viewerHideKey(kind,itemId);
+   await communityRepo.upsertViewerHide({productId,subjectId,kind,itemId:key,title:clean(title,120),hiddenAt:new Date(Number.isFinite(at)?at:now()).toISOString()});
+   return {ok:true};
+  },
+  async removeViewerHide(subjectId,kind,itemId){
+   await communityRepo.deleteViewerHide({productId,subjectId,kind,itemId:viewerHideKey(kind,itemId)});
+   return {ok:true};
+  },
+  async clearViewerHides(subjectId){await communityRepo.clearViewerHides({productId,subjectId});return {ok:true};},
   async reports(principal){if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');return communityRepo.listReports({productId,limit:100});},
   async moderate(principal,reportId,{status,visibility}){
    if(!admin||await admin.roleFor(principal)!=='admin')throw new ApiError(403,'admin_forbidden','관리자 권한이 필요해요.');
@@ -675,6 +725,20 @@ export function createCommunityService({communityRepo,shareRepo,workspaceRepo,vi
   if(cards.some(card=>card.aiTester===true))person.aiTester=true;
   return {person,trees,moments:candidates.slice(0,PERSON_MOMENT_LIMIT).map(entry=>entry.item)};
  };
+ // #1443 2단계: 공개 아이디 하나의 공개 방문은 먼저 이 사람의 공개·차단 규칙으로 찾아 읽는다.
+ // optional readVisit는 운영 share-service와의 순환 import를 피하려고 index에서 주입한다.
+ service.readOwnerVisit=async function readOwnerVisit({handle:requested='',viewer={}}={}){
+  const handle=normalizeHandle(requested);
+  if(!isPublicOwnerHandle(handle))throw personNotFound();
+  const subjectId=await resolvePublicOwner(handle);
+  const viewerSubjectId=typeof viewer.subjectId==='string'?viewer.subjectId:null;
+  if(!subjectId||(viewerSubjectId&&await communityRepo.isBlocked({productId,blockerSubjectId:viewerSubjectId,blockedSubjectId:subjectId})))throw personNotFound();
+  const found=await service.discover({ownerHandle:handle,viewerSubjectId,limit:24});
+  const first=found.items?.[0];
+  if(!first||typeof readVisit!=='function')throw personNotFound();
+  const answer=await readVisit({shareId:first.shareId,visitor:viewer});
+  return {answer,handle,shareId:first.shareId};
+ };
  return service;
 }
 
@@ -727,6 +791,18 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
     :await service.unfollowHandle(who.subjectId,handle);
    return {status:200,body,headers:NO_STORE};
   }
+  // #1443 2단계 방문하기 — 사람 아이디로 공개 트리의 방문 데이터를 읽는다.
+  const ownerVisit=path.match(/^\/api\/public\/people\/([^/]+)\/visit$/);
+  if(ownerVisit&&method==='GET'){
+   const who=await principal(request,false);
+   await rateRequest(rateLimiter,{productId,scope:'owner-visit-read',subjectId:who?.subjectId??null,
+    clientIp:trustedClientIp(request,clientIpTrusted),
+    accountWindows:REQUEST_RATE_LIMITS.visitRead.account,ipWindows:REQUEST_RATE_LIMITS.visitRead.ip});
+   let handle='';
+   try{handle=decodeURIComponent(ownerVisit[1]);}catch{handle='';}
+   const result=await service.readOwnerVisit({handle,viewer:who?.subjectId?{subjectId:who.subjectId}: {}});
+   return {status:200,body:result.answer.body,headers:NO_STORE};
+  }
   // #1443 개인 페이지 — 로그인 없이 읽는다. 로그인했으면 차단 관계를 양쪽으로 적용한다. 없는 페이지는 모두 같은 404다.
   const person=path.match(/^\/api\/public\/people\/([^/]+)$/);
   if(person&&method==='GET'){
@@ -746,12 +822,25 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||'',followOnly:query.get('scope')==='follow'}),headers:NO_STORE};}
   // #1356 2단계 '내 순간': 로그인 전용. 본인 작업공간의 세로 순간만 준다(타인 지정 인자는 무시).
   if(path==='/api/community/me/moments'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.myMoments(who.subjectId,{limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean)}),headers:NO_STORE};}
+  if(path==='/api/community/me/blocks'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.blockedOwners(who.subjectId),headers:NO_STORE};}
+  // #1918 10번: 숨긴 공개자 풀기 — 공개 아이디로 찾는다.
+  const blockedOwner=path.match(/^\/api\/community\/me\/blocks\/([^/]+)$/);
+  if(blockedOwner&&method==='DELETE'){const who=await principal(request);let handle='';try{handle=decodeURIComponent(blockedOwner[1]);}catch{handle='';}return {status:200,body:await service.unblockHandle(who.subjectId,handle),headers:NO_STORE};}
+  // #1918 40번: 회원의 그만 보기 목록(서버 저장). 기기 목록을 한 번에 더하는 길도 둔다.
+  if(path==='/api/community/me/viewer-hides'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.viewerHides(who.subjectId),headers:NO_STORE};}
+  if(path==='/api/community/me/viewer-hides'&&method==='DELETE'){const who=await principal(request);return {status:200,body:await service.clearViewerHides(who.subjectId),headers:NO_STORE};}
+  const viewerHide=path.match(/^\/api\/community\/me\/viewer-hides\/([^/]+)\/([^/]+)$/);
+  if(viewerHide&&(method==='PUT'||method==='DELETE')){
+   const who=await principal(request);let itemId='';try{itemId=decodeURIComponent(viewerHide[2]);}catch{itemId='';}
+   if(method==='DELETE')return {status:200,body:await service.removeViewerHide(who.subjectId,viewerHide[1],itemId),headers:NO_STORE};
+   const body=jsonBody(request);return {status:200,body:await service.setViewerHide(who.subjectId,viewerHide[1],itemId,{title:typeof body?.title==='string'?body.title:'',at:Number(body?.at)}),headers:NO_STORE};
+  }
   if(path==='/api/community/me/favorites'&&method==='GET'){const who=await principal(request);return {status:200,body:{shareIds:await service.favorites(who.subjectId)},headers:NO_STORE};}
   if(path==='/api/community/admin/reports'&&method==='GET'){const who=await principal(request);return {status:200,body:{reports:await service.reports(who)},headers:NO_STORE};}
   const moderate=path.match(/^\/api\/community\/admin\/reports\/([^/]+)$/);
   if(moderate&&method==='PATCH'){const who=await principal(request),body=jsonBody(request);return {status:200,body:{report:await service.moderate(who,moderate[1],body)},headers:NO_STORE};}
   const comments=path.match(/^\/api\/community\/shares\/([^/]+)\/comments$/);
-  if(comments){if(method==='GET'){const who=await principal(request,false);return {status:200,body:{comments:await service.comments(comments[1],who?.subjectId||null)},headers:NO_STORE};}if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,comments[1],body.body,clientKey(request),body.parentId)},headers:NO_STORE};}}
+  if(comments){if(method==='GET'){const who=await principal(request,false);const page=await service.commentsPage(comments[1],who?.subjectId||null,{before:query.get('before')||''});return {status:200,body:{comments:page.comments,nextBefore:page.nextBefore},headers:NO_STORE};}if(method==='POST'){const who=await principal(request),body=jsonBody(request);return {status:201,body:{comment:await service.comment(who.subjectId,comments[1],body.body,clientKey(request),body.parentId)},headers:NO_STORE};}}
   const socialStats=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/stats$/);
   if(socialStats&&method==='GET'){
    const who=await principal(request,false);
@@ -766,7 +855,7 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
    return {status:200,body,headers:NO_STORE};
   }
   const action=path.match(/^\/api\/community\/shares\/([^/]+)\/(favorite|reaction|report|block)$/);
-  if(action){const who=await principal(request),[,shareId,kind]=action;if(kind==='favorite'&&(method==='PUT'||method==='DELETE'))return {status:200,body:{stats:await service.favorite(who.subjectId,shareId,method==='PUT')},headers:NO_STORE};if(kind==='reaction'&&(method==='PUT'||method==='DELETE')){let reactionKind='heart';if(method==='PUT'){try{const body=jsonBody(request);reactionKind=(body&&typeof body==='object'&&typeof body.kind==='string'&&body.kind.trim()!==''?body.kind.trim():'heart');}catch{reactionKind='heart';}}else{const q=String(request?.query?.get?.('kind')||'').trim();reactionKind=q||'heart';}return {status:200,body:{stats:await service.react(who.subjectId,shareId,method==='PUT',reactionKind)},headers:NO_STORE};}if(kind==='report'&&method==='POST'){const body=jsonBody(request);return {status:201,body:{report:await service.report(who.subjectId,shareId,body.reason,clientKey(request))},headers:NO_STORE};}if(kind==='block'&&method==='POST')return {status:200,body:await service.block(who.subjectId,shareId),headers:NO_STORE};}
+  if(action){const who=await principal(request),[,shareId,kind]=action;if(kind==='favorite'&&(method==='PUT'||method==='DELETE'))return {status:200,body:{stats:await service.favorite(who.subjectId,shareId,method==='PUT')},headers:NO_STORE};if(kind==='reaction'&&(method==='PUT'||method==='DELETE')){let reactionKind='heart';if(method==='PUT'){try{const body=jsonBody(request);reactionKind=(body&&typeof body==='object'&&typeof body.kind==='string'&&body.kind.trim()!==''?body.kind.trim():'heart');}catch{reactionKind='heart';}}else{const q=String(request?.query?.get?.('kind')||'').trim();reactionKind=q||'heart';}return {status:200,body:{stats:await service.react(who.subjectId,shareId,method==='PUT',reactionKind)},headers:NO_STORE};}if(kind==='report'&&method==='POST'){const body=jsonBody(request);return {status:201,body:{report:await service.report(who.subjectId,shareId,body.reason,clientKey(request))},headers:NO_STORE};}if(kind==='block'&&method==='POST')return {status:200,body:await service.block(who.subjectId,shareId),headers:NO_STORE};if(kind==='block'&&method==='DELETE')return {status:200,body:await service.unblock(who.subjectId,shareId),headers:NO_STORE};}
   throw new ApiError(404,'not_found','요청을 찾을 수 없어요.');
  }
  return async request=>{try{return await handle(request);}catch(error){if(error instanceof ApiError)return {status:error.status,body:{error:{code:error.code,message:error.message,...(error.details||{})}},headers:retryAfterHeaders(NO_STORE,error)};logServerError(error,'lovetree-community');return {status:500,body:{error:{code:'internal_error',message:'서버에서 처리하지 못했어요.'}},headers:NO_STORE};}};

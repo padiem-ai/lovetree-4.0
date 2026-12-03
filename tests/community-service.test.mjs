@@ -218,7 +218,7 @@ test('favorites and reactions are authenticated, idempotent and remain outside w
  assert.equal(JSON.stringify(stored.doc).includes('favorites'),false);assert.equal(JSON.stringify(stored.doc).includes('reaction'),false);
 });
 
-// 담기 = 트리 투표(#824 대표 결정): 1인 1표 영구 + 가입 7일 게이트.
+// 담기 = 트리 투표(#824 대표 결정): 1인 1표 영구. 가입 7일은 저장을 막지 않고 순위 집계만 가른다(#1918 3번).
 test('담기는 표를 남긴다 — 재담기에도 표는 하나고 응답에 표 유무·이번 주 수가 있다',async()=>{
  const DAY=24*60*60*1000,NOW=Date.UTC(2026,10,1); // 2026-11-01(일) — 이번 주는 10-26(월) 00:00 KST 시작
  const signupAtFor=async({subjectId})=>new Date(NOW-8*DAY).toISOString(); // bob: 가입 8일째 → 투표 가능
@@ -236,27 +236,29 @@ test('담기는 표를 남긴다 — 재담기에도 표는 하나고 응답에 
  assert.equal(await communityRepo.hasVoted({productId:PRODUCT,targetKind:'tree',targetId:shareId,subjectId:'bob'}),true);
 });
 
-test('가입 7일 미만은 담기(투표)가 막힌다 — 403 vote_too_new, 안내 문구는 대표 결정 그대로',async()=>{
- const DAY=24*60*60*1000,NOW=Date.UTC(2026,10,1);
- const cases=[
-  {label:'가입 3일째',at:new Date(NOW-3*DAY).toISOString()},
-  {label:'가입 6일 23시간',at:new Date(NOW-7*DAY+60*1000).toISOString()},
-  {label:'가입일을 못 읽음(행 없음)',at:null}
- ];
- for(const c of cases){
-  const signupAtFor=async({subjectId})=>c.at;
-  const {handle,communityRepo}=await setup({signupAtFor}),shareId='s'.repeat(24);
-  const res=await call(handle,'PUT',`/api/community/shares/${shareId}/favorite`,{account:'bob'});
-  assert.equal(res.status,403,c.label);
-  assert.equal(res.body.error?.code,'vote_too_new',c.label);
-  assert.equal(res.body.error?.message,'가입하고 7일이 지나면 투표할 수 있어요.',c.label);
-  assert.equal(await communityRepo.hasVoted({productId:PRODUCT,targetKind:'tree',targetId:shareId,subjectId:'bob'}),false,c.label+': 표도 남지 않는다');
-  const list=await call(handle,'GET','/api/community/shares');
-  assert.equal(list.body.items[0].stats.favorites,0,c.label+': 즐겨찾기도 남지 않는다');
- }
- // 경계: 정확히 7일째 되는 순간부터는 통과한다
- const boundary=await setup({signupAtFor:async()=>new Date(NOW-7*DAY).toISOString()}),shareId='s'.repeat(24);
- assert.equal((await call(boundary.handle,'PUT',`/api/community/shares/${shareId}/favorite`,{account:'bob'})).status,200,'7일째 되면 투표할 수 있다');
+test('가입 7일 미만도 담기는 저장된다 — 표는 남지만 던진 때 기준으로 순위·이번 주 수에서 뺀다(#1918 3번)',async()=>{
+  const DAY=24*60*60*1000,NOW=Date.UTC(2026,10,1);
+  const cases=[
+   {label:'가입 3일째',at:new Date(NOW-3*DAY).toISOString()},
+   {label:'가입 6일 23시간',at:new Date(NOW-7*DAY+60*1000).toISOString()},
+   {label:'가입일을 못 읽음(행 없음)',at:null}
+  ];
+  for(const c of cases){
+   const signupAtFor=async({subjectId})=>c.at;
+   const {handle,communityRepo}=await setup({signupAtFor}),shareId='s'.repeat(24);
+   const res=await call(handle,'PUT',`/api/community/shares/${shareId}/favorite`,{account:'bob'});
+   assert.equal(res.status,200,c.label);
+   assert.equal(res.body.stats.voted,true,c.label+': 담기 표는 남는다');
+   assert.equal(res.body.stats.weeklyFavorites,0,c.label+': 던진 때 7일 미만이면 이번 주 수에 세지 않는다');
+   assert.equal(await communityRepo.hasVoted({productId:PRODUCT,targetKind:'tree',targetId:shareId,subjectId:'bob'}),true,c.label);
+   const list=await call(handle,'GET','/api/community/shares');
+   assert.equal(list.body.items[0].stats.favorites,1,c.label+': 즐겨찾기 행은 그대로 남는다');
+  }
+  // 경계: 정확히 7일째 던진 표부터는 센다
+  const boundary=await setup({signupAtFor:async()=>new Date(NOW-7*DAY).toISOString()}),shareId='s'.repeat(24);
+  const counted=await call(boundary.handle,'PUT',`/api/community/shares/${shareId}/favorite`,{account:'bob'});
+  assert.equal(counted.status,200,'7일째 되면 투표가 세진다');
+  assert.equal(counted.body.stats.weeklyFavorites,1);
 });
 
 test('이번 주 표 수는 주 시작(월요일 0시 KST) 이후만 센다',async()=>{
@@ -1551,6 +1553,50 @@ test('#1443 개인 페이지: 공개한 것만 허용 목록으로, 없는 아�
  assert.equal((await read('new_keeper')).status,200);
 });
 
+
+test('#1443 2단계 방문: 사람 아이디의 공개 트리를 좁게 읽고 주인 테마·차단·방문 수 계약을 고정한다',async()=>{
+ const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
+ const tree=sampleTree();
+ // 공개하지 않은 트리와 그 순간은 방문 응답 어디에도 나오지 않는다.
+ const hiddenTree={...sampleTree(),id:'hidden-tree',title:'비공개 트리',moments:[{...sampleTree().moments[0],id:'hidden-moment',title:'비공개 순간'}]};
+ await workspace.write(principal('alice'),{state:{version:1,trees:[tree,hiddenTree],prefs:{theme:'garden',displayName:'실명홍길동'}},expectedRevision:0,clientKey:'visit-owner-fixture'});
+ const shareId='visit-owner-000000000001';
+ const shareRepo=createMemoryShareRepo();
+ await shareRepo.create({productId:PRODUCT,shareId,subjectId:'alice',treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book',momentCount:3});
+ const discoverRepo=createMemoryTreeDiscoverRepo();
+ await discoverRepo.set({productId:PRODUCT,subjectId:'alice',treeId:tree.id,discover:true});
+ const visibilityRepo={get:async()=>({visibility:'public'})};
+ const communityRepo=createMemoryCommunityRepo({isPrivateTree:()=>false,isDiscoverOn:(p,s,t)=>discoverRepo.isOn(p,s,t)});
+ communityRepo.seedShares([{productId:PRODUCT,shareId,subjectId:'alice',treeId:tree.id,status:'active',momentCount:3,view:'book',createdAt:CLOCK}]);
+ const baseList=communityRepo.listDiscoverableSummaries.bind(communityRepo),scopes=[];
+ communityRepo.listDiscoverableSummaries=async input=>{scopes.push(input);return baseList(input);};
+ const handleRepo={get:async()=>({handle:'owner_fan'}),handlesFor:async()=>new Map([['alice',{handle:'owner_fan'}]]),subjectForHandle:async({handle})=>handle==='owner_fan'?'alice':null};
+ const visitService=createShareService({shareRepo,workspaceRepo,visibilityRepo,discoverRepo,communityRepo,admin:{roleFor:async()=>null},handleRepo,productId:PRODUCT});
+ const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,discoverRepo,visibilityRepo,stageVoteRepo:{resolveMoment:async()=>null},handleRepo,productId:PRODUCT,readVisit:input=>visitService.readVisit(input.shareId,input.visitor)});
+ const handle=createCommunityHandler({service,productId:PRODUCT,authenticate:async request=>{if(!request.headers?.account)throw new ApiError(401,'unauthenticated','login');return principal(request.headers.account);}});
+ const result=await call(handle,'GET','/api/public/people/owner_fan/visit');
+ assert.equal(result.status,200);
+ assert.equal(result.body.visit.shareId,shareId);
+ assert.equal(result.body.visit.prefs.theme,'garden','주인 서버 설정(공개 허용된 테마 id)을 사용');
+ assert.ok(!('visits' in (result.body.stats||{})),'방문 수는 공개 응답에서 뺀다');
+ assert.equal(result.body.visit.prefs.displayName,undefined);
+ assert.deepEqual(scopes.map(scope=>({owner:scope.ownerSubjectId,viewer:scope.viewerSubjectId})),Array(scopes.length).fill({owner:'alice',viewer:null}), '주인 후보만 좁게 읽는다');
+ assert.ok(!JSON.stringify(result.body).includes('실명홍길동'));
+ assert.ok(!JSON.stringify(result.body).includes('비공개 트리'),'공개하지 않은 트리는 방문 응답에 없다');
+ assert.ok(!JSON.stringify(result.body).includes('비공개 순간'),'공개하지 않은 트리의 순간도 방문 응답에 없다');
+ // 방문 읽기 길은 읽기만 한다 — 쓰기 메서드는 공개 응답을 바꾸지 못한다.
+ for(const method of ['POST','PUT','PATCH','DELETE']){
+  const rejected=await call(handle,method,'/api/public/people/owner_fan/visit',{account:'visitor'});
+  assert.ok(rejected.status>=400,method+' 는 방문 읽기 길에서 거절한다');
+ }
+ for(const [blocker,blocked] of [['blocked-viewer','alice'],['alice','blocked-other']])await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:blocker,blockedSubjectId:blocked});
+ assert.equal((await call(handle,'GET','/api/public/people/owner_fan/visit',{account:'alice'})).status,200,'본인 아이디에 차단 관계가 없으면 공개 트리는 읽는다');
+ for(const [account,h] of [[undefined,'missing_owner'],['blocked-viewer','owner_fan'],['blocked-other','owner_fan']]){
+  const response=await call(handle,'GET','/api/public/people/'+h+'/visit',{account});
+  assert.equal(response.status,404,h+' / '+account);
+  assert.deepEqual(response.body,{error:{code:'person_not_found',message:'없는 페이지예요.'}});
+ }
+});
 // #1918 36번: '이 트리 순간만 보기'는 화면과 같은 트리 길 순서(orderTreeMoments)로 준다. 예전에는 섞어 주어서 세로 영상이 13개 이상이면
 // 화면이 묶음마다 다시 줄 세우다 순간을 건너뛰고 공감이 다른 순간으로 갔다. exclude로 받은 다음 묶음은 그 자리에서 이어진다.
 test('#1918 36번 이 트리만: 13개가 넘는 트리도 트리 길 순서로 주고, exclude로 받은 다음 묶음이 그대로 이어진다',async()=>{
