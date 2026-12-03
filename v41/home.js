@@ -5,9 +5,7 @@ import { MSG, isShellMessage } from '../public/v41/frame-messages.mjs';
 import {mountOrbit,ORBIT_EXAMPLE} from '../src/views/orbit.js';
 import {homeCardsPlan,readHomeCardsMode} from './home-cards.js';
 import {HOME_ORBIT_LIMIT, ltDateStyle, dateStyleOf, shouldReloadForDateStyle, shouldAutoLoadHomeYoutube} from './home-moments.js';
-import {fetchPopularCards} from './home-popular.js'
-import {createCommunityApi} from '../public/v41/community-api.mjs';
-import {tryOn,TRY_KEY} from '../public/v41/try-flags.mjs';
+import {fetchPopularCards} from './home-popular.js';
 import {createHomeActions} from './home-actions.js';
 import {homePresentation} from './home-presentation.js';
 import {readHomeTitleHint} from '../public/v41/home-title-state.mjs';
@@ -17,7 +15,7 @@ import {readTitleDisplay, titleDisplayOf, shouldReloadForTitleDisplay, formatDis
 import {localDateOnly} from '../public/v41/local-date.mjs';
 import {momentListEntries, momentListTrees, momentHeadTitle} from './moment-list.js';
 import {momentExternalView, momentConnections, treeChipView} from '../public/v41/moment-detail.mjs';
-import {youtubeIdFrom,isVerticalMoment,youtubeStageThumbUrl} from '../public/v41/youtube-id.mjs';
+import {youtubeIdFrom,isVerticalMoment} from '../public/v41/youtube-id.mjs';
 import {setThumbnailCandidates,thumbnailCandidates} from '../public/v41/thumb-fallback.mjs';
 import {fetchVideoMetadata} from '../public/v41/video-title.mjs';
 import {fetchVideoStatus,readVideoStatusCache} from '../public/v41/video-status.mjs';
@@ -684,24 +682,6 @@ const labels=new MutationObserver(()=>{const b=dialog.querySelector('[data-do=bo
 labels.observe(dialog,{childList:true,subtree:true});
 addEventListener('pagehide',()=>labels.disconnect(),{once:true});
 addEventListener('pagehide',()=>orbit(),{once:true});
-
-// #2014 시제품: 넓은 화면(1440 이상)에서만 '오늘 다른 팬들이 반한 순간' 열을 둔다. 첫 그림 뒤 한가한 때 모듈을 불러오고,
-// 그보다 좁은 화면·휴대폰은 모듈도 자료도 요청하지 않는다(요청 0건). 창을 넓혀 1440 이상이 되면 그때 한 번 불러온다.
-// 모듈은 번들 밖 파일(/v41/home-flow.mjs)이다 — 번들 안 동적 불러오기는 묶음을 다시 나눠 좁은 화면 요청을 늘린다.
-// 시험 보기 스위치(#2017): 주소에 ?try=home-flow 를 붙여 연 브라우저에서만 켠다. 꺼져 있으면 넓은 화면에서도 모듈·자료를 요청하지 않는다.
-// 셸이 스위치를 이 화면보다 늦게 기억해도 켜지도록 저장소 변경을 듣는다.
-const wideHome=globalThis.matchMedia?.('(min-width:1440px)');
-let homeFlowStarted=false;
-function startHomeFlow(){
- if(homeFlowStarted||!wideHome?.matches||!tryOn('home-flow',window))return;
- homeFlowStarted=true;
- const flowModule='/v41/home-flow.mjs';
- const run=()=>import(/* @vite-ignore */flowModule).then(flow=>flow.mountHomeFlow({api:createCommunityApi(),thumbUrl:youtubeStageThumbUrl})).catch(()=>{homeFlowStarted=false;});
- if(typeof requestIdleCallback==='function')requestIdleCallback(run,{timeout:2500});else setTimeout(run,600);
-}
-if(document.readyState==='complete')startHomeFlow();else addEventListener('load',startHomeFlow,{once:true});
-wideHome?.addEventListener?.('change',startHomeFlow);
-addEventListener('storage',event=>{if(event.key===TRY_KEY)startHomeFlow();});
 
 // #1535: only a successfully mounted home clears the one-shot recovery marker.
 window.LT41DeployRecovery?.ready();
