@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
@@ -90,5 +91,5 @@ test('#1583 첫 순간 안내·테마 초점선은 카드와 키보드 조작을
   }
   if(captures)await writeFile(join(captures,'measurements.json'),JSON.stringify(records,null,2));
   if(!measureOnly)assert.deepEqual(failures,[],failures.join('\n'));
- }finally{await browser.close();await new Promise(ok=>server.close(ok));}
+ }finally{await closeAll(()=>browser.close(),()=>closeServer(server));}
 });

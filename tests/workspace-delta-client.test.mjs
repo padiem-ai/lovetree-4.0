@@ -14,6 +14,7 @@ import { createTree, addMoment, validateState, EMPTY_STATE, MAX_TREES } from '..
 import { guardWorkspaceState, repairTreeForRead, workspaceSkeletonOk } from '../public/v41/workspace-guard.mjs';
 import { serializeState, diffStateByTree, treeJson } from '../public/v41/state-serial.mjs';
 import { readCachedWorkspace } from '../public/v41/workspace-cache.mjs';
+import { timingRatio, countRatio } from './helpers/timing-ratio.mjs';
 
 /**
  * 보유 저장 클라이언트 규칙(#1815 1차) 시험.
@@ -272,16 +273,14 @@ test('#1871 가드: 트리 수가 늘어도 검증 횟수가 트리 수에 비�
     for (let n = 0; n < 40; n += 1) tree = addMoment(tree, { ...baseFields, title: `순간 ${n}`, relation: '이어서' }, tree.moments[0].id, CLOCK);
     return tree;
   });
-  const time = count => {
-    const state = { version: 1, trees: trees.slice(0, count), prefs: {} };
-    const started = process.hrtime.bigint();
-    for (let round = 0; round < 3; round += 1) guardWorkspaceState(state);
-    return Number(process.hrtime.bigint() - started);
-  };
-  time(5); // 워밍업
-  const small = time(10), large = time(50);
-  // 트리 5배 → 비례하면 5배 안팎, 제곱이면 25배. 넉넉하게 12배 밑이면 선형이다.
-  assert.ok(large < small * 12, `트리 10개 ${small}ns, 50개 ${large}ns`);
+  const guardOf = list => guardWorkspaceState({ version: 1, trees: list, prefs: {} });
+  const ten = trees.slice(0, 10);
+  // 검증 횟수는 시간과 무관하게 센다: 트리 목록을 읽은 횟수의 비율(선형이면 5배, 제곱이면 25배). 기준 12배 밑이면 선형이다.
+  const counted = countRatio({ small: { fn: guardOf, list: ten }, big: { fn: guardOf, list: trees } });
+  assert.ok(counted.ratio < 12, '트리 10개 ' + counted.smallCount + '회, 50개 ' + counted.bigCount + '회');
+  // 시간은 절대 ms 기준 없이, 같은 실행 안에서 번갈아 잰 중앙값 비율만 본다(기준 12배는 그대로).
+  const timed = timingRatio({ small: () => guardOf(ten), big: () => guardOf(trees) });
+  assert.ok(timed.ratio < 12, '트리 10개 ' + timed.smallMs.toFixed(3) + 'ms, 50개 ' + timed.bigMs.toFixed(3) + 'ms, 비율 ' + timed.ratio.toFixed(2));
 });
 
 test('#1871 델타·직렬화: 트리별 캐시 방식은 기존 JSON 방식과 같은 결과를 낸다', () => {

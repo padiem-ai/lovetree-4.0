@@ -787,6 +787,94 @@ test('#1977-2 최종 파기만 남은 탈퇴는 같은 창에서도, 설정을 �
   } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });
 
+// #1977: 탈퇴가 연결 해제(#1986 상태)나 최종 파기(#2009 상태)에서 멈춘 뒤 세션이 끝나 다시 로그인하고 페이지를 새로 열면,
+// 작업공간 읽기가 401(account_deleted)이라 회원 화면이 열리지 않는다. 그래도 알림의 단추로 계정 탈퇴만 열어 끝낼 수 있어야 한다.
+// 서버 응답은 가짜다. 다시 로그인한 세션의 서버 답(작업공간 401·GET /api/account 의 남은 단계)은 tests/account-deletion.test.mjs 가 고정한다.
+test('#1977 다시 로그인해 새로 열어도 알림의 단추로 "탈퇴 이어서 하기"/"마지막 정리 다시 하기"를 끝낼 수 있다', { skip: skip952 || undefined, timeout: 180000 }, async () => {
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    for (const [mode, button, statusText] of [
+      ['unlink', '탈퇴 이어서 하기', '탈퇴가 끝나지 않았어요. 이어서 할까요?'],
+      ['final', '마지막 정리 다시 하기', '탈퇴가 거의 끝났어요. 마지막 정리를 다시 해 주세요.']
+    ]) {
+      const server = await serve({});
+      const base = `http://127.0.0.1:${server.address().port}`;
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      try {
+        let done = false;
+        const posts = [];
+        await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+        await ctx.route('**/api/workspace*', route => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'account_deleted', message: '탈퇴한 계정이라 이 서비스에 접근할 수 없어요.' } }) }));
+        await ctx.route('**/api/account', route => {
+          if (route.request().method() !== 'GET') return route.fallback();
+          if (done) return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'account_deleted' } }) });
+          return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, confirmKind: 'phrase', aiCustomer: false, admin: false, deleted: true, ...(mode === 'unlink' ? { pendingUnlink: true } : { pendingFinal: true }) }) });
+        });
+        await ctx.route('**/api/account/delete', route => {
+          if (route.request().method() !== 'POST') return route.fallback();
+          posts.push(route.request().postDataJSON().confirm);
+          done = true;
+          return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, deleted: true, alreadyDeleted: true, commonAccountDeleted: true }) });
+        });
+        const page = await ctx.newPage();
+        await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
+        // 회원 화면은 열리지 않는다(작업공간 401). 대신 남은 단계를 알리는 알림과 단추가 뜬다.
+        const action = page.locator('#toast .toast-action');
+        await action.waitFor({ state: 'visible', timeout: 15000 });
+        assert.equal(await page.evaluate(() => document.body.dataset.member), 'out', mode + ': 회원 기록은 열리지 않는다');
+        assert.match(await page.textContent('#toast'), new RegExp(statusText.split('.')[0]), mode + ': 알림 글');
+        assert.equal((await action.textContent()).trim(), button, mode + ': 알림 단추 이름');
+        await action.click();
+        await page.waitForFunction(() => document.getElementById('account-settings')?.open, null, { timeout: 5000 });
+        await page.waitForFunction(text => document.getElementById('account-delete-status')?.textContent === text, statusText, { timeout: 8000 });
+        const seen = await page.evaluate(() => ({
+          button: document.getElementById('account-delete').textContent.trim(),
+          tabs: [...document.querySelectorAll('.settings-tabs [role="tab"]')].filter(t => !t.hidden && t.getBoundingClientRect().width > 0).map(t => t.id),
+          hint: document.getElementById('account-confirm-hint').textContent
+        }));
+        assert.equal(seen.button, button, mode + ': 설정 창 단추 이름');
+        assert.deepEqual(seen.tabs, ['settings-tab-account'], mode + ': 계정 탭만 보인다');
+        assert.equal(seen.hint.includes('계정 정보를 확인하지'), false, mode + ': 계정 정보를 못 읽었다는 안내가 없다');
+        // 같은 확인 규칙으로 마친다.
+        await page.fill('#account-confirm', '탈퇴합니다');
+        await page.waitForFunction(() => !document.getElementById('account-delete')?.disabled, null, { timeout: 5000 });
+        await page.evaluate(() => document.getElementById('account-form').requestSubmit());
+        await page.waitForSelector('#lt-confirm[open]');
+        await page.evaluate(() => document.getElementById('lt-confirm-ok').focus());
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => !document.getElementById('account-settings')?.open, null, { timeout: 10000 });
+        assert.deepEqual(posts, ['탈퇴합니다'], mode + ': 한 번 보냈다');
+        await page.waitForFunction(() => (document.getElementById('toast')?.textContent || '').includes('공통 로그인 계정과 인증 세션을 폐기했습니다'), null, { timeout: 5000 });
+      } finally { await ctx.close().catch(() => {}); await new Promise(resolve => server.close(resolve)); }
+    }
+  } finally { await browser.close(); }
+});
+
+test('#1977 탈퇴가 다 끝난 계정이나 그냥 로그아웃한 손님에게는 이어서 하기 알림을 띄우지 않는다', { skip: skip952 || undefined, timeout: 180000 }, async () => {
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    for (const workspaceCode of ['account_deleted', 'unauthenticated']) {
+      const server = await serve({});
+      const base = `http://127.0.0.1:${server.address().port}`;
+      const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      try {
+        let accountReads = 0;
+        await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+        await ctx.route('**/api/workspace*', route => route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: workspaceCode } }) }));
+        // 다 끝난 탈퇴(다른 제품 연결만 남음)는 서버가 401 이다.
+        await ctx.route('**/api/account', route => { accountReads += 1; return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'account_deleted' } }) }); });
+        const page = await ctx.newPage();
+        await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
+        await page.waitForFunction(() => document.body.dataset.member === 'out', null, { timeout: 15000 });
+        await page.waitForTimeout(1500);
+        assert.equal(await page.locator('#toast .toast-action').count(), 0, workspaceCode + ': 이어서 하기 단추가 없다');
+        // api 는 401 에서 로그인 새로 고침 뒤 같은 요청을 한 번 더 보낸다(기존 동작). 물었는지만 잰다.
+        assert.equal(accountReads > 0, workspaceCode === 'account_deleted', workspaceCode + ': 남은 단계는 탈퇴 기록(account_deleted)이 있을 때만 묻는다');
+      } finally { await ctx.close().catch(() => {}); await new Promise(resolve => server.close(resolve)); }
+    }
+  } finally { await browser.close(); }
+});
+
 // #1426: 설정의 '팔로우한 사람' 목록 — 숨긴 기록자 목록(#1972)의 반대 짝. 줄마다 @아이디와 '팔로우 끊기',
 // 누르면 확인 없이 바로 빠지고 되돌리기 알림 한 번으로 다시 잇는다. 로그아웃이면 칸이 보이지 않는다.
 const FOLLOW_PATH = '**/api/community/follows/**';
