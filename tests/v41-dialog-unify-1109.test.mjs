@@ -72,7 +72,7 @@ test('#1697 대상 전역·대화상자 메서드 덮어쓰기가 남지 않는�
   assert.deepEqual(hits, []);
 });
 
-test('#1541 앱 확인 창은 취소 초점·Enter 확인·Esc 취소·바깥 누름 취소를 따른다', {skip: skip || undefined}, async (t) => {
+test('#1541 앱 확인 창은 취소 초점·초점 단추 Enter·Esc 취소·바깥 누름 취소를 따른다', {skip: skip || undefined}, async (t) => {
   if (skip) { t.skip(skip); return; }
   const server = await serve({'/__confirm1541.html': '<!doctype html><meta charset="utf-8"><button id="confirm-opener">열기</button><script src="/v41/confirm-dialog.js"></script>'});
   const browser = await chromium.launch({headless: true});
@@ -83,6 +83,13 @@ test('#1541 앱 확인 창은 취소 초점·Enter 확인·Esc 취소·바깥 �
     await page.evaluate(() => { window.__confirmAnswer = LT41Confirm.ask('Enter 확인'); });
     await page.waitForSelector('#lt-confirm[open]');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'lt-confirm-cancel');
+    // 초점 단추 = Enter 결과: 처음 초점은 취소라 Enter는 취소한다.
+    await page.keyboard.press('Enter');
+    assert.equal(await page.evaluate(() => window.__confirmAnswer), false);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'confirm-opener');
+    await page.evaluate(() => { window.__confirmAnswer = LT41Confirm.ask('Enter 확인'); });
+    await page.waitForSelector('#lt-confirm[open]');
+    await page.evaluate(() => document.getElementById('lt-confirm-ok').focus());
     await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(() => window.__confirmAnswer), true);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'confirm-opener');
@@ -156,6 +163,13 @@ test('#1697 공용 확인 창은 390·1440 밤·정원에서 Enter·Esc와 초�
       await page.waitForSelector('#lt-confirm[open]');
       assert.equal(await page.evaluate(() => history.length), historyBefore + 1, '공용 확인 창도 셸 창 기록을 사용한다');
       assert.equal(await page.evaluate(() => document.activeElement.id), 'lt-confirm-cancel');
+      // 초점 단추 = Enter 결과: 처음 초점은 취소라 Enter는 취소한다.
+      await page.keyboard.press('Enter');
+      assert.equal(await page.evaluate(() => window.__confirmAnswer), false);
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'theme-toggle');
+      await page.evaluate(() => { window.__confirmAnswer = LT41Confirm.ask('Enter 확인'); });
+      await page.waitForSelector('#lt-confirm[open]');
+      await page.evaluate(() => document.getElementById('lt-confirm-ok').focus());
       await page.keyboard.press('Enter');
       assert.equal(await page.evaluate(() => window.__confirmAnswer), true);
       assert.equal(await page.evaluate(() => document.activeElement.id), 'theme-toggle');
