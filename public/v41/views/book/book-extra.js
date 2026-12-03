@@ -1,7 +1,7 @@
 import { MSG, isShellMessage, postViewMessage } from '/v41/frame-messages.mjs';
 // 2026-11-08 책 사용성 1~9 화면 보조. 데이터·저장 계약은 그대로 두고 표시만 바꾼다.
 import {displayTitle,withoutAutoTitle,titleParts,tocTitle,mediaSourceText,editAffordances,embedUrl,connectionLine,readLens,writeLens,detailPlacement,nextMomentMessage,NEXT_PAGE_COPY,NEXT_PAGE_ACTION,treeTitleText,isPrimaryButton,createOverflowRejudge,titleView,formatDisplayDate} from '/v41/book-usability.mjs';
-import {formatRange,youtubeRangeEmbedUrl} from '/v41/domain.mjs';
+import {formatRange,formatTimecode,rangeFields,youtubeRangeEmbedUrl} from '/v41/domain.mjs';
 import {coverChoice,COVER_PALETTE} from '/v41/views/shelf/shelf-model.mjs';
 import {coverMomentFor} from '/v41/views/shelf/shelf-model.mjs';
 import {thumbnailCandidates,thumbFallbackAttrs,coverFallbackAttrs,fallbackCardMarkup,mountThumbFallback,VIDEO_UNAVAILABLE_TEXT} from '/v41/thumb-fallback.mjs';
@@ -244,7 +244,8 @@ function playInline(yt,media){
  const watch=(media&&media.openUrl)?media.openUrl:('https://www.youtube.com/watch?v='+yt.dataset.ytPlay);
  const vertical=host.querySelector('.yt-play')?.dataset.ytVertical==='1';
  mountBookPlayback(host,frame,yt.dataset.ytPlay,watch,vertical);
- if(end>start)host.insertAdjacentHTML('beforeend','<button type="button" class="yt-from-start" data-yt-from-start="'+t(yt.dataset.ytPlay)+'">처음부터 보기</button>');
+ // #1920 17: 구간(또는 저장한 시작)부터 재생했으면 영상 처음부터 다시 볼 길을 둔다.
+ if(start>0||end>start)host.insertAdjacentHTML('beforeend','<button type="button" class="yt-from-start" data-yt-from-start="'+t(yt.dataset.ytPlay)+'"'+(vertical?' data-yt-vertical="1"':'')+'>처음부터 보기</button>');
 }
 document.addEventListener('pointerdown',e=>{
  if(!isPrimaryButton(e))return;
@@ -259,13 +260,15 @@ document.addEventListener('click',e=>{
  const fromStart=e.target.closest?.('[data-yt-from-start]');
  if(fromStart){
   e.preventDefault();e.stopPropagation();
-  const host=fromStart.parentElement;
-  if(!host||host.querySelector('iframe.yt-frame'))return;
-  const videoId=fromStart.dataset.ytFromStart;
-  const frame=document.createElement('iframe');frame.className='yt-frame';frame.src=embedUrl(videoId,0);frame.title='YouTube 영상 재생';
+  // #1920 17: 구간 재생기가 떠 있는 채로 누르는 단추다. 예전에는 '재생기가 있으면 그만'이라 늘 아무 일도 없었다 —
+  // 지금 재생기를 처음(0초)부터 도는 재생기로 바꾼다(mountBookPlayback이 칸을 통째로 갈아 끼워 이 단추도 함께 걷힌다).
+  const host=fromStart.closest('.clipping');
+  if(!host)return;
+  const videoId=fromStart.dataset.ytFromStart,vertical=fromStart.dataset.ytVertical==='1';
+  const frame=document.createElement('iframe');frame.className='yt-frame'+(vertical?' is-vertical':'');frame.src=embedUrl(videoId,0);frame.title='YouTube 영상 재생';
   frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture';frame.allowFullscreen=true;
   frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
-  mountBookPlayback(host,frame,videoId,ytOpenUrl(videoId));
+  mountBookPlayback(host,frame,videoId,ytOpenUrl(videoId),vertical);
   return;
  }
  const noteMore=e.target.closest&&e.target.closest('[data-note-more]');
@@ -392,8 +395,13 @@ momentContent=function(m,compact=false){
    const candidates=thumbnailCandidates(m,{vertical,autoLoad:true});
    const remoteThumb=candidates[0]||defaultThumb;
    const thumbFallback=thumbFallbackAttrs(m,{candidates:candidates.length?candidates:[remoteThumb],vertical,writable:writableBook,videoUnavailable:true,variant:'book',momentId:safe.id});
-   // #584: 단추 이름을 '▶ 재생'으로 줄인다. 시작 시점이 있으면 '▶ 재생 · 1:23'.
-   const label=media.startSeconds?('▶ 재생 · '+media.label.replace('YouTube 링크 · ','')):'▶ 재생';
+   // #1920 17: 재생 구간은 순간에 저장한 시작·끝을 먼저 쓴다(주소의 t= 는 저장한 시작이 없을 때만). 예전에는 주소의 시작만 읽어
+   // 주소에 t= 없이 구간을 저장한 순간이 처음(0초)부터 재생됐다.
+   const range=rangeFields({startSeconds:m.startSeconds,endSeconds:m.endSeconds},safe.url);
+   const playStart=Number.isSafeInteger(range.startSeconds)?range.startSeconds:(Number(media.startSeconds)||0);
+   const playEnd=Number.isSafeInteger(range.endSeconds)&&range.endSeconds>playStart?range.endSeconds:'';
+   // #584: 단추 이름을 '▶ 재생'으로 줄인다. 시작 시점이 있으면 '▶ 재생 · 시작 1:23'.
+   const label=playStart?('▶ 재생 · 시작 '+formatTimecode(playStart)):'▶ 재생';
    /* #635 PR B: 재생 전 칸이 빈 크림 상자(yt-placeholder)였다 — 감상에서 특히 티가 났다.
       보관된 썸네일(data:·/api/media/)을 먼저 보이고, 없으면 유튜브 보관 썸네일을 부른다(#635 PR B 대표 결정 —
       재생 임베드가 아니라 썸네일 <img> 하나다). 어느 쪽이든 깨지면 #393 내려가기 틀로 제목 글 카드가 된다 —
@@ -401,11 +409,11 @@ momentContent=function(m,compact=false){
    const face='<img src="'+t(remoteThumb)+'" alt="'+t(safe.title||'YouTube 영상 썸네일')+'"'+thumbFallback+' referrerpolicy="no-referrer" loading="lazy" decoding="async">';
    // YouTube 출처는 링크 한 곳에만 남긴다.
    const piece='<div class="clipping moment" data-moment="'+t(safe.id)+'">'+
-    '<div class="yt-play'+(vertical?' is-vertical':'')+(vertical&&!thumb?' is-remote-vertical':'')+'"'+' data-lt-thumb-host data-yt-play="'+t(media.videoId)+'" data-yt-start="'+t(media.startSeconds||0)+'" data-yt-end="'+t(m.endSeconds||'')+'"'+(vertical?' data-yt-vertical="1"':'')+'>'+
+    '<div class="yt-play'+(vertical?' is-vertical':'')+(vertical&&!thumb?' is-remote-vertical':'')+'"'+' data-lt-thumb-host data-yt-play="'+t(media.videoId)+'" data-yt-start="'+t(playStart)+'" data-yt-end="'+t(playEnd)+'"'+(vertical?' data-yt-vertical="1"':'')+'>'+
     face+
     '</div>'+
     '<div class="media-links"><a class="media-source-link" href="'+t(media.openUrl)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">YouTube ↗</a>'+
-    '<button type="button" class="media-play-btn" aria-label="'+t(label)+'" data-yt-play="'+t(media.videoId)+'" data-yt-start="'+t(media.startSeconds||0)+'" data-yt-end="'+t(m.endSeconds||'')+'">'+t(label)+'</button>'+
+    '<button type="button" class="media-play-btn" aria-label="'+t(label)+'" data-yt-play="'+t(media.videoId)+'" data-yt-start="'+t(playStart)+'" data-yt-end="'+t(playEnd)+'">'+t(label)+'</button>'+
     '<button type="button" data-yt-expand="'+t(safe.id)+'">크게 보기</button></div></div>';
    return piece+paintTitle(safe);
   }
