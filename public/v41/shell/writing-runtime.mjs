@@ -260,6 +260,7 @@ export function createWritingRuntime(ctx){
       openSettingsData:intent=>(0,ctx.openAccountData)(intent),
       show:(file,write)=>(0,ctx.show)(file,write),
       screens,
+      unguardFrame:frame=>ctx.shellScreens.unguardFrame(frame),
       choose:(id,momentId)=>(0,ctx.choose)(id,momentId),
       writeLocation:(mode,boardState)=>(0,ctx.writeLocation)(mode,boardState),
       openLoginStart:intent=>(0,ctx.openLoginStart)(intent),
