@@ -9,6 +9,7 @@
 import {MSG} from '../frame-messages.mjs';
 import {hasPendingDraft} from '../sync-controller.mjs';
 import {paintStateActions} from '../state-notice.mjs';
+import {NOTICE_HIDE_MS} from './notice.mjs';
 
 export const DEPLOY_REOPEN_KEY = 'lt41.deployReopen.v1';
 const REOPEN_MAX_AGE_MS = 30 * 60000;
@@ -81,6 +82,8 @@ export function createDeploySwitch(ctx) {
     paintStateActions(actions, [{label: DEPLOY_TEXT.reload, onClick: () => recovery()?.reload?.()}]);
     note.replaceChildren(message, actions);
     note.hidden = false;
+    // 창 안을 내려 쓰던 중이어도 알림이 보이게 창의 맨 위를 보인다(쓰던 입력은 그대로다).
+    note.scrollIntoView?.({block: 'nearest'});
   }
   function tell(kind) {
     const text = DEPLOY_TEXT[kind];
@@ -91,7 +94,13 @@ export function createDeploySwitch(ctx) {
       if (dialog?.open) { noteInDialog(dialog, text); return true; }
     }
     if (typeof ctx.notify !== 'function') return false;
-    ctx.notify(text, {hold: true, action: {label: DEPLOY_TEXT.reload, run: () => recovery()?.reload?.()}});
+    const show = () => ctx.notify(text, {hold: true, action: {label: DEPLOY_TEXT.reload, run: () => recovery()?.reload?.()}});
+    // 첫 화면의 다른 안내(첫 트리 안내 판·새 소식 띠)와 한 줄로 지나간다 — 앞에 서서 가려지지 않는다.
+    if (!ctx.noticeQueue) { show(); return true; }
+    ctx.noticeQueue.request('deployNotice', {
+      show: () => { show(); setTimeout(() => ctx.noticeQueue.release('deployNotice'), NOTICE_HIDE_MS + 50); },
+      hide: () => ctx.hideToast?.()
+    });
     return true;
   }
 

@@ -88,8 +88,8 @@ async function deployServer() {
 }
 
 // ---------------------------------------------------------------- 화면 도우미
-async function open(browser, h, hash = '#my/home') {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+async function open(browser, h, hash = '#my/home', viewport = { width: 1440, height: 900 }) {
+  const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   const dialogs = [], errors = [];
   page.on('dialog', dialog => { dialogs.push(dialog.type()); dialog.accept().catch(() => {}); });
@@ -178,7 +178,8 @@ test('#1907 a: 옛 파일이 404여도 이미 연 화면으로 옮기면 옛 셸
 test('#1907 b: 옛 해시 파일이 캐시에서 200으로 나와도 판 번호로 새 판을 알아채 알리고, 다음 화면 이동은 옛 셸에 새 화면을 붙이지 않는다', opt, async () => {
   assert.ok(!skip, String(skip));
   await session(async (browser, h) => {
-    const t = await open(browser, h);
+    // 휴대폰 폭: 첫 트리 안내 판이 위쪽을 차지하는 화면에서도 새 버전 안내가 가려지지 않아야 한다.
+    const t = await open(browser, h, '#my/home', { width: 390, height: 844 });
     try {
       await homeReady(t.page);
       await markOld(t.page);
@@ -187,9 +188,15 @@ test('#1907 b: 옛 해시 파일이 캐시에서 200으로 나와도 판 번호�
       // 손님이 다른 창에 갔다가 돌아왔다.
       await t.page.evaluate(() => dispatchEvent(new Event('focus')));
       await t.page.waitForFunction(text => !document.getElementById('toast')?.hidden && document.getElementById('toast').textContent.includes(text), DEPLOY_TEXT.stale, { timeout: 10000 });
-      const toast = await t.page.evaluate(() => ({ text: document.getElementById('toast').textContent, buttons: [...document.querySelectorAll('#toast button')].map(b => b.textContent.trim()) }));
+      const toast = await t.page.evaluate(() => {
+        const box = document.getElementById('toast'), r = box.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return { text: box.textContent, buttons: [...box.querySelectorAll('button')].map(b => b.textContent.trim()), onTop: !!hit && box.contains(hit), inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight };
+      });
       assert.ok(toast.text.includes(DEPLOY_TEXT.stale));
       assert.deepEqual(toast.buttons, [DEPLOY_TEXT.reload]);
+      assert.ok(toast.onTop, '새 버전 안내가 다른 안내에 가려지지 않는다');
+      assert.ok(toast.inside, '새 버전 안내가 화면 안에 있다');
       assert.equal((await view(t.page)).old, true, '보고 있는 화면은 알림만 하고 그대로 둔다');
       const mark = h.ctl.log.length;
       await goTo(t.page, '#my/board');
