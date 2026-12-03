@@ -1,7 +1,7 @@
 
 import { buildHierarchy, layoutTree, branchWidth, edgeWidths, branchRibbon, branchPoints } from './tree-layout.mjs';
 import { WINDOW_CARD_LIMIT, viewRect, windowOf, stillInside, hits, edgeBox, syncOrdered } from './tree-window.mjs';
-import { thumbnailCandidates, setThumbnailCandidates, mountThumbFallback, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
+import { thumbnailCandidates, treeThumbAutoLoad, setThumbnailCandidates, mountThumbFallback, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
 import { mountScreenToolbar } from '/v41/screen-toolbar.mjs';
 import { MSG, isShellMessage } from '/v41/frame-messages.mjs';
 import {readTitleDisplay,normalizeTitleDisplay} from '/v41/book-usability.mjs';
@@ -535,7 +535,7 @@ function renderDetailMedia(moment) {
   if (link.hidden) link.removeAttribute('href');
   else link.href = media.openUrl;
 
-  const candidates = thumbnailCandidates(moment, { autoLoad: data.source === 'server' });
+  const candidates = thumbnailCandidates(moment, { autoLoad: treeThumbAutoLoad(data.source) });
   const image = candidates.length ? el('img') : null;
   if (image) {
     image.alt = '';
@@ -644,7 +644,7 @@ function load(){
    : wasDetailOpen?String(detailMoment.id):null;
  const moment=findMoment(openId);
  if(!moment)hideDetail();
- const moments=data.moments.map(m=>{const thumbs=thumbnailCandidates(m,{autoLoad:data.source==='server'});return {...m,id:String(m.id),parentId:m.parentId==null?null:String(m.parentId),thumb:thumbs[0]||'',thumbs};});
+ const moments=data.moments.map(m=>{const thumbs=thumbnailCandidates(m,{autoLoad:treeThumbAutoLoad(data.source)});return {...m,id:String(m.id),parentId:m.parentId==null?null:String(m.parentId),thumb:thumbs[0]||'',thumbs};});
  state.root=buildHierarchy(moments);
  if(!wasDetailOpen)state.expanded.clear();
  state.pick=moment ? String(moment.id) : null;
