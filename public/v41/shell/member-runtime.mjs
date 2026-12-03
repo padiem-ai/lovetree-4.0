@@ -264,6 +264,8 @@ export function createMemberRuntime(ctx){
     if(session.snapshot().writable&&sessionStorage.getItem(ctx.PENDING_NEW)==='1'){sessionStorage.removeItem(ctx.PENDING_NEW);(0,ctx.openEditor)('new');}
     ctx.shellAuth.consumeLoginIntent(session.snapshot());
     if(ctx.resumeAfterStart){const intent=ctx.resumeAfterStart;ctx.resumeAfterStart=null;if(intent==='write')ctx.shellQuick.openWrite();else (0,ctx.openEditor)(intent);}
+    // #1907: 새 판으로 다시 열기 전에 담아 둔 쓰기 창 입력을 같은 자리에 되살린다.
+    else void ctx.deploySwitch?.restore().catch(error=>report(error,'새 판 되살리기'));
     if(startupNotice)(0,ctx.notify)(startupNotice);
    }
    if(generation===ctx.loadGeneration){const startupJourney=parseJourneyRoute(location.hash);if(startupJourney){if(session.snapshot().owned&&session.snapshot().writable)(0,ctx.openFirstJourney)({step:startupJourney.step,route:true});else{history.replaceState(null,'','#home');ctx.handledHash='#home';}}}

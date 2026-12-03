@@ -15,6 +15,7 @@ import {createDiscoverRuntime} from "./shell/discover-runtime.mjs";
 import {createMemberRuntime} from "./shell/member-runtime.mjs";
 import {createSettingsRuntime} from "./shell/settings-runtime.mjs";
 import {createBootRuntime} from "./shell/boot-runtime.mjs";
+import {createDeploySwitch} from "./shell/deploy-switch.mjs";
 import {applyTryFromUrl} from "./try-flags.mjs";
 
 // #2017: 시험 보기 스위치(?try=이름)는 다른 모듈이 주소를 읽기 전에 한 번 읽어 기억하고 주소에서 뺀다.
@@ -38,6 +39,7 @@ const modules=[
   createDiscoverRuntime(ctx),
   createMemberRuntime(ctx),
   createSettingsRuntime(ctx),
+  createDeploySwitch(ctx),
   createBootRuntime(ctx)
 ];
 // 실제 DOM 및 세션 초기화는 기존 문서 실행 순서 그대로 진행한다.

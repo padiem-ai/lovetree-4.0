@@ -161,6 +161,7 @@
         "tests/v41-auth-skin.test.mjs",
         "tests/v41-dialog-unify-1109.test.mjs",
         "tests/v41-home-card-1077.test.mjs",
+        "tests/v41-shell-deploy-switch.test.mjs",
         "tests/v41-topmenu-885.test.mjs"
       ],
       "commands": [
@@ -174,6 +175,8 @@
         "          node --test --test-concurrency=1 tests/v41-dialog-unify-1109.test.mjs",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-home-card-1077.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-shell-deploy-switch.test.mjs",
         "        run: |"
       ],
       "timeouts": [

@@ -292,6 +292,9 @@ export const TEST_OWNERS = {
     "board",
     "book"
   ],
+  "tests/v41-shell-deploy-switch.test.mjs": [
+    "shell"
+  ],
   "tests/v41-shell-dialogs.test.mjs": [
     "shell",
     "home"
