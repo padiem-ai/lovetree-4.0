@@ -44,8 +44,9 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
         const phone = width !== 1440;
         const member = kind === 'member';
         const key = `${width}x${height}-${theme}-${kind}`;
+        // #2022: 보관 파일 창을 여는 단계는 올리기 입구가 있을 때의 동작이다. 메뉴와 첫 화면 숫자는 기본값에서도 같다.
         const { ctx,page,errors } = await openShellState(browser,origin,{
-          kind,screen:'home',width,height,theme,touch:phone,account:{admin:theme==='garden'},
+          kind,screen:'home',width,height,theme,touch:phone,uploads:true,account:{admin:theme==='garden'},
           prefs:{displayName:'시험 계정'},extraTrees:[{...fixtureTree(),inbox:true}],stats:{trees:11,moments:42}
         });
         try {

@@ -516,6 +516,8 @@ test('970/1001b-2 실행: 표지 사진 올리기 — 저장 뒤 재적재 1회(
   const browser = await chromium.launch();
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    // #2022: 기본은 올리기 꺼짐이다. 이 시험은 사진 표지를 올려 만드는 길을 보므로 켬 플래그를 준다.
+    await ctx.addInitScript(() => { globalThis.LT41_UPLOADS_ENABLED = true; });
     let tree = createTree(COVER_TREE);
     let rev = 1; const puts = [];
     await ctx.route('**/api/**', r => {
@@ -604,6 +606,8 @@ test('1429 실행: 사진 표지 저장 후 트리 관리 창은 깨끗하게 �
   try {
     for (const [width, height, theme] of [[390, 844, 'night'], [390, 844, 'garden'], [1440, 900, 'night'], [1440, 900, 'garden']]) {
       const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      // #2022: 기본은 올리기 꺼짐이다. 이 시험은 사진 표지를 올려 만드는 길을 보므로 켬 플래그를 준다.
+      await ctx.addInitScript(() => { globalThis.LT41_UPLOADS_ENABLED = true; });
       await ctx.addInitScript(value => { try { localStorage.setItem('lt41.theme', value); localStorage.setItem('lt41.tips.firstTree', '1'); } catch {} }, theme);
       let tree = createTree(COVER_TREE);
       let revision = 1;

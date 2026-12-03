@@ -1,6 +1,18 @@
 import {workspaceSkeletonOk} from './workspace-guard.mjs';
 import {isVisitMode} from './visit-mode.mjs';
 export const DEFAULT_REQUEST_TIMEOUT_MS = 8_000;
+// #2001: 계정 확인 요청의 시간 제한. 이 안에 답이 없으면 확인하지 못한 것으로 보고 지금처럼 표식 계정의 저장본을 그린다.
+export const SUBJECT_TIMEOUT_MS = 1_500;
+// 화면 모듈이 뜨기 전에 index.html 의 작은 스크립트가 미리 보낸 계정 확인 요청의 답(window.__lt41EarlySubject). 한 번만, 15초 안에 쓴다.
+const EARLY_SUBJECT_MAX_AGE_MS = 15_000;
+function takeEarlySubject() {
+  try {
+    const early = globalThis.__lt41EarlySubject;
+    delete globalThis.__lt41EarlySubject;
+    if (!early || typeof early.done?.then !== 'function' || !(Date.now() - early.at <= EARLY_SUBJECT_MAX_AGE_MS)) return null;
+    return early.done;
+  } catch { return null; }
+}
 
 export function guardVisitWrite(path, init = {}) {
   const method = String(init.method || 'GET').toUpperCase();
@@ -168,6 +180,13 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
     }, { requiresRevision: true, keepalive: options?.keepalive === true }),
     logout: () => call('/auth/logout', { method: 'POST', headers: { accept: 'application/json' } }),
     account: () => call('/api/account', { method: 'GET', headers: { accept: 'application/json' } }),
+    // #2001: 저장본을 그리기 전에 "지금 세션이 어느 계정인지"만 묻는다(작업공간을 읽지 않는다). 시간 제한은 부르는 쪽이 정한다.
+    subject: async (requestTimeout = SUBJECT_TIMEOUT_MS) => {
+      // 미리 보낸 요청의 답이 있으면 그것을 쓴다. 401 만 로그인 갱신 길을 거치는 보통 요청으로 한 번 더 묻는다(접근 쿠키가 만료됐어도 갱신하면 살아난다).
+      const early = takeEarlySubject();
+      if (early) { const answer = await early.catch(() => null); if (answer && answer.status !== 401) return answer; }
+      return call('/api/subject', { method: 'GET', headers: { accept: 'application/json' } }, { requestTimeout });
+    },
     handle: () => call('/api/account/handle', { method: 'GET', headers: { accept: 'application/json' } }),
     setHandle: value => call('/api/account/handle', {
       method: 'PUT', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ handle: value })

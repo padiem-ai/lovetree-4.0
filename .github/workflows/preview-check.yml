@@ -732,15 +732,14 @@ jobs:
       # #1923의 24번(#1925): 위 단계의 이름 무늬와 '저장 재적재' 잡의 무늬(1001) 어디에도 걸리지 않아 어떤 검사에서도 돌지 않던
       # 책 시험들을 돈다(재생·크게 보기·도구 줄·말풍선·책장 넘기기). 두 무늬에 걸리는 시험만 빼고 파일의 나머지를 전부 돌리므로
       # 새 시험이 이름 때문에 다시 빠지지 않는다. 빠짐은 tools/ci/test-coverage.mjs(unrunGatedTests)가 지킨다.
-      # '#1632 책장 앞뒤 5회' 하나는 지금 main에서 실패한다(1440·밤, 마지막 180도 종이 프레임). 기준을 낮추지 않고 #1920에 넘겼다 —
-      # 고쳐지면 아래 셋째 이름 빼기와 도구의 예외(SKIP_EXCEPTIONS)를 함께 지운다.
+      # '#1632 책장 앞뒤 5회'는 #1920에서 되살렸다(마지막 180도 종이 프레임은 끌어 넘길 때 본다 — 단추는 #1772대로 같은 프레임에서 확정).
       - name: 책 재생·크게 보기·도구 줄 나머지 시험(건너뜀=실패, 이슈 1923)
         env:
           LT_BOOK_584_REQUIRE: '1'
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
-          LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1 --test-skip-pattern='^(584|#800|642|26|792|1030)' --test-skip-pattern='1001' --test-skip-pattern='^#1632 책장 앞뒤 5회' tests/v41-book-play-584.test.mjs
+          LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1 --test-skip-pattern='^(584|#800|642|26|792|1030)' --test-skip-pattern='1001' tests/v41-book-play-584.test.mjs
           echo "책 나머지 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 책 열 때 YouTube API 늦게 받기 시험(건너뜀=실패 — #1365)

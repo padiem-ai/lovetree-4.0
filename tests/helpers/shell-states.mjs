@@ -20,8 +20,10 @@ export function fixtureTree() {
 }
 
 /** 상태 하나를 새 브라우저 맥락에서 연다. kind: member(로그인)·guest(로그아웃)·share(공개 감상 손님). */
-export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree(), fail = {}, emptyAccount = false } = {}) {
+export async function openShellState(browser, origin, { kind = 'member', screen = 'book', width = 1440, height = 900, theme = 'night', logoutNotice = false, notices = null, touch = false, account = {}, prefs = {}, extraTrees = [], stats = null, tree = fixtureTree(), fail = {}, emptyAccount = false, uploads = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR', timezoneId: 'Asia/Seoul', hasTouch: touch, isMobile: touch });
+  // #2022: 기본은 올리기 꺼짐이다. uploads 를 켠 시험만 보관 파일 입구가 있던 때의 화면을 본다(그 시험에만 켠다).
+  if (uploads) await ctx.addInitScript(() => { globalThis.LT41_UPLOADS_ENABLED = true; });
   await ctx.addInitScript(([t, ids, notice]) => {
     try {
       localStorage.setItem('lt41.theme', t);

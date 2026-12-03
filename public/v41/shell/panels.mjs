@@ -9,7 +9,7 @@ import {findSameVideoInTree, treesWithSameVideo, sameMomentNoun} from '../quick-
 import {formatDisplayDate} from '../book-usability.mjs';
 import {localDateOnly} from '../local-date.mjs';
 import {displayTreeTitle} from '../tree-name.mjs';
-import {mountPrivateUpload} from '../private-upload.mjs';
+import {mountPrivateUpload, uploadsEnabled} from '../private-upload.mjs';
 import {fetchVideoTitle} from '../video-title.mjs';
 import {loadYouTubeIframeApi, createSegmentCapture} from '../segment-capture.mjs';
 import {askAppConfirm} from '../confirm.mjs';
@@ -398,7 +398,8 @@ export function createPanels(deps) {
     const mode = treeCoverMode();
     $('tree-cover-moment-box').hidden = !(mode === 'moment' || mode === 'photo');
     $('tree-design').hidden = mode !== 'design';
-    $('tree-cover-upload').hidden = mode !== 'photo';
+    // #2022: 올리기가 꺼져 있으면 사진 표지 트리를 열어도 '사진 올려서 만들기' 칸은 펼치지 않는다.
+ $('tree-cover-upload').hidden = mode !== 'photo' || !uploadsEnabled();
     updateTreeCoverHint();
   }
   function updateTreeCoverHint() {
@@ -420,7 +421,8 @@ export function createPanels(deps) {
       return;
     }
     if (mode === 'photo') {
-      $('tree-cover-hint').textContent = photoCover ? '올린 사진을 표지로 씁니다.' : '사진을 올리면 그 사진이 이 트리의 새 순간이 되고 표지가 됩니다.';
+      // #2022: 올리기가 꺼져 있으면 올리기 안내 없이, 지금 표지로 쓰는 사진만 알린다.
+      $('tree-cover-hint').textContent = !uploadsEnabled() ? (photoCover ? '이 순간의 사진을 표지로 씁니다.' : '') : (photoCover ? '올린 사진을 표지로 씁니다.' : '사진을 올리면 그 사진이 이 트리의 새 순간이 되고 표지가 됩니다.');
       return;
     }
     if (!selected) {
