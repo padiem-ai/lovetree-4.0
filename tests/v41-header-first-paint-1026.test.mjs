@@ -24,6 +24,39 @@ test('#1026 마지막 인증 힌트를 한 번만 반영하며 이전 값이 틀
  assert.equal(settleHeaderAuth(false,{root,storage}),false);
  assert.equal(root.dataset.ltAuthHint,'out');
 });
+// #1443: 첫 그림의 로그인 짐작. 로그인하면 내려오는 표식 쿠키(__Host-lovetree-shared=1)와 ?account=1 은 셸이 회원 기록을 읽을지 정하는 근거다 —
+// 첫 그림 스크립트도 이것을 기기에 남은 흔적보다 먼저 믿는다(흔적만 보면 처음 로그인한 뒤·손님으로 둘러본 뒤 로그인한 때 손님 배치로 그렸다가 134px 밀린다).
+// 표식도 흔적도 없으면 흔적을 달지 않고, 첫 스타일이 '로그인'을 처음부터 보인다.
+test('#1443 첫 그림의 로그인 짐작: 로그인 표식을 흔적보다 먼저 믿고, 표식도 흔적도 없으면 손님으로 본다',()=>{
+ const start=html.indexOf('<script>/* #1026: 인증 전에는'),end=html.indexOf('</script>',start);
+ assert.ok(start>0&&end>start,'첫 그림 머리줄 스크립트가 있다.');
+ const script=html.slice(start+'<script>'.length,end);
+ const run=({hash='#home',search='',cookie='',stored=null,storageBlocked=false}={})=>{
+  const root={dataset:{}};
+  runInNewContext(script,{location:{hash,search},document:{documentElement:root,cookie},localStorage:{getItem:()=>{if(storageBlocked)throw new Error('blocked');return stored}},URLSearchParams});
+  return {...root.dataset};
+ };
+ const MARK='a=2; __Host-lovetree-shared=1; b=3',IN={ltAuthPhase:'pending',ltAuthHint:'in'},OUT={ltAuthPhase:'pending',ltAuthHint:'out'},NONE={ltAuthPhase:'pending'};
+ assert.deepEqual(run({cookie:MARK}),IN,'표식만 있고 흔적이 없으면 회원 배치');
+ assert.deepEqual(run({cookie:MARK,stored:'out'}),IN,'손님으로 둘러본 흔적(out)이 남아 있어도 표식이 먼저');
+ assert.deepEqual(run({search:'?account=1',stored:'out'}),IN,'account=1 도 표식이다');
+ assert.deepEqual(run({cookie:MARK,storageBlocked:true}),IN,'기기 저장을 못 읽어도 표식은 쓴다');
+ assert.deepEqual(run({stored:'in'}),IN,'표식이 없으면 흔적 그대로(in)');
+ assert.deepEqual(run({stored:'out'}),OUT,'표식이 없으면 흔적 그대로(out)');
+ assert.deepEqual(run(),NONE,'표식도 흔적도 없으면 흔적을 달지 않는다');
+ assert.deepEqual(run({storageBlocked:true}),NONE,'기기 저장을 못 읽고 표식도 없으면 흔적 없음');
+ for(const cookie of ['fake__Host-lovetree-shared=1','__Host-lovetree-shared=10','__Host-lovetree-shared=0'])assert.deepEqual(run({cookie}),NONE,'표식이 아닌 쿠키: '+cookie);
+ // 내 화면 주소는 지도 별칭(#my/map)·#my/graph 까지 '확인 중'을 건다. 다른 주소는 걸지 않는다.
+ for(const hash of ['#my/shelf','#my/tree','#my/board','#my/book','#my/network','#my/map','#my/graph','#my/home','#my/','#my/map?tree=t1','#home','','#explore'])assert.equal(run({hash,cookie:MARK}).ltAuthPhase,'pending','확인 중을 거는 주소 '+hash);
+ for(const hash of ['#settings/handle','#journey/01','#my/mapx','#u/someone'])assert.deepEqual(run({hash,cookie:MARK}),{},'확인 중을 걸지 않는 주소 '+hash);
+ // 표식도 흔적도 없을 때 '로그인'을 보이는 첫 스타일은 확인 중 가림(#1320) 뒤에 온다 — 같은 무게라 뒤에 온 쪽이 이긴다.
+ const style=html.slice(html.indexOf('<style>'),html.indexOf('</style>'));
+ const hide=style.indexOf('html[lang][data-lt-auth-checking="1"][data-lt-auth-phase] .app-header #account-entry{visibility:hidden}');
+ const show=style.indexOf('html[lang][data-lt-auth-phase=pending]:not([data-lt-auth-hint]) .app-header #account-entry{visibility:visible}');
+ assert.ok(hide>0&&show>hide,'표식·흔적 없는 손님의 로그인 단추 규칙이 확인 중 가림 뒤에 있다');
+ const shellCss=readFileSync(new URL('../public/v41/shell.css',import.meta.url),'utf8');
+ assert.ok(shellCss.includes('html[data-lt-auth-phase=pending]:not([data-lt-auth-hint]) .app-header #account-entry{visibility:visible;pointer-events:auto}'),'셸 스타일도 같은 손님에게 로그인 단추를 누를 수 있게 둔다');
+});
 test('#1395 첫 화면 주소 판정이 셸의 화면 선택과 같다',async()=>{
  const sandbox={};runInNewContext(readFileSync(new URL('../public/v41/home-route.js',import.meta.url),'utf8'),sandbox);
  const shared=sandbox.LT41_HOME_HASH;

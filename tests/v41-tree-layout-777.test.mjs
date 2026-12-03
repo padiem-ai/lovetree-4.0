@@ -546,11 +546,18 @@ try {
   if (!existsSync(chromium.executablePath())) skip = 'Playwright Chromium이 없어 트리 보기 뒤로 가기 시험을 건너뜀';
 } catch { skip = 'playwright 패키지가 없어 트리 보기 뒤로 가기 시험을 건너뜀'; }
 
-const treeWorkspace = (count = 6) => {
+// shape: 'chain'(한 줄) 또는 'branchy'(앞선 순간 여섯 가운데 하나에 달리는 갈림, 씨앗 고정 — #1903 첫 보기).
+const treeWorkspace = (count = 6, shape = 'chain') => {
+  let seed = 1903 + count;
+  const parentOf = i => {
+    if (shape !== 'branchy' || i < 2) return 'm' + i;
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return 'm' + (i - Math.floor(seed / 2 ** 32 * Math.min(i, 6)));
+  };
   const moments = Array.from({ length: count }, (_, i) => {
     const date = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
     return {
-      id: 'm' + (i + 1), parentId: i ? 'm' + i : null, relation: i ? '이어짐' : '',
+      id: 'm' + (i + 1), parentId: i ? parentOf(i) : null, relation: i ? '이어짐' : '',
       title: '순간 ' + (i + 1), date, emotion: '설렘', note: '기록 ' + (i + 1),
       type: 'memo', url: '', keywords: [], createdOrder: i + 1, links: i < 5 ? ['m' + (i + 2)] : [],
       createdAt: date + 'T00:00:00.000Z'
@@ -562,19 +569,19 @@ const treeWorkspace = (count = 6) => {
   }] } };
 };
 
-async function routeTreeWorkspace(page, count, title) {
-  const workspace = treeWorkspace(count);
+async function routeTreeWorkspace(page, count, title, shape) {
+  const workspace = treeWorkspace(count, shape);
   if (title) workspace.state.trees[0].title = title;
   await page.route('**/api/workspace*', route => route.fulfill({
     status: 200, contentType: 'application/json', body: JSON.stringify(workspace)
   }));
 }
 
-async function openShellTree(browser, base, width, theme = 'night', count = 6) {
+async function openShellTree(browser, base, width, theme = 'night', count = 6, shape = 'chain') {
   const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : width === 844 ? 390 : 900 }, reducedMotion: 'reduce' });
   await context.addInitScript(theme => { localStorage.setItem('lt41.tips.firstTree', '1'); localStorage.setItem('lt41.theme', theme); }, theme);
   const page = await context.newPage();
-  await routeTreeWorkspace(page, count);
+  await routeTreeWorkspace(page, count, undefined, shape);
   await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.LT41?.tree?.id === 't6', null, { timeout: 20000 });
   await page.evaluate(() => document.querySelector('[data-view="track61-tree.html"]').click());
@@ -700,39 +707,134 @@ test('#1525 트리 보기 글자·누름 영역·올림·고르기 창 수치', 
   });
 });
 
-test('#1525 많은 순간 첫 보기는 누름 가능한 크기이고 전체 맞춤은 전체 단추에서만 한다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
+// #1903 트리 첫 보기(대표 결정 2026-12-03): 순간 30개 이하는 트리 전체를 한 화면에 맞추고, 31개부터는 최근 순간 쪽에서 연다.
+// 카드는 누를 수 있는 크기(#1525: 44px 이상)이고, '전체 보기'(도구 줄 단추, 누름 영역 44×44)를 누르면 전체를 맞춘다. 키보드 0으로는 맞추지 않는다.
+function firstViewProbe(newestId) {
+  const S = window.__LT_TREE_VIEW__.state, stage = document.getElementById('stage');
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const inside = c => !!c && c.x * S.scale + S.tx >= -0.5 && c.y * S.scale + S.ty >= -0.5 && (c.x + c.w) * S.scale + S.tx <= W + 0.5 && (c.y + c.h) * S.scale + S.ty <= H + 0.5;
+  const moments = S.layout.cards.filter(c => c.kind === 'moment'), b = S.layout.bounds;
+  const drawn = [...document.querySelectorAll('#cards [data-kind="moment"]')].map(n => n.getBoundingClientRect()).filter(r => r.width > 0);
+  const goFit = document.getElementById('goFit'), r = goFit.getBoundingClientRect(), before = getComputedStyle(goFit, '::before');
+  return {
+    mode: S.mode, total: moments.length, shown: moments.filter(inside).length,
+    topGap: b.minY * S.scale + S.ty,
+    newestShown: inside(moments.find(c => c.id === newestId)),
+    whole: inside({ x: b.minX, y: b.minY, w: b.width, h: b.height }),
+    minCard: Math.min(...drawn.map(q => Math.min(q.width, q.height))),
+    view: { tx: S.tx, ty: S.ty, scale: S.scale },
+    goFit: { text: goFit.textContent.trim(), visible: r.width > 0 && getComputedStyle(goFit).visibility !== 'hidden', hitWidth: Math.max(r.width, parseFloat(before.width) || 0), hitHeight: r.height + Math.max(0, -parseFloat(before.top || 0)) }
+  };
+}
+test('#1903 트리 첫 보기: 순간 10·30·52·300개 × 390·1440 밤 — 보이는 카드·맞춤·전체 보기 단추', { skip: REQUIRE ? false : skip, timeout: 300000 }, async (t) => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const { serve } = await import('./helpers/screen-audit.mjs');
   const server = await serve();
   const browser = await chromium.launch({ headless: true });
   t.after(async () => { await browser.close(); server.close(); });
-  for (const width of [390, 844, 1440]) for (const theme of ['night', 'garden']) await t.test(`${width} ${theme}`, async () => {
-    const { page, frame, context } = await openShellTree(browser, `http://127.0.0.1:${server.address().port}`, width, theme, 120);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  for (const count of [10, 30, 52, 300]) for (const width of [390, 1440]) await t.test(`${count}개 ${width}`, async () => {
+    const { page, frame, context } = await openShellTree(browser, base, width, 'night', count, 'branchy');
     try {
-      const initial = await frame.evaluate(() => ({
-        mode: window.__LT_TREE_VIEW__.state.mode,
-        scale: window.__LT_TREE_VIEW__.state.scale,
-        minWidth: Math.min(...[...document.querySelectorAll('#cards [data-kind="moment"]')].map(element => element.getBoundingClientRect().width)),
-        minHeight: Math.min(...[...document.querySelectorAll('#cards [data-kind="moment"]')].map(element => element.getBoundingClientRect().height))
-      }));
-      assert.equal(initial.mode, 'root');
-      assert.ok(initial.scale >= 1);
-      assert.ok(initial.minWidth >= 44 && initial.minHeight >= 44, `처음 보기 최소 카드 ${initial.minWidth}×${initial.minHeight}`);
+      const first = await frame.evaluate(firstViewProbe, 'm' + count);
+      const label = `${count}개 ${width}: ` + JSON.stringify({ mode: first.mode, shown: first.shown, total: first.total, newest: first.newestShown, whole: first.whole, minCard: first.minCard, goFit: first.goFit });
+      assert.deepEqual([first.goFit.text, first.goFit.visible], ['전체 보기', true], label + ' — 도구 줄의 전체 보기 단추');
+      assert.ok(first.goFit.hitWidth >= 44 && first.goFit.hitHeight >= 44, label + ' — 전체 보기 누름 영역 44×44');
+      if (count <= 30) {
+        assert.equal(first.mode, 'fit', label);
+        assert.equal(first.whole, true, label + ' — 트리 전체가 한 화면에 든다');
+        assert.equal(first.shown, count, label + ' — 순간 카드가 모두 보인다');
+        return;
+      }
+      assert.equal(first.mode, 'recent', label + ' — 최근 순간 쪽에서 연다');
+      assert.equal(first.newestShown, true, label + ' — 가장 최근 순간 카드가 화면 안에 있다');
+      assert.equal(first.whole, false, label + ' — 전체 맞춤이 아니다');
+      assert.ok(first.shown >= 5 && first.shown < count, label + ' — 보이는 카드 ' + first.shown + '장');
+      assert.ok(first.minCard >= 44, label + ' — 카드는 누를 수 있는 크기');
+      assert.ok(first.topGap <= 28.5, label + ' — 트리 위쪽에 빈 띠가 없다(위 여백 ' + first.topGap + 'px)');
       await frame.locator('#stage').focus();
       await page.keyboard.press('0');
       await page.waitForTimeout(50);
-      assert.equal(await frame.evaluate(() => window.__LT_TREE_VIEW__.state.mode), 'root', '키보드 0으로는 전체 맞춤하지 않는다');
+      assert.equal(await frame.evaluate(() => window.__LT_TREE_VIEW__.state.mode), 'recent', '키보드 0으로는 전체 맞춤하지 않는다');
       await frame.locator('#goFit').click();
-      await page.waitForTimeout(50);
-      const fitted = await frame.evaluate(() => ({
-        mode: window.__LT_TREE_VIEW__.state.mode,
-        minWidth: Math.min(...[...document.querySelectorAll('#cards [data-kind="moment"]')].map(element => element.getBoundingClientRect().width)),
-        minHeight: Math.min(...[...document.querySelectorAll('#cards [data-kind="moment"]')].map(element => element.getBoundingClientRect().height))
-      }));
-      assert.equal(fitted.mode, 'fit');
-      assert.ok(fitted.minWidth < 44 || fitted.minHeight < 44, '전체 단추를 눌렀을 때만 전체 맞춤으로 작아진다');
+      await page.waitForTimeout(400);
+      const fitted = await frame.evaluate(firstViewProbe, 'm' + count);
+      assert.equal(fitted.mode, 'fit', label);
+      // 전체 맞춤은 배율을 0.04 아래로 내리지 않는다(예전과 같다) — 그보다 큰 트리는 그 배율에서 가운데에 둔다.
+      assert.ok(fitted.whole || fitted.view.scale <= 0.0401, label + ' — 전체 보기를 누르면 트리 전체가 한 화면에 든다(가장 작은 배율이면 그 배율) ' + JSON.stringify(fitted.view));
     } finally { await context.close(); }
   });
+});
+
+// #1903 사용자 보기: 다시 읽을 때(저장·배경 갱신·미리보기 뒤 전체 문서) 첫 보기는 같은 자리이고, 사용자가 옮긴 보기는 그대로다.
+// 옮긴 보기는 트리마다 기억해 다음에 먼저 쓰고, 기억한 자리에 카드가 없으면 그때만 첫 보기 규칙으로 연다(기억한 값은 그대로).
+async function shownTreeFrame(page) {
+  const handle = await page.waitForFunction(() => {
+    const frame = [...document.querySelectorAll('#view, #view-next')].find(f => !f.hidden && f.getClientRects().length > 0);
+    return frame?.contentWindow?.__LT_TREE_VIEW__?.state?.layout && frame.contentDocument.querySelector('#cards [data-kind="moment"]') ? frame : false;
+  }, null, { timeout: 20000 });
+  const frame = await handle.asElement().contentFrame();
+  await handle.dispose();
+  return frame;
+}
+test('#1903 트리 보기: 다시 읽어도 같은 자리, 사용자가 옮긴 보기는 그대로이고 다음에 먼저 쓴다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async (t) => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const server = await serve();
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); server.close(); });
+  const { page, context } = await openShellTree(browser, `http://127.0.0.1:${server.address().port}`, 390, 'night', 52, 'branchy');
+  try {
+    const viewOf = frame => frame.evaluate(() => { const S = window.__LT_TREE_VIEW__.state, stage = document.getElementById('stage'); return { mode: S.mode, tx: S.tx, ty: S.ty, scale: S.scale, cx: (stage.clientWidth / 2 - S.tx) / S.scale, cy: (stage.clientHeight / 2 - S.ty) / S.scale }; });
+    const refresh = () => page.evaluate(() => { const frame = [...document.querySelectorAll('#view, #view-next')].find(f => !f.hidden); frame.contentWindow.postMessage({ type: window.LT41_MSG.momentsSaved }, location.origin); });
+    const near = (a, b, keys, label) => { for (const key of keys) assert.ok(Math.abs(a[key] - b[key]) <= 0.5, label + ' ' + key + ': ' + a[key] + ' → ' + b[key]); };
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('lt41.treeView') || '{}').t6 || null);
+    let frame = await shownTreeFrame(page);
+    const first = await viewOf(frame);
+    assert.equal(first.mode, 'recent');
+    await refresh();
+    await page.waitForTimeout(300);
+    const again = await viewOf(frame);
+    assert.equal(again.mode, 'recent');
+    near(first, again, ['tx', 'ty', 'scale'], '같은 기록을 다시 읽어도 첫 보기 자리가 같다');
+    assert.equal(await saved(), null, '첫 보기 규칙이 정한 보기는 기억하지 않는다');
+
+    // 기억하지 못하는 때(저장소 쓰기 실패)에도 다시 읽은 뒤 사용자가 옮긴 보기 그대로다 — 다시 읽기는 첫 보기 규칙을 다시 타지 않는다.
+    await frame.evaluate(() => { const original = Storage.prototype.setItem; window.__lt1903SetItem = original; Storage.prototype.setItem = function (key, value) { if (key !== 'lt41.treeView') original.call(this, key, value); }; });
+    await frame.locator('#zoomIn').click();
+    await page.waitForTimeout(400);
+    const unsaved = await viewOf(frame);
+    assert.equal(unsaved.mode, 'free');
+    await refresh();
+    await page.waitForTimeout(300);
+    near(unsaved, await viewOf(frame), ['tx', 'ty', 'scale'], '다시 읽어도 사용자가 옮긴 보기 그대로다');
+    assert.equal(await saved(), null);
+    await frame.evaluate(() => { Storage.prototype.setItem = window.__lt1903SetItem; });
+
+    await frame.locator('#zoomIn').click();
+    await page.waitForTimeout(400);
+    const moved = await viewOf(frame);
+    assert.equal(moved.mode, 'free');
+    await refresh();
+    await page.waitForTimeout(300);
+    near(moved, await viewOf(frame), ['tx', 'ty', 'scale'], '다시 읽어도 사용자가 옮긴 보기 그대로다');
+    const remembered = await saved();
+    assert.equal(remembered?.mode, 'free', '옮긴 보기를 이 트리에 기억한다 ' + JSON.stringify(remembered));
+    near(moved, { cx: remembered.cx, cy: remembered.cy, scale: remembered.z }, ['cx', 'cy', 'scale'], '기억한 값은 옮긴 보기의 가운데·배율이다');
+
+    await page.reload({ waitUntil: 'load' });
+    frame = await shownTreeFrame(page);
+    const reopened = await viewOf(frame);
+    assert.equal(reopened.mode, 'free', '다시 열면 기억한 보기를 먼저 쓴다');
+    near(moved, reopened, ['cx', 'cy', 'scale'], '다시 연 보기');
+
+    const away = { mode: 'free', cx: 1e6, cy: 1e6, z: 1, at: 1 };
+    await page.evaluate(entry => localStorage.setItem('lt41.treeView', JSON.stringify({ t6: entry })), away);
+    await page.reload({ waitUntil: 'load' });
+    frame = await shownTreeFrame(page);
+    assert.equal((await viewOf(frame)).mode, 'recent', '기억한 자리에 카드가 없으면 이번만 첫 보기 규칙으로 연다');
+    assert.deepEqual(await saved(), away, '기억한 값은 그대로 둔다');
+  } finally { await context.close(); }
 });
 
 // 실패 순간의 iframe 상태만 수집한다. 기다리는 조건과 10초 제한은 바꾸지 않는다.
@@ -1492,6 +1594,9 @@ test('#1871 화면: 순간 300개 트리는 보이는 카드만 그리고 끝까
       for (let i = 0; i < times; i++) stage.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey: true, bubbles: true, cancelable: true }));
     }, [key, times]);
 
+    // #1903: 순간이 많은 트리는 최근 순간 쪽(한 줄 트리의 맨 위)에서 열린다. 이 시험은 뿌리에서 맨 위까지 오르내리므로 뿌리로 옮긴 뒤 시작한다.
+    await frame.locator('#goRoot').click();
+    await settle();
     const first = await audit();
     assert.equal(first.windowed, true, '순간이 150개를 넘는 트리는 창 방식이다');
     assert.ok(first.drawn < first.total / 2, `처음 그린 카드 ${first.drawn}개 / 전체 ${first.total}개`);

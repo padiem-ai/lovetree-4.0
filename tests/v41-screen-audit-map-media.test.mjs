@@ -161,7 +161,7 @@ test('#1489 도구 줄: 다섯 화면 위끝 차 0px·누름 44px 이상·긴 �
 
 // #2047: UI 글꼴이 첫 그림 뒤에 와도 도구 줄 안 단추의 폭·자리가 그대로다(서재·트리·책·지도. 보드는 v41-board-pinboard-582 가 본다).
 // 글꼴 파일 응답을 붙잡아 '대체 글꼴로 그려진 때'를 만들고, 풀어 준 뒤 글꼴이 다 온 때와 견준다. 가짜 기록·응답 대체만 쓴다.
-// 트리의 '전체' 단추는 글자를 바꾸는 작업(#1903)에서 폭을 잡으므로, 여기서는 그 오른쪽 단추의 자리와 나머지 단추의 폭만 본다.
+// 트리의 '전체 보기' 단추(#1903에서 글자가 바뀜)도 같다 — 폭이 글꼴 전후로 같아야 그 왼쪽 '뿌리로'의 자리도 그대로다.
 test('#2047 도구 줄: 글꼴이 늦게 와도 서재·트리·책·지도의 줄 안 단추 폭·자리가 그대로다(1440 밤·정원, 390 정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
   if (skip) assert.fail(skip);
   const server = await serve({}, {port:Number(process.env.LT_SESSION_PORT || 0)});
@@ -174,7 +174,7 @@ test('#2047 도구 줄: 글꼴이 늦게 와도 서재·트리·책·지도의 �
   // [줄 바로 아래 자식 고르개, 자리(x)도 보는가]
   const targets = {
     shelf: [['#shelf-view-inline', true], ['#shelfNewTree', true]],
-    tree: [['#goRoot', false], ['#zoomOut', true], ['#zoomIn', true]],
+    tree: [['#goRoot', true], ['#goFit', true], ['#zoomOut', true], ['#zoomIn', true]],
     book: [['#book-display-inline', true], ['#book-view-toggle', true], ['#lensBtn', true], ['#playAllBtn', true]],
     network: [['.view-switch', true], ['#mapPlayBtn', true]]
   };

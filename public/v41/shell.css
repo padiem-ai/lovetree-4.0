@@ -215,6 +215,8 @@ html[data-lt-auth-phase=pending] .app-header #write-menu,
 html[data-lt-auth-phase=pending] .app-header #share-menu{display:none}
 html[data-lt-auth-phase=pending] .app-header #account-entry{visibility:hidden;pointer-events:none}
 html[data-lt-auth-phase=pending][data-lt-auth-hint=out] .app-header #account-entry{visibility:visible;pointer-events:auto}
+/* #1443: 로그인 표식도 흔적도 없으면(첫 그림 스크립트가 흔적을 달지 않는다) 손님으로 보고 '로그인'을 첫 그림부터 보이고 누를 수 있게 한다. */
+html[data-lt-auth-phase=pending]:not([data-lt-auth-hint]) .app-header #account-entry{visibility:visible;pointer-events:auto}
 html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header #account-entry{display:none}
 html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header #account-avatar[hidden]{display:flex;visibility:visible;pointer-events:none}
 /* #1433: 머리줄 트리 고르기는 확인 중에도 펼치지 않는다(#1421로 도구 줄로 옮김). 펼쳤다 접으면 둘러보기·화면 탭이 밀린다. */
