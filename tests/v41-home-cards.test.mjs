@@ -7,7 +7,8 @@ import {
 } from '../v41/home-cards.js';
 import {homeMomentCards, HOME_TEXT_LIMIT} from '../v41/home-moments.js';
 import {fetchPopularCards} from '../v41/home-popular.js';
-import {pickFlowCandidates, orderFlowItems, flowCountText, flowHref, HOME_FLOW_CARD_LIMIT} from '../public/v41/home-flow-order.mjs';
+import {pickFlowCandidates, orderFlowItems, flowCountText, flowHref, flowPreviewAllowed, HOME_FLOW_CARD_LIMIT} from '../public/v41/home-flow-order.mjs';
+import {existsSync as exists2014} from 'node:fs';
 
 // 2026-11-08 첫 화면 카드 출처: 예시/인기/내 것만/섞어서, 선명한 예시, 금빛 내 카드.
 
@@ -280,4 +281,21 @@ test('#2014 문구와 주소: 0명이면 숫자 줄이 없고, 주소는 둘러�
   assert.equal(flowCountText(0), '');
   assert.equal(flowCountText(undefined), '');
   assert.equal(flowHref({ id: 'm 1', shareId: 'share/1' }), '#explore/moments?scope=tree&share=share%2F1&moment=m%201');
+});
+
+test('#2014 미리보기 예시: 주소에 ltflow=1 을 붙인 PR 미리보기·로컬에서만 켜지고 운영 주소에서는 켜지지 않는다', async () => {
+  assert.equal(flowPreviewAllowed('proto-2014-home-flow.lovetree-4-0.pages.dev', '?ltflow=1'), true);
+  assert.equal(flowPreviewAllowed('4ec32420.lovetree-4-0.pages.dev', '?account=1&ltflow=1'), true);
+  assert.equal(flowPreviewAllowed('127.0.0.1', '?ltflow=1'), true);
+  assert.equal(flowPreviewAllowed('localhost', '?ltflow=1'), true);
+  assert.equal(flowPreviewAllowed('lovetree-4-0.pages.dev', '?ltflow=1'), false, '운영 Pages 주소');
+  assert.equal(flowPreviewAllowed('lovetree.padiem.net', '?ltflow=1'), false, '운영 주소');
+  assert.equal(flowPreviewAllowed('proto-2014-home-flow.lovetree-4-0.pages.dev', ''), false, '표시가 없으면 켜지지 않는다');
+  assert.equal(flowPreviewAllowed('proto-2014-home-flow.lovetree-4-0.pages.dev', '?ltflow=0'), false);
+  const sample = await import('../public/v41/home-flow-preview.mjs');
+  assert.equal(pickFlowCandidates(sample.PREVIEW_FLOW_ITEMS).length, sample.PREVIEW_FLOW_ITEMS.length, '예시 순간은 모두 카드로 쓸 수 있다');
+  for (const item of sample.PREVIEW_FLOW_ITEMS) assert.ok(exists2014(new URL('../public' + item.thumbnail, import.meta.url)), '예시 사진이 저장소에 있다: ' + item.thumbnail);
+  const people = orderFlowItems(sample.PREVIEW_FLOW_ITEMS, new Map(sample.PREVIEW_FLOW_COUNTS)).map(row => row.people);
+  assert.deepEqual(people, [...people].sort((a, b) => b - a), '예시도 공감 많은 순으로 놓인다');
+  assert.ok(people[0] > 0 && people.at(-1) === 0, '숫자 줄이 있는 카드와 없는 카드가 함께 있다');
 });

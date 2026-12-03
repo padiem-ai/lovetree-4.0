@@ -3028,3 +3028,48 @@ test('#2014 회원: 서버에 둔 숨김(트리·순간·기록자)을 빼고, �
     } finally { await closeBoot2014(h); }
   } finally { await closeAll(() => browser.close()); }
 });
+
+test('#2014 미리보기 예시: 공개 순간 API가 503이면 열이 숨고, 주소에 ltflow=1 을 붙이면 API 없이 예시 자료로 보인다', { skip: REQUIRE952 ? false : skip952, timeout: 240000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    const unavailable = seen => ({ ...flowRoutes2014(seen), '^/api/public/moments': (r, u) => { seen.push('moments ' + u.search); return r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: { code: 'storage_unavailable', message: '서버 저장 주소가 설정되지 않았어요.' } }) }); } });
+    const flagged = async h => {
+      await h.page.goto(h.base + '/v41/?ltflow=1#home', { waitUntil: 'load' });
+      await h.page.frameLocator('#view').locator('.center .actions').waitFor({ state: 'visible', timeout: 15000 });
+    };
+    {
+      const seen = [];
+      const h = await boot952(browser, { width: 1440, height: 900, motion: 'no-preference', routes: unavailable(seen) });
+      try {
+        await h.frame.waitForFunction(() => document.querySelector('.home-flow')?.hidden === true, null, { timeout: 20000 });
+        const off = await flowState2014(h.frame);
+        assert.equal(off.host.display, 'none', 'API가 503이면 열을 통째로 숨긴다');
+        assert.deepEqual(seen.filter(x => /preview|count/.test(x)), [], '표시가 없으면 예시 자료도 공감 숫자도 부르지 않는다');
+        seen.length = 0;
+        await flagged(h);
+        const handle = await h.page.waitForFunction(() => [...document.querySelectorAll('#view,#view-next')].find(f => { try { return Number(f.contentDocument?.querySelector('.home-flow')?.dataset.ltFlowCards) > 0; } catch { return false; } }) || null, null, { timeout: 20000 });
+        const on = await flowState2014(await handle.asElement().contentFrame());
+        assert.equal(on.cards.length, 8, '예시 순간 8장이 보인다');
+        assert.ok(on.text.includes('미리보기용 예시 자료'), '예시 자료라고 적는다 — ' + on.text.slice(0, 60));
+        assert.deepEqual([on.cards[0].count, on.cards.at(-1).count], ['12명이 반했어요', ''], '공감 많은 순이고 0명이면 숫자 줄이 없다');
+        assert.deepEqual(on.track, { name: 'home-flow-up', state: 'running' }, '예시도 흐른다');
+        assert.deepEqual([on.frames, on.videos], [0, 0], 'iframe·영상 요소가 없다');
+        assert.ok(seen.includes('module /v41/home-flow-preview.mjs'), '예시 자료 모듈을 불러왔다');
+        assert.deepEqual(seen.filter(x => /^(moments|count|hides)/.test(x)), [], '예시 자료일 때는 API를 부르지 않는다');
+        assert.deepEqual(h.errors, [], '페이지 오류 없음');
+      } finally { await closeBoot2014(h); }
+    }
+    {
+      const seen = [];
+      const h = await boot952(browser, { width: 1280, height: 900, motion: 'no-preference', routes: unavailable(seen) });
+      try {
+        await flagged(h);
+        await h.page.waitForTimeout(3500);
+        const count = await h.page.evaluate(() => [...document.querySelectorAll('#view,#view-next')].filter(f => { try { return !!f.contentDocument?.querySelector('.home-flow'); } catch { return false; } }).length);
+        assert.equal(count, 0, '1280: 표시를 붙여도 열이 없다');
+        assert.deepEqual(seen, [], '1280: 표시를 붙여도 열 때문에 나가는 요청이 없다');
+      } finally { await closeBoot2014(h); }
+    }
+  } finally { await closeAll(() => browser.close()); }
+});

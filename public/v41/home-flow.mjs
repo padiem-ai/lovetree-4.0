@@ -9,7 +9,7 @@
 // 이 파일은 번들에 넣지 않는다. 첫 화면(home.js)이 1440 이상일 때만 /v41/home-flow.mjs 로 직접 불러온다 —
 // 번들 안에서 동적으로 불러오면 묶음이 다시 나뉘어 좁은 화면에서도 요청이 1건 늘었다. API 객체는 첫 화면이 가진 것을 넘겨받는다.
 import { createViewerHide, ensureViewerHideMember } from './community-viewer-hide.mjs';
-import { HOME_FLOW_MIN_WIDTH, HOME_FLOW_FEED_LIMIT, HOME_FLOW_CARD_LIMIT, pickFlowCandidates, orderFlowItems, flowCountText, flowHref } from './home-flow-order.mjs';
+import { HOME_FLOW_MIN_WIDTH, HOME_FLOW_FEED_LIMIT, HOME_FLOW_CARD_LIMIT, pickFlowCandidates, orderFlowItems, flowCountText, flowHref, flowPreviewAllowed } from './home-flow-order.mjs';
 
 const TITLE = '오늘 다른 팬들이 반한 순간';
 // 가운데 열 폭은 432px(반은 216px)이다. 열은 그 왼쪽 빈자리 한가운데에 둔다.
@@ -21,6 +21,7 @@ const CSS = `
 @media(max-width:${HOME_FLOW_MIN_WIDTH - 0.02}px){:host{display:none}}
 .flow{box-sizing:border-box;display:flex;flex-direction:column;height:100%;margin:0;padding:14px 12px 0;border:1px solid var(--lt-line,rgba(255,255,255,.16));border-radius:18px;background:var(--lt-glass-strong,rgba(12,10,18,.86));overflow:hidden}
 .flow-title{flex:none;margin:0 2px 12px;font-size:13px;font-weight:700;letter-spacing:.02em;line-height:1.4;color:var(--lt-gold,#ffd98a)}
+.flow-note{flex:none;margin:-8px 2px 10px;font-size:11px;line-height:1.4;opacity:.72}
 .flow-window{flex:1 1 auto;min-height:0;overflow:hidden;border-radius:12px}
 .flow-track{display:block}
 .flow-list{display:grid;gap:14px;margin:0;padding:0 0 14px;list-style:none}
@@ -42,6 +43,7 @@ const CSS = `
 `;
 
 const parentDocument = win => { try { return win.parent && win.parent !== win ? win.parent.document : win.document; } catch { return win.document; } };
+const parentLocation = win => { try { return win.parent && win.parent !== win ? win.parent.location : win.location; } catch { return win.location; } };
 // 셸이 로그인 확인을 끝낼 때까지(최대 4초) 기다린다 — 회원이면 서버에 둔 숨김 목록을 먼저 받아야 한다.
 function authSettled(win, limit = 4000) {
   const root = parentDocument(win).documentElement;
@@ -128,17 +130,31 @@ export function mountHomeFlow({ win = window, doc = document, api } = {}) {
   onVisibility();
   const onOpen = item => { try { win.parent.location.hash = flowHref(item); } catch { win.location.hash = flowHref(item); } };
 
-  const ready = (async () => {
+  // 열에 놓을 줄(순간과 공감 숫자). 공개 순간이 없거나 못 받았으면 null.
+  const loadRows = async () => {
     await authSettled(win);
     const member = parentDocument(win).body?.dataset?.member === 'in';
     const viewerHide = createViewerHide(undefined, { api });
     if (member) await ensureViewerHideMember(api).catch(() => false);
     const answer = await api.publicMoments({ limit: HOME_FLOW_FEED_LIMIT }).catch(() => null);
-    if (!answer?.ok || !Array.isArray(answer.items)) { host.hidden = true; return 0; }
+    if (!answer?.ok || !Array.isArray(answer.items)) return null;
     viewerHide.refresh?.();
     const candidates = pickFlowCandidates(answer.items, { hidden: item => viewerHide.hidesMoment(item, 'all'), limit: HOME_FLOW_CARD_LIMIT });
-    if (!candidates.length) { host.hidden = true; return 0; }
-    const rows = orderFlowItems(candidates, await readCounts(api, candidates));
+    if (!candidates.length) return null;
+    return { rows: orderFlowItems(candidates, await readCounts(api, candidates)), note: '' };
+  };
+  // PR 미리보기 전용: 주소에 ltflow=1 이 있으면 API를 부르지 않고 예시 자료를 놓는다(운영 주소에서는 무시한다).
+  const loadExample = async () => {
+    const sample = await import('./home-flow-preview.mjs');
+    return { rows: orderFlowItems(sample.PREVIEW_FLOW_ITEMS, new Map(sample.PREVIEW_FLOW_COUNTS)), note: sample.PREVIEW_FLOW_NOTE };
+  };
+
+  const ready = (async () => {
+    const where = parentLocation(win);
+    const loaded = await (flowPreviewAllowed(where.hostname, where.search) ? loadExample() : loadRows());
+    if (!loaded) { host.hidden = true; return 0; }
+    const { rows, note } = loaded;
+    if (note) { const line = doc.createElement('p'); line.className = 'flow-note'; line.textContent = note; title.after(line); }
     const list = clone => { const ul = doc.createElement('ul'); ul.className = 'flow-list' + (clone ? ' flow-clone' : ''); ul.append(...rows.map(row => cardNode(doc, row, { clone, onOpen }))); return ul; };
     // 카드가 셋 이상일 때만 흐른다(목록을 한 벌 더 이어 끊김 없이 돈다). 그보다 적으면 멈춘 목록이다.
     const flowing = rows.length >= 3;

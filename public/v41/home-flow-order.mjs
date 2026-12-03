@@ -37,3 +37,12 @@ export const flowCountText = people => peopleOf(people) ? peopleOf(people) + '�
 
 // 누르면 둘러보기 순간에서 그 순간이 든 공개 트리를 그 순간 자리에서 연다.
 export const flowHref = item => '#explore/moments?scope=tree&share=' + encodeURIComponent(item.shareId) + '&moment=' + encodeURIComponent(item.id);
+
+// PR 미리보기에는 서버 저장 주소가 없어 공개 순간 API가 늘 503이다(AGENTS.md). 그래서 미리보기에서는 열이 숨는다.
+// 주소에 ltflow=1 을 붙인 PR 미리보기·로컬에서만 예시 자료로 열을 보여 준다. 운영 주소에서는 무시한다
+// (views/tree/xmas-preview-gate.mjs 와 같은 문).
+export function flowPreviewAllowed(hostname, query) {
+  const host = String(hostname || '').toLowerCase();
+  const preview = (host.endsWith('.lovetree-4-0.pages.dev') && host !== 'lovetree-4-0.pages.dev') || host === 'localhost' || host === '127.0.0.1';
+  return preview && new URLSearchParams(String(query || '')).get('ltflow') === '1';
+}
