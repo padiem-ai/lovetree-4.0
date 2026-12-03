@@ -159,6 +159,41 @@ test('970 실행: 빈 화면(순간 0개) — 안내·단추가 화면 안에, �
   } finally { await browser.close(); await new Promise((ok) => server.close(ok)); }
 });
 
+// #1942 16번: 빈 기록 화면(트리)의 '＋ 첫 순간 추가'는 첫 화면 빈 계정의 '첫 순간 추가'와 같은 순간 추가 장미색 바탕·흰 글자·14px, 높이 44 이상이다(진주색 128×44·16px였다).
+test('#1942 16번 빈 트리 화면의 첫 순간 추가는 첫 화면과 같은 장미색·14px (1440·390 밤)', { skip: skip970 || !REQUIRE970 ? skip970 || 'LT_970_REQUIRE=1 일 때 실행' : false, timeout: 120000 }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium970.launch({ headless: true });
+  try {
+    for (const width of [1440, 390]) {
+      const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+      try {
+        await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+        await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+        const state = { version: 1, trees: [], prefs: {} };
+        await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-18T09:00:00.000Z' }) }));
+        const page = await ctx.newPage();
+        await page.goto(`${origin}/v41/?account=1#my/tree`, { waitUntil: 'load', timeout: 60000 });
+        await page.waitForFunction(() => document.body.dataset.treeCount === '0' && !document.getElementById('empty')?.hidden && /첫 순간 추가/.test(document.getElementById('empty-records')?.textContent || ''), null, { timeout: 20000 });
+        const m = await page.evaluate(() => {
+          const btn = document.getElementById('empty-records'), cs = getComputedStyle(btn), r = btn.getBoundingClientRect();
+          const probe = document.createElement('i');
+          probe.style.cssText = 'position:absolute;background:var(--lt-cta-rose);color:var(--lt-cta-white)';
+          document.body.append(probe);
+          const want = { bg: getComputedStyle(probe).backgroundColor, color: getComputedStyle(probe).color };
+          probe.remove();
+          return { text: btn.textContent.trim(), bg: cs.backgroundColor, color: cs.color, fs: cs.fontSize, h: Math.round(r.height), radius: cs.borderTopLeftRadius, want };
+        });
+        assert.equal(m.bg, m.want.bg, `${width}: 첫 순간 추가 바탕은 순간 추가 장미색(${m.bg} / 기대 ${m.want.bg})`);
+        assert.equal(m.color, m.want.color, `${width}: 글자는 순간 추가 흰색(${m.color})`);
+        assert.equal(m.fs, '14px', `${width}: 글자 크기는 첫 화면 빈 계정 단추와 같은 14px(${m.fs})`);
+        assert.ok(m.h >= 44, `${width}: 누름 높이 44 이상(${m.h})`);
+        assert.equal(m.radius, '999px', `${width}: 알약 모서리(${m.radius})`);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise((ok) => server.close(ok)); }
+});
+
 // #1488 6번(공통 틀 #1452 점검): 높이가 낮은 화면(844×390 등, 높이 500px 이하)의 빈 상태 — '로그인' 단추가 화면 안에 있고,
 // 짧은 알림('로그아웃했어요.')과 설명 줄 사이가 8px 이상이다. 빈 상태 그림은 높이 500px 이하에서 줄이거나 숨긴다.
 test('#1488 낮은 화면의 빈 상태: 로그인 단추가 화면 안·알림과 설명 사이 8px 이상', { skip: skip970 || !REQUIRE970 ? skip970 || 'LT_970_REQUIRE=1 일 때 실행' : false, timeout: 240000 }, async () => {

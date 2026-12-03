@@ -378,3 +378,35 @@ test('지연 창 모듈 — 정리·꼬리표 첫 클릭으로 창이 열린다'
     }
   } finally { await browser.close(); }
 });
+
+// #1942 30번: '어떻게 쓰나요' 창도 다른 창과 같은 44px 동그라미 × 닫기를 쓴다('닫기 ×' 72×44 알약이었다).
+// 순간이 있는 회원에게는 '첫 순간 추가' 대신 '순간 추가'를 보이고, 누르면 로그인 안내가 아니라 순간 추가 창이 열린다.
+test('#1942 30번 어떻게 쓰나요 — 닫기는 44 동그라미 ×, 순간이 있으면 순간 추가 창(1440·390)', { skip: REQUIRE1010 ? false : skip1010, timeout: 180000 }, async () => {
+  if (skip1010) assert.fail(skip1010);
+  const browser = await chromium1010.launch({ headless: true });
+  try {
+    for (const width of [1440, 390]) {
+      const h = await boot1010(browser, { width });
+      try {
+        const logins = [];
+        h.page.on('request', (r) => { if (new URL(r.url()).pathname.startsWith('/auth/login')) logins.push(r.url()); });
+        await h.page.evaluate(() => document.getElementById('account-guide').click());
+        const panel = h.frame.locator('#guidePanel');
+        await panel.waitFor({ state: 'visible', timeout: 10000 });
+        const m = await panel.evaluate((d) => {
+          const close = d.querySelector('.close'), cta = d.querySelector('[data-do=guide-new]');
+          const r = close.getBoundingClientRect(), p = d.getBoundingClientRect();
+          return { text: close.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height), radius: getComputedStyle(close).borderTopLeftRadius, right: Math.round(p.right - r.right), top: Math.round(r.top - p.top), cta: cta.textContent.trim() };
+        });
+        assert.equal(m.text, '×', `${width}: 닫기 글자는 ×(${m.text})`);
+        assert.ok(m.w === 44 && m.h === 44, `${width}: 닫기 44×44(${m.w}×${m.h})`);
+        assert.equal(m.radius, '50%', `${width}: 닫기는 동그라미(${m.radius})`);
+        assert.ok(m.right <= 24 && m.top <= 24, `${width}: 닫기는 창 오른쪽 위(오른쪽 ${m.right}·위 ${m.top})`);
+        assert.equal(m.cta, '순간 추가', `${width}: 순간 7개 회원의 주 단추는 순간 추가(${m.cta})`);
+        await panel.locator('[data-do=guide-new]').click();
+        await h.page.waitForFunction(() => document.getElementById('write-panel')?.open === true, null, { timeout: 10000 });
+        assert.deepEqual(logins, [], `${width}: 로그인한 회원을 로그인 안내로 보내지 않는다`);
+      } finally { await close1010(h); }
+    }
+  } finally { await browser.close(); }
+});

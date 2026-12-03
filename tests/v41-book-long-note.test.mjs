@@ -310,3 +310,143 @@ test('#295 보완 강도: book-extra의 실제 연결 코드로 이미지 로드
   t.flush();
   assert.deepEqual(calls, ['judge'], '이미지 로드 뒤 book.js의 markOverflowPages가 다시 실행된다');
 });
+
+// #1871: 고른 트리 밖의 순간이 많은 계정(1,500개 넘음)의 책은 첫 열기 미리보기(트리 요약 + 고른 트리)로 먼저 그린다.
+// 서버는 제품 API(server/http.js + workspace-service, 메모리 저장소)를 그대로 쓰고, 전체 읽기는 시험이 풀어 줄 때까지 붙잡는다.
+// 지키는 것: 미리보기 동안 쓰기(저장 요청·기기 저장본)가 없고, 전체 문서가 온 뒤에도 책을 다시 띄우지 않고 같은 쪽·같은 자리다.
+const PREVIEW_PRODUCT = 'lt-book-1871', PREVIEW_SUBJECT = 'book-1871';
+const previewState = async () => {
+  const {validateState} = await import('../src/domain.js');
+  const at = '2026-11-01T00:00:00.000Z';
+  const tree = (t, count) => ({id: 't' + t, subject: '시험 대상 ' + t, title: '시험 트리 ' + t, openView: 'book', coverMomentId: '', coverDesign: '', inbox: false, createdAt: at, updatedAt: at,
+    moments: Array.from({length: count}, (_, i) => ({id: 'm' + t + '_' + i, parentId: i ? 'm' + t + '_' + (i - 1) : null, relation: i ? '이어서 보고 싶어서' : '', title: '시험 순간 ' + (i + 1),
+      note: '짧은 마음 한 줄', emotion: '설렘', date: '2026-11-0' + (1 + (i % 9)), url: '', links: [], createdAt: at}))});
+  // 고른 트리는 순간 5개다 — 마지막 순간(m0_4) 뒤 빈 쪽에 '다른 트리 보기'(다른 트리의 이름·순간 수)가 붙는다.
+  return validateState({version: 1, trees: [tree(0, 5), tree(1, 1600)], prefs: {theme: 'night'}});
+};
+async function servePreview(root) {
+  const {createWorkspaceService} = await import('../server/workspace-service.js');
+  const {createApiHandler, createNodeHandler} = await import('../server/http.js');
+  const {createMemoryWorkspaceRepo} = await import('../server/testing/memory-workspace-repo.js');
+  const service = createWorkspaceService({repo: createMemoryWorkspaceRepo(), productId: PREVIEW_PRODUCT});
+  await service.write({productId: PREVIEW_PRODUCT, subjectId: PREVIEW_SUBJECT}, {state: await previewState(), expectedRevision: 0, clientKey: 'seed-book-1871'});
+  const api = createNodeHandler(createApiHandler({authenticate: async () => ({productId: PREVIEW_PRODUCT, subjectId: PREVIEW_SUBJECT}), service, productId: PREVIEW_PRODUCT}));
+  const requests = [];
+  let release = () => {}, held = Promise.resolve();
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url || '/', 'http://127.0.0.1');
+    if (url.pathname === '/api/workspace') {
+      requests.push(req.method + ' ' + url.search);
+      // 전체 읽기(view·tree 없는 GET)만 붙잡는다. 첫 열기 읽기(view=open)와 개정 확인(view=summary)은 바로 답한다.
+      if (req.method === 'GET' && !url.searchParams.has('view') && !url.searchParams.has('tree')) await held;
+      return api(req, res);
+    }
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) { res.writeHead(200, {'content-type': 'application/json; charset=utf-8'}); res.end(JSON.stringify({ok: true, items: []})); return; }
+    const clean = decodeURIComponent(url.pathname);
+    for (const file of [path.join(root, clean), path.join(root, clean, 'index.html')]) {
+      if (!file.startsWith(root)) continue;
+      try { if ((await stat(file)).isFile()) { res.writeHead(200, {'content-type': TYPES[path.extname(file)] || 'application/octet-stream'}); createReadStream(file).pipe(res); return; } } catch {}
+    }
+    res.writeHead(404); res.end('not found');
+  });
+  await listenOnSafePort(server, '127.0.0.1');
+  return {
+    server, requests,
+    hold() { held = new Promise(resolve => { release = resolve; }); },
+    release: () => release(),
+    async close() { release(); await new Promise(resolve => { server.close(() => resolve()); server.closeAllConnections?.(); }); await api.closeAfterResponse?.(); }
+  };
+}
+
+// 책 화면 안에서 잰다: 책 상태, 보이는 순간 카드 자리, 책 틀·이동 줄 자리, ＋ 자리 표시.
+function probeBook() {
+  const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+  const rect = el => { const r = el.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(v => Math.round(v * 10) / 10); };
+  const state = window.__TRACK59__?.getState?.() || {};
+  const firstShown = selector => [...document.querySelectorAll(selector)].find(shown);
+  return {
+    mark: window.__LT1871_MARK__ === true,
+    selected: LTDEMO.get(), dataVersion: LTDEMO.dataVersion,
+    book: {current: state.current, page: state.page, total: state.total, view: state.view, shape: state.shape},
+    cards: [...document.querySelectorAll('.moment[data-moment]')].filter(shown).map(el => ({id: el.dataset.moment, rect: rect(el)})),
+    frame: Object.fromEntries(['#bookWrap', '.nav-pill'].map(selector => [selector, firstShown(selector) ? rect(firstShown(selector)) : null])),
+    addSpace: document.documentElement.hasAttribute('data-book-add-space'),
+    // 마지막 쪽의 '다른 트리 보기' — 다른 트리(t1)의 순간 수 글자.
+    otherCount: (document.querySelector('.other-tree[data-open-tree="t1"] small')?.textContent || '').trim()
+  };
+}
+
+test('#1871 책 첫 열기 미리보기: 미리보기 동안 쓰기가 나가지 않고, 전체 문서가 온 뒤에도 책을 다시 띄우지 않고 같은 쪽·같은 자리다 (390·1440)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip && REQUIRE) assert.fail(`미리보기 검사에서는 화면 시험 건너뜀이 실패다 — ${skip}`);
+  if (skip) return;
+  const {ownerSelectionRoute} = await import('../public/v41/selection-location.mjs');
+  const {MSG} = await import('../public/v41/frame-messages.mjs');
+  const preview = await servePreview(ROOT);
+  const base = `http://127.0.0.1:${preview.server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const viewport of [{width: 390, height: 844}, {width: 1440, height: 900}]) {
+      const label = viewport.width + '×' + viewport.height;
+      preview.requests.length = 0;
+      preview.hold();
+      const ctx = await browser.newContext({viewport, reducedMotion: 'reduce', serviceWorkers: 'block'});
+      try {
+        const page = await ctx.newPage();
+        const errors = [];
+        page.on('pageerror', e => errors.push(String(e.message || e)));
+        await page.goto(base + '/v41/?account=1' + ownerSelectionRoute({view: 'book', treeId: 't0', momentId: 'm0_4'}), {waitUntil: 'commit'});
+        // 전체 읽기를 붙잡은 채로 책이 그려져야 한다 — 미리보기를 쓰지 않으면(전체 문서를 기다리면) 여기서 멈춘다.
+        await page.waitForFunction(() => (window.LT41?.trees || []).some(tree => tree.previewStub)
+          && !!document.querySelector('#view:not([hidden])')?.contentDocument?.querySelector('.moment[data-moment="m0_4"]'), null, {timeout: 30000})
+          .catch(() => assert.fail(label + ': 전체 읽기를 붙잡은 동안 책이 미리보기로 그려지지 않았다 — 요청 ' + JSON.stringify(preview.requests)));
+        await page.waitForTimeout(800);
+        const frame = page.frames().filter(f => /track59-sketchbook/.test(f.url())).at(-1);
+        assert.ok(frame, label + ': 책 프레임이 없다');
+        assert.ok(preview.requests.some(line => /^GET \?view=open&tree=t0(&|$)/.test(line)), label + ': 첫 요청은 고른 트리의 첫 열기 읽기다 — ' + JSON.stringify(preview.requests));
+        const shellBefore = await page.evaluate(() => ({ownerVerified: window.LT41?.ownerVerified === true, writable: window.LT41?.writable === true, stubs: window.LT41.trees.filter(tree => tree.previewStub).length,
+          chosen: window.LT41.tree.moments.length, fabOk: document.body.classList.contains('lt-fab-ok'), fabSpace: document.body.classList.contains('lt-fab-space'),
+          cached: Object.keys(localStorage).filter(key => key.startsWith('lovetree.v41.workspace-cache:') && !key.endsWith(':last'))}));
+        assert.deepEqual(shellBefore, {ownerVerified: true, writable: false, stubs: 1, chosen: 5, fabOk: false, fabSpace: true, cached: []},
+          label + ': 미리보기는 주인이 확인된 보기 전용이다(＋ 단추는 없고 자리만 비운다, 기기 저장본 없음)');
+        // 미리보기 동안 쓰기를 시도하면 셸이 거절한다.
+        const refused = await frame.evaluate(({tags, saved}) => new Promise(resolve => {
+          const onMessage = event => { if (event.data?.type !== saved) return; removeEventListener('message', onMessage); resolve({ok: event.data.ok === true, error: String(event.data.error || '')}); };
+          addEventListener('message', onMessage);
+          parent.postMessage({type: tags, treeId: 't0', momentId: 'm0_1', keywords: ['미리보기에서쓰기']}, location.origin);
+          setTimeout(() => resolve({ok: null, error: '답 없음'}), 5000);
+        }), {tags: MSG.tags.name ?? MSG.tags, saved: MSG.tagsSaved.name ?? MSG.tagsSaved});
+        assert.equal(refused.ok, false, label + ': 미리보기 동안의 쓰기는 거절된다 — ' + refused.error);
+        await frame.evaluate(() => { window.__LT1871_MARK__ = true; });
+        const before = await frame.evaluate(probeBook);
+        assert.equal(before.otherCount, '1600개의 순간', label + ": 미리보기의 '다른 트리 보기'도 다른 트리의 실제 순간 수를 보인다(겉만 있는 트리가 든 순간 1개가 아니다)");
+        assert.equal(preview.requests.filter(line => /^(PUT|PATCH) /.test(line)).length, 0, label + ': 미리보기 동안 저장 요청이 없다');
+
+        preview.release();
+        await page.waitForFunction(() => window.LT41?.writable === true && !window.LT41.trees.some(tree => tree.previewStub), null, {timeout: 30000});
+        await frame.waitForFunction(version => LTDEMO.dataVersion > version, before.dataVersion, {timeout: 15000});
+        await page.waitForTimeout(1200);
+        const after = await frame.evaluate(probeBook);
+        assert.equal(after.mark, true, label + ': 전체 문서가 와도 책 화면을 다시 띄우지 않는다(제자리에서 다시 그린다)');
+        assert.deepEqual({selected: after.selected, book: after.book, ids: after.cards.map(card => card.id), addSpace: after.addSpace, otherCount: after.otherCount},
+          {selected: before.selected, book: before.book, ids: before.cards.map(card => card.id), addSpace: before.addSpace, otherCount: before.otherCount}, label + ": 같은 순간·같은 쪽·같은 카드·같은 '다른 트리 보기'");
+        // 편집 잠금이 풀리면 순간 제목이 읽기 글에서 고치기 단추로 바뀌어 세로로 1~2px 달라질 수 있다(글꼴에 따라).
+        // 그래서 가로 자리·폭은 1px, 세로 자리·높이는 3px 안에서 같다고 본다. ＋ 자리를 늦게 비우면 이동 줄이 옆으로 23px, 책 틀이 29px 움직였다.
+        const same = (name, a, b) => {
+          assert.ok(a && b, label + ': ' + name + '가 보인다');
+          const [x, y, w, h] = a, [x2, y2, w2, h2] = b;
+          assert.ok(Math.abs(x - x2) <= 1 && Math.abs(w - w2) <= 1 && Math.abs(y - y2) <= 3 && Math.abs(h - h2) <= 3, label + ': ' + name + ' 자리·크기가 그대로다 ' + JSON.stringify(a) + ' → ' + JSON.stringify(b));
+        };
+        for (const [selector, box] of Object.entries(before.frame)) same(selector, box, after.frame[selector]);
+        before.cards.forEach((card, index) => same('순간 카드 ' + card.id, card.rect, after.cards[index].rect));
+        await page.waitForTimeout(1200);
+        assert.deepEqual(preview.requests.filter(line => /^(PUT|PATCH) /.test(line)), [], label + ': 미리보기에서 시도한 쓰기는 전체 문서가 온 뒤에도 서버로 나가지 않는다');
+        assert.deepEqual(errors, [], label + ': 페이지 오류 없음');
+      } finally {
+        await ctx.close();
+      }
+    }
+  } finally {
+    await browser.close();
+    await preview.close();
+  }
+});

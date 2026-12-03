@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
 
 globalThis.window = globalThis;
 await import('../public/v41/views/network/network-model.js');
@@ -452,5 +453,26 @@ test('#1640 밀집 부채꼴 150·300개는 세 화면 크기에서 겹침 0', (
     const fit = M.networkLayout(moments, { box, dotR: 5, firstR: 20, gap: 8, hubR: 9, edges });
     assert.ok(fit.fan, `${name}/${n}: 부채꼴 배치 유지`);
     assertDensePoints(fit, box, { name: `${name}/${n}/fan`, count: n });
+  }
+});
+
+// #1924 60번: 순간 상한이 사실상 없어진 뒤(#1964) 시간 순 배치가 끝나지 않던 것.
+// 높이만 늘리던 반복이 줄 사이 최대(180px)에 닿은 뒤로 같은 배치만 되풀이했다(휴대폰 폭 약 800개부터 멈춤).
+// 반복이 끝나지 않으면 이 시험 과정도 멈추므로 따로 띄운 과정에서 시간 제한을 두고 돌린다.
+test('#1924 60번 밀집 시간 순 800·1200(휴대폰)·2500(넓은 화면)개도 배치가 끝나고 겹침 0', () => {
+  const cases = [['390', denseBoxes[2][1], 800], ['390', denseBoxes[2][1], 1200], ['1440', denseBoxes[0][1], 2500]];
+  const model = new URL('../public/v41/views/network/network-model.js', import.meta.url).href;
+  const code = `globalThis.window = globalThis; await import(${JSON.stringify(model)});
+const cases = ${JSON.stringify(cases.map(([, box, n]) => [box, n]))};
+const dateOf = i => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10).replaceAll('-', '.');
+const out = cases.map(([box, n]) => globalThis.LT56Model.timeLayout(Array.from({ length: n }, (_, i) => ({ id: 'm' + i, first: i === 0, date: dateOf(i) })), { box, dotR: 5, gap: 8, hubR: 9, inset: 64 }));
+process.stdout.write(JSON.stringify(out));`;
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 30000, maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(run.signal, null, '시간 순 배치가 30초 안에 끝난다(전에는 끝나지 않음)');
+  assert.equal(run.status, 0, run.stderr);
+  const fits = JSON.parse(run.stdout);
+  for (const [i, [name, box, n]] of cases.entries()) {
+    assert.deepEqual(fits[i].order, denseMoments(n).map(m => m.id), `${name}/${n}: 날짜 순서 유지`);
+    assertDensePoints(fits[i], box, { name: `${name}/${n}/time`, count: n });
   }
 });
