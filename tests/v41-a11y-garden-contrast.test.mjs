@@ -272,3 +272,20 @@ test('#1982 고치기 전 색 짝은 기준 미달이었다(수정 근거)', () 
   ];
   for (const [label, fg, bg] of old) assert.ok(rgbContrast(fixed(fg), fixed(bg)) < 4.5, label + ' 은(는) 기준 미달이어야 수정 근거가 된다');
 });
+
+// ---- #1982: 책 갈림길 단추의 금색 글자(고정된 자줏빛 바탕)와 서재 미리보기 안내 줄 글자(정원) ----
+test('#1982 책 갈림길 단추 금색 글자(--lt-on-plum)는 고정된 자줏빛 바탕에서 4.5:1 이상이고, 밤·정원이 같은 값이다', () => {
+  const night = tokenColor('--lt-on-plum', 'night'), garden = tokenColor('--lt-on-plum', 'garden');
+  assert.deepEqual([garden.r, garden.g, garden.b], [night.r, night.g, night.b], '고정 바탕 위 글자는 테마와 무관해야 한다');
+  for (const bg of ['#694657', '#3e2a36']) assert.ok(rgbContrast(night, fixed(bg)) >= 4.5, '갈림길 단추 ' + bg + ' 위 = ' + rgbContrast(night, fixed(bg)).toFixed(2) + ':1');
+});
+
+test('#1982 서재 미리보기 안내 줄 글자(정원)는 안내 줄 바탕에서 4.5:1 이상이다', () => {
+  // 안내 줄 바탕은 rgba(227,235,221,.54) 가 정원 종이 위에 놓인 값(화면에서 잰 #d8dad1 로 고정).
+  assert.ok(rgbContrast(tokenColor('--lt-ink', 'garden'), fixed('#d8dad1')) >= 4.5, '정원 안내 줄 글자 = ' + rgbContrast(tokenColor('--lt-ink', 'garden'), fixed('#d8dad1')).toFixed(2) + ':1');
+});
+
+test('#1982 고치기 전 색 짝은 기준 미달이었다(수정 근거)', () => {
+  assert.ok(rgbContrast(fixed('#98505e'), fixed('#5f404f')) < 4.5, '정원 갈림길 아이콘 #98505e on #5f404f 는 미달이어야 한다');
+  assert.ok(rgbContrast(fixed('#5e7053'), fixed('#d8dad1')) < 4.5, '정원 안내 줄 #5e7053 on #d8dad1 는 미달이어야 한다');
+});

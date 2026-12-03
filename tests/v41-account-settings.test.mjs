@@ -648,3 +648,42 @@ test('#1977 탈퇴가 연결 해제에서 멈춘 뒤 설정을 다시 열면 "�
     assert.equal(deletes, 2, '같은 단계부터 한 번 더 보낸다');
   } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });
+
+// #1982: 탈퇴가 연결 해제에서 멈춘 자리의 안내 두 줄(#account-confirm-hint 글 · #account-delete-status 글)이 390 폭에서 낱말 가운데서 줄이 바뀌지 않는다(#1977 흠).
+// 글줄마다 글자 위치를 재어, 띄어쓰기가 아닌 자리에서 줄이 바뀌면 실패한다.
+test('#1982 390 폭: 탈퇴 이어 하기 안내 글은 낱말 가운데서 줄이 바뀌지 않는다', { skip: skip952 || undefined, timeout: 180000 }, async () => {
+  const browser = await chromium952.launch({ headless: true });
+  const { server, ctx, page } = await boot952(browser, { width: 390 });
+  try {
+    await page.route('**/api/account', async route => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, confirmKind: 'phrase', aiCustomer: false, admin: false, deleted: false, pendingUnlink: true }) });
+    });
+    await openSettings952(page);
+    await page.click('#settings-tab-account');
+    await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
+    await page.waitForFunction(() => document.getElementById('account-delete-status')?.textContent.includes('탈퇴가 끝나지 않았어요'), null, { timeout: 8000 });
+    await page.waitForFunction(() => document.getElementById('account-confirm-hint')?.textContent.includes('탈퇴가 끝나지 않았어요'), null, { timeout: 8000 });
+    for (const id of ['account-confirm-hint', 'account-delete-status']) {
+      const result = await page.evaluate((elementId) => {
+        const el = document.getElementById(elementId);
+        const node = [...el.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+        const text = node.textContent;
+        const topOf = i => { const r = document.createRange(); r.setStart(node, i); r.setEnd(node, i + 1); const q = r.getClientRects(); return q.length ? Math.round(q[0].top) : null; };
+        const lines = new Set();
+        const breaks = [];
+        let prev = null;
+        for (let i = 0; i < text.length; i += 1) {
+          if (/\s/.test(text[i])) continue;
+          const top = topOf(i);
+          if (top === null) continue;
+          lines.add(top);
+          if (prev !== null && top !== prev && !/\s/.test(text[i - 1])) breaks.push(text.slice(Math.max(0, i - 4), i) + '|' + text.slice(i, i + 4));
+          prev = top;
+        }
+        return { lines: lines.size, breaks };
+      }, id);
+      assert.deepEqual(result.breaks, [], id + ' 가 낱말 가운데서 줄이 바뀌었다(' + result.lines + '줄): ' + result.breaks.join(' · '));
+    }
+  } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
