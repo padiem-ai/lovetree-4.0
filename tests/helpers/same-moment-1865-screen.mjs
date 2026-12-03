@@ -380,8 +380,12 @@ test('#1865 public book, tree, board and map show the line once, in every public
 // ---- #1865 3단계(대표 결정 2026-12-03): 내 공개 트리의 내 순간에도 같은 줄 ----
 test('#1865 own screens use the public address only for a public tree, read once per tab',async()=>{
  const {ownTreeId,ownPublicShare,forgetMyPublicShares}=await import('../../public/v41/same-moment-appeal.mjs');
- const top={location:{hash:'#my/book?tree=t1',pathname:'/v41/'},LT41:{source:'server',tree:{id:'t1'}}};top.parent=top;
+ const top={location:{hash:'#my/book?tree=t1',pathname:'/v41/'},LT41:{source:'server',tree:{id:'t1'}},__lt41LoginPrompt:{isMember:()=>false}};top.parent=top;
  const frame={parent:top,location:top.location};
+ assert.equal(ownTreeId(frame),'','without a signed-in owner session nothing is asked');
+ delete top.__lt41LoginPrompt;
+ assert.equal(ownTreeId(frame),'','a page without the shell never asks');
+ top.__lt41LoginPrompt={isMember:()=>true};
  let asked=0;
  const api={myPublicTrees:async()=>{asked++;return {ok:true,trees:[{treeId:'t1',shareId:PUB,url:'/t/'+PUB},{treeId:'bad id',shareId:'short'}]};}};
  forgetMyPublicShares(frame);

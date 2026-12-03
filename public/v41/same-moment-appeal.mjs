@@ -47,8 +47,10 @@ let myTreesPending=null,myTreesTurn=0;
 function shellWindow(win){try{return win.parent&&win.parent!==win?win.parent:win;}catch{return win;}}
 export function ownTreeId(win=globalThis.window){
  try{
-  const state=shellWindow(win)?.LT41;
+  const shell=shellWindow(win),state=shell?.LT41;
   if(state?.source!=='server')return '';
+  // Only a signed-in owner session of the real shell asks; a page without the shell never does.
+  if(shell.__lt41LoginPrompt?.isMember?.()!==true)return '';
   const id=String(state.tree?.id||'');
   return MOMENT.test(id)?id:'';
  }catch{return '';}
