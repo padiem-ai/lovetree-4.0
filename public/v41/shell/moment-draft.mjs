@@ -20,7 +20,7 @@ export function createMomentDraft({form, dialog, subject, sync, notify}) {
   try { storage = globalThis.localStorage; } catch {}
   const owner = globalThis.crypto?.randomUUID?.() || String(Date.now()) + ':' + Math.random();
   let session = null;
-  let prompt, fields, bottom;
+  let prompt, fields, bottom, restoredNote;
   const snapshot = () => Object.fromEntries(FIELDS.filter(name => form.elements[name] && !form.elements[name].disabled).map(name => [name, form.elements[name].value]));
   function visible(on) {
     if (prompt) prompt.hidden = !on;
@@ -84,7 +84,7 @@ export function createMomentDraft({form, dialog, subject, sync, notify}) {
       }
     } catch { /* Storage unavailable: do not block normal editing. */ }
   }
-  function end() { session = null; visible(false); }
+  function end() { session = null; visible(false); if (restoredNote) restoredNote.hidden = true; }
   function begin(account, treeId, mode, targetId) {
     end();
     const key = momentDraftKey(account, treeId, mode, targetId);
@@ -102,27 +102,31 @@ export function createMomentDraft({form, dialog, subject, sync, notify}) {
       } else if (raw !== null) clear();
     } catch { end(); }
   }
+  // 이어 쓰기로 폼에 되살렸으면 참이다(#1907 새 판으로 다시 연 뒤의 되살리기가 이 값으로 안내를 정한다).
   function resolve(resume) {
-    if (!valid() || !dialog.open || !session.pending) { end(); return; }
+    if (!valid() || !dialog.open || !session.pending) { end(); return false; }
     try {
       if (!sameRecord()) {
         const raw = current();
         session.expected = raw;
         session.pending = readRecord(raw);
-        if (!session.pending) { visible(false); return; }
+        if (!session.pending) { visible(false); return false; }
         notify?.('다른 탭에서 임시 보관 내용이 바뀌었어요. 다시 선택해 주세요.');
-        return;
+        return false;
       }
+      let restored = false;
       if (resume) {
         const values = session.pending.fields;
-        if (!put(values)) return;
+        if (!put(values)) return false;
         for (const name of FIELDS) if (typeof values[name] === 'string' && form.elements[name] && !form.elements[name].disabled) form.elements[name].value = values[name];
         sync();
+        restored = true;
       } else clear();
       session.pending = null;
       visible(false);
       form.elements.title?.focus?.();
-    } catch { warn('임시 보관 내용을 사용할 수 없어요.'); }
+      return restored;
+    } catch { warn('임시 보관 내용을 사용할 수 없어요.'); return false; }
   }
   function capture() {
     if (!valid() || !dialog.open || session.pending) return;
@@ -132,11 +136,39 @@ export function createMomentDraft({form, dialog, subject, sync, notify}) {
       put(values);
     } catch { warn('브라우저에 임시 보관할 수 없어요.'); }
   }
+  // #1907: 새 판으로 다시 불러오기 직전에 부른다. 바뀐 입력이 없으면 null, 기기에 실제로 담았으면 true,
+  // 담지 못했으면 false(부른 쪽은 자동으로 다시 불러오지 않는다). 아직 고르지 않은 보관본은 그대로 남아 있으므로 참이다.
+  function keep() {
+    if (!valid() || !dialog.open) return null;
+    try {
+      if (session.pending) return sameRecord() && session.expected !== null;
+      const values = snapshot();
+      if (JSON.stringify(values) === session.baseline) return null;
+      return put(values) && current() === JSON.stringify({owner, fields: values});
+    } catch { return false; }
+  }
+  // #1907: 새 판으로 다시 연 쓰기 창은 묻지 않고 이어 쓴다 — 다시 연 것은 사용자가 아니라 배포였다.
+  // 되살렸을 때만 창 안 맨 위에 무슨 일이 있었는지 한 줄을 남긴다(창이 맨 위 층이라 바깥 알림은 가려진다).
+  function resumeSaved(note = '') {
+    if (!session?.pending || !resolve(true)) return false;
+    if (note && form.prepend && globalThis.document?.createElement) {
+      if (!restoredNote) {
+        restoredNote = document.createElement('p');
+        restoredNote.id = 'moment-draft-restored';
+        restoredNote.className = 'panel-note';
+        restoredNote.setAttribute('role', 'status');
+        form.prepend(restoredNote);
+      }
+      restoredNote.textContent = note;
+      restoredNote.hidden = false;
+    }
+    return true;
+  }
   form.addEventListener('input', capture);
   form.addEventListener('change', capture);
   dialog.addEventListener('lt41:draft-discard', () => { clear(); end(); });
   dialog.addEventListener('close', () => { if (!dialog.open) end(); });
   globalThis.addEventListener?.('pagehide', capture);
   globalThis.document?.addEventListener?.('visibilitychange', capture);
-  return {begin, capture, clear, end, canSubmit: () => !session || (valid() && !session.pending)};
+  return {begin, capture, clear, end, keep, resumeSaved, canSubmit: () => !session || (valid() && !session.pending)};
 }
