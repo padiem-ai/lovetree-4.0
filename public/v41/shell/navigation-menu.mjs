@@ -4,7 +4,7 @@ import {memberPrefs} from "../member-session.mjs";
 import {displayTreeTitle} from "../tree-name.mjs";
 import {headerBadge, cleanupAvailable} from "../inbox-model.mjs";
 import {createTreeMenu} from "./tree-menu.mjs";
-import {readTry, clearTry} from "../try-flags.mjs";
+import {readTry, clearTry, retryLastTry} from "../try-flags.mjs";
 import {normalizeTitleDisplay, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment, normalizeBookDisplay, normalizeShelfView, coverModeOf, normalizeCoverDesign} from "../domain.mjs";
 import {thumbnailCandidates, coverFallbackAttrs, fallbackCardData, emotionToneOf, mountThumbFallback, ADD_TITLE_LABEL, VIDEO_UNAVAILABLE_TEXT} from "../thumb-fallback.mjs";
 
@@ -122,13 +122,21 @@ export function createNavigationMenu(ctx){
     }
      if(owned)add('로그아웃',()=>$('account-logout').click());
     }
-    // #2017: 시험 보기 스위치가 하나라도 켜져 있으면 맨 아래 한 줄. 누르면 모두 끄고 다시 불러온다. 꺼져 있으면 이 줄은 없다.
-    if(readTry(window).length){
+     // #2078 7번: 시험 보기 줄은 늘 있다. 켜짐/꺼짐을 문구로 알리고 누르면 토글한다.
+     // 다시 불러오지 않고 보던 화면(주소·해시)을 그대로 두고 프레임만 다시 그린다(#26 화면 다시 그리기 길).
+     // 끄기 전 이름들은 try-flags가 기억하므로 다시 켤 때 그 이름들로 되돌린다. 셸이 한 번만 읽는
+     // visit-mood 스위치도 여기서 다시 읽는다(부팅 때 한 번 읽는 것과 같은 길).
      section=group('시험 보기','lt-fold-try');
-     add('시험 보기 켜짐 · 끄기',()=>{clearTry(window);location.reload();}).classList.add('lt-try-off');
+     const tryOnNow=readTry(window).length>0;
+     const tryItem=add(tryOnNow?'시험 보기 켜짐 · 끄기':'시험 보기 꺼짐 · 켜기',()=>{
+      if(tryOnNow)clearTry(window);else retryLastTry(window);
+      try{window.LT41_READ_VISIT_MOOD?.();}catch{}
+      (0,ctx.show)(ctx.current,false);
+     });
+      tryItem.classList.add('lt-try-toggle');
+      tryItem.classList.toggle('lt-try-on',tryOnNow);
     }
-   }
-  Object.defineProperties(ctx,{
+   Object.defineProperties(ctx,{
     closeMore:{value:closeMore},
     treeMomentThumb:{get:()=>treeMomentThumb,set:value=>{treeMomentThumb=value;}},
     renderTreeMenu:{get:()=>renderTreeMenu,set:value=>{renderTreeMenu=value;}},
