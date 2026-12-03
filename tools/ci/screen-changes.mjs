@@ -16,6 +16,8 @@
 //   · .github/·tools/ci/·package.json·package-lock.json 이 바뀌면 전부 돌린다. main push·예약·수동 실행도 전부다.
 // 어느 잡이든 하나라도 고르면 공통 잡 넷은 함께 돈다(모음 잡 계약 — screen-results.mjs).
 // 불러 쓰는 관계로 잡을 고른 때에는 공통 잡 안의 화면 검사기 범위(screens)를 좁히지 않는다(전부).
+// 둘째 단계: 미분류 public/v41 소스는 그 파일을 쓰는 곳을 거슬러 올라가 영역 화면만 나올 때 그 화면의 잡만 고른다
+// (아래 sourceScreens). 공용 셸·셸 입구에서 닿거나 쓰임을 모르면 전부 그대로다. 공용 셸 파일은 좁히지 않는다.
 import { readFileSync, existsSync, appendFileSync, statSync, readdirSync } from 'node:fs';
 import { dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -196,6 +198,69 @@ function usedByAnyTest(file, root) {
 }
 const exists = (file, root) => { try { return statSync(resolve(root, file)).isFile(); } catch { return false; } };
 
+// ---- #2025 둘째 단계: 미분류 public/v41 소스를 쓰는 화면 ----
+// 손으로 적지 않는다. 앱 소스(public·src·v41·index.html)의 글자 파일에서 그 파일 이름이 적힌 곳을 '쓰는 곳'으로 치고
+// (import·script·link·주소 글자 모두 — 넓히는 쪽), 쓰는 곳을 거슬러 올라간다.
+//   · 쓰는 곳이 영역이 정해진 화면 소스(AREA_SOURCES)면 그 영역.
+//   · 쓰는 곳이 공용 셸이거나, 영역이 없는 html(브라우저가 바로 여는 입구)이면 전부.
+//   · 쓰는 곳이 또 미분류 소스면 그 파일의 쓰는 곳으로 올라간다. 쓰는 곳이 하나도 없으면(쓰임 모름) 전부.
+// 영역이 하나도 안 나와도 전부다. 돌려주는 값: 영역 이름들, 전부면 null.
+const APP_TEXT = /\.(?:m?js|css|html|json)$/;
+const appSourceCache = new Map();
+function appSources(root) {
+  if (appSourceCache.has(root)) return appSourceCache.get(root);
+  const files = new Map();
+  const walk = folder => {
+    let entries = [];
+    try { entries = readdirSync(resolve(root, folder), { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const path = folder + '/' + entry.name;
+      if (entry.isDirectory()) walk(path);
+      else if (APP_TEXT.test(entry.name)) { try { files.set(path, readFileSync(resolve(root, path), 'utf8')); } catch { /* 못 읽으면 쓰는 곳으로 치지 않는다 */ } }
+    }
+  };
+  ['public', 'src', 'v41'].forEach(walk);
+  try { files.set('index.html', readFileSync(resolve(root, 'index.html'), 'utf8')); } catch { /* 없으면 그만 */ }
+  appSourceCache.set(root, files);
+  return files;
+}
+const namePattern = file => new RegExp('(?<![\\w-])' + file.split('/').at(-1).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w-])');
+export function sourceUsers(file, root = ROOT) {
+  const pattern = namePattern(file);
+  return [...appSources(root)].filter(([path, text]) => path !== file && pattern.test(text)).map(([path]) => path);
+}
+export function sourceScreens(file, root = ROOT) {
+  const found = new Set(), seen = new Set([file]), queue = [file];
+  while (queue.length) {
+    const users = sourceUsers(queue.shift(), root);
+    if (!users.length) return null;
+    for (const user of users) {
+      if (SHARED_SCREEN_SOURCES.some(pattern => pattern.test(user))) return null;
+      const owners = AREA_SOURCES.filter(([re]) => re.test(user));
+      if (owners.length) { for (const [, screens] of owners) screens.forEach(x => found.add(x)); continue; }
+      if (/\.html$/.test(user)) return null;
+      if (!seen.has(user)) { seen.add(user); queue.push(user); }
+    }
+  }
+  return found.size ? SCREENS.filter(x => found.has(x)) : null;
+}
+// 화면 시험이 이 소스를 파일로 짚어 불러 쓰거나, 시험과 그 시험이 불러 쓰는 시험 쪽 파일에 이 소스의 이름이 적혀 있으면
+// 그 시험도 고른다(넓히는 쪽). 폴더째 가리킴(정적 서버가 public/v41 을 통째로 내주는 것)은 세지 않는다 — 영역이 정해진
+// 화면 소스도 그렇게 다루기 때문이다(보드 소스가 바뀌면 보드 잡만 돈다).
+const testTextCache = new Map();
+function screenTestsNaming(file, jobTests, root) {
+  const pattern = namePattern(file), named = new Set();
+  const read = path => {
+    const key = root + '\0' + path;
+    if (!testTextCache.has(key)) { let text = ''; try { text = readFileSync(resolve(root, path), 'utf8'); } catch { /* 없는 파일 */ } testTextCache.set(key, text); }
+    return testTextCache.get(key);
+  };
+  for (const [test, deps] of screenTestDependencies(jobTests, root)) {
+    if (deps.files.has(file) || [test, ...deps.files].some(path => path.startsWith('tests/') && pattern.test(read(path)))) named.add(test);
+  }
+  return [...named];
+}
+
 // 좁히는 쪽보다 먼저 본다 — 이 경로가 하나라도 바뀌면 전부 돌린다.
 const ALWAYS_ALL = [/^\.github\//, /^tools\/ci\//, /^package(?:-lock)?\.json$/];
 // 문서: 어디에 있든 .md, 그리고 docs/ 아래. 앱 소스(public·src·v41)와 시험 폴더 안의 것은 문서로 치지 않는다.
@@ -233,6 +298,16 @@ function analyze(changedFiles, jobTests, root) {
       if (users.length) { users.forEach(x => tests.add(x)); continue; }
       if (/^tests\/[^/]+\.test\.mjs$/.test(f) || usedByAnyTest(f, root)) continue;
       return { all: true, areas, tests };
+    }
+    // #2025 둘째 단계: 미분류 public/v41 소스 — 그 파일을 쓰는 곳을 거슬러 올라가 영역 화면만 나오면 그 화면의 잡만 고른다.
+    // 셸이 쓰거나 쓰임을 모르면 아래로 내려가 전부다.
+    if (f.startsWith('public/v41/') && exists(f, root)) {
+      const screens = sourceScreens(f, root);
+      if (screens) {
+        screens.forEach(x => areas.add(x));
+        screenTestsNaming(f, jobTests, root).forEach(x => tests.add(x));
+        continue;
+      }
     }
     // public/v41/ 미분류 파일은 안전하게 전체 화면을 실행한다.
     // 다른 미분류 소스·모르는 파일·없는 파일도 전체로 보낸다.

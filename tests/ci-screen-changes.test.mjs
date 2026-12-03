@@ -719,3 +719,91 @@ test('#2025 잡을 하나라도 고르면 화면 검사기 범위(screens)는 �
   assert.equal(classify(['server/http.js']).screens, 'all');
   assert.equal(classify(['server/index.js']).screens, 'none');
 });
+
+// ---- #2025 둘째 단계: 미분류 public/v41 소스 — 쓰는 화면이 구해질 때만 좁힌다 ----
+test('#2025 둘째 단계: 쓰는 곳을 거슬러 올라가 영역 화면만 나오면 그 화면의 잡만, 셸·입구·쓰임 모름은 전부(가짜 나무)', async () => {
+  const { sourceScreens, sourceUsers } = await import('../tools/ci/screen-changes.mjs');
+  const { mkdirSync } = await import('node:fs');
+  const root = mkdtempSync(join(tmpdir(), 'lt-source-screens-'));
+  const put = (path, text) => { mkdirSync(join(root, path, '..'), { recursive: true }); writeFileSync(join(root, path), text); };
+  // 보드 소스는 셸 입구로 돌아가는 주소(index.html)와, 아직 없는 파일(gone.mjs)의 이름도 적고 있다.
+  put('public/v41/views/board/board.js', "import '../../only-board.mjs'; import '../../two-areas.mjs'; import '../../board-and-shell.mjs'; import '../../half-known.mjs'; import '../../gone.mjs'; const back = '../../index.html';");
+  // 책 소스는 공용 셸의 모듈(shell/panel.mjs)도 불러 쓴다 — 그래도 셸이 쓰는 파일은 책으로 좁히지 않는다.
+  put('public/v41/views/book/book.js', "import '../../two-areas.mjs'; import '../../chain-top.mjs'; import '../../shell/panel.mjs';");
+  put('public/v41/views/track58-pinboard.html', '<link rel="stylesheet" href="../only-board.css">');
+  put('public/v41/chain-top.mjs', "import './chain-leaf.mjs';");
+  put('public/v41/shell/panel.mjs', "import '../via-shell.mjs'; import '../board-and-shell.mjs';");
+  put('public/v41/index.html', '<script type="module" src="./entry-only.mjs"></script>');
+  put('public/v41/cycle-a.mjs', "import './cycle-b.mjs';");
+  put('public/v41/cycle-b.mjs', "import './cycle-a.mjs';");
+  put('public/v41/dangling.mjs', "import './half-known.mjs';");
+  for (const name of ['only-board.mjs', 'two-areas.mjs', 'chain-leaf.mjs', 'via-shell.mjs', 'entry-only.mjs', 'orphan.mjs', 'board-and-shell.mjs', 'half-known.mjs', 'only-board.css']) put('public/v41/' + name, '/* 본문 없음 */');
+  const jobs = jobTests2025();
+  const pick = files => { const s = pickJobs(files, jobs, root); return s === 'all' || s === 'none' ? s : s.split(','); };
+  const board = pick(['public/v41/views/board/board.js']), both = pick(['public/v41/views/board/board.js', 'public/v41/views/book/book.js']);
+  assert.ok(Array.isArray(board) && Array.isArray(both) && board.length < both.length && both.length < ALL_JOBS.length, '기준: 보드만 < 보드·책 < 전부');
+  // 영역 화면만 쓰는 파일 — 그 화면의 잡과 같다.
+  assert.deepEqual(sourceUsers('public/v41/only-board.mjs', root), ['public/v41/views/board/board.js']);
+  assert.deepEqual(sourceScreens('public/v41/only-board.mjs', root), ['board']);
+  assert.deepEqual(pick(['public/v41/only-board.mjs']), board);
+  assert.deepEqual(sourceScreens('public/v41/only-board.css', root), ['board'], '영역이 정해진 html 이 쓰는 css');
+  assert.deepEqual(pick(['public/v41/only-board.css']), board);
+  assert.deepEqual(sourceScreens('public/v41/two-areas.mjs', root), ['board', 'book'], '두 화면이 쓰면 두 화면 모두');
+  assert.deepEqual(pick(['public/v41/two-areas.mjs']), both, '한 화면으로 좁히지 않는다');
+  assert.deepEqual(sourceScreens('public/v41/chain-leaf.mjs', root), ['book'], '미분류 소스를 거쳐 올라간다');
+  assert.deepEqual(sourceScreens('public/v41/chain-top.mjs', root), ['book']);
+  // 전부로 남는 경우.
+  const stays = { 'via-shell.mjs': '공용 셸이 쓴다', 'board-and-shell.mjs': '보드와 공용 셸이 함께 쓴다', 'entry-only.mjs': '영역 없는 html(입구)이 쓴다',
+    'orphan.mjs': '쓰는 곳이 없다(쓰임 모름)', 'half-known.mjs': '쓰는 곳 가운데 쓰임 모르는 것이 있다', 'cycle-a.mjs': '서로만 쓰고 영역이 안 나온다', 'missing.mjs': '없는 파일' };
+  assert.equal(pick(['public/v41/gone.mjs']), 'all', '보드 소스가 이름을 적었어도 없는 파일은 전부');
+  for (const [name, why] of Object.entries(stays)) {
+    assert.equal(sourceScreens('public/v41/' + name, root), null, name + ': ' + why);
+    assert.equal(pick(['public/v41/' + name]), 'all', name + ': ' + why);
+  }
+  assert.equal(pick(['public/v41/only-board.mjs', 'public/v41/via-shell.mjs']), 'all', '전부인 파일이 섞이면 전부');
+  assert.equal(pick(['public/v41/only-board.mjs', 'package.json']), 'all', 'CI 파일이 섞이면 전부');
+  assert.deepEqual(pick(['public/v41/only-board.mjs', 'AGENTS.md']), board, '문서가 섞여도 그대로');
+});
+
+test('#2025 둘째 단계: 실제 소스 — 좁힌 파일은 쓰는 곳이 모두 그 화면 안에 있고, 셸에서 닿는 파일은 전부다', async () => {
+  const { sourceScreens, sourceUsers, AREA_SOURCES } = await import('../tools/ci/screen-changes.mjs');
+  const { SHARED_SCREEN_SOURCES } = await import('../tools/ci/screen-owners.mjs');
+  const { readdirSync } = await import('node:fs');
+  const files = [];
+  const walk = folder => { for (const entry of readdirSync(new URL('../' + folder + '/', import.meta.url), { withFileTypes: true })) { if (entry.isDirectory()) walk(folder + '/' + entry.name); else files.push(folder + '/' + entry.name); } };
+  walk('public/v41');
+  const jobs = jobTests2025();
+  const areaOf = file => AREA_SOURCES.filter(([re]) => re.test(file)).flatMap(([, screens]) => screens);
+  const unclassified = files.filter(file => !SHARED_SCREEN_SOURCES.some(re => re.test(file)) && !areaOf(file).length);
+  let narrowed = 0;
+  for (const file of unclassified) {
+    const screens = sourceScreens(file);
+    const picked = pickJobs([file], jobs);
+    if (!screens) { assert.equal(picked, 'all', file + ': 쓰는 화면이 안 구해지면 전부'); continue; }
+    narrowed += 1;
+    const users = sourceUsers(file);
+    assert.ok(users.length, file + ': 쓰는 곳이 있다');
+    for (const user of users) {
+      assert.ok(!SHARED_SCREEN_SOURCES.some(re => re.test(user)), file + ': 공용 셸(' + user + ')이 쓰는데 좁혔다');
+      const owners = areaOf(user);
+      const reach = owners.length ? owners : sourceScreens(user);
+      assert.ok(reach, file + ': 쓰는 곳 ' + user + ' 의 화면을 모르는데 좁혔다');
+      for (const screen of reach) assert.ok(screens.includes(screen), file + ': ' + user + ' 의 화면 ' + screen + ' 이 빠졌다');
+    }
+    if (picked === 'all') continue;
+    const list = picked.split(',');
+    for (const job of COMMON_JOBS) assert.ok(list.includes(job), file + ': 공통 잡 ' + job);
+    // 그 화면이 소유한 시험이 든 잡, 그리고 이 파일 이름을 적은 화면 시험이 든 잡은 빠지지 않는다.
+    const name = new RegExp('(?<![\\w-])' + file.split('/').at(-1).replace(/[.]/g, '\\.') + '(?![\\w-])');
+    for (const [job, tests] of Object.entries(jobs)) for (const test of tests) {
+      const owned = (await import('../tools/ci/screen-owners.mjs')).TEST_OWNERS[test]?.some(owner => screens.includes(owner));
+      const names = name.test(readFileSync(new URL('../' + test, import.meta.url), 'utf8'));
+      if (owned || names) assert.ok(list.includes(job), file + ': ' + job + ' (' + test + (names ? ' 가 이름을 적었다' : ' 를 그 화면이 소유한다') + ')');
+    }
+  }
+  assert.ok(narrowed >= 5, '좁힌 파일을 실제로 확인했다: ' + narrowed);
+  for (const file of ['public/v41/index.html', 'public/v41/shell.mjs', 'public/v41/api.mjs', 'public/v41/sync-controller.mjs', 'public/v41/community-moments.mjs', 'public/v41/community.css', 'public/v41/shell.css', 'public/v41/shell/settings.mjs']) {
+    assert.equal(pickJobs([file], jobs), 'all', file + ': 셸에서 닿는 파일은 전부');
+    assert.equal(pickScreens([file], jobs), 'all', file);
+  }
+});
