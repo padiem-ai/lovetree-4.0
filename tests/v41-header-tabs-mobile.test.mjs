@@ -207,3 +207,92 @@ test('#1029 트리 이름 2·8·20자 × 1440·390 × 정원·밤: 단추 폭·�
   }
   assert.equal(rows.filter((r) => r.glyphOverflow > 0 || r.pageOverflow > 0).length, 0, '글자 넘침 0');
 });
+
+
+// ── #2017 시험 보기 스위치(public/v41/try-flags.mjs) ──
+function fakeTryWindow(href, { blocked = false } = {}) {
+  const map = new Map();
+  const win = {
+    location: { href },
+    history: { state: null, replaceState(state, _title, next) { win.location.href = new URL(next, win.location.href).href; } }
+  };
+  Object.defineProperty(win, 'localStorage', { get() { if (blocked) throw new Error('blocked'); return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: (k) => map.delete(k) }; } });
+  return { win, map };
+}
+
+test('#2017 시험 보기 스위치: 켜기·여러 개·끄기, 주소에서 try 만 뺀다', async () => {
+  const { applyTryFromUrl, tryOn, readTry, TRY_KEY } = await import('../public/v41/try-flags.mjs');
+  const { win, map } = fakeTryWindow('https://x.test/v41/?account=1&try=cover-thumb,Demo-2#my/shelf');
+  assert.deepEqual(applyTryFromUrl(win), ['cover-thumb', 'demo-2']);
+  assert.equal(tryOn('cover-thumb', win), true);
+  assert.equal(tryOn('demo-2', win), true, '대문자는 소문자로 읽는다');
+  assert.equal(win.location.href, 'https://x.test/v41/?account=1#my/shelf', 'try 인자만 빠지고 나머지 주소는 그대로');
+  assert.deepEqual(JSON.parse(map.get(TRY_KEY)), ['cover-thumb', 'demo-2']);
+  // 다른 이름을 더 켜면 앞의 이름도 남는다.
+  win.location.href = 'https://x.test/v41/?try=book-x';
+  applyTryFromUrl(win);
+  assert.deepEqual(readTry(win), ['cover-thumb', 'demo-2', 'book-x']);
+  // 주소에 try 가 없으면 기억한 값을 그대로 쓴다.
+  win.location.href = 'https://x.test/v41/';
+  assert.deepEqual(applyTryFromUrl(win), ['cover-thumb', 'demo-2', 'book-x']);
+  // off 는 모두 끈다.
+  win.location.href = 'https://x.test/v41/?try=off';
+  assert.deepEqual(applyTryFromUrl(win), []);
+  assert.equal(map.has(TRY_KEY), false);
+  assert.equal(tryOn('cover-thumb', win), false);
+  assert.equal(win.location.href, 'https://x.test/v41/');
+});
+
+test('#2017 시험 보기 스위치: 잘못된 이름은 무시하고 8개까지만, 저장소를 못 쓰면 꺼짐', async () => {
+  const { applyTryFromUrl, tryOn, readTry, TRY_KEY } = await import('../public/v41/try-flags.mjs');
+  const { win, map } = fakeTryWindow('https://x.test/v41/?try=' + encodeURIComponent('a b,<x>,' + 'z'.repeat(33) + ',ok_1,가나,ok-2,,ok-2'));
+  assert.deepEqual(applyTryFromUrl(win), ['ok-2'], '공백·기호·33자·밑줄·한글은 버리고 겹침은 하나로');
+  win.location.href = 'https://x.test/v41/?try=' + Array.from({ length: 10 }, (_, i) => 'n' + i).join(',');
+  assert.equal(applyTryFromUrl(win).length, 8, '최대 8개');
+  map.set(TRY_KEY, '{깨진 값');
+  assert.deepEqual(readTry(win), [], '깨진 저장값은 꺼짐');
+  const blocked = fakeTryWindow('https://x.test/v41/?try=cover-thumb', { blocked: true }).win;
+  assert.deepEqual(applyTryFromUrl(blocked), [], '저장소를 못 쓰면 조용히 꺼짐');
+  assert.equal(tryOn('cover-thumb', blocked), false);
+  assert.equal(blocked.location.href, 'https://x.test/v41/', '그래도 주소에서는 뺀다');
+});
+
+test('#2017 시험 보기 스위치 실행: 꺼져 있으면 ☰ 메뉴에 줄 0개, ?try= 로 켜면 맨 아래 한 줄, 누르면 끄고 다시 불러온다(390·1440)', { skip: skip952 || undefined, timeout: 120000 }, async () => {
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium952.launch();
+  try {
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      try {
+        await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+        await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+        await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree952(1)] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
+        const page = await ctx.newPage();
+        const openMenu = async () => {
+          await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+          await page.waitForTimeout(300);
+          await page.click('#mobile-more');
+          await page.waitForFunction(() => !document.getElementById('header-overflow')?.hidden, null, { timeout: 5000 });
+        };
+        await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
+        await openMenu();
+        assert.equal(await page.locator('#header-overflow .lt-fold-try, #header-overflow .lt-try-off').count(), 0, width + ': 꺼져 있으면 시험 보기 줄 0개');
+        await page.goto(`${base}/v41/?account=1&try=cover-thumb,BAD_NAME`, { waitUntil: 'load' });
+        await page.waitForFunction(() => !location.search.includes('try='), null, { timeout: 10000 });
+        assert.equal(new URL(page.url()).search, '?account=1', width + ': 주소에서 try 만 빠진다');
+        assert.equal(await page.evaluate(() => localStorage.getItem('lt41.try')), '["cover-thumb"]', width + ': 잘못된 이름은 버리고 켠 이름만 기억');
+        await openMenu();
+        const last = await page.evaluate(() => { const items = [...document.querySelectorAll('#header-overflow [role=menuitem]')]; return items.at(-1)?.textContent.trim(); });
+        assert.equal(last, '시험 보기 켜짐 · 끄기', width + ': ☰ 메뉴 맨 아래 한 줄');
+        await Promise.all([page.waitForEvent('load'), page.locator('#header-overflow .lt-try-off').click()]);
+        assert.equal(await page.evaluate(() => localStorage.getItem('lt41.try')), null, width + ': 누르면 모두 꺼진다');
+        await openMenu();
+        assert.equal(await page.locator('#header-overflow .lt-try-off').count(), 0, width + ': 다시 불러온 뒤 줄 0개');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await closeAll(() => browser.close(), () => closeServer(server));
+  }
+});

@@ -1,4 +1,5 @@
 import { openHeaderSettings } from './helpers/shell-states.mjs';
+import { closeAll, closeServer } from './helpers/close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -56,10 +57,9 @@ test('설정 저장 안내: 로그인하면 계정에, 로그아웃하면 기기
     await ctx.route('**/api/workspace*', async route => {
       const request = route.request();
       if (request.method() !== 'PUT') return route.fallback();
-      const { baseRevision, state } = request.postDataJSON();
-      await route.fulfill({ json: {
-        revision: baseRevision + 1, state, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z'
-      } });
+      // 실제 서버의 PUT 응답 모양(server/workspace-service.js)과 같게: 요청의 expectedRevision 다음 번호와 저장 시각만 준다(#2049).
+      const { expectedRevision } = request.postDataJSON();
+      await route.fulfill({ json: { revision: expectedRevision + 1, savedAt: '2026-11-16T09:00:00.000Z' } });
     });
     await openSettings952(page);
     const note = await page.locator('#settings-screen-note:visible').textContent();
@@ -553,7 +553,7 @@ test('#1864 설정: 안 보기로 한 것 목록과 하나씩 다시 보기', { 
         await page.waitForSelector('#settings-viewer-hide-list .settings-row', { timeout: 10000 });
         const rows = await page.locator('#settings-viewer-hide-list .settings-row').allTextContents();
         assert.equal(rows.length, 3, width + ': 세 줄');
-        assert.match(rows[0], /기록자 · wind_garden \(@wind_garden\)/);
+        assert.match(rows[0], /이 사람 · wind_garden \(@wind_garden\)/);
         assert.match(rows[0], /11월 30일에 뺐어요/);
         assert.match(rows[1], /순간 · Super Shy 무대/);
         assert.match(rows[2], /트리 · \(제목 없음\)/, '제목을 저장하지 않던 옛 줄도 안전하게 보인다');
@@ -936,4 +936,50 @@ test('팔로우 목록: 로그아웃 상태에서는 칸이 보이지 않는다'
     assert.notEqual(await guest.getAttribute('#account-settings-follows', 'hidden'), null, '로그아웃이면 팔로우 칸은 숨김 상태다');
     assert.equal(await guest.locator('#settings-follows-list [data-follow-handle]').count(), 0, '팔로우 줄을 읽지 않는다');
   } finally { await browser.close(); server.close(); }
+});
+
+// #2028: 첫 저장이 나가 있는 동안 바꾼 설정은, 그 저장이 실패해도 끝난 뒤 한 번 더 보내 마지막 PUT에 모두 실린다.
+// 첫 PUT 답을 붙잡아 느린 기계를 흉내 낸다. 마지막 변경의 900ms 예약 저장이 '날아가는 중'이라 건너뛰어질 때까지 둔 뒤 503으로 놓아 준다.
+test('#2028 설정 셋을 연달아 바꿀 때 첫 저장이 늦게 실패해도 마지막 저장에 셋 다 실린다', { skip: skip952 || undefined }, async () => {
+  const browser = await chromium952.launch();
+  const { server, ctx, page } = await boot952(browser);
+  try {
+    const puts = [];
+    let releaseFirst;
+    const firstHeld = new Promise(resolve => { releaseFirst = resolve; });
+    await ctx.route('**/api/workspace*', async route => {
+      const request = route.request();
+      if (request.method() !== 'PUT') return route.fallback();
+      const body = request.postDataJSON();
+      puts.push(body);
+      if (puts.length === 1) {
+        await firstHeld;
+        return route.fulfill({ status: 503, json: { error: { code: 'server_error', message: '잠시 뒤 다시 시도해 주세요.' } } });
+      }
+      return route.fulfill({ json: { revision: body.expectedRevision + 1, savedAt: '2026-12-03T09:00:00.000Z' } });
+    });
+    await openSettings952(page);
+    const firstSent = page.waitForRequest(request => request.method() === 'PUT' && new URL(request.url()).pathname === '/api/workspace');
+    await page.click('[data-set-theme="garden"]');
+    await firstSent;
+    await page.click('[data-home-cards="mine"]');
+    await page.click('#account-settings-screen-more > summary');
+    await page.click('[data-board-theme="paper"]');
+    const allThree = page.waitForResponse(response => {
+      const request = response.request();
+      if (request.method() !== 'PUT' || new URL(response.url()).pathname !== '/api/workspace' || response.status() !== 200) return false;
+      const { theme, homeCards, boardTheme } = request.postDataJSON().state.prefs;
+      return theme === 'garden' && homeCards === 'mine' && boardTheme === 'paper';
+    }, { timeout: 10000 });
+    // 마지막 변경의 예약 저장(900ms)이 첫 저장이 나가 있는 동안 지나가게 둔다 — 고치기 전에는 여기서 건너뛰어진 저장이 다시 잡히지 않았다.
+    await page.waitForTimeout(1200);
+    assert.equal(puts.length, 1, '첫 저장이 나가 있는 동안에는 겹쳐 보내지 않는다');
+    releaseFirst();
+    await allThree;
+    assert.equal(puts.length, 3, '첫 요청 + 같은 키 되묻기 + 마지막 값 — 변경 한 묶음에 더 보낸 것은 1건(되묻기)과 그 성공 뒤 이어 보내기');
+    assert.equal(puts[1].clientKey, puts[0].clientKey, '답을 확인하지 못한 첫 요청은 같은 키로 되묻는다');
+    assert.deepEqual(puts[1].state, puts[0].state);
+    for (const value of ['[data-set-theme="garden"]', '[data-home-cards="mine"]', '[data-board-theme="paper"]'])
+      assert.equal(await page.getAttribute(value, 'aria-checked'), 'true', value + ' 화면 값');
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });

@@ -29,7 +29,9 @@
 .community-tabs{display:flex;gap:8px;justify-content:center;margin:6px auto 14px;max-width:1500px}
 .community-tabs button{min-width:88px;min-height:44px;padding:0 18px;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);font:inherit;font-size:14px;cursor:pointer}
 /* #1942 9번(CTO 확정 나안): [트리][순간]은 화면을 옮기는 탭이라 두 보기 모두 머리줄 탭과 같은 '금테 한 줄'이다. 고른 표시는 이 규칙 하나가 맡는다. */
-#community-panel:has(#community-tab-trees) .community-tabs button[role=tab][aria-selected="true"]{border-color:var(--lt-gold);background:transparent;color:var(--lt-gold);box-shadow:none}
+#community-panel:has(#community-tab-trees) .community-tabs button[role=tab][aria-selected="true"]{border-color:var(--lt-gold);background:transparent;color:var(--lt-gold);box-shadow:none;font-weight:600}
+/* #1942(CTO 확인): 안 고른 탭은 머리줄 탭처럼 테두리 없이 글자만 둔다. 글자는 흐린 역할 색이라 고른 탭(강조색 테두리·글자)보다 대비가 높지 않다(정원에서 고른 쪽이 더 흐려 보였다). */
+#community-panel:has(#community-tab-trees) .community-tabs button[role=tab]:not([aria-selected="true"]){border-color:transparent;color:var(--lt-role-text-faint)}
 /* 판 높이를 먼저 정하고(화면 - 머리줄 - 탭 - 위아래 여백) 너비는 9:16로 그 높이에서 계산한다 —
    판 아래 글과 오른쪽 단추 4개가 낮은 화면(1440×700)에서도 화면 밖으로 나가지 않는다(#1025 재검수). */
 .moments-stage{position:relative;display:flex;align-items:center;justify-content:center;gap:18px;max-width:1500px;margin:0 auto;height:calc(100dvh - 313px);min-height:320px;max-height:1180px}

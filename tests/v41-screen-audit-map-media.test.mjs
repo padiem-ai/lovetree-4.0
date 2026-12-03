@@ -527,3 +527,56 @@ test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변
   } finally { await browser.close(); server.close(); }
   assert.ok(pairs.length >= 24, `역할 색 검사 24쌓 — 실제 ${pairs.length}`);
 });
+
+// #1942(CTO 확인): 둘러보기 [트리][순간]에서 고른 쪽이 또렷하다 — 머리줄 탭처럼 안 고른 탭은 테두리 없이 글자만,
+// 고른 탭은 강조색 테두리 한 줄과 강조색 글자. 실제 그려진 색(화면을 찍어 읽은 바탕·테두리 점)으로 잰다.
+// 고른 탭과 안 고른 탭의 테두리·글자색이 다르고, 고른 탭 글자 대비가 안 고른 탭보다 낮지 않다(정원 390에서 고른 쪽이 더 흐렸다).
+test('#1942 둘러보기 탭 고른 쪽이 또렷하다(실제 그린 테두리·글자 대비, 1440·390 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const { bootMember, scanText } = await import('./helpers/contrast-scan.mjs');
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
+  const server = await serve(), origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  const rows = [];
+  try {
+    for (const theme of ['night', 'garden']) for (const width of [1440, 390]) {
+      const { ctx, page } = await bootMember(browser, origin, { theme, width });
+      try {
+        if (width === 390) { await page.locator('#mobile-more').click(); await page.locator('#header-overflow button.lt-discover-item').click(); } else await page.locator('#community-menu').click();
+        await page.locator('#community-tab-trees[aria-selected="true"]').waitFor({ timeout: 15000 });
+        for (const pick of ['trees', 'moments']) {
+          if (pick === 'moments') { await page.locator('#community-tab-moments').click(); await page.locator('#community-tab-moments[aria-selected="true"]').waitFor({ timeout: 15000 }); }
+          await page.waitForTimeout(500);
+          const other = pick === 'trees' ? 'moments' : 'trees';
+          const text = await scanText(page);
+          const ratio = (id) => text.find((r) => r.sel.startsWith('button#community-tab-' + id))?.ratio ?? null;
+          // 테두리: 왼쪽 세로 테두리 한 점과 바로 바깥 바탕 한 점을 찍은 화면에서 읽는다.
+          const png = await page.screenshot({ type: 'png', animations: 'disabled' });
+          const edge = await page.evaluate(async ({ b64 }) => {
+            const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
+            const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+            const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+            const px = (x, y) => [...g.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3)];
+            // 위쪽 테두리 가운데(알약의 곧은 부분) 몇 점 가운데 바탕과 가장 다른 점을 테두리 색으로 본다.
+            const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+            const at = (id) => { const r = document.getElementById(id).getBoundingClientRect(); const cx = Math.round(r.left + r.width / 2), top = Math.floor(r.top); const outside = px(Math.max(0, Math.floor(r.left) - 3), r.top + r.height / 2); let line = outside; for (let dx = -3; dx <= 3; dx += 1) for (const y of [top, top + 1]) { const p = px(cx + dx, y); if (dist(p, outside) > dist(line, outside)) line = p; } return { line, outside }; };
+            return { trees: at('community-tab-trees'), moments: at('community-tab-moments') };
+          }, { b64: png.toString('base64') });
+          // 화면을 찍은 뒤의 점 읽기는 같은 문서에서 한다(창 배율 1).
+          const gap = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+          const row = { key: width + ' ' + theme + ' ' + pick, selRatio: ratio(pick), idleRatio: ratio(other), selLine: Math.round(gap(edge[pick].line, edge[pick].outside)), idleLine: Math.round(gap(edge[other].line, edge[other].outside)), selFg: text.find((r) => r.sel.startsWith('button#community-tab-' + pick))?.fg, idleFg: text.find((r) => r.sel.startsWith('button#community-tab-' + other))?.fg };
+          rows.push(row);
+        }
+      } finally { await ctx.close(); }
+    }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
+  console.log('#1942 탭', JSON.stringify(rows));
+  for (const r of rows) {
+    assert.ok(r.selRatio !== null && r.idleRatio !== null, r.key + ': 두 탭 글자를 읽었다 ' + JSON.stringify(r));
+    assert.ok(r.selLine >= 60, r.key + ': 고른 탭은 그려진 테두리가 바탕과 다르다(색 거리 ' + r.selLine + ')');
+    assert.ok(r.idleLine <= 12, r.key + ': 안 고른 탭은 테두리가 보이지 않는다(색 거리 ' + r.idleLine + ')');
+    assert.notEqual(r.selFg, r.idleFg, r.key + ': 고른 탭과 안 고른 탭의 글자색이 다르다');
+    assert.ok(r.selRatio >= r.idleRatio, r.key + ': 고른 탭 글자 대비 ' + r.selRatio + ' ≥ 안 고른 탭 ' + r.idleRatio);
+    assert.ok(r.idleRatio >= 4.5, r.key + ': 안 고른 탭 글자도 4.5:1 이상(' + r.idleRatio + ')');
+  }
+});

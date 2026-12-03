@@ -213,3 +213,5 @@ jobs:
           node-version: 22
       - name: autodeploy.sh 판정·되돌림 시험
         run: bash tests/autodeploy.test.sh
+      - name: db-daily-backup.sh 오래된 덤프 정리 시험
+        run: bash tests/db-daily-backup.test.sh

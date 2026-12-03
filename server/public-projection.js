@@ -2,7 +2,7 @@ import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
 import { normalizePrefs } from '../src/domain.js';
 
 export const PUBLIC_REACTION_KINDS = Object.freeze(['heart', 'like', 'love', 'laugh', 'wow', 'sad', 'angry']);
-export const PUBLIC_TREE_FIELDS = Object.freeze(['id', 'subject', 'title', 'openView', 'coverMomentId', 'coverDesign', 'coverMode', 'createdAt', 'updatedAt', 'moments', 'paths']);
+export const PUBLIC_TREE_FIELDS = Object.freeze(['id', 'subject', 'title', 'openView', 'coverMomentId', 'coverDesign', 'coverMode', 'coverScene', 'createdAt', 'updatedAt', 'moments', 'paths']);
 export const PUBLIC_MOMENT_FIELDS = Object.freeze(['id', 'parentId', 'title', 'note', 'emotion', 'date', 'url', 'mediaMetadata', 'startSeconds', 'endSeconds', 'relation', 'links', 'x', 'y', 'rot', 'pinStyle', 'cardStyle', 'color', 'keywords', 'importedFrom', 'createdAt']);
 export const PUBLIC_PATH_FIELDS = Object.freeze(['id', 'title', 'reflection', 'momentIds', 'createdAt', 'updatedAt']);
 export const PUBLIC_MEDIA_FIELDS = Object.freeze(['title', 'channel', 'source', 'thumbnail', 'vertical', 'width', 'height']);
@@ -91,6 +91,8 @@ export function projectPublicTree(source) {
     moments: moments.map(moment => projectPublicMoment(moment, momentIds))
   };
   if (typeof source?.coverMode === 'string') tree.coverMode = source.coverMode;
+  // #2017: 표지 장면 번호(1~3)만 그대로 내보낸다. 표지 순간이 공개 쪽에서 그릴 수 없으면 화면이 자동 표지로 대신한다.
+  if (Number.isInteger(source?.coverScene) && source.coverScene >= 1 && source.coverScene <= 3) tree.coverScene = source.coverScene;
   // 본인 문서의 경로 전체를 내보내지 않는다. 공개 동의한 길과 공개 순간 id만 허용한다.
   // 나만 보기 트리는 공유 접근 검사(loadPublicShare)에서 먼저 막는다.
   if (Array.isArray(source?.paths)) {
