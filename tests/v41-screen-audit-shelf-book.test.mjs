@@ -309,3 +309,68 @@ test('#1091: 서재·책·보드 화면 도구 줄의 계산값이 같고 390 �
     await new Promise((ok) => server.close(ok));
   }
 });
+
+// #2047(4차): 서재의 도구 줄 — 도구 줄 모듈(screen-toolbar.mjs)이 늦게 돌아도 첫 그림이 마지막 모양이다.
+// 예전에는 줄이 모듈이 돈 뒤에야 생기며 본문이 56px 내려갔다 올라오고, 위쪽 띠(.topbar)도 문서를 다 읽은 뒤에야 걷혀 본문이 또 움직였으며,
+// 검색·진열 방식 단추가 본문 줄에서 줄 안으로 옮겨졌다(1440 서재 CLS 0.11, 390은 0.19). 모듈 응답을 붙잡고 '모듈이 돌기 전'과 '돈 뒤'의 자리를 견준다.
+test('#2047 서재: 도구 줄 모듈이 늦게 돌아도 본문·도구의 자리가 처음부터 마지막과 같다(1440·390)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(`화면 시험을 건너뛸 수 없다: ${skip}`);
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch();
+  const snapshot = () => {
+    const box = (selector) => {
+      const el = document.querySelector(selector);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      if (!r.width && !r.height) return 'hidden';
+      return { x: Math.round(r.x * 10) / 10, y: Math.round(r.y * 10) / 10, w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10 };
+    };
+    return {
+      boxes: {
+        toolbar: box('.lt-screen-toolbar'), page: box('main.page'), controls: box('.shelf-controls'), viewport: box('#shelfViewport'),
+        search: box('.search'), view: box('#shelf-view-inline'), add: box('#shelfNewTree'), more: box('.lt-toolbar-more'), topbar: box('.app > .topbar')
+      },
+      searchIn: document.getElementById('searchInput')?.closest('.search')?.parentElement?.className.split(' ')[0] || ''
+    };
+  };
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      try {
+        await ctx.addInitScript(() => { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41.shelfView', 'shelf'); });
+        const groups = ['BTS'].map((value) => ({ value, count: 2 }));
+        await ctx.route('**/api/community/**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(route.request().url().includes('/shares') ? { items: [], nextCursor: null, totalVisible: 0, groups, groupsAll: groups } : { items: [] }) }));
+        let released = false;
+        await ctx.route('**/v41/screen-toolbar.mjs', async (route) => { await new Promise((ok) => setTimeout(ok, 3500)); released = true; await route.continue(); });
+        const page = await ctx.newPage();
+        await page.goto(`${base}/v41/#shelf`, { waitUntil: 'domcontentloaded' });
+        let frame = null;
+        for (let i = 0; i < 200 && !frame; i++) {
+          frame = page.frames().find((f) => f !== page.mainFrame() && f.url().includes('track32-bookshelf'));
+          if (!frame) await page.waitForTimeout(100);
+        }
+        assert.ok(frame, `${width}: 서재 프레임이 열린다`);
+        await frame.waitForSelector('#shelfViewport', { state: 'attached', timeout: 30000 });
+        await frame.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(500);
+        const before = await frame.evaluate(snapshot);
+        assert.equal(released, false, `${width}: 시험 조건 — 이때는 도구 줄 모듈을 아직 받지 못했다`);
+        for (let i = 0; i < 100 && !released; i++) await page.waitForTimeout(100);
+        assert.equal(released, true, `${width}: 도구 줄 모듈이 풀렸다`);
+        await page.waitForTimeout(1800);
+        const after = await frame.evaluate(snapshot);
+        for (const name of Object.keys(after.boxes)) {
+          const a = before.boxes[name], b = after.boxes[name];
+          assert.ok(b !== null, `${width}: 모듈이 돈 뒤에 ${name} 이(가) 있다`);
+          assert.equal(a === null ? 'none' : a === 'hidden' ? 'hidden' : 'box', b === 'hidden' ? 'hidden' : 'box', `${width}: ${name} 이(가) 모듈 전에도 같은 모양으로 있다 — ${JSON.stringify(a)} → ${JSON.stringify(b)}`);
+          // 본문 줄·책장·본문 틀은 책이 그려지며 높이가 달라지므로 위치와 폭만 견준다(도구 줄·도구 단추는 높이도 견준다).
+          // 좁은 화면의 검색 칸 폭은 결과 수 글자가 채워지며 줄어든다(자료가 오는 몫이라 이 시험 밖). 그 칸은 위치와 높이만 견준다.
+          const keys = name === 'search' ? ['x', 'y', 'h'] : ['page', 'controls', 'viewport'].includes(name) ? ['x', 'y', 'w'] : ['x', 'y', 'w', 'h'];
+          if (a && a !== 'hidden') for (const key of keys) assert.ok(Math.abs(a[key] - b[key]) <= 0.5, `${width}: ${name} 의 ${key} 가 모듈 전후로 같다 — ${JSON.stringify(a)} → ${JSON.stringify(b)}`);
+        }
+        assert.equal(before.searchIn, after.searchIn, `${width}: 검색 칸이 모듈 전후로 같은 줄에 있다 — ${before.searchIn} → ${after.searchIn}`);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise((resolve) => server.close(resolve)); }
+});

@@ -203,7 +203,8 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     }
   };
   const shelfSearch = screen === 'shelf' ? tools.find(el => el?.matches('.search')) : null;
-  const shelfSearchHome = shelfSearch?.parentElement;
+  // #2047: 서재는 첫 그림 전에 검색 칸이 이미 도구 묶음에 있을 수 있어, 집은 본문 줄(.shelf-controls)로 따로 정한다.
+  const shelfSearchHome = shelfSearch ? (document.querySelector('.shelf-controls') || shelfSearch.parentElement) : null;
   const placeShelfSearch = () => {
     if (!shelfSearch || !shelfSearchHome) return;
     const narrow = matchMedia('(max-width:600px)').matches;
