@@ -144,7 +144,7 @@ function detailMarkup(m,showMeta=true){
   '<div class="chips">'+m.keywords.map(k=>'<span class="chip">#'+t(k)+'</span>').join('')+'</div>'+
   (line?'<div class="detail-why">'+t(line)+'</div>':'')+
   '<div class="detail-actions"><button type="button" data-detail-viewer>순간 열기</button>'+
-  '<button type="button" data-detail-stage hidden>이 무대 담기</button>'+
+  '<button type="button" data-detail-stage hidden>이 무대에 한 표</button>'+
   (m.url?'<a href="'+t(m.url)+'" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">'+open+'</a>':'')+
   '<button type="button" data-detail-index>목차에서 보기</button>'+
   (canMove?'<button type="button" data-detail-move="'+t(m.id)+'">다른 트리로 옮기기</button>':'')+'</div>';

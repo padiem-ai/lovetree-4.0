@@ -100,13 +100,13 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
     await page.locator('.community-search-clear').click();
     assert.equal(await q.inputValue(),'',width+'/'+theme+' × 지우기');
     await page.locator('.community-search-close').click();
+    // #1443 3단계: 트리 카드는 옛 미리보기 창 대신 방문하기로 들어간다. 즐겨찾기는 방문 화면 '댓글·반응' 창의 ⋯ 안에서
+    // 시험한다(tests/v41-visit-caption-1765.test.mjs). 여기서는 카드가 방문 주소로 가고 뒤로 가기로 둘러보기에 돌아오는 것만 본다.
     await page.locator('.community-card').first().click();
-    await page.evaluate(()=>localStorage.setItem('lt41.headerAuthHint.v1','in'));
-    await page.locator('#community-preview [data-community-action="favorite"]').click();
-    await page.waitForFunction(()=>document.querySelector('#community-feedback')?.textContent==='즐겨찾기에 넣었어요. 주인이 공개를 끄면 목록에서 사라져요.');
-    assert.equal(await page.locator('#community-feedback').textContent(),'즐겨찾기에 넣었어요. 주인이 공개를 끄면 목록에서 사라져요.');
-    assert.equal(await page.locator('.community-preview-start-help').textContent(),'이 트리를 복사하지 않고 같은 주제로 내 트리를 새로 만들어요.');
-    await page.locator('.community-preview-close').click();
+    await page.waitForFunction(()=>location.hash.startsWith('#visit/'),null,{timeout:10000});
+    assert.equal(await page.evaluate(()=>document.querySelector('#community-preview')?.open===true),false,width+'/'+theme+' 옛 미리보기 창 없음');
+    await page.goBack();
+    await page.waitForFunction(()=>/^#explore/.test(location.hash)&&document.getElementById('community-panel')?.open===true,null,{timeout:10000});
     await page.locator('#community-tab-moments').click();
     assert.equal(await page.locator('.community-top-row').evaluate(e=>e.getBoundingClientRect().height),48,width+'/'+theme+' 순간 높이 48');
     assert.equal(await page.locator('#community-search-form').isVisible(),false);
