@@ -115,7 +115,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
   sortButton.setAttribute('aria-activedescendant',sortOptions[sortActive]?.id||'');
  };
  const closeSort=()=>{sortMenu.hidden=true;sortButton.setAttribute('aria-expanded','false');sortButton.removeAttribute('aria-activedescendant');};
- const openSort=()=>{sortActive=Math.max(0,sortItems.findIndex(([v])=>v===sortSelect.value));paintSort();sortMenu.hidden=false;sortButton.setAttribute('aria-expanded','true');};
+ const openSort=()=>{sortActive=Math.max(0,sortItems.findIndex(([v])=>v===sortSelect.value));paintSort();sortMenu.hidden=false;sortButton.setAttribute('aria-expanded','true');pinMenu(sortMenu,sortButton,168);};
  function chooseSort(value){
   const changed=sortSelect.value!==value;sortSelect.value=value;paintSort();closeSort();sortButton.focus();
   if(changed)sortSelect.onchange?.();
@@ -187,12 +187,40 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  });
  treeScopeOptions.append(...treeScopeButtons);
  treeScope.append(treeScopeTrigger,treeScopeOptions);
- treePanel?.querySelector('.community-results')?.before(treeScope);
+ // #1963: 보는 범위는 칩 줄(트리·순간·찾기·정렬·즐겨찾기) 안의 칩이다. 따로 한 줄로 두면 회원 확인 뒤에 결과 앞에 끼어
+ // 결과를 52px 밀었다(CLS 0.0098~0.0108). 트리 보기에서는 즐겨찾기 다음, 줄 맨 끝 칩이다.
+ momentsMenu.before(treeScope);
+ // 휴대폰에서는 '범위' 알약으로 찾기 앞 빈자리에 두고, 줄이 꽉 차면 맨 끝 칩으로 옮겨 줄을 가로로 넘겨 본다(is-crowded).
+ const narrowRow=typeof matchMedia==='function'?matchMedia('(max-width:780px)'):null;
+ function fitTopRow(){
+  topRow.classList.remove('is-crowded');
+  const crowdable=!!narrowRow?.matches&&!treeScope.hidden&&!topRow.classList.contains('is-moments')&&!topRow.classList.contains('is-searching');
+  if(crowdable&&topRow.scrollWidth>topRow.clientWidth+1)topRow.classList.add('is-crowded');
+ }
+ // 줄이 가로로 넘어가는 동안에는 줄이 목록을 자르지 않게 목록을 화면 기준 자리(누른 칩 바로 아래)에 띄운다.
+ const pinMenu=(menu,trigger,minWidth)=>{
+  for(const key of ['position','inset','min-width'])menu.style.removeProperty(key);
+  if(!topRow.classList.contains('is-crowded'))return;
+  // 화면 기준 자리에서는 목록 최소 폭이 화면 폭을 따라가지 않게 원래 최소 폭을 그대로 준다.
+  menu.style.position='fixed';menu.style.inset='0 auto auto 0';menu.style.minWidth=minWidth+'px';
+  const origin=menu.getBoundingClientRect(),at=trigger.getBoundingClientRect(),width=menu.offsetWidth;
+  const left=Math.max(8,Math.min(at.right-width,innerWidth-8-width));
+  menu.style.inset=(at.bottom+6-origin.top)+'px auto auto '+(left-origin.left)+'px';
+ };
  function paintTreeScope(){
   treeScope.hidden=!canFollow();
-  treeScopeTrigger.textContent='보는 범위: '+(treeFollowing?'팔로우':'전체 트리');
+  const label='보는 범위: '+(treeFollowing?'팔로우':'전체 트리');
+  treeScopeTrigger.textContent=label+' ▾';
+  treeScopeTrigger.setAttribute('aria-label',label);
+  treeScope.classList.toggle('is-filtered',!!treeFollowing);
   treeScopeButtons.forEach((option,index)=>option.setAttribute('aria-pressed',String(index===Number(treeFollowing))));
+  fitTopRow();
  }
+ treeScope.addEventListener('toggle',()=>{if(treeScope.open)pinMenu(treeScopeOptions,treeScopeTrigger,128);});
+ // 줄을 넘기면 열린 목록이 누른 칩을 따라간다(칩이 화면 밖으로 나가도 목록이 엉뚱한 자리에 남지 않게).
+ topRow.addEventListener('scroll',()=>{if(!topRow.classList.contains('is-crowded'))return;if(!sortMenu.hidden)pinMenu(sortMenu,sortButton,168);if(treeScope.open)pinMenu(treeScopeOptions,treeScopeTrigger,128);},{passive:true});
+ narrowRow?.addEventListener?.('change',fitTopRow);
+ if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('resize',fitTopRow);
  paintTreeScope();
  const ownerBar=el('div','community-owner-filter'),ownerLabel=el('strong','community-owner-label'),ownerClear=el('button','community-owner-all','전체 보기');
  ownerClear.type='button';
@@ -633,6 +661,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
    if(momentsPanel)momentsPanel.hidden=!momentsOn;
    if(moments)momentsOn?moments.activate():moments.deactivate();
    topRow.classList.toggle('is-moments',momentsOn);
+   fitTopRow();
    if(momentsOn){closeSort();if(!form.hidden)closeSearch({focus:false});}
    else if(syncHash&&!loading&&!treesLoaded)void load(false,startPopularStages());
    else if (!loading && list.firstElementChild && syncHash) painted('trees', () => !loading && !!list.firstElementChild);
@@ -732,14 +761,14 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  function closeSearch({focus=true}={}){
   const wasFiltered=!!query.value.trim();
   clearTimeout(searchTimer);query.value='';searchClear.hidden=true;hideSuggest();
-  form.hidden=true;searchClose.hidden=true;topRow.classList.remove('is-searching');
+  form.hidden=true;searchClose.hidden=true;topRow.classList.remove('is-searching');fitTopRow();
   searchToggle.setAttribute('aria-expanded','false');
   if(wasFiltered)void load(false);
   if(focus)searchToggle.focus();
  }
  searchToggle.onclick=()=>{
   closeSort();
-  form.hidden=false;searchClose.hidden=false;topRow.classList.add('is-searching');
+  form.hidden=false;searchClose.hidden=false;topRow.classList.add('is-searching');fitTopRow();
   searchToggle.setAttribute('aria-expanded','true');query.focus();
  };
  searchClose.onclick=()=>closeSearch();

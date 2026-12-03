@@ -2080,7 +2080,8 @@ test('#1426 주인 단추와 둘러보기 팔로우 범위의 로그인·공개 
     await moments.getByText('팔로우한 사람들의 순간을 모두 봤어요.',{exact:true}).waitFor();
     await moments.getByRole('button',{name:'전체로 돌아가기'}).click();
     await go('#explore');
-    const trees=page.locator('#community-tree-panel'),treeScope=trees.locator('.community-tree-scope');
+    // #1963(기대값 변경): 보는 범위는 결과 앞 줄이 아니라 칩 줄 안의 칩이다.
+    const trees=page.locator('#community-tree-panel'),treeScope=page.locator('#community-panel .community-top-row .community-tree-scope');
     const selectTreeScope=async name=>{
      const trigger=treeScope.locator('summary');
      await trigger.click();
@@ -2184,4 +2185,100 @@ test('#1897 휴대폰 둘러보기 트리 목록의 안 보기 되돌리기 알�
       } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
     }
   } finally { await browser.close(); }
+});
+
+// #1963: 회원일 때 '보는 범위' 줄이 결과 앞에 늦게 끼어 결과를 52px 밀었다(CLS 0.0098~0.0108, 매일 밤 측정·#1026 시험 기준을 넘나듦).
+// 결정대로 보는 범위를 칩 줄 안의 칩으로 옮겼다. 첫 그림부터 재고, 회원·손님의 결과 시작 자리가 같은지, 칩이 같은 동작을 하는지 본다.
+test('#1963 보는 범위 칩: 회원·손님 CLS 0.01 이하, 결과 목록 시작 자리 같음, 칩으로 범위를 바꾼다(1440·390, 밤·정원, 느림 포함)', { skip: REQUIRE ? false : skip, timeout: 600000 }, async (t) => {
+  if (skip) assert.fail(skip);
+  const tree = createTree({ subject: '일상', title: '첫 순간', date: '2026-11-20', emotion: '기쁨', note: '시험 데이터', url: '' }, '2026-11-20T00:00:00.000Z');
+  const workspace = { revision: 1, state: { version: 1, trees: [tree], prefs: {} }, subject: '시험계정-1963', writeSubjectBound: true, savedAt: '2026-11-23T00:00:00.000Z' };
+  const cards = Array.from({ length: 6 }, (_, k) => ({ shareId: 'r1963' + String(k).padStart(18, '0'), title: '공개 트리 ' + (k + 1), subject: '시험 가수', summary: '첫 순간 소개', createdAt: '2026-11-20T09:00:00.000Z', momentCount: 3 + k, emotions: ['설렘'], cover: { momentId: 'm1963-' + k, url: '', title: '첫 순간', emotion: '설렘' }, stats: { favorites: 0, hearts: k, favored: false, hearted: false, comments: 0, reactions: { heart: k, like: 0, love: 0, laugh: 0, wow: 0, sad: 0, angry: 0 }, mine: [] } }));
+  const server = await serve();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const starts = new Map();
+  const open = async ({ width, height, theme, member, slow }) => {
+    const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+    await ctx.addInitScript((themeId) => {
+      try { localStorage.setItem('lt41.theme', themeId); } catch {}
+      window.__shift1963 = [];
+      try {
+        new PerformanceObserver((list) => {
+          for (const e of list.getEntries()) if (!e.hadRecentInput) window.__shift1963.push({ v: +e.value.toFixed(6), t: Math.round(e.startTime), src: (e.sources || []).map((s) => (s.node ? s.node.nodeName + (typeof s.node.className === 'string' && s.node.className ? '.' + s.node.className.split(' ')[0] : '') : '?') + ' ' + Math.round(s.previousRect.y) + '→' + Math.round(s.currentRect.y)) });
+        }).observe({ type: 'layout-shift', buffered: true });
+      } catch {}
+    }, theme);
+    await ctx.route('**/*', async (route) => {
+      const u = new URL(route.request().url());
+      if (u.origin !== base) return u.hostname === 'i.ytimg.com' ? THUMB(route) : route.abort();
+      if (u.pathname === '/api/workspace') {
+        await new Promise((ok) => setTimeout(ok, slow ? 450 : 180));
+        return member ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }) : route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthorized"}' });
+      }
+      if (u.pathname === '/api/account') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, email: 'qa@example.invalid', subject: workspace.subject }) });
+      if (u.pathname === '/api/community/shares') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: cards, nextCursor: null, totalVisible: cards.length, groups: [], groupsAll: [] }) });
+      if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
+      return route.continue();
+    });
+    const page = await ctx.newPage();
+    if (slow) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
+    await page.goto(`${base}/v41/${member ? '?account=1' : ''}#explore`, { waitUntil: 'domcontentloaded' });
+    await page.locator('#community-panel[open] #community-list .community-card').first().waitFor({ timeout: 30000 });
+    // 손님은 #explore에서 회원 표지를 따로 두지 않는다(첫 머리줄 시험과 같은 판정) — 회원만 확인을 기다린다.
+    if (member) await page.waitForFunction(() => document.body.dataset.member === 'in', null, { timeout: 30000 });
+    await page.waitForTimeout(slow ? 2500 : 1200);
+    const state = await page.evaluate(() => {
+      const scope = document.querySelector('#community-panel .community-tree-scope');
+      const shown = !!scope && !scope.hidden && scope.getClientRects().length > 0;
+      return {
+        cls: (window.__shift1963 || []).reduce((sum, e) => sum + e.v, 0),
+        shifts: (window.__shift1963 || []).filter((e) => e.v >= 0.001),
+        start: Math.round(document.querySelector('#community-panel .community-results').getBoundingClientRect().top),
+        scope: { shown, inChipRow: !!scope?.closest('.community-top-row') }
+      };
+    });
+    return { ctx, page, state };
+  };
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) for (const member of [false, true]) {
+      const key = `${width} ${theme} ${member ? '회원' : '손님'}`;
+      const { ctx, page, state } = await open({ width, height, theme, member, slow: false });
+      try {
+        t.diagnostic(JSON.stringify({ key, cls: +state.cls.toFixed(6), start: state.start, shifts: state.shifts }));
+        assert.ok(state.cls <= 0.01, `${key}: 둘러보기 CLS ${state.cls.toFixed(6)}가 0.01을 넘었다 — ${JSON.stringify(state.shifts)}`);
+        assert.equal(state.scope.shown, member, `${key}: 보는 범위 칩은 회원에게만 보인다`);
+        if (member) assert.ok(state.scope.inChipRow, `${key}: 보는 범위는 칩 줄 안에 있다`);
+        const pair = `${width} ${theme}`;
+        if (starts.has(pair)) assert.equal(state.start, starts.get(pair), `${pair}: 결과 목록 시작 자리가 회원·손님 같다`);
+        else starts.set(pair, state.start);
+        if (member && theme === 'night') {
+          const scope = page.locator('#community-panel .community-top-row .community-tree-scope');
+          const trigger = scope.locator('summary');
+          assert.equal(await trigger.getAttribute('aria-label'), '보는 범위: 전체 트리', `${key}: 처음 범위`);
+          await trigger.click();
+          await scope.getByRole('button', { name: '팔로우', exact: true }).click();
+          await page.waitForFunction(() => location.hash === '#explore?scope=follow', null, { timeout: 10000 });
+          await page.waitForFunction(() => document.querySelector('#community-panel .community-tree-scope summary')?.getAttribute('aria-label') === '보는 범위: 팔로우', null, { timeout: 10000 });
+          assert.equal(await scope.evaluate((el) => el.classList.contains('is-filtered')), true, `${key}: 팔로우 범위는 고른 칩으로 보인다`);
+          await trigger.click();
+          await scope.getByRole('button', { name: '전체 트리', exact: true }).click();
+          await page.waitForFunction(() => location.hash === '#explore', null, { timeout: 10000 });
+          await page.waitForFunction(() => document.querySelector('#community-panel .community-tree-scope summary')?.getAttribute('aria-label') === '보는 범위: 전체 트리', null, { timeout: 10000 });
+        }
+      } finally { await ctx.close(); }
+    }
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      const key = `${width} 느림(CPU 4배·로그인 응답 450ms) 회원`;
+      const { ctx, state } = await open({ width, height, theme: 'night', member: true, slow: true });
+      try {
+        t.diagnostic(JSON.stringify({ key, cls: +state.cls.toFixed(6), start: state.start, shifts: state.shifts }));
+        assert.ok(state.cls <= 0.01, `${key}: 둘러보기 CLS ${state.cls.toFixed(6)}가 0.01을 넘었다 — ${JSON.stringify(state.shifts)}`);
+        assert.equal(state.start, starts.get(`${width} night`), `${key}: 결과 목록 시작 자리가 손님과 같다`);
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
