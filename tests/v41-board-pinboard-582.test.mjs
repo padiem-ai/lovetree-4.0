@@ -446,6 +446,89 @@ test('#1026 느린 조건: 뒤 스타일시트가 첫 그림 뒤에 붙어도 �
   } finally { await browser.close(); server.close(); }
 });
 
+// #2047: 글꼴과 예약된 다시 계산이 늦게 와도 머리줄과 판이 그대로다(위 #1026 느린 조건의 기준값·기다림은 그대로 둔다).
+//  (1) UI 글꼴(Pretendard Variable)은 뒤 스타일시트(identity.css)가 @import로 불러 첫 그림 뒤에 도착할 수 있다. 그 전에는 대체 글꼴로 그려져
+//      글자가 넓다(리눅스에서 한글 네 자에 9px). 글자 폭으로 크기가 정해지던 줄 안 단추(전체 보기·이어 보기)가 글꼴이 바뀌는 순간 좁아져
+//      판 전환 단추가 18px 밀렸다. 글꼴 파일을 늦춰 그 순간을 만들고, 대체 글꼴일 때와 글꼴이 다 온 뒤의 폭·자리가 같은지 본다.
+//  (2) 판(.boardWorld)은 시작 자리 계산이 모두 끝난 뒤에 보인다. 보인 뒤에 다시 계산하면 카드가 움직이고 넓은 화면의 판 여백(left)이 다시 써져
+//      판 전체가 밀린 것으로 잡혔다(자체 실행기 1440 정원 CLS 0.0116). 시작 자리 적용은 배율 표시(#zoomLabel)를 다시 쓰므로 그 횟수로 센다.
+test('#2047 글꼴이 늦게 와도 보드 머리줄 단추 폭·자리가 그대로이고, 판은 시작 자리 계산이 끝난 뒤에만 보인다(1440, 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const { chromium: browserChromium } = await import('playwright');
+  const tree = starTree(8);
+  const lateHtml = read('views/track58-pinboard.html').replace(/<link rel="stylesheet" href="([^"]+)">/g, (link, href) =>
+    href.endsWith('/views/board/board.css') ? link : `<link rel="stylesheet" href="${href}?late" media="print" onload="this.media='all'">`);
+  const server = await serve({ '/__host-2047.html': hostHTML(tree), '/v41/views/track58-pinboard.html': lateHtml });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await browserChromium.launch();
+  try {
+    for (const theme of ['night', 'garden']) {
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      let releaseFonts = () => {};
+      const fontsHeld = new Promise((ok) => { releaseFonts = ok; });
+      try {
+        await context.addInitScript((themeId) => {
+          try { localStorage.setItem('lt41.theme', themeId); } catch {}
+          if (!/track58-pinboard/.test(location.pathname)) return;
+          const log = window.__lt2047 = { readyAt: null, applied: [] };
+          let rootWatched = false;
+          // 문서가 만들어지는 중이라 요소가 생기는 대로 감시를 붙인다(판 보임 표시는 html, 시작 자리 적용은 #zoomLabel).
+          const watch = setInterval(() => {
+            const root = document.documentElement, label = document.getElementById('zoomLabel');
+            if (root && !rootWatched) {
+              rootWatched = true;
+              new MutationObserver(() => { if (log.readyAt === null && root.dataset.ltBoardView === 'ready') log.readyAt = performance.now(); })
+                .observe(root, { attributes: true, attributeFilter: ['data-lt-board-view'] });
+            }
+            if (!label) return;
+            clearInterval(watch);
+            new MutationObserver(() => log.applied.push(performance.now())).observe(label, { childList: true, characterData: true, subtree: true });
+          }, 0);
+        }, theme);
+        await context.route('**/*?late', async (route) => { await new Promise((ok) => setTimeout(ok, 150)); await route.continue(); });
+        // 글꼴 파일은 첫 측정이 끝날 때까지 붙잡아 둔다(느린 실행기에서도 '대체 글꼴로 그려진 때'가 반드시 생긴다).
+        await context.route('**/*.woff2', async (route) => { await fontsHeld; await route.continue().catch(() => {}); });
+        await context.route('**/i.ytimg.com/**', (route) => route.fulfill({ contentType: 'image/svg+xml', body: YT_THUMB_SVG }));
+        const page = await context.newPage();
+        const cdp = await context.newCDPSession(page);
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+        await page.goto(`${base}/__host-2047.html`, { waitUntil: 'domcontentloaded' });
+        let frame = null;
+        for (let i = 0; i < 160 && !frame; i++) {
+          frame = page.frames().find((f) => f !== page.mainFrame() && /views\/track58-pinboard/.test(f.url()));
+          if (!frame) await page.waitForTimeout(100);
+        }
+        assert.ok(frame, `${theme}: 보드 프레임이 열린다`);
+        await frame.waitForSelector('#cardLayer .card', { timeout: 30000 });
+        await frame.waitForFunction(() => [...document.styleSheets].every((sheet) => sheet.media.mediaText !== 'print') && document.documentElement.dataset.ltBoardView === 'ready', null, { timeout: 30000 });
+        const header = () => frame.evaluate(() => {
+          const box = (selector) => { const r = document.querySelector(selector).getBoundingClientRect(); return { x: Math.round(r.x * 10) / 10, w: Math.round(r.width * 10) / 10 }; };
+          return {
+            uiFont: [...document.fonts].some((face) => /Pretendard/.test(face.family) && face.status === 'loaded'),
+            fit: box('#fitBtn'), cinema: box('#cinemaBtn'), mode: box('.boardModeSwitch'), background: box('#boardBgBtn')
+          };
+        });
+        const first = await header();
+        assert.equal(first.uiFont, false, `${theme}: 시험 조건 — 이때는 UI 글꼴이 아직 오지 않아 대체 글꼴로 그려져 있다`);
+        releaseFonts();
+        await frame.waitForFunction(() => [...document.fonts].some((face) => /Pretendard/.test(face.family) && face.status === 'loaded'), null, { timeout: 30000 });
+        await frame.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(400);
+        const last = await header();
+        assert.equal(last.uiFont, true, `${theme}: 시험 조건 — 글꼴이 다 왔다`);
+        for (const name of ['fit', 'cinema', 'mode', 'background']) {
+          assert.ok(Math.abs(first[name].w - last[name].w) <= 0.5 && Math.abs(first[name].x - last[name].x) <= 0.5,
+            `${theme}: 머리줄 ${name} 단추는 글꼴이 오기 전과 뒤의 폭·자리가 같다 — ${JSON.stringify(first[name])} → ${JSON.stringify(last[name])}`);
+        }
+        const plate = await frame.evaluate(() => ({ readyAt: window.__lt2047.readyAt, applied: window.__lt2047.applied }));
+        assert.ok(plate.readyAt !== null && plate.applied.length > 0, `${theme}: 시작 자리가 적용되고 판이 보였다 — ${JSON.stringify(plate)}`);
+        const afterShown = plate.applied.filter((at) => at > plate.readyAt + 1);
+        assert.equal(afterShown.length, 0, `${theme}: 판이 보인 뒤에는 시작 자리를 다시 쓰지 않는다 — 보인 때 ${Math.round(plate.readyAt)}ms, 그 뒤 적용 ${afterShown.map((at) => Math.round(at)).join(', ')}ms`);
+      } finally { releaseFonts(); await context.close(); }
+    }
+  } finally { await browser.close(); server.close(); }
+});
+
 
 test('#1249 390에서 모든 카드가 판 안에 있음: 밝은·밤, 스크롤로 5장 모두 접근', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
   const tree = starTree(5);

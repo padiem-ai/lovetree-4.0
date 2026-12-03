@@ -1573,11 +1573,22 @@ function markBoardViewReady() {
 }
 // 시작 자리 계산이 오지 않는 예외에서도 판은 보인다.
 setTimeout(markBoardViewReady, 4000);
+// #2047: 시작 자리 계산이 한 번 더 예약돼 있으면(board-extras.js가 40ms 뒤에 다시 계산한다) 그 계산까지 끝난 뒤에 판을 보인다.
+// 먼저 보였다가 다시 계산한 자리가 다르면 카드가 움직이고, 넓은 화면에서는 판 여백(fitWideSurfaceBackground의 left)이 다시 써져
+// 판 전체가 밀린 것으로 잡힌다(자체 실행기 1440 정원 CLS 0.0116).
+let boardStartPending = 0;
+function scheduleBoardStartView(ms) {
+  boardStartPending += 1;
+  setTimeout(() => {
+    boardStartPending -= 1;
+    boardStartView();
+  }, ms);
+}
 function boardStartView() {
   try {
     boardStartViewInner();
   } finally {
-    markBoardViewReady();
+    if (!boardStartPending) markBoardViewReady();
   }
 }
 function boardStartViewInner() {
