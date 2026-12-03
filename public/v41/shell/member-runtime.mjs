@@ -21,6 +21,26 @@ import {setVisitMode,isVisitMode} from "../visit-mode.mjs";
 
 export function createMemberRuntime(ctx){
   let memberCheckTimer = 0, checkingStill = false; // #1320: 확인이 5초를 넘겼을 때만 조용한 표시를 켠다.
+  // #1977: 탈퇴가 끝나지 않은 채 다시 로그인해 새로 열면 작업공간 읽기가 401(account_deleted)이라 회원 화면이 열리지 않는다.
+  // 그때만 서버에 남은 탈퇴 단계를 묻고, 남았으면 그 단계만 끝낼 수 있는 단추를 알림에 띄운다(설정 창의 계정 탈퇴만 연다).
+  let withdrawalAskedFor=-1;
+  async function offerWithdrawalResume(generation){
+   if(withdrawalAskedFor===generation)return;
+   withdrawalAskedFor=generation;
+   const answer=await ctx.accountApi?.account().catch(()=>null);
+   if(generation!==ctx.loadGeneration||ctx.member?.snapshot().owned||!answer?.ok)return;
+   const unlink=answer.pendingUnlink===true,finalOnly=!unlink&&answer.pendingFinal===true;
+   if(!unlink&&!finalOnly)return;
+   const text=finalOnly?'탈퇴가 거의 끝났어요. 마지막 정리를 다시 해 주세요.':'탈퇴가 끝나지 않았어요. 이어서 할까요?';
+   const label=finalOnly?'마지막 정리 다시 하기':'탈퇴 이어서 하기';
+   ctx.noticeQueue.request('withdrawalResume',{
+    show:()=>{
+     (0,ctx.notify)(text,{hold:true,action:{label,run:()=>void ctx.shellSettings?.openAccountSettings({section:'withdraw'})}});
+     setTimeout(()=>ctx.noticeQueue.release('withdrawalResume'),NOTICE_HIDE_MS+50);
+    },
+    hide:ctx.hideToast
+   });
+  }
   function memberStatus(status){
     ctx.shellIntake.flush();
     const failed=status.dirty&&['offline','rejected','conflict','login','throttled'].includes(status.phase);
@@ -93,6 +113,7 @@ export function createMemberRuntime(ctx){
     if(globalThis.document?.documentElement)delete globalThis.document.documentElement.dataset.ltAuthSlow;
    }
    if(status.phase==='login'&&!status.dirty)settleHomeTitleHint(false,0,localStorage);
+   if(status.phase==='login'&&status.code==='account_deleted')void offerWithdrawalResume(ctx.loadGeneration);
    if(status.phase==='synced'){
     // #1845: 로그인 확인이 화면보다 늦게 끝나는 경우가 있다 — 확인됐음을 알려, 로그인 상태에 기대는 화면(둘러보기 순간 판의 기억한 범위)이 그때 맞추게 한다.
     try{globalThis.dispatchEvent?.(new CustomEvent('lt41:member-synced'));}catch{}

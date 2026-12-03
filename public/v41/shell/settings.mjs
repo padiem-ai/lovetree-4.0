@@ -247,7 +247,7 @@ function paintSettingsTab(tabId){for(const[t,p]of SETTINGS_TABS){const tab=$(t),
 for(const[t]of SETTINGS_TABS){const tab=$(t);if(tab)tab.onclick=()=>paintSettingsTab(t);}
 // 탭 목록에서 좌우(좁은 화면의 가로 탭은 위·아래) 화살표·Home·End로 탭을 옮긴다(tablist 관례).
 const settingsTabList=document.querySelector('.settings-tabs');
-if(settingsTabList)settingsTabList.addEventListener('keydown',event=>{const ids=SETTINGS_TABS.map(([t])=>t);const at=ids.indexOf(document.activeElement?.id);if(at<0)return;let next=-1;if(event.key==='ArrowRight'||event.key==='ArrowDown')next=(at+1)%ids.length;else if(event.key==='ArrowLeft'||event.key==='ArrowUp')next=(at-1+ids.length)%ids.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=ids.length-1;if(next<0)return;event.preventDefault();paintSettingsTab(ids[next]);$(ids[next])?.focus();});
+if(settingsTabList)settingsTabList.addEventListener('keydown',event=>{const ids=SETTINGS_TABS.map(([t])=>t).filter(id=>!$(id)?.hidden);const at=ids.indexOf(document.activeElement?.id);if(at<0)return;let next=-1;if(event.key==='ArrowRight'||event.key==='ArrowDown')next=(at+1)%ids.length;else if(event.key==='ArrowLeft'||event.key==='ArrowUp')next=(at-1+ids.length)%ids.length;else if(event.key==='Home')next=0;else if(event.key==='End')next=ids.length-1;if(next<0)return;event.preventDefault();paintSettingsTab(ids[next]);$(ids[next])?.focus();});
 function focusSettingsSection(section=''){
  const box=$('account-settings');if(!box?.open)return;
  // #453 C1: 기본은 첫 탭(화면)에서 연다. 입구가 구역을 지정했을 때만 그 탭으로 옮긴다.
@@ -482,6 +482,8 @@ async function setTreeVisibility(treeId,visibility){
  const answer=await shareApi.setTreeVisibility(treeId,visibility).catch(()=>({ok:false}));
  if(answer&&answer.ok!==false){
   visibilityByTreeId.set(treeId,visibility);visibilityLookupFailed.delete(treeId);
+  // #1865 3단계: 내 화면이 기억한 공개 트리 주소를 지워 다음 화면이 새로 묻게 한다.
+  void import('../same-moment-appeal.mjs').then(m=>m.forgetMyPublicShares(window)).catch(()=>{});
   treeManagerRead+=1;
   paintTreeVisibilityList();
   if(treeId===window.LT41?.tree?.id)paintTreeManagerChoice(visibility);
@@ -614,21 +616,30 @@ async function openAccountSettings({section=''}={}){
  clearTimeout(backupFeedbackTimer);
  if($('settings-backup-feedback')){$('settings-backup-feedback').hidden=true;$('settings-backup-feedback').textContent='';}
  $('account-confirm').value='';$('account-delete').disabled=true;$('account-delete').textContent='계정 탈퇴 실행';$('account-confirm-hint').textContent='';
+ // #1977: 탈퇴가 끝나지 않은 채 다시 로그인한 계정은 회원 기록을 열 수 없다(작업공간 401). 알림의 '이어서 하기'는
+ // 계정 탭의 탈퇴만 열어 남은 단계를 끝내게 한다. 다른 탭과 기록을 읽는 칸은 열지 않는다.
+ const withdrawalOnly=section==='withdraw';
  // 로그아웃·공유·예시 상태에서는 설정 입구가 없다(기존 규칙). 여기서도 열지 않는다.
- if(!deps.member?.snapshot().owned){notify('로그인한 뒤 설정을 열 수 있어요.');return;}
+ if(!deps.member?.snapshot().owned&&!withdrawalOnly){notify('로그인한 뒤 설정을 열 수 있어요.');return;}
+ for(const[t]of SETTINGS_TABS)if(t!=='settings-tab-account'){const tab=$(t);if(tab)tab.hidden=withdrawalOnly;}
+ if(!withdrawalOnly){
  paintSettingsProfile();
  fillProfileForm();
  paintDateStyleControls();paintBookDisplayControls();paintSettingsShelfView();paintStartPlaceControls();paintNetworkViewControls();paintShareControls();paintQuickTargetControls();
  viewerHideSettings.paint();
  void paintSettingsUsage();void loadTreeVisibility();
+ }
  if(section==='handle')void loadHandle();
  panel('account-settings');
- focusSettingsSection(section);
+ focusSettingsSection(withdrawalOnly?'data':section);
+ if(withdrawalOnly){const fold=$('account-settings-delete');if(fold)fold.open=true;}
  // #540 마무리: '운영' 묶음은 관리자 계정에만 보인다(서버가 알려 준 역할). 열림 때마다 다시 판정한다.
  const opsSection=$('account-settings-ops');if(opsSection)opsSection.hidden=true;
  const answer=await accountApi.account();
  if(opsSection)opsSection.hidden=!(answer.ok&&answer.admin);
  if(!answer.ok){$('account-confirm-hint').textContent='계정 정보를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.';return;}
+ // 그사이 남은 단계가 끝났으면 다시 탈퇴를 보내지 않는다.
+ if(withdrawalOnly&&answer.pendingUnlink!==true&&answer.pendingFinal!==true){$('account-confirm-hint').textContent='러브트리 탈퇴는 이미 끝났어요.';return;}
  if(answer.email)paintSettingsProfile(answer.email);
  const byEmail=answer.confirmKind==='email';
  accountExpected=byEmail?{kind:'email',value:String(answer.email||'').trim().toLowerCase()}:{kind:'phrase',value:ACCOUNT_DELETE_PHRASE};
@@ -664,9 +675,10 @@ $('account-form').onsubmit=async event=>{
  }
  try{deps.member?.dispose?.();}catch{}
  deps.member=null;deps.source='example';clear();$('account-settings').close();updateAccountControls();
+ // 방금 누른 탈퇴의 결과 안내다(hold) — 앞서 뜬 '이어서 하기' 안내 같은 다른 안내에 막히지 않는다(#1977).
  notify(answer.commonAccountDeleted
   ? '러브트리 탈퇴와 함께 공통 로그인 계정과 인증 세션을 폐기했습니다.'
-  : '러브트리에서 탈퇴했습니다. 다른 서비스 연결이 남아 있어 공통 계정은 유지됩니다.');
+  : '러브트리에서 탈퇴했습니다. 다른 서비스 연결이 남아 있어 공통 계정은 유지됩니다.',{hold:true});
 };$('logout').onclick=async()=>{if(deps.member){await deps.member.act('logout');if(deps.member.snapshot().dirty){notify('미저장 기록이 있어 로그아웃하지 않았어요. 다시 저장하거나 백업해 주세요.');return;}/* 로그아웃 뒤 머리글만 바뀌고 첫 화면 본문·카드·숫자 줄이 회원 상태로 남았다 — 새 문서로 다시 열어 셸 전체를 비로그인 상태로 그린다(account=1·#my/... 같은 기록 주소도 함께 사라진다). */settleHomeTitleHint(false,0,localStorage);try{sessionStorage.setItem('lt41.logoutNotice','1');}catch{}location.replace(location.pathname);return;}const answer=await createWorkspaceApi().logout();if(answer.ok){clearCachedWorkspace(localStorage);forgetLoginSubject(localStorage);settleHomeTitleHint(false,0,localStorage);}notify(answer.ok?'로그아웃했습니다.':'로그아웃하지 못했어요. 다시 시도해 주세요.');};
 $('file').onchange=async()=>{
  if(isVisitMode()){$('file').value='';return;}

@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addMoment, createTree, validateState, EMPTY_STATE, MAX_MOMENTS, MAX_TREES } from '../src/domain.js';
+import { createHash } from 'node:crypto';
+import { addMoment, createTree, validateState, normalizePrefs, EMPTY_STATE, MAX_MOMENTS, MAX_TREES } from '../src/domain.js';
 import { createApiHandler } from '../server/http.js';
-import { createWorkspaceService } from '../server/workspace-service.js';
+import { createWorkspaceService, readStoredDocument } from '../server/workspace-service.js';
+import { repairTreeValues } from '../server/workspace-stored.js';
+import { createShareHandler, createShareService } from '../server/share-service.js';
+import { createMemoryShareRepo } from '../server/testing/memory-share-repo.js';
 import { createMemoryWorkspaceRepo } from '../server/testing/memory-workspace-repo.js';
 import { ApiError } from '../server/errors.js';
 import { OPEN_PREVIEW_MIN_OTHER_MOMENTS, openPreviewOf } from '../server/workspace-summary.js';
@@ -791,4 +795,193 @@ test('#1871 요약: 마지막 순간 날짜(lastDate)는 전체 읽기에서 센
   const lastDateOf = tree => tree.moments.map(moment => moment.date).sort().at(-1);
   for (const list of [summary, opened]) full.forEach((tree, at) => assert.equal(list[at].lastDate, lastDateOf(tree), `트리 ${at}`));
   assert.deepEqual(summary.map(tree => tree.lastDate), ['2026-10-27', '2026-11-09', '2026-12-01', '2026-10-27']);
+});
+
+// ---------------------------------------------------------------- #1871 저장 문서 읽기: 검증은 트리마다 한 번
+
+// 예전 readStoredDocument: 트리마다 검증한 뒤, inbox 정리를 위해 문서 전체를 한 번 더 검증했다. 새 함수가 이것과 같은 결과를 내는지 견주는 기준이다.
+function readStoredDocumentBefore(doc, now) {
+  if (!doc || doc.version !== 1 || !Array.isArray(doc.trees)) return null;
+  const accepted = [], quarantined = [], originals = new Map();
+  for (const raw of doc.trees) {
+    let single;
+    try { single = validateState({ version: 1, trees: [repairTreeValues(raw, now)], prefs: doc.prefs }).trees[0]; }
+    catch { quarantined.push(raw); continue; }
+    if (accepted.some(tree => tree.id === single.id) || accepted.length >= MAX_TREES) { quarantined.push(raw); continue; }
+    accepted.push(single);
+    originals.set(single.id, raw);
+  }
+  return { state: validateState({ version: 1, trees: accepted, prefs: doc.prefs }), quarantined, originals };
+}
+// 결과를 글자로: 상태·격리 원본·원본 id 순서, 또는 던진 오류 문장.
+function scanText(read, doc) {
+  try {
+    const scan = read(structuredClone(doc), CLOCK);
+    return scan === null ? 'null' : JSON.stringify({ state: scan.state, quarantined: scan.quarantined, originals: [...scan.originals.keys()] });
+  } catch (error) { return 'throw:' + String(error?.message || error); }
+}
+
+// 저장된 문서 모양: 영상·구간·보드 자리·꼬리표·복사·가져오기·방문 출처·연결·표지·길이 섞인 트리.
+function richTree(id, count, extra = {}) {
+  const momentId = i => id + 'm' + i;
+  const moments = Array.from({ length: count }, (_, i) => ({
+    id: momentId(i), parentId: i ? momentId(Math.floor((i - 1) / 2)) : null, relation: i ? '이어서 ' + i : '',
+    title: '순간 ' + i, note: i % 3 ? '마음 ' + i : '', emotion: ['설렘', '위로', '벅참'][i % 3],
+    date: '2026-11-' + String(1 + (i % 28)).padStart(2, '0'),
+    url: i % 4 === 0 ? 'https://www.youtube.com/watch?v=abcdEF' + String(i).padStart(5, '0') : i % 4 === 1 ? 'https://example.com/p/' + i : '',
+    links: i > 2 && i % 5 === 0 ? [momentId(i - 2)] : [], createdAt: CLOCK,
+    ...(i % 4 === 0 ? { mediaMetadata: { title: '영상 ' + i, channel: '채널', thumbnail: 'https://i.ytimg.com/vi/abcdEF' + String(i).padStart(5, '0') + '/hqdefault.jpg', vertical: i % 8 === 0, width: 1280, height: 720 }, startSeconds: 10, endSeconds: i % 8 === 0 ? 5 : 70 } : {}),
+    ...(i % 6 === 0 ? { x: i * 10, y: i * 7, rot: 2, pinStyle: 'pin', cardStyle: 'paper', color: 'rose', keywords: ['라이브', '무대'] } : {}),
+    ...(i === 3 ? { copiedFrom: 'source3' } : {}), ...(i === 4 ? { importedFrom: 'bookmark' } : {}),
+    ...(i === 5 ? { visitSource: { shareId: 'v'.repeat(24), momentId: 'visit1', label: '다른 이름' } } : {})
+  }));
+  return { id, subject: '대상 ' + id, title: '트리 ' + id, openView: 'tree', coverMomentId: count > 1 ? momentId(1) : '', coverDesign: '', inbox: false,
+    createdAt: CLOCK, updatedAt: CLOCK, moments, ...(count > 3 ? { paths: [{ id: id + 'p', title: '길', momentIds: [momentId(0), momentId(1), momentId(3)], createdAt: CLOCK, updatedAt: CLOCK }] } : {}), ...extra };
+}
+// 읽기에서 갈라지는 경우를 하나씩 담은 문서들(격리·고침·inbox 여럿·같은 id·설정·뼈대 어긋남·트리 상한).
+function storedDocuments() {
+  const docs = [];
+  const add = (name, doc) => docs.push({ name, doc });
+  add('보통 문서', { version: 1, trees: [richTree('a', 12), richTree('b', 5)], prefs: { theme: 'garden' } });
+  add('inbox 여럿', { version: 1, trees: [richTree('a', 3), richTree('b', 2, { inbox: true }), richTree('c', 2, { inbox: true }), richTree('d', 1, { inbox: true })], prefs: {} });
+  add('같은 id 트리', { version: 1, trees: [richTree('a', 3), richTree('a', 4, { title: '그림자' }), richTree('b', 2)], prefs: { theme: 'night' } });
+  const broken = richTree('x', 4); broken.moments[2].parentId = 'nowhere';
+  const cyclic = richTree('y', 3); cyclic.moments[0].parentId = cyclic.moments[2].id;
+  const twoRoots = richTree('z', 3); twoRoots.moments[1].parentId = null;
+  const badLink = richTree('w', 4); badLink.moments[3].links = ['missing'];
+  add('읽을 수 없는 트리', { version: 1, trees: [richTree('a', 3), broken, cyclic, twoRoots, badLink, null, 5, 'x', {}], prefs: { theme: 'garden' } });
+  const repair = richTree('r', 3); delete repair.createdAt; repair.updatedAt = 'not-a-time'; repair.title = ''; repair.subject = '  ';
+  add('고칠 수 있는 트리', { version: 1, trees: [repair, richTree('a', 2)], prefs: {} });
+  add('설정 이상', { version: 1, trees: [richTree('a', 2)], prefs: { theme: 'neon', unknownKey: 3, titleDisplay: 'both', homeCards: 'odd', startPlace: 'shelf' } });
+  add('설정 없음', { version: 1, trees: [richTree('a', 2)] });
+  add('빈 문서', { version: 1, trees: [], prefs: {} });
+  for (const [name, doc] of [['null', null], ['빈 객체', {}], ['판 2', { version: 2, trees: [] }], ['트리가 배열 아님', { version: 1, trees: {} }]]) add('뼈대 어긋남 ' + name, doc);
+  const many = Array.from({ length: MAX_TREES + 2 }, (_, i) => ({ id: 't' + i, subject: '대상', title: '트리', createdAt: CLOCK, updatedAt: CLOCK, moments: [], inbox: i % 3000 === 1 }));
+  add('트리 상한 넘음', { version: 1, trees: many, prefs: {} });
+  return docs;
+}
+// 씨앗을 고정한 무작위 흔들기: 보통 문서에서 값 하나를 지우거나 이상한 값으로 바꾼다(같은 씨앗이면 늘 같은 문서).
+function shakenDocuments(count, seed = 1871) {
+  let state = seed >>> 0;
+  const next = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+  const pick = list => list[Math.floor(next() * list.length)];
+  const odd = [null, '', 0, -1, 1.5, 'x'.repeat(300), [], {}, true, '2026-13-45', 'https://', ['a'], { url: 1 }];
+  const out = [];
+  for (let n = 0; n < count; n += 1) {
+    const doc = { version: 1, trees: [richTree('a', 9), richTree('b', 6, { inbox: next() < 0.5 }), richTree('c', 4, { inbox: next() < 0.5 })], prefs: { theme: pick(['garden', 'night', 'x']) } };
+    for (let k = 1 + Math.floor(next() * 4); k > 0; k -= 1) {
+      const tree = pick(doc.trees.filter(item => item && typeof item === 'object')) || doc.trees[0];
+      const kind = next();
+      const moments = Array.isArray(tree.moments) ? tree.moments.filter(item => item && typeof item === 'object') : [];
+      if (kind < 0.35 && moments.length) {
+        const moment = pick(moments), keys = Object.keys(moment), key = pick(keys);
+        if (next() < 0.4) delete moment[key]; else moment[key] = pick(odd);
+      } else if (kind < 0.55) {
+        const key = pick(Object.keys(tree));
+        if (next() < 0.4) delete tree[key]; else tree[key] = pick(odd);
+      } else if (kind < 0.65) doc.trees.push(structuredClone(tree));
+      else if (kind < 0.75) tree.inbox = !tree.inbox;
+      else if (kind < 0.85) doc.prefs[pick(['theme', 'titleDisplay', 'homeCards', 'dateStyle', 'mystery'])] = pick(odd);
+      else if (moments.length > 2) { const moment = pick(moments); moment.links = [...(Array.isArray(moment.links) ? moment.links : []), pick([moment.id, 'missing', moments[0].id])]; }
+    }
+    out.push({ name: '흔든 문서 ' + n, doc });
+  }
+  return out;
+}
+
+test('#1871 저장 문서 읽기: 트리마다 한 번만 검증해도 예전(문서 전체를 한 번 더 검증)과 결과가 글자까지 같다 — 격리·고침·inbox·설정·뼈대·상한·흔든 문서 300개', () => {
+  const all = [...storedDocuments(), ...shakenDocuments(300)];
+  let quarantinedDocs = 0, inboxFixed = 0;
+  for (const { name, doc } of all) {
+    const before = scanText(readStoredDocumentBefore, doc), after = scanText(readStoredDocument, doc);
+    assert.equal(after, before, name + ': 같은 문서 → 같은 읽기 결과');
+    if (/"quarantined":\[[^\]]/.test(after)) quarantinedDocs += 1;
+    if (doc?.trees?.filter?.(tree => tree?.inbox === true).length > 1) inboxFixed += 1;
+  }
+  // 흔든 문서가 실제로 갈래를 지나는지(격리·inbox 정리)도 확인한다 — 모두 멀쩡한 문서만 견주면 시험이 아니다.
+  assert.ok(quarantinedDocs >= 30, '격리가 생긴 문서 ' + quarantinedDocs + '개');
+  assert.ok(inboxFixed >= 30, 'inbox가 여럿인 문서 ' + inboxFixed + '개');
+});
+
+test('#1871 저장 문서 읽기: inbox는 앞선 트리 하나만 참이고, 설정은 정리되며, 읽은 상태는 다시 검증해도 같다', () => {
+  const doc = storedDocuments().find(item => item.name === 'inbox 여럿').doc;
+  const scan = readStoredDocument(structuredClone(doc), CLOCK);
+  assert.deepEqual(scan.state.trees.map(tree => tree.inbox), [false, true, false, false]);
+  assert.deepEqual(scan.state.prefs, normalizePrefs({}));
+  assert.equal(JSON.stringify(validateState(scan.state)), JSON.stringify(scan.state), '한 번 검증한 결과는 다시 검증해도 같다(두 번째 검증이 할 일이 없다)');
+});
+
+// 같은 함수를 쓰는 읽기 응답: 전체 읽기·첫 열기(작은 계정은 전체 본문, 큰 계정은 미리보기)·공유 읽기·방문 읽기와
+// 읽을 수 없는 문서의 응답. 바꾸기 전 main에서 뽑은 응답 본문의 sha256과 같아야 한다(같은 입력 → 같은 응답 본문).
+async function storedReadResponses() {
+  const subjectId = 'usr_read', shareProduct = PRODUCT;
+  const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+  const seed = async (repo, doc, who = subjectId) => {
+    const saved = await repo.commit({ productId: PRODUCT, subjectId: who, doc, expectedRevision: 0, clientKey: 'seed-' + who, requestHash: 'seed' });
+    assert.equal(saved.status, 'saved');
+  };
+  const docs = storedDocuments();
+  const messy = { version: 1, trees: [...docs.find(item => item.name === '읽을 수 없는 트리').doc.trees, ...docs.find(item => item.name === 'inbox 여럿').doc.trees.slice(1), ...docs.find(item => item.name === '같은 id 트리').doc.trees], prefs: { theme: 'garden', unknownKey: 1 } };
+  const large = { version: 1, trees: [richTree('big', 1600), richTree('small', 6, { inbox: true }), richTree('mid', 40, { inbox: true })], prefs: { theme: 'night' } };
+  const out = {};
+  const workspaceRepo = createMemoryWorkspaceRepo();
+  await seed(workspaceRepo, messy);
+  await seed(workspaceRepo, large, 'usr_large');
+  await seed(workspaceRepo, { version: 2, trees: [] }, 'usr_broken');
+  const service = createWorkspaceService({ repo: workspaceRepo, productId: PRODUCT });
+  const handlerFor = who => createApiHandler({ authenticate: async () => ({ productId: PRODUCT, subjectId: who }), service, productId: PRODUCT });
+  const get = async (who, query) => {
+    try { const result = await handlerFor(who)({ method: 'GET', path: '/api/workspace', headers: {}, query: new URLSearchParams(query) }); return { status: result.status, body: result.body }; }
+    catch (error) { return { status: error.status, code: error.code }; }
+  };
+  out['전체 읽기'] = await get(subjectId, 'features=bound-writes,delta-writes');
+  out['첫 열기(작은 계정, 전체 본문)'] = await get(subjectId, 'view=open&tree=a&features=bound-writes,delta-writes');
+  out['첫 열기(큰 계정, 미리보기)'] = await get('usr_large', 'view=open&tree=small&features=bound-writes,delta-writes');
+  out['전체 읽기(큰 계정)'] = await get('usr_large', 'features=bound-writes,delta-writes');
+  out['읽을 수 없는 문서'] = await get('usr_broken', '');
+  const shareRepo = createMemoryShareRepo();
+  const shareService = createShareService({ shareRepo, workspaceRepo, productId: shareProduct });
+  const shareHandle = createShareHandler({ service: shareService, productId: shareProduct, visitProxyTrusted: () => true, authenticate: async () => { throw new ApiError(401, 'unauthenticated', '로그인 필요'); } });
+  // x는 끊긴 부모를 고쳐 읽는 트리(#1434), y(고리)·w(없는 순간과 연결)는 격리되는 트리다.
+  const shares = [['a', 'a'.repeat(24)], ['mid', 'm'.repeat(24)], ['x', 'q'.repeat(24)], ['y', 'r'.repeat(24)], ['w', 't'.repeat(24)]];
+  for (const [treeId, shareId] of shares) {
+    const who = treeId === 'mid' ? 'usr_large' : subjectId;
+    const doc = treeId === 'mid' ? large : messy;
+    const tree = doc.trees.find(item => item?.id === treeId);
+    await shareRepo.create({ productId: shareProduct, subjectId: who, shareId, treeId, entryMomentId: tree.moments[0].id, view: 'book' });
+  }
+  const publicRead = async (kind, shareId) => {
+    try { const result = await shareHandle({ method: 'GET', path: '/api/public/' + kind + '/' + shareId, headers: { 'x-lovetree-client-ip': '192.0.2.1' } }); return { status: result.status, body: result.body }; }
+    catch (error) { return { status: error.status, code: error.code }; }
+  };
+  for (const [treeId, shareId] of shares) {
+    out['공유 읽기 ' + treeId] = await publicRead('shares', shareId);
+    out['방문 읽기 ' + treeId] = await publicRead('visits', shareId);
+  }
+  return Object.fromEntries(Object.entries(out).map(([name, value]) => [name, { status: value.status, sha: digest(value) }]));
+}
+
+// 바꾸기 전 main(beb9d4b1)에서 뽑은 값이다. 응답 본문을 일부러 바꾸는 변경이면 LT_1871_PRINT_DIGESTS=1로 새 값을 뽑아 까닭과 함께 바꾼다.
+const STORED_READ_DIGESTS = {
+  '전체 읽기': { status: 200, sha: '18d3f439d77898f9137f3fba569dccde24281789310ef76fe97d0ee21f1f8824' },
+  '첫 열기(작은 계정, 전체 본문)': { status: 200, sha: '18d3f439d77898f9137f3fba569dccde24281789310ef76fe97d0ee21f1f8824' },
+  '첫 열기(큰 계정, 미리보기)': { status: 200, sha: '1317b62924a2b6fdaafab16c949f706bfb573fa6489782a10dd7677c36743623' },
+  '전체 읽기(큰 계정)': { status: 200, sha: '967df8480dcb76f73d33980cb29d0734e5574367599ae88dc91b0190cb85a252' },
+  '읽을 수 없는 문서': { status: 500, sha: 'c58750bc7321e16bdcde2f9d2967bc189c1ab2a9c7e0bfb6e85eb7d682531dd5' },
+  '공유 읽기 a': { status: 200, sha: '7f40de2e6f1df93a73f482995623ca45a22cbcd77fd2437a896313c88e9a6902' },
+  '방문 읽기 a': { status: 200, sha: '182e4deb60c237f3c4363cb4e429b219f225f4d6853005adb9b0b9ba569ab08c' },
+  '공유 읽기 mid': { status: 200, sha: '4878694b13d8174de33bc72e01c99c18aac55e4aa07cc7e22144b228615b5e33' },
+  '방문 읽기 mid': { status: 200, sha: '3841b24645eca89103232b2dfa944b6a4d104f37d09e7b3f6dd6a85c2112860c' },
+  '공유 읽기 x': { status: 200, sha: 'e78789a8aa2ec9e9479bc3bc447da4f4617150a38100bfe02537db1f2a9ae340' },
+  '방문 읽기 x': { status: 200, sha: 'b3a74236e93b539957ac5faa6776b06f12b846235ea00d2e4a71d8fa04b11cbd' },
+  '공유 읽기 y': { status: 410, sha: '478f5623d5fab80a1733c66280164437eec3c9160f703f4a977670f6ae3a0af4' },
+  '방문 읽기 y': { status: 410, sha: '478f5623d5fab80a1733c66280164437eec3c9160f703f4a977670f6ae3a0af4' },
+  '공유 읽기 w': { status: 410, sha: '478f5623d5fab80a1733c66280164437eec3c9160f703f4a977670f6ae3a0af4' },
+  '방문 읽기 w': { status: 410, sha: '478f5623d5fab80a1733c66280164437eec3c9160f703f4a977670f6ae3a0af4' }
+};
+
+test('#1871 저장 문서 읽기: 전체·첫 열기(미리보기)·공유·방문 읽기와 읽을 수 없는 문서의 응답이 바꾸기 전과 같다', async () => {
+  const responses = await storedReadResponses();
+  if (process.env.LT_1871_PRINT_DIGESTS === '1') console.log('DIGESTS ' + JSON.stringify(responses));
+  assert.deepEqual(responses, STORED_READ_DIGESTS);
 });

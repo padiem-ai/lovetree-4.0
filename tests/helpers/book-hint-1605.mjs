@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 // #1605: 기존 기준·기다림값을 변경하지 않는 새 브라우저 회귀 시험.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,7 +40,7 @@ async function setup(browser,base,{width=390,height=844,theme='garden',count=40}
 test('#1605 1440 책장 넘기기 안내 풍선은 책 본문 밖에 놓인다', {skip:missing},async t=>{
  const server=await serve({}, {port});
  const browser=await chromium.launch({headless:true});
- t.after(async()=>{await browser.close();await new Promise(r=>server.close(r))});
+ t.after(async()=>{await closeAll(()=>browser.close(),()=>closeServer(server))});
  const{page,ctx,select}=await setup(browser,'http://127.0.0.1:'+server.address().port,{width:1440,height:900,theme:'night',count:5});
  try{
   const frame=await select('track59-sketchbook.html','book');

@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync, mkdirSync} from 'node:fs';
@@ -21,7 +22,7 @@ for(const failure of [false,true]) test(`#1700 실제 트리 관리: 사진 표�
   const server=await serve();
   const origin='http://127.0.0.1:'+server.address().port;
   const browser=await chromium.launch({headless:true});
-  t.after(async()=>{await browser.close();await new Promise(resolve=>server.close(resolve));});
+  t.after(async()=>{await closeAll(()=>browser.close(),()=>closeServer(server));});
   const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
   const errors=[],writes=[],uploads=[];
   let state={version:1,trees:[createTree({subject:'사진 표지 점검',title:'사진 표지 점검',note:'',emotion:'설렘',date:'2026-11-29',url:''},'2026-11-29T00:00:00Z')],prefs:{theme:'night'}},revision=1;

@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
@@ -136,7 +137,7 @@ test('#1608 머리줄 단추 클릭·창 바깥 세 지점', {skip:!active?'화�
    }catch(e){for(const state of states)if(!records.find(r=>r.key===key&&r.state===state))records.push({key,state,condition:'not-captured',reason:String(e.message).slice(0,220),file:key+'-'+state+'.png'})}
    finally{await ctx.close()}
   }
- }finally{await browser.close();await new Promise(r=>server.close(r))}
+ }finally{await closeAll(()=>browser.close(),()=>closeServer(server))}
  if(states.includes('guide')&&process.env.LT1608_SKIP_GUIDE!=='1'){
   const guides=records.filter(r=>r.state==='guide'),expected=grids.length*themes.length*accounts.length;
   if(guides.length!==expected||guides.some(r=>r.condition!=='captured'||r.initial?.points?.length!==3||r.initial?.points?.some(p=>!p.openAfter)))

@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './close-all.mjs';
 import assert from 'node:assert/strict';
 import {createTree, addMoment} from '../../public/v41/domain.mjs';
 import {serve} from './screen-audit.mjs';
@@ -254,7 +255,7 @@ export async function verifyViewReady(chromium,t) {
         }
       } finally {await fresh.close();}
     });
-  } finally {await browser.close();server.close();}
+  } finally {await closeAll(() => browser.close(), () => closeServer(server));}
 }
 
 // Keep the real MessageEvent source and payload while changing only delivery order.
@@ -407,7 +408,6 @@ export async function verifyBookBoardRace(chromium, t) {
       });
     }
   } finally {
-    await browser.close();
-    await new Promise(resolve=>server.close(resolve));
+    await closeAll(() => browser.close(), () => closeServer(server));
   }
 }
