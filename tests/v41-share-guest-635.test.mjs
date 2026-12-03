@@ -987,8 +987,9 @@ test('#1443 방문 주소는 로그아웃·로그인 방문자의 기록과 저�
   const screens = {book:'track59-sketchbook.html',board:'track58-pinboard.html',network:'track56-network.html',tree:'track61-tree.html'};
   let activeRequests=[];
   // #1615: 두 기기 저장소의 원래 값과 메서드 정의를 비교한다.
+  // #1443 2단계: 방문 중에는 getItem이 null을 돌려주므로(읽기 차단) 원래 저장값은 이름 접근으로 읽는다.
   const snapshot = page => page.evaluate(() => {
-    const values=storage=>Object.fromEntries(Object.keys(storage).sort().map(key=>[key,storage.getItem(key)]));
+    const values=storage=>Object.fromEntries(Object.keys(storage).sort().map(key=>[key,storage[key]]));
     return {local:values(localStorage),session:values(sessionStorage)};
   });
   const methodsRestored = target => target.evaluate(() => ['setItem','removeItem','clear'].every(name=>{

@@ -38,12 +38,24 @@ export function isVisitMode() {
   return active;
 }
 
+// #1443 2단계: 방문을 시작하는 순간의 방문자 기기 테마. 저장 읽기 차단이 켜진 뒤에는 읽을 수 없다.
+function visitorThemeNow() {
+  try {
+    return globalThis.localStorage?.getItem('lt41.theme') === 'garden' ? 'garden' : 'night';
+  } catch {
+    return 'night';
+  }
+}
+
 export function setVisitMode(value) {
   const next = !!value;
+  const starting = next && !active;
   if (active !== next) {
     sessionTheme = null;
     sessionPrefs = null;
   }
+  // 공유 주소 방문은 방문자 테마를 쓴다(main 동작 유지). 차단을 켜기 전에 한 번 기억한다.
+  if (starting) sessionTheme = visitorThemeNow();
   active = next;
   globalThis.LT41_VISIT_READ_ONLY = active;
   syncVisitStorageGuard(active);
