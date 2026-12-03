@@ -864,7 +864,7 @@ test('#1443 방문 화면: 트리 카드에 그림이 보이고, 주인 줄이 �
         const band = await h.page.evaluate(() => {
           const caption = document.getElementById('lt-visitor-caption');
           const box = (selector) => { const el = caption.querySelector(selector); if (!el || !el.checkVisibility()) return null; const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }; };
-          return { height: caption.getBoundingClientRect().height, width: caption.getBoundingClientRect().width, title: box(':scope > span'), owner: box('.visitor-owner'), summary: caption.querySelector('.visitor-owner-summary')?.textContent || '',
+          return { height: caption.getBoundingClientRect().height, width: caption.getBoundingClientRect().width, bottom: caption.getBoundingClientRect().bottom, text: caption.innerText, title: box(':scope > span'), owner: box('.visitor-owner'), summary: caption.querySelector('.visitor-owner-summary')?.textContent || '', summaryBox: box('.visitor-owner-summary'),
             follow: box('.visitor-owner-follow'), social: box('#lt-visitor-social'), note: box('.visitor-owner-note'), link: box('.visitor-owner-link'), overflow: caption.scrollWidth - caption.clientWidth };
         });
         assert.equal(band.summary, '@test_garden · 공개 트리 ' + ownerTrees + '개', key + ' 주인 줄 글은 그대로다');
@@ -876,10 +876,17 @@ test('#1443 방문 화면: 트리 카드에 그림이 보이고, 주인 줄이 �
           assert.ok(Math.abs(band.owner.top - band.social.top) <= 1 && band.title.right <= band.owner.left && band.owner.right <= band.social.left, key + ' 제목 · 주인 · 댓글·반응이 한 줄에 차례로 놓인다');
           assert.ok(band.note, key + " 넓은 화면에는 '공개 트리가 한 개뿐' 풀이가 그대로 보인다");
         } else {
-          assert.ok(band.height <= 100, key + ' 좁은 화면의 감상 띠는 두 줄 높이다: ' + band.height);
           assert.ok(band.owner.top >= band.social.bottom - 1, key + ' 주인 줄은 제목 줄 아래에 놓인다');
-          if (ownerTrees === 1) assert.equal(band.note, null, key + ' 휴대폰 폭에서는 풀이 글을 접는다(개수는 주인 줄에 있다)');
-          else assert.ok(band.link && band.link.height >= 44 && band.link.right <= band.width, key + " '이 사람의 다른 트리'가 주인 줄에 44px 로 보인다");
+          if (ownerTrees === 1) {
+            // #1843: '공개 트리가 한 개뿐' 풀이 글은 휴대폰 폭에서도 보인다 — 주인 줄 아래 한 줄로 내려가고, 띠는 그 한 줄만큼만 높아진다.
+            assert.ok(band.note && band.note.height > 0 && band.note.height <= 18, key + " 휴대폰 폭에서도 '공개 트리가 한 개뿐' 풀이가 한 줄로 보인다");
+            assert.match(band.text, /공개 트리가 한 개뿐/, key + ' 풀이 글이 띠의 보이는 글에 들어 있다');
+            assert.ok(band.note.top >= Math.max(band.summaryBox.bottom, band.follow.bottom) - 1 && band.note.right <= band.width && band.note.bottom <= band.bottom + 1, key + ' 풀이 글은 주인 글·팔로우 아래, 띠 안에 놓인다');
+            assert.ok(band.height <= 100 + band.note.height + 1, key + ' 좁은 화면의 감상 띠는 두 줄에 풀이 한 줄만 더한 높이다: ' + band.height);
+          } else {
+            assert.ok(band.height <= 100, key + ' 좁은 화면의 감상 띠는 두 줄 높이다: ' + band.height);
+            assert.ok(band.link && band.link.height >= 44 && band.link.right <= band.width, key + " '이 사람의 다른 트리'가 주인 줄에 44px 로 보인다");
+          }
         }
         // 팔로우 안내 글이 생기면(같은 span 부품) 제목·주인 줄을 덮지 않고 맨 아래 한 줄을 쓴다. 글은 시험이 직접 넣는다.
         const notice = await h.page.evaluate(() => {
