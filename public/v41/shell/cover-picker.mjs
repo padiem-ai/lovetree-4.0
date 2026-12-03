@@ -21,7 +21,7 @@ function ensureDialog() {
   dialog.innerHTML = '<div class="panel-heading"><div><span class="eyebrow" id="cover-picker-tree"></span><h2 id="cover-picker-title">표지 바꾸기</h2></div>'
     + '<button type="button" class="close" data-cover-close aria-label="표지 바꾸기 닫기">×</button></div>'
     + '<p class="cover-picker-note" id="cover-picker-note" role="status" aria-live="polite"></p>'
-    + '<div class="cover-picker-body"><div class="cover-picker-preview" aria-hidden="true"><span class="cover-picker-book"><img alt="" hidden><span class="cover-picker-book-band"></span></span></div>'
+    + '<div class="cover-picker-body"><div class="cover-picker-preview" aria-hidden="true"><span class="cover-picker-book"><img alt="" hidden></span></div>'
     + '<div class="cover-picker-lists"><h3 class="cover-picker-label">순간에서 고르기</h3><div class="cover-picker-grid" id="cover-picker-grid"></div>'
     + '<h3 class="cover-picker-label" id="cover-picker-scene-label" hidden>장면 고르기</h3><div class="cover-picker-scenes" id="cover-picker-scenes" role="radiogroup" aria-labelledby="cover-picker-scene-label" hidden></div></div></div>'
     + '<div class="cover-picker-actions"><button type="button" data-cover-auto>처음대로</button><button type="button" class="primary" data-cover-close>다 골랐어요</button></div>';
@@ -62,7 +62,6 @@ function paint() {
   const video = coverVideoFor(tree);
   const img = dialog.querySelector('.cover-picker-book img');
   if (video) { img.src = coverSceneThumb(video.videoId, video.scene); img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; }
-  dialog.querySelector('.cover-picker-book-band').textContent = tree.title || '';
   const moments = (tree.moments || []).filter(moment => videoIdOf(moment));
   dialog.querySelector('#cover-picker-grid').innerHTML = moments.length ? moments.map(moment => {
     const id = videoIdOf(moment), on = moment.id === chosenId;
