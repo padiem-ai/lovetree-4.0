@@ -79,8 +79,20 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
   assert.deepEqual(actual.filter(entry=>entry.file===addedBoardPlus.file),[addedBoardPlus]);
   assert.deepEqual(actual.filter(entry=>entry.file===addedPublicState.file),[addedPublicState]);
   assert.deepEqual(actual.filter(entry=>entry.file===addedOpsScreen.file),[addedOpsScreen]);
-  assert.deepEqual(unique,[...prior.uniqueFiles,addedBoardTest.file,addedPublicState.file,addedOpsScreen.file,addedBoardPlus.file].sort());
-  assert.equal(actual.length,105,'화면 감사를 주제별 파일로 나눠 실행이 늘었다(파일 묶음 a 5, 공통 b/c 각 1, 묶음 b2·c2 각 2 와 공개 상태 표시 시험 1회), 운영센터 화면 시험 1회, 보드 ＋ 시험 1회');
+  const exploreFlag='LT_1918_'+'REQUIRE';
+  const addedExploreTest={
+    file:'tests/v41-explore-1918.test.mjs',
+    command:'node --test --test-concurrency=1',
+    timeoutMinutes:12,
+    env:{[exploreFlag]:"'1'"},
+    retry:[],
+    job:'screen-reload'
+  };
+  assert.deepEqual(actual.filter(entry=>entry.file===addedBoardTest.file),[addedBoardTest]);
+  assert.deepEqual(actual.filter(entry=>entry.file===addedPublicState.file),[addedPublicState]);
+  assert.deepEqual(actual.filter(entry=>entry.file===addedExploreTest.file),[addedExploreTest]);
+  assert.deepEqual(unique,[...prior.uniqueFiles,addedBoardTest.file,addedPublicState.file,addedOpsScreen.file,addedBoardPlus.file,addedExploreTest.file].sort());
+  assert.equal(actual.length,106,'화면 감사를 주제별 파일로 나눠 실행이 늘었다(파일 묶음 a 5, 공통 b/c 각 1, 묶음 b2·c2 각 2 와 공개 상태 표시 시험 1회), 운영센터 화면 시험 1회, 보드 ＋ 시험 1회, 둘러보기 새 화면 시험 1회');
   assert.equal(signatures.length,new Set(signatures).size,'동일한 실행 중복 0');
   // #1925: 보드 '그림 지연 도착에도' 시험을 PR 잡에 되살렸다 — 그 단계 두 파일의 명령에서 이름 빼기 인수만 사라진다.
   const skipOption=" --test-skip-pattern='그림 지연 도착에도'";
@@ -99,7 +111,7 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
     job:'screen-book'
   };
   assert.deepEqual(actual.filter(entry=>entry.file===addedBookRest.file&&entry.command.includes("--test-skip-pattern='1001'")),[addedBookRest]);
-  assert.deepEqual(signatures,[...prior.signatures.map(s=>s.replace(skipOption,'')),...invocationSignatures([addedBoardTest,addedBookRest,addedPublicState,addedOpsScreen,addedBoardPlus])].sort(),
+  assert.deepEqual(signatures,[...prior.signatures.map(s=>s.replace(skipOption,'')),...invocationSignatures([addedBoardTest,addedBookRest,addedPublicState,addedOpsScreen,addedBoardPlus,addedExploreTest])].sort(),
     '파일별 실제 node --test 명령 인수·환경 변수·timeout·retry까지 정확히 같아야 한다');
   assert.equal(Object.keys(jobs).length,17,'공통 A~D와 순간 보기 잡을 더하고 첫 화면 휴대폰 잡을 합친 총 17개(#1925)');
   assert.deepEqual(common.filter(x=>!SELECTABLE_JOBS.includes(x)),[],'공통 잡 모두 선택 가능');
