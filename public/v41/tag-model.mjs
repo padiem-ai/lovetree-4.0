@@ -53,8 +53,9 @@ export function tagLineChips({ keywords, title, knownTags } = {}) {
   return { confirmed, proposals: suggested };
 }
 
-// 값 하나의 중복 열쇠(저장된 문자열이 종류 표시를 붙고 빼고에도 같은 값으로 묶인다).
-const valueKeyOf = (raw) => tagKey(parseTag(raw)?.value ?? raw);
+// 값 하나의 열쇠 — 종류까지 본다(#1922 38: 값이 같아도 종류가 다르면 다른 꼬리표다).
+// 종류 없는 옛 꼬리표는 'plain'으로 묶어 예전처럼 표기 차이만 같은 값으로 본다.
+const valueKeyOf = (raw) => { const p = parseTag(raw); return `${p?.kindId || 'plain'}|${tagKey(p?.value ?? raw)}`; };
 
 // 제안·확정 칩을 눌렀을 때: 확정하지 않았으면 더하고(확정), 이미 확정했으면 뺀다(해제).
 // 결과는 항상 서버 규칙(normalizeTags)으로 정리한다 — 20개·24자·중복 규칙을 여기서도 지킨다.
@@ -86,7 +87,7 @@ export function tagInventory(tree) {
     for (const raw of Array.isArray(moment.keywords) ? moment.keywords : []) {
       const p = parseTag(raw);
       if (!p) continue;
-      const key = tagKey(p.value);
+      const key = `${p.kindId || 'plain'}|${tagKey(p.value)}`;
       let g = groups.get(key);
       if (!g) {
         g = { key, raw: p.raw, label: p.label, value: p.value, kindId: p.kindId, raws: new Set(), momentIds: [], count: 0 };
@@ -118,7 +119,7 @@ export function renamedMoments(tree, group, newValue) {
   const raw = group.kindId ? makeTag(group.kindId, v) : (v.length <= TAG_MAX_LENGTH ? v.replace(/\s+/g, ' ') : null);
   if (!raw) return { error: 'long' };
   const made = parseTag(raw);
-  if (made && tagKey(made.value) === group.key) return { error: 'same' };
+  if (made && valueKeyOf(made.raw) === group.key) return { error: 'same' };
   return { raw, moments: replaceGroup(tree, group, raw) };
 }
 
