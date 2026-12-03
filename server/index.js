@@ -198,6 +198,8 @@ const shareHandler = createShareHandler({
 // #1098 2·3단계 — 순간 단위 ♡·댓글과 내 소식. 반응·댓글·신고 저장소에 순간 메서드·내 소식 메서드를 덧붙인 한 벌을
 // 세 서비스가 같이 쓰고, 내 소식 경로는 새 핸들러가, 순간 경로는 moment 핸들러가, 나머지 커뮤니티 경로는 기존
 // 핸들러가 그대로 맡는다(fallback — 분기는 각 핸들러 안에서).
+// 운영 알림 송신기 한 벌(#2039): 신고(커뮤니티)와 의견(피드백)이 함께 쓴다.
+const opsNotify = createOpsNotifier();
 const communityHandler = createMyNewsHandler({
  authenticate: guardedAuthenticate,
  service: createMyNewsService({communityRepo, workspaceRepo:repo, productId: LOVETREE_PRODUCT_ID, shareRepo, handleRepo}),
@@ -207,7 +209,7 @@ const communityHandler = createMyNewsHandler({
   service: createMomentCommunityService({
    rateLimiter, communityRepo,
    shareRepo, workspaceRepo: repo, visibilityRepo,
-   productId: LOVETREE_PRODUCT_ID, admin
+   productId: LOVETREE_PRODUCT_ID, admin, opsNotify
   }),
   productId: LOVETREE_PRODUCT_ID,
   fallback: createCommunityHandler({
@@ -217,7 +219,7 @@ const communityHandler = createMyNewsHandler({
     rateLimiter, communityRepo, discoverListing, stageVoteRepo: createStageVoteRepo(pool, rankingPolicy),
     sameMomentRepo: createSameMomentRepo(pool),
     shareRepo, workspaceRepo: repo, visibilityRepo, stageIndex,
-    productId: LOVETREE_PRODUCT_ID, admin, handleRepo, followRepo,
+    productId: LOVETREE_PRODUCT_ID, admin, handleRepo, followRepo, opsNotify,
     // 방문 모드(#1443 2단계) — 기존 공개 방문 읽기를 재사용하되 이 서비스의 주인 공개·차단 규칙을 먼저 적용.
     readVisit: input => shareService.readVisit(input.shareId, input.visitor),
     // 가입일(첫 로그인 시각) — 담기 투표의 7일 게이트(#824 대표 결정)가 쓴다.
@@ -229,7 +231,6 @@ const communityHandler = createMyNewsHandler({
 });
 // 고객 의견 창구 (#540). 로그인·로그아웃 모두 받는다 — 그래서 인증 경계는 guardedAuthenticate를 그대로 쓰되,
 // 핸들러가 401을 '로그아웃'으로 받아들인다.
-const opsNotify = createOpsNotifier();
 const feedbackRepo = createFeedbackRepo(pool);
 const adminCustomersRepoForNames = createAdminCustomersRepo(pool);
 const feedbackOutbox = createFeedbackOutboxRepo(pool);
