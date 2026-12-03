@@ -1866,3 +1866,92 @@ test('#1920 5 페이지 넘김 설정이 책에 닿는다(1440·390 × 밤·정�
     await new Promise(resolve => app.close(resolve));
   }
 });
+
+
+// #1920 남은 항목(#1930·#1943 7번): 영상 카드 + 긴 설명이 오른쪽 쪽을 넘쳐도 '→ 이어서' 단추가 보이는 글을 가리지 않고,
+// 띄어쓰기 없는 긴 낱말 제목이 줄 안에서 꺾이며, 마지막 순간(오른쪽 쪽이 빈 쪽)의 상세가 쪽을 다시 그려도 남는다.
+test('#1920 책: 단추가 글을 가리지 않고, 긴 낱말 제목은 꺾이고, 마지막 순간 상세는 다시 그려도 남는다(1440·1280·390 × 밤·정원)', {
+  skip: skip || !REQUIRE ? skip || 'LT_BOOK_584_REQUIRE=1 일 때 실행' : false, timeout: 420000
+}, async () => {
+  if (skip) assert.fail(skip);
+  const long4 = '처음 봤을 때보다 오래 머물러 보고 싶었던 무대였다. 노래가 끝난 뒤에도 한참 동안 가만히 앉아 있었고, 집에 오는 길에도 같은 곡을 계속 반복해서 들었다. 친구에게 보여 주고 싶어서 영상을 다시 찾아 저장해 두었다. 그날의 공기와 조명이 아직도 또렷하게 떠오른다.';
+  const longWord = '아주아주아주아주긴띄어쓰기없는낱말이이어지면서화면폭을넘어가는경우로시작하는제목';
+  const yt = (i) => 'https://www.youtube.com/watch?v=' + String.fromCharCode(97 + i).repeat(11);
+  const build = () => {
+    const moments = [];
+    for (let i = 1; i <= 7; i++) {
+      moments.push({ id: 'm' + String(i).padStart(2, '0'), parentId: i === 1 ? null : 'm' + String(i - 1).padStart(2, '0'), links: [], createdAt: '2026-11-01T00:00:00.000Z',
+        title: i === 3 ? longWord : '순간 ' + i, note: i === 6 ? long4 : '짧은 메모 ' + i, emotion: '설렘', date: '2026.11.0' + i, relation: i > 1 ? '이어서' : '',
+        url: [1, 2, 4, 6, 7].includes(i) ? yt(i) : '' });
+    }
+    const edges = moments.slice(1).map((m, i) => ({ id: 'e' + (i + 1), kind: 'parent', from: moments[i].id, to: m.id, reason: '' }));
+    return { id: 'tree1', subject: '시험 사용자', title: '시험 트리', coverMomentId: '', inbox: false, moments, edges };
+  };
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1440, 900], [1280, 800], [390, 844]]) for (const theme of ['night', 'garden']) {
+      const tag = width + '/' + theme;
+      const ctxs = [];
+      try {
+        // 펼침면 앞으로 steps 번 넘긴 책을 연다(두 쪽: 0 = 01·02, 1 = 03·04, 2 = 05·06, 3 = 07). 한 장 보기는 steps 번째 순간이다.
+        const open = async (steps, singleView = false, h = height) => {
+          const tree = build();
+          const o = await openBook(browser, width, h, [], tree, theme);
+          ctxs.push(o.ctx);
+          if (singleView && width >= 1280) { await o.frame.locator('#singleViewBtn').click(); await o.page.waitForTimeout(500); }
+          for (let i = 0; i < steps; i++) await step(o.frame);
+          await o.page.waitForTimeout(400);
+          return o;
+        };
+        // (1) 영상 카드 + 긴 설명(m06)이 오른쪽 쪽에 있을 때 단추와 보이는 글이 겹치지 않는다(두 쪽 보기).
+        if (width >= 1280) {
+          const o = await open(2, false, Math.round(height * 0.8)); // 안내 줄·아래 링크가 붙는 실제 화면처럼 책 쪽이 낮은 크기
+          // 순간을 고르면(상세를 열면) 그 순간의 '→ 이어서' 단추가 뜬다.
+          await o.frame.evaluate(() => window.__TRACK59__.showDetail('m06'));
+          await o.frame.waitForFunction(() => !document.getElementById('whyMargin')?.hidden, null, { timeout: 8000 }).catch(() => {});
+          await o.page.waitForTimeout(400);
+          const overlap = await o.frame.evaluate(() => {
+            const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+            const ov = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+            const pill = [...document.querySelectorAll('.why-margin .story-action, .why-margin button')].find((e) => e.getClientRects().length);
+            if (!pill) return { pill: false };
+            let worst = 0, where = '';
+            for (const t of document.querySelectorAll('.moment-note, .moment-heading, .moment-title-button, h3')) {
+              if (!t.getClientRects().length) continue;
+              const pc = t.closest('.page-content'); let b = r(t);
+              if (pc) { const c = r(pc); b = [Math.max(b[0], c[0]), Math.max(b[1], c[1]), Math.min(b[2], c[2]), Math.min(b[3], c[3])]; }
+              if (b[2] <= b[0] || b[3] <= b[1]) continue;
+              const o2 = ov(r(pill), b); if (o2 > worst) { worst = o2; where = t.className || t.tagName; }
+            }
+            return { pill: true, worst, where, view: document.documentElement.dataset.bookView };
+          });
+          if (!overlap.pill) assert.fail(tag + ' pill missing: ' + (await o.frame.evaluate(() => document.getElementById('whyMargin')?.outerHTML.slice(0, 400) + ' | ' + document.getElementById('pageLabel')?.textContent)));
+          assert.equal(overlap.pill, true, tag + ' 이어서 단추가 보인다');
+          assert.equal(overlap.worst, 0, tag + ' 단추가 보이는 글을 가리지 않는다(겹침 ' + overlap.worst + ' · ' + overlap.where + ')');
+        }
+        // (2) 띄어쓰기 없는 긴 낱말 제목(m03)이 줄 안에서 꺾인다(한 장·두 장).
+        for (const view of width >= 1280 ? ['double', 'single'] : ['single']) {
+          const o = await open(view === 'single' ? 2 : 1, view === 'single');
+          const title = await o.frame.evaluate(() => {
+            const b = [...document.querySelectorAll('.moment-title-button')].find((e) => e.getClientRects().length && /아주아주/.test(e.textContent));
+            return b ? { sw: b.scrollWidth, cw: b.clientWidth, sh: b.scrollHeight, ch: b.clientHeight } : null;
+          });
+          assert.ok(title, tag + ' ' + view + ' 긴 낱말 제목이 보인다');
+          assert.ok(title.sw <= title.cw + 1, tag + ' ' + view + ' 제목이 가로로 잘리지 않는다(' + JSON.stringify(title) + ')');
+        }
+        // (3) 마지막 순간(m07, 오른쪽 쪽이 빈 쪽)의 상세는 쪽을 다시 그려도 남는다 — 셸이 날짜 표기를 한 번 더 보내는 경우를 흉내 낸다(두 쪽 보기).
+        if (width >= 1280) {
+          const o = await open(3);
+          await o.frame.evaluate(() => window.__TRACK59__.showDetail('m07'));
+          await o.frame.waitForFunction(() => !!document.querySelector('#rightPage .page-detail, #detailSide:not([hidden])'), null, { timeout: 8000 });
+          for (const value of ['dash', 'dot']) {
+            await o.page.evaluate((v) => document.querySelector('iframe').contentWindow.postMessage({ type: 'lt41-date-style', value: v }, location.origin), value);
+            await o.page.waitForTimeout(500);
+          }
+          const kept = await o.frame.evaluate(() => !!document.querySelector('#rightPage .page-detail, #detailSide:not([hidden])'));
+          assert.equal(kept, true, tag + ' 쪽을 다시 그려도 마지막 순간의 상세가 남는다');
+        }
+      } finally { for (const c of ctxs) await c.close(); }
+    }
+  } finally { await browser.close(); }
+});
