@@ -121,6 +121,18 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
     job:'screen-shell-extra'
   };
   assert.deepEqual(actual.filter(entry=>entry.file===addedAccountMenu.file),[addedAccountMenu]);
+  // #1924: 시간 제한 순서 브라우저 시험 한 파일을 셸 잡의 브라우저 준비 단계 바로 뒤 새 단계로 더했다.
+  // 환경값 이름은 이어 붙여 만든다(이 파일이 브라우저 시험으로 잡히지 않게).
+  const timeoutFlag='LT_TIMEOUT_'+'1924_REQUIRE';
+  const addedTimeoutOrder={
+    file:'tests/v41-timeout-order-1924.test.mjs',
+    command:'node --test --test-concurrency=1',
+    timeoutMinutes:12,
+    env:{[timeoutFlag]:"'1'"},
+    retry:[],
+    job:'screen-shell'
+  };
+  assert.deepEqual(actual.filter(entry=>entry.file===addedTimeoutOrder.file),[addedTimeoutOrder]);
   // #2078: 소식 덮개 화면 시험 한 파일을 화면 잡 screen-shell-extra의 내 소식 시험 뒤 새 단계로 더했다.
   const addedNewsOverlay={
     file:'tests/v41-news-overlay-2078.test.mjs',
@@ -131,9 +143,9 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
     job:'screen-shell-extra'
   };
   assert.deepEqual(actual.filter(entry=>entry.file===addedNewsOverlay.file),[addedNewsOverlay]);
-  assert.deepEqual(unique,[...prior.uniqueFiles,addedBoardTest.file,addedPublicState.file,addedOpsScreen.file,addedBoardPlus.file,addedExploreTest.file,addedSaveState.file,addedDeploySwitch.file,addedAccountMenu.file,addedNewsOverlay.file].sort());
+  assert.deepEqual(unique,[...prior.uniqueFiles,addedBoardTest.file,addedPublicState.file,addedOpsScreen.file,addedBoardPlus.file,addedExploreTest.file,addedSaveState.file,addedDeploySwitch.file,addedTimeoutOrder.file,addedAccountMenu.file,addedNewsOverlay.file].sort());
   // #1961: 공통 b·c 단계가 서재·탭, 보드·지도·영상 파일을 b2·c2 단계와 한 번씩 더 돌리던 4회를 뺐다(106 → 102). 도는 파일 목록은 그대로다.
-  assert.equal(actual.length,106,'계정 메뉴와 소식 덮개 시험을 각각 한 번 포함한다(#2078)');
+  assert.equal(actual.length,107,'시간 제한 순서, 계정 메뉴와 소식 덮개 시험을 각각 한 번 포함한다');
   assert.equal(signatures.length,new Set(signatures).size,'동일한 실행 중복 0');
   // #1925: 보드 '그림 지연 도착에도' 시험을 PR 잡에 되살렸다 — 그 단계 두 파일의 명령에서 이름 빼기 인수만 사라진다.
   const skipOption=" --test-skip-pattern='그림 지연 도착에도'";
@@ -152,7 +164,7 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
     job:'screen-book'
   };
   assert.deepEqual(actual.filter(entry=>entry.file===addedBookRest.file&&entry.command.includes("--test-skip-pattern='1001'")),[addedBookRest]);
-  assert.deepEqual(signatures,[...prior.signatures.map(s=>s.replace(skipOption,'')),...invocationSignatures([addedBoardTest,addedBookRest,addedPublicState,addedOpsScreen,addedBoardPlus,addedExploreTest,addedSaveState,addedDeploySwitch,addedAccountMenu,addedNewsOverlay])].sort(),
+  assert.deepEqual(signatures,[...prior.signatures.map(s=>s.replace(skipOption,'')),...invocationSignatures([addedBoardTest,addedBookRest,addedPublicState,addedOpsScreen,addedBoardPlus,addedExploreTest,addedSaveState,addedDeploySwitch,addedTimeoutOrder,addedAccountMenu,addedNewsOverlay])].sort(),
     '파일별 실제 node --test 명령 인수·환경 변수·timeout·retry까지 정확히 같아야 한다');
   assert.equal(Object.keys(jobs).length,17,'공통 A~D와 순간 보기 잡을 더하고 첫 화면 휴대폰 잡을 합친 총 17개(#1925)');
   assert.deepEqual(common.filter(x=>!SELECTABLE_JOBS.includes(x)),[],'공통 잡 모두 선택 가능');
