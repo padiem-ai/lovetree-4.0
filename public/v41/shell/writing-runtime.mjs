@@ -255,7 +255,7 @@ export function createWritingRuntime(ctx){
     shellJourney=(0,ctx.lazyPanel)(()=>import('./journey.mjs').then(m=>m.createJourney({
       $:ctx.$,
       deployTakeOver:()=>!!ctx.deploySwitch?.takeOver(),
-      closePanels:()=>ctx.shellDialogs.closePanels(),
+      closePanels:afterClose=>ctx.shellDialogs.closePanels('',afterClose),
       syncTips:()=>(0,ctx.syncTreeTips)(),
       getCurrent:()=>ctx.current,
       setCurrent:file=>{ctx.current=file;},

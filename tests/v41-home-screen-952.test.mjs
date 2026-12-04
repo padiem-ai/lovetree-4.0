@@ -3041,3 +3041,44 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
     }
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
 });
+
+test('#2122 공개 트리 수를 받기 전에는 0을 표시하지 않고 숫자 줄 위치를 유지한다', { skip: REQUIRE952 ? false : skip952, timeout: 120000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({headless: true});
+  let releaseShares;
+  const pending = new Promise(resolve => { releaseShares = resolve; });
+  let h;
+  try {
+    h = await boot952(browser, {
+      member: true,
+      routes: {
+        '^/api/shares$': async route => {
+          await pending;
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({shares: [{treeId:'t-public-1',status:'active'},{treeId:'t-public-2',status:'active'}]})
+          });
+        }
+      }
+    });
+    const publicValue = h.frame.locator('.home-count').filter({hasText:'내 공개 트리'}).locator('.home-count-value').last();
+    await publicValue.waitFor({state:'visible',timeout:10000});
+    const measure = el => {
+      const row = el.closest('.home-count-line').getBoundingClientRect();
+      return { value: el.textContent.trim(), x: row.x, y: row.y, width: row.width, height: row.height, right: el.getBoundingClientRect().right };
+    };
+    const { value: before, ...pendingPosition } = await publicValue.evaluate(measure);
+    assert.equal(before, '…', '공유 수를 받기 전에는 잘못된 0을 보이지 않는다');
+    releaseShares();
+    await h.frame.waitForFunction(() => [...document.querySelectorAll('#orbit')].some(node =>
+      [...node.shadowRoot?.querySelectorAll('.home-count-value') || []].some(el => el.textContent.trim()==='2')), null, {timeout:10000});
+    const { value: after, ...readyPosition } = await publicValue.evaluate(measure);
+    assert.equal(after, '2');
+    assert.deepEqual(readyPosition, pendingPosition, '수신 뒤 숫자 줄과 숫자의 오른쪽 끝이 같은 자리에 있다');
+  } finally {
+    releaseShares?.();
+    if (h) await close952(h);
+    await browser.close();
+  }
+});
