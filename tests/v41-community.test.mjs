@@ -388,9 +388,7 @@ test('#1443 개인 페이지 주소 한 벌: #u/<아이디>, 공유 /u/<아이�
   assert.equal(personShareUrl('Tree_Keeper', 'https://lovetree-4-0.pages.dev'), 'https://lovetree-4-0.pages.dev/u/tree_keeper');
 });
 
-// #1924 42번: 공개 트리 판의 순간 목록은 순간 수만큼 ♡·댓글 수를 하나씩 차례로 기다리지 않는다.
-// 몇 개씩 함께 묻고(동시 요청 수에 상한), 응답 순서와 상관없이 목록 순서를 지킨다.
-test('#1924 42번 순간 목록의 ♡·댓글 수는 몇 개씩 함께 받고 목록 순서를 지킨다',async()=>{
+test('#1924 42번 공개 순간 목록의 통계를 한 번만 묻고 각 순간에 표시한다',async()=>{
  const node=tag=>({tagName:tag,dataset:{},attrs:{},children:[],hidden:false,
   setAttribute(name,value){this.attrs[name]=String(value);},getAttribute(name){return this.attrs[name]??null;},
   append(...items){this.children.push(...items);},replaceChildren(...items){this.children=items;},
@@ -399,23 +397,36 @@ test('#1924 42번 순간 목록의 ♡·댓글 수는 몇 개씩 함께 받고 �
  globalThis.document={createElement:node};
  try{
   const {mountMomentList}=await import('../public/v41/community-moment-list.mjs');
-  const moments=Array.from({length:10},(_,i)=>({id:'m'+i,title:'순간 '+i,date:'2026-11-0'+(i%9+1)}));
-  let inFlight=0,maxInFlight=0;const asked=[],waiting=[];
-  const api={publicShare:async()=>({ok:true,tree:{moments}}),
-   momentStats:(_shareId,momentId)=>{asked.push(momentId);inFlight+=1;maxInFlight=Math.max(maxInFlight,inFlight);
-    return new Promise(resolve=>waiting.push(()=>{inFlight-=1;resolve({ok:true,hearts:Number(momentId.slice(1)),aiHearts:0,comments:0,hearted:false});}));}};
-  const host={isConnected:true,children:[],replaceChildren(...items){this.children=items;},querySelectorAll(){return [];}};
-  const section={hidden:true};
-  mountMomentList({section,host,api,shareId:'s'.repeat(24),when:value=>value,countLabel:(label,n)=>label+' '+n});
-  const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
-  await settle();
-  assert.ok(maxInFlight>1,`순간 수를 하나씩 차례로 묻지 않는다(동시에 ${maxInFlight}개)`);
-  assert.ok(maxInFlight<=6,`한꺼번에 묻는 수에 상한이 있다(동시에 ${maxInFlight}개)`);
-  // 늦게 보낸 요청부터 답해도 목록 순서는 그대로다.
-  for(let guard=0;waiting.length&&guard<50;guard++){waiting.pop()();await settle();}
-  assert.equal(section.hidden,false,'목록이 보인다');
-  assert.deepEqual(asked.slice().sort(),moments.map(m=>m.id).sort(),'순간마다 한 번씩 묻는다');
-  assert.deepEqual(host.children.map(item=>item.dataset.momentId),moments.map(m=>m.id),'목록 순서 유지');
+  const moments=Array.from({length:10},(_,i)=>({id:'m'+i,title:'순간 '+i}));
+  const shareId='s'.repeat(24);
+  for(const selected of [null,moments,[moments[2]],[]]){
+   const requests=[];
+   const api={
+    publicShare:async id=>{requests.push(['tree',id]);return {ok:true,tree:{moments}};},
+    momentStatsList:async id=>{
+     requests.push(['stats',id]);
+     return {ok:true,stats:[{momentId:'m9',hearted:true},{momentId:'m2',hearted:true}]};
+    },
+    momentStats:async(id,momentId)=>{
+     requests.push(['single',id,momentId]);
+     return {ok:true,hearted:true};
+    }
+   };
+   const host={...node('div'),isConnected:true},section={hidden:true};
+   mountMomentList({section,host,api,shareId,selectedMoments:selected,when:value=>value,countLabel:(label,n)=>label+' '+n});
+   await new Promise(resolve=>setImmediate(resolve));
+   const expectedRequests=new Map([
+    [null,[['tree',shareId],['stats',shareId]]],
+    [10,[['stats',shareId]]],
+    [1,[['single',shareId,'m2']]],
+    [0,[]]
+   ]);
+   assert.deepEqual(requests,expectedRequests.get(selected?.length??null));
+   assert.equal(section.hidden,selected?.length===0);
+   assert.deepEqual(host.children.map(item=>item.dataset.momentId),(selected??moments).map(moment=>moment.id));
+   const hearted=host.children.filter(item=>item.children[1].children[0].getAttribute('aria-pressed')==='true');
+   assert.deepEqual(hearted.map(item=>item.dataset.momentId),['m2','m9'].filter(id=>(selected??moments).some(moment=>moment.id===id)));
+  }
  }finally{
   if(hadDocument)globalThis.document=before;else delete globalThis.document;
  }
