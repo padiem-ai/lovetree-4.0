@@ -66,7 +66,15 @@ function serve(extra = {}) {
 }
 
 const hostHTML = (tree) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>보드 호스트</title><style>html,body{margin:0;overflow:hidden}iframe{display:block}</style></head><body data-member="in" data-record-source="server">
-<script>window.LT41={source:'server',writable:true,owned:true,momentId:${JSON.stringify(tree.moments[0].id)},prefs:{},tree:${JSON.stringify(tree)}};window.LT41_MESSAGES=[];addEventListener('message',(e)=>{if(e.data&&e.data.type)window.LT41_MESSAGES.push({type:e.data.type,momentId:e.data.momentId,treeId:e.data.treeId,n:e.data.moments?e.data.moments.length:undefined})});</script>
+<script>window.LT41={source:'server',writable:true,owned:true,momentId:${JSON.stringify(tree.moments[0].id)},prefs:{},tree:${JSON.stringify(tree)}};window.LT41_MESSAGES=[];
+addEventListener('message', (e) => {
+  if (e.origin !== location.origin || !e.data?.type) return;
+  const { type, momentId, treeId, moments, requestId } = e.data;
+  window.LT41_MESSAGES.push({ type, momentId, treeId, n: moments?.length });
+  if (type === 'lt41-board-sync' && requestId) {
+    e.source?.postMessage({ type: 'lt41-board-saved', ok: true, requestId }, location.origin);
+  }
+});</script>
 <iframe src="/v41/views/track58-pinboard.html" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe></body></html>`;
 
 const YT_THUMB_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200"><rect width="1600" height="1200" fill="#8a7a92"/><path d="M700 350 L700 850 L1050 600 Z" fill="#fff"/></svg>';
@@ -630,12 +638,13 @@ test('#1529 844x390: 세로 스크롤로 마지막 카드 접근·끌기 두 방
       return [...document.querySelectorAll('.card')].map(c => {
         const r = c.getBoundingClientRect();
         return { id: c.dataset.id, x: r.x + r.width / 2, y: r.y + r.height / 2, visible: r.top >= v.top && r.bottom <= v.bottom };
-      }).filter(c => c.visible).slice(0, 2);
+      }).filter(c => c.visible).sort((a, b) => a.x - b.x).slice(0, 2);
     });
     assert.equal(pair.length, 2, '화면에 끌 카드 두 장 표시');
     const [a,b] = direction === 'forward' ? pair : pair.reverse();
     await page.mouse.move(a.x,a.y); await page.mouse.down();
-    await page.mouse.move(b.x,b.y,{steps:12}); await page.mouse.up();
+    // 같은 카드 순서로 돌아오는 가운데 지점 대신 다음 카드 앞뒤에 놓는다.
+    await page.mouse.move(b.x,b.y + (direction === 'forward' ? 24 : -24),{steps:12}); await page.mouse.up();
     await page.waitForTimeout(350);
   };
   await dragOnce('forward');

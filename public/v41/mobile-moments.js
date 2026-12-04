@@ -10,7 +10,7 @@ window.LTMobileMoments=({moments,selected,onSelect,onOpen,openLabel,titleForMome
  const renderOptions=()=>{const current=built?select.value:(wanted||'');built=true;select.replaceChildren();moments.forEach((m,i)=>{const option=document.createElement('option');option.value=m.id;option.textContent=`${i+1}. ${titleForMoment(m)}`;select.append(option);});select.value=moments.some(m=>m.id===current)?current:(selected||moments[0]?.id||'');};
  const ensureOptions=()=>{if(!built&&(!narrow||narrow.matches))renderOptions();};
  ensureOptions();narrow?.addEventListener?.('change',ensureOptions);select.onchange=()=>onSelect(select.value);
- open.type='button';open.textContent=openLabel;open.onclick=()=>onOpen(select.value);
+ open.type='button';open.textContent=openLabel;open.onclick=()=>onOpen(select.value,open);
  label.append(caption,select);root.append(label,open);document.querySelector('.app')?.append(root);
  const style=document.createElement('style');style.textContent=`
  .lt-moment-picker{display:none}
