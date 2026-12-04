@@ -31,17 +31,19 @@ const COMMUNITY_MOMENTS = ['첫 순간', '다음 순간'].map((id, i) => ({ id, 
 const json = (route, body) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
 
 /** 로그인한 회원 화면(가짜 자료). origin 은 시험 서버 주소. */
-export async function bootMember(browser, origin, { theme = 'night', width = 1440, height = width === 390 ? 844 : 900, chain = false } = {}) {
+export async function bootMember(browser, origin, { theme = 'night', width = 1440, height = width === 390 ? 844 : 900, chain = false, fixture = null } = {}) {
   const mobile = width <= 780;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', hasTouch: mobile, isMobile: mobile, deviceScaleFactor: 1 });
   await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); localStorage.setItem('lt41.updatesSeen', '4.1.99'); } catch {} }, theme);
-  const trees = sampleTrees({ chain });
+  const trees = fixture?.trees ?? sampleTrees({ chain });
+  const cards = fixture?.cards ?? COMMUNITY_CARDS;
   await ctx.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (url.hostname === 'i.ytimg.com') return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640"><rect width="360" height="640" fill="#526177"/></svg>' });
     if (url.origin !== origin) return route.abort();
     if (url.pathname === '/api/workspace') return json(route, { revision: 1, state: { version: 1, trees, prefs: { theme } }, subject: 'fixture-contrast', writeSubjectBound: true, savedAt: '2026-11-28T00:00:00.000Z' });
-    if (url.pathname === '/api/community/shares') return json(route, { ok: true, items: COMMUNITY_CARDS, totalVisible: COMMUNITY_CARDS.length, groups: [], groupsAll: [], nextCursor: '' });
+    if (url.pathname === '/api/community/stats' && fixture?.stats) return json(route, fixture.stats);
+    if (url.pathname === '/api/community/shares') return json(route, { ok: true, items: cards, totalVisible: cards.length, groups: [], groupsAll: [], nextCursor: '' });
     if (url.pathname === '/api/public/moments') return json(route, { items: COMMUNITY_MOMENTS, total: COMMUNITY_MOMENTS.length, groups: [] });
     // #1443 3단계: 둘러보기 카드는 방문하기로 들어간다 — 카드의 트리를 방문 읽기로 준다(트리 아이디 = 공유 아이디).
     const visitCard = url.pathname.startsWith('/api/public/visits/') && COMMUNITY_CARDS.find((card) => url.pathname.endsWith('/' + card.shareId));
@@ -72,11 +74,11 @@ export async function openView(page, file) {
 /** 문서 하나 안에서 도는 글자 수집(직렬화되므로 바깥 변수를 쓰지 않는다). */
 function collectInFrame(options = {}) {
   const out = [];
-  const parse = (text) => { const m = /rgba?\(([^)]+)\)/.exec(text || ''); if (!m) return null; const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; };
+  const parse = (text) => { const m = /rgba?\(([^)]+)\)/.exec(text || ''); if (m) { const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number); return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 }; } const srgb = /^color\(srgb\s+([^)]+)\)$/.exec(text || ''); if (!srgb) return null; const p=srgb[1].split(/[\s,/]+/).filter(Boolean).map(Number); return {r:p[0]*255,g:p[1]*255,b:p[2]*255,a:p.length>3?p[3]:1}; };
   const label = (el) => { let s = el.tagName.toLowerCase(); if (el.id) s += '#' + el.id; const c = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.') : ''; return c ? s + '.' + c : s; };
   const up = (el) => { const list = []; for (let n = el; n; n = n.parentElement || (n.getRootNode && n.getRootNode().host)) list.push(n); return list; };
   const shown = (el) => up(el).every((n) => { const cs = getComputedStyle(n); return cs.display !== 'none' && cs.visibility !== 'hidden' && !n.hidden; });
-  const clip = (el, r) => { let b = { l: r.left, t: r.top, r: r.right, b: r.bottom }; for (let n = el.parentElement || (el.getRootNode && el.getRootNode().host); n; n = n.parentElement || (n.getRootNode && n.getRootNode().host)) { const cs = getComputedStyle(n); if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') { const q = n.getBoundingClientRect(); b = { l: Math.max(b.l, q.left), t: Math.max(b.t, q.top), r: Math.min(b.r, q.right), b: Math.min(b.b, q.bottom) }; } } return b; };
+  const clip = (el, r) => { let b = { l: r.left, t: r.top, r: r.right, b: r.bottom }; for (let n = options.selectors?.length ? el : el.parentElement || (el.getRootNode && el.getRootNode().host); n; n = n.parentElement || (n.getRootNode && n.getRootNode().host)) { const cs = getComputedStyle(n); if (cs.overflowX !== 'visible' || cs.overflowY !== 'visible') { const q = n.getBoundingClientRect(); b = { l: Math.max(b.l, q.left), t: Math.max(b.t, q.top), r: Math.min(b.r, q.right), b: Math.min(b.b, q.bottom) }; } } return b; };
   const walk = (root) => {
     for (const el of root.querySelectorAll('*')) {
       if (el.shadowRoot) walk(el.shadowRoot);
@@ -84,6 +86,7 @@ function collectInFrame(options = {}) {
       let own = false;
       for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) { own = true; break; }
       if (!own || !shown(el)) continue;
+      if (options.selectors?.length && !options.selectors.some(selector => el.matches(selector))) continue;
       const cs = getComputedStyle(el);
       const rects = [];
       for (const n of el.childNodes) {
@@ -98,7 +101,8 @@ function collectInFrame(options = {}) {
       const covered = !(top && (top === el || el.contains(top) || top.contains(el) || (top.getRootNode && top.getRootNode().host && (el.contains(top.getRootNode().host) || top.getRootNode().host.contains(el)))));
       const fill = cs.webkitTextFillColor && cs.webkitTextFillColor !== cs.color ? cs.webkitTextFillColor : cs.color;
       const opacity = up(el).reduce((product, n) => product * Number(getComputedStyle(n).opacity || 1), 1);
-      out.push({ sel: label(el), text: el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40), fs: parseFloat(cs.fontSize), fw: Number(cs.fontWeight) || 400, color: parse(fill), opacity, rects, covered, dialog: !!el.closest('dialog') });
+      const scale = up(el).reduce((product,n)=>{const transform=getComputedStyle(n).transform;return transform==='none'?product:product*Math.hypot(new DOMMatrixReadOnly(transform).c,new DOMMatrixReadOnly(transform).d);},1);
+      out.push({ sel: label(el), text: el.textContent.trim().replace(/\s+/g, ' ').slice(0, 40), fs: parseFloat(cs.fontSize), visualFs: parseFloat(cs.fontSize)*scale, fw: Number(cs.fontWeight) || 400, color: parse(fill), opacity, rects, covered, dialog: !!el.closest('dialog') });
     }
   };
   walk(document);
@@ -126,15 +130,28 @@ export async function scanText(page, options = {}) {
       const box = await holder.boundingBox();
       const visible = await holder.evaluate((el) => !el.hidden && getComputedStyle(el).visibility !== 'hidden' && el.getClientRects().length > 0).catch(() => false);
       if (!box || !visible) continue;
-      offset = { x: box.x, y: box.y };
+      const inset = options.selectors?.length ? await holder.evaluate(el=>{const cs=getComputedStyle(el);return {x:el.clientLeft+parseFloat(cs.paddingLeft),y:el.clientTop+parseFloat(cs.paddingTop)};}) : {x:0,y:0};
+      offset = { x: box.x + inset.x, y: box.y + inset.y };
     }
     const items = await frame.evaluate(collectInFrame, options).catch(() => null);
     if (items) parts.push({ frame, offset, items });
   }
-  for (const part of parts) part.style = await part.frame.addStyleTag({ content: HIDE_TEXT }).catch(() => null);
-  await page.waitForTimeout(150);
-  const png = await page.screenshot({ type: 'png', animations: 'disabled' });
-  for (const part of parts) await part.style?.evaluate((node) => node.remove()).catch(() => {});
+  let png;
+  try {
+    for (const part of parts) {
+      part.style = await part.frame.addStyleTag({ content: HIDE_TEXT }).catch(() => null);
+      if (options.hideShadowText) await part.frame.evaluate(css=>{
+        const visit=root=>{for(const e of root.querySelectorAll('*'))if(e.shadowRoot){const style=document.createElement('style');style.dataset.ltContrastScan='';style.textContent=css;e.shadowRoot.append(style);visit(e.shadowRoot);}};visit(document);
+      },HIDE_TEXT);
+    }
+    await page.waitForTimeout(150);
+    png = await page.screenshot({ type: 'png', animations: 'disabled' });
+  } finally {
+    for(const part of parts){
+      await part.style?.evaluate(node=>node.remove()).catch(()=>{});
+      if(options.hideShadowText)await part.frame.evaluate(()=>{const visit=root=>{for(const e of root.querySelectorAll('*'))if(e.shadowRoot){e.shadowRoot.querySelectorAll('style[data-lt-contrast-scan]').forEach(style=>style.remove());visit(e.shadowRoot);}};visit(document);}).catch(()=>{});
+    }
+  }
   const jobs = parts.flatMap((part) => part.items.map((item) => item.rects.map((r) => ({ x: r.x + part.offset.x, y: r.y + part.offset.y, w: r.w, h: r.h }))));
   const samples = await page.evaluate(async ({ b64, jobs: list }) => {
     const image = new Image(); image.src = 'data:image/png;base64,' + b64; await image.decode();
@@ -157,7 +174,7 @@ export async function scanText(page, options = {}) {
           if (!worst || r < worst.r) worst = { r, fg, bg };
         }
       }
-      rows.push({ sel: item.sel, text: item.text, fs: item.fs, fw: item.fw, ratio: worst ? Math.round(worst.r * 100) / 100 : null, fg: worst ? hex(worst.fg) : '', bg: worst ? hex(worst.bg) : '', covered: item.covered, dialog: item.dialog });
+      rows.push({ sel: item.sel, text: item.text, fs: item.fs, visualFs:item.visualFs, fw: item.fw, ratio: worst ? Math.round(worst.r * 100) / 100 : null, fg: worst ? hex(worst.fg) : '', bg: worst ? hex(worst.bg) : '', covered: item.covered, dialog: item.dialog });
     }
   }
   return rows;
