@@ -16,3 +16,10 @@ export function openDialog(dialog, {modal = true} = {}) {
 export function closeDialog(dialog) {
   return host ? host.close(dialog) : dialog.close();
 }
+
+// 공통 카드의 안쪽 여백은 바깥 누름이 아니다.
+export function isDialogBackdrop(dialog, event) {
+  if (event.target !== dialog) return false;
+  const r = dialog.getBoundingClientRect();
+  return event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom;
+}

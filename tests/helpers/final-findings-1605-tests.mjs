@@ -113,6 +113,10 @@ test('#1605 새 소식은 첫 화면에만 띠, 안쪽 다섯 화면은 머리�
      assert.equal(await page.locator('#mobile-more').getAttribute('aria-label'),'메뉴 더보기');
      assert.equal(await page.locator('#account-updates').getAttribute('aria-label'),'새 소식');
      if(width===390){
+      // 새 구조에서 390 덮개는 전체 화면 카드라 닫기 단추가 머리줄 위에 온다.
+      // 덮개를 먼저 닫고 메뉴를 다시 열어 진입 항목의 읽음 상태를 확인한다.
+      await page.locator('#updates-panel .close').click();
+      await page.waitForFunction(()=>document.getElementById('updates-panel')?.open===false,null,{timeout:9000});
       await page.locator('#mobile-more').click();
       assert.equal(await page.locator('#header-overflow .lt-updates-entry').getAttribute('aria-label'),'새 소식');
       assert.equal(await page.locator('#header-overflow .lt-updates-entry').evaluate(el=>el.classList.contains('has-dot')),false);
