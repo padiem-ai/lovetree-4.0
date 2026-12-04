@@ -1,6 +1,8 @@
-// 둘러보기 카드 미리보기의 반응 읽기(운영 배포 직후 검사).
-// #657 이후 반응 단추는 목록 카드가 아니라 카드를 연 미리보기(#community-preview)에 있다.
-// 검사기는 카드 하나를 열고(읽기만), 미리보기 안에서 반응 7종을 센 뒤 미리보기를 닫는다.
+// 둘러보기 카드의 반응 읽기(운영 배포 직후 검사).
+// #657 이후 반응 단추는 목록 카드가 아니라 카드를 연 창(#community-preview)에 있다.
+// #1443 3단계(80237917) 이후 목록 카드는 옛 미리보기 창을 바로 열지 않고 방문 화면(#visit/…)으로
+// 들어가며, 그 화면의 '댓글·반응' 단추(#lt-visitor-social)가 같은 창(#community-preview)을 연다.
+// 검사기는 카드 하나를 열고(읽기만) 방문 화면의 반응 창에서 반응 7종을 센 뒤 창을 닫고 목록으로 돌아온다.
 // 반응·댓글·즐겨찾기는 누르지 않는다 — 운영 DB에 남는 쓰기다.
 
 import { COMMUNITY_CARD_SELECTOR } from './community-read.mjs';
@@ -9,6 +11,8 @@ export const COMMUNITY_PREVIEW_SELECTOR = '#community-preview';
 // 첫 카드: 목록 컨테이너 안의 첫 .community-card(카드 선택식은 community-read.mjs 한 벌).
 export const COMMUNITY_PREVIEW_CARD = COMMUNITY_CARD_SELECTOR;
 export const COMMUNITY_PREVIEW_CLOSE = '#community-preview .community-preview-close';
+// 방문 화면(#visit/…)에서 댓글·반응 창을 여는 단추(public/v41 방문 화면이 그리는 단추 id).
+export const COMMUNITY_VISIT_SOCIAL = '#lt-visitor-social';
 
 // public/v41/community-panel.mjs의 reactionButtons()가 펼치는 종류·이름과 같다.
 export const REACTION_KINDS = ['heart', 'like', 'love', 'laugh', 'wow', 'sad', 'angry'];

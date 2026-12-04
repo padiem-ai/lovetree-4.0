@@ -40,7 +40,7 @@ const exploreCard = {
   createdAt: TIME, lastActivityAt: TIME, stats
 };
 
-async function boot(browser, width, height, { tree = visitTree, theme = 'night', owner, signedIn = false } = {}) {
+async function boot(browser, width, height, { tree = visitTree, theme = 'night', owner, ownerTrees = 0, signedIn = false } = {}) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
@@ -67,7 +67,8 @@ async function boot(browser, width, height, { tree = visitTree, theme = 'night',
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, share: { id: VISIT_ID, view: 'book', entryMomentId: 'm1' }, tree }) });
     }
     if (u.pathname === '/api/community/shares' && !u.pathname.includes(CARD_ID)) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [exploreCard], totalVisible: 1, nextCursor: '', groups: [], groupsAll: [] }) });
+      // 주인 트리 수를 준 시험에서는 주인 요약(공개 아이디·공개 트리 수)도 돌려준다 — 감상 띠의 팔로우·다른 트리 줄이 이 값으로 그려진다.
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [exploreCard], totalVisible: 1, nextCursor: '', groups: [], groupsAll: [], ...(owner && ownerTrees ? { owner: { handle: owner.handle, treeCount: ownerTrees } } : {}) }) });
     }
     // 쓰기 시도는 경로만 적고 서버에는 보내지 않는다 — 응답은 가입 7일 미만과 같은 403.
     if (u.pathname.startsWith('/api/community/shares/' + CARD_ID)) {
@@ -200,12 +201,12 @@ test('#1897 공개 책 제목 한 곳, 휴대폰은 두 줄까지', { skip: REQU
       const h = await boot(browser, width, height, { tree: { ...visitTree, title }, theme, owner });
       try {
         await h.page.goto(h.base + '/v41/#visit/' + VISIT_ID + '/book', { waitUntil: 'domcontentloaded' });
-        await h.page.locator('#lt-visitor-caption > span').waitFor();
+        await h.page.locator('#lt-visitor-caption .lt-plate-name').waitFor();
         if (owner) await h.page.locator('#lt-visitor-caption .visitor-owner-summary').waitFor();
         const frame = h.page.frameLocator('#view');
         await frame.locator('.lt-toolbar-tree-choice').waitFor({ state: 'attached' });
         assert.equal(await frame.locator('.lt-toolbar-tree-choice:visible').count(), 0, '감상 도구 줄의 복제 제목은 보이지 않는다');
-        const caption = await h.page.locator('#lt-visitor-caption > span').evaluate(el => {
+        const caption = await h.page.locator('#lt-visitor-caption .lt-plate-name').evaluate(el => {
           const style = getComputedStyle(el);
           const box = el.getBoundingClientRect();
           const row = el.parentElement.getBoundingClientRect();
@@ -728,7 +729,7 @@ test('#1443 3단계: 공유 주소는 방문 화면으로 열고 공개한 것�
 // #2015 방문 분위기 시제품은 숨김 스위치(?try=visit-mood, try-flags.mjs) 뒤에 있다(대표 결정 2026-12-03).
 // 꺼짐(기본): 방문 화면의 모양과 요청이 스위치가 없던 때와 같다 — 테두리·전환 요소 0개, 감상 띠는 지금 띠 그대로.
 // 켜짐: 가장자리 빛 테두리(누름 통과)·문패 띠·나가기, 움직임 줄이기면 문 전환 없음. 스위치는 읽기만 한다(방문 중 기기 저장 0).
-const MOOD_NODES_2015 = '#lt-visit-edge,#lt-visit-door,.lt-visit-plate,.lt-visit-exit,.lt-plate-cover,.lt-plate-words';
+const MOOD_NODES_2015 = '#lt-visit-edge,#lt-visit-door';
 // 둘러보기 카드를 눌러 방문 화면(책)이 다 그려질 때까지 나가는 자료 요청(같은 출처 /api/ 와 바깥 주소, 겹침 없이). 시제품은 켜도 꺼도 여기에 아무것도 더하지 않는다.
 // 방문 흐름 자체가 바뀌어 이 목록이 달라지면(시제품과 무관) 목록을 고친다.
 const visitRequests2015 = (width) => [
@@ -760,11 +761,42 @@ async function visitByCard2015(h, { motion, tryNames = '' }) {
   await h.page.locator('#community-list .community-card').first().click();
   await h.page.waitForFunction(id => location.hash.startsWith('#visit/' + id + '/') && window.LT41?.visitReadOnly === true
     && document.querySelector('#lt-visitor-caption:not([hidden]) #lt-visitor-social'), CARD_ID, { timeout: 25000 });
+  await h.page.waitForFunction(()=>document.querySelector('#view')?.contentWindow?.LTDEMO?.visitReadOnly===true);
   await quiet();
   return { before, requests: [...new Set(requests.slice(from))].sort() };
 }
 
-test('#2015 스위치 꺼짐(기본): 방문 화면은 지금 그대로 — 테두리·전환 요소 0개, 감상 띠와 요청이 같다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+test('#2015 기본 문패와 나가기 및 방문 저장 보호',{skip:REQUIRE?false:skip,timeout:180000},async()=>{
+ if(skip)assert.fail(skip);
+ const {closeAll}=await import('./helpers/close-all.mjs');
+ const browser=await chromium.launch({headless:true});
+ try{for(const [width,height] of [[1440,900],[390,844]]){
+  const h=await boot(browser,width,height,{owner:{handle:'test_garden'}});
+  try{
+   await h.page.goto(h.base+'/v41/#explore',{waitUntil:'domcontentloaded'});
+   await h.page.locator('#community-list .community-card').first().waitFor();
+   await h.page.evaluate(()=>localStorage.setItem('lt41.visit.probe','keep'));
+   await h.page.locator('#community-list .community-card').first().click();
+   await h.page.waitForFunction(()=>window.LT41?.visitReadOnly===true&&!document.querySelector('#lt-visitor-caption')?.hidden);
+   assert.equal(await h.page.locator('#lt-visitor-caption .lt-visit-exit').count(),1,'스위치 없이도 문패 나가기 하나');
+   const get=()=>{const c=document.querySelector('#lt-visitor-caption'),f=document.querySelector('#view');const rect=e=>e.getBoundingClientRect();const a=[...c.querySelectorAll('a,button')].filter(e=>e.checkVisibility());const pairs=a.flatMap((e,i)=>a.slice(i+1).filter(q=>{const x=rect(e),y=rect(q);return Math.min(x.right,y.right)-Math.max(x.left,y.left)>.5&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>.5}));return {band:rect(c).top,text:c.innerText,exit:rect(c.querySelector('.lt-visit-exit')).height,pairs:pairs.length,edge:!!document.getElementById('lt-visit-edge'),door:!!document.getElementById('lt-visit-door'),readOnly:window.LT41.visitReadOnly,contentTop:rect(f).top+parseFloat(getComputedStyle(f).paddingTop),bottom:rect(c).bottom};};
+   const first=await h.page.evaluate(get);
+   assert.match(first.text,/다른 공개 트리/);assert.match(first.text,/구경 중/);assert.match(first.text,/순간 2개/);
+   assert.equal(first.edge,false);assert.equal(first.door,false);assert.equal(first.pairs,0);assert.ok(first.exit>=44);assert.ok(first.contentTop>=first.bottom-1);
+   await h.page.waitForFunction(()=>document.querySelector('#view')?.contentWindow?.LTDEMO?.visitReadOnly===true);
+   await h.page.evaluate(()=>{localStorage.setItem('lt41.visit.probe','changed');localStorage.removeItem('lt41.visit.probe');const f=document.querySelector('#view');f.contentWindow.localStorage.setItem('lt41.visit.probe','changed');});
+   assert.equal(await h.page.evaluate(()=>localStorage.getItem('lt41.visit.probe')),null,'방문 중 내 기기 저장 읽기 차단');
+   await h.page.locator('#lt-visitor-caption .lt-visit-exit').click();
+   await h.page.waitForFunction(()=>location.hash==='#explore'&&!window.LT41?.visitReadOnly);
+   assert.equal(await h.page.evaluate(()=>localStorage.getItem('lt41.visit.probe')),'keep','방문 뒤 저장값 그대로');
+   await h.page.goto(h.base+'/v41/#share/'+VISIT_ID+'/book',{waitUntil:'domcontentloaded'});
+   await h.page.locator('#lt-visitor-caption .lt-visit-exit').waitFor();
+   assert.equal(await h.page.locator('#lt-visitor-caption .lt-visit-exit').getAttribute('href'),'#explore','직접 연 공유 주소는 둘러보기로');
+  }finally{await closeAll(()=>h.ctx.close(),()=>new Promise(r=>h.server.close(r)));}
+ }}finally{await closeAll(()=>browser.close());}
+});
+
+test('#2015 스위치 꺼짐(기본): 기본 문패 표시 — 테두리·전환 요소 0개, 요청 유지', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
   if (skip) assert.fail(skip);
   const browser = await chromium.launch({ headless: true });
   try {
@@ -779,12 +811,12 @@ test('#2015 스위치 꺼짐(기본): 방문 화면은 지금 그대로 — 테�
           return { mood: document.querySelectorAll(nodes).length, door: window.__ltDoor, bodyClass: document.body.className, tint: document.body.dataset.ltVisitTint ?? null,
             captionClass: caption.className, caption: caption.innerHTML };
         }, MOOD_NODES_2015);
-        assert.equal(state.mood, 0, key + ' 테두리·전환·문패 요소는 하나도 없다');
+        assert.equal(state.mood, 0, key + ' 테두리·전환 요소는 하나도 없다');
         assert.deepEqual(state.door, [], key + ' 움직임을 허용해도 문 전환이 없다');
         assert.doesNotMatch(state.bodyClass, /lt-visit-mood/, key + ' body 에 시제품 표시가 없다');
-        assert.equal(state.tint, null, key + ' 표지 색 번호를 붙이지 않는다');
-        assert.equal(state.captionClass, '', key + ' 감상 띠에 문패 표시가 없다');
-        assert.equal(state.caption, '<span>공개 트리 \'다른 공개 트리\' 감상 중</span><button type="button" class="lt-visitor-social" id="lt-visitor-social" aria-haspopup="dialog">댓글·반응</button>', key + ' 감상 띠는 지금 띠 그대로다');
+        assert.match(state.tint, /^[1-4]$/, key + ' 문패 표지 색 번호');
+        assert.match(state.captionClass, /lt-visit-plate/, key + ' 기본 문패');
+        assert.match(state.caption, /lt-plate-name.*다른 공개 트리/);assert.match(state.caption,/구경 중/);assert.match(state.caption,/lt-visit-exit/);
         assert.deepEqual(run.requests, visitRequests2015(width), key + ' 방문에 들어갈 때 나가는 요청이 그대로다');
       } finally {
         await h.ctx.close();
@@ -819,7 +851,7 @@ test('#2015 스위치 켜짐(?try=visit-mood): 가장자리 테두리와 문패 
         assert.equal(state.edgeOpacity, '1', key + ' 방문 중 테두리가 보인다');
         assert.match(state.tint, /^[1-4]$/, key + ' 표지 색 번호');
         assert.equal(state.bold, tryNames.includes('visit-mood-bold'), key + ' 또렷한 테두리 안은 따로 켤 때만(기본은 지금 안)');
-        assert.match(state.plate, /한 팬의 러브트리 방문 중/, key + ' 문패 이름(11-27 결정 1)');
+        assert.match(state.plate, /구경 중/, key + ' 문패 이름(11-27 결정 1)');
         assert.match(state.plate, /다른 공개 트리/, key + ' 트리 이름');
         assert.match(state.plate, /순간 2개/, key + ' 순간 수');
         assert.ok(state.exit[0] >= 44 && state.exit[1] >= 44, key + ' 나가기 누름 44px');
@@ -830,6 +862,73 @@ test('#2015 스위치 켜짐(?try=visit-mood): 가장자리 테두리와 문패 
         await h.page.click('#lt-visitor-caption .lt-visit-exit');
         await h.page.waitForFunction(() => location.hash.startsWith('#explore') && !document.body.classList.contains('lt-visit-mood') && window.LT41?.visitReadOnly !== true, null, { timeout: 15000 });
         assert.equal(await h.page.evaluate(() => localStorage.getItem('lt41.try')), stored, key + ' 방문을 다녀와도 스위치 값이 그대로다(읽기만 한다)');
+      } finally {
+        await h.ctx.close();
+        await new Promise((ok) => h.server.close(ok));
+      }
+    }
+  } finally { await browser.close(); }
+});
+
+// #1443(#1943 13번·29번): 방문 화면의 트리 카드에 그림이 보이고, 주인 줄이 있어도 감상 띠가 화면 위를 덜 차지한다.
+// 넓은 화면은 한 줄(제목 · 주인 · 댓글·반응), 좁은 화면은 두 줄(제목 + 댓글·반응 / 주인). 부품·글·누름 크기(44px)는 그대로다.
+test('#1443 방문 화면: 트리 카드에 그림이 보이고, 주인 줄이 있어도 감상 띠는 넓은 화면 한 줄·좁은 화면 두 줄', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  const video = (id, title, parentId, videoId) => ({ ...moment(id, title, parentId), note: '', url: 'https://www.youtube.com/watch?v=' + videoId, mediaMetadata: { title, source: 'youtube' } });
+  const tree = { ...visitTree, moments: [video('m1', '첫 영상', null, 'dQw4w9WgXcQ'), video('m2', '둘째 영상', 'm1', 'aaaaaaaaaa2'), moment('m3', '글만 남긴 순간', 'm2')], edges: [] };
+  try {
+    for (const [width, height, theme, ownerTrees] of [[1440, 900, 'night', 1], [390, 844, 'garden', 1], [390, 844, 'night', 3]]) {
+      const h = await boot(browser, width, height, { tree, theme, owner: { handle: 'test_garden' }, ownerTrees });
+      const key = width + ' ' + theme + ' 공개 트리 ' + ownerTrees + '개';
+      try {
+        await h.page.goto(h.base + '/v41/#visit/' + VISIT_ID + '/tree', { waitUntil: 'domcontentloaded' });
+        await h.page.locator('#lt-visitor-caption .visitor-owner-follow').waitFor({ state: 'visible', timeout: 25000 });
+        const frame = h.page.frameLocator('#view');
+        await frame.locator('.ts-card[data-kind="moment"]').nth(2).waitFor({ timeout: 25000 });
+        await h.page.waitForFunction(() => [...document.querySelector('#view').contentDocument.querySelectorAll('.ts-thumb img')].filter(img => img.naturalWidth > 0).length >= 2, null, { timeout: 25000 });
+        const cards = await h.page.evaluate(() => [...document.querySelector('#view').contentDocument.querySelectorAll('.ts-card[data-kind="moment"]')].map(el => ({
+          id: el.dataset.id, thumb: !!el.querySelector('.ts-thumb img'), note: el.classList.contains('is-note'), icon: !!el.querySelector('.ts-kind')
+        })));
+        assert.deepEqual(cards.filter(card => card.thumb).map(card => card.id).sort(), ['m1', 'm2'], key + ' 영상 순간 카드에 그림이 보인다');
+        assert.ok(cards.find(card => card.id === 'm3')?.note && cards.find(card => card.id === 'm3')?.icon, key + ' 글만 남긴 순간은 글 카드 그대로다');
+        const band = await h.page.evaluate(() => {
+          const caption = document.getElementById('lt-visitor-caption');
+          const box = (selector) => { const el = caption.querySelector(selector); if (!el || !el.checkVisibility()) return null; const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, height: r.height }; };
+          return { height: caption.getBoundingClientRect().height, width: caption.getBoundingClientRect().width, bottom: caption.getBoundingClientRect().bottom, text: caption.innerText, title: box(':scope > span'), owner: box('.visitor-owner'), summary: caption.querySelector('.visitor-owner-summary')?.textContent || '', summaryBox: box('.visitor-owner-summary'),
+            follow: box('.visitor-owner-follow'), social: box('#lt-visitor-social'), note: box('.visitor-owner-note'), link: box('.visitor-owner-link'), overflow: caption.scrollWidth - caption.clientWidth };
+        });
+        assert.equal(band.summary, '@test_garden · 공개 트리 ' + ownerTrees + '개', key + ' 주인 줄 글은 그대로다');
+        assert.ok(band.follow.height >= 44 && band.social.height >= 44, key + ' 팔로우·댓글·반응 누름 44px');
+        assert.ok(band.title.bottom <= band.social.bottom + 1 && band.title.top >= band.social.top - 1 && band.title.right <= band.social.left, key + ' 제목과 댓글·반응이 같은 줄에 겹치지 않고 놓인다');
+        assert.ok(band.overflow <= 1, key + ' 띠가 가로로 넘치지 않는다');
+        if (width >= 1000) {
+          assert.ok(band.height <= 56, key + ' 넓은 화면의 감상 띠는 한 줄 높이다: ' + band.height);
+          assert.ok(Math.abs(band.owner.top - band.social.top) <= 1 && band.title.right <= band.owner.left && band.owner.right <= band.social.left, key + ' 제목 · 주인 · 댓글·반응이 한 줄에 차례로 놓인다');
+          assert.ok(band.note, key + " 넓은 화면에는 '공개 트리가 한 개뿐' 풀이가 그대로 보인다");
+        } else {
+          assert.ok(band.owner.top >= band.social.bottom - 1, key + ' 주인 줄은 제목 줄 아래에 놓인다');
+          if (ownerTrees === 1) {
+            // #1843: '공개 트리가 한 개뿐' 풀이 글은 휴대폰 폭에서도 보인다 — 주인 줄 아래 한 줄로 내려가고, 띠는 그 한 줄만큼만 높아진다.
+            assert.ok(band.note && band.note.height > 0 && band.note.height <= 18, key + " 휴대폰 폭에서도 '공개 트리가 한 개뿐' 풀이가 한 줄로 보인다");
+            assert.match(band.text, /공개 트리가 한 개뿐/, key + ' 풀이 글이 띠의 보이는 글에 들어 있다');
+            assert.ok(band.note.top >= Math.max(band.summaryBox.bottom, band.follow.bottom) - 1 && band.note.right <= band.width && band.note.bottom <= band.bottom + 1, key + ' 풀이 글은 주인 글·팔로우 아래, 띠 안에 놓인다');
+            assert.ok(band.height <= 100 + band.note.height + 1, key + ' 좁은 화면의 감상 띠는 두 줄에 풀이 한 줄만 더한 높이다: ' + band.height);
+          } else {
+            assert.ok(band.height <= 100, key + ' 좁은 화면의 감상 띠는 두 줄 높이다: ' + band.height);
+            assert.ok(band.link && band.link.height >= 44 && band.link.right <= band.width, key + " '이 사람의 다른 트리'가 주인 줄에 44px 로 보인다");
+          }
+        }
+        // 팔로우 안내 글이 생기면(같은 span 부품) 제목·주인 줄을 덮지 않고 맨 아래 한 줄을 쓴다. 글은 시험이 직접 넣는다.
+        const notice = await h.page.evaluate(() => {
+          const caption = document.getElementById('lt-visitor-caption'), node = caption.querySelector('.visitor-follow-notice');
+          node.textContent = '팔로우했어요. 둘러보기의 팔로우에서 볼 수 있어요.';
+          const rect = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+          return { notice: rect(node), title: rect(caption.querySelector(':scope > span')), owner: rect(caption.querySelector('.visitor-owner')), social: rect(caption.querySelector('#lt-visitor-social')), band: rect(caption) };
+        });
+        assert.ok(notice.notice.bottom > notice.notice.top, key + ' 팔로우 안내 글이 보인다');
+        assert.ok(notice.notice.top >= Math.max(notice.title.bottom, notice.owner.bottom, notice.social.bottom) - 1, key + ' 팔로우 안내 글은 제목·주인 줄·댓글·반응 아래에 놓인다');
+        assert.ok(notice.notice.bottom <= notice.band.bottom + 1 && notice.notice.right <= notice.band.right + 1, key + ' 팔로우 안내 글이 띠 안에 있다');
       } finally {
         await h.ctx.close();
         await new Promise((ok) => h.server.close(ok));

@@ -7,6 +7,8 @@ import { loginUrlWithTheme, themeTone } from '../header-state.mjs';
 import {reportEntries} from '../report.mjs';
 import {askAppConfirm} from '../confirm.mjs';
 import {applyUploadGate, uploadsEnabled} from '../private-upload.mjs';
+// #1960: 보관 용량 표기도 서버·올리기 화면과 같은 정본 규칙을 쓴다.
+import {mediaUsageText} from '../media-limits.mjs';
 import {readViewPreference,writeViewPreference} from './view-preference-cache.mjs';
 import {HOME_CARD_MODES,withImportSource} from '../domain.mjs';
 import {isVisitMode, readVisitTheme, readVisitPrefs, setVisitMode, setVisitPrefs, setVisitTheme} from '../visit-mode.mjs';
@@ -559,7 +561,7 @@ async function paintSettingsUsage(){
  const data=answer?.media;
  // 2026-11-16: 값이 온전할 때만 채운다(숫자·목록이 비면 NaN·undefined 글자가 화면에 남는다 — 흔적 값 넷 기준선).
  if(!answer?.ok||!data||typeof data.usedBytes!=='number'||typeof data.quotaBytes!=='number'||!Array.isArray(data.items)||typeof data.maxItems!=='number'){el.hidden=true;el.textContent='';return;}
- el.textContent=Math.round(data.usedBytes/1000000)+' MB / '+Math.round(data.quotaBytes/1000000)+' MB 사용 · '+data.items.length+' / '+data.maxItems+'개';
+ el.textContent=mediaUsageText(data.usedBytes,data.quotaBytes,data.items.length,data.maxItems);
 }
 for(const b of document.querySelectorAll('[data-page-turn]'))b.onclick=()=>{
  const next=writePageTurn(localStorage,b.dataset.pageTurn);

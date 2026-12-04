@@ -119,14 +119,15 @@ let detailAnchor=null;
 const nextMomentOf=id=>LT59Model.nextMomentOf(id,LTDEMO.moments,LTDEMO.edges,titleMainFor);
 function closeDetail(){
  closeBookHistory('detailSide');
- const panel=$b('#detailSide'),card=detailAnchor;
+ const panel=$b('#detailSide'),cardId=detailAnchor?.dataset.moment;
  if(panel){panel.hidden=true;panel.replaceChildren()}
  detailAnchor=null;
  const pageDetail=document.querySelector('.page-detail');
  if(pageDetail){pageDetail.remove();selectedMomentId=null;renderSpread(current,LTDEMO.get(),false)}
  setBookOpen($b('#detail'),false);
  for(const id of ['detailTag','detailTitle','detailBody','detailChips','detailWhy']){const el=$b('#'+id);if(el)el.replaceChildren()}
- if(card&&card.isConnected){card.classList.remove('detail-open');card.setAttribute('tabindex','-1');try{card.focus({preventScroll:true})}catch{}}
+ const card=cardId&&cardFor(cardId);
+ if(card){card.classList.remove('detail-open');focusBookCard(cardId)}
 }
 function detailMeta(m){const source=importLabel(m.importedFrom);return t(LTLabels.type(m.kind))+' · '+t(formatDisplayDate(m.date,ltDateStyle()))+' · '+t(m.emotion)+(source?' · '+t(source):'')}
 function detailMarkup(m,showMeta=true){
@@ -174,6 +175,7 @@ async function mountStageButton(m){
  });
 }
 function cardFor(id){return [...document.querySelectorAll('.moment[data-moment]')].find(el=>el.dataset.moment===id&&el.closest('.page,.mobile-page'))||null}
+function focusBookCard(id){const card=cardFor(id);if(card){card.setAttribute('tabindex','-1');try{card.focus({preventScroll:true})}catch{}}}
 function placeDetail(id,card){
  const m=metadataFor(id);if(!m)return;
  // 390에서는 오른쪽 페이지가 화면에 없으므로 카드 옆 패널을 쓴다.
@@ -324,7 +326,7 @@ document.addEventListener('click',e=>{
  if(edit){if(LTDEMO.readOnly)return;e.preventDefault();e.stopPropagation();const id=edit.dataset.titleEdit||edit.dataset.noteEdit||'';if(window.parent===window){toast('이 순간 고치기는 러브트리 화면에서 열 수 있어요');return}
   if(!postViewMessage({type:MSG.select,id}))return;
   window.parent.postMessage({type:MSG.write,mode:'edit',momentId:id},location.origin);return}
- if(e.target.closest('[data-detail-viewer]')){e.preventDefault();openViewer();return}
+ if(e.target.closest('[data-detail-viewer]')){e.preventDefault();/* #2087: 누른 단추를 그대로 넘겨 닫을 때 초점이 돌아올 자리를 남긴다. */openViewer(e.target.closest('[data-detail-viewer]'));return}
  // #327 2부: 옮기기는 셸 정리 창이 맡는다(여기는 요청만 보낸다).
  const move=e.target.closest('[data-detail-move]');
  if(move){e.preventDefault();e.stopPropagation();parent.postMessage({type:MSG.move,momentId:move.dataset.detailMove},location.origin);return}
@@ -471,6 +473,9 @@ renderSpread=function(idx,focusId=null,land=true){
  // #1920(#1930): 마지막 순간(오른쪽 쪽이 빈 쪽)의 상세는 오른쪽 쪽 안에 그려진다. 같은 쪽을 다시 그리면(셸이 뜬 뒤 1.6초에 다시 보내는 날짜 표기 알림 등)
  // 그 상세가 '다음 순간' 안내로 덮여 사라졌다 — 다시 그린 뒤 같은 상세를 같은 자리에 다시 놓는다(옆 판 상세는 쪽 밖이라 그대로 남는다).
  const keepPageDetail=!land&&idx===current&&!!rightPage.querySelector('.page-detail')&&!!selectedMomentId;
+ // #2049: 같은 쪽을 다시 그릴 때 초점을 받은 카드의 새 요소를 찾는다. 다른 단추로 옮긴 초점은 건드리지 않는다.
+ const active=document.activeElement,activeId=active?.dataset?.moment;
+ const keepCardFocus=!land&&idx===current&&!keepPageDetail&&$b('#detailSide')?.hidden&&activeId&&cardFor(activeId)===active;
  if(originalRenderSpread(idx,focusId,land)===false)return;
  renderedDateStyle=ltDateStyle();
  // #584: 주소·정보만으로 세로를 못 정한 YouTube 칸을 썸네일 실측으로 올려 고친다.
@@ -509,6 +514,7 @@ renderSpread=function(idx,focusId=null,land=true){
  if(keepPageDetail&&!single()&&currentSpread()?.right?.synthetic){const card=cardFor(selectedMomentId);if(card&&metadataFor(selectedMomentId))placeDetail(selectedMomentId,card);}
  paintLensButton();
  mountBookAppeals();
+ if(keepCardFocus&&!active.isConnected&&document.activeElement===document.body)focusBookCard(activeId);
 };
 /* 연결 한마디는 두 페이지의 가운데에 둔다. 빈 관계는 입력 버튼으로, 저장된 관계는 다시 편집할 수 있는 문장으로 보인다. */
 const STORY_TIP_KEY='lt41.tips.bookStory';

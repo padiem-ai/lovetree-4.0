@@ -376,10 +376,10 @@ test('#460 화면은 처음 자리·전체 보기·기억을 이 계산으로 �
   // #662(CTO 지시): 좁은 판 초기 화면은 전체 맞춤(40장을 손톱만 하게 몰아 넣음)이 아니라 지금 순간 카드를
   // 읽히는 배율로 크게 보이는 초점 보기다. 판이 아직 없으면(모듈 로드 순서) 전체 맞춤으로 대체한다.
   // #1249: 일반 진입은 첫 카드부터 실제 스크롤, 명시한 순간 진입은 해당 카드에 초점.
-  assert.match(BOARD, /function\s+boardStartView\(\)[\s\S]*?mobileBoardBounds\(\)[\s\S]*?view\.z = 1;[\s\S]*?boardSafeArea\(\)\.y - bounds\.top/);
-  assert.match(BOARD, /viewport\.scrollTop = Math\.max\(0, mobileBoardBaseY - view\.y\)/);
+  assert.match(BOARD, /function\s+boardStartView\(\{\s*reposition\s*=\s*false\s*\}\s*=\s*\{\}\)\s*\{\s*try\s*\{\s*boardStartViewInner\(\{\s*reposition\s*\}\);[\s\S]*?function\s+boardStartViewInner\(\{\s*reposition\s*=\s*false\s*\}\s*=\s*\{\}\)\s*\{\s*if\s*\(innerWidth\s*<\s*700\)\s*\{\s*const\s+bounds\s*=\s*mobileBoardBounds\(\);[\s\S]*?else\s+if\s*\(bounds\)\s*\{\s*view\.z\s*=\s*1;[\s\S]*?view\.y\s*=\s*boardSafeArea\(\)\.y\s*-\s*bounds\.top;\s*applyView\(false,\s*\{\s*reposition\s*\}\);/);
+  assert.match(BOARD, /const\s+keepScroll\s*=\s*!reposition\s*&&\s*viewport\.classList\.contains\('board-scroll'\);\s*const\s+previousScrollTop\s*=\s*viewport\.scrollTop;[\s\S]*?viewport\.scrollTop\s*=\s*keepScroll\s*\?\s*previousScrollTop\s*:\s*Math\.max\(0,\s*mobileBoardBaseY\s*-\s*view\.y\)/);
   // #490: 숨은 프레임(폭 0)에서 한 맞춤은 '전체 보기'가 아니다 — 드러난 뒤 resize가 처음 자리(또는 기억한 자리)를 다시 계산한다.
-  assert.match(BOARD, /function\s+boardResize\(\)\s*\{\s*if\s*\(innerWidth\s*<\s*700\s*\|\|\s*cinema\)\s*return;?\s*placeAll\(\);?\s*if\s*\(viewMode\s*===\s*'fit'\)\s*fitAll\(false\);?\s*else\s+boardStartView\(\);?\s*\}/, "boardResize: 저장 자리 없는 카드 재꽂기 포함")
+  assert.match(BOARD, /function\s+boardResize\(\)\s*\{\s*if\s*\(innerWidth\s*<\s*700\s*\|\|\s*cinema\)\s*return;?\s*placeAll\(\);?\s*if\s*\(viewMode\s*===\s*'fit'\)\s*fitAll\(false,\s*\{\s*reposition:\s*false\s*\}\);?\s*else\s+boardStartView\(\);?\s*\}/, "boardResize: 저장 자리 없는 카드 재꽂기 포함")
   assert.match(DETAIL, /boardStartView\(\);applyPathHighlight\(\)/);
   // #2047: 40ms 뒤 다시 계산은 board.js의 예약 함수를 거친다 — 예약이 남아 있는 동안에는 판을 보이지 않는다.
   assert.match(EXTRAS, /scheduleBoardStartView\(40\)/);
