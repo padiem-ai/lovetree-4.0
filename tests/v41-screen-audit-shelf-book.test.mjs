@@ -488,7 +488,7 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
         try{
           await ctx.addInitScript(theme=>{
             localStorage.setItem('lt41.theme',theme);localStorage.setItem('lt41.shelfView','shelf');localStorage.setItem('lt41.tips.firstTree','1');
-            window.__shifts=[];new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)window.__shifts.push({value:e.value,time:e.startTime});}).observe({type:'layout-shift',buffered:true});
+            window.__shifts=[];new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)window.__shifts.push({value:e.value,time:e.startTime,src:(e.sources||[]).slice(0,3).map(s=>({node:s.node?s.node.nodeName+(typeof s.node.className==='string'&&s.node.className.trim()?'.'+s.node.className.trim().split(/\s+/)[0]:'')+(s.node.textContent&&s.node.textContent.trim()?':'+s.node.textContent.trim().slice(0,16):''):'?'}))});}).observe({type:'layout-shift',buffered:true});
           },theme);
           await ctx.route('**/*',async route=>{
             const u=new URL(route.request().url());
@@ -519,9 +519,9 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
               const fg=rgba(getComputedStyle(name).color);
               return {name:name.textContent.trim(),rect:[r.x,r.y,r.width,r.height],width:r.width,visible:r.width>0&&r.height>0&&r.right>0&&r.left<innerWidth,clipped:name.scrollWidth>name.clientWidth+1,fg:getComputedStyle(name).color,bg:bg.slice(0,3).map(Math.round),contrast:ratio(blend(fg,bg),bg),video:cover.classList.contains('is-video-cover'),loaded:!!im&&im.naturalWidth>0,fit:im?getComputedStyle(im).objectFit:null,media:!!im,reflection:!!c.querySelector('.book-reflect'),coverText:cover.textContent.trim(),color:getComputedStyle(cover).backgroundColor};
             });
-            return {cls:window.__shifts.filter(e=>e.time<=5000).reduce((n,e)=>n+e.value,0),cards,flag:document.documentElement.hasAttribute('data-lt-try-cover-thumb')};
+            return {cls:window.__shifts.filter(e=>e.time<=5000).reduce((n,e)=>n+e.value,0),sources:window.__shifts.filter(e=>e.time<=5000&&e.value>0.001).slice(0,4).map(e=>({v:+e.value.toFixed(4),t:Math.round(e.time),src:e.src})),cards,flag:document.documentElement.hasAttribute('data-lt-try-cover-thumb')};
           });
-          const item={owner,width,theme,i,outer,inner:shape.cls,flag:shape.flag,cards:shape.cards,errors};
+          const item={owner,width,theme,i,outer,inner:shape.cls,innerSources:shape.sources,flag:shape.flag,cards:shape.cards,errors};
           if(dir&&i===0){mkdirSync(dir,{recursive:true});await page.screenshot({path:join(dir,phase+'-'+owner+'-'+width+'-'+theme+'.jpg'),type:'jpeg',quality:70});}
           if(i===0){
             // 요소 자체를 찍어 iframe의 좌표 변환과 스크롤 위치를 브라우저에 맡긴다.
@@ -562,7 +562,7 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
       assert.ok(r.cards.every(c=>c.coverText===''),'표지 위 글자 없음');
       assert.ok(r.cards.every(c=>c.contrast>=4.5&&!c.clipped),JSON.stringify(r.cards));
       if(r.pixelContrast)assert.ok(r.pixelContrast.every(c=>c.ratio!==null&&c.ratio>=4.5),JSON.stringify(r.pixelContrast));
-      assert.ok(r.outer<.01&&r.inner<.01,JSON.stringify({owner:r.owner,width:r.width,theme:r.theme,i:r.i,outer:r.outer,inner:r.inner}));
+      assert.ok(r.outer<.01&&r.inner<.01,JSON.stringify({owner:r.owner,width:r.width,theme:r.theme,i:r.i,outer:r.outer,inner:r.inner,innerSources:r.innerSources||[]}));
       assert.deepEqual(r.errors,[]);
     }
   }finally{await closeAll(()=>browser?.close(),()=>closeServer(server));}
