@@ -481,11 +481,8 @@ export function createMessages(deps) {
           shareRowsCache = shareRowsCache.map(row => row.id === item.id ? {...row,status:'revoked'} : row);
           renderShareList();
         };
-        const open = document.createElement('a');
-        open.textContent = '열어 보기';
-        open.href = shareUrlFor(item.id, item.view);
-        open.target = '_blank'; open.rel = 'noopener noreferrer';
-        actions.append(copy, open, revoke);
+        // 기존 목록은 복사·공유 취소 두 단추를 유지한다. 열어 보기는 위쪽 현재 주소에서 제공한다.
+        actions.append(copy, revoke);
         row.append(actions);
       }
       return row;
