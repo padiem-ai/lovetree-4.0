@@ -281,11 +281,11 @@ test('둘러보기 카드 stats에 weeklyFavorites가 있고 sort=popular로 정
  await workspace.write(principal('alice'),{state:{version:1,trees:[treeA]},expectedRevision:0,clientKey:'seed'});
  await workspace.write(principal('carol'),{state:{version:1,trees:[treeB]},expectedRevision:0,clientKey:'seed'});
  const shareRepo=createMemoryShareRepo();
- const sA=await shareRepo.create({productId:PRODUCT,shareId:'a'.repeat(24),subjectId:'alice',treeId:treeA.id,entryMomentId:treeA.moments[0].id,view:'book',momentCount:3});
  const sB=await shareRepo.create({productId:PRODUCT,shareId:'b'.repeat(24),subjectId:'carol',treeId:treeB.id,entryMomentId:treeB.moments[0].id,view:'book',momentCount:3});
+ const sA=await shareRepo.create({productId:PRODUCT,shareId:'a'.repeat(24),subjectId:'alice',treeId:treeA.id,entryMomentId:treeA.moments[0].id,view:'book',momentCount:3});
  await shareRepo.setDiscoverable({productId:PRODUCT,subjectId:'alice',shareId:sA.shareId,discoverable:true});
  await shareRepo.setDiscoverable({productId:PRODUCT,subjectId:'carol',shareId:sB.shareId,discoverable:true});
- const communityRepo=createMemoryCommunityRepo();communityRepo.seedShares([sA,sB]);
+ const communityRepo=createMemoryCommunityRepo();communityRepo.seedShares([sB,sA]);
  // sB에 이번 주 표 2개, sA에 이번 주 1개 + 지난 주 1개
  await communityRepo.recordVote({productId:PRODUCT,targetKind:'tree',targetId:sB.shareId,subjectId:'v1',votedAt:new Date(NOW-1*DAY).toISOString()});
  await communityRepo.recordVote({productId:PRODUCT,targetKind:'tree',targetId:sB.shareId,subjectId:'v2',votedAt:new Date(NOW-2*DAY).toISOString()});
@@ -298,7 +298,7 @@ test('둘러보기 카드 stats에 weeklyFavorites가 있고 sort=popular로 정
  assert.equal(popular.items[0].stats.weeklyFavorites,2);
  assert.equal(popular.items[1].stats.weeklyFavorites,1,'지난 주 표는 카드 집계에서 빠진다');
  const latest=await service.discover({});
- assert.deepEqual(latest.items.map(i=>i.shareId),[sA.shareId,sB.shareId],'기본 정렬은 기존 순서를 유지한다');
+ assert.deepEqual(latest.items.map(i=>i.shareId),[sA.shareId,sB.shareId],'기본 정렬은 최근 공개 활동순이다');
  assert.equal(latest.items[0].stats.weeklyFavorites,1,'기본 정렬에서도 이번 주 수는 응답에 있다');
  const weird=await service.discover({sort:'nonsense'});
  assert.deepEqual(weird.items.map(i=>i.shareId),[sA.shareId,sB.shareId],'모르는 sort 값은 기본으로 돌린다');
@@ -910,7 +910,7 @@ test('#678 후속: tester 계정 트리는 둘러보기·다른 팬 보기에 �
  assert.equal(list.status,200);
  const titles=list.body.items.map(item=>item.title);
  assert.equal(titles.includes('시험 계정 트리'),false,'시험 계정 트리는 둘러보기에 없다');
- assert.deepEqual(titles,['AI 명예회원 트리','일반 트리']);
+ assert.deepEqual(titles.sort(),['AI 명예회원 트리','일반 트리']);
  assert.equal(list.body.items.find(item=>item.title==='AI 명예회원 트리').aiTester,true,'AI 명예회원 배지는 유지');
  // 다른 팬 보기: 시험 계정 순간이 빠지고 나머지는 꼬리표 판정대로.
  const res=await tagCall(data.handle,'가수:RESCENE');
@@ -1302,7 +1302,7 @@ test('#1273 5번: 첫 화면 공개 트리 숫자와 둘러보기 목록은 같�
   assert.equal(stats.body.trees, list.body.totalVisible, '집계와 목록 수가 같다');
   assert.equal(stats.body.trees, 2, '시험 계정 트리는 둘 다에서 빠진다');
   assert.equal(stats.body.moments, 6, '순간 수도 같은 기준으로 센다');
-  assert.deepEqual(list.body.items.map(item => item.title), ['명예회원 트리', '일반 트리']);
+  assert.deepEqual(list.body.items.map(item => item.title).sort(), ['명예회원 트리', '일반 트리']);
 });
 
 // #1356 2단계 '내 순간': 본인 작업공간의 세로 순간만 (비공개 트리 포함, 공개 목록과 같은 모양)

@@ -116,16 +116,26 @@ async function fixture(pool, rows = shares) {
     );
     else for (let n = first; n < first + count; n++) followRepo.seed(follow('slot-' + n));
   };
-  return { productId, communityRepo, followRepo, service, follow, block, seedFollow, seedSlots };
+  const seedComment = async ({ createdAt, ...input }) => {
+    const row = { productId, body: '시험 자료', clientKey: input.commentId, ...input };
+    if (!pool) now = Date.parse(createdAt);
+    if (input.momentId) await communityRepo.createMomentComment(row);
+    else await communityRepo.createComment(row);
+    if (pool) await pool.query(
+      'UPDATE lovetree_community_comments SET created_at=$3 WHERE product_id=$1 AND comment_id=$2',
+      [productId, input.commentId, createdAt]
+    );
+  };
+  return { productId, communityRepo, followRepo, service, follow, block, seedFollow, seedSlots, seedComment };
 }
 
-async function runPair(t, run) {
+async function runPair(t, run, rows = shares) {
   assertIsolatedTestDatabase(url);
   const pool = await createPool(url, { max: 3 });
   t.after(() => pool.end());
   await applySchema(pool);
-  const memory = await run(await fixture(null));
-  const postgres = await run(await fixture(pool));
+  const memory = await run(await fixture(null, rows));
+  const postgres = await run(await fixture(pool, rows));
   assert.deepEqual(memory, postgres);
   return postgres;
 }
@@ -244,5 +254,76 @@ test('#1924 트리와 순간의 공감·댓글 집계, 중복 요청, 공개 거
   assert.deepEqual(result.errors, [
     [403, 'community_blocked'], [403, 'community_blocked'], [404, 'share_not_found'], [403, 'share_private'],
     [410, 'share_revoked'], [404, 'share_not_found'], [400, 'reaction_kind_invalid'], [409, 'idempotency_conflict']
+  ]);
+});
+
+async function summaryIds(repo, scope) {
+  return (await repo.listDiscoverableSummaries(scope)).map(row => row.share.shareId);
+}
+
+test('#1924 공개 트리 최신순은 댓글 시각, 공유 시각, 공유 아이디 순으로 비교한다', { skip }, async t => {
+  const rows = [share('alpha'), share('beta', { createdAt: date(2) }), share('zeta', { createdAt: date(2) })];
+  const result = await runPair(t, async ({ productId, communityRepo, seedComment }) => {
+    const latest = () => summaryIds(communityRepo, { productId, viewerSubjectId: 'reader', sort: 'latest' });
+    const byShare = await latest();
+    await seedComment({ shareId: shareKey('alpha'), subjectId: 'reader', commentId: 'tree-alpha', createdAt: date(3) });
+    const byComment = await latest();
+    await seedComment({ shareId: shareKey('beta'), subjectId: 'reader', commentId: 'tree-beta', createdAt: date(3) });
+    return [byShare, byComment, await latest()];
+  }, rows);
+  assert.deepEqual(result, [
+    ['zeta', 'beta', 'alpha'], ['alpha', 'zeta', 'beta'], ['beta', 'alpha', 'zeta']
+  ].map(ids => ids.map(shareKey)));
+});
+
+test('#1924 공개 트리는 거름과 정렬을 마친 뒤 요청한 개수만 반환한다', { skip }, async t => {
+  const rows = [
+    share('private', { publicTree: false, createdAt: date(3) }), share('alpha'), share('beta', { createdAt: date(2) })
+  ];
+  const result = await runPair(t, async ({ productId, communityRepo }) => {
+    const scope = { productId, viewerSubjectId: 'reader' };
+    return [
+      await summaryIds(communityRepo, { ...scope, limit: 1 }),
+      await summaryIds(communityRepo, { ...scope, limit: 0 })
+    ];
+  }, rows);
+  assert.deepEqual(result, [[shareKey('beta')], []]);
+});
+
+test('#1924 같은 트리의 최근 공개 행에서 공감과 댓글을 집계한다', { skip }, async t => {
+  const newest = shareKey('alpha-new');
+  const rows = [
+    share('alpha'),
+    share('alpha', { shareId: shareKey('alpha-alt'), createdAt: date(2) }),
+    share('alpha', { shareId: newest, createdAt: date(2) }),
+    share('alpha', { shareId: shareKey('alpha-revoked'), createdAt: date(3), status: 'revoked' })
+  ];
+  const result = await runPair(t, async ({ productId, communityRepo, seedComment }) => {
+    await communityRepo.setReaction({ productId, shareId: newest, subjectId: 'reader', enabled: true });
+    await seedComment({ shareId: newest, subjectId: 'reader', commentId: 'new-tree-comment', createdAt: date(3) });
+    const summaries = await communityRepo.listDiscoverableSummaries({ productId, viewerSubjectId: 'reader' });
+    return summaries.map(({ share, stats }) => ({ id: share.shareId, hearts: stats.hearts, comments: stats.comments }));
+  }, rows);
+  assert.deepEqual(result, [{ id: newest, hearts: 1, comments: 1 }]);
+});
+
+test('#1924 순간 댓글은 시험 계정 글을 거른 뒤 요청한 개수와 답글 순서를 지킨다', { skip }, async t => {
+  const result = await runPair(t, async ({ productId, communityRepo, seedComment }) => {
+    const scope = { shareId: shareKey('alpha'), momentId: 'root' };
+    await seedComment({ ...scope, commentId: 'older', subjectId: 'reader', createdAt: date(1) });
+    await seedComment({ ...scope, commentId: 'newer', subjectId: 'reader', createdAt: date(2) });
+    await seedComment({ ...scope, commentId: 'test-parent', subjectId: 'test-actor', createdAt: date(3) });
+    await seedComment({ ...scope, commentId: 'test-reply', parentId: 'newer', subjectId: 'test-actor', createdAt: date(4) });
+    await seedComment({ ...scope, commentId: 'late-reply', parentId: 'newer', subjectId: 'ai-actor', createdAt: date(6) });
+    await seedComment({ ...scope, commentId: 'early-reply', parentId: 'newer', subjectId: 'reader', createdAt: date(5) });
+    await seedComment({ ...scope, commentId: 'unlisted-reply', parentId: 'test-parent', subjectId: 'reader', createdAt: date(7) });
+    const list = async limit => (await communityRepo.listMomentComments({ ...scope, productId, limit }))
+      .map(({ id, aiTester }) => [id, aiTester]);
+    return [await list(0), await list(1), await list(2)];
+  });
+  assert.deepEqual(result, [
+    [],
+    [['newer', false], ['early-reply', false], ['late-reply', true]],
+    [['newer', false], ['older', false], ['early-reply', false], ['late-reply', true]]
   ]);
 });
