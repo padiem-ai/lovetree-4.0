@@ -1,4 +1,5 @@
-// #1073 B-21: 두 벌의 검증 규칙 — 서버 사본(src/domain.js)과 화면 사본(public/v41/domain.mjs)은
+// #1073 B-21 → #1924(2): 검증 규칙은 이제 한 벌(public/v41/domain.mjs)이고 src/domain.js는 그 이름을 잇는 다리다.
+// 예전에는 서버 사본(src/domain.js)과 화면 사본(public/v41/domain.mjs)이
 // 따로 고쳐진다(한 벌로 합치는 일은 별도 이슈). 기능별 대조 시험은 각자 있지만, 전체 출력이
 // 같은 답을 내는지 보는 대조는 없었다. 필드가 다 들어간 고정 문서 하나를 두 validateState에
 // 넣어 결과가 정확히 같은지 본다. 한쪽 허용 목록에만 필드를 더해 출력에 한 필드라도 차이가
@@ -8,6 +9,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as server from '../src/domain.js';
 import * as screen from '../public/v41/domain.mjs';
+
+// #1924(2): 두 이름은 같은 파일 한 벌을 가리킨다. 어느 쪽이든 같은 함수 객체여야 한다.
+test('src/domain.js는 정본 public/v41/domain.mjs를 그대로 이어 준다', () => {
+  assert.equal(server.validateState, screen.validateState);
+  assert.equal(server.createTree, screen.createTree);
+  assert.equal(server.normalizePrefs, screen.normalizePrefs);
+  assert.equal(server.moveMoment, screen.moveMoment);
+  assert.equal(server.suggestMomentTitle, screen.suggestMomentTitle);
+});
 
 // 어느 허용 목록에도 없는 순간 필드 — 지금은 두 벌 모두 지운다. prefs의 junkPref는 보존한다.
 const UNKNOWN_FIELDS = {z: 1.5, w: '남는가', legacyNote: '옛 문서 흔적'};

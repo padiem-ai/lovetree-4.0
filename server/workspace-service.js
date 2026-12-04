@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { EMPTY_STATE, MAX_TREES, normalizePrefs, validateState } from '../src/domain.js';
+import { EMPTY_STATE, MAX_TREES, normalizePrefs, validateState } from '../public/v41/domain.mjs';
 import { DEFAULT_TREE_OPEN_VIEW } from '../public/v41/tree-open-view.mjs';
 import { rateRequest, REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { ApiError } from './errors.js';

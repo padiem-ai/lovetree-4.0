@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {readFileSync, readdirSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import { parseTimeToSeconds, formatStart, parseMomentLink, describeLinkForField, mediaLinkView, UNRECOGNIZED_NOTE } from '../src/media.js';
 
@@ -106,4 +107,38 @@ test('화면 표시는 href와 문장만 주고 원본은 노출하지 않는다
   assert.equal(bad.kind, 'invalid');
   assert.equal(bad.href, '');
   assert.equal(bad.text, UNRECOGNIZED_NOTE);
+});
+
+// #1924 표 55: 미디어 규칙은 정본(public/v41/media-rules.js) 한 벌이다 — 화면과 이 모듈이 같은 함수를 쓴다.
+test('#1924 미디어 규칙은 화면·모듈이 같은 한 벌을 쓴다', async () => {
+  const rules = globalThis.LTMediaRules;
+  assert.ok(rules, 'src/media.js 를 불러오면 정본이 globalThis.LTMediaRules 에 올라와 있어야 한다');
+  const media = await import('../src/media.js');
+  for (const name of ['parseTimeToSeconds', 'formatStart', 'startFrom', 'parseMomentLink', 'mediaLinkView', 'describeLinkForField']) {
+    assert.equal(rules[name], media[name], name + ' 은 사본이 아니라 같은 함수여야 한다');
+  }
+  assert.equal(rules.UNRECOGNIZED_NOTE, UNRECOGNIZED_NOTE);
+});
+
+// #1924: 재생기를 싣는 문서는 규칙 정본을 먼저 싣는다. 순서가 틀리면 그 화면 전체가 서지 않는다(#2098 CI 실패).
+test('#1924 미디어를 싣는 HTML 문서는 규칙 정본을 먼저 싣는다', () => {
+  const offenders = [];
+  for (const root of ['../public/v41/', '../v41/']) {
+    for (const name of readdirSync(new URL(root, import.meta.url), { recursive: true })) {
+      const rel = String(name).replaceAll('\\', '/');
+      if (!rel.endsWith('.html')) continue;
+      const html = readFileSync(new URL(root + rel, import.meta.url), 'utf8');
+      const preview = html.indexOf('media-preview.js');
+      if (preview < 0) continue;
+      const rules = html.indexOf('media-rules.js');
+      if (rules < 0 || rules > preview) offenders.push(root + rel);
+    }
+  }
+  assert.deepEqual(offenders, [], 'media-rules.js 를 media-preview.js 보다 먼저 싣지 않은 문서');
+});
+
+test('#1924 media-preview.js 는 링크 규칙 사본을 두지 않는다', () => {
+  const source = readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /function parseTimeToSeconds|YOUTUBE_HOSTS|const VIDEO_ID/);
+  assert.match(source, /globalThis\.LTMediaRules/);
 });

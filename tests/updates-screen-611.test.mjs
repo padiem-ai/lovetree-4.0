@@ -33,7 +33,7 @@ function hostHtml() {
 <button type="button" id="settings-updates-open">새 소식 보기</button>
 <div id="updates-card" class="updates-card" role="status" hidden><p class="updates-card-text" id="updates-card-text"></p><div class="updates-card-actions"><button type="button" id="updates-view">보기</button><button type="button" id="updates-dismiss" aria-label="새 소식 알림 닫기">×</button></div></div>
 <div class="home-links"><button type="button" id="updates-link" class="feedback-link">새 소식</button></div>
-<dialog id="updates-panel" data-lt-panel="full" aria-labelledby="updates-title"><div class="panel-heading"><div><span class="eyebrow">새 소식</span><h2 id="updates-title">새 소식</h2></div><button type="button" id="updates-close" class="close" aria-label="새 소식 닫기">×</button></div>
+<dialog id="updates-panel" data-lt-panel="card" data-lt-news-overlay="" aria-labelledby="updates-title"><div class="panel-heading"><div><span class="eyebrow">새 소식</span><h2 id="updates-title">새 소식</h2></div><button type="button" id="updates-close" class="close" aria-label="새 소식 닫기">×</button></div>
 <div id="updates-list" class="updates-list"></div>
 <details id="eras" class="eras" hidden><summary class="eras-summary" aria-expanded="false"><span class="eras-summary-label">러브트리가 걸어온 길</span><span class="eras-summary-state" aria-hidden="true"><span class="eras-caret-closed">▾</span><span class="eras-caret-open">▴</span></span></summary><ol id="eras-list" class="eras-list"></ol></details>
 <div class="updates-foot"><button type="button" id="updates-foot-close">닫기</button></div></dialog>

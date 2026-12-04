@@ -59,7 +59,7 @@ function harness({
 
   const member = {
     snapshot: () => ({ owned, writable, subject: 's1' }),
-    state: () => ({ trees }),
+    hasMoment: (treeId, momentId) => trees.some(tree => tree.id === treeId && tree.moments.some(moment => moment.id === momentId)),
     apply: (mode, payload, ids) => {
       calls.applied.push({ mode, payload, ids });
       return { treeId: 'tree-1', momentId: mode === 'new' ? 'moment-1' : 'moment-2' };

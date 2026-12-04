@@ -1,50 +1,13 @@
-// Reuses src/media.js parser (LoveBud b80647f1); display only.
+// 미디어 규칙은 정본 public/v41/media-rules.js 한 벌을 쓴다(#1924 표 55). 재생기 동작만 담는다.
 (() => {
-/* Pure parser excerpt from src/media.js; click-only network behavior follows below. */
+/* #1924 표 55: 링크 해석·표시 규칙은 정본 public/v41/media-rules.js 한 벌이다.
+   이 파일은 그 규칙을 받아 쓰는 재생기 동작만 담는다(규칙 사본을 다시 두지 않는다). */
+const MEDIA_RULES = globalThis.LTMediaRules;
+if (!MEDIA_RULES) throw new Error('media-rules.js를 media-preview.js보다 먼저 불러와야 합니다.');
+const { formatStart, parseMomentLink: parseMomentLinkOnce } = MEDIA_RULES;
 
-const MAX_START_SECONDS = 12 * 60 * 60;
-const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
-const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
-const MAX_URL_LENGTH = 2048;
-
-/** '83' · '1:23' · '1:02:03' · '1h2m3s' · 한국어 단위까지 → 초. 0 이하·형식 외는 null. */
-function parseTimeToSeconds(value = '') {
-  const normalized = String(value ?? '').trim()
-    .replace(/초/g, 's')
-    .replace(/분/g, 'm')
-    .replace(/시간/g, 'h')
-    .replace(/\s+/g, '');
-  if (!normalized || normalized.startsWith('-')) return null;
-
-  let seconds = null;
-  if (/^\d+(?::\d{1,2}){1,2}$/.test(normalized)) {
-    const parts = normalized.split(':').map((part) => Number(part));
-    if (parts.some((part) => !Number.isFinite(part) || part < 0)) return null;
-    if (parts.length === 2) seconds = parts[0] * 60 + parts[1];
-    else if (parts.length === 3) seconds = parts[0] * 3600 + parts[1] * 60 + parts[2];
-  } else if (/^\d+$/.test(normalized)) {
-    seconds = Number(normalized);
-  } else {
-    const time = normalized.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/);
-    if (time && (time[1] || time[2] || time[3])) seconds = Number(time[1] || 0) * 3600 + Number(time[2] || 0) * 60 + Number(time[3] || 0);
-  }
-  if (!Number.isFinite(seconds) || seconds < 0) return null;
-  seconds = Math.floor(seconds);
-  if (seconds <= 0 || seconds > MAX_START_SECONDS) return null;
-  return seconds;
-}
-
-/** 초 → 'm:ss'(1시간 미만) 또는 'h:mm:ss'. */
-function formatStart(seconds) {
-  const total = Number(seconds);
-  if (!Number.isFinite(total) || total <= 0) return '';
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  const pad = (value) => String(value).padStart(2, '0');
-  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
-}
-/* #792: 기억할 구간의 표·재생 주소. 규칙은 src/moment-range.js·public/v41/domain.mjs의 한 벌과 같다(여기는 그 자리 재생용 사본). */
+/* #792: 기억할 구간의 표·재생 주소. 구간 규칙의 정본은 public/v41/domain.mjs·src/moment-range.js 쪽이고
+   여기서는 그 자리 재생용 주소만 만든다. */
 function formatRange(start, end) {
   const from = formatStart(start);
   if (!from) return '';
@@ -61,34 +24,7 @@ function rangeEmbedUrl(videoId, start, end) {
   return `https://www.youtube.com/embed/${encodeURIComponent(id)}?${params.join('&')}`;
 }
 
-function startFrom(parsed) {
-  const search = parsed.searchParams.get('t') || parsed.searchParams.get('start');
-  const hash = new URLSearchParams((parsed.hash || '').replace(/^#/, ''));
-  return parseTimeToSeconds(search || hash.get('t') || hash.get('start'));
-}
-
-/** watch/shorts/live/embed/youtu.be 형태만 YouTube로 본다. 재생목록만 있는 링크는 일반 링크. 임베드도 start= 시점을 살려 watch로 정규화한다. */
-function youtubeVideoId(parsed) {
-  const path = parsed.pathname || '';
-  if (parsed.hostname === 'youtu.be') {
-    const [id] = path.split('/').filter(Boolean);
-    return id && VIDEO_ID.test(id) ? id : null;
-  }
-  if (path === '/watch') {
-    const id = parsed.searchParams.get('v');
-    return id && VIDEO_ID.test(id) ? id : null;
-  }
-  const single = path.match(/^\/(shorts|live|embed)\/([^/?#]+)/);
-  if (single) return VIDEO_ID.test(single[2]) ? single[2] : null;
-  return null;
-}
-
-/**
- * 입력 링크를 표시용 정보로 바꾼다. 원본은 그대로 두고(`original`), 여는 주소만 계산한다.
- * kind: 'youtube' | 'link' | 'invalid' | 'none'
- */
-// #1871: 같은 주소 글자는 같은 결과다(주소·시각 글자만으로 정해진다). 순간이 많은 트리에서 화면이 순간마다 같은 주소를 여러 번 읽었다 —
-// 글자별로 한 번만 풀고 돌려 쓴다. 돌려받는 값은 읽기만 한다(describe가 복사해서 쓴다).
+// #1871: 화면은 같은 주소 글자를 한 번만 풀어 돌려 쓴다. 규칙 본문은 정본 그대로다.
 const parsedLinks = new Map();
 function parseMomentLink(value = '') {
   const key = String(value ?? '');
@@ -99,35 +35,6 @@ function parseMomentLink(value = '') {
   parsedLinks.set(key, parsed);
   return parsed;
 }
-function parseMomentLinkOnce(value = '') {
-  const original = String(value ?? '').trim();
-  if (!original) return { kind: 'none', original: '', label: '', openUrl: '' };
-
-  let parsed = null;
-  try { parsed = new URL(original); } catch { return { kind: 'invalid', original, label: '링크 형태를 알아듣지 못했어요.', openUrl: '' }; }
-  if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password || original.length > MAX_URL_LENGTH) {
-    return { kind: 'invalid', original, label: 'http 또는 https 링크만 사용할 수 있어요.', openUrl: '' };
-  }
-
-  if (YOUTUBE_HOSTS.has(parsed.hostname)) {
-    const videoId = youtubeVideoId(parsed);
-    if (videoId) {
-      const startSeconds = startFrom(parsed);
-      const openUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}${startSeconds ? `&t=${startSeconds}s` : ''}`;
-      // #393: /shorts/ 주소는 세로 영상이다. 틀·썸네일 비율 판정은 이 한 곳에서 나온다.
-      const vertical = /^\/shorts\//.test(parsed.pathname || '');
-      return {
-        kind: 'youtube', original, videoId, startSeconds, vertical,
-        openUrl,
-        label: startSeconds ? `YouTube 링크 · 시작 ${formatStart(startSeconds)}` : 'YouTube 링크',
-        actionLabel: 'YouTube에서 열기'
-      };
-    }
-  }
-
-  return { kind: 'link', original, openUrl: parsed.href, label: parsed.hostname.replace(/^www\./, ''), actionLabel: '원본 링크 열기' };
-}
-
 
 // Recognize only our two public aliases, then fetch private files on this origin.
 function privateAssetName(value,currentOrigin=globalThis.location?.origin){

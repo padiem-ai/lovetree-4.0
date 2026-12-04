@@ -1,4 +1,4 @@
-import { coverModeOf } from '../src/domain.js';
+import { coverModeOf } from '../public/v41/domain.mjs';
 import { parseTag, tagKey, isChannelLikeArtist } from '../public/v41/tags.mjs';
 import { isVerticalMoment, youtubeIdFrom, youtubeStageThumbUrl } from '../public/v41/youtube-id.mjs';
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';

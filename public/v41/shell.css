@@ -533,6 +533,10 @@ html[data-lt-theme=garden] #moment-form input,html[data-lt-theme=garden] #moment
 #quick-tree-select{flex:0 1 auto;max-width:46%;min-height:36px;padding:0 8px;border:1px solid var(--lt-line);border-radius:10px;background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
 #quick-tree-select:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 #quick-tree-select[hidden]{display:none}
+/* #788: 공유 체험 안내와 홈 화면 추가 안내 — 쉬운 추가 창 아래 작은 한 줄. */
+.quick-demo-note{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--lt-gold)}
+.quick-install-hint{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--lt-muted)}
+.quick-demo-note[hidden],.quick-install-hint[hidden]{display:none}
 .quick-notice-row{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px}
 .quick-notice{flex:1;min-width:0;font-size:13px;line-height:1.6;color:var(--lt-pearl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #write-panel .quick-notice{margin:0}
@@ -916,7 +920,7 @@ body.lt-frame-dialog-open #toast{top:calc(68px + env(safe-area-inset-top));botto
 /* #1495: 둘러보기 소개 줄 — 문장과 [소개하기](44px). 소개한 뒤에는 단추 대신 조용한 표시. */
 .my-news-discover{align-items:center}
 .my-news-text{flex:1 1 220px;font-size:14px;line-height:1.5;color:var(--lt-pearl)}
-.my-news-action{min-height:44px;padding:0 16px;border:1px solid var(--lt-role-accent-bg);border-radius:var(--lt-r-pill);background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);font-size:14px;font-weight:700}
+.my-news-action{min-height:44px;padding:0 12px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-pearl);font-size:13px;font-weight:600}
 .my-news-action:disabled{opacity:.6}
 .my-news-done{font-size:13px;color:var(--lt-muted)}
 .my-news-last{min-width:0;font-size:13px;line-height:1.7;color:var(--lt-pearl);overflow-wrap:anywhere}
@@ -1137,6 +1141,10 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-panel #community-query,#community-panel #community-sort{min-width:0;min-height:46px;padding:10px 14px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font-size:14px}
 #community-panel #community-query::placeholder{color:var(--lt-role-text-muted);opacity:1}
 #community-panel #community-sort{min-width:104px;cursor:pointer}
+/* #1942: 둘러보기 탭은 전용 스타일을 받기 전부터 머리줄 탭과 같은 색과 테두리를 쓴다. */
+.community-tabs button{min-width:88px;min-height:44px;padding:0 18px;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);font:inherit;font-size:14px;cursor:pointer}
+#community-panel:has(#community-tab-trees) .community-tabs button[role=tab][aria-selected="true"]{border-color:var(--lt-gold);background:transparent;color:var(--lt-gold);box-shadow:none;font-weight:600}
+#community-panel:has(#community-tab-trees) .community-tabs button[role=tab]:not([aria-selected="true"]){border-color:transparent;color:var(--lt-role-text-faint)}
 #community-panel .community-group-rail{position:relative;max-width:1500px;margin:0 auto 16px;overflow:hidden}
 #community-panel .community-group-rail::after{content:"";position:absolute;inset:0 0 0 auto;width:34px;background:linear-gradient(90deg,transparent,var(--lt-stage));pointer-events:none}
 #community-panel .community-results{max-width:1500px;margin:0 auto}
@@ -1166,6 +1174,14 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-panel .community-card-owner{display:block;min-width:0;margin:3px 14px 0;color:var(--lt-ink);font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #community-panel .community-card-moment{margin:4px 14px 0;color:var(--lt-ink);font-size:14px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #community-panel .community-card-meta{margin:7px 14px 14px;color:var(--lt-ink);font-size:13px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* #2136: 표지는 그대로 두고 글자 영역에서 제목과 설명을 읽는다. */
+#community-panel .community-card :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#community-panel .community-card:focus :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){display:block;-webkit-line-clamp:unset;overflow:visible}
+@media(min-width:1440px){
+ #community-panel :is(.community-card-owner,.community-card-meta,.community-cover-badge){font-size:14px}
+ #community-panel .community-cover-badge.community-ai{color:var(--lt-paper)}
+ #community-panel .community-card :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){line-height:1.3}
+}
 #community-panel .community-empty{max-width:520px;margin:28px auto;padding:28px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-panel);background:var(--lt-paper);color:var(--muted);text-align:center}
 #community-panel .community-empty p{color:var(--lt-ink)}
 #community-panel #community-more{display:block;min-height:44px;margin:22px auto;padding:10px 18px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink)}
@@ -1173,6 +1189,8 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-preview{position:fixed;inset:50% auto auto 50%;margin:0;transform:translate(-50%,-50%);display:flex;flex-direction:column;width:min(620px,calc(100vw - 40px));height:auto;min-height:0;max-height:min(80dvh,900px);padding:0;overflow:auto;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-panel);background:var(--lt-paper);color:var(--lt-ink);box-shadow:0 20px 60px color-mix(in srgb,var(--lt-stage) 50%,transparent)}
 #community-preview:not([open]){display:none}
 #community-preview::backdrop{background:color-mix(in srgb,var(--lt-stage) 72%,transparent);backdrop-filter:blur(3px)}
+body>#community-preview::backdrop{background:var(--lt-stage);backdrop-filter:none}
+#community-preview:has(>.community-preview-loading){box-sizing:border-box;min-height:120px;padding:18px 20px calc(18px + env(safe-area-inset-bottom));gap:8px}
 #community-preview .community-preview-head{position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between;min-height:54px;padding:8px 16px;background:var(--lt-paper)}
 #community-preview .community-preview-kicker{margin:0;color:var(--lt-ink);font-size:13px;font-weight:700}
 #community-preview .community-preview-close{width:44px;height:44px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink);font-size:24px;line-height:1}
@@ -1807,16 +1825,7 @@ body.community-screen #toast[data-lt-first-moment-intro]{display:none}
 #community-panel:focus{outline:none}
 #community-panel:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
 
-/* #1608: 새 소식은 비모달 show()와 Esc·뒤로 가기·겹친 창 규칙을 유지한다.
-   첫 화면에서 열린 동안만 머리줄을 흐리고 눌림을 막는다.
-   #1605 안쪽 다섯 화면의 읽지 않은 점 메뉴 조작은 유지한다.
-   updates-surface의 본문 틀과 #updates-panel(기존 z-index:4)은 변경하지 않는다. */
-body.home-screen:has(#updates-panel[open]) .app-header{position:relative;pointer-events:none}
-body.home-screen:has(#updates-panel[open]) .app-header::after{
- content:"";position:absolute;inset:0;z-index:10;border-radius:inherit;
- background:var(--lt-dialog-backdrop);backdrop-filter:var(--lt-dialog-backdrop-blur);
- pointer-events:auto
-}
+/* #2078: 공통 모달 뒤 덮개를 사용한다. */
 
 /* #1605: 대표 결정(2026-11-28). 첫 화면의 띠는 그대로 두고
    안쪽 다섯 화면에서만 숨긴다. #stage·iframe 크기와 스크롤 계약은 바꾸지 않는다. */
@@ -2093,3 +2102,27 @@ html[data-lt-visit-shelf-entry]{--lt-visit-shelf-caption-space:117px;--lt-visit-
 html[data-lt-visit-shelf-entry] #stage:has(#empty:not([hidden])) > .lt-visit-shelf-loading-caption,html[data-lt-visit-shelf-entry] #stage:has(#empty:not([hidden])) > .lt-visit-shelf-loading-tools{display:block}
 .lt-visit-shelf-loading-caption{top:0;height:var(--lt-visit-shelf-caption-space);background:var(--lt-role-bg)}
 .lt-visit-shelf-loading-tools{top:calc(var(--lt-visit-shelf-caption-space) + 4px);height:var(--lt-visit-shelf-toolbar-space);background:var(--lt-glass);border-bottom:1px solid var(--lt-line);box-sizing:border-box}
+/* #2078: 기존 공통 카드 틀과 닫기 동작 재사용.
+   머리줄은 스크롤 영역 밖에 두고 본문만 스크롤한다 — 머리줄이 본문 글자 위에 포개지지 않는다. */
+dialog[data-lt-panel=card][data-lt-news-overlay]{display:flex;flex-direction:column;background:var(--lt-stage);padding:0;overflow:hidden}
+dialog[data-lt-panel=card][data-lt-news-overlay]:not([open]){display:none}
+dialog[data-lt-panel=card][data-lt-news-overlay]>.panel-heading{flex:0 0 auto;padding:16px 24px 8px;background:var(--lt-stage);z-index:2}
+dialog[data-lt-news-overlay] .updates-surface,#notices-panel[data-lt-news-overlay] .notices-surface{width:100%;max-width:none;margin:0;border:0;box-shadow:none;background:transparent}
+dialog[data-lt-panel=card][data-lt-news-overlay] .updates-surface,
+dialog[data-lt-panel=card][data-lt-news-overlay] .notices-surface,
+dialog[data-lt-panel=card][data-lt-news-overlay] #my-news-list,
+dialog[data-lt-panel=card][data-lt-news-overlay] #myposts-list,
+dialog[data-lt-panel=card][data-lt-news-overlay] #feedback-form{flex:1 1 auto;min-height:0;overflow:auto}
+dialog[data-lt-panel=card][data-lt-news-overlay] .updates-surface{padding:0 0 24px}
+dialog[data-lt-panel=card][data-lt-news-overlay] .notices-surface{padding:0 24px 24px}
+dialog[data-lt-panel=card][data-lt-news-overlay] #my-news-list,
+dialog[data-lt-panel=card][data-lt-news-overlay] #myposts-list{padding:0 24px}
+dialog[data-lt-panel=card][data-lt-news-overlay] #feedback-form{padding:0 24px 8px}
+dialog[data-lt-panel=card][data-lt-news-overlay]>p.panel-note,
+dialog[data-lt-panel=card][data-lt-news-overlay]>.button-row,
+dialog[data-lt-panel=card][data-lt-news-overlay]>.updates-foot{flex:0 0 auto;padding-inline:24px}
+dialog[data-lt-panel=card][data-lt-news-overlay] .updates-version{padding:16px 24px}
+/* #2078: 덮개 테두리에 카드 테두리가 바로 붙어 선이 두 겹처럼 보이지 않게 카드 테두리를 두지 않는다. */
+dialog[data-lt-panel=card][data-lt-news-overlay] .updates-version{border:0}
+dialog[data-lt-panel=card][data-lt-news-overlay]::backdrop{background:var(--lt-dialog-backdrop);backdrop-filter:none}
+@media(max-width:520px){dialog[data-lt-panel=card][data-lt-news-overlay]>.panel-heading{padding:12px 18px 8px}}

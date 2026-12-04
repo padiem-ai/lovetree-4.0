@@ -260,6 +260,9 @@ export function createMemberSession({api,onState=()=>{},onStatus=()=>{},onGuard=
    const modelOnly=metaHint??(action==='editTree'?{tree:true}:(action==='edit'||action==='delete'||action==='reparent'||action==='link'||action==='unlink'||action==='cacheMediaMetadata'?{moment:true}:undefined));
    onState(snapshotDocument(),{treeId,momentId},modelOnly);sync.markLocalSave();return {treeId,momentId};
  }
+ function hasMoment(treeId,momentId){
+   return document.trees.find(tree=>tree.id===treeId)?.moments.some(moment=>moment.id===momentId)??false;
+ }
  async function start(){await sync.start();if(active&&migrateTheme&&bound&&sync.status().phase==='synced'&&!sync.snapshot().dirty){migrateTheme=false;firstThemeSave=true;try{apply('setPrefs',{theme:document.prefs.theme});}finally{firstThemeSave=false;}}return sync.status();}
- return {start,apply,identity:()=>identity,act:name=>sync.act(name),flushOnHide:onHide,snapshot:()=>({...sync.snapshot(),subject,writable:sync.snapshot().owned&&bound&&!mismatch,phase:sync.status().phase}),state:()=>phase('state-clone',()=>structuredClone(document)),prefs:()=>structuredClone(document.prefs),dispose:()=>{active=false;bound=false;sync.dispose();globalThis.document?.removeEventListener?.('visibilitychange',onVisible);globalThis.removeEventListener?.('pagehide',onHide);globalThis.removeEventListener?.('focus',quietCheck);},status:()=>sync.status()};
+ return {start,apply,hasMoment,identity:()=>identity,act:name=>sync.act(name),flushOnHide:onHide,snapshot:()=>({...sync.snapshot(),subject,writable:sync.snapshot().owned&&bound&&!mismatch,phase:sync.status().phase}),state:()=>phase('state-clone',()=>structuredClone(document)),prefs:()=>structuredClone(document.prefs),dispose:()=>{active=false;bound=false;sync.dispose();globalThis.document?.removeEventListener?.('visibilitychange',onVisible);globalThis.removeEventListener?.('pagehide',onHide);globalThis.removeEventListener?.('focus',quietCheck);},status:()=>sync.status()};
 }
