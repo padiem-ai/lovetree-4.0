@@ -1165,6 +1165,14 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-panel .community-card-owner{display:block;min-width:0;margin:3px 14px 0;color:var(--lt-ink);font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #community-panel .community-card-moment{margin:4px 14px 0;color:var(--lt-ink);font-size:14px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #community-panel .community-card-meta{margin:7px 14px 14px;color:var(--lt-ink);font-size:13px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* #2136: 표지는 그대로 두고 글자 영역에서 제목과 설명을 읽는다. */
+#community-panel .community-card :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#community-panel .community-card:focus :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){display:block;-webkit-line-clamp:unset;overflow:visible}
+@media(min-width:1440px){
+ #community-panel :is(.community-card-owner,.community-card-meta,.community-cover-badge){font-size:14px}
+ #community-panel .community-cover-badge.community-ai{color:var(--lt-paper)}
+ #community-panel .community-card :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){line-height:1.3}
+}
 #community-panel .community-empty{max-width:520px;margin:28px auto;padding:28px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-panel);background:var(--lt-paper);color:var(--muted);text-align:center}
 #community-panel .community-empty p{color:var(--lt-ink)}
 #community-panel #community-more{display:block;min-height:44px;margin:22px auto;padding:10px 18px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink)}
