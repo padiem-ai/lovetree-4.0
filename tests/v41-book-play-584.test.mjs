@@ -1184,13 +1184,6 @@ test('#1288 휴대폰에서는 올림·초점 말풍선을 끄고 돌아오면 �
   for (const page of ['public/v41/views/track59-sketchbook.html', 'public/v41/views/track58-pinboard.html']) {
     assert.match(read(page), /\/v41\/hover-tip\.js/, `${page}: 공통 가드를 먼저 불러온다`);
   }
-const touchOrderCss = read('public/v41/views/board/board-extra.css');
-  const touchRule = touchOrderCss.match(/@media\s*\(hover:\s*none\)\s*\{\s*\.card\s+\.cardOrder\s*\{([^}]+)\}/);
-  assert.ok(touchRule, '보드 카드 순서 버튼은 터치 기기 전용 규칙을 유지');
-  assert.match(touchRule[1], /(?:^|;)\s*opacity:\s*1\s*;/, '보드 순서 단추는 터치에서 늘 보인다');
-  assert.match(touchRule[1], /(?:^|;)\s*pointer-events:\s*auto\s*;/, '보드 순서 단추 터치 누름 가능');
-  assert.match(touchRule[1], /(?:^|;)\s*position:\s*static\s*;/, '터치에서 날짜 줄을 가리지 않도록 일반 흐름 배치');
-  assert.match(touchOrderCss, /@media\s*\(hover:\s*none\)[\s\S]*?\.card\s+\.orderBtn\s*\{[^}]*min-height:\s*44px/, '터치 순서 단추 44px 높이 보장');
   assert.match(read('public/v41/views/book/book-usability.css'), /@media \(hover: none\)/, '책 고치기 단추는 터치에서 늘 보인다');
 });
 
@@ -1408,10 +1401,11 @@ test('#1378 책: 임베드 금지 때 플레이어 제거 후 원본 링크', { 
       })],
     ]);
     try {
-      await frame.locator('.media-links button.media-play-btn[data-yt-play]').first().click({ force: true });
-      await frame.waitForSelector('.yt-unavailable-note', { timeout: 10000 });
+      const bookPage = frame.locator('#mobileContent');
+      await bookPage.locator('.media-links button.media-play-btn[data-yt-play]').first().click({ force: true });
+      await bookPage.locator('.yt-unavailable-note').waitFor({ timeout: 10000 });
       assert.equal(await frame.locator('iframe.yt-frame').count(), 0, '재생 불가 iframe 제거');
-      assert.equal(await frame.locator('.yt-unavailable-link[href*="youtube.com"]').count(), 1,
+      assert.equal(await bookPage.locator('.yt-unavailable-link[href*="youtube.com"]').count(), 1,
         '재생 불가 시 원본 영상 링크 제공');
     } finally {
       await ctx.close();

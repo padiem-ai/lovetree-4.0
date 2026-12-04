@@ -633,3 +633,19 @@ test('#2028 성공 응답 뒤에도 그사이 바꾼 값을 이어 보낸다(기
  assert.equal(session.status().phase,'synced');
  session.dispose();
 });
+
+test('책을 열려는 순간의 존재는 세션에서 바로 찾는다', async () => {
+  const {session,gets}=setup();
+  try {
+    await session.start();
+    const first=session.apply('new',fields);
+    const next=session.apply('add',{...fields,title:'다음'},first);
+    const calls=gets.length;
+    assert.equal(session.hasMoment(first.treeId,next.momentId),true);
+    assert.equal(session.hasMoment('other-tree',next.momentId),false);
+    session.apply('delete',{},next);
+    assert.equal(session.hasMoment(first.treeId,next.momentId),false);
+    assert.equal(session.hasMoment(first.treeId,first.momentId),true);
+    assert.equal(gets.length,calls);
+  } finally { session.dispose(); }
+});

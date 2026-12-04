@@ -52,6 +52,5 @@ export function mountBlockedSettings({$,notify,api=createCommunityApi({})}={}){
   rows=Array.isArray(answer.items)?answer.items:[];
   state='ready';paint();
  }
- load();
  return {reload:load};
 }

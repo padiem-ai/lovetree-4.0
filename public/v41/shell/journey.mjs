@@ -136,7 +136,7 @@ export function createJourney(deps) {
   }
 
   function openJourneyBook({treeId, firstMomentId} = {}) {
-    if (!treeId || !getMember()?.state().trees.some(tree => tree.id === treeId && tree.moments.some(moment => moment.id === firstMomentId))) return;
+    if (!treeId || !getMember()?.hasMoment(treeId, firstMomentId)) return;
     journeySaved = true;
     setCurrent('track59-sketchbook.html');
     choose(treeId, firstMomentId);
