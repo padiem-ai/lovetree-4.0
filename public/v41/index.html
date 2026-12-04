@@ -7,8 +7,9 @@
    흔적만 보면 처음 로그인한 뒤·손님으로 둘러본 뒤 로그인한 때·기기 저장을 비운 뒤에 손님 배치로 그렸다가 회원으로 확정되며 134px 밀린다.
    표식도 흔적도 없으면 손님으로 보고 '로그인'을 첫 그림부터 보인다(아래 첫 스타일). 지도 별칭(#my/map)과 #my/graph 도 내 화면이다. */try{const h=location.hash||'#home',visit=/^#(?:share|visit)\/./.test(h);if(h==='#home'||/^#my\/(?:home|shelf|tree|book|board|network|map|graph)?(?:[/?]|$)/.test(h)||/^#explore(?:\/moments)?(?:\?|$)/.test(h)||visit){const root=document.documentElement;root.dataset.ltAuthPhase='pending';if(visit)root.dataset.ltVisitHead='1';const marked=/(?:^|;\s*)__Host-lovetree-shared=1(?:;|$)/.test(document.cookie)||new URLSearchParams(location.search).get('account')==='1';const hint=marked?'in':localStorage.getItem('lt41.headerAuthHint.v1');if(hint==='in'||hint==='out')root.dataset.ltAuthHint=hint}}catch(e){}</script><style>/* #1026: 외부 CSS가 오기 전부터 권한별 메뉴가 보이지 않도록 하는 첫 스타일 */
 #mobile-add,#book-display-toggle[data-lt-pending],#shelf-view-toggle[data-lt-pending]{display:none}
-#mobile-more{min-width:44px;min-height:44px}
-@media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){.header-actions>.account-slot,.header-actions>#write-menu{display:none}}
+/* #2078 6번: 첫 그림부터 넓은 화면의 접기 단추 자리를 비운다. */
+#mobile-more{display:none;min-width:44px;min-height:44px}
+@media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){.header-actions>.account-slot,.header-actions>#write-menu{display:none}#mobile-more{display:flex}}
 html[data-lt-auth-phase=pending] .app-header #record-menu{visibility:hidden;pointer-events:none}
 html[data-lt-auth-phase=pending] .app-header #write-menu,html[data-lt-auth-phase=pending] .app-header #share-menu{display:none}
 html[data-lt-auth-phase=pending] .app-header #account-entry{visibility:hidden}

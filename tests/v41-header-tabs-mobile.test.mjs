@@ -92,13 +92,15 @@ test('실행(390): 머리줄은 접어 한 줄로 남고, 더보기 메뉴에 �
   } finally { await browser.close(); server.close(); }
 });
 
-// #1942 32번: 넓은 화면(1440)에서는 머리줄 탭(둘러보기·서재·트리·보드·책·지도)이 보이므로 ☰ 메뉴가 같은 탭을 또 보이지 않는다(탭 6개 + 공지였다).
-// 로그인·로그아웃 둘 다 잰다. 390은 위 시험이 그대로 지킨다(메뉴에 화면이 모두 있다).
-test('#1942 32번 1440: ☰ 메뉴는 머리줄에 보이는 탭을 다시 보이지 않는다(로그인·로그아웃)', { skip: skip952 || undefined, timeout: 120000 }, async () => {
+// #2078 6번: 넓은 화면의 첫 화면·공지는 회원 계정 메뉴로 옮겼다. 손님은 로고와 첫 화면 공지를 쓴다.
+// 390은 위 시험에서 접기 메뉴의 항목을 모두 확인한다.
+test('#1942 32번 1440: 머리줄과 계정 메뉴에 같은 탭을 보이지 않는다(로그인·로그아웃)', { skip: skip952 || undefined, timeout: 120000 }, async () => {
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium952.launch();
+  let browser;
   try {
+    browser = await chromium952.launch({ headless: true });
     for (const member of [true, false]) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       try {
@@ -117,18 +119,48 @@ test('#1942 32번 1440: ☰ 메뉴는 머리줄에 보이는 탭을 다시 보�
           .filter((b) => { if (!b || b.hidden) return false; const r = b.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!hit && (hit === b || b.contains(hit)); })
           .map((b) => b.textContent.trim()));
         assert.ok(header.length >= 5 && header.includes('둘러보기'), `${label} 1440: 머리줄 탭이 실제로 보인다(${header.join(',')})`);
-        await page.click('#mobile-more');
-        await page.waitForFunction(() => !document.getElementById('header-overflow')?.hidden, null, { timeout: 5000 });
-        const items = await page.evaluate(() => [...document.querySelectorAll('#header-overflow [role=menuitem]')].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim()));
-        assert.deepEqual(items.filter((t) => header.includes(t)), [], `${label} 1440: ☰ 메뉴에 머리줄 탭과 같은 항목 0개(메뉴 ${items.join(',')})`);
-        assert.ok(items.includes('공지'), `${label} 1440: 머리줄에 없는 공지는 ☰ 메뉴에 남는다`);
-        assert.ok(items.includes('첫 화면'), `${label} 1440: 로고뿐인 첫 화면은 ☰ 메뉴에 남는다`);
-        // #1942 32번 덧붙임(CTO 확정): 판 폭을 남은 항목에 맞춘다 — 항목이 판 안쪽 폭을 다 채우고 빈 칸이 없다(360 판에 169 항목 둘이었다).
-        const fit = await page.evaluate(() => { const m = document.getElementById('header-overflow'), cs = getComputedStyle(m); const inner = m.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); return { inner: Math.round(inner), items: [...m.querySelectorAll('[role=menuitem]')].filter((b) => b.getClientRects().length).map((b) => Math.round(b.getBoundingClientRect().width)) }; });
-        assert.ok(fit.items.length >= 2 && fit.items.every((w) => w >= fit.inner - 1), `${label} 1440: ☰ 판에 빈 칸 없음 ${JSON.stringify(fit)}`);
+        assert.equal(await page.locator('#mobile-more').isVisible(), false, label + ' 1440: 접기 단추 없음');
+        const notices = page.locator('#notices-panel');
+        if (!member) {
+          assert.ok(await page.locator('#account-entry').isVisible());
+          assert.ok(await page.locator('.app-header .brand').isVisible());
+          await page.locator('#notices-link').click({ timeout: 5000 });
+          await notices.waitFor({ state: 'visible', timeout: 5000 });
+          continue;
+        }
+        const account = page.locator('#account-avatar');
+        const menu = page.locator('#account-popover');
+        await page.locator('#tree-views button[data-view="track32-bookshelf.html"]').click({ timeout: 5000 });
+        await page.waitForFunction(() => [...document.querySelectorAll('#stage iframe')].some(frame =>
+          frame.checkVisibility() && frame.contentWindow.location.pathname.endsWith('/track32-bookshelf.html')
+        ), null, { timeout: 5000 });
+        await account.click();
+        await menu.waitFor({ state: 'visible', timeout: 5000 });
+        const items = await menu.getByRole('menuitem').allInnerTexts();
+        assert.deepEqual(items.map(item => item.trim()).filter(t => header.includes(t)), [], '1440: 계정 메뉴에 머리줄과 같은 탭 0개');
+        assert.equal(await menu.getByRole('menuitem', { name: '공지', exact: true }).count(), 1);
+        assert.equal(await menu.getByRole('menuitem', { name: '첫 화면', exact: true }).count(), 1);
+        // 메뉴가 한 열을 다 채워 항목 옆에 빈 칸이 없다.
+        const fit = await menu.evaluate(el => {
+          const style = getComputedStyle(el);
+          const inner = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          const items = [...el.querySelectorAll('[role=menuitem]')].filter(item => item.getClientRects().length);
+          return { inner: Math.round(inner), items: items.map(item => Math.round(item.getBoundingClientRect().width)) };
+        });
+        assert.ok(fit.items.length >= 2 && fit.items.every(width => width >= fit.inner - 1), JSON.stringify(fit));
+        await menu.getByRole('menuitem', { name: '공지', exact: true }).click();
+        await notices.waitFor({ state: 'visible', timeout: 5000 });
+        assert.ok(await menu.isHidden());
+        await page.keyboard.press('Escape');
+        await notices.waitFor({ state: 'hidden', timeout: 5000 });
+        await page.waitForFunction(() => document.activeElement?.id === 'account-avatar', null, { timeout: 5000 });
+        await account.click();
+        await menu.getByRole('menuitem', { name: '첫 화면', exact: true }).click();
+        await page.waitForURL(url => url.hash === '#home', { timeout: 5000 });
+        assert.ok(await menu.isHidden());
       } finally { await ctx.close(); }
     }
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser?.close(), () => closeServer(server)); }
 });
 
 // #1029: 트리 이름 길이가 바뀌어도 단추 폭과 옆 탭(좁은 화면에서는 계정 단추) x가 그대로인지 수치로 잡는다.

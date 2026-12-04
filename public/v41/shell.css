@@ -695,9 +695,7 @@ nav .tree-frame{scroll-snap-align:center}
 /* #1488: 휴대폰 메뉴의 처리방침·약관 링크 항목도 단추 항목과 같은 줄 모양이다. */
 #header-overflow a[role=menuitem]{display:flex;align-items:center;min-height:44px;border-radius:10px;color:var(--lt-pearl);padding:0 10px;font-size:13px;text-decoration:none}
 /* #1802: 접힌 메뉴의 둘러보기만 따로 꾸미지 않는다 — 여섯 탭이 같은 모양이다(topmenu.css). */
-#mobile-more{display:flex;width:44px;min-width:44px;padding-inline:0;justify-content:center}
-/* #2078 6번: 넓은 화면에서는 ☰ 를 두지 않는다 — ☰ 에만 있던 첫 화면·공지는 계정 메뉴로 합쳤다. 휴대폰 머리줄(#1802)은 그대로 둔다. */
-body:not(.lt-phone-menu) #mobile-more{display:none}
+#mobile-more{width:44px;min-width:44px;padding-inline:0;justify-content:center}
 .lt-fold-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;column-gap:4px}
 .lt-fold-group+.lt-fold-group{border-top:1px solid var(--lt-line)}
 /* #1942 32번: 넓은 화면의 ☰ 메뉴(.lt-fold-compact)는 남은 항목을 한 줄씩 세로로 두고 판 폭을 가장 긴 항목에 맞춘다. */
@@ -728,7 +726,6 @@ body:has(#header-overflow.is-open,#account-popover:not([hidden])) .updates-card{
  /* 이슈 457 3번: .main-nav가 더 안 자라(flex:0 0 auto) 트리 틀이 없으면(로그인·트리 0개) nav 내용이
     줄어 계정·☰가 로고 바로 옆에 붙는다. 오른쪽 끝에 고정해 트리 틀 유무와 상관없이 같은 자리에 있게 한다. */
   .header-actions{gap:6px;margin-left:auto}
-  #mobile-more{display:flex}
   /* 머리줄 테마 단추(44px)를 넣고도 390에서 가로 넘침 0 — 간격·여백을 조인다. */
   @media(max-width:520px){.app-header{gap:4px;padding-inline:8px}.header-actions{gap:4px;flex:0 0 auto}.main-nav{flex:1 1 auto;min-width:0;overflow:hidden}}
  .tree-popover{position:fixed;left:10px;right:10px;top:60px;min-width:0;max-height:70vh}
@@ -1572,9 +1569,8 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
 /* #1350: 로그인 확인 중에도 테마 44px·순간 추가 122px·계정 80px 칸을 미리 잡아 자리 밀림(CLS)을 막는다. */
 @media(min-width:781px){
  html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions{
-  display:grid;grid-template-columns:44px 122px 80px 44px;column-gap:var(--lt-head-items)
+  display:grid;grid-template-columns:44px 122px 80px;column-gap:var(--lt-head-items)
  }
- html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header #mobile-more{grid-column:4;grid-row:1}
  /* #1443: 공유·방문 주소의 방문 머리줄에는 '순간 추가'가 없다 — 로그인 흔적이 있어도 확인 중에 그 칸(122px)을 미리 잡지 않는다.
     잡으면 확인이 끝날 때 칸이 사라지며 머리줄이 134px 밀린다. 확정된 뒤의 방문 머리줄과 같은 배치(가로 한 줄)를 쓴다. */
  html[data-lt-auth-phase=pending][data-lt-auth-hint=in][data-lt-visit-head] .app-header .header-actions{display:flex;gap:var(--lt-head-items)}
@@ -1613,6 +1609,10 @@ body.lt-book-lightbox-open #lt-visitor-caption{visibility:hidden}
  .app-header .brand{flex:0 0 101px;width:101px}
  .app-header .tree-frame .tree-views>button[data-view]{width:45px;padding-inline:0}
  .app-header .tree-frame .tree-views>button[data-view="track59-sketchbook.html"]{width:44px}
+}
+/* #1443: 휴대폰 정원에서도 글꼴이 늦게 와도 로고 칸은 같은 폭을 쓴다. */
+@media(max-width:780px){
+ html[data-lt-theme=garden] .app-header .brand{flex:0 0 101px;width:101px}
 }
 /* 새 정리 보기만 적용한다. */
 #cleanup-panel[data-cleanup-cards]{width:min(1120px,96vw);max-width:none}

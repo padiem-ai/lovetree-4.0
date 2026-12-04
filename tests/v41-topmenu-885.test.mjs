@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
+import { closeAll, closeServer } from './helpers/close-all.mjs';
 import { testBackNavigation } from './helpers/history-assert.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 
@@ -53,7 +54,9 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
           const more=page.locator('#mobile-more');
           const menu=page.locator('#header-overflow');
           const avatar=page.locator('#account-avatar');
-          const accountMenu=page.locator('#account-popover');
+          const trigger=phone?more:avatar;
+          const menuId=phone?'header-overflow':member?'account-popover':null;
+          const surface=menuId && page.locator('#'+menuId);
           const frame=page.frameLocator('#view');
           const capture=async (name)=>{if(shots)await page.screenshot({path:`${shots}/${key}-${name}.png`,animations:'disabled'});};
           const count=frame.locator('.home-count-name').filter({hasText:/^모두의 순간$/});
@@ -79,11 +82,16 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             await capture('counts');
             await frame.locator('body').evaluate(()=>window.scrollTo(0,0));
           }
-          await more.click();
-          const geometry=await menu.evaluate(e=>{
+          assert.equal(await more.isVisible(),phone,key);
+          if(surface){
+            await trigger.click();
+            await surface.waitFor({state:'visible',timeout:5000});
+          }
+          const geometry=await page.evaluate(id=>{
+            const e=id && document.getElementById(id);
             const rect=el=>{const r=el.getBoundingClientRect();return {x:r.left,y:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height};};
-            const items=[...e.querySelectorAll('[role=menuitem]')].map(item=>({
-              name:item.querySelector('.lt-fold-account-name')?.textContent||item.textContent.trim(),
+            const items=[...(e?.querySelectorAll('[role=menuitem]') ?? [])].filter(item=>item.getClientRects().length).map(item=>({
+              name:item.querySelector('.lt-fold-account-name')?.textContent||item.innerText.trim(),
               ...rect(item),font:parseFloat(getComputedStyle(item).fontSize),
               hit:item.contains(document.elementFromPoint(item.getBoundingClientRect().x+item.offsetWidth/2,item.getBoundingClientRect().y+item.offsetHeight/2))
             }));
@@ -91,46 +99,39 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             const header=[...document.querySelectorAll('.header-actions>button,.account-slot>button,.account-slot>a')]
               .filter(el=>el.checkVisibility({checkVisibilityCSS:true})&&getComputedStyle(el).position!=='fixed')
               .map(el=>({id:el.id,...rect(el)}));
-            return {items,overlap:overlap.length,header,box:rect(e),overflow:document.documentElement.scrollWidth-innerWidth};
-          });
+            return {items,overlap:overlap.length,header,box:e?rect(e):null,overflow:document.documentElement.scrollWidth-innerWidth};
+          },menuId);
           rows.push({key,buttons:geometry.header.map(({id,w,h})=>[id,w,h]),items:geometry.items.length,overlap:geometry.overlap,overflow:geometry.overflow,menu:geometry.box,countBottom:Math.max(...stats.map(s=>s.bottom))});
           assert.equal(geometry.overlap,0,key);
           assert.equal(geometry.overflow,0,key);
           const labels=geometry.items.map(item=>item.name);
           assert.equal(new Set(labels).size,labels.length,key);
-          assert.ok([geometry.box,...geometry.items].every(({x,y,r,b})=>x>=0&&y>=0&&r<=width&&b<=height),key);
           assert.ok(geometry.items.every(({w,h,hit,font})=>w>=44&&h>=44&&hit&&font>=13),`${key} ${JSON.stringify(geometry.items)}`);
           assert.ok(geometry.header.every(({w,h})=>w>=44&&h>=44),key);
+          if(!surface){
+            assert.ok(await page.locator('#account-entry').isVisible(),key);
+            assert.ok(await page.locator('.brand').isVisible(),key);
+            assert.ok(await page.locator('#notices-link').isVisible(),key);
+            assert.deepEqual(errors,[],key);
+            continue;
+          }
+          assert.ok([geometry.box,...geometry.items].every(({x,y,r,b})=>x>=0&&y>=0&&r<=width&&b<=height),key);
           if(phone){
             assert.deepEqual(geometry.header.map(({id})=>id),['theme-toggle','mobile-more'],key);
             assert.deepEqual(labels,[member?'시험 계정':'로그인','첫 화면','둘러보기','서재','트리','보드','책','지도','＋ 순간 추가',
               ...(member?['내 소식']:[]),'새 소식','공지','의견 보내기','어떻게 쓰나요','시험 보기 꺼짐 · 켜기','개인정보 처리방침','이용약관',...(member?['로그아웃']:[])],key);
-          } else if(member){
-            await avatar.click();
+          } else {
+            assert.ok(labels.includes('첫 화면')&&labels.includes('공지'),key);
             assert.equal(await menu.isHidden(),true,key);
-            await accountMenu.waitFor({state:'visible',timeout:5000});
-            const names=(await accountMenu.getByRole('menuitem').allTextContents()).map(s=>s.replace(/\d+$/,'').trim());
-            assert.equal(names.some(name=>labels.includes(name)),false,key);
-            await capture('account');
-            const themeBefore=await page.locator('html').getAttribute('data-lt-theme');
-            await page.locator('#theme-toggle').click();
-            assert.equal(await accountMenu.isHidden(),true,key);
-            assert.equal(await page.locator('html').getAttribute('data-lt-theme'),themeBefore,key);
-            await avatar.click();
-            await page.keyboard.press('Escape');
-            assert.equal(await accountMenu.isHidden(),true,key);
-            await avatar.click();
-            await more.click();
-            assert.equal(await accountMenu.isHidden(),true,key);
           }
-          await capture('menu');
+          await capture(phone?'menu':'account');
           await page.keyboard.press('Escape');
-          assert.equal(await menu.isHidden(),true,key);
-          assert.equal(await more.evaluate(e=>document.activeElement===e),true,key);
-          await more.click();
+          assert.equal(await surface.isHidden(),true,key);
+          assert.equal(await trigger.evaluate(e=>document.activeElement===e),true,key);
+          await trigger.click();
           const themeBefore=await page.locator('html').getAttribute('data-lt-theme');
           await page.locator('#theme-toggle').click();
-          assert.equal(await menu.isHidden(),true,key);
+          assert.equal(await surface.isHidden(),true,key);
           assert.equal(await page.locator('html').getAttribute('data-lt-theme'),themeBefore,key);
           const probe=await frame.locator('body').evaluate(body=>{
             const button=document.createElement('button');button.textContent='시험';
@@ -138,9 +139,9 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             button.onclick=()=>body.dataset.probeClicked='yes';body.append(button);
             return {x:22,y:frameElement.getBoundingClientRect().bottom-22};
           });
-          await more.click();
+          await trigger.click();
           if(phone)await page.touchscreen.tap(probe.x,probe.y);else await page.mouse.click(probe.x,probe.y);
-          assert.equal(await menu.isHidden(),true,key);
+          assert.equal(await surface.isHidden(),true,key);
           assert.equal(await frame.locator('body').getAttribute('data-probe-clicked'),null,key);
           if(phone&&member&&width===390&&height===740){
             await more.click();
@@ -168,8 +169,7 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
     }
   } finally {
     console.log('#1885 '+JSON.stringify(rows));
-    if(browser)await browser.close();
-    await new Promise(resolve=>server.close(resolve));
+    await closeAll(()=>browser?.close(),()=>closeServer(server));
   }
 });
 

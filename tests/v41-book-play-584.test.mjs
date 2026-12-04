@@ -1356,6 +1356,7 @@ test('#1378 크게 보기: 임베드 거절 상태면 iframe을 걷고 원본 �
 });
 
 test('#1378 책: 390·1440 × 밤·정원 재생 iframe 200×200·가림 0·자동재생 1개', { skip, timeout: 240000 }, async () => {
+  const { closeAll } = await import('./helpers/close-all.mjs');
   const browser = await chromium.launch({ headless: true });
   const embed = route => route.fulfill({
     status: 200, contentType: 'text/html', body: '<!doctype html><title>YouTube video</title>',
@@ -1392,7 +1393,7 @@ test('#1378 책: 390·1440 × 밤·정원 재생 iframe 200×200·가림 0·자�
       }
     }
   } finally {
-    await browser.close();
+    await closeAll(() => browser.close());
   }
 });
 
