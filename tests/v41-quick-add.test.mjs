@@ -12,7 +12,7 @@ import {
   QUICK_INBOX_LABEL, QUICK_SAVED_TEXT, QUICK_REFINE_LABEL, DROP_VEIL_TEXT,
   QUICK_EMPTY_ERROR, QUICK_INVALID_ERROR, DROP_LOGIN_NOTICE, DROP_READONLY_NOTICE,
   QUICK_PASTE_LABEL, QUICK_CLEAR_LABEL, QUICK_EMPTY_PREVIEW, QUICK_INVALID_PREVIEW,
-  QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR
+  QUICK_PASTE_EMPTY, QUICK_PASTE_ERROR, INSTALL_HINT_KEY, INSTALL_HINT_TEXT, SHARE_DEMO_NOTICE
 } from '../public/v41/quick-add.mjs';
 import vm from 'node:vm';
 import { fakeEl } from './helpers/fake-dom.mjs';
@@ -312,6 +312,41 @@ test('#1858 넓은 화면 쉬운 추가: 빈 미리보기 낮춤·입력~담기 
   } finally { await browser.close(); }
 });
 
+// #788: 공유로 받은 주소가 정원 테마에서도 채워지고, 글자·저장 단추 대비가 4.5:1 이상이다(390).
+test('788 실행: 공유로 받은 주소 창은 정원 테마에서도 주소가 채워지고 글자 대비가 4.5:1 이상이다(390)', { skip: skip952 || !REQUIRE952 ? skip952 || 'LT_MEDIA_952_REQUIRE=1 에서만 실행' : undefined }, async () => {
+  if (skip952) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip952}`);
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium952.launch();
+  const SHARED = 'https://youtu.be/jNQXAC9IVRw';
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'garden'); } catch {} });
+    await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+    await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
+    const page = await ctx.newPage();
+    await page.goto(`${base}/v41/`, { waitUntil: 'load' });
+    await page.waitForTimeout(1000);
+    await page.goto(`${base}/v41/?quickadd=${encodeURIComponent(SHARED)}`, { waitUntil: 'load' });
+    await page.waitForFunction(() => !!document.getElementById('quick-url')?.value, null, { timeout: 10000 });
+    const got = await page.evaluate(() => {
+      const parse = (c) => (c.match(/[\d.]+/g) || [0, 0, 0, 1]).slice(0, 4).map(Number);
+      const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+      const bgOf = (el) => { for (let n = el; n; n = n.parentElement) { const c = parse(getComputedStyle(n).backgroundColor); if (c[3] === undefined || c[3] >= 0.99) return c.slice(0, 3); } return [255, 255, 255]; };
+      const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+      const panel = document.getElementById('write-panel');
+      const texts = [...panel.querySelectorAll('button, p, span, small, label, a')].filter((el) => (el.textContent || '').trim() && el.getClientRects().length && !el.closest('[hidden]'));
+      const low = texts.map((el) => ({ t: el.textContent.trim().slice(0, 20), r: ratio(parse(getComputedStyle(el).color).slice(0, 3), bgOf(el)) })).filter((x) => x.r < 4.5);
+      return { theme: document.documentElement.getAttribute('data-lt-theme'), url: document.getElementById('quick-url').value, count: texts.length, low };
+    });
+    assert.equal(got.theme, 'garden', '정원 테마가 적용된 상태에서 연다');
+    assert.equal(got.url, SHARED, '받은 주소가 쉬운 추가 입력란에 채워진다');
+    assert.ok(got.count > 5, '창 안의 글자를 실제로 쟀다');
+    assert.deepEqual(got.low, [], `4.5:1 미만 글자가 없다(${JSON.stringify(got.low)})`);
+    await ctx.close();
+  } finally { await browser.close(); server.close(); }
+});
+
 // ---- 이슈 638 ②: 주소 형태별 영상 ID (media-preview.js를 실제로 실행해 본다) ----
 // #1060: 정본이 등록한 globalThis.LTYouTubeId 를 vm 에도 넣는다.
 const scope = { LT41_MSG: MSG, window: {}, URL, URLSearchParams, LTYouTubeId: globalThis.LTYouTubeId, LTEscapeHtml: globalThis.LTEscapeHtml };
@@ -400,7 +435,7 @@ test('#638 backfillTitles(cacheMomentMediaMetadata)는 title을 건드리지 않
 const URL_OK = 'https://m.youtube.com/watch?v=abc12345678&t=76&si=xyz';
 const VIDEO_TITLE = '테스트 영상 제목';
 
-function harness638({ trees = [inboxTree, secondTree], currentTreeId = 't-second', applyImpl = null, fetchImpl = null, writeTab = 'easy', quickTarget = null } = {}) {
+function harness638({ trees = [inboxTree, secondTree], currentTreeId = 't-second', applyImpl = null, fetchImpl = null, writeTab = 'easy', quickTarget = null, hintStorage, userAgent, standalone } = {}) {
   // 하은 2회차 ③ 재현을 위해 문자열 대신 함수도 받는다 — 트리를 바꾸고 다시 여는 시험에서 쓴다.
   const nowTreeId = () => (typeof currentTreeId === 'function' ? currentTreeId() : currentTreeId);
   const calls = { apply: [], notify: [], editors: [], hold: [] };
@@ -442,6 +477,9 @@ function harness638({ trees = [inboxTree, secondTree], currentTreeId = 't-second
     // 2026-11-16 대표 요청: 쉬운 추가로 담을 곳 설정(늘 같은 트리) — 셸이 넘기는 한 벌을 흉내 낸다.
     quickTargetPreference: () => quickTarget,
     isFinePointer: () => false,
+    hintStorage,
+    userAgent,
+    standalone,
     fetchImpl: titleFetch
   });
   return { api, els, calls, resolveTitle: value => resolveTitle(value) };
@@ -972,4 +1010,49 @@ test('#823 관련 연결 선택은 저장 뒤 양방향 링크가 되고 초안 
     assert.ok(state.puts.length>=1,'관련 연결 저장 후 기존 작업공간 저장 요청이 발생한다');
     assert.deepEqual(errors,[]);
   });
+});
+
+// #788 공유 주소를 창에 채우고, 체험에서는 저장하지 않는다. 설치 안내는 조건 맞을 때만 한 줄.
+test('#788 공유 주소로 쉬운 추가 창을 열고 체험에서는 저장하지 않는다', () => {
+  const url = 'https://www.youtube.com/watch?v=abc12345678';
+  const real = harness638();
+  real.api.openQuick(url);
+  assert.equal(real.els['quick-url'].value, url, '주소가 채워진다');
+  assert.equal(real.els['quick-demo-note'].hidden, true, '실제 담기에서는 체험 줄이 없다');
+
+  const demo = harness638();
+  demo.api.openQuick(url, { demo: true });
+  assert.equal(demo.els['quick-url'].value, url);
+  assert.equal(demo.els['quick-demo-note'].hidden, false);
+  assert.ok(String(demo.els['quick-demo-note'].textContent).includes(SHARE_DEMO_NOTICE));
+  demo.api.submitQuick({ preventDefault() {} });
+  assert.deepEqual(demo.calls.apply, [], '체험에서는 저장하지 않는다');
+  assert.ok(demo.calls.notify.some((line) => String(line).includes('체험에서는')), '제출하면 체험 안내를 띄운다');
+});
+
+test('#788 홈 화면 추가 안내는 안드로이드 크롬·설치 전에 처음 세 번만 보인다', () => {
+  const agent = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36';
+  const file = new Map();
+  const storage = {
+    getItem: (key) => (file.has(key) ? file.get(key) : null),
+    setItem: (key, value) => file.set(key, String(value)),
+    removeItem: (key) => file.delete(key)
+  };
+  for (let i = 0; i < 3; i++) {
+    const h = harness638({ hintStorage: storage, userAgent: agent, standalone: false });
+    h.api.openQuick();
+    assert.equal(h.els['quick-install-hint'].hidden, false, `${i + 1}번째는 보인다`);
+    assert.equal(h.els['quick-install-hint'].textContent, INSTALL_HINT_TEXT);
+  }
+  assert.equal(storage.getItem(INSTALL_HINT_KEY), '3', '세 번 보여준 것을 기억한다');
+  const fourth = harness638({ hintStorage: storage, userAgent: agent, standalone: false });
+  fourth.api.openQuick();
+  assert.equal(fourth.els['quick-install-hint'].hidden, true, '네 번째는 숨는다');
+
+  const iphone = harness638({ hintStorage: storage, userAgent: 'Mozilla/5.0 (iPhone) Version/17.0 Mobile Safari/604.1', standalone: false });
+  iphone.api.openQuick();
+  assert.equal(iphone.els['quick-install-hint'].hidden, true, '아이폰은 숨는다');
+  const installed = harness638({ hintStorage: storage, userAgent: agent, standalone: true });
+  installed.api.openQuick();
+  assert.equal(installed.els['quick-install-hint'].hidden, true, '이미 설치했으면 숨는다');
 });
