@@ -1,7 +1,7 @@
 import {loadPublicShare} from './public-share-access.js';
 import { logServerError } from './error-log.js';
 import { createHash, randomBytes } from 'node:crypto';
-import { coverModeOf, normalizeCoverDesign } from '../src/domain.js';
+import { coverModeOf, normalizeCoverDesign } from '../public/v41/domain.mjs';
 import { normalizeTreeOpenView } from '../public/v41/tree-open-view.mjs';
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
 import { isPrivateMediaUrl, projectPublicStats, projectPublicTree, projectPublicVisitPrefs } from './public-projection.js';
