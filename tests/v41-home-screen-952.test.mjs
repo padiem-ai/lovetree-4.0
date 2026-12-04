@@ -482,7 +482,11 @@ test('#1027 정원 이어 보기 카드의 종이색과 글 대비, 세로 영�
               assert.equal(stats.backdrop,'true');
               const expected = kind === 'vertical' ? 9 / 16 : 16 / 9;
               assert.ok(Math.abs(stats.ratio / expected - 1) <= .01, JSON.stringify(stats));
-              if (kind === 'vertical') assert.ok(stats.height * stats.ratio < stats.width * .65);
+              // #2079 대표 결정으로 세로 기준 바꿈
+              if (kind === 'vertical') {
+                assert.ok(stats.height / stats.width >= 1.5, JSON.stringify(stats));
+                assert.ok(Math.min(stats.width, stats.height * stats.ratio) >= stats.width * .85, JSON.stringify(stats));
+              }
             }
           }
         } finally { await close952(h); }

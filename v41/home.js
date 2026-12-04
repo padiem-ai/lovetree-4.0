@@ -182,6 +182,10 @@ function closeHomeViewer(){
  const restoreFocus=()=>{const active=shadow.activeElement;const movedElsewhere=active&&active!==shadow.host&&active!==document.body&&!viewer.contains(active)&&active!==opener&&!active.classList?.contains('recent-open');if(movedElsewhere){viewerFocusObserver?.disconnect();return;}const target=opener?.isConnected?opener:shadow.querySelector('.recent-open');target?.focus?.();};
  restoreFocus();
  viewerFocusObserver=new MutationObserver(restoreFocus);viewerFocusObserver.observe(shadow,{childList:true,subtree:true});
+ // #2079: 다시 배치할 때 잠시 숨은 궤도 카드가 보이면 같은 카드로 초점을 돌린다.
+ // 다른 곳으로 옮긴 초점은 기존 복귀 함수가 그대로 보호한다.
+ const orbitCard=opener?.closest('.card');
+ if(orbitCard)viewerFocusObserver.observe(orbitCard,{attributes:true,attributeFilter:['class']});
  viewerFocusTimer=setTimeout(()=>{viewerFocusObserver?.disconnect();viewerFocusObserver=null;},3000);
 }
 function paintHomeViewer(moment){
@@ -553,9 +557,9 @@ infoStyle.textContent=`.home-add-top{margin-top:12px;font-size:15px;pointer-even
 .home-count{display:block;font-size:12px;line-height:15px;min-height:32px;white-space:nowrap;color:var(--lt-muted)}
 .home-count-line{display:block;min-height:15px;line-height:15px}
 /* #1446: 두 줄이 붙어 보이지 않게 2px 띄운다. */
-.home-count-line + .home-count-line{margin-top:2px}
+.home-count-line + .home-count-line{margin-top:var(--lt-home-count-row-gap,2px)}
 .home-count[hidden]{display:none}
-.home-count[data-reserve][hidden]{display:block;visibility:hidden;min-height:88px}
+.home-count[data-reserve][hidden]{display:block;visibility:hidden;min-height:var(--lt-home-count-reserve,88px)}
 .home-count-item{display:flex;align-items:baseline;justify-content:space-between;gap:4px;width:100%;min-width:0;white-space:nowrap}
 .home-count-name{color:var(--lt-muted);text-align:left}
 .home-count-value{color:var(--lt-pearl);font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
@@ -580,10 +584,14 @@ homeDesign1571.textContent=`
 .center .actions[data-inline] .home-action-group{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0;max-width:none}
 .center .actions[data-inline] .home-action-group>.subtleBtn{width:100%;height:44px}
 .home-count{min-height:0;font-size:12px;line-height:1.25}
-.home-count-line{display:flex;align-items:center;min-height:44px;line-height:1.25}
+.home-count-line{display:flex;align-items:center;min-height:var(--lt-home-count-target,44px);line-height:1.25}
 .home-count-line:empty{display:none}
-.home-count-item{min-height:44px;align-items:center}
-.home-count button{box-sizing:border-box;min-height:44px;font-size:13px}
+.home-count-item{min-height:var(--lt-home-count-target,44px);align-items:center}
+.home-count button{box-sizing:border-box;min-height:var(--lt-home-count-target,44px);font-size:13px}
+@media(pointer:fine){
+ .center .actions[data-inline] .home-action-group{gap:2px}
+ .actions[data-inline] :is(.home-count-line,.home-count-item,.home-count button){line-height:20px}
+}
 @media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
  .center .actions .home-action-group,.center .actions[data-inline] .home-action-group{gap:0}
  .home-count-line + .home-count-line{margin-top:0}
