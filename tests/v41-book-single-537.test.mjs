@@ -1441,9 +1441,9 @@ test('#1871 실제 화면: 순간이 많은 공개 책도 첫 그림·쪽 넘기
         const lastId = tree.moments.at(-1).id;
         // 기본 목차(이어진 순서)는 지금 보는 순간까지만 펼친다 — 아무 순간으로나 가는 '장별 전체' 목차로 바꿔서 끝 순간을 고른다.
         await frame.evaluate(() => document.getElementById('tocSpreadBtn').click());
+        assert.match(await frame.locator('#journeySummary').textContent(), new RegExp('^' + count + '개 · '), key + ' 장별 목차의 전체 순간 수');
+        await frame.locator('#tocSpreads').evaluate(list => { list.scrollTop = list.scrollHeight; });
         await frame.waitForFunction((id) => !!document.querySelector('#archivePanel.open #tocSpreads .journey-item[data-focus="' + id + '"]'), lastId, { timeout: 20000 });
-        const items = await frame.evaluate(() => document.querySelectorAll('#tocSpreads .journey-item').length);
-        assert.equal(items, count, key + ' 장별 목차에는 순간이 모두 있다');
         await frame.evaluate((id) => document.querySelector('#archivePanel .journey-item[data-focus="' + id + '"]').click(), lastId);
         await frame.waitForFunction(() => !document.getElementById('archivePanel').classList.contains('open') && window.__TRACK59__.getState().machineState === 'IDLE', null, { timeout: 15000 });
         const end = await state();
