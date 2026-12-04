@@ -672,13 +672,11 @@ export function createMessages(deps) {
   }
 
   // 둘러보기(공개 목록) 연결. 항목을 열면 공유 주소로, 내 기록 새로 시작은 첫 여정으로 간다.
-  // #1026 E: Node 단위 시험의 document 흉내에서는 브라우저 전용 모듈을 받지 않는다.
-  const browser = typeof document!=='undefined' && typeof HTMLElement!=='undefined' && !!document.querySelector;
-  if(!browser && !deps.mountCommunity)return {openSharePanel};
   const mountCommunity = deps.mountCommunity || (() => import('../community-panel.mjs').then(m => m.mountCommunity));
-  void Promise.resolve(mountCommunity()).then(mount => mount({
+  const mountPanel = (mount,getShareContext) => mount({
     button: $('community-menu'),
     dialog: $('community-panel'),
+    getShareContext,
     // #480 L13: 둘러보기 카드·댓글의 날짜도 계정 설정 한 벌을 따른다.
     getDateStyle: () => getDateStyle(),
     // #1443 3단계: 둘러보기에서 다른 사람의 트리로 가는 길은 모두 방문 화면(#visit/…)이다. 순간에서 가면 그 순간을 골라 연다.
@@ -743,7 +741,9 @@ export function createMessages(deps) {
       }
       journey.openFirstJourney({subject: subject || ''});
     }
-  }));
+  });
+  if(deps.communityScreen?.connect)deps.communityScreen.connect(mountCommunity,mountPanel,notify);
+  else if(deps.mountCommunity)void Promise.resolve(mountCommunity()).then(mountPanel);
 
   return {openSharePanel};
 }

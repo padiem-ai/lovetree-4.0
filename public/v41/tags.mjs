@@ -105,6 +105,10 @@ const STAGE_LABELS = [
   { label: '골든디스크', alias: ['골든디스크', 'golden disc'] },
   { label: '서울가요대상', alias: ['서울가요대상'] },
   { label: '더팩트뮤직어워즈', alias: ['더팩트뮤직어워즈', 'the fact music awards'] },
+  // 일본 방송·음악 프로그램(2026-12-04 제보): 방송 이름은 가수가 아니라 무대다.
+  { label: 'FNS', alias: ['fns', 'fns歌謡祭', 'fns music festival'] },
+  { label: '뮤직스테이션', alias: ['뮤직스테이션', '뮤직 스테이션', 'music station'] },
+  { label: 'CDTV', alias: ['cdtv', 'cdtv live live'] },
   { label: '콘서트', alias: ['콘서트', 'concert'] },
   { label: '팬미팅', alias: ['팬미팅', 'fan meeting', 'fanmeeting'] },
   { label: '투어', alias: ['월드투어', 'world tour'] },
