@@ -924,7 +924,10 @@ function isWindowed() {
 }
 function boardReservedHeight(id) {
   const height = reservedHeights.get(id) || BASE_RESERVED_H;
-  return canEditBoard && !LTDEMO.readOnly ? height + ORDER_CONTROLS_SPACE : height;
+  // 세로 영상은 기존 카드 사이 여백에 순서 단추 줄까지 들어가지 않는다.
+  return height === YT_VERTICAL_RESERVED_H && canEditBoard && !LTDEMO.readOnly
+    ? height + ORDER_CONTROLS_SPACE
+    : height;
 }
 function reservedH(m) {
   return boardReservedHeight(m.id);

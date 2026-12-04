@@ -190,7 +190,7 @@ html[data-lt-theme=garden] .boardModeSwitch .boardResetOrderBtn{color:var(--lt-m
   .boardFrame{inset:var(--lt-board-frame-top,100px) 0 0}
   /* #1780: 휴대폰 공개 보드에서 아래 74px을 또 비워 카드가 잘리고 빈 띠가 생긴다.
      셸의 아래 안전 여백(54px)이 이미 링크 줄과 떼어 주므로 여기서는 frac을 더 두지 않는다. */
-  html[data-v41-screen=board] .boardFrame{bottom:0}
+  html[data-v41-screen=board]{--lt-board-frame-bottom:0px}
   /* 도구 줄 바탕을 불투명하게 — 두 줄 머리줄에서 카드가 잠깐 밑으로 들어가도 꼬리표·제목이 비치지 않는다. */
   header{background:linear-gradient(180deg,var(--lt-stage),var(--lt-stage-2))}
   html[data-lt-theme=garden] header{background:var(--lt-paper)}
@@ -252,8 +252,13 @@ html[data-lt-theme=garden] .boardModeSwitch .boardResetOrderBtn{color:var(--lt-m
 html[data-v41-screen=board]{--lt-board-detail-width:clamp(350px,30vw,440px)}
 #boardControls{position:absolute;inset:0;pointer-events:none}
 #boardControls .toolbar,#boardControls .cinemaBtn{pointer-events:auto}
+#toast{bottom:calc(var(--lt-board-frame-bottom) + 95px)}
+@media(min-width:700px){#toast{bottom:calc(var(--lt-board-frame-bottom) + 160px)}}
 @media(min-width:1200px){
  #viewport,#boardControls{inset-inline-end:calc(var(--lt-board-detail-width) + 32px)}
+ /* 배치 안내와 되돌리기 단추는 카드 아래 여백에 둔다. */
+ #toast{right:calc(var(--lt-board-detail-width) + 48px);bottom:12px;max-width:360px}
+ #boardMain:has(> #toast.show) #board-more-hint{visibility:hidden}
 }
 @media(min-width:761px) and (max-width:1199px){
  #detail{top:auto;bottom:20px;max-height:60vh}
@@ -361,7 +366,7 @@ body.board-hint-drag .board-empty-hint{border-color:var(--lt-gold-line);color:va
 /* #1529: 판을 비키는 폭과 카드 맞춤 계산은 같은 프레임에서 끝낸다. */
 
 /* #1529: 낮은 가로 화면도 카드 끝까지 세로로 이동한다. */
-@media(min-width:700px) and (max-width:1199px) and (max-height:500px){html[data-v41-screen=board] .boardFrame{bottom:24px}}
+@media(min-width:700px) and (max-width:1199px) and (max-height:500px){html[data-v41-screen=board]{--lt-board-frame-bottom:24px}}
 
 /* #1529: 숨겨진 고급 패널의 실제 누름 영역. 공통 도구 줄은 변경하지 않는다. */
 #leftPanel :is(.filterSelect,.wideTool,.themeBtn,.styleMini,.collapseBtn){min-height:44px;height:auto}
@@ -384,8 +389,8 @@ body.board-hint-drag .board-empty-hint{border-color:var(--lt-gold-line);color:va
 html[data-v41-screen=board] .boardModeSwitch .modeSwitchBtn{position:relative}
 html[data-v41-screen=board] .boardModeSwitch .modeSwitchBtn::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
 /* 같은 머리줄의 작은 일반 단추도 간격과 표시 크기를 유지한다. */
-html[data-v41-screen=board] :is(#boardBgBtn,#fitBtn,#undoBtn){position:relative}
-html[data-v41-screen=board] :is(#boardBgBtn,#fitBtn,#undoBtn)::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
+html[data-v41-screen=board] :is(#boardBgBtn,#fitBtn,#undoBtn,#redoBtn){position:relative}
+html[data-v41-screen=board] :is(#boardBgBtn,#fitBtn,#undoBtn,#redoBtn)::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
 
 /* #1799: 공개 보드 영상 대체 카드에만 최소 12px와 실제 카드 위 충분한 대비를 준다. */
 html[data-v41-screen=board] .card .lt-fallback-head,

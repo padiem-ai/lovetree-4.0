@@ -873,6 +873,34 @@ test('#2076 보드 순서 단추와 배치 이력', { skip: REQUIRE ? false : sk
           for (const value of values) assert.ok(value.width >= 44 && value.height >= 44 && value.ratio >= 4.5 && !value.overlap, JSON.stringify(value));
         });
 
+        await t.test('4 휴대폰에서 순서 단추를 누르면 순서를 저장한다 — ' + theme, async () => {
+          const mobile = await openHost(browser,
+            'http://127.0.0.1:' + server.address().port + '/__host-2076.html', { width: 390, height: 844, touch: true, theme });
+          try {
+            const card = mobile.frame.locator('.card.isFeatured');
+            const id = await card.getAttribute('data-id');
+            const before = M.orderOfMoments(tree.moments).indexOf(id);
+            assert.ok(before > 0);
+            const button = card.locator('[data-order-dir=prev]');
+            const area = await button.evaluate(el => {
+              const rect = el.getBoundingClientRect();
+              const row = el.parentElement;
+              const date = row.closest('.card').querySelector('.cardMeta');
+              return {
+                width: rect.width,
+                height: rect.height,
+                opacity: getComputedStyle(row).opacity,
+                separatesDate: row.getBoundingClientRect().top >= date.getBoundingClientRect().bottom
+              };
+            });
+            assert.ok(area.width >= 44 && area.height >= 44 && area.opacity === '1' && area.separatesDate, JSON.stringify(area));
+            await button.tap();
+            await mobile.page.waitForFunction(() => window.LT41_SAVES.length === 1, null, { timeout: 5000 });
+            const order = M.orderOfMoments(await mobile.page.evaluate(() => window.LT41_SAVES[0]));
+            assert.equal(order.indexOf(id), before - 1);
+          } finally { await mobile.context.close(); }
+        });
+
         await t.test('5 배치 초기화는 내 배치에서만 한 번 확인 — ' + theme, async () => {
           const reset = frame.locator('#boardResetOrderBtn');
           assert.equal(await reset.isVisible(), false);
