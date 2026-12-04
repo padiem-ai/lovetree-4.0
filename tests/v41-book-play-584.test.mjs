@@ -1408,10 +1408,11 @@ test('#1378 책: 임베드 금지 때 플레이어 제거 후 원본 링크', { 
       })],
     ]);
     try {
-      await frame.locator('.media-links button.media-play-btn[data-yt-play]').first().click({ force: true });
-      await frame.waitForSelector('.yt-unavailable-note', { timeout: 10000 });
+      const bookPage = frame.locator('#mobileContent');
+      await bookPage.locator('.media-links button.media-play-btn[data-yt-play]').first().click({ force: true });
+      await bookPage.locator('.yt-unavailable-note').waitFor({ timeout: 10000 });
       assert.equal(await frame.locator('iframe.yt-frame').count(), 0, '재생 불가 iframe 제거');
-      assert.equal(await frame.locator('.yt-unavailable-link[href*="youtube.com"]').count(), 1,
+      assert.equal(await bookPage.locator('.yt-unavailable-link[href*="youtube.com"]').count(), 1,
         '재생 불가 시 원본 영상 링크 제공');
     } finally {
       await ctx.close();

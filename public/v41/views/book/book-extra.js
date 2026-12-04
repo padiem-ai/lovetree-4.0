@@ -9,6 +9,7 @@ import {thumbnailCandidates,thumbFallbackAttrs,coverFallbackAttrs,fallbackCardMa
 import {inboxCountLabel} from '/v41/inbox-model.mjs';
 import {mountExpandControls,ytOpenUrl} from '/v41/yt-expand.mjs';
 import {monitorBookYoutubeFrame} from '/v41/views/book/book-youtube-availability.mjs';
+import {mountTocWindow} from '/v41/views/book/book-toc-window.mjs';
 import {createCommunityApi} from '/v41/community-api.mjs';
 import {mountSameMomentAppeal,currentPublicShare,ownTreeId,ownPublicShare} from '/v41/same-moment-appeal.mjs';
 // #792 4단계 ⑤: 공유 책의 순간 상세에서도 같은 규칙으로 '이 무대 담기' 단추를 붙인다.
@@ -69,7 +70,11 @@ const ltDateStyle=()=>{
  try{const attr=document.documentElement.getAttribute('data-lt-date-style');if(attr)return attr;
   const cached=localStorage.getItem('lt41.dateStyle');if(cached)return cached;}catch{}
  return 'dot';};
-const styledDate=v=>formatDisplayDate(v,ltDateStyle());
+function createStyledDate(ltDateStyle){
+ const styledDate=v=>formatDisplayDate(v,ltDateStyle());
+ return styledDate;
+}
+const styledDate=createStyledDate(ltDateStyle);
 /* #1468: 제목·날짜 도우미는 별도 전역(window.LTBookTitle)에 통째로 두지 않는다 — 책 화면 이름 공간 __BOOK_USABILITY__(아래쪽에서 한 번 만든다)에 넣어
    book.js(클래식 스크립트)와 book-playback.mjs가 같은 곳에서 읽는다. */
 const t=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -339,7 +344,7 @@ document.addEventListener('click',e=>{
    버튼을 다시 그리면 클래스가 지워져 첫 누름이 무시된 것처럼 보였다(390 실측: 누름 70ms 뒤 노드 교체 확인). */
 const openTitles=new Set();
 function paintTitle(m){
- const source=LTDEMO.moments.find(x=>x.id===m.id);
+ const source=rawBookMoment(m.id);
  const view=titleViewFor(source||m);
  const parts={main:view.main,note:view.note,media:view.sub};
  const noteText=source?String(source.memo??'').trim():parts.note;
@@ -639,54 +644,62 @@ if(treeTrigger&&treeMenu){
 /* #393 5: 마지막 장의 다른 트리 표지도 같은 이동 규칙(openBook)으로 간다. */
 /* #345: '이어진 순간'(이슈 584에서 '여기까지 온 길'에서 이름을 바꿈) — 처음 순간부터 지금 보는 순간까지의 세로 타임라인.
    칸·단계·일수·감정 색 계산은 LT59Model.journeyTimeline(book-model.js)이 맡고 여기는 그리기만 한다. */
-function journeyMarkup(journey){
- // #1871: 칸마다 모든 순간과 쪽 순서를 처음부터 훑지 않는다 — 한 번 색인해 둔다(순간 3000개의 목차 열기가 '칸 수 × 순간 수'만큼 걸렸다).
- const rawById=new Map();for(const m of (LTDEMO.moments||[]))if(!rawById.has(m.id))rawById.set(m.id,m);
- const posById=new Map();pageSteps().forEach((step,i)=>{if(!posById.has(step.id))posById.set(step.id,single()?i:step.spread)});
- return journey.items.map(item=>{
-  const raw=rawById.get(item.id)||item;
-  const cands=thumbnailCandidates(raw,{autoLoad:true});
-  const src=cands[0]||item.thumb;
-  const fbAttrs=src?thumbFallbackAttrs(raw,{candidates:cands.length?cands:[src],mode:'thumb-slot'}):'';
-  const thumb=src?'<img src="'+t(src)+'"'+fbAttrs+' alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async">':'';
-  const dateParts=window.LT59Model.journeyDateParts(item,styledDate);
-  const emotion=item.emotion?'<span class="journey-emotion"><span class="emotion-dot" data-tone="'+item.tone+'" aria-hidden="true"></span>'+t(item.emotion)+'</span>':'';
-  return '<button type="button" class="journey-item'+(item.current?' current':'')+'" data-lt-moment-row data-journey="'+item.index+'" data-jump="'+(posById.get(item.id)??0)+'" data-focus="'+t(item.id)+'">'+
-   '<span class="journey-thumb" data-tone="'+item.tone+'">'+thumb+'</span>'+
-   '<span class="journey-node" aria-hidden="true"></span>'+
-   '<span class="journey-text"><span class="journey-date">'+(item.spreadNo?('장 '+item.spreadNo+' · 순간 '+item.momentNo+' · '):'')+t(dateParts.date)+(dateParts.first?' · '+t(dateParts.first):'')+(dateParts.source?'<span class="lt-import-source"> · '+t(dateParts.source)+'</span>':'')+'</span>'+
-   '<span class="journey-title-row"><span class="journey-title">'+t(item.title)+'</span>'+(item.current?'<span class="journey-now">지금 보는 순간</span>':'')+'</span>'+
-   '<small class="lt-row-unavailable" data-lt-row-unavailable hidden>'+VIDEO_UNAVAILABLE_TEXT+'</small>'+
-   emotion+'</span></button>'+
-   (item.reason?'<p class="journey-reason">↳ '+t(item.reason)+'</p>':'');
- }).join('');
+function journeyMarkup(item,raw,jump,styledDate){
+ const cands=thumbnailCandidates(raw,{autoLoad:true});
+ const src=cands[0]||item.thumb;
+ const fbAttrs=src?thumbFallbackAttrs(raw,{candidates:cands.length?cands:[src],mode:'thumb-slot'}):'';
+ const thumb=src?'<img src="'+t(src)+'"'+fbAttrs+' alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async">':'';
+ const dateParts=window.LT59Model.journeyDateParts(item,styledDate);
+ const emotion=item.emotion?'<span class="journey-emotion"><span class="emotion-dot" data-tone="'+item.tone+'" aria-hidden="true"></span>'+t(item.emotion)+'</span>':'';
+ return '<button type="button" class="journey-item'+(item.current?' current':'')+'" data-lt-moment-row data-journey="'+item.index+'" data-jump="'+jump+'" data-focus="'+t(item.id)+'">'+
+  '<span class="journey-thumb" data-tone="'+item.tone+'">'+thumb+'</span>'+
+  '<span class="journey-node" aria-hidden="true"></span>'+
+  '<span class="journey-text"><span class="journey-date">'+(item.spreadNo?('장 '+item.spreadNo+' · 순간 '+item.momentNo+' · '):'')+t(dateParts.date)+(dateParts.first?' · '+t(dateParts.first):'')+(dateParts.source?'<span class="lt-import-source"> · '+t(dateParts.source)+'</span>':'')+'</span>'+
+  '<span class="journey-title-row"><span class="journey-title">'+t(item.title)+'</span>'+(item.current?'<span class="journey-now">지금 보는 순간</span>':'')+'</span>'+
+  '<small class="lt-row-unavailable" data-lt-row-unavailable hidden>'+VIDEO_UNAVAILABLE_TEXT+'</small>'+
+  emotion+'</span></button>'+
+  (item.reason?'<p class="journey-reason">↳ '+t(item.reason)+'</p>':'');
 }
-/* #1758: '이어진 순서'와 '장별 전체'를 한 창(#archivePanel)에서 본다. 예전 별도 '이어진 순간' 창(#overview)은 없앤다. */
-let tocView='flow';
-function spreadItems(){
- const steps=[];try{const f=window.__TRACK59__?.pageSteps;if(typeof f==='function')steps.push(...f())}catch{}
- const byId=new Map((LTDEMO.moments||[]).map(m=>[m.id,m]));
- const selected=LTDEMO.get();
- return steps.map((step,i)=>{
-  const raw=byId.get(step.id);if(!raw)return null;
-  return {id:raw.id,index:i,title:titleMainFor(raw.title,raw),date:String(raw.date??''),emotion:String(raw.emotion??''),thumb:raw.image||'',tone:LT59Model.emotionTone(raw.emotion),importedFrom:raw.importedFrom||'',first:raw.id===(LTDEMO.moments||[])[0]?.id,current:raw.id===selected,spreadNo:(step.spread??0)+1,momentNo:i+1};
- }).filter(Boolean);
+/* #1758: '이어진 순서'와 '장별 전체'는 한 창에서 본다. 스크롤 위치는 열린 동안 보기마다 기억한다. */
+let tocView='flow',tocWindow;
+const tocPositions=new Map();
+function clearToc(){
+ tocWindow?.close();
+ tocWindow=null;
+ tocPositions.clear();
 }
 function renderToc(){
  const flow=$b('#overviewFlow'),spreads=$b('#tocSpreads');if(!flow||!spreads)return;
- const isFlow=tocView!=='spreads';
+ const isFlow=tocView==='flow';
+ if(tocWindow)tocPositions.set(tocWindow.view,tocWindow.close());
  flow.hidden=!isFlow;spreads.hidden=isFlow;
  $b('#tocFlowBtn')?.setAttribute('aria-pressed',String(isFlow));
  $b('#tocSpreadBtn')?.setAttribute('aria-pressed',String(!isFlow));
+ const rowHeight=phoneSession()?70:82;
+ const selected=LTDEMO.get(),onePage=single();
+ const steps=pageSteps(),order=stepIndex(),byId=rawBookMoments();
+ const dateStyle=ltDateStyle(),titleMode=titleDisplay();
+ const dateForToc=createStyledDate(()=>dateStyle);
+ // 늦게 그리는 줄도 목차를 열 때의 순서와 표기를 쓴다.
+ const markup=(item,raw=byId.get(item.id)||item)=>{
+  const index=order.get(item.id);
+  const jump=onePage?(index??0):(steps[index]?.spread??0);
+  return journeyMarkup(item,raw,jump,dateForToc);
+ };
  if(isFlow){
-  const journey=LT59Model.journeyTimeline(LTDEMO.moments,LTDEMO.edges,LTDEMO.get(),titleMainFor);
-  flow.innerHTML=journeyMarkup(journey);
+  const journey=LT59Model.journeyTimeline(LTDEMO.moments,LTDEMO.edges,selected,titleMainFor);
+  tocWindow=mountTocWindow(flow,journey.items,item=>markup(item),rowHeight,tocPositions.get(flow));
   $b('#journeySummary').textContent=journey.days===null?journey.steps+'단계':journey.steps+'단계 · '+(journey.days===0?'첫날':journey.days+'일째');
  }else{
-  const items=spreadItems();
-  spreads.innerHTML=journeyMarkup({items});
-  const sheets=new Set(items.map(x=>x.spreadNo)).size;
-  $b('#journeySummary').textContent=items.length+'개 · '+sheets+'장';
+  const first=LTDEMO.moments[0]?.id;
+  const renderRow=(step,index)=>{
+   const raw=byId.get(step.id);
+   return markup({id:step.id,index,title:titleView(raw,titleMode).main,date:String(raw.date??''),emotion:String(raw.emotion??''),thumb:raw.image||'',
+    tone:LT59Model.emotionTone(raw.emotion),importedFrom:raw.importedFrom,first:step.id===first,current:step.id===selected,
+    spreadNo:step.spread+1,momentNo:index+1},raw);
+  };
+  tocWindow=mountTocWindow(spreads,steps,renderRow,rowHeight,tocPositions.get(spreads));
+  $b('#journeySummary').textContent=steps.length+'개 · '+SPREADS.length+'장';
  }
 }
 function openJourney(){openArchive()}
@@ -757,7 +770,7 @@ mountTips();
    페이지 크기 변화(ResizeObserver) 뒤에 rAF로 묶어 다시 판정하게 한다. 아래 재그리기 때 관찰이 시작된다. */
 window.__TRACK59__.overflowRejudge=createOverflowRejudge({judge:()=>window.__TRACK59__.rejudgeOverflow(),raf:f=>requestAnimationFrame(f),cancelRaf:id=>cancelAnimationFrame(id),addDocListener:(t,f,o)=>document.addEventListener(t,f,o),addWinListener:(t,f)=>addEventListener(t,f),ResizeObserver:typeof ResizeObserver==='undefined'?null:ResizeObserver,isPageImage:n=>n instanceof HTMLImageElement&&!!n.closest('.page-content,.mobile-content')});
 /* #1468: 제목·날짜 도우미(titleView·date)는 이 이름 공간 하나에 둔다 — 바로 아래 첫 다시 그리기보다 먼저 만들어 그 그리기부터 한 벌 규칙을 쓴다. */
-window.__BOOK_USABILITY__={titleParts,tocTitle,closeDetail,closeJourney,placeDetail,nextMomentOf,paintTitle,openJourney,renderToc,titleView:titleViewFor,date:styledDate,get lensPref(){return lensPref}};
+window.__BOOK_USABILITY__={titleParts,tocTitle,closeDetail,closeJourney,placeDetail,nextMomentOf,paintTitle,openJourney,renderToc,clearToc,titleView:titleViewFor,date:styledDate,get lensPref(){return lensPref}};
 // #1871: 여기서 한 번 그리고 아래에서 같은 그림을 또 그리던 것을 아래 한 번으로 줄였다(그 사이에는 이벤트 등록뿐이라 그릴 입력이 같고,
 // 아래 renderSpread가 돋보기 복사본(syncLensClone)까지 다시 만든다). 첫 그림 앞의 쪽 그리기가 한 번 줄어든다.
 
