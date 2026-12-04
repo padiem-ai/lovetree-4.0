@@ -125,12 +125,8 @@ test('#1924 59번: 둘러보기와 설정 목록은 첫 화면 요청에서 빠�
             ? route.fulfill({json: {ok: true, subject: 'visual-audit-fake', handle: 'fixture'}})
             : route.fulfill({status: 401, json: {ok: false}}),
           '\\.(?:m?js|css)$': (route, url) => {
-            // 서비스 워커가 내는 요청에는 프레임이 없다(#2128) — 세지 않고 그대로 통과시킨다.
-            // 원래 세는 것은 최상위 문서의 요청뿐이다(안팎 틀 요청은 세지 않는다).
-            try {
-              const frame = route.request().frame();
-              if (frame && !frame.parentFrame()) requested.add(url.pathname);
-            } catch {}
+            const request = route.request();
+            if (!request.serviceWorker() && !request.frame().parentFrame()) requested.add(url.pathname);
             return route.continue();
           }
         }
