@@ -236,11 +236,11 @@ function dragClampTo(p, el) {
   return { x: Math.max(minX, Math.min(maxX, p.x)), y: Math.max(minY, Math.min(maxY, p.y)) };
 }
 function bindCardV11(el) {
+  el.tabIndex = -1;
   let id = el.dataset.id,
     down = null,
     moved = false,
     dragOrigin = null,
-    dragSnapshot = null,
     readTap = null;
   el.addEventListener('pointerdown', e => {
     readTap = null;
@@ -260,12 +260,11 @@ function bindCardV11(el) {
     if (typeof dragGuard === 'function' && !dragGuard()) return;
     e.stopPropagation();
     dragOrigin = typeof captureBoardOrderState === 'function' ? captureBoardOrderState() : null;
-    dragSnapshot = null;
     let m = moments.find(x => x.id === id),
       p = screenToWorld(e.clientX, e.clientY);
     drag = { id, dx: p.x - m.x, dy: p.y - m.y };
     document.body.classList.add('board-hint-drag');
-    down = { x: e.clientX, y: e.clientY };
+    down = { x: e.clientX, y: e.clientY, thumbnail: !!e.target.closest('.lt-yt-preview') };
     moved = false;
     el.classList.add('dragLift');
     el.setPointerCapture?.(e.pointerId);
@@ -286,7 +285,6 @@ function bindCardV11(el) {
         boardMode !== 'mine' && Math.abs(e.clientY - down.y) > Math.abs(e.clientX - down.x)) return;
     if (!moved && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) {
       moved = true;
-      if (typeof snapshot === 'function') dragSnapshot = snapshot();
       if (typeof setBoardMode === 'function' && boardMode !== 'mine')
         setBoardMode('mine', { animate: true });
     }
@@ -317,15 +315,14 @@ function bindCardV11(el) {
       document.body.classList.remove('board-hint-drag');
       if (typeof updateEmptyHint === 'function') updateEmptyHint();
       el.classList.remove('dragLift');
-      el.classList.add('dropSettle');
-      setTimeout(() => el.classList.remove('dropSettle'), 420);
       el.releasePointerCapture?.(e.pointerId);
       if (!moved) {
         dragOrigin = null;
-        dragSnapshot = null;
-        selectMoment(id, true);
+        if (!down?.thumbnail) selectMoment(id, true, el);
         return;
       }
+      el.classList.add('dropSettle');
+      setTimeout(() => el.classList.remove('dropSettle'), 420);
       // #619-6: 끼워 넣기 — 다른 카드 사이에 놓으면 그 자리에 끼어들고 나머지는 밀린다(빈칸 없음).
       // 순서는 좌표가 아니라 순서(순위)로 저장하고, 같은 순서로 다시 쌓는다.
       clearInsertMark();
@@ -334,21 +331,17 @@ function bindCardV11(el) {
       const hit =
         pUp && typeof insertIndexAt === 'function' ? insertIndexAt(pUp.x, pUp.y, id) : null;
       const origin = dragOrigin;
-      const undoSnapshot = dragSnapshot;
       dragOrigin = null;
-      dragSnapshot = null;
       if (hit && typeof commitInsert === 'function')
-        commitInsert(id, hit.index, { before: origin, snapshot: undoSnapshot });
-      else if (origin && typeof restoreBoardOrderState === 'function') {
+        commitInsert(id, hit.index, { before: origin });
+      else if (origin && typeof restoreBoardOrderState === 'function')
         restoreBoardOrderState(origin);
-        if (typeof discardBoardUndoSnapshot === 'function') discardBoardUndoSnapshot(undoSnapshot);
-      }
     }
   });
-  el.addEventListener('click', () => {
+  el.addEventListener('click', event => {
     const tap = readTap;
     readTap = null;
-    if (tap?.ok) selectMoment(id, true);
+    if (tap?.ok && !event.target.closest('.lt-yt-preview')) selectMoment(id, true, el);
   });
   el.addEventListener('pointercancel', e => {
     readTap = null;
@@ -362,9 +355,7 @@ function bindCardV11(el) {
     if (typeof clearPreviewShift === 'function') clearPreviewShift();
     if (moved && dragOrigin && typeof restoreBoardOrderState === 'function')
       restoreBoardOrderState(dragOrigin);
-    if (typeof discardBoardUndoSnapshot === 'function') discardBoardUndoSnapshot(dragSnapshot);
     dragOrigin = null;
-    dragSnapshot = null;
   });
   el.addEventListener('mouseenter', () => {
     let v = el.querySelector('video:not(.lt-user-video)');
@@ -551,7 +542,7 @@ if (LTDEMO.readOnly) {
   if (editBtn) editBtn.hidden = true;
   const deleteBtn = document.getElementById('deleteMomentBtn');
   if (deleteBtn) deleteBtn.hidden = true;
-  for (const id of ['addBtn', 'undoBtn']) {
+  for (const id of ['addBtn', 'undoBtn', 'redoBtn']) {
     const b = document.getElementById(id);
     if (b) b.hidden = true;
   }
@@ -707,6 +698,7 @@ addEventListener('message', e => {
     (type === globalThis.LT41_MSG.treesSaved && !e.data.background)
   )
     return;
+  const previousTreeId = LTDEMO.treeId;
   if (!LTDEMO.refresh?.()) return;
   const detailOpen = $('#detail').classList.contains('open');
   canEditBoard = exampleBoard || boardSaveEnabled();
@@ -727,7 +719,10 @@ addEventListener('message', e => {
   clearSavedBoardOrder = false;
   connections = projectBoardConnections();
   replayPath = projectReplayPath();
-  undoStack = [];
+  const sameTree = LTDEMO.treeId === previousTreeId;
+  undoStack = sameTree ? undoStack.filter(entry => entry.order) : [];
+  redoStack = sameTree ? redoStack.filter(entry => entry.order) : [];
+  updateBoardHistoryControls();
   if (!moments.some(m => m.id === selected)) selected = LTDEMO.get();
   placeAll();
   renderCards();
