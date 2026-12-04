@@ -130,6 +130,10 @@ const TITLES = [
   // MMA2026은 시상식(멜론뮤직어워드 2026)이다 — 가수에서 빼고, 무대 이름 뒤에 붙은 연도는 '무대:'로 읽는다.
   ['#아일릿 #ILLIT #MMA2026 퍼포먼스 하이라이트 💚', ['artist:ILLIT', 'stage:멜론뮤직어워드'], '시상식 이름+연도(MMA2026)는 가수가 아니다 — 무대는 방송 이름만(날짜 없이)'],
   ['#ILLIT #MAMA2025 무대', ['artist:ILLIT', 'stage:MAMA'], 'MAMA2025도 가수가 아니라 무대 MAMA다'],
+  // 2026-12-04 제보: 방송 이름 'FNS'가 가수 후보로 잡혔다.
+  ["ILLIT (아일릿) 'Magnetic' Stage @ FNS歌謡祭", ['artist:ILLIT', 'song:Magnetic', 'stage:FNS'], '방송 이름 FNS는 가수가 아니라 무대다'],
+  ['[FNS歌謡祭] ILLIT (아일릿) - Almond Chocolate', ['artist:ILLIT', 'song:Almond Chocolate', 'stage:FNS'], '대괄호로 앞에 온 방송 이름도 가수로 제안하지 않는다'],
+  ['#ILLIT #FNS 무대', ['artist:ILLIT', 'stage:FNS'], '해시태그로 홀로 선 방송 이름도 가수가 아니다'],
 ];
 
 test('제목 해석: 실제 제목 형태 31개에서 가수·멤버·노래·무대를 제안한다(제안일 뿐, 저장은 없다)', () => {
@@ -1073,4 +1077,24 @@ test('가수·곡명 구분: 대문자 한 단어·한글 곡명·괄호 병기�
     assert.deepEqual(got, expected, title);
     assert.ok(!got.some((s) => s.startsWith('artist:FIRE')), '곡명 FIRE를 가수로 권하지 않는다: ' + title);
   }
+});
+
+// 2026-12-04 제보(이슈 #2133): 음악 방송 이름을 '가수'로 제안했다. 방송·음악 프로그램 이름은 무대로 보내고
+// 가수 후보에서는 뺀다 — 시상식 이름을 무대로 읽는 규칙(#751)과 같은 자리에서 처리한다.
+test('방송·음악 프로그램 이름은 가수가 아니라 무대다(2026-12-04 제보)', () => {
+  for (const [title, stage] of [
+    ["ILLIT (아일릿) 'Magnetic' Stage @ FNS歌謡祭", 'FNS'],
+    ['[FNS歌謡祭] ILLIT (아일릿) - Almond Chocolate', 'FNS'],
+    ["ILLIT (아일릿) 'Magnetic' @ CDTV Live", 'CDTV'],
+    ["ILLIT (아일릿) 'Magnetic' @ 뮤직스테이션", '뮤직스테이션']
+  ]) {
+    const { proposals } = suggestTagsFromTitle(title);
+    const artists = proposals.filter((p) => p.kindId === 'artist').map((p) => p.value);
+    assert.deepEqual(artists, ['ILLIT'], `방송 이름을 가수로 권하지 않고 진짜 가수는 남긴다: ${JSON.stringify(artists)} (${title})`);
+    assert.deepEqual(proposals.filter((p) => p.kindId === 'stage').map((p) => p.value), [stage], `방송 이름은 무대로: ${title}`);
+  }
+  // 예전에 고친 오제안은 그대로 지킨다 — 곡명 FIRE와 채널 이름은 가수가 아니다.
+  assert.deepEqual(brief(suggestTagsFromTitle('BTS (방탄소년단) FIRE Official MV')), ['artist:BTS', 'song:FIRE']);
+  assert.deepEqual(brief(suggestTagsFromTitle('RIIZE Choreography 직캠')), ['artist:RIIZE'], '채널 표시(Choreography)는 가수가 아니다');
+  assert.equal(isChannelLikeArtist('RIIZE Choreography'), true);
 });
