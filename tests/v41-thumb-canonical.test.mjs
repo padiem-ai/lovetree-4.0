@@ -107,6 +107,7 @@ const STAGES = [
 ];
 
 const mediaScope = { LT41_MSG: MSG, window: {}, URL, URLSearchParams, LTYouTubeId: globalThis.LTYouTubeId, LTEscapeHtml: escapeHtml };
+vm.runInNewContext(read('public/v41/media-rules.js'), mediaScope);
 vm.runInNewContext(read('public/v41/media-preview.js'), mediaScope);
 const media = mediaScope.window.LTMedia;
 
@@ -161,6 +162,7 @@ test('#1060 일반 스크립트 정본: 첫 그리기부터 주소가 들어간�
   // 보드가 싣는 일반 스크립트 정본을 먼저 실행한다(모듈 대기·다시 채우기 없음).
   vm.runInNewContext(read('public/v41/youtube-id.js'), scope);
   assert.equal(scope.LTYouTubeId.youtubeStageThumbUrl(ID, 'hqdefault'), `https://i.ytimg.com/vi/${ID}/hqdefault.jpg`);
+  vm.runInNewContext(read('public/v41/media-rules.js'), scope);
   vm.runInNewContext(read('public/v41/media-preview.js'), scope);
   const media = scope.window.LTMedia;
   const html = media.markup(`https://www.youtube.com/watch?v=${ID}`, '제목', null, 'm1', { source: 'server', owned: true });

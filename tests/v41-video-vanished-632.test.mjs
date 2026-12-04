@@ -192,6 +192,7 @@ const scope = {
   },
   addEventListener: (type, fn) => { listeners.push({ type, fn }); }
 };
+vm.runInNewContext(readFileSync(new URL('../public/v41/media-rules.js', import.meta.url), 'utf8'), scope);
 vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8'), scope);
 const media = scope.window.LTMedia;
 
