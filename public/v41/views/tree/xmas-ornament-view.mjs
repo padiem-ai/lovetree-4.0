@@ -3,7 +3,7 @@ import { ornamentOverlaps, arrangeHangingOrnaments } from './xmas-ornament-layou
 import { xmasStarPhotoPolygon } from './xmas-outline.mjs';
 import { XMAS_PLATES } from './xmas-plates.mjs';
 import { XMAS_ORNAMENTS } from './xmas-ornaments.mjs';
-import { thumbnailCandidates, setThumbnailCandidates, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
+import { thumbnailCandidates, treeThumbAutoLoad, setThumbnailCandidates, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
 import { displayMoment } from '/v41/moment-display.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -99,7 +99,7 @@ function momentButton(card,selected) {
   node.style.setProperty('--lt-xmas-ball-color',
     COZY_BAUBLE_COLORS[(card.row*5+card.col*3)%COZY_BAUBLE_COLORS.length]);
   const fixture=make('span',card.isStar?'lt-xmas-star-shell':'lt-xmas-ball-shell');
-  const candidates=Array.isArray(m.thumbs) ? m.thumbs : thumbnailCandidates(m,{autoLoad:window.LTDEMO?.source==='server'});
+  const candidates=Array.isArray(m.thumbs) ? m.thumbs : thumbnailCandidates(m,{autoLoad:treeThumbAutoLoad(window.LTDEMO?.source)});
   if(candidates.length) {
     const img=make('img','lt-xmas-moment-image');
     img.alt='';
@@ -374,7 +374,7 @@ export function createXmasOrnamentView() {
     for(const card of model.cards) {
       if(card.kind!=='moment')continue;
       const thumbs=thumbnailCandidates(card.moment,{
-        autoLoad:window.LTDEMO?.source==='server'
+        autoLoad:treeThumbAutoLoad(window.LTDEMO?.source)
       });
       card.moment={...card.moment,thumbs,thumb:thumbs[0]||''};
     }

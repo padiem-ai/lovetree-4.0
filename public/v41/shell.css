@@ -1524,8 +1524,21 @@ body>.tree-popover.lt-toolbar-picker[hidden]{display:none}
 #lt-visitor-caption>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-width:0;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;overflow:hidden}
 #lt-visitor-caption>button{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 4px;color:inherit;background:transparent;border:0;text-decoration:underline;font:inherit;pointer-events:auto}
 #lt-visitor-caption[hidden]{display:none}
-#lt-visitor-caption.has-owner:not([hidden]){display:grid;gap:2px}
-#lt-visitor-caption.has-owner>button{justify-self:start}
+/* #1443(#1943 29번): 주인 줄이 있어도 안내 띠가 화면 위를 덜 차지하게 줄 수를 줄인다 — 넓은 화면은 한 줄(제목 · 주인 · 댓글·반응),
+   좁은 화면은 두 줄(제목 + 댓글·반응 / 주인). 부품·글·누름 크기(44px)는 그대로이고 놓는 자리만 바꾼다. */
+#lt-visitor-caption.has-owner:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:14px;row-gap:0}
+#lt-visitor-caption.has-owner:not(.lt-visit-plate)>span:first-child{grid-row:1;grid-column:1;max-width:38vw}
+#lt-visitor-caption.has-owner:not(.lt-visit-plate)>.visitor-owner{grid-row:1;grid-column:2}
+#lt-visitor-caption.has-owner:not(.lt-visit-plate)>button{grid-row:1;grid-column:3;justify-self:end}
+/* 팔로우 안내 글(span)은 제목 칸이 아니라 맨 아래 온 줄을 쓴다. 비어 있으면 자리를 차지하지 않는다. */
+#lt-visitor-caption.has-owner>span.visitor-follow-notice{grid-column:1/-1}
+@media(max-width:999px){
+ #lt-visitor-caption.has-owner:not(.lt-visit-plate):not([hidden]){grid-template-columns:minmax(0,1fr) auto}
+ #lt-visitor-caption.has-owner:not(.lt-visit-plate)>span:first-child{max-width:none}
+ #lt-visitor-caption.has-owner:not(.lt-visit-plate)>button{grid-column:2}
+ #lt-visitor-caption.has-owner:not(.lt-visit-plate)>.visitor-owner{grid-row:2;grid-column:1/-1}
+}
+/* '공개 트리 1개' 옆의 풀이 글('둘러보기에 공개 트리가 한 개뿐이에요.')은 어느 폭에서나 보인다(#1843). 휴대폰 폭에서는 주인 줄에 다 들어가지 않아 그 아래 한 줄로 내려간다. */
 .visitor-owner{display:flex;align-items:center;flex-wrap:wrap;column-gap:10px;min-width:0}
 .visitor-owner-summary{font-weight:600}
 .visitor-owner-note{color:var(--lt-role-text-muted);white-space:normal}

@@ -441,7 +441,7 @@ test('#1273 2번 화면: 크게 보기에 영어 라벨과 빈 한마디 줄이 
     await frame.evaluate(() => window.openViewer('m1'));
     await frame.waitForSelector('.lt-lightbox', { timeout: 5000 });
     const text = await frame.locator('.lt-lightbox').innerText();
-    assert.match(text, /순간 크게 보기/);
+    assert.match(text, /1 \/ 1/);
     assert.match(text, /꼬리표: #가수:BTS/);
     await frame.evaluate(() => LTMedia.openLightbox('', '시험', null, {head:'사진', source:'내 기록', url:'https://example.test/v', keywords:['가수:BTS'], memo:'좋아요'}));
     const full = await frame.locator('.lt-lightbox-meta').innerText();
@@ -664,4 +664,76 @@ test('#1434 공용 사진 크게 보기에서 실패 안내 뒤 다시 불러오
     assert.equal(await frame.locator('.lt-lightbox img.lt-lightbox-photo').evaluate(el=>el.naturalWidth>0),true);
     await context.close();
   } finally {await browser.close();server.close();}
+});
+
+test('#2077 보드 크게 보기: 현재 순서·이전 다음·영상 종료·겹침 없음', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const tree = starTree(5);
+  const ids=['dQw4w9WgXcQ','aqz-KE-bpKQ','M7lc1UVf-VE','jNQXAC9IVRw','9bZkp7q19f0'];
+  tree.moments.forEach((m,i)=>{m.url='https://www.youtube.com/shorts/'+ids[i];m.date='2026-01-0'+(i+1);m.title='시험 순간 '+(i+1);m.source='YouTube';m.mediaMetadata={vertical:true,width:1080,height:1920};});
+  const server=await serve({'/__host-2077.html':hostHTML(tree)});
+  const browser=await chromium.launch({headless:true,args:['--lt-big-view-2077']});
+  const captures=process.env.LT_2077_CAPTURE_DIR, phase=process.env.LT_2077_PHASE||'after';
+  const metrics=[];
+  try {
+    for(const [w,h] of [[1440,900],[1920,1080],[390,844]]) for(const theme of ['night','garden']){
+      const {context,page,frame}=await openHost(browser,'http://127.0.0.1:'+server.address().port+'/__host-2077.html',{width:w,height:h});
+      try {
+        await context.route('**/api/youtube/oembed*',r=>r.fulfill({status:200,contentType:'application/json',body:'{"title":"시험 영상"}'}));
+        await context.route('**/www.youtube-nocookie.com/embed/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><meta charset="utf-8"><body style="margin:0;background:#202536;color:white;display:grid;place-items:center;height:100vh;font:18px sans-serif"><img alt="시험 영상 그림" src="data:image/svg+xml,'+encodeURIComponent(YT_THUMB_SVG)+'" style="width:100%;max-height:100vh;object-fit:contain"><span style="position:absolute;bottom:12px">시험 영상 · 재생기 대역</span><script>window.addEventListener("message",e=>{try{const d=JSON.parse(e.data);if(d.func==="addEventListener"&&d.args[0]==="onStateChange")window.subscribed=true}catch{}});</script></body></html>'}));
+        await frame.evaluate(t=>{document.body.dataset.theme=t;document.documentElement.dataset.ltTheme=t;},theme);
+        await frame.evaluate(()=>{setBoardMode('date');openViewer('s2');});
+        await frame.waitForSelector('.lt-lightbox iframe',{timeout:10000});
+        await frame.evaluate(()=>document.fonts.ready);
+        const player=frame.locator('.lt-lightbox iframe');
+        const playerFrame=await (await player.elementHandle()).contentFrame();
+        await playerFrame.waitForFunction(()=>document.querySelector('img')?.naturalWidth>0);
+        const measure=await frame.evaluate(()=>{
+          const box=document.querySelector('.lt-lightbox'),media=box.querySelector('iframe'),r=media.getBoundingClientRect();
+          const els=[...box.querySelectorAll('button,a,p,.lt-lightbox-meta,.lt-lightbox-kicker,.lt-lightbox-title,.lt-same-moment-window-slot')].filter(e=>!e.hidden&&e.getClientRects().length&&!e.closest('.lt-lightbox-stage'));
+          const overlap=els.filter(e=>{const b=e.getBoundingClientRect();return Math.min(r.right,b.right)-Math.max(r.left,b.left)>.5&&Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top)>.5}).map(e=>e.className||e.tagName);
+          const buttons=[...box.querySelectorAll('button,.lt-lightbox-source a')].map(e=>{const b=e.getBoundingClientRect();return {name:e.getAttribute('aria-label'),w:b.width,h:b.height}});
+          return {rect:[r.x,r.y,r.width,r.height],overlap,buttons,text:box.innerText,position:box.querySelector('.lt-lightbox-kicker')?.textContent};
+        });
+        metrics.push({w,h,theme,...measure});
+        if(captures){mkdirSync(captures,{recursive:true});await page.screenshot({path:path.join(captures,phase+'-'+w+'x'+h+'-'+theme+'.jpg'),type:'jpeg',quality:70});}
+        if(phase==='before')continue;
+        assert.equal(measure.position,'3 / 5');
+        assert.deepEqual(measure.overlap,[],JSON.stringify(measure));
+        assert.ok(measure.buttons.every(b=>b.w>=44&&b.h>=44),JSON.stringify(measure.buttons));
+        assert.doesNotMatch(measure.text,/주소:|https:\/\/|순간 크게 보기/);
+        assert.match(measure.text,/원본 보기/);
+        const pos=()=>frame.locator('.lt-lightbox-kicker').innerText();
+        const check=async(p,id)=>{await frame.waitForFunction(({p,id})=>document.querySelector('.lt-lightbox-kicker')?.textContent===p&&document.querySelector('.lt-lightbox iframe')?.src.includes(id),{p,id},{timeout:10000});};
+        await frame.getByRole('button',{name:'다음 순간',exact:true}).click();await check('4 / 5',ids[1]);
+        await frame.getByRole('button',{name:'이전 순간',exact:true}).click();await check('3 / 5',ids[2]);
+        await frame.locator('.lt-lightbox-close').press('ArrowLeft');await check('2 / 5',ids[3]);
+        await frame.locator('.lt-lightbox-close').press('ArrowLeft');await check('1 / 5',ids[4]);
+        assert.equal(await frame.getByRole('button',{name:'이전 순간',exact:true}).isDisabled(),true);
+        await frame.locator('.lt-lightbox-close').press('ArrowLeft');assert.equal(await pos(),'1 / 5');
+        await frame.locator('.lt-lightbox-close').press('ArrowRight');await check('2 / 5',ids[3]);
+        await frame.locator('.lt-lightbox-close').press('ArrowRight');await check('3 / 5',ids[2]);
+        const end=async()=>{const current=await (await frame.locator('.lt-lightbox iframe').elementHandle()).contentFrame();await current.waitForFunction(()=>window.subscribed===true,null,{timeout:10000});await current.evaluate(()=>parent.postMessage(JSON.stringify({event:'onStateChange',info:0}),'*'));};
+        await end();await check('4 / 5',ids[1]);await end();await check('5 / 5',ids[0]);
+        assert.equal(await frame.getByRole('button',{name:'다음 순간',exact:true}).isDisabled(),true);
+        await end();await frame.locator('.lt-lightbox-close').press('ArrowRight');assert.equal(await pos(),'5 / 5');
+        await frame.locator('.lt-lightbox-close').press('Escape');assert.equal(await frame.locator('.lt-lightbox').count(),0);
+        // 가로 영상도 같은 폭을 유지하고 단추는 영상과 겹치지 않는다.
+        await frame.evaluate(()=>{const m=moments.find(x=>x.id==='s2');m.sourceUrl='https://www.youtube.com/watch?v=M7lc1UVf-VE';m.url=m.sourceUrl;m.mediaMetadata={vertical:false,width:1920,height:1080};openViewer('s2');});
+        await check('3 / 5',ids[2]);
+        const wide=await frame.evaluate(()=>{const o=document.querySelector('.lt-lightbox'),r=o.querySelector('iframe').getBoundingClientRect();return {width:r.width,height:r.height,overlap:[...o.querySelectorAll('button,.lt-lightbox-kicker,.lt-lightbox-meta')].filter(e=>{const b=e.getBoundingClientRect();return Math.min(r.right,b.right)-Math.max(r.left,b.left)>.5&&Math.min(r.bottom,b.bottom)-Math.max(r.top,b.top)>.5}).length}});
+        assert.ok(wide.width>wide.height,JSON.stringify(wide));assert.equal(wide.overlap,0,JSON.stringify(wide));
+        console.log('BIG_VIEW_WIDE',w,theme,JSON.stringify(wide));
+        if(captures)await page.screenshot({path:path.join(captures,phase+'-'+w+'x'+h+'-'+theme+'-wide.jpg'),type:'jpeg',quality:70});
+        await frame.locator('.lt-lightbox-close').press('Escape');
+        // 사용자 저장 순서와 날짜순이 다를 때도 보드에서 쓰는 순서를 그대로 따른다.
+        if(w===1440&&theme==='night'){
+          await frame.evaluate(()=>{momentOrder=['s1','s3','s0','s4','s2'];setBoardMode('mine');openViewer('s3');});
+          await check('2 / 5',ids[3]);await frame.getByRole('button',{name:'다음 순간',exact:true}).click();await check('3 / 5',ids[0]);
+        }
+      } finally {await context.close();}
+    }
+    console.log('BIG_VIEW_2077 '+JSON.stringify(metrics));
+    if(phase==='before')assert.equal(metrics[0].position,'3 / 5','main에는 순번이 없다');
+  } finally {await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
