@@ -51,11 +51,10 @@ export const MEASURED_SECONDS = Object.freeze({
   'screen-map-a': 232
 });
 export const JOBS = Object.freeze(Object.keys(AVG_SECONDS));
-// 글꼴 차이로 화면 넘침 계측이 달랐던 책 시험은 항상 GitHub에서 실행한다.
-// #1925: 새로 나눈 잡 셋은 CGI에서 돌려 본 적이 없어 GitHub에서만 돈다. CGI에서 통과를 확인한 뒤에 푼다.
-// #1961: 공통 C·D·순간 보기는 CGI에서 한 번씩 통과해(실행 47024824818·47026314187·47028231310) 제외 목록에서 뺐다.
-// #1924: 평균이 긴 잡부터 보내되, CGI에서 실패했던 '첫 화면' 두 잡은 빈자리가 많아도 GitHub에 둔다(위 #1925 기록).
-export const CGI_EXCLUDED_JOBS = Object.freeze(['screen-book', 'screen-book-screen', 'screen-home', 'screen-home-followup']);
+// #1925: CGI에서 돌려 보지 않은 잡은 GitHub에서만 돈다. CGI에서 통과를 확인한 뒤에 푼다.
+// #1961: 공통 C·D·순간 보기는 CGI에서 통과해 제외 목록에서 뺐다.
+// 이번 작업: 네 잡을 이 PR 실행에서 CGI에 한 번씩 돌려 모두 통과했다(실행 47345726614) — 제외 목록에서 뺀다.
+export const CGI_EXCLUDED_JOBS = Object.freeze([]);
 // #1924/이번 작업: 실행마다 정해진 동시 배정 상한은 없다. CGI 몫은 온라인 대수 × 2 에서
 // 지금 CGI에 걸린 잡을 뺀 값이다. 그 몫만큼 이번 실행이 CGI에 채우고, 넘치는 잡만 GitHub로 간다.
 
@@ -209,10 +208,6 @@ function cgiBlocked(env, events) {
 }
 // 화면 잡은 같은 저장소 PR 에서만 자체 실행기를 쓴다(#1925: main push 전체 실행은 GitHub 실행기).
 const SCREEN_EVENTS = Object.freeze(['pull_request']);
-// 이번 PR 에서만 네 잡을 CGI에 한 번씩 돌려 보기 위한 시험용 입력. PR 머리 이름으로만 켜진다.
-const VERIFY_BRANCH = 'ai/1924-cgi-fill-first-261204';
-const verifyJobs = env => env.GITHUB_EVENT_NAME === 'pull_request' && env.GITHUB_HEAD_REF === VERIFY_BRANCH
-  ? CGI_EXCLUDED_JOBS : [];
 
 export async function pickRunners(env = process.env, fetcher = fetch) {
   const selection = env.SCREEN_JOBS || 'none';
@@ -233,7 +228,7 @@ export async function pickRunners(env = process.env, fetcher = fetch) {
     }
   }
   let plan;
-  try { plan = assignRunners(selection, allowance, verifyJobs(env)); }
+  try { plan = assignRunners(selection, allowance); }
   catch {
     plan = assignRunners('all', 0);
     reason = '화면 잡 목록 오류';

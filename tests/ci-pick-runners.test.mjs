@@ -126,24 +126,21 @@ test('선택한 잡 가운데 실측 평균이 긴 순서로 CGI 몫을 채운�
   assert.deepEqual(result.chosen, expectedCGI(settings.SCREEN_JOBS, 8));
   assert.deepEqual(result.labels['screen-board'], ['self-hosted','Linux','X64','cgi']);
   assert.deepEqual(result.labels['screen-common-a'], ['ubuntu-latest'], '고르지 않은 잡은 GitHub');
-  for (const job of CGI_EXCLUDED_JOBS)
-    assert.deepEqual(result.labels[job], ['ubuntu-latest'], job + ' 제외 잡은 GitHub');
+
 });
 test('#1924 예전 상한과 달리 map-a 도 몫이 남으면 CGI로 간다', async () => {
   const plan = await pickRunners(env, screenApi({ online: 17, backlog: 0 }));
   assert.deepEqual(expectedCGI('all', 34), plan.chosen);
   for (const job of eligible()) assert.deepEqual(plan.labels[job], ['self-hosted','Linux','X64','cgi'], job);
-  for (const job of CGI_EXCLUDED_JOBS) assert.deepEqual(plan.labels[job], ['ubuntu-latest'], job + ' 제외 잡은 GitHub');
+
 });
-test('제외 목록에 든 잡은 CGI 몫이 남아도 GitHub에서 실행한다', async () => {
+test('제외 목록이 비었다 — 네 잡은 CGI에서 통과해 풀렸다', async () => {
+  assert.deepEqual(CGI_EXCLUDED_JOBS, [], '책·첫 화면 네 잡은 CGI 실행에서 통과했다(47345726614)');
   const result = await pickRunners(env, screenApi({ online: 17, backlog: 0 }));
   assert.equal(result.available, 17);
   assert.equal(result.capacity, 34);
-  for(const job of CGI_EXCLUDED_JOBS) {
-    assert.equal(result.ordered.includes(job), true, job+' 시험은 빠지지 않는다');
-    assert.equal(result.chosen.includes(job), false, job+' CGI 배정 금지');
-    assert.deepEqual(result.labels[job], ['ubuntu-latest']);
-  }
+  for (const job of ['screen-book', 'screen-book-screen', 'screen-home', 'screen-home-followup'])
+    assert.deepEqual(result.labels[job], ['self-hosted','Linux','X64','cgi'], job + ' 이제 CGI에서 돈다');
   for(const job of JOBS.filter(j=>!result.chosen.includes(j)))
     assert.deepEqual(result.labels[job],['ubuntu-latest']);
 });
