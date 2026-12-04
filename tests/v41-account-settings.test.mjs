@@ -227,6 +227,7 @@ test('#2033 계정 탈퇴 확인 문구 입력칸은 안내 글 아랫줄에 설
         await page.click('#settings-tab-account');
         await page.click('#account-settings-more > summary');
         await page.click('#account-settings-delete > summary');
+        assert.match(await page.locator('#account-settings-delete').innerText(), /탈퇴 시각과 계정 해시 한 줄만 90일 보관합니다/);
         await page.locator('#account-confirm').scrollIntoViewIfNeeded();
         const m = await page.evaluate(() => {
           const input = document.getElementById('account-confirm'), label = input.closest('label');

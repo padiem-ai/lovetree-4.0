@@ -34,7 +34,7 @@ if [[ ${LOVETREE_DEPLOY_LOCK_HELD:-0} != 1 ]]; then
   flock -w 300 9 || fail DEPLOY_LOCKED
 fi
 [[ ${EUID} -eq 0 ]] || fail ROOT_REQUIRED
-[[ -f "$source_root/server/index.js" && -f "$source_root/src/domain.js" && -f "$source_root/public/v41/tags.mjs" && -f "$source_root/public/v41/youtube-id.mjs" && -f "$source_root/package-lock.json" ]] || fail SOURCE_MISSING
+[[ -f "$source_root/server/index.js" && -f "$source_root/public/v41/domain.mjs" && -f "$source_root/src/domain.js" && -f "$source_root/public/v41/tags.mjs" && -f "$source_root/public/v41/youtube-id.mjs" && -f "$source_root/package-lock.json" ]] || fail SOURCE_MISSING
 [[ -x "$node_bin" ]] || fail NODE_MISSING
 "$node_bin" -e 'const[m,i]=process.versions.node.split(".").map(Number);process.exit(m>22||(m===22&&i>=13)?0:1)' || fail NODE_TOO_OLD
 command -v npm >/dev/null || fail NPM_MISSING
@@ -45,11 +45,12 @@ if ! getent passwd lovetree-api >/dev/null; then
 fi
 rm -rf "$app/server"
 cp -a "$source_root/server" "$app/server"
-# 서버가 검증 규칙을 프런트와 한 곳에서 쓴다(server/workspace-service.js → ../src/domain.js).
-# 이 한 파일이 없으면 서비스는 시작한 직후 ERR_MODULE_NOT_FOUND로 죽는다.
+# 서버가 검증 규칙을 프런트와 한 곳에서 쓴다(#1924 2번: server/*.js → ../public/v41/domain.mjs).
+# 이 정본이 없으면 서비스는 시작한 직후 ERR_MODULE_NOT_FOUND로 죽는다(아래 public/v41 묶음에서 복사한다).
+# 옛 이름(src/domain.js)은 정본을 그대로 이어 주는 다리다 — 4.0 화면 보관 원칙(#1676)과 옛 시험을 위해 함께 둔다.
 install -d -m 0755 "$app/src"
 install -m 0644 "$source_root/src/domain.js" "$app/src/domain.js"
-# #792: src/domain.js가 src/moment-range.js를 import한다 — 빠지면 서버가 시작 즉시 죽는다.
+# #792: 옛 src/domain.js가 src/moment-range.js를 import했다 — 되돌림 설치에 함께 넣는다.
 # 되돌리기(이전 소스)에 없는 새 파일은 있을 때만 복사 (새 소스에서 빠지면 preflight_imports가 ERR_MODULE_NOT_FOUND로 잡는다).
 if [[ -f "$source_root/src/moment-range.js" ]]; then
   install -m 0644 "$source_root/src/moment-range.js" "$app/src/moment-range.js"
@@ -62,6 +63,18 @@ fi
 # 옛 소스(되돌림 설치)에는 .js가 없고 그 mjs는 .js를 import하지 않으므로 있을 때만 넣는다.
 # 새 소스에서 .js가 빠지면 install-preflight의 import 그래프 시험이 잡는다.
 install -d -m 0755 "$app/public/v41"
+# #1924(2): 검증 규칙 정본과 그 의존(local-date·auto-title)을 서버도 화면과 같은 파일로 쓴다.
+# domain.mjs는 local-date.mjs·auto-title.mjs·tree-open-view.mjs·theme-registry.js를 import한다.
+install -m 0644 "$source_root/public/v41/domain.mjs" "$app/public/v41/domain.mjs"
+if [[ -f "$source_root/public/v41/local-date.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/local-date.mjs" "$app/public/v41/local-date.mjs"
+fi
+if [[ -f "$source_root/public/v41/local-date.js" ]]; then
+  install -m 0644 "$source_root/public/v41/local-date.js" "$app/public/v41/local-date.js"
+fi
+if [[ -f "$source_root/public/v41/auto-title.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/auto-title.mjs" "$app/public/v41/auto-title.mjs"
+fi
 install -m 0644 "$source_root/public/v41/tags.mjs" "$app/public/v41/tags.mjs"
 install -m 0644 "$source_root/public/v41/theme-registry.js" "$app/public/v41/theme-registry.js"
 if [[ -f "$source_root/public/v41/public-thumbnail.mjs" ]]; then

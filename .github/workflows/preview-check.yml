@@ -821,6 +821,15 @@ jobs:
             npx playwright install --with-deps chromium
           fi
           node -e "import('playwright-core').then(()=>console.log('playwright-core 확인')).catch(e=>{console.error(e.message);process.exit(1)})"
+      # Refs #1924: 서버·프록시·화면 기한과 실제 재시도 안내를 한 번에 확인한다.
+      - name: 시간 제한 순서 브라우저 시험(건너뜀=실패 — #1924)
+        env:
+          LT_TIMEOUT_1924_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-timeout-order-1924.test.mjs
+          echo "시간 제한 순서 브라우저 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       - name: 정리 창·아래 ＋ 단추 동작 시험(건너뜀=실패 — #970)
         env:
           LT_970_REQUIRE: '1'
@@ -984,6 +993,15 @@ jobs:
           start=$(date +%s)
           node --test --test-concurrency=1 tests/v41-my-news-screen-1098.test.mjs
           echo "내 소식 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+      # #2078: 소식·공지·의견 덮개가 공통 카드로 열리고, 바깥 누름·Esc·초점 복귀·고정 닫기가 되는지
+      # 실제 화면에서 잰다. 건너뜀=실패(크롬이 준비된 이 잡에서 돈다).
+      - name: 소식 덮개 화면 시험(건너뜀=실패 — #2078)
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-news-overlay-2078.test.mjs
+          echo "소식 덮개 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       # #611 후속: 390 에서 새 소식 카드가 책 화면 '순간 목차' 단추를 가리지 않는지(겹침 0)를
       # 실제 화면에서 잰다. 건너뜀=실패(크롬이 준비된 이 잡에서 돈다).

@@ -2,7 +2,7 @@
 // 2026-11-08 리팩터링: 동작·문구·겉모습 변경 0. shell.mjs에서 조건·조회 방식을 바꾸지 않고 그대로 옮겼다.
 // Tab 순환·Esc 복귀·포커스 되돌리기만 맡는다. 대화상자를 여닫는 일은 셸과 각 패널 모듈이 한다.
 import {focusReturnTarget} from '../view-a11y.mjs';
-import {setDialogHost} from '../dialog-host.mjs';
+import {setDialogHost,isDialogBackdrop} from '../dialog-host.mjs';
 
 // #978: 뒤로가기 한 번의 '맨 위 창'은 주소 처리가 창을 닫으려다 확인 물음을 띄우기 전 값이다.
 // 모듈을 읽는 순간(다른 popstate 리스너보다 먼저) 캡처 리스너를 걸어 그 값을 적어 둔다.
@@ -247,9 +247,7 @@ export function createDialogs(deps) {
     // backdrop 클릭도 맨 위 창만 받는다(2026-11-16 확인). 그래서 여기서는 추가 판정 없이 그대로 닫는다.
     d.addEventListener('cancel', event => { if (!panelConfirmClose(d)) event.preventDefault(); else { discardWriteDraft(d); close(d); } });
     d.addEventListener('click', event => {
-      if (event.target !== d) return;
-      const r = d.getBoundingClientRect();
-      if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) {
+      if (isDialogBackdrop(d,event)) {
         if (panelConfirmClose(d)) { discardWriteDraft(d); close(d); }
       }
     });
@@ -370,7 +368,9 @@ export function createDialogs(deps) {
     noteOpener: id => {
       const d = $(id);
       if (!d?.dataset?.ltPanel) return;
-      openers.set(d, assetsOpener?.isConnected ? assetsOpener : document.activeElement);
+      const active = document.activeElement;
+      const accountEntry = d.hasAttribute?.("data-lt-news-overlay") && lastControl?.closest?.("#account-popover") && $("account-popover")?.hidden;
+      openers.set(d, assetsOpener?.isConnected ? assetsOpener : accountEntry ? $("account-avatar") : active);
       assetsOpener = null;
     },
     // #380 4 2차: × 버튼도 바깥 클릭·Esc와 같은 규칙을 쓴다(막을 상태면 막고, 더러우면 한 번 묻고, 닫으면 초점 복귀).

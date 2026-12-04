@@ -242,6 +242,10 @@ export const TEST_OWNERS = {
   "tests/v41-my-news-screen-1098.test.mjs": [
     "explore/settings"
   ],
+  "tests/v41-news-overlay-2078.test.mjs": [
+    "shell",
+    "explore/settings"
+  ],
   "tests/v41-network-toolbar-517.test.mjs": [
     "map"
   ],
@@ -303,6 +307,9 @@ export const TEST_OWNERS = {
     "shell",
     "book",
     "map"
+  ],
+  "tests/v41-timeout-order-1924.test.mjs": [
+    "shell"
   ],
   "tests/v41-theme-ab.test.mjs": [
     "common"

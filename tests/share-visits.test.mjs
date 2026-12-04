@@ -225,8 +225,9 @@ test('서재 공개 여부 일괄 확인과 응답 뒤 집계의 질의 수 상�
     return hit('공개 여부 단건',{rows:[{updated_at:null}]});
   }});
   const discoverRepo={get:async()=>hit('소개 확인',{discover:true})};
+  const summaries=shares.map(share=>({share}));
   const communityRepo={isHiddenShare:async()=>hit('숨김 확인',false),
-    listDiscoverableSummaries:async()=>hit('후보 조회',shares.map(share=>({share}))),
+    listDiscoverableSummaries:async()=>hit('후보 조회',summaries),
     stats:async()=>{hit('반응 집계 1');hit('반응 집계 2');return {};}};
   const admin={roleFor:async()=>hit('역할 조회',null)};
   const repo=createShareVisitsRepo({
@@ -245,6 +246,21 @@ test('서재 공개 여부 일괄 확인과 응답 뒤 집계의 질의 수 상�
   await response.afterResponse();
   assert.equal(calls.length,14);
   assert.deepEqual(calls.slice(10),['BEGIN','방문자 잠금','원자적 집계','COMMIT']);
+
+  const stats={favorites:2,hearts:3,comments:4,reactions:{heart:3},favored:true,hearted:true,mine:['heart'],weeklyFavorites:7};
+  summaries[0]={share:shares[0],stats};
+  calls.length=0;
+  const reused=await service.readVisit(shareId,visitor);
+  assert.equal(calls.length,8,'방문 트리와 공유 주소가 같으면 후보의 집계를 재사용한다');
+  assert.deepEqual(reused.body.stats,{
+    favorites:2,hearts:3,comments:4,favored:false,hearted:false,mine:[],
+    reactions:{heart:3,like:0,love:0,laugh:0,wow:0,sad:0,angry:0}
+  });
+  summaries[0]={share:{...shares[0],shareId:'a'.repeat(24)},stats};
+  calls.length=0;
+  const alias=await service.readVisit(shareId,visitor);
+  assert.equal(calls.length,10,'다른 공유 주소의 집계는 쓰지 않는다');
+  assert.deepEqual(alias.body.stats,response.body.stats);
   t.diagnostic('서재 24권 응답 10회, 뒤처리 4회, 합계 14회');
 });
 

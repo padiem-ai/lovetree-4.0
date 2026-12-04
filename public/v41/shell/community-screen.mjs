@@ -6,8 +6,40 @@
 // 닫기는 브라우저 close 이벤트를 쓰지 않는다 — 그 이벤트는 비동기로 늦게 붚아(실측) 화면을 옮긴 뒤에야
 // 창 모듈의 규칙(주소를 '#home'으로 덮기·탭 되살리기·초점 옮기기)이 화면 위에 떨어지기 때문이다.
 // 대신 open 속성으로 조용히 닫고, 창 모듈의 close 규칙을 지금 곧바로 돌려(preview 정리·순간 보기 끄기·초점 복귀)
-// 주소만 '#home'으로 덮지 않게 되돌린다. 창 모듈은 한 글자도 바꾸지 않는다.
+// 주소만 '#home'으로 덮지 않게 되돌린다.
 import {openDialog} from '../dialog-host.mjs';
+import {isPersonVisitHash} from '../person-route.mjs';
+import {isPublicSelectionRoute} from '../selection-location.mjs';
+import {loadOnce,warmOnIntent} from './lazy-panel.mjs';
+
+// 창이 아직 불러와지지 않았어도 방문한 공유 트리는 '이 트리만' 범위에서 쓸 수 있다.
+export function watchCommunityShare(window=globalThis.window) {
+  let shareId='';
+  function remember(event) {
+    const hash=event?.newURL ? new URL(event.newURL).hash : window?.location?.hash;
+    const match=/^#(?:share|visit)\/([^/?]+)/.exec(hash || '');
+    if (match) {
+      try { shareId=decodeURIComponent(match[1]); } catch { /* 주소가 온전할 때만 기억한다 */ }
+    }
+  }
+  remember();
+  window?.addEventListener?.('hashchange',remember);
+  return ()=>shareId;
+}
+
+function loadCommunityStyle(source) {
+  if (!source) return Promise.resolve();
+  return new Promise((resolve,reject)=>{
+    const link=source.content.firstElementChild.cloneNode();
+    link.id='lt-community-style';
+    link.onload=resolve;
+    link.onerror=()=>{
+      link.remove();
+      reject(new Error('둘러보기 스타일을 불러오지 못했어요.'));
+    };
+    source.after(link);
+  });
+}
 
 export function createCommunityScreen(deps) {
   const $ = deps.$;
@@ -37,16 +69,65 @@ export function createCommunityScreen(deps) {
   paintSortName();
   const viewTabs = () => document.querySelectorAll('nav [data-view]');
   const exploreHash = () => (/^#explore(?:\/moments)?(?:\?|$)/.test(location.hash) ? location.hash : '');
+  const shareContext=watchCommunityShare();
+  let mountPanel;
+  let opening=false;
+
+  function startExplore() {
+    if (opening) return;
+    opening=true;
+    deps.stageLoading?.start('explore');
+    void mountPanel?.().catch(()=>{
+      if (!opening || !exploreHash()) return;
+      deps.stageLoading?.fail('explore',{
+        noun:'둘러보기',
+        onRetry:()=>{opening=false;startExplore();}
+      });
+    });
+  }
+
+  function connect(importPanel,mount,notify) {
+    const style=loadOnce(()=>loadCommunityStyle($('lt-community-style-source')));
+    const load=loadOnce(async()=>{
+      const [factory]=await Promise.all([importPanel(),style()]);
+      return factory;
+    });
+    mountPanel=loadOnce(async()=>{
+      const factory=await load();
+      mount(factory,shareContext);
+      document.removeEventListener('lt41-visit-community',openVisit);
+      window.removeEventListener('hashchange',warmVisit);
+    });
+    function warmVisit() {
+      const hash=location.hash;
+      if (isPublicSelectionRoute(hash) || isPersonVisitHash(hash)) void mountPanel().catch(()=>{});
+    }
+    async function openVisit(event) {
+      const hash=location.hash;
+      try {
+        await mountPanel();
+        if (location.hash===hash) document.dispatchEvent(new CustomEvent(event.type,{detail:event.detail}));
+      } catch {
+        notify('댓글과 반응을 불러오지 못했어요. 다시 눌러 주세요.');
+      }
+    }
+    document.addEventListener('lt41-visit-community',openVisit);
+    warmOnIntent(button,load);
+    window.addEventListener('hashchange',warmVisit);
+    warmVisit();
+    if (exploreHash()) startExplore();
+  }
 
   // 접기 메뉴와 첫 화면에서도 같은 단추로 들어온다. 목록을 받는 동안에는 갈 곳을 주소에 남긴다.
   button.onclick = () => {
-    deps.stageLoading?.start('explore');
     if (!exploreHash()) location.hash = '#explore';
+    startExplore();
   };
 
   // 창 모듈이 부르는 showModal을 비모달 화면 열기로 바꾼다 — 열기 규칙(탭·메뉴·주소)은 창 모듈의 openPanel 한 벌을 그대로 탄다.
   function openAsScreen() {
     if (dialog.open) return;
+    opening=false;
     deps.stageLoading?.start('explore'); // #1026: 카드가 늦으면 불러오는 중을 먼저 띄운다
     openDialog(dialog, {modal:false}); // 비모달 — 뒤 덮개가 없어 상단 메뉴가 그대로 보인다
     paintPage(true);
@@ -61,6 +142,10 @@ export function createCommunityScreen(deps) {
 
   // 모든 닫기 길(화면 이동·로고·공유 판·요청 닫기)이 공용 closeDialog()를 거쳐 이 규칙으로 모인다.
   function closeAsScreen() {
+    if (opening) {
+      opening=false;
+      deps.stageLoading?.cancel();
+    }
     if (!dialog.open) return;
     const was = location.hash;
     const hadFocus = document.activeElement;
@@ -84,5 +169,5 @@ export function createCommunityScreen(deps) {
     // 뒤로 가기로 [순간] → [트리]를 복원할 때 새 방문 기록을 만들지 않는다.
     // 실제 탭 표시는 community-panel의 hashchange 처리에서 조용히 동기화한다.
   }
-  return {isOpen: () => !!dialog.open, openRoute, open: openAsScreen, close: closeAsScreen};
+  return {isOpen: () => !!dialog.open, openRoute, open: openAsScreen, close: closeAsScreen, connect};
 }
