@@ -242,6 +242,10 @@ export const TEST_OWNERS = {
   "tests/v41-my-news-screen-1098.test.mjs": [
     "explore/settings"
   ],
+  "tests/v41-news-overlay-2078.test.mjs": [
+    "shell",
+    "explore/settings"
+  ],
   "tests/v41-network-toolbar-517.test.mjs": [
     "map"
   ],

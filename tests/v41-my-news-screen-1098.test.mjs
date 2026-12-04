@@ -37,7 +37,7 @@ function hostHtml() {
 </div>
 </div>
 </div>
-<dialog id="my-news-panel" data-lt-panel="full" data-lt-return="account-my-news" aria-labelledby="my-news-title"><div class="panel-heading"><div><span class="eyebrow">내 소식</span><h2 id="my-news-title">내 소식</h2></div><button type="button" id="my-news-close" aria-label="내 소식 창 닫기" class="close">×</button></div>
+<dialog id="my-news-panel" data-lt-panel="card" data-lt-news-overlay="" data-lt-return="account-my-news" aria-labelledby="my-news-title"><div class="panel-heading"><div><span class="eyebrow">내 소식</span><h2 id="my-news-title">내 소식</h2></div><button type="button" id="my-news-close" aria-label="내 소식 창 닫기" class="close">×</button></div>
 <p class="panel-note">내 트리·순간에 남겨진 ♡·댓글·담기를 하루별로 모아 최신순으로 보여 줍니다. 창을 열면 지금까지 읽은 것으로 남아요.</p>
 <div id="my-news-list" class="my-news-list"></div>
 <div id="my-news-error" class="panel-note" role="status" hidden></div>
@@ -210,13 +210,13 @@ test('내 소식 화면 — 점(0이면 숨김)·창 열기·읽음 뒤 점 지�
           return {
             avatarRight: Math.round(avatar.right),
             avatarBottom: Math.round(avatar.bottom),
-            panelTop: Math.round(panel.top),
+            panelTop: Math.round(panel.top), panelWidth: panel.width, panelLeft: panel.left, modal: document.getElementById("my-news-panel").matches(":modal"),
             viewport: document.documentElement.clientWidth,
             dotOn: document.getElementById('account-avatar').classList.contains('has-dot')
           };
         });
         assert.ok(measure.avatarRight <= measure.viewport, `폭 ${width} ${theme || '밤'}: 점 단추가 화면 안에 있다`);
-        assert.ok(measure.panelTop >= measure.avatarBottom - 2, `폭 ${width} ${theme || '밤'}: 창 머리(${measure.panelTop})가 계정 단추(${measure.avatarBottom})를 덮지 않는다`);
+        assert.ok(measure.modal && measure.panelTop >= 0 && Math.abs(measure.panelLeft-(measure.viewport-measure.panelWidth)/2)<2, '가운데 모달로 열리고 화면 안에 있다');
         await page.keyboard.press('Escape');
         await page.waitForFunction(() => !document.getElementById('my-news-panel').open);
       }
@@ -271,7 +271,7 @@ test('방문 쓰기 ①~⑤ — 메모리 저장소와 세 구분된 세션으�
  const host=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/v41/state-notice.css"><link rel="stylesheet" href="/v41/shell.css"><link rel="stylesheet" href="/v41/community.css"><link rel="stylesheet" href="/v41/identity.css"></head><body>
  <button id="open-btn" type="button">둘러보기</button><button id="news-open" type="button">내 소식</button>
  <dialog id="community-panel"><header><button data-close="community-panel" type="button">×</button></header><div class="community-tabs"><button type="button" id="community-tab-trees">트리</button><button type="button" id="community-tab-moments">순간</button></div><form id="community-search-form"><label for="community-query">가수·노래·무대 찾기</label><input id="community-query" type="search" maxlength="80" autocomplete="off"><label class="community-sort-label"><span>정렬</span><select id="community-sort"><option value="newest">최신순</option><option value="popular">많이 담긴 순</option></select></label><button type="submit">찾기</button></form><div class="community-group-rail"><div id="community-groups" role="group" tabindex="0"></div></div><p id="community-feedback" role="status"></p><section id="community-list"></section><button id="community-more" type="button" hidden>다음</button><dialog id="community-preview"></dialog></dialog>
- <dialog id="my-news-panel" data-lt-panel="full"><div class="panel-heading"><h2>내 소식</h2><button type="button" id="my-news-close">닫기</button></div><div id="my-news-list" class="my-news-list"></div><p id="my-news-error" role="status" hidden></p></dialog>
+ <dialog id="my-news-panel" data-lt-panel="card" data-lt-news-overlay=""><div class="panel-heading"><h2>내 소식</h2><button type="button" id="my-news-close">닫기</button></div><div id="my-news-list" class="my-news-list"></div><p id="my-news-error" role="status" hidden></p></dialog>
  <div id="toast" role="status" hidden></div>
  <script type="module">
  import {createCommunityApi} from '/v41/community-api.mjs';

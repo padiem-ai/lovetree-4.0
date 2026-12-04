@@ -63,11 +63,11 @@ test('#1608 머리줄 단추 클릭·창 바깥 세 지점', {skip:!active?'화�
        }else{
         await page.evaluate(id=>{
          const d=document.getElementById(id);if(!d)throw Error('창이 없음');
-         if(id==='updates-panel'){document.getElementById('account-updates')?.click();if(!d.open)d.show()}
+         if(id==='updates-panel'){document.getElementById('account-updates')?.click();if(!d.open)d.showModal()}
          else if(!d.open)d.showModal();
         },state);
         await page.waitForFunction(id=>!!document.getElementById(id)?.open,state,{timeout:4000});
-        mode=state==='updates-panel'?'nonmodal-menu':'test-modal-visual';
+        mode=state==='updates-panel'?'modal-card':'test-modal-visual';
        }
        opened=true;record.reason='';break;
       }catch(e){record.reason=String(e.message).slice(0,200);if(attempt===1)await page.waitForTimeout(140)}
@@ -102,17 +102,17 @@ test('#1608 머리줄 단추 클릭·창 바깥 세 지점', {skip:!active?'화�
        record.initial=initial;
        if(out)await page.screenshot({path:join(out,record.file),animations:'disabled',timeout:15000});
        for(const p of initial.points){
-        await page.evaluate(id=>{const d=document.getElementById(id);if(d&&!d.open){if(id==='updates-panel')d.show();else d.showModal()}},state);
+        await page.evaluate(id=>{const d=document.getElementById(id);if(d&&!d.open){d.showModal()}},state);
         const before=await page.evaluate(()=>window.__lt1608HeaderHits);
         await page.mouse.click(p.x,p.y);await page.waitForTimeout(30);
         p.clicked=(await page.evaluate(()=>window.__lt1608HeaderHits))>before;
         p.openAfter=await page.evaluate(id=>id==='guide'?!!document.getElementById('view')?.contentDocument?.getElementById('orbit')?.shadowRoot?.querySelector('#guidePanel')?.open:!!document.getElementById(id)?.open,state);
        }
-       if(!measureOnly&&state==='updates-panel'&&(!initial.contentReachable||initial.headerPosition==='static'))fails.push(key+' 새 소식 본문을 덮음 '+JSON.stringify({target:initial.contentHit,position:initial.headerPosition}));
+       if(!measureOnly&&state==='updates-panel'&&(!initial.contentReachable||!initial.isModal))fails.push(key+' 새 소식 본문을 덮음 '+JSON.stringify({target:initial.contentHit,position:initial.headerPosition}));
        if(state==='updates-panel'){
         const normal=await page.evaluate(()=>{
          const d=document.getElementById('updates-panel'),h=document.querySelector('.app-header'),b=document.getElementById('theme-toggle');
-         if(!d.open)d.show();d.close();
+         if(!d.open)d.showModal();d.close();
          const r=b.getBoundingClientRect(),target=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
          return {overlayGone:getComputedStyle(h,'::after').content==='none',headerRestored:!!target?.closest('button,a')};
         });
@@ -123,7 +123,7 @@ test('#1608 머리줄 단추 클릭·창 바깥 세 지점', {skip:!active?'화�
        record.outside=initial.points.map(({x,y,hit,clicked,button})=>({x,y,hit,button,blocked:!clicked}));
        record.condition='captured';
        if(!measureOnly&&state!=='guide'&&record.headerClickable>0)fails.push(record.key+' 새 소식 '+record.headerClickable+'개 머리줄 단추가 눌림');
-       if(!measureOnly&&state==='updates-panel'&&initial.headerAfter==='none')fails.push(record.key+' 머리줄 덮개 없음');
+       if(!measureOnly&&state==='updates-panel'&&!initial.isModal)fails.push(record.key+' 머리줄 덮개 없음');
        if(!measureOnly&&state==='guide'&&(!initial.dialogOpen||!initial.contentReachable))fails.push(record.key+' 안내 창 본문에 닿지 않음 '+JSON.stringify({opened:initial.dialogOpen,hit:initial.contentHit,outerHit:initial.outerHit}));
        console.log('CAPTURE',key,state,'clicked='+record.headerClickable,'hits='+initial.points.map(p=>p.hit).join(','));
       }catch(e){record.reason='캡처/입력 확인 실패 '+String(e.message).slice(0,240)}
