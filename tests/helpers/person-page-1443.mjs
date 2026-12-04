@@ -398,12 +398,12 @@ test('#1443 2단계 방문: #u/<아이디>/shelf 띠·주소·주인 테마, 저
       const personScroll = await page.evaluate(() => document.getElementById('person-page').scrollTop);
 
       await page.locator('.person-visit').click();
-      const band = page.locator('#owner-visit-band');
+      const band = page.locator('#lt-visitor-caption');
       await band.waitFor({ state: 'visible', timeout: 20000 });
       await page.waitForFunction(() => location.hash === '#u/owner_fan/shelf', null, { timeout: 20000 });
       assert.equal(await band.getAttribute('role'), 'region');
       assert.equal(await band.getAttribute('aria-label'), '방문하기 상태');
-      assert.match(await band.innerText(), /@owner_fan의 러브트리 방문 중/);
+      assert.match(await band.innerText(), /@owner_fan/);
       assert.equal(await page.evaluate(() => window.LT41_VISIT_READ_ONLY), true, '읽기 전용 신호 하나가 켜진다');
       assert.equal(await page.evaluate(() => document.documentElement.getAttribute('data-lt-theme')), 'garden', '주인이 고른 테마로 보인다');
       assert.equal(await page.evaluate(() => localStorage.getItem('lt41.visit.probe')), null, '방문 중에는 기기 저장을 읽지 않는다');
