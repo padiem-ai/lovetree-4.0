@@ -113,9 +113,9 @@ test('#1924 59번: 둘러보기와 설정 목록은 첫 화면 요청에서 빠�
   const explore = new Set([assetFor('community-panel.mjs'), '/v41/community.css']);
   const settings = new Set(['viewer-hide-settings', 'blocked-settings', 'follow-settings']
     .map(name => assetFor('shell/' + name + '.mjs')));
-  // #1924 59번 2차: 편집기(shell/panels.mjs)·개인 페이지(person-page.mjs) 묶음도 첫 화면 요청에서 빠진다 —
-  // 누를 때 불러오고 한가할 때 미리 받으므로, 미리 받기를 끈 이 시험에서는 첫 화면에서 받지 않는다.
-  const deferred = new Set([...explore, ...settings, assetFor('shell/panels.mjs'), assetFor('person-page.mjs')]);
+  // #1924 59번 2차·3차: 편집기(shell/panels.mjs)·개인 페이지(person-page.mjs)·설정 창(shell/settings.mjs) 묶음도
+  // 첫 화면 요청에서 빠진다 — 누를 때 불러오고 한가할 때 미리 받으므로, 미리 받기를 끈 이 시험에서는 받지 않는다.
+  const deferred = new Set([...explore, ...settings, assetFor('shell/panels.mjs'), assetFor('person-page.mjs'), assetFor('shell/settings.mjs')]);
   const browser = await chromium952.launch({headless: true});
   try {
     for (const member of [false, true]) {
@@ -187,8 +187,8 @@ test('#1924 59번: 편집기 묶음은 한가할 때 미리 받고 처음 누른
       }
     });
     try {
-      // 한가할 때 미리 받기: 그리기가 끝난 뒤 편집기·개인 페이지 묶음을 받는다.
-      await view.page.waitForFunction(() => ['panels-', 'person-page-'].some(name => performance.getEntriesByType('resource').some(entry => entry.name.includes(name))), null, {timeout: 15000});
+      // 한가할 때 미리 받기: 그리기가 끝난 뒤 편집기·개인 페이지·설정 창 묶음을 받는다.
+      await view.page.waitForFunction(() => ['panels-', 'person-page-', 'settings-'].some(name => performance.getEntriesByType('resource').some(entry => entry.name.includes(name))), null, {timeout: 15000});
       // 처음 누름: 자세한 추가 탭이 편집기 묶음을 기다렸다가 지금과 같이 열린다.
       await view.page.locator('#write-menu').click();
       await view.page.locator('#write-panel[open]').waitFor();

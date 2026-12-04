@@ -156,7 +156,8 @@ export function createNavigationMenu(ctx){
 
     addEventListener('lt41-trees-changed',()=>{
      if(treePopover&&!treePopover.hidden)renderTreeMenu();
-     (0,ctx.paintQuickTargetControls)();
+     // #1924 59번 3차: 설정 창 모듈이 안 불려졌으면 창이 닫혀 있다는 뜻 — 창 안의 고르기 표시를 다시 그리려고 모듈을 읽지 않는다.
+     if($('account-settings')?.open)(0,ctx.paintQuickTargetControls)();
      try {
       const titles=(window.LT41?.trees||[]).map(t=>({id:t.id,title:t.title}));
       // #984: frames()는 iframe 요소다 — contentWindow로 보내야 한다(f?.postMessage는 TypeError로 삼켜져 한 번도 나가지 않았다).
