@@ -11,7 +11,10 @@ import {
 } from '../public/v41/media-limits.mjs';
 import {
   IMAGE_LIMIT_BYTES as SERVER_IMAGE_LIMIT_BYTES,
-  MAX_MEDIA_BYTES as SERVER_MAX_MEDIA_BYTES
+  MAX_MEDIA_BYTES as SERVER_MAX_MEDIA_BYTES,
+  MEDIA_QUOTA_BYTES as SERVER_QUOTA_BYTES,
+  MEDIA_MAX_ITEMS as SERVER_MAX_ITEMS,
+  MEDIA_SIZE_MESSAGE as SERVER_SIZE_MESSAGE
 } from '../server/private-media.js';
 
 const read = file => fs.readFileSync(path.join(process.cwd(), file), 'utf8');
@@ -44,11 +47,17 @@ test('#1960 사용량 표기도 같은 규칙으로 100MB를 적는다', () => {
   assert.equal(mediaUsageRange(0, MEDIA_QUOTA_BYTES, 0, MEDIA_MAX_ITEMS), '0 / 100 MB · 0 / 200개');
 });
 
-test('#1960 서버 저장소 기본값도 정본 상수를 쓴다', () => {
+test('#1960 서버 보관 한도·개수·문구도 화면 정본과 같다', () => {
+  assert.equal(SERVER_QUOTA_BYTES, MEDIA_QUOTA_BYTES, '보관 한도가 같다');
+  assert.equal(SERVER_MAX_ITEMS, MEDIA_MAX_ITEMS, '보관 개수가 같다');
+  assert.equal(SERVER_SIZE_MESSAGE, MEDIA_SIZE_MESSAGE, '413 문구가 같다');
   const source = read('server/private-media.js');
-  assert.ok(source.includes('quotaBytes=MEDIA_QUOTA_BYTES'), source.slice(0, 0));
-  assert.ok(source.includes('maxItems=MEDIA_MAX_ITEMS'));
   assert.ok(!source.includes('4MiB') && !source.includes('8MiB'));
+});
+
+test('#1960 서버는 화면 정본을 불러오지 않는다 — 묶음에 public/v41 이 빠져도 서버가 켜진다', () => {
+  const source = read('server/private-media.js');
+  assert.ok(!/^\s*import\b[^\n]*media-limits\.mjs/m.test(source), '서버가 public/v41/media-limits.mjs 를 부르지 않는다');
 });
 
 test('#1960 화면 두 곳이 정본에서 값을 가져오고 1000 기준 계산을 쓰지 않는다', () => {

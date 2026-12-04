@@ -8,10 +8,14 @@ import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
 import {mediaAssetUrl} from '../public/v41/youtube-id.mjs'; // A-11: 올린 사진 주소도 화면과 같은 정본에서 만든다.
 
-// #1960: 크기·보관 한도와 안내 문구는 화면과 같은 정본에서 읽는다(public/v41/media-limits.mjs).
-import {IMAGE_LIMIT_BYTES, MEDIA_LIMIT_BYTES, MEDIA_MAX_ITEMS, MEDIA_QUOTA_BYTES, MEDIA_SIZE_MESSAGE} from '../public/v41/media-limits.mjs';
-export {IMAGE_LIMIT_BYTES};
-export const MAX_MEDIA_BYTES = MEDIA_LIMIT_BYTES;
+// #1960: 서버 묶음(install.sh 가 까는 lovetree-api)에는 public/v41 이 통째로 들어가지 않는다.
+// 그래서 크기·보관 한도는 여기 서버 모듈 안에 적고, 화면 정본(public/v41/media-limits.mjs)과
+// 같은 바이트인지는 tests/v41-media-size-notice-1960.test.mjs 가 두 벌을 함께 읽어 본다.
+export const MAX_MEDIA_BYTES = 8 * 1024 * 1024;
+export const IMAGE_LIMIT_BYTES = 4 * 1024 * 1024;
+export const MEDIA_QUOTA_BYTES = 100 * 1024 * 1024;
+export const MEDIA_MAX_ITEMS = 200;
+export const MEDIA_SIZE_MESSAGE = "사진은 4MB, 영상은 8MB 이하만 올릴 수 있어요.";
 export const MEDIA_ITEM = /^\/api\/media\/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})\.(png|jpg|gif|webp|mp4|webm)$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const types = {'image/png':'png','image/jpeg':'jpg','image/gif':'gif','image/webp':'webp','video/mp4':'mp4','video/webm':'webm'};
