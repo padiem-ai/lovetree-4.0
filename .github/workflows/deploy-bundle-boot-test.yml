@@ -199,7 +199,10 @@ jobs:
           delete_secret="boot-$(openssl rand -hex 32)"
           identity_secret="boot-$(openssl rand -hex 32)"
           caller_secret="boot-$(openssl rand -hex 32)"
-          sudo rm "$BOOT_APP/src/domain.js"
+          # #1924(2): 검증 규칙 정본이 public/v41/domain.mjs로 옮겨 갔다 — 서버는 이 파일을 직접 import하고
+          # src/domain.js는 옛 이름을 잇는 다리일 뿐이라, 지워도 부팅에 영향이 없다. 부팅 경로에서
+          # 실제로 필요한 모듈을 지워 '없는 모듈이면 뜨지 않는다'를 그대로 확인한다.
+          sudo rm "$BOOT_APP/public/v41/domain.mjs"
           if sudo env "PATH=$PATH" python3 "$BOOT_HELPER" expect-fail \
             --app "$BOOT_APP" --port "$BOOT_PORT" \
             --database-url "$LOVETREE_DATABASE_URL" \
