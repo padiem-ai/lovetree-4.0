@@ -405,3 +405,35 @@ html[data-v41-screen=board][data-lt-theme=garden] .card .lt-fallback-notice{colo
 /* 배율이 아주 작아 카드 한 장이 화면에서 1~2px이므로, 밝은 판·밤 판 어디서나 보이는 가운데 톤으로 채운다(영상 카드의 썸네일 자리와 비슷한 색). */
 .boardDot{position:absolute;left:var(--x);top:var(--y);width:var(--w);height:var(--h);border-radius:1px;background:var(--lt-accent-purple)}
 .boardDot.selected,.boardDot.pathMember{background:var(--lt-gold)}
+
+/* #2077: 영상 바깥에 순번·이동·설명. 공용 재생기의 다른 화면은 그대로 둔다. */
+.lt-lightbox-sequence{background:var(--lt-stage);grid-template-rows:minmax(24px,auto) minmax(0,1fr) auto;gap:6px}
+.lt-lightbox-stage-wrap{position:relative;grid-row:2;min-width:0;min-height:0;width:100%;height:100%;container-type:size;--lt-half-player:min(50cqw,88.8889cqh)}
+.lt-lightbox-vertical .lt-lightbox-stage-wrap{--lt-half-player:min(50cqw,28.125cqh)}
+.lt-lightbox-sequence .lt-lightbox-stage{position:absolute;inset:0;grid-row:auto}
+.lt-lightbox-sequence .lt-lightbox-kicker{color:var(--lt-pearl);font-size:14px;font-weight:650;font-variant-numeric:tabular-nums}
+.lt-lightbox-sequence .lt-lightbox-meta{grid-row:3;width:min(100%,720px);max-height:26dvh;padding:4px 12px;border-radius:var(--lt-r-card);background:var(--lt-glass-strong);color:var(--lt-pearl);text-align:left;white-space:normal}
+.lt-lightbox-summary,.lt-lightbox-source{display:flex;align-items:center;gap:10px;min-width:0}
+.lt-lightbox-sequence .lt-lightbox-title{flex:1;min-width:0;color:var(--lt-pearl);font-size:14px;font-weight:650;text-align:left}
+.lt-lightbox-mood,.lt-lightbox-summary time{flex:none;white-space:nowrap;color:var(--lt-muted);font-size:12px}
+.lt-lightbox-mood{display:flex;align-items:center;gap:5px}
+.lt-lightbox-emotion-dot{width:7px;height:7px;border-radius:50%;background:var(--lt-rose);flex:none}
+.lt-lightbox-source{color:var(--lt-muted);font-size:12px}
+.lt-lightbox-source span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lt-lightbox-source a{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:44px;min-height:44px;color:var(--lt-gold-label);text-decoration:underline;font-weight:650}
+.lt-lightbox-extra{margin:0;color:var(--lt-muted);font-size:12px}
+.lt-lightbox-nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border:1px solid var(--lt-role-line);border-radius:50%;background:var(--lt-glass-strong);color:var(--lt-pearl);font-size:30px;line-height:1;cursor:pointer}
+.lt-lightbox-prev{left:max(-52px,calc(50% - var(--lt-half-player) - 56px))}.lt-lightbox-next{right:max(-52px,calc(50% - var(--lt-half-player) - 56px))}
+.lt-lightbox-nav:disabled{opacity:.38;cursor:default}
+.lt-lightbox-nav:not(:disabled):hover,.lt-lightbox-nav:focus-visible{border-color:var(--lt-gold-line);color:var(--lt-gold-label)}
+.lt-lightbox-sequence .lt-same-moment-window-slot{grid-row:4;max-width:100%}
+@media(max-width:760px){
+ .lt-lightbox-sequence{grid-template-rows:44px minmax(0,1fr) auto;padding:12px 16px}
+ .lt-lightbox-sequence .lt-lightbox-kicker{padding-inline:0}
+ .lt-lightbox-sequence .lt-lightbox-nav{top:-50px;transform:none}
+ .lt-lightbox-sequence .lt-lightbox-prev{left:0}
+ .lt-lightbox-sequence .lt-lightbox-next{right:52px}
+ .lt-lightbox-sequence .lt-lightbox-close{top:12px}
+ .lt-lightbox-sequence .lt-lightbox-summary{gap:6px}
+ .lt-lightbox-sequence .lt-lightbox-meta{padding-inline:8px}
+}
