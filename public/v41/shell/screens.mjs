@@ -114,7 +114,7 @@ export function createScreens(deps) {
     const shareLoading = getSource() === 'share';
     if (shareLoading) $('empty').hidden = false;
     // #1443: 없는 주인 안내가 떠 있으면 늦게 끝난 방문 화면 적재가 그 안내를 덮지 않는다.
-    const visitMissing = () => document.documentElement.dataset.ltVisitMissing === '1';
+    const visitMissing = () => globalThis.document?.documentElement?.dataset?.ltVisitMissing === '1';
     const loadedInitial = frame => {
       if (!shareLoading) return;
       const finish = () => {

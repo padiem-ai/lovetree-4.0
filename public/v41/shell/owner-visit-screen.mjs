@@ -38,7 +38,7 @@ export function createOwnerVisitScreen({$,shareApi,load,show,writeLocation,setCu
  function finish(){
   // 없는 주인 표식은 화면을 옮길 때마다 걷는다 — 다음 방문·다른 화면의 적재 덮개는 평소대로 움직인다.
   // (없는 주인 안내를 이미 띄운 뒤에는 active가 이미 false라 아래 이른 반환보다 먼저 걷어야 한다.)
-  delete document.documentElement.dataset.ltVisitMissing;
+  if(globalThis.document?.documentElement?.dataset)delete document.documentElement.dataset.ltVisitMissing;
   if(!active)return;
   active=false;
   setVisitMode(false);
@@ -55,11 +55,11 @@ export function createOwnerVisitScreen({$,shareApi,load,show,writeLocation,setCu
   empty.querySelector('h1').textContent='없는 페이지예요';
   empty.querySelector('p').textContent='주소가 바뀌었거나 볼 수 있는 공개 트리가 없어요.';
   // 늦게 도착한 방문 화면 적재(공유 빈 판 덮개·프레임 드러내기)가 이 안내를 덮지 않게 표식을 남긴다.
-  document.documentElement.dataset.ltVisitMissing='1';}
+  if(globalThis.document?.documentElement?.dataset)document.documentElement.dataset.ltVisitMissing='1';}
  async function reveal(my,hash,body,requestedView){
   if(my!==token||location.hash!==hash)return;
   if(!body?.tree?.moments?.length){missing();return;}
-  delete document.documentElement.dataset.ltVisitMissing;
+  if(globalThis.document?.documentElement?.dataset)delete document.documentElement.dataset.ltVisitMissing;
   const metadata=body.visit,view=Object.hasOwn(VISIT_FILES,requestedView)?requestedView:metadata.view;
   const theme=metadata.prefs?.theme==='garden'?'garden':'night';
   setVisitMode(true);setVisitPrefs({...metadata.prefs,theme});setVisitTheme(theme);
