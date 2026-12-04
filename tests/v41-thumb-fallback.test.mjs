@@ -518,3 +518,20 @@ test('#1530 cold late success restores a recent video thumbnail after transient 
  assert.equal(fallback,null,'recovered image removes obsolete title fallback');
  assert.equal(removed.length,1);
 });
+
+// #1443(#1943 13번): 방문(공개 감상)의 트리 화면도 책·보드·지도·서재처럼 카드 그림을 처음부터 보인다. 예시·파일 기록은 그대로 누를 때만 요청한다(#327).
+test('#1443 트리 카드 그림: 내 기록과 공개 감상은 처음부터 보이고, 예시·파일 기록은 외부 요청 0', async () => {
+  const { treeThumbAutoLoad } = await import('../public/v41/thumb-fallback.mjs');
+  assert.equal(treeThumbAutoLoad('server'), true, '내 기록');
+  assert.equal(treeThumbAutoLoad('share'), true, '공개 감상(방문·공유)');
+  for (const source of ['example', 'file', '', undefined, null]) assert.equal(treeThumbAutoLoad(source), false, String(source) + ' 기록은 누를 때만');
+  const moment = { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' };
+  assert.ok(thumbnailCandidates(moment, { autoLoad: treeThumbAutoLoad('share') }).length > 0, '공개 감상의 영상 순간에는 그림 후보가 있다');
+  assert.deepEqual(thumbnailCandidates(moment, { autoLoad: treeThumbAutoLoad('example') }), [], '예시 기록은 그대로 후보가 없다');
+  // 트리 화면 셋(기본·겨울 장식 둘)이 같은 판정 한 벌을 쓴다 — 기록 출처를 따로 견주지 않는다.
+  for (const file of ['public/v41/views/tree/tree.js', 'public/v41/views/tree/xmas-tree.mjs', 'public/v41/views/tree/xmas-ornament-view.mjs']) {
+    const source = read(file);
+    assert.match(source, /autoLoad:\s*treeThumbAutoLoad\(/, file + ' 는 공용 판정을 쓴다');
+    assert.doesNotMatch(source, /autoLoad:\s*(?:data|window\.LTDEMO\??)\.source\s*===\s*'server'/, file + ' 에 옛 판정이 남지 않는다');
+  }
+});

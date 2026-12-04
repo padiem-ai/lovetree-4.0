@@ -368,11 +368,13 @@ const ownedUrls=new Map();
 // #393 2: 크게 보기 — 지금 문서(책·보드 등)를 어둡게 깔고 영상을 화면 가운데 크게 연다.
 // 세로 영상은 화면 높이 가득, 가로는 폭 가득. 바깥 클릭·Esc·닫기 단추로 복귀하고,
 // 닫으면 iframe/video 를 치워 재생도 멈춘다. 유튜브 자체 전체 화면은 iframe allowFullscreen 그대로.
-let lightbox=null,lightboxOpener=null,lightboxBlob=null,lightboxErrorListener=null;
+let lightbox=null,lightboxOpener=null,lightboxBlob=null,lightboxErrorListener=null,lightboxStep=null,lightboxPlayerCleanup=null;
 function closeLightbox(replacing=false){
  if(!lightbox)return;
  const node=lightbox;lightbox=null;
  document.removeEventListener('keydown',lightboxKey,true);
+ lightboxStep=null;
+ lightboxPlayerCleanup?.();lightboxPlayerCleanup=null;
  if(lightboxErrorListener){window.removeEventListener('message',lightboxErrorListener);lightboxErrorListener=null}
  if(lightboxBlob){URL.revokeObjectURL(lightboxBlob);lightboxBlob=null}
  node.remove();
@@ -380,7 +382,36 @@ function closeLightbox(replacing=false){
  const restore=document.dispatchEvent(new CustomEvent('lt-media-lightbox-close',{cancelable:true,detail:{replacing:replacing===true}}));
  if(restore&&replacing!==true&&opener?.isConnected)try{opener.focus({preventScroll:true})}catch{}
 }
-function lightboxKey(e){if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();closeLightbox()}}
+function lightboxKey(e){
+ if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();closeLightbox();return}
+ if(lightboxStep&&['ArrowLeft','ArrowRight'].includes(e.key)&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.target?.closest?.('input,textarea,select,[contenteditable=true]')){
+  e.preventDefault();e.stopImmediatePropagation();lightboxStep(e.key==='ArrowLeft'?-1:1);
+ }
+}
+function paintSequenceDetails(overlay,m,details){
+ const {sequence}=details,kicker=overlay.querySelector('.lt-lightbox-kicker'),meta=overlay.querySelector('.lt-lightbox-meta'),title=overlay.querySelector('.lt-lightbox-title');
+ kicker.hidden=false;kicker.textContent=(sequence.index+1)+' / '+sequence.items.length;kicker.setAttribute('aria-live','polite');
+ const line=document.createElement('div');line.className='lt-lightbox-summary';
+ const mood=document.createElement('span');mood.className='lt-lightbox-mood';
+ if(details.emotion){const dot=document.createElement('span');dot.className='lt-lightbox-emotion-dot';dot.setAttribute('aria-hidden','true');mood.append(dot,document.createTextNode(details.emotion));}
+ const date=document.createElement('time');date.textContent=details.date||'';
+ line.append(title,mood,date);
+ const source=document.createElement('div');source.className='lt-lightbox-source';
+ const provenance=document.createElement('span');provenance.textContent=details.source?'출처: '+details.source:'';source.append(provenance);
+ const original=describe(details.url||'');
+ if(original.openUrl&&!original.privateFile){
+  const link=document.createElement('a');link.href=original.openUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='원본 보기 ↗';source.append(link);
+ }
+ meta.replaceChildren(line,source);meta.hidden=false;
+ if(!['youtube','video'].includes(m.kind)){
+  const extra=[(details.keywords||[]).length?'꼬리표: '+details.keywords.map(tag=>'#'+tag).join(' '):'',details.memo?'마음 한마디: '+details.memo:''].filter(Boolean);
+  if(extra.length){const p=document.createElement('p');p.className='lt-lightbox-extra';p.textContent=extra.join(' · ');meta.append(p);}
+ }
+ for(const [cls,label,glyph] of [['prev','이전 순간','‹'],['next','다음 순간','›']]){
+  const button=document.createElement('button');button.type='button';button.className='lt-lightbox-nav lt-lightbox-'+cls;button.setAttribute('aria-label',label);button.title=label;button.textContent=glyph;button.disabled=true;overlay.querySelector('.lt-lightbox-stage-wrap').append(button);
+ }
+}
+
 async function openLightbox(url,title='',verticalHint=null,details=null){
  const m=describe(url||'');
  if(!['youtube','video','photo'].includes(m.kind)&&!details)return;
@@ -389,13 +420,16 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
  lightboxOpener=opener;
  const vertical=verticalHint===null?!!m.vertical:!!verticalHint;
  const overlay=document.createElement('div');
- overlay.className='lt-lightbox'+(vertical?' lt-lightbox-vertical':'');
+ const sequence=details?.sequence;
+ overlay.className='lt-lightbox'+(vertical?' lt-lightbox-vertical':'')+(sequence?' lt-lightbox-sequence':'');
  overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-label',details?'순간 크게 보기':'영상 크게 보기');
- overlay.innerHTML='<div class="lt-lightbox-stage"></div><button type="button" class="lt-lightbox-close" aria-label="크게 보기 닫기 (Esc)" title="닫기 (Esc)">×</button><p class="lt-lightbox-kicker" hidden></p><p class="lt-lightbox-title"></p><p class="lt-lightbox-meta" hidden></p>';
+ overlay.innerHTML=(sequence?'<div class="lt-lightbox-stage-wrap"><div class="lt-lightbox-stage"></div></div>':'<div class="lt-lightbox-stage"></div>')+'<button type="button" class="lt-lightbox-close" aria-label="크게 보기 닫기 (Esc)" title="닫기 (Esc)">×</button><p class="lt-lightbox-kicker" hidden></p><p class="lt-lightbox-title"></p>'+(sequence?'<div class="lt-lightbox-meta" hidden></div>':'<p class="lt-lightbox-meta" hidden></p>')+'';
  overlay.querySelector('.lt-lightbox-title').textContent=title||m.label||'';
  const kicker=overlay.querySelector('.lt-lightbox-kicker');kicker.hidden=!details;if(details)kicker.textContent='순간 크게 보기';
  const stage=overlay.querySelector('.lt-lightbox-stage'),meta=overlay.querySelector('.lt-lightbox-meta');
- if(details){
+ if(sequence){
+  paintSequenceDetails(overlay,m,details);
+ }else if(details){
   const rows=[details.head,details.source?'출처: '+details.source:'',details.url?'주소: '+details.url:'',(details.keywords||[]).length?'꼬리표: '+(details.keywords||[]).map(tag=>'#'+tag).join(' '):'',details.memo?'마음 한마디: '+details.memo:''].filter(Boolean);
   meta.textContent=rows.join('\n');meta.hidden=!rows.length;
  }
@@ -407,16 +441,37 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
  overlay.querySelector('.lt-lightbox-close').addEventListener('click',closeLightbox);
  overlay.querySelector('.lt-lightbox-close').focus();
  const alive=()=>lightbox===overlay;
+ if(sequence){
+  const {stepPlayable}=await import('/v41/playback-core.mjs');
+  if(!alive())return;
+  const move=delta=>stepPlayable(sequence.items,sequence.index,delta);
+  lightboxStep=delta=>{if(!alive())return;const next=move(delta);if(next>=0)sequence.open(sequence.items[next].id);};
+  for(const [selector,delta] of [['.lt-lightbox-prev',-1],['.lt-lightbox-next',1]]){
+   const button=overlay.querySelector(selector);button.disabled=move(delta)<0;button.addEventListener('click',()=>lightboxStep?.(delta));
+  }
+ }
  if(m.kind==='youtube'){
   let embed=null;
   try{const usability=await import('/v41/book-usability.mjs');embed=usability.embedUrl(m.videoId,m.startSeconds)}catch(e){globalThis.LT41Report?.report(e,'미디어 임베드 준비')}
   if(!alive())return;
   if(!embed){stage.innerHTML='<p class="lt-lightbox-note">바로 재생할 수 없어요. 원본 링크에서 열어 주세요.</p>';return}
   const frame=document.createElement('iframe');
+  if(sequence){embed+='&enablejsapi=1&origin='+encodeURIComponent(location.origin);frame.id='lt-lightbox-youtube';}
   frame.className='lt-lightbox-media';frame.src=embed;frame.title=title||'YouTube 영상';
   frame.allow='accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';frame.allowFullscreen=true;
   // #584: 그 자리 재생과 같은 이유(오류 153)로 no-referrer 를 쓰지 않는다.
   frame.setAttribute('referrerpolicy','strict-origin-when-cross-origin');
+  // #2077: 종료 상태를 명시적으로 구독한다(#1847).
+  let subscribe=()=>{},stopListening=()=>{};
+  if(sequence){
+   const origin=new URL(embed).origin;let timer=0,tries=0;
+   stopListening=()=>{clearInterval(timer);timer=0;frame.removeEventListener('load',subscribe);};
+   subscribe=()=>{if(!alive()||!frame.isConnected||tries++>=32){stopListening();return;}
+    frame.contentWindow?.postMessage(JSON.stringify({event:'listening',id:frame.id,channel:'widget'}),origin);
+    frame.contentWindow?.postMessage(JSON.stringify({event:'command',func:'addEventListener',args:['onStateChange']}),origin);
+   };
+   frame.addEventListener('load',subscribe);timer=setInterval(subscribe,250);lightboxPlayerCleanup=stopListening;
+  }
   stage.replaceChildren(frame);
   // YouTube IFrame API 오류 101/150(임베드 거절)·153(플레이어 구성 실패) 등에서는
   // 재생할 수 없는 iframe을 걷고 원본 영상으로 이동할 수 있게 합니다.
@@ -428,13 +483,16 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
    const link=document.createElement('a');link.href=m.openUrl||url;
    link.target='_blank';link.rel='noopener noreferrer';
    link.textContent='YouTube에서 보기';
-   stage.replaceChildren(note,link);
+   stopListening();stage.replaceChildren(...(sequence&&meta.querySelector('a')?[note]:[note,link]));
   };
   lightboxErrorListener=event=>{
    if(!alive()||event.source!==frame.contentWindow||
       !['https://www.youtube.com','https://www.youtube-nocookie.com'].includes(event.origin))return;
    let data=event.data;
    if(typeof data==='string'){try{data=JSON.parse(data)}catch{return}}
+   if(!frame.isConnected)return;
+   if(sequence&&data?.event==='onReady')subscribe();
+   if(sequence&&data?.event==='onStateChange'){stopListening();if(Number(data.info)===0)lightboxStep?.(1);}
    if(data?.event==='onError'&&[2,5,100,101,150,153].includes(Number(data.info)))failEmbed();
   };
   window.addEventListener('message',lightboxErrorListener);
@@ -453,6 +511,7 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
   video.className='lt-lightbox-media';video.controls=true;video.autoplay=true;video.playsInline=true;
   // 영상 정보의 가로세로: 세로면 틀도 세로로 바꾼다.
   video.addEventListener('loadedmetadata',()=>{if(!alive())return;overlay.classList.toggle('lt-lightbox-vertical',video.videoWidth>0&&video.videoHeight>video.videoWidth)},{once:true});
+  if(sequence)video.addEventListener('ended',()=>{if(alive())lightboxStep?.(1);});
   video.src=src;stage.replaceChildren(video);
  }else if(m.kind==='photo'){
   let src=m.loadUrl;
@@ -477,8 +536,8 @@ async function openLightbox(url,title='',verticalHint=null,details=null){
  }else{
   const note=document.createElement('p');note.className='lt-lightbox-note';note.textContent=details?.memo?`“${details.memo}”`:details?.head||'';
   stage.replaceChildren(note);
-  const openUrl=details?.url||m.openUrl;
-  if(openUrl){const link=document.createElement('a');link.href=openUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='원본 링크 열기 ↗';stage.append(link)}
+  const openUrl=sequence?describe(details?.url||m.openUrl||'').openUrl:details?.url||m.openUrl;
+  if(openUrl&&!(sequence&&meta.querySelector('a'))){const link=document.createElement('a');link.href=openUrl;link.target='_blank';link.rel='noopener noreferrer';link.textContent='원본 링크 열기 ↗';stage.append(link)}
  }
 }
 // #632: 사라진 영상 감지·표시 — 내 기록(auto) YouTube 카드만, 보이는 카드만 검사하고 결과는 하루 기억한다.

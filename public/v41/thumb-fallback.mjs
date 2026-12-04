@@ -77,8 +77,12 @@ export function localOrPrivatePhoto(moment, currentOrigin = globalThis.location?
  * 썸네일 후보 주소 목록.
  * 1) 내 사진/로컬 그림이 있으면 그 주소부터
  * 2) 내 기록(autoLoad=true)의 YouTube면: [세로 원본 oardefault] → 저장된 썸네일(oEmbed) → hqdefault → mqdefault
- * 3) 공유·예시·로그아웃(autoLoad=false)이나 비YouTube 링크는 외부 요청 0([])
+ * 3) autoLoad=false 를 넘긴 기록(트리 화면의 예시·파일 기록)이나 비YouTube 링크는 외부 요청 0([])
  */
+/** 트리 화면이 카드 그림을 처음부터 보일 기록인가. 내 기록과 공개 감상(방문·공유)은 보이고, 예시·파일 기록은 그대로 누를 때만 요청한다(#327).
+ *  #1443(#1943 13번): 방문은 주인 화면 그대로 구경하는 것이라 책·보드·지도·서재처럼 트리 카드에도 그림을 보인다. */
+export const treeThumbAutoLoad = (source) => source === 'server' || source === 'share';
+
 export function thumbnailCandidates(moment, { vertical = null, autoLoad = true, currentOrigin = globalThis.location?.origin } = {}) {
   const local = localOrPrivatePhoto(moment, currentOrigin);
   if (!autoLoad) return local ? [local] : [];
