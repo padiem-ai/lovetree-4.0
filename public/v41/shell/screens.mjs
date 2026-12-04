@@ -113,10 +113,12 @@ export function createScreens(deps) {
     // 조기 완료 표시가 뒤로 가기와 iframe 교체를 경합시키지 않게 한다.
     const shareLoading = getSource() === 'share';
     if (shareLoading) $('empty').hidden = false;
+    // #1443: 없는 주인 안내가 떠 있으면 늦게 끝난 방문 화면 적재가 그 안내를 덮지 않는다.
+    const visitMissing = () => document.documentElement.dataset.ltVisitMissing === '1';
     const loadedInitial = frame => {
       if (!shareLoading) return;
       const finish = () => {
-        if (getSource() !== 'share' || frame !== $('view')) return;
+        if (getSource() !== 'share' || frame !== $('view') || visitMissing()) return;
         try { if (!sameScreenUrl(frame.contentWindow.location.href, url)) { frame.addEventListener('load', finish, {once:true}); return; } } catch { return; }
         $('empty').hidden = true;
       };
@@ -151,7 +153,7 @@ export function createScreens(deps) {
     clearTimeout(blankTimer);
     let settled = false;
     const done = () => {
-      if (settled || token !== viewToken) return;
+      if (settled || token !== viewToken || visitMissing()) return;
       settled = true;
       next.hidden = false;
       next.title = title;
