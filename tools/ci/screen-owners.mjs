@@ -208,6 +208,9 @@ export const TEST_OWNERS = {
     "shell",
     "board"
   ],
+  "tests/v41-journal-body-cap-1960.test.mjs": [
+    "shell"
+  ],
   "tests/v41-local-date-547.test.mjs": [
     "common"
   ],

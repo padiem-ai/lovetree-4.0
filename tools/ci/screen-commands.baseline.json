@@ -161,12 +161,15 @@
         "tests/v41-auth-skin.test.mjs",
         "tests/v41-dialog-unify-1109.test.mjs",
         "tests/v41-home-card-1077.test.mjs",
+        "tests/v41-journal-body-cap-1960.test.mjs",
         "tests/v41-shell-deploy-switch.test.mjs",
         "tests/v41-topmenu-885.test.mjs"
       ],
       "commands": [
         "    timeout-minutes: 12",
         "        run: |",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-journal-body-cap-1960.test.mjs",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-970-cleanup-fab.test.mjs",
         "        run: |",

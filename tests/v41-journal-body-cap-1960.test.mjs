@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {resolve, sep, extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
@@ -17,8 +17,11 @@ const html = readFileSync(resolve(publicV41, 'index.html'), 'utf8');
 const journal = html.match(/<dialog id="journal-panel"[\s\S]*?<\/dialog>/)?.[0];
 const feedback = html.match(/<dialog id="feedback-panel"[\s\S]*?<\/dialog>/)?.[0];
 const PRODUCT = 'cgi-journal-cap-test';
+const REQUIRE = process.env.LT_JOURNAL_1960_REQUIRE === '1';
+const available = existsSync(chromium.executablePath());
 
-test('#1960 일지 3000자 저장, 8001자 화면 차단, 의견 2001자 차단', async () => {
+test('#1960 일지 3000자 저장, 8001자 화면 차단, 의견 2001자 차단', {skip: !available && !REQUIRE}, async () => {
+  assert.ok(available, '화면 시험에 필요한 Chromium이 있어야 한다');
   assert.ok(journal && feedback, '실제 일지·의견 양식이 있어야 한다');
   const feedbackRepo = createMemoryFeedbackRepo();
   const admin = {roleFor: async () => null};
