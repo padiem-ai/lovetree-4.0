@@ -742,8 +742,7 @@ test('#2120 트리 관리에 미저장 내용이 있으면 순간 추가 창이 
   const confirmed = confirmFrame();
   confirmed.yes.listeners.click();
   assert.equal(manager.open, false, '사용자가 버리기를 확인하면 관리 창을 닫는다');
-  api.openModal(write);
-  assert.equal(write.open, true, '관리 창을 닫은 뒤 요청을 다시 누르면 작성 창이 열린다');
+  assert.equal(write.open, true, '관리 창을 닫은 뒤 요청한 작성 창이 열린다');
 });
 
 test('#933 화면을 옮길 때 열린 창을 닫고, 둘러보기 창은 이 틀이 건드리지 않는다', () => {
