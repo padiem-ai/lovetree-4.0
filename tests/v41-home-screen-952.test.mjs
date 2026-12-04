@@ -125,7 +125,7 @@ test('#1924 59번: 둘러보기와 설정 목록은 첫 화면 요청에서 빠�
             ? route.fulfill({json: {ok: true, subject: 'visual-audit-fake', handle: 'fixture'}})
             : route.fulfill({status: 401, json: {ok: false}}),
           '\\.(?:m?js|css)$': (route, url) => {
-            if (!route.request().frame().parentFrame()) requested.add(url.pathname);
+            if (!route.request().serviceWorker() && !route.request().frame().parentFrame()) requested.add(url.pathname);
             return route.continue();
           }
         }
