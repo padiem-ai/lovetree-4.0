@@ -283,7 +283,7 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
   };
   more.addEventListener('click', () => { menu.hidden = !menu.hidden; });
   if (boardMode && typeof MutationObserver === 'function') {
-    new MutationObserver(reflow).observe(boardMode, {childList: true});
+    new MutationObserver(reflow).observe(boardMode, {childList: true, subtree: true, attributes: true, attributeFilter: ['hidden']});
   }
   if (bookPlay && typeof MutationObserver === 'function') {
     new MutationObserver(reflow).observe(document.documentElement, {attributes: true, attributeFilter: ['data-book-shape']});

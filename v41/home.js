@@ -591,6 +591,12 @@ homeDesign1571.textContent=`
 .home-count-line:empty{display:none}
 .home-count-item{min-height:var(--lt-home-count-target,44px);align-items:center}
 .home-count button{box-sizing:border-box;min-height:var(--lt-home-count-target,44px);font-size:13px}
+/* #2136: 숫자 줄의 글자만 넓은 화면에서 읽기 쉽게 한다. 이름과 줄 자리는 그대로 둔다. */
+@media(min-width:1440px){
+ .home-count,.home-count button{font-size:14px}
+ .home-count-name,.home-count-value{color:var(--lt-pearl)}
+ .home-count-name{font-weight:600}
+}
 @media(pointer:fine){
  .center .actions[data-inline] .home-action-group{gap:2px}
  .actions[data-inline] :is(.home-count-line,.home-count-item,.home-count button){line-height:20px}

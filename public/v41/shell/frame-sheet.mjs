@@ -47,7 +47,9 @@ export function createFrameSheet(ctx){
         const hitBox = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
         control = [...child.querySelectorAll('#cardLayer .card .orderBtn')].some(el => {
           const box = el.getBoundingClientRect();
-          return box.width > 0 && box.height > 0 && (!vpBox || hitBox(box, vpBox)) && hitBox(box, fabBox);
+          if (!box.width || !box.height || (vpBox && !hitBox(box, vpBox)) || !hitBox(box, fabBox)) return false;
+          const style = child.defaultView.getComputedStyle(el);
+          return style.visibility === 'visible' && style.pointerEvents !== 'none';
         });
       }
       body.classList.toggle('lt-fab-over-media', overlap);
@@ -105,6 +107,12 @@ export function createFrameSheet(ctx){
     // 장 안의 대화창이 열리고 닫힐 때(view-a11y의 DIALOGS)도 다시 맞춘다 — 떠 있는 ＋ 단추를 숨긴다.
     d.addEventListener('lt:layer-state', sync);
     d.addEventListener('scroll', protectMediaFromFab, {capture:true, passive:true});
+    if (d.documentElement?.dataset.v41Screen === 'board') {
+      // 순서 단추는 카드에 포인터나 초점이 갈 때 누를 수 있게 바뀐다.
+      for (const event of ['pointerover', 'pointerout', 'focusin', 'focusout']) {
+        d.addEventListener(event, protectMediaFromFab, { passive: true });
+      }
+    }
     d.addEventListener('load', protectMediaFromFab, true);
     d.addEventListener('loadedmetadata', protectMediaFromFab, true);
     d.defaultView?.addEventListener('resize', protectMediaFromFab);
