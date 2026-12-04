@@ -166,6 +166,17 @@ export function createNavigationMenu(ctx){
 
     const phone=matchMedia(phoneMenuQuery);
     const accountMenu=ctx.$('account-popover'),accountButton=ctx.$('account-avatar');
+    // #2078 6번: 넓은 화면(머리줄 계정 단추가 보이는 폭)에서는 ☰ 를 두지 않고, ☰ 에만 있던
+    // 첫 화면·공지를 계정 메뉴로 합진다. 좁은 화면(#1802 휴대폰 머리줄)에서는 ☰ 를 그대로 둔다.
+    function syncWideMenus(){
+     const wide=!phone.matches,owned=!accountButton.hidden;
+     document.body.classList.toggle('lt-phone-menu',phone.matches);
+     for(const id of ['account-home','account-notices']){const item=ctx.$(id);if(item)item.hidden=!wide||!owned;}
+    }
+    ctx.$('account-home')?.addEventListener('click',()=>document.querySelector('.brand')?.click());
+    ctx.$('account-notices')?.addEventListener('click',()=>ctx.$('notices-link')?.click());
+    accountButton.addEventListener('click',syncWideMenus,true);
+    syncWideMenus();
     (0,ctx.$)('mobile-more').addEventListener('click',()=>{
      if(!moreMenu.hidden){closeMore(true);return;}
      ctx.closeAccountMenu();
@@ -198,7 +209,7 @@ export function createNavigationMenu(ctx){
      if(!moreMenu.hidden)closeMore(true);
      else{ctx.closeAccountMenu();accountButton.focus();}
     },true);
-    phone.addEventListener('change',()=>{closeMore();ctx.closeAccountMenu();});
+    phone.addEventListener('change',()=>{closeMore();ctx.closeAccountMenu();syncWideMenus();});
 
     // #458: 화상 키보드가 올라오면(시각 창이 눌리면) 떠 있는 단추가 입력 칸을 가리지 않게 숨긴다.
     if(window.visualViewport){const fabKbd=()=>document.body.classList.toggle('lt-kbd',window.visualViewport.height<window.innerHeight-120);window.visualViewport.addEventListener('resize',fabKbd);fabKbd();}

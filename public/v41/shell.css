@@ -696,6 +696,8 @@ nav .tree-frame{scroll-snap-align:center}
 #header-overflow a[role=menuitem]{display:flex;align-items:center;min-height:44px;border-radius:10px;color:var(--lt-pearl);padding:0 10px;font-size:13px;text-decoration:none}
 /* #1802: 접힌 메뉴의 둘러보기만 따로 꾸미지 않는다 — 여섯 탭이 같은 모양이다(topmenu.css). */
 #mobile-more{display:flex;width:44px;min-width:44px;padding-inline:0;justify-content:center}
+/* #2078 6번: 넓은 화면에서는 ☰ 를 두지 않는다 — ☰ 에만 있던 첫 화면·공지는 계정 메뉴로 합쳤다. 휴대폰 머리줄(#1802)은 그대로 둔다. */
+body:not(.lt-phone-menu) #mobile-more{display:none}
 .lt-fold-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;column-gap:4px}
 .lt-fold-group+.lt-fold-group{border-top:1px solid var(--lt-line)}
 /* #1942 32번: 넓은 화면의 ☰ 메뉴(.lt-fold-compact)는 남은 항목을 한 줄씩 세로로 두고 판 폭을 가장 긴 항목에 맞춘다. */

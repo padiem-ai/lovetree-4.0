@@ -964,6 +964,16 @@ jobs:
           node --test --test-concurrency=1 tests/v41-public-state-1916.test.mjs
           echo "공개 상태 표시 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #2078 6번: 넓은 화면은 ☰ 대신 계정 메뉴가 첫 화면·공지를 맡고, 계정 메뉴의 운영센터 칸은 관리자에게만 보인다.
+      - name: 계정 메뉴 합치기 화면 시험(건너뜀=실패 — #2078)
+        env:
+          LT_SHELL_2078_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-account-menu-2078.test.mjs
+          echo "계정 메뉴 합치기 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       - name: 새 소식 화면 시험(건너뜀=실패 — #611)
         env:
           LT_UPDATES_611_REQUIRE: '1'
