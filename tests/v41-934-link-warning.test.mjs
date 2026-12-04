@@ -16,6 +16,7 @@ const read = (p) => readFileSync(join(ROOT, p), 'utf8');
 
 // 미리보기(media-preview.js)의 실제 판정을 시험에서 그대로 쓴다 — 사본을 만들지 않는다.
 globalThis.window = globalThis;
+new Function(read('public/v41/media-rules.js'))();
 new Function(read('public/v41/media-preview.js'))();
 const describe = globalThis.LTMedia.describe;
 

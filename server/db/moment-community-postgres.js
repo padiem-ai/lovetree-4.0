@@ -11,32 +11,42 @@ const reportRow=value=>value&&({id:value.report_id,shareId:value.share_id,report
 // · 공개 숫자는 시험 계정(tester)을 빼고, AI 명예회원(ai_customer) 몫은 aiHearts로 함께 센다.
 export function createMomentCommunityRepo(base, pool, { hasRealCustomers = false } = {}){
  void hasRealCustomers; // 운영 플래그 자리 — 순간 숫자는 tester만 빼면 되므로 지금은 쓰지 않는다.
- const testerSql=alias=>`NOT EXISTS (
-    SELECT 1 FROM lovetree_product_roles tr
-    WHERE tr.product_id = ${alias}.product_id AND tr.subject_id = ${alias}.subject_id AND tr.role = '${ROLE_TESTER}'
-  )`;
+ async function momentStatsForIds({productId,shareId,momentIds,viewerSubjectId=null}){
+  if(!momentIds.length)return new Map();
+  const {rows}=await pool.query(
+   `WITH reactions AS (
+      SELECT x.moment_id,
+        count(*) FILTER (WHERE r.role IS DISTINCT FROM '${ROLE_TESTER}')::int AS hearts,
+        count(*) FILTER (WHERE r.role = '${ROLE_AI_CUSTOMER}')::int AS ai_hearts,
+        bool_or(x.subject_id = $4) AS hearted
+      FROM lovetree_community_reactions x
+      LEFT JOIN lovetree_product_roles r USING (product_id, subject_id)
+      WHERE x.product_id=$1 AND x.share_id=$2 AND x.moment_id=ANY($3::text[])
+        AND x.target_kind='moment' AND x.kind='heart'
+      GROUP BY x.moment_id
+    ), comments AS (
+      SELECT c.moment_id, count(*)::int AS total
+      FROM lovetree_community_comments c
+      LEFT JOIN lovetree_product_roles r USING (product_id, subject_id)
+      WHERE c.product_id=$1 AND c.share_id=$2 AND c.moment_id=ANY($3::text[])
+        AND c.target_kind='moment' AND c.status='visible' AND r.role IS DISTINCT FROM '${ROLE_TESTER}'
+      GROUP BY c.moment_id
+    )
+    SELECT ids.moment_id, reactions.hearts, reactions.ai_hearts, reactions.hearted, comments.total AS comments
+    FROM unnest($3::text[]) AS ids(moment_id)
+    LEFT JOIN reactions USING (moment_id)
+    LEFT JOIN comments USING (moment_id)`,
+   [productId,shareId,momentIds,viewerSubjectId]
+  );
+  return new Map(rows.map(row=>[row.moment_id,{
+   hearts:Number(row.hearts||0),aiHearts:Number(row.ai_hearts||0),comments:Number(row.comments||0),hearted:!!row.hearted
+  }]));
+ }
  return {
   ...base,
-  async momentStats({productId,shareId,momentId,viewerSubjectId=null}){
-   const {rows}=await pool.query(
-    `SELECT
-      (SELECT count(*)::int FROM lovetree_community_reactions x
-        WHERE x.product_id=$1 AND x.share_id=$2 AND x.moment_id=$3 AND x.target_kind='moment' AND x.kind='heart'
-          AND ${testerSql('x')}) AS hearts,
-      (SELECT count(*)::int FROM lovetree_community_reactions x
-        JOIN lovetree_product_roles ar ON ar.product_id=x.product_id AND ar.subject_id=x.subject_id AND ar.role='${ROLE_AI_CUSTOMER}'
-        WHERE x.product_id=$1 AND x.share_id=$2 AND x.moment_id=$3 AND x.target_kind='moment' AND x.kind='heart'
-          AND ${testerSql('x')}) AS ai_hearts,
-      (SELECT count(*)::int FROM lovetree_community_comments c
-        WHERE c.product_id=$1 AND c.share_id=$2 AND c.moment_id=$3 AND c.target_kind='moment' AND c.status='visible'
-          AND ${testerSql('c')}) AS comments,
-      EXISTS(SELECT 1 FROM lovetree_community_reactions x
-        WHERE x.product_id=$1 AND x.share_id=$2 AND x.moment_id=$3 AND x.target_kind='moment' AND x.kind='heart'
-          AND x.subject_id=$4) AS hearted`,
-    [productId,shareId,momentId,viewerSubjectId]
-   );
-   const row=rows[0]||{};
-   return {hearts:Number(row.hearts||0),aiHearts:Number(row.ai_hearts||0),comments:Number(row.comments||0),hearted:!!row.hearted};
+  momentStatsForIds,
+  async momentStats({momentId,...scope}){
+   return (await momentStatsForIds({...scope,momentIds:[momentId]})).get(momentId);
   },
   async setMomentReaction({productId,shareId,momentId,subjectId,enabled,kind='heart'}){
    if(enabled) await pool.query(

@@ -60,8 +60,9 @@ test('install.sh는 사전점검을 유닛 설치 이전에 실행하고 실패 
   // 사전점검은 npm ci 뒤, systemd 유닛 설치 전이어야 재시작 루프로 이어지지 않는다.
   assert.ok(script.indexOf('preflight_imports.mjs ./server/index.js') > script.indexOf('npm ci --omit=dev'));
   assert.ok(script.indexOf('preflight_imports.mjs ./server/index.js') < script.indexOf('/etc/systemd/system/$unit'));
-  // 과거 사고의 근원: src/domain.js가 원본에 없으면 복사 전에 멈춘다.
-  assert.match(script, /\[\[ -f "\$source_root\/server\/index\.js" && -f "\$source_root\/src\/domain\.js"/);
+  // 과거 사고의 근원: 서버가 읽는 검증 규칙 파일이 원본에 없으면 복사 전에 멈춘다.
+  // #1924(2) 이후 정본은 public/v41/domain.mjs이고 src/domain.js는 그 이름을 잇는 다리다.
+  assert.match(script, /\[\[ -f "\$source_root\/server\/index\.js" && -f "\$source_root\/public\/v41\/domain\.mjs" && -f "\$source_root\/src\/domain\.js"/);
 });
 
 test('server/의 정적 import 그래프는 install.sh가 복사하는 파일 안에서 모두 풀린다(#695)', async (t) => {
@@ -70,6 +71,9 @@ test('server/의 정적 import 그래프는 install.sh가 복사하는 파일 �
   const singleFiles = [...script.matchAll(/install -m 0644 "\$source_root\/([^"]+)"/g)].map((m) => m[1]);
   assert.ok(/cp -a "\$source_root\/server" "\$app\/server"/.test(script), 'server/ 디렉터리는 통째로 복사된다');
   assert.ok(singleFiles.includes('src/domain.js'), 'src/domain.js는 서버·화면 한 벌로 복사된다');
+  assert.ok(singleFiles.includes('public/v41/domain.mjs'), 'public/v41/domain.mjs가 검증 규칙 정본이다(#1924 2번) — 설치 파일에 있어야 한다');
+  assert.ok(singleFiles.includes('public/v41/local-date.mjs') && singleFiles.includes('public/v41/local-date.js'), '정본이 읽는 지역 날짜 규칙도 함께 설치된다');
+  assert.ok(singleFiles.includes('public/v41/auto-title.mjs'), '정본이 읽는 자동 제목 규칙도 함께 설치된다');
   assert.ok(singleFiles.includes('public/v41/tags.mjs'), 'public/v41/tags.mjs는 꼬리표 판정 한 벌(#695) — 누락되면 운영 설치가 preflight에서 멈춘다');
   assert.ok(singleFiles.includes('public/v41/public-thumbnail.mjs'), 'public/v41/public-thumbnail.mjs는 공개 썸네일 판정 한 벌 — 설치 파일에 있어야 한다');
   assert.ok(singleFiles.includes('public/v41/youtube-id.mjs'), 'public/v41/youtube-id.mjs는 YouTube 표지 URL 판정 한 벌 — 설치 파일에 있어야 한다');

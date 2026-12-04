@@ -1,0 +1,64 @@
+import {el} from './community-moment-dom.mjs';
+
+export function createMomentReactions({api,current,notify,memberLogin}){
+ let liked=false,heartButton=null,heartCount=null,commentsCount=null,commentsButton=null,addButton=null;
+ const setLiked=(value)=>{
+  liked=!!value;
+  if(!heartButton)return;
+  heartButton.querySelector('.moments-rail-icon').textContent=liked?'♥':'♡';
+  heartButton.classList?.toggle?.('is-liked',liked);
+  heartButton.setAttribute('aria-pressed',String(liked));
+ };
+ // #1098 2단계: 그 순간의 ♡·댓글 수 — 공개 숫자 규칙(#824 결정 7)을 그대로, 3 미만은 숫자를 남기지 않는다.
+ const momentStats={hearts:0,comments:0};
+ const paintCount=(span,value)=>{if(span)span.textContent=Number(value)>=3?String(value):'';};
+ const paintCounts=()=>{paintCount(heartCount,momentStats.hearts);paintCount(commentsCount,momentStats.comments);};
+ const applyStats=(answer)=>{
+  if(!answer)return;
+  if(Number.isFinite(answer.hearts))momentStats.hearts=Number(answer.hearts);
+  if(Number.isFinite(answer.comments))momentStats.comments=Number(answer.comments);
+  if('hearted' in answer)setLiked(!!answer.hearted);
+  paintCounts();
+ };
+ async function loadStats(){
+  const item=current();if(!item||!item.shareId||!item.id||!api||typeof api.momentStats!=='function')return;
+  const answer=await api.momentStats(item.shareId,item.id);
+  if(!answer.ok||current()!==item)return; // 모양이 다른 응답(모의 응답)·넘겨 뒤 늦게 온 응답은 조용히 버린다
+  applyStats(answer);
+ }
+ // #1918 13번: '내 순간'의 공유 안 한 순간은 공개 공감·댓글을 받을 수 없다 — 눌린 척하지 않고 쉬운 말로 알린다.
+ const unsharedNotice=what=>notify?.(`이 순간은 공유하지 않은 내 순간이라 ${what}을 받을 수 없어요. 트리를 공유하면 받을 수 있어요.`);
+ async function toggleHeart(){
+  const item=current();if(!item)return;
+  if(!item.shareId){unsharedNotice('공감');return;}
+  if(!item.id||!api||typeof api.momentReact!=='function')return setLiked(!liked);
+  const enabled=!liked;
+  setLiked(enabled); // 낙관적 표시 — 서버가 막으면 되돌린다
+   const answer=await api.momentReact(item.shareId,item.id,enabled);
+   // #1918 41번: 누르고 바로 넘기면 늦게 온 응답이 다음 순간의 ♡를 바꿨다. 응답은 그 순간을 보고 있을 때만 화면에 반영한다
+   // (돌아오면 그 순간의 수를 다시 읽는다).
+   if(current()!==item)return;
+   if(answer.ok){applyStats(answer);return;}
+   setLiked(!enabled); // 막히면 되돌리고 서버 응답 안내를 그대로 보여 준다
+   if(answer.code==='login_required')return;
+  notify?.((answer&&answer.message)||(answer.status===401?'로그인하면 공감을 남길 수 있어요.':'공감을 남기지 못했어요.'));
+  if(answer.status===401)memberLogin?.();
+ }
+ function attachRailButtons(railButtons,rail){
+ for(const spec of railButtons){
+  const button=el('button','moments-rail-button');
+  button.type='button';button.setAttribute('aria-label',spec.label);
+  const icon=typeof spec.icon==='string'?el('span','moments-rail-icon',spec.icon):spec.icon;
+  if(typeof spec.icon!=='string')icon.setAttribute('class','moments-rail-svg');
+  button.append(icon,el('span','moments-rail-label',spec.label));
+  if(spec.action)button.onclick=spec.action;
+  else{button.disabled=true;button.title='랭킹과 함께 정해요';button.setAttribute('aria-disabled','true');}
+  if(spec.label==='마음'){button.classList?.add?.('is-heart');heartButton=button;setLiked(false);heartCount=el('span','moments-rail-count','');button.append(heartCount);}
+  if(spec.label==='댓글'){commentsCount=el('span','moments-rail-count','');button.append(commentsCount);commentsButton=button;}
+  if(spec.label==='담기')addButton=button;
+  rail.append(button);
+ }
+ return {commentsButton,addButton};
+ }
+ return {setLiked,paintCounts,loadStats,toggleHeart,unsharedNotice,momentStats,attachRailButtons};
+}

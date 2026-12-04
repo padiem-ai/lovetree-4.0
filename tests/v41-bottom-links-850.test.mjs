@@ -334,8 +334,8 @@ test('#1743 방문 안내 줄의 댓글·반응 단추는 44px 누름 영역을 
     browser = await chromium.launch({ headless: true });
     for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) for (const theme of ['night', 'garden']) {
       const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR' });
-      const showLoading = width === 1440 && theme === 'night';
-      const delayStyle = showLoading || (width === 390 && theme === 'night');
+      const showLoading = (width === 1440 && theme === 'night') || (width === 390 && theme === 'garden');
+      const delayStyle = theme === 'night' && (width === 1440 || width === 390);
       let resumeStyle = () => {};
       const styleGate = delayStyle ? new Promise(resolve => { resumeStyle = resolve; }) : Promise.resolve();
       let resumeStats = () => {};
@@ -422,8 +422,29 @@ test('#1743 방문 안내 줄의 댓글·반응 단추는 44px 누름 영역을 
         await preview.waitFor({ state: 'visible', timeout: 10000 });
         assert.equal(await page.evaluate(hasCommunityStyle), true, '열린 댓글 창에 스타일이 붙어 있다');
         assert.equal(styleRequests, 1, '방문 중의 스타일 요청을 댓글 창에서도 쓴다');
-        if (showLoading) await preview.getByText('댓글과 반응을 불러오는 중이에요.', { exact: true }).waitFor({ state: 'visible' });
-        rows.push({ width, height, theme, button: metrics.button, overlap: 0, clicked: true, styleRequests, delayStyle });
+        let loading = null;
+        if (showLoading) {
+          await preview.getByText('댓글과 반응을 불러오는 중이에요.', { exact: true }).waitFor({ state: 'visible', timeout: 10000 });
+          loading = await preview.evaluate(dialog => {
+            const style = getComputedStyle(dialog);
+            const backdrop = getComputedStyle(dialog, '::backdrop');
+            return {
+              paddingTop: parseFloat(style.paddingTop),
+              paddingLeft: parseFloat(style.paddingLeft),
+              height: dialog.getBoundingClientRect().height,
+              blur: backdrop.backdropFilter,
+              background: backdrop.backgroundColor
+            };
+          });
+          assert.ok(loading.paddingTop > 0 && loading.paddingLeft > 0, '댓글 대기 창 안쪽에 여백이 있다');
+          assert.ok(loading.height >= 120, '댓글 대기 창은 최소 높이를 지킨다');
+          assert.equal(loading.blur, 'none', '댓글 대기 창 뒤를 흐리게 하지 않는다');
+          if (CAPTURE_DIR) {
+            mkdirSync(CAPTURE_DIR, { recursive: true });
+            await page.screenshot({ path: path.join(CAPTURE_DIR, ['visit-loading', width, theme].join('-') + '.png') });
+          }
+        }
+        rows.push({ width, height, theme, button: metrics.button, overlap: 0, clicked: true, styleRequests, delayStyle, loading });
         if (CAPTURE_DIR && theme === 'night' && width !== 844) {
           mkdirSync(CAPTURE_DIR, { recursive: true });
           await page.screenshot({ path: path.join(CAPTURE_DIR, `visit-comments-${width}.png`) });
