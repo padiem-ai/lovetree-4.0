@@ -366,8 +366,11 @@ export function createDialogs(deps) {
       const d = $(id);
       if (!d?.dataset?.ltPanel) return;
       const active = document.activeElement;
+      // #2175: 창을 여는 동안(스타일 늦은 불러오기) 메뉴가 닫기면 초점이 몸통으로 빠진다. 몸통은 연 버튼이
+      // 아니므로 기록하지 않는다 — 닫힘 뒤에는 마지막으로 누른 조작 요소·data-lt-return 순으로 돌아간다.
+      const opener = active && active !== document.body && active !== document.documentElement ? active : null;
       const accountEntry = d.hasAttribute?.("data-lt-news-overlay") && lastControl?.closest?.("#account-popover") && $("account-popover")?.hidden;
-      openers.set(d, assetsOpener?.isConnected ? assetsOpener : accountEntry ? $("account-avatar") : active);
+      openers.set(d, assetsOpener?.isConnected ? assetsOpener : accountEntry ? $("account-avatar") : opener);
       assetsOpener = null;
     },
     // #380 4 2차: × 버튼도 바깥 클릭·Esc와 같은 규칙을 쓴다(막을 상태면 막고, 더러우면 한 번 묻고, 닫으면 초점 복귀).
