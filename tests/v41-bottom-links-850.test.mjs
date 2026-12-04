@@ -334,9 +334,12 @@ test('#1743 방문 안내 줄의 댓글·반응 단추는 44px 누름 영역을 
     browser = await chromium.launch({ headless: true });
     for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) for (const theme of ['night', 'garden']) {
       const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR' });
-      const delayStyle = width === 390 && theme === 'night';
+      const showLoading = width === 1440 && theme === 'night';
+      const delayStyle = showLoading || (width === 390 && theme === 'night');
       let resumeStyle = () => {};
       const styleGate = delayStyle ? new Promise(resolve => { resumeStyle = resolve; }) : Promise.resolve();
+      let resumeStats = () => {};
+      const statsGate = showLoading ? new Promise(resolve => { resumeStats = resolve; }) : Promise.resolve();
       let styleRequests = 0;
       await ctx.route('**/v41/community.css', async route => {
         styleRequests++;
@@ -346,9 +349,13 @@ test('#1743 방문 안내 줄의 댓글·반응 단추는 44px 누름 영역을 
       await ctx.addInitScript(value => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
       const tree = fixtureTree();
       await ctx.route('**://i.ytimg.com/**', route => route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYI=', 'base64') }));
-      await ctx.route('**/api/**', route => {
+      await ctx.route('**/api/**', async route => {
         const url = new URL(route.request().url());
         const json = (status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+        if (showLoading && url.pathname === '/api/community/shares/' + SHARE_ID + '/stats' && !route.request().frame().parentFrame()) {
+          await statsGate;
+          return json(200, { ok: true, stats: {} });
+        }
         if (url.pathname === '/api/public/visits/' + SHARE_ID) return json(200, {
           ok: true,
           visit: { shareId: SHARE_ID, view: 'book', entryMomentId: tree.moments[0].id, momentCount: tree.moments.length, prefs: {} },
@@ -415,13 +422,19 @@ test('#1743 방문 안내 줄의 댓글·반응 단추는 44px 누름 영역을 
         await preview.waitFor({ state: 'visible', timeout: 10000 });
         assert.equal(await page.evaluate(hasCommunityStyle), true, '열린 댓글 창에 스타일이 붙어 있다');
         assert.equal(styleRequests, 1, '방문 중의 스타일 요청을 댓글 창에서도 쓴다');
+        if (showLoading) await preview.getByText('댓글과 반응을 불러오는 중이에요.', { exact: true }).waitFor({ state: 'visible' });
         rows.push({ width, height, theme, button: metrics.button, overlap: 0, clicked: true, styleRequests, delayStyle });
         if (CAPTURE_DIR && theme === 'night' && width !== 844) {
           mkdirSync(CAPTURE_DIR, { recursive: true });
           await page.screenshot({ path: path.join(CAPTURE_DIR, `visit-comments-${width}.png`) });
         }
+        if (showLoading) {
+          resumeStats();
+          await preview.locator('.community-preview-body').waitFor({ state: 'visible', timeout: 10000 });
+        }
       } finally {
         resumeStyle();
+        resumeStats();
         await ctx.close();
       }
     }
