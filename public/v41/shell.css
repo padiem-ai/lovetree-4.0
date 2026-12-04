@@ -2125,3 +2125,6 @@ dialog[data-lt-panel=card][data-lt-news-overlay] .updates-version{padding:16px 2
 dialog[data-lt-panel=card][data-lt-news-overlay] .updates-version{border:0}
 dialog[data-lt-panel=card][data-lt-news-overlay]::backdrop{background:var(--lt-dialog-backdrop);backdrop-filter:none}
 @media(max-width:520px){dialog[data-lt-panel=card][data-lt-news-overlay]>.panel-heading{padding:12px 18px 8px}}
+
+/* #2174: 떠 있던 의견 입구는 메뉴에만 둔다. 기존 메뉴 연결은 유지한다. */
+.home-links #feedback-link{display:none!important}

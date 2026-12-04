@@ -2969,3 +2969,75 @@ test('#1939 1번: 긴 트리 이름 칩 4개·순간 15개에서 모바일 목�
     }
   } finally { await browser.close(); }
 });
+
+
+test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
+  skip: REQUIRE952 ? false : skip952, timeout: 180000
+}, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({headless:true});
+  const server = await serve();
+  try {
+    for (const width of [390,1440]) for (const theme of ['night','garden']) for (const member of [false,true]) {
+      const tag = width+' '+theme+' '+(member?'account':'guest');
+      const one = await boot952(browser, {
+        width,member,server,
+        initStorage:{'lt41.theme':theme},
+        routes:{'^/api/account$':route=>route.fulfill({
+          status:member?200:401,json:member?{ok:true,subject:'qa-home-test'}:{ok:false}
+        })}
+      });
+      try {
+        const {page,frame}=one;
+        const guide=frame.locator('#lt-first-home-guide');
+        await guide.waitFor({state:'visible',timeout:15000});
+        const message=await guide.locator('.lt-first-guide-copy').textContent();
+        assert.equal(message,'좋아하는 무대를 담고 → 트리로 묶어 → 책·지도로 다시 보세요',tag);
+        assert.equal(await page.locator('#feedback-link').evaluate(node=>getComputedStyle(node).display),'none',tag+' footer removed');
+        for (const label of ['+ 순간 추가','둘러보기','닫기']) {
+          const button=guide.getByRole('button',{name:label,exact:true});
+          assert.equal(await button.count(),1,tag+' '+label);
+          const box=await button.boundingBox();
+          assert.ok(box?.width>=44&&box?.height>=44,tag+' target '+label);
+        }
+        const first=await frame.evaluate(()=>{
+          const root=document.querySelector('#orbit').shadowRoot;
+          const guide=root.querySelector('#lt-first-home-guide'),center=root.querySelector('.center');
+          const r=node=>node.getBoundingClientRect();
+          const a=r(guide),c=r(center);
+          const overlap=[...root.querySelectorAll('.card.video,.recent-card,.recent-media,iframe')].map(r).reduce((n,b)=>
+            Math.max(n,Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*
+            Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top))),0);
+          return {center:{x:c.x,y:c.y,w:c.width,h:c.height},overlap};
+        });
+        assert.equal(first.overlap,0,tag+' no overlay on media');
+        if(member&&width===1440&&await page.locator('#account-avatar').isVisible()){
+          await page.locator('#account-avatar').click();
+          assert.equal(await page.locator('#account-popover #account-feedback').isVisible(),true,tag+' account feedback menu');
+        }else{
+          await page.locator('#mobile-more').click();
+          assert.equal(await page.locator('#header-overflow').getByRole('menuitem',{name:'의견 보내기'}).count(),1,tag+' guest and mobile menu');
+        }
+        const menusClosed=await page.evaluate(()=>{
+          const mobile=document.getElementById('header-overflow');
+          const account=document.getElementById('account-popover');
+          if(!mobile?.hidden)document.getElementById('mobile-more')?.click();
+          if(!account?.hidden)document.getElementById('account-avatar')?.click();
+          return !!mobile?.hidden && !!account?.hidden;
+        });
+        assert.equal(menusClosed,true,tag+' menu closes before content interaction');
+        await guide.getByRole('button',{name:'닫기'}).click();
+        assert.equal(await guide.isVisible(),false,tag+' close');
+        const after=await frame.evaluate(()=>{
+          const r=document.querySelector('#orbit').shadowRoot.querySelector('.center').getBoundingClientRect();
+          return {x:r.x,y:r.y,w:r.width,h:r.height};
+        });
+        for(const key of ['x','y','w','h'])assert.ok(Math.abs(first.center[key]-after[key])<1,tag+' no layout movement '+key);
+        assert.equal(await frame.evaluate(()=>localStorage.getItem('lt41.homeFirstGuide.261205')),'1',tag+' stored once');
+        await page.reload({waitUntil:'domcontentloaded'});
+        await page.frameLocator('#view').locator('.center .actions').waitFor({state:'visible',timeout:15000});
+        assert.equal(await page.frameLocator('#view').locator('#lt-first-home-guide').count(),0,tag+' no second appearance');
+      }finally{await close952(one)}
+    }
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
+});
