@@ -567,7 +567,7 @@ infoStyle.textContent=`.home-add-top{margin-top:12px;font-size:15px;pointer-even
 .home-count[data-reserve][hidden]{display:block;visibility:hidden;min-height:var(--lt-home-count-reserve,88px)}
 .home-count-item{display:flex;align-items:baseline;justify-content:space-between;gap:4px;width:100%;min-width:0;white-space:nowrap}
 .home-count-name{color:var(--lt-muted);text-align:left}
-.home-count-value{color:var(--lt-pearl);font-weight:700;font-variant-numeric:tabular-nums;text-align:right;min-width:4ch}
+.home-count-value{color:var(--lt-pearl);font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
 .home-count button{font:inherit;font-size:13px;line-height:inherit;padding:0;border:0;background:none;cursor:pointer;pointer-events:auto;text-decoration:none}
 .home-count button:hover{text-decoration:underline;text-underline-offset:3px}
 .home-count button:focus-visible{outline:2px solid #e8b8c9;outline-offset:2px;border-radius:4px}

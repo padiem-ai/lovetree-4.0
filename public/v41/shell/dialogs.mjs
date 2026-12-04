@@ -255,7 +255,7 @@ export function createDialogs(deps) {
       setTimeout(() => {
         // 새 창이 이미 열렸으면 앞 창의 초점 복귀가 새 창의 초점을 빼앗지 않는다.
         const activePanel = document.activeElement?.closest?.('dialog[open]');
-        if (activePanel && activePanel !== d && !activePanel.contains(target)) return;
+        if (activePanel?.open && activePanel !== d && !activePanel.contains(target)) return;
         if (openedFromFrame && focusIntoFrame(opener)) return;
         target?.focus?.();
       }, 0);

@@ -125,7 +125,8 @@ test('#1924 59번: 둘러보기와 설정 목록은 첫 화면 요청에서 빠�
             ? route.fulfill({json: {ok: true, subject: 'visual-audit-fake', handle: 'fixture'}})
             : route.fulfill({status: 401, json: {ok: false}}),
           '\\.(?:m?js|css)$': (route, url) => {
-            if (!route.request().frame().parentFrame()) requested.add(url.pathname);
+            const request = route.request();
+            if (!request.serviceWorker() && !request.frame().parentFrame()) requested.add(url.pathname);
             return route.continue();
           }
         }
@@ -2992,21 +2993,18 @@ test('#2122 공개 트리 수를 받기 전에는 0을 표시하지 않고 숫�
     });
     const publicValue = h.frame.locator('.home-count').filter({hasText:'내 공개 트리'}).locator('.home-count-value').last();
     await publicValue.waitFor({state:'visible',timeout:10000});
-    const before = await publicValue.evaluate(el => ({
-      value:el.textContent.trim(), y:el.closest('.home-count-line').getBoundingClientRect().top,
-      h:el.closest('.home-count-line').getBoundingClientRect().height
-    }));
-    assert.equal(before.value, '…', '공유 수를 받기 전에는 잘못된 0을 보이지 않는다');
+    const measure = el => {
+      const row = el.closest('.home-count-line').getBoundingClientRect();
+      return { value: el.textContent.trim(), x: row.x, y: row.y, width: row.width, height: row.height, right: el.getBoundingClientRect().right };
+    };
+    const { value: before, ...pendingPosition } = await publicValue.evaluate(measure);
+    assert.equal(before, '…', '공유 수를 받기 전에는 잘못된 0을 보이지 않는다');
     releaseShares();
     await h.frame.waitForFunction(() => [...document.querySelectorAll('#orbit')].some(node =>
       [...node.shadowRoot?.querySelectorAll('.home-count-value') || []].some(el => el.textContent.trim()==='2')), null, {timeout:10000});
-    const after = await publicValue.evaluate(el => ({
-      value:el.textContent.trim(), y:el.closest('.home-count-line').getBoundingClientRect().top,
-      h:el.closest('.home-count-line').getBoundingClientRect().height
-    }));
-    assert.equal(after.value, '2');
-    assert.equal(after.y, before.y, '서버 수신 후 숫자 줄이 위아래로 밀리지 않는다 (CLS 0)');
-    assert.equal(after.h, before.h);
+    const { value: after, ...readyPosition } = await publicValue.evaluate(measure);
+    assert.equal(after, '2');
+    assert.deepEqual(readyPosition, pendingPosition, '수신 뒤 숫자 줄과 숫자의 오른쪽 끝이 같은 자리에 있다');
   } finally {
     releaseShares?.();
     if (h) await close952(h);

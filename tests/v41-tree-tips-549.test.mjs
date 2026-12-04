@@ -422,10 +422,8 @@ test('#845 3단계 앞 창을 닫기로 확인한 뒤에만 새 큰 창을 연�
         page.on('pageerror', e => errors.push(String(e.message || e)));
         page.on('dialog', d => { nativeDialogs.push(d.message()); void d.dismiss().catch(() => {}); });
         await openWithFirstTree(page);
-        if (width === 390) {
-          await page.locator('[data-view="track32-bookshelf.html"]').first().evaluate(button => button.click());
-          await page.locator('#mobile-add').click({ timeout: 10000 });
-        } else await page.click('#write-menu');
+        if (width === 390) await page.locator('#mobile-add').evaluate(button => button.click());
+        else await page.click('#write-menu');
         const write = page.locator('#write-panel');
         const tree = page.locator('#tree-manager');
         const confirm = page.locator('#lt-close-confirm');
