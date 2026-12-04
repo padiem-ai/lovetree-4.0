@@ -366,7 +366,8 @@ export const SHARED_SCREEN_SOURCES = Object.freeze([
 
 // 화면에 들어갈 때 받는 전용 스타일은 해당 화면의 잡만 고른다.
 export const SCREEN_STYLE_OWNERS = Object.freeze({
-  'public/v41/community-explore.css': ['explore/settings']
+  'public/v41/community-explore.css': ['explore/settings'],
+  'public/v41/home.css': ['home']
 });
 
 // The ownership table is the only authority for cross-screen test files.

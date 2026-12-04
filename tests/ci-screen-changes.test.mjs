@@ -80,6 +80,16 @@ test('둘러보기 전용 스타일만 바뀌면 해당 화면 잡과 공통 잡
   assert.equal(pickJobs([...paths, 'public/v41/shell.css']), 'all');
 });
 
+test('첫 화면 전용 스타일만 바뀌면 첫 화면 잡을 고른다(#2175)', () => {
+  const paths = ['public/v41/home.css'];
+  assert.equal(pickScreens(paths), 'home');
+  assert.deepEqual(pickJobs(paths).split(','), [
+    'screen-board-b', 'screen-home', 'screen-home-followup', 'screen-shell',
+    'screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'
+  ]);
+  assert.equal(pickJobs([...paths, 'public/v41/shell.css']), 'all');
+});
+
 test('legacy-4.0 보관 파일은 화면 잡을 일으키지 않는다', async () => {
   const { selectScreens, selectJobs } = await import('../tools/ci/screen-changes.mjs');
   for (const file of ['legacy-4.0/main.js', 'legacy-4.0/views/book.js', 'legacy-4.0/README.md']) {

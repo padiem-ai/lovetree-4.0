@@ -159,7 +159,6 @@ html .header-actions #write-menu.primary-action:hover{
  box-shadow:0 0 0 2px var(--lt-stage),0 0 0 3px var(--lt-role-hover-border)
 }
 @media(max-width:650px){html .header-actions #write-menu.primary-action{font-size:14px}}
-body.home-existing.lt-fab-ok #mobile-add{display:none}
 /* 로그인·로그아웃 모두 같은 머리줄 테마 단추(#776 규칙) — 44px 원형, 값은 lt41.theme 공유. */
 #theme-toggle{width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--lt-gold);font-size:17px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
 #theme-toggle[hidden]{display:none}
@@ -308,7 +307,6 @@ html[data-v41-screen=book] .tools .ui-btn::after,html[data-v41-screen=board] hea
 .tree-tips{position:fixed;top:104px;right:20px;z-index:25;width:min(360px,calc(100% - 24px));display:grid;gap:10px;padding:18px 18px 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);box-shadow:0 18px 48px #0008;color:var(--lt-pearl)}
 .tree-tips[hidden]{display:none}
 /* #1378: 첫 화면의 크게 보기 재생 중에는 첫 트리 안내가 플레이어를 덮지 않습니다. */
-body.home-screen.lt-viewer-open .tree-tips{display:none}
 .tree-tips .tree-tips-step{margin:0;font-size:12px;font-weight:700;letter-spacing:var(--lt-track);color:var(--lt-gold)}
 .tree-tips h2{margin:0;font-size:18px;line-height:1.5}
 .tree-tips ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}
@@ -777,12 +775,8 @@ html[data-lt-theme=garden] .home-links .feedback-link:hover{color:var(--lt-ink)}
 }
 /* #1026: font swap에도 네 하단 링크가 2×2 고정 칸을 떠나지 않도록 배치한다. */
 @media(min-width:521px) and (max-width:650px), (min-width:521px) and (max-width:900px) and (max-height:520px){
- body.home-screen .home-links>.feedback-link:nth-child(n){width:auto;min-width:44px}
 }
 @media(max-width:520px){
- body.home-screen .home-links{flex-wrap:nowrap;align-self:flex-start;width:min(296px,calc(100vw - 94px));max-width:none;height:44px;margin-left:0;align-content:center;column-gap:10px;row-gap:0}
- body.home-screen .home-links a.feedback-link{display:inline-flex}
- body.home-screen .home-links .feedback-link{flex:0 0 auto;min-width:0;height:44px;min-height:44px;padding:2px 4px;font-size:13px;letter-spacing:0;white-space:nowrap;overflow:visible}
  /* 계정 글꼴 폭이 달라져도 오른쪽 단추가 수평으로 이동하지 않는다. */
  .app-header .account-slot{flex:0 0 56px;width:56px;justify-content:center}
 }
@@ -819,7 +813,7 @@ body.lt-journey .updates-card{display:none}
  body.lt-fab-ok[data-fab-lift="board"] .updates-card{bottom:calc(132px + env(safe-area-inset-bottom))}
  body.lt-fab-ok[data-fab-lift="network"] .updates-card{bottom:calc(224px + env(safe-area-inset-bottom))}}
 /* #1473: ??? ?? ? ????? ? ?? ?? ?? ?? ? ? ?? ??. */
-@media(min-width:781px) and (max-width:900px) and (max-height:520px){body.home-screen .updates-card{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 56px)}}
+@media(min-width:781px) and (max-width:900px) and (max-height:520px){}
  @media(max-width:520px){.updates-card-actions{margin-left:auto}.updates-card-actions button{position:relative;min-height:38px}.updates-card-actions button:last-child{min-width:38px}.updates-card-actions button::after{content:'';position:absolute;inset:-4px}.updates-card{padding:3px 3px 3px 12px;gap:8px;bottom:calc(max(10px, env(safe-area-inset-bottom)) + 66px)}body.lt-fab-ok .updates-card{bottom:calc(76px + env(safe-area-inset-bottom))}.updates-card-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 /* 창(모달·패널)이 열려 있으면 아래 고정 요소는 모두 숨는다 — 닫으면 저절로 돌아온다(의견 #26 점검). */
 body.lt-viewer-open .updates-card,body.lt-viewer-open .home-links,body.lt-viewer-open #toast,
@@ -830,7 +824,7 @@ body.lt-book-lightbox-open .home-links,body.lt-book-lightbox-open .updates-card{
 /* #1497 5번: 화면 안 크게 보기(.lt-lightbox — 책·서재 최근 순간)가 열린 동안에는 휴대폰 ＋ 단추·알림도 창 위에 뜨지 않게 숨긴다(창이 맨 위). 닫으면 돌아온다. */
 body.lt-book-lightbox-open #mobile-add,body.lt-book-lightbox-open #toast{display:none}
 /* #1284: 아래 링크가 본문 흐름으로 내려간 첫 화면에서는 새 소식 띠를 숫자판 위로 올린다. */
-@media(max-width:520px) and (min-height:841px){body.home-screen[data-member="in"] .updates-card,body.home-screen[data-member="in"].lt-fab-ok .updates-card{bottom:calc(132px + env(safe-area-inset-bottom))}}
+@media(max-width:520px) and (min-height:841px){}
 /* 짧은 알림은 창 밖에 둔다. 셸 창이 열려 있어도 로고·상단 메뉴를 덮지 않게 머리글 바로 아래 띠에 둔다(#1175). */
 body:has(dialog[open]) #toast{top:calc(68px + env(safe-area-inset-top));bottom:auto;left:14px;transform:none;max-width:calc(100% - 88px)}
 /* 780 이하는 머리글이 낮아진다 — 같은 띠에서 머리글 바로 아래에 붙인다(#1175). */
@@ -1515,7 +1509,6 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
 @media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
  html .app-header .header-actions,html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions{display:flex;gap:8px}
  html .app-header .header-actions>.account-slot,html body .app-header .header-actions>#write-menu{display:none}
- body.home-screen #stage>iframe{height:calc(100% - env(safe-area-inset-bottom))}
 }
 @media(min-width:781px) and (max-width:1000px) and (max-height:520px) and (orientation:landscape){
  .app-header>#header-overflow.is-open{width:min(520px,calc(100vw - 32px))}
@@ -1649,56 +1642,31 @@ html[data-lt-theme=garden] #cleanup-target-empty{border-color:var(--lt-line-pape
 }
 
 /* #1571: 첫 화면 아래 조작줄은 궤도 위에 겹치지 않고 자체 공간을 쓴다. */
-body.home-screen .home-links{
- position:fixed;left:16px;bottom:max(10px,env(safe-area-inset-bottom));
- z-index:24;gap:10px;margin:0;
-}
-body.home-screen .updates-card:not([hidden]){
- position:fixed;right:16px;bottom:62px;
- width:max-content;max-width:min(420px,calc(100% - 32px));margin:0;
-}
 @media(max-width:650px), (max-height:520px){
- body.home-screen .home-links{position:fixed;left:50%;right:auto;top:auto;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);margin:0;align-self:auto}
 }
-@media(max-width:650px){body.home-screen .home-links{translate:0 3px}}
+@media(max-width:650px){}
 @media(max-width:780px){
- body.home-screen .updates-card:not([hidden]){
-  left:16px;right:auto;bottom:calc(62px + env(safe-area-inset-bottom));width:calc(100% - 32px);max-width:420px;margin:0;
- }
 }
 /* #1826: 짧은 가로 화면은 알림 띠가 기록을 가린다. #1885: 브라우저 띠가 있는 짧은 휴대폰 세로 화면에서도 숫자 줄을 가리지 않는다.
    결정(대표 확인): 높이 500 이하 가로 화면은 알림 카드를 띄우지 않는다. 카드 틀·글·닫기 단추를 숨기고 '보기' 단추만 남긴다.
    '보기'는 기존 새 소식 창(openUpdates → updates-panel)을 연다. */
 @media(max-height:500px), (max-width:520px) and (max-height:840px){
- body.home-screen .updates-card:not([hidden]){
-  top:76px;bottom:auto;left:auto;right:16px;
-  width:auto;max-width:none;padding:0;gap:0;
-  background:none;border-color:transparent;box-shadow:none;
- }
- body.home-screen .updates-card-text,
- body.home-screen .updates-card-actions button:last-child{display:none}
 }
 /* #1951: 휴대폰 세로(폭 520 이하·높이 840 이하)에서 '보기'가 top:76px 로 위쪽 사진 띠에 걸렸다(390×740·360×800).
    머리줄 가운데 빈 자리(브랜드와 테마·메뉴 단추 사이)로 올린다. 머리줄 안이라 그 아래 프레임의 사진 띠와 겹칠 수 없고,
    사진 띠 크기는 그대로다. 오른쪽 120px = 메뉴 44 + 테마 44 + 사이·바깥 여백. 높이 38px 은 머리줄(57px) 가운데에 놓인다. */
 @media(max-width:520px) and (max-height:840px){
-  body.home-screen .updates-card:not([hidden]){top:9px;right:120px}
 }
 @media(max-width:520px){
  /* #1761: ＋ 단추와 겹치지 않게 좁은 화면의 간격·여백을 조금 줄이고, 누름 폭은 44px로 지킨다. */
- body.home-screen .home-links{gap:8px}
- body.home-screen .home-links .feedback-link{padding-inline:0;min-width:44px}
 }
 /* 첫 화면에서 쓰는 전체 로고를 휴대폰 공통 머리줄에 둔다. */
 @media(max-width:780px){.app-header .brand-word{display:inline-flex;align-items:center}}
 @media(max-width:390px){
- body.home-screen .app-header{--lt-head-outer:16px;padding-inline:16px}
 }
 
 /* #1571: 회원의 오래된 바닥 132px 규칙이 새 상대 배치를 끌어올리지 않게 한다. */
 @media(max-width:520px) and (min-height:841px){
- body.home-screen.lt-fab-ok[data-member="in"] .updates-card:not([hidden]){bottom:calc(62px + env(safe-area-inset-bottom))}
- body.home-screen.lt-fab-ok:not(.home-existing) .updates-card:not([hidden]){bottom:calc(76px + env(safe-area-inset-bottom))}
 }
 
 /* #1571: 알림 단추는 원래 38px 외형과 안쪽 여백을 유지한다.
@@ -1894,8 +1862,7 @@ html[data-lt-theme=garden] .notice-banner{background:var(--lt-paper);color:var(-
 @media(max-width:520px){.notice-banner{padding-inline:10px}.notice-banner-link{padding:0 9px;font-size:12px}#notices-panel .notices-surface{padding-inline:16px}.notice-item-date{display:none}}
 /* #1800: 높이 500 이하 가로 화면은 #1826으로 새 소식 '보기' 단추만 우측 위에 산다. 띠의 닫기·링크 단추가 그 단추 아래 깔려 눌 수 없었다(844×390 실측: 닫기 겹침 1517px²). '보기' 단추(오른쪽 16px + 카드 54.5px)와 겹치지 않는 폭만큼 띠의 오른쪽 여백을 비워 띠 단추를 왼쪽으로 옮긴다. #1826의 단추 자리는 그대로 둔다. */
 @media(max-height:500px){.notice-banner{padding-right:80px}}
-body.home-screen .home-links #notices-link{min-width:0}
-@media(max-width:520px){body.home-screen.lt-fab-ok .home-links{left:12px;transform:none}}
+@media(max-width:520px){}
 
 /* #1782: 새 버전 안내의 작은 닫기·보기 단추와 모바일 로고의 누름 영역만 넓힌다. */
 #updates-card button{position:relative}
@@ -1929,15 +1896,13 @@ html[data-lt-theme=garden] #community-panel .moments-menu-button{
 
 /* #1893: 짧은 회원 첫 화면에서는 숫자판 아래 브라우저 띠 여유를 남긴다. */
 @media(max-width:650px) and (max-height:840px) and (orientation:portrait){
- body.home-screen.home-existing[data-member="in"] #stage{--lt-home-count-inset:54px}
 }
 /* 세로로 긴 화면의 회원 알림 카드는 숫자판 아래에 둔다. */
 @media(max-width:780px) and (min-height:841px){
- body.home-screen.home-existing[data-member="in"] .updates-card:not([hidden]){bottom:calc(10px + env(safe-area-inset-bottom))}
 }
 /* #1887: 휴대폰 순간 목록이 열릴 때만 창을 화면 맨 위에 붙이고, 뒤쪽 머리줄은 잠시 숨긴다. 목록을 닫으면 원래대로 돌아간다.
    짧은 회원 첫 화면의 숫자판 아래 여유(#1893)도 목록이 화면을 덮는 동안은 두지 않는다 — 두면 창 아래에 빈 띠가 남는다. */
-@media(max-width:650px){body.lt-moment-index-open .app-header{visibility:hidden;pointer-events:none}body.lt-moment-index-open #stage{position:fixed;inset:0;width:100%;height:100dvh;min-height:0;z-index:80}body.home-screen.home-existing[data-member="in"].lt-moment-index-open #stage{--lt-home-count-inset:0px}}
+@media(max-width:650px){body.lt-moment-index-open .app-header{visibility:hidden;pointer-events:none}body.lt-moment-index-open #stage{position:fixed;inset:0;width:100%;height:100dvh;min-height:0;z-index:80}}
 
 /* #1443 2단계 방문하기 모드 — 머리줄 아래 44px 읽기 전용 방문 띠(영상/트리 위에는 올리지 않는다). */
 #owner-visit-band{position:fixed;top:var(--lt-stage-top,65px);left:0;right:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;background:var(--lt-role-bg);border-bottom:1px solid var(--lt-line);color:var(--lt-role-text-strong);z-index:4;font-size:12px}
