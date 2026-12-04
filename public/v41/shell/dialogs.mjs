@@ -237,6 +237,8 @@ export function createDialogs(deps) {
       const openedFromFrame = opener && typeof opener.contentWindow !== 'undefined' && opener.tagName === 'IFRAME';
       const target = panelReturnFocus(openedFromFrame ? null : opener, fallback);
       setTimeout(() => {
+        // 새 창이 이미 열렸으면 앞 창의 초점 복귀가 새 창의 초점을 빼앗지 않는다.
+        if (modalDialogs().some(other => other !== d)) return;
         if (openedFromFrame && focusIntoFrame(opener)) return;
         target?.focus?.();
       }, 0);
@@ -293,7 +295,8 @@ export function createDialogs(deps) {
     if (dialog.id === 'community-panel' && deps.openCommunity) return deps.openCommunity(dialog);
     if (!showModalOriginal) return dialog.showModal();
     const front = modalDialogs()[modalDialogs().length - 1] || null;
-    if (front && front !== dialog && !STACK_ALLOWED.has(dialog.id)) requestPanelClose(front.id, true);
+    // #2120: 미저장 확인이 끝나지 않았으면 앞 창을 남기고 새 큰 창도 열지 않는다.
+    if (front && front !== dialog && !STACK_ALLOWED.has(dialog.id) && !requestPanelClose(front.id, true)) return false;
     const result = showModalOriginal.call(dialog);
     // #978: 확인 물음이 떠 있는 중에 다른 창이 열리면 물음을 맨 위로 다시 올린다 —
     // 물음이 새 창 뒤에 가려지면 답할 수 없게 된다(브라우저 confirm 은 항상 맨 위였다).
@@ -309,7 +312,7 @@ export function createDialogs(deps) {
   function show(dialog) {
     if (!showOriginal) return dialog.show();
     const front = busyDialogs().filter(d => d !== dialog).pop() || null;
-    if (front && !STACK_ALLOWED.has(dialog.id)) requestPanelClose(front.id, true);
+    if (front && !STACK_ALLOWED.has(dialog.id) && !requestPanelClose(front.id, true)) return false;
     const result = showOriginal.call(dialog);
     // #1296: 비모달 창도 '창 열기'다 — 주소가 그대로인 기록 한 칸을 쌓아 뒤로 가기로 닫게 한다.
     if (dialog.id === 'updates-panel' && dialog.open && !dialogGuard) {

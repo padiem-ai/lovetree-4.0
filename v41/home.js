@@ -457,9 +457,10 @@ for(const button of centerButtons){
 function countItem(name,count,label,action){
  const node=document.createElement(action?'button':'span');node.className='home-count-item';
  const nameCell=document.createElement('span');nameCell.className='home-count-name';nameCell.textContent=name;
- const valueCell=document.createElement('span');valueCell.className='home-count-value';valueCell.textContent=formatCount(count);
+ const valueCell=document.createElement('span');valueCell.className='home-count-value';valueCell.textContent=count===null?'…':formatCount(count);
+ if(count===null)valueCell.setAttribute('aria-label','집계 확인 중');
  node.append(nameCell,' ',valueCell);
- if(action){node.type='button';node.setAttribute('aria-label',label);node.onclick=action;}
+ if(action){node.type='button';node.setAttribute('aria-label',label);node.onclick=action;if(count===null)node.disabled=true;}
  return node;
 }
 function showCount(key,items){
@@ -520,7 +521,8 @@ if(hasMoments){
  ]);
  showCount('trees',[
   {name:`내 트리`,count:momentList?.trees?.length||0,label:`내 트리 ${momentList?.trees?.length||0}개, 서재 전체 보기로 이동`,action:openTrees},
-  {name:`내 공개 트리`,count:0,label:`내 공개 트리 0개, 서재 공개만 보기로 이동`,action:openPublicTrees}
+  // #2122: 응답 전에는 0이라고 단정하지 않고 숫자 자리를 예약한다.
+  {name:`내 공개 트리`,count:null,label:'내 공개 트리 수 확인 중',action:openPublicTrees}
  ]);
  (async()=>{try{
   const answer=await fetch('/api/shares',{headers:{accept:'application/json'}});
@@ -562,7 +564,7 @@ infoStyle.textContent=`.home-add-top{margin-top:12px;font-size:15px;pointer-even
 .home-count[data-reserve][hidden]{display:block;visibility:hidden;min-height:var(--lt-home-count-reserve,88px)}
 .home-count-item{display:flex;align-items:baseline;justify-content:space-between;gap:4px;width:100%;min-width:0;white-space:nowrap}
 .home-count-name{color:var(--lt-muted);text-align:left}
-.home-count-value{color:var(--lt-pearl);font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
+.home-count-value{color:var(--lt-pearl);font-weight:700;font-variant-numeric:tabular-nums;text-align:right;min-width:4ch}
 .home-count button{font:inherit;font-size:13px;line-height:inherit;padding:0;border:0;background:none;cursor:pointer;pointer-events:auto;text-decoration:none}
 .home-count button:hover{text-decoration:underline;text-underline-offset:3px}
 .home-count button:focus-visible{outline:2px solid #e8b8c9;outline-offset:2px;border-radius:4px}
