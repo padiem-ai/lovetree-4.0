@@ -2103,5 +2103,7 @@ dialog[data-lt-panel=card][data-lt-news-overlay]>p.panel-note,
 dialog[data-lt-panel=card][data-lt-news-overlay]>.button-row,
 dialog[data-lt-panel=card][data-lt-news-overlay]>.updates-foot{flex:0 0 auto;padding-inline:24px}
 dialog[data-lt-panel=card][data-lt-news-overlay] .updates-version{padding:16px 24px}
+/* #2078: 덮개 테두리에 카드 테두리가 바로 붙어 선이 두 겹처럼 보이지 않게 카드 테두리를 두지 않는다. */
+dialog[data-lt-panel=card][data-lt-news-overlay] .updates-version{border:0}
 dialog[data-lt-panel=card][data-lt-news-overlay]::backdrop{background:var(--lt-dialog-backdrop);backdrop-filter:none}
 @media(max-width:520px){dialog[data-lt-panel=card][data-lt-news-overlay]>.panel-heading{padding:12px 18px 8px}}
