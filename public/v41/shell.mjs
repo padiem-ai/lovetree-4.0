@@ -23,6 +23,8 @@ import {readVisitMoodSwitch} from "./visit-mood.mjs";
 applyTryFromUrl(window);
 // #2015: 방문 분위기 시제품 스위치(visit-mood)는 방문(내 기기 저장 읽기 막힘)이 시작되기 전인 지금 한 번 읽어 둔다. 읽기만 한다.
 readVisitMoodSwitch(window);
+// #2078 7번: ☰ '시험 보기' 토글이 셸을 다시 불러오지 않고 스위치를 다시 읽을 때 쓰는 길(부팅 때와 같은 함수).
+window.LT41_READ_VISIT_MOOD=()=>readVisitMoodSwitch(window);
 
 const ctx=Object.create(null);
 // 모든 함수와 공유 상태를 먼저 연결한다(기존 함수 선언 호이스팅과 같은 순서).
