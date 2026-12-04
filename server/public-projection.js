@@ -1,5 +1,5 @@
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
-import { normalizePrefs } from '../src/domain.js';
+import { normalizePrefs } from '../public/v41/domain.mjs';
 
 export const PUBLIC_REACTION_KINDS = Object.freeze(['heart', 'like', 'love', 'laugh', 'wow', 'sad', 'angry']);
 export const PUBLIC_TREE_FIELDS = Object.freeze(['id', 'subject', 'title', 'openView', 'coverMomentId', 'coverDesign', 'coverMode', 'coverScene', 'createdAt', 'updatedAt', 'moments', 'paths']);

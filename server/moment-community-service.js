@@ -47,7 +47,7 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
  // 속도 제한은 공용 한 벌(server/rate-limit.js)로 — 커뮤니티 창구는 1분 창을 쓴다(#1073 B-19).
  const limiter=rateLimiter||createRateLimiter({now});
  const rate=(subjectId,kind,limit=20)=>limiter.rate([productId,'community',kind,subjectId].join('\0'),limit);
- const {publicMoment}=createSocialAccess({shareRepo,communityRepo,workspaceRepo,visibilityRepo,productId});
+ const {publicTree,publicMoment}=createSocialAccess({shareRepo,communityRepo,workspaceRepo,visibilityRepo,productId});
  // 순간 댓글 신고 저장 뒤 운영 알림(#2039). 신고한 사람의 종류로 대상층을 정하고, 뒤에서 보낸다.
  const notifyReportSaved=(subjectId,reportId)=>{if(!opsNotify||!reportId)return;void (async()=>{const audience=audienceForRole(admin?await admin.roleFor({productId,subjectId}):null);if(audience)await opsNotify.notify({kind:'report',audience,sourceId:'rp-'+reportId});})().catch(()=>{});};
  async function roleOf(subjectId){
@@ -59,6 +59,12 @@ export function createMomentCommunityService({communityRepo,shareRepo,workspaceR
   async stats({viewerSubjectId=null,shareId,momentId}){
    await publicMoment(shareId,momentId,viewerSubjectId);
    return projectPublicMomentStats(await communityRepo.momentStats({productId,shareId,momentId,viewerSubjectId}));
+  },
+  async statsForShare({viewerSubjectId=null,shareId}){
+   const {tree}=await publicTree(shareId,viewerSubjectId);
+   const momentIds=tree.moments.map(moment=>moment.id).filter(id=>ITEM_ID.test(id));
+   const stats=await communityRepo.momentStatsForIds({productId,shareId,momentIds,viewerSubjectId});
+   return momentIds.map(momentId=>({momentId,...projectPublicMomentStats(stats.get(momentId))}));
   },
   async react(subjectId,shareId,momentId,enabled,kind='heart'){
    // 순간 반응 종류는 ♡ 하나 — 다른 종은 트리 반응(7종)과 달리 받지 않는다.
@@ -111,6 +117,13 @@ export function createMomentCommunityHandler({authenticate,service,productId,fal
  }
  async function handle(request){
   const path=String(request?.path||''),method=request?.method||'GET';
+  const list=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/moments$/);
+  if(list){
+   if(method!=='GET')throw new ApiError(405,'method_not_allowed','이 요청을 지원하지 않아요.');
+   const who=await principal(request,false);
+   const stats=await service.statsForShare({viewerSubjectId:who?.subjectId??null,shareId:list[1]});
+   return {status:200,body:{stats},headers:NO_STORE};
+  }
   const base=path.match(/^\/api\/community\/shares\/([A-Za-z0-9_-]{20,64})\/moments\/([A-Za-z0-9_-]{1,80})/);
   if(!base)return null;
   const [,shareId,momentId]=base;

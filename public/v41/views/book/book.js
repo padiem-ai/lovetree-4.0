@@ -182,7 +182,7 @@ function momentContent(m,compact=false){const mark=m.first?'<span class="first-m
  if(m.synthetic)return v;
  // #627: 카드(책 페이지)에 확정된 꼬리표를 1~3개만 작게 보인다(노래 → 멤버 → 무대 순서, LTTagLine 한 벌).
  // 꼬리표가 없으면 원본 모양(감정 칩)을 그대로 둔다. 모듈이 늦으면 lt41-tagline-ready에서 한 번 다시 그린다.
- const _ltSrc=window.LTDEMO?window.LTDEMO.moments.find(x=>x.id===m.id):null;
+ const _ltSrc=rawBookMoment(m.id);
  const _ltTags=(window.LTTagLine&&_ltSrc)?window.LTTagLine.cardTags(_ltSrc.keywords):null;
  const _chips=_ltTags&&_ltTags.length?_ltTags.map(k=>`<span class="chip lt-tag-chip">${esc(k.value)}</span>`).join(''):m.keywords.map(k=>`<span class="chip">#${esc(k)}</span>`).join('');
  const info=`<div class="moment-title">${!m.url&&["photo","video","collage"].includes(m.kind)?`<h3>${esc(titleMainOf(m))}</h3>`:""}<p>${esc(dateOf(m.date))} · ${esc(m.emotion)} · ${esc(m.source)}</p><div class="chips">${_chips}</div></div>`;return v+info}
@@ -221,6 +221,16 @@ function connectionSummary(id){return LT59Model.connectionSummary(id,LTDEMO.mome
 let spreadsVersion=0,stepsMemo=null,stepsMemoVersion=-1,stepIndexMemo=null;
 const pageSteps=()=>{if(stepsMemo&&stepsMemoVersion===spreadsVersion)return stepsMemo;stepsMemo=LT59Model.pageSteps(SPREADS);stepsMemoVersion=spreadsVersion;stepIndexMemo=null;return stepsMemo};
 const stepIndex=()=>{const steps=pageSteps();if(!stepIndexMemo){stepIndexMemo=new Map();steps.forEach((step,i)=>{if(!stepIndexMemo.has(step.id))stepIndexMemo.set(step.id,i)})}return stepIndexMemo};
+let rawMomentsById,rawMomentsVersion=-1;
+function rawBookMoments(){
+ if(rawMomentsVersion!==spreadsVersion){
+  rawMomentsById=new Map();
+  for(const moment of LTDEMO.moments)if(!rawMomentsById.has(moment.id))rawMomentsById.set(moment.id,moment);
+  rawMomentsVersion=spreadsVersion;
+ }
+ return rawMomentsById;
+}
+const rawBookMoment=id=>rawBookMoments().get(id);
 const pageCount=()=>single()?pageSteps().length:SPREADS.length;
 const spreadOfPos=pos=>{if(!single())return pos;const step=pageSteps()[pos];return step?step.spread:0};
 const posOfMoment=id=>{const at=stepIndex().get(id);if(at===undefined)return 0;return single()?at:pageSteps()[at].spread};
@@ -259,7 +269,8 @@ function renderSpread(idx,focusId=null,land=true){
  const b=$('#branchTab');if(s.branch){b.hidden=false;const outs=LTDEMO.edges.filter(e=>e.kind==='parent'&&e.from===s.branch.source).length;b.innerHTML=`<span class="branch-icon" aria-hidden="true">⑂</span> 갈림길 ${outs}`;b.title=s.branch.label;b.setAttribute('aria-label',s.branch.label+' — 갈림길 선택');b.dataset.to=String(posOfMoment(s.branch.moment));b.dataset.focus=s.branch.moment}else b.hidden=true;
  const seen=focusId||(one?one.id:s.left.id);if(land||focusId){recent=recent.filter(id=>id!==seen);recent.push(seen);recent=recent.slice(-5)}
  setTimeout(()=>{if(focusId){document.querySelector(`[data-moment="${focusId}"]`)?.classList.add('focused')}if(land){(document.querySelector(`[data-moment="${focusId||(one?one.id:s.left.id)}"]`)||document.querySelector('.moment'))?.classList.add('landed')}},35);
- renderArchive();syncLensClone();markOverflowPages();machineState='IDLE';bookWrap.classList.remove('turning');
+ if($('#archivePanel').classList.contains('open'))renderArchive();
+ syncLensClone();markOverflowPages();machineState='IDLE';bookWrap.classList.remove('turning');
  if(phone&&(land||current!==previous))mobileContent.scrollTop=0;
  if(phone&&(land||focusId))window.scrollTo({top:0,behavior:'auto'});
  return true;
@@ -389,10 +400,9 @@ function isYouTubeUrl(raw){return !!youtubeId(raw)}
 
 /* Index */
 function renderArchive(){
- const steps=pageSteps();
- const orderOf=id=>steps.findIndex(s=>s.id===id)+1;
+ const order=stepIndex();
  $('#recentList').innerHTML=[...recent].reverse().map(id=>metadataFor(id)).filter(Boolean).map(m=>{
-  const n=orderOf(m.id);
+  const n=(order.get(m.id)??-1)+1;
   const tone=window.LT59Model?LT59Model.emotionTone(m.emotion):1;
   const thumb=branchThumb(m);
   return `<button type="button" class="journey-item${m.id===LTDEMO.get()?' current':''}" data-jump="${posOfMoment(m.id)}" data-focus="${esc(m.id)}"><span class="journey-thumb" data-tone="${tone}">${thumb==='?'?'':thumb}</span><span class="journey-node" aria-hidden="true"></span><span class="journey-text"><span class="journey-date">${n?`순간 ${n} · `:''}${esc(dateOf(m.date))}</span><span class="journey-title-row"><span class="journey-title">${esc(tocTitleOf(m))}</span></span>${m.emotion?`<span class="journey-emotion"><span class="emotion-dot" data-tone="${tone}" aria-hidden="true"></span>${esc(m.emotion)}</span>`:''}</span></button>`;
@@ -410,7 +420,7 @@ function closeArchive(){if(archiveByDisplay){
  try{parent.postMessage({type:globalThis.LT41_MSG.prefs,patch:{bookDisplay:'book'}},location.origin)}catch{}
  }
 const panel=$('#archivePanel');if(panel.classList.contains('open'))closeBookHistory(panel.id);panel.classList.remove('open');panel.inert=true;
-try{for(const id of ['overviewFlow','tocSpreads']){const box=document.getElementById(id);if(box)box.replaceChildren()}}catch{}
+window.__BOOK_USABILITY__?.clearToc?.();
 const opener=archiveOpener;archiveOpener=null;
 if(opener?.isConnected)requestAnimationFrame(()=>opener.focus({preventScroll:true}))}function openArchive(){archiveOpener=document.activeElement;renderArchive();const panel=$('#archivePanel');if(!panel.classList.contains('open'))recordBookOpen(panel.id);
 // #1757: 이어진 순간 창과 같은 경로로 연 단추를 알려 주면 닫을 때 그 단추로 초점이 돌아온다.
@@ -418,7 +428,20 @@ document.dispatchEvent(new CustomEvent('lt:view-overlay-opening',{detail:{overla
 panel.inert=false;panel.classList.add('open');window.__BOOK_USABILITY__?.renderToc?.();
 // 목차 아래의 닫기 단추에 초점을 주더라도 낮은 화면에서 목차 첫머리를 가리지 않는다.
 const card=panel.querySelector('.overview-card');if(card)card.scrollTop=0;
-$('#archiveClose')?.focus({preventScroll:true});const focusClose=()=>{const c=$('#archiveClose');if(c&&document.activeElement!==c)c.focus({preventScroll:true});return c&&document.activeElement===c};let tries=0;const focusTimer=setInterval(()=>{if(!panel.classList.contains('open')||tries++>30||focusClose())clearInterval(focusTimer)},100)}$('#book-display-inline')?.addEventListener('click',e=>{
+ const close=$('#archiveClose');
+ const focusArchive=()=>{
+  if(panel.contains(document.activeElement))return true;
+  close?.focus({preventScroll:true});
+  return panel.contains(document.activeElement);
+ };
+ if(!focusArchive()){
+  let tries=0;
+  const focusTimer=setInterval(()=>{
+   if(!panel.classList.contains('open')||tries++>30||focusArchive())clearInterval(focusTimer);
+  },100);
+ }
+}
+$('#book-display-inline')?.addEventListener('click',e=>{
  const choice=e.target.closest('[data-book-display]')?.dataset.bookDisplay;
  if(!choice)return;
  paintInlineBookDisplay(choice);

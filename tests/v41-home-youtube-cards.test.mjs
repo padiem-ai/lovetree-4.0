@@ -13,6 +13,7 @@ import '../public/v41/html-escape.mjs'; // A-15: 글자 막기 정본을 vm 에�
 // vm으로 직접 불러 쓴다(docs/TESTING.md — 동작은 함수 호출로). 예시·공유·파일 기록은 기존 규칙 그대로다.
 
 const scope = { LT41_MSG: MSG,window: {}, URL, URLSearchParams, LTYouTubeId: globalThis.LTYouTubeId, LTEscapeHtml: globalThis.LTEscapeHtml};
+vm.runInNewContext(readFileSync(new URL('../public/v41/media-rules.js', import.meta.url), 'utf8'), scope);
 vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8'), scope);
 const media = scope.window.LTMedia;
 

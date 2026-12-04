@@ -520,7 +520,7 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
       return { label: close.getAttribute('aria-label'), visible: r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight };
     });
     assert.deepEqual(closeTop, { label: '닫기', visible: true }, '새 소식 창 머리의 닫기 ×가 스크롤과 무관하게 보이고 aria-label은 닫기다');
-    await page4.evaluate(() => { const p = document.getElementById('updates-panel'); if (p) p.scrollTop = p.scrollHeight; });
+    await page4.evaluate(() => { const p = document.querySelector('#updates-panel .updates-surface'); if (p) p.scrollTop = p.scrollHeight; });
     await page4.waitForTimeout(300);
     const closeBottom = await page4.evaluate(() => {
       const rows = [...document.querySelectorAll('#updates-panel .updates-foot button')];

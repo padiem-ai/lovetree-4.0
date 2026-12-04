@@ -107,6 +107,7 @@ const STAGES = [
 ];
 
 const mediaScope = { LT41_MSG: MSG, window: {}, URL, URLSearchParams, LTYouTubeId: globalThis.LTYouTubeId, LTEscapeHtml: escapeHtml };
+vm.runInNewContext(read('public/v41/media-rules.js'), mediaScope);
 vm.runInNewContext(read('public/v41/media-preview.js'), mediaScope);
 const media = mediaScope.window.LTMedia;
 
@@ -145,6 +146,7 @@ test('#1060 남은 자리도 같은 단계 옵션으로 정본을 부른다(주�
     'book-model': 'public/v41/views/book/book-model.js',
     book: 'public/v41/views/book/book.js',
     'community-moments': 'public/v41/community-moments.mjs',
+    'community-moment-preview': 'public/v41/community-moment-preview.mjs',
     graph: 'public/v41/views/graph/graph.js',
     'media-preview': 'public/v41/media-preview.js',
   };
@@ -152,7 +154,7 @@ test('#1060 남은 자리도 같은 단계 옵션으로 정본을 부른다(주�
     const code = read(path).split('\n').filter((line) => !line.trim().startsWith('//')).join('\n');
     assert.doesNotMatch(code, /https:\/\/i\.ytimg\.com/, `${name}: ytimg 주소 글자를 직접 만들지 않는다`);
   }
-  assert.match(read(files['community-moments']), /youtubeStageThumbUrl\(videoId,'hqdefault'\)/, '둘러보기 포스터는 hq 옵션');
+  assert.match(read(files['community-moment-preview']), /youtubeStageThumbUrl\(videoId,'hqdefault'\)/, '둘러보기 포스터는 hq 옵션');
   assert.match(read(files.graph), /youtubeStageThumbUrl\(key, 'hqdefault'\)/, '그래프는 세로 구분 없이 hq 옵션');
 });
 
@@ -161,6 +163,7 @@ test('#1060 일반 스크립트 정본: 첫 그리기부터 주소가 들어간�
   // 보드가 싣는 일반 스크립트 정본을 먼저 실행한다(모듈 대기·다시 채우기 없음).
   vm.runInNewContext(read('public/v41/youtube-id.js'), scope);
   assert.equal(scope.LTYouTubeId.youtubeStageThumbUrl(ID, 'hqdefault'), `https://i.ytimg.com/vi/${ID}/hqdefault.jpg`);
+  vm.runInNewContext(read('public/v41/media-rules.js'), scope);
   vm.runInNewContext(read('public/v41/media-preview.js'), scope);
   const media = scope.window.LTMedia;
   const html = media.markup(`https://www.youtube.com/watch?v=${ID}`, '제목', null, 'm1', { source: 'server', owned: true });

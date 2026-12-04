@@ -64,8 +64,19 @@ addEventListener('message',e=>{if(e.data&&e.data.type==='lt41-tags')(window.__ta
 </script>
 <iframe src="/v41/views/track58-pinboard.html" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>`;
 
-async function openHost(browser, url, { width = 1440, height = 900 } = {}) {
+async function openHost(browser, url, { width = 1440, height = 900, theme, fixtureVideo = false } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+  if (theme) await context.addInitScript(theme => localStorage.setItem('lt41.theme', theme), theme);
+  if (fixtureVideo) {
+    await context.route('**/*', route => {
+      const target = new URL(route.request().url());
+      if (target.pathname === '/api/youtube/oembed') return route.fulfill({ status: 200, json: { title: '시험 영상' } });
+      if (target.origin === new URL(url).origin) return route.continue();
+      if (target.hostname === 'i.ytimg.com') return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="black"/></svg>' });
+      if (target.hostname === 'www.youtube-nocookie.com') return route.fulfill({ contentType: 'text/html', body: '<title>시험 영상</title>' });
+      return route.abort();
+    });
+  }
   const problems = [];
   const page = await context.newPage();
   page.on('pageerror', (e) => problems.push('pageerror: ' + String(e).slice(0, 300)));
@@ -823,4 +834,139 @@ test('#1538 실제 보드에서 초기 배열 참조와 세 QA 스냅샷을 유�
     await browser.close();
     await new Promise(resolve => server.close(resolve));
   }
+});
+
+
+test('#2076 보드 카드와 상세 창', { skip: REQUIRE ? false : skip, timeout: 120000 }, async t => {
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
+  const tree = chainTree(8);
+  tree.moments.forEach((moment, i) => {
+    moment.date = '2026-01-' + String(i + 10);
+    moment.url = i % 2 ? 'https://youtu.be/dQw4w9WgXcQ' : 'https://www.youtube.com/shorts/dQw4w9WgXcQ';
+  });
+  let browser, server;
+  const waitForBoardCardsToSettle = frame => frame.evaluate(async () => {
+    const motions = [...document.querySelectorAll('#cardLayer .card')].flatMap(card => card.getAnimations());
+    await Promise.allSettled(motions.filter(m => Number.isFinite(m.effect?.getComputedTiming().endTime)).map(m => m.finished));
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  try {
+    server = await serve({ '/__host-2076-view.html': hostHTML(tree) });
+    browser = await chromium.launch({ headless: true });
+    for (const theme of ['night', 'garden']) {
+      const { context, page, frame } = await openHost(browser,
+        'http://127.0.0.1:' + server.address().port + '/__host-2076-view.html', { theme, fixtureVideo: true });
+      try {
+        page.setDefaultTimeout(10000);
+        await frame.evaluate(async () => {
+          const { applyViewAccessibility } = await import('/v41/view-a11y.mjs');
+          applyViewAccessibility(document, window);
+        });
+        const first = frame.locator('.card[data-id="m8"]');
+        const second = frame.locator('.card[data-id="m7"]');
+        const detail = frame.locator('#detail.open');
+        const activeId = id => frame.waitForFunction(id => document.activeElement?.dataset.id === id, id);
+        const positions = () => frame.evaluate(() => ({
+          transform: document.querySelector('.boardWorld').style.transform,
+          boardWidth: document.querySelector('#viewport').clientWidth,
+          cards: [...document.querySelectorAll('#cardLayer .card')].map(card => {
+            const box = card.getBoundingClientRect();
+            const media = card.querySelector('.lt-yt-preview')?.getBoundingClientRect();
+            return [card.dataset.id, box.x, box.y, box.width, box.height, media?.width, media?.height];
+          })
+        }));
+        await t.test('1 썸네일과 재생은 크게 보기, 제목·날짜·카드 빈 곳은 상세 — ' + theme, async () => {
+          await first.locator('.lt-yt-preview img').evaluate(img => img.decode());
+          assert.ok(await first.locator('.lt-yt-preview img').evaluate(img => img.naturalWidth > 0));
+          for (const selector of ['.lt-yt-preview', '[data-lt-play]']) {
+            const trigger = first.locator(selector);
+            if (selector === '[data-lt-play]') await trigger.press('Enter');
+            else await trigger.click();
+            try {
+              await frame.locator('.lt-lightbox iframe').waitFor({ timeout: 8000 });
+              assert.equal(await detail.count(), 0);
+            } finally {
+              const closer = frame.locator('.lt-lightbox-close');
+              if (await closer.isVisible()) await closer.click();
+              await frame.locator('.lt-lightbox').waitFor({ state: 'detached' });
+            }
+          }
+          for (const selector of ['.cardTitle', '.cardMeta', '.cardBody']) {
+            if (selector === '.cardBody') {
+              const point = await first.locator(selector).evaluate(body => {
+                const { left, top, right, bottom } = body.getBoundingClientRect();
+                for (let y = bottom - 3; y > top; y -= 4) for (let x = right - 3; x > left; x -= 4) {
+                  if (document.elementFromPoint(x, y) === body) return { x, y };
+                }
+                return null;
+              });
+              assert.ok(point, '카드 본문의 글자 없는 부분을 찾는다');
+              await page.mouse.click(point.x, point.y);
+            } else await first.locator(selector).click();
+            await detail.waitFor();
+            assert.equal(await detail.locator('#dTitle').innerText(), tree.moments[7].title);
+            await frame.locator('#detailClose').click();
+            await activeId('m8');
+          }
+        });
+
+        await t.test('2 다른 카드, 보드 빈 곳, Esc와 초점 복귀 — ' + theme, async () => {
+          await first.locator('.cardTitle').click();
+          await second.locator('.cardTitle').click();
+          assert.equal(await detail.locator('#dTitle').innerText(), tree.moments[6].title);
+          const blank = await frame.evaluate(() => {
+            const viewport = document.querySelector('#viewport');
+            const rect = viewport.getBoundingClientRect();
+            for (let y = rect.bottom - 12; y > rect.top; y -= 30) {
+              const x = rect.left + 8;
+              const target = document.elementFromPoint(x, y);
+              if (viewport.contains(target) && !target.closest('.card,button,a')) return { x, y };
+            }
+            return null;
+          });
+          assert.ok(blank, '보드의 빈 자리를 찾는다');
+          await page.mouse.click(blank.x, blank.y);
+          await detail.waitFor({ state: 'detached' });
+          await activeId('m7');
+          await first.focus();
+          await first.press('Enter');
+          await detail.waitFor();
+          await page.keyboard.press('Escape');
+          await detail.waitFor({ state: 'detached' });
+          await activeId('m8');
+        });
+
+        await t.test('3 상세를 여닫아도 카드 위치와 영상 크기가 같다 — ' + theme, async () => {
+          await page.mouse.move(1, 1);
+          await waitForBoardCardsToSettle(frame);
+          const before = await positions();
+          await first.locator('.cardTitle').click();
+          await detail.waitFor();
+          await page.mouse.move(1, 1);
+          await waitForBoardCardsToSettle(frame);
+          assert.deepEqual(await positions(), before);
+          const panel = await detail.boundingBox();
+          assert.ok(panel.x >= before.boardWidth, '상세 판은 영상이 있는 보드 바깥에 놓인다');
+          const covered = await frame.evaluate(() => {
+            const cards = [...document.querySelectorAll('#cardLayer .card')];
+            return cards.some(card => {
+              const media = card.querySelector('.lt-yt-preview')?.getBoundingClientRect();
+              if (!media) return false;
+              return cards.some(other => {
+                const rect = other.getBoundingClientRect();
+                return other !== card && rect.left < media.right - 1 && rect.right > media.left + 1 &&
+                  rect.top < media.bottom - 1 && rect.bottom > media.top + 1;
+              });
+            });
+          });
+          assert.equal(covered, false, '다른 카드가 영상 썸네일에 겹치지 않는다');
+          await frame.locator('#detailClose').click();
+          await page.mouse.move(1, 1);
+          await waitForBoardCardsToSettle(frame);
+          assert.deepEqual(await positions(), before);
+        });
+
+      } finally { await context.close(); }
+    }
+  } finally { await closeAll(() => browser?.close(), () => server && closeServer(server)); }
 });

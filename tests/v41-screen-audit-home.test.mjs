@@ -62,7 +62,7 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
       const rows=[...n.querySelectorAll('.home-count-item')].map(item=>{
         const label=item.querySelector('.home-count-name'),value=item.querySelector('.home-count-value');
         const lr=label.getBoundingClientRect(),vr=value.getBoundingClientRect(),ls=doc.defaultView.getComputedStyle(label),vs=doc.defaultView.getComputedStyle(value);
-        return {name:label.textContent,value:value.textContent,left:lr.left-br.left,right:br.right-vr.right,gap:vr.left-lr.right,dy:Math.abs(lr.top-vr.top),labelColor:ls.color,valueColor:vs.color,muted:ls.getPropertyValue('--lt-muted').trim(),pearl:vs.getPropertyValue('--lt-pearl').trim(),weight:parseInt(vs.fontWeight),numeric:vs.fontVariantNumeric,nowrap:vs.whiteSpace};
+        const ir=item.getBoundingClientRect();return {targetHeight:ir.height,targetWidth:ir.width,top:ir.top,bottom:ir.bottom,labelTop:lr.top,labelBottom:lr.bottom,name:label.textContent,value:value.textContent,left:lr.left-br.left,right:br.right-vr.right,gap:vr.left-lr.right,dy:Math.abs(lr.top-vr.top),labelFont:parseFloat(ls.fontSize),valueFont:parseFloat(vs.fontSize),labelColor:ls.color,valueColor:vs.color,muted:ls.getPropertyValue('--lt-muted').trim(),pearl:vs.getPropertyValue('--lt-pearl').trim(),weight:parseInt(vs.fontWeight),numeric:vs.fontVariantNumeric,nowrap:vs.whiteSpace};
       });
       return {label:b.textContent.trim(),count:n.hidden?'':lines.join('|'),x:r.x,y:r.y,w:r.width,h:r.height,btnH:br.height,inner:n.hidden?null:nr.top-br.bottom,font:parseFloat(doc.defaultView.getComputedStyle(n).fontSize),widthDiff:Math.abs(nr.width-br.width),rows};
     });
@@ -73,7 +73,7 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
   try{
     for(const theme of ['night','garden'])for(const [width,height] of [[390,844],[1440,900]])for(const kind of ['guest','empty','member']){
       const member=kind==='member',signedIn=kind!=='guest';
-      const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'no-preference'});
+      const ctx=await browser.newContext({viewport:{width,height},hasTouch:width===390,reducedMotion:'no-preference'});
       try{
         await ctx.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.tips.firstTree','1')},theme);
         await ctx.route('**/*',r=>{
@@ -166,11 +166,15 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
         check(groups.every(g=>g.btnH>=44),key+' 단추 누름 높이 44px 이상 '+JSON.stringify(groups.map(g=>[g.label,g.btnH])));
          check(JSON.stringify(groups.map(g=>g.count))===JSON.stringify(member?['순간 14|정리 전 3','모두의 트리 17|모두의 순간 1.2k','내 트리 3|내 공개 트리 1']:['',(signedIn?'':'예시 ')+'모두의 트리 17|모두의 순간 1.2k','']),key+' 숫자 귀속');
         for(const g of groups.filter(g=>g.count)){
-          const countGap = width===390 ? g.inner===0 : g.inner>=4&&g.inner<=6;
+          const countGap = width===390 ? g.inner===0 : member ? g.inner===2 : g.inner>=4&&g.inner<=6;
+          const minTarget=width===390||!member?44:24;
+          check(g.rows.every(row=>row.targetHeight>=minTarget&&row.targetWidth>=minTarget),key+' 숫자 누름 영역 '+minTarget+'px 이상');
+          if(g.rows.length===2){const [a,b]=g.rows;check(a.bottom<=b.top,key+' 숫자 두 줄 누름 영역 겹침 0');if(width===1440&&member)check(b.labelTop-a.labelBottom>=4&&b.labelTop-a.labelBottom<=6,key+' 숫자 글자 사이 4~6px');}
           check(countGap&&g.font>=12&&g.widthDiff<=1,key+' 숫자 표 폭·간격 '+JSON.stringify(g));
           for(const row of g.rows){
             check(Math.abs(row.left)<=1&&Math.abs(row.right)<=1&&row.gap>=3&&row.dy<=1&&row.nowrap==='nowrap',key+' 이름 왼쪽·숫자 오른쪽·한 줄 '+JSON.stringify(row));
-            check(row.weight>=700&&row.numeric.includes('tabular-nums')&&row.valueColor!==rose&&row.valueColor===(theme==='night'?'rgb(245, 241, 233)':'rgb(64, 53, 54)')&&row.labelColor===(theme==='night'?'rgb(155, 152, 166)':'rgb(111, 96, 90)'),key+' 숫자 굵기·색·고정폭 '+JSON.stringify(row));
+            if(width>=1440)check(row.labelFont>=14&&row.valueFont>=14,key+' 숫자 글자 14px 이상 '+JSON.stringify(row));
+            check(row.weight>=700&&row.numeric.includes('tabular-nums')&&row.valueColor!==rose&&row.valueColor===(theme==='night'?'rgb(245, 241, 233)':'rgb(64, 53, 54)')&&row.labelColor===(width>=1440?row.valueColor:theme==='night'?'rgb(155, 152, 166)':'rgb(111, 96, 90)'),key+' 숫자 굵기·색·고정폭 '+JSON.stringify(row));
           }
         }
         for(let i=1;i<groups.length;i++){

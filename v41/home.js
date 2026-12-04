@@ -1,4 +1,5 @@
 import {createHomeHistory} from './home-history.mjs';
+import {openDialog,closeDialog,isDialogBackdrop} from '../public/v41/dialog-host.mjs';
 import { MSG, isShellMessage } from '../public/v41/frame-messages.mjs';
 // #586: 첫 화면 문서는 src/styles.css 를 읽지 않는다(vite가 styles-*.css link를 주입해 궤도 그림자의
 // 스타일 재계산이 프레임당 수십 ms가 걸렸다). 그림자가 쓰는 --ui 토큰은 v41/home.html 의 style에 둔다.
@@ -182,6 +183,10 @@ function closeHomeViewer(){
  const restoreFocus=()=>{const active=shadow.activeElement;const movedElsewhere=active&&active!==shadow.host&&active!==document.body&&!viewer.contains(active)&&active!==opener&&!active.classList?.contains('recent-open');if(movedElsewhere){viewerFocusObserver?.disconnect();return;}const target=opener?.isConnected?opener:shadow.querySelector('.recent-open');target?.focus?.();};
  restoreFocus();
  viewerFocusObserver=new MutationObserver(restoreFocus);viewerFocusObserver.observe(shadow,{childList:true,subtree:true});
+ // #2079: 다시 배치할 때 잠시 숨은 궤도 카드가 보이면 같은 카드로 초점을 돌린다.
+ // 다른 곳으로 옮긴 초점은 기존 복귀 함수가 그대로 보호한다.
+ const orbitCard=opener?.closest('.card');
+ if(orbitCard)viewerFocusObserver.observe(orbitCard,{attributes:true,attributeFilter:['class']});
  viewerFocusTimer=setTimeout(()=>{viewerFocusObserver?.disconnect();viewerFocusObserver=null;},3000);
 }
 function paintHomeViewer(moment){
@@ -319,7 +324,7 @@ if(hasMoments)actionsRow?.setAttribute('data-inline','');
 // '순간 목록' → 궤도의 목록 창(전체). 둘러보기 → 기존 community. '어떻게 쓰나요'(#635)는 같은 첫 화면의 안내 패널(orbit-dialog·showModal 틀)을 연다.
 const momentsButton=byDo('moments');if(momentsButton)momentsButton.onclick=()=>orbit?.index?.('all');
 const communityButton=byDo('community');if(communityButton)communityButton.onclick=()=>bridge.actions.community();
-const guideButton=byDo('guide');if(guideButton)guideButton.onclick=openGuide;
+const guideButton=byDo('guide');if(guideButton)guideButton.onclick=()=>openGuide();
 // 2026-11-14 대표 결정: 로그인한 첫 화면 셋째 단추 '내 트리'는 내 트리 목록(책장)으로 간다.
 const treesButton=byDo('trees');if(treesButton)treesButton.onclick=()=>bridge.actions.navigate('trees');
 // #635: '어떻게 쓰나요' 안내 패널 — 기존 패널 틀(orbit-dialog·showModal·닫기 단추·포커스 되돌리기)을 그대로 쓴다.
@@ -327,6 +332,7 @@ const treesButton=byDo('trees');if(treesButton)treesButton.onclick=()=>bridge.ac
 let motionPaused=false;
 const guideDialog=document.createElement('dialog');
 guideDialog.className='orbit-dialog';
+guideDialog.setAttribute('data-lt-news-overlay','');
 /* #635 PR B: guideStyle의 모든 규칙은 #guidePanel로 적힌다 — id가 없으면 패딩·테마 규칙이 통째로 무시됐다(내용이 테두리에 붙은 원인). */
 guideDialog.id='guidePanel';
 guideDialog.setAttribute('aria-label','어떻게 쓰나요');
@@ -339,9 +345,10 @@ const guideStyle=document.createElement('style');
 guideStyle.textContent=`#guidePanel{word-break:keep-all}#guidePanel .guide-body{padding:42px;max-width:620px;margin:0 auto}#guidePanel h2{margin:0 0 18px;font-size:26px;outline:none;width:fit-content;max-width:100%}/* #662: 제목 상자가 창 폭을 통째로 차지해 닫기 단추 영역과 포개졌다 — 글자 폭만큼만. */.guide-list{margin:0;padding:0;list-style:none;counter-reset:guide;display:grid;gap:12px}.guide-list li{counter-increment:guide;display:flex;gap:12px;align-items:baseline;font-size:15px;line-height:1.7;color:#d9d2e2}.guide-list li::before{content:counter(guide);flex:0 0 auto;min-width:26px;min-height:26px;display:inline-grid;place-items:center;border:1px solid #615364;border-radius:50%;color:#e8b8c9;font-size:12px}#guidePanel .detail-buttons{margin-top:24px;justify-content:flex-end}/* 처리방침·약관 링크(2026-11-16): 단추 줄 아래 작은 글씨, 새 창. 누름 영역 44px. */#guidePanel .guide-policy{margin-top:18px;display:flex;gap:16px;justify-content:center}#guidePanel .guide-policy a{min-height:44px;display:inline-flex;align-items:center;font-size:14px;letter-spacing:.04em;color:#a99fb5;text-decoration:underline;text-underline-offset:3px}:host([data-lt-theme=garden]) #guidePanel .guide-policy a{color:var(--lt-muted)}:host([data-lt-theme=garden]) #guidePanel{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line)}:host([data-lt-theme=garden]) #guidePanel h2{color:var(--lt-ink)}:host([data-lt-theme=garden]) .guide-list li{color:var(--lt-muted)}:host([data-lt-theme=garden]) .guide-list li::before{border-color:var(--lt-gold-line);color:var(--lt-gold-ink)}:host([data-lt-theme=garden]) #guidePanel .detail-buttons button{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line)}:host([data-lt-theme=garden]) #guidePanel .primary-cta{background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary)}:host([data-lt-theme=garden]) #guidePanel .close{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line)}`;
 shadow.append(guideStyle);
 let guideOpener=null;
-function openGuide(){
- guideOpener=shadow.activeElement;
- guideDialog.showModal();
+function openGuide(fromMenu=false){
+ guideOpener=fromMenu?null:(shadow.activeElement||guideButton);
+ if(!guideOpener){try{const d=parent.document;guideOpener=d.activeElement?.tagName==='IFRAME'?null:d.activeElement;if(!guideOpener||guideOpener===d.body||!guideOpener.getClientRects().length)guideOpener=d.getElementById('account-avatar')?.getClientRects().length?d.getElementById('account-avatar'):d.getElementById('mobile-more');}catch{}}
+ openDialog(guideDialog);
  orbit?.motion?.set?.(true);
  /* #635 PR B: 처음 포커스는 닫기 단추가 아니라 패널 제목으로 둔다 — 닫기에 프로그램 포커스가 가면
     마우스·터치로 열어도 두꺼운 포커스 테두리가 바로 보였다. 제목(tabindex=-1)은 테두리가 없고,
@@ -350,12 +357,12 @@ function openGuide(){
 }
 guideDialog.addEventListener('close',()=>{guideOpener?.focus?.();orbit?.motion?.set?.(motionPaused);});
 guideDialog.addEventListener('click',e=>{
- if(e.target===guideDialog){guideDialog.close();return;}/* 바깥 누르면 닫는다(공통 틀) */
+ if(e.target===guideDialog){if(isDialogBackdrop(guideDialog,e))closeDialog(guideDialog);return;}/* 바깥 누르면 닫는다(공통 틀) */
  const b=e.target.closest('button');if(!b)return;
- if(b.dataset.do==='guide-close')guideDialog.close();
+ if(b.dataset.do==='guide-close')closeDialog(guideDialog);
  /* 로그아웃이면 첫 단추와 같은 로그인 안내, 로그인했으면 가운데 순간 추가와 같은 창을 연다(#1942 30번 — 로그인한 회원도 로그인 안내로 보냈다). */
- else if(b.dataset.do==='guide-new'){guideDialog.close();if(loggedIn)bridge.actions.requestMoment(confirmedTreeZero?'new':'add');else bridge.actions.start();}
- else if(b.dataset.do==='guide-community'){guideDialog.close();bridge.actions.community();}
+ else if(b.dataset.do==='guide-new'){closeDialog(guideDialog);if(loggedIn)bridge.actions.requestMoment(confirmedTreeZero?'new':'add');else bridge.actions.start();}
+ else if(b.dataset.do==='guide-community'){closeDialog(guideDialog);bridge.actions.community();}
 });
 // #481 L10: lt41-login-focus는 보내는 쪽이 없는 고아 수신기였다(셸에 postMessage 없음) —
 // 그 수신기와, 그 수신기만 쓰던 loginFocusButton 추적을 함께 지운다.
@@ -553,9 +560,9 @@ infoStyle.textContent=`.home-add-top{margin-top:12px;font-size:15px;pointer-even
 .home-count{display:block;font-size:12px;line-height:15px;min-height:32px;white-space:nowrap;color:var(--lt-muted)}
 .home-count-line{display:block;min-height:15px;line-height:15px}
 /* #1446: 두 줄이 붙어 보이지 않게 2px 띄운다. */
-.home-count-line + .home-count-line{margin-top:2px}
+.home-count-line + .home-count-line{margin-top:var(--lt-home-count-row-gap,2px)}
 .home-count[hidden]{display:none}
-.home-count[data-reserve][hidden]{display:block;visibility:hidden;min-height:88px}
+.home-count[data-reserve][hidden]{display:block;visibility:hidden;min-height:var(--lt-home-count-reserve,88px)}
 .home-count-item{display:flex;align-items:baseline;justify-content:space-between;gap:4px;width:100%;min-width:0;white-space:nowrap}
 .home-count-name{color:var(--lt-muted);text-align:left}
 .home-count-value{color:var(--lt-pearl);font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
@@ -580,10 +587,20 @@ homeDesign1571.textContent=`
 .center .actions[data-inline] .home-action-group{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0;max-width:none}
 .center .actions[data-inline] .home-action-group>.subtleBtn{width:100%;height:44px}
 .home-count{min-height:0;font-size:12px;line-height:1.25}
-.home-count-line{display:flex;align-items:center;min-height:44px;line-height:1.25}
+.home-count-line{display:flex;align-items:center;min-height:var(--lt-home-count-target,44px);line-height:1.25}
 .home-count-line:empty{display:none}
-.home-count-item{min-height:44px;align-items:center}
-.home-count button{box-sizing:border-box;min-height:44px;font-size:13px}
+.home-count-item{min-height:var(--lt-home-count-target,44px);align-items:center}
+.home-count button{box-sizing:border-box;min-height:var(--lt-home-count-target,44px);font-size:13px}
+/* #2136: 숫자 줄의 글자만 넓은 화면에서 읽기 쉽게 한다. 이름과 줄 자리는 그대로 둔다. */
+@media(min-width:1440px){
+ .home-count,.home-count button{font-size:14px}
+ .home-count-name,.home-count-value{color:var(--lt-pearl)}
+ .home-count-name{font-weight:600}
+}
+@media(pointer:fine){
+ .center .actions[data-inline] .home-action-group{gap:2px}
+ .actions[data-inline] :is(.home-count-line,.home-count-item,.home-count button){line-height:20px}
+}
 @media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
  .center .actions .home-action-group,.center .actions[data-inline] .home-action-group{gap:0}
  .home-count-line + .home-count-line{margin-top:0}
@@ -668,7 +685,7 @@ addEventListener('message',event=>{
  }
  // 2026-11-16 계정 메뉴 정리: 셸 계정 메뉴의 '어떻게 쓰나요'가 이 메시지로 같은 안내 패널을 연다.
  // 이미 열려 있을 때 showModal을 다시 부르면 InvalidStateError가 나므로 열려 있으면 무시한다.
- else if(type===MSG.openGuide){if(!guideDialog.open)openGuide();}
+ else if(type===MSG.openGuide){if(!guideDialog.open)openGuide(true);}
 });
 // #776 규칙: 테마는 머리줄 #theme-toggle 하나로 통일 — 첫 화면 ◐ 빠른 단추는 두지 않는다.
 // 로그아웃은 내 순간이 없으므로 '순간 목록' 입구도 두지 않는다(예시 카드는 '감상 예시' 안내 그대로).

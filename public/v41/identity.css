@@ -644,3 +644,11 @@ html[data-lt-theme=garden] .lt-bg-item:hover,html[data-lt-theme=garden] .lt-bg-i
 
 /* #1535: visible even when the entry module cannot mount. */
 #lt-deploy-recovery{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:var(--lt-bg,#000)}
+/* #2078: 그림자 루트의 사용 안내도 소식 카드의 공통 모양과 같은 값을 쓴다. */
+dialog[data-lt-news-overlay]{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(902px,94vw);max-width:calc(100vw - 16px);height:fit-content;max-height:88dvh;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card);background:var(--lt-stage);color:var(--lt-pearl);box-shadow:0 18px 60px #0009;overflow:auto;scroll-padding-top:76px}
+/* #463·#2078: 흐림 없이 단색 반투명 바탕만 쓴다(다른 덮개와 같은 값). */
+dialog[data-lt-news-overlay]::backdrop{background:var(--lt-dialog-backdrop,rgba(3,3,7,.85))}
+dialog[data-lt-news-overlay] .close{width:44px;height:44px;border-radius:50%;font-size:24px;flex-shrink:0}
+@media(max-width:520px){dialog[data-lt-news-overlay]{width:100vw;max-width:none;height:100dvh;max-height:100dvh;border:0;border-radius:0}}
+/* 안내의 제목과 닫기 단추는 본문을 읽는 동안도 같은 자리에 둔다. */
+dialog[data-lt-news-overlay]>.guide-body{overflow:visible}

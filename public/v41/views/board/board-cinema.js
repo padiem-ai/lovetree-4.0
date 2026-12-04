@@ -10,7 +10,6 @@
     if (cinema) return;
     cinema = true;
     $('#detail').classList.remove('open');
-    syncBoardPush();
     $('#cinemaOverlay').classList.add('active');
     $('#cinemaTitle').classList.add('show');
     $('#finalCTA').classList.remove('show');

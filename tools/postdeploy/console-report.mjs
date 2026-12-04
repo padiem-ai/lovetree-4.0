@@ -59,6 +59,17 @@ export function isIgnorableConsoleError(text) {
   return false;
 }
 
+// i.ytimg.com 썸네일 404 — 실제로 지워진 영상과 가짜 주소 모두에서 나고, 화면은 대체 그림으로 처리한다.
+// 주소와 상태가 확실한 이 줄만 '알려진 것'으로 세고, 다른 404·페이지 오류는 그대로 실패다(#운영 점검).
+export function isYoutubeThumbnail404(text, source) {
+  if (!/^Failed to load resource/i.test(String(text))) return false;
+  if (!/status of 404\b/.test(String(text))) return false;
+  try {
+    const url = new URL(String(source || ''));
+    return url.hostname === 'i.ytimg.com' && /^\/vi\/[\w-]+\//.test(url.pathname);
+  } catch { return false; }
+}
+
 export function createConsoleReport() {
   const entries = [];
   let stage = '페이지 열기';
@@ -74,7 +85,9 @@ export function createConsoleReport() {
     const storageSkipped = previewSkippedConsoleErrors(consoleErrors.map(entry => entry.line), target);
     // 원래 줄로 판정하고, 내보내는 값에서만 주소와 민감한 글자를 가린다.
     const ignored = new Set(storageSkipped);
-    const fatalConsole = new Set(consoleErrors.filter(entry => !isIgnorableConsoleError(entry.line) && !ignored.has(entry.line)));
+    const thumbnail404 = consoleErrors.filter(entry => isYoutubeThumbnail404(entry.text, entry.source));
+    const fatalConsole = new Set(consoleErrors.filter(entry => !isIgnorableConsoleError(entry.line) && !ignored.has(entry.line)
+      && !isYoutubeThumbnail404(entry.text, entry.source)));
     const failures = entries.filter(entry => entry.kind === 'pageerror' || fatalConsole.has(entry)).map(entry => ({
       kind: entry.kind === 'pageerror' ? '페이지 오류' : '콘솔 오류',
       screen: screenName(entry.pageUrl),
@@ -97,12 +110,14 @@ export function createConsoleReport() {
       status: failures.length ? 'fail' : 'pass',
       detail: failures.length
         ? `콘솔 ${fatalConsole.size}건 / 페이지 오류 ${pageErrors.length}건`
-        : `콘솔 오류 0 (무시 ${consoleErrors.length - fatalConsole.size}건)`,
+        : `콘솔 오류 0 (무시 ${consoleErrors.length - fatalConsole.size - thumbnail404.length}건${thumbnail404.length ? `, 썸네일 404 ${thumbnail404.length}건` : ''})`,
       storageSkipped: storageSkipped.length,
       data: {
         consoleErrors: [...fatalConsole].slice(0, 20).map(cleanLine),
         pageErrors: report.pageErrors.slice(0, 20),
-        consoleWarnings: report.warnings.slice(0, 20)
+        consoleWarnings: report.warnings.slice(0, 20),
+        thumbnail404Count: thumbnail404.length,
+        consoleThumbnail404: thumbnail404.slice(0, 20).map(cleanLine)
       },
       report,
       printFailures(log = console.log) {
