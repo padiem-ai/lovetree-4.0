@@ -125,6 +125,9 @@ test('#1924 59번: 둘러보기와 설정 목록은 첫 화면 요청에서 빠�
             ? route.fulfill({json: {ok: true, subject: 'visual-audit-fake', handle: 'fixture'}})
             : route.fulfill({status: 401, json: {ok: false}}),
           '\\.(?:m?js|css)$': (route, url) => {
+            // #2128이 들인 서비스 워커(sw.js)가 내는 요청에는 프레임이 없다(frame()이 던진다).
+            // 첫 화면의 모듈 요청 셈이 아니라 그대로 통과시킨다(#2147).
+            if (route.request().serviceWorker()) return route.continue();
             if (!route.request().frame().parentFrame()) requested.add(url.pathname);
             return route.continue();
           }
