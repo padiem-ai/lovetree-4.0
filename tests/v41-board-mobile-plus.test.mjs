@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './helpers/close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { serve } from './helpers/screen-audit.mjs';
@@ -49,8 +50,8 @@ async function measureAtContentEnd(browser, base, { width, height }) {
       const f = document.getElementById('view'); const d = f?.contentDocument;
       return !!f && !f.hidden && d?.documentElement?.dataset.v41Screen === 'board' && d.querySelectorAll('#cardLayer .card[data-id]').length === 5;
     }, null, { timeout: 25000 });
-    await page.waitForTimeout(1200);
     const frame = await (await page.locator('#view').elementHandle()).contentFrame();
+    await frame.waitForFunction(() => document.documentElement.dataset.ltBoardView === 'ready', null, { timeout: 12000 });
     const fr = await page.locator('#view').boundingBox();
     const plus = await page.evaluate(() => {
       for (const id of ['mobile-add', 'write-menu']) {
@@ -72,7 +73,7 @@ async function measureAtContentEnd(browser, base, { width, height }) {
       vp.scrollTop = max;
       return { max, boardScroll: vp.classList.contains('board-scroll') };
     });
-    await page.waitForTimeout(400);
+    await frame.waitForFunction(() => { const vp = document.getElementById('viewport'); return Math.abs(vp.scrollTop - Math.max(0, vp.scrollHeight - vp.clientHeight)) <= 1; }, null, { timeout: 5000 });
     const m = await frame.evaluate(P => {
       const vp = document.getElementById('viewport');
       const V = vp.getBoundingClientRect();
@@ -96,8 +97,9 @@ test('#1919 360×800 밤: 판을 맨 아래까지 내리면 떠 있는 ＋가 �
   if (skip) assert.fail(String(skip));
   const server = await serve();
   const base = 'http://127.0.0.1:' + server.address().port;
-  const browser = await chromium.launch({ headless: true });
+  let browser;
   try {
+    browser = await chromium.launch({ headless: true, args: ['--lt-rare-ac-2049'] });
     const { plus, meta, m, errors } = await measureAtContentEnd(browser, base, { width: 360, height: 800 });
     assert.ok(plus && plus.id === 'mobile-add', '떠 있는 ＋ 단추가 보인다(쓰기 가능한 내 기록)');
     assert.ok(meta.boardScroll, '휴대폰은 보드 세로 스크롤 판이다');
@@ -106,21 +108,76 @@ test('#1919 360×800 밤: 판을 맨 아래까지 내리면 떠 있는 ＋가 �
     assert.ok(m.count > 0, '카드 단추를 찾았다');
     assert.equal(m.area, 0, '내용 끝에서 ＋와 겹치는 카드 단추가 없다 — ' + m.label + ' (넓이 ' + m.area + ')');
     assert.deepEqual(errors, [], '페이지 오류가 없다');
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(()=>browser?.close(),()=>closeServer(server)); }
+});
+
+test('#2049 보드 스크롤 뒤 늦은 배치가 지금 위치를 되돌리지 않는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(String(skip));
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  const measurements=[], failures=[];
+  const repeats=Number(process.env.LT_RARE_AC_REPEAT || 1)*2;
+  try {
+    browser=await chromium.launch({headless:true,args:['--lt-rare-ac-2049']});
+    const tree=makeTree(5);
+    const ctx=await browser.newContext({viewport:{width:360,height:800},reducedMotion:'reduce',locale:'ko-KR'});
+    try {
+      await ctx.addInitScript(()=>{localStorage.setItem('lt41.theme','night');localStorage.setItem('lt41.tips.firstTree','1');});
+      await ctx.route('**/*',r=>{
+        const u=new URL(r.request().url());
+        if(u.hostname==='i.ytimg.com')return r.fulfill({contentType:'image/svg+xml',body:SVG});
+        if(u.origin!==base)return r.abort();
+        if(u.pathname==='/api/workspace')return r.fulfill({json:{revision:1,state:{version:1,trees:[tree],prefs:{theme:'night'}},subject:'fixture-account',writeSubjectBound:true}});
+        if(u.pathname.startsWith('/api/')||u.pathname.startsWith('/auth/'))return r.fulfill({json:{ok:true,items:[],groups:[],shares:[],assets:[],visibility:'public',discover:false}});
+        return r.continue();
+      });
+      const page=await ctx.newPage();
+      await page.goto(base+'/v41/?account=1#my/board?tree='+encodeURIComponent(tree.id),{waitUntil:'load'});
+      await page.waitForFunction(()=>window.LT41?.writable===true && document.getElementById('view')?.contentDocument?.querySelectorAll('#cardLayer .card[data-id]').length===5,null,{timeout:25000});
+      const frame=await (await page.locator('#view').elementHandle()).contentFrame();
+      await frame.waitForFunction(()=>document.documentElement.dataset.ltBoardView==='ready' && document.getElementById('viewport').scrollHeight>document.getElementById('viewport').clientHeight,null,{timeout:12000});
+      for(let i=0;i<repeats;i++){
+        await frame.evaluate(()=>{document.getElementById('fitBtn').click()});
+        await frame.waitForFunction(()=>document.getElementById('viewport').scrollTop===0,null,{timeout:3000});
+        const probe=await frame.evaluate(()=>{
+          const vp=document.getElementById('viewport'),max=vp.scrollHeight-vp.clientHeight;
+          const card=document.querySelector('#cardLayer .card[data-id]');
+          const rect=()=>{const r=card.getBoundingClientRect();return [r.x,r.y+vp.scrollTop,r.width,r.height].map(x=>Math.round(x*100)/100)};
+          const before=rect();
+          vp.scrollTop=max;
+          const scrolled=vp.scrollTop;
+          // 늦은 시작 자리 계산과 아직 전달되지 않은 scroll 사건을 같은 작업에서 재현한다.
+          if(typeof boardStartView!=='function')throw Error('boardStartView unavailable');
+          boardStartView();
+          const after=rect();
+          return {max,scrolled,at:vp.scrollTop,before,after};
+        });
+        measurements.push(probe);
+        if(probe.max<=0||Math.abs(probe.scrolled-probe.max)>1||Math.abs(probe.at-probe.max)>1||JSON.stringify(probe.before)!==JSON.stringify(probe.after))failures.push({i,...probe});
+      }
+      await frame.evaluate(()=>document.getElementById('fitBtn').click());
+      const reset=await frame.evaluate(()=>document.getElementById('viewport').scrollTop);
+      assert.equal(reset,0,'전체 보기 단추는 처음 자리로 이동한다');
+    } finally {await ctx.close();}
+  } finally {await closeAll(()=>browser?.close(),()=>closeServer(server));}
+  console.log('RARE_C '+JSON.stringify({total:measurements.length,fail:failures.length,first:measurements[0],last:measurements.at(-1),examples:failures.slice(0,2)}));
+  assert.deepEqual(failures,[]);
 });
 
 test('#1919 1440×900 밤: 판을 맨 아래까지 내려도 추가 단추가 카드 단추를 가리지 않는다(내용 끝 겹침 0)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
   if (skip) assert.fail(String(skip));
   const server = await serve();
   const base = 'http://127.0.0.1:' + server.address().port;
-  const browser = await chromium.launch({ headless: true });
+  let browser;
   try {
+    browser = await chromium.launch({ headless: true, args: ['--lt-rare-ac-2049'] });
     const { plus, m, errors } = await measureAtContentEnd(browser, base, { width: 1440, height: 900 });
     assert.ok(plus, '추가 단추가 보인다(쓰기 가능한 내 기록)');
     assert.ok(m.count > 0, '카드 단추를 찾았다');
     assert.equal(m.area, 0, '내용 끝에서 추가 단추(' + plus.id + ')와 겹치는 카드 단추가 없다 — ' + m.label + ' (넓이 ' + m.area + ')');
     assert.deepEqual(errors, [], '페이지 오류가 없다');
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(()=>browser?.close(),()=>closeServer(server)); }
 });
 
 // #1919 2(2차): 휴대폰 보드 — 카드의 '뒤로' 단추 위로 떠 오는 ＋가 그 단추를 가리면 ＋가 비켜 단추를 누를 수 있다.
