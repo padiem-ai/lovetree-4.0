@@ -104,7 +104,7 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
           if(phone){
             assert.deepEqual(geometry.header.map(({id})=>id),['theme-toggle','mobile-more'],key);
             assert.deepEqual(labels,[member?'시험 계정':'로그인','첫 화면','둘러보기','서재','트리','보드','책','지도','＋ 순간 추가',
-              ...(member?['내 소식']:[]),'새 소식','공지','의견 보내기','어떻게 쓰나요','개인정보 처리방침','이용약관',...(member?['로그아웃']:[])],key);
+              ...(member?['내 소식']:[]),'새 소식','공지','의견 보내기','어떻게 쓰나요','시험 보기 꺼짐 · 켜기','개인정보 처리방침','이용약관',...(member?['로그아웃']:[])],key);
           } else if(member){
             await avatar.click();
             assert.equal(await menu.isHidden(),true,key);
