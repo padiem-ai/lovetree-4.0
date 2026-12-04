@@ -182,6 +182,10 @@ function closeHomeViewer(){
  const restoreFocus=()=>{const active=shadow.activeElement;const movedElsewhere=active&&active!==shadow.host&&active!==document.body&&!viewer.contains(active)&&active!==opener&&!active.classList?.contains('recent-open');if(movedElsewhere){viewerFocusObserver?.disconnect();return;}const target=opener?.isConnected?opener:shadow.querySelector('.recent-open');target?.focus?.();};
  restoreFocus();
  viewerFocusObserver=new MutationObserver(restoreFocus);viewerFocusObserver.observe(shadow,{childList:true,subtree:true});
+ // #2079: 다시 배치할 때 잠시 숨은 궤도 카드가 보이면 같은 카드로 초점을 돌린다.
+ // 다른 곳으로 옮긴 초점은 기존 복귀 함수가 그대로 보호한다.
+ const orbitCard=opener?.closest('.card');
+ if(orbitCard)viewerFocusObserver.observe(orbitCard,{attributes:true,attributeFilter:['class']});
  viewerFocusTimer=setTimeout(()=>{viewerFocusObserver?.disconnect();viewerFocusObserver=null;},3000);
 }
 function paintHomeViewer(moment){
