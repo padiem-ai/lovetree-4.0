@@ -6,7 +6,7 @@
 import {waitForShownScreen} from './helpers/visible-frame.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { closeAll, closeServer } from './helpers/close-all.mjs';
 import { openShellState } from './helpers/shell-states.mjs';
@@ -104,6 +104,25 @@ test('#463 흐림(blur)·반투명 겹침을 쓰지 않는다(2026-11-08 대표)
 // ─── 이슈 970: 빈 화면(순간 0개)을 실제 화면에서 본다(390·1440) ───
 // 로그인 계정에 순간이 0개(트리 0개)면 빈 안내와 다음 할 일 단추가 화면 안에 보이고,
 // 단추를 누르면 맞는 창(첫 트리 만들기 여정)이 열린다. 운영 API·운영 계정 없이 가짜 작업장만 쓴다.
+test('#463 public/v41 CSS는 backdrop-filter에 none만 쓴다', () => {
+  const root = new URL('../public/v41/', import.meta.url);
+  const files = readdirSync(root, { recursive: true }).filter(file => file.endsWith('.css'));
+  assert.ok(files.length > 0);
+  const remaining = [];
+  for (const file of files) {
+    const path = 'public/v41/' + file.replaceAll('\\', '/');
+    const css = read(path).replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\r\n]/g, ' '));
+    const declarations = /(?:^|[;{}])\s*((?:-webkit-)?backdrop-filter)\s*:\s*([^;{}]*)/gi;
+    for (const match of css.matchAll(declarations)) {
+      if (/^none(?:\s*!\s*important)?$/i.test(match[2].trim())) continue;
+      const offset = match.index + match[0].indexOf(match[1]);
+      const line = css.slice(0, offset).split('\n').length;
+      remaining.push(`${path}:${line} ${match[1]}: ${match[2].trim()}`);
+    }
+  }
+  assert.deepEqual(remaining, []);
+});
+
 // LT_970_REQUIRE=1 일 때 실행(CI 화면 잡 — 건너뜀=실패).
 const REQUIRE970 = process.env.LT_970_REQUIRE === '1';
 let chromium970, skip970 = false;
@@ -122,8 +141,7 @@ test('#463 열린 공용 확인 창과 책 덮개에는 흐림이 없다', { ski
     const board = await openShellState(browser, origin, { screen: 'board' });
     try {
       const frame = board.page.frameLocator('#view');
-      // #2110 뒤에는 새 판이 '날짜순'으로 열린다 — '내 배치'로 바꾼 뒤에 배치 초기화 단추가 보인다(#2126 시험의 흐림 검사 뜻은 그대로).
-      await frame.locator('[data-board-mode="mine"]').click();
+      await frame.locator('[data-board-mode=mine]').click();
       await frame.locator('#boardResetOrderBtn').click();
       const confirm = frame.locator('#lt-confirm[open]');
       await confirm.waitFor();
