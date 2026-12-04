@@ -821,6 +821,10 @@ jobs:
             npx playwright install --with-deps chromium
           fi
           node -e "import('playwright-core').then(()=>console.log('playwright-core 확인')).catch(e=>{console.error(e.message);process.exit(1)})"
+      # Refs #1924: 서버·프록시·화면 기한과 실제 재시도 안내를 한 번에 확인한다.
+      - name: 시간 제한 순서 브라우저 시험(Refs #1924)
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: node --test --test-concurrency=1 tests/timeout-order-1924.test.mjs
       - name: 정리 창·아래 ＋ 단추 동작 시험(건너뜀=실패 — #970)
         env:
           LT_970_REQUIRE: '1'

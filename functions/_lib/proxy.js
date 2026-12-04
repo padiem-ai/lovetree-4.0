@@ -251,7 +251,10 @@ async function readWithDeadline(upstream, { limit, timedOut, cancel }) {
   return merged;
 }
 
-export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs = 15_000, maxResponseBytes, retryDelayMs = 1_500, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+// #1924: 서버가 먼저 끝나게 프록시의 대기 시간을 35초·미디어 65초로 둔다.
+export const DEFAULT_PROXY_TIMEOUT_MS = 35_000;
+export const DEFAULT_PROXY_LONG_TIMEOUT_MS = 65_000;
+export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs = DEFAULT_PROXY_TIMEOUT_MS, longTimeoutMs = DEFAULT_PROXY_LONG_TIMEOUT_MS, maxResponseBytes, retryDelayMs = 1_500, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   return async function onRequest({ request, env }) {
     const incoming = new URL(request.url);
     const media = incoming.pathname === '/api/media' || MEDIA_ITEM.test(incoming.pathname) || ADMIN_CUSTOMER_MEDIA.test(incoming.pathname);
@@ -311,7 +314,7 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
       expired = true;
       controller.abort();
       cancel.current?.();
-    }, Math.max(0, media ? Math.max(timeoutMs, 60_000) : timeoutMs));
+    }, Math.max(0, media ? Math.max(timeoutMs, longTimeoutMs) : timeoutMs));
     const timedOut = () => expired;
 
     try {
