@@ -1,7 +1,8 @@
 /* #2015: the nameplate shares the existing fixed visitor band. */
 body.lt-header-visitor #lt-visitor-caption.lt-visit-plate:not([hidden]){
  display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:0 10px;min-height:50px;
- border-bottom:1px solid var(--lt-line);
+ /* #2015: 구분선은 기존 50px 안전 여백을 늘리지 않는다. */
+ border-bottom:0;box-shadow:inset 0 -1px var(--lt-line);
 }
 body.lt-header-visitor #lt-visitor-caption.lt-visit-plate.has-owner:not([hidden]){grid-template-columns:minmax(0,1fr) auto auto auto}
 body.lt-header-visitor #lt-visitor-caption.lt-visit-plate>.lt-plate-words{grid-area:1/1;display:flex;align-items:center;gap:8px;min-width:0;white-space:normal;overflow:hidden}
