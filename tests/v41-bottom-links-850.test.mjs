@@ -1,4 +1,5 @@
 import { bottomLinkContrast } from './helpers/bottom-link-contrast.mjs';
+import { closeAll, closeServer } from './helpers/close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -325,9 +326,10 @@ test('#1743 방문 안내 줄의 댓글·반응 단추는 44px 누름 영역을 
   const { fixtureTree, SHARE_ID, FRAME_ITEMS_FN, overlapArea } = await import('./helpers/shell-states.mjs');
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({ headless: true });
+  let browser;
   const rows = [];
   try {
+    browser = await chromium.launch({ headless: true });
     for (const [width, height] of [[390, 844], [844, 390], [1440, 900]]) for (const theme of ['night', 'garden']) {
       const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', locale: 'ko-KR' });
       await ctx.addInitScript(value => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
@@ -348,7 +350,17 @@ test('#1743 방문 안내 줄의 댓글·반응 단추는 44px 누름 영역을 
         return json(200, { ok: true, items: [], shares: [] });
       });
       const page = await ctx.newPage();
+      const showLoading = (width === 1440 && theme === 'night') || (width === 390 && theme === 'garden');
+      let resumeStats = () => {};
       try {
+        if (showLoading) {
+          const statsGate = new Promise(resolve => { resumeStats = resolve; });
+          await page.route('**/api/community/shares/' + SHARE_ID + '/stats', async route => {
+            if (route.request().frame() !== page.mainFrame()) return route.fallback();
+            await statsGate;
+            return route.fulfill({ json: { ok: true, stats: {} } });
+          });
+        }
         await page.goto(`${origin}/v41/#visit/${SHARE_ID}/book`, { waitUntil: 'domcontentloaded' });
         await page.waitForSelector('#lt-visitor-caption > button', { state: 'visible', timeout: 20000 });
         await page.waitForFunction(() => {
@@ -390,16 +402,41 @@ test('#1743 방문 안내 줄의 댓글·반응 단추는 44px 누름 영역을 
         assert.deepEqual(frameOverlaps, [], `${width}×${height} ${theme}: 안쪽 화면과 겹침`);
         assert.equal(metrics.theme, theme);
         await page.locator('#lt-visitor-caption > button').click();
-        assert.equal(await page.locator('#community-preview').evaluate(element => element.open), true);
-        rows.push({ width, height, theme, button: metrics.button, overlap: 0, clicked: true });
+        const preview = page.locator('#community-preview[open]');
+        await preview.waitFor({ state: 'visible', timeout: 10000 });
+        let loading = null;
+        if (showLoading) {
+          await preview.getByText('댓글과 반응을 불러오는 중이에요.', { exact: true }).waitFor({ state: 'visible', timeout: 10000 });
+          loading = await preview.evaluate(dialog => {
+            const style = getComputedStyle(dialog);
+            const backdrop = getComputedStyle(dialog, '::backdrop');
+            return {
+              paddingTop: parseFloat(style.paddingTop),
+              paddingLeft: parseFloat(style.paddingLeft),
+              height: dialog.getBoundingClientRect().height,
+              blur: backdrop.backdropFilter,
+              background: backdrop.backgroundColor
+            };
+          });
+          assert.ok(loading.paddingTop > 0 && loading.paddingLeft > 0, '댓글 대기 창 안쪽에 여백이 있다');
+          assert.ok(loading.height >= 120, '댓글 대기 창은 최소 높이를 지킨다');
+          assert.equal(loading.blur, 'none', '댓글 대기 창 뒤를 흐리게 하지 않는다');
+          if (CAPTURE_DIR) {
+            mkdirSync(CAPTURE_DIR, { recursive: true });
+            await page.screenshot({ path: path.join(CAPTURE_DIR, ['visit-loading', width, theme].join('-') + '.png') });
+          }
+          resumeStats();
+          await preview.locator('.community-preview-body').waitFor({ state: 'visible', timeout: 10000 });
+        }
+        rows.push({ width, height, theme, button: metrics.button, overlap: 0, clicked: true, loading });
       } finally {
+        resumeStats();
         await ctx.close();
       }
     }
   } finally {
     console.log('#1743 방문 안내 단추', JSON.stringify(rows));
-    await browser.close();
-    await new Promise(ok => server.close(ok));
+    await closeAll(() => browser?.close(), () => closeServer(server));
   }
 });
 
