@@ -10,6 +10,7 @@
 // - #1487: 트리 0개 첫 화면의 덮개·추가 입구, 로그인 확인 중 서재 주소의 첫 그림.
 // LT_HOME_952_REQUIRE=1 일 때 실행(CI 화면 잡 — 건너뜀=실패).
 import test from 'node:test';
+import { closeAll } from './helpers/close-all.mjs';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
@@ -696,6 +697,30 @@ test('#1088 가운데 카드 누름은 화면 이동 없이 크게 보기를 연
   } finally { await browser.close(); }
 });
 
+// #2049: 닫기 이력과 실제 배치가 끝나고 연속 두 프레임의 탭 순서가 같아야 한다.
+async function waitOrbitTabOrder952(frame) {
+  const deadline=Date.now()+10000;
+  while(Date.now()<deadline){
+    await frame.waitForFunction(()=>globalThis.__LT_ORBIT_TEST__?.canvasSettled()&&!history.state?.ltHomeOverlay&&!document.documentElement.dataset.ltHomePanel,null,{timeout:Math.max(1,deadline-Date.now())});
+    const stable=await frame.evaluate(async()=>{
+      const snapshot=()=>{
+        const orbit=globalThis.__LT_ORBIT_TEST__,root=document.querySelector('#orbit')?.shadowRoot;
+        if(!orbit?.canvasSettled()||!root||history.state?.ltHomeOverlay||document.documentElement.dataset.ltHomePanel)return null;
+        return [...root.querySelectorAll('.card .surface')].filter(el=>el.tabIndex>=0&&el.getClientRects().length&&getComputedStyle(el).visibility==='visible').map(el=>el.closest('.card').dataset.id).join('|');
+      };
+      const before=snapshot();
+      if(!before)return false;
+      for(let i=0;i<2;i++){
+        await new Promise(resolve=>requestAnimationFrame(resolve));
+        if(snapshot()!==before)return false;
+      }
+      return true;
+    });
+    if(stable)return;
+  }
+  assert.fail('배치와 탭 순서 안정화 조건이 충족되지 않았다');
+}
+
 test('#1088 2단계 떠 있는 카드도 그 자리에서 크게 보기', { skip: REQUIRE952 ? false : skip952, timeout: 180000 }, async () => {
   if (skip952) assert.fail(skip952);
   const at = '2026-11-20T00:00:00.000Z';
@@ -706,7 +731,7 @@ test('#1088 2단계 떠 있는 카드도 그 자리에서 크게 보기', { skip
   tree.moments[0].whyNext = '다음에 이어 볼 이유';
   for (let i = 1; i < 8; i += 1) tree = addMoment(tree, { title: '순간 ' + i, note: '', emotion: '설렘', date: '2026-11-20', url: '' }, tree.moments[0].id, at);
   const workspace = { revision: 1, state: { version: 1, trees: [tree], prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: at };
-  const browser = await chromium952.launch({ headless: true });
+  const browser = await chromium952.launch({ headless: true, args: ['--lt-rare-b-2049'] });
   try {
     const h = await boot952(browser, { member: true, width: 1440, routes: { '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }) } });
     try {
@@ -740,6 +765,7 @@ test('#1088 2단계 떠 있는 카드도 그 자리에서 크게 보기', { skip
 
       const surface = frame.locator('.card.video .surface').first();
       const label = await surface.evaluate(el => el.getAttribute('aria-label') || '');
+      const openerId = await surface.evaluate(el => el.closest('.card').dataset.id);
       const expectedTitle = await surface.evaluate(el => el.closest('.card').querySelector('.caption span').firstChild.textContent);
       assert.ok(expectedTitle, '대상 영상 카드 제목');
       await frame.waitForFunction(() => globalThis.__LT_ORBIT_TEST__?.canvasSettled());
@@ -774,15 +800,20 @@ test('#1088 2단계 떠 있는 카드도 그 자리에서 크게 보기', { skip
       await h.page.keyboard.press('Escape');
       const focused = await frame.evaluate(() => document.querySelector('#orbit').shadowRoot.activeElement?.getAttribute('aria-label') || '');
       assert.equal(focused, label, '떠 있는 카드로 초점 복귀');
+      // 늦은 화면 배치가 닫기 직후 들어와도 실제 탭 순서가 준비된 뒤 왕복한다.
+      await frame.evaluate(() => dispatchEvent(new Event('resize')));
+      await waitOrbitTabOrder952(frame);
+      assert.equal(await frame.evaluate(() => document.querySelector('#orbit').shadowRoot.activeElement?.closest('.card')?.dataset.id),openerId,'재배치 뒤에도 열었던 카드로 초점 복귀');
       await h.page.keyboard.press('Shift+Tab');
       await h.page.keyboard.press('Tab');
       assert.equal(await frame.evaluate(() => document.querySelector('#orbit').shadowRoot.activeElement?.getAttribute('aria-label') || ''),label,'탭으로 동일 카드 초점');
+      assert.equal(await frame.evaluate(() => document.querySelector('#orbit').shadowRoot.activeElement?.closest('.card')?.dataset.id),openerId,'탭 왕복 뒤 동일 순간 식별값');
       await h.page.keyboard.press('Enter');
       await frame.locator('#mediaViewerHome[aria-hidden="false"]').waitFor({state:'visible',timeout:5000});
       assert.equal(await frame.locator('#mediaTitleHome').textContent(),expectedTitle,'키보드로 동일 카드 열기');
       await h.page.keyboard.press('Escape');
     } finally { await close952(h); }
-  } finally { await browser.close(); }
+  } finally { await closeAll(()=>browser.close()); }
 });
 
 
