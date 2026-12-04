@@ -76,7 +76,7 @@
   cardLayerYoutube.addEventListener('pointerdown',e=>{
     const card=e.target.closest('.card[data-id]');
     if(card&&ytId(originalUrl(moments.find(m=>m.id===card.dataset.id)))){
-      boardYoutubePointer={id:card.dataset.id,x:e.clientX,y:e.clientY,moved:false};
+      boardYoutubePointer={id:card.dataset.id,x:e.clientX,y:e.clientY,moved:false,thumbnail:!!e.target.closest('.lt-yt-preview')};
     }else boardYoutubePointer=null;
   },true);
   cardLayerYoutube.addEventListener('pointermove',e=>{
@@ -88,9 +88,9 @@
   window.addEventListener('click',e=>{
     const card=e.target.closest('.card[data-id]');
     if(!card||!ytId(originalUrl(moments.find(m=>m.id===card.dataset.id))))return;
-    // 본문 선택·끌기는 그대로 두고 영상의 재생 표시만 크게 보기로 연결합니다.
-    if(!e.target.closest('[data-lt-play]'))return;
-    if(e.detail!==0&&boardYoutubePointer?.id===card.dataset.id&&boardYoutubePointer.moved)return;
+    const pointer=e.detail!==0&&boardYoutubePointer?.id===card.dataset.id?boardYoutubePointer:null;
+    if(!e.target.closest('.lt-yt-preview,[data-lt-play]')&&!pointer?.thumbnail)return;
+    if(pointer?.moved)return;
     e.preventDefault();e.stopImmediatePropagation();
     openViewer(card.dataset.id);
     boardYoutubePointer=null;

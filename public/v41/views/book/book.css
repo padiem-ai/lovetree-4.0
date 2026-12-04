@@ -195,7 +195,7 @@ background:#1f171b;border-left:1px solid rgba(255,255,255,.08);box-shadow:-20px 
 .detail p{font-size:12px;line-height:1.7;color:#c9b8b0}
 .detail-why{margin:14px 0;padding:11px 12px;border-left:2px solid #c77895;background:rgba(199,120,149,.07);font:13px/1.55 var(--book-serif);color:#e3c8d1}
 .detail-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:15px}
-.viewer{position:fixed;z-index:140;inset:0;display:grid;place-items:center;padding:20px;background:rgba(16,11,14,.78);backdrop-filter:blur(13px);opacity:0;pointer-events:none;transition:.2s}
+.viewer{position:fixed;z-index:140;inset:0;display:grid;place-items:center;padding:20px;background:var(--lt-dialog-backdrop,rgba(3,3,7,.85));opacity:0;pointer-events:none;transition:.2s}
 .viewer.open{opacity:1;pointer-events:auto}
 .viewer-card{width:min(840px,94vw);max-height:90vh;overflow:auto;padding:17px;background:var(--lt-paper);color:var(--lt-ink);border-radius:17px;box-shadow:0 28px 60px rgba(0,0,0,.45)}
 /* #1285 8번: 밤에는 종이 대신 무대 토큰 — 밝은 흰 카드로 눈이 부시지 않게 한다. */
@@ -212,7 +212,7 @@ html:not([data-lt-theme=garden]) .viewer-media{background:var(--lt-stage)}
 .viewer-media img,.viewer-media video{width:100%;height:100%;object-fit:contain}
 .viewer-card h2{font:500 28px var(--book-serif);margin:16px 8px 6px}
 .viewer-card p{margin:0 8px 10px;color:#76665d;line-height:1.7}
-.branch-modal,.overview{position:fixed;z-index:130;inset:0;display:grid;place-items:center;background:rgba(16,11,14,.72);backdrop-filter:blur(11px);opacity:0;pointer-events:none;transition:.2s}
+.branch-modal,.overview{position:fixed;z-index:130;inset:0;display:grid;place-items:center;background:var(--lt-dialog-backdrop,rgba(3,3,7,.85));opacity:0;pointer-events:none;transition:.2s}
 .branch-modal.open,.overview.open{opacity:1;pointer-events:auto}
 .branch-card,.overview-card{width:min(650px,92vw);padding:24px;border:1px solid rgba(255,255,255,.1);border-radius:19px;background:#261b21;box-shadow:0 24px 55px rgba(0,0,0,.4)}
 .branch-card h2,.overview-card h2{font:500 26px var(--book-serif);margin:0 0 8px}
@@ -406,7 +406,7 @@ html[data-book-view=single][data-book-shape=wide] .flip-face.back{border-radius:
 html[data-lt-theme=garden] .book-empty{color:var(--lt-ink)}
 
 /* 이슈 792 3단계: 책의 순간을 이어 보는 재생 창 — 순간 칩은 재생기 아래(폰) / 위(넓은 화면). */
-.playback{position:fixed;inset:0;z-index:140;display:none;place-items:center;padding:22px;background:rgba(10,7,12,.84);backdrop-filter:blur(9px)}
+.playback{position:fixed;inset:0;z-index:140;display:none;place-items:center;padding:22px;background:var(--lt-dialog-backdrop,rgba(3,3,7,.85));}
 .playback.open{display:grid}
 .playback-card{position:relative;width:min(900px,94vw);max-height:calc(100dvh - 44px);overflow:auto;padding:20px;border:1px solid rgba(199,155,168,.35);border-radius:22px;background:linear-gradient(160deg,#24171f,#160f16);color:#f5ece6;box-shadow:0 30px 80px rgba(0,0,0,.55);font-family:var(--ui-sans)}
 .playback-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:10px}

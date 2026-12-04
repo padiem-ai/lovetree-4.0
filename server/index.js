@@ -2,6 +2,7 @@ import { createPrivateMediaStore, createMediaHandler } from './private-media.js'
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createPool, createWorkspaceRepo } from './db/postgres.js';
+import { SERVER_DB_QUERY_TIMEOUT_MS } from './request-timeouts.js';
 import { createShareRepo } from './db/shares-postgres.js';
 import { createShareVisitsRepo } from './db/share-visits-postgres.js';
 import { createShareVisitsService } from './share-visits-service.js';
@@ -80,7 +81,11 @@ if (!LOVETREE_DATABASE_URL) throw new Error('LOVETREE_DATABASE_URL가 필요합�
 // 공용 접근 쿠키가 없는 요청은 옛 경로로 넘기지 않는다. 그 자리는 AI 고객 페르소나 키 세션(#2010)만 받고,
 // 키 세션 쿠키도 없으면 예전처럼 로그인 필요로 닫는다(createPersonaSessionAuth).
 const maxBodyBytes = Number(LOVETREE_MAX_BODY_BYTES || 0) || undefined;
-const pool = await createPool(LOVETREE_DATABASE_URL);
+const pool = await createPool(LOVETREE_DATABASE_URL, {
+  // 느린 SQL도 서버 요청 기한을 넘어 계속 남지 않게 한다.
+  query_timeout: SERVER_DB_QUERY_TIMEOUT_MS,
+  statement_timeout: SERVER_DB_QUERY_TIMEOUT_MS
+});
 // 2026-11-30 공개 아이디(핸들) — 공유·커뮤니티 서비스가 공개 응답에 owner.handle 로 쓴다.
 const handleRepo = createHandleRepo(pool);
 const handleService = createHandleService({ repo: handleRepo, productId: LOVETREE_PRODUCT_ID });

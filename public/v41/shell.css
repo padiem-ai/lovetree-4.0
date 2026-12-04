@@ -533,6 +533,10 @@ html[data-lt-theme=garden] #moment-form input,html[data-lt-theme=garden] #moment
 #quick-tree-select{flex:0 1 auto;max-width:46%;min-height:36px;padding:0 8px;border:1px solid var(--lt-line);border-radius:10px;background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
 #quick-tree-select:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 #quick-tree-select[hidden]{display:none}
+/* #788: 공유 체험 안내와 홈 화면 추가 안내 — 쉬운 추가 창 아래 작은 한 줄. */
+.quick-demo-note{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--lt-gold)}
+.quick-install-hint{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--lt-muted)}
+.quick-demo-note[hidden],.quick-install-hint[hidden]{display:none}
 .quick-notice-row{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:8px}
 .quick-notice{flex:1;min-width:0;font-size:13px;line-height:1.6;color:var(--lt-pearl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #write-panel .quick-notice{margin:0}
@@ -1136,6 +1140,10 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-panel #community-query,#community-panel #community-sort{min-width:0;min-height:46px;padding:10px 14px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font-size:14px}
 #community-panel #community-query::placeholder{color:var(--lt-role-text-muted);opacity:1}
 #community-panel #community-sort{min-width:104px;cursor:pointer}
+/* #1942: 둘러보기 탭은 전용 스타일을 받기 전부터 머리줄 탭과 같은 색과 테두리를 쓴다. */
+.community-tabs button{min-width:88px;min-height:44px;padding:0 18px;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);font:inherit;font-size:14px;cursor:pointer}
+#community-panel:has(#community-tab-trees) .community-tabs button[role=tab][aria-selected="true"]{border-color:var(--lt-gold);background:transparent;color:var(--lt-gold);box-shadow:none;font-weight:600}
+#community-panel:has(#community-tab-trees) .community-tabs button[role=tab]:not([aria-selected="true"]){border-color:transparent;color:var(--lt-role-text-faint)}
 #community-panel .community-group-rail{position:relative;max-width:1500px;margin:0 auto 16px;overflow:hidden}
 #community-panel .community-group-rail::after{content:"";position:absolute;inset:0 0 0 auto;width:34px;background:linear-gradient(90deg,transparent,var(--lt-stage));pointer-events:none}
 #community-panel .community-results{max-width:1500px;margin:0 auto}
