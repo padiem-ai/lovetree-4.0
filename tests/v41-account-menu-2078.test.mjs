@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { openShellState } from './helpers/shell-states.mjs';
+import { closeAll, closeServer } from './helpers/close-all.mjs';
 
 /* #2078 5·6번: 넓은 화면(계정 단추가 보이는 폭)에서는 ☰ 를 두지 않고 ☰ 에만 있던 첫 화면·공지를
    계정 메뉴로 합친다. 좁은 화면(390)의 ☰ 는 그대로 둔다. 계정 설정의 운영 칸은 관리자에게만 보인다.
@@ -34,8 +35,9 @@ const shows = (page, selector) => page.evaluate((sel) => {
 test('넓은 화면: ☰ 가 없고 첫 화면·공지가 계정 메뉴에 한 번씩, 로그아웃이 마지막', { skip: skip || undefined }, async () => {
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch();
+  let browser;
   try {
+    browser = await chromium.launch({ headless: true });
     const { ctx, page } = await openShellState(browser, base, { kind: 'member', brandFit: 'right', width: 1440, theme: 'night' });
     try {
       assert.equal(await shows(page, '#mobile-more'), false, '1440: ☰ 는 보이지 않는다');
@@ -61,16 +63,16 @@ test('넓은 화면: ☰ 가 없고 첫 화면·공지가 계정 메뉴에 한 �
       await ctx.close();
     }
   } finally {
-    await browser.close();
-    await new Promise((resolve) => server.close(resolve));
+    await closeAll(() => browser?.close(), () => closeServer(server));
   }
 });
 
 test('계정 메뉴의 운영센터 칸은 관리자에게만 로그아웃 바로 위에 보인다', { skip: skip || undefined }, async () => {
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch();
+  let browser;
   try {
+    browser = await chromium.launch({ headless: true });
     for (const [admin, expected] of [[true, true], [false, false]]) {
       const { ctx, page } = await openShellState(browser, base, { kind: 'member', width: 1920, theme: 'day', account: { admin } });
       try {
@@ -93,16 +95,16 @@ test('계정 메뉴의 운영센터 칸은 관리자에게만 로그아웃 바�
       }
     }
   } finally {
-    await browser.close();
-    await new Promise((resolve) => server.close(resolve));
+    await closeAll(() => browser?.close(), () => closeServer(server));
   }
 });
 
 test('390: ☰ 는 그대로 보이고 계정 메뉴에는 첫 화면·공지를 더하지 않는다', { skip: skip || undefined }, async () => {
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch();
+  let browser;
   try {
+    browser = await chromium.launch({ headless: true });
     const { ctx, page } = await openShellState(browser, base, { kind: 'member', brandFit: 'right', width: 390, height: 844, theme: 'night', touch: true });
     try {
       assert.equal(await shows(page, '#mobile-more'), true, '390: ☰ 더보기 단추는 보인다');
@@ -116,7 +118,6 @@ test('390: ☰ 는 그대로 보이고 계정 메뉴에는 첫 화면·공지를
       await ctx.close();
     }
   } finally {
-    await browser.close();
-    await new Promise((resolve) => server.close(resolve));
+    await closeAll(() => browser?.close(), () => closeServer(server));
   }
 });
