@@ -8,6 +8,8 @@
 // 대신 open 속성으로 조용히 닫고, 창 모듈의 close 규칙을 지금 곧바로 돌려(preview 정리·순간 보기 끄기·초점 복귀)
 // 주소만 '#home'으로 덮지 않게 되돌린다.
 import {openDialog} from '../dialog-host.mjs';
+import {isPersonVisitHash} from '../person-route.mjs';
+import {isPublicSelectionRoute} from '../selection-location.mjs';
 import {loadOnce,warmOnIntent} from './lazy-panel.mjs';
 
 // 창이 아직 불러와지지 않았어도 방문한 공유 트리는 '이 트리만' 범위에서 쓸 수 있다.
@@ -94,7 +96,12 @@ export function createCommunityScreen(deps) {
       const factory=await load();
       mount(factory,shareContext);
       document.removeEventListener('lt41-visit-community',openVisit);
+      window.removeEventListener('hashchange',warmVisit);
     });
+    function warmVisit() {
+      const hash=location.hash;
+      if (isPublicSelectionRoute(hash) || isPersonVisitHash(hash)) void mountPanel().catch(()=>{});
+    }
     async function openVisit(event) {
       const hash=location.hash;
       try {
@@ -106,6 +113,8 @@ export function createCommunityScreen(deps) {
     }
     document.addEventListener('lt41-visit-community',openVisit);
     warmOnIntent(button,load);
+    window.addEventListener('hashchange',warmVisit);
+    warmVisit();
     if (exploreHash()) startExplore();
   }
 
