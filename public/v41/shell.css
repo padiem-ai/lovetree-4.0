@@ -159,7 +159,9 @@ body:not(.home-screen) #stage{padding:10px 14px 14px;background:radial-gradient(
 body:not(.home-screen) iframe{border-radius:16px;border:1px solid var(--lt-gold-line);box-shadow:0 0 0 1px rgba(255,230,166,.1),0 0 32px rgba(238,190,104,.16),0 24px 60px rgba(0,0,0,.5)}
 @media(max-width:780px){body:not(.home-screen) #stage{padding:6px 6px 8px}body:not(.home-screen) iframe{border-radius:12px}}
 /* #1365: 판을 없앨 화면은 공통 클래스 하나로 둘레 여백·테두리·그림자를 뺀다. */
+html[data-lt-visit-shelf-entry] body #stage,
 body.lt-frame-flat #stage{padding:0;background:var(--lt-stage)}
+html[data-lt-visit-shelf-entry] body #stage>iframe,
 body.lt-frame-flat iframe{border:0;border-radius:0;box-shadow:none}
 /* 화면 전환: 안쪽 화면이 첫 화면 카드처럼 살짝 커지며 도착한다(.lt-arrive는 shell.mjs가 iframe load 때 붙임). 움직임 줄이기 설정이면 없음. */
 /* 도착 표시는 투명도 없이 크기만 쓴다(투명에서 시작하면 무대가 비쳐 깜빡인다). */@keyframes lt-arrive{from{transform:scale(.985)}to{transform:none}}
@@ -232,9 +234,9 @@ html[data-lt-auth-phase=pending] #mobile-add{visibility:hidden;pointer-events:no
 }
 /* #1026: 늦게 도착하는 글꼴의 한글 폭을 미리 맞춰 머리줄·안내 문구 이동을 줄인다. */
 @font-face{font-family:'LT UI Metric Fallback';src:local('Malgun Gothic');size-adjust:86%;font-display:swap}
-html:is([data-lt-shell-entry=shelf],[data-lt-shell-entry=book],[data-lt-shell-entry=board]) .header-actions,
-html:is([data-lt-shell-entry=shelf],[data-lt-shell-entry=book],[data-lt-shell-entry=board]) #empty,
-html:is([data-lt-shell-entry=shelf],[data-lt-shell-entry=book],[data-lt-shell-entry=board]) .home-links{font-family:'Pretendard Variable','LT UI Metric Fallback','Noto Sans KR',system-ui,sans-serif}
+html:is([data-lt-visit-shelf-entry],[data-lt-shell-entry=shelf],[data-lt-shell-entry=book],[data-lt-shell-entry=board]) .header-actions,
+html:is([data-lt-visit-shelf-entry],[data-lt-shell-entry=shelf],[data-lt-shell-entry=book],[data-lt-shell-entry=board]) #empty,
+html:is([data-lt-visit-shelf-entry],[data-lt-shell-entry=shelf],[data-lt-shell-entry=book],[data-lt-shell-entry=board]) .home-links{font-family:'Pretendard Variable','LT UI Metric Fallback','Noto Sans KR',system-ui,sans-serif}
 /* 깊은 주소에서만 서버 권한 확인 전의 메뉴를 숨기고 첫 배치를 유지한다. */
 html[data-lt-header-pending] #record-menu,
 html[data-lt-header-pending] #write-menu{display:none}
@@ -1564,7 +1566,9 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
 /* #1447·#1488 7번: 좁은 화면의 공개 감상 머리줄은 로고 바로 뒤에 둘러보기를 보인다. 보기 탭은 내 트리 390과 같이 머리줄에 두지 않고
    ☰ 메뉴에서 고른다(지금 화면 표시는 메뉴에 있다). 둘러보기 글자는 다른 폭과 같은 크기(12px 이상)다. */
 @media(max-width:780px){
+ html[data-lt-visit-shelf-entry] .app-header .main-nav,
  body.lt-header-visitor .app-header .main-nav{display:flex;flex:1 1 0;min-width:0;overflow:hidden}
+ html[data-lt-visit-shelf-entry] .app-header .main-nav>#community-menu,
  body.lt-header-visitor .app-header .main-nav>#community-menu{display:inline-flex;padding-inline:8px;min-width:0;margin-left:var(--lt-head-items)}
 }
 .lt-toolbar-picker .tree-cover{width:36px;height:36px;flex-basis:36px;border-radius:var(--lt-r-card);box-shadow:none}
@@ -2067,3 +2071,11 @@ body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]){display:grid
 #lt-visitor-caption.lt-visit-plate>.lt-visit-exit:hover{border-color:var(--lt-role-hover-border);background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
 #lt-visitor-caption.lt-visit-plate>.lt-visit-exit:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 #lt-visitor-caption.lt-visit-plate>.visitor-owner,#lt-visitor-caption.lt-visit-plate>.visitor-follow-notice{grid-column:1/-1}
+
+/* #2081: 공개 응답 전에도 방문 안내와 도구 줄의 자리를 먼저 확보한다. */
+html[data-lt-visit-shelf-entry]{--lt-visit-shelf-caption-space:117px;--lt-visit-shelf-toolbar-space:52px}
+@media(max-width:600px){html[data-lt-visit-shelf-entry]{--lt-visit-shelf-caption-space:134px;--lt-visit-shelf-toolbar-space:48px}}
+.lt-visit-shelf-loading-caption,.lt-visit-shelf-loading-tools{display:none;position:absolute;left:0;right:0;pointer-events:none}
+html[data-lt-visit-shelf-entry] #stage:has(#empty:not([hidden])) > .lt-visit-shelf-loading-caption,html[data-lt-visit-shelf-entry] #stage:has(#empty:not([hidden])) > .lt-visit-shelf-loading-tools{display:block}
+.lt-visit-shelf-loading-caption{top:0;height:var(--lt-visit-shelf-caption-space);background:var(--lt-role-bg)}
+.lt-visit-shelf-loading-tools{top:calc(var(--lt-visit-shelf-caption-space) + 4px);height:var(--lt-visit-shelf-toolbar-space);background:var(--lt-glass);border-bottom:1px solid var(--lt-line);box-sizing:border-box}

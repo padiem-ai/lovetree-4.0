@@ -389,3 +389,7 @@ html[data-v41-screen=book] :is(#detailIndexBtn)::after{content:"";position:absol
 :where(html[data-v41-screen=book]) .lt-toolbar-tools>:where(#lensBtn){width:71.49px}
 :where(html[data-v41-screen=book]) .lt-toolbar-tools>:where(#playAllBtn){width:88.91px}
 :where(html[data-v41-screen=network]) .lt-toolbar-tools>:where(#mapPlayBtn){width:84.91px}
+
+/* #2081: 방문 서재는 읽기 전용 도구 줄의 안쪽 여백도 처음부터 맞춘다. */
+html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:24px}
+@media(max-width:600px){html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:10px}}

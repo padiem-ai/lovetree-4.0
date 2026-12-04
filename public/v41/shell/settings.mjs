@@ -743,10 +743,13 @@ function publicProblem(answer){
  const [title,detail]=messages[answer.code]||['공유 기록을 불러오지 못했어요.',answer.code==='timeout'?'서버 응답 시간이 초과됐어요. 다시 시도해 주세요.':'잠시 뒤 다시 시도해 주세요.'];$('empty').querySelector('h1').textContent=title;$('empty').querySelector('p').textContent=detail;links();
 }
 async function showPublicRoute(route){
+ if(route.kind==='visit'&&route.view==='shelf')document.documentElement.dataset.ltVisitShelfEntry='1';
+ else delete document.documentElement.dataset.ltVisitShelfEntry;
  publicRouteLoads+=1;
  try{await openPublicRoute(route);}
  finally{
   publicRouteLoads-=1;
+  if(!publicRouteLoads)delete document.documentElement.dataset.ltVisitShelfEntry;
   // #1443: 주소가 바뀌어 중간에 그만둔 경우에도 머리줄이 '확인 중'에 남지 않게 한다. 다른 공개 주소를 여는 중이면 그쪽이 맡는다.
   if(!publicRouteLoads&&!visitorAccountCheck&&document.documentElement.dataset.ltAuthPhase==='pending')checkVisitorAccount(null);
  }
@@ -790,7 +793,16 @@ async function openPublicRoute(route){
  const share=visiting?answer.visit:answer.share,meta=visiting?answer.visit:answer;
  const handle=publicOwnerHandle(share.owner);
  const exploreUrl=handle?ownerExploreUrl(handle):'';
- shellHeader?.setPublicOwner?.(handle?{handle,exploreUrl}:null);
+ const shelfVisit=visiting&&(views.includes(route.view)?route.view:share.view)==='shelf';
+ let publicOwner=handle?{handle,exploreUrl}:null;
+ // #2081: 서재의 안내 줄이 확정된 뒤 프레임을 열어 도구와 본문을 다시 밀지 않는다.
+ if(shelfVisit&&handle){
+   const result=await publicOwnerApi.discover({owner:handle,limit:1}).catch(()=>null);
+   if(generation!==deps.loadGeneration||location.hash!==requestedHash)return;
+   const count=result?.owner?.treeCount;
+   if(result?.ok&&result.owner?.handle===handle&&Number.isSafeInteger(count)&&count>=0)publicOwner={handle,treeCount:count,exploreUrl};
+ }
+ shellHeader?.setPublicOwner?.(publicOwner);
  document.body.toggleAttribute('data-public-ai-tester',meta.aiTester===true);
  if(visiting){setVisitPrefs(share.prefs);if(!wasVisiting||!readVisitTheme())setVisitTheme(visitorTheme);window.LT41=null;}
  deps.activeShareId=share.shareId||share.id;
@@ -804,7 +816,7 @@ async function openPublicRoute(route){
  // #891: 공유 주소가 특정 순간을 가리키면 보드에서 상세 판을 연다.
  if(view==='board'&&momentId&&savedVisit?.lt41BoardDetail!==false)requestBoardOpen(momentId);
  deps.activeShareId=share.shareId||share.id;show(deps.current,false);writeLocation('replace');
- if(handle)void publicOwnerApi.discover({owner:handle,limit:1}).then(result=>{
+ if(handle&&!shelfVisit)void publicOwnerApi.discover({owner:handle,limit:1}).then(result=>{
    if(generation!==deps.loadGeneration||deps.source!=='share'||!result.ok||result.owner?.handle!==handle)return;
    const treeCount=result.owner.treeCount;
    if(Number.isSafeInteger(treeCount)&&treeCount>=0)shellHeader?.setPublicOwner?.({handle,treeCount,exploreUrl});

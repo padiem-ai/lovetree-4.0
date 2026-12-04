@@ -374,3 +374,94 @@ test('#2047 서재: 도구 줄 모듈이 늦게 돌아도 본문·도구의 자�
     }
   } finally { await browser.close(); await new Promise((resolve) => server.close(resolve)); }
 });
+
+
+// #2081: 방문 서재의 응답과 도구 모듈이 늦어도 빈 칸과 도구의 자리가 바뀌지 않는다.
+test('#2081 방문 서재 첫 그림의 자리 유지', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
+  const server = await serve();
+  let browser;
+  try {
+    browser = await chromium.launch({headless:true});
+    const base = 'http://127.0.0.1:' + server.address().port;
+    for (const width of [1440, 390]) {
+      const ctx = await browser.newContext({viewport:{width,height:width===390?844:900},reducedMotion:'reduce'});
+      let releaseVisit, releaseToolbar;
+      const visitGate = new Promise(resolve => {releaseVisit=resolve;});
+      const toolbarGate = new Promise(resolve => {releaseToolbar=resolve;});
+      try {
+        const tree = createTree({subject:'공개 시험',title:'공개 시험',note:'공개 순간',emotion:'기쁨',date:'2026-11-22',url:''},'2026-11-22T00:00:00.000Z');
+        const shareId = 'visit-fixture-0000000001';
+        await ctx.route('**/api/**', async route => {
+          const url = new URL(route.request().url());
+          if (url.pathname.startsWith('/api/public/visits/')) {
+            await visitGate;
+            return route.fulfill({json:{ok:true,visit:{shareId,view:'shelf',entryMomentId:tree.moments[0].id,prefs:{shelfView:'shelf'},owner:{handle:'fixture_owner'}},tree,shelf:[{shareId,title:tree.title}]}});
+          }
+          if (/workspace|account|session|\/me$/.test(url.pathname)) return route.fulfill({status:401,json:{ok:false}});
+          return route.fulfill({json:{ok:true,items:[],shares:[],groups:[],owner:{handle:'fixture_owner',treeCount:1}}});
+        });
+        await ctx.route('**/v41/screen-toolbar.mjs',async route=>{await toolbarGate;await route.continue();});
+        const page=await ctx.newPage();
+        await page.goto(base+'/v41/#visit/'+shareId+'/shelf',{waitUntil:'domcontentloaded'});
+        await page.locator('#empty').waitFor({state:'visible'});
+        await page.evaluate(()=>document.fonts.ready);
+        const shell=await page.evaluate(()=>{
+          const box=s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.x,r.y,r.width,r.height];};
+          return {stage:box('#stage'),empty:box('#empty'),toolbar:document.querySelector('.lt-visit-shelf-loading-tools')?box('.lt-visit-shelf-loading-tools'):null};
+        });
+        assert.deepEqual(shell.empty,shell.stage,width+': 공개 응답 전부터 평면 무대와 같은 자리');
+        assert.ok(shell.toolbar&&shell.toolbar[2]===width&&shell.toolbar[3]===(width===390?48:52),'공개 응답 전에 도구 줄 자리 확보');
+        releaseVisit();
+        let frame;
+        for(let i=0;i<200&&!frame;i++){
+          frame=page.frames().find(f=>f!==page.mainFrame()&&f.url().includes('track32-bookshelf'));
+          if(!frame)await page.waitForTimeout(100);
+        }
+        assert.ok(frame,'방문 서재 프레임');
+        await frame.waitForSelector('#shelfViewport',{state:'attached'});
+        await frame.evaluate(()=>document.fonts.ready);
+        const snap=()=> {
+          const box=s=>{const e=document.querySelector(s);const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(x=>Math.round(x*10)/10);};
+          return {bar:box('.lt-screen-toolbar'),page:box('main.page').slice(0,3),tools:box('.lt-toolbar-tools').slice(0,1),search:box('.search').slice(0,2),choice:box('.lt-toolbar-tree-choice'),view:box('#shelf-view-inline'),add:box('#shelfNewTree')};
+        };
+        const before=await frame.evaluate(snap);
+        releaseToolbar();
+        await frame.waitForSelector('.book-card');
+        await page.waitForTimeout(1200);
+        const after=await frame.evaluate(snap);
+        assert.deepEqual(before,after,width+': 도구 모듈 전후 위치');
+      } finally {releaseVisit();releaseToolbar();await ctx.close();}
+    }
+  } finally {await closeAll(()=>browser?.close(),()=>closeServer(server));}
+});
+
+
+// #2081: 공개 트리 수를 알 수 없는 응답에서도 읽기 전용 서재는 열린다.
+test('#2081 공개 소유자 수 없는 응답의 방문 서재', {skip:REQUIRE?false:skip,timeout:60000}, async()=>{
+  if(skip)assert.fail(skip);
+  const {closeAll,closeServer}=await import('./helpers/close-all.mjs');
+  const server=await serve();
+  let browser;
+  try{
+    browser=await chromium.launch({headless:true});
+    const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+    try{
+      const tree=createTree({subject:'공개 시험',title:'공개 시험',note:'공개 순간',emotion:'기쁨',date:'2026-11-22',url:''},'2026-11-22T00:00:00.000Z');
+      const shareId='visit-fixture-0000000001';
+      await ctx.route('**/api/**',async route=>{
+        const url=new URL(route.request().url());
+        if(url.pathname.startsWith('/api/public/visits/'))return route.fulfill({json:{ok:true,visit:{shareId,view:'shelf',entryMomentId:tree.moments[0].id,prefs:{shelfView:'shelf'},owner:{handle:'fixture_owner'}},tree,shelf:[{shareId,title:tree.title}]}});
+        if(/workspace|account|session|\/me$/.test(url.pathname))return route.fulfill({status:401,json:{ok:false}});
+        return route.fulfill({json:{ok:true,items:[],shares:[],groups:[]}});
+      });
+      const page=await ctx.newPage();
+      await page.goto('http://127.0.0.1:'+server.address().port+'/v41/#visit/'+shareId+'/shelf',{waitUntil:'domcontentloaded'});
+      await page.waitForFunction(()=>window.LT41?.source==='share',null,{timeout:15000});
+      const frame=page.frameLocator('#view');
+      await frame.locator('.book-card').first().waitFor({state:'visible'});
+      assert.equal(await frame.locator('#shelfNewTree').isVisible(),false);
+    }finally{await ctx.close();}
+  }finally{await closeAll(()=>browser?.close(),()=>closeServer(server));}
+});
