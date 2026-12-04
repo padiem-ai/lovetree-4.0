@@ -11,7 +11,7 @@ import {settleHeaderAuth} from './header-initial.mjs';
 import {syncTopMenuCurrent} from './topmenu-current.mjs';
 import {personHash} from '../person-route.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
-import {paintVisitMood,playVisitDoor,visitMoodOn,visitReturnHash} from '../visit-mood.mjs';
+import {paintVisitMood,playVisitDoor,visitReturnHash} from '../visit-mood.mjs';
 
 export function createHeader(deps) {
   const {$} = deps;
@@ -68,13 +68,14 @@ function renderHeaderLayout({publicReading,tree}) {
     const name=String(publicTree.title||'트리').trim();
     const aiTester=!!root.hasAttribute?.('data-public-ai-tester');
     const intro=aiTester?'AI 명예회원의 공개 트리':'공개 트리';
-    // #2015: 문패 띠는 시제품 스위치(?try=visit-mood)가 켜진 방문에서만. 꺼져 있으면 아래 else 의 지금 띠 그대로다.
-    const plate=visitMoodOn()&&isVisitMode();
+    // #2015: 방문 문패는 기본, 전환 효과와 테두리는 선택 사항이다.
+    const plate=isVisitMode();
     label.classList.toggle('has-owner',!!publicOwner);
-    if(visitMoodOn())label.classList.toggle('lt-visit-plate',plate);
+    label.classList.toggle('lt-visit-plate',plate);
+    label.setAttribute('role',plate?'region':'status');
+    if(plate)label.setAttribute('aria-label','방문하기 상태');else label.removeAttribute('aria-label');
     if(plate){
-      // #2015 문패 띠(시제품): 표지 작은 그림 · '한 팬의 러브트리 방문 중'(11-27 결정 1) · 트리 이름 · 순간 수 · 나가기.
-      // 띠는 머리줄 아래 고정 자리(position:fixed)라 처음 그릴 때부터 자리가 정해져 아래 화면을 밀지 않는다.
+      // #2015: 공개 표지와 이름을 한 문패에 담는다.
       const cover=document.createElement('span');
       cover.className='lt-plate-cover';cover.setAttribute('aria-hidden','true');
       cover.textContent=Array.from(name)[0]||'';
@@ -83,13 +84,13 @@ function renderHeaderLayout({publicReading,tree}) {
         const img=document.createElement('img');img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';
         img.onerror=()=>img.remove();img.src=thumb;cover.append(img);
       }
-      const words=document.createElement('div');
+      const words=document.createElement('span');
       words.className='lt-plate-words';
-      const kicker=document.createElement('small');kicker.textContent=(aiTester?'AI 명예회원 · ':'')+'한 팬의 러브트리 방문 중';
-      const strong=document.createElement('strong');strong.textContent=name;
-      const count=document.createElement('small');count.textContent=intro+' · 순간 '+(Array.isArray(publicTree.moments)?publicTree.moments.length:0)+'개';
-      words.append(kicker,strong,count);
-      label.replaceChildren(cover,words);
+      const detail=document.createElement('span');detail.className='lt-plate-details';
+      const strong=document.createElement('strong');strong.className='lt-plate-name';strong.textContent=name;
+      const count=document.createElement('small');count.textContent=(aiTester?'AI 명예회원 · ':'')+'구경 중 · 순간 '+(Array.isArray(publicTree.moments)?publicTree.moments.length:0)+'개';
+      detail.append(strong,count);words.append(cover,detail);
+      label.replaceChildren(words);
     }else{
       const title=document.createElement('span');
       title.textContent=intro+" '"+name+"' 감상 중";
@@ -152,12 +153,13 @@ function renderHeaderLayout({publicReading,tree}) {
       // #2015: 나가기 — 들어오기 전 화면(없으면 둘러보기)으로. 뒤로 빠지는 전환과 함께 곧바로 옮긴다.
       const exit=document.createElement('a');
       exit.className='lt-visit-exit';exit.textContent='나가기';exit.setAttribute('aria-label','방문 나가기');exit.href=visitReturnHash();
-      exit.onclick=event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();playVisitDoor('exit');location.hash=visitReturnHash();};
+      if(root.classList.contains('owner-visit-screen'))exit.id='owner-visit-exit';
+      exit.onclick=event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();if(!document.dispatchEvent(new Event('lt41-owner-visit-exit',{cancelable:true})))return;playVisitDoor('exit');location.hash=visitReturnHash();};
       label.append(exit);
     }
   }else{
     label.classList.remove('has-owner');
-    if(visitMoodOn())label.classList.remove('lt-visit-plate');
+    label.classList.remove('lt-visit-plate');
     label.textContent='';
   }
   // #2015: 방문 중에는 가장자리를 방문한 트리의 표지 색으로 물들인다(둘러보기·개인 페이지에서는 끈다). 스위치가 꺼져 있으면 아무 일도 하지 않는다.

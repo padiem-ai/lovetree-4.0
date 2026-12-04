@@ -200,12 +200,12 @@ test('#1897 공개 책 제목 한 곳, 휴대폰은 두 줄까지', { skip: REQU
       const h = await boot(browser, width, height, { tree: { ...visitTree, title }, theme, owner });
       try {
         await h.page.goto(h.base + '/v41/#visit/' + VISIT_ID + '/book', { waitUntil: 'domcontentloaded' });
-        await h.page.locator('#lt-visitor-caption > span').waitFor();
+        await h.page.locator('#lt-visitor-caption .lt-plate-name').waitFor();
         if (owner) await h.page.locator('#lt-visitor-caption .visitor-owner-summary').waitFor();
         const frame = h.page.frameLocator('#view');
         await frame.locator('.lt-toolbar-tree-choice').waitFor({ state: 'attached' });
         assert.equal(await frame.locator('.lt-toolbar-tree-choice:visible').count(), 0, '감상 도구 줄의 복제 제목은 보이지 않는다');
-        const caption = await h.page.locator('#lt-visitor-caption > span').evaluate(el => {
+        const caption = await h.page.locator('#lt-visitor-caption .lt-plate-name').evaluate(el => {
           const style = getComputedStyle(el);
           const box = el.getBoundingClientRect();
           const row = el.parentElement.getBoundingClientRect();
@@ -728,7 +728,7 @@ test('#1443 3단계: 공유 주소는 방문 화면으로 열고 공개한 것�
 // #2015 방문 분위기 시제품은 숨김 스위치(?try=visit-mood, try-flags.mjs) 뒤에 있다(대표 결정 2026-12-03).
 // 꺼짐(기본): 방문 화면의 모양과 요청이 스위치가 없던 때와 같다 — 테두리·전환 요소 0개, 감상 띠는 지금 띠 그대로.
 // 켜짐: 가장자리 빛 테두리(누름 통과)·문패 띠·나가기, 움직임 줄이기면 문 전환 없음. 스위치는 읽기만 한다(방문 중 기기 저장 0).
-const MOOD_NODES_2015 = '#lt-visit-edge,#lt-visit-door,.lt-visit-plate,.lt-visit-exit,.lt-plate-cover,.lt-plate-words';
+const MOOD_NODES_2015 = '#lt-visit-edge,#lt-visit-door';
 // 둘러보기 카드를 눌러 방문 화면(책)이 다 그려질 때까지 나가는 자료 요청(같은 출처 /api/ 와 바깥 주소, 겹침 없이). 시제품은 켜도 꺼도 여기에 아무것도 더하지 않는다.
 // 방문 흐름 자체가 바뀌어 이 목록이 달라지면(시제품과 무관) 목록을 고친다.
 const visitRequests2015 = (width) => [
@@ -760,11 +760,42 @@ async function visitByCard2015(h, { motion, tryNames = '' }) {
   await h.page.locator('#community-list .community-card').first().click();
   await h.page.waitForFunction(id => location.hash.startsWith('#visit/' + id + '/') && window.LT41?.visitReadOnly === true
     && document.querySelector('#lt-visitor-caption:not([hidden]) #lt-visitor-social'), CARD_ID, { timeout: 25000 });
+  await h.page.waitForFunction(()=>document.querySelector('#view')?.contentWindow?.LTDEMO?.visitReadOnly===true);
   await quiet();
   return { before, requests: [...new Set(requests.slice(from))].sort() };
 }
 
-test('#2015 스위치 꺼짐(기본): 방문 화면은 지금 그대로 — 테두리·전환 요소 0개, 감상 띠와 요청이 같다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+test('#2015 기본 문패와 나가기 및 방문 저장 보호',{skip:REQUIRE?false:skip,timeout:180000},async()=>{
+ if(skip)assert.fail(skip);
+ const {closeAll}=await import('./helpers/close-all.mjs');
+ const browser=await chromium.launch({headless:true});
+ try{for(const [width,height] of [[1440,900],[390,844]]){
+  const h=await boot(browser,width,height,{owner:{handle:'test_garden'}});
+  try{
+   await h.page.goto(h.base+'/v41/#explore',{waitUntil:'domcontentloaded'});
+   await h.page.locator('#community-list .community-card').first().waitFor();
+   await h.page.evaluate(()=>localStorage.setItem('lt41.visit.probe','keep'));
+   await h.page.locator('#community-list .community-card').first().click();
+   await h.page.waitForFunction(()=>window.LT41?.visitReadOnly===true&&!document.querySelector('#lt-visitor-caption')?.hidden);
+   assert.equal(await h.page.locator('#lt-visitor-caption .lt-visit-exit').count(),1,'스위치 없이도 문패 나가기 하나');
+   const get=()=>{const c=document.querySelector('#lt-visitor-caption'),f=document.querySelector('#view');const rect=e=>e.getBoundingClientRect();const a=[...c.querySelectorAll('a,button')].filter(e=>e.checkVisibility());const pairs=a.flatMap((e,i)=>a.slice(i+1).filter(q=>{const x=rect(e),y=rect(q);return Math.min(x.right,y.right)-Math.max(x.left,y.left)>.5&&Math.min(x.bottom,y.bottom)-Math.max(x.top,y.top)>.5}));return {band:rect(c).top,text:c.innerText,exit:rect(c.querySelector('.lt-visit-exit')).height,pairs:pairs.length,edge:!!document.getElementById('lt-visit-edge'),door:!!document.getElementById('lt-visit-door'),readOnly:window.LT41.visitReadOnly,contentTop:rect(f).top+parseFloat(getComputedStyle(f).paddingTop),bottom:rect(c).bottom};};
+   const first=await h.page.evaluate(get);
+   assert.match(first.text,/다른 공개 트리/);assert.match(first.text,/구경 중/);assert.match(first.text,/순간 2개/);
+   assert.equal(first.edge,false);assert.equal(first.door,false);assert.equal(first.pairs,0);assert.ok(first.exit>=44);assert.ok(first.contentTop>=first.bottom-1);
+   await h.page.waitForFunction(()=>document.querySelector('#view')?.contentWindow?.LTDEMO?.visitReadOnly===true);
+   await h.page.evaluate(()=>{localStorage.setItem('lt41.visit.probe','changed');localStorage.removeItem('lt41.visit.probe');const f=document.querySelector('#view');f.contentWindow.localStorage.setItem('lt41.visit.probe','changed');});
+   assert.equal(await h.page.evaluate(()=>localStorage.getItem('lt41.visit.probe')),null,'방문 중 내 기기 저장 읽기 차단');
+   await h.page.locator('#lt-visitor-caption .lt-visit-exit').click();
+   await h.page.waitForFunction(()=>location.hash==='#explore'&&!window.LT41?.visitReadOnly);
+   assert.equal(await h.page.evaluate(()=>localStorage.getItem('lt41.visit.probe')),'keep','방문 뒤 저장값 그대로');
+   await h.page.goto(h.base+'/v41/#share/'+VISIT_ID+'/book',{waitUntil:'domcontentloaded'});
+   await h.page.locator('#lt-visitor-caption .lt-visit-exit').waitFor();
+   assert.equal(await h.page.locator('#lt-visitor-caption .lt-visit-exit').getAttribute('href'),'#explore','직접 연 공유 주소는 둘러보기로');
+  }finally{await closeAll(()=>h.ctx.close(),()=>new Promise(r=>h.server.close(r)));}
+ }}finally{await closeAll(()=>browser.close());}
+});
+
+test('#2015 스위치 꺼짐(기본): 기본 문패 표시 — 테두리·전환 요소 0개, 요청 유지', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
   if (skip) assert.fail(skip);
   const browser = await chromium.launch({ headless: true });
   try {
@@ -779,12 +810,12 @@ test('#2015 스위치 꺼짐(기본): 방문 화면은 지금 그대로 — 테�
           return { mood: document.querySelectorAll(nodes).length, door: window.__ltDoor, bodyClass: document.body.className, tint: document.body.dataset.ltVisitTint ?? null,
             captionClass: caption.className, caption: caption.innerHTML };
         }, MOOD_NODES_2015);
-        assert.equal(state.mood, 0, key + ' 테두리·전환·문패 요소는 하나도 없다');
+        assert.equal(state.mood, 0, key + ' 테두리·전환 요소는 하나도 없다');
         assert.deepEqual(state.door, [], key + ' 움직임을 허용해도 문 전환이 없다');
         assert.doesNotMatch(state.bodyClass, /lt-visit-mood/, key + ' body 에 시제품 표시가 없다');
-        assert.equal(state.tint, null, key + ' 표지 색 번호를 붙이지 않는다');
-        assert.equal(state.captionClass, '', key + ' 감상 띠에 문패 표시가 없다');
-        assert.equal(state.caption, '<span>공개 트리 \'다른 공개 트리\' 감상 중</span><button type="button" class="lt-visitor-social" id="lt-visitor-social" aria-haspopup="dialog">댓글·반응</button>', key + ' 감상 띠는 지금 띠 그대로다');
+        assert.match(state.tint, /^[1-4]$/, key + ' 문패 표지 색 번호');
+        assert.match(state.captionClass, /lt-visit-plate/, key + ' 기본 문패');
+        assert.match(state.caption, /lt-plate-name.*다른 공개 트리/);assert.match(state.caption,/구경 중/);assert.match(state.caption,/lt-visit-exit/);
         assert.deepEqual(run.requests, visitRequests2015(width), key + ' 방문에 들어갈 때 나가는 요청이 그대로다');
       } finally {
         await h.ctx.close();
@@ -819,7 +850,7 @@ test('#2015 스위치 켜짐(?try=visit-mood): 가장자리 테두리와 문패 
         assert.equal(state.edgeOpacity, '1', key + ' 방문 중 테두리가 보인다');
         assert.match(state.tint, /^[1-4]$/, key + ' 표지 색 번호');
         assert.equal(state.bold, tryNames.includes('visit-mood-bold'), key + ' 또렷한 테두리 안은 따로 켤 때만(기본은 지금 안)');
-        assert.match(state.plate, /한 팬의 러브트리 방문 중/, key + ' 문패 이름(11-27 결정 1)');
+        assert.match(state.plate, /구경 중/, key + ' 문패 이름(11-27 결정 1)');
         assert.match(state.plate, /다른 공개 트리/, key + ' 트리 이름');
         assert.match(state.plate, /순간 2개/, key + ' 순간 수');
         assert.ok(state.exit[0] >= 44 && state.exit[1] >= 44, key + ' 나가기 누름 44px');

@@ -22,19 +22,11 @@ function restoreStorage(snapshot){
  }
 }
 
-export function createOwnerVisitScreen({$,shareApi,load,show,writeLocation,setCurrent,setSource,setActiveShareId,setHandled,flowNavigation,personScreen,applyTheme}){
- let handle='',active=false,entryHash='',fromApp=false,token=0,snapshot=null,band=null,currentShareId='',entryScroll=null,entryHistoryLength=0;
- function paintBand(){
-  if(!band){band=document.createElement('div');band.id='owner-visit-band';$('stage').before(band);}
-  const text=document.createElement('span');text.className='owner-visit-caption';text.textContent='@'+handle+'의 러브트리 방문 중 · 나가기';
-  band.setAttribute('role','region');band.setAttribute('aria-label','방문하기 상태');
-  band.replaceChildren(text);
-  const home=document.createElement('a');home.className='owner-visit-home';home.href='#u/'+handle;home.textContent='개인 페이지';
-  const exit=document.createElement('button');exit.id='owner-visit-exit';exit.type='button';exit.textContent='방문 나가기';
-  exit.setAttribute('aria-label','방문하기 나가기');exit.onclick=leave;
-  band.append(home,exit);band.hidden=false;document.body.classList.add('owner-visit-screen');
- }
- function hideBand(){document.body.classList.remove('owner-visit-screen');if(band)band.hidden=true;}
+export function createOwnerVisitScreen({$,shareApi,load,show,writeLocation,setCurrent,setSource,setActiveShareId,setHandled,flowNavigation,personScreen,applyTheme,setPublicOwner}){
+ let handle='',active=false,entryHash='',fromApp=false,token=0,snapshot=null,currentShareId='',entryScroll=null,entryHistoryLength=0;
+ function paintBand(){document.body.classList.add('owner-visit-screen');setPublicOwner?.({handle});}
+ function hideBand(){document.body.classList.remove('owner-visit-screen');setPublicOwner?.(null);}
+ document.addEventListener('lt41-owner-visit-exit',event=>{if(active){event.preventDefault();void leave();}});
  async function leave(){
   token+=1;
   playVisitDoor('exit');
@@ -56,7 +48,7 @@ export function createOwnerVisitScreen({$,shareApi,load,show,writeLocation,setCu
   hideBand();
   flowNavigation();
  }
- function missing(){finish();const empty=$('empty');if(!empty)return;empty.hidden=false;$('empty-sample').hidden=true;$('empty-records').hidden=true;$('empty-file').hidden=true;$('view').hidden=true;$('view-next').hidden=true;
+ function missing(){finish();const caption=$('lt-visitor-caption');if(caption)caption.hidden=true;const empty=$('empty');if(!empty)return;empty.hidden=false;$('empty-sample').hidden=true;$('empty-records').hidden=true;$('empty-file').hidden=true;$('view').hidden=true;$('view-next').hidden=true;
   empty.querySelector('h1').textContent='없는 페이지예요';
   empty.querySelector('p').textContent='주소가 바뀌었거나 볼 수 있는 공개 트리가 없어요.';}
  async function reveal(my,hash,body,requestedView){
@@ -66,6 +58,7 @@ export function createOwnerVisitScreen({$,shareApi,load,show,writeLocation,setCu
   const theme=metadata.prefs?.theme==='garden'?'garden':'night';
   setVisitMode(true);setVisitPrefs({...metadata.prefs,theme});setVisitTheme(theme);
   currentShareId=metadata.shareId;setActiveShareId(currentShareId);
+  paintBand();
   setCurrent(VISIT_FILES[view]);
   load({revision:0,state:{version:1,trees:[body.tree],prefs:{...metadata.prefs,theme}},visitShelf:Array.isArray(body.shelf)?body.shelf:[]},'share',{treeId:body.tree.id,momentId:metadata.entryMomentId||''});
   const canonical=visitSelectionRoute(currentShareId,view);
@@ -93,7 +86,7 @@ export function createOwnerVisitScreen({$,shareApi,load,show,writeLocation,setCu
   handle=owner;
   if(!active){playVisitDoor('enter');entryHash=!initial?location.hash:'#u/'+owner;fromApp=!initial;entryScroll=fromApp?$('person-page')?.scrollTop??null:null;entryHistoryLength=history.length;active=true;snapshot=captureVisitStorage();}
   const my=++token,hash=location.hash;
-  paintBand();
+  document.body.classList.add('owner-visit-screen');
   const answer=await shareApi.readOwnerVisit(owner);
   if(my!==token||location.hash!==hash)return;
   if(!answer?.ok){missing();return;}
