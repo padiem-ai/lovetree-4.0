@@ -4,6 +4,7 @@ import { discoverGroupLists, encodeDiscoverSearch } from '../discover-card.js';
 import { projectPublicStats } from '../public-projection.js';
 import { treeSummaryStatsSql } from './community-postgres.js';
 import { rankingOwnerSql } from './ranking-policy-sql.js';
+import { discoverShareCandidateSql, hiddenTreeKeysSql } from './social-visibility-sql.js';
 
 function likePattern(query) {
   return '%' + encodeDiscoverSearch(query).replace(/[\\%_]/g, '\\$&') + '%';
@@ -46,8 +47,8 @@ function filters(input, { artist = true, text = true, bulk = false, includeWeek 
     AND p.subject_id NOT IN (SELECT subject_id FROM lovetree_product_roles WHERE product_id=$1
       AND NOT (${rankingOwnerSql(rankOwners,'role')}))
     AND (p.share_id IN (
-      SELECT DISTINCT ON (subject_id,tree_id) share_id FROM lovetree_shares
-      WHERE product_id=$1 AND status='active' AND moment_count>=3
+      SELECT DISTINCT ON (subject_id,tree_id) share_id FROM lovetree_shares s
+      WHERE s.product_id=$1 AND ${discoverShareCandidateSql}
       ORDER BY subject_id,tree_id,created_at DESC,share_id DESC)) IS TRUE`
       : `AND p.workspace_revision=(SELECT revision FROM lovetree_workspaces WHERE product_id=$1 AND subject_id=p.subject_id)
     AND p.discover_at=(SELECT updated_at FROM lovetree_tree_discover
@@ -55,12 +56,10 @@ function filters(input, { artist = true, text = true, bulk = false, includeWeek 
     AND p.visibility_at=(SELECT updated_at FROM lovetree_tree_visibility
       WHERE product_id=$1 AND subject_id=p.subject_id AND tree_id=p.tree_id AND visibility='public')
     AND ${rankingOwnerSql(rankOwners,role)}
-    AND p.share_id=(SELECT share_id FROM lovetree_shares
-      WHERE product_id=$1 AND subject_id=p.subject_id AND tree_id=p.tree_id AND status='active' AND moment_count>=3
+    AND p.share_id=(SELECT share_id FROM lovetree_shares s
+      WHERE s.product_id=$1 AND s.subject_id=p.subject_id AND s.tree_id=p.tree_id AND ${discoverShareCandidateSql}
       ORDER BY created_at DESC, share_id DESC LIMIT 1)`}
-    AND (p.subject_id,p.tree_id) NOT IN (
-      SELECT sibling.subject_id,sibling.tree_id FROM lovetree_community_hidden_shares h
-      JOIN lovetree_shares sibling USING (product_id,share_id) WHERE h.product_id=$1)
+    AND (p.subject_id,p.tree_id) NOT IN (${hiddenTreeKeysSql('$1')})
     AND p.subject_id NOT IN (
       SELECT blocked_subject_id FROM lovetree_community_blocks WHERE product_id=$1 AND blocker_subject_id=$2::text
       UNION ALL
