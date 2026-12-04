@@ -488,7 +488,7 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
         try{
           await ctx.addInitScript(theme=>{
             localStorage.setItem('lt41.theme',theme);localStorage.setItem('lt41.shelfView','shelf');localStorage.setItem('lt41.tips.firstTree','1');
-            window.__shifts=[];new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)window.__shifts.push({value:e.value,time:e.startTime,src:(e.sources||[]).slice(0,3).map(s=>({node:s.node?s.node.nodeName+(typeof s.node.className==='string'&&s.node.className.trim()?'.'+s.node.className.trim().split(/\s+/)[0]:'')+(s.node.textContent&&s.node.textContent.trim()?':'+s.node.textContent.trim().slice(0,16):''):'?'}))});}).observe({type:'layout-shift',buffered:true});
+            window.__shifts=[];new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)window.__shifts.push({value:e.value,time:e.startTime,src:(e.sources||[]).slice(0,3).map(s=>({node:s.node?s.node.nodeName+(typeof s.node.className==='string'&&s.node.className.trim()?'.'+s.node.className.trim().split(/\s+/)[0]:'')+(s.node.textContent&&s.node.textContent.trim()?':'+s.node.textContent.trim().slice(0,16):''):'?',from:[s.previousRect.x,s.previousRect.y,s.previousRect.width,s.previousRect.height],to:[s.currentRect.x,s.currentRect.y,s.currentRect.width,s.currentRect.height]}))});}).observe({type:'layout-shift',buffered:true});
           },theme);
           await ctx.route('**/*',async route=>{
             const u=new URL(route.request().url());

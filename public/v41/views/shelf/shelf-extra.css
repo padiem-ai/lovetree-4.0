@@ -557,6 +557,11 @@ html[data-v41-screen=shelf] #shelfNewTree[hidden],
 html[data-v41-screen=shelf] #shelf-view-inline[hidden],
 html[data-v41-screen=shelf] #shelf-open-choice[hidden]{display:none}
 
+/* #2017: 부팅 중 선반 보기(레일 높이 자동)로 바뀌면 문서가 들어맞음에서 넘침으로 바뀌고,
+   클래식 스크롤막이 늦게 나타나 폭이 줄며 도구 줄·책 열기 고르기가 밀린다(실행기 CLS 0.04).
+   스크롤막 자리를 첫 그림부터 남겨 두어 폭이 바뀌지 않게 한다. 오버레이 스크롤막(휴대폰)은 자리를 남기지 않는다. */
+html[data-v41-screen=shelf]{scrollbar-gutter:stable}
+
 /* ── #2017 채택: 첫 HTML부터 적용한다. 예전 표지 분기와 시험용 속성 이름은 #1924에서 정리한다.
    1) 표지는 그림(영상 썸네일·사진) 또는 색만 둔다. 표지 위에 글자·띠·단추를 올리지 않는다(#1632 원칙).
    2) 선반의 갈색 막대를 뺀다(선반·회전 모두).
