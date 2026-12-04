@@ -11,6 +11,7 @@
     dialog = document.createElement('dialog');
     dialog.id = 'lt-confirm';
     dialog.className = 'lt-confirm';
+    dialog.style.setProperty('--lt-dialog-backdrop-blur', 'none');
     dialog.setAttribute('data-lt-panel', 'card');
     dialog.setAttribute('role', 'dialog');
     dialog.setAttribute('aria-modal', 'true');
