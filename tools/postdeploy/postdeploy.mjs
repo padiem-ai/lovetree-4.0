@@ -8,7 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FRAME_LOAD_COUNTER, FRAME_RELOAD_LIMIT, HOME_CARD_STATE, RELOAD_SCREENS, frameReloadUrl, reloadCheckId } from './frame-reload.mjs';
 import { PREVIEW_SKIP_DETAIL, isPreviewTarget } from './preview-target.mjs';
-import { createConsoleReport, isIgnorableConsoleError } from './console-report.mjs';
+import { createConsoleReport, isIgnorableConsoleError, isYoutubeThumbnail404 } from './console-report.mjs';
+import { probeThumbnailFallback, summarizeThumbnailFallback } from './thumbnail-fallback.mjs';
 import { judgeFlatFrame, measureFlatFrameInPage } from './flat-frame.mjs';
 import { COMMUNITY_CARD_SELECTOR, waitForCommunityCards } from './community-read.mjs';
 import { COMMUNITY_PREVIEW_CARD, COMMUNITY_PREVIEW_SELECTOR, COMMUNITY_VISIT_SOCIAL, REACTION_KINDS, REACTION_LABELS, closeCommunityPreview, reactionLabelOk, revealReactionChipsInPage, waitForPreviewReactions } from './community-preview.mjs';
@@ -216,15 +217,29 @@ async function launch(opts) {
 
 function wireConsole(page) {
   const report = createConsoleReport();
+  // i.ytimg.com 썸네일 404는 알려진 것(화면은 대체 그림으로 처리)으로 따로 센다.
+  // 그 순간의 화면을 잠깐 뒤에 재서 정말 대체 그림이 그려졌는지 같은 검사에서 확인한다.
+  let thumbnailProbe = Promise.resolve(null);
+  const thumbnailUrls = [];
   page.on('console', (message) => {
     const type = message.type();
     if (type !== 'error' && type !== 'warning') return;
-    report.capture(type, message.text(), message.location?.()?.url || '', page.url());
+    const source = message.location?.()?.url || '';
+    report.capture(type, message.text(), source, page.url());
+    if (isYoutubeThumbnail404(message.text(), source)) {
+      thumbnailUrls.push(source);
+      // 첫 404에서 한 번만 잰다 — 그 순간 화면(공개 목록 카드)에 대체 그림이 그려졌는지 본다.
+      if (thumbnailUrls.length === 1) {
+        thumbnailProbe = probeThumbnailFallback(page, thumbnailUrls)
+          .catch((error) => ({ error: String(error?.message || error), failedImages: 0, fallbackVisible: 0, blanks: [] }));
+      }
+    }
   });
   page.on('pageerror', (error) => {
     const source = error.stack?.match(/^[ \t]*at[ \t].*?(https?:\/\/[^\s)]+):\d+:\d+\)?$/m)?.[1] || '';
     report.capture('pageerror', error.message || String(error), source, page.url());
   });
+  report.awaitThumbnailProbe = () => thumbnailProbe;
   return report;
 }
 
@@ -2603,10 +2618,17 @@ async function main() {
       record('console-storage-503', 'api', 'skip', PREVIEW_SKIP_DETAIL, { lines: consoleCheck.storageSkipped });
     }
     record('console-errors', 'console', consoleCheck.status, consoleCheck.detail, consoleCheck.data);
+    // 썸네일 404 건수는 경고로 남기고, 그 순간 화면에 대체 그림이 보였는지 함께 기록한다.
+    // 확인 줄(console-errors)은 그대로다 — 다른 404·페이지 오류는 지금처럼 실패다.
+    if (consoleCheck.data.thumbnail404Count > 0) {
+      const verdict = summarizeThumbnailFallback(consoleCheck.data.thumbnail404Count, await browserConsole.awaitThumbnailProbe());
+      record('thumbnail-404', 'console', verdict.status, verdict.detail, verdict.data);
+    }
 
     if (opts.strict) {
       for (const check of checks) {
-        if (check.status === 'warn') check.status = 'fail';
+        // 대체 그림까지 확인된 썸네일 404는 알려진 상태라 --strict에서도 경고로 둔다(그 밖의 경고는 그대로 실패).
+        if (check.status === 'warn' && !(check.id === 'thumbnail-404' && check.data?.fallbackOk === true)) check.status = 'fail';
       }
     }
 
