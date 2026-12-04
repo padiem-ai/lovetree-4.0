@@ -99,6 +99,18 @@ const TITLES = [
   ['BTS (\uBC29\uD0C4\uC18C\uB144\uB2E8) FIRE (\uBD88\uD0C0\uC624\uB974\uB124) Official MV', ['artist:BTS', 'song:FIRE']],
   ['BTS (\uBC29\uD0C4\uC18C\uB144\uB2E8) FIRE Official MV', ['artist:BTS', 'song:FIRE']],
   ['BTS (\uBC29\uD0C4\uC18C\uB144\uB2E8) FIRE @ M COUNTDOWN', ['artist:BTS', 'song:FIRE', 'stage:\uC5E0\uCE74\uC6B4\uD2B8\uB2E4\uC6B4']],
+  ['[MV] BTS(방탄소년단) _ FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[M/V] BTS(방탄소년단) _ FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[Special Video] BTS(방탄소년단) _ FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[MV] BTS(방탄소년단) - FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[M/V] BTS(방탄소년단) - FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[Special Video] BTS(방탄소년단) - FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[MV] BTS(방탄소년단) | FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[M/V] BTS(방탄소년단) | FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[Special Video] BTS(방탄소년단) | FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[MV] BTS (방탄소년단)_ FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[M/V] BTS(방탄소년단)-FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[Special Video] BTS(방탄소년단)|FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
   ['FIRE', [], 'No artist label is inferred from one uppercase word'],
   ['BLACKPINK - ‘Pink Venom’ M/V', ['artist:BLACKPINK', 'song:Pink Venom']],
   ['르세라핌(LE SSERAFIM) \'UNFORGIVEN (feat. Nile Rodgers)\' Official MV', ['artist:LE SSERAFIM', 'song:UNFORGIVEN (feat. Nile Rodgers)(너무 길다)'], '24자를 넘는 노래 제목은 너무 길다는 표시로 남긴다(조용히 버리지 않는다)'],
@@ -136,7 +148,7 @@ const TITLES = [
   ['#ILLIT #FNS 무대', ['artist:ILLIT', 'stage:FNS'], '해시태그로 홀로 선 방송 이름도 가수가 아니다'],
 ];
 
-test('제목 해석: 실제 제목 형태 31개에서 가수·멤버·노래·무대를 제안한다(제안일 뿐, 저장은 없다)', () => {
+test('제목 해석: 여러 영상 제목 형태에서 가수·멤버·노래·무대를 제안한다(제안일 뿐, 저장은 없다)', () => {
   assert.ok(TITLES.length >= 20, '실제 형태 20개 이상');
   for (const [title, expected, why] of TITLES) {
     const got = brief(suggestTagsFromTitle(title));
