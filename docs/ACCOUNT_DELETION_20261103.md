@@ -52,7 +52,7 @@
   `account_delete_admin_blocked`. 역할 판정은 요청마다 신원에 견주어 다시 확인한다(기존 `admin-roles.js`).
   공통 전체 탈퇴 요청은 Chat에서만 제공하며 Chat 중앙 관리자 이메일·`platform_admin_roles`도 차단한다.
 - 남기는 기록은 최소: `lovetree_account_deletions`에 탈퇴 시각과 사용자 id의 SHA-256 해시 1행.
-  이메일·subject 원문은 저장하지 않는다. 보존 기간은 1년이다.
+  이메일·subject 원문은 저장하지 않는다. 탈퇴 후 90일이 지나면 이 탈퇴 기록도 자동 삭제한다(ACCOUNT_DELETION_RETENTION_DAYS).
 - 러브트리 탈퇴는 러브트리 연결만 끊는다. 다른 공통 로그인 서비스 연결이 남으면 공통 계정은 유지하고,
   마지막 연결이면 공통 계정과 인증 세션을 폐기한다. 모든 서비스 탈퇴는 Chat 설정 > 계정에서 요청한다.
 
@@ -182,7 +182,7 @@ revision을 1 올려 저장한다. 기존 저장과 같은 revision CAS·클레�
 
 ## 6. 시험
 
-`tests/account-deletion.test.mjs` — 21건(2026-12-03 기준. 처음 17건에서 늘었다):
+`tests/account-deletion.test.mjs` — 24건(2026-12-04 시험 선언 수. 처음 17건에서 늘었다):
 
 - (a) 정상 탈퇴: 삭제 목록(`ACCOUNT_USER_TABLES`, 지금 34표) 전부에서 그 사용자 행 0, 다른 사용자 행은 그대로, 탈퇴 기록 1행, 파일 정리 1회 호출
 - (b) 확인 값 불일치 → 400, 아무것도 지워지지 않음
