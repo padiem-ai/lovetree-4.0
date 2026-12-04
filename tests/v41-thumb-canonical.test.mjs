@@ -146,6 +146,7 @@ test('#1060 남은 자리도 같은 단계 옵션으로 정본을 부른다(주�
     'book-model': 'public/v41/views/book/book-model.js',
     book: 'public/v41/views/book/book.js',
     'community-moments': 'public/v41/community-moments.mjs',
+    'community-moment-preview': 'public/v41/community-moment-preview.mjs',
     graph: 'public/v41/views/graph/graph.js',
     'media-preview': 'public/v41/media-preview.js',
   };
@@ -153,7 +154,7 @@ test('#1060 남은 자리도 같은 단계 옵션으로 정본을 부른다(주�
     const code = read(path).split('\n').filter((line) => !line.trim().startsWith('//')).join('\n');
     assert.doesNotMatch(code, /https:\/\/i\.ytimg\.com/, `${name}: ytimg 주소 글자를 직접 만들지 않는다`);
   }
-  assert.match(read(files['community-moments']), /youtubeStageThumbUrl\(videoId,'hqdefault'\)/, '둘러보기 포스터는 hq 옵션');
+  assert.match(read(files['community-moment-preview']), /youtubeStageThumbUrl\(videoId,'hqdefault'\)/, '둘러보기 포스터는 hq 옵션');
   assert.match(read(files.graph), /youtubeStageThumbUrl\(key, 'hqdefault'\)/, '그래프는 세로 구분 없이 hq 옵션');
 });
 
