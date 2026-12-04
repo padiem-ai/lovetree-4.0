@@ -7,7 +7,7 @@ import {screenForView,viewForFile} from './navigation.mjs';
 import {MSG} from '../frame-messages.mjs';
 import {isCurrentViewMessage} from './view-ready.mjs';
 import {isVisitMode,setVisitMode} from '../visit-mode.mjs';
-import {visitMoodOn,rememberVisitReturn} from '../visit-mood.mjs';
+import {rememberVisitReturn} from '../visit-mood.mjs';
 import {isPersonHash,isPersonVisitHash,parsePersonHash} from '../person-route.mjs';
 
 export function createLocation(deps) {
@@ -139,8 +139,8 @@ export function createLocation(deps) {
 
   function applyBrowserLocation() {
     const historyState = globalThis.history?.state;
-    // #2015: 시제품 스위치가 켜져 있으면, 방문 밖에서 방문으로 들어올 때 들어오기 전 주소를 기억한다 — 문패 띠의 '나가기'가 그 화면으로 돌아간다.
-    if (visitMoodOn()) {
+    // #2015: 방문 밖에서 방문으로 들어올 때 들어오기 전 주소를 기억한다 — 문패 띠의 '나가기'가 그 화면으로 돌아간다.
+    {
       const previousHash = deps.getHandled();
       const visitHash = hash => isPublicSelectionRoute(hash) || isPersonVisitHash(hash);
       if (visitHash(location.hash) && previousHash && !visitHash(previousHash)) rememberVisitReturn(previousHash);
