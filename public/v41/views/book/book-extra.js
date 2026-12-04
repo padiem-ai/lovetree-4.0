@@ -69,7 +69,11 @@ const ltDateStyle=()=>{
  try{const attr=document.documentElement.getAttribute('data-lt-date-style');if(attr)return attr;
   const cached=localStorage.getItem('lt41.dateStyle');if(cached)return cached;}catch{}
  return 'dot';};
-const styledDate=v=>formatDisplayDate(v,ltDateStyle());
+function createStyledDate(ltDateStyle){
+ const styledDate=v=>formatDisplayDate(v,ltDateStyle());
+ return styledDate;
+}
+const styledDate=createStyledDate(ltDateStyle);
 /* #1468: 제목·날짜 도우미는 별도 전역(window.LTBookTitle)에 통째로 두지 않는다 — 책 화면 이름 공간 __BOOK_USABILITY__(아래쪽에서 한 번 만든다)에 넣어
    book.js(클래식 스크립트)와 book-playback.mjs가 같은 곳에서 읽는다. */
 const t=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -638,12 +642,12 @@ if(treeTrigger&&treeMenu){
 /* #393 5: 마지막 장의 다른 트리 표지도 같은 이동 규칙(openBook)으로 간다. */
 /* #345: '이어진 순간'(이슈 584에서 '여기까지 온 길'에서 이름을 바꿈) — 처음 순간부터 지금 보는 순간까지의 세로 타임라인.
    칸·단계·일수·감정 색 계산은 LT59Model.journeyTimeline(book-model.js)이 맡고 여기는 그리기만 한다. */
-function journeyMarkup(item,raw,jump,formatDate){
+function journeyMarkup(item,raw,jump,styledDate){
  const cands=thumbnailCandidates(raw,{autoLoad:true});
  const src=cands[0]||item.thumb;
  const fbAttrs=src?thumbFallbackAttrs(raw,{candidates:cands.length?cands:[src],mode:'thumb-slot'}):'';
  const thumb=src?'<img src="'+t(src)+'"'+fbAttrs+' alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async">':'';
- const dateParts=window.LT59Model.journeyDateParts(item,formatDate);
+ const dateParts=window.LT59Model.journeyDateParts(item,styledDate);
  const emotion=item.emotion?'<span class="journey-emotion"><span class="emotion-dot" data-tone="'+item.tone+'" aria-hidden="true"></span>'+t(item.emotion)+'</span>':'';
  return '<button type="button" class="journey-item'+(item.current?' current':'')+'" data-lt-moment-row data-journey="'+item.index+'" data-jump="'+jump+'" data-focus="'+t(item.id)+'">'+
   '<span class="journey-thumb" data-tone="'+item.tone+'">'+thumb+'</span>'+
@@ -673,12 +677,12 @@ function renderToc(){
  const selected=LTDEMO.get(),onePage=single();
  const steps=pageSteps(),order=stepIndex(),byId=rawBookMoments();
  const dateStyle=ltDateStyle(),titleMode=titleDisplay();
- const formatDate=value=>formatDisplayDate(value,dateStyle);
+ const dateForToc=createStyledDate(()=>dateStyle);
  // 늦게 그리는 줄도 목차를 열 때의 순서와 표기를 쓴다.
  const markup=(item,raw=byId.get(item.id)||item)=>{
   const index=order.get(item.id);
   const jump=onePage?(index??0):(steps[index]?.spread??0);
-  return journeyMarkup(item,raw,jump,formatDate);
+  return journeyMarkup(item,raw,jump,dateForToc);
  };
  if(isFlow){
   const journey=LT59Model.journeyTimeline(LTDEMO.moments,LTDEMO.edges,selected,titleMainFor);
