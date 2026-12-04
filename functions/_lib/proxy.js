@@ -37,6 +37,7 @@ const SCOPED_COMMENT_ITEM = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/(?
 const COMMUNITY_REPORT_ITEM = /^\/api\/community\/admin\/reports\/[A-Za-z0-9_-]{1,128}$/;
 // #1136·#1155: 순간 하나의 ♡·댓글(서버 moment-community-service). 프록시에 없으면 운영에서 '서버로 넘기지 않아요'로 막힌다(11-22).
 const MOMENT_COMMUNITY = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}(\/reaction|\/comments|\/comments\/[A-Za-z0-9_-]{1,80}\/report)?$/;
+const MOMENT_STATS_LIST = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments$/;
 const MOMENT_STAGE = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/stage$/;
 const MOMENT_SAME = /^\/api\/community\/shares\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/same-moment(?:\/trees)?$/;
 const STAGE_DETAIL = /^\/api\/community\/stages\/[A-Za-z0-9_-]{1,80}$/;
@@ -69,7 +70,7 @@ function communityMethods(path) {
   if(/^\/api\/community\/me\/blocks\/[^/]{1,64}$/.test(path))return new Set(['DELETE']);
   if(path==='/api/community/me/viewer-hides')return new Set(['GET','DELETE']);
   if(/^\/api\/community\/me\/viewer-hides\/(?:tree|moment|owner)\/[^/]{1,300}$/.test(path))return new Set(['PUT','DELETE']);
-  if(MOMENT_STAGE.test(path)||MOMENT_SAME.test(path)||STAGE_DETAIL.test(path))return new Set(['GET']);
+  if(MOMENT_STATS_LIST.test(path)||MOMENT_STAGE.test(path)||MOMENT_SAME.test(path)||STAGE_DETAIL.test(path))return new Set(['GET']);
   const moment=path.match(MOMENT_COMMUNITY);
   if(moment){const tail=moment[1]||'';if(tail==='')return new Set(['GET']);if(tail==='/reaction')return new Set(['PUT','DELETE']);if(tail==='/comments')return new Set(['GET','POST']);return new Set(['POST']);}
   if(STAGE_VOTE.test(path))return new Set(['PUT','DELETE']);
@@ -251,7 +252,10 @@ async function readWithDeadline(upstream, { limit, timedOut, cancel }) {
   return merged;
 }
 
-export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs = 15_000, maxResponseBytes, retryDelayMs = 1_500, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+// #1924: 서버가 먼저 끝나게 프록시의 대기 시간을 35초·미디어 65초로 둔다.
+export const DEFAULT_PROXY_TIMEOUT_MS = 35_000;
+export const DEFAULT_PROXY_LONG_TIMEOUT_MS = 65_000;
+export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs = DEFAULT_PROXY_TIMEOUT_MS, longTimeoutMs = DEFAULT_PROXY_LONG_TIMEOUT_MS, maxResponseBytes, retryDelayMs = 1_500, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   return async function onRequest({ request, env }) {
     const incoming = new URL(request.url);
     const media = incoming.pathname === '/api/media' || MEDIA_ITEM.test(incoming.pathname) || ADMIN_CUSTOMER_MEDIA.test(incoming.pathname);
@@ -311,7 +315,7 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
       expired = true;
       controller.abort();
       cancel.current?.();
-    }, Math.max(0, media ? Math.max(timeoutMs, 60_000) : timeoutMs));
+    }, Math.max(0, media ? Math.max(timeoutMs, longTimeoutMs) : timeoutMs));
     const timedOut = () => expired;
 
     try {

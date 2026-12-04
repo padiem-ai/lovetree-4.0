@@ -1,4 +1,4 @@
-import { MAX_MOMENTS, MAX_TREES, normalizeCoverScene, normalizePrefs, validateState } from '../src/domain.js';
+import { MAX_MOMENTS, MAX_TREES, normalizeCoverScene, normalizePrefs, validateState } from '../public/v41/domain.mjs';
 import { repairTreeValues, storedTreesOf, readStoredTree } from './workspace-stored.js';
 
 // #1871: 트리 요약 읽기. 순간 전체를 검증하지 않고 트리 겉 정보(이름·표지·개수·갱신 시각)와

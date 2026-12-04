@@ -14,6 +14,29 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  // #1098 2단계: 순간 단위 반응은 별도 묶음 — 트리 단위 숫자(reactionSet)와 절대 섞이지 않게 한다.
  // 키는 product\0share\0moment\0subject\0kind. 순간 반응 종류는 ♡(heart) 하나다.
  const momentReactions=new Set();
+ async function momentStatsForIds({productId,shareId,momentIds,viewerSubjectId=null}){
+  const statsById=new Map(momentIds.map(id=>[id,{hearts:0,aiHearts:0,comments:0,hearted:false}]));
+  if(!statsById.size)return statsById;
+  const scope=key(productId,shareId)+'\0';
+  const role=async subjectId=>roleFor?await roleFor({productId,subjectId}):null;
+  for(const reaction of momentReactions){
+   if(!reaction.startsWith(scope))continue;
+   const [,,momentId,subjectId,kind='heart']=reaction.split('\0');
+   const stats=statsById.get(momentId);
+   if(!stats||kind!=='heart')continue;
+   if(viewerSubjectId&&subjectId===viewerSubjectId)stats.hearted=true;
+   const accountRole=await role(subjectId);
+   if(accountRole===ROLE_TESTER)continue;
+   stats.hearts+=1;
+   if(accountRole===ROLE_AI_CUSTOMER)stats.aiHearts+=1;
+  }
+  for(const comment of comments.values()){
+   if(comment.productId!==productId||comment.shareId!==shareId||comment.targetKind!=='moment'||comment.status!=='visible')continue;
+   const stats=statsById.get(comment.momentId);
+   if(stats&&await role(comment.subjectId)!==ROLE_TESTER)stats.comments+=1;
+  }
+  return statsById;
+ }
  const key=(...parts)=>parts.join('\0'),copy=value=>structuredClone(value);
  const reactionKeys=()=>[...reactionSet];
  // #538: 둘러보기 후보는 활성 공유 행 가운데 moment_count>=3(직접 올린 사진만 있는 순간도 센다)이고,
@@ -189,16 +212,9 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   // 반응 종류는 ♡ 하나(서비스 계층이 막는다), 같은 요청 두 번은 한 칸(묶음의 성질), 숫자는 시험 계정(tester)을 빼고
   // AI 명예회원(ai_customer) 비트를 함께 내려준다.
   async setMomentReaction({productId,shareId,momentId,subjectId,enabled,kind='heart'}){const value=key(productId,shareId,momentId,subjectId,kind);if(enabled){momentReactions.add(value);momentReactionTimes.set(value,now());}else{momentReactions.delete(value);momentReactionTimes.delete(value);}},
-  async momentStats({productId,shareId,momentId,viewerSubjectId}){
-   const role=async subjectId=>roleFor?await roleFor({productId,subjectId}):null;
-   const reqs=[...momentReactions].filter(v=>v.startsWith(key(productId,shareId,momentId)+'\0')&&(v.split('\0')[4]||'heart')==='heart');
-   let hearts=0,aiHearts=0;
-   for(const v of reqs){const r=await role(v.split('\0')[3]);if(r===ROLE_TESTER)continue;hearts+=1;if(r===ROLE_AI_CUSTOMER)aiHearts+=1;}
-   const visible=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.momentId===momentId&&v.targetKind==='moment'&&v.status==='visible');
-   let commentCount=0;
-   for(const v of visible){const r=await role(v.subjectId);if(r===ROLE_TESTER)continue;commentCount+=1;}
-   const hearted=viewerSubjectId?momentReactions.has(key(productId,shareId,momentId,viewerSubjectId,'heart')):false;
-   return {hearts,aiHearts,comments:commentCount,hearted};
+  momentStatsForIds,
+  async momentStats({momentId,...scope}){
+   return (await momentStatsForIds({...scope,momentIds:[momentId]})).get(momentId);
   },
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
   async listMomentComments({productId,shareId,momentId,limit=50}){

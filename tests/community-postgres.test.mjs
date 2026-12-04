@@ -1,5 +1,6 @@
+import {ApiError} from '../server/errors.js';
 import {createFollowRepo} from '../server/db/follows-postgres.js';
-import {createAdminRoleService} from '../server/admin-roles.js';
+import {ROLE_AI_CUSTOMER,ROLE_TESTER,createAdminRoleService} from '../server/admin-roles.js';
 import {createAdminRoleRepo} from '../server/db/admin-roles-postgres.js';
 import {createDiscoverListing} from '../server/db/discover-postgres.js';
 import {createDiscoverProjectionRepo} from '../server/db/discover-projection-postgres.js';
@@ -930,6 +931,74 @@ test('PostgreSQL에서 숨긴 공유의 커뮤니티 결과와 저장 행을 보
     await pool.end();
   }
 });
+
+for(const [kind,batch] of [['기존',false],['묶음',true]]){
+ test('PostgreSQL '+kind+' 공개 순간 통계 읽기는 순간·트리·차단·숨김·로그아웃 경계를 지킨다',{skip},async()=>{
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool=await createPool(DATABASE_URL,{max:3}),productId='lt-'+suffix();
+  try{
+   await applySchema(pool);
+   const {shareId,tree}=await publishStageTestTree(pool,productId,'owner',[{url:stageTestUrl}]);
+   let queries=0;
+   const db={query:(...args)=>{queries+=1;return pool.query(...args);},connect:()=>pool.connect()};
+   const visibilityRepo=createTreeVisibilityRepo(db);
+   const communityRepo=createMomentCommunityRepo(createCommunityRepo(db),db);
+   const service=createMomentCommunityService({productId,workspaceRepo:createWorkspaceRepo(db),shareRepo:createShareRepo(db),visibilityRepo,communityRepo});
+   const authenticate=async request=>{
+    const subjectId=request.headers.account;
+    if(!subjectId)throw new ApiError(401,'unauthenticated','로그인이 필요해요.');
+    return {productId,subjectId};
+   };
+   const handle=createMomentCommunityHandler({authenticate,service,productId});
+   const privateTree=createTree({subject:'나만 보기',title:'비공개 순간',emotion:'설렘'});
+   const momentId=tree.moments[0].id,privateId=privateTree.moments[0].id;
+   await pool.query('UPDATE lovetree_workspaces SET doc=$3 WHERE product_id=$1 AND subject_id=$2',[productId,'owner',{version:1,trees:[tree,privateTree]}]);
+   const listPath='/api/community/shares/'+shareId+'/moments';
+   const read=(account,id=momentId)=>handle({method:'GET',path:batch?listPath:listPath+'/'+id,headers:{account}});
+   const stats=response=>batch?response.body.stats.find(row=>row.momentId===momentId):response.body;
+
+   await pool.query("INSERT INTO lovetree_product_roles(product_id,subject_id,role,granted_by) VALUES($1,'tester',$2,'fixture'),($1,'honor',$3,'fixture')",[productId,ROLE_TESTER,ROLE_AI_CUSTOMER]);
+   const scope={productId,shareId};
+   for(const subjectId of ['viewer','tester','honor']){
+    await communityRepo.setMomentReaction({...scope,momentId,subjectId,enabled:true});
+    await communityRepo.createMomentComment({...scope,momentId,subjectId,commentId:subjectId,clientKey:subjectId,body:'시험 댓글'});
+   }
+   await communityRepo.setMomentReaction({...scope,momentId:privateId,subjectId:'viewer',enabled:true});
+   await communityRepo.createMomentComment({...scope,momentId,subjectId:'visitor',commentId:'hidden',clientKey:'hidden',body:'숨긴 댓글'});
+   await pool.query("UPDATE lovetree_community_comments SET status='hidden' WHERE product_id=$1 AND comment_id='hidden'",[productId]);
+
+   queries=0;
+   const guest=await read();
+   assert.equal(queries,5,'공유·숨김·공개·문서·순간 통계를 각각 한 번만 묻는다');
+   assert.equal(guest.status,200);
+   const expected={hearts:2,aiHearts:1,comments:2,hearted:false};
+   if(batch){
+    assert.match(guest.headers['cache-control'],/no-store/);
+    assert.deepEqual(guest.body.stats.map(row=>row.momentId),tree.moments.map(moment=>moment.id));
+    assert.deepEqual(stats(guest),{momentId,...expected});
+   }else{
+    assert.deepEqual(stats(guest),expected);
+    assert.equal((await read(null,privateId)).body.error.code,'moment_not_found');
+   }
+   for(const account of ['viewer','tester'])assert.equal(stats(await read(account)).hearted,true);
+   const visibility={productId,subjectId:'owner',treeId:tree.id};
+   await visibilityRepo.set({...visibility,visibility:'private'});
+   assert.equal((await read()).body.error.code,'share_private');
+   await visibilityRepo.set({...visibility,visibility:'public'});
+   await communityRepo.blockOwner({productId,blockerSubjectId:'viewer',blockedSubjectId:'owner'});
+   await communityRepo.blockOwner({productId,blockerSubjectId:'owner',blockedSubjectId:'blocked'});
+   for(const account of ['viewer','blocked'])assert.equal((await read(account)).body.error.code,'community_blocked');
+   assert.deepEqual((await read()).body,guest.body);
+   await communityRepo.upsertViewerHide({...scope,subjectId:'visitor',kind:'tree',itemId:shareId,title:'시험 트리',hiddenAt:new Date().toISOString()});
+   assert.equal((await communityRepo.listViewerHides({productId,subjectId:'visitor'}))[0].id,shareId);
+   assert.deepEqual((await read('visitor')).body,guest.body);
+   await pool.query('INSERT INTO lovetree_community_hidden_shares(product_id,share_id,hidden_by) VALUES($1,$2,$3)',[productId,shareId,'moderator']);
+   for(const account of [null,'visitor'])assert.equal((await read(account)).body.error.code,'share_not_found');
+  }finally{
+   await pool.end();
+  }
+ });
+}
 
 test('#1549 공개 순간 목록의 잘못된 값은 Postgres에서도 빈 목록으로 처리된다', { skip }, async () => {
   assertIsolatedTestDatabase(DATABASE_URL);

@@ -8,6 +8,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
+import { closeAll, closeServer } from './helpers/close-all.mjs';
+import { openShellState } from './helpers/shell-states.mjs';
 import {createTree} from '../public/v41/domain.mjs';
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -109,6 +111,45 @@ try {
   ({ chromium: chromium970 } = await import('playwright'));
   if (!existsSync(chromium970.executablePath())) skip970 = 'Playwright Chromium이 없어 화면 시험을 건너뜀';
 } catch { skip970 = 'playwright 패키지가 없어 화면 시험을 건너뜀'; }
+
+
+test('#463 열린 공용 확인 창과 책 덮개에는 흐림이 없다', { skip: skip970 || !REQUIRE970 ? skip970 || 'LT_970_REQUIRE=1 일 때 실행' : false, timeout: 120000 }, async () => {
+  const server = await serve({}, { port: 0 });
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  try {
+    browser = await chromium970.launch({ headless: true });
+    const board = await openShellState(browser, origin, { screen: 'board' });
+    try {
+      const frame = board.page.frameLocator('#view');
+      await frame.locator('#boardResetOrderBtn').click();
+      const confirm = frame.locator('#lt-confirm[open]');
+      await confirm.waitFor();
+      assert.equal(await confirm.evaluate(dialog => dialog.matches(':modal')), true);
+      assert.equal(await confirm.evaluate(dialog => getComputedStyle(dialog, '::backdrop').backdropFilter), 'none');
+      await confirm.locator('#lt-confirm-cancel').click();
+    } finally {
+      await board.ctx.close();
+    }
+
+    const book = await openShellState(browser, origin, { screen: 'book', theme: 'garden', width: 390, height: 844 });
+    try {
+      const frame = book.page.frameLocator('#view');
+      for (const id of ['viewer', 'branchModal', 'playback']) {
+        const cover = frame.locator('#' + id);
+        await cover.evaluate(element => window.setBookOpen(element, true));
+        const opened = frame.locator('#' + id + '.open');
+        await opened.waitFor();
+        assert.equal(await opened.evaluate(element => getComputedStyle(element).backdropFilter), 'none', id);
+        await opened.evaluate(element => window.setBookOpen(element, false));
+      }
+    } finally {
+      await book.ctx.close();
+    }
+  } finally {
+    await closeAll(() => browser?.close(), () => closeServer(server));
+  }
+});
 
 test('970 실행: 빈 화면(순간 0개) — 안내·단추가 화면 안에, 누르면 맞는 창', { skip: skip970 || !REQUIRE970 ? skip970 || 'LT_970_REQUIRE=1 일 때 실행' : false, timeout: 120000 }, async () => {
   const server = await serve();

@@ -595,3 +595,99 @@ test('#1785 재생 창의 재생기 안에서 Tab으로 나오면 닫기 단추�
     server.close();
   }
 });
+
+test('#1924 순간 3000개 책에서 모든 장을 넘기고 두 목차는 보이는 줄만 그린다', { skip: REQUIRE ? false : skip, timeout: 150000 }, async () => {
+  if (skip) assert.fail(skip);
+  const count = 3000;
+  const date = '2026-11-30', keptAt = date + 'T00:00:00Z';
+  const video = 'https://www.youtube.com/watch?v=b0000000001';
+  const tree = createTree({ subject: '책 시험', title: '첫 순간', date, emotion: '설렘', note: '기억', url: video }, keptAt);
+  const seed = tree.moments[0];
+  const ids = Array.from({ length: count }, (_, i) => 'book-moment-' + (i + 1));
+  tree.moments = ids.map((id, i) => ({
+    ...seed, id, title: '순간 ' + (i + 1), parentId: ids[i - 1] ?? null, url: i % 30 === 0 ? video : '',
+    relation: i % 3 === 1 ? '이 순간을 오래 기억하고 싶어서 앞 장에 담았던 마음과 다시 이어 보았다.' : ''
+  }));
+  const workspace = JSON.stringify({ revision: 1, state: { version: 1, trees: [tree], prefs: { theme: 'night' } },
+    subject: 'book-many-fixture', writeSubjectBound: true });
+  const thumbnail = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+  const server = await serve(ROOT);
+  const base = 'http://127.0.0.1:' + server.address().port;
+  let browser, ctx;
+  try {
+    browser = await chromium.launch({ headless: true });
+    ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+    await ctx.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.hostname === 'i.ytimg.com') return route.fulfill({ contentType: 'image/png', body: thumbnail });
+      if (url.origin !== base) return route.abort();
+      if (url.pathname === '/api/workspace') return route.fulfill({ contentType: 'application/json', body: workspace });
+      if (url.pathname === '/api/account') return route.fulfill({ json: { ok: true, subject: 'book-many-fixture' } });
+      if (url.pathname.startsWith('/api/')) return route.fulfill({ json: { ok: true, items: [], shares: [] } });
+      return route.continue();
+    });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(base + '/v41/?account=1#my/book?tree=' + tree.id + '&moment=' + ids[0]);
+    const waitForMoment = momentId => page.waitForFunction(id => {
+      const iframe = document.querySelector('#view:not([hidden])');
+      return iframe?.contentWindow?.__BOOK_USABILITY__ &&
+        iframe.contentDocument.querySelector('#mobileContent .moment')?.dataset.moment === id;
+    }, momentId);
+    await waitForMoment(ids[0]);
+    const bookFrame = () => page.frames().find(f => f.url().includes('track59-sketchbook'));
+    let frame = bookFrame();
+    const pageMoments = () => frame.locator('#mobileContent .moment[data-moment]');
+    assert.equal(await pageMoments().count(), 1, '처음에는 지금 읽는 순간 하나만 그린다');
+    assert.equal(await pageMoments().first().getAttribute('data-moment'), ids[0]);
+
+    const walked = await frame.evaluate(async count => {
+      const next = document.getElementById('nextBtn');
+      const shown = () => document.querySelector('#mobileContent .moment[data-moment]')?.dataset.moment;
+      const visited = [shown()];
+      while (!next.disabled && visited.length <= count) {
+        next.click();
+        visited.push(shown());
+        if (visited.length % 50 === 0) await new Promise(done => setTimeout(done, 0));
+      }
+      return visited;
+    }, count);
+    assert.deepEqual(walked.slice(0, 2), ids.slice(0, 2), '다음 장에 새 순간이 바로 그려진다');
+    assert.deepEqual(walked, ids, '끝 장까지 순서대로 모든 순간을 읽는다');
+    assert.equal(await frame.locator('#pageLabel').textContent(), '3000 / 3000');
+
+    await page.waitForFunction(id => location.hash.includes('moment=' + id), ids.at(-1));
+    await page.reload();
+    await waitForMoment(ids.at(-1));
+    frame = bookFrame();
+    await frame.locator('#bookDisplayList').evaluate(button => button.click());
+    const flow = frame.locator('#overviewFlow');
+    const rows = flow.locator('.journey-item');
+    assert.ok(await rows.count() < 25, '이어진 순서는 처음에 25줄 미만만 그린다');
+    assert.match(await frame.locator('#journeySummary').textContent(), /^3000단계/);
+    await frame.waitForFunction(() => document.activeElement.id === 'archiveClose');
+    await rows.first().focus();
+    await flow.evaluate(list => { list.scrollTop = list.scrollHeight; });
+    await flow.locator('[data-focus="' + ids.at(-1) + '"]').waitFor();
+    assert.ok(await rows.count() < 25, '끝으로 스크롤해도 열린 줄 수는 일정하다');
+    await frame.evaluate(() => new Promise(done => setTimeout(done, 150)));
+    assert.equal(await frame.evaluate(() => document.activeElement.dataset.focus), ids[0], '스크롤 뒤에도 그 줄의 초점이 남는다');
+    await page.keyboard.press('Tab');
+    assert.equal(await frame.evaluate(() => document.activeElement.dataset.focus), ids[1], '탭은 아직 그리지 않은 다음 줄에 닿는다');
+    await frame.waitForFunction(() => document.querySelector('#overviewFlow .journey-thumb img')?.naturalWidth > 0);
+
+    await frame.locator('#tocSpreadBtn').click();
+    const spreads = frame.locator('#tocSpreads');
+    assert.ok(await spreads.locator('.journey-item').count() < 25, '장별 전체도 보이는 줄만 그린다');
+    assert.equal(await flow.locator('.journey-item').count(), 0, '닫힌 보기는 줄을 비운다');
+    assert.equal(await frame.locator('#journeySummary').textContent(), '3000개 · 1500장');
+    await spreads.evaluate(list => { list.scrollTop = list.scrollHeight; });
+    await spreads.locator('[data-focus="' + ids.at(-1) + '"]').click();
+    await frame.locator('#archivePanel:not(.open)').waitFor({ state: 'hidden' });
+    assert.equal(await pageMoments().first().getAttribute('data-moment'), ids.at(-1), '목차 끝 순간을 골라 그 장에 닿는다');
+    assert.deepEqual(errors, []);
+  } finally {
+    await closeAll(() => ctx?.close(), () => browser?.close(), () => closeServer(server));
+  }
+});

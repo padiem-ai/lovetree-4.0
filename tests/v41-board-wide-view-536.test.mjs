@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './helpers/close-all.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 // #536: 넓은 화면에서 판이 오른쪽에만 차는 문제 + 머리줄 [종이|밤] 단추의 실행형 시험.
 // - 넓은 화면(2560) × 순간 1~3개: 판(.surface)이 화면 폭을 채운다(좌우 빈 공간이 한쪽으로 쏠리지 않는다).
@@ -86,7 +87,7 @@ async function openHost(browser, url, { width, height, savedView } = {}) {
 }
 
 const geometry = (frame) => frame.evaluate(() => {
-  const vw = innerWidth;
+  const vw = document.querySelector('#viewport').clientWidth;
   const s = document.querySelector('.surface').getBoundingClientRect();
   const cards = [...document.querySelectorAll('#cardLayer .card')].map((c) => c.getBoundingClientRect());
   const left = cards.length ? Math.min(...cards.map((r) => r.left)) : 0;
@@ -117,11 +118,11 @@ test('#536 넓은 화면 × 순간 1~3개: 판이 화면 폭을 채우고 한쪽
         const { context, frame } = await openHost(browser, `${base}/__host-${tree.id}.html`, { width: w, height: h });
         const g = await geometry(frame);
         assert.ok(g.cover >= 0.85, `${w} ${tree.title}: 판이 화면 폭의 85% 이상 (${(g.cover * 100).toFixed(1)}%) — 전: 2560에서 66%`);
-        assert.ok(g.surface.left <= w * 0.15, `${w} ${tree.title}: 판 왼쪽 빈 공간은 화면의 15% 이하 (${g.surface.left}px) — 전: 2560에서 863px(34%)`);
+        assert.ok(g.surface.left <= g.vw * 0.15, `${w} ${tree.title}: 판 왼쪽 빈 공간은 화면의 15% 이하 (${g.surface.left}px) — 전: 2560에서 863px(34%)`);
         await context.close();
       }
     }
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });
 
 test('#536 순간 40개 사슬의 처음 보기는 넓은 화면에서도 판을 채운다(지금과 같다)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
@@ -140,7 +141,7 @@ test('#536 순간 40개 사슬의 처음 보기는 넓은 화면에서도 판을
       assert.equal(g.zoom, '80%', `${w}: 읽을 수 있는 0.8배 처음 보기 유지`);
       await context.close();
     }
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });
 
 test('#536 별 모양 트리(모아둔 순간 26): 카드가 판 폭을 고르게 쓰고 겹치지 않는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
@@ -156,7 +157,7 @@ test('#536 별 모양 트리(모아둔 순간 26): 카드가 판 폭을 고르�
     // 전: 한 기둥(카드 묶음 폭 ≈ 카드 한 장 + 옆 열 = 화면의 ~31%). 후: 열로 펼쳐 묶음 폭 700px 이상.
     assert.ok(g.bundleWidth >= 700, `카드 묶음 폭 ${g.bundleWidth}px ≥ 700px (전: 449px 기둥)`);
     await context.close();
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });
 
 test('#536 기억한 자리도 판 규칙을 거친다: 판이 화면보다 좁으면 가운데에 선다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
@@ -174,7 +175,7 @@ test('#536 기억한 자리도 판 규칙을 거친다: 판이 화면보다 좁�
     const centerLeft = Math.round((g.vw - g.surface.width) / 2);
     assert.ok(Math.abs(g.surface.left - centerLeft) <= 4, `판이 화면 가운데에 선다 (left ${g.surface.left} ≈ ${centerLeft}) — 전: 저장값 그대로라 한쪽으로 쏠림`);
     await context.close();
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });
 
 test('#536 머리줄 배경 드롭: 고급을 켜지 않아도 보이고, 한 벌이며, 누르면 판·저장값이 바뀐다(#891)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
@@ -216,7 +217,7 @@ test('#536 머리줄 배경 드롭: 고급을 켜지 않아도 보이고, 한 �
     await page.waitForTimeout(300);
     assert.equal(await frame.evaluate(() => localStorage.getItem('lt41.boardTheme')), 'paper', '종이로 되돌린다');
     await context.close();
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });
 
 test('#536 표시·390 머리줄: 자기 기록에는 읽기 전용 표시가 없고, 예시에는 있으며, 390에서 머리줄이 넘치지 않는다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
@@ -266,7 +267,7 @@ test('#536 표시·390 머리줄: 자기 기록에는 읽기 전용 표시가 �
     const badge = await frame.evaluate(() => document.getElementById('themeBadge')?.textContent.trim());
     assert.ok(badge.includes('읽기 전용'), `예시 보드에는 '읽기 전용' 표시가 유지된다 (${badge})`);
     await context.close();
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });
 
 async function page_stable(frame) {
@@ -306,7 +307,7 @@ test('#972 cinema button stays outside cards and mobile selection is opaque', { 
         }
       } finally { await context.close(); }
     }
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });
 
 test('#1359 넓은 보드와 지도, 최근 순간 및 휴대폰 회귀', {skip: REQUIRE ? false : skip, timeout: 300000}, async () => {
@@ -352,13 +353,18 @@ test('#1359 넓은 보드와 지도, 최근 순간 및 휴대폰 회귀', {skip:
         assert.equal(g.panel,n===5);
         if(screen==='board') {
           const geometry=await page.evaluate(() => {
-            const rects=[...document.querySelectorAll('#cardLayer .card')].map(c=>c.getBoundingClientRect());
-            return {count:rects.length,min:Math.min(...rects.map(r=>r.left)),max:Math.max(...rects.map(r=>r.right))};
+            const cards=[...document.querySelectorAll('#cardLayer .card')];
+            const rects=cards.map(c=>c.getBoundingClientRect());
+            return {count:rects.length,min:Math.min(...rects.map(r=>r.left)),max:Math.max(...rects.map(r=>r.right)),
+              cols:new Set(cards.map(card=>card.offsetLeft)).size,viewWidth:document.querySelector('#viewport').clientWidth};
           });
           assert.equal(geometry.count,n);
           assert.ok(geometry.min>=0,screen+' '+width+' '+theme+' '+n+' 왼쪽 카드 잘림: '+JSON.stringify(geometry));
-          assert.ok(geometry.max<=width,screen+' '+width+' '+theme+' '+n+' 오른쪽 카드 잘림: '+JSON.stringify(geometry));
-          if(n===54) assert.ok(Math.abs(geometry.min-(width-geometry.max))<=60,'좌우 여백 대칭: '+JSON.stringify(geometry));
+          assert.ok(geometry.max<=geometry.viewWidth,screen+' '+width+' '+theme+' '+n+' 오른쪽 카드 잘림: '+JSON.stringify(geometry));
+          if(n===54){
+            assert.equal(geometry.cols,width===1280?3:width===1440?4:6);
+            assert.ok(Math.abs(geometry.min-(geometry.viewWidth-geometry.max))<=60,'보드 칸의 좌우 여백 대칭: '+JSON.stringify(geometry));
+          }
         }
         if(screen==='board' && n===54){
           assert.equal(g.cols,width===1280?4:width===1440?5:7);
@@ -387,8 +393,10 @@ test('#1359 넓은 보드와 지도, 최근 순간 및 휴대폰 회귀', {skip:
       try {
         const measure=()=>page.evaluate(screen => {
           if(screen==='board') {
-            const cards=[...document.querySelectorAll('#cardLayer .card')].map(c=>c.getBoundingClientRect());
-            return {cols:LT58Model.gridColumns(innerWidth,54),min:Math.min(...cards.map(c=>c.left)),max:Math.max(...cards.map(c=>c.right))};
+            const cards=[...document.querySelectorAll('#cardLayer .card')];
+            const rects=cards.map(card=>card.getBoundingClientRect());
+            return {cols:new Set(cards.map(card=>card.offsetLeft)).size,viewWidth:document.querySelector('#viewport').clientWidth,
+              min:Math.min(...rects.map(c=>c.left)),max:Math.max(...rects.map(c=>c.right))};
           }
           return {width:innerWidth,box:window.__lt?.box()};
         },screen);
@@ -398,9 +406,9 @@ test('#1359 넓은 보드와 지도, 최근 순간 및 휴대폰 회귀', {skip:
         await page.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         const second=await measure();
         if(screen==='board') {
-          assert.equal(first.cols,5);
-          assert.equal(second.cols,7);
-          assert.ok(second.min>=0&&second.max<=1920,'크기 변경 뒤 카드 가로 잘림 없음');
+          assert.equal(first.cols,4);
+          assert.equal(second.cols,6);
+          assert.ok(second.min>=0&&second.max<=second.viewWidth,'크기 변경 뒤 카드 가로 잘림 없음');
         } else {
           assert.ok(second.box.w>first.box.w,'지도 1920 배치 영역 확대');
         }
@@ -540,7 +548,7 @@ test('#1919 1440×900 밤: 내 트리 한눈에 판이 보드 카드를 덮지 �
       assert.equal(geo.cards.length, 5, '카드 5장이 모두 그려졌다');
       assert.deepEqual(geo.overlaps, [], '판과 겹치는 보드 카드가 없다(겹침 넓이 0)');
     } finally { await page.close(); }
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });
 
 // #1919 1(기억한 자리): 기억한 보기로 열어도 카드가 '내 트리 한눈에' 판 밑에 들지 않는다. 저장된 보기 값은 그대로다.
@@ -577,7 +585,7 @@ for (const appTheme of ['night', 'garden']) {
         assert.deepEqual(geo.cards.filter(c => c.area > 0), [], `기억한 자리로 열어도 판(내 트리 한눈에, 왼쪽 끝 ${geo.panelL}px)과 겹치는 카드가 없다`);
         assert.equal(geo.stored, JSON.stringify({[tree.id]: saved}), '저장된 보기 값은 사용자가 다시 옮기기 전까지 바뀌지 않는다');
       } finally { await page.close(); }
-    } finally { await browser.close(); server.close(); }
+    } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
   });
 }
 
@@ -615,6 +623,6 @@ for (const appTheme of ['night', 'garden']) {
         assert.deepEqual(outside, [], `저장된 보기로 열면 카드가 화면 밖이나 판(왼쪽 끝 ${geo.panelL}px) 밑에 있다`);
         assert.equal(geo.stored, JSON.stringify({[tree.id]: saved}), '저장된 보기 값은 사용자가 다시 옮기기 전까지 바뀌지 않는다');
       } finally { await page.close(); }
-    } finally { await browser.close(); server.close(); }
+    } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
   });
 }

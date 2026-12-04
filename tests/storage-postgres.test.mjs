@@ -234,7 +234,7 @@ test('a stored deviant tree is quarantined on read and kept in storage through a
     const first = await read(handle);
     assert.equal(first.status, 200);
     assert.equal(first.body.quarantined, 1, '빠진 트리는 개수만 알린다');
-    assert.deepEqual(first.body.state.trees.map(tree => tree.title), ['윤슬, 나의 순간들']);
+    assert.deepEqual(first.body.state.trees.map(tree => tree.title), ['윤슬'], '정본(#1924 2번, 화면 규칙)은 접미사를 붙이지 않는다');
     assert.equal(JSON.stringify(first.body).includes('둘째 줄기'), false, '격리 원본 내용은 응답에 없다');
 
     const grown = addMoment(state.trees[0], { ...base, title: '다시 저장한 순간', relation: '직접 만나고 싶어서' }, state.trees[0].moments[0].id, CLOCK);

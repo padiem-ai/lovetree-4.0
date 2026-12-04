@@ -616,13 +616,15 @@ testOrSkip('#1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간�
   });
   await listenOnSafePort(server);
   const port = server.address().port;
-  const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
+  let browser;
   const json = (body) => ({ contentType: 'application/json', body: JSON.stringify(body) });
   const momentStats = JSON.parse(JSON.stringify(MOMENT_STATS));
   const momentComments = JSON.parse(JSON.stringify(MOMENT_COMMENTS));
-  let reactionCalls = [], commentCalls = 0, limitReaction = false;
+  let reactionCalls = [], commentCalls = 0, listCalls = 0, singleStatsCalls = 0, limitReaction = false;
   try {
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     await page.route('**/api/**', (route) => {
       const url = route.request().url();
       const method = route.request().method();
@@ -639,8 +641,14 @@ testOrSkip('#1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간�
         reactionCalls.push({ momentId, method });
         return route.fulfill(json({ ...stats }));
       }
-      const statsMatch = url.match(/\/moments\/([^/]+)$/);
-      if (statsMatch) return route.fulfill(json(momentStats[decodeURIComponent(statsMatch[1])] || { hearts: 0, aiHearts: 0, comments: 0, hearted: false }));
+      if (url.endsWith('/moments')) {
+        listCalls += 1;
+        return route.fulfill(json({ stats: Object.entries(momentStats).map(([momentId, stats]) => ({ momentId, ...stats })) }));
+      }
+      if (/\/moments\/[^/]+$/.test(url)) {
+        singleStatsCalls += 1;
+        return route.fulfill({ status: 404, ...json({}) });
+      }
       if (/\/api\/public\/shares\//.test(url)) return route.fulfill(json(MOMENT_TARGETS));
       if (/\/comments$/.test(url)) return route.fulfill(json({ comments: COUNTS_COMMENTS }));
       if (url.includes('/api/community/shares')) return route.fulfill(json({ items: COUNTS_CARDS, nextCursor: null, totalVisible: 1, groups: [], groupsAll: [] }));
@@ -648,6 +656,7 @@ testOrSkip('#1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간�
     });
     await openCountsPreview(page, port);
     await page.waitForSelector('#community-preview .community-moment', { timeout: 5000 });
+    assert.deepEqual([listCalls, singleStatsCalls], [1, 0]);
     const state = await page.evaluate(() => {
       const preview = document.getElementById('community-preview');
       const rows = [...preview.querySelectorAll('.community-moment')].map((row) => ({
@@ -727,8 +736,7 @@ testOrSkip('#1098 2단계: 판의 순간 목록 — 순간 카드에 그 순간�
     const overflow390 = await page.setViewportSize({ width: 390, height: 844 }).then(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth));
     assert.ok(overflow390 <= 1, `390 가로 넉침 0: ${overflow390}`);
   } finally {
-    await browser.close();
-    await new Promise((r) => server.close(r));
+    await closeAll(() => browser?.close(), () => closeServer(server));
   }
 });
 

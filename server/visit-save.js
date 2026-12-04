@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { addMoment, latestMomentId, MAX_MOMENTS, MOMENT_LIMIT_MESSAGE } from '../src/domain.js';
+import { addMoment, latestMomentId, MAX_MOMENTS, MOMENT_LIMIT_MESSAGE } from '../public/v41/domain.mjs';
 import { stageKeyForMoment } from '../src/stage-key.js';
 import { ApiError } from './errors.js';
 
