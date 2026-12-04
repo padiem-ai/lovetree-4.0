@@ -3,6 +3,8 @@ import {createWorkspaceApi} from './api.mjs';
 import {formatDisplayDate} from './book-usability.mjs';
 import {mediaAssetUrl} from './youtube-id.mjs'; // A-11: 올린 사진 주소도 정본 한 벌에서 만든다.
 import {askAppConfirm} from './confirm.mjs';
+// #1960: 사진·영상 크기와 보관 한도는 서버와 같은 정본에서 읽는다(media-limits.mjs).
+import {IMAGE_LIMIT_BYTES, MEDIA_LIMIT_BYTES, SIZE_PROBLEM, MEDIA_NOTE_KEEP, MEDIA_NOTE_LIMIT, mediaUsageRange} from './media-limits.mjs';
 // #2022: 저작권 정리가 끝날 때까지 파일 올리기를 막는다(대표 결정 2026-12-03). 기본은 꺼짐이고,
 // 화면 시험이 켜서 확인할 때만 `window.LT41_UPLOADS_ENABLED=true` 로 연다. 서버는 같은 뜻의
 // 설정(LOVETREE_UPLOADS_ENABLED, 기본 꺼짐)으로 새 업로드를 거부한다.
@@ -24,7 +26,6 @@ export function applyUploadGate(doc = document) {
  for (const node of doc.querySelectorAll('#account-assets [data-assets-upload],#account-assets [data-assets-file],#account-assets [data-usage],#account-assets [data-usage-bar]')) hide(node);
 }
 const TYPES=new Set(['image/png','image/jpeg','image/gif','image/webp','video/mp4','video/webm']);
-const SIZE_PROBLEM='PNG·JPEG·GIF·WebP(약 4.2MB), MP4·WebM(약 8.4MB)만 올릴 수 있어요.';
 // 2026-11-08 순간 추가·수정 패널: 링크와 사진을 한 묶음으로 두고, 파일은 선택하면 바로 올린다.
 // 보관 파일 목록·다시 첨부·삭제는 패널이 아니라 계정 메뉴의 다이얼로그가 맡는다.
 // #256-3 2단계: onUploaded를 주면 업로드 성공 뒤 그 주소를 넘겨 후속(표지 만들기)을 맡긴다 —
@@ -34,8 +35,8 @@ export function mountPrivateUpload({form,assets,getSubject,getState,onChange,onU
  const api=createWorkspaceApi(),slot=form.querySelector('[data-media-slot]');
  if(!uploadsEnabled()){if(slot){if(typeof slot.replaceChildren==='function')slot.replaceChildren();else slot.innerHTML='';slot.hidden=true;}return {openAssets(){},reset(){},get busy(){return false;}};}
  const slotMarkup=imagesOnly
-  ?`<span class="file-pick"><button type="button" class="file-pick-button" data-file-open>파일 고르기</button><span class="file-pick-name" data-file-name>${fileLabel} · 고른 파일 없음</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-media-file hidden></span><p role="status" data-upload-status></p><button type="button" data-stop class="stop-upload" hidden>전송 취소</button><p class="panel-note">내 계정에만 보관합니다. 사진 약 4.2MB, 계정당 약 105MB·200개까지.</p>`
-  :`<span class="file-pick"><button type="button" class="file-pick-button" data-file-open>파일 고르기</button><span class="file-pick-name" data-file-name>사진·영상</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm" data-media-file hidden></span><p role="status" data-upload-status></p><button type="button" data-stop class="stop-upload" hidden>전송 취소</button><p class="panel-note media-limit-note">사진 4MB, 영상 8MB까지 · 사진은 나만 볼 수 있어요</p>`;
+  ?`<span class="file-pick"><button type="button" class="file-pick-button" data-file-open>파일 고르기</button><span class="file-pick-name" data-file-name>${fileLabel} · 고른 파일 없음</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp" data-media-file hidden></span><p role="status" data-upload-status></p><button type="button" data-stop class="stop-upload" hidden>전송 취소</button><p class="panel-note">${MEDIA_NOTE_KEEP}</p>`
+  :`<span class="file-pick"><button type="button" class="file-pick-button" data-file-open>파일 고르기</button><span class="file-pick-name" data-file-name>사진·영상</span><input type="file" accept="image/png,image/jpeg,image/gif,image/webp,video/mp4,video/webm" data-media-file hidden></span><p role="status" data-upload-status></p><button type="button" data-stop class="stop-upload" hidden>전송 취소</button><p class="panel-note media-limit-note">${MEDIA_NOTE_LIMIT}</p>`;
  slot.innerHTML=slotMarkup;
  const $=s=>slot.querySelector(s),A=s=>assets.querySelector(s),fileInput=$('[data-media-file]'),fileName=$('[data-file-name]'),status=$('[data-upload-status]'),stop=$('[data-stop]'),submit=form.querySelector('[type=submit]');
  // #453 B-2: 브라우저 기본 파일 칸('파일 선택 / 선택된 파일 없음') 대신 디자인 단추를 쓰고, 고른 파일 이름을 단추 옆에 보여 준다.
@@ -46,7 +47,7 @@ export function mountPrivateUpload({form,assets,getSubject,getState,onChange,onU
  function setBusy(value){busy=value;fileInput.disabled=value;stop.hidden=!value;if(submit)submit.disabled=value;}
  function fileProblem(chosen){
   if(!chosen)return '먼저 파일을 선택해 주세요.';
-  if(!TYPES.has(chosen.type)||!chosen.size||chosen.size>(chosen.type.startsWith('image/')?4:8)*1024*1024)return SIZE_PROBLEM;
+  if(!TYPES.has(chosen.type)||!chosen.size||chosen.size>(chosen.type.startsWith('image/')?IMAGE_LIMIT_BYTES:MEDIA_LIMIT_BYTES))return SIZE_PROBLEM;
   // #256-3 2단계: 표지 올리기는 사진만 받는다. 영상은 이번 범위 밖이라 기존 형식 안내 문구로 막는다.
   if(imagesOnly&&chosen.type.startsWith('video/'))return SIZE_PROBLEM;
   return '';
@@ -113,8 +114,8 @@ export function mountPrivateUpload({form,assets,getSubject,getState,onChange,onU
  }
  function renderAssets(data,subject){
   const host=A('[data-assets]');if(!host)return;
-  // 용량은 한 단위로 맞춘다(한도가 100MiB면 MiB 기준).
-  A('[data-usage]').textContent=Math.round((data.usedBytes||0)/1048576)+' / '+Math.round((data.quotaBytes||0)/1048576)+' MiB · '+data.items.length+' / '+data.maxItems+'개';
+  // 용량은 화면·서버가 같은 정본(media-limits.mjs)의 1MB=1024×1024 규칙으로 적는다.
+  A('[data-usage]').textContent=mediaUsageRange(data.usedBytes||0,data.quotaBytes||0,data.items.length,data.maxItems);
   const fill=A('[data-usage-fill]');if(fill?.style?.setProperty)fill.style.setProperty('--fill',(data.quotaBytes>0?Math.min(100,Math.round(data.usedBytes/data.quotaBytes*100)):0)+'%');
   const items=(data.items||[]).filter(assetFiltered);
   if(!items.length){host.textContent=(data.items||[]).length?'이 보기에서는 파일이 없어요.':'보관한 파일이 없어요.';return;}

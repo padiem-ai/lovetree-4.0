@@ -8,8 +8,10 @@ import {ApiError} from './errors.js';
 import {parsePrincipal} from './principal.js';
 import {mediaAssetUrl} from '../public/v41/youtube-id.mjs'; // A-11: 올린 사진 주소도 화면과 같은 정본에서 만든다.
 
-export const MAX_MEDIA_BYTES = 8 * 1024 * 1024;
-export const IMAGE_LIMIT_BYTES = 4 * 1024 * 1024;
+// #1960: 크기·보관 한도와 안내 문구는 화면과 같은 정본에서 읽는다(public/v41/media-limits.mjs).
+import {IMAGE_LIMIT_BYTES, MEDIA_LIMIT_BYTES, MEDIA_MAX_ITEMS, MEDIA_QUOTA_BYTES, MEDIA_SIZE_MESSAGE} from '../public/v41/media-limits.mjs';
+export {IMAGE_LIMIT_BYTES};
+export const MAX_MEDIA_BYTES = MEDIA_LIMIT_BYTES;
 export const MEDIA_ITEM = /^\/api\/media\/([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})\.(png|jpg|gif|webp|mp4|webm)$/;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const types = {'image/png':'png','image/jpeg':'jpg','image/gif':'gif','image/webp':'webp','video/mp4':'mp4','video/webm':'webm'};
@@ -28,7 +30,7 @@ const missing=()=>failure(404,'media_not_found',"파일이 없거나 이 계정�
 function checkFile(bytes,mime) {
  const b=Buffer.from(bytes),ext=types[mime];
  if(!ext)throw failure(415,'media_type',"PNG·JPEG·GIF·WebP 사진과 MP4·WebM 영상만 올릴 수 있어요.");
- if(!b.length||b.length>(mime.startsWith('image/')?IMAGE_LIMIT_BYTES:MAX_MEDIA_BYTES))throw failure(413,'media_size',"사진은 4MiB, 영상은 8MiB 이하만 올릴 수 있어요.");
+ if(!b.length||b.length>(mime.startsWith('image/')?IMAGE_LIMIT_BYTES:MAX_MEDIA_BYTES))throw failure(413,'media_size',MEDIA_SIZE_MESSAGE);
  const ok=ext==='png'?b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])):
  ext==='jpg'?b[0]===255&&b[1]===216&&b[2]===255:
  ext==='gif'?['GIF87a','GIF89a'].includes(b.subarray(0,6).toString()):
@@ -38,7 +40,7 @@ function checkFile(bytes,mime) {
  if(!ok)throw failure(415,'media_signature',"파일 내용과 형식이 맞지 않아요. 원본 파일을 확인해 주세요.");
  return ext;
 }
-export function createPrivateMediaStore({directory,quotaBytes=100*1024*1024,maxItems=200}={}) {
+export function createPrivateMediaStore({directory,quotaBytes=MEDIA_QUOTA_BYTES,maxItems=MEDIA_MAX_ITEMS}={}) {
  if(!directory||!isAbsolute(directory))throw Error('Private media requires an absolute directory');
  const queues=new Map();
  const folder=p=>join(directory,digest(p.productId+'\0'+p.subjectId));
@@ -100,7 +102,7 @@ export function createMediaHandler({authenticate,productId,store,publicOrigin,ad
    if(collection&&method==='POST'){
     // 새 업로드는 설정이 켜져 있을 때만 받는다. 목록·내려받기·지우기는 그대로 둔다.
     if(uploadsEnabled!==true)throw failure(UPLOAD_DISABLED.status,UPLOAD_DISABLED.code,UPLOAD_DISABLED.message);
-    if(request.bodyTooLarge)throw failure(413,'media_size',"사진은 4MiB, 영상은 8MiB 이하만 올릴 수 있어요.");
+    if(request.bodyTooLarge)throw failure(413,'media_size',MEDIA_SIZE_MESSAGE);
     body=await store.put(principal,{id:request.headers?.['x-lovetree-upload-id'],mime:String(request.headers?.['content-type']||'').split(';')[0].toLowerCase(),bytes:request.rawBody||Buffer.alloc(0),label:request.headers?.['x-lovetree-file-name']});
     body={...body,url:mediaAssetUrl(body.name,request.headers.origin)};
    }
