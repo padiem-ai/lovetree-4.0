@@ -127,7 +127,8 @@ test('#1924 59번: 둘러보기와 설정 목록은 첫 화면 요청에서 빠�
           // #788: 서비스 워커 등록 요청에는 프레임이 없다. 이 두 설치 자료만 별도로 통과시킨다.
           '^/v41/(?:sw\\.js|manifest\\.webmanifest)$': route => route.continue(),
           '\\.(?:m?js|css)$': (route, url) => {
-            if (!route.request().frame().parentFrame()) requested.add(url.pathname);
+            const request = route.request();
+            if (!request.serviceWorker() && !request.frame().parentFrame()) requested.add(url.pathname);
             return route.continue();
           }
         }
