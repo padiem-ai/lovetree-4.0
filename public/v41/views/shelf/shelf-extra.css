@@ -594,10 +594,13 @@ html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-discover-inline::afte
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-discover-inline .mark-short{display:none;align-items:center;gap:3px}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-discover-inline.is-short .mark-full{display:none}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-discover-inline.is-short .mark-short{display:inline-flex}
-/* 반사만큼 회전 보기 레일을 늘린다(책 틀 크기·가로 자리는 그대로, 책 아래 영역만 늘어난다). */
-html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-rail{height:450px}
-html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-screen:has(.hero.strip-mode) .shelf-viewport[data-shelf-view=carousel] .shelf-rail{height:390px}
-@media(max-width:700px){html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-screen:has(.hero.strip-mode) .shelf-viewport[data-shelf-view=carousel] .shelf-rail{height:330px}}
+/* 반사만큼 회전 보기 레일을 늘린다(책 틀 크기·가로 자리는 그대로, 책 아래 영역만 늘어난다).
+   #2017 채택 뒤 높이를 390/330으로 올렸더니 iframe 문서가 화면보다 45~49px 길어져 스스로 스크롤되는 주인이 됐다.
+   아래 여백(.app padding-bottom)은 예전부터 있던 값이고, main의 320/270에서는 문서가 화면 안에 딱 들어간다.
+   반사는 레일 안쪽에 65px 여유를 두고 들어오므로 높이를 main 값으로 되돌려도 잘리지 않는다. */
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-rail{height:380px}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-screen:has(.hero.strip-mode) .shelf-viewport[data-shelf-view=carousel] .shelf-rail{height:320px}
+@media(max-width:700px){html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-screen:has(.hero.strip-mode) .shelf-viewport[data-shelf-view=carousel] .shelf-rail{height:270px}}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport[data-shelf-view=shelf] .shelf-rail{height:auto}
 
 /* #2017 시험 보기: 서재 책 ⋯ 메뉴(표지 바꾸기 · 트리 관리). 화면 위에 떠서 레일의 끌기·누르기와 겹치지 않는다. */
