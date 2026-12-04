@@ -122,6 +122,7 @@ test('#463 열린 공용 확인 창과 책 덮개에는 흐림이 없다', { ski
     const board = await openShellState(browser, origin, { screen: 'board' });
     try {
       const frame = board.page.frameLocator('#view');
+      await frame.locator('[data-board-mode=mine]').click();
       await frame.locator('#boardResetOrderBtn').click();
       const confirm = frame.locator('#lt-confirm[open]');
       await confirm.waitFor();
