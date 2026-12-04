@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {resolve, sep, extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
@@ -36,13 +36,21 @@ function listen(server) {
   });
 }
 
-test('Refs #1924: 서버 504가 프록시와 화면보다 먼저 끝나고 다시 시도 안내가 보인다', async () => {
+test('Refs #1924: 요청 기한 값은 서버 -> 프록시 -> 화면 순이다', () => {
   assert.deepEqual([SERVER_REQUEST_TIMEOUT_MS, SERVER_MEDIA_TIMEOUT_MS, SERVER_DB_QUERY_TIMEOUT_MS], [30000, 60000, 30000]);
   assert.deepEqual([DEFAULT_PROXY_TIMEOUT_MS, DEFAULT_PROXY_LONG_TIMEOUT_MS], [35000, 65000]);
   assert.deepEqual([DEFAULT_REQUEST_TIMEOUT_MS, DEFAULT_LONG_REQUEST_TIMEOUT_MS], [40000, 70000]);
-  const serverEntry = readFileSync(resolve(root, 'server/index.js'), 'utf8');
-  assert.match(serverEntry, /query_timeout:\s*SERVER_DB_QUERY_TIMEOUT_MS/);
-  assert.match(serverEntry, /statement_timeout:\s*SERVER_DB_QUERY_TIMEOUT_MS/);
+  // server/index.js 의 글자 검사(query_timeout·statement_timeout 연결)는 두지 않는다 —
+  // 화면 잡 시험이 server/index.js 를 읽으면 의존성 고르기가 서버 전체를 화면 잡으로 끌어온다(#2025 좁히기 유지, #952 방식).
+});
+
+// 브라우저 시험은 화면 잡에서만 돈다. npm test 에서는 브라우저 대역이 오므로 건너뛰고,
+// 화면 잡(LT_TIMEOUT_1924_REQUIRE=1)에서는 브라우저가 없으면 건너뛰지 않고 실패한다(#1960 같은 방식).
+const REQUIRE = process.env.LT_TIMEOUT_1924_REQUIRE === '1';
+const available = existsSync(chromium.executablePath());
+
+test('Refs #1924: 서버 504가 프록시와 화면보다 먼저 끝나고 다시 시도 안내가 보인다', {skip: !available && !REQUIRE}, async () => {
+  assert.ok(available, '화면 시험에 필요한 Chromium이 있어야 한다');
   const slowFetch = (_url, init) => new Promise((resolve, reject) => {
     const timer = setTimeout(() => resolve(Response.json({revision:1,state:{version:1,trees:[],prefs:{}}})), 100);
     init.signal?.addEventListener('abort', () => {

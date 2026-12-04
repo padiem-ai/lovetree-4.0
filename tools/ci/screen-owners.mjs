@@ -304,6 +304,9 @@ export const TEST_OWNERS = {
     "book",
     "map"
   ],
+  "tests/v41-timeout-order-1924.test.mjs": [
+    "shell"
+  ],
   "tests/v41-theme-ab.test.mjs": [
     "common"
   ],

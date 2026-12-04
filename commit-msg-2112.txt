@@ -1,0 +1,18 @@
+시간 제한 시험을 화면 시험 규칙에 맞게 등록한다 (Refs #1924)
+
+시간 제한 순서 시험이 npm test 에서 크롬을 띄워 실패하고, 화면 잡 고르기
+검사 15개가 새 브라우저 시험의 등록을 찾지 못해 같이 실패했다.
+
+- tests/timeout-order-1924.test.mjs 를 tests/v41-timeout-order-1924.test.mjs
+  로 옮기고(#1960 같은 방식), npm test 에서는 건너뛰고 화면 잡
+  (LT_TIMEOUT_1924_REQUIRE=1)에서는 브라우저가 없으면 건너뛰지 않고
+  실패하게 건너뜀 조건을 붙인다.
+- 기한 값 검사는 브라우저가 필요 없으므로 별도 시험으로 나눠 npm test 에서도 돈다.
+  server/index.js 글자 검사 두 줄은 뺐다 — 화면 잡 시험이 server/index.js 를
+  읽으면 의존성 고르기가 서버 전체를 화면 잡으로 끌어온다(#952 방식).
+- 워크플로 단계는 건너뜀=실패 이름과 걸린 시간 요약 줄을 갖추고 새 경로를 쓴다.
+- screen-owners 고르기 표·screen-commands 기준·ci-screen-common·ci-screen-changes
+  기대값을 함께 맞춘다. server/http.js 를 시험 의존으로 쓰는 잡에 screen-shell 이 더해진다.
+
+시험: node --test tests/ci-*.test.mjs pass 166 fail 0, 바뀐 시험 pass 2 fail 0,
+npm test pass 2809 fail 0 (건너뜀 928).
