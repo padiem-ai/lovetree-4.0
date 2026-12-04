@@ -248,14 +248,10 @@ html[data-lt-theme=garden] .boardModeSwitch .boardResetOrderBtn{color:var(--lt-m
 
 /* 4. 말풍선 설명(#584와 같은 동작, 보드 도구에 단다) */
 
-/* 넓은 보드 오른쪽의 한눈에 판과 순간 상세는 같은 자리를 쓴다. */
-html[data-v41-screen=board]{--lt-board-detail-width:clamp(350px,30vw,440px)}
-#boardControls{position:absolute;inset:0;pointer-events:none}
 #boardControls .toolbar,#boardControls .cinemaBtn{pointer-events:auto}
 #toast{bottom:calc(var(--lt-board-frame-bottom) + 95px)}
 @media(min-width:700px){#toast{bottom:calc(var(--lt-board-frame-bottom) + 160px)}}
 @media(min-width:1200px){
- #viewport,#boardControls{inset-inline-end:calc(var(--lt-board-detail-width) + 32px)}
  /* 배치 안내와 되돌리기 단추는 카드 아래 여백에 둔다. */
  #toast{right:calc(var(--lt-board-detail-width) + 48px);bottom:12px;max-width:360px}
  #boardMain:has(> #toast.show) #board-more-hint{visibility:hidden}
@@ -323,9 +319,6 @@ body.board-hint-drag .board-empty-hint{border-color:var(--lt-gold-line);color:va
 /* #1072 A-17: 카드 순서 단추 — 키보드(탭)로도 '내 배치' 순서를 바꾼다.
    평소에는 반투명하게 숨어 있다가 카드에 올려 놓거나 초점을 받으면 보인다.
    display:none 대신 opacity를 쓰는 건 숨은 동안에도 탭 이동이 닿아야 하기 때문이다. */
-.card .cardOrder{display:flex;justify-content:flex-end;align-items:flex-end;gap:2px;height:56px;margin:0 8px 4px;opacity:0;pointer-events:none}
-.card:hover .cardOrder,.card:focus-within .cardOrder{opacity:1;pointer-events:auto}
-@media (hover: none){.card .cardOrder{opacity:1;pointer-events:auto}}
 .card .orderBtn{
  display:grid;place-items:center;width:calc(46px / var(--lt-board-zoom, .8));height:calc(46px / var(--lt-board-zoom, .8));
  padding:0;border:0;border-radius:50%;background:transparent;color:var(--lt-ink);cursor:pointer

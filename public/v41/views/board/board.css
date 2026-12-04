@@ -3,6 +3,7 @@
 /* #886: reserve the final board geometry in the first stylesheet, before screen tools mount. */
 html[data-v41-screen=board]{
   --lt-board-header-height:0px;
+  --lt-board-detail-width:clamp(350px,30vw,440px);
   --lt-toolbar-top:calc(var(--lt-board-header-height) + 4px);
   --lt-toolbar-height:52px;
   --lt-board-frame-top:calc(var(--lt-toolbar-top) + var(--lt-toolbar-height) + 8px)
@@ -25,7 +26,7 @@ html[data-v41-screen=board]{
    다른 화면(서재·책·트리·지도)의 같은 규칙은 screen-toolbar.css 끝에 있다. */
 @media(min-width:701px){
   :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools>#fitBtn{width:74.22px}
-  :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools>#undoBtn{width:70.95px}
+  :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools>:is(#undoBtn,#redoBtn){width:70.95px}
 }
 @media(min-width:601px){
   :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools>#cinemaBtn{width:84.91px}
@@ -59,6 +60,13 @@ html[data-v41-screen=board][data-lt-theme=garden] .boardEmptyGuide{color:var(--l
 }
 html[data-v41-screen=board]{--lt-board-frame-bottom:86px}
 html[data-v41-screen=board] .boardFrame{bottom:var(--lt-board-frame-bottom)}
+#boardControls{position:absolute;inset:0;pointer-events:none}
+@media(min-width:1200px){
+  #viewport,#boardControls{inset-inline-end:calc(var(--lt-board-detail-width) + 32px)}
+}
+.card .cardOrder{display:flex;justify-content:flex-end;align-items:flex-end;gap:2px;height:56px;margin:0 8px 4px;opacity:0;pointer-events:none}
+.card:hover .cardOrder,.card:focus-within .cardOrder{opacity:1;pointer-events:auto}
+@media (hover: none){.card .cardOrder{opacity:1;pointer-events:auto}}
 /* #1105: 글꼴·내용이 늦게 붙어도 머리글·시네마 단추와 카드 본문이 밀리지 않게 첫 스타일시트에서 폭을 고정한다. */
 html[data-v41-screen=board] .tree-title-btn{width:140px;justify-content:flex-start}
 html[data-v41-screen=board] .cinemaBtn{width:156px}
