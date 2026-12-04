@@ -3,8 +3,9 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 
 // CGI 빈자리를 어느 잡부터 줄지 정하는 값(초). 값이 큰 잡부터 받고, 같으면 잡 ID 순이다. 워크플로 실행 중에는 API로 다시 계산하지 않는다.
-// #1925: 이 값은 예전 측정 그대로 둔다 — 배정 순서가 바뀌면 CGI에서 돌려 본 적 없는 잡이 CGI로 간다. 실측 평균(MEASURED_SECONDS)으로
-// 순서를 바꿨더니 '첫 화면' 잡이 CGI로 가서 초점 시험이 실패했다(실행 46830579793). 순서를 바꾸려면 그 잡을 CGI에서 먼저 확인한다.
+// #1924: 배정 순서는 요약에 남은 잡별 실측 평균(MEASURED_SECONDS)을 쓴다 — CGI 빈자리가 둘뿐일 때 짧은 잡이 자리를 차지하지 않게 한다.
+// 이 값은 실측 평균이 없는 잡의 대체값으로만 남긴다.
+// #1925: 다만 CGI에서 돌려 보지 않은 잡은 보내지 않는다(CGI_EXCLUDED_JOBS) — '첫 화면' 잡은 CGI에서 초점 시험이 실패했다(실행 46830579793).
 // 새로 나눈 잡 셋(공통 C·D, 순간 보기)은 맨 뒤에 두고 CGI 배정에서도 뺀다(CGI_EXCLUDED_JOBS).
 export const AVG_SECONDS = Object.freeze({
   'screen-map-a': 953,
@@ -53,7 +54,11 @@ export const JOBS = Object.freeze(Object.keys(AVG_SECONDS));
 // 글꼴 차이로 화면 넘침 계측이 달랐던 책 시험은 항상 GitHub에서 실행한다.
 // #1925: 새로 나눈 잡 셋은 CGI에서 돌려 본 적이 없어 GitHub에서만 돈다. CGI에서 통과를 확인한 뒤에 푼다.
 // #1961: 공통 C·D·순간 보기는 CGI에서 한 번씩 통과해(실행 47024824818·47026314187·47028231310) 제외 목록에서 뺐다.
-export const CGI_EXCLUDED_JOBS = Object.freeze(['screen-book', 'screen-book-screen']);
+// #1924: 평균이 긴 잡부터 보내되, CGI에서 실패했던 '첫 화면' 두 잡은 빈자리가 많아도 GitHub에 둔다(위 #1925 기록).
+export const CGI_EXCLUDED_JOBS = Object.freeze(['screen-book', 'screen-book-screen', 'screen-home', 'screen-home-followup']);
+// #1924: CGI 컴에서는 작업 창도 함께 돈다 — 한 실행이 CGI에 동시에 올리는 화면 잡은 둘까지다.
+// 빈자리가 더 있어도 셋째부터는 GitHub에서 돈다(화면 시험이 균등하게 나뉜다).
+export const CGI_MAX_PER_RUN = 2;
 const CGI_EXCLUDED = new Set(CGI_EXCLUDED_JOBS);
 export const CGI_LABELS = Object.freeze(['self-hosted', 'Linux', 'X64', 'cgi']);
 export const HOSTED_LABELS = Object.freeze(['ubuntu-latest']);
@@ -71,14 +76,18 @@ export function activeJobs(selection) {
 }
 
 export function assignRunners(selection = 'all', available = 0) {
+  // #1924: 요약에 적힌 잡별 실측 평균이 긴 잡부터. 실측이 없는 잡만 AVG_SECONDS로 견준다.
+  const seconds = job => MEASURED_SECONDS[job] ?? AVG_SECONDS[job] ?? 0;
   const ordered = activeJobs(selection).sort((a, b) =>
-    AVG_SECONDS[b] - AVG_SECONDS[a] || a.localeCompare(b));
-  const slots = Number.isSafeInteger(available) && available > 0 ? available : 0;
+    seconds(b) - seconds(a) || a.localeCompare(b));
+  const free = Number.isSafeInteger(available) && available > 0 ? available : 0;
+  const slots = Math.min(free, CGI_MAX_PER_RUN);
   const onCGI = new Set(ordered.filter(job => !CGI_EXCLUDED.has(job)).slice(0, slots));
   return {
     ordered,
     chosen: [...onCGI],
     slots,
+    available: free,
     labels: Object.fromEntries(JOBS.map(job =>
       [job, onCGI.has(job) ? [...CGI_LABELS] : [...HOSTED_LABELS]]))
   };
