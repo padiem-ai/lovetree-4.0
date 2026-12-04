@@ -325,7 +325,7 @@ document.addEventListener('click',e=>{
  if(edit){if(LTDEMO.readOnly)return;e.preventDefault();e.stopPropagation();const id=edit.dataset.titleEdit||edit.dataset.noteEdit||'';if(window.parent===window){toast('이 순간 고치기는 러브트리 화면에서 열 수 있어요');return}
   if(!postViewMessage({type:MSG.select,id}))return;
   window.parent.postMessage({type:MSG.write,mode:'edit',momentId:id},location.origin);return}
- if(e.target.closest('[data-detail-viewer]')){e.preventDefault();openViewer();return}
+ if(e.target.closest('[data-detail-viewer]')){e.preventDefault();/* #2087: 누른 단추를 그대로 넘겨 닫을 때 초점이 돌아올 자리를 남긴다. */openViewer(e.target.closest('[data-detail-viewer]'));return}
  // #327 2부: 옮기기는 셸 정리 창이 맡는다(여기는 요청만 보낸다).
  const move=e.target.closest('[data-detail-move]');
  if(move){e.preventDefault();e.stopPropagation();parent.postMessage({type:MSG.move,momentId:move.dataset.detailMove},location.origin);return}
