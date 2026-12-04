@@ -294,22 +294,46 @@ test('#1871 고리 검사: 고리·없는 부모·정상 모양에서 예전 검
   assert.equal(seenOutcomes.size, 3, '정상·고리·없는 부모가 모두 나왔다');
 });
 
-test('#1871 고리 검사: 한 줄로 길게 이어진 트리도 순간 수에 비례하는 시간에 검증한다(두 벌 모두)', () => {
+test('#1871 고리 검사: 한 줄로 길게 이어진 트리도 순간 수에 비례하는 시간에 검증한다(두 벌 모두)', t => {
   const chain = count => cycleTree(Array.from({ length: count }, (_, i) => plainMoment('m' + i, i ? 'm' + (i - 1) : null)));
-  for (const [name, domain] of [['서버', server], ['화면', screen]]) {
-    const time = count => {
-      const state = chain(count);
-      let best = Infinity;
-      for (let round = 0; round < 7; round += 1) {
-        const started = process.hrtime.bigint();
-        domain.validateState(state);
-        best = Math.min(best, Number(process.hrtime.bigint() - started));
+  const smallTree = chain(750);
+  const largeTree = chain(3000);
+  // 리눅스에서는 실행기에서 차례를 기다린 시간을 빼고 검증에 쓴 CPU 시간을 잰다.
+  // 윈도우의 짧은 검증에서는 CPU 시간이 0으로 나올 수 있어 경과 시간을 쓴다.
+  const nowUs = process.platform === 'linux'
+    ? () => {
+        const { user, system } = process.cpuUsage();
+        return user + system;
       }
-      return best;
+    : () => performance.now() * 1000;
+
+  for (const [name, domain] of [['서버', server], ['화면', screen]]) {
+    const measure = tree => {
+      const started = nowUs();
+      domain.validateState(tree);
+      return nowUs() - started;
     };
-    time(300); // 워밍업
-    const small = time(750), large = time(3000);
-    // 순간 4배 → 비례하면 4배 안팎, 순간마다 뿌리까지 다시 오르면 16배 안팎. 넉넉하게 10배 밑이면 선형이다.
-    assert.ok(large < small * 10, `${name}: 순간 750개 ${small}ns, 3000개 ${large}ns`);
+    domain.validateState(smallTree);
+    domain.validateState(largeTree);
+
+    // 같은 차례에 잰 두 크기의 비율을 구하고, 먼저 재는 크기를 번갈아 바꾼다.
+    const pairs = [];
+    for (let round = 0; round < 7; round += 1) {
+      let small, large;
+      if (round % 2 === 0) {
+        small = measure(smallTree);
+        large = measure(largeTree);
+      } else {
+        large = measure(largeTree);
+        small = measure(smallTree);
+      }
+      pairs.push({ small, large, ratio: large / small });
+    }
+    pairs.sort((a, b) => a.ratio - b.ratio);
+    const { small, large, ratio } = pairs[Math.floor(pairs.length / 2)];
+    const result = name + ': 순간 750개 ' + Math.round(small) + 'us, 3000개 ' + Math.round(large) + 'us, 비율 ' + ratio.toFixed(2) + '배';
+    t.diagnostic('#1871 시간 ' + result);
+    // 순간 4배 → 비례하면 4배 안팎, 순간마다 뿌리까지 다시 오르면 16배 안팎이다.
+    assert.ok(ratio < 10, result);
   }
 });
