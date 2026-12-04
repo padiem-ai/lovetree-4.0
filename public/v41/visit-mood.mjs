@@ -25,7 +25,7 @@ export const visitMoodOn = () => on;
 
 // 들어오기 전 화면 — 문패 띠의 '나가기'가 돌아갈 곳. 기기에 남기지 않고 이 화면이 떠 있는 동안만 기억한다.
 let returnHash = '';
-export function rememberVisitReturn(hash) { if (on && hash) returnHash = String(hash); }
+export function rememberVisitReturn(hash) { if (hash) returnHash = String(hash); }
 export const visitReturnHash = () => returnHash || '#explore';
 
 // 표지 색 번호(1~4) — 서재 책 표지와 같은 규칙: 디자인 표지면 그 색, 아니면 방문 서재 안 자리 순서.
@@ -51,13 +51,13 @@ function layer(id) {
 
 // 방문 상태와 트리에 맞춰 테두리를 켜고 끈다. 셸 머리를 그릴 때마다 부른다(같은 값이면 아무것도 바꾸지 않는다).
 export function paintVisitMood({active = false, tree = null, shelf = []} = {}) {
-  if (!on) return;
   const body = globalThis.document?.body;
   if (!body?.classList) return;
   if (!active || !tree) { body.classList.remove('lt-visit-mood'); return; }
-  layer('lt-visit-edge');
   const tint = String(visitTintIndex(tree, shelf));
   if (body.dataset.ltVisitTint !== tint) body.dataset.ltVisitTint = tint;
+  if (!on) return;
+  layer('lt-visit-edge');
   body.classList.add('lt-visit-mood');
   body.classList.toggle('lt-visit-mood-bold', bold);
 }

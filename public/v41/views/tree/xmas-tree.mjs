@@ -1,7 +1,7 @@
 // #1423 크리스마스 전용 보기. 카드 클릭·상세·책에서 보기는 기존 트리의 공용 처리기를 그대로 쓴다.
 import { layoutXmasMoments, countXmasCollisions } from './xmas-layout.mjs';
 import { XMAS_ORNAMENTS } from './xmas-ornaments.mjs';
-import { thumbnailCandidates, setThumbnailCandidates, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
+import { thumbnailCandidates, treeThumbAutoLoad, setThumbnailCandidates, isVideoMoment, isVerticalMoment } from '/v41/thumb-fallback.mjs';
 import { displayMoment } from '/v41/moment-display.mjs';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -94,7 +94,7 @@ function makeMomentCard(card, selectedId) {
   const text = title.title || m.title || m.memo || '제목 없음';
   const full = String(m.mediaMetadata?.title || m.title || m.memo || text).trim();
   const date = title.date || String(m.date || '');
-  const picture = thumbnailCandidates(m, { autoLoad: window.LTDEMO?.source === 'server' });
+  const picture = thumbnailCandidates(m, { autoLoad: treeThumbAutoLoad(window.LTDEMO?.source) });
   if (picture.length) {
     const thumb = element('span', 'ts-thumb');
     const image = element('img');

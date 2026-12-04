@@ -96,6 +96,7 @@ export function createSessionState(ctx){
       setActiveShareId:value=>{activeShareId=value;},
       setHandled:hash=>{handledHash=hash;},
       personScreen:shellPersonScreen,
+      setPublicOwner:owner=>ctx.shellHeader?.setPublicOwner?.(owner),
       applyTheme:()=>(0,ctx.applyTheme)(),
       flowNavigation:ctx.flowNavigation,
     });

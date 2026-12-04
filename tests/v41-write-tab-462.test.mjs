@@ -244,9 +244,11 @@ test('#462 문구: 입력 칸 안내·용량 한 줄·중복 안내 하나·수�
   const html = readFileSync(new URL('../public/v41/index.html', import.meta.url), 'utf8');
   const upload = readFileSync(new URL('../public/v41/private-upload.mjs', import.meta.url), 'utf8');
   const panelsSource = readFileSync(new URL('../public/v41/shell/panels.mjs', import.meta.url), 'utf8');
+  // #1960: 용량·권리 안내 한 줄은 화면 정본 모듈로 옮겼다 — 그 모듈까지 함께 세어 한 번만 보이는지 본다.
+  const limitsSource = readFileSync(new URL('../public/v41/media-limits.mjs', import.meta.url), 'utf8');
   const writePanel = html.slice(html.indexOf('<dialog id="write-panel"'), html.indexOf('</dialog>', html.indexOf('<dialog id="write-panel"')));
   const momentSlot = upload.slice(upload.indexOf(':`<span class="file-pick">'));
-  assert.equal((writePanel + momentSlot).split('사진은 나만 볼 수 있어요').length - 1, 1, '순간 추가 창에서 "사진은 나만 볼 수 있어요"는 한 번만');
+  assert.equal((writePanel + momentSlot + limitsSource).split('사진은 나만 볼 수 있어요').length - 1, 1, '순간 추가 창에서 "사진은 나만 볼 수 있어요"는 한 번만');
 });
 
 // ─── 이슈 970: 쓰기 창 탭을 실제 브라우저에서 잰다(390·1440) ───
