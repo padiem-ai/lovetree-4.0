@@ -108,6 +108,14 @@ test('#1323 실제 공개 서재·트리·보드·책·지도에서 두 담기 �
       return route.fulfill({json:{ok:true,visit:{shareId,view:'book',entryMomentId:'m1',prefs:{}},tree:source,shelf:[]}});
     if(url.pathname==='/api/public/shares/'+shareId)
       return route.fulfill({json:{ok:true,share:{shareId,view:'book',entryMomentId:'m1'},tree:source}});
+    if(url.pathname==='/api/community/shares')return route.fulfill({json:{
+      ok:true,totalVisible:1,nextCursor:null,groups:[],groupsAll:[],
+      items:[{shareId,title:'Example public tree',subject:'Family',momentCount:3,view:'book',
+        createdAt:stamp,lastActivityAt:stamp,saveCount:4,
+        cover:{momentId:'m1',title:'Moment 1',type:'link',thumbnailUrl:''},
+        stats:{favorites:0,hearts:0,comments:0,hearted:false,favored:false,reactions:{},mine:[]}
+      }]
+    }});
     if(url.pathname.startsWith('/api/'))
       return route.fulfill({status:401,json:{error:{code:'unauthenticated'}}});
     return route.continue();
@@ -124,4 +132,9 @@ test('#1323 실제 공개 서재·트리·보드·책·지도에서 두 담기 �
     await page.locator('#visit-tree-save-dialog[open]').waitFor({timeout:5000});
     await page.locator('.visit-tree-save-close').click();
   }
+  await page.locator('#community-menu').click();
+  await page.locator('.community-card-saves').first().waitFor({timeout:15000});
+  const savedText=await page.locator('.community-card-saves').first().textContent();
+  assert.match(savedText,/4/);
+  assert.equal(savedText.includes('visitor-private'),false);
 });

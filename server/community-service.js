@@ -238,7 +238,9 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   const summary=buildDiscoverSummary(scan,share);
   if(!summary)return null;
   const stats=statsOverride||await communityRepo.stats({productId,shareId:share.shareId,viewerSubjectId});
-  const card={shareId:share.shareId,...summary.card,createdAt:share.createdAt,lastActivityAt:lastActivityAt||share.createdAt,stats:projectPublicStats(stats)};
+  const saveCount = workspaceRepo?.getTreeSaveCount
+    ? await workspaceRepo.getTreeSaveCount({productId,subjectId:share.subjectId,treeId:share.treeId}) : 0;
+  const card={shareId:share.shareId,...summary.card,saveCount,createdAt:share.createdAt,lastActivityAt:lastActivityAt||share.createdAt,stats:projectPublicStats(stats)};
   if(aiTesterLookup&&await aiTesterLookup(share.subjectId))card.aiTester=true;
   const owner=ownerOf(share.subjectId,handleCache);if(owner)card.owner=owner;
   Object.defineProperty(card,'searchText',{value:summary.searchTermsText});
@@ -389,7 +391,11 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     const found=await discoverListing.list(scope);
     if(found){
      const {ownerTreeCount,...response}=found;
-     return {...response,...(ownerRequested?{owner:ownerInfo(ownerTreeCount)}:{})};
+     const saveCounts = workspaceRepo?.getTreeSaveCountsForShares
+       ? await workspaceRepo.getTreeSaveCountsForShares({productId,shareIds:(response.items||[]).map(card=>card.shareId)})
+       : {};
+     return {...response,items:(response.items||[]).map(card=>({...card,saveCount:Number(saveCounts[card.shareId]||0)})),
+       ...(ownerRequested?{owner:ownerInfo(ownerTreeCount)}:{})};
     }
    }
    const ownerSubjectId=ownerRequested?await resolvePublicOwner(owner):null;

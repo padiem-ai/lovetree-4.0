@@ -960,3 +960,36 @@ test('#1876 둘러보기 표의 이전, 되돌리기, 재적용과 기존 조회
     await pool.end();
   }
 });
+
+test('#1323 \ub2f4\uae34 \ud69f\uc218 \ud45c \ub2e4\uc12f \uc5f4\uacfc \uc7ac\uc801\uc6a9 \uc548\uc804', {skip}, async()=>{
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool=await createPool(DATABASE_URL,{max:1});
+  const productId='lt-count-'+randomUUID().replaceAll('-','').slice(0,12);
+  try {
+    const sql=await readFile(new URL('../server/db/migrations/tree-save-counts-261205.sql',import.meta.url),'utf8');
+    await pool.query(sql);
+    await pool.query(sql);
+    const cols=await pool.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='lovetree_tree_save_counts' ORDER BY ordinal_position");
+    assert.deepEqual(cols.rows.map(r=>r.column_name),[
+      'product_id','subject_id','tree_id','save_count','updated_at'
+    ],'visitor identity must not be stored');
+    const keys=await pool.query(
+      "SELECT a.attname FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid " +
+      "JOIN unnest(c.conkey) WITH ORDINALITY k(attnum,ord) ON true " +
+      "JOIN pg_attribute a ON a.attrelid=t.oid AND a.attnum=k.attnum " +
+      "WHERE t.relname='lovetree_tree_save_counts' AND c.contype='p' ORDER BY k.ord");
+    assert.deepEqual(keys.rows.map(r=>r.attname),['product_id','subject_id','tree_id']);
+    await pool.query(
+      'INSERT INTO lovetree_tree_save_counts (product_id,subject_id,tree_id,save_count) VALUES ($1,$2,$3,1)',
+      [productId,'test-owner','test-tree']);
+    await pool.query(sql);
+    const data=await pool.query(
+      'SELECT save_count FROM lovetree_tree_save_counts WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3',
+      [productId,'test-owner','test-tree']);
+    assert.equal(Number(data.rows[0].save_count),1);
+  } finally {
+    await pool.query('DELETE FROM lovetree_tree_save_counts WHERE product_id=$1',[productId]).catch(()=>{});
+    await pool.end();
+  }
+});

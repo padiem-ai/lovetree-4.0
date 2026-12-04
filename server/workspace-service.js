@@ -286,7 +286,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
       return { revision: stored.revision, savedAt: stored.savedAt, subject: principal.subjectId, tree: found.tree };
     },
 
-    async write(principal, payload, { clientIp = null, operationHash = null, allowVisitTreeSource = false } = {}) {
+    async write(principal, payload, { clientIp = null, operationHash = null, allowVisitTreeSource = false, treeSaveCount = null } = {}) {
       await rateRequest(rateLimiter, {
         productId, scope: 'workspace-put', subjectId: principal.subjectId, clientIp,
         ...REQUEST_RATE_LIMITS.workspace
@@ -321,7 +321,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
         doc, expectedRevision, clientKey
       };
       const currentHash = operationHash ?? requestHashOf(validated, expectedRevision);
-      let outcome = await repo.commit({ ...write, requestHash: currentHash });
+      let outcome = await repo.commit({ ...write, requestHash: currentHash, ...(treeSaveCount ? { treeSaveCount } : {}) });
       if (!operationHash && outcome.status === 'keyConflict') {
         // 옛 서버는 알 수 없는 prefs를 버린 뒤 해시를 기록했다. 그 시절의
         // 알려진 키만 남겨 과거 해시를 비교한다. 새 저장은 항상 전체 설정을 포함한다.

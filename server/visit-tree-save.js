@@ -128,7 +128,7 @@ export function prepareVisitTree({ state, source, shareId, handle = '', input, c
     : [...state.trees,updated]},treeId:updated.id,copied:moments.length,skipped};
 }
 
-export async function saveProjectedTree({workspace,repo,principal,shareId,source,handle,input,key,now}) {
+export async function saveProjectedTree({workspace,repo,principal,shareId,source,handle,input,key,now,sourceOwnerId,sourceTreeId}) {
   const clientKey='visit-tree.'+hash(key);
   const treeId=input.treeId || 'visit-'+hash(JSON.stringify([principal.productId,principal.subjectId,shareId,key])).slice(0,32);
   const operationHash=hash(JSON.stringify(['visit-tree',shareId,input]));
@@ -143,6 +143,9 @@ export async function saveProjectedTree({workspace,repo,principal,shareId,source
     throw new ApiError(409,'revision_conflict','최신 내 기록을 다시 불러와 주세요.',{currentRevision:current.revision});
   const result=prepareVisitTree({state:current.state,source,shareId,handle,input,clock:new Date(now()).toISOString(),newTreeId:treeId});
   if (!result.copied) return {treeId:result.treeId,revision:current.revision,savedAt:current.savedAt,copied:0,skipped:result.skipped};
-  const saved=await workspace.write(principal,{state:result.state,expectedRevision:current.revision,clientKey},{operationHash,allowVisitTreeSource:true});
+  const saved=await workspace.write(principal,{state:result.state,expectedRevision:current.revision,clientKey},{
+    operationHash,allowVisitTreeSource:true,
+    treeSaveCount:{subjectId:sourceOwnerId,treeId:sourceTreeId}
+  });
   return {treeId:result.treeId,copied:result.copied,skipped:result.skipped,...saved};
 }

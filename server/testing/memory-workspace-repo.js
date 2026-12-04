@@ -6,6 +6,7 @@
 export function createMemoryWorkspaceRepo({ now = Date.UTC(2026, 9, 27) } = {}) {
   const docs = new Map();
   const claims = new Map();
+  const treeSaveCounts = new Map();
   let tick = 0;
   const stamp = () => new Date(now + (tick += 1)).toISOString();
   const docKey = (productId, subjectId) => `${productId}\u0000${subjectId}`;
@@ -36,7 +37,11 @@ export function createMemoryWorkspaceRepo({ now = Date.UTC(2026, 9, 27) } = {}) 
       return out;
     },
 
-    async commit({ productId, subjectId, doc, expectedRevision, clientKey, requestHash }) {
+    async getTreeSaveCount({ productId, subjectId, treeId }) {
+      return treeSaveCounts.get(JSON.stringify([productId, subjectId, treeId]))?.count ?? 0;
+    },
+
+    async commit({ productId, subjectId, doc, expectedRevision, clientKey, requestHash, treeSaveCount = null }) {
       const key = `${docKey(productId, subjectId)}\u0000${clientKey}`;
       const existing = claims.get(key);
       if (existing) {
@@ -50,6 +55,11 @@ export function createMemoryWorkspaceRepo({ now = Date.UTC(2026, 9, 27) } = {}) 
       const row = { revision: expectedRevision + 1, savedAt, doc: structuredClone(doc) };
       docs.set(docKey(productId, subjectId), row);
       claims.set(key, { requestHash, revision: row.revision, savedAt });
+      if (treeSaveCount) {
+        const source = JSON.stringify([productId, treeSaveCount.subjectId, treeSaveCount.treeId]);
+        const before = treeSaveCounts.get(source)?.count ?? 0;
+        treeSaveCounts.set(source, { count: before + 1, updatedAt: savedAt });
+      }
       return { status: 'saved', revision: row.revision, savedAt };
     }
   };

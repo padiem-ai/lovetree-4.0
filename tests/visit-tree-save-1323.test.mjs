@@ -119,11 +119,15 @@ test('#1323 서버 담기 한 요청·한 번 저장, 같은 키 재요청과 �
   const data={expectedSubject:'reader',expectedRevision:0,order:'original'};
   const save=(key,changes={})=>handler({method:'POST',path:'/api/visits/'+shareId+'/tree/save',
     headers:{'content-type':'application/json','idempotency-key':key},body:JSON.stringify({...data,...changes})});
+  const count = () => repo.getTreeSaveCount({productId,subjectId:'owner',treeId:source.id});
+  assert.equal(await count(),0);
   const [first,retry]=await Promise.all([save('same-key'),save('same-key')]);
   assert.equal(first.status,200);
   assert.equal(retry.status,200);
   assert.equal(retry.body.treeId,first.body.treeId);
   assert.equal(retry.body.revision,first.body.revision);
+  assert.equal(await count(),1,'count rises once for one committed save');
+  assert.equal(typeof await count(),'number');
   const current=await workspace.read(reader);
   assert.equal(current.revision,1);
   assert.equal(current.state.trees.length,1);
@@ -135,9 +139,22 @@ test('#1323 서버 담기 한 요청·한 번 저장, 같은 키 재요청과 �
   const second=await save('same-key');
   assert.equal(second.body.treeId,first.body.treeId);
   assert.equal(second.body.revision,1);
+  assert.equal(await count(),1,'same idempotency key does not increment again');
   const changed=await save('same-key',{allowDuplicate:true});
   assert.equal(changed.status,409);
   assert.equal(changed.body.error.code,'client_key_conflict');
+  const stale=await save('wrong-revision',{expectedRevision:99});
+  assert.equal(stale.status,409);
+  assert.equal(await count(),1,'failed write does not increment');
+  const allPresent=await save('no-new-moments',{expectedRevision:1,treeId:first.body.treeId});
+  assert.equal(allPresent.status,200);
+  assert.equal(allPresent.body.copied,0);
+  assert.equal(await count(),1,'empty successful result does not increment');
+  const ownerShares=await service.listPage('owner');
+  assert.equal(ownerShares.shares[0].saveCount,1);
+  const publicRead=await service.read(shareId);
+  assert.equal(publicRead.share.saveCount,1);
+  assert.equal(JSON.stringify(publicRead).includes('reader'),false,'public count never reveals visitor');
 
   // The provenance cannot be erased by an ordinary workspace edit.
   const copyWithoutSource={...copied};
@@ -162,4 +179,36 @@ test('#1323 담은 트리를 내 서재의 한 권으로 조회한다', async ()
   const book=shelfBook(tree,0,COVER_PALETTE);
   assert.match(book.description,/@shared_owner/);
   assert.match(book.description,/우리 이야기/);
+});
+
+test('#1323 \uacf5\uac1c \uce74\ub4dc\uc5d0\ub294 \ub2f4\uae34 \ud69f\uc218\ub9cc \ud45c\uc2dc\ud558\uace0 \ubc29\ubb38\uc790\ub294 \ube44\uacf5\uac1c', async()=>{
+  const {createCommunityService}=await import('../server/community-service.js');
+  const {createMemoryCommunityRepo}=await import('../server/testing/memory-community-repo.js');
+  const productId='count-community';
+  const owner={productId,subjectId:'public-owner'};
+  const visitor={productId,subjectId:'visitor-private'};
+  const repo=createMemoryWorkspaceRepo();
+  const workspace=createWorkspaceService({repo,productId});
+  await workspace.write(owner,{state:{version:1,trees:[source]},expectedRevision:0,clientKey:'owner-count-seed'});
+  const shares=createMemoryShareRepo();
+  await shares.create({productId,subjectId:owner.subjectId,shareId,treeId:source.id,
+    entryMomentId:source.moments[0].id,view:'book',momentCount:3});
+  const row=await shares.load({productId,shareId});
+  const community=createMemoryCommunityRepo();
+  community.seedShares([{...row,productId,momentCount:3}]);
+  const discover=createCommunityService({productId,shareRepo:shares,communityRepo:community,workspaceRepo:repo});
+  const before=await discover.discover({});
+  assert.equal(before.items[0].saveCount,0);
+  const service=createShareService({productId,shareRepo:shares,workspaceRepo:repo});
+  const handler=createShareHandler({authenticate:async()=>visitor,service,workspace,productId});
+  const body={expectedSubject:visitor.subjectId,expectedRevision:0};
+  const send=key=>handler({method:'POST',path:'/api/visits/'+shareId+'/tree/save',
+    headers:{'content-type':'application/json','idempotency-key':key},body:JSON.stringify(body)});
+  assert.equal((await send('count-community-key')).status,200);
+  assert.equal((await send('count-community-key')).status,200);
+  const after=await discover.discover({});
+  assert.equal(after.items[0].saveCount,1);
+  assert.equal(typeof after.items[0].saveCount,'number');
+  assert.equal(JSON.stringify(after.items[0]).includes(visitor.subjectId),false);
+  assert.equal(Object.hasOwn(after.items[0],'savedBy'),false);
 });

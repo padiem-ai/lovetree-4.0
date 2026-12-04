@@ -134,6 +134,9 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     catch { console.warn('[lovetree-discover] 공개 트리 요약 갱신 실패'); }
   }
   // 2026-11-30: 공개 공유 상세의 주인 표시는 공개 아이디(handle) 하나뿐이다.
+  const treeSaveCountFor = async row => workspaceRepo.getTreeSaveCount
+    ? workspaceRepo.getTreeSaveCount({ productId, subjectId: row.subjectId, treeId: row.treeId })
+    : 0;
   async function ownerFor(subjectId) {
     if (!handleRepo || typeof handleRepo.get !== 'function') return null;
     try {
@@ -330,11 +333,15 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
     async list(subjectId) {
       const rows = await shareRepo.list({ productId, subjectId });
       // 공유 상태 응답에 소개 여부(discover)를 넣는다 — 화면이 켜고 끄는 스위치의 현재 값을 여기서 본다.
-      return Promise.all(rows.map(async row => ({ ...shareSummary(row), discover: (await treeDiscover(subjectId, row.treeId)).discover })));
+      return Promise.all(rows.map(async row => ({ ...shareSummary(row),
+        saveCount: await treeSaveCountFor(row),
+        discover: (await treeDiscover(subjectId, row.treeId)).discover })));
     },
     async listPage(subjectId, cursor = null) {
       const page = await shareRepo.listPage({ productId, subjectId, cursor });
-      const shares = await Promise.all(page.rows.map(async row => ({ ...shareSummary(row), discover: (await treeDiscover(subjectId, row.treeId)).discover })));
+      const shares = await Promise.all(page.rows.map(async row => ({ ...shareSummary(row),
+        saveCount: await treeSaveCountFor(row),
+        discover: (await treeDiscover(subjectId, row.treeId)).discover })));
       return { shares, nextCursor: page.nextCursor };
     },
     async setDiscoverable(subjectId, shareId, discoverable) {
@@ -362,7 +369,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       const row = await publicShareRow(shareId, {subjectId});
       const {tree} = await sharedTree(row);
       const owner = await ownerFor(row.subjectId);
-      return saveProjectedTree({workspace, repo:workspaceRepo, principal:{productId,subjectId}, shareId, source:tree, handle:owner?.handle || '', input, key, now});
+      return saveProjectedTree({workspace, repo:workspaceRepo, principal:{productId,subjectId}, shareId, source:tree, handle:owner?.handle || '', input, key, now, sourceOwnerId:row.subjectId, sourceTreeId:row.treeId});
     },
     async saveVisitMoment(subjectId, shareId, momentId, input, key, workspace) {
       await rateRequest(rateLimiter, { productId, scope: 'visit-save', subjectId, ...REQUEST_RATE_LIMITS.visitSave });
@@ -377,7 +384,8 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       const row = await publicShareRow(shareId, visitor);
       const { tree, omittedPrivateMedia, aiTester } = await sharedTree(row);
       const owner = await ownerFor(row.subjectId);
-      const shared = { share: { ...publicShareSummary(row), ...(owner ? { owner } : {}) }, tree, omittedPrivateMedia };
+      const shared = { share: { ...publicShareSummary(row), saveCount: await treeSaveCountFor(row),
+        ...(owner ? { owner } : {}) }, tree, omittedPrivateMedia };
       // #611 3번: AI 명예회원 기록은 공개 읽기 결과에 'AI 명예회원' 배지 한 비트만 내린다.
       // 사본 화면(내 트리)에서는 붙이지 않는다 — 여기 read()는 남에게 보이는 공개 응답뿐이다.
       if (aiTester) shared.aiTester = true;
@@ -442,6 +450,7 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
           view: normalizeTreeOpenView(tree.openView),
           entryMomentId: selectEntry(tree, row.entryMomentId),
           momentCount: tree.moments.length,
+          saveCount: await treeSaveCountFor(row),
           updatedAt: tree.updatedAt,
           aiTester,
           ownerLabel: '',
