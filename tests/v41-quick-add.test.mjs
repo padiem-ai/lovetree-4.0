@@ -315,6 +315,7 @@ test('#1858 넓은 화면 쉬운 추가: 빈 미리보기 낮춤·입력~담기 
 // ---- 이슈 638 ②: 주소 형태별 영상 ID (media-preview.js를 실제로 실행해 본다) ----
 // #1060: 정본이 등록한 globalThis.LTYouTubeId 를 vm 에도 넣는다.
 const scope = { LT41_MSG: MSG, window: {}, URL, URLSearchParams, LTYouTubeId: globalThis.LTYouTubeId, LTEscapeHtml: globalThis.LTEscapeHtml };
+vm.runInNewContext(readFileSync(new URL('../public/v41/media-rules.js', import.meta.url), 'utf8'), scope);
 vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8'), scope);
 const media = scope.window.LTMedia;
 const VIDEO_ID = 'dQw4w9WgXcQ';

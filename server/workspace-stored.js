@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { MAX_TREES, normalizePrefs, validateState } from '../src/domain.js';
+import { MAX_TREES, normalizePrefs, validateState } from '../public/v41/domain.mjs';
 import { ApiError } from './errors.js';
 
 // #1871: 보관 문서를 트리 하나씩 다루는 읽기·병합 도구. 문서 전체를 검증하지 않고
