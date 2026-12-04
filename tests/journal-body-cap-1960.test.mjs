@@ -1,9 +1,9 @@
 // #1960 — 일지 전용 8,000자 화면 제한 + 실제 API 저장 회귀.
-// 로컬 테스트 HTTP 서버(9477)와 헤드리스 Chromium 한 개만 사용한다.
+// 운영체제가 포트를 고르는 로컬 서버와 헤드리스 Chromium 한 개만 사용한다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
-import {readFileSync, mkdirSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {resolve, sep, extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
@@ -17,9 +17,8 @@ const html = readFileSync(resolve(publicV41, 'index.html'), 'utf8');
 const journal = html.match(/<dialog id="journal-panel"[\s\S]*?<\/dialog>/)?.[0];
 const feedback = html.match(/<dialog id="feedback-panel"[\s\S]*?<\/dialog>/)?.[0];
 const PRODUCT = 'cgi-journal-cap-test';
-const port = 9477;
 
-test('#1960 일지 3000자 저장, 8001자 화면 차단, 의견 2001자 차단, 390·1440 JPEG', async () => {
+test('#1960 일지 3000자 저장, 8001자 화면 차단, 의견 2001자 차단', async () => {
   assert.ok(journal && feedback, '실제 일지·의견 양식이 있어야 한다');
   const feedbackRepo = createMemoryFeedbackRepo();
   const admin = {roleFor: async () => null};
@@ -42,7 +41,7 @@ test('#1960 일지 3000자 저장, 8001자 화면 차단, 의견 2001자 차단,
 
   const server = createServer(async (req, res) => {
     try {
-      const url = new URL(req.url, 'http://127.0.0.1:' + port);
+      const url = new URL(req.url, 'http://127.0.0.1:' + server.address().port);
       if (url.pathname === '/') {
         res.writeHead(200, {'content-type': 'text/html; charset=utf-8'});
         res.end(markup);
@@ -81,8 +80,9 @@ test('#1960 일지 3000자 저장, 8001자 화면 차단, 의견 2001자 차단,
   try {
     await new Promise((done, fail) => {
       server.once('error', fail);
-      server.listen(port, '127.0.0.1', done);
+      server.listen(0, '127.0.0.1', done);
     });
+    const port = server.address().port;
     browser = await chromium.launch({headless: true});
     const page = await browser.newPage({viewport: {width: 390, height: 844}, deviceScaleFactor: 1});
     await page.goto('http://127.0.0.1:' + port + '/', {waitUntil: 'domcontentloaded'});
@@ -127,20 +127,6 @@ test('#1960 일지 3000자 저장, 8001자 화면 차단, 의견 2001자 차단,
     await feedbackBody.focus();
     await page.keyboard.insertText('라'.repeat(2001));
     assert.equal((await feedbackBody.inputValue()).length, 2000, '의견 2,001자째는 차단한다');
-
-    await page.evaluate(() => {
-      document.getElementById('feedback-panel').close();
-      document.getElementById('journal-panel').showModal();
-      document.getElementById('journal-error').textContent = '';
-      const field = document.querySelector('#journal-form textarea[name="body"]');
-      field.value = '오늘 사용 일지의 글자 수 표시를 확인합니다.';
-      field.dispatchEvent(new Event('input', {bubbles:true}));
-    });
-    const captures = resolve(project, '../1960-journal-cap-captures');
-    mkdirSync(captures, {recursive:true});
-    await page.screenshot({path: resolve(captures, '1960-journal-390.jpg'), type:'jpeg', quality:70});
-    await page.setViewportSize({width: 1440, height: 900});
-    await page.screenshot({path: resolve(captures, '1960-journal-1440.jpg'), type:'jpeg', quality:70});
   } finally {
     await closeAll(
       () => browser ? browser.close() : Promise.resolve(),

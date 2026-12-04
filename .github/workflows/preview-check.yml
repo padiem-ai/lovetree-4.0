@@ -821,6 +821,10 @@ jobs:
             npx playwright install --with-deps chromium
           fi
           node -e "import('playwright-core').then(()=>console.log('playwright-core 확인')).catch(e=>{console.error(e.message);process.exit(1)})"
+      # #1960: 일지 본문 한도는 브라우저 시험으로 확인하며 시험 과정에서 캡처를 만들지 않는다.
+      - name: 일지 8000자 브라우저 시험(#1960)
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: node --test --test-concurrency=1 tests/journal-body-cap-1960.test.mjs
       - name: 정리 창·아래 ＋ 단추 동작 시험(건너뜀=실패 — #970)
         env:
           LT_970_REQUIRE: '1'
