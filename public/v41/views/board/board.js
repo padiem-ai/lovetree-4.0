@@ -160,6 +160,9 @@ let canEditBoard = exampleBoard || boardSaveEnabled();
 const YT_RESERVED_H = 330,
   YT_VERTICAL_RESERVED_H = 520,
   BASE_RESERVED_H = 330;
+const ORDER_CONTROLS_SPACE = 60; // 보드 CSS의 순서 단추 줄 높이 56px과 아래 간격 4px.
+const BOARD_COLUMN_ZOOM = 0.8;
+const BOARD_SIDE_GAP = 36;
 const reservedHeights = new Map(
   LTDEMO.moments.map(m => [
     m.id,
@@ -225,6 +228,7 @@ let boardMode = readBoardMode();
 function setBoardMode(mode, { save = true, replace = true, animate = false, reposition = false } = {}) {
   if (mode !== 'date' && mode !== 'mine') return;
   boardMode = mode;
+  updateBoardHistoryControls();
   if (save) writeBoardMode(mode);
   for (const b of document.querySelectorAll('[data-board-mode]'))
     b.setAttribute('aria-pressed', b.dataset.boardMode === mode ? 'true' : 'false');
@@ -248,13 +252,17 @@ function featuredMomentId() {
 function boardStackPositions(seq) {
   const ids = Array.isArray(seq) ? seq : [];
   const narrow = innerWidth < 700;
-  const cols = LT58Model.gridColumns(innerWidth, ids.length);
+  const screenCols = LT58Model.gridColumns(innerWidth, ids.length);
+  // 상세 자리 왼쪽에 읽을 수 있는 크기로 들어가는 열만 쓴다.
+  const span = (viewport.clientWidth - BOARD_SIDE_GAP) / BOARD_COLUMN_ZOOM;
+  const dockCols = Math.max(1, Math.floor((span - 264) / GRID_COL_PITCH) + 1);
+  const cols = innerWidth >= 1200 && viewport.clientWidth ? Math.min(screenCols, dockCols) : screenCols;
   const featured = narrow && cols === 2 ? ids[0] : null;
   const rest = featured ? ids.slice(1) : ids;
-  const startY = featured ? GRID_MARGIN + (reservedHeights.get(featured) || BASE_RESERVED_H) + 36 : GRID_MARGIN;
+  const startY = featured ? GRID_MARGIN + boardReservedHeight(featured) + 36 : GRID_MARGIN;
   const layout = LT58Model.stackLayout(rest, {
     cols,
-    reservedOf: id => reservedHeights.get(id) || BASE_RESERVED_H,
+    reservedOf: boardReservedHeight,
     startY
   });
   const margin = narrow ? Math.max(8, (innerWidth - 336) / 2) : GRID_MARGIN;
@@ -330,7 +338,10 @@ function captureBoardOrderState() {
 }
 function restoreBoardOrderState(state, { mode = state?.mode } = {}) {
   if (!state) return;
-  momentOrder = Array.isArray(state.momentOrder) ? state.momentOrder.slice() : [];
+  const currentIds = new Set(moments.map(m => m.id));
+  momentOrder = (state.momentOrder || []).filter(id => currentIds.has(id));
+  const restored = new Set(momentOrder);
+  momentOrder.push(...LT58Model.dateDescOrder(moments).filter(id => !restored.has(id)));
   hasSavedBoardOrder = state.hasSavedBoardOrder === true;
   clearSavedBoardOrder = state.clearSavedBoardOrder === true;
   const saved = new Map((state.saved || []).map(item => [item.id, item]));
@@ -341,9 +352,6 @@ function restoreBoardOrderState(state, { mode = state?.mode } = {}) {
     m.savedXY = old.savedXY ? { ...old.savedXY } : null;
   }
   setBoardMode(mode === 'date' ? 'date' : 'mine');
-}
-function discardBoardUndoSnapshot(value) {
-  if (value && undoStack.at(-1) === value) undoStack.pop();
 }
 // #619-5: 쌓기 배치(핀터레스트식) — 열마다 위에서부터 차곡차곡 쌓는다. 줄을 맞추지 않으므로
 // 세로(쇼츠) 카드가 섞인 열 아래가 비지 않는다. #619-6: '내 배치'는 좌표가 아니라 순서로 쌓는다.
@@ -390,7 +398,7 @@ function insertCells(excludeId) {
       ? modelCardSize(m, featured)
       : {
           w: el ? el.offsetWidth || 242 : 242,
-          h: el ? el.offsetHeight || reservedHeights.get(id) || BASE_RESERVED_H : reservedHeights.get(id) || BASE_RESERVED_H
+          h: el?.offsetHeight || boardReservedHeight(id)
         };
     return { id, index: i, x: pos.x, y: pos.y, w: box.w, h: box.h };
   });
@@ -421,35 +429,20 @@ function insertIndexAt(px, py, excludeId) {
   return { index: best.index + (after ? 1 : 0), target: best.id, after };
 }
 // 놓으면 그 자리에 끼어들고 나머지는 순서대로 다시 쌓인다. 저장은 순서(순위) 그대로다.
-function commitInsert(id, index, { before = captureBoardOrderState(), snapshot: undoSnapshot = null } = {}) {
+function commitInsert(id, index, { before = captureBoardOrderState(), showUndo = true } = {}) {
   const seq = momentOrder.filter(x => x !== id);
   const at = Math.max(0, Math.min(seq.length, index));
   seq.splice(at, 0, id);
+  if (before.momentOrder.length === seq.length && before.momentOrder.every((value, i) => value === seq[i])) {
+    restoreBoardOrderState(before);
+    return false;
+  }
   momentOrder = seq;
   hasSavedBoardOrder = true;
   clearSavedBoardOrder = false;
-  // 놓은 뒤에는 '내 배치' 순서대로 보여야 한다(날짜순으로 다시 쌓으면 방금 끼운 자리가 안 보인다 — #619-6).
-  if (boardMode !== 'mine') setBoardMode('mine', { animate: true });
-  else {
-    placeAll();
-    settlePlacedCards();
-    if (mobileBoardScroll()) applyView(false);
-  }
-  if (exampleBoard) {
-    persistBoard();
-    return;
-  }
-  persistBoard({
-    onSettled: result => {
-      if (!result.ok) {
-        restoreBoardOrderState(before);
-        discardBoardUndoSnapshot(undoSnapshot);
-        failNotice('배치를 저장하지 못했어요. 원래 자리로 되돌렸어요.');
-        return;
-      }
-      showBoardOrderUndo({ before, snapshot: undoSnapshot });
-    }
-  });
+  setBoardMode('mine', { animate: before.mode !== 'mine' });
+  saveBoardLayout(before, () => { if (showUndo) showBoardOrderUndo(); });
+  return true;
 }
 
 // #1072 A-17: 카드 순서 단추 한 벌과 순서 옮기기 — 키보드로도 '내 배치' 순서를 바꿀 수 있게 한다.
@@ -457,37 +450,23 @@ function commitInsert(id, index, { before = captureBoardOrderState(), snapshot: 
 function cardOrderHTML(m) {
   if (!canEditBoard || LTDEMO.readOnly) return '';
   const label = esc(titleMain(m));
-  return `<div class="cardOrder"><button type="button" class="orderBtn" data-order-id="${m.id}" data-order-dir="prev" aria-label="${label} 카드를 한 장 앞으로">앞으로</button><button type="button" class="orderBtn" data-order-id="${m.id}" data-order-dir="next" aria-label="${label} 카드를 한 장 뒤로">뒤로</button></div>`;
+  return `<div class="cardOrder"><button type="button" class="orderBtn" data-order-id="${m.id}" data-order-dir="prev" aria-label="${label} 카드를 한 장 앞으로"><span aria-hidden="true">↑</span></button><button type="button" class="orderBtn" data-order-id="${m.id}" data-order-dir="next" aria-label="${label} 카드를 한 장 뒤로"><span aria-hidden="true">↓</span></button></div>`;
 }
 function moveCardOrder(id, dir) {
+  if (boardLayoutSaving || drag || !canEditBoard || LTDEMO.readOnly) return false;
   const at = momentOrder.indexOf(id);
   if (at < 0) return false;
   const to = dir === 'prev' ? at - 1 : at + 1;
   if (to < 0 || to >= momentOrder.length) return false;
-  snapshot();
-  const seq = momentOrder.slice();
-  seq.splice(at, 1);
-  seq.splice(to, 0, id);
-  momentOrder = seq;
-  hasSavedBoardOrder = true;
-  clearSavedBoardOrder = false;
-  // 옮긴 뒤에도 '내 배치' 순서대로 보인다(끌기와 같은 규칙).
-  if (boardMode !== 'mine') setBoardMode('mine');
-  else {
-    placeAll();
-    settlePlacedCards();
-    if (mobileBoardScroll()) applyView(false);
-  }
-  persistBoard();
-  return true;
+  return commitInsert(id, to, { showUndo: false });
 }
 // 브라우저 기본 확인 창은 쓰지 않는다 — 공통 앱 안 확인 창이 없으면 취소로 처리한다.
 const askConfirm = (message) => (globalThis.LT41Confirm?.ask ? globalThis.LT41Confirm.ask(message) : Promise.resolve(false));
 async function resetBoardOrder() {
-  if (!boardSaveEnabled()) return;
-  if (!await askConfirm('내 배치를 처음대로 돌릴까요? 날짜순으로 돌아갑니다.')) return;
+  if (!boardSaveEnabled() || boardMode !== 'mine' || boardLayoutSaving || drag) return;
+  if (!await askConfirm('내가 정한 카드 자리와 순서를 초기화할까요? 날짜순으로 돌아갑니다.')) return;
+  if (!boardSaveEnabled() || boardMode !== 'mine' || boardLayoutSaving || drag) return;
   const before = captureBoardOrderState();
-  const undoSnapshot = snapshot();
   // #1919 16번: dateDescOrder는 이미 id 배열을 돌려준다 — 한 번 더 .id를 읽으면 순서가 undefined로 채워져
   // 앞으로·뒤로가 아무 일도 하지 않고 끌어 놓기 자리가 어긋났다.
   momentOrder = LT58Model.dateDescOrder(moments);
@@ -498,17 +477,7 @@ async function resetBoardOrder() {
     m.savedXY = null;
   }
   setBoardMode('date');
-  persistBoard({
-    onSettled: result => {
-      if (result.ok) {
-        toast('내 배치를 처음대로 되돌렸어요.');
-        return;
-      }
-      restoreBoardOrderState(before);
-      discardBoardUndoSnapshot(undoSnapshot);
-      failNotice('처음대로 저장에 실패했어요. 원래 배치를 유지했어요.');
-    }
-  });
+  saveBoardLayout(before, () => toast('배치를 초기화했어요.'));
 }
 
 // #894: 끄는 동안 다른 카드가 실시간으로 비켜 준다 — 끼어들 자리에 놓였을 때의
@@ -716,6 +685,7 @@ function projectReplayPath() {
 let replayPath = projectReplayPath();
 
 let mobilePicker = null;
+let boardDetailOpener = null;
 
 // #1890: 순간이 150개를 넘는 판은 화면 근처 카드만 DOM에 둔다. 그보다 작은 판은 전부 그린다(지금과 같다).
 const BOARD_WINDOW_LIMIT = 150;
@@ -735,6 +705,8 @@ let view = { x: 0, y: 0, z: 0.78 },
   drag = null,
   pan = null,
   undoStack = [],
+  redoStack = [],
+  boardLayoutSaving = false,
   activeBoardOrderUndo = null,
   cinema = false,
   activePathIds = new Set(),
@@ -891,6 +863,7 @@ function applyViewLayout(animated = false, { reposition = false } = {}) {
   // #2049: 늦은 배치는 스크롤 사건보다 먼저 올 수 있다. 기존 세로 판의 실제 위치를 먼저 읽는다.
   const keepScroll = !reposition && viewport.classList.contains('board-scroll');
   const previousScrollTop = viewport.scrollTop;
+  world.style.setProperty('--lt-board-zoom', view.z);
   growBoard();
   fitWideSurfaceBackground();
   updateEmptyHint();
@@ -933,7 +906,7 @@ let viewMode = 'start',
 // 마지막 줄 카드(썸네일이 실린 긴 카드)가 흰 판 밖으로 삐져나왔다.
 function growBoard() {
   let s = LT58Model.boardSize(
-    moments.map(m => ({ x: m.x, y: m.y, h: reservedHeights.get(m.id) || BASE_RESERVED_H }))
+    moments.map(m => ({ x: m.x, y: m.y, h: reservedH(m) }))
   );
   if (s.w === worldSize.w && s.h === worldSize.h) return;
   worldSize = s;
@@ -950,8 +923,15 @@ function cardElsById() {
 function isWindowed() {
   return moments.length > BOARD_WINDOW_LIMIT;
 }
+function boardReservedHeight(id) {
+  const height = reservedHeights.get(id) || BASE_RESERVED_H;
+  // 세로 영상은 기존 카드 사이 여백에 순서 단추 줄까지 들어가지 않는다.
+  return height === YT_VERTICAL_RESERVED_H && canEditBoard && !LTDEMO.readOnly
+    ? height + ORDER_CONTROLS_SPACE
+    : height;
+}
 function reservedH(m) {
-  return reservedHeights.get(m.id) || BASE_RESERVED_H;
+  return boardReservedHeight(m.id);
 }
 function featuredForWidth() {
   return innerWidth < 700 ? featuredMomentId() : '';
@@ -1464,16 +1444,8 @@ function updateEmptyHint() {
   emptyHint.style.width = Math.max(520, right - left) + 'px';
   emptyHint.style.height = Math.min(free, 320) + 'px';
 }
-// #1919: wide-info-panel.css의 판 자리(오른쪽 여백 clamp(22px,3vw,76px) + 너비 clamp(250px,21vw,350px)) + 간격 24px.
-// 넓은 화면(1200 이상)에서 짧은 보드(판이 뜨는 자리, lt1359-sparse)에만 잡는다.
-function infoPanelReserve() {
-  const w = innerWidth;
-  if (w < 1200 || !document.documentElement.classList.contains('lt1359-sparse')) return 0;
-  const clamp = (lo, v, hi) => Math.min(hi, Math.max(lo, v));
-  return Math.round(clamp(250, w * 0.21, 350) + clamp(22, w * 0.03, 76) + 24);
-}
-// 보이는 칸: 왼쪽 도구 창·오른쪽 상세 창(열려 있거나 곧 열릴 때)을 뺀 자리. 좁은 화면(760 미만)은 두 창이 아래에서 올라오므로 빼지 않는다.
-function boardSafeArea(expectDetail = false) {
+// 넓은 보드에는 상세 자리까지 제외한 뷰포트가 들어온다. 왼쪽 도구 창만 추가로 고려한다.
+function boardSafeArea() {
   let vw = viewport.clientWidth,
     vh = viewport.clientHeight,
     left = 16,
@@ -1482,17 +1454,11 @@ function boardSafeArea(expectDetail = false) {
     bottom = 12;
   if (innerWidth >= 760) {
     let lp = $('#leftPanel'),
-      dt = $('#detail'),
       vr = viewport.getBoundingClientRect();
     if (lp) {
       let r = lp.getBoundingClientRect();
       if (r.width && r.right - vr.left < vw / 2) left = Math.max(16, r.right - vr.left + 12);
     }
-    const detailSide = !!dt && (expectDetail || dt.classList.contains('open'));
-    if (detailSide && !parseFloat(viewport.style.marginRight)) right = dt.offsetWidth + 32;
-    // #1919: 넓은 화면의 '내 트리 한눈에' 판은 오른쪽 칸을 차지한다. 보이는 칸을 판 왼쪽까지로 줄여 카드가 그 밑에 놓이지 않게 한다.
-    // 상세 창이 열려 있으면 그 창이 오른쪽 칸을 쓰므로 판 자리는 빼지 않는다(상세의 꼬리표 줄이 판에 가려지지 않게, #657).
-    else if (!detailSide) right = Math.max(right, infoPanelReserve());
   } else {
     /* #267: 좁은 판에서는 위에 순간 탐색 판(선택·책 열기)이, 오른쪽 아래에 시네마 단추가 카드 위에 뜬다 —
   처음 맞춤이 카드를 그 밑에 두도록 위·아래 자리를 비켜 둔다(판이 없으면 지금처럼 12px만 남긴다). */
@@ -1561,13 +1527,12 @@ function noteUserView() {
 // 기억하면 드러난 뒤 resize가 맞춤(55%)을 다시 적용해 처음 80%·기억한 자리가 무시됐다 → 처음 자리 대기로 둔다.
 // #1249: 휴대폰 일반 진입은 첫 카드부터 100% 크기로 실제 스크롤한다.
 // 명시적으로 선택한 순간으로 진입할 때는 그 카드로 이동하되 모든 카드에 닿을 수 있다.
-// #1919: reserve는 오른쪽에 판(내 트리 한눈에)이 차지하는 폭이다. 그 왼쪽 칸 가운데에 카드를 맞춘다.
-function wideBoardHorizontal(cards, viewportWidth, zoom, reserve = 0) {
+function wideBoardHorizontal(cards, viewportWidth, zoom) {
   const box = LT58Model.contentBox(cards, 0);
   if (!box || innerWidth < 1200) return null;
-  const usable = viewportWidth - reserve;
-  const z = Math.min(zoom, (usable - 48) / box.w);
-  return { z, x: (usable - box.w * z) / 2 - box.x * z };
+  const readable = cards.length <= 8 ? Math.max(zoom, 0.84) : zoom;
+  const z = Math.min(readable, (viewportWidth - BOARD_SIDE_GAP) / box.w);
+  return { z, x: (viewportWidth - box.w * z) / 2 - box.x * z };
 }
 // #1433: 판(.boardWorld)은 첫 자리(배율·위치·넓은 화면 판 여백)를 정한 뒤에 보인다(board.css).
 // 정하기 전 모습이 먼저 그려졌다가 판 여백(left)이 바뀌면 판 전체가 밀린 것으로 잡힌다.
@@ -1647,8 +1612,8 @@ function boardStartViewInner({ reposition = false } = {}) {
     v.y = Math.max(v.y, safe.y + 20 - Math.min(...cards.map(c => c.y)) * v.z);
   viewMode = v.mode === 'user' ? 'user' : 'start';
   if (v.mode === 'user') userView = saved;
-  else if (innerWidth >= 1200 && !(moments.length > 8 && $('#detail').classList.contains('open'))) {
-    const horizontal = wideBoardHorizontal(cards, vw, v.z, infoPanelReserve());
+  else if (innerWidth >= 1200) {
+    const horizontal = wideBoardHorizontal(cards, vw, v.z);
     if (horizontal) Object.assign(v, horizontal);
   }
   Object.assign(view, { x: v.x, y: v.y, z: v.z });
@@ -1667,12 +1632,6 @@ function boardStartViewInner({ reposition = false } = {}) {
       applyView(false);
     }
   }
-}
-// 상세 창과 함께 판 표시 폭이 달라질 때 실제 카드 전체 범위를 다시 맞춘다.
-if (typeof ResizeObserver === 'function') {
-  new ResizeObserver(() => {
-    if (innerWidth >= 1200 && moments.length === 8 && viewMode === 'start' && $('#detail').classList.contains('open')) boardStartView();
-  }).observe(viewport);
 }
 // 전체 보기: 순간이 있는 곳 전부를 보이는 칸에 맞춘다(최대 0.92배). 순간이 없으면 무대 전체.
 // #856의 '제목 자리 함께 재기'는 판 제목이 무대 밖 머리글로 나가면서(#891 CTO) 필요 없어졌다 —
@@ -1730,36 +1689,107 @@ function screenToWorld(cx, cy) {
   return { x: (cx - r.left - view.x) / view.z, y: (cy - r.top - view.y) / view.z };
 }
 
-function snapshot() {
+function updateBoardHistoryControls() {
+  const editable = canEditBoard && !LTDEMO.readOnly;
+  for (const [id, stack] of [['undoBtn', undoStack], ['redoBtn', redoStack]]) {
+    const button = document.getElementById(id);
+    if (!button) continue;
+    button.hidden = !editable;
+    button.disabled = boardLayoutSaving || !stack.length;
+  }
+  const reset = $('#boardResetOrderBtn');
+  if (reset) {
+    reset.hidden = !boardSaveEnabled() || boardMode !== 'mine';
+    reset.disabled = boardLayoutSaving;
+  }
+}
+
+function recordBoardHistory(entry) {
   dismissBoardOrderUndo();
-  const value = JSON.stringify({
-      moments: moments.map(m => ({ ...m })),
-      connections: connections.map(c => ({ ...c })),
-      momentOrder: momentOrder.slice(),
-      hasSavedBoardOrder,
-      clearSavedBoardOrder
-    });
-  undoStack.push(value);
-  if (undoStack.length > 24) undoStack.shift();
-  return value;
+  undoStack.push(entry);
+  redoStack.length = 0;
+  updateBoardHistoryControls();
+}
+
+function captureBoardSnapshot() {
+  return JSON.stringify({ moments, connections, order: captureBoardOrderState() });
+}
+
+function snapshot() {
+  recordBoardHistory({ board: captureBoardSnapshot() });
+}
+
+function saveBoardChange(onSettled) {
+  if (exampleBoard) {
+    onSettled({ ok: true });
+    return;
+  }
+  boardLayoutSaving = true;
+  updateBoardHistoryControls();
+  persistBoard({
+    onSettled: result => {
+      boardLayoutSaving = false;
+      onSettled(result);
+      updateBoardHistoryControls();
+    }
+  });
+}
+
+function saveBoardLayout(before, onSaved) {
+  saveBoardChange(result => {
+    if (!result.ok) {
+      restoreBoardOrderState(before);
+      failNotice('배치를 저장하지 못했어요. 원래 자리로 되돌렸어요.');
+      return;
+    }
+    recordBoardHistory({ order: before });
+    onSaved();
+  });
+}
+
+function restoreBoardHistory(entry) {
+  if (entry.order) {
+    restoreBoardOrderState(entry.order);
+    return;
+  }
+  const state = JSON.parse(entry.board);
+  moments = state.moments;
+  connections = state.connections;
+  restoreBoardOrderState(state.order);
+  renderCards();
+}
+
+function stepBoardHistory(from, to, message) {
+  if (boardLayoutSaving || drag || !canEditBoard || LTDEMO.readOnly || !from.length) return false;
+  const entry = from.at(-1);
+  const current = entry.order ? { order: captureBoardOrderState() } : { board: captureBoardSnapshot() };
+  dismissBoardOrderUndo();
+  restoreBoardHistory(entry);
+  saveBoardChange(result => {
+    if (!result.ok) {
+      restoreBoardHistory(current);
+      failNotice('배치를 저장하지 못했어요. 원래 자리로 되돌렸어요.');
+      return;
+    }
+    from.pop();
+    to.push(current);
+    updateBoardHistoryControls();
+    toast(message);
+  });
+  return true;
 }
 
 function undo() {
-  let s = undoStack.pop();
-  if (!s) return toast('되돌릴 작업이 없어요.');
-  let o = JSON.parse(s);
-  moments = o.moments;
-  connections = o.connections;
-  if (Array.isArray(o.momentOrder)) momentOrder = o.momentOrder.slice();
-  if (typeof o.hasSavedBoardOrder === 'boolean') hasSavedBoardOrder = o.hasSavedBoardOrder;
-  if (typeof o.clearSavedBoardOrder === 'boolean') clearSavedBoardOrder = o.clearSavedBoardOrder;
-  renderCards();
-  persistBoard();
-  toast('이전 상태로 돌아왔어요.');
+  return stepBoardHistory(undoStack, redoStack, '이전 배치로 돌아왔어요.');
+}
+
+function redo() {
+  return stepBoardHistory(redoStack, undoStack, '배치를 다시 적용했어요.');
 }
 
 // #601: 판 자리 바꾸기(끌어 꽂기)는 '정렬 되돌리기'가 쓰던 같은 가드를 쓴다 — 읽기 전용에서는 옮기지 않는다.
 function dragGuard() {
+  if (boardLayoutSaving) return false;
   const guard = LT58Model.editGuard(canEditBoard);
   if (guard.blocked) {
     toast(guard.message);
@@ -1816,18 +1846,18 @@ function dismissBoardOrderUndo() {
     el.replaceChildren();
   }
 }
-function showBoardOrderUndo({ before, snapshot: undoSnapshot }) {
+function showBoardOrderUndo() {
   const el = $('#toast');
   if (!el) return;
   dismissBoardOrderUndo();
-  const action = { token: `board-undo-${Date.now()}-${Math.random()}`, before, snapshot: undoSnapshot };
+  const action = { token: `board-undo-${Date.now()}-${Math.random()}` };
   const message = document.createElement('span');
   message.textContent = '배치를 저장했어요';
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'boardOrderUndo';
   button.textContent = '되돌리기';
-  button.addEventListener('click', () => undoBoardOrder(action));
+  button.addEventListener('click', () => { if (activeBoardOrderUndo === action) undo(); });
   el.replaceChildren(message, button);
   el.dataset.boardOrderUndo = action.token;
   el.classList.add('boardOrderToast', 'show');
@@ -1835,24 +1865,6 @@ function showBoardOrderUndo({ before, snapshot: undoSnapshot }) {
   toastTimer.arm(el, window.LTToastTimer.ACTION_TOAST_MS, () => {
     if (activeBoardOrderUndo === action) dismissBoardOrderUndo();
     el.classList.remove('show');
-  });
-}
-function undoBoardOrder(action) {
-  if (activeBoardOrderUndo !== action) return;
-  const current = captureBoardOrderState();
-  dismissBoardOrderUndo();
-  restoreBoardOrderState(action.before, { mode: 'mine' });
-  persistBoard({
-    onSettled: result => {
-      if (result.ok) {
-        discardBoardUndoSnapshot(action.snapshot);
-        toast('이전 배치로 돌아왔어요.');
-      } else {
-        restoreBoardOrderState(current, { mode: 'mine' });
-        discardBoardUndoSnapshot(action.snapshot);
-        failNotice('되돌리기를 저장하지 못했어요. 저장된 배치를 유지했어요.');
-      }
-    }
   });
 }
 
@@ -1927,7 +1939,9 @@ function animateHotTip(path, dur = 1900) {
 }
 
 let boardTouches = new Map(),
-  pinch = null;
+  pinch = null,
+  boardPanMoved = false;
+$('#boardMain').addEventListener('pointerdown', () => { boardPanMoved = false; }, true);
 viewport.addEventListener('pointerdown', e => {
   if (cinema || mobileBoardScroll() || e.target.closest('.card,button,a,input,textarea,select')) return;
   if (e.pointerType === 'touch') {
@@ -1982,6 +1996,7 @@ viewport.addEventListener('pointermove', e => {
 });
 function endBoardPointer(e) {
   let moved = (pan && (view.x !== pan.vx || view.y !== pan.vy)) || !!pinch;
+  boardPanMoved ||= moved;
   if (e.pointerType === 'touch') {
     boardTouches.delete(e.pointerId);
     if (boardTouches.size < 2) pinch = null;
@@ -2038,11 +2053,28 @@ $('#typeGrid').onclick = e => {
   document.querySelectorAll('.typeBtn').forEach(x => x.classList.toggle('active', x === b));
   formFor(addType);
 };
-$('#detailClose').onclick = () => {
-  $('#detail').classList.remove('open');
-  syncBoardPush();
+function closeBoardDetail() {
+  const panel = $('#detail');
+  if (!panel.classList.contains('open')) return false;
+  panel.classList.remove('open');
+  const opener = boardDetailOpener;
+  boardDetailOpener = null;
+  const target = opener?.isConnected && opener.getClientRects().length ? opener : cardNodes.get(String(selected));
+  target?.focus({ preventScroll: true });
   if (window.parent !== window) globalThis.LT41_postViewMessage({ type: globalThis.LT41_MSG.boardDetail, open: false });
-};
+  return true;
+}
+$('#detailClose').onclick = closeBoardDetail;
+$('#boardMain').addEventListener('click', event => {
+  const target = event.target;
+  const blank = target === $('#boardMain') ||
+    (viewport.contains(target) && !target.closest('.card,.boardDot,button,a,input,textarea,select'));
+  if (blank && !boardPanMoved) closeBoardDetail();
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open],.lt-lightbox,#addModal.open,#editModal.open,#nextChooser.open')) return;
+  if (closeBoardDetail()) event.preventDefault();
+});
 $('#openMoment').onclick = () => openViewer(selected);
 // #601: '다음 순간 보기'·'이전 순간 보기' 단추는 상세의 이어진 순간 카드로 대체됐다.
 // 전체 보기는 '처음으로' 돌아가는 단추이기도 하다: 기억한 자리를 지운다(다음에 열면 읽을 수 있는 처음 자리).
@@ -2070,27 +2102,16 @@ for (const b of document.querySelectorAll('[data-board-mode]')) {
     );
   };
 }
-function addBoardResetButton() {
-  // #1433: '처음대로'는 첫 그림부터 HTML에 있다(배치 묶음 폭이 늦게 바뀌지 않게). 쓸 수 없는 보드에서는 걷어 낸다.
-  let button = document.getElementById('boardResetOrderBtn');
-  const group = document.querySelector('.boardModeSwitch');
-  if (!group || !boardSaveEnabled() || LTDEMO.readOnly) {
-    button?.remove();
-    return;
-  }
-  if (!button) {
-    button = document.createElement('button');
-    button.type = 'button';
-    button.id = 'boardResetOrderBtn';
-    button.className = 'tool modeSwitchBtn boardResetOrderBtn';
-    button.textContent = '처음대로';
-    button.setAttribute('aria-label', '내 배치 순서를 날짜순으로 되돌리기');
-    group.appendChild(button);
-  }
-  button.addEventListener('click', resetBoardOrder);
-}
-addBoardResetButton();
+$('#boardResetOrderBtn')?.addEventListener('click', resetBoardOrder);
 $('#undoBtn').onclick = undo;
+$('#redoBtn').onclick = redo;
+updateBoardHistoryControls();
+document.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.isComposing || !event.ctrlKey || event.altKey || event.metaKey || event.key.toLowerCase() !== 'z') return;
+  if (event.target.closest?.('input,textarea,select') || event.target.isContentEditable ||
+      document.querySelector('dialog[open],.lt-lightbox,#addModal.open,#editModal.open')) return;
+  if (event.shiftKey ? redo() : undo()) event.preventDefault();
+});
 $('#minusBtn').onclick = () => zoomAtCenter(Math.max(0.38, view.z - 0.1));
 $('#plusBtn').onclick = () => zoomAtCenter(Math.min(1.45, view.z + 0.1));
 // #891: 보드를 탭·메뉴로 열면 상세 판은 닫은 채 둔다 — 카드를 눌렀을 때만 열린다. 주소가 특정 순간을
@@ -2105,23 +2126,6 @@ function bootDetailPanel() {
     $('#detail').classList.remove('open');
   }
 }
-// #891: 상세 판이 열리면 보드를 덮지 않고 민다(넓은 화면 ≥760). 판 너비만큼 무대 오른쪽 여백을 벌려
-// 카드가 줄어든 영역에 다시 쌓이게 한다. 좁은 화면은 아래 시트 그대로(덮음) — 예전 규칙을 유지한다.
-function syncBoardPush() {
-  const dt = $('#detail');
-  if (!dt) return;
-  const open = dt.classList.contains('open');
-  const margin = open && innerWidth >= 760 ? dt.offsetWidth + 32 + 'px' : '0px';
-  if ((viewport.style.marginRight || '0px') === margin) return;
-  viewport.style.marginRight = margin;
-  $('#boardControls').style.marginRight = margin;
-  placeAll();
-  // 8장 이하는 판과 모든 카드를 한눈에 맞추고, 많은 카드에서는 읽을 수 있는
-  // 기본 배율을 지킨다. 40장 전체 맞춤은 카드가 49px로 줄어드는 회귀를 만든다.
-  if (viewMode === 'fit' || (open && innerWidth >= 760 && moments.length <= 8 && viewMode !== 'user')) fitAll(false, { reposition: false });
-  else boardStartView();
-}
-
 // 넓은 화면의 최근 순간 버튼도 보드에서 사용하는 상세 열기를 그대로 호출한다.
 addEventListener('lt-wide-open-moment', e => {
   const id = e.detail?.id;
