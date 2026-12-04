@@ -26,9 +26,8 @@ export function createNavigationRuntime(ctx){
 
   // 2026-11-07 계정 표시: 로그인 상태는 첫 글자 동그라미 + 작은 메뉴, 로그아웃 상태는 기존 로그인 알약.
   function panel(id){const target=(0,ctx.$)(id);if(!target.open){(0,ctx.$)('toast').hidden=true;if(target.dataset.ltPanel){shellDialogs.noteOpener(id);if(target.dataset.ltPanel==='full')shellDialogs.syncPanelTop();}
-   // 새 소식 창은 비모달로 연다(2026-11-16 대표 지적) — 위 메뉴가 눌리고 메뉴가 흐리게 덮이지 않는다.
-   // 나머지 창은 그대로 showModal(맨 위 창 하나 규칙은 dialogs.mjs의 topDialog가 맡는다).
-   openDialog(target,{modal:id!=='updates-panel'});}
+   // #2078: 소식도 공통 모달 카드로 열어 뒤 화면을 보호한다.
+   openDialog(target);}
    // #549: 모달 창이 열려 있는 동안에는 창 밖 요소가 전부 inert가 되어 창 밖의 안내가 눌리지 않는다.
    // 261118 대표 결정(#845): 창 안으로 옮겨 붙이지 않고, 창이 열려 있는 동안은 안내 판을 숨긴다.
    (0,ctx.tipsFollowDialogs)();}
