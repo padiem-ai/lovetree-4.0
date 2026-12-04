@@ -38,9 +38,20 @@ export function createNavigationMenu(ctx){
    const add=(label,click,mark,tab=false)=>{
     const b=document.createElement('button');b.type='button';b.setAttribute('role','menuitem');b.textContent=label;
     if(tab)b.classList.add('lt-menu-tab');if(mark)b.setAttribute('aria-current','true');
-    b.onclick=()=>{closeMore(true);click()};section.append(b);return b;
-   };
-   if(phone){
+     b.onclick=()=>{closeMore(true);click()};section.append(b);return b;
+    };
+    const addTryItem=()=>{
+     // 눌러도 다시 불러오지 않고 보던 화면(주소·해시)은 그대로 둔다. 전체 화면은 프레임만 다시 그려 시험 스위치를 읽게 한다.
+     const on=readTry(window).length>0;
+     const item=add(on?'시험 보기 켜짐 · 끄기':'시험 보기 꺼짐 · 켜기',()=>{
+      if(on)clearTry(window);else retryLastTry(window);
+      try{window.LT41_READ_VISIT_MOOD?.();}catch{}
+      (0,ctx.show)(ctx.current,false);
+     });
+     item.classList.add('lt-try-toggle');
+     item.classList.toggle('lt-try-on',on);
+    };
+    if(phone){
     if(owned){
      const entry=add('',()=>{
       if(ctx.source==='share'&&!ctx.member?.snapshot().owned){location.hash='#my/home';return;}
@@ -115,26 +126,16 @@ export function createNavigationMenu(ctx){
     if(phone||!owned){
      section=group('도움말');
      add('의견 보내기',()=>$('account-feedback').click());
-     add('어떻게 쓰나요',()=>$('account-guide').click());
-     section=group('약관과 계정','lt-fold-footer');
+      add('어떻게 쓰나요',()=>$('account-guide').click());
+      // #2078 7번: 시험 보기는 별도 묶음으로 둔다 — 약관 밑이라 로그아웃이 언제나 마지막이다(#1581).
+      section=group('시험 보기','lt-fold-try');
+      addTryItem();
+      section=group('약관과 계정','lt-fold-footer');
     for(const link of document.querySelectorAll('.home-links a.feedback-link')){
      const a=link.cloneNode(true);a.setAttribute('role','menuitem');a.onclick=()=>closeMore(true);section.append(a);
     }
      if(owned)add('로그아웃',()=>$('account-logout').click());
-    }
-     // #2078 7번: 시험 보기 줄은 늘 있다. 켜짐/꺼짐을 문구로 알리고 누르면 토글한다.
-     // 다시 불러오지 않고 보던 화면(주소·해시)을 그대로 두고 프레임만 다시 그린다(#26 화면 다시 그리기 길).
-     // 끄기 전 이름들은 try-flags가 기억하므로 다시 켤 때 그 이름들로 되돌린다. 셸이 한 번만 읽는
-     // visit-mood 스위치도 여기서 다시 읽는다(부팅 때 한 번 읽는 것과 같은 길).
-     section=group('시험 보기','lt-fold-try');
-     const tryOnNow=readTry(window).length>0;
-     const tryItem=add(tryOnNow?'시험 보기 켜짐 · 끄기':'시험 보기 꺼짐 · 켜기',()=>{
-      if(tryOnNow)clearTry(window);else retryLastTry(window);
-      try{window.LT41_READ_VISIT_MOOD?.();}catch{}
-      (0,ctx.show)(ctx.current,false);
-     });
-      tryItem.classList.add('lt-try-toggle');
-      tryItem.classList.toggle('lt-try-on',tryOnNow);
+     }
     }
    Object.defineProperties(ctx,{
     closeMore:{value:closeMore},

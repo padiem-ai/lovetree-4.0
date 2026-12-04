@@ -13,7 +13,8 @@ import {isVisitMode, readVisitTheme, readVisitPrefs, setVisitMode, setVisitPrefs
 import {createCommunityApi, ownerExploreUrl, publicOwnerHandle} from '../community-api.mjs';
 import {personHash} from '../person-route.mjs';
 import {visitEntryRoute} from '../selection-location.mjs';
-import {playVisitDoor} from '../visit-mood.mjs';
+import {playVisitDoor,readVisitMoodSwitch} from '../visit-mood.mjs';
+import {readTry,clearTry,retryLastTry} from '../try-flags.mjs';
 import {settleHeaderAuth} from './header-initial.mjs';
 // #1864: 설정의 '안 보기로 한 것' 목록.
 import {mountViewerHideSettings} from './viewer-hide-settings.mjs';
@@ -230,6 +231,18 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
   for(const f of frames()){try{f.contentWindow.postMessage({type:MSG.motion,paused:deps.motionPaused},location.origin)}catch{}}
   notify(deps.motionPaused?'첫 화면 움직임을 멈췄어요.':'첫 화면 움직임을 다시 켰어요.');});
  paintScreenControls();
+  const accountTry=$('account-try-toggle');
+  if(accountTry)accountTry.onclick=()=>{
+   // #2078 7번: 보던 화면과 주소를 지키고 시험 보기만 바꾼다. 로그아웃 위 줄이므로 로그아웃은 늘 마지막이다.
+   if(readTry(window).length)clearTry(window);else retryLastTry(window);
+   readVisitMoodSwitch(window);
+   const on=readTry(window).length>0;
+   accountTry.textContent=on?'시험 보기 켜짐 · 끄기':'시험 보기 꺼짐 · 켜기';
+   accountTry.classList.toggle('lt-try-on',on);
+   closeAccountMenu();
+   accountTry.blur();
+   show(deps.current,false);
+  };
  $('account-logout').onclick=()=>{closeAccountMenu();$('logout').click();};
 // #368: 빈 화면의 "내 기록 불러오기" — 로그아웃이면 로그인으로, 읽기 전용이면 설정 "내 데이터"로, 평소엔 순간 추가(새 트리)로.
 $('empty-records').onclick=()=>{if($('empty').dataset.emptyFailed==='1'){void deps.member?.act('retry');return;}

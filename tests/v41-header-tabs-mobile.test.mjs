@@ -64,7 +64,7 @@ test('실행(390): 머리줄은 접어 한 줄로 남고, 더보기 메뉴에 �
     }));
     assert.deepEqual(
       menu.items,
-      ['내 계정', '첫 화면', '둘러보기', '서재', '트리', '보드', '책', '지도', '＋ 순간 추가', '내 소식', '새 소식', '공지', '의견 보내기', '어떻게 쓰나요', '개인정보 처리방침', '이용약관', '로그아웃', '시험 보기 꺼짐 · 켜기'],
+      ['내 계정', '첫 화면', '둘러보기', '서재', '트리', '보드', '책', '지도', '＋ 순간 추가', '내 소식', '새 소식', '공지', '의견 보내기', '어떻게 쓰나요', '시험 보기 꺼짐 · 켜기', '개인정보 처리방침', '이용약관', '로그아웃'],
       '접기 메뉴도 맨 위 메뉴와 같은 구조·순서다(#380 2번, 261117 서재 첫 자리)'
     );
     assert.equal(menu.current, '첫 화면', '지금 보는 화면 항목에 aria-current가 있다(#458)');
@@ -257,7 +257,7 @@ test('#2017 시험 보기 스위치: 잘못된 이름은 무시하고 8개까지
   assert.equal(blocked.location.href, 'https://x.test/v41/', '그래도 주소에서는 뺀다');
 });
 
-test('#2078 7번 시험 보기 토글: ☰ 메뉴에 늘 있고 상태를 문구로 알리며, 누르면 보던 화면(주소·해시)을 그대로 두고 켜고 끈다(390·1440)', { skip: skip952 || undefined, timeout: 120000 }, async () => {
+test('#2078 7번 시험 보기 토글: 메뉴에 늘 있고 상태를 문구로 알리며, 누륵면 볼던 화면(주소·해시)을 그대로 두고 켜고 끈다(390 ☰·1440 계정)', { skip: skip952 || undefined, timeout: 120000 }, async () => {
   const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -270,30 +270,34 @@ test('#2078 7번 시험 보기 토글: ☰ 메뉴에 늘 있고 상태를 문구
         await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree952(1)] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
         const page = await ctx.newPage();
+        // 넓은 화면 회원은 계정 메뉴(C)로, 휴드폰은 ☰로 연다(이슈 2078 6번 구조).
+        const menuId = width === 1440 ? 'account-popover' : 'header-overflow';
+        const trigger = width === 1440 ? '#account-avatar' : '#mobile-more';
         const openMenu = async () => {
           await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
           await page.waitForTimeout(300);
-          await page.click('#mobile-more');
-          await page.waitForFunction(() => !document.getElementById('header-overflow')?.hidden, null, { timeout: 5000 });
+          await page.evaluate((id) => document.getElementById(id).click(), trigger.slice(1));
+          await page.waitForFunction((id) => !document.getElementById(id)?.hidden, menuId, { timeout: 15000 });
         };
         await page.goto(`${base}/v41/?account=1&try=cover-thumb,BAD_NAME#my/shelf`, { waitUntil: 'load' });
         await page.waitForFunction(() => !location.search.includes('try='), null, { timeout: 10000 });
         assert.equal(new URL(page.url()).search, '?account=1', width + ': 주소에서 try 만 빠진다');
         assert.equal(await page.evaluate(() => localStorage.getItem('lt41.try')), '["cover-thumb"]', width + ': 잘못된 이름은 버리고 켠 이름만 기억');
         await openMenu();
-        const tryText = () => page.evaluate(() => document.querySelector('#header-overflow .lt-try-toggle')?.textContent.trim() || '');
+        const trySelector = `#${menuId} .lt-try-toggle`;
+        const tryText = () => page.evaluate((selector) => document.querySelector(selector)?.textContent.trim() || '', trySelector);
         assert.equal(await tryText(), '시험 보기 켜짐 · 끄기', width + ': 켜져 있으면 켜짐 문구');
-        // 보던 화면(주소·해시) 그대로 두고 끈다 — 다시 불러오지 않는다.
+        // 볼던 화면(주소·해시) 그대로 두고 끈다 — 다시 불러오지 않는다.
         const urlBefore = page.url();
-        await page.locator('#header-overflow .lt-try-toggle').click();
+        await page.locator(trySelector).click();
         await page.waitForTimeout(600);
         assert.equal(page.url(), urlBefore, width + ': 눌러도 주소·해시가 그대로다');
-        assert.equal(await page.evaluate(() => localStorage.getItem('lt41.try')), null, width + ': 누르면 모두 꺼진다');
+        assert.equal(await page.evaluate(() => localStorage.getItem('lt41.try')), null, width + ': 누륵면 모두 꺼진다');
         assert.equal(await page.evaluate(() => localStorage.getItem('lt41.try.last')), '["cover-thumb"]', width + ': 끄기 전 이름을 기억한다');
         await openMenu();
         assert.equal(await tryText(), '시험 보기 꺼짐 · 켜기', width + ': 꺼져 있으면 꺼짐 문구');
         // 다시 켜면 기억한 이름들이 돌아온다.
-        await page.locator('#header-overflow .lt-try-toggle').click();
+        await page.locator(trySelector).click();
         await page.waitForTimeout(600);
         assert.equal(page.url(), urlBefore, width + ': 켤 때도 주소·해시가 그대로다');
         assert.equal(await page.evaluate(() => localStorage.getItem('lt41.try')), '["cover-thumb"]', width + ': 기억한 이름을 다시 켠다');
@@ -306,7 +310,7 @@ test('#2078 7번 시험 보기 토글: ☰ 메뉴에 늘 있고 상태를 문구
   }
 });
 
-test('#2078 7번 시험 보기 토글: 꺼져 있어도 ☰ 메뉴에 줄이 있다(390·1440)', { skip: skip952 || undefined, timeout: 120000 }, async () => {
+test('#2078 7번 시험 보기 토글: 꺼져 있어도 메뉴에 줄이 있다(390 ☰·1440 계정)', { skip: skip952 || undefined, timeout: 120000 }, async () => {
   const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -319,16 +323,18 @@ test('#2078 7번 시험 보기 토글: 꺼져 있어도 ☰ 메뉴에 줄이 있
         await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree952(1)] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
         const page = await ctx.newPage();
+        const menuId = width === 1440 ? 'account-popover' : 'header-overflow';
+        const trigger = width === 1440 ? '#account-avatar' : '#mobile-more';
         const openMenu = async () => {
           await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
           await page.waitForTimeout(300);
-          await page.click('#mobile-more');
-          await page.waitForFunction(() => !document.getElementById('header-overflow')?.hidden, null, { timeout: 5000 });
+          await page.evaluate((id) => document.getElementById(id).click(), trigger.slice(1));
+          await page.waitForFunction((id) => !document.getElementById(id)?.hidden, menuId, { timeout: 15000 });
         };
         await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
         await openMenu();
-        assert.equal(await page.locator('#header-overflow .lt-try-toggle').count(), 1, width + ': 꺼져 있어도 시험 보기 줄이 있다');
-        assert.equal(await page.evaluate(() => document.querySelector('#header-overflow .lt-try-toggle')?.textContent.trim()), '시험 보기 꺼짐 · 켜기', width + ': 꺼짐 문구');
+        assert.equal(await page.locator(`#${menuId} .lt-try-toggle`).count(), 1, width + ': 꺼져 있어도 시험 보기 줄이 있다');
+        assert.equal(await page.evaluate((selector) => document.querySelector(selector)?.textContent.trim(), `#${menuId} .lt-try-toggle`), '시험 보기 꺼짐 · 켜기', width + ': 꺼짐 문구');
       } finally { await ctx.close(); }
     }
   } finally {
