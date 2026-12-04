@@ -175,6 +175,11 @@ html[data-v41-screen=book] .moment-title-button{pointer-events:auto;display:-web
 html[data-v41-screen=book] .moment-title-button:hover{text-decoration:underline;text-decoration-color:var(--lt-gold-line);text-underline-offset:4px}
 /* 책 글자 다듬기(261116) ③: 잘린 제목은 누르면 펼침·다시 누르면 접힘 — 고치기는 ✎ 단추로 그대로다. */
 html[data-v41-screen=book] .moment-title-button.title-open{-webkit-line-clamp:unset;overflow:visible}
+/* 손님 책의 제목은 두 줄로 표시하고 초점이나 선택으로 전체를 펼친다. */
+html[data-v41-screen=book] .moment-title-button.guest-title-button{cursor:pointer}
+html[data-v41-screen=book] .moment-title-button.guest-title-button[aria-expanded="false"]{text-decoration:underline dotted;text-underline-offset:3px}
+html[data-v41-screen=book] .moment-title-button.guest-title-button:focus-visible{-webkit-line-clamp:unset;overflow:visible;outline:2px solid var(--lt-gold-ink);outline-offset:3px}
+
 html[data-v41-screen=book] .emotion-dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--lt-rose)}
 html[data-v41-screen=book] .emotion-dot[data-tone="1"],html[data-v41-screen=book] .journey-thumb[data-tone="1"]{background:var(--lt-group-1)}
 html[data-v41-screen=book] .emotion-dot[data-tone="2"],html[data-v41-screen=book] .journey-thumb[data-tone="2"]{background:var(--lt-group-2)}
