@@ -166,10 +166,10 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
         check(groups.every(g=>g.btnH>=44),key+' 단추 누름 높이 44px 이상 '+JSON.stringify(groups.map(g=>[g.label,g.btnH])));
          check(JSON.stringify(groups.map(g=>g.count))===JSON.stringify(member?['순간 14|정리 전 3','모두의 트리 17|모두의 순간 1.2k','내 트리 3|내 공개 트리 1']:['',(signedIn?'':'예시 ')+'모두의 트리 17|모두의 순간 1.2k','']),key+' 숫자 귀속');
         for(const g of groups.filter(g=>g.count)){
-          const countGap = width===390 ? g.inner===0 : g.inner===2;
-          const minTarget=width===390?44:24;
+          const countGap = width===390 ? g.inner===0 : member ? g.inner===2 : g.inner>=4&&g.inner<=6;
+          const minTarget=width===390||!member?44:24;
           check(g.rows.every(row=>row.targetHeight>=minTarget&&row.targetWidth>=minTarget),key+' 숫자 누름 영역 '+minTarget+'px 이상');
-          if(g.rows.length===2){const [a,b]=g.rows;check(a.bottom<=b.top,key+' 숫자 두 줄 누름 영역 겹침 0');if(width===1440)check(b.labelTop-a.labelBottom>=4&&b.labelTop-a.labelBottom<=6,key+' 숫자 글자 사이 4~6px');}
+          if(g.rows.length===2){const [a,b]=g.rows;check(a.bottom<=b.top,key+' 숫자 두 줄 누름 영역 겹침 0');if(width===1440&&member)check(b.labelTop-a.labelBottom>=4&&b.labelTop-a.labelBottom<=6,key+' 숫자 글자 사이 4~6px');}
           check(countGap&&g.font>=12&&g.widthDiff<=1,key+' 숫자 표 폭·간격 '+JSON.stringify(g));
           for(const row of g.rows){
             check(Math.abs(row.left)<=1&&Math.abs(row.right)<=1&&row.gap>=3&&row.dy<=1&&row.nowrap==='nowrap',key+' 이름 왼쪽·숫자 오른쪽·한 줄 '+JSON.stringify(row));

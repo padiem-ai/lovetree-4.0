@@ -195,9 +195,11 @@ extraCSS+=`@keyframes lt-home-rise{from{opacity:0;transform:translateY(12px)}to{
 
 // #1571: 낮은 첫 화면은 본문을 스크롤하고 제목·카드·조작줄을 위에서부터 배치한다.
 extraCSS+=`:host{--lt-home-count-target:44px;--lt-home-count-row-gap:2px}
-@media(pointer:fine){:host{--lt-home-count-target:24px;--lt-home-count-row-gap:1px}}
-@media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){:host{--lt-home-count-row-gap:0px}}
-.home-count[data-reserve][hidden]{display:block;visibility:hidden;min-height:calc(2 * var(--lt-home-count-target) + var(--lt-home-count-row-gap))}
+/* #2079: 기존 기록이 있는 첫 화면만 숫자판을 조밀하게 한다. */
+.actions[data-inline]{--lt-home-count-reserve:calc(2 * var(--lt-home-count-target) + var(--lt-home-count-row-gap))}
+@media(pointer:fine){.actions[data-inline]{--lt-home-count-target:24px;--lt-home-count-row-gap:1px}}
+@media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){:host,.actions[data-inline]{--lt-home-count-row-gap:0px}}
+.home-count[data-reserve][hidden]{display:block;visibility:hidden;min-height:var(--lt-home-count-reserve,88px)}
 @media(max-width:900px) and (max-height:750px){
  .app{height:auto;min-height:100dvh;overflow:visible;overscroll-behavior-y:contain}
 }
@@ -210,6 +212,11 @@ extraCSS+=`:host{--lt-home-count-target:44px;--lt-home-count-row-gap:2px}
  :host([data-lt-home-portrait]) .center .actions{margin-top:20px}
  :host([data-lt-home-portrait]) .recent-media.vertical{aspect-ratio:5/8}
  :host([data-lt-home-portrait]) .recent-media.vertical .recent-frame{width:90%}
+}
+/* #2079: 낮은 가로 화면은 제목과 카드 아래 정보를 남기고 영상 칸만 화면 높이에 맞춘다. */
+@media(min-width:651px) and (max-height:500px){
+ :host([data-lt-home-portrait]) .center .recent-media.vertical{height:clamp(64px,calc(100dvh - 238px),128px);aspect-ratio:auto}
+ :host([data-lt-home-portrait]) .center .recent-media.vertical .recent-frame{width:auto;height:100%;aspect-ratio:9/16}
 }
 @media(min-width:651px) and (min-height:501px) and (pointer:coarse){:host([data-lt-home-portrait]) .center .recent-card{width:clamp(206px,calc((100dvh - 502px) * .625 + 6px),300px)}}
 @media(max-width:650px){

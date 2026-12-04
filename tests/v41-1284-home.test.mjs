@@ -424,3 +424,28 @@ test('#2079 첫 화면 세로 카드와 입력 방식별 숫자 간격',{timeout
   }
  }finally{await closeAll(()=>closeServer(server));}
 });
+
+// #2079: 낮은 가로 화면의 카드 하단과 숫자판 접근성을 함께 지킨다.
+test('#2079 낮은 가로 화면의 세로 카드와 마지막 숫자 줄',{timeout:120000,skip:process.env.LT_1284_REQUIRE!=='1'?'브라우저 화면 전용 시험은 별도 화면 검사에서 실행':false},async()=>{
+ const {closeAll,closeServer}=await import('./helpers/close-all.mjs');
+ const server=await serve();globalThis._lt1284port=server.address().port;
+ try{
+  for(const theme of ['night','garden']){
+   const {context,page,frame}=await open({width:844,height:390,theme,scene:scenarios[1],fullCounts:true,touch:true});
+   try{
+    await frame.locator('.recent-media[data-recent-state=ready] .lt-video-thumb-backdrop').waitFor();
+    const got=await page.evaluate(()=>{
+     const f=document.querySelector('#view'),d=f.contentDocument,r=d.querySelector('#orbit').shadowRoot;
+     const media=r.querySelector('.recent-media').getBoundingClientRect(),card=r.querySelector('.recent-card').getBoundingClientRect();
+     const rows=()=>[...r.querySelectorAll('.home-count-item')].map(e=>{const b=e.getBoundingClientRect();return {top:b.top,bottom:b.bottom,height:b.height}});
+     const before=rows();d.scrollingElement.scrollTop=d.scrollingElement.scrollHeight;return {frameHeight:f.clientHeight,card:card.toJSON(),media:media.toJSON(),before,after:rows(),scroll:d.scrollingElement.scrollTop};
+    });
+    assert.ok(got.card.top>=0&&got.card.bottom<=got.frameHeight+.5,theme+' 첫 화면 안의 카드 '+JSON.stringify(got.card));
+    assert.ok(got.media.height>=64&&got.media.height<=128,theme+' 화면 높이에 맞춘 영상');
+    assert.equal(got.after.length,6,theme+' 숫자 여섯 개');
+    assert.ok(got.after.every(x=>x.height>=44&&x.top>=0&&x.bottom<=got.frameHeight+.5),theme+' 마지막 숫자 줄 접근 '+JSON.stringify(got.after));
+    console.log('#2079 LOW '+theme+' '+JSON.stringify(got));
+   }finally{await closeAll(()=>context.close());}
+  }
+ }finally{await closeAll(()=>closeServer(server));}
+});
