@@ -122,6 +122,9 @@ test('#463 열린 공용 확인 창과 책 덮개에는 흐림이 없다', { ski
     const board = await openShellState(browser, origin, { screen: 'board' });
     try {
       const frame = board.page.frameLocator('#view');
+      // #2110부터 '배치 초기화' 단추는 '내 배치' 모드에서만 보인다(#2147). 보이기 전에 누르지 않게 —
+      // 실제 쓰는 순서대로 먼저 '내 배치'로 바꾸고, 단추가 보인 뒤에 누른다('흐림이 없다' 기대는 그대로).
+      await frame.locator('[data-board-mode="mine"]').click();
       await frame.locator('#boardResetOrderBtn').click();
       const confirm = frame.locator('#lt-confirm[open]');
       await confirm.waitFor();
