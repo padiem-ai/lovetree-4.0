@@ -129,10 +129,10 @@ export function drawVideoThumbnail(ctx, image, source, width, height, fit = 'con
   ctx.drawImage(image, ...source, (width - dw) / 2, (height - dh) / 2, dw, dh);
 }
 
-export function makeVideoThumbnailBackdrop(image, source, reduced = false) {
+export function makeVideoThumbnailBackdrop(image, source, reduced = false, detail = 24) {
   const [, , width, height] = source;
   const canvas = image.ownerDocument.createElement('canvas');
-  const scale = (reduced ? 1 : 24) / Math.max(width, height);
+  const scale = (reduced ? 1 : detail) / Math.max(width, height);
   canvas.width = Math.max(1, Math.round(width * scale));
   canvas.height = Math.max(1, Math.round(height * scale));
   const ctx = canvas.getContext('2d');
@@ -244,7 +244,8 @@ export function paintVideoThumbnail(img, { vertical = false, force = false } = {
   clearVideoThumbnail(img);
   const source = videoThumbnailSource(img, vertical, src);
   const reduced = img.ownerDocument.defaultView.matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const backdrop = makeVideoThumbnailBackdrop(img, source, reduced);
+  const detail = vertical && host.classList.contains('recent-media') ? 96 : 24;
+  const backdrop = makeVideoThumbnailBackdrop(img, source, reduced, detail);
   backdrop.className = 'lt-video-thumb-backdrop';
   backdrop.setAttribute('aria-hidden', 'true');
   host.classList.add('lt-video-thumb');
