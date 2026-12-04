@@ -165,15 +165,22 @@
   }
 
   const originalUrl = m => window.LT58Board.cards.media.originalUrl(m);
-  function openViewer(id) {
+  function openViewer(id, order = null) {
     const m = moments.find(x => x.id === id);
     if (!m) return;
+    // 보드의 현재 날짜순 또는 내 배치 순서를 그대로 사용한다.
+    const ids = order || (boardMode === 'date' ? LT58Model.dateDescOrder(moments) : momentOrder).filter(id => moments.some(x => x.id === id));
+    const index = ids.indexOf(id);
     const url = originalUrl(m) || m.url || '';
-    LTMedia.openLightbox(url, titleMain(m) || '순간', LTMedia.verticalVideo(url, m.mediaMetadata), { head: `${LTLabels.type(m.originalType || m.type)} · ${m.date} · ${m.emotion}`, source: m.source || '', url: originalUrl(m) || '', keywords: m.keywords || [], memo: m.memo || '' });
-    // #1865: the big view shows the quiet count line after its description.
+    const sequence = { items: ids.map(id => ({id})), index, open: next => openViewer(next, ids) };
+    LTMedia.openLightbox(url, titleMain(m) || '순간', LTMedia.verticalVideo(url, m.mediaMetadata), {
+      head: LTLabels.type(m.originalType || m.type), emotion: m.emotion, date: m.date,
+      source: m.source || '', url: originalUrl(m) || '', keywords: m.keywords || [], memo: m.memo || '', sequence
+    });
+    // 교체 직전에 잡은 설명 줄만 사용한다. 늦게 온 모듈이 다른 순간에 붙지 않는다.
+    const anchor = document.querySelector('.lt-lightbox .lt-lightbox-meta');
     void import('/v41/same-moment-appeal.mjs').then(({mountSameMomentSlot})=>{
-      const anchor=document.querySelector('.lt-lightbox .lt-lightbox-meta');
-      if(anchor)mountSameMomentSlot({anchor,momentId:m.id});
+      if(anchor?.isConnected)mountSameMomentSlot({anchor,momentId:m.id});
     }).catch(()=>{});
   }
 
