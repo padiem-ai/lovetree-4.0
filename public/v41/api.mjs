@@ -1,6 +1,8 @@
 import {workspaceSkeletonOk} from './workspace-guard.mjs';
 import {isVisitMode} from './visit-mode.mjs';
-export const DEFAULT_REQUEST_TIMEOUT_MS = 8_000;
+// #1924: 서버(30초)·프록시(35초)보다 늦게 끊는다. 미디어는 70초.
+export const DEFAULT_REQUEST_TIMEOUT_MS = 40_000;
+export const DEFAULT_LONG_REQUEST_TIMEOUT_MS = 70_000;
 // #2001: 계정 확인 요청의 시간 제한. 이 안에 답이 없으면 확인하지 못한 것으로 보고 지금처럼 표식 계정의 저장본을 그린다.
 export const SUBJECT_TIMEOUT_MS = 1_500;
 // 화면 모듈이 뜨기 전에 index.html 의 작은 스크립트가 미리 보낸 계정 확인 요청의 답(window.__lt41EarlySubject). 한 번만, 15초 안에 쓴다.
@@ -62,7 +64,7 @@ export async function refreshUnauthorized({fetchImpl, request, response, refresh
     : refreshAndRetry();
 }
 
-export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(...args), base = '', timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = {}) {
+export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(...args), base = '', timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, longTimeoutMs = DEFAULT_LONG_REQUEST_TIMEOUT_MS } = {}) {
   async function call(path, init, { requiresRevision = false, requiresState = false, binary = false, requestTimeout = timeoutMs, signal = null, keepalive = false } = {}) {
     const blocked = guardVisitWrite(path, init);
     if (blocked) return blocked;
@@ -152,7 +154,8 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
       // AbortError는 우리가 시간을 넘긴 자리다. 저장(PUT)에서 이 경로를 타면 요청 키를
       // 유지한 채 다시 보내므로, 서버가 이미 커밋한 경우는 복제 회신으로 끝난다.
       const timedOut = expired || error?.name === 'AbortError';
-      return { ok: false, status: 0, code: signal?.aborted ? 'cancelled' : timedOut ? 'timeout' : 'network', message: null };
+      return { ok: false, status: 0, code: signal?.aborted ? 'cancelled' : timedOut ? 'timeout' : 'network',
+        message: !signal?.aborted && timedOut ? '서버 응답 시간이 초과됐어요. 다시 시도해 주세요.' : null };
     } finally {
       if (timer !== null) clearTimeout(timer);
       signal?.removeEventListener('abort', cancel);
@@ -160,10 +163,10 @@ export function createWorkspaceApi({ fetchImpl = (...args) => globalThis.fetch(.
   }
 
   return {
-    uploadMedia: (file, subject, id, signal, label) => { const headers={'content-type':file.type,'x-lovetree-subject':subject,'x-lovetree-upload-id':id}; if(label)headers['x-lovetree-file-name']=encodeURIComponent(String(label).slice(0,100)); return call('/api/media', {method:'POST', headers, body:file}, {requestTimeout:60_000,signal}); },
-    listMedia: () => call('/api/media', {method:'GET'}),
-    removeMedia: (name, subject) => call('/api/media/'+encodeURIComponent(name), {method:'DELETE',headers:{'x-lovetree-subject':subject}}),
-    fetchMedia: name => call('/api/media/'+encodeURIComponent(name), {method:'GET'}, {binary:true,requestTimeout:60_000}),
+    uploadMedia: (file, subject, id, signal, label) => { const headers={'content-type':file.type,'x-lovetree-subject':subject,'x-lovetree-upload-id':id}; if(label)headers['x-lovetree-file-name']=encodeURIComponent(String(label).slice(0,100)); return call('/api/media', {method:'POST', headers, body:file}, {requestTimeout:longTimeoutMs,signal}); },
+    listMedia: () => call('/api/media', {method:'GET'}, {requestTimeout:longTimeoutMs}),
+    removeMedia: (name, subject) => call('/api/media/'+encodeURIComponent(name), {method:'DELETE',headers:{'x-lovetree-subject':subject}}, {requestTimeout:longTimeoutMs}),
+    fetchMedia: name => call('/api/media/'+encodeURIComponent(name), {method:'GET'}, {binary:true,requestTimeout:longTimeoutMs}),
     get: () => call('/api/workspace', { method: 'GET', headers: { accept: 'application/json' } }, { requiresRevision: true, requiresState: true }),
     // #1871: 첫 열기 읽기. 큰 계정은 트리 요약과 고른 트리 하나가 먼저 오고, 그 밖에는 전체 문서가 온다.
     // 이 읽기를 모르는 옛 서버는 400으로 답한다 — 부른 쪽이 전체 읽기(get)로 돌아간다.

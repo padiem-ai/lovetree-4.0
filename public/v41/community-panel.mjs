@@ -18,6 +18,7 @@ import {localDateOnly} from './local-date.mjs';
 import {POPULAR_STAGE_TITLE,POPULAR_STAGE_WEEK_LABEL,publicStageCount,stageVoteLabel,stageVoteNotice,stageMomentTitle,readStage,toggleStage} from './community-stages.mjs';
 // #1025: [순간] 탭 — 공개 세로 순간 숏츠 보기(서버 조회·세로 판정은 기존 한 벌 재사용).
 import {shellViewReady} from './shell/view-ready.mjs';
+import {watchCommunityShare} from './shell/community-screen.mjs';
 import {mountMoments} from './community-moments.mjs';
 import {createViewerHide,ensureViewerHideMember} from './community-viewer-hide.mjs';
 import {createExploreLayers} from './community-history.mjs';
@@ -30,17 +31,11 @@ const MY_ARTISTS_KEY='lt41.myArtists';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
 // 셸이 낯선 주소를 #home으로 바꾸기 전에(module import 시점) 직접 들어온 주소를 기억한다(#1025).
 const hashNow=()=>typeof location!=='undefined'?(location.hash||''):'';
-// #1356: 공유 트리 화면에서 들어온 경우 그 트리 아이디를 기억해 '이 트리만' 칩을 보여 준다.
-// 모듈을 읽는 시점에는 대화 상자가 없을 수도 있으므로 문자열만 기억하고, 대화 상자는 부른 뒤에만 본다.
-let rememberedShareId='';
-const rememberShare=()=>{const match=/^#(?:share|visit)\/([^/?]+)/.exec(hashNow());if(match)rememberedShareId=decodeURIComponent(match[1]);};
-rememberShare();
-if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('hashchange',rememberShare);
 const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||'',moment:query.get('moment')||'',explicit:query.has('scope')||query.has('share'),artist:query.get('artist')||'',explicitArtist:query.has('artist')};};
 // #1843: 트리 둘러보기의 공개 주인 조건은 주소를 기준으로 한다.
 const ownerHash=()=>{const match=/^#explore(?:\?(.*))?$/.exec(hashNow());return match?String(new URLSearchParams(match[1]||'').get('owner')||'').trim().toLowerCase():'';};
 const followHash=()=>/^#explore\?/.test(hashNow())&&new URLSearchParams(hashNow().split('?')[1]).get('scope')==='follow';
-export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,onAddToTree,onOpenOwnMoment=null,onVisitTree=null,visitSave=null,notify,memberLogin,isMember=()=>false,requireLogin=null,writeMember=null,communityFollows=null}){
+export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,onAddToTree,onOpenOwnMoment=null,onVisitTree=null,visitSave=null,notify,memberLogin,isMember=()=>false,requireLogin=null,writeMember=null,communityFollows=null,getShareContext=watchCommunityShare()}){
  let visitItem=null;
  let dupTitles=new Set();
  const canHide=writeMember||isMember;
@@ -158,7 +153,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  let exploreReady;
  const painted = (tab, valid) => { if (tab === currentTab) exploreReady?.(() => tab === currentTab && valid()); };
  const viewerHide=createViewerHide(undefined,{api});
- const moments=momentsPanel?mountMoments({communityFollows,canHide,viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,onOpenOwnMoment,onStartRecord,hasOwnTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getFavoriteArtists:()=>myArtists,openFavoriteArtists:()=>openFavorites({catalog:true,fromMoments:true}),getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
+ const moments=momentsPanel?mountMoments({communityFollows,canHide,viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,onOpenOwnMoment,onStartRecord,hasOwnTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getFavoriteArtists:()=>myArtists,openFavoriteArtists:()=>openFavorites({catalog:true,fromMoments:true}),getShareContext:()=>getShareContext()||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('lt41:viewer-hide',()=>{viewerHide.refresh();refreshHiddenFeed();});
  function refreshHiddenFeed(){render();moments?.reloadHidden();}
  // 주소(#)의 가수·범위를 먼저 적용한다. 주소에 없는 것은 이 기기에 기억한 값으로 연다(#1845 2번).
@@ -655,9 +650,6 @@ if(Array.isArray(state.list)){draw();return;}
  const previewParent=preview.parentNode;
  // #1443 3단계: 떠서 열린 ⋯ 판은 판 바깥(창 안 다른 곳)을 누르면 닫힌다 — 아래 댓글 칸을 가린 채 남지 않는다.
  preview.addEventListener('pointerdown',event=>{const open=preview.querySelector('.community-more-menu[open]');if(open&&!open.contains(event.target))open.open=false;});
- // #1967: 단추를 창 모듈이 붙기 전에 눌렀으면 모아 둔 한 번을 여기서 연다(microtask — 아래 리스너가 붙은 뒤).
- globalThis.LT41_COMMUNITY_READY=true;
- if(globalThis.LT41_COMMUNITY_QUEUED){globalThis.LT41_COMMUNITY_QUEUED=false;queueMicrotask(()=>document.dispatchEvent(new Event('lt41-visit-community')));}
  document.addEventListener?.('lt41-visit-community',async event=>{
   const visit=globalThis.LT41;
   // #1929: 주인이 내 소식의 댓글 줄에서 여는 길 — 내 트리의 그 순간을, 줄이 가리킨 공유 주소의 댓글·반응으로 연다.

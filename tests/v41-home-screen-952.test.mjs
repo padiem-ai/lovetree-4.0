@@ -12,7 +12,7 @@
 import test from 'node:test';
 import { closeAll } from './helpers/close-all.mjs';
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 import { SHARE_COPY_FAILURE } from '../public/v41/share-link.mjs';
@@ -98,6 +98,67 @@ async function close952({ server, ctx, ownsServer = true }) {
   await ctx.close();
   if (ownsServer) await new Promise(r => server.close(r));
 }
+
+test('#1924 59번: 둘러보기와 설정 목록은 첫 화면 요청에서 빠지고 각 입구에서 열린다', {
+  skip: REQUIRE952 ? false : '빌드 화면 검사에서 실행',
+  timeout: 90000
+}, async () => {
+  if (skip952) assert.fail(skip952);
+  const graph = JSON.parse(readFileSync(new URL('../dist/.vite/v41-module-graph.json', import.meta.url), 'utf8'));
+  function assetFor(module) {
+    const chunk = graph.find(entry => entry.modules.includes('public/v41/' + module));
+    assert.ok(chunk, module + ' 빌드 파일을 찾는다');
+    return '/' + chunk.file;
+  }
+  const explore = new Set([assetFor('community-panel.mjs'), '/v41/community.css']);
+  const settings = new Set(['viewer-hide-settings', 'blocked-settings', 'follow-settings']
+    .map(name => assetFor('shell/' + name + '.mjs')));
+  const deferred = new Set([...explore, ...settings]);
+  const browser = await chromium952.launch({headless: true});
+  try {
+    for (const member of [false, true]) {
+      const requested = new Set();
+      const view = await boot952(browser, {
+        member,
+        routes: {
+          '^/api/account$': route => member
+            ? route.fulfill({json: {ok: true, subject: 'visual-audit-fake', handle: 'fixture'}})
+            : route.fulfill({status: 401, json: {ok: false}}),
+          '\\.(?:m?js|css)$': (route, url) => {
+            const request = route.request();
+            if (!request.serviceWorker() && !request.frame().parentFrame()) requested.add(url.pathname);
+            return route.continue();
+          }
+        }
+      });
+      try {
+        await view.page.waitForLoadState('networkidle');
+        const initial = [...requested].filter(url => deferred.has(url));
+        assert.deepEqual(initial, [], (member ? '회원' : '손님') + ' 첫 화면의 요청');
+        if (member) {
+          await view.page.locator('#account-avatar').click();
+          await view.page.locator('#account-open-settings').click();
+          await view.page.locator('#account-settings[open]').waitFor();
+          await view.page.waitForFunction(() => !!document.querySelector('#settings-blocked-list .panel-note'));
+          assert.ok([...settings].every(url => requested.has(url)), '설정 목록의 빌드 파일을 받는다');
+          assert.ok([...explore].every(url => !requested.has(url)), '설정 진입 중 둘러보기 파일은 받지 않는다');
+        } else {
+          const button = view.page.locator('#community-menu');
+          await button.hover();
+          await view.page.waitForFunction(() => !!document.querySelector('#lt-community-style')?.sheet);
+          assert.equal(await view.page.locator('#community-panel[open]').count(), 0, '마우스를 올리는 동안은 화면을 열지 않는다');
+          await button.click();
+          await view.page.locator('#community-panel[open]').waitFor();
+          assert.ok([...explore].every(url => requested.has(url)), '둘러보기의 코드와 스타일을 받는다');
+        }
+      } finally {
+        await close952(view);
+      }
+    }
+  } finally {
+    await closeAll(() => browser.close());
+  }
+});
 
 // #1923의 54번: 도우미가 중간에 던지면 부른 쪽이 반환값을 못 받아 서버·브라우저 맥락을 닫지 못했다(고정 포트였을 때는 다음 시험까지 연쇄로 실패했다).
 // 일부러 잘못된 기다림 값을 줘 도우미가 던지게 하고, 서버 포트가 풀렸는지와 열린 맥락이 없는지 본다.

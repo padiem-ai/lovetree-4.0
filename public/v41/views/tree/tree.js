@@ -20,6 +20,8 @@ const STYLE = { bandPad:22, bandMin:56, bandSlope:.12, curve:{lean:.16,k1:.42,k2
 // 카드 크기: 뿌리·사진 카드·글 카드·묶음이 서로 다르다(가변 크기 배치). 좁은 화면은 한 단계 작게.
 const SIZES = {
   wide: { card: [108, 100, 60], rootCard: [132, 122, 80], noteCard: [108, 66, 0], chip: [80, 38] },
+  // #2136: 방문 넓은 화면은 기존 사진 높이와 카드 폭을 유지하고 제목 자리만 40px 더 둔다.
+  readable: { card: [108, 140, 60], rootCard: [132, 162, 80], noteCard: [108, 106, 0], chip: [80, 38] },
   narrow: { card: [92, 88, 52], rootCard: [112, 106, 68], noteCard: [92, 60, 0], chip: [68, 34] }
 };
 
@@ -92,11 +94,13 @@ addEventListener('popstate', () => {
 });
 // 숫자로 재는 것: 계산·그리기 시간, 주소를 연 때부터 첫 그림까지, 끌기 중 프레임 간격.
 // 무대 크기는 카드를 넣기 전에 한 번 재 둔다 — 카드 120장을 넣은 뒤에 재면 그 자리에서 전체 배치를 다시 계산하게 된다.
-const view = { w: 0, h: 0, narrow: false };
+const view = { w: 0, h: 0, narrow: false, readable: false };
 const measure = () => {
   view.w = stage.clientWidth;
   view.h = stage.clientHeight;
   view.narrow = innerWidth < 700;
+  view.readable = innerWidth >= 1440 && window.LTDEMO?.visitReadOnly === true;
+  stage.toggleAttribute('data-readable-titles', view.readable);
 };
 const perf = { scriptStartMs: scriptStart, layoutMs: 0, drawMs: 0, firstBuildMs: null, firstPaintMs: null, drag: null };
 
@@ -111,6 +115,16 @@ let titleDisplay=readTitleSetting();
 const titleMain=(m)=>displayFor(m).title||m.memo||'제목 없음';
 // #1762: 화면엔 짧은 보이는 제목을 두고, 읽어 주는 이름에는 저장된 전체 제목을 쓴다.
 const fullTitle=(m)=>String(m?.mediaMetadata?.title||m?.title||m?.memo||'').trim()||titleMain(m);
+// #2136: 전체 제목은 영상이나 카드 위가 아닌 기존 아래 정보 줄에서 읽는다.
+const focusedTitle=el('p','ts-focused-title');focusedTitle.hidden=true;focusedTitle.setAttribute('aria-hidden','true');note.after(focusedTitle);
+function clearFocusedTitle(){focusedTitle.hidden=true;note.hidden=false;}
+cardsEl.addEventListener('focusin',event=>{
+  const card=event.target.closest('.ts-card[data-kind="moment"]');
+  if(!view.readable||!card)return;
+  const moment=findMoment(card.dataset.id);if(!moment)return;
+  focusedTitle.textContent=fullTitle(moment);focusedTitle.hidden=false;note.hidden=true;
+});
+cardsEl.addEventListener('focusout',clearFocusedTitle);
 function kindIcon(kind){
  const paths={video:'M8 5 L19 12 L8 19 Z',link:'M9 15 L15 9 M8 11 L6 13 A3 3 0 0 0 11 18 L13 16 M13 8 L15 6 A3 3 0 0 1 20 11 L18 13',note:'M5 7 H19 M5 12 H19 M5 17 H14',photo:'M4 6 H20 V18 H4 Z M7 14 L11 10 L14 13 L17 9'};
  const icon=document.createElementNS(SVG,'svg');
@@ -130,7 +144,7 @@ function sizeOf(item) {
 function draw() {
   const t0 = performance.now();
   const style = STYLE;
-  state.sizes = view.narrow ? SIZES.narrow : SIZES.wide;
+  state.sizes = view.narrow ? SIZES.narrow : view.readable ? SIZES.readable : SIZES.wide;
   const layout = layoutTree(state.root, { sizeOf, expanded: state.expanded, bandPad: style.bandPad, bandMin: style.bandMin, bandSlope: style.bandSlope });
   state.layout = layout;
   state.windowed = layout.cards.length > WINDOW_CARD_LIMIT;
@@ -305,6 +319,8 @@ function applyNow() {
   world.style.transform = `translate3d(${state.tx}px,${state.ty}px,0) scale(${state.scale})`;
   const lod = state.sizes.card[0] * state.scale < 62 ? 'far' : 'near';
   if (stage.dataset.lod !== lod) stage.dataset.lod = lod;
+  // 읽을 수 있는 확대 범위에서는 무대의 축소 배율을 글자 크기에만 보상한다.
+  if (view.readable) stage.style.setProperty('--ts-readable-size', (14 / Math.min(1, Math.max(state.scale, 62 / state.sizes.card[0]))) + 'px');
   if (state.windowed) refresh();
 }
 function apply() {
@@ -704,8 +720,9 @@ $('openMoment').addEventListener('click', () => {
 function resizeStage() {
   const before = { ...view };
   measure();
-  if (!state.layout || (before.w === view.w && before.h === view.h && before.narrow === view.narrow)) return false;
-  if (before.narrow !== view.narrow) draw();
+  if (!state.layout || (before.w === view.w && before.h === view.h && before.narrow === view.narrow && before.readable === view.readable)) return false;
+  if (before.readable !== view.readable) clearFocusedTitle();
+  if (before.narrow !== view.narrow || before.readable !== view.readable) draw();
   if (state.mode === 'fit') fitAll(false);
   else if (state.mode === 'root') toRoot(false);
   else if (state.mode === 'recent') toRecent(false);
