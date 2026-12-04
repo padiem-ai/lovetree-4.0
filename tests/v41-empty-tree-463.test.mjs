@@ -122,6 +122,8 @@ test('#463 열린 공용 확인 창과 책 덮개에는 흐림이 없다', { ski
     const board = await openShellState(browser, origin, { screen: 'board' });
     try {
       const frame = board.page.frameLocator('#view');
+      // #2110 뒤에는 새 판이 '날짜순'으로 열린다 — '내 배치'로 바꾼 뒤에 배치 초기화 단추가 보인다(#2126 시험의 흐림 검사 뜻은 그대로).
+      await frame.locator('[data-board-mode="mine"]').click();
       await frame.locator('#boardResetOrderBtn').click();
       const confirm = frame.locator('#lt-confirm[open]');
       await confirm.waitFor();
