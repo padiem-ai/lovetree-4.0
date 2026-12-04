@@ -2126,5 +2126,6 @@ dialog[data-lt-panel=card][data-lt-news-overlay] .updates-version{border:0}
 dialog[data-lt-panel=card][data-lt-news-overlay]::backdrop{background:var(--lt-dialog-backdrop);backdrop-filter:none}
 @media(max-width:520px){dialog[data-lt-panel=card][data-lt-news-overlay]>.panel-heading{padding:12px 18px 8px}}
 
-/* #2174: 떠 있던 의견 입구는 메뉴에만 둔다. 기존 메뉴 연결은 유지한다. */
-.home-links #feedback-link{display:none!important}
+/* #2174: 떠 있던 의견 입구는 메뉴에만 둔다. 기존 메뉴 연결은 유지한다.
+   아이디 선택자가 .home-links의 클래스 규칙보다 세므로 강제 표시 없이 숨는다(#1015 래칫). */
+.home-links #feedback-link{display:none}
