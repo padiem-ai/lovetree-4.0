@@ -2083,9 +2083,25 @@ html[data-lt-visit-shelf-entry]{--lt-visit-shelf-caption-space:117px;--lt-visit-
 html[data-lt-visit-shelf-entry] #stage:has(#empty:not([hidden])) > .lt-visit-shelf-loading-caption,html[data-lt-visit-shelf-entry] #stage:has(#empty:not([hidden])) > .lt-visit-shelf-loading-tools{display:block}
 .lt-visit-shelf-loading-caption{top:0;height:var(--lt-visit-shelf-caption-space);background:var(--lt-role-bg)}
 .lt-visit-shelf-loading-tools{top:calc(var(--lt-visit-shelf-caption-space) + 4px);height:var(--lt-visit-shelf-toolbar-space);background:var(--lt-glass);border-bottom:1px solid var(--lt-line);box-sizing:border-box}
-/* #2078: 기존 공통 카드 틀과 닫기 동작 재사용. */
-dialog[data-lt-panel=card][data-lt-news-overlay]{background:var(--lt-stage);padding:0 24px 24px;scroll-padding-top:80px}
-dialog[data-lt-news-overlay] .panel-heading{position:sticky;top:0;z-index:2;background:var(--lt-stage);padding:16px 0 8px}
-dialog[data-lt-news-overlay] .updates-surface,#notices-panel[data-lt-news-overlay] .notices-surface{width:100%;max-width:none;margin:0;padding:0;border:0;box-shadow:none;background:transparent}
-dialog[data-lt-news-overlay] .my-news-list{margin-bottom:24px}
-@media(max-width:520px){dialog[data-lt-panel=card][data-lt-news-overlay]{padding:0 18px 20px}}
+/* #2078: 기존 공통 카드 틀과 닫기 동작 재사용.
+   머리줄은 스크롤 영역 밖에 두고 본문만 스크롤한다 — 머리줄이 본문 글자 위에 포개지지 않는다. */
+dialog[data-lt-panel=card][data-lt-news-overlay]{display:flex;flex-direction:column;background:var(--lt-stage);padding:0;overflow:hidden}
+dialog[data-lt-panel=card][data-lt-news-overlay]:not([open]){display:none}
+dialog[data-lt-panel=card][data-lt-news-overlay]>.panel-heading{flex:0 0 auto;padding:16px 24px 8px;background:var(--lt-stage);z-index:2}
+dialog[data-lt-news-overlay] .updates-surface,#notices-panel[data-lt-news-overlay] .notices-surface{width:100%;max-width:none;margin:0;border:0;box-shadow:none;background:transparent}
+dialog[data-lt-panel=card][data-lt-news-overlay] .updates-surface,
+dialog[data-lt-panel=card][data-lt-news-overlay] .notices-surface,
+dialog[data-lt-panel=card][data-lt-news-overlay] #my-news-list,
+dialog[data-lt-panel=card][data-lt-news-overlay] #myposts-list,
+dialog[data-lt-panel=card][data-lt-news-overlay] #feedback-form{flex:1 1 auto;min-height:0;overflow:auto}
+dialog[data-lt-panel=card][data-lt-news-overlay] .updates-surface{padding:0 0 24px}
+dialog[data-lt-panel=card][data-lt-news-overlay] .notices-surface{padding:0 24px 24px}
+dialog[data-lt-panel=card][data-lt-news-overlay] #my-news-list,
+dialog[data-lt-panel=card][data-lt-news-overlay] #myposts-list{padding:0 24px}
+dialog[data-lt-panel=card][data-lt-news-overlay] #feedback-form{padding:0 24px 8px}
+dialog[data-lt-panel=card][data-lt-news-overlay]>p.panel-note,
+dialog[data-lt-panel=card][data-lt-news-overlay]>.button-row,
+dialog[data-lt-panel=card][data-lt-news-overlay]>.updates-foot{flex:0 0 auto;padding-inline:24px}
+dialog[data-lt-panel=card][data-lt-news-overlay] .updates-version{padding:16px 24px}
+dialog[data-lt-panel=card][data-lt-news-overlay]::backdrop{background:var(--lt-dialog-backdrop);backdrop-filter:none}
+@media(max-width:520px){dialog[data-lt-panel=card][data-lt-news-overlay]>.panel-heading{padding:12px 18px 8px}}

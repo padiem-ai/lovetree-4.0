@@ -33,8 +33,9 @@ test('#2078 소식 카드: 모달·바깥 누름·Esc·초점 복귀·고정 닫
   assert.equal(m.back,'rgba(3, 3, 7, 0.85)');
   assert.ok(Math.abs(m.x-(width-m.w)/2)<2&&Math.abs(m.y-(height-m.h)/2)<2,JSON.stringify(m));
   assert.ok(m.overflow<=1);
-  if(width>520){assert.equal(m.w,900);await page.mouse.click(4,Math.floor(height/2));await d.waitFor({state:'hidden'});await page.waitForFunction(s=>document.activeElement?.matches(s),trigger);d=await enter(id,label);}
-  await d.evaluate(d=>d.scrollTop=d.scrollHeight);
+  // #972 치수 기준(카드 900~960) — 테두리 1px씩을 빼면 카드가 900이다.
+  if(width>520){assert.ok(m.w>=900&&m.w<=904,JSON.stringify(m));await page.mouse.click(4,Math.floor(height/2));await d.waitFor({state:'hidden'});await page.waitForFunction(s=>document.activeElement?.matches(s),trigger);d=await enter(id,label);}
+  await d.evaluate(d=>{const s=d.querySelector('.updates-surface,.notices-surface,#my-news-list,#myposts-list,#feedback-form')||d;s.scrollTop=s.scrollHeight});
   const close=await d.locator('.close').boundingBox(),box=await d.boundingBox();
   assert.ok(close&&close.width>=44&&close.height>=44&&close.y>=box.y-1&&close.y+close.height<=box.y+box.height+1,JSON.stringify({close,box}));
   await page.keyboard.press('Escape');await d.waitFor({state:'hidden'});await page.waitForFunction(s=>document.activeElement?.matches(s),trigger);
