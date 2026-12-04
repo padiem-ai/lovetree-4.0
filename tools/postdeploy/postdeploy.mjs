@@ -11,7 +11,7 @@ import { PREVIEW_SKIP_DETAIL, isPreviewTarget } from './preview-target.mjs';
 import { createConsoleReport, isIgnorableConsoleError } from './console-report.mjs';
 import { judgeFlatFrame, measureFlatFrameInPage } from './flat-frame.mjs';
 import { COMMUNITY_CARD_SELECTOR, waitForCommunityCards } from './community-read.mjs';
-import { COMMUNITY_PREVIEW_CARD, COMMUNITY_PREVIEW_SELECTOR, REACTION_KINDS, REACTION_LABELS, closeCommunityPreview, reactionLabelOk, revealReactionChipsInPage, waitForPreviewReactions } from './community-preview.mjs';
+import { COMMUNITY_PREVIEW_CARD, COMMUNITY_PREVIEW_SELECTOR, COMMUNITY_VISIT_SOCIAL, REACTION_KINDS, REACTION_LABELS, closeCommunityPreview, reactionLabelOk, revealReactionChipsInPage, waitForPreviewReactions } from './community-preview.mjs';
 import { SESSION_PROBE_PATHS, judgeSessionProbe } from './session-probe.mjs';
 
 // #1254: 대상 주소가 *.pages.dev 미리보기 별칭이면 저장 API에 기대는 확인을 하지 않는다.
@@ -571,26 +571,52 @@ async function readCommunity(page) {
   }, COMMUNITY_CARD_SELECTOR);
 }
 
-// 카드 하나를 열어(읽기만) 미리보기의 반응 7종을 세고, 끝나면 미리보기를 닫는다.
+// 방문 화면을 떠나 둘러보기 목록으로 돌아간다. 뒤따르는 화면 크기·겹침 검사가 검사 시작 때와 같은 첫 화면을 보게 한다.
+async function restoreCommunityList(page) {
+  await page.evaluate(() => { if (!location.hash.startsWith('#explore')) location.hash = '#explore'; }).catch(() => {});
+  await clickSmart(page, '#community-menu');
+  return page.waitForFunction(() => {
+    const dialog = document.querySelector('#community-panel');
+    return !!(dialog && dialog.open);
+  }, null, { timeout: 10000 }).then(() => true).catch(() => false);
+}
+
+// 카드 하나를 열어(읽기만) 방문 화면의 반응 7종을 세고, 끝나면 창을 닫고 목록으로 돌아온다.
 // 반응·댓글·즐겨찾기 단추는 누르지 않는다 — 운영 DB에 남는 쓰기다.
 async function readPreviewReactions(page, opts) {
   const clicked = await clickSmart(page, COMMUNITY_PREVIEW_CARD);
   if (!clicked) return { opened: false, reason: '카드를 누르지 못함' };
+  // #1443 3단계: 카드는 방문 화면(#visit/…)으로 들어가고, 반응 창은 그 화면의 '댓글·반응' 단추가 연다.
+  const visited = await page.waitForFunction((selector) => {
+    return location.hash.startsWith('#visit/') && !!document.querySelector(selector);
+  }, COMMUNITY_VISIT_SOCIAL, { timeout: opts.timeout }).then(() => true).catch(() => false);
+  if (!visited) {
+    await restoreCommunityList(page).catch(() => {});
+    return { opened: false, reason: `${opts.timeout}ms 안에 방문 화면(#visit/…)이 열리지 않음` };
+  }
+  await clickSmart(page, COMMUNITY_VISIT_SOCIAL);
   const opened = await page.waitForFunction((selector) => {
     const preview = document.querySelector(selector);
     return !!(preview && preview.open === true);
   }, COMMUNITY_PREVIEW_SELECTOR, { timeout: opts.timeout }).then(() => true).catch(() => false);
   if (!opened) {
     await closeCommunityPreview(page).catch(() => {});
-    return { opened: false, reason: `${opts.timeout}ms 안에 미리보기가 열리지 않음` };
+    await restoreCommunityList(page).catch(() => {});
+    return { opened: false, reason: `${opts.timeout}ms 안에 방문 화면의 댓글·반응 창이 열리지 않음` };
   }
-  // 길게 누르기·오른쪽 누름이 부르는 펼침 경로만 부른다(반응을 고르지 않는다).
-  const revealed = await page.evaluate(revealReactionChipsInPage).catch(() => false);
+  // 창의 칩은 열린 뒤에 그려진다 — ♡ 단추가 나타난 뒤에 펼침 경로(오른쪽 누름)를 부른다.
+  const heartReady = await page.waitForFunction(() => {
+    return !!document.querySelector('#community-preview [data-reaction-kind="heart"]');
+  }, null, { timeout: opts.timeout }).then(() => true).catch(() => false);
+  const revealed = heartReady ? await page.evaluate(revealReactionChipsInPage).catch(() => false) : false;
   const waited = await waitForPreviewReactions(page, { timeout: opts.timeout });
   const closed = await closeCommunityPreview(page);
+  const restored = await restoreCommunityList(page).catch(() => false);
   return {
     opened: true,
+    heartReady,
     revealed,
+    restored,
     settled: waited.settled,
     timedOut: waited.timedOut,
     waitedMs: waited.waitedMs,
@@ -636,9 +662,9 @@ async function checkCommunity(page, opts) {
     && [...previewKinds].sort().join(',') === [...REACTION_KINDS].sort().join(',');
   record('reaction-buttons-7', 'community', kindsOk ? 'pass' : 'fail',
     !preview.opened
-      ? `카드 미리보기를 열지 못해 반응 7종을 확인하지 못함 — ${preview.reason}`
+      ? `방문 화면의 댓글·반응 창을 열지 못해 반응 7종을 확인하지 못함 — ${preview.reason}`
       : kindsOk
-        ? `카드를 연 미리보기에서 반응 7종(${REACTION_KINDS.join('/')}) 노출(대기 ${preview.waitedMs}ms)`
+        ? `카드를 연 방문 화면의 댓글·반응 창에서 반응 7종(${REACTION_KINDS.join('/')}) 노출(대기 ${preview.waitedMs}ms)`
         : `미리보기 반응이 7종이 아님 — ${previewKinds.length}종: ${previewKinds.join('/') || '없음'}${preview.timedOut ? `, ${opts.timeout}ms 안에 칩이 펼쳐지지 않음` : ''}`,
     { kinds: REACTION_KINDS, labels: REACTION_LABELS, chips: preview.opened ? preview.state.chips : [] });
 
