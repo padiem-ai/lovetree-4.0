@@ -110,8 +110,9 @@ test('#1489 도구 줄: 다섯 화면 위끝 차 0px·누름 44px 이상·긴 �
         assert.ok(value.choiceRight - 0 <= (width === 390 ? 260 : 450), tag + ' 긴 이름이 트리 고르기 칸을 넓힌다: 오른쪽 끝 ' + value.choiceRight);
         assert.equal(value.overflowX, 0, tag + ' 가로 넘침');
         // 고른 상태(aria-pressed=true)의 올림 테두리 — 마우스를 올리면 테두리 색이 바뀐다.
-        if (value.pressed === 'true' && await frame.locator('button.lt-toolbar-tree-choice').isEnabled()) {
-          const pick = frame.locator('button.lt-toolbar-tree-choice');
+        // #2134: 펼친 책(서재 리더) 머리줄에도 같은 클래스 단추가 있으므로 도구 줄 쪽을 가리킨다.
+        if (value.pressed === 'true' && await frame.locator('.lt-screen-toolbar button.lt-toolbar-tree-choice').isEnabled()) {
+          const pick = frame.locator('.lt-screen-toolbar button.lt-toolbar-tree-choice');
           await page.mouse.move(2, 400);
           await page.waitForTimeout(300);
           const idle = await pick.evaluate((b) => getComputedStyle(b).boxShadow);
