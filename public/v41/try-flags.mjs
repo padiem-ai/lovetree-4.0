@@ -41,9 +41,28 @@ function writeTry(win, names) {
   } catch { return []; }
 }
 
-/** 모두 끈다. */
+/** 모두 끈다. 끄기 전에 켜져 있던 이름들은 따로 기억해 둔다(다시 켤 때 쓴다). */
 export function clearTry(win = globalThis) {
+  const last = readTry(win);
+  const storage = storageOf(win);
+  if (storage && last.length) {
+    try { storage.setItem(TRY_KEY + '.last', JSON.stringify(last)); } catch {}
+  }
   writeTry(win, []);
+}
+
+/** 끄기 전에 켜져 있던 이름들. 기억이 없으면 빈 목록. */
+export function lastTryNames(win = globalThis) {
+  try {
+    const raw = storageOf(win)?.getItem(TRY_KEY + '.last');
+    if (!raw) return [];
+    return cleanTryNames(JSON.parse(raw));
+  } catch { return []; }
+}
+
+/** 마지막에 켜져 있던 이름들을 다시 켠다. 돌려주는 값: 다시 켠 뒤 지금 켜진 이름들. */
+export function retryLastTry(win = globalThis) {
+  return writeTry(win, lastTryNames(win));
 }
 
 /** 이름 하나가 켜져 있는가. */
