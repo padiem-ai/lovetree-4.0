@@ -46,7 +46,7 @@ import {titleView,formatDisplayDate,normalizeTitleDisplay} from '/v41/book-usabi
 <script src="/v41/views/board/board-wiring.js"></script>
 <script src="/v41/views/board/board-overlays.js"></script>
 <script>
-mobilePicker=LTMobileMoments({moments:LTDEMO.moments,selected:LTDEMO.get(),titleForMoment:m=>titleMain(m),onSelect:id=>{focusBoardMoment(id,false);document.getElementById('detail').classList.remove('open');},onOpen:id=>selectMoment(id,true),openLabel:'책 열기',tone:'dark'});
+mobilePicker=LTMobileMoments({moments:LTDEMO.moments,selected:LTDEMO.get(),titleForMoment:m=>titleMain(m),onSelect:id=>{focusBoardMoment(id,false);document.getElementById('detail').classList.remove('open');},onOpen:(id,opener)=>selectMoment(id,true,opener),openLabel:'책 열기',tone:'dark'});
 if(window.LTTitle)mobilePicker.refresh();addEventListener('lt-title-ready',()=>mobilePicker?.refresh?.());
 /* #267: 탐색 판은 board.js가 첫 맞춤을 한 뒤에 생긴다 — 판 자리를 비켜 둔 맞춤으로 다시 잡는다(좁은 판만). */
 if(innerWidth<700&&typeof boardStartView==='function')boardStartView();

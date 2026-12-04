@@ -318,7 +318,7 @@ function bindCardV11(el) {
       el.releasePointerCapture?.(e.pointerId);
       if (!moved) {
         dragOrigin = null;
-        if (!down?.thumbnail) selectMoment(id, true);
+        if (!down?.thumbnail) selectMoment(id, true, el);
         return;
       }
       el.classList.add('dropSettle');
@@ -341,7 +341,7 @@ function bindCardV11(el) {
   el.addEventListener('click', event => {
     const tap = readTap;
     readTap = null;
-    if (tap?.ok && !event.target.closest('.lt-yt-preview')) selectMoment(id, true);
+    if (tap?.ok && !event.target.closest('.lt-yt-preview')) selectMoment(id, true, el);
   });
   el.addEventListener('pointercancel', e => {
     readTap = null;

@@ -59,7 +59,11 @@
     }
   }
 
-  function selectMoment(id, open = true) {
+  function selectMoment(id, open = true, opener = null) {
+    // 같은 순간의 내용을 새로 그릴 때는 처음 상세를 연 단추를 기억한다.
+    if (open && (opener || selected !== id || !$('#detail').classList.contains('open'))) {
+      boardDetailOpener = opener;
+    }
     const previousState = { lt58View: { ...view }, lt58Scroll: { left: viewport.scrollLeft, top: viewport.scrollTop } };
     if (!restoringBoardPanel) rememberBoardState();
     if (open && !restoringBoardPanel) LTDEMO.select(id, previousState);

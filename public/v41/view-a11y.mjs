@@ -145,7 +145,7 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
       if (event.target !== card || !['Enter', ' ', 'Spacebar'].includes(event.key)) return;
       event.preventDefault();
       const id = card.dataset.id;
-      if (typeof win.selectMoment === 'function') win.selectMoment(id, true);
+      if (typeof win.selectMoment === 'function') win.selectMoment(id, true, card);
       else card.click();
     });
   });
@@ -331,14 +331,15 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
           // 연 곳으로 돌아간다. 연 곳이 없었으면(저절로 열린 겹) 지금 고른 순간 카드로 돌려
           // 키보드가 닫힌 겹 안이나 빈 몸통에 남지 않게 한다.
           const fallback = doc.querySelector('#cardLayer article.card.selected');
+          const active = doc.activeElement;
           const target = screen === 'board' && el.id === 'detail'
-            ? focusReturnTarget(fallback, entry.opener)
+            ? focusReturnTarget(active?.closest('.lt-moment-picker') ? active : fallback, entry.opener)
             : focusReturnTarget(entry.opener, fallback);
           if (target) setTimeout(() => target.focus?.({ preventScroll: true }), 0);
           // #923: 회원 화면이 뜬 직후 카드가 다시 그려지면(요소 교체) 방금 초점 준 카드가 떨어져 나가
           // 초점이 몸통으로 빠진다 — 초점 대상을 요소가 아니라 순간 id로 기억했다가, 카드 층이 다시
           // 그려질 때 같은 id의 카드를 다시 찾아 초점을 돌려준다(짧은 시간 동안만 지켜본다).
-          const returnId = target?.dataset?.id || fallback?.dataset?.id;
+          const returnId = target?.closest('article.card[data-id]')?.dataset?.id;
           if (returnId) watchCardReturn(doc, returnId);
         }
       }

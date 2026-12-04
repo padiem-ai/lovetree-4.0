@@ -685,6 +685,7 @@ function projectReplayPath() {
 let replayPath = projectReplayPath();
 
 let mobilePicker = null;
+let boardDetailOpener = null;
 
 // #1890: 순간이 150개를 넘는 판은 화면 근처 카드만 DOM에 둔다. 그보다 작은 판은 전부 그린다(지금과 같다).
 const BOARD_WINDOW_LIMIT = 150;
@@ -2056,7 +2057,10 @@ function closeBoardDetail() {
   const panel = $('#detail');
   if (!panel.classList.contains('open')) return false;
   panel.classList.remove('open');
-  cardNodes.get(String(selected))?.focus({ preventScroll: true });
+  const opener = boardDetailOpener;
+  boardDetailOpener = null;
+  const target = opener?.isConnected && opener.getClientRects().length ? opener : cardNodes.get(String(selected));
+  target?.focus({ preventScroll: true });
   if (window.parent !== window) globalThis.LT41_postViewMessage({ type: globalThis.LT41_MSG.boardDetail, open: false });
   return true;
 }
