@@ -356,6 +356,18 @@ html[data-book-shape=phone][data-v41-screen=book] .nav-pill{order:2;position:sta
  html[data-book-shape=phone][data-v41-screen=book][data-book-add-space] .nav-pill .page-label{min-width:0;flex-shrink:0}
 }
 html[data-book-shape=phone][data-v41-screen=book] .branch-tab{order:3}
+/* 공개 감상에서는 이어지는 길을 페이지 이동 아래쪽 단추로 구분한다. */
+html[data-v41-screen=book][data-book-public]:not(.book-mobile-spread) .branch-tab{
+ box-sizing:border-box;width:fit-content;max-width:100%;min-width:44px;min-height:44px;margin-inline:auto;padding:8px 14px;
+ border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-bg);
+ color:var(--lt-role-secondary-ink);font-size:14px;font-weight:600;box-shadow:none;word-break:keep-all
+}
+html[data-v41-screen=book][data-book-public]:not(.book-mobile-spread) .branch-tab .branch-icon{color:inherit}
+html[data-v41-screen=book][data-book-public]:not(.book-mobile-spread) .branch-tab:hover{border-color:var(--lt-role-hover-border)}
+/* 넓은 책에서는 페이지 이동 단추 오른쪽에 두어 본문과 영상의 자리를 비운다. */
+html[data-v41-screen=book][data-book-public][data-book-shape=wide]:not(.book-mobile-spread) .branch-tab{
+ top:calc(100% + 4px);right:auto;bottom:auto;left:calc(50% + 104px);max-width:calc(50vw - 116px);margin-inline:0
+}
 html[data-book-shape=phone][data-v41-screen=book] .yt-play.is-vertical{height:clamp(190px,26vh,230px)}
 html[data-book-shape=phone][data-v41-screen=book] .yt-frame.is-vertical{height:clamp(200px,26vh,230px)}
 /* #792: 구간 재생 뒤 '처음부터 보기' — 터치 영역 44px. */
