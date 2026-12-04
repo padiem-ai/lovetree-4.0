@@ -1,4 +1,5 @@
 import {createCommunityApi,publicOwnerHandle} from './community-api.mjs';
+import {communityBody} from './panel-templates/community.mjs';
 import {personHash} from './person-route.mjs';
 import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 순간 댓글과 같은 한 벌을 쓴다.
@@ -38,6 +39,7 @@ const followHash=()=>/^#explore\?/.test(hashNow())&&new URLSearchParams(hashNow(
 export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,onAddToTree,onOpenOwnMoment=null,onVisitTree=null,visitSave=null,notify,memberLogin,isMember=()=>false,requireLogin=null,writeMember=null,communityFollows=null,getShareContext=watchCommunityShare()}){
  let visitItem=null;
  const canHide=writeMember||isMember;
+ if(!dialog.querySelector('#community-search-form')) dialog.querySelector('#community-preview').insertAdjacentHTML('beforebegin',communityBody);
  const api=createCommunityApi({requireLogin,isMember:canHide}),form=dialog.querySelector('#community-search-form'),query=dialog.querySelector('#community-query'),list=dialog.querySelector('#community-list'),feedback=dialog.querySelector('#community-feedback'),more=dialog.querySelector('#community-more'),preview=dialog.querySelector('#community-preview'),sortSelect=dialog.querySelector('#community-sort');
  // #1025: [트리] [순간] 탭 — 주소 #explore/moments 는 새로고침·공유로 유지한다.
  const treeTab=dialog.querySelector('#community-tab-trees'),momentsTab=dialog.querySelector('#community-tab-moments');

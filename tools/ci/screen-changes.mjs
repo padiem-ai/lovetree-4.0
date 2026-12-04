@@ -19,7 +19,7 @@
 import { readFileSync, existsSync, appendFileSync, statSync, readdirSync } from 'node:fs';
 import { dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TEST_OWNERS, SHARED_SCREEN_SOURCES } from './screen-owners.mjs';
+import { TEST_OWNERS, SHARED_SCREEN_SOURCES, PANEL_TEMPLATE_SOURCES } from './screen-owners.mjs';
 import { localImports } from './test-coverage.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -63,6 +63,7 @@ function isScreenTool(file) {
 // 지도 파일이 실제로 바뀐 PR만 잰다.
 export const SCREENS = ['home','board','book','shelf','map','shell','explore/settings'];
 export const AREA_SOURCES = [
+  ...PANEL_TEMPLATE_SOURCES,
   [/^src\/views\/orbit[^/]*\.(js|css|json)$/, ['home']],
   // 트리 상세는 별도 작업 잡이 없으며, 트리 시험을 포함한 책/셸 소유 잡을 고른다.
   [/^public\/v41\/views\/tree\//, ['shell','book']],
