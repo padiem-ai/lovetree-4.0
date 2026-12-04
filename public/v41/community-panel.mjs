@@ -661,7 +661,8 @@ if(Array.isArray(state.list)){draw();return;}
   visitItem=item;
   commentStates.clear();
   document.body.append(preview);
-  const message=el('p','community-muted','댓글과 반응을 불러오는 중이에요.');
+  const message=el('p','community-muted community-preview-loading','댓글과 반응을 불러오는 중이에요.');
+  message.id='community-preview-title';
   const close=el('button','community-link','닫기');
   close.type='button';close.onclick=()=>closeDialog(preview);
   preview.replaceChildren(message,close);
