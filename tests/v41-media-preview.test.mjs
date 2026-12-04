@@ -7,7 +7,8 @@ import {workspaceModel} from '../public/v41/workspace-model.mjs';
 import {createMemberSession} from '../public/v41/member-session.mjs';
 import '../public/v41/youtube-id.mjs'; // #1060: 정본이 등록한 globalThis.LTYouTubeId 를 vm 에도 넣는다.
 import '../public/v41/html-escape.mjs'; // A-15: 글자 막기 정본을 vm 에도 넣는다.
-const scope={ LT41_MSG: MSG,window:{},URL,URLSearchParams,LTYouTubeId:globalThis.LTYouTubeId,LTEscapeHtml:globalThis.LTEscapeHtml};vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js',import.meta.url),'utf8'),scope);const media=scope.window.LTMedia;
+const scope={ LT41_MSG: MSG,window:{},URL,URLSearchParams,LTYouTubeId:globalThis.LTYouTubeId,LTEscapeHtml:globalThis.LTEscapeHtml};vm.runInNewContext(readFileSync(new URL('../public/v41/media-rules.js',import.meta.url),'utf8'),scope);
+vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js',import.meta.url),'utf8'),scope);const media=scope.window.LTMedia;
 const urls=['https://youtu.be/abc123DEF45?t=2분','https://www.youtube.com/watch?v=abc123DEF45&start=83','https://youtube.com/shorts/abc123DEF45','https://youtube.com/live/abc123DEF45','https://youtube.com/playlist?list=x','https://youtube.com.evil.test/watch?v=abc123DEF45','https://example.test/a.png?size=2','https://example.test/a.mp4','https://example.test/notes','javascript:alert(1)','https://user:pass@example.test/a.jpg'];
 test('member media reuses current YouTube parser and exact-host/time normalization',()=>{for(const url of urls){const original=parseMomentLink(url),next=media.describe(url);assert.equal(next.openUrl,original.openUrl);if(original.kind==='youtube'){assert.equal(next.videoId,original.videoId);assert.equal(next.startSeconds,original.startSeconds);}}});
 test('file-extension classification is URL-path based and preserves the original value',()=>{assert.equal(media.describe(urls[6]).kind,'photo');assert.equal(media.describe(urls[7]).kind,'video');assert.equal(media.describe('https://example.test/notes?name=x.jpg').kind,'link');assert.equal(media.describe('https://example.test/photo%2Ewebp').kind,'photo');for(const url of urls)assert.equal(media.describe(url).original,url);});
@@ -21,7 +22,8 @@ test('private aliases fetch on the current official host without rewriting store
  const name='12345678-1234-4234-8234-123456789abc.png',path='/api/media/'+name;
  for(const origin of ['https://lovetree.padiem.net','https://lovetree-4-0.pages.dev']){
   const scope={ LT41_MSG: MSG,window:{},location:{origin},URL,URLSearchParams,LTYouTubeId:globalThis.LTYouTubeId,LTEscapeHtml:globalThis.LTEscapeHtml};
-  vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js',import.meta.url),'utf8'),scope);
+  vm.runInNewContext(readFileSync(new URL('../public/v41/media-rules.js',import.meta.url),'utf8'),scope);
+vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js',import.meta.url),'utf8'),scope);
   const media=scope.window.LTMedia;
   for(const old of ['https://lovetree.padiem.net','https://lovetree-4-0.pages.dev']){
    const value=old+path,m=media.describe(value);assert.equal(m.privateFile,true);
@@ -36,8 +38,12 @@ test('private aliases fetch on the current official host without rewriting store
 // #1871 첫 열기 미리보기: 서버가 주인을 확인하고 내준 기록이다. 확인이 끝나기 전에도 썸네일을 처음부터 그려, 전체 문서가 온 뒤 카드 크기가 바뀌어 자리가 움직이지 않게 한다.
 test('#1871 미리보기: ownerVerified면 확인 전에도 썸네일을 내 기록처럼 그리고, 저장본·로그아웃·공유는 예전 규칙 그대로다', () => {
   const source = readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8');
+  // HTML 과 같은 순서: 규칙 정본(media-rules.js)을 먼저 실행한 뒤 재생기를 실행한다(#1924 표 55).
+  const rulesSource = readFileSync(new URL('../public/v41/media-rules.js', import.meta.url), 'utf8');
   const load = win => {
-    vm.runInNewContext(source, { LT41_MSG: MSG, window: win, URL, URLSearchParams, LTYouTubeId: globalThis.LTYouTubeId, LTEscapeHtml: globalThis.LTEscapeHtml });
+    const scope = { LT41_MSG: MSG, window: win, URL, URLSearchParams, LTYouTubeId: globalThis.LTYouTubeId, LTEscapeHtml: globalThis.LTEscapeHtml };
+    vm.runInNewContext(rulesSource, scope);
+    vm.runInNewContext(source, scope);
     return win.LTMedia;
   };
   const shell = (LT41, member) => ({ LT41, document: { body: { dataset: { member, recordSource: LT41?.source || '' } } } });
@@ -66,7 +72,8 @@ test('#1871 미리보기: ownerVerified면 확인 전에도 썸네일을 내 기
 // #1871: 같은 주소 글자는 한 번만 풀어 돌려 쓴다(순간이 많은 책에서 화면이 순간마다 같은 주소를 여러 번 읽었다). 값은 전과 같아야 한다.
 test('#1871 describe는 같은 주소를 다시 불러도 같은 값을 내고, 돌려받은 값을 고쳐도 다음 값에 번지지 않는다', () => {
   const scope = { LT41_MSG: MSG, window: {}, location: { origin: 'https://lovetree-4-0.pages.dev' }, URL, URLSearchParams, LTYouTubeId: globalThis.LTYouTubeId, LTEscapeHtml: globalThis.LTEscapeHtml };
-  vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8'), scope);
+  vm.runInNewContext(readFileSync(new URL('../public/v41/media-rules.js', import.meta.url), 'utf8'), scope);
+vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8'), scope);
   const media = scope.window.LTMedia;
   const urls = ['https://youtu.be/dQw4w9WgXcQ?t=83', 'https://www.youtube.com/shorts/abcdefghijk', 'https://example.com/a/photo.JPG?x=1', 'https://example.com/clip.mp4',
     'https://example.com/page', 'https://lovetree-4-0.pages.dev/api/media/12345678-1234-4234-8234-123456789abc.png', '', '  ', 'not a url', 'ftp://example.com/a'];
@@ -86,7 +93,8 @@ test('#1871 describe는 같은 주소를 다시 불러도 같은 값을 내고, 
 
 test('#1871 YouTube 썸네일 주소는 썸네일 모듈이 늦게 와도 그 뒤에 부른 값에 붙는다(처음 값을 굳히지 않는다)', () => {
   const scope = { LT41_MSG: MSG, window: {}, URL, URLSearchParams, LTEscapeHtml: globalThis.LTEscapeHtml };
-  vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8'), scope);
+  vm.runInNewContext(readFileSync(new URL('../public/v41/media-rules.js', import.meta.url), 'utf8'), scope);
+vm.runInNewContext(readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8'), scope);
   const media = scope.window.LTMedia;
   const url = 'https://youtu.be/dQw4w9WgXcQ';
   assert.equal(media.describe(url).kind, 'youtube');

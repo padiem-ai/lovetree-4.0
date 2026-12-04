@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import { parseTimeToSeconds, formatStart, parseMomentLink, describeLinkForField, mediaLinkView, UNRECOGNIZED_NOTE } from '../src/media.js';
 
@@ -106,4 +107,21 @@ test('화면 표시는 href와 문장만 주고 원본은 노출하지 않는다
   assert.equal(bad.kind, 'invalid');
   assert.equal(bad.href, '');
   assert.equal(bad.text, UNRECOGNIZED_NOTE);
+});
+
+// #1924 표 55: 미디어 규칙은 정본(public/v41/media-rules.js) 한 벌이다 — 화면과 이 모듈이 같은 함수를 쓴다.
+test('#1924 미디어 규칙은 화면·모듈이 같은 한 벌을 쓴다', async () => {
+  const rules = globalThis.LTMediaRules;
+  assert.ok(rules, 'src/media.js 를 불러오면 정본이 globalThis.LTMediaRules 에 올라와 있어야 한다');
+  const media = await import('../src/media.js');
+  for (const name of ['parseTimeToSeconds', 'formatStart', 'startFrom', 'parseMomentLink', 'mediaLinkView', 'describeLinkForField']) {
+    assert.equal(rules[name], media[name], name + ' 은 사본이 아니라 같은 함수여야 한다');
+  }
+  assert.equal(rules.UNRECOGNIZED_NOTE, UNRECOGNIZED_NOTE);
+});
+
+test('#1924 media-preview.js 는 링크 규칙 사본을 두지 않는다', () => {
+  const source = readFileSync(new URL('../public/v41/media-preview.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /function parseTimeToSeconds|YOUTUBE_HOSTS|const VIDEO_ID/);
+  assert.match(source, /globalThis\.LTMediaRules/);
 });
