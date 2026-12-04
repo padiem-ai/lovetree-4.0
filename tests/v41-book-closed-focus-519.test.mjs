@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './helpers/close-all.mjs';
 import { overlayFixture, testFullOverlays, bookOverlays } from './helpers/full-overlay.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 // #519: 읽기 전용(예시) 책에서 닫힌 창(opacity 0)의 입력칸이 Tab 초점을 받던 문제.
@@ -98,7 +99,7 @@ test('#1712 책의 열린 창에서 Tab·Shift+Tab 이 창 밖으로 나가지 �
   const base = `http://127.0.0.1:${server.address().port}`;
   let browser;
   try {
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({ headless: true, args: ['--lt-rare-ac-2049'] });
     for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
       const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
       await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
@@ -164,7 +165,7 @@ test('#1712 책의 열린 창에서 Tab·Shift+Tab 이 창 밖으로 나가지 �
       firstOut(await walk('detailSide', 'Shift+Tab'), 'detailSide', '상세 판', 'Shift+Tab');
       await page.keyboard.press('Escape');
       await frame.waitForFunction(() => document.getElementById('detailSide').hidden, null, { timeout: 5000 });
-      await page.waitForTimeout(150);
+      await frame.waitForFunction(id => document.activeElement?.dataset?.moment === id, openerId, { timeout: 2000 });
       const backCard = await frame.evaluate(() => { const a = document.activeElement; return a && a.dataset ? a.dataset.moment || null : null; });
       assert.equal(backCard, openerId, `${width}·${theme}: 상세 판을 닫으면 누른 카드로 초점이 돌아와야 함(지금: ${backCard})`);
 
@@ -203,9 +204,60 @@ test('#1712 책의 열린 창에서 Tab·Shift+Tab 이 창 밖으로 나가지 �
       await ctx.close();
     }
   } finally {
-    if (browser) await browser.close().catch(() => {});
-    server.close();
+    await closeAll(()=>browser?.close(),()=>closeServer(server));
   }
+});
+
+test('#2049 책 상세 닫기 뒤 늦게 다시 그려도 같은 카드에 초점이 남는다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(String(skip));
+  const server = await serve(ROOT);
+  const base = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  const failures = [], measurements = [];
+  const repeats = Number(process.env.LT_RARE_AC_REPEAT || 1);
+  try {
+    browser = await chromium.launch({ headless: true, args: ['--lt-rare-ac-2049'] });
+    for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+      try {
+        await ctx.addInitScript(t => { localStorage.setItem('lt41.theme', t); }, theme);
+        let tree = createTree({ subject: '초점', title: '첫 장', date: '2026-11-25', emotion: '설렘', note: '시험', url: 'https://www.youtube.com/watch?v=v0000000001' }, '2026-11-25T00:00:00Z');
+        tree = addMoment(tree, { subject: '초점', title: '다음 장', date: '2026-11-26', emotion: '설렘', note: '시험', url: 'https://www.youtube.com/watch?v=v0000000002' }, tree.moments[0].id, '2026-11-26T00:00:00Z');
+        await ctx.route('**/*', r => {
+          const u = new URL(r.request().url());
+          if (u.hostname === 'i.ytimg.com') return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="160" height="90"/>'});
+          if (u.origin !== base) return r.abort();
+          if (u.pathname === '/api/workspace') return r.fulfill({json:{revision:1,state:{version:1,trees:[tree],prefs:{theme}},subject:'focus-fixture',writeSubjectBound:true}});
+          if (u.pathname.startsWith('/api/')) return r.fulfill({json:{ok:true,items:[]}});
+          return r.continue();
+        });
+        const page = await ctx.newPage();
+        await page.goto(base + '/v41/?account=1#my/book', {waitUntil:'load'});
+        await page.waitForFunction(() => { const w=document.getElementById('view')?.contentWindow; return w?.__BOOK_USABILITY__ && w.document.querySelector('.moment[data-moment]') && w.document.querySelector('#detailSide').hidden; }, null, {timeout:20000});
+        const frame = await (await page.locator('#view').elementHandle()).contentFrame();
+        const id = await frame.locator('.moment[data-moment]').first().getAttribute('data-moment');
+        for (let i = 0; i < repeats; i++) {
+          await frame.evaluate(id => __TRACK59__.showDetail(id), id);
+          await frame.waitForFunction(() => !document.querySelector('#detailSide').hidden && document.querySelector('#detailSide').contains(document.activeElement), null, {timeout:6000});
+          await page.keyboard.press('Escape');
+          await frame.waitForFunction(() => document.querySelector('#detailSide').hidden, null, {timeout:5000});
+          await frame.waitForFunction(id => document.activeElement?.dataset?.moment === id, id, {timeout:2000});
+          const probe = await frame.evaluate(id => {
+            const old = document.activeElement;
+            const rect = el => {const r=el.getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(x=>Math.round(x*100)/100)};
+            const before=rect(old);
+            dispatchEvent(new Event('lt41-tagline-ready'));
+            const card=[...document.querySelectorAll('.moment[data-moment]')].find(el=>el.dataset.moment===id);
+            return {replaced:!old.isConnected,before,after:rect(card),focus:document.activeElement?.dataset?.moment===id,active:document.activeElement?.tagName};
+          }, id);
+          measurements.push({theme,i,...probe});
+          if (!probe.replaced || !probe.focus || JSON.stringify(probe.before)!==JSON.stringify(probe.after)) failures.push({theme,i,...probe});
+        }
+      } finally { await ctx.close(); }
+    }
+  } finally { await closeAll(()=>browser?.close(),()=>closeServer(server)); }
+  console.log('RARE_A '+JSON.stringify({total:measurements.length,fail:failures.length,first:measurements[0],last:measurements.at(-1),examples:failures.slice(0,2)}));
+  assert.deepEqual(failures, []);
 });
 
 // #1712 후속: 재생 창의 재생기 영역(#pbPlayer)과 상세 판의 원본 링크(A)에 초점이 가면
