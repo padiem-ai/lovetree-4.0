@@ -35,6 +35,7 @@
  .app-header .main-nav #community-menu,
  .app-header #tree-views > button[data-view]{display:none}
  /* #1488 결정: 공개 감상 390은 로고 바로 뒤에 둘러보기를 둔다 — 같은 ⑤ 탭 모양. */
+ html[data-lt-visit-shelf-entry] .app-header .main-nav #community-menu,
  body.lt-header-visitor .app-header .main-nav #community-menu{display:inline-flex;width:auto;padding:0 10px;margin-left:var(--lt-head-items)}
 }
 /* ☰ 메뉴 안의 같은 여섯 탭 — 같은 높이·둥글기·글자·표시 방식. */

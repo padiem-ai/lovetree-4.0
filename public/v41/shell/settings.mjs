@@ -14,6 +14,7 @@ import {createCommunityApi, ownerExploreUrl, publicOwnerHandle} from '../communi
 import {personHash} from '../person-route.mjs';
 import {visitEntryRoute} from '../selection-location.mjs';
 import {playVisitDoor} from '../visit-mood.mjs';
+import {settleHeaderAuth} from './header-initial.mjs';
 // #1864: 설정의 '안 보기로 한 것' 목록.
 import {mountViewerHideSettings} from './viewer-hide-settings.mjs';
 import {mountBlockedSettings} from './blocked-settings.mjs';
@@ -712,13 +713,29 @@ $('file').onchange=async()=>{
 // #368: #trees select는 옛 내 기록 창의 것으로 함께 없앴다. 트리 고르기는 트리 ▾ 드롭다운(renderTreeMenu)이 맡는다.
 // #380 4 2차: 전체 화면·가운데 창 공통 틀을 쓰는 대화상자(편집기·순간 잇기·트리 관리)는 × 도 바깥 클릭·Esc와 같은 규칙을 쓴다.
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{const target=$(b.dataset.close);if(target?.dataset?.ltPanel){shellDialogs.requestClose(b.dataset.close);return;}target.close();});
+// #1443: 공유·방문 주소는 첫 그림부터 머리줄 '확인 중'을 건다(index.html 첫 스크립트) — 방문 머리줄에 없는 '순간 추가'가 첫 그림에 보였다 사라지며 머리줄이 밀리지 않게.
+// 그 '확인 중'은 이 계정 확인이 끝날 때 푼다(로그인됨·로그아웃·실패·시간 초과 모두). 푸는 곳은 첫 화면·내 화면·둘러보기와 같은 settleHeaderAuth 이고,
+// 계정 확인은 내 화면의 회원 확인과 같은 요청 시간 제한(api.mjs DEFAULT_REQUEST_TIMEOUT_MS)을 쓴다 — 늦거나 실패해도 그 안에 로그아웃 모양으로 확정된다.
+// 머리줄을 방문 모양으로 그린 뒤에 풀어야 한다(#1963: 먼저 풀면 가려 둔 단추가 잠깐 보였다 사라진다) — 그래서 방문 화면·안내 화면을 그리는 자리에서만 부른다.
+let visitorAccountCheck=null,publicRouteLoads=0;
+function checkVisitorAccount(generation){
+ const check=accountApi.account().catch(()=>null).then(account=>{
+  if(visitorAccountCheck===check)visitorAccountCheck=null;
+  const here=generation===deps.loadGeneration&&deps.source==='share';
+  if(here)deps.onVisitorAccount?.(account?.ok?account:null);
+  else{
+   // 그사이 다른 화면으로 옮겼다. 내 기록을 확인하는 중이면 그 확인이 머리줄을 확정하므로 여기서 먼저 풀지 않는다.
+   if(deps.member?.snapshot()?.phase==='checking')return;
+   flowNavigation();
+  }
+  settleHeaderAuth(!!account?.ok);
+ });
+ visitorAccountCheck=check;
+}
 function publicProblem(answer){
  shellHeader?.setPublicOwner?.(null);
  // #1929: 볼 수 없는 공유 화면에서도 로그인한 회원에게는 계정 단추를 보인다(계정 확인은 성공 화면과 같은 한 번).
- const problemGeneration=deps.loadGeneration;
- void accountApi.account().then(account=>{
-  if(problemGeneration===deps.loadGeneration&&deps.source==='share')deps.onVisitorAccount?.(account?.ok?account:null);
- }).catch(()=>{});
+ checkVisitorAccount(deps.loadGeneration);
  document.body.removeAttribute('data-public-ai-tester');
  deps.source='share';deps.activeShareId=null;deps.model={trees:[]};window.LT41=null;document.body.dataset.recordSource='share';flowNavigation();document.body.classList.remove('home-screen');hideFrames();$('empty').hidden=false;$('empty-sample').hidden=true;$('empty-records').hidden=true;$('empty-file').hidden=true;if(shareHome)shareHome.hidden=false;
  const messages={share_invalid:['공유 주소를 찾을 수 없어요.','주소를 다시 확인해 주세요.'],share_not_found:['공유 주소를 찾을 수 없어요.','주소가 잘못되었거나 존재하지 않아요.'],share_revoked:['공유가 취소됐어요.','소유자가 이 공유 주소를 회수했습니다.'],share_removed:['공유된 트리가 없어졌어요.','트리가 삭제되었거나 더 이상 공개할 수 없어요.'],share_empty:['아직 공개할 순간이 없어요.','소유자가 순간을 남긴 뒤 다시 열어 주세요.'],share_private:['이 공유는 볼 수 없어요.','소유자가 트리를 비공개로 바꿨어요.'],share_forbidden:['이 공유는 볼 수 없어요.','접근 권한을 확인해 주세요.']};
@@ -726,6 +743,18 @@ function publicProblem(answer){
  const [title,detail]=messages[answer.code]||['공유 기록을 불러오지 못했어요.',answer.code==='timeout'?'서버 응답 시간이 초과됐어요. 다시 시도해 주세요.':'잠시 뒤 다시 시도해 주세요.'];$('empty').querySelector('h1').textContent=title;$('empty').querySelector('p').textContent=detail;links();
 }
 async function showPublicRoute(route){
+ if(route.kind==='visit'&&route.view==='shelf')document.documentElement.dataset.ltVisitShelfEntry='1';
+ else delete document.documentElement.dataset.ltVisitShelfEntry;
+ publicRouteLoads+=1;
+ try{await openPublicRoute(route);}
+ finally{
+  publicRouteLoads-=1;
+  if(!publicRouteLoads)delete document.documentElement.dataset.ltVisitShelfEntry;
+  // #1443: 주소가 바뀌어 중간에 그만둔 경우에도 머리줄이 '확인 중'에 남지 않게 한다. 다른 공개 주소를 여는 중이면 그쪽이 맡는다.
+  if(!publicRouteLoads&&!visitorAccountCheck&&document.documentElement.dataset.ltAuthPhase==='pending')checkVisitorAccount(null);
+ }
+}
+async function openPublicRoute(route){
  // #1443 3단계(11-27 결정 2): 공유 주소(#share/…, /t/…)는 들어오는 길로만 쓴다 — 같은 기록 칸에서 방문 화면 주소(#visit/…)로 바꿔 연다.
  // 공유 링크는 링크에 적힌 보기로 연다(결정 6). 순간을 가리킨 링크(?moment=)도 그대로 넘긴다.
  if(route.kind!=='visit'&&route.shareId){
@@ -764,7 +793,16 @@ async function showPublicRoute(route){
  const share=visiting?answer.visit:answer.share,meta=visiting?answer.visit:answer;
  const handle=publicOwnerHandle(share.owner);
  const exploreUrl=handle?ownerExploreUrl(handle):'';
- shellHeader?.setPublicOwner?.(handle?{handle,exploreUrl}:null);
+ const shelfVisit=visiting&&(views.includes(route.view)?route.view:share.view)==='shelf';
+ let publicOwner=handle?{handle,exploreUrl}:null;
+ // #2081: 서재의 안내 줄이 확정된 뒤 프레임을 열어 도구와 본문을 다시 밀지 않는다.
+ if(shelfVisit&&handle){
+   const result=await publicOwnerApi.discover({owner:handle,limit:1}).catch(()=>null);
+   if(generation!==deps.loadGeneration||location.hash!==requestedHash)return;
+   const count=result?.owner?.treeCount;
+   if(result?.ok&&result.owner?.handle===handle&&Number.isSafeInteger(count)&&count>=0)publicOwner={handle,treeCount:count,exploreUrl};
+ }
+ shellHeader?.setPublicOwner?.(publicOwner);
  document.body.toggleAttribute('data-public-ai-tester',meta.aiTester===true);
  if(visiting){setVisitPrefs(share.prefs);if(!wasVisiting||!readVisitTheme())setVisitTheme(visitorTheme);window.LT41=null;}
  deps.activeShareId=share.shareId||share.id;
@@ -778,15 +816,13 @@ async function showPublicRoute(route){
  // #891: 공유 주소가 특정 순간을 가리키면 보드에서 상세 판을 연다.
  if(view==='board'&&momentId&&savedVisit?.lt41BoardDetail!==false)requestBoardOpen(momentId);
  deps.activeShareId=share.shareId||share.id;show(deps.current,false);writeLocation('replace');
- if(handle)void publicOwnerApi.discover({owner:handle,limit:1}).then(result=>{
+ if(handle&&!shelfVisit)void publicOwnerApi.discover({owner:handle,limit:1}).then(result=>{
    if(generation!==deps.loadGeneration||deps.source!=='share'||!result.ok||result.owner?.handle!==handle)return;
    const treeCount=result.owner.treeCount;
    if(Number.isSafeInteger(treeCount)&&treeCount>=0)shellHeader?.setPublicOwner?.({handle,treeCount,exploreUrl});
  });
- // 기존 공개 읽기 API만 사용한다. 별도로 계정 화면을 불러오지 않고 로그인 표시만 확인한다.
- if(visiting||!deps.member?.snapshot().owned)void accountApi.account().then(account=>{
-   if(generation===deps.loadGeneration&&deps.source==='share')deps.onVisitorAccount?.(account?.ok?account:null);
- }).catch(()=>{});
+ // 기존 공개 읽기 API만 사용한다. 별도로 계정 화면을 불러오지 않고 로그인 표시만 확인한다. 확인이 끝나면 머리줄 '확인 중'도 푼다.
+ if(visiting||!deps.member?.snapshot().owned)checkVisitorAccount(generation);
  notify('공개된 트리를 감상하는 화면이에요. 감상만 할 수 있어요.'+(meta.aiTester?' AI 명예회원이 만든 트리예요.':'')+(meta.omittedPrivateMedia?' 올린 사진 '+meta.omittedPrivateMedia+'장은 나만 볼 수 있어요.':''),{visitorIntro:true});
 }
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
