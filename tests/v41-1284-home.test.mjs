@@ -32,12 +32,12 @@ async function serve(){
  await listenOnSafePort(server, '127.0.0.1', {port:Number(process.env.LT_TEST_PORT)||0});
  return server;
 }
-async function open({width,height=width===390?844:900,theme,scene,member=true,fullCounts=false,updates=null}){
+async function open({width,height=width===390?844:900,theme,scene,member=true,fullCounts=false,updates=null,touch=width===390}){
  const tree=createTree({subject:'시험 트리',title:'youtube.com에서 간직한 순간',note:'시험용 순간',emotion:'설렘',date:'2026-11-24',url:(scene.vertical?'https://www.youtube.com/shorts/':'https://www.youtube.com/watch?v=')+scene.video,mediaMetadata:{vertical:scene.vertical}},'2026-11-24T11:00:00.000Z');
  const inbox=fullCounts?{...createTree({subject:'모아둔 순간',title:'정리할 순간',note:'시험 자료',emotion:'설렘',date:'2026-11-22',url:''},'2026-11-22T11:00:00.000Z'),inbox:true}:null;
  const data=JSON.stringify({revision:1,state:{version:1,trees:inbox?[tree,inbox]:[tree],prefs:{}},subject:'시험 계정',writeSubjectBound:true,savedAt:'2026-11-24T11:00:00.000Z'});
  const context=await chromium.launch({headless:true,args:['--disable-gpu']});
- const page=await context.newPage({viewport:{width,height},reducedMotion:'reduce'});
+ const page=await context.newPage({viewport:{width,height},hasTouch:touch,reducedMotion:'reduce'});
  if(fullCounts)await page.route('**/*',route=>{const u=new URL(route.request().url());return u.hostname==='127.0.0.1'?route.continue():route.abort();});
  await page.route('**/api/**',route=>route.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
  await page.route('**/api/workspace**',route=>route.fulfill({status:fullCounts&&!member?401:200,contentType:'application/json',body:fullCounts&&!member?'{"ok":false,"error":{"code":"not_logged_in"}}':data}));
@@ -113,13 +113,13 @@ test('#1284 home layout and playback (1440/390, two themes, three media types)',
      if(scene.vertical)assert.equal(strip.painted,0,'세로 영상 최근 카드: 띠 자리가 없으면 띠를 감춘다('+scene.type+' '+theme+')');
     }
     if(width===390){
-     // 가로 영상 카드는 양쪽 여백을 뺀 폭. 세로(쇼츠) 카드는 휴대폰 첫 화면에서 230px로 좁힌다(orbit.js 세로 규칙, 아래 4:5 시험과 짝).
-     const cardWidth=scene.vertical?Math.min(230,before.outer.width-32):before.outer.width-32;
-     assert.equal(before.inside.card.width,cardWidth,scene.vertical?'세로 카드 폭은 휴대폰 첫 화면에서 230px':'최근 카드 폭은 화면에서 양쪽 여백을 뺀 값');
+     // 가로 영상 카드는 양쪽 여백을 뺀 폭. 세로(쇼츠) 카드는 휴대폰 첫 화면에서 206px로 좁힌다(orbit.js 세로 규칙, 아래 5:8 영상 칸 시험과 짝).
+     const cardWidth=scene.vertical?Math.min(206,before.outer.width-32):before.outer.width-32;
+     assert.equal(before.inside.card.width,cardWidth,scene.vertical?'세로 카드 폭은 휴대폰 첫 화면에서 206px':'최근 카드 폭은 화면에서 양쪽 여백을 뺀 값');
      assert.ok(before.inside.card.bottom<=before.inside.actions.top,'최근 카드가 첫 화면 단추 줄 위에 있다');
     }
-    if(width===390&&scene.vertical)assert.ok(Math.abs(before.inside.card.width/before.inside.card.height-.8)<.12,'세로 영상 카드 비율 약 4:5');
-    if(scene.vertical){assert.equal(before.inside.media.backdrop,'true','세로 영상 양옆에 장식 배경이 있다');assert.equal(before.inside.media.fit,'contain');assert.ok(before.inside.media.thumbWidth<before.inside.media.width*.65,'세로 영상은 원본 비율을 유지하고 양옆에 흐린 배경을 보인다');}
+    if(scene.vertical)assert.ok(Math.abs(before.inside.media.width/before.inside.media.height-5/8)<.02,'세로 영상 표시 칸 비율 5:8');
+    if(scene.vertical){assert.equal(before.inside.media.backdrop,'true','세로 영상 양옆에 장식 배경이 있다');assert.equal(before.inside.media.fit,'contain');assert.ok(Math.abs(before.inside.media.thumbWidth/before.inside.media.width-.9)<.02,'세로 영상은 원본 비율을 유지하고 좁은 양옆 배경을 보인다');}
     if(OUT)await snap(page,scene.type+'-'+theme+'-'+width+'-card.png');
     await frame.locator('.recent-meta strong').click();
     await frame.locator('#mediaViewerHome.open').waitFor({timeout:5000});
@@ -366,7 +366,7 @@ test('#1605 첫 화면 세로 새 소식은 문서 끝 내용을 가리지 않�
 });
 
 // 셸이 새 순간을 알리면(treesSaved) 최근 카드는 제자리에서 바뀌고, 세로 카드 폭 규칙도 바뀐 순간을 따라야 한다.
-test('#1284 최근 카드가 셸 갱신으로 세로 영상이 되면 세로 카드 폭(230px)을 따른다',{timeout:120000,skip:process.env.LT_1284_REQUIRE!=='1'?'브라우저 화면 전용 시험은 별도 화면 검사에서 실행':false},async()=>{
+test('#1284 최근 카드가 셸 갱신으로 세로 영상이 되면 세로 카드 폭(206px)을 따른다',{timeout:120000,skip:process.env.LT_1284_REQUIRE!=='1'?'브라우저 화면 전용 시험은 별도 화면 검사에서 실행':false},async()=>{
  const server=await serve();globalThis._lt1284port=server.address().port;
  try{
   const {context,page,frame}=await open({width:390,theme:'night',scene:scenarios[0]});
@@ -382,7 +382,45 @@ test('#1284 최근 카드가 셸 갱신으로 세로 영상이 되면 세로 카
    await frame.locator('.recent-media.vertical').waitFor({timeout:8000});
    const after=await frame.locator('#orbit').evaluate(el=>({width:el.shadowRoot.querySelector('.recent-card').getBoundingClientRect().width,portrait:el.hasAttribute('data-lt-home-portrait')}));
    assert.equal(after.portrait,true,'셸 갱신 뒤 세로 표시 규칙이 켜진다');
-   assert.equal(after.width,Math.min(230,390-32),'셸 갱신 뒤 세로 카드 폭 230px');
+   assert.equal(after.width,Math.min(206,390-32),'셸 갱신 뒤 세로 카드 폭 206px');
   }finally{await context.close();}
  }finally{await new Promise(ok=>server.close(ok));}
+});
+
+
+// #2079: 입력 방식에 맞는 숫자 누름 영역과 세로 영상 주변의 빈 공간을 실제 화면에서 확인한다.
+test('#2079 첫 화면 세로 카드와 입력 방식별 숫자 간격',{timeout:120000,skip:process.env.LT_1284_REQUIRE!=='1'?'브라우저 화면 전용 시험은 별도 화면 검사에서 실행':false},async()=>{
+ const {closeAll,closeServer}=await import('./helpers/close-all.mjs');
+ const server=await serve();globalThis._lt1284port=server.address().port;
+ try{
+  for(const [width,height,touch] of [[1920,1080,false],[1440,900,false],[390,844,true],[1440,1080,true]]){
+   const {context,page,frame}=await open({width,height,theme:'night',scene:scenarios[1],fullCounts:true,touch});
+   try{
+    await frame.locator('.recent-media[data-recent-state=ready] .lt-video-thumb-backdrop').waitFor();
+    const result=await page.evaluate(()=>{
+     const f=document.querySelector('#view'),d=f.contentDocument,w=f.contentWindow,r=d.querySelector('#orbit').shadowRoot;
+     const box=e=>e.getBoundingClientRect();
+     const card=box(r.querySelector('.recent-card')),media=box(r.querySelector('.recent-media'));
+     const rows=[...r.querySelectorAll('.home-count:not([hidden]) .home-count-item')].map(e=>{const b=box(e);return {x:b.x,y:b.y,right:b.right,bottom:b.bottom,w:b.width,h:b.height,label:box(e.querySelector('.home-count-name')).toJSON()};});
+     const groups=[...r.querySelectorAll('.home-action-group')].map(g=>[...g.querySelectorAll('.home-count-item')].map(e=>box(e.querySelector('.home-count-name')).toJSON()));
+     const intersects=(a,b)=>Math.min(a.right,b.right)-Math.max(a.x,b.x)>.5&&Math.min(a.bottom,b.bottom)-Math.max(a.y,b.y)>.5;
+     const overlaps=rows.flatMap((a,i)=>rows.slice(i+1).filter(b=>intersects(a,b))).length;
+     const orbit=[...r.querySelectorAll('.card')].filter(e=>{const s=w.getComputedStyle(e);return s.visibility==='visible'&&s.display!=='none'&&Number(s.opacity)>.05&&intersects(card,box(e));}).length;
+     return {coarse:w.matchMedia('(pointer:coarse)').matches,rows,gaps:groups.filter(g=>g.length===2).map(g=>g[1].top-g[0].bottom),overlaps,orbit,card:card.toJSON(),media:media.toJSON(),frameHeight:f.clientHeight};
+    });
+    const key=width+'x'+height+(touch?' 터치':' 마우스');
+    assert.equal(result.coarse,touch,key+' 입력 방식');
+    assert.equal(result.rows.length,6,key+' 숫자 여섯 항목');
+    assert.ok(result.rows.every(r=>r.w>=(touch?44:24)&&r.h>=(touch?44:24)),key+' 누름 영역');
+    assert.equal(result.overlaps,0,key+' 숫자 영역 겹침');
+    if(!touch)assert.ok(result.gaps.every(g=>g>=4&&g<=6),key+' 글자 사이 4~6px');
+    assert.equal(result.orbit,0,key+' 세로 카드와 궤도 카드 겹침');
+    assert.ok(Math.abs(result.media.width/result.media.height-5/8)<.02,key+' 영상 칸 5:8');
+    assert.ok(result.media.height>(width===390?224:238.5),key+' 수정 전보다 높은 영상');
+    assert.ok(result.card.top>=0&&result.card.bottom<=result.frameHeight,key+' 화면 안의 영상 카드');
+    if(!touch||width===390)assert.ok(result.rows.every(r=>r.bottom<=result.frameHeight+.5),key+' 첫 화면 숫자 마지막 줄까지 표시');
+    console.log('#2079 '+key+' '+JSON.stringify({minHeight:Math.min(...result.rows.map(r=>r.h)),gaps:result.gaps,overlaps:result.overlaps,orbit:result.orbit,media:[result.media.width,result.media.height],bottom:Math.max(...result.rows.map(r=>r.bottom)),frameHeight:result.frameHeight}));
+   }finally{await closeAll(()=>context.close());}
+  }
+ }finally{await closeAll(()=>closeServer(server));}
 });
