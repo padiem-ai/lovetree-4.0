@@ -2128,7 +2128,7 @@ dialog[data-lt-panel=card][data-lt-news-overlay]::backdrop{background:var(--lt-d
 
 /* #1323: 공개 방문의 서재·트리·보드·책·지도 공통 담기 입구 */
 .visit-tree-save-actions[hidden]{display:none!important}
-.visit-tree-save-actions{display:flex;align-items:center;gap:4px}
+.visit-tree-save-actions{display:flex;align-items:center;gap:4px;position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));padding:5px;border-radius:12px;background:var(--lt-bg,#17151c);box-shadow:0 4px 16px #0008;z-index:55}
 .visit-tree-save-button{min-height:44px;padding:7px 10px;border:1px solid var(--lt-gold,#a77b42);border-radius:8px;color:inherit;background:transparent;font-size:12px;white-space:nowrap;cursor:pointer}
 .visit-tree-save-button:focus-visible,.visit-tree-save-dialog button:focus-visible,.visit-tree-save-dialog select:focus-visible,.visit-tree-save-dialog input:focus-visible{outline:3px solid var(--lt-gold,#c38b3b);outline-offset:2px}
 .visit-tree-save-dialog{max-width:min(96vw,560px);width:100%;max-height:86vh;overflow:auto;padding:18px;border:1px solid var(--lt-gold,#b18f60);border-radius:16px;background:var(--lt-bg,#17151c);color:var(--lt-text,#fff);box-shadow:0 16px 50px #0009}
