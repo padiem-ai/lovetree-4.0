@@ -79,12 +79,23 @@ test('카드 수: 태그가 아니라 #community-list 안의 .community-card 를
 
 test('늦게 오는 응답: 불러오는 중이면 기다렸다가 카드가 나타난 뒤 센다', async () => {
   const page = fakePage([LOADING, LOADING, LOADING, LOADED]);
-  const waited = await waitForCommunityCards(page, { timeout: 500, pollMs: 5 });
+  // 기다린 시간은 벽시계로 재지 않는다. setTimeout(5) 세 번의 실제 경과는 14ms 로도 잨혀
+  // 운영 CI(Linux)에서 이 줄이 한 번 떨어졌다(2026-12-04, main 03f29f34: '기다린 시간 14ms').
+  // 도우미가 이미 받는 sleep·now 를 넘겨, 잠든 시간과 잰 시간을 같은 조건으로 묶는다.
+  const clock = { at: 0 };
+  const slept = [];
+  const waited = await waitForCommunityCards(page, {
+    timeout: 500,
+    pollMs: 5,
+    sleep: async (ms) => { slept.push(ms); await new Promise((resolve) => setTimeout(resolve, ms)); clock.at += ms; },
+    now: () => clock.at
+  });
   assert.equal(waited.settled, true);
   assert.equal(waited.timedOut, false);
   assert.equal(waited.state.cards, 4);
   assert.equal(page.calls, 4, '카드가 나타날 때까지 다시 읽는다');
-  assert.ok(waited.waitedMs >= 15, `기다린 시간 ${waited.waitedMs}ms`);
+  assert.deepEqual(slept, [5, 5, 5], '카드가 나타나기 전 세 번을 pollMs 만큼 기다렸다');
+  assert.equal(waited.waitedMs, 15, `기다린 시간 ${waited.waitedMs}ms`);
 });
 
 test('기한이 지나면 실패다: 불러오는 중이 계속되면 settled=false 로 돌려준다', async () => {
