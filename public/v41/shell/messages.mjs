@@ -18,6 +18,7 @@ import {shareUrlFor,SHARE_COPY_FAILURE} from '../share-link.mjs';
 import {visitSelectionRoute,visitEntryRoute} from '../selection-location.mjs';
 import {isVisitSelectionRoute} from '../selection-location.mjs';
 import {memberPrefs} from '../member-session.mjs';
+import {lazyPanelStyle} from './lazy-panel.mjs';
 
 // #1865 3단계: 공유·공개 상태가 바뀌면 내 화면이 기억한 '내 공개 트리 주소'를 지워 다음 화면이 새로 묻게 한다.
 const forgetOwnPublicTrees=()=>void import('../same-moment-appeal.mjs').then(m=>m.forgetMyPublicShares(window)).catch(()=>{});
@@ -33,6 +34,7 @@ export function lastShelfTreeId() { return shelfTreeId; }
 
 export function createMessages(deps) {
   const {$} = deps;
+  const loadShareStyle=lazyPanelStyle($('lt-share-style-source'));
   const getCurrent = deps.getCurrent;
   const setCurrent = deps.setCurrent;
   const getModel = deps.getModel;
@@ -501,6 +503,14 @@ export function createMessages(deps) {
     }
     if (getMember().snapshot().dirty) {
       notify('서버 저장이 끝난 뒤 공유 내용을 확인해 주세요.'); return;
+    }
+    const loadingStyle=loadShareStyle();
+    if (loadingStyle) {
+      const hash=location.hash;
+      try { await loadingStyle; }
+      catch { notify('공유 창 모양을 불러오지 못했어요. 다시 열어 주세요.'); return; }
+      if (location.hash!==hash || getSource()!=='server' || !getMember()?.snapshot().owned ||
+          getMember().snapshot().dirty || !window.LT41) return;
     }
     const tree = window.LT41.tree;
     $('share-moment').replaceChildren();
