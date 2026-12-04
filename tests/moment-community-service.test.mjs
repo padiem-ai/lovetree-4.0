@@ -10,7 +10,7 @@ import {createMomentCommunityHandler,createMomentCommunityService} from '../serv
 import {createCommunityHandler,createCommunityService} from '../server/community-service.js';
 import {ApiError} from '../server/errors.js';
 import {createOpsNotifier} from '../server/ops-notify.js';
-import {ROLE_TESTER} from '../server/admin-roles.js';
+import {ROLE_AI_CUSTOMER,ROLE_TESTER} from '../server/admin-roles.js';
 
 const PRODUCT='lovetree-test',principal=subjectId=>({productId:PRODUCT,subjectId});
 const CLOCK='2026-11-01T00:00:00.000Z';
@@ -76,6 +76,55 @@ test('트리와 순간이 둘 다 공개일 때만 순간 ♡·댓글을 남길 
  const stats=await call(handle,'GET',momentPath(own));
  assert.equal(stats.status,200);assert.equal(stats.body.hearts,1);
 });
+
+for(const [kind,batch] of [['기존',false],['묶음',true]]){
+ test(kind+' 공개 순간 통계 읽기는 순간·트리·차단·숨김·로그아웃 경계를 지킨다',async()=>{
+  const {handle,tree,other,communityRepo,visibilityRepo}=await setup({roles:{tester:ROLE_TESTER,honor:ROLE_AI_CUSTOMER}});
+  const momentId=tree.moments[0].id,privateId=other.moments[0].id;
+  const scope={productId:PRODUCT,shareId:SHARE};
+  for(const subjectId of ['bob','tester','honor']){
+   await communityRepo.setMomentReaction({...scope,momentId,subjectId,enabled:true});
+   await communityRepo.createMomentComment({...scope,momentId,subjectId,commentId:subjectId,clientKey:subjectId,body:'시험 댓글'});
+  }
+  await communityRepo.setMomentReaction({...scope,momentId:privateId,subjectId:'bob',enabled:true});
+  await communityRepo.createMomentComment({...scope,momentId,subjectId:'eve',commentId:'hidden',clientKey:'hidden',body:'숨긴 댓글'});
+  await communityRepo.deleteComment({productId:PRODUCT,subjectId:'eve',commentId:'hidden'});
+
+  const listPath='/api/community/shares/'+SHARE+'/moments';
+  const read=(account,id=momentId)=>call(handle,'GET',batch?listPath:momentPath(id),{account});
+  const stats=response=>batch?response.body.stats.find(row=>row.momentId===momentId):response.body;
+  const guest=await read();
+  const expected={hearts:2,aiHearts:1,comments:2,hearted:false};
+  assert.equal(guest.status,200);
+  if(batch){
+   assert.match(guest.headers['cache-control'],/no-store/);
+   assert.deepEqual(guest.body.stats.map(row=>row.momentId),tree.moments.map(moment=>moment.id));
+   assert.deepEqual(guest.body.stats[1],{momentId:tree.moments[1].id,hearts:0,aiHearts:0,comments:0,hearted:false});
+   assert.deepEqual(stats(guest),{momentId,...expected});
+  }else{
+   assert.deepEqual(stats(guest),expected);
+   assert.equal((await read(null,privateId)).body.error.code,'moment_not_found');
+  }
+  for(const account of ['bob','tester'])assert.equal(stats(await read(account)).hearted,true);
+  assert.equal((await call(handle,'PUT',reactionPath(momentId))).status,401);
+
+  const visibility={productId:PRODUCT,subjectId:'alice',treeId:tree.id};
+  await visibilityRepo.set({...visibility,visibility:'private'});
+  assert.equal((await read()).body.error.code,'share_private');
+  await visibilityRepo.set({...visibility,visibility:'public'});
+  await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'bob',blockedSubjectId:'alice'});
+  await communityRepo.blockOwner({productId:PRODUCT,blockerSubjectId:'alice',blockedSubjectId:'eve'});
+  for(const account of ['bob','eve'])assert.equal((await read(account)).body.error.code,'community_blocked');
+  assert.deepEqual((await read()).body,guest.body);
+
+  await communityRepo.upsertViewerHide({productId:PRODUCT,subjectId:'visitor',kind:'tree',itemId:SHARE,hiddenAt:CLOCK});
+  assert.equal((await communityRepo.listViewerHides({productId:PRODUCT,subjectId:'visitor'}))[0].id,SHARE);
+  assert.deepEqual((await read('visitor')).body,guest.body,'그만 보기 뒤에도 명시적으로 연 공유 주소에는 접근할 수 있다');
+  await communityRepo.createReport({...scope,reportId:'read-hidden',subjectId:'moderator',reason:'관리 검토',clientKey:'read-hidden-key'});
+  await communityRepo.moderateReport({productId:PRODUCT,reportId:'read-hidden',status:'resolved',visibility:'hidden',actorSubjectId:'moderator'});
+  for(const account of [null,'visitor'])assert.equal((await read(account)).body.error.code,'share_not_found');
+ });
+}
 
 test('순간 통계 응답은 허용 목록만 내린다',async()=>{
  const {handle,tree,communityRepo}=await setup();
