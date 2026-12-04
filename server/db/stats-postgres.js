@@ -24,6 +24,8 @@
  * 응답에는 숫자만 담는다 — subject·이메일·이름은 돌려주지 않는다.
  */
 
+import { activeShareSql, discoverMomentCountSql, discoverOptInSql, hiddenTreeSql, publicTreeSql } from './social-visibility-sql.js';
+
 const NUMERIC_FIELDS = [
   'accountsReal', 'accountsAi', 'accountsTester', 'accountsNewReal', 'accountsNewAi', 'accountsNewTester',
   'treesReal', 'treesAi', 'treesTester',
@@ -69,10 +71,7 @@ active_share AS (
          EXISTS (SELECT 1 FROM roles r WHERE r.subject_id = s.subject_id AND r.role = 'ai_customer') AS ai_tester,
          EXISTS (SELECT 1 FROM roles r WHERE r.subject_id = s.subject_id AND r.role = 'tester') AS tester
   FROM lovetree_shares s
-  WHERE s.product_id = $1 AND s.status = 'active'
-    AND EXISTS (SELECT 1 FROM lovetree_tree_visibility v
-      WHERE v.product_id = s.product_id AND v.subject_id = s.subject_id
-        AND v.tree_id = s.tree_id AND v.visibility = 'public')
+  WHERE s.product_id = $1 AND ${activeShareSql} AND ${publicTreeSql}
 ),
 public_tree AS (
   SELECT DISTINCT subject_id, tree_id, ai_tester, tester FROM active_share
@@ -80,17 +79,9 @@ public_tree AS (
 featured_tree AS (
   SELECT DISTINCT s.subject_id, s.tree_id, s.ai_tester, s.tester
   FROM active_share s
-  WHERE s.moment_count >= 3
+  WHERE ${discoverMomentCountSql}
     -- 2026-11-16 대표 결정: 둘러보기 소개가 켜진 트리만 목록·운영 숫자에 센다(기본 꺼짐).
-    AND EXISTS (
-      SELECT 1 FROM lovetree_tree_discover d
-      WHERE d.product_id = $1 AND d.subject_id = s.subject_id AND d.tree_id = s.tree_id AND d.discover = true
-    )
-    AND NOT EXISTS (
-      SELECT 1 FROM lovetree_community_hidden_shares h
-      JOIN lovetree_shares s2 ON s2.product_id = h.product_id AND s2.share_id = h.share_id
-      WHERE h.product_id = $1 AND s2.subject_id = s.subject_id AND s2.tree_id = s.tree_id
-    )
+    AND ${discoverOptInSql('$1')} AND NOT ${hiddenTreeSql('$1')}
 ),
 account_row AS (
   SELECT (count(*) FILTER (WHERE NOT ai_tester AND NOT tester))::int AS "accountsReal",
