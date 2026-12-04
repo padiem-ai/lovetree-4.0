@@ -304,6 +304,7 @@ export function createWritingRuntime(ctx){
       openLoginStart:intent=>(0,ctx.openLoginStart)(intent),
       requireLogin:intent=>(0,ctx.loginPrompt)?.requireLogin?.(intent),
       writeMember:()=>(0,ctx.loginPrompt)?.isMember?.() || false,
+      communityScreen:ctx.shellCommunityScreen,
       communityFollows:ctx.communityFollows,
       openAccountMenu:()=>(0,ctx.openAccountMenu)(),
       openCleanup:options=>shellCleanup.open(options),
