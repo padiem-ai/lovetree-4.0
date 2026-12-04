@@ -40,6 +40,13 @@ export function createNavigationMenu(ctx){
     if(tab)b.classList.add('lt-menu-tab');if(mark)b.setAttribute('aria-current','true');
      b.onclick=()=>{closeMore(true);click()};section.append(b);return b;
     };
+    const addCopy=(entry,click)=>{
+     const item=entry.cloneNode(true);
+     item.removeAttribute('id');
+     item.setAttribute('role','menuitem');
+     item.onclick=()=>{closeMore(true);click?.();};
+     section.append(item);
+    };
     const addTryItem=()=>{
      // 눌러도 다시 불러오지 않고 보던 화면(주소·해시)은 그대로 둔다. 전체 화면은 프레임만 다시 그려 시험 스위치를 읽게 한다.
      const on=readTry(window).length>0;
@@ -66,6 +73,13 @@ export function createNavigationMenu(ctx){
      const arrow=document.createElement('span');arrow.textContent='›';arrow.setAttribute('aria-hidden','true');
      entry.append(avatar,name,arrow);
     }else add('로그인',()=>(0,ctx.openLoginStart)('first'));
+    section=group('도움과 의견','lt-menu-shortcuts');
+    if(owned){
+     addCopy($('account-menu-my-posts'),()=>$('account-my-posts').click());
+     addCopy($('account-menu-journal'),()=>$('account-journal').click());
+    }
+    addCopy($('account-guide'),()=>$('account-guide').click());
+    addCopy($('account-terms'));
    }
    section=group('화면 이동','lt-fold-navigation');
    // #1802: ☰ 메뉴 안에서도 머리줄과 같은 여섯 탭 규칙을 쓴다. 둘러보기 화면이면 둘러보기 하나만 지금 화면이다.
@@ -103,13 +117,16 @@ export function createNavigationMenu(ctx){
      if(!owned){ctx.loginPrompt.requireLogin();return;}
      $('write-menu').click();
     });
-    section=group('소식','lt-fold-news');
+    section=group(phone?'소식과 의견':'소식','lt-fold-news');
     if(phone&&owned){
-     const newsEntry=add('내 소식',()=>$('account-my-news').click());
+     const newsItem=$('account-my-news');
+     const newsEntry=add('',()=>newsItem.click());
+     newsEntry.append(newsItem.querySelector('.lt-menu-label').cloneNode(true));
      newsEntry.classList.add('lt-my-news-entry');
-     const unread=$('account-my-news').classList.contains('has-dot');
+     const unread=newsItem.classList.contains('has-dot');
      newsEntry.classList.toggle('has-dot',unread);
      newsEntry.setAttribute('aria-label',unread?'내 소식 있음':'내 소식');
+     newsEntry.setAttribute('aria-description',newsItem.getAttribute('aria-description'));
     }
     // PC에서는 계정 메뉴가 공통 항목을 맡는다. 비회원은 계정 메뉴가 없으므로 여기서 연다.
     if(phone||!owned){
@@ -124,15 +141,15 @@ export function createNavigationMenu(ctx){
     noticeEntry.classList.toggle('has-dot',noticeUnread);
     noticeEntry.setAttribute('aria-label',noticeUnread?'공지 안 읽음':'공지');
     if(phone||!owned){
-     section=group('도움말');
+     if(!phone)section=group('도움말');
      add('의견 보내기',()=>$('account-feedback').click());
-      add('어떻게 쓰나요',()=>$('account-guide').click());
-      // #2078 7번: 시험 보기는 별도 묶음으로 둔다 — 약관 밑이라 로그아웃이 언제나 마지막이다(#1581).
+      if(!phone)addCopy($('account-guide'),()=>$('account-guide').click());
+      // #2083: 시험 보기는 별도 묶음에 두고 로그아웃은 언제나 마지막에 둔다.
       section=group('시험 보기','lt-fold-try');
       addTryItem();
       section=group('약관과 계정','lt-fold-footer');
     for(const link of document.querySelectorAll('.home-links a.feedback-link')){
-     const a=link.cloneNode(true);a.setAttribute('role','menuitem');a.onclick=()=>closeMore(true);section.append(a);
+     if(!phone||link.href!==$('account-terms').href)addCopy(link);
     }
      if(owned)add('로그아웃',()=>$('account-logout').click());
      }

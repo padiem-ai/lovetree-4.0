@@ -26,10 +26,12 @@ function tree952(n) {
 }
 
 test('실행(390): 머리줄은 접어 한 줄로 남고, 더보기 메뉴에 화면이 모두 있다', { skip: skip952 || undefined }, async () => {
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium952.launch();
+  let browser;
   try {
+    browser = await chromium952.launch({ headless: true });
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
     await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
@@ -59,12 +61,12 @@ test('실행(390): 머리줄은 접어 한 줄로 남고, 더보기 메뉴에 �
     await page.click('#mobile-more');
     await page.waitForFunction(() => !document.getElementById('header-overflow')?.hidden, null, { timeout: 5000 });
     const menu = await page.evaluate(() => ({
-      items: [...document.querySelectorAll('#header-overflow [role=menuitem]')].map((b) => b.classList.contains('lt-fold-account') ? '내 계정' : b.textContent.trim()),
+      items: [...document.querySelectorAll('#header-overflow [role=menuitem]')].map((b) => b.classList.contains('lt-fold-account') ? '내 계정' : (b.querySelector('.lt-menu-label > span') || b).textContent.trim()),
       current: [...document.querySelectorAll('#header-overflow [role=menuitem]')].find((b) => b.getAttribute('aria-current') === 'true')?.textContent.trim() || null
     }));
     assert.deepEqual(
       menu.items,
-      ['내 계정', '첫 화면', '둘러보기', '서재', '트리', '보드', '책', '지도', '＋ 순간 추가', '내 소식', '새 소식', '공지', '의견 보내기', '어떻게 쓰나요', '시험 보기 꺼짐 · 켜기', '개인정보 처리방침', '이용약관', '로그아웃'],
+      ['내 계정', '내 의견', '오늘 사용 일지', '도움말', '이용약관', '첫 화면', '둘러보기', '서재', '트리', '보드', '책', '지도', '＋ 순간 추가', '내 소식', '새 소식', '공지', '의견 보내기', '시험 보기 꺼짐 · 켜기', '개인정보 처리방침', '로그아웃'],
       '접기 메뉴도 맨 위 메뉴와 같은 구조·순서다(#380 2번, 261117 서재 첫 자리)'
     );
     assert.equal(menu.current, '첫 화면', '지금 보는 화면 항목에 aria-current가 있다(#458)');
@@ -89,7 +91,7 @@ test('실행(390): 머리줄은 접어 한 줄로 남고, 더보기 메뉴에 �
       assert.ok(logo.width >= 44 && logo.height >= 44 && logo.overflow === 0);
     }
     assert.ok(true, '항목을 누르면 메뉴가 닫힌다');
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser?.close(), () => closeServer(server)); }
 });
 
 // #2078 6번: 넓은 화면의 첫 화면·공지는 회원 계정 메뉴로 옮겼다. 손님은 로고와 첫 화면 공지를 쓴다.

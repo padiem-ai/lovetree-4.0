@@ -258,7 +258,7 @@ html[data-lt-theme=garden] .tree-frame .tree-views>button:hover,html[data-lt-the
 html[data-lt-theme=garden] .tree-item:hover,html[data-lt-theme=garden] .tree-item:focus-visible,html[data-lt-theme=garden] .tree-foot button:hover,html[data-lt-theme=garden] .tree-foot button:focus-visible{background:rgba(152,80,94,.08)}
 html[data-lt-theme=garden] .tree-frame .tree-views>button{border-left-color:rgba(119,91,82,.22)}
 html[data-lt-theme=garden] .tree-frame button{color:var(--lt-ink)}
-html[data-lt-theme=garden] .header-actions #header-overflow{background:var(--lt-glass-strong);border-color:var(--lt-line)}
+html[data-lt-theme=garden] .header-actions #header-overflow{border-color:var(--lt-line)}
 html[data-lt-theme=garden] body,html[data-lt-theme=garden] .app-header{transition:background-color .28s ease,color .28s ease,border-color .28s ease}
 @media(prefers-reduced-motion:reduce){html[data-lt-theme=garden] body,html[data-lt-theme=garden] .app-header{transition:none}}
 /* #1204: 원래 크기의 가운데 빛 상자만 사용한다. 타원 반지름을
