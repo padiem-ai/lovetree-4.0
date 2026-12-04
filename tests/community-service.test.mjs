@@ -5,6 +5,8 @@ import {createWorkspaceService} from '../server/workspace-service.js';
 import {createMemoryWorkspaceRepo} from '../server/testing/memory-workspace-repo.js';
 import {createMemoryShareRepo} from '../server/testing/memory-share-repo.js';
 import {createMemoryCommunityRepo} from '../server/testing/memory-community-repo.js';
+import {createMemoryFollowRepo} from '../server/testing/memory-follow-repo.js';
+import {FOLLOW_LIMIT} from '../server/db/follows-postgres.js';
 import { createMemoryTreeDiscoverRepo } from '../server/testing/memory-tree-discover-repo.js';
 import {createCommunityHandler,createCommunityService} from '../server/community-service.js';
 import {createShareService} from '../server/share-service.js';
@@ -581,7 +583,7 @@ test('discover uses batched summaries, excludes blocked/hidden/deleted, and leak
 
 // ── #627 3단계 '다른 팬 보기': GET /api/public/tag-moments (화면 없음 — 서버 규칙만) ──────────
 const TAG_URL='https://example.com/video/zena.mp4';
-async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=null,isPrivateTree=null,hiddenShareIds=[],blocks=[],discoverOff=[],admin=null,validateDocument=null,handleRepo=null,followRepo=null}={}){
+async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=null,isPrivateTree=null,hiddenShareIds=[],blocks=[],discoverOff=[],admin=null,validateDocument=null,handleRepo=null,withFollows=false}={}){
  // accounts: [{subject, trees:[{title, moments:[{title, date, url, keywords, mediaMetadata?}]}]}]
  const workspaceRepo=createMemoryWorkspaceRepo(),workspace=createWorkspaceService({repo:workspaceRepo,productId:PRODUCT});
  const shareRepo=createMemoryShareRepo();
@@ -615,12 +617,14 @@ async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=
  // 소개 표: 기본 켬(기존 시험 유지) — discoverOff 에 넣은 주인의 트리만 꺼 둔다(2026-11-16 대표 결정).
  const discoverRepo=createMemoryTreeDiscoverRepo();
  for(const row of rows)await discoverRepo.set({productId:PRODUCT,subjectId:row.subjectId,treeId:row.treeId,discover:!discoverOff.includes(row.subjectId)});
+ let followRepo=null;
  const communityRepo=createMemoryCommunityRepo({
   isPrivateTree:isPrivateTree||(privateTreeId?(p,s,t)=>t===privateTreeId:null),
   isDiscoverOn:(p,s,t)=>discoverRepo.isOn(p,s,t),
-  isFollowed:followRepo?(p,viewer,owner)=>followRepo.isFollowing({productId:p,followerSubjectId:viewer,followeeSubjectId:owner}):null,
-  onBlock:followRepo?(p,a,b)=>followRepo.dropPair?.({productId:p,first:a,second:b}):null
+  isFollowed:withFollows?(p,viewer,owner)=>followRepo.isFollowing({productId:p,followerSubjectId:viewer,followeeSubjectId:owner}):null,
+  onBlock:withFollows?(p,a,b)=>followRepo.dropPair({productId:p,first:a,second:b}):null
  });
+ if(withFollows)followRepo=createMemoryFollowRepo({communityRepo,handleRepo,now:()=>CLOCK});
  communityRepo.seedShares(rows);
  let r=0;
  for(const shareId of hiddenShareIds){
@@ -631,33 +635,7 @@ async function tagSetup({accounts,aiSubjects=[],testerSubjects=[],privateTreeId=
  const adminStub=admin||{roleFor:async value=>aiSubjects.includes(value.subjectId)?'ai_customer':(testerSubjects.includes(value.subjectId)?'tester':null)};
  const service=createCommunityService({communityRepo,shareRepo,workspaceRepo,productId:PRODUCT,admin:adminStub,makeId:()=>String(++n).padStart(24,'c'),validateDocument:validateDocument||undefined,handleRepo,followRepo});
  const authenticate=async request=>{const subjectId=request.headers?.account;if(!subjectId)throw new ApiError(401,'unauthenticated','login');return principal(subjectId);};
- return {communityRepo,shareRepo,discoverRepo,workspaceRepo,handle:createCommunityHandler({authenticate,service,productId:PRODUCT}),shareRows:rows.map(r=>({subjectId:r.subjectId,treeId:r.treeId,shareId:r.shareId}))};
-}
-
-// #1426: a private, product-scoped in-memory follow store for the API boundary tests.
-function makeQuietFollowStore(){
- const rows=new Map(),key=(p,a,b)=>[p,a,b].join('\0');
- const createdAt='2026-12-02T00:00:00.000Z';
- return {
-  rows,
-  seed:(p,a,b)=>rows.set(key(p,a,b),{productId:p,followerSubjectId:a,followeeSubjectId:b,createdAt}),
-  async follow({productId,followerSubjectId,followeeSubjectId}){
-   const value=key(productId,followerSubjectId,followeeSubjectId);
-   if(rows.has(value))return {createdAt:rows.get(value).createdAt};
-   if([...rows.values()].filter(row=>row.productId===productId&&row.followerSubjectId===followerSubjectId).length>=500)return {limitReached:true};
-   rows.set(value,{productId,followerSubjectId,followeeSubjectId,createdAt});
-   return {createdAt};
-  },
-  async unfollow({productId,followerSubjectId,followeeSubjectId}){rows.delete(key(productId,followerSubjectId,followeeSubjectId));},
-  async isFollowing({productId,followerSubjectId,followeeSubjectId}){return rows.has(key(productId,followerSubjectId,followeeSubjectId));},
-  async list({productId,followerSubjectId}){
-   return [...rows.values()].filter(row=>row.productId===productId&&row.followerSubjectId===followerSubjectId)
-    .map(row=>({handle:row.followeeSubjectId,createdAt:row.createdAt}));
-  },
-  async dropPair({productId,first,second}){
-   rows.delete(key(productId,first,second));rows.delete(key(productId,second,first));
-  }
- };
+ return {communityRepo,shareRepo,discoverRepo,workspaceRepo,followRepo,handle:createCommunityHandler({authenticate,service,productId:PRODUCT}),shareRows:rows.map(r=>({subjectId:r.subjectId,treeId:r.treeId,shareId:r.shareId}))};
 }
 
 test('#1426 quiet follows: private handle API, eligibility, filters and block cleanup',async()=>{
@@ -668,17 +646,13 @@ test('#1426 quiet follows: private handle API, eligibility, filters and block cl
   subjectForHandle:async({handle})=>handleToSubject[handle]||null,
   handlesFor:async({subjectIds})=>new Map(subjectIds.map(id=>[id,{handle:handles[id]}]).filter(([,v])=>v.handle))
  };
- const follows=makeQuietFollowStore();
- // Store only public handles in the listing, never the internal followee key.
- const plainList=follows.list.bind(follows);
- follows.list=async input=>(await plainList(input)).map(row=>({handle:handles[row.handle],createdAt:row.createdAt}));
  const accounts=subjects.map((subject,i)=>({subject,trees:[{title:'tree '+i,moments:[
   {title:'short '+i,date:'2026-11-05',url:'https://www.youtube.com/shorts/'+String.fromCharCode(97+i).repeat(11),keywords:['가수:함께']},
   {title:'still '+i,date:'2026-11-04',url:'',keywords:[]},
   {title:'more '+i,date:'2026-11-03',url:'',keywords:[]}
  ]}]}));
  const data=await tagSetup({
-  accounts,handleRepo,followRepo:follows,discoverOff:['off-internal'],testerSubjects:['tester-internal'],
+  accounts,handleRepo,withFollows:true,discoverOff:['off-internal'],testerSubjects:['tester-internal'],
   isPrivateTree:async(p,s)=>s==='private-internal'
  });
  const request=(method,path,account='reader-internal',query='')=>call(data.handle,method,path,{account,query});
@@ -708,7 +682,7 @@ test('#1426 quiet follows: private handle API, eligibility, filters and block cl
  assert.equal((await request('PUT',followPath('first-internal'))).body.following,true,'repeat follow is idempotent');
  const listed=await request('GET','/api/community/me/follows');
  assert.equal(listed.status,200);
- assert.deepEqual(listed.body.items.map(row=>row.handle).sort(),[handles['first-internal'],handles['second-internal']].sort());
+ assert.deepEqual(listed.body.items.map(row=>row.handle),[handles['first-internal'],handles['second-internal']]);
  for(const row of listed.body.items)assert.deepEqual(Object.keys(row).sort(),['createdAt','handle']);
  assert.deepEqual((await request('GET',followPath('first-internal'))).body,{following:true});
  assert.deepEqual((await request('GET',followPath('other-internal'))).body,{following:false});
@@ -735,7 +709,7 @@ test('#1426 quiet follows: private handle API, eligibility, filters and block cl
  assert.deepEqual((await request('DELETE',followPath('second-internal'))).body,{following:false});
  assert.deepEqual((await request('GET','/api/community/me/follows')).body.items,[]);
  // The cap does not expose counts. A follow for an already followed account stays idempotent.
- for(let i=0;i<500;i++)follows.seed(PRODUCT,'reader-internal','limit-'+i);
+ for(let i=0;i<FOLLOW_LIMIT;i++)data.followRepo.seed({productId:PRODUCT,followerSubjectId:'reader-internal',followeeSubjectId:'limit-'+i});
  assert.equal((await request('PUT',followPath('other-internal'))).body.error.code,'follow_limit_reached');
  assert.equal((await request('GET',followPath('other-internal'))).body.following,false);
 });

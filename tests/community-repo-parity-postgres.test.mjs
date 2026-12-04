@@ -1,0 +1,248 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { applySchema, createPool } from '../server/db/postgres.js';
+import { createCommunityRepo } from '../server/db/community-postgres.js';
+import { createMomentCommunityRepo } from '../server/db/moment-community-postgres.js';
+import { createFollowRepo, FOLLOW_LIMIT } from '../server/db/follows-postgres.js';
+import { createHandleRepo } from '../server/db/handles-postgres.js';
+import { createCommunityService } from '../server/community-service.js';
+import { createMemoryCommunityRepo } from '../server/testing/memory-community-repo.js';
+import { createMemoryFollowRepo } from '../server/testing/memory-follow-repo.js';
+import { createMemoryTreeVisibilityRepo } from '../server/testing/memory-tree-visibility-repo.js';
+import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
+
+const url = process.env.LOVETREE_TEST_DATABASE_URL || '';
+const skip = url ? false : '격리 PostgreSQL 시험 주소 없음';
+const date = day => '2026-12-' + String(day).padStart(2, '0') + 'T00:00:00.000Z';
+const shareKey = name => 'parity-share-' + name.padEnd(16, 'x');
+const share = (subjectId, options = {}) => ({
+  subjectId, treeId: 'same-local-tree', shareId: shareKey(subjectId),
+  momentCount: 3, createdAt: date(1), status: 'active', publicTree: true, discover: true, ...options
+});
+const shares = [
+  share('alpha'), share('beta', { createdAt: date(2) }), share('zeta'),
+  share('blocked'), share('reverse'), share('hidden'), share('private', { publicTree: false }),
+  share('off', { discover: false }), share('few', { momentCount: 2 }), share('revoked', { status: 'revoked' })
+];
+const roles = new Map([['test-actor', 'tester'], ['ai-actor', 'ai_customer']]);
+const roleFor = async ({ subjectId }) => roles.get(subjectId) ?? null;
+
+async function fixture(pool, rows = shares) {
+  const productId = 'repo-parity-' + randomUUID();
+  const seeded = rows.map(row => ({ ...row, productId, entryMomentId: 'root', view: 'book' }));
+  const handles = new Map(['reader', ...new Set(rows.map(row => row.subjectId))]
+    .map(id => [id, 'fan_' + id]));
+  const visibilityRepo = createMemoryTreeVisibilityRepo();
+  const shareRepo = { load: async ({ productId: p, shareId }) => seeded.find(row => row.productId === p && row.shareId === shareId) };
+  let followRepo;
+  let now = Date.parse(date(3));
+  let id = 0;
+  let communityRepo;
+  let handleRepo;
+  if (pool) {
+    communityRepo = createMomentCommunityRepo(createCommunityRepo(pool), pool);
+    handleRepo = createHandleRepo(pool);
+    followRepo = createFollowRepo(pool);
+    for (const [subjectId, handle] of handles) await handleRepo.create({ productId, subjectId, handle, source: 'chosen' });
+    for (const [subjectId, role] of roles) {
+      await pool.query('INSERT INTO lovetree_product_roles(product_id, subject_id, role) VALUES ($1,$2,$3)', [productId, subjectId, role]);
+    }
+  } else {
+    communityRepo = createMemoryCommunityRepo({
+      isPrivateTree: visibilityRepo.isPrivate,
+      isDiscoverOn: (p, subjectId, treeId) => seeded.some(row => row.productId === p
+        && row.subjectId === subjectId && row.treeId === treeId && row.discover),
+      isFollowed: (p, followerSubjectId, followeeSubjectId) => followRepo.isFollowing({ productId: p, followerSubjectId, followeeSubjectId }),
+      onBlock: (p, first, second) => followRepo.dropPair({ productId: p, first, second }),
+      roleFor,
+      now: () => new Date(now++).toISOString()
+    });
+    communityRepo.seedShares(seeded);
+    handleRepo = {
+      subjectForHandle: async ({ productId: p, handle }) => p === productId
+        ? [...handles].find(([, value]) => value === handle)?.[0] : null,
+      handlesFor: async ({ productId: p, subjectIds }) => new Map(p === productId
+        ? subjectIds.filter(subjectId => handles.has(subjectId)).map(subjectId => [subjectId, { handle: handles.get(subjectId) }]) : [])
+    };
+    followRepo = createMemoryFollowRepo({ communityRepo, handleRepo, now: () => date(3) });
+  }
+
+  for (const row of seeded) {
+    const { subjectId, treeId, shareId, momentCount, status, createdAt } = row;
+    if (row.publicTree) await visibilityRepo.set({ productId, subjectId, treeId, visibility: 'public' });
+    if (!pool) continue;
+    await pool.query(
+      'INSERT INTO lovetree_shares(product_id, share_id, subject_id, tree_id, entry_moment_id, initial_view, moment_count, status, created_at)'
+      + ' VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [productId, shareId, subjectId, treeId, row.entryMomentId, row.view, momentCount, status, createdAt]
+    );
+    if (row.publicTree) await pool.query(
+      "INSERT INTO lovetree_tree_visibility(product_id, subject_id, tree_id, visibility) VALUES ($1,$2,$3,'public') ON CONFLICT DO NOTHING",
+      [productId, subjectId, treeId]
+    );
+    if (row.discover) await pool.query(
+      'INSERT INTO lovetree_tree_discover(product_id, subject_id, tree_id, discover) VALUES ($1,$2,$3,true) ON CONFLICT DO NOTHING',
+      [productId, subjectId, treeId]
+    );
+  }
+  if (rows.some(row => row.shareId === shareKey('hidden'))) {
+    const reportId = 'parity-report';
+    await communityRepo.createReport({
+      productId, reportId, shareId: shareKey('hidden'), subjectId: 'moderator', reason: '숨김 시험', clientKey: 'hide-fixture'
+    });
+    await communityRepo.moderateReport({ productId, reportId, status: 'resolved', visibility: 'hidden', actorSubjectId: 'moderator' });
+  }
+
+  const service = createCommunityService({
+    productId, shareRepo, communityRepo, visibilityRepo, handleRepo, followRepo,
+    admin: { roleFor }, now: () => Date.parse(date(3)), makeId: () => 'parity-comment-' + String(++id).padStart(3, '0')
+  });
+  const follow = (followeeSubjectId, followerSubjectId = 'reader', p = productId) => ({
+    productId: p, followerSubjectId, followeeSubjectId
+  });
+  const block = (blockerSubjectId, blockedSubjectId) => communityRepo.blockOwner({ productId, blockerSubjectId, blockedSubjectId });
+  const seedFollow = async ({ productId: p, followerSubjectId, followeeSubjectId, createdAt = date(2) }) => {
+    if (pool) await pool.query(
+      'INSERT INTO lovetree_community_follows(product_id, follower_subject_id, followee_subject_id, created_at) VALUES ($1,$2,$3,$4)',
+      [p, followerSubjectId, followeeSubjectId, createdAt]
+    );
+    else followRepo.seed({ productId: p, followerSubjectId, followeeSubjectId, createdAt });
+  };
+  const seedSlots = async (first, count) => {
+    if (pool) await pool.query(
+      "INSERT INTO lovetree_community_follows(product_id, follower_subject_id, followee_subject_id) SELECT $1,'reader','slot-' || n FROM generate_series($2::int,$3::int) n",
+      [productId, first, first + count - 1]
+    );
+    else for (let n = first; n < first + count; n++) followRepo.seed(follow('slot-' + n));
+  };
+  return { productId, communityRepo, followRepo, service, follow, block, seedFollow, seedSlots };
+}
+
+async function runPair(t, run) {
+  assertIsolatedTestDatabase(url);
+  const pool = await createPool(url, { max: 3 });
+  t.after(() => pool.end());
+  await applySchema(pool);
+  const memory = await run(await fixture(null));
+  const postgres = await run(await fixture(pool));
+  assert.deepEqual(memory, postgres);
+  return postgres;
+}
+
+async function errorResult(action) {
+  try {
+    await action();
+  } catch (error) {
+    if (Number.isInteger(error.status) && typeof error.code === 'string') return [error.status, error.code];
+    throw error;
+  }
+  assert.fail('오류 응답을 기대한 요청이 성공했습니다.');
+}
+
+test('#1924 팔로우 목록의 순서와 공개 아이디, 양방향 차단, 풀기와 빈 결과가 같다', { skip }, async t => {
+  const result = await runPair(t, async ({ productId, followRepo, service, follow, seedFollow, block }) => {
+    await seedFollow({ ...follow('alpha'), createdAt: date(1) });
+    for (const owner of ['zeta', 'beta', 'no-handle', 'blocked']) await seedFollow(follow(owner));
+    await seedFollow(follow('reader', 'blocked'));
+    await block('blocked', 'reader');
+    await block('reader', 'reverse');
+    // 차단 뒤 남아 있는 옛 행도 팔로우 상태나 목록에 노출되지 않는다.
+    await seedFollow(follow('reverse'));
+    await seedFollow(follow('hidden', 'reader', productId + '-other'));
+    const list = (await service.myFollows('reader')).items;
+    const following = await Promise.all(['alpha', 'no-handle', 'blocked', 'reverse'].map(id => followRepo.isFollowing(follow(id))));
+    assert.equal(await followRepo.isFollowing(follow('reader', 'blocked')), false);
+    await service.unfollowHandle('reader', 'fan_alpha');
+    await service.unfollowHandle('reader', 'fan_alpha');
+    return { list, following, remaining: (await service.myFollows('reader')).items.map(row => row.handle),
+      empty: (await service.myFollows('other')).items };
+  });
+  assert.deepEqual(result, {
+    list: [{ handle: 'fan_beta', createdAt: date(2) }, { handle: 'fan_zeta', createdAt: date(2) }, { handle: 'fan_alpha', createdAt: date(1) }],
+    following: [true, true, false, false], remaining: ['fan_beta', 'fan_zeta'], empty: []
+  });
+});
+
+test('#1924 팔로우 저장은 중복과 기존 한도를 지키고 공개 상태와 오류 코드를 같이 판정한다', { skip }, async t => {
+  const result = await runPair(t, async ({ followRepo, service, follow, block, seedSlots }) => {
+    await block('blocked', 'reader');
+    const requested = await Promise.all([followRepo.follow(follow('alpha')), followRepo.follow(follow('alpha'))]);
+    assert.equal(typeof requested[0].createdAt, 'string');
+    assert.deepEqual(requested[0], requested[1]);
+    assert.deepEqual(await followRepo.follow(follow('blocked')), { blocked: true });
+    for (const owner of ['hidden', 'private', 'off', 'few', 'revoked', 'unknown']) {
+      assert.deepEqual(await followRepo.follow(follow(owner)), { unavailable: true }, owner);
+    }
+    const errors = [];
+    for (const handle of ['fan_reader', 'no_such_handle', 'fan_blocked', 'fan_hidden', 'fan_private']) {
+      errors.push(await errorResult(() => service.followHandle('reader', handle)));
+    }
+    await seedSlots(0, 499);
+    assert.equal((await service.followHandle('reader', 'fan_beta')).following, true);
+    await seedSlots(499, FOLLOW_LIMIT - 501);
+    assert.deepEqual(await followRepo.follow(follow('alpha')), requested[0]);
+    errors.push(await errorResult(() => service.followHandle('reader', 'fan_zeta')));
+    return errors;
+  });
+  assert.deepEqual(result, [
+    [400, 'cannot_follow_self'], [404, 'follow_target_not_found'], [403, 'follow_blocked'],
+    [404, 'follow_target_not_public'], [404, 'follow_target_not_public'], [429, 'follow_limit_reached']
+  ]);
+});
+
+test('#1924 트리와 순간의 공감·댓글 집계, 중복 요청, 공개 거름과 오류 코드가 같다', { skip }, async t => {
+  const result = await runPair(t, async ({ productId, communityRepo, service, block }) => {
+    const shareId = shareKey('alpha');
+    const moment = { productId, shareId, momentId: 'root', viewerSubjectId: 'reader' };
+    const empty = await service.socialStats(shareId, 'reader');
+    assert.deepEqual((await service.commentsPage(shareId, 'reader')).comments, []);
+    await service.react('reader', shareId, true);
+    await service.react('reader', shareId, true);
+    await service.react('reader', shareId, true, 'like');
+    const comment = await service.comment('reader', shareId, '원래 댓글', 'same-comment');
+    const repeated = await service.comment('reader', shareId, '다시 보낸 댓글', 'same-comment');
+    assert.equal(repeated.id, comment.id);
+    assert.equal(repeated.body, '원래 댓글');
+    const reply = await service.comment('reader', shareId, '답글', 'reply', comment.id);
+    const recent = await service.comment('reader', shareId, '새 댓글', 'recent');
+    const treeComments = (await service.comments(shareId, 'reader')).map(row => row.id);
+    assert.deepEqual(treeComments, [recent.id, comment.id, reply.id]);
+
+    const momentEmpty = await communityRepo.momentStats(moment);
+    for (const subjectId of ['reader', 'reader', 'test-actor', 'ai-actor']) {
+      await communityRepo.setMomentReaction({ ...moment, subjectId, enabled: true });
+      await communityRepo.createMomentComment({
+        ...moment, subjectId, commentId: 'moment-comment-' + subjectId, body: '시험 댓글', clientKey: 'moment-retry'
+      });
+    }
+    const momentStats = await communityRepo.momentStats(moment);
+    const momentCommentIds = (await communityRepo.listMomentComments(moment)).map(row => row.id).sort();
+    const treeStats = await service.socialStats(shareId, 'reader');
+    const summary = (await communityRepo.listDiscoverableSummaries({ productId, ownerSubjectId: 'alpha', viewerSubjectId: 'reader' }))[0].stats;
+    assert.equal(summary.comments, treeStats.comments);
+    assert.equal(summary.hearts, treeStats.hearts);
+
+    await block('blocked', 'reader');
+    await block('reader', 'reverse');
+    const errors = [];
+    for (const owner of ['blocked', 'reverse', 'hidden', 'private', 'revoked', 'missing']) {
+      errors.push(await errorResult(() => service.socialStats(shareKey(owner), 'reader')));
+    }
+    errors.push(await errorResult(() => service.react('reader', shareId, true, 'wrong')),
+      await errorResult(() => service.comment('reader', shareKey('beta'), '다른 트리', 'same-comment')));
+    const listed = (await communityRepo.listDiscoverableSummaries({ productId, viewerSubjectId: 'reader' }))
+      .map(row => row.share.shareId).sort();
+    return { empty, treeStats, summary, momentEmpty, momentStats, momentCommentIds, listed, errors };
+  });
+  assert.deepEqual([result.empty.hearts, result.empty.comments], [0, 0]);
+  assert.deepEqual([result.treeStats.hearts, result.treeStats.comments, result.treeStats.mine], [1, 3, ['heart', 'like']]);
+  assert.deepEqual(result.momentEmpty, { hearts: 0, aiHearts: 0, comments: 0, hearted: false });
+  assert.deepEqual(result.momentStats, { hearts: 2, aiHearts: 1, comments: 2, hearted: true });
+  assert.deepEqual(result.momentCommentIds, ['moment-comment-ai-actor', 'moment-comment-reader']);
+  assert.deepEqual(result.listed, ['alpha', 'beta', 'zeta'].map(shareKey).sort());
+  assert.deepEqual(result.errors, [
+    [403, 'community_blocked'], [403, 'community_blocked'], [404, 'share_not_found'], [403, 'share_private'],
+    [410, 'share_revoked'], [404, 'share_not_found'], [400, 'reaction_kind_invalid'], [409, 'idempotency_conflict']
+  ]);
+});
