@@ -2,7 +2,8 @@
 // ① 둘러보기 카드 수: 카드는 public/v41/community-panel.mjs가 #community-list 안에 그리는
 //    <button class="community-card">다. 검사기는 article만 세고 고정 600ms만 기다려 늘 "카드 0개"였다.
 // ② 로그인 세션 확인: 로그아웃 프로필에서는 계정 확인 경로가 401인 것이 정상인데 200만 통과로 봤다.
-// ③ 반응 7종: #657 이후 반응은 카드가 아니라 카드를 연 미리보기에 있다. 검사기는 카드만 보고 늘 0종이었다.
+// ③ 반응 7종: #657 이후 반응은 카드가 아니라 카드를 연 창에 있고, #1443 3단계(80237917) 이후 그 창은
+//    방문 화면(#visit/…)의 '댓글·반응' 단추가 연다. 검사기는 목록 카드만 보고 늘 0종이었다.
 // 세 계약이 되돌아가면 이 시험이 실패한다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,9 +14,10 @@ import {
 } from '../tools/postdeploy/community-read.mjs';
 import { SESSION_PROBE_PATHS, judgeSessionProbe } from '../tools/postdeploy/session-probe.mjs';
 import {
-  COMMUNITY_PREVIEW_CARD, COMMUNITY_PREVIEW_SELECTOR, REACTION_KINDS, REACTION_LABELS,
+  COMMUNITY_PREVIEW_CARD, COMMUNITY_PREVIEW_SELECTOR, COMMUNITY_VISIT_SOCIAL, REACTION_KINDS, REACTION_LABELS,
   closeCommunityPreview, communityPreviewStateInPage, reactionLabelOk, revealReactionChipsInPage, waitForPreviewReactions
 } from '../tools/postdeploy/community-preview.mjs';
+const HEADER = readFileSync(new URL('../public/v41/shell/header.mjs', import.meta.url), 'utf8');
 
 const TOOL = readFileSync(new URL('../tools/postdeploy/postdeploy.mjs', import.meta.url), 'utf8');
 const PANEL = readFileSync(new URL('../public/v41/community-panel.mjs', import.meta.url), 'utf8');
@@ -168,6 +170,12 @@ test('반응 7종: 카드가 아니라 카드를 연 미리보기에서 센다',
   // 흐름: 카드 하나를 눌러 열고 → 칩을 펼쳐 기한 안에서 기다리고 → 닫는다. 반응은 누르지 않는다.
   const READ = TOOL.slice(TOOL.indexOf('async function readPreviewReactions'), TOOL.indexOf('async function checkCommunity'));
   assert.match(READ, /clickSmart\(page, COMMUNITY_PREVIEW_CARD\)/);
+  // #1443 3단계: 카드는 방문 화면(#visit/…)으로 가고, 그 화면의 '댓글·반응' 단추가 창을 연다.
+  assert.equal(COMMUNITY_VISIT_SOCIAL, '#lt-visitor-social');
+  assert.match(HEADER, /social\.id='lt-visitor-social'/);
+  assert.match(READ, /location\.hash\.startsWith\('#visit\/'\)/);
+  assert.match(READ, /clickSmart\(page, COMMUNITY_VISIT_SOCIAL\)/);
+  assert.match(READ, /restoreCommunityList\(page\)/, '끝나면 둘러보기 목록으로 돌아온다');
   assert.match(READ, /revealReactionChipsInPage/);
   assert.match(READ, /waitForPreviewReactions\(page, \{ timeout: opts\.timeout \}\)/);
   assert.match(READ, /const closed = await closeCommunityPreview\(page\);/);
@@ -210,7 +218,7 @@ test('미리보기가 안 열리면 실패다', () => {
   assert.equal(closed.kinds.length, 0);
   assert.match(TOOL, /if \(!opened\) \{\n\s+await closeCommunityPreview\(page\)/);
   assert.match(TOOL, /!preview\.opened/);
-  assert.match(TOOL, /카드 미리보기를 열지 못해 반응 7종을 확인하지 못함/);
+  assert.match(TOOL, /방문 화면의 댓글·반응 창을 열지 못해 반응 7종을 확인하지 못함/);
 });
 
 test('미리보기를 연 뒤 닫아 다음 검사에 영향이 없게 한다', async () => {
