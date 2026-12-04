@@ -1,0 +1,127 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT=path.resolve(fileURLToPath(new URL('../public/v41/',import.meta.url)));
+const shareId='s'.repeat(24);
+const stamp='2026-12-05T00:00:00.000Z';
+const source={
+  id:shareId,subject:'가족',title:'기록 책',openView:'book',coverMomentId:'m1',createdAt:stamp,updatedAt:stamp,
+  moments:[1,2,3].map(i=>({
+    id:'m'+i,parentId:i===1?null:'m1',title:'순간 '+i,note:'',emotion:'기쁨',
+    date:'2026-12-0'+i,url:'https://example.com/video/'+i,links:[],createdAt:stamp
+  }))
+};
+const fakeHtml='<!doctype html><html lang="ko"><head><meta charset="utf-8"><link rel="stylesheet" href="/v41/shell.css"></head><body><header class="app-header"><div class="header-actions"><div class="account-slot"></div></div></header><iframe id="view"></iframe></body></html>';
+async function serve(t) {
+  const server=createServer(async(req,res)=>{
+    const p=new URL(req.url,'http://localhost').pathname;
+    if(p==='/v41/fixture.html'){res.writeHead(200,{'content-type':'text/html; charset=utf-8'});res.end(fakeHtml);return;}
+    const target=path.resolve(ROOT,'.'+p.slice(4));
+    if(!target.startsWith(ROOT+path.sep)){res.writeHead(404);res.end();return;}
+    try{const bytes=await readFile(target);res.writeHead(200,{'content-type':p.endsWith('.mjs')?'text/javascript; charset=utf-8':p.endsWith('.css')?'text/css; charset=utf-8':'text/javascript; charset=utf-8'});res.end(bytes);}
+    catch{res.writeHead(404);res.end();}
+  });
+  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  return 'http://127.0.0.1:'+server.address().port;
+}
+let chromium;
+try {({chromium}=await import('playwright'));}catch{}
+const requireUi=process.env.LT_1323_REQUIRE==='1';
+test('#1323 공개 방문 다섯 보기에서 담기 입구·기본 선택·저장 요청', {skip:chromium?false:requireUi?false:'브라우저 설치 없음'}, async t=>{
+  assert.ok(chromium,'브라우저 패키지가 필요합니다');
+  const base=await serve(t);
+  const browser=await chromium.launch({headless:true});
+  t.after(()=>browser.close());
+  const context=await browser.newContext({viewport:{width:1440,height:900}});
+  t.after(()=>context.close());
+  const page=await context.newPage();
+  const writes=[];
+  await page.route('**/api/**',route=>{
+    const request=route.request(),url=new URL(request.url());
+    if(url.pathname==='/api/public/shares/'+shareId)return route.fulfill({json:{tree:source,share:{id:shareId}}});
+    if(url.pathname==='/api/workspace') {
+      if(url.searchParams.has('tree'))return route.fulfill({json:{tree:source,revision:1,subject:'reader'}});
+      return route.fulfill({json:{revision:1,subject:'reader',trees:[{id:'mine',title:'내 트리'}]}});
+    }
+    if(url.pathname==='/api/visits/'+shareId+'/tree/save'&&request.method()==='POST'){
+      writes.push({url:url.pathname,body:request.postDataJSON(),key:request.headers()['idempotency-key']});
+      return route.fulfill({json:{treeId:'saved',revision:2,copied:3,skipped:[]}});
+    }
+    return route.fulfill({status:404,json:{ok:false}});
+  });
+  await page.goto(base+'/v41/fixture.html');
+  await page.evaluate(async id=>{
+    window.LT41={visitReadOnly:true,shareId:id,momentId:'m2'};
+    window.LT41_VISIT_READ_ONLY=true;
+    const m=await import('/v41/visit-tree-save-ui.mjs');
+    m.mountVisitTreeSave();
+  },shareId);
+  for(const view of ['shelf','tree','board','book','network']){
+    await page.evaluate(view=>document.body.dataset.activeView=view,view);
+    assert.equal(await page.locator('#visit-tree-save-actions button:visible').count(),2,view+' buttons');
+  }
+  await page.locator('button[data-community-action=visit-tree-save]').click();
+  await page.locator('#visit-tree-save-dialog .visit-tree-save-moment').first().waitFor();
+  const selected=await page.locator('#visit-tree-save-dialog .visit-tree-save-moment input:checked').count();
+  assert.equal(selected,3);
+  assert.equal(await page.locator('.visit-tree-save-select').inputValue(),'');
+  await page.locator('.visit-tree-save-chronological').check();
+  await page.locator('.visit-tree-save-submit').click();
+  await page.locator('a.visit-tree-save-open').waitFor();
+  assert.equal(writes.length,1);
+  assert.deepEqual(writes[0].body.momentIds,['m1','m2','m3']);
+  assert.equal(writes[0].body.order,'date');
+  assert.equal(writes[0].body.treeId,undefined);
+  assert.ok(writes[0].key);
+  assert.match(await page.locator('a.visit-tree-save-open').getAttribute('href'),/#my\/shelf/);
+  await page.locator('.visit-tree-save-close').click();
+  await page.locator('button[data-community-action=visit-moment-save]').click();
+  await page.locator('#visit-tree-save-dialog .visit-tree-save-moment').first().waitFor();
+  assert.equal(await page.locator('#visit-tree-save-dialog .visit-tree-save-moment input:checked').count(),1);
+  assert.equal(await page.locator('#visit-tree-save-dialog .visit-tree-save-moment input:checked').inputValue(),'m2');
+  await page.locator('.visit-tree-save-close').click();
+  await page.setViewportSize({width:390,height:844});
+  for (const button of await page.locator('#visit-tree-save-actions button').all()) {
+    const rect=await button.boundingBox();
+    assert.ok(rect && rect.width>=44 && rect.height>=44 && rect.x>=0 && rect.x+rect.width<=390 && rect.y+rect.height<=844,'mobile action stays on screen');
+  }
+});
+test('#1323 실제 공개 서재·트리·보드·책·지도에서 두 담기 입구 표시', {skip:chromium?false:requireUi?false:'브라우저 설치 없음'}, async t=>{
+  assert.ok(chromium);
+  const {serve:serveApp}=await import('./helpers/screen-audit.mjs');
+  const server=await serveApp({}, {port:0});
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const origin='http://127.0.0.1:'+server.address().port;
+  const browser=await chromium.launch({headless:true});
+  t.after(()=>browser.close());
+  const ctx=await browser.newContext({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+  t.after(()=>ctx.close());
+  await ctx.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.origin!==origin)return route.abort();
+    if(url.pathname==='/api/public/visits/'+shareId)
+      return route.fulfill({json:{ok:true,visit:{shareId,view:'book',entryMomentId:'m1',prefs:{}},tree:source,shelf:[]}});
+    if(url.pathname==='/api/public/shares/'+shareId)
+      return route.fulfill({json:{ok:true,share:{shareId,view:'book',entryMomentId:'m1'},tree:source}});
+    if(url.pathname.startsWith('/api/'))
+      return route.fulfill({status:401,json:{error:{code:'unauthenticated'}}});
+    return route.continue();
+  });
+  const page=await ctx.newPage();
+  for(const view of ['shelf','tree','board','book','network']){
+    await page.goto(origin+'/v41/#visit/'+shareId+'/'+view,{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>window.LT41?.visitReadOnly===true && document.querySelector('#visit-tree-save-actions')?.hidden===false, null,{timeout:25000});
+    const btns=page.locator('#visit-tree-save-actions button');
+    assert.equal(await btns.count(),2,view+' action count');
+    assert.equal(await btns.filter({hasText:'트리째 담기'}).isVisible(),true,view+' tree control');
+    assert.equal(await btns.filter({hasText:'순간 하나 담기'}).isVisible(),true,view+' moment control');
+    await btns.nth(1).click({timeout:5000});
+    await page.locator('#visit-tree-save-dialog[open]').waitFor({timeout:5000});
+    await page.locator('.visit-tree-save-close').click();
+  }
+});

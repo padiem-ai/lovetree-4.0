@@ -49,3 +49,12 @@ const modules=[
 ];
 // 실제 DOM 및 세션 초기화는 기존 문서 실행 순서 그대로 진행한다.
 for(const module of modules)module.mount();
+// ?? ?? ?? ?? ????? ?? ? ??? ??? ? ??. ? ????? ?? ???.
+let visitSaveMounted=false;
+function mountVisitSaveWhenOpen() {
+  if(visitSaveMounted || !window.LT41_VISIT_READ_ONLY)return;
+  visitSaveMounted=true;
+  void import('./visit-tree-save-ui.mjs').then(m=>m.mountVisitTreeSave()).catch(()=>{visitSaveMounted=false;});
+}
+window.addEventListener('lt41-visit-storage-mode',mountVisitSaveWhenOpen);
+mountVisitSaveWhenOpen();

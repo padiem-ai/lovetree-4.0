@@ -117,3 +117,40 @@ test('방문 담기는 PostgreSQL 워크스페이스와 요청 영수증을 함�
   assert.equal((await repo.load(reader)).revision,3);assert.equal((await repo.load(owner)).revision,1);
  }finally{await pool.end();}
 });
+
+test('#1323 PostgreSQL 공개 트리 한 번 담기: 동일 요청은 한 번만 저장', {skip}, async()=>{
+ assertIsolatedTestDatabase(DATABASE_URL);
+ const pool=await createPool(DATABASE_URL,{max:3});
+ try {
+  await applySchema(pool);
+  const productId='lt-'+suffix();
+  const repo=createWorkspaceRepo(pool),shares=createShareRepo(pool);
+  const workspace=createWorkspaceService({repo,productId});
+  const owner={productId,subjectId:'public-owner'},visitor={productId,subjectId:'visit-reader'};
+  const source=createTree({subject:'공개 트리',title:'첫 순간',note:'시작',date:'2026-12-01',url:'https://example.org/a'});
+  const second=(await import('../public/v41/domain.mjs')).addMoment(source,{title:'둘째 순간',note:'계속',date:'2026-12-02',url:'https://example.org/b'},source.moments[0].id);
+  const tree={...second,paths:[{id:'public-path',title:'연결된 길',reflection:'',momentIds:second.moments.map(m=>m.id),createdAt:second.createdAt,updatedAt:second.updatedAt,public:true}]};
+  await workspace.write(owner,{state:{version:1,trees:[tree]},expectedRevision:0,clientKey:'owner-seed'});
+  const shareId=('s'+suffix()).padEnd(24,'x').slice(0,24);
+  await shares.create({productId,shareId,subjectId:owner.subjectId,treeId:tree.id,entryMomentId:tree.moments[0].id,view:'book'});
+  const service=createShareService({shareRepo:shares,workspaceRepo:repo,productId});
+  const handler=createShareHandler({productId,workspace,service,authenticate:async()=>visitor});
+  const input={expectedSubject:visitor.subjectId,expectedRevision:0,order:'original'};
+  const send=()=>handler({method:'POST',path:'/api/visits/'+shareId+'/tree/save',
+    headers:{'content-type':'application/json','idempotency-key':'tree-copy-1'},body:JSON.stringify(input)});
+  const [first,again]=await Promise.all([send(),send()]);
+  assert.equal(first.status,200);assert.equal(again.status,200);
+  assert.equal(first.body.treeId,again.body.treeId);
+  assert.equal(first.body.revision,again.body.revision);
+  const saved=await workspace.read(visitor);
+  assert.equal(saved.revision,1);
+  assert.equal(saved.state.trees.length,1);
+  const copied=saved.state.trees[0];
+  assert.equal(copied.inbox,false);
+  assert.equal(copied.moments.length,2);
+  assert.equal(copied.paths.length,1);
+  assert.deepEqual(copied.paths[0].momentIds,copied.moments.map(m=>m.id));
+  assert.deepEqual(copied.visitSource,{shareId,handle:'',title:tree.title});
+  assert.equal((await workspace.read(owner)).revision,1);
+ } finally {await pool.end();}
+});

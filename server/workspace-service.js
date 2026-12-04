@@ -286,7 +286,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
       return { revision: stored.revision, savedAt: stored.savedAt, subject: principal.subjectId, tree: found.tree };
     },
 
-    async write(principal, payload, { clientIp = null, operationHash = null } = {}) {
+    async write(principal, payload, { clientIp = null, operationHash = null, allowVisitTreeSource = false } = {}) {
       await rateRequest(rateLimiter, {
         productId, scope: 'workspace-put', subjectId: principal.subjectId, clientIp,
         ...REQUEST_RATE_LIMITS.workspace
@@ -298,10 +298,18 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
       // 같은 내용의 되묻기는 격리 원본을 다시 붙이기 전과 똑같이 한 번으로 묶인다.
       const stored = await repo.load({ productId: principal.productId, subjectId: principal.subjectId });
       const scan = stored ? readStoredDocument(stored.doc) : null;
-      const changedTreeIds = changedTreeIdsOf(scan?.state, validated);
+      // Import metadata is verified at creation and kept stable across ordinary edits.
+      const storedSources = new Map((scan?.state?.trees || []).filter(t => t.visitSource).map(t => [t.id, t.visitSource]));
+      const stamped = {...validated, trees:validated.trees.map(t => {
+        if (storedSources.has(t.id)) return {...t, visitSource:storedSources.get(t.id)};
+        if (allowVisitTreeSource || !t.visitSource) return t;
+        const {visitSource: _unverified, ...plain} = t;
+        return plain;
+      })};
+      const changedTreeIds = changedTreeIdsOf(scan?.state, stamped);
       const changed = new Set(changedTreeIds);
       // 변경하지 않은 트리의 다른 원본 필드는 유지하되, 미디어 정보는 검증된 허용 키만 다시 저장한다.
-      const trees = validated.trees.map(tree => {
+      const trees = stamped.trees.map(tree => {
         if (changed.has(tree.id)) return tree;
         const original = scan?.originals.get(tree.id);
         return original ? preserveOriginalTree(original, tree) : tree;

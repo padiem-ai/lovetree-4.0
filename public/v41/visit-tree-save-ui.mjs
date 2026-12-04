@@ -1,0 +1,198 @@
+import {createShareApi} from './share-api.mjs';
+import {youtubeIdFrom} from './youtube-id.mjs';
+
+const SHARE_ID=/^[A-Za-z0-9_-]{20,64}$/;
+const CHUNK=30;
+const el=(tag,cls='',text='')=>{
+  const node=document.createElement(tag);
+  if(cls)node.className=cls;
+  if(text)node.textContent=text;
+  return node;
+};
+const activeShare=()=>{
+  const state=globalThis.LT41;
+  if(!state?.visitReadOnly)return '';
+  return SHARE_ID.test(state.shareId||'') ? state.shareId : '';
+};
+const requestKey=()=> 'visit-tree-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12);
+export const duplicateKeyOf=moment=>{
+  const youtube=youtubeIdFrom(moment.url||'',{allowThumbnail:false});
+  return youtube
+    ? JSON.stringify(['youtube',youtube,moment.startSeconds||0,moment.endSeconds||0])
+    : moment.url||'';
+};
+
+export function mountVisitTreeSave() {
+  if(typeof document==='undefined'||document.getElementById('visit-tree-save-actions'))return;
+  const header=document.querySelector('.app-header .header-actions');
+  if(!header)return;
+  const api=createShareApi();
+  const actions=el('span','visit-tree-save-actions');
+  actions.id='visit-tree-save-actions';actions.hidden=true;
+  const copyTree=el('button','visit-tree-save-button','트리째 담기');
+  copyTree.type='button';copyTree.dataset.communityAction='visit-tree-save';
+  const copyMoment=el('button','visit-tree-save-button','순간 하나 담기');
+  copyMoment.type='button';copyMoment.dataset.communityAction='visit-moment-save';
+  actions.append(copyTree,copyMoment);
+  header.insertBefore(actions,header.querySelector('.account-slot'));
+
+  const dialog=el('dialog','visit-tree-save-dialog');
+  dialog.id='visit-tree-save-dialog';
+  dialog.setAttribute('aria-labelledby','visit-tree-save-heading');
+  const heading=el('h2','','트리째 담기');heading.id='visit-tree-save-heading';
+  const close=el('button','visit-tree-save-close','닫기');close.type='button';close.setAttribute('aria-label','담기 창 닫기');
+  close.onclick=()=>dialog.close();
+  const head=el('header','visit-tree-save-head');head.append(heading,close);
+  const message=el('p','visit-tree-save-status');message.setAttribute('role','status');
+  const body=el('div','visit-tree-save-body');
+  const footer=el('div','visit-tree-save-footer');
+  const save=el('button','visit-tree-save-submit','담기');
+  save.type='button';save.disabled=true;
+  footer.append(save);
+  dialog.append(head,message,body,footer);
+  document.body.append(dialog);
+  let active=0;
+  const status=(text='')=>{message.textContent=text;message.hidden=!text;};
+  const sync=()=>{actions.hidden=!globalThis.LT41_VISIT_READ_ONLY;};
+  window.addEventListener('lt41-visit-storage-mode',sync);
+  window.addEventListener('hashchange',sync);
+  sync();
+  const addRow=(label,control)=>{
+    const row=el('label','visit-tree-save-row');row.append(el('span','',label),control);return row;
+  };
+  const report=(text,href='')=>{
+    save.disabled=true;
+    body.replaceChildren();
+    status(text);
+    if(href){
+      const a=el('a','visit-tree-save-open','내 서재에서 보기');
+      a.href=href;
+      body.append(a);
+      a.focus();
+    }
+  };
+  const showLogin=()=>{
+    report('담으려면 로그인이 필요합니다.');
+    const link=el('a','visit-tree-save-open','로그인');
+    link.href='/auth/login?next='+encodeURIComponent(location.pathname+location.search+location.hash);
+    body.append(link);
+  };
+
+  async function open(mode) {
+    const shareId=activeShare();
+    if(!shareId)return;
+    const current=++active;
+    heading.textContent=mode==='tree'?'트리째 담기':'순간 하나 담기';
+    body.replaceChildren();status('공개 기록과 내 서재를 불러오는 중입니다.');
+    save.disabled=true;
+    dialog.showModal();
+    const [source,target]=await Promise.all([api.read(shareId),api.readSaveTargets()]);
+    if(current!==active||!dialog.open)return;
+    if(!source?.ok||!source.tree?.moments?.length){report(source?.message||'공개 기록을 열 수 없습니다.');return;}
+    if(!target?.ok){if(target?.status===401)showLogin();else report(target?.message||'내 서재를 불러올 수 없습니다.');return;}
+    const currentMoment=globalThis.LT41?.momentId;
+    const moments=mode==='moment' && currentMoment
+      ? [...source.tree.moments.filter(m=>m.id===currentMoment),...source.tree.moments.filter(m=>m.id!==currentMoment)]
+      : source.tree.moments;
+    const targetTree=el('select','visit-tree-save-select');
+    if(mode==='tree')targetTree.append(new Option('새 트리로 만들기 ('+(source.tree.title||'공개 트리')+')',''));
+    for(const t of target.trees||[])targetTree.append(new Option(t.title||'내 트리',t.id));
+    if(mode==='moment' && !(target.trees||[]).length){report('순간을 담을 내 트리를 먼저 만들어 주세요.');return;}
+
+    const duplicate=el('input','visit-tree-save-duplicate');
+    duplicate.type='checkbox';
+    const chronological=el('input','visit-tree-save-chronological');
+    chronological.type='checkbox';
+    const options=el('div','visit-tree-save-options');
+    options.append(addRow('담을 곳',targetTree),addRow('이미 있는 영상도 담기',duplicate));
+    if(mode==='tree')options.append(addRow('날짜순으로 펼쳐서 담기',chronological));
+    body.append(options);
+
+    const candidates=el('div','visit-tree-save-list');
+    candidates.setAttribute('role','group');
+    candidates.setAttribute('aria-label','담을 순간 선택');
+    body.append(candidates);
+    const selected=new Set(moments.map(m=>m.id));
+    let visible=0,targetMoments=[];
+    const difference=el('p','visit-tree-save-difference');body.append(difference);
+    const more=el('button','visit-tree-save-more','더 보기');more.type='button';
+    body.append(more);
+
+    const targetCache=new Map();
+    const collectDuplicate=async ()=>{
+      if(!targetTree.value){targetMoments=[];updateDuplicate();return;}
+      const treeId=targetTree.value;
+      if(!targetCache.has(treeId))targetCache.set(treeId,api.readSaveTargetsTree(treeId));
+      const answer=await targetCache.get(treeId);
+      if(current!==active||!dialog.open||targetTree.value!==treeId)return;
+      targetMoments=answer?.ok ? (answer.tree?.moments||[]) : [];
+      updateDuplicate();
+    };
+    const updateDuplicate=()=>{
+      const owned=new Set(targetMoments.map(duplicateKeyOf).filter(Boolean));
+      for(const label of candidates.querySelectorAll('[data-source-moment-id]')){
+        const original=moments.find(m=>m.id===label.dataset.sourceMomentId);
+        const found=original&&owned.has(duplicateKeyOf(original));
+        const badge=label.querySelector('.visit-tree-save-present');
+        badge.hidden=!found;
+      }
+      difference.textContent='선택 '+selected.size+'개 / 공개 순간 '+moments.length+'개';
+    };
+    const addBatch=()=>{
+      const end=Math.min(moments.length,visible+CHUNK);
+      for(let i=visible;i<end;i++){
+        const m=moments[i];
+        const label=el('label','visit-tree-save-moment');
+        label.dataset.sourceMomentId=m.id;
+        const input=el('input');input.type=mode==='moment'?'radio':'checkbox';
+        input.name='visit-tree-save-moment';input.value=m.id;
+        input.checked=mode==='tree'||m.id===(globalThis.LT41?.momentId||moments[0]?.id);
+        if(mode==='moment'){if(input.checked)selected.clear();else input.checked=false;}
+        input.addEventListener('change',()=>{
+          if(mode==='moment'){selected.clear();if(input.checked)selected.add(m.id);}
+          else if(input.checked)selected.add(m.id);else selected.delete(m.id);
+          difference.textContent='선택 '+selected.size+'개 / 공개 순간 '+moments.length+'개';
+          save.disabled=!selected.size;
+        });
+        const title=el('span','visit-tree-save-moment-name',m.title||m.date||'순간');
+        const badge=el('small','visit-tree-save-present','이미 있음');badge.hidden=true;
+        label.append(input,title,badge);candidates.append(label);
+        if(mode==='moment'&&input.checked)selected.add(m.id);
+      }
+      visible=end;
+      more.hidden=visible===moments.length;
+      updateDuplicate();
+      save.disabled=!selected.size;
+    };
+    if(mode==='moment')selected.clear();
+    more.onclick=addBatch;
+    targetTree.onchange=()=>{status('');void collectDuplicate();};
+    addBatch();
+    await collectDuplicate();
+    status('원하지 않는 순간은 체크를 해제하세요.');
+    save.onclick=async ()=>{
+      if(!selected.size)return;
+      save.disabled=true;status('담는 중입니다. 화면을 닫지 마세요.');
+      const base={treeId:targetTree.value||undefined,expectedSubject:target.subject,expectedRevision:target.revision};
+      const key=requestKey();
+      const reply=mode==='tree'
+        ? await api.saveVisitTree(shareId,{...base,momentIds:[...selected],allowDuplicate:duplicate.checked,order:chronological.checked?'date':'original'},key)
+        : await api.saveVisitMoment(shareId,[...selected][0],{...base,allowDuplicate:duplicate.checked},key);
+      if(current!==active||!dialog.open)return;
+      if(reply?.ok){
+        const count=mode==='tree'?reply.copied||0:1;
+        const tail=count?'담았습니다.':'이미 있는 순간이어서 추가하지 않았습니다.';
+        report(count+'개 '+tail,'/v41/#my/shelf');
+        return;
+      }
+      if(reply?.status===401){showLogin();return;}
+      if(reply?.code==='revision_conflict'){
+        status('다른 화면에서 내 서재가 바뀌었습니다. 창을 닫고 다시 열어 주세요.');
+      }else status(reply?.message||'담지 못했습니다. 다시 시도해 주세요.');
+      save.disabled=false;
+    };
+  }
+  dialog.addEventListener('close',()=>{active+=1;save.onclick=null;});
+  copyTree.onclick=()=>void open('tree');
+  copyMoment.onclick=()=>void open('moment');
+}

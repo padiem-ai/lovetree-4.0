@@ -1,0 +1,165 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createMemoryWorkspaceRepo} from '../server/testing/memory-workspace-repo.js';
+import {createWorkspaceService} from '../server/workspace-service.js';
+import {createMemoryShareRepo} from '../server/testing/memory-share-repo.js';
+import {createShareService, createShareHandler} from '../server/share-service.js';
+import {projectPublicTree} from '../server/public-projection.js';
+import {validateState} from '../public/v41/domain.mjs';
+import {checkVisitTreeSave, prepareVisitTree} from '../server/visit-tree-save.js';
+
+const stamp = '2026-12-05T00:00:00.000Z';
+const shareId = 's'.repeat(24);
+const m = (id,parentId,date,url,extra={}) => ({
+  id,parentId,title:'순간 '+id,note:'설명 '+id,emotion:'기쁨',relation:parentId?'함께':'',
+  date,url,links:[],createdAt:stamp,...extra
+});
+const source = {
+  id:'source-tree',subject:'가족의 기록',title:'우리 이야기',openView:'board',
+  coverMomentId:'a',coverDesign:'',createdAt:stamp,updatedAt:stamp,
+  moments:[
+    m('a',null,'2026-12-03','https://example.org/a',{x:120,y:200,rot:10,links:['b','c'],pinStyle:'circle',cardStyle:'plain',color:'rose'}),
+    m('b','a','2026-12-01','https://example.org/b',{x:240,y:280,links:['a','c']}),
+    m('c','a','2026-12-02','https://example.org/c',{x:300,y:380,links:['a','b']})
+  ],
+  paths:[{id:'road',title:'추억의 길',reflection:'기록',momentIds:['a','b','c'],createdAt:stamp,updatedAt:stamp,public:true}]
+};
+const state = {version:1,trees:[],prefs:{}};
+let nextId=0;
+const ids = () => () => 'copied-'+(++nextId);
+const insert = (input={},on=state) => prepareVisitTree({
+  state:on, source:projectPublicTree(source), shareId, handle:'shared_owner',
+  input:{order:'original',...input}, clock:stamp,makeId:ids()
+});
+const validated = a => validateState(a.state).trees.find(t=>t.id===a.treeId);
+
+test('#1323 기본 담기: 내 서재의 보통 트리와 원본 연결·길·보드 위치', () => {
+  const result=insert();
+  const tree=validated(result);
+  assert.equal(result.copied,3);
+  assert.equal(result.state.trees.length,1);
+  assert.equal(tree.inbox,false);
+  assert.equal(tree.title,source.title);
+  assert.equal(tree.openView,'board');
+  assert.deepEqual(tree.visitSource,{shareId,handle:'shared_owner',title:source.title});
+  const bySource=new Map(tree.moments.map(x=>[x.visitSource.momentId,x]));
+  assert.equal(tree.coverMomentId,bySource.get('a').id);
+  for (const original of source.moments) {
+    const copy=bySource.get(original.id);
+    assert.ok(copy);
+    assert.equal(copy.parentId,original.parentId?bySource.get(original.parentId).id:null);
+    assert.deepEqual(copy.links,original.links.map(id=>bySource.get(id).id));
+    for(const key of ['x','y','rot'])if(original[key]!==undefined)assert.equal(copy[key],original[key]);
+  }
+  assert.deepEqual(tree.paths[0].momentIds,['a','b','c'].map(id=>bySource.get(id).id));
+  assert.equal(tree.paths[0].public,false);
+  assert.notEqual(tree.id,source.id);
+  assert.ok(tree.moments.every(x=>x.id!==x.visitSource.momentId));
+});
+
+test('#1323 날짜순 펼치기는 부모·연결·길 순서를 함께 바꾼다', () => {
+  const tree=validated(insert({order:'date'}));
+  assert.deepEqual(tree.moments.map(x=>x.visitSource.momentId),['b','c','a']);
+  assert.equal(tree.moments[0].parentId,null);
+  assert.equal(tree.moments[1].parentId,tree.moments[0].id);
+  assert.equal(tree.moments[2].parentId,tree.moments[1].id);
+  assert.deepEqual(tree.moments[0].links,[tree.moments[1].id]);
+  assert.deepEqual(tree.moments[1].links,[tree.moments[0].id,tree.moments[2].id]);
+  assert.deepEqual(tree.paths[0].momentIds,tree.moments.map(x=>x.id));
+});
+
+test('#1323 골라 담기: 빠진 부모·연결·길 참조를 안전하게 바꾼다', () => {
+  const tree=validated(insert({momentIds:['b','c']}));
+  assert.equal(tree.moments.length,2);
+  assert.equal(tree.moments.filter(x=>x.parentId===null).length,1);
+  const byId=new Map(tree.moments.map(x=>[x.visitSource.momentId,x]));
+  assert.equal(byId.get('c').parentId,byId.get('b').id);
+  assert.deepEqual(byId.get('b').links,[byId.get('c').id]);
+  assert.deepEqual(tree.paths[0].momentIds,['b','c'].map(x=>byId.get(x).id));
+});
+
+test('#1323 기존 트리·중복 건너뛰기·그래도 담기', () => {
+  const target={...validated(insert()),id:'my-tree'};
+  const targetState={version:1,trees:[target]};
+  const next=insert({treeId:'my-tree'},targetState);
+  assert.equal(next.copied,0);
+  assert.equal(next.skipped.length,3);
+  const again=insert({treeId:'my-tree',allowDuplicate:true},targetState);
+  const tree=validated(again);
+  assert.equal(tree.moments.length,6);
+  assert.equal(tree.inbox,false);
+  assert.equal(tree.paths.length,2);
+  assert.deepEqual(tree.moments.slice(0,3),target.moments);
+});
+
+test('#1323 출처 속성을 저장했다가 다시 읽어도 보존한다', () => {
+  const tree=validated(insert());
+  const saved=validateState({version:1,trees:[tree]});
+  assert.deepEqual(saved.trees[0].visitSource,{shareId,handle:'shared_owner',title:source.title});
+  assert.deepEqual(projectPublicTree(saved.trees[0]).visitSource,saved.trees[0].visitSource);
+});
+
+test('#1323 요청 검증: 일부 0건·알 수 없는 순간·계정 전환·잘못된 키', () => {
+  assert.throws(()=>checkVisitTreeSave({expectedSubject:'other',expectedRevision:0},'me','key'),e=>e.status===401);
+  assert.throws(()=>checkVisitTreeSave({expectedSubject:'me',expectedRevision:0,momentIds:[]},'me','key'),e=>e.status===400);
+  assert.throws(()=>checkVisitTreeSave({expectedSubject:'me',expectedRevision:0},'me','bad key'),e=>e.status===400);
+  assert.throws(()=>insert({momentIds:['private-unknown']}),e=>e.status===404);
+});
+
+
+test('#1323 서버 담기 한 요청·한 번 저장, 같은 키 재요청과 편집에도 출처 보존', async () => {
+  const productId='mock-product',reader={productId,subjectId:'reader'},owner={productId,subjectId:'owner'};
+  const repo=createMemoryWorkspaceRepo();
+  const workspace=createWorkspaceService({repo,productId});
+  await workspace.write(owner,{state:{version:1,trees:[source]},expectedRevision:0,clientKey:'seed-owner'});
+  const shares=createMemoryShareRepo();
+  await shares.create({productId,subjectId:'owner',shareId,treeId:source.id,entryMomentId:source.moments[0].id,view:'book'});
+  const service=createShareService({shareRepo:shares,workspaceRepo:repo,productId});
+  const handler=createShareHandler({authenticate:async()=>reader,service,workspace,productId});
+  const data={expectedSubject:'reader',expectedRevision:0,order:'original'};
+  const save=(key,changes={})=>handler({method:'POST',path:'/api/visits/'+shareId+'/tree/save',
+    headers:{'content-type':'application/json','idempotency-key':key},body:JSON.stringify({...data,...changes})});
+  const [first,retry]=await Promise.all([save('same-key'),save('same-key')]);
+  assert.equal(first.status,200);
+  assert.equal(retry.status,200);
+  assert.equal(retry.body.treeId,first.body.treeId);
+  assert.equal(retry.body.revision,first.body.revision);
+  const current=await workspace.read(reader);
+  assert.equal(current.revision,1);
+  assert.equal(current.state.trees.length,1);
+  const copied=current.state.trees[0];
+  assert.equal(copied.moments.length,3);
+  assert.equal(copied.paths.length,1);
+  assert.equal(copied.inbox,false);
+  assert.deepEqual(copied.visitSource,{shareId,handle:'',title:source.title});
+  const second=await save('same-key');
+  assert.equal(second.body.treeId,first.body.treeId);
+  assert.equal(second.body.revision,1);
+  const changed=await save('same-key',{allowDuplicate:true});
+  assert.equal(changed.status,409);
+  assert.equal(changed.body.error.code,'client_key_conflict');
+
+  // The provenance cannot be erased by an ordinary workspace edit.
+  const copyWithoutSource={...copied};
+  delete copyWithoutSource.visitSource;
+  await workspace.write(reader,{state:{version:1,trees:[copyWithoutSource]},expectedRevision:1,clientKey:'edit'});
+  const afterward=await workspace.read(reader);
+  assert.deepEqual(afterward.state.trees[0].visitSource,copied.visitSource);
+  const fabricated={...afterward.state.trees[0],id:'another-tree',visitSource:{shareId,handle:'fake_handle',title:'fake source'}};
+  await workspace.write(reader,{state:{version:1,trees:[...afterward.state.trees,fabricated]},expectedRevision:2,clientKey:'spoof'});
+  const protectedState=await workspace.read(reader);
+  assert.equal(protectedState.state.trees[1].visitSource,undefined,'normal save cannot forge imported source');
+  assert.equal((await workspace.read(owner)).revision,1);
+});
+
+test('#1323 담은 트리를 내 서재의 한 권으로 조회한다', async () => {
+  const {shelfBook,COVER_PALETTE}=await import('../public/v41/views/shelf/shelf-model.mjs');
+  const {summarizeStoredDocument}=await import('../server/workspace-summary.js');
+  const tree=validated(insert());
+  const summary=summarizeStoredDocument({version:1,trees:[tree]});
+  assert.equal(summary.trees.length,1);
+  assert.deepEqual(summary.trees[0].visitSource,tree.visitSource);
+  const book=shelfBook(tree,0,COVER_PALETTE);
+  assert.match(book.description,/@shared_owner/);
+  assert.match(book.description,/우리 이야기/);
+});

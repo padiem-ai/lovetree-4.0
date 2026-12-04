@@ -28,6 +28,7 @@ const TREE_VISIBILITY = /^\/api\/trees\/[A-Za-z0-9_-]{1,80}\/visibility$/;
 const TREE_DISCOVER = /^\/api\/trees\/[A-Za-z0-9_-]{1,80}\/discover$/;
 const PUBLIC_SHARE_ITEM = /^\/api\/public\/shares\/[A-Za-z0-9_-]{1,128}$/;
 const VISIT_MOMENT_SAVE = /^\/api\/visits\/[A-Za-z0-9_-]{20,64}\/moments\/[A-Za-z0-9_-]{1,80}\/save$/;
+const VISIT_TREE_SAVE = /^\/api\/visits\/[A-Za-z0-9_-]{20,64}\/tree\/save$/;
 const PUBLIC_VISIT_ITEM = /^\/api\/public\/visits\/[A-Za-z0-9_-]{1,128}$/;
 // #1443 개인 페이지 — 공개 아이디로 읽는 공개 읽기(GET만, 로그인 없이).
 const PUBLIC_PERSON_ITEM = /^\/api\/public\/people\/[A-Za-z0-9_-]{1,64}(?:\/visit)?$/;
@@ -271,6 +272,7 @@ export function createProxy({ fetcher = (...args) => fetch(...args), timeoutMs =
       || (TREE_DISCOVER.test(incoming.pathname) ? new Set(['GET','PUT']) : null)
       || (publicRead ? new Set(['GET']) : null)
       || (VISIT_MOMENT_SAVE.test(incoming.pathname) ? new Set(['POST']) : null)
+      || (VISIT_TREE_SAVE.test(incoming.pathname) ? new Set(['POST']) : null)
       || (ADMIN_FEEDBACK_ITEM.test(incoming.pathname) ? new Set(['GET','PATCH']) : null)
       || (ADMIN_FEEDBACK_REPLY.test(incoming.pathname) ? new Set(['POST']) : null)
       || (MY_POST_FOLLOWUP.test(incoming.pathname) ? new Set(['POST']) : null)

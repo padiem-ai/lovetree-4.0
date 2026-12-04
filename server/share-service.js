@@ -9,6 +9,7 @@ import { youtubeIdFrom, youtubeStageThumbUrl } from '../public/v41/youtube-id.mj
 import { ApiError } from './errors.js';
 import { PUBLIC_TREE_RESPONSE_LIMIT_BYTES, PUBLIC_TREE_SIZE_ERROR } from './response-limits.js';
 import { checkVisitSave, saveProjectedMoment } from './visit-save.js';
+import { checkVisitTreeSave, saveProjectedTree } from './visit-tree-save.js';
 import { readStoredDocument } from './workspace-service.js';
 import { readStoredTree, storedTreeIds } from './workspace-stored.js';
 import { refreshStageIndex } from './stage-index-refresh.js';
@@ -355,6 +356,14 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       await refreshStages(subjectId);
       return shareSummary(row);
     },
+    async saveVisitTree(subjectId, shareId, input, key, workspace) {
+      await rateRequest(rateLimiter, {productId, scope:'visit-save', subjectId, ...REQUEST_RATE_LIMITS.visitSave});
+      checkVisitTreeSave(input, subjectId, key);
+      const row = await publicShareRow(shareId, {subjectId});
+      const {tree} = await sharedTree(row);
+      const owner = await ownerFor(row.subjectId);
+      return saveProjectedTree({workspace, repo:workspaceRepo, principal:{productId,subjectId}, shareId, source:tree, handle:owner?.handle || '', input, key, now});
+    },
     async saveVisitMoment(subjectId, shareId, momentId, input, key, workspace) {
       await rateRequest(rateLimiter, { productId, scope: 'visit-save', subjectId, ...REQUEST_RATE_LIMITS.visitSave });
       checkVisitSave(input, subjectId, key);
@@ -526,6 +535,12 @@ export function createShareHandler({ authenticate, service, workspace, productId
     }
     const subjectId = await owner(request);
     const clientIp = trustedClientIp(request, proxyProofTrusted(request));
+    const treeSave = path.match(/^\/api\/visits\/([A-Za-z0-9_-]{20,64})\/tree\/save$/);
+    if (treeSave) {
+      if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', 'POST ??? ?????.');
+      const receipt = await service.saveVisitTree(subjectId, treeSave[1], jsonBody(request), request.headers['idempotency-key'], workspace);
+      return { status: 200, body: receipt, headers: NO_STORE };
+    }
     const save = path.match(/^\/api\/visits\/([A-Za-z0-9_-]{20,64})\/moments\/([A-Za-z0-9_-]{1,80})\/save$/);
     if (save) {
       if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
