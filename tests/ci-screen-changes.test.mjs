@@ -69,6 +69,17 @@ test('#1611 source and workflow changes are conservative, docs alone are not', (
   assert.equal(classify(['docs/HANDOFF.md'],screen,helpers).changed,false);
 });
 
+test('둘러보기 전용 스타일만 바뀌면 해당 화면 잡과 공통 잡을 고른다', () => {
+  const paths = ['public/v41/community-explore.css'];
+  assert.equal(pickScreens(paths), 'explore/settings');
+  assert.deepEqual(pickJobs(paths).split(','), [
+    'screen-home', 'screen-book', 'screen-shell-extra', 'screen-reload', 'screen-moments', 'screen-map-a',
+    'screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'
+  ]);
+  assert.equal(mapPicked(paths), false);
+  assert.equal(pickJobs([...paths, 'public/v41/shell.css']), 'all');
+});
+
 test('legacy-4.0 보관 파일은 화면 잡을 일으키지 않는다', async () => {
   const { selectScreens, selectJobs } = await import('../tools/ci/screen-changes.mjs');
   for (const file of ['legacy-4.0/main.js', 'legacy-4.0/views/book.js', 'legacy-4.0/README.md']) {
