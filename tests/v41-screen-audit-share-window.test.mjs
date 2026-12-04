@@ -219,9 +219,15 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         page.on('pageerror',error=>pageErrors.push(error.message.slice(0,180)));
         await page.goto(base+'/v41/?account=1#shelf',{waitUntil:'load',timeout:20000});
         await page.waitForFunction(()=>!!window.LT41?.trees?.length&&!document.querySelector('#account-avatar')?.hidden,null,{timeout:20000});
-        const entry=page.frameLocator('#view').locator('.book-card .book-share-direct').first();
+        // 서재는 마지막 책 카드가 그려진 뒤에 바뀔 수 있으므로 현재 보이는 단추를 다시 찾는다.
+        const entry=page.frameLocator('#view').locator('.book-card .book-share-direct:visible').first();
         await entry.waitFor({state:'visible',timeout:16000});
-        const size=await entry.evaluate(el=>{const r=el.getBoundingClientRect();return {w:r.width,h:r.height};});
+        let size={w:0,h:0};
+        for(let attempt=0;attempt<20;attempt++){
+          size=await entry.evaluate(el=>{const r=el.getBoundingClientRect();return {w:r.width,h:r.height};}).catch(()=>({w:0,h:0}));
+          if(size.w>=44&&size.h>=44)break;
+          await page.waitForTimeout(100);
+        }
         assert.ok(size.h>=44&&size.h<=48&&size.w>=44&&size.w<=72,theme+' '+width+' 서재 공유 누름 영역 '+JSON.stringify(size));
         await page.evaluate(() => {window.__shareMessages=[];window.addEventListener('message',event=>{if(event.origin===location.origin)window.__shareMessages.push(event.data?.type || '')});});
         await entry.click({timeout:5000});

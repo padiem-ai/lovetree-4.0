@@ -21,10 +21,14 @@ if(bookShareDirect){
   let owned=false;
   try {owned=parent!==window&&parent.LT41?.source==='server'&&!LTDEMO.readOnly&&!!parent.LT41?.tree?.id;} catch {}
   bookShareDirect.hidden=!owned;
-  bookShareDirect.addEventListener('click',()=>{
+  bookShareDirect.addEventListener('click',(event)=>{
+    event.preventDefault();
     if(!owned)return;
     const treeId=currentTreeId();
     if(treeId)postViewMessage({type:MSG.openShare,treeId});
+  });
+  bookShareDirect.addEventListener('keydown',(event)=>{
+    if(event.key===' '){event.preventDefault();bookShareDirect.click();}
   });
   window.dispatchEvent(new Event('resize'));
 }
