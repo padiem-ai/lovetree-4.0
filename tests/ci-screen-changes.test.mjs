@@ -523,7 +523,7 @@ test('#2025 경우별 표: 바뀐 파일 묶음 → 골라지는 화면 잡', ()
     ['문서 아님 — 앱 소스 폴더 안의 md', ['public/fonts/README.md'], 'all'],
     // 서버만: 그 파일을 실제로 불러 쓰는 화면 시험이 든 잡만.
     ['서버만 — 화면 시험이 안 쓰는 파일', ['server/index.js', 'server/db/schema.sql', 'server/db/migrations/viewer-hides-261203.sql'], 'none'],
-    ['서버만 — 화면 시험이 불러 쓰는 처리기', ['server/http.js'], { has: ['screen-book-screen', 'screen-reload'], lacks: ['screen-board', 'screen-home', 'screen-shell'] }],
+    ['서버만 — 화면 시험이 불러 쓰는 처리기', ['server/http.js'], { has: ['screen-book-screen', 'screen-reload', 'screen-shell'], lacks: ['screen-board', 'screen-home'] }],
     ['서버만 — 커뮤니티 서비스', ['server/community-service.js'], { has: ['screen-shell-extra', 'screen-map-a', 'screen-reload'], lacks: ['screen-board', 'screen-book'] }],
     ['서버만 — 저장 서비스', ['server/workspace-service.js'], { has: ['screen-shell-extra', 'screen-map-a', 'screen-shelf', 'screen-book-screen', 'screen-reload'], lacks: ['screen-board', 'screen-home'] }],
     ['서버 + 서버 시험', ['server/index.js', 'tests/account-deletion.test.mjs', 'tests/migrations-postgres.test.mjs'], 'none'],
