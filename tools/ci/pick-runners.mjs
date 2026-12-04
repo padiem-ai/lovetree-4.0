@@ -59,6 +59,16 @@ export const CGI_EXCLUDED_JOBS = Object.freeze(['screen-book', 'screen-book-scre
 // #1924: CGI 컴에서는 작업 창도 함께 돈다 — 한 실행이 CGI에 동시에 올리는 화면 잡은 둘까지다.
 // 빈자리가 더 있어도 셋째부터는 GitHub에서 돈다(화면 시험이 균등하게 나뉜다).
 export const CGI_MAX_PER_RUN = 2;
+
+// #1924: 배정은 '지금 놀고 있는 대수'가 아니라 'CGI에 걸린 일의 양'으로 정한다.
+// 놀고 있는 대수로 정하면 PR이 몰릴 때 고르는 순간만 바빠 보여 GitHub로 보내고, 조금 뒤 CGI가 논다.
+// 온라인 CGI 대수 × 2 를 CGI가 맡을 수 있는 양으로 보고, 이미 걸린 화면 잡을 뺀 만큼만 이번 실행이 쓴다.
+const CGI_LABEL = 'cgi';
+const ACTIVE_JOB_STATUSES = Object.freeze(['queued', 'in_progress', 'waiting', 'pending', 'requested']);
+const ACTIVE_RUN_STATUSES = ACTIVE_JOB_STATUSES;
+// 실행·잡 조회가 이만큼 커지면 일이 이미 넘친 것으로 보고 GitHub로 돌린다(호출 수 상한).
+const BACKLOG_MAX_RUNS = 150;
+const BACKLOG_PARALLEL = 8;
 const CGI_EXCLUDED = new Set(CGI_EXCLUDED_JOBS);
 export const CGI_LABELS = Object.freeze(['self-hosted', 'Linux', 'X64', 'cgi']);
 export const HOSTED_LABELS = Object.freeze(['ubuntu-latest']);
@@ -75,55 +85,124 @@ export function activeJobs(selection) {
   return [...new Set(names)];
 }
 
-export function assignRunners(selection = 'all', available = 0) {
+// allowance: 이번 실행이 CGI 에 올릴 수 있는 화면 잡 수(온라인 CGI × 2 − 이미 걸린 잡).
+export function assignRunners(selection = 'all', allowance = 0) {
   // #1924: 요약에 적힌 잡별 실측 평균이 긴 잡부터. 실측이 없는 잡만 AVG_SECONDS로 견준다.
   const seconds = job => MEASURED_SECONDS[job] ?? AVG_SECONDS[job] ?? 0;
   const ordered = activeJobs(selection).sort((a, b) =>
     seconds(b) - seconds(a) || a.localeCompare(b));
-  const free = Number.isSafeInteger(available) && available > 0 ? available : 0;
-  const slots = Math.min(free, CGI_MAX_PER_RUN);
+  const allowed = Number.isSafeInteger(allowance) && allowance > 0 ? allowance : 0;
+  const slots = Math.min(allowed, CGI_MAX_PER_RUN);
   const onCGI = new Set(ordered.filter(job => !CGI_EXCLUDED.has(job)).slice(0, slots));
   return {
     ordered,
     chosen: [...onCGI],
     slots,
-    available: free,
     labels: Object.fromEntries(JOBS.map(job =>
       [job, onCGI.has(job) ? [...CGI_LABELS] : [...HOSTED_LABELS]]))
   };
 }
 
+const isCGIRunner = runner =>
+  typeof runner?.name === 'string' && runner.name.startsWith('CGI-LOVETREE-CI');
+
 export function freeCGIRunners(response) {
   if (!response || !Array.isArray(response.runners)) throw new Error('실행기 응답 오류');
   return response.runners.filter(runner =>
-    typeof runner?.name === 'string' &&
-    runner.name.startsWith('CGI-LOVETREE-CI') &&
+    isCGIRunner(runner) &&
     runner.status === 'online' &&
     runner.busy === false).length;
 }
 
-async function fetchFreeRunners(repo, token, fetcher) {
-  let page = 1, total = 0, checked = 0;
+// 온라인 CGI 대수(바쁨 포함). CGI가 맡을 수 있는 일의 양은 이 값 × 2 다.
+export function onlineCGIRunners(response) {
+  if (!response || !Array.isArray(response.runners)) throw new Error('실행기 응답 오류');
+  return response.runners.filter(runner => isCGIRunner(runner) && runner.status === 'online').length;
+}
+
+export function countCGIBacklog(jobs) {
+  if (!Array.isArray(jobs)) throw new Error('잡 응답 오류');
+  return jobs.filter(job =>
+    typeof job?.status === 'string' && ACTIVE_JOB_STATUSES.includes(job.status) &&
+    Array.isArray(job?.labels) && job.labels.includes(CGI_LABEL)).length;
+}
+
+// 온라인 CGI × 2 가 맡을 수 있는 양이고, 거기서 이미 걸린 화면 잡을 뺀 나머지를 이번 실행이 쓴다.
+export function cgiCapacity(online) {
+  const count = Number.isSafeInteger(online) && online > 0 ? online : 0;
+  return count * CGI_MAX_PER_RUN;
+}
+
+export function cgiAllowance(online, backlog) {
+  if (!(online > 0)) return 0;
+  const used = Number.isSafeInteger(backlog) && backlog > 0 ? backlog : 0;
+  return Math.max(0, Math.min(CGI_MAX_PER_RUN, cgiCapacity(online) - used));
+}
+
+async function apiJSON(url, token, fetcher, what) {
+  const response = await fetcher(url, {
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${token}`,
+      'X-GitHub-Api-Version': '2022-11-28'
+    },
+    signal: AbortSignal.timeout(8000)
+  });
+  if (!response?.ok) throw new Error(what + ' 호출 실패');
+  const data = await response.json();
+  if (!data || typeof data !== 'object') throw new Error(what + ' 응답 오류');
+  return data;
+}
+
+async function fetchRunnerCounts(repo, token, fetcher) {
+  let page = 1, free = 0, online = 0, checked = 0;
   for (; page <= 20; page++) {
-    const response = await fetcher(
-      `https://api.github.com/repos/${repo}/actions/runners?per_page=100&page=${page}`,
-      {
-        headers: {
-          Accept: 'application/vnd.github+json',
-          Authorization: `Bearer ${token}`,
-          'X-GitHub-Api-Version': '2022-11-28'
-        },
-        signal: AbortSignal.timeout(8000)
-      }
-    );
-    if (!response?.ok) throw new Error('실행기 API 호출 실패');
-    const data = await response.json();
-    total += freeCGIRunners(data);
+    const data = await apiJSON(`https://api.github.com/repos/${repo}/actions/runners?per_page=100&page=${page}`, token, fetcher, '실행기 API');
+    if (!Array.isArray(data.runners)) throw new Error('실행기 응답 오류');
+    free += freeCGIRunners(data);
+    online += onlineCGIRunners(data);
     checked += data.runners.length;
-    if (data.runners.length < 100 || (Number.isInteger(data.total_count) && checked >= data.total_count)) return total;
+    if (data.runners.length < 100 || (Number.isInteger(data.total_count) && checked >= data.total_count)) return { free, online };
   }
   // 조회가 온전히 끝나지 않았다면 빈자리를 추정하지 않고 전부 GitHub로 보낸다.
   throw new Error('실행기 목록 전체 조회 실패');
+}
+
+async function fetchFreeRunners(repo, token, fetcher) {
+  return (await fetchRunnerCounts(repo, token, fetcher)).free;
+}
+
+// 저장소 전체에서 cgi 라벨이 붙은 화면 잡 중 지금 돌거나 기다리는 수.
+// GitHub 에는 저장소 전체 잡 목록 API 가 없어, 돌거나 기다리는 실행을 모은 뒤 실행별 잡에서 센다.
+async function fetchCGIBacklog(repo, token, fetcher) {
+  const runs = new Map();
+  for (const status of ACTIVE_RUN_STATUSES) {
+    for (let page = 1; page <= 10; page++) {
+      const data = await apiJSON(`https://api.github.com/repos/${repo}/actions/runs?status=${status}&per_page=100&page=${page}`, token, fetcher, '실행 조회 API');
+      if (!Array.isArray(data.workflow_runs)) throw new Error('실행 응답 오류');
+      for (const run of data.workflow_runs) if (Number.isSafeInteger(run?.id)) runs.set(run.id, run);
+      if (data.workflow_runs.length < 100) break;
+      if (runs.size > BACKLOG_MAX_RUNS) throw new Error('실행 목록 초과');
+    }
+  }
+  if (runs.size > BACKLOG_MAX_RUNS) throw new Error('실행 목록 초과');
+  const ids = [...runs.keys()];
+  let total = 0;
+  for (let at = 0; at < ids.length; at += BACKLOG_PARALLEL) {
+    const batch = ids.slice(at, at + BACKLOG_PARALLEL);
+    const counts = await Promise.all(batch.map(async id => {
+      let count = 0;
+      for (let page = 1; page <= 5; page++) {
+        const data = await apiJSON(`https://api.github.com/repos/${repo}/actions/runs/${id}/jobs?filter=latest&per_page=100&page=${page}`, token, fetcher, '잡 조회 API');
+        if (!Array.isArray(data.jobs)) throw new Error('잡 응답 오류');
+        count += countCGIBacklog(data.jobs);
+        if (data.jobs.length < 100) break;
+      }
+      return count;
+    }));
+    total += counts.reduce((a, b) => a + b, 0);
+  }
+  return total;
 }
 
 // 자체 실행기를 쓸 수 없는 까닭(쓸 수 있으면 빈 글자). 화면 잡 배정과 check 잡 배정이 같이 쓴다.
@@ -147,20 +226,29 @@ const SCREEN_EVENTS = Object.freeze(['pull_request']);
 
 export async function pickRunners(env = process.env, fetcher = fetch) {
   const selection = env.SCREEN_JOBS || 'none';
-  let free = 0;
+  let online = 0, backlog = 0, allowance = 0;
   let reason = env.SCREEN_CHANGED !== 'true' || selection === 'none' ? '화면 잡 없음' : cgiBlocked(env, SCREEN_EVENTS);
   if (!reason) {
-    const counted = await freeOrNull(env, fetcher);
-    if (counted === null) reason = '실행기 조회 실패';
-    else { free = counted; reason = free ? 'CGI 빈자리 배정' : 'CGI 빈자리 없음'; }
+    try {
+      online = (await fetchRunnerCounts(env.GITHUB_REPOSITORY, env.RUNNER_PICKER_TOKEN, fetcher)).online;
+      if (!online) reason = '온라인 CGI 없음';
+      else {
+        backlog = await fetchCGIBacklog(env.GITHUB_REPOSITORY, env.RUNNER_PICKER_TOKEN, fetcher);
+        allowance = cgiAllowance(online, backlog);
+        reason = allowance ? 'CGI 일감 여유 배정' : 'CGI 일감 꽉 참';
+      }
+    } catch {
+      // 조회가 실패하면 빈자리를 추정하지 않고 전부 GitHub 로 보낸다.
+      online = 0; backlog = 0; allowance = 0; reason = '실행기 조회 실패';
+    }
   }
   let plan;
-  try { plan = assignRunners(selection, free); }
+  try { plan = assignRunners(selection, allowance); }
   catch {
     plan = assignRunners('all', 0);
     reason = '화면 잡 목록 오류';
   }
-  return { ...plan, reason, available: free };
+  return { ...plan, reason, available: online, backlog, allowance, capacity: cgiCapacity(online) };
 }
 
 // ---- check 잡(ci.yml)의 우분투 실행기 고르기 ----
@@ -215,7 +303,8 @@ export function githubSummary(plan) {
     '## 화면 실행기 고르기',
     '',
     `- 판정: ${plan.reason}`,
-    `- 비어 있는 CGI 실행기: ${plan.available}`,
+    `- 온라인 CGI 실행기: ${plan.available} (맡을 수 있는 양 ${plan.capacity ?? cgiCapacity(plan.available)})`,
+    `- CGI 에 걸린 화면 잡: ${plan.backlog ?? 0} — 이번 실행에 남은 칸: ${plan.allowance ?? plan.slots ?? 0}`,
     `- 이번 실행의 화면 잡: ${plan.ordered.length}`,
     '',
     '| 화면 잡 | 최근 평균(초) | 실행기 |',

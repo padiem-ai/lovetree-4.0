@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { assignRunners, activeJobs, freeCGIRunners, pickRunners, pickCheckRunner, checkOutputs, checkSummary, CHECK_MIN_FREE,
-  githubOutputs, githubSummary, AVG_SECONDS, MEASURED_SECONDS, JOBS, CGI_EXCLUDED_JOBS, CGI_MAX_PER_RUN } from '../tools/ci/pick-runners.mjs';
+  githubOutputs, githubSummary, AVG_SECONDS, MEASURED_SECONDS, JOBS, CGI_EXCLUDED_JOBS, CGI_MAX_PER_RUN,
+  cgiAllowance, cgiCapacity, countCGIBacklog, onlineCGIRunners } from '../tools/ci/pick-runners.mjs';
 
 const env = {
   SCREEN_CHANGED: 'true',
@@ -25,6 +26,33 @@ const runners = n => [
   { name: 'unrelated-runner', status:'online', busy: false }
 ];
 
+// #1924: 화면 잡 배정은 온라인 CGI 대수와 'CGI 에 걸린 화면 잡 수'를 함께 본다.
+// 실행기 API(대수)와 실행·잡 API(걸린 일)를 모두 흉내 내는 가짜 서버다.
+const CGI_JOB_LABELS = ['self-hosted', 'Linux', 'X64', 'cgi'];
+const cgiRunners = (online, { busy = 0, offline = 0 } = {}) => [
+  ...Array.from({ length: online }, (_, i) => ({ name: 'CGI-LOVETREE-CI' + (i + 1), status: 'online', busy: i < busy })),
+  ...Array.from({ length: offline }, (_, i) => ({ name: 'CGI-OLD-' + (i + 1), status: 'offline', busy: false })),
+  { name: 'unrelated-runner', status: 'online', busy: false }
+];
+const QUEUED_RUN = 9001;
+const screenApi = ({ online = 6, busy = 0, offline = 0, backlog = 0 } = {}) => {
+  const runnerList = cgiRunners(online, { busy, offline });
+  const runs = backlog ? [{ id: QUEUED_RUN, status: 'queued' }] : [];
+  const jobs = backlog
+    ? [...Array.from({ length: backlog }, (_, i) => ({ id: i + 1, status: 'queued', labels: CGI_JOB_LABELS })),
+       { id: 900, status: 'queued', labels: ['ubuntu-latest'] }]
+    : [];
+  return async (url) => {
+    const u = new URL(url);
+    const json = body => ({ ok: true, json: async () => body });
+    if (u.pathname.endsWith('/actions/runners')) return json({ total_count: runnerList.length, runners: runnerList });
+    if (u.pathname.endsWith('/actions/runs')) return json({ total_count: runs.length, workflow_runs: runs });
+    const match = u.pathname.match(/\/actions\/runs\/(\d+)\/jobs$/);
+    if (match) return json({ total_count: jobs.length, jobs: match[1] === String(QUEUED_RUN) ? jobs : [] });
+    return { ok: false, json: async () => ({}) };
+  };
+};
+
 test('잡 목록 및 평균 정렬 기준은 17개 화면 잡이다', () => {
   assert.equal(JOBS.length, 17);
   assert.deepEqual([...activeJobs('all')].sort(), [...JOBS].sort());
@@ -40,26 +68,57 @@ test('#1925 가장 긴 화면 잡의 평균은 9분 아래다 — 넘으면 잡�
     assert.ok(JOBS.includes(job), job + ' — 나눈 잡도 실행기 배정 목록에 있다');
 });
 test('#1924 CGI 배정은 실측 평균이 긴 잡부터 둘까지이고, CGI에서 확인하지 않은 잡은 가지 않는다', async () => {
-  // 빈자리가 넷이어도 CGI 컴에는 작업 창이 함께 돌아 한 실행에 둘까지만 올린다.
+  // CGI 컴에는 작업 창이 함께 돌아 한 실행에 둘까지만 올린다.
   assert.equal(CGI_MAX_PER_RUN, 2, 'CGI 동시 배정 상한은 둘');
-  const four = await pickRunners(env, response(runners(4)));
+  const four = await pickRunners(env, screenApi({ online: 4 }));
   assert.deepEqual(four.chosen, ['screen-common-c', 'screen-common-a'], '실측 평균 479·478초 두 잡이 첫 두 자리를 받는다');
-  const many = await pickRunners(env, response(runners(17)));
-  assert.equal(many.chosen.length, CGI_MAX_PER_RUN, '빈자리가 17개여도 CGI로 가는 화면 잡은 둘뿐');
+  const many = await pickRunners(env, screenApi({ online: 17 }));
+  assert.equal(many.chosen.length, CGI_MAX_PER_RUN, '온라인 대수가 많아도 CGI로 가는 화면 잡은 둘뿐');
   for (const job of CGI_EXCLUDED_JOBS) {
     assert.equal(many.chosen.includes(job), false, job + ' CGI 배정 금지');
     assert.deepEqual(many.labels[job], ['ubuntu-latest']);
   }
 });
-test('CGI 0자리이면 모든 화면 잡은 GitHub로 간다', async () => {
-  const result=await pickRunners(env, response(runners(0)));
+test('#1924 온라인 6대·모두 바쁨·CGI 대기 3이면 CGI 2개를 보낸다', async () => {
+  const plan = await pickRunners(env, screenApi({ online: 6, busy: 6, backlog: 3 }));
+  assert.equal(plan.available, 6, '바쁜 대수도 온라인으로 센다');
+  assert.equal(plan.capacity, 12, '6대 × 2');
+  assert.equal(plan.backlog, 3);
+  assert.deepEqual(plan.chosen, ['screen-common-c', 'screen-common-a']);
+});
+test('#1924 CGI 일이 12개면 남은 칸이 없어 0개다', async () => {
+  const plan = await pickRunners(env, screenApi({ online: 6, backlog: 12 }));
+  assert.equal(plan.allowance, 0);
+  assert.deepEqual(plan.chosen, []);
+  assert.equal(plan.reason, 'CGI 일감 꽉 참');
+});
+test('#1924 온라인 4대·CGI 일 7이면 남은 칸 1개만 보낸다', async () => {
+  const plan = await pickRunners(env, screenApi({ online: 4, backlog: 7 }));
+  assert.equal(plan.capacity, 8);
+  assert.equal(plan.allowance, 1);
+  assert.deepEqual(plan.chosen, ['screen-common-c'], '가장 긴 잡 하나만');
+});
+test('#1924 온라인 CGI 가 0대면 실행·잡 조회를 하지 않고 GitHub 로 간다', async () => {
+  let ranLookup = false;
+  const fetcher = async (url) => {
+    if (new URL(url).pathname.endsWith('/actions/runs')) ranLookup = true;
+    return screenApi({ online: 0 })(url);
+  };
+  const plan = await pickRunners(env, fetcher);
+  assert.equal(plan.available, 0);
+  assert.deepEqual(plan.chosen, []);
+  assert.equal(plan.reason, '온라인 CGI 없음');
+  assert.equal(ranLookup, false, '온라인 대수가 0이면 일감 조회도 하지 않는다');
+});
+test('CGI 온라인 0대이면 모든 화면 잡은 GitHub로 간다', async () => {
+  const result=await pickRunners(env, screenApi({ online: 0, offline: 4 }));
   assert.equal(result.available, 0);
   assert.equal(result.chosen.length, 0);
   assert.equal(Object.values(result.labels).filter(v => v.includes('cgi')).length, 0);
 });
-test('CGI 2자리면 실제 선택한 잡 중 실측 평균이 긴 순서 2개만 배정한다', async () => {
+test('선택한 잡 가운데 실측 평균이 긴 순서 2개만 배정한다', async () => {
   const settings = {...env, SCREEN_JOBS:'screen-home,screen-board,screen-map-a,screen-shelf'};
-  const result=await pickRunners(settings, response(runners(2)));
+  const result=await pickRunners(settings, screenApi({ online: 4, backlog: 0 }));
   // '첫 화면'은 실측 평균이 가장 길지만 CGI 제외 목록이라 다음 두 잡(454·245초)이 간다.
   assert.deepEqual(result.ordered, ['screen-home','screen-board','screen-shelf','screen-map-a']);
   assert.deepEqual(result.chosen, ['screen-board','screen-shelf']);
@@ -67,23 +126,24 @@ test('CGI 2자리면 실제 선택한 잡 중 실측 평균이 긴 순서 2개�
   assert.deepEqual(result.labels['screen-home'], ['ubuntu-latest'], 'CGI에서 실패했던 잡은 빈자리가 있어도 GitHub');
   assert.deepEqual(result.labels['screen-common-a'], ['ubuntu-latest']);
 });
-test('#1924 바뀐 배정: CGI 빈자리 둘에서는 예전 순서의 map-a 대신 실측이 긴 공통 C·공통 A가 간다', async () => {
-  const plan = await pickRunners(env, response(runners(2)));
+test('#1924 바뀐 배정: 예전 순서의 map-a 대신 실측이 긴 공통 C·공통 A가 간다', async () => {
+  const plan = await pickRunners(env, screenApi({ online: 4, backlog: 0 }));
   assert.deepEqual(plan.chosen, ['screen-common-c','screen-common-a'], '479·478초 두 잡이 CGI 자리를 받는다');
   assert.equal(plan.chosen.includes('screen-map-a'), false, '실측 232초짜리 짧은 잡은 자리를 비켜 준다');
   assert.deepEqual(plan.labels['screen-map-a'], ['ubuntu-latest']);
 });
-test('CGI 4자리여도 동시 배정 상한 둘까지만 CGI로 배정한다', async () => {
-  const result=await pickRunners(env, response(runners(4)));
+test('온라인 대수가 넷이어도 동시 배정 상한 둘까지만 CGI로 배정한다', async () => {
+  const result=await pickRunners(env, screenApi({ online: 4 }));
   assert.deepEqual(result.chosen, ['screen-common-c','screen-common-a']);
-  assert.equal(result.slots, 2, '빈자리 넷이어도 CGI에 올리는 잡은 둘');
-  assert.equal(result.available, 4, '빈자리 수 자체는 그대로 알린다');
+  assert.equal(result.slots, 2, '온라인 넷이어도 CGI에 올리는 잡은 둘');
+  assert.equal(result.available, 4, '온라인 대수는 그대로 알린다');
   assert.equal(result.ordered.length, 17);
 });
-test('CGI 빈자리가 17개여도 제외 목록(책·첫 화면)은 항상 GitHub에서 실행한다', async () => {
+test('온라인 CGI 가 17대여도 제외 목록(책·첫 화면)은 항상 GitHub에서 실행한다', async () => {
   assert.deepEqual(CGI_EXCLUDED_JOBS.slice(0, 2), ['screen-book','screen-book-screen']);
-  const result = await pickRunners(env, response(runners(17)));
+  const result = await pickRunners(env, screenApi({ online: 17 }));
   assert.equal(result.available, 17);
+  assert.equal(result.capacity, 34);
   assert.equal(result.chosen.length, CGI_MAX_PER_RUN, '빈자리가 많아도 동시 배정은 둘');
   for(const job of CGI_EXCLUDED_JOBS) {
     assert.equal(result.ordered.includes(job), true, job+' 시험은 빠지지 않는다');
@@ -97,6 +157,25 @@ test('CGI 빈자리가 17개여도 제외 목록(책·첫 화면)은 항상 GitH
 test('대기 중 또는 오프라인 실행기는 빈자리로 계산하지 않는다', () => {
   assert.equal(freeCGIRunners({runners:runners(2)}),2);
   assert.throws(()=>freeCGIRunners({message:'error'}),/응답 오류/);
+});
+test('#1924 온라인 대수는 바쁜 대수도 세고, 일감 양은 온라인 × 2 에서 걸린 잡을 뺀다', () => {
+  assert.equal(onlineCGIRunners({runners:runners(2)}), 3, '바쁜 CI9 도 온라인');
+  assert.equal(cgiCapacity(6), 12);
+  assert.equal(cgiCapacity(0), 0);
+  assert.equal(cgiCapacity(-3), 0);
+  assert.equal(cgiAllowance(6, 3), 2, '상한 둘' );
+  assert.equal(cgiAllowance(4, 7), 1, '남은 칸 하나');
+  assert.equal(cgiAllowance(4, 8), 0);
+  assert.equal(cgiAllowance(0, 0), 0);
+  const jobs = [
+    { status: 'queued', labels: CGI_JOB_LABELS },
+    { status: 'in_progress', labels: CGI_JOB_LABELS },
+    { status: 'completed', labels: CGI_JOB_LABELS },
+    { status: 'queued', labels: ['ubuntu-latest'] },
+    { status: 'queued', labels: ['self-hosted', 'Linux', 'X64'] }
+  ];
+  assert.equal(countCGIBacklog(jobs), 2, 'cgi 라벨이 붙은 돌거나 기다리는 잡만');
+  assert.throws(() => countCGIBacklog({}), /잡 응답 오류/);
 });
 test('토큰 없거나 변수 0이면 API를 부르지 않고 GitHub만 고른다', async () => {
   const unexpected = async () => {throw new Error('API를 불러서는 안 됩니다')};
@@ -122,7 +201,15 @@ test('포크 PR 또는 비PR 실행이면 GitHub를 사용한다', async () => {
 });
 test('API 오류 및 불완전한 API 응답이면 안전하게 GitHub로 되돌린다', async () => {
   const unavailable = async () => ({ok:false,json:async()=>({})});
-  for(const fetcher of [unavailable, async()=>{throw Error('API 오류')},async()=>({ok:true,json:async()=>({other:[]})})]){
+  const runsBroken = async (url) => {
+    if (new URL(url).pathname.endsWith('/actions/runs')) return { ok: false, json: async () => ({}) };
+    return screenApi({ online: 6 })(url);
+  };
+  const jobsBroken = async (url) => {
+    if (/\/actions\/runs\/\d+\/jobs$/.test(new URL(url).pathname)) return { ok: false, json: async () => ({}) };
+    return screenApi({ online: 6, backlog: 2 })(url);
+  };
+  for(const fetcher of [unavailable, async()=>{throw Error('API 오류')},async()=>({ok:true,json:async()=>({other:[]})}), runsBroken, jobsBroken]){
     const result=await pickRunners(env,fetcher);
     assert.equal(result.chosen.length,0);
     assert.match(result.reason,/실행기 조회 실패/);
@@ -138,7 +225,7 @@ test('비어있는 화면 잡 목록에서도 API를 조회하지 않는다',asy
   assert.equal(result.chosen.length,0);
 });
 test('출력은 잡별로 17개이고 비밀 문자열을 포함하지 않는다',async()=>{
-  const result=await pickRunners(env,response(runners(2)));
+  const result=await pickRunners(env,screenApi({ online: 2, backlog: 0 }));
   const output=githubOutputs(result);
   assert.match(output,/screen_common_c=\["self-hosted","Linux","X64","cgi"\]/);
   assert.match(output,/screen_map_a=\["ubuntu-latest"\]/);
@@ -220,10 +307,12 @@ test('check 실행기: 조회가 실패하거나 온전히 끝나지 않으면 G
 test('check 실행기: 화면 잡 배정과 같은 조회·같은 계산을 쓴다(두 벌 아님)', async () => {
   const fixture = runners(3);
   const screenUrls = [], checkUrls = [];
-  const screen = await pickRunners(env, countingFetcher(fixture, screenUrls));
+  const screen = await pickRunners(env, async url => { screenUrls.push(url); return screenApi({ online: 6 })(url); });
   const check = await pickCheckRunner(checkEnv, countingFetcher(fixture, checkUrls));
-  assert.deepEqual(checkUrls, screenUrls, '같은 주소를 같은 쪽 매기기로 조회한다');
-  assert.equal(check.available, screen.available, '빈자리 수가 같다');
+  const runnerCalls = urls => urls.filter(url => url.includes('/actions/runners'));
+  assert.deepEqual(runnerCalls(checkUrls), runnerCalls(screenUrls), '실행기 목록은 같은 주소를 같은 쪽 매기기로 조회한다');
+  assert.equal(check.available, 3, 'check 는 놀고 있는 대수');
+  assert.equal(screen.available, 6, '화면 배정은 바쁜 대수도 센 온라인 대수');
   const source = readFileSync(new URL('../tools/ci/pick-runners.mjs', import.meta.url), 'utf8');
   assert.equal((source.match(/function freeCGIRunners/g) || []).length, 1);
   assert.equal((source.match(/async function fetchFreeRunners/g) || []).length, 1);
