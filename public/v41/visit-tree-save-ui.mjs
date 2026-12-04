@@ -9,6 +9,7 @@ const el=(tag,cls='',text='')=>{
   if(text)node.textContent=text;
   return node;
 };
+const newOption=(label,value)=>{const node=el('option','',label);node.value=value;return node;};
 const activeShare=()=>{
   const state=globalThis.LT41;
   if(!state?.visitReadOnly)return '';
@@ -95,8 +96,8 @@ export function mountVisitTreeSave() {
       ? [...source.tree.moments.filter(m=>m.id===currentMoment),...source.tree.moments.filter(m=>m.id!==currentMoment)]
       : source.tree.moments;
     const targetTree=el('select','visit-tree-save-select');
-    if(mode==='tree')targetTree.append(new Option('새 트리로 만들기 ('+(source.tree.title||'공개 트리')+')',''));
-    for(const t of target.trees||[])targetTree.append(new Option(t.title||'내 트리',t.id));
+    if(mode==='tree')targetTree.append(newOption('새 트리로 만들기 ('+(source.tree.title||'공개 트리')+')',''));
+    for(const t of target.trees||[])targetTree.append(newOption(t.title||'내 트리',t.id));
     if(mode==='moment' && !(target.trees||[]).length){report('순간을 담을 내 트리를 먼저 만들어 주세요.');return;}
 
     const duplicate=el('input','visit-tree-save-duplicate');
