@@ -686,7 +686,7 @@ test('a stored deviant tree is quarantined on read and kept in storage through a
 
   const first = await get(handle);
   assert.equal(first.status, 200);
-  assert.deepEqual(first.body.state.trees.map(tree => tree.title), ['윤슬, 나의 순간들']);
+  assert.deepEqual(first.body.state.trees.map(tree => tree.title), ['윤슬'], '정본(#1924 2번, 화면 규칙)은 접미사를 붙이지 않는다');
   assert.equal(first.body.quarantined, 1, '빠진 트리는 개수만 알린다');
   assert.equal(JSON.stringify(first.body).includes('둘째 줄기'), false, '격리 원본 내용은 응답에 없다');
 
@@ -701,7 +701,7 @@ test('a stored deviant tree is quarantined on read and kept in storage through a
   const again = await get(handle);
   assert.equal(again.status, 200);
   assert.equal(again.body.quarantined, 1);
-  assert.deepEqual(again.body.state.trees.map(tree => tree.title), ['윤슬, 나의 순간들']);
+  assert.deepEqual(again.body.state.trees.map(tree => tree.title), ['윤슬']);
   assert.equal(again.body.state.trees[0].moments.some(m => m.title === '다시 저장한 순간'), true);
 });
 
@@ -733,7 +733,7 @@ test('a stored tree with broken timestamps and names is repaired on read, not qu
   assert.equal(got.status, 200);
   assert.equal(got.body.quarantined, undefined, '고쳐 읽은 트리는 빠진 트리가 아니다');
   assert.equal(got.body.state.trees[0].updatedAt, tree.createdAt);
-  assert.equal(got.body.state.trees[0].subject, '윤슬, 나의 순간들', '빈 대상 이름은 제목으로 채운다');
+  assert.equal(got.body.state.trees[0].subject, '윤슬', '빈 대상 이름은 제목으로 채운다');
 });
 
 test('#1434 stored empty trees and broken parent references are repaired on read without rewriting storage', () => {
