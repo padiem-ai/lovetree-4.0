@@ -35,12 +35,12 @@ test('#972 서재·책 상세·둘러보기·새 소식 화면 치수', { skip: 
             .map(a => a.finished));
           const rect = sel => el.querySelector(sel).getBoundingClientRect();
           const s = rect('.shelf-viewport'), c = rect('.shelf-controls'), h = rect('.resume-strip');
-          const card = rect('.book-card'), cover = rect('.book-cover'), rail = rect('.shelf-rail'), base = rect('.shelf-base');
+          const card = rect('.book-card'), cover = rect('.book-cover'), rail = rect('.shelf-rail'), base = rect('.shelf-base'), reflect = rect('.book-reflect'), name = rect('.book-card-meta-title');
           const bar = document.querySelector('.lt-screen-toolbar')?.getBoundingClientRect();
           return { count: el.querySelectorAll('.book-card').length, upper: c.top - h.bottom, lower: s.top - c.bottom,
             barGap: bar ? Math.round(h.top - bar.bottom) : null,
             innerGap: cover.top - s.top,
-            cardToBase: base.top - card.bottom, firstLeft: card.left - rail.left,
+            barHidden: base.width===0 && base.height===0, reflectBelow: reflect.top>=cover.bottom-1, nameBelow: name.top>=reflect.bottom-1, firstLeft: card.left - rail.left,
             arrows: [...el.querySelectorAll('.shelf-arrow')].filter(n => !n.hidden).length,
             overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
         });
@@ -49,7 +49,8 @@ test('#972 서재·책 상세·둘러보기·새 소식 화면 치수', { skip: 
         assert.ok(shelf.lower >= 0 && shelf.lower <= 24, `${theme}/${width}: 검색 아래 여백 ${shelf.lower}px`);
         assert.ok(shelf.barGap !== null && shelf.barGap >= 0 && shelf.barGap <= 24, `${theme}/${width}: 이어 보기 띠는 도구 줄 아래에 붙는다(${shelf.barGap}px)`);
         assert.ok(shelf.innerGap >= 0 && shelf.innerGap <= 65, `${theme}/${width}: 책장 안 표지 위 여백 ${shelf.innerGap}px`);
-        assert.ok(shelf.cardToBase >= -1 && shelf.cardToBase <= 8, `${theme}/${width}: 책과 선반 사이 ${shelf.cardToBase}px`);
+        assert.equal(shelf.barHidden,true,`${theme}/${width}: 선반 막대 없음`);
+        assert.ok(shelf.reflectBelow&&shelf.nameBelow,`${theme}/${width}: 반사와 이름은 표지 아래`);
         assert.ok(Math.abs(shelf.firstLeft) <= 4, `${theme}/${width}: 첫 책 왼쪽 오차 ${shelf.firstLeft}px`);
         assert.equal(shelf.arrows, 0, `${theme}/${width}: 한 권이면 화살표 숨김`);
         assert.ok(shelf.overflow <= 1, `${theme}/${width}: 서재 가로 넘침 ${shelf.overflow}px`);
@@ -463,5 +464,106 @@ test('#2081 공개 소유자 수 없는 응답의 방문 서재', {skip:REQUIRE?
       await frame.locator('.book-card').first().waitFor({state:'visible'});
       assert.equal(await frame.locator('#shelfNewTree').isVisible(),false);
     }finally{await ctx.close();}
+  }finally{await closeAll(()=>browser?.close(),()=>closeServer(server));}
+});
+
+test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분', {skip:REQUIRE?false:skip,timeout:300000}, async()=>{
+  if(skip)assert.fail(skip);
+  const {closeAll,closeServer}=await import('./helpers/close-all.mjs');
+  const server=await serve(),base='http://127.0.0.1:'+server.address().port;
+  const count=Number(process.env.LT_2017_REPEAT||1),phase=process.env.LT_2017_PHASE||'after',dir=process.env.LT_2017_CAPTURE_DIR;
+  const labels=['첫 무대','겨울 공연','연습 기록','여름 무대','다시 만난 날','글로 남긴 순간'];
+  const trees=labels.map((title,i)=>({...createTree({subject:'같은 가수',title,note:'시험 기록',emotion:'설렘',date:'2026-12-01',url:i===5?'':'https://www.youtube.com/watch?v='+String.fromCharCode(65+i).repeat(11)},'2026-12-01T00:0'+i+':00.000Z'),title}));
+  const shares=trees.map((tree,i)=>({...tree,id:'visit-fixture-000000000'+i}));
+  const shelf=shares.map((tree,i)=>({shareId:tree.id,title:tree.title,subject:tree.subject,momentCount:1,lastDate:'2026-12-01',...(i===5?{}:{videoCover:{thumbnailUrl:'https://i.ytimg.com/vi/'+String.fromCharCode(65+i).repeat(11)+'/mqdefault.jpg'}})}));
+  // 같은 가수·같은 사진 구도로 차이를 제목에서 읽는다. 실제 인물 자료가 아닌 시험용 그림이다.
+  const thumb='<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180"><defs><linearGradient id="b" x2="1" y2="1"><stop stop-color="#31234f"/><stop offset="1" stop-color="#ae759f"/></linearGradient></defs><path fill="url(#b)" d="M0 0h320v180H0z"/><circle cx="160" cy="58" r="34" fill="#e5b5a3"/><path d="M126 57q-10-52 36-48 47 3 32 54l-13-26-26-13-20 24z" fill="#241b2a"/><path d="M90 180q4-88 70-86t70 86" fill="#23263d"/><path d="M151 103l9 25 9-25" fill="#eee"/><path d="M190 91l33 53" stroke="#b8b7ce" stroke-width="7" stroke-linecap="round"/></svg>';
+  const results=[];
+  let browser;
+  try{
+    browser=await chromium.launch({headless:true,args:['--lt-cover-thumb-2017']});
+    for(const owner of ['own','visit'])for(const [width,height] of [[1440,900],[390,844]])for(const theme of ['night','garden']){
+      for(let i=0;i<count;i++){
+        const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+        try{
+          await ctx.addInitScript(theme=>{
+            localStorage.setItem('lt41.theme',theme);localStorage.setItem('lt41.shelfView','shelf');localStorage.setItem('lt41.tips.firstTree','1');
+            window.__shifts=[];new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)window.__shifts.push({value:e.value,time:e.startTime});}).observe({type:'layout-shift',buffered:true});
+          },theme);
+          await ctx.route('**/*',async route=>{
+            const u=new URL(route.request().url());
+            if(u.hostname==='i.ytimg.com'){await new Promise(r=>setTimeout(r,600));return route.fulfill({contentType:'image/svg+xml',body:thumb});}
+            if(u.origin!==base)return route.abort();
+            if(u.pathname.startsWith('/api/public/visits/')){await new Promise(r=>setTimeout(r,250));return route.fulfill({json:{ok:true,visit:{shareId:shares[0].id,view:'shelf',entryMomentId:shares[0].moments[0].id,prefs:{shelfView:'shelf'},owner:{handle:'fixture_owner'}},tree:shares[0],shelf}});}
+            if(u.pathname.startsWith('/api/workspace'))return route.fulfill(owner==='own'?{json:{revision:1,state:{version:1,trees,prefs:{theme,shelfView:'shelf'}},subject:'fixture',writeSubjectBound:true,savedAt:'2026-12-01T00:00:00.000Z'}}:{status:401,json:{ok:false}});
+            if(u.pathname==='/api/account')return route.fulfill(owner==='own'?{json:{ok:true,subject:'fixture'}}:{status:401,json:{ok:false}});
+            if(u.pathname.startsWith('/api/'))return route.fulfill({json:{ok:true,items:[],shares:[],groups:[],owner:{handle:'fixture_owner',treeCount:6}}});
+            return route.continue();
+          });
+          const page=await ctx.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+          await page.goto(base+'/v41/'+(owner==='own'?'?account=1#my/shelf':'#visit/'+shares[0].id+'/shelf'),{waitUntil:'domcontentloaded'});
+          await page.waitForFunction(()=>[...document.querySelectorAll('#view,#view-next')].some(f=>!f.hidden&&f.contentDocument?.querySelectorAll('#shelfRail .book-card').length===6),null,{timeout:15000});
+          const frame=page.frames().find(f=>f.url().includes('track32-bookshelf')&&f!==page.mainFrame());
+          await frame.evaluate(()=>document.fonts.ready);
+          await frame.waitForFunction(()=>[...document.querySelectorAll('#shelfRail .book-cover-media')].every(img=>img.complete||!img.getBoundingClientRect().width),null,{timeout:12000});
+          await page.waitForFunction(()=>performance.now()>=5000,null,{timeout:10000});
+          const outer=await page.evaluate(()=>window.__shifts.filter(e=>e.time<=5000).reduce((n,e)=>n+e.value,0));
+          const shape=await frame.evaluate(()=>{
+            const luminance=rgb=>{const c=rgb.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2];};
+            const rgba=s=>{const a=s.match(/[\d.]+/g)?.map(Number)||[];const k=s.startsWith('color(srgb')?255:1;return [(a[0]||0)*k,(a[1]||0)*k,(a[2]||0)*k,a[3]??1];};
+            const blend=(a,b)=>[...a.slice(0,3).map((v,i)=>v*a[3]+b[i]*(1-a[3])),1];
+            const ratio=(a,b)=>{const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+            const cards=[...document.querySelectorAll('#shelfRail .book-card')].map(c=>{
+              const cover=c.querySelector('.book-cover'),im=cover.querySelector('img'),name=c.querySelector('.book-card-meta-title'),r=name.getBoundingClientRect();
+              const stage=getComputedStyle(document.documentElement).getPropertyValue('--lt-stage').trim();const hex=stage.match(/^#([0-9a-f]{6})$/i);let bg=hex?[...hex[1].match(/../g).map(x=>parseInt(x,16)),1]:rgba(stage);const chain=[];for(let p=name;p;p=p.parentElement)chain.unshift(p);for(const p of chain)bg=blend(rgba(getComputedStyle(p).backgroundColor),bg);
+              const fg=rgba(getComputedStyle(name).color);
+              return {name:name.textContent.trim(),rect:[r.x,r.y,r.width,r.height],width:r.width,visible:r.width>0&&r.height>0&&r.right>0&&r.left<innerWidth,clipped:name.scrollWidth>name.clientWidth+1,fg:getComputedStyle(name).color,bg:bg.slice(0,3).map(Math.round),contrast:ratio(blend(fg,bg),bg),video:cover.classList.contains('is-video-cover'),loaded:!!im&&im.naturalWidth>0,fit:im?getComputedStyle(im).objectFit:null,media:!!im,reflection:!!c.querySelector('.book-reflect'),coverText:cover.textContent.trim(),color:getComputedStyle(cover).backgroundColor};
+            });
+            return {cls:window.__shifts.filter(e=>e.time<=5000).reduce((n,e)=>n+e.value,0),cards,flag:document.documentElement.hasAttribute('data-lt-try-cover-thumb')};
+          });
+          const item={owner,width,theme,i,outer,inner:shape.cls,flag:shape.flag,cards:shape.cards,errors};
+          if(dir&&i===0){mkdirSync(dir,{recursive:true});await page.screenshot({path:join(dir,phase+'-'+owner+'-'+width+'-'+theme+'.jpg'),type:'jpeg',quality:70});}
+          if(i===0){
+            // 요소 자체를 찍어 iframe의 좌표 변환과 스크롤 위치를 브라우저에 맡긴다.
+            // 글자만 투명하게 한 무대의 실제 모든 픽셀과 계산된 글자 색을 비교한다.
+            const names=frame.locator('#shelfRail .book-card-meta-title');
+            item.pixelContrast=[];
+            const style=await frame.addStyleTag({content:'#shelfRail .book-card .book-card-meta-title{color:transparent}'});
+            try{
+              for(let j=0;j<shape.cards.length;j++){
+                const name=names.nth(j);
+                await name.scrollIntoViewIfNeeded();
+                assert.equal(await name.evaluate(el=>getComputedStyle(el).color),'rgba(0, 0, 0, 0)');
+                const png=await name.screenshot({type:'png',animations:'disabled'});
+                const card=shape.cards[j];
+                const ratio=await page.evaluate(async({src,fg})=>{
+                  const im=new Image();im.src=src;await im.decode();
+                  const cv=document.createElement('canvas');cv.width=im.width;cv.height=im.height;
+                  const cx=cv.getContext('2d');cx.drawImage(im,0,0);
+                  const lum=rgb=>rgb.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+                  const a=lum(fg.match(/[\d.]+/g).map(Number)),p=cx.getImageData(0,0,im.width,im.height).data;
+                  let min=Infinity;for(let k=0;k<p.length;k+=4){const bg=lum([p[k],p[k+1],p[k+2]]);min=Math.min(min,(Math.max(a,bg)+.05)/(Math.min(a,bg)+.05));}
+                  return min;
+                },{src:'data:image/png;base64,'+png.toString('base64'),fg:card.fg});
+                item.pixelContrast.push({name:card.name,ratio});
+              }
+            }finally{await style.evaluate(e=>e.remove());}
+            if(dir&&width===390)await page.screenshot({path:join(dir,phase+'-'+owner+'-'+width+'-'+theme+'-lower.jpg'),type:'jpeg',quality:70});
+          }
+          results.push(item);console.log('COVER_2017 '+JSON.stringify(item));
+        }finally{await ctx.close();}
+      }
+    }
+    if(dir)writeFileSync(join(dir,phase+'-metrics.json'),JSON.stringify(results,null,2));
+    for(const r of results){
+      assert.equal(r.flag,true,'기본 표지 적용');assert.equal(r.cards.length,6);assert.deepEqual(r.cards.map(c=>c.name).sort(),labels.slice().sort(),'여섯 책 이름 구분');
+      assert.equal(r.cards.filter(c=>c.video&&c.loaded&&c.fit==='cover').length,5,'영상 표지 다섯 개가 실제로 그려짐');
+      assert.equal(r.cards.filter(c=>!c.media&&c.reflection).length,1,'글 표지는 색 블록');
+      assert.ok(r.cards.every(c=>c.coverText===''),'표지 위 글자 없음');
+      assert.ok(r.cards.every(c=>c.contrast>=4.5&&!c.clipped),JSON.stringify(r.cards));
+      if(r.pixelContrast)assert.ok(r.pixelContrast.every(c=>c.ratio!==null&&c.ratio>=4.5),JSON.stringify(r.pixelContrast));
+      assert.ok(r.outer<.01&&r.inner<.01,JSON.stringify({owner:r.owner,width:r.width,theme:r.theme,i:r.i,outer:r.outer,inner:r.inner}));
+      assert.deepEqual(r.errors,[]);
+    }
   }finally{await closeAll(()=>browser?.close(),()=>closeServer(server));}
 });
