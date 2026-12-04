@@ -1,7 +1,7 @@
 // #327 2부: 모아둔 순간 정리 창. 계산은 inbox-model.mjs 한 벌을 쓰고, 여기서는 읽기·그리기·적용만 한다.
 // 저장은 기존 member.apply 한 길이다 — 새 트리는 'treeFromMoments', 옮기기·복사하기는 'organizeMoments'(#1439),
 // 그 되돌리기는 'undoOrganize'. 같은 순간 판정은 quick-intake 한 벌(#876·#1439), 안내 시간은 공통 타이머(#1273).
-import { cleanupState, cleanupTargets, cleanupAvailable, moveAvailable, isInboxTree, pickerLabel, movedNotice, organizedNotice } from '../inbox-model.mjs';
+import { cleanupState, cleanupTargets, cleanupAvailable, moveAvailable, isInboxTree, pickerLabel, movedNotice, organizedNotice, cleanupIntro } from '../inbox-model.mjs';
 import { duplicatesByTree, sameMomentNoun } from '../quick-intake.mjs';
 import { recentVideoFallbackMarkup, isVideoMoment } from '../thumb-fallback.mjs';
 import '../toast-timer.js';
@@ -103,7 +103,7 @@ export function createCleanup(deps) {
     const snap = getMember()?.snapshot();
     return !!snap?.owned && !!snap?.writable;
   }
-  // #380 5번: 입구는 트리 ▾ 드롭다운의 '정리 전 N개 정리하기' 한 곳이다(이전 헤더 '정리하기' 단추는 없앴다).
+  // #380 5번: 입구는 트리 ▾ 드롭다운의 '모아둔 순간 N개 정리하기' 한 곳이다(이전 헤더 '정리하기' 단추는 없앴다).
   // 순간 상세의 옮기기(lt41-move)는 일반 트리에서도 연다.
   function headerAvailable() {
     return cleanupAvailable({ source: getSource(), owned: !!getMember()?.snapshot().owned, tree: window.LT41?.tree || null });
@@ -127,9 +127,8 @@ export function createCleanup(deps) {
       $('cleanup-pick').hidden = $('cleanup-desc').hidden = $('cleanup-create-box').hidden = $('cleanup-create').hidden = false;
       localNotice.hidden = true;
     }
-    $('cleanup-desc').textContent = isInboxTree(tree)
-      ? '모아둔 순간을 다른 트리로 옮기거나, 고른 순간만 골라 새 트리로 만들어요.'
-      : '이 트리의 순간을 다른 트리로 옮겨요. 원하는 순간을 더 골라 함께 옮길 수도 있어요.';
+    // #2135: 같은 것을 세 이름으로 부르지 않는다 — 창 첫 줄에서 숫자가 무엇인지 한 줄로 말한다.
+    $('cleanup-desc').textContent = cleanupIntro({ inbox: isInboxTree(tree), count: tree.moments?.length || 0 });
     renderMoments(tree, momentId);
     renderTargets(tree);
     $('cleanup-new-name').value = '';

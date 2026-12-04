@@ -6,6 +6,7 @@ import {tryOn} from '/v41/try-flags.mjs';
 import {coverChoice,COVER_PALETTE} from '/v41/views/shelf/shelf-model.mjs';
 import {coverMomentFor} from '/v41/views/shelf/shelf-model.mjs';
 import {thumbnailCandidates,thumbFallbackAttrs,coverFallbackAttrs,fallbackCardMarkup,mountThumbFallback,VIDEO_UNAVAILABLE_TEXT} from '/v41/thumb-fallback.mjs';
+import {inboxCountLabel} from '/v41/inbox-model.mjs';
 import {mountExpandControls,ytOpenUrl} from '/v41/yt-expand.mjs';
 import {monitorBookYoutubeFrame} from '/v41/views/book/book-youtube-availability.mjs';
 import {createCommunityApi} from '/v41/community-api.mjs';
@@ -590,7 +591,8 @@ const currentTreeId=()=>{try{return parent.LT41?.tree?.id||''}catch{return ''}};
 const orderedTrees=()=>{const list=Array.isArray(LTDEMO.library)?[...LTDEMO.library]:[];return list.sort((a,b)=>Number(b?.inbox===true)-Number(a?.inbox===true))};
 // #1871: 첫 열기 미리보기의 겉만 있는 트리(previewStub)는 시작·표지 순간만 들고 있다 — 순간 수는 서버가 센 momentCount를 쓴다(전체 문서가 온 뒤와 같은 글자).
 const treeMomentCount=tree=>tree.previewStub===true&&Number.isSafeInteger(tree.momentCount)?tree.momentCount:(tree.moments?.length||0);
-const treeCountText=tree=>tree.inbox===true?'정리 전 '+treeMomentCount(tree):(treeMomentCount(tree)+'개의 순간');
+// #2135: 다른 화면과 같은 이름(모아둔 순간 N).
+const treeCountText=tree=>tree.inbox===true?inboxCountLabel(treeMomentCount(tree)):(treeMomentCount(tree)+'개의 순간');
 const treeCoverSpan=(tree,index=0)=>{
  // 표지 판정은 책장과 같은 규칙(shelf-model coverChoice): 표지 사진 > 디자인 표지 > 기본 색.
  const choice=coverChoice(tree,index,COVER_PALETTE);
