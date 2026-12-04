@@ -916,7 +916,7 @@ body.lt-frame-dialog-open #toast{top:calc(68px + env(safe-area-inset-top));botto
 /* #1495: 둘러보기 소개 줄 — 문장과 [소개하기](44px). 소개한 뒤에는 단추 대신 조용한 표시. */
 .my-news-discover{align-items:center}
 .my-news-text{flex:1 1 220px;font-size:14px;line-height:1.5;color:var(--lt-pearl)}
-.my-news-action{min-height:44px;padding:0 16px;border:1px solid var(--lt-role-accent-bg);border-radius:var(--lt-r-pill);background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);font-size:14px;font-weight:700}
+.my-news-action{min-height:44px;padding:0 12px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-pearl);font-size:13px;font-weight:600}
 .my-news-action:disabled{opacity:.6}
 .my-news-done{font-size:13px;color:var(--lt-muted)}
 .my-news-last{min-width:0;font-size:13px;line-height:1.7;color:var(--lt-pearl);overflow-wrap:anywhere}
@@ -1793,16 +1793,7 @@ body.community-screen #toast[data-lt-first-moment-intro]{display:none}
 #community-panel:focus{outline:none}
 #community-panel:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
 
-/* #1608: 새 소식은 비모달 show()와 Esc·뒤로 가기·겹친 창 규칙을 유지한다.
-   첫 화면에서 열린 동안만 머리줄을 흐리고 눌림을 막는다.
-   #1605 안쪽 다섯 화면의 읽지 않은 점 메뉴 조작은 유지한다.
-   updates-surface의 본문 틀과 #updates-panel(기존 z-index:4)은 변경하지 않는다. */
-body.home-screen:has(#updates-panel[open]) .app-header{position:relative;pointer-events:none}
-body.home-screen:has(#updates-panel[open]) .app-header::after{
- content:"";position:absolute;inset:0;z-index:10;border-radius:inherit;
- background:var(--lt-dialog-backdrop);backdrop-filter:var(--lt-dialog-backdrop-blur);
- pointer-events:auto
-}
+/* #2078: 공통 모달 뒤 덮개를 사용한다. */
 
 /* #1605: 대표 결정(2026-11-28). 첫 화면의 띠는 그대로 두고
    안쪽 다섯 화면에서만 숨긴다. #stage·iframe 크기와 스크롤 계약은 바꾸지 않는다. */
@@ -2079,3 +2070,9 @@ html[data-lt-visit-shelf-entry]{--lt-visit-shelf-caption-space:117px;--lt-visit-
 html[data-lt-visit-shelf-entry] #stage:has(#empty:not([hidden])) > .lt-visit-shelf-loading-caption,html[data-lt-visit-shelf-entry] #stage:has(#empty:not([hidden])) > .lt-visit-shelf-loading-tools{display:block}
 .lt-visit-shelf-loading-caption{top:0;height:var(--lt-visit-shelf-caption-space);background:var(--lt-role-bg)}
 .lt-visit-shelf-loading-tools{top:calc(var(--lt-visit-shelf-caption-space) + 4px);height:var(--lt-visit-shelf-toolbar-space);background:var(--lt-glass);border-bottom:1px solid var(--lt-line);box-sizing:border-box}
+/* #2078: 기존 공통 카드 틀과 닫기 동작 재사용. */
+dialog[data-lt-panel=card][data-lt-news-overlay]{background:var(--lt-stage);padding:0 24px 24px;scroll-padding-top:80px}
+dialog[data-lt-news-overlay] .panel-heading{position:sticky;top:0;z-index:2;background:var(--lt-stage);padding:16px 0 8px}
+dialog[data-lt-news-overlay] .updates-surface,#notices-panel[data-lt-news-overlay] .notices-surface{width:100%;max-width:none;margin:0;padding:0;border:0;box-shadow:none;background:transparent}
+dialog[data-lt-news-overlay] .my-news-list{margin-bottom:24px}
+@media(max-width:520px){dialog[data-lt-panel=card][data-lt-news-overlay]{padding:0 18px 20px}}

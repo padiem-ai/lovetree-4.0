@@ -388,7 +388,8 @@ test('#635 화면: 첫 화면 어떻게 쓰나요 → 안내 패널이 열리고
         const bodyPad = await frame.evaluate(() => getComputedStyle(document.getElementById('orbit').shadowRoot.querySelector('#guidePanel .guide-body')).padding);
         assert.equal(bodyPad, '42px', `${width}·${theme}: 패널 안쪽 여백이 네 방향 같지 않다(${bodyPad})`);
         assert.ok(Math.min(...sides) >= 40, `${width}·${theme}: 패널 여백이 작다 ${JSON.stringify(sides)}`);
-        assert.ok(Math.abs(sides[1] - sides[2]) <= 3 && Math.abs(sides[0] - sides[3]) <= 3, `${width}·${theme}: 패널 여백이 좌우/위아래가 다르다 ${JSON.stringify(sides)}`);
+        // #2078: 390은 화면을 채우므로 남은 세로 여백은 아래에 놓인다. 좌우 균형과 최소 여백은 계속 확인한다.
+        assert.ok(Math.abs(sides[1] - sides[2]) <= 3 && (width <= 520 ? sides[3] >= sides[0]-3 : Math.abs(sides[0] - sides[3]) <= 3), `${width}·${theme}: 패널 여백이 좌우/위아래가 다르다 ${JSON.stringify(sides)}`);
         assert.equal(geo.closeFocused, false, `${width}·${theme}: 열자마자 닫기 단추에 포커스가 있다(포커스 테두리가 보인다)`);
         assert.ok(/H2/.test(geo.focusTag), `${width}·${theme}: 처음 포커스가 패널 제목이 아니다(${geo.focusTag})`);
         assert.equal(geo.keepAll, 'keep-all', `${width}·${theme}: 단어 중간 줄바꿈 허용됨`);
