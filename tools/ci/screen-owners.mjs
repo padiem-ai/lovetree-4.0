@@ -177,7 +177,8 @@ export const TEST_OWNERS = {
     "board"
   ],
   "tests/v41-header-tabs-mobile.test.mjs": [
-    "shell"
+    "shell",
+    "shelf"
   ],
   "tests/v41-home-1010.test.mjs": [
     "home",
