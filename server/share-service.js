@@ -1,7 +1,7 @@
 import {loadPublicShare} from './public-share-access.js';
 import { logServerError } from './error-log.js';
 import { createHash, randomBytes } from 'node:crypto';
-import { coverModeOf, normalizeCoverDesign } from '../src/domain.js';
+import { coverModeOf, normalizeCoverDesign } from '../public/v41/domain.mjs';
 import { normalizeTreeOpenView } from '../public/v41/tree-open-view.mjs';
 import { safePublicThumbnail } from '../public/v41/public-thumbnail.mjs';
 import { isPrivateMediaUrl, projectPublicStats, projectPublicTree, projectPublicVisitPrefs } from './public-projection.js';
@@ -379,15 +379,20 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       const { tree, omittedPrivateMedia, aiTester, stored, scan } = await sharedTree(row);
       const shelf = [shelfItem(tree, row.shareId)];
       const shelfShareIds = new Map([[row.treeId, row.shareId]]);
+      let listedStats;
       if ((await treeDiscover(row.subjectId, row.treeId)).discover) {
         const summaries = communityRepo?.listDiscoverableSummaries
           // #1443 2단계: 주인 후보만 좁게 읽는다(전체 둘러보기 240개후 거르기 금지). 방문자는 로그인 시차단 양방향도 적용.
           ? await communityRepo.listDiscoverableSummaries({ productId, viewerSubjectId: visitor.subjectId || null, ownerSubjectId: row.subjectId, limit: 24 })
           : null;
         // An entry that is not in the discovery listing keeps a one-tree shelf.
-        const introduced = summaries
-          ? summaries.some(summary => summary.share?.subjectId === row.subjectId && summary.share?.treeId === row.treeId)
-          : Number(row.momentCount ?? 0) >= 3;
+        const entry = summaries?.find(summary => summary.share?.subjectId === row.subjectId && summary.share?.treeId === row.treeId);
+        const introduced = summaries ? !!entry : Number(row.momentCount ?? 0) >= 3;
+        // 즐겨찾기와 공감은 공유 주소별 집계다. 방문자 개인 상태는 공개 방문 응답에 넣지 않는다.
+        if (entry?.share.shareId === row.shareId && entry.stats) {
+          const { favorites, hearts, comments, reactions } = entry.stats;
+          listedStats = { favorites, hearts, comments, reactions };
+        }
         const candidates = !introduced ? [] : summaries
           ? summaries.map(summary => summary.share)
           : await shareRepo.list({ productId, subjectId: row.subjectId });
@@ -416,9 +421,9 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
           shelfShareIds.set(candidate.treeId, candidate.shareId);
         }
       }
-      const stats = communityRepo?.stats
+      const stats = listedStats ?? (communityRepo?.stats
         ? await communityRepo.stats({ productId, shareId: row.shareId, viewerSubjectId: null })
-        : {};
+        : {});
       // #1443 2단계: 집계는 그대로 두되 방문 수는 공개 응답·방문자 화면에서 뺀다.
       const afterResponse = visitCounts?.prepare(row, visitor);
       const owner = await ownerFor(row.subjectId);
