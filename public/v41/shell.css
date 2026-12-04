@@ -256,7 +256,7 @@ html[data-lt-theme=garden] .view-toggle button[aria-checked="true"]{background:v
 @media(max-width:780px){.header-actions{flex-wrap:wrap;row-gap:4px}.view-toggle{padding:2px}.view-toggle button{min-height:36px;padding:0 9px;font-size:12px}}
 /* 좁은 화면에서는 머리줄 단추 줄이 부모 밖으로 넘쳐 트리 단추를 가리지 않게 토글을 줄이고 줄바꿈을 허용한다. */
 @media(max-width:780px){.header-actions{flex-wrap:wrap;row-gap:4px}.view-toggle button{min-height:36px;padding:0 9px;font-size:12px}}
-.account-popover{position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:232px;padding:8px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);backdrop-filter:blur(24px);box-shadow:0 12px 30px #0008;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.account-popover{position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:232px;padding:8px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);box-shadow:0 12px 30px #0008;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
 .account-popover[hidden]{display:none}
 /* #1435: 계정 정보·설정 묶음과 로그아웃을 구분한다. 색은 역할 변수만 쓴다. */
 #account-logout{border-top:1px solid var(--lt-role-border);margin-top:4px;padding-top:4px}

@@ -32,6 +32,18 @@ const shows = (page, selector) => page.evaluate((sel) => {
   return !!el && !el.hidden && el.getClientRects().length > 0;
 }, selector);
 
+async function checkMenuBackground(page, theme) {
+  assert.equal(await page.locator('html').getAttribute('data-lt-theme') ?? 'night', theme);
+  const paint = await page.locator('#account-popover').evaluate(menu => {
+    const style = getComputedStyle(menu);
+    const pixel = document.createElement('canvas').getContext('2d');
+    pixel.fillStyle = style.backgroundColor;
+    pixel.fillRect(0, 0, 1, 1);
+    return { blur: style.backdropFilter, alpha: pixel.getImageData(0, 0, 1, 1).data[3] };
+  });
+  assert.deepEqual(paint, { blur: 'none', alpha: 255 }, '계정 메뉴는 흐림 없이 단색 바탕을 쓴다');
+}
+
 test('넓은 화면: ☰ 가 없고 첫 화면·공지가 계정 메뉴에 한 번씩, 로그아웃이 마지막', { skip: skip || undefined }, async () => {
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -43,6 +55,7 @@ test('넓은 화면: ☰ 가 없고 첫 화면·공지가 계정 메뉴에 한 �
       assert.equal(await shows(page, '#mobile-more'), false, '1440: ☰ 는 보이지 않는다');
       await page.click('#account-avatar');
       await page.waitForFunction(() => !document.getElementById('account-popover').hidden, null, { timeout: 5000 });
+      await checkMenuBackground(page, 'night');
       const items = await visibleMenu(page);
       for (const label of ['첫 화면', '공지', '설정', '로그아웃']) {
         assert.equal(items.filter((text) => text === label).length, 1, `${label} 항목은 계정 메뉴에 한 번만 있다`);
@@ -74,12 +87,13 @@ test('계정 메뉴의 운영센터 칸은 관리자에게만 로그아웃 바�
   try {
     browser = await chromium.launch({ headless: true });
     for (const [admin, expected] of [[true, true], [false, false]]) {
-      const { ctx, page } = await openShellState(browser, base, { kind: 'member', width: 1920, theme: 'day', account: { admin } });
+      const { ctx, page } = await openShellState(browser, base, { kind: 'member', width: 1920, theme: 'garden', account: { admin } });
       try {
         await page.waitForFunction(() => window.LT41?.source === 'server', null, { timeout: 20000 });
         await page.waitForTimeout(500);
         await page.click('#account-avatar');
         await page.waitForFunction(() => !document.getElementById('account-popover').hidden, null, { timeout: 5000 });
+        await checkMenuBackground(page, 'garden');
         assert.equal(await shows(page, '#account-ops'), expected, `관리자=${admin}: 운영센터 칸 노출=${expected}`);
         if (expected) {
           const order = await page.evaluate(() => {
