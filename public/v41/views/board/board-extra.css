@@ -106,7 +106,6 @@ html[data-lt-theme=garden][data-v41-screen=board] .lt-moment-picker button{borde
    숨김은 이 CSS만 담당하고 기능 코드는 그대로 둔다.
    #644: '다른 트리로 옮기기'(.lt-move-btn)는 고급이 아니어도 보인다 — 지도 상세와 같고,
    순간을 보다가 바로 옮길 길이 필요하다는 #644 대표 지적이다. */
-body:not(.lt-advanced) #undoBtn,
 body:not(.lt-advanced) .toolbar,
 body:not(.lt-advanced) #leftPanel,
 body:not(.lt-advanced) #mobileTools,
@@ -123,8 +122,7 @@ body:not(.lt-advanced) #styleSection { display: none; }
   body:not(.lt-advanced) #addBtn:not([hidden]) { display: inline-flex; align-items: center; min-height: 44px; white-space: nowrap; }
   body:not(.lt-advanced) #fitBtn { padding: 0 8px; }
   body:not(.lt-advanced) #addBtn:not([hidden]) { padding: 0 10px; }
-  /* 고급 모드의 되돌리기는 모바일에서도 쓸 수 있게 한다(나머지 도구는 도구 드로어). 읽기 전용에서는 hidden을 유지한다. */
-  body.lt-advanced #undoBtn:not([hidden]) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; white-space: nowrap; }
+  .boardHistoryBtn:not([hidden]) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 8px; white-space: nowrap; }
   /* #521: 모바일 순간 선택 패널(top 64px)이 '진주빛 보드 · 읽기 전용' 표시(top 78~89px)를 덮던 것을
      패널을 96px로 내려 표시가 온전히 보이게 한다(겹침 0). 보드 화면에만 적용한다. */
   /* #514 메모: 고정 96px 대신 머리줄·테마 표시의 실제 아래끝에서 계산한 값을 쓴다(board-extras.js syncMomentPickerTop). */
@@ -211,6 +209,7 @@ html[data-lt-theme=garden] .boardModeSwitch .boardResetOrderBtn{color:var(--lt-m
 
 /* #601: 그림 위에서 끌면 브라우저 기본 끌기가 pointercancel로 보드 끌기를 취소하고, 놓으면 기본 동작이 화면을 갈아끊는다 — 기본 끌기·글자 선택을 막는다. */
 .card img{-webkit-user-drag:none}
+.card .lt-yt-preview{cursor:pointer}
 .card{user-select:none}
 
 .card .media{height:200px}
@@ -249,14 +248,16 @@ html[data-lt-theme=garden] .boardModeSwitch .boardResetOrderBtn{color:var(--lt-m
 
 /* 4. 말풍선 설명(#584와 같은 동작, 보드 도구에 단다) */
 
-/* ===== #891: 보드 순간 상세 판 — 밀기·한 벌 스크롤·고정 줄 ===== */
-/* 판이 열리면 무대(#viewport) 오른쪽 여백이 판 너비만큼 벌어진다(board.js syncBoardPush가 인라인으로 넣는다).
-   좁은 화면(<760)은 아래 시트 그대로 덮으므로 흔들림 없앰. */
-/* #972: 시네마 버튼이 카드 영역 밖에 있도록 — 판을 끌어도 유지 */
-#viewport{transition:margin-right .35s cubic-bezier(.2,.9,.2,1)}
-#boardControls{position:absolute;inset:0;pointer-events:none;transition:margin-right .35s cubic-bezier(.2,.9,.2,1)}
+/* 넓은 보드 오른쪽의 한눈에 판과 순간 상세는 같은 자리를 쓴다. */
+html[data-v41-screen=board]{--lt-board-detail-width:clamp(350px,30vw,440px)}
+#boardControls{position:absolute;inset:0;pointer-events:none}
 #boardControls .toolbar,#boardControls .cinemaBtn{pointer-events:auto}
-@media(max-width:760px){#viewport{transition:none}#boardControls{transition:none}}
+@media(min-width:1200px){
+ #viewport,#boardControls{inset-inline-end:calc(var(--lt-board-detail-width) + 32px)}
+}
+@media(min-width:761px) and (max-width:1199px){
+ #detail{top:auto;bottom:20px;max-height:60vh}
+}
 @media(max-width:699px){
   html[data-v41-screen=board] .lt-moment-picker[data-tone=dark]{background:var(--lt-stage-2)}
   html[data-lt-theme=garden][data-v41-screen=board] .lt-moment-picker[data-tone=dark]{background:var(--lt-paper)}
@@ -317,23 +318,19 @@ body.board-hint-drag .board-empty-hint{border-color:var(--lt-gold-line);color:va
 /* #1072 A-17: 카드 순서 단추 — 키보드(탭)로도 '내 배치' 순서를 바꾼다.
    평소에는 반투명하게 숨어 있다가 카드에 올려 놓거나 초점을 받으면 보인다.
    display:none 대신 opacity를 쓰는 건 숨은 동안에도 탭 이동이 닿아야 하기 때문이다. */
-.card .cardOrder{position:absolute;left:10px;right:10px;bottom:10px;display:flex;gap:6px;justify-content:flex-end;z-index:3;opacity:0;pointer-events:none}
+.card .cardOrder{display:flex;justify-content:flex-end;align-items:flex-end;gap:2px;height:56px;margin:0 8px 4px;opacity:0;pointer-events:none}
 .card:hover .cardOrder,.card:focus-within .cardOrder{opacity:1;pointer-events:auto}
-/* #1288: 마우스가 없는 기기에서는 올림을 기다리지 않고 순서 단추를 늘 보인다. */
-/* #1694: touch-only card order controls join document flow below the date,
-   instead of covering the date with the absolute overlay used for mouse devices. */
-@media (hover: none){
- .card .cardOrder{position:static;left:auto;right:auto;bottom:auto;opacity:1;pointer-events:auto;height:44px;margin:4px 10px 10px}
- .card .orderBtn{min-width:44px;min-height:44px}
+@media (hover: none){.card .cardOrder{opacity:1;pointer-events:auto}}
+.card .orderBtn{
+ display:grid;place-items:center;width:calc(46px / var(--lt-board-zoom, .8));height:calc(46px / var(--lt-board-zoom, .8));
+ padding:0;border:0;border-radius:50%;background:transparent;color:var(--lt-ink);cursor:pointer
 }
-/* #1694: 641–1000px board canvas scales to ~0.825 at 844px.
-   Keep the rendered target >=44px on touch devices after that transform. */
-@media (hover: none) and (min-width:641px) and (max-width:1000px){
- .card .cardOrder{height:54px}
- .card .orderBtn{min-width:54px;min-height:54px}
+.card .orderBtn span{
+ display:grid;place-items:center;width:calc(28px / var(--lt-board-zoom, .8));height:calc(28px / var(--lt-board-zoom, .8));
+ border:1px solid var(--lt-line-paper);border-radius:50%;background:var(--lt-paper);font-size:calc(16px / var(--lt-board-zoom, .8));line-height:1
 }
-.card .orderBtn{appearance:none;border:1px solid rgba(90,65,103,.35);background:rgba(16,10,25,.72);color:#f7edf8;font-size:12px;line-height:1;padding:7px 10px;border-radius:7px;cursor:pointer;backdrop-filter:blur(8px)}
-.card .orderBtn:hover,.card .orderBtn:focus-visible{background:rgba(16,10,25,.92)}
+.card .orderBtn:hover span,.card .orderBtn:focus-visible span{background:var(--lt-pearl)}
+.card .orderBtn:focus-visible{outline:2px solid var(--lt-ink);outline-offset:-2px}
 /* #1426 2차: 휴대폰 터치 보드 — 아래 카드의 핀이 위 카드의 앞으로·뒤로 단추를 덮지 않게, 핀을 카드 안쪽으로 조금 내린다(위치만 바꾼다). */
 @media (hover: none) and (max-width: 640px){.card .pin{top:24px}}
 /* #1529: 링크의 표시 높이는 그대로 두고 실제 누름 영역을 확보한다. */
@@ -345,7 +342,7 @@ body.board-hint-drag .board-empty-hint{border-color:var(--lt-gold-line);color:va
 .detailScroll .keywordRow,.detailScroll .chip{min-width:0;max-width:100%;overflow-wrap:anywhere;white-space:normal}
 #detailActions{flex-wrap:wrap}
 #detailActions .miniBtn.accent{flex:1 1 auto;white-space:normal}
-@media(min-width:761px){.detail{width:clamp(350px,30vw,440px)}.leftPanel{max-height:calc(100% - var(--lt-board-frame-top) - 16px)}}
+@media(min-width:761px){.detail{width:var(--lt-board-detail-width)}.leftPanel{max-height:calc(100% - var(--lt-board-frame-top) - 16px)}}
 @media(max-width:760px){.detail{max-width:none;max-height:min(48vh,calc(100% - var(--lt-board-frame-top) - 84px))}}
 @media(min-width:761px) and (max-height:500px){.leftPanel{bottom:12px;max-height:none}.detail{bottom:12px;max-height:none}}
 /* 보드 크게 보기만: 정보와 영상은 서로 다른 줄에 둔다. */
@@ -362,7 +359,6 @@ body.board-hint-drag .board-empty-hint{border-color:var(--lt-gold-line);color:va
 @media(max-width:760px){.lt-lightbox{padding:12px 16px;grid-template-rows:minmax(44px,auto) minmax(0,1fr) auto auto}.lt-lightbox-kicker{padding-inline:44px}}
 
 /* #1529: 판을 비키는 폭과 카드 맞춤 계산은 같은 프레임에서 끝낸다. */
-#viewport,#boardControls{transition:none}
 
 /* #1529: 낮은 가로 화면도 카드 끝까지 세로로 이동한다. */
 @media(min-width:700px) and (max-width:1199px) and (max-height:500px){html[data-v41-screen=board] .boardFrame{bottom:24px}}

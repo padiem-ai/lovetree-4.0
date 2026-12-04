@@ -142,7 +142,7 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
     card.tabIndex = 0;
     card.classList.add('lt-a11y-focusable');
     card.addEventListener('keydown', event => {
-      if (!['Enter', ' ', 'Spacebar'].includes(event.key)) return;
+      if (event.target !== card || !['Enter', ' ', 'Spacebar'].includes(event.key)) return;
       event.preventDefault();
       const id = card.dataset.id;
       if (typeof win.selectMoment === 'function') win.selectMoment(id, true);
@@ -331,7 +331,9 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
           // 연 곳으로 돌아간다. 연 곳이 없었으면(저절로 열린 겹) 지금 고른 순간 카드로 돌려
           // 키보드가 닫힌 겹 안이나 빈 몸통에 남지 않게 한다.
           const fallback = doc.querySelector('#cardLayer article.card.selected');
-          const target = focusReturnTarget(entry.opener, fallback);
+          const target = screen === 'board' && el.id === 'detail'
+            ? focusReturnTarget(fallback, entry.opener)
+            : focusReturnTarget(entry.opener, fallback);
           if (target) setTimeout(() => target.focus?.({ preventScroll: true }), 0);
           // #923: 회원 화면이 뜬 직후 카드가 다시 그려지면(요소 교체) 방금 초점 준 카드가 떨어져 나가
           // 초점이 몸통으로 빠진다 — 초점 대상을 요소가 아니라 순간 id로 기억했다가, 카드 층이 다시

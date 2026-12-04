@@ -56,7 +56,6 @@
           : '아직 다음 순간이 없어요';
       $('#detail').classList.add('open');
       mountDetailAppeal(id);
-      // 상세 창의 판 폭 변화는 아래 ResizeObserver에서 실제 크기로 다시 맞춘다.
     }
   }
 
@@ -128,7 +127,6 @@
       hideToast();
       $('#detail').classList.add('open');
       mountDetailAppeal(id);
-      syncBoardPush();
       const _st = LT58Model.detailButtonState(ins, outs);
       const _cin = $('#cinemaFromMoment');
       if (_cin) {
