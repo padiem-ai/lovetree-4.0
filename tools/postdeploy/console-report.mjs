@@ -56,6 +56,8 @@ export function isIgnorableConsoleError(text) {
   if (!/^Failed to load resource/i.test(t)) return false;
   if (/status of (401|403)/.test(t)) return true;
   if (/\/api\/(lovetree\/)?(account|session)/.test(t)) return true;
+  // 운영 DB 가짜 시험 순간, 대표 결정 뒤 지우면 이 줄도 뺀다. (영상 id abcdefghijk의 미리보기 그림 404만 넘긴다)
+  if (/status of 404/.test(t) && /i\.ytimg\.com\/vi\/abcdefghijk\//.test(t)) return true;
   return false;
 }
 
