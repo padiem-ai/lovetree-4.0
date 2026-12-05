@@ -1536,11 +1536,22 @@ function wideBoardHorizontal(cards, viewportWidth, zoom) {
 }
 // #1433: 판(.boardWorld)은 첫 자리(배율·위치·넓은 화면 판 여백)를 정한 뒤에 보인다(board.css).
 // 정하기 전 모습이 먼저 그려졌다가 판 여백(left)이 바뀌면 판 전체가 밀린 것으로 잡힌다.
-function markBoardViewReady() {
+// #2111: 실행기가 오래 붐비면 뒤 스타일시트(identity.css)가 판 공개 뒤에 붙어 .lt-media 크기가 다시 잡히며
+// 보드 CLS가 0.11까지 커졌다(#1026 느린 조건 390 밤 실패 기록). 판을 보이기 전에 스타일시트가 모두 받아져
+// 화면에 적용됐는지 확인하고, 남은 것이 있으면 기다린다. 기다림은 4초에서 끊는다(아래 예외 타이머와 같은 기한).
+let boardStyleWaitDeadline = 0;
+function markBoardViewReady({ force = false } = {}) {
+  if (!force) {
+    const pending = [...document.querySelectorAll('link[rel~="stylesheet"]')].some((l) => !l.sheet || l.media.mediaText === 'print');
+    if (pending) {
+      if (!boardStyleWaitDeadline) boardStyleWaitDeadline = Date.now() + 4000;
+      if (Date.now() < boardStyleWaitDeadline) { setTimeout(markBoardViewReady, 60); return; }
+    }
+  }
   document.documentElement.dataset.ltBoardView = 'ready';
 }
 // 시작 자리 계산이 오지 않는 예외에서도 판은 보인다.
-setTimeout(markBoardViewReady, 4000);
+setTimeout(() => markBoardViewReady({ force: true }), 4000);
 // #2047: 시작 자리 계산이 한 번 더 예약돼 있으면(board-extras.js가 40ms 뒤에 다시 계산한다) 그 계산까지 끝난 뒤에 판을 보인다.
 // 먼저 보였다가 다시 계산한 자리가 다르면 카드가 움직이고, 넓은 화면에서는 판 여백(fitWideSurfaceBackground의 left)이 다시 써져
 // 판 전체가 밀린 것으로 잡힌다(자체 실행기 1440 정원 CLS 0.0116).
