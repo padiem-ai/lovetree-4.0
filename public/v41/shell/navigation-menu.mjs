@@ -4,7 +4,7 @@ import {memberPrefs} from "../member-session.mjs";
 import {displayTreeTitle} from "../tree-name.mjs";
 import {headerBadge, cleanupAvailable} from "../inbox-model.mjs";
 import {createTreeMenu} from "./tree-menu.mjs";
-import {readTry, clearTry, retryLastTry} from "../try-flags.mjs";
+import {readTry, clearTry, retryLastTry, hasTryNames} from "../try-flags.mjs";
 import {normalizeTitleDisplay, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment, normalizeBookDisplay, normalizeShelfView, coverModeOf, normalizeCoverDesign} from "../domain.mjs";
 import {thumbnailCandidates, coverFallbackAttrs, fallbackCardData, emotionToneOf, mountThumbFallback, ADD_TITLE_LABEL, VIDEO_UNAVAILABLE_TEXT} from "../thumb-fallback.mjs";
 
@@ -51,7 +51,13 @@ export function createNavigationMenu(ctx){
      // 눌러도 다시 불러오지 않고 보던 화면(주소·해시)은 그대로 둔다. 전체 화면은 프레임만 다시 그려 시험 스위치를 읽게 한다.
      const on=readTry(window).length>0;
      const item=add(on?'시험 보기 켜짐 · 끄기':'시험 보기 꺼짐 · 켜기',()=>{
-      if(on)clearTry(window);else retryLastTry(window);
+      if(on){clearTry(window);}
+      else{
+       // #2117: 저장이 없는 새 브라우저에서는 기억한 이름이 없다 — 기본 시제품을 켠다.
+       // 켤 시제품이 하나도 없으면 켜지 않은 채로 그렇다고 알린다.
+       if(!hasTryNames()){(0,ctx.notify)('지금은 켤 수 있는 시험 보기가 없어요.');return;}
+       retryLastTry(window);
+      }
       try{window.LT41_READ_VISIT_MOOD?.();}catch{}
       (0,ctx.show)(ctx.current,false);
      });
