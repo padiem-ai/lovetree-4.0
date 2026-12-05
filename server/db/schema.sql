@@ -547,6 +547,19 @@ CREATE TABLE IF NOT EXISTS lovetree_account_emails (
   PRIMARY KEY (product_id, subject_id)
 );
 
+-- #2166: 인증된 요청에서 확인한 계정과 처음·마지막 시각을 기록한다.
+CREATE TABLE IF NOT EXISTS lovetree_account_seen (
+  product_id text NOT NULL,
+  subject_id text NOT NULL,
+  first_seen_at timestamptz NOT NULL,
+  last_seen_at timestamptz NOT NULL,
+  PRIMARY KEY (product_id, subject_id),
+  CHECK (last_seen_at >= first_seen_at)
+);
+
+CREATE INDEX IF NOT EXISTS lovetree_account_seen_first_idx
+  ON lovetree_account_seen (product_id, first_seen_at DESC, subject_id);
+
 -- 2026-11-30 공개 아이디(핸들). 공개 화면에는 이 값만 내보내고 이메일·실명·내부 id는 내보내지 않는다.
 --   source: chosen=직접 골랐다, random=gardener-4821 꼴로 받았다. changed_at은 직접 고른 마지막 시각이다.
 --   대소문자 무시 unique는 lower(handle) 색인이 맡고, 모양은 CHECK가 막는다. 기존 회원은

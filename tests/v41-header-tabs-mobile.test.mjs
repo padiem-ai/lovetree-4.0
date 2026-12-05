@@ -342,6 +342,61 @@ test('#2078 7번 시험 보기 토글: 메뉴에 늘 있고 상태를 문구로 
   }
 });
 
+test('#2117 시험 보기 토글: 저장이 없는 새 브라우저에서도 켜기가 켜지고 기본 시제품이 적용되며, 끄면 원래대로 돌아온다(390 ☰·1440 계정)', { skip: skip952 || undefined, timeout: 120000 }, async () => {
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium952.launch();
+  try {
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      try {
+        // 저장이 없는 새 브라우저: 테마만 심고 lt41.try·lt41.try.last 는 심지 않는다.
+        await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+        await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+        await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree952(1)] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
+        const page = await ctx.newPage();
+        const menuId = width === 1440 ? 'account-popover' : 'header-overflow';
+        const trigger = width === 1440 ? '#account-avatar' : '#mobile-more';
+        const openMenu = async () => {
+          await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+          await page.waitForTimeout(300);
+          await page.evaluate((id) => document.getElementById(id).click(), trigger.slice(1));
+          await page.waitForFunction((id) => !document.getElementById(id)?.hidden, menuId, { timeout: 15000 });
+        };
+        const trySelector = `#${menuId} .lt-try-toggle`;
+        const tryText = () => page.evaluate((selector) => document.querySelector(selector)?.textContent.trim() || '', trySelector);
+        const stored = () => page.evaluate(() => ({ now: localStorage.getItem('lt41.try'), last: localStorage.getItem('lt41.try.last') }));
+
+        await page.goto(`${base}/v41/?account=1#my/shelf`, { waitUntil: 'load' });
+        await openMenu();
+        // 켜기 전: 저장이 비어 있고 문구는 꺼짐이다.
+        assert.deepEqual(await stored(), { now: null, last: null }, width + ': 새 브라우저에는 시험 보기 저장이 없다');
+        assert.equal(await tryText(), '시험 보기 꺼짐 · 켜기', width + ': 켜기 전 꺼짐 문구');
+
+        // 켜기 → 켜짐 표시 + 기본 시제품이 기억된다.
+        const urlBefore = page.url();
+        await page.locator(trySelector).click();
+        await page.waitForTimeout(700);
+        assert.equal(await page.evaluate(() => localStorage.getItem('lt41.try')), '["cover-thumb"]', width + ': 켜면 기본 시제품을 기억한다');
+        await openMenu();
+        assert.equal(await tryText(), '시험 보기 켜짐 · 끄기', width + ': 켜면 켜짐 문구');
+        assert.equal(page.url(), urlBefore, width + ': 켜도 보던 화면 주소가 그대로다');
+
+        // 끄기 → 꺼짐 표시 + 저장이 비고, 끄기 전 이름은 기억된다.
+        await page.locator(trySelector).click();
+        await page.waitForTimeout(700);
+        assert.deepEqual(await stored(), { now: null, last: '["cover-thumb"]' }, width + ': 끄면 저장이 비고 끈 이름을 기억한다');
+        await openMenu();
+        assert.equal(await tryText(), '시험 보기 꺼짐 · 켜기', width + ': 끄면 꺼짐 문구');
+        assert.equal(page.url(), urlBefore, width + ': 꺼도 보던 화면 주소가 그대로다');
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await closeAll(() => browser.close(), () => closeServer(server));
+  }
+});
+
 test('#2078 7번 시험 보기 토글: 꺼져 있어도 메뉴에 줄이 있다(390 ☰·1440 계정)', { skip: skip952 || undefined, timeout: 120000 }, async () => {
   const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
   const server = await serve({});

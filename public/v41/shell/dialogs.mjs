@@ -101,15 +101,14 @@ export function createDialogs(deps) {
   // 닫히면 원래 자리로 돌아간다. 확인 틀은 패널 무리(한 장 규칙·뒤로가기)에 끼지 않는 잠깐 판이다.
   const CLOSE_CONFIRM_ID = 'lt-close-confirm';
   let closeConfirmEl = null;
-  let closeConfirmFor = null;
-  let preserveWriteDraft = false;
+  let closeConfirmRequest = null;
   function discardWriteDraft(d) { if (d?.id === 'write-panel') d.dispatchEvent?.(new Event('lt41:draft-discard')); }
   // #978: 물음이 열린 시각 — 같은 뒤로가기 처리 중에 뜬 물음(주소 처리가 먼저 창을 닫으려다 띄운 것)은
   // 사용자가 아직 답하지 않은 물음이라 '아니요'로 세지 않는다.
   let closeConfirmOpenedAt = 0;
   function dismissCloseConfirm() {
     const el = closeConfirmEl;
-    closeConfirmFor = null;
+    closeConfirmRequest = null;
     if (el?.open) { try { close(el); } catch { /* 이미 닫힘 */ } }
   }
   function ensureCloseConfirm() {
@@ -131,17 +130,25 @@ export function createDialogs(deps) {
     row.append(no, yes);
     el.append(title, row);
     document.body.append(el);
-    // 예: 확인 틀을 닫고 원래 창을 실제로 닫는다(초점 복귀는 공통 'close' 규칙이 맡는다).
-    yes.addEventListener('click', () => { const target = closeConfirmFor; const preserve = preserveWriteDraft; dismissCloseConfirm(); if (target) { if (!preserve) discardWriteDraft(target); close(target); } });
+    // 예: 앞 창을 닫은 뒤 새 창을 여는 요청이 있었다면 이어서 처리한다.
+    yes.addEventListener('click', () => {
+      const request = closeConfirmRequest;
+      dismissCloseConfirm();
+      if (!request) return;
+      const { panel, preserve, afterClose } = request;
+      if (!preserve) discardWriteDraft(panel);
+      close(panel);
+      if (!panel.open) afterClose?.();
+    });
     // 아니요: 확인 틀만 닫고 원래 창은 그대로 둔다. 초점은 원래 창으로 돌려준다.
-    no.addEventListener('click', () => { const target = closeConfirmFor; dismissCloseConfirm(); refocusPanel(target); });
+    no.addEventListener('click', () => { const target = closeConfirmRequest?.panel; dismissCloseConfirm(); refocusPanel(target); });
     // Esc = 아니요(브라우저 cancel을 막고 직접 닫는다). 바깥 클릭도 아니요.
-    el.addEventListener('cancel', (event) => { event.preventDefault(); const target = closeConfirmFor; dismissCloseConfirm(); refocusPanel(target); });
+    el.addEventListener('cancel', (event) => { event.preventDefault(); const target = closeConfirmRequest?.panel; dismissCloseConfirm(); refocusPanel(target); });
     el.addEventListener('click', (event) => {
       if (event.target !== el) return;
       const r = el.getBoundingClientRect();
       if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) {
-        const target = closeConfirmFor; dismissCloseConfirm(); refocusPanel(target);
+        const target = closeConfirmRequest?.panel; dismissCloseConfirm(); refocusPanel(target);
       }
     });
     // 초점은 틀 안에 머물게 한다 — Tab/Shift+Tab은 예·아니요 두 단추 안에서만 순환한다.
@@ -161,26 +168,35 @@ export function createDialogs(deps) {
     const back = d.querySelector('[data-close],input,select,textarea,button');
     (back || d).focus?.();
   }
-  function askCloseConfirm(d, preserve = false) {
-    preserveWriteDraft = preserve;
+  function askCloseConfirm(d, preserve = false, afterClose) {
     const el = ensureCloseConfirm();
-    closeConfirmFor = d;
-    if (!el.open) { closeConfirmOpenedAt = Date.now(); try { showModal(el); } catch { /* 이미 열림 */ } }
+    if (!el.open) {
+      closeConfirmRequest = { panel: d, preserve, afterClose };
+      closeConfirmOpenedAt = Date.now();
+      try { showModal(el); } catch { /* 이미 열림 */ }
+    }
     el.querySelector('#lt-close-confirm-no')?.focus?.();
   }
   // #978: 자기 일을 저장하는 중인 창은 잠깐 붙잡는다 — 저장은 동기화 끝에 화면을 다시 그리며 열린 창을
   // 닫으려 하는데(choose → show → closePanels), 그때는 아직 안 넣은 것이 아니므로 물음도 닫기도 건너뛴다.
   const HELD_PANELS = new Set();
   function holdPanel(id, on) { if (!id) return; if (on) HELD_PANELS.add(id); else HELD_PANELS.delete(id); }
-  function panelConfirmClose(d, preserve = false) {
+  function panelConfirmClose(d, preserve = false, afterClose) {
     if (panelBlockedMessage(d)) return false;
     if (!PANEL_DIRTY[d.id]?.()) return true;
-    askCloseConfirm(d, preserve);
+    askCloseConfirm(d, preserve, afterClose);
     return false;
   }
   // #380 4 2차: × 버튼도 바깥 클릭·Esc와 같은 규칙을 쓴다(막을 상태면 막고, 더러우면 한 번 묻고, 닫으면 초점 복귀).
   // #845 2단계: 뒤로가기도 같은 판정을 탄다 — 공통 판정을 함수로 뽑아 세 길이(×·Esc·뒤로가기) 하나로 간다.
-  function requestPanelClose(id, preserve = false) { const d = $(id); if (!d) return false; if (id === CLOSE_CONFIRM_ID) return false; if (HELD_PANELS.has(id)) return false; if (!panelConfirmClose(d, preserve)) return false; if (!preserve) discardWriteDraft(d); close(d); return true; }
+  function requestPanelClose(id, preserve = false, afterClose) {
+    const d = $(id);
+    if (!d || id === CLOSE_CONFIRM_ID || HELD_PANELS.has(id)) return false;
+    if (!panelConfirmClose(d, preserve, afterClose)) return false;
+    if (!preserve) discardWriteDraft(d);
+    close(d);
+    return true;
+  }
   // 닫은 뒤 초점이 갈 곳: 연 버튼 → data-lt-return 순서는 focusReturnTarget이 정한다.
   // 모바일에서는 연 버튼이 '더보기' 메뉴 안에 접혀 보이지 않으므로, 그때는 더보기 버튼으로 돌려준다(초점을 잃지 않게).
   function panelReturnFocus(opener, fallback) {
@@ -237,6 +253,9 @@ export function createDialogs(deps) {
       const openedFromFrame = opener && typeof opener.contentWindow !== 'undefined' && opener.tagName === 'IFRAME';
       const target = panelReturnFocus(openedFromFrame ? null : opener, fallback);
       setTimeout(() => {
+        // 새 창이 이미 열렸으면 앞 창의 초점 복귀가 새 창의 초점을 빼앗지 않는다.
+        const activePanel = document.activeElement?.closest?.('dialog[open]');
+        if (activePanel?.open && activePanel !== d && !activePanel.contains(target)) return;
         if (openedFromFrame && focusIntoFrame(opener)) return;
         target?.focus?.();
       }, 0);
@@ -269,8 +288,7 @@ export function createDialogs(deps) {
   // #845 3단계: 창 위에 창을 여는 규칙(이슈 #845 규칙표). 새 창이 '잠깐 판'(옮길 트리 고르기·내 보관
   // 파일 고르기·둘러보기 미리보기 — 닫히면 앞 일에 돌아가는 창)이면 위에 겹침을 그대로 허용하고, 그 밖의
   // 큰 창이 열릴 때는 앞 창을 공통 판정(requestPanelClose — 더러우면 한 번 묻는다)으로 닫고 열린다.
-  // 앞 창을 못 닫았으면(사용자가 취소) 그 위에 겹친다 — 예상 못한 길을 막지 않는다. 확인 질문(confirm)
-  // 은 브라우저 판이라 여기서 다루지 않는다.
+  // #2120: 닫기 확인에 동의하면 앞 창을 닫고 새 창을 연다. 취소하면 앞 창을 그대로 둔다.
   // #876: 같은 영상 안내 창(video-dup-panel)도 잠깐 판이다 — 순간 추가 창 위에 겹쳐 열린다(창은 #876이 만든다).
   const STACK_ALLOWED = new Set(['move-picker', 'account-assets', 'community-preview', 'video-dup-panel', 'community-group-find', 'lt-confirm', CLOSE_CONFIRM_ID]);
   // #933: 둘러보기 창은 자기 닫기 규칙(둘러보기 모듈)을 그대로 쓴다 — 이 틀이 대신 닫지 않는다.
@@ -284,14 +302,21 @@ export function createDialogs(deps) {
     return [...document.querySelectorAll('dialog[open]')]
       .filter(d => !PANEL_SKIP_AUTO_CLOSE.has(d.id) && !STACK_ALLOWED.has(d.id));
   }
-  function closeOpenPanels(exceptId = '') { for (const d of busyDialogs()) { if (d.id !== exceptId) requestPanelClose(d.id, true); } }
+  function closeOpenPanels(exceptId = '', afterClose) {
+    let closed = true;
+    for (const dialog of busyDialogs()) {
+      if (dialog.id !== exceptId && !requestPanelClose(dialog.id, true, afterClose)) closed = false;
+    }
+    return closed;
+  }
   const showModalOriginal = view?.HTMLDialogElement?.prototype?.showModal;
   const showOriginal = view?.HTMLDialogElement?.prototype?.show;
   function showModal(dialog) {
     if (dialog.id === 'community-panel' && deps.openCommunity) return deps.openCommunity(dialog);
     if (!showModalOriginal) return dialog.showModal();
     const front = modalDialogs()[modalDialogs().length - 1] || null;
-    if (front && front !== dialog && !STACK_ALLOWED.has(dialog.id)) requestPanelClose(front.id, true);
+    // #2120: 미저장 확인이 끝나지 않았으면 앞 창을 남기고 새 큰 창도 열지 않는다.
+    if (front && front !== dialog && !STACK_ALLOWED.has(dialog.id) && !requestPanelClose(front.id, true, () => showModal(dialog))) return false;
     const result = showModalOriginal.call(dialog);
     // #978: 확인 물음이 떠 있는 중에 다른 창이 열리면 물음을 맨 위로 다시 올린다 —
     // 물음이 새 창 뒤에 가려지면 답할 수 없게 된다(브라우저 confirm 은 항상 맨 위였다).
@@ -307,7 +332,7 @@ export function createDialogs(deps) {
   function show(dialog) {
     if (!showOriginal) return dialog.show();
     const front = busyDialogs().filter(d => d !== dialog).pop() || null;
-    if (front && !STACK_ALLOWED.has(dialog.id)) requestPanelClose(front.id, true);
+    if (front && !STACK_ALLOWED.has(dialog.id) && !requestPanelClose(front.id, true, () => show(dialog))) return false;
     const result = showOriginal.call(dialog);
     // #1296: 비모달 창도 '창 열기'다 — 주소가 그대로인 기록 한 칸을 쌓아 뒤로 가기로 닫게 한다.
     if (dialog.id === 'updates-panel' && dialog.open && !dialogGuard) {
@@ -333,7 +358,7 @@ export function createDialogs(deps) {
         view.history?.pushState({ lt41Dialog: true }, ''); dialogGuard = true;
         return;
       }
-      const target = closeConfirmFor; dismissCloseConfirm(); refocusPanel(target);
+      const target = closeConfirmRequest?.panel; dismissCloseConfirm(); refocusPanel(target);
       if (modalDialogs().length) { view.history.pushState({ lt41Dialog: true }, ''); dialogGuard = true; }
       else dialogGuard = false;
       return;
@@ -376,7 +401,7 @@ export function createDialogs(deps) {
     // #978: 자기 저장 중인 창을 잠깐 붙잡는다(닫힘·물음 없음) — 저장 끝나면 holdPanel(id, false).
     holdPanel,
     // #933: 화면을 옮길 때(서재·책·보드·지도·첫 여정) 열려 있던 창을 닫는다 — 창이 화면 위에 남지 않게.
-    closePanels: id => closeOpenPanels(id),
+    closePanels: closeOpenPanels,
     syncPanelTop
   };
 }

@@ -3,9 +3,7 @@
  *
  * PostgreSQL 판(`server/db/stats-postgres.js`)과 **같은 뜻**으로 세도록 맞춰 두었다 —
  * 계정·트리·순간·공개 트리·둘러보기 소개·AI 명예회원 가르기·최근 창(window) 판정이 모두 같은 규칙이다.
- * 계정은 **로그인한 적 있는 계정**(accountRepo 의 이메일 표 = lovetree_account_emails)을 센다 —
- * 순간을 하나도 담지 않은 계정도 들어간다. '새 계정'은 그 표의 createdAt(첫 로그인 시각 = 가입일)이
- * 창 안인 계정이다(PG 판과 같은 규칙).
+ * 계정은 인증된 요청과 이전 메일 기록에서 모은다. 가장 이른 시각이 집계 기간에 들면 새 계정이다.
  * 여기 통과가 PostgreSQL 검증은 아니다(실제 SQL 은 필수 검사 'PostgreSQL 저장·로그인 상태 검증'이 본다).
  *
  * 세는 근거는 이미 시험들이 쓰는 메모리 저장소 그대로다 — 저장 경로로 실제로 쌓은 문서·공유 행·
@@ -21,7 +19,7 @@ const atOf = (value) => {
 };
 
 export function createMemoryStatsRepo({
-  workspaceRepo, shareRepo, accountRepo = null, roleStore = null, visibilityRepo = null, discoverRepo = null, communityRepo = null
+  workspaceRepo, shareRepo, accountRepo = null, accountSeen = null, roleStore = null, visibilityRepo = null, discoverRepo = null, communityRepo = null
 } = {}) {
   if (!workspaceRepo || typeof workspaceRepo.documents !== 'function') throw new Error('workspaceRepo.documents 가 필요합니다.');
   if (!shareRepo || typeof shareRepo.allForProduct !== 'function') throw new Error('shareRepo.allForProduct 가 필요합니다.');
@@ -67,11 +65,15 @@ export function createMemoryStatsRepo({
         totals['momentsNew' + where(document)] += momentsSince;
       }
 
-      // 계정 = 로그인한 적 있는 계정(이메일 표). 새 계정 = 그 표의 첫 로그인 시각이 창 안.
-      const accounts = accountRepo?.accounts ? await accountRepo.accounts({ productId }) : [];
-      for (const row of accounts) {
-        const group = where(row);
-        const created = atOf(row?.createdAt);
+      const legacy = await accountRepo?.accounts?.({ productId }) ?? [];
+      const accounts = new Map(legacy.map(row => [row.subjectId, atOf(row.createdAt)]));
+      for (const row of await accountSeen?.listRecent({ productId }) ?? []) {
+        const prior = accounts.get(row.subjectId);
+        const observed = atOf(row.firstSeenAt);
+        accounts.set(row.subjectId, prior == null || observed == null ? prior ?? observed : Math.min(prior, observed));
+      }
+      for (const [subjectId, created] of accounts) {
+        const group = where({ subjectId });
         totals['accounts' + group] += 1;
         if (created !== null && sinceMs !== null && created >= sinceMs) totals['accountsNew' + group] += 1;
       }

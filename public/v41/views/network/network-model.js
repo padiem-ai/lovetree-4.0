@@ -656,12 +656,26 @@ window.LT56Model = (() => {
     const x0 = box.x + (box.w - span) / 2;
     const firstIds = new Set(moments.filter(m => m.first).map(m => m.id));
     const firstR = Math.max(8, maxR * 1.6);
-    const planFor = (rows, area) => {
+    // 반지름을 0.25씩 줄일 때 실제로 시도하는 최솟값을 쓴다.
+    const minR = maxR > 2 ? maxR - Math.ceil((maxR - 2) * 4) / 4 : maxR;
+    const minRadiusAt = i => firstIds.has(order[i]) ? firstR : minR + 2;
+    const minHorizontalGap = minRadiusAt(0) + minRadiusAt(1) + clearance;
+    const epsilon = 0.001;
+    const planFor = (rows, area, checkGap = false) => {
       const cols = Math.ceil(n / rows);
       const verticalInset = Math.max(8, Math.min(inset, area.h * 0.18));
       const usableH = Math.max(20, area.h - 2 * verticalInset);
       const rowGap = rows > 1 ? Math.min(180, usableH / (rows - 1)) : 0;
       const top = area.y + area.h / 2 - ((rows - 1) * rowGap) / 2;
+      if (checkGap) {
+        // 첫 줄의 처음 두 점과 첫 줄에서 다음 줄로 꺾이는 두 점은 실제 이웃이다.
+        // 가장 작은 반지름으로도 이 두 점을 붙여 둘 수 없으면 좌표 계산을 건너뛴다.
+        if (cols > 1 && Math.abs((x0 + span / (cols - 1)) - x0) + epsilon < minHorizontalGap) return null;
+        if (n > cols) {
+          const minVerticalGap = minRadiusAt(cols - 1) + minRadiusAt(cols) + clearance;
+          if (Math.abs((top + rowGap) - top) + epsilon < minVerticalGap) return null;
+        }
+      }
       const points = {};
       order.forEach((id, i) => {
         const row = Math.floor(i / cols), col = i % cols;
@@ -701,14 +715,15 @@ window.LT56Model = (() => {
     };
     const fits = (nearest, r) => {
       const regularR = r + 2;
-      return nearest[0] + 0.001 >= regularR + regularR + clearance &&
-        nearest[1] + 0.001 >= firstR + regularR + clearance &&
-        nearest[2] + 0.001 >= firstR + firstR + clearance;
+      return nearest[0] + epsilon >= regularR + regularR + clearance &&
+        nearest[1] + epsilon >= firstR + regularR + clearance &&
+        nearest[2] + epsilon >= firstR + firstR + clearance;
     };
     const bestFor = (area, rowLimit) => {
       let best = null;
       for (let rows = 1; rows <= Math.min(n, rowLimit); rows++) {
-        const plan = planFor(rows, area);
+        const plan = planFor(rows, area, true);
+        if (!plan) continue;
         const nearest = nearestPairs(plan);
         let dotR = maxR;
         while (dotR > 2 && !fits(nearest, dotR)) dotR -= 0.25;

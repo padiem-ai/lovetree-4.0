@@ -60,9 +60,19 @@ export function lastTryNames(win = globalThis) {
   } catch { return []; }
 }
 
-/** 마지막에 켜져 있던 이름들을 다시 켠다. 돌려주는 값: 다시 켠 뒤 지금 켜진 이름들. */
+// 시험 보기를 켤 때 기억이 없으면 켜는 기본 시제품. 지금 켤 수 있는 것은 표지 시험 하나다.
+// 새로 켤 시제품이 생기면 여기에 이름을 더한다.
+export const DEFAULT_TRY_NAMES = ['cover-thumb'];
+
+/** 마지막에 켜져 있던 이름들을 다시 켠다. 기억이 없으면(새 브라우저) 기본 시제품을 켠다. */
 export function retryLastTry(win = globalThis) {
-  return writeTry(win, lastTryNames(win));
+  const remembered = lastTryNames(win);
+  return writeTry(win, remembered.length ? remembered : cleanTryNames(DEFAULT_TRY_NAMES));
+}
+
+/** 지금 켤 수 있는 시제품이 있는가. 없으면 메뉴가 그렇다고 알린다. */
+export function hasTryNames() {
+  return cleanTryNames(DEFAULT_TRY_NAMES).length > 0;
 }
 
 /** 이름 하나가 켜져 있는가. */
