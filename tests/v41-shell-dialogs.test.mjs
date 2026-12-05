@@ -444,6 +444,22 @@ test('패널 모듈이 직접 연 창도 마지막으로 누른 버튼으로 초
   assert.equal(opener.focusCount, 1, '연 버튼으로 돌아간다');
 });
 
+// #2175: 설정·계정 메뉴의 모양을 늦게 불러오는 동안 메뉴가 닫히면 초점이 몸통으로 빠진다.
+// 그 상태로 창을 열면 몸통이 연 버튼으로 기록돼 닫은 뒤 초점이 어디도 가지 않았다 — 몸통은 기록하지 않는다.
+test('#2175 창을 여는 동안 초점이 몸통이면 몸통을 연 버튼으로 기록하지 않는다', async () => {
+  const {byId, api, clicks} = setup();
+  const settings = byId('account-settings');
+  const opener = {isConnected: true, getClientRects: () => [{}], focusCount: 0, focus() { this.focusCount += 1; }};
+  // 공통 틀의 "마지막으로 누른 조작 요소" 기록을 흉내 낸다(실제 클릭은 초점을 옮기지 않는다).
+  for (const [type, fn] of clicks) if (type === 'click') fn({target: {closest: () => opener}});
+  globalThis.document.activeElement = globalThis.document.body;
+  api.noteOpener('account-settings');
+  settings.open = true;
+  settings.close();
+  await new Promise(r => setTimeout(r, 5));
+  assert.equal(opener.focusCount, 1, '몸통이 아니라 마지막으로 누른 조작 요소로 돌아간다');
+});
+
 test('연 버튼이 모바일 메뉴에 접혀 보이지 않으면 더보기 버튼으로 초점을 돌린다', async () => {
   const {byId, elements, dialogs} = setup();
   // 연 버튼(#community-menu)이 화면에 없고, 더보기 버튼은 보이는 모바일 상태를 흉내 낸다.
