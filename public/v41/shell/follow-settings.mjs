@@ -2,10 +2,12 @@
 // 숨긴 기록자 목록(#1972, blocked-settings.mjs)의 반대 짝이라 같은 모양(목록 줄 + 단추)을 쓴다.
 // 로그아웃 상태에서는 칸을 숨긴다(목록은 회원만 읽는다). 목록은 서버가 준 만큼 다 보인다(쪽 나눔 없음).
 // 설정 창이 열려 있으면 토스트가 숨겨지므로, 되돌리기 안내는 목록 맨 위의 한 줄로 보인다(한 번만: 되돌리거나 설정을 다시 열면 사라진다).
+import {followsBody} from '../panel-templates/record-lists.mjs';
 import {createCommunityApi} from '../community-api.mjs';
 const EMPTY_TEXT='팔로우한 사람이 없어요';
 const FAIL_TEXT='팔로우한 사람을 불러오지 못했어요.';
 export function mountFollowSettings({$,notify,api=createCommunityApi({})}={}){
+ if(!$('settings-follows-list')) $('account-settings-follows')?.insertAdjacentHTML('beforeend',followsBody);
  const section=()=>$('account-settings-follows');
  const listBox=()=>$('settings-follows-list');
  let rows=[];
