@@ -53,6 +53,10 @@ export const TEST_OWNERS = {
   "tests/v41-account-settings.test.mjs": [
     "explore/settings"
   ],
+  "tests/v41-account-menu-2078.test.mjs": [
+    "shell",
+    "explore/settings"
+  ],
   "tests/v41-auth-skin.test.mjs": [
     "shell"
   ],
@@ -173,7 +177,8 @@ export const TEST_OWNERS = {
     "board"
   ],
   "tests/v41-header-tabs-mobile.test.mjs": [
-    "shell"
+    "shell",
+    "shelf"
   ],
   "tests/v41-home-1010.test.mjs": [
     "home",
@@ -371,6 +376,13 @@ export const SHARED_SCREEN_SOURCES = Object.freeze([
   /^public\/v41\/shell\//,
   /^public\/v41\/shell\.css$/,
   /^public\/v41\/frame-messages\.js$/
+]);
+
+export const PANEL_TEMPLATE_SOURCES = Object.freeze([
+  [/^public\/v41\/record-settings-lists\.mjs$/, ['explore/settings']],
+  [/^public\/v41\/panel-templates\/(?:community|record-lists)\.mjs$/, ['explore/settings']],
+  [/^public\/v41\/panel-templates\/cleanup\.mjs$/, ['board', 'shell']],
+  [/^public\/v41\/panel-templates\/(?:tags|video-dup)\.mjs$/, ['shell']]
 ]);
 
 // The ownership table is the only authority for cross-screen test files.

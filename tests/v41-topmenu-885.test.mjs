@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
+import { closeAll, closeServer } from './helpers/close-all.mjs';
+import { scanText } from './helpers/contrast-scan.mjs';
 import { testBackNavigation } from './helpers/history-assert.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 
@@ -34,15 +36,18 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const shots = process.env.LT_1885_SHOT_DIR;
+  const feedbackShots = process.env.LT_2132_SHOT_DIR;
   const rows = [];
   let browser;
   try {
     browser = await chromium.launch({headless:true});
     if (shots) mkdirSync(shots,{recursive:true});
+    if (feedbackShots) mkdirSync(feedbackShots,{recursive:true});
     for (const [width,height] of [[390,844],[390,740],[360,800],[844,390],[1440,900]]) {
       for (const theme of ['night','garden']) for (const kind of ['guest','member']) {
         const phone = width !== 1440;
         const member = kind === 'member';
+        const checkFeedback = member && (width === 1440 || width === 390 && height === 844);
         const key = `${width}x${height}-${theme}-${kind}`;
         // #2022: 보관 파일 창을 여는 단계는 올리기 입구가 있을 때의 동작이다. 메뉴와 첫 화면 숫자는 기본값에서도 같다.
         const { ctx,page,errors } = await openShellState(browser,origin,{
@@ -50,10 +55,22 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
           prefs:{displayName:'시험 계정'},extraTrees:[{...fixtureTree(),inbox:true}],stats:{trees:11,moments:42}
         });
         try {
+          if(checkFeedback){
+            const createdAt='2026-12-05T00:00:00Z';
+            await ctx.route('**/api/board/mine',route=>route.fulfill({json:{posts:[{
+              id:1,kind:'opinion',status:'received',body:'시험용 의견',createdAt,
+              replies:[{id:11,body:'시험 답변 하나',createdAt},{id:12,body:'시험 답변 둘',createdAt}],
+            }]}}));
+            await ctx.route('**/api/board/journal/today',route=>route.fulfill({json:{journal:{
+              title:'시험용 사용 일지',body:'시험용 본문',score:3,
+            }}}));
+          }
           const more=page.locator('#mobile-more');
           const menu=page.locator('#header-overflow');
           const avatar=page.locator('#account-avatar');
-          const accountMenu=page.locator('#account-popover');
+          const trigger=phone?more:avatar;
+          const menuId=phone?'header-overflow':member?'account-popover':null;
+          const surface=menuId && page.locator('#'+menuId);
           const frame=page.frameLocator('#view');
           const capture=async (name)=>{if(shots)await page.screenshot({path:`${shots}/${key}-${name}.png`,animations:'disabled'});};
           const count=frame.locator('.home-count-name').filter({hasText:/^모두의 순간$/});
@@ -68,7 +85,7 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             return {name:el.querySelector('.home-count-name').textContent,top,bottom,noticeOverlap};
           }));
           if(phone&&height>=740){
-            const expected=member?['순간','정리 전','모두의 트리','모두의 순간','내 트리','내 공개 트리']:['예시 모두의 트리','모두의 순간'];
+            const expected=member?['순간','모아둔 순간','모두의 트리','모두의 순간','내 트리','내 공개 트리']:['예시 모두의 트리','모두의 순간'];
             assert.deepEqual(stats.map(row=>row.name),expected,key);
             assert.ok(stats.every(row=>row.top>=0&&row.bottom<=height-56),`${key} ${JSON.stringify(stats)}`);
             assert.ok(stats.every(row=>!row.noticeOverlap),`${key} ${JSON.stringify(stats)}`);
@@ -79,11 +96,23 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             await capture('counts');
             await frame.locator('body').evaluate(()=>window.scrollTo(0,0));
           }
-          await more.click();
-          const geometry=await menu.evaluate(e=>{
+          assert.equal(await more.isVisible(),phone,key);
+          if(surface){
+            await trigger.click();
+            await surface.waitFor({state:'visible',timeout:5000});
+          }
+          const shortcuts=surface?.getByRole('group',{name:'도움과 의견',exact:true});
+          const replyBadge=shortcuts?.locator('[data-lt-reply-count]');
+          if(checkFeedback){
+            await replyBadge.waitFor({state:'visible',timeout:5000});
+            assert.equal(await replyBadge.innerText(),'2',key);
+          }
+          const geometry=await page.evaluate(id=>{
+            const e=id && document.getElementById(id);
             const rect=el=>{const r=el.getBoundingClientRect();return {x:r.left,y:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height};};
-            const items=[...e.querySelectorAll('[role=menuitem]')].map(item=>({
-              name:item.querySelector('.lt-fold-account-name')?.textContent||item.textContent.trim(),
+            const items=[...(e?.querySelectorAll('[role=menuitem]') ?? [])].filter(item=>item.getClientRects().length).map(item=>({
+              name:item.querySelector('.lt-fold-account-name,.lt-menu-label>span:first-child')?.textContent||
+                (item.querySelector('[data-lt-reply-count]')?item.firstChild.textContent:item.innerText.trim()),
               ...rect(item),font:parseFloat(getComputedStyle(item).fontSize),
               hit:item.contains(document.elementFromPoint(item.getBoundingClientRect().x+item.offsetWidth/2,item.getBoundingClientRect().y+item.offsetHeight/2))
             }));
@@ -91,46 +120,62 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             const header=[...document.querySelectorAll('.header-actions>button,.account-slot>button,.account-slot>a')]
               .filter(el=>el.checkVisibility({checkVisibilityCSS:true})&&getComputedStyle(el).position!=='fixed')
               .map(el=>({id:el.id,...rect(el)}));
-            return {items,overlap:overlap.length,header,box:rect(e),overflow:document.documentElement.scrollWidth-innerWidth};
-          });
+            return {items,overlap:overlap.length,header,box:e?rect(e):null,overflow:document.documentElement.scrollWidth-innerWidth};
+          },menuId);
           rows.push({key,buttons:geometry.header.map(({id,w,h})=>[id,w,h]),items:geometry.items.length,overlap:geometry.overlap,overflow:geometry.overflow,menu:geometry.box,countBottom:Math.max(...stats.map(s=>s.bottom))});
           assert.equal(geometry.overlap,0,key);
           assert.equal(geometry.overflow,0,key);
           const labels=geometry.items.map(item=>item.name);
           assert.equal(new Set(labels).size,labels.length,key);
-          assert.ok([geometry.box,...geometry.items].every(({x,y,r,b})=>x>=0&&y>=0&&r<=width&&b<=height),key);
           assert.ok(geometry.items.every(({w,h,hit,font})=>w>=44&&h>=44&&hit&&font>=13),`${key} ${JSON.stringify(geometry.items)}`);
           assert.ok(geometry.header.every(({w,h})=>w>=44&&h>=44),key);
+          if(!surface){
+            assert.ok(await page.locator('#account-entry').isVisible(),key);
+            assert.ok(await page.locator('.brand').isVisible(),key);
+            assert.ok(await page.locator('#notices-link').isVisible(),key);
+            assert.deepEqual(errors,[],key);
+            continue;
+          }
+          assert.ok([geometry.box,...geometry.items].every(({x,y,r,b})=>x>=0&&y>=0&&r<=width&&b<=height),key);
+          const quickLabels=[...(member?['내 의견','오늘 사용 일지']:[]),'도움말'];
           if(phone){
             assert.deepEqual(geometry.header.map(({id})=>id),['theme-toggle','mobile-more'],key);
-            assert.deepEqual(labels,[member?'시험 계정':'로그인','첫 화면','둘러보기','서재','트리','보드','책','지도','＋ 순간 추가',
-              ...(member?['내 소식']:[]),'새 소식','공지','의견 보내기','어떻게 쓰나요','시험 보기 꺼짐 · 켜기','개인정보 처리방침','이용약관',...(member?['로그아웃']:[])],key);
-          } else if(member){
-            await avatar.click();
+            assert.deepEqual(labels,[member?'시험 계정':'로그인',...quickLabels,'첫 화면','둘러보기','서재','트리','보드','책','지도','＋ 순간 추가',
+              ...(member?['내 소식']:[]),'새 소식','공지','의견 보내기','시험 보기 꺼짐 · 켜기','개인정보 처리방침','이용약관',...(member?['로그아웃']:[])],key);
+          } else {
+            assert.deepEqual(labels.slice(0,quickLabels.length),quickLabels,key);
+            assert.ok(labels.includes('첫 화면')&&labels.includes('공지'),key);
             assert.equal(await menu.isHidden(),true,key);
-            await accountMenu.waitFor({state:'visible',timeout:5000});
-            const names=(await accountMenu.getByRole('menuitem').allTextContents()).map(s=>s.replace(/\d+$/,'').trim());
-            assert.equal(names.some(name=>labels.includes(name)),false,key);
-            await capture('account');
-            const themeBefore=await page.locator('html').getAttribute('data-lt-theme');
-            await page.locator('#theme-toggle').click();
-            assert.equal(await accountMenu.isHidden(),true,key);
-            assert.equal(await page.locator('html').getAttribute('data-lt-theme'),themeBefore,key);
-            await avatar.click();
-            await page.keyboard.press('Escape');
-            assert.equal(await accountMenu.isHidden(),true,key);
-            await avatar.click();
-            await more.click();
-            assert.equal(await accountMenu.isHidden(),true,key);
           }
-          await capture('menu');
+          assert.equal(await shortcuts.getByRole('menuitem').count(),quickLabels.length,key);
+          const terms=new URL(await surface.getByRole('menuitem',{name:'이용약관',exact:true}).getAttribute('href'));
+          assert.equal(terms.origin+terms.pathname,'https://auth.padiem.net/terms',key);
+          assert.equal(terms.searchParams.get('theme'),theme,key);
+          if(checkFeedback){
+            const news=surface.getByRole('menuitem',{name:/^내 소식/});
+            assert.equal(await news.locator('.lt-menu-note').innerText(),'공감·댓글',key);
+            const notice=phone ? await trigger.getAttribute('aria-label') : await trigger.getAttribute('title');
+            assert.match(notice,/새 답글/,key);
+            const contrast=await scanText(page,{selectors:[
+              '.lt-menu-shortcuts [role=menuitem]', '.lt-menu-shortcuts [data-lt-reply-count]', '.lt-menu-note',
+            ]});
+            assert.equal(contrast.length,5,key);
+            assert.ok(contrast.every(row=>!row.covered&&row.ratio>=4.5),`${key} ${JSON.stringify(contrast)}`);
+            console.log('#2132 '+key+' 대비 '+Math.min(...contrast.map(row=>row.ratio)));
+            if(feedbackShots){
+              const background=await surface.evaluate(item=>getComputedStyle(item).backgroundColor);
+              await page.screenshot({path:`${feedbackShots}/${width}-${theme}-menu.png`,animations:'disabled',
+                mask:[page.locator('#account-email')],maskColor:background});
+            }
+          }
+          await capture(phone?'menu':'account');
           await page.keyboard.press('Escape');
-          assert.equal(await menu.isHidden(),true,key);
-          assert.equal(await more.evaluate(e=>document.activeElement===e),true,key);
-          await more.click();
+          assert.equal(await surface.isHidden(),true,key);
+          assert.equal(await trigger.evaluate(e=>document.activeElement===e),true,key);
+          await trigger.click();
           const themeBefore=await page.locator('html').getAttribute('data-lt-theme');
           await page.locator('#theme-toggle').click();
-          assert.equal(await menu.isHidden(),true,key);
+          assert.equal(await surface.isHidden(),true,key);
           assert.equal(await page.locator('html').getAttribute('data-lt-theme'),themeBefore,key);
           const probe=await frame.locator('body').evaluate(body=>{
             const button=document.createElement('button');button.textContent='시험';
@@ -138,10 +183,31 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             button.onclick=()=>body.dataset.probeClicked='yes';body.append(button);
             return {x:22,y:frameElement.getBoundingClientRect().bottom-22};
           });
-          await more.click();
+          await trigger.click();
           if(phone)await page.touchscreen.tap(probe.x,probe.y);else await page.mouse.click(probe.x,probe.y);
-          assert.equal(await menu.isHidden(),true,key);
+          assert.equal(await surface.isHidden(),true,key);
           assert.equal(await frame.locator('body').getAttribute('data-probe-clicked'),null,key);
+          if(checkFeedback){
+            await trigger.click();
+            await shortcuts.getByRole('menuitem',{name:/^내 의견/}).click();
+            const posts=page.locator('#myposts-panel');
+            await posts.getByText('시험 답변 하나',{exact:true}).waitFor({state:'visible',timeout:5000});
+            assert.equal(await surface.isHidden(),true,key);
+            await posts.locator('[data-close="myposts-panel"]').click();
+            await posts.waitFor({state:'hidden',timeout:5000});
+            await page.waitForFunction(id=>document.activeElement?.id===id,phone?'mobile-more':'account-avatar',{timeout:5000});
+
+            await trigger.click();
+            assert.equal(await replyBadge.isVisible(),false,key);
+            await shortcuts.getByRole('menuitem',{name:'오늘 사용 일지',exact:true}).click();
+            const journal=page.locator('#journal-panel[open]');
+            await journal.waitFor({state:'visible',timeout:5000});
+            assert.equal(await journal.locator('[name="title"]').inputValue(),'시험용 사용 일지',key);
+            assert.equal(await surface.isHidden(),true,key);
+            await journal.getByRole('button',{name:'사용 일지 닫기',exact:true}).click();
+            await journal.waitFor({state:'hidden',timeout:5000});
+            await page.waitForFunction(id=>document.activeElement?.id===id,phone?'mobile-more':'account-avatar',{timeout:5000});
+          }
           if(phone&&member&&width===390&&height===740){
             await more.click();
             await menu.locator('.lt-fold-account').click();
@@ -168,8 +234,7 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
     }
   } finally {
     console.log('#1885 '+JSON.stringify(rows));
-    if(browser)await browser.close();
-    await new Promise(resolve=>server.close(resolve));
+    await closeAll(()=>browser?.close(),()=>closeServer(server));
   }
 });
 

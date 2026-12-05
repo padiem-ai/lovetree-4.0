@@ -1,4 +1,5 @@
 import {createCommunityApi,publicOwnerHandle} from './community-api.mjs';
+import {communityBody} from './panel-templates/community.mjs';
 import {personHash} from './person-route.mjs';
 import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 순간 댓글과 같은 한 벌을 쓴다.
@@ -39,6 +40,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  let visitItem=null;
  let dupTitles=new Set();
  const canHide=writeMember||isMember;
+ if(!dialog.querySelector('#community-search-form')) dialog.querySelector('#community-preview').insertAdjacentHTML('beforebegin',communityBody);
  // #2130: 로그인한 사람의 공개 아이디 — 내 공개 트리 카드에 '내 트리' 표시를 단다. 로그아웃이면 묻지 않는다.
  let ownHandle='',ownHandleAsked=false;
  function askOwnHandle(){

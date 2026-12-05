@@ -401,3 +401,12 @@ html[data-v41-screen=book] :is(#detailIndexBtn)::after{content:"";position:absol
 /* #2081: 방문 서재는 읽기 전용 도구 줄의 안쪽 여백도 처음부터 맞춘다. */
 html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:24px}
 @media(max-width:600px){html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:10px}}
+
+/* #2164: 390 보드 위쪽 '이어 보기'·'더 보기'의 실제 누름 영역을 44×44 이상으로 맞춘다.
+   ::after의 inset은 테두리 안쪽 상자(34px) 기준이라 36px 단추에 -4px를 주면 42px밖에 되지 않았다.
+   두 단추 사이 8px를 넘지 않게 안쪽은 -4px 그대로 두고 바깥쪽·위아래만 넓혀 44×46이 되게 한다. */
+@media(max-width:520px){
+ html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools #cinemaBtn::before,
+ html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools #cinemaBtn::after{inset:-6px -4px -6px -6px}
+ html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-more::after{inset:-6px -6px -6px -4px}
+}

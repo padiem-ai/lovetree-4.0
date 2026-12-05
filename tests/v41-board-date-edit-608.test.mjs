@@ -101,6 +101,14 @@ const cardPos = (frame, id) => frame.evaluate((mid) => {
   return el ? { x: el.offsetLeft, y: el.offsetTop } : null;
 }, id);
 
+// 저장 끝 기다림(고정 시간 없음): 그 저장의 PUT 응답이 도착하고, 나가기 확인을 거는 조건이 모두 풀릴 때까지 상태로 기다린다.
+// 조건 판단은 셸의 beforeunload 리스너가 낸 결과(defaultPrevented)를 그대로 읽는다 — 새 출입구를 열지 않는다.
+const putAnswered = (page) => page.waitForResponse(r => r.request().method() === 'PUT' && r.url().includes('/api/workspace'), { timeout: 15000 });
+async function saveSettled(page, answered) {
+  await answered;
+  await page.waitForFunction(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return !e.defaultPrevented; }, null, { timeout: 10000 });
+}
+
 test('#608 책 경로(editMoment)와 보드 경로(boardSync)가 같은 날짜를 받고, 같은 규칙으로 거른다', async () => {
   let server = { version: 1, trees: [] }, revision = 0;
   const api = {
@@ -151,16 +159,16 @@ test('#608 화면: 날짜를 바꾸면 카드 글·날짜순 자리가 바뀌고
   assert.equal(await page.inputValue('#moment-form [name="date"]'), '2026-01-01', '공용 수정 창이 현재 날짜로 시작한다');
   // 날짜를 바꿔 저장한다.
   await page.fill('#moment-form [name="date"]', '2026-12-31');
+  const answered1 = putAnswered(page);
   await page.locator('#moment-form button[type="submit"]').click();
   await page.waitForFunction(() => !document.getElementById('write-panel').open, null, { timeout: 5000 });
+  await saveSettled(page, answered1);
   // 카드 글이 새 날짜로 바뀐다(책과 같은 dateText 규칙).
   const disp = await frame.evaluate(() => (window.LTTitle && window.LTTitle.formatDisplayDate ? window.LTTitle.formatDisplayDate('2026-12-31') : '2026-12-31'));
   await frame.waitForFunction((d) => document.querySelector('.card[data-id="m1"]')?.textContent.includes(d), disp, { timeout: 5000 });
   // '날짜순' 바둑판: 새 날짜가 가장 최신이므로 m1이 첫 칸(옛 m6 자리)으로 옮겨 앉는다.
   await frame.waitForFunction((want) => { const el = document.querySelector('.card[data-id="m1"]'); return el && el.offsetLeft === want.x && el.offsetTop === want.y; }, firstSlot, { timeout: 8000 });
   // 공용 편집기의 PUT: 같은 순간 ID에 바뀐 날짜가 실린다.
-  const deadline = Date.now() + 8000;
-  while (Date.now() < deadline && puts.length === 0) await page.waitForTimeout(100);
   assert.equal(puts.length, 1, '공용 편집 저장이 PUT를 한 번 보낸다');
   const sent = puts[0].state.trees[0].moments.find((m) => m.id === 'm1');
   assert.equal(sent.date, '2026-12-31', '공용 편집기가 보낸 날짜');
@@ -175,14 +183,14 @@ test('#608 화면: 날짜를 바꾸면 카드 글·날짜순 자리가 바뀌고
   const frameBox = await page.locator('#view').boundingBox();
   from.x += frameBox.x;
   from.y += frameBox.y;
+  const answeredDrag = putAnswered(page);
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
   await page.mouse.move(from.x + 200, from.y, { steps: 12 });
   await page.mouse.up();
-  await page.waitForTimeout(1200);
+  await page.waitForFunction(() => document.getElementById('view')?.contentDocument?.querySelector('[data-board-mode="mine"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 8000 });
   assert.equal(await frame.evaluate(() => document.querySelector('[data-board-mode="mine"]').getAttribute('aria-pressed')), 'true', '끌면 내 배치로 자동 전환한다');
-  const orderDeadline = Date.now() + 10000;
-  while (Date.now() < orderDeadline && puts.length <= 1) await page.waitForTimeout(100);
+  await saveSettled(page, answeredDrag);
   assert.ok(puts.length > 1, '끌기 순서가 저장 경로로 전달된다');
   const dragSync = puts.at(-1).state.trees[0].moments.find(m => m.id === dragId);
   const syncCountBefore = puts.length;
@@ -196,12 +204,11 @@ test('#608 화면: 날짜를 바꾸면 카드 글·날짜순 자리가 바뀌고
   const dragOldDate = tree.moments.find((m) => m.id === dragId).id === 'm1' ? '2026-12-31' : tree.moments.find((m) => m.id === dragId).date;
   assert.equal(await page.inputValue('#moment-form [name="date"]'), dragOldDate, '두 번째 공용 수정 창도 앞서 저장한 날짜로 시작한다');
   await page.fill('#moment-form [name="date"]', '2026-11-30');
+  const answered2 = putAnswered(page);
   await page.locator('#moment-form button[type="submit"]').click();
   await page.waitForFunction(() => !document.getElementById('write-panel').open, null, { timeout: 5000 });
-  await page.waitForTimeout(800);
+  await saveSettled(page, answered2);
   assert.deepEqual(await cardPos(frame, dragId), minePos, "'내 배치'에서는 날짜를 바꿔도 자리가 그대로다");
-  const secondDeadline = Date.now() + 8000;
-  while (Date.now() < secondDeadline && puts.length <= syncCountBefore) await page.waitForTimeout(100);
   assert.ok(puts.length > syncCountBefore, '두 번째 공용 편집 저장이 PUT를 보낸다');
   const sent2 = puts.at(-1).state.trees[0].moments.find((m) => m.id === dragId);
   assert.equal(sent2.date, '2026-11-30', '두 번째 저장의 날짜');
@@ -233,16 +240,16 @@ test('#736 편집 창은 고정 목록에 없는 꼬리표를 지우지 않는�
     await page.waitForSelector('#write-panel[open]', { timeout: 5000 });
   };
   const saveEdit = async () => {
+    const answered = putAnswered(page);
     await page.locator('#moment-form button[type="submit"]').click();
     await page.waitForFunction(() => !document.getElementById('write-panel').open, null, { timeout: 5000 });
+    await saveSettled(page, answered);
   };
 
   // ① 공용 편집기를 저장해도 기존 꼬리표를 지우지 않는다.
   await openEdit();
   const before1 = syncCount();
   await saveEdit();
-  const firstDeadline = Date.now() + 10000;
-  while (Date.now() < firstDeadline && puts.length <= before1) await page.waitForTimeout(100);
   assert.ok(puts.length > before1, '공용 편집 저장이 PUT를 보낸다');
   assert.deepEqual(await lastKeywords(), ['가수:PSY', '첫만남', '노래:Gangnam Style'], '① 저장만 해도 꼬리표가 그대로다');
 
@@ -256,17 +263,17 @@ test('#736 편집 창은 고정 목록에 없는 꼬리표를 지우지 않는�
   await frame.selectOption('#dTags .lt-tagline-kind', '');
   await frame.fill('#dTags .lt-tagline-value', '무대:인기가요 240524');
   const before2 = syncCount();
+  const answered2 = putAnswered(page);
   await frame.click('#dTags .lt-tagline-add');
-  const secondDeadline = Date.now() + 10000;
-  while (Date.now() < secondDeadline && puts.length <= before2) await page.waitForTimeout(100);
+  await saveSettled(page, answered2);
   assert.ok(puts.length > before2, '꼬리표 붙이기가 PUT를 보낸다');
   assert.deepEqual(await lastKeywords(), ['가수:PSY', '첫만남', '노래:Gangnam Style', '무대:인기가요 240524'], '② 원래 것 + 새 것');
 
   // ③ 확정 칩을 빼면 그것만 빠지고, 같은 공용 줄에서 다시 붙인다.
   const before3 = syncCount();
+  const answered3 = putAnswered(page);
   await frame.click('#dTags [data-tag-raw="가수:PSY"]');
-  const thirdDeadline = Date.now() + 10000;
-  while (Date.now() < thirdDeadline && puts.length <= before3) await page.waitForTimeout(100);
+  await saveSettled(page, answered3);
   assert.ok(puts.length > before3, '꼬리표 빼기가 저장을 보낸다');
   assert.deepEqual(await lastKeywords(), ['첫만남', '노래:Gangnam Style', '무대:인기가요 240524'], '③ 직접 지운 것만 빠진다');
   assert.equal(problems.length, 0, `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
@@ -334,9 +341,10 @@ test('#1044 화면: 보드에서 저장한 뒤 셸 모델에 구간·만든 시�
   await frame.waitForSelector('#editMomentBtn', { timeout: 5000 });
   await frame.click('#editMomentBtn');
   await page.waitForSelector('#write-panel[open]', { timeout: 5000 });
+  const answered = putAnswered(page);
   await page.locator('#moment-form button[type="submit"]').click();
-  const deadline = Date.now() + 10000;
-  while (Date.now() < deadline && puts.length <= before) await page.waitForTimeout(100);
+  await page.waitForFunction(() => !document.getElementById('write-panel').open, null, { timeout: 5000 });
+  await saveSettled(page, answered);
   assert.ok(puts.length > before, '공용 편집 저장이 PUT를 보낸다');
   const moments = puts.at(-1).state.trees[0].moments;
   assert.equal(moments.find(m => m.id === 'm1').note, '', '공용 편집기가 보낸 한마디는 빈 채');
@@ -396,5 +404,52 @@ test('#1434 공용 편집 창에서 카드·핀 모양을 저장하고 사진을
   assert.equal(last.pinStyle,'heart');
   assert.equal(last.url,'');
   assert.deepEqual(problems,[]);
+  await context.close();
+});
+
+// #2200: 나가기 확인은 맨 위 문서 하나만 묻는다. 프레임 안에서는 막지 않고, 맨 위 문서가 프레임 변경을 읽어 한 번만 막는다.
+// 이벤트를 직접 보내 그 문서의 나가기 확인 결과(defaultPrevented)를 읽는다 — 실제 이동 없이 같은 조건을 본다.
+const leaveBlocked = (target) => target.evaluate(() => {
+  const e = new Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(e);
+  return e.defaultPrevented;
+});
+
+test('#2200 나가기 확인: 프레임만 바뀌면 맨 위 문서가 막고 프레임은 막지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const tree = chainTree(2);
+  const server = await serve();
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); server.close(); });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const { context, page, frame, problems } = await openShellEditHost(browser, base, tree);
+  // 프레임 안 변경을 흉내 낸다: 프레임이 내놓는 '바뀌었음' 값만 켠다(맨 위 문서가 읽는 값).
+  await frame.evaluate(() => { window.__LT_FRAME_UNSAVED__ = () => true; });
+  assert.equal(await leaveBlocked(page), true, '맨 위 문서가 프레임 변경을 보고 한 번 막는다');
+  assert.equal(await leaveBlocked(frame), false, '프레임 안에서는 나가기 확인을 걸지 않는다');
+  assert.deepEqual(problems, [], `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
+  await context.close();
+});
+
+test('#2200 나가기 확인: 맨 위 문서만 바뀌면 막고, 둘 다 깨끗하면 막지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async (t) => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const tree = chainTree(2);
+  const server = await serve();
+  const browser = await chromium.launch({ headless: true });
+  t.after(async () => { await browser.close(); server.close(); });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const { context, page, frame, problems } = await openShellEditHost(browser, base, tree);
+  assert.equal(await leaveBlocked(page), false, '둘 다 깨끗하면 맨 위 문서도 막지 않는다');
+  assert.equal(await leaveBlocked(frame), false, '둘 다 깨끗하면 프레임도 막지 않는다');
+  // 맨 위 문서 변경: 공용 편집 창에서 날짜만 바꾼다(저장하지 않음).
+  await frame.click('.card[data-id="m1"]');
+  await frame.click('#detailMoreBtn');
+  await frame.waitForSelector('#editMomentBtn', { timeout: 5000 });
+  await frame.click('#editMomentBtn');
+  await page.waitForSelector('#write-panel[open]', { timeout: 5000 });
+  await page.fill('#moment-form [name="date"]', '2026-12-31');
+  assert.equal(await leaveBlocked(page), true, '맨 위 문서만 바뀌면 막는다');
+  assert.equal(await leaveBlocked(frame), false, '맨 위 문서만 바뀌어도 프레임은 막지 않는다');
+  assert.deepEqual(problems, [], `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
   await context.close();
 });

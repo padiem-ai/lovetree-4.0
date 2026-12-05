@@ -1,3 +1,4 @@
+import { networkSource } from './helpers/network-source.mjs';
 // 1.5단계 ①: 관계 지도 두 벌 합치기(#231). views/와 design/views/가 바이트 단위로 같고,
 // 실제 기록 판본 동작(재생 안내)과 예시 판본 동작(경로 재생)이 데이터 상태로 갈리는지 확인한다.
 import test from 'node:test';
@@ -6,7 +7,7 @@ import fs from 'node:fs';
 
 const read = (file) => fs.readFileSync(new URL(`../public/v41/${file}`, import.meta.url), 'utf8');
 // #231 3단계: 화면 고유 스타일·스크립트는 views/network/ 아래 파일이다. 화면+파일을 한 소스로 본다.
-const SERVER = read('views/track56-network.html') + read('views/network/network.css') + read('views/network/network.js');
+const SERVER = read('views/track56-network.html') + read('views/network/network.css') + networkSource();
 const RUNTIME = read('runtime.js');
 
 test('design/views/에 화면 사본이 없다(한 벌만 남았다)', () => {
