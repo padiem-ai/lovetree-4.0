@@ -129,6 +129,7 @@ test('preview is non-mutating and explicit create exposes one projected tree onl
  assert.equal(publicRead.status,200);assert.equal(publicRead.headers['cache-control'],'no-store, max-age=0');
  assert.equal(publicRead.body.tree.id,made.body.share.id,'공개 트리 손잡이는 내부 트리 id가 아니라 공유 id다');
  assert.deepEqual(Object.keys(publicRead.body.share).sort(),['entryMomentId','id','view']);
+ assert.equal(Object.hasOwn(publicRead.body.share,'saveCount'),false,'공개 읽기 응답에 담긴 횟수가 없다');
  assert.deepEqual(Object.keys(publicRead.body.tree).sort(),PUBLIC_TREE_FIELDS.filter(key=>!['coverMode','coverScene','paths'].includes(key)).sort());
  assert.equal(JSON.stringify(publicRead.body).includes(first.id),false,'주인 내부 트리 id는 응답에 없다');
  assert.equal('treeId' in publicRead.body.share,false,'공유 요약에 내부 treeId가 없다');
@@ -344,6 +345,7 @@ test('방문 읽기는 허용 목록과 서재 범위를 지키고 ETag 재검�
  assert.deepEqual(Object.keys(response.body).sort(),['shelf','stats','tree','visit']);
  assert.deepEqual(Object.keys(response.body.stats).sort(),['comments','favored','favorites','hearted','hearts','mine','reactions']);
  assert.deepEqual(Object.keys(response.body.visit).sort(),['aiTester','entryMomentId','momentCount','omittedPrivateMedia','ownerLabel','prefs','shareId','updatedAt','view']);
+ assert.equal(Object.hasOwn(response.body.visit,'saveCount'),false,'방문 요약 응답에 담긴 횟수가 없다');
  assert.equal(response.body.tree.id,shares[0].shareId);
  assert.equal(response.body.visit.ownerLabel,'');
  assert.deepEqual(response.body.visit.prefs,{theme:'garden',dateStyle:'long',titleDisplay:'mine',bookDisplay:'list',shelfView:'shelf',treeChipOrder:[shares[1].shareId,shares[0].shareId]});

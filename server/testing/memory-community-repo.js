@@ -13,7 +13,7 @@ const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 const seoulDay = (value) => new Date(new Date(value).getTime() + KST_OFFSET_MS).toISOString().slice(0, 10);
 const newsLineId = (event) => [seoulDay(event.createdAt), event.kind, event.targetKind, event.shareId, event.momentId || '-'].join('|');
 
-export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,now=()=>new Date().toISOString()}={}){
+export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,hasRealCustomers=false,roleFor=null,isFollowed=null,onBlock=null,saveCounts=null,now=()=>new Date().toISOString()}={}){
  const favorites=new Set(),reactionSet=new Set(),comments=new Map(),reports=new Map(),blocks=new Set(),hiddenShares=new Set(),audits=[],votes=new Map(),viewerHides=new Map();
  // #1098 3단계: 소식은 '언제 남겨졌는지'가 필요하다 — 담기·반응 묶음은 칸만 있으므로 남긴 시각을 곁에 둔다
  // (기존 묶음의 성질은 그대로 — 해제하면 칸과 시각을 함께 없앤다).
@@ -86,6 +86,10 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
    this.queryCount+=1;
    const filtered=[];
    for await(const row of candidates.call(this,productId,viewerSubjectId,sort==='popular',ownerSubjectId,followOnly))filtered.push(row);
+   // #1323: 담긴 횟수는 목록 한 번에 묶어 내려 보낸다 — PostgreSQL 목록 질의와 같은 동작이다.
+   const saveCountsForTrees=saveCounts?.getTreeSaveCountsForTrees
+    ? await saveCounts.getTreeSaveCountsForTrees({productId,keys:filtered.map(row=>({subjectId:row.subjectId,treeId:row.treeId}))})
+    : null;
    const weekCounts=weekSince?await this.weeklyVoteCounts({productId,targetKind:'tree',since:weekSince,until:weekUntil}):{};
    const out=filtered.map(share=>{
     const prefix=key(productId,share.shareId)+'\0';
@@ -97,7 +101,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     const visible=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===share.shareId&&v.status==='visible'&&v.targetKind!=='moment');
     const lastActivityAt=visible.map(v=>v.createdAt).sort(compareTime).at(-1)??share.createdAt;
     const weekFavorites=weekCounts[share.shareId]||0;
-    return {share:copy(share),lastActivityAt,stats:{favorites:[...favorites].filter(v=>v.startsWith(prefix)).length,hearts:heartCount,comments:visible.length,favored:favorites.has(key(productId,share.shareId,viewerSubjectId)),hearted:reactionSet.has(key(productId,share.shareId,viewerSubjectId,'heart')),weeklyFavorites:weekFavorites,reactions,mine}};
+    return {share:copy(share),lastActivityAt,saveCount:saveCountsForTrees?.get(key(share.subjectId,share.treeId))||0,stats:{favorites:[...favorites].filter(v=>v.startsWith(prefix)).length,hearts:heartCount,comments:visible.length,favored:favorites.has(key(productId,share.shareId,viewerSubjectId)),hearted:reactionSet.has(key(productId,share.shareId,viewerSubjectId,'heart')),weeklyFavorites:weekFavorites,reactions,mine}};
    });
    const rankByVotes=sort==='popular'&&weekSince;
    out.sort((a,b)=>{

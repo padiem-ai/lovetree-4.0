@@ -94,11 +94,34 @@ export function createWorkspaceRepo(pool) {
       return new Map(rows.map(row => [row.subject_id, { revision: Number(row.revision), savedAt: iso(row.saved_at), doc: row.doc }]));
     },
 
+    async getTreeSaveCount({ productId, subjectId, treeId }) {
+      try {
+        const { rows } = await pool.query(
+          'SELECT save_count FROM lovetree_tree_save_counts WHERE product_id=$1 AND subject_id=$2 AND tree_id=$3',
+          [productId, subjectId, treeId]
+        );
+        return Number(rows[0]?.save_count ?? 0);
+      } catch (error) {
+        // Migration deployment may lag the application rollout; this read is additive.
+        if (error?.code === '42P01') return 0;
+        throw error;
+      }
+    },
     async commit(input) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
         const outcome = await commit(client, input);
+        if (outcome.status === 'saved' && input.treeSaveCount) {
+          const { subjectId: ownerSubjectId, treeId } = input.treeSaveCount;
+          await client.query(
+            `INSERT INTO lovetree_tree_save_counts (product_id,subject_id,tree_id,save_count,updated_at)
+             VALUES ($1,$2,$3,1,now())
+             ON CONFLICT (product_id,subject_id,tree_id) DO UPDATE
+             SET save_count=lovetree_tree_save_counts.save_count+1, updated_at=now()`,
+            [input.productId, ownerSubjectId, treeId]
+          );
+        }
         if (outcome.status === 'saved' || outcome.status === 'replayed') await client.query('COMMIT');
         else await client.query('ROLLBACK');
         return outcome;

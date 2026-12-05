@@ -28,7 +28,17 @@ export function mountStageInsets(stage) {
     root.style.setProperty('--lt-safe-top', ((caption?.getBoundingClientRect().height || 0) + bannerHeight) + 'px');
     const linkInset=reservesLinks?row.height+parseFloat(win.getComputedStyle(links).bottom):0;
     const countInset=parseFloat(win.getComputedStyle(stage).getPropertyValue('--lt-home-count-inset'))||0;
-    root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset)+'px');
+    // #2213: 방문 담기 막대는 화면 오른쪽 아래에 고정된다. 막대가 보이는 동안에는 그 윗변까지가
+    // 화면의 실제 바닥이므로 안전 여백에 막대가 차지한 아래 띠를 더한다 — 화면 iframe은 그 띠에
+    // 아예 그리지 않고(#stage>iframe padding-bottom), 그 띠에는 터치 장벽(#stage::after)이 깐다.
+    // 막대는 모든 방문 화면에 뜨지만 지부는 서재 마지막 줄 이름이 막대에 덮이는 서재(방문 서재)만
+    // 자리를 비운다(#1780: 보드·책·지도는 이전과 같이 화면 끝까지 쓴다). 보이는 장의 주소로 가른다.
+    const saveBar=doc.querySelector('.visit-tree-save-actions');
+    const saveBarRect=saveBar&&!saveBar.hidden&&saveBar.getClientRects().length?saveBar.getBoundingClientRect():null;
+    const visibleFrame=stage.querySelector('#view:not([hidden])');
+    const onBookshelf=/track32-bookshelf\.html/.test(visibleFrame?.contentWindow?.location?.href||'');
+    const saveInset=saveBarRect&&onBookshelf?Math.max(0,win.innerHeight-saveBarRect.top):0;
+    root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset,saveInset)+'px');
 
     // 안전 영역은 셸에서 계산하고, 각 장은 이 값을 자기 스크롤 끝에서 쓴다.
     const fabEndSpace = '--lt-fab-end-space';
