@@ -1,5 +1,6 @@
 // 공통 검사기(#657) — 아홉 화면 둘레·17 상태 × 폭·테마
 // #1961: v41-screen-audit.test.mjs 를 주제별로 나눈 파일이다 — 시험 본문·단정·기준값은 그대로다.
+import { closeAll, closeServer } from './helpers/close-all.mjs';
 import { auditSeventeenStates } from './helpers/screen-audit-657-states.mjs';
 import './helpers/final-findings-1605-tests.mjs';
 import { test, assert, existsSync, mkdirSync, readFileSync, writeFileSync, join, fileURLToPath, serve, auditPage, failuresOf, roleStyleFn, assertRolePair, assertOutlinePair, createTree, addMoment, observeFrameMatrix, observationTree, observationRoutes, EventEmitter, listenOnSafePort, openHeaderSettings, clickToolbarTreeChoice, treeChoiceExpanded, treeChoiceFocused, chromium, skip, REQUIRE, SCREEN_AUDIT_CAPTURE_DIR, screenAuditCapture, relL, pairContrast, KNOWN, MINE_POSTS, COMMUNITY_CARDS, knownHit, THUMB, VIDEO_TITLE, tree, shareHost, homeHost, graphHost, raiseToast, lowerToast, firstTree, twoMomentTree, fiveMomentTree, graphTree, thumbTree, frameOf, frameUrls, readyFrame, headerEdges, fakeServer } from './helpers/screen-audit-fixtures.mjs';
@@ -13,9 +14,10 @@ test('#657 화면 공통 검사기: 아홉 화면 둘레·스크롤 주인 관�
   const port = Number(process.env.LT_TEST_PORT || 0);
   const server = await serve({}, { port });
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({ headless: true });
-  const started = Date.now();
+  let browser;
   try {
+    browser = await chromium.launch({ headless: true });
+    const started = Date.now();
     const requested = process.env.LT_SCREEN_AUDIT_SCREENS || 'all';
     const groups = {
       home: ['home'], board: ['board'], book: ['book', 'share-guest'],
@@ -92,8 +94,7 @@ test('#657 화면 공통 검사기: 아홉 화면 둘레·스크롤 주인 관�
     writeFileSync(join(outputDir, 'result.json'), JSON.stringify(result, null, 2));
     console.log('#1365 둘레 관측', JSON.stringify(result));
   } finally {
-    await browser.close();
-    await new Promise(resolve => server.close(resolve));
+    await closeAll(() => browser?.close(), () => closeServer(server));
   }
 });
 
@@ -102,7 +103,7 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
   if (skip) assert.fail(`미리보기 검사에서는 건너뜀이 실패다 — ${skip}`);
   const server = await serve({ '/share-host.html': shareHost, '/home-host.html': homeHost, '/graph-host.html': graphHost });
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({ headless: true });
+  let browser;
   const known = [], fresh = [];
   const SIZES = [[1440, 900], [390, 844]];
   // #1080: 조합(테마×폭)을 shard로 나눠 병렬 잡에서 돌린다. shard가 없으면 예전처럼 네 조합 전부.
@@ -150,14 +151,14 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
   };
 
   try {
+    browser = await chromium.launch({ headless: true });
     // 두 조합씩 나란히(같은 브라우저의 다른 문맥) — 잡 시간을 지키기 위해서다.
     for (let i = 0; i < COMBOS.length; i += 2) {
       const pairs = await Promise.all(COMBOS.slice(i, i + 2).map(([size, theme]) => runCombo(size, theme)));
       for (const rows of pairs) for (const row of rows) (knownHit(row.항목, row.줄) ? known : fresh).push(row);
     }
   } finally {
-    await browser.close();
-    server.close();
+    await closeAll(() => browser?.close(), () => closeServer(server));
   }
   if (known.length) console.log(`#657 알려진 문제(${known.length}건 — KNOWN 목록에 있다, 기준 그대로):\n` + known.map((r) => '  ' + r.줄).join('\n'));
   assert.deepEqual(fresh, [], `알려진 문제 밖의 새 화면 실패 ${fresh.length}건:\n` + fresh.map((r) => '  ' + r.줄).join('\n'));
