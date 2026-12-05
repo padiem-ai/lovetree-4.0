@@ -147,4 +147,36 @@ export function withStoredMomentSources(trees, sources) {
   });
 }
 
+// #2159: 트리 출처도 같은 규칙으로 지킨다 — 저장된 트리 id의 출처를 저장 요청의 같은 트리에 다시 붙인다.
+// 붙이는 값은 도메인 검증과 같은 모양(handle 형식·title 길이)으로 맞춘다.
+export function storedTreeSourcesOf(trees) {
+  const sources = new Map();
+  for (const tree of Array.isArray(trees) ? trees : []) {
+    const source = tree?.visitSource;
+    if (!source || typeof tree.id !== 'string' || sources.has(tree.id)) continue;
+    if (typeof source.shareId === 'string' && SHARE_ID.test(source.shareId)) {
+      const handle = typeof source.handle === 'string' && /^[A-Za-z0-9_]{3,20}$/.test(source.handle) ? source.handle : '';
+      const title = typeof source.title === 'string' ? source.title.slice(0, 100) : '';
+      sources.set(tree.id, { shareId: source.shareId, handle, title });
+    }
+  }
+  return sources;
+}
+
+export function withStoredTreeSources(trees, sources) {
+  if (!sources.size) return trees;
+  return trees.map(tree => sources.has(tree?.id) ? { ...tree, visitSource: sources.get(tree.id) } : tree);
+}
+
+// #2159: 복사한 순간은 화면이 출처를 보내지 않아도 원본(copiedFrom)의 출처를 서버가 찾아 붙인다.
+// 원본 id가 저장문서에 없으면 붙이지 않고, 이미 출처가 있는 순간은 건드리지 않는다.
+export function withCopiedMomentSources(trees, sources) {
+  if (!sources.size) return trees;
+  const attach = moment => !moment?.visitSource && typeof moment?.copiedFrom === 'string' && sources.has(moment.copiedFrom);
+  return trees.map(tree => {
+    if (!Array.isArray(tree?.moments) || !tree.moments.some(attach)) return tree;
+    return { ...tree, moments: tree.moments.map(moment => attach(moment) ? { ...moment, visitSource: sources.get(moment.copiedFrom) } : moment) };
+  });
+}
+
 export const normalizedPrefsOf = doc => normalizePrefs(doc?.prefs);
