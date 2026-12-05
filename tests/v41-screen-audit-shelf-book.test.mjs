@@ -479,6 +479,8 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
   // 같은 가수·같은 사진 구도로 차이를 제목에서 읽는다. 실제 인물 자료가 아닌 시험용 그림이다.
   const thumb='<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180"><defs><linearGradient id="b" x2="1" y2="1"><stop stop-color="#31234f"/><stop offset="1" stop-color="#ae759f"/></linearGradient></defs><path fill="url(#b)" d="M0 0h320v180H0z"/><circle cx="160" cy="58" r="34" fill="#e5b5a3"/><path d="M126 57q-10-52 36-48 47 3 32 54l-13-26-26-13-20 24z" fill="#241b2a"/><path d="M90 180q4-88 70-86t70 86" fill="#23263d"/><path d="M151 103l9 25 9-25" fill="#eee"/><path d="M190 91l33 53" stroke="#b8b7ce" stroke-width="7" stroke-linecap="round"/></svg>';
   const results=[];
+  // #2203: outer 소스 목록은 실패 메시지에만 붙인다. 통과할 때는 로그를 늘리지 않는다.
+  const outerTop=new Map();
   let browser;
   try{
     browser=await chromium.launch({headless:true,args:['--lt-cover-thumb-2017']});
@@ -488,7 +490,7 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
         try{
           await ctx.addInitScript(theme=>{
             localStorage.setItem('lt41.theme',theme);localStorage.setItem('lt41.shelfView','shelf');localStorage.setItem('lt41.tips.firstTree','1');
-            window.__shifts=[];new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)window.__shifts.push({value:e.value,time:e.startTime,src:(e.sources||[]).slice(0,3).map(s=>({node:s.node?s.node.nodeName+(typeof s.node.className==='string'&&s.node.className.trim()?'.'+s.node.className.trim().split(/\s+/)[0]:'')+(s.node.textContent&&s.node.textContent.trim()?':'+s.node.textContent.trim().slice(0,16):''):'?',from:[s.previousRect.x,s.previousRect.y,s.previousRect.width,s.previousRect.height],to:[s.currentRect.x,s.currentRect.y,s.currentRect.width,s.currentRect.height]}))});}).observe({type:'layout-shift',buffered:true});
+            window.__shifts=[];new PerformanceObserver(list=>{for(const e of list.getEntries())if(!e.hadRecentInput)window.__shifts.push({value:e.value,time:e.startTime,src:(e.sources||[]).slice(0,3).map(s=>({node:s.node?s.node.nodeName+(typeof s.node.className==='string'&&s.node.className.trim()?'.'+s.node.className.trim().split(/\s+/)[0]:'')+(s.node.textContent&&s.node.textContent.trim()?':'+s.node.textContent.trim().slice(0,20):''):'?',from:[s.previousRect.x,s.previousRect.y,s.previousRect.width,s.previousRect.height],to:[s.currentRect.x,s.currentRect.y,s.currentRect.width,s.currentRect.height]}))});}).observe({type:'layout-shift',buffered:true});
           },theme);
           await ctx.route('**/*',async route=>{
             const u=new URL(route.request().url());
@@ -511,7 +513,9 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
           await frame.evaluate(()=>document.fonts.ready);
           await frame.waitForFunction(()=>[...document.querySelectorAll('#shelfRail .book-cover-media')].every(img=>img.complete||!img.getBoundingClientRect().width),null,{timeout:12000});
           await page.waitForFunction(()=>performance.now()>=5000,null,{timeout:10000});
-          const outer=await page.evaluate(()=>window.__shifts.filter(e=>e.time<=5000).reduce((n,e)=>n+e.value,0));
+          // 기준과 재는 범위(0~5초 페이지 전체)는 그대로다. 소스는 움직인 큰 순 여덟 개만 남긴다.
+          const shift=await page.evaluate(()=>{const xs=window.__shifts.filter(e=>e.time<=5000);return {outer:xs.reduce((n,e)=>n+e.value,0),top:xs.slice().sort((a,b)=>b.value-a.value).slice(0,8).map(e=>({value:+e.value.toPrecision(2),time:Math.round(e.time),nodes:e.src.map(s=>s.node)}))};});
+          const outer=shift.outer;outerTop.set([owner,width,theme,i].join('|'),shift.top);
           const shape=await frame.evaluate(()=>{
             const luminance=rgb=>{const c=rgb.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2];};
             const rgba=s=>{const a=s.match(/[\d.]+/g)?.map(Number)||[];const k=s.startsWith('color(srgb')?255:1;return [(a[0]||0)*k,(a[1]||0)*k,(a[2]||0)*k,a[3]??1];};
@@ -580,7 +584,8 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
       // #2017: 글꼴이 늦게 와도 검색칸 폭이 바뀌지 않는다. 남은 자리 단추의 흔들림은 위 FONT_2017 줄에 숫자로 남긴다.
       for(const key of ['search','input'])if(r.fontStability.delta[key]!=null)assert.ok(r.fontStability.delta[key]<=0.5,`${r.owner} ${r.width} ${r.theme}: 글꼴이 바뀔 때 ${key} 폭이 ${r.fontStability.delta[key]}px 움직인다 `+JSON.stringify(r.fontStability));
       if(r.pixelContrast)assert.ok(r.pixelContrast.every(c=>c.ratio!==null&&c.ratio>=4.5),JSON.stringify(r.pixelContrast));
-      assert.ok(r.outer<.01&&r.inner<.01,JSON.stringify({owner:r.owner,width:r.width,theme:r.theme,i:r.i,outer:r.outer,inner:r.inner,innerSources:r.innerSources||[]}));
+      const top=r.outer<.01?'':'\n움직임 큰 순 (0~5초, 최대 8개):\n'+(outerTop.get([r.owner,r.width,r.theme,r.i].join('|'))||[]).map(e=>`  ${e.value} @${e.time}ms ${e.nodes.join(' | ')||'(소스 없음)'}`).join('\n')||'  (움직임 없음)';
+      assert.ok(r.outer<.01&&r.inner<.01,JSON.stringify({owner:r.owner,width:r.width,theme:r.theme,i:r.i,outer:r.outer,inner:r.inner,innerSources:r.innerSources||[]})+top);
       assert.deepEqual(r.errors,[]);
     }
   }finally{await closeAll(()=>browser?.close(),()=>closeServer(server));}
