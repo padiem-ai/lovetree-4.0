@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
-const source = readFileSync(new URL('../tools/postdeploy/postdeploy.mjs', import.meta.url), 'utf8');
-const argsSource = source.slice(source.indexOf('function parseArgs(argv) {'), source.indexOf('\nconst checks ='));
-const launchSource = source.slice(source.indexOf('async function launch(opts) {'), source.indexOf('\nfunction wireConsole('));
+const cli = readFileSync(new URL('../tools/postdeploy/cli.mjs', import.meta.url), 'utf8');
+const browser = readFileSync(new URL('../tools/postdeploy/browser-runtime.mjs', import.meta.url), 'utf8');
+const argsSource = cli.slice(cli.indexOf('function parseArgs(argv) {'));
+const launchSource = browser.slice(browser.indexOf('async function launch(opts) {'), browser.indexOf('\nconst VISIBLE_VIEW_EXPR'));
 
 function options(args) {
   const context = {

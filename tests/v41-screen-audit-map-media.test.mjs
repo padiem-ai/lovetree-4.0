@@ -110,8 +110,9 @@ test('#1489 도구 줄: 다섯 화면 위끝 차 0px·누름 44px 이상·긴 �
         assert.ok(value.choiceRight - 0 <= (width === 390 ? 260 : 450), tag + ' 긴 이름이 트리 고르기 칸을 넓힌다: 오른쪽 끝 ' + value.choiceRight);
         assert.equal(value.overflowX, 0, tag + ' 가로 넘침');
         // 고른 상태(aria-pressed=true)의 올림 테두리 — 마우스를 올리면 테두리 색이 바뀐다.
-        if (value.pressed === 'true' && await frame.locator('button.lt-toolbar-tree-choice').isEnabled()) {
-          const pick = frame.locator('button.lt-toolbar-tree-choice');
+        // #2134: 펼친 책(서재 리더) 머리줄에도 같은 클래스 단추가 있으므로 도구 줄 쪽을 가리킨다.
+        if (value.pressed === 'true' && await frame.locator('.lt-screen-toolbar button.lt-toolbar-tree-choice').isEnabled()) {
+          const pick = frame.locator('.lt-screen-toolbar button.lt-toolbar-tree-choice');
           await page.mouse.move(2, 400);
           await page.waitForTimeout(300);
           const idle = await pick.evaluate((b) => getComputedStyle(b).boxShadow);
@@ -533,6 +534,8 @@ test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변
           await stylesheet.waitFor({ state: 'attached', timeout: 10000 });
           assert.equal(await stylesheet.evaluate(link => !!link.sheet), false, '둘러보기 스타일 응답 대기 중');
           assert.equal(await page.locator('#community-panel[open]').count(), 0, '둘러보기 화면은 스타일이 붙은 뒤 열린다');
+          // #1924: 창 내용은 창을 열 때 붙는다 — 탭이 붙기를 기다린 뒤 모양을 잰다(기다리는 값은 그대로다).
+          await page.waitForFunction(() => !!document.getElementById('community-tab-trees'), null, { timeout: 10000 });
           const early = await readTabs();
           assert.ok(early.looks[tabs[0]] && early.looks[tabs[1]], '응답 대기 중에도 두 탭의 모양을 확인한다');
           assertOutlinePair(assert, pairs, label + '·둘러보기 스타일 응답 전', early.vars, early.looks[tabs[0]], early.looks[tabs[1]]);

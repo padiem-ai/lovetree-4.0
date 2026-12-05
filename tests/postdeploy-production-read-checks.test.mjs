@@ -19,7 +19,8 @@ import {
 } from '../tools/postdeploy/community-preview.mjs';
 const HEADER = readFileSync(new URL('../public/v41/shell/header.mjs', import.meta.url), 'utf8');
 
-const TOOL = readFileSync(new URL('../tools/postdeploy/postdeploy.mjs', import.meta.url), 'utf8');
+const COMMUNITY = readFileSync(new URL('../tools/postdeploy/community-screen.mjs', import.meta.url), 'utf8');
+const TOOL = [COMMUNITY, readFileSync(new URL('../tools/postdeploy/postdeploy.mjs', import.meta.url), 'utf8')].join('\n');
 const PANEL = readFileSync(new URL('../public/v41/community-panel.mjs', import.meta.url), 'utf8');
 const STAGE_LOADING = readFileSync(new URL('../public/v41/shell/stage-loading.mjs', import.meta.url), 'utf8');
 
@@ -73,7 +74,7 @@ test('카드 수: 태그가 아니라 #community-list 안의 .community-card 를
   // 옛 선택자(article)가 도구에 남아 있지 않고, 기다림은 기한 있는 도우미를 쓴다.
   assert.doesNotMatch(TOOL, /article\.community-card/);
   assert.match(TOOL, /const waited = await waitForCommunityCards\(page, \{ timeout: opts\.timeout \}\);/);
-  const OPEN_COMMUNITY = TOOL.slice(TOOL.indexOf('async function openCommunity'), TOOL.indexOf('async function readCommunity'));
+  const OPEN_COMMUNITY = COMMUNITY.slice(COMMUNITY.indexOf('async function openCommunity'), COMMUNITY.indexOf('async function readCommunity'));
   assert.doesNotMatch(OPEN_COMMUNITY, /sleep\(/, '대화상자를 연 뒤 고정 대기로 버티지 않는다');
 });
 
@@ -179,7 +180,7 @@ test('반응 7종: 카드가 아니라 카드를 연 미리보기에서 센다',
   // 미리보기가 닫혀 있으면 아무것도 세지 않는다.
   assert.equal(previewState({ open: false }).open, false);
   // 흐름: 카드 하나를 눌러 열고 → 칩을 펼쳐 기한 안에서 기다리고 → 닫는다. 반응은 누르지 않는다.
-  const READ = TOOL.slice(TOOL.indexOf('async function readPreviewReactions'), TOOL.indexOf('async function checkCommunity'));
+  const READ = COMMUNITY.slice(COMMUNITY.indexOf('async function readPreviewReactions'));
   assert.match(READ, /clickSmart\(page, COMMUNITY_PREVIEW_CARD\)/);
   // #1443 3단계: 카드는 방문 화면(#visit/…)으로 가고, 그 화면의 '댓글·반응' 단추가 창을 연다.
   assert.equal(COMMUNITY_VISIT_SOCIAL, '#lt-visitor-social');
