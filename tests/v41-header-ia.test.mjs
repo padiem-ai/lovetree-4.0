@@ -1,5 +1,6 @@
 import { openHeaderSettings } from './helpers/shell-states.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
+import { closeAll, closeServer } from './helpers/close-all.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -15,6 +16,16 @@ import {homePresentation} from '../v41/home-presentation.js';
 import {createHomeActions} from '../v41/home-actions.js';
 
 const readSource = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+
+// #2143: 시험에 CPU를 4배 느리게 하는 요령 — LT_HEADER_IA_CPU=4일 때만 켠다(평소 시험은 그대로).
+// 첫 페이지에 걸어야 그 페이지부터 느려진다 — 새 창을 extra로 열면 그 창만 느려진다.
+const CPU_THROTTLE_644 = Number(process.env.LT_HEADER_IA_CPU || 0);
+async function throttle644(context, page) {
+  if (!CPU_THROTTLE_644) return null;
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE_644 });
+  return cdp;
+}
 
 // 2026-11-07 상단 메뉴 재구성: 로그인/로그아웃 상태별 계정 표시와 트리 유무별 트리 선택 문구.
 
@@ -497,6 +508,7 @@ test('이슈 644 화면(390·정원): 충돌 띠가 좁은 화면에서 넘치�
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const p1 = await context.newPage();
+    await throttle644(context, p1);
     await p1.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
     await waitSynced644(p1);
     await p1.evaluate(() => localStorage.setItem('lt41.theme', 'garden'));
@@ -554,6 +566,9 @@ test('이슈 644 화면(390·정원): 충돌 띠가 좁은 화면에서 넘치�
     await p1.evaluate(() => localStorage.removeItem('lt41.theme'));
     await p1.reload({ waitUntil: 'load' });
     await waitSynced644(p1);
+    // #2143: 아바타가 보인다고 화면이 밤으로 다시 그려진 것은 아니다 — 테마가 밤이고
+    // 토스트 글자색도 밤 색일 때까지 기다린다(기다리는 시간 값은 그대로 둔다).
+    await p1.waitForFunction(() => !document.documentElement.getAttribute('data-lt-theme') && getComputedStyle(document.getElementById('toast')).color === 'rgb(245, 241, 233)', null, { timeout: 20000 });
     assert.equal(await p1.evaluate(() => getComputedStyle(document.getElementById('toast')).color), 'rgb(245, 241, 233)', '밤 토스트 글자(390)는 그대로다');
     await p1.evaluate(() => document.querySelector('[data-view="track58-pinboard.html"]').click());
     await p1.waitForFunction(() => [...document.querySelectorAll('iframe')].some(f => /track58-pinboard/.test(f.contentWindow?.location?.href || '')), null, { timeout: 20000 });
@@ -875,13 +890,14 @@ test('이슈 905 화면(1440): 자동 저장 성공은 알림이 없고, 저장 
 });
 
 // 이슈 185 후속(상단 계정 메뉴 흰 띠): 칩 모양 규칙이 판 안 단추까지 내려가 줄마다 뒤를 흐리게 하던 문제.
-// 화면에서 잰다 — 판 안 단추는 backdrop-filter none, 상단 칩은 blur(8px) 유지.
-test('#185 후속 화면(1440): 계정 메뉴 안 단추는 backdrop-filter가 없고 상단 칩은 blur를 유지한다', { skip: REQUIRE_644 ? false : skip644, timeout: 300000 }, async () => {
+// 열린 메뉴 단추와 상단 단추의 계산값을 잰다.
+test('#185 후속 화면(1440): 계정 메뉴 안 단추와 상단 단추에 뒤 배경 흐림이 없다', { skip: REQUIRE_644 ? false : skip644, timeout: 300000 }, async () => {
   if (skip644) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip644}`);
   const { server } = await serve644();
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await pwChromium644.launch({ headless: true });
+  let browser;
   try {
+    browser = await pwChromium644.launch({ headless: true });
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
@@ -898,10 +914,9 @@ test('#185 후속 화면(1440): 계정 메뉴 안 단추는 backdrop-filter가 �
     });
     assert.ok(bf.menu.length >= 6, `계정 메뉴 단추가 열려 있다(${bf.menu.length}개)`);
     assert.deepEqual([...new Set(bf.menu.map((b) => b.bf))], ['none'], `메뉴 안 모든 단추 backdrop-filter none(${JSON.stringify(bf.menu)})`);
-    assert.deepEqual([...new Set(bf.chips.map((b) => b.bf))], ['blur(8px)'], `상단 칩은 blur(8px)를 유지한다(${JSON.stringify(bf.chips)})`);
+    assert.deepEqual([...new Set(bf.chips.map((b) => b.bf))], ['none'], `상단 단추 backdrop-filter none(${JSON.stringify(bf.chips)})`);
   } finally {
-    await browser.close();
-    server.close();
+    await closeAll(() => browser?.close(), () => closeServer(server));
   }
 });
 

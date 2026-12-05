@@ -1,5 +1,18 @@
 // 필요할 때 창 모듈을 불러오는 프록시.
 
+export function loadOnce(load){
+  let pending;
+  return ()=>pending??=Promise.resolve().then(load).catch(error=>{
+    pending=undefined;
+    throw error;
+  });
+}
+
+export function warmOnIntent(button,load){
+  const warm=()=>{void load().catch(()=>{});};
+  button?.addEventListener?.('pointerenter',warm);
+  button?.addEventListener?.('focus',warm);
+}
 
 export function createLazyPanel(ctx){
   // #1026 E 2단계(A-06): 창을 열 때만 쓰는 모듈은 그때 받는다. 지연 프록시는 첫 메서드 호출에 모듈을

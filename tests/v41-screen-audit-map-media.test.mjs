@@ -110,8 +110,9 @@ test('#1489 도구 줄: 다섯 화면 위끝 차 0px·누름 44px 이상·긴 �
         assert.ok(value.choiceRight - 0 <= (width === 390 ? 260 : 450), tag + ' 긴 이름이 트리 고르기 칸을 넓힌다: 오른쪽 끝 ' + value.choiceRight);
         assert.equal(value.overflowX, 0, tag + ' 가로 넘침');
         // 고른 상태(aria-pressed=true)의 올림 테두리 — 마우스를 올리면 테두리 색이 바뀐다.
-        if (value.pressed === 'true' && await frame.locator('button.lt-toolbar-tree-choice').isEnabled()) {
-          const pick = frame.locator('button.lt-toolbar-tree-choice');
+        // #2134: 펼친 책(서재 리더) 머리줄에도 같은 클래스 단추가 있으므로 도구 줄 쪽을 가리킨다.
+        if (value.pressed === 'true' && await frame.locator('.lt-screen-toolbar button.lt-toolbar-tree-choice').isEnabled()) {
+          const pick = frame.locator('.lt-screen-toolbar button.lt-toolbar-tree-choice');
           await page.mouse.move(2, 400);
           await page.waitForTimeout(300);
           const idle = await pick.evaluate((b) => getComputedStyle(b).boxShadow);
@@ -460,8 +461,9 @@ test('#1084 세로 영상 첫 화면의 미디어 칸에는 회색 여백이 없
 
 test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변수·글자 대비 4.5:1(390·1440 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
   if (skip) assert.fail(skip);
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
   const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({ headless: true });
+  let browser;
   const mk = (i) => ({ subject: '화면 확인', title: '순간 ' + i, note: '기록', emotion: '설렘', date: '2026-11-01', url: '' });
   let data = createTree(mk(1), '2026-11-01T00:00:00.000Z');
   for (let i = 2; i <= 4; i++) data = addMoment(data, mk(i), data.moments[0].id, '2026-11-01T00:00:00.000Z');
@@ -475,14 +477,18 @@ test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변
   const roleFn = roleStyleFn.toString();
   const pairs = [];
   try {
+    browser = await chromium.launch({ headless: true });
     for (const width of [390, 1440]) for (const theme of ['night', 'garden']) {
       const ctx = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 } });
       await ctx.addInitScript(({ theme, id }) => {
         localStorage.setItem('lt41.theme', theme);
         try { } catch {}
       }, { theme, id: data.id });
-      await ctx.route('**/*', (route) => {
+      let releaseStyle = () => {};
+      const styleGate = width === 390 && theme === 'night' ? new Promise(resolve => { releaseStyle = resolve; }) : null;
+      await ctx.route('**/*', async route => {
         const u = new URL(route.request().url());
+        if (styleGate && u.pathname === '/v41/community.css') await styleGate;
         if (u.origin !== base) return route.abort();
         if (u.pathname === '/api/workspace') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) });
         if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' });
@@ -510,8 +516,26 @@ test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변
         assertRolePair(assert, pairs, label + '·공유 감상', share.vars, share.looks['#share-steps li[data-state="current"]'], share.looks['#share-steps li[data-state="todo"]'], '--lt-role-line');
         await page.evaluate(() => document.getElementById('share-panel').close());
         if (width === 390) { await page.locator('#mobile-more').click(); await page.locator('#header-overflow button.lt-discover-item').click(); } else await page.locator('#community-menu').click();
-        const explore = await page.evaluate(new Function('selectors', 'return (' + roleFn + ')(selectors);'), ['#community-tab-trees', '#community-tab-moments']);
-        assertOutlinePair(assert, pairs, label + '·둘러보기', explore.vars, explore.looks['#community-tab-trees'], explore.looks['#community-tab-moments']);
+        const tabs = ['#community-tab-trees', '#community-tab-moments'];
+        const readTabs = () => page.evaluate(new Function('selectors', 'return (' + roleFn + ')(selectors);'), tabs);
+        if (styleGate) {
+          const stylesheet = page.locator('#lt-community-style');
+          await stylesheet.waitFor({ state: 'attached', timeout: 10000 });
+          assert.equal(await stylesheet.evaluate(link => !!link.sheet), false, '둘러보기 스타일 응답 대기 중');
+          assert.equal(await page.locator('#community-panel[open]').count(), 0, '둘러보기 화면은 스타일이 붙은 뒤 열린다');
+          // #1924: 창 내용은 창을 열 때 붙는다 — 탭이 붙기를 기다린 뒤 모양을 잰다(기다리는 값은 그대로다).
+          await page.waitForFunction(() => !!document.getElementById('community-tab-trees'), null, { timeout: 10000 });
+          const early = await readTabs();
+          assert.ok(early.looks[tabs[0]] && early.looks[tabs[1]], '응답 대기 중에도 두 탭의 모양을 확인한다');
+          assertOutlinePair(assert, pairs, label + '·둘러보기 스타일 응답 전', early.vars, early.looks[tabs[0]], early.looks[tabs[1]]);
+          releaseStyle();
+        }
+        await page.locator('#community-panel[open] #community-tab-trees').waitFor({ state: 'visible', timeout: 10000 });
+        const explore = await readTabs();
+        assertOutlinePair(assert, pairs, label + '·둘러보기', explore.vars, explore.looks[tabs[0]], explore.looks[tabs[1]]);
+        if (styleGate && process.env.LT_SCREEN_AUDIT_1362_SHOT === '1') {
+          await page.screenshot({ path: screenAuditCapture('1362-explore-390-night.png'), animations: 'disabled' });
+        }
         // #1942 9번(CTO 확정 나안): [순간]을 골라도 같은 '금테 한 줄'·같은 크기다(순간 보기만 금색 채움 88×48이었다).
         const tabSize = () => page.evaluate(() => ['community-tab-trees', 'community-tab-moments'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
         const treesSize = await tabSize();
@@ -522,9 +546,12 @@ test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변
         assertOutlinePair(assert, pairs, label + '·둘러보기 순간', moments.vars, moments.looks['#community-tab-moments'], moments.looks['#community-tab-trees']);
         const momentsSize = await tabSize();
         assert.deepEqual(momentsSize, treesSize, label + ': 둘러보기 탭 크기는 두 보기에서 같다 ' + JSON.stringify({ treesSize, momentsSize }));
-      } finally { await ctx.close(); }
+      } finally {
+        releaseStyle();
+        await closeAll(() => ctx.close());
+      }
     }
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser?.close(), () => closeServer(server)); }
   assert.ok(pairs.length >= 24, `역할 색 검사 24쌓 — 실제 ${pairs.length}`);
 });
 

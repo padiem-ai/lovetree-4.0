@@ -1,4 +1,5 @@
 import {createCommunityApi,publicOwnerHandle} from './community-api.mjs';
+import {communityBody} from './panel-templates/community.mjs';
 import {personHash} from './person-route.mjs';
 import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 순간 댓글과 같은 한 벌을 쓴다.
@@ -18,6 +19,7 @@ import {localDateOnly} from './local-date.mjs';
 import {POPULAR_STAGE_TITLE,POPULAR_STAGE_WEEK_LABEL,publicStageCount,stageVoteLabel,stageVoteNotice,stageMomentTitle,readStage,toggleStage} from './community-stages.mjs';
 // #1025: [순간] 탭 — 공개 세로 순간 숏츠 보기(서버 조회·세로 판정은 기존 한 벌 재사용).
 import {shellViewReady} from './shell/view-ready.mjs';
+import {watchCommunityShare} from './shell/community-screen.mjs';
 import {mountMoments} from './community-moments.mjs';
 import {createViewerHide,ensureViewerHideMember} from './community-viewer-hide.mjs';
 import {createExploreLayers} from './community-history.mjs';
@@ -30,19 +32,26 @@ const MY_ARTISTS_KEY='lt41.myArtists';
 const el=(tag,className,text)=>{const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;return node;};
 // 셸이 낯선 주소를 #home으로 바꾸기 전에(module import 시점) 직접 들어온 주소를 기억한다(#1025).
 const hashNow=()=>typeof location!=='undefined'?(location.hash||''):'';
-// #1356: 공유 트리 화면에서 들어온 경우 그 트리 아이디를 기억해 '이 트리만' 칩을 보여 준다.
-// 모듈을 읽는 시점에는 대화 상자가 없을 수도 있으므로 문자열만 기억하고, 대화 상자는 부른 뒤에만 본다.
-let rememberedShareId='';
-const rememberShare=()=>{const match=/^#(?:share|visit)\/([^/?]+)/.exec(hashNow());if(match)rememberedShareId=decodeURIComponent(match[1]);};
-rememberShare();
-if(typeof window!=='undefined'&&window.addEventListener)window.addEventListener('hashchange',rememberShare);
 const momentsHash=()=>{const match=/^#explore\/moments(?:\?(.*))?$/.exec(hashNow());if(!match)return null;const query=new URLSearchParams(match[1]||'');return {scope:query.get('scope')||'all',share:query.get('share')||'',moment:query.get('moment')||'',explicit:query.has('scope')||query.has('share'),artist:query.get('artist')||'',explicitArtist:query.has('artist')};};
 // #1843: 트리 둘러보기의 공개 주인 조건은 주소를 기준으로 한다.
 const ownerHash=()=>{const match=/^#explore(?:\?(.*))?$/.exec(hashNow());return match?String(new URLSearchParams(match[1]||'').get('owner')||'').trim().toLowerCase():'';};
 const followHash=()=>/^#explore\?/.test(hashNow())&&new URLSearchParams(hashNow().split('?')[1]).get('scope')==='follow';
-export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,onAddToTree,onOpenOwnMoment=null,onVisitTree=null,visitSave=null,notify,memberLogin,isMember=()=>false,requireLogin=null,writeMember=null,communityFollows=null}){
+export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareOwn,hasOwnTree,getDateStyle,onAddToTree,onOpenOwnMoment=null,onVisitTree=null,visitSave=null,notify,memberLogin,isMember=()=>false,requireLogin=null,writeMember=null,communityFollows=null,getShareContext=watchCommunityShare()}){
  let visitItem=null;
+ let dupTitles=new Set();
  const canHide=writeMember||isMember;
+ if(!dialog.querySelector('#community-search-form')) dialog.querySelector('#community-preview').insertAdjacentHTML('beforebegin',communityBody);
+ // #2130: 로그인한 사람의 공개 아이디 — 내 공개 트리 카드에 '내 트리' 표시를 단다. 로그아웃이면 묻지 않는다.
+ let ownHandle='',ownHandleAsked=false;
+ function askOwnHandle(){
+  if(ownHandleAsked||!(typeof communityFollows?.ownHandle==='function'&&communityFollows.isMember()))return;
+  ownHandleAsked=true;
+  void Promise.resolve(communityFollows.ownHandle()).then(handle=>{
+   if(typeof handle==='string'&&handle&&handle!==ownHandle){ownHandle=handle;render();}
+  }).catch(()=>{});
+ }
+ // #2130: 로그인이 늦게 확인되어도 표시가 붙게 — 보는 사람이 바뀌면 다시 묻는다.
+ communityFollows?.onChange?.(kind=>{if(kind==='viewer'){ownHandle='';ownHandleAsked=false;askOwnHandle();}});
  const api=createCommunityApi({requireLogin,isMember:canHide}),form=dialog.querySelector('#community-search-form'),query=dialog.querySelector('#community-query'),list=dialog.querySelector('#community-list'),feedback=dialog.querySelector('#community-feedback'),more=dialog.querySelector('#community-more'),preview=dialog.querySelector('#community-preview'),sortSelect=dialog.querySelector('#community-sort');
  // #1025: [트리] [순간] 탭 — 주소 #explore/moments 는 새로고침·공유로 유지한다.
  const treeTab=dialog.querySelector('#community-tab-trees'),momentsTab=dialog.querySelector('#community-tab-moments');
@@ -146,7 +155,7 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  let exploreReady;
  const painted = (tab, valid) => { if (tab === currentTab) exploreReady?.(() => tab === currentTab && valid()); };
  const viewerHide=createViewerHide(undefined,{api});
- const moments=momentsPanel?mountMoments({communityFollows,canHide,viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,onOpenOwnMoment,onStartRecord,hasOwnTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getFavoriteArtists:()=>myArtists,openFavoriteArtists:()=>openFavorites({catalog:true,fromMoments:true}),getShareContext:()=>rememberedShareId||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
+ const moments=momentsPanel?mountMoments({communityFollows,canHide,viewerHide,onViewerHideChange:()=>render(),panel:momentsPanel,onPaint:valid=>painted('moments', valid),onOpenShare,onAddToTree,onOpenOwnMoment,onStartRecord,hasOwnTree,notify,memberLogin,api,when,historyLayers,isMember,requireLogin,getFavoriteArtists:()=>myArtists,openFavoriteArtists:()=>openFavorites({catalog:true,fromMoments:true}),getShareContext:()=>getShareContext()||dialog?.dataset?.ltShareContext||'',onScopeChange:(scope,shareId,artist,opts)=>writeMomentsScopeHash(scope,shareId,artist,opts)}):null;
  if(typeof window!=='undefined'&&typeof window.addEventListener==='function')window.addEventListener('lt41:viewer-hide',()=>{viewerHide.refresh();refreshHiddenFeed();});
  function refreshHiddenFeed(){render();moments?.reloadHidden();}
  // 주소(#)의 가수·범위를 먼저 적용한다. 주소에 없는 것은 이 기기에 기억한 값으로 연다(#1845 2번).
@@ -643,9 +652,6 @@ if(Array.isArray(state.list)){draw();return;}
  const previewParent=preview.parentNode;
  // #1443 3단계: 떠서 열린 ⋯ 판은 판 바깥(창 안 다른 곳)을 누르면 닫힌다 — 아래 댓글 칸을 가린 채 남지 않는다.
  preview.addEventListener('pointerdown',event=>{const open=preview.querySelector('.community-more-menu[open]');if(open&&!open.contains(event.target))open.open=false;});
- // #1967: 단추를 창 모듈이 붙기 전에 눌렀으면 모아 둔 한 번을 여기서 연다(microtask — 아래 리스너가 붙은 뒤).
- globalThis.LT41_COMMUNITY_READY=true;
- if(globalThis.LT41_COMMUNITY_QUEUED){globalThis.LT41_COMMUNITY_QUEUED=false;queueMicrotask(()=>document.dispatchEvent(new Event('lt41-visit-community')));}
  document.addEventListener?.('lt41-visit-community',async event=>{
   const visit=globalThis.LT41;
   // #1929: 주인이 내 소식의 댓글 줄에서 여는 길 — 내 트리의 그 순간을, 줄이 가리킨 공유 주소의 댓글·반응으로 연다.
@@ -680,14 +686,34 @@ if(Array.isArray(state.list)){draw();return;}
  function card(item){
   const titleText=displayTreeTitle(item.title),momentText=item.cover?.title||'공개된 순간';
   const weekly=weeklyNote(item),metaText=`${item.cover?.emotion||item.emotions?.[0]||'공개'} · ${when(item.createdAt)} · ${smallCountLabel('공감',item.stats?.hearts||0)}${weekly?` · ${weekly}`:''}`;
+  // #2130: 내 공개 트리는 공개 아이디가 서로 같을 때만 안다 — 서버가 주인 id를 공개하지 않으므로 화면에서 공개 아이디로만 비교한다.
+  const mine=!!ownHandle&&item.owner?.handle===ownHandle;
+  const sameName=dupTitles.has(titleText)&&!!item.owner?.handle&&!mine;
+  const aiMeaning='AI 테스터가 써 보는 트리예요';
   const article=el('button','community-card');article.type='button';article.dataset.shareId=item.shareId;
-  article.setAttribute('aria-label',`${titleText}. ${momentText}. ${metaText}`);
-  article.append(renderCover(item),el('h3','community-card-title',titleText));
+  article.setAttribute('aria-label',`${titleText}. ${momentText}. ${metaText}${mine?' 내 트리.':''}${item.aiTester===true?' '+aiMeaning+'.':''}`);
+  const cover=renderCover(item);
+  if(mine){
+   // #2130: '내 트리' 표시는 AI 표시보다 앞에 두고, AI 표시는 그대로 둔다(대표 결정 11-14: AI 고객은 드러난다).
+   cover.querySelector('.community-cover-badges')?.prepend(el('span','community-cover-badge community-own','내 트리'));
+  }
+  article.append(cover,el('h3','community-card-title',titleText));
   // 서버가 AI 명예회원으로 표시한 트리에만 공개 이름을 붙인다.
   const owner=item.aiTester===true?String(item.publicDisplayName||'').trim():'';
   if(owner)article.append(el('small','community-card-owner','AI 명예회원 '+owner));
+  // #2130: 같은 이름 카드가 여럿이면 공개 아이디를 더해 구분한다(카드 수·영상 크기는 그대로).
+  if(sameName)article.append(el('small','community-card-owner community-card-handle','@'+item.owner.handle));
   article.append(el('p','community-card-moment',momentText));
   article.append(el('p','community-card-meta',metaText));
+  // #2130: '✦ AI'의 뜻은 초점을 주면 한 줄로 보인다(title 속성만 쓰지 않는다, 표시는 숨기지 않는다).
+  if(item.aiTester===true){
+   const hint=el('span','community-card-ai-hint',aiMeaning);
+   hint.id='community-ai-hint-'+item.shareId;hint.hidden=true;
+   article.setAttribute('aria-describedby',hint.id);
+   article.addEventListener('focusin',()=>{hint.hidden=false;});
+   article.addEventListener('focusout',()=>{hint.hidden=true;});
+   article.append(hint);
+  }
   // #1443 3단계: 트리 카드는 옛 미리보기 창 대신 방문하기로 들어간다(셸이 방문 길을 넘겨 줄 때). 창만 띄운 단독 페이지는 창을 연다.
   article.onclick=()=>{if(onVisitTree)onVisitTree(item);else openPreview(item);};return article;
  }
@@ -703,6 +729,10 @@ if(Array.isArray(state.list)){draw();return;}
   if(visitItem&&preview.open){repaintPreview(visitItem,focusedAction);return;}
   // #1864: 숨긴 트리·기록자 모두 빠진다 — 검색·링크로 들어와 찾은 것은 그대로 보인다.
   const shown=query.value.trim()?items:items.filter(item=>!viewerHide.hidesTree(item.shareId)&&!viewerHide.hidesOwner(item.owner?.handle));
+  // #2130: 같은 이름 카드가 여럿인지는 지금 보이는 목록 안에서만 센다.
+  dupTitles=new Set();
+  {const counts=new Map();for(const item of shown){const key=displayTreeTitle(item.title);counts.set(key,(counts.get(key)||0)+1);}for(const [key,count] of counts)if(count>1)dupTitles.add(key);}
+  askOwnHandle();
   list.replaceChildren(...shown.map(card));
   if(!shown.length&&!loading){
    // 이슈 457 5번: 공유할 내 트리가 없으면(로그아웃·트리 0개) "내 트리 공유하기"가 아니라 "첫 트리 만들기"로 바꾼다.

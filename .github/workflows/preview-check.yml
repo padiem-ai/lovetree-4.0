@@ -3,10 +3,10 @@ name: 미리보기 검사
 # 원칙 8(머지 전 PR 미리보기 postdeploy) 자동 실행. 로그아웃 검사만 하므로 비밀값이 필요 없다.
 on:
   pull_request:
-    # ready_for_review: 초안에서 준비 완료로 바꾸면 화면 시험이 돈다.
-    types: [opened, synchronize, reopened, ready_for_review]
-  # #1925: main에 들어간 커밋의 화면 시험 전체를 돈다(아래 예약 실행과 같은 '전체' 길 — 미리보기 배포 검사와
-  # 겉모습 비교는 건너뛴다. 운영 배포 뒤 검사는 production-postdeploy.yml이 따로 한다). 병합이 몰리면 묶어서 돈다(아래 concurrency).
+    # 검토 준비로 바꾸면 화면 시험을 시작한다. 다시 초안으로 바꾸면 같은 PR의 진행 중인 검사를 취소한다.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  # #1925: main에 들어간 커밋의 화면 시험 전체를 돈다(예약 실행과 같은 '전체' 방식). 병합이 몰리면 묶어서 돈다.
+  # 미리보기 배포 검사는 PR에서 돌고 운영 배포 뒤 검사는 production-postdeploy.yml이 따로 한다.
   # 필수 검사는 PR마다 통과해도 '최신 main을 받은 상태' 조건이 꺼져 있어, 따로 통과한 PR 둘이 합쳐지면 main이 깨질 수 있다
   # (#1892의 시험 + #1894의 화면 이동 — 다음 PR들이 실패할 때까지 4시간 동안 몰랐다). 실패하면 맨 아래 main-alert 잡이 이슈를 연다.
   push:
@@ -40,12 +40,11 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # 이슈 947 뒤 사줄: 서버·문서만 바뀐 PR에서도 화면 잡이 6~8분씩 돈다. 맨 앞 작은 잡이 바뀐 파일로
-  # '화면 바뀜'을 가리고(화면 범위 밖이 명확한 파일만 있을 때만 거짓 — 애매하면 바뀜), 화면 잡들은 needs로
-  # 받아 안 바뀌었으면 시험 단계를 건너뛰고 '건너뜀(화면 변경 없음)' 요약을 남기고 성공으로 끝낸다.
-  # 필수 검사 이름 '미리보기 postdeploy(로그아웃)'은 그대로다 — 잡을 통째로 건너뛰지 않으므로 검사 이름이 유지된다.
+  # 검토 준비 PR은 바뀐 파일로 필요한 화면 잡과 미리보기 배포 검사를 고른다.
+  # 초안은 첫 잡부터 건너뛰어 실행기 고르기와 화면 잡에 실행기를 배정하지 않는다.
   screen-changes:
     name: 화면 바뀜 검사
+    if: ${{ github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || (!github.event.pull_request.draft && github.event.action != 'converted_to_draft') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -67,8 +66,6 @@ jobs:
       - name: 바뀐 파일로 화면 바뀜을 가린다
         id: diff
         run: |
-          # 초안도 변경 파일로 배포 검사 필요 여부를 판정한다. 화면 시험은 준비 완료 뒤 실행한다.
-          # 병합하기로 정해 '준비 완료'로 바꾸면 ready_for_review로 다시 돌며 그때 화면 시험을 모두 한다.
           echo "mode=pr" >> "$GITHUB_OUTPUT"
           if [ '${{ github.event_name }}' != 'pull_request' ]; then
             echo 'mode=full' >> "$GITHUB_OUTPUT"
@@ -86,10 +83,7 @@ jobs:
           # 자동으로 뽑는다(손으로 따로 적지 않는다) — 시험 파일은 화면 잡이 실제로 실행하는 파일과
           # 그 helpers가 바뀌었을 때만 화면 바뀜이다(이슈 947 — #958 같은 시험 정리 PR도 다 돌던 것을 줄인다).
           screen_mode=auto
-          if [ '${{ github.event.pull_request.draft }}' = 'true' ] && [ '${{ github.event.action }}' != 'ready_for_review' ]; then
-            echo "초안 PR — 화면 시험 건너뜀(준비 완료로 바꾸면 돈다)" | tee -a "$GITHUB_STEP_SUMMARY"
-            screen_mode=draft
-          elif ! git diff --name-status --no-renames "$base...$head" > /tmp/changed-status.txt || grep -q "^D" /tmp/changed-status.txt; then
+          if ! git diff --name-status --no-renames "$base...$head" > /tmp/changed-status.txt || grep -q "^D" /tmp/changed-status.txt; then
             screen_mode=full
           fi
           node tools/ci/screen-changes.mjs /tmp/changed-files.txt "$screen_mode"
@@ -821,6 +815,26 @@ jobs:
             npx playwright install --with-deps chromium
           fi
           node -e "import('playwright-core').then(()=>console.log('playwright-core 확인')).catch(e=>{console.error(e.message);process.exit(1)})"
+      # Refs #1924: 서버·프록시·화면 기한과 실제 재시도 안내를 한 번에 확인한다.
+      - name: 시간 제한 순서 브라우저 시험(건너뜀=실패 — #1924)
+        env:
+          LT_TIMEOUT_1924_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-timeout-order-1924.test.mjs
+          echo "시간 제한 순서 브라우저 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+      # #1960: 일지 본문 한도는 브라우저 시험으로 확인하며 시험 과정에서 캡처를 만들지 않는다.
+      - name: 일지 8000자 브라우저 시험(건너뜀=실패 — #1960)
+        env:
+          LT_JOURNAL_1960_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-journal-body-cap-1960.test.mjs
+          echo "일지 8000자 브라우저 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       - name: 정리 창·아래 ＋ 단추 동작 시험(건너뜀=실패 — #970)
         env:
           LT_970_REQUIRE: '1'
@@ -2560,26 +2574,59 @@ jobs:
   visual:
     name: 겉모습 비교(알림용)
     runs-on: ubuntu-latest
-    needs: [deploy, screen-changes]
-    if: needs.deploy.result == 'success' && needs.screen-changes.outputs.changed == 'true'
+    needs: screen-changes
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    continue-on-error: true
     timeout-minutes: 40
-    env:
-      PR_SHA: ${{ github.event.pull_request.head.sha }}
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - name: 기준 커밋 찾기
+        id: base
+        env:
+          PREVIOUS_SHA: ${{ github.event.before }}
+        run: |
+          # main 푸시에서는 그 전 커밋, 예약·수동 실행에서는 검사할 커밋의 첫 부모를 기준으로 삼는다.
+          if [ -z "$PREVIOUS_SHA" ] || ! git cat-file -e "$PREVIOUS_SHA^{commit}" 2>/dev/null; then
+            PREVIOUS_SHA=$(git rev-parse --verify HEAD^ 2>/dev/null) || exit 0
+          fi
+          echo "sha=$PREVIOUS_SHA" >> "$GITHUB_OUTPUT"
+      - name: 기준 배포 주소 찾기
+        if: steps.base.outputs.sha != ''
+        id: before
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tools/postdeploy/preview-url.mjs "$GITHUB_REPOSITORY" "${{ steps.base.outputs.sha }}" --wait 240 --quiet
+      - name: 이번 커밋의 배포 주소 찾기
+        if: steps.before.outputs.url != ''
+        id: after
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node tools/postdeploy/preview-url.mjs "$GITHUB_REPOSITORY" "$GITHUB_SHA" --wait 600 --quiet
+      - name: 비교할 배포 확인
+        id: targets
+        env:
+          BEFORE_URL: ${{ steps.before.outputs.url }}
+          AFTER_URL: ${{ steps.after.outputs.url }}
+        run: |
+          if [ -n "$BEFORE_URL" ] && [ -n "$AFTER_URL" ] && [ "$BEFORE_URL" != "$AFTER_URL" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "## 겉모습 비교 건너뜀 — 서로 다른 두 커밋의 배포 주소를 확인하지 못함" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/cache@v4
+        if: steps.targets.outputs.ready == 'true'
         with:
           path: ~/.cache/ms-playwright
           key: ms-playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: 브라우저 준비(Playwright Chromium, 캐시)
+        if: steps.targets.outputs.ready == 'true'
         id: browser
         run: |
           # 모듈은 항상 설치한다(캐시는 브라우저 바이너리에만 걸린다). 캐시가 있어도 모듈이 없으면 실행이 안 된다.
@@ -2590,55 +2637,26 @@ jobs:
             npx playwright install --with-deps chromium
           fi
           node -e "import('playwright-core').then(()=>console.log('playwright-core 확인')).catch(e=>{console.error(e.message);process.exit(1)})"
-      # 겉모습 비교(알림용)는 화면 파일이 바뀐 PR에서만 돈다 — 문서·서버·시험만 바뀐 PR은 3~4분을 아낸다.
-      - name: 화면 파일 바뀜 확인
-        id: changes
-        run: |
-          BASE_SHA=$(git merge-base "$PR_SHA" origin/main)
-          if git diff --name-only "$BASE_SHA" "$PR_SHA" | grep -Eq '^(public/|src/|index\.html$|vite\.config|package\.json$)'; then
-            echo "ui=true" >> "$GITHUB_OUTPUT"; echo "화면 파일 바뀜 — 겉모습 비교를 돈다"
-          else
-            echo "ui=false" >> "$GITHUB_OUTPUT"; echo "화면 파일 안 바뀜 — 겉모습 비교 건너뜀"
-            echo "## 겉모습 비교 건너뜀 — 화면 파일(public/·src/ 등)이 바뀌지 않은 PR" >> "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: 기준 커밋 찾기(merge-base 배포본)
-        if: steps.changes.outputs.ui == 'true'
-        id: base
-        run: |
-          BASE_SHA=$(git merge-base "$PR_SHA" origin/main)
-          echo "baseSha=$BASE_SHA" >> "$GITHUB_OUTPUT"
-          echo "기준 커밋(merge-base): $BASE_SHA"
-          node tools/postdeploy/preview-url.mjs "$GITHUB_REPOSITORY" "$BASE_SHA" --wait 240 --quiet > "$RUNNER_TEMP/base.log" 2>&1 || true
-          BASE_URL=$(sed -n 's/.*preview=\([^ ]*\).*/\1/p' "$RUNNER_TEMP/base.log" | head -1)
-          if [ -n "$BASE_URL" ] && [ "$BASE_URL" != "(없음)" ]; then
-            echo "baseUrl=$BASE_URL" >> "$GITHUB_OUTPUT"
-            echo "baseLabel=기준 커밋 배포본" >> "$GITHUB_OUTPUT"
-            echo "기준 주소: $BASE_URL"
-          else
-            echo "baseUrl=https://lovetree-4-0.pages.dev" >> "$GITHUB_OUTPUT"
-            echo "baseLabel=운영(대체)" >> "$GITHUB_OUTPUT"
-            echo "기준 커밋 배포 주소를 못 찾아 운영으로 대체: $(sed -n 's/.*reason=//p' "$RUNNER_TEMP/base.log" | head -1)"
-          fi
       # ---- 겉모습 비교(visual-baseline, 2026-11-08): 알림만 하고 실패로 만들지 않는다 ----
-      # #1413 5단계: 기준 커밋(before)과 미리보기(after) 캡처는 서로 다른 주소·폴더를 쓰는 독립 작업이라 동시에 찍는다.
+      # #1413 5단계: 기준 커밋과 이번 커밋의 배포본은 서로 다른 주소·폴더를 쓰므로 화면을 동시에 찍는다.
       # 둘을 차례로 찍던 때는 이 잡이 약 11분 동안 실행기 한 자리를 잡았다(호스트 실행기는 동시에 20자리뿐이라 겹친 PR의
-      # 화면 잡이 줄을 섰다). 필수 검사(미리보기 postdeploy)는 이 잡을 기다리지 않는다 — needs는 그대로 deploy 하나다.
+      # 화면 잡이 줄을 섰다). 필수 검사(미리보기 postdeploy)는 이 잡을 기다리지 않는다.
       # 명령마다 7분 상한(timeout 420)·로그·종료 코드·초는 전과 같고, 단계는 둘 다 끝날 때까지 기다린다.
       # 캡처 도구의 장 수 상한(기본 5분 — 그 시각이 지나면 남은 장은 시작하지 않는다)은 이 단계에 한해 5분 30초로 둔다.
       # 순서대로 찍을 때는 19번째 장이 5분 직전에 시작돼 늘 19장이었는데, 동시에 찍으면 한쪽이 5% 남짓 느려져
       # before가 18장에서 멈췄다(#1486 실측: before 306초 18장, after 328초 19장). 느려진 몫의 두 배를 더 줘
       # 두 캡처 모두 전처럼 19장 이상 찍게 한다. 장마다 기다리는 25초·찍는 순서·비교 기준은 그대로다.
       # 5분 30초 + 마지막 한 장(최대 25초) + 브라우저 준비는 명령 상한 7분 안에 든다.
-      - name: 기준·미리보기 화면 캡처 — before·after 동시
-        if: needs.deploy.outputs.previewUrl != '' && steps.changes.outputs.ui == 'true'
+      - name: 기준·이번 배포 화면 함께 캡처
+        if: steps.targets.outputs.ready == 'true'
         id: capture
         continue-on-error: true
         env:
           LOVETREE_POSTDEPLOY_BROWSER: chromium
           LT_VISUAL_BUDGET_MS: '330000'
           SELECTED_SCREENS: ${{ needs.screen-changes.outputs.screens }}
-          BEFORE_BASE: ${{ steps.base.outputs.baseUrl }}/v41/
-          AFTER_BASE: ${{ needs.deploy.outputs.previewUrl }}/v41/
+          BEFORE_BASE: ${{ steps.before.outputs.url }}/v41/
+          AFTER_BASE: ${{ steps.after.outputs.url }}/v41/
         run: |
           # 캡처가 일부 실패해도 종료 코드·로그 끝줄을 남긴다(bash -e면 echo·tail 전에 끝나 원인이 안 보였다).
           set +e
@@ -2664,7 +2682,7 @@ jobs:
             tail -5 "$RUNNER_TEMP/$name.log" || true
           done
       - name: 화면 비교(장별 차이 %)
-        if: needs.deploy.outputs.previewUrl != '' && steps.changes.outputs.ui == 'true'
+        if: steps.targets.outputs.ready == 'true'
         id: compare
         continue-on-error: true
         run: |
@@ -2676,7 +2694,7 @@ jobs:
           echo "seconds=$(( $(date +%s) - start ))" >> "$GITHUB_OUTPUT"
           tail -12 "$RUNNER_TEMP/compare.log" || true
       - name: 겉모습 비교 요약 표
-        if: needs.deploy.outputs.previewUrl != '' && steps.changes.outputs.ui == 'true'
+        if: steps.targets.outputs.ready == 'true'
         continue-on-error: true
         run: |
           if [ ! -f visual-diff.json ]; then
@@ -2688,24 +2706,17 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          # 기준이 운영 대체이면 차이에 다른 PR 변경이 섞였을 수 있음을 경고한다.
-          if [ "${{ steps.base.outputs.baseLabel }}" = "운영(대체)" ]; then
-            LAG_ARG="--lag 기준: 운영(대체) — 차이에 다른 PR 변경이 섞였을 수 있음"
-          else
-            LAG_ARG=""
-          fi
           node tools/visual-baseline/visual-summary.mjs visual-diff.json \
-            --before-url "${{ steps.base.outputs.baseUrl }}/v41/" \
-            --after-url "${{ needs.deploy.outputs.previewUrl }}/v41/" \
-            --base-sha "${{ steps.base.outputs.baseSha }}" \
-            --head-sha "$PR_SHA" \
-            --base-label "${{ steps.base.outputs.baseLabel }}" \
-            $LAG_ARG | head -40
+            --before-url "${{ steps.before.outputs.url }}/v41/" \
+            --after-url "${{ steps.after.outputs.url }}/v41/" \
+            --base-sha "${{ steps.base.outputs.sha }}" \
+            --head-sha "$GITHUB_SHA" \
+            --base-label "기준 커밋 배포본" | head -40
           echo "- 소요: 캡처 before ${{ steps.capture.outputs.before_seconds }}초 · after ${{ steps.capture.outputs.after_seconds }}초 · 비교 ${{ steps.compare.outputs.seconds }}초" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() && needs.deploy.outputs.previewUrl != '' && steps.changes.outputs.ui == 'true' }}
+        if: ${{ !cancelled() && steps.targets.outputs.ready == 'true' }}
         with:
-          name: preview-check-visual-${{ github.event.pull_request.number }}
+          name: preview-check-visual-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             visual-before
             visual-after
@@ -2716,7 +2727,8 @@ jobs:
   preview:
     name: 미리보기 postdeploy(로그아웃)
     runs-on: ubuntu-latest
-    if: ${{ !cancelled() }}
+    # GitHub이 병합을 막는 초안에서는 건너뛴다. 검토 준비가 되면 같은 필수 검사 이름으로 새 판정을 낸다.
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.action == 'ready_for_review' || (!github.event.pull_request.draft && github.event.action != 'converted_to_draft')) }}
     needs: [screen-changes, screen-board, screen-board-b, screen-home, screen-home-followup, screen-book, screen-reload, screen-moments, screen-shell, screen-shell-extra, screen-map-a, screen-shelf, screen-map-b, screen-book-screen, screen-common-a, screen-common-b, screen-common-c, screen-common-d, deploy]
     steps:
       # The aggregator must read the same merge revision that scheduled its needs.
@@ -2729,7 +2741,7 @@ jobs:
       - name: 모든 화면 시험·배포 검사 결과 모으기
         env:
           RESULTS: ${{ toJSON(needs) }}
-          READY_PR: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
+          READY_PR: ${{ github.event_name == 'pull_request' }}
           # #1925: PR이 아닌 실행(main push·예약·수동)은 반드시 '전체' 길이어야 한다 — 판정기가 사건 이름으로 맞춰 본다.
           EVENT_NAME: ${{ github.event_name }}
         run: echo "$RESULTS" | node tools/ci/screen-results.mjs

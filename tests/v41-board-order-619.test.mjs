@@ -1,3 +1,4 @@
+import { closeAll, closeServer } from './helpers/close-all.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 // #619-6 '내 배치' = 끌어서 끼워 넣고 순서로 저장한다.
 // 저장 경로는 서버 문서 PUT 그대로 — 좌표 y 값에 순위(-10000+rank)를 실어 보내고, 서버 검증(boardLayoutOf)은 그대로 통과시킨다(서버·DB 변경 없음).
@@ -5,12 +6,14 @@ import { listenOnSafePort } from './helpers/safe-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { runInNewContext } from 'node:vm';
 
 globalThis.window = globalThis;
 import '../public/v41/html-escape.mjs'; // A-15: 글자 막기 정본을 먼저 등록한다.
 await import('../public/v41/toast-timer.js');
 await import('../public/v41/views/board/board-model.js');
 const M = globalThis.LT58Model;
+const orderScript = fs.readFileSync(new URL('../public/v41/views/board/board-order.js', import.meta.url), 'utf8');
 const REQUIRE = process.env.LT_BOARD_ORDER_619_REQUIRE === '1';
 const TEST_PORT = Number(process.env.LT_BOARD_ORDER_619_PORT || 0);
 
@@ -263,7 +266,7 @@ test('#1072 A-17 화면: 카드 앞으로·뒤로 단추로 순서를 바꾸고 
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   // 날짜순(초기 순서): s7→s0. s5(순위 2)의 '앞으로'를 누르면 s6(순위 1)과 자리를 바꾼다.
   const tree = starTree(8);
-  const server = await serve({ '/__host-order-btn.html': hostHTML(tree) });
+  const server = await serve({ '/__host-order-btn.html': hostHTMLWithSaveReplies(tree) });
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
   try {
@@ -298,7 +301,7 @@ test('#1072 A-17 화면: 카드 앞으로·뒤로 단추로 순서를 바꾸고 
     assert.equal(g.pairs, 0, '순서를 옮긴 뒤에도 겹침 0');
     assert.equal(problems.length, 0, `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
     await context.close();
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });
 
 test('#1072 A-17 화면: 공유·예시로 보는 읽기 전용 보드에는 순서 단추가 없다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
@@ -374,7 +377,7 @@ test('#1245 화면: 날짜순에서 끌면 내 배치로 바뀌고 점선 칸·�
     assert.equal((await page.evaluate(() => window.LT41_SAVES.length)), 2, '되돌리기도 저장 호출을 한 번 보낸다');
     assert.equal(problems.length, 0, `화면 오류 없음 (${problems.join(' | ') || '없음'})`);
     await context.close();
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });
 
 test('#1245 처음대로: 확인 한 번 뒤 순서 값이 비워지고 날짜순으로 돌아간다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
@@ -388,6 +391,7 @@ test('#1245 처음대로: 확인 한 번 뒤 순서 값이 비워지고 날짜�
     const { context, page, frame } = await openHost(browser, `${base}/__host-board-reset.html`, { width: 1440, height: 900 });
     let confirmations = 0;
     page.on('dialog', async (dialog) => { confirmations++; await dialog.dismiss(); });
+    await frame.locator('[data-board-mode=mine]').click();
     await frame.locator('#boardResetOrderBtn').click();
     const confirm = frame.locator('#lt-confirm');
     await confirm.waitFor({ state: 'visible' });
@@ -404,7 +408,7 @@ test('#1245 처음대로: 확인 한 번 뒤 순서 값이 비워지고 날짜�
     const top = await frame.evaluate(() => [...document.querySelectorAll('#cardLayer .card')].map((el) => ({ id: el.dataset.id, y: el.offsetTop, x: el.offsetLeft })).sort((a, b) => a.y - b.y || a.x - b.x)[0]?.id);
     assert.equal(top, 's7', '날짜순의 최신 카드가 먼저 보인다');
     await context.close();
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });
 
 test('#1245 저장 실패: 끌기 전 자리로 돌아가고 실패 안내를 보인다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
@@ -560,13 +564,39 @@ test('#1273 9번 되돌리기 토스트: 단추 있음 8초·없음 기존 시�
 });
 
 test('#1273 9번 보드 토스트는 공통 타이머를 쓰고 단추 없는 시간은 그대로다', () => {
-  const board = fs.readFileSync(new URL('../public/v41/views/board/board.js', import.meta.url), 'utf8');
-  const html = fs.readFileSync(new URL('../public/v41/views/track58-pinboard.html', import.meta.url), 'utf8');
-  assert.match(html, /\/v41\/toast-timer\.js/, '공통 타이머를 먼저 불러온다');
-  assert.match(board, /toastTimer\.arm\(el, window\.LTToastTimer\.PLAIN_TOAST_MS/, '안내 토스트도 공통 타이머');
-  assert.match(board, /toastTimer\.arm\(el, window\.LTToastTimer\.ACTION_TOAST_MS/, '되돌리기 토스트는 단추용 시간');
-  assert.doesNotMatch(board, /setTimeout\(\(\) => el\.classList\.remove\('show'\), 2200\)/, '옛 개별 시계 없음');
-  assert.doesNotMatch(board, /\}, 6000\);/, '옛 6초 되돌리기 시계 없음');
+  const classes = new Set();
+  const element = {
+    dataset: {},
+    classList: {
+      add: (...names) => names.forEach(name => classes.add(name)),
+      remove: (...names) => names.forEach(name => classes.delete(name)),
+    },
+    replaceChildren(...children) { this.children = children; },
+  };
+  const arms = [];
+  const board = {
+    window: { LTToastTimer: globalThis.LTToastTimer },
+    toastTimer: { arm: (target, delay, expire) => arms.push({ target, delay, expire }), cancel() {} },
+    activeBoardOrderUndo: null,
+    $: () => element,
+    document: { createElement: () => ({ addEventListener() {} }) },
+  };
+  runInNewContext(orderScript, board);
+  board.toast('시험 안내');
+  assert.equal(element.textContent, '시험 안내');
+  assert.equal(arms[0].target, element);
+  assert.equal(arms[0].delay, globalThis.LTToastTimer.PLAIN_TOAST_MS);
+  assert.ok(classes.has('show'));
+  arms[0].expire();
+  assert.equal(classes.has('show'), false);
+
+  board.showBoardOrderUndo();
+  assert.equal(element.children[1].textContent, '되돌리기');
+  assert.equal(arms[1].target, element);
+  assert.equal(arms[1].delay, globalThis.LTToastTimer.ACTION_TOAST_MS);
+  arms[1].expire();
+  assert.equal(element.children.length, 0);
+  assert.equal(classes.has('show'), false);
 });
 
 test('#1273 처음대로 취소: 공통 확인 창에서 취소하면 아무것도 바뀌지 않는다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
@@ -581,6 +611,7 @@ test('#1273 처음대로 취소: 공통 확인 창에서 취소하면 아무것�
     let nativeDialogs = 0;
     page.on('dialog', async (dialog) => { nativeDialogs++; await dialog.dismiss(); });
     const before = await frame.evaluate(() => [...document.querySelectorAll('#cardLayer .card')].map((el) => el.dataset.id));
+    await frame.locator('[data-board-mode=mine]').click();
     const beforeMode = await frame.locator('[data-board-mode="date"]').getAttribute('aria-pressed');
     await frame.locator('#boardResetOrderBtn').click();
     const confirm = frame.locator('#lt-confirm');
@@ -593,16 +624,26 @@ test('#1273 처음대로 취소: 공통 확인 창에서 취소하면 아무것�
     assert.deepEqual(after, before, '카드 순서가 그대로다');
     assert.equal(await frame.locator('[data-board-mode="date"]').getAttribute('aria-pressed'), beforeMode, '배치 모드가 그대로다');
     await context.close();
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });
 
-test('#1273 공통 확인 창 연결과 기본 창 미사용(코드 검사)', () => {
-  const board = fs.readFileSync(new URL('../public/v41/views/board/board.js', import.meta.url), 'utf8');
-  const html = fs.readFileSync(new URL('../public/v41/views/track58-pinboard.html', import.meta.url), 'utf8');
-  assert.equal(/window\.confirm\s*\(/.test(board), false, '보드에 브라우저 기본 confirm 호출이 남지 않는다');
-  assert.match(board, /LT41Confirm/);
-  assert.ok(html.indexOf('/v41/confirm-dialog.js') > 0, '보드가 공통 확인 창을 읽는다');
-  assert.ok(html.indexOf('/v41/confirm-dialog.js') < html.indexOf('/v41/views/board/board.js'), '확인 창이 보드보다 먼저 온다');
+test('#1273 배치 초기화는 내 배치에서 한 번 묻고 취소하면 저장하지 않는다', async () => {
+  const questions = [];
+  const board = {
+    boardMode: 'date',
+    boardLayoutSaving: false,
+    drag: null,
+    boardSaveEnabled: () => true,
+    askConfirm: async question => { questions.push(question); return false; },
+    saveBoardLayout: () => assert.fail('취소한 배치를 저장하면 안 된다'),
+  };
+  runInNewContext(orderScript, board);
+  await board.resetBoardOrder();
+  assert.equal(questions.length, 0);
+  board.boardMode = 'mine';
+  await board.resetBoardOrder();
+  assert.equal(questions.length, 1);
+  assert.equal(board.boardMode, 'mine');
 });
 
 
@@ -628,7 +669,9 @@ test('#1321 화면: 넓은 화면의 빈 판 안내는 자리가 넉넉할 때�
             pointerEvents: s.pointerEvents,
             borderStyle: s.borderTopStyle,
             borderColor: s.borderTopColor,
-            count: document.querySelectorAll('#boardEmptyHint').length
+            count: document.querySelectorAll('#boardEmptyHint').length,
+            height: el.offsetHeight,
+            rowHeight: Math.max(...boardCards().map((card) => card.h))
           };
         });
         assert.deepEqual(problems, [], `${theme}/${count}: 화면 오류 없음`);
@@ -636,6 +679,7 @@ test('#1321 화면: 넓은 화면의 빈 판 안내는 자리가 넉넉할 때�
         assert.equal(hint.count, 1, `${theme}/${count}: 안내는 하나다`);
         assert.equal(hint.hidden, count === 30, `${theme}/${count}: 3장은 보이고 30장은 숨는다`);
         if (count === 3) {
+          assert.ok(hint.height >= 120 && hint.height <= hint.rowHeight * 0.6 + 1, '점선은 한 줄 이하의 끌어 놓을 높이만 남긴다');
           assert.equal(hint.text, '순간을 끌어 여기에 놓아 보세요', `${theme}: 안내 문구`);
           assert.equal(hint.pointerEvents, 'none', `${theme}: 누르기에 영향을 주지 않는다`);
           assert.equal(hint.borderStyle, 'dashed', `${theme}: 점선 테두리`);
@@ -789,6 +833,7 @@ test('#1919 16번: 처음대로 뒤에도 앞으로·뒤로·끌어 놓기가 �
   const browser = await chromium.launch({ headless: true });
   try {
     const { context, page, frame, problems } = await openHost(browser, `${base}/__host-board-reset-1919.html`, { width: 1440, height: 900 });
+    await frame.locator('[data-board-mode=mine]').click();
     await frame.locator('#boardResetOrderBtn').click();
     await frame.locator('#lt-confirm-ok').click();
     await page.waitForFunction(() => window.LT41_SAVES.length === 1);
@@ -824,5 +869,152 @@ test('#1919 16번: 처음대로 뒤에도 앞으로·뒤로·끌어 놓기가 �
     assert.deepEqual([...dropped].sort(), [...dateOrder].sort(), '순간이 빠지거나 겹치지 않는다');
     assert.equal(problems.length, 0, `화면 오류 없음 (${problems.join(' | ') || '없음'})`);
     await context.close();
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
+});
+
+test('#2076 보드 순서 단추와 배치 이력', { skip: REQUIRE ? false : skip, timeout: 120000 }, async t => {
+  const tree = starTree(8, { mixed: true });
+  for (const [i, moment] of tree.moments.entries()) {
+    moment.x = 150;
+    moment.y = M.ORDER_Y_BASE + i;
+  }
+  let browser, server;
+  try {
+    server = await serve({ '/__host-2076.html': hostHTMLWithSaveReplies(tree) });
+    browser = await chromium.launch({ headless: true });
+    for (const theme of ['night', 'garden']) {
+      const { context, page, frame } = await openHost(browser,
+        'http://127.0.0.1:' + server.address().port + '/__host-2076.html', { width: 1440, height: 900, theme });
+      try {
+        page.setDefaultTimeout(10000);
+        await frame.evaluate(async () => {
+          const { applyViewAccessibility } = await import('/v41/view-a11y.mjs');
+          applyViewAccessibility(document, window);
+        });
+        const first = frame.locator('.card[data-id="s7"]');
+        const detail = frame.locator('#detail.open');
+        const counts = () => page.evaluate(() => window.LT41_SAVES.length);
+        const savedOrder = async () => M.orderOfMoments(await page.evaluate(() => window.LT41_SAVES.at(-1)));
+        const settled = () => frame.waitForFunction(() => !boardLayoutSaving);
+        await t.test('4 순서 아이콘 이름·44픽셀·4.5 대비와 영상 분리 — ' + theme, async () => {
+          await first.hover();
+          const values = await first.evaluate(card => [...card.querySelectorAll('.orderBtn')].map(button => {
+            const rect = button.getBoundingClientRect(), thumb = card.querySelector('.lt-yt-preview').getBoundingClientRect();
+            const style = getComputedStyle(button.firstElementChild);
+            const luminance = value => value.match(/\d+/g).slice(0, 3).map(Number).reduce((sum, channel, index) => {
+              const v = channel / 255;
+              return sum + (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][index];
+            }, 0);
+            const colors = [luminance(style.color), luminance(style.backgroundColor)].sort((a, b) => b - a);
+            return { name: button.getAttribute('aria-label'), width: rect.width, height: rect.height, ratio: (colors[0] + 0.05) / (colors[1] + 0.05), overlap: rect.top < thumb.bottom };
+          }));
+          assert.deepEqual(values.map(x => x.name), [
+            tree.moments[7].title + ' 카드를 한 장 앞으로', tree.moments[7].title + ' 카드를 한 장 뒤로'
+          ]);
+          for (const value of values) assert.ok(value.width >= 44 && value.height >= 44 && value.ratio >= 4.5 && !value.overlap, JSON.stringify(value));
+        });
+
+        await t.test('4 휴대폰에서 순서 단추를 누르면 순서를 저장한다 — ' + theme, async () => {
+          const mobile = await openHost(browser,
+            'http://127.0.0.1:' + server.address().port + '/__host-2076.html', { width: 390, height: 844, touch: true, theme });
+          try {
+            const card = mobile.frame.locator('.card.isFeatured');
+            const id = await card.getAttribute('data-id');
+            const before = M.orderOfMoments(tree.moments).indexOf(id);
+            assert.ok(before > 0);
+            const button = card.locator('[data-order-dir=prev]');
+            const area = await button.evaluate(el => {
+              const rect = el.getBoundingClientRect();
+              const row = el.parentElement;
+              const date = row.closest('.card').querySelector('.cardMeta');
+              return {
+                width: rect.width,
+                height: rect.height,
+                opacity: getComputedStyle(row).opacity,
+                separatesDate: row.getBoundingClientRect().top >= date.getBoundingClientRect().bottom
+              };
+            });
+            assert.ok(area.width >= 44 && area.height >= 44 && area.opacity === '1' && area.separatesDate, JSON.stringify(area));
+            await button.tap();
+            await mobile.page.waitForFunction(() => window.LT41_SAVES.length === 1, null, { timeout: 5000 });
+            const order = M.orderOfMoments(await mobile.page.evaluate(() => window.LT41_SAVES[0]));
+            assert.equal(order.indexOf(id), before - 1);
+          } finally { await mobile.context.close(); }
+        });
+
+        await t.test('5 배치 초기화는 내 배치에서만 한 번 확인 — ' + theme, async () => {
+          const reset = frame.locator('#boardResetOrderBtn');
+          assert.equal(await reset.isVisible(), false);
+          await frame.locator('[data-board-mode="mine"]').click();
+          await reset.click();
+          const confirm = frame.locator('#lt-confirm[open]');
+          await confirm.waitFor();
+          await confirm.locator('#lt-confirm-cancel').click();
+          assert.equal(await counts(), 0);
+          await reset.click();
+          await confirm.locator('#lt-confirm-ok').click();
+          await settled();
+          assert.equal(await counts(), 1);
+          assert.equal(await savedOrder(), null);
+          assert.equal(await reset.isVisible(), false);
+          await frame.locator('#undoBtn').click();
+          await settled();
+          assert.deepEqual(await savedOrder(), M.orderOfMoments(tree.moments));
+        });
+
+        await t.test('6 되돌리기·다시하기 세 단계, 입력 중 단축키를 보낸다 — ' + theme, async () => {
+          const baseline = await savedOrder();
+          const states = [baseline];
+          for (const id of ['s2', 's3', 's4']) {
+            const button = frame.locator('.card[data-id="' + id + '"] [data-order-dir=prev]');
+            await button.focus();
+            await button.press('Enter');
+            await settled();
+            assert.equal(await detail.count(), 0, '카드 안 단추는 상세를 열지 않는다');
+            states.push(await savedOrder());
+          }
+          assert.equal(new Set(states.map(JSON.stringify)).size, 4);
+          const undo = frame.locator('#undoBtn'), redo = frame.locator('#redoBtn');
+          for (let i = 2; i >= 0; i--) {
+            if (i === 2) await undo.click();
+            else await page.keyboard.press('Control+z');
+            await settled();
+            assert.deepEqual(await savedOrder(), states[i]);
+          }
+          assert.equal(await undo.isDisabled(), true);
+          for (let i = 1; i <= 3; i++) {
+            if (i === 1) await page.keyboard.press('Control+Shift+z');
+            else await redo.click();
+            await settled();
+            assert.deepEqual(await savedOrder(), states[i]);
+          }
+          assert.equal(await redo.isDisabled(), true);
+          const input = (await frame.evaluateHandle(() => {
+            const field = document.createElement('textarea');
+            document.body.prepend(field);
+            window.addEventListener('keydown', event => {
+              if (event.ctrlKey) window.nativeUndo = !event.defaultPrevented;
+            });
+            return field;
+          })).asElement();
+          await input.focus();
+          const previous = await counts();
+          await page.keyboard.press('Control+z');
+          assert.equal(await frame.evaluate(() => window.nativeUndo), true);
+          assert.equal(await counts(), previous);
+          await page.evaluate(() => { window.LT41_SAVE_OK = false; });
+          await undo.click();
+          await settled();
+          assert.deepEqual(await frame.evaluate(() => momentOrder.slice()), states[3], '저장 실패 뒤 원래 순서가 남는다');
+          await page.evaluate(() => { window.LT41_SAVE_OK = true; });
+          await undo.click();
+          await settled();
+          assert.deepEqual(await savedOrder(), states[2], '실패한 되돌리기는 이어서 다시 시도할 수 있다');
+          await frame.locator('.card[data-id=s4] [data-order-dir=prev]').press('Enter');
+          await settled();
+          assert.equal(await redo.isDisabled(), true, '새 배치는 다시하기를 비운다');
+        });
+      } finally { await context.close(); }
+    }
+  } finally { await closeAll(() => browser?.close(), () => server && closeServer(server)); }
 });

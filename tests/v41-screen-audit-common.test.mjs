@@ -1,6 +1,8 @@
 // 공통 검사기(#657) — 아홉 화면 둘레·17 상태 × 폭·테마
 // #1961: v41-screen-audit.test.mjs 를 주제별로 나눈 파일이다 — 시험 본문·단정·기준값은 그대로다.
+import { closeAll, closeServer } from './helpers/close-all.mjs';
 import { auditSeventeenStates } from './helpers/screen-audit-657-states.mjs';
+import { AUDIT_FN } from './helpers/screen-audit.mjs';
 import './helpers/final-findings-1605-tests.mjs';
 import { test, assert, existsSync, mkdirSync, readFileSync, writeFileSync, join, fileURLToPath, serve, auditPage, failuresOf, roleStyleFn, assertRolePair, assertOutlinePair, createTree, addMoment, observeFrameMatrix, observationTree, observationRoutes, EventEmitter, listenOnSafePort, openHeaderSettings, clickToolbarTreeChoice, treeChoiceExpanded, treeChoiceFocused, chromium, skip, REQUIRE, SCREEN_AUDIT_CAPTURE_DIR, screenAuditCapture, relL, pairContrast, KNOWN, MINE_POSTS, COMMUNITY_CARDS, knownHit, THUMB, VIDEO_TITLE, tree, shareHost, homeHost, graphHost, raiseToast, lowerToast, firstTree, twoMomentTree, fiveMomentTree, graphTree, thumbTree, frameOf, frameUrls, readyFrame, headerEdges, fakeServer } from './helpers/screen-audit-fixtures.mjs';
 
@@ -13,9 +15,10 @@ test('#657 화면 공통 검사기: 아홉 화면 둘레·스크롤 주인 관�
   const port = Number(process.env.LT_TEST_PORT || 0);
   const server = await serve({}, { port });
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({ headless: true });
-  const started = Date.now();
+  let browser;
   try {
+    browser = await chromium.launch({ headless: true });
+    const started = Date.now();
     const requested = process.env.LT_SCREEN_AUDIT_SCREENS || 'all';
     const groups = {
       home: ['home'], board: ['board'], book: ['book', 'share-guest'],
@@ -92,8 +95,7 @@ test('#657 화면 공통 검사기: 아홉 화면 둘레·스크롤 주인 관�
     writeFileSync(join(outputDir, 'result.json'), JSON.stringify(result, null, 2));
     console.log('#1365 둘레 관측', JSON.stringify(result));
   } finally {
-    await browser.close();
-    await new Promise(resolve => server.close(resolve));
+    await closeAll(() => browser?.close(), () => closeServer(server));
   }
 });
 
@@ -102,7 +104,7 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
   if (skip) assert.fail(`미리보기 검사에서는 건너뜀이 실패다 — ${skip}`);
   const server = await serve({ '/share-host.html': shareHost, '/home-host.html': homeHost, '/graph-host.html': graphHost });
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({ headless: true });
+  let browser;
   const known = [], fresh = [];
   const SIZES = [[1440, 900], [390, 844]];
   // #1080: 조합(테마×폭)을 shard로 나눠 병렬 잡에서 돌린다. shard가 없으면 예전처럼 네 조합 전부.
@@ -150,15 +152,39 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
   };
 
   try {
+    browser = await chromium.launch({ headless: true });
     // 두 조합씩 나란히(같은 브라우저의 다른 문맥) — 잡 시간을 지키기 위해서다.
     for (let i = 0; i < COMBOS.length; i += 2) {
       const pairs = await Promise.all(COMBOS.slice(i, i + 2).map(([size, theme]) => runCombo(size, theme)));
       for (const rows of pairs) for (const row of rows) (knownHit(row.항목, row.줄) ? known : fresh).push(row);
     }
   } finally {
-    await browser.close();
-    server.close();
+    await closeAll(() => browser?.close(), () => closeServer(server));
   }
   if (known.length) console.log(`#657 알려진 문제(${known.length}건 — KNOWN 목록에 있다, 기준 그대로):\n` + known.map((r) => '  ' + r.줄).join('\n'));
   assert.deepEqual(fresh, [], `알려진 문제 밖의 새 화면 실패 ${fresh.length}건:\n` + fresh.map((r) => '  ' + r.줄).join('\n'));
+});
+
+// #2190: '가려짐' 판정 — 잡아야 할 진짜 가려짐과 잡지 말아야 할 pointer-events:none 글자를 함께 둔다.
+// (판 위에 그려진 안내 글자를 elementFromPoint가 '가려짐'으로 잘못 잡던 것을 바로잡은 자리를 지킨다.)
+test('#2190 가려짐 판정: 덮인 글자는 잡고 pointer-events:none 글자는 잡지 않는다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 건너뜀이 실패다 — ${skip}`);
+  const pageHTML = (inner) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>html,body{margin:0;background:#fff;font:13px/1.5 sans-serif}#stage{position:relative;width:480px;height:300px}</style></head><body><div id="stage">${inner}</div></body></html>`;
+  const server = await serve({
+    // ① 불투명 판이 글자를 덮는다 — 잡아야 한다.
+    '/__covered.html': pageHTML('<p id="under" style="position:absolute;left:40px;top:40px;width:220px;height:40px;margin:0">가려지는 글자입니다</p><div id="over" style="position:absolute;left:0;top:0;width:480px;height:300px;background:#111;z-index:2"></div>'),
+    // ② 판 위에 그려진 안내 글자(pointer-events:none) — 잡지 말아야 한다.
+    '/__passive.html': pageHTML('<div id="paper" style="position:absolute;inset:0;background:#111"></div><p id="hint" style="position:absolute;left:40px;top:40px;width:300px;height:40px;margin:0;color:#ccc;pointer-events:none">순간을 끌어 여기에 놓아 보세요</p>')
+  });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.goto(base + '/__covered.html', { waitUntil: 'load' });
+    const covered = await page.evaluate(AUDIT_FN, {});
+    assert.deepEqual(covered.covered.map((c) => `${c.el}←${c.by}`), ['p#under←div#over'], `덮인 글자는 가려짐으로 잡는다: ${JSON.stringify(covered.covered)}`);
+    await page.goto(base + '/__passive.html', { waitUntil: 'load' });
+    const passive = await page.evaluate(AUDIT_FN, {});
+    assert.deepEqual(passive.covered, [], `pointer-events:none 글자는 가려짐이 아니다: ${JSON.stringify(passive.covered)}`);
+  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });

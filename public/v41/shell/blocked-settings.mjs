@@ -1,10 +1,12 @@
 // #1918 10번: 설정의 '숨긴 기록자' 목록 — 내가 숨긴 공개자를 보여 주고 다시 보게 한다(차단 풀기).
 // 로그아웃 상태에서는 목록을 읽을 수 없으므로 로그인 안내 한 줄만 보인다.
+import {blockedBody} from '../panel-templates/record-lists.mjs';
 import {createCommunityApi} from '../community-api.mjs';
 const EMPTY_TEXT='숨긴 기록자가 없어요.';
 const LOGIN_TEXT='로그인하면 숨긴 기록자를 볼 수 있어요.';
 const FAIL_TEXT='숨긴 기록자를 불러오지 못했어요.';
 export function mountBlockedSettings({$,notify,api=createCommunityApi({})}={}){
+ if(!$('settings-blocked-list')) $('account-settings-blocked')?.insertAdjacentHTML('beforeend',blockedBody);
  const listBox=()=>$('settings-blocked-list');
  let rows=[];
  let state='loading';
@@ -52,6 +54,5 @@ export function mountBlockedSettings({$,notify,api=createCommunityApi({})}={}){
   rows=Array.isArray(answer.items)?answer.items:[];
   state='ready';paint();
  }
- load();
  return {reload:load};
 }

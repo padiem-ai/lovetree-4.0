@@ -237,3 +237,88 @@ test('#1843 owner 주소 필터·전체 보기·0개 안내 — 390·1440 밤·�
   }
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 });
+
+// #2130: 둘러보기 카드 — 내 공개 트리 표시·같은 이름 공개 아이디·'✦ AI'의 뜻 한 줄.
+// 진짜 서버 처리기(가짜 세계)로 로그인한 주인과 같은 이름 트리 둘을 함께 본다.
+ // #2130: 밤·정원 대비 판정 — 노드 쪽에서 계산한다.
+ const contrast=(fg,bg)=>{const chan=v=>v.match(/\d+(\.\d+)?/g).slice(0,3).map(Number).map(x=>{x/=255;return x<=0.03928?x/12.92:Math.pow((x+0.055)/1.055,2.4);});const a=0.2126*chan(fg)[0]+0.7152*chan(fg)[1]+0.0722*chan(fg)[2],b=0.2126*chan(bg)[0]+0.7152*chan(bg)[1]+0.0722*chan(bg)[2];return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);};
+ test('#2130 둘러보기 카드: 내 트리 표시·같은 이름 공개 아이디·AI 뜻 — 390·1440 밤·정원',{skip:REQUIRE?false:(skipReason||undefined),timeout:240000},async()=>{
+ if(skipReason)assert.fail(skipReason);
+ const {startVisitWorld}=await import('./helpers/visit-world-1929.mjs');
+ const world=await startVisitWorld({
+  aiAccounts:['owner'],
+  extraPublicTrees:[
+   {account:'third',title:'밤의 무대 기록'},
+   {account:'visitor',title:'밤의 무대 기록'}
+  ]
+ });
+ const browser=await chromium.launch({headless:true});
+ try{
+  for(const [width,height] of [[390,844],[1440,900]])for(const theme of ['night','garden']){
+   const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
+   try{
+    await ctx.addCookies([world.cookie('owner')]);
+    await ctx.addInitScript(value=>localStorage.setItem('lt41.theme',value),theme);
+    const page=await ctx.newPage();
+    const errors=[];page.on('pageerror',error=>errors.push(error.message));
+    // #1918 5번 길과 같이: 둘러보기를 바로 열면 회원 기록을 받지 않는다 — 먼저 내 화면 길(#my/home)로 들어가
+    // 회원 기록을 확인한 뒤 둘러보기로 옮겨 간다.
+    await page.goto(world.origin+'/v41/#my/home',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>document.body.dataset.member==='in',null,{timeout:25000});
+    await page.evaluate(()=>{location.hash='#explore';});
+    await page.waitForFunction(()=>document.querySelectorAll('#community-list .community-card').length>=3,null,{timeout:25000});
+    assert.deepEqual(errors,[],width+'/'+theme+' JS 오류 없음');
+    const state=await page.evaluate(()=>{
+     const cards=[...document.querySelectorAll('#community-list .community-card')];
+     const own=cards.find(card=>card.querySelector('.community-cover-badge.community-own'));
+     const sizeOf=card=>{const node=card.querySelector('.community-cover-badge.community-own');return node?parseFloat(getComputedStyle(node).fontSize):0;};
+     const handleInfo=cards.filter(card=>card.querySelector('.community-card-handle')).map(card=>card.querySelector('.community-card-handle').textContent);
+     const handleStyle=cards.map(card=>card.querySelector('.community-card-handle')).filter(Boolean).map(node=>({color:getComputedStyle(node).color,bg:getComputedStyle(node.closest('.community-card')).backgroundColor,size:parseFloat(getComputedStyle(node).fontSize)}));
+     return {
+      cards:cards.length,
+      ownCount:cards.filter(card=>card.querySelector('.community-cover-badge.community-own')).length,
+      ownBadges:own?[...own.querySelectorAll('.community-cover-badge')].map(node=>node.textContent.trim()):[],
+      ownAria:own?own.getAttribute('aria-label'):'',
+      ownSize:own?sizeOf(own):0,
+      handles:handleInfo,
+      handleStyle,
+      aiHints:cards.filter(card=>card.querySelector('.community-card-ai-hint')).length,
+      overflow:document.documentElement.scrollWidth-innerWidth
+     };
+    });
+    assert.equal(state.cards,3,width+'/'+theme+' 공개 트리 카드 3장(같은 이름 셋)');
+    assert.equal(state.ownCount,1,width+'/'+theme+" '내 트리' 표시는 내 카드 한 장에만");
+    assert.equal(state.ownBadges[0],'내 트리',width+'/'+theme+" '내 트리' 표시가 배지 줄 맨 앞");
+    assert.ok(state.ownBadges.some(text=>text.includes('✦ AI')),width+'/'+theme+' AI 표시는 숨기지 않는다');
+    assert.ok(state.ownAria.includes('내 트리'),width+'/'+theme+' 읽어 주는 이름에도 내 트리');
+    assert.ok(state.ownSize>=(width>=1000?14:12)-0.1,width+'/'+theme+" '내 트리' 글자 크기 "+state.ownSize);
+    // #2107: 카드 차례는 운영 SQL을 따른다 — server/db/community-postgres.js:64의 baseOrder
+    // (최근 댓글 created_at, 없으면 s.created_at) DESC, s.created_at DESC, s.share_id DESC.
+    // 시험 자료의 공유 아이디는 도우미가 만드는 값(shareextra2…·shareextra4…)이라 내림차순이면 visitor가 앞선다.
+    // 그래서 차례를 고정하지 않고, 같은 이름 두 트리에 공개 아이디가 하나씩 붙는지를 본다.
+    assert.deepEqual([...state.handles].sort(),['@third-moon','@visitor-pearl'],width+'/'+theme+' 같은 이름 카드에 공개 아이디');
+    assert.equal(state.aiHints,1,width+'/'+theme+' AI 카드에 뜻 줄이 있다');
+    assert.equal(state.overflow,0,width+'/'+theme+' 가로 넘침 0');
+    if(state.handleStyle.length){
+     const style=state.handleStyle[0];
+     assert.ok(style.size>=(width>=1000?14:12)-0.1,width+'/'+theme+' 공개 아이디 글자 크기 '+style.size);
+     assert.ok(contrast(style.color,style.bg)>=4.5,width+'/'+theme+' 공개 아이디 대비 4.5:1 이상');
+    }
+    // '✦ AI'의 뜻 — 초점을 주면 보이고, 밤·정원 대비 4.5:1 이상, 12px 밑으로 내려가지 않는다.
+    const myCard=page.locator('#community-list .community-card').filter({has:page.locator('.community-cover-badge.community-own')});
+    const hint=myCard.locator('.community-card-ai-hint');
+    assert.equal(await hint.isVisible(),false,width+'/'+theme+' 뜻은 처음에 숨겨 있다');
+    await myCard.focus();
+    await page.waitForTimeout(50);
+    assert.equal(await hint.isVisible(),true,width+'/'+theme+' 초점을 주면 뜻이 보인다');
+    const hintStyle=await hint.evaluate(node=>({color:getComputedStyle(node).color,bg:getComputedStyle(node.closest('.community-card')).backgroundColor,size:parseFloat(getComputedStyle(node).fontSize),box:node.getBoundingClientRect()}));
+    assert.ok(hintStyle.size>=(width>=1000?14:12)-0.1,width+'/'+theme+' 뜻 글자 크기 '+hintStyle.size);
+    assert.ok(contrast(hintStyle.color,hintStyle.bg)>=4.5,width+'/'+theme+' 뜻 대비 4.5:1 이상');
+    assert.ok(hintStyle.box.x>=0&&hintStyle.box.right<=width+1,width+'/'+theme+' 뜻 줄이 화면 안에 있다');
+    await page.evaluate(()=>document.activeElement?.blur());
+    await page.waitForTimeout(50);
+    assert.equal(await hint.isVisible(),false,width+'/'+theme+' 초점이 나가면 뜻을 거둔다');
+   }finally{await ctx.close();}
+  }
+ }finally{await browser.close();await world.close();}
+});

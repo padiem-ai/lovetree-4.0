@@ -119,7 +119,7 @@ test('#1290 서재 창과 이어 보기의 기록·복귀(390·1440)', { skip: s
   try {
     for (const width of [390, 1440]) for (const [name, action] of [
       ['새 트리', frame => frame.click('#shelfNewTree')],
-      ['트리 관리', frame => frame.evaluate(() => document.querySelector('[data-manage-id]').click())],
+      ['트리 관리', async frame => { await frame.evaluate(() => document.querySelector('[data-manage-id]').click()); await frame.locator('#bookManageMenu [data-manage-tree]').click(); }],
       ['이어 보기', frame => frame.click('#resumeStrip')]
     ]) {
       const { ctx, page } = await openShelf(browser, `http://127.0.0.1:${server.address().port}`, width);

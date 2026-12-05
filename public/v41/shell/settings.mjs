@@ -16,13 +16,11 @@ import {createCommunityApi, ownerExploreUrl, publicOwnerHandle} from '../communi
 import {personHash} from '../person-route.mjs';
 import {visitEntryRoute} from '../selection-location.mjs';
 import {playVisitDoor,readVisitMoodSwitch} from '../visit-mood.mjs';
-import {readTry,clearTry,retryLastTry} from '../try-flags.mjs';
+import {readTry,clearTry,retryLastTry,hasTryNames} from '../try-flags.mjs';
 import {settleHeaderAuth} from './header-initial.mjs';
 // #1864: 설정의 '안 보기로 한 것' 목록.
-import {mountViewerHideSettings} from './viewer-hide-settings.mjs';
-import {mountBlockedSettings} from './blocked-settings.mjs';
+import {loadOnce,warmOnIntent} from './lazy-panel.mjs';
 // #1426: 팔로우한 사람 목록 — 숨긴 기록자의 반대 짝.
-import {mountFollowSettings} from './follow-settings.mjs';
 import {memberPrefs} from '../member-session.mjs';
 export function createSettings(deps){
 const { $, notify, setTitleDisplay, openLoginStart, links, screenForView, choose, panel, show, frames, frameLoaded, hideFrames, closeAccountMenu, openAccountMenu, renderAccount, updateAccountControls, openAssets, openEditor, sample, backup, clear, startMember, leaveMember, pauseMember, openFallbackShell, writeLocation, load, flowNavigation, closePanels, renderTreeMenu, requestBoardOpen, lastShelfTreeId, shellHeader, shellDialogs,  shareApi, accountApi, myNewsApi, readTheme, writeTheme, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment,  readPageTurn, writePageTurn, readShelfView, frameMessage, displayTreeTitle, accountPresentation, createFeedbackDialog, createFeedbackBoard, mountUpdates, mountMyNews, readWriteTab, writeWriteTab, clearCachedWorkspace, forgetLoginSubject, createWorkspaceApi, paintThemeControls, applyTheme, toggleTheme, paintBookDisplayControls, setShelfView } = deps;
@@ -135,10 +133,10 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  // #1098 3단계: 내 소식 — 계정 메뉴 입구·목록 창·점. 서버 길은 #1159의 두 경로(myNewsApi)만 쓴다.
  // 로그아웃·빈 계정이면 이 입구 자체가 열리지 않는다(계정 메뉴는 로그인한 사람만 연다). 점 숫자가 0이면 점도 숨는다.
  // #1495: 둘러보기 소개 줄(화면 쪽)도 같은 창·같은 점 숫자로 보인다.
- // #1864: 안 보기로 한 것 목록 — 이 기기 저장 목록을 읽어 그리고, 하나씩 다시 보게 한다.
- const viewerHideSettings=mountViewerHideSettings({$,notify});
-  mountBlockedSettings({$,notify});
-  const followSettings=mountFollowSettings({$,notify});
+ // 설정을 누를 때만 회원의 숨김·팔로우 목록을 붙인다. 입구에 마우스나 초점이 닿으면 코드만 미리 받는다.
+ const loadLists=loadOnce(()=>import('../record-settings-lists.mjs'));
+ warmOnIntent($('account-open-settings'),loadLists);
+ const mountLists=loadOnce(async()=> (await loadLists()).mountRecordSettingsLists({$,notify}));
  const myNewsMount=mountMyNews({$,showPanel:id=>panel(id),fetchNews:()=>myNewsApi.myNews(),fetchCount:()=>myNewsApi.myNewsUnread(),getTrees:()=>deps.model?.trees||[],onCount:count=>{dotState.news=Number(count)>0;paintAccountDots();},getLocalLines:()=>deps.discoverNewsLines?.()||[],localUnread:()=>deps.unseenDiscoverCount?.()||0,onLocalSeen:()=>deps.markDiscoverNewsSeen?.(),onDiscover:treeId=>deps.introduceTree?.(treeId),onOpenLine:({treeId,momentId,shareId,commentsShareId})=>{
   if(deps.model?.trees?.some(tree=>tree.id===treeId)){choose(treeId,momentId);show('track59-sketchbook.html');
    // #1929: 댓글 줄은 그 순간을 연 책 위에, 그 순간의 댓글을 읽고 지울 수 있는 댓글·반응 창을 함께 연다(방문 창과 같은 창).
@@ -236,7 +234,10 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
   const accountTry=$('account-try-toggle');
   if(accountTry)accountTry.onclick=()=>{
    // #2078 7번: 보던 화면과 주소를 지키고 시험 보기만 바꾼다. 로그아웃 위 줄이므로 로그아웃은 늘 마지막이다.
-   if(readTry(window).length)clearTry(window);else retryLastTry(window);
+   // #2117: 저장이 없는 새 브라우저에서는 기억한 이름이 없다 — 기본 시제품을 켠다. 켤 것이 없으면 그렇다고 알린다.
+   if(readTry(window).length)clearTry(window);
+   else if(!hasTryNames()){notify('지금은 켤 수 있는 시험 보기가 없어요.');closeAccountMenu();accountTry.blur();return;}
+   else retryLastTry(window);
    readVisitMoodSwitch(window);
    const on=readTry(window).length>0;
    accountTry.textContent=on?'시험 보기 켜짐 · 끄기':'시험 보기 꺼짐 · 켜기';
@@ -652,8 +653,11 @@ async function openAccountSettings({section=''}={}){
  paintSettingsProfile();
  fillProfileForm();
  paintDateStyleControls();paintBookDisplayControls();paintSettingsShelfView();paintStartPlaceControls();paintNetworkViewControls();paintShareControls();paintQuickTargetControls();
- viewerHideSettings.paint();
- followSettings.reload();
+ void mountLists().then(refresh=>{
+  if($('account-settings').open&&deps.member?.snapshot().owned)for(const update of refresh)void update();
+ }).catch(()=>{
+  if($('account-settings').open)notify('숨김과 팔로우 목록을 불러오지 못했어요. 설정을 다시 열어 주세요.');
+ });
  void paintSettingsUsage();void loadTreeVisibility();
  }
  if(section==='handle')void loadHandle();

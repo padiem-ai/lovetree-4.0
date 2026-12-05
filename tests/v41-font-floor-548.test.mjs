@@ -1,3 +1,5 @@
+import {runReadability2136} from './helpers/readability-2136.mjs';
+import {closeAll,closeServer} from './helpers/close-all.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 import { bootMember, openView, scanText, neededRatio, scanHits } from './helpers/contrast-scan.mjs';
 // #548 — 화면마다 기준선(부수 글자 12px, 본문·안내·단추 13px)에 못 미치는 글자가 0개인지
@@ -124,9 +126,12 @@ const NEEDS = [
   ['서재 미리보기 번호 원', 'span.num', '', '서재 미리보기'],
   ['서재 도구 줄 표지 칸 글자', 'lt-toolbar-tree-thumb', '', '서재 책장'],
   ['서재 이어 보기 표지 글자', 'resume-thumb-mark', '', '서재 책장'],
-  ['서재 책 표지 제목', 'cover-title', '', '서재 책장'],
+  // #1632·#2017: 표지 위에는 글자를 올리지 않는다 — 책 이름은 '서재 책 카드 아래 이름' 항목이 잰다
   ['서재 책 카드 아래 이름', 'book-card-meta-title', '', '서재 책장'],
-  ['서재 책 카드 아래 날짜', 'book-card-meta-date', '', '서재 책장'],
+  // #2017 채택 뒤 카드 아래 날짜는 한 칸이 아니라 두 칸이다(넓은 화면 meta-full, 휴대폰 meta-short).
+  // 한 칸(.book-card-meta-date)에는 직접 글자가 없어 잴 수 없으므로, 실제 글자가 있는 두 칸을 각각 잰다.
+  ['서재 책 카드 아래 날짜(넓은 화면)', 'meta-full', '', '서재 책장'],
+  ['서재 책 카드 아래 날짜(휴대폰)', 'meta-short', '', '서재 책장'],
   ['보드 도구 줄 표지 칸 글자', 'lt-toolbar-tree-thumb', '', '보드'],
   ['보드 카드 아래 감정·날짜 줄', 'cardMeta', '', '보드'],
   ['지도 도구 줄 표지 칸 글자', 'lt-toolbar-tree-thumb', '', '지도 화면'],
@@ -373,4 +378,17 @@ test('#1941 휴대폰 누름 영역 44×44px: 꼬리표 정리·감상 정보 �
     } finally { await session.ctx.close(); }
   } finally { await browser.close(); server.close(); }
   assert.deepEqual(short, [], `44px 미만 누름 영역 ${short.length}건: ` + short.slice(0, 8).join(' · '));
+});
+
+
+test('#2136 큰 화면 네 곳의 글자 크기와 대비, 두 줄과 전체 제목', {skip: REQUIRE ? false : skip, timeout: 240000}, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  let browser;
+  try {
+    browser = await chromium.launch({headless:true});
+    await runReadability2136(browser, 'http://127.0.0.1:'+server.address().port);
+  } finally {
+    await closeAll(()=>browser?.close(),()=>closeServer(server));
+  }
 });

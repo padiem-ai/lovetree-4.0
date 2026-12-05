@@ -1,3 +1,4 @@
+import { networkSource } from './helpers/network-source.mjs';
 // #366 점검에서 잡은 지도 오류: 창이 아주 낮을 때(vh<300) overview/mobileOverview 의 scale 이 음수가 되고,
 // 그 값이 drawHub 의 createRadialGradient 반지름(r*2.5)까지 가서 "r1 provided is less than 0" 페이지 오류가 났다.
 // #461 뒤로는 배치가 화면 상자(fitBox)에 맞춘 화면 좌표라 전체 보기 배율은 늘 1이다. 낮은 창에서도
@@ -9,7 +10,7 @@ import { readFileSync } from 'node:fs';
 globalThis.window = globalThis;
 await import('../public/v41/views/network/network-model.js');
 const M = globalThis.LT56Model;
-const js = readFileSync(new URL('../public/v41/views/network/network.js', import.meta.url), 'utf8');
+const js = networkSource();
 
 const moments = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, first: i === 0, title: `t${i}` }));
 const edges = moments.slice(1).map((m, i) => ({ kind: 'parent', from: `m${i % 5 === 4 ? i - 3 : i}`, to: m.id }));

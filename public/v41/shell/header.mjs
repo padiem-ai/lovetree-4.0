@@ -89,9 +89,27 @@ function renderHeaderLayout({publicReading,tree}) {
       words.className='lt-plate-words';
       const detail=document.createElement('span');detail.className='lt-plate-details';
       const strong=document.createElement('strong');strong.className='lt-plate-name';strong.textContent=name;
-      const count=document.createElement('small');count.textContent=(aiTester?'AI 명예회원 · ':'')+'구경 중 · 순간 '+(Array.isArray(publicTree.moments)?publicTree.moments.length:0)+'개';
+      const count=document.createElement('small');
+      // #2130: 'AI 명예회원'이 눌리는 낱말이고, 누르거나 초점을 주면 뜻을 한 줄로 보인다(title 속성만 쓰지 않는다).
+      let meaning=null;
+      if(aiTester){
+       const ai=document.createElement('button');
+       ai.type='button';ai.className='lt-plate-ai';ai.textContent='AI 명예회원';
+       ai.setAttribute('aria-expanded','false');ai.setAttribute('aria-controls','lt-plate-ai-meaning');
+       meaning=document.createElement('span');
+       meaning.id='lt-plate-ai-meaning';meaning.className='lt-plate-ai-meaning';meaning.hidden=true;
+       meaning.textContent='AI 테스터가 써 보는 트리예요';
+       const show=()=>{meaning.hidden=false;ai.setAttribute('aria-expanded','true');};
+       const hide=()=>{meaning.hidden=true;ai.setAttribute('aria-expanded','false');};
+       ai.addEventListener('click',event=>{event.stopPropagation();show();});
+       ai.addEventListener('focus',show);
+       ai.addEventListener('blur',hide);
+       count.append(ai,document.createTextNode(' · 구경 중 · 순간 '+(Array.isArray(publicTree.moments)?publicTree.moments.length:0)+'개'));
+      }else{
+       count.textContent='구경 중 · 순간 '+(Array.isArray(publicTree.moments)?publicTree.moments.length:0)+'개';
+      }
       detail.append(strong,count);words.append(cover,detail);
-      label.replaceChildren(words);
+      label.replaceChildren(words);if(meaning)label.append(meaning);
     }else{
       const title=document.createElement('span');
       title.textContent=intro+" '"+name+"' 감상 중";
@@ -146,8 +164,7 @@ function renderHeaderLayout({publicReading,tree}) {
       social.id='lt-visitor-social';
       social.textContent='댓글·반응';
       social.setAttribute('aria-haspopup','dialog');
-      // #1967: 창 모듈(community-panel)이 아직 붙지 않았으면 누른 것을 모아 두었다가, 붙을 때 한 번 연다. 신호를 버리지 않는다.
-      social.onclick=()=>{if(globalThis.LT41_COMMUNITY_READY)document.dispatchEvent(new Event('lt41-visit-community'));else globalThis.LT41_COMMUNITY_QUEUED=true;};
+      social.onclick=()=>document.dispatchEvent(new Event('lt41-visit-community'));
       label.append(social);
     }
     if(plate){

@@ -1,6 +1,7 @@
 // #327 2부: 모아둔 순간 정리 창. 계산은 inbox-model.mjs 한 벌을 쓰고, 여기서는 읽기·그리기·적용만 한다.
 // 저장은 기존 member.apply 한 길이다 — 새 트리는 'treeFromMoments', 옮기기·복사하기는 'organizeMoments'(#1439),
 // 그 되돌리기는 'undoOrganize'. 같은 순간 판정은 quick-intake 한 벌(#876·#1439), 안내 시간은 공통 타이머(#1273).
+import {cleanupBody, movePickerBody} from '../panel-templates/cleanup.mjs';
 import { cleanupState, cleanupTargets, cleanupAvailable, moveAvailable, isInboxTree, pickerLabel, movedNotice, organizedNotice, cleanupIntro } from '../inbox-model.mjs';
 import { duplicatesByTree, sameMomentNoun } from '../quick-intake.mjs';
 import { recentVideoFallbackMarkup, isVideoMoment } from '../thumb-fallback.mjs';
@@ -36,6 +37,7 @@ export function createCleanup(deps) {
   let cards = false, cardMode = 'move', targetPage = false, newTarget = false;
   const narrow = () => matchMedia('(max-width: 700px), (pointer: coarse)').matches;
   const dialog = () => $('cleanup-panel');
+  let controlsBound = false;
   let backButton, newButton, copyFinish, localNotice, localMessage, localActions;
   function initCards() {
     if (backButton) return;
@@ -117,6 +119,14 @@ export function createCleanup(deps) {
     if (!openAvailable()) { notify('내 기록을 불러온 뒤 정리할 수 있어요.'); return false; }
     const tree = window.LT41?.tree;
     if (!tree) { notify('트리를 먼저 불러와 주세요.'); return false; }
+    if (!controlsBound) {
+      if (!$('cleanup-desc')) dialog().insertAdjacentHTML('beforeend', cleanupBody);
+      $('cleanup-new-name').addEventListener('input', sync);
+      $('cleanup-create').addEventListener('click', onCreate);
+      $('cleanup-move').addEventListener('click', () => cards ? selectCard('move') : onOrganize('move'));
+      $('cleanup-copy').addEventListener('click', () => cards ? selectCard('copy') : onOrganize('copy'));
+      controlsBound = true;
+    }
     fromTreeId = tree.id;
     cards = globalThis.LT41_THEME_REGISTRY?.readCleanupView() === 'cards';
     if (cards) initCards();
@@ -475,6 +485,7 @@ export function createCleanup(deps) {
     if (!tree.moments.some(m => m.id === momentId)) { notify('이 순간을 찾을 수 없어요.'); return false; }
     const targets = cleanupTargets(getTrees(), tree.id);
     if (!targets.length) return open({ momentId });
+    if (!$('move-picker-list')) $('move-picker').insertAdjacentHTML('beforeend', movePickerBody);
     renderMovePicker(tree, momentId, targets);
     panel('move-picker');
     return true;
@@ -539,9 +550,5 @@ export function createCleanup(deps) {
     $('move-feedback').hidden = true;
     if (localNotice) localNotice.hidden = true;
   }
-  $('cleanup-new-name').addEventListener('input', sync);
-  $('cleanup-create').addEventListener('click', onCreate);
-  $('cleanup-move').addEventListener('click', () => cards ? selectCard('move') : onOrganize('move'));
-  $('cleanup-copy').addEventListener('click', () => cards ? selectCard('copy') : onOrganize('copy'));
   return { open, openMove, sync, dirty, headerAvailable, hideMoveNotice, pickerLabel };
 }

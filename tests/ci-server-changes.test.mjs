@@ -28,6 +28,8 @@ test('운영 설치 대상 파일 하나만 바뀌어도 서버 바뀜이다', (
   assert.equal(changed(['src/domain.js']), true);
   assert.equal(changed(['tools/export-ai-customer-db.mjs']), true);
   assert.equal(changed(['tools/persona-key.mjs']), true);
+  assert.equal(changed(['tools/accounts-recent.mjs']), true);
+  assert.equal(changed(['public/v41/account-email-format.mjs']), true);
   assert.equal(changed(['deploy/host-com2/lovetree-api/install.sh']), true);
 });
 

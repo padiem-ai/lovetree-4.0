@@ -267,9 +267,8 @@ test('#1413 5단계: 옮긴 시험 위치·보드 둘째 잡 고르기·공통 �
   const followTests = [...readFileSync(new URL('./v41-screen-audit-tabs.test.mjs', import.meta.url), 'utf8').matchAll(/^test\('([^']+)'/gm)].map((m) => m[1]).filter((n) => /^#657 후속/.test(n));
   assert.ok(followTests.length >= 1 && followTests.every((n) => !/^#657 화면 공통 검사기/.test(n)), 'c로 넘긴 #657 후속 시험이 있고 두 거르기는 겹치지 않는다');
   assert.ok(auditSrc.includes('process.env.LT_SCREEN_AUDIT_SHARD'), '두 시험은 shard 환경값으로 조합을 고른다');
-  // 겉모습 비교(알림용): deploy 하나만 기다리고, before·after 캡처를 한 단계에서 동시에 찍은 뒤 둘 다 기다린다.
+  // 겉모습 비교(알림용)는 before·after 캡처를 한 단계에서 동시에 찍은 뒤 둘 다 기다린다.
   const visual = jobBody('visual');
-  assert.match(header(visual), /\n    needs: \[deploy, screen-changes\]\n/);
   assert.match(visual, /shoot before "\$BEFORE_BASE" visual-before & p1=\$!\n\s+shoot after "\$AFTER_BASE" visual-after & p2=\$!\n\s+wait \$p1; wait \$p2/, 'before·after를 동시에 찍고 둘 다 기다린다');
   assert.match(visual, /timeout -k 15 420 node tools\/visual-baseline\/visual-baseline\.mjs capture/, '캡처 명령 상한 7분은 그대로다');
   // 동시 캡처로 before가 5분 상한 안에 한 장 덜 찍던 것(19 → 18장)을 되돌린다: 이 단계에 한해 장 수 상한을 늘린다.
@@ -510,6 +509,25 @@ test('#1642 every tracked public/v41 source selects one or more screen jobs', as
 const COMMON_JOBS = ALL_JOBS.filter(job => job.startsWith('screen-common-'));
 const picked = files => { const s = pickJobs(files); return s === 'all' ? 'all' : s === 'none' ? 'none' : s.split(','); };
 
+test('#1924 56·59번: 창 내용만 바뀌면 맡은 화면과 공통 잡을 고른다', () => {
+  const cases = [
+    ['community', 'explore/settings', 'tests/v41-1286-moments.test.mjs'],
+    ['record-lists', 'explore/settings', 'tests/v41-account-settings.test.mjs'],
+    ['cleanup', 'board,shell', 'tests/v41-1440-cleanup-cards.test.mjs'],
+    ['tags', 'shell', 'tests/v41-tree-tag-small-862.test.mjs'],
+    ['video-dup', 'shell', 'tests/v41-tree-tag-small-862.test.mjs']
+  ];
+  for (const [name, screens, owner] of cases) {
+    const template = 'public/v41/panel-templates/' + name + '.mjs';
+    const jobs = pickJobs([owner]);
+    assert.notEqual(jobs, 'all', owner);
+    assert.notEqual(jobs, 'none', owner);
+    assert.equal(pickJobs([template]), jobs, template);
+    assert.equal(pickScreens([template]), screens, template);
+  }
+  assert.equal(pickJobs(['public/v41/index.html']), 'all');
+});
+
 test('#2025 경우별 표: 바뀐 파일 묶음 → 골라지는 화면 잡', () => {
   // 기대값: 'all' 전부 · 'none' 0개 · { has, lacks } 는 일부(공통 잡 넷은 늘 함께).
   const cases = [
@@ -523,7 +541,7 @@ test('#2025 경우별 표: 바뀐 파일 묶음 → 골라지는 화면 잡', ()
     ['문서 아님 — 앱 소스 폴더 안의 md', ['public/fonts/README.md'], 'all'],
     // 서버만: 그 파일을 실제로 불러 쓰는 화면 시험이 든 잡만.
     ['서버만 — 화면 시험이 안 쓰는 파일', ['server/index.js', 'server/db/schema.sql', 'server/db/migrations/viewer-hides-261203.sql'], 'none'],
-    ['서버만 — 화면 시험이 불러 쓰는 처리기', ['server/http.js'], { has: ['screen-book-screen', 'screen-reload'], lacks: ['screen-board', 'screen-home', 'screen-shell'] }],
+    ['서버만 — 화면 시험이 불러 쓰는 처리기', ['server/http.js'], { has: ['screen-book-screen', 'screen-reload', 'screen-shell'], lacks: ['screen-board', 'screen-home'] }],
     ['서버만 — 커뮤니티 서비스', ['server/community-service.js'], { has: ['screen-shell-extra', 'screen-map-a', 'screen-reload'], lacks: ['screen-board', 'screen-book'] }],
     ['서버만 — 저장 서비스', ['server/workspace-service.js'], { has: ['screen-shell-extra', 'screen-map-a', 'screen-shelf', 'screen-book-screen', 'screen-reload'], lacks: ['screen-board', 'screen-home'] }],
     ['서버 + 서버 시험', ['server/index.js', 'tests/account-deletion.test.mjs', 'tests/migrations-postgres.test.mjs'], 'none'],
@@ -666,7 +684,7 @@ test('#2025 화면 잡이 0개여도 필수 검사(모음 잡)는 통과로 끝�
   assert.equal(aggregate(narrowedPush, { eventName: 'push' }).ok, false, 'main push 에서 좁혀진 고르기는 실패');
 });
 
-test('#2025 판정 명령: PR 은 좁혀 고르고, full(지워진 파일·main)은 전부, 초안은 0개', () => {
+test('#2025 판정 명령: PR은 좁혀 고르고, 지워진 파일이 있으면 전부 고른다', () => {
   const dir = mkdtempSync(join(tmpdir(), 'lt-screen-pick-'));
   const run = (files, mode) => {
     const list = join(dir, 'changed-' + mode + '-' + files.length + '-' + files[0].replace(/[^a-z0-9]/gi, '_') + '.txt');
@@ -680,9 +698,8 @@ test('#2025 판정 명령: PR 은 좁혀 고르고, full(지워진 파일·main)
   assert.equal(narrowed.changed, true);
   assert.equal(narrowed.jobs, pickJobs(['server/http.js']));
   assert.equal(narrowed.screens, 'all', '잡이 도는데 검사기 범위가 none 이면 공통 잡의 검사기가 실패한다');
-  assert.equal(run(['AGENTS.md'], 'full').jobs, 'all', '지워진 파일이 있거나 main 실행이면 전부');
+  assert.equal(run(['AGENTS.md'], 'full').jobs, 'all', '지워진 파일이 있으면 전부');
   assert.equal(run(['server/index.js'], 'full').jobs, 'all');
-  assert.equal(run(['public/v41/shell.css'], 'draft').jobs, 'none', '초안은 지금처럼 화면 시험을 건너뛴다');
 });
 
 test('#2025 잡을 하나라도 고르면 화면 검사기 범위(screens)는 검사기가 받는 값이다 — none 을 내지 않는다', () => {

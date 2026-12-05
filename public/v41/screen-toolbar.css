@@ -119,7 +119,7 @@ html[data-v41-screen=book] .lt-toolbar-tools #book-view-toggle>button:not([aria-
 /* 서재 전환은 머리줄 토글이 걷어졌으므로 줄 안에 둔다 — 크기에 관계없이 한 벌만 보인다. */
 .lt-toolbar-tools .shelf-view-inline{display:grid}
 html[data-v41-screen=book] .lt-toolbar-tools #playAllBtn{order:10}
-@media(max-width:600px){.lt-toolbar-tools .view-toggle,.lt-toolbar-tools .shelf-view-inline{min-width:84px}.lt-toolbar-tools .boardModeSwitch{min-width:88px}
+@media(max-width:600px){.lt-toolbar-tools .view-toggle,.lt-toolbar-tools .shelf-view-inline{min-width:84px}.lt-toolbar-tools .boardModeSwitch{min-width:90px}
 /* #1941 19번: 서재 '선반|회전'은 칸 하나가 41px 였다 — 두 칸이 각각 44px 이상이 되도록 90px(테두리 2px 안쪽 88px)로 넓힌다. */
 .lt-toolbar-tools .shelf-view-inline{min-width:90px}}
 
@@ -174,9 +174,17 @@ html[data-v41-screen] body .lt-continue:is(#playAllBtn,#cinemaBtn,#mapPlayBtn):i
 /* #1249: 좁은 서재의 검색은 기존 검색 줄을 사용해 안내 문구 전체를 보여 준다. */
 @media(max-width:600px){
   html[data-v41-screen=shelf] .shelf-controls{display:flex;flex-direction:row;align-items:center;gap:8px}
-  html[data-v41-screen=shelf] .shelf-controls .search{flex:1 1 auto;min-width:0;max-width:none}
+  /* #2017: 기본 폭(auto)은 글꼴에 따라 변해 첫 그림 뒤 글꼴이 바뀌는 순간 줄이 다시 나뉜다(#2047와 같은 덜컹임).
+     230px는 UI 글꼴로 그린 검색칸의 마지막 폭(311px)이 늘어날 밑동이고, '트리 N개' 안내와 같은 줄에 있으면서
+     필터·책 열기 고르기를 둘째 줄에 두는 오늘의 배치를 어느 글꼴에서나 같게 잡는 값이다. */
+  html[data-v41-screen=shelf] .shelf-controls .search{flex:1 1 230px;min-width:0;max-width:none}
   html[data-v41-screen=shelf] .shelf-controls .search input{box-sizing:border-box;width:100%;padding-right:16px}
   html[data-v41-screen=shelf] .shelf-controls .count{flex:0 0 auto;min-height:0;white-space:nowrap}
+  /* #2017: 이 줄에서 검색칸이 남는 폭을 채우므로, 트리 수 안내 폭이 글꼴을 따라 바뀌면 검색칸 폭도 같이 바뀐다(실측 5.34px).
+     em은 글자 크기(12px)만 따르고 글꼴 모양을 따르지 않으므로 4.4em은 어느 글꼴에서나 같은 52.8px이다. 글자는 왼쪽에 두어
+     안내가 검색칸에 붙어 보이는 오늘의 모습은 그대로고 남는 폭만 오른쪽 빈자리로 간다.
+     값은 대체 글꼴로 그린 '트리 12개'(51px)까지 들어가면서, 검색칸이 390에서 안내 문구(119px)를 다 보여 줄 만큼(#1249) 남는 폭이다. */
+  html[data-v41-screen=shelf] .shelf-controls .count{width:4.4em}
 }
 
 /* #1249: 배치 초기화도 공통 줄 높이와 묶음 안에 유지한다. */
@@ -393,3 +401,12 @@ html[data-v41-screen=book] :is(#detailIndexBtn)::after{content:"";position:absol
 /* #2081: 방문 서재는 읽기 전용 도구 줄의 안쪽 여백도 처음부터 맞춘다. */
 html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:24px}
 @media(max-width:600px){html[data-lt-visit-shelf] .lt-screen-toolbar{--lt-toolbar-pad:10px}}
+
+/* #2164: 390 보드 위쪽 '이어 보기'·'더 보기'의 실제 누름 영역을 44×44 이상으로 맞춘다.
+   ::after의 inset은 테두리 안쪽 상자(34px) 기준이라 36px 단추에 -4px를 주면 42px밖에 되지 않았다.
+   두 단추 사이 8px를 넘지 않게 안쪽은 -4px 그대로 두고 바깥쪽·위아래만 넓혀 44×46이 되게 한다. */
+@media(max-width:520px){
+ html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools #cinemaBtn::before,
+ html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-tools #cinemaBtn::after{inset:-6px -4px -6px -6px}
+ html[data-v41-screen=board] .lt-screen-toolbar .lt-toolbar-more::after{inset:-6px -6px -6px -4px}
+}

@@ -6,8 +6,10 @@
 import {waitForShownScreen} from './helpers/visible-frame.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
+import { closeAll, closeServer } from './helpers/close-all.mjs';
+import { openShellState } from './helpers/shell-states.mjs';
 import {createTree} from '../public/v41/domain.mjs';
 
 const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
@@ -102,6 +104,25 @@ test('#463 흐림(blur)·반투명 겹침을 쓰지 않는다(2026-11-08 대표)
 // ─── 이슈 970: 빈 화면(순간 0개)을 실제 화면에서 본다(390·1440) ───
 // 로그인 계정에 순간이 0개(트리 0개)면 빈 안내와 다음 할 일 단추가 화면 안에 보이고,
 // 단추를 누르면 맞는 창(첫 트리 만들기 여정)이 열린다. 운영 API·운영 계정 없이 가짜 작업장만 쓴다.
+test('#463 public/v41 CSS는 backdrop-filter에 none만 쓴다', () => {
+  const root = new URL('../public/v41/', import.meta.url);
+  const files = readdirSync(root, { recursive: true }).filter(file => file.endsWith('.css'));
+  assert.ok(files.length > 0);
+  const remaining = [];
+  for (const file of files) {
+    const path = 'public/v41/' + file.replaceAll('\\', '/');
+    const css = read(path).replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\r\n]/g, ' '));
+    const declarations = /(?:^|[;{}])\s*((?:-webkit-)?backdrop-filter)\s*:\s*([^;{}]*)/gi;
+    for (const match of css.matchAll(declarations)) {
+      if (/^none(?:\s*!\s*important)?$/i.test(match[2].trim())) continue;
+      const offset = match.index + match[0].indexOf(match[1]);
+      const line = css.slice(0, offset).split('\n').length;
+      remaining.push(`${path}:${line} ${match[1]}: ${match[2].trim()}`);
+    }
+  }
+  assert.deepEqual(remaining, []);
+});
+
 // LT_970_REQUIRE=1 일 때 실행(CI 화면 잡 — 건너뜀=실패).
 const REQUIRE970 = process.env.LT_970_REQUIRE === '1';
 let chromium970, skip970 = false;
@@ -109,6 +130,49 @@ try {
   ({ chromium: chromium970 } = await import('playwright'));
   if (!existsSync(chromium970.executablePath())) skip970 = 'Playwright Chromium이 없어 화면 시험을 건너뜀';
 } catch { skip970 = 'playwright 패키지가 없어 화면 시험을 건너뜀'; }
+
+
+test('#463 열린 공용 확인 창과 책 덮개에는 흐림이 없다', { skip: skip970 || !REQUIRE970 ? skip970 || 'LT_970_REQUIRE=1 일 때 실행' : false, timeout: 120000 }, async () => {
+  const server = await serve({}, { port: 0 });
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  let browser;
+  try {
+    browser = await chromium970.launch({ headless: true });
+    const board = await openShellState(browser, origin, { screen: 'board' });
+    try {
+      const frame = board.page.frameLocator('#view');
+      // 배치 초기화는 내 배치에서만 보인다(#2076).
+      const mine = frame.locator('[data-board-mode="mine"]');
+      await mine.click();
+      assert.equal(await mine.getAttribute('aria-pressed'), 'true');
+      await frame.locator('#boardResetOrderBtn').click();
+      const confirm = frame.locator('#lt-confirm[open]');
+      await confirm.waitFor();
+      assert.equal(await confirm.evaluate(dialog => dialog.matches(':modal')), true);
+      assert.equal(await confirm.evaluate(dialog => getComputedStyle(dialog, '::backdrop').backdropFilter), 'none');
+      await confirm.locator('#lt-confirm-cancel').click();
+    } finally {
+      await board.ctx.close();
+    }
+
+    const book = await openShellState(browser, origin, { screen: 'book', theme: 'garden', width: 390, height: 844 });
+    try {
+      const frame = book.page.frameLocator('#view');
+      for (const id of ['viewer', 'branchModal', 'playback']) {
+        const cover = frame.locator('#' + id);
+        await cover.evaluate(element => window.setBookOpen(element, true));
+        const opened = frame.locator('#' + id + '.open');
+        await opened.waitFor();
+        assert.equal(await opened.evaluate(element => getComputedStyle(element).backdropFilter), 'none', id);
+        await opened.evaluate(element => window.setBookOpen(element, false));
+      }
+    } finally {
+      await book.ctx.close();
+    }
+  } finally {
+    await closeAll(() => browser?.close(), () => closeServer(server));
+  }
+});
 
 test('970 실행: 빈 화면(순간 0개) — 안내·단추가 화면 안에, 누르면 맞는 창', { skip: skip970 || !REQUIRE970 ? skip970 || 'LT_970_REQUIRE=1 일 때 실행' : false, timeout: 120000 }, async () => {
   const server = await serve();

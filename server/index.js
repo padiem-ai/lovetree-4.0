@@ -2,6 +2,7 @@ import { createPrivateMediaStore, createMediaHandler } from './private-media.js'
 import { createServer } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { createPool, createWorkspaceRepo } from './db/postgres.js';
+import { SERVER_DB_QUERY_TIMEOUT_MS } from './request-timeouts.js';
 import { createShareRepo } from './db/shares-postgres.js';
 import { createShareVisitsRepo } from './db/share-visits-postgres.js';
 import { createShareVisitsService } from './share-visits-service.js';
@@ -45,8 +46,11 @@ import { createHandleService } from './handles.js';
 import { createAccountDeleteRpcRepo } from './db/account-delete-rpc-postgres.js';
 import { createAccountService } from './account-service.js';
 import { createAccountEmailStore } from './account-email-store.js';
+import { createAccountSeenRepo } from './db/account-seen-postgres.js';
+import { createAccountSeenAuth, createAccountEmailMonitor } from './account-seen.js';
 import { handlerForPath } from './route-handler.mjs';
 import { verifyProxyProof, logProxyProofStartup, createProxyProofMismatchLogger, OPS_INGEST_PATH } from './proxy-proof.js';
+import { withLocalHealthz } from './healthz.js';
 import { createDeletedAccountGuard } from './account-guard.js';
 import { createTrustedAccountDeleteHandler, createSharedAccountDeletionWorkflow } from './shared-account-deletion.js';
 import { createVerifier } from './padiem-access-verify.mjs';
@@ -80,7 +84,11 @@ if (!LOVETREE_DATABASE_URL) throw new Error('LOVETREE_DATABASE_URL가 필요합�
 // 공용 접근 쿠키가 없는 요청은 옛 경로로 넘기지 않는다. 그 자리는 AI 고객 페르소나 키 세션(#2010)만 받고,
 // 키 세션 쿠키도 없으면 예전처럼 로그인 필요로 닫는다(createPersonaSessionAuth).
 const maxBodyBytes = Number(LOVETREE_MAX_BODY_BYTES || 0) || undefined;
-const pool = await createPool(LOVETREE_DATABASE_URL);
+const pool = await createPool(LOVETREE_DATABASE_URL, {
+  // 느린 SQL도 서버 요청 기한을 넘어 계속 남지 않게 한다.
+  query_timeout: SERVER_DB_QUERY_TIMEOUT_MS,
+  statement_timeout: SERVER_DB_QUERY_TIMEOUT_MS
+});
 // 2026-11-30 공개 아이디(핸들) — 공유·커뮤니티 서비스가 공개 응답에 owner.handle 로 쓴다.
 const handleRepo = createHandleRepo(pool);
 const handleService = createHandleService({ repo: handleRepo, productId: LOVETREE_PRODUCT_ID });
@@ -146,6 +154,7 @@ const authenticate = withPersonaGuard(createSharedAccessAuth({ enabled: true, le
 // 계정 탈퇴 (2026-11-03). 파일 저장소는 미디어 경로와 같은 인스턴스를 쓴다 — 삭제가 같은 폴더를 정리한다.
 const mediaStore = process.env.LOVETREE_MEDIA_DIR ? createPrivateMediaStore({ directory: process.env.LOVETREE_MEDIA_DIR }) : null;
 const accountRepo = createAccountRepo(pool, { discoverProjection });
+const accountSeenRepo = createAccountSeenRepo(pool);
 const accountService = createAccountService({ repo: accountRepo, productId: LOVETREE_PRODUCT_ID, admin, mediaStore });
 const accountDeleteRpcRepo = createAccountDeleteRpcRepo(pool);
 const accountDeletionWorkflow = createSharedAccountDeletionWorkflow({
@@ -173,7 +182,11 @@ const accountDeletionRetentionTimer = setInterval(() => {
 }, 24 * 60 * 60 * 1000);
 accountDeletionRetentionTimer.unref?.();
 // 탈퇴한 계정의 옛 자격 증명은 계정 탈퇴 외 모든 API 경계에서 거부한다.
-const guardedAuthenticate = createDeletedAccountGuard({ authenticate, account: accountService, productId: LOVETREE_PRODUCT_ID });
+const guardedAuthenticate = createAccountSeenAuth({
+  authenticate: createDeletedAccountGuard({ authenticate, account: accountService, productId: LOVETREE_PRODUCT_ID }),
+  repo: accountSeenRepo, productId: LOVETREE_PRODUCT_ID,
+  onError: () => console.warn('[lovetree-account-seen] 계정 관측 시각을 남기지 못했어요.')
+});
 const publicOrigins = [process.env.LOVETREE_PUBLIC_ORIGIN, ...(process.env.LOVETREE_ADDITIONAL_PUBLIC_ORIGINS || '').split(',')]
   .map((origin) => String(origin || '').trim()).filter(Boolean);
 const proxyProofTrusted = request => verifyProxyProof(request, { secret: LOVETREE_PROXY_SECRET, enforce: true }).reason === 'valid';
@@ -211,6 +224,7 @@ const shareHandler = createShareHandler({
 // 핸들러가 그대로 맡는다(fallback — 분기는 각 핸들러 안에서).
 // 운영 알림 송신기 한 벌(#2039): 신고(커뮤니티)와 의견(피드백)이 함께 쓴다.
 const opsNotify = createOpsNotifier();
+const checkAccountEmail = createAccountEmailMonitor({ repo: accountSeenRepo, productId: LOVETREE_PRODUCT_ID, notifier: opsNotify });
 const communityHandler = createMyNewsHandler({
  authenticate: guardedAuthenticate,
  service: createMyNewsService({communityRepo, workspaceRepo:repo, productId: LOVETREE_PRODUCT_ID, shareRepo, handleRepo}),
@@ -313,7 +327,7 @@ const proxyProofLog = entry => console.warn('[lovetree-proxy-proof]', JSON.strin
 const recordProxyProofMismatch = createProxyProofMismatchLogger({ log: proxyProofLog });
 logProxyProofStartup({ secret: LOVETREE_PROXY_SECRET, enforce: LOVETREE_PROXY_ENFORCE === '1', log: proxyProofLog });
 
-const requestHandler = async (request) => {
+const proxyProtectedRequestHandler = async (request) => {
   const proof = verifyProxyProof(request, {
     secret: LOVETREE_PROXY_SECRET,
     enforce: LOVETREE_PROXY_ENFORCE === '1'
@@ -323,6 +337,7 @@ const requestHandler = async (request) => {
   if (!proof.ok) return { status: 403, body: { error: { code: 'proxy_proof_required', message: '요청 출처를 확인할 수 없어요.' } } };
   return handlers[handlerForPath(request.path)](request);
 };
+const requestHandler = withLocalHealthz(proxyProtectedRequestHandler, { query: statement => pool.query(statement) });
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const { host, port } = resolveListen({ env: process.env });
@@ -333,11 +348,17 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   });
   const server = createServer(nodeHandler);
   let stopping = false;
+  const checkMail = () => {
+    void checkAccountEmail().catch(() => console.warn('[lovetree-account-seen] 메일 연결 감시를 하지 못했어요.'));
+  };
+  const accountEmailTimer = opsNotify.enabled ? setInterval(checkMail, 60 * 60 * 1000) : null;
+  accountEmailTimer?.unref?.();
   async function stop() {
     if (stopping) return;
     stopping = true;
     clearInterval(visitRetentionTimer);
     clearInterval(requestLimitRetentionTimer);
+    clearInterval(accountEmailTimer);
     const closed = new Promise(resolve => server.close(resolve));
     await nodeHandler.closeAfterResponse();
     await closed;
@@ -349,6 +370,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     process.once('SIGINT', onStop);
     // 서버를 다시 띄울 때도 남은 줄을 한 번 확인한다.
     void feedbackOutboxDispatcher.drain();
+    if (opsNotify.enabled) checkMail();
     console.log(`lovetree storage api ${host}:${port}`);
   });
 }

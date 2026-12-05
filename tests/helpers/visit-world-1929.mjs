@@ -40,7 +40,7 @@ export const WORLD_ACCOUNTS = Object.freeze({
 // dist(빌드 결과)가 있으면 그것을, 없으면 public 을 낸다 — 다른 화면 시험(screen-audit)과 같은 판정이다.
 export function builtRoot() { return distOrPublic(); }
 
-export async function startVisitWorld({ root = builtRoot(), createPreview = createTreePreview } = {}) {
+export async function startVisitWorld({ root = builtRoot(), createPreview = createTreePreview, extraPublicTrees = [], aiAccounts = [] } = {}) {
   let clock = Date.now();
   const nowMs = () => clock;
   const workspaceRepo = createMemoryWorkspaceRepo();
@@ -53,8 +53,9 @@ export async function startVisitWorld({ root = builtRoot(), createPreview = crea
     handlesFor: async ({ subjectIds }) => new Map(subjectIds.filter(id => handles.has(id)).map(id => [id, handles.get(id)]))
   };
   const handleService = { get: async subjectId => handles.get(subjectId) || null, chooseHandle: async () => { throw new ApiError(503, 'handle_unavailable', '이 시험에서는 바꾸지 않아요.'); } };
-  const roleFor = async () => null;
-  const admin = { roleFor, rolesFor: async ({ subjectIds }) => new Map(subjectIds.map(id => [id, null])) };
+  const roleFor = async ({ subjectId }) => aiAccounts.includes(subjectId) ? 'ai_customer' : null;
+  // #2130 시험: 필요한 계정만 AI 명예회원 역할로 심는다(옵션으로만 — 기본은 기존과 같다).
+  const admin = { roleFor, rolesFor: async ({ subjectIds }) => new Map(subjectIds.map(id => [id, aiAccounts.includes(id) ? 'ai_customer' : null])) };
   const communityRepo = createMemoryCommunityRepo({ now: () => new Date(nowMs()).toISOString(), roleFor, isPrivateTree: visibilityRepo.isPrivate });
   const rateLimiter = createRateLimiter({ now: nowMs });
   let idCounter = 0;
@@ -78,7 +79,7 @@ export async function startVisitWorld({ root = builtRoot(), createPreview = crea
   const momentService = createMomentCommunityService({ rateLimiter, communityRepo, shareRepo, workspaceRepo, visibilityRepo, productId: PRODUCT, admin, makeId, now: nowMs });
   const treeService = createCommunityService({
     rateLimiter, communityRepo, shareRepo, workspaceRepo, visibilityRepo, productId: PRODUCT, admin, handleRepo, makeId, now: nowMs,
-    stageVoteRepo: { resolveMoment: async input => ({ stageId: 'stub', ...input }) },
+    stageVoteRepo: { resolveMoment: async input => ({ stageId: 'stub', ...input }), popular: async () => [], detail: async input => ({ stageId: 'stub', ...input }) },
     signupAtFor: ({ productId, subjectId }) => accountRepo.accountCreatedAt({ productId, subjectId })
   });
   const newsService = createMyNewsService({ communityRepo, workspaceRepo, productId: PRODUCT, now: nowMs, shareRepo, handleRepo });
@@ -135,7 +136,23 @@ export async function startVisitWorld({ root = builtRoot(), createPreview = crea
   const shareId = 'share1929'.padEnd(24, 'x');
   const share = await shareRepo.create({ productId: PRODUCT, shareId, subjectId: 'owner', treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount: tree.moments.length });
   await visibilityRepo.set({ productId: PRODUCT, subjectId: 'owner', treeId: tree.id, visibility: 'public' });
-  communityRepo.seedShares([share]);
+  const seededShares = [share];
+
+  // #2130 시험: 같은 이름의 공개 트리를 다른 계정으로 더 심는다(옵션으로만 — 기존 시험 심는 것은 그대로다).
+  // seedShares 는 목록을 덮어쓰므로 주인 것과 함께 한 번에 넣는다.
+  let extraCounter = 0;
+  for (const extra of extraPublicTrees) {
+   let extraTree = createTree({ subject: extra.subject || '윤슬', title: extra.title, note: '첫 순간의 글', emotion: '설렘', date: '2026-11-01' }, stamp);
+   while (extraTree.moments.length < (extra.moments || 3)) {
+    extraTree = addMoment(extraTree, { type: 'note', note: '순간의 글', title: '순간 ' + (extraTree.moments.length + 1) }, extraTree.moments[extraTree.moments.length - 1].id, stamp);
+   }
+   await workspace.write({ productId: PRODUCT, subjectId: extra.account }, { state: { version: 1, trees: [extraTree] }, expectedRevision: 0, clientKey: 'seed-extra-' + (++extraCounter) });
+   const extraShareId = 'shareextra' + String(++extraCounter).padEnd(13, '0');
+   const extraShare = await shareRepo.create({ productId: PRODUCT, shareId: extraShareId, subjectId: extra.account, treeId: extraTree.id, entryMomentId: extraTree.moments[0].id, view: 'book', momentCount: extraTree.moments.length });
+   await visibilityRepo.set({ productId: PRODUCT, subjectId: extra.account, treeId: extraTree.id, visibility: 'public' });
+   seededShares.push(extraShare);
+  }
+  communityRepo.seedShares(seededShares);
 
   let keyCounter = 0;
   const call = (method, pathname, { account = '', body = null, query = '' } = {}) => requestHandler({

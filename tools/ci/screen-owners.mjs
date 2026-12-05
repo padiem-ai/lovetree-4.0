@@ -208,6 +208,9 @@ export const TEST_OWNERS = {
     "shell",
     "board"
   ],
+  "tests/v41-journal-body-cap-1960.test.mjs": [
+    "shell"
+  ],
   "tests/v41-local-date-547.test.mjs": [
     "common"
   ],
@@ -308,6 +311,9 @@ export const TEST_OWNERS = {
     "book",
     "map"
   ],
+  "tests/v41-timeout-order-1924.test.mjs": [
+    "shell"
+  ],
   "tests/v41-theme-ab.test.mjs": [
     "common"
   ],
@@ -354,11 +360,24 @@ export const TEST_OWNERS = {
   ]
 };
 
+// 기능별 파일의 화면 소유. 명시한 파일은 공용 셸 경로 규칙보다 먼저 고른다.
+export const SCREEN_SOURCE_OWNERS = Object.freeze({
+  "public/v41/shell/message-share.mjs": ["shelf", "book"],
+  "public/v41/shell/message-community.mjs": ["explore/settings"]
+});
+
 // Source-wide shared paths are separate from test owners. A change here affects every screen.
 export const SHARED_SCREEN_SOURCES = Object.freeze([
   /^public\/v41\/shell\//,
   /^public\/v41\/shell\.css$/,
   /^public\/v41\/frame-messages\.js$/
+]);
+
+export const PANEL_TEMPLATE_SOURCES = Object.freeze([
+  [/^public\/v41\/record-settings-lists\.mjs$/, ['explore/settings']],
+  [/^public\/v41\/panel-templates\/(?:community|record-lists)\.mjs$/, ['explore/settings']],
+  [/^public\/v41\/panel-templates\/cleanup\.mjs$/, ['board', 'shell']],
+  [/^public\/v41\/panel-templates\/(?:tags|video-dup)\.mjs$/, ['shell']]
 ]);
 
 // The ownership table is the only authority for cross-screen test files.
