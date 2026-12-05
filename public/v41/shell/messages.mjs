@@ -384,7 +384,7 @@ export function createMessages(deps) {
     for (const id of ['share-intro', 'share-visibility', 'share-steps', 'share-next', 'share-form']) $(id).hidden = !showFlow;
     if (!showFlow) $('share-preview-result').hidden = true;
     $('share-start-new').hidden = !hasActive || shareNewMode;
-    $('share-new-note').hidden = !hasActive || !shareNewMode;
+    $('share-new-note').hidden = !hasActive;
   }
   $('share-current-copy').onclick = async () => {
     try {

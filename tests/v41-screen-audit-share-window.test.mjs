@@ -189,20 +189,24 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
   const {serve} = await import('./helpers/screen-audit.mjs');
   const {closeAll,closeServer} = await import('./helpers/close-all.mjs');
   const {createTree} = await import('../public/v41/domain.mjs');
+  const {CONTRAST_FN} = await import('./helpers/shell-states.mjs');
+  const captureDir=process.env.LT_2129_CAPTURE_DIR;
+  const measurements=[];
+  if(captureDir)mkdirSync(captureDir,{recursive:true});
   const tree = createTree({subject:'시험',title:'가짜 트리',emotion:'설렘',date:'2026-12-01',url:'',note:''},'2026-12-01T00:00:00Z');
   const data = {revision:1,state:{version:1,trees:[tree],prefs:{}},subject:'share-qa-2129',writeSubjectBound:true,savedAt:'2026-12-01T00:00:00Z'};
   const shared={id:'share-qa-2129-existing',treeId:tree.id,status:'active',origin:'manual',view:'book',createdAt:'2026-12-01T00:00:00Z'};
   const server=await serve({}, {port:0});
   let browser;
   try {
-    browser=await chromium.launch({headless:true});
+    browser=await chromium.launch({headless:true,args:['--lt-share-2140']});
     const base='http://127.0.0.1:'+server.address().port;
     for (const [width,theme] of [[1440,'night'],[390,'garden'],[1440,'garden'],[390,'night']]) {
       const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:theme==='night'?'dark':'light',reducedMotion:'reduce'});
       let active=true;
       const themedData={...data,state:{...data.state,prefs:{theme}}};
       try {
-        await context.addInitScript(value=>{try{localStorage.setItem('lt41.theme',value)}catch{}},theme);
+        await context.addInitScript(value=>{try{localStorage.setItem('lt41.theme',value);localStorage.setItem('lt41.tips.firstTree','1')}catch{}},theme);
         await context.route('**/*',route=>{
           const req=route.request(),url=new URL(req.url());
           if(url.origin!==base)return route.abort();
@@ -216,6 +220,8 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         });
         const page=await context.newPage();
         const pageErrors=[];
+        const snap=async name=>{if(!captureDir)return;await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:join(captureDir,name+'-'+width+'-'+theme+'.jpg'),type:'jpeg',quality:70,animations:'disabled'});};
+        const contrast=async (target,label)=>{let result;for(let attempt=0;attempt<20;attempt++){result=await target.evaluate(CONTRAST_FN).catch(()=>null);if(Number.isFinite(result?.ratio))break;await page.waitForTimeout(100);}assert.ok(result?.ratio>=4.5,label+' '+width+' '+theme+' 대비 '+JSON.stringify(result));return result.ratio;};
         page.on('pageerror',error=>pageErrors.push(error.message.slice(0,180)));
         await page.goto(base+'/v41/?account=1#shelf',{waitUntil:'load',timeout:20000});
         await page.waitForFunction(()=>!!window.LT41?.trees?.length&&!document.querySelector('#account-avatar')?.hidden,null,{timeout:20000});
@@ -230,6 +236,17 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         }
         assert.ok(size.h>=44&&size.h<=48&&size.w>=44&&size.w<=72,theme+' '+width+' 서재 공유 누름 영역 '+JSON.stringify(size));
         await page.evaluate(() => {window.__shareMessages=[];window.addEventListener('message',event=>{if(event.origin===location.origin)window.__shareMessages.push(event.data?.type || '')});});
+        const shelfContrast=await contrast(entry,'서재 공유');
+        let geometry;
+        for(let attempt=0;attempt<20;attempt++){
+          geometry=await entry.evaluate(e=>{const a=e.getBoundingClientRect(),card=e.closest('.book-card'),cover=card.querySelector('.book-cover'),meta=card.querySelector('.book-card-meta'),intersects=b=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;return {coverOverlap:!!cover&&intersects(cover.getBoundingClientRect()),metaOverlap:!!meta&&intersects(meta.getBoundingClientRect()),height:a.height,width:a.width};}).catch(()=>null);
+          if(geometry?.width>=44&&geometry?.height>=44)break;
+          await page.waitForTimeout(100);
+        }
+        assert.ok(geometry?.width>=44&&geometry?.height>=44,'현재 책 공유 단추의 실제 누름 영역 '+JSON.stringify(geometry));
+        assert.equal(geometry.coverOverlap,false,'표지 위 공유 겹침');assert.equal(geometry.metaOverlap,false,'책 이름·날짜 위 공유 겹침');
+        await entry.scrollIntoViewIfNeeded();
+        await snap('shelf-shared');
         await entry.click({timeout:5000});
         await page.locator('#share-current:not([hidden])').waitFor({timeout:9000}).catch(async error => {
           await page.evaluate(() => document.getElementById('share-menu')?.click());
@@ -242,20 +259,32 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         assert.equal(await page.locator('#share-steps').isVisible(),false,'기존 주소가 있으면 단계 숨김');
         assert.ok(await page.locator('#share-current-copy').isVisible(),'복사 가능');
         assert.ok(await page.locator('#share-current-open').isVisible(),'열어 보기 가능');
+        assert.ok(await page.locator('#share-new-note').isVisible(),'새 주소 안내는 누르기 전에 표시');
+        const noteOrder=await page.locator('#share-new-note').evaluate(e=>!!(e.compareDocumentPosition(document.getElementById('share-start-new'))&Node.DOCUMENT_POSITION_FOLLOWING));
+        assert.equal(noteOrder,true,'안내가 새 주소 단추보다 앞에 있다');
+        const panelMeasures={};
+        for(const id of ['share-current-url','share-current-copy','share-current-open','share-new-note','share-start-new']){
+          const el=page.locator('#'+id);panelMeasures[id]=await contrast(el,id);if(['share-current-copy','share-current-open','share-start-new'].includes(id)){const r=await el.boundingBox();assert.ok(r&&r.height>=44&&r.width>=44,id+' 누름 영역');}
+        }
+        await snap('share-active');
         await page.locator('#share-start-new').click();
         assert.ok(await page.locator('#share-new-note').isVisible(),'새 주소 안내');
         assert.match(await page.locator('#share-new-note').innerText(),/전에 보낸 주소는 그대로/);
         assert.ok(await page.locator('#share-steps').isVisible(),'새 주소를 만들 때 단계가 나타남');
 
+        await snap('share-new');
         // 아직 공유하지 않은 트리에서도 이전의 세 단계가 남는다.
         active=false;
         await page.locator('[data-close="share-panel"]').click();
+        await entry.scrollIntoViewIfNeeded();
+        await snap('shelf-unshared');
         await page.evaluate(() => {window.__shareMessages=[];window.addEventListener('message',event=>{if(event.origin===location.origin)window.__shareMessages.push(event.data?.type || '')});});
         await entry.click({timeout:5000});
         await page.waitForFunction(()=>document.getElementById('share-list')?.textContent?.includes('아직 만든 공유 주소가 없어요.'),null,{timeout:9000});
         assert.equal(await page.locator('#share-current').isVisible(),false);
         assert.ok(await page.locator('#share-steps').isVisible());
         assert.equal(await page.locator('#share-steps li').count(),3);
+        await snap('share-unshared');
         await page.locator('[data-close="share-panel"]').click();
 
         // 책 머리줄에서도 기존 공유 창을 직접 연다(한 번 누름).
@@ -265,6 +294,10 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         const bookEntry=page.frameLocator('#view').locator('#book-share-direct');
         await bookEntry.waitFor({state:'visible',timeout:16000});
         assert.ok((await bookEntry.evaluate(el=>el.getBoundingClientRect().height))>=44,'책 공유 누름 영역');
+        const bookContrast=await contrast(bookEntry,'책 공유');
+        await snap('book-shared');
+        measurements.push({width,theme,shelfContrast,bookContrast,panelMeasures,geometry});
+        console.log('SHARE_2129',JSON.stringify(measurements.at(-1)));
         await bookEntry.click({timeout:5000});
         await page.locator('#share-current:not([hidden])').waitFor({timeout:9000}).catch(async error => {
           await page.evaluate(() => document.getElementById('share-menu')?.click());
@@ -274,5 +307,5 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         });
       } finally {await context.close();}
     }
-  } finally {await closeAll(()=>browser?browser.close():Promise.resolve(),()=>closeServer(server));}
+  } finally {if(captureDir)writeFileSync(join(captureDir,'metrics.json'),JSON.stringify(measurements,null,2)+'\n');await closeAll(()=>browser?browser.close():Promise.resolve(),()=>closeServer(server));}
 });

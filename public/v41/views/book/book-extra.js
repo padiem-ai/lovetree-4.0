@@ -30,7 +30,8 @@ if(bookShareDirect){
   bookShareDirect.addEventListener('keydown',(event)=>{
     if(event.key===' '){event.preventDefault();bookShareDirect.click();}
   });
-  window.dispatchEvent(new Event('resize'));
+  // 공개 책에는 입구가 없으므로 불필요한 쪽 다시 그리기를 일으키지 않는다.
+  if(owned) window.dispatchEvent(new Event('resize'));
 }
 const IMPORT_LABELS={bookmark:'북마크에서 가져옴',backup:'백업에서 가져옴'};
 const importLabel=value=>IMPORT_LABELS[value]||'';
