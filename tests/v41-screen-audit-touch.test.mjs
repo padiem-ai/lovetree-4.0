@@ -152,18 +152,27 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
         assert.ok(board.rowTop>=board.metaBottom,label+' order buttons do not cover date');
         for(const b of board.buttons)assert.ok(b.height>=44,label+' order button hit height '+b.height);
         assert.ok(board.cardHeight>=180,label+' card retains its content');
-        assert.equal(board.cinema.pseudoTop,'-4px',label+' cinema upper extension');
-        assert.equal(board.cinema.pseudoBottom,'-4px',label+' cinema lower extension');
-        assert.equal(board.cinema.pseudoLeft,'-4px',label+' cinema left extension');
-        assert.equal(board.cinema.pseudoRight,'-4px',label+' cinema right extension');
         assert.ok(board.cinema.width>=36&&board.cinema.height===36,label+' cinema visual size unchanged');
         if(width===390){
           assert.equal(board.cinema.centerHit,true,label+' cinema center hit');
           assert.equal(board.cinema.upperHit,true,label+' cinema extended top hit');
           assert.equal(board.cinema.lowerHit,true,label+' cinema extended bottom hit');
+          // #2164: 테두리 안쪽 상자에 ::after inset을 더한 실제 누름 영역이 44×44 이상이다.
+          const top390=await page.evaluate(()=>{
+            const v=[...document.querySelectorAll('#view,#view-next')].find(e=>!e.hidden&&e.getClientRects().length),d=v.contentDocument;
+            return ['#cinemaBtn','.lt-toolbar-more'].map(sel=>{const el=d.querySelector(sel),a=getComputedStyle(el,'::after');
+              return {sel,w:el.clientWidth+Math.abs(parseFloat(a.left))+Math.abs(parseFloat(a.right)),h:el.clientHeight+Math.abs(parseFloat(a.top))+Math.abs(parseFloat(a.bottom))};});
+          });
+          for(const hit of top390)assert.ok(hit.w>=44&&hit.h>=44,label+' '+hit.sel+' 누름 영역 '+hit.w.toFixed(1)+'×'+hit.h.toFixed(1)+' ≥ 44');
           await tapExtendedTarget(page,'cinemaBtn','above',label+' cinema upper 4px touch');
           await tapExtendedTarget(page,'cinemaBtn','below',label+' cinema lower 4px touch');
         }
+        // #2164: 390 보드는 이어 보기와 더 보기 사이 8px를 지키려고 안쪽만 -4px로 둔다.
+        const touchExt=width<=520?{top:'-6px',bottom:'-6px',left:'-6px',right:'-4px'}:{top:'-4px',bottom:'-4px',left:'-4px',right:'-4px'};
+        assert.equal(board.cinema.pseudoTop,touchExt.top,label+' cinema upper extension');
+        assert.equal(board.cinema.pseudoBottom,touchExt.bottom,label+' cinema lower extension');
+        assert.equal(board.cinema.pseudoLeft,touchExt.left,label+' cinema left extension');
+        assert.equal(board.cinema.pseudoRight,touchExt.right,label+' cinema right extension');
         await open('track56-network.html');
         const map=await page.evaluate(()=>{
           const v=[...document.querySelectorAll('#view,#view-next')].find(e=>!e.hidden&&e.getClientRects().length);
