@@ -137,18 +137,18 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             continue;
           }
           assert.ok([geometry.box,...geometry.items].every(({x,y,r,b})=>x>=0&&y>=0&&r<=width&&b<=height),key);
-          const quickLabels=[...(member?['내 의견','오늘 사용 일지']:[]),'도움말','이용약관'];
+          const quickLabels=[...(member?['내 의견','오늘 사용 일지']:[]),'도움말'];
           if(phone){
             assert.deepEqual(geometry.header.map(({id})=>id),['theme-toggle','mobile-more'],key);
             assert.deepEqual(labels,[member?'시험 계정':'로그인',...quickLabels,'첫 화면','둘러보기','서재','트리','보드','책','지도','＋ 순간 추가',
-              ...(member?['내 소식']:[]),'새 소식','공지','의견 보내기','시험 보기 꺼짐 · 켜기','개인정보 처리방침',...(member?['로그아웃']:[])],key);
+              ...(member?['내 소식']:[]),'새 소식','공지','의견 보내기','시험 보기 꺼짐 · 켜기','개인정보 처리방침','이용약관',...(member?['로그아웃']:[])],key);
           } else {
             assert.deepEqual(labels.slice(0,quickLabels.length),quickLabels,key);
             assert.ok(labels.includes('첫 화면')&&labels.includes('공지'),key);
             assert.equal(await menu.isHidden(),true,key);
           }
           assert.equal(await shortcuts.getByRole('menuitem').count(),quickLabels.length,key);
-          const terms=new URL(await shortcuts.getByRole('menuitem',{name:'이용약관',exact:true}).getAttribute('href'));
+          const terms=new URL(await surface.getByRole('menuitem',{name:'이용약관',exact:true}).getAttribute('href'));
           assert.equal(terms.origin+terms.pathname,'https://auth.padiem.net/terms',key);
           assert.equal(terms.searchParams.get('theme'),theme,key);
           if(checkFeedback){
@@ -159,7 +159,7 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             const contrast=await scanText(page,{selectors:[
               '.lt-menu-shortcuts [role=menuitem]', '.lt-menu-shortcuts [data-lt-reply-count]', '.lt-menu-note',
             ]});
-            assert.equal(contrast.length,6,key);
+            assert.equal(contrast.length,5,key);
             assert.ok(contrast.every(row=>!row.covered&&row.ratio>=4.5),`${key} ${JSON.stringify(contrast)}`);
             console.log('#2132 '+key+' 대비 '+Math.min(...contrast.map(row=>row.ratio)));
             if(feedbackShots){
