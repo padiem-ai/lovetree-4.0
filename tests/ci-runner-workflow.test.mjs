@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
 import { JOBS } from '../tools/ci/pick-runners.mjs';
 import { screenCommandContract } from '../tools/ci/screen-commands.mjs';
 
@@ -39,11 +40,10 @@ test('실행기·브라우저 준비 변경은 기존 화면 시험 명령과 �
   for(const job of JOBS)assert.deepEqual(after[job],baseline.jobs[job],job);
   assert.ok(!workflow.includes('npm_config_cache=$HOME/.npm-lovetree-ci-cache'));
 });
-test('비화면 필수 잡 이름·동시성·알림용 겉모습 잡은 바꾸지 않는다',()=>{
+test('PR 번호로 실행을 묶고 앞 실행을 취소한다',()=>{
   // #1925: main push 전용 그룹이 더해졌다. PR 실행의 그룹 이름과 앞 실행 취소는 그대로다.
   assert.ok(workflow.includes("format('preview-check-{0}', github.event.pull_request.number || github.run_id)"));
   assert.ok(workflow.includes("cancel-in-progress: ${{ github.event_name == 'pull_request' }}"));
-  for(const name of ['screen-changes','deploy','visual','preview'])assert.ok(jobBody(name).length>0);
 });
 
 test('실행기 선택 실패·취소 시에도 선택된 화면 잡이 GitHub 기본 실행기를 쓴다', () => {
@@ -72,11 +72,68 @@ test('자체 실행기 setup-node 캐시 복원은 금지하고 GitHub cache npm
   }
 });
 
-test('초안 ready_for_review에서는 draft 표시가 true여도 화면 검사를 건너뛰지 않는다', () => {
-  const changes=jobBody('screen-changes');
-  assert.match(changes,
-    /if \[ '\$\{\{ github\.event\.pull_request\.draft \}\}' = 'true' \] && \[ '\$\{\{ github\.event\.action \}\}' != 'ready_for_review' \]; then/);
-  assert.match(workflow,/types: \[opened, synchronize, reopened, ready_for_review\]/);
+const previewJobs = ['screen-changes', 'runner_picker', ...JOBS, 'deploy', 'visual', 'preview'];
+const diffOutputs = { changed: 'true', jobs: 'all', preview_required: 'true' };
+
+function runnablePreviewJobs(github, outputs = diffOutputs) {
+  const results = {};
+  for (const name of previewJobs) {
+    const header = jobBody(name).split('\n    steps:')[0];
+    const dependencies = header.match(/^    needs: (.*)$/m)?.[1] ?? '';
+    const needs = Object.fromEntries(dependencies.replace(/[\[\]]/g, '').split(', ')
+      .filter(Boolean).map(job => [job, results[job]]));
+    const condition = header.match(/^    if: \$\{\{ (.+) \}\}$/m)?.[1] ?? 'true';
+    const expression = condition.replace(/needs\.([\w-]+)\./g, "needs['$1'].");
+    // GitHub은 상태를 직접 확인하지 않는 조건에 success()를 덧붙인다.
+    const upstreamAllowsRun = condition.includes('cancelled()') ||
+      Object.values(needs).every(job => job.result === 'success');
+    const runs = upstreamAllowsRun && runInNewContext(expression, {
+      github, needs, cancelled: () => false,
+      contains: (text, value) => text.includes(value),
+      format: (pattern, value) => pattern.replace('{0}', value)
+    });
+    results[name] = { result: runs ? 'success' : 'skipped', outputs: name === 'screen-changes' && runs ? outputs : {} };
+  }
+  return previewJobs.filter(name => results[name].result === 'success');
+}
+
+const pr = (action, draft) => ({
+  event_name: 'pull_request', ref: 'refs/pull/1/merge', event: { action, pull_request: { draft } }
+});
+
+test('초안을 열거나 다시 초안으로 바꾸면 필수 모음 잡까지 화면 잡이 0개다', () => {
+  assert.match(workflow, /types: \[opened, synchronize, reopened, ready_for_review, converted_to_draft\]/);
+  for (const action of ['opened', 'synchronize', 'reopened', 'converted_to_draft']) {
+    assert.deepEqual(runnablePreviewJobs(pr(action, true)), [], action);
+  }
+  assert.deepEqual(runnablePreviewJobs(pr('converted_to_draft', false)), [], '초안 전환 사건을 따른다');
+});
+
+test('검토 준비 전환과 커밋 푸시는 고른 화면 잡과 필수 모음 잡을 실행한다', () => {
+  const expected = ['screen-changes', 'runner_picker', ...JOBS, 'deploy', 'preview'];
+  for (const action of ['opened', 'synchronize', 'reopened', 'ready_for_review']) {
+    assert.deepEqual(runnablePreviewJobs(pr(action, false)), expected, action);
+  }
+  assert.deepEqual(runnablePreviewJobs(pr('ready_for_review', true)), expected, '검토 준비 전환 사건을 따른다');
+  const jobs = 'screen-home,screen-common-a,screen-common-b,screen-common-c,screen-common-d';
+  assert.deepEqual(runnablePreviewJobs(pr('synchronize', false), { ...diffOutputs, jobs }),
+    ['screen-changes', 'runner_picker', ...JOBS.filter(name => jobs.split(',').includes(name)), 'deploy', 'preview']);
+  assert.deepEqual(runnablePreviewJobs(pr('synchronize', false), {
+    changed: 'false', jobs: 'none', preview_required: 'false'
+  }), ['screen-changes', 'runner_picker', 'preview']);
+});
+
+test('겉모습 비교는 모든 PR에서 0개이고 main 푸시와 예약·수동 실행에서 한 번씩 돈다', () => {
+  for (const draft of [true, false]) {
+    assert.equal(runnablePreviewJobs(pr('opened', draft)).filter(name => name === 'visual').length, 0);
+  }
+  for (const event_name of ['push', 'schedule', 'workflow_dispatch']) {
+    const outputs = { ...diffOutputs, preview_required: 'false' };
+    const github = { event_name, ref: 'refs/heads/main', event: {} };
+    assert.deepEqual(runnablePreviewJobs(github, outputs),
+      ['screen-changes', 'runner_picker', ...JOBS, 'visual', 'preview']);
+    assert.ok(!runnablePreviewJobs({ ...github, ref: 'refs/heads/other' }, outputs).includes('visual'));
+  }
 });
 
 // ---- 2026-12-03: ci.yml 의 check 잡도 자체 실행기가 살아 있고 비어 있을 때만 그쪽으로 간다 ----
