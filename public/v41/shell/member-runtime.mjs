@@ -162,7 +162,11 @@ export function createMemberRuntime(ctx){
     else if(status.phase==='checking'&&root.dataset.ltLoadFailed)root.dataset.ltLoadFailed='retrying';
     else delete root.dataset.ltLoadFailed;
     // #1918 14번: 계정 확인(작업 공간 읽기)이 끝났는지 화면에서도 알 수 있게 표식으로 남긴다 — 순간 담기 안내가 이 표식을 기다린다.
-    if(status.phase==='synced')root.dataset.ltMemberSynced='1';else delete root.dataset.ltMemberSynced;}}
+    if(status.phase==='synced')root.dataset.ltMemberSynced='1';else delete root.dataset.ltMemberSynced;
+    // #1918 14번: 확인이 끝나지 못했으면(읽기 실패·저장 거절·충돌·로그인 풀림) 기다리던 담기 안내를 풀 수 있게 한 번 알린다.
+    const memberFailed=!status.dirty&&['offline','rejected','conflict','login'].includes(status.phase);
+    if(memberFailed){if(root.dataset.ltMemberFailed!=='1'){root.dataset.ltMemberFailed='1';try{globalThis.dispatchEvent?.(new CustomEvent('lt41:member-failed',{detail:{phase:status.phase}}));}catch{}}}
+    else delete root.dataset.ltMemberFailed;}}
    (0,ctx.$)('write-menu').textContent=status.phase==='throttled'?'저장 대기':status.dirty?'저장 안 됨' :'＋ 순간 추가';
    // #1487: 로그인 확인을 기다리던 안쪽 화면은 확인이 끝난 이 순간에 빈 상태를 그린다(손님·읽기 실패).
    ctx.settleAuthWait?.();
