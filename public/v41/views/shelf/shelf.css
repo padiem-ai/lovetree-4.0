@@ -62,9 +62,8 @@
       padding: 10px 20px;
       border: 1px solid rgba(119,91,82,.13);
       border-radius: var(--lt-r-pill);
-      background: rgba(255,253,249,.88);
+      background: rgba(255,253,249,.96);
       box-shadow: 0 8px 21px rgba(66,46,40,.09);
-      backdrop-filter: blur(14px);
     }
     .brand { display: flex; align-items: center; gap: 9px; min-width: 220px; color: var(--rose-deep); text-decoration: none; }
     .brand-mark { position: relative; display: block; width: 29px; height: 30px; flex: 0 0 auto; }

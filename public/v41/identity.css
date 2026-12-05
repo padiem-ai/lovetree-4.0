@@ -134,7 +134,7 @@ html[data-lt-theme=garden] .lt-media-body button{color:var(--lt-paper)}
 .lt-media[data-lt-vertical="1"] .lt-yt-frame{width:auto;height:100%;max-width:100%;aspect-ratio:9/16}
 .lt-media[data-lt-vertical="1"] .lt-media-body video{width:auto!important;height:100%!important;max-height:none!important;object-fit:contain!important}
 /* #393 2: 크게 보기 — 어두운 깔개 위 화면 가운데 크게(세로 높이 가득·가로 폭 가득). 바깥 클릭·Esc로 복귀. */
-.lt-lightbox{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:24px;background:rgba(4,4,7,.93);backdrop-filter:blur(10px)}
+.lt-lightbox{position:fixed;inset:0;z-index:400;display:grid;place-items:center;padding:24px;background:rgba(4,4,7,.93)}
 .lt-lightbox-stage{display:grid;place-items:center;max-width:100%;max-height:100%}
 .lt-lightbox-media{display:block;border:0;border-radius:12px;background:#000;width:min(94vw,calc((100dvh - 96px)*16/9));max-height:calc(100dvh - 96px);aspect-ratio:16/9}
 video.lt-lightbox-media{object-fit:contain}
@@ -178,7 +178,7 @@ html[data-v41-screen] .lt-moment-picker[data-tone=dark]{background:rgba(7,7,12,.
 html[data-v41-screen] .lt-moment-picker[data-tone=dark] button{background:var(--lt-primary);color:var(--lt-primary-ink)}
 html[data-v41-screen] .lt-moment-picker select:focus-visible,html[data-v41-screen] .lt-moment-picker button:focus-visible{outline-color:var(--lt-gold)}
 /* 안쪽 화면 상단 도구 줄(기억책 도구, 보드 전체 보기, 관계 지도 전체 보기·사용법): 첫 화면 메뉴 알약(.menuBtn)과 같은 모양 */
-html[data-v41-screen=book] .tools .ui-btn,html[data-v41-screen=board] header .headbtn,html[data-v41-screen=network] .top-actions .pill{min-height:44px;height:auto;padding:10px 15px;border:1px solid rgba(255,255,255,.22);border-radius:var(--lt-r-pill);background:rgba(9,8,14,.62);color:#ece7f1;font-size:14px;letter-spacing:.06em;backdrop-filter:blur(8px);box-shadow:none;transform:none}
+html[data-v41-screen=book] .tools .ui-btn,html[data-v41-screen=board] header .headbtn,html[data-v41-screen=network] .top-actions .pill{min-height:44px;height:auto;padding:10px 15px;border:1px solid rgba(255,255,255,.22);border-radius:var(--lt-r-pill);background:rgba(9,8,14,.94);color:#ece7f1;font-size:14px;letter-spacing:.06em;box-shadow:none;transform:none}
 html[data-v41-screen=book] .tools .ui-btn:hover,html[data-v41-screen=board] header .headbtn:hover,html[data-v41-screen=network] .top-actions .pill:hover{border-color:rgba(255,255,255,.44);background:rgba(255,255,255,.09);transform:none}
 html[data-v41-screen=book] .tools .ui-btn.active{border-color:var(--lt-role-accent-bg);background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);box-shadow:none}
 html[data-v41-screen=board] header .headbtn.primary{background:rgba(9,8,14,.62);border-color:rgba(255,255,255,.22);box-shadow:none}
@@ -338,7 +338,7 @@ html[data-v41-screen=shelf]:not([data-lt-theme=garden]){
 }
 html[data-v41-screen=shelf]:not([data-lt-theme=garden]) body{color:var(--lt-pearl);background:radial-gradient(circle at 50% 8%,rgba(238,190,104,.07),transparent 34%),radial-gradient(circle at 82% 78%,rgba(120,146,201,.06),transparent 32%),linear-gradient(160deg,var(--lt-stage-2),var(--lt-stage) 62%,#040407)}
 html[data-v41-screen=shelf]:not([data-lt-theme=garden]) body::before{opacity:.03;mix-blend-mode:screen}
-html[data-v41-screen=shelf]:not([data-lt-theme=garden]) .topbar{border-color:var(--lt-line);background:var(--lt-glass);box-shadow:0 8px 21px rgba(0,0,0,.4)}
+html[data-v41-screen=shelf]:not([data-lt-theme=garden]) .topbar{border-color:var(--lt-line);background:var(--lt-glass-strong);box-shadow:0 8px 21px rgba(0,0,0,.4)}
 html[data-v41-screen=shelf]:not([data-lt-theme=garden]) .crumbs{color:var(--lt-muted)}
 html[data-v41-screen=shelf]:not([data-lt-theme=garden]) .ghost{border-color:var(--lt-line);color:var(--lt-pearl);background:rgba(10,10,17,.6)}
 html[data-v41-screen=shelf]:not([data-lt-theme=garden]) .ghost:hover{border-color:var(--lt-gold-line);color:var(--lt-gold);background:rgba(255,230,166,.08)}
@@ -561,7 +561,7 @@ html[data-v41-screen=book] .tools .lens-icon{display:block}
 
 /* 공통 앱 안 확인 창(#1109 창 모양 부품 재사용) — 브라우저 기본 confirm 대신 이 틀을 쓴다. 새 색 없음. */
 dialog.lt-confirm{inset:0;margin:auto;width:min(380px,calc(100vw - 32px));max-width:calc(100vw - 32px);height:fit-content;max-height:calc(100dvh - 88px);padding:24px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);color:var(--lt-pearl);overflow:auto}
-dialog.lt-confirm::backdrop{background:var(--lt-dialog-backdrop,rgba(3,3,7,.85));backdrop-filter:var(--lt-dialog-backdrop-blur,blur(12px))}
+dialog.lt-confirm::backdrop{background:var(--lt-dialog-backdrop,rgba(3,3,7,.85))}
 dialog.lt-confirm .lt-confirm-title{margin:0 0 8px;font-size:17px;line-height:1.5;font-weight:700;word-break:keep-all}
 dialog.lt-confirm .lt-confirm-message{margin:0;font-size:15px;line-height:1.6}
 dialog.lt-confirm .lt-confirm-title+.lt-confirm-message{word-break:keep-all}

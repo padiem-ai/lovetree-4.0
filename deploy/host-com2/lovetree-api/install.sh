@@ -75,6 +75,10 @@ fi
 if [[ -f "$source_root/public/v41/auto-title.mjs" ]]; then
   install -m 0644 "$source_root/public/v41/auto-title.mjs" "$app/public/v41/auto-title.mjs"
 fi
+# 계정 목록과 서버가 함께 쓰는 메일 표시 규칙을 설치본에 포함한다.
+if [[ -f "$source_root/public/v41/account-email-format.mjs" ]]; then
+  install -m 0644 "$source_root/public/v41/account-email-format.mjs" "$app/public/v41/account-email-format.mjs"
+fi
 install -m 0644 "$source_root/public/v41/tags.mjs" "$app/public/v41/tags.mjs"
 install -m 0644 "$source_root/public/v41/theme-registry.js" "$app/public/v41/theme-registry.js"
 if [[ -f "$source_root/public/v41/public-thumbnail.mjs" ]]; then
@@ -115,6 +119,11 @@ if [[ -f "$source_root/tools/persona-key.mjs" ]]; then
   install -d -m 0755 "$app/tools"
   install -m 0644 "$source_root/tools/persona-key.mjs" "$app/tools/persona-key.mjs"
 fi
+# 계정 첫 방문 목록을 읽는 운영 도구도 같은 설치본에서 실행할 수 있게 한다.
+if [[ -f "$source_root/tools/accounts-recent.mjs" ]]; then
+  install -d -m 0755 "$app/tools"
+  install -m 0644 "$source_root/tools/accounts-recent.mjs" "$app/tools/accounts-recent.mjs"
+fi
 install -m 0644 "$source_root/package.json" "$app/package.json"
 install -m 0644 "$source_root/package-lock.json" "$app/package-lock.json"
 install -m 0644 "$here/check_config.mjs" "$app/check_config.mjs"
@@ -130,6 +139,7 @@ if [[ -f "$app/tools/env-file.mjs" ]]; then chmod a+r "$app/tools/env-file.mjs";
 if [[ -f "$app/tools/ops-reply.mjs" ]]; then chmod a+r "$app/tools/ops-reply.mjs"; fi
 if [[ -f "$app/tools/relink-opinion-author.mjs" ]]; then chmod a+r "$app/tools/relink-opinion-author.mjs"; fi
 if [[ -f "$app/tools/persona-key.mjs" ]]; then chmod a+r "$app/tools/persona-key.mjs"; fi
+if [[ -f "$app/tools/accounts-recent.mjs" ]]; then chmod a+r "$app/tools/accounts-recent.mjs"; fi
 # 사전점검: server/index.js의 import 그래프가 실제 파일로 해석되는지 확인한다.
 # 누락된 파일(src/domain.js 등)이 있으면 ESM 로더가 ERR_MODULE_NOT_FOUND를 낸다.
 # 이 시점에 설치를 중단해야 systemd가 재시작 루프에 빠지지 않는다(2026-10-28 재발 방지).
