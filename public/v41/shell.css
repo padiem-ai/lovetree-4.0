@@ -1777,6 +1777,11 @@ html[data-lt-visit-shelf-entry]{--lt-visit-shelf-caption-space:117px;--lt-visit-
 html[data-lt-visit-shelf-entry] #stage:has(#empty:not([hidden])) > .lt-visit-shelf-loading-caption,html[data-lt-visit-shelf-entry] #stage:has(#empty:not([hidden])) > .lt-visit-shelf-loading-tools{display:block}
 .lt-visit-shelf-loading-caption{top:0;height:var(--lt-visit-shelf-caption-space);background:var(--lt-role-bg)}
 .lt-visit-shelf-loading-tools{top:calc(var(--lt-visit-shelf-caption-space) + 4px);height:var(--lt-visit-shelf-toolbar-space);background:var(--lt-glass);border-bottom:1px solid var(--lt-line);box-sizing:border-box}
+/* #2203: 방문·공유 주소를 열 때 불러오는 중 안내 제목('공유된 순간을 펼치고 있어요.')이 600px 이하에서는 한 줄 미끄럼선이라
+   늦게 도착한 UI 글꼴(#1026)로 줄수가 바뀌고, 그 밀림이 아래 안내 글까지 옮겼다. 제목 자리를 두 줄 높이로 미리 잡아
+   글꼴이 언제 와도 안내 글의 자리가 변하지 않게 한다. 불러오는 중(안내 창이 보이고 단추가 숨은 상태 — 실패 안내도 같은 상태)에만 적용하고,
+   예시·로그인 안내 등 단추가 보이는 빈 상태는 그대로 둔다. 머리줄 '확인 중' 때문에 화면 갈이 늦어져도 예약이 함께 유지된다. */
+@media(max-width:600px){#empty:not([hidden]):has(#empty-records[hidden]) h1{line-height:1.2;min-height:2.4em}}
 /* #2078: 기존 공통 카드 틀과 닫기 동작 재사용.
    머리줄은 스크롤 영역 밖에 두고 본문만 스크롤한다 — 머리줄이 본문 글자 위에 포개지지 않는다. */
 dialog[data-lt-panel=card][data-lt-news-overlay]{display:flex;flex-direction:column;background:var(--lt-stage);padding:0;overflow:hidden}
