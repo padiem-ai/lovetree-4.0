@@ -5,12 +5,8 @@
  * 로 먼저 좁히고(모든 대상 표가 product_id 로 시작하는 인덱스를 쓴다), 남은 계산은 SQL 안에서 한다.
  *
  * 세는 것과 근거:
- *   · 계정 = `lovetree_account_emails` 행이 있는 계정 — 러브트리에 **로그인한 적 있는** 계정이다.
- *     순간을 하나도 담지 않은 계정도 로그인했으면 센다. (workspace 행이 있는 계정만 세면 로그인만 한
- *     계정이 빠진다.)
- *   · 새 계정 = 그 표의 `created_at`(러브트리 **첫 로그인 시각 = 가입일**)이 창(window) 안인 계정.
- *     created_at 은 upsert 에서 갱신하지 않으므로(migration account-emails-created-at-261115) 로그인을
- *     반복해도 가입일이 밀리지 않는다. 기존 행은 그 migration 이 가장 이른 흔적으로 한 번 채웠다.
+ *   · 계정 = 인증된 요청을 보낸 계정과 기존 메일 기록에 있는 계정. 순간이 없어도 센다.
+ *   · 새 계정 = 두 기록에서 가장 이른 시각이 집계 기간 안인 계정.
  *   · 트리·순간 = `lovetree_workspaces.doc` 의 trees/moments 배열 길이 합(문서당 한 번).
  *   · 새 순간 = 순간의 `createdAt`(ISO 글자)이 창 안인 것. ISO-8601 UTC 글자라 글자 비교로 충분하다.
  *   · 공개 트리 = 활성 공유 행이 있고 공개 상태 행(public)이 있는 트리(중복 제거).
@@ -24,6 +20,7 @@
  * 응답에는 숫자만 담는다 — subject·이메일·이름은 돌려주지 않는다.
  */
 
+import { ACCOUNT_IDENTITIES_SQL } from './account-seen-postgres.js';
 import { activeShareSql, discoverMomentCountSql, discoverOptInSql, hiddenTreeSql, publicTreeSql } from './social-visibility-sql.js';
 
 const NUMERIC_FIELDS = [
@@ -47,11 +44,12 @@ docs AS (
   WHERE w.product_id = $1
 ),
 accounts AS (
-  SELECT e.subject_id, e.created_at,
-         EXISTS (SELECT 1 FROM roles r WHERE r.subject_id = e.subject_id AND r.role = 'ai_customer') AS ai_tester,
-         EXISTS (SELECT 1 FROM roles r WHERE r.subject_id = e.subject_id AND r.role = 'tester') AS tester
-  FROM lovetree_account_emails e
-  WHERE e.product_id = $1
+  SELECT a.subject_id, LEAST(s.first_seen_at, e.created_at) AS created_at,
+         EXISTS (SELECT 1 FROM roles r WHERE r.subject_id = a.subject_id AND r.role = 'ai_customer') AS ai_tester,
+         EXISTS (SELECT 1 FROM roles r WHERE r.subject_id = a.subject_id AND r.role = 'tester') AS tester
+  FROM (${ACCOUNT_IDENTITIES_SQL}) a
+  LEFT JOIN lovetree_account_seen s ON s.product_id = $1 AND s.subject_id = a.subject_id
+  LEFT JOIN lovetree_account_emails e ON e.product_id = $1 AND e.subject_id = a.subject_id
 ),
 per_doc AS (
   SELECT d.subject_id, d.ai_tester, d.tester,
