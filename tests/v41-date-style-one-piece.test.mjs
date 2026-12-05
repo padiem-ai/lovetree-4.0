@@ -9,9 +9,6 @@ import { readFileSync } from 'node:fs';
 import { formatDisplayDate } from '../public/v41/book-usability.mjs';
 import { normalizeDateStyle } from '../public/v41/domain.mjs';
 import { createMessages } from '../public/v41/shell/messages.mjs';
-import { mountCommunity } from '../public/v41/community-panel.mjs';
-
-const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const ISO = '2026-11-10T09:30:00.000Z';
 
 // 세 표기가 실제로 서로 다른 문자열을 만든다(이 시험이 문자열 고정이 아님을 보인다).
@@ -37,17 +34,19 @@ function fakeElement(extra = {}) {
 }
 
 // 공유 목록·공유 미리보기의 날짜가 설정을 따르는지: 실제 createMessages를 돌려 DOM 글자를 읽는다.
-function messagesHarness({ dateStyle = 'dot' } = {}) {
+function messagesHarness({ dateStyle = 'dot', communityScreen, mountCommunity } = {}) {
   const saved = {};
   for (const key of ['window', 'document', 'location', 'addEventListener']) { saved[key] = globalThis[key]; delete globalThis[key]; }
   const els = {};
-  globalThis.addEventListener = () => {};
+  const messageListeners = [];
+  globalThis.addEventListener = (type, listener) => { if (type === 'message') messageListeners.push(listener); };
   globalThis.location = { origin: 'https://example.test', hostname: 'lovetree-4-0.pages.dev', hash: '' };
   globalThis.document = { createElement: () => fakeElement(), createElementNS: (ns, tag) => fakeElement({ tagName: String(tag), namespaceURI: String(ns) }), querySelectorAll: () => [] };
   globalThis.window = { LT41: { tree: { id: 'tree1', title: '윤슬', moments: [] }, momentId: 'm1' } };
   const get = (id) => (els[id] ||= fakeElement({ id }));
   const messages = createMessages({
     $: get,
+    communityScreen, mountCommunity,
     getCurrent: () => 'track59-sketchbook.html',
     setCurrent: () => {},
     getModel: () => globalThis.window.LT41,
@@ -66,7 +65,7 @@ function messagesHarness({ dateStyle = 'dot' } = {}) {
     applyTheme: () => {}, paintThemeControls: () => {}, viewForFile: () => 'book',
     exampleTree: { id: 'example', moments: [] }, journey: {}, getShareDefaults: () => ({ view: 'book', discover: false })
   });
-  return { els, get, messages, utils: messages, restore() { for (const k of Object.keys(saved)) { if (saved[k] === undefined) delete globalThis[k]; else globalThis[k] = saved[k]; } } };
+  return { els, get, messages, utils: messages, messageListeners, restore() { for (const k of Object.keys(saved)) { if (saved[k] === undefined) delete globalThis[k]; else globalThis[k] = saved[k]; } } };
 }
 
 for (const style of ['dot', 'dash', 'long']) {
@@ -99,46 +98,29 @@ for (const style of ['dot', 'dash', 'long']) {
   });
 }
 
-// 둘러보기(공개 목록) 카드·댓글의 날짜가 설정을 따르는지.
-function communityHarness({ dateStyle = 'dot', items = [], comments = [] } = {}) {
-  const saved = {};
-  for (const key of ['window', 'document', 'location', 'addEventListener', 'fetch']) { saved[key] = globalThis[key]; delete globalThis[key]; }
-  globalThis.addEventListener = () => {};
-  globalThis.location = { origin: 'https://example.test', hostname: 'lovetree-4-0.pages.dev' };
-  globalThis.document = { createElement: () => fakeElement(), createElementNS: (ns, tag) => fakeElement({ tagName: String(tag), namespaceURI: String(ns) }), querySelectorAll: () => [] };
-  globalThis.window = {};
-  const els = {};
-  const get = (id) => (els[id] ||= fakeElement({ id }));
-  globalThis.document.querySelector = (sel) => get(String(sel).replace(/^#/, ''));
-  const dialog = fakeElement({ id: 'community-panel' });
-  dialog.querySelector = (sel) => get(String(sel).replace(/^#/, ''));
-  mountCommunity({
-    button: get('community-menu'), dialog,
-    onOpenShare: () => {}, onStartRecord: () => {}, onShareOwn: () => {}, hasOwnTree: () => false,
-    getDateStyle: () => dateStyle
+test('둘러보기 창에 계정 날짜 설정을 넘기고 화면 메시지 수신기는 한 번만 단다', async () => {
+  let openCommunity;
+  let loaded = 0;
+  let options;
+  const h = messagesHarness({
+    dateStyle: 'long',
+    communityScreen: { connect(load, mount) { openCommunity = async () => mount(await load(), () => 's1'); } },
+    mountCommunity: () => { loaded++; return input => { options = input; }; }
   });
-  return { get, restore() { for (const k of Object.keys(saved)) { if (saved[k] === undefined) delete globalThis[k]; else globalThis[k] = saved[k]; } } };
-}
-
-// 카드 글자를 실제로 만드는 함수는 모듈 안쪽이라, 계약(공용 한 벌을 지난다)을 코드로 고정한다.
-test('둘러보기: 카드·댓글 날짜가 공용 한 벌을 지난다(전: ISO 앞 10글자 고정 → #547 지역 날짜 경유)', () => {
-  const src = read('public/v41/community-panel.mjs');
-  // 하은 1회차(261116): 새벽(KST 0~9시)에 담은 순간의 카드가 UTC 절단('2026. 11. 15')으로 나온 것을
-  // 고친다 — 서버 시각(UTC 타임스탬프)은 localDateOnly(#547 한 벌)로 지역 날짜를 만들어 넘긴다.
-  // 셸이 설정을 넘긴다.
-  assert.match(read('public/v41/shell/messages.mjs'), /getDateStyle: \(\) => getDateStyle\(\),/);
+  try {
+    assert.equal(loaded, 0);
+    assert.equal(h.messageListeners.length, 1);
+    await openCommunity();
+    assert.equal(loaded, 1);
+    assert.equal(options.getDateStyle(), 'long');
+    assert.equal(options.getShareContext(), 's1');
+    assert.equal(h.messageListeners.length, 1);
+  } finally { h.restore(); }
 });
 
-test('L13 규칙: 값을 받아 location.reload() 하는 코드를 새로 만들지 않았다', () => {
-  // 날짜 값을 받아 다시 뜨는 길은 #476/#477이 정리한 첫 화면 하나뿐이다. 여기서 새로 만들지 않는다.
-  for (const p of ['public/v41/shell/messages.mjs', 'public/v41/shell.mjs', 'public/v41/community-panel.mjs', 'public/v41/private-upload.mjs']) {
-    const src = read(p);
+test('둘러보기와 파일 올리기 모듈에는 별도 화면 메시지 수신기가 없다', () => {
+  for (const file of ['community-panel.mjs', 'private-upload.mjs']) {
+    const source = readFileSync(new URL('../public/v41/' + file, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /addEventListener\('message'/, file);
   }
-  // 이 L13 변경은 새 날짜 메시지 '수신기'를 만들지 않는다 — community-panel·private-upload에는 원래도 없다.
-  for (const p of ['public/v41/community-panel.mjs', 'public/v41/private-upload.mjs']) {
-    assert.doesNotMatch(read(p), /addEventListener\('message'/, `${p}에 message 수신기가 없다`);
-  }
-  // messages.mjs의 message 수신기는 예전부터 있던 하나뿐이고(날짜 메시지를 받지 않는다), 새로 늘리지 않았다.
-  const msgSrc = read('public/v41/shell/messages.mjs');
-  assert.equal((msgSrc.match(/addEventListener\('message'/g) || []).length, 1, 'messages.mjs의 message 수신기는 하나뿐이다');
 });

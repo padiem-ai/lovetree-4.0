@@ -19,7 +19,7 @@
 import { readFileSync, existsSync, appendFileSync, statSync, readdirSync } from 'node:fs';
 import { dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TEST_OWNERS, SHARED_SCREEN_SOURCES } from './screen-owners.mjs';
+import { TEST_OWNERS, SCREEN_SOURCE_OWNERS, SHARED_SCREEN_SOURCES } from './screen-owners.mjs';
 import { localImports } from './test-coverage.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -212,7 +212,9 @@ function analyze(changedFiles, jobTests, root) {
     if (ALWAYS_ALL.some(pattern => pattern.test(f))) return { all: true, areas, tests };
     // 보관한 4.0은 운영 화면·화면 시험 대상이 아니다.
     if (f.startsWith('legacy-4.0/')) continue;
-    // 셸·프레임 메시지는 어느 화면에서든 호출하므로 개별 영역보다 먼저 전체를 고른다.
+    const sourceOwners = SCREEN_SOURCE_OWNERS[f];
+    if (sourceOwners) { sourceOwners.forEach(area => areas.add(area)); continue; }
+    // 공용 셸과 프레임 메시지는 어느 화면에서든 호출하므로 전체를 고른다.
     if (SHARED_SCREEN_SOURCES.some(pattern => pattern.test(f))) return { all: true, areas, tests };
     const owners = TEST_OWNERS[f];
     if (owners) {
@@ -301,7 +303,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const raw = readFileSync(process.argv[2], 'utf8');
   const changed = raw.split(raw.includes('\0') ? '\0' : '\n').filter(Boolean);
   const screenMode = process.argv[3];
-  const jobs = screenMode === 'draft' ? 'none' : screenMode === 'full' ? 'all' : selectJobs(changed);
+  const jobs = screenMode === 'full' ? 'all' : selectJobs(changed);
   const picked = jobs === 'all' || jobs === 'none' ? jobs : selectScreens(changed);
   // 잡이 도는데 검사기 범위가 비면 안 된다 — 그런 일이 생기면 넓히는 쪽(전부)으로 둔다.
   const screens = jobs !== 'none' && picked === 'none' ? 'all' : picked;

@@ -77,8 +77,8 @@ function visitFixtureTree(id, subject, time='2026-11-28T00:00:00.000Z') {
 }
 
 // 감상(공유) 호스트: 셸처럼 LT41.source='share'를 iframe에 넘긴다. 셸이 받을 메시지를 통째로 기록한다.
-const hostHTML = (source, owned) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>호스트</title></head><body data-member="${owned ? 'in' : 'out'}" data-record-source="${source}">
-<script>window.LT41={source:${JSON.stringify(source)},writable:${owned},owned:${owned},momentId:'m1',prefs:{},tree:${JSON.stringify(tree)},trees:[${JSON.stringify(tree)}]};window.LT41_MESSAGES=[];addEventListener('message',(e)=>{if(e.data&&String(e.data.type||'').startsWith('lt41-'))window.LT41_MESSAGES.push(e.data.type)});</script>
+const hostHTML = (source, owned, contentTree = tree) => `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>호스트</title></head><body data-member="${owned ? 'in' : 'out'}" data-record-source="${source}">
+<script>window.LT41={source:${JSON.stringify(source)},writable:${owned},owned:${owned},momentId:'m1',prefs:{},tree:${JSON.stringify(contentTree)},trees:[${JSON.stringify(contentTree)}]};window.LT41_MESSAGES=[];addEventListener('message',(e)=>{if(e.data&&String(e.data.type||'').startsWith('lt41-'))window.LT41_MESSAGES.push(e.data.type)});</script>
 <iframe src="/v41/views/track59-sketchbook.html" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>`;
 
 // 첫 화면 호스트: 로그아웃 상태(셸이 home.html을 iframe으로 여는 것과 같은 틀).
@@ -1604,5 +1604,214 @@ test('#1443 visits keep the public shelf and personal workspace separate',{skip:
   }finally{
     await browser.close();
     await new Promise(resolve=>server.close(resolve));
+  }
+});
+
+test('#2131 공유와 방문 책의 갈림길은 읽기 전용으로 이어지는 길을 여는 단추다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
+  const { pairContrast } = await import('./helpers/screen-audit-fixtures.mjs');
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const shareId = 'branch-fixture-000000001';
+  const fixture = visitFixtureTree(shareId, '갈림길 시험');
+  const [first, second, third] = fixture.moments;
+  fixture.moments = [
+    { ...first, title: '함께 본 첫 순간', url: 'https://www.youtube.com/shorts/dQw4w9WgXcQ', mediaMetadata: { title: '함께 본 첫 순간' } },
+    second, { ...third, parentId: first.id }, { ...third, id: 'm4', title: '넷째 순간', parentId: first.id }
+  ];
+  fixture.edges = fixture.moments.slice(1).map(moment => ({
+    id: '길-' + moment.id, kind: 'parent', from: first.id, to: moment.id, reason: '이어진 기록'
+  }));
+  const share = { id: shareId, view: 'book', entryMomentId: first.id };
+  const rows = [];
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height] of [[390, 844], [1440, 900], [844, 390], [740, 360]]) {
+      const themes = height > 480 ? ['night', 'garden'] : ['night'];
+      for (const theme of themes) {
+        for (const mode of ['share', 'visit']) {
+          const label = mode + ' ' + width + ' ' + theme;
+          const member = mode === 'visit';
+          const context = await browser.newContext({
+            viewport: { width, height }, reducedMotion: 'reduce',
+            isMobile: width === 390, hasTouch: width === 390
+          });
+          try {
+            const prefs = { theme, bookDisplay: 'book' };
+            const visit = asVisit({ share, tree: fixture });
+            visit.visit.prefs = prefs;
+            const writes = [];
+            await context.addInitScript(value => localStorage.setItem('lt41.theme', value), theme);
+            await context.route('**/*', route => {
+              const request = route.request(), url = new URL(request.url());
+              if (url.origin !== base) return route.abort();
+              if (!url.pathname.startsWith('/api/')) return route.continue();
+              const respond = (status, json) => route.fulfill({ status, json });
+              if (request.method() !== 'GET' && /^\/api\/(?:workspace|trees|shares)(?:\/|$)/.test(url.pathname)) {
+                writes.push(request.method() + ' ' + url.pathname);
+                return respond(403, { ok: false });
+              }
+              if (url.pathname === '/api/public/visits/' + shareId) return respond(200, visit);
+              if (url.pathname === '/api/public/shares/' + shareId) return respond(200, { ok: true, share, tree: fixture });
+              if (url.pathname === '/api/account') return member
+                ? respond(200, { ok: true, subject: 'branch-fixture-visitor', email: 'visitor@example.test' })
+                : respond(401, { ok: false, error: { code: 'not_logged_in' } });
+              if (url.pathname === '/api/workspace') return member
+                ? respond(200, { revision: 1, state: { version: 1, trees: [], prefs }, subject: 'branch-fixture-visitor', writeSubjectBound: true })
+                : respond(401, { ok: false, error: { code: 'not_logged_in' } });
+              return respond(200, { ok: true, items: [], shares: [] });
+            });
+            const page = await context.newPage();
+            await page.goto(base + '/v41/' + (member ? '?account=1' : '') + '#' + mode + '/' + shareId + '/book', { waitUntil: 'domcontentloaded' });
+            await page.waitForFunction(id => {
+              const view = document.querySelector('#view'), context = window.LT41;
+              return context?.source === 'share' && context.tree?.id === id && context.visitReadOnly === true
+                && !view?.hidden && view?.contentWindow?.location.pathname.endsWith('track59-sketchbook.html');
+            }, shareId, { timeout: 18000 });
+            const frame = await (await page.locator('#view').elementHandle()).contentFrame();
+            const button = frame.locator('#branchTab');
+            await button.waitFor({ state: 'visible', timeout: 10000 });
+            await button.scrollIntoViewIfNeeded();
+            const result = await button.evaluate(element => {
+              const rect = element => element.getBoundingClientRect();
+              const box = rect(element), style = getComputedStyle(element);
+              const overlap = other => Math.max(0, Math.min(box.right, other.right) - Math.max(box.left, other.left))
+                * Math.max(0, Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top));
+              const videos = [...document.querySelectorAll('.page:not([hidden]) .yt-play, #mobileContent .yt-play')]
+                .map(rect).filter(box => box.width > 0 && box.height > 0 && box.right > 0 && box.left < innerWidth);
+              const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+              return {
+                text: element.textContent.trim(), name: element.getAttribute('aria-label'), popup: element.getAttribute('aria-haspopup'),
+                theme: document.documentElement.dataset.ltTheme || 'night',
+                font: parseFloat(style.fontSize), foreground: style.color, background: style.backgroundColor,
+                border: style.borderTopStyle, borderWidth: parseFloat(style.borderTopWidth), borderColor: style.borderTopColor,
+                box: { x: box.x, y: box.y, width: box.width, height: box.height },
+                fits: box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight,
+                hit: element.contains(hit), navOverlap: overlap(rect(document.querySelector('.nav-pill'))),
+                bookBottom: rect(document.querySelector('.book')).bottom,
+                videos: videos.map(video => ({ width: video.width, height: video.height, overlap: overlap(video) })),
+                readOnly: window.LTDEMO.readOnly, writable: window.LTDEMO.writable,
+                edits: document.querySelectorAll('.moment-edit').length
+              };
+            });
+            const contrast = result.background.startsWith('rgb(') ? pairContrast(result.foreground, result.background) : null;
+            console.log('#2131 ' + label + ' ' + JSON.stringify({ ...result, contrast }));
+            if (height > 480 && process.env.LT_SHARE635_CAPTURE_DIR) await shot(page, 'book-branch-' + mode + '-' + width + '-' + theme);
+            await button.click();
+            await frame.locator('#branchModal.open').waitFor({ state: 'visible', timeout: 10000 });
+            assert.equal(await frame.locator('#branchChoices [data-branch-target]').count(), 3, label);
+            await frame.locator('#branchChoices [data-focus="m4"]').click();
+            await frame.waitForFunction(() => window.LTDEMO.get() === 'm4', null, { timeout: 10000 });
+            assert.equal(await frame.locator('#branchModal.open').count(), 0, label);
+            assert.deepEqual(writes, [], label);
+            rows.push({ label, width, height, theme, result, contrast });
+          } finally { await closeAll(() => context.close()); }
+        }
+      }
+    }
+  } finally { await closeAll(() => browser?.close(), () => closeServer(server)); }
+  assert.equal(rows.length, 12);
+  for (const { label, width, height, theme, result, contrast } of rows) {
+    assert.match(result.text, /이어지는 길 3개 보기$/, label);
+    assert.equal(result.name, '이 순간에서 이어지는 길 3개 보기', label);
+    assert.equal(result.popup, 'dialog', label);
+    assert.equal(result.theme, theme, label);
+    assert.ok(result.font >= 14 && contrast >= 4.5, label + ' 글자 크기와 대비');
+    assert.ok(result.border === 'solid' && result.borderWidth >= 1 && result.borderColor !== 'rgba(0, 0, 0, 0)', label + ' 단추 테두리');
+    assert.ok(result.fits && result.hit && result.box.width >= 44 && result.box.height >= 44, label + ' 누름 영역');
+    assert.equal(result.navOverlap, 0, label);
+    if (width === 1440 && height === 900) assert.ok(result.box.y >= result.bookBottom, label + ' 갈림길 단추는 책장 아래에 있다');
+    assert.ok(result.videos.length > 0 && result.videos.every(video => video.overlap === 0), label + ' 영상과 겹침');
+    assert.deepEqual([result.readOnly, result.writable, result.edits], [true, false, 0], label);
+  }
+});
+
+test('#2162 손님 책 긴 제목 두 줄과 펼치기 (1440·390, 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
+  const server = await serve(), base = 'http://127.0.0.1:' + server.address().port;
+  const title = "\uadf8\ub0a0 \ud568\uaed8 \ub4e3\uace0 \ubcf4\uc558\ub358 \ud2b9\ubcc4\ud55c \uc7a5\uba74\uc744 \ub2e4\uc2dc \ud3bc\uccd0 \ubcf4\uba74\uc11c \ub5a0\uc624\ub978 \uc774\uc57c\uae30\uc640 \uac10\uc815\uc744 \ud55c \uad8c\uc758 \ucc45\uc5d0 \uc18c\uc911\ud558\uac8c \ub0a8\uae30\uace0 \uc2f6\uc5c8\ub358 \ub9c8\uc74c\uc744 \uc544\uc8fc \uae34 \uc81c\ubaa9\uc73c\ub85c \ub2f4\uc544 \ub450\uc5c8\uc2b5\ub2c8\ub2e4 \uadf8\ub0a0 \ud568\uaed8 \ub4e3\uace0 \ubcf4\uc558\ub358 \ud2b9\ubcc4\ud55c \uc7a5\uba74\uc744 \ub2e4\uc2dc \ud3bc\uccd0 \ubcf4\uba74\uc11c \ub5a0\uc624\ub978 \uc774\uc57c\uae30\uc640 \uac10\uc815\uc744 \ud55c \uad8c\uc758 \ucc45\uc5d0 \uc18c\uc911\ud558\uac8c \ub0a8\uae30\uace0 \uc2f6\uc5c8\ub358 \ub9c8\uc74c\uc744 \uc544\uc8fc \uae34 \uc81c\ubaa9\uc73c\ub85c \ub2f4\uc544 \ub450\uc5c8\uc2b5\ub2c8\ub2e4";
+  const guestTree = { ...tree, moments: tree.moments.map(moment => moment.id === 'm2'
+    ? { ...moment, title, mediaMetadata: null } : { ...moment }) };
+  const fixturePath = '/guest-title-2162.html';
+  EXTRA_ROUTES[fixturePath] = hostHTML('share', false, guestTree);
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+      const label = width + ' ' + theme;
+      const opened = await openBook(browser, base + fixturePath, { width, height, theme, route: r => r.abort() });
+      const { context, page, frame } = opened;
+      try {
+        assert.equal(await frame.evaluate(() => window.LTDEMO.readOnly), true, label + ' 손님 읽기 화면');
+        await frame.evaluate(() => window.__TRACK59__.jumpToMoment('m2'));
+        const selector = '.moment-title-button.guest-title-button[data-title-view="m2"]:visible';
+        const control = frame.locator(selector).first();
+        await control.waitFor({ state: 'visible', timeout: 15000 });
+        await frame.evaluate(() => document.fonts.ready);
+        const before = await control.evaluate(el => {
+          const style = getComputedStyle(el), box = el.getBoundingClientRect();
+          return { height:el.clientHeight, whole:el.scrollHeight, line:parseFloat(style.lineHeight),
+            clamp:style.webkitLineClamp, text:el.textContent, top:box.top, bottom:box.bottom };
+        });
+        assert.equal(before.text, title, label + ' 원본 제목 보존');
+        assert.equal(before.clamp, '2', label + ' 제목 두 줄 제한');
+        assert.ok(before.whole > before.height + 1, label + ' 긴 제목이 두 줄 초과');
+        assert.ok(before.height >= before.line * 1.8 && before.height <= before.line * 2.2,
+          label + ' 접힌 제목의 두 줄 높이');
+        assert.equal(await control.getAttribute('aria-expanded'), 'false', label + ' 펼치기 상태 안내');
+        assert.match(await control.getAttribute('aria-label'), /전체 제목 보기/, label);
+        assert.equal(await frame.locator('.moment-edit').count(), 0, label + ' 손님 편집 기능 없음');
+        if (process.env.LT_SHARE635_CAPTURE_DIR) {
+          mkdirSync(CAPTURE_DIR, { recursive:true });
+          await page.screenshot({ path:path.join(CAPTURE_DIR, 'book-title-2162-before-' + width + '-' + theme + '.jpg'),
+            type:'jpeg', quality:70, fullPage:false });
+        }
+        await control.click();
+        await frame.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const expandedProbe=await control.evaluate(el=>({open:el.classList.contains('title-open'),height:el.clientHeight,scroll:el.scrollHeight,clamp:getComputedStyle(el).webkitLineClamp}));
+        assert.ok(expandedProbe.open && expandedProbe.clamp==='none' && expandedProbe.height > before.height, label+' 제목 펼침 상태 '+JSON.stringify(expandedProbe));
+        const after = await control.evaluate(el => {
+          const r=el.getBoundingClientRect(),scroller=el.closest('.page-content,.mobile-content');
+          const c=scroller?.getBoundingClientRect();
+          return { height:el.clientHeight, whole:el.scrollHeight, expanded:el.getAttribute('aria-expanded'),
+            text:el.textContent, visibleLastLine:!c || r.bottom <= c.bottom + 2 };
+        });
+        assert.equal(after.expanded, 'true', label + ' 펼친 상태');
+        assert.ok(after.height > before.height, label + ' 모든 제목 글자 표시');
+        assert.equal(after.text, title, label + ' 제목 원문 유지');
+        assert.equal(after.visibleLastLine, true, label + ' 펼친 뒤 마지막 줄 표시');
+        // #2162 둘째 항목: 펼친 제목이 페이지 이동 단추·재생 단추와 겹치지 않는다.
+        const gaps = await control.evaluate(el => {
+          const box = el.getBoundingClientRect();
+          const area = other => Math.max(0, Math.min(box.right, other.right) - Math.max(box.left, other.left))
+            * Math.max(0, Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top));
+          const nav = document.querySelector('.nav-pill');
+          const plays = [...document.querySelectorAll('.yt-play, .recent-play')]
+            .map(node => node.getBoundingClientRect()).filter(rect => rect.width > 0 && rect.height > 0);
+          return { nav: nav ? area(nav.getBoundingClientRect()) : 0, plays: plays.map(area) };
+        });
+        assert.equal(gaps.nav, 0, label + ' 페이지 이동 단추와 겹치지 않는다');
+        assert.ok(gaps.plays.every(area => area === 0), label + ' 재생 단추와 겹치지 않는다');
+        if (process.env.LT_SHARE635_CAPTURE_DIR) {
+          await page.screenshot({ path:path.join(CAPTURE_DIR, 'book-title-2162-open-' + width + '-' + theme + '.jpg'),
+            type:'jpeg', quality:70, fullPage:false });
+        }
+        await control.click();
+        assert.equal(await control.getAttribute('aria-expanded'), 'false', label + ' 접기 상태 복귀');
+        await control.press('Tab');
+        await page.keyboard.press('Shift+Tab');
+        const focused = await control.evaluate(el => ({ focusVisible:el.matches(':focus-visible'),
+          clamp:getComputedStyle(el).webkitLineClamp, height:el.clientHeight }));
+        assert.equal(focused.focusVisible, true, label + ' 키보드 초점');
+        assert.equal(focused.clamp, 'none', label + ' 키보드 초점으로 전체 제목 표시');
+        assert.ok(focused.height > before.height, label + ' 초점에서 모든 제목 줄 표시');
+      } finally { await context.close(); }
+    }
+  } finally {
+    delete EXTRA_ROUTES[fixturePath];
+    await closeAll(() => browser?.close(), () => closeServer(server));
   }
 });
