@@ -13,12 +13,8 @@ import { ApiError } from './errors.js';
  * (이메일·이름·아이디·subject 를 담을 자리를 만들지 않는다). #743에서 예외는 트리 계열 카드의
  * '제목 목록' 하나다 — 트리 제목(최대 20)만 싣고, 이메일·subject·고객 이름은 여전히 싣지 않는다.
  *
- * accounts 는 **로그인한 적 있는 계정**(lovetree_account_emails — 로그인 콜백이 쓰는 표)이다. 순간을
- * 하나도 담지 않은 계정도 로그인했으면 센다. accounts.new 는 그 표의 created_at(러브트리 **첫 로그인
- * 시각 = 가입일**)이 창(window) 안인 계정이다. created_at 은 upsert 에서 갱신하지 않으므로
- * (server/db/migrations/account-emails-created-at-261115.sql) 로그인을 반복해도 가입일이 밀리지 않는다.
- * 기존 행은 그 migration 이 가장 이른 흔적(문서 안 트리·순간 createdAt, 공유 행 시각, 고객 글 시각,
- * updated_at)으로 한 번 채웠다.
+ * accounts는 인증된 요청을 보냈거나 이전 메일 기록에 있는 계정이다. accounts.new는 두 기록에서
+ * 가장 이른 시각이 집계 기간 안인 계정이다.
  */
 
 export const STATS_WINDOW_DAYS = 7;
