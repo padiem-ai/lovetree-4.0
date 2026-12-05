@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { assignRunners, activeJobs, onlineCGIRunners, pickRunners, pickCheckRunner, checkOutputs, checkSummary,
   githubOutputs, githubSummary, AVG_SECONDS, MEASURED_SECONDS, JOBS, CGI_EXCLUDED_JOBS,
-  cgiAllowance, cgiCapacity, countCGIBacklog } from '../tools/ci/pick-runners.mjs';
+  cgiAllowance, cgiCapacity, countCGIBacklog, compareQueues, meanSeconds, queueLines } from '../tools/ci/pick-runners.mjs';
 
 const env = {
   SCREEN_CHANGED: 'true',
@@ -35,20 +35,26 @@ const cgiRunners = (online, { busy = 0, offline = 0 } = {}) => [
   { name: 'unrelated-runner', status: 'online', busy: false }
 ];
 const QUEUED_RUN = 9001;
-const screenApi = ({ online = 6, busy = 0, offline = 0, backlog = 0 } = {}) => {
+const screenApi = ({ online = 6, busy = 0, offline = 0, backlog = 0, githubBacklog = 0 } = {}) => {
   const runnerList = cgiRunners(online, { busy, offline });
-  const runs = backlog ? [{ id: QUEUED_RUN, status: 'queued' }] : [];
-  const jobs = backlog
-    ? [...Array.from({ length: backlog }, (_, i) => ({ id: i + 1, status: 'queued', labels: CGI_JOB_LABELS })),
-       { id: 900, status: 'queued', labels: ['ubuntu-latest'] }]
-    : [];
+  const runs = (backlog || githubBacklog) ? [{ id: QUEUED_RUN, status: 'queued' }] : [];
+  const hosted = githubBacklog || (backlog ? 1 : 0);
+  const jobs = [
+    ...Array.from({ length: backlog }, (_, i) => ({ id: i + 1, status: 'queued', labels: CGI_JOB_LABELS })),
+    ...Array.from({ length: hosted }, (_, i) => ({ id: 900 + i, status: 'queued', labels: ['ubuntu-latest'] }))
+  ];
   return async (url) => {
     const u = new URL(url);
     const json = body => ({ ok: true, json: async () => body });
     if (u.pathname.endsWith('/actions/runners')) return json({ total_count: runnerList.length, runners: runnerList });
     if (u.pathname.endsWith('/actions/runs')) return json({ total_count: runs.length, workflow_runs: runs });
     const match = u.pathname.match(/\/actions\/runs\/(\d+)\/jobs$/);
-    if (match) return json({ total_count: jobs.length, jobs: match[1] === String(QUEUED_RUN) ? jobs : [] });
+    if (match) {
+      // 쪽 매김을 흉내 낸다 — 100개를 넘는 목록도 같은 잡을 거듭 세지 않게 한다.
+      const page = Math.max(1, Number(u.searchParams.get('page') || 1));
+      const slice = jobs.slice((page - 1) * 100, page * 100);
+      return json({ total_count: jobs.length, jobs: match[1] === String(QUEUED_RUN) ? slice : [] });
+    }
     return { ok: false, json: async () => ({}) };
   };
 };
@@ -220,7 +226,10 @@ test('실행 목록이 상한에 닿아도 그때까지 센 잡으로 몫을 계
   assert.notEqual(plan.reason, '실행기 조회 실패', '무조건 GitHub로 돌리지 않는다');
   assert.equal(plan.backlog, 10, '여기까지 센 CGI 잡 10개');
   assert.equal(plan.capacity, 12);
-  assert.equal(plan.allowance, 2, '몫은 센 잡 수로 계산했다(12 − 10 = 2)');
+  // #2192: 여기까지 센 GitHub 대기 잡 190개라 기다림이 길다 — CGI 대기(618초)가 닿을 때까지 몫을 늘린다(55 − 10 = 45).
+  assert.equal(plan.githubBacklog, 190);
+  assert.equal(plan.extra, 45, 'floor(3439 × 6 ÷ 370.9) − 10 = 45');
+  assert.equal(plan.allowance, 47, '기존 몫 2 + 늘린 몫 45');
 });
 test('비어있는 화면 잡 목록에서도 API를 조회하지 않는다',async()=>{
   let called=false;
@@ -321,7 +330,7 @@ test('check 실행기: 화면 잡 배정과 같은 조회·같은 계산을 쓴�
   assert.equal(screen.allowance, 10);
   assert.equal(check.allowance, 10, '같은 몫 계산');
   const source = readFileSync(new URL('../tools/ci/pick-runners.mjs', import.meta.url), 'utf8');
-  assert.equal((source.match(/async function fetchCGIBacklog/g) || []).length, 1);
+  assert.equal((source.match(/async function fetchBacklogs/g) || []).length, 1);
   assert.equal((source.match(/async function fetchRunnerCounts/g) || []).length, 1);
   assert.equal((source.match(/function cgiBlocked/g) || []).length, 1);
   assert.equal((source.match(/function cgiAllowance/g) || []).length, 1);
@@ -336,4 +345,35 @@ test('check 실행기: 출력은 한 줄짜리 실행기 이름 목록이고 비
     assert.doesNotMatch(output + checkSummary(plan), /시험용-가짜값/);
     assert.match(checkSummary(plan), /CGI 몫 \/ 이번 실행 CGI 배정 수 \/ GitHub 배정 수:/);
   }
+});
+
+// ---- #2192: 두 줄의 기다림으로 CGI 몫을 늘릴지 정한다(대기 수는 가짜로 준다) ----
+test('#2192 GitHub가 한가하면 CGI 몫을 늘리지 않는다(가짜 대기 수)', () => {
+  const githubAvg = meanSeconds(MEASURED_SECONDS), cgiAvg = meanSeconds(AVG_SECONDS);
+  const plan = compareQueues({ cgiBacklog: 10, githubBacklog: 1, cgiAvgSeconds: cgiAvg, githubAvgSeconds: githubAvg });
+  assert.ok(plan.cgiWait > plan.githubWait, 'CGI 대기 618초 > GitHub 대기 18초');
+  assert.equal(plan.extra, 0, 'CGI가 더 바쁘면 몫을 늘리지 않는다');
+});
+
+test('#2192 GitHub가 붐비면 CGI 대기 시간이 닿을 때까지 몫을 늘린다(가짜 대기 수)', () => {
+  const githubAvg = meanSeconds(MEASURED_SECONDS), cgiAvg = meanSeconds(AVG_SECONDS);
+  const plan = compareQueues({ cgiBacklog: 0, githubBacklog: 200, cgiAvgSeconds: cgiAvg, githubAvgSeconds: githubAvg });
+  const githubWait = 200 / 20 * githubAvg;
+  assert.ok(plan.githubWait > 0 && plan.cgiWait < plan.githubWait);
+  assert.equal(Math.round(plan.githubWait), Math.round(githubWait), '기다림은 대기 수 ÷ 동시 × 평균이다');
+  assert.equal(plan.extra, Math.floor(githubWait * 6 / cgiAvg), 'CGI 대기 시간이 GitHub 대기 시간에 닿을 때까지의 잡 수');
+});
+
+test('#2192 둘 다 붐비면 짧은 쪽 기준으로 정하고 요약에 계산을 남긴다(가짜 대기 수)', async () => {
+  const githubAvg = meanSeconds(MEASURED_SECONDS), cgiAvg = meanSeconds(AVG_SECONDS);
+  const plan = compareQueues({ cgiBacklog: 60, githubBacklog: 400, cgiAvgSeconds: cgiAvg, githubAvgSeconds: githubAvg });
+  assert.ok(plan.githubWait > plan.cgiWait, '둘 다 붐비어도 이 경우는 CGI 대기가 짧다');
+  assert.equal(plan.extra, Math.floor(plan.githubWait * 6 / cgiAvg) - 60);
+  const result = await pickRunners(env, screenApi({ online: 6, backlog: 60, githubBacklog: 400 }));
+  const summary = githubSummary(result);
+  assert.match(summary, /기다림 비교: GitHub 대기 잡 400개 ÷ 동시 약 20 × 최근 잡 평균 362초 = 약 7240초/, '판정 값과 계산 결과를 요약에 남긴다');
+  assert.match(summary, /CGI 대기 잡 60개 ÷ 6 × CGI 평균 371초 = 약 3709초/);
+  assert.match(summary, /CGI 몫을 57개 늘린다/);
+  assert.equal(result.allowance, 57, '기존 몫 0 + 늘린 몫 57');
+  assert.equal(result.chosen.length, 17, '늘린 몫이 잡 수를 넘어도 잡 수만큼만 보낸다');
 });
