@@ -24,7 +24,11 @@ export function createShareApi({fetchImpl=(...args)=>fetch(...args)}={}) {
     readVisit:id=>call('/api/public/visits/'+encodeURIComponent(id)),
     // #1443 3단계: 방문 화면의 서버 담기 — 담을 내 트리 이름과 저장 번호만(트리 요약 읽기, 순간 내용 없음).
     readSaveTargets:()=>call('/api/workspace?view=summary'),
+    readSaveTargetsTree:treeId=>call('/api/workspace?tree='+encodeURIComponent(treeId)),
     readOwnerVisit:handle=>call('/api/public/people/'+encodeURIComponent(String(handle||'').trim().toLowerCase())+'/visit'),
+    saveVisitTree:(shareId,input,key)=>call('/api/visits/'+encodeURIComponent(shareId)+'/tree/save',{
+      method:'POST',headers:{accept:'application/json','content-type':'application/json',...(typeof key==='string'?{'idempotency-key':key}:{})},body:JSON.stringify(input)
+    }),
     saveVisitMoment:(shareId,momentId,input,key)=>call(`/api/visits/${encodeURIComponent(shareId)}/moments/${encodeURIComponent(momentId)}/save`,{
       method:'POST',headers:{accept:'application/json','content-type':'application/json',...(typeof key==='string'?{'idempotency-key':key}:{})},body:JSON.stringify(input)
     }),

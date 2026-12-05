@@ -34,6 +34,8 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_share_previews', where: 'subject_id = $2' },
   { table: DISCOVER_PROJECTION_TABLE, where: 'subject_id = $2' },
   { table: 'lovetree_shares', where: 'subject_id = $2' },
+  // #1323: 트리별 담긴 수 — 주인 계정 키가 있으므로 탈퇴 때 그 주인의 줄을 함께 지운다(담은 사람은 저장하지 않는다).
+  { table: 'lovetree_tree_save_counts', where: 'subject_id = $2' },
   { table: 'lovetree_tree_visibility', where: 'subject_id = $2' },
   { table: 'lovetree_tree_discover', where: 'subject_id = $2' },
   // #1163(#1068 2단계): 보임 동기화 실패 표식 — 계정 표식이므로 탈퇴 때 함께 사라진다.

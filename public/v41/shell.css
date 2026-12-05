@@ -2150,3 +2150,32 @@ dialog[data-lt-panel=card][data-lt-news-overlay] .updates-version{padding:16px 2
 dialog[data-lt-panel=card][data-lt-news-overlay] .updates-version{border:0}
 dialog[data-lt-panel=card][data-lt-news-overlay]::backdrop{background:var(--lt-dialog-backdrop);backdrop-filter:none}
 @media(max-width:520px){dialog[data-lt-panel=card][data-lt-news-overlay]>.panel-heading{padding:12px 18px 8px}}
+
+/* #1323: 공개 방문의 서재·트리·보드·책·지도 공통 담기 입구 */
+.visit-tree-save-actions[hidden]{display:none}
+.visit-tree-save-actions{display:flex;align-items:center;gap:4px;position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));padding:5px;border-radius:12px;background:var(--lt-bg,#17151c);box-shadow:0 4px 16px #0008;z-index:55}
+.visit-tree-save-button{min-height:44px;padding:7px 10px;border:1px solid var(--lt-gold,#a77b42);border-radius:8px;color:inherit;background:transparent;font-size:12px;white-space:nowrap;cursor:pointer}
+.visit-tree-save-button:focus-visible,.visit-tree-save-dialog button:focus-visible,.visit-tree-save-dialog select:focus-visible,.visit-tree-save-dialog input:focus-visible{outline:3px solid var(--lt-gold,#c38b3b);outline-offset:2px}
+.visit-tree-save-dialog{max-width:min(96vw,560px);width:100%;max-height:86vh;overflow:auto;padding:18px;border:1px solid var(--lt-gold,#b18f60);border-radius:16px;background:var(--lt-bg,#17151c);color:var(--lt-text,#fff);box-shadow:0 16px 50px #0009}
+.visit-tree-save-dialog::backdrop{background:#000b}
+.visit-tree-save-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.visit-tree-save-head h2{margin:0;font-size:20px;color:inherit}
+.visit-tree-save-close,.visit-tree-save-submit,.visit-tree-save-more,.visit-tree-save-open{min-height:44px;padding:9px 15px;border:1px solid currentColor;border-radius:9px;background:transparent;color:inherit;cursor:pointer}
+.visit-tree-save-submit{background:var(--lt-gold,#a77b42);color:#101016;font-weight:700}
+.visit-tree-save-submit:disabled{opacity:.5;cursor:not-allowed}
+.visit-tree-save-status{margin:10px 0;line-height:1.5}
+.visit-tree-save-options{display:grid;gap:8px;margin:12px 0}
+.visit-tree-save-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.visit-tree-save-select{max-width:65%;min-height:44px;padding:6px;color:inherit;background:var(--lt-bg,#17151c);border:1px solid #999;border-radius:8px}
+.visit-tree-save-row input,.visit-tree-save-moment input{width:22px;height:22px;accent-color:var(--lt-gold,#d4a34e)}
+.visit-tree-save-list{max-height:min(36vh,340px);overflow:auto;display:grid;gap:4px;border-top:1px solid #8886;border-bottom:1px solid #8886;padding:8px 0}
+.visit-tree-save-moment{display:flex;align-items:center;gap:10px;min-height:44px;padding:5px 8px;border-radius:7px;cursor:pointer}
+.visit-tree-save-moment:nth-child(odd){background:#8881}
+.visit-tree-save-moment-name{flex:1;min-width:0;overflow-wrap:anywhere}
+.visit-tree-save-present{font-size:11px;white-space:nowrap;color:var(--lt-gold,#dfad5a)}
+.visit-tree-save-present[hidden]{display:none}
+.visit-tree-save-difference{font-size:13px;margin:8px 0}
+.visit-tree-save-more[hidden]{display:none}
+.visit-tree-save-footer{display:flex;justify-content:flex-end;margin-top:12px}
+.visit-tree-save-open{display:inline-flex;align-items:center;text-decoration:none;margin-top:8px}
+@media(max-width:780px){.visit-tree-save-actions{position:fixed;right:8px;bottom:calc(12px + env(safe-area-inset-bottom));padding:4px;border-radius:12px;background:var(--lt-bg,#17151c);box-shadow:0 4px 16px #0008;z-index:55}.visit-tree-save-button{font-size:12px;padding:6px 8px}.visit-tree-save-dialog{max-height:86dvh;padding:14px}}

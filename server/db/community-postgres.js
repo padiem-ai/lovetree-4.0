@@ -81,6 +81,9 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
      SELECT s.*${weekSelect},
       (SELECT max(created_at) FROM lovetree_community_comments WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree' AND status='visible') AS last_activity_at,
       (SELECT count(*)::int FROM lovetree_community_reactions WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree') AS reacts_count,
+      -- 담긴 횟수(#1323): 목록 질의 한 번에 내려 보낸다 — 트리마다 따로 묻지 않는다.
+      (SELECT c.save_count FROM lovetree_tree_save_counts c
+        WHERE (c.product_id,c.subject_id,c.tree_id)=(s.product_id,s.subject_id,s.tree_id)) AS save_count,
       ${treeSummaryStatsSql}
      FROM picked s
      WHERE ${publicUnhiddenTreeSql}
@@ -93,7 +96,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     const reactions={heart:0,like:0,love:0,laugh:0,wow:0,sad:0,angry:0};
     if(row.reactions_json&&typeof row.reactions_json==='object')for(const [kind,n] of Object.entries(row.reactions_json))if(Object.prototype.hasOwnProperty.call(reactions,kind))reactions[kind]=Number(n)||0;
     const stats={favorites:Number(row.fav_count||0),hearts:Number(row.heart_count||0),comments:Number(row.comment_count||0),favored:!!row.favored,hearted:!!row.hearted,weeklyFavorites:Number(row.week_votes||0),reactions,mine:Array.isArray(row.mine_kinds)?row.mine_kinds.filter(Boolean):[]};
-    return {share,stats,lastActivityAt:row.last_activity_at?iso(row.last_activity_at):share.createdAt};
+    return {share,stats,lastActivityAt:row.last_activity_at?iso(row.last_activity_at):share.createdAt,saveCount:Number(row.save_count||0)};
    });
   },
   async listDiscoverable({productId,viewerSubjectId=null,limit=240,ownerSubjectId=null,followOnly=false}){
@@ -109,13 +112,16 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
          AND ${discoverOptInSql()}
        ORDER BY s.subject_id, s.tree_id,s.created_at DESC,s.share_id DESC
      )
-     SELECT s.* FROM picked s
+     SELECT s.*,
+      (SELECT c.save_count FROM lovetree_tree_save_counts c
+        WHERE (c.product_id,c.subject_id,c.tree_id)=(s.product_id,s.subject_id,s.tree_id)) AS save_count
+     FROM picked s
      WHERE ${publicUnhiddenTreeSql}
        AND ($2::text IS NULL OR NOT ${blockedPairSql('s.product_id', '$2', 's.subject_id')})
      ORDER BY s.created_at DESC,s.share_id DESC LIMIT $3`,
     [productId,viewerSubjectId,limit,ownerSubjectId]
    );
-   return rows.map(shareRow);
+   return rows.map(row=>({...shareRow(row),saveCount:Number(row.save_count||0)}));
   },
   // #627 3단계 '다른 팬 보기': 태그 검색이 훑을 공개 공유 행(active·비공개 아님·숨김 없음·차단 없음·요청자 아님).
   // 트리당 한 행(auto 우선)만 고른다. 2026-11-16 대표 결정: 소개 켜짐 + 순간 3개 이상만 훑는다
