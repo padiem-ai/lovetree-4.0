@@ -266,7 +266,18 @@ function renderSpread(idx,focusId=null,land=true){
  updateConnectionSummary(focusId||(one?one.id:s.left.id));
  $('#pageLabel').textContent=`${pad2(current+1)} / ${pad2(total)}`;
  $('#prevBtn').disabled=current<=0;$('#nextBtn').disabled=current>=total-1;
- const b=$('#branchTab');if(s.branch){b.hidden=false;const outs=LTDEMO.edges.filter(e=>e.kind==='parent'&&e.from===s.branch.source).length;b.innerHTML=`<span class="branch-icon" aria-hidden="true">⑂</span> 갈림길 ${outs}`;b.title=s.branch.label;b.setAttribute('aria-label',s.branch.label+' — 갈림길 선택');b.dataset.to=String(posOfMoment(s.branch.moment));b.dataset.focus=s.branch.moment}else b.hidden=true;
+ const branchButton=$('#branchTab');
+ branchButton.hidden=!s.branch;
+ if(s.branch){
+  const count=LTDEMO.edges.filter(e=>e.kind==='parent'&&e.from===s.branch.source).length;
+  const publicBook=document.documentElement.hasAttribute('data-book-public')&&!mobileDoubleActive;
+  const label=publicBook?`이어지는 길 ${count}개 보기`:`갈림길 ${count}`;
+  branchButton.innerHTML=`<span class="branch-icon" aria-hidden="true">⑂</span> ${label}`;
+  branchButton.title=s.branch.label;
+  branchButton.setAttribute('aria-label',publicBook?'이 순간에서 '+label:s.branch.label+' — 갈림길 선택');
+  branchButton.dataset.to=String(posOfMoment(s.branch.moment));
+  branchButton.dataset.focus=s.branch.moment;
+ }
  const seen=focusId||(one?one.id:s.left.id);if(land||focusId){recent=recent.filter(id=>id!==seen);recent.push(seen);recent=recent.slice(-5)}
  setTimeout(()=>{if(focusId){document.querySelector(`[data-moment="${focusId}"]`)?.classList.add('focused')}if(land){(document.querySelector(`[data-moment="${focusId||(one?one.id:s.left.id)}"]`)||document.querySelector('.moment'))?.classList.add('landed')}},35);
  if($('#archivePanel').classList.contains('open'))renderArchive();
@@ -469,6 +480,7 @@ function branchCardMarkup(m){const tone=window.LT59Model?LT59Model.emotionTone(m
 function renderBranchChoices(){const box=$('#branchChoices');const q=branchQuery.trim().toLowerCase();const shown=q?branchTargets.filter(m=>titleMainOf(m).toLowerCase().includes(q)):branchTargets;const list=branchExpanded||q?shown:shown.slice(0,6);box.innerHTML=list.length?list.map(branchCardMarkup).join(''):`<p class="branch-empty">제목이 일치하는 길이 없어요.</p>`;const more=$('#branchMore');if(more){more.hidden=!(shown.length>6&&!q);more.textContent=`더 보기 · ${shown.length-6}개`}}
 function openBranch(){const s=currentSpread();if(!s.branch)return;const source=LTDEMO.moments.find(m=>m.id===s.branch.source);if(!source)return;const raw=LTDEMO.edges.filter(e=>e.kind==='parent'&&e.from===source.id).map(e=>LTDEMO.moments.find(m=>m.id===e.to)).filter(Boolean);if(!raw.length)return;branchTargets=[raw[0],...raw.slice(1).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')))];branchCurrentId=raw[0].id;branchOpener=document.activeElement;branchExpanded=false;branchQuery='';$('#branchSearch').value='';$('#branchTitle').textContent=`${titleMainOf(source)}에서 이어진 길 ${branchTargets.length}개`;$('#branchSearchWrap').hidden=branchTargets.length<7;renderBranchChoices();setBookOpen($('#branchModal'),true);if(document.documentElement.dataset.ltA11y!=='on')$('#branchClose').focus()}
 function closeBranch(){if(!$('#branchModal').classList.contains('open'))return;setBookOpen($('#branchModal'),false);const opener=branchOpener;branchOpener=null;if(opener&&opener.isConnected)opener.focus();else $('#branchTab').focus()}
+$('#branchTab').setAttribute('aria-haspopup','dialog');
 $('#branchTab').onclick=openBranch;
 $('#branchClose').onclick=closeBranch;
 $('#branchModal').addEventListener('click',e=>{if(e.target===$('#branchModal'))closeBranch()});
