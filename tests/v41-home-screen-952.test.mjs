@@ -619,10 +619,10 @@ test('#1087 카드 바꾸기·숫자 두 줄·숫자 누르기', { skip: REQUIRE
       assert.equal(await groups.count(), 3);
       for (const group of await groups.all()) assert.equal(await group.locator('.home-count-line').count(), 2, '단추마다 두 줄');
       const texts = await groups.evaluateAll(es => es.map(e => [...e.querySelectorAll('.home-count-line')].map(row => row.textContent.trim())));
-      assert.deepEqual(texts, [['순간 4', '정리 전 2'], ['모두의 트리 11', '모두의 순간 42'], ['내 트리 2', '내 공개 트리 1']], JSON.stringify(texts));
+      assert.deepEqual(texts, [['순간 4', '모아둔 순간 2'], ['모두의 트리 11', '모두의 순간 42'], ['내 트리 2', '내 공개 트리 1']], JSON.stringify(texts));
       const spoken = await groups.evaluateAll(es => es.map(e => [...e.querySelectorAll('.home-count button')].map(b => b.getAttribute('aria-label'))));
       assert.deepEqual(spoken, [
-        ['내 순간 4개 목록 열기', '정리 전 순간 2개 정리하기'],
+        ['내 순간 4개 목록 열기', '모아둔 순간 2개 정리하기'],
         ['모두의 트리 11개, 둘러보기 트리 보기로 이동', '모두의 순간 42개, 둘러보기 순간 보기로 이동'],
         ['내 트리 2개, 서재 전체 보기로 이동', '내 공개 트리 1개, 서재 공개만 보기로 이동']
       ], JSON.stringify(spoken));
@@ -647,7 +647,7 @@ test('#1087 카드 바꾸기·숫자 두 줄·숫자 누르기', { skip: REQUIRE
       await frame.locator('.orbit-dialog .index-list').waitFor({ state: 'visible', timeout: 5000 });
       await h.page.keyboard.press('Escape');
       await frame.locator('.orbit-dialog[open]').waitFor({ state: 'detached', timeout: 5000 });
-      await groups.nth(0).locator('.home-count button', { hasText: '정리 전 2' }).evaluate(el => el.click());
+      await groups.nth(0).locator('.home-count button', { hasText: '모아둔 순간 2' }).evaluate(el => el.click());
       await h.page.waitForFunction(() => window.__msgs1087.includes('lt41-cleanup'), null, { timeout: 5000 });
       await groups.nth(1).locator('.home-count button', { hasText: '모두의 트리 11' }).evaluate(el => el.click());
       await groups.nth(1).locator('.home-count button', { hasText: '모두의 순간 42' }).evaluate(el => el.click());
