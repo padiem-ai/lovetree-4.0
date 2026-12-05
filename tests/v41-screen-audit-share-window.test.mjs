@@ -268,6 +268,13 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         assert.ok(await page.locator('#share-new-note').isVisible(),'새 주소 안내는 누르기 전에 표시');
         const noteOrder=await page.locator('#share-new-note').evaluate(e=>!!(e.compareDocumentPosition(document.getElementById('share-start-new'))&Node.DOCUMENT_POSITION_FOLLOWING));
         assert.equal(noteOrder,true,'안내가 새 주소 단추보다 앞에 있다');
+        // #2140: 공유 중일 때 주 단추는 '복사'다 — 주소 바로 아래 가장 진한 칠로 두고,
+        // '새 주소 만들기'는 테두리만 있는 보조 단추로 낮춘다.
+        const weight=await page.evaluate(()=>{const $=s=>document.getElementById(s),copy=$('share-current-copy'),open=$('share-current-open'),startNew=$('share-start-new'),url=$('share-current-url');const probe=document.createElement('i');probe.style.cssText='position:absolute;background:var(--lt-primary)';document.body.append(probe);const primary=getComputedStyle(probe).backgroundColor;probe.remove();const bg=e=>getComputedStyle(e).backgroundColor;return {copyFilled:bg(copy)===primary,openOutlined:bg(open)!==primary,startNewOutlined:bg(startNew)!==primary,copyDirectlyBelowUrl:Math.abs(copy.parentElement.getBoundingClientRect().top-url.getBoundingClientRect().bottom)<=16};});
+        assert.equal(weight.copyFilled,true,theme+' '+width+' 공유 중 주 단추는 복사(진한 칠)');
+        assert.equal(weight.openOutlined,true,theme+' '+width+' 열어 보기는 테두리 단추');
+        assert.equal(weight.startNewOutlined,true,theme+' '+width+' 새 주소 만들기는 보조 단추');
+        assert.equal(weight.copyDirectlyBelowUrl,true,theme+' '+width+' 복사는 주소 바로 아래');
         const panelMeasures={};
         for(const id of ['share-current-url','share-current-copy','share-current-open','share-new-note','share-start-new']){
           const el=page.locator('#'+id);panelMeasures[id]=await contrast(el,id);if(['share-current-copy','share-current-open','share-start-new'].includes(id)){const r=await el.boundingBox();assert.ok(r&&r.height>=44&&r.width>=44,id+' 누름 영역');}

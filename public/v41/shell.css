@@ -2150,7 +2150,10 @@ dialog[data-lt-panel=card][data-lt-news-overlay]::backdrop{background:var(--lt-d
 #share-current-url{margin:0 0 12px;padding:10px;border:1px solid var(--lt-role-line);border-radius:8px}
 .share-current-actions{display:flex;flex-wrap:wrap;gap:8px}
 .share-current-actions :is(button,a),#share-start-new,.share-item-actions a{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:44px;padding:9px 14px;border:1px solid var(--lt-role-line);border-radius:999px;background:var(--lt-role-bg);color:var(--lt-role-text-strong);font:600 13px/1.4 var(--lt-ui)}
-#share-start-new{display:flex;width:100%;margin-top:14px;background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary)}
+/* #2140: 공유 중일 때 주 단추는 '복사'다 — 주소 바로 아래에 가장 진한 칠로 둔다. */
+#share-current-copy{background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary)}
+/* '새 주소 만들기'는 테두리만 있는 보조 단추로 낮춘다. */
+#share-start-new{display:flex;width:100%;margin-top:14px;background:var(--lt-role-bg);color:var(--lt-role-text-strong);border-color:var(--lt-role-line)}
 #share-new-note{color:var(--lt-role-text-strong);margin:10px 0 0}
 #share-list .share-item>div:first-child{min-width:0;flex:1}
 #share-list .share-row-address{max-width:min(430px,100%);font-size:12px;margin-top:4px}
