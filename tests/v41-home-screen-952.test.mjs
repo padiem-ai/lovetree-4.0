@@ -3151,7 +3151,11 @@ test('#2176 처음 온 손님 출렁임 없음 — 안내는 첫 그림에 이�
           initStorage: {'lt41.theme':'night'},
           initScript: PROBE,
           // #2176: 늦은 응답 조건 — 예시 묶음을 1초 늦춰 안내가 늦게 뜨면 그 사이의 그림이 잡히게 한다.
-          routes: { 'assets/example': async (route) => { await new Promise(r => setTimeout(r, 1000)); return route.continue(); } }
+          // 웹 글꼴도 900ms 늦춘다 — CI(리눅스)에서 글꼴이 늦게 붙던 조건을 로컬에서도 상시 본다.
+          routes: {
+            'assets/example': async (route) => { await new Promise(r => setTimeout(r, 1000)); return route.continue(); },
+            '\\.(woff2?|ttf|otf)(\\?.*)?$': async (route) => { await new Promise(r => setTimeout(r, 900)); return route.continue(); }
+          }
         });
       } catch (error) {
         throw new Error(width + 'px 손님 첫 화면 띄우기 실패: ' + ((error && error.stack) || error));
@@ -3216,7 +3220,11 @@ test('#2174 첫 방문 안내가 뜬 뒤 안내 단추와 주요 단추가 움�
         width,member:false,server,
         initStorage:{'lt41.theme':theme},
         initScript:sampler,
-        routes:{'^/api/account$':route=>route.fulfill({status:401,json:{ok:false}})}
+        // #2174: 웹 글꼴도 900ms 늦춘다 — CI(리눅스)에서 글꼴이 늦게 붙던 조건을 로컬에서도 상시 본다.
+        routes:{
+          '^/api/account$':route=>route.fulfill({status:401,json:{ok:false}}),
+          '\\.(woff2?|ttf|otf)(\\?.*)?$':async route=>{await new Promise(r=>setTimeout(r,900));return route.continue();}
+        }
       });
       try {
         const {page,frame}=one;
