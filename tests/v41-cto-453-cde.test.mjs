@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 // 시험 정비 2차(2026-11-15): community 배선 검사는 mountCommunity를 직접 띄워 동작으로 본다.
 import { mountCommunity } from '../public/v41/community-panel.mjs';
-import { createSettings } from '../public/v41/shell/settings.mjs';
+import { createSettingsDialog } from '../public/v41/shell/settings.mjs';
 import { accountPresentation } from '../public/v41/header-state.mjs';
 
 // #453 CTO 점검 1차 PR 2: 설정 창 정리(C) · 자세한 추가 파일 단추(B-2) · 빈 화면 정리(D) · 예시 책 제목(E).
@@ -287,7 +287,10 @@ test('C3 동작: 설정 프로필은 표시 이름을 먼저 쓰고 이메일은
   try {
     const stub = new Proxy(function () {}, { get: () => stub, apply: () => stub });
     const deps = new Proxy({ $, notify() {}, accountPresentation, normalizeAccentColor: () => '', member: { snapshot: () => ({ owned: true, subject: 'u1' }), state: () => ({ prefs: { displayName: '러브', accentColor: '' } }) } }, { get(t, k) { return k in t ? t[k] : stub; } });
-    const settings = createSettings(deps);
+    // #2187: 설정 창 몫은 createSettingsDialog({deps, boot})로 나뉘었다. 부팅 판정 값(boot)은
+    // settings-boot.mjs가 주지만 이 단정은 프로필 표시만 보므로 deps와 같은 대역(Stub)을 boot로 준다.
+    const boot = new Proxy({}, { get: () => stub, apply: () => stub });
+    const settings = createSettingsDialog({ deps, boot });
     settings.paintSettingsProfile('fan@example.com');
     assert.equal($('settings-profile-name').textContent, '러브', '표시 이름을 이메일보다 먼저 쓴다');
     assert.equal($('settings-profile-email').textContent, 'fan@example.com', '이메일은 한 번 표시한다');
