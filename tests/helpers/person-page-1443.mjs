@@ -480,6 +480,8 @@ test('#1443 2단계 방문: #u/<아이디>/shelf 띠·주소·주인 테마, 저
       assert.equal(await page.locator('#person-page').evaluate(node => node.open), false);
 
       await page.goto(base + '/v41/#u/missing_owner/shelf', { waitUntil: 'load' });
+      // 방문 화면을 적재하는 동안 빈 판 덮개가 먼저 보일 수 있다(Refs #1443) — 덮개 글자가 아니라 마지막 안내 글자를 기다린다.
+      await page.waitForFunction(() => /없는 페이지예요/.test(document.querySelector('#empty h1')?.textContent || ''), null, { timeout: 20000 });
       await page.locator('#empty').waitFor({ state: 'visible', timeout: 20000 });
       assert.match(await page.locator('#empty h1').innerText(), /없는 페이지예요/);
       assert.equal(await band.isVisible(), false, '없는 아이디는 방문 띠도 남기지 않는다');
