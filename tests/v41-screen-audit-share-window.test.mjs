@@ -222,12 +222,16 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         const pageErrors=[];
         const snap=async name=>{if(!captureDir)return;await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:join(captureDir,name+'-'+width+'-'+theme+'.jpg'),type:'jpeg',quality:70,animations:'disabled'});};
         const contrast=async (target,label)=>{let result;for(let attempt=0;attempt<20;attempt++){result=await target.evaluate(CONTRAST_FN).catch(()=>null);if(Number.isFinite(result?.ratio))break;await page.waitForTimeout(100);}assert.ok(result?.ratio>=4.5,label+' '+width+' '+theme+' 대비 '+JSON.stringify(result));return result.ratio;};
+        // #2140: 서재는 카드가 그려질 때 공유 단추 요소가 다시 만들어질 수 있다.
+        // 붙어 있고 보이는 단추를 다시 찾아 쓰고, 다시 그린 뒤에는 새 단추가 실제로 붙고 보이기를 기다린다.
+        const findEntry=()=>page.frameLocator('#view').locator('.book-card .book-share-direct:visible').first();
+        const waitAttachedVisible=async(target,label)=>{for(let attempt=0;attempt<20;attempt++){try{await target.waitFor({state:'visible',timeout:500});return;}catch{}await page.waitForTimeout(100);}assert.fail(label+' '+width+' '+theme+' 단추가 붙어 보이지 않음');};
         page.on('pageerror',error=>pageErrors.push(error.message.slice(0,180)));
         await page.goto(base+'/v41/?account=1#shelf',{waitUntil:'load',timeout:20000});
         await page.waitForFunction(()=>!!window.LT41?.trees?.length&&!document.querySelector('#account-avatar')?.hidden,null,{timeout:20000});
         // 서재는 마지막 책 카드가 그려진 뒤에 바뀔 수 있으므로 현재 보이는 단추를 다시 찾는다.
-        const entry=page.frameLocator('#view').locator('.book-card .book-share-direct:visible').first();
-        await entry.waitFor({state:'visible',timeout:16000});
+        let entry=findEntry();
+        await waitAttachedVisible(entry,'서재 공유 단추');
         let size={w:0,h:0};
         for(let attempt=0;attempt<20;attempt++){
           size=await entry.evaluate(el=>{const r=el.getBoundingClientRect();return {w:r.width,h:r.height};}).catch(()=>({w:0,h:0}));
@@ -245,6 +249,8 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         }
         assert.ok(geometry?.width>=44&&geometry?.height>=44,'현재 책 공유 단추의 실제 누름 영역 '+JSON.stringify(geometry));
         assert.equal(geometry.coverOverlap,false,'표지 위 공유 겹침');assert.equal(geometry.metaOverlap,false,'책 이름·날짜 위 공유 겹침');
+        entry=findEntry();
+        await waitAttachedVisible(entry,'서재 공유 단추(첫 누름 전)');
         await entry.scrollIntoViewIfNeeded();
         await snap('shelf-shared');
         await entry.click({timeout:5000});
@@ -276,6 +282,8 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         // 아직 공유하지 않은 트리에서도 이전의 세 단계가 남는다.
         active=false;
         await page.locator('[data-close="share-panel"]').click();
+        entry=findEntry();
+        await waitAttachedVisible(entry,'서재 공유 단추(두 번째 누름 전)');
         await entry.scrollIntoViewIfNeeded();
         await snap('shelf-unshared');
         await page.evaluate(() => {window.__shareMessages=[];window.addEventListener('message',event=>{if(event.origin===location.origin)window.__shareMessages.push(event.data?.type || '')});});
