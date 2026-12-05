@@ -311,7 +311,20 @@ function wideBoardHorizontal(cards, viewportWidth, zoom) {
 
 // #1433: 판(.boardWorld)은 첫 자리(배율·위치·넓은 화면 판 여백)를 정한 뒤에 보인다(board.css).
 // 정하기 전 모습이 먼저 그려졌다가 판 여백(left)이 바뀌면 판 전체가 밀린 것으로 잡힌다.
-function markBoardViewReady() {
+// #2111: 실행기가 오래 붐비면 뒤 스타일시트(identity.css)가 판 공개 뒤에 붙어 .lt-media 크기가 다시 잡히며
+// 보드 CLS가 0.11까지 커졌다(#1026 느린 조건 390 밤 실패 기록). 판을 보이기 전에 스타일시트가 모두 받아져
+// 화면에 적용됐는지 확인하고, 남은 것이 있으면 기다린다. 기다림은 4초에서 끊는다(아래 예외 타이머와 같은 기한).
+let boardStyleWaitDeadline = 0;
+function markBoardViewReady({ force = false } = {}) {
+  if (!force) {
+    // 스타일시트 목록을 읽을 수 없는 문서(시험용 가짜 document 등)에서는 기다릴 것이 없다고 보고 바로 판을 보인다.
+    const sheets = typeof document.querySelectorAll === 'function' ? [...document.querySelectorAll('link[rel~="stylesheet"]')] : [];
+    const pending = sheets.some((l) => !l.sheet || l.media.mediaText === 'print');
+    if (pending) {
+      if (!boardStyleWaitDeadline) boardStyleWaitDeadline = Date.now() + 4000;
+      if (Date.now() < boardStyleWaitDeadline) { setTimeout(markBoardViewReady, 60); return; }
+    }
+  }
   document.documentElement.dataset.ltBoardView = 'ready';
 }
 

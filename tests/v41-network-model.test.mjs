@@ -1,3 +1,4 @@
+import { networkSource } from './helpers/network-source.mjs';
 // 관계 지도 계산 한 벌 시험(#231). 화면이 부르는 같은 파일을 그대로 실행해 검사한다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 globalThis.window = globalThis;
 await import('../public/v41/views/network/network-model.js');
 const M = globalThis.LT56Model;
-const SCREEN = fs.readFileSync(new URL('../public/v41/views/network/network.js', import.meta.url), 'utf8');
+const SCREEN = networkSource();
 const HTML = fs.readFileSync(new URL('../public/v41/views/track56-network.html', import.meta.url), 'utf8');
 
 test('0. 계산 한 벌은 화면이 실제로 부르는 함수만 노출하고, 모델을 먼저 부른다', () => {

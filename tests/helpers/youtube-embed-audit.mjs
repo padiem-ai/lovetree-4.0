@@ -24,10 +24,12 @@ export async function inspectYoutubeIframe(iframe) {
         : '없음';
       points.push({ x, y, withinViewport, blocked: top !== element, top: name });
     }
+    // 크롬의 소수점 오차를 걷고 실제 배치 단위(1/64px)에서 크기를 비교한다.
+    const layoutSize = (value) => Math.round(value * 64) / 64;
     return {
       width: box.width,
       height: box.height,
-      minimum200: box.width >= 200 && box.height >= 200,
+      minimum200: layoutSize(box.width) >= 200 && layoutSize(box.height) >= 200,
       blocked: points.filter((point) => point.blocked).length,
       blockers: [...new Set(points.filter((point) => point.blocked).map((point) => point.top))],
       points,

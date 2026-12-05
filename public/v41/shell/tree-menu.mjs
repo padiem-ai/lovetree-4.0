@@ -1,5 +1,6 @@
 import { normalizeTreeOpenView } from '../tree-open-view.mjs';
 import { MSG } from '../frame-messages.mjs';
+import { inboxCountLabel } from '../inbox-model.mjs';
 // createTreeMenu — shell.mjs에서 코드 위치만 옮긴 모듈(#886 PR 2). 동작은 그대로다.
 export function createTreeMenu(deps){
 const { $, document, window, location, treePopover, treeTrigger, thumbnailCandidates, coverFallbackAttrs, coverModeOf, normalizeCoverDesign, displayTreeTitle, cleanupAvailable, writeLocation, renderAccount, flowNavigation, choose, show, openEditor, openLoginStart } = deps;
@@ -28,13 +29,14 @@ function renderTreeMenu(){
  const currentId=window.LT41?.tree?.id||'';
  const rows=ordered.map(tree=>{
   const active=tree.id===currentId;
-  const count=tree.inbox===true?`정리 전 ${tree.moments?.length||0}`:`${tree.moments?.length||0}개의 순간`;
+  // #2135: 모아둔 순간 트리도 다른 곳과 같은 이름(모아둔 순간 N)으로 부른다.
+  const count=tree.inbox===true?inboxCountLabel(tree.moments?.length||0):`${tree.moments?.length||0}개의 순간`;
   return `<button type="button" role="menuitemradio" class="tree-item" data-tree-id="${escHTML(tree.id)}" aria-checked="${active}">${treeCoverMarkup(tree)}<span class="tree-name">${escHTML(displayTreeTitle(tree.title||tree.subject||'트리'))}</span><span class="tree-count">${count}</span>${active?'<span class="tree-check" aria-hidden="true">✓</span>':''}</button>`;
  }).join('');
- // #380 5번: '정리하기' 입구는 여기 한 곳(지금 트리가 모아둔 순간일 때 '정리 전 N' 바로 아래)뿐이다.
+ // #380 5번: '정리하기' 입구는 여기 한 곳(지금 트리가 모아둔 순간일 때 '모아둔 순간 N' 바로 아래)뿐이다.
  const currentTree=window.LT41?.tree||null;
  const cleanupRow=cleanupAvailable({source:deps.source,owned:!!deps.member?.snapshot().owned,tree:currentTree})&&deps.member?.snapshot().writable
-  ? `<button type="button" role="menuitem" class="tree-item tree-cleanup" data-tree-action="cleanup"><span class="tree-name">정리 전 ${currentTree?.moments?.length||0}개 정리하기</span></button>` : '';
+  ? `<button type="button" role="menuitem" class="tree-item tree-cleanup" data-tree-action="cleanup"><span class="tree-name">${inboxCountLabel(currentTree?.moments?.length||0)}개 정리하기</span></button>` : '';
  // #627 PR B: 기존 '정리' 옆에 두는 꼬리표 정리 입구(내 기록·쓸 수 있을 때만).
  const tagsRow=deps.source==='server'&&deps.member?.snapshot().owned&&deps.member.snapshot().writable
   ? '<button type="button" role="menuitem" class="tree-item tree-tags" data-tree-action="tags"><span class="tree-name">꼬리표 정리</span></button>' : '';
@@ -44,7 +46,7 @@ function renderTreeMenu(){
  // #380 2번: 맨 아래 "내 트리 전체 보기" — 지금의 책장 화면(모든 트리의 책장)을 연다. 로그인 상태에서만 보인다.
  const shelfEntry=deps.member?.snapshot().owned?'<button type="button" role="menuitem" data-tree-action="shelf">서재 전체 보기</button>':'';
  // 261119 대표 결정: 목록 아래 메뉴 순서는 ＋ 새 트리 → 이 트리 관리 → 이 트리 공유 → 꼬리표 정리.
- // '정리 전 N개 정리하기'는 #380 5번대로 목록 바로 아래(맨 앞)에 둔다.
+ // '모아둔 순간 N개 정리하기'는 #380 5번대로 목록 바로 아래(맨 앞)에 둔다.
  const searchBox=ordered.length>=8?'<div class="tree-search" role="none"><input type="search" data-tree-search placeholder="트리 찾기" aria-label="트리 찾기" autocomplete="off" /></div>':'';
  const list=`${searchBox}<div class="tree-list" role="none">${rows}</div>`;
   // #1285 6번: 보기·관리·공유·위험 동작을 구분선으로 나눈다. 단추 순서는 그대로 둔다.

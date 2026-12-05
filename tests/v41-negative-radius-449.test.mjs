@@ -1,3 +1,4 @@
+import {networkSource} from './helpers/network-source.mjs';
 // #481 T4: #449 음수 반지름(createRadialGradient ... r1 less than 0) 회귀를 **실행**으로 확인한다.
 // 그 때 결함: 창이 낮으면 배율(scale)이 음수로 내려가 허브 후광 반지름(hubR*scale*2.5)이 음수가 되고
 // 브라우저가 페이지 오류를 냈다. 고침은 배율에 바닥값(.12)을 두고 반지름을 0.5 이상으로 자른 것.
@@ -46,7 +47,7 @@ function fakeCtx() {
 
 /** network.js를 격리된 전역에서 평가한다(모듈 최상위에서 window/document를 만진다). */
 function loadNetwork() {
-  const source = fs.readFileSync(networkPath, 'utf8');
+  const source = networkSource();
   const { ctx } = fakeCtx();
   const noopEl = () => new Proxy({
     style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
@@ -86,8 +87,8 @@ const source = fs.readFileSync(networkPath, 'utf8');
 
 /** network.js를 파싱해 drawHub 함수 노드를 찾고, 그 범위를 그대로 쓴다(문자열로 자르지 않는다). */
 function hubDrawSource() {
-  const src = fs.readFileSync(networkPath, 'utf8');
-  const ast = parseAst(src, {}, 'network.js');
+  const src = fs.readFileSync(path.join(repoRoot, 'public/v41/views/network/network-render.js'), 'utf8');
+  const ast = parseAst(src, {}, 'network-render.js');
   const found = [];
   const walk = (n) => {
     if (!n || typeof n !== 'object') return;

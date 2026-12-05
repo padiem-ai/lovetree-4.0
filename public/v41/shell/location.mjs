@@ -97,7 +97,8 @@ export function createLocation(deps) {
 
   function writeLocation(mode = 'push', boardState = null) {
     // #1443: 개인 페이지가 열려 있는 동안에는 뒤에 남은 감상·책 화면의 늦은 알림이 #u/<아이디> 주소를 덮지 않는다.
-    if (isPersonHash(location.hash) && deps.personScreen?.isOpen?.()) return;
+    // #1924 59번 2차: 개인 페이지 모듈이 안 불려졌으면 열린 적이 없다 — 닫기 위해 모듈을 읽지 않는다.
+    if (isPersonHash(location.hash) && deps.personScreen?.isOpen?.() === true) return;
     const position = ownerPosition();
     const routePosition = getCurrent() === 'track61-tree.html' ? {...position, detail:treeDetailOpen()} : position;
     const owned = getSource() === 'server' && getMember()?.snapshot().owned && position;
@@ -174,7 +175,8 @@ export function createLocation(deps) {
     // #1443: 개인 페이지(#u/<공개 아이디>)도 둘러보기처럼 화면이다 — 공유 감상 상태는 그대로 두어 뒤로 가기로 돌아온다.
     if (isPersonHash(location.hash)) { deps.communityScreen?.close?.(); deps.ownerVisitScreen?.finish?.(); deps.personScreen?.openRoute(); return; }
     deps.ownerVisitScreen?.finish?.();
-    deps.personScreen?.close?.();
+    // #1924 59번 2차: 개인 페이지 모듈이 안 불려졌으면 열린 적이 없다 — 닫기 위해 모듈을 읽지 않는다.
+    if (deps.personScreen?.__ready?.()) deps.personScreen.close();
     if (/^#explore/.test(location.hash)) { deps.communityScreen?.openRoute(); return; }
     deps.communityScreen?.close?.();
     const route = parseSelectionRoute(location.hash);

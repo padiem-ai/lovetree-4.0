@@ -183,7 +183,14 @@ export function createWorkspaceRuntime(ctx){
 
   function treeDirty(){return ctx.shellPanels.treeDirty();}
 
-  async function canLeave(){return !(formDirty()||treeDirty()||ctx.member?.snapshot().dirty)||(await askAppConfirm('아직 저장되지 않은 입력이 있어요. 현재 기록을 백업한 뒤 이동하는 것을 권합니다. 저장하지 않고 이동할까요?'));}
+  // #1924 59번 2차: 편집기 모듈이 누를 때 불러오는 동안에는 더러움 답이 약속이다 — 기다렸다가 판정한다.
+  // 모듈이 아직 안 불려졌으면 편집기가 열린 적이 없다는 뜻이므로 더러움 검사를 건너뛰고(모듈을 읽지 않고),
+  // 회원 시작 때 예시 모드를 나가는 canLeave가 편집기 묶음을 읽는 일이 없게 한다.
+  async function canLeave(){
+    const ready=ctx.shellPanels?.__ready?.();
+    const dirty=ready?((await formDirty())||(await treeDirty())):false;
+    return !(dirty||ctx.member?.snapshot().dirty)||(await askAppConfirm('아직 저장되지 않은 입력이 있어요. 현재 기록을 백업한 뒤 이동하는 것을 권합니다. 저장하지 않고 이동할까요?'));
+  }
 
   async function leaveMember(){if(!(await canLeave()))return false;ctx.member?.dispose();ctx.member=null;return true;}
 
