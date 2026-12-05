@@ -17,20 +17,29 @@ export async function audit657Book({ page, context, take, base, width, height, t
     const bookIdle = () => book.waitForFunction(() => { try { return machineState === 'IDLE'; } catch { return false; } }, null, { timeout: 5000 }).catch(() => {});
     await bookIdle();
     await page2.waitForTimeout(700);
-    // #700 후속(갈림길 탭): 첫 장의 탭이 보이는 자리에서 글자 크기와 잘림을 직접 단정한다 —
-    // 12px 기준(#548)에 단추 규칙(13px)을 적용하고, 무대(.stage) 밖으로 나가 잘리는 모양을 막는다.
+    // #2131: 공개 책 첫 장의 갈림길은 한 줄로 읽히고 단추와 무대 경계에서 잘리지 않는다.
     const branchTab = await book.evaluate(() => {
       const tab = document.getElementById('branchTab');
       if (!tab || tab.hidden) return null;
       const stage = document.querySelector('.stage');
       const tr = tab.getBoundingClientRect(), sr = stage.getBoundingClientRect();
-      return { font: parseFloat(getComputedStyle(tab).fontSize), tabRight: tr.right, stageRight: sr.right, text: tab.textContent.trim(), title: tab.title || '' };
+      const range = document.createRange();
+      range.selectNodeContents(tab);
+      const parts = [...range.getClientRects()].filter(rect => rect.width > 0 && rect.height > 0);
+      const oneLine = parts.length > 0 && Math.max(...parts.map(rect => rect.top)) < Math.min(...parts.map(rect => rect.bottom));
+      const fitsButton = parts.every(rect => rect.left >= tr.left && rect.right <= tr.right
+        && rect.top >= tr.top && rect.bottom <= tr.bottom);
+      return {
+        font: parseFloat(getComputedStyle(tab).fontSize), text: tab.textContent.trim(), title: tab.title,
+        inStage: tr.left >= sr.left && tr.right <= sr.right, oneLine, fitsButton
+      };
     });
-    assert.ok(branchTab, '첫 장에 갈림길 탭이 보인다(시험 트리의 첫 순간이 두 갈래를 나간다)');
-    assert.ok(branchTab.font >= 13, `갈림길 탭 글자는 13px 이상이다(실측 ${branchTab.font}px)`);
-    assert.ok(branchTab.tabRight <= branchTab.stageRight, `갈림길 탭이 무대 안쪽에 있어야 한다 — 잘림 0(탭 오른쪽 ${Math.round(branchTab.tabRight)}px / 무대 오른쪽 ${Math.round(branchTab.stageRight)}px)`);
-    assert.match(branchTab.text, /갈림길\s*\d+/, `탭은 짧은 '갈림길 N'이다(실측: ${branchTab.text})`);
-    assert.ok(branchTab.title.includes('에서 갈라진 길'), `긴 제목은 툴팁에만 있다(실측: ${branchTab.title})`);
+    assert.ok(branchTab, '첫 장에 갈림길 단추가 보인다');
+    assert.match(branchTab.text, /^(?:⑂\s*)?이어지는 길 \d+개 보기$/u, '공유 책의 갈림길 이름: ' + branchTab.text);
+    assert.ok(branchTab.font >= 14, '갈림길 단추 글자는 14px 이상이다: ' + branchTab.font);
+    assert.ok(branchTab.oneLine, '갈림길 단추의 이름과 아이콘은 한 줄이다: ' + branchTab.text);
+    assert.ok(branchTab.inStage && branchTab.fitsButton, '갈림길 단추와 글자는 잘리지 않는다: ' + JSON.stringify(branchTab));
+    assert.ok(branchTab.title.includes('에서 갈라진 길'), '긴 제목은 도움말에 있다: ' + branchTab.title);
     for (let i = 0; i < 12; i++) {
       await take(page2, i === 0 ? '책·공유 첫 장' : `책·공유 ${i + 1}장`);
       const next = book.locator('#nextBtn');
