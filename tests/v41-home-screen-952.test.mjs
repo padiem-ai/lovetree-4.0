@@ -619,10 +619,10 @@ test('#1087 카드 바꾸기·숫자 두 줄·숫자 누르기', { skip: REQUIRE
       assert.equal(await groups.count(), 3);
       for (const group of await groups.all()) assert.equal(await group.locator('.home-count-line').count(), 2, '단추마다 두 줄');
       const texts = await groups.evaluateAll(es => es.map(e => [...e.querySelectorAll('.home-count-line')].map(row => row.textContent.trim())));
-      assert.deepEqual(texts, [['순간 4', '정리 전 2'], ['모두의 트리 11', '모두의 순간 42'], ['내 트리 2', '내 공개 트리 1']], JSON.stringify(texts));
+      assert.deepEqual(texts, [['순간 4', '모아둔 순간 2'], ['모두의 트리 11', '모두의 순간 42'], ['내 트리 2', '내 공개 트리 1']], JSON.stringify(texts));
       const spoken = await groups.evaluateAll(es => es.map(e => [...e.querySelectorAll('.home-count button')].map(b => b.getAttribute('aria-label'))));
       assert.deepEqual(spoken, [
-        ['내 순간 4개 목록 열기', '정리 전 순간 2개 정리하기'],
+        ['내 순간 4개 목록 열기', '모아둔 순간 2개 정리하기'],
         ['모두의 트리 11개, 둘러보기 트리 보기로 이동', '모두의 순간 42개, 둘러보기 순간 보기로 이동'],
         ['내 트리 2개, 서재 전체 보기로 이동', '내 공개 트리 1개, 서재 공개만 보기로 이동']
       ], JSON.stringify(spoken));
@@ -647,7 +647,7 @@ test('#1087 카드 바꾸기·숫자 두 줄·숫자 누르기', { skip: REQUIRE
       await frame.locator('.orbit-dialog .index-list').waitFor({ state: 'visible', timeout: 5000 });
       await h.page.keyboard.press('Escape');
       await frame.locator('.orbit-dialog[open]').waitFor({ state: 'detached', timeout: 5000 });
-      await groups.nth(0).locator('.home-count button', { hasText: '정리 전 2' }).evaluate(el => el.click());
+      await groups.nth(0).locator('.home-count button', { hasText: '모아둔 순간 2' }).evaluate(el => el.click());
       await h.page.waitForFunction(() => window.__msgs1087.includes('lt41-cleanup'), null, { timeout: 5000 });
       await groups.nth(1).locator('.home-count button', { hasText: '모두의 트리 11' }).evaluate(el => el.click());
       await groups.nth(1).locator('.home-count button', { hasText: '모두의 순간 42' }).evaluate(el => el.click());
@@ -1894,8 +1894,7 @@ test('#1473 첫 화면 배치', {skip: REQUIRE952 ? false : skip952, timeout:240
  const tag=width+' '+theme+' '+member;
  assert.equal(m.titleOverlap,0,tag+' 제목 겹침');
  if(width<1440) assert.equal(m.linkOverlap,0,tag+' 바닥 겹침'); // 넓은 화면의 바닥 링크는 기존 고정 위치를 유지한다.
- // #2174: 의견 보내기는 계정·휴대폰 메뉴로 옮겼으므로 넓은 첫 화면 아래 줄은 네 개다.
- assert.equal(m.links.length,width===1440?4:0,tag);
+ assert.equal(m.links.length,width===1440?5:0,tag);
  assert.ok(m.links.every(l=>l.h>=44),tag);
  assert.ok(m.buttons.filter(b=>b.action).every(b=>b.h>=44&&b.w>=44),tag);
  assert.equal(m.font.includes('Gowun Batang'),theme==='garden',tag);
@@ -3022,6 +3021,8 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
           assert.equal(guideOverlap,0,tag+' 회원 첫 방문 안내 겹침');
           if(width===1440&&await page.locator('#account-avatar').isVisible()){
             await page.locator('#account-avatar').click();
+            // 계정 창은 누른 뒤 한 박자에 열린다(#1923 54번 같은 연쇄를 막으려 열림을 기다린다).
+            await page.locator('#account-popover #account-feedback').waitFor({state:'visible',timeout:5000});
             assert.equal(await page.locator('#account-popover #account-feedback').isVisible(),true,tag+' account feedback menu');
           }else{
             await page.locator('#mobile-more').click();

@@ -313,7 +313,7 @@ test('#1018 떠다니는 카드는 바닥 링크 줄·새 소식 카드 자리�
         const totalPairs = samples.reduce((n, s) => n + s.pairs, 0);
         const moved = samples[0].firstCenter && samples[6].firstCenter && Math.hypot(samples[0].firstCenter[0] - samples[6].firstCenter[0], samples[0].firstCenter[1] - samples[6].firstCenter[1]) > 3;
         console.log('#1018', width, theme, JSON.stringify({ crossed: Math.round(crossed), perSample: samples.map(s => s.pairs), visible: samples.map(s => s.visible), links: samples[0].links, updates: samples[0].updates, moved }));
-        assert.ok(samples.every(s => s.links === 4 && s.updates), `${width}·${theme}: 바닥 링크 4개·새 소식 카드가 보이는 자리에서 잰다: ${JSON.stringify(samples[0])}`);
+        assert.ok(samples.every(s => s.links === 5 && s.updates), `${width}·${theme}: 바닥 링크 5개·새 소식 카드가 보이는 자리에서 잰다: ${JSON.stringify(samples[0])}`);
         assert.ok(moved, `${width}·${theme}: 움직임이 켜져 있다(3초 동안 카드 중심이 움직인다)`);
         assert.equal(totalPairs, 0, `${width}·${theme}: 3초×0.5초 간격 보이는 카드×바닥 자리 교차 ${totalPairs}쌍(최대 ${Math.max(...samples.map(s => s.maxArea))}px²)`);
       } finally { await close1010(h); }
