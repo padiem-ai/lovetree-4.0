@@ -19,7 +19,7 @@
 import { readFileSync, existsSync, appendFileSync, statSync, readdirSync } from 'node:fs';
 import { dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TEST_OWNERS, SHARED_SCREEN_SOURCES, PANEL_TEMPLATE_SOURCES } from './screen-owners.mjs';
+import { TEST_OWNERS, SHARED_SCREEN_SOURCES, PANEL_TEMPLATE_SOURCES, SCREEN_SOURCE_OWNERS } from './screen-owners.mjs';
 import { localImports } from './test-coverage.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -213,7 +213,9 @@ function analyze(changedFiles, jobTests, root) {
     if (ALWAYS_ALL.some(pattern => pattern.test(f))) return { all: true, areas, tests };
     // 보관한 4.0은 운영 화면·화면 시험 대상이 아니다.
     if (f.startsWith('legacy-4.0/')) continue;
-    // 셸·프레임 메시지는 어느 화면에서든 호출하므로 개별 영역보다 먼저 전체를 고른다.
+    const sourceOwners = SCREEN_SOURCE_OWNERS[f];
+    if (sourceOwners) { sourceOwners.forEach(area => areas.add(area)); continue; }
+    // 공용 셸과 프레임 메시지는 어느 화면에서든 호출하므로 전체를 고른다.
     if (SHARED_SCREEN_SOURCES.some(pattern => pattern.test(f))) return { all: true, areas, tests };
     const owners = TEST_OWNERS[f];
     if (owners) {

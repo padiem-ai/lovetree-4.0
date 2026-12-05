@@ -21,6 +21,18 @@ try {
 } catch { skip = 'playwright 패키지가 없어 빠른 재전환 시험을 건너뜀'; }
 if (!REQUIRE && !skip && !existsSync(DIST_HOME)) skip = '빌드 결과가 없어 빠른 재전환 시험을 건너뜀(npm run build 뒤 실행)';
 
+// #1365 흔들림: 첫 그림이 오기 전(문서는 있으나 본문 요소 0)에 재기를 시작하면, 화면 전환이 아니라
+// 시작 화면이 아직 그려지는 중인 표본이 '빈 프레임'으로 세어졌다(CI 부하에서 1건). 재기 전에 보이는
+// 화면의 본문이 실제로 채워졌는지 확인한다 — 기대값(빈 프레임 0)은 그대로 둔다.
+const awaitShownContent = (page, timeout = 20000) => page.waitForFunction(() => {
+  const frame = [...document.querySelectorAll('#view, #view-next')].find(f => !f.hidden && f.getClientRects().length > 0);
+  try {
+    const doc = frame?.contentDocument;
+    return !!doc && !!doc.body && doc.body.children.length > 0 &&
+      ((doc.body.innerText || '').trim().length > 0 || !!doc.body.querySelector('canvas, img, svg'));
+  } catch { return false; }
+}, null, { timeout });
+
 // 지금 보이는 프레임의 주소·본문 내용. 빈 장(about:blank)이면 본문이 비어 있다.
 // 첫 화면처럼 그림자 DOM·canvas로 그리는 화면은 innerText가 비어 있을 수 있어 그림자 속 내용도 함께 센다.
 const shownState = page => page.evaluate(() => {
@@ -114,6 +126,7 @@ test('#1365 서재↔책 전환은 빈 프레임·가장자리 틈·머리줄 �
       try {
         await page.goto(`${origin}/v41/?account=1#my/shelf`, { waitUntil: 'load', timeout: 30000 });
         await waitForShownScreen(page, { path: 'track32-bookshelf', hash: '#my/shelf' }, 20000);
+        await awaitShownContent(page);
         const measure = target => page.evaluate(async target => {
           const record = { samples: [], cls: 0, start: performance.now() };
           try {
@@ -170,6 +183,7 @@ test('#1365 서재↔책 전환은 빈 프레임·가장자리 틈·머리줄 �
           assert.equal(result.targetRegressions, 0, `${width}/${theme} ${target} 이전 화면으로 되돌아감`);
           if (target === 'book') {
             await waitForShownScreen(page, { path: want, hash: '#my/book' }, 10000);
+            await awaitShownContent(page);
             const style = await page.evaluate(() => {
               const frame = [...document.querySelectorAll('#view,#view-next')].find(item => !item.hidden && item.getClientRects().length > 0);
               const frameStyle = getComputedStyle(frame), stageStyle = getComputedStyle(document.querySelector('#stage'));
@@ -217,9 +231,11 @@ test('#1365 서재↔지도·책↔지도 전환은 빈 프레임·가장자리 
         page.on('pageerror', error => errors.push(String(error)));
         await page.goto(`${origin}/v41/?account=1#my/shelf`, { waitUntil: 'load', timeout: 30000 });
         await waitForShownScreen(page, { path: 'track32-bookshelf', hash: '#my/shelf' }, 20000);
+        await awaitShownContent(page);
         const ready = async target => {
           const file = { shelf: 'track32-bookshelf', book: 'track59-sketchbook', network: 'track56-network' }[target];
           await waitForShownScreen(page, { path: file, hash: `#my/${target}` }, 20000);
+          await awaitShownContent(page);
           if (target === 'network') await page.waitForFunction(() => {
             const frame = [...document.querySelectorAll('#view,#view-next')].find(item => !item.hidden && item.getClientRects().length);
             return frame?.contentWindow?.__lt?.dots?.().length > 0;
