@@ -1,0 +1,208 @@
+@media(min-width:900px){
+#account-settings{padding-inline:25%;align-content:safe center}
+#account-settings .settings-layout{grid-template-columns:minmax(128px,18%) minmax(0,1fr)}}
+/* 이슈 368: 설정 창의 묶음(프로필·화면·순간 추가·내 데이터·계정) — 각 묶음은 이름 + 내용 한 칸. */
+.settings-group{padding:16px 0 0}
+.settings-group:first-of-type{padding-top:0}
+.settings-group>h3{font-size:14px;color:var(--lt-gold);margin:0 0 8px}
+.settings-group>h3:focus-visible{outline-offset:6px}
+/* 2026-11-16 설정 탭: 왼쪽 세로 탭 + 오른쪽 내용(좁은 화면에서는 탭이 위 가로 줄). 색은 --lt-* 토큰만 쓴다.
+   탭마다 기본 항목만 보이고 나머지는 '더 보기(고급)' 접힘 안에 있다. 저장 방식·키는 바뀌지 않는다. */
+.settings-layout{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;margin-top:14px}
+.settings-tabs{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:128px}
+.settings-tabs [role=tab]{min-height:44px;padding:0 12px;border:0;border-left:2px solid transparent;border-radius:0;background:transparent;color:var(--lt-muted);font-size:13px;text-align:left}
+.settings-tabs [role=tab][aria-selected=true]{color:var(--lt-gold);background:transparent;border-left-color:var(--lt-gold);box-shadow:none}
+.settings-tabs [role=tab]:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
+.settings-pages{min-width:0}
+.settings-page{border-top:0;margin-top:0;padding-top:0}
+.settings-page[hidden]{display:none}
+.settings-more-fold{margin-top:14px;border-top:1px solid var(--lt-line);padding-top:6px}
+.settings-more-fold>summary{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;color:var(--lt-muted);cursor:pointer;list-style:none}
+.settings-more-fold>summary::-webkit-details-marker{display:none}
+.settings-more-fold>summary::after{content:"▾";flex:0 0 auto;color:var(--lt-muted);transition:transform .15s ease}
+.settings-more-fold[open]>summary::after{transform:rotate(180deg)}
+.settings-more-fold>summary:hover{color:var(--lt-pearl)}
+@media(max-width:780px){
+.settings-layout{grid-template-columns:minmax(0,1fr)}
+.settings-tabs{flex-direction:row;min-width:0;overflow-x:auto;scrollbar-width:none;gap:2px}
+.settings-tabs::-webkit-scrollbar{display:none}
+.settings-tabs [role=tab]{flex:1 0 auto;text-align:center;white-space:nowrap;padding:0 12px}}
+html[data-lt-theme=garden] .settings-tabs [role=tab][aria-selected=true]{color:var(--lt-gold);background:transparent;border-left-color:var(--lt-gold);box-shadow:none}
+html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)}
+.settings-profile{display:flex;align-items:center;gap:12px;min-height:56px}
+.settings-profile .account-initial{width:48px;height:48px;font-size:18px}
+.settings-profile-text{min-width:0}
+.settings-profile-text strong{display:block;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
+.settings-profile-text span{display:block;font-size:12px;color:var(--lt-muted);overflow-wrap:anywhere}
+/* 이슈 368 2차: 설정 항목의 저장 위치 표시(계정에 저장 / 이 기기에만) — 행 끝 작은 글씨. */
+
+/* 이슈 368 2차: 프로필 폼(표시 이름·동그라미 색). 이름 칸은 고르기 버튼과 같은 높이·모양. */
+#profile-name,#settings-handle-input{flex:1 1 200px;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--lt-line);border-radius:9px;background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
+#profile-error:empty{display:none}
+#profile-error{font-size:12px}
+#profile-color button{flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.3)}
+@media(max-width:780px){
+#profile-color{display:grid;grid-template-columns:repeat(4,44px)}}
+#profile-color button[aria-checked="true"]{background:inherit;box-shadow:0 0 0 2px var(--lt-gold);border-color:var(--lt-gold)}
+#profile-color [data-accent-color=""]{background:var(--lt-stage-2)}
+#profile-color [data-accent-color="rose"]{background:var(--lt-accent-rose)}
+#profile-color [data-accent-color="gold"]{background:var(--lt-accent-gold)}
+#profile-color [data-accent-color="green"]{background:var(--lt-accent-green)}
+#profile-color [data-accent-color="blue"]{background:var(--lt-accent-blue)}
+#profile-color [data-accent-color="purple"]{background:var(--lt-accent-purple)}
+#profile-color [data-accent-color="orange"]{background:var(--lt-accent-orange)}
+#profile-color [data-accent-color="teal"]{background:var(--lt-accent-teal)}
+.settings-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.settings-actions :is(button,#settings-ops-open){min-height:44px;padding:10px 14px;border:1px solid rgba(255,255,255,.18);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04)}
+#settings-ops-open{display:inline-flex;align-items:center}
+/* 설정 창 맨 아래 처리방침·약관 링크: 하단 작은 링크와 같은 글자 크기, 누름 영역 44px. #1982: 하단 링크의 불투명도 .75 가 섞여 정원 3.33:1이었다 — 불투명하게 두고 흐린 글자 역할색을 쓴다. */
+.settings-policy .policy-link{min-height:44px;display:inline-flex;align-items:center;font-size:14px;opacity:1;color:var(--lt-role-text-muted)}
+/* #1982: 탈퇴 안내 글은 낱말 가운데서 줄바꿈하지 않는다(390 폭에서 "끊고 탈|퇴를"처럼 끊기던 것). */
+#account-confirm-hint,#account-delete-status{word-break:keep-all}
+/* #2033: 1440 에서 확인 문구 입력칸이 안내 글 끝에 붙어 있었다. 입력칸을 아랫줄로 내리고, 설정 줄이 위아래로 쌓일 때(row-gap)와 같은 6px만 띄운다. */
+#account-confirm{display:block;margin-top:6px}
+.settings-group details{margin-top:14px}
+.settings-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--lt-line)}
+.settings-row:first-of-type{border-top:0}
+.settings-label{flex:0 0 auto;min-width:72px;font-size:13px;color:var(--lt-muted)}
+#account-settings-handle .settings-handle-current{font-size:13px;color:var(--lt-gold);overflow-wrap:anywhere}
+.settings-choice button[role=switch]{min-width:76px;justify-content:center}
+.settings-viewer-hide-list{max-width:600px}
+#account-settings-viewer-hide :is(.settings-choice button,#settings-viewer-hide-clear),#account-settings-blocked :is(.settings-choice button){
+  min-width:88px;min-height:44px;padding:0 10px;font-size:13px;
+  border:1px solid var(--lt-role-input-border);border-radius:9px;
+  background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);
+}
+.settings-tree-visibility-list{max-width:600px}
+.settings-tree-visibility-list .settings-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+.settings-tree-visibility-list .settings-label{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.settings-tree-visibility-list .settings-choice{flex-wrap:nowrap}
+.settings-tree-visibility-list .settings-choice button{width:72px;min-width:72px;min-height:44px;padding-inline:6px}
+@media(min-width:900px){
+  .account-settings-surface{margin-inline:-24px}
+  .account-settings-surface{min-height:100%;display:flex;flex-direction:column}
+  .account-settings-surface>.settings-layout{flex:1 0 auto}
+}
+
+/* #1636: 설정 줄은 이름 칸과 선택칸이 하나의 기준선/폭을 공유한다.
+   색 견본은 같은 크기의 누름 칸 안에 원형 색상을 남긴다. */
+#account-settings .settings-page{
+  --lt-settings-name-width:168px;
+  /* #1660: 가장 긴 선택지의 굵은 글자+양쪽 여백 114.9px를 넘는 최소 안정 폭. */
+  --lt-settings-choice-width:116px;
+}
+#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row){
+  display:grid;
+  grid-template-columns:var(--lt-settings-name-width) minmax(0,1fr);
+  column-gap:10px;
+  row-gap:6px;
+  align-items:center;
+}
+#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-label{
+  box-sizing:border-box;
+  min-width:0;
+  width:100%;
+  overflow-wrap:break-word;
+}
+#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,var(--lt-settings-choice-width));
+  align-items:center;
+  justify-content:start;
+  gap:6px;
+  min-width:0;
+}
+#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button{
+  box-sizing:border-box;
+  display:inline-flex;
+  justify-content:center;
+  align-items:center;
+  width:var(--lt-settings-choice-width);
+  min-width:var(--lt-settings-choice-width);
+  max-width:var(--lt-settings-choice-width);
+  min-height:44px;
+  padding:0 8px;
+  font-size:13px;
+  font-weight:400;
+  line-height:1.3;
+  white-space:nowrap;
+  text-align:center;
+}
+#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button:not([role=switch]):not([data-accent-color])[aria-checked=true],
+#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button:not([role=switch]):not([data-accent-color])[aria-pressed=true]{
+  font-weight:700;
+}
+#account-settings .settings-page .settings-row > #profile-color{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px;
+}
+#account-settings .settings-page #profile-color button{
+  box-sizing:border-box;display:inline-flex;flex:0 0 44px;
+  width:44px;min-width:44px;max-width:44px;
+  height:44px;min-height:44px;max-height:44px;
+  padding:0;border-radius:50%;
+}
+@media(max-width:780px){
+  #account-settings .settings-page .settings-row > #profile-color{
+    display:grid;grid-template-columns:repeat(4,44px);
+  }
+}
+/* #1636: 움직임은 일반 선택 단추가 아닌 명시적인 켬/끔 스위치이다.
+   role=switch / aria-checked는 기존 설정 코드가 관리한다. */
+#account-settings #settings-motion,
+#account-settings #settings-motion[aria-checked=true]{
+  position:relative;
+  justify-content:flex-end;
+  padding:0 15px 0 63px;
+  border-color:var(--lt-line);
+  background:rgba(255,255,255,.04);
+  color:var(--lt-pearl);
+}
+#account-settings #settings-motion::before{
+  content:"";
+  position:absolute;
+  left:12px;
+  top:10px;
+  box-sizing:border-box;
+  width:42px;
+  height:22px;
+  border-radius:999px;
+  background:var(--lt-muted);
+}
+#account-settings #settings-motion::after{
+  content:"";
+  position:absolute;
+  left:15px;
+  top:13px;
+  box-sizing:border-box;
+  width:16px;
+  height:16px;
+  border-radius:50%;
+  background:var(--lt-pearl);
+  transition:left .15s ease;
+}
+#account-settings #settings-motion[aria-checked=true]::before{background:var(--lt-primary)}
+#account-settings #settings-motion[aria-checked=true]::after{left:35px;background:var(--lt-primary-ink)}
+#account-settings #settings-motion:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
+
+@media(max-width:780px){
+  #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row){
+    grid-template-columns:minmax(0,1fr);
+    align-items:start;
+  }
+  #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice{
+    grid-column:1;
+  }
+}
+
+/* #1858: 설정 줄과 바로 뒤의 짧은 설명을 .settings-item 한 칸으로 묶는다.
+   좁은 폭(1900px 미만)에서는 이 칸이 상자를 만들지 않아(display:contents) 줄과 설명이 예전과 똑같이 위아래로 놓인다.
+   .settings-row:first-of-type 이 '부모의 첫 div'를 기준으로 윗선을 지우므로, 묶인 줄은 묶음 칸이 부모의 첫 div일 때만 윗선이 없다. */
+.settings-item{display:contents}
+.settings-item>.settings-row:first-of-type{border-top:1px solid var(--lt-line)}
+.settings-item:first-of-type>.settings-row:first-of-type{border-top:0}
+@media(min-width:1900px){
+  .settings-item{display:grid;grid-template-columns:minmax(538px,1fr) minmax(200px,260px);column-gap:10px;align-items:center;border-top:1px solid var(--lt-line)}
+  .settings-item:first-of-type{border-top:0}
+  .settings-item>.settings-row:first-of-type{border-top:0}
+  .settings-item>.panel-note{margin:0;line-height:1.6}
+}

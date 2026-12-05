@@ -1,0 +1,75 @@
+/* 첫 화면(홈) 전용 규칙 — shell.css에서 옮겼다(#2175 화면별 소유). shell.css 바로 뒤에서 불러온다. */
+  body.home-existing.lt-fab-ok #mobile-add{display:none}
+  body.home-screen.lt-viewer-open .tree-tips{display:none}
+@media (min-width:521px) and (max-width:650px), (min-width:521px) and (max-width:900px) and (max-height:520px) {
+  body.home-screen .home-links>.feedback-link:nth-child(n){width:auto;min-width:44px}
+}
+@media (max-width:520px) {
+  body.home-screen .home-links{flex-wrap:nowrap;align-self:flex-start;width:min(296px,calc(100vw - 94px));max-width:none;height:44px;margin-left:0;align-content:center;column-gap:10px;row-gap:0}
+  body.home-screen .home-links a.feedback-link{display:inline-flex}
+  body.home-screen .home-links .feedback-link{flex:0 0 auto;min-width:0;height:44px;min-height:44px;padding:2px 4px;font-size:13px;letter-spacing:0;white-space:nowrap;overflow:visible}
+}
+@media (min-width:781px) and (max-width:900px) and (max-height:520px) {
+  body.home-screen .updates-card{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 56px)}
+}
+@media (max-width:520px) and (min-height:841px) {
+  body.home-screen[data-member="in"] .updates-card,body.home-screen[data-member="in"].lt-fab-ok .updates-card{bottom:calc(132px + env(safe-area-inset-bottom))}
+}
+@media (max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape) {
+  body.home-screen #stage>iframe{height:calc(100% - env(safe-area-inset-bottom))}
+}
+  body.home-screen .home-links{
+ position:fixed;left:16px;bottom:max(10px,env(safe-area-inset-bottom));
+ z-index:24;gap:10px;margin:0;
+}
+  body.home-screen .updates-card:not([hidden]){
+ position:fixed;right:16px;bottom:62px;
+ width:max-content;max-width:min(420px,calc(100% - 32px));margin:0;
+}
+@media (max-width:650px), (max-height:520px) {
+  body.home-screen .home-links{position:fixed;left:50%;right:auto;top:auto;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);margin:0;align-self:auto}
+}
+@media (max-width:650px) {
+  body.home-screen .home-links{translate:0 3px}
+}
+@media (max-width:780px) {
+  body.home-screen .updates-card:not([hidden]){
+  left:16px;right:auto;bottom:calc(62px + env(safe-area-inset-bottom));width:calc(100% - 32px);max-width:420px;margin:0;
+ }
+}
+@media (max-height:500px), (max-width:520px) and (max-height:840px) {
+  body.home-screen .updates-card:not([hidden]){
+  top:76px;bottom:auto;left:auto;right:16px;
+  width:auto;max-width:none;padding:0;gap:0;
+  background:none;border-color:transparent;box-shadow:none;
+ }
+  body.home-screen .updates-card-text,
+ body.home-screen .updates-card-actions button:last-child{display:none}
+}
+@media (max-width:520px) and (max-height:840px) {
+  body.home-screen .updates-card:not([hidden]){top:9px;right:120px}
+}
+@media (max-width:520px) {
+  body.home-screen .home-links{gap:8px}
+  body.home-screen .home-links .feedback-link{padding-inline:0;min-width:44px}
+}
+@media (max-width:390px) {
+  body.home-screen .app-header{--lt-head-outer:16px;padding-inline:16px}
+}
+@media (max-width:520px) and (min-height:841px) {
+  body.home-screen.lt-fab-ok[data-member="in"] .updates-card:not([hidden]){bottom:calc(62px + env(safe-area-inset-bottom))}
+  body.home-screen.lt-fab-ok:not(.home-existing) .updates-card:not([hidden]){bottom:calc(76px + env(safe-area-inset-bottom))}
+}
+  body.home-screen .home-links #notices-link{min-width:0}
+@media (max-width:520px) {
+  body.home-screen.lt-fab-ok .home-links{left:12px;transform:none}
+}
+@media (max-width:650px) and (max-height:840px) and (orientation:portrait) {
+  body.home-screen.home-existing[data-member="in"] #stage{--lt-home-count-inset:54px}
+}
+@media (max-width:780px) and (min-height:841px) {
+  body.home-screen.home-existing[data-member="in"] .updates-card:not([hidden]){bottom:calc(10px + env(safe-area-inset-bottom))}
+}
+@media (max-width:650px) {
+  body.home-screen.home-existing[data-member="in"].lt-moment-index-open #stage{--lt-home-count-inset:0px}
+}

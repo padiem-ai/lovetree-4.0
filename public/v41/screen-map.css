@@ -1,0 +1,5 @@
+/* 지도 화면 전용 규칙(#1924): 셸 공통 틀에서 옮겼다 — 지도 잡만 돌리는 스타일이다. */
+@media(max-width:780px){
+ body.lt-fab-ok[data-fab-lift="network"] #mobile-add{--fab-lift:-148px}
+ body.lt-fab-ok[data-fab-lift="network"] .updates-card{bottom:calc(224px + env(safe-area-inset-bottom))}
+}
