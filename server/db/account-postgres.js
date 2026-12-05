@@ -40,6 +40,7 @@ export const ACCOUNT_USER_TABLES = Object.freeze([
   { table: 'lovetree_share_show_pending', where: 'subject_id = $2' },
   { table: 'lovetree_request_claims', where: 'subject_id = $2' },
   { table: 'lovetree_account_emails', where: 'subject_id = $2' },
+  { table: 'lovetree_account_seen', where: 'subject_id = $2' },
   // 2026-11-30 공개 아이디(핸들)도 계정 기록이므로 탈퇴 때 함께 지운다.
   { table: 'lovetree_account_handles', where: 'subject_id = $2' },
   { table: 'lovetree_workspaces', where: 'subject_id = $2' },
@@ -83,7 +84,7 @@ async function keepRepliedCommentsAsPlaceholders(client, { productId, subjectId 
   return result.rowCount;
 }
 
-// 탈퇴가 처리되는 동안 해당 계정의 진행 중인 무대 담기와 정리 순서를 맞춘다.
+// 탈퇴가 처리되는 동안 해당 계정의 무대 담기와 계정 관측 기록의 정리 순서를 맞춘다.
 export async function lockStageVoterAccount(client, { productId, subjectId }, { exclusive = false } = {}) {
   const lock = exclusive ? 'pg_advisory_xact_lock' : 'pg_advisory_xact_lock_shared';
   await client.query(

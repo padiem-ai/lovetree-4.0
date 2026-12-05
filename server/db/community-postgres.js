@@ -1,4 +1,6 @@
-import {visibleSocialShareSql} from './social-visibility-sql.js';
+import {
+  blockedPairSql, discoverOptInSql, discoverShareCandidateSql, hiddenTreeSql, publicUnhiddenTreeSql, visibleSocialShareSql
+} from './social-visibility-sql.js';
 import {lockFollowPair} from './follows-postgres.js';
 import { countedVoterSql, rankingOwnerSql } from './ranking-policy-sql.js';
 import { createDiscoverProjectionRepo } from './discover-projection-postgres.js';
@@ -22,6 +24,9 @@ export const treeSummaryStatsSql = `(SELECT count(*)::int FROM lovetree_communit
       (SELECT COALESCE(array_agg(kind ORDER BY kind),'{}') FROM lovetree_community_reactions
         WHERE product_id=s.product_id AND share_id=s.share_id AND subject_id=$2 AND target_kind='tree') AS mine_kinds`;
 
+const followedOwnersSql = `AND $2::text IS NOT NULL AND EXISTS(SELECT 1 FROM lovetree_community_follows f
+  WHERE f.product_id=s.product_id AND f.follower_subject_id=$2 AND f.followee_subject_id=s.subject_id)`;
+
 export function createCommunityRepo(pool, { hasRealCustomers = false, discoverProjection = null } = {}){
  const countedVoter = countedVoterSql(hasRealCustomers);
  const projection = discoverProjection || (typeof pool.connect==='function' ? createDiscoverProjectionRepo(pool) : null);
@@ -36,28 +41,20 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
        -- 트리 id는 계정끼리 겹칠 수 있다(복원 기록) — (계정, 트리)로 묶어 한 행을 고른다(B-08).
        SELECT DISTINCT ON (s.subject_id, s.tree_id) s.*
        FROM lovetree_shares s
-       WHERE s.product_id=$1 AND s.status='active' AND s.moment_count>=3
-         AND EXISTS (
-           SELECT 1 FROM lovetree_tree_discover d
-           WHERE d.product_id=s.product_id AND d.subject_id=s.subject_id AND d.tree_id=s.tree_id AND d.discover=true
-         )
+       WHERE s.product_id=$1 AND ${discoverShareCandidateSql}
+         AND ${discoverOptInSql()}
        ORDER BY s.subject_id, s.tree_id,s.created_at DESC,s.share_id DESC
      )
      SELECT count(*)::int AS trees, COALESCE(sum(s.moment_count),0)::int AS moments
      FROM picked s
-     WHERE NOT EXISTS (
-       SELECT 1 FROM lovetree_shares s2
-       WHERE s2.product_id=s.product_id AND s2.subject_id=s.subject_id AND s2.tree_id=s.tree_id
-         AND EXISTS (SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=s2.product_id AND h.share_id=s2.share_id)
-     )
-       AND EXISTS (SELECT 1 FROM lovetree_tree_visibility v WHERE v.product_id=s.product_id AND v.subject_id=s.subject_id AND v.tree_id=s.tree_id AND v.visibility='public')`,
+     WHERE ${publicUnhiddenTreeSql}`,
     [productId]
    );
    const row=rows[0]||{};
    return {trees:Number(row.trees||0),moments:Number(row.moments||0)};
   },
   async listDiscoverableSummaries({productId,viewerSubjectId=null,limit=240,sort='latest',weekSince=null,weekUntil=null,ownerSubjectId=null,followOnly=false}){
-   const followedSql=followOnly?`AND $2::text IS NOT NULL AND EXISTS(SELECT 1 FROM lovetree_community_follows f WHERE f.product_id=s.product_id AND f.follower_subject_id=$2 AND f.followee_subject_id=s.subject_id)`:'';
+   const followedSql=followOnly?followedOwnersSql:'';
    // #824 결정 1·2: 카드 stats에 이번 주 표 수(week_votes)를 더고, sort='popular'면 그 내림차순으로 정렬한다.
    // 집계 대상은 picked(공개·소개 켬·숨김·비공개 제외)로 한정 — 삭제·비공개된 트리의 표는 집계에서 빠지고 표 행은 남는다.
    const weekSelect=weekSince?`,
@@ -74,14 +71,11 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
        SELECT DISTINCT ON (s.subject_id, s.tree_id) s.*
        FROM lovetree_shares s
        ${rankOwners ? 'LEFT JOIN lovetree_product_roles owner_role USING (product_id, subject_id)' : ''}
-       WHERE s.product_id=$1 AND s.status='active' AND s.moment_count>=3
+       WHERE s.product_id=$1 AND ${discoverShareCandidateSql}
          AND ($4::text IS NULL OR s.subject_id=$4)
          ${followedSql}
          ${rankOwners ? 'AND ' + rankingOwnerSql(hasRealCustomers) : ''}
-         AND EXISTS (
-           SELECT 1 FROM lovetree_tree_discover d
-           WHERE d.product_id=s.product_id AND d.subject_id=s.subject_id AND d.tree_id=s.tree_id AND d.discover=true
-         )
+         AND ${discoverOptInSql()}
        ORDER BY s.subject_id, s.tree_id,s.created_at DESC,s.share_id DESC
      )
      SELECT s.*${weekSelect},
@@ -89,16 +83,8 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
       (SELECT count(*)::int FROM lovetree_community_reactions WHERE product_id=s.product_id AND share_id=s.share_id AND target_kind='tree') AS reacts_count,
       ${treeSummaryStatsSql}
      FROM picked s
-     WHERE NOT EXISTS (
-       SELECT 1 FROM lovetree_shares s2
-       WHERE s2.product_id=s.product_id AND s2.subject_id=s.subject_id AND s2.tree_id=s.tree_id
-         AND EXISTS (SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=s2.product_id AND h.share_id=s2.share_id)
-     )
-       AND EXISTS (SELECT 1 FROM lovetree_tree_visibility v WHERE v.product_id=s.product_id AND v.subject_id=s.subject_id AND v.tree_id=s.tree_id AND v.visibility='public')
-       AND ($2::text IS NULL OR NOT EXISTS (
-         SELECT 1 FROM lovetree_community_blocks b
-         WHERE b.product_id=s.product_id AND ((b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id) OR (b.blocker_subject_id=s.subject_id AND b.blocked_subject_id=$2))
-       ))
+     WHERE ${publicUnhiddenTreeSql}
+       AND ($2::text IS NULL OR NOT ${blockedPairSql('s.product_id', '$2', 's.subject_id')})
      ORDER BY ${orderSql} LIMIT $3`,
     params
    );
@@ -111,32 +97,21 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
    });
   },
   async listDiscoverable({productId,viewerSubjectId=null,limit=240,ownerSubjectId=null,followOnly=false}){
-   const followedSql=followOnly?`AND $2::text IS NOT NULL AND EXISTS(SELECT 1 FROM lovetree_community_follows f WHERE f.product_id=s.product_id AND f.follower_subject_id=$2 AND f.followee_subject_id=s.subject_id)`:'';
+   const followedSql=followOnly?followedOwnersSql:'';
    const {rows}=await pool.query(
     `WITH picked AS (
        -- 트리 id는 계정끼리 겹칠 수 있다(복원 기록) — (계정, 트리)로 묶어 한 행을 고른다(B-08).
        SELECT DISTINCT ON (s.subject_id, s.tree_id) s.*
        FROM lovetree_shares s
-       WHERE s.product_id=$1 AND s.status='active' AND s.moment_count>=3
+       WHERE s.product_id=$1 AND ${discoverShareCandidateSql}
          AND ($4::text IS NULL OR s.subject_id=$4)
          ${followedSql}
-         AND EXISTS (
-           SELECT 1 FROM lovetree_tree_discover d
-           WHERE d.product_id=s.product_id AND d.subject_id=s.subject_id AND d.tree_id=s.tree_id AND d.discover=true
-         )
+         AND ${discoverOptInSql()}
        ORDER BY s.subject_id, s.tree_id,s.created_at DESC,s.share_id DESC
      )
      SELECT s.* FROM picked s
-     WHERE NOT EXISTS (
-       SELECT 1 FROM lovetree_shares s2
-       WHERE s2.product_id=s.product_id AND s2.subject_id=s.subject_id AND s2.tree_id=s.tree_id
-         AND EXISTS (SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=s2.product_id AND h.share_id=s2.share_id)
-     )
-       AND EXISTS (SELECT 1 FROM lovetree_tree_visibility v WHERE v.product_id=s.product_id AND v.subject_id=s.subject_id AND v.tree_id=s.tree_id AND v.visibility='public')
-       AND ($2::text IS NULL OR NOT EXISTS (
-         SELECT 1 FROM lovetree_community_blocks b
-         WHERE b.product_id=s.product_id AND ((b.blocker_subject_id=$2 AND b.blocked_subject_id=s.subject_id) OR (b.blocker_subject_id=s.subject_id AND b.blocked_subject_id=$2))
-       ))
+     WHERE ${publicUnhiddenTreeSql}
+       AND ($2::text IS NULL OR NOT ${blockedPairSql('s.product_id', '$2', 's.subject_id')})
      ORDER BY s.created_at DESC,s.share_id DESC LIMIT $3`,
     [productId,viewerSubjectId,limit,ownerSubjectId]
    );
@@ -147,18 +122,15 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   // (둘러보기 목록과 같은 조건 — 꺼둔 트리의 순간은 다른 팬 보기에도 나오지 않는다).
   // 공개 판정은 공유 읽기 경로(read())와 같게 active+비공개만 본다. 차단은 양방향(isBlocked과 같게)으로 뺀다.
   async listPublicTagShares({productId,viewerSubjectId=null,limit=400,treeShareId=null,ownerSubjectId=null,followOnly=false}){
-   const followedSql=followOnly?`AND $2::text IS NOT NULL AND EXISTS(SELECT 1 FROM lovetree_community_follows f WHERE f.product_id=s.product_id AND f.follower_subject_id=$2 AND f.followee_subject_id=s.subject_id)`:'';
+   const followedSql=followOnly?followedOwnersSql:'';
    const {rows}=await pool.query(
     `WITH picked AS (
        SELECT DISTINCT ON (s.subject_id,s.tree_id) s.*
        FROM lovetree_shares s
-       WHERE s.product_id=$1 AND s.status='active' AND s.moment_count>=3
+       WHERE s.product_id=$1 AND ${discoverShareCandidateSql}
          AND ($5::text IS NULL OR s.subject_id=$5)
          ${followedSql}
-         AND EXISTS (
-           SELECT 1 FROM lovetree_tree_discover d
-           WHERE d.product_id=s.product_id AND d.subject_id=s.subject_id AND d.tree_id=s.tree_id AND d.discover=true
-         )
+         AND ${discoverOptInSql()}
        ORDER BY s.subject_id,s.tree_id,s.created_at DESC,s.share_id DESC
      )
      SELECT s.* FROM picked s
@@ -177,13 +149,9 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   // 주어진 주소가 직접 숨겨졌거나, 같은 트리의 다른 주소가 숨겨졌으면 숨김이다.
   async isHiddenShare({productId,shareId,subjectId,treeId}){
    const {rows}=await pool.query(
-    `SELECT 1 FROM lovetree_community_hidden_shares h
-     WHERE h.product_id=$1 AND (
-       h.share_id=$2 OR EXISTS (
-         SELECT 1 FROM lovetree_shares s
-         WHERE s.product_id=$1 AND s.share_id=h.share_id AND s.subject_id=$3 AND s.tree_id=$4
-       )
-     ) LIMIT 1`,
+    `SELECT 1 WHERE EXISTS (
+       SELECT 1 FROM lovetree_community_hidden_shares h WHERE h.product_id=$1 AND h.share_id=$2
+     ) OR ${hiddenTreeSql('$1', '$3', '$4')}`,
     [productId,shareId,subjectId,treeId]
    );
    return rows.length>0;
@@ -268,13 +236,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
   },
   async isBlocked({productId,blockerSubjectId,blockedSubjectId}){
    const {rows}=await pool.query(
-    `SELECT EXISTS(
-      SELECT 1 FROM lovetree_community_blocks
-      WHERE product_id=$1 AND (
-        (blocker_subject_id=$2 AND blocked_subject_id=$3) OR
-        (blocker_subject_id=$3 AND blocked_subject_id=$2)
-      )
-    ) AS blocked`,
+    `SELECT ${blockedPairSql('$1', '$2', '$3')} AS blocked`,
     [productId,blockerSubjectId,blockedSubjectId]
    );
    return !!(rows[0]?.blocked);
