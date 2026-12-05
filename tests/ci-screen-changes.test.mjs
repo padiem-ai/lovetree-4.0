@@ -69,6 +69,40 @@ test('#1611 source and workflow changes are conservative, docs alone are not', (
   assert.equal(classify(['docs/HANDOFF.md'],screen,helpers).changed,false);
 });
 
+const exploreSettingsJobs = [
+  'screen-home', 'screen-book', 'screen-shell-extra', 'screen-reload', 'screen-moments', 'screen-map-a'
+];
+const shellJobs = [
+  'screen-board-b', 'screen-home', 'screen-home-followup', 'screen-book', 'screen-shell',
+  'screen-shell-extra', 'screen-map-a', 'screen-book-screen'
+];
+const commonJobs = ['screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'];
+
+for (const [file, area, jobs] of [
+  ['community-explore.css', 'explore/settings', exploreSettingsJobs],
+  ['account-menu.css', 'shell', shellJobs],
+  ['settings-screen.css', 'explore/settings', exploreSettingsJobs],
+  ['share-screen.css', 'shell', shellJobs]
+]) {
+  test(`${file}만 바뀌면 해당 화면 잡과 공통 잡을 고른다`, () => {
+    const paths = [`public/v41/${file}`];
+    assert.equal(pickScreens(paths), area);
+    assert.deepEqual(pickJobs(paths).split(','), [...jobs, ...commonJobs]);
+    assert.equal(mapPicked(paths), false);
+    assert.equal(pickJobs([...paths, 'public/v41/shell.css']), 'all');
+  });
+}
+
+test('첫 화면 전용 스타일만 바뀌면 첫 화면 잡을 고른다(#2175)', () => {
+  const paths = ['public/v41/home.css'];
+  assert.equal(pickScreens(paths), 'home');
+  assert.deepEqual(pickJobs(paths).split(','), [
+    'screen-board-b', 'screen-home', 'screen-home-followup', 'screen-shell',
+    'screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'
+  ]);
+  assert.equal(pickJobs([...paths, 'public/v41/shell.css']), 'all');
+});
+
 test('legacy-4.0 보관 파일은 화면 잡을 일으키지 않는다', async () => {
   const { selectScreens, selectJobs } = await import('../tools/ci/screen-changes.mjs');
   for (const file of ['legacy-4.0/main.js', 'legacy-4.0/views/book.js', 'legacy-4.0/README.md']) {

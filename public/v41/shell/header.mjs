@@ -13,9 +13,12 @@ import {personHash} from '../person-route.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {paintVisitMood,playVisitDoor,visitReturnHash} from '../visit-mood.mjs';
 import {readTry} from '../try-flags.mjs';
+import {lazyPanelStyle} from './lazy-panel.mjs';
 
 export function createHeader(deps) {
   const {$} = deps;
+  const loadAccountMenuStyle=lazyPanelStyle($('lt-account-menu-style-source'));
+  let accountMenuOpening;
   const getMember = deps.getMember;
   const getModel = deps.getModel;
   const getSource = deps.getSource;
@@ -303,7 +306,13 @@ function revealCurrentTab(){
  updateNavFade();
 }
 if(navBar){navBar.addEventListener('scroll',updateNavFade,{passive:true});addEventListener('resize',()=>revealCurrentTab());}
-function closeAccountMenu(){const pop=$('account-popover');if(!pop||pop.hidden)return;pop.hidden=true;$('account-avatar').setAttribute('aria-expanded','false');}
+function closeAccountMenu(){
+ accountMenuOpening=undefined;
+ const pop=$('account-popover');
+ if(!pop||pop.hidden)return;
+ pop.hidden=true;
+ $('account-avatar').setAttribute('aria-expanded','false');
+}
 function renderAccount(){
  const visitor=getSource()==='share'?deps.getVisitorAccount?.():null;
  const owned=!!getMember()?.snapshot().owned||!!visitor;
@@ -331,12 +340,37 @@ function paintAccountTry(){
  item.textContent=on?'시험 보기 켜짐 · 끄기':'시험 보기 꺼짐 · 켜기';
  item.classList.toggle('lt-try-on',on);
 }
-function openAccountMenu(via='keyboard'){
+async function openAccountMenu(via='keyboard'){
  const owned=!!getMember()?.snapshot().owned;
  if(!owned&&getSource()==='share'&&deps.getVisitorAccount?.()){
    location.hash='#my/home';return; // 실제 계정 화면에서 기존 계정 메뉴를 사용한다.
  }
- if(!owned){return;}if($('toast'))$('toast').hidden=true;paintAccountTry();const pop=$('account-popover');if(!pop.hidden){closeAccountMenu();return;}pop.hidden=false;pop.dataset.ltOpenedBy=via;$('account-avatar').setAttribute('aria-expanded','true');pop.querySelector('button:not([hidden])')?.focus();if(!accountEmail&&!emailTried)void loadAccountEmail();}
+ if(!owned)return;
+ const pop=$('account-popover');
+ if(accountMenuOpening)return; // #2175: 펼치는 동안 다시 누르는 것은 닫기가 아니라 기다림이다 — 두 번 누르면 창이 열리지 않는 일이 생겼다.
+ if(!pop.hidden){closeAccountMenu();return;}
+ const loadingStyle=loadAccountMenuStyle();
+ if(loadingStyle){
+  const hash=location.hash;
+  const request={};
+  accountMenuOpening=request;
+  try{await loadingStyle;}
+  catch{
+   if(accountMenuOpening===request)closeAccountMenu();
+   return;
+  }
+  if(accountMenuOpening!==request)return;
+  accountMenuOpening=undefined;
+  if(location.hash!==hash||!getMember()?.snapshot().owned||narrowNav())return;
+ }
+ if($('toast'))$('toast').hidden=true;
+ paintAccountTry();
+ pop.hidden=false;
+ pop.dataset.ltOpenedBy=via;
+ $('account-avatar').setAttribute('aria-expanded','true');
+ pop.querySelector('button:not([hidden])')?.focus();
+ if(!accountEmail&&!emailTried)void loadAccountEmail();
+}
 // #368 보완 1·2: 이메일을 메뉴를 열 때가 아니라 로그인 직후 불러와 동그라미·라벨이 처음부터 이메일을 쓰게 한다.
 // 한 번 시험한 뒤에는 성공해도(이메일 없는 계정) 다시 부르지 않고, 실패했을 때만 다시 시험한다.
  let emailTried=false;

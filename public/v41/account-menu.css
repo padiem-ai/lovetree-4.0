@@ -1,0 +1,16 @@
+.account-popover{position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:232px;padding:8px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);box-shadow:0 12px 30px #0008;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+#account-logout{border-top:1px solid var(--lt-role-border);margin-top:4px;padding-top:4px}
+/* #1488: 안쪽 화면에서 뺀 바닥 링크의 처리방침·약관은 계정 메뉴의 링크 항목(a[role=menuitem])으로 — 단추 항목과 같은 모양이다. */
+.account-popover button,.account-popover a[role=menuitem]{display:flex;align-items:center;gap:6px;justify-content:flex-start;white-space:nowrap;width:100%;min-height:44px;padding:0 10px;border:0;border-radius:10px;background:transparent;font-size:13px;letter-spacing:.02em;color:var(--lt-pearl);text-decoration:none}
+.account-popover button:hover,.account-popover button:focus-visible,.account-popover button:active,.account-popover a[role=menuitem]:hover,.account-popover a[role=menuitem]:focus-visible{background:rgba(255,255,255,.08)}
+@media(max-width:780px){
+ .account-popover{right:-4px;width:210px}
+}
+.account-head{display:flex;align-items:center;gap:10px;padding:6px 6px 10px;border-bottom:1px solid var(--lt-line)}
+.account-head strong{display:block;font-size:13px}
+/* 이슈 368: 계정 메뉴 맨 위는 이메일 전체(자기 계정 메뉴는 가리지 않는다). */
+.account-identity{min-width:0}
+#account-email{display:block;font-size:13px;font-weight:600;color:var(--lt-pearl);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* 이슈 644 2번: 계정 메뉴 항목의 새 소식 점 — 아바타 점(.account-avatar.has-dot)과 같은 색·비슷한 크기 */
+.account-popover button.has-dot::before{content:'';display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--lt-rose);vertical-align:1px}
+.account-popover{max-height:calc(100dvh - 88px - env(safe-area-inset-bottom,0px));overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;align-content:start;grid-auto-rows:max-content}

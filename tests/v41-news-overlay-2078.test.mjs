@@ -20,7 +20,11 @@ test('#2078 소식 카드: 모달·바깥 누름·Esc·초점 복귀·고정 닫
  const enter=async(id,label)=>{
   await page.locator(trigger).click();
   let entry=page.locator(menu).getByRole('menuitem',{name:label,exact:false});
-  if(!await entry.count()){await page.locator(trigger).click();await page.locator('#mobile-more').click();entry=page.locator('#header-overflow').getByRole('menuitem',{name:label,exact:false});}
+  // #2175: 계정 메뉴는 모양을 늦게 받고 나서 펼친다 — 누르기 전에 펼침을 기다린다. 계정 메뉴를
+  // 펼치지 않는 자리(좁은 화면)에서는 원래 길인 더보기 메뉴로 넘어간다.
+  if(menu==='#account-popover'&&!await entry.waitFor({state:'visible',timeout:5000}).then(()=>true).catch(()=>false)){
+   await page.locator(trigger).click();await page.locator('#mobile-more').click();entry=page.locator('#header-overflow').getByRole('menuitem',{name:label,exact:false});
+  }
   await entry.click();
   const d=page.locator('#'+id);
   await d.waitFor({state:'visible'});
