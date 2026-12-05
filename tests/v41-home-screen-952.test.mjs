@@ -3032,7 +3032,9 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
         await guide.waitFor({state:'visible',timeout:15000});
         const message=await guide.locator('.lt-first-guide-copy').textContent();
         assert.equal(message,'좋아하는 무대를 담고 → 트리로 묶어 → 책·지도로 다시 보세요',tag);
-        assert.equal(await page.locator('#feedback-link').evaluate(node=>getComputedStyle(node).display),'none',tag+' footer removed');
+        // #2174: 떠 있던 의견 단추는 두 폭 모두 없다. 아래 줄 의견 링크는 넓은 화면(☰ 숨김)에서만 보인다.
+        const feedbackLink=page.locator('#feedback-link');
+        assert.equal(await feedbackLink.isVisible(),width===1440,tag+' bottom feedback link '+(width===1440?'shown':'hidden'));
         // #2174: 바로 위에 같은 두 단추가 크게 있어, 안내에는 문장과 '닫기'만 둔다.
         const guideButtons=await guide.locator('button').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return{text:e.textContent.trim(),w:r.width,h:r.height,font:parseFloat(getComputedStyle(e).fontSize)}}));
         assert.deepEqual(guideButtons.map(b=>b.text),['닫기'],tag+' 안내 단추는 닫기 하나');
@@ -3062,6 +3064,12 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
         if(member&&width===1440&&await page.locator('#account-avatar').isVisible()){
           await page.locator('#account-avatar').click();
           assert.equal(await page.locator('#account-popover #account-feedback').isVisible(),true,tag+' account feedback menu');
+        }else if(width===1440){
+          await feedbackLink.click();
+          await page.waitForSelector('#feedback-panel[open]',{timeout:15000});
+          assert.equal(await page.locator('#feedback-panel').isVisible(),true,tag+' bottom link opens feedback panel');
+          await page.locator('#feedback-panel').getByRole('button',{name:'의견 창 닫기'}).click();
+          await page.waitForFunction(()=>!document.getElementById('feedback-panel')?.open);
         }else{
           await page.locator('#mobile-more').click();
           assert.equal(await page.locator('#header-overflow').getByRole('menuitem',{name:'의견 보내기'}).count(),1,tag+' guest and mobile menu');
@@ -3233,8 +3241,11 @@ test('#2122 공개 트리 수를 받기 전에는 0을 표시하지 않고 숫�
     const { value: before, ...pendingPosition } = await publicValue.evaluate(measure);
     assert.equal(before, '…', '공유 수를 받기 전에는 잘못된 0을 보이지 않는다');
     releaseShares();
+    // #2122: '내 트리' 줄도 값이 2라 아무 값이나 2인지 보면 응답 전에 통과한다 — '내 공개 트리'가 든 줄의 값만 기다린다.
     await h.frame.waitForFunction(() => [...document.querySelectorAll('#orbit')].some(node =>
-      [...node.shadowRoot?.querySelectorAll('.home-count-value') || []].some(el => el.textContent.trim()==='2')), null, {timeout:10000});
+      [...node.shadowRoot?.querySelectorAll('.home-count-line') || []].some(row =>
+        (row.textContent || '').includes('내 공개 트리') &&
+        [...row.querySelectorAll('.home-count-value')].some(el => el.textContent.trim()==='2'))), null, {timeout:10000});
     const { value: after, ...readyPosition } = await publicValue.evaluate(measure);
     assert.equal(after, '2');
     assert.deepEqual(readyPosition, pendingPosition, '수신 뒤 숫자 줄과 숫자의 오른쪽 끝이 같은 자리에 있다');
