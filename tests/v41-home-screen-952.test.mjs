@@ -3098,6 +3098,63 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
 });
 
+test('#2176 처음 온 손님 출렁임 없음 — 안내는 첫 그림에 이미 있다', {
+  skip: REQUIRE952 ? false : skip952, timeout: 180000
+}, async () => {
+  if (skip952) assert.fail(skip952);
+  const PROBE = `(() => {
+    window.__ltProbe = { samples: [] };
+    const tick = () => {
+      try {
+        const host = document.getElementById('orbit');
+        const root = host && host.shadowRoot;
+        if (root) {
+          const center = root.querySelector('.center');
+          const btn = root.querySelector('.center .actions [data-do]');
+          const r = btn && btn.getBoundingClientRect();
+          window.__ltProbe.samples.push({
+            h: center ? center.getBoundingClientRect().height : null,
+            y: r && (r.width || r.height) ? r.y : null,
+            guide: !!root.querySelector('#lt-first-home-guide')
+          });
+        }
+      } catch {}
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  })();`;
+  const browser = await chromium952.launch({headless:true});
+  const server = await serve({}, {});
+  try {
+    for (const width of [390,1440]) {
+      let h;
+      try {
+        h = await boot952(browser, {
+          width, member: false, server,
+          initStorage: {'lt41.theme':'night'},
+          initScript: PROBE,
+          // #2176: 늦은 응답 조건 — 예시 묶음을 1초 늦춰 안내가 늦게 뜨면 그 사이의 그림이 잡히게 한다.
+          routes: { 'assets/example': async (route) => { await new Promise(r => setTimeout(r, 1000)); return route.continue(); } }
+        });
+      } catch (error) {
+        throw new Error(width + 'px 손님 첫 화면 띄우기 실패: ' + ((error && error.stack) || error));
+      }
+      try {
+        await h.page.waitForTimeout(500);
+        const probe = await h.frame.evaluate(() => window.__ltProbe || { samples: [] });
+        assert.ok(probe.samples.length >= 5, `${width}px: 첫 그림 표본 ${probe.samples.length}개`);
+        const early = probe.samples.filter(s => !s.guide);
+        assert.equal(early.length, 0, `${width}px: 안내 없이 그려진 표본 ${early.length}건`);
+        const ys = probe.samples.map(s => s.y).filter(v => v != null);
+        assert.ok(ys.length > 0, `${width}px: '+ 첫 순간 추가' 단추 자리를 잰다`);
+        assert.ok(Math.max(...ys) - Math.min(...ys) <= 1, `${width}px: '+ 첫 순간 추가' 단추가 움직였다(${Math.min(...ys)}→${Math.max(...ys)})`);
+        const hs = probe.samples.map(s => s.h).filter(v => v != null);
+        assert.ok(Math.max(...hs) - Math.min(...hs) <= 1, `${width}px: 중심 높이가 흔들렸다(${Math.min(...hs)}→${Math.max(...hs)})`);
+      } finally { await close952(h); }
+    }
+  } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
 test('#2122 공개 트리 수를 받기 전에는 0을 표시하지 않고 숫자 줄 위치를 유지한다', { skip: REQUIRE952 ? false : skip952, timeout: 120000 }, async () => {
   if (skip952) assert.fail(skip952);
   const browser = await chromium952.launch({headless: true});
