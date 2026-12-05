@@ -512,7 +512,12 @@ if(typeof addEventListener==='function')addEventListener('message',e=>{
    return;
   }
   // #1495: 셸이 소개 상태를 새로 알면(서재가 뜬 뒤 확인·공유 판에서 바꿈) 카드 표시를 다시 그린다.
- if(e.data?.type===MSG.discoverState){renderShelf();return;}
+  // #2140: 여러 알림이 몰려 온(트리마다 확인·저장 뒤 알림) 같은 상태를 여러 번 그리지 않게 — 한 화면 지나에 한 번만 그린다.
+  // 배치(서재가 뜬 뒤의 확인)가 끝난 알림이면 그린 뒤 레일에 '확인 끝남' 표시를 남긴다 — 시험·호춣이 그리기 끝남을 기다리게.
+ if(e.data?.type===MSG.discoverState){
+   if(e.data.batch)state.discoverBatchSeen=true;
+   if(!state.discoverPaintQueued){state.discoverPaintQueued=true;requestAnimationFrame(function(){state.discoverPaintQueued=false;renderShelf();if(state.discoverBatchSeen){var rail=document.getElementById('shelfRail');if(rail)rail.dataset.ltDiscoverBatch='done';}});}
+   return;}
  if(e.data?.type===MSG.shelfFilter){
    state.filter=e.data.value==='public'?'public':'all';
    paintShelfFilterInline();renderShelf();

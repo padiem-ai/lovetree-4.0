@@ -242,6 +242,9 @@ test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 �
         page.on('pageerror',error=>pageErrors.push(error.message.slice(0,180)));
         await page.goto(base+'/v41/?account=1#shelf',{waitUntil:'load',timeout:20000});
         await page.waitForFunction(()=>!!window.LT41?.trees?.length&&!document.querySelector('#account-avatar')?.hidden,null,{timeout:20000});
+        // #2140: 서재는 뜬 뒤 내 트리들의 소개 값을 확인하고 한 번 더 그린다 — 배치가 끝나 그리기가 끝난 표시를 기다린다(고정 시간 없음).
+        // 서버 소스가 아니면 확인 자체가 없어 표시도 없다 — 그런 경우는 기다리지 않고 넘어간다.
+        await page.frameLocator('#view').locator('#shelfRail[data-lt-discover-batch="done"]').waitFor({timeout:9000}).catch(()=>{});
         // 서재는 마지막 책 카드가 그려진 뒤에 바뀔 수 있으므로 현재 보이는 단추를 다시 찾는다.
         let entry=findEntry();
         await waitAttachedVisible(entry,'서재 공유 단추');
