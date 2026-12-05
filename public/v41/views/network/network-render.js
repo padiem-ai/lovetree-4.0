@@ -487,7 +487,8 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     const push = (n, text, p, r, dir, only) => {
       if (!visible(p, 0)) return;
       const lines = [text];
-      const cap = Math.max(80, BOX.w - 16);
+      // #1939 27: 좁은 지도(360 등)에서는 시작 이름표를 좁게 접어야 주변 점과 겹치지 않고 자리가 난다.
+      const cap = Math.max(80, BOX.w < 400 ? Math.min(BOX.w - 16, 170) : BOX.w - 16);
       if (n.first && ctx.measureText(text).width > cap) {
         lines.length = 0;
         let line = '';

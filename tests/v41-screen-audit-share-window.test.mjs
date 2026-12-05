@@ -2,13 +2,14 @@
 // #1961: v41-screen-audit.test.mjs 를 주제별로 나눈 파일이다 — 시험 본문·단정·기준값은 그대로다.
 
 import { test, assert, existsSync, mkdirSync, readFileSync, writeFileSync, join, fileURLToPath, serve, auditPage, failuresOf, roleStyleFn, assertRolePair, assertOutlinePair, createTree, addMoment, observeFrameMatrix, observationTree, observationRoutes, EventEmitter, listenOnSafePort, openHeaderSettings, clickToolbarTreeChoice, treeChoiceExpanded, treeChoiceFocused, chromium, skip, REQUIRE, SCREEN_AUDIT_CAPTURE_DIR, screenAuditCapture, relL, pairContrast, KNOWN, MINE_POSTS, COMMUNITY_CARDS, knownHit, THUMB, VIDEO_TITLE, tree, shareHost, homeHost, graphHost, raiseToast, lowerToast, firstTree, twoMomentTree, fiveMomentTree, graphTree, thumbTree, frameOf, frameUrls, readyFrame, headerEdges, fakeServer } from './helpers/screen-audit-fixtures.mjs';
+import {closeAll,closeServer} from './helpers/close-all.mjs';
 
 
 // #987: 공유·설정 창은 실제로 열린 상태에서 폭, 위치, 대비와 선택 표시를 잰다.
 test('#987 공유 창 폭·단추·대비와 설정 정렬·동그라미·배치', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(skip);
   const server = await serve(), base = 'http://127.0.0.1:' + server.address().port;
-  const browser = await chromium.launch({ headless: true });
+  let browser;
   const dest = process.env.LT_VISUAL_987_CAPTURE;
   if (dest) mkdirSync(dest, { recursive: true });
   const failures = [];
@@ -24,6 +25,7 @@ test('#987 공유 창 폭·단추·대비와 설정 정렬·동그라미·배치
   const share={id:'audit-share-000000000001',treeId:trees[0].id,view:'book',status:'active',origin:'manual',createdAt:'2026-11-20T00:00:00.000Z'};
   const sizes=[[390,844],[1440,900],[2560,1440]], layoutRatios=new Map();
   try {
+    browser=await chromium.launch({headless:true});
     for (const theme of ['night','garden']) for (const [width,height] of sizes) {
       const ctx=await browser.newContext({viewport:{width,height},reducedMotion:'reduce'});
       try {
@@ -40,10 +42,18 @@ test('#987 공유 창 폭·단추·대비와 설정 정렬·동그라미·배치
         const page=await ctx.newPage();
         await page.goto(base+'/v41/?account=1#shelf');
         await page.waitForFunction(()=>window.LT41?.trees?.length===3&&!document.querySelector('#account-avatar')?.hidden);
+        const shareStyle=page.locator('link[rel=stylesheet][href$="share-screen.css"]');
+        const settingsStyle=page.locator('link[rel=stylesheet][href$="settings-screen.css"]');
+        const accountStyle=page.locator('link[rel=stylesheet][href$="account-menu.css"]');
+        assert.equal(await shareStyle.count(),0);
+        assert.equal(await settingsStyle.count(),0);
+        assert.equal(await accountStyle.count(),0);
         // #1367: the tree picker now lives in the shelf; avoid reopening the same shelf frame.
         await clickToolbarTreeChoice(page);
         await page.locator('[data-tree-action="share"]').click();
         await page.locator('#share-panel[open] .share-item-actions button').first().waitFor();
+        assert.ok(await shareStyle.evaluate(link=>!!link.sheet));
+        assert.equal(await settingsStyle.count(),0);
         const snap=async(label,id)=>{
           if(!dest)return;
           const name=label+'-'+width+'-'+theme;
@@ -82,6 +92,9 @@ test('#987 공유 창 폭·단추·대비와 설정 정렬·동그라미·배치
         await page.locator('#share-panel [data-close]').click();
         await openHeaderSettings(page);
         await page.locator('#account-settings[open]').waitFor();
+        assert.ok(await settingsStyle.evaluate(link=>!!link.sheet));
+        if(width>780)assert.ok(await accountStyle.evaluate(link=>!!link.sheet));
+        else assert.equal(await accountStyle.count(),0);
         // #1942 15번: 넓은 화면에서 탭을 바꿔도 창 자리가 같다 — 첫 탭 단추의 세로 자리를 탭마다 잰다(195 → 약 400으로 옮겨 갔다).
         const tabTops=[];
         for(const tab of ['records','profile','account','screen']){
@@ -118,7 +131,7 @@ test('#987 공유 창 폭·단추·대비와 설정 정렬·동그라미·배치
         }
       } finally {await ctx.close();}
     }
-  } finally {await browser.close();await new Promise(r=>server.close(r));}
+  } finally {await closeAll(()=>browser?.close(),()=>closeServer(server));}
   assert.deepEqual(failures,[]);
 });
 
