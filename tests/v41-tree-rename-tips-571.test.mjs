@@ -206,33 +206,34 @@ test('970 실행: 표지 — 제목 보임·안 잘림(390·1440), 고르면 반
           if (!frame) await page.waitForTimeout(250);
         }
         assert.ok(frame, `${w}: 서재(책장) 프레임이 열린다`);
-        await frame.waitForSelector('.book-card .cover-title', { timeout: 20000 });
+        await frame.waitForSelector('.book-card .book-card-meta-title', { timeout: 20000 });
         await page.waitForTimeout(800);
         return frame;
       };
       await page.goto(`${base}/v41/?account=1#my/shelf`, { waitUntil: 'load', timeout: 60000 });
       let frame = await findShelf();
-      // ① 책 표지 제목 — 보이는 자리(표지 안·화면 안)에 있고 잘리지 않는다(좌표·스크롤 크기 판정).
+      // ① 책 표지 제목 — 보이는 자리(반사 아래·화면 안)에 있고 잘리지 않는다(좌표·스크롤 크기 판정).
       const cover = await frame.evaluate(() => {
-        const title = document.querySelector('.book-card .cover-title');
-        const box = document.querySelector('.book-card .book-cover');
+        const title = document.querySelector('.book-card .book-card-meta-title');
+        const box = document.querySelector('.book-card .book-reflect');
         const t = title.getBoundingClientRect(), b = box.getBoundingClientRect();
         return {
           text: title.textContent.trim(),
-          insideCover: t.left >= b.left - 1 && t.top >= b.top - 1 && t.right <= b.right + 1 && t.bottom <= b.bottom + 1,
+          belowReflection: t.top >= b.bottom - 1,
           insideScreen: t.left >= 0 && t.top >= 0 && t.right <= innerWidth && t.bottom <= innerHeight,
           clipped: title.scrollHeight > title.clientHeight + 1 || title.scrollWidth > title.clientWidth + 1,
           w: Math.round(t.width), h: Math.round(t.height),
         };
       });
       assert.equal(cover.text, '리센느의 기록', `${w}: 표지 제목 글자`);
-      assert.equal(cover.insideCover, true, `${w}: 제목이 표지 안에 있다 ${JSON.stringify(cover)}`);
+      assert.equal(cover.belowReflection, true, `${w}: 제목이 반사 아래에 있다 ${JSON.stringify(cover)}`);
       assert.equal(cover.insideScreen, true, `${w}: 제목이 화면 안에 있다`);
       assert.equal(cover.clipped, false, `${w}: 제목이 잘리지 않는다(보이는 폭·높이 ${cover.w}×${cover.h})`);
       // ② 표지 바꾸기 — 서재 ⋯ → 트리 관리 → 디자인 고르기 → 저장.
       const openManager = async () => {
         await frame.locator('.book-card').first().hover();
         await frame.locator('.book-manage[data-manage-id="tree1"]').click();
+        await frame.locator('#bookManageMenu [data-manage-tree]').click();
         await page.waitForFunction(() => document.getElementById('tree-manager')?.open === true, null, { timeout: 10000 });
       };
       await openManager();
@@ -297,7 +298,7 @@ async function findShelfFrame984(page, w) {
     if (!frame) await page.waitForTimeout(250);
   }
   assert.ok(frame, `${w}: 서재(책장) 프레임이 열린다`);
-  await frame.waitForSelector('.book-card .cover-title', { timeout: 20000 });
+  await frame.waitForSelector('.book-card .book-card-meta-title', { timeout: 20000 });
   await page.waitForTimeout(800);
   return frame;
 }
@@ -352,6 +353,7 @@ test('984 실행: 표지 — 저장 직후 서재·열린 책 반영, 실패하�
         assert.equal(before, '', `${w}: 처음 표지는 디자인 없음(기본)`);
         await frame.locator('.book-card').first().hover();
         await frame.locator('.book-manage[data-manage-id="tree1"]').click();
+        await frame.locator('#bookManageMenu [data-manage-tree]').click();
         await pickDesign984(page, 'texture-3');
         for (let i = 0; i < 40 && puts.length < 1; i++) await page.waitForTimeout(250);
         assert.equal(puts.length, 1, `${w}: 저장은 한 번(PUT)`);
@@ -429,6 +431,7 @@ test('984 실행: 표지 — 저장 직후 서재·열린 책 반영, 실패하�
         await frame.evaluate(() => { window.__lt984Frame = 'kept'; });
         await frame.locator('.book-card').first().hover();
         await frame.locator('.book-manage[data-manage-id="tree1"]').click();
+        await frame.locator('#bookManageMenu [data-manage-tree]').click();
         await pickDesign984(page, 'texture-3');
         for (let i = 0; i < 40 && puts.length < 1; i++) await page.waitForTimeout(250);
         assert.equal(puts.length, 1, `${w}: 저장은 한 번 시도(PUT)`);
@@ -472,10 +475,11 @@ test('984 이름 바꾸기 실행: 트리 관리에서 이름 저장 → 서재 
         window.__lt984RenamedMsgs = 0;
         addEventListener('message', (e) => { if (e.data?.type === 'lt41-trees-renamed') window.__lt984RenamedMsgs += 1; });
       });
-      const before = await frame.evaluate(() => document.querySelector('.book-card .cover-title')?.textContent || '');
+      const before = await frame.evaluate(() => document.querySelector('.book-card .book-card-meta-title')?.textContent || '');
       assert.equal(before, '리센느의 기록', `${w}: 처음 책 제목`);
       await frame.locator('.book-card').first().hover();
       await frame.locator('.book-manage[data-manage-id="tree1"]').click();
+        await frame.locator('#bookManageMenu [data-manage-tree]').click();
       await page.waitForFunction(() => document.getElementById('tree-manager')?.open === true, null, { timeout: 10000 });
       await page.evaluate(() => {
         const input = document.querySelector('#tree-form input[name="title"]');
@@ -488,7 +492,7 @@ test('984 이름 바꾸기 실행: 트리 관리에서 이름 저장 → 서재 
       assert.equal(puts.length, 1, `${w}: 저장은 한 번(PUT)`);
       assert.equal(puts[0]?.state?.trees?.find((t) => t.id === 'tree1')?.title, '바뀐 트리 이름', `${w}: 저장한 이름`);
       await frame.waitForFunction(() => window.__lt984RenamedMsgs >= 1, null, { timeout: 10000 });
-      await frame.waitForFunction(() => document.querySelector('.book-card .cover-title')?.textContent === '바뀐 트리 이름', null, { timeout: 10000 });
+      await frame.waitForFunction(() => document.querySelector('.book-card .book-card-meta-title')?.textContent === '바뀐 트리 이름', null, { timeout: 10000 });
       assert.equal(await frame.evaluate(() => window.__lt984RenameFrame), 'kept', `${w}: 책장 프레임 새로고침 없음`);
       assert.deepEqual(errors, [], `${w}: 페이지 오류 없음`);
       await page.close();

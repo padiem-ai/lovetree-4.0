@@ -509,6 +509,25 @@ test('#1642 every tracked public/v41 source selects one or more screen jobs', as
 const COMMON_JOBS = ALL_JOBS.filter(job => job.startsWith('screen-common-'));
 const picked = files => { const s = pickJobs(files); return s === 'all' ? 'all' : s === 'none' ? 'none' : s.split(','); };
 
+test('#1924 56·59번: 창 내용만 바뀌면 맡은 화면과 공통 잡을 고른다', () => {
+  const cases = [
+    ['community', 'explore/settings', 'tests/v41-1286-moments.test.mjs'],
+    ['record-lists', 'explore/settings', 'tests/v41-account-settings.test.mjs'],
+    ['cleanup', 'board,shell', 'tests/v41-1440-cleanup-cards.test.mjs'],
+    ['tags', 'shell', 'tests/v41-tree-tag-small-862.test.mjs'],
+    ['video-dup', 'shell', 'tests/v41-tree-tag-small-862.test.mjs']
+  ];
+  for (const [name, screens, owner] of cases) {
+    const template = 'public/v41/panel-templates/' + name + '.mjs';
+    const jobs = pickJobs([owner]);
+    assert.notEqual(jobs, 'all', owner);
+    assert.notEqual(jobs, 'none', owner);
+    assert.equal(pickJobs([template]), jobs, template);
+    assert.equal(pickScreens([template]), screens, template);
+  }
+  assert.equal(pickJobs(['public/v41/index.html']), 'all');
+});
+
 test('#2025 경우별 표: 바뀐 파일 묶음 → 골라지는 화면 잡', () => {
   // 기대값: 'all' 전부 · 'none' 0개 · { has, lacks } 는 일부(공통 잡 넷은 늘 함께).
   const cases = [

@@ -21,7 +21,8 @@ function treeMetaText() {
   } catch { return ''; }
 }
 // #1367 PR 2: A common, non-navigating tree selector; the shell hookup belongs to PR 3.
-function prepareTreeChoice(bar, screen, title, titleFrom) {
+// #2134: 서재 리더(펼친 책) 머리줄에서도 같은 입구를 쓴다 — 내보내어 다시 쓴다.
+export function prepareTreeChoice(bar, screen, title, titleFrom) {
   const left = bar.querySelector('.lt-toolbar-left');
   if (!left) return () => {};
   const source = () => { try { return window.parent.LT41; } catch { return null; } };
@@ -70,7 +71,8 @@ function prepareTreeChoice(bar, screen, title, titleFrom) {
   if (early && early !== choice) early.replaceWith(choice);
   else if (!early) left.prepend(choice);
   // #1448: 서재의 중복 제목을 숨기고 트리 선택기만 표시한다.
-  title.hidden = true;
+  // #2134: 펼친 책 머리줄처럼 제목 자리가 없는 곳에서는 null을 넘긴다.
+  if (title) title.hidden = true;
   // 감상 안내가 제목을 표시하는 셸에서는 도구 줄의 제목을 접는다.
   choice.hidden = context?.source === 'share' && !!window.parent.document.querySelector('#lt-visitor-caption > span');
   if (choice.hidden) return () => {};

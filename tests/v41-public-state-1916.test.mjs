@@ -129,6 +129,7 @@ test('#1916 1번 트리 관리 창이 서버의 공개 여부를 그대로 보�
         });
         const openManager = async () => {
           await page.frameLocator('#view').locator('[data-manage-id]').first().evaluate((button) => button.click());
+          await page.frameLocator('#view').locator('#bookManageMenu [data-manage-tree]').click();
           const opened = await page.waitForFunction(() => document.getElementById('tree-manager')?.open, null, { timeout: 10000 }).then(() => true, () => false);
           assert.ok(opened, tag + ' 트리 관리 창이 열리지 않는다: ' + await toastText(page));
         };

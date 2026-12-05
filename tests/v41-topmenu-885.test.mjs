@@ -68,7 +68,7 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             return {name:el.querySelector('.home-count-name').textContent,top,bottom,noticeOverlap};
           }));
           if(phone&&height>=740){
-            const expected=member?['순간','정리 전','모두의 트리','모두의 순간','내 트리','내 공개 트리']:['예시 모두의 트리','모두의 순간'];
+            const expected=member?['순간','모아둔 순간','모두의 트리','모두의 순간','내 트리','내 공개 트리']:['예시 모두의 트리','모두의 순간'];
             assert.deepEqual(stats.map(row=>row.name),expected,key);
             assert.ok(stats.every(row=>row.top>=0&&row.bottom<=height-56),`${key} ${JSON.stringify(stats)}`);
             assert.ok(stats.every(row=>!row.noticeOverlap),`${key} ${JSON.stringify(stats)}`);
@@ -309,13 +309,14 @@ test('상단 메뉴: 같은 글자 크기·테두리 0·세로선 0·현재 탭 
   }
 });
 
-test("서재에서 트리를 고르면 가운데 책이 그 트리로 이동", { skip: skip || !REQUIRE ? skip || "LT_TOPMENU_REQUIRE=1 일 때 실행" : false }, async () => {
+test("서재에서 트리를 고르면 서재가 그대로 남고 트리만 바뀐다(#2134)", { skip: skip || !REQUIRE ? skip || "LT_TOPMENU_REQUIRE=1 일 때 실행" : false }, async () => {
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
   try {
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     await ctx.route("**/api/**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: '{"ok":true,"items":[]}' }));
+    // #2134: 고른 트리의 열 화면(openView)이 '책'이어도 서재를 보던 중에는 서재에 남는다.
     const two = [tree(1), {...tree(2), openView:'book'}];
     const state = { version: 1, trees: two, prefs: {} };
     await ctx.route("**/api/workspace**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ revision: 1, state, subject: "시험계정", writeSubjectBound: true, savedAt: "2026-11-18T09:00:00.000Z" }) }));
@@ -327,12 +328,125 @@ test("서재에서 트리를 고르면 가운데 책이 그 트리로 이동", {
     await clickToolbarTreeChoice(page);
     await page.click(`[data-tree-id="${two[1].id}"]`);
     await page.waitForFunction((id) => window.LT41?.tree?.id === id &&
-      location.hash.startsWith('#my/book?') &&
-      [...document.querySelectorAll('iframe')].some(f => f.id==='view' && /track59-sketchbook/.test(f.contentWindow.location.href)),
+      [...document.querySelectorAll('iframe')].some(f => f.id==='view' && /track32-bookshelf/.test(f.contentWindow.location.href)),
       two[1].id, { timeout: 10000 });
     assert.match(await page.evaluate(() => document.getElementById('source-label').textContent), /시험2/);
-    console.log('SHELF_TREE_PICK', two[1].id);
+    console.log('SHELF_TREE_PICK_STAY', two[1].id);
     await ctx.close();
+  } finally { await browser.close(); await new Promise((ok) => server.close(ok)); }
+});
+
+// #2134: 트리를 바꿔도 보고 있던 화면(트리·책·보드·지도)은 그대로다. 책에서는 새 트리의 책 제목까지 확인한다.
+test('#2134 화면을 둔 채 트리 바꾸기: 같은 화면 유지(1440·390 × 밤·정원)', { skip: skip || !REQUIRE ? skip || 'LT_TOPMENU_REQUIRE=1 일 때 실행' : false, timeout: 420000 }, async (t) => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  const screens = [
+    ['track61-tree.html', '#my/tree', 'tree'],
+    ['track59-sketchbook.html', '#my/book', 'book'],
+    ['track58-pinboard.html', '#my/board', 'board'],
+    ['track56-network.html', '#my/network', 'network']
+  ];
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+      await t.test(width + ' ' + theme, async () => {
+        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
+        await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+        // B의 열 화면은 기본값('트리') — 옛 구조에서는 어느 화면에서 바꿔도 트리 화면으로 밀려났다.
+        const two = [tree(1), tree(2)];
+        const state = { version: 1, trees: two, prefs: {} };
+        await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-18T09:00:00.000Z' }) }));
+        const page = await ctx.newPage();
+        try {
+          await page.goto(`${origin}/v41/?account=1`, { waitUntil: 'load', timeout: 60000 });
+          await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+          for (const [file, hash, name] of screens) {
+            await page.evaluate((target) => { location.hash = target; }, hash);
+            await page.waitForFunction((want) => [...document.querySelectorAll('iframe')].some((f) => { try { return f.id === 'view' && f.contentDocument?.documentElement?.dataset?.v41Screen === want } catch { return false } }), name, { timeout: 20000 });
+            await page.waitForTimeout(400);
+            await clickToolbarTreeChoice(page);
+            await page.waitForFunction(() => !document.getElementById('tree-popover')?.hidden, null, { timeout: 10000 });
+            await page.click(`[data-tree-id="${two[1].id}"]`);
+            await page.waitForFunction((id) => window.LT41?.tree?.id === id, two[1].id, { timeout: 15000 });
+            await page.waitForTimeout(600);
+            const after = await page.evaluate(() => {
+              const f = [...document.querySelectorAll('#view, #view-next')].find((x) => !x.hidden && x.getClientRects().length > 0);
+              let href = ''; try { href = f?.contentWindow?.location.href || ''; } catch {}
+              return { href, title: f?.contentDocument?.getElementById('bookTitleText')?.textContent?.trim() || '' };
+            });
+            assert.match(after.href, new RegExp(file.replace('.', '\\.') + '\\?tree='), name + ' 화면이 그대로다: ' + after.href);
+            if (file === 'track59-sketchbook.html') assert.ok(after.title.includes('시험2'), '책에서는 새 트리의 책 제목이 보인다: ' + after.title);
+          }
+        } finally { await ctx.close(); }
+      });
+    }
+  } finally { await browser.close(); await new Promise((ok) => server.close(ok)); }
+});
+
+// #2134: 펼친 책(서재 리더) 머리줄의 트리 고르기 — 리더가 도구 줄을 덮는 동안은 이 입구가 유일하다.
+test('#2134 펼친 책 머리줄 트리 고르기: 44px·대비 4.5:1(밤·정원)·누르면 기존 창이 열린다', { skip: skip || !REQUIRE ? skip || 'LT_TOPMENU_REQUIRE=1 일 때 실행' : false, timeout: 300000 }, async (t) => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+      await t.test(width + ' ' + theme, async () => {
+        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
+        await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+        const two = [tree(1), tree(2)];
+        const state = { version: 1, trees: two, prefs: {} };
+        await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-18T09:00:00.000Z' }) }));
+        const page = await ctx.newPage();
+        try {
+          await page.goto(`${origin}/v41/?account=1`, { waitUntil: 'load', timeout: 60000 });
+          await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+          await page.evaluate(() => { location.hash = '#my/shelf'; });
+          await page.waitForFunction(() => [...document.querySelectorAll('iframe')].some((f) => { try { return f.id === 'view' && /track32-bookshelf/.test(f.contentWindow.location.href) && f.contentDocument.querySelector('.book-card.is-center'); } catch { return false; } }), null, { timeout: 20000 });
+          // 책 표지를 눌러 펼친 책(리더)을 연다.
+          await page.frameLocator('iframe#view').locator('.book-card.is-center').click();
+          await page.waitForFunction(() => {
+            const f = document.querySelector('iframe#view');
+            try { return !!f?.contentDocument?.querySelector('.reader-screen.active'); } catch { return false }
+          }, null, { timeout: 10000 });
+          const bar = await page.evaluate(() => {
+            const doc = document.querySelector('iframe#view').contentDocument;
+            const bar = doc.querySelector('.lt-screen-toolbar');
+            return bar ? doc.defaultView.getComputedStyle(bar).visibility : null;
+          });
+          assert.equal(bar, 'hidden', '펼친 책에서는 도구 줄이 숨는다(그래서 리더 머리줄이 입구다)');
+          const probe = await page.evaluate(() => {
+            const doc = document.querySelector('iframe#view').contentDocument;
+            const el = doc.querySelector('.reader-tree-host .lt-toolbar-tree-choice');
+            if (!el) return { has: false };
+            const rect = el.getBoundingClientRect();
+            const cs = doc.defaultView.getComputedStyle(el);
+            const parse = (c) => (c.match(/[\d.]+/g) || [0, 0, 0, 1]).slice(0, 4).map(Number);
+            const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b) };
+            const fg = parse(cs.color).slice(0, 3);
+            const own = parse(cs.backgroundColor);
+            const bg = own.length > 3 && own[3] < 0.99 ? null : own.slice(0, 3);
+            const ratio = bg ? (Math.max(lum(fg), lum(bg)) + 0.05) / (Math.min(lum(fg), lum(bg)) + 0.05) : null;
+            return { has: true, h: Math.round(rect.height * 10) / 10, ratio: ratio === null ? null : Number(ratio.toFixed(2)) };
+          });
+          assert.ok(probe.has, '펼친 책 머리줄에 트리 고르기가 있다');
+          assert.ok(probe.h >= 44, '누름 높이 44px 이상: ' + probe.h);
+          assert.ok(probe.ratio >= 4.5, theme + ' 대비 4.5:1 이상: ' + probe.ratio);
+          await page.frameLocator('iframe#view').locator('.reader-tree-host .lt-toolbar-tree-choice').click();
+          await page.waitForFunction(() => !document.getElementById('tree-popover')?.hidden, null, { timeout: 10000 });
+          await page.click(`[data-tree-id="${two[1].id}"]`);
+          await page.waitForFunction((id) => window.LT41?.tree?.id === id, two[1].id, { timeout: 15000 });
+          const kept = await page.evaluate(() => {
+            const f = [...document.querySelectorAll('#view, #view-next')].find((x) => !x.hidden && x.getClientRects().length > 0);
+            let href = ''; try { href = f?.contentWindow?.location.href || ''; } catch {}
+            return { href, screen: f?.contentDocument?.documentElement?.dataset?.v41Screen || '' };
+          });
+          assert.match(kept.href, /track32-bookshelf\.html\?tree=/, '펼친 책에서 바꿔도 서재 화면이다');
+          assert.equal(kept.screen, 'shelf');
+        } finally { await ctx.close(); }
+      });
+    }
   } finally { await browser.close(); await new Promise((ok) => server.close(ok)); }
 });
 
@@ -519,9 +633,10 @@ test('970 실행: 트리 드롭다운은 Esc·바깥 누르기로 닫히고, 키
       assert.ok(page.url().includes(`tree=${wantTree}`), `${width}: Enter로 고른 트리가 열린다(${page.url().split('#')[1] || ''})`);
 
       // 바깥 누르기로 닫기: aria-expanded가 false로 돌아온다.
+      // #2134: 서재에서 트리를 고르면 서재에 남는다 — 트리 화면으로 넘어가지 않는다.
       await page.waitForFunction(() => {
         const frame = document.querySelector('iframe#view');
-        return frame?.contentWindow?.location.pathname.endsWith('/track61-tree.html') &&
+        return frame?.contentWindow?.location.pathname.endsWith('/track32-bookshelf.html') &&
           !!frame.contentDocument?.querySelector('button.lt-toolbar-tree-choice');
       }, null, { timeout: 5000 });
       await clickToolbarTreeChoice(page);

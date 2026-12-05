@@ -5,8 +5,10 @@
 // SQL 을 직접 쓰지 않고, 검사·개인정보 가림·감사 기록까지 운영센터와 동일하게 적용된다.
 // 접속 설정은 API 서비스와 같은 .env 에서만 읽고, 이메일·subject·접속 문자열은 출력하지 않는다.
 //
-// 입력: --id <의견 번호> [--reply <답변 파일>] --status <received|reviewing|fixed|later|closed> [--issue <연결 이슈>] [--status-only] [--issue-clear] [--env <경로>]
+// 입력: --id <의견 번호> [--reply <답변 파일>] --status <received|reviewing|fixed|later|closed> [--issue <연결 이슈>] [--status-only] [--followup] [--issue-clear] [--env <경로>]
 // 규칙: 대상 의견에 이미 답글이 있으면 아무 것도 하지 않고 끝난다(종료 코드 3 — 건너뜀).
+//       --followup(#2166)은 답이 이미 있어도 답을 하나 더 단다(고객이 '아직 안 고쳐졌다'고 덧붙인 뒤 두 번째 답을 달 때).
+//       다만 마지막 운영 답과 본문이 같으면 건너뛴다(같은 말 두 번 방지). --status·--issue와 함께 쓰고, --status-only와는 함께 쓰지 않는다.
 //       --status-only(#611 5번)면 답변 파일 없이 상태만 바꾼다(답글이 이미 있어도 처리).
 //       --issue는 어느 모드에서든 생략할 수 있다(#689 후속 — 생략하면 이슈 값은 그대로 둔다. #678이 --status-only에서 먼저 연 규칙을 답변 모드까지 맞춘 것).
 //       --issue는 숫자만 받고(#636), 이슈 값을 비우려면 --issue-clear를 쓴다(#678 — 'none' 같은 값은 받지 않는다. 답변 모드에서도 같다).
@@ -23,10 +25,11 @@ const STATUSES = ['received', 'reviewing', 'fixed', 'later', 'closed'];
 
 /** 인자 검사(순수) — 잘못된 값은 한 줄 이유로 거부한다. */
 export function parseOpsArgs(argv) {
-  const args = {id: null, replyFile: null, status: null, issue: null, issueClear: false, statusOnly: false, envPath: '/opt/padiem/lovetree-api/.env'};
+  const args = {id: null, replyFile: null, status: null, issue: null, issueClear: false, statusOnly: false, followup: false, envPath: '/opt/padiem/lovetree-api/.env'};
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i];
     if (key === '--status-only') args.statusOnly = true;
+    else if (key === '--followup') args.followup = true;
     else if (key === '--issue-clear') args.issueClear = true;
     else if (key === '--id') args.id = argv[++i] ?? '';
     else if (key === '--reply') args.replyFile = argv[++i] ?? '';
@@ -35,6 +38,8 @@ export function parseOpsArgs(argv) {
     else if (key === '--env') args.envPath = argv[++i] ?? '';
     else throw new Error(`모르는 인자: ${key}`);
   }
+  // #2166: --followup은 '답을 하나 더 다는' 모드다. 상태만 바꾸는 --status-only와는 뜻이 겹치지 않으므로 함께 쓰지 않는다.
+  if (args.followup && args.statusOnly) throw new Error('--followup은 --status-only와 함께 쓰지 않습니다. 상태만 바꾸려면 --status-only만 쓰세요.');
   if (!/^\d{1,20}$/.test(String(args.id ?? ''))) throw new Error('의견 번호(--id)가 필요합니다.');
   if (!args.statusOnly && !args.replyFile) throw new Error('답변 파일(--reply)이 필요합니다. --status-only면 생략할 수 있어요.');
   if (!STATUSES.includes(args.status)) throw new Error(`상태(--status)는 ${STATUSES.join('|')} 중 하나여야 합니다.`);
@@ -62,6 +67,31 @@ export function buildPatch(args) {
 
 /** 이미 답글이 있으면 건너뛴다(아무 것도 바꾸지 않는다). */
 export const shouldSkip = row => Boolean(row && (row.replyCount ?? 0) > 0);
+
+/** 본문 비교용 — 줄바꿈·여러 칸 띄어쓰기 차이는 같은 말로 본다. */
+const sameText = value => String(value ?? '').replace(/\s+/g, ' ').trim();
+
+/** 마지막 운영 답과 본문이 같으면 건너뛴다(순수) — 같은 말을 두 번 달지 않는다.
+ *  '운영 답'은 이 도구·운영센터가 남긴 답, 곧 작성 계정이 관리자 역할 계정인 답이다(고객 덧붙임은 작성 계정이 고객이다). */
+export function sameAsLastOpsReply(replies, body, adminSubject) {
+  const text = sameText(body);
+  if (!text || !adminSubject) return false;
+  const ops = (Array.isArray(replies) ? replies : [])
+    .filter(reply => reply && reply.status !== 'deleted' && reply.authorSubjectId && reply.authorSubjectId === adminSubject);
+  const last = ops[ops.length - 1];
+  return Boolean(last) && sameText(last.body) === text;
+}
+
+/** 답 처리 단계(순수) — main이 이 값으로 분기한다.
+ *  'status-only': 답 없이 상태·연결 이슈만 바꾼다.
+ *  'skip': 답이 이미 있어 건너뛴다(기본 동작, #596 후속).
+ *  'followup-duplicate': --followup인데 마지막 운영 답과 같은 말이라 건너뛴다.
+ *  'reply': 답을 단다(첫 답, 또는 --followup으로 다는 두 번째 답). */
+export function replyStep({current, replies = [], args, replyText, adminSubject = null}) {
+  if (args.statusOnly) return 'status-only';
+  if (!args.followup) return shouldSkip(current) ? 'skip' : 'reply';
+  return sameAsLastOpsReply(replies, replyText, adminSubject) ? 'followup-duplicate' : 'reply';
+}
 
 /** 답변 모드(순수) — 의견은 고객 답변, 사용 일지는 내부 메모만(서버 규칙). 상태만 바꿀 때는 null. */
 export function replyMode(current, args) {
@@ -101,16 +131,24 @@ async function main() {
     if (!current) fail('의견을 찾을 수 없습니다(번호 확인).', 4);
     const mode = replyMode(current, args);
     if (mode === 'unknown-kind') fail('글 종류를 확인해 주세요.', 4);
-    if (shouldSkip(current) && !args.statusOnly) {
-      console.log(`skipped id=${current.id} status=${current.status} replies=${current.replyCount}`);
-      return;
-    }
     // 서버가 확인한 관리자 역할 계정으로 운영센터와 같은 흐름을 돌린다(감사·답글 작성자에 그대로 남는다).
     const adminSubject = (await pool.query(
       `SELECT subject_id FROM lovetree_product_roles WHERE product_id = $1 AND role = 'admin' ORDER BY updated_at DESC LIMIT 1`,
       [productId])).rows[0]?.subject_id;
     if (!adminSubject) fail('관리자 역할 계정을 찾을 수 없습니다.', 4);
     const principal = { productId, subjectId: adminSubject };
+    // #2166: 이미 답이 있으면 건너뛰는 기본 동작은 그대로 두고, --followup일 때만 답을 하나 더 단다.
+    // 그때도 마지막 운영 답과 같은 말이면 건너뛴다(같은 본문을 두 번 달지 않는다).
+    const replies = args.followup ? await repo.listReplies({productId, postId: current.id}) : [];
+    const step = replyStep({current, replies, args, replyText, adminSubject});
+    if (step === 'skip') {
+      console.log(`skipped id=${current.id} status=${current.status} replies=${current.replyCount}`);
+      return;
+    }
+    if (step === 'followup-duplicate') {
+      console.log(`skipped id=${current.id} status=${current.status} replies=${current.replyCount} reason=same-reply`);
+      return;
+    }
 
     const reply = mode ? await service.reply(principal, String(args.id), {authorType: mode, body: replyText}) : null;
     // 이슈를 생략하면 patch에 넣지 않아 운영센터와 같은 update가 기존 값을 그대로 둔다(#678·#689 후속).
