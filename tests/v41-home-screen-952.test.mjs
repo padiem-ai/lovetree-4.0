@@ -49,7 +49,9 @@ async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 9
   // #1923의 54번: 아래 어디서든 던지면 부른 쪽은 반환값을 못 받아 닫을 수 없다 — 여기서 맥락·서버를 닫고 다시 던진다.
   let ctx;
   try {
-  ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch, isMobile: touch });
+  // 서비스 워커 요청에는 프레임이 없어, 시험이 끝난 뒤 늦게 도착하면 unhandledRejection으로 잡을 실패시킨다(#2146).
+  // 이 화면은 서비스 워커를 쓰지 않으므로 막는다.
+  ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch, isMobile: touch, serviceWorkers: 'block' });
   await ctx.addInitScript(({entries,once}) => {
     // #1696: 초기 캐시 한 번만 심는 경우, iframe 재적재가 오래된 값을 다시 쓰지 않는다.
     try { if(once&&localStorage.getItem('lt1696.initial-seeded')==='1') return; } catch {}
@@ -124,6 +126,8 @@ test('#1924 59번: 둘러보기와 설정 목록은 첫 화면 요청에서 빠�
           '^/api/account$': route => member
             ? route.fulfill({json: {ok: true, subject: 'visual-audit-fake', handle: 'fixture'}})
             : route.fulfill({status: 401, json: {ok: false}}),
+          // #788: 서비스 워커 등록 요청에는 프레임이 없다. 이 두 설치 자료만 별도로 통과시킨다.
+          '^/v41/(?:sw\\.js|manifest\\.webmanifest)$': route => route.continue(),
           '\\.(?:m?js|css)$': (route, url) => {
             const request = route.request();
             if (!request.serviceWorker() && !request.frame().parentFrame()) requested.add(url.pathname);
@@ -133,6 +137,11 @@ test('#1924 59번: 둘러보기와 설정 목록은 첫 화면 요청에서 빠�
       });
       try {
         await view.page.waitForLoadState('networkidle');
+        // 미리보기와 운영 모두 /v41/ 기준 경로의 설치 자료가 실제로 제공되어야 한다.
+        const installationStatus = await view.page.evaluate(async () => Promise.all(
+          ['/v41/sw.js', '/v41/manifest.webmanifest'].map(async url => (await fetch(url, {cache:'no-store'})).status)
+        ));
+        assert.deepEqual(installationStatus, [200, 200], '서비스 워커와 설치 설명 파일이 /v41/에서 정상 응답');
         const initial = [...requested].filter(url => deferred.has(url));
         assert.deepEqual(initial, [], (member ? '회원' : '손님') + ' 첫 화면의 요청');
         if (member) {
@@ -151,6 +160,7 @@ test('#1924 59번: 둘러보기와 설정 목록은 첫 화면 요청에서 빠�
           await view.page.locator('#community-panel[open]').waitFor();
           assert.ok([...explore].every(url => requested.has(url)), '둘러보기의 코드와 스타일을 받는다');
         }
+        assert.deepEqual(view.errors, [], '첫 화면 예기치 않은 스크립트 오류 0건');
       } finally {
         await close952(view);
       }
@@ -2968,4 +2978,46 @@ test('#1939 1번: 긴 트리 이름 칩 4개·순간 15개에서 모바일 목�
       } finally { await close952(h); }
     }
   } finally { await browser.close(); }
+});
+
+
+test('#2122 공개 트리 수를 받기 전에는 0을 표시하지 않고 숫자 줄 위치를 유지한다', { skip: REQUIRE952 ? false : skip952, timeout: 120000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({headless: true});
+  let releaseShares;
+  const pending = new Promise(resolve => { releaseShares = resolve; });
+  let h;
+  try {
+    h = await boot952(browser, {
+      member: true,
+      routes: {
+        '^/api/shares$': async route => {
+          await pending;
+          await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({shares: [{treeId:'t-public-1',status:'active'},{treeId:'t-public-2',status:'active'}]})
+          });
+        }
+      }
+    });
+    const publicValue = h.frame.locator('.home-count').filter({hasText:'내 공개 트리'}).locator('.home-count-value').last();
+    await publicValue.waitFor({state:'visible',timeout:10000});
+    const measure = el => {
+      const row = el.closest('.home-count-line').getBoundingClientRect();
+      return { value: el.textContent.trim(), x: row.x, y: row.y, width: row.width, height: row.height, right: el.getBoundingClientRect().right };
+    };
+    const { value: before, ...pendingPosition } = await publicValue.evaluate(measure);
+    assert.equal(before, '…', '공유 수를 받기 전에는 잘못된 0을 보이지 않는다');
+    releaseShares();
+    await h.frame.waitForFunction(() => [...document.querySelectorAll('#orbit')].some(node =>
+      [...node.shadowRoot?.querySelectorAll('.home-count-value') || []].some(el => el.textContent.trim()==='2')), null, {timeout:10000});
+    const { value: after, ...readyPosition } = await publicValue.evaluate(measure);
+    assert.equal(after, '2');
+    assert.deepEqual(readyPosition, pendingPosition, '수신 뒤 숫자 줄과 숫자의 오른쪽 끝이 같은 자리에 있다');
+  } finally {
+    releaseShares?.();
+    if (h) await close952(h);
+    await browser.close();
+  }
 });

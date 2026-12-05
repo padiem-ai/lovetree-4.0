@@ -16,7 +16,7 @@ import {createCommunityApi, ownerExploreUrl, publicOwnerHandle} from '../communi
 import {personHash} from '../person-route.mjs';
 import {visitEntryRoute} from '../selection-location.mjs';
 import {playVisitDoor,readVisitMoodSwitch} from '../visit-mood.mjs';
-import {readTry,clearTry,retryLastTry} from '../try-flags.mjs';
+import {readTry,clearTry,retryLastTry,hasTryNames} from '../try-flags.mjs';
 import {settleHeaderAuth} from './header-initial.mjs';
 // #1864: 설정의 '안 보기로 한 것' 목록.
 import {loadOnce,warmOnIntent} from './lazy-panel.mjs';
@@ -134,20 +134,9 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  // 로그아웃·빈 계정이면 이 입구 자체가 열리지 않는다(계정 메뉴는 로그인한 사람만 연다). 점 숫자가 0이면 점도 숨는다.
  // #1495: 둘러보기 소개 줄(화면 쪽)도 같은 창·같은 점 숫자로 보인다.
  // 설정을 누를 때만 회원의 숨김·팔로우 목록을 붙인다. 입구에 마우스나 초점이 닿으면 코드만 미리 받는다.
- const loadLists=loadOnce(()=>Promise.all([
-  import('./viewer-hide-settings.mjs'),
-  import('./blocked-settings.mjs'),
-  import('./follow-settings.mjs')
- ]));
+ const loadLists=loadOnce(()=>import('../record-settings-lists.mjs'));
  warmOnIntent($('account-open-settings'),loadLists);
- const mountLists=loadOnce(async()=>{
-  const [viewerHide,blocked,follow]=await loadLists();
-  return [
-   viewerHide.mountViewerHideSettings({$,notify}).paint,
-   blocked.mountBlockedSettings({$,notify}).reload,
-   follow.mountFollowSettings({$,notify}).reload
-  ];
- });
+ const mountLists=loadOnce(async()=> (await loadLists()).mountRecordSettingsLists({$,notify}));
  const myNewsMount=mountMyNews({$,showPanel:id=>panel(id),fetchNews:()=>myNewsApi.myNews(),fetchCount:()=>myNewsApi.myNewsUnread(),getTrees:()=>deps.model?.trees||[],onCount:count=>{dotState.news=Number(count)>0;paintAccountDots();},getLocalLines:()=>deps.discoverNewsLines?.()||[],localUnread:()=>deps.unseenDiscoverCount?.()||0,onLocalSeen:()=>deps.markDiscoverNewsSeen?.(),onDiscover:treeId=>deps.introduceTree?.(treeId),onOpenLine:({treeId,momentId,shareId,commentsShareId})=>{
   if(deps.model?.trees?.some(tree=>tree.id===treeId)){choose(treeId,momentId);show('track59-sketchbook.html');
    // #1929: 댓글 줄은 그 순간을 연 책 위에, 그 순간의 댓글을 읽고 지울 수 있는 댓글·반응 창을 함께 연다(방문 창과 같은 창).
@@ -245,7 +234,10 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
   const accountTry=$('account-try-toggle');
   if(accountTry)accountTry.onclick=()=>{
    // #2078 7번: 보던 화면과 주소를 지키고 시험 보기만 바꾼다. 로그아웃 위 줄이므로 로그아웃은 늘 마지막이다.
-   if(readTry(window).length)clearTry(window);else retryLastTry(window);
+   // #2117: 저장이 없는 새 브라우저에서는 기억한 이름이 없다 — 기본 시제품을 켠다. 켤 것이 없으면 그렇다고 알린다.
+   if(readTry(window).length)clearTry(window);
+   else if(!hasTryNames()){notify('지금은 켤 수 있는 시험 보기가 없어요.');closeAccountMenu();accountTry.blur();return;}
+   else retryLastTry(window);
    readVisitMoodSwitch(window);
    const on=readTry(window).length>0;
    accountTry.textContent=on?'시험 보기 켜짐 · 끄기':'시험 보기 꺼짐 · 켜기';
