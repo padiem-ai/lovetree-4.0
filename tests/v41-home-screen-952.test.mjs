@@ -3112,7 +3112,14 @@ test('#2176 처음 온 손님 출렁임 없음 — 안내는 첫 그림에 이�
 }, async () => {
   if (skip952) assert.fail(skip952);
   const PROBE = `(() => {
-    window.__ltProbe = { samples: [] };
+    window.__ltProbe = { samples: [], fonts: false };
+    // #2176: CI 리눅스에는 메트릭 보정 폴백이 없어 웹폰트가 바뀔 때 중심 높이가 1.4px까지 달라진다.
+    // 안내가 늦게 뜨는 출렁임과 섞이지 않도록, 글꼴이 자리 잡은 뒤의 표본만 높이 흔들림으로 잰다.
+    try {
+      document.fonts.ready.then(() => {
+        requestAnimationFrame(() => { window.__ltProbe.fonts = true; });
+      });
+    } catch {}
     const tick = () => {
       try {
         const host = document.getElementById('orbit');
@@ -3124,7 +3131,8 @@ test('#2176 처음 온 손님 출렁임 없음 — 안내는 첫 그림에 이�
           window.__ltProbe.samples.push({
             h: center ? center.getBoundingClientRect().height : null,
             y: r && (r.width || r.height) ? r.y : null,
-            guide: !!root.querySelector('#lt-first-home-guide')
+            guide: !!root.querySelector('#lt-first-home-guide'),
+            fonts: window.__ltProbe.fonts
           });
         }
       } catch {}
@@ -3157,7 +3165,12 @@ test('#2176 처음 온 손님 출렁임 없음 — 안내는 첫 그림에 이�
         const ys = probe.samples.map(s => s.y).filter(v => v != null);
         assert.ok(ys.length > 0, `${width}px: '+ 첫 순간 추가' 단추 자리를 잰다`);
         assert.ok(Math.max(...ys) - Math.min(...ys) <= 1, `${width}px: '+ 첫 순간 추가' 단추가 움직였다(${Math.min(...ys)}→${Math.max(...ys)})`);
-        const hs = probe.samples.map(s => s.h).filter(v => v != null);
+        // 웹폰트 교체(안내와 무관)로 잠깐 달라지는 높이는 빼고, 글꼴이 자리 잡은 뒤 중심 높이가 그대로인지 잰다.
+        await h.frame.waitForFunction(() => window.__ltProbe && window.__ltProbe.fonts, null, { timeout: 8000 }).catch(() => {});
+        await h.page.waitForTimeout(250);
+        const settled = await h.frame.evaluate(() => window.__ltProbe || { samples: [] });
+        const hs = settled.samples.filter(s => s.fonts && s.h != null).map(s => s.h);
+        assert.ok(hs.length >= 2, `${width}px: 글꼴이 자리 잡은 뒤 표본 ${hs.length}개`);
         assert.ok(Math.max(...hs) - Math.min(...hs) <= 1, `${width}px: 중심 높이가 흔들렸다(${Math.min(...hs)}→${Math.max(...hs)})`);
       } finally { await close952(h); }
     }
@@ -3173,6 +3186,12 @@ test('#2174 첫 방문 안내가 뜬 뒤 안내 단추와 주요 단추가 움�
   const server = await serve();
   const sampler = () => {
     window.__guideRows = [];
+    window.__guideFonts = false;
+    try {
+      document.fonts.ready.then(() => {
+        requestAnimationFrame(() => { window.__guideFonts = true; });
+      });
+    } catch {}
     const tick = () => {
       try {
         const sr = document.querySelector('#orbit')?.shadowRoot;
@@ -3181,7 +3200,7 @@ test('#2174 첫 방문 안내가 뜬 뒤 안내 단추와 주요 단추가 움�
           const close = g?.querySelector('button');
           const hero = sr.querySelector('.center .actions button');
           const top = (e) => (e ? Math.round(e.getBoundingClientRect().top * 10) / 10 : null);
-          const row = { guide: !!g, close: top(close), hero: top(hero) };
+          const row = { guide: !!g, close: top(close), hero: top(hero), fonts: !!window.__guideFonts };
           const last = window.__guideRows[window.__guideRows.length - 1];
           if (!last || JSON.stringify(last) !== JSON.stringify(row)) window.__guideRows.push(row);
         }
@@ -3202,9 +3221,12 @@ test('#2174 첫 방문 안내가 뜬 뒤 안내 단추와 주요 단추가 움�
       try {
         const {page,frame}=one;
         await frame.locator('#lt-first-home-guide').waitFor({state:'visible',timeout:15000});
-        await page.waitForTimeout(1200);
-        const rows=(await frame.evaluate(()=>window.__guideRows)).filter(r=>r.guide);
-        assert.ok(rows.length>0,tag+' 안내가 뜬 뒤 기록이 있다');
+        // 웹폰트 교체로 중심 무리가 잠깐 밀리는 것은 안내가 만든 움직임이 아니므로,
+        // 글꼴이 자리 잡은 뒤의 기록만 단추 움직임으로 잰다.
+        await frame.waitForFunction(() => window.__guideFonts, null, { timeout: 8000 }).catch(() => {});
+        await page.waitForTimeout(600);
+        const rows=(await frame.evaluate(()=>window.__guideRows)).filter(r=>r.guide&&r.fonts);
+        assert.ok(rows.length>0,tag+' 안내가 뜨고 글꼴이 자리 잡은 뒤 기록이 있다');
         const spread=key=>{const v=rows.map(r=>r[key]).filter(x=>x!==null);return Math.max(...v)-Math.min(...v)};
         assert.ok(spread('close')<=0.5,tag+' 안내 닫기 단추가 움직이지 않는다 '+JSON.stringify(rows));
         assert.ok(spread('hero')<=0.5,tag+' 주요 단추가 움직이지 않는다 '+JSON.stringify(rows));
