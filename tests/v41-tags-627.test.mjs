@@ -99,6 +99,18 @@ const TITLES = [
   ['BTS (\uBC29\uD0C4\uC18C\uB144\uB2E8) FIRE (\uBD88\uD0C0\uC624\uB974\uB124) Official MV', ['artist:BTS', 'song:FIRE']],
   ['BTS (\uBC29\uD0C4\uC18C\uB144\uB2E8) FIRE Official MV', ['artist:BTS', 'song:FIRE']],
   ['BTS (\uBC29\uD0C4\uC18C\uB144\uB2E8) FIRE @ M COUNTDOWN', ['artist:BTS', 'song:FIRE', 'stage:\uC5E0\uCE74\uC6B4\uD2B8\uB2E4\uC6B4']],
+  ['[MV] BTS(방탄소년단) _ FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[M/V] BTS(방탄소년단) _ FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[Special Video] BTS(방탄소년단) _ FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[MV] BTS(방탄소년단) - FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[M/V] BTS(방탄소년단) - FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[Special Video] BTS(방탄소년단) - FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[MV] BTS(방탄소년단) | FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[M/V] BTS(방탄소년단) | FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[Special Video] BTS(방탄소년단) | FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[MV] BTS (방탄소년단)_ FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[M/V] BTS(방탄소년단)-FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
+  ['[Special Video] BTS(방탄소년단)|FIRE (불타오르네)', ['artist:BTS', 'song:FIRE']],
   ['FIRE', [], 'No artist label is inferred from one uppercase word'],
   ['BLACKPINK - ‘Pink Venom’ M/V', ['artist:BLACKPINK', 'song:Pink Venom']],
   ['르세라핌(LE SSERAFIM) \'UNFORGIVEN (feat. Nile Rodgers)\' Official MV', ['artist:LE SSERAFIM', 'song:UNFORGIVEN (feat. Nile Rodgers)(너무 길다)'], '24자를 넘는 노래 제목은 너무 길다는 표시로 남긴다(조용히 버리지 않는다)'],
@@ -134,14 +146,46 @@ const TITLES = [
   ["ILLIT (아일릿) 'Magnetic' Stage @ FNS歌謡祭", ['artist:ILLIT', 'song:Magnetic', 'stage:FNS'], '방송 이름 FNS는 가수가 아니라 무대다'],
   ['[FNS歌謡祭] ILLIT (아일릿) - Almond Chocolate', ['artist:ILLIT', 'song:Almond Chocolate', 'stage:FNS'], '대괄호로 앞에 온 방송 이름도 가수로 제안하지 않는다'],
   ['#ILLIT #FNS 무대', ['artist:ILLIT', 'stage:FNS'], '해시태그로 홀로 선 방송 이름도 가수가 아니다'],
+  // 2026-12-05 공개 둘러보기·공개 트리에서 그대로 모은 실제 제목(운영 공개 읽기, 75개 중 20개).
+  // 함수 시험이 손님의 제목 모양을 다 담지 못해 곡명·방송 이름·편집 말이 가수로 새던 자리를 여기에 남긴다.
+  ["BTS (방탄소년단) '피 땀 눈물 (Blood Sweat & Tears)' Official MV", ['artist:BTS', 'song:피 땀 눈물'], '영문 제목과 한글 괄호 곡명이 함께 온 공식 뮤직비디오'],
+  ["[덕구직캠] 방탄소년단 직캠 '피 땀 눈물(Blood Sweat & Tears)' BTS Fancam ∣ 인기가요_20161016", ['artist:BTS', 'song:피 땀 눈물', 'stage:인기가요'], '직캠 크레딧 뒤에 홀로 선 가수 이름(BTS)은 그대로 잡는다'],
+  ['《Comeback Special》 BTS (방탄소년단) - Blood Sweat & Tears (피 땀 눈물) @인기가요 Inkigayo 20…', ['artist:BTS', 'song:Blood Sweat & Tears (피 땀 눈물)(너무 길다)', 'stage:인기가요'], '붙임표 뒤 곡명 덩어리 안의 낱말(Tears)을 멤버로 읽지 않는다'],
+  ["RIIZE 라이즈 'Bag Bad Back' MV", ['artist:RIIZE', 'song:Bag Bad Back'], '영문 가수 표기와 한글 별칭이 함께 온 뮤직비디오'],
+  ["[MPD직캠] 라이즈 직캠 8K 'Do your dance' (RIIZE FanCam) | @MCOUNTDOWN_2026.6.18", ['song:Do your dance', 'stage:엠카운트다운'], '직캠 크레딧 괄호는 채널 표시라 가수로 권하지 않는다(지금처럼)'],
+  ["[K-Choreo 8K] 라이즈 직캠 'Bag Bad Back' (RIIZE Choreography) @250523", ['song:Bag Bad Back'], '무용 채널 크레딧은 가수도 무대도 아니다'],
+  ["【2026 MMA】RIIZE (라이즈) 'Insomnia + Overdrive + Do your dance' 4K Fancam 직캠 | 멜론 …", ['artist:RIIZE', 'song:Insomnia + Overdrive + Do your dance(너무 길다)', 'stage:멜론뮤직어워드'], '앞머리 시상식 표시와 뒤 직캠 표시가 섞여도 가수·무대를 가른다'],
+  ['Billlie 빌리 Haruna 하루나 260712 Shorts14', [], '숫자로 끝나는 편집 표시(Shorts14)를 가수로 권하지 않는다'],
+  ['[쇼챔직캠 4K] Billlie HARUNA (빌리 하루나) - ZAP | Show Champion | EP.597 | 260513', ['artist:Billlie', 'member:HARUNA', 'stage:쇼챔피언'], '붙임표 뒤 구분선 앞 곡명(ZAP)을 가수로 권하지 않는다'],
+  ["[입덕직캠] 빌리 하루나 직캠 4K 'ZAP' (Billlie HARUNA FanCam) | @MCOUNTDOWN_2026.5.14", ['song:ZAP', 'stage:엠카운트다운'], '가수 이름이 직캠 크레딧 괄호 안에만 있으면 권하지 않는다'],
+  ['[캐치캠 4K] H1-KEY YEL ‘Unbelievable’ (하이키 옐 직캠) l SHOW K-POP l 261116', ['artist:H1-KEY', 'member:YEL', 'song:Unbelievable'], '따옴표 곡명 앞 두 낱말은 그룹·멤버로 가른다(가수 이름을 둘로 합치지 않는다)'],
+  ["261108 하츠투하츠 지우 직캠 (Hearts2Hearts JIWOO FanCam) 'RUDE!' @ 2026 KGMA #kpop", ['song:RUDE!', 'stage:KGMA'], '시상식 이름 KGMA는 가수가 아니라 무대다'],
+  ['음악중심 STYLE 무대. 이안 표정이 좋아서 담아 둠.', ['stage:음악중심'], '바로 뒤가 편집 말(무대)인 영문 낱말(STYLE)은 코너 이름이지 가수가 아니다'],
+  ['하츠투하츠 RUDE! 4K 직캠 — 무대 저장', ['song:RUDE'], '화질 표시(4K) 바로 앞 대문자 낱말은 곡명이다'],
+  ["261114 하츠투하츠 'Intro + 15-LOVE + RUDE!' 전체 직캠 (Hearts2Hearts FanCam) MMA", ['song:Intro + 15-LOVE + RUDE!(너무 길다)', 'stage:멜론뮤직어워드'], '여러 곡을 이은 직캠 제목에서도 무대는 방송 이름만 남긴다'],
+  ['261114 하츠투하츠 지우 15-LOVE 직캠 4K60p MMA Hearts2Hearts fancam', ['artist:Hearts2Hearts', 'stage:멜론뮤직어워드'], '붙인 붙임표(15-LOVE)는 곡명 덩어리로 보지 않는다 — 뒤의 가수를 잃지 않는다'],
+  ['RESCENE (리센느) - With | Show! MusicCore | MBC261107방송', ['artist:RESCENE', 'stage:음악중심'], '붙여 쓴 방송 이름(MusicCore)도 음악중심으로 읽고, 파이프로 이은 이름표는 노래로 단정하지 않는다'],
+  ['[쇼챔 원픽캠 4K] RESCENE MAY (리센느 메이) - 백화요란 (Inside Out) | Show Champion | EP.618 |…', ['artist:RESCENE', 'member:MAY', 'stage:쇼챔피언'], '곡명의 영문 표기(Inside Out)를 가수로 권하지 않는다'],
+  ["#MMA2026 🏆 It's Me💚 @MelonOfficial #멜론뮤직어워드 #ILLIT #아일릿", ['artist:ILLIT', 'stage:멜론뮤직어워드'], '시상식 표시(MelonOfficial)를 가수로 권하지 않는다'],
+  ["'아름다움' #미야오 #안나", ['song:아름다움'], '한글 가수 이름만 있는 제목은 지어내지 않는다(사전이 없다)'],
+  // 같은 75개를 다시 돌려 곡·무대 제안이 비거나 틀린 자리를 고친 2차(2026-12-05).
+  ['무대를 이리 잘했냐며 반응 터진 멜뮤 아일릿 잇츠미', ['stage:멜론뮤직어워드'], "줄임말 '멜뮤'도 멜론뮤직어워드로 읽는다(한글 가수 이름은 사전이 없어 가수로 권하지 않는다)"],
+  ['[미리보는 쇼챔직캠] 하나가 돼 EUNOIA💙 청순 그 자체 하루나😍 #Billlie #EUNOIA', ['artist:EUNOIA', 'stage:쇼챔피언'], "'쇼챔직캠'처럼 붙여 쓴 방송 이름도 무대로 읽는다(해시태그의 앨범 이름 EUNOIA는 남은 한계)"],
+  ["tripleS(트리플에스) LOVElution ‘Girls' Capitalism’ Official Dance Ver.", ['artist:tripleS', "song:Girls' Capitalism"], "따옴표 안 어퍼스트로피(Girls')에서 곡명을 자르지 않는다"],
+  ['Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)', ['song:Never Gonna Give You Up(너무 길다)'], '곡명 뒤 편집용 괄호((Official Video)·(4K Remaster))를 곡명에서 벗긴다'],
+  ['[1981] Bread & Butter (ブレッド&バター) - Bread & Butter Party (Full Album)', ['song:Bread & Butter Party'], "'(Full Album)' 같은 편집 괄호를 벗겨 24자 안의 곡명으로 만든다"],
+  ["'𝘊𝘢𝘶𝘴𝘦 𝘐 𝘥𝘰𝘯'𝘵 𝘤𝘢𝘳𝘦 🧊 #shorts", ["song:𝘊𝘢𝘶𝘴𝘦 𝘐 𝘥𝘰𝘯'𝘵 𝘤𝘢𝘳𝘦(너무 길다)"], '닫는 따옴표가 없는 제목에서도 낱말 속 어퍼스트로피 뒤를 곡명으로 이어 읽는다(24자를 넘으면 그대로 표시)'],
+  ['RESCENE (리센느) - With | Show! MusicCore | MBC261107방송', ['artist:RESCENE', 'stage:음악중심'], '파이프로 이은 무대 이름표(Show! MusicCore)는 실제 무대(음악중심)로 읽고, 노래로 단정하지 않는다'],
 ];
 
-test('제목 해석: 실제 제목 형태 31개에서 가수·멤버·노래·무대를 제안한다(제안일 뿐, 저장은 없다)', () => {
+test('제목 해석: 여러 영상 제목 형태에서 가수·멤버·노래·무대를 제안한다(제안일 뿐, 저장은 없다)', () => {
   assert.ok(TITLES.length >= 20, '실제 형태 20개 이상');
   for (const [title, expected, why] of TITLES) {
     const got = brief(suggestTagsFromTitle(title));
     assert.deepEqual(got, expected, why ? `${title} — ${why}` : title);
   }
+  // 이 제목에서 'artist:' 꼬리표는 RESCENE 하나뿐이다 — 곡명·방송 이름·편집 표시가 가수로 새지 않는다.
+  assert.deepEqual(brief(suggestTagsFromTitle('RESCENE (리센느) - With | Show! MusicCore | MBC261107방송')).filter((p) => p.startsWith('artist:')), ['artist:RESCENE'], '가수 꼬리표는 RESCENE 하나');
   // 무대 꼬리표에는 날짜 숫자가 섞이지 않는다(2차 규칙 — 방송 이름만 남긴다).
   for (const [title] of TITLES) {
     for (const p of suggestTagsFromTitle(title).proposals) {
@@ -150,6 +194,22 @@ test('제목 해석: 실제 제목 형태 31개에서 가수·멤버·노래·�
   }
   // 제안은 저장하지 않는다 — 이 모듈에는 저장·보내기 코드가 없다(파일에 persist·fetch·apply가 없다).
   const src = readFileSync(new URL('../public/v41/tags.mjs', import.meta.url), 'utf8');
+});
+
+test('모든 실제 제목에서 가수 제안은 곡명·무대 이름·편집 말이 아니다(2026-12-05 공개 제목 점검)', () => {
+  // 공개 제목 75개를 훑어 의심을 모았고, 그 가운데 되풀이된 자리(곡명·시상식·화질·직캠 표시가 가수로 새던 곳)를
+  // 위 표에 남겼다. 이 시험은 표 전체를 한 번 더 훑어 같은 자리가 다시 열리면 잡는다.
+  const EDIT_WORD = /^(?:MV|M\/V|직캠|팬캠|Fancam|4K|8K|Stage|Official|Video|Shorts|쇼츠|무대|리액션)$/i;
+  for (const [title] of TITLES) {
+    const { proposals } = suggestTagsFromTitle(title);
+    const songs = proposals.filter((p) => p.kindId === 'song').map((p) => tagKey(p.value));
+    const stages = proposals.filter((p) => p.kindId === 'stage').map((p) => tagKey(p.value));
+    for (const p of proposals.filter((p) => p.kindId === 'artist')) {
+      assert.ok(!songs.includes(tagKey(p.value)), `곡명을 가수로 권했다: ${p.value} (${title})`);
+      assert.ok(!stages.includes(tagKey(p.value)), `무대 이름을 가수로 권했다: ${p.value} (${title})`);
+      assert.ok(!EDIT_WORD.test(p.value), `편집 말을 가수로 권했다: ${p.value} (${title})`);
+    }
+  }
 });
 
 test('시상식·방송 이름에 붙은 연도는 가수로 제안하지 않는다(2026-11-16 하은 1회차 제보)', () => {

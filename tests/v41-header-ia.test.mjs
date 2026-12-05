@@ -703,6 +703,17 @@ test('계정 메뉴: 운영은 설정으로 이동·로그아웃 구분선·기�
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       await page.goto(`http://127.0.0.1:${port}/v41/`, { waitUntil: 'load' });
       await page.waitForTimeout(500);
+      // #2175: 계정 메뉴 모양은 창을 열 때 늦게 붙는다(account-menu.css). 이 시험은 흐름 밖에서 창을
+      // 직접 펼치므로, 앱이 여는 것과 같은 길(원본 template의 link를 복제해 붙이기)로 먼저 붙인다.
+      await page.evaluate(() => new Promise((resolve, reject) => {
+        const source = document.querySelector('#lt-account-menu-style-source');
+        const link = source?.content?.firstElementChild;
+        if (!link) return reject(new Error('계정 메뉴 스타일 원본이 없다'));
+        const clone = link.cloneNode();
+        clone.onload = () => resolve();
+        clone.onerror = () => reject(new Error('계정 메뉴 스타일을 받지 못했다'));
+        source.after(clone);
+      }));
       await page.evaluate(t => {
         if (t === 'garden') document.documentElement.setAttribute('data-lt-theme', 'garden');
         else document.documentElement.removeAttribute('data-lt-theme');

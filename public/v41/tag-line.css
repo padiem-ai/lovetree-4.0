@@ -71,3 +71,11 @@ button.lt-tag-chip:hover{border-color:var(--lt-gold-deep)}
 .tag-suggest-moment b{display:block;font-size:13px;margin-bottom:5px;overflow-wrap:anywhere}
 .tag-suggest-moment label{display:inline-flex;align-items:center;gap:5px;margin:2px 8px 2px 0;font-size:12px;color:var(--lt-pearl)}
 .tag-suggest-empty{font-size:12px;color:var(--lt-muted)}
+
+/* #2167: 보드 상세의 확정·추천 칩은 글자로 구분하고 두 테마에서 14px로 읽는다. */
+html[data-v41-screen=board] #detail .lt-tagline-name,
+html[data-v41-screen=board] #detail .lt-tag-chip{font-size:14px;line-height:1.4}
+html[data-v41-screen=board] #detail .lt-tagline-name{color:var(--lt-pearl)}
+html[data-lt-theme=garden][data-v41-screen=board] #detail .lt-tagline-name{color:var(--lt-ink)}
+html[data-v41-screen=board] #detail .lt-tag-chip{min-height:32px}
+html[data-v41-screen=board] #detail .lt-tag-chip-state{margin-left:6px;font-size:inherit;font-weight:700}
