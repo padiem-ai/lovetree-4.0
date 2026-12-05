@@ -605,8 +605,10 @@
     const SEL = ['.topbar', '.hero p', '.lt-screen-toolbar', '.lt-moment-picker', '.left-rail', '.mobile-ribbon', '#detail'],
       watched = new WeakSet();
     const check = (force = false) => {
+      // #2212: measureInsets는 이미 1px 단위 정수다 — 반올림해 견주면 0.5px 안쪽 변화가 묻혀
+      // 낡은 소수 상자가 그대로 남는다(같은 판을 두 번 열었을 때 점 자리가 어긋나던 까닭). 잰 값을 그대로 견준다.
       const i = measureInsets(),
-        k = [i.top, i.left, i.right, i.bottom].map(Math.round).join(',');
+        k = [i.top, i.left, i.right, i.bottom].join(',');
       if (k === seen) return;
       const first = !seen;
       seen = k;

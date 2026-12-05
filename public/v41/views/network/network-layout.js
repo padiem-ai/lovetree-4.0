@@ -11,6 +11,12 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
   // 창 크기가 바뀔 때만 잰다(가만히 있을 때는 아무것도 하지 않는다 — 유휴 rAF 0).
   // #517: 머리가 두 줄로 감기는 좁은 폭에서는 머리 아래에 순간 선택 패널·안내 문구가 오게 한다 —
   // 머리의 실제 아래 끝을 --lt-picker-top으로 CSS에 넘겨 패널(top)·안내 문구(top)가 도구 줄과 겹치지 않게 한다.
+  /* #2212: 판 상자(BOX)는 정수 픽셀 여백으로만 만든다. 안내 문구·머리의 아래 끝은 글꼴이 적용되는
+  시점에 따라 소수점 아래에서 0.3px 남짓 다르게 재어진다. 그 소수가 그대로 상자에 들어가면 같은 판을
+  '바로 바꿔서' 열었을 때와 '저장한 값을 읽어 처음' 열었을 때 점 자리가 0.27px 어긋나고 캔버스 픽셀도 달라진다.
+  덮는 도구를 확실히 비키는 쪽(올림)으로 1px 단위에 맞춰, 재는 시점이 달라도 같은 상자·같은 그림이 나오게 한다.
+  소수점 잡음(176.0000000001)을 177로 올리지 않도록 아주 작은 여유를 둔다. */
+  const wholePx = v => Math.ceil(v - 1e-6);
   function measureInsets() {
     const box = el => {
       if (!el) return null;
@@ -29,18 +35,18 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     /* #951 ①: 위 단추 줄 아래 작은 글자('순간 N · 이어진 선 N')가 앉을 자리(4px 아래·높이 16px + 2px 숨 = 22px)를 늘 비워 둔다.
     잰 글자 높이에 기대지 않는다 — 글자가 늦게 채워지면 그때마다 판 위 여백이 달라져 같은 판이 다르게 그려졌다.
     값은 순간 고르기 줄보다 먼저 정하고(그 줄이 그 자리에 서도록), 그 뒤에 재야 재는 값이 흔들리지 않는다. */
-    const pickerTop = (topbarBottom || 102) + 22;
-    document.documentElement.style.setProperty('--lt-picker-top', pickerTop.toFixed(0) + 'px');
+    const pickerTop = wholePx((topbarBottom || 102) + 22);
+    document.documentElement.style.setProperty('--lt-picker-top', pickerTop + 'px');
     /* #951 ⑤: 좁은 화면에서 상세 시트가 아래 묶음 단추 줄을 덮지 않게 그 줄 높이를 재어 넘긴다. */
     const sheetBase = !ribbonOnTop && bottom ? vh - bottom.top + 8 : 104;
     document.documentElement.style.setProperty(
       '--lt-sheet-bottom',
-      (sheetBase + toastSheetExtra).toFixed(0) + 'px'
+      wholePx(sheetBase + toastSheetExtra) + 'px'
     );
     /* #951 ⑥: 넓은 화면 묶음 카드·토스트는 아래 단추 줄 위에 앉는다 — 줄 위 끝(화면 아래에서부터의 높이)을 넘긴다. */
     document.documentElement.style.setProperty(
       '--lt-bottom-cover',
-      (!ribbonOnTop && bottom ? vh - bottom.top : 118).toFixed(0) + 'px'
+      wholePx(!ribbonOnTop && bottom ? vh - bottom.top : 118) + 'px'
     );
     /* #951 ⑤: 토스트가 보이는 동안 시트가 물러난 자리는 창 크기가 바뀌어도 유지한다. */ if (
       $('toast').classList.contains('show')
@@ -52,7 +58,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     /* 좁은 화면 상세 시트의 위 끝 — 순간 고르기 줄 아래에서 시작한다(줄과 겹치지 않게). */
     document.documentElement.style.setProperty(
       '--lt-sheet-top',
-      (picker ? pickerTop + picker.height + 8 : 190).toFixed(0) + 'px'
+      wholePx(picker ? pickerTop + picker.height + 8 : 190) + 'px'
     );
     const toolbar = box(document.querySelector('.lt-screen-toolbar'));
     /* #951 ⑤: 상세 판이 실제로 차지하는 오른쪽 영역만큼 지도를 비켜 낸다. */
@@ -63,17 +69,17 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     const tops = ['.topbar', '.hero p'].map(s => box(document.querySelector(s))).filter(Boolean);
     if (toolbar) tops.push(toolbar);
     if (ribbonOnTop) tops.push(bottom);
-    const topInset = Math.max(0, ...tops.map(r => r.bottom), picker ? pickerTop + picker.height + 4 : 0) +
+    const topInset = wholePx(Math.max(0, ...tops.map(r => r.bottom), picker ? pickerTop + picker.height + 4 : 0)) +
       (state.mobile ? 30 : 0);
-    const bottomInset = ribbonOnTop ? 0 : (bottom ? vh - bottom.top : 0);
+    const bottomInset = ribbonOnTop ? 0 : wholePx(bottom ? vh - bottom.top : 0);
     // #1249: 한 줄 도구로 줄어든 아래 여백을 보완해 지도 중심이 화면 아래로 쏠리지 않게 한다.
     // 짧은 화면에서도 실제 조작 줄과 겹치지 않는 범위에서만 배치 영역을 조정한다.
-    const balance = state.mobile ? Math.min(topInset - vh * .16, vh - topInset - 152) : 0;
+    const balance = state.mobile ? wholePx(Math.min(topInset - vh * .16, vh - topInset - 152)) : 0;
     return {
       top: topInset,
-      left: left ? left.right : 0,
-      right: Math.max(right ? vw - right.left : 0, detailLeft == null ? 0 : vw - detailLeft),
-      bottom: Math.max(bottomInset, balance)
+      left: wholePx(left ? left.right : 0),
+      right: wholePx(Math.max(right ? vw - right.left : 0, detailLeft == null ? 0 : vw - detailLeft)),
+      bottom: wholePx(Math.max(bottomInset, balance))
     };
   }
   function layoutNetwork() {
