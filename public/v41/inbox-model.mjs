@@ -4,6 +4,26 @@ import { displayTreeTitle } from './tree-name.mjs';
 
 export const INBOX_LABEL = '모아둔 순간';
 
+/**
+ * #2135: 숫자와 나란히 쓰는 짧은 이름("모아둔 순간 4"). 첫 화면 숫자·트리 고르기 행·책 머리·보드 제목이
+ * 모두 이 한 값을 쓴다(정리 창 제목 '모아둔 순간 정리'와 같은 낱말).
+ */
+export function inboxCountLabel(count) {
+  const n = Number(count);
+  return `${INBOX_LABEL} ${Number.isFinite(n) ? n : 0}`;
+}
+
+/**
+ * #2135: 정리 창 첫 줄. 숫자가 무엇을 세는지 화면 글자로 말해 준다.
+ * 모아둔 순간이면 아직 트리를 정하지 않고 쌓아 둔 순간이라는 것을 한 줄로 알린다.
+ */
+export function cleanupIntro({ inbox = false, count = 0 } = {}) {
+  const n = Number(count) || 0;
+  return inbox
+    ? `아직 트리를 정하지 않고 모아둔 순간 ${n}개 — 다른 트리로 옮기거나, 고른 순간만 골라 새 트리로 만들어요.`
+    : '이 트리의 순간을 다른 트리로 옮겨요. 원하는 순간을 더 골라 함께 옮길 수도 있어요.';
+}
+
 /** inbox 트리 판정. 모르는 값은 거짓(예시·공유 트리는 절대 inbox 아니다). */
 export function isInboxTree(tree) {
   return tree?.inbox === true;

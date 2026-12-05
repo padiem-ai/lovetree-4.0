@@ -2,8 +2,8 @@
 import {mountPrivateUpload} from "../private-upload.mjs";
 import {titleView, withoutAutoTitle} from "../book-usability.mjs";
 import {screens,screenForView,viewForFile,themedViewFor} from "./navigation.mjs";
-import {createPanels} from "./panels.mjs";
 import {createQuickAdd} from "./quick-add.mjs";
+import {warmWhenIdle} from "./lazy-panel.mjs";
 import {createWritePanel, readWriteTab, writeWriteTab, mountBookmarkEntry, mountEmptyBookmarkEntry} from "./write-panel.mjs";
 import {createQuickIntake} from "./quick-intake.mjs";
 import {shareDemoWanted} from "../quick-add.mjs";
@@ -77,7 +77,9 @@ export function createWritingRuntime(ctx){
     uploads=mountPrivateUpload({form:(0,ctx.$)('moment-form'),assets:(0,ctx.$)('account-assets'),getSubject:()=>ctx.source==='server'&&ctx.member?.snapshot().writable?ctx.member.snapshot().subject:null,getState:()=>ctx.member?.state(),onChange:()=>shellPanels.uploadsChanged(),onUseAsset:()=>(0,ctx.usePrivateAsset)()});
 
     // 순간 패널·편집기·책 정보는 shell/panels.mjs가 맡는다(#231 1-B③-2). 셸은 자기 상태를 읽기 함수로 넘긴다.
-    shellPanels=createPanels({
+    // #1924 59번 2차: 편집기 창 모듈은 누를 때 불러오고 한가할 때 미리 받는다 — 첫 화면 묶음에서 뺀다.
+    // 창이 열려 있을 때만 더러움 판정을 하므로(#380 4), 모듈이 안 불려졌을 때의 더러움은 '아니다'와 같다.
+    shellPanels=(0,ctx.lazyPanel)(()=>import('./panels.mjs').then(m=>m.createPanels({
       getCurrent:()=>ctx.current,
       $:ctx.$,
       getMember:()=>ctx.member,
@@ -101,7 +103,8 @@ export function createWritingRuntime(ctx){
       videoDup:shellVideoDup,
       // #1429: 사진 표지의 순간 추가→표지 지정 사이 재적재에서 관리 창이 닫히지 않게 붙잡는다.
       holdPanel:(id,on)=>ctx.shellDialogs.holdPanel(id,on)
-    });
+    })));
+    warmWhenIdle(()=>shellPanels.__warm());
 
     // #453 B: 탭을 보일 때(그리고 창을 여는 두 길 모두에서) 편집기 기준값을 다시 잡는다.
     shellWrite.setTabHook(tab=>shellPanels.onWriteTab(tab));
@@ -211,7 +214,7 @@ export function createWritingRuntime(ctx){
       describe:(url)=>globalThis.LTMedia?.describe?.(url),
     });
 
-    // #327 2부: 모아둔 순간 정리 창. #380 5번: 입구는 트리 ▾ 드롭다운의 '정리 전 N개 정리하기' 한 곳뿐이고,
+    // #327 2부: 모아둔 순간 정리 창. #380 5번: 입구는 트리 ▾ 드롭다운의 '모아둔 순간 N개 정리하기' 한 곳뿐이고,
     // 순간 상세의 '다른 트리로 옮기기'(lt41-move 메시지)는 그 순간을 옮기는 별개 동작으로 남는다.
     shellCleanup=(0,ctx.lazyPanel)(()=>import('./cleanup.mjs').then(m=>m.createCleanup({
       holdPanel:(id,on)=>ctx.shellDialogs.holdPanel(id,on),

@@ -72,10 +72,21 @@ export function createBootRuntime(ctx){
      void (0,ctx.loadExampleTree)().then(tree=>{if(ctx.source!=='server'&&ctx.source!=='share')(0,ctx.load)(null,'example',{}, {},tree);ctx.exampleInitializing=false;settleHomeTitleHint(false,0,localStorage);settleHeaderAuth(false);}).catch(()=>{ctx.exampleInitializing=false;settleHomeTitleHint(false,0,localStorage);settleHeaderAuth(false);});
     }
 
+    // #2200: 나가기 확인은 맨 위 문서 하나만 건다. 프레임도 따로 물으면 한 번의 이동에 확인 창이 둘 떠 브라우저가 막고 경고를 남긴다.
+    // 맨 위 문서는 자기 변경과 같은 출처 화면 프레임의 변경을 함께 보고 한 번만 묻는다. 프레임이 다른 출처이거나 읽을 수 없으면 무시한다.
+    const unsavedHere=()=>!!(ctx.member?.snapshot().dirty||(0,ctx.formDirty)()||(0,ctx.treeDirty)());
+    globalThis.__LT_FRAME_UNSAVED__=unsavedHere;
+    const framesUnsaved=()=>{
+     for(const f of (ctx.frames?.()||[])){
+      try{if(f.contentWindow?.__LT_FRAME_UNSAVED__?.())return true;}catch{}
+     }
+     return false;
+    };
     addEventListener('beforeunload',e=>{
+     if(window!==window.top)return;
      // #1907: 새 판으로 다시 불러오기는 쓰던 내용을 기기에 담은 뒤에만 나간다 — 나가기 확인을 띄우지 않는다.
      if(globalThis.LT41DeployRecovery?.leaving?.())return;
-     if(ctx.member?.snapshot().dirty||(0,ctx.formDirty)()||(0,ctx.treeDirty)()){e.preventDefault();e.returnValue='';}
+     if(unsavedHere()||framesUnsaved()){e.preventDefault();e.returnValue='';}
     });
 
     if(shouldLoadMemberRecords(location.search,document.cookie,location.hash)||ctx.shellIntake.pending())void (0,ctx.startMember)().catch(error=>(0,ctx.openFallbackShell)(error));

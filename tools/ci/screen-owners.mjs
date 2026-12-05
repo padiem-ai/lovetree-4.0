@@ -53,6 +53,10 @@ export const TEST_OWNERS = {
   "tests/v41-account-settings.test.mjs": [
     "explore/settings"
   ],
+  "tests/v41-account-menu-2078.test.mjs": [
+    "shell",
+    "explore/settings"
+  ],
   "tests/v41-auth-skin.test.mjs": [
     "shell"
   ],
@@ -173,7 +177,8 @@ export const TEST_OWNERS = {
     "board"
   ],
   "tests/v41-header-tabs-mobile.test.mjs": [
-    "shell"
+    "shell",
+    "shelf"
   ],
   "tests/v41-home-1010.test.mjs": [
     "home",

@@ -115,13 +115,16 @@ test('#1924 59번: 둘러보기와 설정 목록은 첫 화면 요청에서 빠�
   const explore = new Set([assetFor('community-panel.mjs'), '/v41/community.css']);
   const settings = new Set(['viewer-hide-settings', 'blocked-settings', 'follow-settings']
     .map(name => assetFor('shell/' + name + '.mjs')));
-  const deferred = new Set([...explore, ...settings]);
+  // #1924 59번 2차: 편집기(shell/panels.mjs)·개인 페이지(person-page.mjs) 묶음도 첫 화면 요청에서 빠진다 —
+  // 누를 때 불러오고 한가할 때 미리 받으므로, 미리 받기를 끈 이 시험에서는 첫 화면에서 받지 않는다.
+  const deferred = new Set([...explore, ...settings, assetFor('shell/panels.mjs'), assetFor('person-page.mjs')]);
   const browser = await chromium952.launch({headless: true});
   try {
     for (const member of [false, true]) {
       const requested = new Set();
       const view = await boot952(browser, {
         member,
+        initScript: () => { window.__LT_NO_IDLE_WARM__ = true; },
         routes: {
           '^/api/account$': route => member
             ? route.fulfill({json: {ok: true, subject: 'visual-audit-fake', handle: 'fixture'}})
@@ -164,6 +167,45 @@ test('#1924 59번: 둘러보기와 설정 목록은 첫 화면 요청에서 빠�
       } finally {
         await close952(view);
       }
+    }
+  } finally {
+    await closeAll(() => browser.close());
+  }
+});
+
+// #1924 59번 2차: 편집기 창 모듈(shell/panels.mjs)은 첫 화면 묶음에서 빠지고 한가할 때 미리 받는다(#2128 방식).
+// 미리 받기가 끝난 뒤 처음 누른 '자세한 추가'도 지금과 같이 열린다 — 첫 누름이 묶음을 기다리게 두지 않는다.
+test('#1924 59번: 편집기 묶음은 한가할 때 미리 받고 처음 누른 자세한 추가가 열린다', {
+  skip: REQUIRE952 ? false : '빌드 화면 검사에서 실행',
+  timeout: 90000
+}, async () => {
+  if (skip952) assert.fail(skip952);
+  const graph = JSON.parse(readFileSync(new URL('../dist/.vite/v41-module-graph.json', import.meta.url), 'utf8'));
+  const shellChunk = graph.find(entry => entry.modules.includes('public/v41/shell.mjs'));
+  assert.ok(shellChunk, '첫 화면 묶음을 찾는다');
+  for (const module of ['shell/panels.mjs', 'person-page.mjs']) {
+    const chunk = graph.find(entry => entry.modules.includes('public/v41/' + module));
+    assert.ok(chunk, module + ' 빌드 파일을 찾는다');
+    assert.notEqual(chunk.file, shellChunk.file, module + '은 첫 화면 묶음에서 빠진다');
+  }
+  const browser = await chromium952.launch({headless: true});
+  try {
+    const view = await boot952(browser, {
+      member: true,
+      routes: {
+        '^/api/account$': route => route.fulfill({json: {ok: true, subject: 'visual-audit-fake', handle: 'fixture'}})
+      }
+    });
+    try {
+      // 한가할 때 미리 받기: 그리기가 끝난 뒤 편집기·개인 페이지 묶음을 받는다.
+      await view.page.waitForFunction(() => ['panels-', 'person-page-'].some(name => performance.getEntriesByType('resource').some(entry => entry.name.includes(name))), null, {timeout: 15000});
+      // 처음 누름: 자세한 추가 탭이 편집기 묶음을 기다렸다가 지금과 같이 열린다.
+      await view.page.locator('#write-menu').click();
+      await view.page.locator('#write-panel[open]').waitFor();
+      await view.page.locator('#write-tab-detailed').click();
+      await view.page.locator('#moment-form').waitFor({state: 'visible', timeout: 10000});
+    } finally {
+      await close952(view);
     }
   } finally {
     await closeAll(() => browser.close());
@@ -619,10 +661,10 @@ test('#1087 카드 바꾸기·숫자 두 줄·숫자 누르기', { skip: REQUIRE
       assert.equal(await groups.count(), 3);
       for (const group of await groups.all()) assert.equal(await group.locator('.home-count-line').count(), 2, '단추마다 두 줄');
       const texts = await groups.evaluateAll(es => es.map(e => [...e.querySelectorAll('.home-count-line')].map(row => row.textContent.trim())));
-      assert.deepEqual(texts, [['순간 4', '정리 전 2'], ['모두의 트리 11', '모두의 순간 42'], ['내 트리 2', '내 공개 트리 1']], JSON.stringify(texts));
+      assert.deepEqual(texts, [['순간 4', '모아둔 순간 2'], ['모두의 트리 11', '모두의 순간 42'], ['내 트리 2', '내 공개 트리 1']], JSON.stringify(texts));
       const spoken = await groups.evaluateAll(es => es.map(e => [...e.querySelectorAll('.home-count button')].map(b => b.getAttribute('aria-label'))));
       assert.deepEqual(spoken, [
-        ['내 순간 4개 목록 열기', '정리 전 순간 2개 정리하기'],
+        ['내 순간 4개 목록 열기', '모아둔 순간 2개 정리하기'],
         ['모두의 트리 11개, 둘러보기 트리 보기로 이동', '모두의 순간 42개, 둘러보기 순간 보기로 이동'],
         ['내 트리 2개, 서재 전체 보기로 이동', '내 공개 트리 1개, 서재 공개만 보기로 이동']
       ], JSON.stringify(spoken));
@@ -647,7 +689,7 @@ test('#1087 카드 바꾸기·숫자 두 줄·숫자 누르기', { skip: REQUIRE
       await frame.locator('.orbit-dialog .index-list').waitFor({ state: 'visible', timeout: 5000 });
       await h.page.keyboard.press('Escape');
       await frame.locator('.orbit-dialog[open]').waitFor({ state: 'detached', timeout: 5000 });
-      await groups.nth(0).locator('.home-count button', { hasText: '정리 전 2' }).evaluate(el => el.click());
+      await groups.nth(0).locator('.home-count button', { hasText: '모아둔 순간 2' }).evaluate(el => el.click());
       await h.page.waitForFunction(() => window.__msgs1087.includes('lt41-cleanup'), null, { timeout: 5000 });
       await groups.nth(1).locator('.home-count button', { hasText: '모두의 트리 11' }).evaluate(el => el.click());
       await groups.nth(1).locator('.home-count button', { hasText: '모두의 순간 42' }).evaluate(el => el.click());
@@ -3010,8 +3052,11 @@ test('#2122 공개 트리 수를 받기 전에는 0을 표시하지 않고 숫�
     const { value: before, ...pendingPosition } = await publicValue.evaluate(measure);
     assert.equal(before, '…', '공유 수를 받기 전에는 잘못된 0을 보이지 않는다');
     releaseShares();
+    // #2122: '내 트리' 줄도 값이 2라 아무 값이나 2인지 보면 응답 전에 통과한다 — '내 공개 트리'가 든 줄의 값만 기다린다.
     await h.frame.waitForFunction(() => [...document.querySelectorAll('#orbit')].some(node =>
-      [...node.shadowRoot?.querySelectorAll('.home-count-value') || []].some(el => el.textContent.trim()==='2')), null, {timeout:10000});
+      [...node.shadowRoot?.querySelectorAll('.home-count-line') || []].some(row =>
+        (row.textContent || '').includes('내 공개 트리') &&
+        [...row.querySelectorAll('.home-count-value')].some(el => el.textContent.trim()==='2'))), null, {timeout:10000});
     const { value: after, ...readyPosition } = await publicValue.evaluate(measure);
     assert.equal(after, '2');
     assert.deepEqual(readyPosition, pendingPosition, '수신 뒤 숫자 줄과 숫자의 오른쪽 끝이 같은 자리에 있다');
