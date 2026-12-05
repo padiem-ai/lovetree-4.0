@@ -24,6 +24,8 @@ on:
       - 'src/moment-range.js'
       - 'src/stage-key.js'
       - 'tools/admin-role.mjs'
+      - 'tools/accounts-recent.mjs'
+      - 'public/v41/account-email-format.mjs'
       - 'package.json'
       - 'package-lock.json'
   workflow_dispatch:
