@@ -1,7 +1,9 @@
 import {copyPublicMoment} from '../moments-copy.mjs';
 import {closeDialog} from '../dialog-host.mjs';
 
-export function createCommunityMount(deps, {openSharePanel, displayTreeTitle, visitEntryRoute}) {
+export function createCommunityMount(deps, panelLinks) {
+  // 이어받은 연결(공유 판·들어갈 주소·트리 이름)은 여기서 받은 이름으로만 쓴다.
+  const {openSharePanel, displayTreeTitle, visitEntryRoute} = panelLinks;
   const {$, shareApi, getMember, getSource, getModel, setCurrent, choose, writeLocation, notify, journey} = deps;
   const getDateStyle = deps.getDateStyle || (() => 'dot');
   const openSettingsData = deps.openSettingsData || (() => {});

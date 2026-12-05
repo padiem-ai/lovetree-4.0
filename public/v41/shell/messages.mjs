@@ -12,7 +12,7 @@ export function createMessages(deps) {
   // 둘러보기 연결도 창 모듈과 함께 받는다. 열기 단추는 기존 화면 모듈이 바로 연결한다.
   const mountCommunity = deps.mountCommunity || (() => import('../community-panel.mjs').then(m => m.mountCommunity));
   const loadCommunity = () => Promise.all([mountCommunity(), import('./message-community.mjs')])
-    .then(([mount, {createCommunityMount}]) => createCommunityMount(deps, {openSharePanel, displayTreeTitle, visitEntryRoute}).bind(null, mount));
+    .then(([mount, community]) => community.createCommunityMount(deps, {openSharePanel, displayTreeTitle, visitEntryRoute}).bind(null, mount));
   if (deps.communityScreen?.connect) {
     deps.communityScreen.connect(loadCommunity, (mount, getShareContext) => mount(getShareContext), deps.notify);
   } else if (deps.mountCommunity) {
