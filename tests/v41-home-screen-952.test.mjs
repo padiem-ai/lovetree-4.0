@@ -1419,7 +1419,9 @@ test('#1437 pending center is text-free until confirmed response and reserves st
  if(skip952)assert.fail(skip952);
  const browser=await chromium952.launch({headless:true,args:['--disable-gpu']});
  const port=Number(process.env.LT_TEST_PORT||0);
-  const server=await serve({'/1437-harness.html':'<!doctype html><html><head><script>document.documentElement.dataset.ltAuthPhase="pending";</script></head><body data-member="out" style="margin:0"><iframe src="/v41/home.html" style="border:0;width:100vw;height:100vh"></iframe></body></html>'},{ port }),base='http://127.0.0.1:'+server.address().port;
+  // #2174: 이 시험은 처음 온 손님 화면이 아니다 — 중간 높이가 흔들리지 않는지 재는 자리다.
+  // 첫 방문 안내(흐름 안, 60px)가 끼면 높이가 달라지므로 '다시 온 손님'으로 연다(기준값은 그대로).
+  const server=await serve({'/1437-harness.html':'<!doctype html><html><head><script>document.documentElement.dataset.ltAuthPhase="pending";try{localStorage.setItem("lt41.homeFirstGuide.261205","1")}catch(e){}</script></head><body data-member="out" style="margin:0"><iframe src="/v41/home.html" style="border:0;width:100vw;height:100vh"></iframe></body></html>'},{ port }),base='http://127.0.0.1:'+server.address().port;
  const {mkdirSync}=await import('node:fs');const {join}=await import('node:path');
  const tree=tree952({subject:'시험 순간',count:3});
  try{
