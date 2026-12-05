@@ -3140,6 +3140,55 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
 });
 
+// #2174: 첫 방문 안내가 뜬 뒤 안내 칸 안의 '닫기'와 첫 화면 주요 단추가 움직이지 않는지 매 프레임 잰다(글꼴이 바뀌며 문장 줄 수가 달라지던 자리).
+test('#2174 첫 방문 안내가 뜬 뒤 안내 단추와 주요 단추가 움직이지 않는다, 390·1440 밤·정원', {
+  skip: REQUIRE952 ? false : skip952, timeout: 180000
+}, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({headless:true});
+  const server = await serve();
+  const sampler = () => {
+    window.__guideRows = [];
+    const tick = () => {
+      try {
+        const sr = document.querySelector('#orbit')?.shadowRoot;
+        if (sr && window.__guideRows.length < 400) {
+          const g = sr.querySelector('#lt-first-home-guide');
+          const close = g?.querySelector('button');
+          const hero = sr.querySelector('.center .actions button');
+          const top = (e) => (e ? Math.round(e.getBoundingClientRect().top * 10) / 10 : null);
+          const row = { guide: !!g, close: top(close), hero: top(hero) };
+          const last = window.__guideRows[window.__guideRows.length - 1];
+          if (!last || JSON.stringify(last) !== JSON.stringify(row)) window.__guideRows.push(row);
+        }
+      } catch {}
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  };
+  try {
+    for (const width of [390,1440]) for (const theme of ['night','garden']) {
+      const tag = width+' '+theme+' 처음 온 손님';
+      const one = await boot952(browser, {
+        width,member:false,server,
+        initStorage:{'lt41.theme':theme},
+        initScript:sampler,
+        routes:{'^/api/account$':route=>route.fulfill({status:401,json:{ok:false}})}
+      });
+      try {
+        const {page,frame}=one;
+        await frame.locator('#lt-first-home-guide').waitFor({state:'visible',timeout:15000});
+        await page.waitForTimeout(1200);
+        const rows=(await frame.evaluate(()=>window.__guideRows)).filter(r=>r.guide);
+        assert.ok(rows.length>0,tag+' 안내가 뜬 뒤 기록이 있다');
+        const spread=key=>{const v=rows.map(r=>r[key]).filter(x=>x!==null);return Math.max(...v)-Math.min(...v)};
+        assert.ok(spread('close')<=0.5,tag+' 안내 닫기 단추가 움직이지 않는다 '+JSON.stringify(rows));
+        assert.ok(spread('hero')<=0.5,tag+' 주요 단추가 움직이지 않는다 '+JSON.stringify(rows));
+      }finally{await close952(one)}
+    }
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
+});
+
 test('#2122 공개 트리 수를 받기 전에는 0을 표시하지 않고 숫자 줄 위치를 유지한다', { skip: REQUIRE952 ? false : skip952, timeout: 120000 }, async () => {
   if (skip952) assert.fail(skip952);
   const browser = await chromium952.launch({headless: true});
