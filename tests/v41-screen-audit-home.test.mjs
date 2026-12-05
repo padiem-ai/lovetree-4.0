@@ -273,7 +273,8 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
   try {
     for (const [width, height] of [[390,844],[844,390],[1440,900]]) for (const theme of ['night','garden']) {
       const tag = `${width}x${height}/${theme}`;
-      const { ctx, page } = await openShellState(browser, origin, { kind: 'guest', screen: 'home', width, height, theme });
+      // #2174: 첫 방문 안내가 뜨는 방문에는 새 소식 카드가 없다(그게 새 기준이다) — 위 기준값은 카드가 있는 다시 온 손님 화면을 잰다.
+      const { ctx, page } = await openShellState(browser, origin, { kind: 'guest', screen: 'home', width, height, theme, returning: true });
       try {
         const got = await page.evaluate(() => {
           const rect = e => { if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(v => Math.round(v * 10) / 10); };

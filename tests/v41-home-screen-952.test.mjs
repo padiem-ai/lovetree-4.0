@@ -2993,6 +2993,32 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
       try {
         const {page,frame}=one;
         const guide=frame.locator('#lt-first-home-guide');
+        if(member){
+          // #2174: 첫 방문 안내는 손님에게만 보인다 — 회원 첫 방문에는 안내 0개, 안내 열쇠도 적지 않는다.
+          await page.waitForFunction(()=>document.body.dataset.member==='in',null,{timeout:15000});
+          await page.waitForTimeout(600);
+          assert.equal(await guide.count(),0,tag+' 회원 첫 방문 안내 0개');
+          assert.equal(await frame.evaluate(()=>localStorage.getItem('lt41.homeFirstGuide.261205')),null,tag+' 회원은 안내 열쇠도 적지 않음');
+          assert.equal(await page.locator('#updates-card').isVisible(),true,tag+' 회원 새 소식 카드는 그대로');
+          const boxesM=await page.evaluate(()=>{
+            const f=document.getElementById('view'),sr=f?.contentDocument?.querySelector('#orbit')?.shadowRoot,fr=f.getBoundingClientRect();
+            const inFrame=sel=>[...(sr?.querySelectorAll(sel)||[])].filter(e=>e.getClientRects().length).map(e=>{const b=e.getBoundingClientRect();return{l:b.left+fr.left,t:b.top+fr.top,r:b.right+fr.left,b:b.bottom+fr.top}});
+            const card=document.getElementById('updates-card');
+            return {guide:inFrame('#lt-first-home-guide'),hero:inFrame('.center .actions button, .app button.subtleBtn'),media:inFrame('.card.video,.recent-card,.recent-media'),card:card&&card.getClientRects().length?(b=>({l:b.left,t:b.top,r:b.right,b:b.bottom}))(card.getBoundingClientRect()):null};
+          });
+          const hitM=(a,z)=>Math.max(0,Math.min(a.r,z.r)-Math.max(a.l,z.l))*Math.max(0,Math.min(a.b,z.b)-Math.max(a.t,z.t));
+          const guideOverlap=boxesM.guide.reduce((n,g)=>n+[...boxesM.hero,...boxesM.media,...(boxesM.card?[boxesM.card]:[])].reduce((m,z)=>m+hitM(g,z),0),0);
+          assert.equal(boxesM.guide.length,0,tag+' 회원 첫 방문 안내 상자 0개');
+          assert.equal(guideOverlap,0,tag+' 회원 첫 방문 안내 겹침');
+          if(width===1440&&await page.locator('#account-avatar').isVisible()){
+            await page.locator('#account-avatar').click();
+            assert.equal(await page.locator('#account-popover #account-feedback').isVisible(),true,tag+' account feedback menu');
+          }else{
+            await page.locator('#mobile-more').click();
+            assert.equal(await page.locator('#header-overflow').getByRole('menuitem',{name:'의견 보내기'}).count(),1,tag+' mobile feedback menu');
+          }
+          continue;
+        }
         await guide.waitFor({state:'visible',timeout:15000});
         const message=await guide.locator('.lt-first-guide-copy').textContent();
         assert.equal(message,'좋아하는 무대를 담고 → 트리로 묶어 → 책·지도로 다시 보세요',tag);
