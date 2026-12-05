@@ -59,7 +59,7 @@ test('#2151 직접 연결한 127.0.0.1 요청만 DB 확인 후 200', async t => 
   });
   let afterCount = 0;
   const port = await serve(t, handler, () => { afterCount += 1; });
-  assert.deepEqual(await send(port), { status: 200, body: { ok: true, db: true } });
+  assert.deepEqual(await send(port), { status: 200, body: { ok: true, db: true, status: 'ok' } });
   assert.deepEqual(calls.sql, [{ text: 'SELECT 1', query_timeout: HEALTHZ_DB_TIMEOUT_MS }]);
   assert.equal(calls.protected, 0, '프록시 증명 검사에 들어가지 않음');
   assert.equal(afterCount, 0, '감시 요청으로 응답 뒤 작업을 예약하지 않음');
@@ -118,12 +118,38 @@ test('#2151 DB 조회 오류와 지연 시 자료 없이 503, 지연은 2초 미
     query: () => mode === 'error' ? Promise.reject(new Error('fake DB failure')) : new Promise(() => {})
   });
   const port = await serve(t, handler);
-  assert.deepEqual(await send(port), { status: 503, body: { ok: false } });
+  assert.deepEqual(await send(port), { status: 503, body: { ok: false, status: 'fail' } });
   mode = 'delay';
   const begin = performance.now();
-  assert.deepEqual(await send(port), { status: 503, body: { ok: false } });
+  assert.deepEqual(await send(port), { status: 503, body: { ok: false, status: 'fail' } });
   const elapsed = performance.now() - begin;
   assert.ok(elapsed < 2_000, '감시 요청 2초 제한: ' + elapsed.toFixed(0) + 'ms');
+  assert.equal(calls.protected, 0);
+});
+
+test('#2151 감시 응답의 status는 DB 확인 결과에 따라 ok 또는 fail', async t => {
+  const calls = { protected: 0 };
+  let mode = 'ok';
+  const handler = withLocalHealthz(protectedHandler(calls), {
+    query: async () => {
+      if (mode === 'ok') return { rows: [{ '?column?': 1 }] };
+      if (mode === 'error') throw new Error('fake DB failure');
+      return new Promise(() => {});
+    }
+  });
+  const port = await serve(t, handler);
+  const ok = await send(port);
+  assert.equal(ok.body.status, 'ok');
+  mode = 'error';
+  const failed = await send(port);
+  assert.equal(failed.status, 503);
+  assert.equal(failed.body.status, 'fail');
+  mode = 'delay';
+  const timedOut = await send(port);
+  assert.equal(timedOut.status, 503);
+  assert.equal(timedOut.body.status, 'fail');
+  const blocked = await send(port, { headers: { via: '1.1 proxy' } });
+  assert.deepEqual(blocked, { status: 403, body: { ok: false } }, '프록시 머리글은 status 없이 막힘');
   assert.equal(calls.protected, 0);
 });
 
