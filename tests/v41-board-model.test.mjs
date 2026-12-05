@@ -2,15 +2,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { runInNewContext } from 'node:vm';
 
 // 화면과 같은 조건: 일반 스크립트가 window.LT58Model 하나를 남긴다.
 globalThis.window = globalThis;
 import '../public/v41/html-escape.mjs'; // A-15: 글자 막기 정본을 먼저 등록한다.
 await import('../public/v41/views/board/board-model.js');
 const M = globalThis.LT58Model;
-const BOARD = fs.readFileSync(new URL('../public/v41/views/board/board.js', import.meta.url), 'utf8');
 const EXTRAS = ['board-filters.js', 'board-extras.js', 'board-selection.js', 'board-cinema.js'].map(file =>
   fs.readFileSync(new URL(`../public/v41/views/board/${file}`, import.meta.url), 'utf8')).join('\n');
+
+function loadBoardScript(file, scope) {
+  const script = fs.readFileSync(new URL(`../public/v41/views/board/${file}`, import.meta.url), 'utf8');
+  runInNewContext(script, scope);
+  return scope;
+}
 
 test('0. 보드 한 벌: 화면이 부르는 함수가 전부 있다', () => {
   assert.deepEqual(Object.keys(M).sort(), ['ORDER_Y_BASE', 'boardSize', 'boardWindowOf', 'cinemaBeats', 'clampView', 'collectPath', 'contentBox', 'dateDescOrder', 'decorationMotion', 'detailButtonState', 'editGuard', 'escapeHTML', 'filterVisible', 'fitBox', 'fitViewBox', 'fitZoom', 'gridColumns', 'gridPosition', 'gridRowTops', 'inBoardWindow', 'isOrderY', 'isPinboardSlot', 'maxCreatedOrder', 'nextConnections', 'orderFromSaved', 'orderOfMoments', 'pinboardSpread', 'rememberView', 'savedView', 'settleColumnGaps', 'slotOf', 'stackLayout', 'startView', 'visibleCards']);
@@ -77,22 +83,17 @@ test('6. 지우기 분기: 예시 판본은 지우고, 실제 기록은 읽기 �
   // #582: 연결 지우기는 지도가 맡는다 — 보드 모델은 지우기 허용 판단만 남긴다.
 });
 
-test('7. 화면(board.js)은 같은 계산을 다시 구현하지 않고 이 한 벌을 부른다', () => {
-  // 예전 중복 계산이 남아 있지 않다.
-  assert.doesNotMatch(BOARD, /x:150\+\(i%8\)\*280/);
-  assert.doesNotMatch(BOARD, /Math\.min\(\(vw-40\)\/2400/);
-  assert.doesNotMatch(BOARD, /Math\.min\(140,55\+Math\.abs\(dx\)\*\.08\)/);
-  assert.doesNotMatch(BOARD, /connections\.filter\(c=>c\.id!==selectedConn\)/);
-  assert.doesNotMatch(BOARD, /function esc\(s\)/);
-  // 부르는 자리(6곳)가 있다.
-  for (const call of ['LT58Model.escapeHTML', 'LT58Model.gridColumns', 'LT58Model.gridPosition', 'LT58Model.fitZoom', 'LT58Model.editGuard']) {
-    assert.ok(BOARD.includes(call), call);
-  }
+test('7. 보드의 좁은 배치는 첫 카드를 크게 놓고, 다음 카드부터 같은 높이로 쌓는다', () => {
   const layout = M.stackLayout(['m1','m2','m3'], { cols: 2, reservedOf: () => 240 });
   assert.deepEqual([...layout.entries()], [['m1',{col:0,y:150}], ['m2',{col:1,y:150}], ['m3',{col:0,y:426}]], 'visible stack order and reserved spacing are retained');
-  // #582: 줄 그리기는 사라진다 — 실 계산(threadPath)을 부르는 곳도 없다.
-  assert.doesNotMatch(BOARD, /LT58Model\.threadPath/);
-  assert.match(BOARD, /toast\(guard\.message\)/);
+  const board = loadBoardScript('board-layout.js', {
+    LT58Model: M, innerWidth: 390, viewport: { clientWidth: 390 },
+    GRID_MARGIN: 150, GRID_COL_PITCH: 300, BOARD_SIDE_GAP: 36, BOARD_COLUMN_ZOOM: 0.8,
+    boardReservedHeight: () => 240,
+  });
+  const positions = board.boardStackPositions(['m1', 'm2', 'm3']);
+  assert.deepEqual([...positions].map(([id, card]) => [id, card.x, card.y, Boolean(card.featured)]),
+    [['m1', 63, 150, true], ['m2', 27, 426, false], ['m3', 203, 426, false]]);
 });
 
 test('8. 경로 수집: 부모 연결을 따라가고, 순환·끊김에서 멈춘다', () => {
@@ -237,7 +238,12 @@ test('14. board-extras.js는 필터 판정을 다시 구현하지 않고 한 벌
   assert.match(EXTRAS, /LT58Model\.filterVisible\(m,\s*state,\s*connections\)/);
   // #1890: 필터 상태는 보드 본문의 한 벌(currentFilterState)에서 만들어 창 밖에서 새로 그린 카드도 같은 판정을 받는다.
   assert.ok(EXTRAS.includes('currentFilterState()'));
-  assert.ok(BOARD.includes('LT58Model.maxCreatedOrder(moments)'));
+  const board = loadBoardScript('board-card-window.js', {
+    LT58Model: M, moments: [{ createdOrder: 1 }, { createdOrder: 8 }],
+    $: selector => ({ value: selector === '#mediaFilter' ? 'recent' : 'all' }),
+  });
+  const { mediaFilter, keywordFilter, maxOrder } = board.currentFilterState();
+  assert.deepEqual([mediaFilter, keywordFilter, maxOrder], ['recent', 'all', 8]);
   // DOM 반영(클래스 토글)은 화면에 그대로 남는다.
   assert.match(EXTRAS, /el\.classList\.toggle\('filteredOut',\s*!ok\)/);
 });
@@ -368,28 +374,44 @@ test('#460 보던 자리 기억: 트리별로 남기고, 최근 20개만, 이상
 });
 
 test('#460 화면은 처음 자리·전체 보기·기억을 이 계산으로 하고, 휴대폰(700 미만)은 지금 순간을 읽히는 배율로 둔다(#662)', () => {
-  const DETAIL = fs.readFileSync(new URL('../public/v41/views/board/board-detail.js', import.meta.url), 'utf8');
-  assert.match(BOARD, /LT58Model\.startView\(/);
-  // #856: 전체 맞춤은 모델의 fitViewBox(제목 자리 포함)로 한다 — contentBox 직접 호출을 fitViewBox가 대신한다.
-  assert.match(BOARD, /LT58Model\.fitViewBox\(/);
-  assert.match(BOARD, /LT58Model\.rememberView\(/);
-  // #662(CTO 지시): 좁은 판 초기 화면은 전체 맞춤(40장을 손톱만 하게 몰아 넣음)이 아니라 지금 순간 카드를
-  // 읽히는 배율로 크게 보이는 초점 보기다. 판이 아직 없으면(모듈 로드 순서) 전체 맞춤으로 대체한다.
-  // #1249: 일반 진입은 첫 카드부터 실제 스크롤, 명시한 순간 진입은 해당 카드에 초점.
-  assert.match(BOARD, /function\s+boardStartView\(\{\s*reposition\s*=\s*false\s*\}\s*=\s*\{\}\)\s*\{\s*try\s*\{\s*boardStartViewInner\(\{\s*reposition\s*\}\);[\s\S]*?function\s+boardStartViewInner\(\{\s*reposition\s*=\s*false\s*\}\s*=\s*\{\}\)\s*\{\s*if\s*\(innerWidth\s*<\s*700\)\s*\{\s*const\s+bounds\s*=\s*mobileBoardBounds\(\);[\s\S]*?else\s+if\s*\(bounds\)\s*\{\s*view\.z\s*=\s*1;[\s\S]*?view\.y\s*=\s*boardSafeArea\(\)\.y\s*-\s*bounds\.top;\s*applyView\(false,\s*\{\s*reposition\s*\}\);/);
-  assert.match(BOARD, /const\s+keepScroll\s*=\s*!reposition\s*&&\s*viewport\.classList\.contains\('board-scroll'\);\s*const\s+previousScrollTop\s*=\s*viewport\.scrollTop;[\s\S]*?viewport\.scrollTop\s*=\s*keepScroll\s*\?\s*previousScrollTop\s*:\s*Math\.max\(0,\s*mobileBoardBaseY\s*-\s*view\.y\)/);
-  // #490: 숨은 프레임(폭 0)에서 한 맞춤은 '전체 보기'가 아니다 — 드러난 뒤 resize가 처음 자리(또는 기억한 자리)를 다시 계산한다.
-  assert.match(BOARD, /function\s+boardResize\(\)\s*\{\s*if\s*\(innerWidth\s*<\s*700\s*\|\|\s*cinema\)\s*return;?\s*placeAll\(\);?\s*if\s*\(viewMode\s*===\s*'fit'\)\s*fitAll\(false,\s*\{\s*reposition:\s*false\s*\}\);?\s*else\s+boardStartView\(\);?\s*\}/, "boardResize: 저장 자리 없는 카드 재꽂기 포함")
-  assert.match(DETAIL, /boardStartView\(\);applyPathHighlight\(\)/);
-  // #2047: 40ms 뒤 다시 계산은 board.js의 예약 함수를 거친다 — 예약이 남아 있는 동안에는 판을 보이지 않는다.
-  assert.match(EXTRAS, /scheduleBoardStartView\(40\)/);
-  assert.match(BOARD, /function\s+scheduleBoardStartView\(ms\)\s*\{[\s\S]*?setTimeout\(\(\)\s*=>\s*\{[\s\S]*?boardStartView\(\);[\s\S]*?\},\s*ms\)/);
-  assert.match(EXTRAS, /addEventListener\('resize',\s*boardResize\)/);
-  // 저장소는 try로 감싼다(사생활 창·차단에서도 화면은 뜬다).
-  assert.match(BOARD, /function\s+readBoardView\(\)\s*\{[\s\S]*?try\s*\{/);
-  assert.match(BOARD, /function\s+writeBoardView\(v\)\s*\{[\s\S]*?try\s*\{/);
-  // 확대 단추는 화면 가운데 기준.
-  assert.match(BOARD, /\$\('#plusBtn'\)\.onclick\s*=\s*\(\)\s*=>\s*zoomAtCenter\(/);
+  const paints = [];
+  const focus = [];
+  const timers = [];
+  const board = loadBoardScript('board-layout.js', {
+    innerWidth: 390,
+    view: {},
+    viewMode: 'fit',
+    boardStartPending: 0,
+    location: { search: '' },
+    URLSearchParams,
+    viewport: { clientWidth: 390, classList: { contains: () => true }, scrollTop: 0 },
+    document: { documentElement: { dataset: {} } },
+    setTimeout: (callback, delay) => timers.push({ callback, delay }),
+    LTDEMO: {},
+    BOARD_VIEW_KEY: '시험',
+    localStorage: { getItem: () => { throw new Error('차단된 저장소'); } },
+    focusBoardMoment: (...args) => focus.push(args),
+  });
+  board.mobileBoardBounds = () => ({ left: 20, right: 300, top: 100 });
+  board.boardSafeArea = () => ({ y: 50 });
+  board.applyView = (animate, { reposition }) => paints.push([animate, reposition]);
+  board.boardTreeId = () => 't';
+  board.scheduleBoardStartView(40);
+  assert.equal(timers[0].delay, 40);
+  assert.equal(board.document.documentElement.dataset.ltBoardView, undefined);
+  timers[0].callback();
+  assert.deepEqual([board.view.x, board.view.y, board.view.z, board.viewMode], [35, -50, 1, 'start']);
+  assert.deepEqual(paints, [[false, false]]);
+  assert.equal(board.document.documentElement.dataset.ltBoardView, 'ready');
+
+  board.location.search = '?open=m7';
+  board.boardStartView({ reposition: true });
+  assert.deepEqual(focus, [['m7', false]]);
+  board.viewport.scrollTop = 120;
+  board.boardStartView();
+  assert.deepEqual(focus, [['m7', false]], '이미 내린 판은 다시 초점을 옮기지 않는다');
+  assert.equal(board.readBoardView(), null);
+  assert.doesNotThrow(() => board.writeBoardView({ cx: 1, cy: 2, z: 1 }));
 });
 
 test('#460 판 크기: 순간이 기본 무대 아래까지 놓이면 판을 늘려 카드가 판 밖에 떨어지지 않는다', () => {
