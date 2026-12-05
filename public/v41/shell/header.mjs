@@ -347,7 +347,8 @@ async function openAccountMenu(via='keyboard'){
  }
  if(!owned)return;
  const pop=$('account-popover');
- if(!pop.hidden||accountMenuOpening){closeAccountMenu();return;}
+ if(accountMenuOpening)return; // #2175: 펼치는 동안 다시 누르는 것은 닫기가 아니라 기다림이다 — 두 번 누르면 창이 열리지 않는 일이 생겼다.
+ if(!pop.hidden){closeAccountMenu();return;}
  const loadingStyle=loadAccountMenuStyle();
  if(loadingStyle){
   const hash=location.hash;
