@@ -179,6 +179,12 @@ test('#1611 화면별 선택 수는 줄이고 공통 잡(A~D)만 모든 화면�
     ['public/v41/views/book/book.css',14],
     ['public/v41/views/shelf/shelf-views.mjs',10],
     ['public/v41/views/network/network.js',12],
+    ['public/v41/views/network/network-render.js',12],
+    ['public/v41/views/network/network-layout.js',12],
+    ['public/v41/views/network/network-detail.js',12],
+    ['public/v41/views/network/network-selection.js',12],
+    ['public/v41/views/network/network-input.js',12],
+    ['public/v41/views/network/network-playback.js',12],
     ['public/v41/shell.css',17],
     ['docs/a.md',0]
   ];
