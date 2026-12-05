@@ -150,7 +150,7 @@ html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open
     border-radius:0;
     background:transparent;
   }
-  .shelf-open-label{
+  html[data-v41-screen=shelf] .shelf-controls .shelf-open-label{
     display:flex;
     align-items:center;
     padding-inline-end:2px;
@@ -158,6 +158,12 @@ html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open
     font:600 12px var(--lt-ui);
     white-space:nowrap;
   }
+  /* #2047와 같은 방법: UI 글꼴(Pretendard Variable)은 font-display:swap이라 첫 그림 뒤에 올 수 있고,
+     그 전에는 대체 글꼴로 그려져 글자가 조금 넓다. 글꼴이 바뀌는 순간 '책 열기' 글자·'공개만'·열기 단추가 좁아지면
+     같은 줄의 단추들이 함께 밀려 덜컹임(CLS)이 생긴다. 값은 UI 글꼴로 그린 마지막 폭이라 다 그려진 모양은 그대로다. */
+  html[data-v41-screen=shelf] .shelf-controls .shelf-open-label{width:34.69px;box-sizing:border-box}
+  html[data-v41-screen=shelf] .shelf-controls .shelf-filter-inline>button:last-child{width:49.72px}
+  html[data-v41-screen=shelf] .shelf-controls .shelf-open-choice>button{width:78px}
   html[data-v41-screen=shelf] .shelf-controls .shelf-open-choice>button{
     border-radius:var(--lt-r-card);
     border-color:var(--lt-role-border);
