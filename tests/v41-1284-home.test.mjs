@@ -52,7 +52,8 @@ async function open({width,height=width===390?844:900,theme,scene,member=true,fu
  await page.route('**/i.ytimg.com/**',route=>route.fulfill({status:200,contentType:'image/svg+xml',
   body:'<svg xmlns="http://www.w3.org/2000/svg" width="'+thumbWidth+'" height="'+thumbHeight+'"><rect width="100%" height="100%" fill="#a54165"/></svg>'}));
  await page.route('**/youtube-nocookie.com/**',route=>route.fulfill({status:200,contentType:'text/html',body:'<title>YouTube video</title>'}));
- await page.addInitScript(t=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.video-consent','1');},theme);
+ // #2174: 처음 온 손님(첫 방문 안내가 뜨는 방문)에게는 새 소식 카드를 띄우지 않는다 — 손님은 다시 온 방문으로 열어 카드 자리를 잰다.
+ await page.addInitScript(([t,returning])=>{localStorage.setItem('lt41.theme',t);localStorage.setItem('lt41.video-consent','1');if(returning)localStorage.setItem('lt41.homeFirstGuide.261205','1');},[theme,!member]);
  const url='http://127.0.0.1:'+globalThis._lt1284port+'/v41/'+(member?'?account=1':'');
  try{
   await page.goto(url,{waitUntil:'domcontentloaded'});

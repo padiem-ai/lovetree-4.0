@@ -3,7 +3,7 @@ export const HOME_FIRST_GUIDE_KEY = 'lt41.homeFirstGuide.261205';
 
 let shownWithoutStorage = false;
 
-export function mountHomeFirstGuide({ shadowRoot, actions, storage } = {}) {
+export function mountHomeFirstGuide({ shadowRoot, storage } = {}) {
   const center = shadowRoot?.querySelector('.center');
   if (!center || center.querySelector('#lt-first-home-guide')) return null;
 
@@ -62,11 +62,8 @@ export function mountHomeFirstGuide({ shadowRoot, actions, storage } = {}) {
     });
     return button;
   };
-  buttons.append(
-    createButton('+ 순간 추가', () => actions?.requestMoment?.('new')),
-    createButton('둘러보기', () => actions?.community?.('trees')),
-    createButton('닫기', null, 'lt-first-guide-dismiss')
-  );
+  // #2174: 바로 위에 같은 두 단추가 크게 있어, 안내에는 문장과 '닫기'만 둔다.
+  buttons.append(createButton('닫기', null, 'lt-first-guide-dismiss'));
   guide.append(copy, buttons);
   shadowRoot.append(guide);
   // 안내는 중심 무리 바로 아래 빈 자리에 둔다. 흐름에서 빠져 있어 단추·숫자 자리는 그대로다(#1782).

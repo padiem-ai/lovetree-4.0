@@ -2997,23 +2997,32 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
         const message=await guide.locator('.lt-first-guide-copy').textContent();
         assert.equal(message,'좋아하는 무대를 담고 → 트리로 묶어 → 책·지도로 다시 보세요',tag);
         assert.equal(await page.locator('#feedback-link').evaluate(node=>getComputedStyle(node).display),'none',tag+' footer removed');
-        for (const label of ['+ 순간 추가','둘러보기','닫기']) {
-          const button=guide.getByRole('button',{name:label,exact:true});
-          assert.equal(await button.count(),1,tag+' '+label);
-          const box=await button.boundingBox();
-          assert.ok(box?.width>=44&&box?.height>=44,tag+' target '+label);
-        }
-        const first=await frame.evaluate(()=>{
-          const root=document.querySelector('#orbit').shadowRoot;
-          const guide=root.querySelector('#lt-first-home-guide'),center=root.querySelector('.center');
-          const r=node=>node.getBoundingClientRect();
-          const a=r(guide),c=r(center);
-          const overlap=[...root.querySelectorAll('.card.video,.recent-card,.recent-media,iframe')].map(r).reduce((n,b)=>
-            Math.max(n,Math.max(0,Math.min(a.right,b.right)-Math.max(a.left,b.left))*
-            Math.max(0,Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top))),0);
-          return {center:{x:c.x,y:c.y,w:c.width,h:c.height},overlap};
+        // #2174: 바로 위에 같은 두 단추가 크게 있어, 안내에는 문장과 '닫기'만 둔다.
+        const guideButtons=await guide.locator('button').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return{text:e.textContent.trim(),w:r.width,h:r.height,font:parseFloat(getComputedStyle(e).fontSize)}}));
+        assert.deepEqual(guideButtons.map(b=>b.text),['닫기'],tag+' 안내 단추는 닫기 하나');
+        assert.ok(guideButtons[0].w>=44&&guideButtons[0].h>=44,tag+' 닫기 누름 영역 '+JSON.stringify(guideButtons[0]));
+        assert.ok(guideButtons[0].font>=13,tag+' 닫기 글자 13px 이상 '+guideButtons[0].font);
+        // #2174: 첫 방문 안내가 뜨는 처음 온 손님에게는 새 소식 카드를 띄우지 않는다(회원은 그대로).
+        assert.equal(await page.locator('#updates-card').isVisible(),member,tag+' first visit news card '+(member?'kept':'hidden'));
+        const centerBox=await frame.evaluate(()=>{const c=document.querySelector('#orbit').shadowRoot.querySelector('.center'),r=c.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}});
+        const guideBox=await frame.evaluate(()=>{const g=document.querySelector('#orbit').shadowRoot.querySelector('#lt-first-home-guide'),fr=frameElement.getBoundingClientRect(),b=g.getBoundingClientRect();return{l:b.left+fr.left,t:b.top+fr.top,r:b.right+fr.left,b:b.bottom+fr.top}});
+        const boxes=await page.evaluate(()=>{
+          const rect=e=>{if(!e||!e.getClientRects().length)return null;const b=e.getBoundingClientRect();return{l:b.left,t:b.top,r:b.right,b:b.bottom}};
+          const f=document.getElementById('view'),sr=f?.contentDocument?.querySelector('#orbit')?.shadowRoot,fr=f.getBoundingClientRect();
+          const inFrame=sel=>[...(sr?.querySelectorAll(sel)||[])].filter(e=>e.getClientRects().length).map(e=>{const b=e.getBoundingClientRect();return{l:b.left+fr.left,t:b.top+fr.top,r:b.right+fr.left,b:b.bottom+fr.top}});
+          return {hero:inFrame('.center .actions button, .app button.subtleBtn'),media:inFrame('.card.video,.recent-card,.recent-media'),links:rect(document.querySelector('.home-links')),card:rect(document.getElementById('updates-card'))};
         });
-        assert.equal(first.overlap,0,tag+' no overlay on media');
+        const hit=(a,z)=>Math.max(0,Math.min(a.r,z.r)-Math.max(a.l,z.l))*Math.max(0,Math.min(a.b,z.b)-Math.max(a.t,z.t));
+        // 처음 온 손님(회원이 아닌 방문)은 첫 화면 상자 어느 것과도 겹치지 않아야 한다.
+        // 회원 첫 화면은 390에서 단추 줄이 화면 아래끝 y=691까지 내려와 안내와 겹치는데, 이번 변경 전에도 같던 자리라 값만 적고 둔다.
+        const zeroFor=member?['media','links','card']:['hero','media','links','card'];
+        const groups={hero:boxes.hero,media:boxes.media,links:boxes.links?[boxes.links]:[],card:boxes.card?[boxes.card]:[]};
+        const overlaps=Object.fromEntries(Object.entries(groups).map(([name,list])=>[name,list.reduce((n,z)=>n+hit(guideBox,z),0)]));
+        console.log('GUIDE_BOXES',tag,JSON.stringify({guide:guideBox,overlaps}));
+        for (const name of zeroFor) {
+          assert.equal(overlaps[name],0,tag+' 안내가 '+name+'과 겹치지 않는다 '+JSON.stringify({guide:guideBox,boxes:groups[name]}));
+        }
+        const first={center:centerBox};
         if(member&&width===1440&&await page.locator('#account-avatar').isVisible()){
           await page.locator('#account-avatar').click();
           assert.equal(await page.locator('#account-popover #account-feedback').isVisible(),true,tag+' account feedback menu');
@@ -3031,6 +3040,8 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
         assert.equal(menusClosed,true,tag+' menu closes before content interaction');
         await guide.getByRole('button',{name:'닫기'}).click();
         assert.equal(await guide.isVisible(),false,tag+' close');
+        // 닫은 뒤에도 그 방문에서는 카드를 띄우지 않는다(회원은 그대로).
+        assert.equal(await page.locator('#updates-card').isVisible(),member,tag+' after closing news card '+(member?'kept':'hidden'));
         const after=await frame.evaluate(()=>{
           const r=document.querySelector('#orbit').shadowRoot.querySelector('.center').getBoundingClientRect();
           return {x:r.x,y:r.y,w:r.width,h:r.height};
@@ -3040,6 +3051,12 @@ test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
         await page.reload({waitUntil:'domcontentloaded'});
         await page.frameLocator('#view').locator('.center .actions').waitFor({state:'visible',timeout:15000});
         assert.equal(await page.frameLocator('#view').locator('#lt-first-home-guide').count(),0,tag+' no second appearance');
+        // 다음 방문부터는 기존 규칙대로 카드가 뜬다 — 처음 온 손님도 안내가 지난 뒤에는 다시 본다.
+        // (회원은 첫 화면에서 이미 카드를 띄워 오늘 본 날짜를 적었으므로 같은 날 다시 띄우지 않는 것이 기존 규칙이다.)
+        if(!member){
+          await page.locator('#updates-card').waitFor({state:'visible',timeout:12000});
+          assert.equal(await page.locator('#updates-card').isVisible(),true,tag+' next visit news card back');
+        }
       }finally{await close952(one)}
     }
   }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}

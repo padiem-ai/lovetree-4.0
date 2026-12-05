@@ -63,7 +63,8 @@ test('#1077 390 로그아웃 첫 화면의 떠다니는 카드는 새 소식 알
     for (const theme of ['night', 'garden']) {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'no-preference' });
       try {
-        await ctx.addInitScript((v) => { try { localStorage.setItem('lt41.theme', v); } catch {} }, theme);
+        // #2174: 첫 방문 안내가 뜨는 방문에는 새 소식 카드를 띄우지 않는다 — 여기서는 다시 온 손님으로 열어 카드 자리를 잰다.
+        await ctx.addInitScript((v) => { try { localStorage.setItem('lt41.theme', v); localStorage.setItem('lt41.homeFirstGuide.261205', '1'); } catch {} }, theme);
         await ctx.route('**://i.ytimg.com/**', THUMB);
         await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         const page = await ctx.newPage();
