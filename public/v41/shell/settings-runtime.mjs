@@ -12,7 +12,7 @@ import {createMessages, lastShelfTreeId} from "./messages.mjs";
 import {createFeedbackDialog} from "../feedback.mjs";
 import {createFeedbackBoard} from "../feedback-board.mjs";
 import {mountUpdates} from "../updates.mjs";
-import {createSettings} from "./settings.mjs";
+import {createSettings} from "./settings-boot.mjs";
 import {paintLoginLinks,paintThemeControls,renderThemeChoices,applyTheme as applyThemeFor,toggleTheme as toggleThemeFor} from "./theme.mjs";
 import {normalizeTitleDisplay, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment, normalizeBookDisplay, normalizeShelfView, coverModeOf, normalizeCoverDesign} from "../domain.mjs";
 
