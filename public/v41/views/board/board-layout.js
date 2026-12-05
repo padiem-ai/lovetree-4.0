@@ -317,7 +317,9 @@ function wideBoardHorizontal(cards, viewportWidth, zoom) {
 let boardStyleWaitDeadline = 0;
 function markBoardViewReady({ force = false } = {}) {
   if (!force) {
-    const pending = [...document.querySelectorAll('link[rel~="stylesheet"]')].some((l) => !l.sheet || l.media.mediaText === 'print');
+    // 스타일시트 목록을 읽을 수 없는 문서(시험용 가짜 document 등)에서는 기다릴 것이 없다고 보고 바로 판을 보인다.
+    const sheets = typeof document.querySelectorAll === 'function' ? [...document.querySelectorAll('link[rel~="stylesheet"]')] : [];
+    const pending = sheets.some((l) => !l.sheet || l.media.mediaText === 'print');
     if (pending) {
       if (!boardStyleWaitDeadline) boardStyleWaitDeadline = Date.now() + 4000;
       if (Date.now() < boardStyleWaitDeadline) { setTimeout(markBoardViewReady, 60); return; }
