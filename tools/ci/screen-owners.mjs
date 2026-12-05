@@ -373,6 +373,13 @@ export const SHARED_SCREEN_SOURCES = Object.freeze([
   /^public\/v41\/frame-messages\.js$/
 ]);
 
+export const PANEL_TEMPLATE_SOURCES = Object.freeze([
+  [/^public\/v41\/record-settings-lists\.mjs$/, ['explore/settings']],
+  [/^public\/v41\/panel-templates\/(?:community|record-lists)\.mjs$/, ['explore/settings']],
+  [/^public\/v41\/panel-templates\/cleanup\.mjs$/, ['board', 'shell']],
+  [/^public\/v41\/panel-templates\/(?:tags|video-dup)\.mjs$/, ['shell']]
+]);
+
 // The ownership table is the only authority for cross-screen test files.
 export const COMMON_OWNER_TESTS = Object.freeze(Object.entries(TEST_OWNERS)
   .filter(([, owners]) => owners.includes('common')).map(([file]) => file).sort());

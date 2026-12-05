@@ -2,12 +2,14 @@
 // 계산은 tag-model.mjs 한 벌을 쓰고, 여기서는 읽기·그리기·누르기만 한다. 저장은 tag-save.mjs가
 // 기존 워크스페이스 저장 경로(boardSync)로 keywords만 바꾼다(새 저장 경로·서버 변경 없음).
 // 이름 바꾸기·합치기는 모든 순간에 반영되고, 옛 keywords(종류 표시 없는 것)도 하나의 꼬리표로 센다.
+import {tagPanelBody} from '../panel-templates/tags.mjs';
 import { tagInventory, renamedMoments, mergedMoments, suggestForTree, momentsWithAddedTags, chipText } from '../tag-model.mjs';
 
 const TOO_LONG_TEXT = '24자를 넘어요';
 
 export function createTagManager(deps) {
   const $ = deps.$;
+  if (!$('tag-desc')) $('tag-panel').insertAdjacentHTML('beforeend', tagPanelBody);
   const getMember = deps.getMember;
   const getSource = deps.getSource;
   const notify = deps.notify;
