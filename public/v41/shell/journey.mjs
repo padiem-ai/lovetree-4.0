@@ -85,9 +85,11 @@ export function createJourney(deps) {
       notify('서버 편집 연결이 아직 준비되지 않았어요. 기록은 안전하게 읽을 수 있습니다.');
       openSettingsData?.(); return;
     }
+    // #2120: 열린 창이 있으면 '새 트리' 화면을 그리기 전에 닫기 확인을 마친다.
+    const afterClose = routed ? undefined : () => openFirstJourney({ subject });
+    const closed = deps.closePanels?.(afterClose);
+    if (!routed && closed === false) return;
     if (screens.some(screen => screen[1] === getCurrent())) journeyReturn = getCurrent();
-    // #933: '새 트리'로 첫 여정 화면을 열 때도 열려 있던 창(트리 관리)을 닫는다.
-    deps.closePanels?.();
     if ($('community-panel').open) closeDialog($('community-panel'));
     const start = routed ? parseJourneyRoute(journeyRouteHash(step))?.step || 0 : 0;
     // #1907 a: 새 판이 나온 뒤에는 옛 셸에 새 여정 화면을 붙이지 않는다 — 여정 주소만 적고 새 판으로 다시 연다.

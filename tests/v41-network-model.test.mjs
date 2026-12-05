@@ -478,6 +478,44 @@ process.stdout.write(JSON.stringify(out));`;
   }
 });
 
+test('#1871 휴대폰 지도 시간 순 배치는 순간이 늘어도 몇 배씩 느려지지 않는다', t => {
+  const options = { box: denseBoxes[2][1], dotR: 5, gap: 8, hubR: 9, inset: 64 };
+  const small = denseMoments(400), large = denseMoments(1600);
+  // 리눅스에서는 실행 대기 시간을 빼고, 윈도우에서는 짧은 계산에 경과 시간을 쓴다.
+  const nowUs = process.platform === 'linux'
+    ? () => {
+        const { user, system } = process.cpuUsage();
+        return user + system;
+      }
+    : () => performance.now() * 1000;
+  const measure = moments => {
+    const start = nowUs();
+    M.timeLayout(moments, options);
+    M.timeLayout(moments, options);
+    return nowUs() - start;
+  };
+
+  M.timeLayout(small, options);
+  M.timeLayout(large, options);
+  const pairs = [];
+  for (let round = 0; round < 7; round++) {
+    let short, long;
+    if (round % 2 === 0) {
+      short = measure(small);
+      long = measure(large);
+    } else {
+      long = measure(large);
+      short = measure(small);
+    }
+    pairs.push({ short, long, ratio: long / short });
+  }
+  pairs.sort((a, b) => a.ratio - b.ratio);
+  const { short, long, ratio } = pairs[Math.floor(pairs.length / 2)];
+  const result = `400개 ${Math.round(short)}us, 1600개 ${Math.round(long)}us, 비율 ${ratio.toFixed(2)}배`;
+  t.diagnostic(result);
+  assert.ok(ratio < 16, result);
+});
+
 // #1924 55번: 지도(꼬리표 묶음)는 클래식 스크립트라 tags.mjs를 부를 수 없어 열쇠 규칙을 옮겨 적었다 — 그 사본이
 // 밑줄(_)까지 지워 '카리_나'와 '카리나'를 한 묶음으로 셌다(순간 목록 걸러 보기·꼬리표 정리·graph-model은 다른 칸).
 // 같은 값 쌍을 tags.mjs tagKey와 지도 묶음에 함께 넣어 결과가 같은지 본다.
