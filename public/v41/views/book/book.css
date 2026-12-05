@@ -10,7 +10,7 @@ button:focus-visible,#detail a:focus-visible,#detailSide a:focus-visible,.page-d
 button{touch-action:manipulation}
 body:before{content:"MEMORY\A SKETCHBOOK";white-space:pre;position:fixed;left:3.5vw;top:9vh;font:600 clamp(50px,8vw,128px)/.83 var(--book-serif);letter-spacing:-.06em;color:rgba(255,240,228,.034);pointer-events:none}
 .ambient{position:fixed;inset:0;background:radial-gradient(circle at 50% 20%,rgba(132,79,111,.20),transparent 38%),radial-gradient(circle at 80% 75%,rgba(72,108,119,.12),transparent 33%),linear-gradient(135deg,#151015,#281823 56%,#171116);pointer-events:none}
-.topbar{position:fixed;z-index:80;left:0;right:0;top:0;height:70px;display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:0 28px;border-bottom:1px solid rgba(255,255,255,.06);background:linear-gradient(180deg,rgba(22,15,20,.9),rgba(22,15,20,.45),transparent);backdrop-filter:blur(12px)}
+.topbar{position:fixed;z-index:80;left:0;right:0;top:0;height:70px;display:flex;align-items:center;justify-content:flex-start;gap:10px;padding:0 28px;border-bottom:1px solid rgba(255,255,255,.06);background:rgba(22,15,20,.94)}
 /* #393 5: 지금 책 제목을 크게 + ▾ — 왼쪽 위 '← 내 트리' 옆. 누르면 트리 목록(셸 드롭다운과 같은 내용)이 열린다. */
 /* #393 5: 왼쪽 묶음(← 내 트리 + 제목 ▾) — 셸이 책 화면 topbar를 오른쪽 정렬로 둬서 묶음에 auto 마진을 둔다 */
 .topbar-left{display:flex;align-items:center;gap:10px;min-width:0;margin-right:auto}
@@ -75,7 +75,7 @@ html[data-lt-theme=garden] .shelf-back:hover{background:var(--lt-glass-strong);b
 .edge-zone.prev:before{left:7px}
 .edge-zone.next:before{right:7px}
 .edge-zone:hover:before,.edge-zone.hot:before{opacity:1;box-shadow:0 0 14px rgba(231,171,193,.55)}
-.nav-pill{position:absolute;z-index:48;left:50%;bottom:-48px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid rgba(255,255,255,.08);background:rgba(30,20,27,.74);border-radius:999px;backdrop-filter:blur(10px)}
+.nav-pill{position:absolute;z-index:48;left:50%;bottom:-48px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid rgba(255,255,255,.08);background:rgba(30,20,27,.94);border-radius:999px}
 .nav-pill button{width:34px;height:30px;border:0;border-radius:999px;background:rgba(255,255,255,.06);color:#eaded8;cursor:pointer}
 .nav-pill button:disabled{opacity:.25}
 .page-label{min-width:68px;text-align:center;font-size:10px;color:#bfa7aa;letter-spacing:.12em}

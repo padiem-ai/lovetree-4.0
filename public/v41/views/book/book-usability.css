@@ -241,7 +241,7 @@ html[data-book-shape=phone][data-v41-screen=book] .journey:before{left:70px;top:
 html[data-book-shape=phone][data-v41-screen=book] .journey-node{margin-top:20px}
 html[data-book-shape=phone][data-v41-screen=book] .journey-reason{margin-left:88px}
 /* #1758: 합친 목차 창은 가운데 창(overview)으로 둔다. 옛 옆 목차 칸(.archive-panel) 위치를 덮어 나선다. */
-html[data-v41-screen=book] .overview.archive-panel{top:0;right:0;bottom:0;left:0;width:auto;height:auto;transform:none;padding:0;border:0;box-shadow:none;background:rgba(16,11,14,.72);backdrop-filter:blur(11px);overflow:visible;z-index:130}
+html[data-v41-screen=book] .overview.archive-panel{top:0;right:0;bottom:0;left:0;width:auto;height:auto;transform:none;padding:0;border:0;box-shadow:none;background:rgba(16,11,14,.72);overflow:visible;z-index:130}
 html[data-book-shape=phone][data-v41-screen=book] .overview.archive-panel{top:0;bottom:0;width:100%;height:auto;border-radius:0;transform:none;padding:0}
 html[data-v41-screen=book] .toc-views{display:flex;gap:8px;margin:0 0 12px}
 html[data-v41-screen=book] .toc-views .ui-btn{flex:1;min-height:44px;padding:10px 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-muted);font-size:13px;line-height:1.3;cursor:pointer}
