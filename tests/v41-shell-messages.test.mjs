@@ -446,3 +446,33 @@ test('보드 저장(lt41-board-sync)이 실패하면 오류 기록에 남고 화
     assert.deepEqual(Object.keys(last).sort(), ['at', 'message', 'where'], '기록 한 건은 메시지·위치·시각뿐이다');
   } finally { h.restore(); }
 });
+
+// #1924: messages.mjs를 기능별 파일로 나눈 뒤, 예전 셸 메시지의 바깥 이름과 메시지 표 키가 그대로 남는지 본다.
+test('나눈 셸 메시지 파일은 예전 messages.mjs의 이름과 메시지 표 키를 그대로 유지한다', async () => {
+  const [frames, share, community, messages] = await Promise.all([
+    import('../public/v41/shell/message-frames.mjs'),
+    import('../public/v41/shell/message-share.mjs'),
+    import('../public/v41/shell/message-community.mjs'),
+    import('../public/v41/shell/messages.mjs')
+  ]);
+  assert.equal(typeof frames.watchFrameMessages, 'function', 'message-frames는 lt41-* 수신을 내보낸다');
+  assert.equal(typeof frames.lastShelfTreeId, 'function', 'message-frames는 마지막 서재 트리를 내보낸다');
+  assert.equal(typeof share.createSharePanel, 'function', 'message-share는 공유 창을 내보낸다');
+  assert.equal(typeof community.createCommunityMount, 'function', 'message-community는 둘러보기 연결을 내보낸다');
+  assert.equal(typeof messages.createMessages, 'function', 'messages는 연결을 모아 내보낸다');
+  assert.equal(typeof messages.lastShelfTreeId, 'function', 'messages는 마지막 서재 트리를 다시 내보낸다');
+
+  // 네 파일이 쓰는 MSG.키는 frame-messages 표에 모두 있는 이름이어야 한다(나누면서 사라진 키·술자리 오타 방지).
+  const { readFile } = await import('node:fs/promises');
+  const table = await readFile(new URL('../public/v41/frame-messages.js', import.meta.url), 'utf8');
+  const defined = new Set([...table.matchAll(/^    ([A-Za-z0-9_]+):\s*(?:from(?:Shell|View)|Object\.freeze)/gm)].map(m => m[1]));
+  assert.ok(defined.size >= 40, '메시지 표를 읽었다: ' + defined.size);
+  const used = new Set();
+  for (const name of ['shell/messages.mjs', 'shell/message-frames.mjs', 'shell/message-share.mjs', 'shell/message-community.mjs']) {
+    const source = await readFile(new URL('../public/v41/' + name, import.meta.url), 'utf8');
+    for (const m of source.matchAll(/\bMSG\.([A-Za-z0-9_]+)/g)) used.add(m[1]);
+  }
+  const unknown = [...used].filter(key => !defined.has(key));
+  assert.deepEqual(unknown, [], '모르는 메시지 키가 없다: ' + unknown.join(', '));
+  assert.ok(used.size >= 40, '나눈 파일이 메시지 키를 계속 쓴다: ' + used.size);
+});

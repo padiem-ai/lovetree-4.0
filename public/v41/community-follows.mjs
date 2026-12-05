@@ -101,5 +101,7 @@ export function createCommunityFollows({getViewer,accountApi,requireLogin}){
   paint(record);
   read(record);
  }
- return {bind,detach,refreshViewer,isMember:()=>!!getViewer(),onChange:listener=>listeners.add(listener)};
+ // #2130: 로그인한 사람의 공개 아이디 — 팔로우와 같은 한 번 읽기를 함께 쓴다(요청 1회). 로그아웃이면 null.
+ return {bind,detach,refreshViewer,isMember:()=>!!getViewer(),onChange:listener=>listeners.add(listener),
+  ownHandle: async () => { if(!getViewer()) return null; const answer = await readOwnHandle(); return answer?.ok ? String(answer.handle || '') : ''; }};
 }

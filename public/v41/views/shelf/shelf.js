@@ -12,6 +12,7 @@ import { shelfOrder } from '../../inbox-model.mjs';
 import { titleView, titleDisplayOf, shouldReloadForTitleDisplay } from '../../book-usability.mjs';
 import { coverFallbackAttrs, mountThumbFallback } from '../../thumb-fallback.mjs';
 import { createReader } from './shelf-reader.js';
+import { prepareTreeChoice } from '../../screen-toolbar.mjs';
 import { mountShelfMomentSearch } from './shelf-moment-search.js';
 import { VIEWS } from './shelf-views.mjs';
 
@@ -473,6 +474,9 @@ import { VIEWS } from './shelf-views.mjs';
       }
       function bindReaderActions(){
         $('#backToShelf').addEventListener('click',backToShelf);
+        // #2134: 펼친 책 머리줄에도 트리 고르기 입구를 둔다 — 다섯 화면 도구 줄과 같은 한 벌(#1421)을 재사용하고,
+        // 누르면 셸의 기존 트리 고르기 창이 이 단추 위에 열린다. 리더 머리줄에는 제목 자리가 없다.
+        prepareTreeChoice($('.reader-head'),'shelf',null,null);
         $('#openBookButton').addEventListener('click',openBook);
         $('#closeBookButton').addEventListener('click',closeBook);
         $('#prevPage').addEventListener('click',function(){turnPage(-1);});

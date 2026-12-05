@@ -6,12 +6,14 @@ import { listenOnSafePort } from './helpers/safe-port.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { runInNewContext } from 'node:vm';
 
 globalThis.window = globalThis;
 import '../public/v41/html-escape.mjs'; // A-15: 글자 막기 정본을 먼저 등록한다.
 await import('../public/v41/toast-timer.js');
 await import('../public/v41/views/board/board-model.js');
 const M = globalThis.LT58Model;
+const orderScript = fs.readFileSync(new URL('../public/v41/views/board/board-order.js', import.meta.url), 'utf8');
 const REQUIRE = process.env.LT_BOARD_ORDER_619_REQUIRE === '1';
 const TEST_PORT = Number(process.env.LT_BOARD_ORDER_619_PORT || 0);
 
@@ -562,13 +564,39 @@ test('#1273 9번 되돌리기 토스트: 단추 있음 8초·없음 기존 시�
 });
 
 test('#1273 9번 보드 토스트는 공통 타이머를 쓰고 단추 없는 시간은 그대로다', () => {
-  const board = fs.readFileSync(new URL('../public/v41/views/board/board.js', import.meta.url), 'utf8');
-  const html = fs.readFileSync(new URL('../public/v41/views/track58-pinboard.html', import.meta.url), 'utf8');
-  assert.match(html, /\/v41\/toast-timer\.js/, '공통 타이머를 먼저 불러온다');
-  assert.match(board, /toastTimer\.arm\(el, window\.LTToastTimer\.PLAIN_TOAST_MS/, '안내 토스트도 공통 타이머');
-  assert.match(board, /toastTimer\.arm\(el, window\.LTToastTimer\.ACTION_TOAST_MS/, '되돌리기 토스트는 단추용 시간');
-  assert.doesNotMatch(board, /setTimeout\(\(\) => el\.classList\.remove\('show'\), 2200\)/, '옛 개별 시계 없음');
-  assert.doesNotMatch(board, /\}, 6000\);/, '옛 6초 되돌리기 시계 없음');
+  const classes = new Set();
+  const element = {
+    dataset: {},
+    classList: {
+      add: (...names) => names.forEach(name => classes.add(name)),
+      remove: (...names) => names.forEach(name => classes.delete(name)),
+    },
+    replaceChildren(...children) { this.children = children; },
+  };
+  const arms = [];
+  const board = {
+    window: { LTToastTimer: globalThis.LTToastTimer },
+    toastTimer: { arm: (target, delay, expire) => arms.push({ target, delay, expire }), cancel() {} },
+    activeBoardOrderUndo: null,
+    $: () => element,
+    document: { createElement: () => ({ addEventListener() {} }) },
+  };
+  runInNewContext(orderScript, board);
+  board.toast('시험 안내');
+  assert.equal(element.textContent, '시험 안내');
+  assert.equal(arms[0].target, element);
+  assert.equal(arms[0].delay, globalThis.LTToastTimer.PLAIN_TOAST_MS);
+  assert.ok(classes.has('show'));
+  arms[0].expire();
+  assert.equal(classes.has('show'), false);
+
+  board.showBoardOrderUndo();
+  assert.equal(element.children[1].textContent, '되돌리기');
+  assert.equal(arms[1].target, element);
+  assert.equal(arms[1].delay, globalThis.LTToastTimer.ACTION_TOAST_MS);
+  arms[1].expire();
+  assert.equal(element.children.length, 0);
+  assert.equal(classes.has('show'), false);
 });
 
 test('#1273 처음대로 취소: 공통 확인 창에서 취소하면 아무것도 바뀌지 않는다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
@@ -599,13 +627,23 @@ test('#1273 처음대로 취소: 공통 확인 창에서 취소하면 아무것�
   } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });
 
-test('#1273 공통 확인 창 연결과 기본 창 미사용(코드 검사)', () => {
-  const board = fs.readFileSync(new URL('../public/v41/views/board/board.js', import.meta.url), 'utf8');
-  const html = fs.readFileSync(new URL('../public/v41/views/track58-pinboard.html', import.meta.url), 'utf8');
-  assert.equal(/window\.confirm\s*\(/.test(board), false, '보드에 브라우저 기본 confirm 호출이 남지 않는다');
-  assert.match(board, /LT41Confirm/);
-  assert.ok(html.indexOf('/v41/confirm-dialog.js') > 0, '보드가 공통 확인 창을 읽는다');
-  assert.ok(html.indexOf('/v41/confirm-dialog.js') < html.indexOf('/v41/views/board/board.js'), '확인 창이 보드보다 먼저 온다');
+test('#1273 배치 초기화는 내 배치에서 한 번 묻고 취소하면 저장하지 않는다', async () => {
+  const questions = [];
+  const board = {
+    boardMode: 'date',
+    boardLayoutSaving: false,
+    drag: null,
+    boardSaveEnabled: () => true,
+    askConfirm: async question => { questions.push(question); return false; },
+    saveBoardLayout: () => assert.fail('취소한 배치를 저장하면 안 된다'),
+  };
+  runInNewContext(orderScript, board);
+  await board.resetBoardOrder();
+  assert.equal(questions.length, 0);
+  board.boardMode = 'mine';
+  await board.resetBoardOrder();
+  assert.equal(questions.length, 1);
+  assert.equal(board.boardMode, 'mine');
 });
 
 
