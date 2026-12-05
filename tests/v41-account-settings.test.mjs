@@ -1051,7 +1051,13 @@ test('팔로우 목록: 팔로우가 없으면 한 줄만 보인다(1440 밤)', 
     await ctx.route('**/api/community/me/follows', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: [] }) }));
     await openSettings952(page);
     await page.click('#settings-tab-records');
-    await page.waitForSelector('#settings-follows-list .panel-note', { state: 'visible', timeout: 10000 });
+    // #2211: '불러오는 중이에요.'도 .panel-note라, 그 칸이 보이는지만 기다리면 목록을 받기 전에 읽는다.
+    // 불러오는 중이 아닌 글로 바뀐 뒤에 읽는다(기대값·시간 상한은 그대로).
+    await page.waitForFunction(() => {
+      const note = document.querySelector('#settings-follows-list .panel-note');
+      const text = (note?.textContent || '').trim();
+      return text !== '' && text !== '불러오는 중이에요.';
+    }, null, { timeout: 10000 });
     assert.equal(await page.locator('#settings-follows-list .panel-note').textContent(), '팔로우한 사람이 없어요');
     assert.equal(await page.locator('[data-follow-handle]').count(), 0, '줄이 없다');
   } finally { await ctx.close(); await browser.close(); server.close(); }

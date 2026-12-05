@@ -4,6 +4,7 @@ import {thumbnailCandidates} from '../thumb-fallback.mjs';
 import {askAppConfirm} from '../confirm.mjs';
 import {uploadsEnabled} from '../private-upload.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from '../share-link.mjs';
+import {lazyPanelStyle} from './lazy-panel.mjs';
 
 // #1865 3단계: 공유·공개 상태가 바뀌면 내 화면이 기억한 '내 공개 트리 주소'를 지워 다음 화면이 새로 묻게 한다.
 const forgetOwnPublicTrees=()=>void import('../same-moment-appeal.mjs').then(m=>m.forgetMyPublicShares(window)).catch(()=>{});
@@ -15,6 +16,7 @@ export function createSharePanel(deps) {
   // #368 3차: 공유 창 시작값(처음 열 보기)은 계정 설정에서 온다. #538: 둘러보기 올림 기본 설정은 공개 기본으로 정리됐다.
   const getShareDefaults = deps.getShareDefaults || (() => ({view: 'book'}));
 
+  const loadShareStyle = lazyPanelStyle($('lt-share-style-source'));
   let sharePreviewKey = '';
   let sharePreviewToken = '';
 
@@ -179,6 +181,14 @@ export function createSharePanel(deps) {
     }
     if (getMember().snapshot().dirty) {
       notify('서버 저장이 끝난 뒤 공유 내용을 확인해 주세요.'); return;
+    }
+    const loadingStyle = loadShareStyle();
+    if (loadingStyle) {
+      const hash = location.hash;
+      try { await loadingStyle; }
+      catch { notify('공유 창 모양을 불러오지 못했어요. 다시 열어 주세요.'); return; }
+      if (location.hash !== hash || getSource() !== 'server' || !getMember()?.snapshot().owned ||
+          getMember().snapshot().dirty || !window.LT41) return;
     }
     const tree = window.LT41.tree;
     $('share-moment').replaceChildren();
