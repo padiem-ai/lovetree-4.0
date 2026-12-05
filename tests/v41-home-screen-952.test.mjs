@@ -124,6 +124,7 @@ test('#1924 59번: 둘러보기와 설정 목록은 첫 화면 요청에서 빠�
       const requested = new Set();
       const view = await boot952(browser, {
         member,
+        initScript: () => { window.__LT_NO_IDLE_WARM__ = true; },
         routes: {
           '^/api/account$': route => member
             ? route.fulfill({json: {ok: true, subject: 'visual-audit-fake', handle: 'fixture'}})

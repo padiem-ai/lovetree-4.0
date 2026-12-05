@@ -13,6 +13,7 @@ import {accountPresentation,treePickerLabel,treePickerText,treeViewsVisible,writ
 import {parseJourneyRoute,journeyRouteDecision} from "../first-journey.mjs";
 import {screens,screenForView,viewForFile,themedViewFor} from "./navigation.mjs";
 import {report} from "../report.mjs";
+import {paintMemberStatusMarks} from "./member-status-marks.mjs";
 import {mirrorAccountViewPreferences,legacyViewPreferences} from './view-preference-cache.mjs';
 import {createNotifier, syncedNoticeText, newlyReachedTrees, NOTICE_HIDE_MS} from "./notice.mjs";
 import {normalizeTitleDisplay, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment, normalizeBookDisplay, normalizeShelfView, coverModeOf, normalizeCoverDesign} from "../domain.mjs";
@@ -160,7 +161,9 @@ export function createMemberRuntime(ctx){
    {const root=globalThis.document?.documentElement;if(root){
     if(!status.dirty&&status.phase==='offline'&&!ctx.member?.snapshot().owned)root.dataset.ltLoadFailed='failed';
     else if(status.phase==='checking'&&root.dataset.ltLoadFailed)root.dataset.ltLoadFailed='retrying';
-    else delete root.dataset.ltLoadFailed;}}
+    else delete root.dataset.ltLoadFailed;
+    // #1918 14번: 계정 확인이 끝났는지·끝나지 못했는지를 표식과 신호로 남긴다 — 순간 담기 안내가 이 표식을 기다린다.
+    paintMemberStatusMarks(root,status,globalThis);}}
    (0,ctx.$)('write-menu').textContent=status.phase==='throttled'?'저장 대기':status.dirty?'저장 안 됨' :'＋ 순간 추가';
    // #1487: 로그인 확인을 기다리던 안쪽 화면은 확인이 끝난 이 순간에 빈 상태를 그린다(손님·읽기 실패).
    ctx.settleAuthWait?.();
