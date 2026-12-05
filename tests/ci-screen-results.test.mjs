@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SELECTABLE_JOBS } from '../tools/ci/screen-changes.mjs';
 import { checkScreenResults } from '../tools/ci/screen-results.mjs';
@@ -91,11 +93,16 @@ test('#1679 ready PR with screen jobs executed succeeds', () => {
   assert.equal(r.ok, true, JSON.stringify(r.failures));
 });
 
-test('#1679 draft and ready PR without changed screens may skip screen jobs', () => {
-  for (const readyPr of [false, true]) {
-    const r = checkScreenResults(results('skipped', gate('success', 'false')), {readyPr});
-    assert.equal(r.ok, true, JSON.stringify(r.failures));
-  }
+test('검토 준비 PR에서 화면이 바뀌지 않으면 화면 시험 잡을 건너뛸 수 있다', () => {
+  const r = checkScreenResults(results('skipped', gate('success', 'false')), {readyPr: true});
+  assert.equal(r.ok, true, JSON.stringify(r.failures));
+});
+
+test('검토 준비 PR에서 화면 바뀜 검사까지 건너뛰면 필수 검사가 실패한다', () => {
+  const skipped = { 'screen-changes': { result: 'skipped' } };
+  const r = checkScreenResults(skipped, { readyPr: true, eventName: 'pull_request' });
+  assert.equal(r.ok, false);
+  assert.ok(r.failures.includes('screen-changes failed'));
 });
 
 test('#1679 ready_for_review triggers the same PR-scoped preview workflow', () => {
@@ -104,7 +111,7 @@ test('#1679 ready_for_review triggers the same PR-scoped preview workflow', () =
   // #1925: main push 전용 그룹이 생겨 식이 길어졌다. PR 실행의 그룹(preview-check-<PR 번호>)과 앞 실행 취소는 그대로다.
   assert.ok(workflow.includes("format('preview-check-{0}', github.event.pull_request.number || github.run_id)"));
   assert.ok(workflow.includes("  cancel-in-progress: ${{ github.event_name == 'pull_request' }}"));
-  assert.match(workflow, /READY_PR:\s*\$\{\{\s*github\.event_name == 'pull_request' && !github\.event\.pull_request\.draft\s*\}\}/);
+  assert.match(workflow, /READY_PR:\s*\$\{\{\s*github\.event_name == 'pull_request'\s*\}\}/);
   assert.doesNotMatch(workflow, /if:\s*always\(\)/, '취소를 막는 always 조건은 남지 않는다');
 });
 
@@ -117,8 +124,8 @@ test('필수 배포 검사는 주소 누락, 미실행, 실패를 모두 거부�
     { result: 'failure' }
   ]) assert.equal(checkScreenResults({ ...needs, deploy }).ok, false);
   assert.equal(checkScreenResults(needs).ok, true);
-  const draft = results('skipped', gate('success', 'false', 'true'));
-  assert.equal(checkScreenResults({ ...draft, deploy: { result: 'skipped' } }).ok, false);
+  const deployOnly = results('skipped', gate('success', 'false', 'true'));
+  assert.equal(checkScreenResults({ ...deployOnly, deploy: { result: 'skipped' } }).ok, false);
   delete needs['screen-changes'].outputs.preview_required;
   assert.equal(checkScreenResults(needs).ok, false);
 });
@@ -130,6 +137,19 @@ test('배포 대상이 아닌 PR도 선택된 화면 시험을 실행하고 배�
   assert.match(outcome.previewNote, /배포 산출물 변경 없음/);
   needs['screen-home'] = { result: 'failure' };
   assert.equal(checkScreenResults(needs).ok, false);
+});
+
+test('겉모습 비교 요약은 두 배포의 커밋을 표시하고 기준 초과를 알림으로 남긴다', () => {
+  const report = join(mkdtempSync(join(tmpdir(), 'lt-visual-summary-')), 'diff.json');
+  writeFileSync(report, JSON.stringify({ worst: 0.2, shots: [{ name: 'home', ratio: 0.2, limit: 0.1 }] }));
+  const entry = fileURLToPath(new URL('../tools/visual-baseline/visual-summary.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [entry, report,
+    '--base-sha', '12345678', '--head-sha', 'abcdef12', '--base-label', '기준 커밋 배포본'], {
+    encoding: 'utf8', timeout: 10_000, env: { ...process.env, GITHUB_STEP_SUMMARY: '' }
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /기준 .1234567.\(기준 커밋 배포본\) ↔ 비교 커밋 .abcdef1./);
+  assert.match(result.stdout, /확인 필요 1장/);
 });
 
 test('필수 주소 조회는 600초 동안 체크가 없으면 실패하며 기준 배포 조회는 계속할 수 있다', () => {
@@ -240,7 +260,7 @@ test('#1925 사건과 판정 방식이 어긋나면 거부한다 — main push�
   assert.equal(checkScreenResults(ready, { eventName: 'pull_request', readyPr: true }).ok, true, 'PR의 보통 길은 그대로 통과한다');
 });
 
-test('#1925 워크플로: main push는 전체 길을 타고, 배포 검사·겉모습 비교는 PR에서만 돌며, 도는 main 실행을 취소하지 않는다', () => {
+test('#1925 워크플로: main 푸시는 전체 화면 시험을 돌리고, 도는 main 실행을 취소하지 않는다', () => {
   const workflow = readFileSync(new URL('../.github/workflows/preview-check.yml', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const body = name => {
     const head = new RegExp('^  ' + name + ':\\n', 'm').exec(workflow);
@@ -261,7 +281,15 @@ test('#1925 워크플로: main push는 전체 길을 타고, 배포 검사·겉�
     '            exit 0'
   ].join('\n')), '전체 길 판정은 사건 이름으로만 가른다');
   assert.match(body('deploy'), /\n    if: \$\{\{ !cancelled\(\) && github\.event_name == 'pull_request' && /, '미리보기 배포 검사는 PR에서만');
-  assert.match(body('visual'), /\n    needs: \[deploy, screen-changes\]\n    if: needs\.deploy\.result == 'success' && /, '겉모습 비교는 배포 검사가 성공했을 때만');
+  const visual = body('visual');
+  assert.match(visual, /\n    needs: screen-changes\n/);
+  assert.match(visual, /\n    continue-on-error: true\n/, '겉모습 비교는 알림용이다');
+  assert.doesNotMatch(visual, /needs\.deploy|github\.event\.pull_request/);
+  assert.match(visual, /PREVIOUS_SHA: \$\{\{ github\.event\.before \}\}/);
+  assert.match(visual, /git rev-parse --verify HEAD\^/);
+  assert.match(visual, /preview-url\.mjs "\$GITHUB_REPOSITORY" "\$\{\{ steps\.base\.outputs\.sha \}\}"/);
+  assert.match(visual, /preview-url\.mjs "\$GITHUB_REPOSITORY" "\$GITHUB_SHA"/);
+  assert.match(visual, /\[ -n "\$BEFORE_URL" \] && \[ -n "\$AFTER_URL" \] && \[ "\$BEFORE_URL" != "\$AFTER_URL" \]/);
   assert.ok(body('preview').includes('EVENT_NAME: ${{ github.event_name }}'), '모음 잡이 사건 이름을 판정기에 넘긴다');
   // 동시성: main push는 전용 그룹에서 묶여 돈다(자세한 단언은 tests/ci-main-alert.test.mjs). 도는 실행을 취소하지 않는다.
   assert.match(workflow, /\nconcurrency:\n  group: \$\{\{ github\.event_name == 'push' && 'preview-check-main-push' \|\| /);

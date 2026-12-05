@@ -73,6 +73,8 @@ test('server/의 정적 import 그래프는 install.sh가 복사하는 파일 �
   assert.ok(singleFiles.includes('src/domain.js'), 'src/domain.js는 서버·화면 한 벌로 복사된다');
   assert.ok(singleFiles.includes('public/v41/domain.mjs'), 'public/v41/domain.mjs가 검증 규칙 정본이다(#1924 2번) — 설치 파일에 있어야 한다');
   assert.ok(singleFiles.includes('public/v41/local-date.mjs') && singleFiles.includes('public/v41/local-date.js'), '정본이 읽는 지역 날짜 규칙도 함께 설치된다');
+  assert.ok(singleFiles.includes('public/v41/account-email-format.mjs'), '계정 메일 표시 모듈을 설치해야 한다');
+  assert.ok(singleFiles.includes('tools/accounts-recent.mjs'), '계정 최근 목록 도구를 설치해야 한다');
   assert.ok(singleFiles.includes('public/v41/auto-title.mjs'), '정본이 읽는 자동 제목 규칙도 함께 설치된다');
   assert.ok(singleFiles.includes('public/v41/tags.mjs'), 'public/v41/tags.mjs는 꼬리표 판정 한 벌(#695) — 누락되면 운영 설치가 preflight에서 멈춘다');
   assert.ok(singleFiles.includes('public/v41/public-thumbnail.mjs'), 'public/v41/public-thumbnail.mjs는 공개 썸네일 판정 한 벌 — 설치 파일에 있어야 한다');
@@ -96,4 +98,8 @@ test('server/의 정적 import 그래프는 install.sh가 복사하는 파일 �
   const result = runPreflight(dir);
   assert.equal(result.status, 0, `설치 목록대로 옮겼는데 import 그래프가 풀리지 않는다: ${result.stdout}\n${result.stderr}`);
   assert.match(result.stdout, /LOVETREE_IMPORT_PREFLIGHT=PASS/);
+  const toolResult = runPreflight(dir, './tools/accounts-recent.mjs');
+  assert.equal(toolResult.status, 0, `설치된 계정 최근 목록 도구 import 검사 실패: ${toolResult.stdout}\n${toolResult.stderr}`);
+  assert.match(toolResult.stdout, /LOVETREE_IMPORT_PREFLIGHT=PASS/);
+
 });

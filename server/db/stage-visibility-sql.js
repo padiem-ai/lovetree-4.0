@@ -1,5 +1,8 @@
 import { ROLE_AI_CUSTOMER } from '../admin-roles.js';
 import { rankingOwnerSql } from './ranking-policy-sql.js';
+import {
+  blockedPairSql, DISCOVER_MIN_MOMENTS, discoverShareCandidateSql, discoverTreeJoinsSql, hiddenTreeSql, joinedDiscoverOptInSql
+} from './social-visibility-sql.js';
 
 // 현재 공개된 원본과 소개 동의가 판단 기준이다. 영구 무대와 저장된 소속만으로 공개할 수 없다.
 // 소유자 동기화와 개인화된 공개 읽기는 각각 두 번째 매개변수에 계정을 전달한다.
@@ -12,22 +15,13 @@ export function eligibleStageTreesSql({ ownerParam = false, viewerParam = false,
              s.product_id, s.subject_id, s.tree_id, s.share_id,
              COALESCE(owner_role.role = '${ROLE_AI_CUSTOMER}', false) AS ai_tester
       FROM lovetree_shares s
-      JOIN lovetree_tree_discover d USING (product_id, subject_id, tree_id)
-      JOIN lovetree_tree_visibility v USING (product_id, subject_id, tree_id)
+      ${discoverTreeJoinsSql}
       LEFT JOIN lovetree_product_roles owner_role USING (product_id, subject_id)
-      WHERE s.product_id = $1 AND s.status = 'active' AND s.moment_count >= 3 AND d.discover
-        AND v.visibility = 'public' AND ${visibleRole}
+      WHERE s.product_id = $1 AND ${discoverShareCandidateSql}
+        AND ${joinedDiscoverOptInSql} AND ${visibleRole}
         ${ownerParam ? 'AND s.subject_id = $2' : ''}
-        AND NOT EXISTS (
-          SELECT 1 FROM lovetree_shares alias
-          JOIN lovetree_community_hidden_shares h USING (product_id, share_id)
-          WHERE alias.product_id = s.product_id AND alias.subject_id = s.subject_id AND alias.tree_id = s.tree_id
-        )
-        ${viewerParam ? `AND NOT EXISTS (
-          SELECT 1 FROM lovetree_community_blocks b WHERE b.product_id = s.product_id
-            AND ((b.blocker_subject_id = $2 AND b.blocked_subject_id = s.subject_id)
-              OR (b.blocker_subject_id = s.subject_id AND b.blocked_subject_id = $2))
-        )` : ''}
+        AND NOT ${hiddenTreeSql()}
+        ${viewerParam ? `AND NOT ${blockedPairSql('s.product_id', '$2', 's.subject_id')}` : ''}
       ORDER BY s.subject_id, s.tree_id, s.created_at DESC, s.share_id DESC
     ) picked
     JOIN lovetree_workspaces w USING (product_id, subject_id)
@@ -35,7 +29,7 @@ export function eligibleStageTreesSql({ ownerParam = false, viewerParam = false,
       CASE WHEN jsonb_typeof(w.doc->'trees') = 'array' THEN w.doc->'trees' ELSE '[]'::jsonb END
     ) AS t(tree_doc)
     WHERE w.doc->'version' = '1'::jsonb AND t.tree_doc->>'id' = picked.tree_id
-      AND CASE WHEN jsonb_typeof(t.tree_doc->'moments') = 'array' THEN jsonb_array_length(t.tree_doc->'moments') >= 3 ELSE false END`;
+      AND CASE WHEN jsonb_typeof(t.tree_doc->'moments') = 'array' THEN jsonb_array_length(t.tree_doc->'moments') >= ${DISCOVER_MIN_MOMENTS} ELSE false END`;
 }
 
 // 소속 revision과 현재 공개 순간을 함께 확인한다. 표현에 필요한 제목·주소·구간만 투영한다.
