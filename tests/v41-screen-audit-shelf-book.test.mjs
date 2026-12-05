@@ -509,7 +509,7 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
           await page.waitForFunction(()=>[...document.querySelectorAll('#view,#view-next')].some(f=>!f.hidden&&f.contentDocument?.querySelectorAll('#shelfRail .book-card').length===6),null,{timeout:15000});
           const frame=page.frames().find(f=>f.url().includes('track32-bookshelf')&&f!==page.mainFrame());
           await frame.evaluate(()=>document.fonts.ready);
-          await frame.waitForFunction(()=>[...document.querySelectorAll('#shelfRail .book-cover-media')].every(img=>img.complete||!img.getBoundingClientRect().width),null,{timeout:12000});
+          await frame.waitForFunction(()=>[...document.querySelectorAll('#shelfRail .book-cover-media')].every(img=>(img.complete&&img.naturalWidth>0)||!img.getBoundingClientRect().width),null,{timeout:12000});
           await page.waitForFunction(()=>performance.now()>=5000,null,{timeout:10000});
           const outer=await page.evaluate(()=>window.__shifts.filter(e=>e.time<=5000).reduce((n,e)=>n+e.value,0));
           const shape=await frame.evaluate(()=>{
@@ -561,7 +561,7 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
                   let min=Infinity;for(let k=0;k<p.length;k+=4){const bg=lum([p[k],p[k+1],p[k+2]]);min=Math.min(min,(Math.max(a,bg)+.05)/(Math.min(a,bg)+.05));}
                   return min;
                 },{src:'data:image/png;base64,'+png.toString('base64'),fg:card.fg});
-                item.pixelContrast.push({name:card.name,ratio});
+                item.pixelContrast.push({name:card.name,ratio,fg:card.fg,bg:card.bg,t:await page.evaluate(()=>Math.round(performance.now()))});
               }
             }finally{await style.evaluate(e=>e.remove());}
             if(dir&&width===390)await page.screenshot({path:join(dir,phase+'-'+owner+'-'+width+'-'+theme+'-lower.jpg'),type:'jpeg',quality:70});
