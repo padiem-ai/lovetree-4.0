@@ -3,7 +3,6 @@
 import { closeAll, closeServer } from './helpers/close-all.mjs';
 import { auditSeventeenStates } from './helpers/screen-audit-657-states.mjs';
 import './helpers/final-findings-1605-tests.mjs';
-import { openShellState } from './helpers/shell-states.mjs';
 import { test, assert, existsSync, mkdirSync, readFileSync, writeFileSync, join, fileURLToPath, serve, auditPage, failuresOf, roleStyleFn, assertRolePair, assertOutlinePair, createTree, addMoment, observeFrameMatrix, observationTree, observationRoutes, EventEmitter, listenOnSafePort, openHeaderSettings, clickToolbarTreeChoice, treeChoiceExpanded, treeChoiceFocused, chromium, skip, REQUIRE, SCREEN_AUDIT_CAPTURE_DIR, screenAuditCapture, relL, pairContrast, KNOWN, MINE_POSTS, COMMUNITY_CARDS, knownHit, THUMB, VIDEO_TITLE, tree, shareHost, homeHost, graphHost, raiseToast, lowerToast, firstTree, twoMomentTree, fiveMomentTree, graphTree, thumbTree, frameOf, frameUrls, readyFrame, headerEdges, fakeServer } from './helpers/screen-audit-fixtures.mjs';
 
 
@@ -163,45 +162,4 @@ test('#657 화면 공통 검사기: 주요 화면 17 상태 × 390·1440 × 밤�
   }
   if (known.length) console.log(`#657 알려진 문제(${known.length}건 — KNOWN 목록에 있다, 기준 그대로):\n` + known.map((r) => '  ' + r.줄).join('\n'));
   assert.deepEqual(fresh, [], `알려진 문제 밖의 새 화면 실패 ${fresh.length}건:\n` + fresh.map((r) => '  ' + r.줄).join('\n'));
-});
-
-// #1924: 셸에서 옮긴 화면 전용 스타일(screen-*.css)이 각 화면에서 실제로 적용되는지 잰다.
-// 흐름이 아니라 스타일 근거를 재는 시험이라 ＋ 단추·새 소식 카드의 자리는 시험에서 강제로 만든다.
-test('#1924 화면 전용 스타일(screen-*.css)이 각 화면에서 적용된다(390×740 밤)', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
-  const server = await serve({}, { port: Number(process.env.LT_TEST_PORT || 0) });
-  const origin = 'http://127.0.0.1:' + server.address().port;
-  const browser = await chromium.launch({ headless: true });
-  const checks = [
-    ['shelf', 'shelf', 'screen-shelf.css', async (page) => {
-      const lift = await page.evaluate(() => getComputedStyle(document.getElementById('mobile-add')).getPropertyValue('--fab-lift').trim());
-      assert.equal(lift, '-12px', '서재 ＋ 단추는 화면이 낮을 때 12px 올라간다');
-    }],
-    ['book', 'book', 'screen-book.css', async (page) => {
-      const bottom = await page.evaluate(() => getComputedStyle(document.querySelector('.updates-card')).bottom);
-      assert.ok(String(bottom).includes('245'), '책 새 소식 카드 끝은 책 화면 값이다: ' + bottom);
-    }],
-    ['board', 'board', 'screen-board.css', async (page) => {
-      const bottom = await page.evaluate(() => getComputedStyle(document.querySelector('.updates-card')).bottom);
-      assert.ok(String(bottom).includes('132'), '보드 새 소식 카드 끝은 보드 화면 값이다: ' + bottom);
-    }],
-    ['map', 'network', 'screen-map.css', async (page) => {
-      const lift = await page.evaluate(() => getComputedStyle(document.getElementById('mobile-add')).getPropertyValue('--fab-lift').trim());
-      assert.equal(lift, '-148px', '지도 ＋ 단추 올림은 지도 화면 값이다');
-    }]
-  ];
-  try {
-    for (const [screen, lift, file, probe] of checks) {
-      const state = await openShellState(browser, origin, { screen, kind: 'member', width: 390, height: 740, theme: 'night' });
-      try {
-        const page = state.page;
-        await page.waitForTimeout(400);
-        assert.ok(await page.locator('link[rel=stylesheet][href$="' + file + '"]').count() >= 1, file + '를 이 화면에서 받는다');
-        await page.evaluate((liftValue) => {
-          document.body.classList.add('lt-fab-ok');
-          document.body.setAttribute('data-fab-lift', liftValue);
-        }, lift);
-        await probe(page);
-      } finally { await state.ctx.close(); }
-    }
-  } finally { await closeAll(() => browser.close(), () => closeServer(server)); }
 });

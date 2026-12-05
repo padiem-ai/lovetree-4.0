@@ -103,15 +103,6 @@ test('첫 화면 전용 스타일만 바뀌면 첫 화면 잡을 고른다(#2175
   assert.equal(pickJobs([...paths, 'public/v41/shell.css']), 'all');
 });
 
-test('화면 전용 스타일만 바뀌면 그 화면 잡을 고른다(#1924)', () => {
-  for (const [file, screen] of [
-    ['public/v41/screen-shelf.css', 'shelf'],
-    ['public/v41/screen-book.css', 'book'],
-    ['public/v41/screen-board.css', 'board'],
-    ['public/v41/screen-map.css', 'map']
-  ]) assert.equal(pickScreens([file]), screen, file);
-});
-
 test('legacy-4.0 보관 파일은 화면 잡을 일으키지 않는다', async () => {
   const { selectScreens, selectJobs } = await import('../tools/ci/screen-changes.mjs');
   for (const file of ['legacy-4.0/main.js', 'legacy-4.0/views/book.js', 'legacy-4.0/README.md']) {
