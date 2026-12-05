@@ -669,7 +669,9 @@ test('#1321 화면: 넓은 화면의 빈 판 안내는 자리가 넉넉할 때�
             pointerEvents: s.pointerEvents,
             borderStyle: s.borderTopStyle,
             borderColor: s.borderTopColor,
-            count: document.querySelectorAll('#boardEmptyHint').length
+            count: document.querySelectorAll('#boardEmptyHint').length,
+            height: el.offsetHeight,
+            rowHeight: Math.max(...boardCards().map((card) => card.h))
           };
         });
         assert.deepEqual(problems, [], `${theme}/${count}: 화면 오류 없음`);
@@ -677,6 +679,7 @@ test('#1321 화면: 넓은 화면의 빈 판 안내는 자리가 넉넉할 때�
         assert.equal(hint.count, 1, `${theme}/${count}: 안내는 하나다`);
         assert.equal(hint.hidden, count === 30, `${theme}/${count}: 3장은 보이고 30장은 숨는다`);
         if (count === 3) {
+          assert.ok(hint.height >= 120 && hint.height <= hint.rowHeight * 0.6 + 1, '점선은 한 줄 이하의 끌어 놓을 높이만 남긴다');
           assert.equal(hint.text, '순간을 끌어 여기에 놓아 보세요', `${theme}: 안내 문구`);
           assert.equal(hint.pointerEvents, 'none', `${theme}: 누르기에 영향을 주지 않는다`);
           assert.equal(hint.borderStyle, 'dashed', `${theme}: 점선 테두리`);

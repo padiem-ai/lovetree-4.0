@@ -9,7 +9,7 @@ import {
   filterRows, boardKindTabs, boardStatusTabs, boardCatTabs, filterBoardRows, ALL_STATUS, MENU_TABS,
   linkedIssueNumbers, normalizeIssueNumber, issueStateLabel, needsFixButton,
   statusChangeMessage, buildIssueUrl, issueLink, journalListRows, journalCustomerOptions, menuReceivedCounts,
-  isPendingStatus, overviewModel, statsCards,
+  isPendingStatus, overviewModel, statsCards, sortRowsByCreated,
   customerSummaryCards, customerRows, customerDetailModel, customerViewRows
 } from './admin-view.js';
 
@@ -33,6 +33,8 @@ let route = parseHash(globalThis.location?.hash);
 let feedbackCache = [];
 let detailKind = 'opinion'; // 상세·페르소나 화면에서 눌릴 탭(원래 글의 종류).
 let journalFilterSubject = ''; // 사용 일지 탭의 거르기(#888) — 고객별 하나. 기본은 전체.
+let journalSort = 'new'; // 사용 일지 탭의 정렬(#2179) — 'new'=최신 순, 'old'=오래된 순.
+let boardSort = 'new'; // 의견·신고 탭의 정렬(#2179) — 만든 시각 기준.
 let replyKind = 'internal'; // 상세 화면에서만 쓰는 답글 종류(#564 8). 기본은 내부 메모.
 
 // #1917 46: 실패한 쓰기는 조용히 넘기지 않는다. 쉬운 말로 알리고, 쓴 내용은 그대로 두어 다시 누를 수 있게 한다.
@@ -292,7 +294,7 @@ async function renderCustomers() {
       ? views.rows.map(row => `<div class="lt-cust-view-row"><span>${escapeText(formatTime(row.viewedAt))}</span><span>관리자 ${escapeText(row.adminMasked || '—')}</span><span>${escapeText(row.customerName || row.customerEmail || '(삭제된 계정)')}</span></div>`).join('')
       : '<p class="lt-empty">아직 열람 기록이 없습니다.</p>');
   host.innerHTML = `${head()}<div class="admin-shell lt-board">
-    <div class="lt-board-head"><h1 class="lt-h1">고객</h1><p class="lt-sub">열 때마다 열람 기록이 남아요</p></div>
+    <div class="lt-board-head"><h1 class="lt-h1">고객</h1></div>
     ${cards}
     <section class="lt-card"><h2 class="lt-h2">고객 목록</h2>${list.emailWarning ? '<p class="lt-sub" role="alert">' + escapeText(list.emailWarning) + '</p>' : ''}<div class="lt-cust-list">${rows}</div></section>
     <section class="lt-card"><h2 class="lt-h2">열람 기록 · 최근 20</h2><p class="lt-sub">누가(관리자)·언제·어느 고객을 열었는지 — 90일 뒤 자동으로 지워진다</p><div class="lt-cust-views">${viewRows}</div></section>
@@ -392,15 +394,21 @@ async function renderList() {
     : '';
   const listTitle = route.kind === 'report' ? '신고' : '의견';
   const list = visible.length
-    ? visible.map(row => row.kind === 'report' ? reportCard(row.report) : `<article class="lt-post" data-open="${escapeText(row.id)}" tabindex="0" role="button">
+    ? sortRowsByCreated(visible, boardSort).map(row => row.kind === 'report' ? reportCard(row.report) : `<article class="lt-post" data-open="${escapeText(row.id)}" tabindex="0" role="button">
         <div class="lt-post-top">${statusBadge(row.status)}<span class="lt-post-date">${escapeText(formatTime(row.createdAt))}</span></div>
         <h3 class="lt-post-title">${escapeText(row.displayTitle || '(제목 없음)')}</h3>
         <div class="lt-post-meta"><span class="lt-post-author" data-author="${escapeText(row.subjectId || '')}">${escapeText(authorLabel(row))}</span>${issueLink(row.issueNumber) ? `<span class="lt-post-issue">이슈 ${issueLink(row.issueNumber)}</span>` : ''}<span>답글 ${row.replyCount || 0}</span></div>
       </article>`).join('')
     : '<p class="lt-empty">지금 조건에 맞는 글이 없습니다.</p>';
+  // #2179: '· 최신 순' 글자 대신 정렬 단추 두 개(고른 쪽 표시). 제목은 '의견 N건'만 남긴다.
+  const sortRow = `<div class="lt-tabs lt-sort-row" role="group" aria-label="정렬">
+    <button type="button" class="lt-tab${boardSort === 'old' ? '' : ' is-active'}" data-board-sort="new" aria-pressed="${boardSort === 'old' ? 'false' : 'true'}">최신 순</button>
+    <button type="button" class="lt-tab${boardSort === 'old' ? ' is-active' : ''}" data-board-sort="old" aria-pressed="${boardSort === 'old' ? 'true' : 'false'}">오래된 순</button>
+  </div>`;
   host.innerHTML = `${head()}<div class="admin-shell lt-board">
     <div class="lt-board-head">
-      <h1 class="lt-h1">${listTitle} <small>${visible.length}건 · 최신 순</small></h1>
+      <h1 class="lt-h1">${listTitle} ${visible.length}건</h1>
+      ${sortRow}
     </div>
     ${catRow ? `<div class="lt-tabs lt-cat-row" role="group" aria-label="갈래">${catRow}</div>` : ''}
     ${statusRow ? `<div class="lt-tabs lt-status-row" role="group" aria-label="상태">${statusRow}</div>` : ''}
@@ -412,25 +420,29 @@ async function renderList() {
 /** 사용 일지 탭(#888) — 상태 칩 없이 전체 최신 순(고객·날짜·다시 올 점수·제목). 거르기는 고객별 하나.
  *  안 읽은 일지(상태 received)는 '새 글'로 알리고, 열어 보면(상세 판) 읽은 것으로 바뀌어 표시가 사라진다. */
 function renderJournalTab(journals) {
-  const all = journalListRows(journals);
+  const all = journalListRows(journals, { sort: journalSort });
   const options = journalCustomerOptions(all);
   const visible = journalFilterSubject ? all.filter(row => row.subjectId === journalFilterSubject) : all;
   const list = visible.length
-    ? visible.map(row => `<article class="lt-post" data-open="${escapeText(row.id)}" tabindex="0" role="button">
-        <div class="lt-post-top">${row.unread ? '<span class="lt-badge" data-unread="1">새 글</span>' : ''}<span class="lt-post-date">${escapeText(row.day || '—')}</span>${row.score == null ? '' : `<span class="lt-badge">다시 올 ${escapeText(row.score)}점</span>`}</div>
-        <h3 class="lt-post-title">${escapeText(row.title)}</h3>
+    ? visible.map(row => `<article class="lt-post lt-journal-row" data-open="${escapeText(row.id)}" tabindex="0" role="button">
+        <div class="lt-post-line"><h3 class="lt-post-title">${escapeText(row.title)}</h3><span class="lt-post-side">${row.unread ? '<span class="lt-badge" data-unread="1">새 글</span>' : ''}<span class="lt-post-date">${escapeText(row.day || '—')}</span>${row.score == null ? '' : `<span class="lt-badge">다시 올 ${escapeText(row.score)}점</span>`}</span></div>
         <div class="lt-post-meta"><span class="lt-post-author">${escapeText(row.customer)}</span><span class="lt-badge" data-author-kind="${escapeText(row.authorKind)}">${escapeText(row.authorKindLabel)}</span></div>
       </article>`).join('')
     : '<p class="lt-empty">아직 사용 일지가 없습니다.</p>';
-  // 거르기는 고객별 하나(#888) — 일지를 남긴 고객만 갈래로 나온다.
+  // 거르기는 고객별 하나(#888) — 일지를 남긴 고객만 갈래로 나온다. #2179: 이름표 없이 단추 줄로(많으면 가로 넘김, 고른 것은 금테).
   const filter = options.length
-    ? `<label class="lt-field lt-journal-filter"><span>고객별로 보기</span><select data-journal-filter aria-label="고객별로 거르기">
-        <option value="">전체 고객</option>
-        ${options.map(option => `<option value="${escapeText(option.subjectId)}"${option.subjectId === journalFilterSubject ? ' selected' : ''}>${escapeText(option.name)}</option>`).join('')}
-      </select></label>`
+    ? `<div class="lt-tabs lt-journal-filter" role="group" aria-label="고객별로 거르기">
+        <button type="button" class="lt-tab${journalFilterSubject ? '' : ' is-active'}" data-journal-filter="" aria-pressed="${journalFilterSubject ? 'false' : 'true'}">전체</button>
+        ${options.map(option => `<button type="button" class="lt-tab${option.subjectId === journalFilterSubject ? ' is-active' : ''}" data-journal-filter="${escapeText(option.subjectId)}" aria-pressed="${option.subjectId === journalFilterSubject ? 'true' : 'false'}">${escapeText(option.name)}</button>`).join('')}
+      </div>`
     : '';
+  // #2179: 정렬은 글자가 아니라 두 단추로 고른다. 제목은 '사용 일지 N건'만 남긴다(설명 글은 뺀다).
+  const sortRow = `<div class="lt-tabs lt-sort-row" role="group" aria-label="정렬">
+    <button type="button" class="lt-tab${journalSort === 'old' ? '' : ' is-active'}" data-journal-sort="new" aria-pressed="${journalSort === 'old' ? 'false' : 'true'}">최신 순</button>
+    <button type="button" class="lt-tab${journalSort === 'old' ? ' is-active' : ''}" data-journal-sort="old" aria-pressed="${journalSort === 'old' ? 'true' : 'false'}">오래된 순</button>
+  </div>`;
   host.innerHTML = `${head()}<div class="admin-shell lt-board">
-    <div class="lt-board-head"><h1 class="lt-h1">사용 일지 <small>${visible.length}건 · 최신 순</small></h1><p class="lt-sub">고객의 하루 기록을 모아 본다 · 줄을 누르면 본문·내부 메모를 읽는다</p></div>
+    <div class="lt-board-head"><h1 class="lt-h1">사용 일지 ${visible.length}건</h1>${sortRow}</div>
     ${filter}
     <div class="lt-post-list">${list}</div>
   </div>`;
@@ -593,7 +605,7 @@ async function renderIssues() {
     </section>`;
   }).join('');
   host.innerHTML = `${head()}<div class="admin-shell lt-board">
-    <div class="lt-board-head"><h1 class="lt-h1">고치는 일</h1><p class="lt-sub">고객 글과 연결된 이슈만 · 공개 저장소 읽기만</p></div>
+    <div class="lt-board-head"><h1 class="lt-h1">고치는 일</h1></div>
     ${route.status ? `<p class="lt-post-meta">${route.status === 'open' ? '열린' : '닫힌'} 이슈만 보는 중 · <button type="button" class="lt-btn" data-clear-filter="issues">조건 지우기</button></p>` : ''}
     ${error ? `<p class="lt-empty" data-issue-error>${escapeText(error)}</p>` : ''}
     ${rows || '<p class="lt-empty">고객 글에 연결된 이슈가 없습니다.</p>'}
@@ -748,12 +760,15 @@ document.addEventListener('click', async (event) => {
   }
 });
 
-// 사용 일지 탭의 고객 거르기(#888) — 바꾸면 그 고객의 일지만 남긴다.
-document.addEventListener('change', (event) => {
-  const filter = event.target.closest('[data-journal-filter]');
-  if (!filter) return;
-  journalFilterSubject = filter.value || '';
-  render();
+// 사용 일지 탭의 고객 거르기(#888)·정렬(#2179) — 단추를 누르면 그 고객의 일지 또는 고른 정렬로 다시 그린다.
+// 의견·신고 탭의 정렬 단추도 같은 방식이다.
+document.addEventListener('click', (event) => {
+  const sort = event.target.closest('[data-journal-sort]');
+  if (sort) { journalSort = sort.dataset.journalSort === 'old' ? 'old' : 'new'; render(); return; }
+  const boardSortBtn = event.target.closest('[data-board-sort]');
+  if (boardSortBtn) { boardSort = boardSortBtn.dataset.boardSort === 'old' ? 'old' : 'new'; render(); return; }
+  const filter = event.target.closest('button[data-journal-filter]');
+  if (filter) { journalFilterSubject = filter.dataset.journalFilter || ''; render(); return; }
 });
 
 document.addEventListener('submit', async (event) => {

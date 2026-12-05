@@ -68,7 +68,7 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             return {name:el.querySelector('.home-count-name').textContent,top,bottom,noticeOverlap};
           }));
           if(phone&&height>=740){
-            const expected=member?['순간','정리 전','모두의 트리','모두의 순간','내 트리','내 공개 트리']:['예시 모두의 트리','모두의 순간'];
+            const expected=member?['순간','모아둔 순간','모두의 트리','모두의 순간','내 트리','내 공개 트리']:['예시 모두의 트리','모두의 순간'];
             assert.deepEqual(stats.map(row=>row.name),expected,key);
             assert.ok(stats.every(row=>row.top>=0&&row.bottom<=height-56),`${key} ${JSON.stringify(stats)}`);
             assert.ok(stats.every(row=>!row.noticeOverlap),`${key} ${JSON.stringify(stats)}`);
