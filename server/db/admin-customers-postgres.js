@@ -1,3 +1,5 @@
+import { ACCOUNT_IDENTITIES_SQL } from './account-seen-postgres.js';
+
 /**
  * 운영센터 고객 정보(261116 대표 결정: 운영진은 고객 정보를 다 본다).
  *
@@ -5,8 +7,7 @@
  * 열람 기록(누가·언제·어느 고객) 한 줄을 더하는 것이고, 그 줄은 90일 자동 삭제 대상이다.
  *
  * 근거 표:
- *   · 계정 = lovetree_account_emails — 러브트리에 로그인한 적 있는 계정. created_at = 가입일(첫 로그인),
- *     updated_at = 마지막 로그인(로그인할 때마다 upsertEmail 이 갱신한다).
+ *   · 계정 = 계정 관측 기록과 기존 로그인 기록에서 모은 계정. 이메일이 없어도 목록과 자세히 판에 나온다.
  *   · 마지막 활동 = lovetree_workspaces.saved_at(마지막 기록 저장).
  *   · 표시 이름 = workspace 문서의 prefs.displayName(#368).
  *   · 트리·순간 = 같은 문서의 trees/moments 배열(공개·비공개 모두).
@@ -15,35 +16,39 @@
  *   · 구분 = lovetree_product_roles.role('ai_customer' → AI 명예회원, 'tester' → 시험, 없음 → 실제 고객).
  *
  * subject는 자세히 판을 여는 내부 식별자로만 쓰고 화면 글자에는 가린 id만 보인다(server/admin-customers.js 의
- * maskSubjectId). 이메일·표시 이름은 대표 결정에 따라 전문으로 내려 준다.
+ * maskSubjectId). 메일은 서비스에서 가린 뒤 화면에 내려 준다.
  */
 
 const iso = (value) => (value instanceof Date ? value.toISOString() : (value ?? null));
 
+const ACCOUNT_FIELDS_SQL = `
+SELECT a.subject_id, e.email, h.handle, e.created_at AS joined_at, e.updated_at AS last_login_at,
+       LEAST(s.first_seen_at, e.created_at) AS first_seen_at,
+       GREATEST(s.last_seen_at, e.updated_at) AS last_seen_at,
+       w.saved_at AS last_activity_at, r.role`;
+
+const ACCOUNT_JOINS_SQL = `
+LEFT JOIN lovetree_account_seen s ON s.product_id = $1 AND s.subject_id = a.subject_id
+LEFT JOIN lovetree_account_emails e ON e.product_id = $1 AND e.subject_id = a.subject_id
+LEFT JOIN lovetree_account_handles h ON h.product_id = $1 AND h.subject_id = a.subject_id
+LEFT JOIN lovetree_workspaces w ON w.product_id = $1 AND w.subject_id = a.subject_id
+LEFT JOIN lovetree_product_roles r ON r.product_id = $1 AND r.subject_id = a.subject_id`;
+
 const ACCOUNT_LIST_SQL = `
-SELECT e.subject_id,
-       e.email,
-       e.created_at AS joined_at,
-       e.updated_at AS last_login_at,
-       w.saved_at AS last_activity_at,
+${ACCOUNT_FIELDS_SQL},
        COALESCE(w.doc->'prefs'->>'displayName', '') AS display_name,
        (SELECT count(*) FROM jsonb_array_elements(COALESCE(w.doc->'trees', '[]'::jsonb)))::int AS tree_count,
        (SELECT count(*) FROM jsonb_array_elements(COALESCE(w.doc->'trees', '[]'::jsonb)) AS t
-          CROSS JOIN LATERAL jsonb_array_elements(COALESCE(t->'moments', '[]'::jsonb)))::int AS moment_count,
-       r.role
-FROM lovetree_account_emails e
-LEFT JOIN lovetree_workspaces w ON w.product_id = e.product_id AND w.subject_id = e.subject_id
-LEFT JOIN lovetree_product_roles r ON r.product_id = e.product_id AND r.subject_id = e.subject_id
-WHERE e.product_id = $1
-ORDER BY last_activity_at DESC NULLS LAST, e.created_at DESC, e.subject_id`;
+          CROSS JOIN LATERAL jsonb_array_elements(COALESCE(t->'moments', '[]'::jsonb)))::int AS moment_count
+FROM (${ACCOUNT_IDENTITIES_SQL}) a
+${ACCOUNT_JOINS_SQL}
+ORDER BY first_seen_at DESC NULLS LAST, last_activity_at DESC NULLS LAST, a.subject_id`;
 
 const ACCOUNT_DETAIL_SQL = `
-SELECT e.subject_id, e.email, e.created_at AS joined_at, e.updated_at AS last_login_at,
-       w.saved_at AS last_activity_at, w.doc, r.role
-FROM lovetree_account_emails e
-LEFT JOIN lovetree_workspaces w ON w.product_id = e.product_id AND w.subject_id = e.subject_id
-LEFT JOIN lovetree_product_roles r ON r.product_id = e.product_id AND r.subject_id = e.subject_id
-WHERE e.product_id = $1 AND e.subject_id = $2`;
+${ACCOUNT_FIELDS_SQL}, w.doc
+FROM (SELECT $2::text AS subject_id) a
+${ACCOUNT_JOINS_SQL}
+WHERE s.subject_id IS NOT NULL OR e.subject_id IS NOT NULL`;
 
 // 트리마다 공개 상표를 한 번에 모은다(나만 / 링크 공유 / 둘러보기 소개).
 const TREE_MARKERS_SQL = `
@@ -81,6 +86,9 @@ export function createAdminCustomersRepo(pool) {
       return rows.map((row) => ({
         subjectId: row.subject_id,
         email: row.email,
+        handle: row.handle,
+        firstSeenAt: iso(row.first_seen_at),
+        lastSeenAt: iso(row.last_seen_at),
         displayName: row.display_name || '',
         role: row.role ?? null,
         joinedAt: iso(row.joined_at),
@@ -99,6 +107,9 @@ export function createAdminCustomersRepo(pool) {
       return {
         subjectId: row.subject_id,
         email: row.email,
+        handle: row.handle,
+        firstSeenAt: iso(row.first_seen_at),
+        lastSeenAt: iso(row.last_seen_at),
         displayName: row.doc?.prefs?.displayName || '',
         role: row.role ?? null,
         joinedAt: iso(row.joined_at),

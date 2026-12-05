@@ -433,6 +433,7 @@ test('#743 한눈에 카드: 갈 탭이 있는 카드가 자기 조건으로 그
 /* ── 2026-11-17 운영센터 탭 셋 + 고객 글 한 줄 거르기 — 화면 이름·숫자로 판정한다 ──
    크롬이 있는 곳에서만 돈다. CI는 LT_ADMIN_REQUIRE=1로 건너뜀을 실패로 본다.
    관리자 세션·고객 글·신고 읽기는 모두 가짜 응답(서버·네트워크 쓰기 없음). */
+const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
 const ADMIN_REQUIRE = process.env.LT_ADMIN_REQUIRE === '1';
 let adminChromium, adminSkip = false;
 try {
@@ -586,7 +587,7 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
 });
 
 // ---- 운영센터 고객 정보(261116 대표 결정) 화면 모델 ----
-test('고객 화면 모델은 이메일 전문·가린 id·트리 공개 상표·열람 기록을 그대로 전한다', () => {
+test('고객 화면 모델은 가린 메일과 계정 번호, 트리 공개 상표, 열람 기록을 전한다', () => {
   const cards = customerSummaryCards({ok: true, payload: {ok: true, stats: {accounts: {total: 10, real: 6, aiTester: 3, tester: 1, new: {total: 2, real: 1, aiTester: 1, tester: 0}}}}});
   assert.equal(cards.error, false);
   assert.deepEqual(cards.cards.map(c => c.value), [10, 6, 3, 1]);
@@ -601,7 +602,7 @@ test('고객 화면 모델은 이메일 전문·가린 id·트리 공개 상표�
     lastActivityAt: '2026-11-16T08:30:00.000Z', treeCount: 1, momentCount: 3
   }]}});
   assert.equal(rows.error, false);
-  assert.equal(rows.rows[0].email, 'boram@example.com', '이메일은 가리지 않는다');
+  assert.equal(rows.rows[0].email, 'b…@example.com', '메일 전체를 드러내지 않는다');
   assert.equal(rows.rows[0].role, 'ai_customer', '구분 배지를 그리려면 role이 남아야 한다');
   assert.equal(rows.rows[0].subjectId, 'sub_b200000000000000', '줄 → 자세히 판 이동용 내부 식별자');
   assert.equal(rows.rows[0].subjectMasked, 'sub_…0000');
@@ -629,7 +630,7 @@ test('고객 화면 모델은 이메일 전문·가린 id·트리 공개 상표�
     {id: '3', adminMasked: 'sub_…aa11', customerEmail: 'boram@example.com', customerName: '보람', viewedAt: '2026-11-16T09:00:00.000Z'}
   ]}});
   assert.equal(views.error, false);
-  assert.equal(views.rows[0].customerEmail, 'boram@example.com');
+  assert.equal(views.rows[0].customerEmail, 'b…@example.com');
   assert.equal(views.rows[0].adminMasked, 'sub_…aa11');
 });
 
@@ -785,7 +786,7 @@ test('운영센터 폭 통일 + 한눈에 카드 4·3 + 고객 칸 이름(1440·
     await context.route('**/api/admin/customers/views*', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, views: []}) }));
     await context.route('**/api/admin/customers', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ok: true, customers: [
       {subjectId: 's1', subjectMasked: 'sub_…1111', email: 'fan@example.com', displayName: '', role: 'real', roleLabel: '실제 고객', joinedAt: '2026-11-01T00:00:00Z', lastLoginAt: '', lastActivityAt: '', treeCount: 1, momentCount: 3},
-      {subjectId: 's2', subjectMasked: 'sub_…2222', email: 'named@example.com', displayName: '이름있음', role: 'real', roleLabel: '실제 고객', joinedAt: '2026-11-01T00:00:00Z', lastLoginAt: '', lastActivityAt: '', treeCount: 1, momentCount: 3}
+      {subjectId: 's2', subjectMasked: 'sub_…2222', email: '', hasEmail: false, displayName: '이름있음', role: 'real', roleLabel: '실제 고객', firstSeenAt: '2026-12-04T03:00:00Z', lastSeenAt: '2026-12-04T03:00:00Z', lastLoginAt: '', lastActivityAt: '', treeCount: 1, momentCount: 3}
     ]}) }));
     await context.route(/^https:\/\/api\.github\.com\//, r => r.fulfill({ status: 404, contentType: 'application/json', body: '{"message":"not found"}' }));
     const page = await context.newPage();
@@ -826,21 +827,22 @@ test('운영센터 폭 통일 + 한눈에 카드 4·3 + 고객 칸 이름(1440·
           }
           if (name === 'customers') {
             assert.deepEqual(got.names, [
-              {text: 'fan', hasName: false, weight: '400'},
+              {text: 'f…', hasName: false, weight: '400'},
               {text: '이름있음', hasName: true, weight: '700'}
-            ], '이메일 @ 앞부분은 보통 굵기, 표시 이름은 굵게');
+            ], '가린 메일 앞부분은 보통 굵기, 표시 이름은 굵게');
             assert.equal(got.sub, '열 때마다 열람 기록이 남아요');
+            assert.equal(await page.getByRole('alert').textContent(), '메일 연결이 안 된 계정 1개');
+            assert.equal(await page.locator('.lt-cust-email').last().textContent(), '없음');
+            assert.match(await page.locator('[data-label="처음 본 시각"]').last().textContent(), /12\.04/);
           }
-          // 캡처는 1440에서만(#888 검사 규칙 — 390은 숫자 판정만 한다).
-          if (width === 1440) await page.screenshot({ path: `${shotDir}/pr2-${name}-${width}-${theme}.png` });
+          if (width === 1440 || name === 'customers') await page.screenshot({ path: `${shotDir}/pr2-${name}-${width}-${theme}.png` });
         }
       }
       assert.equal(new Set(Object.values(widths)).size, 1, width + '에서 세 탭 본문 폭이 같다');
     }
     await context.close();
   } finally {
-    await browser.close();
-    server.close();
+    await closeAll(() => browser.close(), () => closeServer(server));
   }
 });
 
