@@ -3,6 +3,8 @@
 //            자기 의견 아래에 짧게 덧붙일 수 있고(운영센터 상세에 같은 줄로 보인다),
 //            반영된 의견의 답글에는 새 소식 버전 링크('새 소식에도 올렸어요 — 4.1.3 보기')를 단다.
 const KIND_LABEL = {opinion: '의견', journal: '일지'};
+// #1960: 화면의 일지 본문 한도. 서버의 MAX_JOURNAL_BODY와 같은 값으로 유지한다.
+export const MAX_JOURNAL_BODY = 8000;
 // #638: 고객에게 보이는 상태 말은 쉬운 말로 쓴다(운영센터의 말은 src/admin-view.js가 따로 쓴다).
 const STATUS_LABEL = {received: '받았어요', reviewing: '살펴보는 중', fixed: '고쳤어요', later: '다음에', closed: '답했어요'};
 const REPLY_SEEN_KEY = 'lt41.replySeen';
@@ -70,6 +72,14 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
   const jpanel = $('journal-panel');
   const jform = $('journal-form');
   const jerror = $('journal-error');
+  const jbody = jform?.querySelector?.('[name="body"]');
+  const jcount = $('journal-count');
+  if (jbody) jbody.maxLength = MAX_JOURNAL_BODY;
+  const updateJournalCount = () => {
+    if (jcount) jcount.textContent = `${jbody?.value?.length ?? 0}/${MAX_JOURNAL_BODY}자`;
+  };
+  jbody?.addEventListener?.('input', updateJournalCount);
+  updateJournalCount();
   const ppanel = $('myposts-panel');
   const plist = $('myposts-list');
   const store = storage ?? (() => { try { return globalThis.localStorage; } catch { return null; } })();
@@ -120,6 +130,7 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
   async function openJournal() {
     if (!jpanel) return;
     jform.reset();
+    updateJournalCount();
     jerror.textContent = '';
     // 오늘 이미 쓴 일지가 있으면 불러와 고치게 한다.
     const today = await api.call('/api/board/journal/today');
@@ -128,6 +139,7 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
       jform.querySelector('[name="body"]').value = today.journal.body || '';
       if (today.journal.score) jform.querySelector('[name="score"]').value = String(today.journal.score);
     }
+    updateJournalCount();
     if (typeof show === 'function') show(); else openDialog(jpanel);
     jform.querySelector('[name="title"]')?.focus();
   }
@@ -139,6 +151,7 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
     const score = jform.querySelector('[name="score"]').value;
     if (!title) { jerror.textContent = '제목을 입력해 주세요.'; return; }
     if (!body) { jerror.textContent = '오늘 사용한 내용을 적어 주세요.'; return; }
+    if (body.length > MAX_JOURNAL_BODY) { jerror.textContent = `내용은 ${MAX_JOURNAL_BODY}자까지 적을 수 있어요.`; jbody?.focus(); return; }
     const save = $('journal-save');
     if (save) save.disabled = true;
     const res = await api.call('/api/board', {method: 'POST', body: JSON.stringify({title, body, score: score === '' ? null : Number(score)})});
