@@ -40,7 +40,7 @@ const exploreCard = {
   createdAt: TIME, lastActivityAt: TIME, stats
 };
 
-async function boot(browser, width, height, { tree = visitTree, theme = 'night', owner, ownerTrees = 0, signedIn = false } = {}) {
+async function boot(browser, width, height, { tree = visitTree, theme = 'night', owner, ownerTrees = 0, signedIn = false, aiTester = false } = {}) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
@@ -54,7 +54,7 @@ async function boot(browser, width, height, { tree = visitTree, theme = 'night',
       return route.abort();
     }
     if (u.pathname === '/api/public/visits/' + VISIT_ID) {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, visit: { shareId: VISIT_ID, view: 'book', entryMomentId: 'm1', prefs: {}, owner }, tree }) });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, visit: { shareId: VISIT_ID, view: 'book', entryMomentId: 'm1', prefs: {}, owner, ...(aiTester ? { aiTester: true } : {}) }, tree }) });
     }
     // #1443 3단계: 둘러보기 카드는 방문하기로 들어간다 — 카드의 트리도 방문 읽기로 연다(트리 아이디 = 공유 아이디).
     if (u.pathname === '/api/public/visits/' + CARD_ID) {
@@ -182,6 +182,43 @@ test('#1765 둘러보기로 나오면 감상 중 안내 줄이 사라지고 방�
         assert.match(back.caption, /BTS 시험 트리/, key + ' 뒤로 가기 뒤 안내 줄이 그 트리로 돌아온다');
         assert.equal(back.visible, true, key + ' 뒤로 가기 뒤 안내 줄이 보인다');
         console.log('#1765', key, 'PASSED', JSON.stringify({ before, after, back, writes: h.writes }));
+      } finally {
+        await h.ctx.close();
+        await new Promise((ok) => h.server.close(ok));
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+// #2130: 방문 문패의 'AI 명예회원' 낱말 — 누르거나 초점을 주면 뜻을 한 줄로 보인다(title 속성만 쓰지 않는다).
+test('#2130 방문 문패: AI 명예회원 낱말의 뜻을 누르거나 초점으로 본다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+      const h = await boot(browser, width, height, { theme, aiTester: true });
+      const key = width + '/' + theme;
+      try {
+        await h.page.goto(`${h.base}/v41/#visit/${VISIT_ID}/book`, { waitUntil: 'domcontentloaded' });
+        await h.page.waitForFunction(() => !!document.querySelector('#lt-visitor-caption .lt-plate-ai'), null, { timeout: 25000 });
+        const ai = h.page.locator('#lt-visitor-caption .lt-plate-ai');
+        const meaning = h.page.locator('#lt-plate-ai-meaning');
+        assert.equal((await ai.textContent()).trim(), 'AI 명예회원', key + ' AI 표시는 그대로 보인다');
+        assert.equal(await meaning.isVisible(), false, key + ' 뜻은 처음에 숨겨 있다');
+        await ai.focus();
+        assert.equal(await meaning.isVisible(), true, key + ' 초점을 주면 뜻이 보인다');
+        assert.match(await meaning.textContent(), /AI 테스터가 써 보는 트리/, key + ' 뜻 문구');
+        assert.equal(await ai.getAttribute('aria-expanded'), 'true', key + ' 펼침 상태를 알린다');
+        const box = await meaning.boundingBox();
+        assert.ok(box && box.height > 0 && box.x >= 0 && box.x + box.width <= width + 1, key + ' 뜻 줄이 화면 안에 있다');
+        const fontSize = await meaning.evaluate(node => parseFloat(getComputedStyle(node).fontSize));
+        assert.ok(fontSize >= (width >= 1000 ? 14 : 12) - 0.1, key + ' 뜻 글자 크기 ' + fontSize);
+        await h.page.evaluate(() => document.activeElement?.blur());
+        assert.equal(await meaning.isVisible(), false, key + ' 초점이 나가면 뜻을 거둔다');
+        await ai.click();
+        assert.equal(await meaning.isVisible(), true, key + ' 눌러서도 뜻이 보인다');
       } finally {
         await h.ctx.close();
         await new Promise((ok) => h.server.close(ok));
