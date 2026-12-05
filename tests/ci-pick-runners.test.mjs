@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { assignRunners, activeJobs, onlineCGIRunners, pickRunners, pickCheckRunner, checkOutputs, checkSummary,
   githubOutputs, githubSummary, AVG_SECONDS, MEASURED_SECONDS, JOBS, CGI_EXCLUDED_JOBS, TIME_SENSITIVE_JOBS,
-  cgiAllowance, cgiAtOnce, cgiCapacity, countCGIBacklog, compareQueues, meanSeconds, queueLines } from '../tools/ci/pick-runners.mjs';
+  cgiAllowance, cgiCapacity, countCGIBacklog, compareQueues, meanSeconds, queueLines } from '../tools/ci/pick-runners.mjs';
 
 const env = {
   SCREEN_CHANGED: 'true',
@@ -78,19 +78,22 @@ test('#1925 가장 긴 화면 잡의 평균은 9분 아래다 — 넘으면 잡�
     assert.ok(JOBS.includes(job), job + ' — 나눈 잡도 실행기 배정 목록에 있다');
 });
 
-test('#2193 CGI 온라인 실행기 수 상한 — 온라인 6대·걸린 잡 0이면 이번 실행은 6개까지 보낸다', async () => {
+test('#1924 실행마다 정해진 동시 배정 상한이 없다 — CGI 몫 전체를 채운다', async () => {
+  const source = readFileSync(new URL('../tools/ci/pick-runners.mjs', import.meta.url), 'utf8');
+  assert.equal(source.includes('CGI_MAX_PER_RUN'), false, '실행당 상한 상수를 없앴다');
+  assert.equal(source.includes('CHECK_MIN_FREE'), false, 'check 의 남겨 둔 자리 규칙을 없앴다');
   const plan = await pickRunners(env, screenApi({ online: 6, backlog: 0 }));
-  assert.equal(plan.capacity, 12, '온라인×2 계산은 그대로다');
-  assert.equal(plan.allowance, 6, '한 실행은 온라인 실행기 수(6)까지만 보낸다');
-  assert.equal(plan.chosen.length, 6, '6개까지 CGI로 간다');
-  assert.deepEqual(plan.chosen, expectedCGI('all', 6), '긴 잡부터 6개를 채운다');
+  assert.equal(plan.capacity, 12);
+  assert.equal(plan.allowance, 12);
+  assert.equal(plan.chosen.length, Math.min(12, eligible().length), '12개까지 CGI로 간다');
+  assert.deepEqual(plan.chosen, expectedCGI('all', 12), '긴 잡부터CGI 몫을 채운다');
 });
-test('#2193 CGI 온라인 실행기 수 상한 — 온라인 6대·걸린 잡 10이면 기존 몫 2가 있어도 보내지 않는다', async () => {
+test('#1924 온라인 6대·걸린 잡 10 → CGI 2개', async () => {
   const plan = await pickRunners(env, screenApi({ online: 6, backlog: 10 }));
   assert.equal(plan.capacity, 12);
   assert.equal(plan.backlog, 10);
-  assert.equal(plan.allowance, 0, '6 − 10 = 0');
-  assert.deepEqual(plan.chosen, []);
+  assert.equal(plan.allowance, 2);
+  assert.deepEqual(plan.chosen, expectedCGI('all', 2));
 });
 test('#1924 CGI 일이 12개면 몫이 없어 0개다', async () => {
   const plan = await pickRunners(env, screenApi({ online: 6, backlog: 12 }));
@@ -98,11 +101,11 @@ test('#1924 CGI 일이 12개면 몫이 없어 0개다', async () => {
   assert.deepEqual(plan.chosen, []);
   assert.equal(plan.reason, 'CGI 일감 꽉 참');
 });
-test('#2193 CGI 온라인 실행기 수 상한 — 온라인 4대·CGI 일 7이면 기존 몫 1이 있어도 보내지 않는다', async () => {
+test('#1924 온라인 4대·CGI 일 7이면 남은 몫 1개만 보낸다', async () => {
   const plan = await pickRunners(env, screenApi({ online: 4, backlog: 7 }));
   assert.equal(plan.capacity, 8);
-  assert.equal(plan.allowance, 0, '6 − 7 = 0');
-  assert.deepEqual(plan.chosen, []);
+  assert.equal(plan.allowance, 1);
+  assert.deepEqual(plan.chosen, expectedCGI('all', 1));
 });
 test('#1924 온라인 CGI 가 0대면 실행·잡 조회를 하지 않고 GitHub 로 간다', async () => {
   let ranLookup = false;
@@ -131,21 +134,21 @@ test('선택한 잡 가운데 실측 평균이 긴 순서로 CGI 몫을 채운�
   assert.deepEqual(result.labels['screen-common-a'], ['ubuntu-latest'], '고르지 않은 잡은 GitHub');
 
 });
-test('#2193 CGI 온라인 실행기 수 상한 — 온라인 17대면 17개까지(대수×2 몫보다 작다)', async () => {
+test('#1924 예전 상한과 달리 map-a 도 몫이 남으면 CGI로 간다', async () => {
   const plan = await pickRunners(env, screenApi({ online: 17, backlog: 0 }));
-  assert.equal(plan.allowance, 17, '온라인 실행기 수(17)가 상한이다');
-  assert.deepEqual(expectedCGI('all', 17), plan.chosen);
-  for (const job of plan.chosen) assert.deepEqual(plan.labels[job], ['self-hosted','Linux','X64','cgi'], job);
+  assert.deepEqual(expectedCGI('all', 34), plan.chosen);
+  for (const job of eligible()) assert.deepEqual(plan.labels[job], ['self-hosted','Linux','X64','cgi'], job);
+
 });
-test('제외 목록이 비었다 — 책·첫 화면 네 잡은 CGI 후보이고 자리가 있으면 간다', async () => {
+test('제외 목록이 비었다 — 네 잡은 CGI에서 통과해 풀렸다', async () => {
   assert.deepEqual(CGI_EXCLUDED_JOBS, [], '책·첫 화면 네 잡은 CGI 실행에서 통과했다(47345726614)');
-  const four = ['screen-book', 'screen-book-screen', 'screen-home', 'screen-home-followup'];
-  const result = await pickRunners({ ...env, SCREEN_JOBS: four.join(',') }, screenApi({ online: 4, backlog: 0 }));
-  assert.equal(result.available, 4);
-  assert.equal(result.capacity, 8);
-  assert.equal(result.allowance, 4, '온라인 4대 상한 안이라 네 잡 전부');
-  for (const job of four)
+  const result = await pickRunners(env, screenApi({ online: 17, backlog: 0 }));
+  assert.equal(result.available, 17);
+  assert.equal(result.capacity, 34);
+  for (const job of ['screen-book', 'screen-book-screen', 'screen-home', 'screen-home-followup'])
     assert.deepEqual(result.labels[job], ['self-hosted','Linux','X64','cgi'], job + ' 이제 CGI에서 돈다');
+  for(const job of JOBS.filter(j=>!result.chosen.includes(j)))
+    assert.deepEqual(result.labels[job],['ubuntu-latest']);
 });
 
 test('온라인 대수는 바쁜 대수도 세고, 일감 양은 온라인 × 2 에서 걸린 잡을 뺀다', () => {
@@ -226,9 +229,7 @@ test('실행 목록이 상한에 닿아도 그때까지 센 잡으로 몫을 계
   // #2192: 여기까지 센 GitHub 대기 잡 190개라 기다림이 길다 — CGI 대기(618초)가 닿을 때까지 몫을 늘린다(55 − 10 = 45).
   assert.equal(plan.githubBacklog, 190);
   assert.equal(plan.extra, 45, 'floor(3439 × 6 ÷ 370.9) − 10 = 45');
-  // #2193: CGI에 이미 10개가 걸려 온라인 6대 상한이 0이다 — 늘릴 계산이 서도 이번 실행은 보내지 않는다.
-  assert.equal(plan.allowance, 0);
-  assert.deepEqual(plan.chosen, []);
+  assert.equal(plan.allowance, 47, '기존 몫 2 + 늘린 몫 45');
 });
 test('비어있는 화면 잡 목록에서도 API를 조회하지 않는다',async()=>{
   let called=false;
@@ -240,7 +241,7 @@ test('비어있는 화면 잡 목록에서도 API를 조회하지 않는다',asy
   assert.equal(result.chosen.length,0);
 });
 test('출력은 잡별로 17개이고 비밀 문자열을 포함하지 않는다',async()=>{
-  const result=await pickRunners(env,screenApi({ online: 4, backlog: 0 }));
+  const result=await pickRunners(env,screenApi({ online: 2, backlog: 0 }));
   const output=githubOutputs(result);
   assert.match(output,/screen_common_c=\["self-hosted","Linux","X64","cgi"\]/);
   assert.match(output,/screen_map_a=\["ubuntu-latest"\]/);
@@ -326,8 +327,8 @@ test('check 실행기: 화면 잡 배정과 같은 조회·같은 계산을 쓴�
   assert.equal(check.capacity, 12, '같은 용량 계산');
   assert.equal(screen.backlog, 2);
   assert.equal(check.backlog, 2, '같은 걸린 잡 수');
-  assert.equal(screen.allowance, cgiAtOnce(6, 2), '화면 잡은 온라인 실행기 수 상한(6 − 2 = 4)을 쓴다');
-  assert.equal(check.allowance, 10, 'check 는 화면 잡이 아니라 같은 몫 계산 그대로(온라인×2 − 걸린 잡)');
+  assert.equal(screen.allowance, 10);
+  assert.equal(check.allowance, 10, '같은 몫 계산');
   const source = readFileSync(new URL('../tools/ci/pick-runners.mjs', import.meta.url), 'utf8');
   assert.equal((source.match(/async function fetchBacklogs/g) || []).length, 1);
   assert.equal((source.match(/async function fetchRunnerCounts/g) || []).length, 1);
@@ -372,12 +373,13 @@ test('#2192 둘 다 붐비면 짧은 쪽 기준으로 정하고 요약에 계산
   const summary = githubSummary(result);
   assert.match(summary, /기다림 비교: GitHub 대기 잡 400개 ÷ 동시 약 20 × 최근 잡 평균 362초 = 약 7240초/, '판정 값과 계산 결과를 요약에 남긴다');
   assert.match(summary, /CGI 대기 잡 60개 ÷ 6 × CGI 평균 371초 = 약 3709초/);
-  // #2193: CGI에 이미 60개가 걸려 온라인 6대 상한이 0이다 — 계산이 57개를 늘려도 이번 실행은 보내지 않는다.
-  assert.equal(result.extra, 57, '계산값은 그대로 남는다');
-  assert.equal(result.grantedExtra, 0, '상한에 걸려 실제로 늘린 몫은 0');
-  assert.equal(result.allowance, 0, '기존 몫 0 + 늘린 몫 0');
-  assert.deepEqual(result.chosen, []);
-  assert.match(summary, /CGI 온라인 6대 − 걸린 잡 상한에 걸려 늘리지 않는다/);
+  // #2193: 늘린 몫 57이 실제로 붙는다(기존 몫 0 + 늘린 몫 57). 다만 그 몫은 시간 민감 잡에 주지 않으므로
+  // 이번 실행 CGI는 시간 민감 잡 5개를 뺀 12개다.
+  assert.equal(result.extra, 57, '기존 몫 0 + 늘린 몫 57');
+  assert.equal(result.allowance, 57);
+  assert.equal(result.chosen.length, 12, '시간 민감 잡 5개는 늘린 몫에서 빠진다');
+  assert.ok(!result.chosen.includes('screen-moments'));
+  assert.match(summary, /CGI 몫을 57개 늘린다/);
 });
 
 // ---- #2193: 늘린 CGI 몫은 시간 민감 잡에 주지 않고, 한 실행이 CGI에 보내는 화면 잡은 온라인 실행기 수까지만 ----
@@ -388,28 +390,21 @@ test('#2193 늘린 몫은 시간 민감 잡에 주지 않는다', () => {
   assert.deepEqual(plan.chosen, ['screen-common-c', 'screen-common-a'], '늘린 몫은 시간 민감 잡을 건너뛴다');
   assert.deepEqual(plan.timingKept, ['screen-home', 'screen-moments']);
 });
-test('#2193 CGI 상한은 온라인 실행기 수 − 걸린 잡이다', async () => {
-  assert.equal(cgiAtOnce(6, 3), 3);
-  assert.equal(cgiAtOnce(8, 0), 8);
-  assert.equal(cgiAtOnce(4, 6), 0);
-  assert.equal(cgiAtOnce(0, 0), 0);
-  const six = await pickRunners(env, screenApi({ online: 6, backlog: 3 }));
-  assert.equal(six.allowance, 3, '온라인 6 − 걸린 3 = 3');
-  assert.equal(six.chosen.length, 3);
-  const eight = await pickRunners(env, screenApi({ online: 8, backlog: 0 }));
-  assert.equal(eight.allowance, 8, '온라인 8 − 걸린 0 = 8');
-  assert.equal(eight.chosen.length, 8);
-  assert.match(githubSummary(eight), /시간 민감이라 GitHub에 남긴 잡: screen-common-b, screen-moments/);
-  const none = await pickRunners(env, screenApi({ online: 4, backlog: 6 }));
-  assert.equal(none.allowance, 0, '온라인 4 − 걸린 6 = 0');
-  assert.deepEqual(none.chosen, []);
+test('#2193 GitHub 대기가 길면 늘린 몫이 실제로 붙고 그 몫에 시간 민감 잡이 없다', async () => {
+  const result = await pickRunners(env, screenApi({ online: 6, backlog: 0, githubBacklog: 400 }));
+  assert.ok(result.extra > 0, 'GitHub 대기가 길어 늘릴 계산이 섰다');
+  assert.equal(result.allowance, 12 + result.extra, '기본 몫 12 + 늘린 몫이 실제로 붙는다');
+  // 기본 몫 12 다음(늘린 몫)에는 시간 민감 잡을 넣지 않는다 — 비(순간 보기)가 빠지고 나머지가 들어간다.
+  assert.equal(result.chosen.length, 16, '기본 12 + 늘린 몫에서 4개(나머지 하나는 시간 민감)');
+  assert.deepEqual(result.labels['screen-moments'], ['ubuntu-latest'], '화면 몫 밖 시간 민감 잡은 GitHub');
+  assert.match(githubSummary(result), /시간 민감이라 GitHub에 남긴 잡: screen-moments/);
 });
 test('#2193 온라인 수를 못 읽으면 늘린 몫은 0이고 요약에 그 이유를 적는다', async () => {
   const unavailable = async () => ({ ok: false, json: async () => ({}) });
   const plan = await pickRunners(env, unavailable);
   assert.equal(plan.reason, '실행기 조회 실패');
   assert.equal(plan.available, 0);
-  assert.equal(plan.grantedExtra, 0, '늘린 몫 0');
+  assert.equal(plan.extra, 0, '늘린 몫 0');
   assert.equal(plan.allowance, 0, '안전하게 모두 GitHub');
   assert.deepEqual(plan.chosen, []);
   assert.match(githubSummary(plan), /온라인 CGI 실행기 수를 읽지 못해 CGI 몫을 늘리지 않는다/);
