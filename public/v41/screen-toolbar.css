@@ -219,6 +219,9 @@ html[data-v41-screen=tree] .lt-toolbar-left{flex:1 1 auto}
 html[data-v41-screen=tree] .lt-toolbar-tools{flex:0 0 auto;overflow:visible}
 @media(max-width:600px){
  .lt-toolbar-tree-choice{max-width:112px;gap:3px;padding:3px 4px;font-size:12px}
+ /* #2129: 책은 폰에서도 머리줄 공유 단추를 접지 않는다 — 트리 고르기 최소 폭을 줄여
+    공유·책/목록·1장/2장 세 전환이 한 줄에 남게 한다. */
+ html[data-v41-screen=book] .lt-toolbar-tree-choice{min-width:84px}
  html[data-v41-screen=shelf] .lt-toolbar-title{flex:0 1 auto}
  html[data-v41-screen=shelf] .lt-toolbar-left{flex:0 1 auto;min-width:0}
  html[data-v41-screen=tree] .lt-toolbar-tree-choice{max-width:calc(100vw - 238px)}
