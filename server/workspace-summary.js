@@ -43,6 +43,7 @@ function summarizeRawTree(raw, now) {
     coverMomentId, coverDesign: checked.coverDesign, inbox: checked.inbox,
     createdAt: checked.createdAt, updatedAt: checked.updatedAt,
     momentCount: moments.length,
+    ...(checked.visitSource ? {visitSource:checked.visitSource} : {}),
     lastDate,
     cover: oneMoment(rawCover, shell),
     root: oneMoment(rawRoot, shell)

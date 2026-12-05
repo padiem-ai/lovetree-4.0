@@ -511,6 +511,17 @@ test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변
           const look = await frame.evaluate(new Function('selectors', 'return (' + roleFn + ')(selectors);'), [selected, idle]);
           assertOutlinePair(assert, pairs, label + '·' + name, look.vars, look.looks[selected], look.looks[idle], '--lt-role-line');
         }
+        // #2175: 공유 창 모양은 창을 열 때 늦게 붙는다(share-screen.css). 이 검사는 흐름 밖에서 창을
+        // 직접 열므로, 앱이 여는 것과 같은 길(원본 template의 link를 복제해 붙이기)로 먼저 붙인다.
+        await page.evaluate(() => new Promise((resolve, reject) => {
+          const source = document.querySelector('#lt-share-style-source');
+          const link = source?.content?.firstElementChild;
+          if (!link) return reject(new Error('공유 창 스타일 원본이 없다'));
+          const clone = link.cloneNode();
+          clone.onload = () => resolve();
+          clone.onerror = () => reject(new Error('공유 창 스타일을 받지 못했다'));
+          source.after(clone);
+        }));
         await page.evaluate(() => document.getElementById('share-panel').showModal());
         const share = await page.evaluate(new Function('selectors', 'return (' + roleFn + ')(selectors);'), ['#share-steps li[data-state="current"]', '#share-steps li[data-state="todo"]']);
         assertRolePair(assert, pairs, label + '·공유 감상', share.vars, share.looks['#share-steps li[data-state="current"]'], share.looks['#share-steps li[data-state="todo"]'], '--lt-role-line');

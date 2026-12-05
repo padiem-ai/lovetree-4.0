@@ -53,6 +53,10 @@ export const TEST_OWNERS = {
   "tests/v41-account-settings.test.mjs": [
     "explore/settings"
   ],
+  "tests/v41-account-menu-2078.test.mjs": [
+    "shell",
+    "explore/settings"
+  ],
   "tests/v41-auth-skin.test.mjs": [
     "shell"
   ],
@@ -173,7 +177,8 @@ export const TEST_OWNERS = {
     "board"
   ],
   "tests/v41-header-tabs-mobile.test.mjs": [
-    "shell"
+    "shell",
+    "shelf"
   ],
   "tests/v41-home-1010.test.mjs": [
     "home",
@@ -372,6 +377,15 @@ export const SHARED_SCREEN_SOURCES = Object.freeze([
   /^public\/v41\/shell\.css$/,
   /^public\/v41\/frame-messages\.js$/
 ]);
+
+// 화면에 들어갈 때 받는 전용 스타일은 해당 화면의 잡만 고른다.
+export const SCREEN_STYLE_OWNERS = Object.freeze({
+  'public/v41/community-explore.css': ['explore/settings'],
+  'public/v41/home.css': ['home'],
+  'public/v41/account-menu.css': ['shell'],
+  'public/v41/settings-screen.css': ['explore/settings'],
+  'public/v41/share-screen.css': ['shell']
+});
 
 export const PANEL_TEMPLATE_SOURCES = Object.freeze([
   [/^public\/v41\/record-settings-lists\.mjs$/, ['explore/settings']],

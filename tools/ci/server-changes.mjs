@@ -6,16 +6,19 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-// 운영 자동 배포가 서버 설치 대상으로 보는 파일(설치 스크립트 목록과 맞춘다).
-const INSTALL_FILES = new Set([
+// 운영 자동 배포가 서버 설치 대상으로 보는 파일. install.sh 복사 목록·autodeploy.sh 트리거 목록과 맞춘다
+// (시험 tests/ci-server-changes.test.mjs가 어긋나면 실패한다). server/ 와 deploy/host-com2/lovetree-api/ 는 접두사로 따로 본다.
+export const INSTALL_FILES = new Set([
   'src/domain.js', 'src/moment-range.js', 'src/stage-key.js',
   'public/v41/domain.mjs', 'public/v41/local-date.mjs', 'public/v41/local-date.js', 'public/v41/auto-title.mjs', 'public/v41/account-email-format.mjs',
   'public/v41/tags.mjs', 'public/v41/theme-registry.js', 'public/v41/tree-open-view.mjs', 'public/v41/community-moments-order.mjs', 'public/v41/public-thumbnail.mjs', 'public/v41/youtube-id.mjs', 'public/v41/youtube-id.js',
   'tools/admin-role.mjs', 'tools/env-file.mjs', 'tools/ops-reply.mjs',
-  'tools/relink-opinion-author.mjs', 'tools/export-ai-customer-db.mjs', 'tools/persona-key.mjs', 'tools/accounts-recent.mjs',
-  'tools/ci/server-changes.mjs', '.github/workflows/ci.yml',
+  'tools/relink-opinion-author.mjs', 'tools/persona-key.mjs', 'tools/accounts-recent.mjs',
   'package.json', 'package-lock.json'
 ]);
+
+// 설치 대상은 아니지만 판정 도구와 판정 워크플로가 바뀌면 서버 잡을 돌린다.
+const CI_FILES = new Set(['tools/ci/server-changes.mjs', '.github/workflows/ci.yml']);
 
 export function collectServerDependencies(root = ROOT) {
   const found = new Set();
@@ -48,7 +51,7 @@ export function collectServerDependencies(root = ROOT) {
 }
 
 export function classify(changedFiles = [], dependencies = collectServerDependencies()) {
-  const deps = new Set([...dependencies, ...INSTALL_FILES]);
+  const deps = new Set([...dependencies, ...INSTALL_FILES, ...CI_FILES]);
   const reasons = [];
   let changed = false;
   for (const raw of changedFiles) {

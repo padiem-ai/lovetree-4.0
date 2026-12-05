@@ -193,7 +193,8 @@ import { VIEWS } from './shelf-views.mjs';
           var button=card.querySelector('.book-discover'),mark=card.querySelector('.book-discover-mark'),cover=card.querySelector('.book-cover');
           var inline=card.querySelector('.book-discover-inline');
           if(inline&&cover){
-            inline.classList.remove('is-short');if(inline.offsetWidth>cover.clientWidth)inline.classList.add('is-short');
+            // 한 줄이 표지 안쪽 8px(양쪽 16px)에 안 들어가면 '공개'+눈 아이콘으로 줄인다(위 mark 분기와 같은 기준, #1495).
+            inline.classList.remove('is-short');if(inline.offsetWidth>cover.clientWidth-16)inline.classList.add('is-short');
             var reflect=card.querySelector('.book-reflect'),node=reflect,y=0;
             while(node&&node!==card){y+=node.offsetTop;node=node.offsetParent;}
             if(node===card)card.style.setProperty('--discover-y',(y+reflect.offsetHeight/2)+'px');

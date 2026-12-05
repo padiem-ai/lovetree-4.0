@@ -14,18 +14,38 @@ export function warmOnIntent(button,load){
   button?.addEventListener?.('focus',warm);
 }
 
+export function lazyPanelStyle(source){
+  const template=source?.content?.firstElementChild;
+  if(!template)return ()=>{};
+  let loaded=false;
+  const load=loadOnce(()=>new Promise((resolve,reject)=>{
+    const link=template.cloneNode();
+    link.onload=()=>{loaded=true;resolve();};
+    link.onerror=()=>{
+      link.remove();
+      reject(new Error(link.href));
+    };
+    source.after(link);
+  }));
+  return ()=>loaded?undefined:load();
+}
+
+export function lazyProxy(load){
+ let promise=null,inst=null;
+ const init=()=>promise||(promise=Promise.resolve().then(load).then(x=>(inst=x,x)));
+ return new Proxy({},{get(_,key){
+  if(key==='__ready')return ()=>!!inst;
+  // #1924 59번 2차: 한가할 때 미리 받기 — 모듈을 받고 만들지만 아무 것도 열지 않는다.
+  if(key==='__warm')return ()=>init();
+  return (...args)=>{if(inst)return inst[key](...args);return init().then(x=>x[key](...args));};
+ }});
+}
+
 export function createLazyPanel(ctx){
   // #1026 E 2단계(A-06): 창을 열 때만 쓰는 모듈은 그때 받는다. 지연 프록시는 첫 메서드 호출에 모듈을
   // 불러오고 factory를 한 번만 만든 뒤, 이후 호출은 곧바로 실제 객체로 넘긴다(동기 반환도 유지).
   function lazyPanel(load){
-   let promise=null,inst=null;
-   const init=()=>promise||(promise=Promise.resolve().then(load).then(x=>(inst=x,x)));
-   return new Proxy({},{get(_,key){
-    if(key==='__ready')return ()=>!!inst;
-    // #1924 59번 2차: 한가할 때 미리 받기 — 모듈을 받고 만들지만 아무 것도 열지 않는다.
-    if(key==='__warm')return ()=>init();
-    return (...args)=>{if(inst)return inst[key](...args);return init().then(x=>x[key](...args));};
-   }});
+   return lazyProxy(load);
   }
   Object.defineProperties(ctx,{
     lazyPanel:{value:lazyPanel}

@@ -93,7 +93,7 @@ function pageQuery(input) {
     return `COALESCE(${value}, ${column === 'share_id' ? "''" : "'infinity'::timestamptz"})`;
   }).join(', ');
   const less = (alias, zeroRank = false) => cursor ? `AND (${orderKeys(alias)}) < (${afterTime(zeroRank)})` : '';
-  const cols = `p.share_id, p.product_id, p.subject_id, p.activity_at, p.created_at, p.card_json`;
+  const cols = `p.share_id, p.product_id, p.subject_id, p.tree_id, p.activity_at, p.created_at, p.card_json`;
   // 한 주인의 후보는 주인 색인에서 읽고, 전체 인기순은 표가 있는 쪽과 0표인 쪽을 이어 읽는다.
   if (popular && input.ownerHandle) {
     const votes = `COALESCE(r.${voteColumn},0)`;
@@ -139,6 +139,9 @@ function pageQuery(input) {
     WHERE (r.product_id,r.share_id)=(s.product_id,s.share_id) AND r.week_start=$3),0)`;
   const text = `WITH ${ctes.join(',\n')}
     SELECT ready.enabled, s.*, h.handle, owner_role.role, ${popular ? 's.order_votes' : latestVotes} AS votes,
+      -- 담긴 횟수(#1323): 목록 질의 한 번에 내려 보낸다 — 트리마다 따로 묻지 않는다.
+      COALESCE((SELECT c.save_count FROM lovetree_tree_save_counts c
+        WHERE (c.product_id,c.subject_id,c.tree_id)=(s.product_id,s.subject_id,s.tree_id)),0) AS save_count,
       ${treeSummaryStatsSql}
     FROM ready LEFT JOIN page s ON ready.enabled
     LEFT JOIN lovetree_account_handles h ON (h.product_id,h.subject_id)=(s.product_id,s.subject_id)
@@ -195,6 +198,7 @@ function discoverItem(row) {
       favored: row.favored, hearted: row.hearted, weeklyFavorites: row.votes,
       reactions: row.reactions_json, mine: row.mine_kinds
     }),
+    saveCount: Number(row.save_count||0),
     ...(isAiTesterRole(row.role) ? { aiTester: true } : {}),
     ...(row.handle ? { owner: { handle: row.handle } } : {})
   };
