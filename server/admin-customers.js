@@ -2,12 +2,13 @@ import { logServerError } from './error-log.js';
 import { ApiError } from './errors.js';
 import { parsePrincipal } from './principal.js';
 import { ROLE_ADMIN } from './admin-roles.js';
+import { maskAccountEmail } from '../public/v41/account-email-format.mjs';
 
 /**
  * 운영센터 고객 정보(261116 대표 결정: 운영진은 고객 정보를 다 본다).
  *
  * - 읽기만 한다. 고객 순간·기록을 고치거나 지우는 경로는 만들지 않는다.
- * - 이메일·표시 이름은 전문으로, 가입일·마지막 로그인·마지막 활동도 함께 내려 준다.
+ * - 메일 연결 여부와 가린 메일, 계정의 처음·마지막 관측 시각을 함께 내려 준다.
  *   만 14세 확인 시각은 공용 로그인이 아직 값을 주지 않아 자리만 둔다(null → 화면은 '—').
  * - subject 원문은 응답에 실지 않는다 — maskSubjectId 로 가린 id만 내려 보낸다.
  *   (주소 #customer/<subject> 는 화면 글자가 아니라 이동·새로고침을 위한 내부 경로다.)
@@ -19,7 +20,7 @@ import { ROLE_ADMIN } from './admin-roles.js';
 // subject 꼴은 로그인 계정 저장소(account-email-store)와 같은 넓은 꼴 — admin-roles 의 좁은 꼴만 받으면 로그인 계정 중 일부를 못 연다.
 const SUBJECT = /^sub_[A-Za-z0-9_-]{1,128}$/;
 const NO_STORE = { 'cache-control': 'no-store, max-age=0', pragma: 'no-cache', 'x-content-type-options': 'nosniff' };
-const ROLE_LABEL = { ai_customer: 'AI 명예회원', tester: '시험 계정' };
+const ROLE_LABEL = { admin: '관리자', ai_customer: 'AI 명예회원', tester: '시험 계정' };
 
 /** subject 원문을 가린 id로 — 앞의 sub_ 와 마지막 넉 자만 남긴다(sub_…cdef). */
 export function maskSubjectId(value) {
@@ -70,11 +71,15 @@ export function accountRow(entry) {
     // 자세히 판을 여는 내부 식별자. 화면 글자에는 쓰지 않는다(보이는 것은 가린 id 하나뿐이다).
     subjectId: String(entry?.subjectId ?? ''),
     subjectMasked: maskSubjectId(entry?.subjectId),
-    email: String(entry?.email ?? ''),
+    email: maskAccountEmail(entry?.email),
+    hasEmail: typeof entry?.email === 'string' && Boolean(entry.email.trim()),
+    handle: String(entry?.handle ?? ''),
     displayName: String(entry?.displayName ?? ''),
     role: entry?.role ?? null,
     roleLabel: ROLE_LABEL[entry?.role] ?? '실제 고객',
     joinedAt: entry?.joinedAt ?? null,
+    firstSeenAt: entry?.firstSeenAt ?? entry?.joinedAt ?? null,
+    lastSeenAt: entry?.lastSeenAt ?? entry?.lastLoginAt ?? null,
     lastLoginAt: entry?.lastLoginAt ?? null,
     lastActivityAt: entry?.lastActivityAt ?? null,
     treeCount: Number(entry?.treeCount) || 0,
@@ -108,7 +113,7 @@ export function createAdminCustomersService({ repo, feedbackRepo, productId, adm
         id: row.id,
         adminMasked: maskSubjectId(row.adminSubjectId),
         customerMasked: maskSubjectId(row.customerSubjectId),
-        customerEmail: row.email,
+        customerEmail: maskAccountEmail(row.email),
         customerName: row.displayName,
         viewedAt: row.viewedAt
       }));
@@ -184,7 +189,9 @@ export function createAdminCustomersHandler({ authenticate, service, productId }
     const principal = parsePrincipal(verified, productId);
 
     if (path === '/api/admin/customers') {
-      return { status: 200, body: { ok: true, customers: await service.list(principal) }, headers: NO_STORE };
+      const customers = await service.list(principal);
+      const missingEmailCount = customers.filter(row => !row.hasEmail).length;
+      return { status: 200, body: { ok: true, customers, missingEmailCount }, headers: NO_STORE };
     }
     if (path === '/api/admin/customers/views') {
       return { status: 200, body: { ok: true, views: await service.recentViews(principal, { limit: Number(query?.get('limit')) || 20 }) }, headers: NO_STORE };

@@ -1,3 +1,5 @@
+import { maskAccountEmail } from '../public/v41/account-email-format.mjs';
+
 /**
  * 운영센터 화면의 순수 조각(#564). DOM·가져오기 없이 node 시험에서 바로 쓴다.
  * - 주소(해시) ↔ 화면 상태: #board · #feedback/<id> · #persona/<id> · #reports · #issues
@@ -513,25 +515,28 @@ export function customerSummaryCards(statsResponse) {
   return {error: cards.some(card => card.value === null), cards};
 }
 
-/** 고객 목록 줄 — 서버가 이미 가린 id만 실어 준다. 여기서는 모양만 정리한다. */
+/** 고객 목록 줄과 메일 연결 경고를 정리한다. */
 export function customerRows(response) {
   if (!response?.ok || !Array.isArray(response.payload?.customers)) return {error: true, rows: []};
-  return {
-    error: false,
-    rows: response.payload.customers.map(row => ({
-      subjectId: String(row?.subjectId ?? ''), // 줄 → 자세히 판 이동용 내부 식별자(화면 글자에는 안 쓴다)
-      subjectMasked: String(row?.subjectMasked ?? ''),
-      email: String(row?.email ?? ''),
-      displayName: String(row?.displayName ?? ''),
-      role: String(row?.role ?? ''),
-      roleLabel: String(row?.roleLabel ?? '실제 고객'),
-      joinedAt: row?.joinedAt ?? null,
-      lastLoginAt: row?.lastLoginAt ?? null,
-      lastActivityAt: row?.lastActivityAt ?? null,
-      treeCount: Number(row?.treeCount) || 0,
-      momentCount: Number(row?.momentCount) || 0
-    }))
-  };
+  const rows = response.payload.customers.map(row => ({
+    subjectId: String(row?.subjectId ?? ''), // 자세히 판 이동용
+    subjectMasked: String(row?.subjectMasked ?? ''),
+    email: maskAccountEmail(row?.email),
+    hasEmail: row?.hasEmail ?? Boolean(row?.email?.trim?.()),
+    handle: String(row?.handle ?? ''),
+    displayName: String(row?.displayName ?? ''),
+    role: String(row?.role ?? ''),
+    roleLabel: String(row?.roleLabel ?? '실제 고객'),
+    joinedAt: row?.joinedAt ?? null,
+    firstSeenAt: row?.firstSeenAt ?? row?.joinedAt ?? null,
+    lastSeenAt: row?.lastSeenAt ?? row?.lastLoginAt ?? null,
+    lastLoginAt: row?.lastLoginAt ?? null,
+    lastActivityAt: row?.lastActivityAt ?? null,
+    treeCount: Number(row?.treeCount) || 0,
+    momentCount: Number(row?.momentCount) || 0
+  }));
+  const missing = rows.filter(row => !row.hasEmail).length;
+  return {error: false, rows, emailWarning: missing ? '메일 연결이 안 된 계정 ' + missing + '개' : ''};
 }
 
 /** 고객 자세히 판 모델. 트리별 순간 목록(공개·비공개 모두)·올린 사진·의견·일지 본문을 전부 담는다. */
@@ -541,7 +546,11 @@ export function customerDetailModel(response) {
   return {
     error: false,
     subjectMasked: String(raw.subjectMasked ?? ''),
-    email: String(raw.email ?? ''),
+    email: maskAccountEmail(raw.email),
+    hasEmail: raw.hasEmail ?? Boolean(raw.email?.trim?.()),
+    handle: String(raw.handle ?? ''),
+    firstSeenAt: raw.firstSeenAt ?? raw.joinedAt ?? null,
+    lastSeenAt: raw.lastSeenAt ?? raw.lastLoginAt ?? null,
     displayName: String(raw.displayName ?? ''),
     roleLabel: String(raw.roleLabel ?? '실제 고객'),
     joinedAt: raw.joinedAt ?? null,
@@ -592,7 +601,7 @@ export function customerViewRows(response) {
     rows: response.payload.views.map(row => ({
       id: String(row?.id ?? ''),
       adminMasked: String(row?.adminMasked ?? ''),
-      customerEmail: String(row?.customerEmail ?? ''),
+      customerEmail: maskAccountEmail(row?.customerEmail),
       customerName: String(row?.customerName ?? ''),
       viewedAt: row?.viewedAt ?? null
     }))

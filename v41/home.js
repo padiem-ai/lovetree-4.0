@@ -460,9 +460,10 @@ for(const button of centerButtons){
 function countItem(name,count,label,action){
  const node=document.createElement(action?'button':'span');node.className='home-count-item';
  const nameCell=document.createElement('span');nameCell.className='home-count-name';nameCell.textContent=name;
- const valueCell=document.createElement('span');valueCell.className='home-count-value';valueCell.textContent=formatCount(count);
+ const valueCell=document.createElement('span');valueCell.className='home-count-value';valueCell.textContent=count===null?'…':formatCount(count);
+ if(count===null)valueCell.setAttribute('aria-label','집계 확인 중');
  node.append(nameCell,' ',valueCell);
- if(action){node.type='button';node.setAttribute('aria-label',label);node.onclick=action;}
+ if(action){node.type='button';node.setAttribute('aria-label',label);node.onclick=action;if(count===null)node.disabled=true;}
  return node;
 }
 function showCount(key,items){
@@ -523,7 +524,8 @@ if(hasMoments){
  ]);
  showCount('trees',[
   {name:`내 트리`,count:momentList?.trees?.length||0,label:`내 트리 ${momentList?.trees?.length||0}개, 서재 전체 보기로 이동`,action:openTrees},
-  {name:`내 공개 트리`,count:0,label:`내 공개 트리 0개, 서재 공개만 보기로 이동`,action:openPublicTrees}
+  // #2122: 응답 전에는 0이라고 단정하지 않고 숫자 자리를 예약한다.
+  {name:`내 공개 트리`,count:null,label:'내 공개 트리 수 확인 중',action:openPublicTrees}
  ]);
  (async()=>{try{
   const answer=await fetch('/api/shares',{headers:{accept:'application/json'}});

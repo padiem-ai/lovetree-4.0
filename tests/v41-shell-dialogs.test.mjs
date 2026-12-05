@@ -725,6 +725,26 @@ test('#933 새 창을 열면 앞 창을 닫는다 — 열린 창은 한 장', ()
   assert.equal(Proto.show, nativeShow, 'show 원형을 덮어쓰지 않는다');
 });
 
+test('#2120 트리 관리에 미저장 내용이 있으면 순간 추가 창이 앞에 겹치지 않는다', async () => {
+  const {byId, api, dialogs} = setup({treeDirty: true});
+  const manager = byId('tree-manager');
+  const write = byId('write-panel');
+  manager.open = true; manager.modal = true;
+  api.openModal(write);
+  assert.equal(manager.open, true, '미저장 관리 창 유지');
+  assert.equal(write.open, false, '닫기 확인 중에는 순간 추가 창을 열지 않는다');
+  const pending = confirmFrame();
+  assert.equal(dialogs.filter(d => d.open).length, 1, '기본 창 한 개만 열린다');
+  pending.no.listeners.click();
+  assert.equal(manager.open, true);
+  assert.equal(write.open, false);
+  api.openModal(write);
+  const confirmed = confirmFrame();
+  confirmed.yes.listeners.click();
+  assert.equal(manager.open, false, '사용자가 버리기를 확인하면 관리 창을 닫는다');
+  assert.equal(write.open, true, '관리 창을 닫은 뒤 요청한 작성 창이 열린다');
+});
+
 test('#933 화면을 옮길 때 열린 창을 닫고, 둘러보기 창은 이 틀이 건드리지 않는다', () => {
   const {byId, api} = setup();
   const manager = byId('tree-manager');
