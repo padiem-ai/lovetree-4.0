@@ -66,7 +66,8 @@ export const CGI_EXCLUDED_JOBS = Object.freeze([]);
 export const TIME_SENSITIVE_JOBS = Object.freeze(['screen-moments', 'screen-home', 'screen-reload', 'screen-book', 'screen-common-b']);
 const TIME_SENSITIVE = new Set(TIME_SENSITIVE_JOBS);
 // #1924: CGI 몫은 온라인 대수 × 2 에서 지금 CGI에 걸린 잡을 뺀 값이다.
-// #2193: 그 몫에 늘린 몫을 더해도, 한 실행이 CGI에 보내는 화면 잡은 동시 6자리(이미 걸린 잡 포함)를 넘지 않는다.
+// #2193: 그 몫에 늘린 몫을 더해도, 한 실행이 CGI에 보내는 화면 잡은 지금 온라인인 CGI 실행기 수에서
+// 이미 걸린 잡을 뺀 수를 넘지 않는다(실행기 수는 늘릴 수 있으므로 상수를 박지 않는다).
 
 // #1924: 배정은 '지금 놀고 있는 대수'가 아니라 'CGI에 걸린 일의 양'으로 정한다.
 // 놀고 있는 대수로 정하면 PR이 몰릴 때 고르는 순간만 바빠 보여 GitHub로 보내고, 조금 뒤 CGI가 논다.
@@ -93,7 +94,7 @@ export function activeJobs(selection) {
   return [...new Set(names)];
 }
 
-// allowance: 이번 실행이 CGI 에 올릴 수 있는 화면 잡 수(온라인 CGI × 2 − 이미 걸린 잡, 동시 6자리 상한 적용).
+// allowance: 이번 실행이 CGI 에 올릴 수 있는 화면 잡 수(온라인 CGI × 2 − 이미 걸린 잡, 온라인 실행기 수 상한 적용).
 // extraSlots: allowance 가운데 #2192 규칙으로 늘린 몫 — 시간 민감 잡에는 쓰지 않는다(#2193).
 // forceJobs: 이 브랜치의 확인 실행에서 CGI로 보내야 하는 잡(제외 목록·상한보다 우선).
 export function assignRunners(selection = 'all', allowance = 0, forceJobs = [], extraSlots = 0) {
@@ -157,11 +158,13 @@ export function cgiAllowance(online, backlog) {
 // 평균은 요약에 적힌 최근 실측을 쓴다 — GitHub 실행기 실측은 MEASURED_SECONDS, CGI 실측은 AVG_SECONDS다.
 export const GITHUB_CONCURRENCY = 20;
 export const CGI_CONCURRENCY = 6;
-// #2193: 화면 잡이 CGI에서 동시에 도는 자리는 6이다. 한 실행이 CGI에 보내는 화면 잡은
-// 이미 CGI에 걸린 잡(돌거나 기다리는)을 뺀 자리를 넘지 않는다 — CGI 메모리를 넘기지 않는다.
-export function cgiAtOnce(backlog) {
+// #2193: 화면 잡이 CGI에서 동시에 도는 자리는 지금 온라인인 CGI 러브트리 실행기 수다(이 파일이 이미 세는 수).
+// 한 실행이 CGI에 보내는 화면 잡은 그 수에서 이미 걸린 잡(돌거나 기다리는)을 뺀 자리를 넘지 않는다.
+// 실행기를 늘리면 상한도 따라 늘고, 꺼진 실행기가 있으면 그만큼 줄어든다.
+export function cgiAtOnce(online, backlog) {
+  const count = Number.isSafeInteger(online) && online > 0 ? online : 0;
   const used = Number.isSafeInteger(backlog) && backlog > 0 ? backlog : 0;
-  return Math.max(0, CGI_CONCURRENCY - used);
+  return Math.max(0, count - used);
 }
 export function meanSeconds(table) {
   const values = Object.values(table ?? {});
@@ -287,8 +290,8 @@ export async function pickRunners(env = process.env, fetcher = fetch) {
           githubAvgSeconds: meanSeconds(MEASURED_SECONDS)
         }));
         const baseAllowance = cgiAllowance(online, backlog);
-        // #2193: CGI 동시 6자리에서 이미 걸린 잡을 뺀 만큼만 이번 실행이 보낸다.
-        allowance = Math.min(baseAllowance + extra, cgiAtOnce(backlog));
+        // #2193: 지금 온라인인 CGI 실행기 수에서 이미 걸린 잡을 뺀 만큼만 이번 실행이 보낸다.
+        allowance = Math.min(baseAllowance + extra, cgiAtOnce(online, backlog));
         grantedExtra = Math.max(0, allowance - baseAllowance);
         reason = grantedExtra > 0 ? 'GitHub 대기가 길어 CGI 몫을 늘린다'
           : allowance > 0 ? 'CGI 일감 여유 배정' : 'CGI 일감 꽉 참';
@@ -359,15 +362,18 @@ export function checkSummary(plan) {
 }
 
 // #2192: 두 줄의 기다림 길이와 계산 결과 — 요약에 남기는 판정 근거다.
-// #2193: 늘린 몫이 CGI 동시 자리 상한에 걸려 0이면 그 사실을 적는다(늘렸다고 적지 않는다).
+// #2193: 늘린 몫이 온라인 실행기 수 상한에 걸려 0이면 그 사실을 적는다(늘렸다고 적지 않는다).
+// 온라인 수를 읽지 못한 실행이면 늘린 몫이 없는 까닭을 적는다(안전하게 GitHub에 남긴다).
 export function queueLines(plan) {
   const cgi = Math.round(plan.cgiWait ?? 0), github = Math.round(plan.githubWait ?? 0);
   const granted = plan.grantedExtra ?? plan.extra ?? 0;
-  const judge = (plan.extra ?? 0) > 0
-    ? granted > 0
-      ? `CGI 대기 ${cgi}초 < GitHub 대기 ${github}초 — CGI 몫을 ${granted}개 늘린다`
-      : `CGI 대기 ${cgi}초 < GitHub 대기 ${github}초 — CGI 동시 ${CGI_CONCURRENCY}자리 상한에 걸려 늘리지 않는다`
-    : `CGI 대기 ${cgi}초 ≥ GitHub 대기 ${github}초 — CGI 몫을 유지한다`;
+  const judge = plan.reason === '실행기 조회 실패'
+    ? '온라인 CGI 실행기 수를 읽지 못해 CGI 몫을 늘리지 않는다(모두 GitHub)'
+    : (plan.extra ?? 0) > 0
+      ? granted > 0
+        ? `CGI 대기 ${cgi}초 < GitHub 대기 ${github}초 — CGI 몫을 ${granted}개 늘린다`
+        : `CGI 대기 ${cgi}초 < GitHub 대기 ${github}초 — CGI 온라인 ${plan.available ?? 0}대 − 걸린 잡 상한에 걸려 늘리지 않는다`
+      : `CGI 대기 ${cgi}초 ≥ GitHub 대기 ${github}초 — CGI 몫을 유지한다`;
   return `- 기다림 비교: GitHub 대기 잡 ${plan.githubBacklog ?? 0}개 ÷ 동시 약 ${GITHUB_CONCURRENCY} × 최근 잡 평균 ${Math.round(meanSeconds(MEASURED_SECONDS))}초 = 약 ${github}초 · ` +
     `CGI 대기 잡 ${plan.backlog ?? 0}개 ÷ ${CGI_CONCURRENCY} × CGI 평균 ${Math.round(meanSeconds(AVG_SECONDS))}초 = 약 ${cgi}초 → ${judge}`;
 }
