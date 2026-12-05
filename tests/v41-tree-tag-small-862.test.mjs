@@ -66,13 +66,13 @@ test('#862 표지 이름 즉시 갱신·주제 빈 칸·정리 판 960px', { ski
       if (!shelf) await page.waitForTimeout(250);
     }
     assert.ok(shelf, '서재 화면이 열린다');
-    await shelf.waitForSelector('.cover-title', { timeout: 10000 });
+    await shelf.waitForSelector('.book-card-meta-title', { timeout: 10000 });
     await page.evaluate(() => {
       for (const f of document.querySelectorAll('iframe')) {
         if (/track32-bookshelf/.test(f.contentWindow?.location?.href || '')) f.__ltToken = 'kept';
       }
     });
-    const before = (await shelf.locator('.cover-title').first().innerText()).trim();
+    const before = (await shelf.locator('.book-card-meta-title').first().innerText()).trim();
 
     await openManager(page);
     const subject = await page.evaluate(() => {
@@ -93,7 +93,7 @@ test('#862 표지 이름 즉시 갱신·주제 빈 칸·정리 판 960px', { ski
     await page.evaluate(() => { location.hash = '#my/shelf'; });
     await page.waitForFunction(() => [...document.querySelectorAll('iframe')].some((f) => {
       try {
-        const text = (f.contentDocument?.querySelector('.cover-title')?.textContent || '').trim();
+        const text = (f.contentDocument?.querySelector('.book-card-meta-title')?.textContent || '').trim();
         return /track32-bookshelf/.test(f.contentWindow.location.href) && text.length > 0;
       } catch { return false; }
     }), null, { timeout: 10000 });
@@ -102,7 +102,7 @@ test('#862 표지 이름 즉시 갱신·주제 빈 칸·정리 판 960px', { ski
       const f = [...document.querySelectorAll('iframe')].find((x) => /track32-bookshelf/.test(x.contentWindow?.location?.href || ''));
       const d = f?.contentDocument;
       return {
-        cover: (d?.querySelector('.cover-title')?.textContent || '').trim(),
+        cover: (d?.querySelector('.book-card-meta-title')?.textContent || '').trim(),
         strip: (d?.querySelector('#resumeTree')?.textContent || '').trim(),
         toast: (document.getElementById('toast')?.textContent || '').trim()
       };

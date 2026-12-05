@@ -959,6 +959,7 @@ html[data-lt-theme=garden] #my-news-error{color:var(--lt-rose-text)}
 #feedback-form textarea,#feedback-form select{width:100%;border-radius:12px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.04);color:inherit;padding:10px 12px;font:inherit}
 #feedback-form textarea{min-height:104px;resize:vertical}
 #feedback-form .feedback-count-row{margin:4px 0 0;text-align:right}
+#journal-form .journal-count-row{margin:4px 0 0;text-align:right}
 #feedback-context-fields{display:grid;gap:6px 14px;margin-top:8px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;grid-template-columns:minmax(0,1fr)}
 #feedback-context-fields legend{font-size:12px;color:var(--muted);padding:0 4px}
 #feedback-context-fields label{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--lt-pearl);min-height:32px;margin:0}

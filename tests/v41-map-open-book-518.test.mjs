@@ -1,3 +1,4 @@
+import { networkSource } from './helpers/network-source.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 // #518: 지도 상세의 '책에서 보기'(#openMoment)가 지도에서 고른 그 순간의 책으로 가는지,
 // 그리고 안내 문구 자리에 영어 프로토타입 스텁('Prototype: …')이 돌아오지 않는지 시험한다.
@@ -76,7 +77,7 @@ test('지도 상세 책에서 보기: 누르면 지도에서 고른 그 순간�
     const at = await book.evaluate(() => ({ moment: window.LTDEMO?.get?.(), first: window.LTDEMO?.moments?.find((m) => m.first)?.id }));
     assert.equal(at.moment, at.first, '지도에서 고른(첫) 순간의 책이 열린다');
     // 영어 프로토타입 안내가 남지 않았는지: network.js에 스텁 문자열이 없다(되돌리면 이 시험은 빨강이다).
-    const js = readFileSync(path.join(ROOT, 'v41/views/network/network.js'), 'utf8');
+    const js = networkSource(ROOT);
     assert.equal(js.includes('Prototype'), false, 'network.js에 Prototype 스텁 안내가 없다');
     assert.equal(js.includes('lovetree.example'), false, 'network.js에 임시 주소 값이 없다');
     assert.deepEqual(errors, []);

@@ -1,0 +1,856 @@
+// #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
+function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,BRANCH,pathById,initialBounds,w2s,s2w,visible,paint,paintAlpha,colorOf,readPlate,PALETTE,hexRgb,rgba,clamp,autoTitleOf,scheduleDraw }) {
+  let {BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh}=initialBounds;
+  let awaitingFirstMap = true, nodeOnBitmap = false;
+  // #461 누르는 범위는 화면 px로 잰다(배치가 화면 좌표라 확대해도 묶음 점이 옆 순간을 가로채지 않게).
+  function hitTest(sx, sy) {
+    const w = s2w(sx, sy);
+    let best = null,
+      bd = Infinity;
+    const hubs = state.view === 'tag' ? TAG_CLUSTERS : state.view === 'network' ? CLUSTERS : [];
+    for (const n of [...nodes, ...anchors, ...hubs]) {
+      if (!shouldDrawNode(n)) continue;
+      const hub = hubs.includes(n),
+        d = Math.hypot(w.x - n.x, w.y - n.y) * state.scale,
+        hit = hub ? 16 : n.kind === 'anchor' ? 18 : Math.max(12, dotRadius(n) + 6);
+      if (d < hit && d < bd) {
+        best = n;
+        bd = d;
+      }
+    }
+    return best;
+  }
+  // #461 점 반지름 한 곳: 그리기·누르기·측정이 같은 값을 쓴다. 배치가 정한 반지름(dotR)에 확대를 조금만(최대 1.6배) 따른다.
+  function dotRadius(n) {
+    if (n.kind !== 'moment') return Math.max(1.5, n.r * state.scale);
+    const base =
+      state.view === 'tag'
+        ? TAGFIT?.dotR || 5
+        : state.view === 'time'
+          ? TIMEFIT?.dotR || 5
+          : state.view === 'concentric'
+            ? CONCENTRIC?.dotR || 4.5
+            : NETFIT?.dotR || 5;
+    const zoom = Math.max(0.6, Math.min(1.6, state.scale));
+    const timeDots = state.view === 'time' || (state.view === 'tag' && TAGFIT?.empty);
+    let r = base * zoom;
+    if (n.first) r = timeDots ? r * 1.5 : state.view === 'network' && NETFIT?.fan ? r * 1.5 : Math.max(r * 1.5, 6);
+    if (state.selected?.id === n.id || state.play?.currentId === n.id) r += 2 * zoom;
+    return r;
+  }
+  function shouldDrawNode(n) {
+    if (state.view === 'tag' || state.view === 'time')
+      return (
+        n.kind === 'moment' ||
+        TAG_CLUSTERS.includes(n) ||
+        (n.kind === 'cluster' && state.view === 'tag')
+      );
+    if (state.view === 'concentric') return n.kind === 'moment';
+    if (!state.mobile) return true;
+    if (n.kind === 'cluster')
+      return (
+        state.mode === 'OVERVIEW' ||
+        state.mode === 'ORIGIN_REVEAL' ||
+        state.mode === 'CLUSTER_PATH_OVERVIEW' ||
+        n.index === state.mobileCluster
+      );
+    if (state.mode === 'OVERVIEW') return true;
+    if (state.mode === 'ORIGIN_REVEAL')
+      return n.first || (n.cluster <= 2 && n.level <= 0) || (n.kind === 'anchor' && n.cluster <= 2);
+    if (
+      state.mode === 'MOMENT_FOCUS' &&
+      edges.some(
+        e =>
+          (e.a === state.selected?.id && e.b === n.id) ||
+          (e.b === state.selected?.id && e.a === n.id)
+      )
+    )
+      return true;
+    if (['CLUSTER_PATH_OVERVIEW', 'MOMENT_FOCUS', 'PATH_PLAYBACK'].includes(state.mode))
+      return n.cluster === state.mobileCluster && (n.level <= 1 || state.selected?.id === n.id);
+    return false;
+  }
+  function edgeSelected(e) {
+    if (state.play?.active)
+      return state.trail.has(e.id) || state.preview.has(e.id) || state.animEdge?.id === e.id;
+    if (state.mode === 'ORIGIN_REVEAL') return state.revealEdges.has(e.id);
+    if (state.mode === 'CLUSTER_PATH_OVERVIEW') return state.revealEdges.has(e.id);
+    if (state.mode === 'MOMENT_FOCUS') return state.revealEdges.has(e.id);
+    return false;
+  }
+  function edgeAlpha(e) {
+    if (state.view === 'time') return 0;
+    if (state.view === 'tag')
+      return state.mode === 'MOMENT_FOCUS'
+        ? state.pathEdges.has(e.id)
+          ? LT56Model.pathEmphasis.lit
+          : LT56Model.pathEmphasis.dim
+        : e.kind === 'parent'
+          ? 0.75
+          : 0.3;
+    if (state.view === 'concentric')
+      return state.mode === 'MOMENT_FOCUS'
+        ? state.pathEdges.has(e.id)
+          ? LT56Model.pathEmphasis.lit
+          : LT56Model.pathEmphasis.dim
+        : e.kind === 'parent'
+          ? 0.55
+          : 0.16;
+    if (state.play?.active) {
+      if (state.animEdge?.id === e.id) return 1;
+      if (state.trail.has(e.id)) return 0.82;
+      if (state.preview.has(e.id)) return 0.26;
+      return 0.035;
+    }
+    if (state.mode === 'ORIGIN_REVEAL')
+      return state.revealEdges.has(e.id) ? (e.kind === 'origin' ? 1 : 0.8) : 0.07;
+    if (state.mode === 'CLUSTER_PATH_OVERVIEW')
+      return state.revealEdges.has(e.id)
+        ? ['parent', 'related', 'primary', 'secondary'].includes(e.kind)
+          ? 0.86
+          : 0.48
+        : 0.055;
+    if (state.mode === 'MOMENT_FOCUS')
+      return state.pathEdges.has(e.id) ? LT56Model.pathEmphasis.lit : LT56Model.pathEmphasis.dim;
+    if (state.mode === 'OVERVIEW' && ['parent', 'related'].includes(e.kind)) return 0.68;
+    if (state.mode === 'OVERVIEW')
+      return e.kind === 'cross'
+        ? 0.035
+        : e.kind === 'support'
+          ? 0.055
+          : e.kind === 'bridge' || e.kind === 'bridgeSecondary'
+            ? 0.14
+            : 0.12;
+    return 0.1;
+  }
+  function nodeAlpha(n) {
+    if (state.view === 'tag' || state.view === 'time') {
+      if (n.first) return 1;
+      if (state.mode === 'MOMENT_FOCUS')
+        return state.pathIds.has(n.id)
+          ? LT56Model.pathEmphasis.litNode
+          : LT56Model.pathEmphasis.dimNode;
+      return 0.9;
+    }
+    if (state.view === 'concentric') {
+      if (n.first) return 1;
+      if (state.mode === 'MOMENT_FOCUS')
+        return state.pathIds.has(n.id)
+          ? LT56Model.pathEmphasis.litNode
+          : LT56Model.pathEmphasis.dimNode;
+      return 0.85;
+    }
+    if (state.play?.active) {
+      if (state.play.currentId === n.id) return 1;
+      if (state.play.seq?.includes(n.id)) return 0.72;
+      if (n.cluster === state.mobileCluster) return 0.18;
+      return 0.07;
+    }
+    if (state.mode === 'ORIGIN_REVEAL') {
+      if (n.first) return 1;
+      if (n.kind === 'cluster' && n.index <= 2) return 0.95;
+      if (n.cluster <= 2 && n.level <= 1) return 0.76;
+      return 0.12;
+    }
+    if (state.mode === 'CLUSTER_PATH_OVERVIEW')
+      return n.cluster === state.mobileCluster ? 0.9 : 0.13;
+    if (state.mode === 'MOMENT_FOCUS') {
+      if (n.first) return 1;
+      if (state.pathIds.has(n.id)) return LT56Model.pathEmphasis.litNode;
+      return LT56Model.pathEmphasis.dimNode;
+    }
+    return n.level === 2 ? 0.42 : 0.76;
+  }
+  function bezierGeometry(a, b, e) {
+    return LT56Model.bezierGeometry(w2s(a.x, a.y), w2s(b.x, b.y), e.kind);
+  }
+  function pointBezier(g, t) {
+    const u = 1 - t;
+    return {
+      x: u * u * u * g.A.x + 3 * u * u * t * g.cp1.x + 3 * u * t * t * g.cp2.x + t * t * t * g.B.x,
+      y: u * u * u * g.A.y + 3 * u * u * t * g.cp1.y + 3 * u * t * t * g.cp2.y + t * t * t * g.B.y
+    };
+  }
+  function drawBezier(g, t = 1) {
+    ctx.beginPath();
+    let p = g.A;
+    ctx.moveTo(p.x, p.y);
+    const steps = Math.max(8, Math.floor(24 * t));
+    for (let i = 1; i <= steps; i++) {
+      const q = pointBezier(g, (t * i) / steps);
+      ctx.lineTo(q.x, q.y);
+      DRAWN_EDGE_SEGMENTS.push({ a: p, b: q, pad: 2 + ctx.lineWidth / 2 });
+      p = q;
+    }
+    ctx.stroke();
+  }
+  function revealFactor(e) {
+    if (!state.revealEdges.has(e.id) || state.revealStart === 0 || reduced) return 1;
+    const elapsed = performance.now() - state.revealStart;
+    let order = 0;
+    if (e.kind === 'origin') order = (e.originGroup || 1) - 1;
+    else order = Math.min(8, e.order || 0) + 2 + (e.cluster || 0) * 0.2;
+    return clamp((elapsed - order * 95) / 620, 0, 1);
+  }
+  // 선택한 길은 묶음색·후광으로, 나머지는 중성색으로 구분한다. 투명도를 낮춰 대비를 잃지 않게 한다.
+  function drawEdge(e) {
+    const a = byId[e.a],
+      b = byId[e.b];
+    if (!a || !b) return;
+    if (state.view === 'time') return;
+    if (
+      (state.view === 'tag' || state.view === 'concentric') &&
+      e.kind !== 'parent' &&
+      e.kind !== 'related'
+    )
+      return;
+    if (state.mobile) {
+      if (state.mode === 'ORIGIN_REVEAL' && !(e.cluster <= 2 || e.kind === 'origin')) return;
+      /* #601 묶음 보기(좁은 화면): 묶음 안에서 실제 이어진 선만 그린다 — 묶음에 닿는 다른 선까지
+종이 판의 알파 하한(.95)으로 끄집어내면 지도가 회색보가 되어 이름표를 읽을 수 없다(대비 시험 실측). */ if (
+        state.view === 'network' &&
+        state.mode === 'CLUSTER_PATH_OVERVIEW' &&
+        !(state.revealEdges.has(e.id) || e.kind === 'origin')
+      )
+        return;
+      if (
+        state.view === 'network' &&
+        ['MOMENT_FOCUS', 'PATH_PLAYBACK'].includes(state.mode) &&
+        e.cluster !== state.mobileCluster &&
+        byId[e.b]?.cluster !== state.mobileCluster &&
+        e.kind !== 'origin'
+      )
+        return;
+      if (
+        state.mode === 'OVERVIEW' &&
+        !['parent', 'related', 'bridge', 'bridgeSecondary', 'origin'].includes(e.kind)
+      )
+        return;
+    }
+    const A = w2s(a.x, a.y),
+      B = w2s(b.x, b.y);
+    if (!visible(A, 220) && !visible(B, 220)) return;
+    const rawAlpha = edgeAlpha(e),
+      al = paintAlpha(rawAlpha, 'edge-alpha-min');
+    if (state.mobile && al < 0.05) return;
+    const selected = edgeSelected(e),
+      baseColor =
+        state.mode !== 'OVERVIEW' && rawAlpha < 0.5
+          ? paint('context')
+          : selected
+            ? e.kind === 'origin'
+              ? PALETTE()[Math.max(0, (e.originGroup || 1) - 1)]
+              : colorOf(a)
+            : e.kind === 'related'
+              ? paint('related')
+              : e.kind === 'parent'
+                ? colorOf(a)
+                : paint('edge'),
+      rgb = hexRgb(baseColor);
+    ctx.strokeStyle = `rgba(${rgb.join(',')},${al})`;
+    ctx.lineWidth =
+      (selected
+        ? 1.9
+        : ['parent', 'related'].includes(e.kind)
+          ? 1.7
+          : e.kind === 'primary'
+            ? 1.0
+            : e.kind === 'secondary'
+              ? 0.82
+              : 0.66) * Math.max(0.72, Math.min(1.6, state.scale));
+    if (selected) {
+      ctx.shadowColor = baseColor;
+      ctx.shadowBlur = 5;
+    } else ctx.shadowBlur = 0;
+    drawBezier(bezierGeometry(a, b, e), revealFactor(e));
+    if (e.kind === 'parent' && al >= 0.14) {
+      /* #366 흐름 방향: 이전 순간→다음 순간. 흐르는 점선 없이 정적 화살표(유휴 rAF 0 유지). */ const g =
+          bezierGeometry(a, b, e),
+        q = LT56Model.bezierPoint(g, 0.62),
+        ang = Math.atan2(q.dy, q.dx);
+      ctx.save();
+      ctx.translate(q.x, q.y);
+      ctx.rotate(ang);
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.beginPath();
+      ctx.moveTo(4.6, 0);
+      ctx.lineTo(-3.4, -3);
+      ctx.lineTo(-3.4, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.shadowBlur = 0;
+  }
+  function drawNode(n) {
+    if (!shouldDrawNode(n)) return;
+    const p = w2s(n.x, n.y);
+    if (!visible(p, 90)) return;
+    const rawAlpha = nodeAlpha(n),
+      al = paintAlpha(rawAlpha, 'node-alpha-min'),
+      nodeColor = state.mode !== 'OVERVIEW' && rawAlpha < 0.5 ? paint('context') : colorOf(n),
+      // 작은 꼬리표 점은 밝은 판에서 가장자리 혼합으로 대비가 약해진다.
+      // 점을 그리는 색만 진하게 하여 묶음 색의 관계와 공용 토큰을 유지한다.
+      rgb = hexRgb(nodeColor).map(v =>
+        state.mobile && state.view === 'tag' && readPlate() === 'paper' ? Math.round(v * 0.85) : v
+      ),
+      sel = state.selected?.id === n.id || state.play?.currentId === n.id,
+      hov = state.hover?.id === n.id;
+    let r = dotRadius(n);
+    if (n.kind === 'anchor') r *= 1.05;
+    if (sel || hov) {
+      ctx.fillStyle = `rgba(${rgb.join(',')},.11)`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r * 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const tr = dotThumbOf(n, r, rawAlpha);
+    ctx.strokeStyle = `rgba(${rgb.join(',')},${Math.min(1, al + 0.1)})`;
+    ctx.lineWidth = n.kind === 'anchor' || n.level === 0 ? 1.05 : 0.6;
+    ctx.shadowColor = nodeColor;
+    ctx.shadowBlur = sel ? 15 : n.level === 0 && al > 0.6 ? 5 : 0;
+    if (tr) {
+      /* 사진은 점 자리에 작은 원으로 — 테두리는 지금 점 색(고른 점은 강조색). 그림자 없이 또렷하게. */ ctx.shadowBlur = 0;
+      const {img: im, video} = thumbs.get(n.id);
+      const s = Math.min(im.naturalWidth, im.naturalHeight);
+      ctx.save();
+      ctx.globalAlpha = al;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, tr, 0, Math.PI * 2);
+      ctx.clip();
+      if (video) ctx.drawImage(video, p.x - tr, p.y - tr, tr * 2, tr * 2);
+      else ctx.drawImage(
+        im,
+        (im.naturalWidth - s) / 2,
+        (im.naturalHeight - s) / 2,
+        s,
+        s,
+        p.x - tr,
+        p.y - tr,
+        tr * 2,
+        tr * 2
+      );
+      ctx.restore();
+      THUMB_RECTS.push({ x: p.x - tr, y: p.y - tr, w: tr * 2, h: tr * 2 });
+      ctx.globalAlpha = al;
+      ctx.strokeStyle = `rgba(${rgb.join(',')},${Math.min(1, al + 0.35)})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, tr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.fillStyle = sel ? paint('selected') : `rgba(${rgb.join(',')},${al})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(1.5, r), 0, Math.PI * 2);
+      ctx.fill();
+      if (n.kind === 'anchor' || n.level === 0) ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+    if (n.first) {
+      /* #366 첫 순간 강조: 크게·고리 두 겹. '여기서 시작'은 이름표(#461 drawLabels)가 다른 글자와 겹치지 않는 자리에 붙인다. */ ctx.fillStyle =
+        rgba(paint('first-glow'), 0.15);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = rgba(paint('first-inner'), 0.95);
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = rgba(PALETTE()[0], paintAlpha(0.7, 'first-alpha-min'));
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r + 9, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (n.kind === 'moment' && n.level === 0 && pathById[n.pathId]?.branchAt === n.indexInPath) {
+      ctx.strokeStyle = `rgba(${rgb.join(',')},${al * 0.65})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r + 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const macro = state.scale < 0.47;
+    // #1794: 짧은 화면에서는 노드 이름표가 서로 겹치므로 접는다.
+    if (!macro && n.kind === 'anchor' && innerHeight > 400) {
+      ctx.font = '600 9px Pretendard,sans-serif';
+      ctx.fillStyle = paint('anchor-text');
+      ctx.textAlign = 'left';
+      ctx.fillText(n.label, p.x + r + 7, p.y + 3);
+    }
+    if (awaitingFirstMap && n.kind === 'moment' && visible(p, 0)) nodeOnBitmap = true;
+  }
+  function drawHub(c) {
+    if (state.view === 'concentric' || state.view === 'time') return;
+    if (state.view === 'tag' && TAGFIT?.empty) return;
+    const p = w2s(c.x, c.y);
+    if (!visible(p, 150)) return;
+    /* #366 길 강조 중엔 묶음 점도 흐리게(화면 밖이면 알파를 건드리지 않는다) */ if (
+      state.mode === 'MOMENT_FOCUS'
+    )
+      ctx.globalAlpha = paintAlpha(LT56Model.pathEmphasis.hubDim, 'hub-alpha-min');
+    const active =
+      (state.mode === 'CLUSTER_PATH_OVERVIEW' && state.mobileCluster === c.index) ||
+      (state.mode === 'ORIGIN_REVEAL' && c.index <= 2);
+    const rgb = hexRgb(colorOf(c)),
+      r = Math.max(0.5, c.hubR * state.scale);
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r * 2.5);
+    g.addColorStop(0, `rgba(${rgb.join(',')},${active ? 0.16 : 0.05})`);
+    g.addColorStop(1, `rgba(${rgb.join(',')},0)`);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r * 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = active ? paint('hub-active') || `rgba(${rgb.join(',')},.90)` : paint('hub');
+    ctx.strokeStyle = `rgba(${rgb.join(',')},${paintAlpha(active ? 0.94 : 0.36, 'hub-border-alpha-min')})`;
+    ctx.lineWidth = active ? 1.6 : 1.1;
+    ctx.shadowColor = colorOf(c);
+    ctx.shadowBlur = active ? 9 : 2;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, Math.max(8, r), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = active ? paint('hub-active-text') : paint('hub-text');
+    ctx.font = '700 12px Pretendard,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(String(c.index + 1).padStart(2, '0'), p.x, p.y + 4);
+    /* #461 묶음 이름은 이름표(drawLabels)가 겹치지 않는 자리에 붙인다 */ ctx.globalAlpha = 1;
+  }
+  // #461 이름표: 멀리서(전체 보기)는 첫 순간·갈림길·선택한 길·묶음 이름만 짧게, 가까이(1.35배 이상)는 모든 순간을.
+  // 자리는 LT56Model.placeLabels 한 벌이 고른다 — 다른 이름표·점과 겹치는 자리에는 붙이지 않는다. 글씨 12px.
+  const LABEL_PX = 12;
+  let LAST_LABELS = [];
+  let DRAWN_EDGE_SEGMENTS = [];
+  let THUMB_RECTS = [];
+  /* #951 (CTO 261120): 이름표를 글자 수로 자르면 남은 폭이 있어도 'Ditto …'로 잘렸다.
+   남은 폭(BOX)에 맞춰 재어 자르고, 짧은 이름은 그대로 다 보인다 — 이름표끼리 겹침은 placeLabels가 지킨다. */
+  function fitLabel(t) {
+    const cap = Math.max(96, Math.min(BOX.w - 16, state.scale >= 1.35 ? 360 : 240));
+    if (ctx.measureText(t).width <= cap) return t;
+    let s = String(t);
+    while (s.length > 1 && ctx.measureText(`${s}…`).width > cap) s = s.slice(0, -1);
+    return `${s}…`;
+  }
+  function labelCands() {
+    const near = state.scale >= 1.35,
+      max = near ? 40 : 40,
+      out = [];
+    ctx.font = `600 ${LABEL_PX}px Pretendard,sans-serif`;
+    const h = Math.round(LABEL_PX * 1.3);
+    const centerOf = n =>
+      state.view === 'time'
+        ? w2s(BOX.x + BOX.w / 2, BOX.y + BOX.h / 2)
+        : state.view === 'tag'
+          ? TAGFIT?.empty
+            ? w2s(BOX.x + BOX.w / 2, BOX.y + BOX.h / 2)
+            : w2s(
+                TAG_CLUSTERS[TAG_INDEX.get(n.id)]?.x ?? n.x,
+                TAG_CLUSTERS[TAG_INDEX.get(n.id)]?.y ?? n.y
+              )
+          : state.view === 'concentric'
+            ? w2s(CONCENTRIC.center.x, CONCENTRIC.center.y)
+            : NETFIT?.fan
+              ? w2s(NETFIT.center.x, NETFIT.center.y)
+              : w2s(CLUSTERS[n.cluster]?.x ?? n.x, CLUSTERS[n.cluster]?.y ?? n.y);
+    const dirOf = (p, c) => {
+      const dx = p.x - c.x,
+        dy = p.y - c.y,
+        d = Math.hypot(dx, dy);
+      return d < 1 ? { x: 0, y: -1 } : { x: dx / d, y: dy / d };
+    };
+    const pri = n =>
+      n.first
+        ? 0
+        : state.selected?.id === n.id
+          ? 1
+          : state.pathIds.has(n.id)
+            ? 2
+            : BRANCH.has(n.id)
+              ? 3
+              : 5;
+    // #601: 점 이름표는 한 줄 제목이다. 빠른 추가의 자동 제목('youtube.com에서 간직한 순간')은 제목이 아니므로
+    // LT56Model.labelTitle이 영상 제목·마음 한마디를 먼저 쓰고 정말 없을 때만 사이트 이름을 보인다('youtub…' 버그 잡기).
+    // 고른 순간의 이름표는 줄이지 않고 전체 제목을 보인다.
+    const titleOf = n => autoTitleOf(n).clean || LT56Model.labelTitle(n) || '순간';
+    // #951 ②: 순간이 적으면(≤8) 멀리서도 모든 순간에 이름표를 붙인다 — 예전에는 pri<5(첫 순간·갈림길·고른 길)만
+    // 후보가 되어 순간 3개짜리 트리에서 1개가 이름표 없이 남았다.
+    const SMALL = LTDEMO.moments.length <= 8;
+    const ranked = nodes
+      .filter(n => n.kind === 'moment' && shouldDrawNode(n))
+      .sort((a, b) => pri(a) - pri(b) || nodes.indexOf(a) - nodes.indexOf(b));
+    const general = ranked.filter(n => pri(n) > 1);
+    const stride = near || SMALL ? 1 : Math.max(1, Math.ceil(general.length / 12));
+    const representatives = new Set(general.filter((_, i) => i % stride === 0).map(n => n.id));
+    const moments = ranked.filter(n => near || SMALL || pri(n) <= 1 || representatives.has(n.id));
+    const push = (n, text, p, r, dir, only) => {
+      if (!visible(p, 0)) return;
+      const lines = [text];
+      const cap = Math.max(80, BOX.w - 16);
+      if (n.first && ctx.measureText(text).width > cap) {
+        lines.length = 0;
+        let line = '';
+        const flush = () => { if (line.trim()) lines.push(line.trim()); line = ''; };
+        // #1939 27: 낱말(띄어쓰기) 단위로 줄을 바꾼다. 낱말 하나가 한 줄보다 길 때만 그 낱말 안에서 자른다('#M / MA2026' 처럼 낱말 가운데서 끊기던 곳).
+        for (const word of text.match(/\S+\s*/g) || [text]) {
+          if (ctx.measureText((line + word).trimEnd()).width <= cap) { line += word; continue; }
+          flush();
+          if (ctx.measureText(word.trimEnd()).width <= cap) { line = word; continue; }
+          for (const ch of word) {
+            if (line && ctx.measureText(line + ch).width > cap) flush();
+            line += ch;
+          }
+        }
+        flush();
+      }
+      const w = Math.max(...lines.map(line => ctx.measureText(line).width));
+      out.push({ id: n.id, text, lines, x: p.x, y: p.y, r, w, h: h * lines.length, lineH: h, dir, only, tw: 0, avoidEdges: !!n.first });
+    };
+    for (const n of moments.filter(n => pri(n) <= 1)) {
+      const p = w2s(n.x, n.y);
+      const t = titleOf(n);
+      const full = state.selected?.id === n.id;
+      push(
+        n,
+        n.first && state.view !== 'time'
+          ? (innerHeight <= 400 ? (full ? t : LT56Model.shortTitle(t, max)) : `여기서 시작 · ${full ? t : LT56Model.shortTitle(t, max)}`)
+          : full
+            ? t
+            : fitLabel(t),
+        p,
+        dotRadius(n) + (n.first ? 9 : 0),
+        // #1273 3번: 시작 이름표는 선 위에 얹히지 않도록 위쪽 자리를 먼저 고른다.
+        n.first ? { x: 0, y: -1 } : dirOf(p, centerOf(n))
+      );
+    }
+    if (state.view === 'network')
+      CLUSTERS.forEach(c => {
+        if (!shouldDrawNode(c)) return;
+        const p = w2s(c.x, c.y);
+        push(c, c.name, p, Math.max(8, c.hubR * state.scale), { x: 0, y: 1 }, false);
+      });
+    if (state.view === 'tag' && !TAGFIT?.empty)
+      TAG_CLUSTERS.filter(c => !c.shelf).forEach(c => {
+        if (!shouldDrawNode(c)) return;
+        const p = w2s(c.x, c.y);
+        push(c, c.name, p, Math.max(10, c.hubR * state.scale), { x: 0, y: 1 }, false);
+      });
+    for (const n of moments.filter(n => pri(n) > 1)) {
+      const p = w2s(n.x, n.y);
+      push(
+        n,
+        state.selected?.id === n.id ? titleOf(n) : fitLabel(titleOf(n)),
+        p,
+        dotRadius(n),
+        dirOf(p, centerOf(n))
+      );
+    }
+    return out;
+  }
+  // #601 점 썸네일: 보드와 같은 한 벌(network-thumb.mjs가 심는 LTThumbFallback)에서 후보를 얻어 캔버스에 직접 올린다.
+  // 바깥 그림은 crossOrigin으로만(캔버스 오염 없이 — 대비·지문 시험이 픽셀을 읽는다), 회색 대체 그림(120×90)은 쓰지 않는다.
+  // 이름표를 그릴 때 처음 부른 순간만 읽어 오고, 읽힌 뒤 한 번 다시 그린다(유휴 반복 없음).
+  /* #951 ③ (CTO 261120): 점 자리에 순간 썸네일을 올린다 — 작은 원, 테두리는 지금 점 색.
+   화면에 그리는 순간만, 한 번에 60장까지만 읽는다(이미 있는 주소만 — 새 요청 0, 지연 로드).
+   그림이 없거나 못 읽으면 지금의 점 그대로(깨진 그림 0). */
+  const DOT_THUMB_MAX = 60,
+    THUMB_MIN_R = 4.2,
+    THUMB_MIN_AL = 0.6;
+  function dotThumbOf(n, r, rawAlpha) {
+    // 흐린(문맥) 점은 사진을 올리지 않는다 — 흐린 상태의 점 색(paint('context'))은 일부러 조용해서
+    // 사진 테두리로 쓰면 대비가 모자란다(대비 시험 실측 paper 1.09:1). 그때는 예전처럼 점 하나로 둔다.
+    if (
+      n.kind !== 'moment' ||
+      r < THUMB_MIN_R ||
+      !(state.mode === 'OVERVIEW' || rawAlpha >= THUMB_MIN_AL)
+    )
+      return 0;
+    /* #1921 53: 60장은 한 화면에 함께 그리는 수다 — 이번 그림에 쓰지 않은 썸네일을 비워 새로 보이는 순간에 자리를 내준다
+    (예전에는 처음 60장을 끝까지 들고 있어, 확대·이동해 새로 보인 순간에는 썸네일이 붙지 않았다). */
+    thumbsInFrame.add(n.id);
+    if (!thumbs.has(n.id) && thumbs.size >= DOT_THUMB_MAX) {
+      const spare = [...thumbs.keys()].find(id => !thumbsInFrame.has(id));
+      if (spare == null) {
+        thumbsInFrame.delete(n.id);
+        return 0;
+      }
+      thumbs.delete(spare);
+    }
+    const timeDots = state.view === 'time' || (state.view === 'tag' && TAGFIT?.empty);
+    const timeFit = state.view === 'time' ? TIMEFIT : TAGFIT;
+    if (timeDots && (timeFit?.rows > 1 || state.scale < 0.9)) return 0;
+    const entry = requestThumb(n.id);
+    return entry?.ok && (entry.video || entry.img?.naturalWidth) ? Math.max(9, r + 4) : 0;
+  }
+  const thumbs = new Map();
+  const thumbsInFrame = new Set(); // 이번 그림에서 썸네일 자리를 쓴 순간(draw가 그림마다 비운다)
+  // 썸네일 한 벌(LTThumbFallback)은 모듈이라 지도 첫 그림 뒤에 도착한다 — 도착 신호에서 죽은 요청을 지우고 한 번 다시 그린다.
+  if (!globalThis.LTThumbFallback)
+    addEventListener(
+      'lt41-map-thumbs-ready',
+      () => {
+        thumbs.clear();
+        scheduleDraw();
+      },
+      { once: true }
+    );
+  function thumbCandidatesOf(id) {
+    const m = LTDEMO.moments.find(x => x.id === id),
+      api = globalThis.LTThumbFallback;
+    if (!m || !api) return [];
+    try {
+      return api.thumbnailCandidates(m, { autoLoad: true }) || [];
+    } catch {
+      return [];
+    }
+  }
+  function requestThumb(id) {
+    if (thumbs.has(id)) return thumbs.get(id);
+    const entry = { img: null, ready: false, ok: false };
+    thumbs.set(id, entry);
+    const candidates = thumbCandidatesOf(id);
+    const src = candidates[0] || '';
+    if (!src) {
+      thumbs.delete(id);
+      return entry;
+    }
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.referrerPolicy = 'no-referrer';
+    const api = globalThis.LTThumbFallback;
+    let index = 0;
+    function advance(error) {
+      const step = api.nextThumbnailStep(candidates, index, { error, naturalWidth: img.naturalWidth, naturalHeight: img.naturalHeight });
+      if (step.status === 'retry') {
+        index = step.index;
+        img.src = step.src;
+        return;
+      }
+      entry.ready = true;
+      if (step.status !== 'ok') {
+        const moment = LTDEMO.moments.find(m => m.id === id);
+        if (!api.isVideoMoment(moment)) return;
+        const video = document.createElement('canvas');
+        video.width = video.height = 64;
+        const context = video.getContext('2d');
+        const theme = getComputedStyle(document.documentElement);
+        api.drawVideoFallbackBackdrop(context, 64, 64, theme);
+        context.fillStyle = theme.getPropertyValue('--lt-ink').trim();
+        context.beginPath();
+        context.arc(32, 32, 20, 0, 2 * Math.PI);
+        context.fill();
+        context.fillStyle = theme.getPropertyValue('--lt-paper').trim();
+        context.beginPath();
+        context.moveTo(27, 20);
+        context.lineTo(44, 32);
+        context.lineTo(27, 44);
+        context.fill();
+        entry.video = video;
+        entry.ok = true;
+        scheduleDraw();
+        return;
+      }
+      if (api.safeYoutubeThumb(step.src)) {
+        const moment = LTDEMO.moments.find(m => m.id === id);
+        const crop = api.videoThumbnailSource(img, moment);
+        const backdrop = api.makeVideoThumbnailBackdrop(img, crop);
+        const size = 64;
+        const video = document.createElement('canvas');
+        video.width = video.height = size;
+        const context = video.getContext('2d');
+        api.drawVideoThumbnail(context, backdrop, [0, 0, backdrop.width, backdrop.height], size, size, 'cover');
+        // 앞 그림의 네 모서리를 원 안에 둔다.
+        const [, , width, height] = crop;
+        const inside = size * Math.max(width, height) / Math.hypot(width, height);
+        context.translate((size - inside) / 2, (size - inside) / 2);
+        api.drawVideoThumbnail(context, img, crop, inside, inside);
+        entry.video = video;
+      }
+      entry.ok = true;
+      scheduleDraw();
+    }
+    img.onload = () => advance(false);
+    img.onerror = () => advance(true);
+    img.src = src;
+    entry.img = img;
+    return entry;
+  }
+  function drawLabels() {
+    const obstacles = nodes
+      .filter(n => n.kind === 'moment' && shouldDrawNode(n))
+      .map(n => {
+        const p = w2s(n.x, n.y);
+        return { id: n.id, x: p.x, y: p.y, r: dotRadius(n) + (n.first ? 9 : 0) };
+      });
+    if (state.view === 'network')
+      CLUSTERS.forEach(c => {
+        if (shouldDrawNode(c)) {
+          const p = w2s(c.x, c.y);
+          obstacles.push({ id: c.id, x: p.x, y: p.y, r: Math.max(8, c.hubR * state.scale) });
+        }
+      });
+    if (state.view === 'tag' && !TAGFIT?.empty)
+      TAG_CLUSTERS.filter(c => !c.shelf).forEach(c => {
+        if (shouldDrawNode(c)) {
+          const p = w2s(c.x, c.y);
+          obstacles.push({ id: c.id, x: p.x, y: p.y, r: Math.max(10, c.hubR * state.scale) });
+        }
+      });
+    const b = { x: BOX.x, y: BOX.y, w: BOX.w, h: BOX.h };
+    LAST_LABELS = LT56Model.placeLabels(labelCands(), obstacles, b, { segments: DRAWN_EDGE_SEGMENTS, clamp: true });
+    ctx.font = `600 ${LABEL_PX}px Pretendard,sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = paint('label-outline');
+    for (const l of LAST_LABELS) {
+      const n = byId[l.id];
+      const dim =
+        n?.kind === 'moment' &&
+        state.mode === 'MOMENT_FOCUS' &&
+        !state.pathIds.has(n.id) &&
+        state.selected?.id !== n.id;
+      ctx.globalAlpha = dim ? paintAlpha(0.45, 'label-alpha-min') : 1;
+      /* #951 ③: 사진은 점 자리로 옮겼다 — 이름표는 글자만 쓴다. */
+      const tx = l.x;
+      ctx.fillStyle = n?.kind === 'cluster' ? paint('cluster-text') : paint('text');
+      for (const [i, line] of (l.lines || [l.text]).entries()) {
+        const y = l.y + i * (l.lineH || LABEL_PX);
+        ctx.strokeText(line, tx, y);
+        ctx.fillText(line, tx, y);
+      }
+    }
+    ctx.globalAlpha = 1;
+    /* 이름표가 없는 순간에 올리면 그 순간 전체 제목(#601 — 줄임 없이). */ const hv = state.hover;
+    if (hv && !state.mobile && !LAST_LABELS.some(l => l.id === hv.id)) {
+      const p = w2s(hv.x, hv.y);
+      ctx.fillStyle = paint('text');
+      const t = autoTitleOf(hv).clean || LT56Model.labelTitle(hv) || '순간';
+      ctx.strokeText(t, p.x + dotRadius(hv) + 6, p.y + 4);
+      ctx.fillText(t, p.x + dotRadius(hv) + 6, p.y + 4);
+    }
+  }
+  // #1095: 동심원 안내 원은 없앴다(묶음은 꼬리표 거품, 시간 순은 날짜 줄). 옛 함수 이름만 남겨 대비 검사를 깨지 않는다.
+  function drawRings() {
+    if (state.view !== 'concentric' || !CONCENTRIC) return;
+    const c = w2s(CONCENTRIC.center.x, CONCENTRIC.center.y);
+    ctx.save();
+    ctx.strokeStyle = paint('ring');
+    ctx.lineWidth = 1;
+    for (let L = 1; L <= CONCENTRIC.maxLevel; L++) {
+      const r = CONCENTRIC.radii[L];
+      if (!(r > 0)) continue;
+      ctx.beginPath();
+      ctx.ellipse(
+        c.x,
+        c.y,
+        r * CONCENTRIC.sx * state.scale,
+        r * CONCENTRIC.sy * state.scale,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawTimeLine() {
+    if (state.view !== 'time' || !TIMEFIT) return;
+    if (!TIMEFIT.rows || TIMEFIT.rows === 1) {
+      const a = w2s(BOX.x + (BOX.w - Math.max(40, BOX.w - 2 * (16 + 5))) / 2, TIMEFIT.y),
+        b = w2s(BOX.x + (BOX.w + Math.max(40, BOX.w - 2 * (16 + 5))) / 2, TIMEFIT.y);
+      ctx.save();
+      ctx.strokeStyle = paint('edge');
+      ctx.lineWidth = 1.4;
+      ctx.globalAlpha = 0.75;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.save();
+    const order = TIMEFIT.order || [];
+    for (let i = 0; i < order.length - 1; i++) {
+      const p0 = byId[order[i]],
+        p1 = byId[order[i + 1]];
+      if (!p0 || !p1) continue;
+      const A = w2s(p0.x, p0.y),
+        B = w2s(p1.x, p1.y);
+      ctx.save();
+      ctx.strokeStyle =
+        paintAlpha(state.pathEdges.size ? paint('selected') : paint('edge'), 0) || paint('edge');
+      ctx.lineWidth = 1.2;
+      ctx.globalAlpha =
+        state.mode === 'MOMENT_FOCUS'
+          ? state.pathIds.has(p0.id) && state.pathIds.has(p1.id)
+            ? 0.95
+            : 0.35
+          : 0.55;
+      ctx.beginPath();
+      ctx.moveTo(A.x, A.y);
+      ctx.lineTo(B.x, B.y);
+      DRAWN_EDGE_SEGMENTS.push({ a: A, b: B, pad: 3 });
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  function drawPlaybackOrb() {
+    if (!state.animEdge) return;
+    const a = byId[state.animEdge.a],
+      b = byId[state.animEdge.b],
+      g = bezierGeometry(a, b, state.animEdge),
+      p = pointBezier(g, state.animT),
+      rgb = hexRgb(colorOf(a));
+    const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, 17);
+    grad.addColorStop(0, paint('orb'));
+    grad.addColorStop(0.22, `rgba(${rgb.join(',')},.92)`);
+    grad.addColorStop(1, `rgba(${rgb.join(',')},0)`);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 17, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  function draw() {
+    if (!vw || !vh) return;
+    if (awaitingFirstMap) nodeOnBitmap = false;
+    THUMB_RECTS = [];
+    thumbsInFrame.clear();
+    DRAWN_EDGE_SEGMENTS = [];
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const bg = ctx.createLinearGradient(0, 0, 0, vh);
+    bg.addColorStop(0, paint('bg-top'));
+    bg.addColorStop(0.55, paint('bg-middle'));
+    bg.addColorStop(1, paint('bg-bottom'));
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, vw, vh);
+    drawRings();
+    drawTimeLine();
+    edges.forEach(drawEdge);
+    // #1285 3번: 이름표가 없는 '아직 묶음에 안 든' 원은 그리지 않는다(범례·이름표와 같은 기준).
+    if (state.view === 'tag') TAG_CLUSTERS.filter((c) => !c.shelf).forEach(drawHub);
+    else if (state.view === 'network') CLUSTERS.forEach(drawHub);
+    if (state.view === 'network') {
+      anchors.forEach(drawNode);
+    }
+    nodes.forEach(drawNode);
+    drawLabels();
+    drawPlaybackOrb();
+    ctx.restore();
+    if (awaitingFirstMap && vw > 0 && vh > 0 && (nodeOnBitmap || $('tagEmpty')?.hidden === false)) {
+      globalThis.LT41_viewPainted?.('network', visible => {
+        const painted = (nodeOnBitmap && vw === innerWidth && vh === innerHeight && visible('canvas#stage')) || visible('#tagEmpty');
+        if (painted) awaitingFirstMap = false;
+        return painted;
+      });
+    }
+  }
+  return {hitTest,dotRadius,shouldDrawNode,nodeAlpha,dotThumbOf,bezierGeometry,pointBezier,draw,thumbs,
+    syncBounds(bounds){({BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh}=bounds);},
+    resetBitmap(){nodeOnBitmap=false;},
+    labels:()=>LAST_LABELS,edgeSegments:()=>DRAWN_EDGE_SEGMENTS,thumbRects:()=>THUMB_RECTS
+  };
+}
