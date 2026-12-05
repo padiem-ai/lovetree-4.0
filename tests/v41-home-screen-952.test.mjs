@@ -115,7 +115,9 @@ test('#1924 59번: 둘러보기와 설정 목록은 첫 화면 요청에서 빠�
   const explore = new Set([assetFor('community-panel.mjs'), '/v41/community.css']);
   const settings = new Set(['viewer-hide-settings', 'blocked-settings', 'follow-settings']
     .map(name => assetFor('shell/' + name + '.mjs')));
-  const deferred = new Set([...explore, ...settings]);
+  // #1924 59번 2차·3차: 편집기(shell/panels.mjs)·개인 페이지(person-page.mjs)·설정 창(shell/settings.mjs) 묶음도
+  // 첫 화면 요청에서 빠진다 — 누를 때 불러오고 한가할 때 미리 받으므로, 미리 받기를 끈 이 시험에서는 받지 않는다.
+  const deferred = new Set([...explore, ...settings, assetFor('shell/panels.mjs'), assetFor('person-page.mjs'), assetFor('shell/settings.mjs')]);
   const browser = await chromium952.launch({headless: true});
   try {
     for (const member of [false, true]) {
@@ -164,6 +166,45 @@ test('#1924 59번: 둘러보기와 설정 목록은 첫 화면 요청에서 빠�
       } finally {
         await close952(view);
       }
+    }
+  } finally {
+    await closeAll(() => browser.close());
+  }
+});
+
+// #1924 59번 2차: 편집기 창 모듈(shell/panels.mjs)은 첫 화면 묶음에서 빠지고 한가할 때 미리 받는다(#2128 방식).
+// 미리 받기가 끝난 뒤 처음 누른 '자세한 추가'도 지금과 같이 열린다 — 첫 누름이 묶음을 기다리게 두지 않는다.
+test('#1924 59번: 편집기 묶음은 한가할 때 미리 받고 처음 누른 자세한 추가가 열린다', {
+  skip: REQUIRE952 ? false : '빌드 화면 검사에서 실행',
+  timeout: 90000
+}, async () => {
+  if (skip952) assert.fail(skip952);
+  const graph = JSON.parse(readFileSync(new URL('../dist/.vite/v41-module-graph.json', import.meta.url), 'utf8'));
+  const shellChunk = graph.find(entry => entry.modules.includes('public/v41/shell.mjs'));
+  assert.ok(shellChunk, '첫 화면 묶음을 찾는다');
+  for (const module of ['shell/panels.mjs', 'person-page.mjs']) {
+    const chunk = graph.find(entry => entry.modules.includes('public/v41/' + module));
+    assert.ok(chunk, module + ' 빌드 파일을 찾는다');
+    assert.notEqual(chunk.file, shellChunk.file, module + '은 첫 화면 묶음에서 빠진다');
+  }
+  const browser = await chromium952.launch({headless: true});
+  try {
+    const view = await boot952(browser, {
+      member: true,
+      routes: {
+        '^/api/account$': route => route.fulfill({json: {ok: true, subject: 'visual-audit-fake', handle: 'fixture'}})
+      }
+    });
+    try {
+      // 한가할 때 미리 받기: 그리기가 끝난 뒤 편집기·개인 페이지·설정 창 묶음을 받는다.
+      await view.page.waitForFunction(() => ['panels-', 'person-page-', 'settings-'].some(name => performance.getEntriesByType('resource').some(entry => entry.name.includes(name))), null, {timeout: 15000});
+      // 처음 누름: 자세한 추가 탭이 편집기 묶음을 기다렸다가 지금과 같이 열린다.
+      await view.page.locator('#write-menu').click();
+      await view.page.locator('#write-panel[open]').waitFor();
+      await view.page.locator('#write-tab-detailed').click();
+      await view.page.locator('#moment-form').waitFor({state: 'visible', timeout: 10000});
+    } finally {
+      await close952(view);
     }
   } finally {
     await closeAll(() => browser.close());

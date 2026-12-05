@@ -118,7 +118,7 @@ export function shelfBook(tree, index, palette, namer, opts = {}) {
     // 그대로 쓴다 — 그래야 책 아래 줄이 전체 기록이 온 뒤에도 같은 모양이다.
     lastDate: tree.previewStub ? (tree.lastDate || '') : lastMomentDate(tree),
     ...(tree.previewStub && Number.isSafeInteger(tree.momentCount) ? { momentCount: tree.momentCount } : {}),
-    description: tree.subject ? '좋아하는 대상 · ' + tree.subject : '좋아하는 대상을 기록한 책입니다.',
+    description: tree.visitSource ? (tree.visitSource.handle ? '@'+tree.visitSource.handle+'? ' : '??? ??? ')+(tree.visitSource.title||'??')+'?? ??' : (tree.subject ? '좋아하는 대상 · ' + tree.subject : '좋아하는 대상을 기록한 책입니다.'),
     tags: [tree.subject || '좋아하는 대상'],
     chapters: tree.moments.map((m) => {
       const cands = (() => { const list = thumbnailCandidates(m, { autoLoad: true }); return list.length ? list : (m.image ? [m.image] : []); })();

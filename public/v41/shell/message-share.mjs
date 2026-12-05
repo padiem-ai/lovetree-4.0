@@ -91,7 +91,7 @@ export function createSharePanel(deps) {
     row.className = 'share-item';
     const text = document.createElement('div'), strong = document.createElement('strong'), small = document.createElement('small');
     strong.textContent = '공유 중';
-    small.textContent = shareLabel(item);
+    small.textContent = shareLabel(item) + ' · 담긴 횟수 ' + (Number(item.saveCount) || 0);
     text.append(strong, small);
     row.append(text);
     {
@@ -133,7 +133,7 @@ export function createSharePanel(deps) {
     row.className = 'share-item share-revoked';
     const text = document.createElement('div'), strong = document.createElement('strong'), small = document.createElement('small');
     strong.textContent = '공유 취소됨';
-    small.textContent = shareLabel(item);
+    small.textContent = shareLabel(item) + ' · 담긴 횟수 ' + (Number(item.saveCount) || 0);
     text.append(strong, small);
     row.append(text);
     return row;
