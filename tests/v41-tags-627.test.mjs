@@ -175,6 +175,7 @@ const TITLES = [
   ['Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)', ['song:Never Gonna Give You Up(너무 길다)'], '곡명 뒤 편집용 괄호((Official Video)·(4K Remaster))를 곡명에서 벗긴다'],
   ['[1981] Bread & Butter (ブレッド&バター) - Bread & Butter Party (Full Album)', ['song:Bread & Butter Party'], "'(Full Album)' 같은 편집 괄호를 벗겨 24자 안의 곡명으로 만든다"],
   ["'𝘊𝘢𝘶𝘴𝘦 𝘐 𝘥𝘰𝘯'𝘵 𝘤𝘢𝘳𝘦 🧊 #shorts", ["song:𝘊𝘢𝘶𝘴𝘦 𝘐 𝘥𝘰𝘯'𝘵 𝘤𝘢𝘳𝘦(너무 길다)"], '닫는 따옴표가 없는 제목에서도 낱말 속 어퍼스트로피 뒤를 곡명으로 이어 읽는다(24자를 넘으면 그대로 표시)'],
+  ['RESCENE (리센느) - With | Show! MusicCore | MBC261107방송', ['artist:RESCENE', 'stage:음악중심'], '파이프로 이은 무대 이름표(Show! MusicCore)는 실제 무대(음악중심)로 읽고, 노래로 단정하지 않는다'],
 ];
 
 test('제목 해석: 여러 영상 제목 형태에서 가수·멤버·노래·무대를 제안한다(제안일 뿐, 저장은 없다)', () => {
@@ -183,6 +184,8 @@ test('제목 해석: 여러 영상 제목 형태에서 가수·멤버·노래·�
     const got = brief(suggestTagsFromTitle(title));
     assert.deepEqual(got, expected, why ? `${title} — ${why}` : title);
   }
+  // 이 제목에서 'artist:' 꼬리표는 RESCENE 하나뿐이다 — 곡명·방송 이름·편집 표시가 가수로 새지 않는다.
+  assert.deepEqual(brief(suggestTagsFromTitle('RESCENE (리센느) - With | Show! MusicCore | MBC261107방송')).filter((p) => p.startsWith('artist:')), ['artist:RESCENE'], '가수 꼬리표는 RESCENE 하나');
   // 무대 꼬리표에는 날짜 숫자가 섞이지 않는다(2차 규칙 — 방송 이름만 남긴다).
   for (const [title] of TITLES) {
     for (const p of suggestTagsFromTitle(title).proposals) {
