@@ -101,7 +101,8 @@ const STAGE_LABELS = [
   { label: '가요대제전', alias: ['가요대제전'] },
   { label: '가요대전', alias: ['가요대전'] },
   { label: 'MAMA', alias: ['mama awards', 'mama'] },
-  { label: '멜론뮤직어워드', alias: ['멜론뮤직어워드', 'melon music awards', 'mma'] },
+  // '멜뮤'는 실제 제목이 쓰는 줄임말이다(2026-12-05 수집: '반응 터진 멜뮤 아일릿').
+  { label: '멜론뮤직어워드', alias: ['멜론뮤직어워드', '멜뮤', 'melon music awards', 'mma'] },
   { label: '골든디스크', alias: ['골든디스크', 'golden disc'] },
   { label: '서울가요대상', alias: ['서울가요대상'] },
   { label: '더팩트뮤직어워즈', alias: ['더팩트뮤직어워즈', 'the fact music awards'] },
@@ -119,6 +120,20 @@ const STAGE_LABELS = [
 // 제목에서 흔히 잡동사니로 섞이는 표시 — 꼬리표 값에서 벗긴다.
 const NOISE = /#shorts|쇼츠|\b4k\b|\b60fps\b|\b2160p\b|\b1080p\b|\b60p\b/gi;
 const TAIL_MARKS = /\s*(M\/V|MV|Official (Music )?Video|Official MV|Performance Video|Dance Practice|Special Clip|Practice Video)\s*$/i;
+
+// 곡명 뒤에 붙은 편집용 괄호는 곡명이 아니다('(Official Video)'·'(4K Remaster)'·'(Full Album)').
+// 실제 제목에서 곡명이 24자를 넘어 '너무 길다'로만 남았다(2026-12-05 점검).
+const EDIT_PAREN = /\(([^()]*)\)\s*$/;
+const EDIT_PAREN_WORDS = /official|remaster|\bver\.?\b|lyrics|color coded|full album|가사|해석|\baudio\b|\bmv\b|m\/v|\bvideo\b/i;
+function stripEditParens(value) {
+  let s = String(value ?? '').trim();
+  for (let i = 0; i < 3; i++) {
+    const m = s.match(EDIT_PAREN);
+    if (!m || !EDIT_PAREN_WORDS.test(m[1].trim())) break;
+    s = s.slice(0, m.index).trim();
+  }
+  return s;
+}
 
 // '가수 - 곡명' 모양의 곡명 덩어리(붙임표 뒤, 구분선 앞). 가수 후보를 볼 때 이 안의 낱말은 곡명·그 표기다.
 // 실제 제목에서 곡명('ZAP'·'Inside Out')과 그 한글 표기가 가수·멤버로 잡혔다(2026-12-05 수집).
@@ -140,9 +155,57 @@ const KOREAN_NON_SONG = new Set(['무대', '직캠', '팬캠', '뮤직뱅크', '
 // 직캠 표시는 노래 제목 뒤에 붙는 대상이 아니라 찍은 대상의 표시라 값에서 벗긴다.
 const CAM_MARKS = /\s*(세로직캠|가로직캠|직캠|팬캠|fancam|fan cam)\s*$/gi;
 
-// 따옴표 묶음(노래 제목이 가장 흔히 쓰는 모양) — 전부 찾는 판도 함께 쓴다.
-const QUOTED = /['‘“"]([^'’“”"]{1,60})['’”"]/;
-const QUOTED_ALL = /['‘“"]([^'’“”"]{1,60})['’”"]/g;
+// 따옴표 묶음(노래 제목이 가장 흔히 쓰는 모양). 낱말 속 어퍼스트로피에서 일찍 닫히지 않게 본다:
+// 'Girls' Capitalism'·'don't care'처럼 안쪽에 따옴표가 또 있으면 다음 따옴표까지 잇는다(2026-12-05 점검).
+function quotedSpans(t) {
+  const text = String(t ?? '');
+  const spans = [];
+  const re = /['‘“"]([^'’“”"]{1,60})['’”"]/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const start = m.index;
+    let end = re.lastIndex;
+    let innerEnd = end - 1; // 닫는 따옴표 앞까지
+    for (let guard = 0; guard < 3; guard++) {
+      const tail = text.slice(end);
+      // 닫는 따옴표 바로 뒤가 글자면 그건 낱말 속 표시다('don't') — 다음 따옴표까지 잇는다.
+      // 뒤가 '대문자로 시작하는 낱말'이고 따옴표가 더 있으면 그쪽이 진짜 끝이다('Girls' Capitalism').
+      // 낱말 속 표시 뒤에 곱은 글자(𝘵 같은 수학 문자)가 와도 글자로 본다 — 서로게이트 한 쌍을 풀어 읽는다.
+      const code = text.codePointAt(end);
+      const nextChar = code === undefined ? '' : String.fromCodePoint(code);
+      const joinNext = /[\p{L}\p{N}]/u.test(nextChar) || /^\s+[A-Z]/.test(tail);
+      if (!joinNext) break;
+      const nextAt = tail.search(/['’”"]/);
+      if (nextAt < 0) {
+        // 닫는 따옴표가 아예 없는 제목('Cause I don't care) — 따옴표 바로 뒤가 글자면 곡명은 경계까지다.
+        if (/[\p{L}\p{N}]/u.test(nextChar)) {
+          const stop = text.slice(end).search(/[|@#]/);
+          end = stop < 0 ? text.length : end + stop;
+          innerEnd = end;
+        }
+        break;
+      }
+      end += nextAt + 1;
+      innerEnd = end - 1;
+    }
+    spans.push({ index: start, end, inner: text.slice(start + 1, innerEnd) });
+    re.lastIndex = end;
+  }
+  return spans;
+}
+const QUOTED = /['‘“"]([^'’“”"]{1,60})['’”"]/; // 모양 확인용(값은 quotedSpans가 정한다)
+
+// 따옴표 안을 자리수 그대로 빈칸으로 바꾼 제목 — 이름 후보를 볼 때 쓴다.
+function blankQuoted(t) {
+  const text = String(t ?? '');
+  let out = '';
+  let at = 0;
+  for (const span of quotedSpans(text)) {
+    out += text.slice(at, span.index) + ' '.repeat(span.end - span.index);
+    at = span.end;
+  }
+  return out + text.slice(at);
+}
 
 // 6자리(YYMMDD)·8자리(YYYYMMDD) 날짜 — 노래 덩어리에 섞인 날짜를 걸러 낼 때 쓴다(무대 꼬리표 값에는
 // 날짜를 붙이지 않는다 — 2차 규칙: 무대는 방송 이름만 남긴다).
@@ -374,9 +437,9 @@ function artistFromQuotedRun(t) {
   const tokens = [...t.matchAll(/[A-Za-z0-9&'’-]+/g)];
   const capsish = (tk) => isCapsish(tk[0].toUpperCase()) && !ARTIST_NOISE.has(tk[0].toUpperCase()) && !stageOfToken(tk[0]);
   // 뒤에 같은 대문자 이음이 붙은 한글 괄호가 있으면 꼬꼬짝 규칙이 가수·멤버를 가른다 — 여기서 이음을 합치지 않는다.
-  const quotedBlank = t.replace(QUOTED_ALL, (m) => ' '.repeat(m.length)); // 자리수는 그대로 둔 빈칸
+  const quotedBlank = blankQuoted(t); // 자리수는 그대로 둔 빈칸
   const pairedRuns = [...t.matchAll(/\(([^()]*)\)/g)].filter((m) => /[가-힣]/.test(m[1])).map((m) => capsRunBefore(quotedBlank, m.index).join(' ')).filter(Boolean);
-  for (const q of t.matchAll(QUOTED_ALL)) {
+  for (const q of quotedSpans(t)) {
     let e = -1;
     for (let k = tokens.length - 1; k >= 0; k--) {
       if (tokens[k].index < q.index && /^\s*$/.test(t.slice(tokens[k].index + tokens[k][0].length, q.index))) { e = k; break; }
@@ -414,10 +477,10 @@ const stageOfToken = (word) => {
 // 따옴표 묶음(노래 제목)과 붙임표 노래 덩어리를 덜어 낸 제목 — 이름 후보를 볼 때 쓴다
 // (괄호 안 노래 제목·노래 이름을 가수·멤버로 읽지 않게).
 function titleRest(t) {
-  let rest = t.replace(QUOTED_ALL, ' '); // 따옴표 안은 노래 제목이다
+  let rest = blankQuoted(t); // 따옴표 안은 노래 제목이다
   const songChunk = findSong(t);
   // 꼬리 표시가 있는 제목은 songChunk를 빼지 않는다 — 빼면 곡명 바로 뒤의 가수가 곡명 자리로 읽힌다.
-  if (songChunk && !QUOTED.test(t) && !TAIL_MARKS.test(t)) rest = rest.split(songChunk).join(' ');
+  if (songChunk && !quotedSpans(t).length && !TAIL_MARKS.test(t)) rest = rest.split(songChunk).join(' ');
   return rest;
 }
 
@@ -451,12 +514,16 @@ function findMembers(t, artistKeys) {
 
 function findStage(t) {
   const hay = foldTitle(t);
-  // 'MMA2026'·'MAMA2025'처럼 방송·시상식 이름 뒤에 연도가 붙은 꼴도 같은 무대로 읽는다(해시태그에서 흔하다).
+  // 방송·시상식 이름은 세 모양을 함께 본다:
+  // ① 붙여 쓴 표기('MusicCore'↔'music core') ② 바로 뒤가 편집 말('쇼챔직캠') ③ 연도가 붙은 꼴('MMA2026').
+  const head = '(?<![a-z0-9\u3131-\uD7A3])';
   const containsStage = (needle) => {
     if (containsWord(hay, needle)) return true;
-    const base = needle.replace(/[^a-z0-9 \u3131-\uD7A3]/g, ' ').trim().split(' ').join('\\s+');
+    const base = needle.replace(/[^a-z0-9 \u3131-\uD7A3]/g, ' ').trim().split(' ').join('\\s*');
     if (!base) return false;
-    return new RegExp('(?<![a-z0-9\u3131-\uD7A3])' + base + '(?:19|20)[0-9]{2}(?![0-9])').test(hay);
+    if (new RegExp(head + base + '(?![a-z0-9\u3131-\uD7A3])').test(hay)) return true;
+    if (new RegExp(head + base + '(?=\\s*(?:직캠|팬캠|무대|캠|방송|stage|fancam|ep\\b|live\\b))', 'i').test(hay)) return true;
+    return new RegExp(head + base + '(?:19|20)[0-9]{2}(?![0-9])').test(hay);
   };
   for (const stage of STAGE_LABELS) {
     for (const alias of stage.alias) {
@@ -468,9 +535,10 @@ function findStage(t) {
 
 function findSong(t) {
   // 1) 따옴표 묶음이 노래 제목이다(공식 뮤직비디오·직캠 모두 이 모양을 쓴다) — 따옴표는 믿는다.
-  const q = t.match(QUOTED);
+  const q = quotedSpans(t)[0];
   if (q) {
-    let value = cleanText(q[1]).replace(NOISE, '').replace(CAM_MARKS, '').trim();
+    let value = stripEditParens(cleanText(q.inner).replace(NOISE, '').replace(CAM_MARKS, '').trim())
+      .replace(/[\p{Extended_Pictographic}\uFE0F\s]+$/gu, '');
     if (/[가-힣]/.test(value)) value = value.replace(/\(([^()]*)\)/g, (whole, inner) => {
       const words = inner.trim().split(/\s+/).filter(Boolean);
       return words.length >= 2 && !/^(feat\.|with\s)/i.test(inner.trim()) ? ' ' : whole;
@@ -485,7 +553,7 @@ function findSong(t) {
   //    직캠·화질·날짜·무대 이름·구분선이 섞인 덩어리는 노래라고 단정할 수 없어 제안하지 않는다.
   const dash = t.match(/-\s*([^@|#]+?)(?=\s*@|\s*$)/);
   if (dash) {
-    const v = cleanText(dash[1]).replace(NOISE, '').replace(CAM_MARKS, '').replace(TAIL_MARKS, '').trim();
+    const v = stripEditParens(cleanText(dash[1]).replace(NOISE, '').replace(CAM_MARKS, '').replace(TAIL_MARKS, '').trim());
     if (!v) return null;
     if (/[|@]/.test(v)) return null;
     if (/직캠|팬캠|fancam/i.test(v)) return null;

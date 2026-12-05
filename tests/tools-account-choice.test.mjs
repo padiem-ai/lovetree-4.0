@@ -88,7 +88,7 @@ test('postdeploy: 인자가 우선이다 — env(04)가 있어도 잘못된 인�
 
 test('배선: 두 도구 모두 한 벌의 판정을 쓰고 조용한 기본 계정이 남지 않는다(글자 검사)', () => {
   const a11y = readFileSync(new URL('../tools/a11y/a11y-run.mjs', import.meta.url), 'utf8');
-  const postdeploy = readFileSync(new URL('../tools/postdeploy/postdeploy.mjs', import.meta.url), 'utf8');
+  const postdeploy = readFileSync(new URL('../tools/postdeploy/cli.mjs', import.meta.url), 'utf8');
   const accounts = readFileSync(new URL('../tools/postdeploy/accounts.mjs', import.meta.url), 'utf8');
   const choice = readFileSync(new URL('../tools/account-choice.mjs', import.meta.url), 'utf8');
   assert.match(a11y, /chooseTestAccount\(\{ arg: options\.account, env: process\.env\.LT_ACCOUNT \}\)/);

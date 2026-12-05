@@ -27,6 +27,15 @@ export function watchCommunityShare(window=globalThis.window) {
   return ()=>shareId;
 }
 
+// #1924: 둘러보기 창 내용은 index.html이 아니라 panel-templates/에 있고 열 때 붙인다(창 모듈도 같은 자리에 붙이며, 이미 붙었으면 건너뛴다).
+// 템플릿도 열 때 받는다 — 첫 화면 HTML과 첫 요청에 싣지 않는다.
+function attachCommunityBody(dialog) {
+  if (!dialog || dialog.querySelector('#community-search-form')) return;
+  void import('../panel-templates/community.mjs').then(({communityBody}) => {
+    if (!dialog.querySelector('#community-search-form')) dialog.querySelector('#community-preview')?.insertAdjacentHTML('beforebegin', communityBody);
+  }).catch(() => {});
+}
+
 function loadCommunityStyle(source) {
   if (!source) return Promise.resolve();
   return new Promise((resolve,reject)=>{
@@ -76,6 +85,9 @@ export function createCommunityScreen(deps) {
   function startExplore() {
     if (opening) return;
     opening=true;
+    // #1924: 둘러보기 창 내용은 panel-templates/에 있고 열 때 붙인다 — 스타일을 기다리는 동안에도
+    // 탭이 쉘 모양으로 서 있게, 창을 열기 시작할 때 내용부터 붙인다.
+    attachCommunityBody(dialog);
     deps.stageLoading?.start('explore');
     void mountPanel?.().catch(()=>{
       if (!opening || !exploreHash()) return;
