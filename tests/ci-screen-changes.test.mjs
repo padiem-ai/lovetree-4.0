@@ -69,6 +69,40 @@ test('#1611 source and workflow changes are conservative, docs alone are not', (
   assert.equal(classify(['docs/HANDOFF.md'],screen,helpers).changed,false);
 });
 
+const exploreSettingsJobs = [
+  'screen-home', 'screen-book', 'screen-shell-extra', 'screen-reload', 'screen-moments', 'screen-map-a'
+];
+const shellJobs = [
+  'screen-board-b', 'screen-home', 'screen-home-followup', 'screen-book', 'screen-shell',
+  'screen-shell-extra', 'screen-map-a', 'screen-book-screen'
+];
+const commonJobs = ['screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'];
+
+for (const [file, area, jobs] of [
+  ['community-explore.css', 'explore/settings', exploreSettingsJobs],
+  ['account-menu.css', 'shell', shellJobs],
+  ['settings-screen.css', 'explore/settings', exploreSettingsJobs],
+  ['share-screen.css', 'shell', shellJobs]
+]) {
+  test(`${file}만 바뀌면 해당 화면 잡과 공통 잡을 고른다`, () => {
+    const paths = [`public/v41/${file}`];
+    assert.equal(pickScreens(paths), area);
+    assert.deepEqual(pickJobs(paths).split(','), [...jobs, ...commonJobs]);
+    assert.equal(mapPicked(paths), false);
+    assert.equal(pickJobs([...paths, 'public/v41/shell.css']), 'all');
+  });
+}
+
+test('첫 화면 전용 스타일만 바뀌면 첫 화면 잡을 고른다(#2175)', () => {
+  const paths = ['public/v41/home.css'];
+  assert.equal(pickScreens(paths), 'home');
+  assert.deepEqual(pickJobs(paths).split(','), [
+    'screen-board-b', 'screen-home', 'screen-home-followup', 'screen-shell',
+    'screen-common-a', 'screen-common-b', 'screen-common-c', 'screen-common-d'
+  ]);
+  assert.equal(pickJobs([...paths, 'public/v41/shell.css']), 'all');
+});
+
 test('legacy-4.0 보관 파일은 화면 잡을 일으키지 않는다', async () => {
   const { selectScreens, selectJobs } = await import('../tools/ci/screen-changes.mjs');
   for (const file of ['legacy-4.0/main.js', 'legacy-4.0/views/book.js', 'legacy-4.0/README.md']) {
@@ -508,6 +542,25 @@ test('#1642 every tracked public/v41 source selects one or more screen jobs', as
 // ---- #2025: 고르기를 좁힘 — 문서·서버·시험 쪽만 바꾼 PR 은 필요한 잡만 ----
 const COMMON_JOBS = ALL_JOBS.filter(job => job.startsWith('screen-common-'));
 const picked = files => { const s = pickJobs(files); return s === 'all' ? 'all' : s === 'none' ? 'none' : s.split(','); };
+
+test('#1924 56·59번: 창 내용만 바뀌면 맡은 화면과 공통 잡을 고른다', () => {
+  const cases = [
+    ['community', 'explore/settings', 'tests/v41-1286-moments.test.mjs'],
+    ['record-lists', 'explore/settings', 'tests/v41-account-settings.test.mjs'],
+    ['cleanup', 'board,shell', 'tests/v41-1440-cleanup-cards.test.mjs'],
+    ['tags', 'shell', 'tests/v41-tree-tag-small-862.test.mjs'],
+    ['video-dup', 'shell', 'tests/v41-tree-tag-small-862.test.mjs']
+  ];
+  for (const [name, screens, owner] of cases) {
+    const template = 'public/v41/panel-templates/' + name + '.mjs';
+    const jobs = pickJobs([owner]);
+    assert.notEqual(jobs, 'all', owner);
+    assert.notEqual(jobs, 'none', owner);
+    assert.equal(pickJobs([template]), jobs, template);
+    assert.equal(pickScreens([template]), screens, template);
+  }
+  assert.equal(pickJobs(['public/v41/index.html']), 'all');
+});
 
 test('#2025 경우별 표: 바뀐 파일 묶음 → 골라지는 화면 잡', () => {
   // 기대값: 'all' 전부 · 'none' 0개 · { has, lacks } 는 일부(공통 잡 넷은 늘 함께).

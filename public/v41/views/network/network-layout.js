@@ -1,0 +1,436 @@
+// #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
+function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dpr,syncRibbonFit,positionInitialMoment,scheduleDraw,measureTitleToggle,resetBitmap,setupMobileRibbon,paintLegend,publishBounds }) {
+  let BOX = { x: 0, y: 0, w: 1200, h: 800 },
+    NETFIT = null,
+    CONCENTRIC = null,
+    TAGFIT = null,
+    TIMEFIT = null;
+  let vw=0,vh=0;
+  const visible = (p, m = 100) => p.x > -m && p.x < vw + m && p.y > -m && p.y < vh + m;
+  // #461 지도를 덮는 도구(위 머리·안내 문구·순간 고르기 줄, 왼쪽 패널, 아래 묶음 줄)를 재어 남는 상자(BOX)를 정한다.
+  // 창 크기가 바뀔 때만 잰다(가만히 있을 때는 아무것도 하지 않는다 — 유휴 rAF 0).
+  // #517: 머리가 두 줄로 감기는 좁은 폭에서는 머리 아래에 순간 선택 패널·안내 문구가 오게 한다 —
+  // 머리의 실제 아래 끝을 --lt-picker-top으로 CSS에 넘겨 패널(top)·안내 문구(top)가 도구 줄과 겹치지 않게 한다.
+  /* #2212: 판 상자(BOX)는 정수 픽셀 여백으로만 만든다. 안내 문구·머리의 아래 끝은 글꼴이 적용되는
+  시점에 따라 소수점 아래에서 0.3px 남짓 다르게 재어진다. 그 소수가 그대로 상자에 들어가면 같은 판을
+  '바로 바꿔서' 열었을 때와 '저장한 값을 읽어 처음' 열었을 때 점 자리가 0.27px 어긋나고 캔버스 픽셀도 달라진다.
+  덮는 도구를 확실히 비키는 쪽(올림)으로 1px 단위에 맞춰, 재는 시점이 달라도 같은 상자·같은 그림이 나오게 한다.
+  소수점 잡음(176.0000000001)을 177로 올리지 않도록 아주 작은 여유를 둔다. */
+  const wholePx = v => Math.ceil(v - 1e-6);
+  function measureInsets() {
+    const box = el => {
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+      const r = el.getBoundingClientRect();
+      return r.width > 1 && r.height > 1 ? r : null;
+    };
+    const left = box(document.querySelector('.left-rail')),
+      right = box(document.querySelector('.progress-rail')),
+      bottom = box(document.querySelector('.mobile-ribbon'));
+    // #1794 후속: 짧은 화면에서는 도구 줄을 위로 옮겼다. 아래 여백으로 빼면 그 값이 커져
+    // 맞춤 상자가 무너지고 노드가 머리줄 아래로 올라간다 — 위쪽 여백에 더하고 아래는 비운다.
+    const ribbonOnTop = !!bottom && bottom.top < vh * 0.5;
+    const topbarBottom = box(document.querySelector('.topbar'))?.bottom;
+    /* #951 ①: 위 단추 줄 아래 작은 글자('순간 N · 이어진 선 N')가 앉을 자리(4px 아래·높이 16px + 2px 숨 = 22px)를 늘 비워 둔다.
+    잰 글자 높이에 기대지 않는다 — 글자가 늦게 채워지면 그때마다 판 위 여백이 달라져 같은 판이 다르게 그려졌다.
+    값은 순간 고르기 줄보다 먼저 정하고(그 줄이 그 자리에 서도록), 그 뒤에 재야 재는 값이 흔들리지 않는다. */
+    const pickerTop = wholePx((topbarBottom || 102) + 22);
+    document.documentElement.style.setProperty('--lt-picker-top', pickerTop + 'px');
+    /* #951 ⑤: 좁은 화면에서 상세 시트가 아래 묶음 단추 줄을 덮지 않게 그 줄 높이를 재어 넘긴다. */
+    const sheetBase = !ribbonOnTop && bottom ? vh - bottom.top + 8 : 104;
+    document.documentElement.style.setProperty(
+      '--lt-sheet-bottom',
+      wholePx(sheetBase + toastSheetExtra) + 'px'
+    );
+    /* #951 ⑥: 넓은 화면 묶음 카드·토스트는 아래 단추 줄 위에 앉는다 — 줄 위 끝(화면 아래에서부터의 높이)을 넘긴다. */
+    document.documentElement.style.setProperty(
+      '--lt-bottom-cover',
+      wholePx(!ribbonOnTop && bottom ? vh - bottom.top : 118) + 'px'
+    );
+    /* #951 ⑤: 토스트가 보이는 동안 시트가 물러난 자리는 창 크기가 바뀌어도 유지한다. */ if (
+      $('toast').classList.contains('show')
+    )
+      placeToast();
+
+    // 순간 고르기 줄은 그 자리에 서므로 잰 위·아래를 쓰지 않고, 높이만 더해 '늘 같은' 아래 끝을 쓴다(그 줄이 늦게 붙어도 같다).
+    const picker = box(document.querySelector('.lt-moment-picker'));
+    /* 좁은 화면 상세 시트의 위 끝 — 순간 고르기 줄 아래에서 시작한다(줄과 겹치지 않게). */
+    document.documentElement.style.setProperty(
+      '--lt-sheet-top',
+      wholePx(picker ? pickerTop + picker.height + 8 : 190) + 'px'
+    );
+    const toolbar = box(document.querySelector('.lt-screen-toolbar'));
+    /* #951 ⑤: 상세 판이 실제로 차지하는 오른쪽 영역만큼 지도를 비켜 낸다. */
+    const detailEl = vw > 640 ? document.querySelector('#detail.open') : null;
+    const detailLeft = detailEl
+      ? detailEl.offsetLeft + (detailEl.offsetParent?.getBoundingClientRect().left || 0)
+      : null;
+    const tops = ['.topbar', '.hero p'].map(s => box(document.querySelector(s))).filter(Boolean);
+    if (toolbar) tops.push(toolbar);
+    if (ribbonOnTop) tops.push(bottom);
+    const topInset = wholePx(Math.max(0, ...tops.map(r => r.bottom), picker ? pickerTop + picker.height + 4 : 0)) +
+      (state.mobile ? 30 : 0);
+    const bottomInset = ribbonOnTop ? 0 : wholePx(bottom ? vh - bottom.top : 0);
+    // #1249: 한 줄 도구로 줄어든 아래 여백을 보완해 지도 중심이 화면 아래로 쏠리지 않게 한다.
+    // 짧은 화면에서도 실제 조작 줄과 겹치지 않는 범위에서만 배치 영역을 조정한다.
+    const balance = state.mobile ? wholePx(Math.min(topInset - vh * .16, vh - topInset - 152)) : 0;
+    return {
+      top: topInset,
+      left: wholePx(left ? left.right : 0),
+      right: wholePx(Math.max(right ? vw - right.left : 0, detailLeft == null ? 0 : vw - detailLeft)),
+      bottom: wholePx(Math.max(bottomInset, balance))
+    };
+  }
+  function layoutNetwork() {
+    NETFIT = LT56Model.networkLayout(LTDEMO.moments, {
+      box: BOX,
+      viewportWidth: vw,
+      dotR: 5,
+      firstR: 20,
+      gap: 8,
+      hubR: 9,
+      edges: LTDEMO.edges,
+      groups: GROUPS.map(g => g.ids)
+    });
+    CLUSTERS.forEach((c, i) => {
+      const h = NETFIT.hubs[i];
+      if (h) {
+        c.x = h.x;
+        c.y = h.y;
+      } else if (NETFIT.fan || NETFIT.compact) {
+        /* #583 부채꼴 나무: 묶음 점이 뜻하는 묶음 자리가 없다(한 고리에 펼침) — 화면 밖에 치워 점·이름표·누르기에서 치운다 */ c.x =
+          -9999;
+        c.y = -9999;
+      }
+    });
+  }
+  function layoutTag() {
+    TAGFIT = LT56Model.tagLayout(LTDEMO.moments, {
+      box: BOX,
+      dotR: 5,
+      firstR: 12,
+      gap: 8,
+      hubR: 12,
+      edges: LTDEMO.edges
+    });
+    TAG_CLUSTERS.forEach((c, i) => {
+      const h = TAGFIT.hubs?.[i];
+      if (h) {
+        c.x = h.x;
+        c.y = h.y;
+      } else if (TAGFIT.empty) {
+        const p = TAGFIT.points[c.id] || { x: -9999, y: -9999 };
+        c.x = -9999;
+        c.y = -9999;
+      }
+    });
+    if (TAGFIT.empty) {
+      TAG_CLUSTERS.forEach(c => {
+        c.x = -9999;
+        c.y = -9999;
+      });
+    }
+  }
+  function layoutTime() {
+    // #1273 3번: 첫 순간의 겹친 고리(반지름 약 48px)와 마지막 이름표가 화면 밖으로 나가지 않게 양끝 여백을 둔다.
+    TIMEFIT = LT56Model.timeLayout(LTDEMO.moments, { box: BOX, dotR: 5, gap: 8, hubR: 9, inset: 64 });
+  }
+  function paintTagEmpty() {
+    const el = $('tagEmpty');
+    if (!el) return;
+    const show = state.view === 'tag' && !!TAGFIT?.empty;
+    el.hidden = !show;
+    if (show && !el.dataset.wired) {
+      el.dataset.wired = '1';
+      const b = el.querySelector('button');
+      if (b)
+        b.onclick = () => {
+          try {
+            parent.postMessage(
+              { type: globalThis.LT41_MSG.openTags, suggest: true },
+              location.origin
+            );
+          } catch {}
+          toast('꼬리표 정리에서 제목으로 제안받을 수 있어요.');
+        };
+    }
+  }
+  function applyPoints(fit) {
+    if (!fit) return;
+    for (const n of nodes) {
+      const p = fit.points[n.id];
+      if (p) {
+        n.x = p.x;
+        n.y = p.y;
+      }
+    }
+  }
+  // #1640: 60개 이하의 전체 보기는 기존 배율 1을 유지하고, 밀집 지도만 논리 판을 축소한다.
+  // #1640: 60개 이하는 기존 화면 좌표와 배율을 그대로 둔다.
+  // 150~300개 밀집 지도는 확대된 논리 판을 머리줄/아래 도구 줄을 뺀 BOX 안에 맞춘다.
+  function denseFit() {
+    if (LTDEMO.moments.length <= 60 || !BOX) return null;
+    const points = nodes.filter(n => n.kind === 'moment' && Number.isFinite(n.x) && Number.isFinite(n.y));
+    if (!points.length) return null;
+    const xs = points.map(n => n.x), ys = points.map(n => n.y);
+    const minX = Math.min(...xs), maxX = Math.max(...xs);
+    const minY = Math.min(...ys), maxY = Math.max(...ys);
+    const margin = 12; // 축소된 점 중심이 지도 칸 테두리에 걸리지 않도록 화면 픽셀 여유 확보.
+    const scale = Math.min(
+      1,
+      Math.max(1, BOX.w - margin * 2) / Math.max(1, maxX - minX),
+      Math.max(1, BOX.h - margin * 2) / Math.max(1, maxY - minY)
+    );
+    return { scale, x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+  }
+  // #461: 60개 이하 지도에서 쓰는 기존 전체 보기 계약은 변경하지 않는다.
+  function fitView() {
+    state.scale = 1;
+    state.tx = 0;
+    state.ty = 0;
+  }
+  function fitMapView() {
+    fitView();
+    const fit = denseFit();
+    if (!fit) return;
+    state.scale = fit.scale;
+    state.tx = BOX.x + BOX.w / 2 - fit.x * fit.scale;
+    state.ty = BOX.y + BOX.h / 2 - fit.y * fit.scale;
+  }
+  let initialPositionPending = true;
+  function resize() {
+    vw = innerWidth;
+    vh = innerHeight;
+    // 셸에서 아직 숨긴 프레임은 보이는 크기를 받은 뒤 배치한다.
+    if (!vw || !vh) { publishBounds(readBounds()); return; }
+    syncRibbonFit();
+    resetBitmap(); // 너비·높이를 다시 대입하면 같은 크기여도 canvas가 비워진다.
+    canvas.width = Math.round(vw * dpr);
+    canvas.height = Math.round(vh * dpr);
+    canvas.style.width = vw + 'px';
+    canvas.style.height = vh + 'px';
+    state.mobile = vw <= 640;
+    // #1273 3번: 넓은 화면에서는 그림판 바깥 여백을 줄여 빈 공간을 줄인다(좁은 화면은 그대로).
+    BOX = LT56Model.fitBox(vw, vh, measureInsets(), vw >= 1200 ? 8 : 16);
+    layoutForView();
+    paintTagEmpty();
+    if (
+      state.mode === 'OVERVIEW' ||
+      state.mode === 'ORIGIN_REVEAL' ||
+      (!state.selected && !state.cluster)
+    )
+      fitMapView();
+    else if (state.mode === 'CLUSTER_PATH_OVERVIEW' && state.cluster) centerCluster(state.cluster);
+    else if (state.selected) centerOn(state.selected, state.scale);
+    if (state.selected && $('detail').classList.contains('open'))
+      requestAnimationFrame(() => measureTitleToggle(state.selected));
+    if (initialPositionPending) {
+      initialPositionPending = false;
+      positionInitialMoment();
+    }
+    scheduleDraw();
+  }
+  // #366 동심원형: 첫 순간을 가운데, 단계별 바깥 원(LT56Model.concentricLayout). #461: 상자(BOX)에 맞춰 화면 좌표로 — 배율 1이 전체 보기다.
+  function computeConcentric(recenter = true) {
+    CONCENTRIC = LT56Model.concentricLayout(LTDEMO.moments, LTDEMO.edges, {
+      box: BOX,
+      nodeR: state.mobile ? 4.2 : 4.6,
+      firstR: 20,
+      gap: 8
+    });
+    for (const n of nodes) {
+      const p = CONCENTRIC.points[n.id];
+      if (p) {
+        n.x = p.x;
+        n.y = p.y;
+      }
+    }
+    if (recenter) {
+      fitMapView();
+      state.mobileCluster = 0;
+    }
+  }
+  function restoreNetworkPoints() {
+    if (!NETFIT) return;
+    for (const n of nodes) {
+      const p = NETFIT.points[n.id];
+      if (p) {
+        n.x = p.x;
+        n.y = p.y;
+      }
+    }
+  }
+  // 보기 전환과 크기 변경에서 지금 보이는 판의 좌표만 계산한다.
+  function layoutForView() {
+    if (state.view === 'tag') {
+      layoutTag();
+      applyPoints(TAGFIT);
+    } else if (state.view === 'time') {
+      layoutTime();
+      applyPoints(TIMEFIT);
+    } else if (state.view === 'concentric') {
+      computeConcentric(false);
+    } else {
+      layoutNetwork();
+      restoreNetworkPoints();
+    }
+    publishBounds(readBounds());
+  }
+  /* #1921 7: 묶음 하나로 옮긴다. 부채꼴·한 판 모음 배치에는 묶음 자리(허브)가 없어 묶음 점을 화면 밖(-9999)에 치워 둔다 —
+  그 자리로 옮기면 빈 화면이 됐다. 그때는 그 묶음 순간들이 차지한 범위의 가운데로 옮기고 범위가 상자에 들어오게 확대한다. */
+  function centerCluster(c) {
+    if (NETFIT?.hubs?.[c.index] && !NETFIT.fan && !NETFIT.compact) return centerOn(c, clusterZoom());
+    const members = nodes.filter(n => n.kind === 'moment' && n.cluster === c.index);
+    if (!members.length) return fitMapView();
+    const xs = members.map(n => n.x),
+      ys = members.map(n => n.y);
+    const x0 = Math.min(...xs),
+      x1 = Math.max(...xs),
+      y0 = Math.min(...ys),
+      y1 = Math.max(...ys);
+    const pad = 48;
+    const scale =
+      x1 - x0 < 1 && y1 - y0 < 1
+        ? 1.6
+        : Math.max(1, Math.min(3, Math.min(BOX.w / (x1 - x0 + pad), BOX.h / (y1 - y0 + pad))));
+    centerOn({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 }, scale);
+  }
+  // 묶음 하나를 상자에 꽉 차게 보는 확대(1~3배).
+  function clusterZoom() {
+    if (!NETFIT) return 1.5;
+    return Math.max(1, Math.min(3, 0.9 * Math.min(BOX.w / NETFIT.cell.w, BOX.h / NETFIT.cell.h)));
+  }
+  // 보기 방식은 이 기기에 기억한다(저장소가 막혀도 화면은 그대로 동작).
+  const VIEW_KEY = 'lt41.network.view';
+  const normView = v =>
+    v === 'concentric' ? 'tag' : v === 'tag' ? 'tag' : v === 'time' ? 'time' : 'network';
+  const readStoredView = () => {
+    if (LTDEMO.visitReadOnly) return 'network';
+    try {
+      return normView(localStorage.getItem(VIEW_KEY));
+    } catch (e) {
+      return 'network';
+    }
+  };
+  const storeView = v => {
+    if (LTDEMO.visitReadOnly) return;
+    try {
+      localStorage.setItem(VIEW_KEY, normView(v));
+    } catch (e) {}
+  };
+  function paintViewButtons() {
+    $('viewNet')?.setAttribute('aria-pressed', String(state.view === 'network'));
+    $('viewConc')?.setAttribute('aria-pressed', String(state.view === 'tag'));
+    $('viewGraph')?.setAttribute('aria-pressed', String(state.view === 'time'));
+  }
+  /* 보고마다 머리줄 설명 한 문장 — 이어진 길(#1095 현재 문장)·묶음·시간 순만 다르다. */
+  const HERO_LINES = {
+    network: '첫 순간에서 어떻게 이어졌는지 보는 지도예요',
+    tag: '같은 가수·노래·무대 꼬리표끼리 모아 보는 지도예요',
+    time: '담은 날짜 순서대로 보는 지도예요'
+  };
+  function paintHero() {
+    const p = document.querySelector('.hero p');
+    // #1285 4번: 시간 순에서는 가운데 줄에서 떨어진 '여기서 시작'을 제목 줄로 옮긴다.
+    if (p) p.textContent = state.view === 'time' ? `여기서 시작 · ${HERO_LINES.time}` : (HERO_LINES[state.view] || HERO_LINES.network);
+  }
+  function setView(v) {
+    v = normView(v);
+    if (state.view === v) return;
+    state.view = v;
+    storeView(v);
+    document.body.dataset.ltView = v;
+    state.selected = null;
+    state.cluster = null;
+    state.revealEdges.clear();
+    state.pathIds = new Set();
+    state.pathEdges = new Set();
+    $('detail')?.classList.remove('open');
+    $('routeStatus')?.classList.remove('show');
+    if (BOX) layoutForView();
+    fitMapView();
+    state.mobileCluster = 0;
+    paintViewButtons();
+    paintHero();
+    paintLegend();
+    paintTagEmpty();
+    setupMobileRibbon();
+    scheduleDraw();
+    toast(
+      v === 'tag'
+        ? '묶음 보기 — 같은 꼬리표끼리 거품으로 모읍니다.'
+        : v === 'time'
+          ? '시간 순 보기 — 담은 날짜 순서 줄을 봅니다.'
+          : '이어진 길 보기 — 첫 순간에서 이어진 가지를 봅니다.'
+    );
+  }
+  // 확대해서 한 점을 지도 상자 가운데로. 배율은 전체 보기(1) 기준 배수다.
+  function centerOn(n, scale) {
+    state.scale = scale || 1.6;
+    state.tx = BOX.x + BOX.w / 2 - n.x * state.scale;
+    state.ty = BOX.y + BOX.h / 2 - n.y * state.scale;
+    document.querySelector('.hero').classList.add('dim');
+    scheduleDraw();
+  }
+  function showRouteStatus(title, text) {
+    $('routeStatusTitle').textContent = title;
+    $('routeStatusText').textContent = text;
+    $('routeStatus').classList.add('show');
+    placeToast();
+  }
+  /* #951 ⑤: 좁은 화면 토스트 자리 — 아래 묶음 단추 줄 바로 위(위 단추 줄·순간 고르기 줄을 덮지 않는다).
+   시트가 열려 있으면 시트 아래 끝이 토스트 높이+8만큼 물러나 자리를 만든다(시트 위 끝은 그대로).
+   경로 갈림 판이 열려 있으면 그 판 위로 올린다. 넓은 화면은 아래 가운데 그대로. */
+  let toastSheetExtra = 0;
+  function sheetBottomBase() {
+    const r = document.querySelector('.mobile-ribbon');
+    const b = r && getComputedStyle(r).display !== 'none' ? r.getBoundingClientRect() : null;
+    return b ? vh - b.top + 8 : 104;
+  }
+  function placeToast() {
+    const el = $('toast');
+    const on = el.classList.contains('show');
+    if (!state.mobile) {
+      /* #951 ⑥: 넓은 화면 토스트는 아래 단추 줄 위 — 묶음 카드가 보이면 그 카드 위(겹침 0). */
+      el.style.top = '';
+      const rb = document.querySelector('.mobile-ribbon'),
+        r = rb && getComputedStyle(rb).display !== 'none' ? rb.getBoundingClientRect() : null;
+      const card = $('routeStatus'),
+        cardOn = card.classList.contains('show') && getComputedStyle(card).display !== 'none';
+      el.style.bottom =
+        (cardOn ? vh - card.getBoundingClientRect().top + 8 : r ? vh - r.top + 8 : 80) + 'px';
+      toastSheetExtra = 0;
+      return;
+    }
+    el.style.top = 'auto';
+    const base = sheetBottomBase(),
+      chooser = $('branchChooser'),
+      chooserOpen = chooser.classList.contains('open');
+    el.style.bottom =
+      (on && chooserOpen ? Math.max(base, vh - chooser.getBoundingClientRect().top + 8) : base) +
+      'px';
+    const extra =
+      on && !chooserOpen && document.querySelector('#detail.open') ? el.offsetHeight + 8 : 0;
+    if (extra !== toastSheetExtra) {
+      toastSheetExtra = extra;
+      document.documentElement.style.setProperty(
+        '--lt-sheet-bottom',
+        (base + extra).toFixed(0) + 'px'
+      );
+    }
+  }
+  function toast(t) {
+    const el = $('toast');
+    el.textContent = t;
+    el.classList.add('show');
+    clearTimeout(toast.t);
+    placeToast();
+    toast.t = setTimeout(() => {
+      el.classList.remove('show');
+      placeToast();
+    }, 2300);
+  }
+  function readBounds(){return {BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh};}
+  return {measureInsets,denseFit,fitMapView,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds};
+}

@@ -373,10 +373,11 @@ export function journalAuthorKind(role) {
   return role === 'tester' || role === 'ai_customer' || role === 'admin' ? role : 'member';
 }
 
-/** 일지 목록 줄(#888). 운영 날짜·만든 시각 기준 최신 순. 안 읽은 것(상태 received)은 '새 글'로 알린다. */
-export function journalListRows(journals) {
+/** 일지 목록 줄(#888). 운영 날짜·만든 시각 기준으로 정렬한다(#2179 — sort: 'new'=최신 순(기본), 'old'=오래된 순). 안 읽은 것(상태 received)은 '새 글'로 알린다. */
+export function journalListRows(journals, { sort = 'new' } = {}) {
+  const dir = sort === 'old' ? -1 : 1;
   const list = (Array.isArray(journals) ? journals : []).slice()
-    .sort((a, b) => (journalDayOf(b) + String(b?.createdAt || '')).localeCompare(journalDayOf(a) + String(a?.createdAt || '')));
+    .sort((a, b) => dir * (journalDayOf(b) + String(b?.createdAt || '')).localeCompare(journalDayOf(a) + String(a?.createdAt || '')));
   return list.map(row => {
     const authorKind = journalAuthorKind(row?.authorRole);
     return {
@@ -391,6 +392,13 @@ export function journalListRows(journals) {
       authorKindLabel: JOURNAL_AUTHOR_KIND_LABEL[authorKind]
     };
   });
+}
+
+/** 고객 글 목록 정렬(#2179) — 만든 시각 기준 'new'=최신 순(기본), 'old'=오래된 순. 원래 배열은 바꾸지 않는다. */
+export function sortRowsByCreated(rows, sort = 'new') {
+  const dir = sort === 'old' ? -1 : 1;
+  return (Array.isArray(rows) ? rows : []).slice()
+    .sort((a, b) => dir * String(b?.createdAt || '').localeCompare(String(a?.createdAt || '')));
 }
 
 /** 일지 탭의 거르기 고객 목록(#888) — 일지를 남긴 고객(이름 가나다 순, 같은 고객은 하나). */

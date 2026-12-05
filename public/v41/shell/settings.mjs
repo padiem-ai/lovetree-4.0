@@ -19,12 +19,13 @@ import {playVisitDoor,readVisitMoodSwitch} from '../visit-mood.mjs';
 import {readTry,clearTry,retryLastTry,hasTryNames} from '../try-flags.mjs';
 import {settleHeaderAuth} from './header-initial.mjs';
 // #1864: 설정의 '안 보기로 한 것' 목록.
-import {loadOnce,warmOnIntent} from './lazy-panel.mjs';
+import {lazyPanelStyle,loadOnce,warmOnIntent} from './lazy-panel.mjs';
 // #1426: 팔로우한 사람 목록 — 숨긴 기록자의 반대 짝.
 import {memberPrefs} from '../member-session.mjs';
 export function createSettings(deps){
 const { $, notify, setTitleDisplay, openLoginStart, links, screenForView, choose, panel, show, frames, frameLoaded, hideFrames, closeAccountMenu, openAccountMenu, renderAccount, updateAccountControls, openAssets, openEditor, sample, backup, clear, startMember, leaveMember, pauseMember, openFallbackShell, writeLocation, load, flowNavigation, closePanels, renderTreeMenu, requestBoardOpen, lastShelfTreeId, shellHeader, shellDialogs,  shareApi, accountApi, myNewsApi, readTheme, writeTheme, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment,  readPageTurn, writePageTurn, readShelfView, frameMessage, displayTreeTitle, accountPresentation, createFeedbackDialog, createFeedbackBoard, mountUpdates, mountMyNews, readWriteTab, writeWriteTab, clearCachedWorkspace, forgetLoginSubject, createWorkspaceApi, paintThemeControls, applyTheme, toggleTheme, paintBookDisplayControls, setShelfView } = deps;
 const $on=(id,fn)=>{const el=$(id);if(el)el.onclick=fn;};
+const loadSettingsStyle=lazyPanelStyle($('lt-settings-style-source'));
 const publicOwnerApi=createCommunityApi();
 function advancedKey(){try{return 'lt41.advanced.'+(deps.member?.snapshot().subject||'')}catch{return 'lt41.advanced.'}}
 function readAdvanced(){try{return localStorage.getItem(advancedKey())==='1'}catch{return false}}
@@ -103,8 +104,11 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
   // 새 소식 읽음 상태는 기존 mountUpdates.onDot()에서만 받아온다.
   const more=$('mobile-more');
   if(more){
-   more.classList.toggle('has-updates-dot',!!dotState.updates);
-   more.setAttribute('aria-label',dotState.updates?'메뉴 더보기 · 새 소식 있음':'메뉴 더보기');
+   const labels=['메뉴 더보기'];
+   if(dotState.updates)labels.push('새 소식 있음');
+   if(avatar&&!avatar.hidden&&dotState.replies)labels.push('새 답글 있음');
+   more.classList.toggle('has-updates-dot',labels.length>1);
+   more.setAttribute('aria-label',labels.join(' · '));
   }
   const mobileUpdates=document.querySelector('#header-overflow .lt-updates-entry');
   if(mobileUpdates){
@@ -123,10 +127,24 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
   }
   if(newsCount){const n=myNewsMount?.lastCount?.()||0;newsCount.hidden=!(n>0);if(n>0)newsCount.textContent=String(n);}
  }
- function onReplyCount(count){const badge=$('account-my-posts-count');if(badge){badge.hidden=!(count>0);if(count>0)badge.textContent=String(count);}dotState.replies=count>0;paintAccountDots();}
+ function onReplyCount(count){
+  dotState.replies=count>0;
+  for(const badge of document.querySelectorAll('[data-lt-reply-count]')){
+   badge.hidden=!dotState.replies;
+   badge.textContent=dotState.replies?String(count):'';
+  }
+  paintAccountDots();
+ }
  const feedbackBoard=createFeedbackBoard({$,notify,show:()=>panel('journal-panel'),showFull:()=>panel('myposts-panel'),onReplyCount,onOpenUpdates:version=>{void updatesMount.openUpdates(version);},isLoggedIn:()=>!!deps.member?.snapshot().owned, memberPhase:()=>deps.member?.snapshot().phase||''});
  $('account-journal').onclick=()=>feedbackBoard.openJournal();
  $('account-my-posts').onclick=()=>feedbackBoard.openMyPosts();
+ function openFeedbackFromAccountMenu(open){
+  closeAccountMenu();
+  $('account-avatar').focus({preventScroll:true});
+  void open();
+ }
+ $('account-menu-my-posts').onclick=()=>openFeedbackFromAccountMenu(feedbackBoard.openMyPosts);
+ $('account-menu-journal').onclick=()=>openFeedbackFromAccountMenu(feedbackBoard.openJournal);
  // #611 새 소식: 계정 메뉴·설정 아래쪽·로그아웃 작은 링크 모두 같은 창을 쓴다.
  const updatesMount=mountUpdates({$,showPanel:id=>panel(id),onDot:unread=>{dotState.updates=!!unread;paintAccountDots();}});
  $('account-updates').onclick=()=>{closeAccountMenu();void updatesMount.openUpdates();};
@@ -134,20 +152,9 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  // 로그아웃·빈 계정이면 이 입구 자체가 열리지 않는다(계정 메뉴는 로그인한 사람만 연다). 점 숫자가 0이면 점도 숨는다.
  // #1495: 둘러보기 소개 줄(화면 쪽)도 같은 창·같은 점 숫자로 보인다.
  // 설정을 누를 때만 회원의 숨김·팔로우 목록을 붙인다. 입구에 마우스나 초점이 닿으면 코드만 미리 받는다.
- const loadLists=loadOnce(()=>Promise.all([
-  import('./viewer-hide-settings.mjs'),
-  import('./blocked-settings.mjs'),
-  import('./follow-settings.mjs')
- ]));
+ const loadLists=loadOnce(()=>import('../record-settings-lists.mjs'));
  warmOnIntent($('account-open-settings'),loadLists);
- const mountLists=loadOnce(async()=>{
-  const [viewerHide,blocked,follow]=await loadLists();
-  return [
-   viewerHide.mountViewerHideSettings({$,notify}).paint,
-   blocked.mountBlockedSettings({$,notify}).reload,
-   follow.mountFollowSettings({$,notify}).reload
-  ];
- });
+ const mountLists=loadOnce(async()=> (await loadLists()).mountRecordSettingsLists({$,notify}));
  const myNewsMount=mountMyNews({$,showPanel:id=>panel(id),fetchNews:()=>myNewsApi.myNews(),fetchCount:()=>myNewsApi.myNewsUnread(),getTrees:()=>deps.model?.trees||[],onCount:count=>{dotState.news=Number(count)>0;paintAccountDots();},getLocalLines:()=>deps.discoverNewsLines?.()||[],localUnread:()=>deps.unseenDiscoverCount?.()||0,onLocalSeen:()=>deps.markDiscoverNewsSeen?.(),onDiscover:treeId=>deps.introduceTree?.(treeId),onOpenLine:({treeId,momentId,shareId,commentsShareId})=>{
   if(deps.model?.trees?.some(tree=>tree.id===treeId)){choose(treeId,momentId);show('track59-sketchbook.html');
    // #1929: 댓글 줄은 그 순간을 연 책 위에, 그 순간의 댓글을 읽고 지울 수 있는 댓글·반응 창을 함께 연다(방문 창과 같은 창).
@@ -659,6 +666,13 @@ async function openAccountSettings({section=''}={}){
  const withdrawalOnly=section==='withdraw';
  // 로그아웃·공유·예시 상태에서는 설정 입구가 없다(기존 규칙). 여기서도 열지 않는다.
  if(!deps.member?.snapshot().owned&&!withdrawalOnly){notify('로그인한 뒤 설정을 열 수 있어요.');return;}
+ const loadingStyle=loadSettingsStyle();
+ if(loadingStyle){
+  const hash=location.hash;
+  try{await loadingStyle;}
+  catch{notify('설정 모양을 불러오지 못했어요. 다시 열어 주세요.');return;}
+  if(location.hash!==hash||isVisitMode()||(!withdrawalOnly&&!deps.member?.snapshot().owned))return;
+ }
  for(const[t]of SETTINGS_TABS)if(t!=='settings-tab-account'){const tab=$(t);if(tab)tab.hidden=withdrawalOnly;}
  if(!withdrawalOnly){
  paintSettingsProfile();
@@ -864,7 +878,7 @@ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
 for(const f of frames())f.addEventListener('load',()=>{frameLoaded(f);
  // #894: 새로 뜬 안쪽 화면에도 움직임 끄기 상태를 알린다(메모리 상태 — 화면을 다시 열면 처음 상태).
  try{f.contentWindow.postMessage({type:MSG.motion,paused:deps.motionPaused},location.origin)}catch{}});
-return { updatesReady, showPublicRoute, getFeedbackDialog:()=>feedbackDialog, getFeedbackBoard:()=>feedbackBoard, refreshMyNewsCount:()=>myNewsMount.refreshCount(), openMyNews:()=>myNewsMount.open(), getAccountTip:()=>accountTip, applyAdvanced, applyDateStyleToFrame, applyPageTurnToFrame, applyNetworkViewToFrame, applyBoardThemeToFrame, syncBoardThemeToApp, quickTargetPreference, profileDirty, paintSettingsProfile, accountConfirmMatches, openAccountData, openAccountSettings, paintDateStyleControls, paintSettingsShelfView, paintStartPlaceControls, paintShareControls, paintQuickTargetControls, paintNetworkViewControls, paintPageTurnControls, paintBoardThemeControls, paintTreeVisibilityList, paintSettingsUsage, loadTreeVisibility, paintTreeManagerVisibility, paintSettingsTab, focusSettingsSection, fillProfileForm, paintScreenControls, readAdvanced, advancedKey, currentDateStyle, currentPageTurn, sendToFrame, currentStartPlace, currentShareView, currentBoardTheme };
+return { updatesReady, showPublicRoute, getFeedbackDialog:()=>feedbackDialog, getFeedbackBoard:()=>feedbackBoard, clearReplyCount:()=>onReplyCount(0), refreshMyNewsCount:()=>myNewsMount.refreshCount(), openMyNews:()=>myNewsMount.open(), getAccountTip:()=>accountTip, applyAdvanced, applyDateStyleToFrame, applyPageTurnToFrame, applyNetworkViewToFrame, applyBoardThemeToFrame, syncBoardThemeToApp, quickTargetPreference, profileDirty, paintSettingsProfile, accountConfirmMatches, openAccountData, openAccountSettings, paintDateStyleControls, paintSettingsShelfView, paintStartPlaceControls, paintShareControls, paintQuickTargetControls, paintNetworkViewControls, paintPageTurnControls, paintBoardThemeControls, paintTreeVisibilityList, paintSettingsUsage, loadTreeVisibility, paintTreeManagerVisibility, paintSettingsTab, focusSettingsSection, fillProfileForm, paintScreenControls, readAdvanced, advancedKey, currentDateStyle, currentPageTurn, sendToFrame, currentStartPlace, currentShareView, currentBoardTheme };
 }
 
 

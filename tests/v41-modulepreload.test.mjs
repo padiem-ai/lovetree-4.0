@@ -25,7 +25,9 @@ for (const screen of SCREENS) {
 
 test('#400 [shell] 목록에 셸 본체와 대표 모듈이 있다', () => {
   const files = collect(SCREENS[0]);
-  assert.ok(files.includes('shell.mjs') && files.includes('shell/panels.mjs') && files.includes('domain.mjs'));
+  assert.ok(files.includes('shell.mjs') && files.includes('shell/screens.mjs') && files.includes('domain.mjs'));
+  // #1924 59번 2차: 편집기·책 정보 창 모듈은 누를 때 부른다 — 미리 받는 정적 목록에 넣지 않는다.
+  assert.ok(!files.includes('shell/panels.mjs'), '누를 때 부르는 창 모듈은 정적 목록에 없다');
 });
 
 test('#400 [book/board/shelf] 목록에 화면 진입 모듈이 있다', () => {
@@ -59,9 +61,11 @@ test('#400 [home] 빌드가 진입 청크의 정적 import를 남김없이 modul
     for (const module of ['public/v41/domain.mjs', 'public/v41/header-state.mjs', 'public/v41/frame-messages.mjs']) {
       assert.ok(graph.shared.includes(module), module + ': shared module');
     }
-    for (const module of ['public/v41/shell.mjs', 'public/v41/shell/panels.mjs']) {
+    for (const module of ['public/v41/shell.mjs', 'public/v41/shell/screens.mjs']) {
       assert.ok(graph.shell.members.has(module), module + ': bundled shell module');
     }
+    // #1924 59번 2차: 누를 때 부르는 창 모듈은 진입 묶음이 아니라 따로 받는 묶음에 있어야 한다.
+    assert.ok(!graph.shell.members.has('public/v41/shell/panels.mjs'), '누를 때 부르는 창 모듈은 진입 묶음 밖에 있다');
     const html = fs.readFileSync(path.join(tmp, 'v41', 'home.html'), 'utf8');
     assert.ok(!html.includes('modulepreload:start'), 'home.html에 수동 목록을 넣지 않는다(vite가 만든다)');
 

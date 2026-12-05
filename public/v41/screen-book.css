@@ -1,0 +1,9 @@
+/* 책 화면 전용 규칙(#1924): 셸 공통 틀에서 옮겼다 — 책 잡만 돌리는 스타일이다. */
+@media(max-width:780px){
+ /* 짧은 가로 책은 영상 높이를 지키도록 오른쪽에 단추 자리를 둔다. */
+ @media(max-height:480px) and (orientation:landscape){
+  body:is(.lt-fab-ok,.lt-fab-space)[data-fab-lift="book"]{--lt-fab-end-space:0px}
+  body:is(.lt-fab-ok,.lt-fab-space)[data-fab-lift="book"]:not(.lt-kbd,.lt-book-lightbox-open){--lt-stage-fab-side:86px}
+ }
+ body.lt-fab-ok[data-fab-lift="book"] .updates-card{bottom:calc(245px + env(safe-area-inset-bottom))}
+}
