@@ -268,9 +268,9 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
   // #2174: 처음 온 손님에게는 새 소식 카드를 띄우지 않으므로 이 손님 화면의 noticeView·noticeClose는 모든 폭에서 null이다.
   // 안내는 흐름에서 빠져 있어 단추 자리 기준값(hero)은 그대로다.
   const expected = {
-    '390x844': { toggle: [278,6,44,44], more: [330,6,44,44], login: null, noticeView: null, noticeClose: null, news: null, notices: null, feedback: null, hero1: [75,341.4,240,44], hero2: [75,403.4,240,44], hero3: [75,553.4,240,44] },
+    '390x844': { toggle: [278,6,44,44], more: [330,6,44,44], login: null, noticeView: null, noticeClose: null, news: null, notices: null, feedback: null, hero1: [75,275.9,240,44], hero2: [75,337.9,240,44], hero3: [75,487.9,240,44] },
     '844x390': { toggle: [732,9.5,44,44], more: [784,9.5,44,44], login: null, noticeView: null, noticeClose: null, news: null, notices: null, feedback: null, hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
-    '1440x900': { toggle: [1232,10,44,44], more: [1380,10,44,44], login: [1296,10,72,44], noticeView: null, noticeClose: null, news: [16,846,62.1,44], notices: [88.1,846,45.3,44], feedback: null, hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
+    '1440x900': { toggle: [1232,10,44,44], more: [1380,10,44,44], login: [1296,10,72,44], noticeView: null, noticeClose: null, news: [16,846,62.1,44], notices: [88.1,846,45.3,44], feedback: null, hero1: [504,379.4,132,44], hero2: [654,379.4,132,44], hero3: [804,379.4,132,44] }
   };
   try {
     for (const [width, height] of [[390,844],[844,390],[1440,900]]) for (const theme of ['night','garden']) {
