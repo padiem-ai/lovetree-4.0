@@ -150,8 +150,21 @@ export function createScreens(deps) {
     // #996: 앞 전환이 비우려던 프레임은 이제 새 불러오기의 대상이다 — 대기 중인 비우기를 취소한다.
     clearTimeout(blankTimer);
     let settled = false;
+    // #2096: 스타일시트가 아직 적용되지 않은 문서를 내보면 안 내용이 한 번 그려졌다가 다시 뒤집힌다(큰 CLS·깜빡임).
+    // 글꼴이 늦어도 화면은 넘어가되(아래 기한), 스타일시트가 받아지는 동안은 내보내기를 미룬다.
+    let styleWaitDeadline = 0;
+    const stylesPending = () => {
+      try {
+        const d = next.contentDocument;
+        return !!d && [...d.querySelectorAll('link[rel~="stylesheet"]')].some(l => !l.sheet);
+      } catch { return false; }
+    };
     const done = () => {
       if (settled || token !== viewToken) return;
+      if (stylesPending()) {
+        if (!styleWaitDeadline) styleWaitDeadline = Date.now() + 4000;
+        if (Date.now() < styleWaitDeadline) { setTimeout(done, 60); return; }
+      }
       settled = true;
       next.hidden = false;
       next.title = title;
