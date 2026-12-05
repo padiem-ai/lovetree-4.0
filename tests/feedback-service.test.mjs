@@ -296,7 +296,7 @@ test('사용 일지의 journal_date는 한국 시각(Asia/Seoul) 기준 — 한�
 });
 
 // ---- 운영센터 고객 정보(261116 대표 결정: 운영진은 고객 정보를 다 본다) ----
-// 읽기만 한다(고치기·지우기 경로 없음), 이메일·이름은 전문, subject는 가린 id만,
+// 읽기만 한다(고치기·지우기 경로 없음), 이메일은 가림, 이름은 전문, subject는 가린 id만,
 // 자세히 판을 열 때마다 열람 기록 한 줄, 사진은 관리자 인증으로만 내려받는다.
 
 import { createAdminCustomersHandler, createAdminCustomersService, maskSubjectId, treeVisibility, momentRow } from '../server/admin-customers.js';
@@ -345,13 +345,13 @@ function customersSetup() {
   return { repo, feedbackRepo, service, call, customers };
 }
 
-test('고객 목록은 이메일·이름을 전문으로 주고 subject는 가린 id만 준다', async () => {
+test('고객 목록은 이름과 가린 메일, 가린 아이디를 준다', async () => {
   const { call } = customersSetup();
   const res = await call('GET', '/api/admin/customers', { account: 'admin' });
   assert.equal(res.status, 200);
   const rows = res.body.customers;
   assert.equal(rows.length, 2);
-  assert.equal(rows[0].email, 'boram@example.com'); // 마지막 활동 최신 순
+  assert.equal(rows[0].email, 'b…@example.com'); // 처음 본 시각 최신 순
   assert.equal(rows[0].displayName, '보람');
   assert.equal(rows[0].roleLabel, 'AI 명예회원');
   assert.ok(rows[0].subjectMasked.startsWith('sub_…'));
@@ -374,7 +374,7 @@ test('자세히 판은 트리별 순간 전체(공개·비공개 모두)와 트�
   const res = await call('GET', `/api/admin/customers/${SUB('a1')}`, { account: 'admin' });
   assert.equal(res.status, 200);
   const c = res.body.customer;
-  assert.equal(c.email, 'yoonje@example.com');
+  assert.equal(c.email, 'y…@example.com');
   assert.equal(c.displayName, '윤제');
   assert.equal(c.trees.length, 2);
   assert.equal(c.trees[0].visibility, '링크 공유');
@@ -404,7 +404,7 @@ test('자세히 판을 열 때마다 열람 기록이 한 줄씩 쌓이고 목�
   assert.equal(views.length, 3);
   assert.equal(views[0].customerMasked, maskSubjectId(SUB('a1')));
   assert.equal(views[0].adminMasked, '', 'subject 모양 밖의 시험 관리자는 빈 값(운영 관리자는 sub_ 꼴이라 가린 id가 된다)');
-  assert.equal(views[0].customerEmail, 'yoonje@example.com');
+  assert.equal(views[0].customerEmail, 'y…@example.com');
 });
 
 test('고객 순간을 고치거나 지우는 경로는 없다(읽기만)', async () => {

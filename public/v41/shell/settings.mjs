@@ -16,7 +16,7 @@ import {createCommunityApi, ownerExploreUrl, publicOwnerHandle} from '../communi
 import {personHash} from '../person-route.mjs';
 import {visitEntryRoute} from '../selection-location.mjs';
 import {playVisitDoor,readVisitMoodSwitch} from '../visit-mood.mjs';
-import {readTry,clearTry,retryLastTry} from '../try-flags.mjs';
+import {readTry,clearTry,retryLastTry,hasTryNames} from '../try-flags.mjs';
 import {settleHeaderAuth} from './header-initial.mjs';
 // #1864: 설정의 '안 보기로 한 것' 목록.
 import {lazyPanelStyle,loadOnce,warmOnIntent} from './lazy-panel.mjs';
@@ -246,7 +246,10 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
   const accountTry=$('account-try-toggle');
   if(accountTry)accountTry.onclick=()=>{
    // #2078 7번: 보던 화면과 주소를 지키고 시험 보기만 바꾼다. 로그아웃 위 줄이므로 로그아웃은 늘 마지막이다.
-   if(readTry(window).length)clearTry(window);else retryLastTry(window);
+   // #2117: 저장이 없는 새 브라우저에서는 기억한 이름이 없다 — 기본 시제품을 켠다. 켤 것이 없으면 그렇다고 알린다.
+   if(readTry(window).length)clearTry(window);
+   else if(!hasTryNames()){notify('지금은 켤 수 있는 시험 보기가 없어요.');closeAccountMenu();accountTry.blur();return;}
+   else retryLastTry(window);
    readVisitMoodSwitch(window);
    const on=readTry(window).length>0;
    accountTry.textContent=on?'시험 보기 켜짐 · 끄기':'시험 보기 꺼짐 · 켜기';
