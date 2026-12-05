@@ -3010,8 +3010,11 @@ test('#2122 공개 트리 수를 받기 전에는 0을 표시하지 않고 숫�
     const { value: before, ...pendingPosition } = await publicValue.evaluate(measure);
     assert.equal(before, '…', '공유 수를 받기 전에는 잘못된 0을 보이지 않는다');
     releaseShares();
+    // #2122: '내 트리' 줄도 값이 2라 아무 값이나 2인지 보면 응답 전에 통과한다 — '내 공개 트리'가 든 줄의 값만 기다린다.
     await h.frame.waitForFunction(() => [...document.querySelectorAll('#orbit')].some(node =>
-      [...node.shadowRoot?.querySelectorAll('.home-count-value') || []].some(el => el.textContent.trim()==='2')), null, {timeout:10000});
+      [...node.shadowRoot?.querySelectorAll('.home-count-line') || []].some(row =>
+        (row.textContent || '').includes('내 공개 트리') &&
+        [...row.querySelectorAll('.home-count-value')].some(el => el.textContent.trim()==='2'))), null, {timeout:10000});
     const { value: after, ...readyPosition } = await publicValue.evaluate(measure);
     assert.equal(after, '2');
     assert.deepEqual(readyPosition, pendingPosition, '수신 뒤 숫자 줄과 숫자의 오른쪽 끝이 같은 자리에 있다');
