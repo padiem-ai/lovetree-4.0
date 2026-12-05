@@ -34,9 +34,9 @@ export function createFrameSheet(ctx){
         }
       }
       // #1919 2(2차): 휴대폰 보드 카드의 '앞으로·뒤로' 단추 위에 ＋가 떠 오면 ＋가 비켜 단추를 누를 수 있게 한다(영상 위와 같은 길).
-      // #2140: 서재의 책 카드도 누를 수 있는 단추라 ＋가 카드(이름 포함) 위에 뜨면 비켜야 한다.
+      // #2140: 서재는 ＋를 숨기지 않는다 — 대신 셸이 ＋ 자리를 바닥 띠로 비켜준다(shell.css의 --lt-fab-strip).
       let control = false;
-      if ((screen === 'board' || screen === 'shelf') && body.classList.contains('lt-fab-ok') && matchMedia('(max-width:780px)').matches) {
+      if (screen === 'board' && body.classList.contains('lt-fab-ok') && matchMedia('(max-width:780px)').matches) {
         const fab = document.getElementById('mobile-add').getBoundingClientRect();
         const frameBox = frame.getBoundingClientRect();
         const frameStyle = getComputedStyle(frame);
@@ -46,10 +46,7 @@ export function createFrameSheet(ctx){
         const vpEl = child.getElementById('viewport');
         const vpBox = vpEl ? vpEl.getBoundingClientRect() : null;
         const hitBox = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-        const fabTargets = screen === 'board'
-          ? '#cardLayer .card .orderBtn'
-          : '#shelfRail .book-card';
-        control = [...child.querySelectorAll(fabTargets)].some(el => {
+        control = [...child.querySelectorAll('#cardLayer .card .orderBtn')].some(el => {
           const box = el.getBoundingClientRect();
           if (!box.width || !box.height || (vpBox && !hitBox(box, vpBox)) || !hitBox(box, fabBox)) return false;
           const style = child.defaultView.getComputedStyle(el);
