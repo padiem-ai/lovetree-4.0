@@ -7,6 +7,10 @@ import { randomUUID } from 'node:crypto';
 import { readFile, readdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createPool } from '../server/db/postgres.js';
+import { createAccountSeenRepo } from '../server/db/account-seen-postgres.js';
+import { createAdminCustomersRepo } from '../server/db/admin-customers-postgres.js';
+import { createStatsRepo } from '../server/db/stats-postgres.js';
+import { subjectHash } from '../server/account-service.js';
 import { assertIsolatedTestDatabase } from '../server/testing/isolated-test-database.js';
 import { createAccountRepo } from '../server/db/account-postgres.js';
 import { createShareShowPendingRepo } from '../server/db/share-show-pending-postgres.js';
@@ -990,6 +994,60 @@ test('#1323 \ub2f4\uae34 \ud69f\uc218 \ud45c \ub2e4\uc12f \uc5f4\uacfc \uc7ac\uc
     assert.equal(Number(data.rows[0].save_count),1);
   } finally {
     await pool.query('DELETE FROM lovetree_tree_save_counts WHERE product_id=$1',[productId]).catch(()=>{});
+    await pool.end();
+  }
+});
+
+test('#2166 계정 관측 표는 두 번 적용해도 되고 24시간 간격으로 갱신하며 탈퇴 때 함께 정리한다', { skip }, async () => {
+  assertIsolatedTestDatabase(DATABASE_URL);
+  const pool = await createPool(DATABASE_URL, { max: 2 });
+  const productId = 'seen-test-' + randomUUID();
+  const subjectId = 'sub_1234567890abcdef';
+  const oldAccount = 'sub_2234567890abcdef';
+  const first = new Date('2026-12-04T03:00:00.000Z');
+  const next = new Date('2026-12-05T03:00:00.000Z');
+  const legacy = new Date('2026-11-21T03:00:00.000Z');
+  const principal = { productId, subjectId };
+  const repo = createAccountSeenRepo(pool);
+  try {
+    await pool.query(await readFile(SCHEMA_PATH, 'utf8'));
+    const migration = await readFile(new URL('../server/db/migrations/account-seen-261205.sql', import.meta.url), 'utf8');
+    await pool.query(migration);
+    await pool.query(migration);
+    await pool.query(
+      'INSERT INTO lovetree_account_emails (product_id, subject_id, email, created_at, updated_at) VALUES ($1, $2, $3, $4, $4)',
+      [productId, oldAccount, ['legacy', 'example.test'].join('@'), legacy]
+    );
+
+    const requests = await Promise.all([
+      repo.recordSeen({ ...principal, seenAt: first }),
+      repo.recordSeen({ ...principal, seenAt: new Date(+first + 1) })
+    ]);
+    assert.equal(requests[0], requests[1], '동시에 요청해도 첫 관측 하나만 남는다');
+    assert.equal(await repo.recordSeen({ ...principal, seenAt: new Date(+next - 1) }), requests[0]);
+    await repo.recordSeen({ productId, subjectId: oldAccount, seenAt: first });
+    assert.deepEqual(await repo.activityBetween({ productId, start: first, end: next }), { newAccounts: 1, emailWrites: 0 });
+
+    const later = new Date(Date.parse(requests[0]) + 24 * 60 * 60 * 1000);
+    assert.equal(await repo.recordSeen({ ...principal, seenAt: later }), later.toISOString());
+    const recent = await repo.listRecent({ productId, since: first });
+    assert.deepEqual(recent, [{
+      subjectId, handle: null, email: null, role: null, firstSeenAt: requests[0], lastSeenAt: later.toISOString()
+    }]);
+    const admin = createAdminCustomersRepo(pool);
+    assert.deepEqual((await admin.list({ productId })).map(row => row.subjectId), [subjectId, oldAccount]);
+    assert.equal((await admin.detail(principal)).firstSeenAt, requests[0]);
+    assert.equal((await createStatsRepo(pool).aggregate({ productId, since: first.toISOString() })).accountsNewReal, 1);
+    assert.deepEqual(await repo.subjectsForPrefix({ productId, prefix: subjectId.slice(0, 12) }), [subjectId]);
+
+    await createAccountRepo(pool).deleteAll({ ...principal, subjectHash: subjectHash(subjectId), at: later.toISOString() });
+    assert.equal(await repo.recordSeen({ ...principal, seenAt: new Date(+later + 1) }), null);
+    assert.equal(await admin.detail(principal), null);
+  } finally {
+    await pool.query('DELETE FROM lovetree_account_seen WHERE product_id = $1', [productId]);
+    await pool.query('DELETE FROM lovetree_account_emails WHERE product_id = $1', [productId]);
+    await pool.query('DELETE FROM lovetree_account_deletions WHERE product_id = $1', [productId]);
+
     await pool.end();
   }
 });

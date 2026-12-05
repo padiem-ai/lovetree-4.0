@@ -24,7 +24,7 @@ export function checkScreenResults(needs = {}, { readyPr = false, eventName = ''
       failures.push('invalid full run (main push·schedule·dispatch)');
   } else if (previewRequired === 'false') {
     if (deploy?.result !== 'skipped') failures.push('postdeploy should be skipped for non-deployment changes');
-    else previewNote = '미리보기 로그아웃 검사·겉모습 비교 건너뜀 — 배포 산출물 변경 없음(시험·문서·CI 검사 도구 등)';
+    else previewNote = '미리보기 로그아웃 검사 건너뜀 — 배포 산출물 변경 없음(시험·문서·CI 검사 도구 등)';
   } else if (previewRequired !== 'true') {
     failures.push('invalid preview requirement');
   } else if (deploy?.result !== 'success') {

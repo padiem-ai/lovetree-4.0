@@ -6,7 +6,7 @@
 // 화면에는 키 id 와 구분용 앞 글자만 보인다. 계정은 이메일이나 계정 식별자로 지정하고 둘 다 화면에는 가려서 보인다.
 //
 // 쓰는 법:
-//   node tools/persona-key.mjs issue  (--email <AI 고객 이메일> | --account <계정 식별자>) --out <키 파일> [--env <경로>]
+//   node tools/persona-key.mjs issue  (--email <AI 고객 이메일> | --account <계정 식별자 또는 앞 12자>) --out <키 파일> [--env <경로>]
 //   node tools/persona-key.mjs list   [--email <이메일> | --account <계정 식별자>] [--env <경로>]
 //   node tools/persona-key.mjs revoke --key <키 id> [--env <경로>]
 // 종료 코드: 0 성공, 2 설정·인자 문제, 3 계정을 못 찾음, 4 서버 함수가 거절(AI 고객 아님·없는 키 등).
@@ -35,7 +35,7 @@ export function parsePersonaKeyArgs(argv) {
     else if (flag === '--key') args.keyId = value;
     else if (flag === '--out') args.out = value;
     else if (flag === '--env') args.envPath = value;
-    else throw new Error('모르는 인자: ' + flag);
+    else throw new Error('모르는 인자입니다.');
     i += 1;
   }
   if (args.email && args.account) throw new Error('--email 과 --account 는 하나만 씁니다.');
@@ -70,13 +70,25 @@ export async function writeKeyFile(target, plainKey) {
  * 명령 실행(순수하게 주입 받는다 — 시험이 같은 함수를 메모리 저장소로 돌린다).
  * service: createPersonaKeyService 의 결과. accountByEmail: 이메일 → 계정 식별자(없으면 null).
  */
-export async function runPersonaKeyCommand({ args, service, accountByEmail, print, appRoot = APP_ROOT, saveKey = writeKeyFile }) {
+export async function runPersonaKeyCommand({
+  args, service, accountByEmail, subjectsForPrefix, print, appRoot = APP_ROOT, saveKey = writeKeyFile
+}) {
   let subjectId = args.account || null;
-  if (args.email) {
-    subjectId = await accountByEmail(args.email);
-    if (!subjectId) { print('계정을 찾지 못했어요: email#' + mask(args.email)); return 3; }
-  }
   try {
+    if (args.command !== 'revoke' && args.email) {
+      subjectId = await accountByEmail(args.email);
+      if (!subjectId) {
+        print('메일에 연결된 계정을 찾지 못했어요. 최근 계정 목록에서 확인한 식별자를 --account에 넣어 주세요.');
+        return 3;
+      }
+    } else if (args.command !== 'revoke' && subjectId?.length === 12 && subjectsForPrefix) {
+      const matches = await subjectsForPrefix(subjectId);
+      if (matches.length !== 1) {
+        print('앞 12자로 계정 하나를 찾지 못했어요. 전체 식별자를 넣어 주세요.');
+        return 3;
+      }
+      [subjectId] = matches;
+    }
     if (args.command === 'issue') {
       // 파일 자리를 먼저 본다 — 쓸 수 없는 자리면 키를 만들지 않는다.
       const target = keyFileTarget(args.out, appRoot);
@@ -107,7 +119,7 @@ export async function runPersonaKeyCommand({ args, service, accountByEmail, prin
   } catch (error) {
     // 서버 함수의 거절(코드와 쉬운 글)만 보여 준다. 키·계정 값은 싣지 않는다.
     if (typeof error?.status === 'number' && typeof error?.code === 'string') { print('거절: ' + error.code + ' — ' + error.message); return 4; }
-    print('실패: ' + String(error?.message ?? error).slice(0, 120));
+    print('계정이나 키 기록을 처리하지 못했어요.');
     return 2;
   }
 }
@@ -124,6 +136,7 @@ async function main() {
   const { createPool } = await import('../server/db/postgres.js');
   const { createAdminRoleRepo } = await import('../server/db/admin-roles-postgres.js');
   const { createAdminRoleService } = await import('../server/admin-roles.js');
+  const { createAccountSeenRepo } = await import('../server/db/account-seen-postgres.js');
   const { createPersonaKeyRepo } = await import('../server/db/persona-keys-postgres.js');
   const { createPersonaKeyService } = await import('../server/persona-key.js');
   const pool = await createPool(databaseUrl, { max: 2 });
@@ -131,12 +144,14 @@ async function main() {
   try {
     const admin = createAdminRoleService({ store: createAdminRoleRepo(pool), productId });
     const service = createPersonaKeyService({ repo: createPersonaKeyRepo(pool), admin, productId });
+    const accountSeen = createAccountSeenRepo(pool);
     code = await runPersonaKeyCommand({
       args, service, print: (line) => console.log(line),
-      accountByEmail: async (email) => {
-        const row = await pool.query('SELECT subject_id FROM lovetree_account_emails WHERE product_id = $1 AND lower(email) = lower($2)', [productId, email]);
-        return row.rows[0]?.subject_id ?? null;
-      }
+      accountByEmail: async email => {
+        const rows = await accountSeen.listRecent({ productId, email, limit: 2 });
+        return rows.length === 1 ? rows[0].subjectId : null;
+      },
+      subjectsForPrefix: prefix => accountSeen.subjectsForPrefix({ productId, prefix })
     });
   } finally {
     await pool.end().catch(() => {});
@@ -145,5 +160,5 @@ async function main() {
 }
 
 if (process.argv[1]?.split(String.fromCharCode(92)).join('/').endsWith('tools/persona-key.mjs')) {
-  main().catch((error) => { console.error('실패: ' + String(error?.message ?? error).slice(0, 200)); process.exit(2); });
+  main().catch(() => { console.error('계정이나 키 도구를 열지 못했어요.'); process.exit(2); });
 }
