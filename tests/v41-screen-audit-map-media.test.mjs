@@ -523,6 +523,8 @@ test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변
           await stylesheet.waitFor({ state: 'attached', timeout: 10000 });
           assert.equal(await stylesheet.evaluate(link => !!link.sheet), false, '둘러보기 스타일 응답 대기 중');
           assert.equal(await page.locator('#community-panel[open]').count(), 0, '둘러보기 화면은 스타일이 붙은 뒤 열린다');
+          // #1924: 창 내용은 창을 열 때 붙는다 — 탭이 붙기를 기다린 뒤 모양을 잰다(기다리는 값은 그대로다).
+          await page.waitForFunction(() => !!document.getElementById('community-tab-trees'), null, { timeout: 10000 });
           const early = await readTabs();
           assert.ok(early.looks[tabs[0]] && early.looks[tabs[1]], '응답 대기 중에도 두 탭의 모양을 확인한다');
           assertOutlinePair(assert, pairs, label + '·둘러보기 스타일 응답 전', early.vars, early.looks[tabs[0]], early.looks[tabs[1]]);

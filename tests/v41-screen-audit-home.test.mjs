@@ -164,7 +164,7 @@ test('#942 첫 화면 추가 단추와 숫자 묶음', { skip: REQUIRE ? false :
         check(groups.length===3,key+' 묶음 3개');
         // #1350: 단추 줄의 세 단추는 44px 이상 눌린다.
         check(groups.every(g=>g.btnH>=44),key+' 단추 누름 높이 44px 이상 '+JSON.stringify(groups.map(g=>[g.label,g.btnH])));
-         check(JSON.stringify(groups.map(g=>g.count))===JSON.stringify(member?['순간 14|정리 전 3','모두의 트리 17|모두의 순간 1.2k','내 트리 3|내 공개 트리 1']:['',(signedIn?'':'예시 ')+'모두의 트리 17|모두의 순간 1.2k','']),key+' 숫자 귀속');
+         check(JSON.stringify(groups.map(g=>g.count))===JSON.stringify(member?['순간 14|모아둔 순간 3','모두의 트리 17|모두의 순간 1.2k','내 트리 3|내 공개 트리 1']:['',(signedIn?'':'예시 ')+'모두의 트리 17|모두의 순간 1.2k','']),key+' 숫자 귀속');
         for(const g of groups.filter(g=>g.count)){
           const countGap = width===390 ? g.inner===0 : member ? g.inner===2 : g.inner>=4&&g.inner<=6;
           const minTarget=width===390||!member?44:24;

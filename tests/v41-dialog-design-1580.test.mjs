@@ -6,6 +6,8 @@ const html=readFileSync(new URL('../public/v41/index.html',import.meta.url),'utf
 const css=readFileSync(new URL('../public/v41/shell.css',import.meta.url),'utf8');
 const panels=readFileSync(new URL('../public/v41/shell/panels.mjs',import.meta.url),'utf8');
 const cleanup=readFileSync(new URL('../public/v41/shell/cleanup.mjs',import.meta.url),'utf8');
+// #1924: 화면 전용 창 내용은 index.html이 아니라 panel-templates/에 있고 창을 열 때 붙는다.
+const cleanupTpl=readFileSync(new URL('../public/v41/panel-templates/cleanup.mjs',import.meta.url),'utf8');
 
 test('#1580 순간 추가는 스크롤 입력과 고정 오류·하단 단추가 별도 형제 영역이다',()=>{
  const form=html.slice(html.indexOf('<form id="moment-form">'),html.indexOf('</form></section></dialog>',html.indexOf('<form id="moment-form">')));
@@ -42,7 +44,8 @@ test('#1580 트리 공개·표지 디자인은 기본 fieldset 테두리와 11px
 });
 
 test('#1580 다른 트리가 없으면 안내를 남기고 옮기기·복사하기는 막는다',()=>{
- assert.match(html,/id="cleanup-target-empty"[^>]*>옮길 다른 트리가 없어요\.<\/p>/);
+ assert.match(cleanupTpl,/id="cleanup-target-empty"[^>]*>옮길 다른 트리가 없어요\.<\/p>/);
+ assert.match(cleanup,/insertAdjacentHTML\('beforeend', cleanupBody\)/,'정리 창을 열 때 템플릿을 붙인다');
  assert.match(cleanup,/empty\.hidden = targets\.length > 0/);
  assert.match(cleanup,/narrow\(\) && !targetPage && targetRows\.length > 0/);
  assert.match(cleanup,/\$\('cleanup-move'\)\.hidden = !targets\.length/);

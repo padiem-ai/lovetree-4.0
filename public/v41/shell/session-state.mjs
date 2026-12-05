@@ -5,7 +5,7 @@ import {createCommunityApi} from "../community-api.mjs";
 import {parseSelectionRoute,memberStartupView,ownerSelectionRoute,accountPosition,rememberAccountPosition,resolveAccountPosition,stashPendingOwnerRoute,pendingOwnerRoute,takePendingOwnerRoute} from "../selection-location.mjs";
 import {screens,screenForView,viewForFile,themedViewFor} from "./navigation.mjs";
 import {createCommunityScreen} from "./community-screen.mjs";
-import {createPersonScreen} from "../person-page.mjs";
+import {warmWhenIdle} from "./lazy-panel.mjs";
 import {createStageLoading} from "./stage-loading.mjs";
 import {createAuth} from "./auth.mjs";
 import {setVisitMode} from "../visit-mode.mjs";
@@ -72,7 +72,9 @@ export function createSessionState(ctx){
     });
 
     // #1443 개인 페이지(#u/<공개 아이디>) — 둘러보기와 같은 머리줄 아래 화면. 열릴 때 둘러보기 화면과 방문 상태를 닫는다.
-    shellPersonScreen=createPersonScreen({
+    // #1924 59번 2차: 개인 페이지 모듈은 그 주소로 열 때 불러오고 한가할 때 미리 받는다 — 첫 화면 묶음에서 뺀다.
+    // 열림 판정(isOpen)은 shell/location.mjs가 '=== true'로만 믿는다 — 모듈이 안 불려졌으면 닫혀 있다는 뜻이다.
+    shellPersonScreen=(0,ctx.lazyPanel)(()=>import('../person-page.mjs').then(m=>m.createPersonScreen({
       $:ctx.$,
       follows:()=>ctx.communityFollows,
       notify:text=>(0,ctx.notify)(text),
@@ -84,7 +86,8 @@ export function createSessionState(ctx){
         setVisitMode(false);
         window.LT41.visitReadOnly=false;
       }
-    });
+    })));
+    warmWhenIdle(()=>shellPersonScreen.__warm());
 
     shellOwnerVisitScreen=createOwnerVisitScreen({
       $:ctx.$, shareApi,

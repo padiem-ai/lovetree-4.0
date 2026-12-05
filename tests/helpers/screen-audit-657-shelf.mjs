@@ -257,7 +257,7 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
       await pageAsk.evaluate(() => document.querySelector('[data-view="track32-bookshelf.html"]')?.click());
       await pageAsk.waitForFunction(() => { const f = document.getElementById('view'); try { return !f.hidden && f.contentWindow.location.pathname.endsWith('/track32-bookshelf.html') && !!f.contentDocument.querySelector('#shelfRail .book-card'); } catch { return false; } }, null, { timeout: 15000 });
       await pageAsk.waitForTimeout(800);
-      return pageAsk.frameLocator('#view').locator('#shelfRail .book-card .book-discover');
+      return pageAsk.frameLocator('#view').locator('#shelfRail .book-card .book-discover-inline');
     };
     const noAsk = await newsFlow('no');
     await addFourth(noAsk.pageAsk);
@@ -309,21 +309,22 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
       const badge = await shelfBadge(pageAsk);
       await badge.first().waitFor({ state: 'visible', timeout: 8000 });
       assert.equal(await badge.count(), 1, '소개된 트리의 서재 카드에 표시가 하나');
-      const mark = pageAsk.frameLocator('#view').locator('#shelfRail .book-card .book-cover .book-discover-mark');
-      assert.equal(await mark.count(), 1, '보이는 표시는 표지 안에 하나');
-      // 대표 결정 B: 넓은 표지는 '둘러보기에 보임', 한 줄이 안 들어가는 좁은 표지(390)는 '공개'+눈 아이콘. 두 줄 접기는 없다.
-      assert.equal((await mark.first().evaluate(e => e.innerText)).trim(), width === 390 ? '공개' : '둘러보기에 보임', '표시 글자');
-      if (width === 390) assert.equal(await mark.first().locator('.mark-short svg').count(), 1, '좁은 표지의 짧은 표시는 눈 아이콘을 같이 쓴다');
-      assert.equal(await badge.first().getAttribute('aria-label'), (await badge.first().evaluate(e => e.closest('.book-card').querySelector('.book-cover .cover-title, .book-cover .cover-name-band')?.textContent || '')).trim() + ' 둘러보기에 보임, 공유 판 열기', '단추 읽기 이름');
-      const geo = await mark.first().evaluate(e => { const r = e.getBoundingClientRect(), c = e.closest('.book-cover').getBoundingClientRect(), b = e.closest('.book-card').querySelector('.book-discover').getBoundingClientRect(), s = getComputedStyle(e, '::after'); return { font: parseFloat(getComputedStyle(e).fontSize), lineH: parseFloat(getComputedStyle(e).lineHeight), h: e.offsetHeight, share: r.height / c.height, inL: r.left - c.left, inT: r.top - c.top, inR: c.right - r.right, inB: c.bottom - r.bottom, hitH: e.offsetHeight + Math.max(0, -parseFloat(s.top || '0')) + Math.max(0, -parseFloat(s.bottom || '0')), topHit: document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2) === e, covers: b.left <= r.left + 1 && b.right >= r.right - 1 && b.top <= r.top + 16 && b.bottom >= r.bottom - 1 }; });
-      assert.ok(geo.h <= geo.lineH + 6, '표시는 한 줄이다: ' + JSON.stringify(geo));
-      assert.ok(geo.share <= 0.15, '표시는 표지 높이의 15% 이하: ' + JSON.stringify(geo));
-      assert.ok(geo.font >= 13, '표시 글자 13px 이상(#548 단추 기준): ' + geo.font);
-      assert.ok(geo.inL >= 7 && geo.inL <= 10 && geo.inT >= 7 && geo.inT <= 10, '표시는 표지 테두리 안 왼쪽 위(안쪽 8px): ' + JSON.stringify(geo));
-      assert.ok(geo.inR >= 7 && geo.inB >= 7, '표시는 표지 밖으로 걸치지 않는다(오른쪽·아래도 안쪽 8px 이상): ' + JSON.stringify(geo));
-      assert.ok(geo.hitH >= 44, '누름 영역 44px 이상: ' + JSON.stringify(geo));
-      assert.ok(geo.topHit, '표시 가운데를 누르면 표시가 받는다(책 열기 단추가 아니다): ' + JSON.stringify(geo));
-      assert.ok(geo.covers, '키보드 단추의 자리가 보이는 표시와 같다(초점 위치): ' + JSON.stringify(geo));
+      // #2017 채택: 표지 밖의 실제 단추가 글자·키보드·누름을 함께 맡는다.
+      const mark=badge;
+      assert.equal(await mark.count(),1,'둘러보기 표시 하나');
+      assert.equal(await pageAsk.frameLocator('#view').locator('#shelfRail .book-cover [data-discover-share]').count(),0,'영상 표지 위에 표시 없음');
+      assert.equal((await mark.first().innerText()).trim(),width===390?'공개':'둘러보기에 보임','표시 글자');
+      if(width===390)assert.equal(await mark.first().locator('.mark-short svg').count(),1,'좁은 표지는 눈 아이콘');
+      assert.equal(await badge.first().getAttribute('aria-label'),(await badge.first().evaluate(e=>e.closest('.book-card').querySelector('.book-card-meta-title').textContent)).trim()+' 둘러보기에 보임, 공유 판 열기','단추 읽기 이름');
+      const geo=await mark.first().evaluate(e=>{
+        const r=e.getBoundingClientRect(),card=e.closest('.book-card'),c=card.querySelector('.book-cover').getBoundingClientRect(),n=card.querySelector('.book-card-meta-title').getBoundingClientRect(),s=getComputedStyle(e,'::after');
+        const hit=(x,y)=>{const p=document.elementFromPoint(x,y);return p===e||e.contains(p)};
+        return {font:parseFloat(getComputedStyle(e).fontSize),lineH:parseFloat(getComputedStyle(e).lineHeight),h:r.height,w:r.width,coverGap:r.top-c.bottom,nameGap:n.top-r.bottom,hitH:e.offsetHeight+Math.max(0,-parseFloat(s.top||'0'))+Math.max(0,-parseFloat(s.bottom||'0')),topHit:hit((r.left+r.right)/2,(r.top+r.bottom)/2)};
+      });
+      assert.ok(geo.font>=13,'표시 글자 13px 이상: '+JSON.stringify(geo));
+      assert.ok(geo.w>=44&&geo.hitH>=44,'누름 영역 44px 이상: '+JSON.stringify(geo));
+      assert.ok(geo.coverGap>=-1&&geo.nameGap>=-1,'표지·이름과 겹치지 않는다: '+JSON.stringify(geo));
+      assert.ok(geo.topHit,'표시를 실제 단추가 받는다: '+JSON.stringify(geo));
       await take(pageAsk, '서재·둘러보기에 보임');
       await pageAsk.screenshot({ path: screenAuditCapture('audit-discover-shelf-' + width + '-' + theme + '.png'), animations: 'disabled', timeout: 10000 }).catch(() => {});
       // 키보드: 단추에 초점을 두고 Enter → 공유 판. 닫은 뒤 마우스로 표시를 눌러도 같은 공유 판.
@@ -333,7 +334,7 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
       await pageAsk.evaluate(() => document.getElementById('share-panel')?.close());
       await pageAsk.waitForFunction(() => !document.getElementById('share-panel')?.open, null, { timeout: 8000 });
       // 공유 판을 열 때 셸이 그 트리로 바꾸면 서재가 다른 판(#view-next)에 다시 뜬다 — 지금 보이는 판에서 표시를 찾는다.
-      const markNow = pageAsk.frameLocator('#view:not([hidden]), #view-next:not([hidden])').locator('#shelfRail .book-card .book-cover .book-discover-mark').first();
+      const markNow = pageAsk.frameLocator('#view:not([hidden]), #view-next:not([hidden])').locator('#shelfRail .book-card .book-discover-inline').first();
       await markNow.waitFor({ state: 'visible', timeout: 15000 });
       await markNow.click();
       await pageAsk.waitForFunction(() => !!document.getElementById('share-panel')?.open, null, { timeout: 8000 });

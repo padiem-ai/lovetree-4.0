@@ -21,7 +21,7 @@ const surfaces = [
   ['보드', 'public/v41/views/board/board-card-window.js'],
   ['책', 'public/v41/views/book/book.js'],
   ['첫 화면 상세', 'src/views/orbit.js'],
-  ['지도', 'public/v41/views/network/network.js'],
+  ['지도', 'public/v41/views/network/network-detail.js'],
   ['트리', 'public/v41/views/tree/tree.js'],
   ['그래프', 'public/v41/views/graph/graph.js']
 ];

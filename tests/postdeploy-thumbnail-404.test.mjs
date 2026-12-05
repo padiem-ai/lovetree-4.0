@@ -71,7 +71,7 @@ test('보이는 빈 칸이 없으면 경고(개수 기록), 빈 칸·확인 실�
 });
 
 test('postdeploy는 썸네일 404를 따로 기록하고, 확인된 경고만 --strict에서 남긴다', () => {
-  const source = read('../tools/postdeploy/postdeploy.mjs');
+  const source = [read('../tools/postdeploy/postdeploy.mjs'), read('../tools/postdeploy/console-wire.mjs')].join('\n');
   assert.match(source, /if \(consoleCheck\.data\.thumbnail404Count > 0\)/);
   assert.match(source, /record\('thumbnail-404', 'console', verdict\.status, verdict\.detail, verdict\.data\)/);
   assert.match(source, /await browserConsole\.awaitThumbnailProbe\(\)/);

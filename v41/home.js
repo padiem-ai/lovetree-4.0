@@ -10,6 +10,8 @@ import {fetchPopularCards} from './home-popular.js';
 import {createHomeActions} from './home-actions.js';
 import {homePresentation} from './home-presentation.js';
 import {readHomeTitleHint} from '../public/v41/home-title-state.mjs';
+// #2135: 숫자 이름은 다른 화면과 같은 낱말(모아둔 순간)을 쓴다.
+import { INBOX_LABEL, inboxCountLabel } from '../public/v41/inbox-model.mjs';
 import {applyHomeCenter} from './home-center.js';
 import {readTheme,writeTheme,appliedTheme,applyThemeAttribute,paintPolicyLinks} from '../public/v41/header-state.mjs';
 import {readTitleDisplay, titleDisplayOf, shouldReloadForTitleDisplay, formatDisplayDate, titleView} from '../public/v41/book-usability.mjs';
@@ -497,7 +499,7 @@ function refreshCountsFromParent(){
  if(!total)return true;
  showCount('moments',[
   {name:`순간`,count:total,label:`내 순간 ${total}개 목록 열기`,action:openMoments},
-  inboxCount?{name:`정리 전`,count:inboxCount,label:`정리 전 순간 ${inboxCount}개 정리하기`,action:()=>bridge.actions.cleanup()}:null
+  inboxCount?{name:INBOX_LABEL,count:inboxCount,label:`${inboxCountLabel(inboxCount)}개 정리하기`,action:()=>bridge.actions.cleanup()}:null
  ]);
  const publicRow=countLines.get('trees')?.lastElementChild;
  const treeCount=showCount('trees',[{name:`내 트리`,count:fresh.length,label:`내 트리 ${fresh.length}개, 서재 전체 보기로 이동`,action:openTrees},null]);
@@ -520,7 +522,7 @@ const openPublicTrees=()=>bridge.actions.navigate('trees','public');
 if(hasMoments){
  showCount('moments',[
   {name:`순간`,count:totalCount,label:`내 순간 ${totalCount}개 목록 열기`,action:openMoments},
-  inboxCount?{name:`정리 전`,count:inboxCount,label:`정리 전 순간 ${inboxCount}개 정리하기`,action:()=>bridge.actions.cleanup()}:null
+  inboxCount?{name:INBOX_LABEL,count:inboxCount,label:`${inboxCountLabel(inboxCount)}개 정리하기`,action:()=>bridge.actions.cleanup()}:null
  ]);
  showCount('trees',[
   {name:`내 트리`,count:momentList?.trees?.length||0,label:`내 트리 ${momentList?.trees?.length||0}개, 서재 전체 보기로 이동`,action:openTrees},

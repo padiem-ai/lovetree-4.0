@@ -345,3 +345,18 @@ html[data-lt-theme=garden] .lt-field select { background: rgba(255,253,248,.9); 
 
 /* #1571: 운영센터 머리줄의 양쪽 여백을 첫 화면(390px)과 맞춘다. */
 @media(max-width:390px){.app-header{padding-inline:16px}}
+
+/* ── #2179: 사용 일지 카드는 한 줄 — 왼쪽 제목, 오른쪽 날짜·다시 올 점수. 제목은 좁은 화면에서 두 줄까지. ── */
+.lt-journal-row .lt-post-line { display: flex; align-items: baseline; gap: 10px; }
+.lt-journal-row .lt-post-title { flex: 1 1 auto; min-width: 0; margin: 0; }
+.lt-journal-row .lt-post-side { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; white-space: nowrap; }
+.lt-journal-row .lt-post-date { margin-left: 0; }
+@media(max-width:700px) {
+  .lt-journal-row .lt-post-title {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  }
+}
+/* ── #2179: 고객 고르기·정렬은 단추 줄 — 이름표 없이, 많으면 가로로 넘기고 고른 것은 금테. 누르는 곳은 44px 이상. ── */
+.lt-journal-filter, .lt-sort-row { display: flex; gap: 8px; margin-bottom: 6px; }
+.lt-journal-filter { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.lt-journal-filter .lt-tab, .lt-sort-row .lt-tab { min-height: 44px; flex: 0 0 auto; white-space: nowrap; }

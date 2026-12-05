@@ -174,7 +174,8 @@ export function createNavigationRuntime(ctx){
       panelBlocked:id=>id==='write-panel'&&(ctx.uploads.busy||ctx.shellQuick.uploads?.busy)?'파일 전송을 마치거나 취소해 주세요.':'',
       openCommunity:dialog=>ctx.shellCommunityScreen?.open?.(dialog),
       closeCommunity:dialog=>ctx.shellCommunityScreen?.close?.(dialog),
-      closePerson:()=>ctx.shellPersonScreen?.close?.(),
+      // #1924 59번 2차: 개인 페이지 모듈이 안 불려졌으면 열린 적이 없다는 뜻 — 닫기 위해 모듈을 읽지 않는다.
+      closePerson:()=>{if(ctx.shellPersonScreen?.__ready?.())ctx.shellPersonScreen.close();},
       notify:text=>(0,ctx.notify)(text)
     });
 
