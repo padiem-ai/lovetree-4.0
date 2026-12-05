@@ -5,7 +5,7 @@ import {createWorkspaceService} from '../server/workspace-service.js';
 import {createMemoryShareRepo} from '../server/testing/memory-share-repo.js';
 import {createShareService, createShareHandler} from '../server/share-service.js';
 import {projectPublicTree} from '../server/public-projection.js';
-import {validateState} from '../public/v41/domain.mjs';
+import {validateState,editMoment,editTree,moveMoment,organizeMoments,undoOrganize,importTrees} from '../public/v41/domain.mjs';
 import {checkVisitTreeSave, prepareVisitTree} from '../server/visit-tree-save.js';
 
 const stamp = '2026-12-05T00:00:00.000Z';
@@ -156,12 +156,13 @@ test('#1323 서버 담기 한 요청·한 번 저장, 같은 키 재요청과 �
   assert.equal(Object.hasOwn(publicRead.share,'saveCount'),false,'공개 읽기 응답에 담긴 횟수가 없다');
   assert.equal(JSON.stringify(publicRead).includes('reader'),false,'public count never reveals visitor');
 
-  // The provenance cannot be erased by an ordinary workspace edit.
-  const copyWithoutSource={...copied};
+  // 빼고 보내도 남는다(#2159): 보통 편집이 트리·순간 출처를 지워 보내도 저장할 때 저장된 출처가 다시 붙는다.
+  const copyWithoutSource={...copied,moments:copied.moments.map(moment=>{const copy={...moment};delete copy.visitSource;return copy;})};
   delete copyWithoutSource.visitSource;
   await workspace.write(reader,{state:{version:1,trees:[copyWithoutSource]},expectedRevision:1,clientKey:'edit'});
   const afterward=await workspace.read(reader);
   assert.deepEqual(afterward.state.trees[0].visitSource,copied.visitSource);
+  assert.deepEqual(afterward.state.trees[0].moments.map(moment=>moment.visitSource),copied.moments.map(moment=>moment.visitSource),'순간 출처도 저장할 때 다시 붙는다');
   const fabricated={...afterward.state.trees[0],id:'another-tree',visitSource:{shareId,handle:'fake_handle',title:'fake source'}};
   await workspace.write(reader,{state:{version:1,trees:[...afterward.state.trees,fabricated]},expectedRevision:2,clientKey:'spoof'});
   const protectedState=await workspace.read(reader);
@@ -319,14 +320,14 @@ test('#1323 기존 트리에 이어 담기: 이미 있는 순간은 건너뛰고
   full=await workspace.read(reader);
   tree=full.state.trees.find(item=>item.id==='my-tree');
   assert.equal(tree.moments.length,6);
-  // 보통 편집(제목 고치기)으로도 담은 순간의 출처가 없어지지 않는다. 트리 출처를 지우면 저장이 되돌려 붙인다는
-  // 보장은 새 트리 담기 쪽 시험(#1323 출처 속성·서버 담기 시험)이 지킨다.
-  const edited={...tree,title:'이름을 고친 트리'};
+  // 빼고 보내도 남는다(#2159): 보통 편집(제목 고치기)에서 순간 출처를 지워 보내도 저장할 때 다시 붙는다.
+  const edited={...tree,title:'이름을 고친 트리',moments:tree.moments.map(moment=>{const copy={...moment};delete copy.visitSource;return copy;})};
   await workspace.write(reader,{state:{version:1,trees:[edited]},expectedRevision:3,clientKey:'reader-append-edit'});
   const kept=await workspace.read(reader);
   const keptTree=kept.state.trees.find(item=>item.id==='my-tree');
   assert.equal(keptTree.title,'이름을 고친 트리');
-  assert.ok(keptTree.moments.some(x=>x.visitSource?.shareId===shareId),'보통 편집 뒤에도 담은 순간의 출처는 남는다');
+  assert.equal(keptTree.moments[0].visitSource,undefined,'원래 있던 순간은 그대로다');
+  assert.ok(keptTree.moments.slice(1).every(x=>x.visitSource?.shareId===shareId),'보내는 요청에서 출처를 빼도 담은 순간의 출처는 저장할 때 다시 붙는다');
   // 공개한 사람의 목록: 두 번의 성공한 담기에 횟수만 늘고, 담은 사람 흔적은 없다.
   const {createCommunityService}=await import('../server/community-service.js');
   const {createMemoryCommunityRepo}=await import('../server/testing/memory-community-repo.js');
@@ -339,4 +340,120 @@ test('#1323 기존 트리에 이어 담기: 이미 있는 순간은 건너뛰고
   const ownerShares=await service2.listPage('owner');
   assert.equal(ownerShares.shares[0].saveCount,2);
   assert.equal(JSON.stringify(ownerShares).includes('reader'),false);
+});
+
+// #2159: 담아 온 순간의 출처는 서버가 지킨다 — 저장·고침 길마다 요청에서 순간 출처를 빼도 저장된 값이 다시 붙는다.
+function carriedTree(){
+  return {id:'carried-tree',subject:'가족의 기록',title:'우리 이야기',openView:'book',coverMomentId:'c1',coverDesign:'',
+    createdAt:stamp,updatedAt:stamp,visitSource:{shareId,handle:'shared_owner',title:'우리 이야기'},
+    moments:[
+      m('c1',null,'2026-12-03','https://example.org/c1',{visitSource:{shareId,momentId:'c1',label:'한 팬의 러브트리'}}),
+      m('c2','c1','2026-12-02','https://example.org/c2',{visitSource:{shareId,momentId:'c2',label:'한 팬의 러브트리'}})
+    ]};
+}
+function plainTree(){
+  return {id:'plain-tree',subject:'내 기록',title:'내 트리',openView:'book',coverMomentId:'p1',coverDesign:'',
+    createdAt:stamp,updatedAt:stamp,moments:[m('p1',null,'2026-12-01','https://example.org/p1')]};
+}
+const stripMomentSources = tree => ({...tree,moments:tree.moments.map(moment=>{const copy={...moment};delete copy.visitSource;return copy;})});
+const sourceIdsOf = tree => (tree?.moments||[]).filter(moment=>moment.visitSource).map(moment=>moment.visitSource.momentId).sort();
+async function sourceFixture(){
+  const productId='source-keep';
+  const repo=createMemoryWorkspaceRepo();
+  const workspace=createWorkspaceService({repo,productId});
+  const me={productId,subjectId:'reader'};
+  await workspace.write(me,{state:{version:1,trees:[carriedTree(),plainTree()],prefs:{}},expectedRevision:0,clientKey:'source-seed'});
+  return {workspace,me};
+}
+const reread = async (workspace,me) => (await workspace.read(me)).state;
+const treeOf = (state,id) => state.trees.find(item=>item.id===id);
+
+test('#2159 순간 고치기: 출처를 빼고 보낸 PATCH 뒤에도 순간 출처가 남는다', async () => {
+  const {workspace,me}=await sourceFixture();
+  const full=await workspace.read(me);
+  const before=treeOf(full.state,'carried-tree');
+  const edited=editMoment(before,'c1',{title:before.moments[0].title,note:'고친 설명',emotion:before.moments[0].emotion,date:'2026-12-03',url:'https://example.org/c1'},stamp);
+  await workspace.patch(me,{expectedRevision:full.revision,clientKey:'edit-moment',trees:{upsert:[stripMomentSources(edited)]}});
+  const after=treeOf(await reread(workspace,me),'carried-tree');
+  assert.equal(after.moments.find(moment=>moment.id==='c1').note,'고친 설명');
+  assert.deepEqual(sourceIdsOf(after),['c1','c2'],'순간 출처는 저장할 때 다시 붙는다');
+});
+
+test('#2159 제목 바꾸기: 출처를 빼도 PATCH 저장 뒤 순간 출처가 남는다', async () => {
+  const {workspace,me}=await sourceFixture();
+  const full=await workspace.read(me);
+  const before=treeOf(full.state,'carried-tree');
+  const renamed=editTree(before,{title:'이름을 고친 트리',subject:before.subject},stamp);
+  await workspace.patch(me,{expectedRevision:full.revision,clientKey:'rename-tree',trees:{upsert:[stripMomentSources(renamed)]}});
+  const after=treeOf(await reread(workspace,me),'carried-tree');
+  assert.equal(after.title,'이름을 고친 트리');
+  assert.deepEqual(sourceIdsOf(after),['c1','c2'],'제목을 바꿔도 순간 출처는 남는다');
+});
+
+test('#2159 다른 트리로 옮기기: 출처를 빼도 옮긴 순간의 출처가 남는다', async () => {
+  const {workspace,me}=await sourceFixture();
+  const full=await workspace.read(me);
+  const moved=moveMoment({version:1,trees:full.state.trees,prefs:full.state.prefs},'carried-tree','c2','plain-tree',undefined,stamp);
+  const changed=moved.state.trees.filter(tree=>tree.id==='carried-tree'||tree.id==='plain-tree');
+  await workspace.patch(me,{expectedRevision:full.revision,clientKey:'move-moment',trees:{upsert:changed.map(stripMomentSources)}});
+  const after=await reread(workspace,me);
+  assert.deepEqual(sourceIdsOf(treeOf(after,'carried-tree')),['c1']);
+  assert.deepEqual(sourceIdsOf(treeOf(after,'plain-tree')),['c2'],'옮긴 순간의 출처도 남는다');
+});
+
+test('#2159 복사: 원본 요청에서 출처를 빼도 원본·사본 출처가 남는다', async () => {
+  const {workspace,me}=await sourceFixture();
+  const full=await workspace.read(me);
+  let made=0;
+  const result=organizeMoments({version:1,trees:full.state.trees,prefs:full.state.prefs},
+    {mode:'copy',fromTreeId:'carried-tree',momentIds:['c1'],toTreeIds:['plain-tree']},stamp,()=>'copied-'+(++made));
+  const carried=treeOf(result.state,'carried-tree'),plain=treeOf(result.state,'plain-tree');
+  // 화면은 사본에 출처를 실어 보낸다. 원본 트리 쪽 출처를 빼 보내도 저장된 값이 다시 붙는지 본다.
+  await workspace.patch(me,{expectedRevision:full.revision,clientKey:'copy-moment',trees:{upsert:[stripMomentSources(carried),plain]}});
+  const after=await reread(workspace,me);
+  assert.deepEqual(sourceIdsOf(treeOf(after,'carried-tree')),['c1','c2'],'원본 출처는 빼고 보내도 남는다');
+  const copy=treeOf(after,'plain-tree').moments.find(moment=>moment.id!=='p1');
+  assert.equal(copy.visitSource?.momentId,'c1','사본에는 화면이 실어 보낸 출처가 그대로 남는다');
+  assert.notEqual(copy.id,'c1');
+});
+
+test('#2159 묶어서 저장: 새 트리로 옮겨 묶어도 순간 출처가 남는다', async () => {
+  const {workspace,me}=await sourceFixture();
+  const full=await workspace.read(me);
+  let made=0;
+  const result=organizeMoments({version:1,trees:full.state.trees,prefs:full.state.prefs},
+    {mode:'move',fromTreeId:'carried-tree',momentIds:['c1','c2'],toTreeIds:[],newTreeName:'묶음'},stamp,()=>'grouped-'+(++made));
+  const removed=full.state.trees.filter(tree=>!result.state.trees.some(next=>next.id===tree.id)).map(tree=>tree.id);
+  await workspace.patch(me,{expectedRevision:full.revision,clientKey:'group-moments',trees:{upsert:result.state.trees.map(stripMomentSources),remove:removed}});
+  const after=await reread(workspace,me);
+  assert.deepEqual(sourceIdsOf(treeOf(after,result.treeId)),['c1','c2'],'묶어 옮긴 순간의 출처도 남는다');
+});
+
+test('#2159 가져오기: PUT 요청에서 출처를 빼도 저장된 순간 출처가 남는다', async () => {
+  const {workspace,me}=await sourceFixture();
+  const full=await workspace.read(me);
+  const exported={version:1,trees:[treeOf(full.state,'carried-tree')],prefs:{}};
+  const imported=importTrees({version:1,trees:full.state.trees,prefs:full.state.prefs},exported);
+  const request={...imported,trees:imported.trees.map(tree=>tree.id==='carried-tree'?stripMomentSources(tree):tree)};
+  await workspace.write(me,{state:request,expectedRevision:full.revision,clientKey:'import-tree'});
+  const after=await reread(workspace,me);
+  assert.deepEqual(sourceIdsOf(treeOf(after,'carried-tree')),['c1','c2'],'빼고 보낸 원본의 출처는 저장할 때 다시 붙는다');
+  const importedTree=after.trees.find(tree=>!['carried-tree','plain-tree'].includes(tree.id));
+  assert.deepEqual(sourceIdsOf(importedTree),['c1','c2'],'가져온 사본은 파일에 실린 출처가 그대로 남는다');
+});
+
+test('#2159 되돌리기: 출처를 빼고 보낸 되돌리기 저장 뒤에도 순간 출처가 남는다', async () => {
+  const {workspace,me}=await sourceFixture();
+  const full=await workspace.read(me);
+  let made=0;
+  const result=organizeMoments({version:1,trees:full.state.trees,prefs:full.state.prefs},
+    {mode:'copy',fromTreeId:'carried-tree',momentIds:['c1'],toTreeIds:['plain-tree']},stamp,()=>'undo-copy-'+(++made));
+  await workspace.patch(me,{expectedRevision:full.revision,clientKey:'undo-setup',trees:{upsert:result.state.trees.filter(tree=>tree.id==='carried-tree'||tree.id==='plain-tree')}});
+  const middle=await workspace.read(me);
+  const undone=undoOrganize({version:1,trees:middle.state.trees,prefs:middle.state.prefs},result.record,stamp);
+  const restored=undone.state.trees.filter(tree=>tree.id==='carried-tree'||tree.id==='plain-tree');
+  await workspace.patch(me,{expectedRevision:middle.revision,clientKey:'undo-back',trees:{upsert:restored.map(stripMomentSources)}});
+  const after=await reread(workspace,me);
+  assert.deepEqual(sourceIdsOf(treeOf(after,'carried-tree')),['c1','c2'],'되돌린 순간의 출처도 남는다');
+  assert.equal(treeOf(after,'plain-tree').moments.length,1,'되돌리면 사본이 걷힌다');
 });

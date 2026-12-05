@@ -4,7 +4,7 @@ import { EMPTY_STATE, MAX_TREES, normalizePrefs, validateState } from '../public
 import { DEFAULT_TREE_OPEN_VIEW } from '../public/v41/tree-open-view.mjs';
 import { rateRequest, REQUEST_RATE_LIMITS } from './rate-limit.js';
 import { ApiError } from './errors.js';
-import { repairTreeValues, preserveOriginalTree, mergeStoredPatch, normalizedPrefsOf, readStoredTree } from './workspace-stored.js';
+import { repairTreeValues, preserveOriginalTree, mergeStoredPatch, normalizedPrefsOf, readStoredTree, storedMomentSourcesOf, withStoredMomentSources } from './workspace-stored.js';
 import { summarizeStoredDocument, summaryPrefsOf, openPreviewOf } from './workspace-summary.js';
 
 const CLIENT_KEY = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -300,12 +300,12 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
       const scan = stored ? readStoredDocument(stored.doc) : null;
       // Import metadata is verified at creation and kept stable across ordinary edits.
       const storedSources = new Map((scan?.state?.trees || []).filter(t => t.visitSource).map(t => [t.id, t.visitSource]));
-      const stamped = {...validated, trees:validated.trees.map(t => {
+      const stamped = {...validated, trees:withStoredMomentSources(validated.trees.map(t => {
         if (storedSources.has(t.id)) return {...t, visitSource:storedSources.get(t.id)};
         if (allowVisitTreeSource || !t.visitSource) return t;
         const {visitSource: _unverified, ...plain} = t;
         return plain;
-      })};
+      }), storedMomentSourcesOf(scan?.state?.trees))};
       const changedTreeIds = changedTreeIdsOf(scan?.state, stamped);
       const changed = new Set(changedTreeIds);
       // 변경하지 않은 트리의 다른 원본 필드는 유지하되, 미디어 정보는 검증된 허용 키만 다시 저장한다.
@@ -371,9 +371,11 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
       if (currentRevision !== expectedRevision) {
         throw new ApiError(409, 'revision_conflict', '다른 곳에서 먼저 저장했어요. 최신 기록을 불러온 뒤 다시 시도해 주세요.', { currentRevision });
       }
+      // #2159: 담아 온 순간의 출처는 PATCH 저장에서도 요청에 빠지거나 다르게 와도 저장된 값을 다시 붙인다.
+      const upsertWithSources = withStoredMomentSources(upsert, storedMomentSourcesOf(stored?.doc?.trees));
       // #1871: 바뀐 트리만 검증해 보관 원본에 합친다. 순서가 오거나(treeOrder) 트리 수 상한·inbox 중복처럼
       // 문서 전체를 봐야 하는 경우만 아래 전체 검증 경로로 처리한다.
-      const merged = treeOrder === null ? mergeStoredPatch({ doc: stored?.doc, upsert, remove }) : null;
+      const merged = treeOrder === null ? mergeStoredPatch({ doc: stored?.doc, upsert: upsertWithSources, remove }) : null;
       let doc, changedTreeIds, hookDoc;
       if (merged) {
         changedTreeIds = merged.changedTreeIds;
@@ -381,7 +383,7 @@ export function createWorkspaceService({ repo, productId, onCommit = null, onAcc
         const touched = new Set(changedTreeIds);
         hookDoc = { version: 1, partial: true, trees: merged.trees.filter(tree => touched.has(tree?.id)), prefs: doc.prefs };
       } else {
-        ({ doc, changedTreeIds, validated: hookDoc } = mergeWithFullValidation({ stored, upsert, remove, removeIds, treeOrder, prefs }));
+        ({ doc, changedTreeIds, validated: hookDoc } = mergeWithFullValidation({ stored, upsert: upsertWithSources, remove, removeIds, treeOrder, prefs }));
       }
       const write = {
         productId: principal.productId,
