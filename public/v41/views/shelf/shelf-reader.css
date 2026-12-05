@@ -8,6 +8,8 @@
     .shelf-screen.is-covered { display: none; }
     @keyframes reader-in { from { opacity: 0; } to { opacity: 1; } }
     .reader-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 7px 0 12px; }
+    /* #2134: 펼친 책 머리줄의 트리 고르기 입구 — 오른쪽 끝에서 라벨과 함께 선다. */
+    .reader-head-end { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
     .back-button { display: inline-flex; align-items: center; gap: 7px; border: 0; color: var(--muted); background: transparent; font-size: 12px; }
     .back-button:hover { color: var(--rose-deep); }
     .reader-label { color: var(--muted); font: 700 12px var(--latin); letter-spacing: .1em; }
