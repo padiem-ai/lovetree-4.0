@@ -227,6 +227,9 @@ showDetail=function(id){
 if(window.__TRACK59__)window.__TRACK59__.showDetail=showDetail;
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.querySelector('.lt-lightbox,#viewer.open,#branchModal.open,#archivePanel.open,#playback.open'))return;const panel=$b('#detailSide');if(panel&&!panel.hidden){e.preventDefault();closeDetail();}},true);
 function mountBookPlayback(host, frame, videoId, watch, vertical = false) {
+ // #2188: 카드가 들어오는 움직임·기울기 전환 중이면 재생 칸이 그 중간 크기(199.99998)로 재어진다.
+ // 재생을 시작한 카드는 제자리에 앉힌 뒤 재생 칸을 그린다(영상 칸이 200px 아래로 줄지 않는다).
+ host.classList.add('yt-playing');
  const {stage}=mountExpandControls(host,{
   url:watch,openUrl:watch,vertical,
   lightbox:(url,title,isVertical)=>window.LTMedia?.openLightbox(url,title,isVertical),
