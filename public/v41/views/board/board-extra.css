@@ -1,7 +1,7 @@
 /* === V1.2 FOCUSED REVISION: ACTUAL YOUTUBE MEDIA + MOBILE HARDENING === */
 .ytThumbWrap{position:relative;width:100%;height:100%;overflow:hidden;background:#17111f;display:grid;place-items:center}
 .ytThumbWrap>img{width:100%;height:100%;object-fit:cover;display:block}
-.ytLoadState{position:absolute;left:8px;right:8px;bottom:8px;z-index:3;padding:6px 8px;border-radius:9px;background:rgba(20,13,29,.78);color:#f0e7f6;font-size:9px;letter-spacing:.02em;backdrop-filter:blur(8px);pointer-events:none}
+.ytLoadState{position:absolute;left:8px;right:8px;bottom:8px;z-index:3;padding:6px 8px;border-radius:9px;background:rgba(20,13,29,.94);color:#f0e7f6;font-size:9px;letter-spacing:.02em;pointer-events:none}
 .ytLoadState.ok{opacity:0;transition:opacity .25s ease}
 .ytLoadState.fail{color:#ffe9f1;background:rgba(78,34,56,.84)}
 .ytSourceBadge{position:absolute;right:8px;top:8px;z-index:4;background:rgba(14,9,20,.78);color:#fff;border:1px solid rgba(255,255,255,.18);padding:4px 6px;border-radius:999px;font-size:8px;font-weight:750;letter-spacing:.06em}
