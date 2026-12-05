@@ -16,7 +16,6 @@ dialog[data-lt-panel=card]::backdrop{background:rgba(3,3,7,.85)}.panel-heading{d
 .feedback:empty{display:none}.feedback{padding:12px;border:1px solid rgba(255,230,166,.3);border-radius:12px;background:rgba(255,230,166,.06);color:var(--lt-pearl)!important}
 /* #453 C6: 설정은 넓은 화면에서도 읽기 좋은 한 칼럼(720px 안팎)으로 가운데 둔다. 390은 지금처럼 꽉 쓴다. */
 /* #987: 설정은 큰 화면에서도 같은 폭 비율을 유지하고, 짧은 내용은 세로 가운데에 둔다. */
-@media(min-width:900px){#account-settings{padding-inline:25%;align-content:safe center}#account-settings .settings-layout{grid-template-columns:minmax(128px,18%) minmax(0,1fr)}}
 
 /* #1940: 띠의 모양(바탕·줄·글·단추)은 state-notice.css 의 .lt-state-strip 한 벌이다. 여기에는 겹침 순서만 둔다. */#save-feedback{z-index:31}#undo-feedback{z-index:27}#moment-form,#tree-form{margin-top:24px}#tree-form label{display:block;font-size:13px;color:var(--lt-muted);margin:16px 0}#tree-form input,#tree-form select{display:block;width:100%;margin-top:8px;padding:11px 12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.22);border-radius:12px;color:var(--lt-pearl);min-height:44px;line-height:1.6}#tree-form-error{color:#f3a8b6}#moment-form{margin-top:24px}#moment-form label{display:block;font-size:13px;color:var(--lt-muted);margin:16px 0}#moment-form input,#moment-form textarea{display:block;width:100%;margin-top:8px;padding:11px 12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.22);border-radius:12px;color:var(--lt-pearl);min-height:44px;line-height:1.6}#moment-form textarea{resize:vertical}.form-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}#moment-form label[hidden]{display:none}.danger{color:#e5a5af}#form-error,#profile-error{color:#f3a8b6}#moment-management[hidden]{display:none}@media(max-width:780px){.header-actions{gap:6px}.header-actions > button,.account-slot > .login{padding:0 9px;font-size:13px}#record-menu{max-width:46vw}#save-feedback{padding:8px 12px}#save-feedback button{font-size:13px}}
 @media(max-width:780px){#moment-form input,#moment-form textarea{font-size:16px}}
@@ -43,45 +42,12 @@ html[data-lt-theme=garden] #context-kind{color:var(--lt-rose-ink)}
 
 .emotion-field{display:flex;flex-direction:column;gap:8px}.emotion-label{font-size:13px;color:var(--lt-muted)}.emotion-chips{display:flex;flex-wrap:wrap;gap:6px}.emotion-chips button{min-height:28px;padding:2px 12px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--lt-pearl);font-size:12px}.emotion-chips button:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}.emotion-chips button[aria-checked="true"]{background:var(--lt-gold);border-color:var(--lt-gold);color:var(--lt-on-gold);font-weight:700}
 #parent-current{margin:0;color:var(--lt-pearl);font-weight:600}@media(max-width:780px){#tree-form input,#tree-form select{font-size:16px}}
-
-/* Explicit sharing keeps the established dark rose panels and 44px controls. */
-/* #1285 5번: 순간 고르기 칸의 작은 표지와 주 단추 강조 — 기존 토큰만 쓴다. */
-#share-moment-thumb{width:44px;height:56px;object-fit:cover;border:1px solid var(--lt-gold-line);border-radius:6px;margin-top:8px}
-#share-panel .button-row .primary:not([disabled]){border-color:var(--lt-gold-line);font-weight:700}
-.share-warning{margin:16px 0;padding:14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card);background:rgba(255,230,166,.06)}.share-warning p{margin:6px 0 0}.share-url{display:flex;gap:8px}.share-url input{flex:1;min-width:0}.share-url button{flex:0 0 auto}.share-item{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.share-item small{display:block;color:var(--muted);margin-top:4px}.share-item button{min-height:44px}.share-item-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.share-item-actions button{min-width:112px}.share-revoked{opacity:.62}.share-more{display:block;min-height:44px;min-width:112px;margin:16px auto 0;padding:8px 20px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-pearl);font:inherit;cursor:pointer}.share-more:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}.share-more[disabled]{opacity:.55}#share-preview-moments{max-height:220px;overflow:auto;padding-left:22px}#share-preview-moments li{margin:8px 0;color:#e8dce4}
-/* #369: 단계를 눈에 보이게 — ① 고르기 ② 미리보기 ③ 링크 만들기, 다음에 할 일 안내. */
-.share-steps{display:flex;gap:8px;margin:14px 0 0;padding:0;list-style:none}
-.share-steps li{flex:1 1 0;min-width:0;padding:8px 10px;border:1px solid var(--lt-role-line);border-radius:10px;font-size:12px;color:var(--lt-role-idle-ink);display:flex;gap:6px;align-items:baseline}
-.share-steps li::before{font-weight:800;flex:0 0 auto}
-.share-steps li[data-state="todo"]::before{content:"①"}
-.share-steps li[data-step="2"][data-state="todo"]::before{content:"②"}
-.share-steps li[data-step="3"][data-state="todo"]::before{content:"③"}
-.share-steps li[data-state="current"]{border-color:var(--lt-role-accent-bg);background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
-.share-steps li[data-state="current"]::before{color:var(--lt-gold)}
-.share-steps li[data-state="done"]{color:var(--lt-gold)}
-.share-steps li[data-state="done"]::before{content:"✓";color:var(--lt-gold)}
-.share-next{min-height:24px;margin:8px 0 0;font-size:13px;color:var(--lt-muted)}
-.share-create-reason{margin:0;align-self:center;font-size:12px;color:var(--lt-muted)}
-.share-scope-more{border-top:0;padding-top:6px}
-.share-scope-more summary{min-height:36px;font-size:12px;color:var(--lt-muted)}
-.share-url .share-open{flex:0 0 auto;display:inline-flex;align-items:center;min-height:44px;padding:10px 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(255,230,166,.08);color:var(--lt-gold)}
-#share-copy-note{min-height:20px;margin:6px 0 0;font-size:12px;color:var(--lt-gold)}
-#share-copy-note:empty{display:none}
+.share-revoked{opacity:.62}.share-more{display:block;min-height:44px;min-width:112px;margin:16px auto 0;padding:8px 20px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-pearl);font:inherit;cursor:pointer}.share-more:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}.share-more[disabled]{opacity:.55}
 .share-past{margin-top:8px;border-top:1px solid var(--lt-line)}
-.share-past summary{min-height:44px;font-size:13px;color:var(--lt-muted)}@media(max-width:780px){#share-menu{min-width:44px}.share-url{display:grid;grid-template-columns:1fr}.share-url button{width:100%}.share-item{grid-template-columns:1fr}.share-item-actions{justify-content:flex-start}.share-item-actions button{flex:1 1 140px}.share-steps{flex-direction:column}}
+.share-past summary{min-height:44px;font-size:13px;color:var(--lt-muted)}@media(max-width:780px){#share-menu{min-width:44px}}
 
 /* The HTML hidden state must win over shared button/display rules. */
 [hidden]{display:none!important}
-
-/* Explicit-public discovery keeps Track59 paper/rose language without changing SRC064. */
-#community-search-form{display:grid;grid-template-columns:minmax(180px,1fr) minmax(150px,.5fr) auto;gap:10px;align-items:end;margin:18px 0}
-#community-search-form label{font-size:12px;color:var(--muted)}
-#community-search-form input{display:block;width:100%;min-height:44px;margin-top:7px;padding:10px 12px;border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(255,255,255,.04);color:var(--lt-pearl)}
-#community-search-form button,#community-more{min-height:44px;padding:10px 16px;border:0;border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink)}
-
-#community-feedback{min-height:24px;color:var(--lt-muted)}
-#community-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-.community-card{display:grid;grid-template-columns:150px minmax(0,1fr);min-width:0;overflow:hidden;border:1px solid #ffffff1e;border-radius:18px;background:linear-gradient(145deg,#241d29,#18141c);box-shadow:0 18px 42px #0003}
 .community-cover{position:relative;min-height:220px;background:radial-gradient(circle at 50% 24%,#6b4b66,#19151d 68%);background-position:center;background-size:cover}
 .community-cover:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,#17131ce6)}
 /* 둘러보기 카드 글자(261116): 10·11px를 12px 이상으로(본문급 13px·단추 13px — 검사기 KNOWN을 지우고 다시 지킨다). 반응·즐겨찾기 단추 누름 영역 44px(#705)은 그대로다. */
@@ -95,9 +61,8 @@ html[data-lt-theme=garden] #context-kind{color:var(--lt-rose-ink)}
 .community-reaction-group{display:flex;flex-wrap:wrap;gap:4px;max-width:100%}.community-reaction-group .community-reaction{padding:6px 8px;min-height:44px;font-size:13px}
 .community-comment-tools{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.community-comment-tools button{min-height:44px}
 .community-comment-edit{display:grid;gap:7px;margin-top:6px}.community-comment-edit textarea{width:100%;min-height:44px;padding:10px;border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(255,255,255,.04);color:var(--lt-pearl)}
-.community-details{margin-top:12px;border-top:1px solid #ffffff17;padding-top:10px}.community-details summary{color:#cdbec8;font-size:12px}.community-comment{padding:10px 0;border-bottom:1px solid #ffffff13}.community-comment p{margin:4px 0}.community-comment-form{display:grid;gap:7px;margin-top:10px}.community-comment-form textarea,.community-report-form input{width:100%;min-height:44px;padding:10px;border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(255,255,255,.04);color:var(--lt-pearl)}.community-report-form{display:grid;grid-template-columns:1fr auto;gap:7px;margin-top:14px}.community-link{background:transparent!important;color:#d9bdc8!important}.community-empty{grid-column:1/-1;padding:40px 18px;text-align:center;border:1px dashed rgba(255,255,255,.2);border-radius:var(--lt-r-panel);color:var(--muted)}
-#community-more{display:block;margin:16px auto 0}#community-more[hidden]{display:none}
-@media(max-width:780px){#community-menu{min-width:44px}#community-panel{padding:14px 14px 28px}#community-search-form{grid-template-columns:1fr}#community-list{grid-template-columns:1fr}.community-card{grid-template-columns:112px minmax(0,1fr)}.community-cover{min-height:210px}.community-reaction-group{flex-wrap:wrap}.community-reaction-group .community-reaction{flex:0 1 auto}.community-report-form{grid-template-columns:1fr}.community-report-form button{width:100%}}
+.community-details{margin-top:12px;border-top:1px solid #ffffff17;padding-top:10px}.community-details summary{color:#cdbec8;font-size:12px}.community-comment{padding:10px 0;border-bottom:1px solid #ffffff13}.community-comment p{margin:4px 0}.community-comment-form{display:grid;gap:7px;margin-top:10px}.community-comment-form textarea,.community-report-form input{width:100%;min-height:44px;padding:10px;border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(255,255,255,.04);color:var(--lt-pearl)}.community-report-form{display:grid;grid-template-columns:1fr auto;gap:7px;margin-top:14px}.community-link{background:transparent!important;color:#d9bdc8!important}
+@media(max-width:780px){#community-menu{min-width:44px}.community-cover{min-height:210px}.community-reaction-group{flex-wrap:wrap}.community-reaction-group .community-reaction{flex:0 1 auto}.community-report-form{grid-template-columns:1fr}.community-report-form button{width:100%}}
 @media(max-width:390px){.community-reaction-group{gap:4px}.community-reaction-group .community-reaction{min-height:44px}.community-comment-tools button{flex:1 1 auto}.community-comment-edit textarea{min-height:44px;width:100%}}
 
 /* Compact mobile actions without changing desktop controls. */
@@ -106,19 +71,8 @@ html[data-lt-theme=garden] #context-kind{color:var(--lt-rose-ink)}
 
 /* Full-size discovery, retaining the V2 card + paper preview composition. */
 .tree-views[hidden]{display:none}
-#community-panel{padding:20px clamp(16px,3vw,48px) 40px;background:radial-gradient(ellipse at 80% 0,#17121f,transparent 45%),var(--lt-stage);color:var(--lt-pearl)}
-#community-panel .panel-heading{max-width:1500px;margin:auto}
-#community-panel .panel-heading h2{font-family:var(--lt-font-display);font-size:clamp(25px,3vw,40px);line-height:1.35}
-#community-panel>.panel-note,#community-search-form{max-width:1500px;margin-left:auto;margin-right:auto}
 
 /* #453 D3: 공개 트리가 0개일 때는 미리보기 칸을 숨기고 빈 안내만 가운데에 둔다. */
-#community-list{grid-template-columns:repeat(2,minmax(0,1fr));margin:0;padding:0;border:0}
-.community-card{grid-template-columns:100px minmax(0,1fr);background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
-.community-card h3{color:#342a28}
-.community-card .community-muted,.community-card .community-subject{color:#6a5a51}
-.community-card .community-details button{background:#e4d7cb;color:#3a2f29;border-color:#b6a08f}
-.community-card .community-details summary{color:#6a5549}
-.community-card .community-details{border-color:#b6a08f}
 .community-preview{position:sticky;top:0;min-height:420px;padding:28px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-panel);background:var(--lt-paper);color:var(--lt-ink);box-shadow:0 0 0 1px rgba(255,230,166,.12),0 0 32px rgba(238,190,104,.14),0 25px 60px #0005}
 .community-preview h3{font-family:var(--lt-font-display);font-size:28px;line-height:1.3}
 #community-panel .community-preview p{color:#6e5b51}
@@ -127,18 +81,8 @@ html[data-lt-theme=garden] #context-kind{color:var(--lt-rose-ink)}
 
 .community-preview-open{min-height:48px;border:0;border-radius:var(--lt-r-pill);background:var(--lt-btn-ink,#1a1620);color:var(--lt-pearl);font-weight:700}
 @media(max-width:900px){.community-preview{position:static;min-height:0}}
-@media(max-width:600px){#community-list{grid-template-columns:1fr}.community-card{grid-template-columns:90px minmax(0,1fr)}.community-cover{min-height:170px}.community-preview{padding:20px}.community-preview h3{font-size:23px}}
-
-.community-empty .community-primary{min-height:44px;padding:10px 18px;border:0;border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink);font-weight:700}
-
-.community-top{max-width:1500px;margin:0 auto 4px;display:flex;align-items:center;justify-content:flex-end;gap:20px}
-.community-top>strong{color:var(--lt-pearl);font-size:11px;font-weight:700;letter-spacing:.22em;white-space:nowrap}
-.community-top nav{display:flex;gap:5px;flex:1}
-.community-top nav button,.community-top nav span{display:flex;align-items:center;min-height:44px;padding:0 14px;border:0;border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-muted);font-size:14px}
-.community-top nav span{background:rgba(255,230,166,.07);color:var(--lt-pearl);box-shadow:inset 0 0 0 1px var(--lt-gold-line)}
-#community-list{grid-template-columns:1fr}
+@media(max-width:600px){.community-cover{min-height:170px}.community-preview{padding:20px}.community-preview h3{font-size:23px}}
 .community-details>button{margin:4px 6px 4px 0}
-@media(max-width:600px){.community-top{gap:8px;margin-bottom:20px}.community-top>strong{font-size:10px}.community-top nav{overflow-x:auto}.community-top nav button,.community-top nav span{padding:0 8px;white-space:nowrap;font-size:12px}.community-top .close{width:40px;height:40px;flex-shrink:0}}
 
 /* 2026-11-05 첫 화면 기준 시각 통일: 안쪽 화면은 첫 화면과 같은 검은 무대 위 금테 카드 안에 놓인다. 첫 화면(body.home-screen)은 원래 전면 구성 그대로다. */
 /* #1026: 내용이 늦을 때 무대 자리에 먼저 잡아 둔 틀 — 자리를 밀지 않게 덮개로 띄운다. */
@@ -191,7 +135,6 @@ html .header-actions #write-menu.primary-action:hover{
  box-shadow:0 0 0 2px var(--lt-stage),0 0 0 3px var(--lt-role-hover-border)
 }
 @media(max-width:650px){html .header-actions #write-menu.primary-action{font-size:14px}}
-body.home-existing.lt-fab-ok #mobile-add{display:none}
 /* 로그인·로그아웃 모두 같은 머리줄 테마 단추(#776 규칙) — 44px 원형, 값은 lt41.theme 공유. */
 #theme-toggle{width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border-radius:50%;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--lt-gold);font-size:17px;line-height:1;display:inline-flex;align-items:center;justify-content:center}
 #theme-toggle[hidden]{display:none}
@@ -256,15 +199,10 @@ html[data-lt-theme=garden] .view-toggle button[aria-checked="true"]{background:v
 @media(max-width:780px){.header-actions{flex-wrap:wrap;row-gap:4px}.view-toggle{padding:2px}.view-toggle button{min-height:36px;padding:0 9px;font-size:12px}}
 /* 좁은 화면에서는 머리줄 단추 줄이 부모 밖으로 넘쳐 트리 단추를 가리지 않게 토글을 줄이고 줄바꿈을 허용한다. */
 @media(max-width:780px){.header-actions{flex-wrap:wrap;row-gap:4px}.view-toggle button{min-height:36px;padding:0 9px;font-size:12px}}
-.account-popover{position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:232px;padding:8px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);box-shadow:0 12px 30px #0008;display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
 .account-popover[hidden]{display:none}
 /* #1435: 계정 정보·설정 묶음과 로그아웃을 구분한다. 색은 역할 변수만 쓴다. */
-#account-logout{border-top:1px solid var(--lt-role-border);margin-top:4px;padding-top:4px}
 .account-email{margin:0;padding:8px 10px 10px;border-bottom:1px solid var(--lt-line);font-size:12px;line-height:1.6;color:var(--lt-muted);overflow-wrap:anywhere}
 /* 판 안 단추는 스스로 flex 칸이다 — 상단 칩 규칙이 더는 내려오지 않으므로 정렬·줄바꿈 금지를 여기서 정한다. */
-/* #1488: 안쪽 화면에서 뺀 바닥 링크의 처리방침·약관은 계정 메뉴의 링크 항목(a[role=menuitem])으로 — 단추 항목과 같은 모양이다. */
-.account-popover button,.account-popover a[role=menuitem]{display:flex;align-items:center;gap:6px;justify-content:flex-start;white-space:nowrap;width:100%;min-height:44px;padding:0 10px;border:0;border-radius:10px;background:transparent;font-size:13px;letter-spacing:.02em;color:var(--lt-pearl);text-decoration:none}
-.account-popover button:hover,.account-popover button:focus-visible,.account-popover button:active,.account-popover a[role=menuitem]:hover,.account-popover a[role=menuitem]:focus-visible{background:rgba(255,255,255,.08)}
 /* 마우스로 연 메뉴는 첫 항목에 초점을 두되 칠하지 않는다(:focus-visible은 키보드일 때만). */
 .account-popover[data-lt-opened-by=mouse] button:focus-visible:not(:hover),.account-popover[data-lt-opened-by=mouse] a[role=menuitem]:focus-visible:not(:hover){background:transparent;outline:0;box-shadow:none}
 /* 초점은 있지만 키보드에서 온 게 아니면 테두리를 아예 그리지 않는다(계산 outline-width 0). */
@@ -302,7 +240,6 @@ html[data-v41-screen=book] .tools .ui-btn::after,html[data-v41-screen=board] hea
  nav #record-menu{width:auto;max-width:112px;margin-left:6px;padding-left:6px;font-size:12px}
  .header-actions #write-menu.primary-action{max-width:112px;overflow:hidden;text-overflow:ellipsis}
  .account-avatar{width:44px;height:44px}
- .account-popover{right:-4px;width:210px}
  .header-actions #header-overflow{top:52px}
 }
 /* 책/목록 토글(상단 단추)이 보일 때만 머리줄을 감아 트리 줄을 온전히 남긴다. */
@@ -340,7 +277,6 @@ html[data-v41-screen=book] .tools .ui-btn::after,html[data-v41-screen=board] hea
 .tree-tips{position:fixed;top:104px;right:20px;z-index:25;width:min(360px,calc(100% - 24px));display:grid;gap:10px;padding:18px 18px 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);box-shadow:0 18px 48px #0008;color:var(--lt-pearl)}
 .tree-tips[hidden]{display:none}
 /* #1378: 첫 화면의 크게 보기 재생 중에는 첫 트리 안내가 플레이어를 덮지 않습니다. */
-body.home-screen.lt-viewer-open .tree-tips{display:none}
 .tree-tips .tree-tips-step{margin:0;font-size:12px;font-weight:700;letter-spacing:var(--lt-track);color:var(--lt-gold)}
 .tree-tips h2{margin:0;font-size:18px;line-height:1.5}
 .tree-tips ul{list-style:none;margin:0;padding:0;display:grid;gap:12px}
@@ -364,53 +300,7 @@ body.home-screen.lt-viewer-open .tree-tips{display:none}
 #tree-cover-method .cover-method-option input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 #tree-cover-method .cover-method-option span{position:relative}
 #tree-cover-method .cover-method-option:has(input:focus-visible){outline:2px solid var(--lt-gold);outline-offset:2px}
-/* 이슈 368: 설정 창의 묶음(프로필·화면·순간 추가·내 데이터·계정) — 각 묶음은 이름 + 내용 한 칸. */
-.settings-group{padding:16px 0 0}
-.settings-group:first-of-type{padding-top:0}
-.settings-group>h3{font-size:14px;color:var(--lt-gold);margin:0 0 8px}
-.settings-group>h3:focus-visible{outline-offset:6px}
-/* 2026-11-16 설정 탭: 왼쪽 세로 탭 + 오른쪽 내용(좁은 화면에서는 탭이 위 가로 줄). 색은 --lt-* 토큰만 쓴다.
-   탭마다 기본 항목만 보이고 나머지는 '더 보기(고급)' 접힘 안에 있다. 저장 방식·키는 바뀌지 않는다. */
-.settings-layout{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;margin-top:14px}
-.settings-tabs{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:128px}
-.settings-tabs [role=tab]{min-height:44px;padding:0 12px;border:0;border-left:2px solid transparent;border-radius:0;background:transparent;color:var(--lt-muted);font-size:13px;text-align:left}
-.settings-tabs [role=tab][aria-selected=true]{color:var(--lt-gold);background:transparent;border-left-color:var(--lt-gold);box-shadow:none}
-.settings-tabs [role=tab]:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
-.settings-pages{min-width:0}
-.settings-page{border-top:0;margin-top:0;padding-top:0}
-.settings-page[hidden]{display:none}
-.settings-more-fold{margin-top:14px;border-top:1px solid var(--lt-line);padding-top:6px}
-.settings-more-fold>summary{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px;color:var(--lt-muted);cursor:pointer;list-style:none}
-.settings-more-fold>summary::-webkit-details-marker{display:none}
-.settings-more-fold>summary::after{content:"▾";flex:0 0 auto;color:var(--lt-muted);transition:transform .15s ease}
-.settings-more-fold[open]>summary::after{transform:rotate(180deg)}
-.settings-more-fold>summary:hover{color:var(--lt-pearl)}
-@media(max-width:780px){.settings-layout{grid-template-columns:minmax(0,1fr)}.settings-tabs{flex-direction:row;min-width:0;overflow-x:auto;scrollbar-width:none;gap:2px}.settings-tabs::-webkit-scrollbar{display:none}.settings-tabs [role=tab]{flex:1 0 auto;text-align:center;white-space:nowrap;padding:0 12px}}
-html[data-lt-theme=garden] .settings-tabs [role=tab][aria-selected=true]{color:var(--lt-gold);background:transparent;border-left-color:var(--lt-gold);box-shadow:none}
-html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)}
-.settings-profile{display:flex;align-items:center;gap:12px;min-height:56px}
-.settings-profile .account-initial{width:48px;height:48px;font-size:18px}
-.settings-profile-text{min-width:0}
-.settings-profile-text strong{display:block;font-size:15px;line-height:1.5;overflow-wrap:anywhere}
-.settings-profile-text span{display:block;font-size:12px;color:var(--lt-muted);overflow-wrap:anywhere}
 .settings-profile-text .panel-note{margin:4px 0 0}
-/* 이슈 368 2차: 설정 항목의 저장 위치 표시(계정에 저장 / 이 기기에만) — 행 끝 작은 글씨. */
-
-/* 이슈 368 2차: 프로필 폼(표시 이름·동그라미 색). 이름 칸은 고르기 버튼과 같은 높이·모양. */
-#profile-name,#settings-handle-input{flex:1 1 200px;min-width:0;min-height:44px;padding:0 12px;border:1px solid var(--lt-line);border-radius:9px;background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
-#profile-error:empty{display:none}
-#profile-error{font-size:12px}
-#profile-color button{flex:0 0 44px;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.3)}
-@media(max-width:780px){#profile-color{display:grid;grid-template-columns:repeat(4,44px)}}
-#profile-color button[aria-checked="true"]{background:inherit;box-shadow:0 0 0 2px var(--lt-gold);border-color:var(--lt-gold)}
-#profile-color [data-accent-color=""]{background:var(--lt-stage-2)}
-#profile-color [data-accent-color="rose"]{background:var(--lt-accent-rose)}
-#profile-color [data-accent-color="gold"]{background:var(--lt-accent-gold)}
-#profile-color [data-accent-color="green"]{background:var(--lt-accent-green)}
-#profile-color [data-accent-color="blue"]{background:var(--lt-accent-blue)}
-#profile-color [data-accent-color="purple"]{background:var(--lt-accent-purple)}
-#profile-color [data-accent-color="orange"]{background:var(--lt-accent-orange)}
-#profile-color [data-accent-color="teal"]{background:var(--lt-accent-teal)}
 /* 이슈 368 2차: 고른 동그라미 색 — 맨 위 계정 버튼·계정 메뉴·설정 프로필이 같은 팔레트를 쓴다. 글자는 진주색. */
 .account-avatar[data-accent="rose"],.account-initial[data-accent="rose"]{background:var(--lt-accent-rose);border-color:var(--lt-accent-rose);color:var(--lt-pearl)}
 .account-avatar[data-accent="gold"],.account-initial[data-accent="gold"]{background:var(--lt-accent-gold);border-color:var(--lt-accent-gold);color:var(--lt-pearl)}
@@ -419,20 +309,6 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
 .account-avatar[data-accent="purple"],.account-initial[data-accent="purple"]{background:var(--lt-accent-purple);border-color:var(--lt-accent-purple);color:var(--lt-pearl)}
 .account-avatar[data-accent="orange"],.account-initial[data-accent="orange"]{background:var(--lt-accent-orange);border-color:var(--lt-accent-orange);color:var(--lt-pearl)}
 .account-avatar[data-accent="teal"],.account-initial[data-accent="teal"]{background:var(--lt-accent-teal);border-color:var(--lt-accent-teal);color:var(--lt-pearl)}
-.settings-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
-.settings-actions :is(button,#settings-ops-open){min-height:44px;padding:10px 14px;border:1px solid rgba(255,255,255,.18);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04)}
-#settings-ops-open{display:inline-flex;align-items:center}
-/* 설정 창 맨 아래 처리방침·약관 링크: 하단 작은 링크와 같은 글자 크기, 누름 영역 44px. #1982: 하단 링크의 불투명도 .75 가 섞여 정원 3.33:1이었다 — 불투명하게 두고 흐린 글자 역할색을 쓴다. */
-.settings-policy .policy-link{min-height:44px;display:inline-flex;align-items:center;font-size:14px;opacity:1;color:var(--lt-role-text-muted)}
-/* #1982: 탈퇴 안내 글은 낱말 가운데서 줄바꿈하지 않는다(390 폭에서 "끊고 탈|퇴를"처럼 끊기던 것). */
-#account-confirm-hint,#account-delete-status{word-break:keep-all}
-/* #2033: 1440 에서 확인 문구 입력칸이 안내 글 끝에 붙어 있었다. 입력칸을 아랫줄로 내리고, 설정 줄이 위아래로 쌓일 때(row-gap)와 같은 6px만 띄운다. */
-#account-confirm{display:block;margin-top:6px}
-.settings-group details{margin-top:14px}
-.settings-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--lt-line)}
-.settings-row:first-of-type{border-top:0}
-.settings-label{flex:0 0 auto;min-width:72px;font-size:13px;color:var(--lt-muted)}
-#account-settings-handle .settings-handle-current{font-size:13px;color:var(--lt-gold);overflow-wrap:anywhere}
 .settings-handle-suggestions button{min-height:44px;overflow-wrap:anywhere}
 .settings-choice{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
 .settings-choice button{min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
@@ -440,7 +316,6 @@ html[data-lt-theme=garden] .settings-more-fold>summary:hover{color:var(--lt-ink)
    화면을 옮기는 탭은 '금테 한 줄'(머리줄 탭·둘러보기 탭) — 두 벌만 쓴다. */
 .settings-choice button[aria-checked="true"],.settings-choice button[aria-pressed="true"],#tree-cover-method .cover-method-option:has(input:checked),.lt-toolbar-picker .tree-item[aria-checked=true],.lt-toolbar-picker[data-lt-opened-by=mouse] .tree-item[aria-checked=true]:focus-visible:not(:hover){background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary);border-radius:var(--lt-r-pill)}
 /* 이슈 465 2: 움직임 켬/끔 스위치(role=switch) — 상태 글자가 보이는 한 칸. */
-.settings-choice button[role=switch]{min-width:76px;justify-content:center}
 
 #tree-cover-moment-box{margin:12px 0 0}
 #tree-cover-moment-box[hidden]{display:none}
@@ -648,8 +523,6 @@ html[data-lt-theme=garden] #cleanup-panel input:not([type=checkbox]),html[data-l
 nav #record-menu{min-height:40px;font-size:14px;letter-spacing:0;margin-left:0;padding:0 12px;border:1px solid var(--lt-line);border-left:0;border-radius:var(--lt-r-pill);background:var(--lt-glass)}
 @media(max-width:780px){nav #record-menu{font-size:14px}}
 nav .tree-frame{scroll-snap-align:center}
-/* 2026-11-11 407번: 둘러보기 패널의 닫기 버튼이 맨 위 메뉴의 계정 버튼과 겹치지 않게 맨 위 메뉴 아래로 내린다. */
-#community-panel .community-top{padding-top:44px}
 .tree-popover{position:absolute;top:calc(100% + 8px);left:0;z-index:50;min-width:340px;max-height:min(72vh,560px);overflow:hidden;padding:8px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-glass-strong);box-shadow:0 18px 50px #0009;display:grid;gap:3px}
 .tree-popover[hidden]{display:none}
 /* #1028 데스크탑: 메뉴 전체 대신 트리 목록 칸만 스크롤한다. 줄 7개(52px+3px 간격)=382px가 기본이고,
@@ -686,12 +559,7 @@ nav .tree-frame{scroll-snap-align:center}
 .tree-foot .tree-danger:hover,.tree-foot .tree-danger:focus-visible{background:rgba(200,110,121,.12)}
 .tree-foot button{min-height:44px;text-align:left;border:0;border-radius:10px;background:none;color:var(--lt-pearl);padding:0 9px;font-size:13px}
 .tree-foot button:hover,.tree-foot button:focus-visible{background:rgba(255,255,255,.07)}
-.account-head{display:flex;align-items:center;gap:10px;padding:6px 6px 10px;border-bottom:1px solid var(--lt-line)}
 .account-initial{width:40px;height:40px;flex:0 0 auto;border-radius:50%;display:grid;place-items:center;background:rgba(200,110,121,.16);border:1px solid var(--lt-gold-line);color:var(--lt-gold-label);font-weight:800}
-.account-head strong{display:block;font-size:13px}
-/* 이슈 368: 계정 메뉴 맨 위는 이메일 전체(자기 계정 메뉴는 가리지 않는다). */
-.account-identity{min-width:0}
-#account-email{display:block;font-size:13px;font-weight:600;color:var(--lt-pearl);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 #share-menu{display:none}
 #header-overflow{display:none}
 #header-overflow.is-open{--lt-fold-top:64px;display:grid;align-content:start;grid-auto-rows:max-content;position:fixed;top:var(--lt-fold-top);right:16px;z-index:70;max-height:calc(100dvh - var(--lt-fold-top) - 8px - env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;padding:8px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage-2);box-shadow:0 18px 50px #0009}
@@ -814,12 +682,8 @@ html[data-lt-theme=garden] .home-links .feedback-link:hover{color:var(--lt-ink)}
 }
 /* #1026: font swap에도 네 하단 링크가 2×2 고정 칸을 떠나지 않도록 배치한다. */
 @media(min-width:521px) and (max-width:650px), (min-width:521px) and (max-width:900px) and (max-height:520px){
- body.home-screen .home-links>.feedback-link:nth-child(n){width:auto;min-width:44px}
 }
 @media(max-width:520px){
- body.home-screen .home-links{flex-wrap:nowrap;align-self:flex-start;width:min(296px,calc(100vw - 94px));max-width:none;height:44px;margin-left:0;align-content:center;column-gap:10px;row-gap:0}
- body.home-screen .home-links a.feedback-link{display:inline-flex}
- body.home-screen .home-links .feedback-link{flex:0 0 auto;min-width:0;height:44px;min-height:44px;padding:2px 4px;font-size:13px;letter-spacing:0;white-space:nowrap;overflow:visible}
  /* 계정 글꼴 폭이 달라져도 오른쪽 단추가 수평으로 이동하지 않는다. */
  .app-header .account-slot{flex:0 0 56px;width:56px;justify-content:center}
 }
@@ -856,7 +720,7 @@ body.lt-journey .updates-card{display:none}
  body.lt-fab-ok[data-fab-lift="board"] .updates-card{bottom:calc(132px + env(safe-area-inset-bottom))}
  body.lt-fab-ok[data-fab-lift="network"] .updates-card{bottom:calc(224px + env(safe-area-inset-bottom))}}
 /* #1473: ??? ?? ? ????? ? ?? ?? ?? ?? ? ? ?? ??. */
-@media(min-width:781px) and (max-width:900px) and (max-height:520px){body.home-screen .updates-card{bottom:calc(max(10px,env(safe-area-inset-bottom)) + 56px)}}
+@media(min-width:781px) and (max-width:900px) and (max-height:520px){}
  @media(max-width:520px){.updates-card-actions{margin-left:auto}.updates-card-actions button{position:relative;min-height:38px}.updates-card-actions button:last-child{min-width:38px}.updates-card-actions button::after{content:'';position:absolute;inset:-4px}.updates-card{padding:3px 3px 3px 12px;gap:8px;bottom:calc(max(10px, env(safe-area-inset-bottom)) + 66px)}body.lt-fab-ok .updates-card{bottom:calc(76px + env(safe-area-inset-bottom))}.updates-card-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 /* 창(모달·패널)이 열려 있으면 아래 고정 요소는 모두 숨는다 — 닫으면 저절로 돌아온다(의견 #26 점검). */
 body.lt-viewer-open .updates-card,body.lt-viewer-open .home-links,body.lt-viewer-open #toast,
@@ -867,7 +731,7 @@ body.lt-book-lightbox-open .home-links,body.lt-book-lightbox-open .updates-card{
 /* #1497 5번: 화면 안 크게 보기(.lt-lightbox — 책·서재 최근 순간)가 열린 동안에는 휴대폰 ＋ 단추·알림도 창 위에 뜨지 않게 숨긴다(창이 맨 위). 닫으면 돌아온다. */
 body.lt-book-lightbox-open #mobile-add,body.lt-book-lightbox-open #toast{display:none}
 /* #1284: 아래 링크가 본문 흐름으로 내려간 첫 화면에서는 새 소식 띠를 숫자판 위로 올린다. */
-@media(max-width:520px) and (min-height:841px){body.home-screen[data-member="in"] .updates-card,body.home-screen[data-member="in"].lt-fab-ok .updates-card{bottom:calc(132px + env(safe-area-inset-bottom))}}
+@media(max-width:520px) and (min-height:841px){}
 /* 짧은 알림은 창 밖에 둔다. 셸 창이 열려 있어도 로고·상단 메뉴를 덮지 않게 머리글 바로 아래 띠에 둔다(#1175). */
 body:has(dialog[open]) #toast{top:calc(68px + env(safe-area-inset-top));bottom:auto;left:14px;transform:none;max-width:calc(100% - 88px)}
 /* 780 이하는 머리글이 낮아진다 — 같은 띠에서 머리글 바로 아래에 붙인다(#1175). */
@@ -988,45 +852,12 @@ html[data-lt-theme=garden] #my-news-error{color:var(--lt-rose-text)}
 .feedback-myposts{min-height:32px;padding:4px 12px;border-radius:var(--lt-r-pill);border:1px solid var(--lt-gold-line);background:rgba(255,230,166,.08);color:var(--lt-gold);font-size:13px}
 .feedback-myposts:hover{background:rgba(255,230,166,.16)}
 .feedback-myposts:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px;border-radius:var(--lt-r-pill)}
-
-/* 이슈 538 공개가 기본: 공유 창의 공개 상태 표시와 Plus 잠금, 설정의 현재값 표시 */
-.share-visibility{margin:12px 0;padding:12px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-card)}
-/* 소개 스위치(261116 2차 지적): 상태 문장은 위 한 줄, 스위치는 그 아래 큰 누름(44px) — 켜짐은 강조색·꺼짐은 테두리.
-   공유 판 문장은 단어 중간에서 줄바꿈하지 않는다(keep-all). */
-
-.share-visibility-row-2{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 0;border-top:1px solid var(--lt-line)}
-.share-visibility-row-2:first-of-type{border-top:0}
-.share-visibility-row-2>span{flex:0 0 auto;min-width:72px;font-size:13px;color:var(--lt-muted)}
-/* #1495: 둘러보기 소개는 공유 판 공개 설정의 첫 줄 — 이름을 본문색으로 세우고, 바로 아래 설명(이름·아이디·이메일 안 보임)을 둔다. */
-.share-discover-row>span{color:var(--lt-pearl);font-weight:700}
-.share-discover-note{margin:0 0 8px;font-size:13px;line-height:1.6;color:var(--lt-muted)}
-
-#share-panel p{word-break:keep-all}
-/* 공유 제목과 선택 상자 사이를 위 입력 칸과 같은 간격으로 띄운다. */
-#share-form > label{display:block}
-#share-form > label + label{margin-top:12px}
-#share-form > label > select{display:block;margin-top:8px}
-/* #987: 공유 단계부터 주소 목록까지 한 폭으로 모으고, 정원에서도 경계를 알아볼 수 있게 한다. */
-#share-panel > *{max-width:960px;margin-inline:auto}
-@media(min-width:900px){#share-panel{align-content:safe center}}
-html[data-lt-theme=garden] #share-form select,html[data-lt-theme=garden] #share-preview,html[data-lt-theme=garden] #share-panel .share-item-actions button{background:var(--lt-paper);border-color:var(--lt-rose-ink);color:var(--lt-rose-ink)}
 /* #987: 이름 길이와 상관없이 공개·비공개 단추를 같은 열에 둔다. */
-.settings-viewer-hide-list{max-width:600px}
 .settings-viewer-hide-list .settings-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
 .settings-viewer-hide-list .settings-label{min-width:0;overflow-wrap:anywhere}
 .settings-viewer-hide-list .settings-choice{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
-#account-settings-viewer-hide :is(.settings-choice button,#settings-viewer-hide-clear),#account-settings-blocked :is(.settings-choice button){
-  min-width:88px;min-height:44px;padding:0 10px;font-size:13px;
-  border:1px solid var(--lt-role-input-border);border-radius:9px;
-  background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);
-}
 @media(max-width:520px){.settings-viewer-hide-list .settings-row{grid-template-columns:minmax(0,1fr);gap:8px}.settings-viewer-hide-list .settings-choice{justify-content:flex-start}}
 .settings-viewer-hide-when{color:var(--lt-role-text-muted);font-size:12px;margin-left:6px}
-.settings-tree-visibility-list{max-width:600px}
-.settings-tree-visibility-list .settings-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
-.settings-tree-visibility-list .settings-label{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.settings-tree-visibility-list .settings-choice{flex-wrap:nowrap}
-.settings-tree-visibility-list .settings-choice button{width:72px;min-width:72px;min-height:44px;padding-inline:6px}
 
 .settings-choice .settings-current{display:inline-flex;align-items:center;min-height:34px;padding:0 12px;border:1px solid var(--lt-primary);border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink);font-size:13px}
 .settings-choice button[aria-disabled="true"]{opacity:.6}
@@ -1083,8 +914,6 @@ html[data-lt-theme=garden] .myposts-status[data-status=reviewing]{color:var(--lt
 /* 이슈 611 4번: 내 의견 — 새 답글 숫자·덧붙이기·새 소식 링크. */
 .account-menu-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;margin-left:8px;padding:0 6px;border-radius:var(--lt-r-pill);background:var(--lt-rose);color:var(--lt-stage);font-size:12px;font-weight:700;vertical-align:2px}
 .account-menu-count[hidden]{display:none}
-/* 이슈 644 2번: 계정 메뉴 항목의 새 소식 점 — 아바타 점(.account-avatar.has-dot)과 같은 색·비슷한 크기 */
-.account-popover button.has-dot::before{content:'';display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--lt-rose);vertical-align:1px}
 /* 이슈 644 3번: 충돌 떠 — 주 단추 하나를 강조하고, 덮어쓰기·백업은 '자세히' 아래 줄에 둔다 */
 #save-actions button.primary{background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary)}
 .save-extra{display:flex;gap:6px;flex-wrap:wrap;flex-basis:100%;align-items:center}
@@ -1127,23 +956,10 @@ html[data-lt-theme=garden] .myposts-status[data-status=reviewing]{color:var(--lt
 /* 열린 더보기 메뉴는 0폭 자리 규칙에서 빼내 실제 크기로 누를 수 있게 한다 — 헤더보다 위에 뜬다. */
 .app-header>#header-overflow.is-open{width:min(360px,calc(100vw - 20px));height:auto;padding:8px;border:1px solid var(--lt-line);overflow:auto;z-index:70}
 @media(max-width:780px){.app-header>#header-overflow.is-open{width:auto}}
-
-/* Issue 784: discovery is a cover-first grid; controls stay in one compact toolbar. */
-#community-panel{background:var(--lt-stage);background-image:none;color:var(--lt-pearl);overflow-y:auto;overscroll-behavior:contain}
-#community-panel::backdrop{background:color-mix(in srgb,var(--lt-stage) 74%,transparent)}
 /* #1092: 둘러보기는 겹쳐 뜨는 창이 아니라 화면이다 — 상단 메뉴 위의 ×는 없애고, 화면 뒤의 iframe·빈 화면도 남지 않게 숨긴다
    (body.community-screen은 shell/community-screen.mjs가 붙인다). 비모달로 열리므로 뒤 덮개가 없어 상단 메뉴는 흐려지지 않고,
    위치는 data-lt-panel="full" 규칙(맨 위 메뉴 아래 내용 자리)을 그대로 쓴다. */
-#community-panel [data-close="community-panel"]{display:none}
 body.community-screen #stage>iframe,body.community-screen #empty{display:none}
-#community-panel .community-top{max-width:1500px;margin:0 auto 8px;padding-top:26px}
-#community-panel .panel-heading{max-width:1500px;margin:0 auto 12px}
-#community-panel .panel-note{max-width:1500px;margin:0 auto 18px;color:var(--lt-pearl)}
-#community-panel .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-#community-panel .community-toolbar{max-width:1500px;margin:0 auto 12px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center}
-#community-panel #community-query,#community-panel #community-sort{min-width:0;min-height:46px;padding:10px 14px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font-size:14px}
-#community-panel #community-query::placeholder{color:var(--lt-role-text-muted);opacity:1}
-#community-panel #community-sort{min-width:104px;cursor:pointer}
 /* #1942: 둘러보기 탭은 전용 스타일을 받기 전부터 머리줄 탭과 같은 색과 테두리를 쓴다. */
 .community-tabs button{min-width:88px;min-height:44px;padding:0 18px;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);font:inherit;font-size:14px;cursor:pointer}
 #community-panel:has(#community-tab-trees) .community-tabs button[role=tab][aria-selected="true"]{border-color:var(--lt-gold);background:transparent;color:var(--lt-gold);box-shadow:none;font-weight:600}
@@ -1270,10 +1086,7 @@ body>#community-preview::backdrop{background:var(--lt-stage);backdrop-filter:non
 /* The existing subject, summary and muted palette wins over the generic preview paragraph color. */
 #community-panel #community-preview .community-subject{color:#d7a8ba}
 #community-panel #community-preview .community-muted{color:var(--lt-muted-paper)}
-@media(max-width:900px){#community-panel #community-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}}
-@media(max-width:780px){#community-panel{padding:14px 14px 28px}#community-panel .community-top{padding-top:20px}#community-panel .community-toolbar{grid-template-columns:minmax(0,1fr) auto;gap:8px}#community-panel #community-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#community-panel .community-card-title{margin:10px 10px 0;font-size:15px}#community-panel .community-card-moment{margin:4px 10px 0;font-size:13px}#community-panel .community-card-meta{margin:6px 10px 11px;font-size:12px}}
 @media(max-width:600px){#community-preview{inset:auto 0 0;transform:none;margin:0;width:100%;max-width:100vw;max-height:88dvh;padding-bottom:calc(12px + env(safe-area-inset-bottom));border-radius:var(--lt-r-panel) var(--lt-r-panel) 0 0}#community-preview>.community-cover{aspect-ratio:1.55;max-height:22dvh}#community-preview .community-preview-body{padding:12px 16px 16px;gap:7px}#community-preview .community-preview-body h3{font-size:21px}#community-preview .community-more-panel{min-width:min(360px,calc(100vw - 40px))}}
-@media(prefers-reduced-motion:reduce){#community-panel .community-card{transition:none}}
 /* 2026-11-17 대표 결정: 트리 0개 계정의 서재 빈 상태는 '+ 새 트리' 빈 책과 같은 점선 모양으로 둔다. */
 #empty[data-empty-view=shelf] .empty-tree-art,#empty[data-empty-failed] .empty-tree-art{display:none}
 #empty[data-empty-failed] h1,#empty[data-empty-failed] p{word-break:keep-all}
@@ -1485,8 +1298,6 @@ body[data-record-source=share][data-fab-lift=book] #toast[data-visitor-intro]:no
 }
 body[data-record-source=share][data-fab-lift=book].lt-book-lightbox-open #toast[data-visitor-intro]{display:none}
 
-@media(max-width:780px){#community-panel .community-card-owner{margin:3px 10px 0;font-size:12px}}
-
 #community-preview .community-preview-start-help{margin:6px 0 12px;color:var(--lt-ink);font-size:12px;line-height:1.5}
 
 /* #1362: 휴대폰에서만 선택 탭을 채운다(넓은 화면의 기존 모양은 그대로). */
@@ -1621,7 +1432,6 @@ body.lt-header-visitor #toast[data-visitor-intro]{display:none}
 @media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){
  html .app-header .header-actions,html[data-lt-auth-phase=pending][data-lt-auth-hint=in] .app-header .header-actions{display:flex;gap:8px}
  html .app-header .header-actions>.account-slot,html body .app-header .header-actions>#write-menu{display:none}
- body.home-screen #stage>iframe{height:calc(100% - env(safe-area-inset-bottom))}
 }
 @media(min-width:781px) and (max-width:1000px) and (max-height:520px) and (orientation:landscape){
  .app-header>#header-overflow.is-open{width:min(520px,calc(100vw - 32px))}
@@ -1761,56 +1571,31 @@ html[data-lt-theme=garden] #cleanup-target-empty{border-color:var(--lt-line-pape
 }
 
 /* #1571: 첫 화면 아래 조작줄은 궤도 위에 겹치지 않고 자체 공간을 쓴다. */
-body.home-screen .home-links{
- position:fixed;left:16px;bottom:max(10px,env(safe-area-inset-bottom));
- z-index:24;gap:10px;margin:0;
-}
-body.home-screen .updates-card:not([hidden]){
- position:fixed;right:16px;bottom:62px;
- width:max-content;max-width:min(420px,calc(100% - 32px));margin:0;
-}
 @media(max-width:650px), (max-height:520px){
- body.home-screen .home-links{position:fixed;left:50%;right:auto;top:auto;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);margin:0;align-self:auto}
 }
-@media(max-width:650px){body.home-screen .home-links{translate:0 3px}}
+@media(max-width:650px){}
 @media(max-width:780px){
- body.home-screen .updates-card:not([hidden]){
-  left:16px;right:auto;bottom:calc(62px + env(safe-area-inset-bottom));width:calc(100% - 32px);max-width:420px;margin:0;
- }
 }
 /* #1826: 짧은 가로 화면은 알림 띠가 기록을 가린다. #1885: 브라우저 띠가 있는 짧은 휴대폰 세로 화면에서도 숫자 줄을 가리지 않는다.
    결정(대표 확인): 높이 500 이하 가로 화면은 알림 카드를 띄우지 않는다. 카드 틀·글·닫기 단추를 숨기고 '보기' 단추만 남긴다.
    '보기'는 기존 새 소식 창(openUpdates → updates-panel)을 연다. */
 @media(max-height:500px), (max-width:520px) and (max-height:840px){
- body.home-screen .updates-card:not([hidden]){
-  top:76px;bottom:auto;left:auto;right:16px;
-  width:auto;max-width:none;padding:0;gap:0;
-  background:none;border-color:transparent;box-shadow:none;
- }
- body.home-screen .updates-card-text,
- body.home-screen .updates-card-actions button:last-child{display:none}
 }
 /* #1951: 휴대폰 세로(폭 520 이하·높이 840 이하)에서 '보기'가 top:76px 로 위쪽 사진 띠에 걸렸다(390×740·360×800).
    머리줄 가운데 빈 자리(브랜드와 테마·메뉴 단추 사이)로 올린다. 머리줄 안이라 그 아래 프레임의 사진 띠와 겹칠 수 없고,
    사진 띠 크기는 그대로다. 오른쪽 120px = 메뉴 44 + 테마 44 + 사이·바깥 여백. 높이 38px 은 머리줄(57px) 가운데에 놓인다. */
 @media(max-width:520px) and (max-height:840px){
-  body.home-screen .updates-card:not([hidden]){top:9px;right:120px}
 }
 @media(max-width:520px){
  /* #1761: ＋ 단추와 겹치지 않게 좁은 화면의 간격·여백을 조금 줄이고, 누름 폭은 44px로 지킨다. */
- body.home-screen .home-links{gap:8px}
- body.home-screen .home-links .feedback-link{padding-inline:0;min-width:44px}
 }
 /* 첫 화면에서 쓰는 전체 로고를 휴대폰 공통 머리줄에 둔다. */
 @media(max-width:780px){.app-header .brand-word{display:inline-flex;align-items:center}}
 @media(max-width:390px){
- body.home-screen .app-header{--lt-head-outer:16px;padding-inline:16px}
 }
 
 /* #1571: 회원의 오래된 바닥 132px 규칙이 새 상대 배치를 끌어올리지 않게 한다. */
 @media(max-width:520px) and (min-height:841px){
- body.home-screen.lt-fab-ok[data-member="in"] .updates-card:not([hidden]){bottom:calc(62px + env(safe-area-inset-bottom))}
- body.home-screen.lt-fab-ok:not(.home-existing) .updates-card:not([hidden]){bottom:calc(76px + env(safe-area-inset-bottom))}
 }
 
 /* #1571: 알림 단추는 원래 38px 외형과 안쪽 여백을 유지한다.
@@ -1824,22 +1609,14 @@ body.home-screen .updates-card:not([hidden]){
 /* #1581: 넓은 화면의 설정과 새 소식은 기존 패널 색을 사용해 내용 영역을 구분한다. */
 @media(min-width:900px){
   .account-settings-surface,.updates-surface{box-sizing:border-box;padding:24px;background:var(--lt-stage-2);border:1px solid var(--lt-line);border-radius:var(--lt-r-card);box-shadow:0 12px 30px #0002}
-  .account-settings-surface{margin-inline:-24px}
   /* #1942 15번: 탭을 바꿔도 창 자리·크기가 같다 — 내용이 짧은 탭도 창 높이를 다 쓰고(탭 목록이 위아래로 옮겨 가지 않음), 긴 탭은 지금처럼 창이 굴린다. */
-  .account-settings-surface{min-height:100%;display:flex;flex-direction:column}
-  .account-settings-surface>.settings-layout{flex:1 0 auto}
   .updates-surface{max-width:1010px;margin-inline:auto}
 }
-.account-popover{max-height:calc(100dvh - 88px - env(safe-area-inset-bottom,0px));overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;align-content:start;grid-auto-rows:max-content}
 #empty-share-home[hidden]{display:none}
 
 /* #1583: 첫 순간 안내는 첫 화면에서 유지하되 공개 카드를 덮는 둘러보기에서는 숨긴다.
    다른 성공·오류 안내는 숨기지 않는다. */
 body.community-screen #toast[data-lt-first-moment-intro]{display:none}
-/* #1583: programmatic focus의 기본 검은 외곽선을 테마 강조색으로 대체.
-   키보드로 접근한 경우 초점 표시는 계속 유지한다. */
-#community-panel:focus{outline:none}
-#community-panel:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
 
 /* #2078: 공통 모달 뒤 덮개를 사용한다. */
 
@@ -1862,133 +1639,10 @@ body:not(.home-screen):is([data-fab-lift=shelf],[data-fab-lift=tree],[data-fab-l
 html[data-lt-theme=garden] #account-updates.has-dot::before,
 html[data-lt-theme=garden] #header-overflow .lt-updates-entry.has-dot::after,
 html[data-lt-theme=garden] #mobile-more.has-updates-dot::after{background:var(--lt-rose-ink)}
-
-/* #1636: 설정 줄은 이름 칸과 선택칸이 하나의 기준선/폭을 공유한다.
-   색 견본은 같은 크기의 누름 칸 안에 원형 색상을 남긴다. */
-#account-settings .settings-page{
-  --lt-settings-name-width:168px;
-  /* #1660: 가장 긴 선택지의 굵은 글자+양쪽 여백 114.9px를 넘는 최소 안정 폭. */
-  --lt-settings-choice-width:116px;
-}
-#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row){
-  display:grid;
-  grid-template-columns:var(--lt-settings-name-width) minmax(0,1fr);
-  column-gap:10px;
-  row-gap:6px;
-  align-items:center;
-}
-#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-label{
-  box-sizing:border-box;
-  min-width:0;
-  width:100%;
-  overflow-wrap:break-word;
-}
-#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice{
-  display:grid;
-  grid-template-columns:repeat(auto-fit,var(--lt-settings-choice-width));
-  align-items:center;
-  justify-content:start;
-  gap:6px;
-  min-width:0;
-}
-#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button{
-  box-sizing:border-box;
-  display:inline-flex;
-  justify-content:center;
-  align-items:center;
-  width:var(--lt-settings-choice-width);
-  min-width:var(--lt-settings-choice-width);
-  max-width:var(--lt-settings-choice-width);
-  min-height:44px;
-  padding:0 8px;
-  font-size:13px;
-  font-weight:400;
-  line-height:1.3;
-  white-space:nowrap;
-  text-align:center;
-}
-#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button:not([role=switch]):not([data-accent-color])[aria-checked=true],
-#account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice > button:not([role=switch]):not([data-accent-color])[aria-pressed=true]{
-  font-weight:700;
-}
 /* 기존 색상 견본 계약(#987)은 둥근 44px 버튼·모바일 한 줄 4개를 유지한다. */
-#account-settings .settings-page .settings-row > #profile-color{
-  display:flex;flex-wrap:wrap;align-items:center;gap:6px;
-}
-#account-settings .settings-page #profile-color button{
-  box-sizing:border-box;display:inline-flex;flex:0 0 44px;
-  width:44px;min-width:44px;max-width:44px;
-  height:44px;min-height:44px;max-height:44px;
-  padding:0;border-radius:50%;
-}
-@media(max-width:780px){
-  #account-settings .settings-page .settings-row > #profile-color{
-    display:grid;grid-template-columns:repeat(4,44px);
-  }
-}
-/* #1636: 움직임은 일반 선택 단추가 아닌 명시적인 켬/끔 스위치이다.
-   role=switch / aria-checked는 기존 설정 코드가 관리한다. */
-#account-settings #settings-motion,
-#account-settings #settings-motion[aria-checked=true]{
-  position:relative;
-  justify-content:flex-end;
-  padding:0 15px 0 63px;
-  border-color:var(--lt-line);
-  background:rgba(255,255,255,.04);
-  color:var(--lt-pearl);
-}
-#account-settings #settings-motion::before{
-  content:"";
-  position:absolute;
-  left:12px;
-  top:10px;
-  box-sizing:border-box;
-  width:42px;
-  height:22px;
-  border-radius:999px;
-  background:var(--lt-muted);
-}
-#account-settings #settings-motion::after{
-  content:"";
-  position:absolute;
-  left:15px;
-  top:13px;
-  box-sizing:border-box;
-  width:16px;
-  height:16px;
-  border-radius:50%;
-  background:var(--lt-pearl);
-  transition:left .15s ease;
-}
-#account-settings #settings-motion[aria-checked=true]::before{background:var(--lt-primary)}
-#account-settings #settings-motion[aria-checked=true]::after{left:35px;background:var(--lt-primary-ink)}
-#account-settings #settings-motion:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
-
-@media(max-width:780px){
-  #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row){
-    grid-template-columns:minmax(0,1fr);
-    align-items:start;
-  }
-  #account-settings .settings-page .settings-row:not(.settings-tree-visibility-list .settings-row):not(.settings-viewer-hide-list .settings-row) > .settings-choice{
-    grid-column:1;
-  }
-}
-
-/* #1858: 설정 줄과 바로 뒤의 짧은 설명을 .settings-item 한 칸으로 묶는다.
-   좁은 폭(1900px 미만)에서는 이 칸이 상자를 만들지 않아(display:contents) 줄과 설명이 예전과 똑같이 위아래로 놓인다.
-   .settings-row:first-of-type 이 '부모의 첫 div'를 기준으로 윗선을 지우므로, 묶인 줄은 묶음 칸이 부모의 첫 div일 때만 윗선이 없다. */
-.settings-item{display:contents}
-.settings-item>.settings-row:first-of-type{border-top:1px solid var(--lt-line)}
-.settings-item:first-of-type>.settings-row:first-of-type{border-top:0}
 /* 창 안 폭이 충분한 넓은 화면(1900px 이상: 설정 본문 폭 약 750px 이상)에서는 짧은 설명을 같은 줄 오른쪽 칸(약 220~260px)에 둔다.
    줄 칸은 이름 칸(168px)+선택 칸이 단추 셋(360px)이 한 줄에 들어가는 538px 아래로 줄지 않고, 선택 칸의 시작선은 설명이 없는 줄과 같다.
    윗선은 줄 대신 묶음 칸이 그어 설명 칸 위까지 이어진다. */
-@media(min-width:1900px){
-  .settings-item{display:grid;grid-template-columns:minmax(538px,1fr) minmax(200px,260px);column-gap:10px;align-items:center;border-top:1px solid var(--lt-line)}
-  .settings-item:first-of-type{border-top:0}
-  .settings-item>.settings-row:first-of-type{border-top:0}
-  .settings-item>.panel-note{margin:0;line-height:1.6}
-}
 
 .notice-banner{position:fixed;left:0;right:0;top:var(--lt-stage-top,65px);z-index:6;display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 14px;border-bottom:1px solid var(--lt-gold-line);background:var(--lt-stage);color:var(--lt-pearl);font-size:13px;line-height:1.5}
 .notice-banner[hidden],[hidden].notice-banner-link,[hidden].notice-banner-close{display:none}
@@ -2010,8 +1664,7 @@ html[data-lt-theme=garden] .notice-banner{background:var(--lt-paper);color:var(-
 @media(max-width:520px){.notice-banner{padding-inline:10px}.notice-banner-link{padding:0 9px;font-size:12px}#notices-panel .notices-surface{padding-inline:16px}.notice-item-date{display:none}}
 /* #1800: 높이 500 이하 가로 화면은 #1826으로 새 소식 '보기' 단추만 우측 위에 산다. 띠의 닫기·링크 단추가 그 단추 아래 깔려 눌 수 없었다(844×390 실측: 닫기 겹침 1517px²). '보기' 단추(오른쪽 16px + 카드 54.5px)와 겹치지 않는 폭만큼 띠의 오른쪽 여백을 비워 띠 단추를 왼쪽으로 옮긴다. #1826의 단추 자리는 그대로 둔다. */
 @media(max-height:500px){.notice-banner{padding-right:80px}}
-body.home-screen .home-links #notices-link{min-width:0}
-@media(max-width:520px){body.home-screen.lt-fab-ok .home-links{left:12px;transform:none}}
+@media(max-width:520px){}
 
 /* #1782: 새 버전 안내의 작은 닫기·보기 단추와 모바일 로고의 누름 영역만 넓힌다. */
 #updates-card button{position:relative}
@@ -2045,15 +1698,13 @@ html[data-lt-theme=garden] #community-panel .moments-menu-button{
 
 /* #1893: 짧은 회원 첫 화면에서는 숫자판 아래 브라우저 띠 여유를 남긴다. */
 @media(max-width:650px) and (max-height:840px) and (orientation:portrait){
- body.home-screen.home-existing[data-member="in"] #stage{--lt-home-count-inset:54px}
 }
 /* 세로로 긴 화면의 회원 알림 카드는 숫자판 아래에 둔다. */
 @media(max-width:780px) and (min-height:841px){
- body.home-screen.home-existing[data-member="in"] .updates-card:not([hidden]){bottom:calc(10px + env(safe-area-inset-bottom))}
 }
 /* #1887: 휴대폰 순간 목록이 열릴 때만 창을 화면 맨 위에 붙이고, 뒤쪽 머리줄은 잠시 숨긴다. 목록을 닫으면 원래대로 돌아간다.
    짧은 회원 첫 화면의 숫자판 아래 여유(#1893)도 목록이 화면을 덮는 동안은 두지 않는다 — 두면 창 아래에 빈 띠가 남는다. */
-@media(max-width:650px){body.lt-moment-index-open .app-header{visibility:hidden;pointer-events:none}body.lt-moment-index-open #stage{position:fixed;inset:0;width:100%;height:100dvh;min-height:0;z-index:80}body.home-screen.home-existing[data-member="in"].lt-moment-index-open #stage{--lt-home-count-inset:0px}}
+@media(max-width:650px){body.lt-moment-index-open .app-header{visibility:hidden;pointer-events:none}body.lt-moment-index-open #stage{position:fixed;inset:0;width:100%;height:100dvh;min-height:0;z-index:80}}
 
 /* #1443 2단계 방문하기 모드 — 머리줄 아래 44px 읽기 전용 방문 띠(영상/트리 위에는 올리지 않는다). */
 #owner-visit-band{position:fixed;top:var(--lt-stage-top,65px);left:0;right:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;background:var(--lt-role-bg);border-bottom:1px solid var(--lt-line);color:var(--lt-role-text-strong);z-index:4;font-size:12px}

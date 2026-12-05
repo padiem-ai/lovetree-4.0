@@ -8,10 +8,13 @@ import {readViewPreference,writeViewPreference} from './view-preference-cache.mj
 import {HOME_CARD_MODES} from '../domain.mjs';
 import {isVisitMode} from '../visit-mode.mjs';
 import {memberPrefs} from '../member-session.mjs';
+// #2194: 설정 창의 화면 전용 모양은 창을 열 때 붙인다(main에서 온 델타).
+import {lazyPanelStyle} from './lazy-panel.mjs';
 export function createSettingsDialog({deps, boot}){
 const { $, notify, setTitleDisplay, openLoginStart, links, screenForView, choose, panel, show, frames, frameLoaded, hideFrames, closeAccountMenu, openAccountMenu, renderAccount, updateAccountControls, openAssets, openEditor, sample, backup, clear, startMember, leaveMember, pauseMember, openFallbackShell, writeLocation, load, flowNavigation, closePanels, renderTreeMenu, requestBoardOpen, lastShelfTreeId, shellHeader, shellDialogs,  shareApi, accountApi, myNewsApi, readTheme, writeTheme, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment,  readPageTurn, writePageTurn, readShelfView, frameMessage, displayTreeTitle, accountPresentation, createFeedbackDialog, createFeedbackBoard, mountUpdates, mountMyNews, readWriteTab, writeWriteTab, clearCachedWorkspace, forgetLoginSubject, createWorkspaceApi, paintThemeControls, applyTheme, toggleTheme, paintBookDisplayControls, setShelfView } = deps;
 const { applyAdvanced, readAdvanced, advancedKey, currentDateStyle, currentPageTurn, currentStartPlace, currentNetworkView, currentShareView, currentBoardTheme, applyDateStyleToFrame, applyPageTurnToFrame, applyNetworkViewToFrame, applyBoardThemeToFrame, sendToFrame, mountLists, quickAddTargetMode, quickAddFixedTreeId, QUICK_TARGET_KEY, QUICK_TARGET_TREE_KEY, NETWORK_VIEW_KEY, NETWORK_VIEW_NAMES } = boot;
 const $on=(id,fn)=>{const el=$(id);if(el)el.onclick=fn;};
+const loadSettingsStyle=lazyPanelStyle($('lt-settings-style-source'));
 // #368: 옛 내 기록 창을 여던 입구(읽기 전용 안내·빈 화면)의 공통 행선지. 로그아웃이면 로그인으로 보낸다.
 function openAccountData(intent='first'){
  if(!deps.member?.snapshot().owned){openLoginStart(intent);return;}
@@ -32,6 +35,13 @@ async function openAccountSettings({section=''}={}){
  const withdrawalOnly=section==='withdraw';
  // 로그아웃·공유·예시 상태에서는 설정 입구가 없다(기존 규칙). 여기서도 열지 않는다.
  if(!deps.member?.snapshot().owned&&!withdrawalOnly){notify('로그인한 뒤 설정을 열 수 있어요.');return;}
+ const loadingStyle=loadSettingsStyle();
+ if(loadingStyle){
+  const hash=location.hash;
+  try{await loadingStyle;}
+  catch{notify('설정 모양을 불러오지 못했어요. 다시 열어 주세요.');return;}
+  if(location.hash!==hash||isVisitMode()||(!withdrawalOnly&&!deps.member?.snapshot().owned))return;
+ }
  for(const[t]of SETTINGS_TABS)if(t!=='settings-tab-account'){const tab=$(t);if(tab)tab.hidden=withdrawalOnly;}
  if(!withdrawalOnly){
  paintSettingsProfile();

@@ -1,3 +1,5 @@
+@import url("./community-explore.css");
+
 /* #784 둘러보기 전용 — 그룹 찾기 창 + 검색 자동완성 후보.
    shell.css에는 넣지 않는다(공통 상단은 다른 레인이 다루는 중).
    여기서 새로 쓰는 색은 --lt-* 토큰으로만 둔다. !important는 쓰지 않는다. */

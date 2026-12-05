@@ -1,0 +1,10 @@
+/* 서재 화면 전용 규칙(#1924): 셸 공통 틀에서 옮겼다 — 서재 잡만 돌리는 스타일이다. */
+@media(max-width:780px){
+ /* 책장의 넘김 화살표(›)는 내용 높이에 따라 붙는다. 화면이 낮을 때만 12px 올린다. */
+ @media(max-width:780px) and (max-height:749px){
+  body.lt-fab-ok[data-fab-lift="shelf"] #mobile-add{--fab-lift:-12px}
+ }
+ @media(max-height:749px){
+  body:is(.lt-fab-ok,.lt-fab-space)[data-fab-lift="shelf"]{--lt-fab-end-space:calc(96px + env(safe-area-inset-bottom))}
+ }
+}

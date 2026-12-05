@@ -14,6 +14,22 @@ export function warmOnIntent(button,load){
   button?.addEventListener?.('focus',warm);
 }
 
+export function lazyPanelStyle(source){
+  const template=source?.content?.firstElementChild;
+  if(!template)return ()=>{};
+  let loaded=false;
+  const load=loadOnce(()=>new Promise((resolve,reject)=>{
+    const link=template.cloneNode();
+    link.onload=()=>{loaded=true;resolve();};
+    link.onerror=()=>{
+      link.remove();
+      reject(new Error(link.href));
+    };
+    source.after(link);
+  }));
+  return ()=>loaded?undefined:load();
+}
+
 export function lazyProxy(load){
  let promise=null,inst=null;
  const init=()=>promise||(promise=Promise.resolve().then(load).then(x=>(inst=x,x)));
