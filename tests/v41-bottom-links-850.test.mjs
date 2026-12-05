@@ -97,6 +97,8 @@ test('#850 하단 링크와 지도·그래프 하단 요소 겹침 0(1440·390)'
 // 공개 감상에서는 링크 줄이 화면 내용과 겹치지 않고(겹침 0), 화면 틀은 화면 끝까지 이어진다.
 const LINK_NAMES = ['새 소식', '의견 보내기', '개인정보 처리방침', '이용약관'];
 const NOTICE_LINK_NAMES = ['새 소식', '공지', '의견 보내기', '개인정보 처리방침', '이용약관'];
+// #2174: 첫 화면 아래 줄에서 의견 보내기를 거두고 계정·휴대폰 메뉴에만 둔다 — 첫 화면에는 네 항목이 남는다.
+const HOME_LINK_NAMES = ['새 소식', '공지', '개인정보 처리방침', '이용약관'];
 test('#1488 바닥 링크: 안쪽 다섯 화면에서 빠지고 계정 메뉴·휴대폰 메뉴에 네 항목, 넓은 첫 화면·공개 감상은 남고 겹침 0', { skip: skip || !REQUIRE ? skip || 'LT_BOTTOM_LINKS_REQUIRE=1 일 때 실행' : false, timeout: 420000 }, async () => {
   const { openShellState, BOX_FN, FRAME_ITEMS_FN, overlapArea, INNER_SCREENS } = await import('./helpers/shell-states.mjs');
   const server = await serve();
@@ -158,7 +160,7 @@ test('#1488 바닥 링크: 안쪽 다섯 화면에서 빠지고 계정 메뉴·�
       try {
         const names = await page.evaluate(() => [...document.querySelectorAll('.home-links .feedback-link')].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map((e) => e.textContent.trim()));
         rows.push({ case: 'home', kind, names });
-        assert.deepEqual(names, NOTICE_LINK_NAMES, kind + ' 첫 화면 바닥 링크 다섯 개');
+        assert.deepEqual(names, HOME_LINK_NAMES, kind + ' 첫 화면 바닥 링크 네 개');
       } finally { await ctx.close(); }
     }
     // 공개 감상: 좁은 화면은 바닥 링크를 접고 넓은 화면은 영역과 안전 여백을 확인한다.
@@ -635,7 +637,7 @@ test('#1761 공통 아래 줄: 네 링크 간격·왼쪽 여백이 위쪽 내용
         };
       });
       const tag = `${width}x${height}/${theme}`;
-      assert.equal(m.rects.length,width===1440?5:0,tag+' 바닥 링크 수');
+      assert.equal(m.rects.length,width===1440?4:0,tag+' 바닥 링크 수');
       if (width !== 390 && height > 520) assert.equal(m.left, m.headerLeft, `${tag}: 아래 줄 왼쪽 여백이 위쪽 내용과 같다 ${JSON.stringify(m)}`);
       assert.deepEqual(new Set(m.gaps.filter(g => g !== null)).size <= 1, true, `${tag}: 같은 줄의 링크 간격이 같다 ${JSON.stringify(m.gaps)}`);
       for (const r of m.rects) {
@@ -674,7 +676,7 @@ test('아래 줄 빈 간격에서 시작한 터치는 공지 띠 유무와 관�
           return { x, y, target: document.elementFromPoint(x, y)?.id, links: links.map(e => ({ name: e.textContent.trim(), height: e.getBoundingClientRect().height })) };
         });
         assert.equal(start.target, width===1440?'stage':'view', `${width}x${height}/${theme}/${banner}: 아래 줄 왼쪽 빈 간격에서 시작한다`);
-        assert.equal(start.links.length,width===1440?5:0);
+        assert.equal(start.links.length,width===1440?4:0);
         assert.ok(start.links.every(link=>link.height>=44),'보이는 링크 누름 높이 44px 이상');
         await page.evaluate(() => {
           const doc = document.getElementById('view').contentDocument;

@@ -263,11 +263,12 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
   const browser = await chromium.launch({ headless: true });
   // #1826 결정(대표 확인): 높이 500 이하 가로 화면은 알림 카드를 띄우지 않고 '보기' 단추만 남긴다.
   // 그래서 844x390의 noticeView는 카드 우측 위 자리(774.5,77)로 바뀌고(카드 글·틀이 없어져 단추가 카드 안 맨 오른쪽에 놓인다),
-  // noticeClose(닫기)는 숨겨져 null이다. 아래 줄의 news·notices·feedback 자리는 공지 링크가 더해져 바뀐 기준이다.
+  // noticeClose(닫기)는 숨겨져 null이다. 아래 줄의 news·notices 자리는 공지 링크가 더해져 바뀐 기준이다.
+  // #2174: 첫 화면 아래 줄의 의견 보내기는 계정·휴대폰 메뉴로 옮겼다 — feedback 자리는 없다.
   const expected = {
     '390x844': { toggle: [278,6,44,44], more: [330,6,44,44], login: null, noticeView: [273.5,740,52.5,38], noticeClose: [332,740,38,38], news: null, notices: null, feedback: null, hero1: [75,341.4,240,44], hero2: [75,403.4,240,44], hero3: [75,553.4,240,44] },
     '844x390': { toggle: [732,9.5,44,44], more: [784,9.5,44,44], login: null, noticeView: [774.5,77,52.5,44], noticeClose: null, news: null, notices: null, feedback: null, hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
-    '1440x900': { toggle: [1232,10,44,44], more: [1380,10,44,44], login: [1296,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], notices: [88.1,846,45.3,44], feedback: [143.4,846,87.4,44], hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
+    '1440x900': { toggle: [1232,10,44,44], more: [1380,10,44,44], login: [1296,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], notices: [88.1,846,45.3,44], feedback: null, hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
   };
   try {
     for (const [width, height] of [[390,844],[844,390],[1440,900]]) for (const theme of ['night','garden']) {

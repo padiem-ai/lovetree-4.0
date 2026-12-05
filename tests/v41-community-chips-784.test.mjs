@@ -945,7 +945,8 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
     const isNarrow=width<800||height===390;
     const links=page.locator('.home-links .feedback-link:visible');
     const footer=await links.count();
-    assert.equal(footer,isNarrow?0:5,label+' 바닥 링크');
+    // #2174: 의견 보내기는 계정·휴대폰 메뉴로 옮겼으므로 아래 줄은 네 개다.
+    assert.equal(footer,isNarrow?0:4,label+' 바닥 링크');
     const contrast=theme==='garden'?await page.evaluate(()=>{
      const rgb=value=>value.match(/[\d.]+/g).map(Number);
      const lum=([r,g,b])=>[r,g,b].map(c=>c/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4).reduce((a,c,i)=>a+c*[.2126,.7152,.0722][i],0);

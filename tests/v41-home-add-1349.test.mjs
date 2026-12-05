@@ -775,7 +775,7 @@ test('#1804 #1803 첫 여정 다섯 단계에서 아래 줄과 본문이 겹치�
             }
             t.diagnostic(JSON.stringify({ width, height, theme, step, maxOverlap, notice: initial.notice, ...(step === 0 ? { restore } : {}) }));
             if (maxOverlap || end.frameBottom > end.footerTop + 1 || end.primaryBottom > end.footerTop + 1 || end.primaryTop < end.frameTop - 1 ||
-                end.footerLeft < 0 || end.footerRight > end.footerWidth || end.links !== (width===1440?5:0) || initial.notice || end.notice) {
+                end.footerLeft < 0 || end.footerRight > end.footerWidth || end.links !== (width===1440?4:0) || initial.notice || end.notice) {
               failures.push({ step, maxOverlap, primaryBottom: end.primaryBottom, frameBottom: end.frameBottom, footerTop: end.footerTop, notice: initial.notice });
             }
             if (step === 1) await frame.locator('#restore-yes').click();
