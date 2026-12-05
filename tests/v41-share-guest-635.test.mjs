@@ -1698,7 +1698,7 @@ test('#2131 공유와 방문 책의 갈림길은 읽기 전용으로 이어지�
             });
             const contrast = result.background.startsWith('rgb(') ? pairContrast(result.foreground, result.background) : null;
             console.log('#2131 ' + label + ' ' + JSON.stringify({ ...result, contrast }));
-            if (mode === 'share' && height > 480 && process.env.LT_SHARE635_CAPTURE_DIR) await shot(page, 'book-branch-' + width + '-' + theme);
+            if (height > 480 && process.env.LT_SHARE635_CAPTURE_DIR) await shot(page, 'book-branch-' + mode + '-' + width + '-' + theme);
             await button.click();
             await frame.locator('#branchModal.open').waitFor({ state: 'visible', timeout: 10000 });
             assert.equal(await frame.locator('#branchChoices [data-branch-target]').count(), 3, label);
