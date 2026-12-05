@@ -180,6 +180,10 @@ html[data-v41-screen] body .lt-continue:is(#playAllBtn,#cinemaBtn,#mapPlayBtn):i
   html[data-v41-screen=shelf] .shelf-controls .search{flex:1 1 230px;min-width:0;max-width:none}
   html[data-v41-screen=shelf] .shelf-controls .search input{box-sizing:border-box;width:100%;padding-right:16px}
   html[data-v41-screen=shelf] .shelf-controls .count{flex:0 0 auto;min-height:0;white-space:nowrap}
+  /* #2017: 이 줄에서 검색칸이 남는 폭을 채우므로, 트리 수 안내 폭이 글꼴을 따라 바뀌면 검색칸 폭도 같이 바뀐다(실측 5.34px).
+     em은 글자 크기(11px)만 따르고 글꼴 모양을 따르지 않으므로 5.2em은 어느 글꼴에서나 같은 57.2px이다. 글자는 왼쪽에 두어
+     안내가 검색칸에 붙어 보이는 오늘의 모습은 그대로고 남는 폭만 오른쪽 빈자리로 간다. */
+  html[data-v41-screen=shelf] .shelf-controls .count{width:5.2em}
 }
 
 /* #1249: 배치 초기화도 공통 줄 높이와 묶음 안에 유지한다. */

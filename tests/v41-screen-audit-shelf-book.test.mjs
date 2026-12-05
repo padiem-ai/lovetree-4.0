@@ -493,6 +493,10 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
           await ctx.route('**/*',async route=>{
             const u=new URL(route.request().url());
             if(u.hostname==='i.ytimg.com'){await new Promise(r=>setTimeout(r,600));return route.fulfill({contentType:'image/svg+xml',body:thumb});}
+            // #2017 늦은 글꼴 조건: UI 글꼴(Pretendard Variable)은 font-display:swap이라 첫 그림 뒤에 온다.
+            // 그 전에는 대체 글꼴로 그려져 '트리 N개'·'책 열기' 같은 글자 폭이 조금 넓다. 글꼴이 늦게 와도
+            // 검색칸·도구 줄이 밀리지 않는지 보려고 글꼴 파일을 900ms 늦춘다(운영의 느린 회선과 같은 조건).
+            if(/\.woff2$/.test(u.pathname)){await new Promise(r=>setTimeout(r,900));return route.continue();}
             if(u.origin!==base)return route.abort();
             if(u.pathname.startsWith('/api/public/visits/')){await new Promise(r=>setTimeout(r,250));return route.fulfill({json:{ok:true,visit:{shareId:shares[0].id,view:'shelf',entryMomentId:shares[0].moments[0].id,prefs:{shelfView:'shelf'},owner:{handle:'fixture_owner'}},tree:shares[0],shelf}});}
             if(u.pathname.startsWith('/api/workspace'))return route.fulfill(owner==='own'?{json:{revision:1,state:{version:1,trees,prefs:{theme,shelfView:'shelf'}},subject:'fixture',writeSubjectBound:true,savedAt:'2026-12-01T00:00:00.000Z'}}:{status:401,json:{ok:false}});
@@ -521,7 +525,19 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
             });
             return {cls:window.__shifts.filter(e=>e.time<=5000).reduce((n,e)=>n+e.value,0),sources:window.__shifts.filter(e=>e.time<=5000&&e.value>0.001).slice(0,4).map(e=>({v:+e.value.toFixed(4),t:Math.round(e.time),src:e.src})),cards,flag:document.documentElement.hasAttribute('data-lt-try-cover-thumb')};
           });
-          const item={owner,width,theme,i,outer,inner:shape.cls,innerSources:shape.sources,flag:shape.flag,cards:shape.cards,errors};
+          // #2017 글꼴 조건: UI 글꼴이 늦게 와도(위 900ms 지연) '검색참 폭·같은 줄 단추 위치'가 글꼴에 따라 달라지지 않아야 한다.
+          // 대체 글꼴로 그린 상태와 UI 글꼴로 그린 상태의 같은 상자를 두 번 재서 흔들림을 숫자로 본다.
+          const fontStability=await frame.evaluate(async()=>{
+            const box=sel=>{const e=document.querySelector(sel);if(!e||!e.getClientRects().length)return null;const r=e.getBoundingClientRect();return [Math.round(r.x*100)/100,Math.round(r.y*100)/100,Math.round(r.width*100)/100];};
+            const take=()=>({search:box('.shelf-controls .search'),input:box('#searchInput'),count:box('#resultCount'),filter:box('.shelf-filter-inline'),open:box('.shelf-open-choice'),newTree:box('#shelfNewTree')});
+            await document.fonts.ready;const withUI=take();
+            const style=document.createElement('style');style.textContent='html{--lt-ui:system-ui,sans-serif!important;--body:system-ui,sans-serif!important}';document.head.append(style);
+            await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const withFallback=take();style.remove();
+            await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+            const delta={};for(const key of Object.keys(withUI))if(withUI[key]&&withFallback[key])delta[key]=Math.max(...withUI[key].map((v,n)=>Math.abs(v-withFallback[key][n])));
+            return {withUI,withFallback,delta};
+          });
+          const item={owner,width,theme,i,outer,inner:shape.cls,innerSources:shape.sources,flag:shape.flag,cards:shape.cards,fontStability,errors};
           if(dir&&i===0){mkdirSync(dir,{recursive:true});await page.screenshot({path:join(dir,phase+'-'+owner+'-'+width+'-'+theme+'.jpg'),type:'jpeg',quality:70});}
           if(i===0){
             // 요소 자체를 찍어 iframe의 좌표 변환과 스크롤 위치를 브라우저에 맡긴다.
@@ -550,7 +566,7 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
             }finally{await style.evaluate(e=>e.remove());}
             if(dir&&width===390)await page.screenshot({path:join(dir,phase+'-'+owner+'-'+width+'-'+theme+'-lower.jpg'),type:'jpeg',quality:70});
           }
-          results.push(item);console.log('COVER_2017 '+JSON.stringify(item));
+          results.push(item);console.log('COVER_2017 '+JSON.stringify(item));console.log("FONT_2017",owner,width,theme,JSON.stringify(fontStability.delta),JSON.stringify(fontStability.withUI),JSON.stringify(fontStability.withFallback));
         }finally{await ctx.close();}
       }
     }
@@ -561,6 +577,8 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
       assert.equal(r.cards.filter(c=>!c.media&&c.reflection).length,1,'글 표지는 색 블록');
       assert.ok(r.cards.every(c=>c.coverText===''),'표지 위 글자 없음');
       assert.ok(r.cards.every(c=>c.contrast>=4.5&&!c.clipped),JSON.stringify(r.cards));
+      // #2017: 글꼴이 늦게 와도 검색칸 폭이 바뀌지 않는다. 남은 자리 단추의 흔들림은 위 FONT_2017 줄에 숫자로 남긴다.
+      for(const key of ['search','input'])if(r.fontStability.delta[key]!=null)assert.ok(r.fontStability.delta[key]<=0.5,`${r.owner} ${r.width} ${r.theme}: 글꼴이 바뀔 때 ${key} 폭이 ${r.fontStability.delta[key]}px 움직인다 `+JSON.stringify(r.fontStability));
       if(r.pixelContrast)assert.ok(r.pixelContrast.every(c=>c.ratio!==null&&c.ratio>=4.5),JSON.stringify(r.pixelContrast));
       assert.ok(r.outer<.01&&r.inner<.01,JSON.stringify({owner:r.owner,width:r.width,theme:r.theme,i:r.i,outer:r.outer,inner:r.inner,innerSources:r.innerSources||[]}));
       assert.deepEqual(r.errors,[]);
