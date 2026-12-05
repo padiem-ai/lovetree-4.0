@@ -1,3 +1,5 @@
+import {runReadability2136} from './helpers/readability-2136.mjs';
+import {closeAll,closeServer} from './helpers/close-all.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 import { bootMember, openView, scanText, neededRatio, scanHits } from './helpers/contrast-scan.mjs';
 // #548 — 화면마다 기준선(부수 글자 12px, 본문·안내·단추 13px)에 못 미치는 글자가 0개인지
@@ -373,4 +375,17 @@ test('#1941 휴대폰 누름 영역 44×44px: 꼬리표 정리·감상 정보 �
     } finally { await session.ctx.close(); }
   } finally { await browser.close(); server.close(); }
   assert.deepEqual(short, [], `44px 미만 누름 영역 ${short.length}건: ` + short.slice(0, 8).join(' · '));
+});
+
+
+test('#2136 큰 화면 네 곳의 글자 크기와 대비, 두 줄과 전체 제목', {skip: REQUIRE ? false : skip, timeout: 240000}, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  let browser;
+  try {
+    browser = await chromium.launch({headless:true});
+    await runReadability2136(browser, 'http://127.0.0.1:'+server.address().port);
+  } finally {
+    await closeAll(()=>browser?.close(),()=>closeServer(server));
+  }
 });

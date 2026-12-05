@@ -1,6 +1,7 @@
 import { buildDiscoverSummary, encodeDiscoverSearch } from '../discover-card.js';
 import { readStoredDocument } from '../workspace-service.js';
 import { countedVoterSql } from './ranking-policy-sql.js';
+import { activeShareSql, discoverTreeJoinsSql, joinedDiscoverOptInSql } from './social-visibility-sql.js';
 
 export const DISCOVER_PROJECTION_TABLE = 'lovetree_discover_projection';
 
@@ -84,9 +85,8 @@ function orderChanges(client, productId) {
 }
 
 const scopeOf = `FROM lovetree_shares s
-  JOIN lovetree_tree_visibility v USING (product_id,subject_id,tree_id)
-  JOIN lovetree_tree_discover d USING (product_id,subject_id,tree_id)
-  WHERE s.product_id=$1 AND s.status='active' AND v.visibility='public' AND d.discover`;
+  ${discoverTreeJoinsSql}
+  WHERE s.product_id=$1 AND ${activeShareSql} AND ${joinedDiscoverOptInSql}`;
 
 export function createDiscoverProjectionRepo(pool, { project = buildDiscoverSummary, onCommitted = () => {} } = {}) {
   async function orderFor(client, productId) {

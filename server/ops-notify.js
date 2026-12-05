@@ -31,6 +31,7 @@ export function audienceForRole(role) {
 export function shapeOpsEvent(kind, reportKind = 'feedback_new') {
   if (kind === 'feedback_new') return { kind: 'feedback_new', title: '새 의견 1건' };
   if (kind === 'feedback_append') return { kind: 'feedback_append', title: '의견에 덧붙임 1건' };
+  if (kind === 'account_email_gap') return { kind: 'feedback_new', title: '[계정] 새 계정 확인 · 메일 기록 0건' };
   if (kind === 'report') {
     return reportKind === 'report_new'
       ? { kind: 'report_new', title: '새 신고 1건' }
