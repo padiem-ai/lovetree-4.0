@@ -1082,6 +1082,12 @@ export function validateState(value) {
     const coverScene = normalizeCoverScene(tree.coverScene);
     if (coverScene) out.coverScene = coverScene;
     if (tree.paths !== undefined) out.paths = normalizePaths(tree.paths, new Set(moments.map(moment => moment.id)));
+    const provenance = tree.visitSource;
+    if (provenance && typeof provenance === 'object' && typeof provenance.shareId === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(provenance.shareId)) {
+      const handle = typeof provenance.handle === 'string' && /^[A-Za-z0-9_]{3,20}$/.test(provenance.handle) ? provenance.handle : '';
+      const title = typeof provenance.title === 'string' ? provenance.title.slice(0, 100) : '';
+      out.visitSource = {shareId:provenance.shareId, handle, title};
+    }
     return out;
   });
   return { version: 1, trees, prefs: normalizePrefs(value.prefs) };

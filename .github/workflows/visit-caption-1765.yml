@@ -14,6 +14,7 @@ on:
       - 'src/*.js'
       - 'functions/_lib/**'
       - 'tests/v41-visit-caption-1765.test.mjs'
+      - 'tests/v41-visit-tree-save-1323.test.mjs'
       - 'tests/helpers/screen-audit.mjs'
       - 'tests/helpers/safe-port.mjs'
       - 'tests/helpers/close-all.mjs'
@@ -44,4 +45,5 @@ jobs:
       - name: Run 1440 and 390 visit caption tests
         env:
           LT_1765_REQUIRE: '1'
-        run: node --test --test-concurrency=1 tests/v41-visit-caption-1765.test.mjs
+          LT_1323_REQUIRE: '1'
+        run: node --test --test-concurrency=1 tests/v41-visit-caption-1765.test.mjs tests/v41-visit-tree-save-1323.test.mjs

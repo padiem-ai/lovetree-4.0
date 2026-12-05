@@ -605,7 +605,7 @@ if(Array.isArray(state.list)){draw();return;}
   const body=el('div','community-preview-body'),title=el('h3','',displayTreeTitle(item.title));title.id='community-preview-title';
   const subject=el('p','community-preview-subject',item.subject||''),moment=el('p','community-preview-moment-title',item.cover?.title||'공개된 순간');
   const summary=item.summary?el('p','community-preview-summary',item.summary):null;
-  const meta=el('p','community-preview-meta',previewMetaText(item));
+  const meta=el('p','community-preview-meta',previewMetaText(item) + (Number.isFinite(Number(item.saveCount)) ? ' \u00B7 \uB2F4\uAE34 \uD69F\uC218 ' + Number(item.saveCount) : ''));
   const actions=el('div','community-preview-actions');
   // #903 후속(2026-11-22): 안내 칸은 담기 단추 바로 아래 전용 칸(세로 묶음)으로 미리 둔다(hidden).
   // 반응 칩이 펼쳐져 묶음이 여러 줄이 되어도, 안내가 떠도 ♡와 단추 줄이 갈라지지 않고 안내가 항상 담기 단추 바로 다음 줄에 온다(#1130 검사기 실패 111px).
@@ -714,6 +714,7 @@ if(Array.isArray(state.list)){draw();return;}
    article.addEventListener('focusout',()=>{hint.hidden=true;});
    article.append(hint);
   }
+  article.append(el('p','community-card-saves','\uB2F4\uAE34 \uD69F\uC218 ' + (Number(item.saveCount) || 0)));
   // #1443 3단계: 트리 카드는 옛 미리보기 창 대신 방문하기로 들어간다(셸이 방문 길을 넘겨 줄 때). 창만 띄운 단독 페이지는 창을 연다.
   article.onclick=()=>{if(onVisitTree)onVisitTree(item);else openPreview(item);};return article;
  }
