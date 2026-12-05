@@ -184,7 +184,9 @@ async function loadTreeVisibility(){
  }
  paintTreeVisibilityList();
 }
-paintTreeVisibilityList();
+// #2134: 창이 닫혀 있을 때는 나무 공개 줄을 미리 그리지 않는다. 이 모듈은 누를 때(한가할 때 미리 받기로 더 일찍) 불러지므로
+// 모듈 수준 즉시 그리기를 하면 닫힌 설정 창에 data-tree-id 줄이 생기고, 화면 도구 줄의 트리 고르기 목록보다 DOM에서 앞서
+// 첫 누름 대상이 되어 시험·사용자 누름이 목적지를 잃는다. 줄은 창을 열 때 openAccountSettings→loadTreeVisibility가 그린다.
 async function paintTreeManagerVisibility(){
  const treeId=window.LT41?.tree?.id;if(!treeId)return;
  const read=++treeManagerRead;
