@@ -370,7 +370,11 @@ export const SCREEN_STYLE_OWNERS = Object.freeze({
   'public/v41/home.css': ['home'],
   'public/v41/account-menu.css': ['shell'],
   'public/v41/settings-screen.css': ['explore/settings'],
-  'public/v41/share-screen.css': ['shell']
+  'public/v41/share-screen.css': ['shell'],
+  'public/v41/screen-shelf.css': ['shelf'],
+  'public/v41/screen-book.css': ['book'],
+  'public/v41/screen-board.css': ['board'],
+  'public/v41/screen-map.css': ['map']
 });
 
 // The ownership table is the only authority for cross-screen test files.
