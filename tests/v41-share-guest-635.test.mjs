@@ -1783,6 +1783,18 @@ test('#2162 손님 책 긴 제목 두 줄과 펼치기 (1440·390, 밤·정원)'
         assert.ok(after.height > before.height, label + ' 모든 제목 글자 표시');
         assert.equal(after.text, title, label + ' 제목 원문 유지');
         assert.equal(after.visibleLastLine, true, label + ' 펼친 뒤 마지막 줄 표시');
+        // #2162 둘째 항목: 펼친 제목이 페이지 이동 단추·재생 단추와 겹치지 않는다.
+        const gaps = await control.evaluate(el => {
+          const box = el.getBoundingClientRect();
+          const area = other => Math.max(0, Math.min(box.right, other.right) - Math.max(box.left, other.left))
+            * Math.max(0, Math.min(box.bottom, other.bottom) - Math.max(box.top, other.top));
+          const nav = document.querySelector('.nav-pill');
+          const plays = [...document.querySelectorAll('.yt-play, .recent-play')]
+            .map(node => node.getBoundingClientRect()).filter(rect => rect.width > 0 && rect.height > 0);
+          return { nav: nav ? area(nav.getBoundingClientRect()) : 0, plays: plays.map(area) };
+        });
+        assert.equal(gaps.nav, 0, label + ' 페이지 이동 단추와 겹치지 않는다');
+        assert.ok(gaps.plays.every(area => area === 0), label + ' 재생 단추와 겹치지 않는다');
         if (process.env.LT_SHARE635_CAPTURE_DIR) {
           await page.screenshot({ path:path.join(CAPTURE_DIR, 'book-title-2162-open-' + width + '-' + theme + '.jpg'),
             type:'jpeg', quality:70, fullPage:false });
