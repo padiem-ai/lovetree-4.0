@@ -1,5 +1,5 @@
 {
-  "basis": "419164b2e42f46ec05aec8c0dde2c6525b1e1693",
+  "basis": "c07c698bc4dde8ee49b8d4dae505556816b3f4a7",
   "viewports": {
     "390": { "width": 390, "height": 844 },
     "1440": { "width": 1440, "height": 900 }
@@ -383,12 +383,12 @@
           "night": {
             "background": "color(srgb 0.0156863 0.0156863 0.027451 / 0.74)",
             "filter": "none",
-            "backdropFilter": "blur(2px)"
+            "backdropFilter": "none"
           },
           "garden": {
             "background": "color(srgb 0.968627 0.941176 0.909804 / 0.74)",
             "filter": "none",
-            "backdropFilter": "blur(2px)"
+            "backdropFilter": "none"
           }
         }
       },
@@ -472,12 +472,12 @@
           "night": {
             "background": "rgba(0, 0, 0, 0.55)",
             "filter": "none",
-            "backdropFilter": "blur(3px)"
+            "backdropFilter": "none"
           },
           "garden": {
             "background": "rgba(0, 0, 0, 0.55)",
             "filter": "none",
-            "backdropFilter": "blur(3px)"
+            "backdropFilter": "none"
           }
         }
       },
