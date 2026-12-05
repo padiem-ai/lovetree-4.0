@@ -208,6 +208,9 @@ export const TEST_OWNERS = {
     "shell",
     "board"
   ],
+  "tests/v41-journal-body-cap-1960.test.mjs": [
+    "shell"
+  ],
   "tests/v41-local-date-547.test.mjs": [
     "common"
   ],
@@ -356,6 +359,12 @@ export const TEST_OWNERS = {
     "book"
   ]
 };
+
+// 기능별 파일의 화면 소유. 명시한 파일은 공용 셸 경로 규칙보다 먼저 고른다.
+export const SCREEN_SOURCE_OWNERS = Object.freeze({
+  "public/v41/shell/message-share.mjs": ["shelf", "book"],
+  "public/v41/shell/message-community.mjs": ["explore/settings"]
+});
 
 // Source-wide shared paths are separate from test owners. A change here affects every screen.
 export const SHARED_SCREEN_SOURCES = Object.freeze([

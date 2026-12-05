@@ -2,7 +2,6 @@ import { MSG, isShellMessage, postViewMessage } from '/v41/frame-messages.mjs';
 // 2026-11-08 책 사용성 1~9 화면 보조. 데이터·저장 계약은 그대로 두고 표시만 바꾼다.
 import {displayTitle,withoutAutoTitle,titleParts,tocTitle,mediaSourceText,editAffordances,embedUrl,connectionLine,readLens,writeLens,detailPlacement,nextMomentMessage,NEXT_PAGE_COPY,NEXT_PAGE_ACTION,treeTitleText,isPrimaryButton,createOverflowRejudge,titleView,formatDisplayDate} from '/v41/book-usability.mjs';
 import {formatRange,formatTimecode,rangeFields,youtubeRangeEmbedUrl} from '/v41/domain.mjs';
-import {tryOn} from '/v41/try-flags.mjs';
 import {coverChoice,COVER_PALETTE} from '/v41/views/shelf/shelf-model.mjs';
 import {coverMomentFor} from '/v41/views/shelf/shelf-model.mjs';
 import {thumbnailCandidates,thumbFallbackAttrs,coverFallbackAttrs,fallbackCardMarkup,mountThumbFallback,VIDEO_UNAVAILABLE_TEXT} from '/v41/thumb-fallback.mjs';
@@ -227,6 +226,9 @@ showDetail=function(id){
 if(window.__TRACK59__)window.__TRACK59__.showDetail=showDetail;
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.querySelector('.lt-lightbox,#viewer.open,#branchModal.open,#archivePanel.open,#playback.open'))return;const panel=$b('#detailSide');if(panel&&!panel.hidden){e.preventDefault();closeDetail();}},true);
 function mountBookPlayback(host, frame, videoId, watch, vertical = false) {
+ // #2188: 카드가 들어오는 움직임·기울기 전환 중이면 재생 칸이 그 중간 크기(199.99998)로 재어진다.
+ // 재생을 시작한 카드는 제자리에 앉힌 뒤 재생 칸을 그린다(영상 칸이 200px 아래로 줄지 않는다).
+ host.classList.add('yt-playing');
  const {stage}=mountExpandControls(host,{
   url:watch,openUrl:watch,vertical,
   lightbox:(url,title,isVertical)=>window.LTMedia?.openLightbox(url,title,isVertical),
@@ -239,7 +241,7 @@ function mountBookPlayback(host, frame, videoId, watch, vertical = false) {
  stage.append(frame);
  monitorBookYoutubeFrame(frame,stage,videoId,watch);
 }
-const coverTry=tryOn('cover-thumb',window);
+const coverTry=true; // #2017 채택: 표지 고르기 입구는 기본 기능이다.
 function closeMomentMenu(){document.getElementById('momentMoreMenu')?.remove()}
 function openMomentMenu(button){
  closeMomentMenu();
@@ -321,12 +323,17 @@ document.addEventListener('click',e=>{
  /* 책 글자 다듬기(261116) ③: 잘린 제목은 누르면 펼침·다시 누르면 접힌다(✎ 고치기는 그대로). 폰의 길게 누름(0.42초)은
     돋보기에 배정돼 있으므로 누름(탭)에 배정해 충돌이 없다. 펼침은 읽는 동작 — 단추가 있는 책(내 기록)에서만 온다. */
  const titleBtn=e.target.closest&&e.target.closest('.moment-title-button');
- if(titleBtn&&(titleBtn.classList.contains('title-open')||titleBtn.scrollHeight>titleBtn.clientHeight+1)){e.preventDefault();e.stopPropagation();
+ const readOnlyTitle=titleBtn?.hasAttribute('data-title-view');
+ const clippedTitle=titleBtn&&(titleBtn.dataset.titleClipped==='true'||titleBtn.scrollHeight>titleBtn.clientHeight+1);
+ if(titleBtn&&(titleBtn.classList.contains('title-open')||clippedTitle)){e.preventDefault();e.stopPropagation();
   const titleOpen=!titleBtn.classList.contains('title-open');
-  if(titleOpen)openTitles.add(titleBtn.dataset.titleEdit||'');else openTitles.delete(titleBtn.dataset.titleEdit||'');
+  const titleId=titleBtn.dataset.titleView||titleBtn.dataset.titleEdit||'';
+  if(titleOpen)openTitles.add(titleId);else openTitles.delete(titleId);
   titleBtn.classList.toggle('title-open',titleOpen);
   titleBtn.setAttribute('aria-expanded',String(titleOpen));
-  titleBtn.setAttribute('aria-label',(titleOpen?'제목 접기: ':'제목 펼치기: ')+titleBtn.textContent);return}
+  titleBtn.setAttribute('aria-label',(titleOpen?'제목 접기: ':readOnlyTitle?'전체 제목 보기: ':'제목 고치기: ')+titleBtn.textContent);
+  if(readOnlyTitle&&titleOpen)requestAnimationFrame(()=>titleBtn.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'}));
+  return}
  const edit=e.target.closest('[data-title-edit],[data-note-edit]');
  if(edit){if(LTDEMO.readOnly)return;e.preventDefault();e.stopPropagation();const id=edit.dataset.titleEdit||edit.dataset.noteEdit||'';if(window.parent===window){toast('이 순간 고치기는 러브트리 화면에서 열 수 있어요');return}
   if(!postViewMessage({type:MSG.select,id}))return;
@@ -353,13 +360,17 @@ function paintTitle(m){
  const range=formatRange(m.startSeconds,m.endSeconds);
  const metaText=[date,range,m.emotion,importLabel(m.importedFrom)].filter(value=>String(value||'').trim()).map(t).join(' · ');
  const edit=LTDEMO.writable&&!m.synthetic?'<button type="button" class="moment-edit" data-title-edit="'+t(m.id)+'"><span aria-hidden="true">✎</span> 고치기</button>':'';
- // #2017 시험 보기(?try=cover-thumb)에서만: 보고 있는 쪽(순간)의 ⋯ 메뉴 — '이 순간을 표지로'. 내 트리(쓸 수 있는 기록)의 영상 순간에만 둔다.
+ // #2017 채택: 보고 있는 쪽(순간)의 ⋯ 메뉴 — '이 순간을 표지로'. 내 트리(쓸 수 있는 기록)의 영상 순간에만 둔다.
  const more=coverTry&&LTDEMO.writable&&!m.synthetic&&/youtu/i.test(String(m.url||''))?'<button type="button" class="moment-more" data-moment-more="'+t(m.id)+'" aria-label="이 순간 메뉴" aria-haspopup="menu">⋯</button>':'';
  const meta='<div class="moment-meta"><span class="moment-meta-copy">'+metaText+'</span>'+edit+more+'</div>';
  /* #635: 유튜브 제목이 사용자 제목과 같으면(앞뒤 공백·대소문자 무시) '▶ 제목' 줄은 두 번 보이지 않게 감춘다. */
  const sub=parts.media&&parts.media.trim().toLowerCase()!==String(parts.main||'').trim().toLowerCase()?'<p class="video-title">▶ '+t(parts.media)+'</p>':'';
+ const guestTitle=LTDEMO.readOnly&&!m.synthetic;
+ const expandedTitle=openTitles.has(m.id);
+ const titleLabel=expandedTitle?'제목 접기: ':'제목 고치기: ';
  const heading=parts.main?(hands.title
-  ?'<div class="moment-heading"><button type="button" class="moment-title-button'+(openTitles.has(m.id)?' title-open':'')+'" data-title-edit="'+t(m.id)+'" aria-label="'+(openTitles.has(m.id)?'제목 접기: ':'제목 고치기: ')+t(parts.main)+'"'+(openTitles.has(m.id)?' aria-expanded="true"':'')+'>'+t(parts.main)+'</button></div>'
+  ?'<div class="moment-heading"><button type="button" class="moment-title-button'+(expandedTitle?' title-open':'')+'" data-title-edit="'+t(m.id)+'" aria-label="'+titleLabel+t(parts.main)+'"'+(expandedTitle?' aria-expanded="true"':'')+'>'+t(parts.main)+'</button></div>'
+  :guestTitle?'<h3 class="guest-title-candidate" data-title-view="'+t(m.id)+'">'+t(parts.main)+'</h3>'
   :'<h3>'+t(parts.main)+'</h3>'):'';
  /* #537: 마음 한마디가 비었을 때 '이 순간에 남기고 싶은 마음을 적어 보세요…' 안내를 내용처럼 그리지 않는다.
     (감상 화면에서 안내 글과 실제 마음이 같은 모양이라 내용으로 읽혔다 — 비면 아무것도 그리지 않는다.) */
@@ -792,13 +803,28 @@ globalThis.LT41_viewPainted?.('book', visible => {
 /* 책 글자 다듬기(261116) ③: 잘림은 폭·글꼴이 정하므로 그려진 뒤 실제 측정으로 단추의 낭독 이름·펼침 상태를 맞춘다 —
    접힌 제목이 '고치기'로 읽히면 누른 결과(펼침)와 낭독 이름이 어긋난다. 다 그린 뒤와 다시 그릴 때마다 맞춘다. */
 function titleAriaSync(){
+ for(const label of document.querySelectorAll('h3.guest-title-candidate[data-title-view]')){
+  if(label.scrollHeight<=label.clientHeight+1)continue;
+  const id=label.dataset.titleView||'';
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='moment-title-button guest-title-button';
+  button.dataset.titleView=id;
+  button.textContent=label.textContent;
+  if(openTitles.has(id))button.classList.add('title-open');
+  label.replaceWith(button);
+ }
  for(const btn of document.querySelectorAll('.moment-title-button')){
   const open=btn.classList.contains('title-open');
+  const guest=btn.hasAttribute('data-title-view');
+  const clipped=btn.scrollHeight>btn.clientHeight+1;
+  if(clipped)btn.dataset.titleClipped='true';
   if(open){btn.setAttribute('aria-expanded','true');btn.setAttribute('aria-label','제목 접기: '+btn.textContent);}
-  else if(btn.scrollHeight>btn.clientHeight+1){btn.setAttribute('aria-expanded','false');btn.setAttribute('aria-label','제목 펼치기: '+btn.textContent);}
-  else{btn.removeAttribute('aria-expanded');btn.setAttribute('aria-label','제목 고치기: '+btn.textContent);}
+  else if(clipped||btn.dataset.titleClipped==='true'){btn.setAttribute('aria-expanded','false');btn.setAttribute('aria-label',(guest?'전체 제목 보기: ':'제목 고치기: ')+btn.textContent);}
+  else{delete btn.dataset.titleClipped;btn.removeAttribute('aria-expanded');btn.setAttribute('aria-label',(guest?'제목: ':'제목 고치기: ')+btn.textContent);}
  }
 }
 const titleAriaObserver=new MutationObserver(()=>requestAnimationFrame(titleAriaSync));
 titleAriaObserver.observe(document.getElementById('book')||document.body,{childList:true,subtree:true});
 titleAriaSync();
+document.fonts?.ready?.then(titleAriaSync);
