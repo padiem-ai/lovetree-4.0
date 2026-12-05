@@ -378,6 +378,15 @@ export const SHARED_SCREEN_SOURCES = Object.freeze([
   /^public\/v41\/frame-messages\.js$/
 ]);
 
+// 화면에 들어갈 때 받는 전용 스타일은 해당 화면의 잡만 고른다.
+export const SCREEN_STYLE_OWNERS = Object.freeze({
+  'public/v41/community-explore.css': ['explore/settings'],
+  'public/v41/home.css': ['home'],
+  'public/v41/account-menu.css': ['shell'],
+  'public/v41/settings-screen.css': ['explore/settings'],
+  'public/v41/share-screen.css': ['shell']
+});
+
 export const PANEL_TEMPLATE_SOURCES = Object.freeze([
   [/^public\/v41\/record-settings-lists\.mjs$/, ['explore/settings']],
   [/^public\/v41\/panel-templates\/(?:community|record-lists)\.mjs$/, ['explore/settings']],

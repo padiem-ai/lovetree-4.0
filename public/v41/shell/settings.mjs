@@ -19,12 +19,13 @@ import {playVisitDoor,readVisitMoodSwitch} from '../visit-mood.mjs';
 import {readTry,clearTry,retryLastTry,hasTryNames} from '../try-flags.mjs';
 import {settleHeaderAuth} from './header-initial.mjs';
 // #1864: 설정의 '안 보기로 한 것' 목록.
-import {loadOnce,warmOnIntent} from './lazy-panel.mjs';
+import {lazyPanelStyle,loadOnce,warmOnIntent} from './lazy-panel.mjs';
 // #1426: 팔로우한 사람 목록 — 숨긴 기록자의 반대 짝.
 import {memberPrefs} from '../member-session.mjs';
 export function createSettings(deps){
 const { $, notify, setTitleDisplay, openLoginStart, links, screenForView, choose, panel, show, frames, frameLoaded, hideFrames, closeAccountMenu, openAccountMenu, renderAccount, updateAccountControls, openAssets, openEditor, sample, backup, clear, startMember, leaveMember, pauseMember, openFallbackShell, writeLocation, load, flowNavigation, closePanels, renderTreeMenu, requestBoardOpen, lastShelfTreeId, shellHeader, shellDialogs,  shareApi, accountApi, myNewsApi, readTheme, writeTheme, normalizeAccentColor, normalizeDateStyle, normalizeStartPlace, normalizeShareView, normalizeHomeMoment,  readPageTurn, writePageTurn, readShelfView, frameMessage, displayTreeTitle, accountPresentation, createFeedbackDialog, createFeedbackBoard, mountUpdates, mountMyNews, readWriteTab, writeWriteTab, clearCachedWorkspace, forgetLoginSubject, createWorkspaceApi, paintThemeControls, applyTheme, toggleTheme, paintBookDisplayControls, setShelfView } = deps;
 const $on=(id,fn)=>{const el=$(id);if(el)el.onclick=fn;};
+const loadSettingsStyle=lazyPanelStyle($('lt-settings-style-source'));
 const publicOwnerApi=createCommunityApi();
 function advancedKey(){try{return 'lt41.advanced.'+(deps.member?.snapshot().subject||'')}catch{return 'lt41.advanced.'}}
 function readAdvanced(){try{return localStorage.getItem(advancedKey())==='1'}catch{return false}}
@@ -665,6 +666,13 @@ async function openAccountSettings({section=''}={}){
  const withdrawalOnly=section==='withdraw';
  // 로그아웃·공유·예시 상태에서는 설정 입구가 없다(기존 규칙). 여기서도 열지 않는다.
  if(!deps.member?.snapshot().owned&&!withdrawalOnly){notify('로그인한 뒤 설정을 열 수 있어요.');return;}
+ const loadingStyle=loadSettingsStyle();
+ if(loadingStyle){
+  const hash=location.hash;
+  try{await loadingStyle;}
+  catch{notify('설정 모양을 불러오지 못했어요. 다시 열어 주세요.');return;}
+  if(location.hash!==hash||isVisitMode()||(!withdrawalOnly&&!deps.member?.snapshot().owned))return;
+ }
  for(const[t]of SETTINGS_TABS)if(t!=='settings-tab-account'){const tab=$(t);if(tab)tab.hidden=withdrawalOnly;}
  if(!withdrawalOnly){
  paintSettingsProfile();
