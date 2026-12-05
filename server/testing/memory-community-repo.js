@@ -1,5 +1,12 @@
 import { ROLE_AI_CUSTOMER, ROLE_TESTER } from '../admin-roles.js';
 
+const compareText = (first, second) => {
+  const a = String(first), b = String(second);
+  return a < b ? -1 : a > b ? 1 : 0;
+};
+const compareTime = (a, b) => new Date(a).getTime() - new Date(b).getTime();
+const newestShareFirst = (a, b) => compareTime(b.createdAt, a.createdAt) || compareText(b.shareId, a.shareId);
+
 // #1098 3단계 — 내 소식의 하루 묶음은 한국 날짜(Asia/Seoul) 기준이다. KST는 UTC+9 고정(서머타임 없음)이라
 // 9시간을 더한 UTC 날짜가 곧 서울 날짜다(feedback-service의 seoulDate·#824 주 경계와 같은 기준).
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
@@ -41,7 +48,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  const reactionKeys=()=>[...reactionSet];
  // #538: 둘러보기 후보는 활성 공유 행 가운데 moment_count>=3(직접 올린 사진만 있는 순간도 센다)이고,
  // 2026-11-16 대표 결정으로 '둘러보기 소개'가 켜진 트리만이다(기본 꺼짐 — 고객이 켠다). 켠 트리는
- // 트리당 하나의 행(먼저 든 것)으로 뽑는다. isDiscoverOn 이 없으면(예전 모형) 켜짐으로 본다 — 기존 시험 호환.
+ // 트리당 최신 행 하나를 뽑는다. isDiscoverOn 이 없으면(예전 모형) 켜짐으로 본다 — 기존 시험 호환.
  // 숨김은 행이 아니라 트리 단위로 판단한다(어느 행이 숨겨져도 그 트리는 둘러보기에서 내려간다).
  const candidates=async function*(productId,viewerSubjectId,forRanking=false,ownerSubjectId=null,followOnly=false){
   if(followOnly&&(!viewerSubjectId||!isFollowed))return;
@@ -56,9 +63,10 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     const role=await roleFor({productId,subjectId:row.subjectId});
     if(role===ROLE_TESTER || (hasRealCustomers && role===ROLE_AI_CUSTOMER))continue;
    }
-   // 트리 id는 계정끼리 겹칠 수 있다(복원 기록) — (계정, 트리)로 묶어 한 행을 고른다(B-08, listPublicTagShares와 같은 방식).
-   const prev=picked.get(key(row.subjectId,row.treeId));
-   if(!prev)picked.set(key(row.subjectId,row.treeId),row);
+   // 트리 id는 계정끼리 겹칠 수 있다(복원 기록) — 계정과 트리로 묶고 시각, 공유 아이디 순으로 최신 행을 고른다.
+   const treeKey=key(row.subjectId,row.treeId);
+   const prev=picked.get(treeKey);
+   if(!prev||newestShareFirst(row,prev)<0)picked.set(treeKey,row);
   }
   for(const row of picked.values()){
    let hiddenAny=false;
@@ -74,7 +82,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
  return {
   queryCount:0,
   async listDiscoverable({productId,viewerSubjectId,ownerSubjectId=null,followOnly=false}){this.queryCount+=1;const out=[];for await(const row of candidates.call(this,productId,viewerSubjectId,false,ownerSubjectId,followOnly))out.push(copy(row));return out;},
-  async listDiscoverableSummaries({productId,viewerSubjectId,sort='latest',weekSince=null,weekUntil=null,ownerSubjectId=null,followOnly=false}){
+  async listDiscoverableSummaries({productId,viewerSubjectId,limit=240,sort='latest',weekSince=null,weekUntil=null,ownerSubjectId=null,followOnly=false}){
    this.queryCount+=1;
    const filtered=[];
    for await(const row of candidates.call(this,productId,viewerSubjectId,sort==='popular',ownerSubjectId,followOnly))filtered.push(row);
@@ -83,7 +91,7 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     ? await saveCounts.getTreeSaveCountsForTrees({productId,keys:filtered.map(row=>({subjectId:row.subjectId,treeId:row.treeId}))})
     : null;
    const weekCounts=weekSince?await this.weeklyVoteCounts({productId,targetKind:'tree',since:weekSince,until:weekUntil}):{};
-   let out=filtered.map(share=>{
+   const out=filtered.map(share=>{
     const prefix=key(productId,share.shareId)+'\0';
     const reqs=reactionKeys().filter(v=>v.startsWith(prefix));
     const heartCount=reqs.filter(v=>v.split('\0')[3]==='heart').length;
@@ -91,12 +99,16 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
     for(const v of reqs){const kind=v.split('\0')[3]||'heart';if(Object.prototype.hasOwnProperty.call(reactions,kind))reactions[kind]+=1;}
     const mine=reqs.filter(v=>viewerSubjectId&&v.split('\0')[2]===viewerSubjectId).map(v=>v.split('\0')[3]||'heart').sort();
     const visible=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===share.shareId&&v.status==='visible'&&v.targetKind!=='moment');
-    const lastActivityAt=visible.length?visible.map(v=>v.createdAt).sort().at(-1):share.createdAt;
+    const lastActivityAt=visible.map(v=>v.createdAt).sort(compareTime).at(-1)??share.createdAt;
     const weekFavorites=weekCounts[share.shareId]||0;
     return {share:copy(share),lastActivityAt,saveCount:saveCountsForTrees?.get(key(share.subjectId,share.treeId))||0,stats:{favorites:[...favorites].filter(v=>v.startsWith(prefix)).length,hearts:heartCount,comments:visible.length,favored:favorites.has(key(productId,share.shareId,viewerSubjectId)),hearted:reactionSet.has(key(productId,share.shareId,viewerSubjectId,'heart')),weeklyFavorites:weekFavorites,reactions,mine}};
    });
-   if(sort==='popular'&&weekSince)out.sort((a,b)=>(b.stats.weeklyFavorites-a.stats.weeklyFavorites)||String(b.lastActivityAt).localeCompare(String(a.lastActivityAt))||String(b.share.shareId).localeCompare(String(a.share.shareId)));
-   return out;
+   const rankByVotes=sort==='popular'&&weekSince;
+   out.sort((a,b)=>{
+    const voteDifference=rankByVotes?b.stats.weeklyFavorites-a.stats.weeklyFavorites:0;
+    return voteDifference||compareTime(b.lastActivityAt,a.lastActivityAt)||newestShareFirst(a.share,b.share);
+   });
+   return out.slice(0,limit??undefined);
   },
   seedShares(rows){this.shares=rows.map(copy);},
   // #1544: 운영 숨김 판정 — 둘러보기 후보 판정(candidates)과 같은 (제품, 주인, 트리) 기준이다.
@@ -180,11 +192,10 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
   async listComments({productId,shareId,limit,before=null,beforeId=null}){
    // 쪽 경계와 정렬은 같은 비교(코드 단위)를 쓴다 — PostgreSQL 의 (created_at, comment_id) 행 비교와 같은 뜻.
-   const cmpText=(x,y)=>{const a=String(x),b=String(y);return a<b?-1:a>b?1:0;};
    const rows=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&(v.targetKind||'tree')!=='moment');
    const parents=rows.filter(v=>!v.parentId&&(v.status==='visible'||(v.status==='deleted'&&rows.some(r=>r.parentId===v.id&&r.status==='visible'))))
     .filter(v=>!before||String(v.createdAt)<String(before)||(String(v.createdAt)===String(before)&&String(v.id)<String(beforeId||'')))
-    .sort((a,b)=>cmpText(b.createdAt,a.createdAt)||cmpText(b.id,a.id)).slice(0,limit);
+    .sort((a,b)=>compareText(b.createdAt,a.createdAt)||compareText(b.id,a.id)).slice(0,limit);
    const ids=new Set(parents.map(v=>v.id));
    return [...parents,...rows.filter(v=>v.parentId&&ids.has(v.parentId)&&v.status==='visible')].map(copy);
   },
@@ -223,17 +234,22 @@ export function createMemoryCommunityRepo({isPrivateTree=null,isDiscoverOn=null,
   // #1846 2단계: 일반 댓글(최신순) + 그 부모의 답글(오래된 순). 지워진 부모라도 답글이 남아 있으면 자리 표시로 준다.
   async listMomentComments({productId,shareId,momentId,limit=50}){
    const all=[...comments.values()].filter(v=>v.productId===productId&&v.shareId===shareId&&v.momentId===momentId&&v.targetKind==='moment');
-   const parents=all.filter(v=>!v.parentId&&(v.status==='visible'||(v.status==='deleted'&&all.some(r=>r.parentId===v.id&&r.status==='visible'))))
-    .sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).slice(0,limit);
+   const withPublicAuthor=async (ordered,max=Infinity)=>{
+    const rows=[];
+    for(const row of ordered){
+     if(rows.length>=max)break;
+     const role=await roleFor?.({productId,subjectId:row.subjectId});
+     if(role!==ROLE_TESTER)rows.push({...copy(row),aiTester:role===ROLE_AI_CUSTOMER});
+    }
+    return rows;
+   };
+   const parentRows=all.filter(v=>!v.parentId&&(v.status==='visible'||(v.status==='deleted'&&all.some(r=>r.parentId===v.id&&r.status==='visible'))))
+    .sort((a,b)=>compareTime(b.createdAt,a.createdAt));
+   const parents=await withPublicAuthor(parentRows,limit??Infinity);
    const ids=new Set(parents.map(v=>v.id));
-   const listed=[...parents,...all.filter(v=>v.parentId&&ids.has(v.parentId)&&v.status==='visible')];
-   const rows=[];
-   for(const v of listed){
-    const r=roleFor?await roleFor({productId,subjectId:v.subjectId}):null;
-    if(r===ROLE_TESTER)continue;
-    rows.push({...copy(v),aiTester:r===ROLE_AI_CUSTOMER});
-   }
-   return rows;
+   const replies=all.filter(v=>v.parentId&&ids.has(v.parentId)&&v.status==='visible')
+    .sort((a,b)=>compareTime(a.createdAt,b.createdAt));
+   return [...parents,...(await withPublicAuthor(replies))];
   },
   async createMomentComment(input){
    const existing=[...comments.values()].find(v=>v.productId===input.productId&&v.subjectId===input.subjectId&&v.clientKey===input.clientKey&&v.targetKind==='moment'&&v.momentId===input.momentId);

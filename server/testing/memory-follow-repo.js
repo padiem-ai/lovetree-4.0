@@ -1,0 +1,69 @@
+import { FOLLOW_LIMIT } from '../db/follows-postgres.js';
+
+const compareText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+
+export function createMemoryFollowRepo({ communityRepo, handleRepo, now = () => new Date().toISOString() }) {
+  const byFollower = new Map();
+  const key = (productId, subjectId) => JSON.stringify([productId, subjectId]);
+  const rowsFor = (productId, subjectId) => byFollower.get(key(productId, subjectId));
+  const blocked = (productId, followerSubjectId, followeeSubjectId) => communityRepo.isBlocked({
+    productId, blockerSubjectId: followerSubjectId, blockedSubjectId: followeeSubjectId
+  });
+
+  // 비동기 공개 판정이 들어가도 같은 팔로우를 두 번 쓰거나 한도를 지나치지 않게 한다.
+  let pending = Promise.resolve();
+  function write(task) {
+    const result = pending.then(task);
+    pending = result.catch(() => {});
+    return result;
+  }
+
+  function seed({ productId, followerSubjectId, followeeSubjectId, createdAt = now() }) {
+    const scope = key(productId, followerSubjectId);
+    const rows = byFollower.get(scope) ?? new Map();
+    rows.set(followeeSubjectId, createdAt);
+    byFollower.set(scope, rows);
+  }
+
+  return {
+    seed,
+    follow({ productId, followerSubjectId, followeeSubjectId }) {
+      return write(async () => {
+        if (await blocked(productId, followerSubjectId, followeeSubjectId)) return { blocked: true };
+        const rows = rowsFor(productId, followerSubjectId);
+        if (rows?.has(followeeSubjectId)) return { createdAt: rows.get(followeeSubjectId) };
+        if ((rows?.size ?? 0) >= FOLLOW_LIMIT) return { limitReached: true };
+        const shares = await communityRepo.listDiscoverable({ productId, ownerSubjectId: followeeSubjectId, limit: 1 });
+        if (await blocked(productId, followerSubjectId, followeeSubjectId)) return { blocked: true };
+        if (shares.length === 0) return { unavailable: true };
+        const createdAt = now();
+        seed({ productId, followerSubjectId, followeeSubjectId, createdAt });
+        return { createdAt };
+      });
+    },
+    unfollow({ productId, followerSubjectId, followeeSubjectId }) {
+      return write(() => { rowsFor(productId, followerSubjectId)?.delete(followeeSubjectId); });
+    },
+    async list({ productId, followerSubjectId }) {
+      const rows = [...(rowsFor(productId, followerSubjectId) ?? [])];
+      if (rows.length === 0) return [];
+      const handles = await handleRepo.handlesFor({ productId, subjectIds: rows.map(([id]) => id) });
+      const items = [];
+      for (const [followeeSubjectId, createdAt] of rows) {
+        const handle = handles.get(followeeSubjectId)?.handle;
+        if (handle && !await blocked(productId, followerSubjectId, followeeSubjectId)) items.push({ handle, createdAt });
+      }
+      return items.sort((a, b) => compareText(b.createdAt, a.createdAt) || compareText(a.handle, b.handle)).slice(0, FOLLOW_LIMIT);
+    },
+    async isFollowing({ productId, followerSubjectId, followeeSubjectId }) {
+      return !!rowsFor(productId, followerSubjectId)?.has(followeeSubjectId)
+        && !await blocked(productId, followerSubjectId, followeeSubjectId);
+    },
+    dropPair({ productId, first, second }) {
+      return write(() => {
+        rowsFor(productId, first)?.delete(second);
+        rowsFor(productId, second)?.delete(first);
+      });
+    }
+  };
+}
