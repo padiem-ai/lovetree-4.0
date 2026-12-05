@@ -153,7 +153,7 @@ test('#1323 서버 담기 한 요청·한 번 저장, 같은 키 재요청과 �
   const ownerShares=await service.listPage('owner');
   assert.equal(ownerShares.shares[0].saveCount,1);
   const publicRead=await service.read(shareId);
-  assert.equal(publicRead.share.saveCount,1);
+  assert.equal(Object.hasOwn(publicRead.share,'saveCount'),false,'공개 읽기 응답에 담긴 횟수가 없다');
   assert.equal(JSON.stringify(publicRead).includes('reader'),false,'public count never reveals visitor');
 
   // The provenance cannot be erased by an ordinary workspace edit.
@@ -194,9 +194,12 @@ test('#1323 \uacf5\uac1c \uce74\ub4dc\uc5d0\ub294 \ub2f4\uae34 \ud69f\uc218\ub9c
   await shares.create({productId,subjectId:owner.subjectId,shareId,treeId:source.id,
     entryMomentId:source.moments[0].id,view:'book',momentCount:3});
   const row=await shares.load({productId,shareId});
-  const community=createMemoryCommunityRepo();
+  // 둘러보기 목록은 담긴 횟수를 트리마다 따로 묻지 않는다(#1323) — 목록 한 번에 묶어 내려 받는다.
+  let perTreeQueries=0;
+  const countedRepo={...repo,async getTreeSaveCount(input){perTreeQueries+=1;return repo.getTreeSaveCount(input);}};
+  const community=createMemoryCommunityRepo({saveCounts:countedRepo});
   community.seedShares([{...row,productId,momentCount:3}]);
-  const discover=createCommunityService({productId,shareRepo:shares,communityRepo:community,workspaceRepo:repo});
+  const discover=createCommunityService({productId,shareRepo:shares,communityRepo:community,workspaceRepo:countedRepo});
   const before=await discover.discover({});
   assert.equal(before.items[0].saveCount,0);
   const service=createShareService({productId,shareRepo:shares,workspaceRepo:repo});
@@ -211,4 +214,5 @@ test('#1323 \uacf5\uac1c \uce74\ub4dc\uc5d0\ub294 \ub2f4\uae34 \ud69f\uc218\ub9c
   assert.equal(typeof after.items[0].saveCount,'number');
   assert.equal(JSON.stringify(after.items[0]).includes(visitor.subjectId),false);
   assert.equal(Object.hasOwn(after.items[0],'savedBy'),false);
+  assert.equal(perTreeQueries,0,'둘러보기 목록은 트리마다 담긴 횟수를 따로 묻지 않는다');
 });

@@ -107,23 +107,6 @@ export function createWorkspaceRepo(pool) {
         throw error;
       }
     },
-    async getTreeSaveCountsForShares({ productId, shareIds }) {
-      if (!shareIds.length) return {};
-      try {
-        const { rows } = await pool.query(
-          `SELECT s.share_id, COALESCE(c.save_count,0) AS save_count
-           FROM lovetree_shares s
-           LEFT JOIN lovetree_tree_save_counts c
-             ON (c.product_id,c.subject_id,c.tree_id)=(s.product_id,s.subject_id,s.tree_id)
-           WHERE s.product_id=$1 AND s.share_id=ANY($2::text[])`,
-          [productId, shareIds]
-        );
-        return Object.fromEntries(rows.map(row => [row.share_id, Number(row.save_count || 0)]));
-      } catch (error) {
-        if (error?.code === '42P01') return {};
-        throw error;
-      }
-    },
     async commit(input) {
       const client = await pool.connect();
       try {

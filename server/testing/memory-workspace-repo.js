@@ -41,6 +41,15 @@ export function createMemoryWorkspaceRepo({ now = Date.UTC(2026, 9, 27) } = {}) 
       return treeSaveCounts.get(JSON.stringify([productId, subjectId, treeId]))?.count ?? 0;
     },
 
+    // #1323: 목록 한 번에 내려 보내는 묶음 읽기 — PostgreSQL 목록 질의가 횟수를 한 번에 묶는 것과 같은 동작이다.
+    async getTreeSaveCountsForTrees({ productId, keys }) {
+      const out = new Map();
+      for (const { subjectId, treeId } of keys || []) {
+        out.set(`${subjectId}\u0000${treeId}`, treeSaveCounts.get(JSON.stringify([productId, subjectId, treeId]))?.count ?? 0);
+      }
+      return out;
+    },
+
     async commit({ productId, subjectId, doc, expectedRevision, clientKey, requestHash, treeSaveCount = null }) {
       const key = `${docKey(productId, subjectId)}\u0000${clientKey}`;
       const existing = claims.get(key);

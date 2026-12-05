@@ -31,8 +31,9 @@ async function serve(t) {
 }
 let chromium;
 try {({chromium}=await import('playwright'));}catch{}
-const requireUi=process.env.LT_1323_REQUIRE==='1';
-test('#1323 공개 방문 다섯 보기에서 담기 입구·기본 선택·저장 요청', {skip:chromium?false:requireUi?false:'브라우저 설치 없음'}, async t=>{
+// 브라우저 화면 전용 시험은 별도 화면 검사(CI 화면 잡)에서 실행한다 — REQUIRE 환경 값이 없으면 건너뛴다.
+const skipSave='브라우저 화면 전용 시험은 별도 화면 검사에서 실행';
+test('#1323 공개 방문 다섯 보기에서 담기 입구·기본 선택·저장 요청', {skip:process.env.LT_1323_REQUIRE!=='1'?skipSave:false}, async t=>{
   assert.ok(chromium,'브라우저 패키지가 필요합니다');
   const base=await serve(t);
   const browser=await chromium.launch({headless:true});
@@ -91,7 +92,7 @@ test('#1323 공개 방문 다섯 보기에서 담기 입구·기본 선택·저�
     assert.ok(rect && rect.width>=44 && rect.height>=44 && rect.x>=0 && rect.x+rect.width<=390 && rect.y+rect.height<=844,'mobile action stays on screen');
   }
 });
-test('#1323 실제 공개 서재·트리·보드·책·지도에서 두 담기 입구 표시', {skip:chromium?false:requireUi?false:'브라우저 설치 없음'}, async t=>{
+test('#1323 실제 공개 서재·트리·보드·책·지도에서 두 담기 입구 표시', {skip:process.env.LT_1323_REQUIRE!=='1'?skipSave:false}, async t=>{
   assert.ok(chromium);
   const {serve:serveApp}=await import('./helpers/screen-audit.mjs');
   const server=await serveApp({}, {port:0});

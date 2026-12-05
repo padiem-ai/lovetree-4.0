@@ -221,7 +221,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    : await activeShare(comment.shareId,viewer,'comment_blocked');
   return {comment,share};
  }
- async function card(share,viewerSubjectId,statsOverride=null,lastActivityAt=null,aiTesterLookup=null,docScanCache=null,handleCache=null){
+ async function card(share,viewerSubjectId,statsOverride=null,lastActivityAt=null,aiTesterLookup=null,docScanCache=null,handleCache=null,saveCount=0){
   // #1067: 주인별 문서 읽기·검증은 한 요청 안에서 한 번만. 캐시는 discover 안에서 만들어 요청을 넘지 않는다.
   // 카드가 동시에 만들어지므로 결과가 아니라 그 약속을 먼저 저장해 같은 주인이 한 번만 읽게 한다.
   let pending;
@@ -238,9 +238,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   const summary=buildDiscoverSummary(scan,share);
   if(!summary)return null;
   const stats=statsOverride||await communityRepo.stats({productId,shareId:share.shareId,viewerSubjectId});
-  const saveCount = workspaceRepo?.getTreeSaveCount
-    ? await workspaceRepo.getTreeSaveCount({productId,subjectId:share.subjectId,treeId:share.treeId}) : 0;
-  const card={shareId:share.shareId,...summary.card,saveCount,createdAt:share.createdAt,lastActivityAt:lastActivityAt||share.createdAt,stats:projectPublicStats(stats)};
+  // 담긴 횟수는 목록 질의가 한 번에 내려 준 값만 쓴다(#1323) — 트리마다 따로 묻지 않는다.
+  const card={shareId:share.shareId,...summary.card,saveCount,lastActivityAt:lastActivityAt||share.createdAt,stats:projectPublicStats(stats)};
   if(aiTesterLookup&&await aiTesterLookup(share.subjectId))card.aiTester=true;
   const owner=ownerOf(share.subjectId,handleCache);if(owner)card.owner=owner;
   Object.defineProperty(card,'searchText',{value:summary.searchTermsText});
@@ -391,10 +390,8 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     const found=await discoverListing.list(scope);
     if(found){
      const {ownerTreeCount,...response}=found;
-     const saveCounts = workspaceRepo?.getTreeSaveCountsForShares
-       ? await workspaceRepo.getTreeSaveCountsForShares({productId,shareIds:(response.items||[]).map(card=>card.shareId)})
-       : {};
-     return {...response,items:(response.items||[]).map(card=>({...card,saveCount:Number(saveCounts[card.shareId]||0)})),
+     // 담긴 횟수는 색인 목록 질의가 한 번에 내려 준다(#1323) — 페이지마다 따로 묻지 않는다.
+     return {...response,
        ...(ownerRequested?{owner:ownerInfo(ownerTreeCount)}:{})};
     }
    }
@@ -423,7 +420,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     entries=await Promise.all(summaries.map(async (summary,i)=>{
      // 시험 계정·역할 모름 트리는 둘러보기 목록·검색에서 뺀다(#678 후속·#1071 — 공유 링크 직접 열기는 그대로).
      if(!allowed[i])return null;
-     const item=await card(summary.share,viewerSubjectId,summary.stats,summary.lastActivityAt,aiTesterLookup,docScanCache,handleCache);
+     const item=await card(summary.share,viewerSubjectId,summary.stats,summary.lastActivityAt,aiTesterLookup,docScanCache,handleCache,summary.saveCount||0);
      return item;
     }));
    }else{
@@ -432,7 +429,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     await primeHandles(shares.map(share=>share.subjectId),handleCache);
     entries=await Promise.all(shares.map(async (share,i)=>{
      if(!allowed[i])return null;
-     return card(share,viewerSubjectId,null,null,aiTesterLookup,docScanCache,handleCache);
+     return card(share,viewerSubjectId,null,null,aiTesterLookup,docScanCache,handleCache,share.saveCount||0);
     }));
    }
    const baseCards=[];

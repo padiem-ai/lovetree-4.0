@@ -384,7 +384,8 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
       const row = await publicShareRow(shareId, visitor);
       const { tree, omittedPrivateMedia, aiTester } = await sharedTree(row);
       const owner = await ownerFor(row.subjectId);
-      const shared = { share: { ...publicShareSummary(row), saveCount: await treeSaveCountFor(row),
+      // 담긴 횟수는 공개자의 자기 목록(공유 목록)과 둘러보기 카드에서만 나온다 — 공개 읽기 응답에는 넣지 않는다(#1323).
+      const shared = { share: { ...publicShareSummary(row),
         ...(owner ? { owner } : {}) }, tree, omittedPrivateMedia };
       // #611 3번: AI 명예회원 기록은 공개 읽기 결과에 'AI 명예회원' 배지 한 비트만 내린다.
       // 사본 화면(내 트리)에서는 붙이지 않는다 — 여기 read()는 남에게 보이는 공개 응답뿐이다.
@@ -450,7 +451,6 @@ export function createShareService({ shareRepo, workspaceRepo, visibilityRepo = 
           view: normalizeTreeOpenView(tree.openView),
           entryMomentId: selectEntry(tree, row.entryMomentId),
           momentCount: tree.moments.length,
-          saveCount: await treeSaveCountFor(row),
           updatedAt: tree.updatedAt,
           aiTester,
           ownerLabel: '',
