@@ -216,3 +216,127 @@ test('#1323 \uacf5\uac1c \uce74\ub4dc\uc5d0\ub294 \ub2f4\uae34 \ud69f\uc218\ub9c
   assert.equal(Object.hasOwn(after.items[0],'savedBy'),false);
   assert.equal(perTreeQueries,0,'둘러보기 목록은 트리마다 담긴 횟수를 따로 묻지 않는다');
 });
+
+test('#1323 둘러보기에서 담기 끝까지: 담은 트리가 서재·트리·보드·책·지도 읽기에 나온다', async () => {
+  const {createCommunityService}=await import('../server/community-service.js');
+  const {createMemoryCommunityRepo}=await import('../server/testing/memory-community-repo.js');
+  const productId='e2e-tree-save';
+  const reader={productId,subjectId:'reader'};
+  const repo=createMemoryWorkspaceRepo();
+  const workspace=createWorkspaceService({repo,productId});
+  await workspace.write({productId,subjectId:'owner'},{state:{version:1,trees:[source]},expectedRevision:0,clientKey:'owner-e2e-seed'});
+  const shares=createMemoryShareRepo();
+  await shares.create({productId,subjectId:'owner',shareId,treeId:source.id,
+    entryMomentId:source.moments[0].id,view:'book',momentCount:3});
+  const row=await shares.load({productId,shareId});
+  const community=createMemoryCommunityRepo({saveCounts:repo});
+  community.seedShares([{...row,productId,momentCount:3}]);
+  const discover=createCommunityService({productId,shareRepo:shares,communityRepo:community,workspaceRepo:repo});
+  // 둘러보기 카드에서 공개 트리를 고른다.
+  const card=(await discover.discover({})).items[0];
+  assert.equal(card.shareId,shareId);
+  const service=createShareService({productId,shareRepo:shares,workspaceRepo:repo});
+  const handler=createShareHandler({authenticate:async()=>reader,service,workspace,productId});
+  const send=(key,changes={})=>handler({method:'POST',path:'/api/visits/'+shareId+'/tree/save',
+    headers:{'content-type':'application/json','idempotency-key':key},
+    body:JSON.stringify({expectedSubject:'reader',expectedRevision:0,order:'original',...changes})});
+  const saved=await send('e2e-tree-save-0001');
+  assert.equal(saved.status,200);
+  assert.equal(saved.body.copied,3);
+  assert.deepEqual(saved.body.skipped,[]);
+  // 트리·보드·책·지도가 읽는 전체 기록에 담은 트리 하나가 생긴다.
+  const full=await workspace.read(reader);
+  assert.equal(full.state.trees.length,1);
+  const tree=full.state.trees[0];
+  assert.equal(tree.id,saved.body.treeId);
+  assert.equal(tree.openView,'board');
+  assert.equal(tree.inbox,false);
+  assert.equal(tree.moments.length,3);
+  const bySource=new Map(tree.moments.map(x=>[x.visitSource.momentId,x]));
+  for(const original of source.moments){
+    const copy=bySource.get(original.id);
+    assert.ok(copy,'순간 '+original.id+'이(가) 담겼다');
+    assert.equal(copy.parentId,original.parentId?bySource.get(original.parentId).id:null);
+    assert.deepEqual(copy.links,original.links.map(id=>bySource.get(id).id));
+    for(const key of ['x','y','rot','pinStyle','cardStyle','color'])if(original[key]!==undefined)assert.equal(copy[key],original[key]);
+  }
+  // 책·지도가 읽는 길과 연결: 원본 길 순서 그대로, 공개 길만 사본으로 내려온다.
+  assert.deepEqual(tree.paths[0].momentIds,source.paths[0].momentIds.map(id=>bySource.get(id).id));
+  assert.equal(tree.paths[0].public,false);
+  // 출처 표시는 붙어 있고(트리·순간 둘 다) 트리 출처에는 공개자 아이디가 남는다.
+  assert.deepEqual(tree.visitSource,{shareId,handle:'',title:source.title});
+  assert.ok(tree.moments.every(x=>x.visitSource?.shareId===shareId));
+  // 서재(요약 읽기)에도 같은 트리가 나온다.
+  const summary=await workspace.readSummary(reader);
+  const shelfTree=summary.trees.find(item=>item.id===tree.id);
+  assert.ok(shelfTree,'서재에 담은 트리가 나온다');
+  assert.equal(shelfTree.momentCount,3);
+  assert.deepEqual(shelfTree.visitSource,{shareId,handle:'',title:source.title});
+  // 트리 하나 읽기에서도 같은 트리가 나온다.
+  const one=await workspace.readTree(reader,tree.id);
+  assert.equal(one.tree.id,tree.id);
+  assert.equal(one.tree.moments.length,3);
+  // 공개한 사람의 목록에는 수만 늘고 담은 사람 흔적은 없다.
+  const ownerShares=await service.listPage('owner');
+  assert.equal(ownerShares.shares[0].saveCount,1);
+  assert.equal(JSON.stringify(ownerShares).includes('reader'),false);
+  assert.equal((await discover.discover({})).items[0].saveCount,1);
+});
+
+test('#1323 기존 트리에 이어 담기: 이미 있는 순간은 건너뛰고(기본값) 출처는 끌 수 없다', async () => {
+  const productId='e2e-tree-append';
+  const reader={productId,subjectId:'reader'};
+  const repo=createMemoryWorkspaceRepo();
+  const workspace=createWorkspaceService({repo,productId});
+  await workspace.write({productId,subjectId:'owner'},{state:{version:1,trees:[source]},expectedRevision:0,clientKey:'owner-append-seed'});
+  const shares=createMemoryShareRepo();
+  await shares.create({productId,subjectId:'owner',shareId,treeId:source.id,
+    entryMomentId:source.moments[0].id,view:'book',momentCount:3});
+  const mine={id:'my-tree',subject:'내 기록',title:'내 트리',openView:'book',coverMomentId:'m0',createdAt:stamp,updatedAt:stamp,
+    moments:[{id:'m0',parentId:null,title:'이미 있는 순간',note:'',emotion:'기쁨',relation:'',
+      date:'2026-12-01',url:'https://example.org/a',links:[],createdAt:stamp}]};
+  await workspace.write(reader,{state:{version:1,trees:[mine]},expectedRevision:0,clientKey:'reader-append-seed'});
+  const service=createShareService({productId,shareRepo:shares,workspaceRepo:repo});
+  const handler=createShareHandler({authenticate:async()=>reader,service,workspace,productId});
+  const send=(key,changes={})=>handler({method:'POST',path:'/api/visits/'+shareId+'/tree/save',
+    headers:{'content-type':'application/json','idempotency-key':key},
+    body:JSON.stringify({expectedSubject:'reader',expectedRevision:1,treeId:'my-tree',order:'original',...changes})});
+  // 기본값: 같은 영상·주소의 순간은 건너뛴다.
+  const first=await send('e2e-append-0001');
+  assert.equal(first.status,200);
+  assert.equal(first.body.copied,2);
+  assert.deepEqual(first.body.skipped,['a']);
+  let full=await workspace.read(reader);
+  let tree=full.state.trees.find(item=>item.id==='my-tree');
+  assert.equal(tree.moments.length,3);
+  assert.equal(tree.moments[0].visitSource,undefined,'원래 있던 순간은 그대로다');
+  assert.ok(tree.moments.slice(1).every(x=>x.visitSource?.shareId===shareId));
+  assert.equal(tree.visitSource,undefined,'이어 담기는 트리 출처를 새로 붙이지 않는다');
+  // '그래도 담기'를 고르면 중복도 담는다.
+  const again=await send('e2e-append-0002',{allowDuplicate:true,expectedRevision:2});
+  assert.equal(again.status,200);
+  assert.equal(again.body.copied,3);
+  full=await workspace.read(reader);
+  tree=full.state.trees.find(item=>item.id==='my-tree');
+  assert.equal(tree.moments.length,6);
+  // 보통 편집(제목 고치기)으로도 담은 순간의 출처가 없어지지 않는다. 트리 출처를 지우면 저장이 되돌려 붙인다는
+  // 보장은 새 트리 담기 쪽 시험(#1323 출처 속성·서버 담기 시험)이 지킨다.
+  const edited={...tree,title:'이름을 고친 트리'};
+  await workspace.write(reader,{state:{version:1,trees:[edited]},expectedRevision:3,clientKey:'reader-append-edit'});
+  const kept=await workspace.read(reader);
+  const keptTree=kept.state.trees.find(item=>item.id==='my-tree');
+  assert.equal(keptTree.title,'이름을 고친 트리');
+  assert.ok(keptTree.moments.some(x=>x.visitSource?.shareId===shareId),'보통 편집 뒤에도 담은 순간의 출처는 남는다');
+  // 공개한 사람의 목록: 두 번의 성공한 담기에 횟수만 늘고, 담은 사람 흔적은 없다.
+  const {createCommunityService}=await import('../server/community-service.js');
+  const {createMemoryCommunityRepo}=await import('../server/testing/memory-community-repo.js');
+  const row=await shares.load({productId,shareId});
+  const community=createMemoryCommunityRepo({saveCounts:repo});
+  community.seedShares([{...row,productId,momentCount:3}]);
+  const discover=createCommunityService({productId,shareRepo:shares,communityRepo:community,workspaceRepo:repo});
+  assert.equal((await discover.discover({})).items[0].saveCount,2);
+  const service2=createShareService({productId,shareRepo:shares,workspaceRepo:repo});
+  const ownerShares=await service2.listPage('owner');
+  assert.equal(ownerShares.shares[0].saveCount,2);
+  assert.equal(JSON.stringify(ownerShares).includes('reader'),false);
+});
