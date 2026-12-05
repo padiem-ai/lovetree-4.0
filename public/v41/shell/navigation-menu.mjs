@@ -85,7 +85,6 @@ export function createNavigationMenu(ctx){
      addCopy($('account-menu-journal'),()=>$('account-journal').click());
     }
     addCopy($('account-guide'),()=>$('account-guide').click());
-    addCopy($('account-terms'));
    }
    section=group('화면 이동','lt-fold-navigation');
    // #1802: ☰ 메뉴 안에서도 머리줄과 같은 여섯 탭 규칙을 쓴다. 둘러보기 화면이면 둘러보기 하나만 지금 화면이다.
@@ -154,9 +153,8 @@ export function createNavigationMenu(ctx){
       section=group('시험 보기','lt-fold-try');
       addTryItem();
       section=group('약관과 계정','lt-fold-footer');
-    for(const link of document.querySelectorAll('.home-links a.feedback-link')){
-     if(!phone||link.href!==$('account-terms').href)addCopy(link);
-    }
+    // #2132: 약관 둘은 아래 줄 그대로 개인정보 처리방침 → 이용약관 순서로 둔다(첫 화면 아래 줄과 같은 순서).
+    for(const link of document.querySelectorAll('.home-links a.feedback-link'))addCopy(link);
      if(owned)add('로그아웃',()=>$('account-logout').click());
      }
     }
