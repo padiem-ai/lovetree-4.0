@@ -15,11 +15,11 @@ export function mountHomeFirstGuide({ shadowRoot, storage } = {}) {
 
   const style = document.createElement('style');
   style.textContent = `
-    /* #2174: 첫 방문 안내는 중심 무리 안에 제자리를 잡는다. 띄우면 1440의 단추·390의 숫자 줄과 겹친다(#657).
-       닫아도 자리를 그대로 두어 첫 화면이 움직이지 않는다. */
-    .center:has(.lt-first-home-guide){width:min(735px,calc(100vw - 20px))}
+    /* #2174: 첫 방문 안내는 중심 무리 아래에 겹쳐 뜨고 자리를 차지하지 않는다.
+       흐름 안에 두면 중심 무리가 커져 카드 안전 구역(#535·#942)이 넓어지고, 닫은 뒤에도 자리가 남는다. */
     .lt-first-home-guide{box-sizing:border-box;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;
-      width:min(710px,calc(100vw - 28px));min-height:60px;margin:15px auto 0;padding:8px 12px;
+      position:absolute;top:calc(100% + 15px);left:50%;transform:translateX(-50%);
+      width:min(710px,calc(100vw - 28px));min-height:60px;margin:0;padding:8px 12px;
       border:1px solid #856678;border-radius:13px;background:#18121d;color:#f5f1e9;
       box-shadow:0 7px 20px #0007;font:500 13px/1.55 var(--ui,system-ui,sans-serif);
       pointer-events:auto;text-align:center}
