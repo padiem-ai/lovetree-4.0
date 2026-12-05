@@ -11,7 +11,7 @@ import {
   BOARD_KIND_TABS, BOARD_STATUS_TABS, BOARD_CAT_TABS, boardKindTabs, boardStatusTabs, boardCatTabs, filterBoardRows, MENU_TABS,
   linkedIssueNumbers, normalizeIssueNumber, issueStateLabel, needsFixButton,
   statusChangeMessage, buildIssueUrl, issueLink, escapeText, statsCards,
-  journalsSummary, journalRowsByCustomer, journalStage, journalListRows, journalCustomerOptions,
+  journalsSummary, journalRowsByCustomer, journalStage, journalListRows, journalCustomerOptions, sortRowsByCreated,
   isPendingStatus, overviewModel, overviewTodos,
   customerSummaryCards, customerRows, customerDetailModel, customerViewRows
 } from '../src/admin-view.js';
@@ -489,7 +489,11 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
       statuses: [...document.querySelectorAll('[data-status-tab]')].map(b => ({label: b.textContent.trim().replace(/\s*\d+$/, ''), active: b.classList.contains('is-active')})),
       cards: document.querySelectorAll('.lt-post').length,
       unread: document.querySelectorAll('[data-unread]').length,
-      filterOptions: document.querySelector('[data-journal-filter]') ? [...document.querySelector('[data-journal-filter]').options].map(o => o.textContent.trim()) : null,
+      filterButtons: document.querySelector('[data-journal-filter]') ? [...document.querySelectorAll('[data-journal-filter]')].map(b => ({label: b.textContent.trim(), active: b.classList.contains('is-active')})) : null,
+      sortButtons: [...document.querySelectorAll('[data-journal-sort],[data-board-sort]')].map(b => ({label: b.textContent.trim(), active: b.classList.contains('is-active')})),
+      subText: document.querySelector('.lt-board-head .lt-sub')?.textContent || null,
+      filterLabelText: [...document.querySelectorAll('.lt-journal-filter label span, .lt-journal-filter > span')].map(s => s.textContent.trim()),
+      firstCard: (() => { const card = document.querySelector('.lt-journal-row'); if (!card) return null; const line = card.querySelector('.lt-post-line'); const r = line ? line.getBoundingClientRect() : null; return {title: (card.querySelector('.lt-post-title')?.textContent || '').trim(), oneLine: line ? Math.abs((line.querySelector('.lt-post-title')?.getBoundingClientRect().top || 0) - (line.querySelector('.lt-post-date')?.getBoundingClientRect().top || 0)) < 8 : false, top: r ? Math.round(r.top) : 0}; })(),
       h1: (document.querySelector('.lt-h1')?.textContent || '').replace(/\s+/g, ' ').trim()
     }));
     const clickNav = async (label) => {
@@ -509,7 +513,9 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
     assert.deepEqual(opinion.catChips.map(c => c.label), ['전체', '고장·불편', '요청'], '갈래 칩은 의견 탭 안에');
     assert.deepEqual(opinion.catCounts, ['5', '3', '2'], '칩 숫자 전체 5·고장 3·요청 2');
     assert.equal(opinion.cards, 5, '의견 5건(고장 3·요청 2)');
-    assert.match(opinion.h1, /의견 5건/);
+    assert.match(opinion.h1, /^의견 5건$/, "'N건 · 최신 순' 글자 대신 제목은 '의견 N건'만 남는다");
+    assert.deepEqual(opinion.sortButtons, [{label: '최신 순', active: true}, {label: '오래된 순', active: false}], '의견 탭에도 정렬 단추가 있다(#2179)');
+    assert.equal(opinion.subText, null, '의견 탭 머리에 설명 글이 없다');
     await page.screenshot({ path: `${shotDir}/ops888-의견-1440.png` });
 
     // ② 갈래 칩 전환 — 요청 2건 ↔ 전체 5건.
@@ -529,14 +535,29 @@ test('운영센터 탭 셋(#888) + 사용 일지 탭 + 의견 갈래 칩 + 옛 �
     assert.deepEqual(journal.catChips, [], '일지 탭에 갈래 칩도 없다');
     assert.equal(journal.cards, 5, '일지 5건 전부');
     assert.equal(journal.unread, 3, '안 읽은 일지 새 글 3');
-    assert.deepEqual(journal.filterOptions, ['전체 고객', '가나다', '라마바'], '거르기는 고객별 하나');
-    assert.match(journal.h1, /사용 일지 5건/);
+    // #2179: 고르기는 이름표 없는 단추 줄(전체 + 고객 이름), 고른 것은 금테(is-active)다.
+    assert.deepEqual(journal.filterButtons, [{label: '전체', active: true}, {label: '가나다', active: false}, {label: '라마바', active: false}], '고객 고르기는 단추 줄 — 전체가 처음에 고른다');
+    assert.deepEqual(journal.filterLabelText, [], "'고객별로 보기' 이름표는 없다");
+    assert.equal(journal.subText, null, '제목 옆 설명 글은 없다');
+    assert.deepEqual(journal.sortButtons, [{label: '최신 순', active: true}, {label: '오래된 순', active: false}], "'최신 순'은 글자가 아니라 두 단추다");
+    assert.match(journal.h1, /^사용 일지 5건$/);
     await page.screenshot({ path: `${shotDir}/ops888-사용일지-1440.png` });
 
-    // ④ 고객 거르기 — 가나다 3건.
-    await page.evaluate(() => { const sel = document.querySelector('[data-journal-filter]'); sel.value = 'c1'; sel.dispatchEvent(new Event('change', {bubbles: true})); });
+    // ④ 고객 거르기·정렬 단추 — 가나다 3건, 오래된 순로 뒤집는다.
+    await page.evaluate(() => [...document.querySelectorAll('[data-journal-filter]')].find(b => b.textContent.trim() === '가나다')?.click());
     await page.waitForFunction(() => document.querySelectorAll('.lt-post').length === 3, null, { timeout: 8000 });
-    assert.match((await read()).h1, /사용 일지 3건/, '고객 거르기 → 3건');
+    const filtered = await read();
+    assert.match(filtered.h1, /^사용 일지 3건$/, '고객 거르기 → 3건');
+    assert.deepEqual(filtered.filterButtons.map(b => b.active), [false, true, false], '고른 고객 단추만 금테(is-active)다');
+    const firstTitle = filtered.firstCard.title;
+    await page.evaluate(() => [...document.querySelectorAll('[data-journal-sort]')].find(b => b.dataset.journalSort === 'old')?.click());
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-journal-sort]')].find(b => b.dataset.journalSort === 'old')?.classList.contains('is-active'), null, { timeout: 8000 });
+    const sorted = await read();
+    assert.deepEqual(sorted.sortButtons.map(b => b.active), [false, true], '오래된 순 단추가 고른다');
+    assert.notEqual(sorted.firstCard.title, firstTitle, '오래된 순으로 바꾸면 맨 위 카드가 바뀐다');
+    assert.match(sorted.h1, /^사용 일지 3건$/, '정렬을 바꿔도 걸러진 고객은 유지된다');
+    await page.evaluate(() => [...document.querySelectorAll('[data-journal-sort]')].find(b => b.dataset.journalSort === 'new')?.click());
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-journal-sort]')].find(b => b.dataset.journalSort === 'new')?.classList.contains('is-active'), null, { timeout: 8000 });
 
     // ⑤ 신고 탭 — 처리 단추가 있는 신고 카드.
     await clickNav('신고');
@@ -725,6 +746,21 @@ test('#888 사용 일지 탭 — 전체 최신 순 줄과 고객 거르기 목�
     [{subjectId: 'c1', name: '가나다'}, {subjectId: 'c2', name: '라마바'}],
     '거르기는 일지를 남긴 고객별 하나 — 가나다 순, 같은 고객은 하나');
   assert.equal(journalListRows(null).length, 0, '응답이 없으면 빈 목록');
+  // #2179: 오래된 순 정렬 — 같은 키를 거꾸로 읽는다.
+  assert.deepEqual(journalListRows(journals, { sort: 'old' }).map(r => r.id), ['j2', 'j3', 'j1'], '오래된 순은 최신 순의 거꾸로');
+  assert.deepEqual(journalListRows(journals).map(r => r.id), ['j1', 'j3', 'j2'], '기본은 최신 순');
+});
+
+test('#2179 고객 글 목록 정렬 — 만든 시각 기준 최신·오래된 순', () => {
+  const rows = [
+    {id: 'a', createdAt: '2026-11-18T09:00:00Z'},
+    {id: 'b', createdAt: '2026-11-20T09:00:00Z'},
+    {id: 'c', createdAt: '2026-11-15T09:00:00Z'}
+  ];
+  assert.deepEqual(sortRowsByCreated(rows).map(r => r.id), ['b', 'a', 'c'], '기본은 최신 순');
+  assert.deepEqual(sortRowsByCreated(rows, 'old').map(r => r.id), ['c', 'a', 'b'], '오래된 순');
+  assert.deepEqual(rows.map(r => r.id), ['a', 'b', 'c'], '원래 배열은 바꾸지 않는다');
+  assert.deepEqual(sortRowsByCreated(null), [], '응답이 없으면 빈 목록');
 });
 
 test('#843·#888 오늘 할 일·답 안 단 글 숫자에 일지는 섞이지 않는다', () => {
@@ -830,7 +866,8 @@ test('운영센터 폭 통일 + 한눈에 카드 4·3 + 고객 칸 이름(1440·
               {text: 'f…', hasName: false, weight: '400'},
               {text: '이름있음', hasName: true, weight: '700'}
             ], '가린 메일 앞부분은 보통 굵기, 표시 이름은 굵게');
-            assert.equal(got.sub, '열 때마다 열람 기록이 남아요');
+            // #2179: 목록 탭의 제목 옆 설명 글은 뺐다.
+            assert.equal(got.sub, '');
             assert.equal(await page.getByRole('alert').textContent(), '메일 연결이 안 된 계정 1개');
             assert.equal(await page.locator('.lt-cust-email').last().textContent(), '없음');
             assert.match(await page.locator('[data-label="처음 본 시각"]').last().textContent(), /12\.04/);

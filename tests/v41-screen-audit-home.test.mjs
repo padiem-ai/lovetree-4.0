@@ -2,6 +2,7 @@
 // #1961: v41-screen-audit.test.mjs 를 주제별로 나눈 파일이다 — 시험 본문·단정·기준값은 그대로다.
 
 import { test, assert, existsSync, mkdirSync, readFileSync, writeFileSync, join, fileURLToPath, serve, auditPage, failuresOf, roleStyleFn, assertRolePair, assertOutlinePair, createTree, addMoment, observeFrameMatrix, observationTree, observationRoutes, EventEmitter, listenOnSafePort, openHeaderSettings, clickToolbarTreeChoice, treeChoiceExpanded, treeChoiceFocused, chromium, skip, REQUIRE, SCREEN_AUDIT_CAPTURE_DIR, screenAuditCapture, relL, pairContrast, KNOWN, MINE_POSTS, COMMUNITY_CARDS, knownHit, THUMB, VIDEO_TITLE, tree, shareHost, homeHost, graphHost, raiseToast, lowerToast, firstTree, twoMomentTree, fiveMomentTree, graphTree, thumbTree, frameOf, frameUrls, readyFrame, headerEdges, fakeServer } from './helpers/screen-audit-fixtures.mjs';
+import { closeAll, closeServer } from './helpers/close-all.mjs';
 
 
 // 시험 트리(#635와 같은 모양 — 순간 3개 사슬, 첫 순간은 유튜브). 가짜 데이터다.
@@ -260,17 +261,19 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
   const { openShellState } = await import('./helpers/shell-states.mjs');
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({ headless: true });
+  let browser;
   // #1826 결정(대표 확인): 높이 500 이하 가로 화면은 알림 카드를 띄우지 않고 '보기' 단추만 남긴다.
   // 그래서 844x390의 noticeView는 카드 우측 위 자리(774.5,77)로 바뀌고(카드 글·틀이 없어져 단추가 카드 안 맨 오른쪽에 놓인다),
   // noticeClose(닫기)는 숨겨져 null이다. 아래 줄의 news·notices 자리는 공지 링크가 더해져 바뀐 기준이다.
-  // #2174: 첫 화면 아래 줄의 의견 보내기는 계정·휴대폰 메뉴로 옮겼다 — feedback 자리는 없다.
+  // #2174: 좁은 화면(☰ 있는 폭)의 아래 줄 의견 보내기는 메뉴로 옮겼다 — feedback 자리는 없다. 넓은 화면(1440)은 아래 줄에 다시 보인다(#2176 b).
   const expected = {
     '390x844': { toggle: [278,6,44,44], more: [330,6,44,44], login: null, noticeView: [273.5,740,52.5,38], noticeClose: [332,740,38,38], news: null, notices: null, feedback: null, hero1: [75,341.4,240,44], hero2: [75,403.4,240,44], hero3: [75,553.4,240,44] },
     '844x390': { toggle: [732,9.5,44,44], more: [784,9.5,44,44], login: null, noticeView: [774.5,77,52.5,44], noticeClose: null, news: null, notices: null, feedback: null, hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
-    '1440x900': { toggle: [1232,10,44,44], more: [1380,10,44,44], login: [1296,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], notices: [88.1,846,45.3,44], feedback: null, hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
+    // #2078 6번: 넓은 화면 ☰ 숨김으로 자리 이동
+    '1440x900': { toggle: [1288,10,44,44], more: null, login: [1352,10,72,44], noticeView: [1306.5,781,52.5,44], noticeClose: [1365,781,44,44], news: [16,846,62.1,44], notices: [88.1,846,45.3,44], feedback: [143.4,846,87.4,44], hero1: [504,417.9,132,44], hero2: [654,417.9,132,44], hero3: [804,417.9,132,44] }
   };
   try {
+    browser = await chromium.launch({ headless: true });
     for (const [width, height] of [[390,844],[844,390],[1440,900]]) for (const theme of ['night','garden']) {
       const tag = `${width}x${height}/${theme}`;
       // #2174: 첫 방문 안내가 뜨는 방문에는 새 소식 카드가 없다(그게 새 기준이다) — 위 기준값은 카드가 있는 다시 온 손님 화면을 잰다.
@@ -296,5 +299,5 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
         }
       } finally { await ctx.close(); }
     }
-  } finally { await browser.close(); await new Promise(ok => server.close(ok)); }
+  } finally { await closeAll(() => browser?.close(), () => closeServer(server)); }
 });

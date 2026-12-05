@@ -103,8 +103,11 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
   // 새 소식 읽음 상태는 기존 mountUpdates.onDot()에서만 받아온다.
   const more=$('mobile-more');
   if(more){
-   more.classList.toggle('has-updates-dot',!!dotState.updates);
-   more.setAttribute('aria-label',dotState.updates?'메뉴 더보기 · 새 소식 있음':'메뉴 더보기');
+   const labels=['메뉴 더보기'];
+   if(dotState.updates)labels.push('새 소식 있음');
+   if(avatar&&!avatar.hidden&&dotState.replies)labels.push('새 답글 있음');
+   more.classList.toggle('has-updates-dot',labels.length>1);
+   more.setAttribute('aria-label',labels.join(' · '));
   }
   const mobileUpdates=document.querySelector('#header-overflow .lt-updates-entry');
   if(mobileUpdates){
@@ -123,10 +126,24 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
   }
   if(newsCount){const n=myNewsMount?.lastCount?.()||0;newsCount.hidden=!(n>0);if(n>0)newsCount.textContent=String(n);}
  }
- function onReplyCount(count){const badge=$('account-my-posts-count');if(badge){badge.hidden=!(count>0);if(count>0)badge.textContent=String(count);}dotState.replies=count>0;paintAccountDots();}
+ function onReplyCount(count){
+  dotState.replies=count>0;
+  for(const badge of document.querySelectorAll('[data-lt-reply-count]')){
+   badge.hidden=!dotState.replies;
+   badge.textContent=dotState.replies?String(count):'';
+  }
+  paintAccountDots();
+ }
  const feedbackBoard=createFeedbackBoard({$,notify,show:()=>panel('journal-panel'),showFull:()=>panel('myposts-panel'),onReplyCount,onOpenUpdates:version=>{void updatesMount.openUpdates(version);},isLoggedIn:()=>!!deps.member?.snapshot().owned, memberPhase:()=>deps.member?.snapshot().phase||''});
  $('account-journal').onclick=()=>feedbackBoard.openJournal();
  $('account-my-posts').onclick=()=>feedbackBoard.openMyPosts();
+ function openFeedbackFromAccountMenu(open){
+  closeAccountMenu();
+  $('account-avatar').focus({preventScroll:true});
+  void open();
+ }
+ $('account-menu-my-posts').onclick=()=>openFeedbackFromAccountMenu(feedbackBoard.openMyPosts);
+ $('account-menu-journal').onclick=()=>openFeedbackFromAccountMenu(feedbackBoard.openJournal);
  // #611 새 소식: 계정 메뉴·설정 아래쪽·로그아웃 작은 링크 모두 같은 창을 쓴다.
  // #2174: 첫 방문 안내가 뜨는 방문의 처음 온 손님에게는 '새로워졌어요' 카드를 띄우지 않는다(회원·다시 온 방문은 그대로).
  const updatesMount=mountUpdates({$,showPanel:id=>panel(id),onDot:unread=>{dotState.updates=!!unread;paintAccountDots();},suppressCard:()=>globalThis.LT41_FIRST_VISIT===true&&!deps.member?.snapshot().owned});
@@ -854,7 +871,7 @@ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{
 for(const f of frames())f.addEventListener('load',()=>{frameLoaded(f);
  // #894: 새로 뜬 안쪽 화면에도 움직임 끄기 상태를 알린다(메모리 상태 — 화면을 다시 열면 처음 상태).
  try{f.contentWindow.postMessage({type:MSG.motion,paused:deps.motionPaused},location.origin)}catch{}});
-return { updatesReady, showPublicRoute, getFeedbackDialog:()=>feedbackDialog, getFeedbackBoard:()=>feedbackBoard, refreshMyNewsCount:()=>myNewsMount.refreshCount(), openMyNews:()=>myNewsMount.open(), getAccountTip:()=>accountTip, applyAdvanced, applyDateStyleToFrame, applyPageTurnToFrame, applyNetworkViewToFrame, applyBoardThemeToFrame, syncBoardThemeToApp, quickTargetPreference, profileDirty, paintSettingsProfile, accountConfirmMatches, openAccountData, openAccountSettings, paintDateStyleControls, paintSettingsShelfView, paintStartPlaceControls, paintShareControls, paintQuickTargetControls, paintNetworkViewControls, paintPageTurnControls, paintBoardThemeControls, paintTreeVisibilityList, paintSettingsUsage, loadTreeVisibility, paintTreeManagerVisibility, paintSettingsTab, focusSettingsSection, fillProfileForm, paintScreenControls, readAdvanced, advancedKey, currentDateStyle, currentPageTurn, sendToFrame, currentStartPlace, currentShareView, currentBoardTheme };
+return { updatesReady, showPublicRoute, getFeedbackDialog:()=>feedbackDialog, getFeedbackBoard:()=>feedbackBoard, clearReplyCount:()=>onReplyCount(0), refreshMyNewsCount:()=>myNewsMount.refreshCount(), openMyNews:()=>myNewsMount.open(), getAccountTip:()=>accountTip, applyAdvanced, applyDateStyleToFrame, applyPageTurnToFrame, applyNetworkViewToFrame, applyBoardThemeToFrame, syncBoardThemeToApp, quickTargetPreference, profileDirty, paintSettingsProfile, accountConfirmMatches, openAccountData, openAccountSettings, paintDateStyleControls, paintSettingsShelfView, paintStartPlaceControls, paintShareControls, paintQuickTargetControls, paintNetworkViewControls, paintPageTurnControls, paintBoardThemeControls, paintTreeVisibilityList, paintSettingsUsage, loadTreeVisibility, paintTreeManagerVisibility, paintSettingsTab, focusSettingsSection, fillProfileForm, paintScreenControls, readAdvanced, advancedKey, currentDateStyle, currentPageTurn, sendToFrame, currentStartPlace, currentShareView, currentBoardTheme };
 }
 
 

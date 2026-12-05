@@ -31,8 +31,8 @@ export function withLocalHealthz(next, { query, timeoutMs = HEALTHZ_DB_TIMEOUT_M
         .then(() => true, () => false);
       const ready = await Promise.race([checked, deadline]);
       return ready
-        ? { status: 200, body: { ok: true, db: true } }
-        : { status: 503, body: { ok: false } };
+        ? { status: 200, body: { ok: true, db: true, status: 'ok' } }
+        : { status: 503, body: { ok: false, status: 'fail' } };
     } finally {
       clearTimeout(timer);
     }
