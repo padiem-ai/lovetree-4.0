@@ -563,6 +563,14 @@ test('#1942 10번 가운데 창의 주 단추는 오른쪽 아래·닫기는 오
       const mgr = await facts('tree-manager');
       expectFoot(mgr, 'tree-manager', '저장'); expectClose(mgr, 'tree-manager');
       await page.evaluate(() => document.getElementById('tree-manager').close());
+      // #1924: 같은 영상 안내 창 내용은 index.html이 아니라 panel-templates/에 있고 창을 열 때 붙는다.
+      // 이 시험은 흐름 밖에서 창을 직접 열므로, 앱이 붙이는 것과 같은 템플릿을 같은 자리에 먼저 붙인다.
+      await page.evaluate(async () => {
+        const dialog = document.getElementById('video-dup-panel');
+        if (dialog.querySelector('#video-dup-text')) return;
+        const { videoDuplicateBody } = await import('/v41/panel-templates/video-dup.mjs');
+        dialog.insertAdjacentHTML('beforeend', videoDuplicateBody);
+      });
       for (const [id, primary] of [['journal-panel', '저장'], ['video-dup-panel', '그래도 넣기']]) {
         await page.evaluate((id) => document.getElementById(id).showModal(), id);
         const f = await facts(id);

@@ -310,7 +310,13 @@ function updateEmptyHint() {
   emptyHint.style.left = left + 'px';
   emptyHint.style.top = bottom + 24 + 'px';
   emptyHint.style.width = Math.max(520, right - left) + 'px';
-  emptyHint.style.height = Math.min(free, 320) + 'px';
+  // #2167: 판의 기본 높이(2200px) 때문에 여덟 장 아래 안내가 늘 320px이었다.
+  // 카드는 그대로 두고 끌어 놓는 짧은 한 줄만 안내로 남긴다.
+  const cardHeight = Math.max(...cards.map((c) => c.h));
+  const density = cards.length > 8 ? 0.8 : 1;
+  const zoom = Math.max(0.5, view.z || 1);
+  const rowSpace = Math.min(cardHeight * 0.6 * density, viewport.clientHeight * 0.24 / zoom);
+  emptyHint.style.height = Math.max(120, Math.min(free, Math.round(rowSpace))) + 'px';
 }
 
 // #619-4: 지금 화면(보이는 칸)에 걸친 카드 수. 배치 모드를 바꾼 뒤 0이면 전체 맞춤으로 되돌린다.

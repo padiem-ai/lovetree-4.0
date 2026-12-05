@@ -164,13 +164,24 @@ export const AUDIT_FN = function audit(opts) {
     if (ox > 4 && oy > 4) issues.push({ a: sel(a.el), b: sel(b.el), x: Math.round(Math.max(a.r.left, b.r.left)), y: Math.round(Math.max(a.r.top, b.r.top)) });
   }
   // ① 가려짐 — 글자 가운데 점에 다른 요소가 오면 실패(elementFromPoint).
+  // #2190: 포인터를 받지 않는(pointer-events:none) 글자는 elementFromPoint가 돌려주지 않는다 — 그 밑에 깔린 판을
+  // '가리는 쪽'으로 잘못 읽어, 실제로는 판 위에 그려진 안내 글자(1440 밤 보드 .board-empty-hint)를 가려짐으로 잡았다.
+  // 이 글자만 잠깐 포인터를 받게 해 그 점에 그려진 것을 그대로 본다(자리·기준은 그대로, 가려짐 판정만 바른 값으로).
+  const topMostAt = (el, x, y) => {
+    const own = el.style.pointerEvents;
+    const passive = getComputedStyle(el).pointerEvents === 'none';
+    if (passive) el.style.pointerEvents = 'auto';
+    const found = document.elementFromPoint(x, y);
+    if (passive) el.style.pointerEvents = own;
+    return found;
+  };
   const covered = [];
   for (const { el, r } of rects) {
     // 풍선(.toast)은 pointer-events:none이라 elementFromPoint가 풍선을 never 반환해 가려짐 판정이 성립하지 않는다 —
     // 풍선의 본검사는 ①겹침(사각형 교차, CHECK_TOAST일 때 대상에 넣음)과 ⑥대비다(#662 후속).
     if (isToast(el)) continue;
     const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
-    const top = document.elementFromPoint(cx, cy);
+    const top = topMostAt(el, cx, cy);
     if (!top) continue;
     if (isToast(top)) continue;
     if (top === el || chain(top).includes(el) || chain(el).includes(top)) continue;
