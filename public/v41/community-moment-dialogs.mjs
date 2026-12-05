@@ -16,11 +16,31 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
  const addModal=modalFocus(addDialog,dismissAdd);
  function closeAdd(){if(addDialog.hidden)return;const restore=addModal.closing(addButton);addDialog.hidden=true;restore();}
  let pendingAdd=null;
+ // #1918 14번: 로그인해도 계정 확인(작업 공간 읽기)이 끝나기 전에는 담을 트리 목록이 아직 비어 있다. 그때는 로그인 안내도
+ // 로그인한 사람에게는 아무것도 띄우지 않아 누른 사람에게 아무 반응이 없었다. 확인이 끝난 뒤(lt41:member-synced) 안내를 다시 띄운다.
+ let addWaitingForMember=null;
+ function waitForMemberThenAdd(item){
+  const loggedIn=globalThis.document?.body?.dataset?.member==='in';
+  const settled=globalThis.document?.documentElement?.dataset?.ltMemberSynced==='1';
+  if(!loggedIn||settled||typeof globalThis.addEventListener!=='function')return false;
+  if(addWaitingForMember===item)return true;
+  addWaitingForMember=item;
+  const again=()=>{
+   globalThis.removeEventListener?.('lt41:member-synced',again);
+   if(addWaitingForMember!==item)return;
+   addWaitingForMember=null;
+   openAddDialog(item);
+  };
+  globalThis.addEventListener('lt41:member-synced',again,{once:true});
+  return true;
+ }
  function openAddDialog(item){
   pendingAdd=item;
   const trees=(globalThis.LT41?.trees||[]).filter(t=>t?.id&&t?.moments?.length);
    if(!trees.length){
-    if(!isMember()){if(requireLogin){requireLogin('new-tree');return;}notify?.('로그인한 뒤 내 트리에 담을 수 있어요.');memberLogin?.();return;}
+    if(!isMember()){
+     if(waitForMemberThenAdd(item))return;
+     if(requireLogin){requireLogin('new-tree');return;}notify?.('로그인한 뒤 내 트리에 담을 수 있어요.');memberLogin?.();return;}
     // #1918 14번: 로그인했지만 담을 트리가 없으면 아무 반응이 없었다. 쉬운 말로 알리고 첫 트리를 만드는 길로 잇는다.
     const none=!hasOwnTree?.();
     notify?.(none?'아직 순간을 담을 내 트리가 없어요. 첫 트리를 만들면 담을 수 있어요.':'담을 수 있는 내 트리가 아직 없어요. 내 트리에 첫 순간을 남기면 담을 수 있어요.',none&&onStartRecord?{action:{label:'첫 트리 만들기',run:()=>onStartRecord()}}:undefined);
