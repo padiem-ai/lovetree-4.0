@@ -1,4 +1,5 @@
 import { listenOnSafePort } from './helpers/safe-port.mjs';
+import { closeAll, closeServer } from './helpers/close-all.mjs';
 // #553: 썸네일이 실린 긴 YouTube 카드가 treeSpread 줄 간격(세로 420px)을 넘어 같은 열 위아래
 // 카드와 겹치던 문제의 실행 계약.
 // - 모델: 줄 간격을 카드 종류별 최대 높이(예약 높이)에 맞춘다. 기본 카드(260px)뿐인 트리는
@@ -16,6 +17,7 @@ import { createTree } from '../public/v41/domain.mjs';
 import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
 
 globalThis.window = globalThis;
 import '../public/v41/html-escape.mjs'; // A-15: 글자 막기 정본을 먼저 등록한다.
@@ -186,10 +188,12 @@ test('#553 화면: 썸네일이 실린 모아둔 순간 26 — 인접 겹침 0�
   const tree = starTree(26);
   const server = await serve({ '/__host-star.html': hostHTML(tree) });
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({ headless: true });
+  let browser;
   try {
+    browser = await chromium.launch({ headless: true });
     for (const [w, h] of [[1440, 900], [390, 844]]) {
       const { context, frame } = await openHost(browser, `${base}/__host-star.html`, { width: w, height: h });
+      assert.equal(await frame.evaluate(() => boardReservedHeight('없는 순간')), 330);
       // 새 Chromium은 화면 밖 lazy 이미지를 끝내 로드하지 않는다. 전제 장수(25장)는 그대로 두고
       // 카드 그림을 eager로 바꿔 실제로 로드된 장 수를 센다(대기 시간은 늘리지 않는다).
       await frame.evaluate(() => { for (const img of document.querySelectorAll('#cardLayer img')) img.loading = 'eager'; });
@@ -204,7 +208,7 @@ test('#553 화면: 썸네일이 실린 모아둔 순간 26 — 인접 겹침 0�
       if (w === 1440) assert.equal(g.zoom, '80%', '읽을 수 있는 0.8배 처음 보기 유지');
       await context.close();
     }
-  } finally { await browser.close(); server.close(); }
+  } finally { await closeAll(() => browser?.close(), () => closeServer(server)); }
 });
 
 test('#1434 화면: 390 보드는 첫 카드와 두 열 카드로 세 장 이상을 보여 주고 기존 간격을 지킨다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
@@ -421,9 +425,18 @@ test('970 실행: 썸네일 — 영상·사진이 화면 안에 보인다(가짜
 });
 
 test('#1273 8번 휴대폰 보드: 카드가 예약 칸을 더 채워 빈 틈을 줄인다(간격 기준은 그대로)', () => {
-  const js = readFileSync(new URL('../public/v41/views/board/board.js', import.meta.url), 'utf8');
-  assert.match(js, /narrow \? 16 : 24/, '좁은 화면에서만 벌림 간격을 줄인다');
-  assert.match(js, /BASE_RESERVED_H = 330/, '예약 높이 기준 330px은 그대로');
+  const script = readFileSync(new URL('../public/v41/views/board/board-layout.js', import.meta.url), 'utf8');
+  for (const [narrow, gap] of [[true, 16], [false, 24]]) {
+    const moments = [{ id: 'm1', x: 20, y: 100 }, { id: 'm2', x: 20, y: 401 }];
+    const board = {
+      moments, cardNodes: new Map(), LT58Model, layoutVersion: 0,
+      isWindowed: () => true, reservedH: () => 330,
+      matchMedia: () => ({ matches: narrow }),
+    };
+    runInNewContext(script, board);
+    board.settlePlacedCards();
+    assert.deepEqual(moments.map(moment => moment.y), [100, 100 + 330 + gap]);
+  }
 });
 
 test('#1273 2번 화면: 크게 보기에 영어 라벨과 빈 한마디 줄이 없다', { skip, timeout: 180000 }, async () => {

@@ -19,7 +19,7 @@
 import { readFileSync, existsSync, appendFileSync, statSync, readdirSync } from 'node:fs';
 import { dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TEST_OWNERS, SHARED_SCREEN_SOURCES, SCREEN_STYLE_OWNERS } from './screen-owners.mjs';
+import { TEST_OWNERS, SHARED_SCREEN_SOURCES, PANEL_TEMPLATE_SOURCES, SCREEN_SOURCE_OWNERS, SCREEN_STYLE_OWNERS } from './screen-owners.mjs';
 import { localImports } from './test-coverage.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -63,6 +63,7 @@ function isScreenTool(file) {
 // 지도 파일이 실제로 바뀐 PR만 잰다.
 export const SCREENS = ['home','board','book','shelf','map','shell','explore/settings'];
 export const AREA_SOURCES = [
+  ...PANEL_TEMPLATE_SOURCES,
   [/^src\/views\/orbit[^/]*\.(js|css|json)$/, ['home']],
   // 트리 상세는 별도 작업 잡이 없으며, 트리 시험을 포함한 책/셸 소유 잡을 고른다.
   [/^public\/v41\/views\/tree\//, ['shell','book']],
@@ -212,7 +213,9 @@ function analyze(changedFiles, jobTests, root) {
     if (ALWAYS_ALL.some(pattern => pattern.test(f))) return { all: true, areas, tests };
     // 보관한 4.0은 운영 화면·화면 시험 대상이 아니다.
     if (f.startsWith('legacy-4.0/')) continue;
-    // 셸·프레임 메시지는 어느 화면에서든 호출하므로 개별 영역보다 먼저 전체를 고른다.
+    const sourceOwners = SCREEN_SOURCE_OWNERS[f];
+    if (sourceOwners) { sourceOwners.forEach(area => areas.add(area)); continue; }
+    // 공용 셸과 프레임 메시지는 어느 화면에서든 호출하므로 전체를 고른다.
     if (SHARED_SCREEN_SOURCES.some(pattern => pattern.test(f))) return { all: true, areas, tests };
     const owners = TEST_OWNERS[f] ?? SCREEN_STYLE_OWNERS[f];
     if (owners) {

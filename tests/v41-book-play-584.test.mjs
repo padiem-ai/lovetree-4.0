@@ -1386,6 +1386,14 @@ test('#1378 책: 390·1440 × 밤·정원 재생 iframe 200×200·가림 0·자�
             localStorage.setItem('lt41.theme', value);
             document.documentElement.setAttribute('data-lt-theme', value);
           }, theme);
+          // #2188: 실행기가 빠르면 들어오는 움직임이 재생 시작 전에 끝난다 — 움직임을 길게 잡고 다시 시작해 그 순간을 고정한다.
+          await frame.addStyleTag({ content: '.moment.landed{animation-duration:30s}' });
+          await frame.evaluate(() => {
+            const host = document.querySelector('.clipping.moment');
+            host.classList.remove('landed');
+            void host.offsetWidth;
+            host.classList.add('landed');
+          });
           const before = await frame.locator('.media-links button.media-play-btn[data-yt-play]').count();
           assert.ok(before > 0, '재생 전 영상 표지 존재');
           await frame.locator('.media-links button.media-play-btn[data-yt-play]').first().click({ force: true });
@@ -1397,6 +1405,14 @@ test('#1378 책: 390·1440 × 밤·정원 재생 iframe 200×200·가림 0·자�
             width + '/' + theme + ' 플레이어 앞 가림 0: ' + inspected.blockers.join(','));
           assert.equal(await countYoutubeAutoplay(frame), 1,
             width + '/' + theme + ' 자동재생 지정 한 개');
+          // #2188: 재생 중인 카드가 들어오는 움직임(momentLand) 중이면 영상 칸이 그 중간 크기로 재어진다.
+          const settled = await frame.evaluate(() => {
+            const host = document.querySelector('iframe.yt-frame')?.closest('.clipping.moment');
+            if (!host) return null;
+            return { tilt: new DOMMatrixReadOnly(getComputedStyle(host).transform).b, animations: host.getAnimations().length };
+          });
+          assert.ok(settled && Math.abs(settled.tilt) > 0.005,
+            width + '/' + theme + ' 재생 중인 카드는 제자리에 앉는다: ' + JSON.stringify(settled));
           assert.equal(await frame.locator('iframe.yt-frame').first()
             .evaluate(el => el.parentElement.querySelector('[data-yt-play],.yt-play') !== null),
             false, '재생 중인 iframe에 앞서던 표지 제거');

@@ -61,8 +61,10 @@ function renderTreeMenu(){
   const active=treePopover.querySelector('[data-tree-id][aria-checked="true"]');
   if(active&&!active.hidden)scrollTreeItemIntoView(active);
  });
-  // 트리를 누르면 그 트리로 이동한다: 책·보드·지도를 보던 중이면 같은 보기로, 그 외(첫 화면·내 트리·둘러보기)에는 그 트리의 책으로. 주소도 따라오게 남긴다.
-  const OPEN_FILES={tree:'track61-tree.html',board:'track58-pinboard.html',book:'track59-sketchbook.html',network:'track56-network.html'};
+  // 트리를 누르면 그 트리로 이동한다: #2134 — 서재·트리·책·보드·지도를 보던 중에는 같은 화면을 그대로 두고
+  // 트리만 바꾼다(책이면 새 트리의 책을 첫 장에서 연다 — choose가 뿌리 순간을 고른다). 그 밖(첫 화면 등)에서는
+  // 그 트리가 정한 열 화면(#1367)을 연다. 주소도 따라오게 남긴다.
+  const OPEN_FILES={tree:'track61-tree.html',board:'track58-pinboard.html',book:'track59-sketchbook.html',network:'track56-network.html',shelf:'track32-bookshelf.html'};
   treePopover.querySelectorAll('[data-tree-id]').forEach(b=>b.onclick=()=>{
     const id=b.dataset.treeId;
     if(!id || deps.source!=='server' || !deps.member?.snapshot().owned || !deps.member?.snapshot().writable)return;
@@ -71,7 +73,8 @@ function renderTreeMenu(){
     closeTreeMenu();
     if(id===window.LT41?.tree?.id)return;
     choose(id,'',true);
-    show(OPEN_FILES[normalizeTreeOpenView(tree.openView)],false,id);
+    const stay=Object.values(OPEN_FILES).includes(deps.current)?deps.current:'';
+    show(stay||OPEN_FILES[normalizeTreeOpenView(tree.openView)],false,id);
     flowNavigation();
     writeLocation();
     focusChoiceOnReady();
