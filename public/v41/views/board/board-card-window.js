@@ -290,7 +290,7 @@ function updateEmptyHint() {
     emptyHint.id = 'boardEmptyHint';
     emptyHint.className = 'board-empty-hint';
     emptyHint.setAttribute('aria-hidden', 'true');
-    emptyHint.innerHTML = '<span>순간을 끌어 여기에 놓아 보세요</span>';
+    emptyHint.textContent = '';
     emptyHint.hidden = true;
     cardLayer.appendChild(emptyHint);
   }

@@ -286,7 +286,7 @@ html[data-lt-theme=garden] .ytLinkRow a{color:var(--lt-link,#3b5bdb)}
 /* 끌기 중 자리 미리보기와 카드 이동 — 200ms 전환, 움직임 끄기면 즉시. */
 .boardDropPlaceholder{position:absolute;z-index:1;box-sizing:border-box;border:2px dashed var(--lt-gold-line);border-radius:19px;background:transparent;pointer-events:none;transform:rotate(var(--rot,0deg));transition:left .2s ease,top .2s ease,width .2s ease,height .2s ease,transform .2s ease}
 /* #1321: 빈 판 안내 — 기존 테마 토큰만 쓰고, 클릭·끌기를 가로막지 않는다. */
-.board-empty-hint{position:absolute;z-index:0;box-sizing:border-box;display:grid;place-items:center;border:1px dashed var(--lt-line);border-radius:19px;color:var(--lt-muted);font:13px/1.5 var(--lt-ui);text-align:center;background:transparent;pointer-events:none;transition:border-color .2s ease,color .2s ease}
+.board-empty-hint{position:absolute;z-index:0;box-sizing:border-box;display:grid;place-items:center;border:1px dashed var(--lt-line);border-radius:19px;color:var(--lt-muted);font:13px/1.5 var(--lt-ui);text-align:center;background:transparent;pointer-events:none;transition:border-color .2s ease,color .2s ease}.board-empty-hint::before{content:"순간을 끌어 여기에 놓아 보세요"}
 .board-empty-hint[hidden]{display:none}
 body.board-hint-drag .board-empty-hint{border-color:var(--lt-gold-line);color:var(--lt-gold)}
 .card.shiftPreview{transition:left .2s ease,top .2s ease}
