@@ -184,6 +184,19 @@ test('#1611 화면별 선택 수는 줄이고 공통 잡(A~D)만 모든 화면�
   }
 });
 
+test('#1924 기능별 셸 메시지는 그 화면의 잡과 공유 창 검사를 고른다', () => {
+  const share = 'public/v41/shell/message-share.mjs';
+  const community = 'public/v41/shell/message-community.mjs';
+  const frames = 'public/v41/shell/message-frames.mjs';
+  assert.equal(selectScreens([share]), 'book,shelf');
+  assert.equal(selectScreens([community]), 'explore/settings');
+  assert.notEqual(selectJobs([share]), 'all');
+  assert.notEqual(selectJobs([community]), 'all');
+  assert.ok(selectJobs([share]).split(',').some(job => jobs[job].has('tests/v41-screen-audit-share-window.test.mjs')));
+  assert.ok(selectJobs([community]).split(',').some(job => jobs[job].has('tests/v41-my-news-screen-1098.test.mjs')));
+  assert.equal(selectJobs([frames]), 'all');
+});
+
 test('#1611 예약 전체 검사와 네 필수 검사 이름·실행기 분배는 유지한다',()=>{
   const body=name=>{
     const head=new RegExp('^  '+name+':\\n','m').exec(workflow);

@@ -1,3 +1,4 @@
+import { closeAll } from './helpers/close-all.mjs';
 import { listenOnSafePort } from './helpers/safe-port.mjs';
 import {clickToolbarTreeChoice,treeChoiceExpanded,treeChoiceFocused} from './helpers/tree-picker-pr3.mjs';
 // #549: '첫 트리를 만들었어요' 안내와 모달 창의 관계. 원래 #566은 창이 열려 있는 동안 안내를 창 안
@@ -410,35 +411,92 @@ test('#845 3단계 큰 창 위에 큰 창을 열면 앞 창을 닫고 연다', {
   } finally { await browser.close(); }
 });
 
-test('#845 3단계 앞 창이 더러우면 한 번 묻고, 취소하면 겹친다', { skip: REQUIRE ? false : skip }, async () => {
-  const browser = await chromium.launch();
+test('#845 3단계 앞 창을 닫기로 확인한 뒤에만 새 큰 창을 연다 (#2120)', { skip: REQUIRE ? false : skip }, async () => {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) {
+      const page = await browser.newPage({ viewport: { width, height } });
+      try {
+        const errors = [];
+        const nativeDialogs = [];
+        page.on('pageerror', e => errors.push(String(e.message || e)));
+        page.on('dialog', d => { nativeDialogs.push(d.message()); void d.dismiss().catch(() => {}); });
+        await openWithFirstTree(page);
+        if (width === 390) await page.locator('#mobile-add').evaluate(button => button.click());
+        else await page.click('#write-menu');
+        const write = page.locator('#write-panel');
+        const tree = page.locator('#tree-manager');
+        const confirm = page.locator('#lt-close-confirm');
+        const input = page.locator('#quick-url');
+        await write.waitFor({ state: 'visible' });
+        const draft = 'https://example.com/stack-check';
+        await input.fill(draft);
+        const openTreeManager = () => page.locator('#tree-tips-rename').evaluate(button => button.click());
+
+        await openTreeManager();
+        await confirm.waitFor({ state: 'visible' });
+        assert.equal(await tree.isVisible(), false, `${width}: 확인을 기다리는 동안 새 창은 닫혀 있다`);
+        await page.click('#lt-close-confirm-no');
+        await confirm.waitFor({ state: 'hidden' });
+        assert.equal(await write.isVisible(), true, `${width}: 취소하면 앞 창이 남는다`);
+        assert.equal(await tree.isVisible(), false, `${width}: 취소하면 새 창은 열리지 않는다`);
+        assert.equal(await input.inputValue(), draft);
+        assert.ok(await write.evaluate(dialog => dialog.contains(document.activeElement)));
+
+        await openTreeManager();
+        await confirm.waitFor({ state: 'visible' });
+        await page.click('#lt-close-confirm-yes');
+        await confirm.waitFor({ state: 'hidden' });
+        await tree.waitFor({ state: 'visible' });
+        await write.waitFor({ state: 'hidden' });
+        assert.ok(await tree.evaluate(dialog => dialog.contains(document.activeElement)));
+
+        await page.goBack();
+        await tree.waitFor({ state: 'hidden' });
+        assert.deepEqual(nativeDialogs, [], '브라우저 기본 확인 창은 열리지 않는다');
+        assert.deepEqual(errors, [], '페이지 오류 없음');
+      } finally {
+        await closeAll(() => page.close());
+      }
+    }
+  } finally {
+    await closeAll(() => browser.close());
+  }
+});
+test('#2120 트리 관리 닫기에 동의한 뒤에 새 트리 화면으로 간다', { skip: REQUIRE ? false : skip }, async () => {
+  const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    const errors = [];
-    page.on('pageerror', (e) => errors.push(String(e.message || e)));
-    const nativeDialogs = [];
-    page.on('dialog', (d) => { nativeDialogs.push(d.message()); void d.dismiss().catch(() => {}); });
     await openWithFirstTree(page);
-    await page.click('#write-menu');
-    await page.waitForFunction(() => document.getElementById('write-panel').open, null, { timeout: 10000 });
-    await page.fill('#quick-url', 'https://example.com/stack-check');
-    // #978: 물음은 앱 안 확인 틀 — 아니오를 누르면 앞 창이 남고, 규칙표대로 새 창은 그 위에 겹친다.
-    // (확인 물음은 비동기라 새 창은 먼저 열리고, 아니오를 누르면 확인 틀만 닫힌다.)
-    await page.evaluate(async () => { const {openDialog} = await import('/v41/dialog-host.mjs'); openDialog(document.getElementById('tree-manager')); });
-    await page.waitForSelector('#lt-close-confirm[open]', { timeout: 8000 });
+    await clickToolbarTreeChoice(page);
+    await page.locator('#tree-popover [data-tree-action="manage"]').click({ timeout: 10000 });
+    const manager = page.locator('#tree-manager');
+    const title = manager.locator('input[name="title"]');
+    const confirm = page.locator('#lt-close-confirm');
+    const start = page.url();
+    await title.fill('아직 저장하지 않은 이름');
+    const openNewTree = () => page.locator('[data-tree-action="new"]').first().evaluate(button => button.click());
+
+    await openNewTree();
+    await confirm.waitFor({ state: 'visible' });
+    assert.equal(page.url(), start, '확인하는 동안 새 트리 화면으로 이동하지 않는다');
     await page.click('#lt-close-confirm-no');
-    await page.waitForFunction(() => !document.querySelector('#lt-close-confirm')?.open, null, { timeout: 5000 });
-    assert.equal(await page.evaluate(() => document.getElementById('write-panel').open), true, '취소하면 앞 창이 남는다');
-    assert.equal(await page.evaluate(() => document.getElementById('tree-manager').open), true, '새 창은 겹쳐 열린다');
-    // 예를 누르면 앞 창이 닫히고 새 창만 남는다.
-    await page.evaluate(async () => { const {openDialog} = await import('/v41/dialog-host.mjs'); document.getElementById('tree-manager').close(); openDialog(document.getElementById('tree-manager')); });
-    await page.waitForSelector('#lt-close-confirm[open]', { timeout: 8000 });
+    await confirm.waitFor({ state: 'hidden' });
+    assert.equal(page.url(), start);
+    assert.equal(await manager.isVisible(), true);
+    assert.equal(await title.inputValue(), '아직 저장하지 않은 이름');
+
+    await openNewTree();
+    await confirm.waitFor({ state: 'visible' });
     await page.click('#lt-close-confirm-yes');
-    await page.waitForFunction(() => document.getElementById('tree-manager').open && !document.getElementById('write-panel').open, null, { timeout: 10000 });
-    assert.deepEqual(nativeDialogs, [], '브라우저 기본 confirm은 불리지 않는다');
-    assert.deepEqual(errors, [], '페이지 오류 없음');
-  } finally { await browser.close(); }
+    await manager.waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => location.hash.startsWith('#journey/'));
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+  } finally {
+    await closeAll(() => browser.close());
+  }
 });
+
 // #876: 같은 영상을 다시 담을 때 — 막지 말고 담기 전에 한 번 알려 준다(대표 결정 2026-11-18).
 // 쉬운 추가 창에서 같은 트리·같은 영상(주소 모양이 달라도 id가 같음)을 담으면 안내 창이 열리고,
 // [그래도 담기]는 담고, [그 순간 보기]는 담지 않고 이미 담은 순간을 열어 준다. 구간이 다르면 다른

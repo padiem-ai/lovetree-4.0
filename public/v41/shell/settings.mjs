@@ -196,7 +196,7 @@ if(treeManagerShare)treeManagerShare.onclick=()=>{
   // 닫은 창의 초점 반환이 끝난 뒤 이미 있는 공유 창 진입점을 사용한다.
   setTimeout(()=>$('share-menu')?.click(),0);
 };
-// <dialog>는 'open' 이벤트를 쏘지 않는다 — 열림 표시(open 속성)가 켜질 때마다 서버 상태를 읽는다(#1916 1번).
+// <dialog>는 'open' 이벤트를 쏘지 않는다 — 열림 표시(open 속성)가 켜질 때마다 서버 상태를 읽는다(#1916 1��).
 try{const manager=$('tree-manager');if(manager)new MutationObserver(()=>{if(manager.open)void paintTreeManagerVisibility();}).observe(manager,{attributes:true,attributeFilter:['open']});}catch{}
 paintShareControls();
 function paintShareControls(){

@@ -271,17 +271,20 @@ async function renderCustomers() {
   const rows = list.error
     ? '<p class="lt-empty">불러오지 못했어요</p>'
     : (list.rows.length
-      ? `<div class="lt-cust-head" role="row"><span>고객</span><span>이메일</span><span>구분</span><span>가입</span><span>마지막 로그인</span><span>마지막 활동</span><span>기록</span><span>고객 id</span></div>`
-        + list.rows.map((row, index) => `<button type="button" class="lt-cust-row" role="row" tabindex="0" data-cust-index="${index}" data-cust-role="button" aria-label="${escapeText(row.displayName || row.email)} 자세히 보기">
-          <span class="lt-cust-name${row.displayName ? ' has-name' : ''}">${escapeText(row.displayName || String(row.email || '').split('@')[0] || '—')}</span>
-          <span class="lt-cust-email" data-label="이메일">${escapeText(row.email)}</span>
+      ? `<div class="lt-cust-head" role="row"><span>고객</span><span>메일 연결</span><span>구분</span><span>처음 본 시각</span><span>마지막 본 시각</span><span>마지막 활동</span><span>기록</span><span>고객 id</span></div>`
+        + list.rows.map((row, index) => {
+          const name = row.displayName || row.handle || row.email.split('@')[0] || row.subjectMasked || '고객';
+          return `<button type="button" class="lt-cust-row" role="row" tabindex="0" data-cust-index="${index}" data-cust-role="button" aria-label="${escapeText(name)} 자세히 보기">
+          <span class="lt-cust-name${row.displayName ? ' has-name' : ''}">${escapeText(name)}</span>
+          <span class="lt-cust-email" data-label="메일 연결">${row.hasEmail ? '있음' : '없음'}${row.email ? ' · ' + escapeText(row.email) : ''}</span>
           <span class="lt-badge" data-role="${escapeText(row.role || 'real')}">${escapeText(row.roleLabel)}</span>
-          <span class="lt-cust-time" data-label="가입">${escapeText(formatTime(row.joinedAt))}</span>
-          <span class="lt-cust-time" data-label="마지막 로그인">${escapeText(formatTime(row.lastLoginAt))}</span>
+          <span class="lt-cust-time" data-label="처음 본 시각">${escapeText(formatTime(row.firstSeenAt))}</span>
+          <span class="lt-cust-time" data-label="마지막 본 시각">${escapeText(formatTime(row.lastSeenAt))}</span>
           <span class="lt-cust-time" data-label="마지막 활동">${escapeText(formatTime(row.lastActivityAt))}</span>
           <span class="lt-cust-count" data-label="기록">트리 ${escapeText(row.treeCount)} · 순간 ${escapeText(row.momentCount)}</span>
           <span class="lt-cust-id" data-label="고객 id">${escapeText(row.subjectMasked || '—')}</span>
-        </button>`).join('')
+        </button>`;
+        }).join('')
       : '<p class="lt-empty">아직 로그인한 고객이 없습니다.</p>');
   const viewRows = views.error
     ? '<p class="lt-empty">불러오지 못했어요</p>'
@@ -291,7 +294,7 @@ async function renderCustomers() {
   host.innerHTML = `${head()}<div class="admin-shell lt-board">
     <div class="lt-board-head"><h1 class="lt-h1">고객</h1><p class="lt-sub">열 때마다 열람 기록이 남아요</p></div>
     ${cards}
-    <section class="lt-card"><h2 class="lt-h2">고객 목록</h2><div class="lt-cust-list">${rows}</div></section>
+    <section class="lt-card"><h2 class="lt-h2">고객 목록</h2>${list.emailWarning ? '<p class="lt-sub" role="alert">' + escapeText(list.emailWarning) + '</p>' : ''}<div class="lt-cust-list">${rows}</div></section>
     <section class="lt-card"><h2 class="lt-h2">열람 기록 · 최근 20</h2><p class="lt-sub">누가(관리자)·언제·어느 고객을 열었는지 — 90일 뒤 자동으로 지워진다</p><div class="lt-cust-views">${viewRows}</div></section>
   </div>`;
 }
@@ -312,9 +315,12 @@ async function renderCustomerDetail(subjectId) {
   const field = (label, value) => customerField(label, value);
   const account = `<section class="lt-card"><h2 class="lt-h2">계정 정보</h2><dl class="lt-cust-fields">`
     + field('표시 이름', escapeText(c.displayName || '(없음)'))
-    + field('이메일', escapeText(c.email))
+    + field('메일 연결', escapeText(c.hasEmail ? (c.email || '있음') : '없음'))
+    + field('공개 아이디', escapeText(c.handle || '—'))
     + field('구분', `<span class="lt-badge">${escapeText(c.roleLabel)}</span>`)
     + field('가입일', escapeText(formatTime(c.joinedAt)))
+    + field('처음 본 시각', escapeText(formatTime(c.firstSeenAt)))
+    + field('마지막 본 시각', escapeText(formatTime(c.lastSeenAt)))
     + field('마지막 로그인', escapeText(formatTime(c.lastLoginAt)))
     + field('마지막 활동', escapeText(formatTime(c.lastActivityAt)))
     + field('만 14세 확인', escapeText(formatTime(c.ageVerifiedAt)))
