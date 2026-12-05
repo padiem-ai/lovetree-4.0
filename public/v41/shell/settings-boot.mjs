@@ -143,7 +143,8 @@ const themeToggleTop=$('theme-toggle');if(themeToggleTop)themeToggleTop.onclick=
  $('account-menu-my-posts').onclick=()=>openFeedbackFromAccountMenu(feedbackBoard.openMyPosts);
  $('account-menu-journal').onclick=()=>openFeedbackFromAccountMenu(feedbackBoard.openJournal);
  // #611 새 소식: 계정 메뉴·설정 아래쪽·로그아웃 작은 링크 모두 같은 창을 쓴다.
- const updatesMount=mountUpdates({$,showPanel:id=>panel(id),onDot:unread=>{dotState.updates=!!unread;paintAccountDots();}});
+ // #2174: 첫 방문 안내가 뜨는 방문의 처음 온 손님에게는 '새로워졌어요' 카드를 띄우지 않는다(회원·다시 온 방문은 그대로).
+ const updatesMount=mountUpdates({$,showPanel:id=>panel(id),onDot:unread=>{dotState.updates=!!unread;paintAccountDots();},suppressCard:()=>globalThis.LT41_FIRST_VISIT===true&&!deps.member?.snapshot().owned});
  $('account-updates').onclick=()=>{closeAccountMenu();void updatesMount.openUpdates();};
  // #1098 3단계: 내 소식 — 계정 메뉴 입구·목록 창·점. 서버 길은 #1159의 두 경로(myNewsApi)만 쓴다.
  // 로그아웃·빈 계정이면 이 입구 자체가 열리지 않는다(계정 메뉴는 로그인한 사람만 연다). 점 숫자가 0이면 점도 숨는다.

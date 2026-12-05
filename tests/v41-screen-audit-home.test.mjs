@@ -264,7 +264,8 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
   let browser;
   // #1826 결정(대표 확인): 높이 500 이하 가로 화면은 알림 카드를 띄우지 않고 '보기' 단추만 남긴다.
   // 그래서 844x390의 noticeView는 카드 우측 위 자리(774.5,77)로 바뀌고(카드 글·틀이 없어져 단추가 카드 안 맨 오른쪽에 놓인다),
-  // noticeClose(닫기)는 숨겨져 null이다. 아래 줄의 news·notices·feedback 자리는 공지 링크가 더해져 바뀐 기준이다.
+  // noticeClose(닫기)는 숨겨져 null이다. 아래 줄의 news·notices 자리는 공지 링크가 더해져 바뀐 기준이다.
+  // #2174: 좁은 화면(☰ 있는 폭)의 아래 줄 의견 보내기는 메뉴로 옮겼다 — feedback 자리는 없다. 넓은 화면(1440)은 아래 줄에 다시 보인다(#2176 b).
   const expected = {
     '390x844': { toggle: [278,6,44,44], more: [330,6,44,44], login: null, noticeView: [273.5,740,52.5,38], noticeClose: [332,740,38,38], news: null, notices: null, feedback: null, hero1: [75,341.4,240,44], hero2: [75,403.4,240,44], hero3: [75,553.4,240,44] },
     '844x390': { toggle: [732,9.5,44,44], more: [784,9.5,44,44], login: null, noticeView: [774.5,77,52.5,44], noticeClose: null, news: null, notices: null, feedback: null, hero1: [206,81.6,132,44], hero2: [356,81.6,132,44], hero3: [506,81.6,132,44] },
@@ -275,7 +276,8 @@ test('#1782 첫 화면 단추 보이는 사각형 고정(390·844·1440 × 밤·
     browser = await chromium.launch({ headless: true });
     for (const [width, height] of [[390,844],[844,390],[1440,900]]) for (const theme of ['night','garden']) {
       const tag = `${width}x${height}/${theme}`;
-      const { ctx, page } = await openShellState(browser, origin, { kind: 'guest', screen: 'home', width, height, theme });
+      // #2174: 첫 방문 안내가 뜨는 방문에는 새 소식 카드가 없다(그게 새 기준이다) — 위 기준값은 카드가 있는 다시 온 손님 화면을 잰다.
+      const { ctx, page } = await openShellState(browser, origin, { kind: 'guest', screen: 'home', width, height, theme, returning: true });
       try {
         const got = await page.evaluate(() => {
           const rect = e => { if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(v => Math.round(v * 10) / 10); };

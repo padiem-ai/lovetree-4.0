@@ -495,7 +495,9 @@ test('#635 PR C 규칙(정적): 시작 입구·첫날 표기·크게 보기 대�
 // 실제 셸(/v41/)을 여는 도우미 — 로그아웃 상태 그대로(예시 기록).
 async function openShell(browser, base, hash, { width = 1440, height = 900, theme = 'night' } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
-  await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+  // #2174: 새 소식 카드 자리·겹침을 재는 기준값은 다시 온 손님 화면에 박혀 있다.
+  // 처음 온 손님에게는 카드가 뜨지 않으므로(그 단언은 #2174 시험이 지킴) 이 도우미는 다시 온 손리로 연다.
+  await context.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.homeFirstGuide.261205', '1'); } catch {} }, theme);
   const page = await context.newPage();
   const problems = [];
   page.on('pageerror', (e) => problems.push(String(e.message || e)));

@@ -5,7 +5,8 @@ export async function audit657Shelf({ page, context, take, base, width, height, 
     if (auditSelected('home', 'shell', 'explore/settings', 'shelf')) {
     // 둘러보기 → 의견 보내기 창 — 새로 뜬 셸에서(지도 잔상 상태에 좌우되지 않게)
     const ctx4 = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
-    await ctx4.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+    // #2174: 처음 온 손님에게는 새 소식 카드를 띄우지 않는다 — 이 상태는 카드·링크 줄·＋ 단추가 함께 뜨는 자리를 재야 하므로 다시 온 손님으로 연다.
+    await ctx4.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41.homeFirstGuide.261205', '1'); } catch {} }, theme);
     await ctx4.route('**://i.ytimg.com/**', THUMB);
     await ctx4.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
     // #638: 내 의견 목록 — /api/board/mine만 가짜 게시물로 답한다(위의 포괄 목적 경로보다 나중에 등록한 것이 이긴다).
