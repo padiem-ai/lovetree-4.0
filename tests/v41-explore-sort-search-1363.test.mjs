@@ -292,7 +292,11 @@ test('#1843 owner 주소 필터·전체 보기·0개 안내 — 390·1440 밤·�
     assert.ok(state.ownBadges.some(text=>text.includes('✦ AI')),width+'/'+theme+' AI 표시는 숨기지 않는다');
     assert.ok(state.ownAria.includes('내 트리'),width+'/'+theme+' 읽어 주는 이름에도 내 트리');
     assert.ok(state.ownSize>=(width>=1000?14:12)-0.1,width+'/'+theme+" '내 트리' 글자 크기 "+state.ownSize);
-    assert.deepEqual(state.handles,['@third-moon','@visitor-pearl'],width+'/'+theme+' 같은 이름 카드에 공개 아이디');
+    // #2107: 카드 차례는 운영 SQL을 따른다 — server/db/community-postgres.js:64의 baseOrder
+    // (최근 댓글 created_at, 없으면 s.created_at) DESC, s.created_at DESC, s.share_id DESC.
+    // 시험 자료의 공유 아이디는 도우미가 만드는 값(shareextra2…·shareextra4…)이라 내림차순이면 visitor가 앞선다.
+    // 그래서 차례를 고정하지 않고, 같은 이름 두 트리에 공개 아이디가 하나씩 붙는지를 본다.
+    assert.deepEqual([...state.handles].sort(),['@third-moon','@visitor-pearl'],width+'/'+theme+' 같은 이름 카드에 공개 아이디');
     assert.equal(state.aiHints,1,width+'/'+theme+' AI 카드에 뜻 줄이 있다');
     assert.equal(state.overflow,0,width+'/'+theme+' 가로 넘침 0');
     if(state.handleStyle.length){

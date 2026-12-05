@@ -223,8 +223,11 @@ test('#952: 늦은 새 소식·회원 응답에서도 부팅 완료 안내는 �
       const expected = trees.length ? null : '반가워요. 첫 순간을 남겨 보세요.';
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       try {
-        await ctx.addInitScript(() => {
+        // #2174: 손님 첫 방문에는 새 소식 카드가 뜨지 않는다(첫 방문 안내가 대신 뜬다). 아래 시험은 카드를 기대하므로
+        // 로그인하지 않은 손님(401·503)은 이미 와 본 손님으로 시작한다. 기대 문구·판정은 그대로다.
+        await ctx.addInitScript((returning) => {
           localStorage.setItem('lt41.theme', 'night');
+          if (returning) localStorage.setItem('lt41.homeFirstGuide.261205', '1');
           window.__bootNotices = [];
           let visible = '';
           new MutationObserver(() => {
@@ -233,7 +236,7 @@ test('#952: 늦은 새 소식·회원 응답에서도 부팅 완료 안내는 �
             if (next && next !== visible) window.__bootNotices.push(next);
             visible = next;
           }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
-        });
+        }, status !== 200);
         await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         await ctx.route('**/api/workspace*', async route => {
           if (delay) await new Promise(resolve => setTimeout(resolve, delay));
@@ -286,6 +289,39 @@ test('#952: 늦은 새 소식·회원 응답에서도 부팅 완료 안내는 �
         console.log(name, '완료 안내', count, '회');
       } finally { await ctx.close(); }
     }
+  } finally { await browser.close(); server.close(); }
+});
+
+// #2174: 처음 온 손님에게는 새 소식 카드 대신 첫 방문 안내가 뜨고, 안내를 닫고 다시 오면 카드가 뜬다.
+test('#2174 손님 첫 방문: 카드 없이 안내, 닫고 다시 오면 카드', { skip: REQUIRE952N ? false : skip952n || undefined, timeout: 180000 }, async () => {
+  if (skip952n) assert.fail(skip952n);
+  const { serve } = await import('./helpers/screen-audit.mjs');
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium952n.launch();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    try {
+      await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+      await ctx.route('**/api/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+      await ctx.route('**/api/workspace*', route => route.fulfill({ status: 401, contentType: 'application/json', body: '{"ok":false,"code":"unauthenticated"}' }));
+      const page = await ctx.newPage();
+      const updated = page.waitForResponse(r => r.url().includes('/v41/updates.json'), { timeout: 20000 });
+      await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
+      await updated;
+      const guide = page.frameLocator('#view').locator('#lt-first-home-guide');
+      await guide.waitFor({ state: 'visible', timeout: 20000 });
+      // 새 소식 응답을 받은 뒤에도 카드는 뜨지 않는다(첫 방문 손님).
+      await page.waitForTimeout(1500);
+      assert.equal(await page.locator('#updates-card').isVisible(), false, '첫 방문 손님에게는 새 소식 카드가 없다');
+      await guide.locator('button', { hasText: '닫기' }).click();
+      // 안내를 닫고 다시 오면 같은 손님에게 새 소식 카드가 뜬다.
+      const again = page.waitForResponse(r => r.url().includes('/v41/updates.json'), { timeout: 20000 });
+      await page.reload({ waitUntil: 'load' });
+      await again;
+      await page.waitForFunction(() => { const c = document.getElementById('updates-card'); return !!c && !c.hidden; }, null, { timeout: 15000 });
+      assert.equal(await page.frameLocator('#view').locator('#lt-first-home-guide').count(), 0, '닫은 안내는 다시 뜨지 않는다');
+    } finally { await ctx.close(); }
   } finally { await browser.close(); server.close(); }
 });
 

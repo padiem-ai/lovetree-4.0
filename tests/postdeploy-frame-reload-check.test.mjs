@@ -8,7 +8,8 @@ import {
   FRAME_LOAD_COUNTER, FRAME_RELOAD_LIMIT, HOME_CARD_STATE, INCIDENT_RELOADS_PER_SECOND, RELOAD_SCREENS, reloadCheckId,
 } from '../tools/postdeploy/frame-reload.mjs';
 
-const TOOL = readFileSync(new URL('../tools/postdeploy/postdeploy.mjs', import.meta.url), 'utf8');
+const LAYOUT = readFileSync(new URL('../tools/postdeploy/screen-layout-checks.mjs', import.meta.url), 'utf8');
+const TOOL = [LAYOUT, ...['cli.mjs', 'postdeploy.mjs'].map((file) => readFileSync(new URL('../tools/postdeploy/' + file, import.meta.url), 'utf8'))].join('\n');
 const SHELL = readFileSync(new URL('../public/v41/shell.mjs', import.meta.url), 'utf8');
 const SCREENS = readFileSync(new URL('../public/v41/shell/screens.mjs', import.meta.url), 'utf8');
 
@@ -49,5 +50,5 @@ test('로그아웃에서 돈다: 계정이 필요 없고 --frame-reload 로 그 
   // 기본 실행에서는 '아직 로그아웃일 때만' 돈다(로그인 세션 검사와 섞이지 않게).
   assert.match(TOOL, /!oembed\.loggedIn && !\(await sessionLoggedIn\(page, 2000\)/);
   // 이 검사는 대표 브라우저·세션(CDP)을 쓰지 않는다 — 자기 프로필로 한 브라우저만 띄운다.
-  assert.doesNotMatch(TOOL.slice(TOOL.indexOf('async function checkFrameReloads'), TOOL.indexOf('async function checkVisualTokens')), /connectOverCDP|opts\.cdp/);
+  assert.doesNotMatch(LAYOUT.slice(LAYOUT.indexOf('async function checkFrameReloads')), /connectOverCDP|opts\.cdp/);
 });

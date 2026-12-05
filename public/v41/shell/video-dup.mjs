@@ -9,12 +9,14 @@
 // 순간을 편집기로 연다('지금 다듬기'와 같은 길 — 닫기·이동·초점 규칙을 그대로 쓴다).
 // #1439: 순간 정리의 옮기기·복사하기도 이 창으로 묻는다(문구 "이 트리에 같은 영상이 이미 있어요 · 그래도 넣기 / 건너뛰기").
 // 정리에서는 [그 순간 보기]를 숨기고, ×·Esc·뒤로가기로 닫으면 onCancel(이번 작업 그만)을 알린다.
+import {videoDuplicateBody} from '../panel-templates/video-dup.mjs';
 import {openDialog} from '../dialog-host.mjs';
 
 export function createVideoDup(deps) {
   const $ = deps.$;
   const doc = deps.document || globalThis.document;
   const dialog = $('video-dup-panel');
+  if (!$('video-dup-text')) dialog.insertAdjacentHTML('beforeend', videoDuplicateBody);
   // 창을 열어 둔 동안의 담기 동작 — [그래도 담기]가 부른다. 닫기(×·Esc·뒤로가기)로 창이 닫히면
   // 'close'에서 버리고 다음 담기 때 새로 물어본다(한 번 알려 주기의 '한 번'은 담기마다 다시 산다).
   let pending = null;

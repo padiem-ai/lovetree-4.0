@@ -446,8 +446,12 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
      if(counted.has(key))continue;
      counted.add(key);
      const rec=byKey.get(key);
-     if(rec)rec.count+=1;
-     else byKey.set(key,{group:name,count:1});
+     if(rec){
+     rec.count+=1;
+     // #784: 같은 가수의 영문 대소문자 표기는 공개 목록 정렬과 무관하게 같은 이름으로 보인다.
+     // 한국어 로캘과 대문자 우선 비교를 명시해 운영체제마다 결과를 바꾸지 않는다.
+     if(String(name).localeCompare(String(rec.group),'ko',{sensitivity:'variant',caseFirst:'upper'})<0)rec.group=name;
+    }else byKey.set(key,{group:name,count:1});
     }
    }
    const all=[...byKey.values()].map(({group,count})=>({value:group,count}));

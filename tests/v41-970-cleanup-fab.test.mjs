@@ -1,7 +1,7 @@
 import './helpers/tree-cover-close-1700.mjs';
 import {clickToolbarTreeChoice,treeChoiceExpanded,treeChoiceFocused} from './helpers/tree-picker-pr3.mjs';
 // #970 동작 시험 — 정리 창(cleanup.mjs)과 모바일 아래 ＋ 단추(#mobile-add).
-// 1) 정리 창: 트리 ▾에서 '정리 전 N개 정리하기'로 열고, 순간 고를 → 이름 적기 → 취소하면 그대로,
+// 1) 정리 창: 트리 ▾에서 '모아둔 순간 N개 정리하기'로 열고, 순간 고를 → 이름 적기 → 취소하면 그대로,
 //    확인하면 저장(PUT /api/workspace)되고 안내가 뜬다. 쓰다 만 입력이 있으면 닫을 때 한 번 묻는다.
 // 2) 아래 ＋ 단추: 390 폭에서 화면 안 오른쪽 아래에 보이고(56px 원), 누르면 쓰기 창이 열린다. 1440에서는 숨는다.
 // 셸을 그대로 띄우고 /api/workspace만 시험 기록으로 물린다(#842·#932 시험과 같은 방식). 운영 API는 쓰지 않는다.
@@ -11,6 +11,7 @@ import { existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 import { openHeaderSettings, openShellState } from './helpers/shell-states.mjs';
+import { scanText } from './helpers/contrast-scan.mjs';
 import { createServer } from 'node:http';
 import { createReadStream } from 'node:fs';
 import { stat, mkdir, readFile } from 'node:fs/promises';
@@ -41,13 +42,13 @@ function sampleTree() {
 
 const WORKSPACE = (tree) => JSON.stringify({ revision: 1, state: { version: 1, trees: [tree, otherTree()], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-20T09:00:00.000Z' });
 
-async function withShell(tree, { width = 1440, height = 900 } = {}, fn) {
+async function withShell(tree, { width = 1440, height = 900, theme = 'night' } = {}, fn) {
   const server = await serve();
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
   const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: 'dark' });
   try {
-    await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
+    await ctx.addInitScript((value) => { try { localStorage.setItem('lt41.theme', value); } catch {} }, theme);
     await ctx.route('**://i.ytimg.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') }));
     await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
     let puts = [];
@@ -822,5 +823,59 @@ test('순간 판이 열린 동안 ＋ 단추는 판과 겹치지 않는다: 내 
   } finally {
     if (browser) await browser.close().catch(() => {});
     server.close();
+  }
+});
+
+// #2135: 첫 화면 숫자 이름·정리 창 제목·트리 고르기 행이 같은 낱말('모아둔 순간')을 쓰고,
+// 정리 창 첫 줄이 숫자가 무엇인지 말하며, 그 글자가 밤·정원 모두 4.5:1을 넘는다.
+test('#2135 첫 화면 숫자·정리 창 제목·설명이 같은 이름(모아둔 순간)이고 대비 4.5:1 이상', async (t) => {
+  if (skip) { t.skip(skip); return; }
+  if (REQUIRE && !existsSync(new URL('../dist/v41/home.html', import.meta.url))) { t.skip('빌드 결과가 없어 화면 시험을 건너뜀'); return; }
+  for (const theme of ['night', 'garden']) {
+    await withShell(sampleTree(), { theme }, async ({ page }) => {
+      // 첫 화면 숫자는 궤도 그림자 DOM 안에 있다 — locator 로 읽는다(그림자 뿌리를 가로지른다).
+      let homeRows = [];
+      for (let i = 0; i < 40 && !homeRows.some(Boolean); i += 1) {
+        for (const frame of page.frames()) {
+          if (!/\/v41\/home/.test(new URL(frame.url()).pathname)) continue;
+          const rows = await frame.locator('.home-count-line').allTextContents().then((list) => list.map((text) => text.trim())).catch(() => []);
+          if (rows.some(Boolean)) { homeRows = rows; break; }
+        }
+        if (!homeRows.some(Boolean)) await page.waitForTimeout(250);
+      }
+      assert.ok(homeRows.includes('모아둔 순간 3'), `${theme}: 첫 화면 숫자 이름 ${JSON.stringify(homeRows)}`);
+
+      await clickToolbarTreeChoice(page);
+      const rowText = (await page.locator('.tree-item[aria-checked="true"] .tree-count').first().textContent()).trim();
+      assert.equal(rowText, '모아둔 순간 3', `${theme}: 트리 고르기 행 이름`);
+      await page.locator('[data-tree-action="cleanup"]').click();
+      await page.waitForSelector('#cleanup-panel[open]', { timeout: 10000 });
+
+      const title = (await page.locator('#cleanup-panel .eyebrow').textContent()).trim();
+      assert.equal(title, '모아둔 순간 정리', `${theme}: 정리 창 제목`);
+      const desc = (await page.locator('#cleanup-desc').textContent()).trim();
+      assert.ok(desc.startsWith('아직 트리를 정하지 않고 모아둔 순간 3개'), `${theme}: 정리 창 첫 줄 ${desc}`);
+      // 세 곳이 같은 낱말을 쓴다 — 첫 화면 숫자 이름 = 창 제목에서 '정리'를 뺀 것 = 행 이름에서 숫자를 뺀 것.
+      assert.equal(title.replace(/ 정리$/, ''), '모아둔 순간', `${theme}: 창 제목과 숫자 이름`);
+      assert.equal(rowText.replace(/ \d+$/, ''), '모아둔 순간', `${theme}: 행 이름과 숫자 이름`);
+
+      // 새로 쓴 글자의 대비를 화면에서 잰다 — ① 정리 창을 열어 둔 채 첫 줄,
+      // ② 창을 닫고 첫 화면을 띄운 뒤 숫자 이름.
+      const openRows = await scanText(page);
+      const descHit = openRows.filter((r) => r.text.startsWith('아직 트리를 정하지 않고'));
+      assert.ok(descHit.length, `${theme}: 정리 창 첫 줄을 화면에서 찾음`);
+      const descRatio = Math.min(...descHit.map((r) => r.ratio ?? 0));
+      assert.ok(descRatio >= 4.5, `${theme}: 정리 창 첫 줄 대비 ${descRatio}`);
+
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('#cleanup-panel')?.open, null, { timeout: 5000 });
+      await page.getByRole('link', { name: /첫 화면/ }).first().click().catch(() => {});
+      await page.waitForTimeout(1500);
+      const homeScan = await scanText(page);
+      const nameHit = homeScan.filter((r) => r.text === '모아둔 순간');
+      assert.ok(nameHit.length, `${theme}: 첫 화면 숫자 이름을 화면에서 찾음`);
+      const nameRatio = Math.min(...nameHit.map((r) => r.ratio ?? 0));
+      assert.ok(nameRatio >= 4.5, `${theme}: 첫 화면 숫자 이름 대비 ${nameRatio}`);
+    });
   }
 });

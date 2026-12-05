@@ -82,7 +82,7 @@ import { createCommunityHandler, createCommunityService } from '../server/commun
 const PRODUCT = 'lovetree-test', CLOCK = '2026-11-01T00:00:00.000Z';
 const principal = (subjectId) => ({ productId: PRODUCT, subjectId });
 
-async function groupSetup() {
+async function groupSetup({reverseSummaries=false}={}) {
   const workspaceRepo = createMemoryWorkspaceRepo();
   const workspace = createWorkspaceService({ repo: workspaceRepo, productId: PRODUCT });
   const trees = [];
@@ -116,6 +116,10 @@ async function groupSetup() {
   }
   const communityRepo = createMemoryCommunityRepo();
   communityRepo.seedShares(shares);
+  if(reverseSummaries){
+    const original=communityRepo.listDiscoverableSummaries.bind(communityRepo);
+    communityRepo.listDiscoverableSummaries=async options=>(await original(options)).reverse();
+  }
   let id = 0;
   const service = createCommunityService({ communityRepo, shareRepo, workspaceRepo, productId: PRODUCT, admin: { roleFor: async () => null }, makeId: () => String(++id).padStart(24, 'd'), now: () => Date.UTC(2026, 10, 1) });
   const authenticate = async (request) => { const subjectId = request.headers?.account; if (!subjectId) throw new Error('no account'); return principal(subjectId); };
@@ -146,6 +150,11 @@ test('#784 discover: groups는 공개 트리 수 상위 8, groupsAll는 가나�
   assert.equal(ive.length, 1);
   assert.equal(ive[0].value, 'IVE');
   assert.equal(ive[0].count, 2);
+  // #2107: 최신순 공개 목록 순서가 바뀌어도 그룹의 표시 이름과 가나다순은 그대로다.
+  const reversed=(await groupSetup({reverseSummaries:true})).call;
+  const reversedList=await reversed('/api/community/shares');
+  assert.deepEqual(reversedList.body.groupsAll,list.body.groupsAll,'공개 목록 순서에 무관한 그룹 표기');
+  assert.deepEqual(reversedList.body.groups,list.body.groups,'공개 목록 순서에 무관한 상위 칩');
   // 카드 계산 속성(artistTags/artistTagValues/searchText)은 응답에 내보내지 않는다.
   const raw = JSON.stringify(list.body);
   assert.equal(raw.includes('artistTags'), false);
