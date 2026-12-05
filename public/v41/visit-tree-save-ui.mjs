@@ -54,12 +54,7 @@ export function mountVisitTreeSave() {
   document.body.append(dialog);
   let active=0;
   const status=(text='')=>{message.textContent=text;message.hidden=!text;};
-  // #2213: 고정 담기 막대가 화면 아래를 덮는 동안 셸이 화면 끝 여백을 비운다.
-  // 막대가 보이는 상태와 그 여백 상태를 이 한 곳에서 함께 바꾼다.
-  const sync=()=>{
-    actions.hidden=!globalThis.LT41_VISIT_READ_ONLY;
-    document.body.classList.toggle('lt-visit-save-bar',!actions.hidden);
-  };
+  const sync=()=>{actions.hidden=!globalThis.LT41_VISIT_READ_ONLY;};
   window.addEventListener('lt41-visit-storage-mode',sync);
   window.addEventListener('hashchange',sync);
   sync();

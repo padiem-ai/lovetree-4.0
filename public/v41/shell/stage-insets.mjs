@@ -28,7 +28,14 @@ export function mountStageInsets(stage) {
     root.style.setProperty('--lt-safe-top', ((caption?.getBoundingClientRect().height || 0) + bannerHeight) + 'px');
     const linkInset=reservesLinks?row.height+parseFloat(win.getComputedStyle(links).bottom):0;
     const countInset=parseFloat(win.getComputedStyle(stage).getPropertyValue('--lt-home-count-inset'))||0;
-    root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset)+'px');
+    // #2213: 방문 담기 막대는 화면 오른쪽 아래에 고정된다. 막대가 보이는 동안에는 그 윗변까지가
+    // 화면의 실제 바닥이므로 안전 여백에 막대가 차지한 아래 띠를 더한다 — 화면 iframe은 그 띠에
+    // 아예 그리지 않고(#stage>iframe padding-bottom), 그 띠에는 터치 장벽(#stage::after)이 깐다.
+    // 막대는 body 클래스가 아니라 요소 하나이므로 여기서 직접 잰다. 숨으면(방문이 아니면) 0으로 돌아온다.
+    const saveBar=doc.querySelector('.visit-tree-save-actions');
+    const saveBarRect=saveBar&&!saveBar.hidden&&saveBar.getClientRects().length?saveBar.getBoundingClientRect():null;
+    const saveInset=saveBarRect?Math.max(0,win.innerHeight-saveBarRect.top):0;
+    root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset,saveInset)+'px');
 
     // 안전 영역은 셸에서 계산하고, 각 장은 이 값을 자기 스크롤 끝에서 쓴다.
     const fabEndSpace = '--lt-fab-end-space';
