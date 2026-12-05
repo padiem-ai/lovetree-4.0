@@ -1,3 +1,0 @@
-main을 ai/1924-59-first-bundle-3-261205에 합친다
-
-공통 조상 뒤로 main에 들어온 계정 메뉴 항목(내 의견·오늘 사용 일지 바로가기)과 답글 수 표식을 settings-boot.mjs로 옮겨 받고, settings.mjs는 설정 창을 누를 때 불러오는 몫만 남겼다. modulepreload 목록은 도구로 다시 만들어 settings-boot.mjs를 미리 받게 했다.
