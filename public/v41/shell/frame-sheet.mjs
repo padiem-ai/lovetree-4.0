@@ -34,6 +34,7 @@ export function createFrameSheet(ctx){
         }
       }
       // #1919 2(2차): 휴대폰 보드 카드의 '앞으로·뒤로' 단추 위에 ＋가 떠 오면 ＋가 비켜 단추를 누를 수 있게 한다(영상 위와 같은 길).
+      // #2140: 서재는 ＋를 숨기지 않는다 — 대신 셸이 ＋ 자리를 바닥 띠로 비켜준다(shell.css의 --lt-fab-strip).
       let control = false;
       if (screen === 'board' && body.classList.contains('lt-fab-ok') && matchMedia('(max-width:780px)').matches) {
         const fab = document.getElementById('mobile-add').getBoundingClientRect();

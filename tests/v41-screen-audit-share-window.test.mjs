@@ -68,7 +68,7 @@ test('#987 공유 창 폭·단추·대비와 설정 정렬·동그라미·배치
         };
         const shared=await page.evaluate(()=>{
           const $=s=>document.querySelector(s), rect=e=>e.getBoundingClientRect(), css=e=>getComputedStyle(e);
-          const panel=$('#share-panel'), form=$('#share-form'), r=rect(panel), fr=rect(form), preview=$('#share-preview');
+          const panel=$('#share-panel'), form=$('#share-form'), active=$('#share-current')&&!$('#share-current').hidden, r=rect(panel), fr=rect(active?$('#share-current'):form), preview=$('#share-preview');
           const rgb=s=>(s.match(/[\d.]+/g)||[]).map(Number);
           const mix=(front,back)=>{const a=front[3]??1;return front.slice(0,3).map((v,i)=>v*a+back[i]*(1-a));};
           const l=c=>c.map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((s,v,i)=>s+v*[0.2126,0.7152,0.0722][i],0);
@@ -79,7 +79,7 @@ test('#987 공유 창 폭·단추·대비와 설정 정렬·동그라미·배치
           const buttons=[...panel.querySelectorAll('.share-item-actions button')].map(look), ref=look(preview);
           const section=panel.querySelector(':scope > section:last-of-type');
           // 공유 제목의 실제 글자 아래끝과 선택 상자 위끝 사이를 잰다.
-          const labelGaps=['#share-moment','#share-view'].map(id=>{const select=$(id),range=document.createRange();range.selectNode(select.parentElement.firstChild);return rect(select).top-range.getBoundingClientRect().bottom});
+          const labelGaps=active?[]:['#share-moment','#share-view'].map(id=>{const select=$(id),range=document.createRange();range.selectNode(select.parentElement.firstChild);return rect(select).top-range.getBoundingClientRect().bottom});
           return {labelGaps,formWidth:fr.width,centerOffset:Math.abs((fr.left+fr.right-r.left-r.right)/2),otherWidths:[...panel.querySelectorAll(':scope > .share-steps,:scope > .share-visibility,:scope > .panel-note,:scope > section:not([hidden])')].map(e=>rect(e).width),buttons,ref,contrast:[outline($('#share-moment')),outline($('#share-view')),outline(preview)],topGap:rect(panel.querySelector('.panel-heading')).top-r.top,bottomGap:r.bottom-rect(section).bottom,overflow:panel.scrollWidth-panel.clientWidth};
         });
         console.log('#987 share',width,theme,JSON.stringify(shared));
@@ -192,4 +192,151 @@ test('#1942 9번 값 고르기의 고른 것은 진주 채움 알약(설정·트
     }
   } finally { await browser.close(); await new Promise((r) => server.close(r)); }
   assert.deepEqual(failures, []);
+});
+
+
+test('#2129 서재·책 공유 진입과 기존 주소 우선 표시(1440·390 밤·정원)', {timeout: 180000}, async t => {
+  const {existsSync} = await import('node:fs');
+  const {chromium} = await import('playwright');
+  if (!existsSync(chromium.executablePath())) {t.skip('브라우저 실행 파일 없음');return;}
+  const {serve} = await import('./helpers/screen-audit.mjs');
+  const {closeAll,closeServer} = await import('./helpers/close-all.mjs');
+  const {createTree} = await import('../public/v41/domain.mjs');
+  const {CONTRAST_FN} = await import('./helpers/shell-states.mjs');
+  const captureDir=process.env.LT_2129_CAPTURE_DIR;
+  const measurements=[];
+  if(captureDir)mkdirSync(captureDir,{recursive:true});
+  const tree = createTree({subject:'시험',title:'가짜 트리',emotion:'설렘',date:'2026-12-01',url:'',note:''},'2026-12-01T00:00:00Z');
+  const data = {revision:1,state:{version:1,trees:[tree],prefs:{}},subject:'share-qa-2129',writeSubjectBound:true,savedAt:'2026-12-01T00:00:00Z'};
+  const shared={id:'share-qa-2129-existing',treeId:tree.id,status:'active',origin:'manual',view:'book',createdAt:'2026-12-01T00:00:00Z'};
+  const server=await serve({}, {port:0});
+  let browser;
+  try {
+    browser=await chromium.launch({headless:true,args:['--lt-share-2140']});
+    const base='http://127.0.0.1:'+server.address().port;
+    for (const [width,theme] of [[1440,'night'],[390,'garden'],[1440,'garden'],[390,'night']]) {
+      const context=await browser.newContext({viewport:{width,height:width===390?844:900},colorScheme:theme==='night'?'dark':'light',reducedMotion:'reduce'});
+      let active=true;
+      const themedData={...data,state:{...data.state,prefs:{theme}}};
+      try {
+        await context.addInitScript(value=>{try{localStorage.setItem('lt41.theme',value);localStorage.setItem('lt41.tips.firstTree','1')}catch{}},theme);
+        await context.route('**/*',route=>{
+          const req=route.request(),url=new URL(req.url());
+          if(url.origin!==base)return route.abort();
+          if(url.pathname==='/api/workspace')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(themedData)});
+          if(url.pathname==='/api/account')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,email:'qa-share@example.invalid',subject:data.subject})});
+          if(url.pathname==='/api/shares')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({shares:active?[shared]:[],nextCursor:null})});
+          if(url.pathname.startsWith('/api/trees/')&&url.pathname.endsWith('/visibility'))return route.fulfill({status:200,contentType:'application/json',body:'{"visibility":"public"}'});
+          if(url.pathname.startsWith('/api/trees/')&&url.pathname.endsWith('/discover'))return route.fulfill({status:200,contentType:'application/json',body:'{"discover":false}'});
+          if(url.pathname.startsWith('/api/'))return route.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'});
+          return route.continue();
+        });
+        const page=await context.newPage();
+        const pageErrors=[];
+        const snap=async name=>{if(!captureDir)return;await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:join(captureDir,name+'-'+width+'-'+theme+'.jpg'),type:'jpeg',quality:70,animations:'disabled'});};
+        const contrast=async (target,label)=>{let result;for(let attempt=0;attempt<20;attempt++){result=await target.evaluate(CONTRAST_FN).catch(()=>null);if(Number.isFinite(result?.ratio))break;await page.waitForTimeout(100);}assert.ok(result?.ratio>=4.5,label+' '+width+' '+theme+' 대비 '+JSON.stringify(result));return result.ratio;};
+        // #2140: 서재는 카드가 그려질 때 공유 단추 요소가 다시 만들어질 수 있다.
+        // 붙어 있고 보이는 단추를 다시 찾아 쓰고, 다시 그린 뒤에는 새 단추가 실제로 붙고 보이기를 기다린다.
+        const findEntry=()=>page.frameLocator('#view').locator('.book-card .book-share-direct:visible').first();
+        const waitAttachedVisible=async(target,label)=>{for(let attempt=0;attempt<20;attempt++){try{await target.waitFor({state:'visible',timeout:500});return;}catch{}await page.waitForTimeout(100);}assert.fail(label+' '+width+' '+theme+' 단추가 붙어 보이지 않음');};
+        page.on('pageerror',error=>pageErrors.push(error.message.slice(0,180)));
+        await page.goto(base+'/v41/?account=1#shelf',{waitUntil:'load',timeout:20000});
+        await page.waitForFunction(()=>!!window.LT41?.trees?.length&&!document.querySelector('#account-avatar')?.hidden,null,{timeout:20000});
+        // #2140: 서재는 뜬 뒤 내 트리들의 소개 값을 확인하고 한 번 더 그린다 — 배치가 끝나 그리기가 끝난 표시를 기다린다(고정 시간 없음).
+        // 서버 소스가 아니면 확인 자체가 없어 표시도 없다 — 그런 경우는 기다리지 않고 넘어간다.
+        await page.frameLocator('#view').locator('#shelfRail[data-lt-discover-batch="done"]').waitFor({timeout:9000}).catch(()=>{});
+        // 서재는 마지막 책 카드가 그려진 뒤에 바뀔 수 있으므로 현재 보이는 단추를 다시 찾는다.
+        let entry=findEntry();
+        await waitAttachedVisible(entry,'서재 공유 단추');
+        let size={w:0,h:0};
+        for(let attempt=0;attempt<20;attempt++){
+          size=await entry.evaluate(el=>{const r=el.getBoundingClientRect();return {w:r.width,h:r.height};}).catch(()=>({w:0,h:0}));
+          if(size.w>=44&&size.h>=44)break;
+          await page.waitForTimeout(100);
+        }
+        assert.ok(size.h>=44&&size.h<=48&&size.w>=44&&size.w<=72,theme+' '+width+' 서재 공유 누름 영역 '+JSON.stringify(size));
+        await page.evaluate(() => {window.__shareMessages=[];window.addEventListener('message',event=>{if(event.origin===location.origin)window.__shareMessages.push(event.data?.type || '')});});
+        const shelfContrast=await contrast(entry,'서재 공유');
+        let geometry;
+        for(let attempt=0;attempt<20;attempt++){
+          geometry=await entry.evaluate(e=>{const a=e.getBoundingClientRect(),card=e.closest('.book-card'),cover=card.querySelector('.book-cover'),meta=card.querySelector('.book-card-meta'),intersects=b=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;return {coverOverlap:!!cover&&intersects(cover.getBoundingClientRect()),metaOverlap:!!meta&&intersects(meta.getBoundingClientRect()),height:a.height,width:a.width};}).catch(()=>null);
+          if(geometry?.width>=44&&geometry?.height>=44)break;
+          await page.waitForTimeout(100);
+        }
+        assert.ok(geometry?.width>=44&&geometry?.height>=44,'현재 책 공유 단추의 실제 누름 영역 '+JSON.stringify(geometry));
+        assert.equal(geometry.coverOverlap,false,'표지 위 공유 겹침');assert.equal(geometry.metaOverlap,false,'책 이름·날짜 위 공유 겹침');
+        entry=findEntry();
+        await waitAttachedVisible(entry,'서재 공유 단추(첫 누름 전)');
+        await entry.scrollIntoViewIfNeeded();
+        await snap('shelf-shared');
+        await entry.click({timeout:5000});
+        await page.locator('#share-current:not([hidden])').waitFor({timeout:9000}).catch(async error => {
+          await page.evaluate(() => document.getElementById('share-menu')?.click());
+          await page.waitForTimeout(250);
+          const state = await page.evaluate(() => ({open:document.getElementById('share-panel')?.open,currentHidden:document.getElementById('share-current')?.hidden,treeId:window.LT41?.tree?.id,source:window.LT41?.source,member:document.body.dataset.member,avatarHidden:document.getElementById('account-avatar')?.hidden,journalHidden:document.getElementById('account-journal')?.hidden,writable:window.LT41?.writable,writeMenu:document.getElementById('write-menu')?.textContent,saveFeedback:document.getElementById('save-feedback')?.textContent?.slice(0,100),modelKeys:Object.keys(window.LT41||{}).slice(0,18),shareMenuHandler:typeof document.getElementById('share-menu')?.onclick,activeCopyHandler:typeof document.getElementById('share-current-copy')?.onclick,ownerVerified:window.LT41?.ownerVerified,messages:window.__shareMessages,authPhase:document.documentElement.dataset.ltAuthPhase,readOnly:window.LT41?.readOnly,hash:location.hash,toast:document.getElementById('toast')?.textContent?.slice(0,180),list:document.getElementById('share-list')?.textContent?.slice(0,160),feedback:document.getElementById('share-feedback')?.textContent}));
+          throw new Error('공유 중 화면 대기 실패: '+JSON.stringify({...state,pageErrors})+' / '+error.message);
+        });
+        const address=(await page.locator('#share-current-url').textContent()).trim();
+        assert.ok(address.includes(shared.id),'공유 중 주소 글자가 보임');
+        assert.equal(await page.locator('#share-steps').isVisible(),false,'기존 주소가 있으면 단계 숨김');
+        assert.ok(await page.locator('#share-current-copy').isVisible(),'복사 가능');
+        assert.ok(await page.locator('#share-current-open').isVisible(),'열어 보기 가능');
+        assert.ok(await page.locator('#share-new-note').isVisible(),'새 주소 안내는 누르기 전에 표시');
+        const noteOrder=await page.locator('#share-new-note').evaluate(e=>!!(e.compareDocumentPosition(document.getElementById('share-start-new'))&Node.DOCUMENT_POSITION_FOLLOWING));
+        assert.equal(noteOrder,true,'안내가 새 주소 단추보다 앞에 있다');
+        // #2140: 공유 중일 때 주 단추는 '복사'다 — 주소 바로 아래 가장 진한 칠로 두고,
+        // '새 주소 만들기'는 테두리만 있는 보조 단추로 낮춘다.
+        const weight=await page.evaluate(()=>{const $=s=>document.getElementById(s),copy=$('share-current-copy'),open=$('share-current-open'),startNew=$('share-start-new'),url=$('share-current-url');const probe=document.createElement('i');probe.style.cssText='position:absolute;background:var(--lt-primary)';document.body.append(probe);const primary=getComputedStyle(probe).backgroundColor;probe.remove();const bg=e=>getComputedStyle(e).backgroundColor;return {copyFilled:bg(copy)===primary,openOutlined:bg(open)!==primary,startNewOutlined:bg(startNew)!==primary,copyDirectlyBelowUrl:Math.abs(copy.parentElement.getBoundingClientRect().top-url.getBoundingClientRect().bottom)<=16};});
+        assert.equal(weight.copyFilled,true,theme+' '+width+' 공유 중 주 단추는 복사(진한 칠)');
+        assert.equal(weight.openOutlined,true,theme+' '+width+' 열어 보기는 테두리 단추');
+        assert.equal(weight.startNewOutlined,true,theme+' '+width+' 새 주소 만들기는 보조 단추');
+        assert.equal(weight.copyDirectlyBelowUrl,true,theme+' '+width+' 복사는 주소 바로 아래');
+        const panelMeasures={};
+        for(const id of ['share-current-url','share-current-copy','share-current-open','share-new-note','share-start-new']){
+          const el=page.locator('#'+id);panelMeasures[id]=await contrast(el,id);if(['share-current-copy','share-current-open','share-start-new'].includes(id)){const r=await el.boundingBox();assert.ok(r&&r.height>=44&&r.width>=44,id+' 누름 영역');}
+        }
+        await snap('share-active');
+        await page.locator('#share-start-new').click();
+        assert.ok(await page.locator('#share-new-note').isVisible(),'새 주소 안내');
+        assert.match(await page.locator('#share-new-note').innerText(),/전에 보낸 주소는 그대로/);
+        assert.ok(await page.locator('#share-steps').isVisible(),'새 주소를 만들 때 단계가 나타남');
+
+        await snap('share-new');
+        // 아직 공유하지 않은 트리에서도 이전의 세 단계가 남는다.
+        active=false;
+        await page.locator('[data-close="share-panel"]').click();
+        entry=findEntry();
+        await waitAttachedVisible(entry,'서재 공유 단추(두 번째 누름 전)');
+        await entry.scrollIntoViewIfNeeded();
+        await snap('shelf-unshared');
+        await page.evaluate(() => {window.__shareMessages=[];window.addEventListener('message',event=>{if(event.origin===location.origin)window.__shareMessages.push(event.data?.type || '')});});
+        await entry.click({timeout:5000});
+        await page.waitForFunction(()=>document.getElementById('share-list')?.textContent?.includes('아직 만든 공유 주소가 없어요.'),null,{timeout:9000});
+        assert.equal(await page.locator('#share-current').isVisible(),false);
+        assert.ok(await page.locator('#share-steps').isVisible());
+        assert.equal(await page.locator('#share-steps li').count(),3);
+        await snap('share-unshared');
+        await page.locator('[data-close="share-panel"]').click();
+
+        // 책 머리줄에서도 기존 공유 창을 직접 연다(한 번 누름).
+        active=true;
+        await page.goto(base+'/v41/?account=1#book',{waitUntil:'load',timeout:20000});
+        await page.waitForFunction(()=>!!window.LT41?.trees?.length,null,{timeout:15000});
+        const bookEntry=page.frameLocator('#view').locator('#book-share-direct');
+        await bookEntry.waitFor({state:'visible',timeout:16000});
+        assert.ok((await bookEntry.evaluate(el=>el.getBoundingClientRect().height))>=44,'책 공유 누름 영역');
+        const bookContrast=await contrast(bookEntry,'책 공유');
+        await snap('book-shared');
+        measurements.push({width,theme,shelfContrast,bookContrast,panelMeasures,geometry});
+        console.log('SHARE_2129',JSON.stringify(measurements.at(-1)));
+        await bookEntry.click({timeout:5000});
+        await page.locator('#share-current:not([hidden])').waitFor({timeout:9000}).catch(async error => {
+          await page.evaluate(() => document.getElementById('share-menu')?.click());
+          await page.waitForTimeout(250);
+          const state = await page.evaluate(() => ({open:document.getElementById('share-panel')?.open,currentHidden:document.getElementById('share-current')?.hidden,treeId:window.LT41?.tree?.id,source:window.LT41?.source,member:document.body.dataset.member,avatarHidden:document.getElementById('account-avatar')?.hidden,journalHidden:document.getElementById('account-journal')?.hidden,writable:window.LT41?.writable,writeMenu:document.getElementById('write-menu')?.textContent,saveFeedback:document.getElementById('save-feedback')?.textContent?.slice(0,100),modelKeys:Object.keys(window.LT41||{}).slice(0,18),shareMenuHandler:typeof document.getElementById('share-menu')?.onclick,activeCopyHandler:typeof document.getElementById('share-current-copy')?.onclick,ownerVerified:window.LT41?.ownerVerified,messages:window.__shareMessages,authPhase:document.documentElement.dataset.ltAuthPhase,readOnly:window.LT41?.readOnly,hash:location.hash,toast:document.getElementById('toast')?.textContent?.slice(0,180),list:document.getElementById('share-list')?.textContent?.slice(0,160),feedback:document.getElementById('share-feedback')?.textContent}));
+          throw new Error('공유 중 화면 대기 실패: '+JSON.stringify({...state,pageErrors})+' / '+error.message);
+        });
+      } finally {await context.close();}
+    }
+  } finally {if(captureDir)writeFileSync(join(captureDir,'metrics.json'),JSON.stringify(measurements,null,2)+'\n');await closeAll(()=>browser?browser.close():Promise.resolve(),()=>closeServer(server));}
 });

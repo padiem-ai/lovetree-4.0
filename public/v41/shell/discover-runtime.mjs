@@ -19,17 +19,18 @@ export function createDiscoverRuntime(ctx,{storage:given=null}={}){
   function writeNews(rows){try{storage()?.setItem(DISCOVER_NEWS_KEY,JSON.stringify(rows));}catch{/* 저장소가 막히면 이번 접속만 */}}
 
   // 트리 id → 마지막으로 확인한 소개 값(내 소식 줄·공유 판·서재 표시가 같은 값을 본다)
-  async function refreshTreeDiscover(treeId){
+  async function refreshTreeDiscover(treeId,quiet){
    try{const answer=await ctx.shareApi.getTreeDiscover(treeId);if(!answer.ok)return null;
-    discoverState.set(treeId,answer.discover===true);publishDiscover();return answer.discover===true;}catch{return null}
+    discoverState.set(treeId,answer.discover===true);if(!quiet)publishDiscover();return answer.discover===true;}catch{return null}
   }
   function discoverOf(treeId){return discoverState.has(treeId)?discoverState.get(treeId):null;}
   function rememberDiscover(treeId,discover){discoverState.set(treeId,discover===true);publishDiscover();}
   // 서재 화면이 카드 표시를 그릴 때 읽는 값(소개된 트리만 true) — 바뀌면 화면들에 알린다.
-  function publishDiscover(){
+  // batch는 '서재가 뜬 뒤의 확인을 모두 끝냈다'는 표시다(#2140) — 받는 쪽은 이 값으로 그리기 끝남을 안다.
+  function publishDiscover(batch){
    const out={};for(const [id,on] of discoverState)if(on)out[id]=true;
    try{globalThis.LT41_DISCOVER=out;}catch{}
-   try{const type=globalThis.LT41_MSG?.discoverState;if(type)for(const frame of (ctx.frames?.()||[]))frame.contentWindow?.postMessage({type,trees:out},globalThis.location?.origin);}catch{}
+   try{const type=globalThis.LT41_MSG?.discoverState;if(type)for(const frame of (ctx.frames?.()||[]))frame.contentWindow?.postMessage(batch?{type,trees:out,batch:true}:{type,trees:out},globalThis.location?.origin);}catch{}
   }
 
   // #1446 조건 그대로: 서버 저장이 확인된 뒤(status=synced) 쓰기 가능한 계정에서 순간 3개 이상 트리 중 아직 줄을 남기지 않은 것.
@@ -93,10 +94,11 @@ export function createDiscoverRuntime(ctx,{storage:given=null}={}){
    }catch{return {ok:false,message:'소개 설정을 저장하지 못했어요.'};}
   }
   // 서재가 뜰 때 내 트리들의 소개 값을 한 번씩 확인한다(이미 아는 트리는 다시 묻지 않는다).
+  // #2140: 트리마다 알리지 않고 다 확인한 뒤 한 번만 알린다 — 같은 상태를 여러 번 그리지 않게.
   async function loadDiscoverForTrees(){
    if(ctx.source!=='server')return;
-   for(const tree of (ctx.model?.trees||[])){if(!discoverState.has(tree.id))await refreshTreeDiscover(tree.id);}
-   publishDiscover();
+   for(const tree of (ctx.model?.trees||[])){if(!discoverState.has(tree.id))await refreshTreeDiscover(tree.id,true);}
+   publishDiscover(true);
   }
   Object.defineProperties(ctx,{
     countTreeMoments:{get:()=>countTreeMoments,set:value=>{countTreeMoments=value;}},
