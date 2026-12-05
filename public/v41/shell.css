@@ -1171,6 +1171,14 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-panel .community-cover-image.is-ready:not(.lt-video-thumb-source){opacity:1}
 #community-panel .community-card-title{margin:12px 14px 0;color:var(--lt-ink);font-size:16px;font-weight:700;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #community-panel .community-card-owner{display:block;min-width:0;margin:3px 14px 0;color:var(--lt-ink);font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* #2130: 같은 이름 카드의 공개 아이디 줄 — 큰 화면 14px, 종이 위 흐린 글자(4.5:1 이상). */
+#community-panel .community-card-owner.community-card-handle{color:var(--lt-muted-paper);font-size:14px}
+/* #2130: '내 트리' 표지 배지 — 금색 채움 위 어두운 글자(#1982 토큰). AI 표시보다 앞에 온다. */
+#community-panel .community-cover-badge.community-own{border-color:var(--lt-gold);background:var(--lt-gold);color:var(--lt-on-gold);font-size:14px}
+/* #2130: '✦ AI'의 뜻 한 줄 — 카드에 초점이 오면 보인다. */
+#community-panel .community-card-ai-hint{display:block;margin:3px 14px 0;color:var(--lt-muted-paper);font-size:14px;line-height:1.35;overflow:hidden;text-overflow:ellipsis}
+#community-panel .community-card-ai-hint[hidden]{display:none}
+@media(max-width:780px){#community-panel .community-cover-badge.community-own{font-size:12px}#community-panel .community-card-owner.community-card-handle{font-size:12px}#community-panel .community-card-ai-hint{margin:3px 10px 0;font-size:12px}}
 #community-panel .community-card-moment{margin:4px 14px 0;color:var(--lt-ink);font-size:14px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #community-panel .community-card-meta{margin:7px 14px 14px;color:var(--lt-ink);font-size:13px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* #2136: 표지는 그대로 두고 글자 영역에서 제목과 설명을 읽는다. */
@@ -2093,6 +2101,14 @@ body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]){display:grid
 #lt-visitor-caption.lt-visit-plate>.lt-visit-exit:hover{border-color:var(--lt-role-hover-border);background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
 #lt-visitor-caption.lt-visit-plate>.lt-visit-exit:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 #lt-visitor-caption.lt-visit-plate>.visitor-owner,#lt-visitor-caption.lt-visit-plate>.visitor-follow-notice{grid-column:1/-1}
+/* #2130: 문패의 'AI 명예회원' 낱말 단추와 뜻 한 줄. 누르거나 초점을 주면 뜻이 보인다. */
+#lt-visitor-caption .lt-plate-ai{appearance:none;border:0;background:transparent;padding:14px 8px;margin:-14px -8px;color:inherit;font:inherit;font-size:12px;text-decoration:underline;text-underline-offset:2px;cursor:pointer;pointer-events:auto}
+#lt-visitor-caption .lt-plate-ai:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
+#lt-visitor-caption .lt-plate-ai-meaning{display:block;color:var(--lt-role-text-muted);font-size:14px;line-height:1.35;white-space:normal;overflow:hidden;text-overflow:ellipsis}
+/* 문패 안에서는 이름·단추 줄 아래 전체 폭 한 줄로 — 44px 누름 영역·초점 테두리와 겹치지 않게(#2130). */
+#lt-visitor-caption.lt-visit-plate>.lt-plate-ai-meaning{grid-column:1/-1;grid-row:2;margin:8px 2px 4px}
+#lt-visitor-caption .lt-plate-ai-meaning[hidden]{display:none}
+@media(max-width:600px){#lt-visitor-caption .lt-plate-ai-meaning{font-size:12px}}
 
 /* #2081: 공개 응답 전에도 방문 안내와 도구 줄의 자리를 먼저 확보한다. */
 html[data-lt-visit-shelf-entry]{--lt-visit-shelf-caption-space:117px;--lt-visit-shelf-toolbar-space:52px}

@@ -49,7 +49,9 @@ async function boot952(browser, { width = 1440, height = width === 390 ? 844 : 9
   // #1923의 54번: 아래 어디서든 던지면 부른 쪽은 반환값을 못 받아 닫을 수 없다 — 여기서 맥락·서버를 닫고 다시 던진다.
   let ctx;
   try {
-  ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch, isMobile: touch });
+  // 서비스 워커 요청에는 프레임이 없어, 시험이 끝난 뒤 늦게 도착하면 unhandledRejection으로 잡을 실패시킨다(#2146).
+  // 이 화면은 서비스 워커를 쓰지 않으므로 막는다.
+  ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: motion, hasTouch: touch, isMobile: touch, serviceWorkers: 'block' });
   await ctx.addInitScript(({entries,once}) => {
     // #1696: 초기 캐시 한 번만 심는 경우, iframe 재적재가 오래된 값을 다시 쓰지 않는다.
     try { if(once&&localStorage.getItem('lt1696.initial-seeded')==='1') return; } catch {}

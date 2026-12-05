@@ -301,7 +301,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const raw = readFileSync(process.argv[2], 'utf8');
   const changed = raw.split(raw.includes('\0') ? '\0' : '\n').filter(Boolean);
   const screenMode = process.argv[3];
-  const jobs = screenMode === 'draft' ? 'none' : screenMode === 'full' ? 'all' : selectJobs(changed);
+  const jobs = screenMode === 'full' ? 'all' : selectJobs(changed);
   const picked = jobs === 'all' || jobs === 'none' ? jobs : selectScreens(changed);
   // 잡이 도는데 검사기 범위가 비면 안 된다 — 그런 일이 생기면 넓히는 쪽(전부)으로 둔다.
   const screens = jobs !== 'none' && picked === 'none' ? 'all' : picked;
