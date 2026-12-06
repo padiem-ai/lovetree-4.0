@@ -78,6 +78,7 @@
     },
     "screen-home": {
       "tests": [
+        "tests/v41-2225-font-fallback.test.mjs",
         "tests/v41-home-add-1349.test.mjs",
         "tests/v41-home-back-1289.test.mjs",
         "tests/v41-home-discover-history-1289.test.mjs",
@@ -88,6 +89,7 @@
         "        run: |",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-home-screen-952.test.mjs",
+        "          LT_2225_REQUIRE=1 node --test --test-concurrency=1 tests/v41-2225-font-fallback.test.mjs",
         "          LT_HOME_1289_REQUIRE=1 node --test tests/v41-home-back-1289.test.mjs",
         "          node --test tests/v41-home-discover-history-1289.test.mjs",
         "        run: node --test tests/v41-home-add-1349.test.mjs",
@@ -308,7 +310,8 @@
     },
     "screen-shelf": {
       "tests": [
-        "tests/v41-970-shelf-date.test.mjs"
+        "tests/v41-970-shelf-date.test.mjs",
+        "tests/v41-shelf-book-actions-2236.test.mjs"
       ],
       "commands": [
         "    timeout-minutes: 12",
@@ -318,6 +321,8 @@
         "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-970-shelf-date.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-shelf-book-actions-2236.test.mjs",
         "        run: |"
       ],
       "timeouts": [

@@ -523,6 +523,8 @@ jobs:
           start=$(date +%s)
           npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-home-screen-952.test.mjs
+          # #2225: 웹 글꼴이 늦게 붙을 때 첫 화면 흔들림(메트릭 보정 폴백) — 리눅스 실행기에서 Noto 조건을 그대로 잰다.
+          LT_2225_REQUIRE=1 node --test --test-concurrency=1 tests/v41-2225-font-fallback.test.mjs
           LT_HOME_1289_REQUIRE=1 node --test tests/v41-home-back-1289.test.mjs
           node --test tests/v41-home-discover-history-1289.test.mjs
           echo "첫 화면 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
@@ -1492,6 +1494,16 @@ jobs:
           start=$(date +%s)
           node --test --test-concurrency=1 tests/v41-970-shelf-date.test.mjs
           echo "서재·날짜 표시 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # 이슈 2233·2236: 서재 책 아래 '공유·⋯' 한 쌍(회전·선반 두 보기)과 ⋯ 메뉴를 실제 화면에서 잰다.
+      # 건너뜀=실패(크롬이 준비된 이 잡에서 돈다).
+      - name: 서재 책 단추·메뉴 시험(건너뜀=실패 — #2236)
+        env:
+          LT_SHELF_2236_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-shelf-book-actions-2236.test.mjs
+          echo "서재 책 단추·메뉴 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
         run: |

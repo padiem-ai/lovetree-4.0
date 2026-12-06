@@ -24,6 +24,9 @@ export const TEST_OWNERS = {
     "board",
     "shell"
   ],
+  "tests/v41-2225-font-fallback.test.mjs": [
+    "home"
+  ],
   "tests/v41-932-937-board-legend.test.mjs": [
     "board"
   ],
@@ -39,6 +42,9 @@ export const TEST_OWNERS = {
     "shell"
   ],
   "tests/v41-970-shelf-date.test.mjs": [
+    "shelf"
+  ],
+  "tests/v41-shelf-book-actions-2236.test.mjs": [
     "shelf"
   ],
   "tests/v41-a11y-514-remaining.test.mjs": [
