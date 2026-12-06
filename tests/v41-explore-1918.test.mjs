@@ -181,3 +181,59 @@ test('#1918 3번(화면): 가입 7일 미만 회원이 담으면 담았다는 �
     await world.close();
   }
 });
+
+// #2235: 둘러보기 트리/순간 전환은 테두리 하나 안의 두 칸(고른 칸만 채움), 안내 문장 없음. 같은 실행 조건(LT_1918_REQUIRE)에서 돈다.
+test('#2235: 트리/순간 전환은 두 칸 한 묶음이고 고른 칸만 채우며, 고르지 않은 칸 글자는 4.5:1 이상이다(밤·정원)', { skip: browserSkip, timeout: 180000 }, async () => {
+  const { startVisitWorld } = await import(pathToFileURL(path.join(here, 'helpers', 'visit-world-1929.mjs')).href);
+  const { chromium } = await import('playwright');
+  const world = await startVisitWorld();
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const theme of ['night', 'garden']) {
+      for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+        const ctx = await browser.newContext({ viewport });
+        try {
+          await ctx.addCookies([{ name: 'lt_fake', value: 'visitor', url: world.origin }]);
+          await ctx.addInitScript(theme => { try { localStorage.setItem('lt41.theme', theme); } catch {} }, theme);
+          const page = await ctx.newPage();
+          await page.goto(world.origin + '/v41/?account=1#explore', { waitUntil: 'load' });
+          await page.waitForSelector('#community-tab-trees', { timeout: 15000 });
+          const info = await page.evaluate(() => {
+            const parse = value => (value.match(/[\d.]+/g) || []).slice(0, 3).map(Number);
+            const lum = ([r, g, b]) => {
+              const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+              return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+            };
+            const panel = document.querySelector('#community-panel');
+            const bar = document.querySelector('#community-panel .community-tabs');
+            const buttons = [...(bar?.querySelectorAll('button[role=tab]') || [])];
+            const barStyle = bar ? getComputedStyle(bar) : null;
+            const off = buttons.find(b => b.getAttribute('aria-selected') !== 'true');
+            const on = buttons.find(b => b.getAttribute('aria-selected') === 'true');
+            const bg = parse(getComputedStyle(document.body).backgroundColor);
+            const fg = off ? parse(getComputedStyle(off).color) : [0, 0, 0];
+            const L1 = lum(fg), L2 = lum(bg);
+            return {
+              eyebrow: /공개 러브트리 둘러보기/.test(panel?.textContent || ''),
+              buttons: buttons.length,
+              barBorder: barStyle ? parseFloat(barStyle.borderTopWidth) : 0,
+              onFill: on ? getComputedStyle(on).backgroundColor : '',
+              offFill: off ? getComputedStyle(off).backgroundColor : '',
+              contrast: Math.round(((Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05)) * 100) / 100,
+            };
+          });
+          const label = `${theme} ${viewport.width}`;
+          assert.equal(info.eyebrow, false, `${label}: 안내 문장이 없다`);
+          assert.equal(info.buttons, 2, `${label}: 단추는 두 칸`);
+          assert.equal(info.barBorder, 1, `${label}: 두 칸을 감싸는 테두리 하나`);
+          assert.notEqual(info.onFill, 'rgba(0, 0, 0, 0)', `${label}: 고른 칸은 채운다`);
+          assert.equal(info.offFill, 'rgba(0, 0, 0, 0)', `${label}: 고르지 않은 칸은 채우지 않는다`);
+          assert.ok(info.contrast >= 4.5, `${label}: 고르지 않은 칸 대비 ${info.contrast} (4.5 이상)`);
+        } finally { await ctx.close(); }
+      }
+    }
+  } finally {
+    await browser.close();
+    await world.close();
+  }
+});
