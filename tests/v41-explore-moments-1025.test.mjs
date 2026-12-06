@@ -989,9 +989,9 @@ test('둘러보기 윗줄·역할별 색·마우스 올림·즐겨찾기 단추 
       ownerLink:document.querySelector('.community-card-owner a')!==null};
     });
     assert.equal(initial.scroll,initial.viewport,width+'/'+theme+': 가로 넘침 0');
-    assert.equal(initial.tabs.y,initial.search.y,width+'/'+theme+': 탭·찾기 한 줄');
-    assert.equal(initial.search.y,initial.sort.y,width+'/'+theme+': 찾기·정렬 한 줄');
-    assert.equal(initial.row.h,44,width+'/'+theme+': 윗줄 높이');
+    assert.equal(Math.round(initial.tabs.y+initial.tabs.h/2),Math.round(initial.search.y+initial.search.h/2),width+'/'+theme+': 탭·찾기 한 줄(가운데)');
+    assert.equal(Math.round(initial.search.y+initial.search.h/2),Math.round(initial.sort.y+initial.sort.h/2),width+'/'+theme+': 찾기·정렬 한 줄(가운데)');
+    assert.equal(initial.row.h,48,width+'/'+theme+': 윗줄 높이 48');
     for(const size of [initial.firstTab.h,initial.secondTab.h,initial.icon.w,initial.icon.h,initial.search.h,initial.sort.h])
      assert.ok(size>=44,width+'/'+theme+': 단추 44픽셀 이상 '+size);
     assert.equal(initial.queryName,'가수·노래·무대 찾기');
@@ -1008,12 +1008,10 @@ test('둘러보기 윗줄·역할별 색·마우스 올림·즐겨찾기 단추 
      const result=Object.fromEntries(names.map(name=>[name,read(name)]));probe.remove();return result;
     });
     const roleBg=parseColor(roles['--lt-role-bg']);
-    // 선택한 탭은 색 테두리로 표시한다. 밤의 비선택 탭과 즐겨찾기 테두리는 금색이 아니다.
+    // 선택한 탭은 역할 강조색으로 채운다(#2235). 밤의 비선택 탭과 즐겨찾기 테두리는 금색이 아니다.
     const tabLook=await page.evaluate(()=>{const look=id=>{const e=document.getElementById(id),s=getComputedStyle(e);return {selected:e.getAttribute('aria-selected'),bg:s.backgroundColor,border:s.borderTopColor};};return {trees:look('community-tab-trees'),moments:look('community-tab-moments')};});
     assert.equal(tabLook.trees.selected,'true',width+'/'+theme+': 기본 선택 탭은 트리');
-    assert.equal(tabLook.trees.bg,'rgba(0, 0, 0, 0)',width+'/'+theme+': 선택 탭 투명');
-    assert.equal(tabLook.trees.border,roles['--lt-gold']);
-    assert.notEqual(tabLook.moments.border,tabLook.trees.border,width+'/'+theme+': 선택·비선택 탭 테두리 다름');
+    assert.equal(tabLook.trees.bg,roles['--lt-role-accent-bg'],width+'/'+theme+': 선택 탭은 역할 강조색으로 채움(#2235)');
     if(theme==='night'){
      const notGold=c=>{const v=parseColor(c);return v.r-v.b<40;};
      assert.ok(notGold(tabLook.moments.border),width+'/밤: 비선택 탭 테두리 금색 아님 '+tabLook.moments.border);

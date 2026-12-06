@@ -8,7 +8,6 @@ import {failedText,STATE_TEXT,paintStateNotice} from '../../public/v41/state-not
 import {embedUrl} from '../../public/v41/book-usability.mjs';
 import {displayMoment,dateStyleFromFrame} from '../../public/v41/moment-display.mjs';
 import {formatRange} from '../../public/v41/domain.mjs';
-import {localDaysBetween, relativeDayLabel} from '../../public/v41/local-date.mjs';
 import {filterMomentEntries, momentHeadTitle, orderedTrees} from '../../v41/moment-list.js';
 import {movedNotice} from '../../public/v41/inbox-model.mjs';
 import {tagFacets, filterMomentsByTags} from '../../public/v41/tag-filter.mjs';
@@ -322,10 +321,9 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
  // #426: 첫 화면 가운데 "최근 순간 카드" — 모든 트리의 최근 순간 한 장. 궤도가 예시 모드(로그인 후 '섞어서'에서 사진 3장 미만·mix-empty, 또는 예시 고름)여도
  // 순간만 있으면 내 최근 순간 카드를 보여 준다(둘째 줄 안내를 대신한다). 로그아웃은 momentList가 없어 자동으로 카드가 없다.
  // 썸네일은 썸네일 공용 모듈(#435) 그대로: 회색이면 글 카드·최소 카드로 내려간다. 플레이어는 ▶를 누른 뒤에만 만든다.
- // 261116 PR 2: 홈(v41/home.js)이 모드별로 고른 카드(momentList.recent)와 머리글 문구(momentList.recentHeader)를 넘겨 갈아끼운다.
+ // 261116 PR 2: 홈(v41/home.js)이 고른 카드(momentList.recent)를 넘겨 갈아끼운다. 머리글은 '오늘의 무작위'로 고정(#2230).
  // 없으면 지금처럼 최근 순간 한 장('마지막 순간 · N일 전'). 머리글은 언제나 눌러 카드 모드를 고르는 단추다(4.1만 — 4.0에는 momentList가 없어 카드 자체가 없다).
  let recentMoment=(Array.isArray(momentList?.entries)&&momentList.entries.length)?(momentList.recent||momentList.entries[0]):null;
- let recentHeader=(momentList&&typeof momentList.recentHeader==='string'&&momentList.recentHeader)?momentList.recentHeader:null;
  const checkRecentVideo=card=>{
   const media=card?.querySelector('[data-recent-video]');
   const id=media?.dataset.recentVideo;
@@ -336,9 +334,6 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   }).catch(()=>{});
  };
  const recentMarkup=c=>{
-  const raw=Date.parse(c.createdAt||c.date||'');
-  // #549: '0일 전' 대신 '오늘'·'어제'. 일수는 기기 지역 날짜(#547 local-date) 기준으로 세어 UTC 계산으로 하루가 밀리지 않게 한다.
-  const days=Number.isNaN(raw)?null:Math.max(0,localDaysBetween(undefined,raw));
   // #2256: 첫 화면 카드 제목도 같은 규칙 — 자동 문구는 거르고, 남는 제목이 없으면 마음 한마디,
   // 그것도 없으면 짧은 대체 제목('이름 없는 순간')을 쓴다(mainOf의 '||m.title' 폴백은 자동 문구를 되돌려 보였다).
   const head=momentHeadTitle(c,titleMode).main;
@@ -357,7 +352,7 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   // 중첩 상호작용(axe nested-interactive)이 된다. 카드는 평범한 div로 두고, 뒤에 깔린 투명 단추
   // (recent-open)가 카드 전체의 클릭·키보드 열기를 맡는다 — media·meta가 그 위(z-index 1)에 있어
   // ▶ 단추·제목 달기는 그대로 따로 눌린다(마우스 클릭 범위·Enter·Space는 이전과 같다).
-  return `<div class="recent-card mine" data-do="recent"><button type="button" class="recent-open" data-do="recent" aria-label="${esc(head)} 자세히 보기"></button>${media}<span class="recent-meta"><span class="recent-head-row"><button type="button" class="recent-head" data-recent-head aria-haspopup="true" aria-expanded="false" aria-label="첫 화면 카드 고르기: ${recentHeader!==null?esc(recentHeader):'마지막 순간'}">${recentHeader!==null?esc(recentHeader):`마지막 순간${days===null?'':` · ${relativeDayLabel(days)}`}`}<span class="recent-head-arrow" aria-hidden="true"> ▾</span></button><button type="button" class="recent-change" data-recent-change aria-haspopup="true" aria-expanded="false" aria-label="첫 화면 카드 바꾸기">바꾸기</button></span><strong><span class="recent-title-text">${esc(head)}</span><span class="recent-detail-cue" aria-hidden="true">자세히 ›</span></strong><small>${esc(c.subject||'내 트리')}<span class="recent-more"> · 자세히 보기 →</span></small></span></div>`;
+  return `<div class="recent-card mine" data-do="recent"><button type="button" class="recent-open" data-do="recent" aria-label="${esc(head)} 자세히 보기"></button>${media}<span class="recent-meta"><span class="recent-head-row"><button type="button" class="recent-head" data-recent-head aria-haspopup="true" aria-expanded="false" aria-label="첫 화면 카드 고르기: 오늘의 무작위">오늘의 무작위<span class="recent-head-arrow" aria-hidden="true"> ▾</span></button><button type="button" class="recent-change" data-recent-change aria-label="첫 화면 카드 다른 순간으로 바꾸기">↻ 다른 순간</button></span><strong><span class="recent-title-text">${esc(head)}</span><span class="recent-detail-cue" aria-hidden="true">자세히 ›</span></strong><small>${esc(c.subject||'내 트리')}<span class="recent-more"> · 자세히 보기 →</span></small></span></div>`;
  };
  let renderedRecent=recentMoment?recentMarkup(recentMoment):'';
  extraCSS+=`.lt-recent-fallback{--lt-tone:var(--lt-group-1);position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:6px;width:100%;height:100%;padding:10px;box-sizing:border-box;background:linear-gradient(155deg,color-mix(in srgb,var(--lt-tone) 34%,var(--lt-stage-2)),color-mix(in srgb,var(--lt-tone) 18%,var(--lt-stage)));color:var(--lt-pearl)}.lt-recent-fallback[data-tone="2"]{--lt-tone:var(--lt-group-2)}.lt-recent-fallback[data-tone="3"]{--lt-tone:var(--lt-group-3)}.lt-recent-fallback[data-tone="4"]{--lt-tone:var(--lt-group-4)}.lt-recent-fallback[data-tone="5"]{--lt-tone:var(--lt-group-5)}.lt-recent-fallback[data-tone="6"]{--lt-tone:var(--lt-group-6)}.lt-recent-fallback-letter{font-size:clamp(28px,6vw,44px);font-weight:700;line-height:1}.lt-recent-fallback-title{font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.recent-media[data-recent-state=failed] .recent-video-status[hidden]{display:none}:host([data-lt-theme=garden]) .lt-recent-fallback{color:var(--lt-ink);background:linear-gradient(155deg,color-mix(in srgb,var(--lt-tone) 22%,var(--lt-paper)),color-mix(in srgb,var(--lt-tone) 12%,var(--lt-stage)))}`;
@@ -1461,11 +1456,11 @@ performance.mark('m2'); const elements=cards.map(c=>{const b=document.createElem
  track(()=>cancelAnimationFrame(raf));track(()=>stopOrbitLoop());track(()=>orbitAnims.forEach(a=>a?.cancel()));track(()=>floatAnims.forEach(a=>a?.cancel()));track(()=>ribbonAnims.forEach(a=>a?.cancel()));track(()=>dialog.close());
  // #213 2번: 첫 화면 도구 줄의 "보기" 메뉴가 움직임을 읽고 바꾼다. dispose는 함수 그대로 둔다.
  dispose.motion={get paused(){return paused;},set(value){setMotionPaused(value);},toggle(){setMotionPaused(!paused);return paused;}};
- // 261116 PR 2: 홈(v41/home.js)이 쓰는 좁은 출구 둘. recent.set — 모드가 바뀌면 카드 한 장을 같은 결(recentMarkup)로 갈아끼운다(header가 null이면 '마지막 순간 · N일 전' 기본 문구).
+ // 261116 PR 2: 홈(v41/home.js)이 쓰는 좁은 출구 둘. recent.set — 모드가 바뀌면 카드 한 장을 같은 결(recentMarkup)로 갈아끼운다(머리글은 고정 문구).
  // index — 순간 목록을 특정 트리 고른 상태로 열게 한다('모아둔' 줄). 재생 중 프레임은 갈아끼우면서 함께 거둔다.
- dispose.recent={set(moment,header=null){
+ dispose.recent={set(moment){
   if(!moment)return;
-  recentMoment=moment;recentHeader=(typeof header==='string'&&header)?header:null;
+  recentMoment=moment;
   const markup=recentMarkup(moment);
   if(markup===renderedRecent)return;
   const card=shadow.querySelector('.recent-card');if(!card)return;
