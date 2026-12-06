@@ -571,8 +571,11 @@ nav .tree-frame{scroll-snap-align:center}
 .lt-fold-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;column-gap:4px}
 .lt-fold-group+.lt-fold-group{border-top:1px solid var(--lt-line)}
 .account-popover>.lt-menu-shortcuts{display:grid;gap:4px;padding-bottom:4px;border-bottom:1px solid var(--lt-line)}
-.lt-menu-label{display:grid;line-height:1.25}
+/* #2229: '내 소식(공감·댓글)'은 한 줄이다 — 괄호는 표시만 하고 읽히는 글자는 '공감·댓글' 그대로 둔다. */
+.lt-menu-label{display:inline-flex;align-items:baseline;line-height:1.25;white-space:nowrap}
 .lt-menu-note{font-size:12px}
+.lt-menu-note::before{content:'('}
+.lt-menu-note::after{content:')'}
 #header-overflow :is(.lt-menu-shortcuts button,.lt-my-news-entry){display:flex;align-items:center}
 /* #1942 32번: 넓은 화면의 ☰ 메뉴(.lt-fold-compact)는 남은 항목을 한 줄씩 세로로 두고 판 폭을 가장 긴 항목에 맞춘다. */
 .app-header>#header-overflow.is-open.lt-fold-compact{width:max-content;max-width:calc(100vw - 32px)}

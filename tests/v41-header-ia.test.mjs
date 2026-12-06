@@ -726,7 +726,7 @@ test('계정 메뉴: 운영은 설정으로 이동·로그아웃 구분선·기�
         const pop = document.querySelector('#account-popover');
         const logout = document.getElementById('account-logout');
         return {
-          labels: pop.querySelectorAll('.account-menu-group').length,
+          labels: [...pop.querySelectorAll('.account-menu-group')].filter((el) => !el.hidden).map((el) => el.textContent.trim()),
           divider: cs(logout).borderTopWidth + ' ' + cs(logout).borderTopStyle,
           order: pop.lastElementChild === logout,
           opsLocation: document.getElementById('settings-ops-open')?.closest('#account-settings-account')?.id,
@@ -735,7 +735,7 @@ test('계정 메뉴: 운영은 설정으로 이동·로그아웃 구분선·기�
           panelBg: cs(pop).backgroundColor
         };
       });
-      assert.equal(got.labels, 0, theme + ': 운영 라벨 글자 없음');
+      assert.deepEqual(got.labels, ['내 활동', '알림·도움', '설정'], theme + ': 묶음 제목 순서(운영은 숨김)');
       assert.equal(got.divider, '1px solid', theme + ': 구분선 유지');
       assert.equal(got.order, true, theme + ': 로그아웃은 끝에 있다');
       assert.equal(got.opsLocation, 'account-settings-account', theme + ': 운영센터는 설정에 있다');
