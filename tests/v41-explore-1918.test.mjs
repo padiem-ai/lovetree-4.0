@@ -222,6 +222,30 @@ test('#2235: 트리/순간 전환은 두 칸 한 묶음이고 고른 칸만 채�
               contrast: Math.round(((Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05)) * 100) / 100,
             };
           });
+          const measureBar = () => page.evaluate(() => {
+            const bar = document.querySelector('#community-panel .community-tabs');
+            const row = bar.closest('.community-top-row');
+            const r = bar.getBoundingClientRect();
+            const btns = [...bar.querySelectorAll('button[role=tab]')];
+            const hits = btns.map(btn => {
+              const bb = btn.getBoundingClientRect();
+              const hit = document.elementFromPoint(bb.left + bb.width / 2, bb.top + bb.height / 2);
+              return !!hit && (hit === btn || btn.contains(hit));
+            });
+            const next = [...row.parentElement.children].slice([...row.parentElement.children].indexOf(row) + 1)
+              .find(el => el.getBoundingClientRect().height > 0) || null;
+            return {
+              left: r.left, top: r.top, height: r.height,
+              btnHeights: btns.map(btn => btn.getBoundingClientRect().height),
+              hits,
+              rowBottom: row.getBoundingClientRect().bottom,
+              nextTop: next ? next.getBoundingClientRect().top : null,
+            };
+          });
+          const treesBar = await measureBar();
+          await page.click('#community-tab-moments');
+          await page.waitForTimeout(500);
+          const momentsBar = await measureBar();
           const label = `${theme} ${viewport.width}`;
           assert.equal(info.eyebrow, false, `${label}: 안내 문장이 없다`);
           assert.equal(info.buttons, 2, `${label}: 단추는 두 칸`);
@@ -229,6 +253,17 @@ test('#2235: 트리/순간 전환은 두 칸 한 묶음이고 고른 칸만 채�
           assert.notEqual(info.onFill, 'rgba(0, 0, 0, 0)', `${label}: 고른 칸은 채운다`);
           assert.equal(info.offFill, 'rgba(0, 0, 0, 0)', `${label}: 고르지 않은 칸은 채우지 않는다`);
           assert.ok(info.contrast >= 4.5, `${label}: 고르지 않은 칸 대비 ${info.contrast} (4.5 이상)`);
+          assert.equal(treesBar.height, 48, `${label}: 트리 보기 전환 묶음 높이 48px`);
+          assert.equal(momentsBar.height, 48, `${label}: 순간 보기 전환 묶음 높이 48px`);
+          if (viewport.width >= 600) {
+            assert.ok(Math.abs(treesBar.left - momentsBar.left) <= 1, `${label}: 두 보기 전환 묶음 x 고정(${treesBar.left} → ${momentsBar.left})`);
+            assert.ok(Math.abs(treesBar.top - momentsBar.top) <= 1, `${label}: 두 보기 전환 묶음 y 고정(${treesBar.top} → ${momentsBar.top})`);
+          }
+          for (const bar of [treesBar, momentsBar]) {
+            assert.deepEqual(bar.hits, [true, true], `${label}: 전환 단추가 가려지지 않는다`);
+            assert.ok(bar.btnHeights.every(h => h >= 44), `${label}: 전환 단추 누름 높이 44px 이상`);
+          }
+          if (momentsBar.nextTop !== null) assert.ok(momentsBar.nextTop >= momentsBar.rowBottom - 1, `${label}: 순간 판이 전환 단추와 겹치지 않는다`);
         } finally { await ctx.close(); }
       }
     }

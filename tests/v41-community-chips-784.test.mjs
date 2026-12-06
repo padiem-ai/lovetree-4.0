@@ -982,16 +982,16 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
        overflow:Math.max(document.documentElement.scrollWidth-innerWidth,document.querySelector('#community-panel').scrollWidth-document.querySelector('#community-panel').clientWidth)};
      });
      assert.equal(row.overflow,0,label+' 가로 넘침');
-     assert.equal(row.row.h,44);
+     assert.equal(row.row.h,48);
      assert.equal(new Set(row.radii).size,1);
      for(const [i,r] of row.boxes.entries()){
-      assert.equal(r.y,row.row.y);
-      assert.equal(r.h,44);
+      assert.ok(Math.abs((r.y+r.h/2)-(row.row.y+row.row.h/2))<=1,'줄 가운데 맞춤');
+      assert.ok(r.h>=44);
       assert.ok(r.w>=44&&r.x>=0&&r.x+r.w<=width);
       if(i)assert.ok(r.x>=row.boxes[i-1].x+row.boxes[i-1].w);
      }
-     assert.equal(row.selected.background,'rgba(0, 0, 0, 0)');
-     assert.equal(row.selected.border,row.selected.color);
+     assert.notEqual(row.selected.background,'rgba(0, 0, 0, 0)',label+' 선택 칸은 채움(#2235)');
+     assert.equal(row.selected.border,row.selected.background,label+' 선택 칸 채움색과 테두리 금색 일치(#2235)');
      assert.notEqual(row.selected.border,row.selected.idle);
      assert.equal(await page.locator('#community-groups').count(),0);
      await shot('explore');
