@@ -136,6 +136,8 @@ test('#2225 웹 글꼴이 1200ms 늦게 붙어도 첫 화면이 흔들리지 않
         assert.ok(picked.before && picked.after, width + 'px ' + theme + ': 글꼴 교체 전·후 표본이 있다(총 ' + picked.count + '개)');
         const dh = Math.abs(picked.after.h - picked.before.h);
         const dy = Math.abs(picked.after.y - picked.before.y);
+        // #2225: 리눅스 실측값을 잡 로그에 남긴다(통과 때도 어긋남을 볼 수 있게).
+        console.log('#2225 ' + width + 'px ' + theme + ' .center 높이 ' + picked.before.h + ' → ' + picked.after.h + ' (Δ' + dh.toFixed(3) + 'px), hero top ' + picked.before.y + ' → ' + picked.after.y + ' (Δ' + dy.toFixed(3) + 'px)');
         assert.ok(dh <= 0.1, width + 'px ' + theme + ': 중심 높이가 흔들렸다(' + picked.before.h + ' → ' + picked.after.h + ', Δ' + dh.toFixed(3) + 'px)');
         assert.ok(dy <= 0.1, width + 'px ' + theme + ': hero top이 흔들렸다(' + picked.before.y + ' → ' + picked.after.y + ', Δ' + dy.toFixed(3) + 'px)');
       } finally { await context.close(); }
