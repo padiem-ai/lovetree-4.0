@@ -356,6 +356,9 @@ async function boot1951(browser, { width, height, theme = 'night', member = true
     try {
       localStorage.setItem('lt41.theme', t);
       localStorage.setItem('lt41.video-consent', '1');
+      // #2174: 이 화면 검사들의 기준값(새 소식 '보기' 자리 등)은 다시 온 손님 화면에 박혀 있다.
+      // 처음 온 손님에게는 카드가 뜨지 않으므로(그 단언은 #2174 시험이 지킴) 여기서 다시 온 손리로 연다.
+      localStorage.setItem('lt41.homeFirstGuide.261205', '1');
       if (goneIds.length) localStorage.setItem('lt41.video-status.v1', JSON.stringify(Object.fromEntries(goneIds.map(id => [id, { s: 'gone', at: Date.now() }]))));
     } catch {}
   }, { t: theme, gone });
