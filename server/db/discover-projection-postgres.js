@@ -1,4 +1,4 @@
-import { buildDiscoverSummary, encodeDiscoverSearch } from '../discover-card.js';
+import { buildDiscoverSummary, buildDiscoverViews, encodeDiscoverSearch } from '../discover-card.js';
 import { readStoredDocument } from '../workspace-service.js';
 import { countedVoterSql } from './ranking-policy-sql.js';
 import { activeShareSql, discoverTreeJoinsSql, joinedDiscoverOptInSql } from './social-visibility-sql.js';
@@ -132,13 +132,14 @@ export function createDiscoverProjectionRepo(pool, { project = buildDiscoverSumm
         const scan = workspace ? readStoredDocument(workspace.doc) : null;
         const summaries = [];
         for (const share of shares) {
-          const summary = scan && project(scan, {
-            treeId: share.tree_id, entryMomentId: share.entry_moment_id, view: share.initial_view
-          });
+          const source = { treeId: share.tree_id, entryMomentId: share.entry_moment_id, view: share.initial_view };
+          const summary = scan && project(scan, source);
           if (!summary) continue;
+          // 미리보기는 공개 카드와 같은 원본 판 번호로 저장한다.
+          const viewData = buildDiscoverViews(scan, source);
           summaries.push({
             share_id: share.share_id,
-            card_json: JSON.stringify(summary.card),
+            card_json: JSON.stringify({ ...summary.card, viewData }),
             search_text: encodeDiscoverSearch(summary.searchText),
             emotions: summary.card.emotions,
             artist_keys: [...summary.artistNames.keys()],

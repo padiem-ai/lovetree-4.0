@@ -241,6 +241,9 @@ export const TEST_OWNERS = {
   "tests/v41-map-fan-open.test.mjs": [
     "map"
   ],
+  "tests/v41-map-fly-2290.test.mjs": [
+    "map"
+  ],
   "tests/v41-map-open-book-518.test.mjs": [
     "map",
     "book"

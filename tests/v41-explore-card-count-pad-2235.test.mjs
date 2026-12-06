@@ -36,7 +36,8 @@ const MEASURE = () => {
       lines,
       savesText: saves ? (saves.textContent || '').trim() : null,
       savesEmpty: saves ? saves.classList.contains('community-card-saves-empty') : null,
-      savesOpacity: saves ? getComputedStyle(saves).opacity : null
+      savesOpacity: saves ? getComputedStyle(saves).opacity : null,
+      savesColor: saves ? getComputedStyle(saves).color : null
     };
   });
 };
@@ -79,7 +80,8 @@ test('#2235 트리 카드 모든 글줄이 같은 왼쪽 선에 있고 담긴 �
           const [zero, some] = cards;
           assert.equal(zero.savesText, '담긴 횟수 0', `${tag}: 문구 유지 — ${zero.savesText}`);
           assert.equal(zero.savesEmpty, true, `${tag}: 담긴 횟수 0 카드는 흐림 표시를 받는다`);
-          assert.ok(Number(zero.savesOpacity) < 1, `${tag}: 담긴 횟수 0 글자가 흐리다(${zero.savesOpacity})`);
+          assert.equal(zero.savesOpacity, '1', `${tag}: 흐림은 투명도가 아니라 역할 색으로 나타낸다(대비 보호)`);
+          assert.notEqual(zero.savesColor, some.savesColor, `${tag}: 담긴 횟수 0 글자 색이 담긴 횟수 있는 카드와 다르다(${zero.savesColor})`);
           assert.equal(some.savesText, '담긴 횟수 3', `${tag}: 문구 유지 — ${some.savesText}`);
           assert.equal(some.savesEmpty, false, `${tag}: 담긴 횟수가 있으면 흐림 표시가 없다`);
           assert.equal(some.savesOpacity, '1', `${tag}: 담긴 횟수가 있으면 선명하다`);
