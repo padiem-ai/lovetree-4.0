@@ -227,9 +227,6 @@ async function interactions({ page, frame, width }) {
   await clickToolbar('overviewBtn');
   await clickToolbar('viewNet');
   assert.equal(await frame.evaluate(() => window.__lt.state.view), 'network', '그물형 전환');
-  // #2241: 보기를 바꾸면 첫 순간 둘레가 읽히는 크기로 열린다 — 아래 확대·축소 단추 시험은 전체 맞춤(배율 1)에서 시작한다.
-  await clickToolbar('overviewBtn');
-  assert.equal(await frame.evaluate(() => window.__lt.state.scale), 1, '맞춤에서 시작');
   if (width > 980) {
     // #2241: 첫 순간 보기·−·＋는 위 도구 줄(트리와 같은 자리)로 옮겼다 — 클릭 대상만 옮기고 배율 단언은 그대로다.
     await clickToolbar('zoomIn');

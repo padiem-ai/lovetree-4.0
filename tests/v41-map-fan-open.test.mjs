@@ -654,10 +654,8 @@ test('#1921 53: 썸네일을 60장 읽은 뒤에도 새로 고른 순간에 썸�
   } finally { await browser.close(); await new Promise(r => server.close(r)); }
 });
 
-// ── #2241 지도 정리(처음 확대·위 도구 줄 단추·밤 바탕·한 줄 이름표·빈 안내 판) · #2121 마지막 순간 · #1655 −/＋·60순간 점 여유 ──
+// ── #2241 지도 정리(처음 모든 점 보임·위 도구 줄 단추·밤 바탕·한 줄 이름표·빈 안내 판) · #2121 마지막 순간 · #1655 −/＋·60순간 점 여유 ──
 // 값은 눈이 아니라 화면에 그려진 점·이름표 좌표와 실제 단추 사각형으로 잰다(__lt가 그 좌표를 그대로 내준다).
-// 정한 값(network-layout.js openView): 일반 이름표가 모두 붙는 1.35배 위(OPEN_NAMES 1.5) · 가까운 두 점 중심 거리 48px · 작은 그물형은 상자 짧은 쪽의 62%.
-const NAMES_SCALE = 1.35;
 const snapMap = page => page.evaluate(() => {
   const lt = window.__lt, box = lt.box(), vw = innerWidth, vh = innerHeight, dots = lt.dots(), labels = lt.labels();
   const order = [...window.LTDEMO.moments].sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.id).localeCompare(String(b.id)));
@@ -701,74 +699,38 @@ const labelsOnAxis = (labels, dots) => {
 };
 const clickById = (page, id) => page.evaluate(i => document.getElementById(i)?.click(), id);
 
-test('#2241 1·#1655 2: 순간이 30개를 넘으면 확대된 모습으로 열리고(이름표·점 여유), ⤢ 맞춤은 모든 점을 화면 안에 둔다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+// 대표 확인(12-06): 처음 열 때는 모든 점이 먼저 보여야 한다 — '순간 30개 넘으면 1.5배로 열기'·'점 사이 36px 배율로 열기'는 뺐다.
+// 예전 기대값 시험(처음 배율 ≥1.35·화면 밖 점 허용)은 이 기준으로 바꾼다: 기준 변경이며 약화가 아니다(확대는 손님이 −/＋로 한다).
+test('#2241 1·#1655 2: 처음 열 때 모든 점이 판 안에 온전하다(이어진 길·묶음·시간 순 × 순간 12·60 × 390·1440), 점 사이 여유 2px 이상, 크기를 바꿔도', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
   if (skip) assert.fail(skip);
   const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
   try {
-    for (const [width, theme, n] of [[1440, 'night', 60], [1440, 'garden', 60], [390, 'night', 60], [390, 'garden', 60], [1440, 'night', 42], [390, 'night', 42]]) {
+    for (const [width, theme, n] of [[390, 'night', 12], [390, 'night', 60], [1440, 'night', 12], [1440, 'night', 60], [390, 'garden', 60], [1440, 'garden', 60]]) {
       const { ctx, page, errors } = await openShape(browser, base, { shape: flatN(n), width, theme });
-      const tag = `${width} ${theme} 순간 ${n}`;
       try {
-        const open = await snapMap(page);
-        const wide = width >= 700; // 폰 폭은 확대하면 화면 밖 이름표가 더 많아 이름표 기준 확대를 쓰지 않는다(점 사이 거리 기준만).
-        if (wide) assert.ok(open.scale >= NAMES_SCALE, `${tag}: 처음 배율 ${open.scale}은 이름표가 모두 붙는 ${NAMES_SCALE}배 이상이다`);
-        else assert.ok(open.scale >= 1, `${tag}: 폰 폭 처음 배율 ${open.scale}`);
-        const first = open.dots.find(d => d.id === open.first);
-        assert.ok(first && insideBox(first, open.box), `${tag}: 첫 순간이 상자 안에 있다`);
-        // 폰 폭은 점 사이 36px을 맞추려 첫 순간 둘레만 보이는 크기로 열린다 — 보이는 부분에서 이름표가 3개 이상 붙는다.
-        assert.ok(open.labels.length > (wide ? 12 : 2), `${tag}: 처음 모습 이름표 수(${open.labels.length})`);
-        assert.equal(overlapPairs(open.labels), 0, `${tag}: 처음 모습의 이름표끼리 겹침 0`);
-        assert.ok(minDotGap(open.dots) >= 2, `${tag}: 처음 모습 점 사이 여유 ≥2px (${minDotGap(open.dots).toFixed(1)})`);
-        await clickById(page, 'overviewBtn');
-        await page.waitForTimeout(150);
-        const fit = await snapMap(page);
-        assert.equal(fit.scale, 1, `${tag}: ⤢ 맞춤은 전체 배율(1)`);
-        assert.equal(fit.dots.filter(d => !insideBox(d, fit.box)).length, 0, `${tag}: 맞춤을 누르면 모든 점이 상자 안`);
-        assert.ok(minDotGap(fit.dots) >= 2, `${tag}: 맞춤 점 사이 여유 ≥2px (${minDotGap(fit.dots).toFixed(1)})`);
+        for (const [view, button] of [['network', null], ['tag', 'viewConc'], ['time', 'viewGraph']]) {
+          if (button) { await clickById(page, button); await page.waitForTimeout(350); }
+          const s = await snapMap(page), tag = `${width} ${theme} 순간 ${n} ${view}`;
+          assert.equal(s.view, view, `${tag}: 보기`);
+          assert.equal(s.scale, 1, `${tag}: 처음 배율은 맞춤(1)`);
+          assert.equal(s.dots.length, n, `${tag}: 점 ${n}개가 모두 그려진다`);
+          const out = s.dots.filter(d => !insideBox(d, s.box, d.r));
+          assert.equal(out.length, 0, `${tag}: 점이 판 밖으로 나가지 않는다(${out.length}개 밖)`);
+          assert.ok(minDotGap(s.dots) >= 2, `${tag}: 점 사이 여유 ≥2px (${minDotGap(s.dots).toFixed(1)})`);
+          assert.equal(overlapPairs(s.labels), 0, `${tag}: 이름표끼리 겹침 0`);
+        }
+        if (n === 60 && theme === 'night') {
+          await clickById(page, 'viewNet');
+          await page.setViewportSize({ width: width === 390 ? 360 : 1200, height: width === 390 ? 780 : 800 });
+          await page.waitForTimeout(500);
+          const s = await snapMap(page);
+          assert.equal(s.scale, 1, `${width} 순간 60: 크기를 바꾼 뒤에도 맞춤`);
+          assert.equal(s.dots.filter(d => !insideBox(d, s.box, d.r)).length, 0, `${width} 순간 60: 크기를 바꾼 뒤에도 모든 점이 판 안`);
+        }
         assert.deepEqual(errors, []);
       } finally { await ctx.close(); }
     }
-  } finally { await browser.close(); await new Promise(r => server.close(r)); }
-});
-
-test('#2241 1: 이미 읽히는 적은 순간(작은 그물형 포함)은 억지로 키우지 않고, 크기가 바뀌어도 처음 모습을 지킨다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
-  if (skip) assert.fail(skip);
-  const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch({ headless: true });
-  try {
-    for (const [width, n] of [[1440, 12], [390, 12], [1440, 26], [390, 26]]) {
-      const few = await openShape(browser, base, { shape: flatN(n), width, theme: 'night' });
-      try {
-        const s = await snapMap(few.page);
-        assert.equal(s.scale, 1, `${width} 순간 ${n}: 이미 읽히는 크기라 맞춤 그대로 연다`);
-        assert.equal(s.dots.filter(d => !insideBox(d, s.box)).length, 0, `${width} 순간 ${n}: 모든 점이 상자 안`);
-      } finally { await few.ctx.close(); }
-    }
-    const small = await openShape(browser, base, { shape: flatN(3), width: 1440, theme: 'night' });
-    try {
-      const s = await snapMap(small.page);
-      assert.equal(s.scale, 1, '1440 순간 3: 작은 그물형은 맞춤 그대로 연다(오른쪽 요약 판 겹침 #2165 때문에 이번 단계에서는 키우지 않는다)');
-      assert.equal(s.dots.length, 3, '순간 3개가 모두 그려진다');
-      assert.equal(s.dots.filter(d => !insideBox(d, s.box)).length, 0, '작게 모인 순간 3개는 모두 상자 안');
-      assert.equal(s.labels.length, 3, '이름표 3개가 모두 붙는다');
-    } finally { await small.ctx.close(); }
-    const many = await openShape(browser, base, { shape: flatN(60), width: 1440, theme: 'night' });
-    try {
-      const before = await snapMap(many.page);
-      await many.page.setViewportSize({ width: 1200, height: 800 });
-      await many.page.waitForTimeout(500);
-      const after = await snapMap(many.page);
-      assert.ok(before.scale >= NAMES_SCALE && after.scale >= NAMES_SCALE, `창 크기를 바꿔도 손대지 않은 처음 모습은 확대 그대로다(${before.scale}→${after.scale})`);
-      const first = after.dots.find(d => d.id === after.first);
-      assert.ok(first && insideBox(first, after.box), '크기를 바꾼 뒤에도 첫 순간이 상자 안');
-      await clickById(many.page, 'viewGraph');
-      await many.page.waitForTimeout(300);
-      // 점이 한 줄에 놓이는 시간 순은 확대하지 않는다 — 확대하면 줄이 판 밖으로 나가 마지막 순간이 잘려 보인다(#2121).
-      const line = await snapMap(many.page);
-      assert.equal(line.scale, 1, '시간 순은 맞춤 그대로 연다');
-      assert.equal(line.dots.filter(d => !insideBox(d, line.box, d.r)).length, 0, '시간 순 처음 모습에서 모든 점이 판 안에 온전하다');
-    } finally { await many.ctx.close(); }
   } finally { await browser.close(); await new Promise(r => server.close(r)); }
 });
 
@@ -803,7 +765,7 @@ test('#2241 4·5·#2121: 시간 순·묶음(꼬리표 없음) 보기에서 이�
                 if (!(width === 390 && shape.moments.length > 12)) assert.ok(s.card.b <= lineY - 24, `${tag}: 안내 판 아래 끝(${Math.round(s.card.b)})이 점 줄(${Math.round(lineY)}) 위에 있다`);
               }
               // #2121: 처음 모습도 맞춤 그대로다 — 점 줄 전체(좁으면 timeLayout이 줄을 꺾는다)와 마지막 순간이 판 안에 온전하다.
-              assert.equal(s.scale, 1, `${tag}: 배율 1(점 줄은 확대해서 열지 않는다)`);
+              assert.equal(s.scale, 1, `${tag}: 배율 1(처음엔 맞춤)`);
               const last = s.dots.find(d => d.id === s.lastId);
               assert.ok(last && insideBox(last, s.box, last.r + 2), `${tag}: 마지막 순간 점이 판 안에 온전하다`);
               assert.equal(s.dots.filter(d => !insideBox(d, s.box, d.r)).length, 0, `${tag}: 모든 점이 판 안에 온전하다 (${s.dots.length}개)`);

@@ -218,9 +218,6 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
         const more = frame.locator('.lt-screen-toolbar .lt-toolbar-more');
         if (await more.isVisible()) await more.click();
       }
-      // #2241: 작은 그물형은 처음에 상자를 채우게 키워 열릴 수 있다 — '선 ≤240px·가운데' 기준은 ⤢ 맞춤 상태에서 잰다.
-      await frame.evaluate(() => document.getElementById('overviewBtn').click());
-      await page.waitForTimeout(250);
       const m = await frame.evaluate(() => {
         const vis = (el) => { if (!el) return false; const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden') return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
         const rect = (el) => { const r = el.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom), h: Math.round(r.height) }; };
