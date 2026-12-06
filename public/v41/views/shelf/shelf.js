@@ -192,9 +192,12 @@ import { VIEWS } from './shelf-views.mjs';
           if(!cover||!meta){pair.style.bottom='';return;}
           var at=function(el){var y=0,node=el;while(node&&node!==card){y+=node.offsetTop;node=node.offsetParent;}return y;};
           var freeTop=at(cover)+cover.offsetHeight, freeBottom=at(meta);
-          var h=pair.offsetHeight||46;
-          var middle=(freeTop+freeBottom)/2;
-          pair.style.bottom=(card.offsetHeight-middle-h/2)+'px';
+          // #657: 표지 아래 자리에 쌍(공유·⋯)과 '둘러보기에 보임' 표시를 위아래로 나란히 쌓는다(같은 세로 구간에서 표시가 쌍에 가려지지 않게).
+          var h=pair.offsetHeight||46, badge=card.querySelector('.book-discover-inline'), gap=4;
+          var bh=badge?(badge.offsetHeight||28):0;
+          var top=freeTop+((freeBottom-freeTop)-(h+(badge?gap+bh:0)))/2;
+          pair.style.bottom=(card.offsetHeight-top-h)+'px';
+          if(badge)card.style.setProperty('--discover-y',(top+h+gap+bh/2)+'px');
         });
       }
       function placeDiscoverButtons(){
