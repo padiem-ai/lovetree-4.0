@@ -256,6 +256,9 @@ html[data-lt-theme=garden] .boardModeSwitch .boardResetOrderBtn{color:var(--lt-m
  #toast{right:calc(var(--lt-board-detail-width) + 48px);bottom:12px;max-width:360px}
  #boardMain:has(> #toast.show) #board-more-hint{visibility:hidden}
 }
+/* #2238: 첫 '내 배치' 안내는 판 토스트 자리에 닫기 단추와 함께 한 번만 뜬다. */
+#toast.boardModeGuide{display:flex;align-items:center;gap:10px;pointer-events:auto;text-align:left;line-height:1.45;white-space:normal}
+.boardModeGuideClose{flex:0 0 auto;min-height:44px;padding:0 12px;border:1px solid currentColor;border-radius:10px;background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
 @media(min-width:761px) and (max-width:1199px){
  #detail{top:auto;bottom:20px;max-height:60vh}
 }

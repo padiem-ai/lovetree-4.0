@@ -860,6 +860,9 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
+          # #2282: 화면 시험은 빌드 결과(dist)로 돈다. 앞 단계에서 아직 빌드하지 않아 매번 '빌드 결과가 없어 건너뜀'으로
+          # 여덟 시험이 빠졌다 — 이 잡의 다른 단계와 같이 없을 때만 한 번 빌드한다.
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-970-cleanup-fab.test.mjs
           echo "정리 창·아래 ＋ 단추 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
