@@ -1,14 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createMemoryWorkspaceRepo} from '../server/testing/memory-workspace-repo.js';
+import {buildDiscoverSummary,buildDiscoverViews} from '../server/discover-card.js';
+import {createDiscoverListing} from '../server/db/discover-postgres.js';
+import {readStoredDocument} from '../server/workspace-service.js';
+import {parseSelectionRoute} from '../public/v41/selection-location.mjs';
 import {createModelAdminRoleStore} from '../server/testing/model-admin-role-store.js';
 import {createMemoryCommunityRepo} from '../server/testing/memory-community-repo.js';
 import {createAdminRoleService,ROLE_UNKNOWN} from '../server/admin-roles.js';
 import {ownerFixture,owner,shareId,label,viewer,makePublicHandler,compareRequests,paths,clock} from './helpers/public-owner-batch.mjs';
 
-async function memoryFixture(n,mixed=false,{batchOverride=null,ownerRoleLookup=null}={}){
+async function memoryFixture(n,mixed=false,{batchOverride=null,ownerRoleLookup=null,data=ownerFixture(n,{mixed})}={}){
  const productId='owner-batch-test';
- const data=ownerFixture(n,{mixed}),workspace=createMemoryWorkspaceRepo(),store=createModelAdminRoleStore();
+ const workspace=createMemoryWorkspaceRepo(),store=createModelAdminRoleStore();
  for(const [subjectId,doc] of data.docs)await workspace.commit({productId,subjectId,doc,expectedRevision:0,clientKey:'fixture',requestHash:'fixture'});
  for(const row of data.roles)await store.assign({productId,...row,grantedBy:'fixture'});
  const index=new Map(data.shares.map(s=>[JSON.stringify([s.subjectId,s.treeId]),s]));
@@ -34,6 +38,148 @@ async function memoryFixture(n,mixed=false,{batchOverride=null,ownerRoleLookup=n
  return {workspace,store,productId,makeHandler:legacy=>makePublicHandler({productId,workspaceRepo,roleStore,communityRepo,legacy}),
   measure:async fn=>{queries=0;const response=await fn();return {response,queries};}};
 }
+
+test('#2270 보기를 빼면 기존 응답을 그대로 받고 트리를 고르면 같은 카드에 방문 주소를 받는다',async()=>{
+ const {makeHandler}=await memoryFixture(1);
+ const handle=makeHandler(false);
+ const legacy=await handle(paths.shares);
+ assert.equal(legacy.status,200);
+ assert.deepEqual(Object.keys(legacy.body).sort(),['groups','groupsAll','items','nextCursor','totalVisible']);
+ assert.deepEqual(Object.keys(legacy.body.items[0]).sort(),[
+  'cover','emotions','entryMomentId','lastActivityAt','momentCount','saveCount','shareId','stats','subject','summary','title','view'
+ ]);
+ const explicit=await handle(paths.shares,{view:'tree'});
+ assert.deepEqual(explicit,{...legacy,body:{...legacy.body,items:legacy.body.items.map(card=>({
+  ...card,visitUrl:'#visit/'+shareId(1)+'/tree',preview:null
+ }))}});
+ const invalid=await handle(paths.shares,{view:'book'});
+ assert.equal(invalid.status,400);
+ assert.equal(invalid.body.error.code,'invalid_discover_view');
+});
+
+test('#2270 보기를 바꿔도 비공개 트리·순간, 짧은 트리, 탈퇴·차단 계정이 새지 않는다',async()=>{
+ const data=ownerFixture(20,{mixed:true});
+ const main=data.docs.get(owner(1)).trees[0];
+ const root=main.moments[0],longNote='🌱'.repeat(82);
+ const videoId=i=>String(1000+i).padStart(11,'0');
+ main.moments=Array.from({length:9},(_,i)=>({
+  ...root,id:'view-moment-'+i,parentId:i?'view-moment-0':null,x:i*10,y:i*20,
+  url:'https://youtu.be/'+videoId(i),note:i===0?longNote:'공개 한마디 '+i,
+  links:i===0?['view-moment-1','view-moment-3']:[]
+ }));
+ Object.assign(main.moments[1],{visibility:'private',title:'숨긴 순간 이름',note:'숨긴 순간 한마디'});
+ Object.assign(main.moments[2],{url:'https://front.test/api/media/private.jpg',note:'숨긴 사진 한마디'});
+ main.coverMomentId=main.moments[1].id;
+ Object.assign(data.shares[0],{entryMomentId:main.coverMomentId,momentCount:9});
+
+ for(const i of [5,7,16,17,18,19,20]){
+  const [tree]=data.docs.get(owner(i)).trees;
+  data.docs.get(owner(1)).trees.push(tree);
+  data.docs.delete(owner(i));
+  data.shares[i-1].subjectId=owner(1);
+ }
+ for(const i of [5,7])data.shares[i-1].createdAt=new Date(Date.parse(clock)+100000).toISOString();
+ data.docs.get(owner(14)).trees[0].moments.length=2;
+ data.docs.get(owner(15)).trees[0].moments.length=2;
+ data.shares[14].momentCount=2;
+ data.docs.get(owner(1)).trees.find(tree=>tree.id==='tree-20').title='긴'.repeat(70);
+
+ const fixture=await memoryFixture(20,true,{data});
+ const handle=fixture.makeHandler(false);
+ const excluded=[4,5,6,7,8,9,10,11,14,15];
+ for(const view of ['tree','shelf','board','map']){
+  const result=await handle(paths.shares,{view,limit:24},viewer);
+  assert.equal(result.status,200,view);
+  for(const i of excluded){
+   assert.equal(result.body.items.some(card=>card.shareId===shareId(i)),false,view+' 제외 카드 '+i);
+  }
+  const card=result.body.items.find(item=>item.shareId===shareId(1));
+  assert.equal(card.visitUrl,'#visit/'+shareId(1)+'/'+view);
+  assert.deepEqual(parseSelectionRoute(card.visitUrl),{
+   scope:'public',kind:'visit',shareId:shareId(1),view:view==='map'?'network':view,explicit:true
+  });
+  assert.equal(card.entryMomentId,'view-moment-0');
+  assert.equal(card.momentCount,7);
+  const json=JSON.stringify(result.body);
+  for(const value of ['숨긴 순간 이름','숨긴 순간 한마디','숨긴 사진 한마디',videoId(1),'/api/media/',label(5),label(7)]){
+   assert.equal(json.includes(value),false,view+' 비공개 값 '+value);
+  }
+  if(view==='tree')assert.equal(card.preview,null);
+  if(view==='shelf')assert.deepEqual(card.preview,{trees:[
+   {title:'긴'.repeat(60),videoId:'00000002001'},
+   {title:label(19),videoId:'00000001901'},
+   {title:label(18),videoId:'00000001801'},
+   {title:label(17),videoId:'00000001701'}
+  ]});
+  if(view==='board')assert.deepEqual(card.preview,{moments:[0,3,4,5].map(i=>({
+   videoId:videoId(i),emotion:'설렘',note:i===0?'🌱'.repeat(80):'공개 한마디 '+i
+  }))});
+  if(view==='map')assert.deepEqual(card.preview,{momentCount:7,connectionCount:6,points:[
+   {x:0,y:0},{x:0.43,y:0.43},{x:0.57,y:0.57},{x:0.71,y:0.71},{x:0.86,y:0.86},{x:1,y:1}
+  ]});
+ }
+ const query=await handle(paths.shares,{view:'board',q:'숨긴 순간 이름'},viewer);
+ assert.deepEqual(query.body.items,[]);
+});
+
+test('#2270 가짜 저장소 읽기는 보기별로 카드 한 장과 스무 장이 각각 세 번이다',async()=>{
+ const fixture=await memoryFixture(20);
+ const handle=fixture.makeHandler(false);
+ for(const view of ['tree','shelf','board','map']){
+  for(const limit of [1,20]){
+   const {response,queries}=await fixture.measure(()=>handle(paths.shares,{view,limit}));
+   assert.equal(response.status,200,view);
+   assert.equal(response.body.items.length,limit,view);
+   assert.equal(queries,3,view+' '+limit+'장');
+  }
+ }
+});
+
+test('#2270 색인 목록은 새 요약을 쓰고 예전 요약은 요청당 한 번만 보충한다',async()=>{
+ const fixture=ownerFixture(20);
+ for(const indexed of [true,false]){
+  const rows=fixture.shares.map(share=>{
+   const trees=fixture.docs.get(share.subjectId).trees;
+   const scan=readStoredDocument({version:1,trees});
+   const card=buildDiscoverSummary(scan,share).card;
+   const card_json=JSON.stringify(indexed?{...card,viewData:buildDiscoverViews(scan,share)}:card);
+   return {
+    enabled:true,product_id:'fixture',subject_id:share.subjectId,share_id:share.shareId,
+    tree_id:share.treeId,entry_moment_id:share.entryMomentId,initial_view:share.view,trees,
+    created_at:new Date(share.createdAt),activity_at:new Date(share.createdAt),card_json
+   };
+  });
+  let queries=0;
+  const pool={async query({values}){
+   queries++;
+   if(Array.isArray(values[2])){
+    const selected=rows.filter(row=>values[2].includes(row.share_id));
+    return {rows:values.length===4?selected.flatMap(row=>[row,{...row,on_shelf:true}]):selected};
+   }
+   if(values.length===2)return {rows:[{total_visible:rows.length,owner_count:0,groups:[]}]};
+   return {rows:rows.slice(0,values.at(-1))};
+  }};
+  const listing=createDiscoverListing(pool);
+  const scope={productId:'fixture',sort:'latest',query:'',emotion:'',artistKey:'',weekSince:clock,limit:1};
+  const original=await listing.list(scope);
+  assert.equal(Object.hasOwn(original.items[0],'viewData'),false);
+  assert.equal(Object.hasOwn(original.items[0],'preview'),false);
+  for(const view of ['tree','shelf','board','map']){
+   for(const limit of [1,20]){
+    listing.invalidateCounts();
+    queries=0;
+    const result=await listing.list({...scope,view,limit});
+    assert.equal(result.items.length,limit,view);
+    assert.equal(result.items[0].visitUrl,'#visit/'+shareId(1)+'/'+view);
+    const expected=indexed&&view!=='shelf'?2:3;
+    assert.equal(queries,expected,view+' '+limit+'장');
+    queries=0;
+    assert.deepEqual(await listing.list({...scope,view,limit}),result);
+    assert.equal(queries,expected-1,view+' 집계 재사용');
+   }
+  }
+ }
+});
 
 test('공개 목록의 계정 문서·역할 일괄 조회는 후보 수와 무관하게 3회 이하',async()=>{
  for(const n of [24,60,240,400]){
