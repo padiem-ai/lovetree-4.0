@@ -433,22 +433,23 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     while (s.length > 1 && ctx.measureText(`${s}…`).width > cap) s = s.slice(0, -1);
     return `${s}…`;
   }
+  // #2241: 점이 한 줄(시간 순·꼬리표 없는 묶음)이면 이름표는 줄 위·아래로 번갈아 놓는다.
+  const isLineView = () => state.view === 'time' || (state.view === 'tag' && !!TAGFIT?.empty);
   function labelCands() {
     const near = state.scale >= 1.35,
       max = near ? 40 : 40,
       out = [];
     ctx.font = `600 ${LABEL_PX}px Pretendard,sans-serif`;
     const h = Math.round(LABEL_PX * 1.3);
+    // #2241: 점이 한 줄(시간 순·꼬리표 없는 묶음)이면 점 바로 아래·위에 가상 중심을 두어 dirOf가 위·아래 방향을 번갈아 내게 한다.
     const centerOf = n =>
-      state.view === 'time'
-        ? w2s(BOX.x + BOX.w / 2, BOX.y + BOX.h / 2)
+      isLineView()
+        ? (q => ({ x: q.x, y: q.y + (nodes.indexOf(n) % 2 ? -10 : 10) }))(w2s(n.x, n.y))
         : state.view === 'tag'
-          ? TAGFIT?.empty
-            ? w2s(BOX.x + BOX.w / 2, BOX.y + BOX.h / 2)
-            : w2s(
-                TAG_CLUSTERS[TAG_INDEX.get(n.id)]?.x ?? n.x,
-                TAG_CLUSTERS[TAG_INDEX.get(n.id)]?.y ?? n.y
-              )
+          ? w2s(
+              TAG_CLUSTERS[TAG_INDEX.get(n.id)]?.x ?? n.x,
+              TAG_CLUSTERS[TAG_INDEX.get(n.id)]?.y ?? n.y
+            )
           : state.view === 'concentric'
             ? w2s(CONCENTRIC.center.x, CONCENTRIC.center.y)
             : NETFIT?.fan
@@ -699,7 +700,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
         }
       });
     const b = { x: BOX.x, y: BOX.y, w: BOX.w, h: BOX.h };
-    LAST_LABELS = LT56Model.placeLabels(labelCands(), obstacles, b, { segments: DRAWN_EDGE_SEGMENTS, clamp: true });
+    LAST_LABELS = LT56Model.placeLabels(labelCands(), obstacles, b, { segments: DRAWN_EDGE_SEGMENTS, clamp: true, vertical: isLineView() });
     ctx.font = `600 ${LABEL_PX}px Pretendard,sans-serif`;
     ctx.textAlign = 'left';
     ctx.lineJoin = 'round';

@@ -163,6 +163,16 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
     job:'screen-shelf'
   };
   assert.deepEqual(actual.filter(entry=>entry.file===addedShelfBookActions.file),[addedShelfBookActions]);
+  // #2227: 책 공유 단추 가운데·2장 분홍 테두리 시험 한 파일을 화면 잡 screen-book의 책 YouTube API 단계 뒤 새 단계로 더했다.
+  const addedBookShare={
+    file:'tests/v41-book-share-2227.test.mjs',
+    command:'node --test --test-concurrency=1',
+    timeoutMinutes:12,
+    env:{['LT_BOOK_2227_'+'REQUIRE']:"'1'"},
+    retry:[],
+    job:'screen-book'
+  };
+  assert.deepEqual(actual.filter(entry=>entry.file===addedBookShare.file),[addedBookShare]);
   // #2225: 웹 글꼴 지연 조건 첫 화면 시험 한 파일을 첫 화면 잡의 첫 그림 단계 안에서 952 뒤에 더했다.
   // 환경값 이름은 이어 붙여 만든다(이 파일이 브라우저 시험으로 잡히지 않게).
   const fontFallbackFlag='LT_2225_'+'REQUIRE';
@@ -175,9 +185,9 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
     job:'screen-home'
   };
   assert.deepEqual(actual.filter(entry=>entry.file===addedFontFallback.file),[addedFontFallback]);
-  assert.deepEqual(unique,[...prior.uniqueFiles,addedBoardTest.file,addedPublicState.file,addedOpsScreen.file,addedBoardPlus.file,addedExploreTest.file,addedSaveState.file,addedDeploySwitch.file,addedTimeoutOrder.file,addedAccountMenu.file,addedNewsOverlay.file,addedJournalCap.file,addedShelfBookActions.file,addedFontFallback.file].sort());
+  assert.deepEqual(unique,[...prior.uniqueFiles,addedBoardTest.file,addedPublicState.file,addedOpsScreen.file,addedBoardPlus.file,addedExploreTest.file,addedSaveState.file,addedDeploySwitch.file,addedTimeoutOrder.file,addedAccountMenu.file,addedNewsOverlay.file,addedJournalCap.file,addedShelfBookActions.file,addedBookShare.file,addedFontFallback.file].sort());
   // #1961: 공통 b·c 단계가 서재·탭, 보드·지도·영상 파일을 b2·c2 단계와 한 번씩 더 돌리던 4회를 뺐다(106 → 102). 도는 파일 목록은 그대로다.
-  assert.equal(actual.length,110,'화면 감사를 주제별 파일로 나눠 실행이 늘었다(파일 묶음 a 5, 공통 b/c 각 1, 묶음 b2·c2 각 2 와 공개 상태 표시 시험 1회), 운영센터 화면 시험 1회, 보드 ＋ 시험 1회, 둘러보기 새 화면 시험 1회, 저장 상태 화면 시험 1회(#1985), 배포 전환 화면 시험 1회(#1907), 시간 제한 순서 브라우저 시험 1회(#1924), 계정 메뉴 화면 시험 1회(#2078), 소식 덮개 화면 시험 1회(#2078), 일지 본문 화면 시험 1회(#1960), 서재 책 단추·메뉴 화면 시험 1회(#2236), 웹 글꼴 지연 첫 화면 시험 1회(#2225)');
+  assert.equal(actual.length,111,'화면 감사를 주제별 파일로 나눠 실행이 늘었다(파일 묶음 a 5, 공통 b/c 각 1, 묶음 b2·c2 각 2 와 공개 상태 표시 시험 1회), 운영센터 화면 시험 1회, 보드 ＋ 시험 1회, 둘러보기 새 화면 시험 1회, 저장 상태 화면 시험 1회(#1985), 배포 전환 화면 시험 1회(#1907), 시간 제한 순서 브라우저 시험 1회(#1924), 계정 메뉴 화면 시험 1회(#2078), 소식 덮개 화면 시험 1회(#2078), 일지 본문 화면 시험 1회(#1960), 서재 책 단추·메뉴 화면 시험 1회(#2236), 웹 글꼴 지연 첫 화면 시험 1회(#2225), 책 공유 단추·2장 테두리 시험 1회(#2227)');
   assert.equal(signatures.length,new Set(signatures).size,'동일한 실행 중복 0');
   // #1925: 보드 '그림 지연 도착에도' 시험을 PR 잡에 되살렸다 — 그 단계 두 파일의 명령에서 이름 빼기 인수만 사라진다.
   const skipOption=" --test-skip-pattern='그림 지연 도착에도'";
@@ -196,7 +206,7 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
     job:'screen-book'
   };
   assert.deepEqual(actual.filter(entry=>entry.file===addedBookRest.file&&entry.command.includes("--test-skip-pattern='1001'")),[addedBookRest]);
-  assert.deepEqual(signatures,[...prior.signatures.map(s=>s.replace(skipOption,'')),...invocationSignatures([addedBoardTest,addedBookRest,addedPublicState,addedOpsScreen,addedBoardPlus,addedExploreTest,addedSaveState,addedDeploySwitch,addedTimeoutOrder,addedAccountMenu,addedNewsOverlay,addedJournalCap,addedShelfBookActions,addedFontFallback])].sort(),
+  assert.deepEqual(signatures,[...prior.signatures.map(s=>s.replace(skipOption,'')),...invocationSignatures([addedBoardTest,addedBookRest,addedPublicState,addedOpsScreen,addedBoardPlus,addedExploreTest,addedSaveState,addedDeploySwitch,addedTimeoutOrder,addedAccountMenu,addedNewsOverlay,addedJournalCap,addedShelfBookActions,addedBookShare,addedFontFallback])].sort(),
     '파일별 실제 node --test 명령 인수·환경 변수·timeout·retry까지 정확히 같아야 한다');
   assert.equal(Object.keys(jobs).length,17,'공통 A~D와 순간 보기 잡을 더하고 첫 화면 휴대폰 잡을 합친 총 17개(#1925)');
   assert.deepEqual(common.filter(x=>!SELECTABLE_JOBS.includes(x)),[],'공통 잡 모두 선택 가능');

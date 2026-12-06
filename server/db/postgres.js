@@ -64,6 +64,13 @@ export function createWorkspaceRepo(pool) {
   }
 
   return {
+    async listAll({ productId }) {
+      const { rows } = await pool.query(
+        'SELECT subject_id, revision FROM lovetree_workspaces WHERE product_id = $1 ORDER BY subject_id',
+        [productId]
+      );
+      return rows.map(row => ({ subjectId: row.subject_id, revision: Number(row.revision) }));
+    },
     async load({ productId, subjectId }) {
       const { rows } = await pool.query(
         `SELECT doc, revision, saved_at FROM lovetree_workspaces WHERE product_id = $1 AND subject_id = $2`,
