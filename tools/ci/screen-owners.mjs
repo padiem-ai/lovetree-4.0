@@ -24,6 +24,9 @@ export const TEST_OWNERS = {
     "board",
     "shell"
   ],
+  "tests/v41-explore-moments-orientation-2271.test.mjs": [
+    "explore/settings"
+  ],
   "tests/v41-2225-font-fallback.test.mjs": [
     "home"
   ],

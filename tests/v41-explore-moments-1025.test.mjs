@@ -1214,8 +1214,9 @@ test('#1356 scope menu contract: login, back, keyboard, contrast and retry', { s
     await h.page.waitForFunction(()=>location.hash.includes('scope=tree'),null,{timeout:10000});
     assert.ok(h.calls.lastShare,key+' tree id in public call');
     assert.match(await trigger.textContent(),/트리/,key+' tree label');
-    await h.page.waitForFunction(()=>document.querySelector('.moments-scope-summary')?.textContent?.includes('1/1'),null,{timeout:10000});
-    assert.ok((await h.page.locator('.moments-scope-summary').textContent()).includes('1/1'),key+' tree counter');
+    // #2271: 트리 개수 요약 줄('… · 1/1')은 범위 단추와 같은 말이라 치웠다 — 단추에 트리 이름만 남는다.
+    await h.page.waitForFunction(()=>document.querySelector('.moments-scope-trigger')?.textContent?.includes('트리'),null,{timeout:10000});
+    assert.equal(await h.page.locator('.moments-scope-summary').isHidden(),true,key+' tree counter moved into scope trigger');
     await show();
     assert.deepEqual(await options(),expected(member),key+' options preserved after tree');
     if(member){
@@ -1396,7 +1397,8 @@ test('#1845 순간 보는 범위 기억(내 순간·특정 트리·주소 우선
 
   h = await bootScope(browser, { width: 1440, height: 900, theme: 'night', member: false, scopeMemory: { scope: 'tree', shareId: items[0].shareId } });
   try {
-   await h.page.waitForFunction(() => document.querySelector('.moments-scope-summary')?.textContent?.includes('1/1'), null, { timeout: 10000 });
+   // #2271: 요약 줄 대신 범위 단추의 트리 이름으로 기억 복원을 본다.
+   await h.page.waitForFunction(() => document.querySelector('.moments-scope-trigger')?.classList?.contains('is-tree'), null, { timeout: 10000 });
    assert.equal(h.calls.lastShare, items[0].shareId, 'remembered tree id in public call');
    assert.match(await h.page.locator('.moments-scope-trigger').textContent(), /팬 트리 1/, 'remembered tree label');
    const stage=h.page.locator('#community-moments-panel .moments-stage');
@@ -1435,7 +1437,8 @@ test('#1845 순간 보는 범위 기억(내 순간·특정 트리·주소 우선
 
   h = await bootScope(browser, { width: 1440, height: 900, theme: 'night', member: false, scopeMemory: { scope: 'tree', shareId: items[0].shareId } });
   try {
-   await h.page.waitForFunction(() => document.querySelector('.moments-scope-summary')?.textContent?.includes('1/1'), null, { timeout: 10000 });
+   // #2271: 요약 줄 대신 범위 단추의 트리 이름으로 복원을 기다린다.
+   await h.page.waitForFunction(() => document.querySelector('.moments-scope-trigger')?.classList?.contains('is-tree'), null, { timeout: 10000 });
    await h.page.locator('.moments-scope-reset').click();
    await h.page.waitForFunction(() => { try { return JSON.parse(localStorage.getItem('lt41.momentScope') || '{}')?.scope === 'all'; } catch { return false; } }, null, { timeout: 10000 });
    assert.match(await h.page.locator('.moments-scope-trigger').textContent(), /전체 순간/, 'scope reset opens all');

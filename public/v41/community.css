@@ -141,7 +141,8 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  #community-moments-panel .moments-card{height:100%;width:100%;max-width:none;aspect-ratio:auto;border:0;border-radius:0;box-shadow:none}
  #community-moments-panel .moments-media{background:var(--lt-stage)}
  #community-moments-panel .moments-poster{object-fit:cover}
- #community-moments-panel .moments-media[data-orientation="landscape"] .moments-frame:not(.moments-next){width:100%;height:100%;transform:scale(2.2);transform-origin:center}
+ /* #2271: 가로 영상은 늘이거나 자르지 않는다 — 레이아웃이 정한 16:9 틀에 그대로 둔다. */
+ #community-moments-panel .moments-media[data-orientation="landscape"] .moments-frame:not(.moments-next){width:100%;height:100%;transform:none}
  /* #1340: 소리 단추가 추가되어도 아래 글자 묶음과 겹치지 않도록 줄 전체를 올린다. */
  #community-moments-panel .moments-rail{position:absolute;right:7px;bottom:calc(180px + env(safe-area-inset-bottom));z-index:5;gap:4px;padding:0}
  #community-moments-panel .moments-rail-button{
@@ -403,6 +404,22 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
  color:var(--lt-role-secondary-ink);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;
 }
 #community-panel .moments-scope-reset{min-width:44px;padding:0;font-size:21px}
+/* #2271: 비율 고르기(전체·세로·가로) — 한 묶음 단추, 자리·폭 고정(이름과 관계없이 같은 폭). */
+#community-panel .moments-orientation{display:flex;flex:0 0 auto;gap:0;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);overflow:hidden}
+#community-panel .moments-orientation-option{width:52px;min-height:44px;padding:0;border:0;background:transparent;color:var(--lt-role-secondary-ink);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+#community-panel .moments-orientation-option[aria-pressed="true"]{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink)}
+#community-panel .moments-orientation-option:focus-visible{outline:2px solid var(--lt-role-hover-border);outline-offset:-2px}
+/* #2271: 트리 범위의 범위 단추 — 트리 이름만, 폭 고정(긴 이름은 말줄임). 390·1440에서 이름 길이와 관계없이 같은 폭. */
+#community-panel .moments-scope-trigger.is-tree{width:220px;min-width:220px;max-width:220px;padding:0 12px;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:780px){
+ /* 좁은 화면: 위 줄에는 비율 고르기를 두지 않고 범위 메뉴(☰) 안으로 옮긴다(moments.mjs의 placeOrientation). */
+ #community-panel .community-top-row .moments-orientation{display:none}
+ #community-panel .moments-scope-menu .moments-orientation{display:flex}
+ #community-panel .moments-scope-menu .moments-orientation-option{width:64px}
+ /* 트리 범위의 범위 단추는 '범위' 알약 대신 트리 이름(말줄임)으로 보인다 — 폭 고정. */
+ #community-panel .moments-scope-trigger.is-tree{width:110px;min-width:110px;max-width:110px;padding:0 10px;font-size:13px}
+ #community-panel .moments-scope-trigger.is-tree::before{content:none}
+}
 #community-panel .moments-scope-summary{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--lt-role-text-strong);font-size:13px}
 #community-panel .moments-scope-menu{
  position:absolute;top:calc(100% + 4px);right:0;z-index:50;
@@ -420,6 +437,11 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 #community-panel .moments-scope-menu{width:184px;max-width:calc(100vw - 16px);box-sizing:border-box;max-height:var(--lt-moments-menu-max-height,calc(100dvh - 100px));overflow-y:auto;overscroll-behavior:contain;grid-auto-rows:max-content;align-content:start}
 #community-panel .moments-still-toggle{font-size:13px;white-space:normal;min-width:44px}
 /* #1859: 사진·글에서만 남은 시간 표시. 영상에는 요소를 얹지 않는다. */
+/* #2271: 가로 영상은 판 안에 16:9 그대로 — 늘이거나 자르지 않고 남는 곳은 바탕이다. */
+#community-moments-panel .moments-media[data-orientation="landscape"] .moments-frame:not(.moments-next),
+#community-moments-panel .moments-media[data-orientation="landscape"] .moments-poster{
+ inset:auto;top:50%;left:0;width:100%;height:auto;aspect-ratio:16/9;transform:translateY(-50%);object-fit:contain
+}
 #community-moments-panel .moments-still-countdown{position:absolute;z-index:7;left:12px;bottom:12px;max-width:calc(100% - 24px);padding:5px 9px;border-radius:var(--lt-r-pill);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);border:1px solid var(--lt-role-input-border);font-size:13px;pointer-events:none}
 #community-moments-panel .moments-still-countdown[hidden],#community-moments-panel .moments-stage[data-lt-moment-kind=still] .is-sound{display:none}
 #community-moments-panel .moments-media[data-lt-moment-kind=still] .moments-poster{object-fit:contain}

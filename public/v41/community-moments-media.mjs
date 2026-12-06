@@ -7,6 +7,13 @@ export const VIDEOS_PER_STILL=4;
 export const readIncludeStill=()=>{try{return localStorage.getItem(STILL_MOMENT_KEY)==='1';}catch{return false;}};
 export const rememberIncludeStill=on=>{try{localStorage.setItem(STILL_MOMENT_KEY,on?'1':'0');}catch{}};
 
+// #2271: 순간 보기 비율 고르기(전체·세로·가로). 기본은 '전체'(대표 결정). 고른 값은 이 기기에 기억한다(try/catch).
+export const MOMENT_ORIENTATIONS=['all','portrait','landscape'];
+export const ORIENTATION_KEY='lt41.momentsOrientation';
+export const readMomentOrientation=()=>{try{const value=localStorage.getItem(ORIENTATION_KEY);return MOMENT_ORIENTATIONS.includes(value)?value:'all';}catch{return 'all';}};
+export const rememberMomentOrientation=value=>{try{localStorage.setItem(ORIENTATION_KEY,MOMENT_ORIENTATIONS.includes(value)?value:'all');}catch{}};
+export const orientationNames={all:'전체',portrait:'세로',landscape:'가로'};
+
 // 운영 응답의 lt_ 값은 11자리 유튜브 주소 모양의 대체 식별자다.
 // 실제 영상 판정과 목록 중복 방지 식별자는 서로 다른 규칙이다.
 export function playableMomentVideoId(item){

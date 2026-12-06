@@ -70,7 +70,8 @@ async function open(browser,width,theme,{member=false}={}){
   if(u.pathname.startsWith('/api/'))return reply(route,{items:[],ok:true});
   return route.continue();
  });
- return {context,page:await context.newPage()};
+ const page=await context.newPage();
+ return {context,page};
 }
 async function rect(locator){return locator.evaluate(el=>{const a=el.getBoundingClientRect();return {x:a.x,y:a.y,width:a.width,height:a.height};});}
 function aligned(a,b,key){for(const k of ['x','y','width','height'])assert.ok(Math.abs(a[k]-b[k])<=1,key+' '+k+': '+a[k]+' vs '+b[k]);}
@@ -168,12 +169,15 @@ test('#1441 두 보기 자리·범위·길·주소·공개 제한·세로 줄·�
     await trigger.click();await page.locator('.moments-scope-chip[data-scope="tree"]').click();
     await page.waitForFunction(()=>document.querySelectorAll('.moments-tree-picker-option').length===1,null,{timeout:10000});
     await page.locator('.moments-tree-picker-option').click();
-    await page.waitForFunction(()=>document.querySelector('.moments-scope-summary')?.textContent?.includes('1/3'),null,{timeout:10000});
+    // #2271: 트리 개수 요약 줄은 범위 단추와 같은 말이라 치웠다 — 트리 첫 순간이 그려질 때까지 기다린다(예전 '1/3' 요약이 하던 벽).
+    await page.waitForFunction(()=>document.querySelector('.moments-title')?.textContent==='첫 순간',null,{timeout:15000});
     assert.match(page.url(),/scope=tree&share=public-tree-1441/,key+' 트리 주소');
     assert.equal(await page.locator('.moments-title').textContent(),'첫 순간',key+' 첫 순간 길 순서');
     if(width===1440)await arrows.nth(1).click();else await page.keyboard.press('ArrowDown');
     await page.waitForFunction(()=>document.querySelector('.moments-title')?.textContent==='다음 순간');
-    assert.match(await page.locator('.moments-scope-summary').textContent(),/2\/3/,key+' 위치 카운트');
+    // #2271: 트리 위치 카운트(2/3)는 범위 단추와 같은 말이라 치웠다 — 요약 줄은 없고 단추에 트리 이름만 남는다.
+    assert.equal(await page.locator('.moments-scope-summary').isHidden(),true,key+' 위치 카운트는 요약 줄에서 치워진다');
+    assert.match(await page.locator('.moments-scope-trigger').textContent(),/바람/,key+' 범위 단추에 트리 이름');
     await page.reload({waitUntil:'load'});
     await page.locator('#community-panel[open]').waitFor({state:'visible',timeout:15000});
     await page.waitForFunction(()=>document.querySelector('.moments-title')?.textContent==='첫 순간',null,{timeout:15000});

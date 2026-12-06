@@ -508,7 +508,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   // 공개 판정은 공개 읽기 경로(listPublicTagShares + projectSharedTree)를 그대로 쓰고,
   // 세로 판정도 화면과 같은 한 벌(isVerticalMoment)을 쓴다 — 서버에 규칙을 복사하지 않는다.
   // 이미 본 영상 id(youtube id)는 요청에서 받아 제외한다(세션 동안 같은 영상 반복 0).
-  async moments({limit=MOMENT_FEED_LIMIT,exclude=[],tag='',viewerSubjectId=null,shareId=null,ownerHandle=null,followOnly=false}={}){
+  async moments({limit=MOMENT_FEED_LIMIT,exclude=[],tag='',viewerSubjectId=null,shareId=null,ownerHandle=null,followOnly=false,orientation='portrait'}={}){
    if(followOnly&&!viewerSubjectId)return {items:[],total:0,groups:[]};
    // #1356 '이 트리만': 공개 조건은 전체와 같고 트리 조건만 더한다. 형식이 틀리면 빈 목록(없는 트리와 같은 답).
    if(shareId!==null&&!SHARE_ID.test(String(shareId)))return {items:[],total:0,groups:[]};
@@ -536,9 +536,12 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     // #1918 36번: '이 트리 순간만 보기'(shareId)는 화면과 같은 트리 길 순서(orderTreeMoments)로 준다 — 섞으면 묶음마다
      // 순서가 달라져 화면이 이미 본 순간 사이에 새 순간을 끼워 넣었다. 전체·주인·팔로우 범위는 그대로 무작위다.
      for(const moment of shareId!==null?orderTreeMoments(tree.moments):tree.moments){
-     // 세로 판정값이 없는 옛 순간(isVerticalMoment=false)은 내보내지 않는다 — 화면에서 한 번 판정한 뒤 다시 요청한다.
-     if(!isVerticalMoment(moment))continue;
-     const videoId=youtubeIdFrom(moment.url||moment.externalUrl||'');
+     // 비율 고르기(#2271): portrait(기본 — 매개가 없으면 지금까지와 같이 세로만)·landscape(가로 영상만)·all(세로·가로 모두).
+     // 사진·글 순간은 세 판정에서 모두 지금까지와 같이 내보내지 않는다.
+     const vertical=isVerticalMoment(moment);
+     const momentVideoId=youtubeIdFrom(moment.url||moment.externalUrl||'');
+     if(orientation==='portrait'?!vertical:(orientation==='landscape'?!!(momentVideoId&&!vertical):!(vertical||momentVideoId)))continue;
+     const videoId=momentVideoId;
      const id=videoId||moment.id;
      if(seen.has(id)||seen.has(moment.id))continue;
      seen.add(id);seen.add(moment.id);
@@ -555,7 +558,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   // #1356 2단계 '내 순간': 로그인한 본인 작업공간의 세로 영상 순간만 최신순으로 준다.
   // 비공개 트리의 순간도 본인 것이면 넣는다. 공개 조건·숨김·차단은 적용하지 않는다. 타인 지정 인자는 받지 않는다.
   // 세로 판정(isVerticalMoment)·한 줄 모양(feedMomentItem)·칩 규칙(countArtistTags)은 공개 목록과 같은 한 벌을 쓴다.
-  async myMoments(subjectId,{limit=MOMENT_FEED_LIMIT,exclude=[]}={}){
+  async myMoments(subjectId,{limit=MOMENT_FEED_LIMIT,exclude=[],orientation='portrait'}={}){
    const want=Number.isFinite(Number(limit))?Math.max(1,Math.min(MOMENT_FEED_LIMIT,Math.floor(Number(limit)||MOMENT_FEED_LIMIT))):MOMENT_FEED_LIMIT;
    const seen=new Set((Array.isArray(exclude)?exclude:[]).map(x=>String(x||'').trim()).filter(Boolean));
    const stored=await workspaceRepo.load({productId,subjectId});
@@ -568,8 +571,11 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    for(const source of scan.state.trees){
     const tree=projectSharedTreeFromScan(scan,source.id).tree;
     for(const moment of tree.moments){
-     if(!isVerticalMoment(moment))continue;
-     const videoId=youtubeIdFrom(moment.url||moment.externalUrl||'');
+     // 비율 고르기(#2271) — 공개 목록과 같은 판정이다(기본 portrait).
+     const vertical=isVerticalMoment(moment);
+     const momentVideoId=youtubeIdFrom(moment.url||moment.externalUrl||'');
+     if(orientation==='portrait'?!vertical:(orientation==='landscape'?!!(momentVideoId&&!vertical):!(vertical||momentVideoId)))continue;
+     const videoId=momentVideoId;
      if(seen.has(videoId||moment.id)||seen.has(moment.id))continue;
      countArtistTags(moment.keywords,groupCounts);
      found.push(feedMomentItem(moment,tree,shareOf.get(source.id)||null,aiTester,videoId));
@@ -850,13 +856,13 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   // #627 3단계 '다른 팬 보기' — 공개 경로라 로그인 없이도 부른다. 로그인했으면 자기 트리·차단 관계를 뺀다.
   if(path==='/api/public/tag-moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.tagMoments({tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null}),headers:NO_STORE};}
   // #1025: 공개 세로 순간 무작위 조회(로그인 없이도 부른다). exclude=쉼표로 구분한 본 영상 id.
-  if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner'),followOnly:query.get('scope')==='follow'}),headers:NO_STORE};}
+  if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner'),followOnly:query.get('scope')==='follow',orientation:query.get('orientation')||'portrait'}),headers:NO_STORE};}
   if(path==='/api/community/stats'&&method==='GET'){return {status:200,body:await service.discoverTotals(),headers:{...NO_STORE,'cache-control':'public, max-age=60'}};}
   if(path==='/api/community/shares'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.discover({query:query.get('q')||'',emotion:query.get('emotion')||'',artistGroup:query.get('artist')||'',cursor:query.get('cursor')||'',limit:query.get('limit')||12,viewerSubjectId:who?.subjectId||null,sort:query.get('sort')||'latest',ownerHandle:query.get('owner')||'',followOnly:query.get('scope')==='follow'}),headers:NO_STORE};}
   // #1865 3단계: 내 트리의 공개 주소 — 로그인 전용, 본인 것만(요청 인자로 다른 계정을 고르지 못한다).
   if(path==='/api/community/me/public-trees'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.myPublicTrees(who.subjectId),headers:NO_STORE};}
   // #1356 2단계 '내 순간': 로그인 전용. 본인 작업공간의 세로 순간만 준다(타인 지정 인자는 무시).
-  if(path==='/api/community/me/moments'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.myMoments(who.subjectId,{limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean)}),headers:NO_STORE};}
+  if(path==='/api/community/me/moments'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.myMoments(who.subjectId,{limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),orientation:query.get('orientation')||'portrait'}),headers:NO_STORE};}
   if(path==='/api/community/me/blocks'&&method==='GET'){const who=await principal(request);return {status:200,body:await service.blockedOwners(who.subjectId),headers:NO_STORE};}
   // #1918 10번: 숨긴 공개자 풀기 — 공개 아이디로 찾는다.
   const blockedOwner=path.match(/^\/api\/community\/me\/blocks\/([^/]+)$/);
