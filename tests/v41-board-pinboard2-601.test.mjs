@@ -711,3 +711,37 @@ test('#2238 2차 화면: 전체 화면 단추가 맞춤 단추와 같은 크기�
     await context.close();
   } finally { await browser.close(); server.close(); }
 });
+
+test('#2238 −/+ 보임: 1440에서 −/+가 전체 보기 옆 같은 줄에 보이고, 누르면 배율이 0.1 바뀐다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const tree = starTree(8, true);
+  const server = await serve({ '/__host-2238c.html': hostHTML(tree) });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { context, frame, problems } = await openHost(browser, `${base}/__host-2238c.html`, { width: 1440, height: 900 });
+    const minus = frame.locator('#minusBtn');
+    const plus = frame.locator('#plusBtn');
+    const fit = await frame.locator('#fitBtn').boundingBox();
+    assert.match(await frame.locator('#fitBtn').innerText(), /전체 보기|맞춤/, '머리 도구 줄의 전체 보기 단추');
+    const mb = await minus.boundingBox();
+    const pb = await plus.boundingBox();
+    assert.ok(mb && mb.width > 0 && mb.height > 0, '− 단추가 보인다');
+    assert.ok(pb && pb.width > 0 && pb.height > 0, '＋ 단추가 보인다');
+    assert.ok(mb.x >= 0 && pb.x + pb.width <= 1440 && mb.y >= 0 && pb.y + pb.height <= 900, '− ＋ 단추가 화면 안에 있다');
+    const row = (b) => b.y + b.height / 2;
+    assert.ok(fit && Math.abs(row(mb) - row(fit)) < 4 && Math.abs(row(pb) - row(fit)) < 4, '− ＋가 전체 보기와 같은 줄이다');
+    const zoom = () => frame.locator('#zoomLabel').innerText();
+    const z0 = await zoom();
+    await plus.click();
+    await frame.page().waitForTimeout(400);
+    const z1 = await zoom();
+    assert.notEqual(z1, z0, `＋를 누르면 배율이 바뀐다 (${z0} → ${z1})`);
+    await minus.click();
+    await frame.page().waitForTimeout(400);
+    const z2 = await zoom();
+    assert.equal(z2, z0, `−를 누르면 원래 배율로 돌아온다 (${z1} → ${z2})`);
+    assert.equal(problems.length, 0, `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
+    await context.close();
+  } finally { await browser.close(); server.close(); }
+});

@@ -25,7 +25,7 @@ html[data-v41-screen=board]{
    무게는 screen-toolbar.css의 줄 안 이어 보기 규칙(width:auto)보다 무겁고, 600px 이하 ▶ 한 칸 규칙보다는 가볍거나 같아 뒤 규칙이 이긴다.
    다른 화면(서재·책·트리·지도)의 같은 규칙은 screen-toolbar.css 끝에 있다. */
 @media(min-width:701px){
-  :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools>#fitBtn{width:74.22px}
+  :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools>:is(#fitBtn,#fullscreenBtn){width:74.22px}
   :where(html[data-v41-screen=board]) .lt-screen-toolbar .lt-toolbar-tools>:is(#undoBtn,#redoBtn){width:70.95px}
 }
 @media(min-width:601px){
