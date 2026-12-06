@@ -458,9 +458,11 @@ html[data-v41-screen=book] #book-share-direct[hidden]{display:none}
    기준선에 맞춘다. 이야기 칸은 눈에 보이는 상자를 새로 그리지 않고 메모·꼬리표를 쪽 아래 빈 곳에 붙인다.
    쪽 안 새 스크롤은 만들지 않고(넘침은 기존 lt-overflow 규칙이 맡는다), 영상 칸 크기·쪽 넘김 줄(.nav-pill)·
    쪽 번호(.folio) 자리는 그대로 둔다. */
-html[data-v41-screen=book] .page-content>.moment-title{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;margin-bottom:0}
-html[data-v41-screen=book] .page-content>.book-card-moment{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
-html[data-v41-screen=book] .book-card-moment>.moment-title{flex:1 1 auto;display:flex;flex-direction:column;min-height:0}
+   #1865: min-height:0을 두지 않는다 — 쪽이 넘치는 쪽(긴 영상·글)에서 제목 묶음이 0까지 접히며 그 안의 정보 줄이
+   아래 '같은 순간' 줄 위로 겹쳐 그려져 누름이 닿지 않았다. 최소 내용 높이는 남기고, 맞는 쪽에서는 여전히 남은 높이를 채운다.
+html[data-v41-screen=book] .page-content>.moment-title{flex:1 1 auto;display:flex;flex-direction:column;margin-bottom:0}
+html[data-v41-screen=book] .page-content>.book-card-moment{flex:1 1 auto;display:flex;flex-direction:column}
+html[data-v41-screen=book] .book-card-moment>.moment-title{flex:1 1 auto;display:flex;flex-direction:column}
 html[data-v41-screen=book] .moment-story{flex:1 1 auto;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:6px;min-height:0;margin:10px 0 0}
 html[data-v41-screen=book] .moment-story .moment-note{font-family:MaruBuri,'Noto Serif CJK KR',serif;font-style:italic;font-size:16px;line-height:1.7}
 html[data-v41-screen=book] .moment-story .chips{margin-top:0}
