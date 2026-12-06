@@ -1,43 +1,11 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
-function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst,initialPicker,initialBounds,setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,zoomAt,fitMapView,paintTagEmpty,centerOn,centerCluster,cancelPlayback,hideBranchChooser,showRouteStatus,toast,paintDetail,resize,draw }) {
+function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst,initialPicker,initialBounds,setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,fitMapView,paintTagEmpty,centerOn,centerCluster,cancelPlayback,hideBranchChooser,showRouteStatus,toast,paintDetail,resize,draw }) {
   let FIRST=initialFirst,mobilePicker=initialPicker;
   let {BOX,NETFIT}=initialBounds;
   function setupMobileRibbon() {
     const r = $('mobileRibbon');
     if (!r) return;
     r.innerHTML = '';
-    const o = document.createElement('button');
-    o.textContent = '첫 순간 보기';
-    o.className = 'origin';
-    o.onclick = () => selectMoment(FIRST, true);
-    r.appendChild(o);
-    const zm = document.createElement('button');
-    zm.textContent = '−';
-    zm.setAttribute('aria-label', '지도 축소(−)');
-    zm.onclick = () => {
-      zoomAt(0.84);
-      scheduleDraw();
-    };
-    r.appendChild(zm);
-    const zp = document.createElement('button');
-    zp.textContent = '＋';
-    zp.setAttribute('aria-label', '지도 확대(＋)');
-    zp.onclick = () => {
-      zoomAt(1.18);
-      scheduleDraw();
-    };
-    r.appendChild(zp);
-    const addFit = () => {
-      const b = document.createElement('button');
-      b.className = 'ribbon-fit';
-      b.textContent = '전체 맞춤';
-      b.onclick = () => {
-        fitMapView();
-        document.querySelector('.hero')?.classList.add('dim');
-        scheduleDraw();
-      };
-      r.appendChild(b);
-    };
     if (state.view === 'tag') {
       TAG_CLUSTERS.filter(c => !c.shelf).forEach(c => {
         const b = document.createElement('button');
@@ -49,12 +17,7 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
         b.onclick = () => selectTagCluster(c);
         r.appendChild(b);
       });
-      addFit();
-    } else if (state.view === 'time') {
-      addFit();
-    } else if (state.view === 'network' && NETFIT?.compact) {
-      addFit();
-    } else if (state.view === 'network' && !NETFIT?.fan) {
+    } else if (state.view === 'network' && !NETFIT?.compact && !NETFIT?.fan) {
       const yearRe = /^(\d{4}년 )/;
       const years = CLUSTERS.map(c => yearRe.exec(c.name)?.[1] || '');
       const sharedYear =
@@ -69,11 +32,8 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
         b.onclick = () => selectCluster(c);
         r.appendChild(b);
       });
-      addFit();
-    } else {
-      addFit();
     }
-    // #1249: 휴대폰에서는 묶음 선택을 한 개의 메뉴로 묶고 전체 맞춤을 항상 노출한다.
+    // #1249: 휴대폰에서는 묶음 선택을 한 개의 메뉴로 묶는다. (전체 맞춤은 위 도구 줄의 ⤢ — 좁은 화면은 … 메뉴 — 한 곳이 맡는다, #2241)
     const chips = [...r.querySelectorAll('button[data-i]')];
     if (chips.length) {
       const more = document.createElement('button');
@@ -111,20 +71,11 @@ function createLT56Selection({ $,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TA
     syncRibbon();
     syncRibbonFit();
   }
-  // #1942 28번(CTO 확정 가안): 위 도구 줄의 ⤢(전체 맞춤)가 줄에 보이는 넓은 화면에서는 아래 묶음의 '전체 맞춤'을 숨겨 한 곳에만 둔다.
-  // 휴대폰처럼 ⤢가 줄에서 빠져 '…' 메뉴로 접히거나 없으면 아래 단추를 그대로 둔다. 도구 줄이 다시 배치될 때마다 다시 본다.
-  let ribbonFitWatch = null;
+  // #2241: 아래 줄에는 묶음 단추만 남는다. 단추가 하나도 없으면(시간 순·작은 그물형·꼬리표 없는 묶음) 빈 알약 판이 남지 않게 줄째 접는다.
+  // 전체 맞춤은 위 도구 줄의 ⤢(좁은 화면은 … 메뉴) 한 곳이 맡는다.
   function syncRibbonFit() {
-    const fit = $('mobileRibbon')?.querySelector('.ribbon-fit');
-    const top = $('overviewBtn');
-    const bar = document.querySelector('.lt-screen-toolbar');
-    if (bar && !ribbonFitWatch) {
-      ribbonFitWatch = new MutationObserver(() => syncRibbonFit());
-      ribbonFitWatch.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
-    }
-    if (!fit) return;
-    const shown = !!top && !top.closest('.lt-toolbar-menu') && (typeof top.checkVisibility === 'function' ? top.checkVisibility({ checkVisibilityCSS: true }) : top.getClientRects().length > 0);
-    if (fit.hidden !== shown) fit.hidden = shown;
+    const rib = $('mobileRibbon');
+    if (rib) rib.hidden = !rib.querySelector('button');
   }
   function syncRibbon() {
     document

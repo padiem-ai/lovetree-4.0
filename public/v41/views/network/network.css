@@ -34,7 +34,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 /* #1939 3: 꼬리표 없음 안내 카드. 예전에는 흰 바탕을 박아 두어 밤 판에서 제목(밝은 글자)이 1.01:1로 안 보였다.
    지도의 다른 안내판처럼 앱 테마가 아니라 '지도 판'을 따른다 — 종이 판은 종이 바탕+잉크 글자, 밤 판은 아래 밤 판 토큰(--lt-map-*).
    앱 밤에 종이 판을 고른 경우에도 어두운 덩어리가 밝은 종이 위에 얹히지 않는다. 단추는 44px 알약이고 판의 강조색을 쓴다. */
-.tag-empty{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);z-index:20;width:min(360px,calc(100vw - 40px));text-align:center;padding:22px;border-radius:var(--lt-r-panel,22px);border:1px solid var(--lt-line-paper,rgba(76,68,86,.14));background:var(--lt-paper,#fffdf8);color:var(--lt-ink,#403536);box-shadow:0 16px 44px rgba(69,56,76,.12)}
+.tag-empty{position:absolute;left:50%;top:var(--lt-tag-empty-top,32%);transform:translateX(-50%);z-index:20;width:min(360px,calc(100vw - 40px));text-align:center;padding:22px;border-radius:var(--lt-r-panel,22px);border:1px solid var(--lt-line-paper,rgba(76,68,86,.14));background:var(--lt-paper,#fffdf8);color:var(--lt-ink,#403536);box-shadow:0 16px 44px rgba(69,56,76,.12)}
 .tag-empty h3{margin:0 0 8px;font-size:16px;color:var(--lt-ink,#403536)}
 .tag-empty p{margin:0 0 14px;font-size:13px;line-height:1.6;color:var(--lt-map-paper-muted,#65566e)}
 .tag-empty button{box-sizing:border-box;min-height:44px;padding:0 20px;border:1px solid var(--lt-ink,#403536);border-radius:var(--lt-r-pill,999px);background:var(--lt-ink,#403536);color:var(--lt-paper,#fffdf8);font:600 14px/1 var(--lt-ui,inherit);cursor:pointer}
@@ -46,6 +46,8 @@ html[data-v41-screen=network][data-lt-board-theme=night] .tag-empty h3{color:var
 html[data-v41-screen=network][data-lt-board-theme=night] .tag-empty p{color:var(--lt-map-ui-muted)}
 html[data-v41-screen=network][data-lt-board-theme=night] .tag-empty button{border-color:var(--lt-map-ui-accent);background:var(--lt-map-ui-accent);color:var(--lt-map-ui-accent-ink)}
 .tag-empty[hidden]{display:none}
+/* #2241: 폰 폭에서는 안내 판을 낮춰 점 줄 위 이름표 자리(첫 순간 이름표 두 줄)와 겹치지 않게 한다. */
+@media(max-width:640px){.tag-empty{padding:14px}.tag-empty h3{margin-bottom:6px}.tag-empty p{margin-bottom:10px}}
 body[data-lt-view=time] .legend{display:none}
 body[data-lt-view=time] .left-rail{bottom:auto}
 /* '이어진 선 N개'는 단추가 아니라 단추 줄 아래 작은 글자다(누르면 연결 목록 창이 열린다). */
@@ -55,8 +57,8 @@ body[data-lt-view=time] .left-rail{bottom:auto}
 .hero{position:absolute;left:50%;top:68px;transform:translateX(-50%);z-index:16;text-align:center;pointer-events:none;width:min(800px,calc(100vw - 52px));transition:opacity .28s ease,transform .28s ease}.hero.dim{opacity:.07;transform:translateX(-50%) translateY(-14px)}
 .eyebrow{font-size:12px;letter-spacing:.23em;color:rgba(50,45,57,.38);margin-bottom:8px}.hero h1{margin:0;font-weight:650;font-size:clamp(28px,3.25vw,48px);letter-spacing:-.055em;line-height:1.07;color:#2b2831}.hero p{margin:9px auto 0;max-width:680px;font-size:12px;line-height:1.66;color:rgba(50,45,57,.72)}
 /* #951 ⑥: 왼쪽 레일은 범례 하나만 남는다(탐색 판은 아래 단추 줄로) — 범례가 숨으면 레일 폭도 0이 되어 지도가 왼쪽을 더 쓴다. */
-.left-rail{position:absolute;left:18px;top:114px;bottom:20px;z-index:26;width:max-content;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}.legend,.controls{pointer-events:auto;border:1px solid rgba(76,68,86,.11);border-radius:20px;background:rgba(255,255,255,.96);padding:13px;box-shadow:0 14px 40px rgba(69,56,76,.06)}.legend{width:222px}
-.legend h3,.controls h3{font-size:13px;letter-spacing:.14em;color:rgba(47,43,52,.42);margin:0 0 9px}.legend-row{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:12px;color:rgba(47,43,52,.64)}.legend-row[hidden]{display:none}/* flex가 hidden 기본 none을 덮어 이름 없는 점이 남는 것을 막는다 */.swatch{width:7px;height:7px;border-radius:50%}/* 묶음 색 점(이전 인라인 background를 클래스로 — 행 번호(data-g)로 켠다) */
+.left-rail{position:absolute;left:18px;top:114px;bottom:20px;z-index:26;width:max-content;display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}.legend{pointer-events:auto;border:1px solid rgba(76,68,86,.11);border-radius:20px;background:rgba(255,255,255,.96);padding:13px;box-shadow:0 14px 40px rgba(69,56,76,.06)}.legend{width:222px}
+.legend h3{font-size:13px;letter-spacing:.14em;color:rgba(47,43,52,.42);margin:0 0 9px}.legend-row{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:12px;color:rgba(47,43,52,.64)}.legend-row[hidden]{display:none}/* flex가 hidden 기본 none을 덮어 이름 없는 점이 남는 것을 막는다 */.swatch{width:7px;height:7px;border-radius:50%}/* 묶음 색 점(이전 인라인 background를 클래스로 — 행 번호(data-g)로 켠다) */
 .legend-row[data-g="1"] .swatch{background:var(--lt-map-group-1)}
 .legend-row[data-g="2"] .swatch{background:var(--lt-map-group-2)}
 .legend-row[data-g="3"] .swatch{background:var(--lt-map-group-3)}
@@ -66,8 +68,6 @@ body[data-lt-view=time] .left-rail{bottom:auto}
 /* 캔버스 커서(이전 JS 인라인 cursor를 클래스로) */
 #stage.is-point{cursor:pointer}
 #stage.is-grab{cursor:grab}
-/* #951 ⑥: '탐색 모드' 큰 판은 모든 폭에서 숨는다 — 같은 단추를 아래 떠 있는 단추 줄(.mobile-ribbon)이 맡는다. */
-.controls{display:none}.control-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}.mini{height:35px;border:1px solid rgba(76,68,86,.10);background:rgba(250,248,249,.85);border-radius:11px;font-size:13px;color:rgba(47,43,52,.64)}.mini:hover,.mini:focus-visible{outline:none;color:#26242d;border-color:rgba(76,68,86,.24);background:#fff}.mini.origin{background:linear-gradient(135deg,rgba(228,93,141,.10),rgba(139,105,232,.10));font-weight:650}
 .progress-rail{position:absolute;right:18px;top:114px;bottom:24px;z-index:25;width:40px;border-radius:22px;border:1px solid rgba(75,67,84,.10);background:rgba(255,255,255,.96);display:flex;flex-direction:column;align-items:center;padding:13px 0;pointer-events:auto;box-shadow:0 12px 34px rgba(62,51,69,.06)}
 .progress-line{position:relative;flex:1;width:2px;background:rgba(59,54,65,.10);border-radius:99px;margin:8px 0}.progress-thumb{position:absolute;left:50%;width:12px;height:12px;border-radius:50%;transform:translate(-50%,-50%);background:#3b3742;border:3px solid #fff;box-shadow:0 2px 9px rgba(45,39,50,.20)}.progress-label{font-size:12px;letter-spacing:.08em;color:rgba(47,43,52,.40);writing-mode:vertical-rl;transform:rotate(180deg)}
 .detail{position:absolute;right:70px;top:114px;bottom:24px;width:360px;z-index:31;border-radius:24px;border:1px solid rgba(81,72,91,.12);background:linear-gradient(150deg,rgba(255,255,255,.96),rgba(248,246,249,.91));box-shadow:0 28px 74px rgba(59,46,68,.14);padding:18px;transform:translateX(calc(100% + 105px));opacity:0;transition:.34s cubic-bezier(.2,.8,.2,1);overflow:auto}.detail.open{transform:none;opacity:1}
@@ -81,11 +81,11 @@ body[data-lt-view=time] .left-rail{bottom:auto}
    넓은 화면은 왼쪽 아래(셸 링크 줄 위), 좁은 화면은 아래 640 블록의 원래 자리. 상세 판이 열리면 판 왼쪽까지만 쓴다(가림 0). */
 .mobile-ribbon{display:flex;flex-wrap:wrap;position:absolute;left:18px;bottom:var(--lt-bottom-links-space,62px);z-index:29;gap:6px;padding:6px;width:max-content;max-width:calc(100% - 36px);overflow-x:auto;scrollbar-width:none;border:1px solid rgba(73,65,83,.10);border-radius:16px;background:rgba(255,255,255,.90);box-shadow:0 12px 32px rgba(55,44,64,.12)}
 .mobile-ribbon::-webkit-scrollbar{display:none}
+.mobile-ribbon[hidden]{display:none}
 /* #1942 28번: 아래 도구 묶음 단추도 위 도구 줄(.pill)과 같은 알약 모서리를 쓴다(네모 단추 12px였다). */
 .mobile-ribbon button{flex:0 0 auto;white-space:nowrap;height:44px;padding:0 12px;border-radius:var(--lt-r-pill,999px);border:0;background:transparent;font-size:13px;color:rgba(47,43,52,.56)}
 .mobile-ribbon button[hidden]{display:none}
 .mobile-ribbon button.active{background:#302c35;color:#fff}
-.mobile-ribbon button.origin{background:linear-gradient(135deg,rgba(228,93,141,.12),rgba(139,105,232,.12));color:#403847;font-weight:700}
 /* 상세 판이 열리면 단추 줄은 판 왼쪽 밖에서만 논다 — 판에 가리지 않는다(넓은 화면 460px·짧은 가로 440px). */
 @media(min-width:981px){body:has(#detail.open) .mobile-ribbon{max-width:calc(100% - 460px)}}
 @media(min-width:641px) and (max-width:980px){body:has(#detail.open) .mobile-ribbon{max-width:calc(100% - 440px)}}
@@ -164,9 +164,8 @@ html[data-lt-theme=garden] body .app{background:
 html[data-lt-theme=garden] .hero h1{font-family:var(--lt-font-display);color:var(--lt-ink);letter-spacing:-.01em}
 html[data-lt-theme=garden] .hero p,html[data-lt-theme=garden] .eyebrow{color:var(--lt-muted)}
 html[data-lt-theme=garden] .pill,html[data-lt-theme=garden] .mode-pill,
-html[data-lt-theme=garden] .legend,html[data-lt-theme=garden] .controls,html[data-lt-theme=garden] .progress-rail{background:var(--lt-glass-strong);border-color:var(--lt-line);color:var(--lt-ink)}
-html[data-lt-theme=garden] .legend h3,html[data-lt-theme=garden] .controls h3{color:var(--lt-muted)}
-html[data-lt-theme=garden] .mini{background:var(--lt-paper);border-color:var(--lt-line);color:var(--lt-ink)}
+html[data-lt-theme=garden] .legend,html[data-lt-theme=garden] .progress-rail{background:var(--lt-glass-strong);border-color:var(--lt-line);color:var(--lt-ink)}
+html[data-lt-theme=garden] .legend h3{color:var(--lt-muted)}
 html[data-lt-theme=garden] .pill:hover,html[data-lt-theme=garden] .pill:focus-visible{background:#fff;border-color:var(--lt-line-paper);color:var(--lt-ink)}
 html[data-lt-theme=garden] .detail,html[data-lt-theme=garden] .panel,html[data-lt-theme=garden] .sheet{background:var(--lt-glass-strong);border-color:var(--lt-line);color:var(--lt-ink)}
 /* 정원: 제목·보조 글자·상단 알약이 흐려지지 않게 토큰으로 고정한다. */
@@ -174,8 +173,7 @@ html[data-lt-theme=garden][data-v41-screen=network] .hero h1{color:var(--lt-ink)
 html[data-lt-theme=garden][data-v41-screen=network] .hero p,html[data-lt-theme=garden][data-v41-screen=network] .hero .center-note,
 html[data-lt-theme=garden][data-v41-screen=network] .hero .eyebrow,html[data-lt-theme=garden][data-v41-screen=network] .progress-rail span,
 html[data-lt-theme=garden][data-v41-screen=network] .progress-rail b{color:var(--lt-muted)}
-html[data-lt-theme=garden][data-v41-screen=network] .pill,html[data-lt-theme=garden][data-v41-screen=network] .mode-pill,
-html[data-lt-theme=garden][data-v41-screen=network] .mini{background:var(--lt-paper);border-color:var(--lt-line);color:var(--lt-ink);box-shadow:none}
+html[data-lt-theme=garden][data-v41-screen=network] .pill,html[data-lt-theme=garden][data-v41-screen=network] .mode-pill{background:var(--lt-paper);border-color:var(--lt-line);color:var(--lt-ink);box-shadow:none}
 html[data-lt-theme=garden][data-v41-screen=network] .pill:hover,html[data-lt-theme=garden][data-v41-screen=network] .pill:focus-visible{background:#fff;color:var(--lt-ink);border-color:var(--lt-line-paper)}
 html[data-lt-theme=garden][data-v41-screen=network] .top-actions .pill{background:var(--lt-paper);border-color:var(--lt-line);color:var(--lt-ink);box-shadow:none}
 html[data-lt-theme=garden][data-v41-screen=network] .top-actions .pill:hover{background:#fff;border-color:var(--lt-line-paper);color:var(--lt-ink)}
@@ -283,19 +281,19 @@ html[data-v41-screen=network][data-lt-board-theme=night]{
 }
 html[data-v41-screen=network][data-lt-board-theme=night] body .app{background:var(--lt-map-bg-top);color:var(--lt-map-ui-text)}
 html[data-v41-screen=network][data-lt-board-theme=night] body .paper-noise{opacity:.06;mix-blend-mode:screen}
-html[data-v41-screen=network][data-lt-board-theme=night] body :is(.legend,.controls,.detail,.route-status,.branch-chooser,.mobile-ribbon,.lt-moment-picker,.tree-menu,.edge-tip,.toast){background:var(--lt-map-panel);border-color:var(--lt-map-ui-border);color:var(--lt-map-ui-text);box-shadow:0 14px 40px rgba(0,0,0,.28)}
+html[data-v41-screen=network][data-lt-board-theme=night] body :is(.legend,.detail,.route-status,.branch-chooser,.mobile-ribbon,.lt-moment-picker,.tree-menu,.edge-tip,.toast){background:var(--lt-map-panel);border-color:var(--lt-map-ui-border);color:var(--lt-map-ui-text);box-shadow:0 14px 40px rgba(0,0,0,.28)}
 html[data-v41-screen=network][data-lt-board-theme=night] body :is(.hero h1,.detail h2,.legend-row,.route-status b,.branch-chooser h3,.tree-menu .tree-item){color:var(--lt-map-ui-text)}
-html[data-v41-screen=network][data-lt-board-theme=night] body :is(.hero p,.hero .eyebrow,.legend h3,.controls h3,.detail-kicker,.detail-block span,.detail-block p,.route-status span,.branch-chooser p,.tree-title-caret,.tree-menu .tree-count){color:var(--lt-map-ui-muted)}
+html[data-v41-screen=network][data-lt-board-theme=night] body :is(.hero p,.hero .eyebrow,.legend h3,.detail-kicker,.detail-block span,.detail-block p,.route-status span,.branch-chooser p,.tree-title-caret,.tree-menu .tree-count){color:var(--lt-map-ui-muted)}
 html[data-v41-screen=network][data-lt-board-theme=night] body .hero.dim{opacity:1}
-html[data-v41-screen=network][data-lt-board-theme=night] body :is(.pill,.mode-pill,.mini,.action,.close,.tree-title-btn,.branch-options button,.lt-moment-picker select,.lt-moment-picker button,.mobile-ribbon button,.chip,.detail-block):not(.lt-screen-toolbar *){background:var(--lt-map-control);border-color:var(--lt-map-ui-border);color:var(--lt-map-ui-text);box-shadow:none}
+html[data-v41-screen=network][data-lt-board-theme=night] body :is(.pill,.mode-pill,.action,.close,.tree-title-btn,.branch-options button,.lt-moment-picker select,.lt-moment-picker button,.mobile-ribbon button,.chip,.detail-block):not(.lt-screen-toolbar *){background:var(--lt-map-control);border-color:var(--lt-map-ui-border);color:var(--lt-map-ui-text);box-shadow:none}
 html[data-v41-screen=network][data-lt-board-theme=night] body .top-actions .pill{background:var(--lt-map-control);border-color:var(--lt-map-ui-border);color:var(--lt-map-ui-text)}
 html[data-v41-screen=network][data-lt-board-theme=night] body .top-actions .view-switch{background:var(--lt-map-control);box-shadow:inset 0 0 0 1px var(--lt-map-ui-border)}
 html[data-v41-screen=network][data-lt-board-theme=night] body .top-actions .view-switch .pill{background:transparent;border:none;box-shadow:none}
-html[data-v41-screen=network][data-lt-board-theme=night] body :is(.pill,.mini,.action,.close,.tree-title-btn,.branch-options button,.lt-moment-picker button):hover,
+html[data-v41-screen=network][data-lt-board-theme=night] body :is(.pill,.action,.close,.tree-title-btn,.branch-options button,.lt-moment-picker button):hover,
 html[data-v41-screen=network][data-lt-board-theme=night] body .top-actions .pill:hover,
 html[data-v41-screen=network][data-lt-board-theme=night] body .tree-menu .tree-item:hover{background:var(--lt-map-control-hover);color:var(--lt-map-ui-text)}
 html[data-v41-screen=network][data-lt-board-theme=night] body .top-actions .view-switch .pill[aria-pressed=true],
-html[data-v41-screen=network][data-lt-board-theme=night] body :is(.action.primary,.mobile-ribbon button.active,.mobile-ribbon button.origin,.lt-moment-picker .primary){background:var(--lt-map-ui-accent);border-color:var(--lt-map-ui-accent);color:var(--lt-map-ui-accent-ink)}
+html[data-v41-screen=network][data-lt-board-theme=night] body :is(.action.primary,.mobile-ribbon button.active,.lt-moment-picker .primary){background:var(--lt-map-ui-accent);border-color:var(--lt-map-ui-accent);color:var(--lt-map-ui-accent-ink)}
 html[data-v41-screen=network][data-lt-board-theme=night] body .tree-menu .tree-check{color:var(--lt-map-ui-accent)}
 html[data-v41-screen=network][data-lt-board-theme=night] body :is(button,select):not(.lt-screen-toolbar *):focus-visible{outline:2px solid var(--lt-map-ui-accent);outline-offset:2px}
 html[data-v41-screen=network][data-lt-board-theme=night] body #stage:focus-visible{outline-color:var(--lt-map-ui-accent)}
@@ -304,26 +302,6 @@ html[data-v41-screen=network][data-lt-board-theme=night] body #stage:focus-visib
    overflow:hidden은 초점·스크립트 스크롤을 막지 못한다 — clip은 어떤 스크롤도 만들지 않는다(구형 브라우저는 network.js가 되돌린다). */
 .app{overflow:clip}
 
-/* #601 왼쪽 판 통일: 묶음 판(순간 묶음)과 확대·축소 판(탐색 모드)을 그물형·동심원형 두 보기에서
-   같은 자리·같은 구성으로 띄운다(위 묶음, 아래 조작). 확대·축소 도구는 기억 보드(#601)의 도구 줄과
-   같은 모양 — 어두운 도구 바 위 [−][＋][전체 보기]. 판·테마가 바뀌어도 이 도구만은 같은 모양을 유지한다
-   (테마·판 덮어쓰기보다 뒤에 두고 같은 선택자 무게로 이긴다 — 대비 시험도 이 조합으로 잰다). */
-html[data-v41-screen=network] body .controls,
-html[data-lt-theme=garden][data-v41-screen=network] body .controls,
-html[data-v41-screen=network][data-lt-board-theme=night] body .controls{background:rgba(17,10,24,.82);border-color:rgba(255,255,255,.10);box-shadow:0 15px 40px rgba(0,0,0,.28)}
-html[data-v41-screen=network] body .controls h3,
-html[data-lt-theme=garden][data-v41-screen=network] body .controls h3,
-html[data-v41-screen=network][data-lt-board-theme=night] body .controls h3{color:rgba(228,216,234,.8)}
-html[data-v41-screen=network] body .controls .mini,
-html[data-lt-theme=garden][data-v41-screen=network] body .controls .mini,
-html[data-v41-screen=network][data-lt-board-theme=night] body .controls .mini{background:transparent;border:0;color:#ddcfe4;box-shadow:none}
-html[data-v41-screen=network] body .controls .mini:hover,
-html[data-v41-screen=network] body .controls .mini:focus-visible,
-html[data-lt-theme=garden][data-v41-screen=network] body .controls .mini:hover,
-html[data-v41-screen=network][data-lt-board-theme=night] body .controls .mini:hover{background:rgba(255,255,255,.07);border:0;color:#fff}
-html[data-v41-screen=network] body .controls .mini.origin,
-html[data-lt-theme=garden][data-v41-screen=network] body .controls .mini.origin,
-html[data-v41-screen=network][data-lt-board-theme=night] body .controls .mini.origin{background:linear-gradient(135deg,rgba(228,93,141,.30),rgba(139,105,232,.30));color:#fff;font-weight:650}
 /* #951 ①: ⋯(배경·도움말)와 '순간 N · 이어진 선 N' 작은 글자도 판 색을 따른다. */
 html[data-v41-screen=network][data-lt-board-theme=night] body .map-meta{color:var(--lt-map-ui-text,rgba(233,226,240,.92))}
 
@@ -407,15 +385,15 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .detailPlayer{back
 /* #1694: 데스크톱 상단 보기·맞춤 단추는 표시 크기를 유지하고 누름 높이만 44px. */
 @media(min-width:641px){
  html[data-v41-screen=network] .topbar .view-switch{overflow:visible}
- html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#netBgBtn,#mapPlayBtn){position:relative}
- html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#netBgBtn,#mapPlayBtn)::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
+ html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#netBgBtn,#mapPlayBtn){position:relative}
+ html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#netBgBtn,#mapPlayBtn)::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}
 }
 
 /* #1694: 좁은 화면에서 이어 보기 단추가 도구 메뉴로 옮겨져도 누름 높이 보장. */
 @media(max-width:640px){html[data-v41-screen=network] #mapPlayBtn{position:relative}html[data-v41-screen=network] #mapPlayBtn::after{content:"";position:absolute;inset:-8px 0 0;pointer-events:auto}}
 /* #1694: only the short landscape map toolbar has free space above and below. */
 @media (min-width:641px) and (max-width:1000px) and (orientation:landscape){
- html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#netBgBtn,#mapPlayBtn)::after{inset:-4px 0}
+ html[data-v41-screen=network] :is(.view-switch .pill,#overviewBtn,#focusFirst,#zoomOut,#zoomIn,#netBgBtn,#mapPlayBtn)::after{inset:-4px 0}
 }
 
 /* #1794: 세로가 짧은 화면에서는 아래쪽 도구 줄이 지도 노드를 덮는다.

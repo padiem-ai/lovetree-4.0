@@ -147,6 +147,12 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     if (!el) return;
     const show = state.view === 'tag' && !!TAGFIT?.empty;
     el.hidden = !show;
+    // #2241: 안내 판은 순간 점이 놓인 맨 윗줄을 덮지 않게 그 위(이름표 자리 56px 위)에 앉힌다.
+    if (show) {
+      const ys = nodes.filter(n => n.kind === 'moment' && Number.isFinite(n.y)).map(n => n.y * state.scale + state.ty);
+      const lineTop = ys.length ? Math.min(...ys) : BOX.y + BOX.h / 2;
+      el.style.setProperty('--lt-tag-empty-top', Math.max(BOX.y, Math.round(lineTop - 56 - el.offsetHeight)) + 'px');
+    }
     if (show && !el.dataset.wired) {
       el.dataset.wired = '1';
       const b = el.querySelector('button');
@@ -229,8 +235,11 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
       state.mode === 'OVERVIEW' ||
       state.mode === 'ORIGIN_REVEAL' ||
       (!state.selected && !state.cluster)
-    )
+    ) {
       fitMapView();
+      // #2241: 꼬리표 없음 안내 판은 점 줄 위에 앉으므로 맞춤 뒤의 줄 자리로 다시 앉힌다.
+      paintTagEmpty();
+    }
     else if (state.mode === 'CLUSTER_PATH_OVERVIEW' && state.cluster) centerCluster(state.cluster);
     else if (state.selected) centerOn(state.selected, state.scale);
     if (state.selected && $('detail').classList.contains('open'))
