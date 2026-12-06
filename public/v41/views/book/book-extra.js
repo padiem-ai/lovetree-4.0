@@ -15,6 +15,24 @@ import {mountSameMomentAppeal,currentPublicShare,ownTreeId,ownPublicShare} from 
 import {stageShareId,stageVoteLabel,stageVoteNotice,readStage,toggleStage} from '/v41/community-stages.mjs';
 mountThumbFallback(document);
 const $b=s=>document.querySelector(s);
+// #2129: 내 책 머리줄에서 기존 공유 판을 바로 연다.
+const bookShareDirect=$b('#book-share-direct');
+if(bookShareDirect){
+  let owned=false;
+  try {owned=parent!==window&&parent.LT41?.source==='server'&&!LTDEMO.readOnly&&!!parent.LT41?.tree?.id;} catch {}
+  bookShareDirect.hidden=!owned;
+  bookShareDirect.addEventListener('click',(event)=>{
+    event.preventDefault();
+    if(!owned)return;
+    const treeId=currentTreeId();
+    if(treeId)postViewMessage({type:MSG.openShare,treeId});
+  });
+  bookShareDirect.addEventListener('keydown',(event)=>{
+    if(event.key===' '){event.preventDefault();bookShareDirect.click();}
+  });
+  // 공개 책에는 입구가 없으므로 불필요한 쪽 다시 그리기를 일으키지 않는다.
+  if(owned) window.dispatchEvent(new Event('resize'));
+}
 const IMPORT_LABELS={bookmark:'북마크에서 가져옴',backup:'백업에서 가져옴'};
 const importLabel=value=>IMPORT_LABELS[value]||'';
 const loginGate=()=>{try{return window.parent!==window?window.parent.__lt41LoginPrompt||null:window.__lt41LoginPrompt||null}catch{return null}};

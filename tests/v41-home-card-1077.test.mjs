@@ -63,7 +63,8 @@ test('#1077 390 로그아웃 첫 화면의 떠다니는 카드는 새 소식 알
     for (const theme of ['night', 'garden']) {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'no-preference' });
       try {
-        await ctx.addInitScript((v) => { try { localStorage.setItem('lt41.theme', v); } catch {} }, theme);
+        // #2174: 첫 방문 안내가 뜨는 방문에는 새 소식 카드를 띄우지 않는다 — 여기서는 다시 온 손님으로 열어 카드 자리를 잰다.
+        await ctx.addInitScript((v) => { try { localStorage.setItem('lt41.theme', v); localStorage.setItem('lt41.homeFirstGuide.261205', '1'); } catch {} }, theme);
         await ctx.route('**://i.ytimg.com/**', THUMB);
         await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
         const page = await ctx.newPage();
@@ -179,7 +180,7 @@ test('#1826 새 소식 카드는 네 크기·두 테마의 첫 화면에서 기�
     for (const theme of CARD_THEMES) for (const [w, h] of CARD_SIZES) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
       try {
-        await ctx.addInitScript((th) => { try { localStorage.clear(); localStorage.setItem('lt41.theme', th); } catch {} }, theme);
+        await ctx.addInitScript((th) => { try { localStorage.clear(); localStorage.setItem('lt41.theme', th); /* #2255: 다시 온 손님으로 열어 첫 방문 안내의 카드 숨김 없이 잰다 */ localStorage.setItem('lt41.homeFirstGuide.261205', '1'); } catch {} }, theme);
         await ctx.route('**://i.ytimg.com/**', THUMB);
       await stubApi(ctx);
         const page = await ctx.newPage();
@@ -202,7 +203,7 @@ test('#1826 새 소식 카드의 닫기(×)·보기 단추는 키보드로 누�
   const browser = await chromium.launch({ headless: true });
   const open = async (viewport) => {
     const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce' });
-    await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('seeded')) { localStorage.clear(); sessionStorage.setItem('seeded', '1'); } } catch {} });
+    await ctx.addInitScript(() => { try { if (!sessionStorage.getItem('seeded')) { localStorage.clear(); sessionStorage.setItem('seeded', '1'); } /* #2255: 다시 온 손님으로 열어 첫 방문 안내의 카드 숨김 없이 잰다 */ localStorage.setItem('lt41.homeFirstGuide.261205', '1'); } catch {} });
     await ctx.route('**://i.ytimg.com/**', THUMB);
     await stubApi(ctx);
     const page = await ctx.newPage();

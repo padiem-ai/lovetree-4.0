@@ -176,12 +176,12 @@ import { VIEWS } from './shelf-views.mjs';
               '<div class="book-cover'+coverCls+'"'+designAttr+'>'+coverImg+'</div>'+
               '<span class="book-reflect" aria-hidden="true"><span class="book-cover book-cover-reflection'+coverCls+'"'+designAttr+'>'+reflectImg+'</span></span>'+
               '<span class="book-card-meta"><span class="book-card-meta-title">'+esc(book.name)+'</span><span class="book-card-meta-date"><span class="meta-full">'+esc(bookMeta(book))+'</span><span class="meta-short" aria-hidden="true">'+esc(bookMetaShort(book))+'</span></span></span></button>'+
-              (visiting?'':'<button type="button" class="book-manage" data-manage-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 메뉴">⋯</button>')+
+              (visiting?'':'<button type="button" class="book-manage" data-manage-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 메뉴">⋯</button><button type="button" class="book-share-direct" data-share-tree="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 공유">공유</button>')+
               (discovered?'<button type="button" class="book-discover-inline" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 둘러보기에 보임, 공유 판 열기">'+discoverText+'</button>':'')+'</article>';
           }
           return '<article class="book-card" data-book-index="'+index+'"><button type="button" data-book-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 책 열기">'+
             '<div class="book-cover'+coverClasses(book)+'"'+(book.design?' data-cover-design="'+esc(book.design)+'"':'')+'>'+(book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'<span class="cover-symbol"><span>'+esc(book.symbol)+'</span></span>'+(book.coverMedia?'<span class="cover-name-band">'+esc(book.name)+'</span>':'<strong class="cover-title">'+esc(book.name)+'</strong>')+discoverMark+'</div>'+
-            '<span class="book-card-meta"><span class="book-card-meta-title">'+esc(metaLine1)+'</span><span class="book-card-meta-date">'+esc(metaLine2)+'</span></span></button>'+(visiting?'':'<button type="button" class="book-manage" data-manage-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 고치기">⋯</button>')+discoverBadge+'</article>';
+            '<span class="book-card-meta"><span class="book-card-meta-title">'+esc(metaLine1)+'</span><span class="book-card-meta-date">'+esc(metaLine2)+'</span></span></button>'+(visiting?'':'<button type="button" class="book-manage" data-manage-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 고치기">⋯</button><button type="button" class="book-share-direct" data-share-tree="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 공유">공유</button>')+discoverBadge+'</article>';
         }).join(''):'<div class="empty"><strong>찾는 책이 없어요.</strong><span>트리 이름·좋아하는 대상·순간 제목으로 검색해 보세요.</span></div>');
         // #1285 빈 칸 자리와 배치는 보기 모듈이 맡는다(#1376 1단계).
         relayout();
@@ -387,17 +387,18 @@ import { VIEWS } from './shelf-views.mjs';
         var r=button.getBoundingClientRect(),menu=document.createElement('div');
         var owner=books.find(function(b){return b.id===id;});
         menu.id='bookManageMenu';menu.className='book-manage-menu';menu.setAttribute('role','menu');menu.setAttribute('aria-label',(owner&&owner.name||'책')+' 메뉴');
-        menu.innerHTML='<button type="button" role="menuitem" data-cover-pick="'+esc(id)+'">표지 바꾸기</button><button type="button" role="menuitem" data-manage-tree="'+esc(id)+'">트리 관리</button>';
+        menu.innerHTML='<button type="button" role="menuitem" data-cover-pick="'+esc(id)+'">표지 바꾸기</button><button type="button" role="menuitem" data-manage-tree="'+esc(id)+'">트리 관리</button><button type="button" role="menuitem" data-share-tree="'+esc(id)+'">공유</button>';
         document.body.append(menu);
         var x=Math.max(8,Math.min(innerWidth-menu.offsetWidth-8,r.right-menu.offsetWidth)),y=r.bottom+6;
         if(y+menu.offsetHeight>innerHeight-8)y=Math.max(8,r.top-menu.offsetHeight-6);
         menu.style.setProperty('--menu-x',x+'px');menu.style.setProperty('--menu-y',y+'px');
         menu.addEventListener('click',function(event){
-          var cover=event.target.closest('[data-cover-pick]'),manage=event.target.closest('[data-manage-tree]');
-          if(!cover&&!manage)return;
+          var cover=event.target.closest('[data-cover-pick]'),manage=event.target.closest('[data-manage-tree]'),share=event.target.closest('[data-share-tree]');
+          if(!cover&&!manage&&!share)return;
           closeBookMenu();
           if(cover)parent.postMessage({type:MSG.coverPick,treeId:cover.dataset.coverPick},location.origin);
-          else openManageTree(manage.dataset.manageTree);
+          else if(manage)openManageTree(manage.dataset.manageTree);
+          else parent.postMessage({type:MSG.openShare,treeId:share.dataset.shareTree},location.origin);
         });
         menu.addEventListener('keydown',function(event){if(event.key==='Escape'){event.preventDefault();closeBookMenu();button.focus();}});
         menu.querySelector('button').focus();
@@ -405,7 +406,7 @@ import { VIEWS } from './shelf-views.mjs';
       document.addEventListener('pointerdown',function(event){var menu=document.getElementById('bookManageMenu');if(menu&&!menu.contains(event.target)&&!event.target.closest('[data-manage-id]'))closeBookMenu();},true);
       // 261118 대표 지적 3: '+ 새 트리' 입구는 오른쪽 단추(#shelfNewTree) 하나다. 트리 고치기·만들기는 셸의 흐름으로 넘긴다.
       function bindTreeActions(){
-        $('#shelfRail').addEventListener('click',function(event){var railManage=event.target.closest('[data-manage-id]');if(railManage){if(!coverTry)openManageTree(railManage.dataset.manageId);else if(document.getElementById('bookManageMenu'))closeBookMenu();else openBookMenu(railManage);}var share=event.target.closest('[data-discover-share]');if(share){event.stopPropagation();try{parent.postMessage({type:MSG.openShare,treeId:share.dataset.discoverShare},location.origin);}catch{}}});
+        $('#shelfRail').addEventListener('click',function(event){var shareDirect=event.target.closest('[data-share-tree]');if(shareDirect){event.stopPropagation();parent.postMessage({type:MSG.openShare,treeId:shareDirect.dataset.shareTree},location.origin);return;}var railManage=event.target.closest('[data-manage-id]');if(railManage){if(!coverTry)openManageTree(railManage.dataset.manageId);else if(document.getElementById('bookManageMenu'))closeBookMenu();else openBookMenu(railManage);}var share=event.target.closest('[data-discover-share]');if(share){event.stopPropagation();try{parent.postMessage({type:MSG.openShare,treeId:share.dataset.discoverShare},location.origin);}catch{}}});
         $('#shelfNewTree').addEventListener('click',openNewTree);
       }
       // 보기 전환(회전·선반): 저장과 전환은 셸이 맡긴다.
@@ -511,7 +512,12 @@ if(typeof addEventListener==='function')addEventListener('message',e=>{
    return;
   }
   // #1495: 셸이 소개 상태를 새로 알면(서재가 뜬 뒤 확인·공유 판에서 바꿈) 카드 표시를 다시 그린다.
- if(e.data?.type===MSG.discoverState){renderShelf();return;}
+  // #2140: 여러 알림이 몰려 온(트리마다 확인·저장 뒤 알림) 같은 상태를 여러 번 그리지 않게 — 한 화면 지나에 한 번만 그린다.
+  // 배치(서재가 뜬 뒤의 확인)가 끝난 알림이면 그린 뒤 레일에 '확인 끝남' 표시를 남긴다 — 시험·호춣이 그리기 끝남을 기다리게.
+ if(e.data?.type===MSG.discoverState){
+   if(e.data.batch)state.discoverBatchSeen=true;
+   if(!state.discoverPaintQueued){state.discoverPaintQueued=true;requestAnimationFrame(function(){state.discoverPaintQueued=false;renderShelf();if(state.discoverBatchSeen){var rail=document.getElementById('shelfRail');if(rail)rail.dataset.ltDiscoverBatch='done';}});}
+   return;}
  if(e.data?.type===MSG.shelfFilter){
    state.filter=e.data.value==='public'?'public':'all';
    paintShelfFilterInline();renderShelf();

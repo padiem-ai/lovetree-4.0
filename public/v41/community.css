@@ -740,9 +740,11 @@ html[data-lt-theme=garden] .moments-comments-dialog{background:var(--lt-paper);c
 
 /* #1893: 트리 목록의 탭과 도구를 같은 44px 알약으로 맞춘다. */
 #community-panel[data-lt-panel=full]:has(.community-top-row:not(.is-moments)){padding-block-start:26px}
+/* #2235: 순간 보기도 트리 보기와 같은 26px 위 여백으로 전환 단추 자리를 맞춘다(머리줄은 위에서 접었다). */
+@media(min-width:781px){#community-panel:has(#community-tab-moments[aria-selected="true"]){padding-block-start:26px}}
 #community-panel:has(.community-top-row:not(.is-moments)) .community-top{display:none}
-#community-panel .community-top-row:not(.is-moments){height:44px;margin-bottom:6px}
-#community-panel .community-top-row:not(.is-moments) .community-tabs{height:44px}
+#community-panel .community-top-row:not(.is-moments){height:48px;margin-bottom:6px}
+#community-panel .community-top-row:not(.is-moments) .community-tabs{height:48px}
 /* #1942 9번: 탭의 크기·쉬는 모양은 트리·순간 두 보기에서 같다(순간 보기만 88×48 금색 채움이었다). */
 #community-panel .community-top-row .community-tabs button,
 #community-panel .community-top-row:not(.is-moments) :is(.community-search-toggle,.community-search-close,.community-sort-trigger,.community-favorites-toggle,.community-tree-scope-trigger),

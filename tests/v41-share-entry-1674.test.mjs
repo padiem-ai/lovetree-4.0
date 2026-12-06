@@ -12,5 +12,5 @@ test('#1674 트리 관리 공개 선택 바로 아래에 공유 링크 입구가
 });
 test('#1674 관리 창의 미저장 보호를 통과한 경우에만 기존 공유 창 입구를 연다',()=>{
  assert.match(settings,/treeManagerShare\.onclick=[\s\S]*?shellDialogs\.requestClose\('tree-manager'\)[\s\S]*?\$\('share-menu'\)\?\.click\(\)/);
- assert.match(treeMenu,/data-tree-action="share">이 트리 공유<\/button>/);
+ assert.match(treeMenu,/data-tree-action="share"[\s\S]{0,120}공유하기/);
 });

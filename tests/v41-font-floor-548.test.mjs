@@ -113,7 +113,7 @@ const NEEDS = [
   ['트리 고르기 고른 줄 체크', 'tree-check', ''],
   ['트리 고르기 고른 줄 표지 글자', 'tree-cover-letter', ''],
   ['순간 찾기 이름표', 'shelf-find-label', ''],
-  ['둘러보기 작은 머리글', 'eyebrow', '공개 러브트리'],
+  // #2235: 둘러보기 제목 위 안내 문장은 지웠다(CTO 결정). 찾을 글자가 없어 이 항목은 대비 검사에서 뺀다.
   ['둘러보기 카드 AI·순간 수 배지', 'community-cover-badge', ''],
   ['첫 댓글 안내', 'community-muted', '첫 댓글'],
   ['계정 첫 글자', 'account-initial', ''],

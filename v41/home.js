@@ -13,6 +13,7 @@ import {readHomeTitleHint} from '../public/v41/home-title-state.mjs';
 // #2135: 숫자 이름은 다른 화면과 같은 낱말(모아둔 순간)을 쓴다.
 import { INBOX_LABEL, inboxCountLabel } from '../public/v41/inbox-model.mjs';
 import {applyHomeCenter} from './home-center.js';
+import {mountHomeFirstGuide} from './home-first-guide.js';
 import {readTheme,writeTheme,appliedTheme,applyThemeAttribute,paintPolicyLinks} from '../public/v41/header-state.mjs';
 import {readTitleDisplay, titleDisplayOf, shouldReloadForTitleDisplay, formatDisplayDate, titleView} from '../public/v41/book-usability.mjs';
 import {localDateOnly} from '../public/v41/local-date.mjs';
@@ -107,6 +108,29 @@ const renderedTitleDisplay=titleDisplayOf(readTitleDisplay(parent.LT41));
 // #394: 순간 목록 열기 요청을 받았다고 셸에 알린다 — 셸은 요청 플래그를 치워 다음 화면 이동에 되풀이하지 않게 한다.
 if(momentsRequest){try{parent.postMessage({type:MSG.momentsOpened},location.origin)}catch{}}
 const shadow=document.getElementById('orbit').shadowRoot;
+// #2174: 첫 방문 안내는 로그인하지 않은 손님에게만 보인다. 회원에게는 띄우지 않고 안내 열쇠도 적지 않는다.
+// 머리줄·계정 확인이 끝나(`data-lt-auth-phase=ready`) 회원 여부가 적힌 뒤에 한 번만 정한다.
+{
+ let decided=false,observer=null;
+ const decide=()=>{
+  if(decided)return;
+  let phase='',member='';
+  try{phase=parent.document.documentElement.dataset.ltAuthPhase||'';member=parent.document.body.dataset.member||''}catch{return}
+  if(phase!=='ready'||!member)return;
+  decided=true;
+  try{observer?.disconnect()}catch{}
+  if(member==='in')return;
+  mountHomeFirstGuide({shadowRoot:shadow});
+ };
+ decide();
+ if(!decided){
+  try{
+   observer=new MutationObserver(decide);
+   observer.observe(parent.document.documentElement,{attributes:true,attributeFilter:['data-lt-auth-phase']});
+   observer.observe(parent.document.body,{attributes:true,attributeFilter:['data-member']});
+  }catch{}
+ }
+}
 const viewerStyle=document.createElement('style');
 viewerStyle.textContent=`#mediaViewerHome .mediaVisual iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--lt-stage)}#mediaViewerHome .mediaVisual .videoPlay{z-index:3}#mediaViewerHome .mediaVisual.lt-home-youtube-playing iframe{z-index:2;top:64px;height:calc(100% - 64px);min-height:200px}`;
 shadow.append(viewerStyle);
@@ -147,7 +171,7 @@ function connectedButton(direction,moment,branchCount,model){
   }else image.src=moment.image;
  }else thumb.textContent=model.initial;
  const copy=document.createElement('span');copy.className='media-connected-copy';
- const title=document.createElement('span');title.className='media-connected-title';title.textContent=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main||moment.title||'제목 없는 순간';copy.append(title);
+ const title=document.createElement('span');title.className='media-connected-title';title.textContent=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main;copy.append(title);
  if(direction==='next'&&branchCount>1){const branch=document.createElement('span');branch.className='media-connected-branch';branch.textContent=`갈림길 ${branchCount}`;copy.append(branch);}
  button.append(thumb,copy);return button;
 }
@@ -194,7 +218,7 @@ function closeHomeViewer(){
 function paintHomeViewer(moment){
  cancelAnimationFrame(viewerFocusFrame);viewerFocusFrame=0;
  const videoId=youtubeIdFrom(moment.url||''),sequence=++viewerSequence;viewerSignal.abort();viewerSignal=new AbortController();viewerMoment=moment;closeMoreMenu();
- const mainTitle=titleView(moment,readTitleDisplay(parent.LT41)).main;
+ const mainTitle=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main;
  vEl('mediaTitleHome').textContent=mainTitle||(videoId?fallbackVideoTitle:'간직한 순간');
  if(videoId&&!mainTitle)fetchVideoMetadata(videoId).then(meta=>{if(sequence===viewerSequence&&viewer.classList.contains('open')&&meta?.title)vEl('mediaTitleHome').textContent=meta.title;}).catch(()=>{});
  vEl('mediaMetaHome').textContent=[viewerDate(moment),moment.emotion||''].filter(Boolean).join(' · ');
@@ -206,7 +230,7 @@ function paintHomeViewer(moment){
  img.hidden=!moment.image;memo.hidden=!!videoId||!!moment.image;
  setThumbnailCandidates(img,[]);
  if(moment.image){
-  img.alt=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main||moment.title||'';
+  img.alt=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main;
   if(videoId){
    img.referrerPolicy='no-referrer';
    const candidates=moment.thumbCandidates||thumbnailCandidates(moment);
@@ -293,7 +317,9 @@ if(identitySheet){
 new MutationObserver(()=>syncTheme(readTheme(localStorage))).observe(document.documentElement,{attributes:true,attributeFilter:['data-lt-theme']});
 // 2026-11-05: 공통 헤더가 워드마크·둘러보기·로그인을 맡으므로 첫 화면 안의 것은 숨기고, 고유 버튼(움직임 멈춤·순간 목록)은 다른 화면의 도구 줄과 같은 자리(오른쪽 위)에 둔다.
 const identity=document.createElement('style');
-identity.textContent=`:host{--ui:'Pretendard Variable',Pretendard,system-ui,sans-serif}.app{font-family:var(--ui)}.actions .subtleBtn{font-size:14px}.center .center-note{font-size:13px}.menuBtn{font-size:14px}.topbar .brand{display:none}.topbar{justify-content:flex-end;padding:12px 28px}.top-actions>.home-community,.top-actions>[data-home-account]{display:none}`;
+// #2225: 글꼴 스택의 원본은 identity.css의 --lt-ui 한 곳(보정 폴백 포함)이다. 그림자 안에서는 문서 루트의
+// --lt-ui가 상속되므로 토큰을 그대로 읽고, identity가 늦으면 예전 값을 임시로 쓴다.
+identity.textContent=`:host{--ui:var(--lt-ui,'Pretendard Variable',Pretendard,system-ui,sans-serif)}.app{font-family:var(--ui)}.actions .subtleBtn{font-size:14px}.center .center-note{font-size:13px}.menuBtn{font-size:14px}.topbar .brand{display:none}.topbar{justify-content:flex-end;padding:12px 28px}.top-actions>.home-community,.top-actions>[data-home-account]{display:none}`;
 shadow.append(identity);
 // 2026-11-08 #213 2번: 도구 줄 버튼은 둘(보기·순간 목록)이고, 시각 높이 36·누르는 영역 44로 맞춘다.
 const cardUI=document.createElement('style');

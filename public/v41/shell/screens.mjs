@@ -106,7 +106,7 @@ export function createScreens(deps) {
     setTimeout(unroll, 150);
   }
 
-  function showInFrame(url, title) {
+  function showInFrame(url, title, afterReveal) {
     emptyScreen = null;
     const active = $('view'), next = $('view-next');
     // #1300: 공유 감상 진입은 안쪽 문서가 보이기 전까지 로딩 화면을 유지한다.
@@ -127,6 +127,7 @@ export function createScreens(deps) {
       active.title = title;
       loadedInitial(active);
       observeNavigation(active, url, viewForFile(getCurrent()));
+      active.addEventListener('load', () => afterReveal?.(), { once: true });
       active.contentWindow.location.replace(url);
       return;
     }
@@ -141,6 +142,7 @@ export function createScreens(deps) {
       active.title = title;
       loadedInitial(active);
       observeNavigation(active, url, viewForFile(getCurrent()));
+      active.addEventListener('load', () => afterReveal?.(), { once: true });
       active.contentWindow.location.replace(url);
       return;
     }
@@ -169,6 +171,7 @@ export function createScreens(deps) {
       next.hidden = false;
       next.title = title;
       revealFrame(next);
+      afterReveal?.();
       if (shareLoading && getSource() === 'share') $('empty').hidden = true;
       applyTheme();
       if (!document.body.classList.contains('home-screen')) {
@@ -238,6 +241,21 @@ export function createScreens(deps) {
     // show()는 화면 파일 이름을 받는다(화면 키가 아니다). 목록에서 그대로 찾는다.
     const screen = screens.find(s => s[1] === file);
     if (!screen) return;
+    // #2232: 첫 화면을 떠날 때 셸 클래스(－54px 홈 여백)가 먼저 바뀌면 아직 보이는 첫 화면이
+    // 아래로 밀린다(hero +27px). 보이는 장의 아래 여백을 도착까지 붙들어 두고 새 장이 드러날 때 푼다.
+    let heldHome = null;
+    if (document.body.classList.contains('home-screen') && file !== 'src064-orbit.html') {
+      const visible = $('view');
+      try {
+        if (visible && !visible.hidden) {
+          const held = getComputedStyle(visible).paddingBottom;
+          if (held && held !== '0px') { visible.style.paddingBottom = held; heldHome = visible; }
+        }
+      } catch {}
+    } else if (file === 'src064-orbit.html') {
+      for (const f of frames()) { try { f.style.paddingBottom = ''; } catch {} }
+    }
+    const releaseHome = () => { if (heldHome) { try { heldHome.style.paddingBottom = ''; } catch {} heldHome = null; } };
     // #933: 화면을 옮기면 열려 있던 창은 닫는다 — 트리 관리·순간 추가·설정 창이 새 화면 위에 남지 않게.
     closePanels?.();
     if ($('community-panel')?.open) closeDialog($('community-panel'));
@@ -256,6 +274,7 @@ export function createScreens(deps) {
       // 트리 0개 계정도 해당 화면의 빈 상태를 유지하고 첫 화면으로 돌리지 않는다.
       document.body.classList.remove('home-screen');
       hideFrames(file);
+      releaseHome();
       syncTopMenuCurrent(document, {current: file, explore: false});
       // #1487 후속(CTO 결정): 로그인 확인 중에 탭으로 연 안쪽 화면도 주소로 들어올 때처럼 '불러오는 중'을 보인다.
       // 로그인 안내 같은 빈 상태는 확인이 끝난 뒤 셸이 그린다(workspace-runtime의 확인 대기).
@@ -298,8 +317,8 @@ export function createScreens(deps) {
     // #1525: 보드의 ?open= 방식으로 트리 상세 열림을 새 프레임에 전달한다.
     if (file === 'track61-tree.html' && globalThis.history?.state?.lt41TreeDetail && window.LT41?.momentId) url.searchParams.set('open', window.LT41.momentId);
     // #1907 a: 새 판이 나온 뒤에는 옛 셸에 새 안쪽 화면을 붙이지 않는다 — 가려던 주소만 적고 새 판으로 다시 연다.
-    if (deployTakeOver()) { if (write) writeLocation(); return; }
-    showInFrame(url.href, '러브트리 · ' + screenTitle(file));
+    if (deployTakeOver()) { releaseHome(); if (write) writeLocation(); return; }
+    showInFrame(url.href, '러브트리 · ' + screenTitle(file), releaseHome);
     if (write) writeLocation();
     links();
     // 이슈 933: 화면을 옮긴 뒤 첫 트리 안내 판을 다시 맞춘다(첫 여정에서는 띄우지 않는다).

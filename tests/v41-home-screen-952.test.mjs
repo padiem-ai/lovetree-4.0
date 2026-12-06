@@ -1461,7 +1461,9 @@ test('#1437 pending center is text-free until confirmed response and reserves st
  if(skip952)assert.fail(skip952);
  const browser=await chromium952.launch({headless:true,args:['--disable-gpu']});
  const port=Number(process.env.LT_TEST_PORT||0);
-  const server=await serve({'/1437-harness.html':'<!doctype html><html><head><script>document.documentElement.dataset.ltAuthPhase="pending";</script></head><body data-member="out" style="margin:0"><iframe src="/v41/home.html" style="border:0;width:100vw;height:100vh"></iframe></body></html>'},{ port }),base='http://127.0.0.1:'+server.address().port;
+  // #2174: 이 시험은 처음 온 손님 화면이 아니다 — 중간 높이가 흔들리지 않는지 재는 자리다.
+  // 첫 방문 안내(흐름 안, 60px)가 끼면 높이가 달라지므로 '다시 온 손님'으로 연다(기준값은 그대로).
+  const server=await serve({'/1437-harness.html':'<!doctype html><html><head><script>document.documentElement.dataset.ltAuthPhase="pending";try{localStorage.setItem("lt41.homeFirstGuide.261205","1")}catch(e){}</script></head><body data-member="out" style="margin:0"><iframe src="/v41/home.html" style="border:0;width:100vw;height:100vh"></iframe></body></html>'},{ port }),base='http://127.0.0.1:'+server.address().port;
  const {mkdirSync}=await import('node:fs');const {join}=await import('node:path');
  const tree=tree952({subject:'시험 순간',count:3});
  try{
@@ -3023,6 +3025,266 @@ test('#1939 1번: 긴 트리 이름 칩 4개·순간 15개에서 모바일 목�
 });
 
 
+test('#2174 첫 방문 안내와 메뉴 의견 입구, 390·1440 밤·정원', {
+  skip: REQUIRE952 ? false : skip952, timeout: 180000
+}, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({headless:true});
+  const server = await serve();
+  try {
+    for (const width of [390,1440]) for (const theme of ['night','garden']) for (const member of [false,true]) {
+      const tag = width+' '+theme+' '+(member?'account':'guest');
+      const one = await boot952(browser, {
+        width,member,server,
+        initStorage:{'lt41.theme':theme},
+        routes:{'^/api/account$':route=>route.fulfill({
+          status:member?200:401,json:member?{ok:true,subject:'qa-home-test'}:{ok:false}
+        })}
+      });
+      try {
+        const {page,frame}=one;
+        const guide=frame.locator('#lt-first-home-guide');
+        if(member){
+          // #2174: 첫 방문 안내는 손님에게만 보인다 — 회원 첫 방문에는 안내 0개, 안내 열쇠도 적지 않는다.
+          await page.waitForFunction(()=>document.body.dataset.member==='in',null,{timeout:15000});
+          await page.waitForTimeout(600);
+          assert.equal(await guide.count(),0,tag+' 회원 첫 방문 안내 0개');
+          assert.equal(await frame.evaluate(()=>localStorage.getItem('lt41.homeFirstGuide.261205')),null,tag+' 회원은 안내 열쇠도 적지 않음');
+          assert.equal(await page.locator('#updates-card').isVisible(),true,tag+' 회원 새 소식 카드는 그대로');
+          const boxesM=await page.evaluate(()=>{
+            const f=document.getElementById('view'),sr=f?.contentDocument?.querySelector('#orbit')?.shadowRoot,fr=f.getBoundingClientRect();
+            const inFrame=sel=>[...(sr?.querySelectorAll(sel)||[])].filter(e=>e.getClientRects().length).map(e=>{const b=e.getBoundingClientRect();return{l:b.left+fr.left,t:b.top+fr.top,r:b.right+fr.left,b:b.bottom+fr.top}});
+            const card=document.getElementById('updates-card');
+            return {guide:inFrame('#lt-first-home-guide'),hero:inFrame('.center .actions button, .app button.subtleBtn'),media:inFrame('.card.video,.recent-card,.recent-media'),card:card&&card.getClientRects().length?(b=>({l:b.left,t:b.top,r:b.right,b:b.bottom}))(card.getBoundingClientRect()):null};
+          });
+          const hitM=(a,z)=>Math.max(0,Math.min(a.r,z.r)-Math.max(a.l,z.l))*Math.max(0,Math.min(a.b,z.b)-Math.max(a.t,z.t));
+          const guideOverlap=boxesM.guide.reduce((n,g)=>n+[...boxesM.hero,...boxesM.media,...(boxesM.card?[boxesM.card]:[])].reduce((m,z)=>m+hitM(g,z),0),0);
+          assert.equal(boxesM.guide.length,0,tag+' 회원 첫 방문 안내 상자 0개');
+          assert.equal(guideOverlap,0,tag+' 회원 첫 방문 안내 겹침');
+          if(width===1440&&await page.locator('#account-avatar').isVisible()){
+            await page.locator('#account-avatar').click();
+            // 계정 창은 누른 뒤 한 박자에 열린다(#1923 54번 같은 연쇄를 막으려 열림을 기다린다).
+            await page.locator('#account-popover #account-feedback').waitFor({state:'visible',timeout:5000});
+            assert.equal(await page.locator('#account-popover #account-feedback').isVisible(),true,tag+' account feedback menu');
+          }else{
+            await page.locator('#mobile-more').click();
+            assert.equal(await page.locator('#header-overflow').getByRole('menuitem',{name:'의견 보내기'}).count(),1,tag+' mobile feedback menu');
+          }
+          continue;
+        }
+        await guide.waitFor({state:'visible',timeout:15000});
+        const message=await guide.locator('.lt-first-guide-copy').textContent();
+        assert.equal(message,'좋아하는 무대를 담고 → 트리로 묶어 → 책·지도로 다시 보세요',tag);
+        // #2174: 떠 있던 의견 단추는 두 폭 모두 없다. 아래 줄 의견 링크는 넓은 화면(☰ 숨김)에서만 보인다.
+        const feedbackLink=page.locator('#feedback-link');
+        assert.equal(await feedbackLink.isVisible(),width===1440,tag+' bottom feedback link '+(width===1440?'shown':'hidden'));
+        // #2174: 바로 위에 같은 두 단추가 크게 있어, 안내에는 문장과 '닫기'만 둔다.
+        const guideButtons=await guide.locator('button').evaluateAll(es=>es.map(e=>{const r=e.getBoundingClientRect();return{text:e.textContent.trim(),w:r.width,h:r.height,font:parseFloat(getComputedStyle(e).fontSize)}}));
+        assert.deepEqual(guideButtons.map(b=>b.text),['닫기'],tag+' 안내 단추는 닫기 하나');
+        assert.ok(guideButtons[0].w>=44&&guideButtons[0].h>=44,tag+' 닫기 누름 영역 '+JSON.stringify(guideButtons[0]));
+        assert.ok(guideButtons[0].font>=13,tag+' 닫기 글자 13px 이상 '+guideButtons[0].font);
+        // #2174: 첫 방문 안내가 뜨는 처음 온 손님에게는 새 소식 카드를 띄우지 않는다(회원은 그대로).
+        assert.equal(await page.locator('#updates-card').isVisible(),member,tag+' first visit news card '+(member?'kept':'hidden'));
+        const centerBox=await frame.evaluate(()=>{const c=document.querySelector('#orbit').shadowRoot.querySelector('.center'),r=c.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height}});
+        const guideBox=await frame.evaluate(()=>{const g=document.querySelector('#orbit').shadowRoot.querySelector('#lt-first-home-guide'),fr=frameElement.getBoundingClientRect(),b=g.getBoundingClientRect();return{l:b.left+fr.left,t:b.top+fr.top,r:b.right+fr.left,b:b.bottom+fr.top}});
+        const boxes=await page.evaluate(()=>{
+          const rect=e=>{if(!e||!e.getClientRects().length)return null;const b=e.getBoundingClientRect();return{l:b.left,t:b.top,r:b.right,b:b.bottom}};
+          const f=document.getElementById('view'),sr=f?.contentDocument?.querySelector('#orbit')?.shadowRoot,fr=f.getBoundingClientRect();
+          const inFrame=sel=>[...(sr?.querySelectorAll(sel)||[])].filter(e=>e.getClientRects().length).map(e=>{const b=e.getBoundingClientRect();return{l:b.left+fr.left,t:b.top+fr.top,r:b.right+fr.left,b:b.bottom+fr.top}});
+          return {hero:inFrame('.center .actions button, .app button.subtleBtn'),media:inFrame('.card.video,.recent-card,.recent-media'),links:rect(document.querySelector('.home-links')),card:rect(document.getElementById('updates-card'))};
+        });
+        const hit=(a,z)=>Math.max(0,Math.min(a.r,z.r)-Math.max(a.l,z.l))*Math.max(0,Math.min(a.b,z.b)-Math.max(a.t,z.t));
+        // 처음 온 손님(회원이 아닌 방문)은 첫 화면 상자 어느 것과도 겹치지 않아야 한다.
+        // 회원 첫 화면은 390에서 단추 줄이 화면 아래끝 y=691까지 내려와 안내와 겹치는데, 이번 변경 전에도 같던 자리라 값만 적고 둔다.
+        const zeroFor=member?['media','links','card']:['hero','media','links','card'];
+        const groups={hero:boxes.hero,media:boxes.media,links:boxes.links?[boxes.links]:[],card:boxes.card?[boxes.card]:[]};
+        const overlaps=Object.fromEntries(Object.entries(groups).map(([name,list])=>[name,list.reduce((n,z)=>n+hit(guideBox,z),0)]));
+        console.log('GUIDE_BOXES',tag,JSON.stringify({guide:guideBox,overlaps}));
+        for (const name of zeroFor) {
+          assert.equal(overlaps[name],0,tag+' 안내가 '+name+'과 겹치지 않는다 '+JSON.stringify({guide:guideBox,boxes:groups[name]}));
+        }
+        const first={center:centerBox};
+        if(member&&width===1440&&await page.locator('#account-avatar').isVisible()){
+          await page.locator('#account-avatar').click();
+          assert.equal(await page.locator('#account-popover #account-feedback').isVisible(),true,tag+' account feedback menu');
+        }else if(width===1440){
+          await feedbackLink.click();
+          await page.waitForSelector('#feedback-panel[open]',{timeout:15000});
+          assert.equal(await page.locator('#feedback-panel').isVisible(),true,tag+' bottom link opens feedback panel');
+          await page.locator('#feedback-panel').getByRole('button',{name:'의견 창 닫기'}).click();
+          await page.waitForFunction(()=>!document.getElementById('feedback-panel')?.open);
+        }else{
+          await page.locator('#mobile-more').click();
+          assert.equal(await page.locator('#header-overflow').getByRole('menuitem',{name:'의견 보내기'}).count(),1,tag+' guest and mobile menu');
+        }
+        const menusClosed=await page.evaluate(()=>{
+          const mobile=document.getElementById('header-overflow');
+          const account=document.getElementById('account-popover');
+          if(!mobile?.hidden)document.getElementById('mobile-more')?.click();
+          if(!account?.hidden)document.getElementById('account-avatar')?.click();
+          return !!mobile?.hidden && !!account?.hidden;
+        });
+        assert.equal(menusClosed,true,tag+' menu closes before content interaction');
+        await guide.getByRole('button',{name:'닫기'}).click();
+        assert.equal(await guide.isVisible(),false,tag+' close');
+        // 닫은 뒤에도 그 방문에서는 카드를 띄우지 않는다(회원은 그대로).
+        assert.equal(await page.locator('#updates-card').isVisible(),member,tag+' after closing news card '+(member?'kept':'hidden'));
+        const after=await frame.evaluate(()=>{
+          const r=document.querySelector('#orbit').shadowRoot.querySelector('.center').getBoundingClientRect();
+          return {x:r.x,y:r.y,w:r.width,h:r.height};
+        });
+        for(const key of ['x','y','w','h'])assert.ok(Math.abs(first.center[key]-after[key])<1,tag+' no layout movement '+key);
+        assert.equal(await frame.evaluate(()=>localStorage.getItem('lt41.homeFirstGuide.261205')),'1',tag+' stored once');
+        await page.reload({waitUntil:'domcontentloaded'});
+        await page.frameLocator('#view').locator('.center .actions').waitFor({state:'visible',timeout:15000});
+        assert.equal(await page.frameLocator('#view').locator('#lt-first-home-guide').count(),0,tag+' no second appearance');
+        // 다음 방문부터는 기존 규칙대로 카드가 뜬다 — 처음 온 손님도 안내가 지난 뒤에는 다시 본다.
+        // (회원은 첫 화면에서 이미 카드를 띄워 오늘 본 날짜를 적었으므로 같은 날 다시 띄우지 않는 것이 기존 규칙이다.)
+        if(!member){
+          await page.locator('#updates-card').waitFor({state:'visible',timeout:12000});
+          assert.equal(await page.locator('#updates-card').isVisible(),true,tag+' next visit news card back');
+        }
+      }finally{await close952(one)}
+    }
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
+});
+
+test('#2176 처음 온 손님 출렁임 없음 — 안내는 첫 그림에 이미 있다', {
+  skip: REQUIRE952 ? false : skip952, timeout: 180000
+}, async () => {
+  if (skip952) assert.fail(skip952);
+  const PROBE = `(() => {
+    window.__ltProbe = { samples: [], fonts: false };
+    // #2176: CI 리눅스에는 메트릭 보정 폴백이 없어 웹폰트가 바뀔 때 중심 높이가 1.4px까지 달라진다.
+    // 안내가 늦게 뜨는 출렁임과 섞이지 않도록, 글꼴이 자리 잡은 뒤의 표본만 높이 흔들림으로 잰다.
+    try {
+      document.fonts.ready.then(() => {
+        requestAnimationFrame(() => { window.__ltProbe.fonts = true; });
+      });
+    } catch {}
+    const tick = () => {
+      try {
+        const host = document.getElementById('orbit');
+        const root = host && host.shadowRoot;
+        if (root) {
+          const center = root.querySelector('.center');
+          const btn = root.querySelector('.center .actions [data-do]');
+          const r = btn && btn.getBoundingClientRect();
+          window.__ltProbe.samples.push({
+            h: center ? center.getBoundingClientRect().height : null,
+            y: r && (r.width || r.height) ? r.y : null,
+            guide: !!root.querySelector('#lt-first-home-guide'),
+            fonts: window.__ltProbe.fonts
+          });
+        }
+      } catch {}
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  })();`;
+  const browser = await chromium952.launch({headless:true});
+  const server = await serve({}, {});
+  try {
+    for (const width of [390,1440]) {
+      let h;
+      try {
+        h = await boot952(browser, {
+          width, member: false, server,
+          initStorage: {'lt41.theme':'night'},
+          initScript: PROBE,
+          // #2176: 늦은 응답 조건 — 예시 묶음을 1초 늦춰 안내가 늦게 뜨면 그 사이의 그림이 잡히게 한다.
+          // 웹 글꼴도 900ms 늦춘다 — CI(리눅스)에서 글꼴이 늦게 붙던 조건을 로컬에서도 상시 본다.
+          routes: {
+            'assets/example': async (route) => { await new Promise(r => setTimeout(r, 1000)); return route.continue(); },
+            '\\.(woff2?|ttf|otf)(\\?.*)?$': async (route) => { await new Promise(r => setTimeout(r, 900)); return route.continue(); }
+          }
+        });
+      } catch (error) {
+        throw new Error(width + 'px 손님 첫 화면 띄우기 실패: ' + ((error && error.stack) || error));
+      }
+      try {
+        await h.page.waitForTimeout(500);
+        const probe = await h.frame.evaluate(() => window.__ltProbe || { samples: [] });
+        assert.ok(probe.samples.length >= 5, `${width}px: 첫 그림 표본 ${probe.samples.length}개`);
+        const early = probe.samples.filter(s => !s.guide);
+        assert.equal(early.length, 0, `${width}px: 안내 없이 그려진 표본 ${early.length}건`);
+        const ys = probe.samples.map(s => s.y).filter(v => v != null);
+        assert.ok(ys.length > 0, `${width}px: '+ 첫 순간 추가' 단추 자리를 잰다`);
+        assert.ok(Math.max(...ys) - Math.min(...ys) <= 1, `${width}px: '+ 첫 순간 추가' 단추가 움직였다(${Math.min(...ys)}→${Math.max(...ys)})`);
+        // 웹폰트 교체(안내와 무관)로 잠깐 달라지는 높이는 빼고, 글꼴이 자리 잡은 뒤 중심 높이가 그대로인지 잰다.
+        await h.frame.waitForFunction(() => window.__ltProbe && window.__ltProbe.fonts, null, { timeout: 8000 }).catch(() => {});
+        await h.page.waitForTimeout(250);
+        const settled = await h.frame.evaluate(() => window.__ltProbe || { samples: [] });
+        const hs = settled.samples.filter(s => s.fonts && s.h != null).map(s => s.h);
+        assert.ok(hs.length >= 2, `${width}px: 글꼴이 자리 잡은 뒤 표본 ${hs.length}개`);
+        assert.ok(Math.max(...hs) - Math.min(...hs) <= 1, `${width}px: 중심 높이가 흔들렸다(${Math.min(...hs)}→${Math.max(...hs)})`);
+      } finally { await close952(h); }
+    }
+  } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});
+
+// #2174: 첫 방문 안내가 뜬 뒤 안내 칸 안의 '닫기'와 첫 화면 주요 단추가 움직이지 않는지 매 프레임 잰다(글꼴이 바뀌며 문장 줄 수가 달라지던 자리).
+test('#2174 첫 방문 안내가 뜬 뒤 안내 단추와 주요 단추가 움직이지 않는다, 390·1440 밤·정원', {
+  skip: REQUIRE952 ? false : skip952, timeout: 180000
+}, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({headless:true});
+  const server = await serve();
+  const sampler = () => {
+    window.__guideRows = [];
+    window.__guideFonts = false;
+    try {
+      document.fonts.ready.then(() => {
+        requestAnimationFrame(() => { window.__guideFonts = true; });
+      });
+    } catch {}
+    const tick = () => {
+      try {
+        const sr = document.querySelector('#orbit')?.shadowRoot;
+        if (sr && window.__guideRows.length < 400) {
+          const g = sr.querySelector('#lt-first-home-guide');
+          const close = g?.querySelector('button');
+          const hero = sr.querySelector('.center .actions button');
+          const top = (e) => (e ? Math.round(e.getBoundingClientRect().top * 10) / 10 : null);
+          const row = { guide: !!g, close: top(close), hero: top(hero), fonts: !!window.__guideFonts };
+          const last = window.__guideRows[window.__guideRows.length - 1];
+          if (!last || JSON.stringify(last) !== JSON.stringify(row)) window.__guideRows.push(row);
+        }
+      } catch {}
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  };
+  try {
+    for (const width of [390,1440]) for (const theme of ['night','garden']) {
+      const tag = width+' '+theme+' 처음 온 손님';
+      const one = await boot952(browser, {
+        width,member:false,server,
+        initStorage:{'lt41.theme':theme},
+        initScript:sampler,
+        // #2174: 웹 글꼴도 900ms 늦춘다 — CI(리눅스)에서 글꼴이 늦게 붙던 조건을 로컬에서도 상시 본다.
+        routes:{
+          '^/api/account$':route=>route.fulfill({status:401,json:{ok:false}}),
+          '\\.(woff2?|ttf|otf)(\\?.*)?$':async route=>{await new Promise(r=>setTimeout(r,900));return route.continue();}
+        }
+      });
+      try {
+        const {page,frame}=one;
+        await frame.locator('#lt-first-home-guide').waitFor({state:'visible',timeout:15000});
+        // 웹폰트 교체로 중심 무리가 잠깐 밀리는 것은 안내가 만든 움직임이 아니므로,
+        // 글꼴이 자리 잡은 뒤의 기록만 단추 움직임으로 잰다.
+        await frame.waitForFunction(() => window.__guideFonts, null, { timeout: 8000 }).catch(() => {});
+        await page.waitForTimeout(600);
+        const rows=(await frame.evaluate(()=>window.__guideRows)).filter(r=>r.guide&&r.fonts);
+        assert.ok(rows.length>0,tag+' 안내가 뜨고 글꼴이 자리 잡은 뒤 기록이 있다');
+        const spread=key=>{const v=rows.map(r=>r[key]).filter(x=>x!==null);return Math.max(...v)-Math.min(...v)};
+        assert.ok(spread('close')<=0.5,tag+' 안내 닫기 단추가 움직이지 않는다 '+JSON.stringify(rows));
+        assert.ok(spread('hero')<=0.5,tag+' 주요 단추가 움직이지 않는다 '+JSON.stringify(rows));
+      }finally{await close952(one)}
+    }
+  }finally{await browser.close();await new Promise(resolve=>server.close(resolve))}
+});
+
 test('#2122 공개 트리 수를 받기 전에는 0을 표시하지 않고 숫자 줄 위치를 유지한다', { skip: REQUIRE952 ? false : skip952, timeout: 120000 }, async () => {
   if (skip952) assert.fail(skip952);
   const browser = await chromium952.launch({headless: true});
@@ -3063,6 +3325,194 @@ test('#2122 공개 트리 수를 받기 전에는 0을 표시하지 않고 숫�
   } finally {
     releaseShares?.();
     if (h) await close952(h);
+    await browser.close();
+  }
+});
+
+// #2231: 첫 화면 '순간 목록' 창 — 칩을 바꿔도 창 x·y·폭·높이가 그대로이고, 목록만 창 안에서 스크롤한다.
+// 0개 트리면 가운데 안내와 '+ 순간 추가'(44px)를 보인다. 1440·390 × 밤·정원.
+function listFixture2231() {
+  const tree = (subject, count) => {
+    const input = i => ({ subject, title: '순간 ' + (i + 1), date: '2026-11-' + String((i % 28) + 1).padStart(2, '0'), emotion: '설렘', note: '화면 확인용 가짜 기록', url: '' });
+    const clock = i => '2026-11-' + String((i % 28) + 1).padStart(2, '0') + 'T00:00:00.000Z';
+    let t = createTree(input(0), '2026-11-01T00:00:00.000Z');
+    for (let i = 1; i < count; i++) t = addMoment(t, input(i), t.moments[0].id, clock(i));
+    return t;
+  };
+  const big = tree('큰 트리', 72), four = tree('네 개', 4), one = tree('한 개', 1);
+  let empty = createTree({ subject: '빈 트리', title: '빈 트리', date: '2026-11-01', emotion: '설렘', note: '', url: '' }, '2026-11-01T00:00:00.000Z');
+  empty = { ...empty, moments: [], edges: [] };
+  return { revision: 1, state: { version: 1, trees: [big, four, one, empty], prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: '2026-11-20T00:00:00.000Z' };
+}
+
+test('#2231 순간 목록 창: 칩을 바꿔도 창 rect 그대로·목록만 안쪽 스크롤·0개는 가운데 안내(1440·390 × 밤·정원)', { skip: REQUIRE952 ? false : skip952, timeout: 300000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  const workspace = listFixture2231();
+  const names = ['전체', '빈 트리', '한 개', '네 개', '큰 트리'];
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+      const tag = `${width}/${theme}`;
+      let h = null;
+      try {
+        h = await boot952(browser, {
+          member: true, width, height, touch: width === 390,
+          initStorage: { 'lt41.theme': theme },
+          routes: { '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }) }
+        });
+        const frame = h.frame;
+        await frame.evaluate(() => {
+          const trigger = document.getElementById('orbit').shadowRoot.querySelector('[data-do=moments],[data-do=index]');
+          trigger.focus();
+          trigger.click();
+        });
+        await frame.locator('dialog[open] .index-list').waitFor({ state: 'visible', timeout: 8000 });
+        await h.page.waitForTimeout(300);
+        const labels = await frame.evaluate(() => [...document.getElementById('orbit').shadowRoot.querySelectorAll('dialog[open] .indexFilter')].map(b => b.textContent.trim()));
+        const rows = [];
+        for (const name of names) {
+          const idx = labels.indexOf(name);
+          assert.ok(idx >= 0, `${tag}: '${name}' 칩이 있다(${labels.join('·')})`);
+          if (name !== '전체') {
+            await frame.evaluate(i => document.getElementById('orbit').shadowRoot.querySelectorAll('dialog[open] .indexFilter')[i].click(), idx);
+            await h.page.waitForTimeout(320);
+          }
+          rows.push({ name, ...(await frame.evaluate(() => {
+            const sr = document.getElementById('orbit').shadowRoot;
+            const dialog = sr.querySelector('dialog[open]'), list = dialog.querySelector('.index-list');
+            const h2 = list.querySelector('h2'), chips = list.querySelector('.index-filters'), sticky = list.querySelector('.index-sticky');
+            const rect = dialog.getBoundingClientRect();
+            const boxOf = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+            const before = { h2: h2.getBoundingClientRect().top, chips: chips ? chips.getBoundingClientRect().top : null };
+            list.scrollTop = 240;
+            const after = { h2: h2.getBoundingClientRect().top, chips: chips ? chips.getBoundingClientRect().top : null, scroll: Math.round(list.scrollTop) };
+            list.scrollTop = 0;
+            const emptyState = list.querySelector('.index-empty-state');
+            const add = list.querySelector('.indexEmptyAdd');
+            const cardEls = [...list.querySelectorAll('[data-lt-moment-row]')].filter(el => el.getBoundingClientRect().height > 0).slice(0, 4);
+            const cards = cardEls.map(el => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top * 10) / 10, h: Math.round(r.height * 10) / 10 }; });
+            const chipsBottom = chips ? Math.round(chips.getBoundingClientRect().bottom * 10) / 10 : null;
+            const sr2 = { width: getComputedStyle(list).scrollbarWidth, color: getComputedStyle(list).scrollbarColor };
+            return {
+              rect: { x: rect.left, y: rect.top, w: rect.width, h: rect.height },
+              stickyBox: sticky ? boxOf(sticky) : null,
+              title: h2.textContent.trim(),
+              rowCount: list.querySelectorAll('[data-lt-moment-row]').length,
+              maxScroll: list.scrollHeight - list.clientHeight,
+              before, after,
+              dialogRadiusClip: getComputedStyle(dialog).overflow !== 'visible' && getComputedStyle(list).overflowY === 'auto',
+              scrollbar: sr2,
+              empty: emptyState ? { text: emptyState.textContent.trim(), box: boxOf(emptyState) } : null,
+              add: add ? { text: add.textContent.trim(), box: boxOf(add), visible: add.getBoundingClientRect().width > 0 } : null,
+              cards, chipsBottom,
+              listBox: boxOf(list),
+              contentBottom: boxOf(list).y + boxOf(list).h - parseFloat(getComputedStyle(list).paddingBottom),
+              rowGap: parseFloat(getComputedStyle(list).rowGap) || 0,
+            };
+          })) });
+        }
+        const first = rows[0].rect;
+        for (const row of rows) {
+          for (const k of ['x', 'y', 'w', 'h']) assert.ok(Math.abs(row.rect[k] - first[k]) <= 1, `${tag}: '${row.name}' 창 ${k} ${row.rect[k]} (처음 ${first[k]})`);
+          assert.ok(row.scrollbar.width === 'thin', `${tag}: 스크롤바 가늘게(${row.scrollbar.width})`);
+          assert.match(row.scrollbar.color, /rgba?\(/, `${tag}: 스크롤바 테마 색(${row.scrollbar.color})`);
+        }
+        const big = rows.find(r => r.name === '큰 트리');
+        assert.ok(big.maxScroll > 0 && big.after.scroll > 0, `${tag}: 큰 목록이 창 안에서 스크롤된다(${big.maxScroll})`);
+        assert.ok(Math.abs(big.after.h2 - big.before.h2) <= 1 && Math.abs(big.after.chips - big.before.chips) <= 1, `${tag}: 스크롤 중 제목·칩 줄 top 그대로(${JSON.stringify(big.before)} → ${JSON.stringify(big.after)})`);
+        assert.equal(big.dialogRadiusClip, true, `${tag}: 목록 스크롤은 창 안쪽(둥근 모서리 밖으로 나가지 않는다)`);
+        // #2231 후속: 목록 칸은 위에서부터 쌓인다 — 1개 카드도 전체·4개와 같은 높이고, 칩 줄 바로 아래에서 시작한다.
+        const baseCardH = rows.find(r => r.name === '전체')?.cards[0]?.h;
+        for (const row of rows.filter(r => r.cards.length)) {
+          const hs = row.cards.map(c => c.h);
+          assert.ok(Math.max(...hs) - Math.min(...hs) <= 1, `${tag}: '${row.name}' 카드 높이 같음(${hs.join('·')})`);
+          assert.ok(Math.abs(row.cards[0].h - baseCardH) <= 1, `${tag}: '${row.name}' 첫 카드 높이 ${row.cards[0].h}(전체 ${baseCardH})`);
+          assert.ok(row.chipsBottom !== null && row.cards[0].top - row.chipsBottom <= 16, `${tag}: '${row.name}' 첫 카드 top이 칩 줄 바로 아래(${row.cards[0].top - row.chipsBottom}px)`);
+        }
+        const empty = rows.find(r => r.name === '빈 트리');
+        assert.equal(empty.rowCount, 0, `${tag}: 0개 트리 행 0`);
+        assert.ok(empty.empty && empty.empty.text.includes('이 트리에 아직 순간이 없어요'), `${tag}: 0개 안내(${empty.empty?.text})`);
+        assert.ok(empty.add && empty.add.visible, `${tag}: + 순간 추가가 보인다`);
+        assert.equal(empty.add.text, '+ 순간 추가', `${tag}: 추가 단추 글자`);
+        assert.ok(empty.add.box.h >= 44, `${tag}: 추가 단추 누름 높이 ${empty.add.box.h}`);
+        const emptyCenter = { x: empty.empty.box.x + empty.empty.box.w / 2, y: empty.empty.box.y + empty.empty.box.h / 2 };
+        assert.ok(Math.abs(emptyCenter.x - (empty.rect.x + empty.rect.w / 2)) <= 2, `${tag}: 0개 안내 가로 가운데`);
+        const stickyBottom = empty.stickyBox ? empty.stickyBox.y + empty.stickyBox.h : empty.rect.y;
+        const remainingCenter = (stickyBottom + empty.rowGap + empty.contentBottom) / 2;
+        assert.ok(Math.abs(emptyCenter.y - remainingCenter) <= 3, `${tag}: 0개 안내 세로 가운데(${emptyCenter.y} vs ${remainingCenter})`);
+      } finally {
+        if (h) await close952(h);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+// #2232: 첫 화면에서 '서재'로 갈 때 — 가기 전 첫 화면이 밀리지 않고(0±1px), 도착 효과가 끝난 뒤 서재 내용도 움직이지 않는다.
+test('#2232 서재로 갈 때 흔들림 0: 가기 전 hero·scrollY 고정, 도착 효과 뒤 서재 판·최근 순간 줄·도구줄 고정(1440·390 × 밤·정원)', { skip: REQUIRE952 ? false : skip952, timeout: 300000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+      const tag = `${width}/${theme}`;
+      let h = null;
+      try {
+        h = await boot952(browser, { member: true, width, height, touch: width === 390, motion: 'no-preference', initStorage: { 'lt41.theme': theme } });
+        const frame = h.frame;
+        await h.page.evaluate(() => {
+          window.__rec2232 = []; window.__cls2232 = 0; window.__clsList2232 = [];
+          try {
+            new PerformanceObserver(list => { for (const e of list.getEntries()) if (!e.hadRecentInput) { window.__cls2232 += e.value; window.__clsList2232.push({ v: +e.value.toFixed(4), t: Math.round(e.startTime) }); } }).observe({ type: 'layout-shift', buffered: true });
+          } catch {}
+          const t0 = performance.now();
+          const rectOf = (doc, sel) => { try { const el = doc.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.top * 10) / 10, Math.round(r.height * 10) / 10]; } catch { return null; } };
+          const sample = () => {
+            const view = document.getElementById('view');
+            let home = null, shelf = null;
+            try { const sr = view.contentWindow.document.getElementById('orbit')?.shadowRoot; home = sr ? rectOf(sr, '.center') : null; } catch {}
+            try { const d = view.contentWindow.document; shelf = { screen: rectOf(d, '.shelf-screen'), resume: rectOf(d, '.resume-strip'), tool: rectOf(d, '.lt-screen-toolbar'), board: rectOf(d, '.shelf-viewport') }; } catch {}
+            window.__rec2232.push({
+              t: Math.round(performance.now() - t0), scrollY: window.scrollY,
+              arrive: document.getElementById('view')?.className.includes('lt-arrive'),
+              stage: rectOf(document, '#stage'), header: rectOf(document, '.app-header'), home, shelf,
+            });
+            if (performance.now() - t0 < 2200) requestAnimationFrame(sample);
+          };
+          requestAnimationFrame(sample);
+        });
+        await frame.locator('[data-do=trees]').first().click();
+        await h.page.waitForTimeout(2500);
+        const state = await h.page.evaluate(() => ({ rec: window.__rec2232, cls: window.__cls2232, close: window.__clsList2232 }));
+        const shown = state.rec.filter(r => r.home);
+        assert.ok(shown.length >= 2, `${tag}: 첫 화면이 보이는 표본 ${shown.length}`);
+        const heroTops = shown.map(r => r.home[0]);
+        assert.ok(Math.max(...heroTops) - Math.min(...heroTops) <= 1, `${tag}: 가기 전 첫 화면 hero top 변화 ${Math.max(...heroTops) - Math.min(...heroTops)}px(${heroTops.join('·')})`);
+        assert.ok(state.rec.every(r => Math.abs(r.scrollY) <= 1), `${tag}: window.scrollY 0`);
+        const shellTop = r => [r.stage?.[0], r.header?.[0]];
+        const stageTops = state.rec.map(r => shellTop(r)[0]);
+        const headerTops = state.rec.map(r => shellTop(r)[1]);
+        assert.ok(Math.max(...stageTops) - Math.min(...stageTops) <= 1, `${tag}: #stage top 고정(${Math.min(...stageTops)}~${Math.max(...stageTops)})`);
+        assert.ok(Math.max(...headerTops) - Math.min(...headerTops) <= 1, `${tag}: 머리줄 top 고정`);
+        const shelfRows = state.rec.filter(r => r.shelf && r.shelf.screen);
+        assert.ok(shelfRows.length >= 2, `${tag}: 서재 표본 ${shelfRows.length}`);
+        const firstShown = shelfRows[0], lastShown = shelfRows[shelfRows.length - 1];
+        for (const key of ['screen', 'resume', 'tool', 'board']) {
+          assert.ok(Math.abs(lastShown.shelf[key][0] - firstShown.shelf[key][0]) <= 1, `${tag}: 서재 ${key} top 도착 뒤 고정(${firstShown.shelf[key][0]} → ${lastShown.shelf[key][0]})`);
+          assert.ok(Math.abs(lastShown.shelf[key][1] - firstShown.shelf[key][1]) <= 1, `${tag}: 서재 ${key} 높이 고정`);
+        }
+        // lt-arrive(0.28s)가 끝난 뒤(첫 서재 표본 + 420ms 이후)에도 서재 내용이 같은 자리다.
+        const settledRow = shelfRows.find(r => r.t - firstShown.t >= 420);
+        assert.ok(settledRow, `${tag}: 도착 효과가 끝난 표본이 있다`);
+        for (const key of ['screen', 'resume', 'tool', 'board']) {
+          assert.ok(Math.abs(lastShown.shelf[key][0] - settledRow.shelf[key][0]) <= 1, `${tag}: 효과 끝 뒤 서재 ${key} top 고정(${settledRow.shelf[key][0]} → ${lastShown.shelf[key][0]})`);
+        }
+        assert.ok(state.cls <= 0.01, `${tag}: 서재 첫 그림 CLS ${state.cls.toFixed(4)}(0.01 이하) ${JSON.stringify(state.close)}`);
+      } finally {
+        if (h) await close952(h);
+      }
+    }
+  } finally {
     await browser.close();
   }
 });
