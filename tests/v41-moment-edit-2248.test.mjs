@@ -16,13 +16,11 @@ test('#2248 순간 고치기(감정·한마디) 저장 직후 책과 서버 상�
     const { ctx, page, tree } = await openShellState(browser, base, { kind: 'member', screen: 'book', width: 1440, height: 900 });
     const doc = { version: 1, trees: [tree], prefs: {} };
     let revision = 1;
-    let putCount = 0;
     await ctx.route('**/api/workspace**', async route => {
       const req = route.request();
       if (req.method() === 'GET') {
         return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision, state: doc, subject: 'shell-states-member', writeSubjectBound: true, savedAt: '2026-12-03T00:00:00.000Z' }) });
       }
-      putCount += 1;
       const body = JSON.parse(req.postData() || '{}');
       if (body.state) { doc.trees = body.state.trees; doc.prefs = body.state.prefs; }
       revision += 1;
@@ -43,6 +41,7 @@ test('#2248 순간 고치기(감정·한마디) 저장 직후 책과 서버 상�
     // 한마디와 감정을 바꾸고 저장한다.
     await page.fill('#moment-form textarea[name="note"]', EDITED_NOTE);
     await page.click(`#emotion-chips [data-emotion="${EDITED_EMOTION}"]`);
+    const saveResponse = page.waitForResponse(r => r.url().includes("/api/workspace") && r.request().method() !== "GET", { timeout: 15000 });
     await page.click('#moment-form button[type="submit"]');
 
     // 모델·서버 상태에 바로 반영되어야 한다.
@@ -50,8 +49,7 @@ test('#2248 순간 고치기(감정·한마디) 저장 직후 책과 서버 상�
       const m = window.LT41?.trees?.[0]?.moments?.find(x => x.id === id);
       return m && m.note === note && m.emotion === emotion;
     }, { id: momentId, note: EDITED_NOTE, emotion: EDITED_EMOTION }, { timeout: 15000 });
-    for (let i = 0; i < 50 && putCount === 0; i += 1) await page.waitForTimeout(100);
-    assert.ok(putCount > 0, '고친 값이 서버 저장 요청으로 나가야 합니다.');
+    await saveResponse;
     const saved = doc.trees[0].moments.find(x => x.id === momentId);
     assert.equal(saved?.note, EDITED_NOTE, '서버 상태의 한마디가 고친 값이어야 합니다.');
     assert.equal(saved?.emotion, EDITED_EMOTION, '서버 상태의 감정이 고친 값이어야 합니다.');
