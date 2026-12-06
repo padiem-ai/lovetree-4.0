@@ -66,7 +66,7 @@ test('실행(390): 머리줄은 접어 한 줄로 남고, 더보기 메뉴에 �
     }));
     assert.deepEqual(
       menu.items,
-      ['내 계정', '내 의견', '오늘 사용 일지', '도움말', '첫 화면', '둘러보기', '서재', '트리', '보드', '책', '지도', '＋ 순간 추가', '내 소식', '새 소식', '공지', '의견 보내기', '시험 보기 꺼짐 · 켜기', '개인정보 처리방침', '이용약관', '로그아웃'],
+      ['내 계정', '첫 화면', '둘러보기', '서재', '트리', '보드', '책', '지도', '＋ 순간 추가', '내 소식', '내 의견', '의견 보내기', '오늘 사용 일지', '새 소식', '공지', '도움말', '개인정보 처리방침', '이용약관', '로그아웃'],
       '접기 메뉴도 맨 위 메뉴와 같은 구조·순서다(#380 2번, 261117 서재 첫 자리)'
     );
     assert.equal(menu.current, '첫 화면', '지금 보는 화면 항목에 aria-current가 있다(#458)');
@@ -141,15 +141,17 @@ test('#1942 32번 1440: 머리줄과 계정 메뉴에 같은 탭을 보이지 �
         const items = await menu.getByRole('menuitem').allInnerTexts();
         assert.deepEqual(items.map(item => item.trim()).filter(t => header.includes(t)), [], '1440: 계정 메뉴에 머리줄과 같은 탭 0개');
         assert.equal(await menu.getByRole('menuitem', { name: '공지', exact: true }).count(), 1);
-        assert.equal(await menu.getByRole('menuitem', { name: '첫 화면', exact: true }).count(), 1);
+        assert.equal(await menu.getByRole('menuitem', { name: '첫 화면으로', exact: true }).count(), 1);
         // 메뉴가 한 열을 다 채워 항목 옆에 빈 칸이 없다.
         const fit = await menu.evaluate(el => {
           const style = getComputedStyle(el);
           const inner = el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
           const items = [...el.querySelectorAll('[role=menuitem]')].filter(item => item.getClientRects().length);
-          return { inner: Math.round(inner), items: items.map(item => Math.round(item.getBoundingClientRect().width)) };
+          return { inner: Math.round(inner), items: items.map(item => ({ w: Math.round(item.getBoundingClientRect().width), policy: !!item.closest('.account-menu-policy') })) };
         });
-        assert.ok(fit.items.length >= 2 && fit.items.every(width => width >= fit.inner - 1), JSON.stringify(fit));
+        // #2229: 약관 둘은 맨 아래 작은 글씨 한 줄이라 다른 줄과 폭이 다르다 — 나머지 줄은 한 열을 다 채운다.
+        assert.ok(fit.items.length >= 2 && fit.items.filter(item => !item.policy).every(item => item.w >= fit.inner - 1), JSON.stringify(fit));
+        assert.ok(fit.items.some(item => item.policy), JSON.stringify(fit));
         await menu.getByRole('menuitem', { name: '공지', exact: true }).click();
         await notices.waitFor({ state: 'visible', timeout: 5000 });
         assert.ok(await menu.isHidden());
@@ -157,7 +159,7 @@ test('#1942 32번 1440: 머리줄과 계정 메뉴에 같은 탭을 보이지 �
         await notices.waitFor({ state: 'hidden', timeout: 5000 });
         await page.waitForFunction(() => document.activeElement?.id === 'account-avatar', null, { timeout: 5000 });
         await account.click();
-        await menu.getByRole('menuitem', { name: '첫 화면', exact: true }).click();
+        await menu.getByRole('menuitem', { name: '첫 화면으로', exact: true }).click();
         await page.waitForURL(url => url.hash === '#home', { timeout: 5000 });
         assert.ok(await menu.isHidden());
       } finally { await ctx.close(); }
@@ -302,6 +304,7 @@ test('#2078 7번 시험 보기 토글: 메뉴에 늘 있고 상태를 문구로 
       try {
         await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
         await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+        await ctx.route('**/api/account', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, admin: true, subject: '검사기계정' }) }));
         await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree952(1)] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
         const page = await ctx.newPage();
         // 넓은 화면 회원은 계정 메뉴(C)로, 휴드폰은 ☰로 연다(이슈 2078 6번 구조).
@@ -309,9 +312,11 @@ test('#2078 7번 시험 보기 토글: 메뉴에 늘 있고 상태를 문구로 
         const trigger = width === 1440 ? '#account-avatar' : '#mobile-more';
         const openMenu = async () => {
           await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+          await page.waitForFunction(() => { const el = document.getElementById('account-ops'); return !!el && !el.hidden; }, null, { timeout: 20000 });
           await page.waitForTimeout(300);
           await page.evaluate((id) => document.getElementById(id).click(), trigger.slice(1));
           await page.waitForFunction((id) => !document.getElementById(id)?.hidden, menuId, { timeout: 15000 });
+          await page.waitForFunction((sel) => { const el = document.querySelector(sel); return !!el && el.getClientRects().length > 0; }, `#${menuId} .lt-try-toggle`, { timeout: 20000 });
         };
         await page.goto(`${base}/v41/?account=1&try=cover-thumb,BAD_NAME#my/shelf`, { waitUntil: 'load' });
         await page.waitForFunction(() => !location.search.includes('try='), null, { timeout: 10000 });
@@ -356,15 +361,18 @@ test('#2117 시험 보기 토글: 저장이 없는 새 브라우저에서도 켜
         // 저장이 없는 새 브라우저: 테마만 심고 lt41.try·lt41.try.last 는 심지 않는다.
         await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
         await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+        await ctx.route('**/api/account', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, admin: true, subject: '검사기계정' }) }));
         await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree952(1)] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
         const page = await ctx.newPage();
         const menuId = width === 1440 ? 'account-popover' : 'header-overflow';
         const trigger = width === 1440 ? '#account-avatar' : '#mobile-more';
         const openMenu = async () => {
           await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+          await page.waitForFunction(() => { const el = document.getElementById('account-ops'); return !!el && !el.hidden; }, null, { timeout: 20000 });
           await page.waitForTimeout(300);
           await page.evaluate((id) => document.getElementById(id).click(), trigger.slice(1));
           await page.waitForFunction((id) => !document.getElementById(id)?.hidden, menuId, { timeout: 15000 });
+          await page.waitForFunction((sel) => { const el = document.querySelector(sel); return !!el && el.getClientRects().length > 0; }, `#${menuId} .lt-try-toggle`, { timeout: 20000 });
         };
         const trySelector = `#${menuId} .lt-try-toggle`;
         const tryText = () => page.evaluate((selector) => document.querySelector(selector)?.textContent.trim() || '', trySelector);
@@ -410,15 +418,18 @@ test('#2078 7번 시험 보기 토글: 꺼져 있어도 메뉴에 줄이 있다(
       try {
         await ctx.addInitScript(() => { try { localStorage.setItem('lt41.theme', 'night'); } catch {} });
         await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+        await ctx.route('**/api/account', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, admin: true, subject: '검사기계정' }) }));
         await ctx.route('**/api/workspace*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state: { version: 1, trees: [tree952(1)] }, subject: '검사기계정', writeSubjectBound: true, savedAt: '2026-11-16T09:00:00.000Z' }) }));
         const page = await ctx.newPage();
         const menuId = width === 1440 ? 'account-popover' : 'header-overflow';
         const trigger = width === 1440 ? '#account-avatar' : '#mobile-more';
         const openMenu = async () => {
           await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+          await page.waitForFunction(() => { const el = document.getElementById('account-ops'); return !!el && !el.hidden; }, null, { timeout: 20000 });
           await page.waitForTimeout(300);
           await page.evaluate((id) => document.getElementById(id).click(), trigger.slice(1));
           await page.waitForFunction((id) => !document.getElementById(id)?.hidden, menuId, { timeout: 15000 });
+          await page.waitForFunction((sel) => { const el = document.querySelector(sel); return !!el && el.getClientRects().length > 0; }, `#${menuId} .lt-try-toggle`, { timeout: 20000 });
         };
         await page.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
         await openMenu();

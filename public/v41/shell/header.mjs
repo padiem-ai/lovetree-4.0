@@ -380,7 +380,11 @@ async function openAccountMenu(via='keyboard'){
  function applyAccountRoles(){
   const owned=!!getMember()?.snapshot().owned;
   const j=$('account-journal');if(j)j.hidden=!owned;
-  const ops=$('account-ops');if(ops)ops.hidden=!(owned&&accountAdmin);
+  // #2229: 운영 묶음(제목·상자·두 줄)은 운영자 계정에만 보인다 — 일반 메뉴와 섞지 않는다.
+  const showOps=!!(owned&&accountAdmin);
+  const ops=$('account-ops');if(ops)ops.hidden=!showOps;
+  const opsGroup=$('account-group-ops');if(opsGroup)opsGroup.hidden=!showOps;
+  const opsItems=$('account-group-ops-items');if(opsItems)opsItems.hidden=!showOps;
  }
 async function loadAccountEmail(){emailTried=true;const answer=await accountApi.account().catch(()=>null);if(!answer?.ok){emailTried=false;return;}if(answer.email)accountEmail=answer.email;accountAdmin=answer.admin===true;adminTried=true;applyAccountRoles();renderAccount();}
 async function loadAccountAdmin(){adminTried=true;const answer=await accountApi.account().catch(()=>null);if(!answer?.ok){adminTried=false;return;}accountAdmin=answer.admin===true;applyAccountRoles();}
@@ -399,6 +403,8 @@ function paintAuthExpired(){
   const menuLogout=$('account-logout');if(menuLogout)menuLogout.hidden=true;
   const ops=$('account-settings-ops');if(ops)ops.hidden=true;
   const menuOps=$('account-ops');if(menuOps)menuOps.hidden=true;
+  const menuOpsGroup=$('account-group-ops');if(menuOpsGroup)menuOpsGroup.hidden=true;
+  const menuOpsItems=$('account-group-ops-items');if(menuOpsItems)menuOpsItems.hidden=true;
   const journal=$('account-journal');if(journal)journal.hidden=true;
   const entry=$('account-entry');if(entry){entry.hidden=false;entry.textContent='로그인';}
 }

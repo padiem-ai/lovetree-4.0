@@ -20,7 +20,7 @@ import { createMemoryPersonaKeyRepo } from '../server/testing/memory-persona-key
 import {
   createPersonaKeyService, createPersonaKeyHandler, createPersonaSessionAuth, withPersonaGuard, personaBlockedAction,
   PERSONA_SESSION_BLOCKED, PERSONA_SESSION_COOKIE, PERSONA_SESSION_TTL_SECONDS, PERSONA_KEY_FAILURE_LIMIT, PERSONA_KEY_FAILURE_WINDOW_MS,
-  PERSONA_KEY_LOGIN_PATH, PERSONA_KEY_ADMIN_PATH
+  PERSONA_KEY_LOGIN_PATH, PERSONA_KEY_ADMIN_PATH, PERSONA_STATUS_PATH
 } from '../server/persona-key.js';
 import { handlerForPath } from '../server/route-handler.mjs';
 import { ApiError } from '../server/errors.js';
@@ -319,9 +319,63 @@ test('⑤ 틀린 키를 반복해서 보내면 잠깐 막는다(성공한 로그
   assert.equal((await unknownSource(key)).status, 429);
 });
 
+test('#2247 GET /api/auth/status: 로그아웃·키 세션·일반 로그인 세션 세 모양을 200으로 답한다', async () => {
+  const { w, key, keyId } = await ready();
+  const status = (cookie) => w.dispatch({ method: 'GET', path: PERSONA_STATUS_PATH, headers: cookie ? { cookie } : {} });
+  // 로그아웃: 200 + authenticated false, 캐시 금지, 쿠키를 심지 않는다.
+  const guest = await status('');
+  assert.equal(guest.status, 200);
+  assert.deepEqual(guest.body, { authenticated: false });
+  assert.match(guest.headers['cache-control'], /no-store/);
+  assert.equal(guest.headers['set-cookie'], undefined);
+  // 키 세션: 200 + authenticated true + 그 세션을 만든 키 id. 키 원문·해시·이메일·계정 식별자는 없다.
+  const signed = await login(w, key);
+  const session = cookieFrom(signed);
+  const keyStatus = await status(session);
+  assert.equal(keyStatus.status, 200);
+  assert.deepEqual(keyStatus.body, { authenticated: true, persona_key_id: keyId });
+  assert.notEqual(keyStatus.body.persona_key_id, key, '키 원본이 아니라 키 id 다');
+  const keyText = JSON.stringify(keyStatus.body);
+  assert.equal(keyText.includes(key.slice(21)), false, '키의 비밀 부분이 응답에 없다');
+  assert.equal(keyText.includes(sha(key)), false, '키 해시가 응답에 없다');
+  assert.equal(keyText.includes(AI), false, '계정 식별자가 응답에 없다');
+  // 일반(비밀번호·메일) 로그인 세션: 200 + authenticated true, persona_key_id 는 없다.
+  const member = await status(memberCookie(MEMBER));
+  assert.equal(member.status, 200);
+  assert.deepEqual(member.body, { authenticated: true });
+  // 끊은 키의 세션은 다음 조회부터 로그아웃 모양이다.
+  await revokeKey(w, keyId);
+  assert.deepEqual((await status(session)).body, { authenticated: false });
+  // 메서드는 GET 만 받는다.
+  for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {
+    const refused = await w.dispatch({ method, path: PERSONA_STATUS_PATH, headers: json(), body: '{}' });
+    assert.equal(refused.status, 405, method);
+  }
+});
+
+test('#2247 상태 응답: 인증 신원의 이메일을 싣지 않고, 인증을 확인하지 못해도 200 로그아웃 모양이다', async () => {
+  const { w, keyId } = await ready();
+  const withEmail = createPersonaKeyHandler({
+    authenticate: async () => ({ productId: PRODUCT, subjectId: AI, personaKeyId: keyId, email: 'persona@test.dev' }),
+    service: w.service, admin: w.admin, productId: PRODUCT
+  });
+  const answer = await withEmail({ method: 'GET', path: PERSONA_STATUS_PATH, headers: {} });
+  assert.equal(answer.status, 200);
+  assert.deepEqual(answer.body, { authenticated: true, persona_key_id: keyId });
+  assert.equal(JSON.stringify(answer.body).includes('@'), false);
+  assert.equal(JSON.stringify(answer.body).includes(AI), false);
+  const unavailable = createPersonaKeyHandler({
+    authenticate: async () => { throw new ApiError(503, 'auth_unavailable', '로그인 확인을 하지 못했어요.'); },
+    service: w.service, admin: w.admin, productId: PRODUCT
+  });
+  const degraded = await unavailable({ method: 'GET', path: PERSONA_STATUS_PATH, headers: {} });
+  assert.equal(degraded.status, 200);
+  assert.deepEqual(degraded.body, { authenticated: false });
+});
+
 test('경로 분기와 메서드: 키 로그인은 POST 만, 운영자 경로는 정해진 메서드만 받는다', async () => {
   const { w, key, keyId } = await ready();
-  for (const path of [PERSONA_KEY_LOGIN_PATH, PERSONA_KEY_ADMIN_PATH, PERSONA_KEY_ADMIN_PATH + '/' + keyId + '/revoke']) assert.equal(handlerForPath(path), 'personaKey', path);
+  for (const path of [PERSONA_KEY_LOGIN_PATH, PERSONA_STATUS_PATH, PERSONA_KEY_ADMIN_PATH, PERSONA_KEY_ADMIN_PATH + '/' + keyId + '/revoke']) assert.equal(handlerForPath(path), 'personaKey', path);
   assert.equal(handlerForPath('/api/admin/persona/' + AI), 'feedback', '기존 페르소나 소개 경로는 그대로다');
   for (const method of ['GET', 'PUT', 'DELETE', 'PATCH']) {
     const refused = await w.dispatch({ method, path: PERSONA_KEY_LOGIN_PATH, headers: json(), body: JSON.stringify({ key }) });
