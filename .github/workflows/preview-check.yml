@@ -1155,6 +1155,15 @@ jobs:
           npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-explore-1918.test.mjs
           echo "둘러보기 새 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # #2235: 둘러보기 트리 카드 담긴 횟수 줄 여백 시험. 건너뜀은 실패로 본다.
+      - name: 둘러보기 트리 카드 담긴 횟수 줄 여백 시험(건너뜀=실패 — #2235)
+        env:
+          LT_CARD_PAD_2235_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-explore-card-count-pad-2235.test.mjs
+          echo "둘러보기 트리 카드 여백 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
         run: |

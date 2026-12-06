@@ -245,6 +245,7 @@
       "tests": [
         "tests/v41-book-play-584.test.mjs",
         "tests/v41-explore-1918.test.mjs",
+        "tests/v41-explore-card-count-pad-2235.test.mjs",
         "tests/v41-explore-moments-1025.test.mjs",
         "tests/v41-explore-sort-search-1363.test.mjs"
       ],
@@ -257,6 +258,8 @@
         "          node --test --test-concurrency=1 tests/v41-explore-moments-1025.test.mjs tests/v41-explore-sort-search-1363.test.mjs",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-explore-1918.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-explore-card-count-pad-2235.test.mjs",
         "        run: |"
       ],
       "timeouts": [

@@ -166,6 +166,9 @@ export const TEST_OWNERS = {
   "tests/v41-explore-1918.test.mjs": [
     "explore/settings"
   ],
+  "tests/v41-explore-card-count-pad-2235.test.mjs": [
+    "explore/settings"
+  ],
   "tests/v41-explore-sort-search-1363.test.mjs": [
     "explore/settings"
   ],

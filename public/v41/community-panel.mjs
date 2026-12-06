@@ -714,7 +714,9 @@ if(Array.isArray(state.list)){draw();return;}
    article.addEventListener('focusout',()=>{hint.hidden=true;});
    article.append(hint);
   }
-  article.append(el('p','community-card-saves','\uB2F4\uAE34 \uD69F\uC218 ' + (Number(item.saveCount) || 0)));
+  // #2235: 담긴 횟수가 0이면 흐리게 보인다(문구는 그대로, 왼쪽 선은 다른 글줄과 같은 안쪽 여백에 둔다).
+  const saves=Number(item.saveCount)||0;
+  article.append(el('p','community-card-saves'+(saves?'':' community-card-saves-empty'),'\uB2F4\uAE34 \uD69F\uC218 '+saves));
   // #1443 3단계: 트리 카드는 옛 미리보기 창 대신 방문하기로 들어간다(셸이 방문 길을 넘겨 줄 때). 창만 띄운 단독 페이지는 창을 연다.
   article.onclick=()=>{if(onVisitTree)onVisitTree(item);else openPreview(item);};return article;
  }
