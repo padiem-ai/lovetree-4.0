@@ -135,7 +135,9 @@ function syncCardNodes({ extra = [] } = {}) {
   if (!activeCardRenderer) return;
   const windowed = isWindowed();
   const hold = windowed && boardBootHold;
-  const win = windowed && !hold ? LT58Model.boardWindowOf(view, viewport.clientWidth, viewport.clientHeight) : null;
+  // #2238: 창은 카드가 살아가는 카드 자리(상세 자리를 뺀 폭) 기준으로 본다 — 판(#viewport)이 화면 전체 폭이어도
+  // 카드는 그 자리 안에만 있으니, 창을 전체 폭으로 볼 필요는 없다.
+  const win = windowed && !hold ? LT58Model.boardWindowOf(view, boardCardAreaWidth(), viewport.clientHeight) : null;
   const extraIds = new Set(extra.map(String));
   const shownIds = new Set();
   for (const m of moments) {
