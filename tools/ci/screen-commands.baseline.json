@@ -78,6 +78,7 @@
     },
     "screen-home": {
       "tests": [
+        "tests/v41-2225-font-fallback.test.mjs",
         "tests/v41-home-add-1349.test.mjs",
         "tests/v41-home-back-1289.test.mjs",
         "tests/v41-home-discover-history-1289.test.mjs",
@@ -88,6 +89,7 @@
         "        run: |",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-home-screen-952.test.mjs",
+        "          LT_2225_REQUIRE=1 node --test --test-concurrency=1 tests/v41-2225-font-fallback.test.mjs",
         "          LT_HOME_1289_REQUIRE=1 node --test tests/v41-home-back-1289.test.mjs",
         "          node --test tests/v41-home-discover-history-1289.test.mjs",
         "        run: node --test tests/v41-home-add-1349.test.mjs",

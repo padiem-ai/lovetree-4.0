@@ -62,6 +62,8 @@ async function measure(browser, base, width) {
 async function spreadProbe(browser, base) {
   return withBook(browser, base, 1440, async (page, body) => {
     const outlines = () => body.evaluate(() => [...document.querySelectorAll('#leftPage .moment.focused, #rightPage .moment.focused')].map(n => getComputedStyle(n).outlineStyle));
+    // 고른 항목 표시는 책 렌더 뒤 타이머로 붙는다. 고정 대기 대신 붙을 때까지 기다린다(부하 시 흔들림 방지).
+    await page.frameLocator('#view').locator('#leftPage .moment.focused, #rightPage .moment.focused').first().waitFor({state: 'attached', timeout: 10000}).catch(() => {});
     const before = await outlines();
     assert.ok(before.length > 0, '2장 보기 고른 항목이 있어야 한다');
     const right = page.frameLocator('#view').locator('#rightPage [data-moment]').first();

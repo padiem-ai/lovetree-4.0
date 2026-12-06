@@ -1,8 +1,17 @@
 /* 4.1 identity layer. Imported artwork and data remain unchanged. */
 @import url('/fonts/pretendard/pretendardvariable-dynamic-subset.css');
 @font-face{font-family:MaruBuri;font-weight:400;font-style:normal;font-display:swap;src:url('/fonts/MaruBuri-Regular.woff2') format('woff2')}
+/* #2225: 웹 글꼴(Pretendard)이 늦게 붙을 때의 메트릭 보정 폴백. 운영체제별 한글 글꼴을 local()로만 쓰고
+   (글꼴 파일은 저장소에 넣지 않는다), Pretendard에 맞춘 size-adjust·ascent-override·descent-override·line-gap-override로
+   글꼴 교체 전후 줄 상자와 한글 진행폭을 같게 유지한다. 값은 2026-12-06 실텍(한글 글자 진행폭·줄 상자 16px/100px 실측)으로 정했다.
+   · Pretendard 한글 진행폭 0.8643em(1770/2048)·줄 상자 1.1934em(ascent 0.9522+descent 0.2412, line-gap 0)
+   · Malgun Gothic 한글 1.0em → size-adjust 86.4% · Noto Sans CJK KR/Noto Sans KR 한글 0.92em → 93.9% · Apple SD Gothic Neo 한글 0.865em → 99.9%
+   · ascent/descent override는 보정 후에도 Pretendard와 같아지도록 각 size-adjust로 나눈 값(브라우저 실측으로 확인) */
+@font-face{font-family:'LT UI Metric Fallback KR';src:local('Malgun Gothic');size-adjust:86.4%;ascent-override:110.2%;descent-override:27.92%;line-gap-override:0%;font-weight:45 920;font-display:swap}
+@font-face{font-family:'LT UI Metric Fallback Noto';src:local('Noto Sans CJK KR'),local('NotoSansCJKkr-Regular'),local('Noto Sans KR'),local('NotoSansKR-Regular');size-adjust:93.9%;ascent-override:101.3%;descent-override:25.69%;line-gap-override:0%;font-weight:45 920;font-display:swap}
+@font-face{font-family:'LT UI Metric Fallback Apple';src:local('Apple SD Gothic Neo'),local('AppleSDGothicNeo-Regular');size-adjust:99.9%;ascent-override:95.31%;descent-override:24.15%;line-gap-override:0%;font-weight:45 920;font-display:swap}
 /* 2026-11-09 제목 글꼴 토큰: 밤은 본문과 같은 기본 글꼴(Pretendard), 정원은 지금 명조(MaruBuri) 그대로. */
-:root{--lt-ui:'Pretendard Variable',Pretendard,'Noto Sans KR',system-ui,sans-serif;--lt-reading:MaruBuri,'Noto Serif CJK KR',Batang,serif;--body:var(--lt-ui);--latin:var(--lt-ui);--lt-font-display:var(--lt-ui);--display:var(--lt-font-display);--book-serif:var(--lt-reading);--ui-sans:var(--lt-ui);--hand:var(--lt-reading);font-synthesis:none}
+:root{--lt-ui:'Pretendard Variable',Pretendard,'LT UI Metric Fallback KR','LT UI Metric Fallback Noto','LT UI Metric Fallback Apple','Noto Sans KR',system-ui,sans-serif;--lt-reading:MaruBuri,'Noto Serif CJK KR',Batang,serif;--body:var(--lt-ui);--latin:var(--lt-ui);--lt-font-display:var(--lt-ui);--display:var(--lt-font-display);--book-serif:var(--lt-reading);--ui-sans:var(--lt-ui);--hand:var(--lt-reading);font-synthesis:none}
 /* 4.1 공통 색·모양 토큰 (대표 결정 2026-11-05: 첫 화면 SRC064가 디자인 원본). 값은 SRC064 원본에서 그대로 뽑았다.
    새 UI의 색·모서리는 이 토큰만 쓴다. 원본 화면의 :root 색은 이 파일의 화면별 덮어쓰기로만 바꾼다. 새 hex를 흩뿌리지 않는다. */
 :root{
