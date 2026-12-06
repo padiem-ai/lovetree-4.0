@@ -1856,7 +1856,7 @@ dialog[data-lt-panel=card][data-lt-news-overlay]::backdrop{background:var(--lt-d
 .visit-tree-save-open{display:inline-flex;align-items:center;text-decoration:none;margin-top:8px}
 /* #2243: 휴대폰 세로 방문 책(stage-insets가 data-book-fab를 단다)에서는 막대를 우하단 '담기' 단추 하나로 접는다.
    단추는 쪽 넘김 줄·쪽 번호 아래 빈 자리에 있고 메뉴는 단추 위에 펼친다. 단추가 막대 밖 형제라 메뉴 단추 수는 그대로다. */
-.visit-tree-save-fab{display:none}
+.app-header .visit-tree-save-fab{display:none}
 .visit-tree-save-actions[data-book-fab]:not([hidden]) + .visit-tree-save-fab{display:inline-flex;align-items:center;justify-content:center;position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:48px;height:48px;min-height:44px;padding:0;border:0;border-radius:50%;background:var(--lt-gold-deep);color:var(--lt-on-gold);font:inherit;font-size:14px;font-weight:700;box-shadow:0 4px 16px #0008;cursor:pointer;z-index:56}
 .visit-tree-save-fab[aria-expanded=true]{box-shadow:0 0 0 3px var(--lt-stage),0 4px 16px #0008}
 .visit-tree-save-fab:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}

@@ -154,7 +154,13 @@ test('#1323 실제 공개 서재·트리·보드·책·지도에서 두 담기 �
   await page.keyboard.press('Escape');
   assert.equal(await fab.getAttribute('aria-expanded'),'false');
   assert.equal(await page.evaluate(()=>document.activeElement?.classList.contains('visit-tree-save-fab')),true,'Esc 뒤 초점 복귀');
+  // 담기 단추는 휴대폰 세로에서만 보인다. 가로 844×390과 1440×900에서는 숨은 채여야 한다.
+  await page.setViewportSize({width:844,height:390});
+  await page.waitForFunction(()=>document.querySelector('#visit-tree-save-actions')?.hidden===false,null,{timeout:25000});
+  assert.equal(await page.locator('.visit-tree-save-fab').isVisible(),false,'844×390 담기 단추는 숨는다');
   await page.setViewportSize({width:1440,height:900});
+  await page.waitForFunction(()=>document.querySelector('#visit-tree-save-actions')?.hidden===false,null,{timeout:25000});
+  assert.equal(await page.locator('.visit-tree-save-fab').isVisible(),false,'1440×900 담기 단추는 숨는다');
   await page.locator('#community-menu').click();
   await page.locator('.community-card-saves').first().waitFor({timeout:15000});
   const savedText=await page.locator('.community-card-saves').first().textContent();
