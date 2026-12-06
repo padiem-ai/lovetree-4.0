@@ -794,7 +794,8 @@ window.LT56Model = (() => {
       };
       const dx = c.dir?.x ?? 1, dy = c.dir?.y ?? 0;
       const first = dx > 0.35 ? 'right' : dx < -0.35 ? 'left' : dy < 0 ? 'above' : 'below';
-      const order = [first, ...['right', 'left', 'above', 'below'].filter(k => k !== first)];
+      // #2241: 한 줄에 놓인 점(시간 순·꼬리표 없는 묶음)은 이름표를 줄 위·아래에만 둔다 — 옆 자리는 줄 위에 글자가 얹힌다.
+      const order = opts.vertical ? (dy < 0 ? ['above', 'below'] : ['below', 'above']) : [first, ...['right', 'left', 'above', 'below'].filter(k => k !== first)];
       const candidates = (c.only ? [first] : order).map(key => spots[key]);
       // 시작 이름표는 좁은 화면에서도 전체 제목을 유지하도록 위아래 자리의 가로 위치를 맞춘다.
       if (c.avoidEdges && !c.only) {
@@ -807,7 +808,7 @@ window.LT56Model = (() => {
         }
       }
       if (opts.clamp && !c.only && c.w <= bounds.w && c.h <= bounds.h) {
-        for (const key of ['right', 'left', 'above', 'below']) {
+        for (const key of opts.vertical ? order : ['right', 'left', 'above', 'below']) {
           candidates.push({
             l: Math.max(bounds.x, Math.min(spots[key].l, bounds.x + bounds.w - c.w)),
             t: Math.max(bounds.y, Math.min(spots[key].t, bounds.y + bounds.h - c.h))
@@ -815,7 +816,7 @@ window.LT56Model = (() => {
         }
         const length = Math.hypot(dx, dy) || 1;
         const ux = dx / length, uy = dy / length;
-        for (const distance of [0, 12, 28]) {
+        for (const distance of opts.vertical ? [] : [0, 12, 28]) {
           for (const side of [-1, 1]) {
             const ax = c.x + ux * (c.r + g + distance) - uy * side * 24;
             const ay = c.y + uy * (c.r + g + distance) + ux * side * 24;

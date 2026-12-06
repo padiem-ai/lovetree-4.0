@@ -129,6 +129,9 @@ export const TEST_OWNERS = {
     "shelf",
     "map"
   ],
+  "tests/v41-book-share-2227.test.mjs": [
+    "book"
+  ],
   "tests/v41-book-single-537.test.mjs": [
     "book"
   ],
@@ -249,6 +252,9 @@ export const TEST_OWNERS = {
     "home",
     "book",
     "board"
+  ],
+  "tests/v41-moment-detail-2230.test.mjs": [
+    "home"
   ],
   "tests/v41-my-news-screen-1098.test.mjs": [
     "explore/settings"

@@ -128,7 +128,7 @@ test('시험 2: AI 명예회원이 쓴 글은 audience 가 ai, 실제 회원은 
   const { service } = serviceWith(notifier, { ai: ROLE_AI_CUSTOMER, real: null });
   await service.submit(opinion('ai'));
   await service.submit(opinion('real'));
-  await service.createJournal({ principal: { productId: PRODUCT, subjectId: 'ai' }, title: '오늘 일지', body: '내용' });
+  await service.createJournal({ principal: { productId: PRODUCT, subjectId: 'ai' }, title: '오늘 일지', body: '내용', score: 4 });
   assert.deepEqual(sent.map((event) => [event.kind, event.audience]), [['feedback_new', 'ai'], ['feedback_new', 'real'], ['feedback_new', 'ai']]);
   for (const event of sent) {
     assert.match(event.sourceId, /^fb-\d+$/, '내부 번호는 fb- 접두사로 보낸다');
