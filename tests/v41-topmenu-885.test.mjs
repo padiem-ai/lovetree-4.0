@@ -921,6 +921,63 @@ test('1028 실행: 트리 목록만 스크롤하고 동작 칸은 고정이며 �
 });
 
 
+// #2234: 창 높이는 목록 길이를 따른다. 짧은 목록은 창도 짧고(목록 끝과 4칸 사이 빈 칸 24px 이하), 긴 목록은 화면 안에서 목록만 스크롤한다.
+test('2234 트리 고르기 창: 짧으면 내용 높이, 길면 화면 안에서 목록만 스크롤(390·1440 × 밤·정원)', { skip: skip || !REQUIRE970 ? skip || 'LT_970_REQUIRE=1 일 때 실행' : false, timeout: 300000 }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      for (const theme of ['night', 'garden']) {
+        for (const count of [2, 12]) {
+          const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+          await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+          await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+          const trees = Array.from({ length: count }, (_, i) => tree(i + 1));
+          const state = { version: 1, trees, prefs: {} };
+          await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-18T09:00:00.000Z' }) }));
+          const page = await ctx.newPage();
+          const current = trees.at(-1);
+          await page.goto(`${origin}/v41/?account=1#my/board?tree=${current.id}&moment=${current.moments[0].id}`, { waitUntil: 'load', timeout: 60000 });
+          await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+          await page.waitForTimeout(600);
+          await clickToolbarTreeChoice(page);
+          await page.waitForFunction(() => !document.getElementById('tree-popover')?.hidden, null, { timeout: 10000 });
+          const m = await page.evaluate(() => {
+            const pop = document.getElementById('tree-popover');
+            const list = pop.querySelector('.tree-list');
+            const foot = pop.querySelector('.tree-foot');
+            const rows = [...list.children];
+            const pr = pop.getBoundingClientRect(), lr = list.getBoundingClientRect(), fr = foot.getBoundingClientRect();
+            const lastRow = rows.at(-1).getBoundingClientRect();
+            return {
+              vh: innerHeight,
+              popTop: Math.round(pr.top), popBottom: Math.round(pr.bottom),
+              listOver: list.scrollHeight - list.clientHeight,
+              gapToFoot: Math.round(fr.top - lastRow.bottom),
+              footToBottom: Math.round(pr.bottom - fr.bottom),
+              footInPop: fr.bottom <= pr.bottom + 1,
+              listBottomVsFoot: Math.round(fr.top - lr.bottom)
+            };
+          });
+          const tag = `${width}/${theme}/${count}`;
+          assert.ok(m.popTop >= 0 && m.popBottom <= m.vh, `${tag}: 창이 화면 안(${m.popTop}~${m.popBottom}/${m.vh})`);
+          assert.ok(m.footInPop, `${tag}: 4칸·링크 줄이 창 안에 있다`);
+          if (count === 2) {
+            assert.ok(m.gapToFoot <= 24, `${tag}: 목록 끝과 4칸 사이 빈 칸 ${m.gapToFoot}px(24px 이하)`);
+            assert.ok(m.footToBottom <= 24, `${tag}: 4칸 아래 빈 칸 ${m.footToBottom}px(24px 이하)`);
+            assert.equal(m.listOver, 0, `${tag}: 짧은 목록은 스크롤 없음`);
+          } else {
+            assert.ok(m.listOver > 0, `${tag}: 긴 목록은 목록 안쪽만 스크롤(${m.listOver}px)`);
+            assert.ok(m.listBottomVsFoot <= 8, `${tag}: 4칸이 목록 바로 아래(${m.listBottomVsFoot}px)`);
+          }
+          await ctx.close();
+        }
+      }
+    }
+  } finally { await browser.close(); await new Promise((ok) => server.close(ok)); }
+});
+
 test('#1246 모든 화면의 순간 추가만 장미색·둘러보기 테두리', {skip: REQUIRE ? false : skip || 'LT_TOPMENU_REQUIRE=1 일 때 실행', timeout:180000}, async()=>{
   if(skip)assert.fail(skip);
   const server=await serve(),base='http://127.0.0.1:'+server.address().port;

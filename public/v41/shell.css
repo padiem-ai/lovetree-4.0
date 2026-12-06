@@ -1326,7 +1326,7 @@ body[data-record-source=share][data-fab-lift=book].lt-book-lightbox-open #toast[
 
 /* #1367: shared picker is anchored to the active screen, not the top navigation. */
 .app-header .tree-slot:has(>#record-menu[hidden]){display:none}
-body>.tree-popover.lt-toolbar-picker{position:fixed;top:var(--lt-picker-top);left:clamp(8px,var(--lt-picker-left),calc(100vw - 370px));right:auto;width:min(354px,calc(100vw - 16px));min-width:0;max-height:min(85dvh,750px);overflow:hidden;z-index:220;display:flex;flex-direction:column;gap:4px;background:var(--lt-role-bg);color:var(--lt-role-text-strong);border:1px solid var(--lt-role-border);border-radius:var(--lt-r-card)}
+body>.tree-popover.lt-toolbar-picker{position:fixed;top:var(--lt-picker-top);left:clamp(8px,var(--lt-picker-left),calc(100vw - 370px));right:auto;width:min(354px,calc(100vw - 16px));min-width:0;max-height:min(85dvh,750px,calc(100dvh - var(--lt-picker-top,60px) - 12px));overflow:hidden;z-index:220;display:flex;flex-direction:column;gap:4px;background:var(--lt-role-bg);color:var(--lt-role-text-strong);border:1px solid var(--lt-role-border);border-radius:var(--lt-r-card)}
 body>.tree-popover.lt-toolbar-picker[hidden]{display:none}
 .lt-toolbar-picker .lt-tree-picker-heading{display:flex;justify-content:space-between;align-items:center;padding:4px 8px}
 .lt-toolbar-picker .lt-tree-picker-heading button{min-width:44px;min-height:44px;background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill)}
@@ -1344,12 +1344,12 @@ body>.tree-popover.lt-toolbar-picker[hidden]{display:none}
 .lt-toolbar-picker .tree-foot button{color:var(--lt-role-text-strong)}
 .lt-toolbar-picker .tree-search input{color:var(--lt-role-text-strong);background:var(--lt-role-bg);border-color:var(--lt-role-border)}
 @media(max-width:900px){
- body>.tree-popover.lt-toolbar-picker{top:calc(var(--lt-panel-top,64px) + 8px);left:0;right:0;bottom:0;width:100%;max-height:none;border-radius:var(--lt-r-card) var(--lt-r-card) 0 0}
+ body>.tree-popover.lt-toolbar-picker{top:calc(var(--lt-panel-top,64px) + 8px);left:0;right:0;bottom:auto;width:100%;height:auto;max-height:calc(100dvh - var(--lt-panel-top,64px) - 16px - env(safe-area-inset-bottom));border-radius:var(--lt-r-card)}
  .lt-toolbar-picker .tree-foot{display:block;max-height:none;overflow:visible}
 }
 /* #1525: 세로 화면에서는 아래 ＋ 단추 위에, 가로 화면에서는 머리줄 아래에 창을 가둔다. */
-@media(max-width:900px) and (orientation:portrait){body>.tree-popover.lt-toolbar-picker{bottom:calc(116px + env(safe-area-inset-bottom))}}
-@media(max-width:900px) and (orientation:landscape){body>.tree-popover.lt-toolbar-picker{left:8px;right:8px;bottom:8px;width:auto}}
+@media(max-width:900px) and (orientation:portrait){body>.tree-popover.lt-toolbar-picker{max-height:calc(100dvh - var(--lt-panel-top,64px) - 124px - env(safe-area-inset-bottom))}}
+@media(max-width:900px) and (orientation:landscape){body>.tree-popover.lt-toolbar-picker{left:8px;right:8px;width:auto}}
 @media(min-width:601px) and (max-width:900px){.lt-toolbar-picker .tree-foot{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 /* #1447: 머리줄 간격 세 가지(바깥 여백·묶음 사이·항목 사이)를 변수 하나씩으로 맞춘다. */
