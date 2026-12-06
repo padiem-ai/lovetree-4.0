@@ -161,16 +161,20 @@ test('#2238 화면: 판은 화면 끝까지, 첫 내 배치 안내는 닫으면 
       const { context, page, frame } = await openHost(browser, `${base}/__host-2238.html`, { width, height });
       const closed = await frame.evaluate(() => {
         const r = document.getElementById('viewport').getBoundingClientRect();
+        const cards = [...document.querySelectorAll('#cardLayer .card')].map(card => card.getBoundingClientRect());
         return {
           right: r.right,
           width: r.width,
           controls: document.getElementById('boardControls').getBoundingClientRect().right,
+          cardRight: cards.length ? Math.max(...cards.map(card => card.right)) : 0,
           reserve: innerWidth >= 1200 ? (document.querySelector('.detail').getBoundingClientRect().width || 0) + 32 : 0
         };
       });
       // #2238(CTO 2차): 판(#viewport)은 상세 여닫음과 무관하게 언제나 화면 전체 폭이다.
       assert.ok(Math.abs(closed.right - width) <= 1, `${width}: 판은 화면 끝까지 이어진다(${closed.right})`);
-      assert.ok(Math.abs(closed.controls - (width - closed.reserve)) <= 1, `${width}: 도구는 상세 자리를 뺀 카드 자리 안에 있다`);
+      // #2238(대표 결정 12-06 23:06): 상세가 닫혀 있으면 카드 자리도 판 전체 폭이다 — 오른쪽에 빈 바탕을 두지 않는다.
+      assert.ok(Math.abs(closed.controls - width) <= 1, `${width}: 닫힘의 카드 자리는 판 전체 폭이다(${closed.controls})`);
+      assert.ok(width < 1200 || closed.cardRight <= width - 8, `${width}: 카드 묶음 오른쪽 끝이 판 안쪽 여백 안이다(${closed.cardRight})`);
       // 화면 폭을 바꿔도 저장 자리(lt41-board-sync)를 다시 쓰지 않는다.
       await page.evaluate(() => { window.LT41_MESSAGES.length = 0; });
       await page.setViewportSize({ width: width === 390 ? 360 : 1280, height });
@@ -178,6 +182,9 @@ test('#2238 화면: 판은 화면 끝까지, 첫 내 배치 안내는 닫으면 
       await page.setViewportSize({ width, height });
       await page.waitForTimeout(1200);
       assert.equal(await page.evaluate(() => window.LT41_MESSAGES.filter(m => m.type === 'lt41-board-sync').length), 0, `${width}: 폭이 변해도 카드 저장 자리를 다시 쓰지 않는다`);
+      // #2238(대표 결정 12-06 23:06): 상세를 열고 닫아 보이는 배치만 바뀌고, 저장된 카드 자리(내 배치 값)는 그대로다.
+      const savedBefore = await page.evaluate(() => JSON.stringify(window.LT41.tree.moments.map(m => [m.id, m.x, m.y])));
+      await page.evaluate(() => { window.LT41_MESSAGES.length = 0; });
       await frame.evaluate(() => { selectMoment('s1', true); });
       await frame.waitForFunction(() => document.querySelector('#detail')?.classList.contains('open'));
       await page.waitForTimeout(600);
@@ -188,14 +195,20 @@ test('#2238 화면: 판은 화면 끝까지, 첫 내 배치 안내는 닫으면 
         const visible = cards.filter(r => r.right > area.left && r.left < area.right && r.bottom > area.top && r.top < area.bottom);
         return {
           overlap: visible.filter(r => r.left < detail.right && r.right > detail.left && r.top < detail.bottom && r.bottom > detail.top).length,
-          minWidth: Math.min(9999, ...visible.map(r => r.width))
+          minWidth: Math.min(9999, ...visible.map(r => r.width)),
+          controls: document.getElementById('boardControls').getBoundingClientRect().right
         };
       });
       assert.ok(width < 1200 || opened.overlap === 0, `${width}: 상세 판이 열리면 카드가 판 밑에 숨지 않는다(겹침 ${opened.overlap})`);
       assert.ok(width < 1200 || opened.minWidth >= 120, `${width}: 카드는 읽을 수 있는 폭(${Math.round(opened.minWidth)}px)`);
+      assert.ok(width < 1200 || Math.abs(opened.controls - (width - closed.reserve)) <= 1, `${width}: 상세가 열리면 카드 자리가 상세 판만큼 좁아진다(${opened.controls})`);
       await frame.evaluate(() => document.querySelector('#detailClose').click());
       await frame.waitForFunction(() => !document.querySelector('#detail').classList.contains('open'));
       await page.waitForTimeout(600);
+      assert.equal(await page.evaluate(() => JSON.stringify(window.LT41.tree.moments.map(m => [m.id, m.x, m.y]))), savedBefore,
+        `${width}: 상세를 여닫아도 저장된 카드 자리는 그대로다`);
+      assert.equal(await page.evaluate(() => window.LT41_MESSAGES.filter(m => m.type === 'lt41-board-sync').length), 0,
+        `${width}: 상세를 여닫아도 카드 자리를 다시 저장하지 않는다`);
       const reopened = await frame.evaluate(() => document.getElementById('viewport').getBoundingClientRect().right);
       assert.ok(Math.abs(reopened - width) <= 1, `${width}: 상세를 닫으면 판이 다시 화면 끝까지(${reopened})`);
       await frame.locator('[data-board-mode="mine"]').click();
@@ -232,6 +245,17 @@ test('#2238 화면: 판은 화면 끝까지, 첫 내 배치 안내는 닫으면 
       await returned.locator('[data-board-mode="mine"]').click();
       await returned.waitForTimeout(500);
       assert.equal(await returned.locator('#toast.boardModeGuide.show').count(), 0, `${width}: 닫은 안내는 다시 나타나지 않는다`);
+      // '내 배치'에서 상세를 여닫아도 사람이 놓은 자리(저장값)는 그대로다.
+      const mineSaved = await page.evaluate(() => JSON.stringify(window.LT41.tree.moments.map(m => [m.id, m.x, m.y])));
+      await page.evaluate(() => { window.LT41_MESSAGES.length = 0; });
+      await returned.evaluate(() => { const id = document.querySelector('#cardLayer .card')?.dataset.id; if (id) selectMoment(id, true); });
+      assert.equal(await returned.locator('#detail.open').count(), 1, `${width}: 내 배치에서도 순간을 고르면 상세가 열린다`);
+      await returned.locator('#detailClose').click();
+      await returned.waitForTimeout(600);
+      assert.equal(await page.evaluate(() => JSON.stringify(window.LT41.tree.moments.map(m => [m.id, m.x, m.y]))), mineSaved,
+        `${width}: 내 배치에서 상세를 여닫아도 저장된 카드 자리는 그대로다`);
+      assert.equal(await page.evaluate(() => window.LT41_MESSAGES.filter(m => m.type === 'lt41-board-sync').length), 0,
+        `${width}: 내 배치에서 상세를 여닫아도 카드 자리를 다시 저장하지 않는다`);
       await context.close();
     }
   } finally { await browser.close(); server.close(); }
