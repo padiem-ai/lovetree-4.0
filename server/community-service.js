@@ -14,7 +14,7 @@ import {createSocialAccess} from './social-access.js';
 import {isHiddenShare} from './hidden-share.js';
 import {FOLLOW_LIMIT} from './db/follows-postgres.js';
 import {ROLE_TESTER,ROLE_UNKNOWN,isAiTesterRole,aiTesterFor} from './admin-roles.js';
-import {buildDiscoverSummary,DISCOVER_SHELF_LIMIT,DISCOVER_VIEWS,discoverGroupLists,discoverPreview,discoverViewFields} from './discover-card.js';
+import {buildDiscoverSummary,DISCOVER_SHELF_LIMIT,DISCOVER_VIEWS,discoverCardFields,discoverGroupLists,discoverPreview,discoverViewFields} from './discover-card.js';
 import {replyParentComment} from './comment-reply.js';
 // 꼬리표 판정은 화면과 같은 한 벌 — 서버에 규칙을 복사하지 않는다(#627 3단계 '다른 팬 보기').
 import {parseTag, tagKey, isChannelLikeArtist} from '../public/v41/tags.mjs';
@@ -221,32 +221,16 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    : await activeShare(comment.shareId,viewer,'comment_blocked');
   return {comment,share};
  }
- async function card(share,viewerSubjectId,statsOverride=null,lastActivityAt=null,aiTesterLookup=null,docScanCache=null,handleCache=null,saveCount=0,summaryOptions){
-  // #1067: 주인별 문서 읽기·검증은 한 요청 안에서 한 번만. 캐시는 discover 안에서 만들어 요청을 넘지 않는다.
-  // 카드가 동시에 만들어지므로 결과가 아니라 그 약속을 먼저 저장해 같은 주인이 한 번만 읽게 한다.
-  let pending;
-  if(docScanCache&&docScanCache.has(share.subjectId))pending=docScanCache.get(share.subjectId);
-  else{
-   pending=(async()=>{
+ async function readDiscoverSummary(share,docScanCache,summaryOptions){
+  // #1067: 같은 주인의 문서는 요청마다 한 번만 읽고 검증한다.
+  if(!docScanCache.has(share.subjectId)){
+   const pending=(async()=>{
     const stored=await workspaceRepo.load({productId,subjectId:share.subjectId});
     return stored?validateDocument(stored.doc):null;
    })();
-   if(docScanCache)docScanCache.set(share.subjectId,pending);
+   docScanCache.set(share.subjectId,pending);
   }
-  const scan=await pending;
-  if(!scan)return null;
-  const summary=buildDiscoverSummary(scan,share,summaryOptions);
-  if(!summary)return null;
-  const stats=statsOverride||await communityRepo.stats({productId,shareId:share.shareId,viewerSubjectId});
-  // 담긴 횟수는 목록 질의가 한 번에 내려 준 값만 쓴다(#1323) — 트리마다 따로 묻지 않는다.
-  const card={shareId:share.shareId,...summary.card,saveCount,lastActivityAt:lastActivityAt||share.createdAt,stats:projectPublicStats(stats)};
-  if(aiTesterLookup&&await aiTesterLookup(share.subjectId))card.aiTester=true;
-  const owner=ownerOf(share.subjectId,handleCache);if(owner)card.owner=owner;
-  if(summary.tree)Object.defineProperty(card,'previewSource',{value:{subjectId:share.subjectId,tree:summary.tree}});
-  Object.defineProperty(card,'discoverSearch',{value:summary.searchText});
-  Object.defineProperty(card,'artistTags',{value:[...summary.artistNames.keys()]});
-  Object.defineProperty(card,'artistNames',{value:summary.artistNames});
-  return card;
+  return buildDiscoverSummary(await docScanCache.get(share.subjectId),share,summaryOptions);
  }
  const service={
   async momentStage({viewerSubjectId,shareId,momentId}){
@@ -413,55 +397,68 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     await primeDocuments(shares.filter((_,i)=>allowed[i]),docScanCache,stored=>stored?validateDocument(stored.doc):null);
     return allowed;
    }
-   const summaryOptions={view,includeSearch:!!q};
-   let entries;
-   if(typeof communityRepo.listDiscoverableSummaries==='function'){
-    const summaries=await communityRepo.listDiscoverableSummaries({productId,viewerSubjectId,limit:240,sort:sortKey,weekSince:since,weekUntil:until,ownerSubjectId,followOnly});
-    const allowed=await prepareCandidates(summaries.map(summary=>summary.share));
-    await primeHandles(summaries.map(summary=>summary.share.subjectId),handleCache);
-    entries=await Promise.all(summaries.map(async (summary,i)=>{
-     // 시험 계정·역할 모름 트리는 둘러보기 목록·검색에서 뺀다(#678 후속·#1071 — 공유 링크 직접 열기는 그대로).
-     if(!allowed[i])return null;
-     const item=await card(summary.share,viewerSubjectId,summary.stats,summary.lastActivityAt,aiTesterLookup,docScanCache,handleCache,summary.saveCount||0,summaryOptions);
-     return item;
-    }));
-   }else{
-    const shares=await communityRepo.listDiscoverable({productId,viewerSubjectId,limit:240,ownerSubjectId,followOnly});
-    const allowed=await prepareCandidates(shares);
-    await primeHandles(shares.map(share=>share.subjectId),handleCache);
-    entries=await Promise.all(shares.map(async (share,i)=>{
-     if(!allowed[i])return null;
-     return card(share,viewerSubjectId,null,null,aiTesterLookup,docScanCache,handleCache,share.saveCount||0,summaryOptions);
-    }));
-   }
-   const baseCards=[];
+   const scope={productId,viewerSubjectId,limit:240,ownerSubjectId,followOnly};
+   const candidates=typeof communityRepo.listDiscoverableSummaries==='function'
+    ? await communityRepo.listDiscoverableSummaries({...scope,sort:sortKey,weekSince:since,weekUntil:until})
+    : (await communityRepo.listDiscoverable(scope)).map(share=>({share,saveCount:share.saveCount}));
+   const shares=candidates.map(entry=>entry.share);
+   const allowed=await prepareCandidates(shares);
+   await primeHandles(shares.map(share=>share.subjectId),handleCache);
+   const summaryOptions={view,includeSearch:!!q,deferCard:true};
+   const summaries=await Promise.all(candidates.map(async (entry,i)=>{
+    // 시험 계정·역할 모름 트리는 둘러보기 목록·검색에서 뺀다(#678 후속·#1071).
+    if(!allowed[i])return null;
+    const summary=await readDiscoverSummary(entry.share,docScanCache,summaryOptions);
+    return summary?{...entry,summary}:null;
+   }));
+   const entries=summaries.filter(Boolean);
+   const baseEntries=[];
    let ownerTreeCount=0;
-    for(const item of entries){if(!item)continue;if(ownerRequested){if(item.owner?.handle!==owner)continue;ownerTreeCount+=1;}if(q&&!item.discoverSearch.includes(q))continue;if(tag&&!item.emotions.includes(tag))continue;baseCards.push(item);}
-   const cards=artistKey?baseCards.filter(item=>item.artistTags?.includes(artistKey)):baseCards;
-   const start=cursor?Math.max(0,cards.findIndex(item=>item.shareId===cursor)+1):0,items=cards.slice(start,start+size),next=start+size<cards.length?items.at(-1)?.shareId||null:null;
-   if(view==='shelf'){
-    const shelves=new Map(items.map(item=>[item.previewSource.subjectId,[]]));
-    for(const item of entries){
-     if(!item)continue;
-     const {subjectId,tree}=item.previewSource;
-     const shelf=shelves.get(subjectId);
-     if(shelf&&shelf.length<DISCOVER_SHELF_LIMIT)shelf.push(discoverPreview(tree,view));
+   for(const entry of entries){
+    const {share,summary}=entry;
+    if(ownerRequested){
+     if(ownerOf(share.subjectId,handleCache)?.handle!==owner)continue;
+     ownerTreeCount+=1;
     }
-    for(const item of items)Object.assign(item,discoverViewFields(item.shareId,view,{trees:shelves.get(item.previewSource.subjectId)}));
-   }else if(view){
-    for(const item of items)Object.assign(item,discoverViewFields(item.shareId,view,discoverPreview(item.previewSource.tree,view)));
+    if(q&&!summary.searchText.includes(q))continue;
+    if(tag&&!summary.tree.moments.some(moment=>moment.emotion===tag))continue;
+    baseEntries.push(entry);
    }
-   // #784 '그룹 찾기' 창 + 칩 순서: 필터 결과(cards)가 아니라 baseCards(가수 필터만 떼기 전)를 센다 —
+   const matched=artistKey?baseEntries.filter(entry=>entry.summary.artistNames.has(artistKey)):baseEntries;
+   const start=cursor?Math.max(0,matched.findIndex(entry=>entry.share.shareId===cursor)+1):0;
+   const page=matched.slice(start,start+size);
+   const next=start+size<matched.length?page.at(-1)?.share.shareId||null:null;
+   const shelves=view==='shelf'?new Map():null;
+   if(shelves){
+    for(const {share} of page)shelves.set(share.subjectId,[]);
+    for(const {share,summary} of entries){
+     const shelf=shelves.get(share.subjectId);
+     if(shelf&&shelf.length<DISCOVER_SHELF_LIMIT)shelf.push(discoverPreview(summary.tree,view));
+    }
+   }
+   // 공개 목록의 필터와 집계는 후보 전체를 보고, 표지·반응·미리보기는 이 쪽의 카드에만 붙인다.
+   const items=await Promise.all(page.map(async ({share,summary,stats,lastActivityAt,saveCount})=>{
+    const fields=summary.card??discoverCardFields(summary.tree,share,view);
+    const currentStats=stats||await communityRepo.stats({productId,shareId:share.shareId,viewerSubjectId});
+    const card={
+     shareId:share.shareId,...fields,saveCount:saveCount||0,
+     lastActivityAt:lastActivityAt||share.createdAt,stats:projectPublicStats(currentStats)
+    };
+    if(aiTesterLookup&&await aiTesterLookup(share.subjectId))card.aiTester=true;
+    const owner=ownerOf(share.subjectId,handleCache);if(owner)card.owner=owner;
+    if(view){
+     const preview=shelves?{trees:shelves.get(share.subjectId)}:discoverPreview(summary.tree,view);
+     Object.assign(card,discoverViewFields(share.shareId,view,preview));
+    }
+    return card;
+   }));
+   // #784 '그룹 찾기' 창 + 칩 순서: 최종 결과가 아니라 가수 필터를 적용하기 전 목록을 센다 —
    // 그룹을 고른 뒤 목록이 비어도 개수(상태)가 사라지지 않기 위함이다. 개수 = 공개 트리 수
    // (한 트리가 한 그룹을 여러 순간 가져도 한 번). groups는 칩용 상위 8, groupsAll은 찾기 창용 전체
    // (가나다순, 상한 200). 내 그룹은 화면(getArtistGroups)이 합친다.
    const byKey=new Map();
-   for(const item of baseCards){
-    if(!item)continue;
-    const counted=new Set();
-    for(const [key,name] of (item.artistNames||[])){
-     if(counted.has(key))continue;
-     counted.add(key);
+   for(const {summary} of baseEntries){
+    for(const [key,name] of summary.artistNames){
      const rec=byKey.get(key);
      if(rec){
      rec.count+=1;
@@ -472,7 +469,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     }
    }
    const all=[...byKey.values()].map(({group,count})=>({value:group,count}));
-   return {items,nextCursor:next,totalVisible:cards.length,...discoverGroupLists(all),...(ownerRequested?{owner:ownerInfo(ownerTreeCount)}:{})};
+   return {items,nextCursor:next,totalVisible:matched.length,...discoverGroupLists(all),...(ownerRequested?{owner:ownerInfo(ownerTreeCount)}:{})};
   },
   // #627 3단계 '다른 팬 보기': 같은 꼬리표('종류:값')를 담은 공개 순간(공유 상태 active·비공개 아님)을 찾는다.
   // 화면은 아직 만들지 않는다(회차 진행 중 — 서버 규칙만). 판정은 화면과 같은 한 벌(public/v41/tags.mjs의

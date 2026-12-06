@@ -16,9 +16,11 @@ const previewVideoId = url => youtubeIdFrom(url) || null;
 
 const clean = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 
-function cardFields(tree, share) {
+export function discoverCardFields(tree, share, view = null) {
+  const entryMomentId = view && !tree.moments.some(moment => moment.id === share.entryMomentId)
+    ? tree.moments[0]?.id ?? null : share.entryMomentId;
   const chosen = tree.moments.find(moment => moment.id === tree.coverMomentId)
-    || tree.moments.find(moment => moment.id === share.entryMomentId)
+    || tree.moments.find(moment => moment.id === entryMomentId)
     || tree.moments[0];
   const cover = chosen ? projectPublicMoment(chosen) : { id: '', title: tree.title };
   const youtubeId = youtubeIdFrom(cover.url || cover.externalUrl);
@@ -51,7 +53,7 @@ function cardFields(tree, share) {
     summary: clean(cover.note, 160),
     emotions: [...new Set(tree.moments.map(moment => moment.emotion).filter(Boolean))],
     momentCount: tree.moments.length,
-    entryMomentId: share.entryMomentId,
+    entryMomentId,
     view: share.view,
     cover: {
       momentId: cover.id, title: cover.title || tree.title, url: coverUrl,
@@ -101,12 +103,6 @@ function discoverTree(scan, share, forPreview) {
     : source;
 }
 
-function previewCardFields(tree, share) {
-  const entryMomentId = tree.moments.some(moment => moment.id === share.entryMomentId)
-    ? share.entryMomentId : tree.moments[0]?.id ?? null;
-  return cardFields(tree, { ...share, entryMomentId });
-}
-
 export function discoverPreview(tree, view) {
   if (view === 'shelf') return { title: previewText(tree.title, 60), videoId: previewVideoId(videoShelfCover(tree)?.url) };
   if (view === 'board') return { moments: tree.moments.slice(0, BOARD_LIMIT).map(moment => ({
@@ -119,7 +115,7 @@ export function buildDiscoverViews(scan, share, view = null) {
   const tree = discoverTree(scan, share, true);
   if (!tree) return null;
   const views = view ? [view] : ['shelf', 'board', 'map'];
-  return { card: previewCardFields(tree, share), previews: Object.fromEntries(views.map(name => [name, discoverPreview(tree, name)])) };
+  return { card: discoverCardFields(tree, share, true), previews: Object.fromEntries(views.map(name => [name, discoverPreview(tree, name)])) };
 }
 
 export function discoverViewFields(shareId, view, preview) {
@@ -128,10 +124,10 @@ export function discoverViewFields(shareId, view, preview) {
   return { visitUrl, preview: preview ?? null };
 }
 
-export function buildDiscoverSummary(scan, share, { view = null, includeSearch = true } = {}) {
+export function buildDiscoverSummary(scan, share, { view = null, includeSearch = true, deferCard = false } = {}) {
   const tree = discoverTree(scan, share, Boolean(view));
   if (!tree) return null;
-  const card = view ? previewCardFields(tree, share) : cardFields(tree, share);
+  const card = deferCard && !includeSearch ? null : discoverCardFields(tree, share, view);
   const artistNames = new Map();
   const searchTerms = includeSearch ? [] : null;
   for (const [index, moment] of tree.moments.entries()) {
@@ -148,7 +144,7 @@ export function buildDiscoverSummary(scan, share, { view = null, includeSearch =
   const searchText = searchTerms
     ? (card.title + ' ' + card.subject + ' ' + card.summary + ' ' + searchTerms.filter(Boolean).join(' ')).toLocaleLowerCase('ko-KR')
     : '';
-  return { card, searchText, artistNames, ...(view ? { tree } : {}) };
+  return { card, searchText, artistNames, tree };
 }
 
 // JS의 부분 일치는 UTF-16 단위를 본다. 두 단위인 문자가 글자 상한에서 잘린 경우까지
