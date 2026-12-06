@@ -411,6 +411,9 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .detailPlayer{back
 }
 
 
+/* #2047: 글꼴이 바뀌어도 첫 순간 보기 왼쪽의 보기 전환은 움직이지 않는다. */
+.lt-screen-toolbar .lt-toolbar-tools #focusFirst{flex:none;width:96px;white-space:nowrap}
+
 /* 날아가며 보기: 사진과 글·조작을 다른 칸에 둔다. 도구 줄은 기존 접힘을 쓴다. */
 .lt-screen-toolbar #mapFlyBtn{
   gap:5px;white-space:nowrap;
