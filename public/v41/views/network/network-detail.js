@@ -106,10 +106,12 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     btn.setAttribute('aria-expanded', 'false');
   }
   let mapViewerSerial = 0;
-  function openViewer() {
-    const serial = ++mapViewerSerial;
-    const n = state.selected;
+  let viewerMoment = null;
+  let viewerOpener = null;
+  function openViewer({ moment: n = state.selected, autoplay = true } = {}) {
     if (!n) return;
+    const serial = ++mapViewerSerial;
+    viewerMoment = { id: n.id, autoplay };
     const { clean } = autoTitleOf(n);
     $('vTitle').textContent = clean;
     const media = detailMediaHTML(n);
@@ -124,7 +126,8 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     }).catch(()=>{});
     const v = $('ltViewer');
     if (!v.classList.contains('open')) {
-      rememberMapOpener(v, document.activeElement);
+      viewerOpener = document.activeElement;
+      rememberMapOpener(v, viewerOpener);
       recordMapOverlay('ltViewer');
     }
     v.classList.add('open');
@@ -146,7 +149,9 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
         }
         const iframe = document.createElement('iframe');
         iframe.className = 'lt-yt-frame';
-        iframe.src = embed;
+        const src = new URL(embed);
+        if (!autoplay) src.searchParams.set('autoplay', '0');
+        iframe.src = src.href;
         iframe.title = n.title || 'YouTube 영상';
         iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
         iframe.allowFullscreen = true;
@@ -159,6 +164,10 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
         }
       });
     }
+  }
+  function refreshViewer() {
+    if (!viewerMoment) return;
+    openViewer({ moment: byId[viewerMoment.id], autoplay: viewerMoment.autoplay });
   }
   const mapOverlay = () => history.state?.lt56Overlay || (history.state?.lt56Viewer ? 'ltViewer' : null);
   function recordMapOverlay(id) {
@@ -181,7 +190,9 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     $('viewerMedia').replaceChildren();
     v.classList.remove('open');
     v.setAttribute('aria-hidden', 'true');
-    if (document.documentElement.dataset.ltA11y !== 'on') $('detailOpen').focus();
+    viewerMoment = null;
+    if (document.documentElement.dataset.ltA11y !== 'on') viewerOpener?.focus({ preventScroll: true });
+    viewerOpener = null;
   }
   // #1298: 크게 보기 기록을 뒤로 가기로 되돌리면 상세 판은 그대로 두고 창만 닫는다.
   addEventListener('popstate', () => {
@@ -252,7 +263,7 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
         titleToggle.setAttribute('aria-expanded', String(expanded));
       };
     const open = $('detailOpen');
-    if (open) open.onclick = openViewer;
+    if (open) open.onclick = () => openViewer();
     const closeV = $('closeViewer');
     if (closeV) closeV.onclick = closeViewer;
     const cin = $('cinemaFromMoment');
@@ -337,5 +348,5 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
     if (e.target.closest?.('#detailMoreBtn') || e.target.closest?.('#detailMoreMenu')) return;
     hideMoreMenu();
   });
-  return {autoTitleOf,paintDetail,measureTitleToggle,closeDetail,openViewer,closeViewer,recordMapOverlay,consumeMapOverlay,rememberMapOpener,hideMoreMenu};
+  return {autoTitleOf,paintDetail,measureTitleToggle,closeDetail,openViewer,refreshViewer,closeViewer,recordMapOverlay,consumeMapOverlay,rememberMapOpener,hideMoreMenu};
 }
