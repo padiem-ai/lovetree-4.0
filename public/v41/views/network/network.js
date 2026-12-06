@@ -429,7 +429,7 @@
   const selection=createLT56Selection({$,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst:FIRST,initialPicker:mobilePicker,initialBounds:{BOX:{x:0,y:0,w:1200,h:800},NETFIT:null},setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,zoomAt:(...a)=>zoomAt(...a),fitMapView:(...a)=>fitMapView(...a),paintTagEmpty:(...a)=>paintTagEmpty(...a),centerOn:(...a)=>centerOn(...a),centerCluster:(...a)=>centerCluster(...a),cancelPlayback:(...a)=>cancelPlayback(...a),hideBranchChooser:(...a)=>hideBranchChooser(...a),showRouteStatus:(...a)=>showRouteStatus(...a),toast:(...a)=>toast(...a),paintDetail:(...a)=>paintDetail(...a),resize:(...a)=>resize(...a),draw:(...a)=>draw(...a)});
   const {setupMobileRibbon,syncRibbonFit,syncRibbon,overview,selectCluster,originReveal,applyPathHighlight,clearSelection,selectTagCluster,selectMoment}=selection;
   const layout=createLT56Layout({$,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dpr,syncRibbonFit,positionInitialMoment,scheduleDraw,measureTitleToggle:(...a)=>measureTitleToggle(...a),resetBitmap:()=>renderer.resetBitmap(),setupMobileRibbon,paintLegend,publishBounds(bounds){selection.syncBounds(bounds);renderer.syncBounds(bounds);input.syncBounds(bounds);}});
-  const {measureInsets,denseFit,fitMapView,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds}=layout;
+  const {measureInsets,denseFit,fitMapView,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets,drawnToolbarTop}=layout;
   selection.syncBounds(readBounds());
   const {autoTitleOf,paintDetail,measureTitleToggle,closeDetail,openViewer,closeViewer,recordMapOverlay,consumeMapOverlay,rememberMapOpener,hideMoreMenu}=createLT56Detail({$,state,canvas,dateText,byId,resize,draw:(...a)=>draw(...a),startPlayback:(...a)=>startPlayback(...a),selectMoment,dismissBranchChooser:(...a)=>dismissBranchChooser(...a)});
   const renderer=createLT56Render({$,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,BRANCH,pathById,initialBounds:readBounds(),w2s,s2w,visible,paint,paintAlpha,colorOf,readPlate,PALETTE,hexRgb,rgba,clamp,autoTitleOf,scheduleDraw});
@@ -614,6 +614,22 @@
       seen = k;
       if (!first || force) resize();
     };
+    /* #2226: 도구 줄이 '위치만' 옮겨 가면(크기 불변) RO는 못 잡는다. 이때는 RO가 마지막에 잰 값을
+    기억하는 방식 대신, 지금 잰 여백을 마지막으로 그린 BOX의 기준 여백(drawnInsets)과 견주어 다시 맞춘다.
+    문지름은 둘 — 도구 줄이 실제로 옮겨 갔고(그린 시점의 도구 줄 위자리와 다르고) 잰 여백이 그린
+    기준과 다를 때만 다시 맞춘다. 히어로 연출(.dim)처럼 도구 줄 밖 요소의 임시 자리가 섞여도
+    도구 줄이 제자리면 다시 재지 않는다. 도구 줄 위치 신호에서만 쓴다 — 일반 크기 변화는 check()가 맡는다. */
+    const resettle = () => {
+      const bar = document.querySelector('.lt-screen-toolbar');
+      const base = drawnToolbarTop();
+      if (base == null) return;
+      const top = bar ? bar.getBoundingClientRect().top : null;
+      if (top == null || Math.abs(top - base) < 0.25) return;
+      const i = measureInsets(),
+        drawn = drawnInsets();
+      if (drawn && [i.top, i.left, i.right, i.bottom].join(',') === [drawn.top, drawn.left, drawn.right, drawn.bottom].join(',')) return;
+      resize();
+    };
     const ro = new ResizeObserver(() => check()),
       watch = () => {
         for (const q of SEL) {
@@ -621,6 +637,13 @@
           if (el && !watched.has(el)) {
             watched.add(el);
             ro.observe(el);
+            /* #2226: 도구 줄은 위치만 옮겨 갈 수 있다. 이동 그림이 끝나거나 취소된 지점에서도 한 번 더 재어 둔다 —
+            이동이 없던 요소에서는 이 신호가 없고, 있어도 견줌이 같으면 아무 그리기도 없다. */
+            if (q === '.lt-screen-toolbar') {
+              const afterMove = () => requestAnimationFrame(() => requestAnimationFrame(() => resettle()));
+              el.addEventListener('transitionend', afterMove);
+              el.addEventListener('transitioncancel', afterMove);
+            }
           }
         }
         check();
@@ -641,11 +664,24 @@
       toolbarTop = next;
       if (positionCheckQueued) return;
       positionCheckQueued = true;
-      // 위치 변수는 첫 프레임에 상속된 좌표가 늦게 반영될 수 있어 다음 프레임에서 잰다.
-      requestAnimationFrame(() => requestAnimationFrame(() => {
+      /* #2226: 위치 변수는 도구 줄의 '위치만' 옮긴다(크기 불변) — RO는 이 이동을 못 잡는다.
+      두 rAF 뒤에 한 번, 그리고 도구 줄의 그림 이동 시간이 끝난 뒤 +1프레임에 한 번 더 재어,
+      임시 자리를 본 재검이 있어도 끝난 자리에서 다시 맞춘다. 이동이 없으면 견줌이 같아
+      아무 그리기도 없다(유휴 그리기 0). */
+      const toolbar = document.querySelector('.lt-screen-toolbar');
+      let moveMs = 0;
+      try {
+        const cs = toolbar ? getComputedStyle(toolbar) : null;
+        moveMs = cs ? Math.ceil(((parseFloat(cs.transitionDuration) || 0) + (parseFloat(cs.transitionDelay) || 0)) * 1000) : 0;
+      } catch (e) {}
+      const settle = () => requestAnimationFrame(() => requestAnimationFrame(() => {
         positionCheckQueued = false;
         check(true);
+        // 그림 이동 시간이 0이어도 잰 좌표가 늦게 안정되는 구간을 '그린 BOX 기준'으로 한 번 더 짚는다(유한 두 번 — 유휴 반복 없음).
+        setTimeout(resettle, moveMs + 34);
+        setTimeout(resettle, moveMs + 250);
       }));
+      settle();
     }).observe(root, { attributes: true, attributeFilter: ['style'] });
   })();
   /* #461 화면 문서 끝의 <style>(모바일 안내 문구 자리 등)은 이 스크립트 뒤에 읽힌다 — 문서를 다 읽은 뒤·글꼴이 온 뒤 한 번씩 덮개를 다시 재어 맞춘다(한 번뿐, 유휴 반복 없음). */ if (
