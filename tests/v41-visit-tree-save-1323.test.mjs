@@ -133,6 +133,34 @@ test('#1323 실제 공개 서재·트리·보드·책·지도에서 두 담기 �
     await page.locator('#visit-tree-save-dialog[open]').waitFor({timeout:5000});
     await page.locator('.visit-tree-save-close').click();
   }
+  await page.setViewportSize({width:390,height:844});
+  await page.goto(origin+'/v41/#visit/'+shareId+'/book',{waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.querySelector('.visit-tree-save-actions')?.hasAttribute('data-book-fab')&&document.querySelector('.visit-tree-save-fab')?.getClientRects().length>0,null,{timeout:25000});
+  const fab=page.locator('.visit-tree-save-fab');
+  const fabBox=await fab.boundingBox();
+  assert.ok(fabBox.width>=44&&fabBox.height>=44,'390 담기 단추 44px 이상');
+  assert.ok(fabBox.x+fabBox.width<=390&&fabBox.y+fabBox.height<=844,'390 담기 단추는 화면 안');
+  assert.equal(await fab.getAttribute('aria-label'),'담기');
+  const overlap=await page.evaluate(()=>{
+    const frame=document.querySelector('#view'),fr=frame.getBoundingClientRect(),doc=frame.contentDocument;
+    const e=document.querySelector('.visit-tree-save-fab').getBoundingClientRect();
+    return ['#nextBtn','#prevBtn','#pageLabel'].map(s=>doc.querySelector(s)?.getBoundingClientRect()).filter(Boolean)
+      .filter(r=>e.left<r.right+fr.left&&r.left+fr.left<e.right&&e.top<r.bottom+fr.top&&r.top+fr.top<e.bottom).length;
+  });
+  assert.equal(overlap,0,'390 담기 단추와 쪽 넘김 줄이 겹치지 않음');
+  await fab.click();
+  assert.equal(await fab.getAttribute('aria-expanded'),'true');
+  await page.locator('#visit-tree-save-actions button',{hasText:'트리째 담기'}).waitFor({timeout:5000});
+  await page.keyboard.press('Escape');
+  assert.equal(await fab.getAttribute('aria-expanded'),'false');
+  assert.equal(await page.evaluate(()=>document.activeElement?.classList.contains('visit-tree-save-fab')),true,'Esc 뒤 초점 복귀');
+  // 담기 단추는 휴대폰 세로에서만 보인다. 가로 844×390과 1440×900에서는 숨은 채여야 한다.
+  await page.setViewportSize({width:844,height:390});
+  await page.waitForFunction(()=>document.querySelector('#visit-tree-save-actions')?.hidden===false,null,{timeout:25000});
+  assert.equal(await page.locator('.visit-tree-save-fab').isVisible(),false,'844×390 담기 단추는 숨는다');
+  await page.setViewportSize({width:1440,height:900});
+  await page.waitForFunction(()=>document.querySelector('#visit-tree-save-actions')?.hidden===false,null,{timeout:25000});
+  assert.equal(await page.locator('.visit-tree-save-fab').isVisible(),false,'1440×900 담기 단추는 숨는다');
   await page.locator('#community-menu').click();
   await page.locator('.community-card-saves').first().waitFor({timeout:15000});
   const savedText=await page.locator('.community-card-saves').first().textContent();

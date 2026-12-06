@@ -322,3 +322,41 @@ test('#1843 owner 주소 필터·전체 보기·0개 안내 — 390·1440 밤·�
   }
  }finally{await browser.close();await world.close();}
 });
+
+// #2235 둘러보기 트리 카드 정보 영역: 밤에는 어두운 면(글자 4.5:1 이상), 정원은 크림 면을 유지한다.
+const lum=c=>{const v=c.match(/\d+(\.\d+)?/g).slice(0,3).map(Number).map(x=>{x/=255;return x<=0.03928?x/12.92:Math.pow((x+0.055)/1.055,2.4);});return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2];};
+test('#2235 밤 트리 카드 정보 영역은 어두운 면, 정원은 크림 면 — 390·1440', {skip:REQUIRE?false:(skipReason||undefined),timeout:180000},async()=>{
+ if(skipReason)assert.fail(skipReason);
+ const server=await serve({}, {port:Number(process.env.LT_TEST_PORT||process.env.LT1499_PORT||0)});const browser=await chromium.launch({headless:true});
+ const base='http://127.0.0.1:'+server.address().port;
+ try {
+  for(const width of [390,1440])for(const theme of ['night','garden']){
+   const ctx=await browser.newContext({viewport:{width,height:900},reducedMotion:'reduce'});
+   try{
+    await ctx.addInitScript(t=>localStorage.setItem('lt41.theme',t),theme);
+    await ctx.route('**/api/**',r=>r.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
+    await ctx.route('**/api/community/shares?**',r=>r.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,items:[card(1,true),card(2,false)],totalVisible:2,groups:[{value:'가수',count:2}],groupsAll:[{value:'가수',count:2}],nextCursor:''})}));
+    const page=await ctx.newPage();
+    await page.goto(base+'/v41/#explore',{waitUntil:'domcontentloaded'});
+    await page.locator('.community-card').first().waitFor();
+    const st=await page.evaluate(()=>{
+     const bgOf=node=>{let n=node;while(n){const c=getComputedStyle(n).backgroundColor;if(c&&c!=='rgba(0, 0, 0, 0)'&&c!=='transparent')return c;n=n.parentElement;}return 'rgb(255, 255, 255)';};
+     const card=document.querySelector('.community-card');
+     const rows=[...card.querySelectorAll('.community-card-title,.community-card-owner,.community-card-moment,.community-card-meta')].map(n=>({cls:n.className,color:getComputedStyle(n).color,bg:bgOf(n)}));
+     const saves=document.querySelector('.community-card-saves');
+     return {card:getComputedStyle(card).backgroundColor,rows,saves:saves?{color:getComputedStyle(saves).color,bg:bgOf(saves)}:null};
+    });
+    const tag=width+'/'+theme;
+    assert.ok(st.rows.length>=4,tag+' 카드 정보 글자 확인');
+    for(const r of st.rows)assert.ok(contrast(r.color,r.bg)>=4.5,tag+' '+r.cls+' 대비 4.5:1 이상 '+r.color+' on '+r.bg);
+    assert.ok(st.saves&&contrast(st.saves.color,st.saves.bg)>=4.5,tag+' 담긴 횟수 대비 4.5:1 이상');
+    if(theme==='night'){
+     assert.ok(lum(st.card)<0.02,tag+' 밤 카드 배경이 어둡다 '+st.card);
+     assert.ok(lum(st.rows[0].bg)<0.02,tag+' 밤 카드 정보 영역이 어둡다 '+st.rows[0].bg);
+    }else{
+     assert.ok(lum(st.card)>0.9,tag+' 정원 카드 배경은 크림 면 '+st.card);
+    }
+   }finally{await ctx.close();}
+  }
+ }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
+});

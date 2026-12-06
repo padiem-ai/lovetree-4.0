@@ -317,7 +317,7 @@ test('#1794 짧은 화면에서 지도 도구 줄이 노드 영역을 덮지 않
     }
     res.writeHead(404); res.end('not found');
   });
-  await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+  await listenOnSafePort(server, '127.0.0.1', { port: 0 });
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
   try {
@@ -355,7 +355,7 @@ test('#1794 후속 짧은 화면에서 노드·이름표·안내 글이 도구 �
     }
     res.writeHead(404); res.end('not found');
   });
-  await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+  await listenOnSafePort(server, '127.0.0.1', { port: 0 });
   const origin = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
   try {
