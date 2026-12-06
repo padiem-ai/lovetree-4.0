@@ -217,12 +217,17 @@ test('#1365 첫 화면·공유 방문자 32조건: stage는 머리줄 아래 화
             header: rect(header), stage: rect(stage), frame: rect(frame), caption: caption ? { hidden: caption.hidden, y: cr.y, h: cr.height, position: getComputedStyle(caption).position, pointer: getComputedStyle(caption).pointerEvents } : null,
             links: visible ? { ...rect(links), pointer: ls.pointerEvents, items } : null,
             padding: fs ? [fs.paddingTop, fs.paddingRight, fs.paddingBottom, fs.paddingLeft] : null,
-            safe: [root.getPropertyValue('--lt-safe-top').trim(), root.getPropertyValue('--lt-safe-bottom').trim()]
+            safe: [root.getPropertyValue('--lt-safe-top').trim(), root.getPropertyValue('--lt-safe-bottom').trim()],
+            bar: (() => { const b = document.querySelector('.visit-tree-save-actions'); return b && !b.hidden && b.getClientRects().length ? { top: b.getBoundingClientRect().top } : null; })()
           };
         });
         // #1929: 공유 감상 안내 줄은 방문 화면처럼 '댓글·반응' 단추 줄이라 높이가 50px 이다(예전 23px).
         const expectedTop = screen === 'home' ? 0 : 50;
-        const expectedBottom = m.links ? 54 : 0;
+        // #2243: 방문 책은 담기 막대가 보이는 동안 막대 윗변까지 안전 여백이 늘어난다(넓은 화면 54+18).
+        // 세로로 충분한 화면(높이 600 이상)에만이다. 휴대폰 세로(폭 600 이하·세로가 김)는 막대를 우하단 단추 하나로 접어 0,
+        // 짧은 가로 화면(844×390)은 #1805가 빈틈없이 잰 자리라 그대로 둔다.
+        const bookStrip = screen === 'book' && kind === 'share' && height >= 600 && !(width <= 600 && height > width) ? 72 : 0;
+        const expectedBottom = Math.max(m.links ? 54 : 0, bookStrip);
         const contrast = await bottomLinkContrast(page);
         assert.deepEqual(errors, [], `${screen}/${width}/${theme} 화면 오류`);
         assert.equal(m.header.x, 0); assert.equal(m.header.y, 0); assert.equal(m.header.r, width);
@@ -491,7 +496,8 @@ test('#1488 휴대폰 ＋ 단추: 다섯 화면에 보이고 목록 끝을 가�
           const fab = await page.evaluate(BOX_FN, '#mobile-add');
           assert.ok(fab && fab.w >= 44 && fab.h >= 44 && fab.b <= height, label + ' ＋ 누름 44px 이상·화면 안');
           const items = (await page.evaluate(FRAME_ITEMS_FN, true)).filter(e => !e.scroll);
-          const name = screen === 'tree' ? '순간 4/4' : '전체 맞춤';
+          // #2241: 지도 아래 줄에는 묶음 단추만 남는다(휴대폰은 '…' 묶음 선택 메뉴 단추) — 전체 맞춤은 위 도구 줄로 갔다.
+          const name = screen === 'tree' ? '순간 4/4' : '…';
           assert.ok(items.some(e => e.t.includes(name)), label + ' 아래 조작부가 검사 대상에 들어 있다');
           const close = items.map(e => ({ t: e.t || e.tag, gap: gapBetween(e, fab) })).filter(e => e.gap < 12);
           assert.deepEqual(close, [], label + ' ＋와 고정 요소 사이 12px 이상 ' + JSON.stringify(close));

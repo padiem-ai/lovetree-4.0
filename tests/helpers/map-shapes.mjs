@@ -51,6 +51,20 @@ export function flat26() {
   return { name: 'flat26', ...build(names, parents) };
 }
 
+// 평평한 n순간: 첫 순간에 n-1개가 바로 이어진다. 날짜는 3일씩 늘어 날짜순 마지막이 마지막 번호이고,
+// longLast면 그 마지막 순간의 제목을 아주 길게 한다(시간 순 보기의 끝 이름표·점이 판 끝에서 잘리는지 보려고).
+export function flatN(n, { longLast = false } = {}) {
+  const names = Array.from({ length: n }, (_, i) => (i < TITLES.length ? TITLES[i] : `순간 ${i + 1} 이름이 조금 긴 제목`));
+  if (longLast) names[n - 1] = '마지막 순간의 이름이 아주 길게 이어지는 제목이라 판 끝에서 잘리기 쉽다';
+  const parents = [];
+  for (let i = 1; i < n; i++) parents.push([0, i]);
+  const shape = build(names, parents);
+  const day = i => { const d = new Date(Date.UTC(2026, 0, 1 + i * 3)); return `${d.getUTCFullYear()}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${String(d.getUTCDate()).padStart(2, '0')}`; };
+  shape.demo.forEach((m, i) => { m.date = day(i); });
+  shape.moments.forEach((m, i) => { m.date = day(i); });
+  return { name: `flat${n}${longLast ? 'long' : ''}`, ...shape };
+}
+
 // 깊은 사슬: 10단으로 한 줄로 이어진 트리.
 export function chain10() {
   const names = TITLES.slice(0, 10);

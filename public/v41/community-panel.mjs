@@ -738,9 +738,9 @@ if(Array.isArray(state.list)){draw();return;}
   // 카드의 공유 주소와 고른 보기에 맞는 방문 경로만 사용한다.
   const expectedVisit=visitEntryRoute(item.shareId,{view});
   const visitUrl=item.visitUrl===expectedVisit?expectedVisit:'';
+  // 셸이 방문 길을 넘겨 줄 때는 고른 보기로 방문하고, 창만 띄운 단독 페이지는 창을 연다(#1443 3단계 계약).
   article.onclick=()=>{
    if(onVisitTree)onVisitTree(item,visitUrl);
-   else if(visitUrl)location.hash=visitUrl;
    else openPreview(item);
   };
   return article;
