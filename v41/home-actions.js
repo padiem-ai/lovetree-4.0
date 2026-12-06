@@ -17,7 +17,7 @@ export function createHomeActions({getContext,send,gallery=false}) {
   shareMoment:(treeId,id)=>{const tree=ownTree(treeId,id);if(!tree)return;send({type:MSG.share,treeId:tree.id,id});},
   openBook:(treeId,id)=>{const tree=ownTree(treeId,id);if(gallery&&tree){send({type:MSG.openBook,treeId:tree.id,id});return;}if(gallery&&getContext()?.source!=='example'){send({type:MSG.example,view:BOOK,momentId:id});return;}if(select(id))send({type:MSG.navigate,view:BOOK});},
   openWorkspace:(_tree,id)=>{if(gallery&&getContext()?.source!=='example'){send({type:MSG.example,view:BOARD,momentId:id});return;}if(select(id))send({type:MSG.navigate,view:BOARD});},
-  requestMoment:mode=>{if(['new','add','edit'].includes(mode))send({type:MSG.write,mode});},
+  requestMoment:(mode,treeId)=>{if(['new','add','edit'].includes(mode))send({type:MSG.write,mode,...(treeId?{treeId}:{})});},
   // 순간 목록에서의 옮기기(2026-11-17, 대표 결정): 골라 온 순간들을 한 트리로 옮긴다 — 기존 moveMoment 저장 길 그대로.
   // pairs는 되돌리기용 출발 트리 기록({id, fromTreeId}); 없으면 셸이 각 순간의 트리를 직접 찾는다.
   moveMoments:payload=>send({type:MSG.moveMoments,
