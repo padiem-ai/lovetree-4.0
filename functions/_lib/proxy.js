@@ -133,6 +133,8 @@ const ALLOWED = new Map([
   ['/api/admin/customers/views', new Set(['GET'])],
   // #2010: AI 고객 페르소나 키 로그인 — POST만 넘긴다. 운영자 발급·목록·끊기 경로는 운영센터 화면이 생길 때까지 넘기지 않는다.
   ['/api/auth/persona-key', new Set(['POST'])],
+  // #2247: 키 로그인 도구가 키를 보내기 전에 지금 로그인 상태를 묻는 읽기(GET만).
+  ['/api/auth/status', new Set(['GET'])],
   ['/auth/login', new Set(['GET'])],
   ['/auth/callback', new Set(['GET', 'POST'])],
   ['/auth/logout', new Set(['POST'])]
