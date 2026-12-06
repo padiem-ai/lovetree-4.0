@@ -734,6 +734,33 @@ test('#2241 1·#1655 2: 처음 열 때 모든 점이 판 안에 온전하다(이
   } finally { await browser.close(); await new Promise(r => server.close(r)); }
 });
 
+// 작은 그물형(순간 3)도 처음엔 맞춤 그대로다 — 확대 시안에서 '상자를 채우게 키우기'를 넣었다가 대표 확인으로 뺐다(오른쪽 요약 판 #2165와 겹침).
+test('#2241 1: 작은 그물형(순간 3·≤8)도 처음엔 맞춤 그대로, 화면 크기를 바꿔도 맞춤', { skip: REQUIRE ? false : skip, timeout: 60000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const width of [1440, 390]) {
+      const { ctx, page, errors } = await openShape(browser, base, { shape: flatN(3), width, theme: 'night' });
+      try {
+        const s = await snapMap(page);
+        assert.equal(s.scale, 1, width + ' 순간 3: 처음 배율은 맞춤(1)');
+        assert.equal(s.dots.length, 3, width + ' 순간 3: 점 3개가 모두 그려진다');
+        assert.equal(s.dots.filter(d => !insideBox(d, s.box, d.r)).length, 0, width + ' 순간 3: 모든 점이 판 안');
+        assert.equal(s.labels.length, 3, width + ' 순간 3: 이름표 3개가 모두 붙는다');
+        if (width === 1440) {
+          await page.setViewportSize({ width: 1200, height: 800 });
+          await page.waitForTimeout(400);
+          const r = await snapMap(page);
+          assert.equal(r.scale, 1, '크기를 바꾼 뒤에도 맞춤');
+          assert.equal(r.dots.filter(d => !insideBox(d, r.box, d.r)).length, 0, '크기를 바꾼 뒤에도 모든 점이 판 안');
+        }
+        assert.deepEqual(errors, []);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); await new Promise(r => server.close(r)); }
+});
+
 test('#2241 4·5·#2121: 시간 순·묶음(꼬리표 없음) 보기에서 이름표가 줄 위에 얹히거나 겹치지 않고, 빈 안내 판은 점 줄 위에 앉으며, 마지막 순간이 판 안에 온전하다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
   if (skip) assert.fail(skip);
   const server = await serve(), base = `http://127.0.0.1:${server.address().port}`;
