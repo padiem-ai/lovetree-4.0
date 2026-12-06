@@ -180,9 +180,20 @@ test('#2229 계정·☰ 메뉴: 묶음 순서, 운영 0, 한 줄, 왼쪽 시작�
             });
             const holder = menu.querySelector('.account-menu-policy');
             const holderLeft = holder ? Math.round(holder.getBoundingClientRect().left + parseFloat(getComputedStyle(holder).paddingLeft || 0)) : null;
+            // #2229 후속: '새 소식' 표시(숫자·점) 상태와 위치.
+            const news = menu.querySelector('#account-updates') || menu.querySelector('.lt-updates-entry');
+            let indicator = null;
+            if (news) {
+              const count = news.querySelector('.account-menu-count');
+              const countVisible = !!count && !count.hidden && count.getClientRects().length > 0;
+              const after = getComputedStyle(news, '::after');
+              const dotShown = after.display !== 'none' && after.content !== 'none' && after.content !== 'normal';
+              const rowRect = news.getBoundingClientRect();
+              indicator = { countVisible, dotShown, rowRightGap: countVisible ? Math.round(rowRect.right - count.getBoundingClientRect().right) : null };
+            }
             const box = menu.getBoundingClientRect();
             return {
-              groups, foldGroups, rows, holderLeft,
+              groups, foldGroups, rows, holderLeft, indicator,
               opsHeading: groups.includes('운영') || foldGroups.includes('운영'),
               opsRow: items.some((el) => /운영센터|시험 보기/.test(el.textContent || '')),
               box: { top: Math.round(box.top), bottom: Math.round(box.bottom) }, overflowY: getComputedStyle(menu).overflowY
@@ -206,6 +217,22 @@ test('#2229 계정·☰ 메뉴: 묶음 순서, 운영 0, 한 줄, 왼쪽 시작�
           // 5. 메뉴가 화면 안 — 넘치면 메뉴 안에서만 스크롤.
           assert.ok(got.box.top >= 0 && got.box.bottom <= height, tag + ' 메뉴 상자 ' + JSON.stringify(got.box));
           assert.ok(['auto', 'scroll', 'visible', 'hidden'].includes(got.overflowY), tag + ' 넘침은 메뉴 안에서만 ' + got.overflowY);
+          // 6. '새 소식' 표시는 하나 — 숫자가 있으면 숫자만(줄 오른쪽 끝, 차이 ≤16px), 없으면 점만.
+          assert.ok(got.indicator, tag + ' 새 소식 줄이 있다');
+          assert.equal(got.indicator.countVisible !== got.indicator.dotShown, true, tag + ' 표시는 하나 ' + JSON.stringify(got.indicator));
+          if (got.indicator.countVisible) assert.ok(got.indicator.rowRightGap <= 16, tag + ' 숫자 오른쪽 끝 ' + JSON.stringify(got.indicator));
+          if (!phone && kind === 'member') {
+            const flip = await page.evaluate(() => {
+              const news = document.getElementById('account-updates');
+              const count = news.querySelector('.account-menu-count');
+              const wasHidden = count.hidden;
+              count.hidden = true;
+              const shown = getComputedStyle(news, '::after').display !== 'none';
+              count.hidden = wasHidden;
+              return shown;
+            });
+            assert.equal(flip, true, tag + ' 숫자가 없으면 점만');
+          }
         } finally {
           await ctx.close();
         }

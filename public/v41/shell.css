@@ -588,7 +588,9 @@ nav .tree-frame{scroll-snap-align:center}
 #header-overflow .lt-fold-footer :is(button,a){font-size:13px;padding-inline:6px}
 #header-overflow .lt-fold-group [role=menuitem]:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
 #header-overflow [role=menuitem]:focus-visible{outline-offset:-2px}
-#header-overflow :is(.lt-my-news-entry,.lt-fold-news button:not(.lt-updates-entry)).has-dot::after{content:'';display:inline-block;width:8px;height:8px;margin-left:7px;border-radius:50%;background:var(--lt-rose-ink)}
+/* #2229 후속: ☰ 메뉴의 점도 줄 오른쪽 끝에 둔다(계정 메뉴와 같은 규칙). */
+#header-overflow :is(.lt-my-news-entry,.lt-fold-news button:not(.lt-updates-entry)).has-dot::after{content:'';display:inline-block;width:8px;height:8px;margin-left:auto;border-radius:50%;background:var(--lt-rose-ink)}
+#header-overflow button.lt-updates-entry{display:flex;align-items:center}
 /* 프레임 안의 단추 위에서 눌러도 셸이 누름을 받고 메뉴만 닫는다. */
 body:has(#header-overflow.is-open,#account-popover:not([hidden])) #stage>iframe{pointer-events:none}
 body:has(#header-overflow.is-open,#account-popover:not([hidden])) .updates-card{visibility:hidden}
@@ -1632,7 +1634,7 @@ body:not(.home-screen):is([data-fab-lift=shelf],[data-fab-lift=tree],[data-fab-l
   background:var(--lt-rose);width:8px;height:8px;border-radius:50%;
 }
 #header-overflow .lt-updates-entry.has-dot::after{
-  content:'';display:inline-block;flex:0 0 8px;margin-left:7px;
+  content:'';display:inline-block;flex:0 0 8px;margin-left:auto;
 }
 #mobile-more.has-updates-dot{position:relative}
 #mobile-more.has-updates-dot::after{
