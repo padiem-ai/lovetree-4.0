@@ -163,11 +163,11 @@ import { VIEWS } from './shelf-views.mjs';
             var coverCls=coverClasses(book)+(book.coverVideo?' is-video-cover':''),designAttr=book.design?' data-cover-design="'+esc(book.design)+'"':'';
             var coverImg=book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'';
             var reflectImg=book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">':'';
-            return '<article class="book-card is-try-cover" data-book-index="'+index+'"><button type="button" data-book-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 책 열기">'+
-              '<div class="book-cover'+coverCls+'"'+designAttr+'>'+coverImg+'</div>'+
+            // #2266 결정 A: 누름 영역은 표지만. 글자 줄은 따로 여는 단추, 순서는 표지 → 공유 → ⋯ → 글자 줄(눈으로 읽는 순서와 같다).
+            return '<article class="book-card is-try-cover" data-book-index="'+index+'"><span class="book-try-body"><button type="button" class="book-cover book-cover-open'+coverCls+'" data-book-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 책 열기"'+designAttr+'>'+coverImg+'</button>'+
               '<span class="book-reflect" aria-hidden="true"><span class="book-cover book-cover-reflection'+coverCls+'"'+designAttr+'>'+reflectImg+'</span></span>'+
-              '<span class="book-card-meta"><span class="book-card-meta-title">'+esc(book.name)+'</span><span class="book-card-meta-date"><span class="meta-full">'+esc(bookMeta(book))+'</span><span class="meta-short" aria-hidden="true">'+esc(bookMetaShort(book))+'</span></span></span></button>'+
               (visiting?'':bookActions)+
+              '<button type="button" class="book-title-open"><span class="book-card-meta"><span class="book-card-meta-title">'+esc(book.name)+'</span><span class="book-card-meta-date"><span class="meta-full">'+esc(bookMeta(book))+'</span><span class="meta-short" aria-hidden="true">'+esc(bookMetaShort(book))+'</span></span></span></button></span>'+
               (discovered?'<button type="button" class="book-discover-inline" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 둘러보기에 보임, 공유 판 열기">'+discoverText+'</button>':'')+'</article>';
           }
           return '<article class="book-card" data-book-index="'+index+'"><button type="button" data-book-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 책 열기">'+
@@ -188,7 +188,7 @@ import { VIEWS } from './shelf-views.mjs';
           var pair=card.querySelector('.book-actions');
           if(!pair)return;
           if(visiting||shelfView()!=='carousel'){pair.style.bottom='';return;}
-          var cover=card.querySelector('.book-cover'),meta=card.querySelector('.book-card-meta');
+          var cover=card.querySelector('.book-cover'),meta=card.querySelector('.book-title-open')||card.querySelector('.book-card-meta');
           if(!cover||!meta){pair.style.bottom='';return;}
           var at=function(el){var y=0,node=el;while(node&&node!==card){y+=node.offsetTop;node=node.offsetParent;}return y;};
           var freeTop=at(cover)+cover.offsetHeight, freeBottom=at(meta);

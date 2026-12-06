@@ -197,3 +197,60 @@ test('#2236 공유 중인 트리의 책은 공유 단추가 공유 중으로 보
     } finally { await ctx.close(); }
   } finally { await browser.close(); server.close(); }
 });
+
+// #2266 결정 A: 회전 보기 가운데 책의 누름 영역은 표지(단추 하나)·공유·⋯·글자 줄(따로 단추)이고, 순서는 표지 → 공유 → ⋯ → 글자 줄이며, 서로 겹치지 않는다.
+test('#2266 결정 A: 회전 보기 가운데 책의 누름 영역은 표지·공유·⋯·글자 줄이고 서로 겹치지 않는다', { timeout: 240000 }, async (t) => {
+  if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
+  const server = await serve({});
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844], [360, 800]]) {
+      const { ctx, page, frame } = await openShelf(browser, base, { width, height, theme: 'night' });
+      try {
+        await frame.locator('[data-shelf-view="carousel"]').first().click();
+        await frame.waitForFunction(() => document.querySelector('.shelf-viewport')?.dataset.shelfView === 'carousel', null, { timeout: 10000 });
+        await page.waitForTimeout(700);
+        const g = await frame.evaluate(() => {
+          const card = document.querySelector('.book-card.is-center.is-try-cover');
+          if (!card) return { missing: true };
+          const rect = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+          const cover = card.querySelector('.book-cover');
+          const open = card.querySelector('.book-cover-open');
+          const share = card.querySelector('.book-share-direct');
+          const manage = card.querySelector('.book-manage');
+          const title = card.querySelector('.book-title-open');
+          if (!open || !share || !manage || !title) return { missing: true, parts: [!!open, !!share, !!manage, !!title] };
+          const follows = (a, b) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+          const orderOk = follows(open, share) && follows(share, manage) && follows(manage, title);
+          const keys = ['book-cover-open', 'book-share-direct', 'book-manage', 'book-title-open'];
+          const controls = [...card.querySelectorAll('button')].map(b => keys.find(k => b.classList.contains(k))).filter(Boolean);
+          const parts = { open, share, manage, title };
+          const overlaps = [];
+          const names = Object.keys(parts);
+          for (let i = 0; i < names.length; i += 1) for (let j = i + 1; j < names.length; j += 1) {
+            const a = rect(parts[names[i]]), b = rect(parts[names[j]]);
+            const area = Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+            if (area > 4) overlaps.push(`${names[i]}×${names[j]}=${Math.round(area)}`);
+          }
+          const o = rect(open);
+          return {
+            orderOk, controls, overlaps,
+            coverMatch: open.contains(cover) && Math.abs(cover.offsetWidth - open.offsetWidth) <= 1 && Math.abs(cover.offsetHeight - open.offsetHeight) <= 1,
+            titleOutsideCover: !open.contains(title) && !title.contains(open),
+            titleText: title.textContent.trim().length > 0,
+            sizes: { cover: [o.w, o.h], share: [rect(share).w, rect(share).h], manage: [rect(manage).w, rect(manage).h], title: [rect(title).w, rect(title).h] }
+          };
+        });
+        assert.ok(!g.missing, `${width}: 가운데 책에 표지·공유·⋯·글자 줄 단추가 모두 있다 ${JSON.stringify(g.parts ?? {})}`);
+        assert.deepEqual(g.controls, ['book-cover-open', 'book-share-direct', 'book-manage', 'book-title-open'], `${width}: 누름 순서는 표지 → 공유 → ⋯ → 글자 줄이다`);
+        assert.equal(g.orderOk, true, `${width}: 문서 순서가 표지 → 공유 → ⋯ → 글자 줄이다`);
+        assert.equal(g.coverMatch, true, `${width}: 표지 누름 영역이 보이는 표지와 같다`);
+        assert.equal(g.titleOutsideCover, true, `${width}: 글자 줄 단추는 표지 단추 밖에 따로 있다`);
+        assert.equal(g.titleText, true, `${width}: 글자 줄 단추에 제목이 있다`);
+        for (const [k, [w, h]] of Object.entries(g.sizes)) assert.ok(w >= 44 && h >= 44, `${width}: ${k} 누름 영역 44px 이상 (${w}×${h})`);
+        assert.deepEqual(g.overlaps, [], `${width}: 누름 요소끼리 겹치지 않는다 (${g.overlaps.join(', ')})`);
+      } finally { await ctx.close(); }
+    }
+  } finally { await browser.close(); server.close(); }
+});
