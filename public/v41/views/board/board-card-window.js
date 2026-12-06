@@ -10,7 +10,11 @@ function titleMode() {
 function titleInfo(m) {
   const v = window.LTTitle?.titleView?.(m, titleMode());
   const note = String(m?.note ?? '').trim();
-  return { main: v?.main || note || '이름 없는 순간', sub: v?.sub || '' };
+  // #2256: 제목 규칙(LTTitle)이 아직 도착하지 않은 첫 그림에서는 저장 제목을 그대로 보인다 —
+  // 규칙이 오면 'lt-title-ready'에서 카드를 다시 그려 자동 문구를 거른다. 규칙보다 먼저 그리는
+  // 첫 그림에서 마음 한마디·'이름 없는 순간'으로 대신 그리면 정상 제목이 잠깐 사라진다.
+  if (!v) return { main: m?.title || note || '이름 없는 순간', sub: '' };
+  return { main: v.main || note || '이름 없는 순간', sub: v.sub || '' };
 }
 
 function titleMain(m) {

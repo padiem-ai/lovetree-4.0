@@ -58,6 +58,12 @@ test('3. 대체 제목은 여러 도메인에서만 판별하고 화면용 한�
   assert.equal(momentDisplayTitle({ ...legacy, note: '' }), '이름 없는 순간');
   assert.equal(momentDisplayTitle({ ...legacy, note: '', mediaMetadata: { title: '실제 영상 제목' } }), '실제 영상 제목');
   assert.equal(momentDisplayTitle({ title: '직접 쓴 제목', note: '메모' }), '직접 쓴 제목');
+  // #2256 CI 추격: 사람이 쓴 정상 제목은 마음 한마디가 있어도 제목이 이긴다(오판 0).
+  for (const normal of ['첫 담은 순간', '처음 저장한 순간', '바다 무대 직캠']) {
+    assert.equal(momentDisplayTitle({ title: normal, note: '마음 한마디' }), normal, normal);
+    assert.equal(momentDisplayTitle({ title: normal, note: '' }), normal, normal);
+  }
+  assert.equal(isAutoTitle('첫 담은 순간'), false, '정상 제목을 자동 문구로 보지 않는다');
   assert.equal(legacy.title, 'youtube.com에서 간직한 순간', '표시만 바꾸고 저장값은 그대로 둔다');
 });
 

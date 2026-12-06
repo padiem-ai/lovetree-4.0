@@ -86,6 +86,12 @@ test('상세 창·목록 제목 규칙(#394 3번): 자동 기본 문구는 표�
   assert.equal(momentHeadTitle({ title: auto, note: '', mediaMetadata: { title: '영상 제목' } }).main, '영상 제목');
   // 자동 문구가 아닌 값은 걸러지지 않는다.
   assert.equal(momentHeadTitle({ title: '직접 쓴 제목', note: '메모' }).memoAsMain, false);
+  // #2256 CI 추격: 정상 제목은 마음 한마디가 있어도 그대로 큰 제목이다(오판 0).
+  for (const normal of ['첫 담은 순간', '처음 저장한 순간']) {
+    const head = momentHeadTitle({ title: normal, note: '마음 한마디' });
+    assert.equal(head.main, normal, normal);
+    assert.equal(head.memoAsMain, false, normal);
+  }
 });
 
 test('상세 창 공용 모델: 출처별 이름·앞뒤 연결·트리 표지를 정한다', () => {
