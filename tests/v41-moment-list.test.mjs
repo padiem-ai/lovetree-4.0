@@ -81,7 +81,7 @@ test('상세 창·목록 제목 규칙(#394 3번): 자동 기본 문구는 표�
   assert.equal(withMemo.main, '이 장면이 좋았다');
   assert.equal(withMemo.memoAsMain, true);
   // 자동 문구 + 마음 한마디 없음 → 빈 값(표시하지 않음).
-  assert.equal(momentHeadTitle({ title: auto, note: '' }).main, '');
+  assert.equal(momentHeadTitle({ title: auto, note: '' }).main, '이름 없는 순간');
   // 영상 제목(#344)이 있으면 큰 제목이 된다(정리 화면과 같은 규칙).
   assert.equal(momentHeadTitle({ title: auto, note: '', mediaMetadata: { title: '영상 제목' } }).main, '영상 제목');
   // 자동 문구가 아닌 값은 걸러지지 않는다.

@@ -9,7 +9,8 @@ function titleMode() {
 
 function titleInfo(m) {
   const v = window.LTTitle?.titleView?.(m, titleMode());
-  return { main: v ? v.main : m?.title || '', sub: v?.sub || '' };
+  const note = String(m?.note ?? '').trim();
+  return { main: v?.main || note || '이름 없는 순간', sub: v?.sub || '' };
 }
 
 function titleMain(m) {
