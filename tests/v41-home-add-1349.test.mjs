@@ -518,9 +518,10 @@ async function openNewTreeJourney(page) {
 
 async function openFirstJourneyFixture(browser, base, { width, height, theme, resume = false }) {
   const share = { ok: true, items: [{ shareId: 'journey-test-share-0001', title: '시험 공개 트리', subject: '음악', summary: '요약', createdAt: '2026-11-20T00:00:00Z', momentCount: 3, cover: { title: '첫 순간', type: 'photo', url: '' }, stats: { hearts: 0, favorites: 0, hearted: false, favored: false, reactions: {}, mine: [] } }], totalVisible: 1, groups: [], groupsAll: [], nextCursor: '' };
-  const { ctx: context, page } = await openShellState(browser, base, { kind: 'member', screen: 'home', width, height, theme });
+  const { ctx: context, page } = await openShellState(browser, base, { kind: 'member', screen: 'home', width, height, theme, /* #2255: 다시 온 손님으로 열어 첫 방문 안내의 카드 숨김 없이 잰다 */ returning: true });
   try {
     if (resume) {
+      // #2255: 다시 온 손님 상태에서 카드가 뜨는 것까지 기다린다(첫 방문 억제·회원 적재 경주 없이).
       await page.locator('#updates-card').waitFor({ state: 'visible' });
       await page.evaluate(([key, draft]) => localStorage.setItem(key, JSON.stringify(draft)), [JOURNEY_STORAGE_KEY, journeyDraft]);
     }

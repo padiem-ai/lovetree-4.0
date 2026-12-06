@@ -55,8 +55,19 @@ export const JOBS = Object.freeze(Object.keys(AVG_SECONDS));
 // #1961: 공통 C·D·순간 보기는 CGI에서 통과해 제외 목록에서 뺐다.
 // 이번 작업: 네 잡을 이 PR 실행에서 CGI에 한 번씩 돌려 모두 통과했다(실행 47345726614) — 제외 목록에서 뺀다.
 export const CGI_EXCLUDED_JOBS = Object.freeze([]);
+// #2193: 시간을 재는 시험이 든 잡 — 늘린 CGI 몫(기다림 비교로 더 보내는 잡)에서 뺀다.
+// 느린 공유 실행기에서 초 단위 상한이 흔들렸다: 순간 보기의 #1859 6초 자동 넘김이 9.149초가 되어 실패했다(실행 47469239779).
+// 근거(잡 → 시험 이름·경계):
+//  screen-moments  — tests/v41-1286-moments.test.mjs '#1859 사진 글 선택·6초·손대면 멈춤…': 자동 넘김 5500~9000ms
+//  screen-home     — tests/v41-home-screen-952.test.mjs '#1309 첫 방문 안내…': 보임 2500~3500ms, '#1365 지도→첫 화면…': 뼈대 < 800ms
+//  screen-reload   — tests/v41-explore-moments-1025.test.mjs '#1338 인기 무대 오류·2초 지연…': 카드 < 1000/1500ms
+//  screen-book     — tests/v41-book-play-584.test.mjs '1772 실행: 넘기는 중 단추를…': 두 넘김 < 900ms
+//  screen-common-b — tests/v41-screen-audit-board.test.mjs '#1026 무대 불러오는 중 표시…': 800ms 이전 관찰
+export const TIME_SENSITIVE_JOBS = Object.freeze(['screen-moments', 'screen-home', 'screen-reload', 'screen-book', 'screen-common-b']);
+const TIME_SENSITIVE = new Set(TIME_SENSITIVE_JOBS);
 // #1924/이번 작업: 실행마다 정해진 동시 배정 상한은 없다. CGI 몫은 온라인 대수 × 2 에서
 // 지금 CGI에 걸린 잡을 뺀 값이다. 그 몫만큼 이번 실행이 CGI에 채우고, 넘치는 잡만 GitHub로 간다.
+// #2193: 그 몫에 늘린 몫을 더하되, 늘린 몫은 시간 민감 잡에 주지 않는다.
 
 // #1924: 배정은 '지금 놀고 있는 대수'가 아니라 'CGI에 걸린 일의 양'으로 정한다.
 // 놀고 있는 대수로 정하면 PR이 몰릴 때 고르는 순간만 바빠 보여 GitHub로 보내고, 조금 뒤 CGI가 논다.
@@ -84,23 +95,30 @@ export function activeJobs(selection) {
 }
 
 // allowance: 이번 실행이 CGI 에 올릴 수 있는 화면 잡 수(온라인 CGI × 2 − 이미 걸린 잡).
+// extraSlots: allowance 가운데 #2192 규칙으로 늘린 몫 — 시간 민감 잡에는 쓰지 않는다(#2193).
 // forceJobs: 이 브랜치의 확인 실행에서 CGI로 보내야 하는 잡(제외 목록보다 우선).
-export function assignRunners(selection = 'all', allowance = 0, forceJobs = []) {
+export function assignRunners(selection = 'all', allowance = 0, forceJobs = [], extraSlots = 0) {
   // #1924: 요약에 적힌 잡별 실측 평균이 긴 잡부터. 실측이 없는 잡만 AVG_SECONDS로 견준다.
   const seconds = job => MEASURED_SECONDS[job] ?? AVG_SECONDS[job] ?? 0;
   const ordered = activeJobs(selection).sort((a, b) =>
     seconds(b) - seconds(a) || a.localeCompare(b));
   const allowed = Number.isSafeInteger(allowance) && allowance > 0 ? allowance : 0;
-  // 실행마다 상한을 두지 않는다 — CGI 몫 전체를 이번 실행에 채운다.
-  const slots = allowed;
+  const extra = Math.min(Number.isSafeInteger(extraSlots) && extraSlots > 0 ? extraSlots : 0, allowed);
+  const base = allowed - extra;
   const forced = new Set(forceJobs.filter(job => JOB_SET.has(job)));
   const pool = ordered.filter(job => forced.has(job) || !CGI_EXCLUDED.has(job));
-  const onCGI = new Set(pool.slice(0, Math.max(slots, forced.size)));
+  const onCGI = new Set(pool.slice(0, base));
+  // #2193: 늘린 몫은 시간 민감 잡에 주지 않는다 — 그 몫은 시간 민감 잡을 건너뛴 목록에서 채운다.
+  const rest = pool.filter(job => !onCGI.has(job));
+  if (extra > 0) for (const job of rest.filter(job => !TIME_SENSITIVE.has(job)).slice(0, extra)) onCGI.add(job);
   for (const job of forced) if (ordered.includes(job)) onCGI.add(job);
+  // 요약에 남길 '시간 민감이라 GitHub에 남긴 잡' — 이번 실행에서 CGI로 가지 않은 시간 민감 잡이다.
+  const timingKept = ordered.filter(job => TIME_SENSITIVE.has(job) && !onCGI.has(job));
   return {
     ordered,
     chosen: [...onCGI],
     slots: onCGI.size,
+    timingKept,
     labels: Object.fromEntries(JOBS.map(job =>
       [job, onCGI.has(job) ? [...CGI_LABELS] : [...HOSTED_LABELS]]))
   };
@@ -134,6 +152,35 @@ export function cgiAllowance(online, backlog) {
   return Math.max(0, cgiCapacity(online) - used);
 }
 
+// ---- #2192: 어느 쪽이 더 오래 기다릴지 길이로 비교한다 ----
+// GitHub 호스트 실행기는 동시 약 20이 돌고, CGI는 6이 돈다. 대기 잡 수를 동시 수로 나누고
+// 잡 평균 시간을 곱하면 줄이 빠는 때까지의 대략인 기다림이 나온다.
+// 평균은 요약에 적힌 최근 실측을 쓴다 — GitHub 실행기 실측은 MEASURED_SECONDS, CGI 실측은 AVG_SECONDS다.
+export const GITHUB_CONCURRENCY = 20;
+export const CGI_CONCURRENCY = 6;
+export function meanSeconds(table) {
+  const values = Object.values(table ?? {});
+  if (!values.length) return 0;
+  return values.reduce((a, b) => a + b, 0) / values.length;
+}
+export function estimateWaitSeconds(jobs, concurrency, avgSeconds) {
+  const count = Number.isSafeInteger(jobs) && jobs > 0 ? jobs : 0;
+  const conc = concurrency > 0 ? concurrency : 1;
+  const avg = avgSeconds > 0 ? avgSeconds : 0;
+  return count / conc * avg;
+}
+// CGI 대기가 더 짧으면 CGI로 더 보낸다 — CGI 대기 시간이 GitHub 대기 시간에 닿을 때까지의 잡 수만큼
+// 몫을 늘린다(기존 용량 규칙 위에 더한다). CGI가 더 바쁘거나 같으면 몫을 늘리지 않는다.
+export function compareQueues({ cgiBacklog, githubBacklog, cgiAvgSeconds, githubAvgSeconds }) {
+  const cgiWait = estimateWaitSeconds(cgiBacklog, CGI_CONCURRENCY, cgiAvgSeconds);
+  const githubWait = estimateWaitSeconds(githubBacklog, GITHUB_CONCURRENCY, githubAvgSeconds);
+  let extra = 0;
+  if (cgiAvgSeconds > 0 && cgiWait < githubWait) {
+    extra = Math.max(0, Math.floor(githubWait * CGI_CONCURRENCY / cgiAvgSeconds) - Math.max(0, cgiBacklog));
+  }
+  return { cgiWait, githubWait, extra };
+}
+
 async function apiJSON(url, token, fetcher, what) {
   const response = await fetcher(url, {
     headers: {
@@ -162,9 +209,16 @@ async function fetchRunnerCounts(repo, token, fetcher) {
   throw new Error('실행기 목록 전체 조회 실패');
 }
 
-// 저장소 전체에서 cgi 라벨이 붙은 화면 잡 중 지금 돌거나 기다리는 수.
-// GitHub 에는 저장소 전체 잡 목록 API 가 없어, 돌거나 기다리는 실행을 모은 뒤 실행별 잡에서 센다.
-async function fetchCGIBacklog(repo, token, fetcher) {
+// 자체 실행기 라벨이 아닌(호스트 실행기) 돌거나 기다리는 잡 수 — GitHub 쪽 줄이다(#2192).
+export function countHostedBacklog(jobs) {
+  if (!Array.isArray(jobs)) throw new Error('잡 응답 오류');
+  return jobs.filter(job =>
+    typeof job?.status === 'string' && ACTIVE_JOB_STATUSES.includes(job.status) &&
+    Array.isArray(job?.labels) && job.labels.includes('ubuntu-latest')).length;
+}
+
+// 저장소 전체에서 돌거나 기다리는 실행의 잡을 센다 — cgi 라벨 잡과 호스트 실행기 잡을 같은 조회에서 센다(#2192: 조회를 늘리지 않는다).
+async function fetchBacklogs(repo, token, fetcher) {
   const runs = new Map();
   outer:
   for (const status of ACTIVE_RUN_STATUSES) {
@@ -178,22 +232,23 @@ async function fetchCGIBacklog(repo, token, fetcher) {
     }
   }
   const ids = [...runs.keys()];
-  let total = 0;
+  let cgi = 0, github = 0;
   for (let at = 0; at < ids.length; at += BACKLOG_PARALLEL) {
     const batch = ids.slice(at, at + BACKLOG_PARALLEL);
     const counts = await Promise.all(batch.map(async id => {
-      let count = 0;
+      let pair = [0, 0];
       for (let page = 1; page <= 5; page++) {
         const data = await apiJSON(`https://api.github.com/repos/${repo}/actions/runs/${id}/jobs?filter=latest&per_page=100&page=${page}`, token, fetcher, '잡 조회 API');
         if (!Array.isArray(data.jobs)) throw new Error('잡 응답 오류');
-        count += countCGIBacklog(data.jobs);
+        pair = [pair[0] + countCGIBacklog(data.jobs), pair[1] + countHostedBacklog(data.jobs)];
         if (data.jobs.length < 100) break;
       }
-      return count;
+      return pair;
     }));
-    total += counts.reduce((a, b) => a + b, 0);
+    cgi += counts.reduce((a, [c]) => a + c, 0);
+    github += counts.reduce((a, [, g]) => a + g, 0);
   }
-  return total;
+  return { cgi, github };
 }
 
 // 자체 실행기를 쓸 수 없는 까닭(쓸 수 있으면 빈 글자). 화면 잡 배정과 check 잡 배정이 같이 쓴다.
@@ -211,29 +266,37 @@ const SCREEN_EVENTS = Object.freeze(['pull_request']);
 
 export async function pickRunners(env = process.env, fetcher = fetch) {
   const selection = env.SCREEN_JOBS || 'none';
-  let online = 0, backlog = 0, allowance = 0;
+  let online = 0, backlog = 0, githubBacklog = 0, allowance = 0, cgiWait = 0, githubWait = 0, extra = 0;
   let reason = env.SCREEN_CHANGED !== 'true' || selection === 'none' ? '화면 잡 없음' : cgiBlocked(env, SCREEN_EVENTS);
   if (!reason) {
     try {
       online = (await fetchRunnerCounts(env.GITHUB_REPOSITORY, env.RUNNER_PICKER_TOKEN, fetcher)).online;
       if (!online) reason = '온라인 CGI 없음';
       else {
-        backlog = await fetchCGIBacklog(env.GITHUB_REPOSITORY, env.RUNNER_PICKER_TOKEN, fetcher);
-        allowance = cgiAllowance(online, backlog);
-        reason = allowance ? 'CGI 일감 여유 배정' : 'CGI 일감 꽉 참';
+        ({ cgi: backlog, github: githubBacklog } = await fetchBacklogs(env.GITHUB_REPOSITORY, env.RUNNER_PICKER_TOKEN, fetcher));
+        // #2192: 두 줄의 기다림을 비교해 CGI 몫을 늘릴지 정한다 — 새 조회를 더 하지 않는다(같은 조회에서 잡을 함께 센다).
+        ({ cgiWait, githubWait, extra } = compareQueues({
+          cgiBacklog: backlog,
+          githubBacklog,
+          cgiAvgSeconds: meanSeconds(AVG_SECONDS),
+          githubAvgSeconds: meanSeconds(MEASURED_SECONDS)
+        }));
+        allowance = cgiAllowance(online, backlog) + extra;
+        reason = extra > 0 ? 'GitHub 대기가 길어 CGI 몫을 늘린다'
+          : allowance > 0 ? 'CGI 일감 여유 배정' : 'CGI 일감 꽉 참';
       }
     } catch {
       // 조회가 실패하면 빈자리를 추정하지 않고 전부 GitHub 로 보낸다.
-      online = 0; backlog = 0; allowance = 0; reason = '실행기 조회 실패';
+      online = 0; backlog = 0; githubBacklog = 0; allowance = 0; cgiWait = 0; githubWait = 0; extra = 0; reason = '실행기 조회 실패';
     }
   }
   let plan;
-  try { plan = assignRunners(selection, allowance); }
+  try { plan = assignRunners(selection, allowance, [], extra); }
   catch {
     plan = assignRunners('all', 0);
     reason = '화면 잡 목록 오류';
   }
-  return { ...plan, reason, available: online, backlog, allowance, capacity: cgiCapacity(online) };
+  return { ...plan, reason, available: online, backlog, githubBacklog, allowance, capacity: cgiCapacity(online), cgiWait, githubWait, extra };
 }
 
 // ---- check 잡(ci.yml)의 우분투 실행기 고르기 ----
@@ -245,22 +308,29 @@ const CHECK_EVENTS = Object.freeze(['pull_request', 'push', 'workflow_dispatch']
 // 두 배정은 서로를 모른 채 따로 세므로 잠금은 없다 — 같은 자리를 겹쳐 잡으면 그 잡은 자체 실행기가 빌 때까지 기다린다.
 
 export async function pickCheckRunner(env = process.env, fetcher = fetch) {
-  let online = 0, backlog = 0, allowance = 0;
+  let online = 0, backlog = 0, githubBacklog = 0, allowance = 0, cgiWait = 0, githubWait = 0, extra = 0;
   let reason = cgiBlocked(env, CHECK_EVENTS);
   if (!reason) {
     try {
       online = (await fetchRunnerCounts(env.GITHUB_REPOSITORY, env.RUNNER_PICKER_TOKEN, fetcher)).online;
       if (!online) reason = '온라인 CGI 없음';
       else {
-        backlog = await fetchCGIBacklog(env.GITHUB_REPOSITORY, env.RUNNER_PICKER_TOKEN, fetcher);
-        allowance = cgiAllowance(online, backlog);
-        reason = allowance > 0 ? 'CGI 몫 배정' : 'CGI 몫 꽉 참';
+        ({ cgi: backlog, github: githubBacklog } = await fetchBacklogs(env.GITHUB_REPOSITORY, env.RUNNER_PICKER_TOKEN, fetcher));
+        ({ cgiWait, githubWait, extra } = compareQueues({
+          cgiBacklog: backlog,
+          githubBacklog,
+          cgiAvgSeconds: meanSeconds(AVG_SECONDS),
+          githubAvgSeconds: meanSeconds(MEASURED_SECONDS)
+        }));
+        allowance = cgiAllowance(online, backlog) + extra;
+        reason = extra > 0 ? 'GitHub 대기가 길어 CGI 몫을 늘린다'
+          : allowance > 0 ? 'CGI 몫 배정' : 'CGI 몫 꽉 참';
       }
     } catch {
-      online = 0; backlog = 0; allowance = 0; reason = '실행기 조회 실패';
+      online = 0; backlog = 0; githubBacklog = 0; allowance = 0; cgiWait = 0; githubWait = 0; extra = 0; reason = '실행기 조회 실패';
     }
   }
-  return { reason, available: online, backlog, allowance, capacity: cgiCapacity(online), labels: [...(allowance > 0 ? CGI_LABELS : HOSTED_LABELS)] };
+  return { reason, available: online, backlog, githubBacklog, allowance, capacity: cgiCapacity(online), cgiWait, githubWait, extra, labels: [...(allowance > 0 ? CGI_LABELS : HOSTED_LABELS)] };
 }
 
 export function checkOutputs(plan) {
@@ -273,10 +343,24 @@ export function checkSummary(plan) {
     '',
     '- 판정: ' + plan.reason,
     '- 온라인 CGI 실행기: ' + plan.available + ' (맡을 수 있는 양 ' + (plan.capacity ?? 0) + ')',
-    '- CGI 에 걸린 잡: ' + (plan.backlog ?? 0) + ' — CGI 몫: ' + (plan.allowance ?? 0),
+    queueLines(plan),
+    '- CGI 에 걸린 잡: ' + (plan.backlog ?? 0) + ' — CGI 몫: ' + (plan.allowance ?? 0) + ((plan.extra ?? 0) > 0 ? '(늘린 몫 +' + plan.extra + ' 포함)' : ''),
     '- CGI 몫 / 이번 실행 CGI 배정 수 / GitHub 배정 수: ' + (plan.allowance ?? 0) + ' / ' + (plan.labels.includes('cgi') ? '1 / 0' : '0 / 1'),
     '- 실행기: ' + (plan.labels.includes('cgi') ? 'CGI 자체 실행기' : 'GitHub(ubuntu-latest)')
   ].join('\n') + '\n';
+}
+
+// #2192: 두 줄의 기다림 길이와 계산 결과 — 요약에 남기는 판정 근거다.
+// #2193: 온라인 수를 읽지 못한 실행이면 늘린 몫이 없는 까닭을 적는다(안전하게 GitHub에 남긴다).
+export function queueLines(plan) {
+  const cgi = Math.round(plan.cgiWait ?? 0), github = Math.round(plan.githubWait ?? 0);
+  const judge = plan.reason === '실행기 조회 실패'
+    ? '온라인 CGI 실행기 수를 읽지 못해 CGI 몫을 늘리지 않는다(모두 GitHub)'
+    : (plan.extra ?? 0) > 0
+      ? `CGI 대기 ${cgi}초 < GitHub 대기 ${github}초 — CGI 몫을 ${plan.extra}개 늘린다`
+      : `CGI 대기 ${cgi}초 ≥ GitHub 대기 ${github}초 — CGI 몫을 유지한다`;
+  return `- 기다림 비교: GitHub 대기 잡 ${plan.githubBacklog ?? 0}개 ÷ 동시 약 ${GITHUB_CONCURRENCY} × 최근 잡 평균 ${Math.round(meanSeconds(MEASURED_SECONDS))}초 = 약 ${github}초 · ` +
+    `CGI 대기 잡 ${plan.backlog ?? 0}개 ÷ ${CGI_CONCURRENCY} × CGI 평균 ${Math.round(meanSeconds(AVG_SECONDS))}초 = 약 ${cgi}초 → ${judge}`;
 }
 
 export function githubOutputs(plan) {
@@ -293,10 +377,12 @@ export function githubSummary(plan) {
     '## 화면 실행기 고르기',
     '',
     `- 판정: ${plan.reason}`,
+    queueLines(plan),
     `- 온라인 CGI 실행기: ${plan.available} (맡을 수 있는 양 ${plan.capacity ?? cgiCapacity(plan.available)})`,
-    `- CGI 에 걸린 화면 잡: ${plan.backlog ?? 0} — CGI 몫: ${plan.allowance ?? plan.slots ?? 0}`,
+    `- CGI 에 걸린 화면 잡: ${plan.backlog ?? 0} — CGI 몫: ${plan.allowance ?? plan.slots ?? 0}${(plan.extra ?? 0) > 0 ? '(늘린 몫 +' + plan.extra + ' 포함)' : ''}`,
     `- CGI 몫 / 이번 실행 CGI 배정 수 / GitHub 배정 수: ${plan.allowance ?? plan.slots ?? 0} / ${plan.chosen.length} / ${plan.ordered.length - plan.chosen.length}`,
     `- 이번 실행의 화면 잡: ${plan.ordered.length}`,
+    `- 시간 민감이라 GitHub에 남긴 잡: ${plan.timingKept?.length ? plan.timingKept.join(', ') : '없음'}`,
     '',
     '| 화면 잡 | 최근 평균(초) | 실행기 |',
     '|---|---:|---|'

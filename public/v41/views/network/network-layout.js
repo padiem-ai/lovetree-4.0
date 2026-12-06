@@ -5,6 +5,12 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     CONCENTRIC = null,
     TAGFIT = null,
     TIMEFIT = null;
+  /* #2226: 마지막으로 그린 BOX의 기준 여백. 견줌값을 RO가 잰 날짜가 아니라 이 값 하나로 둔다 —
+  그린 뒤 도구가 위치만 옮겨 가도(크기 불변) 잰 값이 그린 값과 어긋나면 다시 맞추기 위함이다.
+  drawnToolbarTop은 그린 시점의 도구 줄 위자리 — 히어로 연출(.dim) 같은 도구 줄 밖의 임시 자리가
+  섞인 재는 것을 가리기 위해 둔다(도구 줄이 제자리면 다시 재지 않는다). */
+  let drawn = null;
+  let drawnToolbarTop = null;
   let vw=0,vh=0;
   const visible = (p, m = 100) => p.x > -m && p.x < vw + m && p.y > -m && p.y < vh + m;
   // #461 지도를 덮는 도구(위 머리·안내 문구·순간 고르기 줄, 왼쪽 패널, 아래 묶음 줄)를 재어 남는 상자(BOX)를 정한다.
@@ -212,7 +218,11 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     canvas.style.height = vh + 'px';
     state.mobile = vw <= 640;
     // #1273 3번: 넓은 화면에서는 그림판 바깥 여백을 줄여 빈 공간을 줄인다(좁은 화면은 그대로).
-    BOX = LT56Model.fitBox(vw, vh, measureInsets(), vw >= 1200 ? 8 : 16);
+    const insets = measureInsets();
+    BOX = LT56Model.fitBox(vw, vh, insets, vw >= 1200 ? 8 : 16);
+    drawn = insets;
+    const drawnBar = document.querySelector('.lt-screen-toolbar');
+    drawnToolbarTop = drawnBar ? drawnBar.getBoundingClientRect().top : null;
     layoutForView();
     paintTagEmpty();
     if (
@@ -432,5 +442,5 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     }, 2300);
   }
   function readBounds(){return {BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh};}
-  return {measureInsets,denseFit,fitMapView,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds};
+  return {measureInsets,denseFit,fitMapView,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets:()=>drawn,drawnToolbarTop:()=>drawnToolbarTop};
 }

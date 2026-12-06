@@ -2,65 +2,6 @@
   "sourceRevision": "eecea158ec4628f96c3b906d5e77fd331340bd59",
   "previousRevision": "9896d3a1397dfac19ef7f20cdcf14001fb952cd6",
   "jobs": {
-    "screen-map-a": {
-      "tests": [
-        "tests/save-state-1985.test.mjs",
-        "tests/v41-community-chips-784.test.mjs",
-        "tests/v41-header-ia.test.mjs",
-        "tests/v41-map-contrast.test.mjs",
-        "tests/v41-map-fan-open.test.mjs"
-      ],
-      "commands": [
-        "    timeout-minutes: 25",
-        "        run: |",
-        "        timeout-minutes: 10",
-        "        run: |",
-        "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-community-chips-784.test.mjs tests/v41-header-ia.test.mjs",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/save-state-1985.test.mjs",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-map-contrast.test.mjs > /tmp/map-contrast.log 2>&1 & p1=$!",
-        "          LT_MAP_FAN_REQUIRE=1 node --test --test-concurrency=1 tests/v41-map-fan-open.test.mjs > /tmp/map-fan.log 2>&1 & p2=$!",
-        "        run: |"
-      ],
-      "timeouts": [
-        "    timeout-minutes: 25",
-        "        timeout-minutes: 10"
-      ],
-      "retries": [
-        "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then"
-      ]
-    },
-    "screen-common-a": {
-      "tests": [
-        "tests/v41-screen-audit-common.test.mjs",
-        "tests/v41-screen-audit-home.test.mjs",
-        "tests/v41-screen-audit-share-window.test.mjs",
-        "tests/v41-screen-audit-shell-header.test.mjs",
-        "tests/v41-screen-audit-touch.test.mjs"
-      ],
-      "commands": [
-        "    timeout-minutes: 40",
-        "        run: |",
-        "        timeout-minutes: 10",
-        "        run: |",
-        "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then",
-        "        timeout-minutes: 10",
-        "        run: |",
-        "          (LT_SCREEN_AUDIT_SHARD=a LT_SCREEN_AUDIT_REQUIRE=1 node --test tests/v41-screen-audit-common.test.mjs tests/v41-screen-audit-home.test.mjs tests/v41-screen-audit-share-window.test.mjs tests/v41-screen-audit-shell-header.test.mjs tests/v41-screen-audit-touch.test.mjs) > /tmp/screen-audit.log 2>&1 & pid=$!",
-        "        run: |"
-      ],
-      "timeouts": [
-        "    timeout-minutes: 40",
-        "        timeout-minutes: 10",
-        "        timeout-minutes: 10"
-      ],
-      "retries": [
-        "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then"
-      ]
-    },
     "screen-board": {
       "tests": [
         "tests/v41-board-card-contrast.test.mjs",
@@ -112,6 +53,80 @@
       ],
       "retries": []
     },
+    "screen-board-b": {
+      "tests": [
+        "tests/v41-932-937-board-legend.test.mjs",
+        "tests/v41-bottom-links-850.test.mjs",
+        "tests/v41-orbit-535-float-overlap.test.mjs",
+        "tests/v41-tree-layout-777.test.mjs"
+      ],
+      "commands": [
+        "    timeout-minutes: 25",
+        "        run: |",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-tree-layout-777.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-932-937-board-legend.test.mjs tests/v41-bottom-links-850.test.mjs",
+        "        run: |",
+        "          node --test tests/v41-orbit-535-float-overlap.test.mjs",
+        "        run: |"
+      ],
+      "timeouts": [
+        "    timeout-minutes: 25"
+      ],
+      "retries": []
+    },
+    "screen-home": {
+      "tests": [
+        "tests/v41-2225-font-fallback.test.mjs",
+        "tests/v41-home-add-1349.test.mjs",
+        "tests/v41-home-back-1289.test.mjs",
+        "tests/v41-home-discover-history-1289.test.mjs",
+        "tests/v41-home-screen-952.test.mjs"
+      ],
+      "commands": [
+        "    timeout-minutes: 12",
+        "        run: |",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-home-screen-952.test.mjs",
+        "          LT_2225_REQUIRE=1 node --test --test-concurrency=1 tests/v41-2225-font-fallback.test.mjs",
+        "          LT_HOME_1289_REQUIRE=1 node --test tests/v41-home-back-1289.test.mjs",
+        "          node --test tests/v41-home-discover-history-1289.test.mjs",
+        "        run: node --test tests/v41-home-add-1349.test.mjs",
+        "        run: |"
+      ],
+      "timeouts": [
+        "    timeout-minutes: 12"
+      ],
+      "retries": []
+    },
+    "screen-home-followup": {
+      "tests": [
+        "tests/v41-1284-home.test.mjs",
+        "tests/v41-home-1010.test.mjs",
+        "tests/v41-media-vertical.test.mjs",
+        "tests/v41-quick-add.test.mjs",
+        "tests/v41-shell-dialogs.test.mjs"
+      ],
+      "commands": [
+        "    timeout-minutes: 12",
+        "        run: |",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-home-1010.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-media-vertical.test.mjs tests/v41-quick-add.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-shell-dialogs.test.mjs",
+        "        timeout-minutes: 8",
+        "        run: node --test --test-concurrency=1 tests/v41-1284-home.test.mjs",
+        "        run: |"
+      ],
+      "timeouts": [
+        "    timeout-minutes: 12",
+        "        timeout-minutes: 8"
+      ],
+      "retries": []
+    },
     "screen-book": {
       "tests": [
         "tests/updates-card-611-followup.test.mjs",
@@ -135,6 +150,41 @@
         "          LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1 tests/v41-book-youtube-lazy-1365.test.mjs",
         "        run: |",
         "          node --test --test-concurrency=1 tests/updates-card-611-followup.test.mjs",
+        "        run: |"
+      ],
+      "timeouts": [
+        "    timeout-minutes: 12"
+      ],
+      "retries": []
+    },
+    "screen-shell": {
+      "tests": [
+        "tests/v41-970-cleanup-fab.test.mjs",
+        "tests/v41-auth-skin.test.mjs",
+        "tests/v41-dialog-unify-1109.test.mjs",
+        "tests/v41-home-card-1077.test.mjs",
+        "tests/v41-journal-body-cap-1960.test.mjs",
+        "tests/v41-shell-deploy-switch.test.mjs",
+        "tests/v41-timeout-order-1924.test.mjs",
+        "tests/v41-topmenu-885.test.mjs"
+      ],
+      "commands": [
+        "    timeout-minutes: 12",
+        "        run: |",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-timeout-order-1924.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-journal-body-cap-1960.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-970-cleanup-fab.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-topmenu-885.test.mjs tests/v41-auth-skin.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-dialog-unify-1109.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-home-card-1077.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-shell-deploy-switch.test.mjs",
         "        run: |"
       ],
       "timeouts": [
@@ -188,27 +238,139 @@
       ],
       "retries": []
     },
-    "screen-home": {
+    "screen-reload": {
       "tests": [
-        "tests/v41-home-add-1349.test.mjs",
-        "tests/v41-home-back-1289.test.mjs",
-        "tests/v41-home-discover-history-1289.test.mjs",
-        "tests/v41-home-screen-952.test.mjs"
+        "tests/v41-book-play-584.test.mjs",
+        "tests/v41-explore-1918.test.mjs",
+        "tests/v41-explore-moments-1025.test.mjs",
+        "tests/v41-explore-sort-search-1363.test.mjs"
       ],
       "commands": [
         "    timeout-minutes: 12",
         "        run: |",
         "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-home-screen-952.test.mjs",
-        "          LT_HOME_1289_REQUIRE=1 node --test tests/v41-home-back-1289.test.mjs",
-        "          node --test tests/v41-home-discover-history-1289.test.mjs",
-        "        run: node --test tests/v41-home-add-1349.test.mjs",
+        "          node --test --test-concurrency=1 --test-name-pattern='1001' tests/v41-book-play-584.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-explore-moments-1025.test.mjs tests/v41-explore-sort-search-1363.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-explore-1918.test.mjs",
         "        run: |"
       ],
       "timeouts": [
         "    timeout-minutes: 12"
       ],
       "retries": []
+    },
+    "screen-moments": {
+      "tests": [
+        "tests/v41-1286-moments.test.mjs"
+      ],
+      "commands": [
+        "    timeout-minutes: 12",
+        "        run: |",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-1286-moments.test.mjs",
+        "        run: |"
+      ],
+      "timeouts": [
+        "    timeout-minutes: 12"
+      ],
+      "retries": []
+    },
+    "screen-map-a": {
+      "tests": [
+        "tests/save-state-1985.test.mjs",
+        "tests/v41-community-chips-784.test.mjs",
+        "tests/v41-header-ia.test.mjs",
+        "tests/v41-map-contrast.test.mjs",
+        "tests/v41-map-fan-open.test.mjs"
+      ],
+      "commands": [
+        "    timeout-minutes: 25",
+        "        run: |",
+        "        timeout-minutes: 10",
+        "        run: |",
+        "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-community-chips-784.test.mjs tests/v41-header-ia.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/save-state-1985.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-map-contrast.test.mjs > /tmp/map-contrast.log 2>&1 & p1=$!",
+        "          LT_MAP_FAN_REQUIRE=1 node --test --test-concurrency=1 tests/v41-map-fan-open.test.mjs > /tmp/map-fan.log 2>&1 & p2=$!",
+        "        run: |"
+      ],
+      "timeouts": [
+        "    timeout-minutes: 25",
+        "        timeout-minutes: 10"
+      ],
+      "retries": [
+        "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then"
+      ]
+    },
+    "screen-shelf": {
+      "tests": [
+        "tests/v41-970-shelf-date.test.mjs",
+        "tests/v41-shelf-book-actions-2236.test.mjs"
+      ],
+      "commands": [
+        "    timeout-minutes: 12",
+        "        run: |",
+        "        timeout-minutes: 10",
+        "        run: |",
+        "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-970-shelf-date.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-shelf-book-actions-2236.test.mjs",
+        "        run: |"
+      ],
+      "timeouts": [
+        "    timeout-minutes: 12",
+        "        timeout-minutes: 10"
+      ],
+      "retries": [
+        "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then"
+      ]
+    },
+    "screen-map-b": {
+      "tests": [
+        "tests/v41-graph-842-841.test.mjs",
+        "tests/v41-map-open-book-518.test.mjs",
+        "tests/v41-map-relations-601.test.mjs",
+        "tests/v41-map-theme-flow.test.mjs",
+        "tests/v41-network-toolbar-517.test.mjs"
+      ],
+      "commands": [
+        "    timeout-minutes: 25",
+        "        timeout-minutes: 8",
+        "        run: |",
+        "        timeout-minutes: 10",
+        "        run: |",
+        "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then",
+        "        timeout-minutes: 10",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-network-toolbar-517.test.mjs tests/v41-map-open-book-518.test.mjs > /tmp/map-517.log 2>&1 & p1=$!",
+        "          LT_MAP_RELATIONS_REQUIRE=1 node --test --test-concurrency=1 tests/v41-map-relations-601.test.mjs > /tmp/map-relations.log 2>&1 & p2=$!",
+        "        timeout-minutes: 6",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-map-theme-flow.test.mjs",
+        "        timeout-minutes: 6",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-graph-842-841.test.mjs",
+        "        run: |"
+      ],
+      "timeouts": [
+        "    timeout-minutes: 25",
+        "        timeout-minutes: 8",
+        "        timeout-minutes: 10",
+        "        timeout-minutes: 10",
+        "        timeout-minutes: 6",
+        "        timeout-minutes: 6"
+      ],
+      "retries": [
+        "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then"
+      ]
     },
     "screen-book-screen": {
       "tests": [
@@ -250,86 +412,29 @@
       ],
       "retries": []
     },
-    "screen-board-b": {
+    "screen-common-a": {
       "tests": [
-        "tests/v41-932-937-board-legend.test.mjs",
-        "tests/v41-bottom-links-850.test.mjs",
-        "tests/v41-orbit-535-float-overlap.test.mjs",
-        "tests/v41-tree-layout-777.test.mjs"
+        "tests/v41-screen-audit-common.test.mjs",
+        "tests/v41-screen-audit-home.test.mjs",
+        "tests/v41-screen-audit-share-window.test.mjs",
+        "tests/v41-screen-audit-shell-header.test.mjs",
+        "tests/v41-screen-audit-touch.test.mjs"
       ],
       "commands": [
-        "    timeout-minutes: 25",
-        "        run: |",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-tree-layout-777.test.mjs",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-932-937-board-legend.test.mjs tests/v41-bottom-links-850.test.mjs",
-        "        run: |",
-        "          node --test tests/v41-orbit-535-float-overlap.test.mjs",
-        "        run: |"
-      ],
-      "timeouts": [
-        "    timeout-minutes: 25"
-      ],
-      "retries": []
-    },
-    "screen-reload": {
-      "tests": [
-        "tests/v41-book-play-584.test.mjs",
-        "tests/v41-explore-1918.test.mjs",
-        "tests/v41-explore-moments-1025.test.mjs",
-        "tests/v41-explore-sort-search-1363.test.mjs"
-      ],
-      "commands": [
-        "    timeout-minutes: 12",
-        "        run: |",
-        "        run: |",
-        "          node --test --test-concurrency=1 --test-name-pattern='1001' tests/v41-book-play-584.test.mjs",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-explore-moments-1025.test.mjs tests/v41-explore-sort-search-1363.test.mjs",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-explore-1918.test.mjs",
-        "        run: |"
-      ],
-      "timeouts": [
-        "    timeout-minutes: 12"
-      ],
-      "retries": []
-    },
-    "screen-map-b": {
-      "tests": [
-        "tests/v41-graph-842-841.test.mjs",
-        "tests/v41-map-open-book-518.test.mjs",
-        "tests/v41-map-relations-601.test.mjs",
-        "tests/v41-map-theme-flow.test.mjs",
-        "tests/v41-network-toolbar-517.test.mjs"
-      ],
-      "commands": [
-        "    timeout-minutes: 25",
-        "        timeout-minutes: 8",
+        "    timeout-minutes: 40",
         "        run: |",
         "        timeout-minutes: 10",
         "        run: |",
         "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then",
         "        timeout-minutes: 10",
         "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-network-toolbar-517.test.mjs tests/v41-map-open-book-518.test.mjs > /tmp/map-517.log 2>&1 & p1=$!",
-        "          LT_MAP_RELATIONS_REQUIRE=1 node --test --test-concurrency=1 tests/v41-map-relations-601.test.mjs > /tmp/map-relations.log 2>&1 & p2=$!",
-        "        timeout-minutes: 6",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-map-theme-flow.test.mjs",
-        "        timeout-minutes: 6",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-graph-842-841.test.mjs",
+        "          (LT_SCREEN_AUDIT_SHARD=a LT_SCREEN_AUDIT_REQUIRE=1 node --test tests/v41-screen-audit-common.test.mjs tests/v41-screen-audit-home.test.mjs tests/v41-screen-audit-share-window.test.mjs tests/v41-screen-audit-shell-header.test.mjs tests/v41-screen-audit-touch.test.mjs) > /tmp/screen-audit.log 2>&1 & pid=$!",
         "        run: |"
       ],
       "timeouts": [
-        "    timeout-minutes: 25",
-        "        timeout-minutes: 8",
+        "    timeout-minutes: 40",
         "        timeout-minutes: 10",
-        "        timeout-minutes: 10",
-        "        timeout-minutes: 6",
-        "        timeout-minutes: 6"
+        "        timeout-minutes: 10"
       ],
       "retries": [
         "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then"
@@ -406,93 +511,6 @@
         "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then"
       ]
     },
-    "screen-home-followup": {
-      "tests": [
-        "tests/v41-1284-home.test.mjs",
-        "tests/v41-home-1010.test.mjs",
-        "tests/v41-media-vertical.test.mjs",
-        "tests/v41-quick-add.test.mjs",
-        "tests/v41-shell-dialogs.test.mjs"
-      ],
-      "commands": [
-        "    timeout-minutes: 12",
-        "        run: |",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-home-1010.test.mjs",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-media-vertical.test.mjs tests/v41-quick-add.test.mjs",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-shell-dialogs.test.mjs",
-        "        timeout-minutes: 8",
-        "        run: node --test --test-concurrency=1 tests/v41-1284-home.test.mjs",
-        "        run: |"
-      ],
-      "timeouts": [
-        "    timeout-minutes: 12",
-        "        timeout-minutes: 8"
-      ],
-      "retries": []
-    },
-    "screen-shell": {
-      "tests": [
-        "tests/v41-970-cleanup-fab.test.mjs",
-        "tests/v41-auth-skin.test.mjs",
-        "tests/v41-dialog-unify-1109.test.mjs",
-        "tests/v41-home-card-1077.test.mjs",
-        "tests/v41-journal-body-cap-1960.test.mjs",
-        "tests/v41-shell-deploy-switch.test.mjs",
-        "tests/v41-timeout-order-1924.test.mjs",
-        "tests/v41-topmenu-885.test.mjs"
-      ],
-      "commands": [
-        "    timeout-minutes: 12",
-        "        run: |",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-timeout-order-1924.test.mjs",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-journal-body-cap-1960.test.mjs",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-970-cleanup-fab.test.mjs",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-topmenu-885.test.mjs tests/v41-auth-skin.test.mjs",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-dialog-unify-1109.test.mjs",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-home-card-1077.test.mjs",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-shell-deploy-switch.test.mjs",
-        "        run: |"
-      ],
-      "timeouts": [
-        "    timeout-minutes: 12"
-      ],
-      "retries": []
-    },
-    "screen-shelf": {
-      "tests": [
-        "tests/v41-970-shelf-date.test.mjs",
-        "tests/v41-shelf-book-actions-2236.test.mjs"
-      ],
-      "commands": [
-        "    timeout-minutes: 12",
-        "        run: |",
-        "        timeout-minutes: 10",
-        "        run: |",
-        "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-970-shelf-date.test.mjs",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-shelf-book-actions-2236.test.mjs",
-        "        run: |"
-      ],
-      "timeouts": [
-        "    timeout-minutes: 12",
-        "        timeout-minutes: 10"
-      ],
-      "retries": [
-        "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then"
-      ]
-    },
     "screen-common-c": {
       "tests": [
         "tests/v41-a11y-514-remaining.test.mjs",
@@ -560,22 +578,6 @@
       "retries": [
         "            if curl -fLsS --retry 2 --connect-timeout 10 --max-time 90 \"https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/OTC/NotoSansCJK-Regular.ttc\" -o \"$noto_font\"; then"
       ]
-    },
-    "screen-moments": {
-      "tests": [
-        "tests/v41-1286-moments.test.mjs"
-      ],
-      "commands": [
-        "    timeout-minutes: 12",
-        "        run: |",
-        "        run: |",
-        "          node --test --test-concurrency=1 tests/v41-1286-moments.test.mjs",
-        "        run: |"
-      ],
-      "timeouts": [
-        "    timeout-minutes: 12"
-      ],
-      "retries": []
     }
   }
 }
