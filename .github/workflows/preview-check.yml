@@ -523,6 +523,8 @@ jobs:
           start=$(date +%s)
           npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-home-screen-952.test.mjs
+          # #2225: 웹 글꼴이 늦게 붙을 때 첫 화면 흔들림(메트릭 보정 폴백) — 리눅스 실행기에서 Noto 조건을 그대로 잰다.
+          LT_2225_REQUIRE=1 node --test --test-concurrency=1 tests/v41-2225-font-fallback.test.mjs
           LT_HOME_1289_REQUIRE=1 node --test tests/v41-home-back-1289.test.mjs
           node --test tests/v41-home-discover-history-1289.test.mjs
           echo "첫 화면 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
@@ -744,6 +746,15 @@ jobs:
           start=$(date +%s)
           LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1 tests/v41-book-youtube-lazy-1365.test.mjs
           echo "책 YouTube API 늦게 받기 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 책 공유 단추 가운데·2장 분홍 테두리 시험(건너뜀=실패 — 이슈 2227)
+        env:
+          LT_BOOK_2227_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-book-share-2227.test.mjs
+          echo "책 공유 단추·2장 테두리 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
 
       # #1025 1단계: 둘러보기 [순간] 보기 — 공개 세로 순간만, iframe ≤2, 10회 넘기기 중복 0, 세 폭 겹침·잘림 0.

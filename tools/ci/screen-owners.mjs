@@ -24,6 +24,9 @@ export const TEST_OWNERS = {
     "board",
     "shell"
   ],
+  "tests/v41-2225-font-fallback.test.mjs": [
+    "home"
+  ],
   "tests/v41-932-937-board-legend.test.mjs": [
     "board"
   ],
@@ -125,6 +128,9 @@ export const TEST_OWNERS = {
     "board",
     "shelf",
     "map"
+  ],
+  "tests/v41-book-share-2227.test.mjs": [
+    "book"
   ],
   "tests/v41-book-single-537.test.mjs": [
     "book"
