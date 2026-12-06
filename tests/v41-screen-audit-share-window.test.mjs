@@ -180,7 +180,30 @@ test('#1942 9번 값 고르기의 고른 것은 진주 채움 알약(설정·트
         await page.waitForFunction(() => !document.getElementById('account-settings')?.open);
         await clickToolbarTreeChoice(page);
         await page.locator('#tree-popover .tree-item[aria-checked="true"]').waitFor();
-        pill(await page.evaluate(LOOK, '#tree-popover .tree-item[aria-checked="true"]'), '트리 고르기 지금 트리');
+        // #2234: 고른 줄은 진주 채움 알약이 아니라 옅은 바탕 + 왼쪽 세로줄 + 오른쪽 ✓다. 올린 줄은 더 옅다.
+        const selectedRow = await page.evaluate(() => {
+          const row = document.querySelector('#tree-popover .tree-item[aria-checked="true"]');
+          const s = getComputedStyle(row), cs = getComputedStyle(row, '::before');
+          const check = row.querySelector('.tree-check');
+          return { bg: s.backgroundColor, barW: parseFloat(cs.width) || 0, barBg: cs.backgroundColor, check: !!check && check.getClientRects().length > 0 };
+        });
+        check(selectedRow.bg !== want.bg, key + ' 트리 고른 줄은 진주 채움 아님 ' + JSON.stringify(selectedRow));
+        check(selectedRow.barW >= 2 && selectedRow.barBg !== 'rgba(0, 0, 0, 0)', key + ' 고른 줄 왼쪽 세로줄 ' + JSON.stringify(selectedRow));
+        check(selectedRow.check, key + ' 고른 줄 오른쪽 ✓');
+        const other = await page.evaluate(() => {
+          const row = document.querySelector('#tree-popover .tree-item[aria-checked="false"]');
+          if (!row) return null;
+          const r = row.getBoundingClientRect();
+          return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        });
+        let hoverBg = null;
+        if (other) {
+          await page.mouse.move(other.x, other.y);
+          await page.waitForTimeout(80);
+          hoverBg = await page.evaluate(() => getComputedStyle(document.querySelector('#tree-popover .tree-item[aria-checked="false"]')).backgroundColor);
+          await page.mouse.move(8, 8);
+        }
+        check(!!hoverBg && hoverBg !== 'rgba(0, 0, 0, 0)' && hoverBg !== selectedRow.bg, key + ' 올린 줄은 고른 줄과 다른 옅은 바탕 ' + hoverBg + ' / ' + selectedRow.bg);
         await page.locator('#tree-popover [data-tree-action="manage"]').first().click();
         await page.locator('#tree-manager[open]').waitFor();
         const cover = await page.evaluate(LOOK, '#tree-cover-method .cover-method-option:has(input:checked)');
