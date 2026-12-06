@@ -273,8 +273,11 @@ export function createFeedbackService({feedbackRepo,productId,admin=null,opsNoti
     if(!text)throw new ApiError(400,'title_required','제목을 입력해 주세요.');
     const content=clean(body,MAX_JOURNAL_BODY);
     if(!content)throw new ApiError(400,'body_required','오늘 사용한 내용을 적어 주세요.');
-    let value=null;
-    if(score!==undefined&&score!==null&&score!==''){value=Number(score);if(!Number.isInteger(value)||value<1||value>5)throw new ApiError(400,'score_invalid','다시 올 점수는 1~5로 골라 주세요.');}
+    // #2244: 점수는 꼭 고른다 — 점수 없는 일지는 받지 않는다. 이미 점수 없이 저장된 옛 일지는 읽기 그대로 두고,
+    // 고칠 때 점수를 넣게 한다(점수 없는 고치기 요청도 400).
+    if(score===undefined||score===null||score==='')throw new ApiError(400,'score_required','다시 올 점수를 골라 주세요.');
+    const value=Number(score);
+    if(!Number.isInteger(value)||value<1||value>5)throw new ApiError(400,'score_invalid','다시 올 점수는 1~5로 골라 주세요.');
     rate('journal:'+principal.subjectId,20,'잠시 뒤 다시 시도해 주세요.');
     const masked=maskPersonal(content);
     // 알림 대상은 글쓴이 종류를 따른다(의견과 같다): 시험 계정은 알리지 않고, 나머지는 같은 규칙으로 알린다.

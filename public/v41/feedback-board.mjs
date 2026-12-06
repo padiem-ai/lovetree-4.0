@@ -152,6 +152,12 @@ export function createFeedbackBoard({$, notify, show, showFull, onReplyCount, on
     if (!title) { jerror.textContent = '제목을 입력해 주세요.'; return; }
     if (!body) { jerror.textContent = '오늘 사용한 내용을 적어 주세요.'; return; }
     if (body.length > MAX_JOURNAL_BODY) { jerror.textContent = `내용은 ${MAX_JOURNAL_BODY}자까지 적을 수 있어요.`; jbody?.focus(); return; }
+    // #2244: 점수는 꼭 고른다 — 안 고르면 저장 요청을 보내지 않고 점수 줄로 초점을 옮겨 한 줄로 알린다(창은 닫지 않는다).
+    if (score === '') {
+      jerror.textContent = '다시 올 점수를 골라 주세요.';
+      jform.querySelector('[name="score"]')?.focus();
+      return;
+    }
     const save = $('journal-save');
     if (save) save.disabled = true;
     const res = await api.call('/api/board', {method: 'POST', body: JSON.stringify({title, body, score: score === '' ? null : Number(score)})});

@@ -846,8 +846,11 @@ test('#2135 첫 화면 숫자·정리 창 제목·설명이 같은 이름(모아
       assert.ok(homeRows.includes('모아둔 순간 3'), `${theme}: 첫 화면 숫자 이름 ${JSON.stringify(homeRows)}`);
 
       await clickToolbarTreeChoice(page);
+      // #2234: 고른 줄 이름과 숫자는 칸이 나뉜다 — 숫자는 'N개' 꼴이다.
+      const rowName = (await page.locator('.tree-item[aria-checked="true"] .tree-name').first().textContent()).trim();
       const rowText = (await page.locator('.tree-item[aria-checked="true"] .tree-count').first().textContent()).trim();
-      assert.equal(rowText, '모아둔 순간 3', `${theme}: 트리 고르기 행 이름`);
+      assert.equal(rowName, '모아둔 순간', `${theme}: 트리 고르기 행 이름`);
+      assert.equal(rowText, '3개', `${theme}: 트리 고르기 행 숫자 말투`);
       await page.locator('[data-tree-action="cleanup"]').click();
       await page.waitForSelector('#cleanup-panel[open]', { timeout: 10000 });
 
@@ -857,7 +860,8 @@ test('#2135 첫 화면 숫자·정리 창 제목·설명이 같은 이름(모아
       assert.ok(desc.startsWith('아직 트리를 정하지 않고 모아둔 순간 3개'), `${theme}: 정리 창 첫 줄 ${desc}`);
       // 세 곳이 같은 낱말을 쓴다 — 첫 화면 숫자 이름 = 창 제목에서 '정리'를 뺀 것 = 행 이름에서 숫자를 뺀 것.
       assert.equal(title.replace(/ 정리$/, ''), '모아둔 순간', `${theme}: 창 제목과 숫자 이름`);
-      assert.equal(rowText.replace(/ \d+$/, ''), '모아둔 순간', `${theme}: 행 이름과 숫자 이름`);
+      // #2234: 행은 이름과 숫자를 칸으로 나눈다 — 이름은 '모아둔 순간'(위에서 확인), 숫자는 'N개' 꼴이다.
+      assert.ok(/^[0-9]+개$/.test(rowText), `${theme}: 행 숫자 말투 ${rowText}`);
 
       // 새로 쓴 글자의 대비를 화면에서 잰다 — ① 정리 창을 열어 둔 채 첫 줄,
       // ② 창을 닫고 첫 화면을 띄운 뒤 숫자 이름.
