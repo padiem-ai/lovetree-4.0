@@ -31,13 +31,23 @@ export function mountStageInsets(stage) {
     // #2213: 방문 담기 막대는 화면 오른쪽 아래에 고정된다. 막대가 보이는 동안에는 그 윗변까지가
     // 화면의 실제 바닥이므로 안전 여백에 막대가 차지한 아래 띠를 더한다 — 화면 iframe은 그 띠에
     // 아예 그리지 않고(#stage>iframe padding-bottom), 그 띠에는 터치 장벽(#stage::after)이 깐다.
-    // 막대는 모든 방문 화면에 뜨지만 지부는 서재 마지막 줄 이름이 막대에 덮이는 서재(방문 서재)만
-    // 자리를 비운다(#1780: 보드·책·지도는 이전과 같이 화면 끝까지 쓴다). 보이는 장의 주소로 가른다.
+    // 막대는 모든 방문 화면에 뜨지만 지부는 막대에 덮이는 줄이 있는 화면만 자리를 비운다:
+    // 서재 마지막 줄 이름(#2213)과 방문 책의 쪽 넘김 줄·한마디 줄(#2243)이다.
+    // 책은 세로로 충분한 화면(높이 600 이상 — 책 최소 높이 500 + 넘김 줄)에만 비운다.
+    // 휴대폰 세로(#2243, 폭 600 이하)의 책은 막대를 우하단 '담기' 단추 하나로 접어(data-book-fab) 띠를 비우지 않는다.
+    // 짧은 가로 화면(844×390·740×360)은 #1805가 영상 틀 120픽셀까지 빈틈없이 잰 자리라
+    // 막대 띠를 비울 여분이 없어 이전과 같이 화면 끝까지 쓴다. 보드·지도도 같다(#1780).
+    // 보이는 장의 주소로 가른다.
     const saveBar=doc.querySelector('.visit-tree-save-actions');
     const saveBarRect=saveBar&&!saveBar.hidden&&saveBar.getClientRects().length?saveBar.getBoundingClientRect():null;
     const visibleFrame=stage.querySelector('#view:not([hidden])');
-    const onBookshelf=/track32-bookshelf\.html/.test(visibleFrame?.contentWindow?.location?.href||'');
-    const saveInset=saveBarRect&&onBookshelf?Math.max(0,win.innerHeight-saveBarRect.top):0;
+    const frameHref=visibleFrame?.contentWindow?.location?.href||'';
+    const onBookshelf=/track32-bookshelf\.html/.test(frameHref);
+    const onBook=/track59-sketchbook\.html/.test(frameHref);
+    const bookFab=onBook&&win.innerWidth<=600&&win.innerHeight>win.innerWidth;
+    const onBookTall=onBook&&win.innerHeight>=600&&!bookFab;
+    if(saveBar) saveBar.toggleAttribute('data-book-fab',bookFab);
+    const saveInset=saveBarRect&&(onBookshelf||onBookTall)?Math.max(0,win.innerHeight-saveBarRect.top):0;
     root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset,saveInset)+'px');
 
     // 안전 영역은 셸에서 계산하고, 각 장은 이 값을 자기 스크롤 끝에서 쓴다.
