@@ -142,6 +142,16 @@ extraCSS+=`.recent-head{position:relative;display:inline-flex;align-items:baseli
 extraCSS+=`.recent-title-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.recent-meta strong,.recent-meta small{pointer-events:auto;cursor:pointer}.recent-head,.recent-change{pointer-events:auto}.recent-open:hover~.recent-meta,.recent-meta:has(strong:hover),.recent-meta:has(small:hover){--lt-recent-meta-bg:var(--lt-role-hover-bg)}.recent-open:focus-visible{outline:0}.recent-open:focus-visible~.recent-meta{--lt-recent-meta-bg:var(--lt-role-hover-bg);box-shadow:inset 0 0 0 2px var(--lt-gold)}.recent-detail-cue{flex:none;margin-left:auto;font-size:12px;font-weight:500;color:var(--lt-muted);opacity:0;transition:opacity .18s ease}.recent-open:hover~.recent-meta .recent-detail-cue,.recent-meta:has(strong:hover) .recent-detail-cue,.recent-open:focus-visible~.recent-meta .recent-detail-cue{opacity:1}@media(max-width:650px),(hover:none){.recent-detail-cue{opacity:1}}@media(prefers-reduced-motion:reduce){.recent-meta,.recent-detail-cue{transition:none}}`;
 // #1109: 정리 창과 같은 닫기 단추·뒤 덮개·390 꽉 찬 창 규칙.
 extraCSS+=`.orbit-dialog:not(#guidePanel)::backdrop{background:rgba(3,3,7,.85);backdrop-filter:blur(12px)}.orbit-dialog:not(#guidePanel) .close,#guidePanel .close{box-sizing:border-box;width:44px;height:44px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;padding:0;border:1px solid #615364;border-radius:50%;background:#ffffff07;font-size:24px;line-height:1;color:inherit;position:absolute;right:12px;top:10px;z-index:7}@media(max-width:520px){.orbit-dialog:not(#guidePanel){width:100vw;max-width:none;height:100dvh;max-height:100dvh;inset:0;margin:0;border:0;border-radius:0}.orbit-dialog:not(#guidePanel) .close{top:8px;right:8px;background:#151118e6}}`;
+// #2231: 목록 스크롤바는 창 안쪽에 가늘게, 밤·정원 테마 색으로. 0개면 가운데 안내와 '+ 순간 추가'.
+extraCSS+=`.index-list{scrollbar-width:thin;scrollbar-color:rgba(245,241,233,.32) transparent}
+:host([data-lt-theme=garden]) .index-list{scrollbar-color:rgba(64,53,54,.35) transparent}
+.index-list:has(> .index-empty-state){display:flex;flex-direction:column}
+.index-empty-state{flex:1 1 auto;display:grid;place-items:center;align-content:center;gap:14px;padding:24px 12px;text-align:center}
+.index-empty-state .index-empty{margin:0;font-size:15px}
+.indexEmptyAdd{min-height:44px;padding:0 18px;border:1px solid #e8b8c9;border-radius:999px;background:#3a2c40;color:#fff;font:inherit;font-size:14px;cursor:pointer}
+.indexEmptyAdd:focus-visible{outline:3px solid #e8b8c9;outline-offset:2px}
+:host([data-lt-theme=garden]) .indexEmptyAdd{border-color:var(--lt-rose-ink,#98505e);color:var(--lt-ink,#403536)}
+`;
 // #1887 후속: 상세 창은 스크롤되지 않는 머리 줄(.detail-head) + 그 아래에서만 스크롤되는 본문(.detail-scroll)으로
 // 나눠 닫기 단추가 처음 자리(오른쪽 위)에 남는다. 쇼츠 영상은 머리 줄 아래에서 크기 그대로 시작해 단추와 겹치지 않는다.
 // #1077: 바닥 링크·새 소식 카드 자리를 지나는 예시 카드는 그 구간만 투명하게(자리와 장수는 유지).
@@ -544,8 +554,7 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
 
   const filterMarkup=filterChips?`<div class="index-filters" role="group" aria-label="트리별로 보기"><button class="indexFilter${listFilter==='all'?' active':''}" data-tree-filter="all" aria-pressed="${listFilter==='all'}">전체</button>${filterChips}</div>`:'';
   const heading=listFilter==='all'?(demo?'예시 순간':'나의 순간'):(momentList?.trees||[]).find(t=>t.id===listFilter)?.label||'나의 순간';
-  const treeColorOf=treeId=>(momentList?.trees||[]).find(t=>t.id===treeId)?.color||'';
-  const treeTag=c=>c.treeLabel?'<span class="lt-tree-tag"><span class="lt-tree-dot" style="--lt-tree-dot:'+treeColorOf(c.treeId)+'" aria-hidden="true"></span>'+esc(c.treeLabel)+'</span>':'';
+  const treeColorOf=treeId=>(momentList?.trees||[]).find(t=>t.id===treeId)?.color||'';  const treeTag=c=>c.treeLabel?'<span class="lt-tree-tag"><span class="lt-tree-dot" style="--lt-tree-dot:'+treeColorOf(c.treeId)+'" aria-hidden="true"></span>'+esc(c.treeLabel)+'</span>':'';
   const rowOf=c=>{
    const head=momentHeadTitle(c,titleMode).main;
    const thumb=c.image?`<span class="index-row-thumb${isVerticalMoment(c)&&c.youtubeThumb?' is-vertical':''}"><img src="${esc(c.image)}" alt=""${thumbFallbackAttrs(c,{candidates:c.thumbCandidates||[c.image],mode:'thumb-slot'})} referrerpolicy="no-referrer" loading="lazy" decoding="async"></span>`:'';
@@ -577,7 +586,10 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
    if(!targets.length||!rowsFor.length)return `<div class="index-move-menu" role="menu"><p class="index-empty">옮길 다른 트리가 없어요.</p><button type="button" class="indexMoveCancel" data-move-cancel="1">그만두기</button></div>`;
    return `<div class="index-move-menu" role="menu" aria-label="${esc(what)} 옮길 트리"><p class="indexTagTitle">${esc(what)} 옮길 트리</p>${targets.map(t=>`<button type="button" class="indexMoveTarget" data-move-to="${esc(t.id)}" data-move-label="${esc(t.label)}">${chipDots(t)}${esc(t.label)}</button>`).join('')}<button type="button" class="indexMoveCancel" data-move-cancel="1">그만두기</button></div>`;
   };
-  dialog.innerHTML=`<div class="index-list${picking?' is-picking':''}"><div class="index-sticky"><button class="close" data-do="close" aria-label="닫기">×</button><h2>${esc(heading)} · ${rows.length}${headTools}</h2>${filterMarkup}</div>${noticeMarkup}${tagRowMarkup()}${rows.length?rows.map(rowOf).join(''):`<p class="index-empty">${listFilter==='all'?'아직 순간이 없어요.':'이 트리에 아직 순간이 없어요.'}</p>`}${moveMenu()}${pickBar}</div>`;
+  const emptyTreeId=listFilter!=='all'?listFilter:'';
+  const canAddHere=!context.readOnly&&Boolean(momentList);
+  const emptyMarkup=`<div class="index-empty-state"><p class="index-empty">${listFilter==='all'?'아직 순간이 없어요.':'이 트리에 아직 순간이 없어요.'}</p>${canAddHere?`<button type="button" class="indexEmptyAdd" data-empty-add data-tree-id="${esc(emptyTreeId)}">+ 순간 추가</button>`:''}</div>`;
+  dialog.innerHTML=`<div class="index-list${picking?' is-picking':''}"><div class="index-sticky"><button class="close" data-do="close" aria-label="닫기">×</button><h2>${esc(heading)} · ${rows.length}${headTools}</h2>${filterMarkup}</div>${noticeMarkup}${tagRowMarkup()}${rows.length?rows.map(rowOf).join(''):emptyMarkup}${moveMenu()}${pickBar}</div>`;
   // #1887: 좁은 화면에서 고른 칩이 한 줄 스크롤 밖에 있으면 가운데로 데려온다.
   {const activeChip=dialog.querySelector('.indexFilter.active'),chipRow=activeChip&&activeChip.closest('.index-filters');
    if(chipRow&&chipRow.scrollWidth>chipRow.clientWidth+1){const chipRect=activeChip.getBoundingClientRect(),rowRect=chipRow.getBoundingClientRect();
@@ -678,7 +690,22 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   dialog.querySelectorAll('[data-tag-more]').forEach(b=>b.onclick=()=>{const kind=b.dataset.tagMore||'plain';if(tagExpanded.has(kind))tagExpanded.delete(kind);else tagExpanded.add(kind);index();});
   dialog.querySelectorAll('[data-tag-pick]').forEach(b=>b.onclick=()=>{tagSelected.delete(b.dataset.tagPick||'');index();});
   dialog.querySelector('[data-tag-clear]')?.addEventListener('click',()=>{tagSelected.clear();index();});
-  if(!dialog.open)openDialogCentered(dialog);}
+  // #2231: 0개일 때 '+ 순간 추가' — 이 트리(전체면 지금 트리)를 골라 쓰기 창을 연다.
+  dialog.querySelectorAll('[data-empty-add]').forEach(b=>b.onclick=()=>{const treeId=b.dataset.treeId||'';dialog.close();actions.requestMoment?.('new',treeId);});
+  if(!dialog.open){
+   openDialogCentered(dialog);
+   // #2231: 창 크기는 열 때 한 번 고정한다 — 칩을 바꿔도 x·y·폭·높이가 그대로다.
+   // 높이 = min(화면 높이의 85%, 지금 '전체' 높이). 휴대폰은 화면을 채우는 판이라 CSS 그대로 둔다.
+   if(!globalThis.matchMedia?.('(max-width:520px)')?.matches){
+    const screenH=(()=>{try{return window.parent!==window?window.parent.innerHeight:innerHeight}catch{return innerHeight}})();
+    const frameH=(()=>{try{return window.frameElement?.getBoundingClientRect().height||innerHeight}catch{return innerHeight}})();
+    const listEl=dialog.querySelector('.index-list');
+    // 지금(클래스가 붙기 전) 높이는 안전 여백만큼 작게 잡힌다 — 목록 내용 높이를 쓰고 88vh 한도로 자른다.
+    const natural=Math.min(listEl?listEl.scrollHeight:dialog.getBoundingClientRect().height,frameH*.88);
+    const fixed=Math.floor(Math.min(screenH*.85,natural));
+    if(fixed>0){dialog.style.height=fixed+'px';dialog.style.maxHeight=fixed+'px';}
+   }
+  }}
  // #426: 최근 순간 카드 — 본문을 누르면(클릭·Enter·Space) 그 순간을 연다(궤도 카드와 같은 onOpen 경로). ▶는 카드 안 재생/정지로 구분하고, 플레이어는 누른 뒤에만 만든다(첫 화면 열 때 YouTube 요청 0건).
 const openRecent=()=>{if(!recentMoment)return;if(onOpen&&!recentMoment.example){onOpen(recentMoment);return;}actions.openBook(recentMoment.treeId,recentMoment.id,demo);};
 let recentFrame=null,recentHistory=false,recentCardSlot=null;
