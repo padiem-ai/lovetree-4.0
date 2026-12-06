@@ -669,10 +669,10 @@ test('#1087 카드 바꾸기·숫자 두 줄·숫자 누르기', { skip: REQUIRE
         ['내 트리 2개, 서재 전체 보기로 이동', '내 공개 트리 1개, 서재 공개만 보기로 이동']
       ], JSON.stringify(spoken));
 
-      await frame.locator('.recent-change').click();
+      await frame.locator('.recent-head').click();
       await frame.locator('.recent-menu').waitFor({ state: 'visible', timeout: 5000 });
       const items = await frame.locator('.recent-menu button').allTextContents();
-      assert.ok(items.some(text => text.includes('마지막에 담은 순간')) && items.some(text => text.includes('무작위')), '바꾸기 목록 ' + JSON.stringify(items));
+      assert.ok(items.some(text => text.includes('마지막에 담은 순간')) && items.some(text => text.includes('무작위')), '고르기 목록 ' + JSON.stringify(items));
       const menuFit = await frame.locator('.recent-menu').evaluate(el => {
         const list = el.querySelector('.recent-menu-list');
         for (let i = 0; i < 20; i += 1) { const b = document.createElement('button'); b.textContent = '트리 ' + i; list.append(b); }
@@ -683,6 +683,11 @@ test('#1087 카드 바꾸기·숫자 두 줄·숫자 누르기', { skip: REQUIRE
       assert.ok(menuFit.scrollable, '목록 안에서만 스크롤된다: ' + JSON.stringify(menuFit));
       await h.page.keyboard.press('Escape');
       assert.equal(await frame.locator('.recent-menu').count(), 0, 'Esc로 닫힌다');
+      // ↻ 다른 순간: 창 없이 카드 순간이 바뀐다(창은 열리지 않는다).
+      const firstTitle = await frame.locator('.recent-title-text').first().textContent();
+      await frame.locator('.recent-change').click();
+      await frame.locator('.recent-title-text', { hasNotText: firstTitle }).first().waitFor({ state: 'visible', timeout: 5000 });
+      assert.equal(await frame.locator('.recent-menu').count(), 0, '↻ 다른 순간은 창을 열지 않는다');
 
       await h.page.evaluate(() => { window.__msgs1087 = []; window.__msgData1087 = []; addEventListener('message', e => { if (e.data?.type) { window.__msgs1087.push(e.data.type); window.__msgData1087.push({...e.data}); } }); });
       await groups.nth(0).locator('.home-count button', { hasText: '순간 4' }).evaluate(el => el.click());
@@ -1663,10 +1668,6 @@ test('#1449 첫 화면 순간 상세 창 정보·출처·테마·누름 영역�
         await h.frame.locator('.recent-menu[open]').waitFor({state:'visible',timeout:5000});
         check(!(await h.frame.locator('#mediaViewerHome').getAttribute('aria-hidden')==='false'),`${tag}: 카드 고르기만 열고 상세는 닫음`);
         await h.page.keyboard.press('Escape');
-        await h.frame.locator('.recent-change').click();
-        await h.frame.locator('.recent-menu[open]').waitFor({state:'visible',timeout:5000});
-        check(!(await h.frame.locator('#mediaViewerHome').getAttribute('aria-hidden')==='false'),`${tag}: 바꾸기만 열고 상세는 닫음`);
-        await h.page.keyboard.press('Escape');
         step(tag,'controls');
         await h.frame.locator('.recent-meta strong').click();
         await h.frame.locator('#mediaViewerHome.open').waitFor({state:'visible',timeout:5000});
@@ -1717,6 +1718,10 @@ test('#1449 첫 화면 순간 상세 창 정보·출처·테마·누름 영역�
         catch(error){const state=await h.frame.evaluate(()=>{const root=document.querySelector('#orbit')?.shadowRoot;return {active:root?.activeElement?.outerHTML?.slice(0,180)||'',doc:document.activeElement?.tagName||'',card:!!root?.querySelector('.recent-open')};});check(false,`${tag}: 닫은 뒤 설명 영역으로 초점 복귀 ${JSON.stringify(state)}`);}
         focused=await h.frame.evaluate(()=>document.querySelector('#orbit').shadowRoot.activeElement?.className||'');
         check(/recent-open|recent-card/.test(focused),`${tag}: 닫은 뒤 설명 영역으로 초점 복귀(실제 ${focused||'없음'})`);
+        // ↻ 다른 순간: 상세 창을 열지 않고 카드만 바뀐다(이 시험은 뒤에서 카드 순간을 쓰지 않는다).
+        await h.frame.locator('.recent-change').click();
+        await h.frame.locator('.recent-menu[open]').waitFor({state:'hidden',timeout:1000}).catch(()=>{});
+        check(await h.frame.locator('.recent-menu[open]').count()===0&&await h.frame.locator('#mediaViewerHome').getAttribute('aria-hidden')!=='false',`${tag}: 다른 순간은 창을 열지 않음`);
         console.log('#1449',tag,JSON.stringify({phase,title:facts.title,external:facts.external,background:facts.background,overflow:facts.overflow,small:facts.small.length,connected:facts.connected.length}));
       }catch(error){check(false,`${tag}: ${error.message}${h.errors?.length?` · ${h.errors.join(' | ')}`:''}`);}
       finally{step(tag,'close-context');await close952(h);step(tag,'context-closed');}

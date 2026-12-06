@@ -253,6 +253,9 @@ export const TEST_OWNERS = {
     "book",
     "board"
   ],
+  "tests/v41-moment-detail-2230.test.mjs": [
+    "home"
+  ],
   "tests/v41-my-news-screen-1098.test.mjs": [
     "explore/settings"
   ],
