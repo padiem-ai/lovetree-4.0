@@ -130,7 +130,7 @@ PR을 열고 검사가 도는 동안의 규칙이다. 세부 값은 워크플로
 - **PR은 다 됐을 때 연다.** 초안(draft)으로 열면 화면 시험이 건너뛰어지고, '검토 준비'로 바꾸면 화면 시험이 한 번 돈다(#2152). 아직 병합 전이므로 병합되면 적용된다 — 병합 전까지는 초안·준비가 지금과 같이 돈다.
 - **화면 시험 고르기**: 바뀐 파일로 화면 잡을 고른다(`tools/ci/screen-owners.mjs`의 소유 표가 기준이다). `public/v41/shell/` 디렉토리(예: `shell/messages.mjs`)·`public/v41/shell.css`·`public/v41/frame-messages.js`는 공용 출처로 화면 잡 전부를 고르고, `index.html`·패키지·이 워크플로 자체도 전부다(`tools/ci/screen-changes.mjs`). 이 공용 파일들은 지금 역할별로 나누는 중이라 목록이 짧아질 수 있다.
 - **실행기 배정**: 화면 잡은 먼저 자체 실행기(CGI)에 채우고 넘치는 잡은 GitHub 실행기로 보낸다(#2141, `tools/ci/pick-runners.mjs`). 자체 실행기에서 통과해 본 적 없는 잡은 GitHub에서만 돈다.
-- **새 브라우저 시험 파일**: 이름을 `tests/v41-…test.mjs`로 짓고, CI 고르기 표 네 곳에 함께 등록한다 — 워크플로 단계, `tools/ci/screen-owners.mjs`, `tools/ci/screen-commands.baseline.json`, `tests/ci-screen-common.test.mjs`. 한 곳이라도 빠지면 고르기 검사가 실패한다. `npm test`는 크롬을 띄우지 않으므로 브라우저 시험 파일에는 건너뜀 조건(관련 `…_REQUIRE` 환경 값)을 붙인다.
+- **새 브라우저 시험 파일**: 이름을 `tests/v41-…test.mjs`로 짓고 워크플로 단계에 등록한다(건너뜀 조건인 `…_REQUIRE` 환경 값을 그 단계의 `env`에 붙인다 — 빠지면 #2302 검사가 실패한다). 그다음 소유 표(`tools/ci/screen-owners.mjs`)에 한 줄을 더하고 `node tools/ci/screen-commands.mjs --write`로 기준 파일(`tools/ci/screen-commands.baseline.json`)을 다시 쓴다. 기준 파일은 등록 한 건당 한 줄이고 도구가 쓴다. `tests/ci-screen-common.test.mjs`에는 손으로 적는 값이 없다 — 실행 수·파일 목록·서명은 워크플로와 소유 표에서 계산해 비교한다. 한 곳이라도 빠지면 고르기 검사가 실패한다. `npm test`는 크롬을 띄우지 않는다.
 - **흔들리는 시험**: 내 PR과 관계없는지 잡 로그로 먼저 확인한다. 관계없으면 이슈 번호를 적고 그대로 둔다 — 다시 돌리기와 병합 순서는 관리자가 정하고, 취소된 검사를 다시 걸지 않는다.
 - **병합 조건**: '미리보기 postdeploy(로그아웃)'가 필수 검사라서 화면 잡이 하나라도 실패하면 병합할 수 없다(모음 잡이 모든 화면 잡과 배포 검사의 결과를 모아 판정한다).
 
