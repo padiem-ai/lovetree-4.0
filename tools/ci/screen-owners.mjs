@@ -129,6 +129,9 @@ export const TEST_OWNERS = {
     "shelf",
     "map"
   ],
+  "tests/v41-book-page-bottom-2227.test.mjs": [
+    "book"
+  ],
   "tests/v41-book-single-537.test.mjs": [
     "book"
   ],

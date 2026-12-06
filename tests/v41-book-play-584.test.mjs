@@ -355,11 +355,11 @@ test('#800 실행: 빈 카드 탭은 창을 열지 않고, 한마디 저장·다
       assert.ok(metaState.copyHeight > 0 && metaState.copyScroll <= metaState.copyHeight + 1, '날짜·구간·감정은 한 줄');
       assert.ok(metaState.editWidth > 0 && metaState.editHeight >= 44, '고치기 손잡이는 보이고 44px 이상');
       assert.ok(metaState.centerDelta <= 2, '정보와 고치기 중심선이 맞는다');
-      assert.deepEqual(await frame.locator('#mobileContent .moment-title').evaluate(el => [...el.children].map(child => child.className)), ['moment-meta', 'moment-heading', 'video-title', 'moment-note-wrap'], '정보 줄·제목·메모 순서');
+      assert.deepEqual(await frame.locator('#mobileContent .moment-title').evaluate(el => [...el.children].map(child => child.className)), ['moment-meta', 'moment-heading', 'video-title', 'moment-story'], '정보 줄·제목·메모 순서(#2227: 메모·꼬리표는 이야기 칸 안에 있다)');
       const more = frame.locator('#mobileContent [data-note-more]');
       assert.equal(await more.count(), 1, '긴 메모에 더 보기가 있다');
       await more.click();
-      assert.equal(await frame.locator('#mobileContent .moment-note-wrap').evaluate(el => el.classList.contains('is-open')), true, '더 보기로 메모가 펼쳐진다');
+      assert.equal(await frame.locator('#mobileContent .moment-story .moment-note-wrap').evaluate(el => el.classList.contains('is-open')), true, '더 보기로 메모가 펼쳐진다');
 
       await frame.locator('[data-story-tip-dismiss]').click();
       await frame.locator('[data-story-open]').click();

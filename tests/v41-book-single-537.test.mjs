@@ -1466,6 +1466,9 @@ test('#1871 실제 화면: 순간이 많은 공개 책도 첫 그림·쪽 넘기
         assert.equal(await frame.evaluate((id) => !!document.querySelector('[data-moment="' + id + '"]'), tree.moments[entryIndex].id), true, key + ' 그 순간이 그려져 있다');
 
         // 날짜 표기 알림: 다른 표기를 알리면 쪽을 다시 그리고 날짜가 바뀐다(뜰 때 셸이 보내는 첫 알림만 같은 표기면 다시 그리지 않는다 — 그 뒤 알림은 모두 그린다).
+        // #2227: 셸은 책이 뜬 뒤 1.6초에 날짜 표기 알림을 한 번 더 보낸다. 그 알림이 아래 재두르기보다 늦게 도착하면
+        // 방금 바꾼 표기를 다시 덮어 쓰므로(순서 경쟁), 반복 알림이 지나간 뒤에 재둔다 — 단언은 그대로다.
+        await page.waitForTimeout(1800);
         const redraws = (value) => frame.evaluate(async (v) => {
           const pages = ['leftPage', 'rightPage', 'mobileContent'].map((id) => document.getElementById(id)).filter(Boolean);
           let changes = 0;
