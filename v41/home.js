@@ -74,8 +74,9 @@ const momentList=loggedIn?{
  initialNotice:momentsRequest?.notice||null
 }:null;
 if(momentList)momentList.entries=momentList.entries.filter(available);
-const homeMomentChoice=homeMomentPick(momentList?.entries,homeMomentValue,{day:homeMomentDay,trees:momentList?.trees||[]});
-if(momentList){momentList.recent=homeMomentChoice.moment;momentList.recentHeader=homeMomentChoice.header;}
+let homeRerollSeed='',homeRerollCount=0;
+const homeMomentChoice=homeMomentPick(momentList?.entries,homeMomentValue,{day:homeMomentDay,trees:momentList?.trees||[],seed:homeRerollSeed||undefined});
+if(momentList){momentList.recent=homeMomentChoice.moment;}
 const setHomePortrait=moment=>{const vertical=!!(moment&&isVerticalMoment(moment));document.getElementById('orbit')?.toggleAttribute('data-lt-home-portrait',vertical);};
 setHomePortrait(homeMomentChoice.moment);
 // 이 문서가 그려질 때 쓴 날짜 표기. 셸이 같은 값을 다시 보내면 새로고침하지 않는다(아래 메시지 처리).
@@ -135,7 +136,7 @@ const viewerStyle=document.createElement('style');
 viewerStyle.textContent=`#mediaViewerHome .mediaVisual iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--lt-stage)}#mediaViewerHome .mediaVisual .videoPlay{z-index:3}#mediaViewerHome .mediaVisual.lt-home-youtube-playing iframe{z-index:2;top:64px;height:calc(100% - 64px);min-height:200px}`;
 shadow.append(viewerStyle);
 const viewer=document.createElement('div');viewer.className='mediaViewer';viewer.id='mediaViewerHome';viewer.setAttribute('aria-hidden','true');
-viewer.innerHTML=`<div class="mediaShell" role="dialog" aria-modal="true" aria-labelledby="mediaTitleHome"><button class="mediaClose" id="mediaCloseHome" aria-label="닫기">×</button><div class="mediaVisual" id="mediaVisualHome"><img id="mediaImageHome" alt="" src="" hidden><button class="videoPlay" id="mediaPlayHome" aria-label="미디어 미리보기 재생">▶</button><div class="mediaMemo" id="mediaMemoHome" hidden><span class="mediaMemoLetter" id="mediaMemoBodyHome"></span><span class="mediaMemoTree" id="mediaMemoDateHome"></span></div></div><div class="mediaInfo"><div class="mediaKicker" id="mediaKickerHome" hidden>순간</div><div class="mediaTreeRow"><button type="button" class="media-tree-chip" id="mediaTreeChipHome"><span class="media-tree-cover" id="mediaTreeCoverHome" aria-hidden="true"></span><span class="media-tree-name" id="mediaTreeNameHome"></span></button><div class="mediaMeta" id="mediaMetaHome"></div></div><h3 id="mediaTitleHome"></h3><p class="mediaBody" id="mediaBodyHome" hidden></p><div class="mediaWhy" hidden><b>다음으로 간 이유</b><p id="mediaWhyHome"></p></div><section class="media-connected-section" hidden><h4>이어진 순간</h4><div class="media-connected" id="mediaConnectedHome"></div></section></div><div class="mediaActions"><button class="primary" id="mediaBookHome">책에서 이어 보기</button><a id="mediaExternalHome" href="#" target="_blank" rel="noopener noreferrer" hidden></a><div class="mediaMoreWrap"><button type="button" id="mediaMoreHome" aria-haspopup="menu" aria-expanded="false" aria-label="더 보기">⋯</button><div class="mediaMoreMenu" id="mediaMoreMenuHome" role="menu" hidden></div></div></div></div>`;
+viewer.innerHTML=`<div class="mediaShell" role="dialog" aria-modal="true" aria-labelledby="mediaTitleHome"><button class="mediaClose" id="mediaCloseHome" aria-label="닫기">×</button><div class="mediaVisual" id="mediaVisualHome"><img id="mediaImageHome" alt="" src="" hidden><button class="videoPlay" id="mediaPlayHome" aria-label="미디어 미리보기 재생">▶</button><div class="mediaMemo" id="mediaMemoHome" hidden><span class="mediaMemoLetter" id="mediaMemoBodyHome"></span><span class="mediaMemoTree" id="mediaMemoDateHome"></span></div></div><div class="mediaInfo"><div class="mediaKicker" id="mediaKickerHome" hidden>순간</div><div class="mediaTreeRow"><button type="button" class="media-tree-chip" id="mediaTreeChipHome"><span class="media-tree-cover" id="mediaTreeCoverHome" aria-hidden="true"></span><span class="media-tree-name" id="mediaTreeNameHome"></span></button><div class="mediaMeta" id="mediaMetaHome"></div></div><h3 id="mediaTitleHome"></h3><p class="mediaBody" id="mediaBodyHome" hidden></p><div class="mediaWhy" hidden><b>다음으로 간 이유</b><p id="mediaWhyHome"></p></div><section class="media-connected-section" hidden><h4>이어진 순간</h4><div class="media-connected" id="mediaConnectedHome"></div></section></div><div class="mediaActions"><button class="primary" id="mediaBookHome">책에서 이어 보기</button><button type="button" id="mediaEditHome" hidden>✎ 고치기</button><a id="mediaExternalHome" href="#" target="_blank" rel="noopener noreferrer" hidden></a><div class="mediaMoreWrap"><button type="button" id="mediaMoreHome" aria-haspopup="menu" aria-expanded="false" aria-label="더 보기">⋯</button><div class="mediaMoreMenu" id="mediaMoreMenuHome" role="menu" hidden></div></div></div></div>`;
 shadow.append(viewer);
 const vEl=id=>shadow.querySelector('#'+id);
 let viewerOpener=null;
@@ -175,12 +176,17 @@ function connectedButton(direction,moment,branchCount,model){
  if(direction==='next'&&branchCount>1){const branch=document.createElement('span');branch.className='media-connected-branch';branch.textContent=`갈림길 ${branchCount}`;copy.append(branch);}
  button.append(thumb,copy);return button;
 }
+// 이어진 순간: 앞·다음 두 칸을 항상 그린다. 없는 쪽은 흐린 빈 칸으로 자리를 지켜 단추 위치가 흔들리지 않게 한다.
+function connectedEmpty(direction){
+ const cell=document.createElement('div');cell.className='media-connected-empty';cell.dataset.connectedEmpty=direction;
+ cell.textContent=direction==='prev'?'처음 순간이에요':'마지막 순간이에요';return cell;
+}
 function renderConnected(){
  const connections=momentConnections(viewerMoment,viewerConnectionMoments()),section=vEl('mediaConnectedHome').closest('.media-connected-section'),list=vEl('mediaConnectedHome');
- section.hidden=!connections.parent&&!connections.next;list.replaceChildren();
+ section.hidden=false;list.replaceChildren();
  const model=treeChipView(viewerTree(),viewerTreeIndex(viewerTree()));
- if(connections.parent)list.append(connectedButton('prev',connections.parent,connections.children.length,model));
- if(connections.next)list.append(connectedButton('next',connections.next,connections.branchCount,model));
+ list.append(connections.parent?connectedButton('prev',connections.parent,connections.children.length,model):connectedEmpty('prev'));
+ list.append(connections.next?connectedButton('next',connections.next,connections.branchCount,model):connectedEmpty('next'));
 }
 function renderMoreMenu(){
  const menu=vEl('mediaMoreMenuHome'),more=vEl('mediaMoreHome'),moment=viewerMoment,tree=viewerTree();menu.replaceChildren();closeMoreMenu();
@@ -241,6 +247,9 @@ function paintHomeViewer(moment){
  const externalView=momentExternalView(moment),external=vEl('mediaExternalHome');external.hidden=!externalView;if(externalView){external.href=externalView.href;external.textContent=`${externalView.label} ↗`;}
  const play=vEl('mediaPlayHome');play.hidden=true;play.onclick=null;
  vEl('mediaBookHome').onclick=()=>{closeHomeViewer();bridge.actions.openBook(moment.treeId,moment.id);};
+ // 감정·한마디 고치기: 내 순간만(방문·손님은 숨김). 고치기 화면은 기존 편집 길(MSG.write edit)을 그대로 쓴다.
+ const editHome=vEl('mediaEditHome'),editTree=viewerTree();editHome.hidden=!(moment.source==='mine'&&!!editTree);
+ editHome.onclick=()=>{closeHomeViewer();parent.postMessage({type:MSG.write,mode:'edit',treeId:editTree.id,momentId:moment.id},location.origin);};
  renderConnected();renderMoreMenu();
  if(videoId){
   const showExternalOnly=()=>{if(sequence!==viewerSequence)return;visual.querySelector('iframe')?.remove();visual.classList.remove('lt-home-youtube-playing');img.hidden=!moment.image;play.hidden=true;external.hidden=false;external.textContent=`${externalView.label} ↗`;};
@@ -280,7 +289,7 @@ addEventListener('keydown',event=>{
 shadow.addEventListener('click',event=>{
  const card=event.target.closest?.('.recent-card');if(!card)return;
  if(event.target.closest?.('[data-recent-head],[data-recent-change],[data-recent-play]'))return;
- event.stopPropagation();event.preventDefault();openHomeViewer(homeMomentChoice?.moment,card.querySelector('.recent-open'));
+ event.stopPropagation();event.preventDefault();openHomeViewer(momentList?.recent||homeMomentChoice?.moment,card.querySelector('.recent-open'));
 },true);
 shadow.addEventListener('click',event=>{
  const floating=event.target.closest?.('.card');
@@ -421,8 +430,8 @@ const setHomeMoment=(next,{notifyParent=true}={})=>{
  try{shellConnected=parent!==window&&!!parent.document.getElementById('view')}catch{}
  if(!shellConnected)writeViewCache(localStorage,'homeMoment',homeMomentValue);
  try{if(shellConnected&&notifyParent)parent.postMessage({type:MSG.homeMoment,value:homeMomentValue},location.origin)}catch{}
- const picked=homeMomentPick(momentList?.entries,homeMomentValue,{day:homeMomentDay,trees:momentList?.trees||[]});
- orbit?.recent?.set(picked.moment,picked.header);
+ const picked=homeMomentPick(momentList?.entries,homeMomentValue,{day:homeMomentDay,trees:momentList?.trees||[],seed:homeRerollSeed||undefined});
+ orbit?.recent?.set(picked.moment);
  setHomePortrait(picked.moment);
  closeRecentMenu();
 };
@@ -470,8 +479,17 @@ const setHomeMoment=(next,{notifyParent=true}={})=>{
   }
   recentMenu.querySelector('button:not([disabled])')?.focus();
  }
+  // ↻ 다른 순간: 창 없이 바로 바뀐다. 무작위 범위에서 지금 순간이 아닌 것을 고른다(씨를 바꿔 다시 고른다).
+  function rerollHomeCard(){
+   const entries=momentList?.entries||[];if(entries.length<2)return;
+   const pickWith=seed=>homeMomentPick(entries,{mode:'random'},{day:homeMomentDay,trees:momentList?.trees||[],seed}).moment;
+   const current=homeMomentPick(entries,homeMomentValue,{day:homeMomentDay,trees:momentList?.trees||[],seed:homeRerollSeed||undefined}).moment;
+   for(let i=0;i<20;i++){homeRerollCount+=1;homeRerollSeed=`reroll-${homeRerollCount}`;const next=pickWith(homeRerollSeed);if(next&&next.id!==current?.id)break;}
+   if(homeMomentValue.mode==='random')setHomeMoment(homeMomentValue,{notifyParent:false});else setHomeMoment({mode:'random'});
+  }
   shadow.addEventListener('click',event=>{
-   const head=event.target.closest?.('[data-recent-head],[data-recent-change]');
+   if(event.target.closest?.('[data-recent-change]')){if(recentMenu)closeRecentMenu();rerollHomeCard();return;}
+   const head=event.target.closest?.('[data-recent-head]');
    if(head){if(recentMenu)closeRecentMenu();else openRecentMenu(head);return;}
   });
 // #942·#1087: 숫자는 단추 바로 아래 두 줄로 둔다. 공개 집계는 기존 API를 재사용한다.
@@ -535,8 +553,14 @@ function refreshCountsFromParent(){
   youtube.auto=globalThis.LTMedia?.autoLoadMedia?.(media?.source,media?.owned)===true;
   const trees=momentListTrees(fresh),entries=momentListEntries({trees:fresh,youtube}).filter(available);
   const picked=homeMomentPick(entries,homeMomentValue,{day:loggedIn?homeDayMoment(fresh):null,trees});
-  if(momentList){momentList.trees=trees;momentList.entries=entries;momentList.recent=picked.moment;momentList.recentHeader=picked.header;}
-  if(picked.moment){orbit?.recent?.set(picked.moment,picked.header);setHomePortrait(picked.moment);}
+  if(momentList){momentList.trees=trees;momentList.entries=entries;momentList.recent=picked.moment;}
+  if(picked.moment){orbit?.recent?.set(picked.moment);setHomePortrait(picked.moment);}
+  // #2248: 열린 창의 순간을 고쳤으면 창도 고친 내용으로 다시 그린다. 같은 순간이 사라졌으면 창을 닫는다.
+  if(viewerMoment&&viewer.classList.contains('open')){
+   const same=entries.find(entry=>entry.key===viewerMoment.key);
+   if(!same)closeHomeViewer();
+   else if(JSON.stringify(same)!==JSON.stringify(viewerMoment))paintHomeViewer(same);
+  }
   return true;
 }
 const inboxTree=(Array.isArray(context.trees)?context.trees:[]).find(t=>t?.inbox===true);

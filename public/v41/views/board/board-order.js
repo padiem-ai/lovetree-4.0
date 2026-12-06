@@ -22,6 +22,43 @@ function writeBoardMode(mode) {
   }
 }
 
+// 첫 트리 안내(#213 3번)와 같은 저장 규칙: 닫았을 때만 localStorage에 '봤음'을 남긴다.
+const BOARD_MODE_GUIDE_KEY = 'lt41.tips.boardMode';
+function boardModeGuideSeen() {
+  try { return localStorage.getItem(BOARD_MODE_GUIDE_KEY) === '1'; } catch { return false; }
+}
+
+// #2238(CTO 2차 3번): 안내가 떠 있는 동안에는 단추 설명 말풍선을 겹쳐 띄우지 않는다 — board-extras.js가 물어본다.
+function boardModeGuideShowing() {
+  const el = $('#toast');
+  return !!(el && el.classList.contains('boardModeGuide'));
+}
+
+function showBoardModeGuide() {
+  if (LTDEMO.visitReadOnly || boardModeGuideSeen()) return false;
+  const el = $('#toast');
+  if (!el) return false;
+  toastTimer.cancel();
+  // 이미 떠 있는 단추 설명(누름 직전 초점으로 뜬 것)은 감춘다.
+  if (typeof hideBoardTip === 'function') hideBoardTip();
+  const message = document.createElement('span');
+  message.textContent = '카드를 끌어서 내 마음대로 놓아 보세요. 되돌리기로 한 단계씩 되돌릴 수 있어요.';
+  const close = document.createElement('button');
+  close.type = 'button';
+  close.className = 'boardModeGuideClose';
+  close.setAttribute('aria-label', '안내 닫기');
+  close.textContent = '닫기';
+  close.addEventListener('click', () => {
+    try { localStorage.setItem(BOARD_MODE_GUIDE_KEY, '1'); } catch {}
+    toastTimer.cancel();
+    el.classList.remove('boardModeGuide', 'show');
+    el.replaceChildren();
+  }, { once: true });
+  el.replaceChildren(message, close);
+  el.classList.add('boardModeGuide', 'show');
+  return true;
+}
+
 function setBoardMode(mode, { save = true, replace = true, animate = false, reposition = false } = {}) {
   if (mode !== 'date' && mode !== 'mine') return;
   boardMode = mode;
@@ -288,7 +325,7 @@ function redo() {
 function toast(t) {
   dismissBoardOrderUndo();
   let el = $('#toast');
-  el.classList.remove('boardOrderToast');
+  el.classList.remove('boardOrderToast', 'boardModeGuide');
   delete el.dataset.boardOrderUndo;
   el.textContent = t;
   el.classList.add('show');
@@ -301,6 +338,7 @@ function hideToast() {
   dismissBoardOrderUndo();
   const el = $('#toast');
   toastTimer.cancel();
+  el.classList.remove('boardModeGuide');
   el.classList.remove('show');
 }
 
@@ -346,11 +384,10 @@ function bindBoardOrderControls() {
       if (b.dataset.boardMode === boardMode) return;
       setBoardMode(b.dataset.boardMode, { reposition: true });
       noteUserView();
-      toast(
-        b.dataset.boardMode === 'mine'
+      if (b.dataset.boardMode !== 'mine' || !showBoardModeGuide())
+        toast(b.dataset.boardMode === 'mine'
           ? '내가 꽂은 자리를 그대로 보여요.'
-          : '날짜 최신순 바둑판으로 보여요. 꽂은 자리는 지우지 않아요.'
-      );
+          : '날짜 최신순 바둑판으로 보여요. 꽂은 자리는 지우지 않아요.');
     };
   }
   $('#boardResetOrderBtn')?.addEventListener('click', resetBoardOrder);

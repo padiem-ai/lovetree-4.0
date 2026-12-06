@@ -11,9 +11,9 @@ test('마지막 순간 카드: 접근 이름은 보이는 글자(머리글 · �
   assert.doesNotMatch(orbit, /class="recent-card[^>]*aria-label/, '카드에 aria-label을 다시 붙이지 않는다');
   // 보이는 글자가 그대로 이름이 되려면 안쪽 글자가 마크업에 있어야 한다.
   // #549: 'N일 전'은 '오늘'·'어제'로 바뀌었고(relativeDayLabel), 접근 이름은 여전히 보이는 글자에서 온다.
-  // 261116 PR 2: 머리글은 카드 모드를 고르는 단추다(recent-head) — 기본 문구('마지막 순간 · N일 전')는 버튼 안에 그대로 보인다.
+  // 머리글은 범위 창을 여는 단추다(recent-head) — 모드와 무관하게 '오늘의 무작위'로 고정된다(#2230).
   assert.match(orbit, /<button type="button" class="recent-head" data-recent-head/);
-  assert.match(orbit, /마지막 순간\$\{days===null\?'':` · \$\{relativeDayLabel\(days\)\}`\}/);
+  assert.match(orbit, /data-recent-head[^>]*>오늘의 무작위/);
 });
 
 test('▶ 재생 단추는 자기 이름을 따로 유지한다(바로 재생 ↔ 정지)', () => {
