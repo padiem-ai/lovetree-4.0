@@ -374,7 +374,7 @@ html[data-book-shape=phone][data-v41-screen=book] .branch-tab{order:3}
 html[data-v41-screen=book][data-book-public]:not(.book-mobile-spread) .branch-tab{
  box-sizing:border-box;width:fit-content;max-width:100%;min-width:44px;min-height:44px;margin-inline:auto;padding:8px 14px;
  border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-bg);
- color:var(--lt-role-secondary-ink);font-size:14px;font-weight:600;box-shadow:none;word-break:keep-all
+ color:var(--lt-role-secondary-ink);font-size:14px;font-weight:600;box-shadow:none;white-space:nowrap;word-break:keep-all
 }
 html[data-v41-screen=book][data-book-public]:not(.book-mobile-spread) .branch-tab .branch-icon{color:inherit}
 html[data-v41-screen=book][data-book-public]:not(.book-mobile-spread) .branch-tab:hover{border-color:var(--lt-role-hover-border)}

@@ -4,7 +4,8 @@ export function handlerForPath(path) {
  if (p === '/internal/account/delete' || p === '/internal/account/email') return 'trusted';
  if (p.startsWith('/auth/')) return 'auth';
  // #2010: AI 고객 페르소나 키 — 키 로그인과 운영자 발급·목록·끊기.
- if (p === '/api/auth/persona-key' || p === '/api/admin/persona-keys' || p.startsWith('/api/admin/persona-keys/')) return 'personaKey';
+ // #2247: 키 로그인 도구가 먼저 보는 상태 읽기(GET)도 같은 핸들러가 맡는다.
+ if (p === '/api/auth/persona-key' || p === '/api/auth/status' || p === '/api/admin/persona-keys' || p.startsWith('/api/admin/persona-keys/')) return 'personaKey';
  if (p.startsWith('/api/media')) return 'media';
  if (p.startsWith('/api/shares') || p.startsWith('/api/public/shares/') || p.startsWith('/api/public/visits/') || p.startsWith('/api/visits/') || p.startsWith('/api/trees/')) return 'share';
  // 공개 읽기는 로그인 없이도 커뮤니티 핸들러로 — tag-moments(#627)와 moments(#1025)와 같은 길.
