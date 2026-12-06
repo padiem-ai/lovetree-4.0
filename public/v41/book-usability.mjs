@@ -55,8 +55,13 @@ export function titleView(moment = {}, setting = 'both') {
   return { setting: mode, main, sub, mine, video, note: String(moment.note ?? '').trim() };
 }
 
-/** 화면에 보이는 날짜 표기. 스타일은 계정 설정(#368 3차): 'dot'(2026. 11. 10, 기본)·'dash'(2026-11-10)·'long'(11월 10일).
-    저장 형식은 건드리지 않는다. style을 주지 않으면 기본 표기(지금과 같다). */
+/** 화면에 쓸 짧은 제목 한 줄. 자동 제목('<도메인>에서 간직한 순간')은 거르고, 남는 제목이 없으면
+ *  마음 한마디, 그것도 없으면 '이름 없는 순간'을 쓴다(#2256). 저장값은 건드리지 않는다. */
+export function momentDisplayTitle(moment = {}, setting = 'both') {
+  return titleView(moment, setting).main || String(moment?.note ?? '').trim() || '이름 없는 순간';
+}
+
+/** 화면에 보이는 날짜 표기. 저장 형식은 건드리지 않는다. */
 export function formatDisplayDate(value, style) {
   const chosen = normalizeDateStyle(style);
   const raw = String(value ?? '').trim();

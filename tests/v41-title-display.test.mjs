@@ -1,3 +1,5 @@
+import { momentDisplayTitle } from '../public/v41/book-usability.mjs';
+import { isAutoTitle } from '../public/v41/auto-title.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TITLE_DISPLAYS, normalizeTitleDisplay, userTitleText, titleView, formatDisplayDate } from '../public/v41/book-usability.mjs';
@@ -46,7 +48,26 @@ test('2. 강도 증명: 설정을 바꾸면 답이 달라지고, 자동 제목�
   assert.notEqual(userTitleText(moment('영상 제목', '영상 제목')), '영상 제목', '#344가 채운 제목을 내 제목으로 쓰지 않는다');
 });
 
-test('3. 날짜 표기: 화면에는 "2026. 11. 10" 한 가지', () => {
+test('3. 대체 제목은 여러 도메인에서만 판별하고 화면용 한마디로 바꾼다', () => {
+  for (const title of [
+    'youtube.com에서 간직한 순간', 'www.youtube.com에서 간직한 순간', 'youtu.be에서 간직한 순간', 'm.youtube.com에서 간직한 순간', 'example.com:8080에서 간직한 순간'
+  ]) assert.equal(isAutoTitle(title), true, title);
+  for (const title of ['youtube.com에서 간직한 순간이야', 'youtube com에서 간직한 순간', '유튜브 순간', '직접 쓴 제목']) assert.equal(isAutoTitle(title), false, title);
+  const legacy = { title: 'youtube.com에서 간직한 순간', note: '그날의 한마디', mediaMetadata: null };
+  assert.equal(momentDisplayTitle(legacy), '그날의 한마디');
+  assert.equal(momentDisplayTitle({ ...legacy, note: '' }), '이름 없는 순간');
+  assert.equal(momentDisplayTitle({ ...legacy, note: '', mediaMetadata: { title: '실제 영상 제목' } }), '실제 영상 제목');
+  assert.equal(momentDisplayTitle({ title: '직접 쓴 제목', note: '메모' }), '직접 쓴 제목');
+  // #2256 CI 추격: 사람이 쓴 정상 제목은 마음 한마디가 있어도 제목이 이긴다(오판 0).
+  for (const normal of ['첫 담은 순간', '처음 저장한 순간', '바다 무대 직캠']) {
+    assert.equal(momentDisplayTitle({ title: normal, note: '마음 한마디' }), normal, normal);
+    assert.equal(momentDisplayTitle({ title: normal, note: '' }), normal, normal);
+  }
+  assert.equal(isAutoTitle('첫 담은 순간'), false, '정상 제목을 자동 문구로 보지 않는다');
+  assert.equal(legacy.title, 'youtube.com에서 간직한 순간', '표시만 바꾸고 저장값은 그대로 둔다');
+});
+
+test('4. 날짜 표기: 화면에는 "2026. 11. 10" 한 가지', () => {
   assert.equal(formatDisplayDate('2026-11-10'), '2026. 11. 10');
   assert.equal(formatDisplayDate('2026.11.10'), '2026. 11. 10');
   assert.equal(formatDisplayDate('2026-1-5'), '2026. 01. 05');

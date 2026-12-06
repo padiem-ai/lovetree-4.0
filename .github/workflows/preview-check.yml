@@ -747,8 +747,18 @@ jobs:
           LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1 tests/v41-book-youtube-lazy-1365.test.mjs
           echo "책 YouTube API 늦게 받기 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #2227: 책 공유 단추 가운데·2장 분홍 테두리 시험(건너뜀=실패).
+      - name: 책 공유 단추 가운데·2장 분홍 테두리 시험(건너뜀=실패 — 이슈 2227)
+        env:
+          LT_BOOK_2227_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-book-share-2227.test.mjs
+          echo "책 공유 단추·2장 테두리 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       # #2227: 책 쪽 아래 빈 곳 정리 — 이야기 칸·두 쪽 높이 맞춤·한마디 자리 시험(건너뜀=실패).
-      - name: 책 쪽 아래 빈 곳 정리 시험(건너뜀=실패 — #2227)
+      - name: 책 쪽 아래 빈 곳 정리 시험(건너뜀=실패 — 이슈 2227)
         env:
           LT_BOOK_BOTTOM_2227_REQUIRE: '1'
         if: needs.screen-changes.outputs.changed == 'true'
