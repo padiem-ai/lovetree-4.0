@@ -177,150 +177,114 @@ test('#1631 서재 미리보기·바로 펼치기 선택과 복원', {
   }
 
 
+  // 서재 열기 방식은 설정 창(#account-settings)에서만 고른다. 서재 화면에는 선택 칸이 없다.
+  async function ensureSettingsOpen(page) {
+    if (!(await page.locator('#account-settings').evaluate(el => el.open))) {
+      await openHeaderSettings(page);
+      await page.locator('#account-settings[open]').waitFor({ state:'visible' });
+    }
+  }
+  async function closeSettings(page,width) {
+    if (!(await page.locator('#account-settings').evaluate(el => el.open))) return;
+    // 대화상자는 "close" 뒤 큐에 든 작업으로 초점을 연 단추에 돌려준다. 그 완료를 관찰한 뒤 다음 단계로 간다.
+    await page.evaluate(() => {
+      window.__shelfSettingsFocusRestored=false;
+      document.querySelector('#account-settings').addEventListener('close', () => {
+        // Registered after the shell's handler: this runs after its focus-return task.
+        setTimeout(() => { window.__shelfSettingsFocusRestored=true; },0);
+      },{once:true});
+    });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(opener =>
+      window.__shelfSettingsFocusRestored === true
+      && !document.querySelector('#account-settings')?.open
+      && document.activeElement===document.querySelector(opener),
+      width===390?'#mobile-more':'#account-avatar',{timeout:10000});
+  }
+
   async function checkSynced(page,mode) {
+    await ensureSettingsOpen(page);
     await page.waitForFunction(value=>{
-      const doc=document.querySelector('#view')?.contentDocument;
-      const shelf=doc?.querySelector('#shelf-open-choice [data-shelf-open-mode="'+value+'"]');
-      const other=doc?.querySelector('#shelf-open-choice [data-shelf-open-mode="'+(value==='direct'?'preview':'direct')+'"]');
-      const settings=document.querySelector('[data-shelf-open-mode="'+value+'"]');
+      const shelf=document.querySelector('#account-settings [data-shelf-open-mode="'+value+'"]');
+      const other=document.querySelector('#account-settings [data-shelf-open-mode="'+(value==='direct'?'preview':'direct')+'"]');
       return document.documentElement.dataset.ltShelfOpenMode===value
         && shelf?.getAttribute('aria-checked')==='true' && shelf?.tabIndex===0
-        && other?.getAttribute('aria-checked')==='false' && other?.tabIndex===-1
-        && settings?.getAttribute('aria-checked')==='true';
+        && other?.getAttribute('aria-checked')==='false' && other?.tabIndex===-1;
     },mode,{timeout:10000});
-    const info=await page.frameLocator('#view').locator('#shelf-open-choice').evaluate(group=>{
-      const d=group.ownerDocument, toolbar=d.querySelector('.lt-screen-toolbar');
-      const r=e=>{const x=e?.getBoundingClientRect();return x?{x:x.x,y:x.y,width:x.width,height:x.height,right:x.right,bottom:x.bottom}:null;};
-      const overlaps=(a,b)=>!!a&&!!b&&Math.min(a.right,b.right)-Math.max(a.x,b.x)>0&&Math.min(a.bottom,b.bottom)-Math.max(a.y,b.y)>0;
+    const info=await page.evaluate(()=>{
+      const d=document;
+      const r=e=>{const x=e.getBoundingClientRect();return {x:x.x,y:x.y,width:x.width,height:x.height,right:x.right,bottom:x.bottom};};
       const hitSize=b=>{
-        const box=r(b), cx=box.x+box.width/2,cy=box.y+box.height/2;
+        const box=r(b), cx=box.x+box.width/2, cy=box.y+box.height/2;
         const hit=(x,y)=>{const e=d.elementFromPoint(x,y);return e===b||b.contains(e);};
         let width=0,height=0;
         for(let x=Math.floor(box.x-30);x<=box.right+30;x++)if(hit(x,cy))width++;
         for(let y=Math.floor(box.y-30);y<=box.bottom+30;y++)if(hit(cx,y))height++;
         return {width,height};
       };
-      const measure=g=>{
-        const cs=d.defaultView.getComputedStyle(g);
-        return {
-          rect:r(g),background:cs.backgroundColor,border:cs.borderTopColor,radius:cs.borderTopLeftRadius,
-          buttons:[...g.querySelectorAll('button')].map(b=>{
-            const style=d.defaultView.getComputedStyle(b);
-            return {rect:r(b),font:style.fontSize,weight:style.fontWeight,
-              background:style.backgroundColor,color:style.color,border:style.borderTopColor,
-              selected:b.getAttribute('aria-checked')==='true',hit:hitSize(b)};
-          })
-        };
-      };
-      const [reference,filter,choice]=['#shelf-view-inline','#shelf-filter-inline','#shelf-open-choice']
-        .map(sel=>measure(d.querySelector(sel)));
+      const row=d.querySelector('#account-settings [data-shelf-open-mode]').closest('.settings-row');
+      const buttons=[...row.querySelectorAll('[data-shelf-open-mode]')];
+      const labelId=row.getAttribute('aria-labelledby');
+      const frame=d.querySelector('#view')?.contentDocument;
       return {
-        role:group.getAttribute('role'),reference,filter,choice,
-        narrow:d.defaultView.innerWidth<=780,
-        labelVisible:!!group.querySelector('.shelf-open-label').getClientRects().length,
-        filterRadius:d.defaultView.getComputedStyle(d.querySelector('#shelf-filter-inline button')).borderRadius,
-        choiceRadius:d.defaultView.getComputedStyle(group.querySelector('button')).borderRadius,
-        filterOverlap:overlaps(filter.rect,choice.rect),
-        toolbarOverlap:overlaps(choice.rect,r(toolbar))||overlaps(filter.rect,r(toolbar)),
+        role:row.getAttribute('role'),
+        labelled:!!labelId&&!!d.getElementById(labelId),
+        radioRoles:buttons.map(b=>b.getAttribute('role')),
         viewport:d.documentElement.clientWidth,
-        horizontalOverflow:d.documentElement.scrollWidth-d.documentElement.clientWidth
+        horizontalOverflow:d.documentElement.scrollWidth-d.documentElement.clientWidth,
+        frameOverflow:frame?frame.documentElement.scrollWidth-frame.documentElement.clientWidth:0,
+        buttons:buttons.map(b=>({rect:r(b),font:getComputedStyle(b).fontSize,weight:getComputedStyle(b).fontWeight,
+          selected:b.getAttribute('aria-checked')==='true',hit:hitSize(b)}))
       };
     });
-    assert.equal(info.role,'radiogroup');
-    assert.equal(info.labelVisible,info.narrow,'휴대폰은 책 열기 설정을 따로 표시한다');
-    if(info.narrow){
-      assert.notEqual(info.filterRadius,info.choiceRadius,'거르기 알약과 책 열기 설정의 외형이 다르다');
-      for(const actual of [info.filter,info.choice]){
-        assert.ok(Math.abs(actual.rect.height-info.reference.rect.height)<=1,'묶음의 보이는 높이 유지');
-        const selected=actual.buttons.find(button=>button.selected);
-        const idle=actual.buttons.find(button=>!button.selected);
-        assert.equal(selected.background,idle.background,'선택은 채움 없이 표시한다');
-        assert.notEqual(selected.border,idle.border,'선택한 쪽은 테두리로 구분한다');
-      }
+    assert.equal(info.role,'group','설정의 서재 열기 줄은 이름 있는 묶음이다');
+    assert.ok(info.labelled,'서재 열기 묶음은 이름(aria-labelledby)을 가진다');
+    assert.deepEqual(info.radioRoles,['radio','radio'],'서재 열기 두 단추는 라디오다');
+    for(const button of info.buttons){
+      assert.ok(button.rect.width>=78,'선택 글자는 잘리지 않아야 한다');
+      assert.ok(button.rect.x>=-1&&button.rect.right<=info.viewport+1,'서재 열기 방식은 화면 밖으로 넘치지 않는다');
+      assert.ok(button.hit.width>=44&&button.hit.height>=44,
+        '실제 누름 영역 44px 이상(가로 '+button.hit.width+', 세로 '+button.hit.height+')');
     }
-    for(const [name,actual] of [['전체/공개만',info.filter],['미리보기/바로 펼치기',info.choice]]){
-      assert.ok(Math.abs(actual.rect.height-info.reference.rect.height)<=1,name+' 묶음 높이는 선반/회전과 같다');
-      if(!info.narrow){
-        assert.equal(actual.border,info.reference.border,name+' 묶음 테두리 색');
-        assert.equal(actual.background,info.reference.background,name+' 묶음 바탕');
-        assert.equal(actual.radius,info.reference.radius,name+' 묶음 둥근 모서리');
-      }
-      for(const button of actual.buttons){
-        const basis=info.reference.buttons.find(item=>item.selected===button.selected);
-        assert.ok(Math.abs(button.rect.height-basis.rect.height)<=1,name+' 보이는 단추 높이는 선반/회전과 같다');
-        assert.equal(button.font,basis.font,name+' 단추 글자 크기');
-        assert.equal(button.weight,basis.weight,name+' 단추 글자 굵기');
-        assert.equal(button.background,basis.background,name+' 단추 바탕');
-        if(!info.narrow){
-          assert.equal(button.color,basis.color,name+' 단추 글자 색');
-          assert.equal(button.border,basis.border,name+' 단추 고른 쪽 테두리');
-        }
-        // 단추가 보이는 높이는 36px로 통일하되, 기존 44px 누름 기준은 그대로 검사한다.
-        assert.ok(button.hit.width>=44&&button.hit.height>=44,
-          name+' 실제 누름 영역 44px 이상(가로 '+button.hit.width+', 세로 '+button.hit.height+')');
-      }
-    }
-    assert.ok(info.choice.buttons.every(button=>button.rect.width>=78),'미리보기 선택 글자는 잘리지 않아야 한다');
-    assert.ok(info.choice.rect.x>=-1&&info.choice.rect.right<=info.viewport+1,'서재 열기 방식은 화면 밖으로 넘치지 않는다');
-    assert.ok(info.horizontalOverflow<=0.5,'서재 iframe 문서는 가로 스크롤을 만들지 않는다');
-    assert.equal(info.filterOverlap,false,'전체/공개만과 겹치면 안 된다');
-    assert.equal(info.toolbarOverlap,false,'390·1440 화면 도구줄과 겹치면 안 된다');
+    assert.ok(info.horizontalOverflow<=0.5,'설정 창은 가로 스크롤을 만들지 않는다');
+    assert.ok(info.frameOverflow<=0.5,'서재 iframe 문서는 가로 스크롤을 만들지 않는다');
     return info;
   }
-  async function shelfChoice(page,mode,input) {
-    const b=page.frameLocator('#view').locator('#shelf-open-choice [data-shelf-open-mode="'+mode+'"]');
+  async function shelfChoice(page,mode,input,width) {
+    const target=page.locator('#account-settings [data-shelf-open-mode="'+mode+'"]');
     const previous=mode==='direct'?'preview':'direct';
     try {
-      // The settings dialog must be closed, and this must be a real transition, not a no-op.
-      // Wait for the shelf's own controls to finish binding instead of sleeping after Escape.
-      await page.waitForFunction(({previous,mode})=>{
-        const frame=document.querySelector('#view');
-        const doc=frame?.contentDocument;
-        const selected=doc?.querySelector('#shelf-open-choice [data-shelf-open-mode="'+previous+'"]');
-        const target=doc?.querySelector('#shelf-open-choice [data-shelf-open-mode="'+mode+'"]');
-        if(!target)return false;
-        const rect=target.getBoundingClientRect(),hit=doc.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
-        return !document.querySelector('#account-settings')?.open
-          && window.LT41?.prefs?.shelfOpenMode===previous
-          && frame.contentWindow.__shelfListenerInstalled===true
-          && selected?.getAttribute('aria-checked')==='true'
-          && target.getAttribute('aria-checked')==='false'
-          && rect.width>0&&rect.height>0&&(hit===target||target.contains(hit));
-      },{previous,mode},{timeout:10000});
+      // 설정 창은 닫힌 상태에서 시작하고, 이전 선택이 실제로 저장된 뒤에만 다시 연다.
+      await page.waitForFunction(previous=>
+        !document.querySelector('#account-settings')?.open
+        && window.LT41?.prefs?.shelfOpenMode===previous,previous,{timeout:10000});
+      await openHeaderSettings(page);
+      await page.locator('#account-settings[open]').waitFor({state:'visible'});
+      await page.waitForFunction(mode=>{
+        const b=document.querySelector('#account-settings [data-shelf-open-mode="'+mode+'"]');
+        if(!b)return false;
+        const rect=b.getBoundingClientRect(),hit=document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);
+        return rect.width>0&&rect.height>0&&(hit===b||b.contains(hit))&&b.getAttribute('aria-checked')==='false';
+      },mode,{timeout:10000});
       if(input==='Enter'){
-        await b.focus();
-        await page.waitForFunction(v=>{
-          const frame=document.querySelector('#view');
-          return document.activeElement===frame
-            && frame?.contentDocument?.activeElement?.dataset.shelfOpenMode===v;
-        },mode,{timeout:10000});
-        // A real keyboard Enter into the focused iframe, not a synthetic click.
-        if(process.env.LT_SHELF_OPEN_DROP_MESSAGE==='1') await page.evaluate(() => {
-          const original=window.postMessage;
-          window.postMessage=function(data,...args){
-            if(data?.type==='lt41-set-shelf-open-mode')return;
-            return original.call(this,data,...args);
-          };
-        });
+        await target.focus();
+        await page.waitForFunction(v=>document.activeElement?.dataset?.shelfOpenMode===v,mode,{timeout:10000});
+        // A real keyboard Enter on the focused settings radio, not a synthetic click.
         await page.keyboard.press('Enter');
-      }else await b.click();
+      }else await target.click();
       await page.waitForFunction(v=>window.LT41?.prefs?.shelfOpenMode===v,mode,{timeout:10000});
     } catch (error) {
       const diagnostic = await page.evaluate(() => {
-        const frame = document.querySelector('#view')?.contentWindow;
-        const doc = frame?.document;
-        const focus = el => el ? {tag:el.tagName, id:el.id, mode:el.dataset?.shelfOpenMode} : null;
-        const radios = d => Array.from(d?.querySelectorAll('#shelf-open-choice [data-shelf-open-mode]') || []).map(el => ({mode:el.dataset.shelfOpenMode, aria:el.getAttribute('aria-checked'), tabIndex:el.tabIndex, active:d.activeElement===el, hit:d.elementFromPoint(el.getBoundingClientRect().x+el.getBoundingClientRect().width/2,el.getBoundingClientRect().y+el.getBoundingClientRect().height/2)?.dataset?.shelfOpenMode}));
-        return {parentFocus:focus(document.activeElement), frameFocus:focus(doc?.activeElement),
-          parentPref:window.LT41?.prefs?.shelfOpenMode, mirror:localStorage.getItem('lt41.shelfOpenMode'),
-          parentDataset:document.documentElement.dataset.ltShelfOpenMode,
-          frameReady:frame?.__shelfListenerInstalled, settingsOpen:document.querySelector('#account-settings')?.open,
-          radios:radios(doc), parentTrace:window.__shelfOpenTrace, frameTrace:frame?.__shelfOpenTrace};
+        const radios = Array.from(document.querySelectorAll('#account-settings [data-shelf-open-mode]')).map(el => ({mode:el.dataset.shelfOpenMode, aria:el.getAttribute('aria-checked'), tabIndex:el.tabIndex, active:document.activeElement===el}));
+        return {parentFocus:document.activeElement?.tagName, parentPref:window.LT41?.prefs?.shelfOpenMode,
+          mirror:localStorage.getItem('lt41.shelfOpenMode'), parentDataset:document.documentElement.dataset.ltShelfOpenMode,
+          settingsOpen:document.querySelector('#account-settings')?.open, radios, parentTrace:window.__shelfOpenTrace};
       }).catch(e => ({diagnosticError:String(e)}));
       console.error('SHELF_OPEN_TIMEOUT', JSON.stringify({mode,input,previous,diagnostic}));
       throw error;
     }
-    return checkSynced(page,mode);
+    await checkSynced(page,mode);
+    await closeSettings(page,width);
   }
 
   for (const mode of ['preview','direct']) for (const width of [390,1440]) for (const theme of ['night','garden']) for (const input of ['mouse','Enter']) {
@@ -334,25 +298,12 @@ test('#1631 서재 미리보기·바로 펼치기 선택과 복원', {
         await checkSynced(page,other);
         await waitForShelfSave(page,mode,()=>setting(page,mode),state,getWrites);
         await checkSynced(page,mode);
-        // The dialog restores focus to its opener in a queued task after "close".
-        // Observe that completion before focusing inside the iframe; no fixed sleep.
-        await page.evaluate(() => {
-          window.__shelfSettingsFocusRestored=false;
-          document.querySelector('#account-settings').addEventListener('close', () => {
-            // Registered after the shell's handler: this runs after its focus-return task.
-            setTimeout(() => { window.__shelfSettingsFocusRestored=true; },0);
-          },{once:true});
-        });
-        await page.keyboard.press('Escape');
-         await page.waitForFunction(opener =>
-          window.__shelfSettingsFocusRestored === true
-          && !document.querySelector('#account-settings')?.open
-           && document.activeElement===document.querySelector(opener),
-           width===390?'#mobile-more':'#account-avatar',{timeout:10000});
-        await waitForShelfSave(page,other,()=>shelfChoice(page,other,input),state,getWrites);
-        await waitForShelfSave(page,mode,()=>shelfChoice(page,mode,input),state,getWrites);
+        await closeSettings(page,width);
+        await waitForShelfSave(page,other,()=>shelfChoice(page,other,input,width),state,getWrites);
+        await waitForShelfSave(page,mode,()=>shelfChoice(page,mode,input,width),state,getWrites);
         await until(()=>state.prefs.shelfOpenMode===mode&&getWrites()>=1,'서재 단추 변경이 계정에 저장되어야 한다');
         await checkSynced(page,mode);
+        await closeSettings(page,width);
         if(SHOTS&&width===1440&&theme==='night'&&input==='mouse'){
           await page.screenshot({path:path.join(SHOTS,'shelf-choice-'+mode+'-1440-night.png')});
         }
@@ -504,23 +455,23 @@ test('#1631 서재 미리보기·바로 펼치기 선택과 복원', {
       assert.deepEqual(errors,[],tag+' 화면 오류 없음(표지 끌기 예외 포함)');
     }finally{release();await ctx.close();}
   });
-  if(!process.env.LT_SHELF_OPEN_FILTER||process.env.LT_SHELF_OPEN_FILTER==='keyboard')await t.test('서재 열기 라디오 화살표·Enter·Space와 누름 범위',async()=>{
+  if(!process.env.LT_SHELF_OPEN_FILTER||process.env.LT_SHELF_OPEN_FILTER==='keyboard')await t.test('설정 창 서재 열기 라디오 화살표·Enter·Space와 누름 범위',async()=>{
     for(const width of [390,1440]){
       const {ctx,page,state,errors}=await makeContext('preview',width,'night');
       try{
         await checkSynced(page,'preview');
-        const preview=page.frameLocator('#view').locator('#shelf-open-choice [data-shelf-open-mode="preview"]');
-        const direct=page.frameLocator('#view').locator('#shelf-open-choice [data-shelf-open-mode="direct"]');
+        const preview=page.locator('#account-settings [data-shelf-open-mode="preview"]');
+        const direct=page.locator('#account-settings [data-shelf-open-mode="direct"]');
         await preview.press('ArrowRight');
         await checkSynced(page,'direct');
-        assert.equal(await direct.evaluate(e=>e===e.ownerDocument.activeElement),true,'오른쪽 화살표는 고른 단추로 초점 이동');
+        assert.equal(await direct.evaluate(e=>e===document.activeElement),true,'오른쪽 화살표는 고른 단추로 초점 이동');
         await direct.press('ArrowLeft');
         await checkSynced(page,'preview');
         await direct.press('Enter');
         await checkSynced(page,'direct');
         await preview.press('Space');
         await checkSynced(page,'preview');
-        assert.equal(state.prefs.shelfOpenMode,'preview');
+        await until(()=>state.prefs.shelfOpenMode==='preview','화살표·Enter·Space 선택이 계정에 저장되어야 한다');
         assert.deepEqual(errors,[]);
       }finally{await ctx.close();}
     }

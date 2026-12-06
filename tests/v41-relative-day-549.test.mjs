@@ -53,7 +53,7 @@ test('#549 시간대 경계(한국 새벽): UTC 계산과 어긋나던 지점에
 /* ── 4. 첫 화면 배선: 궤도 카드가 이 한 벌을 쓴다 ──────────────────── */
 test('#549 첫 화면 최근 순간 카드는 이 규칙을 쓴다(두 벌로 갈라지지 않게)', () => {
   const orbit = readFileSync(path.join(ROOT, 'src/views/orbit.js'), 'utf8');
-  assert.match(orbit, /import \{localDaysBetween, relativeDayLabel\} from '\.\.\/\.\.\/public\/v41\/local-date\.mjs';/);
-  assert.match(orbit, /relativeDayLabel\(days\)/);
+  // #2230: 머리글은 '오늘의 무작위'로 고정되어 날짜 문구를 쓰지 않는다(규칙 자체는 위 1~3번이 지킨다).
+  assert.doesNotMatch(orbit, /relativeDayLabel\(days\)/);
   assert.doesNotMatch(orbit, /Math\.floor\(\(Date\.now\(\)-raw\)\/86400000\)/, 'UTC floor 계산의 잔여가 없어야 한다');
 });

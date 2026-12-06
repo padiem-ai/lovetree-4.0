@@ -94,7 +94,7 @@ export function createViewPreferences(ctx){
   function paintShelfOpenModeControls(){
     const value=currentShelfOpenMode();
     document.documentElement.dataset.ltShelfOpenMode=value;
-    for(const b of document.querySelectorAll('[data-shelf-open-mode]'))b.setAttribute('aria-checked',String(b.dataset.shelfOpenMode===value));
+    for(const b of document.querySelectorAll('[data-shelf-open-mode]')){b.setAttribute('aria-checked',String(b.dataset.shelfOpenMode===value));b.tabIndex=b.dataset.shelfOpenMode===value?0:-1;}
   }
   function setShelfOpenMode(value){
     if(isVisitMode()){paintShelfOpenModeControls();return false;}
