@@ -747,6 +747,15 @@ jobs:
           LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1 tests/v41-book-youtube-lazy-1365.test.mjs
           echo "책 YouTube API 늦게 받기 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: 책 공유 단추 가운데·2장 분홍 테두리 시험(건너뜀=실패 — 이슈 2227)
+        env:
+          LT_BOOK_2227_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-book-share-2227.test.mjs
+          echo "책 공유 단추·2장 테두리 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
 
       # #1025 1단계: 둘러보기 [순간] 보기 — 공개 세로 순간만, iframe ≤2, 10회 넘기기 중복 0, 세 폭 겹침·잘림 0.
       # vite 번들이라 먼저 build 한다. 건너뜀=실패(크롬이 준비된 이 잡에서 돈다).
