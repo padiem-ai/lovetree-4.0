@@ -302,7 +302,13 @@ function keepSelectedCardInArea() {
   if (left < safe.x) view.x += safe.x - left;
   else if (right > safe.x + safe.w) view.x -= right - (safe.x + safe.w);
   if (top < safe.y) view.y += safe.y - top;
-  else if (bottom > safe.y + safe.h) view.y -= bottom - (safe.y + safe.h);
+  else if (bottom > safe.y + safe.h) {
+    // 누른 카드가 아래쪽 긴 판에 있어도 판의 첫 줄이 안전 영역 위 경계(툴바 아래)를 넘어 올라가지 않게 위로 미는 양을 자른다(#2238·#987).
+    const box = LT58Model.contentBox(boardCards(), 0);
+    let up = bottom - (safe.y + safe.h);
+    if (box && box.w > 0) up = Math.min(up, Math.max(0, view.y + box.y * view.z - safe.y));
+    view.y -= up;
+  }
 }
 
 // 상세 판 클래스(open)가 바뀔 때 한 번만 부른다 — 배치를 두 번 하지 않는다.
