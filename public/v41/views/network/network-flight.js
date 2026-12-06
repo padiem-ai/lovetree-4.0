@@ -1,0 +1,301 @@
+// 지도 그림과 같은 좌표로 순간 사이를 이동한다. 장면이 정지하면 그리기 고리도 쉰다.
+function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, prepare, scheduleDraw, autoTitleOf, openViewer }) {
+  const dwellMs = 5000;
+  const moveMs = 720;
+  const zoom = 2.4;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const panel = $('mapFlight');
+  const launch = $('mapFlyBtn');
+  const scene = $('mapFlyScene');
+  const thumb = $('mapFlyThumb');
+  const previous = $('mapFlyPrevious');
+  const next = $('mapFlyNext');
+  const pause = $('mapFlyPause');
+  const finish = $('mapFlyEnd');
+  const lerp = (from, to, t) => from + (to - from) * t;
+  let timer = 0;
+
+  function orderedMoments() {
+    const dated = LT56Model.timeOrder(LTDEMO.moments);
+    const links = new Map(dated.map(id => [id, []]));
+    for (const edge of edges) {
+      if (!links.has(edge.a) || !links.has(edge.b) || edge.a === edge.b) continue;
+      if (edge.kind === 'parent') links.get(edge.a).push(edge.b);
+      if (edge.kind === 'related') {
+        links.get(edge.a).push(edge.b);
+        links.get(edge.b).push(edge.a);
+      }
+    }
+    const { firstId } = LT56Model.treeLevels(LTDEMO.moments, LTDEMO.edges);
+    const starts = [firstId, ...dated].filter(id => links.get(id)?.length);
+    const seen = new Set();
+    // 갈림길에서는 한 가지의 끝까지 본 뒤 아직 보지 않은 가지로 넘어간다.
+    for (const id of [...starts, ...dated]) {
+      const pending = [id];
+      while (pending.length) {
+        const current = pending.pop();
+        if (seen.has(current)) continue;
+        seen.add(current);
+        const children = links.get(current);
+        for (let i = children.length - 1; i >= 0; i--) pending.push(children[i]);
+      }
+    }
+    return [...seen];
+  }
+
+  function measure(flight) {
+    const { BOX: box, vh } = readBounds();
+    const side = box.w >= 550;
+    const width = Math.min(side ? 312 : 420, box.w);
+    panel.classList.toggle('map-flight-side', side);
+    panel.style.setProperty('--fly-width', width + 'px');
+    panel.style.setProperty('--fly-left', (side ? box.x + box.w - width : box.x + (box.w - width) / 2) + 'px');
+    panel.style.setProperty('--fly-middle', (box.y + box.h / 2) + 'px');
+    panel.style.setProperty('--fly-bottom', (vh - box.y - box.h) + 'px');
+    panel.style.setProperty('--fly-height', box.h + 'px');
+    flight.focus = {
+      x: box.x + (box.w - (side ? width + 16 : 0)) / 2,
+      y: box.y + (box.h - (side ? 0 : Math.min(172, box.h / 2))) / 2
+    };
+  }
+
+  function paintScene(node, index, count) {
+    const { clean, raw } = autoTitleOf(node);
+    $('mapFlyTitle').textContent = clean;
+    $('mapFlyStep').textContent = (index + 1) + ' / ' + count;
+    const note = $('mapFlyNote');
+    note.textContent = node.note;
+    note.hidden = !node.note;
+    thumb.replaceChildren();
+    thumb.hidden = true;
+    const api = globalThis.LTThumbFallback;
+    const candidates = api?.thumbnailCandidates(raw || node) || [];
+    if (!candidates.length) return;
+    const image = document.createElement('img');
+    image.alt = clean;
+    image.decoding = 'async';
+    image.referrerPolicy = 'no-referrer';
+    let i = 0;
+    const advance = error => {
+      const result = api.nextThumbnailStep(candidates, i, {
+        error, naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight
+      });
+      if (result.status === 'retry') {
+        i = result.index;
+        image.src = result.src;
+      } else if (result.status === 'ok' && image.parentNode === thumb) {
+        thumb.hidden = false;
+      }
+    };
+    image.onload = () => advance(false);
+    image.onerror = () => advance(true);
+    thumb.append(image);
+    image.src = candidates[i];
+  }
+
+  function restoreFocus() {
+    const target = launch.getClientRects().length ? launch : document.querySelector('.lt-toolbar-more');
+    target?.focus({ preventScroll: true });
+  }
+
+  function close(restore = false) {
+    if (!state.flight) return;
+    clearTimeout(timer);
+    state.flight = null;
+    panel.hidden = true;
+    launch.setAttribute('aria-expanded', 'false');
+    Object.assign(state, fitTransform());
+    if (restore) restoreFocus();
+    scheduleDraw();
+  }
+
+  function arm(flight) {
+    clearTimeout(timer);
+    if (!flight.paused) {
+      flight.deadline = performance.now() + flight.wait;
+      timer = setTimeout(() => step(1), flight.wait);
+    }
+  }
+
+  function arrive(flight) {
+    flight.leg = null;
+    if (flight.returning) {
+      close(true);
+      return;
+    }
+    flight.arrived = byId[flight.order[flight.index]];
+    panel.dataset.phase = 'scene';
+    paintScene(flight.arrived, flight.index, flight.order.length);
+    scene.hidden = false;
+    flight.wait = dwellMs;
+    flight.deadline = performance.now() + dwellMs;
+    arm(flight);
+  }
+
+  function tick(now) {
+    const flight = state.flight;
+    const leg = flight?.leg;
+    if (!leg || (leg.hold && !reduced.matches)) return;
+    leg.elapsed = Math.max(0, now - leg.start);
+    const progress = reduced.matches ? 1 : Math.min(1, leg.elapsed / leg.duration);
+    // 끝마다 속도를 줄이며 같은 화면 좌표에 선과 카메라 중심을 둔다.
+    const t = progress * progress * (3 - 2 * progress);
+    const scale = lerp(leg.from.scale, leg.to.scale, t);
+    if (leg.edge) {
+      const a = byId[leg.edge.a];
+      const b = byId[leg.edge.b];
+      const curve = LT56Model.bezierGeometry(
+        { x: a.x * scale, y: a.y * scale },
+        { x: b.x * scale, y: b.y * scale },
+        leg.edge.kind
+      );
+      const point = LT56Model.bezierPoint(curve, leg.forward ? t : 1 - t);
+      state.tx = flight.focus.x - point.x;
+      state.ty = flight.focus.y - point.y;
+    } else {
+      state.tx = flight.focus.x - scale * lerp(leg.from.x, leg.to.x, t);
+      state.ty = flight.focus.y - scale * lerp(leg.from.y, leg.to.y, t);
+    }
+    state.scale = scale;
+    if (progress === 1) arrive(flight);
+  }
+
+  function move(flight, node, edge, duration = moveMs) {
+    const { x, y } = flight.focus;
+    const fit = fitTransform();
+    const scale = fit.scale * zoom;
+    flight.leg = {
+      from: { x: (x - state.tx) / state.scale, y: (y - state.ty) / state.scale, scale: state.scale },
+      to: node ? { x: node.x, y: node.y, scale } : {
+        x: (x - fit.tx) / fit.scale, y: (y - fit.ty) / fit.scale, scale: fit.scale
+      },
+      edge,
+      forward: edge?.b === node?.id,
+      start: performance.now(),
+      elapsed: 0,
+      duration
+    };
+    if (reduced.matches) tick(flight.leg.start);
+    scheduleDraw();
+  }
+
+  function end() {
+    const flight = state.flight;
+    if (!flight || flight.returning) return;
+    clearTimeout(timer);
+    flight.returning = true;
+    flight.paused = false;
+    panel.dataset.phase = 'returning';
+    scene.hidden = true;
+    previous.disabled = next.disabled = pause.disabled = true;
+    if (panel.contains(document.activeElement)) finish.focus({ preventScroll: true });
+    move(flight, null, null);
+  }
+
+  function step(direction) {
+    const flight = state.flight;
+    if (!flight || flight.returning) return;
+    const index = flight.index + direction;
+    if (index >= flight.order.length) {
+      end();
+      return;
+    }
+    if (index < 0) return;
+    clearTimeout(timer);
+    const node = byId[flight.order[index]];
+    const from = flight.arrived;
+    const edge = !flight.leg && from && state.view !== 'time' && edges.find(e =>
+      (e.a === from.id && e.b === node.id) || (e.b === from.id && e.a === node.id)
+    );
+    flight.index = index;
+    panel.dataset.phase = 'moving';
+    previous.disabled = index === 0;
+    scene.hidden = true;
+    // 멈춰 있어도 직접 고른 장면으로는 이동한다. 도착 후 자동 진행은 계속 멈춘 상태다.
+    move(flight, node, edge);
+  }
+
+  function setPaused(value) {
+    const flight = state.flight;
+    if (!flight || flight.returning || flight.paused === value) return;
+    flight.paused = value;
+    pause.textContent = value ? '계속' : '멈춤';
+    if (flight.leg) {
+      flight.leg.hold = value;
+      if (!value) flight.leg.start = performance.now() - flight.leg.elapsed;
+      scheduleDraw();
+      return;
+    }
+    if (value) {
+      flight.wait = Math.max(0, flight.deadline - performance.now());
+      clearTimeout(timer);
+    } else arm(flight);
+  }
+
+  function start() {
+    if (state.flight) return;
+    const order = orderedMoments();
+    if (!order.length) return;
+    const menu = launch.closest('.lt-toolbar-menu');
+    if (menu) menu.hidden = true;
+    prepare();
+    const flight = state.flight = { order, index: -1, paused: false, returning: false };
+    measure(flight);
+    panel.hidden = false;
+    launch.setAttribute('aria-expanded', 'true');
+    next.disabled = pause.disabled = false;
+    pause.textContent = '멈춤';
+    pause.focus({ preventScroll: true });
+    step(1);
+  }
+
+  function resize() {
+    const flight = state.flight;
+    if (!flight) return false;
+    measure(flight);
+    const node = byId[flight.order[flight.index]];
+    if (flight.leg) {
+      const { duration, elapsed, hold } = flight.leg;
+      move(flight, flight.returning ? null : node, null, Math.max(1, duration - elapsed));
+      if (flight.leg) flight.leg.hold = hold;
+    } else {
+      const scale = fitTransform().scale * zoom;
+      Object.assign(state, { scale, tx: flight.focus.x - node.x * scale, ty: flight.focus.y - node.y * scale });
+    }
+    return true;
+  }
+
+  launch.onclick = start;
+  previous.onclick = () => step(-1);
+  next.onclick = () => step(1);
+  finish.onclick = end;
+  pause.onclick = () => setPaused(!state.flight?.paused);
+  $('mapFlyOpen').onclick = () => {
+    if (scene.hidden || !state.flight) return;
+    setPaused(true);
+    openViewer({ moment: state.flight.arrived, autoplay: false });
+  };
+  addEventListener('keydown', event => {
+    if (!state.flight || event.defaultPrevented || $('ltViewer').classList.contains('open')) return;
+    if (event.key === 'Escape') end();
+    else if (event.key === 'ArrowLeft') step(-1);
+    else if (event.key === 'ArrowRight') step(1);
+    else return;
+    event.preventDefault();
+    event.stopPropagation();
+  }, true);
+  reduced.addEventListener('change', () => {
+    if (reduced.matches && state.flight?.leg) {
+      tick(performance.now());
+      scheduleDraw();
+    }
+  });
+
+  return {
+    cancel: close,
+    resize,
+    tick,
+    animating: () => !!state.flight?.leg && !state.flight.leg.hold,
+    sync: () => { launch.disabled = !LTDEMO.moments.length; }
+  };
+}

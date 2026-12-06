@@ -177,7 +177,7 @@ test('#2047 도구 줄: 글꼴이 늦게 와도 서재·트리·책·지도의 �
     shelf: [['#shelf-view-inline', true], ['#shelfNewTree', true]],
     tree: [['#goRoot', true], ['#goFit', true], ['#zoomOut', true], ['#zoomIn', true]],
     book: [['#book-display-inline', true], ['#book-view-toggle', true], ['#lensBtn', true], ['#playAllBtn', true]],
-    network: [['.view-switch', true], ['#mapPlayBtn', true]]
+    network: [['.view-switch', true], ['#focusFirst', true], ['#mapPlayBtn', true], ['#mapFlyBtn', true]]
   };
   try {
     for (const [width, theme] of [[1440, 'night'], [1440, 'garden'], [390, 'garden']]) {
