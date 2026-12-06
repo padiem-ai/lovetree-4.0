@@ -1811,6 +1811,10 @@ dialog[data-lt-panel=card][data-lt-news-overlay] .updates-version{border:0}
 dialog[data-lt-panel=card][data-lt-news-overlay]::backdrop{background:var(--lt-dialog-backdrop);backdrop-filter:none}
 @media(max-width:520px){dialog[data-lt-panel=card][data-lt-news-overlay]>.panel-heading{padding:12px 18px 8px}}
 
+/* #2174: 떠 있던 의견 단추는 없앤다. 좁은 화면(☰가 보이는 폭)에서는 ☰ 메뉴의 의견 입구만 쓴다.
+   넓은 화면은 ☰가 숨으므로 아래 줄 의견 링크를 그대로 둔다. 폭 기준은 #mobile-more 규칙과 같다.
+   아이디 선택자가 .home-links의 클래스 규칙보다 세므로 강제 표시 없이 숨는다(#1015 래칫). */
+@media(max-width:780px), (max-width:1000px) and (max-height:520px) and (orientation:landscape){.home-links #feedback-link{display:none}}
 /* #1323: 공개 방문의 서재·트리·보드·책·지도 공통 담기 입구 */
 .visit-tree-save-actions[hidden]{display:none}
 .visit-tree-save-actions{display:flex;align-items:center;gap:4px;position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));padding:5px;border-radius:12px;background:var(--lt-bg,#17151c);box-shadow:0 4px 16px #0008;z-index:55}

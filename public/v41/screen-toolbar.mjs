@@ -260,7 +260,7 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     // the remaining buttons are fitted against the width users actually see.
     more.hidden = false;
     // 보기 전환·검색·새 트리는 먼저 지킨다 — 줄여도 되는 화면 도구부터 접는다.
-    const essential = (el) => el.matches('.view-toggle, .shelf-view-inline, .boardModeSwitch, .view-switch, .search, #shelfNewTree');
+    const essential = (el) => el.matches('.view-toggle, .shelf-view-inline, .boardModeSwitch, .view-switch, .search, #shelfNewTree, #book-share-direct');
     const stash = (list) => {
       for (let i = list.length - 1; i >= 0 && !fits(); i -= 1) {
         const el = list[i];

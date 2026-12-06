@@ -44,12 +44,46 @@ export function createSharePanel(deps) {
     $('share-create-reason').hidden = !$('share-create').disabled;
   }
   let shareRowsCache = [], shareNextCursor = null, shareListRequestId = 0;
+  let shareNewMode = false;
+  // #2129: 이미 만든 주소는 링크 생성 단계보다 먼저 보여 준다.
+  function paintShareActive(shares) {
+    const treeId = window.LT41?.tree?.id;
+    const active = shares.filter(item => item.treeId === treeId && item.origin !== 'auto' && item.status === 'active')
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))[0];
+    const hasActive = !!active;
+    $('share-current').hidden = !hasActive;
+    if (hasActive) $('share-created').hidden = true;
+    if (active) {
+      const url = shareUrlFor(active.id, active.view);
+      $('share-current-url').textContent = url;
+      $('share-current-url').title = url;
+      $('share-current-open').href = url;
+      $('share-current-copy').dataset.url = url;
+    }
+    const showFlow = !hasActive || shareNewMode;
+    for (const id of ['share-intro', 'share-visibility', 'share-steps', 'share-next', 'share-form']) $(id).hidden = !showFlow;
+    if (!showFlow) $('share-preview-result').hidden = true;
+    $('share-start-new').hidden = !hasActive || shareNewMode;
+    $('share-new-note').hidden = !hasActive;
+  }
+  $('share-current-copy').onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($('share-current-copy').dataset.url || '');
+      $('share-feedback').textContent = '공유 주소를 복사했어요.';
+    } catch { $('share-feedback').textContent = SHARE_COPY_FAILURE; }
+  };
+  $('share-start-new').onclick = () => {
+    shareNewMode = true;
+    paintShareActive(shareRowsCache);
+    paintShareSteps('choose');
+  };
   function renderShareList(shares = shareRowsCache) {
     const host = $('share-list'), treeId = window.LT41?.tree.id;
     host.replaceChildren();
     // #538: 둘러보기 소개는 서버가 자동으로 판단한다(공개 && 순간 3개 이상). 소유자 목록에는
     // 주인이 만든 링크만 보여 주고, 예전 자동 공개 행(origin='auto')은 숨긴다(2026-11-30부터 새로 만들지 않는다) — 공개 상태는 위의 안내가 대신한다.
     const selected = shares.filter(item => item.treeId === treeId && item.origin !== 'auto');
+    paintShareActive(selected);
     if (!selected.length) {
       const p = document.createElement('p');
       p.textContent = shareNextCursor ? '이 트리의 공유 주소를 더 확인해 주세요.' : '아직 만든 공유 주소가 없어요. 둘러보기 소개는 기본 꺼짐이에요.';
@@ -92,7 +126,11 @@ export function createSharePanel(deps) {
     const text = document.createElement('div'), strong = document.createElement('strong'), small = document.createElement('small');
     strong.textContent = '공유 중';
     small.textContent = shareLabel(item) + ' · 담긴 횟수 ' + (Number(item.saveCount) || 0);
-    text.append(strong, small);
+    const address = document.createElement('span');
+    address.className = 'share-row-address';
+    address.textContent = shareUrlFor(item.id, item.view);
+    address.title = address.textContent;
+    text.append(strong, small, address);
     row.append(text);
     {
         const actions = document.createElement('div');
@@ -202,6 +240,8 @@ export function createSharePanel(deps) {
     // #368 3차: 처음 열 보기는 설정의 공유 기본값으로 시작한다(공유마다 바꿀 수 있다).
     $('share-view').value = getShareDefaults().view;
     sharePreviewKey = ''; sharePreviewToken = '';
+    shareNewMode = false;
+    paintShareActive([]);
     $('share-create').disabled = true;
     $('share-preview-result').hidden = true;
     $('share-created').hidden = true;
@@ -256,8 +296,9 @@ export function createSharePanel(deps) {
     void paintShareVisibility();
     $('share-created').hidden = false;
     $('share-copy-note').textContent = '';
-    $('share-feedback').textContent = '명시적으로 공유 주소를 만들었어요.';
+    $('share-feedback').textContent = '새 공유 주소를 만들었어요. 전에 보낸 주소도 그대로 쓸 수 있어요.';
     sharePreviewKey = ''; sharePreviewToken = '';
+    shareNewMode = false;
     paintShareSteps('done');
     await loadShareList();
   };

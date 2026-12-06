@@ -13,6 +13,7 @@ import {readHomeTitleHint} from '../public/v41/home-title-state.mjs';
 // #2135: 숫자 이름은 다른 화면과 같은 낱말(모아둔 순간)을 쓴다.
 import { INBOX_LABEL, inboxCountLabel } from '../public/v41/inbox-model.mjs';
 import {applyHomeCenter} from './home-center.js';
+import {mountHomeFirstGuide} from './home-first-guide.js';
 import {readTheme,writeTheme,appliedTheme,applyThemeAttribute,paintPolicyLinks} from '../public/v41/header-state.mjs';
 import {readTitleDisplay, titleDisplayOf, shouldReloadForTitleDisplay, formatDisplayDate, titleView} from '../public/v41/book-usability.mjs';
 import {localDateOnly} from '../public/v41/local-date.mjs';
@@ -107,6 +108,29 @@ const renderedTitleDisplay=titleDisplayOf(readTitleDisplay(parent.LT41));
 // #394: 순간 목록 열기 요청을 받았다고 셸에 알린다 — 셸은 요청 플래그를 치워 다음 화면 이동에 되풀이하지 않게 한다.
 if(momentsRequest){try{parent.postMessage({type:MSG.momentsOpened},location.origin)}catch{}}
 const shadow=document.getElementById('orbit').shadowRoot;
+// #2174: 첫 방문 안내는 로그인하지 않은 손님에게만 보인다. 회원에게는 띄우지 않고 안내 열쇠도 적지 않는다.
+// 머리줄·계정 확인이 끝나(`data-lt-auth-phase=ready`) 회원 여부가 적힌 뒤에 한 번만 정한다.
+{
+ let decided=false,observer=null;
+ const decide=()=>{
+  if(decided)return;
+  let phase='',member='';
+  try{phase=parent.document.documentElement.dataset.ltAuthPhase||'';member=parent.document.body.dataset.member||''}catch{return}
+  if(phase!=='ready'||!member)return;
+  decided=true;
+  try{observer?.disconnect()}catch{}
+  if(member==='in')return;
+  mountHomeFirstGuide({shadowRoot:shadow});
+ };
+ decide();
+ if(!decided){
+  try{
+   observer=new MutationObserver(decide);
+   observer.observe(parent.document.documentElement,{attributes:true,attributeFilter:['data-lt-auth-phase']});
+   observer.observe(parent.document.body,{attributes:true,attributeFilter:['data-member']});
+  }catch{}
+ }
+}
 const viewerStyle=document.createElement('style');
 viewerStyle.textContent=`#mediaViewerHome .mediaVisual iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--lt-stage)}#mediaViewerHome .mediaVisual .videoPlay{z-index:3}#mediaViewerHome .mediaVisual.lt-home-youtube-playing iframe{z-index:2;top:64px;height:calc(100% - 64px);min-height:200px}`;
 shadow.append(viewerStyle);

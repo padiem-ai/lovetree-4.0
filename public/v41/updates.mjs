@@ -143,7 +143,7 @@ async function defaultFetchJson() {
  * 셸 배선. $는 문서 조회, showPanel은 셸의 공통 창 여는 함수.
  * onDot(unread)는 계정 단추 점 상태 보고 — 새 소식 점(#611).
  */
-export function mountUpdates({ $, showPanel, fetchJson, fetchEras, storage, onDot }) {
+export function mountUpdates({ $, showPanel, fetchJson, fetchEras, storage, onDot, suppressCard }) {
   const load = typeof fetchJson === 'function' ? fetchJson : defaultFetchJson;
   const loadEras = typeof fetchEras === 'function'
     ? fetchEras
@@ -172,6 +172,9 @@ export function mountUpdates({ $, showPanel, fetchJson, fetchEras, storage, onDo
   function showCard(entry) {
     const card = $('updates-card');
     if (!card || cardShown) return;
+    // #2174: 첫 방문 안내가 뜨는 방문(처음 온 손님)에는 카드를 띄우지 않는다. 안내를 닫아도
+    // 그 방문에서는 그대로이고, 오늘 본 날짜도 적지 않으므로 다음 방문부터 기존 규칙대로 뜬다.
+    try { if (typeof suppressCard === 'function' && suppressCard()) return; } catch {}
     // #638: 하루에 한 번 — 같은 날 이미 카드를 본 접속이면 다시 띄우지 않는다(점은 그대로).
     const day = localDateOnly();
     if (!day) return; // 날짜를 알 수 없으면 기존 규칙(접속 때 한 번)만 쓴다

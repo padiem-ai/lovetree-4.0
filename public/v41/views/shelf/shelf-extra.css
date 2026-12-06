@@ -629,3 +629,16 @@ html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .bo
   html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta-date .meta-full{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta-date .meta-short{display:inline}
 }
+
+/* #2129: 표지 영상·사진 위가 아니라 책 정보 아래에 공유 입구를 둔다. */
+html[data-v41-screen=shelf] .book-card > .book-share-direct{position:absolute;left:50%;bottom:-55px;transform:translateX(-50%);z-index:7;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:64px;width:64px;max-width:64px;min-height:44px;height:44px;max-height:44px;padding:6px 10px;border:1px solid var(--lt-role-line);border-radius:999px;background:var(--lt-role-bg);color:var(--lt-role-text-strong);font:700 13px/1.2 var(--lt-ui);cursor:pointer}
+html[data-v41-screen=shelf] .book-card > .book-share-direct:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover > .book-share-direct{left:50%;bottom:-55px}
+
+/* #2129: 선반 격자 보기에서는 공유 단추를 책 정보 줄 아래의 독립 줄로 둔다.
+   다른 책의 제목·날짜 줄 위에 겹치지 않도록 카드 높이가 이 줄을 포함한다. */
+html[data-v41-screen=shelf] .shelf-viewport[data-shelf-view=shelf] .book-card > .book-share-direct{
+  position:relative;left:auto;right:auto;top:auto;bottom:auto;
+  display:flex;width:64px;max-width:64px;height:44px;min-height:44px;max-height:44px;
+  margin:10px auto 0;transform:none;
+}
