@@ -413,13 +413,13 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .detailPlayer{back
 
 /* 날아가며 보기: 사진과 글·조작을 다른 칸에 둔다. 도구 줄은 기존 접힘을 쓴다. */
 .lt-screen-toolbar #mapFlyBtn{
-  min-height:44px;gap:5px;white-space:nowrap;
+  gap:5px;white-space:nowrap;
   background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);border-color:var(--lt-role-idle-border);
 }
 .lt-screen-toolbar #mapFlyBtn:enabled:is(:hover,:focus-visible){
   background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink);border-color:var(--lt-role-hover-border);
 }
-.lt-screen-toolbar .lt-toolbar-tools #mapFlyBtn{flex:none;width:145px}
+.lt-screen-toolbar .lt-toolbar-tools #mapFlyBtn{flex:none;width:145px;z-index:1}
 .map-flight{
   position:absolute;z-index:36;left:var(--fly-left);bottom:var(--fly-bottom);
   width:var(--fly-width);max-height:var(--fly-height);overflow:auto;

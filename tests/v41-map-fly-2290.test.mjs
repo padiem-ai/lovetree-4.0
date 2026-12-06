@@ -63,6 +63,14 @@ test('#2290 날아가며 보기: 연결 순서와 카메라, 조작, 영상, 움
         const launch = await revealFlyButton(page);
         assert.equal(await launch.count(), 1, '지도 도구 줄에 날아가며 보기 단추가 있다');
         assert.match(await launch.textContent(), /✦\s*날아가며 보기/);
+        const rowTap = await launch.evaluate(el => {
+          const box = el.getBoundingClientRect();
+          const upper = Math.max(0, -(parseFloat(getComputedStyle(el, '::before').top) || 0));
+          const x = box.left + box.width / 2;
+          return box.width >= 44 && box.height + upper >= 44 &&
+            el.contains(document.elementFromPoint(x, box.top - 7));
+        });
+        assert.equal(rowTap, true, '넓은 도구 줄에서도 시작 단추 누름 영역이 44×44 이상');
         await launch.click();
         assert.equal(await page.locator('#mapFlight').getAttribute('data-phase'), 'moving');
         await assertScene(page, 'm1', '첫 공연의 불빛', fit);
