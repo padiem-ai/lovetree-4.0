@@ -41,6 +41,9 @@ export const TEST_OWNERS = {
   "tests/v41-970-shelf-date.test.mjs": [
     "shelf"
   ],
+  "tests/v41-shelf-book-actions-2236.test.mjs": [
+    "shelf"
+  ],
   "tests/v41-a11y-514-remaining.test.mjs": [
     "common"
   ],

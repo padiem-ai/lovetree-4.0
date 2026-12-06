@@ -177,8 +177,26 @@ import { VIEWS } from './shelf-views.mjs';
         // #1285 빈 칸 자리와 배치는 보기 모듈이 맡는다(#1376 1단계).
         relayout();
         placeDiscoverButtons();
+        placeBookActions();
       }
       // #1495: 투명 단추를 표지 안 '둘러보기에 보임' 자리에 맞춘다. 위치는 변형 전 배치값(offset)이라 책 기울기·이동과 무관하고, 보기·폭이 바뀔 때만 다시 잰다.
+      /* #2236: 회전 보기에서 책 카드는 레일에 잘리므로, 쌍을 카드 밖으로 내밀지 않고 표지 바로 아래
+      반사 띠 위(카드 안)에 놓는다. 자리는 변형 전 배치값으로 정한다(기울기·이동과 무관 —
+      placeDiscoverButtons와 같은 방법). 선반 보기는 흐름 배치(CSS)를 그대로 쓴다. */
+      function placeBookActions(){
+        $$('#shelfRail .book-card').forEach(function(card){
+          var pair=card.querySelector('.book-actions');
+          if(!pair)return;
+          if(visiting||shelfView()!=='carousel'){pair.style.bottom='';return;}
+          var cover=card.querySelector('.book-cover'),meta=card.querySelector('.book-card-meta');
+          if(!cover||!meta){pair.style.bottom='';return;}
+          var at=function(el){var y=0,node=el;while(node&&node!==card){y+=node.offsetTop;node=node.offsetParent;}return y;};
+          var freeTop=at(cover)+cover.offsetHeight, freeBottom=at(meta);
+          var h=pair.offsetHeight||46;
+          var middle=(freeTop+freeBottom)/2;
+          pair.style.bottom=(card.offsetHeight-middle-h/2)+'px';
+        });
+      }
       function placeDiscoverButtons(){
         $$('#shelfRail .book-card').forEach(function(card){
           var button=card.querySelector('.book-discover'),mark=card.querySelector('.book-discover-mark'),cover=card.querySelector('.book-cover');
@@ -480,7 +498,7 @@ import { VIEWS } from './shelf-views.mjs';
       }
       function bind(){
         // #1495: 폭이 바뀌면 표지 크기가 달라지니 투명 단추 자리를 다시 잰다.
-        if(typeof addEventListener==='function')addEventListener('resize',function(){requestAnimationFrame(placeDiscoverButtons);});
+        if(typeof addEventListener==='function')addEventListener('resize',function(){requestAnimationFrame(function(){placeDiscoverButtons();placeBookActions();});});
         if(visiting){
           for(const id of ['shelfNewTree','shelf-view-inline'])$('#'+id)?.setAttribute('hidden','');
           // 방문 중에는 주인 서재에 없는 '+ 새 트리' 빈 칸을 그리지 않는다(만들기 입구 막기).

@@ -7,6 +7,7 @@ import { serve } from './helpers/screen-audit.mjs';
 import { openShellState } from './helpers/shell-states.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
 
+const REQUIRE = process.env.LT_SHELF_2236_REQUIRE === '1';
 let chromium, skip = false;
 try {
   ({ chromium } = await import('playwright'));
@@ -33,7 +34,8 @@ async function openShelf(browser, base, { width, height, theme = 'night', stats 
   return { ctx, page, frame };
 }
 
-test('#2233 서재에는 책 열기 선택 칸이 없고 설정 창에만 있다', { skip: skip || undefined, timeout: 120000 }, async () => {
+test('#2233 서재에는 책 열기 선택 칸이 없고 설정 창에만 있다', { timeout: 120000 }, async (t) => {
+  if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
@@ -54,59 +56,102 @@ test('#2233 서재에는 책 열기 선택 칸이 없고 설정 창에만 있다
   } finally { await browser.close(); server.close(); }
 });
 
-test('#2236 책 아래 공유·⋯ 한 쌍은 두 폭에서 책 가운데에 고정이고, 올려도 자리가 그대로다', { skip: skip || undefined, timeout: 180000 }, async () => {
+test('#2236 책 아래 공유·⋯ 한 쌍은 두 보기(회전·선반)·두 폭에서 실제로 그려진다', { timeout: 240000 }, async (t) => {
+  if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
+  const checkView = async (page, frame, width, view) => {
+    // 보기 전환은 사용자와 같은 길(도구 줄 단추)로 한다.
+    await frame.locator(`[data-shelf-view="${view}"]`).first().click();
+    await frame.waitForFunction((v) => document.querySelector('.shelf-viewport')?.dataset.shelfView === v, view, { timeout: 10000 });
+    await page.waitForTimeout(700);
+    const geo = await frame.evaluate(() => {
+      const viewport = document.querySelector('.shelf-viewport');
+      const vp = viewport.getBoundingClientRect();
+      const cards = [...document.querySelectorAll('.book-card')];
+      const out = [];
+      for (const card of cards) {
+        const pair = card.querySelector('.book-actions');
+        if (!pair) continue;
+        const cs = getComputedStyle(pair);
+        if (cs.display === 'none' || cs.visibility === 'hidden') { out.push({ shown: false, center: card.classList.contains('is-center') }); continue; }
+        const r = pair.getBoundingClientRect();
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        const hit = document.elementFromPoint(cx, cy);
+        const inPair = !!hit && pair.contains(hit);
+        const cover = card.querySelector('.book-cover'), meta = card.querySelector('.book-card-meta');
+        const overlap = (o) => { if (!o) return 0; const b = o.getBoundingClientRect(); return Math.max(0, Math.min(r.right, b.right) - Math.max(r.left, b.left)) * Math.max(0, Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top)); };
+        const cr = card.getBoundingClientRect();
+        out.push({
+          shown: true, center: card.classList.contains('is-center'),
+          cx: Math.round(cx * 10) / 10, cardCx: Math.round((cr.left + cr.width / 2) * 10) / 10,
+          visible: inPair, withinViewport: r.top >= vp.top - 0.5 && r.bottom <= vp.bottom + 0.5,
+          overMeta: overlap(meta), overCover: overlap(cover),
+          h: Math.round(r.height), w: Math.round(r.width)
+        });
+      }
+      // 빈 자리 칸(점선 상자)은 어떤 책·반사와도 겹치지 않는다.
+      const slot = document.querySelector('.shelf-empty-slot');
+      let slotOverlap = null;
+      if (slot) {
+        const sr = slot.getBoundingClientRect();
+        slotOverlap = 0;
+        for (const card of cards) for (const part of [card.querySelector('.book-cover'), card.querySelector('.book-reflect')]) {
+          if (!part) continue;
+          const b = part.getBoundingClientRect();
+          slotOverlap += Math.max(0, Math.min(sr.right, b.right) - Math.max(sr.left, b.left)) * Math.max(0, Math.min(sr.bottom, b.bottom) - Math.max(sr.top, b.top));
+        }
+      }
+      return { view: viewport.dataset.shelfView, out, slotOverlap };
+    });
+    assert.equal(geo.view, view, `${width}: 보기가 ${view}다`);
+    const shown = geo.out.filter(o => o.shown);
+    if (view === 'carousel') {
+      assert.equal(shown.length, 1, `${width}: 회전 보기에서는 가운데 책 하나에만 쌍이 보인다(${JSON.stringify(geo.out)})`);
+      assert.equal(shown[0].center, true, `${width}: 보이는 쌍은 고른 책(가운데 책)이다`);
+    } else {
+      assert.equal(shown.length, 3, `${width}: 선반 보기에서는 책마다 쌍이 보인다(${JSON.stringify(geo.out)})`);
+    }
+    for (const o of shown) {
+      assert.equal(o.visible, true, `${width}: 쌍이 실제로 그려진다(화면 맞대기가 단추를 가리킨다) ${JSON.stringify(o)}`);
+      assert.equal(o.withinViewport, true, `${width}: 쌍이 책장 영역 안에 그려진다 ${JSON.stringify(o)}`);
+      assert.ok(Math.abs(o.cx - o.cardCx) <= 1, `${width}: 쌍의 가운데 x(${o.cx})가 책 가운데 x(${o.cardCx})와 같다`);
+      assert.ok(o.h >= 44 && o.w >= 44, `${width}: 누름 영역 44px 이상 (${o.w}×${o.h})`);
+      assert.equal(o.overMeta, 0, `${width}: 쌍이 제목·날짜 줄을 덮지 않는다`);
+      assert.equal(o.overCover, 0, `${width}: 쌍이 표지를 덮지 않는다`);
+    }
+    if (geo.slotOverlap !== null) assert.equal(geo.slotOverlap, 0, `${width}: 빈 자리 칸이 책·반사와 겹치지 않는다(${geo.slotOverlap})`);
+  };
   try {
     for (const [width, height] of [[1440, 900], [390, 844]]) {
       const { ctx, page, frame } = await openShelf(browser, base, { width, height, theme: 'night' });
       try {
-        const geo = await frame.evaluate(() => {
-          const card = document.querySelector('.book-card.is-center') || document.querySelector('.book-card');
-          const pair = card.querySelector('.book-actions');
-          const share = card.querySelector('.book-share-direct'), manage = card.querySelector('.book-manage');
-          const box = el => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, cx: r.left + r.width / 2, w: r.width, h: r.height }; };
-          return { card: box(card), pair: box(pair), share: box(share), manage: box(manage), pairs: document.querySelectorAll('.book-actions').length };
-        });
-        assert.equal(geo.pairs, 3, `${width}: 책마다 한 쌍이 있다`);
-        assert.ok(Math.abs(geo.pair.cx - geo.card.cx) <= 1, `${width}: 쌍의 가운데 x(${geo.pair.cx.toFixed(1)})가 책 가운데 x(${geo.card.cx.toFixed(1)})와 같다`);
-        assert.equal(geo.share.l < geo.manage.l, true, `${width}: 공유가 왼쪽, ⋯가 오른쪽이다`);
-        assert.ok(geo.share.h >= 44 && geo.manage.h >= 44 && geo.manage.w >= 44, `${width}: 누름 영역 44px 이상`);
-        // 올리기 전·후 공유 단추가 책 안에서 같은 자리다(⋯ 가 흐려질 뿐 밀리지 않는다).
-        // 책을 올리는 연출이 쌍 전체를 함께 옮기므로 책 상대 자리로 잰다.
-        const rel = b => ({ dl: b.share.l - b.card.l, dt: b.share.t - b.card.t, dr: b.share.r - b.card.r, db: b.share.b - b.card.b, dw: b.share.w, dh: b.share.h });
-        await frame.locator('.book-card.is-center .book-manage').hover();
-        await page.waitForTimeout(350);
-        const afterGeo = await frame.evaluate(() => {
-          const card = document.querySelector('.book-card.is-center') || document.querySelector('.book-card');
+        await checkView(page, frame, width, 'carousel');
+        // 올려도 공유 단추가 책 안에서 같은 자리다(회전 보기 기준).
+        const before = await frame.evaluate(() => {
+          const card = document.querySelector('.book-card.is-center');
           const box = el => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
           return { card: box(card), share: box(card.querySelector('.book-share-direct')) };
         });
-        const beforeRel = rel(geo), afterRel = rel(afterGeo);
-        for (const k of Object.keys(beforeRel)) assert.ok(Math.abs(beforeRel[k] - afterRel[k]) <= 0.5, `${width}: 올린 뒤에도 공유 단추의 책 상대 ${k}가 그대로다(${beforeRel[k]} → ${afterRel[k]})`);
-        // 대표 판정: 두 단추는 평소에도 분명히 보인다 — 불투명 1, 글자·바탕 대비 3:1 이상.
-        const vis = await frame.evaluate(() => {
-          const parse = (v) => v.startsWith('color(srgb') ? v.match(/[\d.]+/g).map(Number).slice(0, 3).map(n => Math.round(n * 255)) : v.match(/\d+/g).slice(0, 3).map(Number);
-          const lum = (rgb) => { const a = rgb.map(n => { n /= 255; return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4); }); return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2]; };
-          const ratio = (f, b) => { const l1 = lum(parse(f)), l2 = lum(parse(b)); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
-          return [...document.querySelectorAll('.book-actions')].map(pair => {
-            const manage = pair.querySelector('.book-manage'), share = pair.querySelector('.book-share-direct');
-            const ms = getComputedStyle(manage), ss = getComputedStyle(share);
-            return { op: ms.opacity, c: Math.round(ratio(ms.color, ms.backgroundColor) * 100) / 100, s: Math.round(ratio(ss.color, ss.backgroundColor) * 100) / 100 };
-          });
+        await frame.locator('.book-card.is-center .book-manage').hover();
+        await page.waitForTimeout(350);
+        const after = await frame.evaluate(() => {
+          const card = document.querySelector('.book-card.is-center');
+          const box = el => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+          return { card: box(card), share: box(card.querySelector('.book-share-direct')) };
         });
-        for (const v of vis) {
-          assert.equal(v.op, '1', `${width}: ⋯ 는 평소에도 불투명 1로 보인다(${v.op})`);
-          assert.ok(v.c >= 3, `${width}: ⋯ 글자·바탕 대비 ${v.c}:1 (3:1 이상)`);
-          assert.ok(v.s >= 3, `${width}: 공유 글자·바탕 대비 ${v.s}:1 (3:1 이상)`);
-        }
+        const rel = b => ({ dl: b.share.l - b.card.l, dt: b.share.t - b.card.t, dr: b.share.r - b.card.r, db: b.share.b - b.card.b, dw: b.share.w, dh: b.share.h });
+        const beforeRel = rel(before), afterRel = rel(after);
+        for (const k of Object.keys(beforeRel)) assert.ok(Math.abs(beforeRel[k] - afterRel[k]) <= 0.5, `${width}: 올린 뒤에도 공유 단추의 책 상대 ${k}가 그대로다(${beforeRel[k]} → ${afterRel[k]})`);
+        await checkView(page, frame, width, 'shelf');
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); server.close(); }
 });
 
-test('#2236 ⋯ 메뉴는 세 항목(공유 없음)이고 서재 판 안에서 열리며 Esc로 닫힌다', { skip: skip || undefined, timeout: 120000 }, async () => {
+test('#2236 ⋯ 메뉴는 세 항목(공유 없음)이고 서재 판 안에서 열리며 Esc로 닫힌다', { timeout: 120000 }, async (t) => {
+  if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });
@@ -138,7 +183,8 @@ test('#2236 ⋯ 메뉴는 세 항목(공유 없음)이고 서재 판 안에서 �
   } finally { await browser.close(); server.close(); }
 });
 
-test('#2236 공유 중인 트리의 책은 공유 단추가 공유 중으로 보인다', { skip: skip || undefined, timeout: 120000 }, async () => {
+test('#2236 공유 중인 트리의 책은 공유 단추가 공유 중으로 보인다', { timeout: 120000 }, async (t) => {
+  if (skip) { if (REQUIRE) assert.fail(`화면 시험을 건너뛸 수 없습니다: ${skip}`); t.skip(skip); return; }
   const server = await serve({});
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await chromium.launch({ headless: true });

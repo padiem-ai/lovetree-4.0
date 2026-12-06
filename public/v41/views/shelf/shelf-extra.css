@@ -377,6 +377,9 @@ html[data-v41-screen=shelf][data-lt-theme=garden] .book-card .book-actions .book
   html[data-v41-screen=shelf] .book-card .book-actions{ display: none; }
   html[data-v41-screen=shelf] .book-card.is-center .book-actions{ display: inline-flex; }
 }
+/* #2236: 회전 보기에서는 고른 책(가운데 책)에만 쌍을 보인다 — 옆 책은 레일에 잘리는 자리라 쌍을 내보내지 않는다.
+(JS placeBookActions가 쌍을 표지 아래 반사 띠 위로 옮긴다.) */
+html[data-v41-screen=shelf] .book-card:not(.is-center) .book-actions{ display: none; }
 
 /* #1495: 둘러보기에 소개된 트리만 표지 테두리 안 왼쪽 위(안쪽 8px)에 아주 작은 '둘러보기에 보임'. 표지 안에 있어 기울기·떠오름을 따르고 밖으로 걸치지 않는다.
    좁은 표지(한 줄이 안쪽 8px에 안 들어가는 폭)에서는 '공개'+눈 아이콘 한 줄로 줄인다(대표 결정 B). 누르는 단추는 그 자리에 투명하게 겹치고(키보드·화면 읽기용, 누름은 통과), 표시를 누르면 그 트리 공유 판. */
