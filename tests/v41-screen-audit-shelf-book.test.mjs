@@ -512,6 +512,12 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
           await frame.waitForFunction(()=>[...document.querySelectorAll('#shelfRail .book-cover-media')].every(img=>(img.complete&&img.naturalWidth>0)||!img.getBoundingClientRect().width),null,{timeout:12000});
           await page.waitForFunction(()=>performance.now()>=5000,null,{timeout:10000});
           const outer=await page.evaluate(()=>window.__shifts.filter(e=>e.time<=5000).reduce((n,e)=>n+e.value,0));
+          // #2140: 서재를 맨 위로 올린 첫 화면(390)에서는 ＋ 단추가 보인다 — 카드가 ＋ 자리에 있어도
+          // 이름·단추 줄이 겹치지 않으면 숨지 않는다(표지 위에 뜨는 것은 그대로 둔다).
+          if(owner==='own'&&width===390&&i===0){
+            const fabShown=await page.evaluate(()=>{const fab=document.getElementById('mobile-add');if(!fab)return false;const cs=getComputedStyle(fab);return cs.display!=='none'&&cs.visibility==='visible'&&fab.getClientRects().length>0;});
+            assert.equal(fabShown,true,theme+' 390 서재 맨 위에서는 떠 있는 ＋ 단추가 보인다');
+          }
           const shape=await frame.evaluate(()=>{
             const luminance=rgb=>{const c=rgb.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2];};
             const rgba=s=>{const a=s.match(/[\d.]+/g)?.map(Number)||[];const k=s.startsWith('color(srgb')?255:1;return [(a[0]||0)*k,(a[1]||0)*k,(a[2]||0)*k,a[3]??1];};
@@ -548,7 +554,10 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
             try{
               for(let j=0;j<shape.cards.length;j++){
                 const name=names.nth(j);
-                await name.scrollIntoViewIfNeeded();
+                // #2140: 이름을 화면 가운데로 스크롤해 잰다. 화면 아래 끝에 붙여 재면 셸의 ＋ 단추 자리와
+                // 겹쳐 '글자 대비'와 '가림'이 섞인다. ＋가 목록 끝을 가리지 않는지는 #1488 스크롤 끝 여백이 맡는다.
+                await name.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));
+                await frame.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
                 assert.equal(await name.evaluate(el=>getComputedStyle(el).color),'rgba(0, 0, 0, 0)');
                 const png=await name.screenshot({type:'png',animations:'disabled'});
                 const card=shape.cards[j];
