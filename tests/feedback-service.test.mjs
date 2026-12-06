@@ -295,6 +295,26 @@ test('사용 일지의 journal_date는 한국 시각(Asia/Seoul) 기준 — 한�
   assert.equal(created[0].journalDate, '2026-11-15');
 });
 
+test('#2244 점수 없는 일지는 400 — 옛 일지는 고칠 때 점수를 넣는다', async () => {
+  const feedbackRepo = createMemoryFeedbackRepo();
+  const service = createFeedbackService({feedbackRepo, productId: PRODUCT, admin: {roleFor: async () => null}, now: () => Date.UTC(2026, 11, 6, 3, 0, 0)});
+  await assert.rejects(
+    () => service.createJournal({principal: principal('tester'), title: '점수 없는 일지', body: '내용'}),
+    (error) => error.status === 400 && error.code === 'score_required' && error.message === '다시 올 점수를 골라 주세요.'
+  );
+  assert.equal(feedbackRepo.rows.length, 0, '점수 없는 일지는 저장하지 않는다');
+  // 이미 점수 없이 저장된 옛 일지: 읽기는 그대로, 고치기는 점수를 넣어야 한다.
+  const legacy = await feedbackRepo.create({productId: PRODUCT, subjectId: 'tester', kind: 'journal', category: 'other', title: '옛 일지', body: '옛 내용', score: null, journalDate: '2026-12-06'});
+  const kept = await service.myJournal({principal: principal('tester')});
+  assert.equal(kept.score, null, '옛 일지는 그대로 읽힌다');
+  await assert.rejects(
+    () => service.createJournal({principal: principal('tester'), title: '옛 일지', body: '옛 내용'}),
+    (error) => error.status === 400 && error.code === 'score_required'
+  );
+  await service.createJournal({principal: principal('tester'), title: '옛 일지', body: '옛 내용', score: 5});
+  assert.equal(feedbackRepo.rows.find((row) => row.id === legacy.id)?.score, 5, '고칠 때 점수를 넣으면 저장된다');
+});
+
 // ---- 운영센터 고객 정보(261116 대표 결정: 운영진은 고객 정보를 다 본다) ----
 // 읽기만 한다(고치기·지우기 경로 없음), 이메일은 가림, 이름은 전문, subject는 가린 id만,
 // 자세히 판을 열 때마다 열람 기록 한 줄, 사진은 관리자 인증으로만 내려받는다.
