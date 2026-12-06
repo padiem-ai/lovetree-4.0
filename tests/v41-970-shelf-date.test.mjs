@@ -326,20 +326,26 @@ test('서재 — #1468 회전 보기 밀기: 390에서 60px로 한 칸·빠른 �
   const center = (frame) => frame.evaluate(() => [...document.querySelectorAll('#shelfRail .book-card')].findIndex((c) => c.classList.contains('is-center')));
   await withShelf(books(6), { width: 390, height: 844, view: 'carousel' }, async ({ page, frame, errors }) => {
     // 진짜 포인터로 민다: stepPx만큼씩 옮기고 gap(ms)마다 다음 움직임 — gap이 크면 느린 밀기, 0이면 튕기기다.
+    // #1468: 튕기기와 느린 밀기는 '놓기 직전 손가락 속도'로 갈린다. 움직임 사이 시간을 기계에 맡기면,
+    // 기계가 느릴 때만 같은 동작이 문턱(0.4px/ms) 아래로 떨어져 '튕기기'가 아니게 된다(30px가 75ms를 넘기면 실패).
+    // 그래서 입력에 시간을 직접 실어(CDP timestamp) 어느 기계에서나 같은 속도의 동작을 만든다. 거리·단언은 그대로다.
+    const cdp = await page.context().newCDPSession(page);
     const drag = async (dx, { stepPx = 15, gap = 60, pause = 0 } = {}) => {
       const box = await frame.locator('#shelfRail .book-card.is-center').boundingBox();
       const x = box.x + box.width / 2, y = box.y + box.height / 2;
-      await page.mouse.move(x, y);
-      await page.mouse.down();
-      await page.waitForTimeout(30);
+      const stepMs = gap || 8;
+      const points = [];
       for (let moved = 0; Math.abs(moved) < Math.abs(dx);) {
         const rest = dx - moved, piece = Math.sign(rest) * Math.min(stepPx, Math.abs(rest));
         moved += piece;
-        await page.mouse.move(x + moved, y);
-        if (gap) await page.waitForTimeout(gap);
+        points.push(moved);
       }
-      if (pause) await page.waitForTimeout(pause);
-      await page.mouse.up();
+      const t0 = Date.now();
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1, timestamp: t0 / 1000 });
+      for (let i = 0; i < points.length; i += 1) {
+        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + points[i], y, button: 'left', timestamp: (t0 + stepMs * (i + 1)) / 1000 });
+      }
+      await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + dx, y, button: 'left', clickCount: 1, timestamp: (t0 + stepMs * (points.length + 1) + pause) / 1000 });
       await page.waitForTimeout(300);
     };
     const start = await center(frame);
