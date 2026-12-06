@@ -223,9 +223,10 @@ test('#1365 첫 화면·공유 방문자 32조건: stage는 머리줄 아래 화
         });
         // #1929: 공유 감상 안내 줄은 방문 화면처럼 '댓글·반응' 단추 줄이라 높이가 50px 이다(예전 23px).
         const expectedTop = screen === 'home' ? 0 : 50;
-        // #2243: 방문 책은 담기 막대가 보이는 동안 막대 윗변까지 안전 여백이 늘어난다(막대 높이 52+아래 12, 넓은 화면 54+18).
-        // 세로로 충분한 화면(높이 600 이상)에만이다 — #1805가 빈틈없이 잰 짧은 가로 화면(844×390)은 그대로 둔다.
-        const bookStrip = screen === 'book' && kind === 'share' && height >= 600 ? (width <= 780 ? 64 : 72) : 0;
+        // #2243: 방문 책은 담기 막대가 보이는 동안 막대 윗변까지 안전 여백이 늘어난다(넓은 화면 54+18).
+        // 세로로 충분한 화면(높이 600 이상)에만이다. 휴대폰 세로(폭 600 이하·세로가 김)는 막대를 우하단 단추 하나로 접어 0,
+        // 짧은 가로 화면(844×390)은 #1805가 빈틈없이 잰 자리라 그대로 둔다.
+        const bookStrip = screen === 'book' && kind === 'share' && height >= 600 && !(width <= 600 && height > width) ? 72 : 0;
         const expectedBottom = Math.max(m.links ? 54 : 0, bookStrip);
         const contrast = await bottomLinkContrast(page);
         assert.deepEqual(errors, [], `${screen}/${width}/${theme} 화면 오류`);

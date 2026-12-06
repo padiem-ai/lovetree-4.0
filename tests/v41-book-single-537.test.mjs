@@ -1648,9 +1648,19 @@ const measure2243 = (page, scrollToEnd) => page.evaluate((end) => {
   const rectOf = (el) => el ? clip(el.getBoundingClientRect()) : null;
   const area = (a, b) => a && b ? Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) : -1;
   const barRect = bar && !bar.hidden && bar.getClientRects().length && !covered ? clip(bar.getBoundingClientRect()) : null;
+  // 휴대폰 세로: 막대는 접히고 우하단 '담기' 단추 하나만 보인다(#2243 정함).
+  const fabEl = document.querySelector('.visit-tree-save-fab');
+  const fabBox = fabEl && fabEl.getClientRects().length && !covered ? fabEl.getBoundingClientRect() : null;
+  const fabR = fabBox ? clip(fabBox) : null;
   const d = f.contentDocument;
   return {
     covered, barVisible: !!barRect, safeBottom: document.documentElement.style.getPropertyValue('--lt-safe-bottom'),
+    fabVisible: !!fabBox, fabW: fabBox ? +fabBox.width.toFixed(1) : null, fabH: fabBox ? +fabBox.height.toFixed(1) : null,
+    fabInside: fabBox ? fabBox.left >= 0 && fabBox.top >= 0 && fabBox.right <= innerWidth && fabBox.bottom <= innerHeight : null,
+    ovFabPill: area(fabR, rectOf(d.querySelector('.nav-pill'))),
+    ovFabNext: area(fabR, rectOf(d.getElementById('nextBtn'))),
+    ovFabLabel: area(fabR, rectOf(d.getElementById('pageLabel'))),
+    ovFabWhy: area(fabR, rectOf(d.querySelector('.why-margin'))),
     contentBottom: +contentBottom.toFixed(1), barTop: barRect ? +barRect.y.toFixed(1) : null,
     ovPill: area(barRect, rectOf(d.querySelector('.nav-pill'))),
     ovNext: area(barRect, rectOf(d.getElementById('nextBtn'))),
@@ -1692,6 +1702,8 @@ test('#2243 실제 화면: 방문 책에서 담기 막대가 쪽 넘김 줄·쪽
           try {
             await page.waitForFunction(() => {
               if (document.fullscreenElement) return true;
+              const fab = document.querySelector('.visit-tree-save-fab');
+              if (fab && fab.getClientRects().length) return true;
               const f = document.querySelector('#view:not([hidden])');
               const bar = document.querySelector('.visit-tree-save-actions');
               return !!(bar && !bar.hidden && bar.getClientRects().length && (parseFloat(getComputedStyle(f).paddingBottom) || 0) > 0);
@@ -1707,6 +1719,17 @@ test('#2243 실제 화면: 방문 책에서 담기 막대가 쪽 넘김 줄·쪽
             if (m.covered) {
               // 390 세로 2장은 휴대폰 펼침 전체화면이다 — 막대가 책 아래에 덮여 보이지 않으므로 겹침이 없다(#2243 정함: 보이지 않을 때는 자리 그대로).
               assert.equal(m.covered, true, key + ' ' + view + ' 2장 전체화면 덮임(막대 보이지 않음)');
+            } else if (width <= 600 && height > width) {
+              // 휴대폰 세로: 막대는 접히고 우하단 담기 단추 하나만 보인다. 단추는 44px 이상·화면 안이고, 쪽 넘김 줄·쪽 번호·한마디 줄과 겹치지 않으며, 띠가 없어 쪽 높이가 그대로다.
+              assert.equal(m.barVisible, false, key + ' ' + view + ' 막대는 접혀 보이지 않는다');
+              assert.equal(m.fabVisible, true, key + ' ' + view + ' 담기 단추가 보인다');
+              assert.ok(m.fabW >= 44 && m.fabH >= 44, key + ' ' + view + ' 담기 단추 크기 ' + m.fabW + '×' + m.fabH);
+              assert.equal(m.fabInside, true, key + ' ' + view + ' 담기 단추가 화면 안에 있다');
+              assert.equal(m.safeBottom, '0px', key + ' ' + view + ' 쪽 높이 변화 0(띠 없음)');
+              assert.equal(m.ovFabPill, 0, key + ' ' + view + ' 담기 단추×쪽 넘김 줄 겹침 0');
+              assert.equal(m.ovFabNext, 0, key + ' ' + view + ' 담기 단추×→ 단추 겹침 0');
+              assert.equal(m.ovFabLabel, 0, key + ' ' + view + ' 담기 단추×쪽 번호 겹침 0');
+              assert.equal(m.ovFabWhy, 0, key + ' ' + view + ' 담기 단추×한마디 줄 겹침 0');
             } else {
               assert.equal(m.barVisible, true, key + ' ' + view + ' 담기 막대가 보인다');
               // #2243 장치: 막대가 보이는 동안 화면 iframe의 실제 바닥(안전 여백)은 막대 윗변까지다 —

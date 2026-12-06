@@ -34,6 +34,7 @@ export function mountStageInsets(stage) {
     // 막대는 모든 방문 화면에 뜨지만 지부는 막대에 덮이는 줄이 있는 화면만 자리를 비운다:
     // 서재 마지막 줄 이름(#2213)과 방문 책의 쪽 넘김 줄·한마디 줄(#2243)이다.
     // 책은 세로로 충분한 화면(높이 600 이상 — 책 최소 높이 500 + 넘김 줄)에만 비운다.
+    // 휴대폰 세로(#2243, 폭 600 이하)의 책은 막대를 우하단 '담기' 단추 하나로 접어(data-book-fab) 띠를 비우지 않는다.
     // 짧은 가로 화면(844×390·740×360)은 #1805가 영상 틀 120픽셀까지 빈틈없이 잰 자리라
     // 막대 띠를 비울 여분이 없어 이전과 같이 화면 끝까지 쓴다. 보드·지도도 같다(#1780).
     // 보이는 장의 주소로 가른다.
@@ -42,24 +43,19 @@ export function mountStageInsets(stage) {
     const visibleFrame=stage.querySelector('#view:not([hidden])');
     const frameHref=visibleFrame?.contentWindow?.location?.href||'';
     const onBookshelf=/track32-bookshelf\.html/.test(frameHref);
-    const onBookTall=/track59-sketchbook\.html/.test(frameHref)&&win.innerHeight>=600;
+    const onBook=/track59-sketchbook\.html/.test(frameHref);
+    const bookFab=onBook&&win.innerWidth<=600&&win.innerHeight>win.innerWidth;
+    const onBookTall=onBook&&win.innerHeight>=600&&!bookFab;
+    if(saveBar) saveBar.toggleAttribute('data-book-fab',bookFab);
     const saveInset=saveBarRect&&(onBookshelf||onBookTall)?Math.max(0,win.innerHeight-saveBarRect.top):0;
     root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset,saveInset)+'px');
 
     // 안전 영역은 셸에서 계산하고, 각 장은 이 값을 자기 스크롤 끝에서 쓴다.
-    // #2243: 방문 담기 막대의 띠 값도 함께 넘겨준다 — 책은 자기 최소 높이가 이 값을 양보해야
-    // 첫 그림에서 쪽 넘김 줄이 잘리지 않는다(#1259).
     const fabEndSpace = '--lt-fab-end-space';
     const endSpace = win.getComputedStyle(doc.body).getPropertyValue(fabEndSpace).trim();
-    const saveStrip = saveInset ? saveInset + 'px' : '';
     for (const frame of stage.querySelectorAll(':scope > iframe')) {
       const style = frame.contentDocument?.documentElement?.style;
-      if (!style) continue;
-      if (style.getPropertyValue(fabEndSpace) !== endSpace) style.setProperty(fabEndSpace, endSpace);
-      if (style.getPropertyValue('--lt-frame-save-strip') !== saveStrip) style.setProperty('--lt-frame-save-strip', saveStrip);
-      const frameDoc = frame.contentDocument.documentElement;
-      if (saveInset) frameDoc.setAttribute('data-lt-save-strip', '');
-      else if (frameDoc.hasAttribute('data-lt-save-strip')) frameDoc.removeAttribute('data-lt-save-strip');
+      if (style && style.getPropertyValue(fabEndSpace) !== endSpace) style.setProperty(fabEndSpace, endSpace);
     }
   }
 

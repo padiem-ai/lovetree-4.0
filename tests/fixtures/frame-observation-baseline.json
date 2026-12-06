@@ -1,5 +1,5 @@
 {
-  "basis": "21ad9c66258188f01a4cf22a3ef62055bd4c459b",
+  "basis": "d651e4730c5bc936629644daae05457ed5015e05",
   "viewports": {
     "390": { "width": 390, "height": 844 },
     "1440": { "width": 1440, "height": 900 }
@@ -514,7 +514,7 @@
       },
       "frame": {
         "padding": {
-          "390": ["50px", "0px", "64px", "0px"],
+          "390": ["50px", "0px", "0px", "0px"],
           "1440": ["50px", "0px", "72px", "0px"]
         },
         "borderWidth": ["0px", "0px", "0px", "0px"],
