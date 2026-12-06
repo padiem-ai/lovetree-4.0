@@ -470,8 +470,8 @@ test('#book-dup2 실제 화면: 390에서 책 테두리·갈라짐 띠가 링크
 
 /* ── #2227: 내 책의 갈림길 단추 — 개수만 적던 이름을 '곳 보기' 뜻이 있는 단추로 ── */
 // 단추인지 개수 표시인지 알 수 없던 자리(고객 일지 12-04). 단추 모양·44px 누름 영역·4.5:1 대비·
-// 숫자와 뜻이 함께 있는 이름을 실제 화면에서 잰다. 방문(공개) 책 이름은 #2131 시험이 지킨다.
-test('#2227 실제 화면: 내 책 갈림길 단추 — 44px 누름 영역·4.5:1 대비·숫자와 뜻이 있는 이름(390·1440 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+// 숫자와 뜻이 함께 있는 이름·한 줄 이름을 실제 화면에서 잰다. 방문(공개) 책 이름은 #2131 시험이 지킨다.
+test('#2227 실제 화면: 내 책 갈림길 단추 — 44px 누름 영역·4.5:1 대비·숫자와 뜻이 있는 한 줄 이름·겹침 0(390·1440 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
   if (skip) assert.fail(`미리보기 검사에서는 이 시험의 건너뜀이 실패다 — ${skip}`);
   const { pairContrast } = await import('./helpers/screen-audit-fixtures.mjs');
   const server = await serve(ROOT);
@@ -488,19 +488,23 @@ test('#2227 실제 화면: 내 책 갈림길 단추 — 44px 누름 영역·4.5:
         const row = await opened.frame.evaluate(() => {
           const tab = document.getElementById('branchTab');
           const style = getComputedStyle(tab), rect = tab.getBoundingClientRect();
-          const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
-            * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+          const shown = (el) => el && el.getBoundingClientRect().width > 0 && el.getBoundingClientRect().height > 0;
+          const overlap = (a, el) => { if (!shown(el)) return 0; const b = el.getBoundingClientRect(); return Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)); };
           const nav = document.querySelector('.nav-pill'), next = document.getElementById('nextBtn'), label = document.getElementById('pageLabel');
+          const folio = document.querySelector('.page.right .folio'), why = document.querySelector('.why-margin');
           const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          const range = document.createRange(); range.selectNodeContents(tab);
+          const parts = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+          const oneLine = parts.length > 0 && Math.max(...parts.map((r) => r.top)) < Math.min(...parts.map((r) => r.bottom));
           return {
             text: tab.textContent.trim(), name: tab.getAttribute('aria-label'), hidden: tab.hidden,
             publicBook: document.documentElement.hasAttribute('data-book-public'),
             font: parseFloat(style.fontSize), color: style.color, backgroundImage: style.backgroundImage,
             border: style.borderTopStyle, borderWidth: parseFloat(style.borderTopWidth), borderColor: style.borderTopColor,
-            width: rect.width, height: rect.height, hit: tab.contains(hit),
-            navOverlap: nav ? overlap(rect, nav.getBoundingClientRect()) : 0,
-            nextOverlap: next ? overlap(rect, next.getBoundingClientRect()) : 0,
-            labelOverlap: label ? overlap(rect, label.getBoundingClientRect()) : 0,
+            width: rect.width, height: rect.height, hit: tab.contains(hit), oneLine,
+            navOverlap: overlap(rect, nav), nextOverlap: overlap(rect, next), labelOverlap: overlap(rect, label),
+            folioOverlap: overlap(rect, folio), whyOverlap: overlap(rect, why),
+            folioShown: shown(folio), whyShown: shown(why),
           };
         });
         const count = Number((row.text.match(/갈림길 (\d+)곳 보기$/) || [])[1]);
@@ -511,6 +515,8 @@ test('#2227 실제 화면: 내 책 갈림길 단추 — 44px 누름 영역·4.5:
         assert.ok(count >= 1, `${tag}: 갈림길 수 ${count}`);
         assert.ok(row.font >= 12, `${tag}: 글자 ${row.font}px(12px 이상)`);
         assert.ok(row.width >= 44 && row.height >= 44, `${tag}: 누름 영역 ${row.width}×${row.height}(44 이상)`);
+        assert.equal(row.oneLine, true, `${tag}: 단추 글자는 한 줄이다(${row.text})`);
+        assert.ok(row.height <= 48, `${tag}: 한 줄 단추 높이 ${row.height}px(48 이하)`);
         assert.equal(row.border, 'solid', `${tag}: 단추 테두리`);
         assert.ok(row.borderWidth >= 1 && row.borderColor !== 'rgba(0, 0, 0, 0)', `${tag}: 테두리 ${row.borderWidth}px ${row.borderColor}`);
         const stops = (row.backgroundImage.match(/rgba?\([^)]+\)/g) || []);
@@ -521,6 +527,8 @@ test('#2227 실제 화면: 내 책 갈림길 단추 — 44px 누름 영역·4.5:
         assert.equal(row.navOverlap, 0, `${tag}: 책 넘기기 줄과 겹침`);
         assert.equal(row.nextOverlap, 0, `${tag}: → 단추와 겹침`);
         assert.equal(row.labelOverlap, 0, `${tag}: 하단 쪽 표시와 겹침`);
+        assert.equal(row.folioOverlap, 0, `${tag}: 쪽 번호와 겹침(쪽 번호 보임 ${row.folioShown})`);
+        assert.equal(row.whyOverlap, 0, `${tag}: 한마디 줄과 겹침(한마디 줄 보임 ${row.whyShown})`);
       } finally { await opened.ctx.close(); }
     }
   } finally {
