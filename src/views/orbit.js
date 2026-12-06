@@ -339,7 +339,9 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   const raw=Date.parse(c.createdAt||c.date||'');
   // #549: '0일 전' 대신 '오늘'·'어제'. 일수는 기기 지역 날짜(#547 local-date) 기준으로 세어 UTC 계산으로 하루가 밀리지 않게 한다.
   const days=Number.isNaN(raw)?null:Math.max(0,localDaysBetween(undefined,raw));
-  const head=mainOf(c)||'제목 없는 순간';
+  // #2256: 첫 화면 카드 제목도 같은 규칙 — 자동 문구는 거르고, 남는 제목이 없으면 마음 한마디,
+  // 그것도 없으면 짧은 대체 제목('이름 없는 순간')을 쓴다(mainOf의 '||m.title' 폴백은 자동 문구를 되돌려 보였다).
+  const head=momentHeadTitle(c,titleMode).main;
   const writable=!c.example;
   const vertical=isVerticalMoment(c);
   // The recent owned moment may arrive before its thumbnail flag is enriched.
@@ -501,7 +503,7 @@ export function mountOrbit(host,{trees,storage,context,actions,authHtml='',onSel
   const order=listRows(),at=order.findIndex(x=>x.key===c.key),hasNav=at>=0&&order.length>1;
   const atStart=hasNav&&at===0,atEnd=hasNav&&at===order.length-1;
   // #394 3번: 제목은 정리 화면과 같은 규칙(momentHeadTitle) — 자동 기본 문구("youtube.com에서 간직한 순간")는
-  // 표시하지 않고, 직접 쓴 제목이 없으면 마음 한마디를 큰 글씨로 쓴다(둘 다 없으면 제목 칸을 비워 둔다).
+  // 표시하지 않고, 직접 쓴 제목이 없으면 마음 한마디를 큰 글씨로 쓴다(둘 다 없으면 짧은 대체 제목을 쓴다).
   const head=momentHeadTitle(c,titleMode);
   const displayed=displayFor(c);
   const detailTags=displayed.tagTexts.length?`<small class="lt-moment-tags">${esc(displayed.tagTexts.join(' · '))}</small>`:'';
