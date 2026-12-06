@@ -43,6 +43,18 @@ html[data-book-shape=phone][data-v41-screen=book] .book-wrap:has(.branch-tab:not
 html[data-book-shape=phone][data-v41-screen=book] .book-wrap:has(.branch-tab:not([hidden])) .why-margin{margin-top:4px}
 html[data-book-shape=phone][data-v41-screen=book] .book-wrap:has(.branch-tab:not([hidden])) .mobile-page,
 html[data-book-shape=phone][data-v41-screen=book] .book-wrap:has(.branch-tab:not([hidden])) .mobile-content{min-height:464px}
+/* #2243: 방문 담기 막대 띠가 있는 화면에서는 #1805와 같이 쪽 내용을 쪽 안에서 굴리고, 쪈의 최소 높이가
+   띠(--lt-frame-save-strip, 셸이 넘겨줌)를 양보하게 한다 — 쪽 넘김 줄·한마디 줄이 첫 그림부터 막대 위에
+   온전히 보인다(#1259). 띠가 없으면(내 책) 값이 0이라 자리가 그대로다. */
+html[data-lt-save-strip][data-book-shape=phone][data-v41-screen=book] .book-wrap,
+html[data-lt-save-strip][data-book-shape=phone][data-v41-screen=book] .book{min-height:0}
+/* #635가 min-height로 남은 높이를 세우는 동안 쪽 내용이 크면 무대가 화면 밖으로 자라连同 이동 줄이 잘린다.
+   띠가 있는 화면에서는 #1778과 같이 무대 높이를 화면 안으로 고정해 남은 칸을 쪈이 쓰게 한다. */
+html[data-lt-save-strip][data-book-shape=phone][data-v41-screen=book] main.stage{min-height:0;height:calc(100dvh - var(--lt-toolbar-height,60px))}
+html[data-lt-save-strip][data-book-shape=phone][data-v41-screen=book] .mobile-page{min-height:0;overflow:hidden}
+html[data-lt-save-strip][data-book-shape=phone][data-v41-screen=book] .mobile-content{min-height:0;height:100%;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain}
+html[data-lt-save-strip][data-book-shape=phone][data-v41-screen=book] .book-wrap:has(.branch-tab:not([hidden])) .mobile-page,
+html[data-lt-save-strip][data-book-shape=phone][data-v41-screen=book] .book-wrap:has(.branch-tab:not([hidden])) .mobile-content{min-height:0}
 
 /* #1778: 세로가 짧은 화면에서는 폰 쪽의 고정 최소 높이(480px)와 아래 여백(68px)이 책을 화면 밖으로 밀어낸다.
    짧은 화면에서는 넘기기 줄의 자리를 확보하고 본문만 책 쪽 안에서 스크롤한다. */

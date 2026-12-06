@@ -1550,3 +1550,144 @@ test('#1940 20번 순간 삭제: 확인 창에 제목, 되돌리기는 읽는 �
     await new Promise((ok) => server.close(ok));
   }
 });
+
+/* ── #2243: 방문 책의 담기 막대가 쪽 넘김 줄·쪽 번호·→ 단추·한마디 줄을 가리지 않는다 ──
+   #2213의 --lt-safe-bottom 장치를 방문 책(track59-sketchbook)에도 같은 규칙으로 적용한다.
+   막대가 보이는 동안 책 아래 줄들이 막대 윗변 위에 있어야 하고(겹침 0), 막대가 보이지 않을 때
+   (내 책, 390 세로 2장의 휴대폰 펼침 전체화면)는 자리가 그대로다. */
+const SHARE_2243 = 'share2243aaaaaaaaaaaaaaaa';
+function smallPublicTree2243() {
+  const moments = Array.from({ length: 4 }, (_, i) => ({
+    id: 'b' + i, title: '순간 ' + (i + 1), date: '2026-12-0' + (i + 1), emotion: '설렘', note: '메모 ' + (i + 1),
+    parentId: i ? 'b' + Math.floor((i - 1) / 4) : null, relation: i ? '이유 ' + i : '',
+    url: i === 3 ? '' : 'https://www.youtube.com/watch?v=' + String(1e10 + i).padStart(11, 'A'),
+    mediaMetadata: null, x: null, y: null, rot: 0, color: 'violet', keywords: [], privacy: 'public', createdAt: BIG_TIME, links: []
+  }));
+  const edges = moments.filter((m) => m.parentId).map((m) => ({ id: 'e' + m.id, kind: 'parent', from: m.parentId, to: m.id, reason: m.relation }));
+  return { id: 't2243', title: '방문 책 트리', subject: '시험', coverMomentId: '', coverDesign: '', inbox: false, createdAt: BIG_TIME, updatedAt: BIG_TIME, moments, edges };
+}
+const measure2243 = (page, scrollToEnd) => page.evaluate((end) => {
+  const f0 = document.querySelector('#view:not([hidden])');
+  if (end && !document.fullscreenElement) { const s = f0.contentDocument.scrollingElement; s.scrollTop = s.scrollHeight; }
+  const bar = document.querySelector('.visit-tree-save-actions');
+  const f = document.querySelector('#view:not([hidden])');
+  const fr = f.getBoundingClientRect();
+  const padBottom = parseFloat(getComputedStyle(f).paddingBottom) || 0;
+  const contentBottom = fr.bottom - padBottom;
+  const covered = !!document.fullscreenElement;
+  const clip = (r) => { const top = Math.max(r.top, fr.top), bottom = Math.min(r.bottom, contentBottom); return { x: r.left, y: top, w: r.width, h: Math.max(0, bottom - top) }; };
+  const rectOf = (el) => el ? clip(el.getBoundingClientRect()) : null;
+  const area = (a, b) => a && b ? Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) : -1;
+  const barRect = bar && !bar.hidden && bar.getClientRects().length && !covered ? clip(bar.getBoundingClientRect()) : null;
+  const d = f.contentDocument;
+  return {
+    covered, barVisible: !!barRect, safeBottom: document.documentElement.style.getPropertyValue('--lt-safe-bottom'),
+    contentBottom: +contentBottom.toFixed(1), barTop: barRect ? +barRect.y.toFixed(1) : null,
+    ovPill: area(barRect, rectOf(d.querySelector('.nav-pill'))),
+    ovNext: area(barRect, rectOf(d.getElementById('nextBtn'))),
+    ovLabel: area(barRect, rectOf(d.getElementById('pageLabel'))),
+    ovWhy: area(barRect, rectOf(d.querySelector('.why-margin')))
+  };
+});
+test('#2243 실제 화면: 방문 책에서 담기 막대가 쪽 넘김 줄·쪽 번호·→ 단추·한마디 줄과 겹치지 않고, 내 책 자리는 그대로다(390·1440 × 밤·정원 × 1장·2장)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 이 시험의 건너뜀이 실패다 — ${skip}`);
+  const tree = smallPublicTree2243();
+  const server = await serve(ROOT);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      for (const theme of ['night', 'garden']) {
+        const key = `${width}×${height} ${theme}`;
+        const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+        await ctx.addInitScript((t) => { localStorage.setItem('lt41.theme', t); localStorage.setItem('lt41-book-view', 'single'); localStorage.setItem('lt41.tips.firstTree', '1'); }, theme);
+        await ctx.route('**/*', (route) => {
+          const url = new URL(route.request().url());
+          if (url.origin !== base) return route.abort();
+          if (url.pathname === '/api/public/visits/' + SHARE_2243) {
+            return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, visit: { shareId: SHARE_2243, view: 'book', entryMomentId: tree.moments[0].id, prefs: {} }, tree, shelf: [] }) });
+          }
+          if (url.pathname === '/api/account') return route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ ok: false }) });
+          if (url.pathname.startsWith('/api/')) return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, items: [], shares: [] }) });
+          return route.continue();
+        });
+        const page = await ctx.newPage();
+        try {
+          await page.goto(`${base}/v41/#visit/${SHARE_2243}/book`, { waitUntil: 'domcontentloaded' });
+          await page.waitForFunction(() => { const f = document.querySelector('#view'); const w = f && !f.hidden ? f.contentWindow : null; return !!w?.__TRACK59__ && f.contentDocument.querySelector('.moment'); }, null, { timeout: 60000 });
+          const frame = page.frames().find((f) => /track59-sketchbook/.test(f.url()));
+          await frame.waitForFunction(() => window.__TRACK59__.getState().machineState === 'IDLE');
+          await page.waitForTimeout(600);
+          // #2243: 막대가 보이는 동안은 자리 잡기(안전 여백 적용)까지 기다린다 — 첫 그림 직후에는 막대가 늦게 뜬다.
+          try {
+            await page.waitForFunction(() => {
+              if (document.fullscreenElement) return true;
+              const f = document.querySelector('#view:not([hidden])');
+              const bar = document.querySelector('.visit-tree-save-actions');
+              return !!(bar && !bar.hidden && bar.getClientRects().length && (parseFloat(getComputedStyle(f).paddingBottom) || 0) > 0);
+            }, null, { timeout: 15000 });
+          } catch { /* 자리가 잡히지 않으면 아래 겹침 단정이 수치로 실패한다 */ }
+          for (const view of ['single', 'double']) {
+            if (view === 'double') {
+              await frame.evaluate(() => document.getElementById('doubleViewBtn').click());
+              await frame.waitForFunction(() => window.__TRACK59__.getState().machineState === 'IDLE');
+              await page.waitForTimeout(600);
+            }
+            const m = await measure2243(page, true);
+            if (m.covered) {
+              // 390 세로 2장은 휴대폰 펼침 전체화면이다 — 막대가 책 아래에 덮여 보이지 않으므로 겹침이 없다(#2243 정함: 보이지 않을 때는 자리 그대로).
+              assert.equal(m.covered, true, key + ' ' + view + ' 2장 전체화면 덮임(막대 보이지 않음)');
+            } else {
+              assert.equal(m.barVisible, true, key + ' ' + view + ' 담기 막대가 보인다');
+              // #2243 장치: 막대가 보이는 동안 화면 iframe의 실제 바닥(안전 여백)은 막대 윗변까지다 —
+              // 프레임 안 어떤 줄도 막대 영역까지 내려올 수 없다(되돌리면 이 계약이 깨진다).
+              assert.ok(m.contentBottom <= m.barTop + 1, key + ' ' + view + ' 프레임 바닥 ' + m.contentBottom + ' ≤ 막대 윗변 ' + m.barTop);
+              assert.equal(m.ovPill, 0, key + ' ' + view + ' 막대×쪽 넘김 줄 겹침 0');
+              assert.equal(m.ovNext, 0, key + ' ' + view + ' 막대×→ 단추 겹침 0');
+              assert.equal(m.ovLabel, 0, key + ' ' + view + ' 막대×쪽 번호 겹침 0');
+              assert.equal(m.ovWhy, 0, key + ' ' + view + ' 막대×한마디 줄 겹침 0');
+            }
+            // → 단추를 눌러 쪽이 넘어간다(390 세로 2장은 전체화면 덮임이라 세로에서 →가 화면 밖이라 제외한다).
+            if (!(width === 390 && view === 'double')) {
+              const before = await frame.evaluate(() => window.__TRACK59__.getState().page);
+              await frame.evaluate(() => document.getElementById('nextBtn').click());
+              await frame.waitForFunction((p) => window.__TRACK59__.getState().page !== p && window.__TRACK59__.getState().machineState === 'IDLE', before, { timeout: 10000 });
+              assert.equal(await frame.evaluate(() => window.__TRACK59__.getState().page), before + 1, key + ' ' + view + ' → 한 쪽');
+              await frame.evaluate(() => document.getElementById('prevBtn').click());
+              await frame.waitForFunction((p) => window.__TRACK59__.getState().page === p && window.__TRACK59__.getState().machineState === 'IDLE', before, { timeout: 10000 });
+            }
+            if (view === 'double') {
+              await frame.evaluate(() => { document.exitFullscreen?.().catch(() => {}); });
+              await frame.evaluate(() => document.getElementById('singleViewBtn').click());
+              await frame.waitForFunction(() => window.__TRACK59__.getState().machineState === 'IDLE');
+              await page.waitForTimeout(400);
+            }
+          }
+        } finally { await ctx.close(); }
+      }
+    }
+    // 내 책: 담기 막대가 없으므로 자리는 그대로다 — 안전 여백에 막대가 더해지지 않는다.
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    await ctx.addInitScript(() => { localStorage.setItem('lt41.theme', 'night'); localStorage.setItem('lt41-book-view', 'double'); });
+    const page = await ctx.newPage();
+    try {
+      await page.goto(`${base}/v41/#book`, { waitUntil: 'load' });
+      const frame = await (async () => { for (let i = 0; i < 80; i++) { const f = page.frames().find((fr) => /track59-sketchbook/.test(fr.url())); if (f) return f; await page.waitForTimeout(250); } return null; })();
+      assert.ok(frame, '내 책 프레임이 열린다');
+      await frame.waitForFunction(() => window.__TRACK59__?.getState().machineState === 'IDLE');
+      await page.waitForTimeout(600);
+      const own = await page.evaluate(() => ({
+        safeBottom: document.documentElement.style.getPropertyValue('--lt-safe-bottom'),
+        bar: !!document.querySelector('.visit-tree-save-actions'),
+        pill: (() => { const f = document.querySelector('#view:not([hidden])'); const r = f.contentDocument.querySelector('.nav-pill').getBoundingClientRect(); const fr = f.getBoundingClientRect(); return { x: +(fr.left + r.left).toFixed(1), y: +(fr.top + r.top).toFixed(1), w: +r.width.toFixed(1), h: +r.height.toFixed(1) }; })()
+      }));
+      assert.equal(own.bar, false, '내 책에는 담기 막대가 없다');
+      assert.equal(own.safeBottom, '0px', '내 책은 안전 여백이 그대로다');
+      console.log('#2243 내 책 쪽 넘김 줄', JSON.stringify(own.pill));
+    } finally { await ctx.close(); }
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    await new Promise((ok) => server.close(ok));
+  }
+});
