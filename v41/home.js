@@ -171,7 +171,7 @@ function connectedButton(direction,moment,branchCount,model){
   }else image.src=moment.image;
  }else thumb.textContent=model.initial;
  const copy=document.createElement('span');copy.className='media-connected-copy';
- const title=document.createElement('span');title.className='media-connected-title';title.textContent=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main||moment.title||'제목 없는 순간';copy.append(title);
+ const title=document.createElement('span');title.className='media-connected-title';title.textContent=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main;copy.append(title);
  if(direction==='next'&&branchCount>1){const branch=document.createElement('span');branch.className='media-connected-branch';branch.textContent=`갈림길 ${branchCount}`;copy.append(branch);}
  button.append(thumb,copy);return button;
 }
@@ -218,7 +218,7 @@ function closeHomeViewer(){
 function paintHomeViewer(moment){
  cancelAnimationFrame(viewerFocusFrame);viewerFocusFrame=0;
  const videoId=youtubeIdFrom(moment.url||''),sequence=++viewerSequence;viewerSignal.abort();viewerSignal=new AbortController();viewerMoment=moment;closeMoreMenu();
- const mainTitle=titleView(moment,readTitleDisplay(parent.LT41)).main;
+ const mainTitle=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main;
  vEl('mediaTitleHome').textContent=mainTitle||(videoId?fallbackVideoTitle:'간직한 순간');
  if(videoId&&!mainTitle)fetchVideoMetadata(videoId).then(meta=>{if(sequence===viewerSequence&&viewer.classList.contains('open')&&meta?.title)vEl('mediaTitleHome').textContent=meta.title;}).catch(()=>{});
  vEl('mediaMetaHome').textContent=[viewerDate(moment),moment.emotion||''].filter(Boolean).join(' · ');
@@ -230,7 +230,7 @@ function paintHomeViewer(moment){
  img.hidden=!moment.image;memo.hidden=!!videoId||!!moment.image;
  setThumbnailCandidates(img,[]);
  if(moment.image){
-  img.alt=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main||moment.title||'';
+  img.alt=momentHeadTitle(moment,readTitleDisplay(parent.LT41)).main;
   if(videoId){
    img.referrerPolicy='no-referrer';
    const candidates=moment.thumbCandidates||thumbnailCandidates(moment);

@@ -164,13 +164,14 @@ test('②③④ 지도 화면: 이름표·썸네일·묶음 판·두 보기 판 
         const vis = await page.evaluate(() => {
           const show = s => { const el = document.querySelector(s); if (!el) return false; const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden' && el.getBoundingClientRect().width > 1; };
           const ribBtns = [...document.querySelectorAll('#mobileRibbon button')].map(b => b.textContent.trim());
-          return { legend: show('.legend'), ribbon: show('.mobile-ribbon'), controls: show('.controls'), minus: !!document.querySelector('#mobileRibbon button[aria-label="지도 축소(−)"]'), plus: !!document.querySelector('#mobileRibbon button[aria-label="지도 확대(＋)"]'), reset: ribBtns[ribBtns.length - 1] };
+          return { legend: show('.legend'), ribbon: show('.mobile-ribbon'), controls: show('.controls'), minus: !!document.getElementById('zoomOut'), plus: !!document.getElementById('zoomIn'), reset: ribBtns[ribBtns.length - 1] };
         });
         if (view === 'time') assert.ok(!vis.legend && vis.ribbon && !vis.controls, `${view}: 시간 순은 범례 없이 단추 줄이 보인다`);
         else assert.ok(vis.legend && vis.ribbon && !vis.controls, `${view}: 묶음 판과 단추 줄이 같이 보이고 큰 탐색 판은 숨는다`);
         assert.ok(vis.minus && vis.plus, `${view}: [−][＋] 단추`);
         const rows = await page.evaluate(() => [...document.querySelectorAll('#mobileRibbon button')].map(b => b.textContent.trim()));
-        assert.equal(vis.reset, '전체 맞춤', `${view}: 마지막 단추 문구(390과 같은 줄) — 실제 렌더링값 ${JSON.stringify(rows)}`);
+        // #2241: 전체 맞춤은 위 도구 줄의 ⤢ 한 곳이 맡는다 — 아래 줄에는 묶음 단추만 있다.
+        assert.ok(!rows.includes('전체 맞춤') && vis.reset !== '전체 맞춤', `${view}: 아래 줄에 전체 맞춤이 없다 — 실제 렌더링값 ${JSON.stringify(rows)}`);
       }
     } finally { await ctx.close(); await browser.close(); }
 
@@ -335,7 +336,8 @@ test('#1794 짧은 화면에서 지도 도구 줄이 노드 영역을 덮지 않
           };
         });
         assert.ok(m.bottom <= m.frameH * 0.5, `${tag}: 도구 줄이 노드 영역 위에 ${JSON.stringify(m)}`);
-        assert.ok(m.buttons.length >= 4, `${tag}: 도구 줄 단추가 보임 ${JSON.stringify(m)}`);
+        // #2241: 첫 순간 보기·−·＋(셋)는 위 도구 줄로 옮겨 이 줄에는 묶음·전체 맞춤만 남는다(4 → 1).
+        assert.ok(m.buttons.length >= 1, `${tag}: 도구 줄 단추가 보임 ${JSON.stringify(m)}`);
         assert.ok(m.buttons.every(b => b.w >= 44 && b.h >= 44), `${tag}: 도구 줄 누름 영역 44px 이상 ${JSON.stringify(m)}`);
       } finally { await ctx.close(); }
     }

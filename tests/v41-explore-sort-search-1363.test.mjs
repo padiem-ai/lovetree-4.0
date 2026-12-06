@@ -50,7 +50,7 @@ test('#1363 정렬 직접 메뉴·검색 입력·#1361 안내 위치 — 390·14
     });
     assert.equal(initial.overflow,0,width+'/'+theme+' 가로 넘침 0');
     // #1893: 트리 목록은 44px, 영상 위 조작 줄은 48px를 유지한다.
-    assert.equal(initial.row.h,44,width+'/'+theme+' 윗줄 높이 44');
+    assert.equal(initial.row.h,48,width+'/'+theme+' 윗줄 높이 48');
     assert.equal(initial.tab.h,44,width+'/'+theme+' 트리 단추 높이 44');
     assert.equal(initial.input.h,44,width+'/'+theme+' 찾기 칸 높이 44');
     assert.equal(initial.sort.h,44,width+'/'+theme+' 최신순 높이 44');

@@ -69,7 +69,7 @@ export function momentHeadTitle(moment, titleDisplay = 'both') {
   const memo = text(moment?.note);
   if (view.main) return { main: view.main, sub: view.sub, memoAsMain: false };
   if (memo) return { main: memo, sub: '', memoAsMain: true };
-  return { main: '', sub: '', memoAsMain: false };
+  return { main: '이름 없는 순간', sub: '', memoAsMain: false };
 }
 
 /**

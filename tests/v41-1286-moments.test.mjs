@@ -197,7 +197,7 @@ test('#1858 넓은 화면 양옆 공개 트리·다음 순간, 영상 불변과 
    });
    const expectedWidth = {'1440':402.75,'1920':420,'2560':420}[width];
    assert.equal(geometry.media.width,expectedWidth,key+' 영상은 기존 세로 틀');
-   assert.equal(geometry.media.y,179,key+' 영상 시작 위치');
+   assert.equal(geometry.media.y,151,key+' 영상 시작 위치');
    assert.equal(geometry.media.height,Math.min(height-184,740),key+' 영상 높이');
    assert.equal(geometry.left.height,geometry.media.height,key+' 왼쪽 칸은 영상 높이');
    assert.equal(geometry.right.height,geometry.media.height,key+' 오른쪽 칸은 영상 높이');

@@ -314,7 +314,7 @@ html[data-v41-screen=book] .tools .ui-btn::after,html[data-v41-screen=board] hea
 .settings-choice button{min-width:44px;min-height:44px;padding:0 12px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:rgba(255,255,255,.04);color:var(--lt-pearl);font-size:13px}
 /* #1942 9번(CTO 확정 나안): 값을 고르는 곳(설정·트리 관리 표지·공개·트리 고르기)의 고른 것은 '진주 채움 알약' 한 규칙이다.
    화면을 옮기는 탭은 '금테 한 줄'(머리줄 탭·둘러보기 탭) — 두 벌만 쓴다. */
-.settings-choice button[aria-checked="true"],.settings-choice button[aria-pressed="true"],#tree-cover-method .cover-method-option:has(input:checked),.lt-toolbar-picker .tree-item[aria-checked=true],.lt-toolbar-picker[data-lt-opened-by=mouse] .tree-item[aria-checked=true]:focus-visible:not(:hover){background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary);border-radius:var(--lt-r-pill)}
+.settings-choice button[aria-checked="true"],.settings-choice button[aria-pressed="true"],#tree-cover-method .cover-method-option:has(input:checked){background:var(--lt-primary);color:var(--lt-primary-ink);border-color:var(--lt-primary);border-radius:var(--lt-r-pill)}
 /* 이슈 465 2: 움직임 켬/끔 스위치(role=switch) — 상태 글자가 보이는 한 칸. */
 
 #tree-cover-moment-box{margin:12px 0 0}
@@ -528,13 +528,20 @@ nav .tree-frame{scroll-snap-align:center}
 /* #1028 데스크탑: 메뉴 전체 대신 트리 목록 칸만 스크롤한다. 줄 7개(52px+3px 간격)=382px가 기본이고,
    화면이 작으면 머리줄·동작 칸 자리를 뺀 만큼만 목록에 쓴다. 아래 동작 칸은 늘 메뉴 안에 고정된다. */
 /* #1028·#1079: 모든 폭에서 목록만 스크롤하고 동작 칸은 고정 — 줄 7개(52px+3px)=382px가 기본. */
-.tree-list{display:grid;gap:3px;min-height:0;max-height:min(382px,calc(100dvh - 470px));overflow-y:auto;overscroll-behavior:contain}
+.tree-list{display:grid;gap:3px;min-height:0;max-height:min(382px,calc(100dvh - 470px));overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--lt-gold-line) transparent}
+.tree-list::-webkit-scrollbar{width:6px}
+.tree-list::-webkit-scrollbar-thumb{background:var(--lt-gold-line);border-radius:3px}
+.tree-list::-webkit-scrollbar-track{background:transparent}
 .tree-search input{width:100%;min-height:44px;padding:8px 12px;border:1px solid var(--lt-line);border-radius:10px;background:rgba(255,255,255,.04);color:var(--lt-pearl);font:inherit;font-size:13px}
 @media(min-width:701px){
  .tree-popover{max-height:none;overflow:visible}
 }
-.tree-item{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:5px 7px;border:0;border-radius:10px;background:none;color:var(--lt-pearl);text-align:left;font-size:13px}
-.tree-item:hover,.tree-item:focus-visible{background:rgba(255,255,255,.07)}
+.tree-item{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:5px 7px 5px 9px;border:0;border-radius:10px;background:none;color:var(--lt-pearl);text-align:left;font-size:13px}
+.tree-item:hover,.tree-item:focus-visible{background:rgba(255,255,255,.05)}
+/* #2234: 고른 줄은 살짝 밝은 바탕 + 왼쪽 테마색 세로줄 + 오른쪽 ✓. 올린 줄은 그보다 옅어 둘을 구분한다. */
+.tree-popover .tree-item[aria-checked="true"]{background:rgba(255,255,255,.10)}
+.tree-popover .tree-item[aria-checked="true"]:hover,.tree-popover .tree-item[aria-checked="true"]:focus-visible{background:rgba(255,255,255,.10)}
+.tree-item[aria-checked="true"]::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--lt-role-accent-bg)}
 /* 계정 메뉴와 같은 규칙: 목록 판은 한 색, 항목 바탕은 투명, 강조는 hover·초점과 지금 트리의 ✓뿐이다. */
 .tree-item[aria-checked="true"]{background:none;box-shadow:none}
 .tree-item[aria-checked="true"] .tree-check{color:var(--lt-gold)}
@@ -543,6 +550,7 @@ nav .tree-frame{scroll-snap-align:center}
 .tree-popover button:focus:not(:focus-visible){outline:0;box-shadow:none}
 .tree-cover{width:36px;height:46px;flex:0 0 auto;border-radius:6px;border:1px solid var(--lt-line);overflow:hidden;background-color:var(--lt-cover-1);box-shadow:inset 8px 0 0 rgba(0,0,0,.13);display:block}
 .tree-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.tree-cover.tree-cover-new{display:flex;align-items:center;justify-content:center;border-style:dashed;background:none;box-shadow:none;color:var(--lt-muted);font-size:18px}
 .tree-cover[data-cover-design="texture-1"]{background:linear-gradient(180deg,var(--lt-stage-2),rgba(255,230,166,.34))}
 .tree-cover[data-cover-design="texture-2"]{background:linear-gradient(90deg,var(--lt-stage-2),rgba(255,230,166,.3))}
 .tree-cover[data-cover-design="texture-3"]{background:repeating-linear-gradient(0deg,var(--lt-line) 0 1px,transparent 1px 7px),repeating-linear-gradient(90deg,var(--lt-line) 0 1px,transparent 1px 7px),var(--lt-paper)}
@@ -552,7 +560,16 @@ nav .tree-frame{scroll-snap-align:center}
 .tree-name{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .tree-count{font-size:12px;color:var(--lt-muted);white-space:nowrap}
 .tree-check{color:var(--lt-gold);font-weight:800}
-.tree-foot{display:grid;gap:3px;margin-top:4px;padding-top:4px;border-top:1px solid var(--lt-line)}
+.tree-foot{display:block;margin-top:4px;padding-top:6px;border-top:1px solid var(--lt-line)}
+.tree-foot-heading{margin:2px 9px 6px;font-size:12px;color:var(--lt-pearl);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tree-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0 0 6px}
+.tree-actions button{display:flex;align-items:center;justify-content:flex-start;gap:6px;min-height:44px;padding:0 9px;border:1px solid var(--lt-line);border-radius:10px;background:none;color:var(--lt-pearl);font-size:13px;text-align:left}
+.tree-actions button:hover,.tree-actions button:focus-visible{background:rgba(255,255,255,.05)}
+.tree-action-icon{flex:none;font-size:15px;line-height:1}
+.tree-views-links{display:flex;align-items:center;justify-content:center;gap:4px}
+.tree-views-links button{min-height:44px;padding:0 8px;border:0;border-radius:10px;background:none;color:var(--lt-pearl);font-size:13px}
+.tree-views-links button:hover,.tree-views-links button:focus-visible{background:rgba(255,255,255,.05)}
+.tree-views-sep{color:var(--lt-muted);font-size:12px;line-height:1}
 /* #1285 6번: 묶음 구분선과 위험 동작 표시 — 기존 토큰만 쓴다. */
 .tree-group-divider{height:1px;margin:0 9px;background:var(--lt-line)}
 .tree-foot .tree-danger .tree-name{color:var(--lt-rose-label)}
@@ -967,8 +984,6 @@ html[data-lt-theme=garden] .myposts-status[data-status=reviewing]{color:var(--lt
 body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 /* #1942: 둘러보기 탭은 전용 스타일을 받기 전부터 머리줄 탭과 같은 색과 테두리를 쓴다. */
 .community-tabs button{min-width:88px;min-height:44px;padding:0 18px;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);font:inherit;font-size:14px;cursor:pointer}
-#community-panel:has(#community-tab-trees) .community-tabs button[role=tab][aria-selected="true"]{border-color:var(--lt-gold);background:transparent;color:var(--lt-gold);box-shadow:none;font-weight:600}
-#community-panel:has(#community-tab-trees) .community-tabs button[role=tab]:not([aria-selected="true"]){border-color:transparent;color:var(--lt-role-text-faint)}
 #community-panel .community-group-rail{position:relative;max-width:1500px;margin:0 auto 16px;overflow:hidden}
 #community-panel .community-group-rail::after{content:"";position:absolute;inset:0 0 0 auto;width:34px;background:linear-gradient(90deg,transparent,var(--lt-stage));pointer-events:none}
 #community-panel .community-results{max-width:1500px;margin:0 auto}
@@ -1309,7 +1324,7 @@ body[data-record-source=share][data-fab-lift=book].lt-book-lightbox-open #toast[
 
 /* #1367: shared picker is anchored to the active screen, not the top navigation. */
 .app-header .tree-slot:has(>#record-menu[hidden]){display:none}
-body>.tree-popover.lt-toolbar-picker{position:fixed;top:var(--lt-picker-top);left:clamp(8px,var(--lt-picker-left),calc(100vw - 370px));right:auto;width:min(354px,calc(100vw - 16px));min-width:0;max-height:min(85dvh,750px);overflow:hidden;z-index:220;display:flex;flex-direction:column;gap:4px;background:var(--lt-role-bg);color:var(--lt-role-text-strong);border:1px solid var(--lt-role-border);border-radius:var(--lt-r-card)}
+body>.tree-popover.lt-toolbar-picker{position:fixed;top:var(--lt-picker-top);left:clamp(8px,var(--lt-picker-left),calc(100vw - 370px));right:auto;width:min(354px,calc(100vw - 16px));min-width:0;max-height:min(85dvh,750px,calc(100dvh - var(--lt-picker-top,60px) - 12px));overflow:hidden;z-index:220;display:flex;flex-direction:column;gap:4px;background:var(--lt-role-bg);color:var(--lt-role-text-strong);border:1px solid var(--lt-role-border);border-radius:var(--lt-r-card)}
 body>.tree-popover.lt-toolbar-picker[hidden]{display:none}
 .lt-toolbar-picker .lt-tree-picker-heading{display:flex;justify-content:space-between;align-items:center;padding:4px 8px}
 .lt-toolbar-picker .lt-tree-picker-heading button{min-width:44px;min-height:44px;background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill)}
@@ -1317,23 +1332,22 @@ body>.tree-popover.lt-toolbar-picker[hidden]{display:none}
 .lt-toolbar-picker .tree-list{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;align-content:start;grid-auto-rows:min-content;grid-template-columns:minmax(0,1fr)}
 .lt-toolbar-picker .tree-item{min-width:0}
 .lt-toolbar-picker .tree-item .tree-count,.lt-toolbar-picker .tree-item .tree-check{flex:none}
-.lt-toolbar-picker .tree-foot{flex:0 0 auto;overflow:auto;max-height:32dvh}
-.lt-toolbar-picker .tree-item{color:var(--lt-role-text-strong);background:var(--lt-role-bg)}
+.lt-toolbar-picker .tree-foot{flex:0 0 auto;overflow:visible;max-height:none}
+.lt-toolbar-picker .tree-item{color:var(--lt-role-text-strong);background:none}
 .lt-toolbar-picker .tree-item[aria-checked=true] .tree-name,.lt-toolbar-picker .tree-item[aria-checked=true] .tree-count{color:inherit}
 /* #1941: 고른 줄은 채운 바탕(추가색)이라 체크·표지 글자도 고른 줄 글자색을 따른다(밤 1.59·1.73, 정원 1.00·2.05였다). */
 .lt-toolbar-picker .tree-item[aria-checked=true] .tree-check,.lt-toolbar-picker .tree-item[aria-checked=true] .tree-cover-letter{color:inherit}
 /* #1495: 마우스로 연 목록의 초점 바탕 없애기(.tree-popover[data-lt-opened-by=mouse])가 지금 트리 강조까지 없애지 않게 하는 규칙은 위 #1942 진주 채움 공통 규칙에 들어 있다. */
-.lt-toolbar-picker .tree-item:is(:hover,:focus-visible),.lt-toolbar-picker .tree-foot button:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+.lt-toolbar-picker .tree-item:is(:hover,:focus-visible),.lt-toolbar-picker .tree-foot button:is(:hover,:focus-visible){background:rgba(255,255,255,.05)}
 .lt-toolbar-picker .tree-foot button{color:var(--lt-role-text-strong)}
 .lt-toolbar-picker .tree-search input{color:var(--lt-role-text-strong);background:var(--lt-role-bg);border-color:var(--lt-role-border)}
 @media(max-width:900px){
- body>.tree-popover.lt-toolbar-picker{top:calc(var(--lt-panel-top,64px) + 8px);left:0;right:0;bottom:0;width:100%;max-height:none;border-radius:var(--lt-r-card) var(--lt-r-card) 0 0}
- .lt-toolbar-picker .tree-foot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:28dvh}
- .lt-toolbar-picker .tree-group-divider{grid-column:1/-1}
+ body>.tree-popover.lt-toolbar-picker{top:calc(var(--lt-panel-top,64px) + 8px);left:0;right:0;bottom:auto;width:100%;height:auto;max-height:calc(100dvh - var(--lt-panel-top,64px) - 16px - env(safe-area-inset-bottom));border-radius:var(--lt-r-card)}
+ .lt-toolbar-picker .tree-foot{display:block;max-height:none;overflow:visible}
 }
 /* #1525: 세로 화면에서는 아래 ＋ 단추 위에, 가로 화면에서는 머리줄 아래에 창을 가둔다. */
-@media(max-width:900px) and (orientation:portrait){body>.tree-popover.lt-toolbar-picker{bottom:calc(116px + env(safe-area-inset-bottom))}}
-@media(max-width:900px) and (orientation:landscape){body>.tree-popover.lt-toolbar-picker{left:8px;right:8px;bottom:8px;width:auto}}
+@media(max-width:900px) and (orientation:portrait){body>.tree-popover.lt-toolbar-picker{max-height:calc(100dvh - var(--lt-panel-top,64px) - 124px - env(safe-area-inset-bottom))}}
+@media(max-width:900px) and (orientation:landscape){body>.tree-popover.lt-toolbar-picker{left:8px;right:8px;width:auto}}
 @media(min-width:601px) and (max-width:900px){.lt-toolbar-picker .tree-foot{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 /* #1447: 머리줄 간격 세 가지(바깥 여백·묶음 사이·항목 사이)를 변수 하나씩으로 맞춘다. */
@@ -1855,3 +1869,8 @@ dialog[data-lt-panel=card][data-lt-news-overlay]::backdrop{background:var(--lt-d
 .visit-tree-save-footer{display:flex;justify-content:flex-end;margin-top:12px}
 .visit-tree-save-open{display:inline-flex;align-items:center;text-decoration:none;margin-top:8px}
 @media(max-width:780px){.visit-tree-save-actions{position:fixed;right:8px;bottom:calc(12px + env(safe-area-inset-bottom));padding:4px;border-radius:12px;background:var(--lt-bg,#17151c);box-shadow:0 4px 16px #0008;z-index:55}.visit-tree-save-button{font-size:12px;padding:6px 8px}.visit-tree-save-dialog{max-height:86dvh;padding:14px}.visit-tree-save-actions .visit-tree-save-button:first-child{width:73px}.visit-tree-save-actions .visit-tree-save-button:last-child{width:86.5px}}
+
+/* #2234: 고른 줄 강조는 뒤에 오는 마우스 초점 규칙보다 세게 — 살짝 밝은 바탕 + 왼쪽 세로줄 + ✓. */
+body .tree-popover .tree-item[aria-checked="true"],
+body .tree-popover .tree-item[aria-checked="true"]:hover,
+body .tree-popover .tree-item[aria-checked="true"]:focus-visible{background:rgba(255,255,255,.10);box-shadow:none}

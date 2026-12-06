@@ -612,7 +612,7 @@ test('상단 메뉴 261119: 트리 단추 폭·⌄ 자리·목록 규칙·메뉴
           openedBy: pop.dataset.ltOpenedBy,
           firstOutline: first ? (first.outlineStyle === 'none' || first.outlineColor === 'rgba(0, 0, 0, 0)' ? '0px' : first.outlineWidth) : null,
           popoverBg: cs.backgroundColor,
-          foot: [...pop.querySelectorAll('.tree-foot button')].map((b) => b.textContent.trim()),
+          foot: [...pop.querySelectorAll('.tree-foot button')].map((b) => { const c = b.cloneNode(true); c.querySelector('.tree-action-icon')?.remove(); return c.textContent.trim(); }),
           checked, plain,
           checkMarks: items.filter((b) => b.querySelector('.tree-check')).length
         };
@@ -620,10 +620,57 @@ test('상단 메뉴 261119: 트리 단추 폭·⌄ 자리·목록 규칙·메뉴
       assert.equal(list.openedBy, 'mouse', '마우스로 열면 opened-by=mouse');
       assert.equal(list.firstOutline, '0px', `${width}: 마우스로 연 목록 첫 항목에 초점 테두리 없음`);
       assert.ok(!/rgba\(0, 0, 0, 0\)/.test(list.popoverBg), `${width}: 목록 판은 한 색으로 칠한다(${list.popoverBg})`);
-      assert.deepEqual(list.foot.slice(0, 4), ['＋ 새 트리', '이 트리 관리 (이름·표지)', '이 트리 공유', '꼬리표 정리'], `${width}: 목록 아래 메뉴 순서`);
-      assert.ok(list.checked.every((c) => c.bg !== 'rgba(0, 0, 0, 0)' && c.shadow === 'none'), `${width}: 지금 트리는 ✓ 하나로만 강조 — ${JSON.stringify(list.checked)}`);
-      assert.ok(list.plain.every((bg) => bg !== 'rgba(0, 0, 0, 0)'), `${width}: 평상시 항목 바탕 투명 — ${JSON.stringify(list.plain)}`);
+      // #2234: 아래는 작은 제목 + '이 트리에서' 4칸 + 모두 보기 한 줄. 새 트리는 목록 맨 끝 줄로 옮겼다.
+      assert.deepEqual(list.foot.slice(0, 3), ['이름·표지 바꾸기', '공유하기', '꼬리표 정리'], `${width}: 이 트리에서 칸 순서`);
+      assert.match(list.foot[3] || '', /^순간 정리( \(\d+\))?$/, `${width}: 순간 정리 숫자 꼴 — ${JSON.stringify(list.foot)}`);
+      assert.deepEqual(list.foot.slice(4), ['서재', '내 모든 순간'], `${width}: 모두 보기 링크 둘`);
+      assert.ok(list.checked.every((c) => c.bg !== 'rgba(0, 0, 0, 0)' && c.shadow === 'none'), `${width}: 지금 트리는 옅은 바탕 + ✓ — ${JSON.stringify(list.checked)}`);
+      assert.ok(list.plain.every((bg) => bg === 'rgba(0, 0, 0, 0)'), `${width}: 평상시 항목 바탕 투명 — ${JSON.stringify(list.plain)}`);
       assert.equal(list.checkMarks, 1, `${width}: ✓는 지금 트리 하나`);
+      // #2234: 숫자는 모두 'N개', 새 트리는 목록 맨 끝, 4칸 2×2, 모두 보기 둘, 예전 줄 문구 없음, 창은 화면 안.
+      const extra = await page.evaluate(() => {
+        const pop = document.getElementById('tree-popover');
+        const counts = [...pop.querySelectorAll('.tree-list [data-tree-id] .tree-count')].map((el) => el.textContent.trim());
+        const rows = [...pop.querySelectorAll('.tree-list > *')];
+        const last = rows.at(-1);
+        const actions = [...pop.querySelectorAll('.tree-actions button')];
+        const rects = actions.map((b) => b.getBoundingClientRect());
+        const twoByTwo = actions.length === 4 && Math.abs(rects[0].width - rects[1].width) <= 1 && Math.abs(rects[2].width - rects[3].width) <= 1 && Math.abs(rects[0].height - rects[2].height) <= 1 && Math.abs(rects[0].top - rects[1].top) <= 1 && rects[0].top < rects[2].top;
+        const text = pop.textContent;
+        const pr = pop.getBoundingClientRect();
+        return {
+          counts, twoByTwo,
+          newRowLast: !!last && last.getAttribute('data-tree-action') === 'new' && /＋/.test(last.textContent || ''),
+          heading: (pop.querySelector('.tree-foot-heading')?.textContent || '').trim(),
+          views: [...pop.querySelectorAll('.tree-views-links button')].map((b) => b.textContent.trim()),
+          oldTexts: ['개의 순간', '정리하기', '서재 전체 보기', '내 순간 전체 보기', '이 트리 관리', '이 트리 공유'].filter((t) => text.includes(t)),
+          inScreen: pr.top >= 0 && pr.bottom <= innerHeight
+        };
+      });
+      assert.ok(extra.counts.length > 0 && extra.counts.every((t) => /^[0-9]+개$/.test(t)), `${width}: 숫자 말투 N개 — ${JSON.stringify(extra.counts)}`);
+      assert.ok(extra.newRowLast, `${width}: 새 트리는 목록 맨 끝 줄(점선 ＋)`);
+      assert.ok(extra.twoByTwo, `${width}: 이 트리에서 4칸 2×2 같은 크기`);
+      assert.match(extra.heading, /에서$/, `${width}: 작은 제목 …에서`);
+      assert.deepEqual(extra.views, ['서재', '내 모든 순간'], `${width}: 모두 보기 링크 둘`);
+      assert.deepEqual(extra.oldTexts, [], `${width}: 예전 줄 문구 없음 ${JSON.stringify(extra.oldTexts)}`);
+      assert.ok(extra.inScreen, `${width}: 창이 화면 안 ${JSON.stringify(extra.inScreen)}`);
+      if (width === 1440) {
+        // 각 칸이 예전 기능을 연다(관리·공유·꼬리표·정리).
+        const dialogs = { manage: '#tree-manager', share: '#share-panel', tags: '#tag-panel', cleanup: '#cleanup-panel' };
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(150);
+        const closedAfter = [];
+        for (const action of ['manage', 'share', 'tags', 'cleanup']) {
+          await clickToolbarTreeChoice(page);
+          await page.waitForSelector('#tree-popover:not([hidden])', { timeout: 8000 });
+          await page.locator(`#tree-popover [data-tree-action="${action}"]`).click();
+          await page.waitForSelector(dialogs[action] + '[open]', { timeout: 8000 });
+          closedAfter.push(await page.evaluate(() => document.getElementById('tree-popover').hidden));
+          await page.evaluate(() => { for (const id of ['tree-manager', 'share-panel', 'tag-panel', 'cleanup-panel']) { const el = document.getElementById(id); if (el?.open) el.close(); } });
+          await page.waitForTimeout(120);
+        }
+        assert.ok(closedAfter.every(Boolean), `1440: 칸을 누르면 목록이 닫힌다 ${JSON.stringify(closedAfter)}`);
+      }
       await ctx.close();
     }
   } finally { await browser.close(); await new Promise((ok) => server.close(ok)); }
@@ -873,6 +920,63 @@ test('1028 실행: 트리 목록만 스크롤하고 동작 칸은 고정이며 �
   } finally { await browser.close(); await new Promise((ok) => server.close(ok)); }
 });
 
+
+// #2234: 창 높이는 목록 길이를 따른다. 짧은 목록은 창도 짧고(목록 끝과 4칸 사이 빈 칸 24px 이하), 긴 목록은 화면 안에서 목록만 스크롤한다.
+test('2234 트리 고르기 창: 짧으면 내용 높이, 길면 화면 안에서 목록만 스크롤(390·1440 × 밤·정원)', { skip: skip || !REQUIRE970 ? skip || 'LT_970_REQUIRE=1 일 때 실행' : false, timeout: 300000 }, async () => {
+  const server = await serve();
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      for (const theme of ['night', 'garden']) {
+        for (const count of [2, 12]) {
+          const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+          await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+          await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+          const trees = Array.from({ length: count }, (_, i) => tree(i + 1));
+          const state = { version: 1, trees, prefs: {} };
+          await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-18T09:00:00.000Z' }) }));
+          const page = await ctx.newPage();
+          const current = trees.at(-1);
+          await page.goto(`${origin}/v41/?account=1#my/board?tree=${current.id}&moment=${current.moments[0].id}`, { waitUntil: 'load', timeout: 60000 });
+          await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+          await page.waitForTimeout(600);
+          await clickToolbarTreeChoice(page);
+          await page.waitForFunction(() => !document.getElementById('tree-popover')?.hidden, null, { timeout: 10000 });
+          const m = await page.evaluate(() => {
+            const pop = document.getElementById('tree-popover');
+            const list = pop.querySelector('.tree-list');
+            const foot = pop.querySelector('.tree-foot');
+            const rows = [...list.children];
+            const pr = pop.getBoundingClientRect(), lr = list.getBoundingClientRect(), fr = foot.getBoundingClientRect();
+            const lastRow = rows.at(-1).getBoundingClientRect();
+            return {
+              vh: innerHeight,
+              popTop: Math.round(pr.top), popBottom: Math.round(pr.bottom),
+              listOver: list.scrollHeight - list.clientHeight,
+              gapToFoot: Math.round(fr.top - lastRow.bottom),
+              footToBottom: Math.round(pr.bottom - fr.bottom),
+              footInPop: fr.bottom <= pr.bottom + 1,
+              listBottomVsFoot: Math.round(fr.top - lr.bottom)
+            };
+          });
+          const tag = `${width}/${theme}/${count}`;
+          assert.ok(m.popTop >= 0 && m.popBottom <= m.vh, `${tag}: 창이 화면 안(${m.popTop}~${m.popBottom}/${m.vh})`);
+          assert.ok(m.footInPop, `${tag}: 4칸·링크 줄이 창 안에 있다`);
+          if (count === 2) {
+            assert.ok(m.gapToFoot <= 24, `${tag}: 목록 끝과 4칸 사이 빈 칸 ${m.gapToFoot}px(24px 이하)`);
+            assert.ok(m.footToBottom <= 24, `${tag}: 4칸 아래 빈 칸 ${m.footToBottom}px(24px 이하)`);
+            assert.equal(m.listOver, 0, `${tag}: 짧은 목록은 스크롤 없음`);
+          } else {
+            assert.ok(m.listOver > 0, `${tag}: 긴 목록은 목록 안쪽만 스크롤(${m.listOver}px)`);
+            assert.ok(m.listBottomVsFoot <= 8, `${tag}: 4칸이 목록 바로 아래(${m.listBottomVsFoot}px)`);
+          }
+          await ctx.close();
+        }
+      }
+    }
+  } finally { await browser.close(); await new Promise((ok) => server.close(ok)); }
+});
 
 test('#1246 모든 화면의 순간 추가만 장미색·둘러보기 테두리', {skip: REQUIRE ? false : skip || 'LT_TOPMENU_REQUIRE=1 일 때 실행', timeout:180000}, async()=>{
   if(skip)assert.fail(skip);
