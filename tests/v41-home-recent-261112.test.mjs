@@ -14,14 +14,13 @@ test('#426 최근 순간 카드는 내 기록 최신 순간 한 장(로그아웃
   // 카드는 순간 목록 한 벌(momentList.entries)에서 읽는다 — 예시 모드(사진 3장 미만 등)에서도 순간이 있으면 카드가 나오고, 로그아웃은 momentList가 없어 없다.
   // 261116 PR 2: 홈이 모드별로 고른 카드(momentList.recent)를 먼저 쓰고, 없으면 최근 순간 한 장(기존 동작).
   assert.match(orbit,/let recentMoment=\(Array\.isArray\(momentList\?\.entries\)&&momentList\.entries\.length\)\?\(momentList\.recent\|\|momentList\.entries\[0\]\):null;/);
-  assert.match(orbit,/momentList\.recentHeader/,'머리글 문구도 홈이 넘긴다');
+  assert.doesNotMatch(orbit,/momentList\.recentHeader/,'머리글은 모드와 무관하게 고정 문구 "오늘의 무작위"라 더는 홈이 넘기지 않는다(#2230)');
 });
 
 test('#426 카드 모양: 썸네일 크게 + 마지막 순간·지난 날 + 한 줄 제목 + 트리 이름·자세히 보기',()=>{
-  // 261116 PR 2: 머리글은 눌러 카드 모드를 고르는 단추다 — 기본 문구('마지막 순간 · N일 전')는 그 안에 그대로 살아 있다.
+  // 머리글은 눌러 범위 창을 여는 단추다 — 모드와 무관하게 '오늘의 무작위 ▾'로 고정된다(#2230).
   assert.match(orbit,/class="recent-head" data-recent-head/);
-  assert.match(orbit,/마지막 순간\$\{days===null\?'':` · \$\{relativeDayLabel\(days\)\}`\}/,'기본 머리글 문구(#549: 오늘·어제·N일 전)');
-  assert.match(orbit,/localDaysBetween\(undefined,raw\)/,'일수는 기기 지역 날짜(#547) 기준');
+  assert.match(orbit,/data-recent-head[^>]*>오늘의 무작위/,'머리글은 고정 문구 "오늘의 무작위"');
   // 이슈 #466 M6: 카드 자체는 role="button"이 아니다(안의 ▶ 재생·제목 달기와 중첩되면 axe
   // nested-interactive). 뒤에 깔린 투명 단추(recent-open)가 열기를 맡고, 자기 이름은 aria-label로 준다.
   assert.match(orbit,/class="recent-card mine" data-do="recent">/,'카드 자체는 역할·초점 대상이 아니다(M6)');
