@@ -70,7 +70,7 @@ extraCSS += `
 .index-pick-bar{display:none}
 .index-row-title{display:inline}
 .orbit-dialog[open]:has(.index-list){display:flex;flex-direction:column;max-height:88dvh}
-.index-list{box-sizing:border-box;flex:1 1 auto;min-height:0;max-height:none;overflow:auto;grid-template-columns:minmax(0,1fr)}
+.index-list{box-sizing:border-box;flex:1 1 auto;min-height:0;max-height:none;overflow:auto;grid-template-columns:minmax(0,1fr);align-content:start;align-items:start}
 .index-list [data-lt-moment-row]{min-width:0}
 @media(max-width:650px){
 .index-list{padding:0 14px 92px;gap:8px;min-width:0;min-inline-size:0;max-inline-size:none;justify-self:stretch}
@@ -145,7 +145,8 @@ extraCSS+=`.orbit-dialog:not(#guidePanel)::backdrop{background:rgba(3,3,7,.85);b
 // #2231: 목록 스크롤바는 창 안쪽에 가늘게, 밤·정원 테마 색으로. 0개면 가운데 안내와 '+ 순간 추가'.
 extraCSS+=`.index-list{scrollbar-width:thin;scrollbar-color:rgba(245,241,233,.32) transparent}
 :host([data-lt-theme=garden]) .index-list{scrollbar-color:rgba(64,53,54,.35) transparent}
-.index-list:has(> .index-empty-state){display:flex;flex-direction:column}
+@media(min-width:651px){.index-sticky .index-filters{margin:-6px 0 0}}
+.index-list:has(> .index-empty-state){display:flex;flex-direction:column;align-items:stretch;align-content:normal}
 .index-empty-state{flex:1 1 auto;display:grid;place-items:center;align-content:center;gap:14px;padding:24px 12px;text-align:center}
 .index-empty-state .index-empty{margin:0;font-size:15px}
 .indexEmptyAdd{min-height:44px;padding:0 18px;border:1px solid #e8b8c9;border-radius:999px;background:#3a2c40;color:#fff;font:inherit;font-size:14px;cursor:pointer}

@@ -3389,6 +3389,9 @@ test('#2231 순간 목록 창: 칩을 바꿔도 창 rect 그대로·목록만 �
             list.scrollTop = 0;
             const emptyState = list.querySelector('.index-empty-state');
             const add = list.querySelector('.indexEmptyAdd');
+            const cardEls = [...list.querySelectorAll('[data-lt-moment-row]')].filter(el => el.getBoundingClientRect().height > 0).slice(0, 4);
+            const cards = cardEls.map(el => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top * 10) / 10, h: Math.round(r.height * 10) / 10 }; });
+            const chipsBottom = chips ? Math.round(chips.getBoundingClientRect().bottom * 10) / 10 : null;
             const sr2 = { width: getComputedStyle(list).scrollbarWidth, color: getComputedStyle(list).scrollbarColor };
             return {
               rect: { x: rect.left, y: rect.top, w: rect.width, h: rect.height },
@@ -3401,6 +3404,7 @@ test('#2231 순간 목록 창: 칩을 바꿔도 창 rect 그대로·목록만 �
               scrollbar: sr2,
               empty: emptyState ? { text: emptyState.textContent.trim(), box: boxOf(emptyState) } : null,
               add: add ? { text: add.textContent.trim(), box: boxOf(add), visible: add.getBoundingClientRect().width > 0 } : null,
+              cards, chipsBottom,
               listBox: boxOf(list),
               contentBottom: boxOf(list).y + boxOf(list).h - parseFloat(getComputedStyle(list).paddingBottom),
               rowGap: parseFloat(getComputedStyle(list).rowGap) || 0,
@@ -3417,6 +3421,14 @@ test('#2231 순간 목록 창: 칩을 바꿔도 창 rect 그대로·목록만 �
         assert.ok(big.maxScroll > 0 && big.after.scroll > 0, `${tag}: 큰 목록이 창 안에서 스크롤된다(${big.maxScroll})`);
         assert.ok(Math.abs(big.after.h2 - big.before.h2) <= 1 && Math.abs(big.after.chips - big.before.chips) <= 1, `${tag}: 스크롤 중 제목·칩 줄 top 그대로(${JSON.stringify(big.before)} → ${JSON.stringify(big.after)})`);
         assert.equal(big.dialogRadiusClip, true, `${tag}: 목록 스크롤은 창 안쪽(둥근 모서리 밖으로 나가지 않는다)`);
+        // #2231 후속: 목록 칸은 위에서부터 쌓인다 — 1개 카드도 전체·4개와 같은 높이고, 칩 줄 바로 아래에서 시작한다.
+        const baseCardH = rows.find(r => r.name === '전체')?.cards[0]?.h;
+        for (const row of rows.filter(r => r.cards.length)) {
+          const hs = row.cards.map(c => c.h);
+          assert.ok(Math.max(...hs) - Math.min(...hs) <= 1, `${tag}: '${row.name}' 카드 높이 같음(${hs.join('·')})`);
+          assert.ok(Math.abs(row.cards[0].h - baseCardH) <= 1, `${tag}: '${row.name}' 첫 카드 높이 ${row.cards[0].h}(전체 ${baseCardH})`);
+          assert.ok(row.chipsBottom !== null && row.cards[0].top - row.chipsBottom <= 16, `${tag}: '${row.name}' 첫 카드 top이 칩 줄 바로 아래(${row.cards[0].top - row.chipsBottom}px)`);
+        }
         const empty = rows.find(r => r.name === '빈 트리');
         assert.equal(empty.rowCount, 0, `${tag}: 0개 트리 행 0`);
         assert.ok(empty.empty && empty.empty.text.includes('이 트리에 아직 순간이 없어요'), `${tag}: 0개 안내(${empty.empty?.text})`);
