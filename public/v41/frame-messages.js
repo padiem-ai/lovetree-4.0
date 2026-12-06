@@ -24,7 +24,7 @@
     boardThemeChoice: fromView('lt41-board-theme-choice', 'value'),
     // 옛 화면에서 선택을 알릴 때 받던 이름이다.
     choose: fromView('lt41-choose', '없음'),
-    cleanup: fromView('lt41-cleanup', '없음'),
+    cleanup: fromView('lt41-cleanup', 'treeId?'),
     community: fromView('lt41-community', 'tab? (trees|moments)'),
     dateStyle: fromShell('lt41-date-style', 'value'),
     deleteMoment: fromView('lt41-delete-moment', 'treeId?, momentId'),
@@ -59,7 +59,7 @@
     openNetwork: fromView('lt41-open-network', 'momentId, treeId?'),
     // #1495: 서재 카드의 '둘러보기에 보임' — 그 트리 공유 판을 연다.
     openShare: fromView('lt41-open-share', 'treeId'),
-    openTags: fromView('lt41-open-tags', 'suggest'),
+    openTags: fromView('lt41-open-tags', 'suggest, treeId?'),
     openTree: fromView('lt41-open-tree', 'treeId, id?'),
     openView: fromView('lt41-open-view', 'treeId, view'),
     toolbarTreePicker: fromView('lt41-toolbar-tree-picker', 'rect, via'),

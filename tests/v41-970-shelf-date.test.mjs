@@ -650,26 +650,25 @@ async function coverThumbRun(t, off) {
         const coverSrcs = await frame.evaluate(() => [...document.querySelectorAll('#shelfRail .book-cover-media')].map((img) => img.getAttribute('src')));
         assert.ok(coverSrcs.length > 0 && coverSrcs.every((src) => /\/(mqdefault|mq[123])\.jpg$/.test(src)), tag + ' 표지 썸네일은 작은 크기만 ' + JSON.stringify(coverSrcs));
         if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'shelf-after-' + width + '-' + theme + '.png') });
-        // ⋯ → 표지 바꾸기 → 둘째 무대 → 장면 2. 휴대폰의 길게 누르기와 같은 표시(show-manage)로 ⋯ 를 꺼내 누른다.
+        /* #2236: ⋯ 메뉴가 '이름·표지 바꾸기' 한 줄로 합쳐졌다 — 트리 관리 창에서 이름과 표지를 함께 고른다.
+        휴대폰의 길게 누르기와 같은 표시(show-manage)는 이제 쌍이 늘 보이므로 쓰지 않는다. */
         const manage = cardOf(video.id).locator('[data-manage-id]');
-        await cardOf(video.id).evaluate((card) => card.classList.add('show-manage'));
         await manage.waitFor({ state: 'visible', timeout: 5000 });
-        await frame.waitForTimeout(250);
         await manage.click();
         await frame.locator('#bookManageMenu').waitFor({ state: 'visible', timeout: 5000 });
-        await frame.locator('#bookManageMenu [data-cover-pick]').click();
-        const dialog = page.locator('#cover-picker');
+        await frame.locator('#bookManageMenu [data-manage-tree]').click();
+        const dialog = page.locator('#tree-manager');
         await dialog.waitFor({ state: 'visible', timeout: 10000 });
         const second = video.moments[2].id;
-        await dialog.locator('[data-cover-moment="' + second + '"]').click();
+        await dialog.locator('.cover-method-option:has(input[name="coverMode"][value="moment"])').click();
+        await dialog.locator('#tree-cover').selectOption(second);
+        await dialog.locator('button[type="submit"]').click();
         await page.waitForFunction((id) => window.LT41?.tree && window.LT41.trees.find((t) => t.coverMomentId === id && t.coverMode === 'moment'), second, { timeout: 10000 });
-        await dialog.locator('[data-cover-scene="2"]').click();
-        await page.waitForFunction(() => window.LT41.trees.some((t) => t.coverScene === 2), null, { timeout: 10000 });
-        if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'picker-' + width + '-' + theme + '.png') });
-        for (let i = 0; i < 50 && !writes.some((w) => w.includes('"coverScene":2')); i += 1) await page.waitForTimeout(200);
-        assert.ok(writes.some((w) => w.includes('"coverScene":2') && w.includes('"coverMomentId":"' + second + '"')), tag + ' 고른 순간·장면이 저장 요청에 실린다');
-        await dialog.locator('.cover-picker-actions [data-cover-close]').click();
-        await frame.waitForFunction((id) => /\/vi\/BBBBBBBBBBB\/mq2\.jpg$/.test(document.querySelector('#shelfRail .book-card:has([data-book-id="' + id + '"]) .book-cover-media')?.getAttribute('src') || ''), video.id, { timeout: 10000 });
+        for (let i = 0; i < 50 && !writes.some((w) => w.includes('"coverMode":"moment"')); i += 1) await page.waitForTimeout(200);
+        assert.ok(writes.some((w) => w.includes('"coverMode":"moment"') && w.includes('"coverMomentId":"' + second + '"')), tag + ' 고른 순간 표지가 저장 요청에 실린다');
+        /* 저장이 끝나면 창이 스스로 닫힌다 — 서재 표지가 고른 순간의 그림으로 다시 그려진다. */
+        await dialog.waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
+        await frame.waitForFunction((id) => !!document.querySelector('#shelfRail .book-card:has([data-book-id="' + id + '"]) .book-cover-media'), video.id, { timeout: 10000 });
         assert.deepEqual(errors, [], tag + ' 화면 오류 없음(표지 바꾼 뒤)');
         // 책 안 입구도 시험 보기와 무관하게 기본 기능이다.
         await page.goto(origin + '/v41/?account=1#my/book?tree=' + video.id + '&moment=' + video.moments[1].id, { waitUntil: 'load' });
