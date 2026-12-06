@@ -85,8 +85,22 @@ test('#2236 책 아래 공유·⋯ 한 쌍은 두 폭에서 책 가운데에 고
         });
         const beforeRel = rel(geo), afterRel = rel(afterGeo);
         for (const k of Object.keys(beforeRel)) assert.ok(Math.abs(beforeRel[k] - afterRel[k]) <= 0.5, `${width}: 올린 뒤에도 공유 단추의 책 상대 ${k}가 그대로다(${beforeRel[k]} → ${afterRel[k]})`);
-        const dim = await frame.evaluate(() => getComputedStyle(document.querySelector('.book-card:not(.is-center) .book-actions .book-manage, .book-card .book-actions .book-manage')).opacity);
-        assert.ok(parseFloat(dim) < 1, `${width}: ⋯ 는 평소 흐리게 보인다(${dim})`);
+        // 대표 판정: 두 단추는 평소에도 분명히 보인다 — 불투명 1, 글자·바탕 대비 3:1 이상.
+        const vis = await frame.evaluate(() => {
+          const parse = (v) => v.startsWith('color(srgb') ? v.match(/[\d.]+/g).map(Number).slice(0, 3).map(n => Math.round(n * 255)) : v.match(/\d+/g).slice(0, 3).map(Number);
+          const lum = (rgb) => { const a = rgb.map(n => { n /= 255; return n <= 0.03928 ? n / 12.92 : Math.pow((n + 0.055) / 1.055, 2.4); }); return 0.2126 * a[0] + 0.7152 * a[1] + 0.0722 * a[2]; };
+          const ratio = (f, b) => { const l1 = lum(parse(f)), l2 = lum(parse(b)); return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); };
+          return [...document.querySelectorAll('.book-actions')].map(pair => {
+            const manage = pair.querySelector('.book-manage'), share = pair.querySelector('.book-share-direct');
+            const ms = getComputedStyle(manage), ss = getComputedStyle(share);
+            return { op: ms.opacity, c: Math.round(ratio(ms.color, ms.backgroundColor) * 100) / 100, s: Math.round(ratio(ss.color, ss.backgroundColor) * 100) / 100 };
+          });
+        });
+        for (const v of vis) {
+          assert.equal(v.op, '1', `${width}: ⋯ 는 평소에도 불투명 1로 보인다(${v.op})`);
+          assert.ok(v.c >= 3, `${width}: ⋯ 글자·바탕 대비 ${v.c}:1 (3:1 이상)`);
+          assert.ok(v.s >= 3, `${width}: 공유 글자·바탕 대비 ${v.s}:1 (3:1 이상)`);
+        }
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); server.close(); }

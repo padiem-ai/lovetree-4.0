@@ -325,8 +325,8 @@ html[data-v41-screen=shelf][data-lt-theme=garden] .shelf-new-tree:focus-visible 
   html[data-v41-screen=shelf] .shelf-new-tree { grid-column: 2; margin-left: 0; justify-self: end; }
 }
 
-/* #2236: 책 아래 '공유·⋯' 한 쌍 — 늘 같은 자리에 가운데 정렬. ⋯ 는 평소 흐리게만(자리 이동 없음),
-책에 올리거나 고르면 또렷해진다. 누름 영역은 44px, 흐림(backdrop-filter)은 쓰지 않는다. */
+/* #2236: 책 아래 '공유·⋯' 한 쌍 — 늘 같은 자리에 가운데 정렬. 두 단추는 평소에도 분명히 보인다(흐리게 숨기지
+않는다 — 대표 판정 2266 회신). 누름 영역은 44px, 흐림(backdrop-filter)은 쓰지 않는다. */
 html[data-v41-screen=shelf] .book-card .book-actions{
   position: absolute;
   left: 50%;
@@ -359,12 +359,6 @@ html[data-v41-screen=shelf] .book-card .book-actions .book-manage{
   font-size: 20px;
   font-weight: 400;
   line-height: 1;
-  opacity: .45;
-  transition: opacity .2s ease;
-}
-html[data-v41-screen=shelf] .book-card :is(:hover,:focus-within) .book-actions .book-manage,
-html[data-v41-screen=shelf] .book-card .book-actions .book-manage:focus-visible{
-  opacity: 1;
 }
 html[data-v41-screen=shelf] .book-card .book-actions :is(.book-share-direct,.book-manage):focus-visible{
   outline: 2px solid var(--lt-gold);
