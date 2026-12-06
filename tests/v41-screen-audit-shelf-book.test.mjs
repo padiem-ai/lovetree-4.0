@@ -554,7 +554,10 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
             try{
               for(let j=0;j<shape.cards.length;j++){
                 const name=names.nth(j);
-                await name.scrollIntoViewIfNeeded();
+                // #2140: 이름을 화면 가운데로 스크롤해 잰다. 화면 아래 끝에 붙여 재면 셸의 ＋ 단추 자리와
+                // 겹쳐 '글자 대비'와 '가림'이 섞인다. ＋가 목록 끝을 가리지 않는지는 #1488 스크롤 끝 여백이 맡는다.
+                await name.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}));
+                await frame.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
                 assert.equal(await name.evaluate(el=>getComputedStyle(el).color),'rgba(0, 0, 0, 0)');
                 const png=await name.screenshot({type:'png',animations:'disabled'});
                 const card=shape.cards[j];
