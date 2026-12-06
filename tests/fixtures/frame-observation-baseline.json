@@ -1,5 +1,5 @@
 {
-  "basis": "c07c698bc4dde8ee49b8d4dae505556816b3f4a7",
+  "basis": "d651e4730c5bc936629644daae05457ed5015e05",
   "viewports": {
     "390": { "width": 390, "height": 844 },
     "1440": { "width": 1440, "height": 900 }
@@ -515,7 +515,7 @@
       "frame": {
         "padding": {
           "390": ["50px", "0px", "0px", "0px"],
-          "1440": ["50px", "0px", "54px", "0px"]
+          "1440": ["50px", "0px", "72px", "0px"]
         },
         "borderWidth": ["0px", "0px", "0px", "0px"],
         "borderStyle": ["none", "none", "none", "none"],
