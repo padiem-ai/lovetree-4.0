@@ -465,7 +465,8 @@ jobs:
     name: 화면 시험 — 첫 화면
     # 2026-11-22: 호스트 실행기 대기(동시 3개 안팎)를 피해 같은 저장소 PR은 CGI 자체 실행기에서 돈다(보드 잡과 같은 식).
     runs-on: ${{ fromJSON(needs.runner_picker.outputs.screen_home || '["ubuntu-latest"]') }}
-    timeout-minutes: 12
+    # 2026-12-06: 바쁜 실행기에서 첫 시험 파일 하나만 643초가 걸려 12분 제한에 취소된 실행이 있었다(#2295).
+    timeout-minutes: 20
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-home,')) }}
     concurrency:
@@ -859,6 +860,9 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
+          # #2282: 화면 시험은 빌드 결과(dist)로 돈다. 앞 단계에서 아직 빌드하지 않아 매번 '빌드 결과가 없어 건너뜀'으로
+          # 여덟 시험이 빠졌다 — 이 잡의 다른 단계와 같이 없을 때만 한 번 빌드한다.
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-970-cleanup-fab.test.mjs
           echo "정리 창·아래 ＋ 단추 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 

@@ -45,7 +45,7 @@ function serve(extra = {}) {
 
 const moment = (id, title) => ({ id, title, date: '2026-01-01', emotion: '설렘', note: '메모', parentId: null, url: '', x: 120, y: 120, rot: 0, color: 'rose', keywords: [] });
 // 셸 흉내: 프레임이 보내는 판 테마 요청을 모은다(셸은 이 값을 저장하고 열린 프레임에 되돌려 준다).
-const HOST = (view) => `<!doctype html><html lang="ko" data-lt-theme="garden"><head><meta charset="utf-8"><title>판 테마 호스트</title></head><body>
+const HOST = (view, theme = 'garden') => `<!doctype html><html lang="ko" data-lt-theme="${theme}"><head><meta charset="utf-8"><title>판 테마 호스트</title></head><body>
 <script>
 window.__choices=[];
 const tree={id:'t1',title:'판 테마 트리',moments:[${JSON.stringify(moment('m1', '첫 순간'))},${JSON.stringify(moment('m2', '둘째 순간'))}],edges:[]};
@@ -54,8 +54,9 @@ addEventListener('message',e=>{if(e.data&&e.data.type==='lt41-board-theme-choice
 </script>
 <iframe src="/v41/views/${view}" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>`;
 
-async function openFrame(browser, url, re) {
+async function openFrame(browser, url, re, initScript = null) {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  if (initScript) await context.addInitScript(initScript);
   const problems = [];
   const page = await context.newPage();
   page.on('pageerror', (e) => problems.push('pageerror: ' + String(e).slice(0, 300)));
@@ -87,6 +88,37 @@ test('보드·지도 판 테마 수신: 어떤 화면에서도 다시 띄우지 
       false,
       `${screen}: 보드·지도 판 테마로 다시 띄우지 않고 열린 채로 그린다`
     );
+  }
+});
+
+test('#2238 화면: 저장값이 없으면 배경은 테마를 따르고, 직접 고른 값은 그대로다', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const server = await serve({
+    '/garden.html': HOST('track58-pinboard.html', 'garden'),
+    '/night.html': HOST('track58-pinboard.html', 'night')
+  });
+  const browser = await chromium.launch();
+  const contexts = [];
+  try {
+    for (const row of [
+      { theme: 'garden', stored: null, expected: 'paper' },
+      { theme: 'night', stored: null, expected: 'night' },
+      { theme: 'garden', stored: 'night', expected: 'night' },
+      { theme: 'night', stored: 'paper', expected: 'paper' }
+    ]) {
+      const init = row.stored ? `localStorage.setItem('lt41.boardTheme', ${JSON.stringify(row.stored)});` : null;
+      const { context, page, frame, problems } = await openFrame(browser, `http://127.0.0.1:${server.address().port}/${row.theme}.html`, /views\/track58-pinboard/, init);
+      contexts.push(context);
+      const state = await frame.evaluate(() => ({ plate: document.documentElement.getAttribute('data-lt-board-theme'), saved: localStorage.getItem('lt41.boardTheme') }));
+      assert.equal(state.plate, row.expected, `${row.theme} 테마, 저장값 ${row.stored ?? '없음'} → ${row.expected} 바탕`);
+      assert.equal(state.saved, row.stored, '기존 저장값은 그대로 둔다');
+      assert.deepEqual(problems, [], '화면 오류 없음: ' + problems.join(' | '));
+      await context.close();
+    }
+  } finally {
+    for (const context of contexts) await context.close().catch(() => {});
+    await browser.close();
+    server.close();
   }
 });
 
