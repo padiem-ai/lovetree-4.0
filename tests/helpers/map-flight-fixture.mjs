@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { deflateSync } from 'node:zlib';
 import { listenOnSafePort } from './safe-port.mjs';
 
 const mapUrl = '/v41/views/track56-network.html';
@@ -35,6 +36,49 @@ export async function serveFlightMap(root = rootDefault) {
 
 export const videoId = 'padiem00001';
 
+// 영상 썸네일 답은 빈 보라 칸이 아니라 실제 그림이어야 한다 — 알약 썸네일 후보가 그려지는 것을 확인한다.
+function pngChunk(type, data) {
+  const body = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(body), 0);
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  return Buffer.concat([len, body, crc]);
+}
+function crc32(buf) {
+  let table = crc32.table || (crc32.table = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  }));
+  let crc = 0xffffffff;
+  for (const b of buf) crc = table[(crc ^ b) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+const thumbImage = (() => {
+  const w = 64, h = 64;
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8; ihdr[9] = 2; // 8비트 RGB
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * (w * 3 + 1);
+    raw[row] = 0; // 필터 없음
+    for (let x = 0; x < w; x++) {
+      const p = row + 1 + x * 3;
+      // 위/아래 두 띠 색 — 빈 바탕 자리에 대한 눈 확인이 가능하다.
+      if (y < h / 2) { raw[p] = 0x2f; raw[p + 1] = 0x8f; raw[p + 2] = 0xc4; }
+      else { raw[p] = 0xf2; raw[p + 1] = 0xc5; raw[p + 2] = 0x6d; }
+    }
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', deflateSync(raw)),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+})();
+
 const titles = ['첫 공연의 불빛', '곡이 끝나고 나눈 인사', '다시 만난 날'];
 const notes = ['첫 소절이 시작되던 순간을 기억하고 싶어요.', '끝나고도 한참 여운이 남았어요.', '함께 기다린 시간까지 기억해요.'];
 export function flightTree({ linked = true, count = 3 } = {}) {
@@ -63,10 +107,9 @@ export async function openFlightMap(browser, server, {
       const url = new URL(route.request().url());
       if (url.origin === new URL(server.url).origin) return route.continue();
       if (url.hostname === 'i.ytimg.com') {
-        const fallback = '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="100%" height="100%" fill="#37315e"/></svg>';
         return route.fulfill({
           status: 200, headers: { 'Access-Control-Allow-Origin': '*' },
-          ...(thumbnail || { contentType: 'image/svg+xml', body: fallback })
+          ...(thumbnail || { contentType: 'image/png', body: thumbImage })
         });
       }
       if (url.hostname === 'www.youtube-nocookie.com' && url.pathname.startsWith('/embed/')) {

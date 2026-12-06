@@ -108,6 +108,8 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     state.flight = null;
     panel.hidden = true;
     launch.setAttribute('aria-expanded', 'false');
+    // 날아가며 보기가 끝나면 '내 트리 한눈에' 판을 되돌린다.
+    document.querySelector('.app')?.classList.remove('lt-flight-on');
     Object.assign(state, fitTransform());
     if (restore) restoreFocus();
     scheduleDraw();
@@ -269,6 +271,8 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     const menu = launch.closest('.lt-toolbar-menu');
     if (menu) menu.hidden = true;
     prepare();
+    // 날아가는 동안 '내 트리 한눈에' 판을 숨겨 비행 판과 겹치지 않게 한다.
+    document.querySelector('.app')?.classList.add('lt-flight-on');
     const flight = state.flight = { order, index: -1, paused: false, returning: false };
     measure(flight);
     panel.hidden = false;

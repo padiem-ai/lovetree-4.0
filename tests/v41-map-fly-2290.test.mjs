@@ -77,11 +77,29 @@ test('#2290 날아가며 보기: 연결 순서와 카메라, 조작, 영상, 움
         assert.equal(await page.locator('#mapFlight').getAttribute('data-phase'), 'moving');
         await assertScene(page, 'm1', '첫 공연의 불빛', fit);
         await page.locator('#mapFlyThumb img').waitFor();
+        const naturalWidth = await page.locator('#mapFlyThumb img').evaluate(async img => {
+          await img.decode().catch(() => {});
+          return img.naturalWidth;
+        });
+        assert.ok(naturalWidth > 0, '도착 원 안 썸네일이 실제로 그려짐');
         assert.match(await page.locator('#mapFlyNote').textContent(), /첫 소절/);
         assert.equal(await page.locator('#mapFlyPrevious').isDisabled(), true, '첫 순간에 이전 없음');
         assert.equal(await page.locator('video, iframe').count(), 0, '지도 날아가며 보기에서 재생기 0개');
         assert.equal(requests.length, 0, '순간 보기 전 영상 요청 0건');
         await assertNoMediaOverlap(page, '#mapFlyThumb img', '#mapFlight h2, #mapFlight p, #mapFlyStep, #mapFlight button');
+        const deckOverlap = await page.evaluate(() => {
+          const deck = document.querySelector('.lt1359-info');
+          const panel = document.querySelector('#mapFlight');
+          if (!deck || !panel) return -1;
+          const style = getComputedStyle(deck);
+          if (style.visibility === 'hidden' || style.display === 'none') return 0;
+          const d = deck.getBoundingClientRect();
+          const p = panel.getBoundingClientRect();
+          const w = Math.max(0, Math.min(d.right, p.right) - Math.max(d.left, p.left));
+          const h = Math.max(0, Math.min(d.bottom, p.bottom) - Math.max(d.top, p.top));
+          return w * h;
+        });
+        assert.equal(deckOverlap, 0, '날아가는 동안 한눈에 판과 비행 판 겹침 0');
 
         await page.locator('#mapFlyPause').click();
         await page.waitForTimeout(5200);
@@ -133,6 +151,14 @@ test('#2290 날아가며 보기: 연결 순서와 카메라, 조작, 영상, 움
         await page.keyboard.press('Escape');
         await assertFit(page, fit);
         assert.equal(await launch.evaluate(el => document.activeElement === el), true, '시작 단추로 초점 복귀');
+        const deckBack = await page.evaluate(() => {
+          const deck = document.querySelector('.lt1359-info');
+          if (!deck) return false;
+          const style = getComputedStyle(deck);
+          const rect = deck.getBoundingClientRect();
+          return style.visibility !== 'hidden' && style.display !== 'none' && rect.width > 0 && rect.height > 0;
+        });
+        assert.equal(deckBack, true, '끝나면 한눈에 판이 다시 보인다');
         assert.deepEqual(desktop.errors, []);
       } finally {
         await desktop.context.close();
