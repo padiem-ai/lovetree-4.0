@@ -476,6 +476,6 @@ html[data-v41-screen=book] .mobile-content{display:flex;flex-direction:column}
 html[data-v41-screen=book] .mobile-content>.moment{flex:0 0 auto}
 html[data-v41-screen=book] .mobile-content>.moment-title{flex:1 0 auto;display:flex;flex-direction:column;min-height:0;margin-bottom:0}
 html[data-v41-screen=book] .mobile-content>.book-card-moment{flex:1 0 auto;display:flex;flex-direction:column;min-height:0}
-html[data-book-shape=phone][data-v41-screen=book] .moment-story{flex:1 0 auto}
+html[data-book-shape=phone][data-v41-screen=book] .moment-story{flex:1 0 auto;margin-top:0}
 /* #2227: 2장 보기에서 .moment.focused 분홍 테두리는 고른 쪽을 뜻하지 않는다(오른쪽 선택해도 왼쪽에 남음, 측정 12-06) → 쪽 안에서는 숨긴다. */
 html[data-v41-screen=book] .page-content .moment.focused:not(:focus-visible),html[data-v41-screen=book] .mobile-content .moment.focused:not(:focus-visible){outline:none}
