@@ -196,7 +196,21 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     );
     return { scale, x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
   }
-  // #461: 60개 이하 지도에서 쓰는 기존 전체 보기 배율은 1이다.
+  // #461: 60개 이하 지도에서 쓰는 기존 전체 보기 계약은 변경하지 않는다.
+  function fitView() {
+    state.scale = 1;
+    state.tx = 0;
+    state.ty = 0;
+  }
+  function fitMapView() {
+    fitView();
+    const fit = denseFit();
+    if (!fit) return;
+    state.scale = fit.scale;
+    state.tx = BOX.x + BOX.w / 2 - fit.x * fit.scale;
+    state.ty = BOX.y + BOX.h / 2 - fit.y * fit.scale;
+  }
+  // #461: 비행용 전체 보기 변환은 상태를 바꾸지 않고 돌려준다.
   function fitTransform() {
     const fit = denseFit();
     if (!fit) return { scale: 1, tx: 0, ty: 0 };
@@ -205,9 +219,6 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
       tx: BOX.x + BOX.w / 2 - fit.x * fit.scale,
       ty: BOX.y + BOX.h / 2 - fit.y * fit.scale
     };
-  }
-  function fitMapView() {
-    Object.assign(state, fitTransform());
   }
   let initialPositionPending = true;
   function resize() {
