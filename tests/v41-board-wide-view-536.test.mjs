@@ -356,13 +356,16 @@ test('#1359 넓은 보드와 지도, 최근 순간 및 휴대폰 회귀', {skip:
             const cards=[...document.querySelectorAll('#cardLayer .card')];
             const rects=cards.map(c=>c.getBoundingClientRect());
             return {count:rects.length,min:Math.min(...rects.map(r=>r.left)),max:Math.max(...rects.map(r=>r.right)),
-              cols:new Set(cards.map(card=>card.offsetLeft)).size,viewWidth:document.querySelector('#viewport').clientWidth};
+              cols:new Set(cards.map(card=>card.offsetLeft)).size,
+              // #2238: 판(#viewport)은 화면 전체 폭, 카드 자리는 상세 자리를 뺀 폭(#boardControls와 같은 오른쪽 끝)이다.
+              viewWidth:document.querySelector('#boardControls').getBoundingClientRect().width};
           });
           assert.equal(geometry.count,n);
           assert.ok(geometry.min>=0,screen+' '+width+' '+theme+' '+n+' 왼쪽 카드 잘림: '+JSON.stringify(geometry));
           assert.ok(geometry.max<=geometry.viewWidth,screen+' '+width+' '+theme+' '+n+' 오른쪽 카드 잘림: '+JSON.stringify(geometry));
           if(n===54){
-            assert.equal(geometry.cols,width===1280?3:width===1440?4:6);
+            // #2238(대표 결정 12-06 23:06): 상세가 닫힌 보드는 판 전체 폭을 쓴다 — 1280·4, 1440·5, 1920·7열.
+            assert.equal(geometry.cols,width===1280?4:width===1440?5:7);
             assert.ok(Math.abs(geometry.min-(geometry.viewWidth-geometry.max))<=60,'보드 칸의 좌우 여백 대칭: '+JSON.stringify(geometry));
           }
         }
@@ -395,7 +398,8 @@ test('#1359 넓은 보드와 지도, 최근 순간 및 휴대폰 회귀', {skip:
           if(screen==='board') {
             const cards=[...document.querySelectorAll('#cardLayer .card')];
             const rects=cards.map(card=>card.getBoundingClientRect());
-            return {cols:new Set(cards.map(card=>card.offsetLeft)).size,viewWidth:document.querySelector('#viewport').clientWidth,
+            return {cols:new Set(cards.map(card=>card.offsetLeft)).size,
+              viewWidth:document.querySelector('#boardControls').getBoundingClientRect().width,
               min:Math.min(...rects.map(c=>c.left)),max:Math.max(...rects.map(c=>c.right))};
           }
           return {width:innerWidth,box:window.__lt?.box()};
@@ -406,8 +410,9 @@ test('#1359 넓은 보드와 지도, 최근 순간 및 휴대폰 회귀', {skip:
         await page.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         const second=await measure();
         if(screen==='board') {
-          assert.equal(first.cols,4);
-          assert.equal(second.cols,6);
+          // 닫힌 보드의 카드 자리는 판 전체 폭 — 1440에서 5열, 1920에서 7열.
+          assert.equal(first.cols,5);
+          assert.equal(second.cols,7);
           assert.ok(second.min>=0&&second.max<=second.viewWidth,'크기 변경 뒤 카드 가로 잘림 없음');
         } else {
           assert.ok(second.box.w>first.box.w,'지도 1920 배치 영역 확대');

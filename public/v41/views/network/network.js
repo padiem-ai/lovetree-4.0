@@ -388,7 +388,8 @@
     view: 'network',
     pathIds: new Set(),
     pathEdges: new Set(),
-    hoverEdge: null
+    hoverEdge: null,
+    flight: null
   };
   let last = performance.now();
   const hexRgb = h => [
@@ -426,12 +427,12 @@
     if ((v === 'network' || v === 'tag' || v === 'time') && state.view !== v) setView(v);
   });
   // 역할별 묶음은 원래 순서에서 한 번만 연결한다. 나중에 준비되는 함수는 호출할 때 잇는다.
-  const selection=createLT56Selection({$,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst:FIRST,initialPicker:mobilePicker,initialBounds:{BOX:{x:0,y:0,w:1200,h:800},NETFIT:null},setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,zoomAt:(...a)=>zoomAt(...a),fitMapView:(...a)=>fitMapView(...a),paintTagEmpty:(...a)=>paintTagEmpty(...a),centerOn:(...a)=>centerOn(...a),centerCluster:(...a)=>centerCluster(...a),cancelPlayback:(...a)=>cancelPlayback(...a),hideBranchChooser:(...a)=>hideBranchChooser(...a),showRouteStatus:(...a)=>showRouteStatus(...a),toast:(...a)=>toast(...a),paintDetail:(...a)=>paintDetail(...a),resize:(...a)=>resize(...a),draw:(...a)=>draw(...a)});
+  const selection=createLT56Selection({$,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst:FIRST,initialPicker:mobilePicker,initialBounds:{BOX:{x:0,y:0,w:1200,h:800},NETFIT:null},setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,fitMapView:(...a)=>fitMapView(...a),paintTagEmpty:(...a)=>paintTagEmpty(...a),centerOn:(...a)=>centerOn(...a),centerCluster:(...a)=>centerCluster(...a),cancelPlayback:(...a)=>cancelPlayback(...a),hideBranchChooser:(...a)=>hideBranchChooser(...a),showRouteStatus:(...a)=>showRouteStatus(...a),toast:(...a)=>toast(...a),paintDetail:(...a)=>paintDetail(...a),resize:(...a)=>resize(...a),draw:(...a)=>draw(...a)});
   const {setupMobileRibbon,syncRibbonFit,syncRibbon,overview,selectCluster,originReveal,applyPathHighlight,clearSelection,selectTagCluster,selectMoment}=selection;
-  const layout=createLT56Layout({$,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dpr,syncRibbonFit,positionInitialMoment,scheduleDraw,measureTitleToggle:(...a)=>measureTitleToggle(...a),resetBitmap:()=>renderer.resetBitmap(),setupMobileRibbon,paintLegend,publishBounds(bounds){selection.syncBounds(bounds);renderer.syncBounds(bounds);input.syncBounds(bounds);}});
-  const {measureInsets,denseFit,fitMapView,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets,drawnToolbarTop}=layout;
+  const layout=createLT56Layout({$,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dpr,syncRibbonFit,positionInitialMoment,scheduleDraw,measureTitleToggle:(...a)=>measureTitleToggle(...a),resetBitmap:()=>renderer.resetBitmap(),setupMobileRibbon,paintLegend,publishBounds(bounds){selection.syncBounds(bounds);renderer.syncBounds(bounds);input.syncBounds(bounds);},resizeFlight:()=>flight.resize(),cancelFlight:()=>flight.cancel()});
+  const {measureInsets,denseFit,fitMapView,fitTransform,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets,drawnToolbarTop}=layout;
   selection.syncBounds(readBounds());
-  const {autoTitleOf,paintDetail,measureTitleToggle,closeDetail,openViewer,closeViewer,recordMapOverlay,consumeMapOverlay,rememberMapOpener,hideMoreMenu}=createLT56Detail({$,state,canvas,dateText,byId,resize,draw:(...a)=>draw(...a),startPlayback:(...a)=>startPlayback(...a),selectMoment,dismissBranchChooser:(...a)=>dismissBranchChooser(...a)});
+  const {autoTitleOf,paintDetail,measureTitleToggle,closeDetail,openViewer,refreshViewer,closeViewer,recordMapOverlay,consumeMapOverlay,rememberMapOpener,hideMoreMenu}=createLT56Detail({$,state,canvas,dateText,byId,resize,draw:(...a)=>draw(...a),startPlayback:(...a)=>startPlayback(...a),selectMoment,dismissBranchChooser:(...a)=>dismissBranchChooser(...a)});
   const renderer=createLT56Render({$,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,BRANCH,pathById,initialBounds:readBounds(),w2s,s2w,visible,paint,paintAlpha,colorOf,readPlate,PALETTE,hexRgb,rgba,clamp,autoTitleOf,scheduleDraw});
   const {hitTest,dotRadius,shouldDrawNode,nodeAlpha,dotThumbOf,bezierGeometry,pointBezier,draw,thumbs}=renderer;
   // #366 성능 원칙(#346): 유휴 rAF 0 — 상태가 바뀔 때 한 번 그리고, 재생·등장 연출 동안만 프레임을 반복한다.
@@ -441,7 +442,7 @@
     return state.revealStart > 0 && performance.now() - state.revealStart < REVEAL_TOTAL;
   }
   function animating() {
-    return !!state.play?.active || !!state.animEdge || revealAnimating();
+    return flight.animating() || !!state.play?.active || !!state.animEdge || revealAnimating();
   }
   function scheduleDraw() {
     if (!rafPending) rafPending = requestAnimationFrame(frame);
@@ -456,11 +457,32 @@
       }
     }
     last = now;
+    flight.tick(now);
     draw();
-    if (animating()) rafPending = requestAnimationFrame(frame);
+    if (animating()) scheduleDraw();
   }
-  const {cancelPlayback,startPlayback,playbackArrive,hideBranchChooser,dismissBranchChooser,chooseBranch}=createLT56Playback({$,state,edges,byId,nodes,pathById,reduced,toast,setMode,scheduleDraw,showRouteStatus,pathSequenceForNode,selectMoment,rememberMapOpener,recordMapOverlay,consumeMapOverlay});
-  const input=createLT56Input({$,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds:readBounds(),s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw});
+  const playback=createLT56Playback({$,state,edges,byId,nodes,pathById,reduced,toast,setMode,scheduleDraw,showRouteStatus,pathSequenceForNode,selectMoment,rememberMapOpener,recordMapOverlay,consumeMapOverlay});
+  const {playbackArrive,hideBranchChooser,dismissBranchChooser,chooseBranch}=playback;
+  const flight = createLT56Flight({
+    $, state, byId, edges, readBounds, fitTransform, scheduleDraw, autoTitleOf, openViewer,
+    prepare() {
+      const detailWasOpen = $('detail').classList.contains('open');
+      overview(false);
+      if (detailWasOpen) resize();
+      state.hover = state.hoverEdge = null;
+      $('edgeTip').classList.remove('show');
+    }
+  });
+  flight.sync();
+  function cancelPlayback(resetMode) {
+    flight.cancel();
+    playback.cancelPlayback(resetMode);
+  }
+  function startPlayback() {
+    flight.cancel();
+    playback.startPlayback();
+  }
+  const input=createLT56Input({$,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds:readBounds(),s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight:()=>flight.cancel()});
   const {zoomAt}=input;
   // #518: 상세의 '책에서 보기'(#openMoment)는 셸이 문서 캡처 단계에서 맡는다(shell.mjs — 클릭을 잡아
   // track59 책 화면으로 옮기고, LT41.momentId로 지도에서 고른 그 순간을 연다). 이 자리에 개별 핸들러·안내를
@@ -483,7 +505,6 @@
     scheduleDraw();
   };
   $('overviewBtn').onclick = () => overview();
-  $('resetFocus').onclick = () => overview();
   $('focusFirst').onclick = () => selectMoment(FIRST, true);
   $('viewNet').onclick = () => setView('network');
   $('viewConc').onclick = () => setView('tag');
@@ -721,7 +742,7 @@
   addEventListener('lt-title-ready', () => { if ($('detail').classList.contains('open') && state.selected) paintDetail(state.selected); scheduleDraw(); });
   addEventListener('lt-title-display-changed', () => {
     if ($('detail').classList.contains('open') && state.selected) paintDetail(state.selected);
-    if ($('ltViewer').classList.contains('open') && state.selected) openViewer();
+    refreshViewer();
     scheduleDraw();
   });
   addEventListener('message', e => {
@@ -732,6 +753,8 @@
     )
       return;
     if (typeof LTDEMO.refresh !== 'function' || !LTDEMO.refresh()) return;
+    flight.cancel();
+    flight.sync();
     const selId = state.selected?.id || null,
       detailOpen = $('detail').classList.contains('open');
     const view = state.view,

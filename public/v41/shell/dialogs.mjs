@@ -295,6 +295,21 @@ export function createDialogs(deps) {
   const PANEL_SKIP_AUTO_CLOSE = new Set(['community-panel', 'community-preview', 'person-page']);
   let dialogGuard = false;     // 창 기록을 쌓아 둔 상태
   function modalDialogs() { return [...document.querySelectorAll('dialog[open]')].filter(d => d.matches(':modal')); }
+  // #2288: 창이 떠 있는 동안 뒤 화면(프레임)이 새로 불러와지면 브라우저가 그 프레임으로 초점을 옮긴다 — 모달 창은
+  // 초점을 쥔다. 창 안에 있던 초점이 창 밖으로 빠지면 창의 첫 초점 자리(제목)로 되돌린다. 닫기가 시작됐거나 그 사이
+  // 다른 창이 맨 위가 됐거나 초점이 다시 창 안이면 건드리지 않는다.
+  document.addEventListener('focusout', event => {
+    const modals = modalDialogs();
+    const top = modals[modals.length - 1];
+    if (!top || !event.target || !top.contains(event.target)) return;
+    setTimeout(() => {
+      if (!top.open || !top.matches(':modal')) return;
+      const now = modalDialogs();
+      if (now[now.length - 1] !== top || top.contains(document.activeElement)) return;
+      const target = top.querySelector('[data-lt-initial-focus],[autofocus]') || shellFocusables(top)[0] || top;
+      target.focus?.({ preventScroll: true });
+    }, 0);
+  }, true);
   // #933: 창은 한 장만 — 새 창을 열 때(모달·비모달 모두) 또는 화면을 옮길 때 지금 열려 있는 창을
   // 같은 판정(requestPanelClose: 막을 상태면 막고, 더러우면 한 번 묻는다)으로 닫는다.
   // 잠깐 판(STACK_ALLOWED — 앞 일로 돌아가는 창)은 #845 3단계 규칙대로 겹침을 그대로 둔다.

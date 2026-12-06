@@ -412,12 +412,17 @@ function isYouTubeUrl(raw){return !!youtubeId(raw)}
 /* Index */
 function renderArchive(){
  const order=stepIndex();
+ // #2288: 목차 창이 떠 있는 동안 다시 그리면(쪽 넘김·창 크기·한마디 도착) 최근 줄이 통째로 바뀌어 초점이 몸통으로 빠진다 —
+ // 초점이 있던 줄을 같은 순간 id로 기억했다가 다시 그린 뒤 그 줄로 돌려준다.
+ const panel=$('#archivePanel'),active=document.activeElement;
+ const keepFocus=panel?.classList.contains('open')&&active&&panel.contains(active)?(active.closest('#recentList button[data-focus]')?.dataset.focus||''):'';
  $('#recentList').innerHTML=[...recent].reverse().map(id=>metadataFor(id)).filter(Boolean).map(m=>{
   const n=(order.get(m.id)??-1)+1;
   const tone=window.LT59Model?LT59Model.emotionTone(m.emotion):1;
   const thumb=branchThumb(m);
   return `<button type="button" class="journey-item${m.id===LTDEMO.get()?' current':''}" data-jump="${posOfMoment(m.id)}" data-focus="${esc(m.id)}"><span class="journey-thumb" data-tone="${tone}">${thumb==='?'?'':thumb}</span><span class="journey-node" aria-hidden="true"></span><span class="journey-text"><span class="journey-date">${n?`순간 ${n} · `:''}${esc(dateOf(m.date))}</span><span class="journey-title-row"><span class="journey-title">${esc(tocTitleOf(m))}</span></span>${m.emotion?`<span class="journey-emotion"><span class="emotion-dot" data-tone="${tone}" aria-hidden="true"></span>${esc(m.emotion)}</span>`:''}</span></button>`;
  }).join('');
+ if(keepFocus){const again=[...$('#recentList').querySelectorAll('button[data-focus]')].find(b=>b.dataset.focus===keepFocus);if(again&&document.activeElement!==again)again.focus({preventScroll:true})}
 }
 let archiveOpener=null,archiveByDisplay=false;
 function paintInlineBookDisplay(mode){

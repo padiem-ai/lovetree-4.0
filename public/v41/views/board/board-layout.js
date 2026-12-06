@@ -39,7 +39,7 @@ function boardStackPositions(seq) {
   const narrow = innerWidth < 700;
   const screenCols = LT58Model.gridColumns(innerWidth, ids.length);
   // 상세 자리 왼쪽에 읽을 수 있는 크기로 들어가는 열만 쓴다.
-  const span = (viewport.clientWidth - BOARD_SIDE_GAP) / BOARD_COLUMN_ZOOM;
+  const span = (boardCardAreaWidth() - BOARD_SIDE_GAP) / BOARD_COLUMN_ZOOM;
   const dockCols = Math.max(1, Math.floor((span - 264) / GRID_COL_PITCH) + 1);
   const cols = innerWidth >= 1200 && viewport.clientWidth ? Math.min(screenCols, dockCols) : screenCols;
   const featured = narrow && cols === 2 ? ids[0] : null;
@@ -213,6 +213,122 @@ function growBoard() {
   world.style.height = s.h + 'px';
 }
 
+// #2238(대표 결정 12-06 23:06): 카드 자리 폭은 상세 판이 열렸는지에 따라 달라진다.
+// 닫혀 있으면 판 전체 폭(오른쪽 빈 바탕 없음), 열려 있으면 상세 판 폭만큼 좁아진다(#2076 — 상세 판은 카드를 가리지 않는다).
+// 사람이 놓은 '내 배치' 저장값은 건드리지 않고 보이는 배치만 이 폭에 맞춘다.
+function boardDetailPanelOpen() {
+  const detail = document.querySelector('#detail');
+  return !!detail && detail.classList.contains('open');
+}
+
+function boardCardAreaWidth() {
+  return Math.max(1, viewport.clientWidth - boardRightPanelReserve());
+}
+
+// 오른쪽에 떠 있는 판이 차지하는 폭. 상세 판은 열렸을 때만 카드 자리를 비키고,
+// 기록이 적을 때 오는 '내 트리 한눈에' 판(#1359)은 늘 보이므로 두 폭 중 큰 쪽을 비운다.
+function boardRightPanelReserve() {
+  if (innerWidth < 1200) return 0;
+  let reserve = 0;
+  if (boardDetailPanelOpen()) {
+    // 상세 판 요소의 실제 폭(--lt-board-detail-width:clamp(350px,30vw,440px))을 재고 32px 여백을 더한다.
+    // 사용자 정의 속성은 getComputedStyle이 계산값을 주지 않으므로 요소에서 잰다.
+    const detail = document.querySelector('.detail');
+    const detailWidth = detail ? detail.getBoundingClientRect().width : 0;
+    reserve = (detailWidth || Math.min(440, Math.max(350, innerWidth * 0.3))) + 32;
+  }
+  const info = document.querySelector('.lt1359-info');
+  if (info) {
+    const r = info.getBoundingClientRect();
+    if (r.width > 0) reserve = Math.max(reserve, Math.round(viewport.clientWidth + viewport.getBoundingClientRect().left - r.left) + 16);
+  } else if (moments.length <= 8) {
+    // 한눈에 판은 기록이 8개 이하일 때 붙는다(wide-info-panel.js). 판이 붙기 전 첫 배치에서도 같은 폭을 비켜
+    // 붙은 뒤 카드가 다시 움직이지 않게 한다(#1026 CLS). 폭·오른쪽 여백은 wide-info-panel.css와 같은 식이다.
+    const width = Math.min(350, Math.max(250, innerWidth * 0.21));
+    const edge = Math.min(76, Math.max(22, innerWidth * 0.03));
+    reserve = Math.max(reserve, Math.round(width + edge) + 16);
+  }
+  return reserve;
+}
+
+// 상세 판을 여닫을 때 카드 자리 폭이 바뀌는 만큼을 0.3초 동안 부드럽게 옮긴다.
+// 카드 자리(left/top)와 판 변환(transform)을 함께 보간하고, 움직임 줄이기 설정이면 곧바로 바꾼다.
+const BOARD_AREA_MOTION_MS = 300;
+let boardAreaMotionTimer = 0;
+let boardDetailAreaIsOpen = null;
+let boardDetailAreaZoom = 0;
+
+function boardAreaMotionReduced() {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function startBoardAreaMotion() {
+  if (boardAreaMotionReduced()) return;
+  cardLayer.classList.add('lt-area-move');
+  world.classList.add('lt-view-shift');
+  clearTimeout(boardAreaMotionTimer);
+  boardAreaMotionTimer = setTimeout(stopBoardAreaMotion, BOARD_AREA_MOTION_MS + 80);
+}
+
+function stopBoardAreaMotion() {
+  clearTimeout(boardAreaMotionTimer);
+  cardLayer.classList.remove('lt-area-move');
+  world.classList.remove('lt-view-shift');
+}
+
+// 좁아진(또는 넓어진) 카드 자리에 카드 묶음을 가운데 맞추고, 누른 카드가 그 자리 안에 보이게 판을 민다.
+function fitBoardCardArea(zoomCap) {
+  const areaWidth = boardCardAreaWidth();
+  const box = LT58Model.contentBox(boardCards(), 0);
+  if (innerWidth >= 1200 && box && box.w > 0) {
+    view.z = Math.max(0.05, Math.min(zoomCap, (areaWidth - BOARD_SIDE_GAP) / box.w));
+    view.x = (areaWidth - box.w * view.z) / 2 - box.x * view.z;
+  }
+  keepSelectedCardInArea();
+}
+
+function keepSelectedCardInArea() {
+  if (innerWidth < 1200 || selected == null) return;
+  const m = moments.find(x => String(x.id) === String(selected));
+  const el = cardNodes.get(String(selected));
+  if (!m || !el) return;
+  const safe = boardSafeArea();
+  const w = el.offsetWidth || 242;
+  const h = el.offsetHeight || 240;
+  const left = view.x + m.x * view.z;
+  const right = left + w * view.z;
+  const top = view.y + m.y * view.z;
+  const bottom = top + h * view.z;
+  if (left < safe.x) view.x += safe.x - left;
+  else if (right > safe.x + safe.w) view.x -= right - (safe.x + safe.w);
+  if (top < safe.y) view.y += safe.y - top;
+  else if (bottom > safe.y + safe.h) {
+    // 누른 카드가 아래쪽 긴 판에 있어도 판의 첫 줄이 안전 영역 위 경계(툴바 아래)를 넘어 올라가지 않게 위로 미는 양을 자른다(#2238·#987).
+    const box = LT58Model.contentBox(boardCards(), 0);
+    let up = bottom - (safe.y + safe.h);
+    if (box && box.w > 0) up = Math.min(up, Math.max(0, view.y + box.y * view.z - safe.y));
+    view.y -= up;
+  }
+}
+
+// 상세 판 클래스(open)가 바뀔 때 한 번만 부른다 — 배치를 두 번 하지 않는다.
+function syncBoardDetailArea() {
+  const open = boardDetailPanelOpen();
+  if (open === boardDetailAreaIsOpen) return;
+  if (boardDetailAreaIsOpen === null) {
+    boardDetailAreaIsOpen = open;
+    return;
+  }
+  boardDetailAreaIsOpen = open;
+  if (open) boardDetailAreaZoom = view.z;
+  // 좁은 화면은 상세 판이 아래에서 올라와 카드 자리 폭을 바꾸지 않는다 — 다시 배치할 것이 없다.
+  if (innerWidth < 1200) return;
+  startBoardAreaMotion();
+  placeAll();
+  fitBoardCardArea(open ? Math.min(view.z, 0.92) : Math.max(view.z, boardDetailAreaZoom || view.z));
+  applyView(false);
+}
+
 // 넓은 보드에는 상세 자리까지 제외한 뷰포트가 들어온다. 왼쪽 도구 창만 추가로 고려한다.
 function boardSafeArea() {
   let vw = viewport.clientWidth,
@@ -228,6 +344,8 @@ function boardSafeArea() {
       let r = lp.getBoundingClientRect();
       if (r.width && r.right - vr.left < vw / 2) left = Math.max(16, r.right - vr.left + 12);
     }
+    // #2238(대표 결정 12-06 23:06): 오른쪽 판(상세·한눈에)이 차지하는 만큼만 카드 자리에서 비킨다.
+    right = 16 + boardRightPanelReserve();
   } else {
     /* #267: 좁은 판에서는 위에 순간 탐색 판(선택·책 열기)이, 오른쪽 아래에 시네마 단추가 카드 위에 뜬다 —
   처음 맞춤이 카드를 그 밑에 두도록 위·아래 자리를 비켜 둔다(판이 없으면 지금처럼 12px만 남긴다). */
@@ -398,7 +516,7 @@ function boardStartViewInner({ reposition = false } = {}) {
   viewMode = v.mode === 'user' ? 'user' : 'start';
   if (v.mode === 'user') userView = saved;
   else if (innerWidth >= 1200) {
-    const horizontal = wideBoardHorizontal(cards, vw, v.z);
+    const horizontal = wideBoardHorizontal(cards, boardCardAreaWidth(), v.z);
     if (horizontal) Object.assign(v, horizontal);
   }
   Object.assign(view, { x: v.x, y: v.y, z: v.z });

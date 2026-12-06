@@ -433,22 +433,23 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     while (s.length > 1 && ctx.measureText(`${s}…`).width > cap) s = s.slice(0, -1);
     return `${s}…`;
   }
+  // #2241: 점이 한 줄(시간 순·꼬리표 없는 묶음)이면 이름표는 줄 위·아래로 번갈아 놓는다.
+  const isLineView = () => state.view === 'time' || (state.view === 'tag' && !!TAGFIT?.empty);
   function labelCands() {
     const near = state.scale >= 1.35,
       max = near ? 40 : 40,
       out = [];
     ctx.font = `600 ${LABEL_PX}px Pretendard,sans-serif`;
     const h = Math.round(LABEL_PX * 1.3);
+    // #2241: 점이 한 줄(시간 순·꼬리표 없는 묶음)이면 점 바로 아래·위에 가상 중심을 두어 dirOf가 위·아래 방향을 번갈아 내게 한다.
     const centerOf = n =>
-      state.view === 'time'
-        ? w2s(BOX.x + BOX.w / 2, BOX.y + BOX.h / 2)
+      isLineView()
+        ? (q => ({ x: q.x, y: q.y + (nodes.indexOf(n) % 2 ? -10 : 10) }))(w2s(n.x, n.y))
         : state.view === 'tag'
-          ? TAGFIT?.empty
-            ? w2s(BOX.x + BOX.w / 2, BOX.y + BOX.h / 2)
-            : w2s(
-                TAG_CLUSTERS[TAG_INDEX.get(n.id)]?.x ?? n.x,
-                TAG_CLUSTERS[TAG_INDEX.get(n.id)]?.y ?? n.y
-              )
+          ? w2s(
+              TAG_CLUSTERS[TAG_INDEX.get(n.id)]?.x ?? n.x,
+              TAG_CLUSTERS[TAG_INDEX.get(n.id)]?.y ?? n.y
+            )
           : state.view === 'concentric'
             ? w2s(CONCENTRIC.center.x, CONCENTRIC.center.y)
             : NETFIT?.fan
@@ -477,15 +478,17 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     // #951 ②: 순간이 적으면(≤8) 멀리서도 모든 순간에 이름표를 붙인다 — 예전에는 pri<5(첫 순간·갈림길·고른 길)만
     // 후보가 되어 순간 3개짜리 트리에서 1개가 이름표 없이 남았다.
     const SMALL = LTDEMO.moments.length <= 8;
+    const focus = state.flight?.leg && state.flight.focus;
+    const nearFlight = p => !focus || (Math.abs(p.x - focus.x) <= 140 && Math.abs(p.y - focus.y) <= 116);
     const ranked = nodes
-      .filter(n => n.kind === 'moment' && shouldDrawNode(n))
+      .filter(n => n.kind === 'moment' && shouldDrawNode(n) && (!focus || nearFlight(w2s(n.x, n.y))))
       .sort((a, b) => pri(a) - pri(b) || nodes.indexOf(a) - nodes.indexOf(b));
     const general = ranked.filter(n => pri(n) > 1);
     const stride = near || SMALL ? 1 : Math.max(1, Math.ceil(general.length / 12));
     const representatives = new Set(general.filter((_, i) => i % stride === 0).map(n => n.id));
     const moments = ranked.filter(n => near || SMALL || pri(n) <= 1 || representatives.has(n.id));
     const push = (n, text, p, r, dir, only) => {
-      if (!visible(p, 0)) return;
+      if (!visible(p, 0) || !nearFlight(p)) return;
       const lines = [text];
       // #1939 27: 좁은 지도(360 등)에서는 시작 이름표를 좁게 접어야 주변 점과 겹치지 않고 자리가 난다.
       const cap = Math.max(80, BOX.w < 400 ? Math.min(BOX.w - 16, 170) : BOX.w - 16);
@@ -699,7 +702,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
         }
       });
     const b = { x: BOX.x, y: BOX.y, w: BOX.w, h: BOX.h };
-    LAST_LABELS = LT56Model.placeLabels(labelCands(), obstacles, b, { segments: DRAWN_EDGE_SEGMENTS, clamp: true });
+    LAST_LABELS = LT56Model.placeLabels(labelCands(), obstacles, b, { segments: DRAWN_EDGE_SEGMENTS, clamp: true, vertical: isLineView() });
     ctx.font = `600 ${LABEL_PX}px Pretendard,sans-serif`;
     ctx.textAlign = 'left';
     ctx.lineJoin = 'round';
@@ -838,6 +841,15 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       anchors.forEach(drawNode);
     }
     nodes.forEach(drawNode);
+    const flight = state.flight;
+    if (flight?.arrived && !flight.leg) {
+      const p = w2s(flight.arrived.x, flight.arrived.y);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, dotRadius(flight.arrived) + 5, 0, Math.PI * 2);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = paint('text');
+      ctx.stroke();
+    }
     drawLabels();
     drawPlaybackOrb();
     ctx.restore();

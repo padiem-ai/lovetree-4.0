@@ -547,8 +547,21 @@ if(typeof addEventListener==='function')addEventListener('message',e=>{
   renderShelf();
   var openBook=getBook(state.selectedId);if(openBook&&state.open)setCover(openBook);
  }
+ // 이름 바꾸기는 저장 전 로컬 값이라 표지는 건드리지 않는다(#984 저장 실패 때 원래 표지 유지). 이름만 다시 쓴다.
+ function renameFromStore(){
+  var fresh=globalThis.LT41MomentStore?.trees?.();
+  if(!Array.isArray(fresh))return;
+  if(fresh.length!==books.length){location.reload();return;}
+  var changed=false;
+  for(const t of fresh){
+   const book=books.find(function(b){return b.id===t.id;});
+   if(book&&book.name!==treeTitle(t.title)){book.name=treeTitle(t.title);changed=true;}
+  }
+  if(changed)renderShelf();
+ }
  globalThis.LT41MomentStore?.subscribe?.(function(change){
   if(change.reason==='trees'||change.reason==='moments')rebuildFromStore();
+  else if(change.reason==='renamed')renameFromStore();
  });
 
       mountThumbFallback(document);

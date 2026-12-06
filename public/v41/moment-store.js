@@ -10,7 +10,8 @@
     [MSG.momentsSaved]: 'moments',
     [MSG.treesSaved]: 'trees',
     [MSG.tagsSaved]: 'tags',
-    [MSG.treesRenamed]: 'trees',
+    // 이름 바꾸기·표지 고르기는 저장 전 로컬 값이라 확인된 저장(trees)과 따로 간다(#984 표지 롤백).
+    [MSG.treesRenamed]: 'renamed',
   };
   let version = 0;
   const listeners = new Set();

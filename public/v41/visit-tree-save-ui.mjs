@@ -35,7 +35,39 @@ export function mountVisitTreeSave() {
   const copyMoment=el('button','visit-tree-save-button','순간 하나 담기');
   copyMoment.type='button';copyMoment.dataset.communityAction='visit-moment-save';
   actions.append(copyTree,copyMoment);
+  // #2243: 휴대폰 세로(stage-insets가 data-book-fab를 단다)에서는 우하단 '담기' 단추 하나가 위 두 단추의
+  // 메뉴를 연다. 다른 화면에서는 CSS가 단추를 숨긴다. 단추는 메뉴 밖 형제 요소라 메뉴 단추 수는 그대로다.
+  const fab=el('button','visit-tree-save-fab','담기');
+  fab.type='button';fab.setAttribute('aria-label','담기');fab.setAttribute('aria-haspopup','true');fab.setAttribute('aria-expanded','false');
   header.insertBefore(actions,header.querySelector('.account-slot'));
+  header.insertBefore(fab,header.querySelector('.account-slot'));
+  const setMenu=open=>{actions.toggleAttribute('data-open',open);fab.setAttribute('aria-expanded',String(open));};
+  fab.onclick=()=>setMenu(!actions.hasAttribute('data-open'));
+  copyTree.addEventListener('click',()=>setMenu(false));
+  copyMoment.addEventListener('click',()=>setMenu(false));
+  // 책은 iframe 안에서 눌리므로 iframe 문서에도 같은 바깥 누름·Esc 처리를 건다.
+  const outsidePress=e=>{
+    if(actions.hasAttribute('data-open')&&e.target!==fab&&!actions.contains(e.target))setMenu(false);
+  };
+  const escapeKey=e=>{
+    if(e.key==='Escape'&&actions.hasAttribute('data-open')){setMenu(false);fab.focus();}
+  };
+  document.addEventListener('pointerdown',outsidePress,true);
+  document.addEventListener('keydown',escapeKey,true);
+  const boundFrameDocuments=new WeakSet();
+  const bindFrame=frame=>{
+    try{
+      const doc=frame.contentDocument,win=frame.contentWindow;
+      if(!doc||!win||boundFrameDocuments.has(doc))return;
+      boundFrameDocuments.add(doc);
+      win.addEventListener('pointerdown',outsidePress,true);
+      doc.addEventListener('keydown',escapeKey,true);
+    }catch{}
+  };
+  for(const frame of document.querySelectorAll('iframe')){
+    frame.addEventListener('load',()=>bindFrame(frame),true);
+    bindFrame(frame);
+  }
 
   const dialog=el('dialog','visit-tree-save-dialog');
   dialog.id='visit-tree-save-dialog';
@@ -193,7 +225,11 @@ export function mountVisitTreeSave() {
       save.disabled=false;
     };
   }
-  dialog.addEventListener('close',()=>{active+=1;save.onclick=null;});
+  dialog.addEventListener('close',()=>{
+    active+=1;save.onclick=null;
+    // #2243: 휴대폰 세로 단추로 연 창을 닫으면 초점을 그 단추로 돌려준다(메뉴 단추는 이미 숨었다).
+    if(fab.getClientRects().length)fab.focus();
+  });
   copyTree.onclick=()=>void open('tree');
   copyMoment.onclick=()=>void open('moment');
 }
