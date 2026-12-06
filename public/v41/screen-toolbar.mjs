@@ -260,7 +260,8 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     // the remaining buttons are fitted against the width users actually see.
     more.hidden = false;
     // 보기 전환·검색·새 트리는 먼저 지킨다 — 줄여도 되는 화면 도구부터 접는다.
-    const essential = (el) => el.matches('.view-toggle, .shelf-view-inline, .boardModeSwitch, .view-switch, .search, #shelfNewTree, #book-share-direct');
+    // #1694: '⋯ 더 보기' 단추(#netBgDrop)를 접으면 그 안에 다른 도구를 넣는 메뉴 자체가 사라진다 — 지도 도구 여섯 중 하나가 사라져 844×390에서 다섯만 남았다.
+    const essential = (el) => el.matches('.view-toggle, .shelf-view-inline, .boardModeSwitch, .view-switch, .search, #shelfNewTree, #book-share-direct, #netBgDrop');
     const stash = (list) => {
       for (let i = list.length - 1; i >= 0 && !fits(); i -= 1) {
         const el = list[i];

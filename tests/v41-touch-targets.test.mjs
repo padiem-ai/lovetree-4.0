@@ -12,7 +12,6 @@ const TARGETS = {
   // 하드코딩 크기가 실제와도 어긋나(#detailYtLink 실제 24px를 34px로 가정) 거짓 통과를 내던 참이라 지운다.
   // 실제 렌더링 히트박스 검사는 tests/v41-board-pinboard-582.test.mjs의 '조작 버튼 히트박스는 44x44 이상이다(렌더링 ::after 터치 영역)'가 맡는다.
   'public/v41/views/track56-network.html': {
-    '#focusFirst': [194, 35], '#zoomIn': [94, 35], '#zoomOut': [94, 35], '#resetFocus': [194, 35],
     '#openMoment': [140, 43], '#detailClose': [32, 32],
   },
 };

@@ -491,7 +491,8 @@ test('#1488 휴대폰 ＋ 단추: 다섯 화면에 보이고 목록 끝을 가�
           const fab = await page.evaluate(BOX_FN, '#mobile-add');
           assert.ok(fab && fab.w >= 44 && fab.h >= 44 && fab.b <= height, label + ' ＋ 누름 44px 이상·화면 안');
           const items = (await page.evaluate(FRAME_ITEMS_FN, true)).filter(e => !e.scroll);
-          const name = screen === 'tree' ? '순간 4/4' : '전체 맞춤';
+          // #2241: 지도 아래 줄에는 묶음 단추만 남는다(휴대폰은 '…' 묶음 선택 메뉴 단추) — 전체 맞춤은 위 도구 줄로 갔다.
+          const name = screen === 'tree' ? '순간 4/4' : '…';
           assert.ok(items.some(e => e.t.includes(name)), label + ' 아래 조작부가 검사 대상에 들어 있다');
           const close = items.map(e => ({ t: e.t || e.tag, gap: gapBetween(e, fab) })).filter(e => e.gap < 12);
           assert.deepEqual(close, [], label + ' ＋와 고정 요소 사이 12px 이상 ' + JSON.stringify(close));
