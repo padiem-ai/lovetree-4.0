@@ -101,7 +101,7 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             await trigger.click();
             await surface.waitFor({state:'visible',timeout:5000});
           }
-          const shortcuts=surface?.getByRole('group',{name:'도움과 의견',exact:true});
+          const shortcuts=surface?.getByRole('group',{name:'내 활동',exact:true});
           const replyBadge=shortcuts?.locator('[data-lt-reply-count]');
           if(checkFeedback){
             await replyBadge.waitFor({state:'visible',timeout:5000});
@@ -114,7 +114,8 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
               name:item.querySelector('.lt-fold-account-name,.lt-menu-label>span:first-child')?.textContent||
                 (item.querySelector('[data-lt-reply-count]')?item.firstChild.textContent:item.innerText.trim()),
               ...rect(item),font:parseFloat(getComputedStyle(item).fontSize),
-              hit:item.contains(document.elementFromPoint(item.getBoundingClientRect().x+item.offsetWidth/2,item.getBoundingClientRect().y+item.offsetHeight/2))
+              hit:item.contains(document.elementFromPoint(item.getBoundingClientRect().x+item.offsetWidth/2,item.getBoundingClientRect().y+item.offsetHeight/2)),
+              policy:!!item.closest('.account-menu-policy')
             }));
             const overlap=items.flatMap((a,i)=>items.slice(i+1).filter(b=>Math.min(a.r,b.r)>Math.max(a.x,b.x)&&Math.min(a.b,b.b)>Math.max(a.y,b.y)));
             const header=[...document.querySelectorAll('.header-actions>button,.account-slot>button,.account-slot>a')]
@@ -127,7 +128,9 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
           assert.equal(geometry.overflow,0,key);
           const labels=geometry.items.map(item=>item.name);
           assert.equal(new Set(labels).size,labels.length,key);
-          assert.ok(geometry.items.every(({w,h,hit,font})=>w>=44&&h>=44&&hit&&font>=13),`${key} ${JSON.stringify(geometry.items)}`);
+          // #2229: 내용이 화면보다 길면 메뉴 안에서만 스크롤한다 — 보이는 줄은 눌리고, 넘친 줄은 메뉴를 스크롤하면 닿는다.
+          assert.ok(geometry.items.every(({w,h,font,policy})=>w>=44&&h>=44&&font>=(policy?12:13)),`${key} ${JSON.stringify(geometry.items)}`);
+          assert.ok(geometry.items.filter((item)=>item.b<=geometry.box.b+1).every((item)=>item.hit),`${key} ${JSON.stringify(geometry.items)}`);
           assert.ok(geometry.header.every(({w,h})=>w>=44&&h>=44),key);
           if(!surface){
             assert.ok(await page.locator('#account-entry').isVisible(),key);
@@ -136,18 +139,20 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             assert.deepEqual(errors,[],key);
             continue;
           }
-          assert.ok([geometry.box,...geometry.items].every(({x,y,r,b})=>x>=0&&y>=0&&r<=width&&b<=height),key);
-          const quickLabels=[...(member?['내 의견','오늘 사용 일지']:[]),'도움말'];
+          assert.ok([geometry.box].every(({x,y,r,b})=>x>=0&&y>=0&&r<=width&&b<=height),key+' 메뉴 상자는 화면 안');
+          // #2229: 계정·☰ 메뉴는 같은 묶음 표를 쓴다 — 내 활동 · 알림·도움 · 운영(운영자만) · 약관.
+          const activityLabels=member?['내 소식','내 의견','의견 보내기','오늘 사용 일지']:['의견 보내기'];
+          const trialLabels=member&&theme==='garden'?['운영센터','시험 보기 꺼짐 · 켜기']:[];
           if(phone){
             assert.deepEqual(geometry.header.map(({id})=>id),['theme-toggle','mobile-more'],key);
-            assert.deepEqual(labels,[member?'시험 계정':'로그인',...quickLabels,'첫 화면','둘러보기','서재','트리','보드','책','지도','＋ 순간 추가',
-              ...(member?['내 소식']:[]),'새 소식','공지','의견 보내기','시험 보기 꺼짐 · 켜기','개인정보 처리방침','이용약관',...(member?['로그아웃']:[])],key);
+            assert.deepEqual(labels,[member?'시험 계정':'로그인','첫 화면','둘러보기','서재','트리','보드','책','지도','＋ 순간 추가',
+              ...activityLabels,'새 소식','공지','도움말',...trialLabels,'개인정보 처리방침','이용약관',...(member?['로그아웃']:[])],key);
           } else {
-            assert.deepEqual(labels.slice(0,quickLabels.length),quickLabels,key);
-            assert.ok(labels.includes('첫 화면')&&labels.includes('공지'),key);
+            assert.deepEqual(labels.slice(0,activityLabels.length),activityLabels,key);
+            assert.ok(labels.includes('첫 화면으로')&&labels.includes('공지'),key);
             assert.equal(await menu.isHidden(),true,key);
           }
-          assert.equal(await shortcuts.getByRole('menuitem').count(),quickLabels.length,key);
+          assert.equal(await shortcuts.getByRole('menuitem').count(),activityLabels.length,key);
           const terms=new URL(await surface.getByRole('menuitem',{name:'이용약관',exact:true}).getAttribute('href'));
           assert.equal(terms.origin+terms.pathname,'https://auth.padiem.net/terms',key);
           assert.equal(terms.searchParams.get('theme'),theme,key);
@@ -157,9 +162,9 @@ test('#1885 메뉴와 첫 화면 숫자 줄', { skip: skip || !REQUIRE, timeout:
             const notice=phone ? await trigger.getAttribute('aria-label') : await trigger.getAttribute('title');
             assert.match(notice,/새 답글/,key);
             const contrast=await scanText(page,{selectors:[
-              '.lt-menu-shortcuts [role=menuitem]', '.lt-menu-shortcuts [data-lt-reply-count]', '.lt-menu-note',
+              '#'+menuId+' .lt-fold-activity [role=menuitem] .lt-menu-label > span:first-child, #'+menuId+' .lt-fold-activity [role=menuitem]:not(:has(.lt-menu-label)), #'+menuId+' [aria-labelledby=account-group-activity] [role=menuitem] .lt-menu-label > span:first-child, #'+menuId+' [aria-labelledby=account-group-activity] [role=menuitem]:not(:has(.lt-menu-label))', '#'+menuId+' [data-lt-reply-count]', '#'+menuId+' .lt-menu-note',
             ]});
-            assert.equal(contrast.length,5,key);
+            assert.equal(contrast.length,6,key+' '+JSON.stringify(contrast.map(r=>r.text)));
             assert.ok(contrast.every(row=>!row.covered&&row.ratio>=4.5),`${key} ${JSON.stringify(contrast)}`);
             console.log('#2132 '+key+' 대비 '+Math.min(...contrast.map(row=>row.ratio)));
             if(feedbackShots){

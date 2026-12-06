@@ -271,10 +271,10 @@ function renderSpread(idx,focusId=null,land=true){
  if(s.branch){
   const count=LTDEMO.edges.filter(e=>e.kind==='parent'&&e.from===s.branch.source).length;
   const publicBook=document.documentElement.hasAttribute('data-book-public')&&!mobileDoubleActive;
-  const label=publicBook?`이어지는 길 ${count}개 보기`:`갈림길 ${count}`;
+  const label=publicBook?`이어지는 길 ${count}개 보기`:`갈림길 ${count}곳 보기`;
   branchButton.innerHTML=`<span class="branch-icon" aria-hidden="true">⑂</span> ${label}`;
   branchButton.title=s.branch.label;
-  branchButton.setAttribute('aria-label',publicBook?'이 순간에서 '+label:s.branch.label+' — 갈림길 선택');
+  branchButton.setAttribute('aria-label','이 순간에서 '+label);
   branchButton.dataset.to=String(posOfMoment(s.branch.moment));
   branchButton.dataset.focus=s.branch.moment;
  }
