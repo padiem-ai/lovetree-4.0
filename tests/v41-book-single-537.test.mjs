@@ -468,6 +468,67 @@ test('#book-dup2 실제 화면: 390에서 책 테두리·갈라짐 띠가 링크
   }
 });
 
+/* ── #2227: 내 책의 갈림길 단추 — 개수만 적던 이름을 '곳 보기' 뜻이 있는 단추로 ── */
+// 단추인지 개수 표시인지 알 수 없던 자리(고객 일지 12-04). 단추 모양·44px 누름 영역·4.5:1 대비·
+// 숫자와 뜻이 함께 있는 이름을 실제 화면에서 잰다. 방문(공개) 책 이름은 #2131 시험이 지킨다.
+test('#2227 실제 화면: 내 책 갈림길 단추 — 44px 누름 영역·4.5:1 대비·숫자와 뜻이 있는 이름(390·1440 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 240000 }, async () => {
+  if (skip) assert.fail(`미리보기 검사에서는 이 시험의 건너뜀이 실패다 — ${skip}`);
+  const { pairContrast } = await import('./helpers/screen-audit-fixtures.mjs');
+  const server = await serve(ROOT);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+    for (const [width, height, view] of [[1440, 900, 'double'], [390, 844, 'single']]) for (const theme of ['night', 'garden']) {
+      const tag = `${theme}/${width}`;
+      const opened = await openBook(browser, base, width, height, view, theme);
+      try {
+        assert.ok(await walkToBranch(opened.frame), `${tag}: 갈림길 단추가 있는 장을 찾지 못했다`);
+        await opened.page.waitForTimeout(300);
+        const row = await opened.frame.evaluate(() => {
+          const tab = document.getElementById('branchTab');
+          const style = getComputedStyle(tab), rect = tab.getBoundingClientRect();
+          const overlap = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
+            * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+          const nav = document.querySelector('.nav-pill'), next = document.getElementById('nextBtn'), label = document.getElementById('pageLabel');
+          const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          return {
+            text: tab.textContent.trim(), name: tab.getAttribute('aria-label'), hidden: tab.hidden,
+            publicBook: document.documentElement.hasAttribute('data-book-public'),
+            font: parseFloat(style.fontSize), color: style.color, backgroundImage: style.backgroundImage,
+            border: style.borderTopStyle, borderWidth: parseFloat(style.borderTopWidth), borderColor: style.borderTopColor,
+            width: rect.width, height: rect.height, hit: tab.contains(hit),
+            navOverlap: nav ? overlap(rect, nav.getBoundingClientRect()) : 0,
+            nextOverlap: next ? overlap(rect, next.getBoundingClientRect()) : 0,
+            labelOverlap: label ? overlap(rect, label.getBoundingClientRect()) : 0,
+          };
+        });
+        const count = Number((row.text.match(/갈림길 (\d+)곳 보기$/) || [])[1]);
+        assert.equal(row.hidden, false, `${tag}: 갈림길 단추가 보인다`);
+        assert.equal(row.publicBook, false, `${tag}: 내 책(공개 아님)이다`);
+        assert.match(row.text, /^(?:⑂\s*)?갈림길 \d+곳 보기$/u, `${tag}: 말에 숫자와 뜻이 함께 있다(${row.text})`);
+        assert.equal(row.name, `이 순간에서 갈림길 ${count}곳 보기`, `${tag}: 접근 이름도 같은 뜻이다`);
+        assert.ok(count >= 1, `${tag}: 갈림길 수 ${count}`);
+        assert.ok(row.font >= 12, `${tag}: 글자 ${row.font}px(12px 이상)`);
+        assert.ok(row.width >= 44 && row.height >= 44, `${tag}: 누름 영역 ${row.width}×${row.height}(44 이상)`);
+        assert.equal(row.border, 'solid', `${tag}: 단추 테두리`);
+        assert.ok(row.borderWidth >= 1 && row.borderColor !== 'rgba(0, 0, 0, 0)', `${tag}: 테두리 ${row.borderWidth}px ${row.borderColor}`);
+        const stops = (row.backgroundImage.match(/rgba?\([^)]+\)/g) || []);
+        assert.ok(stops.length >= 1, `${tag}: 단추 바탕 ${row.backgroundImage}`);
+        const contrast = Math.min(...stops.map((bg) => pairContrast(row.color, bg)));
+        assert.ok(contrast >= 4.5, `${tag}: 대비 ${contrast.toFixed(2)}:1(4.5 이상)`);
+        assert.equal(row.hit, true, `${tag}: 단추 가운데를 누르면 단추가 잡힌다`);
+        assert.equal(row.navOverlap, 0, `${tag}: 책 넘기기 줄과 겹침`);
+        assert.equal(row.nextOverlap, 0, `${tag}: → 단추와 겹침`);
+        assert.equal(row.labelOverlap, 0, `${tag}: 하단 쪽 표시와 겹침`);
+      } finally { await opened.ctx.close(); }
+    }
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    server.close();
+  }
+});
+
 // #886 책 단계: 터치 타깃 CSS가 track59-sketchbook.html 인라인 <style id="lt-touch-targets">에서
 // book-extra.css로 이동했다. 소스 글자 단정(v41-touch-targets의 하드코딩 크기 파싱)은 지우고
 // 실제 렌더링 히트박스를 잰다 — 버튼 rect + ::after inset(음수 확장)으로 실효 누름 영역을 계산한다.
