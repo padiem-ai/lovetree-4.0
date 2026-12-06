@@ -627,6 +627,8 @@ html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .bo
   html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta-date .meta-full{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta-date .meta-short{display:inline}
 }
+/* #657: 휴대폰(520px 이하) 좁은 표지에서는 표지 아래 반사 띠 위에 공유·⋯ 쌍과 '둘러보기에 보임' 표시가 차례로 쌓이므로, 트리 이름 줄을 그만큼 내려 둘 사이에 겹치지 않게 한다. */
+@media(max-width:520px){html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport[data-shelf-view=carousel] .book-card.is-try-cover .book-card-meta{margin-top:28px}}
 
 /* #2129: 표지 영상·사진 위가 아니라 책 정보 아래에 공유 입구를 둔다. */
 
