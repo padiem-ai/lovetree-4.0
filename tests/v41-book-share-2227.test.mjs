@@ -53,7 +53,7 @@ async function measure(browser, base, width) {
     const cs = getComputedStyle(el);
     const focus = document.querySelector('#leftPage .moment.focused, #rightPage .moment.focused');
     return {share: box(el), textCy: text.top + text.height / 2, textCx: text.left + text.width / 2,
-      padL: parseFloat(cs.paddingLeft), padR: parseFloat(cs.paddingRight), sibs,
+      padL: parseFloat(cs.paddingLeft), padR: parseFloat(cs.paddingRight), deco: cs.textDecorationLine, sibs,
       focusOutline: focus ? getComputedStyle(focus).outlineStyle : null};
   }));
 }
@@ -63,8 +63,8 @@ async function spreadProbe(browser, base) {
   return withBook(browser, base, 1440, async (page, body) => {
     const outlines = () => body.evaluate(() => [...document.querySelectorAll('#leftPage .moment.focused, #rightPage .moment.focused')].map(n => getComputedStyle(n).outlineStyle));
     // 고른 항목 표시는 책 렌더 뒤 타이머로 붙는다. 고정 대기 대신 붙을 때까지 기다린다(부하 시 흔들림 방지).
-    await page.frameLocator('#view').locator('#leftPage .moment.focused, #rightPage .moment.focused').first().waitFor({state: 'attached', timeout: 10000}).catch(() => {});
-    const before = await outlines();
+    let before = [];
+    for (let i = 0; i < 50 && before.length === 0; i++) { before = await outlines(); if (!before.length) await page.waitForTimeout(200); }
     assert.ok(before.length > 0, '2장 보기 고른 항목이 있어야 한다');
     const right = page.frameLocator('#view').locator('#rightPage [data-moment]').first();
     await right.click();
@@ -97,6 +97,7 @@ test('2227: 공유 단추 글자는 단추 가운데(좌우 2px 이내, 옆 단�
       assert.ok(r.share.h >= 44, `${width}: 누름 영역 44px 이상 (${r.share.h})`);
       assert.ok(Math.abs(r.textCx - (r.share.left + r.share.right) / 2) <= 2, `${width}: 글자 가로 중심 차이 2px 이하`);
       assert.ok(Math.abs(r.padL - r.padR) <= 2, `${width}: 좌우 여백 차이 2px 이하`);
+      assert.equal(r.deco, "none", `${width}: 공유 글자 밑줄 없음 (${r.deco})`);
       assert.ok(Math.abs(r.textCy - r.share.cy) <= 1, `${width}: 글자 세로 중심 ±1px (${r.textCy} / ${r.share.cy})`);
       for (const s of r.sibs) assert.ok(Math.abs(r.textCy - s.cy) <= 1, `${width}: 옆 단추 세로 중심과 ±1px`);
     }
