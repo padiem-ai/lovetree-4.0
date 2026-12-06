@@ -120,6 +120,12 @@ export const TEST_OWNERS = {
   "tests/v41-book-long-note.test.mjs": [
     "book"
   ],
+  "tests/v41-moment-add-2248.test.mjs": [
+    "book"
+  ],
+  "tests/v41-moment-edit-2248.test.mjs": [
+    "book"
+  ],
   "tests/v41-book-play-584.test.mjs": [
     "book",
     "board",

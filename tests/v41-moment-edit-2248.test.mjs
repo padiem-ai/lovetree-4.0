@@ -4,11 +4,12 @@ import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
 import { openShellState } from './helpers/shell-states.mjs';
 
+const REQUIRED = process.env.LT_MOMENT_EDIT_2248_REQUIRE === '1';
 const EDITED_NOTE = '고친 감상 2248';
 const EDITED_EMOTION = '벅참';
 
 // #2248: 책 화면의 '고치기'로 감정·한마디를 고치면 저장 뒤 책에 즉시 보여야 한다.
-test('#2248 순간 고치기(감정·한마디) 저장 직후 책과 서버 상태에 즉시 반영된다', { timeout: 120000 }, async () => {
+test('#2248 순간 고치기(감정·한마디) 저장 직후 책과 서버 상태에 즉시 반영된다', { skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false, timeout: 120000 }, async () => {
   const server = await serve({});
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });

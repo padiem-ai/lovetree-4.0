@@ -377,6 +377,8 @@
         "tests/v41-book-long-note.test.mjs",
         "tests/v41-empty-tree-463.test.mjs",
         "tests/v41-inbox-display.test.mjs",
+        "tests/v41-moment-add-2248.test.mjs",
+        "tests/v41-moment-edit-2248.test.mjs",
         "tests/v41-tree-rename-tips-571.test.mjs",
         "tests/v41-tree-tag-small-862.test.mjs",
         "tests/v41-tree-tips-549.test.mjs",
@@ -400,6 +402,8 @@
         "          node --test --test-concurrency=1 tests/v41-book-fullscreen-833.test.mjs tests/v41-tree-tag-small-862.test.mjs",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-book-long-note.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-moment-add-2248.test.mjs tests/v41-moment-edit-2248.test.mjs",
         "        run: |"
       ],
       "timeouts": [

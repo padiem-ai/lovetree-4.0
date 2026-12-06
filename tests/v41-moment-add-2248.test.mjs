@@ -4,11 +4,12 @@ import { chromium } from 'playwright';
 import { serve } from './helpers/screen-audit.mjs';
 import { openShellState } from './helpers/shell-states.mjs';
 
+const REQUIRED = process.env.LT_MOMENT_ADD_2248_REQUIRE === '1';
 const NEW_TITLE_URL = 'https://www.youtube.com/watch?v=aaaaaaaaaaa';
 
 // #2248: 담은 직후 책 '목록' 보기에 새 순간이 새로고침 없이 보여야 한다.
 // 판정은 저장 알림을 책 화면이 처리한 직후의 목록 상태로 한다(시간 대기 없이 같은 알림 처리 순간에 읽는다).
-test('#2248 순간 담기 직후 새로고침 없이 책 목록에 새 순간이 보인다', { timeout: 120000 }, async () => {
+test('#2248 순간 담기 직후 새로고침 없이 책 목록에 새 순간이 보인다', { skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false, timeout: 120000 }, async () => {
   const server = await serve({});
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true });
@@ -28,6 +29,7 @@ test('#2248 순간 담기 직후 새로고침 없이 책 목록에 새 순간이
     });
 
     // 책 화면 안에서 저장 알림이 처리된 바로 그 순간의 '최근 본' 목록을 기록한다(book.js 처리 뒤에 실행되는 리스너).
+    await page.waitForFunction(() => typeof document.getElementById('view')?.contentWindow?.__TRACK59__?.getState === 'function', null, { timeout: 15000 });
     await page.evaluate(() => {
       const view = document.getElementById('view').contentWindow;
       view.__afterSave = undefined;
