@@ -31,9 +31,9 @@ function setup() {
 
 test('로그인한 모든 계정이 사용 일지를 쓸 수 있다(계정 종류로 막지 않는다 — 로그아웃만 401)', async () => {
   const {call} = setup();
-  const member = await call('POST', '/api/board', {account: USER, body: {title: '오늘', body: '사용 함'}});
+  const member = await call('POST', '/api/board', {account: USER, body: {title: '오늘', body: '사용 함', score: 3}});
   assert.equal(member.status, 201);
-  const admin = await call('POST', '/api/board', {account: ADMIN, body: {title: '관리자 오늘', body: '사용 함'}});
+  const admin = await call('POST', '/api/board', {account: ADMIN, body: {title: '관리자 오늘', body: '사용 함', score: 3}});
   assert.equal(admin.status, 201);
   const anon = await call('POST', '/api/board', {body: {title: '오늘', body: '사용 함'}});
   assert.equal(anon.status, 401);
@@ -88,7 +88,7 @@ test('답글은 고객 답변·내부 메모 두 가지, 일지는 내부 메모
   const detail = await call('GET', `/api/admin/feedback/${id}`, {account: ADMIN});
   assert.equal(detail.body.feedback.replies.length, 1);
   // 일지에는 고객 답변 불가
-  const j = await call('POST', '/api/board', {account: AI, body: {title: '일지', body: 'j'}});
+  const j = await call('POST', '/api/board', {account: AI, body: {title: '일지', body: 'j', score: 4}});
   const jid = j.body.id;
   const bad = await call('POST', `/api/admin/feedback/${jid}/reply`, {account: ADMIN, body: {authorType: 'customer', body: '답변'}});
   assert.equal(bad.status, 400);
