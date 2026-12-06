@@ -28,6 +28,8 @@ test('#1960 일지 3000자 저장, 8001자 화면 차단, 의견 2001자 차단'
   const service = createFeedbackService({feedbackRepo, productId: PRODUCT, admin, now: () => Date.UTC(2026, 11, 4, 9)});
   const authenticate = async () => ({productId: PRODUCT, subjectId: 'fake-journal-1960'});
   const handle = createFeedbackHandler({authenticate, service, productId: PRODUCT});
+  // #2244: 저장 요청(POST /api/board) 횟수 — 점수 없이는 요청이 0건이어야 한다.
+  let boardPosts = 0;
 
   const markup = '<!doctype html><html lang="ko"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -60,6 +62,7 @@ test('#1960 일지 3000자 저장, 8001자 화면 차단, 의견 2001자 차단'
         return;
       }
       if (url.pathname.startsWith('/api/')) {
+        if (url.pathname === '/api/board' && req.method === 'POST') boardPosts += 1;
         const parts = [];
         for await (const part of req) parts.push(part);
         const answer = await handle({
@@ -98,13 +101,30 @@ test('#1960 일지 3000자 저장, 8001자 화면 차단, 의견 2001자 차단'
     await page.locator('#journal-form input[name="title"]').fill('가짜 시험 일지');
     await journalBody.fill('가'.repeat(3000));
     assert.equal((await page.locator('#journal-count').textContent()).trim(), '3000/8000자');
+    // #2244: 점수를 고르지 않고 저장을 누르면 요청을 보내지 않고 한 줄로 알린다(창은 닫지 않는다).
+    await page.locator('#journal-save').click();
+    assert.equal((await page.locator('#journal-error').textContent()).trim(), '다시 올 점수를 골라 주세요.');
+    assert.equal(await page.evaluate(() => document.getElementById('journal-panel').open), true, '점수 없이는 창을 닫지 않는다');
+    assert.equal(boardPosts, 0, '점수 없이는 저장 요청을 보내지 않는다');
+    assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('name')), 'score', '점수 줄로 초점을 옮긴다');
+    // 서버도 같은 안내 말로 400이다.
+    const noScore = await handle({method: 'POST', path: '/api/board', headers: {'account': 'fake-journal-1960', 'content-type': 'application/json'}, body: JSON.stringify({title: '점수 없는 일지', body: '내용'})});
+    assert.equal(noScore.status, 400);
+    assert.equal(noScore.body.error.code, 'score_required');
+    assert.equal(noScore.body.error.message, '다시 올 점수를 골라 주세요.');
+    assert.equal(boardPosts, 0, '서버가 거절할 요청은 화면에서 먼저 막는다(직접 호출은 요청 수에 넣지 않는다)');
+    // 점수를 넣으면 저장되고, 다시 열면 그 점수가 보인다.
+    await page.locator('#journal-form select[name="score"]').selectOption('4');
     await page.locator('#journal-save').click();
     await page.waitForFunction(() => !document.getElementById('journal-panel').open);
+    assert.equal(boardPosts, 1, '점수를 넣으면 저장 요청을 한 번 보낸다');
     assert.equal(feedbackRepo.rows.find(row => row.kind === 'journal')?.body.length, 3000, '가짜 계정의 3,000자가 실제 메모리 저장소에 저장된다');
+    assert.equal(feedbackRepo.rows.find(row => row.kind === 'journal')?.score, 4, '고른 점수가 저장된다');
 
     await page.evaluate(() => window.__board.openJournal());
     await page.waitForFunction(() => document.getElementById('journal-form').querySelector('[name="body"]').value.length === 3000);
     assert.equal((await page.locator('#journal-count').textContent()).trim(), '3000/8000자', '기존 일지 불러와도 카운터를 맞춘다');
+    assert.equal(await page.locator('#journal-form select[name="score"]').inputValue(), '4', '다시 열면 고른 점수가 그대로 있다');
 
     await journalBody.fill('');
     await journalBody.focus();
@@ -120,6 +140,7 @@ test('#1960 일지 3000자 저장, 8001자 화면 차단, 의견 2001자 차단'
     await page.locator('#journal-save').click();
     assert.match(await page.locator('#journal-error').textContent(), /8000자/);
     assert.equal(feedbackRepo.rows.find(row => row.kind === 'journal')?.body.length, 3000, '초과 글은 서버에 재제출하지 않는다');
+    assert.equal(boardPosts, 1, '초과 글도 저장 요청을 보내지 않는다');
 
     assert.equal(await page.locator('#feedback-body').getAttribute('maxlength'), '2000', '의견 상한은 변함없다');
     await page.evaluate(() => {

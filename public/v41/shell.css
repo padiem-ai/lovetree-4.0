@@ -571,8 +571,11 @@ nav .tree-frame{scroll-snap-align:center}
 .lt-fold-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;column-gap:4px}
 .lt-fold-group+.lt-fold-group{border-top:1px solid var(--lt-line)}
 .account-popover>.lt-menu-shortcuts{display:grid;gap:4px;padding-bottom:4px;border-bottom:1px solid var(--lt-line)}
-.lt-menu-label{display:grid;line-height:1.25}
+/* #2229: '내 소식(공감·댓글)'은 한 줄이다 — 괄호는 표시만 하고 읽히는 글자는 '공감·댓글' 그대로 둔다. */
+.lt-menu-label{display:inline-flex;align-items:baseline;line-height:1.25;white-space:nowrap}
 .lt-menu-note{font-size:12px}
+.lt-menu-note::before{content:'('}
+.lt-menu-note::after{content:')'}
 #header-overflow :is(.lt-menu-shortcuts button,.lt-my-news-entry){display:flex;align-items:center}
 /* #1942 32번: 넓은 화면의 ☰ 메뉴(.lt-fold-compact)는 남은 항목을 한 줄씩 세로로 두고 판 폭을 가장 긴 항목에 맞춘다. */
 .app-header>#header-overflow.is-open.lt-fold-compact{width:max-content;max-width:calc(100vw - 32px)}
@@ -585,7 +588,9 @@ nav .tree-frame{scroll-snap-align:center}
 #header-overflow .lt-fold-footer :is(button,a){font-size:13px;padding-inline:6px}
 #header-overflow .lt-fold-group [role=menuitem]:is(:hover,:focus-visible){background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
 #header-overflow [role=menuitem]:focus-visible{outline-offset:-2px}
-#header-overflow :is(.lt-my-news-entry,.lt-fold-news button:not(.lt-updates-entry)).has-dot::after{content:'';display:inline-block;width:8px;height:8px;margin-left:7px;border-radius:50%;background:var(--lt-rose-ink)}
+/* #2229 후속: ☰ 메뉴의 점도 줄 오른쪽 끝에 둔다(계정 메뉴와 같은 규칙). */
+#header-overflow :is(.lt-my-news-entry,.lt-fold-news button:not(.lt-updates-entry)).has-dot::after{content:'';display:inline-block;width:8px;height:8px;margin-left:auto;border-radius:50%;background:var(--lt-rose-ink)}
+#header-overflow button.lt-updates-entry{display:flex;align-items:center}
 /* 프레임 안의 단추 위에서 눌러도 셸이 누름을 받고 메뉴만 닫는다. */
 body:has(#header-overflow.is-open,#account-popover:not([hidden])) #stage>iframe{pointer-events:none}
 body:has(#header-overflow.is-open,#account-popover:not([hidden])) .updates-card{visibility:hidden}
@@ -1360,7 +1365,9 @@ body>.tree-popover.lt-toolbar-picker[hidden]{display:none}
  .app-header .header-actions{gap:var(--lt-head-items)}
 }
 /* #1488 7번(CTO 결정 #1452): 공개 감상 머리줄의 둘러보기도 다른 상태와 같이 로고 바로 뒤(문서 순서 그대로)에 둔다 — #1447의 순서 바꿈을 걷어냈다. */
-#lt-visitor-caption{position:fixed;top:var(--lt-stage-top,65px);left:0;right:0;z-index:4;min-height:23px;padding:3px var(--lt-visitor-pad,16px);background:var(--lt-role-bg);color:var(--lt-role-text-strong);font-size:12px;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+#lt-visitor-caption{position:fixed;top:var(--lt-stage-top,65px);left:0;right:0;z-index:4;min-height:23px;padding:3px var(--lt-visitor-pad,16px);background:var(--lt-role-bg);color:var(--lt-role-text-strong);font-size:12px;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;font-family:'Pretendard Variable','LT UI Metric Fallback','Noto Sans KR',system-ui,sans-serif}
+/* #2242: 안내 판 안 글자는 웹 글꼴이 늦게 도착하면 주인 줄의 자리가 다시 잡혔다. #1026의 같은 스택을
+   미리 둬 첫 그림 전부터 같은 폭을 쓰게 한다(단추는 identity의 글꼴 지정이 그대로다). */
 #lt-visitor-caption:has(button):not([hidden]){display:flex;align-items:center;gap:8px;min-height:50px}
 #lt-visitor-caption>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-width:0;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;overflow:hidden}
 #lt-visitor-caption>button{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 4px;color:inherit;background:transparent;border:0;text-decoration:underline;font:inherit;pointer-events:auto}
@@ -1629,7 +1636,7 @@ body:not(.home-screen):is([data-fab-lift=shelf],[data-fab-lift=tree],[data-fab-l
   background:var(--lt-rose);width:8px;height:8px;border-radius:50%;
 }
 #header-overflow .lt-updates-entry.has-dot::after{
-  content:'';display:inline-block;flex:0 0 8px;margin-left:7px;
+  content:'';display:inline-block;flex:0 0 8px;margin-left:auto;
 }
 #mobile-more.has-updates-dot{position:relative}
 #mobile-more.has-updates-dot::after{
@@ -1819,6 +1826,11 @@ dialog[data-lt-panel=card][data-lt-news-overlay]::backdrop{background:var(--lt-d
 .visit-tree-save-actions[hidden]{display:none}
 .visit-tree-save-actions{display:flex;align-items:center;gap:4px;position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));padding:5px;border-radius:12px;background:var(--lt-bg,#17151c);box-shadow:0 4px 16px #0008;z-index:55}
 .visit-tree-save-button{min-height:44px;padding:7px 10px;border:1px solid var(--lt-gold,#a77b42);border-radius:8px;color:inherit;background:transparent;font-size:12px;white-space:nowrap;cursor:pointer}
+/* #2242: 담기 막대 단추는 글꼴이 늦게 도착하면 글꼴 폭이 달라져 막대가 다시 잡혔다(관측 189.5→181.1).
+   글꼴과 상관없이 같은 자리를 잡게 너비를 고정한다(한 줄·높이 44 유지). 두 버튼은 방문 담기 막대의
+   '트리째 담기'·'순간 하나 담기' 하나뿐이므로 첫/마지막 자리로 가른다. 라벨을 바꾸면 이 값도 함께 맞춘다. */
+.visit-tree-save-actions .visit-tree-save-button:first-child{width:77px}
+.visit-tree-save-actions .visit-tree-save-button:last-child{width:90.5px}
 .visit-tree-save-button:focus-visible,.visit-tree-save-dialog button:focus-visible,.visit-tree-save-dialog select:focus-visible,.visit-tree-save-dialog input:focus-visible{outline:3px solid var(--lt-gold,#c38b3b);outline-offset:2px}
 .visit-tree-save-dialog{max-width:min(96vw,560px);width:100%;max-height:86vh;overflow:auto;padding:18px;border:1px solid var(--lt-gold,#b18f60);border-radius:16px;background:var(--lt-bg,#17151c);color:var(--lt-text,#fff);box-shadow:0 16px 50px #0009}
 .visit-tree-save-dialog::backdrop{background:#000b}
@@ -1842,4 +1854,4 @@ dialog[data-lt-panel=card][data-lt-news-overlay]::backdrop{background:var(--lt-d
 .visit-tree-save-more[hidden]{display:none}
 .visit-tree-save-footer{display:flex;justify-content:flex-end;margin-top:12px}
 .visit-tree-save-open{display:inline-flex;align-items:center;text-decoration:none;margin-top:8px}
-@media(max-width:780px){.visit-tree-save-actions{position:fixed;right:8px;bottom:calc(12px + env(safe-area-inset-bottom));padding:4px;border-radius:12px;background:var(--lt-bg,#17151c);box-shadow:0 4px 16px #0008;z-index:55}.visit-tree-save-button{font-size:12px;padding:6px 8px}.visit-tree-save-dialog{max-height:86dvh;padding:14px}}
+@media(max-width:780px){.visit-tree-save-actions{position:fixed;right:8px;bottom:calc(12px + env(safe-area-inset-bottom));padding:4px;border-radius:12px;background:var(--lt-bg,#17151c);box-shadow:0 4px 16px #0008;z-index:55}.visit-tree-save-button{font-size:12px;padding:6px 8px}.visit-tree-save-dialog{max-height:86dvh;padding:14px}.visit-tree-save-actions .visit-tree-save-button:first-child{width:73px}.visit-tree-save-actions .visit-tree-save-button:last-child{width:86.5px}}

@@ -3328,3 +3328,191 @@ test('#2122 공개 트리 수를 받기 전에는 0을 표시하지 않고 숫�
     await browser.close();
   }
 });
+
+// #2231: 첫 화면 '순간 목록' 창 — 칩을 바꿔도 창 x·y·폭·높이가 그대로이고, 목록만 창 안에서 스크롤한다.
+// 0개 트리면 가운데 안내와 '+ 순간 추가'(44px)를 보인다. 1440·390 × 밤·정원.
+function listFixture2231() {
+  const tree = (subject, count) => {
+    const input = i => ({ subject, title: '순간 ' + (i + 1), date: '2026-11-' + String((i % 28) + 1).padStart(2, '0'), emotion: '설렘', note: '화면 확인용 가짜 기록', url: '' });
+    const clock = i => '2026-11-' + String((i % 28) + 1).padStart(2, '0') + 'T00:00:00.000Z';
+    let t = createTree(input(0), '2026-11-01T00:00:00.000Z');
+    for (let i = 1; i < count; i++) t = addMoment(t, input(i), t.moments[0].id, clock(i));
+    return t;
+  };
+  const big = tree('큰 트리', 72), four = tree('네 개', 4), one = tree('한 개', 1);
+  let empty = createTree({ subject: '빈 트리', title: '빈 트리', date: '2026-11-01', emotion: '설렘', note: '', url: '' }, '2026-11-01T00:00:00.000Z');
+  empty = { ...empty, moments: [], edges: [] };
+  return { revision: 1, state: { version: 1, trees: [big, four, one, empty], prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: '2026-11-20T00:00:00.000Z' };
+}
+
+test('#2231 순간 목록 창: 칩을 바꿔도 창 rect 그대로·목록만 안쪽 스크롤·0개는 가운데 안내(1440·390 × 밤·정원)', { skip: REQUIRE952 ? false : skip952, timeout: 300000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  const workspace = listFixture2231();
+  const names = ['전체', '빈 트리', '한 개', '네 개', '큰 트리'];
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+      const tag = `${width}/${theme}`;
+      let h = null;
+      try {
+        h = await boot952(browser, {
+          member: true, width, height, touch: width === 390,
+          initStorage: { 'lt41.theme': theme },
+          routes: { '/api/workspace': route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(workspace) }) }
+        });
+        const frame = h.frame;
+        await frame.evaluate(() => {
+          const trigger = document.getElementById('orbit').shadowRoot.querySelector('[data-do=moments],[data-do=index]');
+          trigger.focus();
+          trigger.click();
+        });
+        await frame.locator('dialog[open] .index-list').waitFor({ state: 'visible', timeout: 8000 });
+        await h.page.waitForTimeout(300);
+        const labels = await frame.evaluate(() => [...document.getElementById('orbit').shadowRoot.querySelectorAll('dialog[open] .indexFilter')].map(b => b.textContent.trim()));
+        const rows = [];
+        for (const name of names) {
+          const idx = labels.indexOf(name);
+          assert.ok(idx >= 0, `${tag}: '${name}' 칩이 있다(${labels.join('·')})`);
+          if (name !== '전체') {
+            await frame.evaluate(i => document.getElementById('orbit').shadowRoot.querySelectorAll('dialog[open] .indexFilter')[i].click(), idx);
+            await h.page.waitForTimeout(320);
+          }
+          rows.push({ name, ...(await frame.evaluate(() => {
+            const sr = document.getElementById('orbit').shadowRoot;
+            const dialog = sr.querySelector('dialog[open]'), list = dialog.querySelector('.index-list');
+            const h2 = list.querySelector('h2'), chips = list.querySelector('.index-filters'), sticky = list.querySelector('.index-sticky');
+            const rect = dialog.getBoundingClientRect();
+            const boxOf = el => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; };
+            const before = { h2: h2.getBoundingClientRect().top, chips: chips ? chips.getBoundingClientRect().top : null };
+            list.scrollTop = 240;
+            const after = { h2: h2.getBoundingClientRect().top, chips: chips ? chips.getBoundingClientRect().top : null, scroll: Math.round(list.scrollTop) };
+            list.scrollTop = 0;
+            const emptyState = list.querySelector('.index-empty-state');
+            const add = list.querySelector('.indexEmptyAdd');
+            const cardEls = [...list.querySelectorAll('[data-lt-moment-row]')].filter(el => el.getBoundingClientRect().height > 0).slice(0, 4);
+            const cards = cardEls.map(el => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top * 10) / 10, h: Math.round(r.height * 10) / 10 }; });
+            const chipsBottom = chips ? Math.round(chips.getBoundingClientRect().bottom * 10) / 10 : null;
+            const sr2 = { width: getComputedStyle(list).scrollbarWidth, color: getComputedStyle(list).scrollbarColor };
+            return {
+              rect: { x: rect.left, y: rect.top, w: rect.width, h: rect.height },
+              stickyBox: sticky ? boxOf(sticky) : null,
+              title: h2.textContent.trim(),
+              rowCount: list.querySelectorAll('[data-lt-moment-row]').length,
+              maxScroll: list.scrollHeight - list.clientHeight,
+              before, after,
+              dialogRadiusClip: getComputedStyle(dialog).overflow !== 'visible' && getComputedStyle(list).overflowY === 'auto',
+              scrollbar: sr2,
+              empty: emptyState ? { text: emptyState.textContent.trim(), box: boxOf(emptyState) } : null,
+              add: add ? { text: add.textContent.trim(), box: boxOf(add), visible: add.getBoundingClientRect().width > 0 } : null,
+              cards, chipsBottom,
+              listBox: boxOf(list),
+              contentBottom: boxOf(list).y + boxOf(list).h - parseFloat(getComputedStyle(list).paddingBottom),
+              rowGap: parseFloat(getComputedStyle(list).rowGap) || 0,
+            };
+          })) });
+        }
+        const first = rows[0].rect;
+        for (const row of rows) {
+          for (const k of ['x', 'y', 'w', 'h']) assert.ok(Math.abs(row.rect[k] - first[k]) <= 1, `${tag}: '${row.name}' 창 ${k} ${row.rect[k]} (처음 ${first[k]})`);
+          assert.ok(row.scrollbar.width === 'thin', `${tag}: 스크롤바 가늘게(${row.scrollbar.width})`);
+          assert.match(row.scrollbar.color, /rgba?\(/, `${tag}: 스크롤바 테마 색(${row.scrollbar.color})`);
+        }
+        const big = rows.find(r => r.name === '큰 트리');
+        assert.ok(big.maxScroll > 0 && big.after.scroll > 0, `${tag}: 큰 목록이 창 안에서 스크롤된다(${big.maxScroll})`);
+        assert.ok(Math.abs(big.after.h2 - big.before.h2) <= 1 && Math.abs(big.after.chips - big.before.chips) <= 1, `${tag}: 스크롤 중 제목·칩 줄 top 그대로(${JSON.stringify(big.before)} → ${JSON.stringify(big.after)})`);
+        assert.equal(big.dialogRadiusClip, true, `${tag}: 목록 스크롤은 창 안쪽(둥근 모서리 밖으로 나가지 않는다)`);
+        // #2231 후속: 목록 칸은 위에서부터 쌓인다 — 1개 카드도 전체·4개와 같은 높이고, 칩 줄 바로 아래에서 시작한다.
+        const baseCardH = rows.find(r => r.name === '전체')?.cards[0]?.h;
+        for (const row of rows.filter(r => r.cards.length)) {
+          const hs = row.cards.map(c => c.h);
+          assert.ok(Math.max(...hs) - Math.min(...hs) <= 1, `${tag}: '${row.name}' 카드 높이 같음(${hs.join('·')})`);
+          assert.ok(Math.abs(row.cards[0].h - baseCardH) <= 1, `${tag}: '${row.name}' 첫 카드 높이 ${row.cards[0].h}(전체 ${baseCardH})`);
+          assert.ok(row.chipsBottom !== null && row.cards[0].top - row.chipsBottom <= 16, `${tag}: '${row.name}' 첫 카드 top이 칩 줄 바로 아래(${row.cards[0].top - row.chipsBottom}px)`);
+        }
+        const empty = rows.find(r => r.name === '빈 트리');
+        assert.equal(empty.rowCount, 0, `${tag}: 0개 트리 행 0`);
+        assert.ok(empty.empty && empty.empty.text.includes('이 트리에 아직 순간이 없어요'), `${tag}: 0개 안내(${empty.empty?.text})`);
+        assert.ok(empty.add && empty.add.visible, `${tag}: + 순간 추가가 보인다`);
+        assert.equal(empty.add.text, '+ 순간 추가', `${tag}: 추가 단추 글자`);
+        assert.ok(empty.add.box.h >= 44, `${tag}: 추가 단추 누름 높이 ${empty.add.box.h}`);
+        const emptyCenter = { x: empty.empty.box.x + empty.empty.box.w / 2, y: empty.empty.box.y + empty.empty.box.h / 2 };
+        assert.ok(Math.abs(emptyCenter.x - (empty.rect.x + empty.rect.w / 2)) <= 2, `${tag}: 0개 안내 가로 가운데`);
+        const stickyBottom = empty.stickyBox ? empty.stickyBox.y + empty.stickyBox.h : empty.rect.y;
+        const remainingCenter = (stickyBottom + empty.rowGap + empty.contentBottom) / 2;
+        assert.ok(Math.abs(emptyCenter.y - remainingCenter) <= 3, `${tag}: 0개 안내 세로 가운데(${emptyCenter.y} vs ${remainingCenter})`);
+      } finally {
+        if (h) await close952(h);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
+
+// #2232: 첫 화면에서 '서재'로 갈 때 — 가기 전 첫 화면이 밀리지 않고(0±1px), 도착 효과가 끝난 뒤 서재 내용도 움직이지 않는다.
+test('#2232 서재로 갈 때 흔들림 0: 가기 전 hero·scrollY 고정, 도착 효과 뒤 서재 판·최근 순간 줄·도구줄 고정(1440·390 × 밤·정원)', { skip: REQUIRE952 ? false : skip952, timeout: 300000 }, async () => {
+  if (skip952) assert.fail(skip952);
+  const browser = await chromium952.launch({ headless: true });
+  try {
+    for (const [width, height] of [[1440, 900], [390, 844]]) for (const theme of ['night', 'garden']) {
+      const tag = `${width}/${theme}`;
+      let h = null;
+      try {
+        h = await boot952(browser, { member: true, width, height, touch: width === 390, motion: 'no-preference', initStorage: { 'lt41.theme': theme } });
+        const frame = h.frame;
+        await h.page.evaluate(() => {
+          window.__rec2232 = []; window.__cls2232 = 0; window.__clsList2232 = [];
+          try {
+            new PerformanceObserver(list => { for (const e of list.getEntries()) if (!e.hadRecentInput) { window.__cls2232 += e.value; window.__clsList2232.push({ v: +e.value.toFixed(4), t: Math.round(e.startTime) }); } }).observe({ type: 'layout-shift', buffered: true });
+          } catch {}
+          const t0 = performance.now();
+          const rectOf = (doc, sel) => { try { const el = doc.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return [Math.round(r.top * 10) / 10, Math.round(r.height * 10) / 10]; } catch { return null; } };
+          const sample = () => {
+            const view = document.getElementById('view');
+            let home = null, shelf = null;
+            try { const sr = view.contentWindow.document.getElementById('orbit')?.shadowRoot; home = sr ? rectOf(sr, '.center') : null; } catch {}
+            try { const d = view.contentWindow.document; shelf = { screen: rectOf(d, '.shelf-screen'), resume: rectOf(d, '.resume-strip'), tool: rectOf(d, '.lt-screen-toolbar'), board: rectOf(d, '.shelf-viewport') }; } catch {}
+            window.__rec2232.push({
+              t: Math.round(performance.now() - t0), scrollY: window.scrollY,
+              arrive: document.getElementById('view')?.className.includes('lt-arrive'),
+              stage: rectOf(document, '#stage'), header: rectOf(document, '.app-header'), home, shelf,
+            });
+            if (performance.now() - t0 < 2200) requestAnimationFrame(sample);
+          };
+          requestAnimationFrame(sample);
+        });
+        await frame.locator('[data-do=trees]').first().click();
+        await h.page.waitForTimeout(2500);
+        const state = await h.page.evaluate(() => ({ rec: window.__rec2232, cls: window.__cls2232, close: window.__clsList2232 }));
+        const shown = state.rec.filter(r => r.home);
+        assert.ok(shown.length >= 2, `${tag}: 첫 화면이 보이는 표본 ${shown.length}`);
+        const heroTops = shown.map(r => r.home[0]);
+        assert.ok(Math.max(...heroTops) - Math.min(...heroTops) <= 1, `${tag}: 가기 전 첫 화면 hero top 변화 ${Math.max(...heroTops) - Math.min(...heroTops)}px(${heroTops.join('·')})`);
+        assert.ok(state.rec.every(r => Math.abs(r.scrollY) <= 1), `${tag}: window.scrollY 0`);
+        const shellTop = r => [r.stage?.[0], r.header?.[0]];
+        const stageTops = state.rec.map(r => shellTop(r)[0]);
+        const headerTops = state.rec.map(r => shellTop(r)[1]);
+        assert.ok(Math.max(...stageTops) - Math.min(...stageTops) <= 1, `${tag}: #stage top 고정(${Math.min(...stageTops)}~${Math.max(...stageTops)})`);
+        assert.ok(Math.max(...headerTops) - Math.min(...headerTops) <= 1, `${tag}: 머리줄 top 고정`);
+        const shelfRows = state.rec.filter(r => r.shelf && r.shelf.screen);
+        assert.ok(shelfRows.length >= 2, `${tag}: 서재 표본 ${shelfRows.length}`);
+        const firstShown = shelfRows[0], lastShown = shelfRows[shelfRows.length - 1];
+        for (const key of ['screen', 'resume', 'tool', 'board']) {
+          assert.ok(Math.abs(lastShown.shelf[key][0] - firstShown.shelf[key][0]) <= 1, `${tag}: 서재 ${key} top 도착 뒤 고정(${firstShown.shelf[key][0]} → ${lastShown.shelf[key][0]})`);
+          assert.ok(Math.abs(lastShown.shelf[key][1] - firstShown.shelf[key][1]) <= 1, `${tag}: 서재 ${key} 높이 고정`);
+        }
+        // lt-arrive(0.28s)가 끝난 뒤(첫 서재 표본 + 420ms 이후)에도 서재 내용이 같은 자리다.
+        const settledRow = shelfRows.find(r => r.t - firstShown.t >= 420);
+        assert.ok(settledRow, `${tag}: 도착 효과가 끝난 표본이 있다`);
+        for (const key of ['screen', 'resume', 'tool', 'board']) {
+          assert.ok(Math.abs(lastShown.shelf[key][0] - settledRow.shelf[key][0]) <= 1, `${tag}: 효과 끝 뒤 서재 ${key} top 고정(${settledRow.shelf[key][0]} → ${lastShown.shelf[key][0]})`);
+        }
+        assert.ok(state.cls <= 0.01, `${tag}: 서재 첫 그림 CLS ${state.cls.toFixed(4)}(0.01 이하) ${JSON.stringify(state.close)}`);
+      } finally {
+        if (h) await close952(h);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+});
