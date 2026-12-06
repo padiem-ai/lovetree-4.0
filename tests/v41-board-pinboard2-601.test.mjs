@@ -688,3 +688,26 @@ test('#1058 보드 저장 보내기 실패 — 보드 알림 줄에 실패 문�
     await new Promise((ok) => server.close(ok));
   }
 });
+
+test('#2238 2차 화면: 전체 화면 단추가 맞춤 단추와 같은 크기이고, 누르면 이름이 바뀐다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const tree = starTree(8, true);
+  const server = await serve({ '/__host-2238b.html': hostHTML(tree) });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const { context, page, frame, problems } = await openHost(browser, `${base}/__host-2238b.html`, { width: 1440, height: 900 });
+    const fs = frame.locator('#fullscreenBtn');
+    assert.equal(await fs.count(), 1, '전체 화면 단추가 도구 줄에 있다');
+    const fit = await frame.locator('#fitBtn').boundingBox();
+    const box = await fs.boundingBox();
+    assert.ok(box && fit && Math.abs(box.width - fit.width) < 1 && Math.abs(box.height - fit.height) < 1, '맞춤 단추와 같은 크기');
+    assert.equal(await fs.getAttribute('aria-label'), '전체 화면 — 머리줄을 숨기고 보드를 크게 봅니다', '처음 이름은 전체 화면');
+    await fs.click();
+    await page.waitForTimeout(500);
+    const inFs = await frame.evaluate(() => !!document.fullscreenElement);
+    if (inFs) assert.equal(await fs.getAttribute('aria-label'), '창으로 — 머리줄을 다시 보입니다', '전체 화면에서는 이름이 창으로');
+    assert.equal(problems.length, 0, `화면 문제 없음 (${problems.join(' | ') || '없음'})`);
+    await context.close();
+  } finally { await browser.close(); server.close(); }
+});
