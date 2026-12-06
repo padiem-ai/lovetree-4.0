@@ -625,7 +625,7 @@ test('#2269 서재 회전 보기 390·360 로그아웃: 조작 요소 겹침 0, 
             const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
             if (w > 0 && h > 0 && w * h > 4) pairs.push({ a: a.el.className, b: b.el.className, area: Math.round(w * h) });
           }
-          const share = document.querySelector('.book-card > .book-share-direct')?.getBoundingClientRect();
+          const share = document.querySelector('.book-card.is-center .book-share-direct')?.getBoundingClientRect();
           const recent = document.querySelector('#shelfRecent')?.getBoundingClientRect();
           return {
             view: document.querySelector('.shelf-viewport')?.dataset.shelfView,

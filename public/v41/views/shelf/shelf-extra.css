@@ -630,12 +630,6 @@ html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .bo
 
 /* #2129: 표지 영상·사진 위가 아니라 책 정보 아래에 공유 입구를 둔다. */
 
-/* #2269: 좁은 화면 회전 보기에서는 카드 아래로 내민 공유 단추(55px)가 최근 줄을 덮었다 —
-   단추가 들어갈 아래 여백을 회전 보기 높이에 예약한다(단추는 그대로 44px, 최근 줄은 그 아래). */
-@media(max-width:700px){
-  html[data-v41-screen=shelf] .shelf-screen:has(.hero.strip-mode) .shelf-viewport[data-shelf-view=carousel]{margin-bottom:56px}
-}
-
 /* #2129: 선반 격자 보기에서는 공유 단추를 책 정보 줄 아래의 독립 줄로 둔다.
    다른 책의 제목·날짜 줄 위에 겹치지 않도록 카드 높이가 이 줄을 포함한다. */
 html[data-v41-screen=shelf] .shelf-viewport[data-shelf-view=shelf] .book-card .book-actions{
