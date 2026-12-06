@@ -336,6 +336,7 @@
     "screen-map-b": {
       "tests": [
         "tests/v41-graph-842-841.test.mjs",
+        "tests/v41-map-fly-2290.test.mjs",
         "tests/v41-map-open-book-518.test.mjs",
         "tests/v41-map-relations-601.test.mjs",
         "tests/v41-map-theme-flow.test.mjs",
@@ -355,6 +356,9 @@
         "        timeout-minutes: 6",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-map-theme-flow.test.mjs",
+        "        timeout-minutes: 3",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-map-fly-2290.test.mjs",
         "        timeout-minutes: 6",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-graph-842-841.test.mjs",
@@ -366,6 +370,7 @@
         "        timeout-minutes: 10",
         "        timeout-minutes: 10",
         "        timeout-minutes: 6",
+        "        timeout-minutes: 3",
         "        timeout-minutes: 6"
       ],
       "retries": [

@@ -1,7 +1,8 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
-function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds,s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw }) {
+function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialBounds,s2w,w2s,denseFit,clamp,bezierGeometry,pointBezier,hitTest,selectTagCluster,selectCluster,clearSelection,selectMoment,cancelPlayback,setMode,applyPathHighlight,syncRibbon,scheduleDraw,cancelFlight }) {
   let {BOX,vw,vh}=initialBounds;
   function zoomAt(f, cx = vw / 2, cy = vh / 2) {
+    cancelFlight();
     const before = s2w(cx, cy);
     // #1640: 밀집 지도에서만 0.5보다 작은 맞춤 배율을 허용한다.
     // 기존 26/60순간의 최소 0.5 및 최대 4배는 그대로 유지한다.
@@ -78,6 +79,7 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
     if (touchPts.size < 2) pinch = null;
   };
   canvas.addEventListener('pointerdown', e => {
+    cancelFlight();
     if (e.isPrimary) touchPts.clear(); // 새 동작의 첫 손가락 — 놓친 떼기가 남긴 점을 지운다.
     touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touchPts.size === 1) state.pinched = false;
@@ -99,6 +101,7 @@ function createLT56Input({ $,state,canvas,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS
     hideEdgeTip();
   });
   canvas.addEventListener('pointermove', e => {
+    if (state.flight) return;
     if (touchPts.has(e.pointerId)) touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pinch && touchPts.size >= 2) {
       const now = pinchOf();

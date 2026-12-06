@@ -409,3 +409,45 @@ html[data-v41-screen=network][data-lt-board-theme=night] body .detailPlayer{back
  html[data-v41-screen=network] body:not(:has(#detail.open)) .hero p,
  html[data-v41-screen=network] body:not(:has(#detail.open)) .hero .eyebrow{display:none}
 }
+
+
+/* 날아가며 보기: 사진과 글·조작을 다른 칸에 둔다. 도구 줄은 기존 접힘을 쓴다. */
+.lt-screen-toolbar #mapFlyBtn{
+  min-height:44px;gap:5px;white-space:nowrap;
+  background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);border-color:var(--lt-role-idle-border);
+}
+.lt-screen-toolbar #mapFlyBtn:enabled:is(:hover,:focus-visible){
+  background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink);border-color:var(--lt-role-hover-border);
+}
+.lt-screen-toolbar .lt-toolbar-tools #mapFlyBtn{flex:none;width:145px}
+.map-flight{
+  position:absolute;z-index:36;left:var(--fly-left);bottom:var(--fly-bottom);
+  width:var(--fly-width);max-height:var(--fly-height);overflow:auto;
+  padding:12px;border:1px solid var(--lt-role-border);border-radius:var(--lt-r-panel);
+  background:var(--lt-stage);color:var(--lt-role-text-strong);
+}
+.map-flight-side{top:var(--fly-middle);bottom:auto;transform:translateY(-50%)}
+.map-flight[hidden],.map-flight [hidden]{display:none}
+.map-flight-scene{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:10px;margin-bottom:10px}
+.map-flight-side .map-flight-scene{grid-template-columns:minmax(0,1fr)}
+.map-flight-info{min-width:0}
+.map-flight-thumb[hidden]+.map-flight-info{grid-column:1 / -1}
+.map-flight-thumb{width:100px;height:80px;margin:0}
+.map-flight-side .map-flight-thumb{width:100%;height:156px}
+.map-flight-thumb img{display:block;width:100%;height:100%;object-fit:contain}
+.map-flight-step{font-size:12px;color:var(--lt-role-text-muted);font-variant-numeric:tabular-nums}
+.map-flight h2,.map-flight p{margin:3px 0 6px;overflow-wrap:anywhere}
+.map-flight h2{font-size:16px;line-height:1.25}
+.map-flight p{font-size:13px;line-height:1.4}
+.map-flight h2,.map-flight p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.map-flight-controls{display:grid;grid-template-columns:repeat(4,minmax(44px,1fr));gap:6px}
+.map-flight button{
+  min-width:44px;min-height:44px;padding:0 8px;font-size:13px;font-weight:600;white-space:nowrap;
+  border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);
+  background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);cursor:pointer;
+}
+.map-flight button:focus-visible{outline:2px solid var(--lt-role-accent-bg);outline-offset:2px}
+.map-flight button:enabled:hover{background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink);border-color:var(--lt-role-hover-border)}
+.map-flight button:disabled{opacity:.52;cursor:default}
+#mapFlyOpen{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);border-color:var(--lt-role-accent-bg)}
+.app:has(.map-flight:not([hidden])) #tagEmpty{visibility:hidden}
