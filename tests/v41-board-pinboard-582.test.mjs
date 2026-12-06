@@ -161,10 +161,16 @@ test('#2238 화면: 판은 화면 끝까지, 첫 내 배치 안내는 닫으면 
       const { context, page, frame } = await openHost(browser, `${base}/__host-2238.html`, { width, height });
       const closed = await frame.evaluate(() => {
         const r = document.getElementById('viewport').getBoundingClientRect();
-        return { right: r.right, width: r.width, controls: document.getElementById('boardControls').getBoundingClientRect().right };
+        return {
+          right: r.right,
+          width: r.width,
+          controls: document.getElementById('boardControls').getBoundingClientRect().right,
+          reserve: innerWidth >= 1200 ? (document.querySelector('.detail').getBoundingClientRect().width || 0) + 32 : 0
+        };
       });
-      assert.ok(Math.abs(closed.right - width) <= 1, `${width}: 상세를 닫으면 판 오른쪽 끝이 화면 끝(${closed.right})`);
-      assert.ok(Math.abs(closed.controls - width) <= 1, `${width}: 판 도구 줄도 화면 끝까지`);
+      // #2238(CTO 2차): 판(#viewport)은 상세 여닫음과 무관하게 언제나 화면 전체 폭이다.
+      assert.ok(Math.abs(closed.right - width) <= 1, `${width}: 판은 화면 끝까지 이어진다(${closed.right})`);
+      assert.ok(Math.abs(closed.controls - (width - closed.reserve)) <= 1, `${width}: 도구는 상세 자리를 뺀 카드 자리 안에 있다`);
       // 화면 폭을 바꿔도 저장 자리(lt41-board-sync)를 다시 쓰지 않는다.
       await page.evaluate(() => { window.LT41_MESSAGES.length = 0; });
       await page.setViewportSize({ width: width === 390 ? 360 : 1280, height });
@@ -198,6 +204,9 @@ test('#2238 화면: 판은 화면 끝까지, 첫 내 배치 안내는 닫으면 
       // 휴대폰(700px 미만)은 가로 -50% 오프셋이 남으니 아래 성분(끝)이 0이 된 때를 기다린다.
       await frame.waitForFunction(() => { const m = getComputedStyle(document.getElementById('toast')).transform; return m === 'none' || /,\s*0\)$/.test(m); }, null, { timeout: 5000 });
       await page.waitForTimeout(200);
+      // #2238(CTO 2차 3번): 안내가 떠 있는 동안에는 단추 설명 말풍선을 겹쳐 띄우지 않는다.
+      assert.ok(await frame.evaluate(() => { const b = document.getElementById('lt-tip-bubble'); return !b || b.hidden; }),
+        `${width}: 안내가 떠 있는 동안 단추 설명을 띄우지 않는다`);
       const guide = await frame.evaluate(() => {
         const el = document.getElementById('toast'), g = el.getBoundingClientRect();
         const obstacles = [...document.querySelectorAll('.lt-screen-toolbar, #boardControls .toolbar, #boardControls .cinemaBtn, #detail.open')]
@@ -1030,7 +1039,9 @@ test('#1890 큰 판(300순간·종류 섞음): 창 밖 순간의 계산 자리·
             focusBoardMoment(id, false);
             const el = document.querySelector(`#cardLayer .card[data-id="${id}"]`);
             const m = window.__LT58.moments.find((x) => x.id === id);
-            const err = Math.abs((m.x + el.offsetWidth / 2) * view.z + view.x - viewport.clientWidth / 2) + Math.abs((m.y + el.offsetHeight / 2) * view.z + view.y - viewport.clientHeight / 2);
+            // #2238: '보이는 칸'은 상세 자리를 뺀 카드 자리(#boardControls와 같은 오른쪽 끝)다 — 판(#viewport)은 화면 전체 폭이다.
+            const areaW = document.getElementById('boardControls').getBoundingClientRect().width;
+            const err = Math.abs((m.x + el.offsetWidth / 2) * view.z + view.x - areaW / 2) + Math.abs((m.y + el.offsetHeight / 2) * view.z + view.y - viewport.clientHeight / 2);
             focusTried++; focusMax = Math.max(focusMax, err); if (err > 1) focusBad++;
           }
         }

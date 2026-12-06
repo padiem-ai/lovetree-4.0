@@ -28,11 +28,19 @@ function boardModeGuideSeen() {
   try { return localStorage.getItem(BOARD_MODE_GUIDE_KEY) === '1'; } catch { return false; }
 }
 
+// #2238(CTO 2차 3번): 안내가 떠 있는 동안에는 단추 설명 말풍선을 겹쳐 띄우지 않는다 — board-extras.js가 물어본다.
+function boardModeGuideShowing() {
+  const el = $('#toast');
+  return !!(el && el.classList.contains('boardModeGuide'));
+}
+
 function showBoardModeGuide() {
   if (LTDEMO.visitReadOnly || boardModeGuideSeen()) return false;
   const el = $('#toast');
   if (!el) return false;
   toastTimer.cancel();
+  // 이미 떠 있는 단추 설명(누름 직전 초점으로 뜬 것)은 감춘다.
+  if (typeof hideBoardTip === 'function') hideBoardTip();
   const message = document.createElement('span');
   message.textContent = '카드를 끌어서 내 마음대로 놓아 보세요. 되돌리기로 한 단계씩 되돌릴 수 있어요.';
   const close = document.createElement('button');

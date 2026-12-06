@@ -569,7 +569,9 @@ function focusBoardMoment(id, open = true) {
   const size = isWindowed() ? windowedCardBox(m) : { w: el.offsetWidth, h: el.offsetHeight };
   let cx = m.x + size.w / 2,
     cy = m.y + size.h / 2,
-    vw = viewport.clientWidth,
+    /* #2238(CTO 2차): 카드는 상세 자리를 뺀 카드 자리에 살므로, 찾아가는 판도 그 자리 안에 가운데 둔다 —
+       전체 폭으로 가운데 두면 카드 묶음이 오른쪽(상세 자리)으로 밀린다. */
+    vw = boardCardAreaWidth(),
     vh = viewport.clientHeight;
   /* #267: 좁은 판에서는 위의 탐색 판(선택·책 열기) 아래부터 카드가 보이게 한다 — 고정 156px는 판이 현재 위치(99~179)보다 위라 카드 머리가 판에 덮였다. */
   let topOffset = 156;
@@ -772,24 +774,6 @@ function syncMomentPickerTop() {
 }
 syncMomentPickerTop();
 addEventListener('resize', syncMomentPickerTop);
-/* #2238: 상세 판을 열고 닫으면 판 폭이 바뀐다. 창 크기가 바뀔 때와 같은 자리 계산으로 카드를 다시 놓는다.
-   'open'이 실제로 달라진 때만, 그리고 폭이 실제로 바뀐 때만 다시 놓는다 — 불러오는 동안('내 트리 한눈에'
-   판이 붙는 때·class를 같은 값으로 다시 쓰는 때 포함) 되잡아 보드 CLS를 만들지 않게 한다(#1026). */
-{
-  const detailEl = $('#detail');
-  if (detailEl && typeof MutationObserver === 'function') {
-    let boardWidth = viewport.clientWidth;
-    let detailOpen = detailEl.classList.contains('open');
-    new MutationObserver(() => {
-      const open = detailEl.classList.contains('open');
-      if (open === detailOpen) return;
-      detailOpen = open;
-      if (viewport.clientWidth === boardWidth) return;
-      boardWidth = viewport.clientWidth;
-      boardResize();
-    }).observe(detailEl, { attributes: true, attributeFilter: ['class'] });
-  }
-}
 if (typeof ResizeObserver === 'function') {
   const pickerTopObserver = new ResizeObserver(syncMomentPickerTop);
   [
@@ -826,6 +810,8 @@ let tipTimer = 0,
 function showBoardTip(el) {
   const text = el?.getAttribute?.('data-lt-tip');
   if (!text) return;
+  // #2238(CTO 2차 3번): 첫 '내 배치' 안내가 떠 있는 동안에는 단추 설명을 겹쳐 띄우지 않는다.
+  if (typeof boardModeGuideShowing === 'function' && boardModeGuideShowing()) return;
   let bubble = document.getElementById('lt-tip-bubble');
   if (!bubble) {
     bubble = document.createElement('div');

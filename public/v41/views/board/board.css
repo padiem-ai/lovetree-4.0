@@ -61,15 +61,15 @@ html[data-v41-screen=board][data-lt-theme=garden] .boardEmptyGuide{color:var(--l
 html[data-v41-screen=board]{--lt-board-frame-bottom:86px}
 html[data-v41-screen=board] .boardFrame{bottom:var(--lt-board-frame-bottom)}
 #boardControls{position:absolute;inset:0;pointer-events:none}
-/* #2238: 상세를 닫았을 때는 판이 화면 전체 폭을 쓴다(오른쪽 빈칸 없음). 상세를 열었을 때만 그 판 폭만큼
-   자리를 비켜 카드가 판 밑에 숨지 않게 한다. */
-#viewport,#boardControls{inset-inline-end:0}
+/* #2238(CTO 12-06 2차): 판(#viewport)은 언제나 화면 전체 폭을 쓴다 — 상세 판은 누를 때 오른쪽에서 판 위로
+   겹쳐 나오고(#2076), 카드 자리는 board-layout.js의 boardSafeArea·boardCardAreaWidth가 상세 자리를 언제나
+   비켜 잡으므로 상세를 열고 닫아도 카드가 한 뼘도 움직이지 않는다(닫힘에 오른쪽에 남는 공간은 판 바탕).
+   도구 컨테이너만 상세 자리만큼 비켜 도구가 상세 판 밑에 숨지 않게 한다. */
 @media(min-width:1200px){
-  /* '내 트리 한눈에' 판(#1359·#1919)이 떠날 자리(기록 8개 이하 — lt1359-sparse는 스크립트 때 매겨져 첫 배치부터 폭이 맞다)가
-     있으면 카드가 그 밑에 들지 않게 그 왼쪽까지만 쓴다. */
-  html.lt1359-sparse #viewport,html.lt1359-sparse #boardControls{inset-inline-end:calc(clamp(22px,3vw,76px) + clamp(250px,21vw,350px) + 12px)}
-  html:has(#detail.open) #viewport,html:has(#detail.open) #boardControls{inset-inline-end:calc(var(--lt-board-detail-width) + 32px)}
+  #boardControls{inset-inline-end:calc(var(--lt-board-detail-width) + 32px)}
 }
+/* 상세 판은 불투명도 .94라 그 뒤 글자가 비친다 — 열려 있는 동안 읽기 전용 표시를 감춘다(#2238 2차 2번). */
+.app:has(#detail.open) #themeBadge{visibility:hidden}
 .card .cardOrder{display:flex;justify-content:flex-end;align-items:flex-end;gap:2px;height:56px;margin:0 8px 4px;opacity:0;pointer-events:none}
 .card:hover .cardOrder,.card:focus-within .cardOrder{opacity:1;pointer-events:auto}
 @media (hover: none){.card .cardOrder{opacity:1;pointer-events:auto}}

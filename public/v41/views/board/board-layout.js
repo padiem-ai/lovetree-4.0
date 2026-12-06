@@ -39,7 +39,7 @@ function boardStackPositions(seq) {
   const narrow = innerWidth < 700;
   const screenCols = LT58Model.gridColumns(innerWidth, ids.length);
   // 상세 자리 왼쪽에 읽을 수 있는 크기로 들어가는 열만 쓴다.
-  const span = (viewport.clientWidth - BOARD_SIDE_GAP) / BOARD_COLUMN_ZOOM;
+  const span = (boardCardAreaWidth() - BOARD_SIDE_GAP) / BOARD_COLUMN_ZOOM;
   const dockCols = Math.max(1, Math.floor((span - 264) / GRID_COL_PITCH) + 1);
   const cols = innerWidth >= 1200 && viewport.clientWidth ? Math.min(screenCols, dockCols) : screenCols;
   const featured = narrow && cols === 2 ? ids[0] : null;
@@ -213,6 +213,21 @@ function growBoard() {
   world.style.height = s.h + 'px';
 }
 
+// #2238(CTO 12-06 2차): 카드가 놓이는 폭 — 판(#viewport)은 화면 전체 폭을 쓰지만 카드 자리는 상세 판 자리를
+// 언제나 비켜 둔다(#2076). 그래서 상세를 열고 닫아도 카드 묶음이 화면에서 어긋나지 않고, 닫힘에서 오른쪽에
+// 남는 공간은 판 바탕으로 이어진다(surface 펼침이 판을 화면 끝까지 채운다).
+function boardCardAreaWidth() {
+  let w = viewport.clientWidth;
+  if (innerWidth >= 1200) {
+    // 상세 판 요소의 실제 폭(--lt-board-detail-width:clamp(350px,30vw,440px))을 재고 32px 여백을 더한다.
+    // 사용자 정의 속성은 getComputedStyle이 계산값을 주지 않으므로 요소에서 잰다.
+    const detail = document.querySelector('.detail');
+    const detailWidth = detail ? detail.getBoundingClientRect().width : 0;
+    w -= (detailWidth || Math.min(440, Math.max(350, innerWidth * 0.3))) + 32;
+  }
+  return w;
+}
+
 // 넓은 보드에는 상세 자리까지 제외한 뷰포트가 들어온다. 왼쪽 도구 창만 추가로 고려한다.
 function boardSafeArea() {
   let vw = viewport.clientWidth,
@@ -228,6 +243,8 @@ function boardSafeArea() {
       let r = lp.getBoundingClientRect();
       if (r.width && r.right - vr.left < vw / 2) left = Math.max(16, r.right - vr.left + 12);
     }
+    // #2238: 상세 판 자리는 닫혀 있을 때도 카드 자리에서 비켜 둔다 — 열고 닫아도 카드 자리가 같게.
+    right += Math.max(0, vw - boardCardAreaWidth());
   } else {
     /* #267: 좁은 판에서는 위에 순간 탐색 판(선택·책 열기)이, 오른쪽 아래에 시네마 단추가 카드 위에 뜬다 —
   처음 맞춤이 카드를 그 밑에 두도록 위·아래 자리를 비켜 둔다(판이 없으면 지금처럼 12px만 남긴다). */
@@ -398,7 +415,7 @@ function boardStartViewInner({ reposition = false } = {}) {
   viewMode = v.mode === 'user' ? 'user' : 'start';
   if (v.mode === 'user') userView = saved;
   else if (innerWidth >= 1200) {
-    const horizontal = wideBoardHorizontal(cards, vw, v.z);
+    const horizontal = wideBoardHorizontal(cards, boardCardAreaWidth(), v.z);
     if (horizontal) Object.assign(v, horizontal);
   }
   Object.assign(view, { x: v.x, y: v.y, z: v.z });

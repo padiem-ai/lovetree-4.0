@@ -944,10 +944,16 @@ test('#2076 보드 카드와 상세 창', { skip: REQUIRE ? false : skip, timeou
           await detail.waitFor();
           await page.mouse.move(1, 1);
           await waitForBoardCardsToSettle(frame);
-          // #2238: 상세를 열면 판이 그 폭만큼 비켜 준다(닫았을 때는 화면 전체 폭). 카드는 상세 판 밖에 남는다.
+          // #2238: 판(#viewport)은 언제나 화면 전체 폭 — 상세 판은 카드 자리(상세 자리를 뺀 폭) 바깥에 놓인다.
           const opened = await positions();
           const panel = await detail.boundingBox();
-          assert.ok(panel.x >= opened.boardWidth, '상세 판은 영상이 있는 보드 바깥에 놓인다');
+          const cardAreaRight = await frame.evaluate(() => document.getElementById('boardControls').getBoundingClientRect().right);
+          assert.ok(panel.x >= cardAreaRight - 1, '상세 판은 카드 자리 바깥에 놓인다(' + panel.x + ' ≤ ' + cardAreaRight + ')');
+          // #2238(CTO 2차 1번): 상세를 열고 닫아도 보이던 카드의 화면 x가 그대로다 — 왼쪽 위 기준, 오른쪽만 줄어든다.
+          assert.equal(opened.cards.length, before.cards.length);
+          for (let i = 0; i < opened.cards.length; i++)
+            assert.ok(Math.abs(opened.cards[i][1] - before.cards[i][1]) <= 1,
+              '상세를 열어도 카드 화면 x가 그대로다(' + opened.cards[i][0] + ' ' + before.cards[i][1] + '→' + opened.cards[i][1] + ')');
           assert.equal(await frame.evaluate(() => {
             const panelRect = document.querySelector('#detail').getBoundingClientRect();
             return [...document.querySelectorAll('#cardLayer .card')].some(card => {
