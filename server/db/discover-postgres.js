@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import { ROLE_SUBJECT_PATTERN, isAiTesterRole } from '../admin-roles.js';
-import { discoverGroupLists, encodeDiscoverSearch } from '../discover-card.js';
+import { buildDiscoverViews, DISCOVER_SHELF_LIMIT, discoverGroupLists, discoverViewFields, encodeDiscoverSearch } from '../discover-card.js';
+import { readStoredDocument } from '../workspace-service.js';
 import { projectPublicStats } from '../public-projection.js';
 import { treeSummaryStatsSql } from './community-postgres.js';
 import { rankingOwnerSql } from './ranking-policy-sql.js';
-import { discoverShareCandidateSql, hiddenTreeKeysSql } from './social-visibility-sql.js';
+import { DISCOVER_MIN_MOMENTS, discoverShareCandidateSql, hiddenTreeKeysSql } from './social-visibility-sql.js';
 
 function likePattern(query) {
   return '%' + encodeDiscoverSearch(query).replace(/[\\%_]/g, '\\$&') + '%';
@@ -38,6 +39,7 @@ function filters(input, { artist = true, text = true, bulk = false, includeWeek 
       WHERE product_id=$1 AND follower_subject_id=$2::text)) IS TRUE` : ''}
     ${text ? textFilters(bind,'p',query,emotion).map(clause => 'AND '+clause).join(' ') : ''}
     ${artist && artistKey ? 'AND '+arrayFilter(bind,'p.artist_keys',artistKey) : ''}
+    ${input.view ? `AND (p.card_json::jsonb->>'momentCount')::int >= ${DISCOVER_MIN_MOMENTS}` : ''}
     ${bulk ? `AND ((p.subject_id,p.workspace_revision) IN (
       SELECT subject_id,revision FROM lovetree_workspaces WHERE product_id=$1)) IS TRUE
     AND ((p.subject_id,p.tree_id,p.discover_at) IN (
@@ -179,6 +181,85 @@ function countsQuery(input) {
   };
 }
 
+function previewSourcesQuery(input, page) {
+  const { values, bind, where } = filters({ ...input, ownerHandle: '', followOnly: false },
+    { artist: false, text: false, includeWeek: false });
+  const find = `SELECT p.share_id, p.subject_id, p.tree_id, p.activity_at, p.created_at, p.card_json
+    FROM lovetree_discover_projection p WHERE ${where}`;
+  const ids = bind(page.map(row => row.share_id));
+  const ctes = [`selected AS (${find} AND p.share_id=ANY(${ids}::text[]))`];
+  if (input.view === 'shelf') {
+    // 요청 페이지의 주인만 읽고, 주인별 정렬 색인에서 공개 트리 최대 네 개를 고른다.
+    ctes.push(`shelves AS (
+      SELECT sibling.* FROM (SELECT DISTINCT subject_id FROM selected) owners
+      CROSS JOIN LATERAL (${find} AND p.subject_id=owners.subject_id
+        ORDER BY ${byActivity('p')} LIMIT ${bind(DISCOVER_SHELF_LIMIT)}) sibling
+    )`);
+  }
+  ctes.push(`wanted AS (
+    SELECT *, false AS on_shelf FROM selected
+    ${input.view === 'shelf' ? 'UNION ALL SELECT *, true AS on_shelf FROM shelves' : ''}
+  )`);
+  return {
+    values,
+    text: `WITH ${ctes.join(',\n')},
+    owners AS (SELECT subject_id, array_agg(DISTINCT tree_id) AS tree_ids FROM wanted
+      WHERE NOT (card_json::jsonb ? 'viewData') GROUP BY subject_id),
+    sources AS (
+      SELECT o.subject_id, t.data->>'id' AS tree_id, jsonb_agg(t.data ORDER BY t.ordinality) AS trees
+      FROM owners o JOIN lovetree_workspaces w ON w.product_id=$1 AND w.subject_id=o.subject_id
+      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN w.doc->'version'='1'::jsonb
+        AND jsonb_typeof(w.doc->'trees')='array' THEN w.doc->'trees' ELSE '[]'::jsonb END)
+        WITH ORDINALITY AS t(data, ordinality)
+      WHERE t.data->>'id'=ANY(o.tree_ids) GROUP BY o.subject_id, t.data->>'id'
+    )
+    SELECT p.share_id, p.subject_id, p.tree_id, p.on_shelf, p.card_json, s.entry_moment_id, s.initial_view, sources.trees
+    FROM wanted p LEFT JOIN sources USING (subject_id, tree_id)
+    JOIN lovetree_shares s ON s.product_id=$1 AND s.share_id=p.share_id
+    ORDER BY ${byActivity('p')}`
+  };
+}
+
+function previewItem(row, view, data, shelf) {
+  if (!data) return [];
+  const preview = view === 'shelf' ? { trees: shelf ?? [] } : data.previews[view];
+  return [discoverItem(row, { ...data.card, ...discoverViewFields(row.share_id, view, preview) })];
+}
+
+async function previewItems(pool, input, page) {
+  if (!page.length) return [];
+  const { view } = input;
+  if (view !== 'shelf') {
+    const summaries = page.map(row => JSON.parse(row.card_json));
+    if (summaries.every(summary => Object.hasOwn(summary, 'viewData'))) {
+      return page.flatMap((row, i) => previewItem(row, view, summaries[i].viewData));
+    }
+  }
+  const { rows } = await pool.query(previewSourcesQuery(input, page));
+  const selected = new Map(), shelves = new Map(), legacy = new Map();
+  for (const row of rows) {
+    const summary = JSON.parse(row.card_json);
+    let data = summary.viewData;
+    if (!Object.hasOwn(summary, 'viewData')) {
+      // 예전 공개 목록은 보기에 필요한 자료를 갖고 있지 않다. 이번 요청에서 선택한 트리만 읽는다.
+      if (!legacy.has(row.share_id)) {
+        const scan = readStoredDocument({ version: 1, trees: row.trees });
+        legacy.set(row.share_id, buildDiscoverViews(scan, {
+          treeId: row.tree_id, entryMomentId: row.entry_moment_id, view: row.initial_view
+        }, view));
+      }
+      data = legacy.get(row.share_id);
+    }
+    if (row.on_shelf) {
+      if (!data) continue;
+      const trees = shelves.get(row.subject_id) ?? [];
+      trees.push(data.previews.shelf);
+      shelves.set(row.subject_id, trees);
+    } else selected.set(row.share_id, data);
+  }
+  return page.flatMap(row => previewItem(row, view, selected.get(row.share_id), shelves.get(row.subject_id)));
+}
+
 const COUNTS_TTL_MS = 60_000;
 const MAX_COUNT_SCOPES = 256;
 
@@ -187,10 +268,14 @@ function missingDiscoverTable(error) {
     && /\blovetree_discover_(projection|ready|week_rank)\b/.test(error.message || '');
 }
 
-function discoverItem(row) {
+function discoverItem(row, card) {
+  if (!card) {
+    const { viewData: _preview, ...original } = JSON.parse(row.card_json);
+    card = original;
+  }
   return {
     shareId: row.share_id,
-    ...JSON.parse(row.card_json),
+    ...card,
     createdAt: row.created_at.toISOString(),
     lastActivityAt: row.activity_at.toISOString(),
     stats: projectPublicStats({
@@ -208,7 +293,7 @@ export function createDiscoverListing(pool, { hasRealCustomers = false, now = Da
   const counts = new Map();
   function getCounts(input) {
     const { productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey, followOnly } = input;
-    const key = JSON.stringify([productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey, followOnly]);
+    const key = JSON.stringify([productId, viewerSubjectId, sort, weekSince, ownerHandle, query, emotion, artistKey, followOnly, Boolean(input.view)]);
     const at = now();
     const cached = counts.get(key);
     if (cached && at < cached.until) return cached.pending;
@@ -240,9 +325,10 @@ export function createDiscoverListing(pool, { hasRealCustomers = false, now = Da
         }
         const page = rows[0].share_id ? rows.slice(0, input.limit) : [];
         const meta = await getCounts(input);
+        const items = input.view ? await previewItems(pool, input, page) : page.map(row => discoverItem(row));
         return {
           ...meta,
-          items: page.map(discoverItem),
+          items,
           nextCursor: rows.length > input.limit ? page.at(-1).share_id : null
         };
       } catch (error) {
