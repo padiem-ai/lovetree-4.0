@@ -478,15 +478,17 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     // #951 ②: 순간이 적으면(≤8) 멀리서도 모든 순간에 이름표를 붙인다 — 예전에는 pri<5(첫 순간·갈림길·고른 길)만
     // 후보가 되어 순간 3개짜리 트리에서 1개가 이름표 없이 남았다.
     const SMALL = LTDEMO.moments.length <= 8;
+    const focus = state.flight?.leg && state.flight.focus;
+    const nearFlight = p => !focus || (Math.abs(p.x - focus.x) <= 140 && Math.abs(p.y - focus.y) <= 116);
     const ranked = nodes
-      .filter(n => n.kind === 'moment' && shouldDrawNode(n))
+      .filter(n => n.kind === 'moment' && shouldDrawNode(n) && (!focus || nearFlight(w2s(n.x, n.y))))
       .sort((a, b) => pri(a) - pri(b) || nodes.indexOf(a) - nodes.indexOf(b));
     const general = ranked.filter(n => pri(n) > 1);
     const stride = near || SMALL ? 1 : Math.max(1, Math.ceil(general.length / 12));
     const representatives = new Set(general.filter((_, i) => i % stride === 0).map(n => n.id));
     const moments = ranked.filter(n => near || SMALL || pri(n) <= 1 || representatives.has(n.id));
     const push = (n, text, p, r, dir, only) => {
-      if (!visible(p, 0)) return;
+      if (!visible(p, 0) || !nearFlight(p)) return;
       const lines = [text];
       // #1939 27: 좁은 지도(360 등)에서는 시작 이름표를 좁게 접어야 주변 점과 겹치지 않고 자리가 난다.
       const cap = Math.max(80, BOX.w < 400 ? Math.min(BOX.w - 16, 170) : BOX.w - 16);
@@ -839,6 +841,15 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       anchors.forEach(drawNode);
     }
     nodes.forEach(drawNode);
+    const flight = state.flight;
+    if (flight?.arrived && !flight.leg) {
+      const p = w2s(flight.arrived.x, flight.arrived.y);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, dotRadius(flight.arrived) + 5, 0, Math.PI * 2);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = paint('text');
+      ctx.stroke();
+    }
     drawLabels();
     drawPlaybackOrb();
     ctx.restore();
