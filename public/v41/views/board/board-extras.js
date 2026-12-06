@@ -772,6 +772,24 @@ function syncMomentPickerTop() {
 }
 syncMomentPickerTop();
 addEventListener('resize', syncMomentPickerTop);
+/* #2238: 상세 판을 열고 닫으면 판 폭이 바뀐다. 창 크기가 바뀔 때와 같은 자리 계산으로 카드를 다시 놓는다.
+   'open'이 실제로 달라진 때만, 그리고 폭이 실제로 바뀐 때만 다시 놓는다 — 불러오는 동안('내 트리 한눈에'
+   판이 붙는 때·class를 같은 값으로 다시 쓰는 때 포함) 되잡아 보드 CLS를 만들지 않게 한다(#1026). */
+{
+  const detailEl = $('#detail');
+  if (detailEl && typeof MutationObserver === 'function') {
+    let boardWidth = viewport.clientWidth;
+    let detailOpen = detailEl.classList.contains('open');
+    new MutationObserver(() => {
+      const open = detailEl.classList.contains('open');
+      if (open === detailOpen) return;
+      detailOpen = open;
+      if (viewport.clientWidth === boardWidth) return;
+      boardWidth = viewport.clientWidth;
+      boardResize();
+    }).observe(detailEl, { attributes: true, attributeFilter: ['class'] });
+  }
+}
 if (typeof ResizeObserver === 'function') {
   const pickerTopObserver = new ResizeObserver(syncMomentPickerTop);
   [

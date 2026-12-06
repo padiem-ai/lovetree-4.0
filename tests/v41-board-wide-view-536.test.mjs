@@ -362,7 +362,8 @@ test('#1359 넓은 보드와 지도, 최근 순간 및 휴대폰 회귀', {skip:
           assert.ok(geometry.min>=0,screen+' '+width+' '+theme+' '+n+' 왼쪽 카드 잘림: '+JSON.stringify(geometry));
           assert.ok(geometry.max<=geometry.viewWidth,screen+' '+width+' '+theme+' '+n+' 오른쪽 카드 잘림: '+JSON.stringify(geometry));
           if(n===54){
-            assert.equal(geometry.cols,width===1280?3:width===1440?4:6);
+            // #2238: 상세를 닫으면 판이 화면 전체 폭을 쓰므로 칸 수가 모델 값(gridColumns)과 같아진다.
+            assert.equal(geometry.cols,width===1280?4:width===1440?5:7);
             assert.ok(Math.abs(geometry.min-(geometry.viewWidth-geometry.max))<=60,'보드 칸의 좌우 여백 대칭: '+JSON.stringify(geometry));
           }
         }
@@ -406,8 +407,9 @@ test('#1359 넓은 보드와 지도, 최근 순간 및 휴대폰 회귀', {skip:
         await page.evaluate(() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
         const second=await measure();
         if(screen==='board') {
-          assert.equal(first.cols,4);
-          assert.equal(second.cols,6);
+          // #2238: 상세를 닫은 판은 화면 전체 폭을 쓰므로 칸 수가 모델 값(gridColumns)과 같아진다.
+          assert.equal(first.cols,5);
+          assert.equal(second.cols,7);
           assert.ok(second.min>=0&&second.max<=second.viewWidth,'크기 변경 뒤 카드 가로 잘림 없음');
         } else {
           assert.ok(second.box.w>first.box.w,'지도 1920 배치 영역 확대');

@@ -61,8 +61,14 @@ html[data-v41-screen=board][data-lt-theme=garden] .boardEmptyGuide{color:var(--l
 html[data-v41-screen=board]{--lt-board-frame-bottom:86px}
 html[data-v41-screen=board] .boardFrame{bottom:var(--lt-board-frame-bottom)}
 #boardControls{position:absolute;inset:0;pointer-events:none}
+/* #2238: 상세를 닫았을 때는 판이 화면 전체 폭을 쓴다(오른쪽 빈칸 없음). 상세를 열었을 때만 그 판 폭만큼
+   자리를 비켜 카드가 판 밑에 숨지 않게 한다. */
+#viewport,#boardControls{inset-inline-end:0}
 @media(min-width:1200px){
-  #viewport,#boardControls{inset-inline-end:calc(var(--lt-board-detail-width) + 32px)}
+  /* '내 트리 한눈에' 판(#1359·#1919)이 떠날 자리(기록 8개 이하 — lt1359-sparse는 스크립트 때 매겨져 첫 배치부터 폭이 맞다)가
+     있으면 카드가 그 밑에 들지 않게 그 왼쪽까지만 쓴다. */
+  html.lt1359-sparse #viewport,html.lt1359-sparse #boardControls{inset-inline-end:calc(clamp(22px,3vw,76px) + clamp(250px,21vw,350px) + 12px)}
+  html:has(#detail.open) #viewport,html:has(#detail.open) #boardControls{inset-inline-end:calc(var(--lt-board-detail-width) + 32px)}
 }
 .card .cardOrder{display:flex;justify-content:flex-end;align-items:flex-end;gap:2px;height:56px;margin:0 8px 4px;opacity:0;pointer-events:none}
 .card:hover .cardOrder,.card:focus-within .cardOrder{opacity:1;pointer-events:auto}

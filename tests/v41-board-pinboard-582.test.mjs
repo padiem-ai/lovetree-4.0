@@ -150,6 +150,94 @@ test('#582 화면: 모아둔 순간 26(평평한 트리) — 1440 4칸·390 feat
   } finally { await browser.close(); server.close(); }
 });
 
+test('#2238 화면: 판은 화면 끝까지, 첫 내 배치 안내는 닫으면 한 번만', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const tree = starTree(26);
+  const server = await serve({ '/__host-2238.html': hostHTML(tree) });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      const { context, page, frame } = await openHost(browser, `${base}/__host-2238.html`, { width, height });
+      const closed = await frame.evaluate(() => {
+        const r = document.getElementById('viewport').getBoundingClientRect();
+        return { right: r.right, width: r.width, controls: document.getElementById('boardControls').getBoundingClientRect().right };
+      });
+      assert.ok(Math.abs(closed.right - width) <= 1, `${width}: 상세를 닫으면 판 오른쪽 끝이 화면 끝(${closed.right})`);
+      assert.ok(Math.abs(closed.controls - width) <= 1, `${width}: 판 도구 줄도 화면 끝까지`);
+      // 화면 폭을 바꿔도 저장 자리(lt41-board-sync)를 다시 쓰지 않는다.
+      await page.evaluate(() => { window.LT41_MESSAGES.length = 0; });
+      await page.setViewportSize({ width: width === 390 ? 360 : 1280, height });
+      await page.waitForTimeout(1200);
+      await page.setViewportSize({ width, height });
+      await page.waitForTimeout(1200);
+      assert.equal(await page.evaluate(() => window.LT41_MESSAGES.filter(m => m.type === 'lt41-board-sync').length), 0, `${width}: 폭이 변해도 카드 저장 자리를 다시 쓰지 않는다`);
+      await frame.evaluate(() => { selectMoment('s1', true); });
+      await frame.waitForFunction(() => document.querySelector('#detail')?.classList.contains('open'));
+      await page.waitForTimeout(600);
+      const opened = await frame.evaluate(() => {
+        const detail = document.querySelector('#detail').getBoundingClientRect();
+        const area = document.querySelector('#viewport').getBoundingClientRect();
+        const cards = [...document.querySelectorAll('.card')].map(c => c.getBoundingClientRect());
+        const visible = cards.filter(r => r.right > area.left && r.left < area.right && r.bottom > area.top && r.top < area.bottom);
+        return {
+          overlap: visible.filter(r => r.left < detail.right && r.right > detail.left && r.top < detail.bottom && r.bottom > detail.top).length,
+          minWidth: Math.min(9999, ...visible.map(r => r.width))
+        };
+      });
+      assert.ok(width < 1200 || opened.overlap === 0, `${width}: 상세 판이 열리면 카드가 판 밑에 숨지 않는다(겹침 ${opened.overlap})`);
+      assert.ok(width < 1200 || opened.minWidth >= 120, `${width}: 카드는 읽을 수 있는 폭(${Math.round(opened.minWidth)}px)`);
+      await frame.evaluate(() => document.querySelector('#detailClose').click());
+      await frame.waitForFunction(() => !document.querySelector('#detail').classList.contains('open'));
+      await page.waitForTimeout(600);
+      const reopened = await frame.evaluate(() => document.getElementById('viewport').getBoundingClientRect().right);
+      assert.ok(Math.abs(reopened - width) <= 1, `${width}: 상세를 닫으면 판이 다시 화면 끝까지(${reopened})`);
+      await frame.locator('[data-board-mode="mine"]').click();
+      await frame.waitForSelector('#toast.boardModeGuide.show');
+      // .show 전환(변형 아래 20px → 0)이 끝난 뒤 자리를 잰다 — 도는 중에 재면 안내가 화면 밖으로 나온 것처럼 보인다.
+      // 휴대폰(700px 미만)은 가로 -50% 오프셋이 남으니 아래 성분(끝)이 0이 된 때를 기다린다.
+      await frame.waitForFunction(() => { const m = getComputedStyle(document.getElementById('toast')).transform; return m === 'none' || /,\s*0\)$/.test(m); }, null, { timeout: 5000 });
+      await page.waitForTimeout(200);
+      const guide = await frame.evaluate(() => {
+        const el = document.getElementById('toast'), g = el.getBoundingClientRect();
+        const obstacles = [...document.querySelectorAll('.lt-screen-toolbar, #boardControls .toolbar, #boardControls .cinemaBtn, #detail.open')]
+          .filter(node => node.getClientRects().length).map(node => node.getBoundingClientRect());
+        return {
+          text: el.querySelector('span')?.textContent,
+          closeButtons: el.querySelectorAll('button').length,
+          inside: g.left >= 0 && g.top >= 0 && g.right <= innerWidth && g.bottom <= innerHeight,
+          overlaps: obstacles.some(r => g.left < r.right && g.right > r.left && g.top < r.bottom && g.bottom > r.top)
+        };
+      });
+      assert.equal(guide.text, '카드를 끌어서 내 마음대로 놓아 보세요. 되돌리기로 한 단계씩 되돌릴 수 있어요.', `${width}: 이슈에 적힌 안내 문구`);
+      assert.equal(guide.closeButtons, 1, `${width}: 닫기 단추 하나`);
+      assert.equal(guide.inside, true, `${width}: 안내가 화면 안에 있다`);
+      assert.equal(guide.overlaps, false, `${width}: 안내가 도구 줄·상세 판을 가리지 않는다`);
+      await frame.getByRole('button', { name: '안내 닫기' }).click();
+      await frame.waitForFunction(() => !document.getElementById('toast').classList.contains('boardModeGuide'));
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      const returned = await openFrameAfter(page);
+      await returned.waitForSelector('#cardLayer .card', { timeout: 20000 });
+      await returned.locator('[data-board-mode="date"]').click();
+      await returned.waitForTimeout(300);
+      await returned.locator('[data-board-mode="mine"]').click();
+      await returned.waitForTimeout(500);
+      assert.equal(await returned.locator('#toast.boardModeGuide.show').count(), 0, `${width}: 닫은 안내는 다시 나타나지 않는다`);
+      await context.close();
+    }
+  } finally { await browser.close(); server.close(); }
+});
+
+async function openFrameAfter(page) {
+  let frame = null;
+  for (let i = 0; i < 120 && !frame; i++) {
+    frame = page.frames().find(f => f !== page.mainFrame() && /views\/track58-pinboard/.test(f.url()));
+    if (!frame) await page.waitForTimeout(250);
+  }
+  assert.ok(frame, '다시 보드가 열린다');
+  return frame;
+}
+
 test('#582 화면: 끌어 꽂기 — 빈 칸에 스냅되고 저장 방식은 그대로다(x·y를 lt41-board-sync로)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
   if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
   const tree = starTree(26);

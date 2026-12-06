@@ -936,7 +936,7 @@ test('#2076 보드 카드와 상세 창', { skip: REQUIRE ? false : skip, timeou
           await activeId('m8');
         });
 
-        await t.test('3 상세를 여닫아도 카드 위치와 영상 크기가 같다 — ' + theme, async () => {
+        await t.test('3 상세를 여닫아도 카드는 상세 판 밖에 있고, 닫으면 처음 자리로 돌아온다 — ' + theme, async () => {
           await page.mouse.move(1, 1);
           await waitForBoardCardsToSettle(frame);
           const before = await positions();
@@ -944,9 +944,17 @@ test('#2076 보드 카드와 상세 창', { skip: REQUIRE ? false : skip, timeou
           await detail.waitFor();
           await page.mouse.move(1, 1);
           await waitForBoardCardsToSettle(frame);
-          assert.deepEqual(await positions(), before);
+          // #2238: 상세를 열면 판이 그 폭만큼 비켜 준다(닫았을 때는 화면 전체 폭). 카드는 상세 판 밖에 남는다.
+          const opened = await positions();
           const panel = await detail.boundingBox();
-          assert.ok(panel.x >= before.boardWidth, '상세 판은 영상이 있는 보드 바깥에 놓인다');
+          assert.ok(panel.x >= opened.boardWidth, '상세 판은 영상이 있는 보드 바깥에 놓인다');
+          assert.equal(await frame.evaluate(() => {
+            const panelRect = document.querySelector('#detail').getBoundingClientRect();
+            return [...document.querySelectorAll('#cardLayer .card')].some(card => {
+              const r = card.getBoundingClientRect();
+              return r.left < panelRect.right - 1 && r.right > panelRect.left + 1 && r.top < panelRect.bottom - 1 && r.bottom > panelRect.top + 1;
+            });
+          }), false, '카드가 상세 판 밑에 숨지 않는다');
           const covered = await frame.evaluate(() => {
             const cards = [...document.querySelectorAll('#cardLayer .card')];
             return cards.some(card => {
@@ -963,7 +971,7 @@ test('#2076 보드 카드와 상세 창', { skip: REQUIRE ? false : skip, timeou
           await frame.locator('#detailClose').click();
           await page.mouse.move(1, 1);
           await waitForBoardCardsToSettle(frame);
-          assert.deepEqual(await positions(), before);
+          assert.deepEqual(await positions(), before, '상세를 닫으면 카드가 처음 자리로 돌아온다');
         });
 
       } finally { await context.close(); }
