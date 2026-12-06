@@ -147,6 +147,12 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     if (!el) return;
     const show = state.view === 'tag' && !!TAGFIT?.empty;
     el.hidden = !show;
+    // #2241: 안내 판은 순간 점이 놓인 맨 윗줄을 덮지 않게 그 위(이름표 자리 56px 위)에 앉힌다.
+    if (show) {
+      const ys = nodes.filter(n => n.kind === 'moment' && Number.isFinite(n.y)).map(n => n.y * state.scale + state.ty);
+      const lineTop = ys.length ? Math.min(...ys) : BOX.y + BOX.h / 2;
+      el.style.setProperty('--lt-tag-empty-top', Math.max(BOX.y, Math.round(lineTop - 56 - el.offsetHeight)) + 'px');
+    }
     if (show && !el.dataset.wired) {
       el.dataset.wired = '1';
       const b = el.querySelector('button');
@@ -197,6 +203,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     state.ty = 0;
   }
   function fitMapView() {
+    opened = null;
     fitView();
     const fit = denseFit();
     if (!fit) return;
@@ -204,6 +211,41 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     state.tx = BOX.x + BOX.w / 2 - fit.x * fit.scale;
     state.ty = BOX.y + BOX.h / 2 - fit.y * fit.scale;
   }
+  /* #2241: 처음 열 때와 보기를 바꿀 때는 첫 순간 둘레가 읽히는 크기로 연다. ⤢ 맞춤(fitMapView)이 전체를 한눈에 보여 준다.
+  배율은 둘 중 큰 값이다(1~OPEN_MAX배): ① 일반 이름표가 반 넘게 빠지지 않는 배율 — 순간이 30개를 넘고 지도 상자가 700px 이상이면 OPEN_NAMES(1.35 위, 맞춤 배율에서는 이름표가 12개만 붙는다). 폰 폭은 확대하면 화면 밖으로 나간 이름표가 더 많아 이 조건을 쓰지 않는다,
+  ② 가장 가까운 두 점의 중심 거리가 OPEN_GAP(36px)이 되는 배율. 묶음 하나로 모인 작은 그물형(≤8)은 오른쪽 요약 판(#2165)과 겹치지 않도록 이번 단계에서는 키우지 않는다.
+  밀집 지도(60개 초과)는 #1640의 맞춤 계약 그대로 둔다. 연 뒤 크기가 바뀌어도 사용자가 손대지 않은 동안(배율·이동이 연 값 그대로)에는
+  같은 모양으로 다시 연다. */
+  const OPEN_NAMES = 1.5,
+    OPEN_GAP = 36,
+    OPEN_MAX = 2.5;
+  let opened = null;
+  function openView() {
+    fitMapView();
+    // 시간 순·꼬리표 없는 묶음처럼 점이 한 줄(좁으면 timeLayout이 여러 줄로 꺾는다)에 놓인 보기는 맞춤 그대로 연다 —
+    // 확대하면 줄이 판 밖으로 나가 마지막 순간이 잘려 보인다(#2121). 이름표는 확대했을 때 더 붙는다.
+    if (LTDEMO.moments.length > 60 || !BOX || state.view === 'time' || (state.view === 'tag' && TAGFIT?.empty)) return;
+    const pts = nodes.filter(n => n.kind === 'moment' && Number.isFinite(n.x) && Number.isFinite(n.y));
+    const first = pts.find(n => n.first) || pts[0];
+    if (!first) return;
+    const xs = pts.map(n => n.x), ys = pts.map(n => n.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    let near = Infinity;
+    for (let i = 0; i < pts.length; i++)
+      for (let j = i + 1; j < pts.length; j++) near = Math.min(near, Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y));
+    let scale = LTDEMO.moments.length > 30 && BOX.w >= 700 ? OPEN_NAMES : 1;
+    if (near > 0 && near < Infinity) scale = Math.max(scale, OPEN_GAP / near);
+    scale = Math.min(OPEN_MAX, scale);
+    if (scale < 1.02) return;
+    // 첫 순간이 묶음의 한쪽 끝에 있으면(시간 순·묶음 보기) 가운데가 아니라 그 끝 쪽에 두어 오른쪽으로 이어 보게 한다.
+    const sx = BOX.x + BOX.w * (first.x < (x0 + x1) / 2 - (x1 - x0) * 0.2 ? 0.22 : 0.5);
+    const sy = BOX.y + BOX.h * (first.y < (y0 + y1) / 2 - (y1 - y0) * 0.2 ? 0.3 : 0.5);
+    state.scale = scale;
+    state.tx = sx - first.x * scale;
+    state.ty = sy - first.y * scale;
+    opened = { view: state.view, scale: state.scale, tx: state.tx, ty: state.ty };
+  }
+  const stillOpened = () => !!opened && opened.view === state.view && state.scale === opened.scale && state.tx === opened.tx && state.ty === opened.ty;
   let initialPositionPending = true;
   function resize() {
     vw = innerWidth;
@@ -229,8 +271,11 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
       state.mode === 'OVERVIEW' ||
       state.mode === 'ORIGIN_REVEAL' ||
       (!state.selected && !state.cluster)
-    )
-      fitMapView();
+    ) {
+      if (stillOpened()) openView();
+      else fitMapView();
+      paintTagEmpty();
+    }
     else if (state.mode === 'CLUSTER_PATH_OVERVIEW' && state.cluster) centerCluster(state.cluster);
     else if (state.selected) centerOn(state.selected, state.scale);
     if (state.selected && $('detail').classList.contains('open'))
@@ -359,7 +404,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     $('detail')?.classList.remove('open');
     $('routeStatus')?.classList.remove('show');
     if (BOX) layoutForView();
-    fitMapView();
+    openView();
     state.mobileCluster = 0;
     paintViewButtons();
     paintHero();
@@ -442,5 +487,5 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     }, 2300);
   }
   function readBounds(){return {BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh};}
-  return {measureInsets,denseFit,fitMapView,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets:()=>drawn,drawnToolbarTop:()=>drawnToolbarTop};
+  return {measureInsets,denseFit,fitMapView,openView,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets:()=>drawn,drawnToolbarTop:()=>drawnToolbarTop};
 }

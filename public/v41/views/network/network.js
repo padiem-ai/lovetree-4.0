@@ -426,10 +426,10 @@
     if ((v === 'network' || v === 'tag' || v === 'time') && state.view !== v) setView(v);
   });
   // 역할별 묶음은 원래 순서에서 한 번만 연결한다. 나중에 준비되는 함수는 호출할 때 잇는다.
-  const selection=createLT56Selection({$,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst:FIRST,initialPicker:mobilePicker,initialBounds:{BOX:{x:0,y:0,w:1200,h:800},NETFIT:null},setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,zoomAt:(...a)=>zoomAt(...a),fitMapView:(...a)=>fitMapView(...a),paintTagEmpty:(...a)=>paintTagEmpty(...a),centerOn:(...a)=>centerOn(...a),centerCluster:(...a)=>centerCluster(...a),cancelPlayback:(...a)=>cancelPlayback(...a),hideBranchChooser:(...a)=>hideBranchChooser(...a),showRouteStatus:(...a)=>showRouteStatus(...a),toast:(...a)=>toast(...a),paintDetail:(...a)=>paintDetail(...a),resize:(...a)=>resize(...a),draw:(...a)=>draw(...a)});
+  const selection=createLT56Selection({$,state,edges,byId,nodes,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,initialFirst:FIRST,initialPicker:mobilePicker,initialBounds:{BOX:{x:0,y:0,w:1200,h:800},NETFIT:null},setMode,dateText,groupLabel,clusterChip,pathSequenceForNode,originRevealEdges,scheduleDraw,fitMapView:(...a)=>fitMapView(...a),paintTagEmpty:(...a)=>paintTagEmpty(...a),centerOn:(...a)=>centerOn(...a),centerCluster:(...a)=>centerCluster(...a),cancelPlayback:(...a)=>cancelPlayback(...a),hideBranchChooser:(...a)=>hideBranchChooser(...a),showRouteStatus:(...a)=>showRouteStatus(...a),toast:(...a)=>toast(...a),paintDetail:(...a)=>paintDetail(...a),resize:(...a)=>resize(...a),draw:(...a)=>draw(...a)});
   const {setupMobileRibbon,syncRibbonFit,syncRibbon,overview,selectCluster,originReveal,applyPathHighlight,clearSelection,selectTagCluster,selectMoment}=selection;
   const layout=createLT56Layout({$,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dpr,syncRibbonFit,positionInitialMoment,scheduleDraw,measureTitleToggle:(...a)=>measureTitleToggle(...a),resetBitmap:()=>renderer.resetBitmap(),setupMobileRibbon,paintLegend,publishBounds(bounds){selection.syncBounds(bounds);renderer.syncBounds(bounds);input.syncBounds(bounds);}});
-  const {measureInsets,denseFit,fitMapView,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets,drawnToolbarTop}=layout;
+  const {measureInsets,denseFit,fitMapView,openView,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets,drawnToolbarTop}=layout;
   selection.syncBounds(readBounds());
   const {autoTitleOf,paintDetail,measureTitleToggle,closeDetail,openViewer,closeViewer,recordMapOverlay,consumeMapOverlay,rememberMapOpener,hideMoreMenu}=createLT56Detail({$,state,canvas,dateText,byId,resize,draw:(...a)=>draw(...a),startPlayback:(...a)=>startPlayback(...a),selectMoment,dismissBranchChooser:(...a)=>dismissBranchChooser(...a)});
   const renderer=createLT56Render({$,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLUSTERS,TAG_CLUSTERS,TAG_INDEX,BRANCH,pathById,initialBounds:readBounds(),w2s,s2w,visible,paint,paintAlpha,colorOf,readPlate,PALETTE,hexRgb,rgba,clamp,autoTitleOf,scheduleDraw});
@@ -483,7 +483,6 @@
     scheduleDraw();
   };
   $('overviewBtn').onclick = () => overview();
-  $('resetFocus').onclick = () => overview();
   $('focusFirst').onclick = () => selectMoment(FIRST, true);
   $('viewNet').onclick = () => setView('network');
   $('viewConc').onclick = () => setView('tag');
@@ -710,6 +709,7 @@
       if (openId && n.id === openId) selectMoment(n, true);
       else state.selected = n;
     }
+    if (!(openId && n && n.id === openId)) openView();
   }
   resize();
   last = performance.now();

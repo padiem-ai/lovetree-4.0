@@ -73,7 +73,7 @@ async function fingerprint(frame) {
     const pixels = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
     const digest = await crypto.subtle.digest('SHA-256', pixels);
     const canvas = [...new Uint8Array(digest)].map(n => n.toString(16).padStart(2, '0')).join('');
-    const surfaces = ['.legend', '.controls', '.detail', '.lt-screen-toolbar .view-switch .pill', '.hero p'].map(sel => {
+    const surfaces = ['.legend', '.lt-screen-toolbar #zoomIn', '.detail', '.lt-screen-toolbar .view-switch .pill', '.hero p'].map(sel => {
       const cs = getComputedStyle(document.querySelector(sel));
       return [sel, cs.color, cs.backgroundColor, cs.backgroundImage, cs.borderColor];
     });
@@ -227,13 +227,16 @@ async function interactions({ page, frame, width }) {
   await clickToolbar('overviewBtn');
   await clickToolbar('viewNet');
   assert.equal(await frame.evaluate(() => window.__lt.state.view), 'network', '그물형 전환');
+  // #2241: 보기를 바꾸면 첫 순간 둘레가 읽히는 크기로 열린다 — 아래 확대·축소 단추 시험은 전체 맞춤(배율 1)에서 시작한다.
+  await clickToolbar('overviewBtn');
+  assert.equal(await frame.evaluate(() => window.__lt.state.scale), 1, '맞춤에서 시작');
   if (width > 980) {
-    // #951 ⑥: 큰 탐색 판은 숨고 아래 단추 줄이 같은 단추를 맡는다 — 클릭 대상만 줄로 옮긴다(배율 단언 그대로).
-    await frame.locator('#mobileRibbon button[aria-label="지도 확대(＋)"]').click();
+    // #2241: 첫 순간 보기·−·＋는 위 도구 줄(트리와 같은 자리)로 옮겼다 — 클릭 대상만 옮기고 배율 단언은 그대로다.
+    await clickToolbar('zoomIn');
     assert.ok(await frame.evaluate(() => window.__lt.state.scale > 1), '확대 단추');
-    await frame.locator('#mobileRibbon button[aria-label="지도 축소(−)"]').click();
+    await clickToolbar('zoomOut');
     assert.ok(await frame.evaluate(() => window.__lt.state.scale < 1.18), '축소 단추');
-    await frame.locator('#mobileRibbon button.origin').click();
+    await clickToolbar('focusFirst');
   } else {
     // 모바일에서는 탐색 창을 숨긴다. 실제 캔버스 확대·축소 입력과 아래 첫 순간 단추를 쓴다.
     const point = await frame.evaluate(() => window.__lt.dots().find(n => document.elementFromPoint(n.x, n.y)?.id === 'stage'));
@@ -247,7 +250,7 @@ async function interactions({ page, frame, width }) {
       await page.waitForTimeout(80);
       assert.ok(await frame.evaluate(() => window.__lt.state.scale < 1.08), '모바일 축소 입력');
     } finally { await page.keyboard.up('Control'); }
-    await frame.locator('#mobileRibbon button.origin').click();
+    await clickToolbar('focusFirst');
   }
   assert.equal(await frame.evaluate(() => window.__lt.state.selected?.id), await frame.evaluate(() => window.__lt.FIRST.id), '첫 순간 보기');
   await frame.locator('#detailClose').click();
@@ -418,10 +421,11 @@ test('#1942 28번 지도 아래 도구 묶음 단추는 알약 모서리(1440·3
     for (const width of [1440, 390]) {
       const live = await openMap(browser, base, { width, appTheme: 'night' });
       try {
-        const m = await live.frame.evaluate(() => [...document.querySelectorAll('#mobileRibbon > button')]
+        const m = await live.frame.evaluate(() => [...document.querySelectorAll('#mobileRibbon button, #focusFirst, #zoomOut, #zoomIn')]
           .filter(b => b.getClientRects().length && getComputedStyle(b).display !== 'none')
           .map(b => ({ text: b.textContent.trim(), h: Math.round(b.getBoundingClientRect().height), r: parseFloat(getComputedStyle(b).borderTopLeftRadius) })));
-        assert.ok(m.length >= 3, width + ': 아래 도구 묶음 단추가 보인다(' + m.length + '개)');
+        // #2241: 첫 순간 보기·−·＋가 위 도구 줄로 옮겨 아래 줄에는 묶음 단추와 전체 맞춤만 남는다 — 위로 간 셋도 같은 알약 모서리인지 함께 본다.
+        assert.ok(m.length >= (width === 1440 ? 3 : 1), width + ': 알약 단추가 보인다(' + m.length + '개)');
         for (const b of m) assert.ok(b.r >= b.h / 2, width + ": '" + b.text + "' 모서리 " + b.r + 'px가 높이 ' + b.h + 'px의 절반 이상(알약)');
         assert.deepEqual(live.errors, [], width + ': 지도 화면 오류 0');
       } finally { await live.context.close(); }
@@ -432,26 +436,26 @@ test('#1942 28번 지도 아래 도구 묶음 단추는 알약 모서리(1440·3
   }
 });
 
-// #1942 28번(CTO 확정 가안): '전체 맞춤'은 한 곳 — 위 도구 줄의 ⤢가 보이는 넓은 화면(1440)에서는 아래 묶음의 '전체 맞춤'을 숨기고,
-// ⤢가 줄에서 빠지는 휴대폰(390)에서는 아래 단추를 둔다(1440에서 위·아래 두 곳이었다).
-test('#1942 28번 지도 전체 맞춤은 한 곳(1440 위 ⤢만·390 아래 단추만)', { skip: REQUIRE ? false : skip, timeout: 60000 }, async () => {
+// #2241: '전체 맞춤'은 위 도구 줄 한 곳 — 넓은 화면(1440)은 줄 안의 ⤢, 휴대폰(390)은 줄의 … 메뉴 안의 ⤢가 맡고 아래 묶음 줄에는 없다
+// (예전에는 휴대폰에서 ⤢가 접히면 아래에 '전체 맞춤' 판을 따로 두었다 — #1942 28번).
+test('#2241 지도 전체 맞춤은 위 도구 줄 한 곳(1440 줄 안·390 … 메뉴 안), 아래 줄에는 없다', { skip: REQUIRE ? false : skip, timeout: 60000 }, async () => {
   if (skip) assert.fail('필수 지도 화면 시험을 실행할 브라우저가 없다');
   const server = await serve(), base = 'http://127.0.0.1:' + server.address().port;
   let browser;
   try {
     browser = await chromium.launch({ headless: true });
-    for (const [width, top, bottom] of [[1440, true, false], [390, false, true]]) {
+    for (const [width, inRow] of [[1440, true], [390, false]]) {
       const live = await openMap(browser, base, { width, appTheme: 'night' });
       try {
         await live.frame.waitForTimeout(300);
         const m = await live.frame.evaluate(() => {
           const vis = (b) => !!b && b.getClientRects().length > 0 && getComputedStyle(b).visibility !== 'hidden';
           const top = document.getElementById('overviewBtn');
-          return { top: vis(top) && !top.closest('.lt-toolbar-menu'), bottom: [...document.querySelectorAll('#mobileRibbon > button')].filter(vis).map((b) => b.textContent.trim()) };
+          return { row: vis(top) && !top.closest('.lt-toolbar-menu'), menu: !!top && !!top.closest('.lt-toolbar-menu'), bottom: [...document.querySelectorAll('#mobileRibbon button')].map((b) => b.textContent.trim()) };
         });
-        assert.equal(m.top, top, width + ': 위 ⤢ ' + (top ? '보임' : '줄에 없음'));
-        assert.equal(m.bottom.includes('전체 맞춤'), bottom, width + ': 아래 전체 맞춤 ' + (bottom ? '보임' : '숨김') + ' ' + JSON.stringify(m.bottom));
-        assert.ok(m.top !== m.bottom.includes('전체 맞춤'), width + ': 전체 맞춤은 정확히 한 곳');
+        assert.equal(m.row, inRow, width + ': 위 ⤢ ' + (inRow ? '줄 안' : '줄에서 접힘'));
+        assert.equal(m.menu, !inRow, width + ': 접힌 ⤢는 … 메뉴 안에 있다');
+        assert.equal(m.bottom.includes('전체 맞춤'), false, width + ': 아래 줄에는 전체 맞춤이 없다 ' + JSON.stringify(m.bottom));
       } finally { await live.context.close(); }
     }
   } finally {

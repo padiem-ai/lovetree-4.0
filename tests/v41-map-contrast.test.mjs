@@ -86,6 +86,9 @@ test('지도 실제 대비: 앱 2 × 판 2 × 1440·390, 두 보기·선택 상�
         for (const view of ['network', 'tag', 'time']) {
           if (view === 'tag') { await clickToolbar(frame, '#viewConc'); await settleMap(frame); }
           if (view === 'time') { await clickToolbar(frame, '#viewGraph'); await settleMap(frame); }
+          // #2241: 지도는 이제 확대된 모습으로 열려(점이 촘촘하면) 선이 화면 밖으로 길게 나간다 — 화면에 몇 픽셀만 걸친 선은 표본이 두세 개뿐이라
+          // 가장자리 안티앨리어싱을 잰다(line(74) 1.29:1). 대비는 확대와 무관한 색 문제이므로 예전과 같은 조건(전체 맞춤)에서 잰다.
+          await clickToolbar(frame, '#overviewBtn'); await settleMap(frame);
           for (const state of view === 'network' ? ['overview', 'focus', 'cluster'] : ['overview', 'focus']) {
             if (state === 'focus') {
               await settleMap(frame);
