@@ -15,6 +15,8 @@ import { retryAfterHeaders, trustedClientIp } from './rate-limit.js';
  */
 
 export const PERSONA_KEY_LOGIN_PATH = '/api/auth/persona-key';
+// #2247: 키 로그인 도구가 키를 보내기 전에 지금 상태를 묻는 읽기 경로. 로그인 없이도 200 이다.
+export const PERSONA_STATUS_PATH = '/api/auth/status';
 export const PERSONA_KEY_ADMIN_PATH = '/api/admin/persona-keys';
 // 세션 쿠키 이름은 사이트마다 정한다. 러브트리는 일반 로그인 쿠키와 같은 __Host- 머리를 쓴다.
 export const PERSONA_SESSION_COOKIE = '__Host-lovetree-persona';
@@ -224,6 +226,20 @@ export function createPersonaKeyHandler({ authenticate, service, admin, productI
   async function handle(request) {
     const method = request?.method || 'GET';
     const path = String(request?.path || '');
+    // #2247: 로그아웃·로그인 모두 200 이다. 키 세션이면 그 세션을 만든 키 id(personaKeyId)만 싣는다 —
+    // 키 원문·해시·이메일·계정 식별자는 넣지 않는다. 인증을 확인하지 못한 경우도 '로그아웃' 모양으로 답한다
+    // (Chat 의 상태 응답과 같은 태도 — 도구는 이 답을 보고 키를 보낼지만 정한다).
+    if (path === PERSONA_STATUS_PATH) {
+      if (method !== 'GET') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+      let verified = null;
+      try { verified = await authenticate(request ?? {}); } catch { verified = null; }
+      const personaKeyId = verified?.personaKeyId;
+      return {
+        status: 200,
+        body: { authenticated: Boolean(verified), ...(personaKeyId ? { persona_key_id: personaKeyId } : {}) },
+        headers: NO_STORE
+      };
+    }
     if (path === PERSONA_KEY_LOGIN_PATH) {
       if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
       const payload = jsonBody(request, MAX_LOGIN_BODY_BYTES);
