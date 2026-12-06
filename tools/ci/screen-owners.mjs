@@ -304,6 +304,9 @@ export const TEST_OWNERS = {
   "tests/v41-share-guest-635.test.mjs": [
     "common"
   ],
+  "tests/v41-shared-state-shelf-2286.test.mjs": [
+    "shelf"
+  ],
   "tests/v41-shelf-new-tree.test.mjs": [
     "shelf",
     "shell",
