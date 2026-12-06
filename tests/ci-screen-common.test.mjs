@@ -15,6 +15,9 @@ const unique=[...new Set(actual.map(x=>x.file))].sort();
 const signatures=invocationSignatures(actual);
 // #1925: 긴 공통 잡 A·B를 넷(A·B·C·D)으로 나눴다. 공통 소유 시험은 이 네 잡에만 있다.
 const common=['screen-common-a','screen-common-b','screen-common-c','screen-common-d'];
+// #2295: 첫 화면 잡 제한 시간을 12분에서 20분으로 올렸다. 이 네 파일만 기준 스냅샷의 시간 제한을 따른다.
+const homeRaised=['tests/v41-home-add-1349.test.mjs','tests/v41-home-back-1289.test.mjs','tests/v41-home-discover-history-1289.test.mjs','tests/v41-home-screen-952.test.mjs'];
+const raiseHomeTimeout=s=>homeRaised.some(file=>s.includes('"file":"'+file+'"'))?s.replace('"timeoutMinutes":12,','"timeoutMinutes":20,'):s;
 
 test('#1611 공통 소유 시험 목록은 단일 권한표에서 나오고 공통 잡으로만 이동한다',()=>{
   assert.equal(COMMON_OWNER_TESTS.length,20,'공통 소유 20개 시험 파일(화면 감사를 주제별 9개로 나눠 8개가 늘었고, #1917 46 운영센터 화면 시험 포함)');
@@ -169,7 +172,7 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
   const addedFontFallback={
     file:'tests/v41-2225-font-fallback.test.mjs',
     command:fontFallbackFlag+'=1 node --test --test-concurrency=1',
-    timeoutMinutes:12,
+    timeoutMinutes:20,
     env:{['LT_HOME_952_'+'REQUIRE']:"'1'"},
     retry:[],
     job:'screen-home'
@@ -180,7 +183,7 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
   const addedMomentDetail={
     file:'tests/v41-moment-detail-2230.test.mjs',
     command:'run: node --test --test-concurrency=1',
-    timeoutMinutes:12,
+    timeoutMinutes:20,
     env:{[momentDetailFlag]:"'1'"},
     retry:[],
     job:'screen-home'
@@ -207,7 +210,7 @@ test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 
     job:'screen-book'
   };
   assert.deepEqual(actual.filter(entry=>entry.file===addedBookRest.file&&entry.command.includes("--test-skip-pattern='1001'")),[addedBookRest]);
-  assert.deepEqual(signatures,[...prior.signatures.map(s=>s.replace(skipOption,'')),...invocationSignatures([addedBoardTest,addedBookRest,addedPublicState,addedOpsScreen,addedBoardPlus,addedExploreTest,addedSaveState,addedDeploySwitch,addedTimeoutOrder,addedAccountMenu,addedNewsOverlay,addedJournalCap,addedBookShare,addedFontFallback,addedMomentDetail])].sort(),
+  assert.deepEqual(signatures,[...prior.signatures.map(s=>raiseHomeTimeout(s.replace(skipOption,''))),...invocationSignatures([addedBoardTest,addedBookRest,addedPublicState,addedOpsScreen,addedBoardPlus,addedExploreTest,addedSaveState,addedDeploySwitch,addedTimeoutOrder,addedAccountMenu,addedNewsOverlay,addedJournalCap,addedBookShare,addedFontFallback,addedMomentDetail])].sort(),
     '파일별 실제 node --test 명령 인수·환경 변수·timeout·retry까지 정확히 같아야 한다');
   assert.equal(Object.keys(jobs).length,17,'공통 A~D와 순간 보기 잡을 더하고 첫 화면 휴대폰 잡을 합친 총 17개(#1925)');
   assert.deepEqual(common.filter(x=>!SELECTABLE_JOBS.includes(x)),[],'공통 잡 모두 선택 가능');

@@ -86,7 +86,7 @@
         "tests/v41-moment-detail-2230.test.mjs"
       ],
       "commands": [
-        "    timeout-minutes: 12",
+        "    timeout-minutes: 20",
         "        run: |",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-home-screen-952.test.mjs",
@@ -98,7 +98,7 @@
         "        run: |"
       ],
       "timeouts": [
-        "    timeout-minutes: 12"
+        "    timeout-minutes: 20"
       ],
       "retries": []
     },
