@@ -1,5 +1,4 @@
 import { fetchVideoTitle } from './video-title.mjs';
-import { isUserTitle } from './book-usability.mjs';
 import { youtubeIdFrom } from './youtube-id.mjs';
 import { isAutoTitle } from './auto-title.mjs';
 
@@ -17,7 +16,11 @@ export const youtubeVideoId = youtubeIdFrom;
 
 const keyOf = (treeId, momentId) => `${treeId}/${momentId}`;
 
-/** 채울 후보: server 기록만, 자동 제목 + 영상 제목 없음 + YouTube 주소. */
+/**
+ * 채울 후보: server 기록만, 자동 제목이 남은 + YouTube 주소.
+ * #2256: 자동 제목은 큰 제목(title)에도, 작은 줄 영상 제목(mediaMetadata.title)에도 남을 수 있다 —
+ * 둘 중 하나라도 자동 문구면 후보로 잡는다. 사람이 쓴 큰 제목은 그대로 두고 작은 줄만 바로잡는다.
+ */
 export function titleBackfillTargets(state) {
   const targets = [];
   for (const tree of state?.trees || []) {
@@ -25,10 +28,15 @@ export function titleBackfillTargets(state) {
       const url = String(moment.url || '').trim();
       if (!url) continue;
       // #678 후속(둘러보기 트리 재발): mediaMetadata가 이미 있어도 순간 제목이 자동 문구로 남은 경우를 잡는다.
-      if (isUserTitle(moment.title)) continue; // 사용자가 직접 적은 제목은 절대 건드리지 않는다
+      const titleText = String(moment.title ?? '').trim();
+      const titleIsAuto = isAutoTitle(titleText);
+      const mediaIsAuto = isAutoTitle(moment.mediaMetadata?.title);
+      // 사람이 쓴 큰 제목만 있는 순간은 절대 건드리지 않는다. 빈 제목·자동 제목은 채울 자리다.
+      if (titleText && !titleIsAuto && !mediaIsAuto) continue;
       const videoId = youtubeVideoId(url);
       if (!videoId) continue;
-      targets.push({ treeId: tree.id, momentId: moment.id, url, videoId, key: keyOf(tree.id, moment.id) });
+      const replaceTitle = !titleText || titleIsAuto;
+      targets.push({ treeId: tree.id, momentId: moment.id, url, videoId, key: keyOf(tree.id, moment.id), titleIsAuto, mediaIsAuto, replaceTitle });
     }
   }
   return targets;
