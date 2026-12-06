@@ -162,9 +162,11 @@ test('#481 T3 적힌 href에 상위(..) 경로가 없다 — 배포에서 열리
 
 test('#481 T3 셸 목록에는 셸 본체와 대표 모듈이 들어 있다(독립 순회로 확인)', () => {
   const files = walkScreen(SCREENS[0]);
-  for (const must of ['shell.mjs', 'shell/panels.mjs', 'domain.mjs', 'frame-wiring.mjs']) {
+  for (const must of ['shell.mjs', 'shell/screens.mjs', 'domain.mjs', 'frame-wiring.mjs']) {
     assert.ok(files.has(must), `${must}가 셸 정적 목록에 있다`);
   }
+  // #1924 59번 2차: 편집기 창 모듈은 동적 import라 정적 목록에 섞이지 않아야 한다.
+  assert.ok(!files.has('shell/panels.mjs'), '누를 때 부르는 창 모듈은 정적 목록에 없다');
 });
 
 test('#481 T3 동적 import()는 목록에 넣지 않는다(브라우저도 미리 받지 않는다)', () => {

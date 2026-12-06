@@ -824,6 +824,17 @@ jobs:
           start=$(date +%s)
           node --test --test-concurrency=1 tests/v41-timeout-order-1924.test.mjs
           echo "시간 제한 순서 브라우저 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+      # #1960: 일지 본문 한도는 브라우저 시험으로 확인하며 시험 과정에서 캡처를 만들지 않는다.
+      - name: 일지 8000자 브라우저 시험(건너뜀=실패 — #1960)
+        env:
+          LT_JOURNAL_1960_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-journal-body-cap-1960.test.mjs
+          echo "일지 8000자 브라우저 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       - name: 정리 창·아래 ＋ 단추 동작 시험(건너뜀=실패 — #970)
         env:
           LT_970_REQUIRE: '1'
@@ -966,6 +977,16 @@ jobs:
           start=$(date +%s)
           node --test --test-concurrency=1 tests/v41-public-state-1916.test.mjs
           echo "공개 상태 표시 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+      # #2078 6번: 넓은 화면은 ☰ 대신 계정 메뉴가 첫 화면·공지를 맡고, 계정 메뉴의 운영센터 칸은 관리자에게만 보인다.
+      - name: 계정 메뉴 합치기 화면 시험(건너뜀=실패 — #2078)
+        env:
+          LT_SHELL_2078_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-account-menu-2078.test.mjs
+          echo "계정 메뉴 합치기 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 새 소식 화면 시험(건너뜀=실패 — #611)
         env:

@@ -18,10 +18,10 @@ const record = Object.freeze({
 });
 const surfaces = [
   ['서재', 'public/v41/views/shelf/shelf.js'],
-  ['보드', 'public/v41/views/board/board.js'],
+  ['보드', 'public/v41/views/board/board-card-window.js'],
   ['책', 'public/v41/views/book/book.js'],
   ['첫 화면 상세', 'src/views/orbit.js'],
-  ['지도', 'public/v41/views/network/network.js'],
+  ['지도', 'public/v41/views/network/network-detail.js'],
   ['트리', 'public/v41/views/tree/tree.js'],
   ['그래프', 'public/v41/views/graph/graph.js']
 ];
@@ -56,8 +56,20 @@ test('#1693 all seven views are wired to the same title and date policies', () =
       assert.match(source, /titleView\(/, 'shelf titles follow titleView');
       assert.match(source, /bookMeta\(/, 'shelf meta follows its existing model');
     } else if (surface === '보드') {
-      assert.match(source, /LTTitle\?\.titleView/, 'board titles follow titleView');
-      assert.match(source, /LTTitle\?\.formatDisplayDate/, 'board dates follow formatDisplayDate');
+      for (const dateStyle of ['dot', 'dash', 'long']) {
+        for (const titleDisplay of ['both', 'mine', 'video']) {
+          const expected = displayMoment(record, { dateStyle, titleDisplay });
+          const board = {
+            window: {
+              parent: { LT41: { prefs: { titleDisplay } } },
+              LTTitle: { titleView, formatDisplayDate: value => formatDisplayDate(value, dateStyle) },
+            },
+          };
+          runInNewContext(source, board);
+          assert.deepEqual([board.titleMain(record), board.titleSub(record), board.dateText(record.date)],
+            [expected.title, expected.sub, expected.date]);
+        }
+      }
     } else {
       assert.match(source, /__BOOK_USABILITY__\?\.titleView/, 'book titles follow titleView');
       assert.match(read('public/v41/views/book/book-extra.js'), /formatDisplayDate\(m\.date,ltDateStyle\(\)\)/, 'book detail dates follow formatDisplayDate');

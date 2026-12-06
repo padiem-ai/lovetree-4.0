@@ -16,7 +16,7 @@ function fakeDb({blocked=false,existing=false,count=0,publicTree=true}={}){
  return {calls,pool:{query,connect:async()=>({query,release(){}})}};
 }
 
-test('#1426 PostgreSQL follow insertion serializes, rechecks public trees and caps at 500',async()=>{
+test('#1426 PostgreSQL은 팔로우 저장을 직렬화하고 공개 트리와 기존 한도를 확인한다',async()=>{
  const input={productId:'lt-test',followerSubjectId:'viewer',followeeSubjectId:'owner'};
  const one=fakeDb(),repo=createFollowRepo(one.pool);
  assert.equal(FOLLOW_LIMIT,100000);

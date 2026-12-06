@@ -1,0 +1,4 @@
+/* 보드 화면 전용 규칙(#1924): 셸 공통 틀에서 옮겼다 — 보드 잡만 돌리는 스타일이다. */
+@media(max-width:780px){
+ body.lt-fab-ok[data-fab-lift="board"] .updates-card{bottom:calc(132px + env(safe-area-inset-bottom))}
+}

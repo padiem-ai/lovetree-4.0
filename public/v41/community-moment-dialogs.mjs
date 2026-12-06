@@ -1,4 +1,5 @@
 import {el,modalFocus} from './community-moment-dom.mjs';
+import {createAddWait} from './moment-add-wait.mjs';
 import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 트리 댓글·판의 순간 목록과 같은 한 벌을 쓴다.
 import {commentThreads,threadNodes} from './community-comment-thread.mjs';
@@ -16,11 +17,16 @@ export function createMomentDialogs({panel,historyLayers,isMember,requireLogin,n
  const addModal=modalFocus(addDialog,dismissAdd);
  function closeAdd(){if(addDialog.hidden)return;const restore=addModal.closing(addButton);addDialog.hidden=true;restore();}
  let pendingAdd=null;
+ // #1918 14번: 로그인해도 계정 확인(작업 공간 읽기)이 끝나기 전에는 담을 트리 목록이 비어 있고, 그때 로그인 안내는
+ // 로그인한 사람에게 아무것도 띄우지 않는다. 확인이 끝난 뒤 안내를 다시 띄우는 일은 moment-add-wait.mjs가 맡는다.
+ const addWait=createAddWait({notify,requireLogin,memberLogin,openAdd:item=>openAddDialog(item)});
  function openAddDialog(item){
   pendingAdd=item;
   const trees=(globalThis.LT41?.trees||[]).filter(t=>t?.id&&t?.moments?.length);
    if(!trees.length){
-    if(!isMember()){if(requireLogin){requireLogin('new-tree');return;}notify?.('로그인한 뒤 내 트리에 담을 수 있어요.');memberLogin?.();return;}
+    if(!isMember()){
+     if(addWait.request(item))return;
+     if(requireLogin){requireLogin('new-tree');return;}notify?.('로그인한 뒤 내 트리에 담을 수 있어요.');memberLogin?.();return;}
     // #1918 14번: 로그인했지만 담을 트리가 없으면 아무 반응이 없었다. 쉬운 말로 알리고 첫 트리를 만드는 길로 잇는다.
     const none=!hasOwnTree?.();
     notify?.(none?'아직 순간을 담을 내 트리가 없어요. 첫 트리를 만들면 담을 수 있어요.':'담을 수 있는 내 트리가 아직 없어요. 내 트리에 첫 순간을 남기면 담을 수 있어요.',none&&onStartRecord?{action:{label:'첫 트리 만들기',run:()=>onStartRecord()}}:undefined);

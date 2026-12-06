@@ -4,6 +4,7 @@ import { MSG, postViewMessage } from '../frame-messages.mjs';
 // lt41-open-view 메시지(messages.mjs)로 같은 보기(보드·지도)를 연다. 셸 파일은 부르기만 한다.
 // 공유·예시(읽기 전용)에서는 ▾와 ← 내 트리를 숨긴다(셸의 트리 선택도 로그인한 내 기록에서만 보인다).
 import {treeTitleText} from '/v41/book-usability.mjs';
+import {inboxCountLabel} from '/v41/inbox-model.mjs';
 import {coverChoice, COVER_PALETTE} from '/v41/views/shelf/shelf-model.mjs';
 import {thumbnailCandidates, coverFallbackAttrs, mountThumbFallback} from '/v41/thumb-fallback.mjs';
 
@@ -33,7 +34,7 @@ function coverMomentOf(tree) {
   const image = photo || cands[0] || '';
   return {id: raw.id, type, image, youtubeThumb: !!(!photo && cands[0]), candidates: cands.length ? cands : (image ? [image] : [])};
 }
-// 셸 트리 드롭다운(#380)·책(#416)과 같은 순서: 정리 전 트리가 먼저.
+// 셸 트리 드롭다운(#380)·책(#416)과 같은 순서: 모아둔 순간 트리가 먼저.
 function treeRows() {
   const c = context();
   if (!c?.tree) return [];
@@ -49,7 +50,8 @@ function treeRows() {
     coverMomentId: tree.coverMomentId || ''
   })).sort((a, b) => Number(b.inbox) - Number(a.inbox));
 }
-const countText = row => row.inbox ? '정리 전 ' + row.count : row.count + '개의 순간';
+// #2135: 다른 화면과 같은 이름(모아둔 순간 N).
+const countText = row => row.inbox ? inboxCountLabel(row.count) : row.count + '개의 순간';
 function coverSpan(row, index) {
   const choice = coverChoice({coverMode: row.coverMode, coverMomentId: row.coverMomentId, coverDesign: row.coverDesign, moments: row.cover ? [row.cover] : []}, index, COVER_PALETTE);
   const fb = choice.coverMedia ? coverFallbackAttrs(row.cover?.candidates || [choice.coverMedia]) : '';

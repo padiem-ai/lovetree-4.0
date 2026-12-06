@@ -1,0 +1,101 @@
+/* 둘러보기 본문 규칙. 화면을 열 때 community.css에서 먼저 불러온다. */
+/* Explicit-public discovery keeps Track59 paper/rose language without changing SRC064. */
+#community-search-form{display:grid;grid-template-columns:minmax(180px,1fr) minmax(150px,.5fr) auto;gap:10px;align-items:end;margin:18px 0}
+#community-search-form label{font-size:12px;color:var(--muted)}
+#community-search-form input{display:block;width:100%;min-height:44px;margin-top:7px;padding:10px 12px;border:1px solid rgba(255,255,255,.22);border-radius:12px;background:rgba(255,255,255,.04);color:var(--lt-pearl)}
+#community-search-form button,#community-more{min-height:44px;padding:10px 16px;border:0;border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink)}
+
+#community-feedback{min-height:24px;color:var(--lt-muted)}
+#community-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.community-card{display:grid;grid-template-columns:150px minmax(0,1fr);min-width:0;overflow:hidden;border:1px solid #ffffff1e;border-radius:18px;background:linear-gradient(145deg,#241d29,#18141c);box-shadow:0 18px 42px #0003}.community-empty{grid-column:1/-1;padding:40px 18px;text-align:center;border:1px dashed rgba(255,255,255,.2);border-radius:var(--lt-r-panel);color:var(--muted)}
+#community-more{display:block;margin:16px auto 0}#community-more[hidden]{display:none}
+@media(max-width:780px){#community-panel{padding:14px 14px 28px}#community-search-form{grid-template-columns:1fr}#community-list{grid-template-columns:1fr}.community-card{grid-template-columns:112px minmax(0,1fr)}}
+#community-panel{padding:20px clamp(16px,3vw,48px) 40px;background:radial-gradient(ellipse at 80% 0,#17121f,transparent 45%),var(--lt-stage);color:var(--lt-pearl)}
+#community-panel .panel-heading{max-width:1500px;margin:auto}
+#community-panel .panel-heading h2{font-family:var(--lt-font-display);font-size:clamp(25px,3vw,40px);line-height:1.35}
+#community-panel>.panel-note,#community-search-form{max-width:1500px;margin-left:auto;margin-right:auto}
+#community-list{grid-template-columns:repeat(2,minmax(0,1fr));margin:0;padding:0;border:0}
+.community-card{grid-template-columns:100px minmax(0,1fr);background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
+.community-card h3{color:#342a28}
+.community-card .community-muted,.community-card .community-subject{color:#6a5a51}
+.community-card .community-details button{background:#e4d7cb;color:#3a2f29;border-color:#b6a08f}
+.community-card .community-details summary{color:#6a5549}
+.community-card .community-details{border-color:#b6a08f}
+@media(max-width:600px){#community-list{grid-template-columns:1fr}.community-card{grid-template-columns:90px minmax(0,1fr)}}
+
+.community-empty .community-primary{min-height:44px;padding:10px 18px;border:0;border-radius:var(--lt-r-pill);background:var(--lt-primary);color:var(--lt-primary-ink);font-weight:700}
+
+.community-top{max-width:1500px;margin:0 auto 4px;display:flex;align-items:center;justify-content:flex-end;gap:20px}
+.community-top>strong{color:var(--lt-pearl);font-size:11px;font-weight:700;letter-spacing:.22em;white-space:nowrap}
+.community-top nav{display:flex;gap:5px;flex:1}
+.community-top nav button,.community-top nav span{display:flex;align-items:center;min-height:44px;padding:0 14px;border:0;border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-muted);font-size:14px}
+.community-top nav span{background:rgba(255,230,166,.07);color:var(--lt-pearl);box-shadow:inset 0 0 0 1px var(--lt-gold-line)}
+#community-list{grid-template-columns:1fr}
+@media(max-width:600px){.community-top{gap:8px;margin-bottom:20px}.community-top>strong{font-size:10px}.community-top nav{overflow-x:auto}.community-top nav button,.community-top nav span{padding:0 8px;white-space:nowrap;font-size:12px}.community-top .close{width:40px;height:40px;flex-shrink:0}}
+/* 2026-11-11 407번: 둘러보기 패널의 닫기 버튼이 맨 위 메뉴의 계정 버튼과 겹치지 않게 맨 위 메뉴 아래로 내린다. */
+#community-panel .community-top{padding-top:44px}
+
+/* Issue 784: discovery is a cover-first grid; controls stay in one compact toolbar. */
+#community-panel{background:var(--lt-stage);background-image:none;color:var(--lt-pearl);overflow-y:auto;overscroll-behavior:contain}
+#community-panel::backdrop{background:color-mix(in srgb,var(--lt-stage) 74%,transparent)}
+#community-panel [data-close="community-panel"]{display:none}
+#community-panel .community-top{max-width:1500px;margin:0 auto 8px;padding-top:26px}
+#community-panel .panel-heading{max-width:1500px;margin:0 auto 12px}
+#community-panel .panel-note{max-width:1500px;margin:0 auto 18px;color:var(--lt-pearl)}
+#community-panel .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+#community-panel .community-toolbar{max-width:1500px;margin:0 auto 12px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center}
+#community-panel #community-query,#community-panel #community-sort{min-width:0;min-height:46px;padding:10px 14px;border:1px solid var(--lt-role-input-border);border-radius:var(--lt-r-card);background:var(--lt-role-input-bg);color:var(--lt-role-input-ink);font-size:14px}
+#community-panel #community-query::placeholder{color:var(--lt-role-text-muted);opacity:1}
+#community-panel #community-sort{min-width:104px;cursor:pointer}
+#community-panel:has(#community-tab-trees) .community-tabs button[role=tab][aria-selected="true"]{border-color:var(--lt-gold);background:transparent;color:var(--lt-gold);box-shadow:none;font-weight:600}
+#community-panel:has(#community-tab-trees) .community-tabs button[role=tab]:not([aria-selected="true"]){border-color:transparent;color:var(--lt-role-text-faint)}
+#community-panel .community-group-rail{position:relative;max-width:1500px;margin:0 auto 16px;overflow:hidden}
+#community-panel .community-group-rail::after{content:"";position:absolute;inset:0 0 0 auto;width:34px;background:linear-gradient(90deg,transparent,var(--lt-stage));pointer-events:none}
+#community-panel .community-results{max-width:1500px;margin:0 auto}
+#community-panel #community-feedback{min-height:24px;margin:0 0 10px;color:var(--lt-pearl);font-size:13px}
+#community-panel #community-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:0;padding:0;border:0}
+#community-panel .community-card{display:flex;flex-direction:column;align-items:stretch;min-width:0;width:100%;padding:0;overflow:hidden;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-card);background:var(--lt-paper);color:var(--lt-ink);text-align:left;box-shadow:0 10px 28px color-mix(in srgb,var(--lt-stage) 24%,transparent);transition:transform .18s ease,box-shadow .18s ease}
+#community-panel .community-card:hover{transform:translateY(-3px);box-shadow:0 14px 32px color-mix(in srgb,var(--lt-stage) 38%,transparent)}
+#community-panel .community-card:focus-visible{outline:3px solid var(--lt-gold);outline-offset:3px}
+#community-panel .community-cover{position:relative;display:block;min-height:0;aspect-ratio:.95;overflow:hidden;background:var(--lt-stage);background-image:none}
+/* #1322: 가독성 그라데이션은 제목·배지 아래쪽 한 겹만. */
+#community-panel .community-cover::after{content:"";position:absolute;inset:auto 0 0;height:56%;z-index:2;pointer-events:none;background:linear-gradient(to top,color-mix(in srgb,var(--lt-ink) 78%,transparent),transparent)}
+#community-panel .community-cover-art{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden}
+#community-panel .community-cover-image{position:relative;z-index:1;display:block;width:100%;height:100%;object-fit:cover;object-position:center}
+#community-panel .community-cover-image.lt-video-thumb-image{object-fit:contain}
+#community-panel .community-cover-fallback{position:absolute;inset:0;display:grid;place-items:center;padding:20px;color:var(--lt-pearl);font-size:14px;text-align:center}
+/* #1322: 모든 배지는 같은 자리·같은 크기로 아래 한 줄에 모인다. */
+#community-panel .community-cover-badges{position:absolute;z-index:3;left:10px;right:10px;bottom:10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#community-panel .community-cover-badge{display:inline-flex;align-items:center;min-height:28px;padding:4px 9px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:var(--lt-ink);color:var(--lt-paper);font-size:12px;font-weight:700;line-height:1.2;white-space:nowrap}
+/* #1273 7번: 사람 카드의 기본 배지와 달리 AI 명예회원은 장미 토큰으로 구분한다(새 색 없음). */
+#community-panel .community-cover-badges .community-ai{position:static;z-index:auto;top:auto;left:auto;background:color-mix(in srgb,var(--lt-rose) 22%,var(--lt-ink))}
+#community-panel .community-cover-badge.community-ai{border-color:var(--lt-rose);color:var(--lt-rose-on-dark)}
+/* #1026 묶음 D: 사진은 다 받은 뒤 0.2초로 나타난다. 칸 크기(aspect-ratio)는 처음부터 같다. */
+#community-panel .community-cover-image{transition:opacity .2s ease}
+#community-panel .community-cover-image.is-loading{opacity:0}
+#community-panel .community-cover-image.is-ready:not(.lt-video-thumb-source){opacity:1}
+#community-panel .community-card-title{margin:12px 14px 0;color:var(--lt-ink);font-size:16px;font-weight:700;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#community-panel .community-card-owner{display:block;min-width:0;margin:3px 14px 0;color:var(--lt-ink);font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#community-panel .community-card-moment{margin:4px 14px 0;color:var(--lt-ink);font-size:14px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#community-panel .community-card-meta{margin:7px 14px 14px;color:var(--lt-ink);font-size:13px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* #2136: 표지는 그대로 두고 글자 영역에서 제목과 설명을 읽는다. */
+#community-panel .community-card :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#community-panel .community-card:focus :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){display:block;-webkit-line-clamp:unset;overflow:visible}
+@media(min-width:1440px){
+ #community-panel :is(.community-card-owner,.community-card-meta,.community-cover-badge){font-size:14px}
+ #community-panel .community-cover-badge.community-ai{color:var(--lt-paper)}
+ #community-panel .community-card :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){line-height:1.3}
+}
+#community-panel .community-empty{max-width:520px;margin:28px auto;padding:28px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-panel);background:var(--lt-paper);color:var(--muted);text-align:center}
+#community-panel .community-empty p{color:var(--lt-ink)}
+#community-panel #community-more{display:block;min-height:44px;margin:22px auto;padding:10px 18px;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-pill);background:var(--lt-paper);color:var(--lt-ink)}
+#community-panel #community-more[hidden]{display:none}
+@media(max-width:900px){#community-panel #community-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}}
+@media(max-width:780px){#community-panel{padding:14px 14px 28px}#community-panel .community-top{padding-top:20px}#community-panel .community-toolbar{grid-template-columns:minmax(0,1fr) auto;gap:8px}#community-panel #community-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#community-panel .community-card-title{margin:10px 10px 0;font-size:15px}#community-panel .community-card-moment{margin:4px 10px 0;font-size:13px}#community-panel .community-card-meta{margin:6px 10px 11px;font-size:12px}}
+@media(prefers-reduced-motion:reduce){#community-panel .community-card{transition:none}}
+
+@media(max-width:780px){#community-panel .community-card-owner{margin:3px 10px 0;font-size:12px}}
+/* #1583: programmatic focus의 기본 검은 외곽선을 테마 강조색으로 대체.
+   키보드로 접근한 경우 초점 표시는 계속 유지한다. */
+#community-panel:focus{outline:none}
+#community-panel:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}

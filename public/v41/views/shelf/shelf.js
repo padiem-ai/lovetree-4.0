@@ -12,9 +12,9 @@ import { shelfOrder } from '../../inbox-model.mjs';
 import { titleView, titleDisplayOf, shouldReloadForTitleDisplay } from '../../book-usability.mjs';
 import { coverFallbackAttrs, mountThumbFallback } from '../../thumb-fallback.mjs';
 import { createReader } from './shelf-reader.js';
+import { prepareTreeChoice } from '../../screen-toolbar.mjs';
 import { mountShelfMomentSearch } from './shelf-moment-search.js';
 import { VIEWS } from './shelf-views.mjs';
-import { tryOn } from '../../try-flags.mjs';
 
 {
   {
@@ -31,10 +31,9 @@ import { tryOn } from '../../try-flags.mjs';
       var palette = COVER_PALETTE;
       var visiting = LTDEMO.visitReadOnly === true;
       var visitShelf = visiting ? parent.LT41?.visitShelf : null;
-      // #2017 시험 보기(?try=cover-thumb): 켜진 브라우저에서만 영상 썸네일 표지·반사·표지 바꾸기를 보인다. 꺼져 있으면 지금 main 그대로.
-      var coverTry = tryOn('cover-thumb', window);
+      // #2017 채택: 기본 표지. 예전 분기는 #1924에서 정리한다.
+      var coverTry = true;
       var shelfOpts = { video: coverTry };
-      if (coverTry) document.documentElement.setAttribute('data-lt-try-cover-thumb', '');
       var books = buildShelf(shelfOrder(LTDEMO.library), palette, namer, shelfOpts);
       if (visitShelf?.length) books = visitShelfBooks(visitShelf, LTDEMO.library, palette, namer, shelfOpts);
       var initialFilter='all';if(!visiting)try{var asked=localStorage.getItem('lt41.shelfFilter');if(asked==='public'||asked==='all')initialFilter=asked;localStorage.removeItem('lt41.shelfFilter');}catch{}
@@ -164,7 +163,8 @@ import { tryOn } from '../../try-flags.mjs';
           var discovered=!visiting&&(function(){try{return !!(parent.LT41_DISCOVER&&parent.LT41_DISCOVER[book.id]===true)}catch(e){return false}})();
           // 보이는 글자는 표지 안(테두리 안쪽 8px)에 두어 표지의 기울기·떠오름을 그대로 따르고, 마우스·손가락 누름도 이 글자가 받는다.
           // 단추 안에 단추를 둘 수 없어, 키보드·화면 읽기용 단추는 그 자리에 투명하게 겹치고 누름은 통과시킨다.
-          var discoverMark=discovered?'<span class="book-discover-mark" data-discover-share="'+esc(book.id)+'" aria-hidden="true"><span class="mark-full">둘러보기에 보임</span><span class="mark-short"><svg class="mark-eye" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>공개</span></span>':'';
+          var discoverText='<span class="mark-full">둘러보기에 보임</span><span class="mark-short"><svg class="mark-eye" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M1 8s2.5-5 7-5 7 5 7 5-2.5 5-7 5-7-5-7-5z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>공개</span>';
+          var discoverMark=discovered?'<span class="book-discover-mark" data-discover-share="'+esc(book.id)+'" aria-hidden="true">'+discoverText+'</span>':'';
           var discoverBadge=discovered?'<button type="button" class="book-discover" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 둘러보기에 보임, 공유 판 열기"></button>':'';
           // #2017 시험 보기: 표지는 그림(또는 색)만 — 글자·띠·단추를 올리지 않는다(#1632 원칙). 아래에 같은 표지가 젖은 바닥에 비치듯
           // 뒤집혀 사라지고(같은 그림 주소라 새 요청 0건), 그 아래에 제목 한 줄과 '3개 순간 · 오늘 추가' 한 줄을 둔다.
@@ -177,7 +177,7 @@ import { tryOn } from '../../try-flags.mjs';
               '<span class="book-reflect" aria-hidden="true"><span class="book-cover book-cover-reflection'+coverCls+'"'+designAttr+'>'+reflectImg+'</span></span>'+
               '<span class="book-card-meta"><span class="book-card-meta-title">'+esc(book.name)+'</span><span class="book-card-meta-date"><span class="meta-full">'+esc(bookMeta(book))+'</span><span class="meta-short" aria-hidden="true">'+esc(bookMetaShort(book))+'</span></span></span></button>'+
               (visiting?'':'<button type="button" class="book-manage" data-manage-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 메뉴">⋯</button>')+
-              (discovered?'<button type="button" class="book-discover-inline" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 둘러보기에 보임, 공유 판 열기">둘러보기에 보임</button>':'')+'</article>';
+              (discovered?'<button type="button" class="book-discover-inline" data-discover-share="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 둘러보기에 보임, 공유 판 열기">'+discoverText+'</button>':'')+'</article>';
           }
           return '<article class="book-card" data-book-index="'+index+'"><button type="button" data-book-id="'+esc(book.id)+'" aria-label="'+esc(book.name)+' 책 열기">'+
             '<div class="book-cover'+coverClasses(book)+'"'+(book.design?' data-cover-design="'+esc(book.design)+'"':'')+'>'+(book.coverMedia?'<img class="book-cover-media" src="'+esc(book.coverMedia)+'"'+coverFallbackAttrs(book.coverCandidates||[book.coverMedia])+' alt="" loading="lazy" referrerpolicy="no-referrer">':'')+'<span class="cover-symbol"><span>'+esc(book.symbol)+'</span></span>'+(book.coverMedia?'<span class="cover-name-band">'+esc(book.name)+'</span>':'<strong class="cover-title">'+esc(book.name)+'</strong>')+discoverMark+'</div>'+
@@ -191,6 +191,15 @@ import { tryOn } from '../../try-flags.mjs';
       function placeDiscoverButtons(){
         $$('#shelfRail .book-card').forEach(function(card){
           var button=card.querySelector('.book-discover'),mark=card.querySelector('.book-discover-mark'),cover=card.querySelector('.book-cover');
+          var inline=card.querySelector('.book-discover-inline');
+          if(inline&&cover){
+            // 한 줄이 표지 안쪽 8px(양쪽 16px)에 안 들어가면 '공개'+눈 아이콘으로 줄인다(위 mark 분기와 같은 기준, #1495).
+            inline.classList.remove('is-short');if(inline.offsetWidth>cover.clientWidth-16)inline.classList.add('is-short');
+            var reflect=card.querySelector('.book-reflect'),node=reflect,y=0;
+            while(node&&node!==card){y+=node.offsetTop;node=node.offsetParent;}
+            if(node===card)card.style.setProperty('--discover-y',(y+reflect.offsetHeight/2)+'px');
+            return;
+          }
           if(!button||!mark||!cover)return;
           // 대표 결정 B: 한 줄 '둘러보기에 보임'이 표지 안쪽 8px에 들어가지 않는 좁은 표지에서만 '공개'+눈 아이콘으로 줄인다(두 줄 접기 없음).
           mark.classList.remove('is-short');
@@ -466,6 +475,9 @@ import { tryOn } from '../../try-flags.mjs';
       }
       function bindReaderActions(){
         $('#backToShelf').addEventListener('click',backToShelf);
+        // #2134: 펼친 책 머리줄에도 트리 고르기 입구를 둔다 — 다섯 화면 도구 줄과 같은 한 벌(#1421)을 재사용하고,
+        // 누르면 셸의 기존 트리 고르기 창이 이 단추 위에 열린다. 리더 머리줄에는 제목 자리가 없다.
+        prepareTreeChoice($('.reader-head'),'shelf',null,null);
         $('#openBookButton').addEventListener('click',openBook);
         $('#closeBookButton').addEventListener('click',closeBook);
         $('#prevPage').addEventListener('click',function(){turnPage(-1);});

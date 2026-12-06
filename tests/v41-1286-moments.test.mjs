@@ -1815,6 +1815,8 @@ test('#1918 14번 트리가 없는 회원의 담기: 아무 반응 없음 대신
     const h = await boot1918(browser, { member: true, trees: [], viaHome: true });
     try {
       const page = h.page;
+      // #1918 14번: 계정 확인이 끝나기 전에 누르면 담을 트리 목록이 아직 비어 있다 — 확인이 끝난 표식을 기다린 뒤 누른다.
+      await page.waitForFunction(() => document.documentElement.dataset.ltMemberSynced === '1', null, { timeout: 15000 });
       await rail1918(page, '담기');
       await page.waitForFunction(() => /아직 순간을 담을 내 트리가 없어요/.test(document.querySelector('#toast')?.textContent || ''), null, { timeout: 5000 });
       assert.equal(await page.locator('#community-moments-panel .moments-add-dialog').isHidden(), true, '빈 담기 창을 열지 않는다');

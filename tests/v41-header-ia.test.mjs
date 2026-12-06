@@ -17,6 +17,16 @@ import {createHomeActions} from '../v41/home-actions.js';
 
 const readSource = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 
+// #2143: 시험에 CPU를 4배 느리게 하는 요령 — LT_HEADER_IA_CPU=4일 때만 켠다(평소 시험은 그대로).
+// 첫 페이지에 걸어야 그 페이지부터 느려진다 — 새 창을 extra로 열면 그 창만 느려진다.
+const CPU_THROTTLE_644 = Number(process.env.LT_HEADER_IA_CPU || 0);
+async function throttle644(context, page) {
+  if (!CPU_THROTTLE_644) return null;
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU_THROTTLE_644 });
+  return cdp;
+}
+
 // 2026-11-07 상단 메뉴 재구성: 로그인/로그아웃 상태별 계정 표시와 트리 유무별 트리 선택 문구.
 
 test('로그아웃 상태는 기존 로그인 알약, 로그인 상태는 첫 글자 동그라미', () => {
@@ -498,6 +508,7 @@ test('이슈 644 화면(390·정원): 충돌 띠가 좁은 화면에서 넘치�
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     const p1 = await context.newPage();
+    await throttle644(context, p1);
     await p1.goto(`${base}/v41/?account=1`, { waitUntil: 'load' });
     await waitSynced644(p1);
     await p1.evaluate(() => localStorage.setItem('lt41.theme', 'garden'));
@@ -555,6 +566,9 @@ test('이슈 644 화면(390·정원): 충돌 띠가 좁은 화면에서 넘치�
     await p1.evaluate(() => localStorage.removeItem('lt41.theme'));
     await p1.reload({ waitUntil: 'load' });
     await waitSynced644(p1);
+    // #2143: 아바타가 보인다고 화면이 밤으로 다시 그려진 것은 아니다 — 테마가 밤이고
+    // 토스트 글자색도 밤 색일 때까지 기다린다(기다리는 시간 값은 그대로 둔다).
+    await p1.waitForFunction(() => !document.documentElement.getAttribute('data-lt-theme') && getComputedStyle(document.getElementById('toast')).color === 'rgb(245, 241, 233)', null, { timeout: 20000 });
     assert.equal(await p1.evaluate(() => getComputedStyle(document.getElementById('toast')).color), 'rgb(245, 241, 233)', '밤 토스트 글자(390)는 그대로다');
     await p1.evaluate(() => document.querySelector('[data-view="track58-pinboard.html"]').click());
     await p1.waitForFunction(() => [...document.querySelectorAll('iframe')].some(f => /track58-pinboard/.test(f.contentWindow?.location?.href || '')), null, { timeout: 20000 });
@@ -689,6 +703,17 @@ test('계정 메뉴: 운영은 설정으로 이동·로그아웃 구분선·기�
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       await page.goto(`http://127.0.0.1:${port}/v41/`, { waitUntil: 'load' });
       await page.waitForTimeout(500);
+      // #2175: 계정 메뉴 모양은 창을 열 때 늦게 붙는다(account-menu.css). 이 시험은 흐름 밖에서 창을
+      // 직접 펼치므로, 앱이 여는 것과 같은 길(원본 template의 link를 복제해 붙이기)로 먼저 붙인다.
+      await page.evaluate(() => new Promise((resolve, reject) => {
+        const source = document.querySelector('#lt-account-menu-style-source');
+        const link = source?.content?.firstElementChild;
+        if (!link) return reject(new Error('계정 메뉴 스타일 원본이 없다'));
+        const clone = link.cloneNode();
+        clone.onload = () => resolve();
+        clone.onerror = () => reject(new Error('계정 메뉴 스타일을 받지 못했다'));
+        source.after(clone);
+      }));
       await page.evaluate(t => {
         if (t === 'garden') document.documentElement.setAttribute('data-lt-theme', 'garden');
         else document.documentElement.removeAttribute('data-lt-theme');

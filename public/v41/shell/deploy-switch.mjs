@@ -47,8 +47,11 @@ export function createDeploySwitch(ctx) {
   }
 
   function keep() {
-    const editor = ctx.shellPanels?.keepEditorForReload?.() ?? null;
-    if (editor === false || ctx.treeDirty?.() || strayInputs().length || typingInFrame()) return {ok: false, kept: false};
+    // #1924 59번 2차: 편집기 모듈은 누를 때 불러온다. 안 불려졌으면 편집기가 열린 적이 없다는 뜻이므로
+    // 더러움·편집기 상태를 묻지 않는다(지연 프록시에 물으면 약속이 돌아와 참처럼 보인다).
+    const panelsReady = ctx.shellPanels?.__ready?.() === true;
+    const editor = panelsReady ? (ctx.shellPanels.keepEditorForReload?.() ?? null) : null;
+    if (editor === false || (panelsReady && ctx.treeDirty?.()) || strayInputs().length || typingInFrame()) return {ok: false, kept: false};
     let kept = false;
     const member = ctx.member;
     if (member?.snapshot?.().dirty) {

@@ -174,7 +174,8 @@ export function createNavigationRuntime(ctx){
       panelBlocked:id=>id==='write-panel'&&(ctx.uploads.busy||ctx.shellQuick.uploads?.busy)?'파일 전송을 마치거나 취소해 주세요.':'',
       openCommunity:dialog=>ctx.shellCommunityScreen?.open?.(dialog),
       closeCommunity:dialog=>ctx.shellCommunityScreen?.close?.(dialog),
-      closePerson:()=>ctx.shellPersonScreen?.close?.(),
+      // #1924 59번 2차: 개인 페이지 모듈이 안 불려졌으면 열린 적이 없다는 뜻 — 닫기 위해 모듈을 읽지 않는다.
+      closePerson:()=>{if(ctx.shellPersonScreen?.__ready?.())ctx.shellPersonScreen.close();},
       notify:text=>(0,ctx.notify)(text)
     });
 
@@ -205,7 +206,9 @@ export function createNavigationRuntime(ctx){
       communityFollows:ctx.communityFollows,
       accountApi:ctx.accountApi,
       // #368: 이메일을 불러오거나 지울 때마다 설정 "프로필" 표시도 같이 칠한다.
-      onEmailChange:email=>(0,ctx.paintSettingsProfile)(email),
+      // #1924 59번 3차: 프로필 표시는 설정 창 안에만 보인다 — 창이 닫혀 있으면 다시 그리지 않는다(모듈을 읽지 않는다).
+      // 창을 열 때 openAccountSettings가 지금 값으로 다시 칠한다.
+      onEmailChange:email=>{if((0,ctx.$)('account-settings')?.open)(0,ctx.paintSettingsProfile)(email);},
       // #465 4: 동그라미 깜빡임 — 계정 정보를 부르는 동안 저장본(#408)의 표시 이름으로 먼저 그린다.
       getCachedName:()=>{try{return readCachedWorkspace(localStorage,readLoginSubject(localStorage))?.state?.prefs?.displayName||''}catch{return ''}},
       // 이슈 644 2번: 아바타에 새 소식이 있으면 마우스 설명을 점 안내로 바꾼다.

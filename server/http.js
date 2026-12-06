@@ -375,7 +375,7 @@ export function createNodeHandler(requestHandler, {
     let result;
     try {
       result = await Promise.race([
-        requestHandler({ method: req.method, path, query, headers: req.headers, body: media ? '' : bytes.toString('utf8'), ...(media || path === OPS_INGEST_PATH ? { rawBody: bytes, bodyTooLarge: false } : {}) }),
+        requestHandler({ method: req.method, path, query, headers: req.headers, remoteAddress: req.socket?.remoteAddress ?? null, body: media ? '' : bytes.toString('utf8'), ...(media || path === OPS_INGEST_PATH ? { rawBody: bytes, bodyTooLarge: false } : {}) }),
         expired
       ]);
     } finally { clearTimeout(deadline); }
@@ -387,7 +387,7 @@ export function createNodeHandler(requestHandler, {
     }
     res.end(result.binary ?? result.serializedJson ?? JSON.stringify(result.body));
     // 응답은 이미 나갔다 — 뒤처리는 요청을 막지 않는다.
-    if (typeof afterResponse === 'function') void Promise.resolve().then(afterResponse).catch(() => {});
+    if (path !== '/healthz' && typeof afterResponse === 'function') void Promise.resolve().then(afterResponse).catch(() => {});
   }
   nodeHandler.closeAfterResponse = afterResponseQueue.close;
   nodeHandler.afterResponseStats = afterResponseQueue.stats;

@@ -2,7 +2,7 @@ import test from 'node:test';import assert from 'node:assert/strict';import {rea
 import {serve} from './helpers/screen-audit.mjs';
 import {createTree, addMoment} from '../public/v41/domain.mjs';
 // #327 2부: 모아둔 순간 표시·정리 화면. 계산은 inbox-model.mjs 한 벌이고, 화면은 그 결과를 그린다.
-import {INBOX_LABEL, isInboxTree, shelfOrder, pickerLabel, headerBadge, josaRo, cleanupTargets, cleanupState, movedNotice, organizedNotice, cleanupAvailable, moveAvailable} from '../public/v41/inbox-model.mjs';
+import {INBOX_LABEL, isInboxTree, shelfOrder, pickerLabel, headerBadge, josaRo, cleanupTargets, cleanupState, movedNotice, organizedNotice, cleanupAvailable, moveAvailable, inboxCountLabel, cleanupIntro} from '../public/v41/inbox-model.mjs';
 const read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 
 const inbox={id:'t1',title:'모아둔 순간',inbox:true,moments:[{id:'m1',title:'첫 순간',parentId:null},{id:'m2',title:'바다',parentId:'m1'}]};
@@ -259,3 +259,34 @@ test('970 실행: 모아둔 순간 — 목록·누르면 맞는 상세·닫으�
   } finally { await browser.close(); await new Promise((ok) => server.close(ok)); }
 });
 
+
+// #2135: 첫 화면 숫자·정리 창 제목·옮길 대상 칸이 같은 낱말('모아둔 순간') 하나를 쓴다.
+test('#2135 이름 한 벌: 첫 화면 숫자·정리 창 제목·대상 칸이 모두 모아둔 순간을 쓴다', () => {
+  // 첫 화면 숫자: 이름 '모아둔 순간' + 값 '4' = '모아둔 순간 4'
+  assert.equal(inboxCountLabel(4), '모아둔 순간 4');
+  assert.equal(inboxCountLabel(0), '모아둔 순간 0');
+  assert.equal(inboxCountLabel(undefined), '모아둔 순간 0');
+  // 정리 창 제목: 같은 낱말에 '정리'만 붙는다.
+  assert.equal(INBOX_LABEL + ' 정리', '모아둔 순간 정리');
+  // 옮길 대상 칸: 모아둔 순간 트리의 이름도 같은 낱말이다(다른 트리를 옮길 때 대상 칸에 그대로 나온다).
+  assert.deepEqual(cleanupTargets([inbox, normal], normal.id), [{id: 't1', label: '모아둔 순간'}]);
+  assert.equal(pickerLabel(inbox), '모아둔 순간');
+  // 세 곳이 모두 같은 낱말을 담고, 옛 이름('정리 전')은 쓰지 않는다.
+  const surfaces = [inboxCountLabel(4), INBOX_LABEL + ' 정리', cleanupTargets([inbox, normal], normal.id)[0].label];
+  for (const surface of surfaces) {
+    assert.ok(surface.includes(INBOX_LABEL), surface);
+    assert.equal(/정리 전|정리 안 된/.test(surface), false, surface);
+  }
+});
+
+// #2135: 정리 창 첫 줄이 숫자가 무엇인지 화면 글자로 말한다(밤·정원 같은 문구, 보이는 글자).
+test('#2135 정리 창 첫 줄: 숫자가 무엇을 세는지 한 줄로 말한다', () => {
+  const intro = cleanupIntro({inbox: true, count: 4});
+  assert.ok(intro.startsWith('아직 트리를 정하지 않고 모아둔 순간 4개'), intro);
+  assert.ok(intro.includes(INBOX_LABEL), intro);
+  assert.equal(intro.includes('undefined') || intro.includes('NaN'), false, intro);
+  // 개수가 바뀌면 문구의 숫자도 바뀐다(고정 문자열이 아니다).
+  assert.ok(cleanupIntro({inbox: true, count: 9}).includes('모아둔 순간 9개'));
+  // 모아둔 순간이 아닌 트리는 기존 설명 그대로다.
+  assert.equal(cleanupIntro({inbox: false, count: 2}), '이 트리의 순간을 다른 트리로 옮겨요. 원하는 순간을 더 골라 함께 옮길 수도 있어요.');
+});

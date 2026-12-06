@@ -105,6 +105,10 @@ export function projectPublicTree(source) {
       updatedAt: text(path.updatedAt)
     }));
   }
+  const provenance = source?.visitSource;
+  if (provenance && typeof provenance.shareId === 'string' && /^[A-Za-z0-9_-]{20,64}$/.test(provenance.shareId)) {
+    tree.visitSource = {shareId:provenance.shareId, handle:typeof provenance.handle === 'string' ? provenance.handle : '', title:typeof provenance.title === 'string' ? provenance.title : ''};
+  }
   return tree;
 }
 

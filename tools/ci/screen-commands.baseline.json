@@ -161,6 +161,7 @@
         "tests/v41-auth-skin.test.mjs",
         "tests/v41-dialog-unify-1109.test.mjs",
         "tests/v41-home-card-1077.test.mjs",
+        "tests/v41-journal-body-cap-1960.test.mjs",
         "tests/v41-shell-deploy-switch.test.mjs",
         "tests/v41-timeout-order-1924.test.mjs",
         "tests/v41-topmenu-885.test.mjs"
@@ -170,6 +171,8 @@
         "        run: |",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-timeout-order-1924.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-journal-body-cap-1960.test.mjs",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-970-cleanup-fab.test.mjs",
         "        run: |",
@@ -191,6 +194,7 @@
       "tests": [
         "tests/updates-screen-611.test.mjs",
         "tests/v41-1440-cleanup-cards.test.mjs",
+        "tests/v41-account-menu-2078.test.mjs",
         "tests/v41-account-settings.test.mjs",
         "tests/v41-bookmark-import-screen.test.mjs",
         "tests/v41-header-tabs-mobile.test.mjs",
@@ -211,6 +215,8 @@
         "          LT_1440_REQUIRE=1 node --test --test-concurrency=1 tests/v41-1440-cleanup-cards.test.mjs",
         "        run: |",
         "          node --test --test-concurrency=1 tests/v41-public-state-1916.test.mjs",
+        "        run: |",
+        "          node --test --test-concurrency=1 tests/v41-account-menu-2078.test.mjs",
         "        run: |",
         "          node --test --test-concurrency=1 tests/updates-screen-611.test.mjs",
         "        run: |",
