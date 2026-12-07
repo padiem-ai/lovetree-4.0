@@ -724,6 +724,9 @@ if(Array.isArray(state.list)){draw();return;}
   // #2130: 같은 이름 카드가 여럿이면 공개 아이디를 더해 구분한다(카드 수·영상 크기는 그대로).
   if(sameName)article.append(el('small','community-card-owner community-card-handle','@'+item.owner.handle));
   article.append(el('p','community-card-moment',momentText));
+  // #2270: 카드 아래 한 줄 '이 트리의 이야기' — 표지 순간의 한마디(summary)가 있으면 그걸, 없으면 감정 흐름을 한 줄로 보인다.
+  const storyText=String(item.summary||'').trim()||(item.emotions?.length?item.emotions.join(' → '):'');
+  if(storyText)article.append(el('p','community-card-story',storyText));
   article.append(el('p','community-card-meta',metaText));
   // #2130: '✦ AI'의 뜻은 초점을 주면 한 줄로 보인다(title 속성만 쓰지 않는다, 표시는 숨기지 않는다).
   if(item.aiTester===true){
