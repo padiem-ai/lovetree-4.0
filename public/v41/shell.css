@@ -1479,6 +1479,10 @@ body.lt-book-lightbox-open #lt-visitor-caption{visibility:hidden}
 @media(max-width:780px){
  html[data-lt-theme=garden] .app-header .brand{flex:0 0 101px;width:101px}
 }
+/* #1443 후속: 휴대폰 밤에서도 글꼴이 늦게 와도 로고 칸은 같은 폭을 쓴다. */
+@media(max-width:780px){
+ html:not([data-lt-theme=garden]) .app-header .brand{flex:0 0 101px;width:101px}
+}
 /* 새 정리 보기만 적용한다. */
 #cleanup-panel[data-cleanup-cards]{width:min(1120px,96vw);max-width:none}
 #cleanup-panel[data-cleanup-cards] .cleanup-scroll{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:12px 24px;align-content:start}
