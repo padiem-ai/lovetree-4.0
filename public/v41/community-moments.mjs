@@ -3,7 +3,7 @@
 // 세로 판정은 서버가 화면과 같은 함수(isVerticalMoment)로 해서 내려준다 — 여기서는 새로 만들지 않는다.
 import {parseTag} from './tags.mjs';
 import {fallbackCardMarkup,setThumbnailCandidates} from './thumb-fallback.mjs';
-import {playableMomentVideoId,momentFeedKey,stillMomentPresentation,createStillMomentMixer,createStillMomentTimer,readIncludeStill,rememberIncludeStill} from './community-moments-media.mjs';
+import {playableMomentVideoId,momentFeedKey,stillMomentPresentation,createStillMomentMixer,createStillMomentTimer,readIncludeStill,rememberIncludeStill,readMomentOrientation,rememberMomentOrientation,orientationNames} from './community-moments-media.mjs';
 import {el,treeIcon,soundIcon,bubbleIcon} from './community-moment-dom.mjs';
 import {AUTO_NEXT_ERROR_MS,AUTO_NEXT_ERROR_CODES,autoNextEnabled,setAutoNext,readRememberedScope,rememberScope,readRememberedArtist,rememberArtist,artistOfTag,tagOfArtist,hasArtistTag} from './community-moment-preferences.mjs';
 import {embedSrc,YT_ORIGIN,command} from './community-moment-player.mjs';
@@ -63,6 +63,7 @@ export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,a
  const context=el('section','moments-context');context.id='community-moment-info';context.setAttribute('aria-label','순간 정보');
  const overlay=el('div','moments-overlay');
  const treeLine=el('div','moments-tree');
+ const cardPosition=el('span','moments-card-position');cardPosition.setAttribute('aria-label','지금 순간 위치');cardPosition.hidden=true;
  const owner=el('span','moments-owner');owner.setAttribute('aria-hidden','true');
  const ownerText=el('span','moments-owner-text');
  const titleLine=el('div','moments-title');
@@ -87,7 +88,7 @@ let soundButton=null;
  progress.append(progressFill,playerProgress);
  media.append(poster,posterFallback);
  const stillCountdown=el('span','moments-still-countdown');stillCountdown.hidden=true;stillCountdown.setAttribute('aria-live','off');
- card.append(media,stillCountdown);
+ card.append(media,stillCountdown,cardPosition);
  context.append(overlay);
  // #1865: Only the information column contains the overlap count, never the video.
  const sameMomentAppeal=mountSameMomentAppeal({host:context,api:api||undefined});
@@ -105,6 +106,19 @@ let soundButton=null;
  const {setLiked,paintCounts,loadStats,toggleHeart,unsharedNotice,momentStats,attachRailButtons}=createMomentReactions({api,current:()=>current(),notify,memberLogin});
  // #1356: 순간 보기 범위. '이 트리만'은 공유 트리 문맥이 있을 때만, '내 순간'은 로그인했을 때만 보인다.
  let scope='all',scopeShareId='',scopeSettled=false,restoringTree=false,artistSettled=false;
+ // #2271: 비율 고르기(전체·세로·가로) — 한 묶음 단추, 자리·폭 고정. 기본 '전체', 고른 값은 이 기기에 기억한다.
+ let orientation=readMomentOrientation();
+ const orientationControl=el('div','moments-orientation');
+ orientationControl.setAttribute('role','group');orientationControl.setAttribute('aria-label','순간 비율 고르기');
+ const orientationButtons=Object.entries(orientationNames).map(([value,label])=>{
+  const button=el('button','moments-orientation-option',label);button.type='button';button.dataset.orientation=value;
+  button.setAttribute('aria-pressed','false');
+  button.onclick=()=>{if(orientation===value)return;orientation=value;rememberMomentOrientation(value);paintOrientation();resetList();renderScopeChips();void load();};
+  return button;
+ });
+ function paintOrientation(){for(const button of orientationButtons)button.setAttribute('aria-pressed',String(orientation===button.dataset.orientation));}
+ paintOrientation();
+ orientationControl.append(...orientationButtons);
  let ownerScope='',followScope=false,ownerFinished=false;
  let noFollows=false;
  const canFollow=()=>communityFollows?.isMember()??isMember();
@@ -125,6 +139,21 @@ let soundButton=null;
   rail.prepend(soundButton);
  rail.append(up,down);
  const {scopeChips,scopeTrigger,scopeMenu,scopeSummary,scopeReset,treePicker,treePickerSearch,treePickerOptions}=createMomentScopeControl();
+ scopeChips.prepend(orientationControl);
+ // #2271: 좁은 화면(≤780)에서는 범위 메뉴(☰) 안으로 옮긴다 — 사진·글 보기 토글과 같은 자리다.
+ const orientationHeading=el('p','moments-scope-heading','비율');
+ const placeOrientation=()=>{try{
+  // phoneLayout은 아래(282행 근처)에서 선언된다 — 여기서는 같은 조건을 직접 본다(TDZ 피하기).
+  if(globalThis.matchMedia?.('(max-width:780px)')?.matches){
+   if(orientationControl.parentElement!==scopeMenu)scopeMenu.append(orientationHeading,orientationControl);
+  }else if(orientationControl.parentElement!==scopeChips){
+   scopeChips.prepend(orientationControl);
+   orientationHeading.remove();
+  }
+ }catch{}};
+ placeOrientation();
+ // phoneLayout은 아래에서 선언된다(TDZ) — 같은 조건의 미디어쿼리를 여기서 직접 만들어 듣는다.
+ globalThis.matchMedia?.('(max-width:780px)')?.addEventListener?.('change',placeOrientation);
  const cardTree=el('button','moments-card-tree');cardTree.type='button';cardTree.setAttribute('aria-label','트리 주인과 트리 이름');
  card.append(cardTree);
  const {ownerMenu,ownerPage,ownerVisit,ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner}=createMomentOwnerMenu();
@@ -302,7 +331,11 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
  const scopeNames={all:'전체 순간',mine:'내 순간',tree:'특정 트리만'};
  function closeScope(){scopeMenu.hidden=true;scopeTrigger.setAttribute('aria-expanded','false');}
  function renderScopeChips(){
-  scopeTrigger.textContent='보는 범위: '+(followScope?'팔로우':scope==='tree'?[treeTitle||'트리 하나',treeOwner].filter(Boolean).join(' · '):scopeNames[scope])+(artistOfTag(activeTag)?' · '+artistOfTag(activeTag):'')+' ▾';
+  // #2271: 트리 범위에서는 범위 단추에 트리 이름만(긴 이름은 말줄임) — '보는 범위:'와 요약 줄의 같은 말 두 번을 치운다.
+  scopeTrigger.classList.toggle('is-tree',scope==='tree'&&!followScope);
+  scopeTrigger.textContent=scope==='tree'&&!followScope
+   ?(treeTitle||'트리 하나')+(artistOfTag(activeTag)?' · '+artistOfTag(activeTag):'')+' ▾'
+   :'보는 범위: '+(followScope?'팔로우':scopeNames[scope])+(artistOfTag(activeTag)?' · '+artistOfTag(activeTag):'')+' ▾';
   scopeMenu.replaceChildren(...[['all',scopeNames.all],['mine',scopeNames.mine],['tree',scopeNames.tree],['follow','팔로우']].map(([value,label])=>{
    const button=el('button','moments-scope-chip',label);button.type='button';button.dataset.scope=value;
    const active=(followScope?'follow':scope)===value;
@@ -320,8 +353,9 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    const clear=el('button','moments-scope-chip moments-hide-clear',`숨긴 트리·순간·기록자 ${viewerHide.count()}개 · 모두 다시 보기`);clear.type='button';
    clear.onclick=()=>{closeScope();viewerHide.clear();onViewerHideChange?.();reloadHiddenFeed();};scopeMenu.append(clear);
   }
-  scopeSummary.hidden=scope!=='tree'||followScope;scopeReset.hidden=scope!=='tree'||followScope;
-  scopeSummary.textContent=scope==='tree'?([[treeTitle||'선택한','트리'].join(' '),treeOwner].filter(Boolean).join(' · ')+' · '+(items.length?index+1:0)+'/'+(treeMomentTotal||items.length)):'';
+  // #2271: 요약 줄('… 트리 · @… · 0/3')은 범위 단추와 같은 말이라 치운다. ×(scopeReset)은 그대로다.
+  scopeSummary.hidden=true;scopeSummary.textContent='';
+  scopeReset.hidden=scope!=='tree'||followScope;
  }
   // 목록을 처음부터 다시 받는다(범위·가수가 바뀔 때). 지나던 요청은 토큰이 달라 버려진다.
   function resetList(){
@@ -701,6 +735,10 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    closeOwnerMenu();
    setMomentOwnerScope(handle);
   };
+  // #2277: 범위 요약 줄이 숨자 사라진 현재/전체 숫자는 영상 위쪽에 짧게 보인다. 다른 범위에서는 숨긴다.
+  const treeTotal=scope==='tree'&&!followScope?(treeMomentTotal||items.length):0;
+  cardPosition.hidden=!treeTotal;
+  cardPosition.textContent=treeTotal?(items.length?index+1:0)+'/'+treeTotal:'';
   treeLine.append(treeName);
   titleLine.textContent=item.title||'';
   // 꼬리표는 '가수:아이유' 같은 머리말을 뺀 값만 — 기존 parseTag 한 벌을 그대로 쓴다.
@@ -753,8 +791,8 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
     for(;;){
      const exclude=[...seen].join(',');
      const answer=viewingScope==='mine'
-      ? await api.myMoments({exclude,limit:12})
-      : await api.publicMoments({shareId:viewingScope==='tree'?scopeShareId:'',owner:viewingScope==='owner'?ownerScope:'',scope:viewingScope==='follow'?'follow':'',exclude,tag:activeTag,limit:12});
+      ? await api.myMoments({exclude,limit:12,orientation})
+      : await api.publicMoments({shareId:viewingScope==='tree'?scopeShareId:'',owner:viewingScope==='owner'?ownerScope:'',scope:viewingScope==='follow'?'follow':'',exclude,tag:activeTag,limit:12,orientation});
      if(id!==token)return;
      if(!answer?.ok){if(restoringTree&&viewingScope==='tree'&&answer?.status===404){fallBackFromRememberedTree();return;}throw new Error('moments_load_failed');}
      const page=Array.isArray(answer.items)?answer.items:[];
@@ -801,7 +839,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
      if(ownerScope||followScope){ownerFinished=true;render();return;}
      // 고른 가수의 순간이 하나도 없으면 가수 안내, 있는데 전부 숨김이면 '보이는 순간이 없어요'.
      if(activeTag&&!items.length&&!matched){empty.hidden=false;empty.textContent=`${artistOfTag(activeTag)} 쇼츠가 아직 없어요.`;stage.hidden=true;renderScopeChips();return;}
-     empty.textContent=viewerHide.count()?'보이는 순간이 없어요. 보는 범위에서 숨긴 트리·순간을 다시 볼 수 있어요.':'아직 공개 세로 순간이 없어요. 쇼츠를 담은 공개 트리가 늘면 여기에 나타나요.';
+     empty.textContent=viewerHide.count()?'보이는 순간이 없어요. 보는 범위에서 숨긴 트리·순간을 다시 볼 수 있어요.':orientation==='landscape'?'아직 공개 가로 순간이 없어요. 가로 영상을 담은 공개 트리가 늘면 여기에 나타나요.':orientation==='portrait'?'아직 공개 세로 순간이 없어요. 쇼츠를 담은 공개 트리가 늘면 여기에 나타나요.':'아직 공개 순간이 없어요. 공개 트리가 늘면 여기에 나타나요.';
      render();return;
     }
     const anchor=current();

@@ -91,14 +91,23 @@ test('수신 분기마다 화면 상태를 바꾸기 전에 공통 확인을 거
   const board = read('public/v41/views/board/board-extras.js');
   assert.ok(board.includes('globalThis.LT41_MSG.titleDisplay') && board.includes('LT41_isShellMessage'), '보드 제목 보기 분기에 공통 확인이 있다');
   const bookExtra = read('public/v41/views/book/book-extra.js');
-  for (const key of ['treesRenamed', 'treesSaved', 'titleDisplay', 'pageTurn', 'dateStyle', 'storySaved']) {
+  // #2286: 이름 바꾸기·저장 확인 분기는 책 파일에서 공용 저장소 한 구독으로 옮겼다.
+  // 그 길에서도 표 이름으로 받고 공통 확인을 거치는지 공용 저장소 쪽에서 본다.
+  for (const key of ['titleDisplay', 'pageTurn', 'dateStyle', 'storySaved']) {
     assert.ok(bookExtra.includes(`MSG.${key}`), `책 ${key} 분기가 표 이름을 쓴다`);
   }
-  assert.ok((bookExtra.match(/isShellMessage\(/g) || []).length >= 6, '책 화면 수신 분기 6곳이 공통 확인을 부른다');
+  const store = read('public/v41/moment-store.js');
+  for (const key of ['treesRenamed', 'treesSaved', 'momentsSaved', 'tagsSaved']) {
+    assert.ok(store.includes(`MSG.${key}`), `공용 저장소 ${key} 분기가 표 이름을 쓴다`);
+  }
+  assert.ok(store.includes('LT41_isShellMessage'), '공용 저장소 수신 분기가 공통 확인을 부른다');
+  assert.ok(bookExtra.includes('LT41MomentStore') && bookExtra.includes('subscribe'), '책 이름·저장 분기가 공용 저장소 구독을 탄다');
+  assert.equal(bookExtra.includes('MSG.treesRenamed') || bookExtra.includes('MSG.treesSaved'), false, '책 파일에 옛 메시지 분기가 남지 않았다');
+  assert.ok((bookExtra.match(/isShellMessage\(/g) || []).length >= 4, '책 화면 직접 수신 분기 4곳이 공통 확인을 부른다');
   const shelf = read('public/v41/views/shelf/shelf.js');
   assert.ok(shelf.includes('isShellMessage(e)'), '서재 수신 분기가 공통 확인을 거친다');
   const book = read('public/v41/views/book/book.js');
-  assert.ok(book.includes('LT41_isShellMessage'), '책 순간 저장 분기에 공통 확인이 있다');
+  assert.ok(book.includes('LT41MomentStore') && book.includes('subscribe'), '책 순간 저장 분기가 공용 저장소 구독을 탄다');
   const network = read('public/v41/views/network/network.js');
   assert.ok(network.includes('LT41_MSG.networkView') && network.includes('LT41_isShellMessage'), '지도 기본 보기 분기에 공통 확인이 있다');
   // 지도 기능은 바꾸지 않는다 — 보기 정규화와 전환 호출이 그대로다.

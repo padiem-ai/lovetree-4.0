@@ -77,7 +77,7 @@ async function measure(page) {
         if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
         const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
         const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
-        if (w > 0 && h > 0 && w * h > 4) overlaps.push({ a: path(a.el), b: path(b.el), area: Math.round(w * h) });
+        if (w > 0 && h > 0 && w * h > 4) overlaps.push({ a: path(a.el), b: path(b.el), area: Math.round(w * h), ra: [Math.round(a.r.left), Math.round(a.r.top), Math.round(a.r.width), Math.round(a.r.height)], rb: [Math.round(b.r.left), Math.round(b.r.top), Math.round(b.r.width), Math.round(b.r.height)] });
       }
     }
     return {
@@ -113,23 +113,25 @@ async function measure(page) {
             overflow.push(Math.round(r.right));
           }
         }
+        const pathOf = (el) => { const parts = []; let node = el; while (node && node.nodeType === 1 && parts.length < 4) { let name = node.tagName.toLowerCase(); if (node.id) { parts.unshift(name + '#' + node.id); break; } if (node.className && typeof node.className === 'string') name += '.' + node.className.trim().split(/s+/).slice(0, 2).join('.'); parts.unshift(name); node = node.parentElement; } return parts.join('>'); };
         const nodes = [...document.querySelectorAll('button,a,[role="button"],input,select,textarea')]
-          .map((el) => ({ r: el.getBoundingClientRect(), s: getComputedStyle(el) }))
+          .map((el) => ({ el, r: el.getBoundingClientRect(), s: getComputedStyle(el) }))
           .filter(({ r, s }) => r.width > 2 && r.height > 2 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05);
-        let overlapCount = 0;
+        const overlaps = [];
         for (let i = 0; i < nodes.length; i++) {
           for (let j = i + 1; j < nodes.length; j++) {
             const a = nodes[i].r, b = nodes[j].r;
             const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
             const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-            if (w > 0 && h > 0 && w * h > 4) overlapCount++;
+            if (w > 0 && h > 0 && w * h > 4) overlaps.push({ a: pathOf(nodes[i].el), b: pathOf(nodes[j].el), area: Math.round(w * h), ra: [Math.round(a.left), Math.round(a.top), Math.round(a.width), Math.round(a.height)], rb: [Math.round(b.left), Math.round(b.top), Math.round(b.width), Math.round(b.height)] });
           }
         }
-        return { vw, scrollWidth: de.scrollWidth, clientWidth: de.clientWidth, overflow, overlapCount };
+        return { vw, scrollWidth: de.scrollWidth, clientWidth: de.clientWidth, overflow, overlaps: overlaps.slice(0, 10), overlapCount: overlaps.length };
       });
       frameDoc = { vw: result.vw, scrollWidth: result.scrollWidth, clientWidth: result.clientWidth };
       frameOverflow = result.overflow.slice(0, 15);
-      frameOverlaps = result.overlapCount;
+      frameOverlaps = result.overlaps || [];
+      frameOverlaps.count = result.overlapCount;
     } catch { /* frame not ready */ }
   }
   return { topDoc, frameDoc, frameOverflow, frameOverlaps };
@@ -177,10 +179,13 @@ async function checkResponsive(page, width, height, outDir, stamp) {
         : '접기 메뉴가 보이지 않음', { ...tabs });
   }
 
-  const overlapCount = m.topDoc.overlapCount + m.frameOverlaps;
+  const framePairs = Array.isArray(m.frameOverlaps) ? m.frameOverlaps : [];
+  const overlapCount = m.topDoc.overlapCount + (m.frameOverlaps.count || 0);
+  const pairText = (p) => `${p.a} ${JSON.stringify(p.ra)} ↔ ${p.b} ${JSON.stringify(p.rb)} (area ${p.area})`;
+  const examples = [...m.topDoc.overlaps, ...framePairs].slice(0, 3).map(pairText);
   record(`no-overlap-${width}`, 'layout', overlapCount === 0 ? 'pass' : 'warn',
-    overlapCount === 0 ? '겹치는 조작 요소 없음' : `겹치는 조작 요소 ${overlapCount}쌍`,
-    { top: m.topDoc.overlaps, frameCount: m.frameOverlaps });
+    overlapCount === 0 ? '겹치는 조작 요소 없음' : `겹치는 조작 요소 ${overlapCount}쌍 — ${examples.join(' / ')}`,
+    { top: m.topDoc.overlaps, frame: framePairs });
 
   await page.screenshot({ path: path.join(outDir, `${stamp}-${label}.png`) }).catch(() => {});
   return m;

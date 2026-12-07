@@ -23,7 +23,8 @@ test('#426 카드 모양: 썸네일 크게 + 마지막 순간·지난 날 + 한 
   assert.match(orbit,/data-recent-head[^>]*>오늘의 무작위/,'머리글은 고정 문구 "오늘의 무작위"');
   // 이슈 #466 M6: 카드 자체는 role="button"이 아니다(안의 ▶ 재생·제목 달기와 중첩되면 axe
   // nested-interactive). 뒤에 깔린 투명 단추(recent-open)가 열기를 맡고, 자기 이름은 aria-label로 준다.
-  assert.match(orbit,/class="recent-card mine" data-do="recent">/,'카드 자체는 역할·초점 대상이 아니다(M6)');
+  // #2311: 카드에 순간 id를 심는다 — 목록 갱신 뒤에도 ↻로 고른 순간을 id로 잰다.
+  assert.match(orbit,/class="recent-card mine" data-do="recent" data-moment-id="\$\{esc\(c\.id\)\}">/,'카드 자체는 역할·초점 대상이 아니고(M6), 순간 id를 심는다(#2311)');
   assert.doesNotMatch(orbit,/class="recent-card[^>]*role="button"/,'카드 div에 더는 role=button을 주지 않는다(M6)');
   assert.match(orbit,/aria-label="바로 재생"/,'▶ 재생 단추는 자기 이름을 유지한다(이슈 584: 바로 재생)');
   assert.match(orbit,/setAttribute\('aria-label','정지'\)/,'재생 중에는 정지 이름');

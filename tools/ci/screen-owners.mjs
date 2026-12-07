@@ -51,6 +51,7 @@ export const TEST_OWNERS = {
   "tests/v41-empty-tree-463.test.mjs": ["shell", "book"],
   "tests/v41-explore-1918.test.mjs": ["explore/settings"],
   "tests/v41-explore-moments-1025.test.mjs": ["explore/settings", "shelf"],
+  "tests/v41-explore-moments-orientation-2271.test.mjs": ["explore/settings"],
   "tests/v41-explore-sort-search-1363.test.mjs": ["explore/settings"],
   "tests/v41-explore-views-2270.test.mjs": ["explore/settings"],
   "tests/v41-font-floor-548.test.mjs": ["common"],

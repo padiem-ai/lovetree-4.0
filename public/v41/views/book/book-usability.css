@@ -114,7 +114,9 @@ html[data-v41-screen=book] .media-links .media-source-link{font-size:13px}
 html[data-v41-screen=book] .media-links button{flex:0 0 auto;min-height:44px;padding:8px 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(7,7,12,.72);color:var(--lt-pearl);font-size:13px;cursor:pointer}
 html[data-v41-screen=book] .media-links .media-play-btn{margin-left:auto;min-height:48px}
 html[data-v41-screen=book] .media-links button:focus-visible{outline:2px solid var(--lt-rose-ink);outline-offset:2px}
+/* 재생 단추만 숨기면 단추 줄 높이가 재생 단추의 최소 높이만큼 줄어 첫 카드 높이가 상태마다 달라진다 — 자리표시에서는 크게 보기 단추도 같은 최소 높이를 받는다. */
 html[data-v41-screen=book] .clipping:has(.yt-play .lt-fallback-card) .media-play-btn{display:none}
+html[data-v41-screen=book] .clipping:has(.yt-play .lt-fallback-card) .media-links button{min-height:48px}
 /* #2271 2단계: 자리표시 카드가 칸을 채우면 재생 표시(▶ 원)만 빼 카드 날짜와 겹치지 않게 한다(배경 배지는 밤 글자 받침이라 유지). 카드가 '영상을 볼 수 없어요'를 이미 말한다. */
 html[data-v41-screen=book] .clipping:has(.yt-play .lt-fallback-card) .lt-video-thumb-fallback > span{display:none}
 /* #2271 글자 대비: 밤 대체 카드의 흐린 글자(날짜·안내)는 무대 흐린 색으로 밝히고, 안내 줄 뒤에는 카드 아래쪽만 덮는 어두운 받침을 받친다. 정원에서는 이미 기준을 넘으므로 그대로 둔다. */
