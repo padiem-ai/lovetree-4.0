@@ -18,8 +18,8 @@ export function createCommunityMount(deps, panelLinks) {
     getDateStyle: () => getDateStyle(),
     // #1443 3단계: 둘러보기에서 다른 사람의 트리로 가는 길은 모두 방문 화면(#visit/…)이다. 순간에서 가면 그 순간을 골라 연다.
     onOpenShare: item => { closeDialog($('community-panel')); location.hash = visitEntryRoute(item.shareId, {view: item.view || 'book', momentId: item.momentId || ''}); },
-    // 트리 카드는 옛 미리보기 창 대신 방문하기 — 첫 보기는 주인이 정한 보기(11-27 결정 6)라 보기를 적지 않는다.
-    onVisitTree: item => { closeDialog($('community-panel')); location.hash = visitEntryRoute(item.shareId); },
+    // 카드에서 고른 방문 주소가 있으면 그 화면을 바로 연다.
+    onVisitTree: (item, visitUrl) => { closeDialog($('community-panel')); location.hash = visitUrl || visitEntryRoute(item.shareId); },
     // #1443 3단계(11-27 결정 9) 서버 담기: 담기를 누를 때만 내 트리 요약(이름·저장 번호)을 서버에서 읽고,
     // 복사는 서버가 공개 데이터를 다시 읽어 한다. 기기 저장은 읽지도 쓰지도 않는다.
     visitSave: {

@@ -8,6 +8,7 @@ import {screenInvocations,invocationSignatures} from '../tools/ci/screen-invocat
 import {checkScreenResults} from '../tools/ci/screen-results.mjs';
 
 const workflow=readFileSync(new URL('../.github/workflows/preview-check.yml',import.meta.url),'utf8');
+const baseline=JSON.parse(readFileSync(new URL('../tools/ci/screen-commands.baseline.json',import.meta.url),'utf8'));
 const prior=JSON.parse(readFileSync(new URL('../tools/ci/screen-invocations.before-common.json',import.meta.url),'utf8'));
 const jobs=jobTestFiles(workflow);
 const actual=screenInvocations(workflow,Object.keys(jobs));
@@ -20,7 +21,6 @@ const homeRaised=['tests/v41-home-add-1349.test.mjs','tests/v41-home-back-1289.t
 const raiseHomeTimeout=s=>homeRaised.some(file=>s.includes('"file":"'+file+'"'))?s.replace('"timeoutMinutes":12,','"timeoutMinutes":20,'):s;
 
 test('#1611 공통 소유 시험 목록은 단일 권한표에서 나오고 공통 잡으로만 이동한다',()=>{
-  assert.equal(COMMON_OWNER_TESTS.length,20,'공통 소유 20개 시험 파일(화면 감사를 주제별 9개로 나눠 8개가 늘었고, #1917 46 운영센터 화면 시험 포함)');
   assert.deepEqual(COMMON_OWNER_TESTS,
     Object.keys(TEST_OWNERS).filter(file=>TEST_OWNERS[file].includes('common')).sort());
   for(const file of COMMON_OWNER_TESTS){
@@ -37,204 +37,37 @@ test('#1611 공통 소유 시험 목록은 단일 권한표에서 나오고 공�
         assert.ok(!TEST_OWNERS[file]?.includes('common'),job+'에 공통 소유 시험이 남음: '+file);
 });
 
-test('#1611 이전 시험 82개와 #1722 보드 시험을 빠짐·중복 없이 실행한다',()=>{
+// #2302: 이후 PR이 더한 실행 값은 테스트에 손으로 적지 않는다. 기준 스냅샷(#1611 이전 82개)만 고정하고,
+// 나머지 실행은 워크플로에서 읽어 소유 표·기준 파일과 맞춰 본다.
+test('#1611 이전 시험 실행은 빠짐 없이 이어지고 실행 목록은 소유 표·기준 파일과 같다',()=>{
   assert.equal(prior.sourceRevision,'eecea158ec4628f96c3b906d5e77fd331340bd59');
-  const addedBoardTest={
-    file:'tests/v41-board-unused-1722.test.mjs',
-    command:'node --test --test-concurrency=1',
-    timeoutMinutes:25,
-    env:{},
-    retry:[],
-    job:'screen-board'
-  };
-  // #1916: 공개 상태 표시 화면 시험 한 파일을 셸 나머지 잡에 더했다. 환경값 이름은 이어 붙여 만든다(이 파일이 브라우저 시험으로 잡히지 않게).
-  const publicStateFlag='LT_1916_'+'REQUIRE';
-  const addedPublicState={
-    file:'tests/v41-public-state-1916.test.mjs',
-    command:'node --test --test-concurrency=1',
-    timeoutMinutes:12,
-    env:{[publicStateFlag]:"'1'"},
-    retry:[],
-    job:'screen-shell-extra'
-  };
-  // #1919: 보드 ＋ 내용 끝 겹침 시험 한 파일을 보드 잡에 더했다. 환경값 이름은 이어 붙여 만든다(이 파일이 브라우저 시험으로 잡히지 않게).
-  const boardPlusFlag='LT_BOARD_PLUS_'+'REQUIRE';
-  const addedBoardPlus={
-    file:'tests/v41-board-mobile-plus.test.mjs',
-    command:'node --test --test-concurrency=1',
-    timeoutMinutes:25,
-    env:{[boardPlusFlag]:"'1'"},
-    retry:[],
-    job:'screen-board'
-  };
-  // #1917 46: 운영센터 권한·실패 알림·이어서 읽기 화면 시험 한 파일을 공통 잡 B에 더했다(관리자 칩 시험 단계 바로 뒤).
-  // 환경값 이름은 이어 붙여 만든다(이 파일이 브라우저 시험으로 잡히지 않게 — #1916과 같은 방식).
-  const opsFlag='LT_1917_'+'REQUIRE';
-  const addedOpsScreen={
-    file:'tests/v41-ops-1917-46.test.mjs',
-    command:'node --test',
-    timeoutMinutes:6,
-    env:{[opsFlag]:"'1'"},
-    retry:[],
-    job:'screen-common-b'
-  };
-  assert.deepEqual(actual.filter(entry=>entry.file===addedBoardTest.file),[addedBoardTest]);
-  assert.deepEqual(actual.filter(entry=>entry.file===addedBoardPlus.file),[addedBoardPlus]);
-  assert.deepEqual(actual.filter(entry=>entry.file===addedPublicState.file),[addedPublicState]);
-  assert.deepEqual(actual.filter(entry=>entry.file===addedOpsScreen.file),[addedOpsScreen]);
-  const exploreFlag='LT_1918_'+'REQUIRE';
-  const addedExploreTest={
-    file:'tests/v41-explore-1918.test.mjs',
-    command:'node --test --test-concurrency=1',
-    timeoutMinutes:12,
-    env:{[exploreFlag]:"'1'"},
-    retry:[],
-    job:'screen-reload'
-  };
-  assert.deepEqual(actual.filter(entry=>entry.file===addedBoardTest.file),[addedBoardTest]);
-  assert.deepEqual(actual.filter(entry=>entry.file===addedPublicState.file),[addedPublicState]);
-  assert.deepEqual(actual.filter(entry=>entry.file===addedExploreTest.file),[addedExploreTest]);
-  // #1985: 저장 상태 화면 시험 한 파일을 화면 잡 screen-map-a의 머리줄 시험 뒤 새 단계로 더했다(환경값은 실행 워크플로와 같은 이름).
-  const addedSaveState={
-    file:'tests/save-state-1985.test.mjs',
-    command:'node --test --test-concurrency=1',
-    timeoutMinutes:25,
-    env:{['LT_SAVE_1985_'+'REQUIRE']:"'1'"},
-    retry:[],
-    job:'screen-map-a'
-  };
-  assert.deepEqual(actual.filter(entry=>entry.file===addedSaveState.file),[addedSaveState]);
-  // #1907: 배포 전환 화면 시험 한 파일을 화면 잡 screen-shell의 끝(건너뜀 기록 앞) 새 단계로 더했다(빌드 결과로 돈다).
-  const addedDeploySwitch={
-    file:'tests/v41-shell-deploy-switch.test.mjs',
-    command:'node --test --test-concurrency=1',
-    timeoutMinutes:12,
-    env:{['LT_DEPLOY_1907_'+'REQUIRE']:"'1'"},
-    retry:[],
-    job:'screen-shell'
-  };
-  assert.deepEqual(actual.filter(entry=>entry.file===addedDeploySwitch.file),[addedDeploySwitch]);
-  // #2078 6번: 계정 메뉴 합치기 화면 시험 한 파일을 화면 잡 screen-shell-extra의 새 소식 시험 앞 새 단계로 더했다.
-  const addedAccountMenu={
-    file:'tests/v41-account-menu-2078.test.mjs',
-    command:'node --test --test-concurrency=1',
-    timeoutMinutes:12,
-    env:{['LT_SHELL_2078_'+'REQUIRE']:"'1'"},
-    retry:[],
-    job:'screen-shell-extra'
-  };
-  assert.deepEqual(actual.filter(entry=>entry.file===addedAccountMenu.file),[addedAccountMenu]);
-  // #1924: 시간 제한 순서 브라우저 시험 한 파일을 셸 잡의 브라우저 준비 단계 바로 뒤 새 단계로 더했다.
-  // 환경값 이름은 이어 붙여 만든다(이 파일이 브라우저 시험으로 잡히지 않게).
-  const timeoutFlag='LT_TIMEOUT_'+'1924_REQUIRE';
-  const addedTimeoutOrder={
-    file:'tests/v41-timeout-order-1924.test.mjs',
-    command:'node --test --test-concurrency=1',
-    timeoutMinutes:12,
-    env:{[timeoutFlag]:"'1'"},
-    retry:[],
-    job:'screen-shell'
-  };
-  assert.deepEqual(actual.filter(entry=>entry.file===addedTimeoutOrder.file),[addedTimeoutOrder]);
-  // #2078: 소식 덮개 화면 시험 한 파일을 화면 잡 screen-shell-extra의 내 소식 시험 뒤 새 단계로 더했다.
-  const addedNewsOverlay={
-    file:'tests/v41-news-overlay-2078.test.mjs',
-    command:'node --test --test-concurrency=1',
-    timeoutMinutes:12,
-    env:{},
-    retry:[],
-    job:'screen-shell-extra'
-  };
-  assert.deepEqual(actual.filter(entry=>entry.file===addedNewsOverlay.file),[addedNewsOverlay]);
-  // #1960: 일지 본문 화면 시험은 셸 잡의 독립 단계에서 한 번 실행한다.
-  const addedJournalCap={
-    file:'tests/v41-journal-body-cap-1960.test.mjs',
-    command:'node --test --test-concurrency=1',
-    timeoutMinutes:12,
-    env:{['LT_JOURNAL_1960_'+'REQUIRE']:"'1'"},
-    retry:[],
-    job:'screen-shell'
-  };
-  assert.deepEqual(actual.filter(entry=>entry.file===addedJournalCap.file),[addedJournalCap]);
-  // #2227: 책 공유 단추 가운데·2장 분홍 테두리 시험 한 파일을 화면 잡 screen-book의 책 YouTube API 단계 뒤 새 단계로 더했다.
-  const addedBookShare={
-    file:'tests/v41-book-share-2227.test.mjs',
-    command:'node --test --test-concurrency=1',
-    timeoutMinutes:12,
-    env:{['LT_BOOK_2227_'+'REQUIRE']:"'1'"},
-    retry:[],
-    job:'screen-book'
-  };
-  assert.deepEqual(actual.filter(entry=>entry.file===addedBookShare.file),[addedBookShare]);
-  // #2225: 웹 글꼴 지연 조건 첫 화면 시험 한 파일을 첫 화면 잡의 첫 그림 단계 안에서 952 뒤에 더했다.
-  // 환경값 이름은 이어 붙여 만든다(이 파일이 브라우저 시험으로 잡히지 않게).
-  const fontFallbackFlag='LT_2225_'+'REQUIRE';
-  const addedFontFallback={
-    file:'tests/v41-2225-font-fallback.test.mjs',
-    command:fontFallbackFlag+'=1 node --test --test-concurrency=1',
-    timeoutMinutes:20,
-    env:{['LT_HOME_952_'+'REQUIRE']:"'1'"},
-    retry:[],
-    job:'screen-home'
-  };
-  assert.deepEqual(actual.filter(entry=>entry.file===addedFontFallback.file),[addedFontFallback]);
-  // #2286: 화면 간 상태 시험 한 파일을 서재 잡의 쓰기 창 단계 안에서 더한다.
-  const sharedStateFlag='LT_SHARED_'+'STATE_2286_'+'REQUIRE';
-  const addedSharedState={
-    file:'tests/v41-shared-state-shelf-2286.test.mjs',
-    command:'node --test --test-concurrency=1',
-    timeoutMinutes:12,
-    env:{['LT_QUICK_'+'GAP_REQUIRE']:"'1'",['LT_SHELF_'+'NEWTREE_REQUIRE']:"'1'",['LT_WRITE_'+'PANEL_REQUIRE']:"'1'"},
-    retry:[],
-    job:'screen-shell-extra'
-  };
-  assert.deepEqual(actual.filter(entry=>entry.file===addedSharedState.file),[addedSharedState]);
-
-  // #2230·#2248: 순간 자세히 화면 시험 한 파일을 첫 화면 잡의 독립 단계에 더했다.
-  const momentDetailFlag='LT_MOMENT_DETAIL_2230_'+'REQUIRE';
-  const addedMomentDetail={
-    file:'tests/v41-moment-detail-2230.test.mjs',
-    command:'run: node --test --test-concurrency=1',
-    timeoutMinutes:20,
-    env:{[momentDetailFlag]:"'1'"},
-    retry:[],
-    job:'screen-home'
-  };
-  assert.deepEqual(actual.filter(entry=>entry.file===addedMomentDetail.file),[addedMomentDetail]);
-  const addedMapFlight={
-    file:'tests/v41-map-fly-2290.test.mjs',
-    command:'node --test --test-concurrency=1',
-    timeoutMinutes:3,
-    env:{['LT_MAP_FLY_'+'REQUIRE']:"'1'"},
-    retry:[],
-    job:'screen-map-b'
-  };
-  assert.deepEqual(actual.filter(entry=>entry.file===addedMapFlight.file),[addedMapFlight]);
-  assert.deepEqual(unique,[...prior.uniqueFiles,addedBoardTest.file,addedPublicState.file,addedOpsScreen.file,addedBoardPlus.file,addedExploreTest.file,addedSaveState.file,addedDeploySwitch.file,addedTimeoutOrder.file,addedAccountMenu.file,addedNewsOverlay.file,addedJournalCap.file,addedBookShare.file,addedFontFallback.file,addedSharedState.file,addedMomentDetail.file,addedMapFlight.file].sort());
-  // #1961: 공통 b·c 단계가 서재·탭, 보드·지도·영상 파일을 b2·c2 단계와 한 번씩 더 돌리던 4회를 뺐다(106 → 102). 도는 파일 목록은 그대로다.
-  assert.equal(actual.length,113,'화면 감사를 주제별 파일로 나눠 실행이 늘었다(파일 묶음 a 5, 공통 b/c 각 1, 묶음 b2·c2 각 2 와 공개 상태 표시 시험 1회), 운영센터 화면 시험 1회, 보드 ＋ 시험 1회, 둘러보기 새 화면 시험 1회, 저장 상태 화면 시험 1회(#1985), 배포 전환 화면 시험 1회(#1907), 시간 제한 순서 브라우저 시험 1회(#1924), 계정 메뉴 화면 시험 1회(#2078), 소식 덮개 화면 시험 1회(#2078), 일지 본문 화면 시험 1회(#1960), 웹 글꼴 지연 첫 화면 시험 1회(#2225), 책 공유 단추·2장 테두리 시험 1회(#2227), 화면 간 상태 시험 1회(#2286), 순간 자세히 화면 시험 1회(#2230·#2248), 지도 날아가며 보기 시험 1회(#2290)');
-  assert.equal(signatures.length,new Set(signatures).size,'동일한 실행 중복 0');
   // #1925: 보드 '그림 지연 도착에도' 시험을 PR 잡에 되살렸다 — 그 단계 두 파일의 명령에서 이름 빼기 인수만 사라진다.
   const skipOption=" --test-skip-pattern='그림 지연 도착에도'";
   assert.deepEqual(prior.signatures.filter(s=>s.includes(skipOption)).map(s=>JSON.parse(s).file).sort(),
     ['tests/v41-board-cursor-detail.test.mjs','tests/v41-board-pinboard-582.test.mjs'],'이름 빼기가 있던 실행은 보드 단계 두 파일뿐');
   assert.ok(!workflow.includes(skipOption.trim()),'되살린 시험을 다시 이름으로 빼지 않는다');
-  // #1923의 24번(#1925): 이름 무늬 사이로 빠져 어디에서도 돌지 않던 책 시험을 도는 실행 하나를 책 잡에 더했다.
-  // 이 파일이 브라우저 시험으로 잡히지 않게 환경값 이름은 이어 붙여 만든다(tools/ci/test-coverage.mjs의 표시 낱말).
-  const bookFlag='LT_BOOK_584_'+'REQUIRE';
-  const addedBookRest={
-    file:'tests/v41-book-play-584.test.mjs',
-    command:bookFlag+"=1 node --test --test-concurrency=1 --test-skip-pattern='^(584|#800|642|26|792|1030)' --test-skip-pattern='1001'",
-    timeoutMinutes:12,
-    env:{[bookFlag]:"'1'"},
-    retry:[],
-    job:'screen-book'
-  };
-  assert.deepEqual(actual.filter(entry=>entry.file===addedBookRest.file&&entry.command.includes("--test-skip-pattern='1001'")),[addedBookRest]);
-  assert.deepEqual(signatures,[...prior.signatures.map(s=>raiseHomeTimeout(s.replace(skipOption,''))),...invocationSignatures([addedBookRest,addedBoardTest,addedPublicState,addedOpsScreen,addedBoardPlus,addedExploreTest,addedSaveState,addedDeploySwitch,addedTimeoutOrder,addedAccountMenu,addedNewsOverlay,addedJournalCap,addedBookShare,addedFontFallback,addedSharedState,addedMomentDetail,addedMapFlight])].sort(),
-    '파일별 실제 node --test 명령 인수·환경 변수·timeout·retry까지 정확히 같아야 한다');
-  assert.equal(Object.keys(jobs).length,17,'공통 A~D와 순간 보기 잡을 더하고 첫 화면 휴대폰 잡을 합친 총 17개(#1925)');
+  const remaining=[...signatures];
+  for(const sig of prior.signatures.map(s=>raiseHomeTimeout(s.replace(skipOption,'')))){
+    const at=remaining.indexOf(sig);
+    assert.ok(at>=0,'이전 실행이 빠짐: '+sig);
+    remaining.splice(at,1);
+  }
+  assert.equal(signatures.length,new Set(signatures).size,'동일한 실행 중복 0');
+  assert.deepEqual(unique,Object.keys(TEST_OWNERS).sort(),'실행 파일 목록 = 소유 표(등록 누락·소유 없는 등록 0)');
+  assert.deepEqual(Object.keys(jobs).sort(),Object.keys(baseline.jobs).sort(),'실행 잡 목록 = 기준 파일');
+  assert.deepEqual(signatures,invocationSignatures(Object.values(baseline.jobs).flat()),
+    '워크플로 실행 = 기준 파일(tools/ci/screen-commands.mjs 출력): 인수·환경·시간 제한·재시도까지');
   assert.deepEqual(common.filter(x=>!SELECTABLE_JOBS.includes(x)),[],'공통 잡 모두 선택 가능');
+});
+
+// #2302: 브라우저 시험이 읽는 REQUIRE 환경값은 그 시험을 도는 모든 실행이 넘긴다(빠지면 건너뛰고 통과하던 검사를 잡는다).
+test('#2302 브라우저 시험이 읽는 REQUIRE 환경값은 그 시험을 도는 모든 실행에 있다',()=>{
+  const requireNames=file=>[...new Set([...readFileSync(new URL('../'+file,import.meta.url),'utf8').matchAll(/LT_[A-Z0-9_]+_REQUIRE/g)].map(m=>m[0]))];
+  const missing=actual.filter(entry=>{
+    const names=requireNames(entry.file);
+    return names.length>0&&!names.some(name=>name in entry.env||entry.command.includes(name));
+  }).map(entry=>entry.job+' '+entry.file);
+  assert.deepEqual(missing,[],'REQUIRE 환경값 누락 실행');
 });
 
 test('#1611 화면별 선택 수는 줄이고 공통 잡(A~D)만 모든 화면에 따라간다',()=>{
@@ -252,7 +85,7 @@ test('#1611 화면별 선택 수는 줄이고 공통 잡(A~D)만 모든 화면�
     ['public/v41/views/network/network-selection.js',12],
     ['public/v41/views/network/network-input.js',12],
     ['public/v41/views/network/network-playback.js',12],
-    ['public/v41/shell.css',17],
+    ['public/v41/shell.css',SELECTABLE_JOBS.length],
     ['docs/a.md',0]
   ];
   for(const [file,count] of cases){
@@ -260,7 +93,7 @@ test('#1611 화면별 선택 수는 줄이고 공통 잡(A~D)만 모든 화면�
     const selected=selection==='all'?[...SELECTABLE_JOBS]:selection==='none'?[]:selection.split(',');
     assert.equal(selected.length,count,file+' 선택 잡 수');
     if(count>0)for(const name of common)assert.ok(selected.includes(name),file+' 공통 잡 누락: '+name);
-    if(count<17&&count>0)for(const job of selected)
+    if(count<SELECTABLE_JOBS.length&&count>0)for(const job of selected)
       if(!common.includes(job))
         assert.ok([...jobs[job]].some(f=>TEST_OWNERS[f].some(area=>selectScreens([file]).split(',').includes(area))),
           file+' 원래 화면 소유 잡을 선택한다');
