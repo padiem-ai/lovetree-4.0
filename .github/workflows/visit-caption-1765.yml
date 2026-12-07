@@ -16,6 +16,7 @@ on:
       - 'tests/v41-visit-caption-1765.test.mjs'
       - 'tests/v41-visit-tree-save-1323.test.mjs'
       - 'tests/helpers/screen-audit.mjs'
+      - 'tests/helpers/contrast-scan.mjs'
       - 'tests/helpers/safe-port.mjs'
       - 'tests/helpers/close-all.mjs'
       - 'tests/helpers/visit-world-1929.mjs'

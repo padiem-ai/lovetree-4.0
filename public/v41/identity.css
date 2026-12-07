@@ -496,7 +496,8 @@ html[data-v41-screen=network][data-lt-board-theme=night]{--lt-cover-1:var(--lt-g
 .index-row-body{flex:1;min-width:0}
 .lt-row-unavailable{display:block;font-size:11px;line-height:1.35;color:var(--lt-muted);margin-top:2px}
 .lt-row-unavailable[hidden]{display:none}
-html[data-v41-screen=book] .yt-play:has(.lt-fallback-card){padding:0;border:0;background:transparent;aspect-ratio:auto;cursor:default}
+/* #2271 2단계: 대체 카드가 떠도 영상 칸은 썸네일과 같은 16:9 자리를 유지한다(카드는 칸 안에 절대 자리로 채운다). */
+html[data-v41-screen=book] .yt-play:has(.lt-fallback-card){padding:0;border:0;background:transparent;cursor:default}
 html[data-v41-screen=book] .yt-play:has(.lt-fallback-card) .yt-play-label{display:none}
 .lt-media[data-lt-vertical="1"] .lt-media-body:has(.lt-fallback-card){height:auto}
 .lt-media[data-lt-vertical="1"] .lt-yt-preview:has(.lt-fallback-card){width:100%;height:auto;aspect-ratio:auto}
