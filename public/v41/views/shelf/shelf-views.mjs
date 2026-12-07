@@ -48,8 +48,13 @@ function decorate(ctx, grid) {
   var list = ctx.books(), railWidth = ctx.railWidth();
   var visiting = false; try { visiting = window.LTDEMO?.visitReadOnly === true; } catch (e) {}
   if (!visiting && list.length > 0 && list.length < 4 && railWidth >= 1200) {
-    var row = shelfRowLayout(list.length, railWidth);
-    var at = grid ? '' : ' style="--x:' + row.xOf(list.length) + 'px"';
+    // #2233: 회전 보기에서 책 줄은 레일 가운데(0) 기준이므로 빈 자리도 고른 책 기준 맨 끝(마지막 책 오른쪽)에 놓는다.
+    // 넘김(가운데 바뀜)마다 layout이 다시 부르는 decorate가 자리를 고쳐 놓는다.
+    var at = '';
+    if (!grid) {
+      var rot = shelfRotationLayout(list.length, railWidth);
+      at = ' style="--x:' + rot.xOf(list.length, ctx.center() || 0) + 'px"';
+    }
     rail.insertAdjacentHTML('beforeend', '<button type="button" class="shelf-empty-slot"' + at + '><span>＋ 새 트리</span></button>');
     var slot = rail.querySelector ? rail.querySelector('.shelf-empty-slot') : null;
     if (slot) slot.onclick = function () { try { parent.postMessage({ type: MSG.newTree }, location.origin); } catch (e) {} };

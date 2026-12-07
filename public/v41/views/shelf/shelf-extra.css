@@ -77,7 +77,7 @@ html[data-v41-screen=shelf] .book-card .book-cover-media{object-position:50% 50%
 .shelf-view-inline button[aria-checked=true]{background:var(--lt-primary);color:var(--lt-primary-ink)}
 /* #1634: 서재의 세 묶음 선택은 도구 줄 '선반 | 회전'과 같은 38px·13px·금색 테두리 형식이다.
    보이는 단추 36px과 별개로 44px 이상 누름 면적을 유지한다. */
-html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open-choice){
+html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline){
   display:inline-grid;
   grid-template-columns:repeat(2,max-content);
   align-items:stretch;
@@ -95,7 +95,7 @@ html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open
   box-shadow:none;
   overflow:visible;
 }
-html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open-choice)>button{
+html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline)>button{
   position:relative;
   display:flex;
   align-items:center;
@@ -115,15 +115,14 @@ html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open
   box-shadow:none;
   cursor:pointer;
 }
-html[data-v41-screen=shelf] .shelf-controls .shelf-open-choice>button{min-width:78px}
-html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open-choice)>button[aria-checked=true]{
+html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline)>button[aria-checked=true]{
   background:transparent;
   color:var(--lt-gold);
   border-color:var(--lt-gold);
 }
 /* 도구 줄과 동일하게 시각 높이와 누름 면적을 분리한다.
    검색 줄을 가리지 않도록 아래 방향으로 누름 면적을 확장한다. */
-html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open-choice)>button::before{
+html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline)>button::before{
   content:'';
   position:absolute;
   left:0;
@@ -131,11 +130,10 @@ html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open
   top:0;
   bottom:-10px;
 }
-html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open-choice)>button:focus-visible{
+html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline)>button:focus-visible{
   outline:2px solid var(--lt-pearl);
   outline-offset:-4px;
 }
-.shelf-open-label{display:none}
 @media(max-width:780px){
   html[data-v41-screen=shelf] .app{padding-bottom:max(16px,var(--lt-fab-end-space,0px))}
   html[data-v41-screen=shelf] .shelf-controls{--lt-shelf-selection:var(--lt-gold)}
@@ -143,39 +141,18 @@ html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open
   html[data-v41-screen=shelf] .shelf-controls .shelf-filter-inline{
     border-color:var(--lt-role-border);
   }
-  html[data-v41-screen=shelf] .shelf-controls .shelf-open-choice{
-    grid-template-columns:max-content repeat(2,max-content);
-    gap:4px;
-    border-color:transparent;
-    border-radius:0;
-    background:transparent;
-  }
-  html[data-v41-screen=shelf] .shelf-controls .shelf-open-label{
-    display:flex;
-    align-items:center;
-    padding-inline-end:2px;
-    color:var(--lt-role-text-muted);
-    font:600 12px var(--lt-ui);
-    white-space:nowrap;
-  }
   /* #2047와 같은 방법: UI 글꼴(Pretendard Variable)은 font-display:swap이라 첫 그림 뒤에 올 수 있고,
      그 전에는 대체 글꼴로 그려져 글자가 조금 넓다. 글꼴이 바뀌는 순간 '책 열기' 글자·'공개만'·열기 단추가 좁아지면
      같은 줄의 단추들이 함께 밀려 덜컹임(CLS)이 생긴다. 값은 UI 글꼴로 그린 마지막 폭이라 다 그려진 모양은 그대로다. */
-  html[data-v41-screen=shelf] .shelf-controls .shelf-open-label{width:34.69px;box-sizing:border-box}
   html[data-v41-screen=shelf] .shelf-controls .shelf-filter-inline>button:last-child{width:49.72px}
-  html[data-v41-screen=shelf] .shelf-controls .shelf-open-choice>button{width:78px}
-  html[data-v41-screen=shelf] .shelf-controls .shelf-open-choice>button{
-    border-radius:var(--lt-r-card);
-    border-color:var(--lt-role-border);
-  }
-  html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open-choice)>button{
+  html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline)>button{
     color:var(--lt-role-text-strong);
   }
-  html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open-choice)>button[aria-checked=true]{
+  html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline)>button[aria-checked=true]{
     color:var(--lt-shelf-selection);
     border-color:var(--lt-shelf-selection);
   }
-  html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline,.shelf-open-choice)>button:focus-visible{
+  html[data-v41-screen=shelf] .shelf-controls :is(.shelf-filter-inline)>button:focus-visible{
     outline-color:var(--lt-role-text-strong);
   }
 }
@@ -348,43 +325,61 @@ html[data-v41-screen=shelf][data-lt-theme=garden] .shelf-new-tree:focus-visible 
   html[data-v41-screen=shelf] .shelf-new-tree { grid-column: 2; margin-left: 0; justify-self: end; }
 }
 
-/* #810: 표지 ⋯ — 표지에 마우스를 올리면(1440) / 길게 누르면(390, show-manage) 보인다. 누르면 기존 트리 관리 창을 그 트리로 연다. */
-html[data-v41-screen=shelf] .book-card > .book-manage {
+/* #2236: 책 아래 '공유·⋯' 한 쌍 — 늘 같은 자리에 가운데 정렬. 두 단추는 평소에도 분명히 보인다(흐리게 숨기지
+않는다 — 대표 판정 2266 회신). 누름 영역은 44px, 흐림(backdrop-filter)은 쓰지 않는다. */
+html[data-v41-screen=shelf] .book-card .book-actions{
   position: absolute;
-  top: 6px;
-  right: 6px;
-  z-index: 6;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
+  left: 50%;
+  bottom: -55px;
+  transform: translateX(-50%);
+  z-index: 7;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+html[data-v41-screen=shelf] .book-card .book-actions :is(.book-share-direct,.book-manage){
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   min-width: 44px;
   min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--lt-role-line);
+  border-radius: 999px;
+  background: var(--lt-role-bg);
+  color: var(--lt-role-text-strong);
+  font: 700 13px/1.2 var(--lt-ui);
+  cursor: pointer;
+}
+html[data-v41-screen=shelf] .book-card .book-actions .book-manage{
+  width: 44px;
   padding: 0;
-  border: 1px solid var(--lt-gold-line);
-  border-radius: 50%;
-  background: var(--lt-glass-strong);
-  color: var(--lt-pearl);
   font-size: 20px;
+  font-weight: 400;
   line-height: 1;
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity .2s ease, visibility .2s;
 }
-html[data-v41-screen=shelf] .book-card:hover > .book-manage,
-html[data-v41-screen=shelf] .book-card:focus-within > .book-manage,
-html[data-v41-screen=shelf] .book-card.show-manage > .book-manage,
-html[data-v41-screen=shelf] .book-card > .book-manage:focus-visible {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
+html[data-v41-screen=shelf] .book-card .book-actions :is(.book-share-direct,.book-manage):focus-visible{
+  outline: 2px solid var(--lt-gold);
+  outline-offset: 2px;
 }
-html[data-v41-screen=shelf][data-lt-theme=garden] .book-card > .book-manage {
-  border-color: var(--lt-line-paper);
-  background: var(--lt-ink);
-  color: var(--lt-paper);
+html[data-v41-screen=shelf] .book-card .book-actions .book-share-direct.is-sharing{
+  border-color: var(--lt-gold);
+  color: var(--lt-gold);
 }
+html[data-v41-screen=shelf][data-lt-theme=garden] .book-card .book-actions .book-share-direct.is-sharing{
+  border-color: var(--lt-rose-ink);
+  color: var(--lt-rose-ink);
+}
+/* #2236: 휴대폰(≤520px)에서는 고른 책(가운데 책)에만 쌍이 보인다. 다른 책은 이름·설명만. */
+@media(max-width:520px){
+  html[data-v41-screen=shelf] .book-card .book-actions{ display: none; }
+  html[data-v41-screen=shelf] .book-card.is-center .book-actions{ display: inline-flex; }
+}
+/* #2236: 회전 보기에서는 고른 책(가운데 책)에만 쌍을 보인다 — 옆 책은 레일에 잘리는 자리라 쌍을 내보내지 않는다.
+(JS placeBookActions가 쌍을 표지 아래 반사 띠 위로 옮긴다.) */
+html[data-v41-screen=shelf] .book-card:not(.is-center) .book-actions{ display: none; }
 
 /* #1495: 둘러보기에 소개된 트리만 표지 테두리 안 왼쪽 위(안쪽 8px)에 아주 작은 '둘러보기에 보임'. 표지 안에 있어 기울기·떠오름을 따르고 밖으로 걸치지 않는다.
    좁은 표지(한 줄이 안쪽 8px에 안 들어가는 폭)에서는 '공개'+눈 아이콘 한 줄로 줄인다(대표 결정 B). 누르는 단추는 그 자리에 투명하게 겹치고(키보드·화면 읽기용, 누름은 통과), 표시를 누르면 그 트리 공유 판. */
@@ -560,8 +555,7 @@ html[data-v41-screen=shelf] .shelf-viewport[data-shelf-view=shelf] .shelf-empty-
 /* #1443 2단계: 방문 중에는 주인 서재를 바꾸는 도구(새 트리·보기 전환·책 열기 방식)를 감춘다.
    grid·flex 표시가 UA [hidden]을 이기므로 화면이 직접 닫는다. */
 html[data-v41-screen=shelf] #shelfNewTree[hidden],
-html[data-v41-screen=shelf] #shelf-view-inline[hidden],
-html[data-v41-screen=shelf] #shelf-open-choice[hidden]{display:none}
+html[data-v41-screen=shelf] #shelf-view-inline[hidden]{display:none}
 
 /* #2017: 부팅 중 선반 보기(레일 높이 자동)로 바뀌면 문서가 들어맞음에서 넘침으로 바뀌고,
    클래식 스크롤막이 늦게 나타나 폭이 줄며 도구 줄·책 열기 고르기가 밀린다는 진단에 scrollbar-gutter:stable을
@@ -592,6 +586,10 @@ html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport .book-card.
   position:absolute;left:0;top:0;width:100%;height:auto;aspect-ratio:2/3;margin:0;
   transform:scaleY(-1);transform-origin:50% 50%;transition:none;box-shadow:none;filter:none
 }
+/* #2266 결정 A: 표지 단추는 표지 크기만, 글자 줄 단추는 글자 줄만 누름 영역을 가진다(44px 이상). 서로·⋯ 쌍과 겹치지 않는다. */
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-try-body{display:flex;flex-direction:column;align-items:center;width:100%;height:100%}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-cover-open{display:block;margin:0;padding:0;border:0;font:inherit;cursor:pointer;appearance:none;-webkit-appearance:none}
+html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-title-open{display:block;width:100%;height:auto;min-height:44px;margin:4px 0 0;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:center}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta{width:100%;margin-top:6px;padding:0;box-sizing:border-box;text-align:center}
 html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta-title{font-size:13px}
 /* 회전된 책의 사각형이 넓게 잡혀 두 글자 줄이 포개지지 않도록 실제 글자 폭을 쓴다. */
@@ -629,16 +627,14 @@ html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .bo
   html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta-date .meta-full{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover .book-card-meta-date .meta-short{display:inline}
 }
+/* #657: 휴대폰(520px 이하) 좁은 표지에서는 표지 아래 반사 띠 위에 공유·⋯ 쌍과 '둘러보기에 보임' 표시가 차례로 쌓이므로, 트리 이름 줄을 그만큼 내려 둘 사이에 겹치지 않게 한다. */
+@media(max-width:520px){html[data-lt-try-cover-thumb][data-v41-screen=shelf] .shelf-viewport[data-shelf-view=carousel] .book-card.is-try-cover .book-card-meta{margin-top:28px}}
 
 /* #2129: 표지 영상·사진 위가 아니라 책 정보 아래에 공유 입구를 둔다. */
-html[data-v41-screen=shelf] .book-card > .book-share-direct{position:absolute;left:50%;bottom:-55px;transform:translateX(-50%);z-index:7;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:64px;width:64px;max-width:64px;min-height:44px;height:44px;max-height:44px;padding:6px 10px;border:1px solid var(--lt-role-line);border-radius:999px;background:var(--lt-role-bg);color:var(--lt-role-text-strong);font:700 13px/1.2 var(--lt-ui);cursor:pointer}
-html[data-v41-screen=shelf] .book-card > .book-share-direct:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
-html[data-lt-try-cover-thumb][data-v41-screen=shelf] .book-card.is-try-cover > .book-share-direct{left:50%;bottom:-55px}
 
 /* #2129: 선반 격자 보기에서는 공유 단추를 책 정보 줄 아래의 독립 줄로 둔다.
    다른 책의 제목·날짜 줄 위에 겹치지 않도록 카드 높이가 이 줄을 포함한다. */
-html[data-v41-screen=shelf] .shelf-viewport[data-shelf-view=shelf] .book-card > .book-share-direct{
+html[data-v41-screen=shelf] .shelf-viewport[data-shelf-view=shelf] .book-card .book-actions{
   position:relative;left:auto;right:auto;top:auto;bottom:auto;
-  display:flex;width:64px;max-width:64px;height:44px;min-height:44px;max-height:44px;
-  margin:10px auto 0;transform:none;
+  display:flex;width:max-content;margin:10px auto 0;transform:none;
 }

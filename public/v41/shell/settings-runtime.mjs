@@ -67,6 +67,18 @@ export function createSettingsRuntime(ctx){
     };
 
     for(const b of document.querySelectorAll('[data-shelf-open-mode]'))b.onclick=()=>ctx.setShelfOpenMode(b.dataset.shelfOpenMode);
+    // 서재에서 책 열 때 두 칸은 라디오 묶음이다: 화살표로 옮기고 그 값을 바로 고른다(#1631 확인 동작).
+    const shelfOpenChoice=document.querySelector('[data-shelf-open-mode]')?.parentElement;
+    if(shelfOpenChoice)shelfOpenChoice.onkeydown=event=>{
+     const step={ArrowRight:1,ArrowDown:1,ArrowLeft:-1,ArrowUp:-1}[event.key];
+     const buttons=[...shelfOpenChoice.querySelectorAll('[data-shelf-open-mode]')];
+     const at=buttons.indexOf(document.activeElement);
+     if(!step||at<0)return;
+     event.preventDefault();
+     const next=buttons[(at+step+buttons.length)%buttons.length];
+     next.focus();
+     ctx.setShelfOpenMode(next.dataset.shelfOpenMode);
+    };
     (0,ctx.paintShelfOpenModeControls)();
     paintThemeControls();
 

@@ -102,7 +102,14 @@ test('#1290 서재 검색·진열은 기록하지 않고 책 열기는 바로 �
         await testBackNavigation(page, { frame, recorded: false, action: () => frame.click('[data-shelf-view="shelf"]') });
         // #1631: 기본은 미리보기다. #1290의 '기록 1칸 → 책 → 서재' 계약은
         // 사용자가 '바로 펼치기'를 고른 경로로 검사한다(선택 변경 자체는 기록하지 않음).
-        await testBackNavigation(page, { frame, recorded: false, action: () => frame.click('#shelf-open-choice [data-shelf-open-mode="direct"]') });
+        // #2233: 선택 칸은 서재에서 설정 창('서재에서 책 열 때')으로 옮겼다 — 설정 창에서 고른다.
+        await testBackNavigation(page, { recorded: false, action: async () => {
+          await page.evaluate(() => document.getElementById('account-settings').showModal());
+          await page.locator('#settings-tab-screen').click();
+          await page.evaluate(() => { document.getElementById('account-settings-screen-more').open = true; });
+          await page.locator('#account-settings button[data-shelf-open-mode="direct"]').click();
+          await page.locator('#account-settings button[aria-label="닫기"], #account-settings .close').first().click();
+        } });
         await page.waitForFunction(() => document.documentElement.dataset.ltShelfOpenMode === 'direct', null, { timeout: 10000 });
         await page.screenshot({ path: join(captureDir, `lt1290-${width}-before.png`) });
         await testBackNavigation(page, { frame, recorded: true, action: () => frame.click('[data-book-id]') , settleMs: 450, timeoutMs: 10000 });
