@@ -105,6 +105,9 @@ export async function openFlightMap(browser, server, {
     const requests = [];
     await context.route('**/*', async route => {
       const url = new URL(route.request().url());
+      if (url.pathname === '/api/youtube/oembed') {
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ title: '시험 영상', author_name: '시험 채널' }) });
+      }
       if (url.origin === new URL(server.url).origin) return route.continue();
       if (url.hostname === 'i.ytimg.com') {
         return route.fulfill({
