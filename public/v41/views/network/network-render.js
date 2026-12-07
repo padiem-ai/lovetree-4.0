@@ -305,6 +305,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
       ctx.fill();
     }
     const tr = dotThumbOf(n, r, rawAlpha);
+    if (tr && state.flight?.arrived === n && !state.flight.leg) ARRIVED_R = tr;
     ctx.strokeStyle = `rgba(${rgb.join(',')},${Math.min(1, al + 0.1)})`;
     ctx.lineWidth = n.kind === 'anchor' || n.level === 0 ? 1.05 : 0.6;
     ctx.shadowColor = nodeColor;
@@ -424,6 +425,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
   let LAST_LABELS = [];
   let DRAWN_EDGE_SEGMENTS = [];
   let THUMB_RECTS = [];
+  let ARRIVED_R = 0; // 날아가며 보기에서 도착한 순간의 큰 썸네일 반지름(이번 그림에서 그렸을 때만 0이 아님)
   /* #951 (CTO 261120): 이름표를 글자 수로 자르면 남은 폭이 있어도 'Ditto …'로 잘렸다.
    남은 폭(BOX)에 맞춰 재어 자르고, 짧은 이름은 그대로 다 보인다 — 이름표끼리 겹침은 placeLabels가 지킨다. */
   function fitLabel(t) {
@@ -479,9 +481,11 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     // 후보가 되어 순간 3개짜리 트리에서 1개가 이름표 없이 남았다.
     const SMALL = LTDEMO.moments.length <= 8;
     const focus = state.flight?.leg && state.flight.focus;
-    const nearFlight = p => !focus || (Math.abs(p.x - focus.x) <= 140 && Math.abs(p.y - focus.y) <= 116);
+    // 날아가는 중에는 도착할 순간과 바로 이어진 순간의 이름표만 보인다(도착 뒤에는 전체로 돌아간다).
+    const keep = state.flight?.leg?.keep || null;
+    const nearFlight = p => !focus || keep || (Math.abs(p.x - focus.x) <= 140 && Math.abs(p.y - focus.y) <= 116);
     const ranked = nodes
-      .filter(n => n.kind === 'moment' && shouldDrawNode(n) && (!focus || nearFlight(w2s(n.x, n.y))))
+      .filter(n => n.kind === 'moment' && shouldDrawNode(n) && (!keep || keep.has(n.id)) && (!focus || nearFlight(w2s(n.x, n.y))))
       .sort((a, b) => pri(a) - pri(b) || nodes.indexOf(a) - nodes.indexOf(b));
     const general = ranked.filter(n => pri(n) > 1);
     const stride = near || SMALL ? 1 : Math.max(1, Math.ceil(general.length / 12));
@@ -562,12 +566,13 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     THUMB_MIN_R = 4.2,
     THUMB_MIN_AL = 0.6;
   function dotThumbOf(n, r, rawAlpha) {
+    // 날아가며 보기에서 도착한 순간은 화면 폭 비율의 큰 썸네일로 그린다(쉬는 중에만).
+    const arrived = state.flight?.arrived === n && !state.flight.leg && state.flight.thumb;
     // 흐린(문맥) 점은 사진을 올리지 않는다 — 흐린 상태의 점 색(paint('context'))은 일부러 조용해서
     // 사진 테두리로 쓰면 대비가 모자란다(대비 시험 실측 paper 1.09:1). 그때는 예전처럼 점 하나로 둔다.
     if (
       n.kind !== 'moment' ||
-      r < THUMB_MIN_R ||
-      !(state.mode === 'OVERVIEW' || rawAlpha >= THUMB_MIN_AL)
+      (!arrived && (r < THUMB_MIN_R || !(state.mode === 'OVERVIEW' || rawAlpha >= THUMB_MIN_AL)))
     )
       return 0;
     /* #1921 53: 60장은 한 화면에 함께 그리는 수다 — 이번 그림에 쓰지 않은 썸네일을 비워 새로 보이는 순간에 자리를 내준다
@@ -585,7 +590,8 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     const timeFit = state.view === 'time' ? TIMEFIT : TAGFIT;
     if (timeDots && (timeFit?.rows > 1 || state.scale < 0.9)) return 0;
     const entry = requestThumb(n.id);
-    return entry?.ok && (entry.video || entry.img?.naturalWidth) ? Math.max(9, r + 4) : 0;
+    if (!(entry?.ok && (entry.video || entry.img?.naturalWidth))) return 0;
+    return arrived ? state.flight.thumb / 2 : Math.max(9, r + 4);
   }
   const thumbs = new Map();
   const thumbsInFrame = new Set(); // 이번 그림에서 썸네일 자리를 쓴 순간(draw가 그림마다 비운다)
@@ -821,6 +827,7 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     if (!vw || !vh) return;
     if (awaitingFirstMap) nodeOnBitmap = false;
     THUMB_RECTS = [];
+    ARRIVED_R = 0;
     thumbsInFrame.clear();
     DRAWN_EDGE_SEGMENTS = [];
     ctx.save();
@@ -840,12 +847,15 @@ function createLT56Render({ $,state,ctx,dpr,reduced,edges,byId,nodes,anchors,CLU
     if (state.view === 'network') {
       anchors.forEach(drawNode);
     }
-    nodes.forEach(drawNode);
+    // 도착한 순간은 맨 위에 그린다 — 큰 썸네일이 옆의 점에 가리지 않게.
     const flight = state.flight;
-    if (flight?.arrived && !flight.leg) {
-      const p = w2s(flight.arrived.x, flight.arrived.y);
+    const arrivedNow = flight?.arrived && !flight.leg ? flight.arrived : null;
+    nodes.forEach(n => n !== arrivedNow && drawNode(n));
+    if (arrivedNow) drawNode(arrivedNow);
+    if (arrivedNow) {
+      const p = w2s(arrivedNow.x, arrivedNow.y);
       ctx.beginPath();
-      ctx.arc(p.x, p.y, dotRadius(flight.arrived) + 5, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, (ARRIVED_R || dotRadius(arrivedNow)) + 5, 0, Math.PI * 2);
       ctx.lineWidth = 1.5;
       ctx.strokeStyle = paint('text');
       ctx.stroke();
