@@ -362,6 +362,16 @@ function boardSafeArea() {
       if (r.width) bottom = Math.max(bottom, vr.bottom - r.top + 12);
     }
   }
+  // #2331: 아래 안내(#board-more-hint)가 보일 때는 카드 맞춤에서 그 높이만큼 아래를 비운다.
+  // 안내는 판 아래 여백 안에 머물러 겹치지 않게 하고, 숨겨지면 원래 여백으로 돌아간다.
+  const hint = $('#board-more-hint');
+  if (hint && innerWidth >= 700 && !cinema && boardMoreHintVisible()) {
+    hint.hidden = false;
+    const label = mobileBoardScroll() ? '아래에도 순간이 있어요. 스크롤해 보세요.' : '아래에도 순간이 있어요. 빈 판을 끌어 보세요.';
+    if (hint.textContent !== label) hint.textContent = label;
+    const hr = hint.getBoundingClientRect(), vr = viewport.getBoundingClientRect();
+    if (hr.height > 0) bottom = Math.max(bottom, vr.bottom - hr.top + 4);
+  }
   let w = vw - left - right;
   if (w < 260) {
     left = 16;
@@ -480,8 +490,11 @@ function boardStartViewInner({ reposition = false } = {}) {
     const bounds = mobileBoardBounds(), safe = boardSafeArea();
     if (bounds) {
       viewMode = 'start';
-      view.z = Math.min(0.8, safe.w / Math.max(1, bounds.right - bounds.left));
-      view.x = safe.x + (safe.w - (bounds.right - bounds.left) * view.z) / 2 - bounds.left * view.z;
+      // #2331: 짧은 가로 화면은 세로 스크롤로 본다 — 묶음 전체 높이에 맞추면 배율이 3%까지 줄는다(844×390 실측).
+      // 폭 기준(읽히는 배율 0.8)을 쓰고, 높이는 스크롤이 맡긴다.
+      const boardW = bounds.right - bounds.left;
+      view.z = Math.min(0.8, safe.w / Math.max(1, boardW));
+      view.x = safe.x + (safe.w - boardW * view.z) / 2 - bounds.left * view.z;
       view.y = safe.y - bounds.top * view.z;
       applyView(false, { reposition });
       return;

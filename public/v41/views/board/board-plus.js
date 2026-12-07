@@ -27,17 +27,23 @@ function scheduleBoardMoreHint() {
         }
       }
     }
-    const bottom = viewport.getBoundingClientRect().bottom;
-    const more = innerWidth >= 700 && !cinema && (windowed
-      ? cardBelowViewportByModel()
-      : [...cardLayer.querySelectorAll('.card[data-id]:not(.filteredOut)')]
-        .some(card => card.getBoundingClientRect().bottom > bottom + 1));
+    const more = boardMoreHintVisible();
     hint.hidden = !more;
     if (more) {
       const label = mobileBoardScroll() ? '아래에도 순간이 있어요. 스크롤해 보세요.' : '아래에도 순간이 있어요. 빈 판을 끌어 보세요.';
       if (hint.textContent !== label) hint.textContent = label;
     }
   });
+}
+
+// 맞춤 계산이 안내 높이를 먼저 비울 수 있게 같은 판정을 동기식으로 돌린다.
+function boardMoreHintVisible() {
+  if (innerWidth < 700 || cinema) return false;
+  const bottom = viewport.getBoundingClientRect().bottom;
+  return isWindowed()
+    ? cardBelowViewportByModel()
+    : [...cardLayer.querySelectorAll('.card[data-id]:not(.filteredOut)')]
+      .some(card => card.getBoundingClientRect().bottom > bottom + 1);
 }
 
 function cardBelowViewportByModel() {
