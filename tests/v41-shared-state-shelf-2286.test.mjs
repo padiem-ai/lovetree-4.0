@@ -68,3 +68,86 @@ test('#2286 서재가 열린 채 담은 순간이 새로 고침 없이 서재 �
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('#2286 책이 열린 채 담은 순간이 새로 고침 없이 책 목록에 보인다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#333"/></svg>' }));
+    await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+    const state = { version: 1, trees: [tree(1)], prefs: {} };
+    await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-12-07T09:00:00.000Z' }) }));
+    const page = await ctx.newPage();
+    await page.goto(origin + '/v41/?account=1', { waitUntil: 'load', timeout: 60000 });
+    await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    // 같은 문서가 남는지 보는 표시 — 다시 열리면 지워진다.
+    await page.evaluate(() => { globalThis.__LT2286_BOOK_MARK__ = 'kept'; });
+    await page.evaluate(() => { location.hash = '#my/book'; });
+    await page.waitForFunction(() => { const f = document.querySelector('#view:not([hidden])'); return f?.contentDocument?.documentElement?.dataset?.v41Screen === 'book'; }, null, { timeout: 20000 });
+    const frame = () => page.frames().filter((f) => /track59-sketchbook/.test(f.url())).find((f) => { try { const el = f.frameElement?.(); return !!el && !el.hidden; } catch { return false; } });
+    await frame().waitForFunction(() => !!globalThis.__TRACK59__?.getState, null, { timeout: 20000 });
+    const before = await frame().evaluate(() => ({
+      count: globalThis.LTDEMO?.moments?.length ?? -1,
+      total: globalThis.__TRACK59__?.getState?.()?.total ?? -1,
+      pageIds: globalThis.__TRACK59__?.getState?.()?.pageIds?.length ?? -1,
+    }));
+    assert.equal(before.count, 3, '책이 처음에 순간 3개를 보인다(실제 값: ' + JSON.stringify(before) + ')');
+    // 앞 조건: 공용 저장소 모듈이 이 문서에 싣어 있고 구독이 실제로 걸려 있어야 한다 — 되돌리면 여기서 실패한다.
+    // 모듈이 이미 실려 있어도 되돌린 코드는 아직 구독하지 않으므로, 신호 횟수는 0으로 남는다.
+    const storeInfo = await frame().evaluate(() => ({
+      subscribe: typeof globalThis.LT41MomentStore?.subscribe,
+      version: globalThis.LT41MomentStore?.version?.() ?? -1,
+    }));
+    assert.equal(storeInfo.subscribe, 'function', '공용 저장소 모듈이 책 문서에 싣어 진다');
+    await frame().evaluate(() => { globalThis.__LT2286_BOOK_MARK__ = 'kept'; });
+    assert.equal(storeInfo.version, 0, '책이 열린 뒤 아직 저장 신호가 없다(구독 앞 조건) — 실제: ' + JSON.stringify(storeInfo));
+    const hrefBefore = await frame().evaluate(() => location.href);
+    // 다른 화면(셸 글쓰기 판의 쉬운 추가)에서 순간을 담는다 — 책 프레임은 그대로 둔다.
+    await page.click('#write-menu');
+    await page.waitForFunction(() => document.getElementById('write-panel')?.open, null, { timeout: 5000 });
+    await page.fill('#quick-url', 'https://example.com/2286-book-added.jpg');
+    await page.waitForFunction(() => !document.getElementById('quick-submit')?.disabled, null, { timeout: 5000 });
+    await page.click('#quick-submit');
+    // 새로 고침 없이 같은 프레임의 순간 목록·쪽 수·최근본이 새 순간을 포함한다 — 저장 알림(momentsSaved)이 한 신호로 온다.
+    // 신호 횟수(store.version)가 1 이상 오르고 그 뒤에야 목록이 따라온 것까지 본다 — 옛 알림만으로는 이 순서를 만들 수 없다.
+    await page.waitForFunction(() => {
+      const f = document.querySelector('#view:not([hidden])');
+      const win = f?.contentWindow;
+      const demo = win?.LTDEMO;
+      const st = win?.__TRACK59__?.getState?.();
+      const version = win?.LT41MomentStore?.version?.() ?? -1;
+      return !!demo && demo.moments?.length === 4 && !!st && st.pageIds?.length === 4 && st.recent?.length >= 2 && version >= 1;
+    }, null, { timeout: 15000 }).catch(async () => {
+      const dump = await frame().evaluate(() => ({
+        count: globalThis.LTDEMO?.moments?.length ?? -1,
+        state: globalThis.__TRACK59__?.getState?.() || null,
+        version: globalThis.LT41MomentStore?.version?.() ?? -1,
+      })).catch(() => null);
+      assert.fail('담은 직후 책이 새로 고침 없이 따라오지 않음: ' + JSON.stringify(dump));
+    });
+    const after = await frame().evaluate(() => ({
+      count: globalThis.LTDEMO?.moments?.length ?? -1,
+      pageIds: globalThis.__TRACK59__?.getState?.()?.pageIds?.length ?? -1,
+      recent: globalThis.__TRACK59__?.getState?.()?.recent?.length ?? -1,
+      version: globalThis.LT41MomentStore?.version?.() ?? -1,
+      href: location.href,
+    }));
+    assert.ok(after.version >= 1, '담은 뒤 공용 저장소 신호 횟수가 올랐다(실제: ' + after.version + ')');
+    assert.equal(after.count, 4, '담은 직후 책 순간이 4개가 된다');
+    assert.equal(after.pageIds, 4, '담은 직후 책 쪽 목록에 새 순간이 들어간다');
+    assert.ok(after.recent >= 2, '담은 직후 최근본 목록에 새 순간이 오른다');
+    assert.equal(after.href, hrefBefore, '책 프레임이 새로 고침 없이 같은 문서로 남는다');
+    // 같은 문서가 실제로 남았는지는 표시로 본다 — 주소가 같아도 다시 열리면 표시가 사라진다.
+    const markAfter = await frame().evaluate(() => globalThis.__LT2286_BOOK_MARK__ || '(없음)');
+    assert.equal(markAfter, 'kept', '담은 뒤에도 같은 책 문서가 남는다(다시 열리지 않는다) — 실제: ' + String(markAfter));
+    const shellCount = await page.evaluate(() => window.LT41?.tree?.moments?.length);
+    assert.equal(shellCount, 4, '셸 원본도 같은 순간을 본다');
+    await ctx.close();
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
