@@ -9,7 +9,7 @@ function shortenedTitle(value) {
   return text || String(value || '').trim().slice(0, 80);
 }
 import {localDateOnly} from '../local-date.mjs';
-import {getScoutSuggestions,scoutTagCandidates,findScoutDuplicate,scoutKeywordsFromText} from '../scout-draft.mjs';
+import {getScoutSuggestions,scoutTagCandidates,findScoutDuplicate,scoutKeywordsFromText,scoutDefaultTreeId} from '../scout-draft.mjs';
 import {fetchScoutAiDraft} from '../scout-ai-draft.mjs';
 
 export function createScoutDraft(deps){
@@ -56,7 +56,10 @@ export function createScoutDraft(deps){
         ?`${entry.name} · 같은 가수`:`${entry.name} · ${entry.reason}`;
       return option;
     }));
-    fields.tree.value=treeOptions.some(item=>item.treeId===prior)?prior:treeOptions[0].treeId;
+    // #2335: 미리 고른 트리는 scoutDefaultTreeId 규칙을 따른다(가장 최근에 담은 트리 우선). 사용자가 고른 트리는 유지한다.
+    const defaultTreeId=scoutDefaultTreeId(draft(),{trees:trees()});
+    fields.tree.value=treeOptions.some(item=>item.treeId===prior)?prior
+      :(treeOptions.some(item=>item.treeId===defaultTreeId)?defaultTreeId:treeOptions[0].treeId);
 
     connections=answer.connectCandidates;
     // An explicit choice survives a later title edit, provided the moment still exists.
@@ -113,7 +116,9 @@ export function createScoutDraft(deps){
       }
     }
     if(tagsEl){
-      tagsEl.replaceChildren(...answer.tags.map(tag=>{
+      // 제안이 없을 때는 줄 자체를 숨긴다 — 빈 줄이 높이를 차지하지 않는다.
+      tagsEl.hidden=!answer.tags?.length;
+      tagsEl.replaceChildren(...(answer.tags||[]).map(tag=>{
         const b=doc.createElement('button');b.type='button';b.textContent=tag;
         b.addEventListener('click',()=>{
           const lines=fields.tags.value.split('\n').map(s=>s.trim()).filter(Boolean);
@@ -123,7 +128,8 @@ export function createScoutDraft(deps){
       }));
     }
     if(emotionsEl){
-      emotionsEl.replaceChildren(...answer.emotions.map(emotion=>{
+      emotionsEl.hidden=!answer.emotions?.length;
+      emotionsEl.replaceChildren(...(answer.emotions||[]).map(emotion=>{
         const b=doc.createElement('button');b.type='button';b.textContent=emotion;
         b.addEventListener('click',()=>{fields.emotion.value=emotion;touched.emotion=true;aiAutoEmotion=emotion;});
         return b;

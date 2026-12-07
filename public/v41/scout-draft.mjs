@@ -11,6 +11,16 @@ const savedTags=moment=>Array.isArray(moment?.keywords)?moment.keywords:[];
 const allTags=trees=>[...new Set(trees.flatMap(tree=>momentsOf(tree).flatMap(savedTags)))];
 const recentOf=tree=>String(tree?.updatedAt||tree?.createdAt||'');
 const momentRecent=moment=>String(moment?.createdAt||moment?.date||'');
+// #2335: 가장 최근에 담은 순간 — 도메인 latestMomentId와 같은 순서(날짜 먼저, 같은 날짜면 만든 시각). 순간이 없으면 빈 값.
+const lastMomentAt=tree=>{
+  let best=null;
+  for(const m of momentsOf(tree)){
+    if(!best){best=m;continue;}
+    const byDate=String(m.date||'').localeCompare(String(best.date||''));
+    if(byDate>0||(byDate===0&&String(m.createdAt||'')>String(best.createdAt||'')))best=m;
+  }
+  return best?String(best.date||best.createdAt||''):'' ;
+};
 const rawRange=moment=>rangeFields({startSeconds:moment?.startSeconds,endSeconds:moment?.endSeconds},moment?.url||'');
 
 export function scoutTagCandidates(title,trees=[]){
@@ -25,17 +35,40 @@ export function scoutTagCandidates(title,trees=[]){
 }
 
 // Future suggestion provider seam. firstLine stays empty in this stage.
+// #2335: 미리 고를 트리 — ① 가장 최근에 순간을 담은 트리 ② 담은 적이 없으면 같은 가수 꼬리표가 가장 많은 트리 ③ 둘 다 없으면 기본값(목록 첫째).
+export function scoutDefaultTreeId(draft,{trees=[]}={}){
+  const existing=Array.isArray(trees)?trees.filter(t=>t&&t.id):[];
+  if(!existing.length)return '';
+  const lastOf=tree=>lastMomentAt(tree);
+  const ranked=existing.map((tree,index)=>({tree,index,last:lastOf(tree)}));
+  const withMoments=ranked.filter(r=>r.last);
+  if(withMoments.length){
+    withMoments.sort((a,b)=>b.last.localeCompare(a.last)||a.index-b.index);
+    return withMoments[0].tree.id;
+  }
+  const artists=taggedKeys(normalizeTags(draft?.keywords).tags,'artist');
+  if(artists.size){
+    const counted=ranked.map(r=>({...r,count:momentsOf(r.tree).filter(m=>intersects(artists,taggedKeys(savedTags(m),'artist'))).length})).filter(r=>r.count>0);
+    if(counted.length){
+      counted.sort((a,b)=>b.count-a.count||a.index-b.index);
+      return counted[0].tree.id;
+    }
+  }
+  return existing[0].id;
+}
+
 export function getScoutSuggestions(draft,{trees=[]}={}){
   const existing=Array.isArray(trees)?trees.filter(t=>t&&t.id):[];
   const keywords=normalizeTags(draft?.keywords).tags;
   const artists=taggedKeys(keywords,'artist'), songs=taggedKeys(keywords,'song');
+  const defaultId=scoutDefaultTreeId(draft||{},{trees:existing});
   const treeCandidates=existing.map((tree,index)=>({
     treeId:tree.id,
     name:String(tree.title||tree.subject||'트리'),
-    reason:artists.size&&momentsOf(tree).some(m=>intersects(artists,taggedKeys(savedTags(m),'artist')))
-      ?'같은 가수':'최근 사용',
+    reason:tree.id===defaultId?(lastMomentAt(tree)?'최근에 담은 트리':(artists.size&&momentsOf(tree).some(m=>intersects(artists,taggedKeys(savedTags(m),'artist')))?'같은 가수':'최근 사용')):'최근 사용',
     updatedAt:recentOf(tree),index
-  })).sort((a,b)=>Number(b.reason==='같은 가수')-Number(a.reason==='같은 가수')
+  })).sort((a,b)=>Number(b.treeId===defaultId)-Number(a.treeId===defaultId)
+    ||Number(b.reason==='같은 가수')-Number(a.reason==='같은 가수')
     ||b.updatedAt.localeCompare(a.updatedAt)||a.index-b.index)
     .map(({index,updatedAt,...row})=>row);
 

@@ -802,7 +802,8 @@ test('952/1001 최종 실행: 쉬운 추가 뒤 자동 제목 보정 — 같은 
 });
 
 
-test('#823 순수 스카우트: 가수 꼬리표 트리를 최근 트리보다 먼저, 이어 볼 순간은 노래→가수 최대 3개',()=>{
+test('#823 순수 스카우트: 가장 최근에 담은 트리를 먼저, 이어 볼 순간은 노래→가수 최대 3개',()=>{
+  // #2335: 미리 고르는 트리는 가장 최근에 순간을 담은 트리가 먼저다(옛 규칙은 같은 가수 우선이었다).
   const older={id:'artist-tree',title:'가수 트리',updatedAt:'2026-11-01T00:00:00Z',moments:[
     {id:'a1',title:'옛 노래 무대',createdAt:'2026-11-01T00:00:00Z',keywords:['가수:BTS','노래:Dynamite']},
     {id:'a2',title:'다른 곡 무대',createdAt:'2026-11-02T00:00:00Z',keywords:['가수:BTS','노래:Butter']},
@@ -814,8 +815,8 @@ test('#823 순수 스카우트: 가수 꼬리표 트리를 최근 트리보다 �
   ]};
   const ideas=getScoutSuggestions({keywords:['가수:BTS','노래:Dynamite']},{trees:[newer,older]});
   assert.equal(ideas.firstLine,'','1단계에서는 AI 첫 문장 비움');
-  assert.deepEqual(ideas.treeCandidates.map(item=>item.treeId),['artist-tree','recent-tree']);
-  assert.equal(ideas.treeCandidates[0].reason,'같은 가수');
+  assert.deepEqual(ideas.treeCandidates.map(item=>item.treeId),['recent-tree','artist-tree']);
+  assert.equal(ideas.treeCandidates[0].reason,'최근에 담은 트리');
   assert.deepEqual(ideas.connectCandidates.map(item=>item.momentId),['a4','a1','a3']);
   assert.deepEqual(ideas.connectCandidates.map(item=>item.reason),['같은 노래','같은 노래','같은 가수']);
   assert.equal(getScoutSuggestions({keywords:['가수:없음']},{trees:[newer,older]}).treeCandidates[0].treeId,'recent-tree');
@@ -904,7 +905,9 @@ test('#823 링크→초안→닫기 저장 0·고친 뒤 확인 저장·이어�
     assert.match(await page.locator('#scout-tags').inputValue(),/가수:BTS/);
     assert.match(await page.locator('#scout-tags').inputValue(),/노래:Dynamite/);
     assert.equal(await page.locator('#scout-first-line').isHidden(),true);
+    // #2335: 미리 고른 트리는 최근 날짜 순간 기준이라 겹치는 안내가 그대로 보인다.
     assert.equal(await page.locator('#scout-duplicate').isVisible(),true);
+    // #2335: 미리 고른 트리는 가장 최근 날짜 순간이 든 트리(BTS 트리, 순간 날짜 2026-11-21)가 먼저다.
     assert.match(await page.locator('#scout-tree option').first().textContent(),/BTS/);
     assert.match(await page.locator('#scout-connect option').nth(1).textContent(),/같은 노래/);
     await page.locator('#scout-cancel').click();

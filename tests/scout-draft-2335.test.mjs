@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createScoutDraftHandler, scoutTagCandidateList, sanitizeScoutDraft } from '../server/scout-draft.js';
 import { createFakeScoutDraftFetch } from '../server/testing/fake-scout-draft.js';
+import { scoutDefaultTreeId, getScoutSuggestions } from '../public/v41/scout-draft.mjs';
+import { fetchScoutAiDraft } from '../public/v41/scout-ai-draft.mjs';
 
 const auth = async () => ({ productId: 'lovetree', subjectId: 'user-1' });
 const req = (body) => ({ path: '/api/scout/draft', method: 'POST', body: JSON.stringify(body) });
@@ -50,4 +52,45 @@ test('#2335 sanitize는 후보 밖 꼬리표를 화면에 내지 않는다', () 
   assert.deepEqual(out.tags, ['a']);
   assert.equal(out.status, 'partial');
   assert.equal(out.title.length, 80);
+});
+
+// #2335 후속: 담을 트리 미리 고르기 — ① 가장 최근에 순간을 담은 트리 ② 없으면 같은 가수 꼬리표가 가장 많은 트리 ③ 둘 다 없으면 기본값.
+test('#2335 트리 규칙 ① 가장 최근에 순간을 담은 트리가 먼저다', () => {
+  // 순간을 담은 시각이 최근인 트리가, 같은 가수 꼬리표가 더 많은 트리보다 먼저다.
+  const artistTree = { id: 'artist-tree', updatedAt: '2026-11-01T00:00:00Z', moments: [
+    { id: 'a1', createdAt: '2026-11-01T00:00:00Z', keywords: ['가수:BTS'] },
+    { id: 'a2', createdAt: '2026-11-02T00:00:00Z', keywords: ['가수:BTS'] },
+  ]};
+  const recentTree = { id: 'recent-tree', updatedAt: '2026-12-01T00:00:00Z', moments: [
+    { id: 'b1', createdAt: '2026-12-01T00:00:00Z', keywords: ['가수:NewJeans'] },
+  ]};
+  assert.equal(scoutDefaultTreeId({ keywords: ['가수:BTS'] }, { trees: [artistTree, recentTree] }), 'recent-tree');
+});
+
+test('#2335 트리 규칙 ② 담은 순간이 없으면 같은 가수 꼬리표가 가장 많은 트리다', () => {
+  const few = { id: 'few', moments: [{ id: 'f1', keywords: ['가수:BTS'] }] };
+  const many = { id: 'many', moments: [
+    { id: 'm1', keywords: ['가수:BTS'] },
+    { id: 'm2', keywords: ['가수:BTS'] },
+    { id: 'm3', keywords: ['가수:다른가수'] },
+  ]};
+  // 날짜가 있으면 ①이 먼저 걸리므로, 날짜 없는 자료로 ②만 본다.
+  assert.equal(scoutDefaultTreeId({ keywords: ['가수:BTS'] }, { trees: [few, many] }), 'many');
+});
+
+test('#2335 트리 규칙 ③ 둘 다 없으면 기본값(목록 첫째)이고 빈 목록은 빈 값이다', () => {
+  const a = { id: 'first-tree', moments: [] };
+  const b = { id: 'second-tree', moments: [] };
+  assert.equal(scoutDefaultTreeId({ keywords: ['가수:없음'] }, { trees: [a, b] }), 'first-tree');
+  assert.equal(scoutDefaultTreeId({ keywords: [] }, { trees: [] }), '');
+});
+
+// #2335 되돌림 검사 대상: 화면 쪽 후보 거름 — 서버가 후보 밖을 흘려도 화면이 막는다.
+test('#2335 화면 fetchScoutAiDraft는 후보 밖 꼬리표를 화면에 내지 않는다', async () => {
+  const trees = [{ id: 't1', moments: [{ id: 'm1', keywords: ['가수:뉴진스', '노래:Super Shy', '무대:인기가요'] }] }];
+  const fake = async () => ({ ok: true, async json() { return { title: '초안', tags: ['가수:뉴진스', '후보밖:없는꼬리표'], new_tag_suggestions: [], emotions: ['설렘', '목록밖감정'], status: 'ok' }; } });
+  const out = await fetchScoutAiDraft({ video: { id: 'x', title: '뉴진스 Super Shy 인기가요 무대', channel: '' }, knownTags: [], trees }, fake);
+  assert.ok(!out.tags.includes('후보밖:없는꼬리표'), out.tags.join(','));
+  assert.ok(!out.emotions.includes('목록밖감정'), out.emotions.join(','));
+  assert.equal(out.status, 'partial');
 });

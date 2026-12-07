@@ -51,8 +51,13 @@
 #scout-panel .scout-title-error[hidden]{display:none}
 /* #2335: AI 초안 제안 줄 — 기존 칸 규칙(44px 누름 영역·13px 이상 글자)을 따른다. */
 #scout-panel .scout-ai-chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
+#scout-panel .scout-ai-chips[hidden]{display:none}
 #scout-panel .scout-ai-chips button{min-height:44px;padding:8px 14px;border-radius:var(--lt-r-pill);border:1px solid var(--lt-line);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:13px;cursor:pointer}
 #scout-panel .scout-ai-sub{margin:6px 0 0;font-size:13px;color:var(--lt-muted)}
+/* #2335: 제안 줄은 내용만큼만 차지한다 — 빈 줄·상태 줄 기본 여백을 접는다. */
+#scout-panel #scout-ai-status{margin:0;font-size:13px;line-height:1.5;color:var(--lt-muted)}
+#scout-panel #scout-ai-status:empty{display:none}
+#scout-panel .scout-ai-chips:empty{display:none}
 html[data-lt-theme=garden] #scout-panel .scout-ai-chips button{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
 #scout-panel .scout-actions-buttons{display:flex;justify-content:flex-end;gap:8px}
 #scout-panel .scout-actions button{min-height:44px;padding:8px 18px;border-radius:var(--lt-r-pill);font-size:14px;cursor:pointer}
