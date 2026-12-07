@@ -42,6 +42,8 @@
       {"file":"tests/v41-book-long-note.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_635A_REQUIRE":"'1'","LT_BOOK_LONG_NOTE_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-empty-tree-463.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-inbox-display.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-moment-add-2248.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_MOMENT_ADD_2248_REQUIRE":"'1'","LT_MOMENT_EDIT_2248_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-moment-edit-2248.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_MOMENT_ADD_2248_REQUIRE":"'1'","LT_MOMENT_EDIT_2248_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-tree-rename-tips-571.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_TREE_RENAME_571_REQUIRE":"'1'","LT_TREE_TIPS_549_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-tree-rename-tips-571.test.mjs","command":"node --test --test-concurrency=1 --test-name-pattern='^970'","timeoutMinutes":25,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-tree-tag-small-862.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_TREETAG_REQUIRE":"'1'"},"retry":[]},
@@ -116,8 +118,10 @@
     "screen-reload": [
       {"file":"tests/v41-book-play-584.test.mjs","command":"node --test --test-concurrency=1 --test-name-pattern='1001'","timeoutMinutes":12,"env":{"LT_BOOK_584_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-explore-1918.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_1918_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-explore-card-count-pad-2235.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_CARD_PAD_2235_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-explore-moments-1025.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-explore-sort-search-1363.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]}
+      {"file":"tests/v41-explore-sort-search-1363.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-explore-views-2270.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_DISCOVER_2270_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-shelf": [
       {"file":"tests/v41-970-shelf-date.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},
@@ -145,6 +149,7 @@
       {"file":"tests/v41-news-overlay-2078.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{},"retry":[]},
       {"file":"tests/v41-public-state-1916.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_1916_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-quick-gap.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_QUICK_GAP_REQUIRE":"'1'","LT_SHELF_NEWTREE_REQUIRE":"'1'","LT_WRITE_PANEL_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-shared-state-shelf-2286.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHARED_STATE_2286_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-shelf-new-tree.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_QUICK_GAP_REQUIRE":"'1'","LT_SHELF_NEWTREE_REQUIRE":"'1'","LT_WRITE_PANEL_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-shell-notice.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELL_1320_REQUIRE":"'1'","LT_SHELL_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-write-panel-868.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_QUICK_GAP_REQUIRE":"'1'","LT_SHELF_NEWTREE_REQUIRE":"'1'","LT_WRITE_PANEL_REQUIRE":"'1'"},"retry":[]}
