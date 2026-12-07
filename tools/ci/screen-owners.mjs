@@ -37,6 +37,8 @@ export const TEST_OWNERS = {
   "tests/v41-book-folio-contrast-522.test.mjs": ["book"],
   "tests/v41-book-fullscreen-833.test.mjs": ["book"],
   "tests/v41-book-long-note.test.mjs": ["book"],
+  "tests/v41-moment-add-2248.test.mjs": ["book"],
+  "tests/v41-moment-edit-2248.test.mjs": ["book"],
   "tests/v41-book-play-584.test.mjs": ["book", "board", "shelf", "map"],
   "tests/v41-book-share-2227.test.mjs": ["book"],
   "tests/v41-book-single-537.test.mjs": ["book"],
@@ -49,6 +51,7 @@ export const TEST_OWNERS = {
   "tests/v41-explore-1918.test.mjs": ["explore/settings"],
   "tests/v41-explore-moments-1025.test.mjs": ["explore/settings", "shelf"],
   "tests/v41-explore-sort-search-1363.test.mjs": ["explore/settings"],
+  "tests/v41-explore-views-2270.test.mjs": ["explore/settings"],
   "tests/v41-font-floor-548.test.mjs": ["common"],
   "tests/v41-frame-blank-996.test.mjs": ["common"],
   "tests/v41-graph-842-841.test.mjs": ["map"],
@@ -90,6 +93,8 @@ export const TEST_OWNERS = {
   "tests/v41-screen-audit-tabs.test.mjs": ["common"],
   "tests/v41-screen-audit-touch.test.mjs": ["common"],
   "tests/v41-share-guest-635.test.mjs": ["common"],
+  "tests/v41-shelf-book-actions-2236.test.mjs": ["shelf"],
+  "tests/v41-shared-state-shelf-2286.test.mjs": ["shelf"],
   "tests/v41-shelf-new-tree.test.mjs": ["shelf", "shell", "board", "book"],
   "tests/v41-shell-deploy-switch.test.mjs": ["shell"],
   "tests/v41-shell-dialogs.test.mjs": ["shell", "home"],
@@ -105,11 +110,13 @@ export const TEST_OWNERS = {
   "tests/v41-tree-tips-549.test.mjs": ["shell"],
   "tests/v41-view-a11y-panel.test.mjs": ["shell"],
   "tests/v41-write-panel-868.test.mjs": ["shell"],
-  "tests/v41-write-tab-462.test.mjs": ["shell", "book"]
+  "tests/v41-write-tab-462.test.mjs": ["shell", "book"],
+  "tests/v41-explore-card-count-pad-2235.test.mjs": ["explore/settings"]
 };
 
 // 기능별 파일의 화면 소유. 명시한 파일은 공용 셸 경로 규칙보다 먼저 고른다.
 export const SCREEN_SOURCE_OWNERS = Object.freeze({
+  "public/v41/community-discover-views.mjs": ["explore/settings"],
   "public/v41/shell/message-share.mjs": ["shelf", "book"],
   "public/v41/shell/message-community.mjs": ["explore/settings"]
 });
