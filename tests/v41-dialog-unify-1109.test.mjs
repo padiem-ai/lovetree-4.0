@@ -289,11 +289,13 @@ test('#1109 배경 상태 반영은 프레임을 갈지 않고 화면 숫자를 
  await withShell(sampleTree(), { width: 1440, height: 900, theme: 'night' }, async ({ page, errors }) => {
   const frame = await momentListFrame(page);
   const before = await frame.evaluate(() => ({ url: location.href, text: [...document.getElementById('orbit').shadowRoot.querySelectorAll('.home-count')].map(n => n.textContent).join('|') }));
-  await page.evaluate(() => {
-   const tree = window.LT41.trees[0];
-   tree.moments.push({ id: 'bg-added', parentId: tree.moments[0].id, title: '다른 기기에서 담은 순간', note: '', emotion: '설렘', date: '2026-11-22', url: '', createdAt: '2026-11-22T00:00:00.000Z' });
-  });
-  await page.evaluate(() => document.getElementById('view').contentWindow.postMessage({ type: 'lt41-trees-saved' }, location.origin));
+  // 배경 반영은 실제 담기 길로 확인한다: 표시본만 밀어 넣으면 배경 확인이 옛 문서로 되돌린다(#2329).
+  await page.waitForFunction(() => document.documentElement.dataset.ltAuthPhase === 'ready' && document.getElementById('write-menu')?.textContent?.trim() === '＋ 순간 추가', null, { timeout: 15000 });
+  await page.click('#write-menu');
+  await page.waitForFunction(() => document.getElementById('write-panel')?.open, null, { timeout: 5000 });
+  await page.fill('#quick-url', 'https://example.com/1109-added.jpg');
+  await page.waitForFunction(() => !document.getElementById('quick-submit')?.disabled, null, { timeout: 5000 });
+  await page.click('#quick-submit');
   await page.waitForTimeout(300);
   const after = await frame.evaluate(() => ({ url: location.href, text: [...document.getElementById('orbit').shadowRoot.querySelectorAll('.home-count')].map(n => n.textContent).join('|') }));
   assert.equal(after.url, before.url, '프레임 주소가 그대로다(다시 띄우지 않음)');

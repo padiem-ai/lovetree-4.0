@@ -373,13 +373,13 @@ test('#1284 최근 카드가 셸 갱신으로 세로 영상이 되면 세로 카
   const {context,page,frame}=await open({width:390,theme:'night',scene:scenarios[0]});
   try{
    await frame.locator('.recent-card').waitFor({timeout:15000});
-   const extra=createTree({subject:'시험 트리',title:'쇼츠 순간',note:'시험용 순간',emotion:'설렘',date:'2026-11-25',url:'https://www.youtube.com/shorts/'+scenarios[1].video,mediaMetadata:{vertical:true}},'2026-11-26T11:00:00.000Z');
-   await page.evaluate(moment=>{
-    const trees=JSON.parse(JSON.stringify(window.LT41.trees));
-    trees[0].moments.push(moment);
-    window.LT41.trees=trees;
-    document.getElementById('view').contentWindow.dispatchEvent(new MessageEvent('message',{origin:location.origin,source:window,data:{type:window.LT41_MSG.treesSaved}}));
-   },extra.moments[0]);
+   // 셸 갱신은 실제 담기 길로 일으킨다: 표시본만 밀어 넣으면 배경 확인이 옛 문서로 되돌린다(#2329).
+   await page.waitForFunction(()=>document.documentElement.dataset.ltAuthPhase==='ready'&&document.getElementById('write-menu')?.textContent?.trim()==='+',null,{timeout:15000});
+   await page.evaluate(()=>document.getElementById('write-menu').click());
+   await page.waitForFunction(()=>document.getElementById('write-panel')?.open,null,{timeout:5000});
+   await page.fill('#quick-url','https://www.youtube.com/shorts/'+scenarios[1].video);
+   await page.waitForFunction(()=>!document.getElementById('quick-submit')?.disabled,null,{timeout:5000});
+   await page.click('#quick-submit');
    await frame.locator('.recent-media.vertical').waitFor({timeout:8000});
    const after=await frame.locator('#orbit').evaluate(el=>({width:el.shadowRoot.querySelector('.recent-card').getBoundingClientRect().width,portrait:el.hasAttribute('data-lt-home-portrait')}));
    assert.equal(after.portrait,true,'셸 갱신 뒤 세로 표시 규칙이 켜진다');

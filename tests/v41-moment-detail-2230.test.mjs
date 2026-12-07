@@ -252,11 +252,14 @@ test('#2311 ↻ 다른 순간: 목록이 갱신돼도 고른 순간을 유지한
       const pickedId = await cardId();
       assert.ok(pickedId, '카드에 순간 id가 기록되어 있어야 합니다.');
       assert.notEqual(pickedId, tree.moments.find(m => m.title === MID).id, '↻ 다른 순간은 보던 순간을 바꿉니다.');
-      // 목록 갱신을 강제로 일으킨다: 셸이 저장 알림을 보내는 길과 같다(새 순간이 담긴 상태로).
-      await page.evaluate(({ type, moment }) => {
-        window.LT41.trees[0].moments.push(moment);
-        document.getElementById('view').contentWindow.postMessage({ type }, location.origin);
-      }, { type: MSG.treesSaved, moment: newMoment });
+      // 목록 갱신은 실제 담기 길로 일으킨다: 쉬운 추가로 순간을 담으면 셸이 세션 문서와 표시본을 함께 갱신하고 신호를 보낸다.
+      // 표시본만 직접 밀어 넣으면 배경 확인이 옛 문서로 되돌려 숫자가 남는다(#2329).
+      await page.waitForFunction(() => document.documentElement.dataset.ltAuthPhase === 'ready' && document.getElementById('write-menu')?.textContent?.trim() === '＋ 순간 추가', null, { timeout: 15000 });
+      await page.click('#write-menu');
+      await page.waitForFunction(() => document.getElementById('write-panel')?.open, null, { timeout: 5000 });
+      await page.fill('#quick-url', 'https://example.com/2311-added.jpg');
+      await page.waitForFunction(() => !document.getElementById('quick-submit')?.disabled, null, { timeout: 5000 });
+      await page.click('#quick-submit');
       // 갱신이 실제로 일어났는지는 숫자(내 순간 3개 → 4개)로 확인한다.
       await frame.locator('button[aria-label="내 순간 4개 목록 열기"]').waitFor({ state: 'visible', timeout: 15000 });
       assert.equal(await cardId(), pickedId, '목록이 갱신돼도 ↻로 고른 순간을 유지해야 합니다.');
