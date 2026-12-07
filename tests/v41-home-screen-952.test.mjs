@@ -1381,10 +1381,17 @@ test('#1378 첫 화면 YouTube 재생 불가 시 iframe 제거·원본 링크', 
         assert.equal(await h.frame.locator('#mediaVisualHome iframe').count(),0,'재생 불가에서 iframe 0');
         assert.equal(await h.frame.locator('#mediaPlayHome').isVisible(),false,'재생 단추 숨김');
         assert.match(await h.frame.locator('#mediaExternalHome').getAttribute('href'),/youtube\.com\/watch\?v=dQw4w9WgXcQ/,'원본 링크');
-        // #2333: 390에서는 외부 링크가 더 보기 메뉴에 있다 — 메뉴를 열어 문구와 링크를 확인한다.
+        // #2333: 390에서는 외부 링크가 더 보기 메뉴 첫 항목에 있다 — 메뉴를 열어 문구와 동작을 확인한다.
         await h.frame.locator('#mediaMoreHome').click();
         await h.frame.locator('#mediaMoreMenuHome').waitFor({state:'visible',timeout:15000});
-        assert.match(await h.frame.locator('#mediaMoreMenuHome').innerText(),/YouTube에서 보기/,'390에서는 더 보기 메뉴에 YouTube 링크가 있다');
+        assert.match(await h.frame.locator('#mediaMoreMenuHome button').first().innerText(),/YouTube에서 보기/,'390에서는 더 보기 메뉴 첫 항목이 YouTube 링크다');
+        const menuPopup=h.page.waitForEvent('popup',{timeout:10000}).catch(()=>null);
+        await h.frame.locator('#mediaMoreMenuHome button').first().click();
+        const opened=await menuPopup;
+        assert.ok(opened,'390 메뉴의 YouTube 항목이 새 창을 연다');
+        await opened.waitForLoadState('domcontentloaded',{timeout:10000}).catch(()=>{});
+        const openedUrl=opened.url();
+        assert.ok(openedUrl.includes('youtube.com')||openedUrl.startsWith('chrome-error:'),'390 메뉴의 YouTube 항목이 원본 링크를 연다: '+openedUrl);
         await h.frame.locator('#mediaCloseHome').evaluate(el=>el.click());
         assert.equal(await h.frame.locator('#mediaVisualHome iframe').count(),0,'닫기 후 iframe 0');
       }finally{await close952(h);}
