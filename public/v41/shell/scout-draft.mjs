@@ -10,6 +10,7 @@ function shortenedTitle(value) {
 }
 import {localDateOnly} from '../local-date.mjs';
 import {getScoutSuggestions,scoutTagCandidates,findScoutDuplicate,scoutKeywordsFromText} from '../scout-draft.mjs';
+import {fetchScoutAiDraft} from '../scout-ai-draft.mjs';
 
 export function createScoutDraft(deps){
   const $=deps.$;
@@ -25,6 +26,9 @@ export function createScoutDraft(deps){
   };
   let revision=0,metaTitle='',metaVideoId='',autoTitle='',autoTags='';
   let treeChosenByUser=false,connections=[];
+  // #2335: AI 초안은 사용자가 이미 고친 칸을 덮지 않는다 — 제목·꼬리표·감정·트리를 각각 기억한다.
+  let aiDraft=null,touched={title:false,tags:false,emotion:false,tree:false};
+  let aiAutoTitle='',aiAutoTags='',aiAutoEmotion='',aiAutoTree='';
 
   function trees(){return deps.listTrees?.()||[]}
   function draft(){
@@ -85,6 +89,71 @@ export function createScoutDraft(deps){
     paintSuggestions();
   }
 
+  // #2335: AI 초안 적용 — 사용자가 고친 칸(touched)은 덮지 않는다. 새 꼬리표는 따로 보이고 눌러야 붙는다.
+  function applyAiDraft(answer){
+    aiDraft=answer;
+    const row=$('scout-ai-row'),statusEl=$('scout-ai-status'),tagsEl=$('scout-ai-tags'),emotionsEl=$('scout-ai-emotions');
+    const newWrap=$('scout-new-tags-wrap'),newEl=$('scout-new-tags');
+    if(!row)return;
+    if(answer.status==='unavailable'){row.hidden=true;if(statusEl)statusEl.textContent='';return;}
+    row.hidden=false;
+    if(statusEl)statusEl.textContent=answer.status==='partial'?'일부만 제안했어요. 직접 다듬어 담을 수 있어요.':'초안을 제안했어요. 확인해 주세요.';
+    if(answer.title&&!touched.title&&(!fields.title.value.trim()||fields.title.value===autoTitle||fields.title.value===aiAutoTitle)){
+      fields.title.value=answer.title.slice(0,80);aiAutoTitle=fields.title.value;autoTitle=fields.title.value;
+    }
+    if(answer.tags?.length&&!touched.tags){
+      const joined=answer.tags.join('\n');
+      if(!fields.tags.value.trim()||fields.tags.value===autoTags||fields.tags.value===aiAutoTags){
+        fields.tags.value=joined;aiAutoTags=joined;autoTags=joined;
+      }
+    }
+    if(answer.emotions?.length&&!touched.emotion){
+      if(!fields.emotion.value||fields.emotion.value===aiAutoEmotion){
+        fields.emotion.value=answer.emotions[0];aiAutoEmotion=answer.emotions[0];
+      }
+    }
+    if(tagsEl){
+      tagsEl.replaceChildren(...answer.tags.map(tag=>{
+        const b=doc.createElement('button');b.type='button';b.textContent=tag;
+        b.addEventListener('click',()=>{
+          const lines=fields.tags.value.split('\n').map(s=>s.trim()).filter(Boolean);
+          if(!lines.includes(tag)){fields.tags.value=[...lines,tag].join('\n');touched.tags=true;paintSuggestions();}
+        });
+        return b;
+      }));
+    }
+    if(emotionsEl){
+      emotionsEl.replaceChildren(...answer.emotions.map(emotion=>{
+        const b=doc.createElement('button');b.type='button';b.textContent=emotion;
+        b.addEventListener('click',()=>{fields.emotion.value=emotion;touched.emotion=true;aiAutoEmotion=emotion;});
+        return b;
+      }));
+    }
+    if(newWrap&&newEl){
+      const list=answer.new_tag_suggestions||[];
+      newWrap.hidden=!list.length;
+      newEl.replaceChildren(...list.map(tag=>{
+        const b=doc.createElement('button');b.type='button';b.textContent=tag;
+        b.addEventListener('click',()=>{
+          const lines=fields.tags.value.split('\n').map(s=>s.trim()).filter(Boolean);
+          if(!lines.includes(tag)){fields.tags.value=[...lines,tag].join('\n');touched.tags=true;paintSuggestions();}
+        });
+        return b;
+      }));
+    }
+    paintSuggestions();
+  }
+
+  async function readAiDraft(url,token){
+    const parsed=parseQuickUrl(url,describe);
+    if(parsed.status!=='ok'||parsed.kind!=='youtube')return;
+    const allTrees=trees();
+    const knownTags=[...new Set(allTrees.flatMap(t=>(t.moments||[]).flatMap(m=>Array.isArray(m.keywords)?m.keywords:[])))];
+    const answer=await fetchScoutAiDraft({video:{id:parsed.videoId||'',title:metaTitle||fields.title.value.trim(),channel:''},knownTags,trees:allTrees},fetchImpl);
+    if(token!==revision||!$('scout-panel')?.open)return;
+    applyAiDraft(answer);
+  }
+
   async function readVideoTitle(url,token){
     const parsed=parseQuickUrl(url,describe);
     if(parsed.status!=='ok'||parsed.kind!=='youtube'||!parsed.videoId)return;
@@ -95,12 +164,13 @@ export function createScoutDraft(deps){
     finally{clearTimeout(timer);}
     if(token!==revision||!$('scout-panel').open||fields.url.value.trim()!==url||!metadata?.title)return;
     metaTitle=metadata.title;metaVideoId=parsed.videoId;
-    if(!fields.title.value.trim()||fields.title.value===autoTitle){
+    if(!touched.title&&(!fields.title.value.trim()||fields.title.value===autoTitle)){
       // #2323: 자동 제목은 저장 제한(80자) 안으로 …를 붙여 자른다 — 긴 제목도 저장되게 한다.
       fields.title.value=shortenedTitle(metadata.title);
       autoTitle=fields.title.value;
       refreshTagsIfAutomatic();
     }
+    void readAiDraft(url,token);
   }
 
   function open({url,titleHint=''}={}){
@@ -111,6 +181,8 @@ export function createScoutDraft(deps){
     if(parsed.status!=='ok'){deps.notify?.('링크 형식을 먼저 확인해 주세요.');return false;}
     const token=++revision;
     metaTitle='';metaVideoId='';
+    aiDraft=null;touched={title:false,tags:false,emotion:false,tree:false};aiAutoTitle='';aiAutoTags='';aiAutoEmotion='';aiAutoTree='';
+    const aiRow=$('scout-ai-row');if(aiRow)aiRow.hidden=true;
     fields.url.value=parsed.value;fields.title.value=titleHint||'';
     autoTitle=fields.title.value;autoTags=scoutTagCandidates(autoTitle,trees()).join('\n');
     fields.tags.value=autoTags;
@@ -191,6 +263,8 @@ export function createScoutDraft(deps){
           if(tagResult?.ok!==true)throw new Error('순간은 담았지만 꼬리표를 저장하지 못했어요. 해당 순간에서 다시 붙여 주세요.');
         }
       }finally{deps.holdPanel?.('scout-panel',false);}
+      // #2335: 저장할 때 어느 칸을 고쳤는지 기록 자리만 둔다(보내는 건 다음 단계).
+      try{globalThis.localStorage?.setItem('lt41.scoutEdits.2335',JSON.stringify({title:touched.title,tags:touched.tags,emotion:touched.emotion,tree:touched.tree===true||treeChosenByUser,status:aiDraft?.status||'unavailable',at:new Date().toISOString()}));}catch{/* 기록 자리일 뿐 저장 실패면 무시 */}
       ++revision;
       deps.requestClose?.('scout-panel');
       deps.notify?.('확인한 내용으로 담았어요.');
@@ -232,12 +306,14 @@ export function createScoutDraft(deps){
     }
     renderDuplicate();
   });
+  fields.title.addEventListener('input',()=>{if(fields.title.value!==autoTitle&&fields.title.value!==aiAutoTitle)touched.title=true;});
   fields.title.addEventListener('change',refreshTagsIfAutomatic);
-  fields.tags.addEventListener('input',()=>paintSuggestions());
+  fields.tags.addEventListener('input',()=>{if(fields.tags.value!==autoTags&&fields.tags.value!==aiAutoTags)touched.tags=true;paintSuggestions();});
+  fields.emotion.addEventListener('change',()=>{touched.emotion=true;});
   fields.start.addEventListener('input',renderDuplicate);
   fields.end.addEventListener('input',renderDuplicate);
   fields.tree.addEventListener('change',()=>{
-    treeChosenByUser=true;
+    treeChosenByUser=true;touched.tree=true;
     const selected=connections.find(entry=>connectionId(entry)===fields.connect.value);
     if(selected&&selected.treeId!==fields.tree.value)fields.connect.value='';
     $('scout-connection-mode-row').hidden=!fields.connect.value;
