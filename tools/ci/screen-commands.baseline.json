@@ -6,6 +6,7 @@
       {"file":"tests/v41-board-card-contrast.test.mjs","command":"node --test","timeoutMinutes":25,"env":{"LT_BOARD_CONTRAST_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-board-cursor-detail.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_BOARD_582_REQUIRE":"'1'","LT_BOARD_583_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-board-date-edit-608.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_BOARD_608_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-board-frame-height-2328.test.mjs","command":"node --test","timeoutMinutes":25,"env":{"LT_BOARD_HEIGHT_2328_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-board-map-tree-title.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_BOARD_417_REQUIRE":"'1'","LT_BOARD_467_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-board-mobile-plus.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_BOARD_PLUS_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-board-order-619.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_BOARD_ORDER_619_REQUIRE":"'1'"},"retry":[]},

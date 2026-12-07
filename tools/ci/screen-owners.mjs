@@ -19,6 +19,7 @@ export const TEST_OWNERS = {
   "tests/v41-account-settings.test.mjs": ["explore/settings"],
   "tests/v41-auth-skin.test.mjs": ["shell"],
   "tests/v41-board-card-contrast.test.mjs": ["board"],
+  "tests/v41-board-frame-height-2328.test.mjs": ["board"],
   "tests/v41-board-cursor-detail.test.mjs": ["board", "book"],
   "tests/v41-board-date-edit-608.test.mjs": ["board"],
   "tests/v41-board-map-tree-title.test.mjs": ["board", "map"],

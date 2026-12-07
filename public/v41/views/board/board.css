@@ -58,7 +58,7 @@ html[data-v41-screen=board][data-lt-theme=garden] .boardEmptyGuide{color:var(--l
     top:max(var(--lt-board-frame-top),calc(var(--lt-board-picker-top,calc(var(--lt-toolbar-top) + var(--lt-toolbar-height) + 7px)) + 81px))
   }
 }
-html[data-v41-screen=board]{--lt-board-frame-bottom:86px}
+html[data-v41-screen=board]{--lt-board-frame-bottom:16px}
 html[data-v41-screen=board] .boardFrame{bottom:var(--lt-board-frame-bottom)}
 #boardControls{position:absolute;inset:0;pointer-events:none}
 /* #2238(대표 결정 12-06 23:06): 판(#viewport)은 언제나 화면 전체 폭을 쓴다 — 상세 판은 누를 때 오른쪽에서 판 위로
@@ -102,7 +102,7 @@ html[data-v41-screen=board] .card .lt-media-status{font:12px/1.5 var(--lt-ui);ma
 /* board-extra.css(뒤 스타일시트)가 나중에 붙여 주는 제목·날짜 줄의 자리도 같은 값으로 먼저 둔다. */
 html[data-v41-screen=board] .card .cardMeta{font-size:12px;display:flex;align-items:center;white-space:nowrap;overflow:hidden;margin-top:6px;gap:0}
 html[data-v41-screen=board] .card .cardMeta .emotionDot{flex:0 0 auto}
-@media(max-width:760px){html[data-v41-screen=board]{--lt-board-frame-bottom:74px}}
+@media(max-width:760px){html[data-v41-screen=board]{--lt-board-frame-bottom:16px}}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:Inter,Pretendard,"Noto Sans KR",system-ui,sans-serif;background:#09060f;color:white}button,input,textarea{font:inherit}button{cursor:pointer}.app{position:relative;width:100%;height:100%;overflow:clip;background:radial-gradient(circle at 50% 0%,#2d1640 0%,#12091d 43%,#09060f 78%)}/* overflow:clip(#627 2차): spaceGlow(inset:-20%)가 판 밖으로 나가 만드는 가로 스크롤 영역을 없앤다 — hidden은 스크롤 컨테이너로 남아 scrollIntoView·포커스에 밀려 오른쪽에 검은 빈 자리가 보였다 */
 /* #346: 큰 흐림 배경은 정적으로 둔다 — blur(30px) 레이어에 무한 transform 애니메이션을 걸면
    매 프레임 다시 래스터화한다. 애니메이션이 없으니 prefers-reduced-motion에서 끌 것도 없다. */
