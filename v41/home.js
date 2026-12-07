@@ -24,6 +24,7 @@ import {setThumbnailCandidates,thumbnailCandidates} from '../public/v41/thumb-fa
 import {fetchVideoMetadata} from '../public/v41/video-title.mjs';
 import {fetchVideoStatus,readVideoStatusCache} from '../public/v41/video-status.mjs';
 import {shareUrlFor,SHARE_COPY_FAILURE} from '../public/v41/share-link.mjs';
+import {visitEntryRoute} from '../public/v41/selection-location.mjs';
 // 261116 PR 2: 카드 모드(마지막·고정·그날·무작위·트리)·숫자 줄이기 — 순수 계산 한 벌.
 import {readHomeMoment, normalizeHomeMoment, homeMomentPick, homeDayMoment, homeMomentMenu, formatCount} from './home-card-mode.js';
 import {writeViewCache} from '../public/v41/shell/view-preference-cache.mjs';
@@ -138,7 +139,7 @@ const viewerStyle=document.createElement('style');
 viewerStyle.textContent=`#mediaViewerHome .mediaVisual iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--lt-stage)}#mediaViewerHome .mediaVisual .videoPlay{z-index:3}#mediaViewerHome .mediaVisual.lt-home-youtube-playing iframe{z-index:2;top:64px;height:calc(100% - 64px);min-height:200px}`;
 shadow.append(viewerStyle);
 const viewer=document.createElement('div');viewer.className='mediaViewer';viewer.id='mediaViewerHome';viewer.setAttribute('aria-hidden','true');
-viewer.innerHTML=`<div class="mediaShell" role="dialog" aria-modal="true" aria-labelledby="mediaTitleHome"><button class="mediaClose" id="mediaCloseHome" aria-label="닫기">×</button><div class="mediaVisual" id="mediaVisualHome"><img id="mediaImageHome" alt="" src="" hidden><button class="videoPlay" id="mediaPlayHome" aria-label="미디어 미리보기 재생">▶</button><div class="mediaMemo" id="mediaMemoHome" hidden><span class="mediaMemoLetter" id="mediaMemoBodyHome"></span><span class="mediaMemoTree" id="mediaMemoDateHome"></span></div></div><div class="mediaInfo"><div class="mediaKicker" id="mediaKickerHome" hidden>순간</div><div class="mediaTreeRow"><button type="button" class="media-tree-chip" id="mediaTreeChipHome"><span class="media-tree-cover" id="mediaTreeCoverHome" aria-hidden="true"></span><span class="media-tree-name" id="mediaTreeNameHome"></span></button><div class="mediaMeta" id="mediaMetaHome"></div></div><h3 id="mediaTitleHome"></h3><p class="mediaBody" id="mediaBodyHome" hidden></p><div class="mediaWhy" hidden><b>다음으로 간 이유</b><p id="mediaWhyHome"></p></div><section class="media-connected-section" hidden><h4>이어진 순간</h4><div class="media-connected" id="mediaConnectedHome"></div></section></div><div class="mediaActions"><button class="primary" id="mediaBookHome">책에서 이어 보기</button><button type="button" id="mediaBoardHome">보드에서 보기</button><button type="button" id="mediaNetworkHome">지도에서 보기</button><button type="button" id="mediaEditHome" hidden>✎ 고치기</button><a id="mediaExternalHome" href="#" target="_blank" rel="noopener noreferrer" hidden></a><div class="mediaMoreWrap"><button type="button" id="mediaMoreHome" aria-haspopup="menu" aria-expanded="false" aria-label="더 보기">⋯</button><div class="mediaMoreMenu" id="mediaMoreMenuHome" role="menu" hidden></div></div></div></div>`;
+viewer.innerHTML=`<div class="mediaShell" role="dialog" aria-modal="true" aria-labelledby="mediaTitleHome"><button class="mediaClose" id="mediaCloseHome" aria-label="닫기">×</button><div class="mediaVisual" id="mediaVisualHome"><img id="mediaImageHome" alt="" src="" hidden><button class="videoPlay" id="mediaPlayHome" aria-label="미디어 미리보기 재생">▶</button><div class="mediaMemo" id="mediaMemoHome" hidden><span class="mediaMemoLetter" id="mediaMemoBodyHome"></span><span class="mediaMemoTree" id="mediaMemoDateHome"></span></div></div><div class="mediaInfo"><div class="mediaKicker" id="mediaKickerHome" hidden>순간</div><div class="mediaTreeRow"><button type="button" class="media-tree-chip" id="mediaTreeChipHome"><span class="media-tree-cover" id="mediaTreeCoverHome" aria-hidden="true"></span><span class="media-tree-name" id="mediaTreeNameHome"></span></button><div class="mediaMeta" id="mediaMetaHome"></div></div><h3 id="mediaTitleHome"></h3><p class="mediaBody" id="mediaBodyHome" hidden></p><div class="mediaWhy" hidden><b>다음으로 간 이유</b><p id="mediaWhyHome"></p></div><section class="media-connected-section" hidden><h4>이어진 순간</h4><div class="media-connected" id="mediaConnectedHome"></div></section><section class="media-picks-section" id="mediaPicksSectionHome" hidden><h4>다른 팬이 많이 담은 무대</h4><div class="media-picks" id="mediaPicksHome"></div></section></div><div class="mediaActions"><button class="primary" id="mediaBookHome">책에서 이어 보기</button><button type="button" id="mediaBoardHome">보드에서 보기</button><button type="button" id="mediaNetworkHome">지도에서 보기</button><button type="button" id="mediaEditHome" hidden>✎ 고치기</button><a id="mediaExternalHome" href="#" target="_blank" rel="noopener noreferrer" hidden></a><div class="mediaMoreWrap"><button type="button" id="mediaMoreHome" aria-haspopup="menu" aria-expanded="false" aria-label="더 보기">⋯</button><div class="mediaMoreMenu" id="mediaMoreMenuHome" role="menu" hidden></div></div></div></div>`;
 shadow.append(viewer);
 const vEl=id=>shadow.querySelector('#'+id);
 let viewerOpener=null;
@@ -262,6 +263,47 @@ function paintHomeViewer(moment){
  const editHome=vEl('mediaEditHome'),editTree=viewerTree();editHome.hidden=!(moment.source==='mine'&&!!editTree);
  editHome.onclick=()=>{closeHomeViewer();parent.postMessage({type:MSG.write,mode:'edit',treeId:editTree.id,momentId:moment.id},location.origin);};
  renderConnected();renderMoreMenu();
+ // #818 1단계: 같은 노래의 다른 무대 — 자세히 창 아래 칸. 추천이 없으면 숨긴다(자리는 비워 두지 않는다).
+ {
+  const section=vEl('mediaPicksSectionHome'),list=vEl('mediaPicksHome');
+  section.hidden=true;list.replaceChildren();
+  const seq=viewerSequence;
+  const vid=youtubeIdFrom(moment.url||moment.externalUrl||'');
+  const shareId=moment.shareId||'';
+  const params=new URLSearchParams({limit:'5'});
+  if(vid){params.set('videoId',vid);params.set('excludeVideoId',vid);}
+  if(shareId&&moment.id){params.set('shareId',shareId);params.set('momentId',moment.id);}
+  if(!shareId&&!vid)params.set('tag','');
+  fetch(`/api/public/fan-picks?${params.toString()}`,{headers:{accept:'application/json'}})
+   .then(r=>r.ok?r.json():null)
+   .then(body=>{
+    if(seq!==viewerSequence||!viewer.classList.contains('open'))return;
+    const items=(body?.items||[]).filter(it=>it&&it.videoId&&it.videoId!==vid).slice(0,5);
+    if(!items.length)return;
+    list.replaceChildren();
+    for(const item of items){
+     const btn=document.createElement('button');btn.type='button';btn.className='media-pick-card';
+     btn.dataset.videoId=item.videoId;
+     if(item.shareId)btn.dataset.shareId=item.shareId;
+     if(item.momentId)btn.dataset.momentId=item.momentId;
+     const thumb=document.createElement('span');thumb.className='media-pick-thumb';
+     if(item.thumbnail){const im=document.createElement('img');im.alt='';im.referrerPolicy='no-referrer';im.src=item.thumbnail;thumb.append(im);}
+     const copy=document.createElement('span');copy.className='media-pick-copy';
+     const ttl=document.createElement('span');ttl.className='media-pick-title';ttl.textContent=item.title||'무대';
+     const why=document.createElement('span');why.className='media-pick-why';
+     why.textContent=item.fanCount>0?`팬 ${item.fanCount}명이 담았어요`:(item.aiCount>0?'AI 명예회원이 담은 무대':'');
+     copy.append(ttl,why);btn.append(thumb,copy);
+     btn.setAttribute('aria-label',`${item.title||'무대'}. ${why.textContent}`);
+     btn.onclick=()=>{
+      const route=item.shareId?visitEntryRoute(item.shareId,{momentId:item.momentId||'',view:'book'}):'';
+      closeHomeViewer();
+      if(route)parent.location.hash=route;
+     };
+     list.append(btn);
+    }
+    section.hidden=false;
+   }).catch(()=>{});
+ }
  if(videoId){
   const showExternalOnly=()=>{if(sequence!==viewerSequence)return;visual.querySelector('iframe')?.remove();visual.classList.remove('lt-home-youtube-playing');img.hidden=!moment.image;play.hidden=true;external.hidden=false;external.textContent=`${externalView.label} ↗`;};
   const startEmbed=()=>{if(sequence!==viewerSequence||!viewer.classList.contains('open'))return;visual.querySelector('iframe')?.remove();visual.classList.add('lt-home-youtube-playing');

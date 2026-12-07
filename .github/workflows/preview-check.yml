@@ -537,6 +537,13 @@ jobs:
           LT_MOMENT_DETAIL_2230_REQUIRE: '1'
         run: node --test --test-concurrency=1 tests/v41-moment-detail-2230.test.mjs
 
+      # #818 1단계: 자세히 창 아래 추천 칸이 보이고 숫자가 맞으며 누르면 방문 화면에서 그 순간이 열리는지 잰다.
+      - name: 순간 자세히 추천 칸 시험(건너뜀=실패 — 이슈 818)
+        if: needs.screen-changes.outputs.changed == 'true'
+        env:
+          LT_FAN_PICKS_818_REQUIRE: '1'
+        run: node --test --test-concurrency=1 tests/v41-detail-fan-picks-818.test.mjs
+
       # #1349: 가운데 순간 추가를 실제 마우스와 터치로 누르고 쓰기 창·로그인 안내를 확인한다.
       - name: 가운데 순간 추가 누름 시험(건너뜀=실패 — 이슈 1349)
         if: needs.screen-changes.outputs.changed == 'true'

@@ -520,7 +520,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
   // 묶음 규칙은 단순하게 둔다 — 노래 꼬리표('노래:값')가 있으면 그 값(tagKey)으로 묶고, 없으면 제목의
   // '가수 - 곡명' 뒤쪽을 곡명으로 본다. 같은 영상 id는 당연히 같은 무대다. 공개 트리만 세고, 같은 사람의
   // 중복은 한 번으로 센다. 담은 사람 정보(subjectId·handle)는 응답에 넣지 않는다.
-  async fanPicks({momentId='',shareId='',videoId='',tag='',viewerSubjectId=null,limit=FAN_PICKS_LIMIT}={}){
+  async fanPicks({momentId='',shareId='',videoId='',tag='',excludeVideoId='',viewerSubjectId=null,limit=FAN_PICKS_LIMIT}={}){
    const want=Number.isFinite(Number(limit))?Math.max(1,Math.min(FAN_PICKS_LIMIT,Math.floor(Number(limit)||FAN_PICKS_LIMIT))):FAN_PICKS_LIMIT;
    const songTagOf=m=>{
     if(!Array.isArray(m?.keywords))return '';
@@ -535,6 +535,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    const keyOf=m=>songTagOf(m)||titleSongOf(m);
    const videoOf=m=>youtubeIdFrom(m?.url||m?.externalUrl||'')||'';
    const wantVideo=String(videoId||'').trim();
+   const excludeVideo=String(excludeVideoId||'').trim();
    const wantKey=tag?tagKey(tag):'';
    // 기준 순간을 찾는다(shareId+momentId가 있으면 그 순간, 없으면 videoId·tag로 바로 묶는다).
    let baseKey=wantKey, baseVideo=wantVideo;
@@ -574,19 +575,20 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
     for(const moment of tree.moments){
      const vid=videoOf(moment);
      if(!vid)continue;
+     if(excludeVideo&&vid===excludeVideo)continue; // 지금 보는 순간 자신과 같은 영상은 뺀다.
      if(baseVideo&&vid===baseVideo)continue; // 기준 영상 자체는 빼지 않는다 — 아래에서 묶음 비교로 거른다.
      const sameSong=baseKey?keyOf(moment)===baseKey:false;
      const sameVideo=baseVideo?vid===baseVideo:false;
      if(!sameSong&&!sameVideo)continue;
      let rec=byVideo.get(vid);
-     if(!rec){rec={videoId:vid,owners:new Set(),aiOwners:new Set(),title:moment.title||'',url:moment.url||'',thumbnail:safePublicThumbnail(moment.mediaMetadata?.thumbnail||'')||youtubeStageThumbUrl(vid,'mqdefault')||'',date:moment.date||''};byVideo.set(vid,rec);}
+     if(!rec){rec={videoId:vid,owners:new Set(),aiOwners:new Set(),title:moment.title||'',url:moment.url||'',thumbnail:safePublicThumbnail(moment.mediaMetadata?.thumbnail||'')||youtubeStageThumbUrl(vid,'mqdefault')||'',date:moment.date||'',shareId:share.shareId,momentId:moment.id};byVideo.set(vid,rec);}
      if(aiTester)rec.aiOwners.add(share.subjectId);else rec.owners.add(share.subjectId);
      if(!rec.title&&moment.title)rec.title=moment.title;
      if(String(moment.date||'')>String(rec.date||''))rec.date=moment.date||'';
     }
    }
    const items=[...byVideo.values()]
-    .map(r=>({videoId:r.videoId,title:r.title,url:r.url,thumbnail:r.thumbnail,date:r.date,fanCount:r.owners.size,aiCount:r.aiOwners.size}))
+    .map(r=>({videoId:r.videoId,title:r.title,url:r.url,thumbnail:r.thumbnail,date:r.date,shareId:r.shareId,momentId:r.momentId,fanCount:r.owners.size,aiCount:r.aiOwners.size}))
     .filter(r=>r.fanCount>0||r.aiCount>0)
     .sort((a,b)=>b.fanCount-a.fanCount||b.aiCount-a.aiCount||String(b.date||'').localeCompare(String(a.date||''))||String(a.videoId).localeCompare(String(b.videoId)))
     .slice(0,want);
@@ -944,7 +946,7 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   // #627 3단계 '다른 팬 보기' — 공개 경로라 로그인 없이도 부른다. 로그인했으면 자기 트리·차단 관계를 뺀다.
   if(path==='/api/public/tag-moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.tagMoments({tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null}),headers:NO_STORE};}
   // #818 1단계: 같은 노래의 다른 무대 추천(읽기 전용·공개만). 담은 사람 정보는 응답에 넣지 않는다.
-  if(path==='/api/public/fan-picks'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.fanPicks({momentId:String(query.get('momentId')||''),shareId:String(query.get('shareId')||''),videoId:String(query.get('videoId')||''),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,limit:query.get('limit')||FAN_PICKS_LIMIT}),headers:NO_STORE};}
+  if(path==='/api/public/fan-picks'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.fanPicks({momentId:String(query.get('momentId')||''),shareId:String(query.get('shareId')||''),videoId:String(query.get('videoId')||''),tag:String(query.get('tag')||''),excludeVideoId:String(query.get('excludeVideoId')||''),viewerSubjectId:who?.subjectId||null,limit:query.get('limit')||FAN_PICKS_LIMIT}),headers:NO_STORE};}
   // #1025: 공개 세로 순간 무작위 조회(로그인 없이도 부른다). exclude=쉼표로 구분한 본 영상 id.
   if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner'),followOnly:query.get('scope')==='follow',orientation:query.get('orientation')||'portrait'}),headers:NO_STORE};}
   if(path==='/api/community/stats'&&method==='GET'){return {status:200,body:await service.discoverTotals(),headers:{...NO_STORE,'cache-control':'public, max-age=60'}};}

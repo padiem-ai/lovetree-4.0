@@ -78,6 +78,7 @@ export const TEST_OWNERS = {
   "tests/v41-map-theme-flow.test.mjs": ["map"],
   "tests/v41-media-vertical.test.mjs": ["home", "book", "board"],
   "tests/v41-moment-detail-2230.test.mjs": ["home"],
+  "tests/v41-detail-fan-picks-818.test.mjs": ["home"],
   "tests/v41-my-news-screen-1098.test.mjs": ["explore/settings"],
   "tests/v41-network-toolbar-517.test.mjs": ["map"],
   "tests/v41-news-overlay-2078.test.mjs": ["shell", "explore/settings"],
