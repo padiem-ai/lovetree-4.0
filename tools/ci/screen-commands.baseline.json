@@ -32,7 +32,7 @@
       {"file":"tests/v41-book-play-584.test.mjs","command":"LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1 --test-skip-pattern='^(584|#800|642|26|792|1030)' --test-skip-pattern='1001'","timeoutMinutes":12,"env":{"LT_BOOK_584_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-book-share-2227.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_BOOK_2227_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-book-single-537.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_BOOK_SINGLE_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-book-youtube-continue-2251.test.mjs","command":"run: node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_BOOK_YT_CONTINUE_2251_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-book-youtube-continue-2251.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_BOOK_YT_CONTINUE_2251_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-book-youtube-lazy-1365.test.mjs","command":"LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_BOOK_584_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-tree-line-view-row.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{},"retry":[]}
     ],

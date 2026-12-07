@@ -745,7 +745,9 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         env:
           LT_BOOK_YT_CONTINUE_2251_REQUIRE: '1'
-        run: node --test --test-concurrency=1 tests/v41-book-youtube-continue-2251.test.mjs
+        run: |
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-book-youtube-continue-2251.test.mjs
 
       - name: 화면 줄 정리 시험(세 화면 줄·서재 이동·떠 있는 단추)
         if: needs.screen-changes.outputs.changed == 'true'
