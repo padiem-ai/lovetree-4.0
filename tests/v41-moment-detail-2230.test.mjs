@@ -369,3 +369,44 @@ test('#2230 자세히 창 보드·지도로 보기: 두 단추가 그 트리·�
     }
   });
 });
+
+test('#2314 자세히 창 단추 줄: 390·768·1440에서 모든 단추의 오른쪽 끝이 화면 안이고 단추끼리 겹치지 않는다', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 300000
+}, async () => {
+  if (unavailable) assert.fail(unavailable);
+  await withBrowser(async (browser, base) => {
+    const tree = chainTree();
+    for (const width of [390, 768, 1440]) {
+      for (const theme of ['night', 'garden']) {
+        const { ctx, page } = await openHome(browser, base, { width, tree, theme });
+        try {
+          const frame = page.frameLocator('#view');
+          await openCardViewer(page, MID);
+          const innerWidth = await page.evaluate(() => window.innerWidth);
+          const sels = ['#mediaBookHome', '#mediaBoardHome', '#mediaNetworkHome', '#mediaEditHome'];
+          const boxes = [];
+          for (const sel of sels) {
+            const b = await frame.locator(sel).boundingBox();
+            assert.ok(b, `${width} ${theme} ${sel} 상자가 있어야 합니다.`);
+            boxes.push({ sel, x: b.x, y: b.y, w: b.width, h: b.height, right: b.x + b.width });
+          }
+          for (const b of boxes) {
+            assert.ok(b.right <= innerWidth, `${width} ${theme} ${b.sel} 오른쪽 끝(${b.right.toFixed(2)})이 화면 폭(${innerWidth}) 안에 있어야 합니다.`);
+            assert.ok(b.h >= 44, `${width} ${theme} ${b.sel} 높이가 44px 이상이어야 합니다: ${b.h.toFixed(2)}`);
+          }
+          for (let i = 0; i < boxes.length; i++) {
+            for (let j = i + 1; j < boxes.length; j++) {
+              const a = boxes[i], c = boxes[j];
+              const overlap = a.x < c.right && c.x < a.right && a.y < c.y + c.h && c.y < a.y + a.h;
+              assert.ok(!overlap, `${width} ${theme} ${a.sel}와 ${c.sel}이 겹치지 않아야 합니다.`);
+            }
+          }
+          console.log(`[2314 actions ${width} ${theme}] innerWidth=${innerWidth} ` + boxes.map(b => `${b.sel} x=${b.x.toFixed(2)} y=${b.y.toFixed(2)} w=${b.w.toFixed(2)} h=${b.h.toFixed(2)} right=${b.right.toFixed(2)}`).join(' | '));
+        } finally {
+          await ctx.close();
+        }
+      }
+    }
+  });
+});
