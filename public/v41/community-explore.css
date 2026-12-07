@@ -82,6 +82,9 @@
 #community-panel .community-card-title{margin:12px 14px 0;color:var(--lt-card-info-ink);font-size:16px;font-weight:700;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #community-panel .community-card-owner{display:block;min-width:0;margin:3px 14px 0;color:var(--lt-card-info-ink);font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #community-panel .community-card-moment{margin:4px 14px 0;color:var(--lt-card-info-ink);font-size:14px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* #2270: 카드 아래 한 줄 '이 트리의 이야기' — 기존 카드 글줄과 같은 안쪽 여백·말줄임으로 한 줄만 보인다. */
+#community-panel .community-card-story{margin:7px 14px 0;color:var(--lt-card-info-ink);font-size:13px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#community-panel .community-card-meta.story{margin-top:7px}
 #community-panel .community-card-meta{margin:7px 14px 14px;color:var(--lt-card-info-ink);font-size:13px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* #2235: 담긴 횟수 줄도 다른 글줄과 같은 왼쪽 선(안쪽 여백 14px)에 둔다 — 기본 문단 여백이 카드 가장자리에 붙었다. 0이면 밤·정원 모두 역할 변수의 흐린 글자. */
 #community-panel .community-card-saves{margin:0 14px 12px;color:var(--lt-card-info-ink);font-size:13px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -1205,6 +1205,12 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           node --test --test-concurrency=1 tests/v41-explore-views-2270.test.mjs
+      - name: 둘러보기 카드 아래 한 줄 이야기 시험(건너뜀=실패 — #2270)
+        env:
+          LT_CARD_STORY_2270_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          node --test --test-concurrency=1 tests/v41-explore-card-story-2270.test.mjs
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
         run: |
