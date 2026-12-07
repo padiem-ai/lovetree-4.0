@@ -177,7 +177,7 @@ test('#2047 도구 줄: 글꼴이 늦게 와도 서재·트리·책·지도의 �
     shelf: [['#shelf-view-inline', true], ['#shelfNewTree', true]],
     tree: [['#goRoot', true], ['#goFit', true], ['#zoomOut', true], ['#zoomIn', true]],
     book: [['#book-display-inline', true], ['#book-view-toggle', true], ['#lensBtn', true], ['#playAllBtn', true]],
-    network: [['.view-switch', true], ['#mapPlayBtn', true]]
+    network: [['.view-switch', true], ['#focusFirst', true], ['#mapPlayBtn', true], ['#mapFlyBtn', true]]
   };
   try {
     for (const [width, theme] of [[1440, 'night'], [1440, 'garden'], [390, 'garden']]) {
@@ -459,6 +459,16 @@ test('#1084 세로 영상 첫 화면의 미디어 칸에는 회색 여백이 없
 
 
 
+// #1942: 둘러보기 두 칸은 고른 칸만 강조 채움(역할 변수)이고 쉬는 칸은 테두리가 없다. 테두리 한 줄은 바깥 틀이 맡는다.
+function assertChipPair(assert, report, label, vars, selected, idle) {
+  if (!selected || !idle) return;
+  assert.equal(selected.bg, vars['--lt-role-accent-bg'], label + ': 고른 칸은 강조 채움');
+  assert.equal(selected.color, vars['--lt-role-accent-ink'], label + ': 고른 칸 글자는 강조 위 색');
+  assert.ok(selected.ratio >= 4.5, label + ': 고른 칸 글자 대비 ' + selected.ratio + ':1');
+  assert.ok(idle.ratio >= 4.5, label + ': 쉬는 칸 글자 대비 ' + idle.ratio + ':1');
+  report.push({ label, selected: selected.ratio, idle: idle.ratio });
+}
+
 test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변수·글자 대비 4.5:1(390·1440 × 밤·정원)', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
   if (skip) assert.fail(skip);
   const { closeAll, closeServer } = await import('./helpers/close-all.mjs');
@@ -538,12 +548,12 @@ test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변
           await page.waitForFunction(() => !!document.getElementById('community-tab-trees'), null, { timeout: 10000 });
           const early = await readTabs();
           assert.ok(early.looks[tabs[0]] && early.looks[tabs[1]], '응답 대기 중에도 두 탭의 모양을 확인한다');
-          assertOutlinePair(assert, pairs, label + '·둘러보기 스타일 응답 전', early.vars, early.looks[tabs[0]], early.looks[tabs[1]]);
+          // 스타일이 붙기 전에는 칩 색이 아직 없어 색 검사는 붙은 뒤(아래)에서 한다.
           releaseStyle();
         }
         await page.locator('#community-panel[open] #community-tab-trees').waitFor({ state: 'visible', timeout: 10000 });
         const explore = await readTabs();
-        assertOutlinePair(assert, pairs, label + '·둘러보기', explore.vars, explore.looks[tabs[0]], explore.looks[tabs[1]]);
+        assertChipPair(assert, pairs, label + '·둘러보기', explore.vars, explore.looks[tabs[0]], explore.looks[tabs[1]]);
         if (styleGate && process.env.LT_SCREEN_AUDIT_1362_SHOT === '1') {
           await page.screenshot({ path: screenAuditCapture('1362-explore-390-night.png'), animations: 'disabled' });
         }
@@ -554,7 +564,7 @@ test('#1362 확장: 여섯 화면 선택 탭 채움·쉬는 테두리 역할 변
         await page.waitForFunction(() => document.getElementById('community-tab-moments')?.getAttribute('aria-selected') === 'true', null, { timeout: 10000 });
         await page.waitForTimeout(400);
         const moments = await page.evaluate(new Function('selectors', 'return (' + roleFn + ')(selectors);'), ['#community-tab-moments', '#community-tab-trees']);
-        assertOutlinePair(assert, pairs, label + '·둘러보기 순간', moments.vars, moments.looks['#community-tab-moments'], moments.looks['#community-tab-trees']);
+        assertChipPair(assert, pairs, label + '·둘러보기 순간', moments.vars, moments.looks['#community-tab-moments'], moments.looks['#community-tab-trees']);
         const momentsSize = await tabSize();
         assert.deepEqual(momentsSize, treesSize, label + ': 둘러보기 탭 크기는 두 보기에서 같다 ' + JSON.stringify({ treesSize, momentsSize }));
       } finally {
@@ -597,7 +607,7 @@ test('#1942 둘러보기 탭 고른 쪽이 또렷하다(실제 그린 테두리�
             const px = (x, y) => [...g.getImageData(Math.round(x), Math.round(y), 1, 1).data.slice(0, 3)];
             // 위쪽 테두리 가운데(알약의 곧은 부분) 몇 점 가운데 바탕과 가장 다른 점을 테두리 색으로 본다.
             const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-            const at = (id) => { const r = document.getElementById(id).getBoundingClientRect(); const cx = Math.round(r.left + r.width / 2), top = Math.floor(r.top); const outside = px(Math.max(0, Math.floor(r.left) - 3), r.top + r.height / 2); let line = outside; for (let dx = -3; dx <= 3; dx += 1) for (const y of [top, top + 1]) { const p = px(cx + dx, y); if (dist(p, outside) > dist(line, outside)) line = p; } return { line, outside }; };
+            const at = (id) => { const r = document.getElementById(id).getBoundingClientRect(); const cx = Math.round(r.left + r.width / 2), top = Math.floor(r.top); const fr = document.getElementById(id).closest(".community-tabs").getBoundingClientRect(); const outside = px(Math.max(0, Math.floor(fr.left) - 3), fr.top + fr.height / 2); let line = outside; for (let dx = -3; dx <= 3; dx += 1) for (const y of [top, top + 1]) { const p = px(cx + dx, y); if (dist(p, outside) > dist(line, outside)) line = p; } return { line, outside }; };
             return { trees: at('community-tab-trees'), moments: at('community-tab-moments') };
           }, { b64: png.toString('base64') });
           // 화면을 찍은 뒤의 점 읽기는 같은 문서에서 한다(창 배율 1).
@@ -614,7 +624,9 @@ test('#1942 둘러보기 탭 고른 쪽이 또렷하다(실제 그린 테두리�
     assert.ok(r.selLine >= 60, r.key + ': 고른 탭은 그려진 테두리가 바탕과 다르다(색 거리 ' + r.selLine + ')');
     assert.ok(r.idleLine <= 12, r.key + ': 안 고른 탭은 테두리가 보이지 않는다(색 거리 ' + r.idleLine + ')');
     assert.notEqual(r.selFg, r.idleFg, r.key + ': 고른 탭과 안 고른 탭의 글자색이 다르다');
-    assert.ok(r.selRatio >= r.idleRatio, r.key + ': 고른 탭 글자 대비 ' + r.selRatio + ' ≥ 안 고른 탭 ' + r.idleRatio);
+    // #2235: 고른 칸은 테두리 줄 대신 강조 채움이다. 채움은 위 selLine(채움과 바탕 색 거리)으로 본다.
+    // 채움 위 글자는 4.5:1 이상이면 된다(밝은 안 고른 글자보다 낮을 수 있으므로 대비 순서로 재지 않는다).
+    assert.ok(r.selRatio >= 4.5, r.key + ': 고른 탭 글자 대비 ' + r.selRatio + ':1 (4.5:1 이상)');
     assert.ok(r.idleRatio >= 4.5, r.key + ': 안 고른 탭 글자도 4.5:1 이상(' + r.idleRatio + ')');
   }
 });

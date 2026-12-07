@@ -420,7 +420,7 @@ test('#1249 서재 검색칸: 390 안내 글자 전체 표시, 검색 동작, �
 });
 
 
-test('#1249 지도 390: 하단 한 줄, 전체 맞춤 유지, 묶음 선택 가능', { skip, timeout: 120000 }, async () => {
+test('#1249 지도 390: 하단 한 줄, 묶음 선택 가능, 전체 맞춤은 위 도구 줄 … 메뉴 한 곳(#2241)', { skip, timeout: 120000 }, async () => {
   const tree={id:'t1',title:'시험용',moments:[1,2,3,4,5,6].map(i=>({id:'m'+i,title:'시험 순간 '+i,type:'memo',date:'2026-0'+i+'-01',note:'가짜 기록',first:i===1})),edges:[]};
   const host=`<html><body style="margin:0" data-member="in" data-record-source="server"><script>window.LT41=${JSON.stringify({source:'server',writable:true,owned:true,momentId:'m1',prefs:{},tree,trees:[tree]})};</script><iframe src="/v41/views/track56-network.html" style="position:fixed;inset:0;width:100vw;height:100vh;border:0"></iframe></body></html>`;
   const server=await serve({'/map-ribbon-host.html':host}),base='http://127.0.0.1:'+server.address().port;
@@ -449,7 +449,7 @@ test('#1249 지도 390: 하단 한 줄, 전체 맞춤 유지, 묶음 선택 가�
         assert.equal(m.rows,1,label+' 한 줄');
         assert.equal(m.overflow,0,label+' 줄 가로 넘침 0');
         assert.equal(m.docOverflow,0,label+' 화면 가로 넘침 0');
-        assert.ok(m.buttons.some(b=>b.label==='전체 맞춤'),label+' 전체 맞춤 노출');
+        assert.ok(!m.buttons.some(b=>b.label==='전체 맞춤'),label+' 아래 줄에는 전체 맞춤이 없다(위 도구 줄 한 곳)');
         assert.ok(m.buttons.every(b=>b.inside&&!b.clipped&&b.height>=44&&b.width>=44),label+' 단추 잘림 0 및 44px');
         const more=frame.locator('.ribbon-more');
         if(await more.isVisible()){
@@ -460,7 +460,8 @@ test('#1249 지도 390: 하단 한 줄, 전체 맞춤 유지, 묶음 선택 가�
           assert.equal(await more.getAttribute('aria-expanded'),'false');
           assert.equal(await frame.locator('.ribbon-groups').isVisible(),false);
         }
-        await frame.locator('#mobileRibbon button').filter({hasText:'전체 맞춤'}).click();
+        assert.equal(await frame.evaluate(()=>!!document.querySelector('.lt-toolbar-menu #overviewBtn')||!!document.querySelector('.lt-toolbar-tools #overviewBtn')),true,label+' 위 도구 줄에 ⤢ 전체 맞춤이 있다');
+        await frame.evaluate(()=>document.getElementById('overviewBtn').click());
         assert.equal((await read()).rows,1);
       }finally{await ctx.close();}
     }

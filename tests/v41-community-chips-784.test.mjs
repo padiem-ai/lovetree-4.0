@@ -978,21 +978,20 @@ testOrSkip('#1893 윗줄·검색·즐겨찾기·공통 헤더 16조건과 쇼츠
       const buttons=[...el.querySelectorAll('.community-tabs button,.community-search-toggle,.community-sort-trigger,.community-favorites-toggle')];
       const selected=getComputedStyle(buttons[0]),idle=getComputedStyle(buttons[1]);
       return {row:box(el),boxes:buttons.map(box),radii:buttons.map(btn=>getComputedStyle(btn).borderRadius),
-       selected:{background:selected.backgroundColor,border:selected.borderTopColor,color:selected.color,idle:idle.borderTopColor},
+       selected:{background:selected.backgroundColor,color:selected.color,idle:idle.backgroundColor},
        overflow:Math.max(document.documentElement.scrollWidth-innerWidth,document.querySelector('#community-panel').scrollWidth-document.querySelector('#community-panel').clientWidth)};
      });
      assert.equal(row.overflow,0,label+' 가로 넘침');
-     assert.equal(row.row.h,44);
+     assert.equal(row.row.h,48);
      assert.equal(new Set(row.radii).size,1);
      for(const [i,r] of row.boxes.entries()){
-      assert.equal(r.y,row.row.y);
-      assert.equal(r.h,44);
+      assert.ok(Math.abs((r.y+r.h/2)-(row.row.y+row.row.h/2))<=1,'줄 가운데 맞춤');
+      assert.ok(r.h>=44);
       assert.ok(r.w>=44&&r.x>=0&&r.x+r.w<=width);
       if(i)assert.ok(r.x>=row.boxes[i-1].x+row.boxes[i-1].w);
      }
-     assert.equal(row.selected.background,'rgba(0, 0, 0, 0)');
-     assert.equal(row.selected.border,row.selected.color);
-     assert.notEqual(row.selected.border,row.selected.idle);
+     assert.notEqual(row.selected.background,'rgba(0, 0, 0, 0)',label+' 선택 칸은 채움(#2235)');
+     assert.notEqual(row.selected.background,row.selected.idle,label+' 선택 칸만 채움(#2235)');
      assert.equal(await page.locator('#community-groups').count(),0);
      await shot('explore');
      const search=page.locator('#community-query');

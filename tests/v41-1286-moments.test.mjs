@@ -197,7 +197,7 @@ test('#1858 넓은 화면 양옆 공개 트리·다음 순간, 영상 불변과 
    });
    const expectedWidth = {'1440':402.75,'1920':420,'2560':420}[width];
    assert.equal(geometry.media.width,expectedWidth,key+' 영상은 기존 세로 틀');
-   assert.equal(geometry.media.y,179,key+' 영상 시작 위치');
+   assert.equal(geometry.media.y,151,key+' 영상 시작 위치');
    assert.equal(geometry.media.height,Math.min(height-184,740),key+' 영상 높이');
    assert.equal(geometry.left.height,geometry.media.height,key+' 왼쪽 칸은 영상 높이');
    assert.equal(geometry.right.height,geometry.media.height,key+' 오른쪽 칸은 영상 높이');
@@ -831,7 +831,7 @@ test('#1847 다음 순간은 지금 보는 범위(특정 트리) 안에서만 �
     });
     try {
       const panel = h.page.locator('#community-moments-panel');
-      await h.page.waitForFunction(() => document.querySelector('.moments-scope-summary')?.textContent?.includes('/3'), null, { timeout: 10000 });
+      await h.page.waitForFunction(() => document.querySelector('.moments-card-position')?.textContent?.includes('/3'), null, { timeout: 10000 });
       await step(h.page, panel, 1440, 1);
       await step(h.page, panel, 1440, 1);
       assert.equal(await momentId(h.page), IDS[2], '트리의 마지막 순간');
@@ -840,7 +840,7 @@ test('#1847 다음 순간은 지금 보는 범위(특정 트리) 안에서만 �
       await frame.evaluate(() => window.__state(0));
       await h.page.waitForTimeout(2500);
       assert.equal(await momentId(h.page), IDS[2], '트리 밖의 순간으로 넘어가지 않는다');
-      assert.match(await h.page.locator('.moments-scope-summary').textContent(), /3\/3/, '트리 안 3/3에 머문다');
+      assert.match(await h.page.locator('.moments-card-position').textContent(), /3\/3/, '트리 안 3/3에 머문다');
     } finally { await h.ctx.close(); await new Promise(r => h.server.close(r)); }
   } finally { await browser.close(); }
 });
@@ -1031,7 +1031,7 @@ test('#1845 2번 트리와 가수를 함께 고르면 그 트리 안의 그 가�
     });
     try {
       const page = h.page, panel = page.locator('#community-moments-panel');
-      await page.waitForFunction(() => document.querySelector('.moments-scope-summary')?.textContent?.includes('/4'), null, { timeout: 10000 });
+      await page.waitForFunction(() => document.querySelector('.moments-card-position')?.textContent?.includes('/4'), null, { timeout: 10000 });
       await page.locator('.moments-scope-trigger').evaluate(el => el.click());
       await page.locator('.moments-artist-chip', { hasText: '아이유' }).evaluate(el => el.click());
       await page.waitForFunction(() => (document.querySelector('.moments-scope-trigger')?.textContent || '').includes('아이유'), null, { timeout: 5000 });

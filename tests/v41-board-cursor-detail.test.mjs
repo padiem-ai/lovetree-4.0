@@ -936,17 +936,77 @@ test('#2076 보드 카드와 상세 창', { skip: REQUIRE ? false : skip, timeou
           await activeId('m8');
         });
 
-        await t.test('3 상세를 여닫아도 카드 위치와 영상 크기가 같다 — ' + theme, async () => {
+        await t.test('3 상세를 열면 카드 판이 좁아지고, 닫으면 처음 폭으로 돌아온다 — ' + theme, async () => {
           await page.mouse.move(1, 1);
           await waitForBoardCardsToSettle(frame);
           const before = await positions();
+          const boardBox = () => frame.evaluate(() => {
+            const cards = [...document.querySelectorAll('#cardLayer .card')].map(card => card.getBoundingClientRect());
+            const detail = document.querySelector('#detail').getBoundingClientRect();
+            return {
+              viewportRight: document.querySelector('#viewport').getBoundingClientRect().right,
+              areaRight: document.getElementById('boardControls').getBoundingClientRect().right,
+              detailWidth: detail.width,
+              detailLeft: detail.left,
+              minLeft: Math.min(...cards.map(r => r.left)),
+              maxRight: Math.max(...cards.map(r => r.right))
+            };
+          });
+          const spyPlaceAll = () => frame.evaluate(() => {
+            window.__boardPlaceAlls = 0;
+            if (!window.__boardPlaceAllSpy) {
+              const original = window.placeAll;
+              window.__boardPlaceAllSpy = true;
+              window.placeAll = function (...args) { window.__boardPlaceAlls += 1; return original.apply(this, args); };
+            }
+          });
+          const closed = await boardBox();
+          // 닫힘: 판과 카드 자리가 화면 전체 폭 — 오른쪽에 판 밖 빈 바탕 없이 카드가 판 안쪽 여백 안에서 끝난다.
+          assert.ok(Math.abs(closed.viewportRight - 1440) <= 1, '판은 화면 끝까지 이어진다(' + closed.viewportRight + ')');
+          assert.ok(Math.abs(closed.areaRight - 1440) <= 1, '닫힘의 카드 자리는 판 전체 폭이다(' + closed.areaRight + ')');
+          assert.ok(closed.maxRight <= closed.areaRight - 8, '카드 묶음 오른쪽 끝이 판 오른쪽 여백 안이다(' + closed.maxRight + ')');
+          assert.ok(closed.minLeft >= 0, '왼쪽 카드가 잘리지 않는다(' + closed.minLeft + ')');
+
+          await spyPlaceAll();
           await first.locator('.cardTitle').click();
+          // 움직임 줄이기 설정이면 transition 없이 첫 프레임에 이미 최종 폭·자리다.
+          const firstFrame = await frame.evaluate(() => new Promise(resolve => requestAnimationFrame(() => {
+            const area = document.getElementById('boardControls').getBoundingClientRect();
+            const world = document.getElementById('world');
+            const card = document.querySelector('#cardLayer .card');
+            resolve({
+              areaRight: Math.round(area.right),
+              media: matchMedia('(prefers-reduced-motion: reduce)').matches,
+              worldDuration: getComputedStyle(world).transitionDuration,
+              cardProps: getComputedStyle(card).transitionProperty
+            });
+          })));
           await detail.waitFor();
           await page.mouse.move(1, 1);
           await waitForBoardCardsToSettle(frame);
-          assert.deepEqual(await positions(), before);
-          const panel = await detail.boundingBox();
-          assert.ok(panel.x >= before.boardWidth, '상세 판은 영상이 있는 보드 바깥에 놓인다');
+          // #2238(대표 결정 12-06 23:06): 상세가 열리면 카드 자리가 상세 판 폭만큼 좁아지고, 카드는 상세 판을 가리지 않는다.
+          const opened = await positions();
+          const box = await boardBox();
+          assert.ok(Math.abs(box.areaRight - (closed.areaRight - box.detailWidth - 32)) <= 2,
+            '카드 자리 폭 = 판 폭 − 상세 판 폭(' + box.areaRight + ' / 상세 ' + box.detailWidth + ')');
+          assert.equal(firstFrame.media, true, '이 시험은 움직임 줄이기 설정으로 돈다');
+          assert.equal(firstFrame.worldDuration, '0s', '움직임 줄이기에서는 판 변환에 transition을 쓰지 않는다(' + firstFrame.worldDuration + ')');
+          assert.ok(!/(^|,)\s*(left|top)(,|$)/.test(firstFrame.cardProps), '움직임 줄이기에서는 카드 left·top에 transition이 없다(' + firstFrame.cardProps + ')');
+          assert.ok(Math.abs(firstFrame.areaRight - box.areaRight) <= 1, '움직임 줄이기에서는 첫 프레임에 이미 최종 폭이다(' + firstFrame.areaRight + ')');
+          assert.ok(box.maxRight <= box.areaRight + 1, '카드가 좁아진 카드 자리 안에 있다(' + box.maxRight + ' ≤ ' + box.areaRight + ')');
+          assert.equal(await frame.evaluate(() => {
+            const panelRect = document.querySelector('#detail').getBoundingClientRect();
+            return [...document.querySelectorAll('#cardLayer .card')].some(card => {
+              const r = card.getBoundingClientRect();
+              return r.left < panelRect.right - 1 && r.right > panelRect.left + 1 && r.top < panelRect.bottom - 1 && r.bottom > panelRect.top + 1;
+            });
+          }), false, '카드가 상세 판 밑에 숨지 않는다');
+          // 누른 카드는 좁아진 뒤에도 화면 안(상세 판에 가리지 않는 곳)에 보인다.
+          const clicked = await first.boundingBox();
+          assert.ok(clicked.x >= 0 && clicked.x + clicked.width <= box.detailLeft - 11,
+            '누른 카드가 상세 판에 가리지 않는 곳에 보인다(' + JSON.stringify(clicked) + ' / 상세 왼편 ' + box.detailLeft + ')');
+          assert.ok(clicked.y >= 0 && clicked.y + clicked.height <= 900, '누른 카드가 세로로 화면 안에 보인다');
+          assert.equal(await frame.evaluate(() => window.__boardPlaceAlls), 1, '여는 동안 다시 배치 1번(두 번 배치 없음)');
           const covered = await frame.evaluate(() => {
             const cards = [...document.querySelectorAll('#cardLayer .card')];
             return cards.some(card => {
@@ -960,10 +1020,14 @@ test('#2076 보드 카드와 상세 창', { skip: REQUIRE ? false : skip, timeou
             });
           });
           assert.equal(covered, false, '다른 카드가 영상 썸네일에 겹치지 않는다');
+          await spyPlaceAll();
           await frame.locator('#detailClose').click();
           await page.mouse.move(1, 1);
           await waitForBoardCardsToSettle(frame);
-          assert.deepEqual(await positions(), before);
+          assert.equal(await frame.evaluate(() => window.__boardPlaceAlls), 1, '닫는 동안 다시 배치 1번(두 번 배치 없음)');
+          assert.deepEqual(await positions(), before, '상세를 닫으면 카드가 처음 폭·자리로 돌아온다');
+          const reopened = await boardBox();
+          assert.ok(Math.abs(reopened.areaRight - closed.areaRight) <= 1, '닫으면 카드 자리가 다시 판 전체 폭이다(' + reopened.areaRight + ')');
         });
 
       } finally { await context.close(); }

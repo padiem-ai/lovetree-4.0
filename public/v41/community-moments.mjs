@@ -63,6 +63,7 @@ export function mountMoments({panel,onOpenShare,onAddToTree,notify,memberLogin,a
  const context=el('section','moments-context');context.id='community-moment-info';context.setAttribute('aria-label','순간 정보');
  const overlay=el('div','moments-overlay');
  const treeLine=el('div','moments-tree');
+ const cardPosition=el('span','moments-card-position');cardPosition.setAttribute('aria-label','지금 순간 위치');cardPosition.hidden=true;
  const owner=el('span','moments-owner');owner.setAttribute('aria-hidden','true');
  const ownerText=el('span','moments-owner-text');
  const titleLine=el('div','moments-title');
@@ -87,7 +88,7 @@ let soundButton=null;
  progress.append(progressFill,playerProgress);
  media.append(poster,posterFallback);
  const stillCountdown=el('span','moments-still-countdown');stillCountdown.hidden=true;stillCountdown.setAttribute('aria-live','off');
- card.append(media,stillCountdown);
+ card.append(media,stillCountdown,cardPosition);
  context.append(overlay);
  // #1865: Only the information column contains the overlap count, never the video.
  const sameMomentAppeal=mountSameMomentAppeal({host:context,api:api||undefined});
@@ -333,7 +334,7 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
   // #2271: 트리 범위에서는 범위 단추에 트리 이름만(긴 이름은 말줄임) — '보는 범위:'와 요약 줄의 같은 말 두 번을 치운다.
   scopeTrigger.classList.toggle('is-tree',scope==='tree'&&!followScope);
   scopeTrigger.textContent=scope==='tree'&&!followScope
-   ?(treeTitle||'트리 하나')+' ▾'
+   ?(treeTitle||'트리 하나')+(artistOfTag(activeTag)?' · '+artistOfTag(activeTag):'')+' ▾'
    :'보는 범위: '+(followScope?'팔로우':scopeNames[scope])+(artistOfTag(activeTag)?' · '+artistOfTag(activeTag):'')+' ▾';
   scopeMenu.replaceChildren(...[['all',scopeNames.all],['mine',scopeNames.mine],['tree',scopeNames.tree],['follow','팔로우']].map(([value,label])=>{
    const button=el('button','moments-scope-chip',label);button.type='button';button.dataset.scope=value;
@@ -734,6 +735,10 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
    closeOwnerMenu();
    setMomentOwnerScope(handle);
   };
+  // #2277: 범위 요약 줄이 숨자 사라진 현재/전체 숫자는 영상 위쪽에 짧게 보인다. 다른 범위에서는 숨긴다.
+  const treeTotal=scope==='tree'&&!followScope?(treeMomentTotal||items.length):0;
+  cardPosition.hidden=!treeTotal;
+  cardPosition.textContent=treeTotal?(items.length?index+1:0)+'/'+treeTotal:'';
   treeLine.append(treeName);
   titleLine.textContent=item.title||'';
   // 꼬리표는 '가수:아이유' 같은 머리말을 뺀 값만 — 기존 parseTag 한 벌을 그대로 쓴다.

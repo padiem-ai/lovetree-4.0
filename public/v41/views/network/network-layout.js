@@ -1,5 +1,5 @@
 // #1924: 지도 화면의 역할별 함수 묶음. 기존 실행 순서는 입구에서 연결한다.
-function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dpr,syncRibbonFit,positionInitialMoment,scheduleDraw,measureTitleToggle,resetBitmap,setupMobileRibbon,paintLegend,publishBounds }) {
+function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dpr,syncRibbonFit,positionInitialMoment,scheduleDraw,measureTitleToggle,resetBitmap,setupMobileRibbon,paintLegend,publishBounds,resizeFlight,cancelFlight }) {
   let BOX = { x: 0, y: 0, w: 1200, h: 800 },
     NETFIT = null,
     CONCENTRIC = null,
@@ -147,6 +147,12 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     if (!el) return;
     const show = state.view === 'tag' && !!TAGFIT?.empty;
     el.hidden = !show;
+    // #2241: 안내 판은 순간 점이 놓인 맨 윗줄을 덮지 않게 그 위(이름표 자리 56px 위)에 앉힌다.
+    if (show) {
+      const ys = nodes.filter(n => n.kind === 'moment' && Number.isFinite(n.y)).map(n => n.y * state.scale + state.ty);
+      const lineTop = ys.length ? Math.min(...ys) : BOX.y + BOX.h / 2;
+      el.style.setProperty('--lt-tag-empty-top', Math.max(BOX.y, Math.round(lineTop - 56 - el.offsetHeight)) + 'px');
+    }
     if (show && !el.dataset.wired) {
       el.dataset.wired = '1';
       const b = el.querySelector('button');
@@ -204,6 +210,16 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     state.tx = BOX.x + BOX.w / 2 - fit.x * fit.scale;
     state.ty = BOX.y + BOX.h / 2 - fit.y * fit.scale;
   }
+  // #461: 비행용 전체 보기 변환은 상태를 바꾸지 않고 돌려준다.
+  function fitTransform() {
+    const fit = denseFit();
+    if (!fit) return { scale: 1, tx: 0, ty: 0 };
+    return {
+      scale: fit.scale,
+      tx: BOX.x + BOX.w / 2 - fit.x * fit.scale,
+      ty: BOX.y + BOX.h / 2 - fit.y * fit.scale
+    };
+  }
   let initialPositionPending = true;
   function resize() {
     vw = innerWidth;
@@ -225,14 +241,14 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     drawnToolbarTop = drawnBar ? drawnBar.getBoundingClientRect().top : null;
     layoutForView();
     paintTagEmpty();
-    if (
-      state.mode === 'OVERVIEW' ||
-      state.mode === 'ORIGIN_REVEAL' ||
-      (!state.selected && !state.cluster)
-    )
-      fitMapView();
-    else if (state.mode === 'CLUSTER_PATH_OVERVIEW' && state.cluster) centerCluster(state.cluster);
-    else if (state.selected) centerOn(state.selected, state.scale);
+    if (!resizeFlight()) {
+      if (state.mode === 'OVERVIEW' || state.mode === 'ORIGIN_REVEAL' || (!state.selected && !state.cluster)) {
+        fitMapView();
+        // #2241: 꼬리표 없음 안내 판은 점 줄 위에 앉으므로 맞춤 뒤의 줄 자리로 다시 앉힌다.
+        paintTagEmpty();
+      } else if (state.mode === 'CLUSTER_PATH_OVERVIEW' && state.cluster) centerCluster(state.cluster);
+      else if (state.selected) centerOn(state.selected, state.scale);
+    }
     if (state.selected && $('detail').classList.contains('open'))
       requestAnimationFrame(() => measureTitleToggle(state.selected));
     if (initialPositionPending) {
@@ -348,6 +364,7 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
   function setView(v) {
     v = normView(v);
     if (state.view === v) return;
+    cancelFlight();
     state.view = v;
     storeView(v);
     document.body.dataset.ltView = v;
@@ -442,5 +459,5 @@ function createLT56Layout({ $,state,nodes,GROUPS,CLUSTERS,TAG_CLUSTERS,canvas,dp
     }, 2300);
   }
   function readBounds(){return {BOX,NETFIT,CONCENTRIC,TAGFIT,TIMEFIT,vw,vh};}
-  return {measureInsets,denseFit,fitMapView,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets:()=>drawn,drawnToolbarTop:()=>drawnToolbarTop};
+  return {measureInsets,denseFit,fitMapView,fitTransform,resize,layoutForView,centerCluster,centerOn,readStoredView,paintViewButtons,paintHero,setView,paintTagEmpty,visible,showRouteStatus,toast,readBounds,drawnInsets:()=>drawn,drawnToolbarTop:()=>drawnToolbarTop};
 }

@@ -9,7 +9,12 @@ function titleMode() {
 
 function titleInfo(m) {
   const v = window.LTTitle?.titleView?.(m, titleMode());
-  return { main: v ? v.main : m?.title || '', sub: v?.sub || '' };
+  const note = String(m?.note ?? '').trim();
+  // #2256: 제목 규칙(LTTitle)이 아직 도착하지 않은 첫 그림에서는 저장 제목을 그대로 보인다 —
+  // 규칙이 오면 'lt-title-ready'에서 카드를 다시 그려 자동 문구를 거른다. 규칙보다 먼저 그리는
+  // 첫 그림에서 마음 한마디·'이름 없는 순간'으로 대신 그리면 정상 제목이 잠깐 사라진다.
+  if (!v) return { main: m?.title || note || '이름 없는 순간', sub: '' };
+  return { main: v.main || note || '이름 없는 순간', sub: v.sub || '' };
 }
 
 function titleMain(m) {
@@ -130,7 +135,9 @@ function syncCardNodes({ extra = [] } = {}) {
   if (!activeCardRenderer) return;
   const windowed = isWindowed();
   const hold = windowed && boardBootHold;
-  const win = windowed && !hold ? LT58Model.boardWindowOf(view, viewport.clientWidth, viewport.clientHeight) : null;
+  // #2238: 창은 카드가 살아가는 카드 자리(상세 자리를 뺀 폭) 기준으로 본다 — 판(#viewport)이 화면 전체 폭이어도
+  // 카드는 그 자리 안에만 있으니, 창을 전체 폭으로 볼 필요는 없다.
+  const win = windowed && !hold ? LT58Model.boardWindowOf(view, boardCardAreaWidth(), viewport.clientHeight) : null;
   const extraIds = new Set(extra.map(String));
   const shownIds = new Set();
   for (const m of moments) {

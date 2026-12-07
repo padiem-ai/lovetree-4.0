@@ -29,9 +29,10 @@ function renderTreeMenu(){
  const currentId=window.LT41?.tree?.id||'';
  const rows=ordered.map(tree=>{
   const active=tree.id===currentId;
-  // #2135: 모아둔 순간 트리도 다른 곳과 같은 이름(모아둔 순간 N)으로 부른다.
-  const count=tree.inbox===true?inboxCountLabel(tree.moments?.length||0):`${tree.moments?.length||0}개의 순간`;
-  return `<button type="button" role="menuitemradio" class="tree-item" data-tree-id="${escHTML(tree.id)}" aria-checked="${active}">${treeCoverMarkup(tree)}<span class="tree-name">${escHTML(displayTreeTitle(tree.title||tree.subject||'트리'))}</span><span class="tree-count">${count}</span>${active?'<span class="tree-check" aria-hidden="true">✓</span>':''}</button>`;
+  // #2234: 숫자 말투는 모두 'N개'로 같게 쓴다.
+  const count=`${tree.moments?.length||0}개`;
+  const treeName=tree.inbox===true?'모아둔 순간':displayTreeTitle(tree.title||tree.subject||'트리');
+  return `<button type="button" role="menuitemradio" class="tree-item" data-tree-id="${escHTML(tree.id)}" aria-checked="${active}">${treeCoverMarkup(tree)}<span class="tree-name">${escHTML(treeName)}</span><span class="tree-count">${count}</span>${active?'<span class="tree-check" aria-hidden="true">✓</span>':''}</button>`;
  }).join('');
  // #380 5번: '정리하기' 입구는 여기 한 곳(지금 트리가 모아둔 순간일 때 '모아둔 순간 N' 바로 아래)뿐이다.
  const currentTree=window.LT41?.tree||null;
@@ -48,13 +49,21 @@ function renderTreeMenu(){
  // 261119 대표 결정: 목록 아래 메뉴 순서는 ＋ 새 트리 → 이 트리 관리 → 이 트리 공유 → 꼬리표 정리.
  // '모아둔 순간 N개 정리하기'는 #380 5번대로 목록 바로 아래(맨 앞)에 둔다.
  const searchBox=ordered.length>=8?'<div class="tree-search" role="none"><input type="search" data-tree-search placeholder="트리 찾기" aria-label="트리 찾기" autocomplete="off" /></div>':'';
- const list=`${searchBox}<div class="tree-list" role="none">${rows}</div>`;
-  // #1285 6번: 보기·관리·공유·위험 동작을 구분선으로 나눈다. 단추 순서는 그대로 둔다.
-  const divider = '<div class="tree-group-divider" role="separator" aria-hidden="true"></div>';
-  const viewGroup = `${shelfEntry}${momentsEntry}`;
-  const shareButtons = manage ? '<button type="button" role="menuitem" data-tree-action="manage">이 트리 관리 (이름·표지)</button><button type="button" role="menuitem" data-tree-action="share">이 트리 공유</button>' : '';
-  const dangerRow = cleanupRow ? divider + cleanupRow.replace('tree-item tree-cleanup', 'tree-item tree-cleanup tree-danger') : '';
-  treePopover.innerHTML = '<div class="lt-tree-picker-heading"><strong>&#53944;&#47532;&#32;&#44256;&#47476;&#44592;</strong><button type="button" data-tree-close aria-label="&#53944;&#47532;&#32;&#47785;&#47197;&#32;&#45803;&#44592;">&times;</button></div>' + list + `<div class="tree-foot" role="none"><button type="button" role="menuitem" data-tree-action="new">＋ 새 트리</button>${manage ? divider + shareButtons : ''}${tagsRow}${viewGroup ? divider + viewGroup : ''}${dangerRow}</div>`;
+ // #2234: '＋ 새 트리'는 목록 맨 끝 줄 — 점선 썸네일 자리에 ＋를 둔다.
+ const newRow='<button type="button" role="menuitem" class="tree-item tree-new" data-tree-action="new"><span class="tree-cover tree-cover-new" aria-hidden="true">＋</span><span class="tree-name">새 트리</span></button>';
+ const list=`${searchBox}<div class="tree-list" role="none">${rows}${newRow}</div>`;
+ // #2234: 아래는 작은 회색 제목 '<트리 이름>에서' + 아이콘 4칸(2×2), 맨 아래 모두 보기 한 줄. 말은 #2236과 같다.
+ // 순간 정리는 정리할 순간이 0이면 숫자를 빼고, 경고색은 쓰지 않는다.
+ const treeName=escHTML(displayTreeTitle(currentTree?.title||currentTree?.subject||'이 트리'));
+ const cleanCount=currentTree?.moments?.length||0;
+ const actions='<div class="tree-actions" role="group" aria-label="'+treeName+'에서">'
+  +'<button type="button" role="menuitem" data-tree-action="manage"><span class="tree-action-icon" aria-hidden="true">✎</span>이름·표지 바꾸기</button>'
+  +'<button type="button" role="menuitem" data-tree-action="share"><span class="tree-action-icon" aria-hidden="true">↗</span>공유하기</button>'
+  +'<button type="button" role="menuitem" data-tree-action="tags"><span class="tree-action-icon" aria-hidden="true">#</span>꼬리표 정리</button>'
+  +'<button type="button" role="menuitem" data-tree-action="cleanup"><span class="tree-action-icon" aria-hidden="true">✦</span>순간 정리'+(cleanCount>0?' ('+cleanCount+')':'')+'</button>'
+  +'</div>';
+ const viewsLinks='<div class="tree-views-links" role="group" aria-label="모두 보기"><button type="button" role="menuitem" data-tree-action="shelf">서재</button><span class="tree-views-sep" aria-hidden="true">·</span><button type="button" role="menuitem" data-tree-action="moments">내 모든 순간</button></div>';
+  treePopover.innerHTML = '<div class="lt-tree-picker-heading"><strong>&#53944;&#47532;&#32;&#44256;&#47476;&#44592;</strong><button type="button" data-tree-close aria-label="&#53944;&#47532;&#32;&#47785;&#47197;&#32;&#45803;&#44592;">&times;</button></div>' + list + `<div class="tree-foot" role="none"><p class="tree-foot-heading">${treeName}에서</p>${actions}${viewsLinks}</div>`;
  treePopover.querySelector('[data-tree-close]')?.addEventListener('click',()=>closeTreeMenu(true));
  const search=treePopover.querySelector('[data-tree-search]');
  search?.addEventListener('input',()=>{
