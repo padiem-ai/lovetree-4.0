@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
+import { scanText } from './helpers/contrast-scan.mjs';
 
 const REQUIRE = process.env.LT_1765_REQUIRE === '1';
 let chromium, skip = false;
@@ -1100,4 +1101,66 @@ test('#2271 2단계: 방문 책 첫 그림 칸 — 썸네일 있음·실패·보
     assert.equal(out[`fail-${w}`].dateInYt, true, `${w}px 실패 상태 날짜가 영상 칸 밖에 있다`);
     assert.equal(out[`fail-${w}`].dateHitsMark, false, `${w}px 실패 상태 날짜가 재생 표시와 겹친다`);
   }
+});
+
+// #2271 글자 대비: 방문 책 자리표시 카드(썸네일 실패)의 감정·날짜·제목·안내 글자는 밤·정원 모두 4.5:1 이상이어야 한다.
+// 재생 표시(▶ 원, 배지 안 span)는 자리표시에서만 안 보여야 하고(크기 0 또는 투명), 썸네일 상태에서는 대체 카드가 없어야 한다.
+// 날짜·안내 보정은 밤에서만 색과 어두운 받침으로 이루며(정원은 그대로), 이 검사를 되돌리면 밤 날짜·안내가 기준 아래로 떨어진다.
+test('#2271 자리표시 카드 글자 대비와 재생 표시 보임', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const youtubeTree = { ...visitTree, moments: [{ ...visitTree.moments[0], url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, visitTree.moments[1]] };
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [theme, width, height] of [['night', 390, 844], ['night', 1440, 900], ['garden', 390, 844], ['garden', 1440, 900]]) {
+      const tag = `${theme}-${width}`;
+      // 자리표시 상태(썸네일 실패)
+      const hf = await boot(browser, width, height, { theme, thumb: (route) => route.abort(), tree: youtubeTree });
+      try {
+        await hf.page.goto(`${hf.base}/v41/#visit/${VISIT_ID}/book`, { waitUntil: 'domcontentloaded' });
+        await hf.page.locator('#lt-visitor-caption .lt-plate-name').waitFor({ timeout: 25000 });
+        const frameF = await (await hf.page.waitForSelector('#view')).contentFrame();
+        await frameF.locator('.clipping .yt-play').first().waitFor({ state: 'attached', timeout: 25000 });
+        await hf.page.waitForTimeout(700);
+        const badgeSpans = await frameF.evaluate(() => [...document.querySelectorAll('.lt-video-thumb-fallback > span')].map((s) => {
+          const cs = getComputedStyle(s); const r = s.getBoundingClientRect();
+          let op = 1; for (let n = s; n; n = n.parentElement) op *= Number(getComputedStyle(n).opacity || 1);
+          return { text: s.textContent.trim(), display: cs.display, visibility: cs.visibility, opacity: op, w: r.width, h: r.height };
+        }));
+        assert.ok(badgeSpans.length > 0, `${tag}: 자리표시 상태에서 배지 재생 표시가 있어야 잴 수 있다`);
+        for (const s of badgeSpans) {
+          const hidden = s.display === 'none' || s.visibility === 'hidden' || s.opacity === 0 || (s.w === 0 && s.h === 0);
+          assert.ok(hidden, `${tag}: 자리표시에서 재생 표시(▶ 원)가 보인다 ${JSON.stringify(s)}`);
+        }
+        // 선택자를 넘겨야 헬퍼가 iframe 여백(padding-top)을 위치에 더한다 — 없으면 위쪽 글자 행이 카드 밖 여백으로 찍힌다.
+        const rows = (await scanText(hf.page, { selectors: ['.lt-fallback-emotion', '.lt-fallback-date', '.lt-fallback-title', '.lt-fallback-notice'] })).filter((r) => /lt-fallback-(emotion|date|title|notice)/.test(r.sel) && !r.covered);
+        const byKind = {};
+        for (const r of rows) {
+          const kind = /emotion/.test(r.sel) ? '감정' : /date/.test(r.sel) ? '날짜' : /title/.test(r.sel) ? '제목' : '안내';
+          if (!byKind[kind] || r.ratio < byKind[kind]) byKind[kind] = r.ratio;
+        }
+        for (const kind of ['감정', '날짜', '제목', '안내']) {
+          assert.ok(byKind[kind] != null, `${tag}: 자리표시 카드에 ${kind} 글자가 없다`);
+          assert.ok(byKind[kind] >= 4.5, `${tag}: 자리표시 ${kind} 글자 대비 ${byKind[kind]} < 4.5`);
+        }
+        console.log(`#2271-contrast ${tag} ` + JSON.stringify(byKind));
+      } finally {
+        await hf.ctx.close();
+        await new Promise((ok) => hf.server.close(ok));
+      }
+      // 썸네일 상태(성공): 대체 카드가 없어야 한다
+      const ht = await boot(browser, width, height, { theme, thumb: THUMB, tree: youtubeTree });
+      try {
+        await ht.page.goto(`${ht.base}/v41/#visit/${VISIT_ID}/book`, { waitUntil: 'domcontentloaded' });
+        await ht.page.locator('#lt-visitor-caption .lt-plate-name').waitFor({ timeout: 25000 });
+        const frameT = await (await ht.page.waitForSelector('#view')).contentFrame();
+        await frameT.locator('.clipping .yt-play').first().waitFor({ state: 'attached', timeout: 25000 });
+        await ht.page.waitForTimeout(700);
+        const hasFallback = await frameT.evaluate(() => !!document.querySelector('.clipping .yt-play .lt-fallback-card'));
+        assert.equal(hasFallback, false, `${tag}: 썸네일 있음 상태에 대체 카드가 떴다`);
+      } finally {
+        await ht.ctx.close();
+        await new Promise((ok) => ht.server.close(ok));
+      }
+    }
+  } finally { await browser.close(); }
 });
