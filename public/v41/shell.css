@@ -992,7 +992,7 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-panel .community-results{max-width:1500px;margin:0 auto}
 #community-panel #community-feedback{min-height:24px;margin:0 0 10px;color:var(--lt-pearl);font-size:13px}
 #community-panel #community-list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:0;padding:0;border:0}
-#community-panel .community-card{display:flex;flex-direction:column;align-items:stretch;min-width:0;width:100%;padding:0;overflow:hidden;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-card);background:var(--lt-paper);color:var(--lt-ink);text-align:left;box-shadow:0 10px 28px color-mix(in srgb,var(--lt-stage) 24%,transparent);transition:transform .18s ease,box-shadow .18s ease}
+#community-panel .community-card{display:flex;flex-direction:column;align-items:stretch;min-width:0;width:100%;padding:0;overflow:hidden;border:1px solid var(--lt-line-paper);border-radius:var(--lt-r-card);background:var(--lt-card-info);color:var(--lt-card-info-ink);text-align:left;box-shadow:0 10px 28px color-mix(in srgb,var(--lt-stage) 24%,transparent);transition:transform .18s ease,box-shadow .18s ease}
 #community-panel .community-card:hover{transform:translateY(-3px);box-shadow:0 14px 32px color-mix(in srgb,var(--lt-stage) 38%,transparent)}
 #community-panel .community-card:focus-visible{outline:3px solid var(--lt-gold);outline-offset:3px}
 #community-panel .community-cover{position:relative;display:block;min-height:0;aspect-ratio:.95;overflow:hidden;background:var(--lt-stage);background-image:none}
@@ -1012,18 +1012,18 @@ body.community-screen #stage>iframe,body.community-screen #empty{display:none}
 #community-panel .community-cover-image{transition:opacity .2s ease}
 #community-panel .community-cover-image.is-loading{opacity:0}
 #community-panel .community-cover-image.is-ready:not(.lt-video-thumb-source){opacity:1}
-#community-panel .community-card-title{margin:12px 14px 0;color:var(--lt-ink);font-size:16px;font-weight:700;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#community-panel .community-card-owner{display:block;min-width:0;margin:3px 14px 0;color:var(--lt-ink);font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#community-panel .community-card-title{margin:12px 14px 0;color:var(--lt-card-info-ink);font-size:16px;font-weight:700;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#community-panel .community-card-owner{display:block;min-width:0;margin:3px 14px 0;color:var(--lt-card-info-ink);font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* #2130: 같은 이름 카드의 공개 아이디 줄 — 큰 화면 14px, 종이 위 흐린 글자(4.5:1 이상). */
-#community-panel .community-card-owner.community-card-handle{color:var(--lt-muted-paper);font-size:14px}
+#community-panel .community-card-owner.community-card-handle{color:var(--lt-card-info-muted);font-size:14px}
 /* #2130: '내 트리' 표지 배지 — 금색 채움 위 어두운 글자(#1982 토큰). AI 표시보다 앞에 온다. */
 #community-panel .community-cover-badge.community-own{border-color:var(--lt-gold);background:var(--lt-gold);color:var(--lt-on-gold);font-size:14px}
 /* #2130: '✦ AI'의 뜻 한 줄 — 카드에 초점이 오면 보인다. */
-#community-panel .community-card-ai-hint{display:block;margin:3px 14px 0;color:var(--lt-muted-paper);font-size:14px;line-height:1.35;overflow:hidden;text-overflow:ellipsis}
+#community-panel .community-card-ai-hint{display:block;margin:3px 14px 0;color:var(--lt-card-info-muted);font-size:14px;line-height:1.35;overflow:hidden;text-overflow:ellipsis}
 #community-panel .community-card-ai-hint[hidden]{display:none}
 @media(max-width:780px){#community-panel .community-cover-badge.community-own{font-size:12px}#community-panel .community-card-owner.community-card-handle{font-size:12px}#community-panel .community-card-ai-hint{margin:3px 10px 0;font-size:12px}}
-#community-panel .community-card-moment{margin:4px 14px 0;color:var(--lt-ink);font-size:14px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#community-panel .community-card-meta{margin:7px 14px 14px;color:var(--lt-ink);font-size:13px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#community-panel .community-card-moment{margin:4px 14px 0;color:var(--lt-card-info-ink);font-size:14px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#community-panel .community-card-meta{margin:7px 14px 14px;color:var(--lt-card-info-ink);font-size:13px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* #2136: 표지는 그대로 두고 글자 영역에서 제목과 설명을 읽는다. */
 #community-panel .community-card :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 #community-panel .community-card:focus :is(.community-card-title,.community-card-moment,.community-card-owner,.community-card-meta){display:block;-webkit-line-clamp:unset;overflow:visible}
@@ -1871,6 +1871,16 @@ dialog[data-lt-panel=card][data-lt-news-overlay]::backdrop{background:var(--lt-d
 .visit-tree-save-more[hidden]{display:none}
 .visit-tree-save-footer{display:flex;justify-content:flex-end;margin-top:12px}
 .visit-tree-save-open{display:inline-flex;align-items:center;text-decoration:none;margin-top:8px}
+/* #2243: 휴대폰 세로 방문 책(stage-insets가 data-book-fab를 단다)에서는 막대를 우하단 '담기' 단추 하나로 접는다.
+   단추는 쪽 넘김 줄·쪽 번호 아래 빈 자리에 있고 메뉴는 단추 위에 펼친다. 단추가 막대 밖 형제라 메뉴 단추 수는 그대로다. */
+.app-header .visit-tree-save-fab{display:none}
+.visit-tree-save-actions[data-book-fab]:not([hidden]) + .visit-tree-save-fab{display:inline-flex;align-items:center;justify-content:center;position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:48px;height:48px;min-height:44px;padding:0;border:0;border-radius:50%;background:var(--lt-gold-deep);color:var(--lt-on-gold);font:inherit;font-size:14px;font-weight:700;box-shadow:0 4px 16px #0008;cursor:pointer;z-index:56}
+.visit-tree-save-fab[aria-expanded=true]{box-shadow:0 0 0 3px var(--lt-stage),0 4px 16px #0008}
+.visit-tree-save-fab:focus-visible{outline:3px solid var(--lt-gold);outline-offset:2px}
+.visit-tree-save-actions[data-book-fab]{right:12px;bottom:calc(12px + 48px + 10px + env(safe-area-inset-bottom));flex-direction:column;align-items:stretch;gap:6px;padding:6px}
+.visit-tree-save-actions[data-book-fab]:not([data-open]){display:none}
+.visit-tree-save-actions[data-book-fab] .visit-tree-save-button{min-height:44px;font-size:14px;padding:8px 12px}
+.visit-tree-save-actions[data-book-fab] .visit-tree-save-button:first-child,.visit-tree-save-actions[data-book-fab] .visit-tree-save-button:last-child{width:auto;min-width:150px}
 @media(max-width:780px){.visit-tree-save-actions{position:fixed;right:8px;bottom:calc(12px + env(safe-area-inset-bottom));padding:4px;border-radius:12px;background:var(--lt-bg,#17151c);box-shadow:0 4px 16px #0008;z-index:55}.visit-tree-save-button{font-size:12px;padding:6px 8px}.visit-tree-save-dialog{max-height:86dvh;padding:14px}.visit-tree-save-actions .visit-tree-save-button:first-child{width:73px}.visit-tree-save-actions .visit-tree-save-button:last-child{width:86.5px}}
 
 /* #2234: 고른 줄 강조는 뒤에 오는 마우스 초점 규칙보다 세게 — 살짝 밝은 바탕 + 왼쪽 세로줄 + ✓. */

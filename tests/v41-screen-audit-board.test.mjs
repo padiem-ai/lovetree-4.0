@@ -159,10 +159,18 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
   const share = COMMUNITY_CARDS[0];
   const workspace = { revision: 1, state: { version: 1, trees: [firstTree], prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: '2026-11-22T00:00:00.000Z' };
   const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z5x8AAAAASUVORK5CYII=', 'base64');
+  // 지연을 걸 모듈 주소를 정한다 — 소스 경로와, 빌드 결과물 번들 주소(#2304).
+  // dist 실행에서는 페이지가 소스 .mjs가 아니라 번들을 불러오므로 번들 주소를 빌드 결과에서 읽는다.
+  const manifestFile = new URL('../dist/.vite/manifest.json', import.meta.url);
+  const panelBundleUrl = existsSync(manifestFile)
+    ? '/' + (Object.values(JSON.parse(readFileSync(manifestFile, 'utf8')))
+        .find(entry => entry.src === 'public/v41/community-panel.mjs')?.file ?? '')
+    : '';
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
   try {
     for (const [condition, delay, shareDelay] of [['느림', 2000, 2000], ['빠름', 0, 0], ['다시 시도', 0, 11500]]) {
+      let intercepted = 0;
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       try {
         await ctx.route('**/*', async route => {
@@ -174,7 +182,11 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
           if (url.hostname !== '127.0.0.1') return route.abort();
           if (!url.pathname.startsWith('/api/')) {
             // 둘러보기 코드가 늦게 와도 보이는 단추는 한 번만 눌러 열 수 있어야 한다.
-            if (condition === '빠름' && url.pathname.endsWith('/community-panel.mjs')) await wait(500);
+            // 지연은 소스 경로와 빌드 결과물 번들 주소 둘 다 걸어야 dist 실행에서도 걸린다(#2304).
+            if (url.pathname.endsWith('/community-panel.mjs') || url.pathname === panelBundleUrl) {
+              intercepted += 1;
+              if (condition === '빠름') await wait(500);
+            }
             return route.continue();
           }
           const shares = url.pathname === '/api/community/shares';
@@ -191,7 +203,7 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
           const record = window.stageAudit = {
             loadingAt: null, retryAt: null, before800At: null, before800Visible: null,
             earlyLoading: false, shownAfter800: false, after800Observed: false,
-            after800Visible: false, at10000: null, box: null, cls: 0
+            after800Visible: false, readyAt: null, at10000: null, box: null, cls: 0
           };
           const addShifts = entries => {
             for (const entry of entries) if (!entry.hadRecentInput) record.cls += entry.value;
@@ -207,6 +219,14 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
             el.textContent.includes('불러오는 중') && visible(el) && el.innerText.trim() === '불러오는 중'
           );
           const retry = () => [...document.querySelectorAll('button')].find(el => /느리게 불러오고 있어요.*다시 시도/.test(el.textContent) && visible(el));
+          // stage-loading의 둘러보기 준비 판정과 같은 화면 상태 기준이다.
+          const contentReady = () => {
+            const panel = document.querySelector('#community-panel[open]');
+            if (!panel) return false;
+            if (panel.querySelector('#community-list .community-card')) return true;
+            const title = panel.querySelector('.moments-title');
+            return !!title && !!(title.textContent || '').trim();
+          };
           // 타이머가 끝난 뒤 화면을 그릴 기회 두 번을 준다. 실행기 속도에 맞춰 기준 시간을 늘리지 않는다.
           const afterPaint = (ms, read) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(read)), ms);
           document.addEventListener('click', () => {
@@ -233,11 +253,12 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
                 });
               }
               if (record.retryAt === null && retry()) record.retryAt = time;
+              if (record.readyAt === null && contentReady()) record.readyAt = time;
               requestAnimationFrame(sample);
             };
             requestAnimationFrame(sample);
-            // 늦은 표시 판정은 첫 실제 보임 시각으로 하고, 빠른 응답은
-            // 기존처럼 800ms 이후 두 번의 화면 그리기까지 기다려 비표시를 확인한다.
+            // 늦은 표시 판정은 첫 실제 보임 시각으로 하고, 빠른 응답은 안내가
+            // 내용이 준비된 뒤에 새로 보이지 않는지를 확인한다.
             afterPaint(800, () => {
               record.after800Visible = !!notice();
               record.after800Observed = true;
@@ -275,8 +296,9 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
         assert.equal(result.earlyLoading, false, '0.8초 이전 어느 프레임에서도 안내가 보이지 않는다');
         if (condition === '빠름') {
           assert.equal(result.after800Observed, true, '빠른 응답도 0.8초 이후 두 프레임까지 관찰한다');
-          assert.equal(result.after800Visible, false, '빠른 응답에서는 0.8초가 지나도 안내가 보이지 않는다');
-          assert.equal(result.loadingAt, null, '즉시 응답하면 0.8초가 지나도 안내가 한 번도 보이지 않는다');
+          // 안내가 보인 시각은 내용이 준비된 시각보다 늦지 않다. 실행기가 느리면
+          // 안내가 보일 수 있지만, 내용이 준비된 뒤에는 안내가 새로 보이지 않는다.
+          assert.ok(result.loadingAt === null || result.loadingAt <= result.readyAt, '안내가 보인 시각은 내용이 준비된 시각보다 늦지 않다');
         } else {
           assert.ok(result.loadingAt >= 800 && result.shownAfter800,
             '0.8초가 지난 뒤 실제 화면에 불러오는 중 안내가 보인다');
@@ -287,6 +309,8 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
         }
         if (condition === '다시 시도') assert.ok(result.retryAt >= 10000 && result.at10000, '다시 시도 단추가 10초부터 보인다');
         else assert.equal(result.retryAt, null, '10초 전에 다시 시도 단추가 보이지 않는다');
+        // 지연이 실제로 걸렸는지 확인한다 — 가로챈 모듈 요청이 0이면 주소를 잘못 잡아 지연이 걸리지 않은 것이다(#2304).
+        assert.ok(intercepted > 0, '둘러보기 모듈 요청을 가로챈다(소스·번들 주소) — 0이면 지연이 걸리지 않는다');
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

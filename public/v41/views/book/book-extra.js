@@ -399,8 +399,15 @@ function paintTitle(m){
     아무것도 더하지 않는다(원본 모양 보존). LTTagLine이 늦게 도착하면 빈 채로 지나가고 다음 그리기에서 붙는다. */
  const tagChips=(window.LTTagLine&&source)?(window.LTTagLine.cardTags(source.keywords||[])||[]):[];
  const tagRow=tagChips.length?'<div class="chips">'+tagChips.map(k=>'<span class="chip lt-tag-chip">'+t(k.value)+'</span>').join('')+'</div>':'';
+ /* #2227: 쪽 아래 빈 곳에 '이 순간의 이야기' 칸을 둔다(사진 칸 → 제목 묶음 → 이야기 칸 순서).
+    메모가 있으면 명조 계열 기울임으로 적고, 그 아래 꼬리표 작은 칩을 둔다.
+    메모가 없으면 내 책에서만 흐린 '이 순간에 한마디 적기'(누르면 고치기와 같은 곳)를 두고,
+    손님 책은 칸을 비워 둔다(#537: 안내 글을 내용처럼 그리지 않는다). 동반(합성) 쪽은 원본 모양을 유지한다. */
+ const canWrite=!LTDEMO.readOnly&&!m.synthetic;
+ const storyInvite=canWrite?'<button type="button" class="moment-story-empty" data-title-edit="'+t(m.id)+'">이 순간에 한마디 적기</button>':'';
+ const story='<div class="moment-story">'+(note||storyInvite)+tagRow+'</div>';
  // Public counts belong to public books only; private cards retain their original markup.
- return '<div class="moment-title">'+meta+heading+sub+note+tagRow+'</div>'+
+ return '<div class="moment-title">'+meta+heading+sub+story+'</div>'+
   (!m.synthetic&&m.id&&visibleShareId()?'<div class="lt-same-moment-book-slot" data-moment-id="'+t(m.id)+'"></div>':'');
 }
 // The public count slot follows the title as a sibling. Every repaint (two-page and single-page,
