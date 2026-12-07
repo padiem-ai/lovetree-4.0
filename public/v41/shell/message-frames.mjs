@@ -72,6 +72,8 @@ export function watchFrameMessages(deps, openSharePanel) {
       return;
     }
     if (data?.type === MSG.openTags) {
+      // #2236: 서재 책의 ⋯ 메뉴는 그 책의 트리로 꼬리표 정리를 연다(트리 번호를 함께 보내면 먼저 고른다).
+      if (data.treeId && getSource() === 'server' && getModel()?.trees.some(t => t.id === data.treeId) && window.LT41?.tree?.id !== data.treeId) choose(data.treeId);
       deps.openTagManager?.({ suggest: data.suggest === true });
       return;
     }
@@ -236,7 +238,12 @@ export function watchFrameMessages(deps, openSharePanel) {
       return;
     }
     // 261117 고객 의견: 첫 화면 둘째 줄 '모아둔 순간 N개 정리하기' — 모아둔 순간 정리 창을 연다(옮기기와 별개).
-    if (data?.type === MSG.cleanup && getSource() === 'server') { openCleanup({}); return; }
+    if (data?.type === MSG.cleanup && getSource() === 'server') {
+      // #2236: 서재 책의 ⋯ 메뉴는 그 책의 트리로 순간 정리를 연다(트리 번호를 함께 보내면 먼저 고른다).
+      if (data.treeId && getModel()?.trees.some(t => t.id === data.treeId) && window.LT41?.tree?.id !== data.treeId) choose(data.treeId);
+      openCleanup({});
+      return;
+    }
     if (data?.type === MSG.openBook && getModel()?.trees.some(t => t.id === data.treeId && t.moments.some(m => m.id === data.id))) {
       setCurrent('track59-sketchbook.html'); choose(data.treeId, data.id); writeLocation();
     }

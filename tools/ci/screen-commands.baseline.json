@@ -124,7 +124,8 @@
       {"file":"tests/v41-explore-views-2270.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_DISCOVER_2270_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-shelf": [
-      {"file":"tests/v41-970-shelf-date.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]}
+      {"file":"tests/v41-970-shelf-date.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-shelf-book-actions-2236.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_SHELF_2236_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-shell": [
       {"file":"tests/v41-970-cleanup-fab.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},
