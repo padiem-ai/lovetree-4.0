@@ -1,7 +1,13 @@
 // #823: independent editable scout draft. Opening, editing and closing never persist.
 import {fetchVideoMetadata} from '../video-title.mjs';
 import {parseQuickUrl} from '../quick-add.mjs';
-import {formatTimecode,fillStartFromUrl,validateMomentInput,latestMomentId} from '../domain.mjs';
+import {formatTimecode,fillStartFromUrl,validateMomentInput,latestMomentId,suggestMomentTitle} from '../domain.mjs';
+
+// #2323: 자동 제목을 저장 제한(80자) 안으로 자른다 — … 포함 80자를 넘지 않는다.
+function shortenedTitle(value) {
+  const text = suggestMomentTitle({mediaMetadata: {title: String(value || '')}});
+  return text || String(value || '').trim().slice(0, 80);
+}
 import {localDateOnly} from '../local-date.mjs';
 import {getScoutSuggestions,scoutTagCandidates,findScoutDuplicate,scoutKeywordsFromText} from '../scout-draft.mjs';
 
@@ -90,8 +96,9 @@ export function createScoutDraft(deps){
     if(token!==revision||!$('scout-panel').open||fields.url.value.trim()!==url||!metadata?.title)return;
     metaTitle=metadata.title;metaVideoId=parsed.videoId;
     if(!fields.title.value.trim()||fields.title.value===autoTitle){
-      fields.title.value=metadata.title;
-      autoTitle=metadata.title;
+      // #2323: 자동 제목은 저장 제한(80자) 안으로 …를 붙여 자른다 — 긴 제목도 저장되게 한다.
+      fields.title.value=shortenedTitle(metadata.title);
+      autoTitle=fields.title.value;
       refreshTagsIfAutomatic();
     }
   }
@@ -113,6 +120,7 @@ export function createScoutDraft(deps){
     fields.emotion.value='';fields.date.value=localDateOnly();
     fields.note.value='';fields.mode.value='next';
     fields.error.textContent='';fields.firstLine.hidden=true;
+    const titleError=$('scout-title-error');if(titleError){titleError.hidden=true;titleError.textContent='';}
     treeChosenByUser=false;
     paintSuggestions({keepTree:false});
     // This is an explicit handoff of the unsaved URL, not a save/discard of a member record.
@@ -126,6 +134,19 @@ export function createScoutDraft(deps){
   function save(event){
     event?.preventDefault?.();
     fields.error.textContent='';
+    // #2323: 직접 쓴 긴 제목은 저장 전에 제목 칸 바로 아래에서 막는다(자동 제목은 이미 80자로 잘렸다).
+    {
+      const titleError=$('scout-title-error');
+      const t=fields.title.value.trim();
+      if(t.length>80){
+        const message='순간 제목을(를) 1~80자로 적어 주세요.';
+        fields.error.textContent=message;
+        if(titleError){titleError.hidden=false;titleError.textContent=message;}
+        fields.title.focus();
+        return false;
+      }
+      if(titleError){titleError.hidden=true;titleError.textContent='';}
+    }
     const member=deps.getMember();
     if(!member?.snapshot().writable||deps.getSource?.()!=='server'){
       fields.error.textContent='내 기록을 편집할 수 있을 때 저장해 주세요.';return false;
@@ -173,9 +194,27 @@ export function createScoutDraft(deps){
       ++revision;
       deps.requestClose?.('scout-panel');
       deps.notify?.('확인한 내용으로 담았어요.');
+      // #2324: 저장 직후 바로 다듬을 수 있게 — 방금 담은 순간의 고치기 입구를 띄운다.
+      // 창이 닫힌 뒤이므로 떠 있는 안내판(#quick-saved)의 단추를 쓴다(같은 한 벌).
+      const savedEl = document.querySelector('#quick-saved');
+      const refineBtn = document.querySelector('#quick-saved-refine');
+      if (savedEl && refineBtn && result?.treeId && result?.momentId) {
+        refineBtn.hidden = false;
+        refineBtn.dataset.treeId = result.treeId;
+        refineBtn.dataset.momentId = result.momentId;
+        const textEl = document.querySelector('#quick-saved-text');
+        if (textEl) textEl.textContent = '확인한 내용으로 담았어요';
+        savedEl.hidden = false;
+        clearTimeout(savedEl._2324Timer);
+        savedEl._2324Timer = setTimeout(() => { savedEl.hidden = true; }, 20000);
+      }
       return true;
     }catch(error){
-      fields.error.textContent=error?.message||'저장하지 못했어요. 다시 확인해 주세요.';
+      const message=error?.message||'저장하지 못했어요. 다시 확인해 주세요.';
+      fields.error.textContent=message;
+      // #2323: 제목 길이 안내는 제목 칸 바로 아래에도 붙인다 — 화면 아래에만 두지 않는다.
+      const titleError=$('scout-title-error');
+      if(titleError&&/순간 제목/.test(message)){titleError.hidden=false;titleError.textContent=message;fields.title.focus();}
       return false;
     }
   }
