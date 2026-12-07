@@ -55,7 +55,7 @@ button,a{font:inherit}button{color:inherit}.app{position:relative;width:100%;hei
 .card.fitContain img{padding:7px;}
 .mediaViewer{position:absolute;inset:0;z-index:82;display:grid;place-items:center;padding:5vh 5vw;background:color-mix(in srgb,var(--lt-stage) 78%,transparent);backdrop-filter:blur(9px);opacity:0;pointer-events:none;transition:opacity .25s ease}
 .mediaViewer.open{opacity:1;pointer-events:auto}.mediaViewer:before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 45% 46%,color-mix(in srgb,var(--lt-glass) 55%,transparent),color-mix(in srgb,var(--lt-stage) 82%,transparent) 70%);pointer-events:none}
-.mediaShell{position:relative;z-index:1;width:min(1040px,92vw);height:min(720px,88dvh);border:1px solid var(--lt-line);border-radius:var(--lt-r-panel);background:var(--lt-glass-strong);color:var(--lt-pearl);box-shadow:0 40px 110px color-mix(in srgb,var(--lt-stage) 72%,transparent);display:grid;grid-template-columns:minmax(0,1.05fr) minmax(320px,.95fr);grid-template-rows:minmax(0,1fr) auto;overflow:hidden}
+.mediaShell{position:relative;z-index:1;width:min(1040px,92vw);height:min(720px,88dvh);border:1px solid var(--lt-line);border-radius:var(--lt-r-panel);background:var(--lt-glass-strong);color:var(--lt-pearl);box-shadow:0 40px 110px color-mix(in srgb,var(--lt-stage) 72%,transparent);display:grid;grid-template-columns:minmax(0,1.05fr) minmax(320px,.95fr);grid-template-rows:minmax(0,1fr) auto auto;overflow:hidden}
 .mediaVisual{position:relative;min-width:0;min-height:0;display:grid;place-items:center;background:var(--lt-glass-strong);overflow:hidden;isolation:isolate}
 .mediaVisual img{position:relative;width:100%;height:100%;max-height:none;object-fit:contain;object-position:center;display:block;padding:18px}
 .mediaVisual.lt-video-thumb > img{position:absolute;inset:0;padding:0}
@@ -95,6 +95,20 @@ button,a{font:inherit}button{color:inherit}.app{position:relative;width:100%;hei
 .media-connected-copy{min-width:0;display:grid;gap:4px}
 .media-connected-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
 .media-connected-branch{font-size:12px;color:var(--lt-rose)}
+/* #818 1단계: 자세히 창 아래 추천 칸 — 단추 줄 아래 셸 행에 둔다(겹치지 않게). */
+.media-picks-section{grid-column:1/-1;order:3;padding:10px 18px 4px;border-top:1px solid var(--lt-line);background:var(--lt-glass-strong)}
+.mediaActions{order:2}
+@media(max-width:700px){.media-picks-section{padding:10px 12px 2px}}
+.media-picks-section[hidden]{display:none}
+.media-picks-section h4{margin:0 0 8px;font-size:13px;color:var(--lt-muted)}
+.media-picks{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x mandatory}
+.media-pick-card{flex:0 0 auto;width:168px;min-height:124px;display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--lt-line);border-radius:var(--lt-r-card);background:var(--lt-stage);color:var(--lt-pearl);text-align:left;cursor:pointer;scroll-snap-align:start}
+.media-pick-card:hover,.media-pick-card:focus-visible{border-color:var(--lt-gold-line);background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+.media-pick-thumb{display:block;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:8px;background:var(--lt-stage-2)}
+.media-pick-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.media-pick-copy{display:grid;gap:2px;min-width:0}
+.media-pick-title{font-size:12px;line-height:1.35;color:var(--lt-pearl);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.media-pick-why{font-size:12px;line-height:1.35;color:var(--lt-muted)}
 .mediaActions{grid-column:1/-1;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:14px 18px;border-top:1px solid var(--lt-line);background:var(--lt-glass-strong)}
 .mediaActions button,.mediaActions a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:9px 14px;border:1px solid var(--lt-line);border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-pearl);font:600 13px/1.3 var(--lt-ui);text-decoration:none;cursor:pointer}
 .mediaActions button:hover,.mediaActions a:hover{border-color:var(--lt-gold-line);background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
@@ -111,10 +125,10 @@ button,a{font:inherit}button{color:inherit}.app{position:relative;width:100%;hei
 .mediaMemoTree{max-width:100%;font-size:14px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .localNotice{position:absolute;z-index:90;left:50%;bottom:26px;transform:translateX(-50%) translateY(12px);width:min(680px,calc(100vw - 32px));padding:14px 16px;border:1px solid rgba(255,255,255,.16);border-radius:14px;background:rgba(8,8,13,.94);box-shadow:0 18px 50px rgba(0,0,0,.48);font-size:11px;line-height:1.5;color:#c8c4ce;opacity:0;pointer-events:none;transition:.22s}.localNotice.open{opacity:1;transform:translateX(-50%) translateY(0)}.localNotice code{color:#fff;word-break:break-all}.localNotice b{color:#e9e5dd}
 .focusActions .storyDirect{border-color:rgba(216,143,156,.35)}
-@media(max-width:700px){.mediaViewer{padding:0}.mediaShell{width:100vw;max-width:none;height:100dvh;max-height:none;grid-template-columns:1fr;grid-template-rows:minmax(220px,40dvh) minmax(0,1fr) auto;border-radius:0;border:0}.mediaVisual img{padding:12px}.mediaVisual.is-vertical img{padding:0}.mediaInfo{padding:56px 18px 18px;gap:12px}.mediaInfo h3{font-size:26px}.mediaBody{font-size:14px}.mediaWhy p{font-size:13px}.mediaClose{right:10px;top:10px}.mediaActions{padding:10px 12px calc(10px + env(safe-area-inset-bottom))}.mediaMoreWrap{margin-left:0}.mediaMemo{width:min(210px,54%);max-height:82%;padding:20px}.mediaMemoLetter{font-size:60px}}
+@media(max-width:700px){.mediaViewer{padding:0}.mediaShell{width:100vw;max-width:none;height:100dvh;max-height:none;grid-template-columns:1fr;grid-template-rows:minmax(220px,40dvh) minmax(0,1fr) auto auto;border-radius:0;border:0}.mediaVisual img{padding:12px}.mediaVisual.is-vertical img{padding:0}.mediaInfo{padding:56px 18px 18px;gap:12px}.mediaInfo h3{font-size:26px}.mediaBody{font-size:14px}.mediaWhy p{font-size:13px}.mediaClose{right:10px;top:10px}.mediaActions{padding:10px 12px calc(10px + env(safe-area-inset-bottom))}.mediaMoreWrap{margin-left:0}.mediaMemo{width:min(210px,54%);max-height:82%;padding:20px}.mediaMemoLetter{font-size:60px}}
 /* #2314: 좁은 화면에서는 단추 줄을 두 줄로 나눈다 — 책은 윗줄 전체, 보드·지도·고치기는 아랫줄 같은 폭.
    네 단추가 한 줄에 다 들어가는 최소 폭(측정 484px 오른쪽 끝, 줄 안쪽 기준 520px 이상)보다 좁을 때만 나눈다. */
-@media(max-width:519px){.mediaActions{flex-wrap:wrap;align-items:stretch}.mediaActions>*{flex:1 1 0;min-width:0}.mediaActions button,.mediaActions a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mediaActions #mediaBookHome{flex-basis:100%}.mediaActions #mediaExternalHome{flex-basis:auto;flex-grow:0}.mediaActions .mediaMoreWrap{flex:0 0 auto;margin-left:auto}}
+@media(max-width:519px){.mediaActions{flex-wrap:wrap;align-items:stretch}.mediaActions>*{flex:1 1 0;min-width:0}.mediaActions button,.mediaActions a{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mediaActions #mediaBookHome{flex-basis:100%}.mediaActions #mediaExternalHome{flex-basis:auto;flex-grow:0}.mediaActions .mediaMoreWrap{flex:0 0 auto;margin-left:auto}.mediaActions #mediaExternalHome{display:none}}
 @media(prefers-reduced-motion:reduce){.mediaViewer{transition-duration:.08s}.mediaVisual.previewPlaying img{animation:none}}
 
 .branchChoice{align-items:stretch}.branchChoice button{width:min(260px,42vw);min-height:118px;padding:10px;text-align:left;border-radius:16px;overflow:hidden;display:grid;grid-template-columns:82px 1fr;gap:10px;align-items:center}.branchThumb{height:94px;border-radius:11px;overflow:hidden;background:#15151c;display:grid;place-items:center}.branchThumb img{width:100%;height:100%;display:block}.branchText small{display:block;font-size:8px;letter-spacing:.16em;color:#918b99;margin-bottom:7px}.branchText b{display:block;font-size:12px;line-height:1.25}.branchText em{display:block;font-style:normal;font-size:9px;color:#a09aa6;margin-top:7px}@media(max-width:700px){.branchChoice{width:calc(100vw - 20px);gap:6px}.branchChoice button{width:calc(50% - 3px);min-height:104px;grid-template-columns:60px 1fr;padding:7px}.branchThumb{height:78px}.branchText b{font-size:10px}}

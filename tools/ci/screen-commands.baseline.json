@@ -87,6 +87,7 @@
     ],
     "screen-home": [
       {"file":"tests/v41-2225-font-fallback.test.mjs","command":"LT_2225_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_HOME_952_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-detail-fan-picks-818.test.mjs","command":"run: node --test --test-concurrency=1","timeoutMinutes":20,"env":{"LT_FAN_PICKS_818_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-home-add-1349.test.mjs","command":"run: node --test","timeoutMinutes":20,"env":{"LT_HOME_ADD_1349_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-home-back-1289.test.mjs","command":"LT_HOME_1289_REQUIRE=1 node --test","timeoutMinutes":20,"env":{"LT_HOME_952_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-home-discover-history-1289.test.mjs","command":"node --test","timeoutMinutes":20,"env":{"LT_HOME_952_REQUIRE":"'1'"},"retry":[]},
