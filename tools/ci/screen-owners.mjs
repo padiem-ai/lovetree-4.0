@@ -244,6 +244,9 @@ export const TEST_OWNERS = {
   "tests/v41-map-fan-open.test.mjs": [
     "map"
   ],
+  "tests/v41-map-fly-2290.test.mjs": [
+    "map"
+  ],
   "tests/v41-map-open-book-518.test.mjs": [
     "map",
     "book"
@@ -258,6 +261,9 @@ export const TEST_OWNERS = {
     "home",
     "book",
     "board"
+  ],
+  "tests/v41-moment-detail-2230.test.mjs": [
+    "home"
   ],
   "tests/v41-my-news-screen-1098.test.mjs": [
     "explore/settings"

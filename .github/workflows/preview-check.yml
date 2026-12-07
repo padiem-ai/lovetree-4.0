@@ -465,7 +465,8 @@ jobs:
     name: 화면 시험 — 첫 화면
     # 2026-11-22: 호스트 실행기 대기(동시 3개 안팎)를 피해 같은 저장소 PR은 CGI 자체 실행기에서 돈다(보드 잡과 같은 식).
     runs-on: ${{ fromJSON(needs.runner_picker.outputs.screen_home || '["ubuntu-latest"]') }}
-    timeout-minutes: 12
+    # 2026-12-06: 바쁜 실행기에서 첫 시험 파일 하나만 643초가 걸려 12분 제한에 취소된 실행이 있었다(#2295).
+    timeout-minutes: 20
     needs: [screen-changes, runner_picker]
     if: ${{ !cancelled() && needs.screen-changes.result == 'success' && needs.screen-changes.outputs.changed == 'true' && (needs.screen-changes.outputs.jobs == 'all' || contains(format(',{0},', needs.screen-changes.outputs.jobs), ',screen-home,')) }}
     concurrency:
@@ -528,6 +529,13 @@ jobs:
           LT_HOME_1289_REQUIRE=1 node --test tests/v41-home-back-1289.test.mjs
           node --test tests/v41-home-discover-history-1289.test.mjs
           echo "첫 화면 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+      # #2230·#2248: 자세히 창의 이어진 순간 칸 자리, 첫 화면 머리글·↻ 다른 순간, 내 순간 고치기 저장 값 반영을 실제 화면에서 잰다.
+      - name: 순간 자세히 화면 시험(건너뜀=실패 — 이슈 2230·2248)
+        if: needs.screen-changes.outputs.changed == 'true'
+        env:
+          LT_MOMENT_DETAIL_2230_REQUIRE: '1'
+        run: node --test --test-concurrency=1 tests/v41-moment-detail-2230.test.mjs
 
       # #1349: 가운데 순간 추가를 실제 마우스와 터치로 누르고 쓰기 창·로그인 안내를 확인한다.
       - name: 가운데 순간 추가 누름 시험(건너뜀=실패 — 이슈 1349)
@@ -852,6 +860,9 @@ jobs:
         if: needs.screen-changes.outputs.changed == 'true'
         run: |
           start=$(date +%s)
+          # #2282: 화면 시험은 빌드 결과(dist)로 돈다. 앞 단계에서 아직 빌드하지 않아 매번 '빌드 결과가 없어 건너뜀'으로
+          # 여덟 시험이 빠졌다 — 이 잡의 다른 단계와 같이 없을 때만 한 번 빌드한다.
+          test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-970-cleanup-fab.test.mjs
           echo "정리 창·아래 ＋ 단추 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
@@ -1642,6 +1653,13 @@ jobs:
           start=$(date +%s)
           node --test --test-concurrency=1 tests/v41-map-theme-flow.test.mjs
           echo "지도 판 흐름 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      - name: 지도 날아가며 보기 시험 (#2290)
+        timeout-minutes: 3
+        env:
+          LT_MAP_FLY_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          node --test --test-concurrency=1 tests/v41-map-fly-2290.test.mjs
       # #996: 그래프 꼬리표 판(#842·#841) 시험을 CI에서 실제로 돌린다 — 빈 무대 수리 뒤 간헐 실패가
       # 사라졌는지 여기서 잰다. 첫 화면은 vite 번들이라 먼저 build 한다. 건너뜀=실패.
       - name: 그래프 꼬리표 판 시험(건너뜀=실패 — #842·#841·#996)

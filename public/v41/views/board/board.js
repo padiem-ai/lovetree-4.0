@@ -229,6 +229,10 @@ $('#typeGrid').onclick = e => {
 };
 
 bindBoardDetailControls();
+// #2238(대표 결정 12-06 23:06): 상세 판 여닫힘에 맞춰 카드 자리 폭을 한 번만 다시 잡는다.
+// 클래스 변화 하나에 배치 한 번 — 열기·닫기 어느 쪽이든 두 번 다시 배치하지 않는다.
+boardDetailAreaIsOpen = boardDetailPanelOpen();
+new MutationObserver(() => syncBoardDetailArea()).observe($('#detail'), { attributes: true, attributeFilter: ['class'] });
 $('#fitBtn').onclick = fitAllByUser;
 $('#resetBtn').onclick = fitAllByUser;
 // #601: '날짜순 | 내 배치' 전환 — '정렬 되돌리기'를 대체한다. 전환은 저장 자리를 지우지 않는다.

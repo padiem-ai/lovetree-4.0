@@ -254,7 +254,7 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
         const swRect = document.querySelector('.view-switch')?.getBoundingClientRect();
         const visibleSwitch = boxes.filter((b) => ['viewNet', 'viewConc', 'viewGraph'].includes(b.id));
         return {
-          vw: innerWidth, vh: innerHeight, boxes, overlaps, total: allHeroes.length, heights: [...new Set(rowControls.map((b) => Math.round(b.getBoundingClientRect().height)))],
+          vw: innerWidth, vh: innerHeight, boxes, overlaps, controls: allHeroes.map(b => b.id).sort(), heights: [...new Set(rowControls.map((b) => Math.round(b.getBoundingClientRect().height)))],
           oneLineAll: heroes.every((b) => b.scrollHeight - b.clientHeight <= 1),
           meta: meta && meta.textContent.trim(), metaTop: meta ? rect(meta).t : null,
           pickerTop: vis(picker) ? rect(picker).t : null,
@@ -292,7 +292,7 @@ test('#951 ①② 위 단추 한 줄(높이 같음·줄 수 1) + 순간 3개 작
           })()
         };
       });
-      assert.equal(m.total, 5, `${width}: 위 단추 5개(보기 3·⤢·⋯)`);
+      assert.deepEqual(m.controls, ['focusFirst', 'mapFlyBtn', 'netBgBtn', 'overviewBtn', 'viewConc', 'viewGraph', 'viewNet', 'zoomIn', 'zoomOut'], `${width}: 위 도구 줄과 더 보기의 단추 9개`);
       assert.deepEqual(m.heights, [m.heights[0]], `${width}: 위 단추 높이 모두 같음(${m.heights})`);
       assert.ok(m.oneLineAll, `${width}: 위 단추 글자 줄 수 1`);
       assert.deepEqual(m.overlaps, [], `${width}: 위 단추끼리 겹침 없음(${m.overlaps})`);
@@ -500,7 +500,8 @@ test('#951 ⑤ 서재에서 들어온 지도: ← 서재 단추 1개 + 묶음 �
           assert.ok(m.chips.every((c) => c.h <= 48), `${tag}: 단추 높이 안에 글자가 들어 있다(${JSON.stringify(m.chips.map((c) => c.h))})`);
         } else {
           assert.equal(m.controls, false, `${tag}: 넓은 화면에 큰 탐색 판은 없다`);
-          assert.ok(m.ribbon && m.ribbonBtns >= 4, `${tag}: 넓은 화면 아래 단추 줄(단추 ${m.ribbonBtns}개)`);
+          // #2241: 첫 순간 보기·−·＋는 위 도구 줄로 옮겼다 — 아래 줄은 보이는 단추(묶음·전체 맞춤)가 있을 때만 판이 남는다(빈 판 0).
+          assert.equal(m.ribbon, m.ribbonBtns > 0, `${tag}: 넓은 화면 아래 단추 줄은 단추가 있을 때만 보인다(단추 ${m.ribbonBtns}개)`);
           assert.equal(m.legend.length, 0, `${tag}: 묶음 1개 — 범례 숨김(2개부터 보임은 #951 ⑥ 시험)`);
         }
         await context.close();
@@ -700,10 +701,13 @@ test('#951 ⑥ 넓은 화면 단추 줄: 1440·2560에 큰 판 없음, 단추 44
       // 닫힘 상태: 큰 판 없음 + 단추 줄 44px 한 줄 + 범례는 묶음 수대로.
       const closed = await frame.evaluate('(' + MEASURE.toString() + ')()');
       assert.equal(closed.controls, false, `${tag}: 큰 탐색 판은 숨는다`);
-      assert.ok(closed.ribbon && closed.inViewport, `${tag}: 단추 줄이 화면 안에 보인다`);
-      assert.ok(closed.buttons.length >= 4, `${tag}: 단추 줄에 단추가 있다(${closed.buttons.length}개)`);
-      assert.ok(closed.buttons.every(b => b.h === 44), `${tag}: 넓은 화면 단추 높이 44px(${JSON.stringify(closed.buttons.map(b => b.h))})`);
-      assert.equal(closed.oneRow, true, `${tag}: 단추 한 줄(${JSON.stringify(closed.buttons.map(b => b.top))})`);
+      // #2241: 첫 순간 보기·−·＋는 위 도구 줄로 옮겼다 — 아래 줄은 묶음 단추가 있을 때만 남는다(없으면 빈 판 대신 줄째 접힌다).
+      assert.equal(!!closed.ribbon, closed.buttons.length > 0, `${tag}: 아래 단추 줄은 단추가 있을 때만 보인다(${closed.buttons.length}개)`);
+      if (closed.buttons.length) {
+        assert.ok(closed.inViewport, `${tag}: 단추 줄이 화면 안에 보인다`);
+        assert.ok(closed.buttons.every(b => b.h === 44), `${tag}: 넓은 화면 단추 높이 44px(${JSON.stringify(closed.buttons.map(b => b.h))})`);
+        assert.equal(closed.oneRow, true, `${tag}: 단추 한 줄(${JSON.stringify(closed.buttons.map(b => b.top))})`);
+      }
       assert.equal(closed.legendVisible, bundles >= 2, `${tag}: 범례는 묶음 2개부터 보인다`);
       assert.equal(closed.legendRows, bundles >= 2 ? bundles : 0, `${tag}: 범례 줄 수(묶음 ${bundles}개)`);
       assert.deepEqual(closed.overlaps, [], `${tag}: 닫힘 겹침 0`);
@@ -715,7 +719,7 @@ test('#951 ⑥ 넓은 화면 단추 줄: 1440·2560에 큰 판 없음, 단추 44
       await page.waitForTimeout(900);
       const open = await frame.evaluate('(' + MEASURE.toString() + ')()');
       assert.ok(open.detailOpen && open.detail, `${tag}: 상세 판 열림`);
-      assert.ok(open.ribbon && open.ribbon.r < open.detail.l - 8, `${tag}: 단추 줄이 판 왼쪽 밖(겹침 0)`);
+      if (open.ribbon) assert.ok(open.ribbon.r < open.detail.l - 8, `${tag}: 단추 줄이 판 왼쪽 밖(겹침 0)`);
       assert.deepEqual(open.overlaps, [], `${tag}: 열림 겹침 0`);
       // 묶음 단추: 카드+토스트가 같이 떠도 겹침 0.
       const chip = frame.locator('#mobileRibbon button[data-i]').first();
@@ -753,7 +757,7 @@ test('#951 ⑥ 넓은 화면 단추 줄: 1440·2560에 큰 판 없음, 단추 44
         const r = rib.getBoundingClientRect();
         const b = rib.querySelector('button');
         const cs = getComputedStyle(b);
-        return { left: r.left, right: r.right, bottom: r.bottom, h: b.clientHeight, fs: parseFloat(cs.fontSize), controls: getComputedStyle(document.querySelector('.controls')).display !== 'none', legend: getComputedStyle(document.querySelector('.legend')).display !== 'none' };
+        return { left: r.left, right: r.right, bottom: r.bottom, h: b.clientHeight, fs: parseFloat(cs.fontSize), controls: !!document.querySelector('.controls'), legend: getComputedStyle(document.querySelector('.legend')).display !== 'none' };
       });
       assert.equal(before.left, 8, '390: 왼쪽 8');
       assert.equal(before.right, 382, '390: 오른쪽 8(390−8)');
