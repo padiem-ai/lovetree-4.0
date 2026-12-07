@@ -21,12 +21,14 @@ async function assertScene(page, id, title, baseline) {
     const right = rightDock ? panel.getBoundingClientRect().left - 16 : bounds.x + bounds.w;
     const bottom = bounds.y + bounds.h - (rightDock ? 0 : Math.min(172, bounds.h / 2));
     const target = { x: (bounds.x + right) / 2, y: (bounds.y + bottom) / 2 };
-    return { dot: map.dots().find(dot => dot.id === id), target, scale: map.state.scale };
+    const ratio = Math.max(0, ...map.dots().map(dot => dot.tr || 0)) * 2 / window.innerWidth;
+    return { dot: map.dots().find(dot => dot.id === id), target, scale: map.state.scale, ratio };
   }, id);
   assert.ok(geometry.dot, id + ' 순간이 그려진다');
   assert.ok(Math.abs(geometry.dot.x - geometry.target.x) <= 2, id + ' 가로 도착 오차 2px 이내');
   assert.ok(Math.abs(geometry.dot.y - geometry.target.y) <= 2, id + ' 세로 도착 오차 2px 이내');
-  assert.ok(Math.abs(geometry.scale / (baseline.scale * 2.4) - 1) <= 0.02, '도착 배율 오차 2% 이내');
+  const want = page.viewportSize().width <= 600 ? 0.7 : 0.4;
+  assert.ok(Math.abs(geometry.ratio / want - 1) <= 0.03, '도착 썸네일이 화면 폭의 ' + want * 100 + '% (오차 3% 이내), 실제 ' + (geometry.ratio * 100).toFixed(1) + '%');
 }
 
 async function assertNoMediaOverlap(page, selector, overlaySelectors) {
@@ -75,11 +77,29 @@ test('#2290 날아가며 보기: 연결 순서와 카메라, 조작, 영상, 움
         assert.equal(await page.locator('#mapFlight').getAttribute('data-phase'), 'moving');
         await assertScene(page, 'm1', '첫 공연의 불빛', fit);
         await page.locator('#mapFlyThumb img').waitFor();
+        const naturalWidth = await page.locator('#mapFlyThumb img').evaluate(async img => {
+          await img.decode().catch(() => {});
+          return img.naturalWidth;
+        });
+        assert.ok(naturalWidth > 0, '도착 원 안 썸네일이 실제로 그려짐');
         assert.match(await page.locator('#mapFlyNote').textContent(), /첫 소절/);
         assert.equal(await page.locator('#mapFlyPrevious').isDisabled(), true, '첫 순간에 이전 없음');
         assert.equal(await page.locator('video, iframe').count(), 0, '지도 날아가며 보기에서 재생기 0개');
         assert.equal(requests.length, 0, '순간 보기 전 영상 요청 0건');
         await assertNoMediaOverlap(page, '#mapFlyThumb img', '#mapFlight h2, #mapFlight p, #mapFlyStep, #mapFlight button');
+        const deckOverlap = await page.evaluate(() => {
+          const deck = document.querySelector('.lt1359-info');
+          const panel = document.querySelector('#mapFlight');
+          if (!deck || !panel) return -1;
+          const style = getComputedStyle(deck);
+          if (style.visibility === 'hidden' || style.display === 'none') return 0;
+          const d = deck.getBoundingClientRect();
+          const p = panel.getBoundingClientRect();
+          const w = Math.max(0, Math.min(d.right, p.right) - Math.max(d.left, p.left));
+          const h = Math.max(0, Math.min(d.bottom, p.bottom) - Math.max(d.top, p.top));
+          return w * h;
+        });
+        assert.equal(deckOverlap, 0, '날아가는 동안 한눈에 판과 비행 판 겹침 0');
 
         await page.locator('#mapFlyPause').click();
         await page.waitForTimeout(5200);
@@ -131,6 +151,14 @@ test('#2290 날아가며 보기: 연결 순서와 카메라, 조작, 영상, 움
         await page.keyboard.press('Escape');
         await assertFit(page, fit);
         assert.equal(await launch.evaluate(el => document.activeElement === el), true, '시작 단추로 초점 복귀');
+        const deckBack = await page.evaluate(() => {
+          const deck = document.querySelector('.lt1359-info');
+          if (!deck) return false;
+          const style = getComputedStyle(deck);
+          const rect = deck.getBoundingClientRect();
+          return style.visibility !== 'hidden' && style.display !== 'none' && rect.width > 0 && rect.height > 0;
+        });
+        assert.equal(deckBack, true, '끝나면 한눈에 판이 다시 보인다');
         assert.deepEqual(desktop.errors, []);
       } finally {
         await desktop.context.close();
@@ -146,11 +174,29 @@ test('#2290 날아가며 보기: 연결 순서와 카메라, 조작, 영상, 움
         const immediate = locator => locator.evaluate(el => {
           el.click();
           const map = window.__lt;
-          return { phase: document.querySelector('#mapFlight').dataset.phase, scale: map.state.scale };
+          const ratio = Math.max(0, ...map.dots().map(dot => dot.tr || 0)) * 2 / window.innerWidth;
+          return { phase: document.querySelector('#mapFlight').dataset.phase, ratio };
         });
-        assert.deepEqual(await immediate(launch), { phase: 'scene', scale: fit.scale * 2.4 }, '움직임 줄이기는 시작 즉시 확대');
+        const now = await immediate(launch);
+        assert.equal(now.phase, 'scene', '움직임 줄이기는 시작 즉시 장면');
+        assert.ok(Math.abs(now.ratio / 0.7 - 1) <= 0.03, '움직임 줄이기도 도착 썸네일 70%');
         await assertScene(page, 'm2', '곡이 끝나고 나눈 인사', fit);
-        assert.deepEqual(await immediate(page.locator('#mapFlyNext')), { phase: 'scene', scale: fit.scale * 2.4 });
+        const clearance = await page.evaluate(() => {
+          const lt = window.__lt;
+          const panel = document.querySelector('#mapFlight').getBoundingClientRect();
+          const dots = lt.dots();
+          const top = dots.reduce((a, b) => ((b.tr || 0) > (a.tr || 0) ? b : a), dots[0]);
+          const lineBottom = Math.max(...lt.edgeSegments().flatMap(s => [s.a.y, s.b.y]));
+          return { panelTop: panel.top, panelBottom: panel.bottom, thumbBottom: top.y + top.tr,
+            lineBottom, twoThirds: (window.innerHeight * 2) / 3, vh: window.innerHeight };
+        });
+        assert.ok(clearance.panelTop >= clearance.twoThirds, '390 판이 화면 아래 1/3 안에 든다');
+        assert.ok(clearance.panelBottom <= clearance.vh, '390 판이 화면 안에 든다');
+        assert.ok(clearance.thumbBottom <= clearance.panelTop, '390 판이 도착 썸네일을 가리지 않는다');
+        assert.ok(clearance.lineBottom <= clearance.panelTop, '390 판이 이어진 선을 가리지 않는다');
+        const next = await immediate(page.locator('#mapFlyNext'));
+        assert.equal(next.phase, 'scene');
+        assert.ok(Math.abs(next.ratio / 0.7 - 1) <= 0.03, '다음 순간도 도착 썸네일 70%');
         await assertScene(page, 'm3', '다시 만난 날', fit);
         await page.locator('#mapFlyPrevious').click();
         await assertScene(page, 'm2', '곡이 끝나고 나눈 인사', fit);

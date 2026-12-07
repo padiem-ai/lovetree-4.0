@@ -1,32 +1,66 @@
 // #1611: 얕은 clone에서도 같은 화면 잡의 명령·시험·상한을 검사한다.
-// 워크플로 텍스트만 받으므로 git 저장소·원격 브랜치에 의존하지 않는다.
-const COMMAND_LINE = /(?:timeout-minutes:|--test-name-pattern|--test-skip-pattern|retry|retries|^\s*run:|node --test)/;
-const TEST_FILE = /tests\/[A-Za-z0-9_./-]+\.(?:test\.mjs|mjs|js)/g;
+// #2302: 기준은 등록 한 건당 한 줄이고, 이 도구가 같은 모양을 낸다.
+//   node tools/ci/screen-commands.mjs            기준 출력을 표준 출력에 보여 준다
+//   node tools/ci/screen-commands.mjs --write    tools/ci/screen-commands.baseline.json을 갱신한다
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { screenInvocations } from './screen-invocations.mjs';
+
+const WORKFLOW = fileURLToPath(new URL('../../.github/workflows/preview-check.yml', import.meta.url));
+const BASELINE = fileURLToPath(new URL('./screen-commands.baseline.json', import.meta.url));
+
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const byRegistration = (a, b) => byText(a.file, b.file) || byText(a.command, b.command) || a.timeoutMinutes - b.timeoutMinutes;
+
+// 등록 한 건의 모양: 파일·실행 명령·시간 제한·환경값·재시도. 환경값 키는 정렬한다.
+export function canonicalEntry({ file, command, timeoutMinutes, env, retry }) {
+  return {
+    file,
+    command,
+    timeoutMinutes,
+    env: Object.fromEntries(Object.entries(env).sort(([a], [b]) => byText(a, b))),
+    retry
+  };
+}
 
 export function screenCommandContract(workflowText, jobNames) {
   const source = String(workflowText).replace(/\r\n/g, '\n');
+  const heads = new Set([...source.matchAll(/^  ([a-z0-9-]+):\n/gm)].map(m => m[1]));
   const result = {};
   for (const job of jobNames) {
-    const head = new RegExp('^  ' + job + ':\\n', 'm').exec(source);
-    if (!head) throw new Error('화면 잡을 찾을 수 없다: ' + job);
-    const bodyStart = head.index + head[0].length;
-    const nextJob = /^  [\w-]+:\n/gm;
-    nextJob.lastIndex = bodyStart;
-    const match = nextJob.exec(source);
-    const body = source.slice(bodyStart, match?.index ?? source.length);
-    const lines = body.split('\n');
-    // #1620 자체 실행기 캐시 준비 명령은 화면 시험 명령·재시도가 아니다.
-    // 해당 준비 단계는 워크플로에 그대로 두고 별도의 존재 확인 시험으로 지킨다.
-    const runnerCache = 'run: echo "npm_config_cache=$HOME/.npm-runner-$RUNNER_NAME" >> "$GITHUB_ENV"';
-    const commandLines = lines.filter(line => COMMAND_LINE.test(line) && line.trim() !== runnerCache);
-    const testFiles = [...new Set([...body.matchAll(TEST_FILE)].map(m=>m[0]))].sort();
-    if (!testFiles.length || !commandLines.length) throw new Error('기준이 비어 있는 화면 잡: ' + job);
-    result[job] = {
-      tests: testFiles,
-      commands: commandLines,
-      timeouts: lines.filter(line => /timeout-minutes:/.test(line)),
-      retries: lines.filter(line => /retry|retries/.test(line))
-    };
+    if (!heads.has(job)) throw new Error('화면 잡을 찾을 수 없다: ' + job);
+    const entries = screenInvocations(source, [job]).map(({ job: _job, ...entry }) => canonicalEntry(entry));
+    if (!entries.length) throw new Error('기준이 비어 있는 화면 잡: ' + job);
+    result[job] = entries.sort(byRegistration);
   }
   return result;
+}
+
+export function formatScreenBaseline({ sourceRevision, previousRevision, jobs }) {
+  const names = Object.keys(jobs).sort(byText);
+  const lines = [
+    '{',
+    `  "sourceRevision": ${JSON.stringify(sourceRevision)},`,
+    `  "previousRevision": ${JSON.stringify(previousRevision)},`,
+    '  "jobs": {'
+  ];
+  names.forEach((name, i) => {
+    const entries = jobs[name];
+    lines.push(`    ${JSON.stringify(name)}: [`);
+    entries.forEach((entry, j) => {
+      lines.push(`      ${JSON.stringify(canonicalEntry(entry))}${j < entries.length - 1 ? ',' : ''}`);
+    });
+    lines.push(`    ]${i < names.length - 1 ? ',' : ''}`);
+  });
+  lines.push('  }', '}', '');
+  return lines.join('\n');
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { SELECTABLE_JOBS } = await import('./screen-changes.mjs');
+  const old = JSON.parse(readFileSync(BASELINE, 'utf8'));
+  const jobs = screenCommandContract(readFileSync(WORKFLOW, 'utf8'), SELECTABLE_JOBS);
+  const text = formatScreenBaseline({ sourceRevision: old.sourceRevision, previousRevision: old.previousRevision, jobs });
+  if (process.argv.includes('--write')) writeFileSync(BASELINE, text);
+  else process.stdout.write(text);
 }
