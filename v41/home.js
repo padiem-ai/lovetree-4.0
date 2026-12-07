@@ -75,6 +75,8 @@ const momentList=loggedIn?{
 }:null;
 if(momentList)momentList.entries=momentList.entries.filter(available);
 let homeRerollSeed='',homeRerollCount=0;
+// #2311: ↻로 고른 순간(트리·순간 id). 목록이 갱신돼도 이 순간을 유지하기 위해 기록해 둔다.
+let homeRerollMoment=null;
 const homeMomentChoice=homeMomentPick(momentList?.entries,homeMomentValue,{day:homeMomentDay,trees:momentList?.trees||[],seed:homeRerollSeed||undefined});
 if(momentList){momentList.recent=homeMomentChoice.moment;}
 const setHomePortrait=moment=>{const vertical=!!(moment&&isVerticalMoment(moment));document.getElementById('orbit')?.toggleAttribute('data-lt-home-portrait',vertical);};
@@ -431,6 +433,8 @@ const setHomeMoment=(next,{notifyParent=true}={})=>{
  if(!shellConnected)writeViewCache(localStorage,'homeMoment',homeMomentValue);
  try{if(shellConnected&&notifyParent)parent.postMessage({type:MSG.homeMoment,value:homeMomentValue},location.origin)}catch{}
  const picked=homeMomentPick(momentList?.entries,homeMomentValue,{day:homeMomentDay,trees:momentList?.trees||[],seed:homeRerollSeed||undefined});
+ // #2311: 지금 화면에 보이는 카드를 기록해 둔다 — ↻가 '화면의 순간과 다른 순간'을 고르는 기준이 된다.
+ if(momentList)momentList.recent=picked.moment;
  orbit?.recent?.set(picked.moment);
  setHomePortrait(picked.moment);
  closeRecentMenu();
@@ -452,12 +456,12 @@ const setHomeMoment=(next,{notifyParent=true}={})=>{
    head.setAttribute('aria-checked',String(homeMomentValue.mode===item.mode));head.textContent=item.label;
    if(item.mode!=='tree')head.dataset.mode=item.mode;
    if(item.disabled)head.disabled=true;
-   head.onclick=()=>{closeRecentMenu();if(item.disabled||item.mode==='tree')return;setHomeMoment({mode:item.mode,momentId:item.mode==='pin'?homeMomentValue.momentId:'',treeId:item.mode==='pin'?homeMomentValue.treeId:''});};
+   head.onclick=()=>{closeRecentMenu();if(item.disabled||item.mode==='tree')return;homeRerollMoment=null;setHomeMoment({mode:item.mode,momentId:item.mode==='pin'?homeMomentValue.momentId:'',treeId:item.mode==='pin'?homeMomentValue.treeId:''});};
    list.append(head);
    if(item.mode==='tree'){for(const tree of item.trees){
     const tb=document.createElement('button');tb.type='button';tb.className='recent-menu-sub';tb.setAttribute('role','menuitemradio');
     tb.setAttribute('aria-checked',String(homeMomentValue.mode==='tree'&&homeMomentValue.treeId===tree.id));tb.textContent=tree.label;
-    tb.onclick=()=>{closeRecentMenu();setHomeMoment({mode:'tree',treeId:tree.id});};
+    tb.onclick=()=>{closeRecentMenu();homeRerollMoment=null;setHomeMoment({mode:'tree',treeId:tree.id});};
     list.append(tb);
    }}
   }
@@ -483,8 +487,12 @@ const setHomeMoment=(next,{notifyParent=true}={})=>{
   function rerollHomeCard(){
    const entries=momentList?.entries||[];if(entries.length<2)return;
    const pickWith=seed=>homeMomentPick(entries,{mode:'random'},{day:homeMomentDay,trees:momentList?.trees||[],seed}).moment;
-   const current=homeMomentPick(entries,homeMomentValue,{day:homeMomentDay,trees:momentList?.trees||[],seed:homeRerollSeed||undefined}).moment;
-   for(let i=0;i<20;i++){homeRerollCount+=1;homeRerollSeed=`reroll-${homeRerollCount}`;const next=pickWith(homeRerollSeed);if(next&&next.id!==current?.id)break;}
+   // #2311: '지금 화면에 보이는 순간'과 다른 순간을 고른다 — 상태로 다시 계산하면 목록 갱신 뒤에 화면과 어긋난다.
+   const current=momentList?.recent;
+   let next=null;
+   for(let i=0;i<20;i++){homeRerollCount+=1;homeRerollSeed=`reroll-${homeRerollCount}`;next=pickWith(homeRerollSeed);if(next&&next.id!==current?.id)break;}
+   // #2311: 이번에 고른 순간을 기록해 둔다 — 목록이 갱신돼도 이 순간을 유지한다.
+   if(next)homeRerollMoment={treeId:next.treeId,id:next.id};
    if(homeMomentValue.mode==='random')setHomeMoment(homeMomentValue,{notifyParent:false});else setHomeMoment({mode:'random'});
   }
   shadow.addEventListener('click',event=>{
@@ -552,7 +560,11 @@ function refreshCountsFromParent(){
   const media=globalThis.LTMedia?.currentContext?.();
   youtube.auto=globalThis.LTMedia?.autoLoadMedia?.(media?.source,media?.owned)===true;
   const trees=momentListTrees(fresh),entries=momentListEntries({trees:fresh,youtube}).filter(available);
-  const picked=homeMomentPick(entries,homeMomentValue,{day:loggedIn?homeDayMoment(fresh):null,trees});
+  // #2311: ↻로 고른 순간은 목록이 갱신돼도 유지한다 — 갱신이 씨 없이 다시 고르면 고른 값이 '오늘의 무작위'로 지워진다.
+  // 고른 순간이 갱신된 목록에 없을 때만(사라졌을 때만) 다시 고른다. 하루 씨 규칙 자체는 그대로 둔다.
+  const kept=homeRerollMoment?entries.find(entry=>entry.treeId===homeRerollMoment.treeId&&entry.id===homeRerollMoment.id):null;
+  if(homeRerollMoment&&!kept)homeRerollMoment=null;
+  const picked=kept?{moment:kept}:homeMomentPick(entries,homeMomentValue,{day:loggedIn?homeDayMoment(fresh):null,trees});
   if(momentList){momentList.trees=trees;momentList.entries=entries;momentList.recent=picked.moment;}
   if(picked.moment){orbit?.recent?.set(picked.moment);setHomePortrait(picked.moment);}
   // #2248: 열린 창의 순간을 고쳤으면 창도 고친 내용으로 다시 그린다. 같은 순간이 사라졌으면 창을 닫는다.
@@ -723,7 +735,7 @@ addEventListener('message',event=>{
   // #1109: 배경 상태 반영은 다시 띄우지 않고 지금 화면의 숫자·최근 순간만 고친다.
   else if(type===MSG.treesSaved&&isShellMessage(event)){refreshCountsFromParent();}
   else if(type===MSG.homeCards){location.reload();}
-  else if(type===MSG.homeMomentSet){setHomeMoment(event.data.value);}
+  else if(type===MSG.homeMomentSet){homeRerollMoment=null;setHomeMoment(event.data.value);}
 
  // #481: 제목 보기도 궤도가 그릴 때 값을 박아 두므로(orbit의 titleMode) 바뀌면 다시 떠야 한다.
  // 날짜 표기와 같은 판정 — 지금 그린 값과 다르고, 기기 미러가 이미 그 값일 때만(다시 뜨면 새 값으로 그려진다).

@@ -55,7 +55,7 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   removeComment:(id,scope)=>call(commentPath(id,scope),{method:'DELETE'}),
   // #1098 2단계: 순간 단위 ♡·댓글(서버 #1136의 순간 경로) — 통계 읽기·♡ 켜기/끄기·댓글 읽기/쓰기.
   // #1356: 순간 보기 세 가지 범위. '이 트리만'은 공개 조건에 shareId만 더하고, '내 순간'은 로그인 전용이다.
-  publicMoments:({shareId='',owner='',scope='',exclude='',tag='',limit=12}={})=>{
+  publicMoments:({shareId='',owner='',scope='',exclude='',tag='',limit=12,orientation=''}={})=>{
    const query=new URLSearchParams();
    query.set('limit',String(limit));
    if(shareId)query.set('shareId',String(shareId));
@@ -63,12 +63,14 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
    if(scope==='follow')query.set('scope','follow');
    if(exclude)query.set('exclude',String(exclude));
    if(tag)query.set('tag',String(tag));
+   if(orientation)query.set('orientation',String(orientation));
    return call('/api/public/moments?'+query.toString());
   },
-  myMoments:({exclude='',limit=12}={})=>{
+  myMoments:({exclude='',limit=12,orientation=''}={})=>{
    const query=new URLSearchParams();
    query.set('limit',String(limit));
    if(exclude)query.set('exclude',String(exclude));
+   if(orientation)query.set('orientation',String(orientation));
    return call('/api/community/me/moments?'+query.toString());
   },
   publicShare:shareId=>call('/api/public/shares/'+encodeURIComponent(shareId)),

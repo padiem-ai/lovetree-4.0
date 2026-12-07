@@ -521,25 +521,29 @@ addEventListener('lt41-tagline-ready',()=>{if(machineState==='IDLE'&&!document.f
 window.__TRACK59__={playbackMoments:()=>allMoments(),getState:()=>({current,machineState,lensOn,recent:[...recent],detail:$('#detail').classList.contains('open'),viewer:$('#viewer').classList.contains('open'),archive:$('#archivePanel').classList.contains('open'),branch:$('#branchModal').classList.contains('open'),page:current,total:pageCount(),pageIds:pageSteps().map(x=>x.id),shape:narrow()?'phone':'wide',mobile:single(),view:single()?'single':'double',queued:!!queuedTurn,finalizeRenderMs:Math.round(lastFinalizeRenderMs*10)/10}),turnNext:()=>autoTurn('next'),turnPrev:()=>autoTurn('prev'),jump:(i,id)=>renderSpread(i,id,false),jumpToMoment:id=>renderSpread(posOfMoment(id),id,false),pageSteps,pageCount,posOfMoment,momentAtPos,currentSpread,spreadOfPos,setView:setViewChoice,showDetail,openArchive,openBranch,closeBranch,meta:metadataFor,normalizeHttpUrl,youtubeId,rejudgeOverflow:()=>markOverflowPages()};
 /* #1001 (3): 같은 트리 안 순간 변경(고치기·삭제·이전 순간 바꾸기·연결·해제)은 셸이 모델만 갱신하고
    lt41-moments-saved로 알린다 — 화면을 다시 띄우지 않고 지금 펼침면·고른 순간·열린 상세·스크롤을 그대로 다시 그린다.
-   boardSync·editTree(#997)와 같은 방식: 알림을 받아 화면이 자기 상태를 다시 그린다. 재적재 0. */
-addEventListener('message',e=>{
- if(!globalThis.LT41_isShellMessage?.(e)||(e.data?.type!==globalThis.LT41_MSG.momentsSaved&&!(e.data?.type===globalThis.LT41_MSG.treesSaved&&e.data.background)))return;
+   boardSync·editTree(#997)와 같은 방식: 알림을 받아 화면이 자기 상태를 다시 그린다. 재적재 0.
+   #2286: 담기·저장·꼬리표·이름 신호는 공용 저장소(LT41MomentStore)의 한 구독으로 받는다. 셸 원본에서
+   사영을 새로 만들고(기존 새로고침 계약 유지), 최근본·펼침면을 그 값으로 다시 계산한다. 트리 자체가
+   바뀐 신호(treesSaved·treesRenamed)는 공용 저장소 한 신호로 합쳐지므로 낡은 트리 사본을 그대로 두지 않는다. */
+function rebuildBookFromStore(change){
+ if(!globalThis.LT41MomentStore?.snapshot?.())return;
  if(typeof LTDEMO.refresh!=='function'||!LTDEMO.refresh())return;
  syncBookAddSpace();
  /* #2248: 새로 담은 순간은 착륙 여부와 상관없이 '최근 본' 목록 맨 뒤에 올려 책 목록에 바로 보이게 한다. */
  for(const m of LTDEMO.moments)if(!knownMomentIds.has(m.id)){knownMomentIds.add(m.id);recent=recent.filter(id=>id!==m.id);recent.push(m.id)}
  recent=recent.slice(-5);
- if(e.data.background)LTDEMO.refreshLibrary?.();
+ LTDEMO.refreshLibrary?.();
  const fm=LTDEMO.moments.find(m=>m.first)||LTDEMO.moments[0]||null;
  const next=fm?LT59Model.buildSpreads(LTDEMO.moments):[];
  SPREADS.length=0;for(const sp of next)SPREADS.push(sp);spreadsVersion++;
  let sel=LTDEMO.get();
- if(!LTDEMO.moments.some(m=>m.id===sel)){sel=e.data.momentId||fm?.id||'';if(sel)LTDEMO.select(sel);}
+ if(!LTDEMO.moments.some(m=>m.id===sel)){sel=change?.event?.momentId||change?.event?.data?.momentId||globalThis.LT41MomentStore?.snapshot?.()?.momentId||fm?.id||'';if(sel)LTDEMO.select(sel);}
  if(machineState!=='IDLE')return;
  // 책의 실제 상세 판은 book-extra.js가 오른쪽 페이지(.page-detail)나 옆 패널(#detailSide)에 배치한다(#detail은 닫힘).
  const detailWasOpen=!!selectedMomentId&&(!!document.querySelector('.page-detail')||($('#detailSide')&&!$('#detailSide').hidden));
  renderSpread(current,null,false);
  if(sel)document.querySelector(`[data-moment="${sel}"]`)?.classList.add('focused');
  if(detailWasOpen){if(LTDEMO.moments.some(m=>m.id===selectedMomentId))showDetail(selectedMomentId);else{const side=$('#detailSide');if(side)side.hidden=true;}}
-});
+}
+globalThis.LT41MomentStore?.subscribe?.(rebuildBookFromStore);
 

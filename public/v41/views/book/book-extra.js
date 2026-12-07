@@ -762,35 +762,33 @@ function paintTreeTitles(){
  if(document.body.dataset.treeName!==name)document.body.dataset.treeName=name;
 }
 paintTreeTitles();
-if(typeof addEventListener==='function')addEventListener('message',e=>{
- if(e.data?.type!==MSG.treesRenamed||!isShellMessage(e))return;
- const current=window.parent&&window.parent.LT41?window.parent.LT41.tree:null;
- const fresh=(Array.isArray(e.data.titles)?e.data.titles:[]).find(t=>t.id===current?.id);
- if(!fresh)return;
- LTDEMO.title=fresh.title;
- paintTreeTitles();
-});
+/* #2286: 이름 바꾸기·저장 확인은 공용 저장소 한 신호로 받는다(책 본체의 다시 그리기가 먼저 새로고침한다).
+   이름 알림은 저장 전 로컬 값이라 표지는 건드리지 않고 머리글 이름만 다시 쓴다(#984와 같다).
+   저장 확인(trees)이면 셸 원본에서 트리 목록을 다시 만들고 표지를 그 값으로 맞춘다. */
 // #984: 저장이 서버에서 확인되면 책 화면의 트리 표지(트리 메뉴·다른 트리 보기)도 바로 새 값으로 본다.
-// 저장 실패 때는 이 메시지가 오지 않는다 — 표지는 그대로이고, 셸의 저장 안내 떠가 실패를 알린다.
-if(typeof addEventListener==='function')addEventListener('message',e=>{
- if(e.data?.type!==MSG.treesSaved||!isShellMessage(e))return;
- const fresh=window.parent&&window.parent.LT41?window.parent.LT41.trees:null;
- if(!Array.isArray(fresh)||!Array.isArray(LTDEMO.library))return;
- if(e.data.background){
+// 저장 실패 때는 이 신호가 오지 않는다 — 표지는 그대로이고, 셸의 저장 안내 떠가 실패를 알린다.
+globalThis.LT41MomentStore?.subscribe?.((change)=>{
+ if(change.reason==='renamed'){
+  const current=window.parent&&window.parent.LT41?window.parent.LT41.tree:null;
+  const fresh=(Array.isArray(change.event?.titles)?change.event.titles:[]).find(t=>t.id===current?.id);
+  if(!fresh)return;
+  LTDEMO.title=fresh.title;
   paintTreeTitles();
-  if(treeMenu&&!treeMenu.hidden)openTreeMenu();
   return;
  }
- if(fresh.length!==LTDEMO.library.length){location.reload();return;}
+ if(change.reason!=='trees')return;
+ const fresh=window.parent&&window.parent.LT41?window.parent.LT41.trees:null;
+ if(!Array.isArray(fresh)||!Array.isArray(LTDEMO.library))return;
  let savedChanged=false;
  for(const t of fresh){
   const lib=LTDEMO.library.find(x=>x.id===t.id);
-  if(!lib){location.reload();return;}
+  if(!lib)continue;
   const next={title:t.title,subject:t.subject,coverMode:t.coverMode||'',coverDesign:t.coverDesign||'',coverMomentId:t.coverMomentId||'',inbox:t.inbox===true};
   if(Object.keys(next).some(k=>lib[k]!==next[k])){Object.assign(lib,next);savedChanged=true;}
  }
- if(!savedChanged)return;
+ paintTreeTitles();
  if(treeMenu&&!treeMenu.hidden)openTreeMenu();
+ if(!savedChanged)return;
  const others=orderedTrees().filter(tree=>tree.id!==currentTreeId()).slice(0,3);
  document.querySelectorAll('.other-tree[data-open-tree]').forEach(btn=>{
   const index=others.findIndex(tree=>tree.id===btn.dataset.openTree);

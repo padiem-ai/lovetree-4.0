@@ -602,3 +602,54 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
     }
   }finally{await closeAll(()=>browser?.close(),()=>closeServer(server));}
 });
+
+// #2269: 좁은 화면 회전 보기(카드 아래로 내민 공유 단추)가 아래 '최근 본 순간' 줄을 덮지 않는다.
+// 로그아웃 상태로 서재를 열고, 조작 요소끼리 겹치는 쌍이 0인지 실제 rect로 잰다.
+test('#2269 서재 회전 보기 390·360 로그아웃: 조작 요소 겹침 0, 공유 단추 44px과 최근 줄이 떨어진다', { skip: REQUIRE ? false : skip, timeout: 180000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [width, height] of [[390, 844], [360, 800]]) for (const theme of ['night', 'garden']) {
+      const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+      try {
+        await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.shelfView', 'carousel'); localStorage.setItem('lt41.theme', t); } catch {} }, theme);
+        const page = await ctx.newPage();
+        await page.goto(base + '/v41/#shelf', { waitUntil: 'load' });
+        const frame = await frameOf(page, /track32-bookshelf/);
+        assert.ok(frame, `${width}/${theme}: 서재 프레임이 열린다`);
+        await frame.waitForFunction(() => !!document.querySelector('.book-card') && !!document.querySelector('#shelfRecentRow'), null, { timeout: 20000 });
+        await page.waitForTimeout(900);
+        const row = await frame.evaluate(() => {
+          const nodes = [...document.querySelectorAll('button,a,[role="button"],input,select,textarea')]
+            .map((el) => ({ el, r: el.getBoundingClientRect(), s: getComputedStyle(el) }))
+            .filter(({ r, s }) => r.width > 2 && r.height > 2 && s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05);
+          const pairs = [];
+          for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+            const a = nodes[i], b = nodes[j];
+            if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
+            const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
+            const h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+            if (w > 0 && h > 0 && w * h > 4) pairs.push({ a: a.el.className, b: b.el.className, area: Math.round(w * h) });
+          }
+          const share = document.querySelector('.book-card.is-center .book-share-direct')?.getBoundingClientRect();
+          const recent = document.querySelector('#shelfRecent')?.getBoundingClientRect();
+          return {
+            view: document.querySelector('.shelf-viewport')?.dataset.shelfView,
+            pairs,
+            share: share ? { h: share.height, bottom: share.bottom } : null,
+            recentTop: recent ? recent.top : null,
+          };
+        });
+        assert.equal(row.view, 'carousel', `${width}/${theme}: 회전 보기`);
+        assert.ok(row.share && row.share.h >= 44, `${width}/${theme}: 공유 단추 44px 이상(${row.share && row.share.h})`);
+        assert.deepEqual(row.pairs, [], `${width}/${theme}: 조작 요소 겹침 0 ${JSON.stringify(row.pairs)}`);
+        assert.ok(row.recentTop >= row.share.bottom, `${width}/${theme}: 최근 줄이 공유 단추 아래에서 시작(${row.recentTop} vs ${row.share && row.share.bottom})`);
+      } finally { await ctx.close(); }
+    }
+  } finally {
+    await browser.close();
+    await new Promise((r) => server.close(r));
+  }
+});

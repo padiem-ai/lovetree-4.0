@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
+import { MSG } from '../public/v41/frame-messages.mjs';
 import { openShellState } from './helpers/shell-states.mjs';
 
 // #2230·#2248: 순간 자세히 창의 이어진 순간 칸 자리, 첫 화면 머리글·↻ 다른 순간, 고치기 저장 값 반영을 잰다.
@@ -46,6 +47,7 @@ async function openCardViewer(page, title) {
 
 // 이어진 순간 두 칸(앞·다음)의 자리와 크기. 칸 종류(단추·빈 칸)와 상관없이 같은 자리에 있어야 한다.
 async function slotBoxes(page) {
+  await waitViewerSettled(page);
   const list = page.frameLocator('#view').locator('#mediaConnectedHome');
   const cells = list.locator(':scope > *');
   assert.equal(await cells.count(), 2, '이어진 순간 칸은 항상 두 개여야 합니다.');
@@ -53,6 +55,33 @@ async function slotBoxes(page) {
   const next = await cells.nth(1).boundingBox();
   const kinds = [await cells.nth(0).getAttribute('class'), await cells.nth(1).getAttribute('class')];
   return { prev, next, kinds };
+}
+
+// #2308: 자세히 창은 열린 직후에도 자리를 다시 잡는다 — 창을 담는 셸의 세로 길이가 정리되며(88dvh 기준)
+// 창이 커지고 이어진 순간 칸이 통째로 내려앉는다. 이 사이에 앞 칸과 다음 칸을 따로 재면
+// 서로 다른 순간의 값을 비교하게 된다. 글꼴 적용을 기다리고, 두 칸의 자리가 0.25초 동안
+// 연속으로 같은지를 실제 화면 상태로 확인한 뒤에 재도록 한다.
+async function waitViewerSettled(page) {
+  const settled = await page.frameLocator('#view').locator('#mediaConnectedHome').evaluate(async list => {
+    await document.fonts.ready;
+    const shape = () => [...list.children].map(el => {
+      const r = el.getBoundingClientRect();
+      return `${r.y.toFixed(2)}:${r.height.toFixed(2)}:${r.width.toFixed(2)}`;
+    }).join('|');
+    let before = shape();
+    let stableAt = 0;
+    for (let i = 0; i < 150; i++) {
+      await new Promise(r => requestAnimationFrame(r));
+      await new Promise(r => requestAnimationFrame(r));
+      const now = performance.now();
+      const shapeNow = shape();
+      if (shapeNow !== before) { before = shapeNow; stableAt = 0; continue; }
+      if (!stableAt) stableAt = now;
+      if (now - stableAt >= 250) return true;
+    }
+    return false;
+  });
+  assert.ok(settled, '자세히 창의 이어진 순간 칸이 자리 잡는다');
 }
 
 function assertNear(actual, expected, label) {
@@ -193,6 +222,44 @@ test('#2230 첫 화면 머리글: 오늘의 무작위 ▾ 는 범위 창을 열�
         assert.notEqual(current, previous, `↻ 다른 순간 ${i + 1}번째는 바로 전 순간과 달라야 합니다.`);
         previous = current;
       }
+    } finally {
+      await ctx.close();
+    }
+  });
+});
+
+test('#2311 ↻ 다른 순간: 목록이 갱신돼도 고른 순간을 유지한다', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 300000
+}, async () => {
+  if (unavailable) assert.fail(unavailable);
+  await withBrowser(async (browser, base) => {
+    const tree = chainTree();
+    // 갱신 때 담길 새 순간 — 열어 둔 트리에서 도구로 만들어 같은 모양을 유지한다.
+    const grown = addMoment({ ...tree, moments: tree.moments.map(m => ({ ...m })) }, { title: '시험 새 순간', note: '', emotion: '설렘', date: '2026-11-07', url: '' }, tree.moments.at(-1).id, at(11));
+    const newMoment = grown.moments.at(-1);
+    const { ctx, page } = await openHome(browser, base, { width: 1440, tree });
+    try {
+      const frame = page.frameLocator('#view');
+      await frame.locator('.recent-card').waitFor({ state: 'visible', timeout: 15000 });
+      const cardId = () => frame.locator('.recent-card').getAttribute('data-moment-id');
+      // '마지막에 담은 순간'을 고른 뒤 ↻로 다른 순간으로 바꾼다.
+      await frame.locator('.recent-head').click();
+      await frame.locator('.recent-menu [data-mode="last"]').click();
+      await frame.locator('.recent-card .recent-meta strong', { hasText: MID }).waitFor({ state: 'visible', timeout: 15000 });
+      await frame.locator('.recent-change').click();
+      await frame.locator('.recent-menu[open]').waitFor({ state: 'detached', timeout: 3000 }).catch(() => {});
+      const pickedId = await cardId();
+      assert.ok(pickedId, '카드에 순간 id가 기록되어 있어야 합니다.');
+      assert.notEqual(pickedId, tree.moments.find(m => m.title === MID).id, '↻ 다른 순간은 보던 순간을 바꿉니다.');
+      // 목록 갱신을 강제로 일으킨다: 셸이 저장 알림을 보내는 길과 같다(새 순간이 담긴 상태로).
+      await page.evaluate(({ type, moment }) => {
+        window.LT41.trees[0].moments.push(moment);
+        document.getElementById('view').contentWindow.postMessage({ type }, location.origin);
+      }, { type: MSG.treesSaved, moment: newMoment });
+      // 갱신이 실제로 일어났는지는 숫자(내 순간 3개 → 4개)로 확인한다.
+      await frame.locator('button[aria-label="내 순간 4개 목록 열기"]').waitFor({ state: 'visible', timeout: 15000 });
+      assert.equal(await cardId(), pickedId, '목록이 갱신돼도 ↻로 고른 순간을 유지해야 합니다.');
     } finally {
       await ctx.close();
     }
