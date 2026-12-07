@@ -698,6 +698,8 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     const result = await api.get();
     if (gen !== generation || dirty || inflight) return current;
     if (!result.ok || result.revision === revision) return current;
+    // #2329: 늦게 도착한 확인 응답이 더 새 개정을 덮지 않는다 — 담기 저장이 먼저 끝난 뒤 옛 개정이 오면 표시본·세션 문서를 그대로 둔다.
+    if (Number.isSafeInteger(result.revision) && Number.isSafeInteger(revision) && result.revision < revision) return current;
     revision = result.revision; seenRevision = null;
     adoptState(result.state, result.quarantined);
     { const adopted = getState(); setAck(serialize(adopted), adopted); }

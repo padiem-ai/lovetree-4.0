@@ -546,6 +546,13 @@ jobs:
           LT_MOMENT_DETAIL_2230_REQUIRE: '1'
         run: node --test --test-concurrency=1 tests/v41-moment-detail-2230.test.mjs
 
+      # #2329: 늦게 도착한 옛 배경 확인 응답이 방금 담은 순간(개정+1)을 덮지 않는지 실제 화면에서 잰다.
+      - name: 늦은 배경 확인 가드 시험(건너뜀=실패 — 이슈 2329)
+        if: needs.screen-changes.outputs.changed == 'true'
+        env:
+          LT_STALE_SYNC_2329_REQUIRE: '1'
+        run: node --test --test-concurrency=1 tests/v41-stale-sync-2329.test.mjs
+
       # #1349: 가운데 순간 추가를 실제 마우스와 터치로 누르고 쓰기 창·로그인 안내를 확인한다.
       - name: 가운데 순간 추가 누름 시험(건너뜀=실패 — 이슈 1349)
         if: needs.screen-changes.outputs.changed == 'true'
