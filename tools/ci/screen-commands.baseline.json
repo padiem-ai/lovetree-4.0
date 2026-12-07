@@ -123,7 +123,8 @@
       {"file":"tests/v41-explore-moments-1025.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-explore-moments-orientation-2271.test.mjs","command":"LT_2271_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-explore-sort-search-1363.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]},
-      {"file":"tests/v41-explore-views-2270.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_DISCOVER_2270_REQUIRE":"'1'"},"retry":[]}
+      {"file":"tests/v41-explore-views-2270.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_DISCOVER_2270_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-visit-moments-entry-2271.test.mjs","command":"LT_VISIT_ENTRY_2271_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_MOMENTS_1025_REQUIRE":"'1'"},"retry":[]}
     ],
     "screen-shelf": [
       {"file":"tests/v41-970-shelf-date.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":12,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},

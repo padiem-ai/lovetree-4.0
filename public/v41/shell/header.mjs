@@ -157,6 +157,17 @@ function renderHeaderLayout({publicReading,tree}) {
       label.append(row);
       if(publicFollowButton?.isConnected)label.append(publicFollowNotice);
     }
+    // #2271: 방문 머리줄의 '순간으로 보기' — 그 트리의 순간만 순간 보기로 연다(#explore/moments?scope=tree&share=).
+    // 기존 순간 보기 길(주소 파라미터·applyScope)을 그대로 쓴다. 단추는 방문 줄의 단추 모양(44px)을 따른다.
+    {
+      const moments=document.createElement('a');
+      moments.className='lt-visitor-moments';
+      moments.textContent='순간으로 보기';
+      moments.setAttribute('aria-label','이 트리의 순간으로 보기');
+      const shareId=String(window.LT41?.activeShareId||publicTree.id||'').trim();
+      moments.href=shareId?('#explore/moments?scope=tree&share='+encodeURIComponent(shareId)):'#explore/moments';
+      label.append(moments);
+    }
     // #1929: 공유 주소로 연 감상 화면(#share)에도 방문 화면(#visit)과 같은 단추를 같은 자리에 둔다.
     if(window.LT41?.visitReadOnly||window.LT41?.source==='share'){
       const social=document.createElement('button');
