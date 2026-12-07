@@ -543,7 +543,12 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
             const delta={};for(const key of Object.keys(withUI))if(withUI[key]&&withFallback[key])delta[key]=Math.max(...withUI[key].map((v,n)=>Math.abs(v-withFallback[key][n])));
             return {withUI,withFallback,delta};
           });
-          const item={owner,width,theme,i,outer,inner:shape.cls,innerSources:shape.sources,flag:shape.flag,cards:shape.cards,fontStability,errors};
+          // #2283: 바깥 문서의 로고 칸(.brand)과 아래 링크 줄(.home-links)은 글꼴이 늦게 와도 폭·높이가 그대로여야 한다.
+          const outerBoxes=await page.evaluate(()=>{
+            const box=sel=>{const e=document.querySelector(sel);if(!e)return null;const r=e.getBoundingClientRect();return [Math.round(r.x*100)/100,Math.round(r.y*100)/100,Math.round(r.width*100)/100,Math.round(r.height*100)/100];};
+            return {brand:box('.app-header .brand'),links:box('.home-links')};
+          });
+          const item={owner,width,theme,i,outer,inner:shape.cls,innerSources:shape.sources,flag:shape.flag,cards:shape.cards,fontStability,outerBoxes,errors};
           if(dir&&i===0){mkdirSync(dir,{recursive:true});await page.screenshot({path:join(dir,phase+'-'+owner+'-'+width+'-'+theme+'.jpg'),type:'jpeg',quality:70});}
           if(i===0){
             // 요소 자체를 찍어 iframe의 좌표 변환과 스크롤 위치를 브라우저에 맡긴다.
@@ -590,6 +595,9 @@ test('#2017 기본 표지: 첫 그림 CLS와 같은 대상의 책 이름 구분'
       for(const key of ['search','input'])if(r.fontStability.delta[key]!=null)assert.ok(r.fontStability.delta[key]<=0.5,`${r.owner} ${r.width} ${r.theme}: 글꼴이 바뀔 때 ${key} 폭이 ${r.fontStability.delta[key]}px 움직인다 `+JSON.stringify(r.fontStability));
       if(r.pixelContrast)assert.ok(r.pixelContrast.every(c=>c.ratio!==null&&c.ratio>=4.5),JSON.stringify(r.pixelContrast));
       assert.ok(r.outer<.01&&r.inner<.01,JSON.stringify({owner:r.owner,width:r.width,theme:r.theme,i:r.i,outer:r.outer,inner:r.inner,innerSources:r.innerSources||[]}));
+      // #2283: 바깥 로고 칸은 폭 101px로 고정되고, 아래 링크 줄은 방문 서재에서도 높이 44px여야 한다(글꼴 교체 때 밀리지 않게).
+      if(r.outerBoxes?.brand)assert.equal(r.outerBoxes.brand[2],101,'로고 칸 폭 '+JSON.stringify(r.outerBoxes));
+      if(r.owner==='visit'&&r.outerBoxes?.links&&r.outerBoxes.links[2]>0)assert.equal(r.outerBoxes.links[3],44,'방문 서재 아래 링크 줄 높이 '+JSON.stringify(r.outerBoxes));
       assert.deepEqual(r.errors,[]);
     }
   }finally{await closeAll(()=>browser?.close(),()=>closeServer(server));}
