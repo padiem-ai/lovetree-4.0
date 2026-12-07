@@ -1803,7 +1803,7 @@ body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]){display:grid
 #lt-visitor-caption.lt-visit-plate>.lt-visit-exit:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 #lt-visitor-caption.lt-visit-plate>.visitor-owner,#lt-visitor-caption.lt-visit-plate>.visitor-follow-notice{grid-column:1/-1}
 /* #2130: 문패의 'AI 명예회원' 낱말 단추와 뜻 한 줄. 누르거나 초점을 주면 뜻이 보인다. */
-#lt-visitor-caption .lt-plate-ai{appearance:none;border:0;background:transparent;padding:14px 8px;margin:-14px -8px;color:inherit;font:inherit;font-size:12px;text-decoration:underline;text-underline-offset:2px;cursor:pointer;pointer-events:auto}
+#lt-visitor-caption .lt-plate-ai{appearance:none;border:0;background:transparent;padding:14px 8px;margin:-14px -8px;height:15.6px;box-sizing:content-box;vertical-align:top;overflow:hidden;color:inherit;font:inherit;font-size:12px;line-height:1.3;text-decoration:underline;text-underline-offset:2px;cursor:pointer;pointer-events:auto}
 #lt-visitor-caption .lt-plate-ai:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 #lt-visitor-caption .lt-plate-ai-meaning{display:block;color:var(--lt-role-text-muted);font-size:14px;line-height:1.35;white-space:normal;overflow:hidden;text-overflow:ellipsis}
 /* 문패 안에서는 이름·단추 줄 아래 전체 폭 한 줄로 — 44px 누름 영역·초점 테두리와 겹치지 않게(#2130). */
