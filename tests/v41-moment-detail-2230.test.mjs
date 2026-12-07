@@ -47,6 +47,7 @@ async function openCardViewer(page, title) {
 
 // 이어진 순간 두 칸(앞·다음)의 자리와 크기. 칸 종류(단추·빈 칸)와 상관없이 같은 자리에 있어야 한다.
 async function slotBoxes(page) {
+  await waitViewerSettled(page);
   const list = page.frameLocator('#view').locator('#mediaConnectedHome');
   const cells = list.locator(':scope > *');
   assert.equal(await cells.count(), 2, '이어진 순간 칸은 항상 두 개여야 합니다.');
@@ -54,6 +55,33 @@ async function slotBoxes(page) {
   const next = await cells.nth(1).boundingBox();
   const kinds = [await cells.nth(0).getAttribute('class'), await cells.nth(1).getAttribute('class')];
   return { prev, next, kinds };
+}
+
+// #2308: 자세히 창은 열린 직후에도 자리를 다시 잡는다 — 창을 담는 셸의 세로 길이가 정리되며(88dvh 기준)
+// 창이 커지고 이어진 순간 칸이 통째로 내려앉는다. 이 사이에 앞 칸과 다음 칸을 따로 재면
+// 서로 다른 순간의 값을 비교하게 된다. 글꼴 적용을 기다리고, 두 칸의 자리가 0.25초 동안
+// 연속으로 같은지를 실제 화면 상태로 확인한 뒤에 재도록 한다.
+async function waitViewerSettled(page) {
+  const settled = await page.frameLocator('#view').locator('#mediaConnectedHome').evaluate(async list => {
+    await document.fonts.ready;
+    const shape = () => [...list.children].map(el => {
+      const r = el.getBoundingClientRect();
+      return `${r.y.toFixed(2)}:${r.height.toFixed(2)}:${r.width.toFixed(2)}`;
+    }).join('|');
+    let before = shape();
+    let stableAt = 0;
+    for (let i = 0; i < 150; i++) {
+      await new Promise(r => requestAnimationFrame(r));
+      await new Promise(r => requestAnimationFrame(r));
+      const now = performance.now();
+      const shapeNow = shape();
+      if (shapeNow !== before) { before = shapeNow; stableAt = 0; continue; }
+      if (!stableAt) stableAt = now;
+      if (now - stableAt >= 250) return true;
+    }
+    return false;
+  });
+  assert.ok(settled, '자세히 창의 이어진 순간 칸이 자리 잡는다');
 }
 
 function assertNear(actual, expected, label) {
