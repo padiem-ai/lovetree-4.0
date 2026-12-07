@@ -194,14 +194,17 @@ function renderConnected(){
 function renderMoreMenu(){
  const menu=vEl('mediaMoreMenuHome'),more=vEl('mediaMoreHome'),moment=viewerMoment,tree=viewerTree();menu.replaceChildren();closeMoreMenu();
  const own=moment?.source==='mine'&&!!tree;
- const items=own?[
+ const externalView=moment?momentExternalView(moment):null;
+ const items=[
+  ...(externalView?[{label:`${externalView.label} ↗`,action:()=>{closeHomeViewer();window.open(externalView.href,'_blank','noopener,noreferrer');}}]:[]),
+  ...(own?[
   {label:'고치기',action:()=>{closeHomeViewer();parent.postMessage({type:MSG.write,mode:'edit',treeId:tree.id,momentId:moment.id},location.origin);}},
   {label:homePin?.pinned(moment)?'내리기':'첫 화면에 걸기',action:()=>{homePin?.toggle?.(moment);renderMoreMenu();}},
   {label:'공유',action:()=>{closeHomeViewer();bridge.actions.shareMoment(tree.id,moment.id);}}
  ]:[
   {label:'담기',action:()=>{closeHomeViewer();if(moment?.shareId)parent.location.hash=`#explore/moments?share=${encodeURIComponent(moment.shareId)}`;bridge.actions.community('moments');}},
   {label:'공유',action:async()=>{const url=moment?.shareId?shareUrlFor(moment.shareId,moment.view||'book'):location.origin;try{if(navigator.share)await navigator.share({title:moment?.title||'',url});else if(navigator.clipboard)await navigator.clipboard.writeText(url);else throw Error('copy unavailable');closeHomeViewer();}catch{const menu=vEl('mediaMoreMenuHome'),note=document.createElement('p');note.textContent=SHARE_COPY_FAILURE;menu.append(note);menu.hidden=false;vEl('mediaMoreHome').setAttribute('aria-expanded','true');}}}
- ];
+  ])];
  for(const item of items){const button=document.createElement('button');button.type='button';button.setAttribute('role','menuitem');button.textContent=item.label;button.onclick=item.action;menu.append(button);}
  more.setAttribute('aria-label','더 보기');
 }

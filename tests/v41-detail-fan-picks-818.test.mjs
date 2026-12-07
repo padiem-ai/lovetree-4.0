@@ -68,11 +68,36 @@ test('#818 추천 칸: 단추 줄 아래에 겹치지 않고 있으면 보이고
             return {text: (c.textContent || '').replace(/\s+/g, ' ').trim(), x: Math.round(r.x), w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right)};
           });
           const r = sec.getBoundingClientRect();
-          return {hidden: sec.hidden, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), title: sec.querySelector('h4')?.textContent || '', cards, actionsBottom: ar ? Math.round(ar.bottom) : null, picksTop: Math.round(r.top)};
+          const btn = sel => {
+            const el = viewer.querySelector(sel);
+            if (!el) return null;
+            const br = el.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return {sel, x: +br.x.toFixed(2), y: +br.y.toFixed(2), w: +br.width.toFixed(2), h: +br.height.toFixed(2), right: +br.right.toFixed(2), bottom: +br.bottom.toFixed(2), lines: range.getClientRects().length, sw: el.scrollWidth, cw: el.clientWidth};
+          };
+          return {hidden: sec.hidden, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), title: sec.querySelector('h4')?.textContent || '', cards, actionsBottom: ar ? Math.round(ar.bottom) : null, picksTop: Math.round(r.top),
+            btns: ['#mediaBookHome', '#mediaBoardHome', '#mediaNetworkHome', '#mediaEditHome', '#mediaExternalHome', '#mediaMoreHome'].map(btn)};
         }).catch(e => ({err: String(e).slice(0, 150)}));
         console.log('PICKS w=' + width + ' theme=' + theme + ' ' + JSON.stringify(info).slice(0, 600));
         assert.equal(info.hidden, false, width + 'px ' + theme + ': 추천 칸이 보여야 한다 ' + JSON.stringify(info));
         assert.ok(info.picksTop >= info.actionsBottom, width + 'px ' + theme + ': 추천 칸 위쪽 ' + info.picksTop + '이 단추 줄 아래쪽 ' + info.actionsBottom + '보다 아래에서 시작해야 겹치지 않는다');
+        // #2333 고침: 영상 순간에서도 외부 단추는 390에서 단추 줄 안에 보이지 않고 더 보기 메뉴 안에 있다.
+        // 390 아랫줄 보드·지도·고치기는 높이 44·같은 y·한 줄·말줄임 없이 #2314 값(각 약 99.33px)을 지킨다.
+        const btnOf = sel => info.btns.find(b => b && b.sel === sel);
+        if (width === 390) {
+          const lower = [btnOf('#mediaBoardHome'), btnOf('#mediaNetworkHome'), btnOf('#mediaEditHome')];
+          const first = lower[0];
+          for (const b of lower) {
+            assert.ok(Math.abs(b.h - 44) <= 1, width + 'px ' + theme + ' ' + b.sel + ' 높이가 44px여야 합니다: ' + b.h);
+            assert.ok(Math.abs(b.y - first.y) <= 1, width + 'px ' + theme + ' 아랫줄 단추 y가 같아야 합니다: ' + b.sel + ' ' + b.y + ' vs ' + first.y);
+            assert.equal(b.lines, 1, width + 'px ' + theme + ' ' + b.sel + ' 글자가 한 줄이어야 합니다: ' + b.lines + '줄');
+            assert.ok(b.sw <= b.cw + 1, width + 'px ' + theme + ' ' + b.sel + ' 글자가 말줄임 없이 들어가야 합니다: sw=' + b.sw + ' cw=' + b.cw);
+            assert.ok(b.right <= width + 1, width + 'px ' + theme + ' ' + b.sel + ' 오른쪽 끝 ' + b.right + '이 화면 폭 안이어야 합니다');
+          }
+          const ext = btnOf('#mediaExternalHome');
+          assert.ok(ext && ext.w === 0, width + 'px ' + theme + ': 영상 순간에서도 외부 단추는 390 단추 줄 안에 보이지 않아야 합니다(더 보기 메뉴에 있다): ' + JSON.stringify(ext));
+        }
         assert.equal(info.title, '다른 팬이 많이 담은 무대');
         assert.ok(info.cards.length >= 2, width + 'px ' + theme + ': 추천 카드가 두 장이어야 한다');
         assert.ok(info.cards.some(c => /팬 2명이 담았어요/.test(c.text)), width + 'px ' + theme + ': 팬 2명 숫자가 서버 값과 같아야 한다 ' + JSON.stringify(info.cards));
