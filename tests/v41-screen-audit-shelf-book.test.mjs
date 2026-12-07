@@ -609,7 +609,7 @@ test('#2269 서재 회전 보기 390·360 로그아웃: 조작 요소 겹침 0, 
         await ctx.addInitScript((t) => { try { localStorage.setItem('lt41.shelfView', 'carousel'); localStorage.setItem('lt41.theme', t); } catch {} }, theme);
         const page = await ctx.newPage();
         await page.goto(base + '/v41/#shelf', { waitUntil: 'load' });
-        const frame = page.frames().find((f) => /track32-bookshelf/.test(f.url()));
+        const frame = await frameOf(page, /track32-bookshelf/);
         assert.ok(frame, `${width}/${theme}: 서재 프레임이 열린다`);
         await frame.waitForFunction(() => !!document.querySelector('.book-card') && !!document.querySelector('#shelfRecentRow'), null, { timeout: 20000 });
         await page.waitForTimeout(900);
