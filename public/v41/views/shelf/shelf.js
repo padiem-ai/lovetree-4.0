@@ -529,63 +529,40 @@ if(typeof addEventListener==='function')addEventListener('message',e=>{
   if(picked>=0){var rail=$('#shelfRail');state.shelfIndex=picked;state.shelfOffset=shelfRowLayout(state.shelfList.length,rail?rail.clientWidth:0).offsetFor(picked,state.shelfOffset||0);relayout();}
   return;
  }
- if(e.data?.type===MSG.treesSaved){
-  // #984: 저장이 서버에서 확인되면 책장·열린 책의 표지를 바로 다시 그린다(다시 열 필요 없이).
-  // 저장 실패 때는 이 메시지가 오지 않는다 — 책장은 원래 표지를 그대로 두고, 셸의 저장 안내 떠가 실패를 알린다.
-  var freshTrees=window.parent&&window.parent.LT41?window.parent.LT41.trees:null;
-  if(!Array.isArray(freshTrees))return;
-  if(e.data.background){
-   if(!LTDEMO.refresh?.())return;
-   LTDEMO.refreshLibrary();
-   // 공개 여부는 셸 상태가 아니라 서버 공유 목록에서 읽어 책마다 붙여 둔 값(readPublicFlags)이다.
-   // 책 목록을 새로 만들면 그 값이 사라지니, 같은 책에는 그대로 옮겨 붙인다(#1916 18번).
-   var booksBefore=books;
-   books=buildShelf(shelfOrder(LTDEMO.library),palette,namer,shelfOpts);
-   books.forEach(function(book){keepPublicFlag(book,findBook(booksBefore,book.id));});
-   renderShelf();
-   var openBook=getBook(state.selectedId);if(openBook&&state.open)setCover(openBook);
-   return;
-  }
-  if(freshTrees.length!==books.length){location.reload();return;}
-  var savedChanged=false,savedOpenChanged=false;
-  for(const t of freshTrees){
-   var at=books.findIndex(function(b){return b.id===t.id;});
-   var lib=LTDEMO.library.find(function(x){return x.id===t.id;});
-   if(at<0||!lib){location.reload();return;}
-   lib.title=t.title;lib.subject=t.subject;lib.coverMode=t.coverMode||'';lib.coverDesign=t.coverDesign||'';lib.coverMomentId=t.coverMomentId||'';lib.coverScene=t.coverScene||0;lib.inbox=t.inbox===true;
-   var freshBook=keepPublicFlag(shelfBook(lib,at,palette,namer,shelfOpts),books[at]);
-   if(JSON.stringify(books[at])===JSON.stringify(freshBook))continue;
-   books[at]=freshBook;savedChanged=true;
-   if(state.selectedId===t.id)savedOpenChanged=true;
-  }
-  if(savedChanged)renderShelf();
-  if(savedOpenChanged){var savedOpenBook=getBook(state.selectedId);if(savedOpenBook)setCover(savedOpenBook);}
-  return;
- }
- if(e.data?.type===MSG.treesRenamed){
-  var fresh=window.parent&&window.parent.LT41?window.parent.LT41.trees:null;
-  if(Array.isArray(fresh)&&fresh.length!==books.length){location.reload();return;}
-  if(Array.isArray(fresh)){
-   let changed=false;
-   for(const t of fresh){
-    const book=books.find(b=>b.id===t.id);
-    if(book&&book.name!==treeTitle(t.title)){book.name=treeTitle(t.title);changed=true;}
-   }
-   if(changed)renderShelf();
-   return;
-  }
-  let changed=false;
-  for(const t of (Array.isArray(e.data.titles)?e.data.titles:[])){
-   const book=books.find(b=>b.id===t.id),name=treeTitle(t.title);
-   if(book&&book.name!==name){book.name=name;changed=true;}
-  }
-  if(changed)renderShelf();
-  return;
- }
+ // #2286: 저장(treesSaved)·이름 바꾸기(treesRenamed)·담기(momentsSaved) 알림은 아래 공용 저장소 구독 한 벌이 받는다.
  if(e.data?.type!==MSG.titleDisplay)return;
  let mirror=null;try{mirror=localStorage.getItem('lt41.titleDisplay');}catch{}
  if(shouldReloadForTitleDisplay({value:e.data.value,rendered:renderedTitleDisplay,mirror}))location.reload();
 });
+ // #2286: 공용 저장소(LT41MomentStore)의 한 신호로 서재를 통째로 다시 만든다. 셸 원본(parent.LT41)에서
+ // 읽은 지연 사영(LTDEMO.library)을 새로 만들고, 책마다 붙여 둔 공개 여부는 그대로 옮겨 붙는다(#1916 18번).
+ // 저장 실패 때는 셸이 신호를 보내지 않으므로 책장은 원래 표지를 그대로 둔다(#984와 같다).
+ function rebuildFromStore(){
+  if(!globalThis.LT41MomentStore?.snapshot?.())return;
+  if(!LTDEMO.refresh?.())return;
+  LTDEMO.refreshLibrary();
+  var booksBefore=books;
+  books=buildShelf(shelfOrder(LTDEMO.library),palette,namer,shelfOpts);
+  books.forEach(function(book){keepPublicFlag(book,findBook(booksBefore,book.id));});
+  renderShelf();
+  var openBook=getBook(state.selectedId);if(openBook&&state.open)setCover(openBook);
+ }
+ // 이름 바꾸기는 저장 전 로컬 값이라 표지는 건드리지 않는다(#984 저장 실패 때 원래 표지 유지). 이름만 다시 쓴다.
+ function renameFromStore(){
+  var fresh=globalThis.LT41MomentStore?.trees?.();
+  if(!Array.isArray(fresh))return;
+  if(fresh.length!==books.length){location.reload();return;}
+  var changed=false;
+  for(const t of fresh){
+   const book=books.find(function(b){return b.id===t.id;});
+   if(book&&book.name!==treeTitle(t.title)){book.name=treeTitle(t.title);changed=true;}
+  }
+  if(changed)renderShelf();
+ }
+ globalThis.LT41MomentStore?.subscribe?.(function(change){
+  if(change.reason==='trees'||change.reason==='moments')rebuildFromStore();
+  else if(change.reason==='renamed')renameFromStore();
+ });
 
       mountThumbFallback(document);
       ensureView();view.mount(viewCtx());

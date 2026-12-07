@@ -91,6 +91,7 @@ export const TEST_OWNERS = {
   "tests/v41-screen-audit-tabs.test.mjs": ["common"],
   "tests/v41-screen-audit-touch.test.mjs": ["common"],
   "tests/v41-share-guest-635.test.mjs": ["common"],
+  "tests/v41-shared-state-shelf-2286.test.mjs": ["shelf"],
   "tests/v41-shelf-new-tree.test.mjs": ["shelf", "shell", "board", "book"],
   "tests/v41-shell-deploy-switch.test.mjs": ["shell"],
   "tests/v41-shell-dialogs.test.mjs": ["shell", "home"],
