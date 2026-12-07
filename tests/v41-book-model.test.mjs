@@ -379,3 +379,27 @@ test('#1871 트리 목록(LTDEMO.library)은 읽을 때 만들고, refreshLibrar
   assert.notEqual(scope.LTDEMO.library, first, 'refreshLibrary 뒤에는 새로 만든다');
   assert.equal(described, 100);
 });
+
+// 책 끝 빈 장 고정: 순간 1~6개에서 쪽 수 표시와 넘길 수 있는 면 수가 같고, 마지막 면 뒤에 빈 면이 없다.
+// 두 장 보기의 쪽 수는 펼침면 수, 한 장 보기의 쪽 수는 순간 수. 홀수 순간의 마지막 오른쪽은 합성 동반 쪽 하나로만 비고, 그 뒤에 더 붙는 빈 면은 없다.
+test('책 끝: 순간 1~6개에서 펼침면 뒤에 빈 면이 붙지 않고 쪽 수가 면 수와 같다', () => {
+  const mk = (n) => Array.from({ length: n }, (_, i) => ({ id: 'm' + (i + 1), type: 'memo', title: '순간 ' + (i + 1), date: '2026-12-01', emotion: '설렘' }));
+  for (const n of [1, 2, 3, 4, 5, 6]) {
+    const spreads = M.buildSpreads(mk(n));
+    assert.equal(spreads.length, Math.ceil(n / 2), n + '개 순간은 펼침면 ' + Math.ceil(n / 2) + '장으로 끝난다');
+    assert.equal(M.pageSteps(spreads).length, n, n + '개 순간은 한 장 쪽 ' + n + '장으로 끝난다');
+    // 마지막 펼침면 뒤에는 합성 쪽 하나(홀수일 때만) 말고 빈 면이 더 붙지 않는다.
+    const last = spreads[spreads.length - 1];
+    if (n % 2 === 1) {
+      assert.equal(last.right.synthetic, true, n + '개(홀수)의 마지막 오른쪽은 동반 쪽 하나다');
+      assert.equal(last.right.kind, 'companion', n + '개(홀수)의 마지막 오른쪽은 동반 쪽이다');
+      assert.equal(spreads.length, Math.ceil(n / 2), n + '개(홀수)는 동반 쪽 뒤에 빈 면을 붙이지 않는다');
+    } else {
+      assert.equal(last.right.synthetic, undefined, n + '개(짝수)의 마지막 오른쪽은 실제 순간이다');
+      assert.equal(last.right.id, 'm' + n, n + '개(짝수)의 마지막 오른쪽은 마지막 순간이다');
+    }
+    // 두 장 보기에서 끝까지 넘기면 마지막 펼침면에 마지막 순간이 있고, 그 뒤 쪽은 없다.
+    assert.equal(M.posOfMoment(spreads, 'm' + n, false), spreads.length - 1, n + '개 순간은 마지막 펼침면에서 끝난다');
+    assert.equal(M.spreadOfPos(spreads, n - 1, true), spreads.length - 1, n + '개 순간의 마지막 쪽은 마지막 펼침면에 든다');
+  }
+});
