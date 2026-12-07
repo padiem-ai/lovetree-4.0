@@ -434,6 +434,24 @@ test('#2314 자세히 창 단추 줄: 390·768·1440에서 모든 단추의 오�
             assert.ok(b.right <= innerWidth, `${width} ${theme} ${b.sel} 오른쪽 끝(${b.right.toFixed(2)})이 화면 폭(${innerWidth}) 안에 있어야 합니다.`);
             assert.ok(b.h >= 44, `${width} ${theme} ${b.sel} 높이가 44px 이상이어야 합니다: ${b.h.toFixed(2)}`);
           }
+          if (width === 390) {
+            const lower = boxes.filter(b => b.sel !== '#mediaBookHome');
+            const first = lower[0];
+            for (const b of lower) {
+              assert.ok(Math.abs(b.h - first.h) <= 1, `${width} ${theme} 아랫줄 단추 높이가 같아야 합니다: ${b.sel} ${b.h.toFixed(2)} vs ${first.sel} ${first.h.toFixed(2)}`);
+              assert.ok(Math.abs(b.y - first.y) <= 1, `${width} ${theme} 아랫줄 단추 y가 같아야 합니다: ${b.sel} ${b.y.toFixed(2)} vs ${first.sel} ${first.y.toFixed(2)}`);
+              assert.ok(Math.abs(b.h - 44) <= 1, `${width} ${theme} ${b.sel} 높이가 44px여야 합니다: ${b.h.toFixed(2)}`);
+            }
+            for (const sel of ['#mediaBoardHome', '#mediaNetworkHome', '#mediaEditHome', '#mediaMoreHome']) {
+              const info = await frame.locator(sel).evaluate(el => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                return { lines: range.getClientRects().length, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth };
+              });
+              assert.equal(info.lines, 1, `${width} ${theme} ${sel} 글자가 한 줄이어야 합니다: ${info.lines}줄`);
+              assert.ok(info.scrollWidth <= info.clientWidth + 1, `${width} ${theme} ${sel} 글자가 말줄임 없이 들어가야 합니다: scrollWidth=${info.scrollWidth} clientWidth=${info.clientWidth}`);
+            }
+          }
           for (let i = 0; i < boxes.length; i++) {
             for (let j = i + 1; j < boxes.length; j++) {
               const a = boxes[i], c = boxes[j];
