@@ -31,6 +31,7 @@ const IDEMPOTENCY=/^[A-Za-z0-9._:-]{8,128}$/;
 const NO_STORE={'cache-control':'no-store, max-age=0',pragma:'no-cache','x-content-type-options':'nosniff'};
 // '다른 팬 보기' 응답의 개수 제한(#627 3단계) — 요청 파라미터로 늘리지 않는다.
 const TAG_MOMENT_LIMIT=30;
+const FAN_PICKS_LIMIT=12;
 // #1025 1단계 '순간' 보기 — 한 번에 내려주는 세로 순간 상한(요청으로 늘리지 않는다).
 const MOMENT_FEED_LIMIT=30;
 const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
@@ -515,6 +516,82 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    items.sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(a.shareId).localeCompare(String(b.shareId)));
    return {tag:parsed.raw,items:items.slice(0,TAG_MOMENT_LIMIT)};
   },
+  // #818 1단계: 순간 하나와 같은 노래로 묶인 다른 공개 순간의 무대(영상)를 많이 담긴 순으로 돌려준다(읽기 전용).
+  // 묶음 규칙은 단순하게 둔다 — 노래 꼬리표('노래:값')가 있으면 그 값(tagKey)으로 묶고, 없으면 제목의
+  // '가수 - 곡명' 뒤쪽을 곡명으로 본다. 같은 영상 id는 당연히 같은 무대다. 공개 트리만 세고, 같은 사람의
+  // 중복은 한 번으로 센다. 담은 사람 정보(subjectId·handle)는 응답에 넣지 않는다.
+  async fanPicks({momentId='',shareId='',videoId='',tag='',viewerSubjectId=null,limit=FAN_PICKS_LIMIT}={}){
+   const want=Number.isFinite(Number(limit))?Math.max(1,Math.min(FAN_PICKS_LIMIT,Math.floor(Number(limit)||FAN_PICKS_LIMIT))):FAN_PICKS_LIMIT;
+   const songTagOf=m=>{
+    if(!Array.isArray(m?.keywords))return '';
+    for(const raw of m.keywords){const p=parseTag(raw);if(p?.kindId==='song')return tagKey(p.value);}
+    return '';
+   };
+   const titleSongOf=m=>{
+    const t=String(m?.title||'').trim();
+    const dash=t.split(/\s*-\s*/);
+    return dash.length>1?tagKey(dash.slice(1).join(' - ')):'';
+   };
+   const keyOf=m=>songTagOf(m)||titleSongOf(m);
+   const videoOf=m=>youtubeIdFrom(m?.url||m?.externalUrl||'')||'';
+   const wantVideo=String(videoId||'').trim();
+   const wantKey=tag?tagKey(tag):'';
+   // 기준 순간을 찾는다(shareId+momentId가 있으면 그 순간, 없으면 videoId·tag로 바로 묶는다).
+   let baseKey=wantKey, baseVideo=wantVideo;
+   if((momentId||shareId)&&!wantKey&&!wantVideo){
+    const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400});
+    const docs=new Map();
+    await primeDocuments(shares,docs);
+    outer:
+    for(const share of shares){
+     if(shareId&&share.shareId!==shareId)continue;
+     let stored=docs.get(share.subjectId);
+     if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
+     if(!stored)continue;
+     let tree;
+     try{tree=projectSharedTree(stored.doc,share.treeId).tree;}catch{continue;}
+     const found=tree.moments.find(m=>m.id===momentId);
+     if(found){baseKey=keyOf(found);baseVideo=videoOf(found);break outer;}
+    }
+   }
+   if(!baseKey&&!baseVideo)return {items:[]};
+   const shares=await communityRepo.listPublicTagShares({productId,viewerSubjectId,limit:400});
+   const docs=new Map(),roles=new Map();
+   await primeDocuments(shares,docs);
+   await primeRoles(shares,roles);
+   // 영상별: 담긴 사람 수(사람만)·AI 명예회원 담긴 수·대표 순간.
+   const byVideo=new Map();
+   for(const share of shares){
+    let stored=docs.get(share.subjectId);
+    if(stored===undefined){stored=await workspaceRepo.load({productId,subjectId:share.subjectId});docs.set(share.subjectId,stored);}
+    if(!stored)continue;
+    let tree;
+    try{tree=projectSharedTree(stored.doc,share.treeId).tree;}catch{continue;}
+    if(!tree.moments.length)continue;
+    const role=admin?await listedRole(share.subjectId,roles):null;
+    if(role===ROLE_TESTER||role===ROLE_UNKNOWN)continue;
+    const aiTester=isAiTesterRole(role);
+    for(const moment of tree.moments){
+     const vid=videoOf(moment);
+     if(!vid)continue;
+     if(baseVideo&&vid===baseVideo)continue; // 기준 영상 자체는 빼지 않는다 — 아래에서 묶음 비교로 거른다.
+     const sameSong=baseKey?keyOf(moment)===baseKey:false;
+     const sameVideo=baseVideo?vid===baseVideo:false;
+     if(!sameSong&&!sameVideo)continue;
+     let rec=byVideo.get(vid);
+     if(!rec){rec={videoId:vid,owners:new Set(),aiOwners:new Set(),title:moment.title||'',url:moment.url||'',thumbnail:safePublicThumbnail(moment.mediaMetadata?.thumbnail||'')||youtubeStageThumbUrl(vid,'mqdefault')||'',date:moment.date||''};byVideo.set(vid,rec);}
+     if(aiTester)rec.aiOwners.add(share.subjectId);else rec.owners.add(share.subjectId);
+     if(!rec.title&&moment.title)rec.title=moment.title;
+     if(String(moment.date||'')>String(rec.date||''))rec.date=moment.date||'';
+    }
+   }
+   const items=[...byVideo.values()]
+    .map(r=>({videoId:r.videoId,title:r.title,url:r.url,thumbnail:r.thumbnail,date:r.date,fanCount:r.owners.size,aiCount:r.aiOwners.size}))
+    .filter(r=>r.fanCount>0||r.aiCount>0)
+    .sort((a,b)=>b.fanCount-a.fanCount||b.aiCount-a.aiCount||String(b.date||'').localeCompare(String(a.date||''))||String(a.videoId).localeCompare(String(b.videoId)))
+    .slice(0,want);
+   return {items};
+  },
   // #1025 1단계: 공개 순간 중 '세로 영상'만 무작위로 내려준다.
   // 공개 판정은 공개 읽기 경로(listPublicTagShares + projectSharedTree)를 그대로 쓰고,
   // 세로 판정도 화면과 같은 한 벌(isVerticalMoment)을 쓴다 — 서버에 규칙을 복사하지 않는다.
@@ -866,6 +943,8 @@ export function createCommunityHandler({authenticate,service,productId,rateLimit
   }
   // #627 3단계 '다른 팬 보기' — 공개 경로라 로그인 없이도 부른다. 로그인했으면 자기 트리·차단 관계를 뺀다.
   if(path==='/api/public/tag-moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.tagMoments({tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null}),headers:NO_STORE};}
+  // #818 1단계: 같은 노래의 다른 무대 추천(읽기 전용·공개만). 담은 사람 정보는 응답에 넣지 않는다.
+  if(path==='/api/public/fan-picks'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.fanPicks({momentId:String(query.get('momentId')||''),shareId:String(query.get('shareId')||''),videoId:String(query.get('videoId')||''),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,limit:query.get('limit')||FAN_PICKS_LIMIT}),headers:NO_STORE};}
   // #1025: 공개 세로 순간 무작위 조회(로그인 없이도 부른다). exclude=쉼표로 구분한 본 영상 id.
   if(path==='/api/public/moments'&&method==='GET'){const who=await principal(request,false);return {status:200,body:await service.moments({limit:query.get('limit')||MOMENT_FEED_LIMIT,exclude:String(query.get('exclude')||'').split(',').map(x=>x.trim()).filter(Boolean),tag:String(query.get('tag')||''),viewerSubjectId:who?.subjectId||null,shareId:query.get('shareId'),ownerHandle:query.get('owner'),followOnly:query.get('scope')==='follow',orientation:query.get('orientation')||'portrait'}),headers:NO_STORE};}
   if(path==='/api/community/stats'&&method==='GET'){return {status:200,body:await service.discoverTotals(),headers:{...NO_STORE,'cache-control':'public, max-age=60'}};}
