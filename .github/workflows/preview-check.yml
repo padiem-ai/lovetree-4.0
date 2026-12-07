@@ -755,6 +755,7 @@ jobs:
           LT_BOOK_584_REQUIRE=1 node --test --test-concurrency=1 tests/v41-book-youtube-lazy-1365.test.mjs
           echo "책 YouTube API 늦게 받기 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # #2227: 책 공유 단추 가운데·2장 분홍 테두리 시험(건너뜀=실패).
       - name: 책 공유 단추 가운데·2장 분홍 테두리 시험(건너뜀=실패 — 이슈 2227)
         env:
           LT_BOOK_2227_REQUIRE: '1'
@@ -763,6 +764,16 @@ jobs:
           start=$(date +%s)
           node --test --test-concurrency=1 tests/v41-book-share-2227.test.mjs
           echo "책 공유 단추·2장 테두리 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
+      # #2227: 책 쪽 아래 빈 곳 정리 — 이야기 칸·두 쪽 높이 맞춤·한마디 자리 시험(건너뜀=실패).
+      - name: 책 쪽 아래 빈 곳 정리 시험(건너뜀=실패 — 이슈 2227)
+        env:
+          LT_BOOK_BOTTOM_2227_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          LT_BOOK_BOTTOM_2227_REQUIRE=1 node --test --test-concurrency=1 tests/v41-book-page-bottom-2227.test.mjs
+          echo "책 쪽 아래 빈 곳 정리 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
 
       # #1025 1단계: 둘러보기 [순간] 보기 — 공개 세로 순간만, iframe ≤2, 10회 넘기기 중복 0, 세 폭 겹침·잘림 0.
@@ -1079,6 +1090,17 @@ jobs:
           node --test --test-concurrency=1 tests/v41-write-panel-868.test.mjs tests/v41-quick-gap.test.mjs tests/v41-shelf-new-tree.test.mjs
           echo "쓰기 창·간격·새 트리 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # B-05: 화면 간 상태 시험 연결(건너뜀=실패) — 서재가 셸 상태를 같이 보게 한다(#2286).
+      - name: 화면 간 상태 시험(건너뜀=실패 — #2286)
+        env:
+          LT_SHARED_STATE_2286_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-shared-state-shelf-2286.test.mjs
+          echo "화면 간 상태 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
         run: |
@@ -1166,6 +1188,21 @@ jobs:
           npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-explore-1918.test.mjs
           echo "둘러보기 새 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # #2235: 둘러보기 트리 카드 담긴 횟수 줄 여백 시험. 건너뜀은 실패로 본다.
+      - name: 둘러보기 트리 카드 담긴 횟수 줄 여백 시험(건너뜀=실패 — #2235)
+        env:
+          LT_CARD_PAD_2235_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          node --test --test-concurrency=1 tests/v41-explore-card-count-pad-2235.test.mjs
+          echo "둘러보기 트리 카드 여백 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      - name: 둘러보기 카드 보기·미리보기·방문 시험(건너뜀=실패 — #2270)
+        env:
+          LT_DISCOVER_2270_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          node --test --test-concurrency=1 tests/v41-explore-views-2270.test.mjs
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
         run: |
@@ -1663,6 +1700,13 @@ jobs:
           start=$(date +%s)
           node --test --test-concurrency=1 tests/v41-map-theme-flow.test.mjs
           echo "지도 판 흐름 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      - name: 지도 날아가며 보기 시험 (#2290)
+        timeout-minutes: 3
+        env:
+          LT_MAP_FLY_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          node --test --test-concurrency=1 tests/v41-map-fly-2290.test.mjs
       # #996: 그래프 꼬리표 판(#842·#841) 시험을 CI에서 실제로 돌린다 — 빈 무대 수리 뒤 간헐 실패가
       # 사라졌는지 여기서 잰다. 첫 화면은 vite 번들이라 먼저 build 한다. 건너뜀=실패.
       - name: 그래프 꼬리표 판 시험(건너뜀=실패 — #842·#841·#996)
@@ -1823,6 +1867,17 @@ jobs:
           # #952: 책의 넘침 판정·넘친 페이지 스크롤을 실제 화면에서 잰다(같은 빌드 결과를 쓴다).
           node --test --test-concurrency=1 tests/v41-book-long-note.test.mjs
           echo "책 넘침 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # #2248: 순간 담기 직후 책 목록 반영, 고치기 저장 직후 책·서버 반영. 건너뜀=실패(크롬이 준비된 이 잡에서 돈다).
+      - name: 순간 담기·고치기 즉시 반영 시험(건너뜀=실패 — #2248)
+        env:
+          LT_MOMENT_ADD_2248_REQUIRE: '1'
+          LT_MOMENT_EDIT_2248_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-moment-add-2248.test.mjs tests/v41-moment-edit-2248.test.mjs
+          echo "순간 담기·고치기 즉시 반영 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
