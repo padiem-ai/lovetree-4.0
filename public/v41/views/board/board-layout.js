@@ -364,9 +364,8 @@ function boardSafeArea() {
   }
   // #2331: 아래 안내(#board-more-hint)가 보일 때는 카드 맞춤에서 그 높이만큼 아래를 비운다.
   // 안내는 판 아래 여백 안에 머물러 겹치지 않게 하고, 숨겨지면 원래 여백으로 돌아간다.
-  // 짧은 가로 화면(스크롤 모드)은 안내가 판 아래 여백 밖에 있어 맞춤에서 빼지 않는다 — 빼면 배율이 3%까지 줄었다(844×390 실측).
   const hint = $('#board-more-hint');
-  if (hint && innerWidth >= 700 && !shortBoard() && !cinema && boardMoreHintVisible()) {
+  if (hint && innerWidth >= 700 && !cinema && boardMoreHintVisible()) {
     hint.hidden = false;
     const label = mobileBoardScroll() ? '아래에도 순간이 있어요. 스크롤해 보세요.' : '아래에도 순간이 있어요. 빈 판을 끌어 보세요.';
     if (hint.textContent !== label) hint.textContent = label;
