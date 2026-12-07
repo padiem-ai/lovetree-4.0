@@ -325,3 +325,47 @@ test('#2248 고치기: 내 순간 저장 값이 자세히 창·책·보드에 �
     }
   });
 });
+
+test('#2230 자세히 창 보드·지도로 보기: 두 단추가 그 트리·그 순간으로 열고 순간 id가 초점이다', {
+  skip: !REQUIRED ? '화면 전용 검사로 따로 실행합니다.' : false,
+  timeout: 300000
+}, async () => {
+  if (unavailable) assert.fail(unavailable);
+  await withBrowser(async (browser, base) => {
+    const tree = chainTree();
+    const midId = tree.moments.find(m => m.title === MID).id;
+    const { ctx, page } = await openHome(browser, base, { width: 1440, tree });
+    try {
+      const frame = page.frameLocator('#view');
+      await openCardViewer(page, MID);
+      const boardBtn = frame.locator('#mediaBoardHome');
+      const networkBtn = frame.locator('#mediaNetworkHome');
+      await boardBtn.waitFor({ state: 'visible', timeout: 15000 });
+      await networkBtn.waitFor({ state: 'visible', timeout: 15000 });
+      assert.equal((await boardBtn.innerText()).trim(), '보드에서 보기', '보드 단추 글자');
+      assert.equal((await networkBtn.innerText()).trim(), '지도에서 보기', '지도 단추 글자');
+      // 보드로 보기: 그 트리의 보드가 열리고 그 순간이 선택·상세 열림 상태다.
+      await boardBtn.click();
+      await page.waitForFunction(id => {
+        const doc = document.getElementById('view')?.contentDocument;
+        if (!doc) return false;
+        const sel = doc.querySelector('.card.selected');
+        return sel?.dataset?.id === id && doc.querySelector('#detail')?.classList.contains('open');
+      }, midId, { timeout: 30000 });
+      assert.equal(await page.evaluate(id => window.LT41?.momentId, midId), midId, '보드에서 고른 순간이 그 순간이어야 합니다.');
+      // 다시 첫 화면 자세히 창으로 돌아와 지도로 본다.
+      await page.evaluate(() => { location.hash = '#home'; });
+      await openCardViewer(page, MID);
+      await frame.locator('#mediaNetworkHome').waitFor({ state: 'visible', timeout: 15000 });
+      await frame.locator('#mediaNetworkHome').click();
+      await page.waitForFunction(id => {
+        const doc = document.getElementById('view')?.contentDocument;
+        if (!doc) return false;
+        return doc.querySelector('#detail')?.classList.contains('open') && (doc.body?.textContent || '').includes('시험 가운데 순간');
+      }, midId, { timeout: 30000 });
+      assert.equal(await page.evaluate(id => window.LT41?.momentId, midId), midId, '지도에서 고른 순간이 그 순간이어야 합니다.');
+    } finally {
+      await ctx.close();
+    }
+  });
+});
