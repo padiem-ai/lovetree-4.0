@@ -763,9 +763,14 @@ addEventListener('message',event=>{
 // #2286: 담기·저장·꼬리표·이름 신호는 공용 저장소(LT41MomentStore) 한 구독으로 받는다 — 공통 확인(isShellMessage)은
 // 저장소 모듈이 분기 안에서 이미 거치므로, 여기서는 그 한 신호로 숫자·최근 순간만 고친다(#1109와 같은 길).
 // ↻로 고른 순간 유지(#2311)는 refreshCountsFromParent 안의 기존 판정을 그대로 쓴다.
+// 셸이 늦은 배경 응답으로 원본을 되돌릴 수 있어(#2329), 이미 본 버전보다 뒤처진 신호는 다시 그리지 않는다.
+let seenStoreVersion=globalThis.LT41MomentStore?.version?.()??0;
 globalThis.LT41MomentStore?.subscribe?.(change=>{
  if(!globalThis.LT41MomentStore?.snapshot?.())return;
  if(change.reason!=='moments'&&change.reason!=='trees'&&change.reason!=='tags')return;
+ const version=change.version??globalThis.LT41MomentStore.version();
+ if(version<=seenStoreVersion)return;
+ seenStoreVersion=version;
  refreshCountsFromParent();
 });
 // #776 규칙: 테마는 머리줄 #theme-toggle 하나로 통일 — 첫 화면 ◐ 빠른 단추는 두지 않는다.
