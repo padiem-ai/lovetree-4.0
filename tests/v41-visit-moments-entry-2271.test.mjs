@@ -54,6 +54,7 @@ test('#2271 방문 머리줄 순간으로 보기 입구를 누르면 그 트리 
           return {w: r.width, h: r.height, right: r.right, fontSize: cs.fontSize, opacity: cs.opacity, visibility: cs.visibility, href: el.getAttribute('href')};
         });
         assert.ok(box.h >= 44, width + 'px: 입구 높이 ' + box.h + 'px는 44px 이상이어야 한다');
+        assert.ok(box.w <= width / 2, width + 'px: 입구 폭 ' + box.w + 'px는 화면 폭 절반을 넘지 않아야 한다');
         assert.ok(box.right <= width + 0.5, width + 'px: 입구 오른쪽 끝 ' + box.right + '이 화면 폭을 넘는다');
         assert.ok(box.fontSize !== '0px' && box.opacity === '1' && box.visibility === 'visible', width + 'px: 입구가 보여야 한다 ' + JSON.stringify(box));
         assert.equal(box.href, '#explore/moments?scope=tree&share=' + encodeURIComponent(world.shareId));
