@@ -704,6 +704,9 @@ html[data-lt-theme=garden] .home-links .feedback-link:hover{color:var(--lt-ink)}
  .home-links{height:44px}
  .home-links>.feedback-link{flex:0 0 auto;height:44px;min-height:44px;white-space:nowrap;box-sizing:border-box}
  /* #1761: 칸마다 폭을 다르게 고정하면 글자 사이가 벌어진다 — 내용 폭에 맞기고 gap만 맞춘다. */
+ /* #2283: 방문 서재에서는 아래 링크 줄이 처음엔 글꼴 없이 그려졌다가 글꼴이 오면 높이가 바뀌어 밀렸다 — 방문 서재에서도 44px로 고정한다. */
+ html[data-lt-visit-shelf-entry] .home-links{height:44px}
+ html[data-lt-visit-shelf-entry] .home-links>.feedback-link{flex:0 0 auto;height:44px;min-height:44px;white-space:nowrap;box-sizing:border-box}
 }
 /* #1026: font swap에도 네 하단 링크가 2×2 고정 칸을 떠나지 않도록 배치한다. */
 @media(min-width:521px) and (max-width:650px), (min-width:521px) and (max-width:900px) and (max-height:520px){
@@ -1476,8 +1479,10 @@ body.lt-book-lightbox-open #lt-visitor-caption{visibility:hidden}
  .app-header .tree-frame .tree-views>button[data-view="track59-sketchbook.html"]{width:44px}
 }
 /* #1443: 휴대폰 정원에서도 글꼴이 늦게 와도 로고 칸은 같은 폭을 쓴다. */
+/* #2283: 밤에서도 같은 칸 폭을 쓴다 — 글꼴이 늦게 오면 로고 폭만큼 탐색 줄이 밀렸다. */
 @media(max-width:780px){
  html[data-lt-theme=garden] .app-header .brand{flex:0 0 101px;width:101px}
+ html:not([data-lt-theme=garden]) .app-header .brand{flex:0 0 101px;width:101px}
 }
 /* 새 정리 보기만 적용한다. */
 #cleanup-panel[data-cleanup-cards]{width:min(1120px,96vw);max-width:none}
@@ -1842,6 +1847,12 @@ dialog[data-lt-panel=card][data-lt-news-overlay]::backdrop{background:var(--lt-d
 /* #1323: 공개 방문의 서재·트리·보드·책·지도 공통 담기 입구 */
 .visit-tree-save-actions[hidden]{display:none}
 .visit-tree-save-actions{display:flex;align-items:center;gap:4px;position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));padding:5px;border-radius:12px;background:var(--lt-bg,#17151c);box-shadow:0 4px 16px #0008;z-index:55}
+/* #2283: 방문 담기 막대가 늦게 보일 때 아래 안전 여백(--lt-safe-bottom)이 늘어나 iframe 아래가 밀렸다.
+   막대 높이(단추 44 + 안쪽 여백 10 = 54, 아래 여백 18 포함 72)를 처음부터 예약한다.
+   셸의 stage-insets가 같은 값을 인라인으로 계속 써서 첫 그림부터 같은 자리가 유지된다. */
+html[data-lt-visit-shelf-entry]{--lt-safe-bottom:72px}
+@media(max-width:780px){html[data-lt-visit-shelf-entry]{--lt-safe-bottom:64px}}
+@media(max-width:780px){html[data-lt-visit-shelf-entry] .visit-tree-save-actions{box-sizing:border-box}}
 .visit-tree-save-button{min-height:44px;padding:7px 10px;border:1px solid var(--lt-gold,#a77b42);border-radius:8px;color:inherit;background:transparent;font-size:12px;white-space:nowrap;cursor:pointer}
 /* #2242: 담기 막대 단추는 글꼴이 늦게 도착하면 글꼴 폭이 달라져 막대가 다시 잡혔다(관측 189.5→181.1).
    글꼴과 상관없이 같은 자리를 잡게 너비를 고정한다(한 줄·높이 44 유지). 두 버튼은 방문 담기 막대의
