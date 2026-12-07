@@ -1079,6 +1079,17 @@ jobs:
           node --test --test-concurrency=1 tests/v41-write-panel-868.test.mjs tests/v41-quick-gap.test.mjs tests/v41-shelf-new-tree.test.mjs
           echo "쓰기 창·간격·새 트리 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
+      # B-05: 화면 간 상태 시험 연결(건너뜀=실패) — 서재가 셸 상태를 같이 보게 한다(#2286).
+      - name: 화면 간 상태 시험(건너뜀=실패 — #2286)
+        env:
+          LT_SHARED_STATE_2286_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-shared-state-shelf-2286.test.mjs
+          echo "화면 간 상태 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
         run: |
@@ -1835,6 +1846,17 @@ jobs:
           # #952: 책의 넘침 판정·넘친 페이지 스크롤을 실제 화면에서 잰다(같은 빌드 결과를 쓴다).
           node --test --test-concurrency=1 tests/v41-book-long-note.test.mjs
           echo "책 넘침 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
+      # #2248: 순간 담기 직후 책 목록 반영, 고치기 저장 직후 책·서버 반영. 건너뜀=실패(크롬이 준비된 이 잡에서 돈다).
+      - name: 순간 담기·고치기 즉시 반영 시험(건너뜀=실패 — #2248)
+        env:
+          LT_MOMENT_ADD_2248_REQUIRE: '1'
+          LT_MOMENT_EDIT_2248_REQUIRE: '1'
+        if: needs.screen-changes.outputs.changed == 'true'
+        run: |
+          start=$(date +%s)
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-moment-add-2248.test.mjs tests/v41-moment-edit-2248.test.mjs
+          echo "순간 담기·고치기 즉시 반영 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 화면 변경 없으면 건너뜀을 남긴다
         if: ${{ !cancelled() }}
