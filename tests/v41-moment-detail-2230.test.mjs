@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { serve } from './helpers/screen-audit.mjs';
 import { createTree, addMoment } from '../public/v41/domain.mjs';
-import { MSG } from '../public/v41/frame-messages.mjs';
 import { openShellState } from './helpers/shell-states.mjs';
 
 // #2230·#2248: 순간 자세히 창의 이어진 순간 칸 자리, 첫 화면 머리글·↻ 다른 순간, 고치기 저장 값 반영을 잰다.
@@ -32,8 +31,8 @@ function chainTree({ long = false, video = false } = {}) {
   return { ...tree, inbox: false, createdAt: at(1), updatedAt: at(9), moments: tree.moments.map(m => ({ ...m, links: m.links || [] })) };
 }
 
-async function openHome(browser, base, { width = 1440, tree, theme = 'night' } = {}) {
-  return openShellState(browser, base, { kind: 'member', screen: 'home', width, height: width === 390 ? 844 : 900, theme, tree });
+async function openHome(browser, base, { width = 1440, tree, theme = 'night', prefs } = {}) {
+  return openShellState(browser, base, { kind: 'member', screen: 'home', width, height: width === 390 ? 844 : 900, theme, tree, prefs });
 }
 
 // 첫 화면 카드를 눌러 자세히 창을 연다. 제목이 창에 보일 때까지 기다린다.
@@ -235,11 +234,28 @@ test('#2311 ↻ 다른 순간: 목록이 갱신돼도 고른 순간을 유지한
   if (unavailable) assert.fail(unavailable);
   await withBrowser(async (browser, base) => {
     const tree = chainTree();
-    // 갱신 때 담길 새 순간 — 열어 둔 트리에서 도구로 만들어 같은 모양을 유지한다.
-    const grown = addMoment({ ...tree, moments: tree.moments.map(m => ({ ...m })) }, { title: '시험 새 순간', note: '', emotion: '설렘', date: '2026-11-07', url: '' }, tree.moments.at(-1).id, at(11));
-    const newMoment = grown.moments.at(-1);
-    const { ctx, page } = await openHome(browser, base, { width: 1440, tree });
+    const prefs = { theme: 'night', boardTheme: 'night', homeMoment: { mode: 'last' } };
+    const { ctx, page } = await openHome(browser, base, { width: 1440, tree, prefs });
     try {
+      const addedUrl = 'https://example.test/2311-added.jpg';
+      let state = { version: 1, trees: [tree], prefs };
+      let revision = 1;
+      await ctx.route(addedUrl, route => route.abort());
+      await ctx.route('**/api/workspace**', route => {
+        const request = route.request(), url = new URL(request.url());
+        if (url.origin !== base || url.pathname !== '/api/workspace') return route.fallback();
+        const member = { subject: 'shell-states-member', writeSubjectBound: true, savedAt: at(11) };
+        if (request.method() === 'GET') {
+          const body = url.searchParams.get('view') === 'summary' ? { summary: true } : { state };
+          return route.fulfill({ status: 200, json: { ...member, revision, ...body } });
+        }
+        const body = request.postDataJSON();
+        if (request.method() !== 'PUT' || body.expectedRevision !== revision) {
+          return route.fulfill({ status: 409, json: { error: { code: 'revision_conflict', currentRevision: revision } } });
+        }
+        state = body.state;
+        return route.fulfill({ status: 200, json: { ...member, revision: ++revision } });
+      });
       const frame = page.frameLocator('#view');
       await frame.locator('.recent-card').waitFor({ state: 'visible', timeout: 15000 });
       const cardId = () => frame.locator('.recent-card').getAttribute('data-moment-id');
@@ -252,11 +268,21 @@ test('#2311 ↻ 다른 순간: 목록이 갱신돼도 고른 순간을 유지한
       const pickedId = await cardId();
       assert.ok(pickedId, '카드에 순간 id가 기록되어 있어야 합니다.');
       assert.notEqual(pickedId, tree.moments.find(m => m.title === MID).id, '↻ 다른 순간은 보던 순간을 바꿉니다.');
-      // 목록 갱신을 강제로 일으킨다: 셸이 저장 알림을 보내는 길과 같다(새 순간이 담긴 상태로).
-      await page.evaluate(({ type, moment }) => {
-        window.LT41.trees[0].moments.push(moment);
-        document.getElementById('view').contentWindow.postMessage({ type }, location.origin);
-      }, { type: MSG.treesSaved, moment: newMoment });
+      // 표시본을 직접 바꾸지 않고 셸의 실제 쉬운 추가로 목록을 갱신한다.
+      // ↻가 카드 설정을 계정에 저장한다. 그 설정이 반영되고 단추가 다시 추가를 열 때만 누른다.
+      await page.waitForFunction(() => window.LT41?.prefs?.homeMoment?.mode === 'random' &&
+        document.getElementById('write-menu')?.textContent.trim() === '＋ 순간 추가', null, { timeout: 15000 });
+      await page.locator('#write-menu').click({ timeout: 15000 });
+      await page.locator('#write-panel[open]').waitFor({ state: 'visible', timeout: 15000 });
+      await page.locator('#quick-url').fill(addedUrl, { timeout: 15000 });
+      await Promise.all([
+        page.waitForResponse(response => {
+          const request = response.request();
+          return response.ok() && new URL(response.url()).pathname === '/api/workspace' && request.method() === 'PUT' &&
+            request.postDataJSON()?.state?.trees?.some(t => t.id === tree.id && t.moments.some(m => m.url === addedUrl));
+        }, { timeout: 15000 }),
+        page.locator('#quick-submit').click({ timeout: 15000 }),
+      ]);
       // 갱신이 실제로 일어났는지는 숫자(내 순간 3개 → 4개)로 확인한다.
       await frame.locator('button[aria-label="내 순간 4개 목록 열기"]').waitFor({ state: 'visible', timeout: 15000 });
       assert.equal(await cardId(), pickedId, '목록이 갱신돼도 ↻로 고른 순간을 유지해야 합니다.');
