@@ -1,8 +1,9 @@
 // 지도 그림과 같은 좌표로 순간 사이를 이동한다. 장면이 정지하면 그리기 고리도 쉰다.
 function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, prepare, scheduleDraw, autoTitleOf, openViewer }) {
   const dwellMs = 5000;
-  const moveMs = 720;
+  const moveMs = 820;
   const zoom = 2.4;
+  const maxZoom = 6;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const panel = $('mapFlight');
   const launch = $('mapFlyBtn');
@@ -44,15 +45,18 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
   }
 
   function measure(flight) {
-    const { BOX: box, vh } = readBounds();
+    const { BOX: box, vh, vw } = readBounds();
     const side = box.w >= 550;
+    // 도착한 순간의 썸네일 지름: 1440(옆 판)은 화면 폭의 40%, 390(아래 판)은 70%.
+    flight.thumb = Math.round(vw * (side ? 0.4 : 0.7));
     const width = Math.min(side ? 312 : 420, box.w);
     panel.classList.toggle('map-flight-side', side);
     panel.style.setProperty('--fly-width', width + 'px');
     panel.style.setProperty('--fly-left', (side ? box.x + box.w - width : box.x + (box.w - width) / 2) + 'px');
     panel.style.setProperty('--fly-middle', (box.y + box.h / 2) + 'px');
-    panel.style.setProperty('--fly-bottom', (vh - box.y - box.h) + 'px');
-    panel.style.setProperty('--fly-height', box.h + 'px');
+    // 아래 판은 화면 아래에 닿는다. 아래 1/3 안에 다 들어가도록 높이도 화면 1/3으로 막는다.
+    panel.style.setProperty('--fly-bottom', (side ? vh - box.y - box.h : 0) + 'px');
+    panel.style.setProperty('--fly-height', (side ? box.h : Math.min(box.h, vh / 3)) + 'px');
     flight.focus = {
       x: box.x + (box.w - (side ? width + 16 : 0)) / 2,
       y: box.y + (box.h - (side ? 0 : Math.min(172, box.h / 2))) / 2
@@ -104,6 +108,8 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     state.flight = null;
     panel.hidden = true;
     launch.setAttribute('aria-expanded', 'false');
+    // 날아가며 보기가 끝나면 '내 트리 한눈에' 판을 되돌린다.
+    document.querySelector('.app')?.classList.remove('lt-flight-on');
     Object.assign(state, fitTransform());
     if (restore) restoreFocus();
     scheduleDraw();
@@ -115,6 +121,31 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
       flight.deadline = performance.now() + flight.wait;
       timer = setTimeout(() => step(1), flight.wait);
     }
+  }
+
+  // 이어진 순간과의 가장 가까운 거리를 기준으로, 도착 썸네일 바깥으로 선이 나오도록 배율을 정한다.
+  function linkedOf(node) {
+    return edges
+      .filter(e => e.a === node.id || e.b === node.id)
+      .map(e => byId[e.a === node.id ? e.b : e.a])
+      .filter(o => o && o !== node);
+  }
+
+  function arrivalScale(flight, node, fit) {
+    const scale = fit.scale * zoom;
+    const gaps = linkedOf(node).map(o => Math.hypot(o.x - node.x, o.y - node.y)).filter(d => d > 0);
+    if (!flight.thumb || !gaps.length) return scale;
+    const need = (flight.thumb / 2 + 28) / Math.min(...gaps);
+    return Math.min(fit.scale * maxZoom, Math.max(scale, need));
+  }
+
+  // 출발 배율에서 살짝 멀어졌다(출발 배율의 0.6배 근처) 도착 배율로 다가간다. 로그 곡선이라 끊김이 없다.
+  function legScale(leg, t) {
+    const a = Math.log(leg.from.scale);
+    const c = Math.log(leg.to.scale);
+    const b = (3 * a - c) / 2 + 2 * Math.log(0.6);
+    const u = 1 - t;
+    return Math.exp(u * u * a + 2 * u * t * b + t * t * c);
   }
 
   function arrive(flight) {
@@ -140,7 +171,7 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     const progress = reduced.matches ? 1 : Math.min(1, leg.elapsed / leg.duration);
     // 끝마다 속도를 줄이며 같은 화면 좌표에 선과 카메라 중심을 둔다.
     const t = progress * progress * (3 - 2 * progress);
-    const scale = lerp(leg.from.scale, leg.to.scale, t);
+    const scale = legScale(leg, t);
     if (leg.edge) {
       const a = byId[leg.edge.a];
       const b = byId[leg.edge.b];
@@ -163,10 +194,11 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
   function move(flight, node, edge, duration = moveMs) {
     const { x, y } = flight.focus;
     const fit = fitTransform();
-    const scale = fit.scale * zoom;
     flight.leg = {
       from: { x: (x - state.tx) / state.scale, y: (y - state.ty) / state.scale, scale: state.scale },
-      to: node ? { x: node.x, y: node.y, scale } : {
+      // 이동 중 이름표는 도착할 순간과 바로 이어진 순간만 쓴다(도착 뒤 전체 복귀).
+      keep: node ? new Set([node.id, ...linkedOf(node).map(o => o.id)]) : null,
+      to: node ? { x: node.x, y: node.y, scale: arrivalScale(flight, node, fit) } : {
         x: (x - fit.tx) / fit.scale, y: (y - fit.ty) / fit.scale, scale: fit.scale
       },
       edge,
@@ -239,6 +271,8 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
     const menu = launch.closest('.lt-toolbar-menu');
     if (menu) menu.hidden = true;
     prepare();
+    // 날아가는 동안 '내 트리 한눈에' 판을 숨겨 비행 판과 겹치지 않게 한다.
+    document.querySelector('.app')?.classList.add('lt-flight-on');
     const flight = state.flight = { order, index: -1, paused: false, returning: false };
     measure(flight);
     panel.hidden = false;
@@ -259,7 +293,7 @@ function createLT56Flight({ $, state, byId, edges, readBounds, fitTransform, pre
       move(flight, flight.returning ? null : node, null, Math.max(1, duration - elapsed));
       if (flight.leg) flight.leg.hold = hold;
     } else {
-      const scale = fitTransform().scale * zoom;
+      const scale = arrivalScale(flight, node, fitTransform());
       Object.assign(state, { scale, tx: flight.focus.x - node.x * scale, ty: flight.focus.y - node.y * scale });
     }
     return true;
