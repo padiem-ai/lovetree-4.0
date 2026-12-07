@@ -28,6 +28,8 @@
   .lt1359-info button{display:block;width:100%;min-height:44px;text-align:left;padding:8px;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-card);background:var(--lt-role-idle-bg);color:var(--lt-role-text-strong);pointer-events:auto;overflow-wrap:anywhere}
   .lt1359-info button:focus-visible{outline:2px solid var(--lt-role-hover-border);outline-offset:2px}
   .app:has(.detail.open) .lt1359-info{visibility:hidden}
+  /* 날아가며 보기 중에는 비행 판이 '내 트리 한눈에' 판과 겹치지 않게 숨긴다. */
+  .app.lt-flight-on .lt1359-info{visibility:hidden}
 }
 
 @media (min-width:1200px) {

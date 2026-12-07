@@ -107,3 +107,53 @@
    키보드로 접근한 경우 초점 표시는 계속 유지한다. */
 #community-panel:focus{outline:none}
 #community-panel:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
+
+
+/* #2270: 보는 사람의 카드 보기. 검색과 순간 보기에서는 접고, 좁은 범위 메뉴 안에서는 선택 목록을 쓴다. */
+#community-panel .community-discover-picker{display:flex;flex:0 0 auto;align-items:center;gap:8px;min-width:0}
+#community-panel .community-discover-view-heading{color:var(--lt-role-text-strong);white-space:nowrap;font-size:13px}
+#community-panel .community-top-row:is(.is-moments,.is-searching) .community-discover-picker{display:none}
+#community-panel .community-discover-view-buttons{display:inline-flex;align-items:center;gap:0;height:48px;padding:0;border:1px solid var(--lt-role-line);border-radius:var(--lt-r-pill)}
+#community-panel .community-discover-view-button{box-sizing:border-box;width:54px;height:44px;padding:0;border:0;border-radius:var(--lt-r-pill);background:transparent;color:var(--lt-role-text-strong);font:inherit;font-size:14px;cursor:pointer}
+#community-panel .community-discover-view-button[aria-pressed=true]{background:var(--lt-role-accent-bg);color:var(--lt-role-accent-ink);font-weight:600}
+#community-panel .community-discover-view-button:not([aria-pressed=true]):hover{background:var(--lt-role-hover-bg);color:var(--lt-role-hover-ink)}
+#community-panel .community-discover-view-button:focus-visible,#community-panel .community-discover-view-select:focus-visible{outline:2px solid var(--lt-gold);outline-offset:-2px}
+#community-panel .community-discover-view-compact,#community-panel .community-discover-view-label{display:none}
+@media(max-width:780px){
+ #community-panel :is(.community-discover-view-heading,.community-discover-view-buttons){display:none}
+ #community-panel .community-discover-view-compact{display:block}
+ #community-panel .community-discover-view-select{box-sizing:border-box;width:62px;min-height:44px;padding:0 5px;border:1px solid var(--lt-role-idle-border);border-radius:var(--lt-r-pill);background:var(--lt-role-idle-bg);color:var(--lt-role-idle-ink);font:inherit;font-size:13px;cursor:pointer}
+ #community-panel .community-tree-scope-options .community-discover-view-compact{display:grid;gap:4px;padding:4px 6px;color:var(--lt-role-text-strong);font-size:13px}
+ #community-panel .community-tree-scope-options .community-discover-view-label{display:block}
+ #community-panel .community-tree-scope-options .community-discover-view-select{width:100%;padding-inline:9px}
+}
+
+/* #2270: 기존 표지와 같은 크기의 칸을 먼저 잡고, 영상과 글은 각자 자리를 쓴다. */
+#community-panel .community-discover-preview{box-sizing:border-box;display:grid;min-width:0;min-height:0;width:100%;aspect-ratio:.95;overflow:hidden;gap:8px;padding:10px;background:var(--lt-stage);color:var(--lt-role-text-strong)}
+#community-panel .community-discover-preview[data-preview-view=shelf]{grid-template-columns:repeat(4,minmax(0,1fr));align-items:center}
+#community-panel .community-discover-preview[data-preview-view=board]{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))}
+#community-panel .community-mini-book{display:grid;min-width:0;overflow:hidden;border:1px solid var(--lt-line-paper);border-inline-start:4px solid var(--lt-role-accent-bg);border-radius:4px;background:var(--lt-paper);color:var(--lt-ink)}
+#community-panel .community-mini-cover{position:relative;display:block;min-height:0;overflow:hidden;background:color-mix(in srgb,var(--lt-role-accent-bg) 20%,var(--lt-stage-2))}
+#community-panel .community-mini-image{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center}
+#community-panel .community-mini-image[hidden]{display:none}
+#community-panel .community-mini-book .community-mini-cover{aspect-ratio:.72}
+#community-panel .community-mini-book-title{min-width:0;padding:4px 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;line-height:1.3}
+#community-panel .community-mini-moment{display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;min-height:0;overflow:hidden;border:1px solid var(--lt-line-paper);border-radius:6px;background:var(--lt-paper);color:var(--lt-ink)}
+#community-panel .community-mini-moment:not(:has(.community-mini-cover)){grid-template-rows:auto;align-content:center}
+#community-panel .community-mini-moment-words{display:grid;gap:2px;min-width:0;padding:4px 5px;font-size:12px;line-height:1.2}
+#community-panel :is(.community-mini-moment-emotion,.community-mini-moment-note){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#community-panel .community-mini-moment-emotion{font-weight:700}
+#community-panel .community-discover-preview[data-preview-view=map]{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px 12px}
+#community-panel .community-mini-map-plot{position:relative;display:block;width:calc(100% - 12px);aspect-ratio:3/1}
+#community-panel :is(.community-mini-map-dot,.community-mini-map-edge){position:absolute;inset:auto;left:var(--lt-preview-x);top:var(--lt-preview-y);display:block;background:var(--lt-role-accent-bg)}
+#community-panel .community-mini-map-dot{width:8px;height:8px;border:1px solid var(--lt-role-text-strong);border-radius:var(--lt-r-pill);transform:translate(-50%,-50%)}
+#community-panel .community-mini-map-edge{width:var(--lt-preview-length);height:1px;transform-origin:left center;transform:rotate(var(--lt-preview-angle))}
+#community-panel .community-mini-map-counts{margin-top:8px;font-size:13px;line-height:1.3}
+#community-panel .community-discover-preview-empty{grid-column:1/-1;grid-row:1/-1;align-self:center;justify-self:center;font-size:13px}
+#community-panel .community-discover-card-labels{display:flex;flex-wrap:wrap;gap:4px;margin:4px 14px 0}
+@media(max-width:780px){
+ #community-panel .community-discover-preview{gap:6px;padding:8px}
+ #community-panel .community-discover-preview[data-preview-view=shelf]{grid-template-columns:repeat(2,minmax(0,1fr));align-content:center}
+ #community-panel .community-mini-book .community-mini-cover{aspect-ratio:16/9}
+ #community-panel .community-discover-card-labels{margin-inline:10px}
+}
