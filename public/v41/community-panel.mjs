@@ -734,7 +734,9 @@ if(Array.isArray(state.list)){draw();return;}
    article.addEventListener('focusout',()=>{hint.hidden=true;});
    article.append(hint);
   }
-  article.append(el('p','community-card-saves','\uB2F4\uAE34 \uD69F\uC218 ' + (Number(item.saveCount) || 0)));
+  // #2235: 담긴 횟수가 0이면 흐리게 보인다(문구는 그대로, 왼쪽 선은 다른 글줄과 같은 안쪽 여백에 둔다).
+  const saves=Number(item.saveCount)||0;
+  article.append(el('p','community-card-saves'+(saves?'':' community-card-saves-empty'),'\uB2F4\uAE34 \uD69F\uC218 '+saves));
   // 카드의 공유 주소와 고른 보기에 맞는 방문 경로만 사용한다.
   const expectedVisit=visitEntryRoute(item.shareId,{view});
   const visitUrl=item.visitUrl===expectedVisit?expectedVisit:'';
