@@ -57,9 +57,10 @@ html[data-v41-screen=book] .mobile-page .moment-title h3{font-size:18px}
 html[data-v41-screen=book] .mobile-page .moment-title .moment-note{font-size:15px;-webkit-line-clamp:2}
 /* 390에서는 상세를 아래에서 올라오는 카드로 보여 준다(넘겨도 닫기·Esc 그대로). */
 html[data-book-shape=phone][data-v41-screen=book] #detailSide{position:fixed;left:8px;right:8px;bottom:8px;top:auto;max-height:70vh;overflow:auto;z-index:70;box-shadow:0 18px 48px rgba(20,8,16,.45)}
-/* 3. 한 순간이 한 페이지에 다 들어오게: 페이지 안 스크롤 없이 썸네일 최대 높이와 여백을 줄인다. */
+/* 3. 한 순간이 한 페이지에 다 들어오게: 페이지 안 스크롤 없이 썸네일 최대 높이와 여백을 줄인다.
+   #2227: 세로 가운데 정렬(margin auto)은 사진 아래 큰 빈 띠를 만들었다 — 위부터 차례로 쌓는다(사진 → 제목 묶음 → 이야기 칸). */
 html[data-v41-screen=book] .page-content{overflow:hidden;overscroll-behavior:auto}
-html[data-v41-screen=book] .page-content>.moment{display:block;margin-top:auto;margin-bottom:auto;max-height:100%}
+html[data-v41-screen=book] .page-content>.moment{display:block;margin-top:0;margin-bottom:0;max-height:100%}
 /* 3-보완(#295): 그래도 페이지보다 긴 글(긴 노트)은 그 페이지만 안에서 스크롤해 끝까지 읽게 한다.
    lt-overflow는 book.js markOverflowPages가 넘침이 확인된 페이지에만 붙이므로 짧은 순간 화면은 그대로다.
    세로 스크롤만 허용해(pan-y) 좌우 넘기기·가장자리 드래그는 그대로다. */
@@ -332,8 +333,9 @@ html[data-book-shape=phone][data-v41-screen=book] .story-tip{width:100%;box-sizi
 html[data-book-shape=phone][data-v41-screen=book] .story-action-wrap{width:100%;max-width:none}
 html[data-book-shape=phone][data-v41-screen=book] .story-action{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;width:100%;max-height:64px}
 html[data-book-shape=phone][data-v41-screen=book] .story-editor{width:100%}
-/* #800: desktop places the relationship at the bottom center of the open pages, above page controls. */
-html[data-v41-screen=book] .why-margin{left:calc(50% + 150px);top:auto;bottom:24px;transform:translateX(-50%);width:min(320px,30vw)}
+/* #800: 한마디는 두 쪽을 잇는 연결이라 쪽 아래 가운데 한 자리에 둔다(#2227 — 오른쪽 아래 자리에서 옮김).
+   책 아래 중앙에는 페이지 이동 알약(.nav-pill, 책 아래 4~48px)이 있으므로 그 위 쪽 아래 여백에 둔다. */
+html[data-v41-screen=book] .why-margin{left:50%;top:auto;bottom:24px;transform:translateX(-50%);width:min(640px,70%)}
 /* #910: 오른쪽 페이지의 한마디 단추가 순간 제목 아래 줄을 가리지 않게 페이지 아래에 단추 자리만큼 여백을 둔다.
    단추는 bottom 24px + 높이(100자까지 최대 83px)라 위끝이 책 아래에서 최대 107px에 닿는다 — 제목 아래에 8px 이상 여백이 남도록
    content 아래 여백을 116px로 둔다(자리 확보 전 제목은 37px 자리 끝에 박혀 단추와 32px 겹쳤다). 단추 자체 자리·갈림길 탭(#897)·말풍선(#893)은 그대로다. */
@@ -451,5 +453,29 @@ html[data-v41-screen=book] #book-share-direct:focus-visible{outline:2px solid va
 html[data-v41-screen=book] #book-share-direct[hidden]{display:none}
 /* #2129: 폰 폭에서는 공유 단추를 조금 줄여 책/목록·1장/2장 전환이 함께 한 줄에 남게 한다(높이 44px는 그대로). */
 @media(max-width:600px){html[data-v41-screen=book] #book-share-direct{min-width:44px;padding-left:8px;padding-right:8px}}
+/* ── #2227 쪽 아래 빈 곳 정리: 사진 칸 → 제목 묶음 → 이야기 칸(쪽 아래) → 아래 한마디 ─────────────
+   제목 묶음(.moment-title)과 이야기 칸(.moment-story)이 남은 쪽 높이를 채워 두 쪽의 내용 아래 끝을 같은
+   기준선에 맞춘다. 이야기 칸은 눈에 보이는 상자를 새로 그리지 않고 메모·꼬리표를 쪽 아래 빈 곳에 붙인다.
+   쪽 안 새 스크롤은 만들지 않고(넘침은 기존 lt-overflow 규칙이 맡는다), 영상 칸 크기·쪽 넘김 줄(.nav-pill)·
+   쪽 번호(.folio) 자리는 그대로 둔다. */
+   #1865: min-height:0을 두지 않는다 — 쪽이 넘치는 쪽(긴 영상·글)에서 제목 묶음이 0까지 접히며 그 안의 정보 줄이
+   아래 '같은 순간' 줄 위로 겹쳐 그려져 누름이 닿지 않았다. 최소 내용 높이는 남기고, 맞는 쪽에서는 여전히 남은 높이를 채운다.
+html[data-v41-screen=book] .page-content>.moment-title{flex:1 1 auto;display:flex;flex-direction:column;margin-bottom:0}
+html[data-v41-screen=book] .page-content>.book-card-moment{flex:1 1 auto;display:flex;flex-direction:column}
+html[data-v41-screen=book] .book-card-moment>.moment-title{flex:1 1 auto;display:flex;flex-direction:column}
+html[data-v41-screen=book] .moment-story{flex:1 1 auto;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:6px;min-height:0;margin:10px 0 0}
+html[data-v41-screen=book] .moment-story .moment-note{font-family:MaruBuri,'Noto Serif CJK KR',serif;font-style:italic;font-size:16px;line-height:1.7}
+html[data-v41-screen=book] .moment-story .chips{margin-top:0}
+html[data-v41-screen=book] .moment-story-empty{pointer-events:auto;min-height:44px;padding:0 10px;margin:0;border:0;background:none;color:var(--lt-ink);opacity:.75;font:400 14px/1.4 var(--lt-ui);text-align:left;cursor:pointer}
+html[data-v41-screen=book] .moment-story-empty:hover{opacity:1}
+html[data-v41-screen=book] .moment-story-empty:focus-visible{outline:2px solid var(--lt-rose-ink);outline-offset:2px;opacity:1}
+/* #2227: 휴대폰 쪽은 이야기 칸이 늘어나기만 한다 — 줄어들면 긴 내용의 스크롤(기존 lt-overflow)이 막힌다. */
+html[data-book-shape=phone][data-v41-screen=book] .moment-story{flex:1 0 auto}
+/* #2227: 휴대폰 쪽도 같은 순서로 쌓되, 줄어들지 않게 한다 — 줄어들면 긴 내용의 스크롤(기존 lt-overflow)이 막힌다. */
+html[data-v41-screen=book] .mobile-content{display:flex;flex-direction:column}
+html[data-v41-screen=book] .mobile-content>.moment{flex:0 0 auto}
+html[data-v41-screen=book] .mobile-content>.moment-title{flex:1 0 auto;display:flex;flex-direction:column;min-height:0;margin-bottom:0}
+html[data-v41-screen=book] .mobile-content>.book-card-moment{flex:1 0 auto;display:flex;flex-direction:column;min-height:0}
+html[data-book-shape=phone][data-v41-screen=book] .moment-story{flex:1 0 auto;margin-top:0}
 /* #2227: 2장 보기에서 .moment.focused 분홍 테두리는 고른 쪽을 뜻하지 않는다(오른쪽 선택해도 왼쪽에 남음, 측정 12-06) → 쪽 안에서는 숨긴다. */
 html[data-v41-screen=book] .page-content .moment.focused:not(:focus-visible),html[data-v41-screen=book] .mobile-content .moment.focused:not(:focus-visible){outline:none}
