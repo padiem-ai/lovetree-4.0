@@ -741,8 +741,6 @@ addEventListener('message',event=>{
  if(event.origin!==location.origin)return;
  const type=event.data?.type;
   if(type===MSG.motion){motionPaused=!!event.data.paused;orbit?.motion?.set?.(motionPaused);}
-  // #1109: 배경 상태 반영은 다시 띄우지 않고 지금 화면의 숫자·최근 순간만 고친다.
-  else if(type===MSG.treesSaved&&isShellMessage(event)){refreshCountsFromParent();}
   else if(type===MSG.homeCards){location.reload();}
   else if(type===MSG.homeMomentSet){homeRerollMoment=null;setHomeMoment(event.data.value);}
 
@@ -761,6 +759,14 @@ addEventListener('message',event=>{
  // 2026-11-16 계정 메뉴 정리: 셸 계정 메뉴의 '어떻게 쓰나요'가 이 메시지로 같은 안내 패널을 연다.
  // 이미 열려 있을 때 showModal을 다시 부르면 InvalidStateError가 나므로 열려 있으면 무시한다.
  else if(type===MSG.openGuide){if(!guideDialog.open)openGuide(true);}
+});
+// #2286: 담기·저장·꼬리표·이름 신호는 공용 저장소(LT41MomentStore) 한 구독으로 받는다 — 공통 확인(isShellMessage)은
+// 저장소 모듈이 분기 안에서 이미 거치므로, 여기서는 그 한 신호로 숫자·최근 순간만 고친다(#1109와 같은 길).
+// ↻로 고른 순간 유지(#2311)는 refreshCountsFromParent 안의 기존 판정을 그대로 쓴다.
+globalThis.LT41MomentStore?.subscribe?.(change=>{
+ if(!globalThis.LT41MomentStore?.snapshot?.())return;
+ if(change.reason!=='moments'&&change.reason!=='trees'&&change.reason!=='tags')return;
+ refreshCountsFromParent();
 });
 // #776 규칙: 테마는 머리줄 #theme-toggle 하나로 통일 — 첫 화면 ◐ 빠른 단추는 두지 않는다.
 // 로그아웃은 내 순간이 없으므로 '순간 목록' 입구도 두지 않는다(예시 카드는 '감상 예시' 안내 그대로).

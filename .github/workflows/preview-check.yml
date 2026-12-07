@@ -1894,6 +1894,8 @@ jobs:
           start=$(date +%s)
           test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-moment-add-2248.test.mjs tests/v41-moment-edit-2248.test.mjs
+          # #2323·#2324: 긴 자동 제목 자르기·긴 제목 안내 위치·저장 뒤 다듬기 입구 — 이 잡에서 함께 잰다.
+          LT_QUICK_TITLE_2323_REQUIRE=1 node --test --test-concurrency=1 tests/v41-quick-title-2323.test.mjs
           echo "순간 담기·고치기 즉시 반영 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 화면 변경 없으면 건너뜀을 남긴다
