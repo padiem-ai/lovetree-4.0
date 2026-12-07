@@ -37,6 +37,8 @@ export const TEST_OWNERS = {
   "tests/v41-book-folio-contrast-522.test.mjs": ["book"],
   "tests/v41-book-fullscreen-833.test.mjs": ["book"],
   "tests/v41-book-long-note.test.mjs": ["book"],
+  "tests/v41-moment-add-2248.test.mjs": ["book"],
+  "tests/v41-moment-edit-2248.test.mjs": ["book"],
   "tests/v41-book-play-584.test.mjs": ["book", "board", "shelf", "map"],
   "tests/v41-book-share-2227.test.mjs": ["book"],
   "tests/v41-book-single-537.test.mjs": ["book"],
