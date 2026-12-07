@@ -26,7 +26,9 @@ function sampleTree() {
   return tree;
 }
 const otherTree = () => createTree({ subject: '다른 트리', title: '다른 트리', note: '', emotion: '설렘', date: '2026-11-20', url: '' }, '2026-11-20T00:00:00Z');
-const workspace = (tree) => JSON.stringify({ revision: 1, state: { version: 1, trees: [tree, otherTree()], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-20T09:00:00.000Z' });
+// #2329: 가짜 서버도 저장이 끝날 때마다 개정 번호를 올린다 — 고정하면 늦은 배경 확인이 옛 본문을 덮는다.
+let workspaceRevision = 1;
+const workspace = (tree) => JSON.stringify({ revision: workspaceRevision, state: { version: 1, trees: [tree, otherTree()], prefs: {} }, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-11-20T09:00:00.000Z' });
 
 test('#1541 공용 확인 함수는 앱 확인 창의 Promise를 그대로 쓰고 없으면 취소한다', async () => {
   const saved = globalThis.LT41Confirm;
@@ -128,7 +130,10 @@ async function withShell(tree, { width, height, theme, deferred = false, cached 
     });
     await ctx.route('**://i.ytimg.com/**', (route) => route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64') }));
     await ctx.route('**/api/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
-    await ctx.route('**/api/workspace**', async (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(await response) }));
+    await ctx.route('**/api/workspace**', async (route) => {
+      if (route.request().method() !== 'GET') workspaceRevision += 1;
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(await response) });
+    });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (error) => errors.push(String(error.message || error)));

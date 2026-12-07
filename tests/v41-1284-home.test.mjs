@@ -35,12 +35,14 @@ async function serve(){
 async function open({width,height=width===390?844:900,theme,scene,member=true,fullCounts=false,updates=null,touch=width===390}){
  const tree=createTree({subject:'시험 트리',title:'youtube.com에서 간직한 순간',note:'시험용 순간',emotion:'설렘',date:'2026-11-24',url:(scene.vertical?'https://www.youtube.com/shorts/':'https://www.youtube.com/watch?v=')+scene.video,mediaMetadata:{vertical:scene.vertical}},'2026-11-24T11:00:00.000Z');
  const inbox=fullCounts?{...createTree({subject:'모아둔 순간',title:'정리할 순간',note:'시험 자료',emotion:'설렘',date:'2026-11-22',url:''},'2026-11-22T11:00:00.000Z'),inbox:true}:null;
- const data=JSON.stringify({revision:1,state:{version:1,trees:inbox?[tree,inbox]:[tree],prefs:{}},subject:'시험 계정',writeSubjectBound:true,savedAt:'2026-11-24T11:00:00.000Z'});
+ // #2329: 가짜 서버도 저장이 끝날 때마다 개정 번호를 올린다 — 고정하면 늦은 배경 확인이 옛 본문을 덮는다.
+ let workspaceRevision=1;
+ const dataFor=()=>JSON.stringify({revision:workspaceRevision,state:{version:1,trees:inbox?[tree,inbox]:[tree],prefs:{}},subject:'시험 계정',writeSubjectBound:true,savedAt:'2026-11-24T11:00:00.000Z'});
  const context=await chromium.launch({headless:true,args:['--disable-gpu']});
  const page=await context.newPage({viewport:{width,height},hasTouch:touch,reducedMotion:'reduce'});
  if(fullCounts)await page.route('**/*',route=>{const u=new URL(route.request().url());return u.hostname==='127.0.0.1'?route.continue():route.abort();});
  await page.route('**/api/**',route=>route.fulfill({status:200,contentType:'application/json',body:'{"ok":true,"items":[]}'}));
- await page.route('**/api/workspace**',route=>route.fulfill({status:fullCounts&&!member?401:200,contentType:'application/json',body:fullCounts&&!member?'{"ok":false,"error":{"code":"not_logged_in"}}':data}));
+ await page.route('**/api/workspace**',route=>{if(route.request().method()!=='GET')workspaceRevision+=1;route.fulfill({status:fullCounts&&!member?401:200,contentType:'application/json',body:fullCounts&&!member?'{"ok":false,"error":{"code":"not_logged_in"}}':dataFor()});});
  if(fullCounts){
   await page.route('**/api/account',route=>route.fulfill({status:member?200:401,contentType:'application/json',body:member?'{"ok":true,"subject":"시험 계정","email":"test@example.test"}':'{"ok":false,"error":{"code":"not_logged_in"}}'}));
   await page.route('**/api/community/stats',route=>route.fulfill({status:200,contentType:'application/json',body:'{"trees":123,"moments":456}'}));

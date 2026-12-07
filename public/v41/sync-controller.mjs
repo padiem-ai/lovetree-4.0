@@ -697,7 +697,9 @@ export function createSyncController({getState, replaceState, api, draftStorage 
     }
     const result = await api.get();
     if (gen !== generation || dirty || inflight) return current;
+    // #2329: 늦게 도착한 옛 응답이 방금 저장한 새 기록을 덮지 않는다 — 개정 번호로 앞뒤를 가른다.
     if (!result.ok || result.revision === revision) return current;
+    if (Number.isSafeInteger(result.revision) && Number.isSafeInteger(revision) && result.revision < revision) return current;
     revision = result.revision; seenRevision = null;
     adoptState(result.state, result.quarantined);
     { const adopted = getState(); setAck(serialize(adopted), adopted); }

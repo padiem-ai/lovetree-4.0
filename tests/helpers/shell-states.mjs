@@ -38,6 +38,8 @@ export async function openShellState(browser, origin, { kind = 'member', screen 
   await ctx.route('**://img.youtube.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
   await ctx.route('**://www.youtube.com/**', (r) => r.abort());
   await ctx.route('**://www.youtube-nocookie.com/**', (r) => r.abort());
+  // #2329: 가짜 서버도 실제 서버처럼 저장이 끝날 때마다 개정 번호를 올린다 — 고정하면 늦은 배경 확인이 옛 본문을 그대로 덮는다.
+  let workspaceRevision = 1;
   await ctx.route('**/api/**', (r) => {
     const u = new URL(r.request().url());
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
@@ -51,7 +53,8 @@ export async function openShellState(browser, origin, { kind = 'member', screen 
     // #1443 3단계: 공유 주소(#share/…)는 방문 화면 구조로 열려 방문 읽기(/api/public/visits/…)를 쓴다 — 같은 자료를 방문 모양으로 준다.
     if (u.pathname === '/api/public/visits/' + SHARE_ID) return json(200, { ok: true, visit: { shareId: SHARE_ID, view: 'book', entryMomentId: tree.moments[0].id, prefs: {} }, tree, shelf: [] });
     if (u.pathname === '/api/account') return member ? json(200, { ok: true, subject: 'shell-states-member', email: 'member@example.test', ...account }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
-    if (u.pathname === '/api/workspace') return member ? json(200, { revision: 1, state: { version: 1, trees: emptyAccount ? [] : [tree, ...extraTrees], prefs }, subject: 'shell-states-member', writeSubjectBound: true, savedAt: T }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
+    if (u.pathname === '/api/workspace' && r.request().method() !== 'GET') workspaceRevision += 1;
+    if (u.pathname === '/api/workspace') return member ? json(200, { revision: workspaceRevision, state: { version: 1, trees: emptyAccount ? [] : [tree, ...extraTrees], prefs }, subject: 'shell-states-member', writeSubjectBound: true, savedAt: T }) : json(401, { ok: false, error: { code: 'not_logged_in' } });
     if (u.pathname === '/api/community/stats' && stats) return json(200, stats);
     if (u.pathname === '/api/shares' && stats && member) return json(200, { ok: true, shares: [{ treeId: tree.id, status: 'active' }] });
     if (u.pathname.startsWith('/api/youtube/oembed')) return json(200, { title: '시험 영상', author_name: '시험 채널', thumbnail_url: 'https://i.ytimg.com/vi/x/hqdefault.jpg', width: 480, height: 270 });
