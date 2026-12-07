@@ -45,6 +45,7 @@
       {"file":"tests/v41-inbox-display.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-moment-add-2248.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_MOMENT_ADD_2248_REQUIRE":"'1'","LT_MOMENT_EDIT_2248_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-moment-edit-2248.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_MOMENT_ADD_2248_REQUIRE":"'1'","LT_MOMENT_EDIT_2248_REQUIRE":"'1'"},"retry":[]},
+      {"file":"tests/v41-quick-title-2323.test.mjs","command":"LT_QUICK_TITLE_2323_REQUIRE=1 node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_MOMENT_ADD_2248_REQUIRE":"'1'","LT_MOMENT_EDIT_2248_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-tree-rename-tips-571.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_TREE_RENAME_571_REQUIRE":"'1'","LT_TREE_TIPS_549_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-tree-rename-tips-571.test.mjs","command":"node --test --test-concurrency=1 --test-name-pattern='^970'","timeoutMinutes":25,"env":{"LT_970_REQUIRE":"'1'"},"retry":[]},
       {"file":"tests/v41-tree-tag-small-862.test.mjs","command":"node --test --test-concurrency=1","timeoutMinutes":25,"env":{"LT_TREETAG_REQUIRE":"'1'"},"retry":[]},
