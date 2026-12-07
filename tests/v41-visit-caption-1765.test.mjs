@@ -40,7 +40,7 @@ const exploreCard = {
   createdAt: TIME, lastActivityAt: TIME, stats
 };
 
-async function boot(browser, width, height, { tree = visitTree, theme = 'night', owner, ownerTrees = 0, signedIn = false, aiTester = false } = {}) {
+async function boot(browser, width, height, { tree = visitTree, theme = 'night', owner, ownerTrees = 0, signedIn = false, aiTester = false, thumb = THUMB } = {}) {
   const server = await serve();
   const base = `http://127.0.0.1:${server.address().port}`;
   const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
@@ -49,7 +49,7 @@ async function boot(browser, width, height, { tree = visitTree, theme = 'night',
   await ctx.route('**/*', (route) => {
     const u = new URL(route.request().url());
     if (u.origin !== base) {
-      if (u.hostname === 'i.ytimg.com') return THUMB(route);
+      if (u.hostname === 'i.ytimg.com') return thumb(route);
       if (u.hostname.endsWith('youtube-nocookie.com')) return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><body>모의 영상</body>' });
       return route.abort();
     }
@@ -1045,4 +1045,59 @@ test('#1443 공유·방문 주소 첫 그림: 머리줄 이동 8px 이하, 확�
       }
     }
   } finally { await browser.close(); }
+});
+
+// #2271 2단계: 방문 책 첫 그림 칸은 썸네일이 불러와지든, 실패하든, 응답이 보류되든(자동 불러오기 꺼짐 포함) 같은 높이를 지킨다.
+// 대체 카드의 날짜는 칸 안에 있고, 재생 표시와 겹치지 않아야 한다. 자동 불러오기 정책은 바꾸지 않는다.
+test('#2271 2단계: 방문 책 첫 그림 칸 — 썸네일 있음·실패·보류에서 카드 높이가 같고 날짜가 재생 표시와 겹치지 않는다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(skip);
+  const THUMBS = { ok: THUMB, fail: route => route.abort(), pending: () => {} };
+  const youtubeTree = { ...visitTree, moments: [{ ...visitTree.moments[0], url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, visitTree.moments[1]] };
+  const browser = await chromium.launch({ headless: true });
+  const out = {};
+  try {
+    for (const state of Object.keys(THUMBS)) for (const [width, height] of [[390, 844], [1440, 900]]) {
+      const h = await boot(browser, width, height, { thumb: THUMBS[state], tree: youtubeTree });
+      try {
+        await h.page.goto(`${h.base}/v41/#visit/${VISIT_ID}/book`, { waitUntil: 'domcontentloaded' });
+        await h.page.locator('#lt-visitor-caption .lt-plate-name').waitFor({ timeout: 25000 });
+        const frame = await (await h.page.waitForSelector('#view')).contentFrame();
+        await frame.locator('.clipping .yt-play').first().waitFor({ state: 'attached', timeout: 25000 });
+        await h.page.waitForTimeout(700);
+        out[`${state}-${width}`] = await frame.evaluate(() => {
+          const box = (el) => { const b = el.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height, r: b.right, b: b.bottom }; };
+          const hits = (a, b) => a.x < b.r && b.x < a.r && a.y < b.b && b.y < a.b;
+          const play = document.querySelector('.clipping .yt-play');
+          const clip = play.closest('.clipping');
+          const date = play.querySelector('.lt-fallback-date');
+          const card = play.querySelector('.lt-fallback-card');
+          const marks = [...clip.querySelectorAll('*')]
+            // 배경 배지(칸 전체를 덮는 어두운 자리)는 글자 뒤에서 받쳐주는 레이어라 '겹치는 표시'가 아니다. 재생 표시(▶ 원)는 배지 안에 있어 이 가림을 받지 않는다.
+            .filter(el => !(el.classList && el.classList.contains('lt-video-thumb-fallback')))
+            .filter(el => !(date && (el === date || el.contains(date) || date.contains(el))) && !(card && card.contains(el)))
+            .filter(el => el.getBoundingClientRect().width > 0 && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden');
+          return {
+            clipH: box(clip).h,
+            fallback: !!date,
+            dateInYt: date ? hits(box(date), box(play)) : null,
+            dateHitsMark: date ? marks.some(m => hits(box(date), box(m))) : false,
+            hitNames: date ? marks.filter(m => hits(box(date), box(m))).map(m => (m.tagName + "." + String(m.className)).slice(0, 60)) : []
+          };
+        });
+      } finally {
+        await h.ctx.close();
+        await new Promise(ok => h.server.close(ok));
+      }
+    }
+  } finally { await browser.close(); }
+  console.log('#2271-2 ' + JSON.stringify(out));
+  for (const w of [390, 1440]) {
+    const hs = ['ok', 'fail', 'pending'].map(s => out[`${s}-${w}`].clipH);
+    assert.ok(Math.max(...hs) - Math.min(...hs) <= 2, `${w}px 첫 카드 높이 차가 2px 넘는다: ${hs.join('/')}`);
+    assert.equal(out[`ok-${w}`].fallback, false, `${w}px 썸네일 있음 상태에 대체 카드가 떴다`);
+    assert.equal(out[`pending-${w}`].fallback, false, `${w}px 응답 보류 상태에 대체 카드가 떴다`);
+    assert.equal(out[`fail-${w}`].fallback, true, `${w}px 실패 상태에 대체 카드가 없다`);
+    assert.equal(out[`fail-${w}`].dateInYt, true, `${w}px 실패 상태 날짜가 영상 칸 밖에 있다`);
+    assert.equal(out[`fail-${w}`].dateHitsMark, false, `${w}px 실패 상태 날짜가 재생 표시와 겹친다`);
+  }
 });
