@@ -29,7 +29,7 @@ function buildTree(title, rows) {
 }
 const FIRST_TITLE = '기준 무대', MID_TITLE = '가운데 무대', LAST_TITLE = '시험 끝 순간';
 
-test('#818 추천 칸: 있으면 보이고 팬 숫자가 맞고 없으면 숨겨진다', {
+test('#818 추천 칸: 단추 줄 아래에 겹치지 않고 있으면 보이고 팬 숫자가 맞고 없으면 숨겨진다', {
   skip: !REQUIRE ? '화면 전용 검사로 따로 실행합니다.' : false,
   timeout: 300000
 }, async () => {
@@ -38,7 +38,7 @@ test('#818 추천 칸: 있으면 보이고 팬 숫자가 맞고 없으면 숨겨
   const base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({headless: true});
   try {
-    for (const [width, height] of [[390, 844], [1440, 900]]) for (const theme of ['night', 'garden']) {
+    for (const [width, height] of [[390, 844], [768, 1024], [1440, 900]]) for (const theme of ['night', 'garden']) {
       const tree = buildTree('기준 트리', [
         {title: FIRST_TITLE, url: V('base1111111'), keywords: ['노래:슈퍼샤이']},
         {title: MID_TITLE, url: V('base2222222'), keywords: ['노래:슈퍼샤이']}
@@ -60,15 +60,19 @@ test('#818 추천 칸: 있으면 보이고 팬 숫자가 맞고 없으면 숨겨
         await frame.locator('#mediaViewerHome.open').waitFor({state: 'visible', timeout: 15000});
         await page.waitForTimeout(2500);
         const info = await frame.locator('#mediaPicksSectionHome').evaluate(sec => {
+          const viewer = sec.closest('.mediaViewer') || document;
+          const actions = viewer.querySelector('.mediaActions');
+          const ar = actions ? actions.getBoundingClientRect() : null;
           const cards = [...sec.querySelectorAll('.media-pick-card')].map(c => {
             const r = c.getBoundingClientRect();
             return {text: (c.textContent || '').replace(/\s+/g, ' ').trim(), x: Math.round(r.x), w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right)};
           });
           const r = sec.getBoundingClientRect();
-          return {hidden: sec.hidden, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), title: sec.querySelector('h4')?.textContent || '', cards};
+          return {hidden: sec.hidden, x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), right: Math.round(r.right), title: sec.querySelector('h4')?.textContent || '', cards, actionsBottom: ar ? Math.round(ar.bottom) : null, picksTop: Math.round(r.top)};
         }).catch(e => ({err: String(e).slice(0, 150)}));
         console.log('PICKS w=' + width + ' theme=' + theme + ' ' + JSON.stringify(info).slice(0, 600));
         assert.equal(info.hidden, false, width + 'px ' + theme + ': 추천 칸이 보여야 한다 ' + JSON.stringify(info));
+        assert.ok(info.picksTop >= info.actionsBottom, width + 'px ' + theme + ': 추천 칸 위쪽 ' + info.picksTop + '이 단추 줄 아래쪽 ' + info.actionsBottom + '보다 아래에서 시작해야 겹치지 않는다');
         assert.equal(info.title, '다른 팬이 많이 담은 무대');
         assert.ok(info.cards.length >= 2, width + 'px ' + theme + ': 추천 카드가 두 장이어야 한다');
         assert.ok(info.cards.some(c => /팬 2명이 담았어요/.test(c.text)), width + 'px ' + theme + ': 팬 2명 숫자가 서버 값과 같아야 한다 ' + JSON.stringify(info.cards));
