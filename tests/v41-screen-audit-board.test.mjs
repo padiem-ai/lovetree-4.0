@@ -159,10 +159,18 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
   const share = COMMUNITY_CARDS[0];
   const workspace = { revision: 1, state: { version: 1, trees: [firstTree], prefs: {} }, subject: 'visual-audit-fake', writeSubjectBound: true, savedAt: '2026-11-22T00:00:00.000Z' };
   const picture = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z5x8AAAAASUVORK5CYII=', 'base64');
+  // 지연을 걸 모듈 주소를 정한다 — 소스 경로와, 빌드 결과물 번들 주소(#2304).
+  // dist 실행에서는 페이지가 소스 .mjs가 아니라 번들을 불러오므로 번들 주소를 빌드 결과에서 읽는다.
+  const manifestFile = new URL('../dist/.vite/manifest.json', import.meta.url);
+  const panelBundleUrl = existsSync(manifestFile)
+    ? '/' + (Object.values(JSON.parse(readFileSync(manifestFile, 'utf8')))
+        .find(entry => entry.src === 'public/v41/community-panel.mjs')?.file ?? '')
+    : '';
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
   try {
     for (const [condition, delay, shareDelay] of [['느림', 2000, 2000], ['빠름', 0, 0], ['다시 시도', 0, 11500]]) {
+      let intercepted = 0;
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
       try {
         await ctx.route('**/*', async route => {
@@ -174,7 +182,11 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
           if (url.hostname !== '127.0.0.1') return route.abort();
           if (!url.pathname.startsWith('/api/')) {
             // 둘러보기 코드가 늦게 와도 보이는 단추는 한 번만 눌러 열 수 있어야 한다.
-            if (condition === '빠름' && url.pathname.endsWith('/community-panel.mjs')) await wait(500);
+            // 지연은 소스 경로와 빌드 결과물 번들 주소 둘 다 걸어야 dist 실행에서도 걸린다(#2304).
+            if (url.pathname.endsWith('/community-panel.mjs') || url.pathname === panelBundleUrl) {
+              intercepted += 1;
+              if (condition === '빠름') await wait(500);
+            }
             return route.continue();
           }
           const shares = url.pathname === '/api/community/shares';
@@ -287,6 +299,8 @@ test('#1026 무대 불러오는 중 표시 — 느림 표시·빠름 비표시·
         }
         if (condition === '다시 시도') assert.ok(result.retryAt >= 10000 && result.at10000, '다시 시도 단추가 10초부터 보인다');
         else assert.equal(result.retryAt, null, '10초 전에 다시 시도 단추가 보이지 않는다');
+        // 지연이 실제로 걸렸는지 확인한다 — 가로챈 모듈 요청이 0이면 주소를 잘못 잡아 지연이 걸리지 않은 것이다(#2304).
+        assert.ok(intercepted > 0, '둘러보기 모듈 요청을 가로챈다(소스·번들 주소) — 0이면 지연이 걸리지 않는다');
       } finally { await ctx.close(); }
     }
   } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
