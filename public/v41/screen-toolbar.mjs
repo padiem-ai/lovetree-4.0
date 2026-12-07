@@ -249,9 +249,13 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     placeShelfSearch();
     placeBoardReset();
     stashed = [];
-    menu.replaceChildren();
+    // #2251: 책 메뉴의 고정 항목(유튜브 이어 보기)은 접기 도구와 함께 지우지 않는다.
+    const fixedMenuItems = [...menu.children].filter((el) => el.id === 'bookYoutubeContinue' || el.id === 'bookYoutubeContinueNote');
+    menu.replaceChildren(...fixedMenuItems);
     menu.hidden = true;
     more.hidden = true;
+    // #2251: 고정 항목이 있으면 줄이 넘치지 않아도 더보기를 연다.
+    if (fixedMenuItems.length) more.hidden = false;
     if (screen === 'tree' || fits()) return;
     const items = [...group.children];
     const order = new Map(items.map((el, i) => [el, i]));
@@ -281,6 +285,8 @@ export function mountScreenToolbar({ screen, titleFrom, tools = [], initialBar =
     // 되돌릴 때 원래 순서를 지킨다.
     stashed.sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
     more.hidden = stashed.length === 0;
+    // #2251: 고정 항목만 있어도 더보기를 연다.
+    if (fixedMenuItems.length) more.hidden = false;
   };
   more.addEventListener('click', () => { menu.hidden = !menu.hidden; });
   if (boardMode && typeof MutationObserver === 'function') {
