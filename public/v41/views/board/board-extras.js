@@ -692,14 +692,12 @@ window.__LT58V11 = {
 };
 
 // #1109: 서버 기록이 다시 도착해도 지금 판과 도구 창은 그대로 두고 카드 자료만 반영한다.
-addEventListener('message', e => {
-  const type = e.data?.type;
-  if (
-    !globalThis.LT41_isShellMessage?.(e) ||
-    (type !== globalThis.LT41_MSG.treesSaved && type !== globalThis.LT41_MSG.momentsSaved) ||
-    (type === globalThis.LT41_MSG.treesSaved && !e.data.background)
-  )
-    return;
+// #2286: 담기·저장·꼬리표·이름 신호는 공용 저장소(LT41MomentStore) 한 구독으로 받는다 — 공통 확인(isShellMessage)은
+// 저장소 모듈이 분기 안에서 이미 거치므로, 여기서는 그 한 신호로 화면 상태를 바꾼다.
+globalThis.LT41MomentStore?.subscribe?.(change => {
+  if (!globalThis.LT41MomentStore?.snapshot?.()) return;
+  if (change.reason !== 'moments' && change.reason !== 'trees' && change.reason !== 'tags') return;
+  if (change.reason === 'trees' && !change.event?.background) return;
   const previousTreeId = LTDEMO.treeId;
   if (!LTDEMO.refresh?.()) return;
   const detailOpen = $('#detail').classList.contains('open');

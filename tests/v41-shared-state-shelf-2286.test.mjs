@@ -226,3 +226,73 @@ test('#2286 첫 화면이 열린 채 담은 순간이 새로 고침 없이 숫�
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('#2286 보드가 열린 채 담은 순간이 새로 고침 없이 보드 카드에 보인다', { skip: REQUIRE ? false : skip, timeout: 120000 }, async () => {
+  if (skip) assert.fail(skip);
+  const server = await serve();
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await ctx.route('**://i.ytimg.com/**', (r) => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="#333"/></svg>' }));
+    await ctx.route('**/api/**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"items":[]}' }));
+    const state = { version: 1, trees: [tree(1)], prefs: {} };
+    await ctx.route('**/api/workspace**', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 1, state, subject: '시험계정', writeSubjectBound: true, savedAt: '2026-12-07T09:00:00.000Z' }) }));
+    const page = await ctx.newPage();
+    await page.goto(origin + '/v41/?account=1', { waitUntil: 'load', timeout: 60000 });
+    await page.waitForFunction(() => !!window.LT41?.trees?.length, null, { timeout: 20000 });
+    await page.evaluate(() => { location.hash = '#my/board'; });
+    await page.waitForFunction(() => { const f = document.querySelector('#view:not([hidden])'); return f?.contentDocument?.documentElement?.dataset?.v41Screen === 'board'; }, null, { timeout: 20000 });
+    const frame = () => page.frames().filter((f) => /track58-pinboard/.test(f.url())).find((f) => { try { const el = f.frameElement?.(); return !!el && !el.hidden; } catch { return false; } });
+    await frame().waitForFunction(() => document.querySelectorAll('#cardLayer .card').length > 0, null, { timeout: 20000 });
+    await page.waitForTimeout(1200);
+    const before = await frame().evaluate(() => ({
+      cards: document.querySelectorAll('#cardLayer .card').length,
+      moments: globalThis.__LT58?.state?.moments ?? -1,
+      version: globalThis.LT41MomentStore?.version?.() ?? -1,
+    }));
+    assert.equal(before.cards, 3, '보드가 처음에 카드 3장을 보인다(실제 값: ' + JSON.stringify(before) + ')');
+    assert.equal(await frame().evaluate(() => typeof globalThis.LT41MomentStore?.subscribe), 'function', '공용 저장소 모듈이 보드 문서에 싣어 진다');
+    assert.equal(before.version, 0, '보드가 열린 뒤 아직 저장 신호가 없다(구독 앞 조건) — 실제: ' + before.version);
+    await frame().evaluate(() => { globalThis.__LT2286_BOARD_MARK__ = 'kept'; });
+    const hrefBefore = await frame().evaluate(() => location.href);
+    // 다른 화면(셸 글쓰기 판의 쉬운 추가)에서 순간을 담는다 — 보드 프레임은 그대로 둔다.
+    await page.click('#write-menu');
+    await page.waitForFunction(() => document.getElementById('write-panel')?.open, null, { timeout: 5000 });
+    await page.fill('#quick-url', 'https://example.com/2286-board-added.jpg');
+    await page.waitForFunction(() => !document.getElementById('quick-submit')?.disabled, null, { timeout: 5000 });
+    await page.click('#quick-submit');
+    await page.waitForFunction(() => {
+      const f = document.querySelector('#view:not([hidden])');
+      const win = f?.contentWindow;
+      const st = win?.__LT58?.state;
+      const version = win?.LT41MomentStore?.version?.() ?? -1;
+      return !!st && st.moments === 4 && version >= 1;
+    }, null, { timeout: 15000 }).catch(async () => {
+      const dump = await frame().evaluate(() => ({
+        cards: document.querySelectorAll('#cardLayer .card').length,
+        state: globalThis.__LT58?.state || null,
+        version: globalThis.LT41MomentStore?.version?.() ?? -1,
+      })).catch(() => null);
+      assert.fail('담은 직후 보드가 새로 고침 없이 따라오지 않음: ' + JSON.stringify(dump));
+    });
+    const after = await frame().evaluate(() => ({
+      cards: document.querySelectorAll('#cardLayer .card').length,
+      moments: globalThis.__LT58?.state?.moments ?? -1,
+      version: globalThis.LT41MomentStore?.version?.() ?? -1,
+      href: location.href,
+      mark: globalThis.__LT2286_BOARD_MARK__ || '(없음)',
+    }));
+    assert.equal(after.cards, 4, '담은 직후 보드 카드가 4장이 된다');
+    assert.equal(after.moments, 4, '담은 직후 보드 상태 순간이 4개가 된다');
+    assert.ok(after.version >= 1, '담은 뒤 공용 저장소 신호 횟수가 올랐다(실제: ' + after.version + ')');
+    assert.equal(after.href, hrefBefore, '보드 프레임이 새로 고침 없이 같은 문서로 남는다');
+    assert.equal(after.mark, 'kept', '담은 뒤에도 같은 보드 문서가 남는다(다시 열리지 않는다) — 실제: ' + String(after.mark));
+    const shellCount = await page.evaluate(() => window.LT41?.tree?.moments?.length);
+    assert.equal(shellCount, 4, '셸 원본도 같은 순간을 본다');
+    await ctx.close();
+  } finally {
+    await browser.close();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
