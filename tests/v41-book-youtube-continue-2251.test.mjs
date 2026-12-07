@@ -97,9 +97,12 @@ test('#2251 책 더보기: 영상 없는 트리에서는 항목이 없다(390)',
     const { ctx, page } = await openShellState(browser, base, { kind: 'member', screen: 'book', width: 390, height: 844, theme: 'night', tree: noYtTree() });
     try {
       const frame = page.frameLocator('#view');
-      await frame.locator('.lt-toolbar-more').waitFor({ state: 'visible', timeout: 15000 });
-      await frame.locator('.lt-toolbar-more').click();
-      await frame.locator('.lt-toolbar-menu').waitFor({ state: 'visible', timeout: 10000 });
+      // 영상 없으면 고정 항목이 없어 더보기 단추도 열리지 않을 수 있다. 메뉴가 열리면 그 안에서, 아니면 항목 자체가 없는지 본다.
+      const moreVisible = await frame.locator('.lt-toolbar-more').waitFor({ state: 'visible', timeout: 8000 }).then(() => true).catch(() => false);
+      if (moreVisible) {
+        await frame.locator('.lt-toolbar-more').click();
+        await frame.locator('.lt-toolbar-menu').waitFor({ state: 'visible', timeout: 10000 });
+      }
       assert.equal(await frame.locator('#bookYoutubeContinue').count(), 0, '영상 없으면 항목이 없어야 합니다.');
     } finally {
       await ctx.close();
