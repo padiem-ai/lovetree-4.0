@@ -48,7 +48,9 @@ export function mountStageInsets(stage) {
     const onBookTall=onBook&&win.innerHeight>=600&&!bookFab;
     if(saveBar) saveBar.toggleAttribute('data-book-fab',bookFab);
     const saveInset=saveBarRect&&(onBookshelf||onBookTall)?Math.max(0,win.innerHeight-saveBarRect.top):0;
-    root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset,saveInset)+'px');
+    // #2283: 방문 서재에서는 막대가 늦게 보여도 아래 여백이 처음부터 같게 — 막대 높이+아래 여백을 예약한다.
+    const visitShelfReserve=root.hasAttribute('data-lt-visit-shelf-entry')&&win.innerWidth>780?72:0;
+    root.style.setProperty('--lt-safe-bottom',Math.max(linkInset,countInset,saveInset,visitShelfReserve)+'px');
 
     // 안전 영역은 셸에서 계산하고, 각 장은 이 값을 자기 스크롤 끝에서 쓴다.
     const fabEndSpace = '--lt-fab-end-space';
