@@ -104,7 +104,8 @@ export function applyViewAccessibility(doc, win = doc?.defaultView) {
   const all = (selector, root = doc) => [...root.querySelectorAll(selector)];
 
   // 책장: 카드의 접근 가능한 이름은 화면에 보이는 제목·설명에서 그대로 만든다.
-  const fixShelf = () => all('button[data-book-id]').forEach(button => button.removeAttribute('aria-label'));
+  // 표지 단추(.book-cover-open)는 글자가 없어 이름을 aria-label로 둔다.
+  const fixShelf = () => all('button[data-book-id]:not(.book-cover-open)').forEach(button => button.removeAttribute('aria-label'));
   fixShelf();
   const shelf = doc.querySelector('#shelfViewport');
   if (shelf) new MutationObserver(fixShelf).observe(shelf, { childList: true, subtree: true });

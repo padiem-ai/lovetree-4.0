@@ -112,7 +112,7 @@ html[data-v41-screen=book] .yt-frame.is-vertical{width:auto;height:clamp(240px,5
 html[data-v41-screen=book] .media-links{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 2px;min-width:0}
 html[data-v41-screen=book] .media-links .media-source-link{font-size:13px}
 html[data-v41-screen=book] .media-links button{flex:0 0 auto;min-height:44px;padding:8px 14px;border:1px solid var(--lt-gold-line);border-radius:var(--lt-r-pill);background:rgba(7,7,12,.72);color:var(--lt-pearl);font-size:13px;cursor:pointer}
-html[data-v41-screen=book] .media-links .media-play-btn{margin-left:auto}
+html[data-v41-screen=book] .media-links .media-play-btn{margin-left:auto;min-height:48px}
 html[data-v41-screen=book] .media-links button:focus-visible{outline:2px solid var(--lt-rose-ink);outline-offset:2px}
 html[data-v41-screen=book] .clipping:has(.yt-play .lt-fallback-card) .media-play-btn{display:none}
 /* #635 PR C: '크게 보기' 글자가 밤 배경 위 금색 잉크(#8a6420)라 희미했다 — '재생' 단추와 같은 바탕·글자로 올린다.
