@@ -1413,6 +1413,18 @@ body>.tree-popover.lt-toolbar-picker[hidden]{display:none}
 .visitor-owner-link{display:inline-flex;align-items:center;min-width:44px;min-height:44px;padding:0 4px;color:inherit;pointer-events:auto}
 .visitor-owner-link:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 .visitor-owner-follow{min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:inherit;pointer-events:auto}
+/* #2271: 방문 머리줄 '순간으로 보기' — 기존 방문 단추(팔로우)와 같은 모양·44px 영역을 쓴다. */
+/* #2271 후속: 줄을 늘리지 않고 글자 길이에 맞춘다 — 팔로우·나가기와 같은 내용 크기 규칙이다. */
+.lt-visitor-moments{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:auto;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--lt-role-secondary-border);border-radius:var(--lt-r-pill);background:var(--lt-role-secondary-bg);color:var(--lt-role-secondary-ink);font:inherit;font-weight:600;text-decoration:none;pointer-events:auto;white-space:nowrap;justify-self:start}
+body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]):has(>.lt-visitor-moments)>.lt-visitor-moments{grid-row:1;grid-column:3;justify-self:end}
+#lt-visitor-caption.lt-visit-plate>.lt-visitor-moments{grid-row:1;grid-column:3;justify-self:end}
+#lt-visitor-caption.has-owner:not(.lt-visit-plate)>.lt-visitor-moments{grid-row:1;grid-column:3;justify-self:end}
+@media(max-width:999px){#lt-visitor-caption.has-owner:not(.lt-visit-plate)>.lt-visitor-moments{grid-column:2}}
+body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;column-gap:10px;row-gap:0;min-height:50px;border-bottom:1px solid color-mix(in srgb,var(--lt-visit-tint) 65%,transparent)}
+#lt-visitor-caption.lt-visit-plate:not([hidden]):has(>.lt-visitor-moments){grid-template-columns:auto minmax(0,1fr) auto auto auto}
+#lt-visitor-caption.lt-visit-plate:not([hidden]):has(>.lt-visitor-moments)>.lt-visit-exit{grid-column:5}
+#lt-visitor-caption.lt-visit-plate:not([hidden]):has(>.lt-visitor-moments)>.lt-visitor-moments{grid-row:1;grid-column:3;justify-self:end}
+.lt-visitor-moments:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .visitor-owner-follow:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .visitor-follow-notice{color:var(--lt-role-text-muted);white-space:normal}
 .visitor-follow-notice:empty{display:none}
@@ -1791,7 +1803,7 @@ body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]){display:grid
 #lt-visitor-caption.lt-visit-plate>.lt-visit-exit:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 #lt-visitor-caption.lt-visit-plate>.visitor-owner,#lt-visitor-caption.lt-visit-plate>.visitor-follow-notice{grid-column:1/-1}
 /* #2130: 문패의 'AI 명예회원' 낱말 단추와 뜻 한 줄. 누르거나 초점을 주면 뜻이 보인다. */
-#lt-visitor-caption .lt-plate-ai{appearance:none;border:0;background:transparent;padding:14px 8px;margin:-14px -8px;color:inherit;font:inherit;font-size:12px;text-decoration:underline;text-underline-offset:2px;cursor:pointer;pointer-events:auto}
+#lt-visitor-caption .lt-plate-ai{appearance:none;border:0;background:transparent;padding:14px 8px;margin:-14px -8px;height:15.6px;box-sizing:content-box;vertical-align:top;overflow:hidden;color:inherit;font:inherit;font-size:12px;line-height:1.3;text-decoration:underline;text-underline-offset:2px;cursor:pointer;pointer-events:auto}
 #lt-visitor-caption .lt-plate-ai:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 #lt-visitor-caption .lt-plate-ai-meaning{display:block;color:var(--lt-role-text-muted);font-size:14px;line-height:1.35;white-space:normal;overflow:hidden;text-overflow:ellipsis}
 /* 문패 안에서는 이름·단추 줄 아래 전체 폭 한 줄로 — 44px 누름 영역·초점 테두리와 겹치지 않게(#2130). */

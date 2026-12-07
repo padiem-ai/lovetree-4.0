@@ -1186,6 +1186,8 @@ jobs:
           node --test --test-concurrency=1 tests/v41-explore-moments-1025.test.mjs tests/v41-explore-sort-search-1363.test.mjs
           # #2271: 순간 보기 비율 고르기(전체·세로·가로)·트리 범위 가로 영상 — 이 잡에서 함께 잰다.
           LT_2271_REQUIRE=1 node --test --test-concurrency=1 tests/v41-explore-moments-orientation-2271.test.mjs
+          # #2271 2단계: 방문 머리줄 '순간으로 보기' 입구 — 이 잡에서 함께 잰다.
+          LT_VISIT_ENTRY_2271_REQUIRE=1 node --test --test-concurrency=1 tests/v41-visit-moments-entry-2271.test.mjs
           echo "둘러보기 순간 보기 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       # #1918 결정 1: 둘러보기 새 화면 시험(감상 머리·댓글 창 단추·댓글 이어 받기·트리 고르기). 건너뜀은 실패로 본다.
       - name: 둘러보기 새 화면 시험(건너뜀=실패 — #1918)
