@@ -1,5 +1,7 @@
 import {createCommunityApi,publicOwnerHandle} from './community-api.mjs';
 import {communityBody} from './panel-templates/community.mjs';
+import {createDiscoverViewPicker,renderDiscoverPreview} from './community-discover-views.mjs';
+import {visitEntryRoute} from './selection-location.mjs';
 import {personHash} from './person-route.mjs';
 import {commentHead} from './community-comment-head.mjs';
 // #1846 2단계: 답글(한 단계) 묶음·접기·쓰기 칸은 순간 댓글과 같은 한 벌을 쓴다.
@@ -92,7 +94,14 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  favoritesToggle.type='button';
  favoritesToggle.setAttribute('aria-label','즐겨찾기');favoritesToggle.setAttribute('aria-haspopup','dialog');
  favoritesToggle.setAttribute('aria-controls','community-favorites');favoritesToggle.setAttribute('aria-expanded','false');
- topRow.append(toolbarTabs,searchToggle,form,searchClose,sortLabel,favoritesToggle,momentsMenu);
+ const discoverViews=createDiscoverViewPicker(()=>{
+  if(treeScope.open&&treeScope.contains(discoverViews.element)){
+   treeScope.open=false;
+   treeScopeTrigger.focus();
+  }
+  void load(false);
+ });
+ topRow.append(toolbarTabs,discoverViews.element,searchToggle,form,searchClose,sortLabel,favoritesToggle,momentsMenu);
  const searchClear=el('button','community-search-clear','⌫');
  searchClear.type='button';searchClear.setAttribute('aria-label','찾기 지우기');
  form.append(searchClear);
@@ -202,8 +211,12 @@ export function mountCommunity({button,dialog,onOpenShare,onStartRecord,onShareO
  // 휴대폰에서는 '범위' 알약으로 찾기 앞 빈자리에 두고, 줄이 꽉 차면 맨 끝 칩으로 옮겨 줄을 가로로 넘겨 본다(is-crowded).
  const narrowRow=typeof matchMedia==='function'?matchMedia('(max-width:780px)'):null;
  function fitTopRow(){
+  const pickerInScope=treeScopeOptions.contains(discoverViews.element);
+  if(narrowRow?.matches&&!treeScope.hidden){
+   if(!pickerInScope)treeScopeOptions.append(discoverViews.element);
+  }else if(pickerInScope)searchToggle.before(discoverViews.element);
   topRow.classList.remove('is-crowded');
-  const crowdable=!!narrowRow?.matches&&!treeScope.hidden&&!topRow.classList.contains('is-moments')&&!topRow.classList.contains('is-searching');
+  const crowdable=!!narrowRow?.matches&&!topRow.classList.contains('is-moments')&&!topRow.classList.contains('is-searching');
   if(crowdable&&topRow.scrollWidth>topRow.clientWidth+1)topRow.classList.add('is-crowded');
  }
  // 줄이 가로로 넘어가는 동안에는 줄이 목록을 자르지 않게 목록을 화면 기준 자리(누른 칩 바로 아래)에 띄운다.
@@ -692,12 +705,19 @@ if(Array.isArray(state.list)){draw();return;}
   const aiMeaning='AI 테스터가 써 보는 트리예요';
   const article=el('button','community-card');article.type='button';article.dataset.shareId=item.shareId;
   article.setAttribute('aria-label',`${titleText}. ${momentText}. ${metaText}${mine?' 내 트리.':''}${item.aiTester===true?' '+aiMeaning+'.':''}`);
-  const cover=renderCover(item);
-  if(mine){
+  const view=discoverViews.view(),isTree=view==='tree';
+  const cover=isTree?renderCover(item):renderDiscoverPreview(view,item.preview);
+  if(mine&&isTree){
    // #2130: '내 트리' 표시는 AI 표시보다 앞에 두고, AI 표시는 그대로 둔다(대표 결정 11-14: AI 고객은 드러난다).
    cover.querySelector('.community-cover-badges')?.prepend(el('span','community-cover-badge community-own','내 트리'));
   }
   article.append(cover,el('h3','community-card-title',titleText));
+  if(!isTree&&(mine||item.aiTester===true)){
+   const labels=el('div','community-discover-card-labels');
+   if(mine)labels.append(el('span','community-cover-badge community-own','내 트리'));
+   if(item.aiTester===true)labels.append(el('span','community-cover-badge community-ai','✦ AI'));
+   article.append(labels);
+  }
   // 서버가 AI 명예회원으로 표시한 트리에만 공개 이름을 붙인다.
   const owner=item.aiTester===true?String(item.publicDisplayName||'').trim():'';
   if(owner)article.append(el('small','community-card-owner','AI 명예회원 '+owner));
@@ -715,8 +735,15 @@ if(Array.isArray(state.list)){draw();return;}
    article.append(hint);
   }
   article.append(el('p','community-card-saves','\uB2F4\uAE34 \uD69F\uC218 ' + (Number(item.saveCount) || 0)));
-  // #1443 3단계: 트리 카드는 옛 미리보기 창 대신 방문하기로 들어간다(셸이 방문 길을 넘겨 줄 때). 창만 띄운 단독 페이지는 창을 연다.
-  article.onclick=()=>{if(onVisitTree)onVisitTree(item);else openPreview(item);};return article;
+  // 카드의 공유 주소와 고른 보기에 맞는 방문 경로만 사용한다.
+  const expectedVisit=visitEntryRoute(item.shareId,{view});
+  const visitUrl=item.visitUrl===expectedVisit?expectedVisit:'';
+  // 셸이 방문 길을 넘겨 줄 때는 고른 보기로 방문하고, 창만 띄운 단독 페이지는 창을 연다(#1443 3단계 계약).
+  article.onclick=()=>{
+   if(onVisitTree)onVisitTree(item,visitUrl);
+   else openPreview(item);
+  };
+  return article;
  }
  // #1443 3단계: 숫자가 바뀌어 창을 다시 그려도 ⋯(즐겨찾기 자리)는 열린 채, 초점은 누른 단추 자리에 둔다.
  function repaintPreview(target,focusedAction){
@@ -752,7 +779,7 @@ if(Array.isArray(state.list)){draw();return;}
   const requestId=++loadId;loading=true;more.disabled=true;message('공개 트리를 불러오는 중이에요.');
   if(!append){items=[];cursor='';render();}
   const q=query.value.trim(),owner=ownerHandle,follow=treeFollowing;
-  const answer=await api.discover({q,artist:selectedArtist,owner,scope:follow?'follow':'',cursor,limit:12,sort:sortSelect?.value||''});
+  const answer=await api.discover({q,artist:selectedArtist,owner,scope:follow?'follow':'',cursor,limit:12,sort:sortSelect?.value||'',view:discoverViews.view()});
   const followed=requestId===loadId&&treeFollowing&&answer.ok&&!answer.totalVisible?await api.myFollows():null;
   if(settleStages)await settleStages();
   if(requestId!==loadId)return;

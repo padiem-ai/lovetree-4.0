@@ -40,7 +40,7 @@ export const WORLD_ACCOUNTS = Object.freeze({
 // dist(빌드 결과)가 있으면 그것을, 없으면 public 을 낸다 — 다른 화면 시험(screen-audit)과 같은 판정이다.
 export function builtRoot() { return distOrPublic(); }
 
-export async function startVisitWorld({ root = builtRoot(), createPreview = createTreePreview, extraPublicTrees = [], aiAccounts = [] } = {}) {
+export async function startVisitWorld({ root = builtRoot(), createPreview = createTreePreview, extraPublicTrees = [], aiAccounts = [], ownerShelf = [] } = {}) {
   let clock = Date.now();
   const nowMs = () => clock;
   const workspaceRepo = createMemoryWorkspaceRepo();
@@ -132,11 +132,21 @@ export async function startVisitWorld({ root = builtRoot(), createPreview = crea
   tree = addMoment(tree, { type: 'note', note: '둘째 순간의 글', title: '둘째 순간' }, tree.moments[0].id, stamp);
   tree = addMoment(tree, { type: 'note', note: '셋째 순간의 글', title: '셋째 순간' }, tree.moments[1].id, stamp);
   tree = addMoment(tree, { type: 'note', note: '넷째 순간의 글', title: '넷째 순간' }, tree.moments[2].id, stamp);
-  await workspace.write({ productId: PRODUCT, subjectId: 'owner' }, { state: { version: 1, trees: [tree] }, expectedRevision: 0, clientKey: 'seed-1929' });
+  if (ownerShelf.length) tree = ownerShelf[0].tree;
+  const ownerTrees = ownerShelf.length ? ownerShelf.map(item => item.tree) : [tree];
+  await workspace.write({ productId: PRODUCT, subjectId: 'owner' }, { state: { version: 1, trees: ownerTrees }, expectedRevision: 0, clientKey: 'seed-1929' });
   const shareId = 'share1929'.padEnd(24, 'x');
   const share = await shareRepo.create({ productId: PRODUCT, shareId, subjectId: 'owner', treeId: tree.id, entryMomentId: tree.moments[0].id, view: 'book', momentCount: tree.moments.length });
   await visibilityRepo.set({ productId: PRODUCT, subjectId: 'owner', treeId: tree.id, visibility: 'public' });
   const seededShares = [share];
+  for (const [index, fixture] of ownerShelf.slice(1).entries()) {
+    const sibling = fixture.tree;
+    seededShares.push(await shareRepo.create({
+      productId: PRODUCT, subjectId: 'owner', shareId: ('shelf1929-' + index).padEnd(24, 'x'),
+      treeId: sibling.id, entryMomentId: sibling.moments[0].id, view: 'book', momentCount: sibling.moments.length
+    }));
+    await visibilityRepo.set({ productId: PRODUCT, subjectId: 'owner', treeId: sibling.id, visibility: fixture.visibility });
+  }
 
   // #2130 시험: 같은 이름의 공개 트리를 다른 계정으로 더 심는다(옵션으로만 — 기존 시험 심는 것은 그대로다).
   // seedShares 는 목록을 덮어쓰므로 주인 것과 함께 한 번에 넣는다.

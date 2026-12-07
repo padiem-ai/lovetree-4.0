@@ -49,6 +49,7 @@ export const TEST_OWNERS = {
   "tests/v41-explore-1918.test.mjs": ["explore/settings"],
   "tests/v41-explore-moments-1025.test.mjs": ["explore/settings", "shelf"],
   "tests/v41-explore-sort-search-1363.test.mjs": ["explore/settings"],
+  "tests/v41-explore-views-2270.test.mjs": ["explore/settings"],
   "tests/v41-font-floor-548.test.mjs": ["common"],
   "tests/v41-frame-blank-996.test.mjs": ["common"],
   "tests/v41-graph-842-841.test.mjs": ["map"],
@@ -110,6 +111,7 @@ export const TEST_OWNERS = {
 
 // 기능별 파일의 화면 소유. 명시한 파일은 공용 셸 경로 규칙보다 먼저 고른다.
 export const SCREEN_SOURCE_OWNERS = Object.freeze({
+  "public/v41/community-discover-views.mjs": ["explore/settings"],
   "public/v41/shell/message-share.mjs": ["shelf", "book"],
   "public/v41/shell/message-community.mjs": ["explore/settings"]
 });
