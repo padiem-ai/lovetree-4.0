@@ -1209,6 +1209,22 @@ test('#823 AI 기다림 안내·취소·고친 칸 덮지 않기·만들 수 없
   }
 });
 
+// #823: 틱톡 링크는 AI를 부르지 않고 안내 한 줄만 보인다.
+test('#823 틱톡 링크는 AI 초안 안내만 보이고 요청은 보내지 않는다',{skip:skip952||undefined},async()=>{
+  await withScoutBrowser({width:390,height:844},async({page,state,errors})=>{
+    await page.evaluate(()=>document.getElementById('write-menu').click());
+    await page.waitForSelector('#write-panel[open]',{timeout:9000});
+    await page.locator('#quick-url').fill('https://www.tiktok.com/@testuser/video/1234567890123456789');
+    await page.locator('#quick-scout').click();
+    await page.waitForSelector('#scout-panel[open]',{timeout:8000});
+    await page.waitForFunction(()=>{const n=document.getElementById('scout-ai-notice');return n&&!n.hidden&&n.textContent.includes('이 링크는 AI 초안을 지원하지 않아요');},null,{timeout:8000});
+    assert.equal(await page.locator('#scout-ai-notice').isVisible(),true,'지원하지 않음 안내가 눈에 보인다');
+    assert.match(await page.locator('#scout-ai-notice').textContent(),/직접 채워 주세요/);
+    assert.equal(state.scoutRequests,0,'AI 초안 요청을 보내지 않는다');
+    assert.deepEqual(errors,[]);
+  });
+});
+
 test('#823 관련 연결 선택은 저장 뒤 양방향 링크가 되고 초안 열기만으로 저장되지 않는다',{skip:skip952||undefined},async()=>{
   await withScoutBrowser({width:1440,height:900,theme:'garden'},async({page,state,errors})=>{
     await openScoutForTest(page);

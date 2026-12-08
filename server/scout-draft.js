@@ -13,6 +13,9 @@ export const SCOUT_MAX_CANDIDATES = 50;
 export const SCOUT_CATALOG_VERSION = 'tags-1';
 const CANDIDATE_KINDS = new Set(['artist', 'song', 'stage']);
 const KIND_LABEL = { artist: '가수', song: '노래', stage: '무대' };
+// #823: 창구(B14) 계약 — type은 singer·song·stage, key는 영문·숫자만 받는다. 한글 type·key는 422로 거절된다.
+const B14_TYPE = { '가수': 'singer', '노래': 'song', '무대': 'stage', singer: 'singer', song: 'song', stage: 'stage' };
+const B14_KIND_TYPE = { artist: 'singer', song: 'song', stage: 'stage' };
 
 function cleanText(value, max) {
   const text = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
@@ -34,6 +37,74 @@ export function scoutTagCandidateList({ title = '', channel = '', knownTags = []
     if (out.length >= SCOUT_MAX_CANDIDATES) break;
   }
   return out;
+}
+
+/**
+ * #823: 보내기 직전 변환 — 후보마다 영문 type과 순번 key를 새로 만들고 원래 key와의 대응표를 돌려준다.
+ * 보내는 칸은 key·type·label 세 개뿐이고, label은 원래 이름(한글 가능), 200자 이하로 자른다.
+ */
+export function toB14TagCandidates(candidates) {
+  const wire = [];
+  const byWireKey = new Map();
+  const list = Array.isArray(candidates) ? candidates : [];
+  list.slice(0, SCOUT_MAX_CANDIDATES).forEach((candidate, index) => {
+    const originalKey = typeof candidate?.key === 'string' ? candidate.key.trim() : '';
+    if (!originalKey) return;
+    const parsed = parseTag(originalKey);
+    const type = B14_TYPE[String(candidate?.type ?? '')]
+      || B14_KIND_TYPE[candidate?.kindId]
+      || (parsed ? B14_KIND_TYPE[parsed.kindId] : null);
+    if (!type) return;
+    const labelText = typeof candidate?.label === 'string' && candidate.label.trim()
+      ? candidate.label.trim()
+      : (parsed?.value || '');
+    const label = labelText.replace(/\s+/g, ' ').slice(0, 200);
+    if (!label) return;
+    const wireKey = type + ':c' + index;
+    wire.push({ key: wireKey, type, label });
+    byWireKey.set(wireKey, originalKey);
+  });
+  return { wire, byWireKey };
+}
+
+function safeFailureText(value) {
+  return String(value ?? '').replace(/[^\w.-]/g, '').slice(0, 80);
+}
+
+function failureFieldName(item) {
+  if (typeof item === 'string') return safeFailureText(item);
+  if (!item || typeof item !== 'object') return '';
+  const raw = item.field ?? item.path ?? item.name ?? item.param
+    ?? (Array.isArray(item.loc) ? item.loc.join('.') : '');
+  return safeFailureText(raw);
+}
+
+/** #823: 실패 기록용 정보 — 상태 코드, 창구 오류 코드, details의 칸 이름만 뽑는다(값·제목·키는 넣지 않는다). */
+export function describeScoutFailure(data, httpStatus = null) {
+  const errorObject = data?.error && typeof data.error === 'object' ? data.error : null;
+  const codeRaw = errorObject?.code ?? data?.code ?? data?.error_code
+    ?? (typeof data?.error === 'string' ? data.error : '')
+    ?? (typeof data?.status === 'string' ? data.status : '');
+  const details = []
+    .concat(errorObject?.details ?? [], data?.details ?? [], errorObject?.errors ?? [], data?.errors ?? []);
+  const fields = [];
+  for (const item of details) {
+    const name = failureFieldName(item);
+    if (name && !fields.includes(name)) fields.push(name);
+    if (fields.length >= 10) break;
+  }
+  return {
+    event: 'scout_draft_failed',
+    httpStatus: Number.isInteger(httpStatus) ? httpStatus : null,
+    code: safeFailureText(codeRaw) || '-',
+    fields
+  };
+}
+
+function logScoutFailure(data, httpStatus = null) {
+  try {
+    console.error(JSON.stringify(describeScoutFailure(data, httpStatus)));
+  } catch { /* 기록 실패가 초안을 막지 않는다 */ }
 }
 
 function readBody(request) {
@@ -78,8 +149,12 @@ const emptyDraft = (status) => ({ title: '', tags: [], new_tag_suggestions: [], 
  * 공용 창구를 부른다. 주소·키가 없으면 unavailable, 답이 제한 시간 안에 오지 않으면 timeout이다.
  * 응답 status는 ok·partial·unavailable만 계약으로 받고 그 밖의 값은 unavailable로 본다.
  */
-export async function requestScoutDraft({ url, key, timeoutMs = SCOUT_TIMEOUT_MS, fetchImpl = (...a) => fetch(...a), payload }) {
+export async function requestScoutDraft({ url, key, timeoutMs = SCOUT_TIMEOUT_MS, fetchImpl = (...a) => fetch(...a), payload = {} }) {
   if (!url || !key) return emptyDraft('unavailable');
+  // #823: 보내기 직전에 계약 모양으로 바꾸고 대응표를 요청마다 만든다. 답의 key는 이 표로 원래 태그로 되돌린다.
+  const originalCandidates = Array.isArray(payload?.tag_candidates) ? payload.tag_candidates : [];
+  const { wire, byWireKey } = toB14TagCandidates(originalCandidates);
+  const wirePayload = { ...payload, tag_candidates: wire };
   const controller = new AbortController();
   let timedOut = false;
   const timer = setTimeout(() => { timedOut = true; controller.abort(); }, Math.max(1, timeoutMs));
@@ -91,18 +166,43 @@ export async function requestScoutDraft({ url, key, timeoutMs = SCOUT_TIMEOUT_MS
         'x-padiem-app-id': 'lovetree',
         'x-padiem-app-key': String(key)
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(wirePayload),
       signal: controller.signal,
       redirect: 'error'
     });
-    if (!res?.ok) return emptyDraft('unavailable');
+    if (!res?.ok) {
+      let errorData = null;
+      try { errorData = await res?.json?.(); } catch { /* 본문이 없어도 상태 코드만 남긴다 */ }
+      logScoutFailure(errorData, Number.isInteger(res?.status) ? res.status : null);
+      return emptyDraft('unavailable');
+    }
     let data;
-    try { data = await res.json(); } catch { return emptyDraft(timedOut ? 'timeout' : 'unavailable'); }
-    if (!data || typeof data !== 'object' || Array.isArray(data)) return emptyDraft('unavailable');
-    if (!['ok', 'partial', 'unavailable'].includes(data.status)) return emptyDraft('unavailable');
-    if (data.status === 'unavailable') return emptyDraft('unavailable');
-    return sanitizeScoutDraft(data, payload.tag_candidates);
-  } catch {
+    try { data = await res.json(); } catch {
+      logScoutFailure({ error: { code: timedOut ? 'timeout' : 'invalid_response' } }, Number.isInteger(res?.status) ? res.status : null);
+      return emptyDraft(timedOut ? 'timeout' : 'unavailable');
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      logScoutFailure({ error: { code: 'invalid_response' } }, Number.isInteger(res?.status) ? res.status : null);
+      return emptyDraft('unavailable');
+    }
+    if (!['ok', 'partial', 'unavailable'].includes(data.status)) {
+      logScoutFailure(data, Number.isInteger(res?.status) ? res.status : null);
+      return emptyDraft('unavailable');
+    }
+    if (data.status === 'unavailable') {
+      logScoutFailure(data, Number.isInteger(res?.status) ? res.status : null);
+      return emptyDraft('unavailable');
+    }
+    const restoredTags = (Array.isArray(data.tags) ? data.tags : []).map((item) => {
+      if (typeof item === 'string') return byWireKey.get(item.trim()) || item;
+      if (item && typeof item === 'object' && typeof item.key === 'string') {
+        return { ...item, key: byWireKey.get(item.key.trim()) || item.key };
+      }
+      return item;
+    });
+    return sanitizeScoutDraft({ ...data, tags: restoredTags }, originalCandidates);
+  } catch (error) {
+    logScoutFailure({ error: { code: timedOut ? 'timeout' : 'network_error' } }, null);
     return emptyDraft(timedOut ? 'timeout' : 'unavailable');
   } finally {
     clearTimeout(timer);
