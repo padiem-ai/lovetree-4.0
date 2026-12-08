@@ -1259,7 +1259,7 @@ test('#2028 설정 셋을 연달아 바꿀 때 첫 저장이 늦게 실패해도
 for (const width of [390, 1440]) {
   test('#2382 탈퇴 대기 뒤 되살리기 화면 흐름 (' + width + ')', { skip: skip952 || undefined, timeout: 180000 }, async () => {
     const browser = await chromium952.launch({ headless: true });
-    const { server, ctx, page } = await boot952(browser, { width });
+    const { server, ctx, page, base } = await boot952(browser, { width });
     try {
       let pending = false;
       let deletes = 0;
