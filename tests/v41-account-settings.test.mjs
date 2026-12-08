@@ -1307,6 +1307,8 @@ for (const width of [390, 1440]) {
       await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
       await page.waitForFunction(() => document.getElementById('account-restore') && !document.getElementById('account-restore').hidden, null, { timeout: 8000 });
       assert.match(await page.locator('#account-delete-status').innerText(), /탈퇴 대기 중이에요/);
+      const dbgR = await page.evaluate(() => ({ hidden: document.getElementById('account-restore')?.hidden, status: document.getElementById('account-delete-status')?.textContent }));
+      console.log('DBG2382R', JSON.stringify(dbgR));
       await page.click('#account-restore');
       await page.waitForFunction(() => document.getElementById('account-restore')?.hidden === true, null, { timeout: 8000 });
       assert.equal(restores, 1);
