@@ -118,7 +118,7 @@ export function createMemberRuntime(ctx){
     if(globalThis.document?.documentElement)delete globalThis.document.documentElement.dataset.ltAuthSlow;
    }
    if(status.phase==='login'&&!status.dirty)settleHomeTitleHint(false,0,localStorage);
-   if(status.phase==='login'&&status.code==='account_deleted')void offerWithdrawalResume(ctx.loadGeneration);
+   if(status.phase==='login'&&(status.code==='account_deleted'||status.code==='account_delete_pending'))void offerWithdrawalResume(ctx.loadGeneration);
    if(status.phase==='synced'){
     // #1845: 로그인 확인이 화면보다 늦게 끝나는 경우가 있다 — 확인됐음을 알려, 로그인 상태에 기대는 화면(둘러보기 순간 판의 기억한 범위)이 그때 맞추게 한다.
     try{globalThis.dispatchEvent?.(new CustomEvent('lt41:member-synced'));}catch{}

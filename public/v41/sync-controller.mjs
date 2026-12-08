@@ -410,6 +410,9 @@ export function createSyncController({getState, replaceState, api, draftStorage 
         forgetLoginSubject(cacheStorage);
         return emit(status({phase:'login',actions:actions.login,code:result.code==='account_deleted'?'account_deleted':null}));
       }
+      if (result.code === 'account_delete_pending') {
+        return emit(status({phase:'login',actions:actions.login,code:'account_delete_pending'}));
+      }
       return emit(status({phase:'offline',detail:'서버를 확인하지 못했어요. 다시 시도해 주세요.',actions:[...actions.retry,...actions.login]}));
     }
     owned = true; revision = result.revision; dirty = false; attempt = null; seenRevision = null; editCount = 0; activeSubject = result.subject || null;

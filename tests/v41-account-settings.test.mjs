@@ -1287,9 +1287,15 @@ for (const width of [390, 1440]) {
       await page.keyboard.press('Enter');
       await page.waitForFunction(() => document.getElementById('account-settings')?.open === false, null, { timeout: 10000 });
       assert.equal(deletes, 1);
-      await page.evaluate(() => document.getElementById('account-settings')?.showModal?.());
-      await page.waitForFunction(() => document.getElementById('account-settings')?.open, null, { timeout: 5000 });
-      await page.click('#settings-tab-account');
+      // 다시 로그인하면 대기 안내 단추가 뜬다. 그 단추로 설정의 탈퇴 칸을 연다.
+      await page.waitForFunction(() => !!document.querySelector('[data-notice-action]'), null, { timeout: 10000 }).catch(() => {});
+      const restoreNotice = page.locator('[data-notice-action]');
+      if (await restoreNotice.count()) {
+        await restoreNotice.first().click();
+      } else {
+        await openSettings952(page);
+        await page.click('#settings-tab-account');
+      }
       await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
       await page.waitForFunction(() => document.getElementById('account-restore') && !document.getElementById('account-restore').hidden, null, { timeout: 8000 });
       assert.match(await page.locator('#account-delete-status').innerText(), /탈퇴 대기 중이에요/);
