@@ -1,7 +1,8 @@
 // #2335: 스카우트 AI 초안 서버 길 + 가짜 창구 다섯 경우.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createScoutDraftHandler, scoutTagCandidateList, sanitizeScoutDraft, toB14TagCandidates, describeScoutFailure, requestScoutDraft } from '../server/scout-draft.js';
+import { createHash } from 'node:crypto';
+import { createScoutDraftHandler, scoutTagCandidateList, sanitizeScoutDraft, toB14TagCandidates, b14WireKey, describeScoutFailure, requestScoutDraft } from '../server/scout-draft.js';
 import { createFakeScoutDraftFetch, validateB14TagCandidates } from '../server/testing/fake-scout-draft.js';
 import { scoutDefaultTreeId, getScoutSuggestions } from '../public/v41/scout-draft.mjs';
 import { fetchScoutAiDraft, SCOUT_UNSUPPORTED_LINK_NOTICE } from '../public/v41/scout-ai-draft.mjs';
@@ -240,7 +241,7 @@ test('#823 프록시 스카우트 대기는 45초 이상이다', async () => {
   assert.ok(SCOUT_PROXY_TIMEOUT_MS >= 45000);
 });
 
-// #823: 창구 계약 변환 — 한글 후보가 영문 type·순번 key가 되고 이름은 label로 간다.
+// #823: 창구 계약 변환 — 한글 후보가 영문 type·내용 해시 key가 되고 이름은 label로 간다.
 test('#823 변환은 한글 후보를 영문 계약 모양으로 바꾼다(칸·허용 글자·길이)', () => {
   const candidates = [
     { key: '가수:ILLIT', type: '가수', label: 'ILLIT' },
@@ -255,9 +256,16 @@ test('#823 변환은 한글 후보를 영문 계약 모양으로 바꾼다(칸·
   for (const w of wire) {
     assert.deepEqual(Object.keys(w).sort(), ['key', 'label', 'type']);
     assert.match(w.key, /^[A-Za-z0-9][A-Za-z0-9._:/@+\-]*$/);
+    assert.match(w.key, /^(singer|song|stage):h[0-9a-f]{10}$/);
     assert.ok(w.key.length <= 96);
     assert.ok(w.label.length >= 1 && w.label.length <= 200);
   }
+  // key는 원래 후보 내용의 SHA-256 앞 10자리로 정한다(시험에서 따로 계산한 값과 대조).
+  candidates.forEach((candidate, i) => {
+    const expected = wire[i].type + ':h' + createHash('sha256').update(candidate.key).digest('hex').slice(0, 10);
+    assert.equal(wire[i].key, expected);
+    assert.equal(b14WireKey(wire[i].type, candidate.key), expected);
+  });
   assert.equal(new Set(wire.map(w => w.key)).size, wire.length, '보낸 key는 후보 안에서 중복이 없다');
   assert.equal(byWireKey.get(wire[0].key), '가수:ILLIT');
   assert.equal(byWireKey.get(wire[3].key), '무대:인기가요 240524');
@@ -265,6 +273,26 @@ test('#823 변환은 한글 후보를 영문 계약 모양으로 바꾼다(칸·
   const longLabel = toB14TagCandidates([{ key: '노래:긴제목', type: '노래', label: '가'.repeat(250) }]).wire;
   assert.equal(longLabel[0].label.length, 200);
   assert.deepEqual(validateB14TagCandidates(longLabel), []);
+});
+
+// #823: 같은 후보는 누가 어떤 순서로 보내도 같은 key고, 다른 후보는 다른 key다. 겹치면 뒤를 버린다.
+test('#823 같은 후보는 순서가 달라도 같은 key고 다른 후보는 다른 key다(겹치면 뒤를 버린다)', () => {
+  const a = { key: '가수:ILLIT', type: '가수', label: 'ILLIT' };
+  const b = { key: '가수:뉴진스', type: '가수', label: '뉴진스' };
+  const c = { key: '노래:Super Shy', type: '노래', label: 'Super Shy' };
+  const first = toB14TagCandidates([a, b, c]).wire;
+  const second = toB14TagCandidates([c, a, b]).wire;
+  const keyOf = (wire, label) => wire.find(w => w.label === label)?.key;
+  assert.equal(keyOf(first, 'ILLIT'), keyOf(second, 'ILLIT'), '순서가 달라도 같은 가수는 같은 key');
+  assert.equal(keyOf(first, '뉴진스'), keyOf(second, '뉴진스'));
+  assert.equal(keyOf(first, 'Super Shy'), keyOf(second, 'Super Shy'));
+  assert.equal(new Set(first.map(w => w.key)).size, 3, '후보마다 key가 다르다');
+  assert.notEqual(keyOf(first, 'ILLIT'), keyOf(first, '뉴진스'));
+  assert.deepEqual(validateB14TagCandidates(second), []);
+  const duplicated = toB14TagCandidates([a, a, b]).wire;
+  assert.equal(duplicated.length, 2, '해시 key가 겹치면 뒤의 것을 버린다');
+  assert.equal(new Set(duplicated.map(w => w.key)).size, duplicated.length);
+  assert.deepEqual(validateB14TagCandidates(duplicated), []);
 });
 
 // #823: 계약 가짜 창구 — 변환된 요청은 통과하고 옛 한글 모양은 422다. 되돌림까지 확인한다(변환을 빼면 실패).
@@ -294,9 +322,26 @@ test('#823 답의 모르는 key는 버리고 아는 key만 원래 태그로 되�
       { key: '노래:Super Shy', type: '노래', label: 'Super Shy' }
     ]
   };
-  const fetchImpl = async () => ({ ok: true, status: 200, async json() { return { title: '초안', tags: ['singer:c0', 'singer:c999', '가수:지어낸태그'], new_tag_suggestions: [], emotions: [], status: 'ok' }; } });
+  const knownKey = toB14TagCandidates(payload.tag_candidates).wire[0].key;
+  const fetchImpl = async () => ({ ok: true, status: 200, async json() { return { title: '초안', tags: [knownKey, 'singer:h0000000000', '가수:지어낸태그'], new_tag_suggestions: [], emotions: [], status: 'ok' }; } });
   const out = await requestScoutDraft({ url: 'https://draft.example/', key: 'k', fetchImpl, payload });
   assert.deepEqual(out.tags, ['가수:뉴진스']);
+});
+
+// #823: 저장된 답 재사용 — 지금 후보에 없는 key(다른 사람 후보의 key)가 오면 그대로 버린다.
+test('#823 저장된 답에 지금 후보에 없는 key가 오면 버린다', async () => {
+  const payload = {
+    video: { id: 'x', title: '뉴진스 무대', channel: '' },
+    tag_candidates: [
+      { key: '가수:뉴진스', type: '가수', label: '뉴진스' },
+      { key: '노래:Super Shy', type: '노래', label: 'Super Shy' }
+    ]
+  };
+  const mine = toB14TagCandidates(payload.tag_candidates).wire.map(w => w.key);
+  const others = toB14TagCandidates([{ key: '가수:다른가수', type: '가수', label: '다른가수' }]).wire.map(w => w.key);
+  const fetchImpl = async () => ({ ok: true, status: 200, async json() { return { title: '초안', tags: [...others, mine[1]], new_tag_suggestions: [], emotions: [], status: 'ok' }; } });
+  const out = await requestScoutDraft({ url: 'https://draft.example/', key: 'k', fetchImpl, payload });
+  assert.deepEqual(out.tags, ['노래:Super Shy'], '지금 후보에 없는 key는 오답 태그가 되지 않는다');
 });
 
 // #823: 실패 기록 — 상태 코드·창구 오류 코드·칸 이름만 남고 제목·키는 들어가지 않는다.
