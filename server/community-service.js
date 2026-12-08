@@ -475,8 +475,7 @@ const isAdminSubject=async subjectId=>!!subjectId&&!!admin&&await admin.roleFor(
    // 공개 목록의 필터와 집계는 후보 전체를 보고, 표지·반응·미리보기는 이 쪽의 카드에만 붙인다.
    const items=await Promise.all(page.map(async ({share,summary,stats,lastActivityAt,saveCount})=>{
     const fields=summary.card??discoverCardFields(summary.tree,share,view);
-    const hideAi=await hideAiFor(share.subjectId);
-    const currentStats=stats||await communityRepo.stats({productId,shareId:share.shareId,viewerSubjectId,hideAi});
+    const currentStats=stats||await communityRepo.stats({productId,shareId:share.shareId,viewerSubjectId});
     const card={
      shareId:share.shareId,...fields,saveCount:saveCount||0,
      lastActivityAt:lastActivityAt||share.createdAt,stats:projectPublicStats(currentStats)
