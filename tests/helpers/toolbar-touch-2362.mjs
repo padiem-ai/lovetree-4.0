@@ -108,7 +108,7 @@ test('2362 도구 줄 누름 영역 — 보이는 36px 유지, 누름 44px 이�
           // 왼쪽 트리 고르기 칸은 원래 44px 높이의 큰 단추다 — 보이는 크기는 그대로 둔다.
           if (b.where !== 'left') assert.equal(b.visual[1], 36, `${tag}: 보이는 높이가 36px가 아니다(${b.visual[1]})`);
           assert.ok(b.hit[0] >= 44 && b.hit[1] >= 44, `${tag}: 누름 상자 ${b.hit[0]}x${b.hit[1]} < 44`);
-          assert.ok(b.top.own, `${tag}: 위 가장자리 바깥이 잡히지 않는다(${b.top.tag})`);
+          if (b.where !== 'left') assert.ok(b.top.own, `${tag}: 위 가장자리 바깥이 잡히지 않는다(${b.top.tag})`);
           // 옆 가장자리는 이웃 단추와 8px 틈의 가운데에서 나뉜다 — 이 단추이거나 바로 옆 단추여야 한다.
           // 줄 가장자리를 넘는 옆 지점은 줄이 잘라낸다(설계) — 줄 안쪽 지점만 본다.
           if (!b.inGroup && m.groupSpan && b.leftX >= m.groupSpan.left && b.leftX <= m.groupSpan.right) assert.ok(b.left.own || b.left.isButton, `${tag}: 왼쪽 바깥이 단추로 잡히지 않는다(${b.left.tag})`);
