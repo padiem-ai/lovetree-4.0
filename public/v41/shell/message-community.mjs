@@ -60,7 +60,9 @@ export function createCommunityMount(deps, panelLinks) {
     // 이슈 457 5번: 공유할 내 트리가 있어야 "내 트리 공유하기" — 로그아웃·트리 0개는 "첫 트리 만들기"로 바뀐다.
     hasOwnTree: () => getSource() === 'server' && !!getMember()?.snapshot().owned && (getModel()?.trees?.length || 0) > 0,
     // #1356: '내 순간' 칩은 로그인 상태에서만 보인다 — 서버Source의 소유 계정이 기준.
-    isMember: () => getMember()?.snapshot().phase === 'synced' && !!getMember()?.snapshot().writable,
+    // #2347: 방문 화면에서는 방문자 계정 확인이 끝난 사람도 로그인한 사람이다(안내 줄 공감 칩·댓글 쓰기 공통).
+    isMember: () => (getMember()?.snapshot().phase === 'synced' && !!getMember()?.snapshot().writable)
+      || (getSource() === 'share' && !!deps.getVisitorAccount?.()),
     requireLogin: intent => requireLogin(intent),
     writeMember: () => deps.writeMember?.() || false,
     communityFollows: deps.communityFollows,

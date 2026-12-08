@@ -1443,6 +1443,9 @@ body.lt-visit-mood #lt-visitor-caption.lt-visit-plate:not([hidden]){display:grid
 #lt-visitor-caption.lt-visit-plate:not([hidden]):has(>.lt-visitor-moments){grid-template-columns:auto minmax(0,1fr) auto auto auto}
 #lt-visitor-caption.lt-visit-plate:not([hidden]):has(>.lt-visitor-moments)>.lt-visit-exit{grid-column:5}
 #lt-visitor-caption.lt-visit-plate:not([hidden]):has(>.lt-visitor-moments)>.lt-visitor-moments{grid-row:1;grid-column:3;justify-self:end}
+#lt-visitor-caption .lt-visitor-heart,#lt-visitor-caption .lt-visitor-social{pointer-events:auto}
+#lt-visitor-caption .lt-visitor-chips>button{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:0;min-height:44px;padding:0 6px;color:inherit;background:transparent;border:0;text-decoration:underline;font:inherit;pointer-events:auto}
+#lt-visitor-caption .lt-visitor-heart:focus-visible,#lt-visitor-caption .lt-visitor-social:focus-visible{outline:2px solid var(--lt-gold);outline-offset:2px}
 .lt-visitor-moments:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .visitor-owner-follow:focus-visible{outline:2px solid currentColor;outline-offset:2px}
 .visitor-follow-notice{color:var(--lt-role-text-muted);white-space:normal}

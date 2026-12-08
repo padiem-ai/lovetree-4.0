@@ -114,7 +114,10 @@ export function createLocation(deps) {
     // #1443 2단계: 사람 아이디로 들어온 방문은 주소도 #u/<아이디>/<보기>로 남긴다(새로고침·공유해도 같은 방문).
     const ownerVisit = isVisitMode() && deps.ownerVisitScreen?.isOpen?.() && visitView;
     const ownerVisitHandle = ownerVisit ? deps.ownerVisitScreen.current?.().handle || '' : '';
-    const hash = ownerVisit && ownerVisitHandle ? '#u/' + encodeURIComponent(ownerVisitHandle) + '/' + viewForFile(getCurrent()) : visiting && shareId && visitView ? visitSelectionRoute(shareId,viewForFile(getCurrent())) : getSource() === 'share' && shareId && shareView ? `#share/${shareId}/${viewForFile(getCurrent())}${sharedMoment}` : owned ? ownerSelectionRoute(routePosition) : '#' + viewForFile(getCurrent());
+    // #2251 2단계: 릴 주소(?reel=1)로 들어오면 책 주소에 릴 표시를 남긴다(받은 사람이 같은 릴을 열게).
+    const reelRequested = viewForFile(getCurrent()) === 'book' && parseSelectionRoute(location.hash).reel === true;
+    const ownerHash = owned ? ownerSelectionRoute(routePosition) : '';
+    const hash = ownerVisit && ownerVisitHandle ? '#u/' + encodeURIComponent(ownerVisitHandle) + '/' + viewForFile(getCurrent()) : visiting && shareId && visitView ? visitSelectionRoute(shareId,viewForFile(getCurrent())) + (reelRequested ? '?reel=1' : '') : getSource() === 'share' && shareId && shareView ? `#share/${shareId}/${viewForFile(getCurrent())}${sharedMoment}` : owned ? ownerHash + (reelRequested ? (ownerHash.includes('?') ? '&reel=1' : '?reel=1') : '') : '#' + viewForFile(getCurrent());
     const screenState = locationState();
     const state = visiting && shareId ? {...screenState, lt41VisitShare:shareId, lt41VisitMoment:position?.momentId} : screenState;
     const detailChanged = !!state?.lt41BoardDetail !== handledBoardDetail;

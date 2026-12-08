@@ -14,6 +14,8 @@ import './helpers/explore-moments-1441.mjs';
 import './helpers/same-moment-1865-screen.mjs';
 // #1443 개인 페이지 화면 시험도 같은 입구(CI 화면 잡)에서 돈다.
 import './helpers/person-page-1443.mjs';
+// #2351 2단계: 순간 신고 입구 + 운영센터 순간 신고 카드 화면 시험도 같은 입구에서 돈다.
+import './helpers/moment-report-2351-screen.mjs';
 
 const REQUIRE = process.env.LT_MOMENTS_1025_REQUIRE === '1';
 let chromium, skip = false;

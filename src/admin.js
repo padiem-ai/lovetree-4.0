@@ -413,6 +413,7 @@ async function renderList() {
     ${catRow ? `<div class="lt-tabs lt-cat-row" role="group" aria-label="갈래">${catRow}</div>` : ''}
     ${statusRow ? `<div class="lt-tabs lt-status-row" role="group" aria-label="상태">${statusRow}</div>` : ''}
     ${route.unanswered ? '<p class="lt-post-meta">답글 0인 글만 보는 중 · <button type="button" class="lt-btn" data-clear-filter="board">조건 지우기</button></p>' : ''}
+    ${route.kind === 'report' ? momentHideBar() : ''}
     <div class="lt-post-list">${list}</div>
   </div>`;
 }
@@ -450,27 +451,51 @@ function renderJournalTab(journals) {
 
 /** 신고 카드 — 고객 글과 같은 .lt-post 모양에 신고 탭의 처리 단추를 그대로 둔다. */
 // #2351 1단계: 신고 없이 바로 숨기기·되돌리기도 같은 카드에 단추만 둔다(새 모양 없음).
+// #2351 2단계: 순간 신고(momentId 있음)는 같은 카드 안에 순간 제목·썸네일·신고 수를 싣고 순간 단추를 둔다.
 function reportCard(report) {
   const stateLabel = report.status === 'open' ? '검토 대기' : report.status === 'resolved' ? '처리 완료' : '기각';
   const visibility = report.hidden ? '발견 숨김' : '발견 노출';
   const hide = report.hidden ? 'disabled' : '';
   const restore = !report.hidden && report.status === 'dismissed' ? 'disabled' : '';
   const shareId = escapeText(report.shareId || '');
+  const isMoment = !!report.momentId && !report.commentId;
+  const momentMeta = isMoment
+    ? `<div class="lt-post-meta">순간 ${escapeText(report.momentTitle || report.momentId || '')}${report.treeTitle ? ` · 트리 ${escapeText(report.treeTitle)}` : ''}${report.reportCount ? ` · 신고 ${escapeText(report.reportCount)}건` : ''}</div>${report.thumbnailUrl ? `<div class="lt-post-thumb"><img src="${escapeText(report.thumbnailUrl)}" alt="" loading="lazy"></div>` : ''}`
+    : '';
+  const momentButtons = isMoment
+    ? `<button type="button" class="lt-btn" data-direct-act="hide-moment" data-share="${shareId}" data-moment="${escapeText(report.momentId)}">순간 숨기기</button><button type="button" class="lt-btn" data-direct-act="show-moment" data-share="${shareId}" data-moment="${escapeText(report.momentId)}">순간 보이기</button>`
+    : '';
   return `<article class="lt-post lt-report-card" data-report="${escapeText(report.id)}">
     <div class="lt-post-top"><span class="lt-badge">${escapeText(stateLabel)}</span><span class="lt-badge">${escapeText(visibility)}</span><span class="lt-post-date">${escapeText(formatTime(report.createdAt))}</span></div>
     <h3 class="lt-post-title">${escapeText(String(report.reason || '').slice(0, 90) || '신고')}</h3>
     <div class="lt-post-meta">공유 ${shareId}</div>
+    ${momentMeta}
     <div class="lt-actions">
       <button type="button" class="lt-btn" data-report-act="hide" data-id="${escapeText(report.id)}" ${hide}>검토 완료·발견 숨김</button>
       <button type="button" class="lt-btn" data-report-act="restore" data-id="${escapeText(report.id)}" ${restore}>신고 기각·발견 복구</button>
     </div>
     <label class="lt-field">바로 숨기기 사유<input data-direct-reason maxlength="500" placeholder="사유 (선택)"></label>
     <div class="lt-actions">
+      ${momentButtons}
       <button type="button" class="lt-btn" data-direct-act="hide-tree" data-share="${shareId}">트리 숨기기</button>
       <button type="button" class="lt-btn" data-direct-act="show-tree" data-share="${shareId}">트리 보이기</button>
       ${report.commentId ? `<button type="button" class="lt-btn" data-direct-act="hide-comment" data-comment="${escapeText(report.commentId)}">댓글 숨기기</button><button type="button" class="lt-btn" data-direct-act="show-comment" data-comment="${escapeText(report.commentId)}">댓글 보이기</button>` : ''}
     </div>
   </article>`;
+}
+
+// #2351 2단계: 신고 없이 순간을 바로 숨기는 작은 칸 — 기존 카드 모양 그대로, 주소나 순간 id로 찾는다.
+function momentHideBar() {
+  return `<section class="lt-card" data-moment-hide-bar>
+    <h2 class="lt-h2">순간 바로 숨기기</h2>
+    <label class="lt-field">순간 주소 또는 id<input data-moment-hide-target maxlength="200" placeholder="순간 주소(/t/…) 또는 순간 id"></label>
+    <label class="lt-field">사유<input data-moment-hide-reason maxlength="500" placeholder="사유 (선택)"></label>
+    <div class="lt-actions">
+      <button type="button" class="lt-btn" data-moment-hide-act="hide">순간 숨기기</button>
+      <button type="button" class="lt-btn" data-moment-hide-act="show">순간 보이기</button>
+    </div>
+    <p class="lt-status" data-moment-hide-status role="status"></p>
+  </section>`;
 }
 
 async function renderDetail(id) {
@@ -637,21 +662,43 @@ document.addEventListener('click', async (event) => {
   const reportAct = event.target.closest('[data-report-act]');
   if (reportAct) {
     const hide = reportAct.dataset.reportAct === 'hide';
-    const res = await read('/api/community/admin/reports/' + encodeURIComponent(reportAct.dataset.id), {method: 'PATCH', body: JSON.stringify({status: hide ? 'resolved' : 'dismissed', visibility: hide ? 'hidden' : 'visible'})});
+    const card = reportAct.closest('.lt-report-card');
+    const reason = card?.querySelector('[data-direct-reason]')?.value?.trim() || '';
+    const res = await read('/api/community/admin/reports/' + encodeURIComponent(reportAct.dataset.id), {method: 'PATCH', body: JSON.stringify({status: hide ? 'resolved' : 'dismissed', visibility: hide ? 'hidden' : 'visible', reason})});
     if (res.ok) await render(); // 신고 카드는 고객 글 목록에 있으므로 목록을 다시 그린다.
     return;
   }
   // #2351 1단계: 신고 없이 바로 숨기기·보이기(사유는 같은 카드의 입력에서 읽는다).
+  // #2351 2단계: 순간 단추는 순간 직접 API를 탄다.
   const directAct = event.target.closest('[data-direct-act]');
   if (directAct) {
     const card = directAct.closest('.lt-report-card');
     const reason = card?.querySelector('[data-direct-reason]')?.value?.trim() || '';
     const hidden = directAct.dataset.directAct.startsWith('hide');
-    const path = directAct.dataset.share
-      ? '/api/community/admin/shares/' + encodeURIComponent(directAct.dataset.share) + '/visibility'
-      : '/api/community/admin/comments/' + encodeURIComponent(directAct.dataset.comment || '') + '/visibility';
+    const path = directAct.dataset.moment
+      ? '/api/community/admin/shares/' + encodeURIComponent(directAct.dataset.share || '') + '/moments/' + encodeURIComponent(directAct.dataset.moment) + '/visibility'
+      : directAct.dataset.share
+        ? '/api/community/admin/shares/' + encodeURIComponent(directAct.dataset.share) + '/visibility'
+        : '/api/community/admin/comments/' + encodeURIComponent(directAct.dataset.comment || '') + '/visibility';
     const res = await read(path, {method: 'PATCH', body: JSON.stringify({hidden, reason})});
     if (res.ok) await render();
+    return;
+  }
+  // #2351 2단계: 주소나 id로 순간 바로 숨기기 — 주소에서 공유 id와 순간 id를 꺼낸다.
+  const momentHideAct = event.target.closest('[data-moment-hide-act]');
+  if (momentHideAct) {
+    const bar = momentHideAct.closest('[data-moment-hide-bar]');
+    const raw = bar?.querySelector('[data-moment-hide-target]')?.value?.trim() || '';
+    const reason = bar?.querySelector('[data-moment-hide-reason]')?.value?.trim() || '';
+    const status = bar?.querySelector('[data-moment-hide-status]');
+    const parsed = raw.match(/\/t\/([A-Za-z0-9_-]{20,64})/);
+    const shareId = parsed?.[1] || '';
+    const momentId = (raw.match(/(?:momentId=|moments\/)([A-Za-z0-9_-]{1,80})/)?.[1] || (!parsed && /^[A-Za-z0-9_-]{1,80}$/.test(raw) ? raw : ''));
+    if (status) status.textContent = !shareId || !momentId ? '순간 주소(/t/…)나 순간 id를 넣어 주세요.' : '';
+    if (!shareId || !momentId) return;
+    const res = await read('/api/community/admin/shares/' + encodeURIComponent(shareId) + '/moments/' + encodeURIComponent(momentId) + '/visibility',
+      {method: 'PATCH', body: JSON.stringify({hidden: momentHideAct.dataset.momentHideAct === 'hide', reason})});
+    if (status) status.textContent = res.ok ? '순간을 ' + (momentHideAct.dataset.momentHideAct === 'hide' ? '숨겼어요.' : '다시 보였어요.') : '순간을 찾지 못했어요.';
     return;
   }
   const tab = event.target.closest('[data-tab]');

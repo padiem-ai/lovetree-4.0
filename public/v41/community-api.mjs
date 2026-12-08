@@ -83,6 +83,8 @@ export function createCommunityApi({fetchImpl=(...args)=>fetch(...args),requireL
   momentComment:(shareId,momentId,body,parentId)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)+'/comments',{method:'POST',headers:{'idempotency-key':key('moment-comment')},body:JSON.stringify(parentId?{body,parentId}:{body})}),
   editComment:(id,body,scope)=>call(commentPath(id,scope),{method:'PATCH',body:JSON.stringify({body})}),
   report:(id,reason)=>call('/api/community/shares/'+encodeURIComponent(id)+'/report',{method:'POST',headers:{'idempotency-key':key('report')},body:JSON.stringify({reason})}),
+  // #2351 2단계: 순간 자체 신고 — 같은 신고 표에 moment_id로 붙는다(로그인 필수, 서버가 막는다).
+  reportMoment:(shareId,momentId,reason)=>call('/api/community/shares/'+encodeURIComponent(shareId)+'/moments/'+encodeURIComponent(momentId)+'/report',{method:'POST',headers:{'idempotency-key':key('moment-report')},body:JSON.stringify({reason})}),
   block:id=>call('/api/community/shares/'+encodeURIComponent(id)+'/block',{method:'POST'}),
   // #1918 10번: 숨긴 공개자 목록과 풀기(공개 아이디로 찾는다).
   blocks:()=>call('/api/community/me/blocks'),

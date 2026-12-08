@@ -649,6 +649,8 @@ jobs:
           start=$(date +%s)
           test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-media-vertical.test.mjs tests/v41-quick-add.test.mjs
+          # #788: 안드로이드 공유로 담기 화면 — 이 잡에서 함께 잰다.
+          LT_788_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='788 실행' tests/v41-quick-add.test.mjs
           echo "미디어·담기 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
 
       # 이슈 970: 트리 드롭다운(닫힘 길·초점 복귀·키보드)과 인증 화면 시안(전환·빈 칸 안내·오류 자리)을
@@ -749,6 +751,15 @@ jobs:
         run: |
           test -f dist/v41/home.html || npx vite build > /dev/null
           node --test --test-concurrency=1 tests/v41-book-youtube-continue-2251.test.mjs
+
+      # #2251 2단계: 책 더보기 메뉴의 릴로 보기와 구간 릴 재생을 실제 화면에서 잰다.
+      - name: 책 릴로 보기 시험(건너뜀=실패 — 이슈 2251)
+        if: needs.screen-changes.outputs.changed == 'true'
+        env:
+          LT_BOOK_REEL_2251_REQUIRE: '1'
+        run: |
+          test -f dist/v41/home.html || npx vite build > /dev/null
+          node --test --test-concurrency=1 tests/v41-book-reel-2251.test.mjs
 
       - name: 화면 줄 정리 시험(세 화면 줄·서재 이동·떠 있는 단추)
         if: needs.screen-changes.outputs.changed == 'true'
@@ -1214,6 +1225,8 @@ jobs:
           LT_2271_REQUIRE=1 node --test --test-concurrency=1 tests/v41-explore-moments-orientation-2271.test.mjs
           # #2271 2단계: 방문 머리줄 '순간으로 보기' 입구 — 이 잡에서 함께 잰다.
           LT_VISIT_ENTRY_2271_REQUIRE=1 node --test --test-concurrency=1 tests/v41-visit-moments-entry-2271.test.mjs
+          # #2351 2단계: 순간 신고 입구 화면 — 이 잡에서 함께 잰다.
+          LT_2351B_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='^2351b' tests/v41-explore-moments-1025.test.mjs
           echo "둘러보기 순간 보기 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
       # #1918 결정 1: 둘러보기 새 화면 시험(감상 머리·댓글 창 단추·댓글 이어 받기·트리 고르기). 건너뜀은 실패로 본다.
       - name: 둘러보기 새 화면 시험(건너뜀=실패 — #1918)

@@ -156,14 +156,32 @@ let soundButton=null;
  globalThis.matchMedia?.('(max-width:780px)')?.addEventListener?.('change',placeOrientation);
  const cardTree=el('button','moments-card-tree');cardTree.type='button';cardTree.setAttribute('aria-label','트리 주인과 트리 이름');
  card.append(cardTree);
- const {ownerMenu,ownerPage,ownerVisit,ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner}=createMomentOwnerMenu();
+ const {ownerMenu,ownerPage,ownerVisit,ownerOnly,ownerMoments,ownerTrees,followButton,followNotice,hideTree,hideMoment,hideOwner,reportMoment,reportForm,reportInput}=createMomentOwnerMenu();
  let ownerMenuOpener=null;
  function closeOwnerMenu(restoreFocus=false){
   ownerMenu.hidden=true;
+  reportForm.hidden=true;reportInput.value='';
   ownerMenuOpener?.setAttribute('aria-expanded','false');
   if(restoreFocus)ownerMenuOpener?.focus();
   ownerMenuOpener=null;
  }
+ // #2351 2단계: 남의 순간 신고 — 로그인 안내·접수 알림은 트리 신고와 같은 길을 탄다.
+ reportMoment.onclick=()=>{
+  const item=current();
+  if(!item||!item.shareId||!item.id)return;
+  if(!isMember()){requireLogin?.({force:true,host:ownerMenu});return;}
+  reportForm.hidden=false;reportInput.focus();
+ };
+ reportForm.onsubmit=async event=>{
+  event.preventDefault();
+  const item=current();
+  if(!item||!item.shareId||!item.id||!api||typeof api.reportMoment!=='function')return;
+  if(!isMember()){requireLogin?.({force:true,host:ownerMenu});return;}
+  const answer=await api.reportMoment(item.shareId,item.id,reportInput.value);
+  if(answer.code==='login_required')return;
+  notify?.(answer.ok?'신고를 접수했어요. 운영 검토 전에는 자동 숨김 처리하지 않아요.':(answer.message||'신고를 보내지 못했어요.'));
+  if(answer.ok){reportInput.value='';closeOwnerMenu();}
+ };
  ownerMenu.addEventListener('keydown',event=>{
   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeOwnerMenu(true);}
  });
@@ -699,6 +717,10 @@ let endSeen=false,nextAfterLoad=null,unavailableTimer=0,unavailableId='',frameSe
     hideTree.hidden=!signedIn||!item.shareId;
     hideMoment.hidden=!signedIn||!item.id;
     hideOwner.hidden=!signedIn||!handle;
+    // #2351 2단계: 신고는 남의 공개 순간에만 보인다(내 순간·공유 없는 순간에는 없음).
+    const mineViewing=(followScope?'follow':ownerScope?'owner':scope)==='mine';
+    reportMoment.hidden=!item.shareId||!item.id||mineViewing;
+    reportForm.hidden=true;
     if(!signedIn&&(item.shareId||item.id||handle))requireLogin?.({force:true,host:ownerMenu});
     communityFollows?.bind(followButton,handle,{label:'이 사람 팔로우',followingLabel:'팔로우 끊기',notice:followNotice});
    };

@@ -87,6 +87,11 @@ function createLT56Detail({ $,state,canvas,dateText,byId,resize,draw,startPlayba
       canGo = outs.length > 0;
     cin.disabled = !canGo;
     cin.title = canGo ? '' : '이 순간에서 이어진 길이 없어요';
+    // #2347: 반응 줄은 단추 줄(#detailActions) 바로 아래 — 공용 한 벌을 쓴다.
+    void import('/v41/detail-reactions.mjs').then(({ mountDetailReactions }) => {
+      const anchor = $('detailActions');
+      if (anchor && state.selected?.id === n.id) mountDetailReactions({ anchor, momentId: n.id });
+    }).catch(() => {});
   }
   function closeDetail() {
     const id = state.selected?.id;

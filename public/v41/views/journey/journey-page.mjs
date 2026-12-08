@@ -50,7 +50,7 @@ export function createJourneyPage(env = {}) {
     emotion: '설렘',
     date: '2026-11-07',
     reason: '다시 봐도 그 표정이 오래 남아서',
-    nextUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    nextUrl: '',
     nextReason: '댓글을 따라 찾아봤어요',
   };
   // 단독 미리보기에서 단계별로 실제 화면과 같은 양의 입력을 채운다.

@@ -1320,3 +1320,49 @@ test('#2047 휴대폰 보드: 도구 줄 모듈이 늦게 돌아도 머리줄이
     }
   } finally { await browser.close(); server.close(); }
 });
+
+test('#2346 보드 추가 칸: 링크 칸이 비어 있고, 비운 채 추가하면 순간이 생기지 않으며, 정상 링크는 담긴다', { skip: REQUIRE ? false : skip, timeout: 300000 }, async () => {
+  if (skip) assert.fail(`CI에서는 건너뜀이 실패다 — ${skip}`);
+  const tree = starTree(3);
+  const server = await serve({ '/__host-2346.html': hostHTML(tree) });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const browser = await chromium.launch({ headless: true });
+  try {
+    for (const [w, h] of [[1440, 900], [390, 844]]) {
+      for (const theme of ['night', 'garden']) {
+        const { context, page, frame } = await openHost(browser, `${base}/__host-2346.html`, { width: w, height: h });
+        try {
+          await frame.evaluate((t) => { document.documentElement.dataset.ltTheme = t === 'garden' ? 'garden' : ''; document.body.dataset.ltTheme = t === 'garden' ? 'garden' : ''; }, theme);
+          await frame.evaluate(() => { window.openAdd?.(); document.querySelector('[data-type="youtube"]')?.click(); });
+          await frame.waitForSelector('#addModal.open #urlField', { timeout: 15000 });
+          const emptyVal = await frame.evaluate(() => document.getElementById('urlField')?.value ?? null);
+          assert.equal(emptyVal, '', `${w} ${theme}: 추가 칸 링크 값이 비어 있다`);
+          const beforeCount = await frame.evaluate(() => document.querySelectorAll('#cardLayer .card').length);
+          await frame.evaluate(() => { window.confirmAdd?.(); });
+          await page.waitForTimeout(600);
+          const afterEmpty = await frame.evaluate(() => ({
+            cards: document.querySelectorAll('#cardLayer .card').length,
+            open: document.getElementById('addModal')?.classList.contains('open'),
+            note: document.getElementById('addLinkNote')?.textContent || '',
+          }));
+          assert.equal(afterEmpty.cards, beforeCount, `${w} ${theme}: 링크 없이 추가하면 순간이 생기지 않는다`);
+          assert.equal(afterEmpty.open, true, `${w} ${theme}: 링크 없이 추가하면 칸이 열린 채로 남는다`);
+          assert.match(afterEmpty.note, /링크를 넣어 주세요/, `${w} ${theme}: 링크 없이 추가하면 안내가 보인다`);
+          await frame.evaluate(() => {
+            const el = document.getElementById('urlField');
+            el.value = 'https://www.youtube.com/watch?v=9bZkp7q19f0';
+            el.dispatchEvent(new Event('input', { bubbles: true }));
+          });
+          await frame.evaluate(() => { window.confirmAdd?.(); });
+          await page.waitForTimeout(1200);
+          const afterOk = await frame.evaluate(() => ({
+            cards: document.querySelectorAll('#cardLayer .card').length,
+            open: document.getElementById('addModal')?.classList.contains('open'),
+          }));
+          assert.equal(afterOk.cards, beforeCount + 1, `${w} ${theme}: 정상 링크를 넣으면 순간이 담긴다`);
+          assert.equal(afterOk.open, false, `${w} ${theme}: 정상 링크 뒤에는 칸이 닫힌다`);
+        } finally { await context.close(); }
+      }
+    }
+  } finally { await browser.close(); server.close(); }
+});

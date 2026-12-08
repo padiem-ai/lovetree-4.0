@@ -367,8 +367,9 @@ async function openPublicRoute(route){
  if(route.kind!=='visit'&&route.shareId){
   const linkView=['tree','book','board','network'].includes(route.view)?route.view:'';
   const linkMoment=new URLSearchParams(location.hash.split('?')[1]||'').get('moment')||'';
-  const visitHash=visitEntryRoute(route.shareId,{view:linkView,momentId:linkMoment});
-  if(visitHash){history.replaceState(history.state,'',visitHash);deps.handledHash=visitHash;route={...route,kind:'visit',view:linkView};}
+  const linkReel=new URLSearchParams(location.hash.split('?')[1]||'').get('reel')==='1';
+  const visitHash=visitEntryRoute(route.shareId,{view:linkView,momentId:linkMoment,reel:linkReel});
+  if(visitHash){history.replaceState(history.state,'',visitHash);deps.handledHash=visitHash;route={...route,kind:'visit',view:linkView,...(linkReel?{reel:true}:{})};}
  }
  const requestedHash=location.hash;
  const visiting=route.kind==='visit',wasVisiting=isVisitMode();
@@ -419,6 +420,8 @@ async function openPublicRoute(route){
  const entryId=requestedMoment&&answer.tree.moments.some(moment=>moment.id===requestedMoment)?requestedMoment:share.entryMomentId;
  const momentId=(visiting&&(savedVisit?.lt58MomentId||savedVisit?.lt41VisitMoment))||entryId;
  deps.current=screenForView(view)[1];
+ // #2347: 안내 줄 공감·댓글 칩의 수가 첫 화면부터 보이게 방문 응답의 통계를 셸 전역에 보관한다.
+ if(visiting&&answer.stats&&typeof answer.stats==='object')window.LT41_VISIT_STATS=answer.stats;
  load({revision:0,state:{version:1,trees:[answer.tree]},visitShelf:answer.shelf},'share',{treeId:answer.tree.id,momentId});
  // #891: 공유 주소가 특정 순간을 가리키면 보드에서 상세 판을 연다.
  if(view==='board'&&momentId&&savedVisit?.lt41BoardDetail!==false)requestBoardOpen(momentId);
