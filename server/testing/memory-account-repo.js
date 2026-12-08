@@ -11,6 +11,7 @@ export function createMemoryAccountRepo({ rows = null, failOn = null } = {}) {
   // 2026-11-15 (#655 2차): createdAt = 첫 로그인 시각(가입일). 두 번째 로그인부터는 updatedAt 만 바뀐다.
   const emails = new Map();
   const sanctionedEmails = new Map();
+  const pending = new Map();
   let tick = 0;
   const stamp = () => new Date(Date.UTC(2026, 10, 15) + (tick += 1) * 1000).toISOString();
   let fail = failOn;
@@ -28,6 +29,28 @@ export function createMemoryAccountRepo({ rows = null, failOn = null } = {}) {
     },
     async isDeleted({ productId, subjectHash }) {
       return deletions.has(productId + '\u0000' + subjectHash);
+    },
+    async pendingDeletion({ productId, subjectHash }) {
+      const row = pending.get(productId + '\u0000' + subjectHash);
+      return row ? { requestedAt: row.requestedAt } : null;
+    },
+    async requestPendingDeletion({ productId, subjectId, subjectHash, at = null }) {
+      const key = productId + '\u0000' + subjectHash;
+      if (!pending.has(key)) pending.set(key, { subjectId, requestedAt: at ? String(at) : stamp() });
+      return this.pendingDeletion({ productId, subjectHash });
+    },
+    async cancelPendingDeletion({ productId, subjectHash }) {
+      return pending.delete(productId + '\u0000' + subjectHash);
+    },
+    async listExpiredPendingDeletions({ productId, now = new Date(), retentionDays = 30, limit = 100 } = {}) {
+      const cutoff = now instanceof Date ? now.getTime() - retentionDays * 24 * 60 * 60 * 1000 : Date.parse(now) - retentionDays * 24 * 60 * 60 * 1000;
+      const prefix = productId + '\u0000';
+      return [...pending.entries()]
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([key, row]) => ({ subjectId: row.subjectId, subjectHash: key.slice(prefix.length), requestedAt: row.requestedAt }))
+        .filter((row) => Date.parse(row.requestedAt) <= cutoff)
+        .sort((a, b) => String(a.requestedAt).localeCompare(String(b.requestedAt)))
+        .slice(0, limit);
     },
     async emailFor({ productId, subjectId }) {
       if (typeof productId !== 'string' || !productId || typeof subjectId !== 'string' || !subjectId) return null;

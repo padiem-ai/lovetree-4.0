@@ -126,9 +126,11 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
 
     let verified;
     const deleteEndpoint = path === '/api/account/delete' && method === 'POST';
+    const restoreEndpoint = path === '/api/account/restore' && method === 'POST';
     // #1977: 설정 창을 다시 열 때의 GET은 탈퇴 기록이 있어도 읽어야 '이어서 하기'를 알려 줄 수 있다. 옛 세션 가드 대신 아래에서 판정한다.
+    // #2382: 되살리기 길도 같은 탈퇴 전용 인증을 쓴다(대기 중 403 가드를 우회하지 않는다).
     const accountReadEndpoint = path === '/api/account' && method === 'GET' && !!accountDeleteWorkflow;
-    const authForRequest = (deleteEndpoint || accountReadEndpoint) && typeof accountDeleteAuthenticate === 'function'
+    const authForRequest = (deleteEndpoint || restoreEndpoint || accountReadEndpoint) && typeof accountDeleteAuthenticate === 'function'
       ? accountDeleteAuthenticate
       : authenticate;
     try { verified = await authForRequest(request ?? {}); }
@@ -156,6 +158,17 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
       return { status: 200, body: { handle: row.handle, source: row.source, changedAt: row.changedAt ?? null }, headers: ACCOUNT_NO_STORE };
     }
 
+    // #2382: 되살리기 — 대기 행을 풉니다. 출처 확인을 먼저 합니다.
+    if (path === '/api/account/restore') {
+      if (!account) throw new ApiError(503, 'account_unavailable', '계정 설정을 아직 켜지 않았어요.');
+      if (method !== 'POST') throw new ApiError(405, 'method_not_allowed', '이 요청은 지원하지 않아요.');
+      if (!allowedOrigins.includes(String(request?.headers?.origin ?? ''))) {
+        throw new ApiError(403, 'account_origin', '이 화면에서 다시 요청해 주세요.');
+      }
+      const restored = typeof account.restorePending === 'function' ? await account.restorePending(verified) : false;
+      return { status: 200, body: { restored: restored === true }, headers: ACCOUNT_NO_STORE };
+    }
+
     // 계정 설정·탈퇴 (2026-11-03). 탈퇴는 되돌릴 수 없으므로 출처 확인을 먼저 한다.
     if (path === '/api/account' || path === '/api/account/delete') {
       if (!account) throw new ApiError(503, 'account_unavailable', '계정 설정을 아직 켜지 않았어요.');
@@ -180,9 +193,14 @@ export function createApiHandler({ authenticate, service, productId, admin = nul
       let unlinkPlan = null;
       if (accountDeleteWorkflow) {
         const alreadyDeleted = await account.isDeleted(verified);
-        unlinkPlan = await accountDeleteWorkflow.prepare(verified, { alreadyDeleted });
+        // #2382: 처음 누른 일반 탈퇴는 대기 행만 남깁니다. 연결 준비는 실제 삭제 뒤 재시도 때만 합니다.
+        if (alreadyDeleted) unlinkPlan = await accountDeleteWorkflow.prepare(verified, { alreadyDeleted });
       }
       const deletion = await account.deleteAccount(verified, { confirm: accountBody?.confirm });
+      // #2382: 일반 탈퇴는 대기 행만 남깁니다. 연결 해제는 30일 뒤 실제 삭제 때 합니다.
+      if (deletion?.pendingDeletion === true) {
+        return { status: 200, body: { ...deletion, commonAccountDeleted: false }, headers: ACCOUNT_NO_STORE };
+      }
       if (accountDeleteWorkflow) {
         // #1915 32번: 여기부터의 실패는 자료를 이미 지운 뒤다. 같은 단추를 다시 누르면 이미 지운 것은 건너뛰고 이어서 끝낸다.
         if (deletion.mediaCleaned === false) {

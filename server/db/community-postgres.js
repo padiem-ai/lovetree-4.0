@@ -1,5 +1,5 @@
 import {
-  blockedPairSql, discoverOptInSql, discoverShareCandidateSql, hiddenTreeSql, publicUnhiddenTreeSql, suspendedOwnerSql, visibleSocialShareSql
+  blockedPairSql, discoverOptInSql, discoverShareCandidateSql, hiddenTreeSql, pendingDeletionOwnerSql, publicUnhiddenTreeSql, suspendedOwnerSql, visibleSocialShareSql
 } from './social-visibility-sql.js';
 import { sanctionActionFor } from '../member-sanctions.js';
 import {lockFollowPair} from './follows-postgres.js';
@@ -293,7 +293,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
         AND (c.status='visible' OR (c.status='deleted' AND EXISTS(
           SELECT 1 FROM lovetree_community_comments r
            WHERE r.product_id=c.product_id AND r.parent_id=c.comment_id AND r.status='visible')))
-        AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')}${aiOk}
+        AND NOT ${suspendedOwnerSql('c.product_id', 'c.subject_id')} AND NOT ${pendingDeletionOwnerSql('c.product_id', 'c.subject_id')}${aiOk}
         AND ($4::timestamptz IS NULL OR (c.created_at, c.comment_id) < ($4::timestamptz, $5::text))
       ORDER BY c.created_at DESC, c.comment_id DESC LIMIT $3`,
     [productId,shareId,limit,before,beforeId]
@@ -306,7 +306,7 @@ export function createCommunityRepo(pool, { hasRealCustomers = false, discoverPr
     `SELECT r.* FROM lovetree_community_comments r ${aiJoinR}
       WHERE r.product_id=$1 AND r.share_id=$2 AND r.target_kind='tree'
         AND r.parent_id=ANY($3::text[]) AND r.status='visible'
-        AND NOT ${suspendedOwnerSql('r.product_id', 'r.subject_id')}${aiOkR}
+        AND NOT ${suspendedOwnerSql('r.product_id', 'r.subject_id')} AND NOT ${pendingDeletionOwnerSql('r.product_id', 'r.subject_id')}${aiOkR}
       ORDER BY r.created_at ASC`,
     [productId,shareId,ids]
    );

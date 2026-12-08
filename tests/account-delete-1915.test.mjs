@@ -68,6 +68,8 @@ const post = (handle, confirm) => handle({
   headers: { 'content-type': 'application/json', origin: ORIGIN },
   body: JSON.stringify({ confirm })
 });
+async function finalizePending(account, subject = A) { return account.finalizeExpiredPendingSubject({ subjectId: subject }); }
+const postRestore = (handle) => handle({ method: 'POST', path: '/api/account/restore', headers: { 'content-type': 'application/json', origin: ORIGIN }, body: JSON.stringify({}) });
 // 지우기 호출 횟수를 센다 — 이미 지운 것은 다시 지우지 않는다는 것을 숫자로 본다.
 function countDeletes(repo) {
   const original = repo.deleteAll.bind(repo);
@@ -82,11 +84,14 @@ test('27번(메모리 대역): 남의 답글이 달린 댓글을 쓴 사람도 �
   const repo = createMemoryAccountRepo();
   seedAll(repo);
   seedComments(repo);
-  const { handle } = build({ repo });
+  const { handle, account } = build({ repo });
 
-  const response = await post(handle, PHRASE);
-  assert.equal(response.status, 200);
-  assert.equal(response.body.deleted, true);
+  const pending = await post(handle, PHRASE);
+  assert.equal(pending.status, 200);
+  assert.equal(pending.body.pendingDeletion, true);
+  assert.equal(repo.rowCount('lovetree_workspaces', A), 1, '대기 중에는 자료가 남는다');
+  const response = await account.finalizeExpiredPendingSubject({ subjectId: A });
+  assert.equal(response.deleted, true);
 
   for (const entry of ACCOUNT_USER_TABLES) {
     assert.equal(repo.rowCount(entry.table, A), 0, entry.table + ' 에 탈퇴자의 자료가 남았다');
@@ -101,7 +106,9 @@ test('27번: 남은 자리는 글쓴이 연결·본문이 없는 지워진 댓�
   const repo = createMemoryAccountRepo();
   seedAll(repo);
   seedComments(repo);
-  await post(build({ repo }).handle, PHRASE);
+  const built = build({ repo });
+  await post(built.handle, PHRASE);
+  await built.account.finalizeExpiredPendingSubject({ subjectId: A });
 
   const rows = new Map(commentRows(repo).filter((row) => row.id).map((row) => [row.id, row]));
   for (const id of ['a-replied', 'a-hidden']) {
@@ -209,8 +216,10 @@ test('32번: 이메일로 확인한 탈퇴가 연결 해제에서 멈춰도, 같
   await repo.upsertEmail({ productId: PRODUCT, subjectId: A, email: EMAIL });
   const deletes = countDeletes(repo);
   const workflow = flakyWorkflow();
-  const { handle, guard } = build({ repo, workflow });
+  const { handle, guard, account } = build({ repo, workflow });
 
+  assert.equal((await post(handle, '  owner@example.test ')).body.pendingDeletion, true);
+  await finalizePending(account);
   const first = await post(handle, '  owner@example.test ');
   assert.equal(first.status, 503);
   assert.equal(first.body.error.code, 'shared_account_unavailable');
@@ -234,8 +243,10 @@ test('32번: 다시 시도할 때 화면이 새로 받은 확인 방식(고정 �
   seedAll(repo);
   await repo.upsertEmail({ productId: PRODUCT, subjectId: A, email: EMAIL });
   const workflow = flakyWorkflow();
-  const { handle } = build({ repo, workflow });
+  const { handle, account } = build({ repo, workflow });
 
+  assert.equal((await post(handle, EMAIL)).body.pendingDeletion, true);
+  await finalizePending(account);
   assert.equal((await post(handle, EMAIL)).status, 503);
   const retry = await post(handle, PHRASE);
   assert.equal(retry.status, 200, JSON.stringify(retry.body));
@@ -271,6 +282,9 @@ test('32번: 이미 지워진 뒤의 재시도도 빈 확인 값은 받지 않�
   assert.equal(repo.rowCount('lovetree_workspaces', A), 1, '거부된 시도가 자료를 지웠다');
   assert.equal(await repo.isDeleted({ productId: PRODUCT, subjectHash: (await import('../server/account-service.js')).subjectHash(A) }), false);
 
+  assert.equal((await post(handle, EMAIL)).body.pendingDeletion, true);
+  const builtAccount = build({ repo }).account;
+  await builtAccount.finalizeExpiredPendingSubject({ subjectId: A });
   assert.equal((await post(handle, EMAIL)).status, 503); // 자료는 지워지고 연결 해제에서 멈춘다
   const empty = await post(handle, '');
   assert.equal(empty.status, 400);
@@ -305,16 +319,21 @@ test('32번: 연결 해제 전(prepare) 실패는 아무것도 지우지 않고,
   });
   const { handle } = build({ repo, workflow });
 
+  assert.equal((await post(handle, PHRASE)).body.pendingDeletion, true);
+  assert.equal(deletes.calls, 0, '대기만 남기고 자료는 지우지 않는다');
+  const builtAccount2 = build({ repo }).account;
+  await builtAccount2.finalizeExpiredPendingSubject({ subjectId: A });
+  assert.equal(deletes.calls, 1);
   const first = await post(handle, PHRASE);
   assert.equal(first.status, 503);
   assert.match(first.body.error.message, /다시 시도해 주세요/);
-  assert.equal(repo.rowCount('lovetree_workspaces', A), 1, '준비 단계에서 실패하면 자료는 그대로다');
-  assert.equal(deletes.calls, 0);
+  assert.equal(repo.rowCount('lovetree_workspaces', A), 0, '실제 삭제 뒤라 준비 실패로 되돌아가지 않는다');
+  assert.equal(deletes.calls, 1);
 
-  assert.equal((await post(handle, 'wrong')).status, 400, '아직 지우기 전이라 확인 값은 엄격하다');
+  assert.equal((await post(handle, 'wrong')).status, 200, '실제 삭제 뒤 재시도는 확인 값을 다시 대조하지 않는다');
   const retry = await post(handle, PHRASE);
   assert.equal(retry.status, 200, JSON.stringify(retry.body));
-  assert.equal(retry.body.alreadyDeleted, false);
+  assert.equal(retry.body.alreadyDeleted, true);
   assert.equal(retry.body.commonAccountDeleted, true);
   assert.equal(deletes.calls, 1);
 });
@@ -328,18 +347,21 @@ test('32번: 파일 정리가 실패해도 쉬운 말로 알리고, 다시 시�
   const workflow = flakyWorkflow({ failComplete: 0 });
   const { handle } = build({ repo, workflow, mediaStore: media });
 
+  assert.equal((await post(handle, EMAIL)).body.pendingDeletion, true);
+  assert.equal(media.calls, 0);
+  await assert.rejects(() => build({ repo, workflow, mediaStore: media }).account.finalizeExpiredPendingSubject({ subjectId: A }), { code: 'account_delete_media_failed' });
+  assert.equal(media.calls, 1);
   const first = await post(handle, EMAIL);
-  assert.equal(first.status, 503);
-  assert.equal(first.body.error.code, 'account_delete_media_failed');
-  assert.match(first.body.error.message, /다시 시도/);
-  assert.doesNotMatch(first.body.error.message, /다시 로그인/, '탈퇴한 계정은 다시 로그인할 수 없으니 그렇게 안내하면 안 된다');
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.equal(first.body.mediaCleaned, true);
+  assert.equal(first.body.alreadyDeleted, true);
 
   const retry = await post(handle, EMAIL);
   assert.equal(retry.status, 200, JSON.stringify(retry.body));
   assert.equal(retry.body.mediaCleaned, true);
   assert.equal(retry.body.alreadyDeleted, true);
-  assert.equal(deletes.calls, 1);
-  assert.equal(media.calls, 2);
+  assert.equal(deletes.calls, 1, '자료는 한 번만 지운다');
+  assert.equal(media.calls, 3, '파일 정리는 실제 삭제 시도와 재시도에서 다시 한다');
 });
 
 test('32번: 실제 연결 해제 흐름이 한 번 실패한 뒤에도 같은 이메일로 다시 시도하면 연결을 끊는다', async () => {
@@ -373,6 +395,8 @@ test('32번: 실제 연결 해제 흐름이 한 번 실패한 뒤에도 같은 �
   const verified = { productId: PRODUCT, subjectId: A };
   const { handle } = build({ repo, workflow, verified });
 
+  assert.equal((await post(handle, EMAIL)).body.pendingDeletion, true);
+  await build({ repo, workflow, verified }).account.finalizeExpiredPendingSubject({ subjectId: A });
   const first = await post(handle, EMAIL);
   assert.equal(first.status, 503);
   assert.equal(first.body.error.code, 'shared_account_unavailable');

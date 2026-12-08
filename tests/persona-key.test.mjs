@@ -195,7 +195,8 @@ test('② 키 세션에서 막은 셋(비밀번호 바꾸기·탈퇴·결제)은
   // 같은 계정이라도 일반 로그인 세션에서는 탈퇴가 된다 — 막는 것은 키 세션뿐이다. 탈퇴 뒤에는 키 세션도 닫힌다.
   const member = await deleteAccount(w, memberCookie(AI));
   assert.equal(member.status, 200);
-  assert.equal((await readWorkspace(w, session)).status, 401);
+  assert.equal(member.body.pendingDeletion, true, '일반 탈퇴는 대기로 남긴다');
+  assert.equal((await readWorkspace(w, session)).status, 403, '대기 중에는 키 세션도 403이다');
 });
 
 test('③ 끊은 키와 그 키로 만든 세션은 다음 요청부터 거절한다(키 자체에는 만료가 없다)', async () => {

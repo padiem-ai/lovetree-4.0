@@ -5,7 +5,7 @@ import { readStoredDocument } from '../workspace-service.js';
 import { projectPublicStats } from '../public-projection.js';
 import { treeSummaryStatsSql } from './community-postgres.js';
 import { rankingOwnerSql } from './ranking-policy-sql.js';
-import { DISCOVER_MIN_MOMENTS, discoverShareCandidateSql, hiddenTreeKeysSql, suspendedOwnerSql } from './social-visibility-sql.js';
+import { DISCOVER_MIN_MOMENTS, discoverShareCandidateSql, hiddenTreeKeysSql, pendingDeletionOwnerSql, suspendedOwnerSql } from './social-visibility-sql.js';
 
 function likePattern(query) {
   return '%' + encodeDiscoverSearch(query).replace(/[\\%_]/g, '\\$&') + '%';
@@ -62,7 +62,7 @@ function filters(input, { artist = true, text = true, bulk = false, includeWeek 
       WHERE s.product_id=$1 AND s.subject_id=p.subject_id AND s.tree_id=p.tree_id AND ${discoverShareCandidateSql}
       ORDER BY created_at DESC, share_id DESC LIMIT 1)`}
     AND (p.subject_id,p.tree_id) NOT IN (${hiddenTreeKeysSql('$1')})
-    AND NOT ${suspendedOwnerSql('p.product_id', 'p.subject_id')}
+    AND NOT ${suspendedOwnerSql('p.product_id', 'p.subject_id')} AND NOT ${pendingDeletionOwnerSql('p.product_id', 'p.subject_id')}
     AND p.subject_id NOT IN (
       SELECT blocked_subject_id FROM lovetree_community_blocks WHERE product_id=$1 AND blocker_subject_id=$2::text
       UNION ALL

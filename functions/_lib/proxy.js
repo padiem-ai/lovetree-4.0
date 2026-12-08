@@ -104,6 +104,7 @@ const ALLOWED = new Map([
   ['/api/subject', new Set(['GET'])],
   ['/api/account/handle', new Set(['GET', 'PUT'])],
   ['/api/account/delete', new Set(['POST'])],
+  ['/api/account/restore', new Set(['POST'])],
   ['/api/media', new Set(['GET', 'POST'])],
   // #1815: 보유 저장 1차 — 작업공간 변경분(PATCH)은 전체 저장(PUT)과 같은 자리를 쓴다.
   ['/api/workspace', new Set(['GET', 'PUT', 'PATCH'])],

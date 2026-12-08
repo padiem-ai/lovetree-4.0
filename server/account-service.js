@@ -38,6 +38,8 @@ function normalize(kind, value) {
  * 제품 데이터는 저장소의 한 트랜잭션에서 삭제한다. 관리자 계정은 실행 전에 거부한다.
  * 서명된 완료 경로가 제품 연결을 해제하고 마지막 연결이면 공통 계정 삭제를 마무리한다.
  */
+export const DELETE_PENDING_RETENTION_DAYS = 30;
+
 export function createAccountService({ repo, productId, admin = null, mediaStore = null, now = () => new Date() }) {
   if (!repo || typeof repo.deleteAll !== 'function' || typeof repo.isDeleted !== 'function') throw new Error('account repo가 필요합니다.');
 
@@ -73,6 +75,12 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
     catch (error) { logServerError(error, 'account-delete'); throw new ApiError(503, 'account_delete_failed', '탈퇴 상태를 확인하지 못했습니다. 다시 시도해 주세요.'); }
   }
 
+  async function readPending(principal) {
+    if (typeof repo.pendingDeletion !== 'function') return null;
+    try { return await repo.pendingDeletion({ productId, subjectHash: subjectHash(principal.subjectId) }); }
+    catch (error) { logServerError(error, 'account-delete'); throw new ApiError(503, 'account_delete_failed', '탈퇴 상태를 확인하지 못했습니다. 다시 시도해 주세요.'); }
+  }
+
   async function deleteLocalData(principal, knownDeleted = null) {
     const hash = subjectHash(principal.subjectId);
     const alreadyDeleted = knownDeleted === null ? await readDeleted(principal) : knownDeleted;
@@ -88,6 +96,10 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
     let mediaCleaned = null;
     if (mediaStore && typeof mediaStore.removeAccount === 'function') {
       try { await mediaStore.removeAccount(principal); mediaCleaned = true; } catch (error) { logServerError(error, 'account-delete'); mediaCleaned = false; }
+    }
+    // #2382: 실제 삭제가 끝난 뒤에는 대기 행을 지운다(되살리기 길을 닫는다).
+    if (mediaCleaned !== false && typeof repo.cancelPendingDeletion === 'function') {
+      try { await repo.cancelPendingDeletion({ productId, subjectHash: hash }); } catch { /* 대기 행만 남으면 정리 작업이 다시 지운다 */ }
     }
     return {
       deleted: true,
@@ -105,19 +117,36 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
       const principal = await principalEmail(verified);
       const expected = confirmation(principal);
       const role = admin ? await admin.roleFor(principal) : null;
+      const pending = await readPending(principal);
       // 확인 방식만 알려 준다. subject 같은 내부 식별자는 응답에 넣지 않는다.
       return {
         confirmKind: expected.kind,
         ...(expected.kind === 'email' ? { email: principal.email } : {}),
         aiCustomer: role === 'ai_customer',
         admin: role === 'admin',
-        deleted: await repo.isDeleted({ productId, subjectHash: subjectHash(principal.subjectId) })
+        deleted: await repo.isDeleted({ productId, subjectHash: subjectHash(principal.subjectId) }),
+        ...(pending ? { pendingDeletion: true, pendingRequestedAt: pending.requestedAt } : {})
       };
     },
 
     async isDeleted(verified) {
       const principal = principalOf(verified);
       return repo.isDeleted({ productId, subjectHash: subjectHash(principal.subjectId) });
+    },
+
+    // #2382: 30일 복구 기간 중인지 읽는다. 없으면 null이다.
+    async pendingDeletion(verified) {
+      const principal = principalOf(verified);
+      return readPending(principal);
+    },
+
+    async restorePending(verified) {
+      const principal = principalOf(verified);
+      if (typeof repo.cancelPendingDeletion !== 'function') return false;
+      const pending = await readPending(principal);
+      if (!pending) return false;
+      const cancelled = await repo.cancelPendingDeletion({ productId, subjectHash: subjectHash(principal.subjectId) });
+      return cancelled === true;
     },
 
     async deleteAccount(verified, { confirm } = {}) {
@@ -142,6 +171,23 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
       }
       if (admin && await admin.roleFor(principal) === 'admin') {
         throw new ApiError(403, 'account_delete_admin_blocked', '관리자 권한이 있는 계정은 이 화면에서 탈퇴할 수 없습니다.');
+      }
+      // #2382: 일반 탈퇴는 30일 복구 기간으로 대기 행만 남긴다. 자료는 지우지 않는다.
+      // 이미 지워진 계정의 재시도(resumed)는 기존 경로를 그대로 끝낸다.
+      if (!resumed) {
+        if (typeof repo.requestPendingDeletion !== 'function') {
+          return deleteLocalData(principal, resumed);
+        }
+        const pending = await repo.requestPendingDeletion({ productId, subjectId: principal.subjectId, subjectHash: subjectHash(principal.subjectId), at: now().toISOString() });
+        return {
+          pendingDeletion: true,
+          requestedAt: pending?.requestedAt ?? now().toISOString(),
+          deleted: false,
+          alreadyDeleted: false,
+          deletedAt: null,
+          tables: {},
+          mediaCleaned: null
+        };
       }
       return deleteLocalData(principal, resumed);
     },
@@ -182,6 +228,16 @@ export function createAccountService({ repo, productId, admin = null, mediaStore
       if (!emailHash || typeof repo.liftSanctionedEmail !== 'function') return false;
       await repo.liftSanctionedEmail({ productId, emailHash, liftedBy, at: at || now().toISOString() });
       return true;
+    },
+
+    // #2382: 30일 지난 일반 탈퇴 대기를 실제 삭제하는 길. 연결 해제는 호출 쪽(정리 작업)이 같은 흐름으로 마친다.
+    async finalizeExpiredPendingSubject({ subjectId }) {
+      const principal = principalOf({ productId, subjectId });
+      const result = await deleteLocalData(principal);
+      if (result.mediaCleaned === false) {
+        throw new ApiError(503, 'account_delete_media_failed', '미디어 파일 정리를 완료하지 못했습니다. 다시 시도해 주세요.');
+      }
+      return result;
     },
 
     // 관리자 제재로 자료를 지우는 길 — 확인 값 검사는 제재 API가 이미 마쳤다(일반 탈퇴 확인 문구는 쓰지 않는다).

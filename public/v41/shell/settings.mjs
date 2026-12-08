@@ -64,21 +64,26 @@ async function openAccountSettings({section=''}={}){
  if(opsSection)opsSection.hidden=!(answer.ok&&answer.admin);
  if(!answer.ok){$('account-confirm-hint').textContent='계정 정보를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.';return;}
  // 그사이 남은 단계가 끝났으면 다시 탈퇴를 보내지 않는다.
- if(withdrawalOnly&&answer.pendingUnlink!==true&&answer.pendingFinal!==true){$('account-confirm-hint').textContent='러브트리 탈퇴는 이미 끝났어요.';return;}
+ if(withdrawalOnly&&answer.pendingUnlink!==true&&answer.pendingFinal!==true&&answer.pendingDeletion!==true){$('account-confirm-hint').textContent='러브트리 탈퇴는 이미 끝났어요.';return;}
  if(answer.email)paintSettingsProfile(answer.email);
  const byEmail=answer.confirmKind==='email';
  accountExpected=byEmail?{kind:'email',value:String(answer.email||'').trim().toLowerCase()}:{kind:'phrase',value:ACCOUNT_DELETE_PHRASE};
  $('account-confirm-label').textContent=byEmail?'계정 이메일':'확인 문구';
  // #1977: 연결 해제가 실패해 탈퇴가 끝나지 않은 채 닫았던 창이다. 지워진 자료는 그대로 두고 남은 연결만 끊는다.
  // #1977 두 번째 항목: 연결까지 끊은 뒤 공통 계정 마지막 정리만 실패한 창이다. 그 정리만 다시 한다.
- const pending=answer.pendingUnlink===true,finalOnly=!pending&&answer.pendingFinal===true;
- $('account-delete').textContent=finalOnly?ACCOUNT_FINAL_BUTTON:pending?'탈퇴 이어서 하기':'계정 탈퇴 실행';
+ const pending=answer.pendingUnlink===true,finalOnly=!pending&&answer.pendingFinal===true,pendingDeletion=answer.pendingDeletion===true;
+ const restoreBtn=$('account-restore');
+ if(restoreBtn)restoreBtn.hidden=!pendingDeletion;
+ $('account-delete').textContent=finalOnly?ACCOUNT_FINAL_BUTTON:pending?'탈퇴 이어서 하기':pendingDeletion?'탈퇴 대기 취소':'계정 탈퇴 실행';
  if(finalOnly)$('account-delete-status').textContent='탈퇴가 거의 끝났어요. 마지막 정리를 다시 해 주세요.';
  else if(pending)$('account-delete-status').textContent='탈퇴가 끝나지 않았어요. 이어서 할까요?';
+ else if(pendingDeletion)$('account-delete-status').textContent='탈퇴 대기 중이에요. 되살릴까요? 아래 되살리기 단추를 눌러 주세요.';
  $('account-confirm-hint').textContent=finalOnly
   ?(byEmail?'러브트리 기록과 연결은 이미 지웠어요. 계정 이메일을 입력하면 공통 로그인 계정의 마지막 정리를 다시 해요.':"러브트리 기록과 연결은 이미 지웠어요. '탈퇴합니다'를 입력하면 공통 로그인 계정의 마지막 정리를 다시 해요.")
   :pending
   ?(byEmail?'탈퇴가 끝나지 않았어요. 계정 이메일을 입력하면 남은 연결을 끊고 탈퇴를 마쳐요.':"탈퇴가 끝나지 않았어요. '탈퇴합니다'를 입력하면 남은 연결을 끊고 탈퇴를 마쳐요.")
+  :pendingDeletion
+  ?'탈퇴 대기 중이에요. 되살리려면 아래 되살리기 단추를 눌러 주세요.'
   :(byEmail?'계정 이메일을 입력하세요. 일치할 때만 버튼이 열려요.':"확인을 위해 '탈퇴합니다'를 입력하세요. 그대로 일치할 때만 버튼이 열려요.");
 }
 $('account-confirm').oninput=()=>{$('account-delete').disabled=!accountConfirmMatches();};
@@ -86,7 +91,7 @@ $('account-form').onsubmit=async event=>{
  event.preventDefault();
  const value=$('account-confirm').value.trim();
  if(!value||!accountConfirmMatches())return;
- if(!(await askAppConfirm('계정을 탈퇴하면 되돌릴 수 없습니다. 계속할까요?')))return;
+ if(!(await askAppConfirm('바로 지우지 않고 30일 동안 보관해요. 그 안에 다시 로그인하면 되살릴 수 있어요. 30일이 지나면 모두 지워지고 되돌릴 수 없어요. 계속할까요?')))return;
  const button=$('account-delete');
  button.disabled=true;
  $('account-delete-status').textContent='탈퇴를 처리하고 있어요.';
@@ -98,12 +103,35 @@ $('account-form').onsubmit=async event=>{
   button.disabled=false;
   return;
  }
+ if(answer.pendingDeletion===true){
+  notify('탈퇴 대기 중이에요. 30일 안에 다시 로그인하면 되살릴 수 있어요.',{hold:true});
+  try{deps.member?.dispose?.();}catch{}
+  deps.member=null;deps.source='example';clear();$('account-settings').close();updateAccountControls();
+  return;
+ }
  try{deps.member?.dispose?.();}catch{}
  deps.member=null;deps.source='example';clear();$('account-settings').close();updateAccountControls();
  // 방금 누른 탈퇴의 결과 안내다(hold) — 앞서 뜬 '이어서 하기' 안내 같은 다른 안내에 막히지 않는다(#1977).
  notify(answer.commonAccountDeleted
   ? '러브트리 탈퇴와 함께 공통 로그인 계정과 인증 세션을 폐기했습니다.'
   : '러브트리에서 탈퇴했습니다. 다른 서비스 연결이 남아 있어 공통 계정은 유지됩니다.',{hold:true});
+};
+// #2382: 탈퇴 대기 중 되살리기 — 대기 행만 풉니다. 자료는 그대로 돌아옵니다.
+const restoreButton=$('account-restore');
+if(restoreButton)restoreButton.onclick=async()=>{
+ const button=$('account-delete');
+ button.disabled=true;restoreButton.disabled=true;
+ $('account-delete-status').textContent='되살리고 있어요.';
+ const answer=await accountApi.restoreAccount?.().catch(()=>null);
+ if(!answer?.ok||answer.restored!==true){
+  $('account-delete-status').textContent=answer?.message||'되살리지 못했어요. 다시 시도해 주세요.';
+  restoreButton.disabled=false;button.disabled=false;return;
+ }
+ restoreButton.hidden=true;
+ notify('다시 돌아왔어요. 기록을 그대로 쓸 수 있어요.',{hold:true});
+ try{await deps.startMember?.();}catch{}
+ if($('account-settings')?.open)$('account-settings').close();
+ updateAccountControls();
 };
 for(const b of document.querySelectorAll('[data-page-turn]'))b.onclick=()=>{
  const next=writePageTurn(localStorage,b.dataset.pageTurn);
