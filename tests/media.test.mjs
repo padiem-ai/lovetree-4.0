@@ -142,3 +142,21 @@ test('#1924 media-preview.js 는 링크 규칙 사본을 두지 않는다', () =
   assert.doesNotMatch(source, /function parseTimeToSeconds|YOUTUBE_HOSTS|const VIDEO_ID/);
   assert.match(source, /globalThis\.LTMediaRules/);
 });
+
+// #791: 틱톡 긴 주소는 번호를 뽑고, 짧은 주소는 서버 oEmbed로 얻으므로 일반 링크로 둔다.
+test('#791 틱톡 긴 주소는 번호를 뽑고 짧은 주소와 아닌 주소는 일반 링크다', () => {
+  const long = parseMomentLink('https://www.tiktok.com/@artist/video/7300000000000000001');
+  assert.equal(long.kind, 'tiktok');
+  assert.equal(long.videoId, '7300000000000000001');
+  assert.equal(long.openUrl, 'https://www.tiktok.com/@artist/video/7300000000000000001');
+  assert.equal(long.vertical, true);
+  assert.equal(mediaLinkView('https://www.tiktok.com/@artist/video/7300000000000000001').text, 'TikTok에서 열기');
+  const short = parseMomentLink('https://vm.tiktok.com/ZM8abc/');
+  assert.equal(short.kind, 'tiktok');
+  const vt = parseMomentLink('https://vt.tiktok.com/ZM8abc/');
+  assert.equal(vt.kind, 'tiktok');
+  assert.equal(parseMomentLink('https://www.tiktok.com/@artist').kind, 'link');
+  assert.equal(parseMomentLink('https://www.tiktok.com/video/123').kind, 'link');
+  assert.equal(parseMomentLink('https://tiktok.com.evil.example/@a/video/7300000000000000001').kind, 'link');
+  assert.equal(describeLinkForField('https://www.tiktok.com/@artist/video/7300000000000000001').text, 'TikTok 링크로 저장해요');
+});
