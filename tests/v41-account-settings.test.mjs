@@ -1307,11 +1307,10 @@ for (const width of [390, 1440]) {
       await page.evaluate(() => { for (const id of ['account-settings-more', 'account-settings-delete']) { const d = document.getElementById(id); if (d) d.open = true; } });
       await page.waitForFunction(() => document.getElementById('account-restore') && !document.getElementById('account-restore').hidden, null, { timeout: 8000 });
       assert.match(await page.locator('#account-delete-status').innerText(), /탈퇴 대기 중이에요/);
-      const dbgR = await page.evaluate(() => ({ hidden: document.getElementById('account-restore')?.hidden, status: document.getElementById('account-delete-status')?.textContent }));
-      console.log('DBG2382R', JSON.stringify(dbgR));
+      const restoreSeen = page.waitForRequest(r => r.url().includes('/api/account/restore'), { timeout: 8000 }).catch(() => null);
       await page.click('#account-restore');
+      await restoreSeen;
       await page.waitForFunction(() => document.getElementById('account-restore')?.hidden === true, null, { timeout: 8000 });
-      console.log('DBG2382R2', JSON.stringify({restores, hidden: await page.evaluate(() => document.getElementById('account-restore')?.hidden), status: await page.evaluate(() => document.getElementById('account-delete-status')?.textContent)}));
       assert.equal(restores, 1);
     } finally { await ctx.close().catch(() => {}); await browser.close(); await new Promise(resolve => server.close(resolve)); }
   });
