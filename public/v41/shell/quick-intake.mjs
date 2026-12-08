@@ -130,7 +130,17 @@ export function createQuickIntake(deps) {
 
   function flush() {
     const pending = slot.read();
-    if (!pending?.url) return;
+    if (!pending?.url) {
+      // #788: 주소 없는 공유 — 세션이 확정되면 빈 창과 안내를 연다.
+      if (slot.readShareNotFound?.()) {
+        slot.clear();
+        const snap = deps.getMember?.()?.snapshot?.();
+        if (snap?.owned === true && deps.getSource?.() === 'server' && deps.openQuickWithUrl) {
+          deps.openQuickWithUrl('', { shareNotFound: true });
+        }
+      }
+      return;
+    }
     if (deps.getSource?.() === 'share') { slot.clear(); return; }
     intakeSave(pending.url, 'share');
   }
@@ -144,7 +154,11 @@ export function createQuickIntake(deps) {
     const candidate = resolveIntakeCandidate(found);
     if (!candidate) {                               // 주소가 없으면 빈 담기 창을 열고 안내만 한다(쓰지 않는 값은 소비만)
       if ([found.url, found.text, found.title].some((value) => value !== '')) {
-        if (deps.openQuickWithUrl) deps.openQuickWithUrl('', { shareNotFound: true });
+        // 세션이 확정되기 전에는 창을 열지 않고 안내만 남긴다 — 확정되면 flush가 같은 창을 연다.
+        const snap = deps.getMember?.()?.snapshot?.();
+        const ready = snap?.owned === true && deps.getSource?.() === 'server';
+        if (deps.openQuickWithUrl && ready) deps.openQuickWithUrl('', { shareNotFound: true });
+        else if (deps.openQuickWithUrl) slot.writeShareNotFound?.();
         else notify(SHARE_NOT_FOUND_NOTICE);
       }
       return;

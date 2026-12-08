@@ -117,10 +117,16 @@ export function createQuickAdd(deps) {
     demoMode = options.demo === true;
     const note = $('quick-demo-note');
     // #788: 주소 없이 공유로 열렸으면 기존 안내 줄에 그 사실을 알린다(새 창·새 모양 없음).
+    // 부팅 직후에는 세션 확인이 끝나기 전이라 ensureWritable이 로그인으로 보낸다 —
+    // 이때는 안내만 남기고, 세션이 확정되면 flush가 같은 창을 다시 연다.
     const shareNotFound = options.shareNotFound === true;
     if (note) {
       note.hidden = !demoMode && !shareNotFound;
       note.textContent = demoMode ? SHARE_DEMO_NOTICE : (shareNotFound ? SHARE_NOT_FOUND_NOTICE : '');
+    }
+    if (shareNotFound && !demoMode) {
+      const snap = deps.getMember?.()?.snapshot?.() || {};
+      if (!snap.owned || deps.getSource?.() !== 'server') return;
     }
     if (!demoMode && !ensureWritable()) return;
     const fresh = !$('write-panel').open;
