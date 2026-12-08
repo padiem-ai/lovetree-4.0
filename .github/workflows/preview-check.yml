@@ -648,7 +648,8 @@ jobs:
         run: |
           start=$(date +%s)
           test -f dist/v41/home.html || npx vite build > /dev/null
-          node --test --test-concurrency=1 tests/v41-media-vertical.test.mjs tests/v41-quick-add.test.mjs tests/v41-tiktok-detail-791.test.mjs
+          node --test --test-concurrency=1 tests/v41-media-vertical.test.mjs tests/v41-quick-add.test.mjs
+          LT_791_REQUIRE=1 node --test --test-concurrency=1 tests/v41-tiktok-detail-791.test.mjs
           # #788: 안드로이드 공유로 담기 화면 — 이 잡에서 함께 잰다.
           LT_788_REQUIRE=1 node --test --test-concurrency=1 --test-name-pattern='788 실행' tests/v41-quick-add.test.mjs
           echo "미디어·담기 화면 시험 $(( $(date +%s) - start ))초" >> "$GITHUB_STEP_SUMMARY"
