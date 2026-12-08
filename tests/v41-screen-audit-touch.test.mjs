@@ -209,12 +209,13 @@ test('#1694 board order, cinema and map toolbar touch regions are at least 44px 
             await tapExtendedTarget(page,b.id,'below',label+' '+b.id+' lower 4px touch');
           }
         } else {
-          // The pre-existing top-only extension must not reach into content below.
+          // #2362: 도구 줄 단추는 위·아래 모두 넓힌다 — 아래쪽도 같은 단추가 잡아야 한다.
           for(const b of map.targets){
             assert.equal(b.centerHit,true,label+' '+b.id+' visible center hit');
             if(b.height===36){
               assert.equal(b.top,'-8px',label+' '+b.id+' retains original upward hit extension');
-              assert.equal(b.bottom,'0px',label+' '+b.id+' has no lower collision');
+              assert.equal(b.bottom,'-9px',label+' '+b.id+' has lower hit extension');
+              assert.equal(b.lowerHit,true,label+' '+b.id+' lower 4px hit');
             }
           }
         }
