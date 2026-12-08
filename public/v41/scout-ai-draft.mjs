@@ -1,17 +1,26 @@
 // #2335: 서버 초안 길(/api/scout/draft)만 부른다. 실패하면 unavailable로 두고 화면은 손으로 채운다.
+// #823: 창구 대기는 서버와 같은 45초다. 취소는 호출자 신호를 그대로 넘겨 끊는다.
 import { EMOTIONS } from './domain.mjs';
 import { scoutTagCandidates } from './scout-draft.mjs';
 
-export async function fetchScoutAiDraft({ video, knownTags = [], trees = [], timeoutMs = 8000 }, fetchImpl = (...args) => globalThis.fetch(...args)) {
+export const SCOUT_CLIENT_TIMEOUT_MS = 45000;
+
+export async function fetchScoutAiDraft({ video, knownTags = [], trees = [], timeoutMs = SCOUT_CLIENT_TIMEOUT_MS, signal: callerSignal = null }, fetchImpl = (...args) => globalThis.fetch(...args)) {
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   let timedOut = false;
+  let cancelled = false;
+  const forwardAbort = () => { cancelled = true; controller?.abort(); };
+  if (callerSignal) {
+    if (callerSignal.aborted) cancelled = true;
+    else callerSignal.addEventListener?.('abort', forwardAbort, { once: true });
+  }
   const timer = controller ? setTimeout(() => { timedOut = true; controller.abort(); }, Math.max(1, timeoutMs)) : null;
   try {
     const res = await fetchImpl('/api/scout/draft', {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json' },
       body: JSON.stringify({ video, known_tags: knownTags, locale: 'ko' }),
-      ...(controller ? { signal: controller.signal } : {})
+      ...(controller ? { signal: controller.signal } : (callerSignal ? { signal: callerSignal } : {}))
     });
     if (!res?.ok) return { title: '', tags: [], new_tag_suggestions: [], emotions: [], status: timedOut ? 'timeout' : 'unavailable' };
     const data = await res.json();
@@ -30,8 +39,10 @@ export async function fetchScoutAiDraft({ video, knownTags = [], trees = [], tim
       status: (tags.length !== rawTags.length || emotions.length !== (Array.isArray(data?.emotions) ? data.emotions.length : 0)) && status === 'ok' ? 'partial' : status
     };
   } catch {
+    if (cancelled) return { title: '', tags: [], new_tag_suggestions: [], emotions: [], status: 'cancelled' };
     return { title: '', tags: [], new_tag_suggestions: [], emotions: [], status: timedOut ? 'timeout' : 'unavailable' };
   } finally {
     if (timer) clearTimeout(timer);
+    if (callerSignal) callerSignal.removeEventListener?.('abort', forwardAbort);
   }
 }

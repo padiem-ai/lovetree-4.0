@@ -7,7 +7,8 @@ import { suggestTagsFromTitle } from '../public/v41/tags.mjs';
 
 // #2335: 스카우트 초안 — 브라우저 → 러브트리 API 서버 → 공용 AI 창구.
 // 브라우저가 창구를 직접 부르지 않는다. 주소와 키는 환경값 이름으로만 읽고 값은 다루지 않는다.
-export const SCOUT_TIMEOUT_MS = 8000;
+// #823: 창구는 이제 최대 40초까지 기다릴 수 있어 서버 대기를 45초로 맞춘다(한 곳에서만 정한다).
+export const SCOUT_TIMEOUT_MS = 45000;
 export const SCOUT_MAX_CANDIDATES = 50;
 export const SCOUT_CATALOG_VERSION = 'tags-1';
 const CANDIDATE_KINDS = new Set(['artist', 'song', 'stage']);

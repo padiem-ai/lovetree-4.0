@@ -64,6 +64,15 @@
 /* #2335: 제안 줄은 내용만큼만 차지한다 — 빈 줄·상태 줄 기본 여백을 접는다. */
 #scout-panel #scout-ai-status{margin:0;font-size:13px;line-height:1.5;color:var(--lt-muted)}
 #scout-panel #scout-ai-status:empty{display:none}
+/* #823: 기다리는 동안 안내 한 줄 — 덮지 않고 칸 위에만 둔다(흐림 없음). */
+#scout-panel .scout-ai-waiting{display:flex;align-items:center;gap:10px;margin:0 0 10px;font-size:13px;line-height:1.5;color:var(--lt-muted)}
+#scout-panel .scout-ai-waiting[hidden]{display:none}
+#scout-panel .scout-ai-waiting-text{margin:0}
+#scout-panel .scout-ai-notice{margin:0 0 10px;font-size:13px;line-height:1.5;color:var(--lt-muted)}
+#scout-panel .scout-ai-notice[hidden]{display:none}
+#scout-panel .scout-ai-elapsed{min-width:3em;font-variant-numeric:tabular-nums}
+#scout-panel #scout-ai-cancel{min-height:44px;padding:8px 14px;border-radius:var(--lt-r-pill);border:1px solid var(--lt-line);background:var(--lt-stage-2);color:var(--lt-pearl);font-family:inherit;font-size:13px;cursor:pointer}
+#scout-panel .scout-ai-filled{outline:2px solid var(--lt-gold);outline-offset:1px}
 #scout-panel .scout-ai-chips:empty{display:none}
 html[data-lt-theme=garden] #scout-panel .scout-ai-chips button{background:var(--lt-paper);color:var(--lt-ink);border-color:var(--lt-line-paper)}
 #scout-panel .scout-actions-buttons{display:flex;justify-content:flex-end;gap:8px}
